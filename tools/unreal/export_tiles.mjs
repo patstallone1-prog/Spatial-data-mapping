@@ -644,6 +644,7 @@ function writeWater(dir, tiles, manifest) {
 
 async function main() {
   const t0 = performance.now();
+  globalThis.__kerbsideWindowsHeld = true;      // (built below, for the tiles asked for)
   await import(pathToFileURL(pageModule()).href);
   const k = globalThis.kerbside;
   if (!k || !k.DATA || !k.DATA.ways || k.DATA.ways.length < 1000) throw new Error("the page built no world");
@@ -692,10 +693,11 @@ async function main() {
   // doors known, with their frames, casings, heads and sills in the round -- the page has those only
   // near the walker. --windows-only: where each building's windows come from, and nothing cut.
   const wallWindows = globalThis.kerbsideWallWindows;
-  if (wallWindows) console.log(`windows built: ${JSON.stringify(wallWindows.build())}`);
+  const windowsWanted = ONLY ? new Set(ONLY.split(";")) : null;
+  const nearWanted = windowsWanted && ((x, z) => [-1, 0, 1].some((i) => [-1, 0, 1].some((j) => windowsWanted.has(`${Math.floor((x + i * 60) / TILE_M)}:${Math.floor((z + j * 60) / TILE_M)}`))));
+  if (wallWindows) console.log(`windows built: ${JSON.stringify(wallWindows.build(nearWanted))}`);
   if (process.argv.includes("--windows-only")) {
-    const near = ONLY ? new Set(ONLY.split(";")) : null;
-    const rows = [...wallWindows.sources()].filter((r) => !near || near.has(`${Math.floor(r.x / TILE_M)}:${Math.floor(r.z / TILE_M)}`));
+    const rows = [...wallWindows.sources()].filter((r) => !windowsWanted || windowsWanted.has(`${Math.floor(r.x / TILE_M)}:${Math.floor(r.z / TILE_M)}`));
     mkdirSync(OUT, { recursive: true });
     writeFileSync(resolve(OUT, "windows.json"), JSON.stringify({ ...windowSources(rows), rows }));
     console.log(JSON.stringify(windowSources(rows), null, 1));
@@ -1001,10 +1003,7 @@ async function main() {
     });
   };
   for (const root of roots) if (!roomGroups.includes(root)) cutRoot(root);
-  if (wallWindows) {
-    const near = only && ((x, z) => [-1, 0, 1].some((i) => [-1, 0, 1].some((j) => only.has(tileKey(x + i * 60, z + j * 60)))));
-    for (const trim of wallWindows.trim(near || undefined)) { cutRoot(trim); trim.geometry.dispose(); }
-  }
+  if (wallWindows) for (const trim of wallWindows.trim(nearWanted || undefined)) { cutRoot(trim); trim.geometry.dispose(); }
   console.log(`${meshes} meshes cut into ${tiles.size} tiles, ${triangles} triangles; ${degenerateDropped} zero-area placeholders excluded`);
   // Ground and paint, from the object catalogue, in the page's depth order.
   const roles = surfaceRoles(stats, catalogue);

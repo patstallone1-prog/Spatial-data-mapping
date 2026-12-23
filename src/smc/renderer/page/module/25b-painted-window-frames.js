@@ -30,9 +30,10 @@ function builtWindowFaces(o, pick = 0, P = PAINTED_FRAMES, B = BUILT_WINDOW) {
   const f = Math.min(P.frame_w, o.w / 6), c = P.casing_w, out = [], mid = o.u + o.w / 2;
   const rect = (kind, d, colour, u0, v0, u1, v1) => { if (u1 - u0 > 1e-4 && v1 - v0 > 1e-4) out.push({ kind, d, c: colour, pts: [[u0, v0], [u1, v0], [u1, v1], [u0, v1]] }); };
   const x0 = o.u + f, x1 = o.u + o.w - f, y0 = o.v + f, r = o.w / 2, spring = o.arched ? o.v + o.h - r : o.v + o.h - f;
-  // Behind the glass.
+  // Behind the glass. (High on a tower, ``o.high``: a blind or not, and no bars.)
   const tone = Math.floor(pick * 997) % 3;
-  if (o.shop || pick >= 0.62) rect("back", B.back, B.dark, x0, y0, x1, spring);
+  if (o.high) rect("back", B.back, pick < 0.3 ? B.blinds[tone] : B.dark, x0, y0, x1, spring);
+  else if (o.shop || pick >= 0.62) rect("back", B.back, B.dark, x0, y0, x1, spring);
   else if (pick < 0.34) {
     const drop = spring - (spring - y0) * (0.3 + 0.7 * ((pick * 31) % 1));
     rect("back", B.back, B.dark, x0, y0, x1, drop); rect("back", B.back, B.blinds[tone], x0, drop, x1, spring);
@@ -51,7 +52,7 @@ function builtWindowFaces(o, pick = 0, P = PAINTED_FRAMES, B = BUILT_WINDOW) {
     out.push({ kind: "trim", d: B.trim, c: null, pts: [at(k, i), at(k, e), at(k + 1, e), at(k + 1, i)] });
     out.push({ kind: "back", d: B.back, c: B.dark, pts: [[mid, spring], at(k, i), at(k + 1, i), at(k + 1, i)] }, { kind: "glass", d: B.glass, c: null, pts: [[mid, spring], at(k, i), at(k + 1, i), at(k + 1, i)] });
   }
-  for (const b of o.bars) {
+  if (!o.high) for (const b of o.bars) {
     if (b.vertical) { const u = o.u + o.w * b.at; rect("bar", B.bar, null, Math.max(x0, u - P.bar_w / 2), y0, Math.min(x1, u + P.bar_w / 2), spring); }
     else { const v = o.v + o.h * (1 - b.at); if (v - P.bar_w / 2 > y0 && v + P.bar_w / 2 < spring) rect("bar", B.bar, null, x0, v - P.bar_w / 2, x1, v + P.bar_w / 2); }
   }
@@ -185,6 +186,7 @@ function windowWallsBuilt(record) {
     if (!list.length) continue;
     const wall = { x: w.x, y: w.y, z: w.z, ux: w.ux, uz: w.uz, nx: w.nx, nz: w.nz, grade: "laid" };
     wall.windows = keep(wall, list, true);
+    for (const o of wall.windows) if (w.y + o.v - entryFloorY(entry) > PAINTED_FRAMES.up_m) o.high = true;
     if (wall.windows.length) walls.push(wall);
   }
   return walls;
@@ -236,10 +238,12 @@ const builtWindowGroup = new THREE.Group(); builtWindowGroup.name = "built-windo
 builtWindowGroup.userData.stats = builtWindowStats;
 //: Every record's windows, merged by cell and put up together; a few milliseconds at a time.
 let builtWindowsUp = false;
-function* buildAllWindows() {
+function* buildAllWindows(want = null) {
   const cells = new Map(), t0 = performance.now(); let n = 0;
   for (const record of PAINTED_WALLS.values()) {
-    const walls = windowWallsBuilt(record), entry = footprintById.get(record.id);
+    const entry = footprintById.get(record.id);
+    if (want && entry && !want((entry.minX + entry.maxX) / 2, (entry.minZ + entry.maxZ) / 2)) continue;
+    const walls = windowWallsBuilt(record);
     if (++n % 8 === 0) yield;
     if (!walls.length || !entry) continue;
     const C = BUILT_WINDOW.cell_m, key = `${Math.floor((entry.minX + entry.maxX) / 2 / C)}:${Math.floor((entry.minZ + entry.maxZ) / 2 / C)}`;
@@ -272,8 +276,9 @@ function* buildAllWindows() {
 //: Up once the doors and the read openings are in (as the houses' far windows are), or a quarter of a
 //: minute on without them.
 let windowsUnderWay = null;
-const windowsBuiltNow = () => { windowsUnderWay ||= buildAllWindows(); while (!windowsUnderWay.next().done); };
+const windowsBuiltNow = (want) => { windowsUnderWay ||= buildAllWindows(want); while (!windowsUnderWay.next().done); };
 (async () => {
+  if (globalThis.__kerbsideWindowsHeld) return;   // (the export asks for those of its own tiles: build)
   const until = performance.now() + 15_000;
   while (!(INTERIORS_SETTLED && HOME_OPENINGS_SETTLED) && performance.now() < until) await new Promise((r) => setTimeout(r, 60));
   while (!builtWindowsUp) {
@@ -379,7 +384,7 @@ function framesArrival(x, z) {
 window.kerbsideWallWindows = {
   stats: builtWindowStats,
   ready: () => builtWindowsUp,
-  build: () => { if (!builtWindowsUp) windowsBuiltNow(); return builtWindowStats; },
+  build: (want = null) => { if (!builtWindowsUp) windowsBuiltNow(want); return builtWindowStats; },
   //: One mesh a building of its frames, bars, casings, heads and sills, for each ``want(x, z)`` takes.
   *trim(want = () => true) {
     for (const record of PAINTED_WALLS.values()) {
@@ -397,7 +402,7 @@ window.kerbsideWallWindows = {
       const row = { id, x: (e.minX + e.maxX) / 2, z: (e.minZ + e.maxZ) / 2, archetype: way.archetype, home: Boolean(home), fit: Boolean(fit), fit_windows: (fit?.openings || []).filter((o) => (o.role || o.kind) === "window").length,
         read: Boolean(HOME_OPENINGS.buildings[id]), plan: Boolean(typeof storeExteriorFor === "function" && storeExteriorFor(way)), wall_reading: MATERIAL_ASSIGNMENTS.assigned?.[id]?.basis || null };
       if (record) { row.one_storey_shop = Boolean(record.oneStorey); row.skin = Boolean(record.skinned && !record.oneStorey); row.shop_glazing = Boolean(record.shop); row.was_painted = Boolean(record.styled) && !record.oneStorey; for (const w of record.walls || []) { const k = w.grade === "read" ? "read_windows" : w.grade; row[k] = (row[k] || 0) + w.windows.length; } }
-      if (home) { const layout = homeWindowLayout(e, home); for (const edge of layout?.edges || []) for (const o of edge.windows) { const k = o.grade === "image_on_prior_geometry" ? (o.confidence === undefined ? "measured" : "read_windows") : "laid"; row[k] = (row[k] || 0) + 1; } }
+      if (home) { const layout = homeWindowLayout(e, home); for (const edge of layout?.edges || []) for (const o of edge.windows) { const k = o.grade === "image_on_prior_geometry" ? (o.id !== undefined || o.sourceOpeningId !== undefined || o.role !== undefined ? "measured" : "read_windows") : "laid"; row[k] = (row[k] || 0) + 1; } }
       yield row;
     }
   },
