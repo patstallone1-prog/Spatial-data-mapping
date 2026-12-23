@@ -527,7 +527,7 @@ for (const way of DATA.ways || []) {
   const edit = way.kind === "building" && EXTERIOR_EDITS.get(String(way.osm_id));
   if (edit?.wall?.a && edit?.wall?.b) way.exteriorEdit = edit;
 }
-window.kerbsideShops = () => ({ unnamed: unnamedShops, textures: STOREFRONT_TEXTURES.size });
+window.kerbsideShops = () => ({ unnamed: unnamedShops });
 window.kerbsideGarages = () => ({ ...garageStats });
 
 const facadeQueue = [];

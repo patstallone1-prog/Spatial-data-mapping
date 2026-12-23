@@ -186,404 +186,36 @@ function shopBays(feature, wall) {
   return bays;
 }
 
-const STOREFRONT_TEXTURES = new Map();
-//: Six fronts per trade: the door at the centre, the left or the right, each either modern (glass
-//: nearly to the pavement) or traditional (a panelled stall riser and a transom of small panes).
+//: Six fronts per trade: modern (glass nearly to the pavement) or traditional (a panelled stall riser
+//: and a transom of small panes).
 const STOREFRONT_VARIANTS = 6;
-//: A shop door is a metre wide, a pair 1.8 m: trades whose doors are a pair, and the width of
-//: front past which any shop's is.
-const DOOR_SINGLE_M = 0.95;
-const DOOR_PAIR_M = 1.8;
 const PAIR_DOOR_TRADES = new Set(["restaurant", "hotel", "bank", "grocery", "pharmacy", "office", "hardware"]);
-const PAIR_DOOR_FRONT_M = 6.5;
-//: A front's width in the texture's cache: the nearest of these, so its door is to scale.
-const STOREFRONT_WIDTHS_M = [3.5, 5.5, 8];
-
-function storefrontTexture(trade, variant, frameHex, standalone, preserveWall = false, widthM = 5.5) {
-  const metres = STOREFRONT_WIDTHS_M.reduce((a, b) => (Math.abs(b - widthM) < Math.abs(a - widthM) ? b : a));
-  const key = `${trade}|${variant}|${frameHex}|${standalone ? "s" : "u"}|${preserveWall ? "photo-band" : "fallback"}|${metres}`;
-  if (STOREFRONT_TEXTURES.has(key)) return STOREFRONT_TEXTURES.get(key);
-  const W = 256;
-  const H = 128;
-  const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext("2d");
-  ctx.clearRect(0, 0, W, H);
-  const frame = `#${frameHex.toString(16).padStart(6, "0")}`;
-  const frameColour = new THREE.Color(frameHex);
-  const fh = {};
-  frameColour.getHSL(fh, THREE.SRGBColorSpace);
-  const lightFrame = fh.l > 0.5;
-  const trim = lightFrame ? "rgba(0,0,0,0.35)" : "rgba(255,255,255,0.22)";
-  const seed = variant * 37 + trade.length * 11;
-  const rnd = (k) => random(seed + k);
-
-  // The frame: the whole ground storey in the shopfront's colour. A standalone shop runs its
-  // glazing high and finishes in a fascia; one under flats has a stall riser and a transom
-  // under the storey above.
-  ctx.fillStyle = frame;
-  if (!preserveWall) ctx.fillRect(0, 0, W, H);
-  const traditional = variant >= 3;
-  const riser = traditional ? 26 : standalone ? 10 : 16;   // the stall riser at the foot of the glass
-  const head = standalone ? 30 : 22;             // the fascia above the glass
-  const top = head;
-  const bottom = H - riser;
-  const gap = 6;
-
-  // The door: centre, left or right, and to scale -- a single leaf or a pair, by trade and by
-  // how wide the front is. It was a fixed number of pixels, a narrow front's door a metre and a
-  // half wide and a supermarket's a slot.
-  const pxPerM = W / metres;
-  const pair = PAIR_DOOR_TRADES.has(trade) ? metres >= 5 : metres >= PAIR_DOOR_FRONT_M;
-  const doorW = Math.round((pair ? DOOR_PAIR_M : DOOR_SINGLE_M) * pxPerM);
-  const doorAt = ["centre", "left", "right"][variant % 3];
-  const doorX = doorAt === "centre" ? W / 2 - doorW / 2 : doorAt === "left" ? gap + 4 : W - gap - 4 - doorW;
-  const glass = (x0, x1, y0, y1, tone = 0) => {
-    // A pane: the sky in the top of it, the dark of the shop in the bottom, a reflection
-    // across it.
-    const g = ctx.createLinearGradient(0, y0, 0, y1);
-    g.addColorStop(0, tone > 0 ? "rgba(214,226,232,0.92)" : "rgba(150,182,198,0.88)");
-    g.addColorStop(0.55, tone > 0 ? "rgba(120,148,164,0.9)" : "rgba(70,94,108,0.92)");
-    g.addColorStop(1, "rgba(28,36,42,0.94)");
-    ctx.fillStyle = g;
-    ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-    ctx.fillStyle = "rgba(255,255,255,0.10)";
-    ctx.beginPath();
-    ctx.moveTo(x0, y1); ctx.lineTo(x0 + (x1 - x0) * 0.45, y0); ctx.lineTo(x0 + (x1 - x0) * 0.62, y0);
-    ctx.lineTo(x0 + (x1 - x0) * 0.17, y1);
-    ctx.closePath();
-    ctx.fill();
-  };
-  const mullions = (x0, x1, y0, y1, n) => {
-    ctx.fillStyle = frame;
-    for (let i = 1; i < n; i += 1) ctx.fillRect(x0 + ((x1 - x0) * i) / n - 1.5, y0, 3, y1 - y0);
-  };
-  const door = (x, w, dark = true, glazed = true) => {
-    ctx.fillStyle = dark ? "rgba(30,26,22,0.96)" : frame;
-    ctx.fillRect(x, top + 4, w, bottom - top - 4 + riser - 2);
-    if (glazed) {
-      ctx.fillStyle = "rgba(120,150,166,0.85)";
-      ctx.fillRect(x + 3, top + 8, w - 6, (bottom - top) * 0.62);
-      // The meeting stiles of a pair.
-      if (w >= 1.5 * pxPerM) { ctx.fillStyle = trim; ctx.fillRect(x + w / 2 - 0.75, top + 4, 1.5, bottom - top); }
-    }
-    ctx.fillStyle = "rgba(255,232,160,0.8)";
-    ctx.fillRect(x + w - 6, top + (bottom - top) * 0.55, 2, 3);
-  };
-  const glow = (x0, x1, colour) => {
-    ctx.fillStyle = colour;
-    ctx.fillRect(x0, top + 6, x1 - x0, (bottom - top) * 0.5);
-  };
-  const shelves = (x0, x1, colours, rows = 3) => {
-    // What is in the window: rows of goods in the colours of the trade.
-    let k = 0;
-    for (let r = 0; r < rows; r += 1) {
-      const y = top + 10 + ((bottom - top - 16) * (r + 0.5)) / rows;
-      for (let x = x0 + 4; x < x1 - 4; x += 5) {
-        k += 1;
-        ctx.fillStyle = colours[Math.floor(rnd(k * 3.3) * colours.length)];
-        ctx.fillRect(x, y - 3 + rnd(k) * 2, 4, 6 + rnd(k * 1.7) * 3);
-      }
-      ctx.fillStyle = "rgba(240,236,224,0.5)";
-      ctx.fillRect(x0 + 3, y + 5, x1 - x0 - 6, 1);
-    }
-  };
-  const panes = [];                                // [x0, x1] of the glazing either side of the door
-  if (doorAt === "centre") {
-    panes.push([gap, doorX - gap], [doorX + doorW + gap, W - gap]);
-  } else if (doorAt === "left") {
-    panes.push([doorX + doorW + gap, W - gap]);
-  } else {
-    panes.push([gap, doorX - gap]);
-  }
-
-  // The trade's own front.
-  switch (trade) {
-    case "restaurant":
-    case "pizza": {
-      for (const [x0, x1] of panes) {
-        glass(x0, x1, top, bottom);
-        glow(x0, x1, trade === "pizza" ? "rgba(255,170,80,0.22)" : "rgba(255,214,150,0.2)");
-        mullions(x0, x1, top, bottom, variant === 3 ? 3 : 2);
-        // Tables in the window, and a menu in the corner.
-        for (let x = x0 + 12; x < x1 - 12; x += 22) {
-          ctx.fillStyle = "rgba(240,236,224,0.75)";
-          ctx.fillRect(x, bottom - 22, 12, 2);
-          ctx.fillStyle = "rgba(60,44,30,0.9)";
-          ctx.fillRect(x + 5, bottom - 20, 2, 10);
-        }
-        ctx.fillStyle = "rgba(245,240,225,0.9)";
-        ctx.fillRect(x1 - 14, top + 8, 9, 12);
-      }
-      door(doorX, doorW, true, true);
-      break;
-    }
-    case "cafe":
-    case "bakery": {
-      for (const [x0, x1] of panes) {
-        glass(x0, x1, top, bottom, 1);
-        glow(x0, x1, "rgba(255,225,170,0.22)");
-        if (variant % 2) mullions(x0, x1, top, bottom, 2);
-        // The counter, and what is on it: the case of pastries or the row of cups.
-        ctx.fillStyle = "rgba(88,60,38,0.92)";
-        ctx.fillRect(x0 + 4, bottom - 28, x1 - x0 - 8, 8);
-        for (let x = x0 + 8; x < x1 - 8; x += 9) {
-          ctx.fillStyle = trade === "bakery"
-            ? (rnd(x) < 0.5 ? "rgba(214,160,90,0.95)" : "rgba(240,220,180,0.95)")
-            : (rnd(x) < 0.5 ? "rgba(240,240,236,0.95)" : "rgba(60,44,30,0.95)");
-          ctx.fillRect(x, bottom - 34, 5, 6);
-        }
-        // A chalkboard by the door.
-        ctx.fillStyle = "rgba(24,30,26,0.95)";
-        ctx.fillRect(x0 + 6, top + 8, 16, 20);
-        ctx.fillStyle = "rgba(230,230,220,0.6)";
-        for (let y = top + 12; y < top + 26; y += 4) ctx.fillRect(x0 + 8, y, 12, 1);
-      }
-      door(doorX, doorW, true, true);
-      break;
-    }
-    case "bar": {
-      // Small, dark, high windows; the door the darkest thing on the block; a glow in each.
-      for (const [x0, x1] of panes) {
-        ctx.fillStyle = frame;
-        ctx.fillRect(x0, top, x1 - x0, bottom - top);
-        const n = Math.max(1, Math.floor((x1 - x0) / 46));
-        for (let i = 0; i < n; i += 1) {
-          const wx0 = x0 + 8 + ((x1 - x0 - 16) * i) / n;
-          const wx1 = wx0 + (x1 - x0 - 16) / n - 8;
-          glass(wx0, wx1, top + 8, top + (bottom - top) * 0.5);
-          ctx.fillStyle = rnd(i) < 0.5 ? "rgba(255,70,110,0.55)" : "rgba(80,220,255,0.5)";
-          ctx.fillRect(wx0 + 4, top + 16, wx1 - wx0 - 8, 3);
-        }
-        ctx.fillStyle = "rgba(0,0,0,0.25)";
-        ctx.fillRect(x0, top + (bottom - top) * 0.5, x1 - x0, (bottom - top) * 0.5);
-      }
-      door(doorX, doorW, true, false);
-      break;
-    }
-    case "grocery":
-    case "convenience": {
-      for (const [x0, x1] of panes) {
-        glass(x0, x1, top, bottom, 1);
-        glow(x0, x1, "rgba(255,255,240,0.28)");
-        mullions(x0, x1, top, bottom, 3);
-        shelves(x0, x1, ["#d94a2a", "#f0b429", "#5ea63a", "#2f7a3e", "#e8e0c8", "#8a3a8a"], 3);
-        // A poster or two on the glass.
-        ctx.fillStyle = "rgba(250,230,60,0.85)";
-        ctx.fillRect(x1 - 20, top + 6, 14, 18);
-        ctx.fillStyle = "rgba(220,40,40,0.9)";
-        ctx.fillRect(x1 - 18, top + 10, 10, 4);
-      }
-      door(doorX, doorW, true, true);
-      break;
-    }
-    case "clothing": {
-      // Display windows on a deep riser, a mannequin or two in each, a recessed door.
-      for (const [x0, x1] of panes) {
-        ctx.fillStyle = frame;
-        ctx.fillRect(x0, top, x1 - x0, bottom - top);
-        glass(x0 + 3, x1 - 3, top + 3, bottom - 8, 1);
-        glow(x0 + 3, x1 - 3, "rgba(255,255,255,0.18)");
-        const n = Math.max(1, Math.floor((x1 - x0) / 40));
-        for (let i = 0; i < n; i += 1) {
-          const mx = x0 + 3 + ((x1 - x0 - 6) * (i + 0.5)) / n;
-          const c = ["#1b1c1e", "#b83a3a", "#e8e4dc", "#2f4f7a", "#c9a24a"][Math.floor(rnd(i * 5.1) * 5)];
-          ctx.fillStyle = "rgba(230,220,205,0.95)";
-          ctx.beginPath(); ctx.arc(mx, top + 16, 4, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = c;
-          ctx.fillRect(mx - 7, top + 21, 14, 28);
-          ctx.fillStyle = "rgba(60,60,60,0.9)";
-          ctx.fillRect(mx - 5, top + 49, 10, 18);
-        }
-      }
-      ctx.fillStyle = "rgba(0,0,0,0.35)";
-      ctx.fillRect(doorX - 4, top, doorW + 8, bottom - top);
-      door(doorX, doorW, true, true);
-      break;
-    }
-    case "books": {
-      for (const [x0, x1] of panes) {
-        glass(x0, x1, top, bottom);
-        glow(x0, x1, "rgba(255,240,200,0.14)");
-        if (variant % 2) mullions(x0, x1, top, bottom, 2);
-        shelves(x0, x1, ["#9c2f2a", "#2a4a7a", "#1f5f3a", "#d9cfb8", "#c9a24a", "#3d2b1f", "#e8e4dc"], 4);
-      }
-      door(doorX, doorW, true, true);
-      break;
-    }
-    case "salon": {
-      for (const [x0, x1] of panes) {
-        glass(x0, x1, top, bottom, 1);
-        glow(x0, x1, "rgba(255,255,255,0.24)");
-        mullions(x0, x1, top, bottom, 2);
-        // The row of chairs and the mirrors behind them.
-        for (let x = x0 + 12; x < x1 - 12; x += 20) {
-          ctx.fillStyle = "rgba(235,235,240,0.85)";
-          ctx.fillRect(x - 5, top + 12, 12, 16);
-          ctx.fillStyle = "rgba(30,30,32,0.95)";
-          ctx.fillRect(x - 3, bottom - 26, 8, 12);
-          ctx.fillRect(x, bottom - 14, 2, 8);
-        }
-      }
-      door(doorX, doorW, false, true);
-      break;
-    }
-    case "pharmacy": {
-      for (const [x0, x1] of panes) {
-        glass(x0, x1, top, bottom, 1);
-        glow(x0, x1, "rgba(255,255,255,0.42)");
-        mullions(x0, x1, top, bottom, 3);
-        shelves(x0, x1, ["#e8e4dc", "#2a6fa8", "#f0f0f0", "#d94a2a", "#5ea63a"], 3);
-        // The cross.
-        ctx.fillStyle = "rgba(40,170,90,0.95)";
-        ctx.fillRect(x1 - 18, top + 6, 12, 4); ctx.fillRect(x1 - 14, top + 2, 4, 12);
-      }
-      door(doorX, doorW, false, true);
-      break;
-    }
-    case "bank": {
-      // Stone: pilasters between tall windows, a heavy door, nothing lit.
-      ctx.fillStyle = frame;
-      if (!preserveWall) ctx.fillRect(0, 0, W, H);
-      for (const [x0, x1] of panes) {
-        const n = Math.max(1, Math.floor((x1 - x0) / 44));
-        for (let i = 0; i < n; i += 1) {
-          const wx0 = x0 + 6 + ((x1 - x0 - 12) * i) / n + 4;
-          const wx1 = wx0 + (x1 - x0 - 12) / n - 8;
-          glass(wx0, wx1, top - 8, bottom - 4);
-          ctx.fillStyle = trim;
-          ctx.fillRect(wx0 - 4, top - 10, 4, bottom - top + 12);
-          ctx.fillRect(wx1, top - 10, 4, bottom - top + 12);
-        }
-      }
-      door(doorX, doorW, true, true);
-      ctx.fillStyle = trim;
-      ctx.fillRect(doorX - 6, top - 10, 6, bottom - top + 12);
-      ctx.fillRect(doorX + doorW, top - 10, 6, bottom - top + 12);
-      break;
-    }
-    case "laundry": {
-      for (const [x0, x1] of panes) {
-        glass(x0, x1, top, bottom, 1);
-        glow(x0, x1, "rgba(255,255,255,0.36)");
-        // The machines, two rows of them, a porthole in each.
-        for (let r = 0; r < 2; r += 1) {
-          const y = top + 18 + r * 30;
-          for (let x = x0 + 8; x < x1 - 14; x += 16) {
-            ctx.fillStyle = "rgba(235,235,238,0.95)";
-            ctx.fillRect(x, y, 13, 26);
-            ctx.fillStyle = "rgba(60,80,100,0.95)";
-            ctx.beginPath(); ctx.arc(x + 6.5, y + 15, 4.5, 0, Math.PI * 2); ctx.fill();
-          }
-        }
-      }
-      door(doorX, doorW, false, true);
-      break;
-    }
-    case "hardware": {
-      for (const [x0, x1] of panes) {
-        glass(x0, x1, top, bottom);
-        mullions(x0, x1, top, bottom, 2);
-        shelves(x0, x1, ["#d94a2a", "#f0b429", "#4a4a48", "#2a6fa8", "#8c5a2b", "#e8e4dc"], 3);
-        // Goods out on the pavement side of the glass: buckets, a ladder.
-        ctx.fillStyle = "rgba(240,180,40,0.95)";
-        ctx.fillRect(x0 + 6, bottom - 12, 8, 10);
-        ctx.fillStyle = "rgba(200,200,200,0.9)";
-        ctx.fillRect(x1 - 12, bottom - 30, 2, 28); ctx.fillRect(x1 - 6, bottom - 30, 2, 28);
-        for (let y = bottom - 26; y < bottom - 4; y += 6) ctx.fillRect(x1 - 12, y, 8, 1.5);
-      }
-      door(doorX, doorW, true, true);
-      break;
-    }
-    case "florist": {
-      for (const [x0, x1] of panes) {
-        glass(x0, x1, top, bottom, 1);
-        glow(x0, x1, "rgba(255,255,255,0.2)");
-        // Buckets of flowers, in the window and out on the pavement.
-        let k = 0;
-        for (let x = x0 + 6; x < x1 - 8; x += 9) {
-          k += 1;
-          ctx.fillStyle = "rgba(60,90,60,0.95)";
-          ctx.fillRect(x, bottom - 22, 6, 14);
-          ctx.fillStyle = ["#e04a7a", "#f0b429", "#f5f0e0", "#b04ad0", "#e8452a"][Math.floor(rnd(k * 2.7) * 5)];
-          ctx.beginPath(); ctx.arc(x + 3, bottom - 26, 5, 0, Math.PI * 2); ctx.fill();
-        }
-      }
-      door(doorX, doorW, true, true);
-      break;
-    }
-    case "hotel":
-    case "office": {
-      // A glazed lobby: tall panes, a double door in the middle, a canopy over it.
-      glass(gap, W - gap, top - 6, bottom + riser - 6);
-      mullions(gap, W - gap, top - 6, bottom + riser - 6, 6);
-      glow(gap, W - gap, "rgba(255,240,210,0.12)");
-      door(W / 2 - 20, 40, true, true);
-      ctx.fillStyle = trim;
-      ctx.fillRect(W / 2 - 1, top - 2, 2, bottom - top + 6);
-      ctx.fillStyle = frame;
-      ctx.fillRect(W / 2 - 36, top - 6, 72, 6);
-      if (trade === "hotel") {
-        ctx.fillStyle = "rgba(255,236,190,0.9)";
-        ctx.fillRect(W / 2 - 40, top - 4, 4, 4); ctx.fillRect(W / 2 + 36, top - 4, 4, 4);
-      }
-      break;
-    }
-    default: {
-      // A shop: glass, a door, whatever is in the window.
-      for (const [x0, x1] of panes) {
-        glass(x0, x1, top, bottom, variant % 2);
-        glow(x0, x1, "rgba(255,250,235,0.18)");
-        mullions(x0, x1, top, bottom, variant === 3 ? 3 : variant === 2 ? 1 : 2);
-        shelves(x0, x1, ["#c9a24a", "#2a4a7a", "#e8e4dc", "#9c2f2a", "#4a4a48"], 2);
-      }
-      door(doorX, doorW, true, true);
+//: How many panes stand side by side in a front's window, by trade (two where it is not said).
+const STOREFRONT_LIGHTS = { grocery: 3, convenience: 3, pharmacy: 3, cafe: 1, bakery: 1, clothing: 1, florist: 1, laundry: 1 };
+//: A front's glazing, ``width`` metres of wall from ``from``, as windows on the wall ({ u, v, w, h, bars,
+//: shop }), clear of ``doors`` ([[u0, u1]], the building's own, which are made things: module 24).
+//: It was a picture of a shop front -- glass, shelves and a door painted on a panel (the owner,
+//: 2026-12-23: "check for remaining painted on windows remove them") -- and what stands behind the
+//: glass is now what a shut shop shows, not goods drawn on it.
+function storefrontGlazing(trade, variant, from, width, height, standalone, doors = []) {
+  const traditional = variant >= 3, lobby = trade === "office" || trade === "hotel", bar = trade === "bar";
+  const riser = lobby ? 0.12 : bar ? height * 0.5 : traditional ? 0.72 : standalone ? 0.3 : 0.45, head = standalone ? 0.75 : 0.6;
+  const h = height - riser - head, gap = 0.2, out = [];
+  if (h < 0.5) return out;
+  let free = [[from + gap, from + width - gap]];
+  for (const [d0, d1] of doors) free = free.flatMap(([a, b]) => (d1 + gap <= a || d0 - gap >= b ? [[a, b]] : [[a, d0 - gap], [d1 + gap, b]]));
+  for (const [a, b] of free) {
+    if (b - a < 0.6) continue;
+    // One sheet is no wider than glass comes: past it, another window beside it.
+    const each = trade === "bank" ? 1.3 : bar ? 1.4 : 3.4, n = Math.max(1, Math.round((b - a) / each)), w = (b - a - gap * (n - 1)) / n;
+    for (let i = 0; i < n; i += 1) {
+      const lights = Math.max(1, Math.min(lobby ? 4 : STOREFRONT_LIGHTS[trade] || 2, Math.floor(w / 0.7))), bars = [];
+      for (let k = 1; k < lights; k += 1) bars.push({ vertical: true, at: k / lights });
+      if (traditional && !bar) bars.push({ vertical: false, at: 0.22 });
+      out.push({ u: a + i * (w + gap), v: riser, w, h, bars, arched: false, shop: true });
     }
   }
-
-  // The fascia over the glass, in the frame's colour with its trim, and for a standalone shop
-  // the parapet's cap line. The name goes on the sign geometry over this, not in it.
-  ctx.fillStyle = frame;
-  ctx.fillRect(0, 0, W, head - 2);
-  ctx.fillStyle = trim;
-  ctx.fillRect(0, head - 3, W, 1.5);
-  if (standalone) {
-    ctx.fillRect(0, 2, W, 2);
-    ctx.fillStyle = "rgba(0,0,0,0.18)";
-    ctx.fillRect(0, 5, W, 3);
-  } else {
-    // The cornice under the storey above.
-    ctx.fillStyle = "rgba(0,0,0,0.22)";
-    ctx.fillRect(0, 0, W, 4);
-  }
-  // A traditional front: a transom of small panes along the head of the glass, and the stall
-  // riser panelled under it.
-  if (traditional && !preserveWall) {
-    const transom = top + Math.round((bottom - top) * 0.22);
-    for (const [x0, x1] of panes) {
-      ctx.fillStyle = frame;
-      ctx.fillRect(x0, transom - 2, x1 - x0, 4);
-      const lights = Math.max(2, Math.round((x1 - x0) / (0.45 * pxPerM)));
-      for (let k = 1; k < lights; k += 1) ctx.fillRect(x0 + ((x1 - x0) * k) / lights - 1, top, 2, transom - top);
-      ctx.fillStyle = trim;
-      const panels = Math.max(1, Math.round((x1 - x0) / (0.9 * pxPerM)));
-      for (let k = 0; k < panels; k += 1) {
-        const px0 = x0 + ((x1 - x0) * k) / panels + 3, px1 = x0 + ((x1 - x0) * (k + 1)) / panels - 3;
-        ctx.strokeStyle = trim; ctx.lineWidth = 1.5;
-        ctx.strokeRect(px0, bottom + 4, px1 - px0, riser - 10);
-      }
-    }
-  }
-  // The stall riser's foot and the pavement's shadow.
-  ctx.fillStyle = "rgba(0,0,0,0.28)";
-  ctx.fillRect(0, H - 6, W, 6);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  STOREFRONT_TEXTURES.set(key, texture);
-  return texture;
+  return out;
 }
 
 function addStorefronts(group, feature, seed, height, tint) {
@@ -619,22 +251,16 @@ function addStorefronts(group, feature, seed, height, tint) {
     corner(-wall.span / 2, bandH, 0.14), corner(wall.span / 2, bandH, 0.14),
     corner(wall.span / 2, bandH + 0.18, 0.14), corner(-wall.span / 2, bandH + 0.18, 0.14),
   ], [capColour]);
-  // Each bay its own front.
-  const panelH = standalone ? bandH - 0.1 : Math.min(bandH - 0.05, 3.8);
-  // A business wider than one front has several: a supermarket is a row of windows and a
-  // door, not one window nine metres wide with black wall either side.
+  // Each bay its own front, its glass built (module 25b) once the building's doors are known: a
+  // business wider than one front has several. A supermarket is a row of windows and a door, not one
+  // window nine metres wide with black wall either side.
+  const panelH = standalone ? bandH - 0.1 : Math.min(bandH - 0.05, 3.8), fronts = [];
   for (let i = 0; i < bays.length; i += 1) {
-    const bay = bays[i];
-    const fronts = Math.max(1, Math.ceil(bay.share / 8.0));
-    const each = bay.share / fronts;
-    for (let f = 0; f < fronts; f += 1) {
-      const variant = Math.floor(random(seed + i * 17.3 + f * 5.1 + 5) * STOREFRONT_VARIANTS);
-      const centre = bay.centre - bay.share / 2 + each * (f + 0.5);
-      const at = wallPoint(wall, centre, 0.11);
-      planePart(group, at.x, 0.05, at.z, each * 0.97, panelH,
-                storefrontTexture(bay.trade, variant, frameHex, standalone, !!groundBand, each), wall.yaw);
-    }
+    const bay = bays[i], n = Math.max(1, Math.ceil(bay.share / 8.0)), each = bay.share / n;
+    for (let f = 0; f < n; f += 1) fronts.push({ trade: bay.trade, variant: Math.floor(random(seed + i * 17.3 + f * 5.1 + 5) * STOREFRONT_VARIANTS),
+      from: bay.centre - bay.share / 2 + each * f, width: each });
   }
+  Object.assign(windowWallsOf(feature, seed, height), { shop: { wall, fronts, height: panelH, standalone, top: bandH + 0.18, out: 0.05, lift: BUILDING_LIFT_M, frame: capColour.getHex() } });
 }
 
 
@@ -647,21 +273,7 @@ function addSouthFacadeDetail(group, feature, seed, height) {
     .sort((a, b) => b.span - a.span);
   const wall = candidates[0];
   if (!wall) return;
-  const panelW = Math.min(wall.span * 0.82, 22);
-  // Windows never overlap a garage: where a garage door is on this wall, the window panel
-  // starts above it instead of at the ground storey. It hung three centimetres behind the
-  // door, and at any distance the two fought and the windows showed through the garage.
-  const bottom = garagesOnWall(feature, wall).length ? GARAGE_HEIGHT_M + 0.35 : 1.2;
-  const panelH = Math.min(height - 0.6 - bottom,
-    Math.max(STOREY_M * 1.6, Math.floor(height / STOREY_M) * STOREY_M));
-  if (panelH < STOREY_M * 0.8) return;
-  const x = wall.x + wall.nx * 0.09;
-  const z = wall.z + wall.nz * 0.09;
-  // A house's windows are its own (homeWindowLayout); the panel of painted windows is only for a
-  // building with a shop in it.
-  // (Not over a one-storey shop: it has no floor above to have windows.)
-  if (typeof singleStoreyShop === "function" && singleStoreyShop(feature, height)) { /* its shop front is all it has */ } else
-  if (hasStorefront(feature)) planePart(group, x, bottom, z, panelW, panelH, southWindowTextureFor(seed), wall.yaw);
+  // (Its windows are built on it, module 25b: no panel of painted ones is hung over the wall.)
   if (!frontageFitFor(feature) && height > 7.5 && random(seed + 701) < 0.34) {
     balconyPart(group, wall, Math.min(height - 1.1, STOREY_M * 1.2), seed);
   }

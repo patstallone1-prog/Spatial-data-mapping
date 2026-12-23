@@ -446,6 +446,63 @@ const WINDOW_STYLES = [
   },
 ];
 
+//: ---- where a wall's windows are ----
+//: No window is painted on a wall any more (the owner, 2026-12-23: "check for remaining painted on
+//: windows, remove them, then in the same area put in glass windows with panes and mouldings"). The
+//: styles above still say where a wall nobody has read has its windows, a bay a unit of the wall's
+//: uv and a storey a unit up; what stands there is built (module 25b).
+const facadeWindowStyle = (seed) => Math.floor(random(seed + 3) * WINDOW_STYLES.length);
+const paintedPanes = new Map();
+//: The panes of window style ``style``, as shares of its tile, v up: [{ u0, u1, v0, v1, bars, arched }].
+function paintedPanesOf(style) {
+  if (paintedPanes.has(style)) return paintedPanes.get(style);
+  // (The style draws on a canvas that keeps nothing: only what it says it paints is wanted.)
+  const nothing = new Proxy({}, { get: (_, k) => (k === "createLinearGradient" ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
+  const was = PANE_SINK, got = [];
+  PANE_SINK = got;
+  try { WINDOW_STYLES[style % WINDOW_STYLES.length](nothing, 1); } finally { PANE_SINK = was; }
+  const out = got.map(([, , , , , full]) => ({ u0: full.x / 64, u1: (full.x + full.w) / 64, v0: 1 - (full.y + full.h) / 64, v1: 1 - full.y / 64, bars: full.bars || [], arched: Boolean(full.arched) }));
+  paintedPanes.set(style, out);
+  return out;
+}
+
+//: The flat pieces of wall in ``triangles`` ([{ p: [3 x [x, y, z]], t: [3 x [u, v]], style }]): those of
+//: one plane and one run of its picture together, as { style, O, U, V, tris: [[u, v] x 3] } with a
+//: point of the wall at O + U u + V v, and ``n`` the way it faces.
+function paintedWallRuns(triangles) {
+  const runs = new Map();
+  for (const { p, t, style, n } of triangles) {
+    const du1 = t[1][0] - t[0][0], dv1 = t[1][1] - t[0][1], du2 = t[2][0] - t[0][0], dv2 = t[2][1] - t[0][1], det = du1 * dv2 - du2 * dv1;
+    if (Math.abs(det) < 1e-7) continue;
+    const e1 = [0, 1, 2].map((i) => p[1][i] - p[0][i]), e2 = [0, 1, 2].map((i) => p[2][i] - p[0][i]);
+    const U = e1.map((e, i) => (e * dv2 - e2[i] * dv1) / det), V = e2.map((e, i) => (e * du1 - e1[i] * du2) / det);
+    // (A wall: its picture upright on it, and its ``u`` level.)
+    if (!(V[1] > 1) || Math.abs(U[1]) > 0.05 || Math.hypot(U[0], U[2]) < 1) continue;
+    const O = p[0].map((c, i) => c - U[i] * t[0][0] - V[i] * t[0][1]);
+    const key = `${style}|${[...O, ...U, ...V].map((n) => Math.round(n * 25)).join(",")}`;
+    if (!runs.has(key)) runs.set(key, { style, n, O, U, V, tris: [] });
+    runs.get(key).tris.push(t);
+  }
+  return [...runs.values()];
+}
+const inUvTriangle = (u, v, [a, b, c]) => {
+  const s = (p, q) => (q[0] - p[0]) * (v - p[1]) - (q[1] - p[1]) * (u - p[0]), x = s(a, b), y = s(b, c), z = s(c, a), e = 1e-6;
+  return (x >= -e && y >= -e && z >= -e) || (x <= e && y <= e && z <= e);
+};
+//: The painted windows whole on a run: [{ u, v, w, h, row, bars, arched }], metres along it and up it
+//: from O. One cut by the wall's end, its top or an opening is not built.
+function paintedWindowsOn(run) {
+  const L = Math.hypot(run.U[0], run.U[2]), H = run.V[1], out = [];
+  const us = run.tris.flat().map((p) => p[0]), vs = run.tris.flat().map((p) => p[1]);
+  const whole = (u0, u1, v0, v1) => [[u0, v0], [u1, v0], [u1, v1], [u0, v1], [(u0 + u1) / 2, (v0 + v1) / 2]].every(([u, v]) => run.tris.some((t) => inUvTriangle(u, v, t)));
+  for (let i = Math.floor(Math.min(...us)); i < Math.max(...us); i += 1) for (let j = Math.floor(Math.min(...vs)); j < Math.max(...vs); j += 1) {
+    for (const p of paintedPanesOf(run.style)) {
+      if (!whole(i + p.u0, i + p.u1, j + p.v0, j + p.v1)) continue;
+      out.push({ u: (i + p.u0) * L, v: (j + p.v0) * H, w: (p.u1 - p.u0) * L, h: (p.v1 - p.v0) * H, row: j, bars: p.bars, arched: p.arched });
+    }
+  }
+  return out;
+}
 //: The photographed materials and the facade canvases painted from them, held once for the page
 //: and every window streamed into it: each window's code is this module run again, and with its
 //: own maps each one decoded the photographs and painted every facade anew -- seconds of a
@@ -553,6 +610,7 @@ function facadeFor(material, seed, style, variant = 0, withWindows = true) {
 
   if (typeof markGlass === "function") markGlass(ctx, panes, material.name === "glass", w, h);
   const texture = new THREE.CanvasTexture(canvas);
+  if (panes.length) texture.paintedWindows = true;   // (never on a wall: export_tiles.mjs refuses one)
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   if (photo) texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
@@ -581,7 +639,7 @@ function facadeTextureFor(material, seed) {
   // Twelve window arrangements times three lighting draws per material: enough that a terrace
   // of forty houses has no two the same next to each other, and few enough that the whole city
   // shares a few dozen canvases.
-  const style = Math.floor(random(seed + 3) * WINDOW_STYLES.length);
+  const style = facadeWindowStyle(seed);
   const variant = Math.floor(random(seed) * MATERIAL_VARIANTS);
   const key = `${material.name}-${material.photoLabel || "prior"}-${material.neutralColourDetail ? "band" : "original"}-${style}-${variant}`;
   if (!FACADE_CACHE.has(key)) {
@@ -615,6 +673,11 @@ const HOUSE_FLAT_WALLS = new Map();
 function houseWallIsFlat(material) {
   return !HOUSE_PATTERNED_CLASSES.has(material.photoLabel) && material.name !== "brick" && material.name !== "stone";
 }
+
+//: The picture a building's wall wears: a glass or metal skin its panels and mullions, every other
+//: wall its cladding and nothing else. No window is painted on a wall: they are built (module 25b).
+const wallIsSkin = (material) => material?.name === "glass" || material?.name === "metal";
+const wallTextureFor = (material, seed) => (wallIsSkin(material) ? facadeTextureFor(material, seed) : bareFacadeTextureFor(material, seed));
 
 //: The same wall as facadeTextureFor -- the same material, variant and seed -- with no windows
 //: painted on it. A house is drawn on this, its windows real ones (homeWindowLayout), so the
@@ -713,43 +776,6 @@ async function loadPhotoMaterialLibrary() {
 
 
 const ROOF_CACHE = new Map();
-
-function southWindowTexture(seed) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 128; canvas.height = 128;
-  const ctx = canvas.getContext("2d");
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = "rgba(0,0,0,0.16)";
-  for (let y = 14; y < 112; y += 34) {
-    ctx.fillRect(0, y - 7, 128, 2);
-    for (let x = 12; x < 118; x += 28) {
-      const lit = random(seed + x * 3 + y * 7) < 0.18;
-      ctx.fillStyle = "rgba(0,0,0,0.28)";
-      ctx.fillRect(x - 3, y - 3, 20, 26);
-      const glass = ctx.createLinearGradient(0, y, 0, y + 22);
-      glass.addColorStop(0, lit ? "rgba(255,228,176,0.82)" : "rgba(128,158,176,0.78)");
-      glass.addColorStop(1, lit ? "rgba(202,148,82,0.74)" : "rgba(62,82,94,0.88)");
-      ctx.fillStyle = glass;
-      ctx.fillRect(x, y, 14, 20);
-      ctx.strokeStyle = "rgba(255,255,255,0.24)";
-      ctx.strokeRect(x - 1.5, y - 1.5, 17, 23);
-      ctx.fillStyle = "rgba(255,255,255,0.28)";
-      ctx.fillRect(x - 2, y + 21, 18, 2);
-    }
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(1, 1);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
-const SOUTH_WINDOW_CACHE = new Map();
-function southWindowTextureFor(seed) {
-  const key = Math.floor(random(seed + 211) * 8);
-  if (!SOUTH_WINDOW_CACHE.has(key)) SOUTH_WINDOW_CACHE.set(key, southWindowTexture(seed + key * 313));
-  return SOUTH_WINDOW_CACHE.get(key);
-}
 
 function entryTexture(seed, archetype) {
   const canvas = document.createElement("canvas");
