@@ -41,6 +41,17 @@ test("lines open in many ways", () => {
   for (const [w, n] of first) assert.ok(n <= npc.length / 25, `${n} lines begin "${w}"`);
 });
 
+test("lengths vary: most people do not talk in short quips", () => {
+  const words = npc.map((l) => l.t.split(/\s+/).length);
+  assert.ok(words.filter((n) => n < 10).length < words.length * 0.6, "too many short lines");
+  assert.ok(words.filter((n) => n >= 25 && n <= 60).length >= 120, "too few long ones");
+  assert.ok(words.every((n) => n <= 60));
+  for (const t of script.talk.filter((t) => !t.only).slice(0, 12)) {
+    const all = [...t.open, ...t.hints.flatMap((h) => h.replies)];
+    assert.ok(all.some((l) => l.t.split(/\s+/).length >= 20), `${t.id} has no long line`);
+  }
+});
+
 test("every exchange offers one-word hints and three replies, and ends", () => {
   const walk = (hints, at) => {
     assert.ok(hints.length >= 1 && hints.length <= 3, at);
@@ -104,7 +115,7 @@ test("every clerk kind has its words", () => {
   const common = new Set(["table", "counter", "cafe", "grocery", "pharmacy", "clothing", "bar", "shop"]);
   for (const kind of Object.keys(CLERK_KINDS)) {
     assert.ok(script.clerk[kind], kind);
-    assert.ok(script.clerk[kind].how.length >= (common.has(kind) ? 6 : 3), `${kind} how`);
+    assert.ok(script.clerk[kind].how.length >= (common.has(kind) ? 6 : 5), `${kind} how`);
     for (const m of ["greet", "how", "hurry", "chat", "bye", "soldout", "notmine", "closing", "id"]) {
       const l = S.clerkSay(kind, m, { hour: 9, place: 1, seed: 2 });
       assert.ok(l && !/[{}]/.test(l.text), `${kind} ${m}: ${l?.text}`);
