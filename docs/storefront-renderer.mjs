@@ -96,6 +96,7 @@ export class Batch {
   constructor(THREE) {this.THREE = THREE; this.parts = new Map();}
   add(g, m, matrix) {
     const q = g.index ? g.toNonIndexed() : g.clone(); q.applyMatrix4(matrix); g.dispose();
+    if (this.leaf) q.userData.leaf = this.leaf;   // (a door's glass: it swings with the door)
     if (!this.parts.has(m)) this.parts.set(m, []);
     this.parts.get(m).push(q);
   }
@@ -113,6 +114,8 @@ export class Batch {
       const mesh = new this.THREE.Mesh(g, material);
       mesh.castShadow = !material.transparent; mesh.receiveShadow = true;
       mesh.userData = {surface: 'inferred_storefront', evidence, canonicalGeometryModified: false};
+      let from = 0;
+      for (const p of list) { const n = p.attributes.position.count; if (p.userData.leaf) p.userData.leaf.parts.push([mesh, from, n]); from += n; }
       group.add(mesh); for (const p of list) p.dispose();
     }
   }
@@ -841,7 +844,13 @@ function linear(hex) {
 }
 
 export class Mesher {
-  constructor(THREE) {this.THREE = THREE; this.sets = new Map(); this.e = null; this.flip = false;}
+  constructor(THREE) {this.THREE = THREE; this.sets = new Map(); this.e = null; this.flip = false; this.spans = [];}
+  /** What ``draw`` lays down is ``leaf``'s, a door's that opens: which vertices of which part noted. */
+  leafOf(leaf, draw) {
+    const was = new Map([...this.sets].map(([m, set]) => [m, set.p.length / 3]));
+    draw();
+    for (const [m, set] of this.sets) { const from = was.get(m) || 0, n = set.p.length / 3 - from; if (n) this.spans.push([leaf, m, from, n]); }
+  }
   /** The front being drawn: its matrix (u along the wall, v up, n out) and its handedness. */
   face(matrix) {this.e = matrix.elements; this.flip = matrix.determinant() < 0;}
   tri(material, a, b, c, colour, ua, ub, uc) {
@@ -894,8 +903,9 @@ export class Mesher {
       const mesh = new T.Mesh(g, material);
       mesh.castShadow = !material.transparent; mesh.receiveShadow = true; mesh.userData = userData;
       group.add(mesh);
+      for (const [leaf, m, from, n] of this.spans) if (m === material) leaf.parts.push([mesh, from, n]);
     }
-    this.sets.clear();
+    this.sets.clear(); this.spans.length = 0;
   }
 }
 
@@ -1081,7 +1091,7 @@ export function drawBody(THREE, f, plan, kit) {
     const arch = o.shape === 'arched' || o.design?.shape === 'arched';
     const rise = arch ? Math.min(o.h * 0.32, o.w / 2, o.arch_rise_m ?? o.h * 0.25) : 0;
     const frameC = o.frame_colour && /^#[0-9a-f]{6}$/i.test(o.frame_colour) ? o.frame_colour : col.frame;
-    kit.glass(o, arch);
+    if (o.component_kind !== 'door') kit.glass(o, arch);
     box(fm, o.u, v - rise / 2, 0.025, t, o.h - rise + t, deep, frameC); box(fm, o.u + o.w, v - rise / 2, 0.025, t, o.h - rise + t, deep, frameC);
     box(fm, u, o.v, 0.03, o.w, t, deep + 0.02, frameC);
     if (arch) kit.archHead(o, rise, t, frameC); else box(fm, u, o.v + o.h, 0.03, o.w, t, deep + 0.02, frameC);
@@ -1089,36 +1099,41 @@ export function drawBody(THREE, f, plan, kit) {
       mesher.quad(X, [o.u, o.v, 0.03], [o.u + o.w, o.v, 0.03], [o.u + o.w, o.v + o.h, 0.03], [o.u, o.v + o.h, 0.03], '#8e938f');
       for (let y = o.v + 0.24; y < o.v + o.h; y += 0.24) box(X, u, y, 0.036, o.w - 0.03, 0.012, 0.012, frameC);
     } else if (o.component_kind === 'door') {
+      // Each leaf is drawn as its own: all of it that swings when the door is used (doorLeaves).
       const leaves = o.leaf_count || (o.w > 1.6 ? 2 : 1);
-      if (leaves === 2) box(fm, u, v, 0.045, t, o.h, 0.08, frameC);
       // Every door has a handle you can see, a glass one too: a pull bar standing off each
       // leaf at hand height on its plate, bright on a dark frame and dark on a pale one.
       const pullC = hsl(frameC)[2] > 0.45 ? '#1e1f20' : '#dfe2e2';
       for (let i = 0; i < leaves; i += 1) {
+        const a = o.u + (o.w / leaves) * i, b = a + o.w / leaves, first = i === 0, last = i === leaves - 1;
         const x = leaves === 2 ? u + (i ? 0.13 : -0.13) : u + o.w * 0.5 - Math.min(0.16, o.w * 0.18);
-        box(X, x, o.v + 1.05, 0.17, 0.034, 0.56, 0.034, pullC);
-        box(X, x, o.v + 0.84, 0.11, 0.028, 0.028, 0.12, pullC); box(X, x, o.v + 1.26, 0.11, 0.028, 0.028, 0.12, pullC);
-        box(X, x, o.v + 1.05, 0.052, 0.085, 0.66, 0.012, pullC);
+        const drawLeaf = () => {
+          // (An arched head's pane is one shape: with the first leaf.)
+          if (!arch) kit.glass({...o, u: a, w: b - a}, false); else if (first) kit.glass(o, true);
+          if (leaves === 2) box(fm, u + (i ? 1 : -1) * t / 4, v, 0.045, t / 2, o.h, 0.08, frameC);
+          box(X, x, o.v + 1.05, 0.17, 0.034, 0.56, 0.034, pullC);
+          box(X, x, o.v + 0.84, 0.11, 0.028, 0.028, 0.12, pullC); box(X, x, o.v + 1.26, 0.11, 0.028, 0.028, 0.12, pullC);
+          box(X, x, o.v + 1.05, 0.052, 0.085, 0.66, 0.012, pullC);
+          // The bottom rail (a kick plate on a framed door), and the rails a framed door has.
+          const r0 = a + (first ? t : 0), r1 = b - (last ? t : 0);
+          box(fm === X ? S : fm, (r0 + r1) / 2, o.v + 0.1, 0.06, r1 - r0, 0.6, 0.035, f.door_style === 'timber_glazed' ? '#76523b' : wood);
+          if (family === 'framed' && !f.door_style) {
+            const stile = Math.min(0.11, o.w * 0.1);
+            box(S, a + stile / 2 + t / 2, v, 0.05, stile, o.h - t, 0.045, frameC); box(S, b - stile / 2 - t / 2, v, 0.05, stile, o.h - t, 0.045, frameC);
+            box(S, (a + b) / 2, o.v + o.h - 0.09, 0.05, b - a - t, 0.14, 0.045, frameC); box(S, (a + b) / 2, o.v + 0.55, 0.05, b - a - t, 0.5, 0.045, frameC);
+          }
+          if (f.door_style === 'timber_glazed') {
+            const timber = '#76523b', m = (a + b) / 2;
+            if (first) box(S, a + t / 2, v, 0.065, t * 1.6, o.h, 0.055, timber);
+            if (last) box(S, b - t / 2, v, 0.065, t * 1.6, o.h, 0.055, timber);
+            box(S, (r0 + r1) / 2, o.v + 0.38, 0.065, r1 - r0, 0.4, 0.055, timber); box(S, m, o.v + o.h - 0.04, 0.065, b - a, 0.08, 0.055, timber);
+            box(S, m, o.v + o.h * 0.77, 0.06, b - a, 0.035, 0.045, timber);
+          }
+          if (f.door_style === 'secure_glazed' && first) box(X, o.u + 0.13, o.v + 1.05, 0.09, 0.05, 0.17, 0.04, col.metal);
+        };
+        if (kit.leaf) kit.leaf(o, i, leaves, x, drawLeaf); else drawLeaf();
       }
-      // The bottom rail (a kick plate on a framed door), and the rails a framed door has.
-      box(fm === X ? S : fm, u, o.v + 0.1, 0.06, o.w - t * 2, 0.6, 0.035, f.door_style === 'timber_glazed' ? '#76523b' : wood);
-      if (family === 'framed' && !f.door_style) {
-        const stile = Math.min(0.11, o.w * 0.1);
-        for (let i = 0; i < leaves; i += 1) {
-          const a = o.u + (o.w / leaves) * i, b = a + o.w / leaves;
-          box(S, a + stile / 2 + t / 2, v, 0.05, stile, o.h - t, 0.045, frameC); box(S, b - stile / 2 - t / 2, v, 0.05, stile, o.h - t, 0.045, frameC);
-          box(S, (a + b) / 2, o.v + o.h - 0.09, 0.05, b - a - t, 0.14, 0.045, frameC); box(S, (a + b) / 2, o.v + 0.55, 0.05, b - a - t, 0.5, 0.045, frameC);
-        }
-      }
-      if (f.door_style === 'timber_glazed') {
-        const timber = '#76523b';
-        box(S, o.u + t / 2, v, 0.065, t * 1.6, o.h, 0.055, timber); box(S, o.u + o.w - t / 2, v, 0.065, t * 1.6, o.h, 0.055, timber);
-        box(S, u, o.v + 0.38, 0.065, o.w - t, 0.4, 0.055, timber); box(S, u, o.v + o.h - 0.04, 0.065, o.w, 0.08, 0.055, timber);
-        box(S, u, o.v + o.h * 0.77, 0.06, o.w, 0.035, 0.045, timber);
-      }
-      if (f.door_style === 'secure_glazed') {
-        box(X, u, o.v + o.h - 0.18, 0.09, 0.15, 0.07, 0.08, col.metal); box(X, o.u + 0.13, o.v + 1.05, 0.09, 0.05, 0.17, 0.04, col.metal);
-      }
+      if (f.door_style === 'secure_glazed') box(X, u, o.v + o.h - 0.18, 0.09, 0.15, 0.07, 0.08, col.metal);
       if (f.portal_colour) {
         box(S, o.u - 0.07, v, 0.075, 0.09, o.h + 0.18, 0.17, f.portal_colour); box(S, o.u + o.w + 0.07, v, 0.075, 0.09, o.h + 0.18, 0.17, f.portal_colour);
         box(S, u, o.v + o.h + 0.085, 0.075, o.w + 0.23, 0.09, 0.17, f.portal_colour);
@@ -1268,7 +1283,7 @@ export async function createExteriorRenderer(THREE, assetManifest = {}, assetBas
     if (!source.validation?.passed) return null;
     const plan = compose(source), tag = {surface: 'inferred_storefront', evidence: plan.evidence, canonicalGeometryModified: false};
     const group = new THREE.Group(), mesher = new Mesher(THREE), signMesher = new Mesher(THREE), walls = new Batch(THREE), signs = new Batch(THREE);
-    const backMesher = new Mesher(THREE);
+    const backMesher = new Mesher(THREE), doors = [];
     group.position.set(origin.x, origin.y, origin.z);
     for (const f of plan.facades) {
       const matrix = faceMatrix(THREE, f), flip = matrix.determinant() < 0;
@@ -1308,6 +1323,17 @@ export async function createExteriorRenderer(THREE, assetManifest = {}, assetBas
           const m = glassFor(o);
           if (arch) walls.add(new THREE.ShapeGeometry(new THREE.Shape(holePath(THREE, o, o.v + o.h).getPoints(24))), m, at(0, 0, 0.005));
           else walls.add(new THREE.PlaneGeometry(o.w, o.h), m, at(o.u + o.w / 2, o.v + o.h / 2, 0.005));
+        },
+        //: Leaf ``i`` of door ``o``: where it is hung and its handle (in the front's own metres), and the
+        //: parts of the merged front that are it -- doorLeaves, for whoever opens it (docs/153).
+        leaf(o, i, leaves, x, draw) {
+          const w = o.w / leaves, hung = leaves === 2 && i === 1 ? o.u + o.w : o.u, e = matrix.elements, way = hung > o.u ? -1 : 1;
+          const leaf = {
+            hinge: [e[0] * hung + e[4] * o.v + e[12], e[1] * hung + e[5] * o.v + e[13], e[2] * hung + e[6] * o.v + e[14]],
+            along: [e[0] * way, e[2] * way], out: [e[8], e[10]], centre: o.u + o.w / 2, w, width: o.w, h: o.h, r: Math.abs(x - hung), handle_y: 1.05,
+            sliding: o.operation === 'automatic_sliding', leaves, parts: []};
+          doors.push(leaf);
+          walls.leaf = leaf; mesher.leafOf(leaf, draw); walls.leaf = null;
         },
         archHead(o, rise, t, colour) {
           const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(o.u, o.v + o.h - rise, .035),
@@ -1417,7 +1443,7 @@ export async function createExteriorRenderer(THREE, assetManifest = {}, assetBas
     // Lettering on glass is drawn after the glass it is on.
     for (const mesh of signGroup.children) mesh.renderOrder = 2;
     group.add(signGroup);
-    group.userData = {inferredExterior: plan.id, sources: plan.references, missingAssets: [...missingAssets]};
+    group.userData = {doorLeaves: doors, inferredExterior: plan.id, sources: plan.references, missingAssets: [...missingAssets]};
     target.add(group); return group;
   };
   return {mount, compose, setCollections, fallbackPlan, openFronts, missingAssets, brandTexture: key => textures.get(key), cutWallBands: (g, p, o) => cutExteriorWallBands(THREE, g, p, o),

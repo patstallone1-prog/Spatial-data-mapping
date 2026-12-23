@@ -1367,6 +1367,7 @@ function updateHomeShells(x, z) {
   if (occupied && !candidates.includes(occupied)) candidates.unshift(occupied);
   const wanted = new Set(candidates.slice(0, HOME_SHELL_MAX));
   if (typeof enteringDoor !== "undefined" && enteringDoor?.door?.entry) wanted.add(enteringDoor.door.entry);
+  if (typeof passingDoor !== "undefined" && passingDoor?.entry) wanted.add(passingDoor.entry);
   // A shell is redone when the decals are: a photographed window or a door arrived since. Taken
   // down only out of sight (or far), never while looked at.
   for (const e of [...homeShells]) {

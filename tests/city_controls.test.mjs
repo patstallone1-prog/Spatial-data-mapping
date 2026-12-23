@@ -307,7 +307,7 @@ test("X aims at the nearest target's height and turns to it; G walks over with t
   assert.match(src, /const S = p\?\.hands \? swingPose\(t, arm, hold === "two_hands" \|\| hold === "shoulder"\) : punchPose\(t, arm\);/);
   // The walk over to a thing is stepped by the page's walker (legs moving), not slid.
   assert.match(src, /ctx\.animateWalk\?\.\(moved, dx \/ d, dz \/ d\);/);
-  assert.match(src, /autoWalk: \(dt\) => stepReach\(dt\)/);
+  assert.match(src, /autoWalk: \(dt\) => \(doorWalk\.on \? doorWalk\.step\(dt\) : stepReach\(dt\)/);
 });
 
 test("an empty hand stays empty: something picked up goes to another slot, and is held only when chosen", () => {

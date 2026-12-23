@@ -608,6 +608,8 @@ function setAppMode(mode, chosen = false) {
       if (outsideTerrainGrid(x, z)) return true;
       return insideCarriageway(x, z, 0) || structuresAt(x, z).length > 0;
     };
+    //: How fast the walk clip goes over the ground at its own rate (m/s): its feet hold at this.
+    const WALK_CLIP_MS = 1.45, DOOR_STEP_WAY = new THREE.Vector3();
     const context = {
       THREE, root, asset: sharedAsset, avatar, standY: AVATAR_STAND_Y, button,
       // The view's camera: the crowd is drawn where it can be seen.
@@ -1075,6 +1077,29 @@ function setAppMode(mode, chosen = false) {
         if (!g) return kbShopDoors(id);
         return g.api.cityShop.doors(id).map((d) => { const nx = d.nx * g.sx, len = Math.hypot(nx, d.nz) || 1; return { x: g.ox + d.x * g.sx, z: g.oz + d.z, nx: nx / len, nz: d.nz / len }; });
       },
+      //: The door to walk through at building ``id``, or the nearest within ``reach`` m (docs/153).
+      doorPassage: (id, reach = 14) => {
+        const at = avatar.position, g = id !== null && id !== undefined ? cityShopGuest(id) : activeGuest?.ready && !hostWorldActive ? activeGuest : null;
+        if (g) return g.api.doorPassage ? kbHostPassage(g, g.api.doorPassage(id, ...hostToGuest(g, at.x, at.z), reach)) : null;
+        return doorPassage(id, at.x, at.z, reach);
+      },
+      //: The walker's legs for a step whose facing is not its way: ``speed`` m/s (back: under 0) with
+      //: the body turned to ``h`` (atan2 of the way it faces); ``turning``: stepping round on the spot.
+      doorStep: (speed, h, turning = 0) => {
+        const ud = avatar.userData, moving = Math.abs(speed) > 0.05 || turning !== 0, y = avatar.position.y;
+        avatar.rotation.y = h;
+        ud.pace = 0.6; ud.onStairs = false; ud.grade = 0; ud.stepTurn = turning !== 0;
+        if (typeof WALKER_MOVES !== "undefined") WALKER_MOVES.gaitAt = performance.now();   // (no setting-off take for a step or two)
+        if (typeof walkerTurnMove === "function") walkerTurnMove(turning);
+        ud.walkPhase += speed / 12;
+        animateAvatar(0, DOOR_STEP_WAY, moving);
+        if (moving && avatarActiveAction && !turning) avatarActiveAction.timeScale = speed / WALK_CLIP_MS;
+        ud.stepTurn = false;
+        // (On a shop's own floor the height is the room's; from the eyes the view goes with the body.)
+        if (Number.isFinite(state.floorY)) avatar.position.y = y;
+        if (state.firstPerson) { state.target.copy(avatar.position); placeCamera(); }
+      },
+      heldKeys: () => held, firstPersonHeadset: () => HEADSET,
       // Someone going in or out at (x, z): the door there swings open, and shut behind them.
       nudgeDoor: (x, z) => {
         if (typeof doorsNear === "undefined") return;

@@ -141,7 +141,7 @@ test("the neighbourhood probe measures each of the four the same way", () => {
 
 test("a door whose leaf was taken off its hinge leaves the shown set, not the frame", () => {
   const M24 = read("src/smc/renderer/page/module/24-nearby-what-is-round-the.js");
-  assert.match(cut(M24, "function updateDoors", "const door = nearestDoor();"), /if \(!door\.leaf\?\.parent\) \{ doorsShown\.delete\(door\); continue; \}/);
+  assert.match(cut(M24, "function updateDoors", "const door = nearestDoor("), /if \(!door\.leaf\?\.parent\) \{ doorsShown\.delete\(door\); continue; \}/);
 });
 
 test("someone put at their own door is not taken to be driving there", () => {

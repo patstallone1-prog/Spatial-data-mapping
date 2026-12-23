@@ -220,6 +220,8 @@ export function createGripPlay({ THREE, ctx, R, O, kit = null, strength = () => 
     get blocked() { return state.blocked; },
     get action() { return cur?.action || null; },
     //: The old hold kind the arms start from ("hand", "tool", "two_hands"), or null with no plan.
+    //: Which hands it is carried in: "R", "L", "both", or null with nothing held by a plan.
+    holdSides() { const h = cur?.got?.plan?.ok ? cur.got.plan.passive.hands : null; return !h?.length ? null : h.length > 1 ? "both" : h[0].side; },
     holdKind() { return cur?.got?.plan?.ok ? cur.got.plan.cheap.hold : null; },
     //: For kerbsideCity().grip: what is held and how, the cache's counts and what posing costs.
     report() {

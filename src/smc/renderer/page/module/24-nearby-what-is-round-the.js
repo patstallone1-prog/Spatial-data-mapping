@@ -246,7 +246,9 @@ function showDoor(door) {
   // footprint is hidden while the walker is in it -- see indoorGroundCut). A house whose floor
   // is a full storey up keeps its closed street door, and says it has no interior.
   if (door.atGrade && ground - street <= ROOMS_LOWERED_MAX_M && !door.entry.interior && !pe) {
-    door.entry.floorY = street + 0.05;
+    // (The door with them: its leaf and casing were left hung at the floor's old height, up to a
+    // storey's half over the pavement, with a gap under them: docs/153.)
+    ground = door.entry.floorY = street + 0.05;
     door.entry.roomsLowered = true;
     door.atGrade = false;
   }
@@ -1016,6 +1018,8 @@ const LEAF_CLEAR_M = 0.35;
 const leafLens = new THREE.Vector3(), leafYou = new THREE.Vector3(), leafMatrix = new THREE.Matrix4(), leafBox = new THREE.Box3(), leafRay = new THREE.Ray(), leafHit = new THREE.Vector3();
 function leafInView(leaf, angle) {
   if (!state.indoors || state.firstPerson || !(angle > 0.05)) return false;
+  // (Not the one the walker has hold of: seen to shut -- unless the view is all but inside it.)
+  const held = typeof passingDoor !== "undefined" && passingDoor?.leaf === leaf;
   if (Math.hypot(leaf.parent.position.x - camera.position.x, leaf.parent.position.z - camera.position.z) > 6 && leaf.parent.parent === doorGroup) return false;
   leaf.updateMatrix(); leafMatrix.copy(leaf.matrix);
   for (let p = leaf.parent; p && p !== root; p = p.parent) { p.updateMatrix(); leafMatrix.premultiply(p.matrix); }
@@ -1035,6 +1039,7 @@ function leafInView(leaf, angle) {
   if (box.isEmpty()) return false;
   leafLens.copy(camera.position).applyMatrix4(leafMatrix);
   if (box.distanceToPoint(leafLens) < LEAF_CLEAR_M) return true;
+  if (held) return false;
   leafYou.set(avatar.position.x, walkerFeetY() + 1.2, avatar.position.z).applyMatrix4(leafMatrix);
   leafRay.origin.copy(leafLens); leafRay.direction.copy(leafYou).sub(leafLens);
   const far = leafRay.direction.length(); if (far < 0.05) return false;
@@ -1049,7 +1054,10 @@ function clearLeafFromView(leaf, angle) {
   leaf.userData.outOfView = hide; leaf.visible = !hide;
 }
 
-function nearestDoor() {
+//: ``reach``: how far off it may be. Enter takes one from DOOR_WALK_M where the walker goes up to it on
+//: their own feet; where it is only opened, an arm's length and a step (DOOR_REACH_M).
+const DOOR_WALK_M = 3.5;
+function nearestDoor(reach = DOOR_REACH_M) {
   const x = avatar.position.x, z = avatar.position.z;
   if(typeof occupiedTunnelAt === "function" && occupiedTunnelAt(x,z,walkerFeetY()))return null;
   const near = doorsNear(x, z, DOOR_DRAW_M).filter((d) => d.mesh)
@@ -1057,13 +1065,12 @@ function nearestDoor() {
       const depth = d.stoopPlan?.depth || 0;
       return [Math.min(Math.hypot(d.cx - x, d.cz - z),
         Math.hypot(d.cx + d.nx * depth - x, d.cz + d.nz * depth - z)), d];
-    }).filter(([distance]) => distance <= DOOR_REACH_M).sort((a, b) => a[0] - b[0]);
+    }).filter(([distance]) => distance <= reach).sort((a, b) => a[0] - b[0]);
   return near.length ? near[0][1] : null;
 }
 
 //: The house the walker went into by Enter at its door: the one footprint it may stand in.
-//: Walking never takes it in -- an open door is not a way through a wall -- nor does a click, a
-//: search or GPS. It is let go when the walker leaves the footprint or the rooms are taken down.
+//: Walking in at an open door does the same (passDoorway); a click, a search or GPS does not. It is let go when the walker leaves the footprint or the rooms are taken down.
 //: (var: read by the landing and wall checks, which the tests run on their own.)
 var enteredEntry = null;
 //: How far past the threshold -- or past the top of an inward stoop -- the walker is put down.
@@ -1138,36 +1145,195 @@ function insideEntranceRecess(entry, x, z) {
   });
 }
 
-// Leave ordinary doors/walls solid. Only an actually rendered stair recess is
-// walkable, with body clearance at both sides and at its property-interior end.
+// Leave walls and shut doors solid. A rendered recess in the front -- an entrance stair, or the
+// alcove most houses' doors stand at the back of -- is outdoors: walkable, with body clearance at
+// both sides and at its inner end. (An alcove was solid until 2026-12-22: the walker was stopped
+// at the wall's face, an arm's length and a half short of the door drawn behind it.)
 function stairRecessClear(entry,x,z){
   return (entry?.doors||[]).some(d=>{
-    const p=d.stoopPlan;if(!p||!(p.steps>0)||!d.stoopSurface?.stairs)return false;
+    const p=d.stoopPlan;if(!p||!d.stoopSurface?.stairs||d.entry?.way?._hasDesignedFront)return false;
     const dx=x-d.cx,dz=z-d.cz,across=dx*d.ux+dz*d.uz,inward=dx*d.nx+dz*d.nz;
-    return Math.abs(across)<=p.width/2-WALKER_RADIUS_M
+    return Math.abs(across)<=Math.max(.06,p.width/2-WALKER_RADIUS_M)
       && inward>=-WALKER_RADIUS_M-.05 && inward<=p.depth-WALKER_RADIUS_M;
   });
+}
+//: An open door is a way through the wall (docs/153). The walls either side of it always had the
+//: gap (wallSegmentsNear); the building's footprint did not: the sweep (firstBuildingCollision),
+//: the depth test (walkerFootprintBlocked) and the frame's own check (keepWalkerOutside) took the
+//: whole outline for solid unless the house had been entered by Enter, and stopped the walker in
+//: the open doorway at nothing you could see. A doorway is open to the body once its leaf has
+//: swung past DOORWAY_CLEAR_RAD, and only where there are rooms behind it to stand in.
+const DOORWAY_CLEAR_RAD = 0.95;
+//: How far past the leaf's own line the strip runs, and before the wall's face (m); and how far
+//: past the leaf the walker's middle is when they are in the house (passDoorway).
+const DOORWAY_PAST_M = 1.0, DOORWAY_BEFORE_M = 0.4, DOORWAY_IN_M = 0.12;
+//: (``drive``: a hand on the leaf, the walker going through with it: doorPassage. ``cityRoom``:
+//: behind it the living city's own room for a shop, not one of the page's.)
+function doorwayOpen(d) {
+  return ((d.angle ?? 0) >= DOORWAY_CLEAR_RAD || (d.open && Number.isFinite(d.drive))) && !d.atGrade && Boolean(d.entry?.interior || d.cityRoom);
+}
+//: The open door of ``entry`` whose doorway (x, z) stands in, or null.
+function openDoorwayAt(entry, x, z) {
+  const doors = entry?.doors;
+  if (!doors) return null;
+  for (let i = 0; i < doors.length; i += 1) {
+    const d = doors[i];
+    if (!doorwayOpen(d)) continue;
+    const dx = x - d.cx, dz = z - d.cz, across = dx * d.ux + dz * d.uz, inward = dx * d.nx + dz * d.nz;
+    const depth = d.stoopPlan?.depth || 0;
+    // (In a recess wider than its leaf the recess's width, to the leaf; at the leaf its own.)
+    const half = (inward < depth - WALKER_RADIUS_M && d.stoopPlan?.width ? Math.max(d.width, d.stoopPlan.width) : d.width) / 2;
+    if (Math.abs(across) <= half && inward >= -DOORWAY_BEFORE_M && inward <= depth + DOORWAY_PAST_M) return d;
+  }
+  return null;
+}
+//: The walker has stepped to (x, z), in this world's metres: through an open door, the house is
+//: the one they are in, as it is by Enter -- the same frame, before anything puts them out.
+//: Returns the door gone through, or null. (Asked by moveWalker; an attached region's own is
+//: asked over its doors: kerbsideGuestApi.)
+function passDoorway(x, z) {
+  const near = footprintGrid.get(`${Math.floor(x / FOOTPRINT_CELL)}:${Math.floor(z / FOOTPRINT_CELL)}`);
+  if (!near) return null;
+  for (let i = 0; i < near.length; i += 1) {
+    const entry = near[i];
+    if (entry === enteredEntry) continue;
+    const d = openDoorwayAt(entry, x, z);
+    if (!d || (x - d.cx) * d.nx + (z - d.cz) * d.nz < (d.stoopPlan?.depth || 0) + DOORWAY_IN_M || !insideFootprint(entry, x, z)) continue;
+    // (Behind a shop's door with no rooms of the page's, the living city has a room of its own.)
+    if (entry.interior) { enteredEntry = entry; if (typeof noteDoor === "function") noteDoor("walked in at the open door"); }
+    return d;
+  }
+  return null;
 }
 function walkableStairRecessAt(x,z){
   const guest=typeof guestUnder === "function" ? guestUnder(x,z) : null;
   if(guest?.ready&&guest.api.walkableStairRecessAt)return guest.api.walkableStairRecessAt(...hostToGuest(guest,x,z));
   const entries=footprintGrid.get(`${Math.floor(x/FOOTPRINT_CELL)}:${Math.floor(z/FOOTPRINT_CELL)}`)||[];
-  return entries.some(e=>stairRecessClear(e,x,z));
+  return entries.some(e=>stairRecessClear(e,x,z)||(typeof openDoorwayAt === "function"&&openDoorwayAt(e,x,z)!==null));
+}
+
+//: The leaf of ``door`` put at its angle.
+function hangLeaf(door) {
+  if (door.leaf?.parent) door.leaf.parent.rotation.y = Math.atan2(-door.uz, door.ux) - door.inward * door.angle;
+  if (door.entry.way._hasDesignedFront) swingFrontLeaf(door);
+}
+//: A designed shop front draws its own door (docs/storefront-renderer.mjs), in one with the rest of
+//: the front: this door's leaf is not shown, and the drawn one never opened. Each front keeps which
+//: of its vertices are which leaf (``userData.doorLeaves``), and those are turned where they are:
+//: nothing more to draw, no material of its own. ``frontLeafOf``: the leaf of the drawn door that is
+//: this one -- the one hung nearest this door's own hinge -- or null; asked again until there is one
+//: (a front may be mounted after its door).
+const FRONT_DOOR_NEAR_M = 2.5;
+function frontLeafOf(door) {
+  if (door.frontLeaf?.leaf.parts[0]?.[0].parent) return door.frontLeaf;   // (not one of a front since drawn afresh)
+  const group = typeof storeExteriorDrawn !== "undefined" ? storeExteriorDrawn.get(door.entry.way) : null;
+  let found = null, best = FRONT_DOOR_NEAR_M;
+  for (const front of group?.children || []) for (const leaf of front.userData.doorLeaves || []) {
+    if (leaf.out[0] * door.nx + leaf.out[1] * door.nz > -0.9) continue;
+    const x = front.position.x + leaf.hinge[0], z = front.position.z + leaf.hinge[2];
+    if (Math.abs((x - door.cx) * door.nx + (z - door.cz) * door.nz) > 1.5) continue;
+    const middle = (x + leaf.along[0] * leaf.w / 2 - door.cx) * door.ux + (z + leaf.along[1] * leaf.w / 2 - door.cz) * door.uz;
+    if (Math.abs(middle) < best - 0.01) { best = Math.abs(middle); found = { leaf, x, y: front.position.y + leaf.hinge[1], z, middle, angle: 0, rest: null }; }
+  }
+  return (door.frontLeaf = found);
+}
+function swingFrontLeaf(door) {
+  const angle = door.angle > 0.004 ? door.angle : 0, F = angle || door.frontLeaf ? frontLeafOf(door) : null;
+  if (!F || F.angle === angle) return;
+  const { leaf } = F, [hx, , hz] = leaf.hinge, [ux, uz] = leaf.along, [ox, oz] = leaf.out;
+  // What it was, kept from the first time it is opened: every place it takes is worked from that.
+  F.rest ??= leaf.parts.map(([mesh, from, n]) => ({ from, n, span: { start: from * 3, count: n * 3 }, ...Object.fromEntries(["position", "normal"].map((k) =>
+    [k, { at: mesh.geometry.attributes[k], was: mesh.geometry.attributes[k].array.slice(from * 3, (from + n) * 3) }])) }));
+  F.angle = angle;
+  // (A sliding door goes along the front, behind the glass beside it.)
+  const c = leaf.sliding ? 1 : Math.cos(angle), k = leaf.sliding ? 0 : Math.sin(angle), slid = leaf.sliding ? Math.min(1, angle / 1.4) : 0;
+  const along = -slid * (leaf.w - 0.1), back = -Math.min(1, slid * 6) * 0.07;
+  for (const part of F.rest) for (let j = 0; j < 2; j += 1) {
+    const { at, was } = j ? part.normal : part.position, to = at.array, bx = j ? 0 : hx, bz = j ? 0 : hz, da = j ? 0 : along, dn = j ? 0 : back;
+    for (let i = 0, q = part.from * 3; i < was.length; i += 3, q += 3) {
+      const x = was[i] - bx, z = was[i + 2] - bz, a = x * ux + z * uz, o = x * ox + z * oz, a1 = a * c + o * k + da, o1 = o * c - a * k + dn;
+      to[q] = bx + a1 * ux + o1 * ox; to[q + 2] = bz + a1 * uz + o1 * oz;
+    }
+    at.updateRanges.push(part.span); at.needsUpdate = true;
+  }
+}
+//: How near a shutting leaf may come to the walker (m): it stops against them, and a wall is not
+//: closed on someone standing in the doorway.
+const LEAF_STOPS_M = 0.3;
+function leafMeetsWalker(door, angle, x, z) {
+  if (door.frontLeaf?.leaf.sliding) return Math.hypot(door.cx - x, door.cz - z) < 0.7;
+  const p = door.mesh.position, dx = x - p.x, dz = z - p.z, a = dx * door.ux + dz * door.uz, n = dx * door.nx + dz * door.nz;
+  const c = Math.cos(angle), k = Math.sin(angle), t = Math.max(0, Math.min(door.width, a * c + n * k));
+  return Math.hypot(a - c * t, n - k * t) < LEAF_STOPS_M;
+}
+//: The door being gone through on foot (docs/153): the living city's walk (city/through-door.mjs)
+//: has the walker and says how far open the leaf is; this has the door. ``doorPassage`` is a door
+//: near (x, z) -- of building ``id``, or whichever is nearest within ``reach`` -- as that walk takes
+//: it, in this world's metres: the hinge, the way along the leaf and the way in, the handle, the
+//: points to pass on the way up to it, and what may be asked of it. Null where there is none.
+var passingDoor = null;
+function doorPassage(id, x, z, reach) {
+  const own = id === null || id === undefined ? null : footprintById.get(String(id))?.doors || [];
+  let door = null, best = reach;
+  const list = own || doorsNear(x, z, reach + 3);
+  for (let i = 0; i < list.length; i += 1) {
+    const d = list[i];
+    if (own && !d.mesh) showDoor(d);
+    if (!d.mesh || !d.leaf?.parent || d.atGrade) continue;
+    const deep = d.stoopPlan?.depth || 0;
+    const far = Math.min(Math.hypot(d.cx - x, d.cz - z), Math.hypot(d.cx + d.nx * deep - x, d.cz + d.nz * deep - z));
+    if (far < best) { best = far; door = d; }
+  }
+  return door && passageOf(door, x, z);
+}
+function passageOf(door, x, z) {
+  const entry = door.entry, hung = door.mesh.position, deep = Math.max(0, (hung.x - door.cx) * door.nx + (hung.z - door.cz) * door.nz);
+  // The leaf there is to see: a designed front's own, where it stands in this doorway.
+  const F = entry.way._hasDesignedFront && deep < 0.3 ? frontLeafOf(door) : null, own = F && Math.abs(F.middle) + F.leaf.w / 2 < door.width / 2 + 0.12;
+  const p = own ? F : hung, w = own ? F.leaf.w : door.width, way = own ? Math.sign(F.leaf.along[0] * door.ux + F.leaf.along[1] * door.uz) || 1 : 1;
+  const ux = door.ux * way, uz = door.uz * way;
+  const a = (x - p.x) * ux + (z - p.z) * uz, inward = (x - p.x) * door.nx + (z - p.z) * door.nz;
+  // The way up to it from the street: to the mouth of its recess, or to the foot of its steps.
+  const before = [], S = door.frontStair, onStair = S && door.frontStairSurface?.(x, z) !== null;
+  if (S && !onStair) {
+    if (S.side) before.push(w / 2 + S.footSide * (S.landingLength / 2 + S.flightRun + 0.35), -S.width / 2, w / 2, -S.width / 2);
+    else before.push(w / 2, -(S.run + 0.4));
+  } else if (!S && inward < 0 && (inward < -(deep + 0.95) || Math.abs(a - w / 2) > w / 2) && (deep > 0.3 || Math.abs(a - w / 2) > -inward)) before.push(w / 2, -(deep + 0.6));
+  const inHouse = insideFootprint(entry, x, z) && inward > 0;
+  return {
+    id: String(entry.way.osm_id), x: p.x, z: p.z, y: hung.y, ux, uz, nx: door.nx, nz: door.nz,
+    w, r: own ? F.leaf.r : w - 0.09, handleY: own ? F.y + F.leaf.handle_y - hung.y : DOOR_HEIGHT_M / 2 - 0.02, sliding: Boolean(own && F.leaf.sliding), before, inside: inHouse, angle: door.angle || 0, drawn: door.leaf,
+    //: Whether there will be somewhere to stand past it, and whether there is yet; asked for here.
+    possible: () => entryRoomsPossible(entry), ready: () => Boolean(entry.interior || door.cityRoom),
+    ask: () => { if (!entry.interior && entryRoomsPossible(entry)) buildInterior(entry); },
+    begin: () => { passingDoor = door; door.npcShut = null; enteringDoor = null; },
+    //: The leaf at ``angle``, the hand on it: this frame, not the next.
+    drive: (angle) => { door.drive = door.angle = angle; if (angle > 0.02) door.open = true; hangLeaf(door); },
+    //: The living city's own room is behind it (a shop with no rooms of the page's).
+    cityRoom: (on) => { door.cityRoom = on; },
+    //: Let go of: it stands open, or swings shut by itself.
+    finish: (open) => { door.drive = null; door.open = open; door.cityRoom &&= open; if (passingDoor === door) passingDoor = null; noteDoor(open ? "walked: left open" : "walked: shut"); },
+  };
 }
 
 //: The nearest gate opened or shut ({ said }), or the nearest front door opened and
 //: the walker taken through it ({ at }, in this world's metres; see toggleDoor); null where there
 //: is none near. An attached region answers for its own (toggleNearestDoor): it had only its
 //: front doors, so in a detail window no garden gate ever opened.
-function operateNearestDoor() {
+//: ``walk``: the walker goes through a front door on its own feet (the living city's walk): the door
+//: is handed back as { passage }, nothing about it changed yet.
+function operateNearestDoor(walk = false) {
   const gate = nearestGate();
-  const door = nearestDoor();
+  const door = nearestDoor(walk === true ? DOOR_WALK_M : DOOR_REACH_M);
   const ax = avatar.position.x, az = avatar.position.z;
   if (gate && (!door || Math.hypot(gate.cx - ax, gate.cz - az) < Math.hypot(door.cx - ax, door.cz - az))) {
     gate.open = !gate.open;
     return { said: gate.open ? "Gate opened" : "Gate shut" };
   }
   if (!door) return null;
+  // Nothing behind it to walk into, and no shop: it is locked. (It swung open on nothing, and
+  // stood open with the wall still across it.)
+  if (!door.entry.interior && !entryRoomsPossible(door.entry) && !commercialInterior(door.entry) && !door.open) return { said: "Locked: nobody is in" };
   // A shop's or restaurant's door: no house rooms behind it. In the game the shop is walked
   // into (the living city's room for it: enterOrLeave); elsewhere the door only swings.
   if (!entryRoomsPossible(door.entry) && commercialInterior(door.entry)) {
@@ -1175,14 +1341,23 @@ function operateNearestDoor() {
     door.open = !door.open; door.npcShut = null;
     return { said: door.open ? "Door opened: the shop's own rooms are not drawn yet" : "Door shut" };
   }
+  if (walk === true) return { passage: passageOf(door, ax, az) };
   return { at: toggleDoor(door, { wait: true }) };
 }
+//: Whether the living city walks the walker through doors (not in the headset, whose walker is you).
+function walksThroughDoors() { return !HEADSET && typeof livingCity !== "undefined" && Boolean(livingCity?.throughDoor) && !state.explore; }
 //: The nearest door, gate or room door opened or shut, and the walker taken through a front door
 //: (Enter; X in the headset). What happened, in a few words, or null where there is none near.
 function enterOrLeave() {
   const g = !hostWorldActive && activeGuest && activeGuest.ready ? activeGuest : null;
-  const done = g ? g.api.toggleNearestDoor() : operateNearestDoor();
+  const walk = walksThroughDoors();
+  let done = g ? g.api.toggleNearestDoor(walk) : operateNearestDoor(walk);
   if (!done) return null;
+  if (done.passage) {
+    if (livingCity.throughDoor(kbHostPassage(g, done.passage))) return done.passage.inside ? "Outside" : "Inside";
+    done = g ? g.api.toggleNearestDoor() : operateNearestDoor();
+    if (!done) return null;
+  }
   // A shop's door, in the game: into the city's room for the shop there.
   if (done.shopIn) {
     if (typeof livingCity !== "undefined" && livingCity?.enterBuilding?.(done.shopIn)) return "Inside";
@@ -1308,7 +1483,7 @@ const DOOR_ENTER_GRACE_MS = 400;
 function takeDoorEntry() { const at = doorEntryDone; doorEntryDone = null; return at; }
 //: Whether ``entry``'s rooms are wanted whatever the walker is doing: they are in it, or going in.
 function interiorHeld(entry) {
-  return entry === enteredEntry || entry === enteringDoor?.door.entry || Boolean(entry.capturingEditorBaseline)
+  return entry === enteredEntry || entry === enteringDoor?.door.entry || entry === passingDoor?.entry || Boolean(entry.capturingEditorBaseline)
     || insideFootprint(entry, avatar.position.x, avatar.position.z);
 }
 function interiorsOnStop(x, z) {
@@ -1393,8 +1568,12 @@ function updateDoors(dt) {
     // window had moved ten times (2026-12-13).
     if (!door.leaf?.parent) { doorsShown.delete(door); continue; }
     const target = door.open ? Math.PI / 2 * 0.95 : 0;
-    door.angle += Math.sign(target - door.angle) * Math.min(Math.abs(target - door.angle), dt * 3.5);
-    door.leaf.parent.rotation.y = Math.atan2(-door.uz, door.ux) - door.inward * door.angle;
+    // (A hand on it has it: doorPassage's drive. Shutting, it stops against someone in its way.)
+    if (!Number.isFinite(door.drive)) {
+      const next = door.angle + Math.sign(target - door.angle) * Math.min(Math.abs(target - door.angle), dt * 3.5);
+      if (next > door.angle || !(door.angle > 0.05) || !leafMeetsWalker(door, next, x, z)) door.angle = next;
+    }
+    hangLeaf(door);
     clearLeafFromView(door.leaf, door.angle);
     // (A door seated in its shell's opening shows the house's own rooms through it, not a plane.)
     door.opening.visible = door.angle > 0.05 && !door.entry.interior && !door.seated;
@@ -1410,7 +1589,7 @@ function updateDoors(dt) {
     // misaligned to it ... only the actual rendered door".)
     if (door.recessWalls) door.recessWalls.visible = !door.entry.homeShell && !door.entry.way?._hasDesignedFront;
   }
-  const door = nearestDoor();
+  const door = nearestDoor(!HEADSET && typeof cityGame === "function" && cityGame() ? DOOR_WALK_M : DOOR_REACH_M);
   // At a door whose rooms are a file: the file is asked for now (not the rooms).
   if (door?.entry.generatedInteriorRef && !door.entry.interior && !door.entry.generatedInteriorFailed && !door.entry.emptyMarinaShell && typeof generatedInteriorSource === "function") {
     generatedInteriorSource(door.entry.generatedInteriorRef).catch(() => {});
