@@ -3,7 +3,8 @@
 // EXT_meshopt_compression, KHR_mesh_quantization, EXT_texture_webp -- and Unreal's glTF importer
 // reads none of the three: every vehicle came in with no meshes.)
 //
-// What is black in a car's `metal` part is taken out of it as a part of its own (blackOutOfMetal).
+// What is black in a car's `metal` part is taken out of it as a part of its own (blackOutOfMetal), and
+// so is what a one-part model does not paint: its tyres, trim and lamps (unpaintedOut).
 //
 //   node tools/unreal/unpack_models.mjs <out dir> <model.glb> [<model.glb> ...]
 //
@@ -58,12 +59,47 @@ function blackOutOfMetal(doc) {
     part.setIndices(list(rest));
   }
 }
+//: A model in one part says which corners take the car's paint (`_PAINT` 1), which the page's shader
+//: reads and Unreal cannot: a white delivery truck had white tyres under a clear coat, a red one red
+//: ones. What takes none is taken out by its colour: rubber and black trim (the model's flat grey is
+//: brought down to rubber's own), a lamp's red or amber, the rest plain trim.
+const RUBBER = 0.35;
+function unpaintedOut(doc) {
+  const root = doc.getRoot(), made = new Map();
+  const kindOf = (name, r, g, b) => ((r + g + b) / 3 < BLACK && Math.max(r, g, b) - Math.min(r, g, b) < 0.1 ? "tyre-black" : name === "body" && r > 0.45 && b < r * 0.4 && g < r * 0.65 ? "lamp" : "trim");
+  for (const mesh of root.listMeshes()) for (const part of mesh.listPrimitives()) {
+    const paint = part.getAttribute("_PAINT"), colour = part.getAttribute("COLOR_0"), index = part.getIndices();
+    if (!paint || !colour || !index) continue;
+    const lists = new Map([["paint", []]]), v = [];
+    for (let k = 0; k + 2 < index.getCount(); k += 3) {
+      const ids = [0, 1, 2].map((j) => index.getScalar(k + j));
+      const c = [0, 0, 0];
+      let on = 0;
+      for (const id of ids) { colour.getElement(id, v); for (let j = 0; j < 3; j += 1) c[j] += v[j] / 3; on += paint.getScalar(id) / 3; }
+      const kind = on > 0.5 ? "paint" : kindOf(part.getMaterial().getName(), ...c);
+      if (!lists.has(kind)) lists.set(kind, []);
+      lists.get(kind).push(...ids);
+    }
+    if (lists.size === 1) continue;
+    for (const id of new Set(lists.get("tyre-black") || [])) { colour.getElement(id, v); colour.setElement(id, v.map((q, j) => (j < 3 ? Math.min(q, Math.max(0.02, q * RUBBER)) : q))); }
+    const list = (ids) => doc.createAccessor().setType("SCALAR").setBuffer(index.getBuffer()).setArray(new Uint32Array(ids));
+    const base = part.getMaterial();
+    for (const [kind, ids] of lists) {
+      if (kind === "paint" || !ids.length) continue;
+      const key = `${base.getName()}|${kind}`;
+      if (!made.has(key)) made.set(key, base.clone().setName(kind));
+      mesh.addPrimitive(part.clone().setIndices(list(ids)).setMaterial(made.get(key)));
+    }
+    if (lists.get("paint").length) part.setIndices(list(lists.get("paint"))); else part.dispose();
+  }
+}
 for (const file of files) {
   const target = resolve(out, basename(file));
   try { if (statSync(target).mtimeMs >= Math.max(mine, statSync(file).mtimeMs)) { done.kept += 1; continue; } } catch { /* not yet */ }
   const doc = await io.read(file);
   await doc.transform(dequantize());
   blackOutOfMetal(doc);
+  unpaintedOut(doc);
   for (const texture of doc.getRoot().listTextures()) {
     if (texture.getMimeType() !== "image/webp") continue;
     const image = await loadImage(Buffer.from(texture.getImage()));

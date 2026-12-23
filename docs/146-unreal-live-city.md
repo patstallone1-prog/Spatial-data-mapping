@@ -76,7 +76,7 @@ At play, `AKerbsideLiveCity` does the following:
 - **People:** pooled characters wearing the player roster's meshes (`characters_setup.py`), with the walker's animation Blueprint.
   - A movement component that simulates nothing gives the animation its velocity and acceleration.
   - Each is scaled to the person's height.
-- **Movement:** everyone is drawn between two snapshots by the sidecar's own clock, a fifth of a second behind it. Eased over the time between answers, they surged and stopped.
+- **Movement:** everyone is drawn between two snapshots by the sidecar's own clock, about a sixth of a second behind it. Eased over the time between answers, they surged and stopped.
 - **You in the way:** a person is kept 60 cm clear of you, and a car is held where its next place is yours. Only what is within 15 m is solid.
 - **Ground:** only what was imported to be walked on counts (`kerbside.traversal:walk_on`); roofs, awnings and cars are looked through. People stand on the higher of their toe and heel, cars pitch and roll with the street, and whoever has no ground under them yet is not drawn.
 - **Traffic lights:** each lens the page draws gets a lit face in the colour the traffic is obeying.
