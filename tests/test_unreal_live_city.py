@@ -214,7 +214,7 @@ def test_the_plugin_polls_the_sidecar_in_unreals_frame_and_tells_it_where_the_pl
     includes = re.findall(r'#include "([^"]+)"', SOURCE + HEADER)
     assert "HttpModule.h" in includes and "Interfaces/IHttpRequest.h" in includes and "KerbsideLiveCity.generated.h" in includes
     # Pools capped; people wear the roster with the walker's animation, driven by their speed.
-    assert "MaxPeople = 300" in HEADER and "MaxVehicles = 200" in HEADER
+    assert "MaxPeople = 140" in HEADER and "MaxVehicles = 140" in HEADER and "PeopleRadiusCm = 15000.f" in HEADER
     assert "KerbsideWalker" in SOURCE and "SetAnimInstanceClass" in SOURCE and "SetSkeletalMeshAsset" in SOURCE
     assert "Acceleration = " in SOURCE and "Velocity = NewVelocity" in SOURCE
     # Paint and lights as custom primitive data; the material that reads the paint is the setup's.

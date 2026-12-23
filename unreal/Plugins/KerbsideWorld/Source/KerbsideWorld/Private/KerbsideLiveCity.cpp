@@ -546,7 +546,10 @@ void AKerbsideLiveCity::Apply(const TSharedPtr<FJsonObject>& Root, double Now)
         const FString Id = Str(O, TEXT("id"));
         const FVector At(Num(O, TEXT("x")), Num(O, TEXT("y")), 0.0);
         const double Far2 = FVector::DistSquared2D(At, Me);
-        if (Id.IsEmpty() || (Pawn && Far2 > Reach2)) return nullptr;
+        // (A little further to be let go than to be taken, so nobody at the edge comes and goes.)
+        const FAgent* Had = Of.Find(Id);
+        const float Edge = Car ? 0.f : PeopleRadiusCm * (Had && Had->Slot != INDEX_NONE ? 1.08f : 1.f);
+        if (Id.IsEmpty() || (Pawn && Far2 > (Car ? Reach2 : Edge * Edge))) return nullptr;
         FAgent& A = Of.FindOrAdd(Id);
         A.bSeen = true;
         FSeen S;
@@ -749,6 +752,9 @@ void AKerbsideLiveCity::Draw(double Now)
         }
         SetSolid(A, Far2 < SolidCm * SolidCm);
         A.Drawn = S; A.bDrawn = true;
+        // (A far figure's shadow is a pixel or two, and a moving one has its patch of the shadow map drawn again every frame.)
+        if (USkeletalMeshComponent* Body = Npc->GetMesh())
+            if (const bool bShadow = Far2 < PeopleShadowCm * PeopleShadowCm; bool(Body->CastShadow) != bShadow) Body->SetCastShadow(bShadow);
         const float Half = Npc->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
         Npc->SetActorLocationAndRotation(S.At + FVector(0.f, 0.f, Half), FRotator(0.f, S.Yaw, 0.f));
         if (UKerbsideLiveMovement* Move = Npc->LiveMovement())

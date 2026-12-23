@@ -37,7 +37,11 @@ const AHEAD_S = 0.35;
 //: (module 30 CITY_AREA.start).
 export const START_LONLAT = [-122.4363, 37.8008];
 //: The most people and vehicles a snapshot lists, the nearest first (Unreal pools as many: docs/146).
-export const LIMITS = Object.freeze({ people: 300, vehicles: 200, reach_m: 400, scan_reach_m: 450, parked_m: 260, scan_every_ms: 1000, rescan_m: 40 });
+//: Someone has a body only within ``people_m`` of the player, a car within ``reach_m``: past that a
+//: person is a few pixels high and is kept as what they are, a day's plan. Those a scan finds past
+//: ``people_m`` and ``far_margin_m`` are looked at every ``far_every_ms`` and not every step; past
+//: ``scan_reach_m`` nobody is worked out at all until you come near (their plan says where they are).
+export const LIMITS = Object.freeze({ people: 140, people_m: 150, far_margin_m: 70, far_every_ms: 3000, vehicles: 140, reach_m: 280, scan_reach_m: 330, parked_m: 200, scan_every_ms: 1000, rescan_m: 40 });
 //: How long a step may spend on a sliced pass (ms).
 const SCAN_STEP_MS = 40;
 //: How far into a park lane the eased ends of a leg go (view.mjs EASE_M).
@@ -76,6 +80,8 @@ export class LiveCity {
     //: run is the same every time.
     this.R = R; this.district = district; this.now = now; this.log = log; this.sliced = sliced; this.scanning = false; this.planMs = planMs;
     this.lastCarAt = new Map();
+    //: Who was last seen well past everyone with a body, and when (framePeople).
+    this.farSeen = new Map(); this.focusWas = null; this.jumped = false; this.tracked = null;
     this.gatedLegs = new Map(); this.blocks = null; this.gate = { turned: 0 };
     this.F = district.frame;
     this.CLOCK = clockOf(R);
@@ -160,6 +166,9 @@ export class LiveCity {
     const dt = this.lastMs === null ? 0.1 : Math.max(0, Math.min(0.25, (ms - this.lastMs) / 1000));
     this.lastMs = ms; this.frames += 1;
     const focus = { x: this.player.x, z: this.player.z }, c = this.city;
+    // (Set down somewhere else -- a cab, a hospital -- everybody is looked at afresh.)
+    this.jumped = Boolean(this.focusWas) && Math.hypot(focus.x - this.focusWas.x, focus.z - this.focusWas.z) > 30;
+    this.focusWas = focus;
     // The homes round you housed and those far off let go -- never one whose people are in sight.
     if (this.roster.ring) {
       const seen = new Set();
@@ -203,14 +212,24 @@ export class LiveCity {
   }
 
   framePeople(tt, tsec, dt, focus) {
-    const day = [], c = this.city, reach = LIMITS.reach_m;
+    const day = [], c = this.city, reach = LIMITS.people_m, far = reach + LIMITS.far_margin_m;
+    let looked = 0, left = 0;
     for (const e of this.scan.people) {
+      // Far off: where they were seen up to three seconds ago will do (nobody walks the margin in that).
+      const seen = this.farSeen.get(e.p.id);
+      if (seen !== undefined && tt.ms - seen >= 0 && tt.ms - seen < LIMITS.far_every_ms && !this.jumped) { left += 1; continue; }
+      looked += 1;
       const seg = e.seg && tt.minute < e.seg.t1 && tt.minute >= e.seg.t0 ? e.seg : undefined;
       let pos = null;
       try { pos = c.personAt(e.p, tt, seg, focus); } catch { pos = null; }
-      if (!pos || pos.indoors || Math.abs(pos.x - focus.x) > reach || Math.abs(pos.z - focus.z) > reach) continue;
+      // (Each at their own moment, so that they are not all looked at in one step.)
+      if (pos && Math.hypot(pos.x - focus.x, pos.z - focus.z) > far) this.farSeen.set(e.p.id, seen === undefined ? tt.ms - (hash32(e.p.id, "far") % LIMITS.far_every_ms) : tt.ms);
+      else if (seen !== undefined) this.farSeen.delete(e.p.id);
+      if (!pos || pos.indoors || Math.hypot(pos.x - focus.x, pos.z - focus.z) > reach) continue;
       day.push({ e, pos });
     }
+    this.tracked = { looked, left };
+    if (this.farSeen.size > 4000) { const on = new Set(this.scan.people.map((e) => e.p.id)); for (const id of this.farSeen.keys()) if (!on.has(id)) this.farSeen.delete(id); }
     // Walked there as the page walks them: round you, waiting, turning on their feet (walkers.mjs).
     const cars = [];
     for (const v of this.vehicles) if (Math.abs(v.x - focus.x) < 160 && Math.abs(v.z - focus.z) < 160) cars.push(v);
@@ -466,7 +485,7 @@ export class LiveCity {
     vehicles.sort((a, b) => Number(a.parked) - Number(b.parked) || d2(a) - d2(b) || (a.id < b.id ? -1 : 1));
     return { schema: "kerbside.live/1", t: ms, clock, frame: { units: "m", x: "east", z: "south", mid_lon: this.F.mid_lon, mid_lat: this.F.mid_lat },
       player: { x: round(P.x), z: round(P.z), said: P.said }, lights: this.lightsNear(ms / 1000), warming: !this.warm, people, vehicles: vehicles.slice(0, LIMITS.vehicles),
-      counts: { people_near: this.people.length, vehicles_near: this.vehicles.length + this.buses.length, residents: this.roster.people.size, vehicles_known: this.roster.vehicles.size, buses: this.buses.length } };
+      counts: { people_near: this.people.length, people_far: this.tracked?.left ?? 0, vehicles_near: this.vehicles.length + this.buses.length, residents: this.roster.people.size, vehicles_known: this.roster.vehicles.size, buses: this.buses.length } };
   }
 }
 

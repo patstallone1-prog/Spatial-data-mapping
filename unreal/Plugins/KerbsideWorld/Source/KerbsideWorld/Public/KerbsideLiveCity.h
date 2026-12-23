@@ -133,9 +133,13 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") float PersonYawOffset = -90.f;
     /** The app's crowd bodies face the other way from Epic's mannequins once imported. */
     UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") float CrowdYawOffset = -90.f;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") int32 MaxPeople = 300;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") int32 MaxVehicles = 200;
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") float VisibleRadiusCm = 40000.f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") int32 MaxPeople = 140;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") int32 MaxVehicles = 140;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") float VisibleRadiusCm = 28000.f;
+    /** People have a body only this near (cm): past it they are a line in the sidecar's books, a few
+     *  pixels high (server/live/sim.mjs LIMITS.people_m). And they cast a shadow only this near. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") float PeopleRadiusCm = 15000.f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") float PeopleShadowCm = 4500.f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") float PollSeconds = .1f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") float PlayerSeconds = .1f;
 
