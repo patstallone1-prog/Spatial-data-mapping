@@ -4151,15 +4151,14 @@ diffuseColor.rgb *= kbCloth;`);
   //: Come into the city: outside your home, where the page did not know it as it loaded (a new
   //: device, or a home you moved to elsewhere). Once for each set of books, and never once you have
   //: walked off.
-  let startedAs = null, strolled = 0, outSince = 0;
-  function startAtHome(now) {
-    if (ctx.enabled()) outSince ||= now;
+  let startedAs = null, strolled = 0;
+  function startAtHome() {
     const books = `${online.state}:${myId}`;
     if (startedAs === books || online.state === "connecting" || !self()?.home || ctx.cityMode?.() === false) return;
     const at = homeSpot(), here = me();
     if (!at || at.yaw === null) return;
     startedAs = books;
-    if (strolled < 3 && (!outSince || now - outSince < 60_000) && Math.hypot(here.x - at.x, here.z - at.z) > 4) standAtHome();
+    if (strolled < 3 && Math.hypot(here.x - at.x, here.z - at.z) > 4) standAtHome();
   }
   //: How fast the bars let you walk: slowed when spent; Shift sprints while stamina lasts.
   function walkFactorNow() {
@@ -9065,7 +9064,7 @@ diffuseColor.rgb *= kbCloth;`);
     stepTaxi(dt);
     stepPatrol(dt, now);
     cityStart ||= { x: me().x, z: me().z };
-    startAtHome(now);
+    startAtHome();
     if (!court.active) police.frame(dt);
     court.frame(dt);
     // Free to fidget while standing about (docs/85): nothing else has the body, and nothing is in the
@@ -12900,6 +12899,8 @@ ${HOMES_CSS}
     //: (For checks: the shop floor you are on, the question being asked, the bar; taking a thing by its id.)
     shopCheck: () => ({ floor: floor.state(), prompts: promptsHere().map((q) => q.text), bar: slots.slice(0, BAR), chosen, hand: floor.hand(), trolley: self()?.trolley?.lines || null, money: self()?.money ?? self()?.cash ?? null }),
     shopTake: (sku) => { const it = floor.itemsNear(me(), 60).find((x) => x.sku === sku); return it ? floor.take(it) : Promise.resolve({ ok: false, error: "none on the shelves" }); },
+    //: (For checks: whether you have been put outside your home on coming in, and how far you have walked.)
+    startCheck: () => ({ started: startedAs, strolled: +strolled.toFixed(1), spot: homeSpot(), cityStart }),
     jobsLedger: () => jobsLedger(), population: () => district.roster?.population?.() || null,
     //: (For checks: the cars driving on each block round you -- moving, in each lane -- as the
     //: drivers last stepped them; docs/127 holds the street's share to 1-2 and a lane to 8.)
