@@ -38,6 +38,8 @@ export const DEFAULT_PORT = 8791;
 export const STEP_MS = 100, WALLET_MS = 2000;
 //: A step's allowance for working out new routes (ms; the page's is 4 a 16 ms frame).
 export const PLAN_MS = 15;
+//: Recorded lines' samples a second (KerbsidePlay.cpp VoiceHz).
+const VOICE_HZ = 24_000;
 const HEADERS = Object.freeze({ "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
 
 // ---- Unreal's frame ------------------------------------------------------------------------------
@@ -139,7 +141,7 @@ export class LiveSidecar {
       this.wallet = await this.economy.wallet();
       const { world, player } = await this.economy.read();
       this.record = player;
-      this.hearings = player ? [...world.cases.values()].filter((c) => c.pid === player.id && c.court && c.summons && !["decided", "closed"].includes(c.status)).map((c) => ({ id: c.id, name: `The People v. ${player.name}` })).slice(0, 4) : [];
+      this.hearings = player ? [...world.cases.values()].filter((c) => c.pid === player.id && c.court && !c.closed).map((c) => ({ id: c.id, name: `The People v. ${player.name}` })).slice(0, 4) : [];
       const P = this.city.player;
       this.shops = this.economy.shopsNear(P.x, P.z);
     } catch (error) { this.wallet = { joined: false, error: error.message }; }
@@ -172,6 +174,24 @@ export class LiveSidecar {
       return { status: 200, body: out };
     } catch (error) { return { status: 500, body: { ok: false, error: error.message } }; }
   }
+  //: A recorded line the city is saying (its number in the snapshot's ``say``): eight-bit mu-law,
+  //: 24,000 a second, cut from its voice's pack in the store (tools/npc-voices/ue_packs.py). Kept a while.
+  async voice(n) {
+    const s = this.city?.play?.says.find((q) => q.n === n), base = this.city?.play?.bar.state.store;
+    if (!s || !base) return null;
+    const from = Math.round(s.offset * VOICE_HZ), to = from + Math.round(s.length * VOICE_HZ) - 1, key = `${s.pack}:${from}`;
+    this.lines ||= new Map();
+    if (!this.lines.has(key)) {
+      this.lines.set(key, (async () => {
+        const r = await fetch(new URL(`${s.pack}.ul`, base), { headers: { range: `bytes=${from}-${to}` } });
+        if (!r.ok) throw new Error(`voices ${r.status}`);
+        const all = Buffer.from(await r.arrayBuffer());
+        return r.status === 206 ? all : all.subarray(from, to + 1);
+      })().catch((error) => { this.lines.delete(key); this.log(`kerbside voices: ${error.message}`); return null; }));
+      if (this.lines.size > 60) this.lines.delete(this.lines.keys().next().value);
+    }
+    return this.lines.get(key);
+  }
   health() {
     return { ok: !this.error, ready: this.ready, error: this.error, district: this.district || null, step_ms: Math.round(this.stepMs * 10) / 10, worst_step_ms: Math.round(this.worstStepMs),
       rss_mb: Math.round(process.memoryUsage().rss / 1e6), heap_mb: Math.round(process.memoryUsage().heapUsed / 1e6), up_s: Math.round((this.now() - this.started) / 1000) };
@@ -188,6 +208,10 @@ export function serve(sidecar, { host = "127.0.0.1" } = {}) {
       const text = sidecar.liveText(url.searchParams.get("frame") === "ue" ? "ue" : "page");
       return text ? send(200, text) : send(503, { ok: false, ready: sidecar.ready, error: sidecar.error || "the city is still loading" });
     }
+    if (req.method === "GET" && url.pathname === "/voice") {
+      const line = await sidecar.voice(Number(url.searchParams.get("n")));
+      return line ? res.writeHead(200, { ...HEADERS, "Content-Type": "application/octet-stream", "Content-Length": line.length }).end(line) : send(404, { ok: false, error: "nobody is saying that" });
+    }
     if (req.method === "POST" && url.pathname === "/command") {
       const chunks = []; let bytes = 0;
       for await (const chunk of req) { chunks.push(chunk); bytes += chunk.length; if (bytes > 64_000) return send(413, { ok: false, error: "too large" }); }
@@ -196,7 +220,7 @@ export function serve(sidecar, { host = "127.0.0.1" } = {}) {
       const out = await sidecar.command(body);
       return send(out.status, out.body);
     }
-    return send(404, { ok: false, error: "not here: GET /live, GET /health, POST /command" });
+    return send(404, { ok: false, error: "not here: GET /live, GET /health, GET /voice?n=, POST /command" });
   });
   server.host = host;
   return server;

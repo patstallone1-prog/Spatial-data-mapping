@@ -2,7 +2,7 @@
 // few one-word hints, their character says a whole line, the other answers from the people's script
 // (npc-script.mjs). No model is asked, on any path. Pure (tests/city_talk_run.test.mjs).
 //
-// When what they were talking of runs out there is still "Chat" (something else), "Help" (asking a
+// When what they were talking of runs out there is still "Chat" (something else), "Favour" (asking a
 // hand: what they do is the world's decision, npc-favours.mjs) and a way to go.
 import { FAVOURS, favourLine } from "./npc-favours.mjs";
 import { answerTalk, openTalk, phoneCall, serviceSay } from "./npc-script.mjs";
@@ -40,7 +40,7 @@ export class Conversation {
     const out = (this.talk && !this.talk.ends ? this.talk.hints : []).slice(0, 4);
     if (this.call) return out;
     if (!out.length) out.push({ id: "chat", word: "Chat", say: "" });
-    if (this.favours) out.push({ id: "help", word: "Help", say: "" });
+    if (this.favours) out.push({ id: "help", word: "Favour", say: "" });
     if (!out.some((o) => /^(leave|bye|later)$/i.test(o.word) || o.id === "leave")) out.push({ id: "go", word: "Bye", say: "Anyway. See you around." });
     return out;
   }

@@ -431,6 +431,8 @@ def place_live_city(world_or_level=None, import_yaw: float | None = None, signal
                               import_yaw=import_yaw)
     for key, value in settings.items():
         city.set_editor_property(key, value)
+    import play_setup
+    city.set_editor_property("play_material", play_setup.ensure_box())
     lenses = []
     for at, page_yaw, which in signals or []:
         lens = unreal.KerbsideSignalLens()

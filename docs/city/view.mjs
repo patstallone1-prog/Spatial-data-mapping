@@ -9442,7 +9442,7 @@ diffuseColor.rgb *= kbCloth;`);
   const callerNames = () => { const t = Object.values(self()?.people || {}).filter((q) => q.talks >= 4); return t.length ? t[Math.floor(Math.random() * t.length)] : null; };
   let onPhoneCall = false;
   talkBar = globalThis.document && globalThis.__kerbsideTalk !== false ? createTalkBar({ h, me, yaw: faceYaw, speed: () => walkSpeed, people: () => visible.people, sound: () => ears, weather: weatherWord, hour: gameHour,
-    base: ctx.asset("city/"), personOf: speakerOf, self: () => ({ id: "!you", sex: ctx.avatarSex?.() || null, age: 30, voice: ctx.avatarSex?.() === "female" ? "player_f" : "player_m" }),
+    base: ctx.asset("city/"), personOf: speakerOf, self: () => ({ id: "!you", sex: ctx.avatarSex?.() || null, age: 30 }),
     talkTo: (who) => talkTo(who), letGo: (id) => { if (talking.id === id) talking.until = 0; }, askFavour: (who, kind, o) => askFavour(who, kind, o), fmt: (x) => R.fmt(x),
     onPhone: (e) => /^(walk_)?phone$/.test(clipFor(e, hash32(e.id))), onCall: (on) => { onPhoneCall = on; }, ring: (on) => { if (on) ears?.hear("phone_buzz"); },
     // (Nothing else has you: no card up, no car, no court, no arrest, no counter's own words, no messages open.)
@@ -12044,14 +12044,16 @@ ${HOMES_CSS}
     hudBox.hidden = !ctx.enabled() || !bits.length;
     drawBars();
   }
-  const h = (tag, props = {}, ...kids) => {
+  // (A function of its own, hoisted, and the page's document by its global name: the talk bar is made
+  // with it long before this line, and as a const it stopped the whole city from starting.)
+  function h(tag, props = {}, ...kids) {
     const attrs = {}, rest = {};
     for (const [k, v] of Object.entries(props)) (k.startsWith("aria-") || k.startsWith("data-") ? attrs : rest)[k] = v;
-    const e = Object.assign(doc.createElement(tag), rest);
+    const e = Object.assign(globalThis.document.createElement(tag), rest);
     for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
     e.append(...kids.filter((k) => k !== null && k !== undefined && k !== false));
     return e;
-  };
+  }
   const row = (a, b) => h("tr", {}, h("td", { textContent: a }), h("td", { textContent: b }));
   const act = (label, fn, primary = false) => h("button", { textContent: label, className: primary ? "primary" : "", onclick: async () => { const r = await fn(); if (r && r.ok === false) notify(r.error); refresh(); } });
   // ---- the top bar: tasks on the left, you on the right, the buttons between -------------------

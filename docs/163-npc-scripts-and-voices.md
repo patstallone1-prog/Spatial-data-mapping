@@ -53,7 +53,11 @@ nice -n 15 $PY tools/npc-voices/voice.py synth            # two voices for every
 nice -n 15 $PY tools/npc-voices/voice.py synth --upto 3   # the main voices for street talk and reactions
 $PY tools/npc-voices/voice.py check
 $PY tools/npc-voices/voice.py pack
+python tools/npc-voices/publish.py s3://<public store> --packs "$KERBSIDE_VOICES/packs" --masters "$KERBSIDE_VOICES/wav"
 ```
+
+`publish.py` also writes each pack as raw mu-law for Unreal, which has no Opus reader the game can
+use on a file it has just been sent, and sets `base` in `npc-voices.json`.
 
 (`torch` 2.16 does not load the text front end; 2.8.0 does.) One `synth` at a time: it uses two
 threads and waits while the system disk has under 2.5 GB free.

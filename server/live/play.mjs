@@ -13,7 +13,7 @@
 //   moment   {n, kind: "fatal"|"arrested"|"card", title, lines, choices} -- a card over everything
 //   boxes    doors, the stretcher, light bars (boxes.mjs);  court {x, y, z} -- the building, when in it
 //   sounds   {steady: [...], once: [...]} with the gain each is played at (sound-levels.mjs)
-//   say      [{n, key, voice, line, x, z, gain}] -- recorded lines (GET /voice?line=&voice=)
+//   say      [{n, key, voice, line, x, z, gain}] -- recorded lines (GET /voice?n=)
 //
 // And what the player does comes in by ``act``: pick (a hint or a card's choice), punch, a car taken
 // or left, a door used, a bus or taxi ridden.
@@ -28,7 +28,7 @@ import { crashScenes } from "../../docs/city/crash-scene.mjs";
 import { witnessOf, seesIt } from "../../docs/city/enforcement.mjs";
 import { DRIVE_LANE, SPEED_MS, alongRoute, hash32 } from "../../docs/city/people.mjs";
 import { createPolice } from "../../docs/city/police.mjs";
-import { choose } from "../../docs/city/sound-levels.mjs";
+import { choose, gainOf, levelAt, notchesOf } from "../../docs/city/sound-levels.mjs";
 import { COMMAND_SOUND, Soundscape } from "../../docs/city/soundscape.mjs";
 import { createTalkBar } from "../../docs/city/talk-bar.mjs";
 import { onTheirWay } from "../../docs/city/npc-favours.mjs";
@@ -40,6 +40,8 @@ const MPH = 2.23694, round = (v, k = 100) => Math.round(v * k) / k + 0;
 //: Kept in the list this long after they were made (ms), so a snapshot missed loses nothing; how
 //: many people and cars a step of the law looks at; how near someone must be to be punched (m).
 export const KEEP_MS = 1500, NOTE_MS = 9000, PUNCH_M = 1.35;
+//: The volume, of ten notches (sound-levels.mjs).
+const VOLUME = 8;
 //: Off this far below the street the courthouse stands, out of sight of it (m).
 export const COURT_DOWN_M = 70;
 //: Someone knocked down lies this long before they get up when nobody has come for them (ms).
@@ -77,7 +79,7 @@ export class LivePlay {
     this.downs = new Map(); this.gone = new Map(); this.wrecks = new Map(); this.reacting = new Map(); this.lastHit = 0; this.lastCityCrash = -Infinity; this.lastCam = new Map(); this.offered = new Map(); this.diedSeen = null;
     this.people = []; this.entries = new Map(); this.room = null; this.unread = 0; this.met = 0;
     this.sounds = new Soundscape({ random }); this.heard = { steady: [], once: [] };
-    try { this.clips = JSON.parse(read("sounds/sounds.json")).sounds; } catch { this.clips = {}; }
+    try { this.clips = JSON.parse(read("sounds.json")).sounds; } catch { this.clips = {}; }
     this.send = async (command, args = {}) => {
       const r = await send(command, args);
       const kind = r.ok && COMMAND_SOUND[command]; if (kind) this.sounds.hear(kind);
@@ -199,7 +201,7 @@ export class LivePlay {
     const wet = () => (this.weather?.rain ? "rain" : (this.weather?.fog || 0) > 0.25 ? "fog" : "clear");
     const who = (e) => { const q = e?.person; if (!q) return null; const t = temperamentOf(q); return { id: q.id ?? e.id, name: q.name || "Someone", sex: q.sex || null, age: q.age, role: "resident", job: q.role || null, tone: ["reserved", "warm", "direct", "expressive"][hash32(String(q.id), "tone-family") % 4], mood: t.temper > 0.72 ? "cross" : t.temper < 0.3 ? "chatty" : "calm", standing: "stranger" }; };
     this.bar = createTalkBar({ h: null, base: "http://localhost/city/", load, show: (s) => { this.talk = s; }, me: () => this.at, yaw: () => this.at.yaw, speed: () => live.player.speed || 0, people: () => this.people,
-      sound: () => ({ on: true, say: (o) => this.sayClip(o) }), weather: wet, hour: () => this.hour ?? 12, personOf: who, self: () => ({ id: "!you", sex: this.sex || "male", age: 30, voice: this.sex === "female" ? "player_f" : "player_m" }),
+      sound: () => ({ on: true, say: (o) => this.sayClip(o) }), weather: wet, hour: () => this.hour ?? 12, personOf: who, self: () => ({ id: "!you", sex: this.sex || "male", age: 30 }),
       talkTo: (w) => { this.talking = { id: w.id, until: this.now() + 60_000 }; }, letGo: (id) => { if (this.talking?.id === id) this.talking = null; },
       askFavour: async (w, kind, { offer = 0 } = {}) => {
         const e = this.entries.get(w.id), person = e?.person; let on = { kind: "idle", spare: 60 };
@@ -277,12 +279,16 @@ export class LivePlay {
     return { ok: true };
   }
   //: Into one of the city's parked cars: not yours, so a window goes and its alarm with it.
-  async takeCar({ id }) {
+  async takeCar({ id, again = false }) {
+    // (One you have had already, where you left it: its window is broken and its owner told.)
+    const had = again && this.had?.get(id);
+    if (had) { Object.assign(this.car, { ...had, vehicle: id, active: true }); return { ok: true, model: had.model, plate: had.plate }; }
     const v = this.live.vehicles.find((q) => q.id === id);
     if (!v || !v.parked) return { ok: false, error: "that car is on its way somewhere" };
     const owner = v.vehicle?.owner || null, who = owner && this.live.roster.people.get(owner);
     Object.assign(this.car, { vehicle: id, plate: v.plate, model: v.model, active: true, x: v.x, z: v.z, yaw: v.yaw });
     this.taken = this.taken || new Set(); this.taken.add(id);
+    this.had = this.had || new Map(); this.had.set(id, { model: v.model, plate: v.plate });
     this.sounds.hear("glass", v);
     const r = await this.send("strike_vehicle", { vehicle: { id, plate: v.plate, owner, ownerName: who?.name || null, parked: true, x: v.x, z: v.z }, part: { zone: "left", part: "glass", pane: "left" }, broke: true });
     if (r.ok && r.offence) { this.police.crime(r.offence, { x: v.x, z: v.z }, { plate: v.plate, alarm: r.alarm, victim: owner ? { id: owner, name: who?.name } : null, unseenVictim: Boolean(owner) }); this.notify("It is not yours: the window goes, and the alarm with it."); }
@@ -453,7 +459,7 @@ export class LivePlay {
     for (const b of this.live.buses) state.vehicles.push({ id: b.id, x: b.x, z: b.z, speed: b.dwelling ? 0 : b.speed || 0, model: "bus", siren: false, parked: false, blocked: 0 });
     const { steady, once } = this.sounds.step(state), all = [...steady, ...once];
     // (No volume of its own: each at the gain ten notches give it, and Unreal turns it down.)
-    const loud = choose(all, { you: at, volume: 8, playing: this.playing });
+    const loud = choose(all, { you: at, volume: VOLUME, playing: this.playing });
     const say = (s) => { const L = loud.get(s.key), file = L && this.fileOf(s); return file ? { key: s.key, file, loop: Boolean(this.clips[s.sound]?.loop), gain: round(L.gain, 1000), rate: round(s.rate || 1, 1000), hz: L.hz, ...(Number.isFinite(s.x) ? { x: round(s.x), z: round(s.z) } : {}) } : null; };
     this.playing = new Set(steady.filter((s) => loud.has(s.key)).map((s) => s.key));
     const now = this.now();
@@ -475,7 +481,7 @@ export class LivePlay {
     return { you: { hold: this.hold, pose: this.pose, hidden: this.hidden, inside: court ? "court" : null, out: this.car.out && now - this.car.out < 1500 ? this.car.out : 0, place: this.place && (this.hold || now - this.trust < 6000) ? { ...this.place, x: round(this.place.x), z: round(this.place.z), yaw: round(this.place.yaw, 1000) } : null },
       health: this.self()?.vitals ? Math.round(this.self().vitals.health) : null, notes: this.notes.filter((q) => now - q.t < NOTE_MS).map(({ n, text }) => ({ n, text })), line, hints,
       caption: this.caption ? { ...this.caption, ...(this.exhibit ? { exhibit: this.exhibit.title } : {}) } : null, moment: m ? { n: m.n, kind: m.kind, title: m.title, lines: m.lines } : null,
-      boxes: this.boxes || [], court: this.court, sounds: this.heard, say: this.says.filter((s) => now - s.t < KEEP_MS).map((s) => ({ n: s.n, key: s.key, pack: s.pack, offset: s.offset, length: s.length, x: round(s.x), z: round(s.z), gain: 1, stop: Boolean(s.stop) })) };
+      boxes: this.boxes || [], court: this.court, sounds: this.heard, say: this.says.filter((s) => now - s.t < KEEP_MS).map((s) => ({ n: s.n, key: s.key, pack: s.pack, offset: s.offset, length: s.length, x: round(s.x), z: round(s.z), gain: round(gainOf(notchesOf(levelAt(s.db, Math.hypot(s.x - this.at.x, s.z - this.at.z)), VOLUME)), 1000), stop: Boolean(s.stop) })) };
   }
 }
 //: Whether two cars' bodies meet (each a box {x, z, yaw}, its length and width): by the axes of both.

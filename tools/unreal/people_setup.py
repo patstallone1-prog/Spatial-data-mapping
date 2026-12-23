@@ -28,6 +28,10 @@ ROOT = HERE.parents[1]
 OUTFITS = Path(os.environ.get("KERBSIDE_CROWD_OUTFITS", ROOT / "build/unreal-crowd"))
 FOLDER = "/Game/KerbsideRuntime/People"
 CLIPS = ("Idle", "Walk", "Run", "TurnLeft", "TurnRight")
+#: What else they do (build_crowd_outfits.mjs ACTS; server/live/play.mjs actOf asks for them by name).
+ACTS = ("Sit", "Drive", "Talk", "Call", "FoldArms", "LeanWall", "Browse", "Interact", "Point", "Halt", "Radio", "Cuffing",
+        "HandsUp", "Cuffed", "CuffedWalk", "WallSpread", "StretcherCarry", "StretcherLift", "Kneel", "CPR", "Push",
+        "Fall", "LieHurt", "GetUp", "HitHead", "HitChest", "PunchCross", "PunchGuard")
 #: The people's own masters, one a kind of part: glTF's stand-ins are the engine plugin's, which
 #: cannot be marked for skinned meshes, and a game drew every person in the grey default instead.
 LOOKS = f"{FOLDER}/Looks"
@@ -59,8 +63,9 @@ def clip_of(name: str) -> str | None:
     """Which of the body's clips an imported animation is (Interchange names it after the clip,
     often with the mesh's name before it)."""
     low = name.lower()
-    for clip in CLIPS:
-        if low == clip.lower() or low.endswith("_" + clip.lower()) or low.endswith(clip.lower()):
+    # (The longest first: a "CuffedWalk" ends in "Walk" too.)
+    for clip in sorted(CLIPS + ACTS, key=len, reverse=True):
+        if low == clip.lower() or low.endswith(clip.lower()):
             return clip
     return None
 

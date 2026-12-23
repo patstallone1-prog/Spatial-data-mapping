@@ -4,7 +4,7 @@
 // npc-script.mjs through talk-run.mjs; the voices from the packs npc-voices.json lists, played by
 // sound-player.mjs, with the mouth following the recording (npc-figures.mjs ``mouth``).
 import { Conversation } from "./talk-run.mjs";
-import { JAW_FPS, addPackMeta, clipFor, overheard, phoneMonologue, react, setScript, setVoices, voiceFor } from "./npc-script.mjs";
+import { JAW_FPS, addPackMeta, clipFor, overheard, phoneMonologue, playerVoice, react, setScript, setVoices, voiceFor } from "./npc-script.mjs";
 
 const CSS = `
 #city-say{position:fixed;left:50%;bottom:132px;transform:translateX(-50%);max-width:min(620px,92vw);display:none;flex-direction:column;align-items:center;gap:7px;z-index:34;pointer-events:none;font:15px/1.35 -apple-system,system-ui,sans-serif}
@@ -54,7 +54,7 @@ export function createTalkBar(v) {
   //: Said aloud where there is a recording of it, in the voice that is always theirs. Returns how
   //: long it takes (s): the clip's own length, else the time it takes to read.
   function speak(id, person, line, at, { db = 67 } = {}) {
-    const voice = person.voice || voiceFor(person), clip = S.voices && line.id && !line.textOnly ? clipFor(line.id, voice) : null, E = v.sound?.();
+    const voice = person.id === "!you" ? playerVoice(person.sex) : voiceFor(person), clip = S.voices && line.id && !line.textOnly ? clipFor(line.id, voice) : null, E = v.sound?.();
     const length = clip ? clip.length / (voice?.rate || 1) : LINE_S(line.text);
     const one = { text: line.text, t0: now, until: now + length, jaw: null, handle: null, rate: voice?.rate || 1 };
     speaking.set(id, one);
@@ -193,7 +193,7 @@ export function createTalkBar(v) {
     //: A line picked in a side panel: said by them (or by you), after ``after`` (your line) if there is one.
     voice(id, line, after = null) {
       const me = id === "!you", e = me ? null : v.people().find((q) => q.id === id), who = me ? v.self() : e ? v.personOf(e) : { id };
-      const wait = after ? (clipFor(after.id, v.self().voice)?.length || LINE_S(after.text)) + 0.3 : 0;
+      const wait = after ? (clipFor(after.id, playerVoice(v.self().sex))?.length || LINE_S(after.text)) + 0.3 : 0;
       queue.push({ t: now + wait, run: () => speak(id, who, line, e || v.me()) });
     },
     says: (id) => { const s = speaking.get(id); return Boolean(s && now < s.until); },

@@ -137,10 +137,12 @@ def test_one_live_city_is_placed_with_its_settings(monkeypatch):
                                  get_editor_subsystem=lambda cls: Actors())
     setup = load(monkeypatch, fake)
     monkeypatch.setenv("KERBSIDE_LIVE_PEOPLE", "120")
+    monkeypatch.setitem(sys.modules, "play_setup", types.SimpleNamespace(ensure_box=lambda: "box"))
     report = setup.place_live_city(types.SimpleNamespace(get_name=lambda: "City_r1"), import_yaw=0.0)
     assert report["enabled"] and report["world"] == "City_r1"
     assert destroyed == [old] and len(spawned) == 1
     props = spawned[0].props
+    assert props.pop("play_material") == "box"
     assert props == {"sidecar_url": "http://127.0.0.1:8791", "launch_sidecar": True, "max_people": 120, "max_vehicles": 200,
                      "visible_radius_cm": 40000.0, "import_yaw": 0.0}
     # Each is one of the actor's UPROPERTYs (Python's names: bLaunchSidecar is launch_sidecar).

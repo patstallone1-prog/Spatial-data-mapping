@@ -53,6 +53,7 @@ test("a snapshot carries the play part, in Unreal's frame too", () => {
   const c = city(), s = c.step(5);
   assert.ok(s.play && Array.isArray(s.play.sounds.steady) && s.play.moment === null);
   const u = inUnreal(s);
+  assert.ok(u.play.sounds.steady.length > 0, "the street is heard");
   assert.ok(u.play.sounds.steady.every((q) => q.file && q.gain > 0 && q.gain <= 1));
   JSON.parse(JSON.stringify(u));
 });
@@ -62,10 +63,10 @@ test("a punch lands on whoever is in front, and one knocked down is fetched by a
   c.live.play.people = [{ ...q }];
   const r = await c.live.play.punch();
   assert.ok(r.ok && !r.missed); assert.equal(c.sent[0][0], "strike_person");
-  let ambulance = false, crew = 0, boxes = 0;
+  let ambulance = false, siren = false, crew = 0, boxes = 0;
   const T = performance.now, t0 = T.call(performance); let k = 0; performance.now = () => t0 + (k * 100);
-  try { for (; k < 1500 && !(ambulance && crew && boxes); k += 1) { const s = c.step(); ambulance ||= s.vehicles.some((v) => v.model === "ambulance"); crew = Math.max(crew, s.people.filter((p) => /medic|paramedic|crew/i.test(`${p.id} ${p.role}`)).length); boxes = Math.max(boxes, s.play.boxes.length); } } finally { performance.now = T; }
-  assert.ok(ambulance, "an ambulance comes"); assert.ok(crew >= 2, `${crew} crew`); assert.ok(boxes > 0, "its doors and stretcher");
+  try { for (; k < 1500 && !(ambulance && siren && crew >= 2 && boxes); k += 1) { const s = c.step(); ambulance ||= s.vehicles.some((v) => v.kind === "ambulance"); siren ||= s.play.sounds.steady.some((q) => q.key.startsWith("siren:")); crew = Math.max(crew, s.people.filter((p) => /medic|paramedic|crew/i.test(`${p.id} ${p.role}`)).length); boxes = Math.max(boxes, s.play.boxes.length); } } finally { performance.now = T; }
+  assert.ok(ambulance, "an ambulance comes"); assert.ok(siren, "with its siren going"); assert.ok(crew >= 2, `${crew} crew`); assert.ok(boxes > 0, "its doors and stretcher");
 });
 
 test("a crime that is called in brings the police", async () => {
@@ -81,4 +82,15 @@ test("a crime that is called in brings the police", async () => {
 test("the clip for what someone is doing", () => {
   assert.equal(actOf({ gesture: { kind: "hands_up" } }), "HandsUp"); assert.equal(actOf({ activity: "talking with you" }), "Talk");
   assert.equal(actOf({ activity: "walking home" }, true), null);
+});
+
+test("a line someone says is served as its samples, cut from its voice's pack", async () => {
+  const { LiveSidecar } = await import("../server/live/serve.mjs"), S = new LiveSidecar({ log: () => {} }), was = globalThis.fetch, asked = [];
+  S.city = { play: { says: [{ n: 7, pack: "f_emma-1", offset: 2, length: 0.5 }], bar: { state: { store: "http://voices.test/v/" } } } };
+  globalThis.fetch = async (url, o) => { asked.push([String(url), o.headers.range]); return new Response(new Uint8Array(12_000).fill(9), { status: 206 }); };
+  try {
+    assert.equal((await S.voice(7)).length, 12_000); await S.voice(7);
+    assert.deepEqual(asked, [["http://voices.test/v/f_emma-1.ul", "bytes=48000-59999"]], "asked for once");
+    assert.equal(await S.voice(8), null);
+  } finally { globalThis.fetch = was; }
 });

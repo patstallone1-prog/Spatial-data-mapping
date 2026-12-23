@@ -689,6 +689,9 @@ def main() -> None:
         characters_setup.install()
         made = live_city_setup.import_models()
         live_city_setup.write_config(made["models"], made["kinds"], yaw)
+        # What the player hears, the courthouse, and the look of what play.mjs stands in the street.
+        import play_setup
+        play_setup.install()
         live = live_city_setup.place_live_city(world_now, import_yaw=yaw, signals=live_city_setup.signal_lenses(extras_by_tile))
     globe = cesium_setup.place(actors, manifest)
     # The bay with waves, ponds, the view under water and swimming (water.json; water_setup.py).
