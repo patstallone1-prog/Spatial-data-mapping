@@ -1,0 +1,713 @@
+@talk busy
+o: Can't. Late.
+o: Sorry, kinda in the middle of something.
+o: [nurse] Honey, I've been up since yesterday. Make it quick.
+o: [contractor] Got a slab curing and a guy who won't answer his phone. What.
+o: [tech] One sec, I'm on a thing. No, not you, Devin. You.
+o: [teen] Um. My mom said don't.
+o: Yeah? Walk and talk, I'm not stopping.
+o: [direct] If this is a clipboard situation, no.
+o: [warm] Oh, hi, I've got like a minute and a half.
+o: Mm? Sorry, I was somewhere else completely.
+> Quick
+y: Just one thing, I swear.
+r: That's what the last guy said. Go.
+r: Okay. One. I'm counting.
+r: [reserved] Fine.
+r: [expressive] Ha, nobody's ever just one thing, but shoot.
+>> Directions
+y: Which way's Chestnut from here?
+r: Downhill. Toward the water. You'll smell the lattes.
+r: North-ish. If your calves hurt, you've gone wrong.
+r: Honestly? Ask your phone, I always mess it up.
+>> Nothing
+y: You know what, never mind.
+r: Wow. Great use of my minute.
+r: Cool, cool. Bye then.
+r: [warm] Aw, okay. Next time.
+> Sorry
+y: Sorry, didn't mean to hold you up.
+r: You're fine. Well. You're a little not fine, but go.
+r: Don't sweat it, I'm late no matter what.
+r: [reserved] It's all right.
+r: [direct] Then don't.
+
+@talk directions
+o: You look lost. Are you lost? You've got the face.
+o: [tourist] Excuse me, is this the crooked street? It doesn't look crooked.
+o: [retiree] Turning your phone around like that won't help, you know.
+o: [security] Been round this block twice now.
+o: Yeah, what're you hunting for?
+> Directions
+y: I'm trying to get down to the Marina Green.
+r: Keep going downhill till you hit grass and people in expensive jackets.
+r: Go that way, three, four blocks. Or five. It's a walk.
+r: [oldtimer] When I was young you followed the smell of the cannery. No cannery now. Go north.
+r: [direct] Downhill. Left at the bay.
+r: [tourist] You're asking me? I've been to the same wharf twice by accident.
+>> Faster
+y: Is there a quicker way that isn't all stairs?
+r: Nope. This town's stairs or suffering.
+r: Take the bus, if it shows up, which, ha.
+r: [warm] There's a gentler street one over. Your knees will write me a thank-you.
+>> Thanks
+y: Perfect, thank you.
+r: Mm-hm. Don't quote me.
+r: Sure. If it's wrong, we never met.
+r: [expressive] Go, be free, find your grass!
+> Parking
+y: Actually, where can a person park around here?
+r: Ha. Haha. Oh, you're serious.
+r: In your dreams, mostly. Sometimes by the school on Sundays.
+r: There's a spot up the hill. It's got my car in it.
+r: [contractor] Been circling since seven. You find one, you call me.
+> Lost
+y: Honestly, I've got no idea where I am.
+r: Pacific Heights. Or Cow Hollow. The line's mostly a real estate thing.
+r: [warm] Aw. Sit a second. Which way did you come from?
+r: [reserved] Look for the bay. It's usually north.
+r: Same, spiritually.
+
+@talk fog weather=fog
+o: Can't see the bridge. Again.
+o: Fog's in. So much for my one day off.
+o: [oldtimer] This isn't fog. This is a little mist. You should've seen it in sixty-something.
+o: [tourist] Is it always like this? The website had sun.
+o: Welp, there goes the afternoon.
+o: My hair just gave up.
+> Cold
+y: It's freezing out here.
+r: It's July somewhere. Not here.
+r: That's why everybody owns the same puffy vest.
+r: [warm] You didn't bring a layer? Oh, sweetheart. Always bring a layer.
+r: [direct] Yeah. Buy a jacket.
+r: [teen] I'm in shorts on principle.
+> Love
+y: I kind of love it, though.
+r: One of those, huh.
+r: [expressive] Same! Everything's soft, nobody can see my face, perfect.
+r: Give it three years. Then we'll talk.
+r: [retiree] My husband said that. He moved to Sacramento.
+r: [dogwalker] Dogs love it too. Wet dog, though. Less lovely.
+> Weather
+y: Think it'll burn off?
+r: Sure. Around four. Comes back at four fifteen.
+r: Ask somebody who cares about hope.
+r: [busdriver] If it does, I won't see it, I'll be on the thirty.
+r: Maybe by noon. Maybe by Thursday.
+
+@talk wind weather=wind
+o: This wind, I swear to God.
+o: Just lost a receipt. It's in Sausalito now.
+o: [jogger] Ran into that the whole way out. Where's my tailwind coming back, huh?
+o: Somebody's recycling is all over the street.
+o: Hold your hat. Seriously.
+> Windy
+y: It's really blowing today.
+r: You think? Thought that was me falling over.
+r: Kite people are thrilled. Nobody else.
+r: [reserved] It does that in the afternoons.
+r: [oldtimer] Comes off the water. Takes your umbrella, your newspaper, your dignity.
+> Umbrella
+y: At least I don't need an umbrella.
+r: Mine's inside out in a bin on Union. Rest in peace.
+r: Nobody here needs one. We just suffer at an angle.
+r: [warm] Lucky you. My patio chairs are somewhere in the neighbor's yard.
+
+@talk rain weather=rain
+o: Look at this. It's coming sideways.
+o: Of course it's raining. I just washed the car.
+o: [parent] We've got one boot. One. Don't ask where the other one is.
+o: [courier] Food's getting soggy, app's gonna ding me.
+o: Drains are backed up on the corner again.
+o: You're getting soaked, you know that, right?
+> Rain
+y: Some rain, huh?
+r: We need it. That's what I keep telling my socks.
+r: [direct] Yep. Wet.
+r: [expressive] It's biblical! It's a light drizzle but I'm being biblical.
+r: Reservoirs are happy. Me, not so much.
+r: My ceiling's got opinions about it.
+> Shelter
+y: Mind if I squeeze under here a sec?
+r: It's a public awning. Knock yourself out.
+r: [warm] Come on, get in, you look like a drowned cat.
+r: [reserved] Go ahead.
+r: Just don't shake yourself off like a golden retriever.
+
+@talk sun weather=sun
+o: Sun. Actual sun. Don't tell anybody, they'll ruin it.
+o: Everyone's out today like they've never seen the sky.
+o: [security] Sitting outside. Doing nothing. Highly recommend.
+o: It's seventy and people are in bikinis on the Green. Seventy.
+o: Too nice out to be at work, which, unfortunately.
+> Nice
+y: Gorgeous day, right?
+r: Don't jinx it.
+r: It's the one. That's our summer. Enjoy.
+r: [teen] I mean it's fine.
+r: [warm] Isn't it? I walked the long way just to stay out in it.
+r: [direct] Too bright. Forgot my glasses.
+> Hot
+y: It's actually kind of hot.
+r: Nobody here owns a fan. We're all gonna perish.
+r: [oldtimer] Hot? This? Go to Fresno and tell me hot.
+r: Yeah, my apartment's an oven. No AC, obviously. Nobody has AC.
+
+@talk night hour=night
+o: Late for a walk.
+o: [security] You okay? Not a lot open this hour.
+o: [nurse] Just got off. My feet are filing a complaint.
+o: Keep your voice down, people are asleep up there.
+o: Can't sleep either?
+> Late
+y: Couldn't sleep, figured I'd walk.
+r: Yeah, me and the raccoons.
+r: [warm] Been there. Warm milk's a lie, by the way.
+r: [reserved] Mm. Watch the curbs, it's dark.
+r: My neighbor's practicing drums, so.
+> Food
+y: Anywhere still serving food?
+r: Gas station hot dog. Live your life.
+r: Nothing good. Go home and eat cereal over the sink like an adult.
+r: [cook] Kitchen's closed, I just closed it. I never wanna see an onion again.
+r: There's a burrito place that's open late. Or it was. Things close.
+
+@talk dog
+o: Sorry, he's friendly. Mostly. Don't touch the ears.
+o: She'll sit for you if you pretend you've got a treat.
+o: [dogwalker] Five of 'em today. Which one're you staring at?
+o: Leave it. LEAVE it. Sorry, there's a chicken bone somewhere.
+o: He doesn't like hats. You're not wearing one, so you're good.
+> Pet
+y: Can I pet your dog?
+r: Hand low, let him sniff first. There you go.
+r: [expressive] Please! He's been starved for attention for nine whole minutes.
+r: [reserved] Briefly.
+r: [direct] Nah, he's working on something.
+r: Sure, but if he licks you that's on you.
+>> Name
+y: What's the dog's name?
+r: Biscuit. Don't laugh, the kid picked it.
+r: Gary. Yeah, Gary. He looks like a Gary.
+r: Pickles, after an incident.
+>> Good
+y: Such a good dog.
+r: He ate a sock on Tuesday, but okay.
+r: [warm] You hear that? You're a good dog. Don't let it go to your head.
+r: Debatable.
+> Cute
+y: Cutest thing I've seen all day.
+r: Stop, she can hear you.
+r: Yeah, that's how she gets away with everything.
+r: [tech] Thanks. She has more followers than me, it's humbling.
+r: [retiree] Fourteen years old and still breaking hearts.
+
+@talk ticket adult
+o: A parking ticket. On my own street. Outside my own door.
+o: [contractor] Ticketed. Twice. Same truck, same morning.
+o: Did you see a parking cop go by? Little white cart? I'm gonna lose it.
+o: Street sweeping. Every time. Every single time.
+o: Read that sign and tell me that makes sense. Go on.
+> Sucks
+y: Ugh, that's the worst.
+r: It's a hobby of the city's at this point.
+r: Thank you. My partner said "you should've moved it." Not helpful.
+r: [direct] Yeah. Well.
+r: [expressive] The WORST. I'm framing it. It's going on the fridge.
+> Contest
+y: You could contest it.
+r: Sure, with all my free time.
+r: Tried that once. Got a very polite letter saying no.
+r: [warm] You think? I did take a picture of the sign.
+r: [reserved] Perhaps.
+> Sign
+y: That sign is confusing, to be fair.
+r: Right? Two hours except when it's four hours except Tuesdays.
+r: There's three signs. They're fighting each other.
+r: [teen] I don't drive, but like, that's a lot of words.
+
+@talk rent adult
+o: Rent went up. Landlord texted it with a smiley face.
+o: [student] Three roommates and a guy who "doesn't live here."
+o: My lease is up next month and I'm gonna be sick.
+o: [barista] A room. A room costs more than my whole paycheck.
+o: Saw a garage for rent. With a mattress. They want real money.
+> Expensive
+y: It's brutal out there.
+r: Brutal. And they want first, last, and a kidney.
+r: [oldtimer] We paid pocket change on Green Street. Practically nothing. Don't make me cry.
+r: [direct] Yep.
+r: [warm] Is it you too? We should all just move into one big house and fight about dishes.
+r: [tech] People say it's me. Listen, I'm also broke, just expensively.
+> Move
+y: Ever think about moving?
+r: Every night. Then I see the hills and, ugh, fine.
+r: Where? Everywhere else has weather.
+r: [retiree] Been in the same flat thirty-one years. They'll carry me out.
+r: [nurse] My sister says come to Reno. Maybe. Maybe not.
+> Landlord
+y: What's your landlord like?
+r: Fine if nothing breaks. Everything breaks.
+r: He lives upstairs. Hears me flush. Comments on it.
+r: [reserved] Difficult.
+r: She's eighty and brings me lemons, so I can't even be mad.
+
+@talk food
+o: Starving. Don't talk to me about anything that isn't a sandwich.
+o: [cook] Spent nine hours cooking and I haven't eaten a thing.
+o: Brunch line goes around the corner. For eggs.
+o: Had a burrito so big I need to lie down on this sidewalk.
+o: Trying to decide. Been standing here ten minutes. It's embarrassing.
+> Recommend
+y: Know anywhere good to eat?
+r: Depends. You got money or you got time?
+r: Anything without a line. Which is nothing.
+r: [oldtimer] North Beach. Sit down, order the gnocchi, don't argue with the waiter.
+r: [teen] Boba. That's it, that's the answer.
+r: [warm] There's a little taco spot, cash-friendly, lady who runs it calls everybody "mijo."
+> Brunch
+y: Brunch lines are ridiculous.
+r: Ninety minutes for toast. Toast!
+r: [direct] Just eat at home.
+r: I'm literally in one. Holding my spot from over here.
+r: [parent] With a toddler? Forget it. We had crackers in the car.
+> Coffee
+y: I could go for a coffee.
+r: Line up with the rest of humanity.
+r: Get it black. It's faster, they can't ruin it.
+r: [barista] Please don't order anything with seven words in it. For all of us.
+r: [expressive] Same. I've had three. I want a fourth. That's a problem.
+
+@talk bus
+o: Thirty's "due." It's been "due" since breakfast.
+o: Three buses at once or none. There's no middle.
+o: [busdriver] Don't ask me where the next one is. I'm off.
+o: That one just went right past me. Looked me in the eye.
+o: [student] If I'm late again my professor's gonna take it personally.
+> Bus
+y: Waiting on the bus long?
+r: Long enough to age.
+r: Twelve minutes. Said four.
+r: [busdriver] Traffic, double-parked vans, a guy with a couch. That's your delay.
+r: [reserved] A while.
+> Walk
+y: You might be faster walking.
+r: Up that? Are you out of your mind?
+r: Probably. My pride won't let me, I already waited.
+r: [warm] You're right, you're right. Ugh. Fine, after this one.
+r: [retiree] With these hips? No, dear.
+> Cab
+y: Why not grab a cab?
+r: With what money?
+r: Last one smelled like a whole pine forest. Pass.
+r: [tech] App says surge. Everything's surge. Life is surge.
+
+@talk work adult
+o: Twelve hours. Twelve. Don't ask.
+o: [security] Night shift. Nothing happens, and then at five a.m. something happens.
+o: [nurse] A man threw a pudding at me today. Vanilla.
+o: Boss moved my shift again without telling me.
+o: [tech] We had a sync about the sync. I'm a shell of a person.
+o: [cook] Burnt myself twice. Same spot.
+> Rough
+y: Sounds like a rough one.
+r: You have no idea. Well, now you have some.
+r: [warm] It really was. Thanks for noticing, that's weirdly nice.
+r: [direct] It's a job.
+r: [expressive] Rough? It was an opera. Three acts. Somebody cried, it was me.
+>> Break
+y: Hope you get a break soon.
+r: Break's a myth. Like a quiet Saturday.
+r: Sunday. I'm sleeping till Monday.
+r: [reserved] Thank you.
+> Job
+y: So what do you do?
+r: [nurse] Nurse. Please don't show me a mole.
+r: [contractor] Build stuff, tear out other people's stuff. Mostly the second.
+r: [security] Sit in a lobby and watch doors. Doors are undefeated.
+r: [cook] Line cook. I smell like a fryer, sorry.
+r: [busdriver] Drive the big one. Folks love yelling at the big one.
+r: [student] Study, allegedly.
+r: [retiree] Retired. I'm busier than ever, don't know how that works.
+r: Bit of this, bit of that. Pays about like it sounds.
+r: Why, you hiring?
+
+@talk compliment
+o: Mm? You're looking at me like you wanna say something.
+o: [retiree] Well, don't just stand there smiling.
+o: What. Is there something on my face?
+o: [teen] Why're you looking.
+o: Yes?
+> Jacket
+y: Love your jacket.
+r: This? Lost and found. Don't tell.
+r: [expressive] Thank you!! Thrifted it, practically free. I tell everyone.
+r: [reserved] Oh. Thank you.
+r: It's my brother's. He doesn't know yet.
+r: [direct] It's warm. That's the whole pitch.
+r: [oldtimer] Had it since before your parents. Good wool.
+> Shoes
+y: Those are great shoes.
+r: Killing me, but thank you.
+r: [nurse] Ugly, right? Best ugly money I ever spent.
+r: [warm] You've made my week, and it's only, what day is it.
+r: Broke 'em in on the hills. Blood was involved.
+> Smile
+y: You've got a nice smile.
+r: Uh. Okay. Thanks, I guess?
+r: That's the coffee smiling, not me.
+r: [reserved] I'm waiting for someone.
+r: [warm] Well, aren't you sweet. Weird, but sweet.
+
+@talk bumped only
+o: Hey. Hey! Walk much?
+o: Ow. That was my foot.
+o: You almost took my coffee out. My COFFEE.
+o: [retiree] Careful! Some of us break.
+o: [direct] Eyes. Use 'em.
+> Apologize
+y: Oh man, I'm so sorry.
+r: Yeah, well. Look up once in a while.
+r: It's fine. Coffee survived. You're spared.
+r: [warm] No, no, I wasn't looking either. Are you okay?
+r: [expressive] You're lucky I'm in a good mood, which is rare, so.
+r: [reserved] All right.
+r: [mood:cross] Sorry doesn't un-step on my foot.
+>> Okay
+y: Seriously, you all right?
+r: Eh. Walking it off.
+r: I'll live. Unfortunately for my boss.
+r: [mood:cross] Just go.
+> Blame
+y: You walked right into me.
+r: Oh, is that how we're doing this?
+r: Sure. Sure I did. Bye.
+r: [warm] Huh. Maybe I did. My head's a mess today.
+r: [direct] Nope. That was all you.
+r: [teen] Okay bestie.
+
+@talk again only
+o: You again.
+o: Didn't we just do this?
+o: Still here. Still busy.
+o: [warm] Hey, you. Miss me already?
+o: [direct] No.
+o: [teen] Are you, like, following me?
+o: Last one I answered was thirty seconds ago.
+o: [security] Third time. I'm noticing.
+> Sorry
+y: Sorry, I'll leave you alone.
+r: Appreciate it.
+r: [warm] It's fine, I'm just cranky. Scram, gently.
+r: [reserved] Thank you.
+r: Great idea. Top shelf.
+> Friendly
+y: Just being friendly!
+r: Be friendly over there.
+r: [expressive] You're relentless. I respect it. Go away.
+r: There's a limit, pal, and you're leaning on it.
+r: [warm] You are. You're also a lot.
+
+@talk bye
+o: Anyway.
+o: Gotta run.
+o: That's my cue.
+o: [parent] Somebody's about to melt down, and it might be me.
+o: Alright, I'm gonna, yeah.
+> Bye
+y: See you around.
+r: Probably. It's a small hill.
+r: Mm. Later.
+r: [warm] Bye! Wear a jacket.
+r: [oldtimer] Ciao. Eat something.
+r: [teen] K bye.
+r: [reserved] Goodbye.
+> Wait
+y: Hang on, one more thing?
+r: No.
+r: You've got until that light changes.
+r: [warm] Ugh, fine, you've got a face. What?
+r: [direct] Text me. You don't have my number. Perfect.
+
+@talk neighbors
+o: My upstairs neighbor owns, I think, a bowling alley.
+o: Somebody on my block has a leaf blower and no leaves.
+o: [retiree] The new people put their bins in front of my steps. My steps.
+o: Woke up at six to somebody's car alarm doing the whole song.
+o: [parent] Lady next door told me my kid runs too loud. Runs!
+> Noise
+y: Noisy neighbors are the worst.
+r: Thumping. All night. Doing what? Furniture aerobics?
+r: [direct] Earplugs.
+r: [warm] Is yours bad too? We could start a support group.
+r: [reserved] They can be.
+> Talk
+y: Have you tried talking to them?
+r: Talk? In this city? I left a note like a coward.
+r: Once. They offered me kombucha. Very disarming.
+r: [contractor] I talk to them with a drill at seven sharp.
+r: I'd rather move.
+> Funny
+y: Sounds kind of funny, honestly.
+r: Come sleep at my place and laugh.
+r: [expressive] It is! It's hilarious! I haven't slept since Sunday!
+r: A little. Don't encourage it.
+
+@talk hills
+o: These hills. Whose idea.
+o: [jogger] My legs are done. Officially. Filing for retirement.
+o: [courier] Ten deliveries, all uphill. How is that possible? Where's the down?
+o: [retiree] I take it one stoop at a time.
+o: [parent] Pushing a stroller up this should count as a sport.
+> Steep
+y: That climb is no joke.
+r: Nope. Stop at the top and pretend you're admiring the view.
+r: Good for the butt. Bad for the will to live.
+r: [oldtimer] My mother walked this with two bags of flour. Complained less than you.
+r: [reserved] It's steep.
+> View
+y: The view's worth it, though.
+r: Alcatraz. Seen it. Still a rock.
+r: [warm] It really is. Some mornings I just stand there like a dope.
+r: Ask me once I can breathe.
+r: [tourist] I've taken three hundred photos of the same bay.
+
+@talk delivery
+o: Delivery app says "arriving." It's been arriving since the Clinton years.
+o: [courier] Gate code doesn't work. Nobody's answering. Food's dying.
+o: Somebody got my noodles. Somebody out there is eating my noodles.
+o: [tech] I ordered ice cream four blocks from the ice cream. Judge me.
+o: Three vans double parked. Three.
+> Hungry
+y: Hope your food shows up.
+r: It'll show up cold and missing the sauce. Tradition.
+r: [warm] Thank you, stranger. From the bottom of my empty stomach.
+r: [direct] It won't.
+r: [courier] Not mine, I'm the one bringing it.
+> Cook
+y: Ever just cook at home?
+r: With what, one pan and a sad lemon?
+r: Sometimes. Then I remember dishes.
+r: [cook] At work I cook. At home it's cereal. Don't start.
+r: [retiree] Every night. You people and your little bags.
+
+@talk traffic
+o: Lombard's backed up to next year.
+o: [busdriver] Guy parked in the bus stop. Flashers on. Like that's magic.
+o: Somebody's honking like it's gonna move the truck.
+o: [contractor] Forty minutes to go a mile and a half.
+o: Nearly got clipped in the crosswalk. Had the walk and everything.
+> Drivers
+y: People drive like maniacs here.
+r: Rolling stops. It's a lifestyle.
+r: Half of 'em are looking at a map, the other half at their phones.
+r: [direct] You're not wrong.
+r: [oldtimer] Nobody signals anymore. Signal! It's right there on the stick!
+r: [warm] Be careful crossing, alright? I mean it.
+> Honk
+y: That honking's out of control.
+r: Honk's a language. That one means "I hate everything."
+r: [expressive] Beep beep beep, sir, the truck can't fly!
+r: [reserved] Unfortunate.
+r: Give it five minutes, it'll get worse.
+
+@talk fog_karl weather=fog
+o: Karl's thick this morning.
+o: Who named the fog Karl? Who approved that?
+o: [tourist] Somebody told me the fog has a name and I thought they were joking.
+> Karl
+y: Do you call it Karl too?
+r: Not a chance.
+r: [expressive] I say good morning to him. Don't judge me.
+r: [oldtimer] It's fog. It's been fog my whole life. Fog.
+r: [teen] My dad does and it's so embarrassing.
+r: Only when I'm mad at him.
+
+@talk weekend
+o: Weekend went by in like eleven minutes.
+o: [student] Did laundry. That was the whole weekend. Still have laundry.
+o: Somebody talk me out of brunch with people I barely like.
+o: [parent] Soccer, birthday party, meltdown. In that order.
+o: Got plans? Me neither. It's great.
+> Plans
+y: Got anything fun planned?
+r: Couch. Aggressive couch.
+r: My cousin's visiting. She wants to see the sea lions. Again.
+r: [warm] Little picnic on the Green, if the wind lets us. It won't.
+r: [direct] Sleep.
+r: [reserved] Nothing in particular.
+> Tired
+y: You look like you could use a nap.
+r: Rude. Accurate. Rude.
+r: I could use four naps and a raise.
+r: [nurse] Sweetie, I've been tired since twenty nineteen.
+r: [expressive] Is it that obvious? Don't answer.
+
+@talk smalltalk
+o: Hm? Oh. Hey.
+o: Nice to see somebody not staring at a screen.
+o: [retiree] Sit down a minute, nobody talks anymore.
+o: [oldtimer] You're not from around here. You walk too fast.
+o: [tourist] Hi! Sorry. Jet lag. Hi.
+o: [student] Are you doing that thing where people talk to strangers?
+o: [dogwalker] He picked you. Now you're stuck.
+o: [mood:chatty] Okay, I have to tell somebody, and you're here.
+> Chat
+y: How's your day going?
+r: It's going. Somewhere. No idea where.
+r: Lost my keys, found my keys, locked out anyway.
+r: [mood:cross] Bad. Next.
+r: [warm] Better now. Somebody asked.
+r: [reserved] Fine.
+r: [mood:chatty] Where do I start? So my sister calls at six, right, about a lamp.
+r: [expressive] Unbelievable. A seagull stole half a bagel right out of my hand.
+>> More
+y: Wait, what happened?
+r: Long story. Short version: don't trust a gull, or a sister.
+r: [mood:cross] Nothing. Drop it.
+r: Basically the dryer ate a sock and then everything escalated.
+r: [warm] You really wanna know? Nobody ever wants to know.
+> Weather
+y: Weird weather lately.
+r: It's always weird. That's the normal.
+r: Took my jacket off, put it on, took it off. Exhausting.
+r: [direct] It's weather.
+r: [oldtimer] Weather's fine. It's the people that changed.
+> Neighborhood
+y: You live around here?
+r: Up the hill. Way up. Too up.
+r: [reserved] Nearby.
+r: Since before it was fancy. Okay, it was always kinda fancy.
+r: [tech] Moved in last spring. Still haven't met a single neighbor.
+r: Why? You casing the joint?
+
+@talk favour_hand adult
+o: Ugh, this box. Who packed this, a mason?
+o: Stupid thing won't fit through the gate.
+o: [parent] Could you, no, never mind. Actually, could you?
+o: [retiree] My back's telling me no and the couch is telling me yes.
+> Help
+y: Want a hand with that?
+r: Please, before I cry on it.
+r: Nah, I'm too stubborn. Thanks.
+r: [warm] Oh, you're a lifesaver. Grab the low end.
+r: [direct] Got it. Back up.
+r: [reserved] If you would.
+> Heavy
+y: That looks heavy.
+r: Gee, you think?
+r: It's books. It's always books.
+r: [expressive] It weighs a small car! Why do I own this?
+r: [teen] It's not even mine.
+
+@talk lost_phone
+o: Where's my, have you seen a phone? Blue case?
+o: [tech] Phone's on two percent. This is how it ends.
+o: Keys, wallet, phone. Keys, wallet. Where's the phone.
+o: Is that my phone? No. That's a leaf.
+> Pocket
+y: Did you check your pockets?
+r: Oh, wow, never thought of that.
+r: Hang on. Huh. Back pocket. Don't say anything.
+r: [warm] Three times. Fourth time's lucky? Nope.
+r: [mood:cross] Do I look new?
+> Call
+y: Want me to call it?
+r: It's on silent. It's always on silent.
+r: Would you? No, wait, I don't give my number to hills people.
+r: [reserved] That won't be necessary.
+r: [expressive] Yes! Genius! Why didn't I, okay, it's not ringing.
+
+@talk money adult
+o: Paid a fortune for a salad. There were four croutons.
+o: [student] Checked my balance. Closed the app. We don't speak of it.
+o: Everything's up. Eggs, gas, the little coffee, everything.
+o: [retiree] Fixed income. Fixed. They don't fix the prices, do they.
+> Broke
+y: I'm feeling pretty broke myself.
+r: Welcome to the club. Dues are too high.
+r: [warm] Payday's coming. Eat rice, hang in there.
+r: [direct] Get a second shift.
+r: [expressive] Twins! Broke twins. Nobody buy anything.
+> Prices
+y: Prices are out of hand.
+r: Out of hand, out of the building.
+r: [oldtimer] Streetcar used to cost pocket change. I'm not saying I was there. I'm saying my uncle was.
+r: [reserved] They are.
+r: [contractor] Lumber, don't get me started on lumber.
+
+@talk seagull
+o: That gull's been eyeing me for a full minute.
+o: Raccoon got into the bins. There's noodles on the roof.
+o: Pigeon walked into the cafe like it had a reservation.
+o: [jogger] A crow hit me in the head. On purpose. I know him.
+> Birds
+y: The birds around here are bold.
+r: Organized. They have meetings.
+r: [expressive] That one took a whole slice of pizza! Flew with it!
+r: [direct] Don't feed them.
+r: Crows remember faces, you know. Be nice.
+> Shoo
+y: Want me to shoo it?
+r: Sure, be the hero.
+r: He'll just come back with friends.
+r: [warm] No, leave him. He's got a bad foot.
+r: [reserved] Please don't make a scene.
+
+@talk clipboard
+o: If you're collecting signatures, I signed already. Probably.
+o: [direct] Not buying anything.
+o: [mood:cross] Whatever it is, no.
+o: You're not with the gym, are you?
+> Survey
+y: Got a minute for a quick survey?
+r: Nobody has ever had a minute for that.
+r: [warm] Oh, honey, no. But good luck out there.
+r: [reserved] No, thank you.
+r: Is there a tote bag? No tote bag, no minute.
+> Kidding
+y: Relax, I'm only saying hi.
+r: Oh. Hi. Sorry, you had a clipboard energy.
+r: Likely story.
+r: [expressive] Phew! Hi! I was rehearsing my no.
+r: [teen] That's somehow weirder.
+
+@leave
+w: Leave
+w: Bye
+w: Later
+y: Anyway, I'll let you go.
+y: Alright, gotta head out.
+y: Catch you later.
+y: I should get moving.
+r: Yep. Bye.
+r: Go on, then.
+r: Later.
+r: Sure thing.
+r: Mm, see ya.
+r: [warm] Take it easy, okay?
+r: [warm] Alright, sweetheart, off you go.
+r: [reserved] Goodbye.
+r: [reserved] Right.
+r: [direct] Finally.
+r: [direct] See ya.
+r: [expressive] Bye, stranger!
+r: [expressive] Okay, go, before I tell you about my knee.
+r: [oldtimer] Ciao, ciao.
+r: [teen] K.
+r: [mood:cross] Good.
+r: [mood:rushed] Great, 'cause I'm gone already.
+r: [standing:friend] Text me, I mean it this time.
+r: [standing:friend] Don't be weird, come by.
+
+@talk kid only
+o: I'm not supposed to talk to strangers.
+o: My mom's right over there.
+o: We're waiting for my dad. He's slow.
+o: I have a loose tooth.
+> Hello
+y: Oh, hey there.
+r: Hi. Bye.
+r: I gotta go.
+r: Okay, but only for a second. No, never mind.

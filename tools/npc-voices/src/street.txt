@@ -1,0 +1,429 @@
+@over parking_wars
+a: Did you move the car?
+b: Which car.
+a: We have one car.
+b: Then yes. No. Where was it?
+a: Oh my God.
+@over lemon
+a: He put a lemon tree in a bucket and now he calls it his orchard.
+b: One lemon?
+a: One. He named it.
+@over brunch
+a: Forty-five minute wait.
+b: For that? It's an egg.
+a: It's a very famous egg.
+b: I'm going home.
+@over dentist
+a: So the dentist says I grind my teeth.
+b: You do.
+a: How would you know?
+b: I've met you.
+@over landlord_paint
+a: She wants the walls white again before we go.
+b: They were beige.
+a: That's what I said! Beige!
+b: Take a picture.
+a: Took a hundred.
+@over gym
+a: Went to the gym.
+b: And?
+a: Sat on a bike and read my texts.
+b: Still counts.
+a: Does it though.
+@over soup
+a: Is it weird to bring soup on a date?
+b: Extremely.
+a: It's really good soup.
+b: Dude.
+@over bridge
+a: Can you see the bridge?
+b: I can see one post.
+a: That's the whole tour, honestly.
+b: We paid for parking for this.
+@over meeting
+a: I was on mute for the whole thing.
+b: The whole thing?
+a: Gave a great speech. To myself.
+b: Honestly? Best outcome.
+@over plants
+a: My succulent died.
+b: They don't die.
+a: Mine did. It gave up.
+@over cousin
+a: My cousin says he's moving here.
+b: Does he know what rent is?
+a: He thinks he does.
+b: Oh, that poor man.
+@over coffee_cost
+a: Look what they charge for a drip coffee.
+b: Drip!
+a: With a tip screen, too.
+b: Twenty percent for turning around.
+a: He didn't even turn all the way.
+@over raccoon
+a: There was a raccoon on the fire escape.
+b: Aw.
+a: He opened the window.
+b: Less aw.
+@over ex
+a: Don't look, that's my ex.
+b: Which one, the guy with the kite?
+a: He has a kite now?
+b: It's a big one.
+a: Keep walking.
+@over marathon
+a: Signed up for the half.
+b: The half what.
+a: Marathon.
+b: You get winded on the stairs.
+a: Which is why I signed up.
+@over mom_phone
+a: Mom figured out emojis.
+b: Uh oh.
+a: She sent a skull to my aunt's birthday.
+@over shift_swap
+a: Can you take my Saturday?
+b: Can you take my Sunday?
+a: Which Sunday.
+b: All of them.
+a: Forget it.
+@over dog_sweater
+a: She's wearing a sweater.
+b: It's cold!
+a: She's a husky.
+b: A cold husky.
+@over tourists
+a: Some guy asked me where the Golden Gate was.
+b: What'd you say?
+a: Pointed at the fog.
+b: Cruel.
+a: Accurate.
+@over sock
+a: Where do the socks go, seriously.
+b: The dryer eats them.
+a: I'm getting a new dryer.
+b: It'll eat them faster.
+@over dinner
+a: What do you want for dinner?
+b: Whatever.
+a: Thai?
+b: Not Thai.
+a: You said whatever.
+b: Whatever that isn't Thai.
+@over app
+a: The app charged me a small order fee.
+b: Order bigger.
+a: Then it charged me a big order fee.
+b: No it didn't.
+a: It felt like it.
+@over haircut
+a: Did you cut your hair?
+b: Three weeks ago.
+a: Oh.
+b: Yeah. Oh.
+@over neighbor_music
+a: He plays the same song.
+b: Every night?
+a: Every night, and he gets the words wrong every night.
+@over earthquake
+a: Did you feel that?
+b: That was a truck.
+a: Felt like the big one.
+b: It was a very big truck.
+@over seat
+a: Is that seat taken?
+b: By my bag.
+a: Is your bag paying?
+b: My bag's had a long day.
+@over boss_text
+a: Boss texted "call me."
+b: That's it?
+a: Nothing else. No punctuation.
+b: You're cooked.
+a: Thanks.
+@over sweeping
+a: It's Tuesday.
+b: So?
+a: Street sweeping.
+b: Run.
+@over wedding
+a: They're getting married on a boat.
+b: In this wind?
+a: That's what I said.
+b: Somebody's aunt is going overboard.
+@over hiking
+a: We should go hiking.
+b: We live on a hill. We're always hiking.
+@over lost_wallet
+a: Found my wallet.
+b: Where?
+a: Freezer.
+b: I don't wanna know.
+a: Neither do I.
+@over tote
+a: Why do you have nine tote bags?
+b: Because every place gives you one.
+a: Say no.
+b: I can't say no to a tote.
+@over nap
+a: Napped from three to nine.
+b: That's not a nap.
+a: It's a lifestyle.
+@over cat
+a: My cat knocked my glasses off the table and looked right at me.
+b: That's love.
+a: That's assault.
+@over elevator
+a: Elevator's out again.
+b: Sixth floor?
+a: With groceries. Including a watermelon.
+b: Why a watermelon.
+a: It was a moment of weakness.
+@over gardening
+a: The city planted a tree right where I park.
+b: That's a nice tree.
+a: Don't take its side.
+@over school_run types=parent
+a: She told the teacher I don't cook.
+b: Do you?
+a: I assemble.
+@over weather_app
+a: App says sunny.
+b: App lies.
+a: It's got a little sun on it.
+b: A little lying sun.
+@over band
+a: Come to my show.
+b: Is it the band with the accordion?
+a: It's an improved accordion.
+b: I'm busy that night.
+a: I didn't say which night.
+b: All of them.
+@over tip
+a: You tipped the self-checkout.
+b: It asked!
+a: It's a machine.
+b: It looked sad.
+@over night_shift types=security
+a: Heard something on the third floor last night.
+b: What was it?
+a: Didn't check.
+b: You're the guard.
+a: I guard the lobby.
+
+@mono vet
+m: No, he ate the whole thing. The whole, yes, including the ribbon.
+m: How would I know what color it was, it's inside him.
+m: Okay. Okay. I'm ten minutes away. Fifteen with the hill.
+@mono mom
+m: Mom. Mom. I did call, you didn't pick up.
+m: Because you were at the pharmacy, you told me.
+m: Yes I'm eating. I ate a thing. It had a vegetable.
+m: I have to go. No, I love you, I just have to go.
+@mono plumber
+m: It's coming from the ceiling. The ceiling!
+m: No, I don't know where the valve is, that's why I'm calling you.
+m: Thursday? It's raining indoors today.
+@mono date
+m: He showed up in sandals.
+m: In the fog. Sandals. Toes out.
+m: No, he was nice. That's the problem, he was so nice.
+@mono standup types=tech
+m: Yeah, I can hear you. Can you hear me?
+m: So the thing's mostly done. Mostly. Ish.
+m: Let's take it offline, I'm walking past a jackhammer.
+@mono refund
+m: Representative. Representative.
+m: No, I don't want the menu again.
+m: Human. A person. With ears.
+m: Oh, hi! Sorry, sorry, you're a person, hi.
+@mono late
+m: Two minutes out.
+m: Okay, ten.
+m: I haven't left. I'm putting on shoes right now.
+@mono roommate
+m: Did you use my oat milk?
+m: Then who's the someone.
+m: We don't have a someone, Jordan, there's two of us.
+@mono order
+m: Large, no onions. No. Onions.
+m: If there's onions I'm coming back down there.
+@mono kid_call types=parent
+m: Put your sister on.
+m: Why is she crying.
+m: What do you mean you gave the hamster a ride.
+@mono contractor types=contractor
+m: That wall's not coming down, it's holding up the other wall.
+m: Because I looked at it. With my eyes.
+m: You want it open concept, you're gonna get open sky.
+@mono nurse_call types=nurse
+m: I'm off. I've been off for eleven minutes.
+m: No, I can't stay. My feet left already.
+m: Tell Denise I said she owes me.
+@mono landlord_call
+m: The heater hasn't worked since November.
+m: A blanket isn't a repair.
+m: I'm writing this down, you know. Date and everything.
+@mono breakup
+m: No, I'm fine.
+m: I'm totally fine, I'm just walking very fast for no reason.
+m: Don't come over. Okay, come over. Bring chips.
+@mono dispatch types=busdriver,courier,contractor
+m: Stuck behind a moving truck.
+m: There's nowhere to go, it's a hill, I'm not reversing down a hill.
+m: Tell 'em twenty.
+@mono bank_call
+m: It's not fraud, it was me, I bought the thing.
+m: Yes, at that hour. I couldn't sleep.
+m: Do I have to say what it was?
+@mono sister_wedding
+m: I'm not wearing the green one.
+m: Because I look like a pickle.
+m: Fine. Pickle it is. It's your day.
+@mono dogsitter
+m: He gets half a cup. Half.
+m: Don't let him do the eyes, he's lying.
+@mono job
+m: Yes, this is me. Yes.
+m: Uh, Friday works. Any time Friday.
+m: Great. Cool. Bye. Bye. Okay, hanging up.
+m: Oh my God, I got it.
+@mono cafe_friend
+m: Where are you sitting?
+m: There's no red umbrella. There's eleven red umbrellas.
+m: Wave. Bigger. Okay I see a stranger waving, not you.
+@mono tech_support
+m: Did you turn it off and on?
+m: Grandpa, the TV, not the lights.
+m: The one with the little apple. No, not fruit.
+@mono package
+m: It says delivered.
+m: Delivered to who? A bush?
+m: Found it. It was in a bush.
+@mono apology
+m: Look, what I said about your casserole.
+m: It was a good casserole. It just had a lot of raisins.
+m: Hello? Hello.
+@mono parking_call
+m: Come down and move, you're blocking me in.
+m: Five minutes? You said that twenty minutes ago.
+m: I'm honking. This is me honking.
+@mono gossip
+m: Guess who moved back in. Guess.
+m: No. No. Better. Carla.
+m: With the parrot, yes, the parrot's back.
+
+@react bump
+l: Watch it.
+l: Hey!
+l: Whoa, okay, personal space.
+l: [retiree] Gracious, look where you're going.
+l: [teen] Dude.
+l: [warm] Oop, sorry, my fault probably.
+l: [reserved] Excuse you.
+l: [direct] Sidewalk's wide. Use it.
+l: [expressive] Ow ow ow, elbow!
+l: Seriously?
+l: [contractor] Easy, I'm carrying stuff.
+l: [mood:cross] Do that again, see what happens.
+l: That was my good shoulder.
+@react honk
+l: Yeah, yeah!
+l: WHAT.
+l: I'm walking! I have the light!
+l: Oh, hush.
+l: [warm] Goodness, somebody's in a hurry.
+l: [reserved] Unnecessary.
+l: [direct] Use your brakes, not your horn.
+l: [oldtimer] Honk at your own grandmother!
+l: [teen] Oh my God, chill.
+l: [expressive] My heart! You took a year off my life!
+l: Nice horn. Get it tuned.
+@react shove
+l: Hey! Hands off!
+l: What is wrong with you?
+l: [reserved] Don't do that.
+l: [direct] Touch me again. Go ahead.
+l: [warm] Why would you do that? Really, why?
+l: [expressive] Did you just PUSH me?
+l: Back off, I mean it.
+l: [retiree] I'll scream. I've got a very good scream.
+l: [security] Bad idea. Step back.
+l: [teen] Yo, what the heck.
+l: That's it, I'm getting somebody.
+@react near_miss
+l: Geez, that was close.
+l: Did you see that? Did you SEE that?
+l: That car did not even slow down.
+l: [parent] Stay right here. Hold my hand. Right now.
+l: [reserved] Too close.
+l: [direct] Idiot.
+l: [warm] You okay? That nearly got you.
+l: [expressive] My whole life flashed! It was mostly laundry!
+l: [oldtimer] Madonna mia. Slow down!
+l: Stop sign. It's a STOP sign.
+l: Whoa. Whoa. Okay. Still alive.
+@react crash
+l: Oh no. Oh no, no.
+l: Somebody call somebody.
+l: That sounded expensive.
+l: [nurse] Don't move them. Move, I'm a nurse.
+l: [reserved] Has anyone called?
+l: [direct] Call it in. Now.
+l: [warm] Is everyone alright in there?
+l: [expressive] Whoa, did you hear that bang?
+l: [teen] Wait, is that real?
+l: [retiree] Saw the whole thing. He ran the light, I'll swear to it.
+l: Back up, there's glass everywhere.
+@react fight
+l: Knock it off!
+l: Hey, hey, break it up.
+l: Not getting in the middle of that.
+l: [reserved] We should move along.
+l: [direct] Cops are coming. Quit it.
+l: [warm] Please, you two, it's not worth it.
+l: [expressive] Oh it's ON. No, stop, stop.
+l: [security] Gentlemen. Or whoever. Enough.
+l: [parent] Eyes over here, don't watch that.
+l: Somebody film it. Or help. Probably help.
+@react dog
+l: Well hello.
+l: Who's a big guy.
+l: [warm] Aw, look at that face.
+l: [reserved] Leash, please.
+l: [direct] Keep your dog.
+l: [expressive] PUPPY. Sorry. Puppy.
+l: [teen] Okay that dog is so cute it's rude.
+l: [retiree] Used to have one just like that. Ate my slippers.
+l: [courier] Please don't chase me, I have soup.
+l: [dogwalker] Heel. Not you, the other one.
+@react light
+l: Any day now.
+l: This light's broken. Gotta be.
+l: Come on, come on.
+l: [reserved] Long one.
+l: [direct] I'm just gonna go.
+l: [warm] Forever, huh? Good time to breathe.
+l: [expressive] I've aged! I've grown a beard at this light!
+l: [oldtimer] Used to be no light here at all. We lived.
+l: Did you push the button? Push it again.
+l: [teen] Pushing it doesn't do anything.
+@react queue
+l: What are they doing up there, taxes?
+l: Line hasn't moved. Not one inch.
+l: [reserved] Slow today.
+l: [direct] Open another register.
+l: [warm] Don't worry, I think it's their first week.
+l: [expressive] Somebody's paying in pennies, I can hear it.
+l: [mood:cross] I'm putting this stuff back.
+l: [parent] We're leaving in thirty seconds. I mean it this time.
+l: [retiree] No rush. I've got nowhere to be till Thursday.
+l: If that guy asks one more question about the oat milk.
+
+@react kid
+l: Whoa!
+l: Did you see that?
+l: That was so loud.
+l: I'm telling.
+l: Cool dog.
+l: Are we going yet?

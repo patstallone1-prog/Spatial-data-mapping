@@ -1,0 +1,307 @@
+@call boss
+o: Hey, it's me. You got a second? Good, you do now.
+o: It's your manager. Don't panic. Panic a little.
+o: Where are you? I hear wind.
+> Listening
+y: Yeah, what's up?
+r: Somebody called out. Can you cover?
+r: Schedule's a mess and you're the only one who answers.
+r: Delivery showed up early and there's nobody to sign for it.
+>> Sure
+y: Sure, I can do that.
+r: Oh, thank God. You're my favorite today. Today only.
+r: Good. Get here when you can, which means now.
+r: See, this is why I called you first.
+>> Can't
+y: I really can't today.
+r: Wow. Okay. No, it's fine. I'll cry in the walk-in.
+r: Alright. You owe me one though.
+r: Figured. Worth a shot.
+> Busy
+y: Kind of in the middle of something.
+r: Aren't we all. Call me back.
+r: Thirty seconds, I swear. Fine. Later.
+r: Okay, okay, text me.
+
+@call lawyer
+o: It's your lawyer. Is now a good time? It's never a good time.
+o: Quick one about your case, don't hang up.
+o: I've got the file open and a sandwich. Talk to me.
+> Listening
+y: Go ahead.
+r: Show up, dress normal, say as little as possible.
+r: Don't discuss this with anybody. Especially not your chatty friend.
+r: I need you there on time. That's the whole speech.
+>> Odds
+y: How's it looking?
+r: I've seen better. I've seen much worse. Somewhere in there.
+r: Ask me after the hearing and I'll look very smart either way.
+r: I don't promise outcomes. Promising outcomes is how people lose licenses.
+>> Scared
+y: Should I be freaking out?
+r: Not yet. I'll tell you when.
+r: Freak out quietly, please, and not at the judge.
+r: No. Breathe. In. There you go.
+> Later
+y: Can I call you back?
+r: You can. I might answer.
+r: Sure. Don't vanish on me.
+r: Fine, but before the hearing, not after.
+
+@call landlord
+o: It's your landlord. About the noise. Well, about a few things.
+o: Hello? It's me. From downstairs. With the mail.
+o: Got a minute? There's water coming through my ceiling.
+> Listening
+y: Yeah, what's going on?
+r: Somebody's been leaving the front door propped. With a shoe.
+r: The inspector's coming and your bike's in the hall.
+r: I'm painting the stairs. Don't step on the stairs.
+>> Fix
+y: I'll fix it today.
+r: Good. Good tenant. I'll remember that for, mm, an hour.
+r: Thank you. That's all anybody had to say.
+r: Great. Don't use the shoe again.
+>> Heat
+y: While I've got you, the heater.
+r: Always with the heater.
+r: I said I'd send my guy. My guy has a life.
+r: Wear socks, I'll call him tomorrow.
+> Busy
+y: Bad time, actually.
+r: It's always a bad time with you people.
+r: Fine. I'll leave a note. A long one.
+r: Okay. Don't flush anything until we talk.
+
+@call friend
+o: Hi! Hi. Are you free? Say you're free.
+o: It's me. I'm lost and I've been on this street for twenty minutes.
+o: Guess what. No, you'll never guess, so just listen.
+> Tell
+y: Alright, spill.
+r: I ran into your old roommate. With a mullet. On purpose.
+r: I got the job! The one with the snacks.
+r: My car got towed with my lunch still in it.
+>> Congrats
+y: That's huge, congrats!
+r: Right?? Okay, you're buying.
+r: Thank you. I needed someone to make a big deal.
+r: Don't get too excited, it's a little weird.
+>> Yikes
+y: Oh no. Yikes.
+r: Yikes is the word. Yikes all day.
+r: I know. I know! Stay on the phone while I whine.
+r: It gets worse, but I'll tell you in person.
+> Later
+y: Can we talk later?
+r: Ugh, fine, be a person with a life.
+r: Sure. Love you. Bring chips next time.
+r: Yeah, yeah. Don't forget me.
+
+@call neighbour
+o: Hi, sorry, it's your neighbor. The one with the plants.
+o: Are you home? There's something on your porch and it's moving.
+o: Hey, do you have a ladder? Or know a guy with a ladder?
+> Listening
+y: What's happening?
+r: My cat's in your window box. He's comfortable. I'm not.
+r: I locked myself out and my soup's on.
+r: Somebody's parked across both our driveways.
+>> Help
+y: I can help.
+r: You're an angel. A slightly slow angel. Come quick.
+r: Oh, thank you. I'll bake you something bad.
+r: Great. Bring the flashlight.
+>> Can't
+y: I can't right now.
+r: Oh. Well. The soup and I will manage.
+r: No problem. I'll try the upstairs guy. He hates me.
+r: Sure, sure. Forget I called.
+> Who
+y: Sorry, which neighbor?
+r: The one you wave at and never talk to.
+r: Blue house. Loud dog. You know.
+r: Wow. Three years. The one with the plants!
+
+@call wrong_number
+o: Is this Mario? Put Mario on.
+o: Hi, I'm calling about the couch. Is the couch still available?
+o: Grandma? It's me. Grandma?
+> Wrong number
+y: You've got the wrong number.
+r: Oh. Are you sure? You sound like a Mario.
+r: Sorry, sorry. Bye. Sorry.
+r: Well, this is embarrassing. Do you want a couch?
+> Play
+y: Yeah, this is me.
+r: No it's not, you sound way too awake.
+r: Great! I'll be over in ten with the thing.
+r: Okay, so about the money you owe me. Kidding. Unless?
+> Hang up
+y: I'm gonna hang up.
+r: Wait, what about the couch!
+r: Fine. Rude. Fine.
+r: Yep. That's fair.
+
+@call spam
+o: Hello! This is an important message about your vehicle's extended coverage.
+o: Congratulations, you've been selected for a complimentary resort stay.
+o: Hi, it's Ashley from the card services department. Don't hang up.
+> Listening
+y: Uh, go on.
+r: To claim your reward, simply confirm your details at the tone.
+r: This offer expires in the next several minutes and will not be repeated, probably.
+r: Please stay on the line while we transfer you to a very real person.
+>> Real
+y: Are you even a real person?
+r: Ooh, good one. Transferring you.
+r: I am as real as your savings.
+r: Sir or madam, that hurts.
+> Stop
+y: Take me off your list.
+r: Removing you now. You'll get a call tomorrow to confirm.
+r: Not a chance.
+r: Okay. Click.
+> Hang up
+y: Not interested.
+r: Wait, you haven't heard about the free cruise!
+r: Your loss. Truly. Your loss.
+r: Understood. Goodbye forever, until Tuesday.
+
+@serv police stop
+l: Stop right there for me.
+l: Keep your hands where I can see them.
+l: Do you know why I stopped you?
+l: ID, please.
+l: Stay on the sidewalk, don't go anywhere.
+l: Walk me through what just happened.
+l: Calm down. Nobody's in trouble yet.
+l: Hey. Over here. Yeah, you.
+l: You got anything on you I should know about?
+l: Sit tight while I run this.
+l: Step back from the curb.
+@serv police ticket
+l: I'm writing you a citation. It's {charge}.
+l: You can contest it in court. Instructions are on the back.
+l: Sign here. Signing isn't admitting anything.
+l: That's a citation. Have a safe one.
+l: I'm gonna have to write you up for that.
+l: The amount's {amount}. Pay or contest, your choice.
+@serv police arrest
+l: Turn around, hands behind your back.
+l: You're under arrest.
+l: Don't resist. It only makes this longer.
+l: You have the right to remain silent. I'd use it.
+l: Watch your head getting in.
+l: You're being charged with {charge}.
+l: Save it for your lawyer.
+l: Easy. Easy. We're walking to the car.
+l: Anything you say can be used against you.
+@serv police warning
+l: Gonna let you go with a warning this time.
+l: Consider this a freebie. Don't do it again.
+l: Alright, you're free to go.
+l: Get out of here. Carefully.
+@serv ambulance patient
+l: Hey, can you hear me? Squeeze my hand.
+l: Don't try to get up.
+l: What's your name? Stay with me.
+l: Where does it hurt the most?
+l: You're doing good. Keep breathing.
+l: We're gonna get you on the board, okay?
+l: Look at my finger. Good.
+l: Sharp pinch. Sorry.
+l: Can you wiggle your toes for me?
+l: Don't nod. Just say yes or no.
+l: Bumpy ride, hang on.
+@serv ambulance bystander
+l: Back up, give us room.
+l: Did anybody see what happened?
+l: Sir, ma'am, friend, step back, please.
+l: Somebody hold that door.
+l: Put the phone away.
+l: Anybody know this person?
+l: Keep the traffic off us.
+l: We got it from here. Thanks.
+@serv reception checkin
+l: Name and date of birth?
+l: Have a seat, they'll call you.
+l: Insurance card, if you've got one.
+l: Fill this out. Press hard, the pen's dying.
+l: On a scale of one to ten, how bad is it?
+l: There's a wait. There's always a wait.
+l: Somebody'll come get you through those doors.
+l: Don't eat anything till the doctor sees you.
+@serv reception leave
+l: You're cleared to go. Check out at the desk.
+l: The bill's {amount}. You can pay here.
+l: Take your paperwork, the pharmacy'll want it.
+l: Feel better. And don't come back, I mean it nicely.
+@serv doctor exam
+l: So what happened here.
+l: Follow the light with your eyes, not your head.
+l: Does that hurt? How about that?
+l: You're very lucky. I don't say that often. I say it a bit.
+l: Nothing's broken that I can't fix.
+l: I want you resting. Real resting, not scrolling in bed.
+l: Ice it, raise it, stop poking it.
+l: If it gets worse, come back. Don't wait it out.
+l: How'd you manage this, exactly? Never mind.
+@serv doctor discharge
+l: You can go home. Take it slow.
+l: No heroics for a few days.
+l: Alright, you're done with me.
+l: Drink water and look both ways.
+@serv clerk window
+l: Take a number.
+l: That's not this window. Down the hall.
+l: Case number?
+l: You're on the docket. Courtroom's on the left.
+l: I need that filled out in black ink.
+l: The hearing is {when}. Don't miss it.
+l: Fines get paid at this window.
+l: We close for lunch. Yes, the whole office.
+l: I can't give legal advice. I can give directions.
+@serv judge open
+l: Court's in session. Sit down.
+l: Phones off. I mean off.
+l: The matter before me is {charge}.
+l: Does the city have its evidence? Good.
+l: You may speak. Briefly.
+l: I've heard both sides. Give me a moment.
+l: Counsel, let's keep this moving.
+l: One at a time, please.
+@serv judge verdict
+l: The court finds as follows: {outcome}.
+l: That's my ruling. We're done here.
+l: Case dismissed.
+l: The charge stands.
+l: You'll receive the amount in writing.
+l: I don't want to see you in here again.
+l: Next case.
+@serv bailiff order
+l: All rise.
+l: You can sit.
+l: Quiet in the gallery.
+l: No hats, no gum, no phones.
+l: Step up to the stand.
+l: Eyes forward, please.
+l: This way. Watch the rail.
+@serv banker greet
+l: Have a seat. What're we looking at today?
+l: Hi, come on in. Coffee's terrible, you've been warned.
+l: Let me pull up your file.
+l: Morning. Deposit, loan, or a complaint?
+@serv banker loan
+l: I'll have to check your credit first.
+l: The numbers are on the screen. Read the whole thing.
+l: Borrowing's easy. Paying back is the part people forget.
+l: Rate's right there. I don't get to haggle.
+l: The bank's decision is {outcome}.
+l: You can take some time to think about it.
+l: Sign if you're sure. Not if you're guessing.
+l: Miss a payment and it shows. It really shows.
+@serv banker bye
+l: All set. Call if something looks weird.
+l: Good luck out there.
+l: That's everything on my end.
