@@ -45,6 +45,8 @@ import { archetypeOf } from "./ground_layers.mjs";
 import { closeSeams, seamAttributes } from "./pavement_seams.mjs";
 import { windowAudit, windowSources } from "./window_audit.mjs";
 import { doorRow, doorState, frontLeaves, holdsYou, intoLeaf, splitLeaf, woodKey } from "./doors.mjs";
+import { loadRules } from "../../docs/city/core.mjs";
+import { shopRoom } from "./shop_rooms.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../..");
@@ -521,6 +523,25 @@ function roomBudget(group, budget = ROOM_TRIANGLES) {
   return out;
 }
 
+//: The city's own room for a shop the page fits none to: behind its door at the pavement, its
+//: floor at the door's sill. Null for a building that sells nothing, or has no such door.
+function cityShopRoom(e, hung) {
+  if (!hung || !e.local) return null;
+  const doors = (e.doors || []).filter((d) => !d.atGrade && d.mesh);
+  if (!doors.length) return null;
+  CITY_RULES ||= loadRules(JSON.parse(readFileSync(resolve(ROOT, "docs/city/rules.json"), "utf8")));
+  const ring = e.local.map(([x, z]) => [x, z]);
+  let area = 0;
+  for (let i = 0; i < ring.length; i += 1) { const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length]; area += ax * bz - bx * az; }
+  for (const door of doors) {
+    const floor = door.mesh.position.y;
+    const room = shopRoom(THREE_REAL, CITY_RULES, { way: e.way, ring, door, y: floor, area: Math.abs(area) / 2, doc: globalThis.document });
+    if (room) return { ...room, floor };
+  }
+  return null;
+}
+let CITY_RULES = null;
+
 //: Each tile's rooms in turn: built, cut (``cut`` the exporter's own pass, for a shell or a room),
 //: and taken down again, so a district's furnished rooms are never all held at once.
 async function roomsByTile(R, plan, cut, written = async () => {}, { WAIT_S = 240 } = {}) {
@@ -548,8 +569,16 @@ async function roomsByTile(R, plan, cut, written = async () => {}, { WAIT_S = 24
         if (plain) { plain.userData.exportSkip = Boolean(e.interior && e.interior.group?.visible !== false); if (!plain.userData.exportSkip) stats.plain += 1; }
         cut(e.homeShell.group, "shell", tile);
       }
+      // A shop with no fitted interior has the city's room for its trade (shop_rooms.mjs).
+      const city = e.interior?.group ? null : cityShopRoom(e, plan.doors.has(String(e.way.osm_id)));
+      if (city) {
+        stats.rooms += 1; here += 1; stats.shops_with_rooms += 1; stats.city_shops = (stats.city_shops || 0) + 1;
+        stats.pieces_left_out += roomBudget(city.group);
+        e.exportRooms = { floor: city.floor, lights: city.lights };
+        cut(city.group, "room", tile);
+      }
       if (e.exportBackdrop) {
-        if (e.interior?.group) stats.backdrops_left_out += 1;
+        if (e.interior?.group || city) stats.backdrops_left_out += 1;
         else { e.exportBackdrop.userData.exportSkip = false; cut(e.exportBackdrop, null, tile); stats.backdrops_kept += 1; }
       }
       if (e.interior?.group) {
