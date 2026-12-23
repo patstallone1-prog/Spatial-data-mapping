@@ -4924,12 +4924,28 @@ diffuseColor.rgb *= kbCloth;`);
   const shop = { place: null, room: null, frame: null, was: false, staff: false };
   const SHOP_TINT = { cafe: 0x8b5a3c, coffee: 0x8b5a3c, bakery: 0xb07a4a, restaurant: 0x6e3b2a, bar: 0x3d2a22, pub: 0x3d2a22, pharmacy: 0xdfe6ea, chemist: 0xdfe6ea,
     hardware: 0x7d8a6a, doityourself: 0x7d8a6a, supermarket: 0xd9d4c6, convenience: 0xd9d4c6, clothes: 0xcbb9a8, books: 0x7a5a3a, florist: 0x6f9a6a };
+  //: The door drawn on a shop's front, the middle of its leaf: {x, z}, once it has been near enough
+  //: to be asked for (a designed front's door is not always where the building's record has it, and
+  //: a room laid out round the record's had its way in shut behind the one you see: 2026-12-22).
+  const drawnDoors = new Map();
+  function drawnDoorOf(place, reach = 14) {
+    const id = String(place.id);
+    let at = drawnDoors.get(id);
+    if (!at) { const P = ctx.doorPassage?.(place.id, reach); if (P) drawnDoors.set(id, at = { x: P.x + P.ux * P.w / 2, z: P.z + P.uz * P.w / 2 }); }
+    return at || null;
+  }
+  //: Whether ``F``'s room has its way in at the drawn door ``at``: else it is not walked in by there.
+  function roomMeetsDoor(F, at) {
+    const q = F.local(at.x, at.z), plan = F.restaurant || F.store;
+    return Math.abs(q.v - (plan?.doorX || 0)) < 0.4 && q.u > -0.9 && q.u < 1.5;
+  }
   function shopFrame(place) {
     let I = place.front || place.inside;
     if (!I) return null;
+    const doorAt = drawnDoors.get(String(place.id)) || place.door;
     const kind = view?.kitchenKind?.(place);
-    if (kind && place.ring && place.door) {
-      const front = frontOf(place.ring,place.x,place.z,place.door);
+    if (kind && place.ring && doorAt) {
+      const front = frontOf(place.ring,place.x,place.z,doorAt);
       if (front) I=front;
     }
     // As deep as the building runs (to 20 m) and, a shop on its own in its building, as wide.
@@ -4942,7 +4958,7 @@ diffuseColor.rgb *= kbCloth;`);
     // out over the pavement of a narrow or corner building); the frame moves to the room's middle.
     if (!kind && place.ring) {
       const v0=(x,z)=>(x-I.x)*I.nz-(z-I.z)*I.nx, u0=(x,z)=>(x-I.x)*I.nx+(z-I.z)*I.nz;
-      const fit=fitRoomRect(place.ring.map(([x,z])=>[v0(x,z),u0(x,z)]),{width:W,depth:D,doorX:place.door?v0(place.door.x,place.door.z):0});
+      const fit=fitRoomRect(place.ring.map(([x,z])=>[v0(x,z),u0(x,z)]),{width:W,depth:D,doorX:doorAt?v0(doorAt.x,doorAt.z):0});
       if (fit) { I={...I,x:I.x+I.nz*fit.centre,z:I.z-I.nx*fit.centre,half:fit.width/2,depth:fit.depth}; W=fit.width; D=fit.depth; }
     }
     const L = counterLine(I);
@@ -4953,16 +4969,16 @@ diffuseColor.rgb *= kbCloth;`);
     const local=(x,z)=>({u:(x-I.x)*I.nx+(z-I.z)*I.nz,v:(x-I.x)*lx+(z-I.z)*lz});
     const F = { I,L,D,W,lx,lz,y,at,local };
     if (kind) {
-      const source=ctx.restaurantFront?.(place.id),door=place.door && local(place.door.x,place.door.z);
+      const source=ctx.restaurantFront?.(place.id),door=doorAt && local(doorAt.x,doorAt.z);
       const outline=place.ring?.map(([x,z])=>{const p=local(x,z);return [p.v,p.u];});
-      const doorX=door && Math.abs(door.u)<.6 && Math.abs(door.v)<W/2-.45 ? door.v : 0;
+      const doorX=door && door.u>-.9 && door.u<1.5 && Math.abs(door.v)<W/2-.45 ? door.v : 0;
       const windows=(source?.windows || []).map(w=>{const p=local(w.x,w.z);return {...w,x:p.v,z:p.u};});
       const service=restaurantService(R,kind,view.bizAt(place.id),view.kitchens.get(String(place.id)));
       F.restaurant=planRestaurant({width:W,depth:D,outline,doorX,windows},service);
     } else {
       // Any other shop: fitted to its trade (store-room.mjs), its door where the building's is.
-      const door=place.door && local(place.door.x,place.door.z);
-      const doorX=door && Math.abs(door.u)<.6 && Math.abs(door.v)<W/2-.6 ? door.v : 0;
+      const door=doorAt && local(doorAt.x,doorAt.z);
+      const doorX=door && door.u>-.9 && door.u<1.5 && Math.abs(door.v)<W/2-.6 ? door.v : 0;
       F.store=planStore({width:W,depth:D,doorX,name:view.bizAt?.(place.id)?.name || place.name || ""},place.shops?.[0] || "shop");
     }
     return F;
@@ -5250,7 +5266,8 @@ diffuseColor.rgb *= kbCloth;`);
     const F = shop.frame;
     if (!F) return ctx.moveWalker(dx, dz);
     const p = me(), q = F.local(p.x + dx, p.z + dz), plan = F.restaurant || F.store;
-    if (q.u < 0.75 && Math.abs(q.v - (plan?.doorX || 0)) < 0.7) { ctx.placeAvatar(p.x + dx, F.y, p.z + dz); return Math.hypot(dx, dz); }
+    const at = drawnDoors.get(String(shop.place?.id)), deep = at ? Math.max(0, F.local(at.x, at.z).u) : 0;   // (a door set back in its recess)
+    if (q.u < 0.75 + deep && Math.abs(q.v - (plan?.doorX || 0)) < 0.7) { ctx.placeAvatar(p.x + dx, F.y, p.z + dz); return Math.hypot(dx, dz); }
     return inRoom(dx, dz) || 0;
   }
   const heldNow = () => ctx.heldKeys?.() || null;
@@ -5266,7 +5283,7 @@ diffuseColor.rgb *= kbCloth;`);
     // (Its own interior where it has one; the city's room for the rest, and for its staff at work.)
     const fitted = !asStaff && !isMyWorkplace(place) && Boolean(ctx.showFittedShop?.(place.id)) && P.possible();
     leaveShop(true);
-    if (!fitted) { dropNextRoom(); const F = shopFrame(place); if (!F) return false; nextRoom = { id: String(place.id), F, room: buildRoom(place, F, !(asStaff || isMyWorkplace(place)) && tryOn.sells(place)) }; nextRoom.room.visible = false; group.add(nextRoom.room); }
+    if (!fitted) { dropNextRoom(); const at = drawnDoorOf(place), F = shopFrame(place); if (!F || (at && !roomMeetsDoor(F, at))) return false; nextRoom = { id: String(place.id), F, room: buildRoom(place, F, !(asStaff || isMyWorkplace(place)) && tryOn.sells(place)) }; nextRoom.room.visible = false; group.add(nextRoom.room); }
     return doorWalk.start(P, { dir: 1, held: heldNow(), own: !fitted, mover: fitted ? null : doorStepInShop,
       crossed: () => {
         if (!fitted) { enterShop(place, { asStaff, walked: true }); return; }

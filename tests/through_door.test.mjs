@@ -245,3 +245,15 @@ test("a designed shop front has no stair cut into the house behind it: its door 
   assert.match(show, /const shopFront = Boolean\(door\.entry\.way\._hasDesignedFront\);\n  if \(shopFront\) \{\n    ground = entryFloorY\(door\.entry\);\n    stoopPlan = null;/);
   assert.match(show, /shopFront \? SHOP_LOWERED_MAX_M : ROOMS_LOWERED_MAX_M/);
 });
+
+test("a shop's room is laid out round the door that is drawn, and clear past it", async () => {
+  const view = fs.readFileSync(new URL("../docs/city/view.mjs", import.meta.url), "utf8");
+  assert.match(view, /const doorAt = drawnDoors\.get\(String\(place\.id\)\) \|\| place\.door;/);
+  assert.match(view, /if \(!F \|\| \(at && !roomMeetsDoor\(F, at\)\)\) return false;/);
+  const { planStore, canWalkStore } = await import("../docs/city/store-room.mjs");
+  for (const kind of ["shop", "bakery", "laundry", "bank", "clothing", "pharmacy"]) for (const width of [4, 6, 9, 14]) for (const depth of [5, 8, 14]) for (const f of [-0.9, -0.4, 0, 0.4, 0.9]) {
+    const doorX = f * (width / 2 - 0.6), plan = planStore({ width, depth, doorX, name: "" }, kind);
+    assert.ok(Math.abs(plan.doorX - doorX) < 0.01);
+    for (let u = 0.6; u <= 1.6; u += 0.1) assert.ok(canWalkStore(plan, plan.doorX, u, false), `${kind} ${width}x${depth} door ${doorX.toFixed(1)}: ${u.toFixed(1)} m in`);
+  }
+});
