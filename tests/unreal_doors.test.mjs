@@ -1,7 +1,7 @@
 // The street doors as they go to Unreal (tools/unreal/doors.mjs).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { doorRow, doorState, frontLeaves, holdsYou, intoLeaf, leafYaw, splitLeaf, swingSign, woodKey } from "../tools/unreal/doors.mjs";
+import { cutDoorway, doorRow, doorState, frontLeaves, holdsYou, intoLeaf, leafYaw, splitLeaf, swingSign, woodKey } from "../tools/unreal/doors.mjs";
 
 const apply = (m, [x, y, z]) => [0, 1, 2].map((r) => m[r] * x + m[4 + r] * y + m[8 + r] * z + m[12 + r]);
 const near = (a, b, e = 1e-9) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < e, `${a} is not ${b}`));
@@ -74,11 +74,38 @@ test("a walker goes in at a cut doorway, and not through a shut wall, a low lint
     const p = y0 === y1 ? [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]] : [[x0, y0, z0], [x1, y0, z1], [x1, y1, z1], [x0, y1, z0]];
     return [{ surface, a: p[0], b: p[1], c: p[2] }, { surface, a: p[0], b: p[2], c: p[3] }];
   };
-  const door = { at: [0, 0.15, 0], into: [0, 1], kind: "home" };
+  const door = { at: [0, 0.15, 0], into: [0, 1], kind: "home", width: 0.9, floor: 0.15 };
   const street = quad("walk", [-3, 0, -3], [3, 0, 0]), floor = quad("room_structure", [-3, 0.15, 0], [3, 0.15, 5]);
   const wall = (half) => [...quad("house_shell", [-3, -0.5, 0], [-half, 3, 0]), ...quad("house_shell", [half, -0.5, 0], [3, 3, 0])];
   assert.equal(walkIn(door, [...street, ...floor, ...wall(0.45)]).ok, true);
   assert.equal(walkIn(door, [...street, ...floor, ...wall(0)]).why, "house_shell");
   assert.equal(walkIn(door, [...street, ...floor, ...wall(0.45), ...quad("sign", [-1, 1.5, 0.1], [1, 1.9, 0.1])]).why, "sign");
   assert.equal(walkIn(door, [...street, ...wall(0.45)]).why, "no floor");
+  // A floor over the pavement by more than a step: up a ramp nobody sees, not up a storey.
+  const up = (y) => walkIn({ ...door, floor: y }, [...street, ...quad("room_structure", [-3, y, 0], [3, y, 5]), ...wall(0.45)]);
+  assert.equal(up(0.6).ok, true);
+  assert.deepEqual(up(0.6).ramp, { out: 0.95, y: 0, top: 0.6 });
+  assert.equal(up(1.2).ok, false);
+  // A partition that meets the wall in the middle of a wide door: past it on one side.
+  const post = quad("room_structure", [-0.02, 0.15, 0.1], [0.02, 2.3, 0.1]);
+  assert.equal(walkIn({ ...door, width: 1.8 }, [...street, ...floor, ...wall(0.9), ...post]).ok, true);
+  assert.equal(walkIn(door, [...street, ...floor, ...wall(0.45), ...post]).ok, false);
+});
+
+test("a wall behind a door is cut to the doorway, and nothing beside or behind it", () => {
+  // A wall 6 m long and 5 m high, u and v for its picture, 3 cm behind the door's plane.
+  const w = (x, y) => [x, y, 0.03, x / 6, y / 5], sheet = [w(-3, 0), w(3, 0), w(3, 5), w(-3, 0), w(3, 5), w(-3, 5)].flat();
+  const door = { at: [1, 0, 0], into: [0, 1], width: 1, height: 2.4 }, out = cutDoorway(new Float32Array(sheet), 5, door);
+  let area = 0;
+  for (let t = 0; t < out.length; t += 15) {
+    const [a, b, c] = [0, 5, 10].map((k) => out.slice(t + k, t + k + 5));
+    area += Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2;
+    const mid = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3];
+    assert.ok(!(mid[0] > 0.5 && mid[0] < 1.5 && mid[1] > 0.01 && mid[1] < 2.4), mid.join());
+    for (const p of [a, b, c]) assert.ok(Math.abs(p[3] - p[0] / 6) < 1e-5 && Math.abs(p[4] - p[1] / 5) < 1e-5);
+  }
+  assert.ok(Math.abs(area - (30 - 2.395)) < 1e-3, String(area));
+  // The wall round the corner, and one a room further in, are left as they are.
+  assert.equal(cutDoorway([1, 0, -1, 1, 0, 1, 1, 3, 0], 3, door), null);
+  assert.equal(cutDoorway([0, 0, 2, 2, 0, 2, 1, 3, 2], 3, door), null);
 });

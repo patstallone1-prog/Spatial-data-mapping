@@ -45,7 +45,8 @@ import { shoreRuns, waterBodies } from "./water_outlines.mjs";
 import { archetypeOf } from "./ground_layers.mjs";
 import { closeSeams, seamAttributes } from "./pavement_seams.mjs";
 import { windowAudit, windowSources } from "./window_audit.mjs";
-import { doorRow, doorState, frontLeaves, holdsYou, intoLeaf, splitLeaf, woodKey } from "./doors.mjs";
+import { cutDoorway, WALL, doorRow, doorState, frontLeaves, holdsYou, intoLeaf, splitLeaf, woodKey } from "./doors.mjs";
+import { checkDoors } from "./check_doors.mjs";
 import { loadRules } from "../../docs/city/core.mjs";
 import { shopRoom } from "./shop_rooms.mjs";
 
@@ -474,7 +475,7 @@ function takeDoors(k, byTile) {
             // (What is left of the front keeps its vertices, so the next leaf's places in it hold.)
             mesh.geometry = parts.rest;
             const piece = new THREE_REAL.Mesh(parts.leaf, mesh.material);
-            piece.matrixWorld.copy(mesh.matrixWorld); piece.matrixAutoUpdate = false;
+            piece.matrix.copy(mesh.matrixWorld); piece.matrixWorld.copy(mesh.matrixWorld); piece.matrixAutoUpdate = false;
             piece.userData = { surface: mesh.userData.surface || "inferred_storefront" };
             return piece;
           }) };
@@ -1114,7 +1115,43 @@ async function main() {
     return entry;
   }
   //: A tile's doors (doors.mjs): each where it hangs, how it swings, and what is behind it.
-  async function writeDoors(key) {
+  //: The doorways a tile's walls are cut to: every door with rooms behind it.
+  function doorwaysOf(key) {
+    const out = [], box = new THREE.Box3();
+    for (const e of roomPlan?.byTile?.get(key) || []) if (e.exportRooms) for (const { door, kind, leaves } of roomPlan.doors.get(String(e.way.osm_id)) || []) {
+      if (kind === "gate" || door.atGrade) continue;
+      const row = doorRow({ id: "", building: "", kind, state: "", door, floorY: 0, leaves });
+      box.makeEmpty(); for (const l of leaves) for (const m of l.meshes) box.union(new THREE.Box3().setFromObject(m));
+      if (box.max.y - row.at[1] > 1.5) out.push({ at: row.at, into: row.into, width: row.width, height: Math.min(3.2, box.max.y - row.at[1]) });
+    }
+    return out;
+  }
+  //: Those cut out of a bucket's walls (doors.mjs cutDoorway), each geometry's own vertices kept in step.
+  function cutWalls(bucket, doorways) {
+    bucket.geometries = bucket.geometries.map((g) => {
+      const names = Object.keys(g.attributes), wide = names.map((n) => g.getAttribute(n).itemSize), p = g.getAttribute("position");
+      if (names[0] !== "position" || g.index) return g;
+      g.computeBoundingBox();
+      const b = g.boundingBox, near = doorways.filter(({ at }) => at[0] > b.min.x - 2 && at[0] < b.max.x + 2 && at[2] > b.min.z - 2 && at[2] < b.max.z + 2 && at[1] < b.max.y && at[1] + 3 > b.min.y);
+      if (!near.length) return g;
+      const stride = wide.reduce((a, w) => a + w, 0);
+      let data = new Array(p.count * stride), cut = false;
+      for (let i = 0; i < p.count; i += 1) { let k = i * stride; names.forEach((n, j) => { const a = g.getAttribute(n); for (let c = 0; c < wide[j]; c += 1) data[k++] = a.array[i * wide[j] + c]; }); }
+      for (const d of near) { const got = cutDoorway(data, stride, d); if (got) { data = got; cut = true; doorsCut += 1; } }
+      if (!cut) return g;
+      const out = new THREE.BufferGeometry(), n = data.length / stride;
+      let from = 0;
+      names.forEach((name, j) => {
+        const was = g.getAttribute(name), array = new was.array.constructor(n * wide[j]);
+        for (let i = 0; i < n; i += 1) for (let c = 0; c < wide[j]; c += 1) array[i * wide[j] + c] = data[i * stride + from + c];
+        out.setAttribute(name, new THREE.BufferAttribute(array, wide[j], was.normalized)); from += wide[j];
+      });
+      out.userData = g.userData;
+      return out;
+    });
+  }
+  let doorsCut = 0;
+  async function writeDoors(key, glb, roomsGlb) {
     const list = roomPlan?.byTile?.get(key) || [], doors = [], leaves = {}, rooms = {}, states = {};
     mkdirSync(resolve(OUT, "doors"), { recursive: true });
     for (const e of list) {
@@ -1124,12 +1161,18 @@ async function main() {
         const drawn = [];
         for (const l of hung) { const file = await writeLeaf(l); if (file) { leaves[l.key] = file; drawn.push(l); } }
         if (!drawn.length) continue;
-        const state = kind === "gate" ? "opens" : doorState({ atGrade: door.atGrade, rooms: Boolean(R), cut: Boolean(e.homeShell?.cutDoors?.has(door)) || drawn[0].key.startsWith("front_") });
-        states[state] = (states[state] || 0) + 1;
+        const state = kind === "gate" ? "opens" : doorState({ atGrade: door.atGrade, rooms: Boolean(R), cut: true });
         doors.push(doorRow({ id: `${id}/${i}`, building: id, kind, state, door, floorY: R?.floor ?? drawn[0].at[1], leaves: drawn }));
       }
     }
     if (!doors.length) return null;
+    // Whether a walker the size of Unreal's gets in at each (check_doors.mjs): one that does not --
+    // rooms laid across it, a stair with no floor at its head -- stays shut, and says so.
+    for (const { door, ok, why, ramp } of checkDoors({ rooms, doors }, glb, roomsGlb, catalogue)) {
+      if (ok === false) { door.state = "no_way"; door.why = why; }
+      if (ok && ramp) door.ramp = ramp;
+      states[door.state] = (states[door.state] || 0) + 1;
+    }
     const text = JSON.stringify({ schema: "kerbside.doors/1", units: "glTF metres: x east, z south, y up; yaw degrees, x towards z",
       basis: "the page's own doors (module 24): a leaf's frame has its hinge at nought, x along it; scale is along the leaf", leaves, rooms, doors });
     const file = `doors/tile_${key.replace(":", "_")}.json`;
@@ -1149,7 +1192,9 @@ async function main() {
     const lines = takeLines(buckets);
     const surfaces = {};
     let spawn = null;
+    const doorways = doorwaysOf(key);
     for (const [matKey, bucket] of buckets) {
+      if (doorways.length && !bucket.inside && WALL.test(bucket.surface)) cutWalls(bucket, doorways);
       const { merged, mesh } = drawnBucket(key, matKey, bucket);
       if (bucket.inside) insideScene.add(mesh); else scene.add(...cellsOf(mesh));
       if (bucket.inside) { insideTris += merged.index.count / 3; manifest.surfaces[`inside:${bucket.surface}`] = (manifest.surfaces[`inside:${bucket.surface}`] || 0) + merged.index.count / 3; continue; }
@@ -1166,12 +1211,13 @@ async function main() {
     const glb = await exporter.parseAsync(scene, { binary: true, onlyVisible: true, includeCustomExtensions: false, maxTextureSize: DRAWN_MAX_PX });
     const name = `tile_${ix}_${iz}.glb`;
     writeFileSync(resolve(OUT, "tiles", name), Buffer.from(glb));
-    let roomsEntry = null;
+    let roomsEntry = null, roomsFile = null;
     if (insideScene.children.length) {
       const roomsGlb = await exporter.parseAsync(insideScene, { binary: true, onlyVisible: true, includeCustomExtensions: false, maxTextureSize: DRAWN_MAX_PX });
       const file = `rooms/${name}`;
       mkdirSync(resolve(OUT, "rooms"), { recursive: true });
-      writeFileSync(resolve(OUT, file), Buffer.from(roomsGlb));
+      roomsFile = Buffer.from(roomsGlb);
+      writeFileSync(resolve(OUT, file), roomsFile);
       roomsEntry = { file, triangles: insideTris, bytes: roomsGlb.byteLength, sha256: createHash("sha256").update(Buffer.from(roomsGlb)).digest("hex") };
     }
     const x0 = ix * TILE_M, z0 = iz * TILE_M;
@@ -1193,7 +1239,7 @@ async function main() {
       writeFileSync(resolve(OUT, file), text);
       linesEntry = { file, count: lines.length, strokes: lines.reduce((n, l) => n + l.gaps.length + 1, 0), sha256: createHash("sha256").update(text).digest("hex") };
     }
-    const doorsEntry = await writeDoors(key);
+    const doorsEntry = await writeDoors(key, Buffer.from(glb), roomsFile);
     let extrasEntry = null;
     const found = extras.get(key);
     if (found && (found.lamps.length || found.trees.length || found.spots.length || found.signals.length)) {
@@ -1208,6 +1254,7 @@ async function main() {
     manifest.tiles.push({ file: `tiles/${name}`, ix, iz, extras: extrasEntry, x0, z0, x1: x0 + TILE_M, z1: z0 + TILE_M, corners_lonlat: lonlat,
                           triangles: tileTris, surfaces, rvt_non_writers: rvtNonWriters, bytes: glb.byteLength, spawn_gltf_m: spawn, grass: grassEntry, lines: linesEntry, rooms: roomsEntry, doors: doorsEntry,
                           sha256: createHash("sha256").update(Buffer.from(glb)).digest("hex") });
+    if (doorsEntry) console.log(`  doors ${key}: ${JSON.stringify(doorsEntry.states)}, ${doorsCut} walls cut to a doorway`);
     console.log(`  ${name}: ${tileTris} triangles, ${(glb.byteLength / 1e6).toFixed(1)} MB${roomsEntry ? `; rooms ${insideTris} triangles, ${(roomsEntry.bytes / 1e6).toFixed(1)} MB` : ""}`);
     tiles.delete(key);
     for (const b of buckets.values()) for (const g of b.geometries) g.dispose();

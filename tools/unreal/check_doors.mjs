@@ -4,7 +4,7 @@
 // capsule 0.32 m round, 1.75 m tall, that steps up 0.2 m) goes from the doorstep to a metre and a half
 // inside, through everything the import makes solid. Says what stood in the way, by surface, and
 // where there was no floor.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { archetypeOf } from "./ground_layers.mjs";
@@ -52,37 +52,79 @@ function heightAt(x, z, a, b, c) {
   return u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6 ? u * a[1] + v * b[1] + (1 - u - v) * c[1] : null;
 }
 
-//: One door walked in at. ``near``: [{surface, a, b, c}] about it. The walker keeps to the middle of
-//: the doorway, stepping up or down on whatever it stands on.
-export function walkIn(door, near, W = WALKER) {
-  const [x0, y0, z0] = door.at, [nx, nz] = door.into;
-  let feet = null, last = "";
-  const start = door.kind === "gate" ? -0.5 : -0.45, end = door.kind === "gate" ? 0.6 : 1.5;
-  for (let s = start; s <= end + 1e-9; s += 0.15) {
-    const x = x0 + nx * s, z = z0 + nz * s, from = feet ?? y0;
-    let floor = -Infinity;
-    for (const t of near) { const y = heightAt(x, z, t.a, t.b, t.c); if (y !== null && y <= from + W.step + 0.01 && y > floor) { floor = y; last = t.surface; } }
-    if (floor < from - 0.5) return { ok: false, why: "no floor", at: +s.toFixed(2) };
-    feet = floor;
-    // What is over a step's height and under the head, nearer than the walker is round.
-    for (const t of near) {
-      if (Math.min(t.a[1], t.b[1], t.c[1]) > feet + W.tall || Math.max(t.a[1], t.b[1], t.c[1]) < feet + W.step + 0.02) continue;
-      for (let y = feet + W.radius + W.step; y <= feet + W.tall - W.radius + 1e-9; y += 0.12)
-        if (pointTriangle2([x, y, z], t.a, t.b, t.c) < (W.radius - W.slack) ** 2) return { ok: false, why: t.surface, at: +s.toFixed(2) };
-    }
-  }
-  return { ok: true, why: last, at: end };
+//: The highest thing to stand on at (x, z), at ``under`` or lower.
+function floorAt(near, x, z, under) {
+  let y = -Infinity, surface = null;
+  for (const t of near) { const h = heightAt(x, z, t.a, t.b, t.c); if (h !== null && h <= under && h > y) { y = h; surface = t.surface; } }
+  return { y, surface };
 }
 
-export function checkTile(dir, tile, catalogue) {
-  if (!tile.doors) return [];
-  const data = JSON.parse(readFileSync(resolve(dir, tile.doors.file), "utf8")), cell = 4, grid = new Map();
+//: The ramp nobody sees at a doorway higher over the pavement than a walker steps (a floor laid level
+//: behind a door on a hill; a gate over a lower bed): the page sets you down on the floor, Unreal's
+//: walker walks up it (AKerbsideDoors). {out: how far out it starts, y: the ground there, top}, or null.
+export const RAMP = { out: 0.95, least: 0.16, most: 0.8 };
+export function rampFor(door, near) {
+  const top = door.kind === "gate" ? door.at[1] : door.floor, [nx, nz] = door.into;
+  const ground = floorAt(near, door.at[0] - nx * RAMP.out, door.at[2] - nz * RAMP.out, Math.max(top, door.at[1]) + 0.3).y;
+  const rise = top - ground;
+  // (Steps of its own up to the sill: nothing to add where the sill is the floor.)
+  const sill = floorAt(near, door.at[0] - nx * 0.45, door.at[2] - nz * 0.45, top + 0.3).y;
+  if (!(rise > RAMP.least && rise <= RAMP.most) || top - sill <= RAMP.least) return null;
+  return { out: RAMP.out, y: Math.round(ground * 1000) / 1000, top: Math.round(top * 1000) / 1000 };
+}
+const rampTriangles = (door, ramp) => {
+  const [nx, nz] = door.into, [x, , z] = door.at, h = door.width / 2 + 0.2, p = (u, v, y) => [x + nx * u - nz * v, y, z + nz * u + nx * v];
+  const a = p(-ramp.out, -h, ramp.y), b = p(-ramp.out, h, ramp.y), c = p(0.12, h, ramp.top), d = p(0.12, -h, ramp.top);
+  return [{ surface: "ramp", a, b, c }, { surface: "ramp", a, b: c, c: d }];
+};
+
+//: One door walked in at. ``near``: [{surface, a, b, c}] about it. The walker goes straight in, at the
+//: middle of the doorway or as far to a side of it as there is room, up or down on what it stands on.
+export function walkIn(door, near, W = WALKER) {
+  const ramp = door.ramp === undefined ? rampFor(door, near) : door.ramp;
+  if (ramp) near = [...near, ...rampTriangles(door, ramp)];
+  const room = Math.max(0, door.width / 2 - W.radius + 0.02);
+  let first = null;
+  for (let v = 0; v <= room + 1e-9; v += 0.08) for (const side of v ? [1, -1] : [1]) {
+    const got = straightIn(door, near, W, v * side);
+    if (got.ok) return { ...got, ramp };
+    first ||= got;
+  }
+  return { ...first, ramp };
+}
+function straightIn(door, near, W, aside) {
+  const [nx, nz] = door.into, x0 = door.at[0] - nz * aside, z0 = door.at[2] + nx * aside, y0 = door.at[1];
+  let feet = null, last = "";
+  const end = door.kind === "gate" ? 0.6 : 1.05;
+  for (let s = -0.75; s <= end + 1e-9; s += 0.15) {
+    const x = x0 + nx * s, z = z0 + nz * s, from = feet ?? Math.max(y0, door.floor ?? y0), at = +s.toFixed(2);
+    const { y: floor, surface } = floorAt(near, x, z, from + W.step + 0.01);
+    if (floor < from - (feet === null ? 1.2 : 0.5)) return { ok: false, why: "no floor", at };
+    feet = floor; last = surface;
+    // What is over a step's height and under the head, nearer than the walker is round.
+    for (const t of near) {
+      if (t.surface === "ramp" || Math.min(t.a[1], t.b[1], t.c[1]) > feet + W.tall || Math.max(t.a[1], t.b[1], t.c[1]) < feet + W.step + 0.02) continue;
+      for (let y = feet + W.radius + W.step; y <= feet + W.tall - W.radius + 1e-9; y += 0.12)
+        if (pointTriangle2([x, y, z], t.a, t.b, t.c) < (W.radius - W.slack) ** 2) return { ok: false, why: t.surface, at };
+    }
+  }
+  // (In: standing on the rooms' own floor.)
+  return door.kind === "gate" || last === "room_structure" ? { ok: true, why: last, at: end } : { ok: false, why: `on ${last}, not its rooms' floor`, at: end };
+}
+
+//: Every door of a tile (its doors file's ``data``) walked in at: [{door, ok, why, at, ramp}], ok null
+//: for one shut anyway. ``glb``, ``rooms``: the tile's two files.
+export function checkDoors(data, glb, rooms, catalogue) {
+  const cell = 4, grid = new Map();
   const solid = (s) => {
     const a = catalogue.archetypes[archetypeOf(s.replace(/:geometry$/, ""), catalogue)];
     return a && a.collision.blocks.includes("character") && a.collision.source !== "host";
   };
   const wanted = new Set();
   for (const d of data.doors) for (let i = -1; i <= 1; i += 1) for (let j = -1; j <= 1; j += 1) wanted.add(`${Math.floor(d.at[0] / cell) + i}:${Math.floor(d.at[2] / cell) + j}`);
+  // (And the middle of every room at the door's floor: the hill must not come up through it.)
+  const middles = Object.entries(data.rooms).flatMap(([id, r]) => r.lights.filter((l) => l[1] - r.floor < 3.2 && l[1] > r.floor).map((l) => ({ id, floor: r.floor, at: l })));
+  for (const m of middles) wanted.add(`${Math.floor(m.at[0] / cell)}:${Math.floor(m.at[2] / cell)}`);
   const put = (part) => {
     const { position: p, index: ix, surface } = part, at = (i) => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]];
     for (let t = 0; t + 2 < ix.length; t += 3) {
@@ -95,9 +137,16 @@ export function checkTile(dir, tile, catalogue) {
       }
     }
   };
-  for (const part of trianglesOf(readFileSync(resolve(dir, tile.file)))) if (solid(part.surface)) put(part);
-  if (tile.rooms) for (const part of trianglesOf(readFileSync(resolve(dir, tile.rooms.file)))) if (part.surface === "room_structure") put(part);
+  for (const part of trianglesOf(glb)) if (solid(part.surface)) put(part);
+  if (rooms) for (const part of trianglesOf(rooms)) if (part.surface === "room_structure") put(part);
+  const through = new Map();
+  for (const m of middles) for (const t of grid.get(`${Math.floor(m.at[0] / cell)}:${Math.floor(m.at[2] / cell)}`) || []) {
+    if (!/^(terrain|yard|park|walk|kerb|road|canonical|building|roof)/.test(t.surface)) continue;
+    const y = heightAt(m.at[0], m.at[2], t.a, t.b, t.c);
+    if (y !== null && y > m.floor + 0.03 && y < m.at[1]) through.set(m.id, `${t.surface} ${(y - m.floor).toFixed(2)} m over its floor`);
+  }
   return data.doors.map((d) => {
+    if (d.state === "opens" && through.has(d.building)) return { door: d, ok: false, why: through.get(d.building).split(" ")[0] + " up through the floor", at: through.get(d.building) };
     if (d.state !== "opens") return { door: d, ok: null, why: d.state };
     const near = new Set();
     for (let i = -1; i <= 1; i += 1) for (let j = -1; j <= 1; j += 1) for (const t of grid.get(`${Math.floor(d.at[0] / cell) + i}:${Math.floor(d.at[2] / cell) + j}`) || [])
@@ -108,11 +157,13 @@ export function checkTile(dir, tile, catalogue) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const dir = resolve(process.argv[2]), tileAt = process.argv.indexOf("--tile"), only = tileAt > 0 ? process.argv[tileAt + 1] : null;
-  const manifest = JSON.parse(readFileSync(resolve(dir, "manifest.json"), "utf8")), catalogue = JSON.parse(readFileSync(resolve(ROOT, "docs/object-catalogue.json"), "utf8"));
+  const named = resolve(dir, "manifest.json"), manifest = JSON.parse(readFileSync(existsSync(named) ? named : resolve(dir, "manifest.partial.json"), "utf8")), catalogue = JSON.parse(readFileSync(resolve(ROOT, "docs/object-catalogue.json"), "utf8"));
   const total = {};
   for (const tile of manifest.tiles) {
     if (only && `${tile.ix}:${tile.iz}` !== only) continue;
-    const got = checkTile(dir, tile, catalogue), why = {};
+    if (!tile.doors) continue;
+    const read = (part) => (part ? readFileSync(resolve(dir, part.file)) : null);
+    const got = checkDoors(JSON.parse(read(tile.doors).toString("utf8")), read(tile), read(tile.rooms), catalogue), why = {};
     for (const g of got) {
       const k = g.ok === null ? `shut: ${g.why}` : g.ok ? `walked in (${g.door.kind})` : `blocked (${g.door.kind}): ${g.why}`;
       why[k] = (why[k] || 0) + 1; total[k] = (total[k] || 0) + 1;

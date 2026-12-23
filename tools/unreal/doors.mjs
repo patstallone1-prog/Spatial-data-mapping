@@ -89,3 +89,38 @@ export function splitLeaf(ranges, corners) {
 //: (its own name or the nearest one over it), ``glows``: it is a lamp's fitting.
 const NOT_STRUCTURE = /^(furnishing:|room_trim|interior_window_reveal|interior_wall_paint|canonical_window|glass|window|interior_lamp|detailed_door)/;
 export function holdsYou(surface, glows = false) { return !glows && !NOT_STRUCTURE.test(String(surface || "")); }
+
+//: The walls a street door goes through (a shop's own front is cut round its door, but the building's
+//: wall behind it was left whole: a sheet of wall 3 cm behind every shop door).
+export const WALL = /^(building|house_shell)$/;
+//: A wall's triangles with a doorway cut out of them. ``data``: the vertices one after another,
+//: ``stride`` numbers each (x, y, z first), three a triangle. ``door``: {at: [x, y, z] the middle of
+//: its sill, into: [nx, nz], width, height}. Returns the same, or null where nothing was in the way.
+export function cutDoorway(data, stride, { at, into, width, height }, { thick = 0.3 } = {}) {
+  const [nx, nz] = into, half = width / 2, v0 = -half, v1 = half, y0 = 0.005, y1 = height;
+  const local = (p) => { const x = p[0] - at[0], z = p[2] - at[2]; return [x * nx + z * nz, p[1] - at[1], z * nx - x * nz]; };
+  const clip = (poly, axis, line, keepUnder) => {
+    const out = [], over = (p) => (local(p)[axis] - line) * (keepUnder ? 1 : -1);
+    for (let i = 0; i < poly.length; i += 1) {
+      const a = poly[i], b = poly[(i + 1) % poly.length], da = over(a), db = over(b);
+      if (da <= 0) out.push(a);
+      if ((da < 0 && db > 0) || (da > 0 && db < 0)) { const t = da / (da - db); out.push(a.map((v, k) => v + (b[k] - v) * t)); }
+    }
+    return out;
+  };
+  const out = [], put = (poly) => { for (let i = 1; i + 1 < poly.length; i += 1) out.push(...poly[0], ...poly[i], ...poly[i + 1]); };
+  let cut = false;
+  for (let t = 0; t + 3 * stride <= data.length; t += 3 * stride) {
+    const tri = [0, 1, 2].map((k) => Array.from(data.subarray ? data.subarray(t + k * stride, t + (k + 1) * stride) : data.slice(t + k * stride, t + (k + 1) * stride)));
+    const L = tri.map(local), lo = [0, 1, 2].map((k) => Math.min(...L.map((q) => q[k]))), hi = [0, 1, 2].map((k) => Math.max(...L.map((q) => q[k])));
+    const e = [0, 1, 2].map((k) => L[1][k] - L[0][k]), f = [0, 1, 2].map((k) => L[2][k] - L[0][k]);
+    const n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], size = Math.hypot(...n) || 1;
+    // (Along the front and at it: not the wall round the corner, nor one a room further in.)
+    if (lo[0] < -thick || hi[0] > thick || Math.abs(n[0]) / size < 0.7 || hi[2] <= v0 + 1e-4 || lo[2] >= v1 - 1e-4 || hi[1] <= y0 + 1e-4 || lo[1] >= y1 - 1e-4) { out.push(...tri.flat()); continue; }
+    cut = true;
+    put(clip(tri, 2, v0, true)); put(clip(tri, 2, v1, false));
+    const mid = clip(clip(tri, 2, v0, false), 2, v1, true);
+    put(clip(mid, 1, y0, true)); put(clip(mid, 1, y1, false));
+  }
+  return cut ? out : null;
+}
