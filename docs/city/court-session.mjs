@@ -152,8 +152,8 @@ export function createCourtSession(api) {
     // The gavel: up, and down on the block twice.
     if (gavelT >= 0 && built) { gavelT += dt; const k = gavelT < 0.9 ? Math.abs(Math.sin(gavelT * Math.PI * 2.2)) : 0; built.gavel.rotation.x = -0.9 * k; if (gavelT >= 0.9) { gavelT = -1; built.gavel.rotation.x = 0; knock(); } }
   }
-  let ac = null;
-  function knock() { try { ac ||= new (globalThis.AudioContext || globalThis.webkitAudioContext)(); for (const t of [0, 0.28]) { const o = ac.createOscillator(), g = ac.createGain(); o.type = "triangle"; o.frequency.value = 180; g.gain.setValueAtTime(0.35, ac.currentTime + t); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + t + 0.12); o.connect(g); g.connect(ac.destination); o.start(ac.currentTime + t); o.stop(ac.currentTime + t + 0.14); } } catch { /* no sound */ } }
+  //: The block, struck (a recording: docs/164-sound.md).
+  function knock() { hear?.("gavel"); setTimeout(() => hear?.("gavel"), 280); }
   //: Raised floors: the bench's dais, the witness stand, the jury box's tiers.
   function floorAt(x, z) {
     if (x > 18.3 && x < 20.2 && z > 21.5 && z < 28.5) return 0.9;

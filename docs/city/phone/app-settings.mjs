@@ -57,7 +57,16 @@ export function createApp(phone) {
         hold("08:00", 8), hold("12:00", 12), hold("17:30", 17.5), hold("21:00", 21), hold("02:00", 2)));
     }
     body.append(group("Time", ...clock));
-    body.append(group("Sound", row("Sound", "none yet", { sub: "The city has no sound of its own yet: nothing to turn up or down." })));
+    // The sound (docs/164): ten notches, and the street's, people's and your own share of it.
+    const ears = api.sound?.();
+    if (ears) {
+      const slider = (key, label, sub) => h("label", { className: "prow", style: "display:grid;grid-template-columns:1fr auto;gap:4px 10px" },
+        h("span", {}, label), h("span", { className: "psub" }, String(ears.volumes[key])),
+        h("input", { type: "range", min: "0", max: "10", step: "1", value: String(ears.volumes[key]), style: "grid-column:1/3;width:100%", ariaLabel: `${label} volume`,
+          oninput: (e) => { ears.set(key, Number(e.target.value)); e.target.previousSibling.textContent = String(ears.volumes[key]); } }), sub ? h("span", { className: "psub", style: "grid-column:1/3" }, sub) : null);
+      body.append(group("Sound", slider("volume", "Volume", "Things are as loud as they are near. What would not reach the first notch is not played."),
+        slider("street", "The street and the weather"), slider("people", "People"), slider("you", "You and what you do")));
+    } else body.append(group("Sound", row("Sound", "off", { sub: "this browser plays no sound" })));
     // The account.
     const a = api.account();
     body.append(group("Account", row("Name", a.name || "—"), row("Playing", a.state === "online" ? "Online" : a.state === "connecting" ? "Connecting…" : "Practice game (offline)", { tone: a.state === "online" ? "good" : "", sub: a.state === "online" ? "one shared city, kept by its server" : a.why || "kept on this computer" }),

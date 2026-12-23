@@ -65,6 +65,7 @@ import { createMechanics } from "./mechanics.mjs";
 import { IMPLEMENT, strikePreview, substanceOf } from "./strike-preview.mjs";
 import { CAR_STRIKE, carBlow, carGap } from "./car-strike.mjs";
 import { blowOn, victimOf } from "./hit-reaction.mjs";
+import { cityEars } from "./sound-scene.mjs";
 import { HITS, personVolumes, pointDistance, restJoints, sweepFirst } from "./hit-volumes.mjs";
 import { WORK, createWork } from "./mechanics-work.mjs";
 import { createCollisions } from "./mechanics-collide.mjs";
@@ -2939,13 +2940,15 @@ diffuseColor.rgb *= kbCloth;`);
   }
   //: A command as the player: asked of the city's server, which decides it; in the practice
   //: world, done here.
+  //: The city's sound (docs/164): made below, once there is a city to hear.
+  let ears = null;
   async function send(command, args = {}) {
     const full = { ...args, at: whereNow() };
-    if (world) { const r = world.submit(myId, command, full); if (r.ok && ["customize_home","customize_business"].includes(command)) save(); refresh(); return r; }
+    if (world) { const r = world.submit(myId, command, full); ears?.done(command, r.ok); if (r.ok && ["customize_home","customize_business"].includes(command)) save(); refresh(); return r; }
     if (online.state !== "online") return { ok: false, error: "Connecting to the city…" };
     const r = await online.client.send(command, full);
     if (!r.ok) return { ok: false, error: r.error || "the city's server did not answer" };
-    shown(r);
+    shown(r); ears?.done(command, r.result?.ok);
     return r.result || { ok: false, error: "the city's server did not answer" };
   }
   //: What others have done since: asked every few seconds (the answer is empty when nothing has).
@@ -9293,6 +9296,7 @@ diffuseColor.rgb *= kbCloth;`);
       if (ringP) ringP.step(dt); else if (ctx.insideFitted?.()) physicsRing();
       standPlay.tick(dt);
     }
+    ears?.tick();
     drawMarker(now); drawErrand(now); drawTask(now);
     if (!ctx.animateWalk) { if (!stepReach(dt)) stepNav(dt); }   // (the page's walker step runs it: autoWalk)
     served.step(eatPlay.what?.item || null, me()); stepHandProduct(); fpArms.step(); grip.step(0);
@@ -9328,6 +9332,8 @@ diffuseColor.rgb *= kbCloth;`);
   let lastTraffic = [];        // the cars as last placed
   function noteIncident(kind, x, z, byYou = false) {
     const now = performance.now();
+    if (kind === "crash") ears?.hear(byYou && Math.abs(car.speed || 0) < 4 ? "crash_small" : "crash", { x, z });
+    else if (kind === "fight") ears?.hear("punch", { x, z });
     // (A siren is one incident carried along with it: the ones who looked do not look again, the
     // next along the street do; it never pushes a fight or a crash out of the list.)
     if (kind === "siren") {
@@ -9386,7 +9392,13 @@ diffuseColor.rgb *= kbCloth;`);
   // A hearing of yours at the courthouse: brought there by the link in your summons, the case
   // heard in Department 12, back where you were after (court-session.mjs, courthouse.mjs).
   const courtGlass = (() => { const m = new THREE.MeshStandardMaterial({ color: 0xbcd0dc, transparent: true, opacity: 0.12, roughness: 0.05, metalness: 0, depthWrite: false, side: THREE.DoubleSide }); globalThis.__kerbsideRealGlass?.(m, { paneUv: false }); return m; })();
-  const court = createCourtSession({ THREE, R, ctx, group, send, notify, me, glass: courtGlass, walkFactor: () => walkFactorNow(), onEnd: () => refresh() });
+  const court = createCourtSession({ THREE, R, ctx, group, send, notify, me, glass: courtGlass, hear: (kind, at) => ears?.hear(kind, at), walkFactor: () => walkFactorNow(), onEnd: () => refresh() });
+  // What there is to hear (sound-scene.mjs, docs/164): the same list Unreal is sent by the sidecar.
+  ears = globalThis.__kerbsideSound === false ? null : cityEars({ me, yaw: () => ctx.getYaw?.() || 0, hour: gameHour, car, air,
+    ride: () => Boolean(transit.ride || cycle.active || car.riding), swimming: () => Boolean(inWater()), place: () => shop.place, indoors: () => Boolean(ctx.insideFitted?.()), court: () => court.active,
+    vehicles: () => (court.active ? [] : [...wheels(), ...police.vehicles()]), people: () => lastDrawnFolk,
+    dogs: () => (animalsUI?.dogsNear?.() || []), waterAt: (x, z) => Boolean(ctx.waterAt?.(x, z)), groundKind: (x, z) => ctx.groundKind?.(x, z) ?? null,
+    unread: () => { try { const u = view?.inbox?.(myId)?.unread; return u ? u.players + u.npc + u.system : 0; } catch { return 0; } } });
   function sendPatrol(inc) {
     const s = district.streets;
     if (patrol.phase || !s) return false;
@@ -12862,7 +12874,7 @@ ${HOMES_CSS}
     // Assets.
     openings: () => jobOpenings(), startWork: (pl, args) => startShift(pl, args), jobsLedger, placeArg, placeName: (pl) => placeName(pl) || address(pl?.name) || "",
     // Settings.
-    hints: () => hintSetting, setHints, timeState, holdTime, releaseTime,
+    sound: () => ears, hints: () => hintSetting, setHints, timeState, holdTime, releaseTime,
     account: () => ({ state: online.state, why: online.why, name: self()?.name || null, id: myId, server: online.state === "online" ? SERVER_URL || null : null, canSwitch: false }),
     sideInto, sideOut, openProfile: () => { phoneUI?.close(); openPanel(true); },
   };
