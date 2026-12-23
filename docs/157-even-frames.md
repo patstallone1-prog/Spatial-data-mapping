@@ -44,14 +44,18 @@ What was taken out of the frames (a walk through the Marina, 2026-12-22):
   ```
 
   The first takes a walk through the city by itself (`freeze_walk.txt`: standing still, along
-  streets, over tile edges, turning back, a jump) with an Unreal Insights trace on. Both then have
+  streets, over tile edges, turning back, a jump) with an Unreal Insights trace on. (Until 2026-12-23
+  it stood still at every stop: the keys say 0 each frame, and that was taken for the walk's.) Both then have
   Insights read the trace and say, for each stopped frame, which thread held it and the functions it
   spent the time in. Unreal is not to be run beside another heavy job on a 16 GB Mac.
 * **What a frame may spend** on tiles being read, put in and taken out, and on clearing memory, is
   set in `tools/unreal/install_runtime.py` (`ENGINE_CONFIG`): what does not fit waits for the next.
 * **Ahead of you**: `KerbsideLookAhead` has the tiles where you are going, those further down the way
   you look, and the last places you stood, read in the background before they are needed. Only held
-  ready, never waited for. Short of memory, only the way ahead is kept.
+  ready, never waited for. Short of memory, only the way ahead is kept. Short means little free, or
+  the city itself having over 70% of the machine's (`MostOfMemory`): a Mac keeps some 1.5 GB free by
+  writing the rest to the disk, so at 21 GB on a 16 GB machine there still seemed to be room, and the
+  longest stops (up to 32 s) were the disk.
 * **Three prepared levels.** In full round the player; the buildings' merged shells out to 900 m; and
   past that a coarser one of the same shells, with the far ground and trees, that is always in
   memory. They are made once, after an import, by `tools/unreal/build_hlods.py`, and only ever loaded.

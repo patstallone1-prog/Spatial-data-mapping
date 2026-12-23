@@ -85,6 +85,17 @@ run 8 to 12, because the clips were made for a body with other legs. `build_crow
 how far off each clip is left (0 cm on all 24). They turn on the spot by the page's own step turns
 (`TurnLeft`, `TurnRight`), the player too.
 
+They moved like soldiers, too: the clips are one's, and the page puts them right as it draws
+(`docs/city/npc-figures.mjs`), which Unreal knew nothing of. `build_crowd_outfits.mjs` now does it in
+the clips: a civilian's stand (`standAs`), arms that swing by the page's own numbers (`civilWalk`), and
+soles flat on the ground (`flatSoles`; these bodies' feet slope 16 to 20 degrees to the toe, so they
+walked on their heels). Both turns are made from the one take that steps with each foot
+(`addTurns`): of the others, one lifted a knee to the waist and those to the right moved one foot.
+
+A truck, and three cars made in one part, were painted all over, tyres and lamps too: the page says
+which corners take no paint in an attribute of its own (`_PAINT`). `unpaintedOut` in
+`unpack_models.mjs` makes those parts of their own.
+
 ## Start, edge and night
 
 The player starts outside their own front door (`start_place.py`; the sidecar's books say which), and
