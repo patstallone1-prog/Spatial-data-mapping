@@ -240,7 +240,7 @@
       "park_facility:sign": "building.sign", "sign": "building.sign", "street_cafe": "furniture.street_cafe", "furniture:sign_plate": "furniture.sign_plate",
       "furniture:sign_back": "furniture.sign_plate", "furniture:highway_sign": "furniture.sign_plate", "furniture:sign_gantry": "furniture.sign_post", "furniture:billboard": "building.billboard", "roof_furniture": "building.roof_fixture",
       "park_facility:drinking_fountain": "furniture.drinking_fountain",
-      "interior": "interior.floor", "interior_storey": "interior.floor", "interior_base_floor": "interior.floor",
+      "interior": "interior.floor", "room_structure": "interior.floor", "interior_storey": "interior.floor", "interior_base_floor": "interior.floor",
       "interior_threshold": "interior.floor", "interior_wall_paint": "interior.wall", "interior_ceiling": "interior.ceiling",
       "plain_rooms": "interior.floor", "plain_room_floor": "interior.floor", "plain_room_ceiling": "interior.ceiling",
       "bar": "interior.floor", "bedroom": "interior.floor", "closet": "interior.floor", "dining": "interior.floor", "full_bathroom": "interior.floor", "hallway": "interior.floor", "kitchen": "interior.floor", "laundry": "interior.floor", "living": "interior.floor", "office": "interior.floor", "open_plan": "interior.floor", "primary_bedroom": "interior.floor", "professional_kitchen": "interior.floor", "sales_floor": "interior.floor", "salon": "interior.floor", "stockroom": "interior.floor", "toilet": "interior.floor", "utility": "interior.floor",

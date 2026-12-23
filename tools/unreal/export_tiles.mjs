@@ -42,6 +42,7 @@ import { spotFor, treeRecord, lanesFromWays, LAMP_LUMENS } from "./world_points.
 import { shoreRuns, waterBodies } from "./water_outlines.mjs";
 import { archetypeOf } from "./ground_layers.mjs";
 import { closeSeams, seamAttributes } from "./pavement_seams.mjs";
+import { doorRow, doorState, frontLeaves, holdsYou, intoLeaf, splitLeaf, woodKey } from "./doors.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../..");
@@ -420,12 +421,81 @@ async function buildShells(k, only) {
     catch (error) { stats.failed += 1; if (stats.failed < 3) console.warn("shell failed", e.way?.osm_id, String(error?.stack || error).split("\n").slice(0, 4).join(" | ")); }
   }
   stats.seconds = Math.round((performance.now() - t0) / 1000);
-  return { stats, byTile };
+  return { stats, byTile, doors: takeDoors(k, byTile) };
 }
+
+//: A mesh's triangles as two geometries on the same vertices: those of ``ranges`` (a leaf's), and
+//: the rest.
+function partGeometry(geometry, ranges) {
+  const n = geometry.getAttribute("position").count, corners = geometry.index ? Array.from(geometry.index.array) : Array.from({ length: n }, (_, i) => i);
+  const split = splitLeaf(ranges, corners), pick = (starts) => {
+    const g = new THREE_REAL.BufferGeometry();
+    for (const [name, a] of Object.entries(geometry.attributes)) g.setAttribute(name, a);
+    g.setIndex(starts.flatMap((t) => [corners[t], corners[t + 1], corners[t + 2]]));
+    g.userData = { ...geometry.userData };
+    return g;
+  };
+  return { leaf: pick(split.leaf), rest: pick(split.rest) };
+}
+
+//: Every door of the buildings asked for (doors.mjs), its leaves taken out of what is cut into the
+//: tiles: a made door's own mesh, or the parts of a designed shop front that are its drawn door
+//: (docs/storefront-renderer.mjs doorLeaves), and an entry's gate. Its casing, its steps and its
+//: recess stay the house's. Returns building -> [{door, kind, leaves: [{key, at, u, w, meshes}]}].
+function takeDoors(k, byTile) {
+  const fronts = [], at = new THREE_REAL.Vector3(), all = new Map();
+  k.scene.traverse((o) => {
+    if (!o.userData?.doorLeaves?.length) return;
+    o.updateWorldMatrix(true, false); at.setFromMatrixPosition(o.matrixWorld);
+    fronts.push({ x: at.x, y: at.y, z: at.z, leaves: o.userData.doorLeaves });
+  });
+  const taken = new Set(), out = (o) => { o.userData.exportSkip = true; return o; };
+  for (const list of byTile.values()) for (const e of list) {
+    const id = String(e.way.osm_id), file = id.replace(/[^A-Za-z0-9]/g, "_"), rows = [], commercial = globalThis.kerbsideRoomBuild.commercial(e);
+    for (const [i, d] of (e.doors || []).entries()) {
+      if (!d.mesh || !d.leaf) continue;
+      const u = [d.ux, d.uz], hung = d.mesh.position;
+      let leaves = [];
+      if (d.leaf.visible) {
+        const key = woodKey(d.leaf.userData) || `door_${file}_${i}`;
+        leaves = [{ key, at: [hung.x, hung.y, hung.z], u, w: d.width, scale: d.width, meshes: [out(d.leaf)] }];
+      } else {
+        leaves = frontLeaves(d, fronts).filter((l) => !taken.has(l.leaf)).map(({ leaf, at: hinge }, j) => {
+          taken.add(leaf);
+          return { key: `front_${file}_${i}_${j}`, at: hinge, u: leaf.along, w: leaf.w, scale: 1, sliding: leaf.sliding, meshes: leaf.parts.map(([mesh, from, n]) => {
+            const parts = partGeometry(mesh.geometry, [[from, n]]);
+            // (What is left of the front keeps its vertices, so the next leaf's places in it hold.)
+            mesh.geometry = parts.rest;
+            const piece = new THREE_REAL.Mesh(parts.leaf, mesh.material);
+            piece.matrixWorld.copy(mesh.matrixWorld); piece.matrixAutoUpdate = false;
+            piece.userData = { surface: mesh.userData.surface || "inferred_storefront" };
+            return piece;
+          }) };
+        });
+      }
+      if (leaves.length) rows.push({ door: d, kind: commercial ? "shop" : "home", leaves });
+      if (d.gate?.hinge) rows.push({ door: d, kind: "gate", leaves: [{ key: `gate_${file}_${i}`, at: d.gate.hinge.position.toArray(), u, w: d.gate.width, scale: 1, meshes: meshesOf(out(d.gate.hinge)) }] });
+    }
+    if (rows.length) all.set(id, rows);
+  }
+  return all;
+}
+const meshesOf = (o) => { const list = []; o.updateWorldMatrix(true, true); o.traverse((m) => { if (m.isMesh) list.push(m); }); return list; };
 
 //: A building's rooms are seen through its windows: its floors, walls and largest furniture, up to
 //: ROOM_TRIANGLES (a district's every scanned basket and mug would be most of a tile, and of the
 //: app's download). The smallest pieces are left out first. Returns how many were.
+//: Whether a piece of a building's rooms is one a walker stands on or is stopped by (doors.mjs).
+function holdsUp(o, root) {
+  let name = null;
+  for (let p = o; p && p !== root.parent; p = p.parent) {
+    const s = p.userData?.surface;
+    if (s && !holdsYou(s)) return false;
+    name ||= s;
+  }
+  const m = material_of(o);
+  return !m?.transparent && !(m?.alphaTest > 0) && holdsYou(name || "interior", m?.emissiveIntensity > 0 && m?.emissive?.getHex?.() > 0);
+}
 const ROOM_TRIANGLES = Number(process.env.KERBSIDE_ROOM_TRIANGLES || 12000);
 function roomBudget(group, budget = ROOM_TRIANGLES) {
   const box = new THREE_REAL.Box3(), size = new THREE_REAL.Vector3();
@@ -436,12 +506,13 @@ function roomBudget(group, budget = ROOM_TRIANGLES) {
     const pos = o.geometry.getAttribute("position"); if (!pos) return;
     const tris = (o.geometry.index ? o.geometry.index.count : pos.count) / 3 * (o.isInstancedMesh ? o.count : 1);
     box.setFromObject(o).getSize(size);
-    pieces.push({ o, tris, volume: Math.max(size.x, 0.01) * Math.max(size.y, 0.01) * Math.max(size.z, 0.01) });
+    pieces.push({ o, tris, holds: holdsUp(o, group), volume: Math.max(size.x, 0.01) * Math.max(size.y, 0.01) * Math.max(size.z, 0.01) });
   });
-  pieces.sort((a, b) => b.volume - a.volume);
+  // (Its floors, walls and stairs are always kept: a house you walk into has all of them.)
+  pieces.sort((a, b) => b.holds - a.holds || b.volume - a.volume);
   let used = 0, out = 0;
   for (const p of pieces) {
-    if (used + p.tris > budget && used > 0) { p.o.userData.exportSkip = true; out += 1; } else used += p.tris;
+    if (used + p.tris > budget && used > 0 && !p.holds) { p.o.userData.exportSkip = true; out += 1; } else used += p.tris;
   }
   return out;
 }
@@ -482,6 +553,7 @@ async function roomsByTile(R, plan, cut, written = async () => {}, { WAIT_S = 24
         stats.pieces_left_out += roomBudget(e.interior.group);
         if (shop) stats.shops_with_rooms += 1; else if (home) stats.homes_with_rooms += 1;
         if (e.generatedInteriorRef && !e.generatedInteriorFailed) stats.generated += 1; else stats.fitted += 1;
+        e.exportRooms = { floor: e.interior.floorY ?? e.floorY, lights: (e.interior.lights || []).filter(Boolean).map((l) => Array.from(l, (v) => +v.toFixed(2))) };
         cut(e.interior.group, "room", tile);
       }
     }
@@ -667,7 +739,7 @@ async function main() {
       const cz = (pos.getZ(t) + pos.getZ(t + 1) + pos.getZ(t + 2)) / 3;
       if (!Number.isFinite(cx) || !Number.isFinite(cz)) throw new Error("Nonfinite world coordinates; export rejected");
       const key = into || tileKey(cx, cz);
-      if (only && !only.has(key)) continue;
+      if (only && !into && !only.has(key)) continue;
       if (!usableTriangle(pos, t)) { degenerateDropped += 1; continue; }
       const place = inside ? `${key}@${Math.floor(cx / ROOM_CELL_M)}_${Math.floor(cz / ROOM_CELL_M)}` : key;
       let list = byTile.get(place);
@@ -682,7 +754,7 @@ async function main() {
     if (gathered) {
       tinted(g, material?.color || new THREE.Color(0x808080));
       colour = 0xffffff;
-      surface = "interior";
+      surface = inside === "holds" ? "room_structure" : "interior";
     }
     // Its picture goes with it (a bucket a picture), its repeat and offset baked into the uvs.
     const map = pictureOf(material);
@@ -869,6 +941,7 @@ async function main() {
       if (surface === "water") return;
       // A tree's leaf cards are their own surface, so Unreal can give them the masked, two-sided
       // leaf material; its trunk and limbs keep the tree's.
+      const indoors = room === "room" ? (holdsUp(o, root) ? "holds" : true) : false;
       const leaf = String(surface).startsWith("tree:") && material_of(o)?.alphaTest > 0;
       const named = leaf ? String(surface).replace(/^tree:/, "foliage:") : surface;
       if (o.isInstancedMesh) {
@@ -903,14 +976,14 @@ async function main() {
           if (kind || tint) {
             let copy = kind ? swayCopy(flat, world, kind) : flat.clone();
             if (tint) tinted(copy, tint, material_of(o));
-            add(copy, world, material_of(o), named, o.renderOrder, into, room === "room");
+            add(copy, world, material_of(o), named, o.renderOrder, into, indoors);
             copy.dispose();
-          } else add(flat, world, material_of(o), named, o.renderOrder, into, room === "room");
+          } else add(flat, world, material_of(o), named, o.renderOrder, into, indoors);
         }
         if (flat !== o.geometry) flat.dispose();
         return;
       }
-      add(o.geometry, o.matrixWorld, material_of(o), named, o.renderOrder, into, room === "room");
+      add(o.geometry, o.matrixWorld, material_of(o), named, o.renderOrder, into, indoors);
     });
   };
   for (const root of roots) if (!roomGroups.includes(root)) cutRoot(root);
@@ -967,6 +1040,82 @@ async function main() {
     }
     console.log(`resume: ${written.size} tiles kept from the last run`);
   }
+  //: One bucket's parts as the one mesh it is written as.
+  function drawnBucket(key, matKey, bucket) {
+    const flat = mergeGeometries(alignAttributes(bucket.geometries), false);
+    if (!flat) throw new Error(`tile ${key} ${matKey}: parts would not merge`);
+    // Indexed, with shared vertices found again: the page's merged surfaces repeat every
+    // vertex per triangle, and a tile of them is three times the size it needs to be.
+    const merged = exactIndex(flat);
+    manifest.duplicate_faces_dropped += deduplicateFaces(merged);
+    flat.dispose();
+    // Window glass stays see-through (alpha blend), so the rooms behind it are seen; every other
+    // surface is opaque, as before.
+    // (A shop's glass too: exported opaque, every furnished shop was hidden behind its front.)
+    // (Its sign is not glass: its picture cuts it out. Sent see-through, Nanite could not draw it.)
+    const glass = Boolean(bucket.material?.transparent) && (archetypeOf(bucket.surface, catalogue) === "building.window" || (/storefront|glass/.test(bucket.surface) && !/sign/.test(bucket.surface)));
+    const material = new THREE.MeshStandardMaterial({
+      // Ground and RVT paint carry their colour per vertex (layerTile): the material is white.
+      color: bucket.baked ? 0xffffff : bucket.colour, ...finishOf(bucket.material),
+      vertexColors: Boolean(merged.getAttribute("color")), transparent: Boolean(glass), opacity: glass ? Math.max(0.15, Math.min(0.6, bucket.material.opacity ?? 0.35)) : 1,
+      side: THREE.DoubleSide,
+      // Its picture, and a cut-out's edge (a picket fence's gaps, a leaf): alphaTest kept.
+      map: bucket.map && merged.getAttribute("uv") ? exportedPicture(bucket.map, bucket.material, glass) : null,
+      alphaTest: bucket.material?.alphaTest || (!glass && bucket.map && cutsPicture(bucket.material, bucket.map) ? 0.5 : 0),
+    });
+    material.name = skinnedName(bucket.surface, bucket.skin);
+    const mesh = new THREE.Mesh(merged, material);
+    mesh.name = `${bucket.surface}`;
+    mesh.userData = { surface: bucket.surface, material_key: matKey };
+    return { merged, mesh };
+  }
+  //: A leaf's own file (doors/leaf_<key>.glb), written the first time a door of it is met: a made
+  //: door's by every door of its kind and finish, a shop's by its own.
+  const leafFiles = new Map();
+  async function writeLeaf({ key, at, u, scale, meshes: parts }) {
+    if (leafFiles.has(key)) return leafFiles.get(key);
+    const frame = new THREE.Matrix4().fromArray(intoLeaf(at, u, scale)), into = `leaf:${key}`;
+    for (const o of parts) add(o.geometry, frame.clone().multiply(o.matrixWorld), material_of(o), o.userData.surface || "door:wood", 0, into);
+    const scene = new THREE.Scene(), surfaces = {}, buckets = tiles.get(into);
+    tiles.delete(into);
+    if (!buckets) { leafFiles.set(key, null); return null; }
+    let triangles = 0;
+    for (const [matKey, bucket] of buckets) {
+      const { merged, mesh } = drawnBucket(into, matKey, bucket);
+      const n = merged.index.count / 3;
+      surfaces[bucket.surface] = (surfaces[bucket.surface] || 0) + n; triangles += n;
+      scene.add(mesh);
+    }
+    const glb = Buffer.from(await exporter.parseAsync(scene, { binary: true, onlyVisible: true, includeCustomExtensions: false, maxTextureSize: DRAWN_MAX_PX }));
+    const file = `doors/leaf_${key}.glb`;
+    writeFileSync(resolve(OUT, file), glb);
+    const entry = { file, triangles, surfaces, bytes: glb.byteLength, sha256: createHash("sha256").update(glb).digest("hex") };
+    leafFiles.set(key, entry);
+    return entry;
+  }
+  //: A tile's doors (doors.mjs): each where it hangs, how it swings, and what is behind it.
+  async function writeDoors(key) {
+    const list = roomPlan?.byTile?.get(key) || [], doors = [], leaves = {}, rooms = {}, states = {};
+    mkdirSync(resolve(OUT, "doors"), { recursive: true });
+    for (const e of list) {
+      const id = String(e.way.osm_id), R = e.exportRooms;
+      if (R) rooms[id] = { floor: +Number(R.floor).toFixed(3), lights: R.lights };
+      for (const [i, { door, kind, leaves: hung }] of (roomPlan.doors.get(id) || []).entries()) {
+        const drawn = [];
+        for (const l of hung) { const file = await writeLeaf(l); if (file) { leaves[l.key] = file; drawn.push(l); } }
+        if (!drawn.length) continue;
+        const state = kind === "gate" ? "opens" : doorState({ atGrade: door.atGrade, rooms: Boolean(R), cut: Boolean(e.homeShell?.cutDoors?.has(door)) || drawn[0].key.startsWith("front_") });
+        states[state] = (states[state] || 0) + 1;
+        doors.push(doorRow({ id: `${id}/${i}`, building: id, kind, state, door, floorY: R?.floor ?? drawn[0].at[1], leaves: drawn }));
+      }
+    }
+    if (!doors.length) return null;
+    const text = JSON.stringify({ schema: "kerbside.doors/1", units: "glTF metres: x east, z south, y up; yaw degrees, x towards z",
+      basis: "the page's own doors (module 24): a leaf's frame has its hinge at nought, x along it; scale is along the leaf", leaves, rooms, doors });
+    const file = `doors/tile_${key.replace(":", "_")}.json`;
+    writeFileSync(resolve(OUT, file), text);
+    return { file, count: doors.length, states, sha256: createHash("sha256").update(text).digest("hex") };
+  }
   async function writeTile(key) {
     const buckets = tiles.get(key);
     if (!buckets || written.has(key)) return;
@@ -981,31 +1130,7 @@ async function main() {
     const surfaces = {};
     let spawn = null;
     for (const [matKey, bucket] of buckets) {
-      const flat = mergeGeometries(alignAttributes(bucket.geometries), false);
-      if (!flat) throw new Error(`tile ${key} ${matKey}: parts would not merge`);
-      // Indexed, with shared vertices found again: the page's merged surfaces repeat every
-      // vertex per triangle, and a tile of them is three times the size it needs to be.
-      const merged = exactIndex(flat);
-      manifest.duplicate_faces_dropped += deduplicateFaces(merged);
-      flat.dispose();
-      // Window glass stays see-through (alpha blend), so the rooms behind it are seen; every other
-      // surface is opaque, as before.
-      // (A shop's glass too: exported opaque, every furnished shop was hidden behind its front.)
-      // (Its sign is not glass: its picture cuts it out. Sent see-through, Nanite could not draw it.)
-      const glass = Boolean(bucket.material?.transparent) && (archetypeOf(bucket.surface, catalogue) === "building.window" || (/storefront|glass/.test(bucket.surface) && !/sign/.test(bucket.surface)));
-      const material = new THREE.MeshStandardMaterial({
-        // Ground and RVT paint carry their colour per vertex (layerTile): the material is white.
-        color: bucket.baked ? 0xffffff : bucket.colour, ...finishOf(bucket.material),
-        vertexColors: Boolean(merged.getAttribute("color")), transparent: Boolean(glass), opacity: glass ? Math.max(0.15, Math.min(0.6, bucket.material.opacity ?? 0.35)) : 1,
-        side: THREE.DoubleSide,
-        // Its picture, and a cut-out's edge (a picket fence's gaps, a leaf): alphaTest kept.
-        map: bucket.map && merged.getAttribute("uv") ? exportedPicture(bucket.map, bucket.material, glass) : null,
-        alphaTest: bucket.material?.alphaTest || (!glass && bucket.map && cutsPicture(bucket.material, bucket.map) ? 0.5 : 0),
-      });
-      material.name = skinnedName(bucket.surface, bucket.skin);
-      const mesh = new THREE.Mesh(merged, material);
-      mesh.name = `${bucket.surface}`;
-      mesh.userData = { surface: bucket.surface, material_key: matKey };
+      const { merged, mesh } = drawnBucket(key, matKey, bucket);
       (bucket.inside ? insideScene : scene).add(mesh);
       if (bucket.inside) { insideTris += merged.index.count / 3; manifest.surfaces[`inside:${bucket.surface}`] = (manifest.surfaces[`inside:${bucket.surface}`] || 0) + merged.index.count / 3; continue; }
       if (!spawn && bucket.surface === "road") {
@@ -1049,6 +1174,7 @@ async function main() {
       writeFileSync(resolve(OUT, file), text);
       linesEntry = { file, count: lines.length, strokes: lines.reduce((n, l) => n + l.gaps.length + 1, 0), sha256: createHash("sha256").update(text).digest("hex") };
     }
+    const doorsEntry = await writeDoors(key);
     let extrasEntry = null;
     const found = extras.get(key);
     if (found && (found.lamps.length || found.trees.length || found.spots.length || found.signals.length)) {
@@ -1061,7 +1187,7 @@ async function main() {
                       sha256: createHash("sha256").update(text).digest("hex") };
     }
     manifest.tiles.push({ file: `tiles/${name}`, ix, iz, extras: extrasEntry, x0, z0, x1: x0 + TILE_M, z1: z0 + TILE_M, corners_lonlat: lonlat,
-                          triangles: tileTris, surfaces, rvt_non_writers: rvtNonWriters, bytes: glb.byteLength, spawn_gltf_m: spawn, grass: grassEntry, lines: linesEntry, rooms: roomsEntry,
+                          triangles: tileTris, surfaces, rvt_non_writers: rvtNonWriters, bytes: glb.byteLength, spawn_gltf_m: spawn, grass: grassEntry, lines: linesEntry, rooms: roomsEntry, doors: doorsEntry,
                           sha256: createHash("sha256").update(Buffer.from(glb)).digest("hex") });
     console.log(`  ${name}: ${tileTris} triangles, ${(glb.byteLength / 1e6).toFixed(1)} MB${roomsEntry ? `; rooms ${insideTris} triangles, ${(roomsEntry.bytes / 1e6).toFixed(1)} MB` : ""}`);
     tiles.delete(key);
