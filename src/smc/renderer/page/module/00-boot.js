@@ -677,7 +677,7 @@ const GROUND_URL = asset("sf-corridor-ground.json");
 //: Where the square is, read from the payload's cells before anything is fetched.
 const LIGHT_SPEC = LIGHT_LEVEL ? await fetch(PAYLOAD_URL.replace(/([^/]+)\.json$/, "cells/$1/manifest.json"), { cache: "no-cache" })
   .then((r) => (r.ok ? r.json() : null)).then((m) => windowSpec(m && m.bbox)).catch(() => null) : null;
-const [DATA, OFFICIAL_GEOMETRY, DETAIL_MANIFEST, TERRAIN, PERIMETER, VISUAL_SUPPORT, WORLD_OBJECTS, STORE_NAMES, PARK_EVIDENCE, ELECTRICAL_SPANS, INVENTORY_CROSSINGS, BUILDING_SHAPES, ORTHO_ISLANDS, ORTHO_ROOFS, LIDAR_ROOF_SHAPES] = await Promise.all([
+const [DATA, OFFICIAL_GEOMETRY, DETAIL_MANIFEST, TERRAIN, PERIMETER, VISUAL_SUPPORT, WORLD_OBJECTS, STORE_NAMES, PARK_EVIDENCE, ELECTRICAL_SPANS, INVENTORY_CROSSINGS, BUILDING_SHAPES, ORTHO_ISLANDS, ORTHO_ROOFS, LIDAR_ROOF_SHAPES, HERO_PLACES] = await Promise.all([
   fetchWindowed(PAYLOAD_URL, () => fetch(PAYLOAD_URL, { cache: "no-cache" }).then((r) => {
     if (!r.ok) throw new Error(`payload ${r.status}`);
     return r.json();
@@ -756,6 +756,9 @@ const [DATA, OFFICIAL_GEOMETRY, DETAIL_MANIFEST, TERRAIN, PERIMETER, VISUAL_SUPP
     .then(r => r.ok ? r.json() : null).catch(() => null),
   // Roof shapes read off the lidar (scripts/measure_roof_shapes.py): the hipped roofs only.
   fetch(asset("sf-corridor-roof-shapes.json"), { cache: "no-cache" })
+    .then(r => r.ok ? r.json() : null).catch(() => null),
+  // Hero buildings and the houses they take the place of (tools/spawn-kit/place_heroes.py).
+  fetch(sharedAsset("heroes.json"), { cache: "no-cache" })
     .then(r => r.ok ? r.json() : null).catch(() => null),
 ]);
 if (INVENTORY_CROSSINGS?.schema === "kerbside.inventory_crossings/1" && Array.isArray(DATA?.ways)) {
@@ -847,6 +850,19 @@ function applyBuildingShapes(data, shapes) {
   return applied;
 }
 applyBuildingShapes(DATA, BUILDING_SHAPES);
+//: The hero buildings that stand in this page's world (docs/heroes.json, module 25d), their
+//: generated houses and private drives taken out of it: a hero stands here if one of the houses it
+//: takes the place of does, or, where it takes none (a flight of terraces), if its point is in the box.
+function takeHeroPlaces(data, places) {
+  if (places?.schema !== "kerbside.heroes/1" || !Array.isArray(data?.ways)) return [];
+  const houses = new Set(data.ways.filter((w) => w.kind === "building").map((w) => String(w.osm_id))), b = data.bbox || {};
+  const here = places.heroes.filter((h) => (h.replaces.length ? h.replaces.some((id) => houses.has(id))
+    : h.at[0] > b.west && h.at[0] < b.east && h.at[1] > b.south && h.at[1] < b.north));
+  const gone = new Set(here.flatMap((h) => h.replaces)), drives = new Set(here.flatMap((h) => h.drives || []));
+  data.ways = data.ways.filter((w) => !(w.kind === "building" && gone.has(String(w.osm_id))) && !(w.kind === "street" && drives.has(String(w.osm_id))));
+  return here;
+}
+const HERO_BUILDINGS = takeHeroPlaces(DATA, HERO_PLACES);
 //: A roof the lidar says is hipped, on an outline OpenStreetMap gives no shape: drawn on the
 //: smallest rectangle round the outline (the footprints it is read on are within 8% of one).
 //: Tested against roofs labelled from the photographs: right 64-76% of the time, the rest roofs

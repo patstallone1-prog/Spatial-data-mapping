@@ -285,7 +285,7 @@
       "garage_door": "building.door",
       "detailed_door": "building.door",
       "canonical_window": "building.window",
-      "glass:window": "building.window",
+      "glass:window": "building.window", "hero:glass": "building.window",
       "canonical_balcony": "interior.floor",
       "custom_floor_region": "interior.floor",
       "garage_ramp": "ground.sidewalk",
@@ -297,7 +297,7 @@
     "prefix": {
       "car:": "vehicle.body", "tree:": "vegetation.tree", "foliage:": "vegetation.foliage", "understorey:": "vegetation.shrub", "litter:": "vegetation.litter",
       "deadwood:": "vegetation.stick", "awning:": "building.awning", "furnishing:": "interior.furniture",
-      "furniture:signal_lens": "furniture.traffic_signal", "fence:": "barrier.fence_board", "mapped3d:": "building.exterior",
+      "furniture:signal_lens": "furniture.traffic_signal", "fence:": "barrier.fence_board", "mapped3d:": "building.exterior", "hero:": "building.exterior",
       "park_facility:": "building.exterior", "bus_zone:": "ground.paint", "bridge_": "structure.bridge", "tunnel_": "structure.tunnel",
       "nature_": "vegetation.wild_plant", "park:playground": "furniture.play_equipment", "park:picnic": "furniture.picnic_table", "park:": "ground.lawn", "ground:": "furniture.bollard", "furniture:": "furniture.bollard", "structure:": "furniture.cabinet", "scene:": "building.facade_detail"
     },

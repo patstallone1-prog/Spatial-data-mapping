@@ -683,6 +683,9 @@ async function main() {
     console.log(`city ground: ${(g.road.reduce((n, v) => n + v, 0) / 4 / 1e4).toFixed(1)} ha of road, ${g.kerbs.length} kerb points (${JSON.stringify(no)}), ${g.stalls.length} stalls in ${Math.round((performance.now() - from) / 1000)} s; wrote ${DEFAULT_GROUND}`);
     return;
   }
+  // The hero buildings (module 25d) stand near only round a walker: all of them, near, here.
+  const heroes = await globalThis.kerbsideHeroes?.showAll();
+  if (heroes) console.log(`hero buildings: ${heroes.near} of ${heroes.listed} stand, ${heroes.missing} models missing`);
   // The street furniture (lamps, benches, shelters, poles) is a lazy layer the page builds once
   // the ground is down: wait until it has stopped growing (or ten minutes), or it is not exported.
   await settleFurniture(k);

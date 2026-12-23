@@ -511,7 +511,8 @@ function terrainGroundAt(x, z) {
   return groundLiftAt(x, z);
 }
 for (const bucket of footprintGrid.values()) {
-  for (const entry of bucket) footprintById.set(String(entry.way.osm_id), entry);
+  // (A hero building is no house: it has no door to open here, no garage and no rooms.)
+  for (const entry of bucket) if (entry.way.kind !== "hero") footprintById.set(String(entry.way.osm_id), entry);
 }
 
 let INTERIORS = null;
