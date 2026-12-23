@@ -26,6 +26,15 @@ export function footprint(ring) {
   return { box: [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], pieces };
 }
 
+//: A garage's opening in front of its door, as a four-sided piece ([[x, z] x 4]) the ground still
+//: runs into: the rooms stop behind the door (docs/garage-openings.mjs clearOfGarages), which
+//: stands ``deep`` metres back in its wall. ``f`` is the page's frame, its plan y the page's -z.
+export function garageSlot(f, deep) {
+  const w = f.width / 2, at = (s, d) => [f.cx + f.ux * s - f.nx * d, -(f.cy + f.uy * s - f.ny * d)];
+  const q = [at(-w, -1), at(w, -1), at(w, deep), at(-w, deep)];
+  return (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[2][0] - q[0][0]) * (q[1][1] - q[0][1]) < 0 ? q.reverse() : q;
+}
+
 const cross = (a, b, p) => (b[0] - a[0]) * (p[2] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
 //: The two sides of a convex polygon of vertices ([x, y, z, ...]) cut by the line a-b.
 function split(poly, a, b) {
@@ -41,7 +50,7 @@ function split(poly, a, b) {
 const area = (poly) => { let s = 0; for (let i = 1; i + 1 < poly.length; i += 1) s += Math.abs((poly[i][0] - poly[0][0]) * (poly[i + 1][2] - poly[0][2]) - (poly[i + 1][0] - poly[0][0]) * (poly[i][2] - poly[0][2])); return s / 2; };
 
 //: Triangles (``data``: ``stride`` numbers a vertex, x, y, z first) without what lies inside the
-//: ``houses`` ([{floor, box, pieces}]) higher than just under their floors. Null where nothing did.
+//: ``houses`` ([{floor, box, pieces, slots: [garageSlot()]}]) and out of their slots, higher than just under their floors. Null where nothing did.
 export function cutGround(data, stride, houses, { under = 0.05 } = {}) {
   const out = [];
   let cut = false;
@@ -63,7 +72,24 @@ export function cutGround(data, stride, houses, { under = 0.05 } = {}) {
           // (Upright pieces have no area on the ground: gone by where their middle is.)
           const mid = [0, 1, 2].map((k) => poly.reduce((s, p) => s + p[k], 0) / poly.length), flat = area(poly) > 1e-7;
           const within = [0, 1, 2].every((e) => cross(piece[e], piece[(e + 1) % 3], mid) >= 0);
-          if (flat ? inside.length > 2 && area(inside) > 1e-7 : within) { touched = true; if (flat) next.push(...kept); } else next.push(poly);
+          if (!(flat ? inside.length > 2 && area(inside) > 1e-7 : within)) { next.push(poly); continue; }
+          if (!flat) { if ((h.slots || []).some((q) => q.every((a, e) => cross(a, q[(e + 1) % 4], mid) >= 0))) next.push(poly); else touched = true; continue; }
+          // What of it lies in front of a garage's door stays; the rest of it goes.
+          let gone = [inside];
+          for (const q of h.slots || []) {
+            const rest = [];
+            for (const g of gone) {
+              let within = g; const beyond = [];
+              for (let e = 0; e < 4 && within.length > 2; e += 1) {
+                const [i, o] = split(within, q[e], q[(e + 1) % 4]);
+                if (o.length > 2 && area(o) > 1e-7) beyond.push(o);
+                within = i;
+              }
+              if (within.length > 2 && area(within) > 1e-7) { kept.push(within); rest.push(...beyond); } else rest.push(g);
+            }
+            gone = rest;
+          }
+          if (gone.length) { touched = true; next.push(...kept); } else next.push(poly);
         }
         left = next;
       }

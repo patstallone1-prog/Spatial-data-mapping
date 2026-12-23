@@ -46,7 +46,8 @@ import { archetypeOf } from "./ground_layers.mjs";
 import { closeSeams, seamAttributes } from "./pavement_seams.mjs";
 import { windowAudit, windowSources } from "./window_audit.mjs";
 import { cutDoorway, WALL, doorRow, doorState, frontLeaves, holdsYou, intoLeaf, splitLeaf, woodKey } from "./doors.mjs";
-import { cutGround, footprint } from "./house_ground.mjs";
+import { cutGround, footprint, garageSlot } from "./house_ground.mjs";
+import { DOOR_CLEAR_M, GARAGE } from "../../docs/garage-openings.mjs";
 import { checkDoors, settle } from "./check_doors.mjs";
 import { loadRules } from "../../docs/city/core.mjs";
 import { shopRoom } from "./shop_rooms.mjs";
@@ -1175,7 +1176,8 @@ async function main() {
   }
   //: The ground taken out of the tile's houses with rooms (house_ground.mjs): over their floors.
   function clearFloors(key, buckets) {
-    const houses = (roomPlan?.byTile?.get(key) || []).filter((e) => e.exportRooms && e.local).map((e) => ({ floor: Number(e.exportRooms.floor), ...footprint(e.local) })).filter((h) => h.pieces);
+    const houses = (roomPlan?.byTile?.get(key) || []).filter((e) => e.exportRooms && e.local).map((e) => ({ floor: Number(e.exportRooms.floor), ...footprint(e.local),
+      slots: (e.way.garages || []).map((g) => g._frame).filter((f) => f && f.depth > 0).map((f) => garageSlot(f, GARAGE.recess_m + DOOR_CLEAR_M)) })).filter((h) => h.pieces);
     let n = 0;
     if (houses.length) for (const [matKey, bucket] of buckets) {
       if (bucket.inside || !GROUND_INDOORS.test(bucket.surface)) continue;

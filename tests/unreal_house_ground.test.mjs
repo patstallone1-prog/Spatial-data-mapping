@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { test } from "node:test";
 
 const skip = !existsSync(new URL("../tools/unreal/node_modules/three", import.meta.url));
-const { cutGround, footprint, UNDER_WALL_M: M } = skip ? {} : await import("../tools/unreal/house_ground.mjs");
+const { cutGround, footprint, garageSlot, UNDER_WALL_M: M } = skip ? {} : await import("../tools/unreal/house_ground.mjs");
 const area = (d, s) => { let a = 0; for (let t = 0; t < d.length; t += 3 * s) a += Math.abs((d[t + s] - d[t]) * (d[t + 2 * s + 2] - d[t + 2]) - (d[t + 2 * s] - d[t]) * (d[t + s + 2] - d[t + 2])) / 2; return a; };
 const yard = (y) => [[-10, -10], [10, -10], [10, 10], [-10, -10], [10, 10], [-10, 10]].flatMap(([x, z]) => [x, y, z, x / 20, z / 20]);
 
@@ -26,4 +26,14 @@ test("ground under the floor, and ground by the house, are left as they are", { 
   const house = { floor: 2, ...footprint([[0, 0], [6, 0], [6, 6], [0, 6]]) };
   assert.equal(cutGround(yard(1), 5, [house]), null);
   assert.equal(cutGround([20, 3, 20, 22, 3, 20, 20, 3, 22], 3, [house]), null);
+});
+
+test("the ground runs in to a garage's door, and stops there", { skip }, () => {
+  // A door 3 m wide in the wall along z = 0; the page's frame has y north, its z south.
+  for (const ux of [1, -1]) {
+    const f = { cx: 3, cy: 0, ux, uy: 0, nx: 0, ny: 1, width: 3 };
+    const house = { floor: 0.8, ...footprint([[0, 0], [6, 0], [6, 6], [0, 6]]), slots: [garageSlot(f, 0.28)] };
+    const out = cutGround(yard(1), 5, [house]);
+    assert.ok(Math.abs(area(out, 5) - (400 - (6 - 2 * M) ** 2 + 3 * (0.28 - M))) < 0.01, String(area(out, 5)));
+  }
 });
