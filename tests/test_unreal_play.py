@@ -8,6 +8,7 @@ from pathlib import Path
 
 import people_setup
 import play_setup
+import surfaces_setup
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -38,3 +39,9 @@ def test_a_clip_is_known_by_its_whole_name() -> None:
     assert people_setup.clip_of("male_police_01_CuffedWalk") == "CuffedWalk"
     assert people_setup.clip_of("Walk") == "Walk" and people_setup.clip_of("male_01_Sit") == "Sit"
     assert people_setup.clip_of("Swim") is None
+
+
+def test_a_poster_is_lit_after_dark_and_a_lamp_post_is_not() -> None:
+    assert surfaces_setup.lit_face("furniture:shelter_ad|x") == surfaces_setup.lit_face("furniture_shelter_ad") == 0.6
+    assert surfaces_setup.lit_face("furniture:billboard") == 0.45
+    assert surfaces_setup.lit_face("furniture:shelter") == surfaces_setup.lit_face("furniture:post") == 0.0

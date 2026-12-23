@@ -117,6 +117,8 @@ public:
     static float NextWetness(float Wet, float Rain, float FogDensity, float DeltaSeconds, float Soak = 180.f, float Dry = 1200.f);
 
     /** How much of the clouds' shadow falls on the ground: a hint of it under an open sky, all of it when overcast. */
+    /** The colour and strength of the city's own light on the night air, by how much cloud there is. */
+    static FLinearColor CityGlow(float Overcast);
     UFUNCTION(BlueprintPure, Category="Kerbside|Sky") static float CloudShade(float Overcast);
     UFUNCTION(BlueprintPure, Category="Kerbside|Sky") static bool LookFor(FName Name, FKerbsideWeatherLook& Look);
     UFUNCTION(BlueprintPure, Category="Kerbside|Sky") static TArray<FName> WeatherNames();

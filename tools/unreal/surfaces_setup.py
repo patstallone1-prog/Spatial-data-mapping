@@ -41,10 +41,13 @@ CUT = "M_KerbsideSkinCut2"
 #: its back is the sign's back, not its words mirrored.
 #: White sheeting gives back about seven tenths of the light: at all of it the sun washed the words
 #: off a sign, and its thin letters are read a mip sharper than the ground's.
-SIGN = "M_KerbsideSignFace2"
+SIGN = "M_KerbsideSignFace3"
 SIGN_WHITE, SIGN_MIP_BIAS = 0.7, -1.0
 SIGN_SURFACES = ("furniture:sign", "furniture_sign", "storefront_sign", "furniture:road_legend", "furniture_road_legend",
                  "furniture:shelter_ad", "furniture_shelter_ad")
+#: Advertising lit from behind, or by its own floodlights, after dark (module 19 nightLitFace): how
+#: much of its own picture it gives as light. A kiosk's or a billboard's body has no picture, and is not.
+LIT_FACES = {"furniture:shelter_ad": 0.6, "furniture:ad_column": 0.6, "furniture:ad_panel": 0.6, "furniture:billboard": 0.45}
 #: Surfaces with materials of their own elsewhere, by the first word of their name: leaves and
 #: bark (foliage_setup), the water. (Any name with "tree" or "water" in it was once left alone,
 #: and "street" has one: every street lamp, tree grate and drain cover came in white.)
@@ -124,6 +127,10 @@ def _load(path: str):
 
 def _set(obj, name, value):
     obj.set_editor_property(name, value)
+
+
+def lit_face(surface: str) -> float:
+    return next((v for k, v in LIT_FACES.items() if surface.replace("_", ":", 1).startswith(k) or surface.startswith(k)), 0.0)
 
 
 def is_sign(surface: str) -> bool:
@@ -244,6 +251,17 @@ def _master(name: str, cut: bool, two_sided: bool = True, flat=None, white: floa
             if not mel.connect_material_expressions(source, "", lamp, key):
                 raise RuntimeError(f"{name}: {key} did not connect")
         mel.connect_material_property(_to_the_eye(mat, lamp), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    else:
+        from live_city_setup import _to_the_eye
+        face = X(unreal.MaterialExpressionScalarParameter, -200, 700)
+        _set(face, "parameter_name", "LitFace")
+        _set(face, "default_value", 0.0)
+        shone = skins.custom(mat, "return Colour * (Face * Night);", ["Colour", "Face", "Night"], returns="3", at=(0, 600),
+                             description="Kerbside poster, lit after dark")
+        for key, source in (("Colour", skin), ("Face", face), ("Night", night_input(mat, -200, 800))):
+            if not mel.connect_material_expressions(source, "", shone, key):
+                raise RuntimeError(f"{name}: {key} did not connect")
+        mel.connect_material_property(_to_the_eye(mat, shone), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     if cut:
         alpha = X(unreal.MaterialExpressionMultiply, -600, 160)
         mel.connect_material_expressions(vertex, "A", alpha, "A")
@@ -310,9 +328,11 @@ class Surfaces:
         made = self.skins.get(skin) if skin else None
         return made if made and made["colour"] in self.photos and made["relief"] in self.reliefs else None
 
-    def look(self, material, sign: bool = False, skin: str | None = None, indoors: bool = False):
+    def look(self, material, sign: bool = False, skin: str | None = None, indoors: bool = False, lit: float = 0.0):
         from ground_setup import picture_of
         picture = picture_of(material)
+        lit = lit if picture else 0.0
+        sign = sign or lit > 0
         vectors = _values(material, "vector_parameter_values")
         scalars = _values(material, "scalar_parameter_values")
         t = vectors.get(pick(list(vectors), TINT_NAMES)) if vectors else None
@@ -324,7 +344,7 @@ class Surfaces:
         master = self.sign if sign else self.cut if cut else self.solid
         made = None if sign else self.skin(skin)
         name = look_key(master.get_name(), picture.get_path_name() if picture else None, tint, rough, metal,
-                        (repr(sorted(made.items())) if made else "") + ("|indoors" if indoors else "") or None)
+                        (repr(sorted(made.items())) if made else "") + ("|indoors" if indoors else "") + (f"|lit{lit}" if lit else "") or None)
         if name in self.looks:
             return self.looks[name], cut
         mi = _load(f"{FOLDER}/Looks/{name}")
@@ -338,6 +358,8 @@ class Surfaces:
             mel.set_material_instance_vector_parameter_value(mi, "Tint", unreal.LinearColor(*tint, 1.0))
             mel.set_material_instance_scalar_parameter_value(mi, "Roughness", rough)
             mel.set_material_instance_scalar_parameter_value(mi, "Metallic", metal)
+            if lit:
+                mel.set_material_instance_scalar_parameter_value(mi, "LitFace", lit)
             if indoors and not sign:
                 mel.set_material_instance_scalar_parameter_value(mi, "Indoors", 1.0)
             if made:
@@ -359,7 +381,7 @@ class Surfaces:
                 self.counts["kept"] += 1
                 continue
             skin = skins.split(slots[i])[1] if slots else None
-            mi, cut = self.look(material, sign=is_sign(surface), skin=skin, indoors=indoors)
+            mi, cut = self.look(material, sign=is_sign(surface), skin=skin, indoors=indoors, lit=lit_face(surface))
             self.counts["skinned"] += int(self.skin(skin) is not None)
             component.set_material(i, mi)
             self.counts["cut"] += int(cut)
