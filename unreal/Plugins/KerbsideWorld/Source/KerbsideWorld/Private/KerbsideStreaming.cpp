@@ -56,7 +56,8 @@ bool UKerbsideStreamingLibrary::SetUpCity(UWorld* World, int32 CellCm, int32 Ran
     if (TObjectPtr<UNavigationSystemConfig>* Navigation = Setting<TObjectPtr<UNavigationSystemConfig>>(Settings, TEXT("NavigationSystemConfig")))
     {
         Settings->Modify();
-        *Navigation = nullptr;
+        // (With none at all, the engine gives the map its own again as it is read: its own "none".)
+        *Navigation = NewObject<UNullNavSysConfig>(Settings, NAME_None, RF_Transactional);
     }
     World->MarkPackageDirty();
     return true;
@@ -76,7 +77,7 @@ FString UKerbsideStreamingLibrary::DescribeCity(UWorld* World)
     for (const FRuntimePartitionHLODSetup& Setup : City.HLODSetups) (Setup.bIsSpatiallyLoaded ? Other : Always) += Setup.HLODLayers.Num();
     return FString::Printf(TEXT("cell %u range %d far %d other %d default %d navigation %d"), Cell ? *Cell : 0u,
         City.MainLayer ? City.MainLayer->LoadingRange : 0, Always, Other, World->GetWorldPartition()->GetDefaultHLODLayer() ? 1 : 0,
-        World->GetWorldSettings()->GetNavigationSystemConfig() ? 1 : 0);
+        World->GetWorldSettings()->IsNavigationSystemEnabled() ? 1 : 0);
 #else
     return FString();
 #endif
