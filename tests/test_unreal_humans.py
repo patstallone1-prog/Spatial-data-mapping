@@ -210,7 +210,7 @@ def test_everyone_has_outfits_that_can_be_cut():
         else:
             assert o["skirt"][2] in ("pleat", "skirt") and o["of"].startswith("female")
         assert bool(o.get("open")) == ("under" in o)
-        assert len(o["ways"]) >= 3 and all(len(w) == (3 if "under" in o else 2) for w in o["ways"])
+        assert len(o["ways"]) >= (1 if "base" in o else 3) and all(len(w) == (3 if "under" in o else 2) for w in o["ways"])
         # (Light enough to have folds, dark enough to have been worn.)
         for w in o["ways"]:
             for colour in w:
@@ -271,3 +271,36 @@ def test_people_hold_their_heads_up():
 def test_a_call_is_held_to_the_ear():
     code = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideLiveCity.cpp").read_text()
     assert "HoldPhone(A.Slot, A.Act == Calling" in code and "HoldPhone(Slot, false)" in code
+
+
+def test_a_sleeve_begins_inside_the_garment_and_uniforms_are_uniforms():
+    text = TAILOR.read_text()
+    assert "marks = np.r_[-0.068, -0.035" in text, "ending level with the shoulder, one looked into the armhole"
+    book = json.loads(WARDROBE.read_text())["outfits"]
+    for who in ("female_police_01", "male_police_01", "female_paramedic_01", "male_paramedic_01"):
+        (only,) = [o for o in book if o["of"] == who]
+        assert only["top"][2] == "collar" and only["legs"][0] == "straight" and len(only["ways"]) == 1
+
+
+def test_people_stand_with_their_feet_under_them():
+    sys.path.insert(0, str(ROOT / "tools/people"))
+    import numpy as np
+    import wear_human as w
+    names = ["Hips", *(s + n for s in ("Left", "Right") for n in ("UpLeg", "Leg", "Foot", "Arm", "ForeArm", "Hand"))]
+    number, spots = {n: k for k, n in enumerate(names)}, {"Hips": (0, 1.0, 0)}
+    for side, x in (("Left", 1), ("Right", -1)):
+        spots |= {side + "UpLeg": (x * 0.09, 0.95, 0), side + "Leg": (x * 0.17, 0.5, 0), side + "Foot": (x * 0.25, 0.08, 0),
+                  side + "Arm": (x * 0.18, 1.4, 0), side + "ForeArm": (x * 0.32, 1.15, 0), side + "Hand": (x * 0.34, 0.9, 0)}
+    rest = [np.eye(4) for _ in names]
+    world = np.tile(np.eye(4), (3, len(names), 1, 1))
+    for n, k in number.items():
+        rest[k][:3, 3] = spots[n]
+        world[:, k, :3, 3] = spots[n]
+    eased = w.at_ease(world, rest, number, "easy", "Idle")
+    for side, x in (("Left", 1), ("Right", -1)):
+        leg = eased[number[side + "UpLeg"]][0] @ (np.array(spots[side + "Foot"]) - spots[side + "UpLeg"])
+        assert abs(np.degrees(np.arctan2(x * leg[0], -leg[1])) - w.STANCE["easy"]) < 0.1, "each leg leans as the posture has it"
+        assert np.allclose(eased[number[side + "Foot"]][0], np.eye(3)), "the foot stays flat"
+        arm = eased[number[side + "Arm"]][0] @ (np.array(spots[side + "ForeArm"]) - spots[side + "Arm"])
+        assert abs(np.degrees(np.arctan2(x * arm[0], -arm[1])) - w.ARMS_OUT) < 0.1
+    assert not any(number[s + n] in w.at_ease(world, rest, number, "easy", "Walk") for s in ("Left", "Right") for n in ("UpLeg", "Leg")), "a stride is left alone"

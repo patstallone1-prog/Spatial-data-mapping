@@ -249,7 +249,8 @@ def sleeve(c: Cloth, b: Body, side: str, sign: int, q: dict, cloth: str, flag: i
     length = [np.linalg.norm(e - s), np.linalg.norm(h - e)]
     whole = sum(length)
     stop = q["sleeve"] * whole
-    marks = np.r_[-0.035, 0.0, np.linspace(0.05, stop, max(4, int(stop / 0.052)))]
+    # (It begins inside the body of the garment, drawn in: ending level with it, one looked into the armhole.)
+    marks = np.r_[-0.068, -0.035, 0.0, np.linspace(0.05, stop, max(4, int(stop / 0.052)))]
     n = ARM_ROUND
     rings, last = [], None
     for m in marks:
@@ -266,6 +267,8 @@ def sleeve(c: Cloth, b: Body, side: str, sign: int, q: dict, cloth: str, flag: i
         cap = np.interp(m, [-0.035, 0.0, 0.05, 0.12, 0.25], [0.044, 0.053, 0.060, 0.064, 0.072]) * (1.0 if b.wide else 0.93)
         cap = cap * (1 - 0.22 * np.clip(np.cos(np.arange(n) * 2 * np.pi / n), 0, 1) * np.clip(1 - m / 0.12, 0, 1))     # (its top lies along the shoulder)
         r = np.minimum(eased(bridged(r, 0.7), 1), cap) + q["arm"] * (1 - 0.45 * np.clip(m / whole, 0, 1)) + over * (0.3 if m < 0.05 else 0.8)
+        if m < -0.035:
+            r = r * 0.62
         if last is not None:
             r = np.maximum(r, last - (0.42 if m < 0.10 else 0.34 if cut != 'puffer' else 0.16) * (m - was))
         last, was = r, m
@@ -276,7 +279,7 @@ def sleeve(c: Cloth, b: Body, side: str, sign: int, q: dict, cloth: str, flag: i
     if cut in ("knit", "hoodie", "puffer", "jacket") and q["sleeve"] > 0.9:
         o = p[-1].mean(0)
         p[-1] = o + (p[-1] - o) * 0.80
-    along = marks - marks[0]
+    along = np.maximum(marks + 0.035, 0)
     whole += 0.035
     held = np.interp(marks, [-0.035, 0.0, 0.05, 0.10, 0.15], [1.0, 0.85, 0.45, 0.15, 0.0])
     edge = np.minimum(stop - marks, 0.2)[:, None] * np.ones((1, n))

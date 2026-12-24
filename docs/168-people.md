@@ -34,11 +34,11 @@ gives the person one of six ways of holding themselves (tall, easy, proud, loose
 face tips to the street and the hand is at the ear, with a phone in it (`HoldPhone`).
 
 **Outfits.** The 28 people keep their faces and change their clothes. `bases.json` makes each civilian once more plainly
-dressed; `tailor.py` cuts tops, coats, trousers and skirts to that body from `wardrobe.json`: 72 outfits, three a person,
-chosen for who they are, with 261 colourings. All of them share one picture of cloths (`fabrics.py`: denim, knit,
+dressed; `tailor.py` cuts tops, coats, trousers and skirts to that body from `wardrobe.json`: 76 outfits, three a person and one for each officer and paramedic,
+chosen for who they are, with 265 colourings. All of them share one picture of cloths (`fabrics.py`: denim, knit,
 flannel, wool, twill and so on), and the colours are given in the game (`FKerbsideWay`), so an outfit costs its
 shape, about a megabyte, and no pictures. Hair and skin vary a shade too. Who wears what is settled by the person
-and the day (`Chosen`): they change overnight. Police and paramedics keep their uniforms.
+and the day (`Chosen`): they change overnight..
 
 **Small hairs.** Lashes and brow hairs stand where Humanoit's own do, with a short growth at the hairline and some
 85 strands come loose: blades of three triangles, about 1,500 in all, gone in the first coarser cut.

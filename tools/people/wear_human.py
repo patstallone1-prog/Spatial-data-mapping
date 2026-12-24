@@ -42,8 +42,15 @@ UPRIGHT = {"Idle": (0, 0), "Walk": (3, -2), "TurnLeft": (0, 0), "TurnRight": (0,
            "Cuffed": (4, -10), "CuffedWalk": (5, -10), "StretcherCarry": (4, -4), "Sit": (None, -2), "Drive": (None, 0), "LeanWall": (None, 0), "Run": (None, 0)}
 
 
+#: The clips stood in, whose feet were half a metre apart; how far out each leg leans in a posture, and at most the
+#: upper arms (degrees: a sleeve and a hip have to fit between).
+ASTRIDE = {"Idle", "TurnLeft", "TurnRight", "Talk", "Call", "FoldArms", "Browse", "Interact", "Point", "Halt", "Radio", "HandsUp", "Cuffed", "StretcherCarry"}
+STANCE = {"tall": 1.5, "easy": 3.0, "proud": 4.5, "loose": 3.5, "keen": 2.0, "shy": 0.5}
+ARMS_OUT = 11.0
+
 #: The joints a posture needs.
 HELD = {"Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftShoulder", "RightShoulder", "LeftArm", "RightArm", "LeftForeArm", "RightForeArm"}
+EASED = {side + n for side in ("Left", "Right") for n in ("Arm", "ForeArm", "Hand", "UpLeg", "Leg", "Foot")}
 
 
 class Glb:
@@ -141,6 +148,36 @@ def upright(world: np.ndarray, rest: list[np.ndarray], number: dict[str, int], p
         hangs = float(np.clip(-(arm[:, 1] / np.linalg.norm(arm, axis=1)).mean() * 1.6, 0, 1))   # (a raised arm raises its shoulder)
         out[side + "Shoulder"] = about(ahead, sign * hangs * np.radians(level + shoulder - up)) @ about(across, bend) @ turns[side + "Shoulder"]
         out[side + "Arm"] = turns[side + "Arm"]
+    return {number[n]: v for n, v in out.items()}
+
+
+def at_ease(world: np.ndarray, rest: list[np.ndarray], number: dict[str, int], posture: str, clip: str) -> dict[int, np.ndarray]:
+    """Feet under the body and arms by its sides: the clips stood astride with the elbows out. One turn a limb for the
+    whole clip, out of the way sideways only, so that every movement in it stays; the feet stay as flat as they were."""
+    turns = {n: world[:, k, :3, :3] for n, k in number.items()}
+    first = {n: rest[k][:3, :3] for n, k in number.items()}
+    at = {n: world[:, k, :3, 3] for n, k in number.items()}
+    ahead = turns["Hips"] @ first["Hips"].T @ np.array([0, 0, 1.0])
+    ahead[:, 1] = 0
+    ahead /= np.linalg.norm(ahead, axis=1, keepdims=True)
+    across = np.cross([0, 1.0, 0], ahead)
+    out = {}
+    for side, sign in (("Left", 1), ("Right", -1)):
+        def slant(a: str, b: str) -> tuple[float, float]:   # (how far out a limb leans, and how much of it hangs)
+            d = at[side + b] - at[side + a]
+            d /= np.linalg.norm(d, axis=1, keepdims=True)
+            return float(np.degrees(np.arctan2(sign * (d * across).sum(1), -d[:, 1])).mean()), float(-d[:, 1].mean())
+        if clip in ASTRIDE:
+            leans, _ = slant("UpLeg", "Foot")
+            turn = about(ahead, -sign * np.radians(max(0.0, leans - STANCE[posture])))
+            for n in ("UpLeg", "Leg"):
+                out[side + n] = turn @ turns[side + n]
+            out[side + "Foot"] = turns[side + "Foot"]
+        leans, hangs = slant("Arm", "ForeArm")
+        if hangs > 0.85 and leans > ARMS_OUT:
+            turn = about(ahead, -sign * np.radians(leans - ARMS_OUT))
+            for n in ("Arm", "ForeArm", "Hand"):
+                out[side + n] = turn @ turns[side + n]
     return {number[n]: v for n, v in out.items()}
 
 
@@ -292,7 +329,7 @@ def capped(old: Glb, new: Glb, old_head: np.ndarray, new_head: np.ndarray):
 
 def badge(new: Glb, stands: dict[str, np.ndarray]):
     """A police shield on the left of the chest, facing out: (points, normals, uvs, triangles)."""
-    p = np.concatenate([new.read(q["attributes"]["POSITION"]) for m in new.j["meshes"] for q in m["primitives"] if new.j["materials"][q["material"]]["name"] == "human_cloth"]).astype(float)
+    p = np.concatenate([new.read(q["attributes"]["POSITION"]) for m in new.j["meshes"] for q in m["primitives"] if new.j["materials"][q["material"]]["name"] in ("human_cloth", "human_wear")]).astype(float)
     high = stands["LeftArm"][1] - 0.075
     near = p[(np.abs(p[:, 0] - 0.085) < 0.02) & (np.abs(p[:, 1] - high) < 0.03)]
     if not len(near):
@@ -450,6 +487,10 @@ def wear(outfit: Path, slim: Path, out: Path, posture: str = "easy", look: int =
                 now[:, k, :3, :3] = np.swapaxes(over_it, 1, 2) @ turns[k]
         if held_up:
             hold(held_up)
+            new_world = body(now)
+            eased = at_ease(new_world, rest, number, posture, clip["name"]) if EASED <= set(names) else {}
+            hold(eased)
+            held_up.update(eased)
             new_world = body(now)
         if clip["name"] == "Call":
             phone = at_the_ear(new_world, rest, number)

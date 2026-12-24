@@ -71,5 +71,9 @@
   {"name": "male_11_4", "of": "male_11", "top": ["jacket", "denim", "collar"], "under": ["hoodie", "fleece", "hood"], "open": 0.45, "legs": ["slim", "darkjeans"], "ways": [["#5a6f86", "#26282e", "#8d9298"], ["#3a3c42", "#33425a", "#7a3a38"], ["#8c7650", "#2a2c32", "#d6cebc"]]},
   {"name": "male_12_2", "of": "male_12", "top": ["jacket", "wool", "band"], "under": ["tee", "tee"], "open": 0.32, "legs": ["straight", "chino"], "ways": [["#54452f", "#7a6c50", "#e0d8c6"], ["#2f3a4a", "#4a4c52", "#c98a4a"], ["#5f6a5a", "#3a3a3f", "#26262b"]]},
   {"name": "male_12_3", "of": "male_12", "top": ["shirt", "oxford", "collar"], "legs": ["straight", "slacks"], "ways": [["#f0ece2", "#33363e"], ["#86a0b8", "#4f483d"], ["#d9b9a0", "#3a4254"], ["#56616b", "#8d8572"]]},
-  {"name": "male_12_4", "of": "male_12", "top": ["knit", "knit", "rib"], "legs": ["straight", "jeans"], "ways": [["#a5834f", "#33435c"], ["#3b5348", "#5c728c"], ["#8a8d90", "#2b3444"]]}
+  {"name": "male_12_4", "of": "male_12", "top": ["knit", "knit", "rib"], "legs": ["straight", "jeans"], "ways": [["#a5834f", "#33435c"], ["#3b5348", "#5c728c"], ["#8a8d90", "#2b3444"]]},
+  {"name": "female_police_01_2", "of": "female_police_01", "base": "female_police_01", "top": ["shirt", "oxford", "collar"], "legs": ["straight", "slacks"], "ways": [["#1b2437", "#151a26"]]},
+  {"name": "female_paramedic_01_2", "of": "female_paramedic_01", "base": "female_paramedic_01", "top": ["rolled", "oxford", "collar"], "legs": ["straight", "chino"], "ways": [["#24506b", "#1a2434"]]},
+  {"name": "male_police_01_2", "of": "male_police_01", "base": "male_police_01", "top": ["shirt", "oxford", "collar"], "legs": ["straight", "slacks"], "ways": [["#1b2437", "#151a26"]]},
+  {"name": "male_paramedic_01_2", "of": "male_paramedic_01", "base": "male_paramedic_01", "top": ["shirt", "oxford", "collar"], "legs": ["straight", "chino"], "ways": [["#24506b", "#1a2434"]]}
 ]}
