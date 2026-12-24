@@ -209,6 +209,9 @@ def solar(frame: Frame, h: dict, s: dict, photos: dict) -> list[dict]:
         box = surface.box_of(part, frame)
         if box["fills"] < 0.6 or box["size"][1] < 0.9:
             continue
+        host = next((f for f in s["body"] if f["label"] == np.bincount(s["owner"][part]).argmax()), None)
+        if host and host["pitch_deg"] > 12 and (box["area_m2"] < 5 or lit_in[part].mean() < 1.5):
+            continue   # on a slope a chimney's shadow looks alike
         over = float(np.median(s["above"][part]))
         own = next((f["pitch_deg"] for f in s["planes"] if (s["labels"][part] == f["label"]).mean() > 0.5), 0.0)
         stands = 0.04 < over < 1.4 or own > 4
@@ -218,6 +221,21 @@ def solar(frame: Frame, h: dict, s: dict, photos: dict) -> list[dict]:
         out.append({**box, "mask": part, "ring": surface.outline_of(part, frame), "height_m": round(over, 2),
                     "confidence": round(0.35 + 0.2 * both + (0.2 if stands else 0) + 0.15 * (box["fills"] > 0.75), 2)})
     return out
+
+
+def _on_parapet(line: dict, walls: list, ring: np.ndarray) -> bool:
+    """A rail line that only follows a side already measured as a parapet says nothing new."""
+    mid = (np.array(line["from"]) + np.array(line["to"])) / 2
+    way = np.array(line["to"]) - np.array(line["from"])
+    for w in walls:
+        if w.get("share", 0) < 0.4:
+            continue
+        a, b = ring[w["side"]], ring[(w["side"] + 1) % len(ring)]
+        side = (b - a) / max(float(np.hypot(*(b - a))), 1e-6)
+        off = mid - a
+        if abs(off[0] * side[1] - off[1] * side[0]) < 1.1 and abs(way @ side) > 0.9 * float(np.hypot(*way)):
+            return True
+    return False
 
 
 def _shade_like(lab, other=None) -> bool:
@@ -282,6 +300,7 @@ def measure(store: Store, building: dict, rows: list[dict], me: dict, vocabulary
     walls = surface.parapets(frame, ring, s)
     things = surface.small_things(frame, h, s)
     rail_at, rail_lines = surface.rails(frame, h, s)
+    rail_lines = [r for r in rail_lines if not _on_parapet(r, walls, ring)]
     numbers = surface.describe(frame, h, s, ring, walls, things)
     shape = fit.fit_shape(vocabulary, numbers)
     explained = float(np.isin(s["labels"], [f["label"] for f in s["planes"]]).sum() / max(int(s["work"].sum()), 1))
@@ -322,7 +341,8 @@ def measure(store: Store, building: dict, rows: list[dict], me: dict, vocabulary
             material = colour.fit_material(vocabulary["materials"], entry["colour"]["lab"], part["pitch_deg"], seen[best]["grain"], strength)
             entry["material"] = {**material, "how": "inferred", "source": best, "grain": seen[best]["grain"],
                                  "confidence": 0.1 if shaded else round(0.75 * material["score"] * (0.55 + 0.45 * min(material["family_margin"] / 0.25, 1)), 2)}
-            for n, c in enumerate(found[1:], 2):
+            # On slopes the two sides differ by their light alone, so patches are only read on flat parts.
+            for n, c in enumerate(found[1:] if part["pitch_deg"] < surface.FLAT_DEG else [], 2):
                 for piece in surface.components(cv2.morphologyEx((image == n).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0,
                                                 int(2.0 / CELL**2)):
                     gap = colour.delta_e(c["lab"], found[0]["lab"])
@@ -383,6 +403,12 @@ def measure(store: Store, building: dict, rows: list[dict], me: dict, vocabulary
         add("planter", g, "measured", g["confidence"], "+".join(photos), ring=homes(g["ring"]))
     if s["leafy"].sum() * CELL**2 > 2:
         for part in surface.components(s["leafy"], int(2 / CELL**2)):
+            green = max((float(np.median(p["ndvi"][part])) for p in photos.values()), default=1.0)
+            if green < 0.12:   # the laser goes through it but it is not green: glasshouse, trellis, furniture
+                box = surface.box_of(part, frame)
+                if box["area_m2"] >= 3 and box["fills"] > 0.7 and box["size"][1] > 1.2 and surface.polygon_erode(s["outline"], 0.6)[part].mean() > 0.7:
+                    add("raised_box", box, "measured", 0.4, LIDAR, ring=homes(surface.outline_of(part, frame)), see_through=True)
+                continue
             add("tree_over", surface.box_of(part, frame), "measured", 0.7, LIDAR, ring=homes(surface.outline_of(part, frame)))
     for w in walls:
         if w.get("share", 0) >= 0.4:
@@ -482,7 +508,7 @@ def _terraces(frame: Frame, s: dict, things: list, rail_at: np.ndarray, walls: l
         if busy < 0.08 and not fenced and not wall:
             continue
         box = surface.box_of(at, frame)
-        if any(np.hypot(d["at"][0] - box["at"][0], d["at"][1] - box["at"][1]) < 2 for d in decks):
+        if any(np.hypot(d["at"][0] - box["at"][0], d["at"][1] - box["at"][1]) < max(2, 0.5 * max(box["size"])) for d in decks):
             continue
         out.append({**box, "ring": surface.outline_of(_whole(at), frame, 0.4), "confidence": round(0.35 + 0.15 * (busy >= 0.08) + 0.15 * fenced + 0.1 * wall, 2)})
     return out

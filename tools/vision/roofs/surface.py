@@ -512,6 +512,10 @@ def small_things(frame: Frame, h: dict, s: dict) -> list[dict]:
         out.append({"kind": "platform" if big else "raised_box", **box, "ring": outline_of(part, frame, 0.25),
                     "height_m": round(float(np.percentile(over, 85)), 2), "flatness_m": 0.1, "tilt_deg": round(f["pitch_deg"], 1),
                     "confidence": 0.7, "mask": part})
+    near_break = cv2.dilate(s["breaks"].astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    near_edge = ~polygon_erode(s["outline"], EDGE_M + 0.25)
+    near_room = cv2.dilate(s["rooms_at"].astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    level = 0.0
     # The edge band holds the parapet; only what stands clearly over it is a thing.
     if edge.any():
         rim = s["above"][edge]
@@ -526,10 +530,18 @@ def small_things(frame: Frame, h: dict, s: dict) -> list[dict]:
             continue
         box = box_of(part, frame)
         narrow = min(box["size"])
-        if s["breaks"][part].mean() > (0.25 if area < 3 else 0.5) and (tall < 1.6 or narrow <= 1.0):
+        # Walls between levels and parapets round the outline break up into crumbs and strips. Only a compact
+        # body that clearly tops the wall it stands at is taken for a thing there.
+        compact = narrow >= 0.75 and box["fills"] > 0.6 and max(box["size"]) < 3 * narrow and px >= 8
+        if near_break[part].mean() > 0.3 and not (compact and s["breaks"][part].mean() < 0.35):
             continue
-        # a strip or crumb of the wall itself, or of the neighbour's, along the outline
-        if edge[part].mean() > 0.6 and narrow <= 0.5:
+        if near_edge[part].mean() > 0.5 and not (compact and tall > level + 0.7):
+            continue
+        if near_room[part].mean() > 0.4 and not compact:   # the wall of the room beside it
+            continue
+        if narrow <= 0.25 and max(box["size"]) >= 0.75 and tall < 0.5:
+            continue
+        if min(box["size"]) <= 0.6 and max(box["size"]) > 1.2 and (near_edge | near_break)[part].mean() > 0.35:
             continue
         owner = np.bincount(s["owner"][part]).argmax()
         host = next((f for f in s["body"] if f["label"] == owner), None)
@@ -549,6 +561,8 @@ def small_things(frame: Frame, h: dict, s: dict) -> list[dict]:
             kind, sure = "platform", 0.65
         elif area > 2.0 and tall >= 0.55:
             kind, sure = "machinery", 0.5
+        if px <= 2 or near_edge[part].mean() > 0.5:   # one or two cells, or hard by a wall: may be nothing
+            sure = min(sure, 0.35)
         if kind == "duct":
             kind = "raised_box"
         out.append({"kind": kind, **box, "ring": outline_of(part, frame, 0.25) if area > 0.5 else None,
@@ -566,6 +580,7 @@ def rails(frame: Frame, h: dict, s: dict) -> tuple[np.ndarray, list[dict]]:
     """Railings: thin lines of returns 0.7 to 1.5 m over the roof with the roof still seen beneath."""
     see_through = s["work"] & (s["peak"] > 0.65) & (s["peak"] < 1.7) & (h["top"] - h["low"] > 0.45) & (h["multi"] < 0.95)
     # Along the outline a parapet's broken cells look the same, so that band says nothing about railings.
+    see_through &= ~(cv2.dilate(s["breaks"].astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)
     see_through &= (s["above"] < 0.4) & polygon_erode(s["outline"], 0.6) & ~s["breaks"] & ~(cv2.dilate(s["rooms_at"].astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)
     solid = cv2.morphologyEx(see_through.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
     # The rim of a solid thing also stands over the roof: it is that thing's edge, not a railing.
