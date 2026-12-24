@@ -227,6 +227,19 @@ that many seconds in, so `-KerbsideTour` can walk into a house.
   cm higher (`LIFTS_CM`, tools/unreal/ground_setup.py), which is all that was measured. People and cars stand on what
   is drawn, so they go up with it.
 
+## Lamps by night, 24 December
+
+No car had headlamps: the models' lamps sit behind covers that were made black glass. The covers are lamps now
+(`car_lenses.mjs`: a pane at least half of which lies where covers are, so not the foot of a van's windscreen), a car
+with none is given the page's (`car_lamps.mjs`), and a pictured model's `lamp` part takes the lit material too. Seen by
+night on the civic, sonata, van, small car and Jeep. The cars were first imported again from copies unpacked before any
+of this: `live_city_setup.unpacked` now refuses a copy older than its model or its tools.
+
+**The patrol car that never came.** Sent for you on foot, it looked for its way anew every 2.5 s, from the corner
+nearest it, and stood on that corner again each time; on a long block it "lost" you where you stood. It joins the new
+way from where it is, and one pulled up at a corner is pointed to you if you are still where it happened
+(docs/city/police.mjs, so the page's too; `tests/city_police_arrives.test.mjs`).
+
 ## Freezes, 24 December
 
 A walk of four minutes through the finished city, from the editor (`-game`, a trace on): 33.6 frames a second, 59 of
