@@ -275,7 +275,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     process.exit(0);
   }
   followParent(Number(asked("--parent")));
-  start({ port: Number(process.argv[2] || env.KERBSIDE_LIVE_PORT || DEFAULT_PORT), host: env.KERBSIDE_LIVE_HOST || "127.0.0.1",
+  // (For pictures: the city so many minutes on, its people, lamps and lights with it. Never for playing: the
+  // day is everybody's.)
+  const ahead = Number(env.KERBSIDE_LIVE_AHEAD_MIN) || 0;
+  start({ ...(ahead ? { now: () => Date.now() + ahead * 60000 } : {}), port: Number(process.argv[2] || env.KERBSIDE_LIVE_PORT || DEFAULT_PORT), host: env.KERBSIDE_LIVE_HOST || "127.0.0.1",
     state: env.KERBSIDE_LIVE_STATE || DEFAULT_STATE, cachePath: env.KERBSIDE_LIVE_CACHE || DEFAULT_CACHE, economy: env.KERBSIDE_LIVE_ECONOMY !== "off",
     area });
 }
