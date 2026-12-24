@@ -989,10 +989,12 @@ const treeSquareStats = { squared: 0, unsquared: 0, slid: 0, asSurveyed: 0, squa
 //: drawn) is in the row of its side of its block; the row's distance from the kerb and its opening
 //: are one (sf-tree-placement.mjs lineUp), each measured from the kerb abreast of the tree, so the
 //: line bends with the street. What each leaves of the walk is kept for kerbsideTreeLines().
-const TREE_LINE = { reach_m: 3.4, look_m: 9, step_m: 0.1 };
+//: A tree further in than ``reach_m``, to ``far_m``, is the row's too when nothing but walk lies between it
+//: and the kerb, the row has trees by the kerb, and none of those is within ``apart_m`` of it (a second row).
+const TREE_LINE = { reach_m: 3.4, far_m: 5.2, apart_m: 3.2, row_m: 60, look_m: 9, step_m: 0.1 };
 const treeLines = [];
 function lineUpKerbTrees(trees, api, { walkable, poleNear, squares, skip }) {
-  const row = [];
+  const row = [], far = [];
   for (const tree of trees) {
     if (skip(tree)) continue;
     const [x, y] = xy(tree.p[0], tree.p[1]), z = -y, seg = nearestCarriagewaySegment(x, z);
@@ -1006,7 +1008,7 @@ function lineUpKerbTrees(trees, api, { walkable, poleNear, squares, skip }) {
     const side = Math.sign((x - fx) * -ez + (z - fz) * ex) || 1, nx = -ez / L * side, nz = ex / L * side;
     if ((x - fx) * nx + (z - fz) * nz < off * 0.9) continue;
     const half = carriagewayHalfAt(seg, x, z), d = off - half;
-    if (!(d > 0) || d > TREE_LINE.reach_m) continue;
+    if (!(d > 0) || d > TREE_LINE.far_m) continue;
     const plot = treePlotCorners.get(tree);
     let w = NaN, l = NaN;
     if (plot) {
@@ -1014,10 +1016,22 @@ function lineUpKerbTrees(trees, api, { walkable, poleNear, squares, skip }) {
       w = Math.max(...vs) - Math.min(...vs); l = Math.max(...us) - Math.min(...us);
     }
     const way = seg[6];
-    row.push({ tree, x, z, nx, nz, ux: ex / L, uz: ez / L, kx: fx + nx * half, kz: fz + nz * half, d, w, l, plot, street: way?.name || way?.tags?.name || way?.id || way?.osm_id || "?" });
+    (d > TREE_LINE.reach_m ? far : row).push({ tree, x, z, nx, nz, ux: ex / L, uz: ez / L, kx: fx + nx * half, kz: fz + nz * half, d, w, l, plot, street: way?.name || way?.tags?.name || way?.id || way?.osm_id || "?" });
   }
   const junctionBetween = (a, b) => { for (let k = 1; k < 8; k += 1) { const f = k / 8, x = a.kx + (b.kx - a.kx) * f + a.nx * 0.6, z = a.kz + (b.kz - a.kz) * f + a.nz * 0.6; if (insideJunctionBox(x, z) || insideCarriageway(x, z, 0.3)) return true; } return false; };
   const open = (x, z) => pavementSurfaceAt(x, z) !== null && !buildingAt(x, z) && !insideCarriageway(x, z, 0);
+  // (Asked of the trees by the kerb alone, before any further one joins them.)
+  const joining = far.filter((r) => {
+    let beside = Infinity, along = Infinity;
+    for (const q of row) if (q.street === r.street && q.nx * r.nx + q.nz * r.nz > 0.8) { const s = Math.abs((q.kx - r.kx) * r.ux + (q.kz - r.kz) * r.uz), v = Math.abs((q.kx - r.kx) * r.nx + (q.kz - r.kz) * r.nz); if (v < 6) { beside = Math.min(beside, s); along = Math.min(along, Math.hypot(s, v)); } }
+    if (beside < TREE_LINE.apart_m || along > TREE_LINE.row_m) return false;
+    // (The tree stands in its own opening, which is no walk: looked at to its near edge.)
+    for (let v = 0.4; v < r.d - 1; v += 0.3) if (!open(r.kx + r.nx * v, r.kz + r.nz * v)) return false;
+    return true;
+  });
+  const kept = [];
+  for (const r of joining.sort((a, b) => a.d - b.d)) if (!kept.some((q) => q.street === r.street && Math.hypot(q.kx - r.kx, q.kz - r.kz) < TREE_LINE.apart_m)) kept.push(r);
+  row.push(...kept);
   const roomAt = (r, l) => {
     // How far from the kerb the walk runs on, abreast of the opening's middle and both its ends.
     let least = Infinity;
@@ -1029,7 +1043,7 @@ function lineUpKerbTrees(trees, api, { walkable, poleNear, squares, skip }) {
     }
     return least === Infinity ? NaN : least;
   };
-  const stats = { rows: 0, trees: 0, moved: 0, moved_most_m: 0, off_line: 0 };
+  const stats = { rows: 0, trees: 0, moved: 0, moved_most_m: 0, off_line: 0, joined: kept.length, further_in: far.length };
   for (const list of api.blockSides(row, junctionBetween)) {
     const mine = list.map((i) => row[i]);
     for (const r of mine) r.room = roomAt(r, Number.isFinite(r.l) ? r.l : 1.2);
