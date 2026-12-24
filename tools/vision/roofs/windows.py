@@ -16,6 +16,7 @@ import numpy as np
 CELL = 0.25
 NODATA = -32768
 MARGIN_M = 7.0
+FLIGHTS = ("noaa-2022", "noaa-2025")
 
 
 class Frame:
@@ -93,6 +94,9 @@ class Store:
     def refresh(self) -> None:
         index = self.work / "rasters" / "index.json"
         self.lidar = json.loads(index.read_text()) if index.exists() else {}
+        plan, have = self.work / "photos" / "plan.json", self.work / "photos" / "index.json"
+        self.blocks = {k: b["box"] for k, b in json.loads(plan.read_text()).items()} if plan.exists() else {}
+        self.photos = json.loads(have.read_text()) if have.exists() else {}
         self.wanted = {t[0].rsplit("_", 1)[1][:-4]: t[2] for t in json.loads((self.work / "laz.json").read_text())}
 
     def ready(self, building: dict) -> bool:
@@ -100,14 +104,15 @@ class Store:
         pad_x, pad_y = 0.00035, 0.00028
         near = [k for k, b in self.wanted.items() if b["minX"] - pad_x <= lon <= b["maxX"] + pad_x
                 and b["minY"] - pad_y <= lat <= b["maxY"] + pad_y]
-        return bool(near) and all(k in self.lidar for k in near) and all(
-            p.exists() for flight in ("noaa-2022", "noaa-2025") for p, _ in self._squares(flight, Frame(
-                building["utm"], (building.get("front") or {}).get("bearing")).bounds()))
+        frame = Frame(building["utm"], (building.get("front") or {}).get("bearing"))
+        return bool(near) and all(k in self.lidar for k in near) and bool(self.blocks) and all(
+            name in self.photos for flight in FLIGHTS for name, _ in self._squares(flight, frame.bounds()))
 
     def _squares(self, flight: str, bounds):
-        for i in range(int(bounds[0] // 250), int((bounds[2] - 0.01) // 250) + 1):
-            for j in range(int(bounds[1] // 250), int((bounds[3] - 0.01) // 250) + 1):
-                yield self.work / "photos" / flight / f"{i * 250}_{j * 250}.tif", (i * 250, j * 250, i * 250 + 250, j * 250 + 250)
+        """The photograph blocks that touch ``bounds``: name and ground box."""
+        for name, box in self.blocks.items():
+            if name.startswith(flight) and box[0] < bounds[2] and box[2] > bounds[0] and box[1] < bounds[3] and box[3] > bounds[1]:
+                yield name, box
 
     def heights(self, frame: Frame) -> dict | None:
         import cv2
@@ -162,10 +167,10 @@ class Store:
 
         bounds = frame.bounds(extra=1.0 + math.hypot(*shift))
         whole = None
-        for path, box in self._squares(flight, bounds):
-            if not path.exists():
+        for name, box in self._squares(flight, bounds):
+            if name not in self.photos:
                 continue
-            part = _read(path, bounds, box, 5, 0)
+            part = _read(self.work / "photos" / f"{name}.tif", bounds, box, 5, 0)
             if part is None:
                 continue
             whole = part if whole is None else np.where(part[4] > 0, part, whole)

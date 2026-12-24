@@ -112,7 +112,7 @@ def lean(rgb: np.ndarray, z: np.ndarray, outline: np.ndarray, expected=None) -> 
 
 # ---- shade -----------------------------------------------------------------------------------------
 def shadow(z: np.ndarray, azimuth: float, elevation: float, reach_m: float = 30.0) -> np.ndarray:
-    """Cells the sun does not reach. ``azimuth``: where the sun is, degrees anticlockwest from the frame's +x."""
+    """Cells the sun does not reach. ``azimuth``: where the sun is, degrees anticlockwise from the frame's +x."""
     dx, dy = math.cos(math.radians(azimuth)), -math.sin(math.radians(azimuth))
     rise = math.tan(math.radians(elevation)) * CELL
     limit = np.full(z.shape, -np.inf, np.float32)
@@ -128,22 +128,48 @@ def shadow(z: np.ndarray, azimuth: float, elevation: float, reach_m: float = 30.
     return limit > z + 0.15
 
 
-def find_sun(light: np.ndarray, z: np.ndarray, area: np.ndarray, azimuths, elevations) -> tuple[float, float, float]:
-    """The sun position whose shadows on the measured surface best part dark cells from light ones."""
-    small = area.copy()
-    v = light[small].astype(np.float32)
+def sun_at(day: int, hour: float, lat: float = 37.797, lon: float = -122.43) -> tuple[float, float]:
+    """Compass azimuth and elevation of the sun on day ``day`` of the year at ``hour`` UTC (to about half a degree)."""
+    g = 2 * math.pi / 365 * (day - 1 + (hour - 12) / 24)
+    late = 229.18 * (0.000075 + 0.001868 * math.cos(g) - 0.032077 * math.sin(g) - 0.014615 * math.cos(2 * g)
+                     - 0.040849 * math.sin(2 * g))
+    dec = (0.006918 - 0.399912 * math.cos(g) + 0.070257 * math.sin(g) - 0.006758 * math.cos(2 * g)
+           + 0.000907 * math.sin(2 * g) - 0.002697 * math.cos(3 * g) + 0.00148 * math.sin(3 * g))
+    turn = math.radians((hour * 60 + late + 4 * lon) / 4 - 180)
+    phi = math.radians(lat)
+    up = math.asin(math.sin(phi) * math.sin(dec) + math.cos(phi) * math.cos(dec) * math.cos(turn))
+    az = math.atan2(math.sin(turn), math.cos(turn) * math.sin(phi) - math.tan(dec) * math.cos(phi)) + math.pi
+    return math.degrees(az) % 360, math.degrees(up)
+
+
+#: The middle day of each flight.
+DAY = {"noaa-2022": 218, "noaa-2025": 38}
+
+
+def find_sun(light: np.ndarray, z: np.ndarray, area: np.ndarray, day: int, bearing: float, hours=None) -> tuple[float, float]:
+    """The hour (UTC) whose shadows on the measured surface best part dark cells from light ones, and the
+    correlation. The flight's date is known, so the sun can only be on that day's path: one unknown."""
+    v = light[area].astype(np.float32)
     v = (v - v.mean()) / max(float(v.std()), 1e-3)
-    best = (0.0, 0.0, -1.0)
-    for az in azimuths:
-        for el in elevations:
-            dark = shadow(z, az, el)[small]
-            share = dark.mean()
-            if not 0.03 < share < 0.9:
-                continue
-            score = float((v[~dark].mean() - v[dark].mean()) * math.sqrt(share * (1 - share)))
-            if score > best[2]:
-                best = (float(az), float(el), score)
-    return best
+    best = (0.0, -1.0)
+    for hour in hours if hours is not None else np.arange(16.0, 25.6, 0.33):
+        azimuth, up = sun_at(day, float(hour))
+        if up < 15:
+            continue
+        dark = shadow(z, frame_angle(azimuth, bearing), up)[area]
+        share = float(dark.mean())
+        if not 0.02 < share < 0.95:
+            continue
+        score = float((v[~dark].mean() - v[dark].mean()) * math.sqrt(share * (1 - share)))
+        if score > best[1]:
+            best = (round(float(hour), 2), score)
+    return best[0], round(best[1], 3)
+
+
+def frame_angle(azimuth: float, bearing: float) -> float:
+    """A compass direction as an angle anticlockwise from +x in the frame of a building whose street side
+    faces ``bearing`` (there -y points along ``bearing``)."""
+    return (270 - (azimuth - bearing)) % 360
 
 
 def lit_cells(lab: np.ndarray, area: np.ndarray, dark: np.ndarray | None) -> np.ndarray:

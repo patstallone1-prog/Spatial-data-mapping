@@ -12,7 +12,8 @@ disk nor 500 MB in memory. A finished tile is never done again.
 Bands: 1 top (highest return), 2 middle (median), 3 low (lowest), 4 returns in the cell x 100 + share of
 them that were one of several from one pulse (leaves, edges) in percent, 5 mean strength of the returns
 (1064 nm). Beside each: ``<tile>.ground.npz``, the ground on a 1 m grid. Only cells within ``REACH_M`` of
-a footprint are kept.
+a footprint are kept. ``<tile>.top.npz`` holds the highest return and the share of multiple returns over the
+whole tile at 0.5 m, for the wall job.
 """
 
 from __future__ import annotations
@@ -177,6 +178,8 @@ def make_tile(laz: Path, buildings: list[dict], out: Path) -> dict:
         cell = np.empty(total, np.int32)
         z_cm, strength, multi = np.empty(total, np.int32), np.empty(total, np.uint16), np.empty(total, np.uint8)
         ground = np.full((rows // 4) * (cols // 4), np.inf, np.float32)
+        coarse = (rows // 2) * (cols // 2)   # the whole tile at 0.5 m: skylines and street trees, for the wall job
+        high, seen, several = np.full(coarse, NODATA, np.int16), np.zeros(coarse, np.int32), np.zeros(coarse, np.int32)
         used = 0
         for chunk in reader.chunk_iterator(1_500_000):
             kind = np.asarray(chunk.classification)
@@ -187,6 +190,10 @@ def make_tile(laz: Path, buildings: list[dict], out: Path) -> dict:
             z = np.asarray(chunk.z)
             floor = inside & (kind == 2)
             np.minimum.at(ground, (r[floor] // 4) * (cols // 4) + c[floor] // 4, z[floor])
+            half = (r[inside] // 2) * (cols // 2) + c[inside] // 2
+            np.maximum.at(high, half, np.round(z[inside] * 100).astype(np.int16))
+            seen += np.bincount(half, minlength=coarse).astype(np.int32)
+            several += np.bincount(half[np.asarray(chunk.number_of_returns)[inside] > 1], minlength=coarse).astype(np.int32)
             inside[inside] = keep[r[inside], c[inside]]
             m = int(inside.sum())
             cell[used:used + m] = r[inside] * cols + c[inside]
@@ -218,6 +225,8 @@ def make_tile(laz: Path, buildings: list[dict], out: Path) -> dict:
     g = ground.reshape(rows // 4, cols // 4)
     np.savez_compressed(out.with_suffix(".ground.npz"), z=np.where(np.isfinite(g), np.round(g * 100), NODATA).astype(np.int16),
                         left=left, top=top)
+    np.savez_compressed(out.with_suffix(".top.npz"), top=high.reshape(rows // 2, cols // 2), left=left, top_edge=top, step=0.5,
+                        multi=(100 * several / np.maximum(seen, 1)).round().astype(np.uint8).reshape(rows // 2, cols // 2))
     os.replace(tmp, out)
     return {"points": int(total), "used": int(used), "map_error_m": float(worst), "strength_scale": scale,
             "bounds": [left, top - rows * CELL, left + cols * CELL, top]}
@@ -233,10 +242,11 @@ def main() -> int:
     buildings = json.loads(args.buildings.read_text())["buildings"]
     index_path = args.out / "index.json"
     index = json.loads(index_path.read_text()) if index_path.exists() else {}
-    for url, size, _box in json.loads(args.tiles.read_text()):
-        name = url.rsplit("_", 1)[1][:-4]
+    tiles = [(t[0].rsplit("_", 1)[1][:-4], t[0], t[1]) for t in json.loads(args.tiles.read_text())]
+    tiles.sort(key=lambda t: t[0] in index)   # a tile made before the skyline grid existed is done over last
+    for name, url, size in tiles:
         out = args.out / f"{name}.tif"
-        if name in index and out.exists():
+        if name in index and out.exists() and out.with_suffix(".top.npz").exists():
             continue
         started = time.time()
         laz = args.out / f"{name}.laz"
