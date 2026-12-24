@@ -59,7 +59,7 @@ def uat_command(engine: Path, project: Path, map_name: str, out: Path, cache: Pa
         raise ValueError("config is Development or Shipping")
     # (Quoted: the cooker splits this line at spaces, and an external drive's name has some. Without them
     # it found no cache at /Volumes/HP and made everything again on the internal disk.)
-    cooker = " ".join([f'-LocalDataCachePath="{cache}"', f'-ZenDataPath="{cache / 'Zen'}"', *COOK_LIGHTLY])
+    cooker = " ".join([f'-LocalDataCachePath="{cache}"', f'-ZenDataPath="{cache}/Zen"', *COOK_LIGHTLY])
     return [str(engine / "Engine/Build/BatchFiles/RunUAT.sh"), "BuildCookRun",
             f"-project={project}", "-noP4", "-platform=Mac", f"-clientconfig={config}", "-utf8output", "-unattended",
             "-build", "-cook", "-iterate", f"-map={map_path(map_name)}", "-stage", "-pak", "-iostore", "-archive",
