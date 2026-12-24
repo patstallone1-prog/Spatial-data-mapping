@@ -33,3 +33,14 @@ Unreal export take that run before the older ones, and before a home of the site
 
 `tools/interiors/arrangement_sheet.py` draws plans of sample rooms to look at, and counts them.
 Tests: `tests/test_room_arrangements.py`, `tests/test_refurnish.py`.
+
+## What the furnished rooms cost the page
+
+A house's furniture is some 170 models, and a model comes in as many meshes as it was drawn in: a
+rug's fringe is 47, a piano has one a key. With the kits in every house the eight houses kept
+drawn near the player took the page from 286 room meshes to 3,628, and from 13 frames a second to
+9. `docs/joined-model.mjs` joins a model's parts as it loads: those of one material, and all plain
+ones of a like finish with their colours kept in the corners. The same corner then draws at the
+speed it had before the kits. `tools/dev/mesh_census.js` (run through `kb_page.mjs --js`) lists
+what a frame draws, by layer, house and piece; compare two versions on the same steps.
+Test: `tests/joined_model.test.mjs`.
