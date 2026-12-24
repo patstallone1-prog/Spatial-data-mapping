@@ -41,6 +41,8 @@ const sky = (p, ray) => SKY.reduce((n, d) => n + (ray(p, d, 40) >= 40 ? 1 : 0), 
 //: The upright sheets of glass: [{ out, run, mid, w, h, area, free, tris }], metres.
 //: ``drawn``: their normals as drawn, right but for the back sheet of a pane drawn as a thin box.
 export function panesOf(glass, drawn, ray) {
+  // (For the sky, the panes themselves shut the building.)
+  const panes = looker([glass]), shut = (o, d, most) => Math.min(ray(o, d, most), panes(o, d, most));
   const n = glass.length / 9, own = Array.from({ length: n }, (_, i) => i), root = (i) => { while (own[i] !== i) i = own[i] = own[own[i]]; return i; }, by = new Map(), face = [];
   for (let t = 0; t < n; t += 1) {
     const c = [0, 3, 6].map((k) => [...glass.slice(t * 9 + k, t * 9 + k + 3)]), x = cross(sub(c[1], c[0]), sub(c[2], c[0])), area = Math.hypot(...x) / 2, nn = unit(x), s = Math.sign(nn[Math.abs(nn[0]) > 0.5 ? 0 : Math.abs(nn[2]) > 0.5 ? 2 : 1]) || 1;
@@ -62,7 +64,7 @@ export function panesOf(glass, drawn, ray) {
     const ahead = mid(spots.map((p) => ray(at(p, nn, 0.002), nn, 6))), back = mid(spots.map((p) => ray(at(p, nn, -0.002), nn.map((v) => -v), 6)));
     // (Out is the way it was drawn, unless the sky is plainly on the other side.)
     const c0 = place((u0 + u1) / 2, (v0 + v1) / 2), said = tris.reduce((a, t) => a + dot(nn, [drawn[t * 9], drawn[t * 9 + 1], drawn[t * 9 + 2]]) * face[t].area, 0) < 0 ? -1 : 1;
-    const more = (sky(at(c0, nn, 0.25), ray) - sky(at(c0, nn, -0.25), ray)) * said, flip = (more <= -4 ? -said : said) < 0; if (flip) nn = nn.map((v) => -v);
+    const more = (sky(at(c0, nn, 0.25), shut) - sky(at(c0, nn, -0.25), shut)) * said, flip = (more <= -4 ? -said : said) < 0; if (flip) nn = nn.map((v) => -v);
     out.push({ out: nn, run, up, u: [u0, u1], v: [v0, v1], d: flip ? -d0 : d0, w, h, area, free: flip ? ahead : back, sure: Math.abs(more), mid: place((u0 + u1) / 2, (v0 + v1) / 2), tris });
   }
   // (A pane drawn as a thin box is two sheets: the inner one is not another window.)

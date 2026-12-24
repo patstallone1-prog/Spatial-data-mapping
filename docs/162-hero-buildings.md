@@ -39,7 +39,17 @@ own ground, so its half would hang over nothing until the Presidio's side is dra
    wall, and their finishes come across as skins. Unreal's city so far is the Marina's 12 tiles and
    Fort Mason's corner; the others come in with their tiles as that city grows.
 
-Glass is a plain pane, never a picture of a room, and heroes have no rooms inside yet.
+## Touched up (23 December)
+
+- **Glass** is the page's and Unreal's own glass, seen through. `panes.mjs` finds every pane, which way is out and how
+  far it is to what is behind, and puts a recess there; homes get drapes and shades in most windows, warehouses and
+  museums a blind in some. Real shapes, never a picture of a room. A pane that lies on a wall stays a dark sheet, as
+  all are far off. Heroes have no rooms inside yet.
+- **Finishes** that were lumped together are told apart: mission tile and slate roofs (two new scans, `ph-roof-clay` and
+  `ph-roof-slate`), tar and gravel, cut stone, marble, rubble, cast stone, painted boards, each with its relief.
+  Ghirardelli's flat roofs were brick; they are tar.
+- **Hedges** have leaves of their own colour over a dark inside, in place of smooth green lumps.
+- **Lawns** grow the city's own 3D grass, on the page (`heroLawnAt`) and in Unreal (they are `yard` to the exporter).
 
 **Lombard Street** is its flower beds: laid over the hill as this page draws it, and nothing of them
 on the carriageway. **Spreckels Mansion** has its own drive, which the map drew as a street through

@@ -24,6 +24,22 @@ person keeps their place from light to dark, on a scale from a warm fair tan (li
 under the chin, in the collar and below the hairline is baked in. Close to, Unreal works out pores and the down on
 a face from the point's place on the body, so they cost no picture.
 
+The skin is dry (it shone like a doll's): the folds of a brow, an eyelid, a smile and a neck are in its relief, faint in
+the young and plainer in the older, with a fine net of lines between the pores close to. Moles, freckles and sun
+spots are each person's own.
+
+**Standing up.** The page's movements were made on a stooped body: standing still, a neck leaned as far as 89 degrees
+where 12 is natural, with the shoulders up by the ears. `wear_human.py` stands each movement straight first, then
+gives the person one of six ways of holding themselves (tall, easy, proud, loose, keen, shy). On the phone the
+face tips to the street and the hand is at the ear, with a phone in it (`HoldPhone`).
+
+**Outfits.** The 28 people keep their faces and change their clothes. `bases.json` makes each civilian once more plainly
+dressed; `tailor.py` cuts tops, coats, trousers and skirts to that body from `wardrobe.json`: 72 outfits, three a person,
+chosen for who they are, with 261 colourings. All of them share one picture of cloths (`fabrics.py`: denim, knit,
+flannel, wool, twill and so on), and the colours are given in the game (`FKerbsideWay`), so an outfit costs its
+shape, about a megabyte, and no pictures. Hair and skin vary a shade too. Who wears what is settled by the person
+and the day (`Chosen`): they change overnight. Police and paramedics keep their uniforms.
+
 **Small hairs.** Lashes and brow hairs stand where Humanoit's own do, with a short growth at the hairline and some
 85 strands come loose: blades of three triangles, about 1,500 in all, gone in the first coarser cut.
 

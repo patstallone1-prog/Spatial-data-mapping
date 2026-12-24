@@ -128,7 +128,7 @@ def package(out: Path, publisher: str, engine: str, year: int = 2026) -> Path:
     for name in BUNDLED:
         shutil.copy2(UNREAL / name, python / name)
     # The photographs and reliefs the surfaces are laid with (skins.py folders).
-    for source in (ROOT / "docs/textures/near", ROOT / "docs/textures/relief", UNREAL / "textures"):
+    for source in (ROOT / "docs/textures/near", ROOT / "docs/textures/relief", ROOT / "docs/textures/edges", UNREAL / "textures"):
         target = python / "textures" / ("" if source == UNREAL / "textures" else source.name)
         shutil.copytree(source, target, dirs_exist_ok=True, ignore=shutil.ignore_patterns(".DS_Store"))
     shutil.copy2(ROOT / "src/smc/world/catalogue.py", python / "kerbside_catalogue.py")

@@ -672,6 +672,12 @@ def main() -> None:
     centre = unreal.Vector(*[(a + b) / 2 for a, b in zip(lo, hi, strict=True)])
     half = [(b - a) / 2 + 500 for a, b in zip(lo, hi, strict=True)]
     weather_setup.place_decals(actors, weather, centre, half)
+    # Chips and cracks along the buildings' bare corners (edge_wear.mjs), where somebody has looked for them.
+    import edge_wear_setup
+    try:
+        sections["edge_wear"] = edge_wear_setup.lay(path.parent, f"/Game/KerbsideRuntime/Tiles/City_{reuse}" if reuse else CONTENT, yaw, actors)
+    except Exception as why:  # (a city with clean corners is still a city)
+        unreal.log_error(f"Kerbside edge wear: none laid: {why}")
     world_now = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
     crowd = crowd_setup.place(actors, world_now, manifest, path.parent, extras_by_tile)
     # Chaos vehicle traffic on the lanes (cars_setup.py: City Sample's and the template's cars).
