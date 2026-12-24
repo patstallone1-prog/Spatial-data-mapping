@@ -9,6 +9,14 @@ NVIDIA API Trial Terms of Service, version of 19 September 2025, read on 2026-12
 - The terms give no number for the request rate, and the answers carry no limit headers.
 So NVIDIA may compare models on the hand-checked roofs, TRIAL_CALLS in all at RATE_PER_MIN, counted in a ledger on
 disk that outlives the process. It never reads districts for the game unless the owner's file LONG_RUN_OK is there.
+
+What came of it, 24 December 2026:
+- NVIDIA: not available for pictures. Text was answered in a second, but every call with a picture (six models, 23:06
+  to 01:30) ended in http 503 or a timeout, and one model in http 404. 31 of the 600 calls were used.
+- Qwen4-35B-A3B on Kaggle, 40 random roofs: exact shape 25 of 40 without thinking and 28 with a little, against 34 for
+  the measurement. Share of found things that are real, measured / kept by the model (little thinking): railings 26 / 36 %,
+  patches 8 / 11 %, decks 50 / 57 %, raised boxes 72 / 74 %, vents 65 / 64 %. It keeps nearly everything it is shown.
+  8 and 27 seconds a roof on two T4s. Not worth a run, so no roof in roofs.json.gz was read by a model.
 """
 
 from __future__ import annotations
