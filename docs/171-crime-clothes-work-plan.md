@@ -9,9 +9,12 @@ not in code, so they can be changed after playing.
 ## 1. Where it is built
 
 - **The rules are written once**, in `docs/city/*.mjs`, and run by the page and by Unreal's sidecar (`server/live`).
-- **Unreal shows all of it.** Today Unreal has no shelf shopping, no inventory and no `R` key; these are new there.
-- **The web page** gets the bags, clothes, checkout, messages, phone, break-in bar and the new chase. Guns and
-  climbing through broken glass are Unreal only in this round.
+- **Unreal is the finished product** (the owner, 24 December). The web page is for quick prototypes and for trying a rule before
+  a slow import: nothing is carried over to it for its own sake.
+- **The page's code is reused**, run by the sidecar, before anything is written. Unreal has no shelf shopping, inventory or `R`
+  key yet, but their rules exist on the page.
+- **No object is made in code and no movement is written in code.** Things are imported models; movements are motion capture;
+  cloth and swing are Unreal's physics. What cannot be found free is listed, not faked.
 - **No new people.** Every fence, clerk, officer and customer is someone who already lives in the city.
 - **No new keys.** `R` works, `X` strikes, a click picks, `Space` is the break-in bar while it is up. A gun in
   the hand is aimed with the right button and fired with the left, only while the mouse looks about.
@@ -171,7 +174,7 @@ Officers never fire at someone unarmed who is only running.
 - **Lines for robbery** from both sides, each tied to what the speaker then does, with their voices.
 - **Messages is for people who need you:** landlord, boss, lawyer, court and police, a cab you called, buyers, and other
   players. A stranger's hello, neighbours' chatter and wrong numbers go: hello is said in the street.
-- **The Assets app goes.** What you own and your work move into Finances, on the page and in Unreal.
+- **The Assets app goes.** What you own and your work move into Finances.
 
 ## 11. Who builds what
 
@@ -203,6 +206,7 @@ a hook of a few lines and keeps the substance in their own file.
 It has 16 GB. An export or Unreal alone can use all of it; swap filled the disk once today.
 
 - **Two builders at a time**, not five, and the director. First clothes with crime; then dialogue with the work button; then quality.
+- **Exports go to Kaggle's free CPU machines** (30 GB of memory); imports, builds and Unreal stay here, as do the agents.
 - **One heavy job at a time** (Unreal, an export, a page in Chrome, a plugin build), through the lock, first come first
   served. A turn is at most 20 minutes; then back of the line, so nobody is starved.
 - No heavy job starts with under 4 GB of disk free or on battery under 20%.
@@ -217,5 +221,5 @@ It has 16 GB. An export or Unreal alone can use all of it; swap filled the disk 
 
 ## 14. Not in this round
 
-Boats and police boats; guns on the web page; the other 9 acts; gangs, drugs and killing for pay; other players
+Boats and police boats; the other 9 acts; gangs, drugs and killing for pay; other players
 robbing each other (that needs its own rules of fairness).
