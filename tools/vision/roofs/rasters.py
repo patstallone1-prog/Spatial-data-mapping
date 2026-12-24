@@ -33,7 +33,7 @@ CELL = 0.25
 REACH_M = 8.0
 CRS = "EPSG:6339"
 NODATA = -32768
-SLICES = 5
+SLICES = 12
 PIECES = 10
 USER_AGENT = "asset-fetch/1.0"
 NOISE = (7, 18)
@@ -176,12 +176,12 @@ def make_tile(laz: Path, buildings: list[dict], out: Path) -> dict:
         keep = near_buildings(buildings, left, top, rows, cols)
         total = head.point_count
         cell = np.empty(total, np.int32)
-        z_cm, strength, multi = np.empty(total, np.int32), np.empty(total, np.uint16), np.empty(total, np.uint8)
+        z_cm, strength, multi = np.empty(total, np.int16), np.empty(total, np.uint16), np.empty(total, np.uint8)
         ground = np.full((rows // 4) * (cols // 4), np.inf, np.float32)
         coarse = (rows // 2) * (cols // 2)   # the whole tile at 0.5 m: skylines and street trees, for the wall job
         high, seen, several = np.full(coarse, NODATA, np.int16), np.zeros(coarse, np.int32), np.zeros(coarse, np.int32)
         used = 0
-        for chunk in reader.chunk_iterator(1_500_000):
+        for chunk in reader.chunk_iterator(800_000):
             kind = np.asarray(chunk.classification)
             x, y = carry(np.asarray(chunk.x), np.asarray(chunk.y))
             c = np.floor((x - left) / CELL).astype(np.int32)

@@ -18,10 +18,10 @@ from windows import CELL
 REACH_M = 6.0
 
 
-def to_lab(rgb: np.ndarray, gain=(1.0, 1.0, 1.0)) -> np.ndarray:
-    """CIELAB (D65) of 8-bit sRGB after the flight's correction, one gain per band in linear light."""
+def to_lab(rgb: np.ndarray, power=(1.0, 1.0, 1.0)) -> np.ndarray:
+    """CIELAB (D65) of 8-bit sRGB after the flight's correction, one power per band in linear light (greycard.py)."""
     v = np.asarray(rgb, np.float32) / 255
-    v = np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4) * np.asarray(gain, np.float32)
+    v = np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4) ** np.asarray(power, np.float32)
     v = np.clip(v, 0, 1)
     v = np.where(v <= 0.0031308, v * 12.92, 1.055 * v ** (1 / 2.4) - 0.055).astype(np.float32)
     shape = v.shape

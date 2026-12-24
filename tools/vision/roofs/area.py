@@ -44,6 +44,13 @@ def streets(payload: dict, project) -> list[tuple[str, float, float, float, floa
     return out
 
 
+def streets_near(payload: dict, project, found: list[dict]) -> list[list[float]]:
+    """Street pieces inside the buildings' box: their asphalt is the grey card the photographs are balanced on."""
+    xs, ys = [b["utm"][0][0] for b in found], [b["utm"][0][1] for b in found]
+    return [[round(v, 1) for v in p[1:]] for p in streets(payload, project)
+            if min(xs) < p[1] < max(xs) and min(ys) < p[2] < max(ys)]
+
+
 def front_of(ring: list, street: str | None, pieces: np.ndarray, names: list[str]) -> dict | None:
     """The side of the outline that faces its street: the outward bearing of that side (degrees clockwise
     from north), the street and how it was chosen (the address's own street when it passes within 45 m)."""
@@ -118,9 +125,13 @@ def main() -> int:
     args = parser.parse_args()
     from rasterio.warp import transform
 
-    found = buildings(json.loads(args.payload.read_text()), json.loads(args.grid.read_text()),
-                      lambda lon, lat: transform("EPSG:4326", CRS, lon, lat))
-    args.out.write_text(json.dumps({"schema": "kerbside.roof_buildings/1", "crs": CRS, "buildings": found},
+    payload = json.loads(args.payload.read_text())
+
+    def project(lon, lat):
+        return transform("EPSG:4326", CRS, lon, lat)
+
+    found = buildings(payload, json.loads(args.grid.read_text()), project)
+    args.out.write_text(json.dumps({"schema": "kerbside.roof_buildings/1", "crs": CRS, "buildings": found, "streets": streets_near(payload, project, found)},
                                    separators=(",", ":")))
     print(len(found), "buildings", args.out)
     return 0

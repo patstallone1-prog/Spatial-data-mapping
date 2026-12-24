@@ -44,7 +44,8 @@ def draw(layout: dict, px_per_m: float = 24.0, names: bool = True) -> str:
     order = sorted(layout["parts"], key=lambda p: p["height_m"])
     for p in order:
         if p["ring"] and p["kind"] != "room_top":
-            out.append(f'<path d="{_d(p["ring"])}" fill="{p.get("colour", {}).get("hex", ground)}"/>')
+            line = f' stroke="{INK}" stroke-width=".06"' if len(order) > 1 else ""
+            out.append(f'<path d="{_d(p["ring"])}" fill="{p.get("colour", {}).get("hex", ground)}"{line}/>')
     for f in layout["facets"]:
         if f["pitch_deg"] >= 9.5 and f["ring"]:
             # A quiet shade by the side it faces, so pitched faces read as faces
@@ -54,13 +55,13 @@ def draw(layout: dict, px_per_m: float = 24.0, names: bool = True) -> str:
             a = math.radians(f["falls"])
             out.append(f'<path d="M{cx:.2f} {-cy:.2f}l{math.cos(a) * 0.9:.2f} {-math.sin(a) * 0.9:.2f}" stroke="{INK}" stroke-width=".05" marker-end=""/>'
                        f'<circle cx="{cx:.2f}" cy="{-cy:.2f}" r=".09" fill="{INK}"/>')
-        elif f["ring"]:
-            out.append(f'<path d="{_d(f["ring"])}" fill="none" stroke="{INK}" stroke-opacity=".3" stroke-width=".04"/>')
     rank = {"patch": 0, "deck": 1, "planter": 2, "light_well": 3, "tree_over": 8, "parapet": 7, "railing": 7}
     top_of = next((p.get("colour", {}).get("hex") for p in layout["parts"] if p["kind"] == "room_top"), None) or ground
     for f in sorted(layout["features"], key=lambda f: rank.get(f["kind"], 5)):
         kind = f["kind"]
-        path = _d(f["ring"]) if f.get("ring") else _rect(f) if "size" in f else ""
+        # What fills most of its box is drawn as that box: cleaner, and as true as the cells allow.
+        boxy = "size" in f and (f.get("fills", 0) >= 0.72 or f.get("area_m2", 9) < 1.2) and kind != "patch"
+        path = _rect(f) if boxy or not f.get("ring") and "size" in f else _d(f["ring"]) if f.get("ring") else ""
         tip = f"<title>{f['id']} {kind} {f.get('height_m', '')} ({f['how']}, {f['confidence']})</title>"
         if kind == "patch":
             body = f'<path d="{path}" fill="{f["colour"]["hex"]}"/>'
@@ -80,7 +81,7 @@ def draw(layout: dict, px_per_m: float = 24.0, names: bool = True) -> str:
         elif kind == "parapet":
             body = (f'<path d="M{f["from"][0]} {-f["from"][1]}L{f["to"][0]} {-f["to"][1]}" stroke="{shade(ground, 0.62)}" '
                     f'stroke-width="{min(0.45, 0.2 + 0.12 * f["height_m"]):.2f}" stroke-linecap="square"/>')
-        elif kind == "railing":
+        elif kind == "railing" and "from" in f:
             body = (f'<path d="M{f["from"][0]} {-f["from"][1]}L{f["to"][0]} {-f["to"][1]}" stroke="#b3261e" stroke-width=".1" '
                     f'stroke-dasharray=".25 .15"/>')
         elif kind == "skylight":

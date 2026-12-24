@@ -213,15 +213,48 @@ def box_of(mask: np.ndarray, frame: Frame) -> dict:
             "area_m2": round(len(pts) * CELL**2, 2)}
 
 
+def square_up(ring: np.ndarray, within_deg: float = 24.0) -> np.ndarray:
+    """Edges nearly along the building's axes are laid along them: walls and kerbs are square to each other,
+    and a cell's stair-steps are not the roof's. Slanted edges keep their ends."""
+    ring = np.asarray(ring, float)
+    n = len(ring)
+    if n < 4:
+        return ring
+    limit = math.tan(math.radians(within_deg))
+    kind = []
+    for i in range(n):
+        dx, dy = np.abs(ring[(i + 1) % n] - ring[i])
+        kind.append("x" if dy <= limit * dx else "y" if dx <= limit * dy else "")
+    out = ring.copy()
+    for axis, name in ((1, "x"), (0, "y")):   # an edge along x has one y, along y one x
+        i = 0
+        start = next((k for k in range(n) if kind[k - 1] != name), 0)
+        while i < n:
+            k = (start + i) % n
+            if kind[k] != name:
+                i += 1
+                continue
+            run = [k]
+            while kind[(run[-1] + 1) % n] == name and len(run) < n:
+                run.append((run[-1] + 1) % n)
+            ends = [*run, (run[-1] + 1) % n]
+            length = [abs(ring[(j + 1) % n][1 - axis] - ring[j][1 - axis]) for j in run]
+            middle = [(ring[(j + 1) % n][axis] + ring[j][axis]) / 2 for j in run]
+            out[ends, axis] = float(np.average(middle, weights=np.maximum(length, 1e-3)))
+            i += len(run)
+    keep = [i for i in range(n) if np.hypot(*(out[i] - out[i - 1])) > 0.05]
+    return out[keep] if len(keep) >= 3 else ring
+
+
 def outline_of(mask: np.ndarray, frame: Frame, tol_m: float = 0.3) -> list:
-    """The part's outer edge as a ring of metres in the frame."""
+    """The part's outer edge as a ring of metres in the frame, squared up."""
     big = cv2.resize(mask.astype(np.uint8), None, fx=2, fy=2, interpolation=cv2.INTER_NEAREST)
     found, _ = cv2.findContours(big, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     if not found:
         return []
     ring = max(found, key=cv2.contourArea)
     ring = cv2.approxPolyDP(ring, tol_m / CELL * 2, True)[:, 0, :]
-    return np.round(frame.to_m((ring + 0.5) / 2 - 0.5), 2).tolist()
+    return np.round(square_up(frame.to_m((ring + 0.5) / 2 - 0.5)), 2).tolist()
 
 
 def components(mask: np.ndarray, least_px: int):
@@ -266,10 +299,18 @@ def find_wells(z: np.ndarray, roof: np.ndarray, frame: Frame) -> tuple[np.ndarra
         open_side = float((rim & outside).sum()) / max(int(rim.sum()), 1)
         spans = (px.max() - px.min() + 1) / width
         at_end = py.max() >= ys.max() - 2 or py.min() <= ys.min() + 2
-        if (at_end and spans > 0.6) or open_side > 0.6 or box["size"][1] > 7.5:
+        # Open to the air for more than 2.2 m of its rim (nothing higher outside): a lower terrace, a yard or
+        # a passage, not a well. A neighbour's wall closes a well just as well as our own.
+        air = rim & outside & (z < np.median(z[part]) + 1.0)
+        if (at_end and spans > 0.6) or open_side > 0.6 or box["size"][1] > 7.5 or air.sum() / 2 * CELL > 2.2:
             continue
         taken |= part
-        wells.append({**box, "ring": outline_of(part, frame), "depth_m": round(drop, 1), "enclosed": open_side < 0.06})
+        ring_ = _ring_round(part, 1) & roof
+        further = _ring_round(cv2.dilate(part.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0, 3) & roof & ~low
+        kerb = float(np.percentile(z[ring_], 75) - np.median(z[further])) if ring_.any() and further.any() else 0.0
+        wells.append({**box, "ring": outline_of(part, frame), "depth_m": round(drop, 1), "enclosed": open_side < 0.06,
+                      # the laser goes through glass: a small deep place inside a raised kerb is a skylight
+                      "skylight": bool(open_side < 0.06 and box["area_m2"] <= 6 and kerb > 0.12), "kerb_m": round(kerb, 2)})
     return taken, wells
 
 
@@ -309,6 +350,9 @@ def read_surface(frame: Frame, h: dict, ring: np.ndarray) -> dict | None:
         if rim.sum() < 0.45 * whole:
             continue
         rise = f["z"] - z[rim]
+        if rim.sum() > 0.8 * whole and f["area_m2"] < 0.2 * total and ((rise > 0.35) & (rise < ROOM_RISE_M + 0.4)).mean() > 0.7:
+            f["platform"] = True   # stands on the roof on all sides, too low for a room
+            continue
         lower = rise > ROOM_RISE_M
         if lower.mean() < 0.55 or (rise < -ROOM_RISE_M).mean() > 0.3:
             continue
@@ -322,7 +366,7 @@ def read_surface(frame: Frame, h: dict, ring: np.ndarray) -> dict | None:
             rise = float(np.median(z[part]) - np.median(z[rim])) if rim.any() else 0.0
             if rise >= 1.2:
                 rooms.append({**box_of(part, frame), "ring": outline_of(part, frame), "height_m": round(rise, 1)})
-    body = [f for f in planes if not f.get("room") and f["area_m2"] >= max(2.5, 0.03 * total)]
+    body = [f for f in planes if not f.get("room") and not f.get("platform") and f["area_m2"] >= max(2.5, 0.03 * total)]
     if not body:
         body = [max(planes, key=lambda f: f["area_m2"])]
     small = {f["label"] for f in planes} - {f["label"] for f in body}
@@ -339,13 +383,21 @@ def read_surface(frame: Frame, h: dict, ring: np.ndarray) -> dict | None:
         a, b, c = f["plane"]
         under[mine] = a * px[mine] + b * py[mine] + c
     inner = cv2.erode(outline.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    # Where one level ends and the next begins the measured edge is ragged: nothing is read there.
+    smooth = np.where(np.isfinite(under), under, 0).astype(np.float32)
+    known = (np.isfinite(under)).astype(np.uint8)
+    jump = cv2.dilate(smooth, np.ones((3, 3), np.uint8)) - cv2.erode(smooth, np.ones((3, 3), np.uint8))
+    lean_of = {f["label"]: math.hypot(*f["plane"][:2]) for f in body}
+    slope = np.vectorize(lambda k: lean_of.get(k, 0.0), otypes=[np.float32])(owner)
+    breaks = (cv2.erode(known, np.ones((3, 3), np.uint8)) > 0) & (jump > 0.35 + 0.75 * slope)
+    breaks = cv2.dilate(breaks.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
     # Height of things above the roof they stand on: the middle return for solid ones, the top one for rails.
     above = np.where(np.isfinite(under), z - under, 0)
     peak = np.where(np.isfinite(under), np.where(h["valid"], h["top"], z) - under, 0)
     del small
     return {"z": z, "ground": ground, "outline": outline, "roof": roof, "work": work, "leafy": leafy, "wells_at": wells_at,
             "wells": wells, "rooms_at": rooms_at, "rooms": rooms, "labels": labels, "planes": planes, "body": body,
-            "owner": owner, "above": above, "peak": peak, "inner": inner, "total_m2": total, "px": px, "py": py}
+            "owner": owner, "above": above, "peak": peak, "inner": inner, "breaks": breaks, "total_m2": total, "px": px, "py": py}
 
 
 def parapets(frame: Frame, ring: np.ndarray, s: dict) -> list[dict]:
@@ -422,6 +474,8 @@ def small_things(frame: Frame, h: dict, s: dict) -> list[dict]:
         area = px * CELL**2
         if px < 3 and float(s["peak"][part].max()) < 0.4:
             continue
+        if s["breaks"][part].mean() > (0.25 if area < 3 else 0.6) and tall < 1.6:
+            continue
         box = box_of(part, frame)
         owner = np.bincount(s["owner"][part]).argmax()
         host = next((f for f in s["body"] if f["label"] == owner), None)
@@ -432,10 +486,13 @@ def small_things(frame: Frame, h: dict, s: dict) -> list[dict]:
             kind, sure = ("railing", 0.55) if 0.6 <= float(np.median(s["peak"][part])) <= 1.7 else ("duct", 0.4)
         elif area <= 0.45 and tall < 1.7:
             kind, sure = "vent", 0.6
-        elif 0.3 <= area <= 3.0 and tall >= 0.75 and max(box["size"]) <= 2.8 and box["fills"] > 0.55:
+        elif 0.3 <= area <= 3.0 and tall >= 0.8 and max(box["size"]) <= 2.8 and box["fills"] > 0.55 and (
+                pitched or tall >= 1.1) and (cv2.dilate(part.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool) & ~s["outline"]).any() | pitched:
             kind, sure = "chimney", 0.55
         elif pitched and area >= 1.5 and box["fills"] > 0.55:
             kind, sure = "dormer", 0.55
+        elif area >= 6 and box["fills"] > 0.75 and float(np.std(over)) < 0.2:
+            kind, sure = "platform", 0.65
         elif area > 2.0 and tall >= 0.55:
             kind, sure = "machinery", 0.5
         if kind == "duct":
@@ -454,9 +511,10 @@ def polygon_erode(mask: np.ndarray, metres: float) -> np.ndarray:
 def rails(frame: Frame, h: dict, s: dict) -> tuple[np.ndarray, list[dict]]:
     """Railings: thin lines of returns 0.7 to 1.5 m over the roof with the roof still seen beneath."""
     see_through = s["work"] & (s["peak"] > 0.65) & (s["peak"] < 1.7) & (h["top"] - h["low"] > 0.45) & (h["multi"] < 0.95)
-    see_through &= polygon_mask_inner(s["outline"])
+    see_through &= polygon_mask_inner(s["outline"]) & ~s["breaks"] & ~(cv2.dilate(s["rooms_at"].astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)
     solid = cv2.morphologyEx(see_through.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
-    line = see_through & ~solid
+    # The rim of a solid thing also stands over the roof: it is that thing's edge, not a railing.
+    line = see_through & ~(cv2.dilate(solid.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)
     out, at = [], np.zeros_like(line)
     for name, length in (("x", (1, 9)), ("y", (9, 1))):
         joined = cv2.morphologyEx(line.astype(np.uint8), cv2.MORPH_CLOSE, np.ones(length, np.uint8))
@@ -500,7 +558,7 @@ def describe(frame: Frame, h: dict, s: dict, ring: np.ndarray, walls: list[dict]
     wide, deep = (xs.max() - xs.min() + 1) * CELL, (ys.max() - ys.min() + 1) * CELL
     d["slenderness"] = max(wide, deep) / max(min(wide, deep), 0.1)
     # Levels of the flat parts
-    flats = sorted((f for f in body if f["pitch_deg"] < FLAT_DEG and f["area_m2"] >= max(4.0, 0.07 * total)), key=lambda f: f["z"])
+    flats = sorted((f for f in body if f["pitch_deg"] < FLAT_DEG and f["area_m2"] >= max(5.0, 0.1 * total)), key=lambda f: f["z"])
     levels: list[dict] = []
     for f in flats:
         if levels and f["z"] - levels[-1]["z"] < LEVEL_GAP_M:
@@ -601,10 +659,11 @@ def describe(frame: Frame, h: dict, s: dict, ring: np.ndarray, walls: list[dict]
     d["parapet"] = sum(w["length_m"] * w.get("share", 0) for w in known) / length if length else 0.0
     front = [w for w in known if side_of(ring, w["side"]) == "front"]
     whole = sum(w["length_m"] for w in front)
-    d["front_wall"] = sum(w["length_m"] * w["share"] for w in front if w.get("height_m", 0) > 0.6) / whole if whole else 0.0
-    d["wells"] = len(s["wells"])
-    d["wells_enclosed"] = sum(w["enclosed"] for w in s["wells"])
-    d["well_share"] = sum(w["area_m2"] for w in s["wells"]) / max(float(s["outline"].sum()) * CELL**2, 1)
+    d["front_wall"] = sum(w["length_m"] * w["share"] for w in front if w.get("height_m", 0) > 0.9) / whole if whole else 0.0
+    wells = [w for w in s["wells"] if not w["skylight"]]
+    d["wells"] = len(wells)
+    d["wells_enclosed"] = sum(w["enclosed"] for w in wells)
+    d["well_share"] = sum(w["area_m2"] for w in wells) / max(float(s["outline"].sum()) * CELL**2, 1)
     d["rooms"] = sum(r["area_m2"] for r in s["rooms"]) / max(s["total_m2"], 1)
     d["dormers"] = sum(t["kind"] == "dormer" for t in things)
     d.update(_waves(s, pitched_at, side_axis))

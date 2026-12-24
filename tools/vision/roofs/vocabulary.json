@@ -933,8 +933,8 @@
     ],
     "parapet": [
      0,
-     0.4,
-     2
+     0.35,
+     3
     ]
    },
    "plan": [
@@ -3622,6 +3622,21 @@
    "proof": "lidar",
    "symbol": "box",
    "note": "hatch, skylight kerb, duct or machine: size and height are measured, the kind is not"
+  },
+  {
+   "id": "platform",
+   "name": "Raised platform (low, on all sides)",
+   "area_m2": [
+    4,
+    200
+   ],
+   "height_m": [
+    0.3,
+    1.6
+   ],
+   "proof": "lidar",
+   "symbol": "box",
+   "note": "a covered shaft, a plinth or a low roof over a stair"
   },
   {
    "id": "solar_array",

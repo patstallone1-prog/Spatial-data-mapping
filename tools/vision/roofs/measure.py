@@ -21,6 +21,7 @@ import surface
 from windows import CELL, FLIGHTS, Frame, Store
 
 SCHEMA = "kerbside.roof_layout/1"
+CHANGED_DE = 14.0
 LIDAR = "usgs-3dep-2023"
 SOURCES = {
     LIDAR: {"name": "USGS 3DEP CA_SanFrancisco_1_B23, spring 2023", "cell_m": 0.25, "licence": "public domain"},
@@ -134,6 +135,12 @@ def zones(frame: Frame, s: dict) -> list[dict]:
     return parts
 
 
+def _whole(at: np.ndarray) -> np.ndarray:
+    """The part without the pinholes and hairs that small things on it leave."""
+    at = cv2.morphologyEx(at.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+    return cv2.morphologyEx(at, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
+
+
 def _depth(s: dict, f: dict, frame: Frame) -> float:
     ys = np.nonzero(s["labels"] == f["label"])[0]
     return (ys.max() - ys.min() + 1) * CELL if ys.size else 0.0
@@ -152,8 +159,11 @@ def _colours(photos: dict, at: np.ndarray) -> tuple[dict, str | None, np.ndarray
                      "grain": colour.texture(p["lab"], lit), "_at": lit}
     if not seen:
         return {}, None, None
-    # The newer photograph is preferred when it sees enough of the part in the sun.
-    best = max(seen, key=lambda k: min(seen[k]["lit"], 0.5) + (0.08 if k == "noaa-2025" else 0) + (0.12 if k == "noaa-2022" else 0))
+    # August's high sun shows more and truer; but where the two differ by a new covering's worth and February
+    # sees the part in the sun too, the roof was done over in between and the newer photograph is the roof.
+    best = max(seen, key=lambda k: min(seen[k]["lit"], 0.5) + (0.12 if k == "noaa-2022" else 0))
+    if len(seen) == 2 and seen["noaa-2025"]["lit"] > 0.15 and colour.delta_e(seen["noaa-2022"]["lab"], seen["noaa-2025"]["lab"]) > CHANGED_DE:
+        best = "noaa-2025"
     at_best = seen[best]["_at"]
     for v in seen.values():
         v.pop("_at")
@@ -171,7 +181,7 @@ def solar(frame: Frame, h: dict, s: dict, photos: dict) -> list[dict]:
         roof = s["work"] | s["rooms_at"]
         base = np.median(lab[roof], 0) if roof.any() else np.array([50, 0, 0])
         dark = p["dark"] if p["dark"] is not None else np.zeros(roof.shape, bool)
-        votes.append(roof & ~dark & (lab[..., 0] < 45) & (lab[..., 0] < base[0] - 9) & (lab[..., 2] < base[2] + 1) & (lab[..., 2] < 1.5)
+        votes.append(roof & ~dark & (lab[..., 0] < 42) & (lab[..., 0] < base[0] - 9) & (lab[..., 2] < base[2] - 1) & (lab[..., 2] < 0)
                      & (p["ndvi"] < 0.08))
     both = cv2.dilate(votes[0].astype(np.uint8), np.ones((3, 3), np.uint8)) & cv2.dilate(votes[1].astype(np.uint8), np.ones((3, 3), np.uint8))
     both = cv2.morphologyEx(both, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
@@ -239,7 +249,7 @@ def measure(store: Store, building: dict, rows: list[dict], me: dict, vocabulary
         area = float(part["mask"].sum()) * CELL**2
         strength = float(np.median(h["strength"][part["mask"] & h["valid"]])) if (part["mask"] & h["valid"]).any() else None
         entry = {"id": f"p{k}", "kind": part["kind"], "area_m2": round(area, 1), "pitch_deg": round(part["pitch_deg"], 1),
-                 "height_m": round(part["z"] - s["ground"], 2), "ring": homes(surface.outline_of(part["mask"], frame)),
+                 "height_m": round(part["z"] - s["ground"], 2), "ring": homes(surface.outline_of(_whole(part["mask"]), frame, 0.4)),
                  "lidar_strength": round(strength) if strength is not None else None}
         if best:
             p = photos[best]
@@ -248,8 +258,8 @@ def measure(store: Store, building: dict, rows: list[dict], me: dict, vocabulary
             if len(seen) == 2:
                 spread = round(colour.delta_e(seen["noaa-2022"]["lab"], seen["noaa-2025"]["lab"]), 1)
             entry["colour"] = {"lab": found[0]["lab"] if found else seen[best]["lab"], "hex": found[0]["hex"] if found else seen[best]["hex"],
-                               "how": "measured", "source": best, "sunlit_share": seen[best]["lit"], "two_dates_differ_de00": spread,
-                               "confidence": round(min(0.95, 0.45 + 0.5 * min(seen[best]["lit"] / 0.4, 1)) * (0.75 if spread and spread > 12 else 1), 2),
+                               "how": "measured", "source": best, "sunlit_share": seen[best]["lit"], "two_dates_differ_de00": spread, "covered_anew": bool(spread and spread > CHANGED_DE and best == "noaa-2025"),
+                               "confidence": round(min(0.95, 0.45 + 0.5 * min(seen[best]["lit"] / 0.4, 1)) * (0.75 if spread and spread > CHANGED_DE else 1), 2),
                                "all": found, "by_date": {q: v["hex"] for q, v in seen.items()}}
             material = colour.fit_material(vocabulary["materials"], entry["colour"]["lab"], part["pitch_deg"], seen[best]["grain"], strength)
             entry["material"] = {**material, "how": "inferred", "source": best, "grain": seen[best]["grain"],
@@ -275,6 +285,11 @@ def measure(store: Store, building: dict, rows: list[dict], me: dict, vocabulary
         features.append({"id": f"f{len(features) + 1}", "kind": kind, **box, **more, "how": how, "confidence": round(float(sure_), 2), "source": source})
 
     for w in s["wells"]:
+        if w["skylight"]:
+            add("skylight", {k: v for k, v in w.items() if k not in ("skylight", "kerb_m")}, "measured", 0.7, LIDAR, height_m=w["kerb_m"],
+                note="the laser went through it")
+            continue
+        w = {k: v for k, v in w.items() if k not in ("skylight", "kerb_m")}
         add("light_well", w, "measured", 0.85, LIDAR, ring=homes(w["ring"]), depth_m=w["depth_m"], enclosed=bool(w["enclosed"]))
     for r in s["rooms"]:
         add("stair_room" if r["area_m2"] <= 16 else "roof_room", r, "measured", 0.8, LIDAR, ring=homes(r["ring"]))
@@ -317,13 +332,13 @@ def measure(store: Store, building: dict, rows: list[dict], me: dict, vocabulary
 
     return base | {
         "state": "measured", "ground_height_navd88_m": round(s["ground"], 2),
-        "roof_area_m2": round(float(s["roof"].sum()) * CELL**2, 1), "roof_edge": homes(surface.outline_of(s["roof"], frame)),
+        "roof_area_m2": round(float(s["roof"].sum()) * CELL**2, 1), "roof_edge": homes(surface.outline_of(_whole(s["roof"]), frame, 0.35)),
         "shape": {**shape, "how": "measured", "confidence": round(sure, 2), "margin": round(margin, 3), "source": LIDAR,
                   "coarse": fit.coarse(shape["id"]), "numbers": numbers, "planes_explain": round(explained, 2)},
         "height_m": {"main": round((main["height_m"] if main else 0.0), 2),
                      "top": round(float(np.percentile(s["z"][s["work"] | s["rooms_at"]], 99.5)) - s["ground"], 2)},
         "facets": [{"pitch_deg": round(f["pitch_deg"], 1), "falls": round(f["falls"]), "area_m2": round(f["area_m2"], 1),
-                    "height_m": round(f["z"] - s["ground"], 2), "ring": homes(surface.outline_of(s["labels"] == f["label"], frame))}
+                    "height_m": round(f["z"] - s["ground"], 2), "ring": homes(surface.outline_of(_whole(s["owner"] == f["label"]), frame, 0.4))}
                    for f in sorted(s["body"], key=lambda f: -f["area_m2"])],
         "main_part": main["id"] if main else None, "parts": parts_out, "features": features, "not_resolvable": BLIND, "model": None}
 
@@ -337,9 +352,8 @@ def _seen_on(photos: dict, at: np.ndarray, s: dict) -> dict | None:
         if lit.sum() < max(2, 0.4 * at.sum()):
             continue
         rim = (cv2.dilate(at.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0) & ~(cv2.dilate(at.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & s["work"] & ~dark
-        if rim.sum() < 8:
-            continue
-        mine, round_ = np.median(p["lab"][lit], 0), np.median(p["lab"][rim], 0)
+        mine = np.median(p["lab"][lit], 0)
+        round_ = np.median(p["lab"][rim], 0) if rim.sum() >= 8 else mine
         got = {"hex": colour.to_hex(mine), "differs": colour.delta_e(mine, round_), "lit": int(lit.sum())}
         if best is None or got["lit"] > best["lit"]:
             best = got
