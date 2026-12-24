@@ -17,6 +17,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformMisc.h"
@@ -591,6 +592,8 @@ void AKerbsideLiveCity::Apply(const TSharedPtr<FJsonObject>& Root, double Now)
     const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
     const FVector Me = Pawn ? Pawn->GetActorLocation() : FVector::ZeroVector;
     const float Reach2 = VisibleRadiusCm * VisibleRadiusCm;
+    const TActorIterator<AKerbsideWorldEdge> TheEdge(GetWorld());
+    const AKerbsideWorldEdge* Map = TheEdge && TheEdge->Tiles.Num() ? *TheEdge : nullptr;
     for (TPair<FString, FAgent>& P : People) P.Value.bSeen = false;
     for (TPair<FString, FAgent>& P : Vehicles) P.Value.bSeen = false;
 
@@ -599,6 +602,8 @@ void AKerbsideLiveCity::Apply(const TSharedPtr<FJsonObject>& Root, double Now)
     {
         const FString Id = Str(O, TEXT("id"));
         const FVector At(Num(O, TEXT("x")), Num(O, TEXT("y")), 0.0);
+        // Past the last built street there is nothing to stand or drive on.
+        if (Map && !Map->Built(FVector2D(At))) return nullptr;
         const double Far2 = FVector::DistSquared2D(At, Me);
         // (A little further to be let go than to be taken, so nobody at the edge comes and goes.)
         const FAgent* Had = Of.Find(Id);

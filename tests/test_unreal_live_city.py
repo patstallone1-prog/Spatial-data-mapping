@@ -289,3 +289,12 @@ def test_a_cars_wheels_and_plates_are_in_its_settings(monkeypatch, tmp_path):
     assert '(Part="wheel_rear",Hub=(X=0.00,Y=130.00,Z=35.00),Radius=35.00,bFront=False)' in text
     assert text.endswith("Plates=((X=0.00,Y=-220.00,Z=40.00))")
     assert setup.extras_text(setup.extras_of(Path("docs/none.glb"))) == ""
+
+
+def test_a_cars_body_is_not_a_hole_from_behind(monkeypatch):
+    # Under a wheel arch one sees the inside of the far wing: dark metal, where it was the road through it.
+    setup = load(monkeypatch)
+    assert "Side > 0 ? 1.0 : 0.04" in setup.INSIDE_HLSL
+    told = (ROOT / "tools/unreal/live_city_setup.py").read_text()
+    paint = told[told.index("def ensure_material"):told.index("def _to_the_eye")]
+    assert 'set_editor_property("two_sided", True)' in paint and "MADE_TAG" in paint

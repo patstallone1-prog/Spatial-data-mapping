@@ -62,3 +62,13 @@ def test_the_strips_load_with_their_place_and_not_with_the_whole_city():
     import streaming_setup
     assert streaming_setup.streamed(f"{edge_wear_setup.LABEL} -8,-3 - edge_wear_12")
     assert not streaming_setup.streamed("Kerbside — the end of the map (a wall nobody sees)")
+
+
+def test_a_strip_ends_short_of_the_next_kinds_corner():
+    # A kind's far side lies against the next kind's corner in the picture, and a pixel is a mix of its
+    # neighbours: without the fade the last of a strip shows a dotted line of the next one's breaks.
+    gone = np.asarray(Image.open(PICTURES / "edge-nm.png"), np.float32)[..., 2] / 255
+    k = np.arange(1, len(chips.STRIPS)) * chips.HIGH
+    assert ((gone[k - 1] + gone[k]) / 2 < 0.9).mean(1).min() > 0.05, "the line is really there"
+    assert "smoothstep(0.80, 0.94, across)" in edge_wear_setup.MASK_HLSL and "frac(UV.y * 4.0)" in edge_wear_setup.MASK_HLSL
+    assert len(chips.STRIPS) == 4

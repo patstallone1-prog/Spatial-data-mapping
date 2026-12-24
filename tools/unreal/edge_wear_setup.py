@@ -25,9 +25,14 @@ PICTURES = {"color": "edge-color.jpg", "nm": "edge-nm.png"}
 LABEL = "Kerbside edge wear"
 #: A break a hand wide is a pixel or two at this far (cm).
 DRAWN_CM = 6000.0
+#: Told on the material: one made before this is wired anew, in its place.
+MADE, MADE_TAG = "2", "KerbsideMade"
 #: Gone where the strip's wear (its colour's red) passes the picture's blue. A pixel wide, however far.
+#: (The four kinds lie side by side in one picture: a strip fades out short of its far side, or
+#: smaller pictures of it, seen from further off, show a sliver of the next kind's worst.)
 MASK_HLSL = r"""
-float d = Worn - Gone;
+float across = frac(UV.y * 4.0);
+float d = Worn - max(Gone, smoothstep(0.80, 0.94, across) * 1.1);
 return saturate(d / max(fwidth(d), 0.004) + 0.5);
 """
 
@@ -65,12 +70,13 @@ def _import(source: Path, folder: str, name: str | None = None) -> None:
 
 def ensure_material():
     found = _load(MATERIAL)
-    if found:
+    if found and unreal.EditorAssetLibrary.get_metadata_tag(found, MADE_TAG) == MADE:
         return found
     textures = {}
     for key, file in PICTURES.items():
         name = f"T_edge_{key}"
-        _import(pictures_folder() / file, FOLDER, name)
+        if not _load(f"{FOLDER}/{name}"):
+            _import(pictures_folder() / file, FOLDER, name)
         texture = _load(f"{FOLDER}/{name}")
         if texture is None:
             raise RuntimeError(f"Kerbside edge wear: {file} did not come in")
@@ -81,7 +87,9 @@ def ensure_material():
         textures[key] = texture
     import skins
     mel = unreal.MaterialEditingLibrary
-    mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(MATERIAL.rsplit("/", 1)[1], FOLDER, unreal.Material, unreal.MaterialFactoryNew())
+    if found:
+        mel.delete_all_material_expressions(found)
+    mat = found or unreal.AssetToolsHelpers.get_asset_tools().create_asset(MATERIAL.rsplit("/", 1)[1], FOLDER, unreal.Material, unreal.MaterialFactoryNew())
     mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
     mat.set_editor_property("opacity_mask_clip_value", 0.5)
     mat.set_editor_property("tangent_space_normal", True)
@@ -91,12 +99,14 @@ def ensure_material():
     facing.set_editor_property("texture", textures["nm"])
     facing.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
     worn = mel.create_material_expression(mat, unreal.MaterialExpressionVertexColor, -900, 600)
-    mask = skins.custom(mat, MASK_HLSL, ["Gone", "Worn"], returns="1", at=(-450, 450), description="Kerbside edge wear")
+    place = mel.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -900, 750)
+    mask = skins.custom(mat, MASK_HLSL, ["Gone", "Worn", "UV"], returns="1", at=(-450, 450), description="Kerbside edge wear")
     # (The picture's green is up the wall, glTF's way; Unreal's normals want it down.)
     normal = skins.custom(mat, "float2 n = (P.rg * 2.0 - 1.0) * float2(1, -1); return normalize(float3(n, 0.9));", ["P"], returns="3", at=(-450, 250), description="Kerbside edge facing")
     rough = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -450, 600)
     rough.set_editor_property("r", 0.95)
     for ok in (mel.connect_material_expressions(facing, "B", mask, "Gone"), mel.connect_material_expressions(worn, "R", mask, "Worn"),
+               mel.connect_material_expressions(place, "", mask, "UV"),
                mel.connect_material_expressions(facing, "RGB", normal, "P"),
                mel.connect_material_property(colour, "RGB", unreal.MaterialProperty.MP_BASE_COLOR),
                mel.connect_material_property(mask, "", unreal.MaterialProperty.MP_OPACITY_MASK),
@@ -105,6 +115,7 @@ def ensure_material():
         if not ok:
             raise RuntimeError("Kerbside edge wear: a pin did not connect")
     mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.set_metadata_tag(mat, MADE_TAG, MADE)
     unreal.EditorAssetLibrary.save_loaded_asset(mat, only_if_is_dirty=False)
     return mat
 

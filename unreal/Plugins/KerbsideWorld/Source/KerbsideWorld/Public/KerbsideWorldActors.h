@@ -110,6 +110,9 @@ public:
      *  waits, out of the fall, while the tile comes in. Outside their home at first, and back on
      *  the last ground they stood on if they ever get off the city. */
     void StandAt(const FVector2D& At, float Yaw, bool bSeeAlong);
+    /** Whether to go on waiting for ground, so long after the jump: while tiles are still coming in (two
+     *  minutes at most), and a few seconds beyond for its collision. Pure. */
+    static bool KeepWaiting(float Seconds, bool bTilesIn) { return Seconds < (bTilesIn ? 8.f : 120.f); }
     /** Set down at once in a room under the city (a courtroom): it needs no ground of the city's. */
     void StandIn(const FVector& Feet, float Yaw);
     /** In someone's hands (KerbsidePlay.h): walked to ``At`` and turned to ``Yaw`` by them, doing HeldAct. */
@@ -178,7 +181,7 @@ private:
     float TurningNow = 0.f;
     FVector2D WaitingAt = FVector2D::ZeroVector, SafeAt = FVector2D::ZeroVector, StartedAt = FVector2D::ZeroVector;
     float WaitingYaw = 0.f, WaitedSeconds = 0.f, SafeZ = 0.f, SinceSafe = 0.f, HomeWait = 30.f;
-    bool bWaiting = false, bSeeAlongThen = false, bSafe = false, bHomeDone = false;
+    bool bDark = false, bWaiting = false, bSeeAlongThen = false, bSafe = false, bHomeDone = false;
     int32 Wearing = INDEX_NONE;
     bool bHeldFast = false, bIndoorsBelow = false;
     FVector2D HeldAt = FVector2D::ZeroVector;
@@ -261,6 +264,9 @@ public:
     static TArray<FBox> WallsFor(const TArray<FIntPoint>& Tiles, float TileCm, float InsideCm);
     /** Whether a place is on the map, inside the walls. */
     UFUNCTION(BlueprintPure, Category="Kerbside|Edge") bool Holds(const FVector2D& At) const;
+    /** Whether anything was built under a place. (The live city runs on past the map, as its streets do:
+        a car out there would drive on nothing.) */
+    bool Built(const FVector2D& At) const { return Tiles.Contains(FIntPoint(FMath::FloorToInt32(At.X / TileCm), FMath::FloorToInt32(At.Y / TileCm))); }
     /** How far ahead a car going so fast (cm/s) must see the edge to stop short of it, at a firm brake. Pure. */
     static float StoppingCm(float Speed) { return 450.f + Speed * .3f + Speed * Speed / (2.f * 600.f); }
     /** Told once you come up to it (the HUD shows the line for a few seconds). */

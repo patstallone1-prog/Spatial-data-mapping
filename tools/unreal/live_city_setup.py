@@ -39,6 +39,11 @@ FOLDER = "/Game/KerbsideRuntime/Live"
 MATERIALS = f"{FOLDER}/Materials"
 VERTEX_MATERIAL = "M_KerbsideLivePart"
 PAINT_MATERIAL = "M_KerbsideLiveCoat"
+#: Told on the material: one made before this is wired anew, in its place (its instances keep to it).
+MADE, MADE_TAG = "2", "KerbsideMade"
+#: A body is a skin with nothing inside it: from behind, under a wheel arch, it is dark metal and
+#: not a hole with the road in it.
+INSIDE_HLSL = "return Base * (Side > 0 ? 1.0 : 0.04);"
 #: The lamps of a car, lit as it drives (custom primitive data 3, head; 4, brake), and the lit lens
 #: of a traffic signal (its colour, custom primitive data 0-2). Both as bright to the eye by day as
 #: by night, as the page draws them (not tone-mapped).
@@ -233,11 +238,15 @@ def ensure_material(name: str, paint: bool):
     """A material that shows a mesh's vertex colours (glTF COLOR_0), and with ``paint`` multiplies
     them by the car's paint, read from the component's custom primitive data 0-2, under a coat."""
     path = f"{MATERIALS}/{name}"
-    if _exists(path):
-        return unreal.EditorAssetLibrary.load_asset(path)
+    found = unreal.EditorAssetLibrary.load_asset(path) if _exists(path) else None
+    if found and (not paint or unreal.EditorAssetLibrary.get_metadata_tag(found, MADE_TAG) == MADE):
+        return found
     lib = unreal.MaterialEditingLibrary
-    material = _tools().create_asset(name, MATERIALS, unreal.Material, unreal.MaterialFactoryNew())
+    if found:
+        lib.delete_all_material_expressions(found)
+    material = found or _tools().create_asset(name, MATERIALS, unreal.Material, unreal.MaterialFactoryNew())
     if paint:
+        material.set_editor_property("two_sided", True)
         material.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_CLEAR_COAT)
     X = lambda cls, x, y: lib.create_material_expression(material, cls, x, y)  # noqa: E731
 
@@ -257,6 +266,13 @@ def ensure_material(name: str, paint: bool):
     base = X(unreal.MaterialExpressionMultiply, -600, 100)
     lib.connect_material_expressions(colour, "", base, "A")
     lib.connect_material_expressions(tint, "", base, "B")
+    if paint:
+        import skins
+        inside = skins.custom(material, INSIDE_HLSL, ["Base", "Side"], returns="3", at=(-300, 100), description="Kerbside car's inside")
+        if not (lib.connect_material_expressions(base, "", inside, "Base")
+                and lib.connect_material_expressions(X(unreal.MaterialExpressionTwoSidedSign, -600, 300), "", inside, "Side")):
+            raise RuntimeError(f"{name}: its inside did not connect")
+        base = inside
     if not paint:
         # Its own colour in place of the mesh's (glass): Own 1.
         flat = X(unreal.MaterialExpressionVectorParameter, -900, 420)
@@ -283,6 +299,7 @@ def ensure_material(name: str, paint: bool):
     import material_flags
     material_flags.mark(material, ("nanite",))
     lib.recompile_material(material)
+    unreal.EditorAssetLibrary.set_metadata_tag(material, MADE_TAG, MADE)
     unreal.EditorAssetLibrary.save_loaded_asset(material, only_if_is_dirty=False)
     return material
 

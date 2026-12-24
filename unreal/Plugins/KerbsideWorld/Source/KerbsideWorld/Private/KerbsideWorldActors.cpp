@@ -409,8 +409,17 @@ void AKerbsideWalker::KeepOnGround(float Dt)
         WaitedSeconds += Dt;
         float Z = 0.f;
         const bool bFound = AKerbsideLiveCity::FindGround(GetWorld(), FVector(WaitingAt, 40000.f), 80000.f, Z);
-        if (!bFound && WaitedSeconds < 30.f) return;
-        bWaiting = false;
+        // Held over the place, and nothing shown of the city from underneath, until its ground is in: a
+        // machine short of memory takes longer. Let go sooner than that, one falls through where it will be.
+        const UWorldPartitionSubsystem* Tiles = GetWorld()->GetSubsystem<UWorldPartitionSubsystem>();
+        APlayerController* Player = Cast<APlayerController>(Controller);
+        if (!bFound && KeepWaiting(WaitedSeconds, !Tiles || const_cast<UWorldPartitionSubsystem*>(Tiles)->IsAllStreamingCompleted()))
+        {
+            if (!bDark && WaitedSeconds > .3f && Player && Player->PlayerCameraManager) { bDark = true; Player->PlayerCameraManager->SetManualCameraFade(1.f, FLinearColor::Black, false); }
+            return;
+        }
+        if (bDark && Player && Player->PlayerCameraManager) Player->PlayerCameraManager->StartCameraFade(1.f, 0.f, .4f, FLinearColor::Black, false, false);
+        bWaiting = false; bDark = false;
         if (bFound) SetActorLocation(FVector(WaitingAt, Z + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.f), false, nullptr, ETeleportType::TeleportPhysics);
         Move->SetMovementMode(MOVE_Walking);
         Heading = WaitingYaw;
@@ -428,6 +437,7 @@ void AKerbsideWalker::KeepOnGround(float Dt)
     {
         UE_LOG(LogTemp, Display, TEXT("Kerbside walker: fell off the city at %s, put back"), *Here.ToCompactString());
         StandAt(SafeAt, Heading, false);
+        SetActorLocation(FVector(SafeAt, SafeZ), false, nullptr, ETeleportType::TeleportPhysics);
     }
 }
 
@@ -475,7 +485,7 @@ void AKerbsideWalker::TakeTour(float DeltaSeconds)
     if (!bShotsPlaced)
     {
         // Moved as the game moves you: held over the place until its ground has come in.
-        if (!Stop.bStay) { StandAt(Stop.At, Stop.Yaw, false); Boom->TargetArmLength = Stop.Arm; GetMesh()->SetVisibility(Stop.Arm > 1.f, true); }  // (no arm: seen from the walker's own eyes)
+        if (!Stop.bStay) { StandAt(Stop.At, Stop.Yaw, false); Boom->TargetArmLength = Stop.Arm; SetActorHiddenInGame(Stop.Arm <= 1.f); }  // (no arm: seen from the walker's own eyes)
         bShotsPlaced = true;
         TourUntil = ShotsClock + Stop.Seconds; TourWaited = 0.f;
         for (const FString& Command : Stop.Before) { UE_LOG(LogTemp, Display, TEXT("Kerbside tour: %s"), *Command); if (GEngine) GEngine->Exec(GetWorld(), *Command); }
@@ -483,7 +493,7 @@ void AKerbsideWalker::TakeTour(float DeltaSeconds)
         return;
     }
     // (A jump of half a kilometre: the stop's time runs once the tiles there have come in.)
-    if (TourFrames == 0 && TourWaited < 30.f)
+    if (TourFrames == 0 && TourWaited < 125.f)
     {
         UWorldPartitionSubsystem* Tiles = GetWorld()->GetSubsystem<UWorldPartitionSubsystem>();
         if (bWaiting || (TourWaited < 15.f && Tiles && !Tiles->IsAllStreamingCompleted()))
