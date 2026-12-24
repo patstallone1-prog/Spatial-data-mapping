@@ -20,7 +20,8 @@ FILES = [ROOT / "tools/vision/roofs/area.py", ROOT / "tools/vision/roofs/rasters
          ROOT / "tools/vision/roofs/measure.py", ROOT / "tools/vision/roofs/measure_run.py", ROOT / "tools/vision/roofs/layout.py",
          ROOT / "tools/vision/roofs/labelsheet.py", ROOT / "tools/vision/roofs/sidebyside.py", ROOT / "tools/vision/roofs/score.py",
          ROOT / "tools/vision/roofs/ask.py", ROOT / "tools/vision/roofs/reader.py", ROOT / "tools/vision/roofs/bench.py",
-         ROOT / "tools/vision/roofs/driver.py", ROOT / "tools/vision/roofs/vocabulary.json"]
+         ROOT / "tools/vision/roofs/driver.py", ROOT / "tools/vision/roofs/tally.py", ROOT / "tools/vision/roofs/kaggle_read.py",
+         ROOT / "tools/vision/roofs/kernels/grids.py", ROOT / "tools/vision/roofs/kernels/read.py", ROOT / "tools/vision/roofs/vocabulary.json"]
 sys.path.insert(0, str(TOOLS))
 pytest.importorskip("cv2")
 
@@ -28,6 +29,7 @@ import ask  # noqa: E402
 import colour  # noqa: E402
 import driver  # noqa: E402
 import fit  # noqa: E402
+import measure  # noqa: E402
 import reader  # noqa: E402
 import surface  # noqa: E402
 from windows import CELL, Frame  # noqa: E402
@@ -99,6 +101,15 @@ def test_a_light_well_is_found_and_a_low_rear_is_not_one():
     assert len(s["wells"]) == 1
     _, s, _ = shape_of(lambda x, y: np.where(y > 3, 4.0, 9.0))
     assert not s["wells"]
+
+
+def test_leftovers_of_walls_are_not_things():
+    assert surface.crumb([[0, 0], [5, 0], [5, 3], [4.7, 3], [4.7, 0.3], [0, 0.3]])
+    assert not surface.crumb([[0, 0], [2, 0], [2, 1], [0, 1]]) and not surface.crumb(None)
+    box = {"ring": [[0, 0], [3, 0], [3, 2], [0, 2]], "area_m2": 6.0, "kind": "machinery"}
+    assert measure._side_of({"from": [0, 2.2], "to": [3, 2.2]}, [box])
+    assert not measure._side_of({"from": [0, 4], "to": [3, 4]}, [box])
+    assert measure._is_post({"at": [1, 4.2]}, [{"from": [0, 4], "to": [3, 4]}])
 
 
 def test_outline_moves_onto_the_edges():
