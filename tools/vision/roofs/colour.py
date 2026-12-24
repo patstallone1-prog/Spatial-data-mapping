@@ -234,9 +234,9 @@ def inside(value: float, lo: float, hi: float, soft: float) -> float:
     return max(0.0, 1 - (lo - value if value < lo else value - hi) / soft)
 
 
-def fit_material(materials: list[dict], lab, pitch: float, grain: float, strength: float | None = None,
-                 skip: tuple[str, ...] = ("deck", "solar", "green", "glazed")) -> dict:
-    """The closest entries of the closed list: best one, runner-up, and the best score of each family."""
+def rank_materials(materials: list[dict], lab, pitch: float, grain: float, strength: float | None = None,
+                   skip: tuple[str, ...] = ("deck", "solar", "green", "glazed")) -> list[tuple[float, dict]]:
+    """Every entry of the closed list with how well it fits, best first."""
     scored = []
     for m in materials:
         if m["family"] in skip:
@@ -249,6 +249,13 @@ def fit_material(materials: list[dict], lab, pitch: float, grain: float, strengt
         s *= m.get("common", 1.0)
         scored.append((s, m))
     scored.sort(key=lambda t: -t[0])
+    return scored
+
+
+def fit_material(materials: list[dict], lab, pitch: float, grain: float, strength: float | None = None,
+                 skip: tuple[str, ...] = ("deck", "solar", "green", "glazed")) -> dict:
+    """The closest entries of the closed list: best one, runner-up, and the best score of each family."""
+    scored = rank_materials(materials, lab, pitch, grain, strength, skip)
     best, second = scored[0], scored[1]
     families: dict[str, float] = {}
     for s, m in scored:
