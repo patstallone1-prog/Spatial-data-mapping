@@ -238,6 +238,35 @@ def _on_parapet(line: dict, walls: list, ring: np.ndarray) -> bool:
     return False
 
 
+def _grain(thing: dict, s: dict) -> bool:
+    """On a slope, a bump under 0.3 m is the laser's grain or a lifted shingle."""
+    if thing["height_m"] >= 0.3:
+        return False
+    here = np.bincount(s["owner"][thing["mask"] & (s["owner"] > 0)]) if (s["owner"][thing["mask"]] > 0).any() else []
+    label = int(np.argmax(here)) if len(here) else 0
+    return any(f["label"] == label and f["pitch_deg"] > surface.PITCHED_DEG for f in s["body"])
+
+
+def _line_gap(line: dict, points: np.ndarray) -> np.ndarray:
+    a, b = np.asarray(line["from"], float), np.asarray(line["to"], float)
+    t = np.clip((points - a) @ (b - a) / max(float((b - a) @ (b - a)), 1e-6), 0, 1)
+    return np.hypot(*(points - (a + t[:, None] * (b - a))).T)
+
+
+def _side_of(line: dict, things: list) -> bool:
+    """A railing that is only the edge of a box, a dormer or a room already found."""
+    from shapely.geometry import LineString, Polygon
+
+    rail = LineString([line["from"], line["to"]])
+    boxes = [Polygon(t["ring"]).buffer(0.6) for t in things
+             if t["area_m2"] >= 1.5 and t["ring"] is not None and len(t["ring"]) > 2 and t.get("kind") != "platform"]
+    return any(rail.intersection(b).length > 0.6 * rail.length for b in boxes)
+
+
+def _is_post(thing: dict, lines: list) -> bool:
+    return any(_line_gap(r, np.asarray([thing["at"]], float))[0] < 0.5 for r in lines)
+
+
 def _shade_like(lab, other=None) -> bool:
     """Skylight alone lights a shaded roof: dark and blue, whatever its covering."""
     if lab[0] < 24 and lab[2] < -6:
@@ -298,9 +327,10 @@ def measure(store: Store, building: dict, rows: list[dict], me: dict, vocabulary
             photos[key] = p
             base["sources"][key] = SOURCES[key] | {"offset_m": p["shift"], "neighbours_agree": p["agree"], "match": p["peak"], "sun": p["sun"]}
     walls = surface.parapets(frame, ring, s)
-    things = surface.small_things(frame, h, s)
+    things = [t for t in surface.small_things(frame, h, s) if not surface.crumb(t["ring"]) and not _grain(t, s)]
     rail_at, rail_lines = surface.rails(frame, h, s)
-    rail_lines = [r for r in rail_lines if not _on_parapet(r, walls, ring)]
+    rail_lines = [r for r in rail_lines if not _on_parapet(r, walls, ring) and not _side_of(r, things + s["rooms"])]
+    things = [t for t in things if not (t["kind"] == "vent" and _is_post(t, rail_lines))]
     numbers = surface.describe(frame, h, s, ring, walls, things)
     shape = fit.fit_shape(vocabulary, numbers)
     explained = float(np.isin(s["labels"], [f["label"] for f in s["planes"]]).sum() / max(int(s["work"].sum()), 1))
@@ -419,6 +449,11 @@ def measure(store: Store, building: dict, rows: list[dict], me: dict, vocabulary
     for p in patches:
         p["at"] = home(p["at"])
         features.append({"id": f"f{len(features) + 1}", **p})
+
+    # No thing is surer than its kind has proved to be: "real" counts those judged by eye on 44 roofs.
+    proved = {k["id"]: (k["real"][0] + 1) / (k["real"][1] + 2) for k in vocabulary["features"] if "real" in k}
+    for f in features:
+        f["confidence"] = round(min(f["confidence"], proved.get(f["kind"], 1.0)), 2)
 
     return base | {
         "state": "measured", "ground_height_navd88_m": round(s["ground"], 2),

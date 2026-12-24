@@ -98,7 +98,7 @@ def run(work: Path, out: Path, ids: set[str] | None = None, status=None, stop=la
             log.write(json.dumps(row) + "\n")
             log.flush()
             if status and n % 20 == 0:
-                status("looking", n, len(todo), 0)
+                status("looking", len(ready) - len(todo) + n, len(ready), 0)
     rows = [r for r in looks.values() if "at" in r]
     gains_path = work / "greycard.json"
     gains = json.loads(gains_path.read_text()) if gains_path.exists() else {}
@@ -110,6 +110,7 @@ def run(work: Path, out: Path, ids: set[str] | None = None, status=None, stop=la
     failed_path = work / "failed.json"
     failures = json.loads(failed_path.read_text()) if failed_path.exists() else {}
     todo = []
+    wanted = [b for b in ready if ids is None or b["id"] in ids]
     for b in ready:
         if ids is not None and b["id"] not in ids:
             continue
@@ -141,7 +142,7 @@ def run(work: Path, out: Path, ids: set[str] | None = None, status=None, stop=la
         finally:
             signal.alarm(0)
         if status and done % 5 == 0:
-            status("measuring", done, len(todo), len(failures))
+            status("measuring", len(wanted) - len(todo) + done, len(wanted), len(failures))
     save(failed_path, json.dumps(failures, indent=1))
     return {"ready": len(ready), "measured": done, "failed": len(failures), "revision": rev}
 

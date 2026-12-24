@@ -929,7 +929,7 @@
     "pitched_front_half": [
      0.6,
      1,
-     1
+     3
     ],
     "front_strip": [
      0,
@@ -3697,7 +3697,7 @@
  ],
  "features": [
   {
-   "id": "light_well",
+   "id": "light_well", "real": [20, 22],
    "name": "Light well",
    "area_m2": [
     1,
@@ -3711,7 +3711,7 @@
    "symbol": "well"
   },
   {
-   "id": "stair_room",
+   "id": "stair_room", "real": [5, 5],
    "name": "Stair head or lift room",
    "area_m2": [
     2.5,
@@ -3725,7 +3725,7 @@
    "symbol": "room"
   },
   {
-   "id": "roof_room",
+   "id": "roof_room", "real": [1, 1],
    "name": "Penthouse or roof room",
    "area_m2": [
     16,
@@ -3739,7 +3739,7 @@
    "symbol": "room"
   },
   {
-   "id": "skylight",
+   "id": "skylight", "real": [20, 22],
    "name": "Skylight",
    "area_m2": [
     0.4,
@@ -3754,7 +3754,7 @@
    "note": "the raised kerb is measured; that it is glass is read from the photograph"
   },
   {
-   "id": "chimney",
+   "id": "chimney", "real": [14, 16],
    "name": "Chimney",
    "area_m2": [
     0.2,
@@ -3768,7 +3768,7 @@
    "symbol": "chimney"
   },
   {
-   "id": "vent",
+   "id": "vent", "real": [31, 43],
    "name": "Vent or pipe",
    "area_m2": [
     0.06,
@@ -3782,7 +3782,7 @@
    "symbol": "vent"
   },
   {
-   "id": "machinery",
+   "id": "machinery", "real": [8, 12],
    "name": "Plant or machinery",
    "area_m2": [
     0.6,
@@ -3796,7 +3796,7 @@
    "symbol": "machine"
   },
   {
-   "id": "raised_box",
+   "id": "raised_box", "real": [12, 24],
    "name": "Raised box, kind not clear",
    "area_m2": [
     0.4,
@@ -3811,7 +3811,7 @@
    "note": "hatch, skylight kerb, duct or machine: size and height are measured, the kind is not"
   },
   {
-   "id": "platform",
+   "id": "platform", "real": [4, 4],
    "name": "Raised platform (low, on all sides)",
    "area_m2": [
     4,
@@ -3826,7 +3826,7 @@
    "note": "a covered shaft, a plinth or a low roof over a stair"
   },
   {
-   "id": "solar_array",
+   "id": "solar_array", "real": [3, 4],
    "name": "Solar panels",
    "area_m2": [
     3,
@@ -3840,7 +3840,7 @@
    "symbol": "solar"
   },
   {
-   "id": "deck",
+   "id": "deck", "real": [9, 17],
    "name": "Roof deck",
    "area_m2": [
     4,
@@ -3854,7 +3854,7 @@
    "symbol": "deck"
   },
   {
-   "id": "railing",
+   "id": "railing", "real": [3, 14],
    "name": "Railing or fence",
    "area_m2": [
     0,
@@ -3896,7 +3896,7 @@
    "symbol": "parapet"
   },
   {
-   "id": "dormer",
+   "id": "dormer", "real": [6, 6],
    "name": "Dormer",
    "area_m2": [
     1,
@@ -3910,7 +3910,7 @@
    "symbol": "dormer"
   },
   {
-   "id": "patch",
+   "id": "patch", "real": [7, 14],
    "name": "Patch of another colour or material",
    "area_m2": [
     1.5,
@@ -3924,7 +3924,7 @@
    "symbol": "patch"
   },
   {
-   "id": "tree_over",
+   "id": "tree_over", "real": [1, 4],
    "name": "Tree crown over the roof",
    "area_m2": [
     2,

@@ -330,8 +330,8 @@ def find_wells(z: np.ndarray, area: np.ndarray, frame: Frame) -> tuple[np.ndarra
 
 def notches(z: np.ndarray, outline: np.ndarray, frame: Frame) -> list[dict]:
     """Light wells the map has already cut out of the side of the outline: bays between two arms of the same
-    building, at most 7 m along it, much lower than the roof, and not on the street or the rear."""
-    k = int(7.0 / CELL) | 1
+    building, at most 13 m along it, much lower than the roof, and not on the street or the rear."""
+    k = int(13.0 / CELL) | 1
     room = np.pad(outline.astype(np.uint8), k)
     along = cv2.morphologyEx(room, cv2.MORPH_CLOSE, np.ones((k, 1), np.uint8))[k:-k, k:-k] > 0
     bays = cv2.morphologyEx((along & ~outline).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
@@ -605,6 +605,16 @@ def rails(frame: Frame, h: dict, s: dict) -> tuple[np.ndarray, list[dict]]:
 def _turn(falls: float) -> str:
     """Which side a pitched plane faces, in the frame (street is -y)."""
     return ("right", "rear", "left", "front")[int(((falls + 45) % 360) // 90)]
+
+
+def crumb(ring) -> bool:
+    """A long thin winding shape is left over from a wall or a step, not a thing standing on the roof."""
+    if ring is None or not len(ring):
+        return False
+    p = np.asarray(ring, float)
+    q = np.roll(p, -1, 0)
+    area = abs(float((p[:, 0] * q[:, 1] - q[:, 0] * p[:, 1]).sum())) / 2
+    return float(np.hypot(*(q - p).T).sum()) ** 2 / (4 * math.pi) > 4.5 * max(area, 0.1)
 
 
 def describe(frame: Frame, h: dict, s: dict, ring: np.ndarray, walls: list[dict], things: list[dict]) -> dict:

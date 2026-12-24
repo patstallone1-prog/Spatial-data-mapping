@@ -120,6 +120,7 @@ def main() -> int:
     parser.add_argument("--effort")
     parser.add_argument("--most", type=int, default=1000)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--again", action="store_true", help="the pictures are in the batch already, add questions only")
     args = parser.parse_args()
     store, vocabulary = Store(args.work), fit.load()
     everyone = {b["id"]: b for b in json.loads((args.work / "buildings.json").read_text())["buildings"]}
@@ -135,9 +136,9 @@ def main() -> int:
         with args.out.open("a") as out:
             for name, bid, _, got, _ in rows[: args.most]:
                 shots = ask.pictures(store, everyone[bid], frame_for(everyone[bid]), got)
-                for k, shot in enumerate(shots):
+                for k, shot in enumerate(shots if not args.again else []):
                     out.write(json.dumps({"image": f"{name}/{k}", "jpeg": base64.b64encode(shot).decode()}) + "\n")
-                out.write(json.dumps({"id": name, "model": args.model, "images": [f"{name}/{k}" for k in range(len(shots))],
+                out.write(json.dumps({"id": f"{name}|{args.effort or 'plain'}", "images": [f"{name}/{k}" for k in range(len(shots))],
                                       "text": ask.question(vocabulary, got)[0], "effort": args.effort}) + "\n")
         return 0
     args.bench.mkdir(parents=True, exist_ok=True)
