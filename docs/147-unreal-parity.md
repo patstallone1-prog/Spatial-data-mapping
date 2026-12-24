@@ -217,6 +217,10 @@ that many seconds in, so `-KerbsideTour` can walk into a house.
 - Still to do: a few slabs' corners at the kerb are missing (4 by 16 cm, cut round a pole; the page has
   them too), and shops' shelves are bare.
 
+- **The road through a car's wheels.** Two models (the saloon and the van) have nothing behind some of their wheels,
+  and the street beyond showed through both arches at once. Where a line straight across an arch meets nothing, a dark
+  box stands between the wheels (`tools/unreal/car_wells.mjs`).
+
 ## Packing the city into an app of its own
 
 `python3 tools/unreal/package_app.py` compiles the game, cooks the city and archives `Kerbside.app`. On 24
