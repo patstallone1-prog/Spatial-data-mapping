@@ -26,6 +26,10 @@ LIMBS = {f"{s}{a}": f"{s}{b}" for s in ("Left", "Right") for a, b in (
     *((f"Hand{f}{k}", f"Hand{f}{k + 1}") for f in ("Thumb", "Index", "Middle", "Ring", "Pinky") for k in (1, 2)))}
 
 
+#: How far the head is bowed from where the clips hold it (radians).
+NOD = 0.09
+
+
 class Glb:
     def __init__(self, path: Path):
         raw = Path(path).read_bytes()
@@ -142,8 +146,47 @@ def lowest(points, at, weights, moves: np.ndarray) -> np.ndarray:
     return out
 
 
+def capped(old: Glb, new: Glb, old_head: np.ndarray, new_head: np.ndarray):
+    """The outfit's own hat on the new head: (its parts, where its rim is), or ([], None) if it wears none.
+
+    Each part: points, normals, uvs, triangles, material. It is sized by the two heads' widths and set by
+    their crowns, a little up for the hair."""
+    def skull(g: Glb, joint: np.ndarray, kinds: tuple[str, ...]) -> tuple[float, float, float]:
+        p = np.concatenate([g.read(q["attributes"]["POSITION"])[np.unique(g.read(q["indices"]))].astype(float) for m in g.j["meshes"] for q in m["primitives"] if g.j["materials"][q["material"]]["name"].startswith(kinds)])
+        p = p[p[:, 1] > joint[1] + 0.06]
+        return float(np.ptp(p[:, 0])), float(p[:, 1].max()), float((p[:, 2].max() + p[:, 2].min()) / 2)
+    hats = [q for m in old.j["meshes"] for q in m["primitives"] if old.j["materials"][q["material"]]["name"].startswith("hat__")]
+    if not hats:
+        return [], None
+    (wide, top, mid), (wide2, top2, mid2) = skull(old, old_head, ("head", "skin")), skull(new, new_head, ("human_skin",))
+    k, parts = wide2 / wide * 1.07, []
+    for q in hats:
+        a = q["attributes"]
+        p = old.read(a["POSITION"]).astype(float)
+        p = np.c_[p[:, 0] * k, (p[:, 1] - top) * k + top2 + 0.006, (p[:, 2] - mid) * k + mid2]
+        parts.append((p, old.read(a["NORMAL"]).astype("f4"), old.read(a["TEXCOORD_0"]).astype("f4") if "TEXCOORD_0" in a else np.zeros((len(p), 2), "f4"),
+                      old.read(q["indices"])[:, 0], old.j["materials"][q["material"]]))
+    return parts, min(float(p[np.unique(i)][:, 1].min()) for p, _, _, i, _ in parts)
+
+
+def badge(new: Glb, stands: dict[str, np.ndarray]):
+    """A police shield on the left of the chest, facing out: (points, normals, uvs, triangles)."""
+    p = np.concatenate([new.read(q["attributes"]["POSITION"]) for m in new.j["meshes"] for q in m["primitives"] if new.j["materials"][q["material"]]["name"] == "human_cloth"]).astype(float)
+    high = stands["LeftArm"][1] - 0.075
+    near = p[(np.abs(p[:, 0] - 0.085) < 0.02) & (np.abs(p[:, 1] - high) < 0.03)]
+    if not len(near):
+        return None
+    front = near[near[:, 2].argmax()]
+    rim = np.array([[-.024, .026], [0, .032], [.024, .026], [.026, 0], [.016, -.024], [0, -.036], [-.016, -.024], [-.026, 0]])
+    points = np.r_[[[0, 0, .006]], np.c_[rim, np.zeros(8)]] + [0.085, high, front[2] + 0.004]
+    normals = np.r_[[[0, 0, 1]], np.c_[rim * 12, np.ones(8)]]
+    normals /= np.linalg.norm(normals, axis=1, keepdims=True)
+    return points, normals.astype("f4"), np.zeros((9, 2), "f4"), np.array([v for i in range(8) for v in (0, 1 + (i + 1) % 8, 1 + i)])
+
+
 def wear(outfit: Path, slim: Path, out: Path) -> dict:
     old, new = Glb(outfit), Glb(slim)
+    duty = "police" if "_police_" in Path(outfit).stem else None
     j = old.j
     skin = j["skins"][0]
     order = skin["joints"]
@@ -164,6 +207,8 @@ def wear(outfit: Path, slim: Path, out: Path) -> dict:
         if limb:
             to = LIMBS[limb]
             lean = between(was[order[number[to]]][:3, 3] - was[order[number[limb]]][:3, 3], stands[to] - stands[limb])
+        if n == "Head":                                     # (the clips hold it a little high; on a face that can be read, that is staring over you)
+            lean = turn_of([np.sin(-NOD / 2), 0, 0, np.cos(NOD / 2)])
         m = np.eye(4)
         m[:3, :3], m[:3, 3] = lean @ turn[k], stands[n]
         rest.append(m)
@@ -280,6 +325,7 @@ def wear(outfit: Path, slim: Path, out: Path) -> dict:
     turned = np.array([number[bare(new.j["nodes"][i]["name"])] for i in new.j["skins"][0]["joints"]])
     images = [{"mimeType": im["mimeType"], "name": im.get("name", f"p{k}"), "bufferView": put(new.view(im["bufferView"]))} for k, im in enumerate(new.j.get("images", []))]
     parts = []
+    caps, rim = capped(old, new, was[order[number["Head"]]][:3, 3], stands["Head"]) if duty == "police" else ([], None)
     for m in new.j["meshes"]:
         for prim in m["primitives"]:
             a = prim["attributes"]
@@ -288,6 +334,11 @@ def wear(outfit: Path, slim: Path, out: Path) -> dict:
             at = turned[new.read(a["JOINTS_0"]).astype(int)].astype("<u2")
             at[w == 0] = 0
             ids = new.read(prim["indices"])[:, 0].astype("<u4")
+            if rim is not None and new.j["materials"][prim["material"]]["name"] == "human_hair":
+                # (Hair the cap is over is gone from under it; a bun or a tail behind it stays.)
+                spots = new.read(a["POSITION"]).astype(float)
+                under = (spots[:, 1] > rim + 0.012) & (spots[:, 2] > stands["Head"][2] - 0.095)
+                ids = ids.reshape(-1, 3)[~under[ids.reshape(-1, 3)].all(1)].ravel()
             into = {"POSITION": number_list(new.read(a["POSITION"]).astype("<f4"), "VEC3", 5126, 34962, True),
                     "NORMAL": number_list(new.read(a["NORMAL"]).astype("<f4"), "VEC3", 5126, 34962),
                     "TEXCOORD_0": number_list(new.read(a["TEXCOORD_0"]).astype("<f4"), "VEC2", 5126, 34962),
@@ -297,6 +348,21 @@ def wear(outfit: Path, slim: Path, out: Path) -> dict:
                 into["COLOR_0"] = number_list(c, f"VEC{c.shape[1]}", 5126, 34962)
             accessors.append({"bufferView": put(ids.tobytes(), 34963), "componentType": 5125, "count": len(ids), "type": "SCALAR"})
             parts.append({"attributes": into, "indices": len(accessors) - 1, "material": prim["material"]})
+    extra = [(*c, "Head") for c in caps]
+    shield = badge(new, stands) if duty == "police" else None
+    if shield:
+        extra.append((*shield, {"name": "shoes__badge", "pbrMetallicRoughness": {"baseColorFactor": [0.62, 0.4, 0.09, 1], "metallicFactor": 0, "roughnessFactor": 0.4}}, "Spine2"))
+    materials = list(new.j["materials"])
+    for p, normals, uvs, tris, material, joint in extra:
+        at, w = np.zeros((len(p), 4), "<u2"), np.zeros((len(p), 4), "<f4")
+        at[:, 0], w[:, 0] = number[joint], 1
+        plain = {k: v for k, v in material.items() if k in ("name", "doubleSided", "pbrMetallicRoughness")}
+        plain["pbrMetallicRoughness"] = {k: v for k, v in plain.get("pbrMetallicRoughness", {}).items() if "Texture" not in k}
+        materials.append(plain)
+        into = {"POSITION": number_list(p.astype("<f4"), "VEC3", 5126, 34962, True), "NORMAL": number_list(normals.astype("<f4"), "VEC3", 5126, 34962),
+                "TEXCOORD_0": number_list(uvs.astype("<f4"), "VEC2", 5126, 34962), "JOINTS_0": number_list(at, "VEC4", 5123, 34962), "WEIGHTS_0": number_list(w, "VEC4", 5126, 34962)}
+        accessors.append({"bufferView": put(tris.astype("<u4").tobytes(), 34963), "componentType": 5125, "count": len(tris), "type": "SCALAR"})
+        parts.append({"attributes": into, "indices": len(accessors) - 1, "material": len(materials) - 1})
     back = number_list(np.array([m.T for m in new_back]).reshape(-1, 16).astype("<f4"), "MAT4", 5126)
     keep = {"joints": order, "inverseBindMatrices": back, **({"skeleton": skin["skeleton"]} if "skeleton" in skin else {})}
     wearer = next(i for i, n in enumerate(j["nodes"]) if "mesh" in n and "skin" in n)
@@ -306,7 +372,7 @@ def wear(outfit: Path, slim: Path, out: Path) -> dict:
     j["nodes"][wearer].update(mesh=0, skin=0)
     made = {"asset": {"version": "2.0", "generator": "Kerbside wear_human.py", **({"copyright": new.j["asset"]["copyright"]} if "copyright" in new.j["asset"] else {})},
             "scene": j.get("scene", 0), "scenes": j["scenes"], "nodes": j["nodes"], "skins": [keep], "meshes": [{"name": "body", "primitives": parts}],
-            "materials": new.j["materials"], "textures": new.j.get("textures", []), "samplers": new.j.get("samplers", []), "images": images,
+            "materials": materials, "textures": new.j.get("textures", []), "samplers": new.j.get("samplers", []), "images": images,
             "animations": clips, "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": len(blob)}],
             **({"extensionsUsed": new.j["extensionsUsed"]} if "extensionsUsed" in new.j else {})}
     for empty in ("textures", "samplers", "images"):

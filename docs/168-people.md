@@ -10,7 +10,7 @@ there was, not new people. The web page keeps its own crowd.
 | 1 | `tools/people/humans.json` | Who they are: face, height, build, skin, hair, beard, clothes. |
 | 2 | `make_humans.mjs` (with `serve_humanoit.sh`) | Builds each in Humanoit's own editor, pictures them, saves them whole (about 700,000 triangles, 80 MB). |
 | 3 | `slim_human.py` (Blender) | Cuts them to a game body: about 13,000 triangles, three or four materials. |
-| 4 | `wear_human.py` | Puts the body on that person's outfit: the same joints, the same 33 movements. |
+| 4 | `wear_human.py` | Puts the body on that person's outfit (into `build/unreal-humans`): the same joints, the same 33 movements. |
 | 5 | `people_setup.py` | Imports it as before, with coarser cuts for people further away. |
 
 **What is kept and what goes.** Half the skin's triangles are the face's, and brows, lashes and stubble are baked

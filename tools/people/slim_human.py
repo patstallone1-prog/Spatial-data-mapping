@@ -59,7 +59,7 @@ def jaw_group(o):
     only(o); o.active_shape_key_index = 0; bpy.ops.object.shape_key_remove(all=True)
     return a, d, m
 
-def drop_hidden(o, cover, dirs=20, far=0.45, both=True, eps=0.0015, spare=0, only_below=None):
+def drop_hidden(o, cover, dirs=20, far=0.45, both=True, eps=0.0015, spare=0, only_below=None, border=None):
     """Faces nobody can see: every way out of them meets the cover."""
     me = o.data; bm = bmesh.new(); bm.from_mesh(me); bm.faces.ensure_lookup_table(); mw = o.matrix_world
     golden = math.pi * (3 - math.sqrt(5)); out = [Vector((math.cos(golden * i) * math.sqrt(1 - z * z), math.sin(golden * i) * math.sqrt(1 - z * z), z)) for i in range(dirs) for z in [0.12 + 0.86 * (i + 0.5) / dirs]]
@@ -70,6 +70,31 @@ def drop_hidden(o, cover, dirs=20, far=0.45, both=True, eps=0.0015, spare=0, onl
             nrm = f.normal * s; q = nrm.to_track_quat("Z", "Y"); start = c + nrm * eps
             if sum(cover.ray_cast(start, q @ d, far)[0] is None for d in out) > (spare if only_below is None or c.z < only_below else 0): hidden = False; break
         if hidden: gone.append(f)
+    if both:                           # (cloth: a lone face among others of the other kind goes with them, and scraps go)
+        out_ = set(gone)
+        for _ in range(3):
+            flip = [f for f in bm.faces if (n := [g for e in f.edges for g in e.link_faces if g is not f]) and sum((g in out_) != (f in out_) for g in n) * 2 > len(n)]
+            for f in flip: out_.symmetric_difference_update((f,))
+        seen = set()
+        for f in bm.faces:
+            if f in out_ or f in seen: continue
+            stack, part = [f], []; seen.add(f)
+            while stack:
+                q = stack.pop(); part.append(q)
+                for e in q.edges:
+                    for g in e.link_faces:
+                        if g not in out_ and g not in seen: seen.add(g); stack.append(g)
+            if sum(q.calc_area() for q in part) < 0.00025: out_.update(part)
+        gone = list(out_)
+    if border:                         # a margin of what shows runs on under the cloth, a little drawn in, so a collar's edge has skin behind it
+        out_ = set(gone); near = {v for f in bm.faces if f not in out_ for v in f.verts}
+        for _ in range(border):
+            more = [f for f in out_ if any(v in near for v in f.verts)]
+            for f in more: out_.discard(f)
+            fresh = {v for f in more for v in f.verts} - near
+            for v in fresh: v.co -= v.normal * 0.004
+            near |= fresh
+        gone = list(out_)
     k = len(gone); bmesh.ops.delete(bm, geom=gone, context="FACES"); bm.to_mesh(me); bm.free(); return k
 
 def shrink(o, tris, group=None, factor=0.0):
@@ -128,20 +153,32 @@ for o in cloth:
     big = [i for i, n in enumerate(names) if not any(s in n for s in SMALL)]
     if big and len(big) < len(names):
         bm = bmesh.new(); bm.from_mesh(c.data); bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index not in big], context="FACES"); bm.to_mesh(c.data); bm.free()
-    weld(c, 0.0004); shrink(c, 9000); lows.append(c)
+    weld(c, 0.0004); shrink(c, 26000); lows.append(c)
 say("cloth first cut", [(c.name, len(c.data.polygons)) for c in lows])
+def close_seams(o, d):
+    """A garment's pieces, whose stitched-over joins are gone, meet again."""
+    bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.remove_doubles(bm, verts=[v for v in bm.verts if v.is_boundary], dist=d); bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=0.0005); bm.to_mesh(o.data); bm.free()
 cover = tree(lows)
 if lows:
-    say("cloth nobody sees", [drop_hidden(c, cover) for c in lows])
+    say("cloth nobody sees", [drop_hidden(c, cover, dirs=11, eps=0.0004) for c in lows])
 area = [sum(p.area for p in c.data.polygons) for c in lows]
 shoe = lambda c: c.location is not None and max((v.co.z for v in c.data.vertices), default=1) < 0.55
-share = [a * (2.2 if shoe(c) else 1) for a, c in zip(area, lows)]
+share = [a * (3.0 if shoe(c) else 1) for a, c in zip(area, lows)]
+def tuck(o, over, by, reach=0.03):
+    """What lies just under another layer is drawn in, so the two do not trade places once they are coarse."""
+    n = 0
+    for v in o.data.vertices:
+        if over.ray_cast(v.co + v.normal * 0.0005, v.normal, reach)[0] is not None: v.co -= v.normal * by; n += 1
+    return n
+COATS = ("jacket", "flannel"); coats = [c for c in lows if any(w in c.name.lower() for w in COATS)]
+if coats: say("cloth under a coat", [tuck(c, tree(coats), 0.007, 0.05) for c in lows if c not in coats])
+for c in lows: close_seams(c, 0.0015)
 for c, s in zip(lows, share): shrink(c, max(260, int(CLOTH_T * s / sum(share))))
 say("cloth", [(c.name, len(c.data.polygons)) for c in lows])
 
 # Skin: what shows of it, the face kept closest.
 skin = copy(body, "low_skin"); weld(skin, 0.0002)
-hidden = drop_hidden(skin, cover, dirs=16, both=False, eps=0.0008, spare=2, only_below=arm.data.bones["mixamorig:Neck"].head_local.z - 0.04) if lows else 0
+hidden = drop_hidden(skin, cover, dirs=16, both=False, eps=0.0008, spare=2, only_below=arm.data.bones["mixamorig:Neck"].head_local.z - 0.04, border=5) if lows else 0
 P = np.array([v.co for v in skin.data.vertices]); headz = arm.data.bones["mixamorig:Head"].head_local.z
 def region(o, pick, tris):
     """Only the faces picked are thinned; where they meet the rest is kept."""
@@ -158,6 +195,13 @@ isface = lambda c, n: c.z > headz - 0.035 and c.y < 0.0 and abs(c.x) < 0.075
 ishead = lambda c, n: c.z > headz - 0.12 and abs(c.x) < 0.14 and not isface(c, n)
 others = lambda c, n: not isface(c, n) and not ishead(c, n)
 say("skin shown", len(skin.data.polygons)); told = [region(skin, isface, int(SKIN_T * 0.5)), region(skin, ishead, int(SKIN_T * 0.2)), region(skin, others, int(SKIN_T * 0.3))]
+bm = bmesh.new(); bm.from_mesh(skin.data)
+# (Slivers: a point from inside a nostril joined to the cheek is a dark line across the face.)
+for _ in range(3):
+    thin = [f for f in bm.faces if isface(f.calc_center_median(), None) and max(e.calc_length() for e in f.edges) > 0.006 and 2 * f.calc_area() / max(e.calc_length() for e in f.edges) < 0.0012]
+    if not thin: break
+    short = {min(f.edges, key=lambda e: e.calc_length()) for f in thin}; bmesh.ops.collapse(bm, edges=list(short)); bm.faces.ensure_lookup_table()
+bmesh.ops.triangulate(bm, faces=bm.faces); bm.normal_update(); bm.to_mesh(skin.data); bm.free()
 now = len(skin.data.polygons); say("skin", now, "face, head, others", told, "hidden", hidden)
 if teeth:
     tl = copy(teeth, "low_teeth"); only(tl); r = tl.modifiers.new("r", "REMESH"); r.mode = "VOXEL"; r.voxel_size = 0.0011; tl.modifiers.move(len(tl.modifiers) - 1, 0); bpy.ops.object.modifier_apply(modifier="r")
@@ -195,10 +239,18 @@ for f in head_faces:
         k = (q.z - lo) / (hi - lo); r = math.hypot(q.x - cx, q.y - cy)
         crown = max(0, k - 0.86) / 0.14
         uv.data[l].uv = (min(0.998, max(0.002, 0.004 + 0.992 * bend(max(-math.pi, min(math.pi, a))))), 0.27 + 0.725 * k)
+# (A face that comes out back to front, or far bigger than its neighbours, is a fold's inside -- a nostril, an ear:
+# laid over the cheek it drew a dark line across it. Those go with the rest.)
+laid = [f for f in head_faces if f not in set(inner)]; big = {}
+for f in laid:
+    p = me.polygons[f]; q = [uv.data[l].uv for l in p.loop_indices]; big[f] = ((q[1].x - q[0].x) * (q[2].y - q[0].y) - (q[1].y - q[0].y) * (q[2].x - q[0].x)) / 2 / max(p.area, 1e-9)
+usual = float(np.median(list(big.values()))); folded = [f for f, a in big.items() if a < usual * 0.06 or a > usual * 7]; inner += folded; say("head laid out", len(laid) - len(folded), "folds", len(inner))
 smart(skin, (0.004, 0.004, 0.86, 0.255), faces=rest_faces + inner)
 if teeth: fresh_uv(tl); smart(tl, (0.87, 0.004, 0.996, 0.12))
 for c in lows: fresh_uv(c)
 if lows:
+    for i, c in enumerate(lows):
+        a = c.data.attributes.new("garment", "INT", "FACE"); a.data.foreach_set("value", [i] * len(c.data.polygons))
     only(*lows); bpy.ops.object.join(); wear = lows[0]; wear.name = "low_cloth"; smart(wear, (0.003, 0.003, 0.997, 0.997), margin=0.004)
 
 # Bake.
@@ -231,7 +283,7 @@ for o in meshes:                       # (metal hides a colour from the bake; se
                 if x.type == "BSDF_PRINCIPLED":
                     for l in list(x.inputs["Metallic"].links): m.node_tree.links.remove(l)
                     x.inputs["Metallic"].default_value = 0
-                    if o in fuzz:
+                    if o in fuzz or o in cloth:
                         for l in list(x.inputs["Alpha"].links): m.node_tree.links.remove(l)
                         x.inputs["Alpha"].default_value = 1
 def bake(low, highs, *a): bake_(low, highs, *a); say("baked", low.name)
@@ -250,15 +302,23 @@ if cards:                              # the hair's own colour on the scalp and 
     x.select = True; m.node_tree.nodes.active = x; only(skin); cards[0].select_set(True); bpy.context.view_layer.objects.active = skin
     b.use_selected_to_active = True; b.cage_extrusion = 0.022; b.max_ray_distance = 0.024; b.use_clear = True; b.use_pass_direct = b.use_pass_indirect = False; b.use_pass_color = True; bpy.ops.object.bake(type="DIFFUSE")
     r = np.array(root.pixels[:], np.float32).reshape(1024, 1024, 4); hit = (r[:, :, 3] > 0.5) | (r[:, :, :3].sum(2) > 0.004)
+    # (Only the scalp and the hairline: long hair hanging past a cheek was painted on it.)
+    vv, uu = np.mgrid[0:1024, 0:1024] / 1023.0; away = np.abs((uu - 0.5) * 2) ** (1 / 0.72) * math.pi; high_ = (vv - 0.27) / 0.725 * (hi - lo) + lo
+    hit &= (vv > 0.27) & ((high_ > headz + 0.135) | ((away > 1.2) & (high_ > headz + 0.09)) | ((away > 1.6) & (high_ > headz + 0.04)) | ((away > 2.0) & (high_ > headz - 0.02)))
     def soft(v, n):
         for _ in range(n): v = (v + np.roll(v, 1, 0) + np.roll(v, -1, 0) + np.roll(v, 1, 1) + np.roll(v, -1, 1)) / 5
         return v
-    k = soft(hit.astype(np.float32), 5); tone = np.stack([soft(np.where(hit, r[:, :, c], 0), 5) for c in range(3)], 2) / np.maximum(k, 1e-3)[:, :, None]
+    k = soft(hit.astype(np.float32), 14); tone = np.stack([soft(np.where(hit, r[:, :, c], 0), 14) for c in range(3)], 2) / np.maximum(k, 1e-3)[:, :, None]
     k = np.clip(k * 1.5 - 0.35, 0, 0.94).repeat(2, 0).repeat(2, 1)[:, :, None]; tone = tone.repeat(2, 0).repeat(2, 1) * 0.75
     q = np.array(sc_col.pixels[:], np.float32).reshape(2048, 2048, 4); q[:, :, :3] = q[:, :, :3] * (1 - k) + tone * k; sc_col.pixels = q.ravel(); m.node_tree.nodes.remove(x); say("scalp painted", round(float(hit.mean()), 3))
 if teeth: surface(tl, "skin2", sc_col, sc_nrm); bake(tl, [teeth], sc_col, sc_nrm, 0.01, 0.004, False)
 if lows:
-    cc, cn = picture("cloth_c", 2048, True), picture("cloth_n", 1024, False); surface(wear, "cloth", cc, cn); sc.cycles.samples = 6; bake(wear, cloth, cc, cn, 0.03, 0.012, True)
+    cc, cn = picture("cloth_c", 2048, True), picture("cloth_n", 1024, False); surface(wear, "cloth", cc, cn); sc.cycles.samples = 6
+    which = np.empty(len(wear.data.polygons), np.int32); wear.data.attributes["garment"].data.foreach_get("value", which)
+    for i, whole in enumerate(cloth):   # (each from its own whole self: a shirt's colour came through on the jacket over it)
+        part = copy(wear, f"bake_{i}"); bm = bmesh.new(); bm.from_mesh(part.data); bm.faces.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[bm.faces[k] for k in np.nonzero(which != i)[0]], context="FACES"); bm.to_mesh(part.data); bm.free()
+        if len(part.data.polygons): bake(part, [whole], cc, cn, 0.022, 0.008, i == 0)
+        bpy.data.objects.remove(part)
 say("baked")
 def half(i, n):
     i.scale(n, n); i.filepath_raw = f"{H}/slim/{NAME}.{i.name}.png"; i.file_format = "PNG"; i.save()
@@ -297,7 +357,7 @@ if os.path.exists(f"{H}/raw/{NAME}-hair-{HAIR}.glb"):
     picture_ = next(x.image for m in h.data.materials for x in m.node_tree.nodes if x.type == "TEX_IMAGE" and x.image and "coverage" in x.image.name.lower())
     solid = next((x.image for m in h.data.materials for x in m.node_tree.nodes if x.type == "TEX_IMAGE" and x.image and "streak" in x.image.name.lower()), None)
     n = picture_.size[0]; a = np.array(picture_.pixels[:], np.float32).reshape(n, n, 4); k = a[:, :, 3:]; mean = (a[:, :, :3] * k).sum((0, 1)) / max(k.sum(), 1e-6)
-    a[:, :, :3] = a[:, :, :3] * np.clip(k * 3, 0, 1) + mean * (1 - np.clip(k * 3, 0, 1)); a[:, :, 3] = np.clip(k[:, :, 0] * 1.35, 0, 1)
+    a[:, :, :3] = a[:, :, :3] * np.clip(k * 3, 0, 1) + mean * (1 - np.clip(k * 3, 0, 1)); a[:, :, 3] = k[:, :, 0]
     # Both layers in one picture (the volume's streaks in the left half, the strips' in the right): one piece to draw.
     size = 512; both_ = np.zeros((size, size * 2, 4), np.float32)
     def fit(im, m):
@@ -309,10 +369,15 @@ if os.path.exists(f"{H}/raw/{NAME}-hair-{HAIR}.glb"):
     huv = h.data.uv_layers.active.data
     for p in h.data.polygons:
         for l in p.loop_indices: u, v = huv[l].uv; huv[l].uv = (min(1, max(0, u)) * 0.5 + (0.5 if strips[p.material_index] else 0), v)
-    m, nt, bs, nodes = surface(h, "human_hair", hair_c); bs.inputs["Roughness"].default_value = 0.5; m.use_backface_culling = False
+    # The strands stand up a little: their own light and dark, as a height, turns the light strand by strand.
+    grey = both_[:, :, :3].mean(2); grey = (np.roll(grey, 1, 0) + grey + np.roll(grey, -1, 0)) / 3; seam = np.zeros_like(grey); seam[:, 1:-1] = (grey[:, 2:] - grey[:, :-2]) * 2.6; seam[:, size - 2:size + 2] = 0
+    nrm = np.stack([-seam, np.zeros_like(seam), np.ones_like(seam)], 2); nrm /= np.linalg.norm(nrm, axis=2, keepdims=True); hair_n = bpy.data.images.new("hair_n", size * 2, size, alpha=False); hair_n.colorspace_settings.name = "Non-Color"
+    hair_n.pixels = np.concatenate([nrm * 0.5 + 0.5, np.ones((size, size * 2, 1))], 2).astype(np.float32).ravel(); hair_n.filepath_raw = f"{H}/slim/{NAME}.hair_n.png"; hair_n.file_format = "PNG"; hair_n.save()
+    m, nt, bs, nodes = surface(h, "human_hair", hair_c, hair_n); bs.inputs["Roughness"].default_value = 0.62; bs.inputs["Specular IOR Level"].default_value = 0.2; m.use_backface_culling = False
+    up = nt.nodes.new("ShaderNodeNormalMap"); nt.links.new(nodes[1].outputs["Color"], up.inputs["Color"]); nt.links.new(up.outputs["Normal"], bs.inputs["Normal"])
     at = nt.nodes.new("ShaderNodeVertexColor"); at.layer_name = h.data.color_attributes[0].name; mix = nt.nodes.new("ShaderNodeMix"); mix.data_type = "RGBA"; mix.blend_type = "MULTIPLY"; mix.inputs[0].default_value = 1
     nt.links.new(nodes[0].outputs["Color"], mix.inputs[6]); nt.links.new(at.outputs["Color"], mix.inputs[7]); nt.links.new(mix.outputs[2], bs.inputs["Base Color"])
-    cutoff = nt.nodes.new("ShaderNodeMath"); cutoff.operation = "GREATER_THAN"; cutoff.inputs[1].default_value = 0.35; nt.links.new(nodes[0].outputs["Alpha"], cutoff.inputs[0]); nt.links.new(cutoff.outputs[0], bs.inputs["Alpha"])
+    cutoff = nt.nodes.new("ShaderNodeMath"); cutoff.operation = "GREATER_THAN"; cutoff.inputs[1].default_value = 0.42; nt.links.new(nodes[0].outputs["Alpha"], cutoff.inputs[0]); nt.links.new(cutoff.outputs[0], bs.inputs["Alpha"])
     g = h.vertex_groups.new(name="mixamorig:Head"); g.add(range(len(h.data.vertices)), 1.0, "REPLACE"); md = h.modifiers.new("a", "ARMATURE"); md.object = arm; h.parent = arm; out.append(h)
     say("hair", len(h.data.polygons))
 

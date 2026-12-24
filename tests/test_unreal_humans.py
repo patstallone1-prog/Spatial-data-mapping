@@ -113,6 +113,41 @@ def test_unreal_dresses_them_in_their_own_materials():
     assert shares[0] == 1 and shares == sorted(shares, reverse=True)
 
 
+def test_a_person_wears_the_new_body_where_there_is_one(tmp_path):
+    (tmp_path / "old").mkdir()
+    (tmp_path / "new").mkdir()
+    for n in ("male_01", "male_judge_01", "female_01"):
+        (tmp_path / "old" / f"{n}.glb").touch()
+    for n in ("male_01", "stranger_01"):
+        (tmp_path / "new" / f"{n}.glb").touch()
+    files = people_setup.outfit_files(tmp_path / "old", tmp_path / "new")
+    assert [f"{p.parent.name}/{p.stem}" for p in files] == ["old/female_01", "new/male_01", "old/male_judge_01"]
+
+
+def test_the_police_keep_their_cap():
+    """The new wardrobe has no police cap: the old outfit's is sized to the new head and set on its crown."""
+    ring = np.array([[np.cos(a) * .08, 0, np.sin(a) * .1] for a in np.linspace(0, 2 * np.pi, 9)[:8]])
+
+    def person(crown: float, wide: float, skin: str, hat: bool):
+        """A head of two rings, and a hat on it."""
+        g = wear_human.Glb.__new__(wear_human.Glb)
+        head = np.r_[ring * [wide, 1, wide] + [0, crown - .1, 0], ring * [wide * .3, 1, wide * .3] + [0, crown, 0]]
+        arrays = [head, np.arange(16)[:, None]]
+        g.j = {"materials": [{"name": skin}], "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1, "material": 0}]}]}
+        if hat:
+            arrays += [ring * 1.1 + [0, crown - .02, 0], np.tile([0., 1, 0], (8, 1)), np.array([0, 1, 2, 2, 3, 4])[:, None]]
+            g.j["materials"].append({"name": "hat__baseball_cap"})
+            g.j["meshes"][0]["primitives"].append({"attributes": {"POSITION": 2, "NORMAL": 3}, "indices": 4, "material": 1})
+        g.read = lambda i: arrays[i]
+        return g
+    parts, rim = wear_human.capped(person(1.7, 1, "head__basemesh", True), person(1.8, 1.2, "human_skin", False), np.array([0, 1.5, 0]), np.array([0, 1.6, 0]))
+    points, _, uvs, tris, material = parts[0]
+    assert material["name"] == "hat__baseball_cap" and len(uvs) == len(points) and len(tris) == 6
+    assert np.isclose(np.ptp(points[:, 0]), .16 * 1.1 * 1.2 * 1.07) and 1.75 < rim < 1.8
+    assert wear_human.capped(person(1.7, 1, "skin", False), person(1.8, 1, "human_skin", False), np.zeros(3), np.zeros(3)) == ([], None)
+    assert people_setup.part_kind("hat__baseball_cap") == "cloth"
+
+
 def test_epics_character_data_stays_out_of_the_repository():
     """Their bodies come from Epic's character data: its terms are the owner's to keep, and the page hands files to anyone."""
     tools = {p.name for p in (ROOT / "tools/people").iterdir() if p.is_file()}

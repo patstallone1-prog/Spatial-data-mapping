@@ -33,11 +33,18 @@ try {
       await set(who.set || {});
       try { const { listed } = { listed: await call("list_outfit", {}) }; let v = listed.version;
         for (const layer of listed.layers || listed.items || []) { const r = await call("remove_garment", { id: layer.id, version: v }); v = r.version; }
-        for (const g of who.wears || []) { const [preset, colour] = g; const r = await call("wear_garment", { preset, version: v }); v = r.version; await settle(); if (colour) { const items = c.s.wardrobe.items, id = items[items.length - 1].id; await call("set_garment_color", { garment: id, color: colour }); v = (await call("list_outfit", {})).version; } }
+        for (const [preset, colour, length] of who.wears || []) {
+          const had = new Set((c.s.wardrobe?.items || []).map((i) => i.id)); v = (await call("wear_garment", { preset, version: v })).version; await settle();
+          // (A piece goes in where it is worn, not at the end of the list.)
+          const { id, type } = c.s.wardrobe.items.find((i) => !had.has(i.id));
+          // Tops cut to the waist, on men above all, are let down to their longest.
+          if (length !== 0 && ["longTee", "tourTee", "hoodie", "checkShirt"].includes(type)) { v = (await call("adjust_garment", { id, version: v, region: "whole", changes: [{ group: "fit", key: "length", value: length || 115 }] })).version; await settle(); }
+          if (colour) { await call("set_garment_color", { garment: id, color: colour }); await settle(); v = (await call("list_outfit", {})).version; }
+        }
       } catch (e) { notes.push("wear " + e.message.slice(0, 300)); }
       await settle();
       if (who.hair) { try { const { proposal } = await call("design_hair", { design: who.hair }); await call("apply_hair_design", { proposal }); } catch (e) { notes.push("hair " + e.message.slice(0, 300)); } await settle(); }
-      return { notes, items: c.s.wardrobe?.items.map((i) => i.type) };
+      return { notes, items: c.s.wardrobe?.items.map((i) => i.type + " " + i.regions.whole.material.color) };
     }, who);
     say(who.name, JSON.stringify(told));
     for (const [shot, focus] of [["body", "full"], ["head", "head"]]) {

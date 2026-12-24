@@ -26,6 +26,9 @@ except ImportError:  # (tests read the plain parts)
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 OUTFITS = Path(os.environ.get("KERBSIDE_CROWD_OUTFITS", ROOT / "build/unreal-crowd"))
+#: The same people in Humanoit's bodies (tools/people, docs/168), worn in place of the outfit of the same
+#: name when they are there. Kept by themselves: building the outfits again must not put the old ones back.
+HUMANS = Path(os.environ.get("KERBSIDE_HUMANS", ROOT / "build/unreal-humans"))
 FOLDER = "/Game/KerbsideRuntime/People"
 CLIPS = ("Idle", "Walk", "Run", "TurnLeft", "TurnRight")
 #: What else they do (build_crowd_outfits.mjs ACTS; server/live/play.mjs actOf asks for them by name).
@@ -45,7 +48,7 @@ PARTS = {
     # Humanoit's people (tools/people): one picture a kind, folds and pores in a second one (its normals).
     "human_skin": (False, False, 0.5, 0.42, 0.0),
     "human_eyes": (False, False, 0.08, 0.5, 0.0),
-    "human_hair": (True, True, 0.5, 0.3, 0.0),   # (the strands' own colours are in their points)
+    "human_hair": (True, True, 0.62, 0.12, 0.0),   # (the strands' own colours are in their points)
     "human_cloth": (False, True, 0.84, 0.25, 0.0),
 }
 #: Bodies' coarser cuts, for people further off: how much of the triangles, from what share of the
@@ -64,8 +67,9 @@ def part_kind(material_name: str) -> str:
     return PART_OF.get(material_name.split("__")[0].lower(), "cloth")
 
 
-def outfit_files(folder: Path = OUTFITS) -> list[Path]:
-    return sorted(folder.glob("*_[0-9][0-9].glb"))
+def outfit_files(folder: Path = OUTFITS, humans: Path = HUMANS) -> list[Path]:
+    """One body a person: Humanoit's where there is one, else the crowd's."""
+    return [humans / p.name if (humans / p.name).is_file() else p for p in sorted(folder.glob("*_[0-9][0-9].glb"))]
 
 
 def clip_of(name: str) -> str | None:
@@ -153,7 +157,7 @@ def part_master(kind: str):
             colour = strands
         mel.connect_material_property(colour, "", unreal.MaterialProperty.MP_BASE_COLOR)
         flat = _load("/Engine/EngineMaterials/DefaultNormal")
-        if kind in ("human_skin", "human_cloth") and flat:
+        if kind != "human_eyes" and flat:
             relief = X(unreal.MaterialExpressionTextureSampleParameter2D, -900, 620)
             relief.set_editor_property("parameter_name", "Relief")
             relief.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
