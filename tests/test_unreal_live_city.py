@@ -185,11 +185,11 @@ def test_each_part_of_a_vehicle_wears_what_it_is_made_of(monkeypatch, tmp_path):
                                  KerbsideWorldLibrary=types.SimpleNamespace(
                                      configure_surface_nanite=lambda mesh, on, precision, area, full: nanite.__setitem__(mesh.path, (on, full)) or True))
     setup = load(monkeypatch, fake)
+    monkeypatch.setattr(setup, "UNPACKED", ROOT / "no-copies-here")   # (this checkout's own may be of an earlier making)
     entry = next(p for p in setup.import_plan(setup.load_manifest()) if p["model"] == "civic")
     got = setup.import_model(entry, {k: k.upper() for k in setup.PARTS}, "PAINT")
     task = imported["tasks"][0]
-    # (the copy unpack_models.mjs made for Unreal where there is one, else the page's own)
-    assert task.filename.endswith(("docs/city/models/cars/civic-full.glb", "build/unreal-models/civic-full.glb")) and task.destination_path == "/Game/KerbsideRuntime/Live/Full/civic"
+    assert task.filename.endswith("docs/city/models/cars/civic-full.glb") and task.destination_path == "/Game/KerbsideRuntime/Live/Full/civic"
     assert task.automated and task.replace_existing
     assert got == sorted(m.path for m in meshes.values() if isinstance(m, StaticMesh))
     assert meshes["/Game/KerbsideRuntime/Live/civic/body"].set == {0: "PAINT"}
@@ -298,3 +298,24 @@ def test_a_cars_body_is_not_a_hole_from_behind(monkeypatch):
     told = (ROOT / "tools/unreal/live_city_setup.py").read_text()
     paint = told[told.index("def ensure_material"):told.index("def _to_the_eye")]
     assert 'set_editor_property("two_sided", True)' in paint and "MADE_TAG" in paint
+
+
+def test_a_car_unpacked_before_its_tools_changed_is_refused(tmp_path, monkeypatch):
+    """The cars were imported again without the headlamps they had been given since."""
+    import os
+
+    tools, copies = tmp_path / "tools/unreal", tmp_path / "copies"
+    tools.mkdir(parents=True)
+    copies.mkdir()
+    source, copy, maker = tmp_path / "car.glb", copies / "car.glb", tools / "car_lenses.mjs"
+    for f, at in ((source, 100), (copy, 300), (maker, 200)):
+        f.write_text("x")
+        os.utime(f, (at, at))
+    setup = load(monkeypatch, types.SimpleNamespace())
+    monkeypatch.setattr(setup, "ROOT", tmp_path)
+    monkeypatch.setattr(setup, "UNPACKED", copies)
+    assert setup.unpacked(source) == copy
+    os.utime(maker, (400, 400))
+    with pytest.raises(RuntimeError, match="older than"):
+        setup.unpacked(source)
+    assert setup.unpacked(tmp_path / "other.glb") == tmp_path / "other.glb"

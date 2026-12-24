@@ -405,10 +405,21 @@ def ensure_part(kind: str, master):
 UNPACKED = ROOT / "build/unreal-models"
 
 
+#: What an unpacked copy is made by: one older than any of these is of an earlier making.
+UNPACKED_BY = ("unpack_models.mjs", "car_wheels.mjs", "car_lenses.mjs", "car_wells.mjs")
+
+
 def unpacked(source: Path) -> Path:
-    """The unpacked copy of a model where there is one, else the model itself."""
+    """The unpacked copy of a model where there is one, else the model itself. A copy older than the
+    model or than what makes it is refused: the cars were imported anew without the headlamps and
+    wheel wells they had been given since, and nothing said so."""
     copy = UNPACKED / source.name
-    return copy if copy.exists() else source
+    if not copy.exists():
+        return source
+    made_by = [source, *(ROOT / "tools/unreal" / name for name in UNPACKED_BY)]
+    if copy.stat().st_mtime < max(f.stat().st_mtime for f in made_by if f.exists()):
+        raise RuntimeError(f"{copy.name} is older than its model or its tools: node tools/unreal/unpack_models.mjs {UNPACKED} {source}")
+    return copy
 
 
 def import_model(entry: dict, parts: dict, paint) -> list[str]:
