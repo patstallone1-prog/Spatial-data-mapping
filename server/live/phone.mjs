@@ -145,7 +145,7 @@ const SCREENS = {
       const word = { walk: "Walk", bike: "Bicycle", bus: "Bus", drive: "Drive", taxi: "Taxi" };
       for (const w of ways) rows.push({ text: word[w.mode] || w.mode, sub: w.metres ? far(w.metres) : "", value: minutesText(w.seconds) });
     } else for (const p of pins.sort((a, b) => away(a) - away(b)).slice(0, 14)) rows.push({ id: `to|${p.id}`, text: p.name, sub: p.kind === "home" ? "Where you live" : p.kind === "todo" ? "To do" : "Shop", value: far(away(p)) });
-    return { title: to ? "The way there" : o.address || "Maps", back: true, chips: [{ id: "zoom|-1", word: "Nearer" }, { id: "zoom|1", word: "Further" }, ...(to ? [{ id: "to|", word: "Clear" }] : [])], rows,
+    return { title: to ? "The way there" : "Maps", back: true, chips: [{ id: "zoom|-1", word: "Nearer" }, { id: "zoom|1", word: "Further" }, ...(to ? [{ id: "to|", word: "Clear" }] : [])], rows,
       map: { reach, lines: streetLines(o.streets, o.at.x, o.at.z, reach), pins: to && !pins.some((p) => p.id === to.id) ? [...pins, to] : pins, route: route.map((q) => (Array.isArray(q) ? q : [q.x, q.z])) } };
   },
   shop(s, o) {
@@ -200,11 +200,13 @@ const SCREENS = {
 };
 
 //: The places worth a pin: home, what there is to do, the shops near.
+//: A building known only by its address: the map's "2106;2108;2110 Chestnut Street" is 2106–2110.
+export const numbers = (name) => String(name).replace(/\b(\d+[a-z]?)(?:\s*;\s*\d+[a-z]?)*\s*;\s*(\d+[a-z]?)\b/gi, "$1–$2");
 function pinsOf(o) {
   const pins = [];
   if (o.home) pins.push({ id: "home", x: o.home.x, z: o.home.z, name: "Home", kind: "home" });
   todoOf(o).forEach((t, i) => { if (Number.isFinite(t.x) && Number.isFinite(t.z)) pins.push({ id: `todo${i}`, x: t.x, z: t.z, name: clip(t.text, 28), kind: "todo" }); });
-  for (const s of (o.shops || []).slice(0, 12)) if (Number.isFinite(s.x) && s.name) pins.push({ id: `shop${s.id}`, x: s.x, z: s.z, name: clip(s.name, 24), kind: "shop" });
+  for (const s of (o.shops || []).slice(0, 12)) if (Number.isFinite(s.x) && s.name) pins.push({ id: `shop${s.id}`, x: s.x, z: s.z, name: clip(numbers(s.name), 24), kind: "shop" });
   return pins;
 }
 

@@ -1,7 +1,7 @@
 // The phone in Unreal (server/live/phone.mjs): its pages, the map's streets, a message answered.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { APPS, MAP_REACH_M, messagesOf, phoneOf, press, streetLines, todoOf } from "../server/live/phone.mjs";
+import { APPS, MAP_REACH_M, messagesOf, numbers, phoneOf, press, streetLines, todoOf } from "../server/live/phone.mjs";
 import { playInUnreal } from "../server/live/serve.mjs";
 
 const O = { R: { fmt: (c) => `$${(c / 100).toFixed(2)}`, vitals: { stamina: { low: 25 } }, items: { apple: { name: "Apple" } } }, world: null, player: null, streets: { nodes: [], edges: [] }, at: { x: 0, z: 0 }, now: 0, home: { x: 30, z: 40 } };
@@ -59,4 +59,10 @@ test("in Unreal's centimetres", () => {
   const phone = { page: "map", title: "Map", rows: [], map: { reach: 260, lines: [[1, 2, 3, 4, 1]], pins: [{ x: 1, z: 2, name: "Home", kind: "home" }], route: [[1, 2]] } };
   const p = playInUnreal({ you: {}, boxes: [], sounds: { steady: [], once: [] }, say: [], court: null, phone }).phone.map;
   assert.deepEqual(p.lines, [100, 200, 300, 400, 1]); assert.equal(p.pins[0].y, 200); assert.equal(p.reach, 26000); assert.deepEqual(p.route, [100, 200]);
+});
+
+test("a row of house numbers is read as a range", () => {
+  assert.equal(numbers("2106;2108;2110 Chestnut Street"), "2106–2110 Chestnut Street");
+  assert.equal(numbers("131;133 Alhambra Street"), "131–133 Alhambra Street");
+  assert.equal(numbers("Starbucks"), "Starbucks");
 });

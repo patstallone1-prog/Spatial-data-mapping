@@ -342,9 +342,20 @@ void AKerbsidePlay::DrawPhone(AKerbsideHUD* Hud, UCanvas* Canvas)
         const float Room = Low - Top, Most = FMath::Max(0.f, All + 12.f - Room);
         PhoneScroll = FMath::Clamp(PhoneScroll, 0.f, Most);
         float Y = Top - (Phone.bChat ? Most - PhoneScroll : PhoneScroll);   // (a conversation opens at its end)
+        // Nothing is drawn past the rows' own room: a long row half scrolled off lay over the phone's edge.
+        const auto Slab = [&](float X, float SY, float SW, float SH, float SR, const FLinearColor& Colour)
+        {
+            const float A = FMath::Max(SY, Top), B = FMath::Min(SY + SH, Low);
+            if (B - A < 1.f) return;
+            const float Turn = FMath::Min3(SR, (B - A) * .5f, SW * .5f);
+            if (Turn > 0.f) P.Round(X, A, SW, B - A, Turn, Colour); else P.Box(X, A, SW, B - A, Colour);
+            if (Turn > 0.f && A > SY) P.Box(X, A, SW, Turn, Colour);
+            if (Turn > 0.f && B < SY + SH) P.Box(X, B - Turn, SW, Turn, Colour);
+        };
+        const auto Seen = [&](float LineY, float LineHigh) { return LineY >= Top - 1.f && LineY + LineHigh <= Low + 3.f; };
         if (CardHigh > 0.f)
         {
-            if (Y + CardHigh > Top) { P.Round(L, Y, Broad, CardHigh - 14.f, 18.f, Hex(0x155bc4)); P.Say(Phone.CardSmall, L + 18.f, Y + 16.f, 15.f, Hex(0xdbe7ff)); P.Say(Phone.CardBig, L + 18.f, Y + 38.f, 32.f, FLinearColor::White, true); P.Say(Phone.CardSub, L + 18.f, Y + 84.f, 14.f, Hex(0xdbe7ff)); }
+            if (Y + CardHigh > Top) { Slab(L, Y, Broad, CardHigh - 14.f, 18.f, Hex(0x155bc4)); if (Seen(Y + 16.f, 18.f)) P.Say(Phone.CardSmall, L + 18.f, Y + 16.f, 15.f, Hex(0xdbe7ff)); if (Seen(Y + 38.f, 38.f)) P.Say(Phone.CardBig, L + 18.f, Y + 38.f, 32.f, FLinearColor::White, true); if (Seen(Y + 82.f, 18.f)) P.Say(Phone.CardSub, L + 18.f, Y + 84.f, 14.f, Hex(0xdbe7ff)); }
             Y += CardHigh;
         }
         for (int32 I = 0; I < Phone.Rows.Num(); ++I)
@@ -352,27 +363,27 @@ void AKerbsidePlay::DrawPhone(AKerbsideHUD* Hud, UCanvas* Canvas)
             const FPhoneRow& Row = Phone.Rows[I]; const FLaid& Q = Laid[I];
             const float At = Y; Y += Q.High;
             if (At + Q.High <= Top || At >= Low) continue;
-            if (Row.bHead) { P.Say(Row.Text.ToUpper(), L + 12.f, At + 20.f, 12.5f, Grey, true); continue; }
+            if (Row.bHead) { if (Seen(At + 20.f, 15.f)) P.Say(Row.Text.ToUpper(), L + 12.f, At + 20.f, 12.5f, Grey, true); continue; }
             if (Phone.bChat)
             {
                 float Need = 0.f; for (const FString& Line : Q.Text) Need = FMath::Max(Need, P.Wide(Line, 16.f));
                 const float X = Row.bMe ? R - Need - 28.f : L;
-                P.Round(X, At + 4.f, Need + 28.f, Q.High - 8.f, 17.f, Row.bMe ? Blue : Hex(0x2c2c2e));
-                for (int32 K = 0; K < Q.Text.Num(); ++K) P.Say(Q.Text[K], X + 14.f, At + 12.f + K * 21.f, 16.f, White);
+                Slab(X, At + 4.f, Need + 28.f, Q.High - 8.f, 17.f, Row.bMe ? Blue : Hex(0x2c2c2e));
+                for (int32 K = 0; K < Q.Text.Num(); ++K) if (Seen(At + 12.f + K * 21.f, 19.f)) P.Say(Q.Text[K], X + 14.f, At + 12.f + K * 21.f, 16.f, White);
                 continue;
             }
             // A run of rows is one card, its corners round at the ends.
             const bool bFirst = I == 0 || Phone.Rows[I - 1].bHead, bLast = I + 1 == Phone.Rows.Num() || Phone.Rows[I + 1].bHead;
             const FBox2D Whole = P.Area(L, FMath::Max(At, Top), Broad, FMath::Min(At + Q.High, Low) - FMath::Max(At, Top));
             const FLinearColor Back = !Row.Id.IsEmpty() && (Hud->Over(Whole) || Held(Row.Id)) ? Lit : Card;
-            if (bFirst || bLast) { P.Round(L, At, Broad, Q.High, 14.f, Back); if (!bFirst) P.Box(L, At, Broad, 16.f, Back); if (!bLast) P.Box(L, At + Q.High - 16.f, Broad, 16.f, Back); }
-            else P.Box(L, At, Broad, Q.High, Back);
-            if (!bFirst) P.Box(L + 14.f, At, Broad - 14.f, 1.f, Rule);
+            if (bFirst || bLast) { Slab(L, At, Broad, Q.High, 14.f, Back); if (!bFirst) Slab(L, At, Broad, 16.f, 0.f, Back); if (!bLast) Slab(L, At + Q.High - 16.f, Broad, 16.f, 0.f, Back); }
+            else Slab(L, At, Broad, Q.High, 0.f, Back);
+            if (!bFirst && At >= Top) P.Box(L + 14.f, At, Broad - 14.f, 1.f, Rule);
             const float Deep = Q.Text.Num() * 21.f + Q.Sub.Num() * 18.f; float Line = At + (Q.High - Deep) * .5f - 1.f;
             const FLinearColor Tone = Row.Tone == TEXT("good") ? Green : Row.Tone == TEXT("bad") ? Red : Grey;
-            for (const FString& T : Q.Text) { P.Say(T, L + 14.f, Line, 16.f, White, Row.bStrong); Line += 21.f; }
-            for (const FString& T : Q.Sub) { P.Say(T, L + 14.f, Line, 13.5f, Grey); Line += 18.f; }
-            if (!Row.Value.IsEmpty()) P.Right(Row.Value, R - 14.f, At + Q.High * .5f - 11.f, 16.f, Tone);
+            for (const FString& T : Q.Text) { if (Seen(Line, 19.f)) P.Say(T, L + 14.f, Line, 16.f, White, Row.bStrong); Line += 21.f; }
+            for (const FString& T : Q.Sub) { if (Seen(Line, 16.f)) P.Say(T, L + 14.f, Line, 13.5f, Grey); Line += 18.f; }
+            if (!Row.Value.IsEmpty() && Seen(At + Q.High * .5f - 11.f, 19.f)) P.Right(Row.Value, R - 14.f, At + Q.High * .5f - 11.f, 16.f, Tone);
             Press(Whole, Row.Id);
         }
         P.Box(Edge, 60.f, PhoneUnits - 2.f * Edge, Top - 60.f, FLinearColor::Black);
