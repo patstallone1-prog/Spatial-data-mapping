@@ -48,6 +48,7 @@ import { WALLET_COMMANDS, installWallet } from "./wallet.mjs";
 import { CAREER_COMMANDS, installCareers } from "./careers.mjs";
 import { HOME_INTERIOR_COMMANDS, installHomeInteriors } from "../interior-lab/home-world.mjs";
 import { PHONE_COMMANDS, installPhone } from "./phone-world.mjs";
+import { installCrime } from "./crime.mjs";
 
 const rngOnce = (...parts) => rng(...parts)();
 //: What a vehicle weighs (kg), for the energy of its impact, by its kind.
@@ -2168,3 +2169,5 @@ function plate(id) {
 }
 //: The phone's asks (phone-world.mjs): a taxi called from Maps, another player's listing bought, money by day. Last: it writes to messages.
 installPhone(CityWorld, CityError);
+//: Crime said to the rest of the city (crime.mjs): what a command emitted comes back with its answer.
+installCrime(CityWorld);

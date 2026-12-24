@@ -36,6 +36,7 @@ import { onTheirWay } from "../../docs/city/npc-favours.mjs";
 import { temperamentOf } from "../../docs/city/temperament.mjs";
 import { THREE, boxesOf } from "./boxes.mjs";
 import { phoneOf, press, routesTo } from "./phone.mjs";
+import { bus } from "../../docs/city/crime.mjs";
 
 const HERE = fileURLToPath(new URL("../../docs/city/", import.meta.url));
 const MPH = 2.23694, round = (v, k = 100) => Math.round(v * k) / k + 0;
@@ -82,8 +83,11 @@ export class LivePlay {
     this.people = []; this.entries = new Map(); this.room = null; this.unread = 0; this.met = 0;
     this.sounds = new Soundscape({ random }); this.heard = { steady: [], once: [] };
     try { this.clips = JSON.parse(read("sounds.json")).sounds; } catch { this.clips = {}; }
+    // Who listens to robberies and broken glass: play.on("robbery" | "glass", fn) (docs/174).
+    this.events = bus(log); this.on = this.events.on;
     this.send = async (command, args = {}) => {
       const r = await send(command, args);
+      for (const e of r.emitted || []) this.events.tell(e);
       const kind = r.ok && COMMAND_SOUND[command]; if (kind) this.sounds.hear(kind);
       return r;
     };
