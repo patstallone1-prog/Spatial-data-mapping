@@ -22,6 +22,9 @@ Shingles, tar and metal are left out.
 point is the whole difference between a kept house and a poor one. Each house has its own: over half have a nick
 or two, one in eight is ragged. A corner is worse for its bottom metre and a half, where bins knock it.
 
+A strip fades out over its last fifth: the four kinds lie side by side in one picture, and its far side
+showed a dotted line of the next kind's breaks.
+
 They are drawn within 60 m, throw no shadow and stop nothing: about 380,000 triangles for the whole city, in
 squares of 32 m. Inferred wear, not surveyed damage. The web page has none.
 

@@ -8,6 +8,8 @@
 //
 //   node tools/unreal/unpack_models.mjs <out dir> <model.glb> [<model.glb> ...]
 //
+// The clear covers over a car's headlamps are its lamps (car_lenses.mjs).
+//
 // A car's wheels are parts of their own too, to turn (car_wheels.mjs), and beside each car is a
 // <its name>.json: {plates: [[x, y, z, 1 at the front], ...], wheels: {part: [hub x, y, z, radius]}},
 // where its number plates go and what its wheels turn about, metres.
@@ -25,6 +27,7 @@ import { dequantize } from "@gltf-transform/functions";
 import { MeshoptDecoder } from "meshoptimizer";
 import { loadImage, createCanvas } from "@napi-rs/canvas";
 import { readCar, wheelsOut } from "./car_wheels.mjs";
+import { lensesOut } from "./car_lenses.mjs";
 
 const [out, ...files] = process.argv.slice(2);
 if (!out || !files.length) {
@@ -36,7 +39,7 @@ await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder });
 const done = { written: 0, kept: 0 };
 const here = fileURLToPath(import.meta.url);
-const mine = Math.max(statSync(here).mtimeMs, statSync(resolve(here, "../car_wheels.mjs")).mtimeMs);
+const mine = Math.max(...[here, resolve(here, "../car_wheels.mjs"), resolve(here, "../car_lenses.mjs")].map((f) => statSync(f).mtimeMs));
 //: Which model each file is, and its size (live_models.json).
 const known = new Map(Object.entries(JSON.parse(readFileSync(resolve(here, "../live_models.json"), "utf8")).models).map(([id, m]) => [basename(m.file), { id, dims: m.dims }]));
 
@@ -110,6 +113,7 @@ for (const file of files) {
   blackOutOfMetal(doc);
   unpaintedOut(doc);
   if (car) {
+    (done.lenses ||= {})[model.id] = lensesOut(doc);
     const wheels = wheelsOut(doc, car);
     (done.wheels ||= {})[model.id] = wheels.triangles;
     writeFileSync(target.replace(/\.glb$/, ".json"), JSON.stringify({ plates: car.plates, wheels: wheels.at }));

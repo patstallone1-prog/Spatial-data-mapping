@@ -202,3 +202,17 @@ Now:
 `node tools/unreal/check_doors.mjs <export>` walks a capsule the size of the player in at every door
 of an export and says what stood in its way, without Unreal. A tour's ninth column presses Enter
 that many seconds in, so `-KerbsideTour` can walk into a house.
+
+## Seen in the finished city's pictures, 24 December
+
+- **Cars drove on past the last street**, over the sea: the live city runs on beyond the exported tiles. A car
+  or a person is now drawn only over a built tile (`AKerbsideWorldEdge::Built`).
+- **Set down far off, one fell through the city.** The walker was let go after half a minute whether or not
+  its ground had come in; short of memory, it had not. It is held, the picture dark, until the ground is in
+  (`KeepWaiting`), and put back at the height it last stood at.
+- **No car had headlamps.** The models' lamps are behind clear covers of the same part as the windows, which
+  Unreal draws dark. `tools/unreal/car_lenses.mjs` makes the covers lamps on the five that have them. The
+  bus, jeep, box truck and the two small cars have none modelled.
+- **The road showed through the wheel arches**: a body is a skin, not drawn from behind. Now it is, dark.
+- Still to do: a few slabs' corners at the kerb are missing (4 by 16 cm, cut round a pole; the page has
+  them too), and shops' shelves are bare.
