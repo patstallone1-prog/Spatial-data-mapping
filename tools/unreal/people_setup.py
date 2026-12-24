@@ -538,16 +538,20 @@ def import_look(path: Path, person: str, skeleton) -> dict:
     if mesh is None or lib.get_metadata_tag(mesh, SOURCE_TAG) != made_from:
         if mesh:
             lib.delete_directory(folder)
-        assets = unreal.duplicate_object(lib.load_asset("/Interchange/Pipelines/DefaultGLTFAssetsPipeline"), unreal.get_transient_package())
+        # (Unreal's own way in for glTF, told whose skeleton it is; put back after, and never saved.)
+        assets = _engine("/Interchange/Pipelines/DefaultGLTFAssetsPipeline")
         common = assets.get_editor_property("common_skeletal_meshes_and_animations_properties")
         common.set_editor_property("skeleton", skeleton)
         options = unreal.InterchangePipelineStackOverride()
         options.add_pipeline(assets)
-        options.add_pipeline(unreal.duplicate_object(lib.load_asset("/Interchange/Pipelines/DefaultGLTFPipeline"), unreal.get_transient_package()))
+        options.add_pipeline(_engine("/Interchange/Pipelines/DefaultGLTFPipeline"))
         task = unreal.AssetImportTask()
         for key, value in (("filename", str(path)), ("destination_path", folder), ("automated", True), ("replace_existing", True), ("save", True), ("options", options)):
             task.set_editor_property(key, value)
-        unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+        try:
+            unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+        finally:
+            common.set_editor_property("skeleton", None)
         mesh = find()
     if mesh is None:
         raise RuntimeError(f"Kerbside people: no body in {path.name}")

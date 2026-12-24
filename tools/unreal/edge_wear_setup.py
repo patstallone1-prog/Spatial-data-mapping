@@ -109,6 +109,12 @@ def ensure_material():
     return mat
 
 
+def as_drawn(mesh) -> None:
+    """The strips as they were cut, drawn the plain way: Unreal's own thinning of small triangles kept half of them."""
+    if not unreal.KerbsideWorldLibrary.configure_surface_nanite(mesh, False, 0, False, False):
+        raise RuntimeError(f"Kerbside edge wear: {mesh.get_name()} could not be set up")
+
+
 def lay(export: Path, base: str, yaw: float, actors=None) -> dict:
     """Every tile's strips in the open map, the ones there before taken up first."""
     actors = actors or unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
@@ -130,6 +136,7 @@ def lay(export: Path, base: str, yaw: float, actors=None) -> dict:
         if not here:
             raise RuntimeError(f"Kerbside edge wear: nothing came in from {path.name}")
         for mesh in here:
+            as_drawn(mesh)
             mesh.set_material(0, material)
             body = mesh.get_editor_property("body_setup")
             if body:
