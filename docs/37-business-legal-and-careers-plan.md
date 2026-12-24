@@ -1,5 +1,7 @@
 # 37 — Businesses, the law and careers: the plan
 
+> **Status, 2026-12-23:** BUILT (section 7). Open: the supply truck, customers seen walking in.
+
 How a player starts, buys and runs a business and directs the NPCs who work in it; how a player
 charged with something hires a lawyer and goes to court; and how a headhunter finds a player a
 better job. Planned on 2026-11-11 from what the city already has (docs/city/*.mjs, rules.json).

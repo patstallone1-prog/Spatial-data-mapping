@@ -82,6 +82,22 @@ def test_batches_from_different_pages_or_layering_refuse_to_merge(tmp_path):
         merge_exports.merge([a, b], tmp_path / "out2")
 
 
+def test_tiles_of_a_later_page_are_added_to_a_city_when_asked_for_by_name(tmp_path):
+    a = _batch(tmp_path, "b1", [(0, 0)])
+    b = _batch(tmp_path, "b2", [(1, 0), (5, 5)])
+    m = json.loads((b / "manifest.json").read_text())
+    m["renderer_sha256"] = "later"
+    (b / "manifest.json").write_text(json.dumps(m))
+    (b / "water.json").write_text('{"bodies": ["both"]}')
+    out = tmp_path / "out"
+    merged = merge_exports.add_tiles(a, b, {"1:0"}, out)
+    assert [(t["ix"], t["iz"]) for t in merged["tiles"]] == [(0, 0), (1, 0)]
+    assert merged["renderer_sha256"] == "r1" and merged["pages"] == ["r1", "later"]
+    assert json.loads((out / "water.json").read_text()) == {"bodies": ["both"]}
+    with pytest.raises(ValueError, match="not in"):
+        merge_exports.add_tiles(a, b, {"9:9"}, tmp_path / "out2")
+
+
 def _publish(tmp_path: Path) -> tuple[Path, str, Path]:
     """An export published as upload_world --unreal lays it out, under a served folder."""
     export = tmp_path / "export"
@@ -187,7 +203,7 @@ def test_the_importer_fetches_when_given_no_export_and_imports_rooms():
     source = (UNREAL / "setup_world.py").read_text()
     assert "from smc" not in source, "Unreal's Python has no numpy: the catalogue is loaded by itself"
     assert "fetch_world.fetch(name, out, progress=progress, cancelled=task.should_cancel)" in source
-    assert "if not fetched and hashlib.sha256(page.read_bytes())" in source
+    assert 'if not fetched and manifest["renderer_sha256"] not in (known, hashlib.sha256(page.read_bytes()).hexdigest())' in source
     assert "room_meshes += import_rooms(" in source and 'streaming.assign(actor, [k["id"] for k in kinds], None, near_only=True)' in source
     assert "water_setup.Water(manifest, path.parent)" in source and '"water": water.report()' in source
 

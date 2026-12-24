@@ -1,0 +1,21 @@
+{
+ "schema": "kerbside.edge_wear/1",
+ "license": "CC0-1.0",
+ "source": "Poly Haven",
+ "shapes": "peeling_painted_wall",
+ "along_m": 3.2,
+ "across_m": 0.2,
+ "strips": {
+  "render": "rough_plaster_broken",
+  "concrete": "concrete_layers",
+  "brick": "brick_wall_005",
+  "paint": "weathered_peeling_timber"
+ },
+ "page": [
+  "https://polyhaven.com/a/peeling_painted_wall",
+  "https://polyhaven.com/a/rough_plaster_broken",
+  "https://polyhaven.com/a/concrete_layers",
+  "https://polyhaven.com/a/brick_wall_005",
+  "https://polyhaven.com/a/weathered_peeling_timber"
+ ]
+}

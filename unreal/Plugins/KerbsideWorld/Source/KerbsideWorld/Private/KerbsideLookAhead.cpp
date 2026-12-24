@@ -43,6 +43,13 @@ void UKerbsideLookAhead::Remember(TArray<FPlace>& Places, const FVector& Here, f
     if (Places.Num() > Most) Places.SetNum(FMath::Max(0, Most));
 }
 
+// What is free is not the whole of it: a Mac keeps some 1.5 GB free by writing the rest to the disk,
+// so the city took 21 GB of a 16 GB machine and was still told there was room.
+bool UKerbsideLookAhead::HasSpare(float FreeMB, float UsedMB, float TotalMB, float NeedMB, float MostUsed, bool bHad)
+{
+    return FreeMB > NeedMB * (bHad ? 1.f : 1.3f) && UsedMB < TotalMB * MostUsed * (bHad ? 1.f : .92f);
+}
+
 FVector UKerbsideLookAhead::Ahead(const FVector& At, const FVector& Velocity, float Seconds, float Furthest)
 {
     return At + (FVector(Velocity.X, Velocity.Y, 0.f) * Seconds).GetClampedToMaxSize(Furthest);
@@ -65,8 +72,8 @@ void UKerbsideLookAhead::Tick(float DeltaTime)
     {
         SinceMemory = 0.f;
         // (A little more to come back than to stop, so it does not turn on and off at the edge.)
-        const float FreeMB = FPlatformMemory::GetStats().AvailablePhysical / 1048576.f;
-        bSpare = FreeMB > SpareMemoryMB * (bSpare ? 1.f : 1.3f);
+        const FPlatformMemoryStats Memory = FPlatformMemory::GetStats();
+        bSpare = HasSpare(Memory.AvailablePhysical / 1048576.f, Memory.UsedPhysical / 1048576.f, Memory.TotalPhysical / 1048576.f, SpareMemoryMB, MostOfMemory, bSpare);
     }
 }
 

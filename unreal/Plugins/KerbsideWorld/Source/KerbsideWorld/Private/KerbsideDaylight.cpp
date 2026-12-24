@@ -71,6 +71,14 @@ double FKerbsideGameClock::Game(double RealSeconds)
     return Set + (Into - DayReal) / NightReal * (NextRise - Set);
 }
 
+int32 FKerbsideGameClock::PacificHours(const FDateTime& UTC)
+{
+    // Daylight time from the second Sunday of March to the first of November, at two in the morning.
+    auto Sunday = [&UTC](int32 Month, int32 Nth) { const FDateTime First(UTC.GetYear(), Month, 1);
+        return First + FTimespan::FromDays((6 - int32(First.GetDayOfWeek())) % 7 + 7 * (Nth - 1)); };
+    return UTC >= Sunday(3, 2) + FTimespan::FromHours(10) && UTC < Sunday(11, 1) + FTimespan::FromHours(9) ? -7 : -8;
+}
+
 float FKerbsideGameClock::Daylight(double GameSeconds)
 {
     // The sun's day, from the middle of one night to the middle of the next.

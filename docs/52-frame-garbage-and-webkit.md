@@ -136,6 +136,8 @@ branch holds about 240 MB less than the city did without them. What they still a
 
 ## WebKit plan (not implemented)
 
+> **Status, 2026-12-23:** NO LONGER NEEDED. The WebKit shell was removed.
+
 Everything above is shared code, so WebKit gets it as it is; what follows is what WebKit would
 need on top, with what each should save there. The savings are estimates from the Chromium
 numbers above and the 11-18 WebKit report (docs/49), not measured in WebKit: the first step of

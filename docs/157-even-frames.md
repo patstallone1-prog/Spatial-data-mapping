@@ -44,15 +44,33 @@ What was taken out of the frames (a walk through the Marina, 2026-12-22):
   ```
 
   The first takes a walk through the city by itself (`freeze_walk.txt`: standing still, along
-  streets, over tile edges, turning back, a jump) with an Unreal Insights trace on. Both then have
+  streets, over tile edges, turning back, a jump) with an Unreal Insights trace on. (Until 2026-12-23
+  it stood still at every stop: the keys say 0 each frame, and that was taken for the walk's.) Both then have
   Insights read the trace and say, for each stopped frame, which thread held it and the functions it
   spent the time in. Unreal is not to be run beside another heavy job on a 16 GB Mac.
 * **What a frame may spend** on tiles being read, put in and taken out, and on clearing memory, is
   set in `tools/unreal/install_runtime.py` (`ENGINE_CONFIG`): what does not fit waits for the next.
 * **Ahead of you**: `KerbsideLookAhead` has the tiles where you are going, those further down the way
   you look, and the last places you stood, read in the background before they are needed. Only held
-  ready, never waited for. Short of memory, only the way ahead is kept.
-* **Three prepared levels.** In full round the player; the buildings' merged shells out to 900 m; and
-  past that a coarser one of the same shells, with the far ground and trees, that is always in
-  memory. They are made once, after an import, by `tools/unreal/build_hlods.py`, and only ever loaded.
-  Until that has been run there is nothing drawn past the loaded tiles.
+  ready, never waited for. Short of memory, only the way ahead is kept. Short means little free, or
+  the city itself having over 70% of the machine's (`MostOfMemory`): a Mac keeps some 1.5 GB free by
+  writing the rest to the disk, so at 21 GB on a 16 GB machine there still seemed to be room, and the
+  longest stops (up to 32 s) were the disk.
+* **Two prepared levels, none between.** Everything within 200 m of the player is there in full, in
+  squares of 125 m (`tools/unreal/cells.mjs`). Past that there is one stand-in that is always in
+  memory: a small merged shell for each square's buildings in their own mean colours, its windows dark by
+  day and some of them lit by night, one trimmed mesh of its ground, and the far trees. Stand-ins are made once, after an import, by `tools/unreal/build_hlods.py`,
+  and only ever loaded. Until that has been run there is nothing drawn past the loaded squares.
+* **What the levels were before 2026-12-23.** There were meant to be three, and there were none. A
+  World Partition map drops a stand-in layer that its own settings do not name, and no one had told it
+  of the city's. It used the new map's default one, for everything: 90 stand-ins that were each a full
+  copy of a square, rooms and chairs too. The build ground to a halt on the seventh.
+  `KerbsideStreaming.cpp` now writes the map's settings itself, and `DescribeCity` reads them back.
+* **Our own maker of the shells** (`UKerbsideFarBuilder`, `KerbsideFar.cpp`). Unreal's own, Mesh
+  Approximate, is built for Windows only: on a Mac it stops the build with a null pointer. Ours
+  merges a square's walls, roofs, shop fronts and panes into one Nanite mesh with one material
+  (`M_KerbsideFar`), leaves out window frames and anything finer than 20 cm, and gives each surface
+  the mean of its picture. The ground's (`UKerbsideFarGroundBuilder`) keeps its own materials, so a
+  road does not change colour where the near squares end. Neither has collision or a distance field.
+* **No pathfinding of Unreal's own.** The live city says where everybody goes. Unreal's navigation
+  system kept a copy of every wall (484 MB) for paths nobody asked for, so the map has none.

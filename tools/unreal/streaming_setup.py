@@ -1,16 +1,20 @@
 """World Partition and HLODs for the imported city: near detail streams, far stays as a stand-in.
 
 Before, the city map was one level: every tile's every mesh, collider and grass field loaded at
-once, near or not. A World Partition map loads the tiles round the player (its runtime grid) and
-draws a hierarchical LOD (HLOD) of the rest, built offline from the same meshes:
+once, near or not. A World Partition map loads the squares round the player (its runtime grid) in
+full and draws one stand-in (HLOD) of the rest, built offline from the same meshes and always there:
 
-* ground   -> HL_KerbsideGround, Instancing: the far ground is the ground meshes themselves
-  (Nanite), still reading the ground RVT, so roads do not change colour where streaming ends;
-* buildings and structures -> HL_KerbsideBuildings, MeshApproximate: one merged, simplified
-  shell per cell with its materials baked, the large saving at a distance;
-* far off, those shells are merged again, coarser, into HL_KerbsideFar, always in memory;
+* ground   -> HL_KerbsideGround, UKerbsideFarGroundBuilder: a square's ground in one trimmed mesh,
+  still reading the ground RVT, so roads do not change colour where streaming ends, and with nothing
+  to collide with (the ground meshes themselves brought every kerb's collision with them);
+* buildings and structures -> HL_KerbsideBuildings, UKerbsideFarBuilder: one small merged shell per
+  square in each surface's mean colour (KerbsideFar.cpp), no picture, its panes lit at night;
 * trees    -> HL_KerbsideTrees, Instancing;
-* paint, furniture, fences and grass have no HLOD: near detail only.
+* paint, furniture, fences, rooms and grass have no stand-in: near detail only.
+
+There is no level between (the owner, 2026-12-23): what is near enough to see well is there in full.
+A stand-in the map's own settings do not name is dropped at the build and the map's default one takes
+its place, which was a second copy of the whole city, rooms and all: KerbsideStreaming.cpp names them.
 
 Always loaded: the sky, the ground RVT volumes, the wet-street decals, the player start; they are
 one per city, not per place. Build the HLODs after import with ``hlod_build_command`` (a separate
@@ -29,23 +33,25 @@ except ImportError:          # the planning functions also run (and are tested) 
     unreal = None
 
 FOLDER = "/Game/KerbsideRuntime/HLOD"
-#: HLOD layer name -> its builder (unreal.HLODLayerType member).
-LAYERS = {"ground": ("HL_KerbsideGround", "INSTANCING"),
-          "buildings": ("HL_KerbsideBuildings", "MESH_APPROXIMATE"),
-          "trees": ("HL_KerbsideTrees", "INSTANCING"),
-          "far": ("HL_KerbsideFar", "MESH_APPROXIMATE")}
-#: The three levels of the city, prepared once and only ever loaded (docs/157): in full round the
-#: player (the map's own runtime grid), the buildings' merged shells out to MEDIUM_CM, and past that
-#: a coarser one of the same shells that is always in memory, so there is something to see at once
-#: wherever the camera turns. The ground and the trees far off are the near ones' own meshes.
-MEDIUM_CM = 90000
-MEDIUM_CELL_CM = 25600
-LAYER_SETTINGS = {"buildings": {"is_spatially_loaded": True, "cell_size": MEDIUM_CELL_CM, "loading_range": float(MEDIUM_CM)},
-                  "ground": {"is_spatially_loaded": False}, "trees": {"is_spatially_loaded": False},
-                  "far": {"is_spatially_loaded": False}}
-PARENTS = {"buildings": "far"}
+#: HLOD layer name -> its builder: an unreal.HLODLayerType member, or a class of the plugin's own.
+#: (Unreal's Mesh Approximate is built for Windows alone: on a Mac it stops the build.)
+LAYERS = {"ground": ("HL_KerbsideGround", "KerbsideFarGroundBuilder"),
+          "buildings": ("HL_KerbsideBuildings", "KerbsideFarBuilder"),
+          "trees": ("HL_KerbsideTrees", "INSTANCING")}
+#: The city in full: squares of the exporter's own (cells.mjs CELL_M), read in when they come within
+#: NEAR_CM of the player. Past it a pixel of the app's window is a quarter of a metre and more.
+CELL_CM = 12500
+NEAR_CM = 20000
+#: The far buildings' material (KerbsideFar.cpp MaterialPath): the corners' colours, and by night the
+#: panes -- corners with no alpha -- lit in some rooms and not in others.
+FAR_MATERIAL = "M_KerbsideFar"
+FAR_ROOM_CM = 240
+FAR_LIT = 0.38
+FAR_NIGHT = f"""float3 cell = floor(P / {FAR_ROOM_CM:.1f} + 0.01);
+float room = frac(sin(dot(cell, float3(12.9898, 78.233, 37.719))) * 43758.5453);
+return (1.0 - Pane) * Night * step(room, {FAR_LIT}) * float3(1.0, 0.70, 0.40) * (0.45 + room);"""
 #: Actor labels the importer gives what stands in one place (setup_world, foliage_setup).
-STREAMED_LABEL = re.compile(r"^Kerbside (grass |lamps |trees |rooms |spots )?-?\d+,-?\d+")
+STREAMED_LABEL = re.compile(r"^Kerbside (grass |lamps |trees |rooms |spots |edge wear )?-?\d+,-?\d+")
 
 
 def enabled() -> bool:
@@ -93,6 +99,7 @@ def new_level(levels, path: str) -> bool:
 
 def ensure_layers() -> dict:
     tools = unreal.AssetToolsHelpers.get_asset_tools()
+    far_material()
     made = {}
     for kind, (name, builder) in LAYERS.items():
         path = f"{FOLDER}/{name}"
@@ -103,18 +110,49 @@ def ensure_layers() -> dict:
             if layer is None:
                 raise RuntimeError(f"Could not create HLOD layer {path}")
         try:
-            layer.set_editor_property("layer_type", getattr(unreal.HLODLayerType, builder))
+            own = not builder.isupper()
+            layer.set_editor_property("layer_type", unreal.HLODLayerType.CUSTOM if own else getattr(unreal.HLODLayerType, builder))
+            if own:
+                # (By its path: Python is given no name for a class no blueprint can use.)
+                layer.set_editor_property("hlod_builder_class", unreal.load_class(None, f"/Script/KerbsideWorld.{builder}"))
         except Exception as error:  # noqa: BLE001 -- name the engine API this needs
             raise RuntimeError(f"HLODLayer.layer_type {builder} could not be set ({error}); "
                                "import with KERBSIDE_WORLD_PARTITION=0") from error
-        for name_, value in LAYER_SETTINGS[kind].items():
-            layer.set_editor_property(name_, value)
+        layer.set_editor_property("is_spatially_loaded", False)
+        layer.set_editor_property("parent_layer", None)
         made[kind] = layer
-    for kind, parent in PARENTS.items():
-        made[kind].set_editor_property("parent_layer", made[parent])
     for layer in made.values():
         unreal.EditorAssetLibrary.save_loaded_asset(layer, only_if_is_dirty=False)
     return made
+
+
+def far_material():
+    """What every far building wears: made once."""
+    path = f"{FOLDER}/{FAR_MATERIAL}"
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        return unreal.EditorAssetLibrary.load_asset(path)
+    import skins
+    from live_city_setup import _to_the_eye
+    from surfaces_setup import night_input
+    lib = unreal.MaterialEditingLibrary
+    material = unreal.AssetToolsHelpers.get_asset_tools().create_asset(FAR_MATERIAL, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
+    material.set_editor_property("used_with_nanite", True)
+    material.set_editor_property("two_sided", True)
+    colour = lib.create_material_expression(material, unreal.MaterialExpressionVertexColor, -700, 0)
+    rough = lib.create_material_expression(material, unreal.MaterialExpressionConstant, -400, 200)
+    rough.set_editor_property("r", 0.8)
+    if not (lib.connect_material_property(colour, "", unreal.MaterialProperty.MP_BASE_COLOR)
+            and lib.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)):
+        raise RuntimeError(f"{FAR_MATERIAL}: its colour did not connect")
+    lit = skins.custom(material, FAR_NIGHT, ["Pane", "Night", "P"], returns="3", at=(-300, 400), description="Kerbside far panes by night")
+    place = lib.create_material_expression(material, unreal.MaterialExpressionWorldPosition, -700, 600)
+    for source, pin, key in ((colour, "A", "Pane"), (night_input(material, -700, 450), "", "Night"), (place, "", "P")):
+        if not lib.connect_material_expressions(source, pin, lit, key):
+            raise RuntimeError(f"{FAR_MATERIAL}: {key} did not connect")
+    lib.connect_material_property(_to_the_eye(material, lit), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    lib.recompile_material(material)
+    unreal.EditorAssetLibrary.save_loaded_asset(material, only_if_is_dirty=False)
+    return material
 
 
 class Streaming:
@@ -123,13 +161,24 @@ class Streaming:
         self.layers = ensure_layers() if self.on else {}
         self.counts = {"ground": 0, "buildings": 0, "trees": 0, "near_only": 0, "always_loaded": 0}
 
+    def set_up_map(self, world) -> None:
+        """The map's own settings, once, as it is made (KerbsideStreaming.cpp)."""
+        if not self.on:
+            return
+        library = unreal.KerbsideStreamingLibrary
+        if not library.set_up_city(world, CELL_CM, NEAR_CM, list(self.layers.values())):
+            raise RuntimeError("The new map's streaming could not be set up")
+        self.said = library.describe_city(world)
+        unreal.log(f"Kerbside streaming: {self.said}")
+
     def assign(self, actor, archetype_ids: list[str], layer: str | None, near_only: bool = False) -> None:
         """``near_only``: never in a far stand-in (a house's rooms are not part of its outside)."""
         if not self.on:
             return
         kind = None if near_only else hlod_kind(archetype_ids, layer)
-        if kind:
-            actor.set_editor_property("hlod_layer", self.layers[kind])
+        # (Said of the near-only ones too: an actor told nothing is given the map's own stand-in.)
+        actor.set_editor_property("hlod_layer", self.layers[kind] if kind else None)
+        actor.set_editor_property("enable_auto_lod_generation", bool(kind))
         self.counts[kind or "near_only"] += 1
 
     def finish(self, actors) -> None:
@@ -145,6 +194,7 @@ class Streaming:
         if not self.on:
             return {"world_partition": False}
         return {"world_partition": True, "hlod_layers": {k: v[0] for k, v in LAYERS.items()},
+                "near_cm": NEAR_CM, "cell_cm": CELL_CM,
                 "actors": self.counts, "hlods_built": False,
                 "hlod_build_command": hlod_build_command(engine_hint, project, level)}
 
@@ -161,6 +211,5 @@ def load_everything() -> int:
     if not ok:
         raise RuntimeError("Could not list the map's World Partition actors")
     guids = [d.get_editor_property("guid") for d in descs]
-    if guids and not library.load_actors(guids):
-        raise RuntimeError("Could not load the map's World Partition actors")
+    library.load_actors(guids)            # (UE 5.8's says nothing back)
     return len(guids)

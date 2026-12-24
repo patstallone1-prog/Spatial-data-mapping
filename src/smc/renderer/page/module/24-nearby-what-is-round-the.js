@@ -626,7 +626,7 @@ function addStoop(door, street, floor, plan = planInwardStoop(door, street, floo
   // the facade over the recess (updateDoors), and with only the treads behind it the hole showed
   // straight into the building's shell -- the sky through the far walls. A house whose shell is
   // built draws the same walls in its own plaster (buildHomeShell); these stand down for it.
-  door.recessWalls = recessRevealWalls(door, plan);
+  door.recessWalls = recessRevealWalls(door, plan, entryWallMaterial(door.entry.way));
   group.add(door.recessWalls);
   // Local z points into the building (its inward normal), x along the wall.
   group.position.set(door.cx, 0, door.cz);
@@ -663,13 +663,29 @@ const RECESS_WALL_T_M = 0.04;
 //: lines seemingly as a door draw point but slightly misaligned to it").
 const RECESS_WALL_INSET_M = 0.015;
 const recessWallMaterial = new THREE.MeshStandardMaterial({ color: 0xd9d3c7, roughness: 0.92, metalness: 0 });
-function recessRevealWalls(door, plan) {
+//: The same walls on a house whose wall is known (12-23): the house's own cladding, painted light --
+//: a white or a beige, or on some the house's own colour (house-detail.mjs entryPaint). One of a kind
+//: is shared by every entry like it.
+const ENTRY_WALLS = new Map();
+function entryWallMaterial(way) {
+  const id = String(way?.osm_id), home = HOME_RENDER.get(id), look = BUILDING_WALL_LOOK.get(id);
+  const paint = HOUSE_DETAIL?.entryPaint;
+  if (!paint || (!home && !look)) return recessWallMaterial;
+  const map = home ? bareFacadeTextureFor(home.material, home.seed, true) : null;
+  const colour = paint(Math.abs(Number(way.osm_id) || 0), home?.tint ?? look.tint), key = `${colour}|${map?.uuid || ""}`;
+  if (!ENTRY_WALLS.has(key)) {
+    const made = new THREE.MeshStandardMaterial({ map, color: colour, roughness: 0.9, metalness: 0, side: THREE.DoubleSide });
+    ENTRY_WALLS.set(key, made);
+  }
+  return ENTRY_WALLS.get(key);
+}
+function recessRevealWalls(door, plan, material = recessWallMaterial) {
   const group = new THREE.Group();
   group.name = "entrance-recess";
   const t = RECESS_WALL_T_M, half = plan.width / 2, depth = plan.depth;
   const bottom = plan.street - 0.05, top = plan.floor + DOOR_HEIGHT_M;
   const slab = (w, h, d, x, y, z, part) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), recessWallMaterial);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
     mesh.position.set(x, y, z);
     mesh.castShadow = true;
     mesh.receiveShadow = true;

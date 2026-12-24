@@ -41,28 +41,29 @@ test("a point is put out of a footprint where it was before, for rings of every 
   }
 });
 
-test("a grass cell that came out empty is not built again when the focus comes back to it", () => {
-  // Enough of three for the layer: a group that holds children, and the material it makes.
+test("ground with no grass is not looked at again when the focus comes back to it", () => {
+  // Enough of three for the layer: a group that holds children, and the buffers it makes.
   class Group { constructor() { this.children = []; this.visible = true; } add(c) { this.children.push(c); } remove(c) { this.children = this.children.filter((x) => x !== c); } }
-  const THREE = { Group, MeshStandardMaterial: class { dispose() {} }, Color: class { setHSL() { return this; } } };
-  const parent = new Group();
+  class Geometry { setAttribute() {} setIndex() {} dispose() {} }
+  class Attribute { constructor(array, size) { this.array = array; this.itemSize = size; } }
+  const THREE = { Group, MeshStandardMaterial: class { dispose() {} }, InstancedBufferGeometry: Geometry, BufferAttribute: Attribute,
+    InstancedBufferAttribute: Attribute, Mesh: class { constructor(g, m) { this.geometry = g; this.material = m; } } };
   let samples = 0;
-  const layer = createGrassStrands(THREE, { parent, sample: () => { samples += 1; return null; } });
-  // Back and forth between two places 30 m apart, as the focus was seen to jump in the Marina.
+  const layer = createGrassStrands(THREE, { parent: new Group(), sample: () => { samples += 1; return null; } });
+  // Back and forth between two places 8 m apart, as the focus was seen to jump in the Marina.
   const realNow = performance.now;
   let t = 0;
-  performance.now = () => (t += 100);
+  performance.now = () => t;
+  const run = (n) => { for (let i = 0; i < n; i += 1) { t += 100; layer.update(i % 2 ? 8 : 0, 0, 2); } };
   try {
-    for (let i = 0; i < 400; i += 1) layer.update(i % 2 ? 30 : 0, 0, 2);
-  } finally { performance.now = realNow; }
-  const stats = grassStats().at(-1);
-  assert.equal(stats.meshes, 0);
-  // Each cell round either place is built once (it came out empty) and then known to be empty.
-  assert.ok(stats.builds <= 2 * 16, `built ${stats.builds} cells`);
-  assert.ok(stats.emptyKnown > 100, `${stats.emptyKnown} empty cells known`);
-  const before = samples;
-  layer.invalidate();
-  performance.now = () => (t += 100);
-  try { layer.update(0, 0, 2); } finally { performance.now = realNow; }
-  assert.ok(samples > before, "the ground changed: the cells are built again");
+    run(40);
+    const first = grassStats().at(-1).sampled, asked = samples;
+    run(400);
+    assert.equal(grassStats().at(-1).sampled, first, "every sod is known after the first look");
+    assert.ok(samples - asked <= 400, "only the ground under the eye is asked for again");
+    assert.equal(grassStats().at(-1).blades, 0);
+    layer.invalidate();
+    run(2);
+    assert.ok(grassStats().at(-1).sampled > first, "the ground changed: it is looked at again");
+  } finally { performance.now = realNow; layer.dispose(); }
 });

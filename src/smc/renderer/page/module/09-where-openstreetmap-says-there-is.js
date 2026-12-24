@@ -2545,14 +2545,17 @@ function garagePanel(opening, tint) {
   const bearing = Math.atan2(nx, -nz);
   // Wood, every one: San Francisco's garage doors are panelled wood under their paint, and the
   // two wood designs (4 and 5) are the ones that read as that.
-  const map = garageTextureFor(4 + (opening.s % 2), tint);
+  // (Its stain by where it stands: the same door the same wood every visit, its neighbour's another.)
+  const map = garageTextureFor(4 + (opening.s % 2), tint, Math.abs(Math.round(cx * 7.3 + cy * 13.1)) % GARAGE_WOODS.length);
   // A photographed garage stands as tall as the photograph shows it.
   const height = f.height;
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(width, height),
     // Drawn in front of whatever lies on the wall behind it -- a facade photograph, a window
     // panel -- even where depth precision at a distance cannot tell a few centimetres apart.
-    new THREE.MeshStandardMaterial({ map, color: 0xffffff, roughness: 0.78, metalness: 0.0,
+    // From inside the garage it is the same door: a sheet drawn from the street only was open to
+    // the street from in there, with its raised panels hanging in the air.
+    new THREE.MeshStandardMaterial({ map, color: 0xffffff, roughness: 0.78, metalness: 0.0, side: THREE.DoubleSide,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })
   );
   // (Level, at the ground at its middle: the opening behind it is cut to the same rectangle.)

@@ -1,6 +1,5 @@
-"""The native foliage setup's offline parts: its textures, grass clump and slot routing."""
+"""The native foliage setup's offline parts: its textures and slot routing."""
 import importlib.util
-import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,17 +24,7 @@ def test_each_plant_surface_takes_its_foliage_material_and_city_surfaces_keep_th
     assert f.kind_for("litter:leaf_litter") == "litter_leaf"
     for city in ("road", "building", "park", "walk", "furniture:post"):
         assert f.kind_for(city) is None
-    assert set(f.KINDS) >= {"leaf_broad", "leaf_needle", "leaf_palm", "bark", "shrub", "grass"}
-
-
-def test_grass_clump_carries_the_bend_inputs_the_material_reads(tmp_path):
-    f = setup()
-    gltf = json.loads(f.write_grass_clump(tmp_path / "clump.gltf").read_text())
-    attrs = gltf["meshes"][0]["primitives"][0]["attributes"]
-    assert {"POSITION", "COLOR_0", "TEXCOORD_0", "TEXCOORD_1", "TEXCOORD_2"} <= set(attrs)
-    position = gltf["accessors"][attrs["POSITION"]]
-    assert 0.3 <= position["max"][1] <= 0.56 and position["min"][1] == 0  # blades 30-55 cm, from the ground
-    assert gltf["accessors"][attrs["TEXCOORD_2"]]["count"] == position["count"]
+    assert set(f.KINDS) >= {"leaf_broad", "leaf_needle", "leaf_palm", "bark", "shrub"}
 
 
 def test_textures_are_cut_out_leaves_not_squares(tmp_path):

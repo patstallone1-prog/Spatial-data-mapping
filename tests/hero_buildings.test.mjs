@@ -1,0 +1,139 @@
+// The hero buildings (docs/heroes.json, module 25d, docs/162-hero-buildings.md): the owner's Spawn
+// landmarks stood on Kerbside's streets in place of the houses generated there.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, existsSync, statSync, readdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { finishOf, isStain, FINISH_OF, NEAR_MOST, HOMES, touchedUp } from "../tools/spawn-kit/landmark.mjs";
+import { LEAVES_MOST, ON_WALL_M, looker, panesOf, windowsOf, dressed, leafed, SASH } from "../tools/spawn-kit/panes.mjs";
+
+const at = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url)), read = (p) => readFileSync(at(p), "utf8");
+const HEROES = JSON.parse(read("docs/heroes.json")), MODULES = "src/smc/renderer/page/module/";
+const module = (n) => read(MODULES + readdirSync(at(MODULES)).find((f) => f.startsWith(`${n}-`)));
+const lift = (text, name) => { const i = text.indexOf(`function ${name}(`); let d = 0, j = text.indexOf("{", text.indexOf(")", i)); for (; j < text.length; j += 1) { if (text[j] === "{") d += 1; else if (text[j] === "}" && !--d) break; } return text.slice(i, j + 1); };
+
+test("every hero has its two models, no bigger than they should be, and says whose they are", () => {
+  assert.equal(HEROES.schema, "kerbside.heroes/1");
+  assert.equal(HEROES.license, "owner's content");
+  assert.ok(HEROES.heroes.length >= 20, `${HEROES.heroes.length} heroes`);
+  for (const h of HEROES.heroes) {
+    for (const f of [`${h.id}.glb`, `${h.id}-far.glb`]) {
+      const path = at(`docs/city/models/heroes/${f}`);
+      assert.ok(existsSync(path), f); assert.ok(statSync(path).size < 2.5e6, `${f} is too big to fetch on a street`);
+      assert.equal(readFileSync(path).subarray(0, 4).toString(), "glTF");
+    }
+    assert.ok(h.triangles <= NEAR_MOST * 1.06 + LEAVES_MOST + 16000, `${h.id}: ${h.triangles} triangles`);
+    assert.ok(Math.hypot(...h.move) <= 4, `${h.id} moved ${h.move}`);
+  }
+});
+//: Built against each other: the bathhouse's end stands into its own west terrace.
+const TOUCHING = new Set(["sfmaritime sfterracewest", "sfterracewest sfmaritime"]);
+test("two heroes never take one house, and no two heroes' outlines overlap", () => {
+  const seen = new Map();
+  for (const h of HEROES.heroes) for (const id of h.replaces) { assert.ok(!seen.has(id), `${id}: ${h.id} and ${seen.get(id)}`); seen.set(id, h.id); }
+  const inside = ([x, y], ring) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) if (ring[i][1] > y !== ring[j][1] > y && x < ((ring[j][0] - ring[i][0]) * (y - ring[i][1])) / (ring[j][1] - ring[i][1]) + ring[i][0]) c = !c; return c; };
+  for (const a of HEROES.heroes) for (const b of HEROES.heroes) if (a !== b && !TOUCHING.has(`${a.id} ${b.id}`)) for (const r of a.rings) for (const q of b.rings) for (const p of r) assert.ok(!inside(p, q), `${a.id} stands in ${b.id}`);
+});
+test("a hero takes the houses and the private drive it stands on out of the page's world, and only there", () => {
+  const takeHeroPlaces = new Function(`${lift(module("00"), "takeHeroPlaces")}; return takeHeroPlaces;`)();
+  const places = { schema: "kerbside.heroes/1", heroes: [{ id: "a", at: [1, 1], replaces: ["7", "8"], drives: ["9"], rings: [] }, { id: "far", at: [50, 50], replaces: ["70"], rings: [] }, { id: "steps", at: [2, 2], replaces: [], rings: [] }, { id: "elsewhere", at: [60, 60], replaces: [], rings: [] }] };
+  const data = { bbox: { west: 0, east: 10, south: 0, north: 10 }, ways: [{ kind: "building", osm_id: 7 }, { kind: "building", osm_id: 6 }, { kind: "street", osm_id: 7 }, { kind: "street", osm_id: 9 }] };
+  assert.deepEqual(takeHeroPlaces(data, places).map((h) => h.id), ["a", "steps"]);
+  assert.deepEqual(data.ways, [{ kind: "building", osm_id: 6 }, { kind: "street", osm_id: 7 }]);
+  assert.deepEqual(takeHeroPlaces(data, null), []);
+});
+test("a hero is solid, and no house: no door, garage or room is ever made for it", () => {
+  assert.match(module("08"), /kind: "hero", osm_id: `hero:\$\{h\.id\}:\$\{i\}`/);
+  assert.match(module("23"), /if \(entry\.way\.kind !== "hero"\) footprintById\.set/);
+  const catalogue = JSON.parse(read("docs/object-catalogue.json")).surfaces;
+  assert.equal(catalogue.prefix["hero:"], "building.exterior"); assert.equal(catalogue.exact["hero:glass"], "building.window");
+});
+test("every finish a model has is one the page lays, with a photograph the page has", () => {
+  const src = module("25d"), kinds = module("02"), table = new Function(`${src.match(/const heroRelief = .*/)[0]}\nreturn ${src.match(/HERO_FINISHES = Object\.freeze\((\{[\s\S]*?\n\})\)/)[1]}`)();
+  for (const h of HEROES.heroes) for (const f of h.finishes) assert.ok(table[f], `${h.id}: ${f}`);
+  for (const [f] of FINISH_OF) assert.ok(table[f], f);
+  for (const { near } of Object.values(table)) if (near) assert.match(kinds, new RegExp(`\\n    "?${near}"?: \\{ tile_m`));
+  for (const { relief } of Object.values(table)) if (relief) assert.ok(kinds.includes(`"${relief.pattern}": { tile_m`), relief.pattern);
+  // Glass is the page's own glass near, and the dark sheet it was far off; what is behind a pane throws no shadow of its own.
+  assert.ok(table.glass.glass && !table.pane.glass && src.includes("if (f.glass) realGlass(material);"));
+  for (const h of HEROES.heroes) assert.ok(!h.finishes.includes("glass") || h.finishes.includes("room"), `${h.id}: clear glass with nothing behind it`);
+});
+test("what that world washes over a wall is not drawn as a black patch", () => {
+  assert.ok(isStain({ word: "clear", size: 6 })); assert.ok(!isStain({ word: "clear", size: 60 })); assert.ok(!isStain({ word: "glass", size: 6 }));
+  assert.equal(finishOf("tuckbrick"), "brick"); assert.equal(finishOf("pantile"), "rooftile"); assert.equal(finishOf("slate"), "shingle"); assert.equal(finishOf("leaded"), "stained"); assert.equal(finishOf("no such stuff"), "plain");
+});
+test("a hero stands turned as its row says, on the ground before its front; Lombard's beds lie on the hill, off the road", async () => {
+  const require = createRequire(at("tools/unreal/node_modules/x.js"));
+  let THREE; try { THREE = require("three"); } catch { return; }      // (no three on this machine: the page's own export looks)
+  const src = module("25d"), box = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 10).translate(0, 1, 0), new THREE.MeshStandardMaterial({ name: "hero:brick" })), scene = new THREE.Group(); scene.add(box);
+  const heroes = [{ id: "h", at: [0, 0], front: [0, -5], level_y: null, turn: 90, rings: [[[-1, -1], [1, -1], [1, 1], [-1, 1]]], replaces: [] }, { id: "lombard", at: [100, 0], front: [100, 0], level_y: null, turn: 0, rings: [], replaces: [], drape: true }];
+  const groups = { mapped3d: new THREE.Group() }, camera = new THREE.Object3D(), window = {};
+  new Function("THREE", "HERO_BUILDINGS", "groups", "camera", "window", "xy", "groundLiftAt", "insideCarriageway", "streetModelFile", "setInterval", src)(
+    THREE, heroes, groups, camera, window, (lon, lat) => [lon, lat], (x, z) => 10 + z * 0.5, (x, z) => z > 4, async () => ({ scene }), () => 0);
+  const stats = await window.kerbsideHeroes.showAll();
+  assert.equal(stats.standing, 2); assert.equal(stats.near, 2); assert.ok(stats.draped_off_road > 0);
+  groups.mapped3d.updateMatrixWorld(true);
+  const [house, beds] = groups.mapped3d.children.map((g) => new THREE.Box3().setFromObject(g));
+  // Turned 90, its front (+z) looks west: ten metres long east to west, two north to south.
+  assert.ok(Math.abs(house.max.x - 5) < 1e-6 && Math.abs(house.max.z - 1) < 1e-6);
+  assert.ok(Math.abs(house.min.y - 12.5) < 1e-6, `floor at ${house.min.y}`);      // the ground at its front, z = 5
+  assert.ok(beds.min.y < 8 && beds.max.y > 12, "the beds follow the ground");
+  assert.equal(groups.mapped3d.children.length, 2, "the plain models are taken away");
+});
+
+test("the Unreal export lets the heroes' models in: a model it does not know never answers", () => {
+  const src = readFileSync(new URL("../tools/unreal/export_tiles.mjs", import.meta.url), "utf8");
+  const lets = new RegExp(src.match(/const ROOM_MODEL = \/(.*)\/;/)[1]);
+  assert.ok(lets.test("file:///x/docs/city/models/heroes/sfoctagon.glb") && lets.test("/store/city/models/heroes/sfoctagon-far.glb"));
+  assert.ok(!lets.test("file:///x/docs/city/models/cars/van.glb"));
+});
+
+// ---- glass, drapes and leaves (tools/spawn-kit/panes.mjs) ----
+//: A box of triangles, its faces out; ``open``: the wall z = d left out, with a pane in it.
+const box = (w, h, d) => { const v = [[0, 0, 0], [w, 0, 0], [w, h, 0], [0, h, 0], [0, 0, d], [w, 0, d], [w, h, d], [0, h, d]], P = []; for (const q of [[1, 0, 3, 2], [0, 4, 7, 3], [5, 1, 2, 6], [3, 7, 6, 2], [0, 1, 5, 4]]) for (const k of [q[0], q[1], q[2], q[0], q[2], q[3]]) P.push(...v[k]); return Float32Array.from(P); };
+const sheet = (x0, x1, y0, y1, z, out = 1) => { const c = [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], P = [], N = [], C = []; for (const k of out > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) { P.push(...c[k]); N.push(0, 0, out); C.push(0.1, 0.1, 0.1); } return { P: Float32Array.from(P), N: Float32Array.from(N), C: Float32Array.from(C) }; };
+const both = (...a) => ({ P: Float32Array.from(a.flatMap((b) => [...b.P])), N: Float32Array.from(a.flatMap((b) => [...b.N])), C: Float32Array.from(a.flatMap((b) => [...b.C])) });
+test("a pane faces the street, whichever way it was drawn, and its sashes are one window", () => {
+  const front = [[0, 6, 0, 1], [0, 6, 3, 4], [0, 1, 1, 3], [2, 4, 1, 3], [5, 6, 1, 3]].map(([a, b, c, d]) => sheet(a, b, c, d, 5).P), ray = looker([box(6, 4, 5), ...front]), glass = both(sheet(1, 2, 1, 2, 5), sheet(1, 2, 2.06, 3, 5), sheet(4, 5, 1, 3, 5, -1));
+  const panes = panesOf(glass.P, glass.N, ray), windows = windowsOf(panes);
+  assert.equal(panes.length, 3); assert.equal(windows.length, 2);
+  for (const w of windows) { assert.ok(w.out[2] > 0.99, `out is ${w.out}`); assert.ok(Math.abs(w.free - 5) < 0.05, `${w.free} m free behind`); }
+  assert.ok(Math.abs(windows.find((w) => w.w < 1.01 && w.h > 1.9 && w.tris.length === 4).h - 2) < 1e-4);
+});
+test("behind clear glass there is a recess and cloth, all of it inside; a pane on a wall stays a dark sheet", () => {
+  const wall = sheet(0, 3, 0, 3, 4.99), by = { plaster: { P: box(12, 4, 5), N: new Float32Array(90 * 3), C: new Float32Array(90 * 3) }, wall, glass: both(...Array.from({ length: 6 }, (_, i) => sheet(4 + i * 1.3, 5 + i * 1.3, 1, 3, 5)), sheet(1, 2, 1, 2, 5)) };
+  const n = touchedUp(by, true);
+  assert.equal(n, 7); assert.equal(by.pane.P.length, 18, "the pane on the wall"); assert.equal(by.glass.P.length, 6 * 18);
+  for (const f of ["room", "cloth"]) for (let i = 2; i < by[f].P.length; i += 3) assert.ok(by[f].P[i] < 5 - 0.003 && by[f].P[i] > 4.2, `${f} at ${by[f].P[i]}`);
+  assert.ok(by.cloth.P.length > 0 && by.room.P.length === 6 * 10 * 9); assert.ok(ON_WALL_M < 0.05);
+  // A warehouse has blinds in some windows and drapes in none.
+  const w = windowsOf(panesOf(by.glass.P, by.glass.N, looker([box(12, 4, 5)]))); assert.ok(dressed(w, false).cloth.P.length <= 6 * 4 * 9);
+  assert.ok(HOMES.test("sfoctagon") && !HOMES.test("sfmasonstores") && !HOMES.test("ghirardelli"));
+});
+test("a hedge has leaves of its own colour, standing out of it, and no more than its allowance", () => {
+  const green = sheet(0, 10, 0, 2, 0); for (let i = 0; i < green.C.length; i += 3) green.C.set([0.05, 0.12, 0.03], i);
+  const leaves = leafed(green, 5000), n = leaves.P.length / 9; assert.ok(n > 4000 && n <= 5000, `${n} triangles`);
+  let out = 0, high = 0; for (let i = 2; i < leaves.P.length; i += 3) { if (leaves.P[i] > 0.01) out += 1; high = Math.max(high, leaves.P[i]); }
+  assert.ok(out / (leaves.P.length / 3) > 0.5 && high < 0.3);
+  const mean = [0, 1, 2].map((k) => leaves.C.filter((_, i) => i % 3 === k).reduce((a, b) => a + b, 0)); assert.ok(mean[1] > mean[0] && mean[0] > mean[2]);
+});
+
+test("grass may ask for a landmark's lawn before the landmarks' own part of the page has run", () => {
+  const page = readFileSync(new URL("../src/smc/renderer/page/module/25d-hero-buildings.js", import.meta.url), "utf8");
+  const lines = page.split("\n"), at = lines.findIndex((l) => l.startsWith("function heroLawnAt"));
+  const body = lines.slice(at, lines.indexOf("}", at) + 1).join("\n"), made = lines.find((l) => /^(var|let|const) heroLawns/.test(l));
+  assert.equal(new Function(`const early = heroLawnAt(1, 1); ${made}\n${body}\nreturn early;`)(), null);
+});
+
+test("a pier shed's windows are steel sash: bars up and across each pane, inside its outline, and no blinds", () => {
+  // One pane 1.4 m by 3 m with a pointed head, facing +z.
+  const P = [[0, 0], [1.4, 0], [1.4, 2.4], [0, 0], [1.4, 2.4], [0, 2.4], [0, 2.4], [1.4, 2.4], [0.7, 3]].flatMap(([x, y]) => [x, y, 0]), N = P.map((_, i) => (i % 3 === 2 ? 1 : 0));
+  const by = { glass: { P: Float32Array.from(P), N: Float32Array.from(N), C: Float32Array.from(P.map(() => 0.1)) } };
+  assert.equal(touchedUp(by, false, true), 1);
+  assert.ok(by.paint.P.length / 9 >= 2 * 6, "two up at the least"); assert.ok(!by.cloth, "no blind in a shed");
+  for (let i = 0; i < by.paint.P.length; i += 3) {
+    const [x, y, z] = by.paint.P.slice(i, i + 3), top = 2.4 + 0.6 * (1 - Math.abs(x - 0.7) / 0.7);
+    assert.ok(y >= -0.02 && y <= top + 0.04 && x >= -0.02 && x <= 1.42 && z >= -1e-6 && z <= SASH.proud_m + 1e-6, `${x} ${y} ${z}`);
+  }
+});

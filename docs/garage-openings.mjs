@@ -170,6 +170,102 @@ export function quadNormal(q) {
   return n.map((k) => k / L);
 }
 
+//: Whether a front drawn from plan point ``a`` to ``b`` stands across the garage's door (over more
+//: than a hand of it, on its wall).
+export function behindFront(f, a, b) {
+  const p = onFrame(f, a[0], a[1]), q = onFrame(f, b[0], b[1]);
+  if (Math.max(Math.abs(p.out), Math.abs(q.out)) > 0.6) return false;
+  return Math.min(Math.max(p.u, q.u), f.u1) - Math.max(Math.min(p.u, q.u), f.u0) > 0.1;
+}
+
+//: What a garage's door must stand clear of behind the wall's face: the depth of its recess, and
+//: the door's own thickness. The house's rooms run to 3-8 cm from the face, so where a garage is
+//: their floor, trim and furniture came out through its door in patches (2026-12-23).
+export const DOOR_CLEAR_M = 0.03;
+//: The sides of a garage's opening as [what lies beyond each] of a page point [x, y, z]: what is
+//: beyond none of them stands in the opening, in front of the door or in it.
+export function recessSides(f, G = GARAGE) {
+  const at = (p) => onFrame(f, p[0], -p[2]);
+  return [(p) => -(G.recess_m + DOOR_CLEAR_M) - at(p).out, (p) => f.u0 - at(p).u, (p) => at(p).u - f.u1,
+    (p) => f.base - p[1], (p) => p[1] - (f.base + f.height)];
+}
+//: A geometry without what stands in its house's garage openings (``frames``, each with its
+//: ``base``): a new geometry (every attribute kept), or null where nothing does. ``toPage`` takes a
+//: point of the geometry to the page (a column-major 4 x 4's elements).
+export function clearOfGarages(THREE, geometry, toPage, frames, G = GARAGE) {
+  const P = geometry.getAttribute("position");
+  if (!P || !frames.length) return null;
+  const m = toPage, page = new Array(P.count);
+  const pageAt = (i) => (page[i] ||= ((x, y, z) => [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]])(P.getX(i), P.getY(i), P.getZ(i)));
+  const names = Object.keys(geometry.attributes), read = {}, wide = {}, added = Object.fromEntries(names.map((n) => [n, []]));
+  for (const n of names) {
+    const a = geometry.attributes[n], from = a.isInterleavedBufferAttribute ? a.data.array : a.array, step = a.isInterleavedBufferAttribute ? a.data.stride : a.itemSize, first = a.offset || 0;
+    wide[n] = a.itemSize;
+    read[n] = (i) => Array.from({ length: a.itemSize }, (_, k) => from[first + i * step + k]);
+  }
+  const index = geometry.index, count = index ? index.count : P.count, vertex = (k) => (index ? index.getX(k) : k);
+  const parts = geometry.groups.length ? geometry.groups : [{ start: 0, count, materialIndex: 0 }];
+  const sides = frames.map((f) => recessSides(f, G)), out = [], groups = [];
+  let extra = 0, cut = false;
+  const full = (i) => ({ i, p: pageAt(i) });
+  const values = (v, n) => (v.i !== undefined ? read[n](v.i) : v.a[n]);
+  const between = (a, b, t) => ({ p: a.p.map((v, k) => v + (b.p[k] - v) * t),
+    a: Object.fromEntries(names.map((n) => { const q = values(b, n); return [n, values(a, n).map((v, k) => v + (q[k] - v) * t)]; })) });
+  for (const part of parts) {
+    const start = out.length;
+    for (let k = part.start; k + 2 < Math.min(count, part.start + part.count); k += 3) {
+      const tri = [full(vertex(k)), full(vertex(k + 1)), full(vertex(k + 2))];
+      let left = [tri], touched = false;
+      for (const S of sides) {
+        if (S.some((beyond) => tri.every((v) => beyond(v.p) >= -1e-6))) continue;
+        const next = [];
+        for (const poly of left) {
+          const kept = []; let rest = poly;
+          for (const beyond of S) {
+            const keep = [], go = [];
+            for (let j = 0; j < rest.length; j += 1) {
+              const a = rest[j], b = rest[(j + 1) % rest.length], da = beyond(a.p), db = beyond(b.p);
+              (da > 0 ? keep : go).push(a);
+              if ((da > 0) !== (db > 0)) { const mid = between(a, b, da / (da - db)); keep.push(mid); go.push(mid); }
+            }
+            if (keep.length > 2 && spread(keep) > 1e-8) kept.push(keep);
+            rest = go;
+            if (rest.length < 3) break;
+          }
+          if (rest.length > 2 && spread(rest) > 1e-8) { touched = true; next.push(...kept); } else next.push(poly);
+        }
+        left = next;
+      }
+      if (!touched) { out.push(tri[0].i, tri[1].i, tri[2].i); continue; }
+      cut = true;
+      const place = (v) => { if (v.i !== undefined) return v.i; if (v.at === undefined) { v.at = P.count + extra; extra += 1; for (const n of names) added[n].push(...v.a[n]); } return v.at; };
+      for (const poly of left) for (let j = 1; j + 1 < poly.length; j += 1) out.push(place(poly[0]), place(poly[j]), place(poly[j + 1]));
+    }
+    if (out.length > start) groups.push([start, out.length - start, part.materialIndex]);
+  }
+  if (!cut) return null;
+  // (Only the corners still used: the box round it is of what is left.)
+  const to = new Map(), index2 = out.map((i) => { if (!to.has(i)) to.set(i, to.size); return to.get(i); });
+  const result = new THREE.BufferGeometry();
+  for (const n of names) {
+    const a = geometry.attributes[n], kind = (a.isInterleavedBufferAttribute ? a.data.array : a.array).constructor, w = wide[n], array = new kind(to.size * w);
+    for (const [i, j] of to) for (let k = 0, from = i < P.count ? read[n](i) : null; k < w; k += 1) array[j * w + k] = from ? from[k] : added[n][(i - P.count) * w + k];
+    result.setAttribute(n, new THREE.BufferAttribute(array, w, a.normalized));
+  }
+  result.setIndex(index2);
+  if (geometry.groups.length) for (const [start, n, material] of groups) result.addGroup(start, n, material);
+  return result;
+}
+//: Twice a polygon's area in space (its points' ``p``).
+function spread(poly) {
+  let x = 0, y = 0, z = 0;
+  for (let i = 1; i + 1 < poly.length; i += 1) {
+    const [a, b, c] = [poly[0].p, poly[i].p, poly[i + 1].p], u = b.map((v, k) => v - a[k]), w = c.map((v, k) => v - a[k]);
+    x += u[1] * w[2] - u[2] * w[1]; y += u[2] * w[0] - u[0] * w[2]; z += u[0] * w[1] - u[1] * w[0];
+  }
+  return Math.hypot(x, y, z);
+}
+
 //: (Re-exported for the checks: whether a point is inside a polygon of plan points.)
 export function inRing(x, y, ring) {
   let inside = false;

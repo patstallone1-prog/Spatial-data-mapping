@@ -16,9 +16,17 @@ struct FKerbsideGaitClips
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Gait") TObjectPtr<UAnimSequence> Idle = nullptr;
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Gait") TObjectPtr<UAnimSequence> Walk = nullptr;
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Gait") TObjectPtr<UAnimSequence> Run = nullptr;
+    /** Stepping round on the spot, to the left and the right (the page's TurnLeft and TurnRight,
+     *  the body's own turn taken out: whoever wears it does the turning). May be missing. */
+    UPROPERTY(BlueprintReadOnly, Category="Kerbside|Gait") TObjectPtr<UAnimSequence> TurnLeft = nullptr;
+    UPROPERTY(BlueprintReadOnly, Category="Kerbside|Gait") TObjectPtr<UAnimSequence> TurnRight = nullptr;
     bool IsValid() const { return Walk != nullptr; }
-    /** The clips beside ``Mesh`` (its folder, or up to three above: Interchange nests the mesh). */
+    /** The clips beside ``Mesh`` (its folder, or those above it: Folders). */
     static FKerbsideGaitClips Beside(const USkeletalMesh* Mesh);
+    /** The folders a body's clips are looked for in, its own first: an outfit's lie with its person, five up. */
+    static TArray<FString> Folders(const FString& Package);
+    /** One clip beside ``Mesh`` by its name, or null. */
+    static UAnimSequence* Clip(const USkeletalMesh* Mesh, const TCHAR* Name);
 };
 
 /** What the gait is made of at a moment: the shares of idle, walk and run (they sum to one). */
@@ -40,6 +48,16 @@ private:
     const UAnimSequence* Idle = nullptr;
     const UAnimSequence* Walk = nullptr;
     const UAnimSequence* Run = nullptr;
+    const UAnimSequence* TurnLeft = nullptr;
+    const UAnimSequence* TurnRight = nullptr;
+    /** What they are doing over the gait, and what they did before it, while it is let go of. */
+    const UAnimSequence* Act = nullptr;
+    const UAnimSequence* ActAsked = nullptr;
+    int32 ActNumber = 0;
+    float ActTime = 0.f, ActShown = 0.f, Mouth = 0.f;
+    bool bActOnce = false, bActHolds = false, bOnceAsked = false, bHoldsAsked = false;
+    float Turning = 0.f, TurnShown = 0.f, TurnTime = 0.f;
+    bool bTurnRight = false;
     float Speed = 0.f, Shown = 0.f, IdleTime = 0.f, Stride = 0.f;
 };
 
@@ -58,12 +76,37 @@ public:
     UPROPERTY(Transient) FKerbsideGaitClips Clips;
     /** Speed over the ground, cm/s, and the body's scale (a taller person's stride is longer). */
     float Speed = 0.f, BodyScale = 1.f;
+    /** How fast the body is turning, degrees a second (to the right positive): on the spot, it
+     *  steps round on its feet. It used to spin on its heels like a figure on a turntable. */
+    float Turning = 0.f;
     /** Where in the idle this body starts, seconds: so a crowd does not breathe as one. */
     float Start = 0.f;
+    /** How open the mouth is, 0-1 (the recorded line's own, docs/163): turns the jaw's bone. */
+    float Mouth = 0.f;
+
+    /** What they are doing instead of walking or standing: one of build_crowd_outfits.mjs ACTS, or none.
+     *  Asked for again it goes on; a blow, a fall or a punch is played through once. */
+    void Do(FName Act);
+    /** ``Act`` once from its start, whatever is asked for meanwhile. */
+    void Once(FName Act);
+    /** Played through once and not round again; and of those, held at its end (a fall). */
+    static bool PlaysOnce(FName Act, bool& bHolds);
 
     /** The paces the clips were made at, cm/s for a body at its own size (module 22 of the page). */
     static constexpr float WalkPace = 140.f, RunPace = 360.f;
     static FKerbsideGaitWeights WeightsFor(float SpeedCm);
+    /** How much of the step turn to show (0-1): turning, and going too slowly to be walking a curve. */
+    static float StepTurnFor(float SpeedCm, float TurningDegrees);
+    /** The page plays its step turns this much faster than they were made (module 26 WALK_TURN_MOVE_SPEED). */
+    static constexpr float StepTurnRate = 1.5f;
+    /** How far a mouth wide open turns the jaw (radians; npc-figures.mjs, the other way round in Unreal's axes). */
+    static constexpr float JawOpen = -.15f;
+
+    UPROPERTY(Transient) TMap<FName, TObjectPtr<UAnimSequence>> Acts;
+    UPROPERTY(Transient) TObjectPtr<UAnimSequence> Doing = nullptr;
+    FName DoingName;
+    int32 DoingNumber = 0;
+    double OnceUntil = 0.0;
 
 protected:
     virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override { return new FKerbsideGaitProxy(this); }

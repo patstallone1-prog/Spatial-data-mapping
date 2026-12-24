@@ -53,6 +53,9 @@ RELIEFS: dict[str, dict] = {
     "ph-siding-planks": {"asset": "blue_painted_planks", "for": ["wood_siding"], "depth_m": 0.008, "neutral": 1.0, "contrast": 0.7, "shade": 0.55, "ao": 0.4},
     "ph-concrete-panel": {"asset": "concrete_wall_004", "for": ["concrete"], "depth_m": 0.008, "neutral": 1.0, "contrast": 0.8, "shade": 0.8, "ao": 0.4},
     "ph-concrete-cast": {"asset": "concrete_wall_007", "for": ["concrete"], "depth_m": 0.005, "neutral": 1.0, "contrast": 0.8, "shade": 0.8, "ao": 0.4},
+    # The landmarks' roofs (module 25d): mission tile, and slates or sawn shingles in their courses.
+    "ph-roof-clay": {"asset": "clay_roof_tiles_02", "for": ["hero:rooftile"], "depth_m": 0.04, "neutral": 0.0, "contrast": 0.7, "shade": 0.8, "ao": 0.6},
+    "ph-roof-slate": {"asset": "roof_slates_02", "for": ["hero:shingle"], "depth_m": 0.012, "neutral": 1.0, "contrast": 0.75, "shade": 0.8, "ao": 0.5},
 }
 #: The poles' metal: a near photograph (NEAR_SURFACE "metal"), laid by the world's three planes.
 METAL = {"asset": "blue_metal_plate", "on": "street-light, signal, trolley and sign poles (module 21 poleMetal)",

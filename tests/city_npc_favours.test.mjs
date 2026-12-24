@@ -7,23 +7,13 @@ import { test } from "node:test";
 
 import { loadRules } from "../docs/city/core.mjs";
 import { CityWorld } from "../docs/city/world.mjs";
-import { FAVOURS, askedFavour, favourCost, favourLine, favourTag, onTheirWay, weighFavour } from "../docs/city/npc-favours.mjs";
+import { FAVOURS, favourCost, favourLine, onTheirWay, weighFavour } from "../docs/city/npc-favours.mjs";
 
 const R = loadRules(JSON.parse(readFileSync(new URL("../docs/city/rules.json", import.meta.url))));
 const T0 = Date.UTC(2026, 10, 9, 18, 0);
 const people = Array.from({ length: 300 }, (_, i) => ({ id: `npc:h${i}:0`, age: 20 + (i % 50), base: { role: "clerk" } }));
 const share = (kind, opts = {}) => people.filter((who) => weighFavour({ kind, who, ...opts }).verdict === "help").length / people.length;
 
-test("the words for each favour", () => {
-  assert.equal(askedFavour("Could you give me a hand with these bags?"), "carry");
-  assert.equal(askedFavour("can you help me move my couch"), "move_house");
-  assert.equal(askedFavour("Excuse me, you're blocking my car"), "make_way");
-  assert.equal(askedFavour("could you give me a lift downtown"), "ride");
-  assert.equal(askedFavour("wait here a minute"), "wait");
-  assert.equal(askedFavour("what's the weather like"), null);
-  assert.deepEqual(favourTag("Sure, I'll grab the other end. [[favour:carry]]"), { kind: "carry", text: "Sure, I'll grab the other end." });
-  assert.equal(favourTag("[[favour:steal]] no").kind, null);
-});
 
 test("small asks most people do; big ones few strangers do, more friends, more for money", () => {
   const idle = { kind: "leisure", spare: 60 };

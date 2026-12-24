@@ -148,7 +148,7 @@ def validate_house(house: dict) -> dict:
                 "bedroom": {"bed"},
                 "primary_bedroom": {"bed"},
                 "toilet": {"toilet", "bath_sink"},
-                "full_bathroom": {"toilet", "bath_sink", "bath_shower"},
+                "full_bathroom": {"toilet", "bath_sink"},
             }.get(room["kind"], set())
             if room.get("laundry_stack"):
                 required = required | {"washing_machine", "clothes_dryer"}
@@ -172,6 +172,9 @@ def validate_house(house: dict) -> dict:
                         errors.append(f"{key}: laundry stack is not wall-backed")
                     if dryer["support"].get("id") != washer["id"]:
                         errors.append(f"{key}: dryer is not supported by washer")
+            # (To wash in: a bath, a shower, or both -- arrangements.py by the room's size.)
+            if room["kind"] == "full_bathroom" and not {"bath_shower", "shower"} & set(roles):
+                errors.append(f"{key}: a bathroom with neither bath nor shower")
             if not required.issubset(roles):
                 errors.append(f"{key}: missing required furniture {required - set(roles)}")
             if room["kind"] == "dining" and roles.count("dining_chair") < 2:

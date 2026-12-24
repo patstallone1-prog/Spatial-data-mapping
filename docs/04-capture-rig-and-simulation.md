@@ -1,5 +1,7 @@
 # Capture Rig v1 (Vehicle) & the Simulation Stack
 
+> **Status, 2026-12-23:** PARKED. Belongs to the street-capture product; no work since August.
+
 Compiled 2026-08-20. Prices are approximate USD and marked **[VERIFY]** where not confirmed
 against a live listing during this pass.
 

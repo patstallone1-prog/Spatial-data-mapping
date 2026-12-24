@@ -10,7 +10,7 @@ needs for them, once, under /Game/KerbsideRuntime/Ground, and dresses each city 
   over the city, always loaded;
 * ``M_KerbsidePaint6``: paint (and a crossing's pads, set flush in their ramps) writes itself into
   them in the page's depth order, and is never drawn as a mesh of its own;
-* ``M_KerbsideGround6``: ground draws its own colour, and over it the paint the textures hold
+* ``M_KerbsideGround7``: ground draws its own colour, and over it the paint the textures hold
   wherever it faces up at the height that paint lies at. Kerb faces, a deck over a painted road and
   a walk beside a line keep their own colour.
 
@@ -48,8 +48,9 @@ RVT_COLOUR = "RVT_KerbsideGroundRanked"
 RVT_HEIGHT = "RVT_KerbsideGroundHeight"
 # (Each change of what a master draws takes a new name, or a project keeps its older one. 4: the
 # photographs' relief, the asphalt's stones, paint peeling in flakes, the crossing pads' domes.
-# 5: asphalt, concrete and paint as light as they are. 6: the textures are paint over nothing.)
-GROUND_MASTER = "M_KerbsideGround6"
+# 5: asphalt, concrete and paint as light as they are. 6: the textures are paint over nothing.
+# 7: the walks' cracks and weather, and their squares from two sets of uvs.)
+GROUND_MASTER = "M_KerbsideGround7"
 PAINT_MASTER = "M_KerbsidePaint6"
 #: How much paint a texel holds, in the colour texture's specular: paint writes 1 by its opacity over
 #: what the engine clears an empty texel to (FClearValueBinding::DefaultNormal8Bit; its colour is 0,
@@ -61,21 +62,129 @@ EMPTY = round(128.0 / 255.0, 5)
 FLOAT_DATA = 0        # custom primitive data
 FLOAT_CM = 3.0
 FLOATS_CM = {"crossing": 6.0, "crossing_edges": 6.0}
+#: The road and its gutters run on under the walks, and where a walk comes down to them -- a crossing's
+#: ramp -- they came through it, up to a centimetre and a half: dark slits and corners in the pavement
+#: (the page tells them apart by depth offsets, which Unreal has not). The walks stand this much higher.
+#: The same of a car park in a park: the lawn came through the asphalt in patches, up to 2.4 cm.
+LIFTS_CM = {**dict.fromkeys(("walk", "walk_underlay", "walk_fill_underlay", "tactile_warning"), 1.5),
+            **dict.fromkeys(("parking_lot", "parking_bays", "parking_wheel_stop"), 2.5)}
+
+
+def lift_of(surface: str) -> float:
+    """How much higher (cm) a surface of the page stands in Unreal, by its name ("walk", "walk@-9_-10", "walk|...")."""
+    return LIFTS_CM.get(re.sub(r"[_:]geometry$", "", re.split(r"[@|]", surface)[0]), 0.0)
+
+
+def surface_of_label(label: str) -> str:
+    """The surface of a city actor by its label ("Kerbside -6,-2 — walk_-6_-2"): "" for anything else's."""
+    head, dash, mesh = label.partition(" — ")
+    if not dash or not re.fullmatch(r"Kerbside -?\d+,-?\d+", head):
+        return ""
+    return re.sub(r"(_[0-9a-f]{32}|_?-?\d+)+$", "", mesh.split("@")[0])
 #: The texture parameter the masters read the page's picture from (the pavement's slabs, the
 #: road's asphalt, a crossing's bars), white when the surface has none.
 PICTURE_PARAMETER = "Picture"
-#: A sidewalk's squares as the page's shader cuts them (module 02 NEAR_SURFACE.scoredColor, its
-#: walkSquares numbers): each square's own shade, grey or buff, near its neighbours'; a tooled
-#: joint round each, a few millimetres of wander and wear. The exporter writes where a point is in
-#: the squares' grid into the uvs, u past SQUARES_FLAG (export_tiles.mjs squaresUv); any other
-#: ground keeps its colour.
+#: 1 on a material whose uvs are a sidewalk's squares (SQUARES_HLSL).
+SQUARES_PARAMETER = "Squares"
+#: The cracks in a sidewalk's squares: the page's own (module 02 NEAR_SURFACE.concreteCracks), word
+#: for word in Unreal's language (tests/concrete_cracks.test.mjs holds the two together). Change
+#: the page's and copy it here.
+CRACK_HLSL = r"""
+struct FKbCracks {
+float kbCkH(float2 p) { float3 q = frac(p.xyx * float3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return frac((q.x + q.y) * q.z); }
+float kbCkN(float2 p) { float2 i = floor(p), t = p - i; t = t * t * (3.0 - 2.0 * t);
+  return lerp(lerp(kbCkH(i), kbCkH(i + float2(1.0, 0.0)), t.x), lerp(kbCkH(i + float2(0.0, 1.0)), kbCkH(i + float2(1.0, 1.0)), t.x), t.y); }
+float2 kbCracks(float2 id, float2 at, float2 ground, float2 px, float slab, float hurt) {
+  float2 next = fmod(id + 1.0, 1024.0);
+  // Its four sides: (x = 0, x = slab, y = 0, y = slab), each side's number the same from both squares.
+  float2 s0 = id + float2(0.0, 1031.0), s1 = float2(next.x, id.y + 1031.0), s2 = id + float2(1031.0, 0.0), s3 = float2(id.x + 1031.0, next.y);
+  float4 h = float4(kbCkH(s0), kbCkH(s1), kbCkH(s2), kbCkH(s3));
+  float4 on = step(1.0 - lerp(0.0120, 0.1650, hurt), h);
+  float n = dot(on, float4(1.0, 1.0, 1.0, 1.0)), odd = kbCkH(id + 411.0);
+  float broken = step(1.0 - 0.0240 * hurt, odd);
+  if (n + broken < 0.5) return float2(0.0, 0.0);
+  float way = kbCkH(id + 97.0), dies = 0.0;
+  float4 rest = h * (1.0 - on);
+  float most = max(max(rest.x, rest.y), max(rest.z, rest.w));
+  if (n < 1.5) {
+    // One side alone: a third die out in the square, the rest go on to another side and end there.
+    if (way < 0.34) dies = 1.0; else on += step(most, rest);
+  } else if (way > 0.6 && most > 0.0) on += 0.5 * step(most, rest);   // a fork, thinning to nothing
+  if (broken > 0.5) { on = float4(1.0, 1.0, 1.0, 1.0); dies = 0.0; }
+  // Where it crosses each side, and the point inside the lines meet at.
+  float4 w = (0.1 + 0.8 * float4(kbCkH(s0 + 71.0), kbCkH(s1 + 71.0), kbCkH(s2 + 71.0), kbCkH(s3 + 71.0))) * slab;
+  float2 e0 = float2(0.0, w.x), e1 = float2(slab, w.y), e2 = float2(w.z, 0.0), e3 = float2(w.w, slab);
+  float2 off = float2(kbCkH(id + 151.0), kbCkH(id + 233.0)) - 0.5;
+  float4 full = step(0.75, on);
+  float2 meet = (e0 * full.x + e1 * full.y + e2 * full.z + e3 * full.w) / max(dot(full, float4(1.0, 1.0, 1.0, 1.0)), 1.0) + off * 0.3 * slab;
+  if (dies > 0.5) meet = (0.5 + 0.7 * off) * slab;
+  // Bent: a hand's breadth, a finger's, a grain's. (The widest bend eases off by a joint, so both
+  // squares' lines come to it at the same place.)
+  float inside = min(min(at.x, slab - at.x), min(at.y, slab - at.y));
+  float2 q = at + 0.13 * smoothstep(0.0, 0.16, inside) * (float2(kbCkN(ground * 4.7), kbCkN(ground * 4.7 + 19.7)) - 0.5)
+    + 0.03 * (float2(kbCkN(ground * 19.0 + 3.3), kbCkN(ground * 19.0 + 41.9)) - 0.5)
+    + 0.009 * (float2(kbCkN(ground * 83.0 + 7.1), kbCkN(ground * 83.0 + 57.3)) - 0.5);
+  float half_ = lerp(0.0008, 0.0030, max(kbCkH(id + 307.0), broken)) * (0.45 + 1.1 * kbCkN(ground * 7.0 + 11.0));
+  float mark = 0.0, near = 9.0;
+  for (int k = 0; k < 4; k++) {
+    float have = k == 0 ? on.x : k == 1 ? on.y : k == 2 ? on.z : on.w;
+    if (have < 0.25) continue;
+    float2 e = k == 0 ? e0 : k == 1 ? e1 : k == 2 ? e2 : e3;
+    // (Carried a little past the side: a bent mark would else stop short of the joint.)
+    float2 d = meet - e, a = e - 0.12 * d;
+    d *= 1.12;
+    float t = clamp(dot(q - a, d) / max(dot(d, d), 1e-6), 0.0, 1.0), r = length(q - a - d * t);
+    float wide = dies > 0.5 ? 1.0 - smoothstep(0.35, 1.0, t) : have < 0.75 ? smoothstep(0.35, 0.9, t) : 1.0;
+    float across = max((abs(d.y) * px.x + abs(d.x) * px.y) / max(length(d), 1e-4), 1e-5), hw = half_ * wide;
+    // The share of the pixel it takes: never thinner than a pixel, paler instead.
+    mark = max(mark, clamp((max(hw, 0.55 * across) - r) / across + 0.5, 0.0, 1.0) * min(1.0, sqrt((2.0 * hw + 0.0004) / across)) * step(0.02, wide));
+    near = min(near, r + 0.03 * (1.0 - wide));
+  }
+  if (broken > 0.5) {
+    float2 c = abs(q - meet);
+    float ring = abs(max(max(c.x, c.y), 0.62 * (c.x + c.y)) - slab * (0.12 + 0.34 * kbCkN(ground * 2.9 + 5.0))), across = max(max(px.x, px.y), 1e-5);
+    mark = max(mark, clamp((max(half_, 0.55 * across) - ring) / across + 0.5, 0.0, 1.0) * min(1.0, sqrt(2.0 * half_ / across)) * step(0.45, kbCkN(ground * 5.0 + 23.0)));
+    near = min(near, ring);
+  }
+  float seen = 1.0 - smoothstep(slab / 14.0, slab / 5.0, max(px.x, px.y));
+  return float2(mark, (1.0 - smoothstep(0.0, 0.0240, near)) * (0.35 + 0.65 * kbCkN(ground * 13.0 + 29.0))) * seen;
+}
+} ck;
+"""
+#: A sidewalk's squares as the page's shader cuts them (module 02 NEAR_SURFACE.scoredColor and
+#: weatherColor, their numbers): each square's own shade, grey or buff, near its neighbours'; a tooled
+#: joint round each, a few millimetres of wander and wear; the pour's age, blotches, spills, gum, moss
+#: and dirt by the joints, and its cracks. (Until 2026-12-23 only the shades and joints were here: no
+#: sidewalk in Unreal had a crack or a stain, and its concrete lacked the page's warmth.)
+#: The exporter writes where a point is in the squares' grid (export_tiles.mjs squaresUv): UV the
+#: place within a block of SQUARES_BLOCK squares, Block which block. Two sets, because Nanite keeps
+#: 14 bits of a uv: one number up to a thousand squares was out by a hand's breadth. A material says
+#: by ``Squares`` whether its uvs are those. (An export made before then has u past SQUARES_FLAG.)
+#: Its walk's upright faces are the kerb's plain pour.
 SQUARES_FLAG = 2048
-SQUARES_HLSL = r"""
-if (UV.x < 2000.0) return Tint;
+SQUARES_BLOCK = 32
+SQUARES_HLSL = CRACK_HLSL + r"""
+struct FKbWx {
+  float H(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+  float N(float2 p) { float2 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f);
+    return lerp(lerp(H(i), H(i + float2(1, 0)), f.x), lerp(H(i + float2(0, 1)), H(i + float2(1, 1)), f.x), f.y); }
+  float F(float2 p) { return N(p) * 0.62 + N(p * 2.37 + 7.1) * 0.38; }
+  float Spot(float2 p, float cell, float r0, float r1, float share, float px) {
+    float2 g = p / cell, i = floor(g), v = (g - i - 0.2 - 0.6 * float2(H(i + 3.1), H(i + 9.7))) * cell;
+    float h = H(i + 21.3), r = lerp(r0, r1, H(i + 5.9)), a = atan2(v.y, v.x + 1e-6), t = H(i + 13.7) * 6.283;
+    float d = length(v) * (1.0 + 0.14 * sin(a * 2.0 + t) + 0.1 * sin(a * 3.0 + t * 5.0) + 0.07 * sin(a * 5.0 + t * 9.0));
+    return step(1.0 - share, h) * (1.0 - smoothstep(r * 0.55, r + px, d)) * (1.0 - smoothstep(r * 0.6, r * 2.5, px));
+  }
+} wx;
+RoughOut = Rough;
+if (Squares < 0.5 && UV.x < 2000.0) return Tint;
 const float M = 0.9144;
-float2 G = float2(UV.x - 2048.0, UV.y);
+float2 G = UV.x < 2000.0 ? UV + round(Block) * 32.0 : float2(UV.x - 2048.0, UV.y);
+float2 PxG = max(fwidth(UV) * M, float2(1e-5, 1e-5));
+if (abs(N.z) < 0.6) return pow(0.665 * float3(1.075, 0.995, 0.85), 2.2) * 0.74 * 0.93;
 float2 Id = floor(G), Fr = G - Id;
-float2 Jn = floor(G + 0.5);
+Id -= floor(Id / 1024.0) * 1024.0;
+float2 Jn = Id + step(0.5, Fr);
 float Jhx = frac(sin(Jn.x * 78.233) * 43758.5453), Jhy = frac(sin(Jn.y * 39.425) * 43758.5453);
 float2 Wob = float2(0.0025 * sin(G.y * M * 5.1 + Jhx * 6.283) + 0.0012 * sin(G.y * M * 23.0 + Jhx * 17.0),
                     0.0025 * sin(G.x * M * 4.7 + Jhy * 6.283) + 0.0012 * sin(G.x * M * 19.0 + Jhy * 13.0));
@@ -98,13 +207,38 @@ float L = lerp(lerp(0.6, 0.73, T), lerp(0.72, 0.82, T), Buff);
 float3 Tn = lerp(float3(1.035, 1.0, 0.94), float3(1.07, 1.0, 0.86), Buff);
 float Warm = (H5 - 0.5) * 0.06;
 Tn *= float3(1.0 + Warm, 1.0, 1.0 - Warm);
-float3 Sq = pow(saturate(L * Tn), 2.2);
-float2 PxG = max(fwidth(G) * M, float2(1e-5, 1e-5));
+float3 C = pow(saturate(L * Tn), 2.2) * 0.74;
 float2 HalfG = max(float2(0.0055, 0.0055), PxG * 0.75);
 float2 GrG = saturate((HalfG - D) / PxG + 0.5) * (1.0 - smoothstep(M / 10.0, M / 4.0, PxG));
 float Groove = max(GrG.x, GrG.y);
-float Wear = 0.48 + 0.14 * (D.x <= D.y ? Jhx : Jhy);
-return Sq * 0.74 * (1.0 - Wear * Groove);
+C *= 1.0 - (0.48 + 0.14 * (D.x <= D.y ? Jhx : Jhy)) * Groove;
+// The weather (weatherColor), in the world's metres.
+float2 P = W.xy * 0.01; P -= floor(P / 256.0) * 256.0;
+float px = max(max(PxG.x, PxG.y), 1e-5), J = min(D.x, D.y);
+float Age = saturate(lerp(wx.H(floor(Id / float2(6.0, 4.0)) + 17.0), Kin, 0.3) * 1.3 - 0.15), Old = smoothstep(0.45, 0.95, Age);
+float B = wx.F(P * 2.9) * 0.55 + wx.N(P * 0.93 + 31.7) * 0.45;
+float Blotch = smoothstep(0.5, 0.78, B) * (0.35 + 0.65 * Age), Spill = smoothstep(0.66, 0.86, wx.F(P * 0.27 + 5.2));
+float Pale = smoothstep(0.7, 0.9, wx.N(P * 0.71 + 91.3)) * (1.0 - 0.6 * Age);
+float Joint = (1.0 - smoothstep(0.004, 0.06, J)) * (0.25 + 0.75 * B) * (0.4 + 0.6 * Age);
+float Grime = smoothstep(0.6, 1.0, wx.H(Id + 71.3)) * (0.45 + 0.55 * B);
+float Dirt = min(0.17 * Blotch + 0.12 * Spill + 0.2 * Joint + 0.19 * Grime, 0.62);
+C *= lerp(1.1, 0.8, smoothstep(0.12, 0.95, Age));
+C = lerp(C, dot(C, float3(0.2126, 0.7152, 0.0722)).xxx, 0.3 * Old);
+C *= (1.0 - Dirt) * lerp(float3(1, 1, 1), float3(0.95, 0.9, 0.82), Spill) * (1.0 + 0.05 * Pale);
+C *= (1.0 + 0.19 * (wx.H(Id + 63.1) - 0.5)) * float3(1.025, 1.0, 0.955);
+float Spots = 0.0, Moss = 0.0;
+[branch] if (px < 0.06) Spots = 0.6 * wx.Spot(P, 0.42, 0.012, 0.034, lerp(0.08, 0.45, Age), px) + 0.32 * wx.Spot(P + 13.7, 0.17, 0.004, 0.01, lerp(0.1, 0.5, Age), px);
+[branch] if (J < 0.045) {
+  float Zone = smoothstep(0.56, 0.8, wx.N(P * 0.45 + 19.0) * 0.7 + wx.N(P * 3.1 + 2.0) * 0.3);
+  float Wide = 1.0 - smoothstep(0.003, 0.006 + 0.032 * wx.N(P * 14.0 + 4.0), J);
+  Moss = max(Groove, Wide) * Zone * (0.5 + 0.5 * wx.N(P * 45.0));
+}
+C *= (1.0 - min(Spots, 0.75)) * lerp(float3(1, 1, 1), float3(0.7, 0.84, 0.5), min(Moss, 0.85));
+float Hurt = saturate(0.7 * Old + smoothstep(0.52, 0.82, ck.kbCkN(Id / 9.0 + 3.0)) * 0.75);
+float2 Crack = ck.kbCracks(Id, Fr * M, P, PxG, M, Hurt);
+C *= (1.0 - 0.8 * Crack.x) * (1.0 - 0.22 * Crack.y);
+RoughOut = clamp(Rough + 0.1 * Dirt + 0.04 * Old - 0.1 * min(Spots, 1.0) + 0.05 * Moss + 0.1 * Crack.x, 0.6, 0.97);
+return C;
 """
 #: The page's near-surface photographs (module 02 NEAR_SURFACE: Poly Haven CC0, docs/textures/near)
 #: by the ground kind each surface is: (photo, metres a photograph spans, its mean colour,
@@ -129,6 +263,13 @@ FINISH = {"asphalt": 1.0, "road-paint": 1.0, "tactile": 2.0}
 #: asphalt gives back 0.2% of the light and its paint 85%, right under its own lamps; under a real
 #: sky the road was a black hole beside a white walk. (Street asphalt about 6%, worn paint 65%.)
 ALBEDO = {"asphalt": (1.0, (0.050, 0.049, 0.047)), "road-paint": (0.76, (0.0, 0.0, 0.0))}
+#: The pour of a kerb, a ramp's lip and a median: the page draws them in the walk's middle grey ("lip",
+#: module 02 scoredColor) over a canvas of nearly this darkness, so what comes out with the tile is
+#: the canvas. Laid as it came they were less than half as light as the walk, and green under a blue
+#: sky. What the canvas (its mean, 100 103 96) is times to be the walk's upright faces (SQUARES_HLSL);
+#: a kerb's paint is in the corners' colours, over it.
+POURED = ("lip", "median")
+POUR_GAIN = (2.58, 2.04, 1.68)
 #: Which kind a surface the exporter names is (first match of a prefix wins; none: no photo).
 NEAR_OF = (
     ("tactile", "tactile"), ("crossing", "road-paint"), ("marking", "road-paint"), ("bus_zone", "road-paint"),
@@ -191,7 +332,7 @@ float3 Out = Base * lerp(float3(1, 1, 1), clamp(D, 0.0, 2.5), Detail);
 float3 r = Texture2DSample(Bump, BumpSampler, uv).rgb * 2.0 - 1.0;
 float2 lean = r.rg * Relief;
 if (level && Finish > 0.5) {
-  float2 p = fmod(abs(W.xy) * 0.01, 64.0);
+  float2 p = W.xy * 0.01; p -= floor(p / 64.0) * 64.0;
   float fine = 1.0 - smoothstep(0.004, 0.014, px), mid = 1.0 - smoothstep(0.02, 0.07, px);
   if (fine > 0.0) {
     float3 s = kb.Stones(p * 85.0);
@@ -210,8 +351,13 @@ if (level && Finish > 0.5) {
     float gate = smoothstep(0.56, 0.72, kb.N(p * 0.11 + 3.1));
     float v = kb.N(p * 0.9) + 0.5 * kb.N(p * 2.3 + 11.7) + 0.07 * kb.N(p * 15.0);
     float slope = length(float2(ddx(v), ddy(v))) / px;
-    float off = abs(v - 0.78) / max(slope, 0.05);
+    float off = abs(v - 0.62 - 0.32 * kb.N(p * 0.07 + 21.0)) / max(slope, 0.05);
     float crack = (1.0 - smoothstep(0.0015, 0.003 + px, off)) * min(1.0, 0.006 / (px + 0.002));
+    float net = gate * smoothstep(0.6, 0.76, kb.N(p * 0.23 + 40.3));
+    if (net > 0.0) {
+      float plate = kb.Stones(p * 5.2 + 0.5 * float2(kb.N(p * 9.0), kb.N(p * 9.0 + 6.1))).y / 10.4;
+      crack = max(crack, net * (1.0 - smoothstep(0.0012, 0.003 + px, plate)) * min(1.0, 0.006 / (px + 0.002)));
+    }
     Out *= 1.0 - 0.62 * crack * gate * mid;
   }
 }
@@ -514,22 +660,6 @@ def _graph(name: str, textures: dict, paint: bool, bump=None):
     mel.connect_material_expressions(picture, "RGB", tint, "B")
     # Its alpha: the vertex's (ground writes where it is not stacked) times the picture's (a
     # crossing's bars, a painted line's broken edge).
-    # A sidewalk's squares (SQUARES_HLSL); paint has none.
-    shade = tint
-    if not paint:
-        coords = X(unreal.MaterialExpressionTextureCoordinate, -1600, -620)
-        shade = X(unreal.MaterialExpressionCustom, -1150, -520)
-        _set(shade, "code", SQUARES_HLSL)
-        _set(shade, "output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-        _set(shade, "description", "Kerbside sidewalk squares")
-        ports = []
-        for n in ("UV", "Tint"):
-            ci = unreal.CustomInput()
-            ci.set_editor_property("input_name", n)
-            ports.append(ci)
-        _set(shade, "inputs", ports)
-        mel.connect_material_expressions(coords, "", shade, "UV")
-        mel.connect_material_expressions(tint, "", shade, "Tint")
     cut = X(unreal.MaterialExpressionCustom, -1350, -120)
     _set(cut, "code", CUT_HLSL)
     _set(cut, "output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
@@ -544,9 +674,25 @@ def _graph(name: str, textures: dict, paint: bool, bump=None):
     rough = X(unreal.MaterialExpressionScalarParameter, -1400, 20)
     _set(rough, "parameter_name", "Roughness")
     _set(rough, "default_value", PAINT_ROUGHNESS if paint else GROUND_ROUGHNESS)
+    # A sidewalk's squares, weather and cracks (SQUARES_HLSL); paint has none.
+    world = skins.world_inputs(mat, -1400, -1500)
+    shade, finish = tint, (rough, "")
+    if not paint:
+        coords = X(unreal.MaterialExpressionTextureCoordinate, -1600, -620)
+        block = X(unreal.MaterialExpressionTextureCoordinate, -1600, -700)
+        _set(block, "coordinate_index", 1)
+        squares = X(unreal.MaterialExpressionScalarParameter, -1600, -780)
+        _set(squares, "parameter_name", SQUARES_PARAMETER)
+        _set(squares, "default_value", 0.0)
+        wires = {"UV": coords, "Block": block, "Tint": tint, "Rough": rough, "W": world["W"], "N": world["N"], "Squares": squares}
+        shade = skins.custom(mat, SQUARES_HLSL, list(wires), returns="3", outputs={"RoughOut": "1"}, at=(-1150, -620),
+                             description="Kerbside sidewalk squares, weather and cracks")
+        for key, source in wires.items():
+            if not mel.connect_material_expressions(source, "", shade, key):
+                raise RuntimeError(f"{name}: {key} did not connect")
+        finish = (shade, "RoughOut")
     # What it is made of (GRAIN_HLSL, PAINT_HLSL), by the kind's parameters.
-    ports = {"Base": shade, "Rough": rough, **skins.world_inputs(mat, -1400, -1500)}
-    ports.pop("Rel")
+    ports = {"Base": shade, "Rough": finish, **{k: v for k, v in world.items() if k != "Rel"}}
     for i, (key, default) in enumerate((("TileCm", 320.0), ("Detail", 0.0), ("Relief", 0.0), ("Finish", 0.0))):
         ports[key] = X(unreal.MaterialExpressionScalarParameter, -1400, -1160 + i * 60)
         _set(ports[key], "parameter_name", key)
@@ -572,7 +718,8 @@ def _graph(name: str, textures: dict, paint: bool, bump=None):
     grain = skins.custom(mat, PAINT_HLSL if paint else GRAIN_HLSL, list(ports), returns="3", outputs=outputs, at=(-950, -560),
                          description="Kerbside paint and pads" if paint else "Kerbside near photograph and relief")
     for key, source in ports.items():
-        if not mel.connect_material_expressions(source, "", grain, key):
+        source, pin = source if isinstance(source, tuple) else (source, "")
+        if not mel.connect_material_expressions(source, pin, grain, key):
             raise RuntimeError(f"{name}: {key} did not connect")
     shade = grain
     where = X(unreal.MaterialExpressionWorldPosition, -1200, 240)
@@ -741,6 +888,7 @@ class Ground:
         that already has them: setup_world's KERBSIDE_IMPORT_PHASE=tiles)."""
         self.layers = layers(manifest) if enabled() else None
         self.pictured: dict = {}
+        self.made_of = manifest.get("skins") or {}
         self.photos = ensure_photos()
         # Their relief, the same pictures the walls' photographs have (skins.py).
         reliefs = skins.ensure_pictures([("near", f"{v[0]}-normal.jpg") for v in NEAR_KINDS.values()], flat=True)
@@ -791,25 +939,34 @@ class Ground:
                 component, [self.textures["colour"], self.textures["height"]], False, priority):
             raise RuntimeError(f"RVT setup failed for {component.get_name()}")
         master = self.ground if layer == "ground" else self.paint
+        slots = component.get_editor_property("static_mesh").get_editor_property("static_materials") if layer == "ground" else []
         for i, surface in enumerate(surfaces):
-            component.set_material(i, self.pictured_material(master, picture_of(component.get_material(i)), near_kind(surface)))
+            scored = self.scored(str(slots[i].get_editor_property("material_slot_name"))) if i < len(slots) else None
+            component.set_material(i, self.pictured_material(master, picture_of(component.get_material(i)), near_kind(surface), scored == "walk", scored in POURED))
         if layer == "paint":
             component.set_cast_shadow(False)
             component.set_default_custom_primitive_data_float(FLOAT_DATA, FLOATS_CM.get(surfaces[0].split("|")[0], FLOAT_CM))
         self.counts[f"{layer}_meshes"] += 1
         return layer
 
-    def pictured_material(self, master, picture, kind: str | None = None):
+    def scored(self, slot: str) -> str | None:
+        """How the page finishes a slot's concrete: "walk" cuts it into a sidewalk's squares, and its
+        uvs are those (export_tiles.mjs squaresOf, by the same field of its skin); the POURED are plain."""
+        spec = self.made_of.get(skins.split(slot)[1] or "") or {}
+        return (spec.get("near") or {}).get("scored")
+
+    def pictured_material(self, master, picture, kind: str | None = None, squares: bool = False, poured: bool = False):
         """The master with the surface's picture and the page's photograph for its kind (one
         instance a master, picture and kind, shared by every tile); the master itself where the
         surface has neither."""
         near = NEAR_KINDS.get(kind) if kind else None
         photo = self.photos.get(near[0]) if near else None
-        if picture is None and photo is None:
+        if picture is None and photo is None and not squares:
             return master
-        key = (master.get_name(), picture.get_path_name() if picture else "", kind if photo else "")
+        poured = poured and photo is not None
+        key = (master.get_name(), picture.get_path_name() if picture else "", kind if photo else "", squares, poured)
         if key not in self.pictured:
-            tag = (picture.get_name() if picture else "plain") + (f"_{kind}" if photo else "")
+            tag = (picture.get_name() if picture else "plain") + (f"_{kind}" if photo else "") + ("_squares" if squares else "") + ("_pour" if poured else "")
             name = f"MI_{master.get_name()}_{tag}".replace("-", "_")[:120]
             path = f"{FOLDER}/Pictured/{name}"
             mi = _load(path)
@@ -820,6 +977,8 @@ class Ground:
                 mel.set_material_instance_parent(mi, master)
                 if picture:
                     mel.set_material_instance_texture_parameter_value(mi, PICTURE_PARAMETER, picture)
+                if squares:
+                    mel.set_material_instance_scalar_parameter_value(mi, SQUARES_PARAMETER, 1.0)
                 if photo:
                     _, tile_m, mean, detail, relief = near
                     if near[0] in self.bumps:
@@ -827,7 +986,7 @@ class Ground:
                         mel.set_material_instance_scalar_parameter_value(mi, "Relief", relief)
                     mel.set_material_instance_scalar_parameter_value(mi, "Finish", FINISH.get(kind, 0.0))
                     gain, lift = ALBEDO.get(kind, (1.0, (0.0, 0.0, 0.0)))
-                    mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(gain, gain, gain, 1))
+                    mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(*(POUR_GAIN if poured else (gain, gain, gain)), 1))
                     mel.set_material_instance_vector_parameter_value(mi, "Lift", unreal.LinearColor(*lift, 1))
                     mel.set_material_instance_texture_parameter_value(mi, "Photo", photo)
                     mel.set_material_instance_scalar_parameter_value(mi, "TileCm", tile_m * 100.0)

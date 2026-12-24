@@ -1,0 +1,182 @@
+"""The city's chipped and cracked corners in Unreal (docs/169-edge-wear.md).
+
+``edge_wear.mjs`` finds the bare corners of an exported city and writes thin strips along them, a
+file a tile (``edges/tile_x_z.glb``); this brings them in, gives them their one material (what is
+gone at each point is the strip's own number against the picture's) and stands them by the tiles
+they were found on. They are drawn from near, throw no shadow and stop nothing.
+
+Run with the map open (``setup_world.py`` calls ``lay`` when it finishes a city), or alone:
+KERBSIDE_TILE_MANIFEST=<export>/manifest.json, on the city's map.
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+try:
+    import unreal
+except ImportError:  # (the plain parts are tested outside Unreal)
+    unreal = None
+
+ROOT = Path(__file__).resolve().parents[2]
+FOLDER = "/Game/KerbsideRuntime/Surfaces/Edges"
+MATERIAL = f"{FOLDER}/M_KerbsideEdgeWear1"
+PICTURES = {"color": "edge-color.jpg", "nm": "edge-nm.png"}
+LABEL = "Kerbside edge wear"
+#: A break a hand wide is a pixel or two at this far (cm).
+DRAWN_CM = 6000.0
+#: Told on the material: one made before this is wired anew, in its place.
+MADE, MADE_TAG = "2", "KerbsideMade"
+#: Gone where the strip's wear (its colour's red) passes the picture's blue. A pixel wide, however far.
+#: (The four kinds lie side by side in one picture: a strip fades out short of its far side, or
+#: smaller pictures of it, seen from further off, show a sliver of the next kind's worst.)
+MASK_HLSL = r"""
+float across = frac(UV.y * 4.0);
+float d = Worn - max(Gone, smoothstep(0.80, 0.94, across) * 1.1);
+return saturate(d / max(fwidth(d), 0.004) + 0.5);
+"""
+
+
+def pictures_folder() -> Path:
+    here = ROOT / "docs/textures/edges"
+    return here if here.exists() else Path(__file__).resolve().parent / "textures/edges"
+
+
+def files(export: Path) -> list[Path]:
+    """The export's strips, a file a tile; [] where nobody has looked for its corners."""
+    return sorted((export / "edges").glob("tile_*.glb"))
+
+
+def tile_of(path: Path) -> tuple[int, int]:
+    _, ix, iz = path.stem.split("_")
+    return int(ix), int(iz)
+
+
+# ---- in the editor ------------------------------------------------------------------------
+
+
+def _load(path: str):
+    return unreal.EditorAssetLibrary.load_asset(path) if unreal.EditorAssetLibrary.does_asset_exist(path) else None
+
+
+def _import(source: Path, folder: str, name: str | None = None) -> None:
+    task = unreal.AssetImportTask()
+    for key, value in (("filename", str(source)), ("destination_path", folder), ("automated", True), ("replace_existing", True), ("save", True)):
+        task.set_editor_property(key, value)
+    if name:
+        task.set_editor_property("destination_name", name)
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+
+
+def ensure_material():
+    found = _load(MATERIAL)
+    if found and unreal.EditorAssetLibrary.get_metadata_tag(found, MADE_TAG) == MADE:
+        return found
+    textures = {}
+    for key, file in PICTURES.items():
+        name = f"T_edge_{key}"
+        if not _load(f"{FOLDER}/{name}"):
+            _import(pictures_folder() / file, FOLDER, name)
+        texture = _load(f"{FOLDER}/{name}")
+        if texture is None:
+            raise RuntimeError(f"Kerbside edge wear: {file} did not come in")
+        if key == "nm":
+            texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+            texture.set_editor_property("srgb", False)
+            unreal.EditorAssetLibrary.save_loaded_asset(texture, only_if_is_dirty=False)
+        textures[key] = texture
+    import skins
+    mel = unreal.MaterialEditingLibrary
+    if found:
+        mel.delete_all_material_expressions(found)
+    mat = found or unreal.AssetToolsHelpers.get_asset_tools().create_asset(MATERIAL.rsplit("/", 1)[1], FOLDER, unreal.Material, unreal.MaterialFactoryNew())
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    mat.set_editor_property("opacity_mask_clip_value", 0.5)
+    mat.set_editor_property("tangent_space_normal", True)
+    colour = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -900, 0)
+    colour.set_editor_property("texture", textures["color"])
+    facing = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -900, 300)
+    facing.set_editor_property("texture", textures["nm"])
+    facing.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    worn = mel.create_material_expression(mat, unreal.MaterialExpressionVertexColor, -900, 600)
+    place = mel.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -900, 750)
+    mask = skins.custom(mat, MASK_HLSL, ["Gone", "Worn", "UV"], returns="1", at=(-450, 450), description="Kerbside edge wear")
+    # (The picture's green is up the wall, glTF's way; Unreal's normals want it down.)
+    normal = skins.custom(mat, "float2 n = (P.rg * 2.0 - 1.0) * float2(1, -1); return normalize(float3(n, 0.9));", ["P"], returns="3", at=(-450, 250), description="Kerbside edge facing")
+    rough = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -450, 600)
+    rough.set_editor_property("r", 0.95)
+    for ok in (mel.connect_material_expressions(facing, "B", mask, "Gone"), mel.connect_material_expressions(worn, "R", mask, "Worn"),
+               mel.connect_material_expressions(place, "", mask, "UV"),
+               mel.connect_material_expressions(facing, "RGB", normal, "P"),
+               mel.connect_material_property(colour, "RGB", unreal.MaterialProperty.MP_BASE_COLOR),
+               mel.connect_material_property(mask, "", unreal.MaterialProperty.MP_OPACITY_MASK),
+               mel.connect_material_property(normal, "", unreal.MaterialProperty.MP_NORMAL),
+               mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)):
+        if not ok:
+            raise RuntimeError("Kerbside edge wear: a pin did not connect")
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.set_metadata_tag(mat, MADE_TAG, MADE)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat, only_if_is_dirty=False)
+    return mat
+
+
+def as_drawn(mesh) -> None:
+    """The strips as they were cut, drawn the plain way: Unreal's own thinning of small triangles kept half of them."""
+    if not unreal.KerbsideWorldLibrary.configure_surface_nanite(mesh, False, 0, False, False):
+        raise RuntimeError(f"Kerbside edge wear: {mesh.get_name()} could not be set up")
+
+
+def lay(export: Path, base: str, yaw: float, actors=None, patch: str | None = None) -> dict:
+    """Every tile's strips in the open map, the ones there before taken up first (``patch``: those of a few tiles
+    made over, whose old ones patch_tiles has taken up; beside the old folders, never in them)."""
+    actors = actors or unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    for actor in () if patch else actors.get_all_level_actors():
+        if str(actor.get_actor_label()).startswith(LABEL):
+            actors.destroy_actor(actor)
+    found = files(export)
+    if not found:
+        return {"tiles": 0, "meshes": 0, "triangles": 0}
+    material, meshes, triangles = ensure_material(), 0, 0
+    for path in found:
+        ix, iz = tile_of(path)
+        folder = f"{base}/tile_{ix}_{iz}_edges" + (f"_{patch}" if patch else "")
+        lib = unreal.EditorAssetLibrary
+        if lib.does_directory_exist(folder):
+            lib.delete_directory(folder)
+        _import(path, folder)
+        here = [m for m in (lib.load_asset(p) for p in lib.list_assets(folder, recursive=True)) if isinstance(m, unreal.StaticMesh)]
+        if not here:
+            raise RuntimeError(f"Kerbside edge wear: nothing came in from {path.name}")
+        for mesh in here:
+            as_drawn(mesh)
+            mesh.set_material(0, material)
+            body = mesh.get_editor_property("body_setup")
+            if body:
+                body.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_DEFAULT)
+            triangles += mesh.get_num_triangles(0)
+            actor = actors.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0, 0, 0))
+            actor.set_actor_rotation(unreal.Rotator(pitch=0, yaw=yaw, roll=0), False)
+            actor.set_actor_label(f"{LABEL} {ix},{iz} - {mesh.get_name()}")
+            actor.set_folder_path("Kerbside/Edge wear")
+            part = actor.get_component_by_class(unreal.StaticMeshComponent)
+            part.set_static_mesh(mesh)
+            part.set_collision_profile_name("NoCollision")
+            part.set_cast_shadow(False)
+            for name in ("receives_decals", "affect_distance_field_lighting", "affect_dynamic_indirect_lighting"):
+                part.set_editor_property(name, False)
+            part.set_cull_distance(DRAWN_CM)
+            actor.set_editor_property("tags", [unreal.Name("kerbside.edge_wear")])
+            # (Never in a building's far stand-in.)
+            actor.set_editor_property("hlod_layer", None)
+            actor.set_editor_property("enable_auto_lod_generation", False)
+            lib.save_loaded_asset(mesh, only_if_is_dirty=False)
+            meshes += 1
+        unreal.log(f"Kerbside edge wear: tile {ix},{iz}: {len(here)} meshes")
+    return {"tiles": len(found), "meshes": meshes, "triangles": triangles}
+
+
+if __name__ == "__main__" and unreal is not None:
+    export = Path(os.environ["KERBSIDE_TILE_MANIFEST"]).resolve().parent
+    done = lay(export, os.environ["KERBSIDE_EDGE_BASE"], float(os.environ.get("KERBSIDE_IMPORT_YAW", "0")))
+    unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
+    unreal.log(f"KERBSIDE EDGE WEAR {done}")

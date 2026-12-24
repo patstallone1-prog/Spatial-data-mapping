@@ -741,9 +741,30 @@ const MERGED = new Map();
 // A nearby house can replace its batched facade with a shell cut around the
 // same windows and doors used by its interior. Keep reversible index ranges.
 const BUILDING_VISUAL_RANGES = new Map();
-//: The walls whose windows are painted in their picture: building id -> [{ mesh, start, count }] into
-//: the merged meshes, for the frames built round those windows near you (module 25b).
+//: The buildings whose walls have windows built on them (module 25b), all but the houses, whose own
+//: are module 25's: building id -> { id, feature, seed, height, style, tris, walls }. ``tris`` are the
+//: walls' triangles with their uv, noted as the building is made (noteWindowWalls) and let go once the
+//: windows' places (``walls``) are read off them.
 const PAINTED_WALLS = new Map();
+//: A building's record, made when first asked for.
+function windowWallsOf(feature, seed, height) {
+  const id = String(feature.osm_id);
+  let r = PAINTED_WALLS.get(id);
+  if (!r) PAINTED_WALLS.set(id, r = { id, feature, seed, height, style: facadeWindowStyle(seed), tris: [], walls: null });
+  return r;
+}
+//: Triangles of a building's wall for its windows: ``indices`` into ``geometry`` (all of it where null).
+//: ``bare``: a front whose windows a photograph says, or a glass or metal skin, which has none laid out.
+function noteWindowWalls(record, geometry, indices, bare) {
+  const pos = geometry.getAttribute("position"), uv = geometry.getAttribute("uv"), nor = geometry.getAttribute("normal");
+  if (!pos || !uv) return;
+  const n = indices ? indices.length : pos.count;
+  for (let k = 0; k + 2 < n; k += 3) {
+    const at = indices ? [indices[k], indices[k + 1], indices[k + 2]] : [k, k + 1, k + 2];
+    record.tris.push({ style: bare ? -1 : record.style, n: nor ? [nor.getX(at[0]), nor.getY(at[0]), nor.getZ(at[0])] : null,
+      p: at.map((i) => [pos.getX(i), pos.getY(i), pos.getZ(i)]), t: at.map((i) => [uv.getX(i), uv.getY(i)]) });
+  }
+}
 const HOME_RENDER = new Map();
 //: Every building's wall as drawn: vertex tint, cladding map, finish (exterior editor).
 const BUILDING_WALL_LOOK = new Map();
@@ -898,11 +919,6 @@ function flushMerged(group, match = () => true) {
         if (!list) BUILDING_VISUAL_RANGES.set(range.id, list = []);
         list.push({ mesh, start: range.start, indices: range.indices });
       }
-      for (const { id, start, count } of merged.userData.paintedRanges || []) {
-        let list = PAINTED_WALLS.get(id);
-        if (!list) PAINTED_WALLS.set(id, list = []);
-        list.push({ mesh, start, count });
-      }
       // The class survives the merge, so the probe and the audit can still say what is underfoot.
       mesh.userData.surface = bucket.surface;
       mesh.userData.mergeKey = key;
@@ -939,7 +955,7 @@ function mergeParts(parts) {
   const colours = new Float32Array(vertices * 3);
   const merged = vertices > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
   let v = 0, k = 0;
-  const homeRanges = [], paintedRanges = [];
+  const homeRanges = [];
   for (const geometry of parts) {
     const position = geometry.getAttribute("position");
     const uv = geometry.getAttribute("uv");
@@ -968,7 +984,6 @@ function mergeParts(parts) {
     if (geometry.userData.homeId !== undefined)
       homeRanges.push({ id: String(geometry.userData.homeId), start,
         indices: merged.slice(start, k) });
-    if (geometry.userData.paintedId !== undefined) paintedRanges.push({ id: String(geometry.userData.paintedId), start, count: k - start });
     v += n;
     geometry.dispose();
   }
@@ -979,7 +994,6 @@ function mergeParts(parts) {
   geometry.setAttribute("color", new THREE.BufferAttribute(colours, 3));
   geometry.setIndex(new THREE.BufferAttribute(merged, 1));
   geometry.userData.homeRanges = homeRanges;
-  if (paintedRanges.length) geometry.userData.paintedRanges = paintedRanges;
   return geometry;
 }
 

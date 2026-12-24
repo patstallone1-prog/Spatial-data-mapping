@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""Build docs/city/npc-script.json from tools/npc-voices/src/*.txt (docs/163).
+
+Format, one item a line:
+  @talk name [adult] [only] [weather=fog] [hour=night]    a street topic
+  @call kind                                              a phone call to the player
+  o: opener    > Word    y: player says    r: reply    >> Word (a second step, under the last >)
+  @leave       w: hint word    y: / r: lines
+  @over name [types=a,b]     a: / b: turns
+  @mono name [types=a,b]     m: lines
+  @react kind                l: lines
+  @clerk kind moment         l: lines
+  @serv role moment          l: lines
+  @text kind event           m: messages   > Word   y: what it sends   r: reply
+A line may start with [tags]: a tone (reserved warm direct expressive), a character type, m or f,
+mood:x, standing:x. "shown || spoken" gives the voice different words from the screen.
+Ids are a hash of the section and the words, so a changed line is recorded again and no other is.
+"""
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+OUT = HERE.parents[1] / "docs" / "city" / "npc-script.json"
+TONES = {"reserved", "warm", "direct", "expressive"}
+TYPES = {
+    "local": [], "nurse": ["nurse", "pharmacy_tech"], "contractor": ["construction", "mechanic", "warehouse_worker"],
+    "retiree": ["retiree"], "teen": [], "student": ["student"], "tech": ["software_engineer", "remote_worker", "office_worker"],
+    "dogwalker": [], "tourist": [], "cook": ["cook", "baker"], "busdriver": ["bus_driver", "taxi_driver"],
+    "courier": ["delivery_driver", "mail_carrier"], "parent": [], "oldtimer": [],
+    "security": ["security_guard", "night_auditor"], "barista": ["barista", "server", "bartender"], "jogger": [],
+}
+PREFIX = {"talk": "t", "call": "p", "over": "o", "mono": "m", "react": "r", "clerk": "c", "serv": "s", "text": "x", "leave": "l"}
+used = {}
+
+
+def line(kind, key, raw):
+    who = {}
+    while (hit := re.match(r"\[([^\]]+)\]\s*", raw)):
+        for tag in hit.group(1).split(","):
+            tag = tag.strip()
+            if tag in TONES:
+                who.setdefault("tone", []).append(tag)
+            elif tag in TYPES:
+                who.setdefault("types", []).append(tag)
+            elif tag in ("m", "f"):
+                who["sex"] = tag
+            elif tag.split(":")[0] in ("mood", "standing"):
+                name, value = tag.split(":")
+                who.setdefault(name, []).append(value)
+            else:
+                sys.exit(f"unknown tag [{tag}] in {kind} {key}")
+        raw = raw[hit.end():]
+    shown, _, spoken = raw.partition(" || ")
+    ident = PREFIX[kind] + hashlib.sha1(f"{kind}|{key}|{who}|{shown}".encode()).hexdigest()[:7]
+    if ident in used:
+        sys.exit(f"the same line twice in {kind} {key}: {shown}")
+    used[ident] = True
+    out = {"id": ident, "t": shown}
+    if spoken:
+        out["say"] = spoken
+    if who:
+        out["who"] = who
+    if "{" in shown:
+        out["text_only"] = True
+    return out
+
+
+def build():
+    doc = {"version": 1, "types": TYPES, "leave": {"words": [], "you": [], "replies": []}, "talk": [], "overheard": [],
+           "monologues": [], "react": {}, "clerk": {}, "text": {}, "calls": [], "service": {}}
+    for src in sorted((HERE / "src").glob("*.txt")):
+        kind = key = node = hint = sub = turns = None
+        for number, raw in enumerate(src.read_text(encoding="utf-8").splitlines(), 1):
+            raw = raw.strip()
+            if not raw:
+                continue
+            if raw.startswith("@"):
+                bits = raw[1:].split()
+                kind, rest = bits[0], bits[1:]
+                flags = [b for b in rest[1:] if "=" not in b]
+                opts = dict(b.split("=") for b in rest if "=" in b)
+                hint = sub = None
+                if kind == "leave":
+                    key = "leave"
+                elif kind in ("talk", "call"):
+                    key = rest[0]
+                    node = {"id": key, "open": [], "hints": []}
+                    if "adult" in flags:
+                        node["adult"] = True
+                    if "only" in flags:
+                        node["only"] = True
+                    if opts:
+                        node["when"] = {k: v.split(",") for k, v in opts.items()}
+                    doc["talk" if kind == "talk" else "calls"].append(node)
+                elif kind in ("over", "mono"):
+                    key = rest[0]
+                    turns = []
+                    node = {"id": key, "turns" if kind == "over" else "lines": turns}
+                    if "types" in opts:
+                        node["types"] = opts["types"].split(",")
+                    doc["overheard" if kind == "over" else "monologues"].append(node)
+                elif kind == "react":
+                    key = rest[0]
+                    turns = doc["react"].setdefault(key, [])
+                elif kind in ("clerk", "serv"):
+                    key = f"{rest[0]}.{rest[1]}"
+                    turns = doc["clerk" if kind == "clerk" else "service"].setdefault(rest[0], {}).setdefault(rest[1], [])
+                elif kind == "text":
+                    key = f"{rest[0]}.{rest[1]}"
+                    group = doc["text"].setdefault(rest[0], [])
+                    node = {"id": key, "event": rest[1], "msgs": [], "hints": []}
+                    group.append(node)
+                else:
+                    sys.exit(f"{src.name}:{number}: unknown section {raw}")
+                continue
+            if raw.startswith(">"):
+                deep = raw.startswith(">>")
+                word = raw.lstrip(">").strip()
+                made = {"id": f"{key}.{word.lower().replace(' ', '_')}", "word": word, "you": [], "replies": []}
+                if deep:
+                    sub = made
+                    hint.setdefault("then", []).append(made)
+                else:
+                    hint, sub = made, None
+                    node["hints"].append(made)
+                continue
+            tag, _, body = raw.partition(": ")
+            at = sub or hint
+            if kind == "leave":
+                if tag == "w":
+                    doc["leave"]["words"].append(body)
+                else:
+                    doc["leave"]["you" if tag == "y" else "replies"].append(line("leave", tag, body))
+            elif tag == "o":
+                node["open"].append(line(kind, key, body))
+            elif tag == "y":
+                at["you"].append(line(kind, f"{at['id']}.y", body))
+            elif tag == "r":
+                at["replies"].append(line(kind, at["id"], body))
+            elif tag in ("a", "b"):
+                turns.append({"s": tag, **line(kind, f"{key}.{len(turns)}", body)})
+            elif tag == "m" and kind == "text":
+                node["msgs"].append(line(kind, key, body))
+            elif tag in ("m", "l"):
+                turns.append(line(kind, key, body))
+            else:
+                sys.exit(f"{src.name}:{number}: {raw}")
+    return doc
+
+
+def dump(value, depth=0):
+    """JSON with one script line to a row, so a change reads as one."""
+    flat = json.dumps(value, ensure_ascii=False, separators=(", ", ": "))
+    if not isinstance(value, (dict, list)) or (isinstance(value, dict) and "t" in value) or len(flat) < 90:
+        return flat
+    pad, end = " " * (depth + 1), " " * depth
+    if isinstance(value, list):
+        return "[\n" + ",\n".join(pad + dump(v, depth + 1) for v in value) + f"\n{end}]"
+    return "{\n" + ",\n".join(f"{pad}{json.dumps(k)}: {dump(v, depth + 1)}" for k, v in value.items()) + f"\n{end}}}"
+
+
+if __name__ == "__main__":
+    document = build()
+    OUT.write_text(dump(document) + "\n", encoding="utf-8")
+    print(len(used), "lines,", OUT.stat().st_size, "bytes")

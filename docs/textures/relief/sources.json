@@ -423,6 +423,82 @@
     "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_007/concrete_wall_007_nor_gl_1k.jpg",
     "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_007/concrete_wall_007_disp_1k.jpg"
    }
+  },
+  "ph-roof-clay": {
+   "source": "Poly Haven",
+   "asset": "clay_roof_tiles_02",
+   "name": "Clay Roof Tiles 02",
+   "page": "https://polyhaven.com/a/clay_roof_tiles_02",
+   "authors": {
+    "Amal Kumar": "All"
+   },
+   "license": "CC0-1.0",
+   "for": [
+    "hero:rooftile"
+   ],
+   "tile_m": [
+    2.5,
+    2.5
+   ],
+   "depth_m": 0.04,
+   "mean": [
+    0.566,
+    0.31,
+    0.166
+   ],
+   "mean_height": 0.663,
+   "laid": {
+    "shade": 0.8,
+    "ao": 0.6
+   },
+   "tuned": {
+    "neutral": 0.0,
+    "contrast": 0.7,
+    "tool": "tools/materials/polyhaven_relief.py"
+   },
+   "maps": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clay_roof_tiles_02/clay_roof_tiles_02_diff_1k.jpg",
+    "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clay_roof_tiles_02/clay_roof_tiles_02_nor_gl_1k.jpg",
+    "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clay_roof_tiles_02/clay_roof_tiles_02_disp_1k.jpg"
+   }
+  },
+  "ph-roof-slate": {
+   "source": "Poly Haven",
+   "asset": "roof_slates_02",
+   "name": "Roof Slates 02",
+   "page": "https://polyhaven.com/a/roof_slates_02",
+   "authors": {
+    "Rob Tuytel": "All"
+   },
+   "license": "CC0-1.0",
+   "for": [
+    "hero:shingle"
+   ],
+   "tile_m": [
+    3.0,
+    3.0
+   ],
+   "depth_m": 0.012,
+   "mean": [
+    0.526,
+    0.526,
+    0.526
+   ],
+   "mean_height": 0.512,
+   "laid": {
+    "shade": 0.8,
+    "ao": 0.5
+   },
+   "tuned": {
+    "neutral": 1.0,
+    "contrast": 0.75,
+    "tool": "tools/materials/polyhaven_relief.py"
+   },
+   "maps": {
+    "diff": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/roof_slates_02/roof_slates_02_diff_1k.jpg",
+    "nor_gl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/roof_slates_02/roof_slates_02_nor_gl_1k.jpg",
+    "disp": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/roof_slates_02/roof_slates_02_disp_1k.jpg"
+   }
   }
  }
 }

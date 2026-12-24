@@ -71,7 +71,7 @@ def test_the_settings_block_is_its_own_and_names_the_plugins_properties(monkeypa
     assert 'SidecarUrl="http://127.0.0.1:8791"' in block and "RepoPath=/r e/po" in block and "ImportYaw=0.000000" in block
     assert '+Models=(Model="civic",Meshes=("/Game/KerbsideRuntime/Live/civic/body.body","/Game/KerbsideRuntime/Live/civic/glass.glass"),Kinds=("economy","sedan"),YawOffset=90.000000,PaintSlot="body")' in block
     assert 'PaintSlot="None"' in block
-    assert block.count("ClearArray") == 3 and "!PeopleMeshes=ClearArray" in block and '+KindModels=(Kind="sedan",Model="civic")' in block
+    assert block.count("ClearArray") == 4 and "!PeopleLooks=ClearArray" in block and "!PeopleMeshes=ClearArray" in block and '+KindModels=(Kind="sedan",Model="civic")' in block
     # Every key written is a property of AKerbsideLiveCity or of its structs.
     for key in ("SidecarUrl", "RepoPath", "ImportYaw", "Models", "KindModels"):
         assert re.search(rf"\b{key}\b", HEADER), key
@@ -137,11 +137,13 @@ def test_one_live_city_is_placed_with_its_settings(monkeypatch):
                                  get_editor_subsystem=lambda cls: Actors())
     setup = load(monkeypatch, fake)
     monkeypatch.setenv("KERBSIDE_LIVE_PEOPLE", "120")
+    monkeypatch.setitem(sys.modules, "play_setup", types.SimpleNamespace(ensure_box=lambda: "box"))
     report = setup.place_live_city(types.SimpleNamespace(get_name=lambda: "City_r1"), import_yaw=0.0)
     assert report["enabled"] and report["world"] == "City_r1"
     assert destroyed == [old] and len(spawned) == 1
     props = spawned[0].props
-    assert props == {"sidecar_url": "http://127.0.0.1:8791", "launch_sidecar": True, "max_people": 120, "max_vehicles": 150,
+    assert props.pop("play_material") == "box"
+    assert props == {"sidecar_url": "http://127.0.0.1:8791", "launch_sidecar": True, "max_people": 120, "max_vehicles": 200,
                      "visible_radius_cm": 40000.0, "import_yaw": 0.0}
     # Each is one of the actor's UPROPERTYs (Python's names: bLaunchSidecar is launch_sidecar).
     for name in ("SidecarUrl", "bLaunchSidecar", "MaxPeople", "MaxVehicles", "VisibleRadiusCm", "ImportYaw"):
@@ -183,11 +185,11 @@ def test_each_part_of_a_vehicle_wears_what_it_is_made_of(monkeypatch, tmp_path):
                                  KerbsideWorldLibrary=types.SimpleNamespace(
                                      configure_surface_nanite=lambda mesh, on, precision, area, full: nanite.__setitem__(mesh.path, (on, full)) or True))
     setup = load(monkeypatch, fake)
+    monkeypatch.setattr(setup, "UNPACKED", ROOT / "no-copies-here")   # (this checkout's own may be of an earlier making)
     entry = next(p for p in setup.import_plan(setup.load_manifest()) if p["model"] == "civic")
     got = setup.import_model(entry, {k: k.upper() for k in setup.PARTS}, "PAINT")
     task = imported["tasks"][0]
-    # (the copy unpack_models.mjs made for Unreal where there is one, else the page's own)
-    assert task.filename.endswith(("docs/city/models/cars/civic-full.glb", "build/unreal-models/civic-full.glb")) and task.destination_path == "/Game/KerbsideRuntime/Live/Full/civic"
+    assert task.filename.endswith("docs/city/models/cars/civic-full.glb") and task.destination_path == "/Game/KerbsideRuntime/Live/Full/civic"
     assert task.automated and task.replace_existing
     assert got == sorted(m.path for m in meshes.values() if isinstance(m, StaticMesh))
     assert meshes["/Game/KerbsideRuntime/Live/civic/body"].set == {0: "PAINT"}
@@ -214,7 +216,7 @@ def test_the_plugin_polls_the_sidecar_in_unreals_frame_and_tells_it_where_the_pl
     includes = re.findall(r'#include "([^"]+)"', SOURCE + HEADER)
     assert "HttpModule.h" in includes and "Interfaces/IHttpRequest.h" in includes and "KerbsideLiveCity.generated.h" in includes
     # Pools capped; people wear the roster with the walker's animation, driven by their speed.
-    assert "MaxPeople = 300" in HEADER and "MaxVehicles = 150" in HEADER
+    assert "MaxPeople = 140" in HEADER and "MaxVehicles = 140" in HEADER and "PeopleRadiusCm = 15000.f" in HEADER
     assert "KerbsideWalker" in SOURCE and "SetAnimInstanceClass" in SOURCE and "SetSkeletalMeshAsset" in SOURCE
     assert "Acceleration = " in SOURCE and "Velocity = NewVelocity" in SOURCE
     # Paint and lights as custom primitive data; the material that reads the paint is the setup's.
@@ -226,8 +228,9 @@ def test_the_plugin_polls_the_sidecar_in_unreals_frame_and_tells_it_where_the_pl
     # The HUD's: wallet, clock, shops.
     for name in ("WalletCents", "OwedCents", "ClockLabel", "GameHour", "bNight", "NearbyShops"):
         assert re.search(rf"UPROPERTY\(BlueprintReadOnly[^)]*\) [^;]*\b{name}\b", HEADER), name
-    # Only these new files: the walker's and the world actors' files are not this change's.
-    assert "KerbsideLiveCity" not in (PLUGIN / "Private/KerbsideWorldActors.cpp").read_text()
+    # The HUD shows them, and the player starts outside their home as the sidecar says it.
+    actors = (PLUGIN / "Private/KerbsideWorldActors.cpp").read_text()
+    assert "It->ClockLabel" in actors and "bHasHome" in actors
 
 
 def test_the_frames_agree_page_metres_to_unreal_centimetres():
@@ -265,5 +268,54 @@ def test_black_rubber_in_a_cars_metal_part_is_not_drawn_as_metal(monkeypatch, tm
     # (A car with tyres of its own keeps them: what is black in its metal is trim.)
     civic = parts(tmp_path / files[1].name)
     assert "tyre-black" not in civic and civic["trim-black"] > 0 and civic["tyre"] == parts(files[1])["tyre"]
+    # A model in one part says which corners are painted; the rest is not to take the paint.
+    truck = ROOT / "docs/city/models/fleet/truck-full.glb"
+    subprocess.run(["node", str(ROOT / "tools/unreal/unpack_models.mjs"), str(tmp_path), str(truck)], check=True, capture_output=True)
+    box = parts(tmp_path / truck.name)
+    assert box["tyre-black"] > 1000 and box["trim"] > 1000 and box["body"] > 1000
+    assert box["body"] + box["tyre-black"] + box["trim"] == parts(truck)["body"]
     setup = load(monkeypatch, types.SimpleNamespace())
     assert setup.part_kind("tyre-black") == "tyre" and setup.part_kind("trim-black") == "trim"
+
+
+def test_a_cars_wheels_and_plates_are_in_its_settings(monkeypatch, tmp_path):
+    setup = load(monkeypatch)
+    monkeypatch.setattr(setup, "UNPACKED", tmp_path)
+    (tmp_path / "civic-full.json").write_text(json.dumps(
+        {"plates": [[0, 0.4, -2.2, 1]], "wheels": {"wheel_front_left": [-0.8, 0.35, -1.35, 0.35], "wheel_rear": [0, 0.35, 1.3, 0.35]}}))
+    text = setup.extras_text(setup.extras_of(Path("docs/civic-full.glb")))
+    # (The page's right, up, back in metres: the imported model's X, Z, Y in centimetres.)
+    assert '(Part="wheel_front_left",Hub=(X=-80.00,Y=-135.00,Z=35.00),Radius=35.00,bFront=True)' in text
+    assert '(Part="wheel_rear",Hub=(X=0.00,Y=130.00,Z=35.00),Radius=35.00,bFront=False)' in text
+    assert text.endswith("Plates=((X=0.00,Y=-220.00,Z=40.00))")
+    assert setup.extras_text(setup.extras_of(Path("docs/none.glb"))) == ""
+
+
+def test_a_cars_body_is_not_a_hole_from_behind(monkeypatch):
+    # Under a wheel arch one sees the inside of the far wing: dark metal, where it was the road through it.
+    setup = load(monkeypatch)
+    assert "Side > 0 ? 1.0 : 0.04" in setup.INSIDE_HLSL
+    told = (ROOT / "tools/unreal/live_city_setup.py").read_text()
+    paint = told[told.index("def ensure_material"):told.index("def _to_the_eye")]
+    assert 'set_editor_property("two_sided", True)' in paint and "MADE_TAG" in paint
+
+
+def test_a_car_unpacked_before_its_tools_changed_is_refused(tmp_path, monkeypatch):
+    """The cars were imported again without the headlamps they had been given since."""
+    import os
+
+    tools, copies = tmp_path / "tools/unreal", tmp_path / "copies"
+    tools.mkdir(parents=True)
+    copies.mkdir()
+    source, copy, maker = tmp_path / "car.glb", copies / "car.glb", tools / "car_lenses.mjs"
+    for f, at in ((source, 100), (copy, 300), (maker, 200)):
+        f.write_text("x")
+        os.utime(f, (at, at))
+    setup = load(monkeypatch, types.SimpleNamespace())
+    monkeypatch.setattr(setup, "ROOT", tmp_path)
+    monkeypatch.setattr(setup, "UNPACKED", copies)
+    assert setup.unpacked(source) == copy
+    os.utime(maker, (400, 400))
+    with pytest.raises(RuntimeError, match="older than"):
+        setup.unpacked(source)
+    assert setup.unpacked(tmp_path / "other.glb") == tmp_path / "other.glb"

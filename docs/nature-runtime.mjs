@@ -2,7 +2,7 @@
 // Public pure functions also run in Node regression tests; THREE is injected by the viewer.
 import {SPECIES,UNDERGROWTH,LITTER,habitatMixture,speciesAt,field,undergrowthAt,smooth,treeSize,litterScatter,vegetatedCover,coverShares,habitatShares} from './nature-ecology.mjs';
 import {vegetationAssets,botanicalGeometry,BARK_GRAIN_URL} from './vegetation-geometry.mjs';
-import {createGrassStrands} from './grass-strands.mjs';
+import {createGrassStrands,eyeOnGrass,SWARD} from './grass-strands.mjs';
 // Keep each existing botanical LOD 30% farther out, without inventing more trees.
 const NEAR0=234,NEAR1=338,FAR0=780,FAR1=1066;
 //: How long one piece of the near-detail work (a ground tile, the heights under the city, the
@@ -402,8 +402,10 @@ export function createNatureWorld({THREE,root,atlas,toPage,fromPage,heightAt,wat
     const outside=visibleNatureGround(x,z,false,[hostBox?.value,guestBox?.value],false);
     if(!outside)return null;
     const [ax,ay]=atlas.local(...fromPage(x,z)),s=surface(ax,ay);
-    if(!s||s.water||![21,71,81,90,95].includes(s.cover)||blocked(ax,ay,.06))return null;
-    return {y:s.height+.008,heightScale:s.cover===21?.8:1.7,hueShift:s.cover===71?-.035:0};
+    if(!s||s.water||![21,41,42,43,71,81,90,95].includes(s.cover)||blocked(ax,ay,.06))return null;
+    // (Under trees it grows thin, among the plants and litter already there: docs/159.)
+    const sward=s.cover===21?SWARD.lawn:s.cover>40&&s.cover<44?SWARD.forest:SWARD.meadow;
+    return {y:s.height+.008,cover:sward.cover,len:sward.len,hue:s.cover===71?-.12:0};
   }});
   const material=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:1,envMapIntensity:.5});
   const maskCols=Math.ceil((f.cols-1)*f.step_m/2000),maskRows=Math.ceil((f.rows-1)*f.step_m/2000);
@@ -1189,7 +1191,7 @@ if(fract(dot(gl_FragCoord.xy,vec2(.75487766,.56984029)))>1.-smoothstep(${NEAR0}.
       return true;},
     tick(now,camera,focus=null){
       const at=focus||grassFocus;
-      if(camera&&at){const eye=camera.position.y-(groundInfoAt(at.x,at.z)?.y||0);grassStrands.update(at.x,at.z,eye);
+      if(camera&&at){const eye=camera.position.y-(groundInfoAt(at.x,at.z)?.y||0);grassStrands.update(at.x,at.z,eye,eyeOnGrass(camera));
         if(floor&&floorLive){const [ax,ay]=atlas.local(...fromPage(at.x,at.z));floor.update(ax,ay,eye);}}
       if(camera)features.traverse(o=>{if(o.userData.natureFullPlant&&o.geometry.boundingSphere){
         const sphere=o.boundingSphere||o.geometry.boundingSphere;

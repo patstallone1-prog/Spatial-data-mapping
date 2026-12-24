@@ -22,15 +22,19 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 
-def people_block(text: str, meshes: list[str]) -> str:
-    """DefaultGame.ini with the live city's PeopleMeshes lines replaced by `meshes`."""
+def people_block(text: str, meshes: list[str], looks: list[str] | None = None) -> str:
+    """DefaultGame.ini with the live city's PeopleMeshes lines replaced by `meshes`, and what they are
+    seen in by `looks` (people_setup.looks_lines)."""
     lines = text.splitlines()
     out, placed = [], False
     for line in lines:
+        if looks is not None and line[:1] in "+!" and line[1:].startswith("PeopleLooks="):
+            continue
         if line.startswith("+PeopleMeshes=") or line.startswith("!PeopleMeshes="):
             if not placed:
                 out.append("!PeopleMeshes=ClearArray")
                 out.extend(f'+PeopleMeshes="{m}"' for m in meshes)
+                out.extend(looks or [])
                 placed = True
             continue
         out.append(line)
@@ -57,7 +61,7 @@ def main() -> None:
     people = people_setup.import_people()
     meshes = people_setup.people_meshes(Path(unreal.Paths.project_saved_dir()))
     config = project / "Config/DefaultGame.ini"
-    config.write_text(people_block(config.read_text(), meshes))
+    config.write_text(people_block(config.read_text(), meshes, people_setup.looks_lines(people_setup.people_looks(Path(unreal.Paths.project_saved_dir())))))
     unreal.log(f"Kerbside refresh: {len(people)} people, {len(meshes)} in the live city")
     level = os.environ.get("KERBSIDE_MAP") or default_map(project)
     unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).load_level(level)

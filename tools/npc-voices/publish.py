@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Put the recorded packs in the public store, and say in npc-voices.json where they are (docs/163).
+
+    publish.py --packs FOLDER --masters FOLDER s3://bucket
+
+Beside each pack the page plays (Opus in WebM, its timing in JSON) goes the same sound as Unreal
+takes it: ``<pack>.ul``, eight-bit mu-law, 24,000 samples a second and nothing else, so a line is a
+range of bytes the live sidecar can ask for (server/live/serve.mjs voice) with no decoder in the
+game. The folder in the store is named for what is in it, so an old page keeps its own packs.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import sys
+import wave
+from concurrent import futures
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+INDEX = ROOT / "docs/city/npc-voices.json"
+RATE = 24_000
+GAP = int(0.15 * RATE)  # (between lines: voice.py pack)
+MIME = {".webm": "audio/webm", ".json": "application/json", ".ul": "application/octet-stream"}
+
+
+def mulaw(samples: np.ndarray) -> bytes:
+    """16-bit samples as G.711 mu-law."""
+    x = samples.astype(np.int32)
+    sign = np.where(x < 0, 0x80, 0)
+    size = np.minimum(np.abs(x), 32635) + 0x84
+    power = np.floor(np.log2(size)).astype(np.int32) - 7
+    return (~(sign | (power << 4) | ((size >> (power + 3)) & 0x0F)) & 0xFF).astype(np.uint8).tobytes()
+
+
+def samples_of(path: Path) -> np.ndarray:
+    with wave.open(str(path)) as f:
+        if (f.getframerate(), f.getnchannels(), f.getsampwidth()) != (RATE, 1, 2):
+            raise ValueError(f"{path}: not 24 kHz mono 16-bit")
+        return np.frombuffer(f.readframes(f.getnframes()), dtype="<i2")
+
+
+def ul_pack(pack: dict, masters: Path) -> bytes:
+    """A pack's lines end to end as voice.py laid them, every start where its index says."""
+    parts, at = [], 0
+    for n, ident in enumerate(pack["ids"]):
+        if abs(at / RATE - pack["at"][2 * n]) > 0.002:
+            raise ValueError(f"{pack['name']}: {ident} starts at {at / RATE:.3f}, not {pack['at'][2 * n]}")
+        sound = samples_of(masters / pack["voice"] / f"{ident}.wav")
+        parts += [mulaw(sound), b"\xff" * GAP]
+        at += len(sound) + GAP
+    return b"".join(parts)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("store")
+    parser.add_argument("--packs", type=Path, required=True)
+    parser.add_argument("--masters", type=Path, required=True)
+    parser.add_argument("--origin", default="https://djllcgon03ax2.cloudfront.net")
+    args = parser.parse_args()
+    sys.path.insert(0, str(ROOT / "src"))
+    from smc.cloud.store import open_store
+
+    index = json.loads(INDEX.read_text())
+    packs = index.get("packs") or [p for part in index["parts"] for p in json.loads((INDEX.parent / part).read_text())["packs"]]
+    build = hashlib.sha256(json.dumps(packs, sort_keys=True).encode()).hexdigest()[:12]
+    for pack in packs:
+        target = args.packs / f"{pack['name']}.ul"
+        if not target.exists() or target.stat().st_mtime < (args.packs / f"{pack['name']}.webm").stat().st_mtime:
+            target.write_bytes(ul_pack(pack, args.masters))
+    store = open_store(args.store, role="public")
+    files = [args.packs / f"{p['name']}{ext}" for p in packs for ext in MIME]
+
+    def put(path: Path) -> int:
+        store.put(f"voices/{build}/{path.name}", path.read_bytes(), content_type=MIME[path.suffix], cache_control="public, max-age=31536000, immutable")
+        return path.stat().st_size
+
+    with futures.ThreadPoolExecutor(4) as pool:
+        total = sum(pool.map(put, files))
+    index["base"] = f"{args.origin}/voices/{build}/"
+    INDEX.write_text(json.dumps(index, separators=(",", ":")) + "\n")
+    print(f"published {len(packs)} packs, {len(files)} files, {total / 1e6:.0f} MB at {index['base']}")
+
+
+if __name__ == "__main__":
+    main()

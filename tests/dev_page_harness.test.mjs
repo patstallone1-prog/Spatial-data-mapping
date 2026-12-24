@@ -70,3 +70,22 @@ test("the heavy lock goes to whoever has waited longest", async () => {
   assert.deepEqual(order, ["first", "second"]);
   assert.deepEqual(fs.readdirSync(`${dir}.queue`), []);
 });
+
+test("waiters who find no lock clear nothing away from the one taking it", async () => {
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "kb-lock-")), "lock");
+  // Another process's ticket is older but it is slow to take the lock: the waiter polls an empty place.
+  fs.mkdirSync(`${dir}.queue`, { recursive: true });
+  const older = path.join(`${dir}.queue`, `${"0".repeat(15)}-${process.pid}`);
+  fs.writeFileSync(older, "");
+  const waiting = acquireHeavyLock({ what: "waiter", dir, waitS: 20, pollMs: 20, log() {} });
+  for (let i = 0; i < 12; i += 1) {
+    fs.mkdirSync(dir);                                             // made, and not signed yet
+    await new Promise((done) => setTimeout(done, 40));
+    assert.ok(fs.existsSync(dir), "still there to be signed");
+    fs.rmSync(dir, { recursive: true });
+    await new Promise((done) => setTimeout(done, 40));
+  }
+  fs.rmSync(older);
+  (await waiting)();
+  assert.equal(lockOwner(dir), null);
+});

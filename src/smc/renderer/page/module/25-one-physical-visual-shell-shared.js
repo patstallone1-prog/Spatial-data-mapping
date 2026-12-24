@@ -669,6 +669,8 @@ const HOUSE_FIXTURE_MATERIALS = {
   blind: new THREE.MeshStandardMaterial({ color: 0xe9e3d6, roughness: 0.75, metalness: 0 }),
   inside: new THREE.MeshStandardMaterial({ color: 0xf0ece2, roughness: 0.6, metalness: 0 }),   // a window's trim in the room
   camera: new THREE.MeshStandardMaterial({ color: 0xe8e8e4, roughness: 0.45, metalness: 0.1 }),
+  brass: new THREE.MeshStandardMaterial({ color: 0x9a7b42, roughness: 0.45, metalness: 0.6 }),
+  mailGreen: new THREE.MeshStandardMaterial({ color: 0x2f4034, roughness: 0.55, metalness: 0.2 }),
   lens: new THREE.MeshStandardMaterial({ color: 0x0b0d10, roughness: 0.08, metalness: 0.4 }),
 };
 HOUSE_FIXTURE_MATERIALS.blind.userData.kbIndoor = HOUSE_FIXTURE_MATERIALS.inside.userData.kbIndoor = HOUSE_FIXTURE_MATERIALS.rod.userData.kbIndoor = true;
@@ -740,6 +742,39 @@ function wallBox(a, ux, uz, nx, nz, b, material) {
   mesh.rotation.y = Math.atan2(-nx, -nz);
   return mesh;
 }
+//: A letter box or a meter as made things: each was one plain box, and beside a door read as a
+//: black square hung on the wall (the owner, 2026-12-23). ``put`` lays one box or disc on the wall
+//: (in the fixture's own frame, metres from its middle; ``out`` from its face to the street).
+function houseBoxParts(b, seed) {
+  const H = HOUSE_FIXTURE_MATERIALS, parts = [], face = b.n - b.d / 2;
+  const put = (u, v, w, h, d, out, material, round = false) => parts.push({ box: { u: b.u + u, v: b.v + v, w, h, d, n: face - out - d / 2 }, material, round });
+  if (b.kind === "mailbox") {
+    const body = [H.dark, H.metal, H.camera, H.mailGreen][(seed >>> 3) % 4], trim = body === H.dark || body === H.mailGreen ? H.brass : H.dark;
+    parts.push({ box: { ...b, h: b.h * 0.8, v: b.v - b.h * 0.1, w: b.w * 0.92 }, material: body });
+    put(0, b.h * 0.36, b.w, 0.05, b.d + 0.025, -b.d, body);                 // the lid, over its front
+    put(0, b.h * 0.24, b.w * 0.62, 0.012, 0.004, 0, trim);                  // the slot
+    put(0, 0, b.w * 0.3, 0.035, 0.004, 0, trim);                            // the name plate
+    for (const s of [-1, 1]) put(s * b.w * 0.28, -b.h * 0.54, 0.014, 0.03, 0.06, -0.08, trim);   // the newspaper hooks
+  } else if (b.kind === "gas_meter") {
+    parts.push({ box: { ...b, h: b.h * 0.6, v: b.v + b.h * 0.14, d: b.d * 0.72, n: b.n + b.d * 0.1 }, material: H.metal });
+    put(0, b.h * 0.2, 0.15, 0.09, 0.02, -b.d * 0.24, H.camera);             // the index, white behind its glass
+    put(0, b.h * 0.2, 0.12, 0.03, 0.004, -b.d * 0.24 + 0.02, H.lens);
+    for (const s of [-1, 1]) put(s * b.w * 0.34, -b.h * 0.33, 0.034, b.h * 0.36, 0.034, -b.d * 0.6, H.vent);     // its pipes, to the ground
+    put(b.w * 0.34, -b.h * 0.2, 0.09, 0.09, 0.08, -b.d * 0.7, H.metal, true);                                    // the regulator
+  } else {
+    parts.push({ box: { ...b, d: b.d * 0.55, n: b.n + b.d * 0.225 }, material: H.metal });
+    put(0, b.h * 0.08, 0.17, 0.17, 0.075, -b.d * 0.45, H.lens, true);       // the round glass of the meter
+    put(0, b.h * 0.08, 0.186, 0.186, 0.02, -b.d * 0.45, H.camera, true);
+    put(0, b.h * 0.08, 0.09, 0.028, 0.004, -b.d * 0.45 + 0.075, H.camera);
+  }
+  return parts;
+}
+function wallDisc(a, ux, uz, nx, nz, b, material) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(b.w / 2, b.w / 2, b.d, 14).rotateX(Math.PI / 2), material);
+  mesh.position.set(a[0] + ux * b.u + nx * b.n, b.v, a[1] + uz * b.u + nz * b.n);
+  mesh.rotation.y = Math.atan2(-nx, -nz);
+  return mesh;
+}
 //: The lamp by a door as it is modelled (Spawn's iron wall lantern, docs/city/models/street): its
 //: back plate on the wall, its lantern out from it, its middle at the lamp's height. The model's
 //: plate is at its +z and the lantern hangs towards -z; its foot is at y 0 and it is 0.40 m tall.
@@ -787,11 +822,12 @@ function houseNumberMaterial(text) {
 //: The garage openings on one wall of a house (its footprint edge from ``a``, along ux, uz):
 //: wherever its building's wall was cut for one (garageFrameFor, cutGarageOpenings), the same
 //: rectangle -- along the wall, from the door's foot to its head.
-function garageCutsOnEdge(entry, a, ux, uz, length) {
+//: ``every`` with the doors that stand on their wall uncut (a building too shallow for a garage).
+function garageCutsOnEdge(entry, a, ux, uz, length, every = false) {
   const out = [];
   for (const g of entry.way.garages || []) {
     const f = typeof garageFrameFor === "function" ? garageFrameFor(g) : null;
-    if (!f || !(f.depth > 0)) continue;
+    if (!f || !(every || f.depth > 0)) continue;
     const cx = f.cx, cz = -f.cy;
     const u = (cx - a[0]) * ux + (cz - a[1]) * uz, off = (cx - a[0]) * -uz + (cz - a[1]) * ux;
     if (Math.abs(off) > 0.05 || u < 0 || u > length) continue;
@@ -817,7 +853,9 @@ function garageDoorDetail(id, frame) {
     const fx = Math.sin(g.yaw), fz = Math.cos(g.yaw), ax = Math.cos(g.yaw), az = -Math.sin(g.yaw);
     const put = (along, up, out_m, w, h, d, material, uvRect = null) => {
       const geo = new THREE.BoxGeometry(w, h, d);
-      if (uvRect) { const uv = geo.getAttribute("uv"); for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uvRect[0] + uv.getX(i) * (uvRect[2] - uvRect[0]), uvRect[1] + uv.getY(i) * (uvRect[3] - uvRect[1])); }
+      if (uvRect) { const uv = geo.getAttribute("uv"); for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uvRect[0] + uv.getX(i) * (uvRect[2] - uvRect[0]), uvRect[1] + uv.getY(i) * (uvRect[3] - uvRect[1]));
+        // (Its back, corners 20-23, by the same picture as the sheet's back round it: turned about.)
+        for (let i = 20; i < 24; i += 1) uv.setX(i, uvRect[0] + uvRect[2] - uv.getX(i)); }
       const m = new THREE.Mesh(geo, material);
       m.position.set(g.x + ax * along + fx * out_m, base + up, g.z + az * along + fz * out_m);
       m.rotation.y = g.yaw;
@@ -827,15 +865,16 @@ function garageDoorDetail(id, frame) {
     for (const s of [-1, 1]) put(s * (g.w / 2 + jw / 2), g.h / 2, 0.01, jw, g.h + jw, 0.05, frame);
     put(0, g.h + jw / 2, 0.01, g.w + 2 * jw, jw, 0.05, frame);
     out = leaf;
-    put(0, 0.012, 0.012, g.w, 0.024, 0.03, HOUSE_FIXTURE_MATERIALS.dark);
+    put(0, 0.012, 0, g.w, 0.024, 0.054, HOUSE_FIXTURE_MATERIALS.dark);
     // The raised panels: the variant's grid (4 x 6 or 2 x 4), each a shallow box carrying its part
-    // of the door's own picture.
+    // of the door's own picture, as proud of its back as of its face: with their backs in the
+    // sheet's own plane the two were drawn through each other, from inside, in patches.
     if (g.map) {
       const [cols, rows] = g.variant === 5 ? [2, 4] : g.variant === 4 || g.variant === 0 ? [4, 6] : [0, 0];
       const mat = garagePanelMaterial(g.map);
       for (let r = 0; r < rows; r += 1) for (let c = 0; c < cols; c += 1) {
         const u0 = c / cols + 0.06 / cols, u1 = (c + 1) / cols - 0.06 / cols, v0 = 1 - (r + 1) / rows + 0.06 / rows, v1 = 1 - r / rows - 0.06 / rows;
-        put((u0 + u1 - 1) / 2 * g.w, (v0 + v1) / 2 * g.h, 0.006, (u1 - u0) * g.w, (v1 - v0) * g.h, 0.012, mat, [u0, v0, u1, v1]);
+        put((u0 + u1 - 1) / 2 * g.w, (v0 + v1) / 2 * g.h, 0, (u1 - u0) * g.w, (v1 - v0) * g.h, 0.024, mat, [u0, v0, u1, v1]);
       }
     }
     leaves.push({ key: g.key, leaf });
@@ -937,6 +976,8 @@ function buildHomeShell(entry) {
   // The inside of the outside walls in the house's own paint, not plaster white: one of the plain
   // rooms' four (plainRoomPaint), the walls all one colour. Real rooms paint their own stretches.
   shellPlaster.color.setHex(plainRoomPaint(Math.abs(Number(entry.way.osm_id) || 0)));
+  // An entry's walls are out of doors: the house's cladding, painted light (entryWallMaterial).
+  const entryWalls = entryWallMaterial(entry.way).clone();
   const shellGlass = homeGlassMaterial.clone();
   if (typeof nightWindows === "function") nightWindows(shellGlass);   // (a clone loses the night's patch)
   realGlass(shellGlass, { paneUv: true });                             // (and the glass's)
@@ -1174,10 +1215,13 @@ function buildHomeShell(entry) {
     if (D && doors.length) {
       const floorLines = [], step = homeStoreyHeight(entry, top - floor);
       for (let y = floor + step; y < top - 1.2; y += step) floorLines.push(y);
-      const cutsAll = [...cuts, ...windows, ...bays];
+      // (Clear of each garage and the surround round it: letter boxes, meters and downspouts were
+      // hung across the doors, laid out as if there were none.)
+      const garages = garageCutsOnEdge(entry, a, ux, uz, length, true).map((g) => ({ ...g, u: g.u - 0.13, w: g.w + 0.26, h: g.h + 0.18 }));
+      const cutsAll = [...cuts, ...windows, ...bays, ...garages];
       for (const b of D.frontBands(length, cutsAll, { floors: floorLines, top, flat: homeRoofFlat(spec), style, bottom }))
         group.add(wallBox(a, ux, uz, nx, nz, b, b.kind === "quoin" ? quoinMaterial() : styleTrim));
-      const fixtures = D.frontFixtures({ length, bottom, top, doors: cuts, windows, raised: Math.max(0, floor - bottom),
+      const fixtures = D.frontFixtures({ length, bottom, top, doors: cuts, windows, garages, raised: Math.max(0, floor - bottom),
         units: Number(tags["building:flats"]) || 1, number: tags["addr:housenumber"] || null }, seed, style || undefined);
       for (const b of fixtures) {
         if (b.kind === "number") {
@@ -1207,8 +1251,10 @@ function buildHomeShell(entry) {
           group.add(wallBox(a, ux, uz, nx, nz, { ...b, n: b.n - b.d / 2 - 0.003, d: 0.006, w: b.w * 0.5, h: b.w * 0.5, v: b.v + b.h * 0.22 }, HOUSE_FIXTURE_MATERIALS.lens));
         } else if (b.kind === "lamp_arm") {
           group.add(wallBox(a, ux, uz, nx, nz, b, HOUSE_FIXTURE_MATERIALS.dark));
+        } else if (["mailbox", "gas_meter", "electric_meter"].includes(b.kind)) {
+          for (const part of houseBoxParts(b, seed)) group.add((part.round ? wallDisc : wallBox)(a, ux, uz, nx, nz, part.box, part.material));
         } else {
-          const mat = b.kind === "mailbox" ? HOUSE_FIXTURE_MATERIALS.dark : b.kind === "vent" ? HOUSE_FIXTURE_MATERIALS.vent
+          const mat = b.kind === "vent" ? HOUSE_FIXTURE_MATERIALS.vent
             : b.kind === "downspout" ? (trimMaterials.values().next().value || shellFrame) : HOUSE_FIXTURE_MATERIALS.metal;
           group.add(wallBox(a, ux, uz, nx, nz, b, mat));
         }
@@ -1221,11 +1267,11 @@ function buildHomeShell(entry) {
       const sides = [-1, 1].map((s) => [d.cx + ux * half * s, d.cz + uz * half * s,
         d.cx + ux * half * s + nx * depth, d.cz + uz * half * s + nz * depth]);
       group.add(new THREE.Mesh(wallQuads(sides, d.stoopPlan.street,
-        floor + DOOR_HEIGHT_M - d.stoopPlan.street), shellPlaster));
+        floor + DOOR_HEIGHT_M - d.stoopPlan.street), entryWalls));
       const jambs = [[-half, -d.width / 2], [d.width / 2, half]].map(([a, b]) => [
         d.cx + ux * a + nx * depth, d.cz + uz * a + nz * depth,
         d.cx + ux * b + nx * depth, d.cz + uz * b + nz * depth]);
-      group.add(new THREE.Mesh(wallQuads(jambs, floor, DOOR_HEIGHT_M), shellPlaster));
+      group.add(new THREE.Mesh(wallQuads(jambs, floor, DOOR_HEIGHT_M), entryWalls));
       // And its ceiling: looking up into a stairwell or an alcove sees its soffit, not the rooms.
       const top = floor + DOOR_HEIGHT_M;
       const corners = [[-half, 0], [half, 0], [half, depth], [-half, depth]]
@@ -1234,13 +1280,13 @@ function buildHomeShell(entry) {
       soffit.setAttribute("position", new THREE.Float32BufferAttribute(corners.flat(), 3));
       soffit.setIndex([0, 1, 2, 0, 2, 3]);
       soffit.computeVertexNormals();
-      group.add(new THREE.Mesh(soffit, shellPlaster));
+      group.add(new THREE.Mesh(soffit, entryWalls));
     }
   }
   const garageDetail = D ? garageDoorDetail(id, shellFrame) : { fixed: [], leaves: [] };
   for (const m of garageDetail.fixed) group.add(m);
   group.userData = { grade: "visual_detail_not_measured", windows: windowRegistry };
-  batchHomeShell(group, new Set([material, ...bandMaterials, shellPlaster]));
+  batchHomeShell(group, new Set([material, ...bandMaterials, shellPlaster, entryWalls]));
   // (After the batch: each door's leaf stays its own, to be folded away while its door is up.)
   for (const { key, leaf } of garageDetail.leaves) {
     group.add(leaf);
@@ -1801,7 +1847,7 @@ function loadInteriorAsset(kind) {
     const registry = document.querySelector('meta[name="kerbside-regions"]')?.content || "regions.json";
     const url = new URL(`interior-assets/${id}/${id}.gltf`, new URL(registry, location.href));
     interiorAssetPromises.set(id, new GLTFLoader().loadAsync(url.href)
-      .then((gltf) => plainGlass(gltf.scene)).catch(() => null));
+      .then((gltf) => joinedModel(THREE, plainGlass(gltf.scene))).catch(() => null));
   }
   return interiorAssetPromises.get(id);
 }

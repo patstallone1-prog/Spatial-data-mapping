@@ -148,14 +148,40 @@ The results are in the store under `interiors/v3`, and the live overlay index li
 The page reads `interiors/v3` first (`STORE_INTERIOR_RUNS`, module 23), so they are live without a
 page change. Those that failed keep the interior they had.
 
+## What came through the doors (2026-12-23)
+
+The owner saw random patches over the garage doors, and could half see through them from inside. Of
+the 43 doors in the owner's own tile:
+
+- **The house's rooms** came out through 15 or more of them. A door stands 25 cm back in its wall and
+  the rooms run to 3-8 cm from the wall's face, so a floor's edge, a skirting or a sideboard stood in
+  front of the door. The rooms are now cut to 3 cm behind the door (`clearOfGarages`, called by
+  `clearRoomsOfGarages`, module 26, and by the Unreal export once the furniture's models are in).
+- **What hangs beside the front door** (letter boxes, meters, downspouts) was laid out as if there
+  were no garage. It now goes to the side with wall, or nowhere.
+- **Shop fronts** stood across 4. A garage that a drawn shop front crosses is not drawn; its dropped
+  kerb stays.
+- **The little signs** were at the same depth as the door's raised panels. They are 1 cm in front.
+- **From inside** the door was a sheet drawn from the street only, with its raised panels hanging in
+  the air. It is one door now, the same picture on both sides, with panels proud of both.
+- **A door with no opening** is not drawn. Where two garages meet at one corner (1901 Chestnut) only
+  one can have its room, and the other's door hung 25 cm behind the solid wall: nothing from the
+  street, a second skin over the wall from inside.
+- **Two metres before every door** are kept clear of trees, bushes and fences (`onGarageApron`). The
+  rule only knew the way from a dropped kerb: a conifer grew through a door on Jefferson Street.
+
 ## Tests
 
 - `tests/garage_openings.test.mjs`:
+  - a garage that gets no opening has no door either;
   - the door is in its wall's plane, square to it;
   - the opening is cut right through, and only the opening;
   - the garage behind is inside the building, facing in;
   - a bay never reaches the far wall or another garage's opening;
-  - the page draws every garage from this frame.
+  - the page draws every garage from this frame;
+  - a house's rooms stay behind the door, and nothing else of them is cut;
+  - a garage goes where a shop front crosses it.
+- `tests/house_detail.test.mjs`: nothing is hung across a garage's door, in sixty styles of house.
 - `tests/wooden_doors.test.mjs`:
   - a door is seated in its shell's opening, its leaf behind the wall's face and its casing no
     further out than a window's;

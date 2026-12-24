@@ -147,7 +147,7 @@ test("every cladding has its few patterns, and the choice is the wall picture's 
   assert.equal(SHADER.patternFor({ name: "metal" }, 2), null);
   assert.ok(SHADER.coursed("brick-common") && !SHADER.coursed("stucco-sand"));
   // Every scanned wall is some cladding's; the worked-out patterns that are laid exist.
-  const used = new Set(Object.values(SHADER.classes).flatMap(([list]) => list).concat(["lap-narrow", "shingle", "ph-siding-lap", "ph-siding-planks"]));
+  const used = new Set(Object.values(SHADER.classes).flatMap(([list]) => list).concat(["ph-roof-clay", "ph-roof-slate", "lap-narrow", "shingle", "ph-siding-lap", "ph-siding-planks"]));
   for (const id of Object.keys(SHADER.photos)) assert.ok(used.has(id), `${id} is laid on something`);
   for (const id of used) assert.ok(PATTERNS[id] || SHADER.photos[id], id);
 });
@@ -165,7 +165,7 @@ test("the scanned walls are Poly Haven's, where the page reads them, with the nu
     assert.ok(row.depth_m >= 0.003 && row.depth_m <= 0.04 && row.tile_m[0] >= 1);
     // A painted or rendered wall's picture is grey (its colour is the building's); brick and stone keep theirs.
     const [r, g, b] = row.mean;
-    if (row.for.includes("brick") || row.for.includes("stone")) assert.ok(r - b > 0.02, id); else assert.ok(Math.max(r, g, b) - Math.min(r, g, b) < 0.01, id);
+    if (row.for.includes("brick") || row.for.includes("stone") || row.for.includes("hero:rooftile")) assert.ok(r - b > 0.02, id); else assert.ok(Math.max(r, g, b) - Math.min(r, g, b) < 0.01, id);
     for (const file of [`${id}-nh.jpg`, `${id}-color.jpg`]) {
       const bytes = fs.readFileSync(path.join(ROOT, "docs/textures/relief", file));
       assert.ok(bytes[0] === 0xff && bytes[1] === 0xd8 && bytes.length > 50_000 && bytes.length < 1_200_000, `${file}: ${bytes.length}`);

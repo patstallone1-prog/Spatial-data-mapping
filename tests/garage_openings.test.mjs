@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { GARAGE, garageFrame, onFrame, bayDepth, outsideOpening, inWallPlane, garageBay, quadNormal, inRing, separateBays, bayOutline } from "../docs/garage-openings.mjs";
+import { existsSync, readFileSync } from "node:fs";
+import { GARAGE, garageFrame, onFrame, bayDepth, outsideOpening, inWallPlane, garageBay, quadNormal, inRing, separateBays, bayOutline, clearOfGarages, behindFront, DOOR_CLEAR_M } from "../docs/garage-openings.mjs";
+
+//: The tests that need three run where the exporter is installed (tools/unreal, npm install); CI has not got it.
+const skip = !existsSync(new URL("../tools/unreal/node_modules/three", import.meta.url));
 
 // A house 8 m wide (x) and 10 m deep (y, plan north), its street wall along y = 0 facing south.
 const ring = [[0, 0], [8, 0], [8, 10], [0, 10]];
@@ -98,4 +101,85 @@ test("the page draws every garage door from this frame, in the wall, and cuts it
   assert.ok(shell.includes('kind: "garage"') && shell.includes("garageCutsOnEdge("));
   // An open door shows the garage itself: its merged copy is folded away, no dark plane painted on.
   assert.ok(opens.includes("setBatchedHomeVisible(`garage:${") && !opens.includes("PlaneGeometry(door.w * 0.97"));
+});
+
+test("a house's rooms stay behind its garage door: what stood in the recess is cut away, and nothing else", { skip }, async () => {
+  const THREE = await import(new URL("../tools/unreal/node_modules/three/build/three.module.js", import.meta.url));
+  const f = garageFrame(record); f.base = 0.2;
+  const area = (g, keep = () => true) => {
+    const p = g.getAttribute("position"), at = (k) => new THREE.Vector3().fromBufferAttribute(p, g.index ? g.index.getX(k) : k), n = g.index ? g.index.count : p.count;
+    let s = 0;
+    for (let k = 0; k < n; k += 3) { const t = new THREE.Triangle(at(k), at(k + 1), at(k + 2)); if (keep(t.getMidpoint(new THREE.Vector3()))) s += t.getArea(); }
+    return s;
+  };
+  // (The street is south: page +z. The rooms lie at -z, and ran to 3 cm from the wall's face.)
+  const deep = GARAGE.recess_m + DOOR_CLEAR_M;
+  const floor = new THREE.PlaneGeometry(8, 5).rotateX(-Math.PI / 2).translate(4, 0.6, -0.03 - 2.5);
+  const cut = clearOfGarages(THREE, floor, new THREE.Matrix4().elements, [f]);
+  assert.ok(cut);
+  assert.ok(Math.abs(area(cut) - (40 - f.width * (deep - 0.03))) < 1e-4, `floor left ${area(cut)}`);
+  assert.equal(area(cut, (m) => m.x > f.u0 && m.x < f.u1 && m.z > -deep), 0);
+  assert.equal(cut.getAttribute("uv").count, cut.getAttribute("position").count);
+  // Where the new corners fall, the picture is where it was: u runs along x, 8 m of it.
+  const p = cut.getAttribute("position"), uv = cut.getAttribute("uv");
+  for (let i = 0; i < p.count; i += 1) assert.ok(Math.abs(uv.getX(i) - p.getX(i) / 8) < 1e-5);
+  // A sideboard against that wall, set down by its own place: its back 25 cm goes, no more.
+  const box = new THREE.BoxGeometry(1.2, 0.8, 0.5), at = new THREE.Matrix4().makeTranslation(f.cx, 1, -0.05 - 0.25);
+  const left = clearOfGarages(THREE, box, at.elements, [f]).applyMatrix4(at); left.computeBoundingBox();
+  assert.ok(Math.abs(left.boundingBox.max.z + deep) < 1e-5 && Math.abs(left.boundingBox.min.z + 0.55) < 1e-5);
+  assert.deepEqual(clearOfGarages(THREE, box, at.elements, [f]).groups.map((g) => g.materialIndex), [0, 1, 2, 3, 5]);
+  // Clear of the door, over its head or beside it: left alone.
+  for (const [x, y, z] of [[f.cx, 1, -2], [f.cx, 4, -0.3], [f.u1 + 1, 1, -0.3]]) assert.equal(clearOfGarages(THREE, box, new THREE.Matrix4().makeTranslation(x, y, z).elements, [f]), null);
+});
+
+test("a garage goes where a shop front stands across it, and stays beside one", () => {
+  const f = garageFrame(record);
+  assert.ok(behindFront(f, [0, 0], [f.u0 + 0.5, 0]));
+  assert.ok(!behindFront(f, [f.u1 + 0.05, 0], [8, 0]));
+  assert.ok(!behindFront(f, [0, 10], [8, 10]));
+});
+
+test("a garage door is one door from both sides, its panels proud of both, its sign clear of them", () => {
+  const page = (n) => readFileSync(new URL(`../src/smc/renderer/page/module/${n}`, import.meta.url), "utf8");
+  assert.match(page("09-where-openstreetmap-says-there-is.js"), /MeshStandardMaterial\(\{ map, color: 0xffffff, roughness: 0.78, metalness: 0.0, side: THREE.DoubleSide/);
+  assert.match(page("31-garage-doors-that-open.js"), /side: THREE.DoubleSide/);
+  assert.match(page("25-one-physical-visual-shell-shared.js"), /\* g\.h, 0, \(u1 - u0\) \* g\.w, \(v1 - v0\) \* g\.h, 0\.024, mat/);
+  assert.match(page("25c-front-planters-and-garage-signs.js"), /-GARAGE_RECESS_M \+ 0\.022/);
+});
+
+test("a garage that gets no opening has no door either: two at one corner, only one has its garage", { skip }, async () => {
+  const THREE = await import(new URL("../tools/unreal/node_modules/three/build/three.module.js", import.meta.url));
+  const G = await import(new URL("../docs/garage-openings.mjs", import.meta.url));
+  const source = readFileSync(new URL("../src/smc/renderer/page/module/12-what-a-roof-is-made.js", import.meta.url), "utf8");
+  const from = source.indexOf("const garageCutStats = "), to = source.indexOf("//: The garage behind an opening:");
+  const make = new Function("THREE", "GARAGE_OPENINGS", "xy", "garageFrameFor", "window", `${source.slice(from, to)}; return cutGarageOpenings;`);
+  // A narrow corner house, 3.4 m by 8 m: a door on its short front and one on its side, at the corner.
+  const ring = [[0, 0], [3.4, 0], [3.4, 8], [0, 8]];
+  const front = { a: ring[0], b: ring[1], t: 0.5, w: 2.4, n: 180 }, side = { a: ring[1], b: ring[2], t: 0.2, w: 2.4, n: 90 };
+  const frameFor = (g) => { if (!g._frame) { g._frame = G.garageFrame(g); g._frame.base = 0; } return g._frame; };
+  const cut = make(THREE, G, (x, y) => [x, y], frameFor, {});
+  const walls = () => {
+    const shape = new THREE.Shape(ring.map(([x, y]) => new THREE.Vector2(x, y)));
+    return new THREE.ExtrudeGeometry(shape, { depth: 9, bevelEnabled: false }).rotateX(-Math.PI / 2);
+  };
+  const corner = { points: ring, garages: [front, side] };
+  const got = cut(walls(), corner);
+  assert.equal(got.frames.length, 1);
+  assert.deepEqual(corner.garages.map((g) => g._frame), got.frames, "the doors left are the ones with an opening");
+  // Too shallow a house for a garage: no opening, and no door on its solid wall.
+  const thin = { points: ring.map(([x, y]) => [x, y / 8]), garages: [{ ...front, _frame: undefined }] };
+  assert.equal(cut(walls(), thin), null);
+  assert.deepEqual(thin.garages, []);
+});
+
+test("nothing is planted or fenced in the two metres before a garage door, cut in the kerb or not", async () => {
+  const G = await import(new URL("../docs/garage-openings.mjs", import.meta.url));
+  const source = readFileSync(new URL("../src/smc/renderer/page/module/13-photographed-facades.js", import.meta.url), "utf8");
+  const from = source.indexOf("const GARAGE_APRON_M = "), to = source.indexOf("//: Beyond a driveway's side");
+  const run = new Function("garageFrameFor", "DRIVEWAY_ZONES", "pointInRing", `${source.slice(from, to)}; return { noteGarageAprons, inDriveway };`);
+  const { noteGarageAprons, inDriveway } = run((g) => G.garageFrame(g), [], () => false);
+  // A house by a cell's corner, its door 2.4 m wide at x 8, facing south (page +z).
+  noteGarageAprons([{ kind: "building", garages: [{ a: [4, 0], b: [12, 0], t: 0.5, w: 2.4, n: 180 }] }]);
+  for (const [x, z] of [[8, 0.1], [6.7, 1], [9.3, 1.9]]) assert.ok(inDriveway(x, z), `${x},${z}`);
+  for (const [x, z] of [[8, 2.4], [6.3, 1], [8, -1]]) assert.ok(!inDriveway(x, z), `${x},${z}`);
 });

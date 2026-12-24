@@ -61,7 +61,7 @@ export function createPolice(api) {
   const crimes = [];          // offences waiting on a witness: {id, offence, kind, x, z, t0, victim, plate, considered, callers}
   const units = new Map();    // cars sent: id -> unit
   const hidden = new Set();   // the city's own patrol cars taken off their round while they answer
-  let arrest = null, siren = null, cuffs = null, pose = null;
+  let arrest = null, cuffs = null, pose = null;
   const busy = () => new Set([...units.values()].map((u) => u.fromId));
   //: How long (ms) a caller points you out once their call is through.
   const POINT_MS = 2600;
@@ -222,7 +222,20 @@ export function createPolice(api) {
     const you = focus();
     u.phase = "pursuit"; u.P = { t: 0, plate_s: 0, far_s: 0, still_s: 0, plate: u.plateRead }; u.siren = true;
     u.trail = { pts: [[u.x, u.z], [you.x, you.z]], s: [0, Math.hypot(you.x - u.x, you.z - u.z)] };
-    u.d = 0; u.route = null;
+    if (car.active) { u.d = 0; u.route = null; }   // (on foot it drives on by the way it is on)
+  }
+  //: A way to you taken up from where the car already is. A way starts at the corner nearest it, so
+  //: taken up from its start every 2.5 s the car went back to that corner each time, and on a long
+  //: block never came: you stood there and it "lost" you. One that does not pass by the car waits
+  //: till the car is at the end of the way it is on.
+  const JOIN = { step_m: 4, near_m: 12 };
+  function reroute(u, you, ended) {
+    const next = routeBetween(u, you);
+    if (!u.route) { u.route = next; u.d = 0; return; }
+    if (!next) return;
+    let at = 0, gap = Infinity;
+    for (let d = 0; d <= next.length; d += JOIN.step_m) { const g = dist(alongRoute(next, d, lane), u); if (g < gap) { gap = g; at = d; } }
+    if (gap <= JOIN.near_m || ended) { u.route = next; u.d = gap <= JOIN.near_m ? at : 0; }
   }
   function addTrail(u, p) {
     const T = u.trail, last = T.pts[T.pts.length - 1], step = Math.hypot(p.x - last[0], p.z - last[1]);
@@ -267,7 +280,10 @@ export function createPolice(api) {
         if (dist(u, you) < 120) notify("The patrol car has pulled up where it happened.");
       }
     } else if (u.phase === "search") {
-      if (dist(u, you) < D.sees_m) { beginPursuit(u); return; }
+      // (Still where it happened, you are pointed out: the car stops at a corner, and on a long block
+      // you were out of its sight there, stood in the middle of the street.)
+      const there = u.crime && dist(u, you) < D.search_m && dist(you, u.crime) < D.sees_m / 2;
+      if (dist(u, you) < D.sees_m || there) { beginPursuit(u); return; }
       if (u.t > D.search_s) lost(u);
     } else if (u.phase === "pursuit") pursue(u, dt);
     else if (u.phase === "stop") stopped(u, dt);
@@ -280,7 +296,8 @@ export function createPolice(api) {
     if (!driving && !u.officer) {
       // You on foot: the car by the streets to the nearest of them to you, then the officer out.
       u.reroute = (u.reroute || 0) - dt;
-      if (u.reroute <= 0 || !u.route) { u.reroute = 2.5; u.route = routeBetween(u, you); u.d = 0; }
+      const ended = Boolean(u.route) && u.route.length - u.d < 6;
+      if (u.reroute <= 0 || !u.route || ended) { u.reroute = 2.5; reroute(u, you, ended); }
       const left = u.route ? u.route.length - u.d : 0;
       if (u.route && left > 1) {
         u.v += Math.max(-9 * dt, Math.min(5 * dt, Math.min(sirenSpeed(R, speedLimitAt(u.x, u.z)), left / 1.4) - u.v));
@@ -721,48 +738,6 @@ export function createPolice(api) {
       if (n >= 12) break;
     }
     for (let i = n; i < bars.length; i += 1) bars[i].visible = false;
-    sirenSound(list);
-  }
-  //: The siren's sound, made once: silent until a siren is near. Made in the frame a siren first
-  //: came near, the audio context alone held that frame 150 ms (2026-12-01); it is made at a
-  //: quiet moment after the first key or click instead (a page may not play sound before one).
-  function sirenReady() {
-    if (siren) return true;
-    const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
-    if (!AC) return false;
-    const ac = new AC();
-    const osc = ac.createOscillator(), osc2 = ac.createOscillator(), gain = ac.createGain(), mix = ac.createGain();
-    osc.type = "sawtooth"; osc2.type = "square"; mix.gain.value = 0.5; gain.gain.value = 0;
-    osc.connect(mix); osc2.connect(mix); mix.connect(gain); gain.connect(ac.destination);
-    osc.start(); osc2.start();
-    siren = { ac, osc, osc2, gain };
-    return true;
-  }
-  if (globalThis.addEventListener) {
-    const early = () => {
-      globalThis.removeEventListener("keydown", early, true); globalThis.removeEventListener("pointerdown", early, true);
-      // (No deadline: forced at 3 s it landed mid-run, 110 ms in a headless page. Never idle, the
-      // first siren near makes it, as before.)
-      (globalThis.requestIdleCallback || ((f) => setTimeout(f, 200)))(() => { try { sirenReady(); } catch { /* no sound here */ } });
-    };
-    globalThis.addEventListener("keydown", early, true); globalThis.addEventListener("pointerdown", early, true);
-  }
-  // The siren: a wail (the pitch swept up and down over four seconds) while coming, the faster
-  // yelp in a chase, loudest near (WebAudio; silent until the page may play sound).
-  function sirenSound(list) {
-    const you = focus();
-    let near = null, nd = Infinity;
-    for (const v of list) if (v.siren) { const d = Math.hypot(v.x - you.x, v.z - you.z); if (d < nd) { nd = d; near = v; } }
-    if (!near || nd > 600) { if (siren) siren.gain.gain.value = 0; return; }
-    try {
-      if (!sirenReady()) return;
-      if (siren.ac.state === "suspended") siren.ac.resume().catch(() => {});
-      const t = siren.ac.currentTime, chase = units.get(near.id)?.phase === "pursuit";
-      const k = chase ? 0.5 + 0.5 * Math.sin(t * Math.PI * 2 / 0.36) : 0.5 + 0.5 * Math.sin(t * Math.PI * 2 / 4);
-      const f = 640 + 820 * k;
-      siren.osc.frequency.setTargetAtTime(f, t, 0.02); siren.osc2.frequency.setTargetAtTime(f * 1.003, t, 0.02);
-      siren.gain.gain.setTargetAtTime(Math.min(0.12, 0.12 / (1 + nd / 30)), t, 0.1);
-    } catch { /* no sound here */ }
   }
   // The cuffs: two steel rings and their chain, between your wrists, while you wear them.
   function cuffsOn(on) {

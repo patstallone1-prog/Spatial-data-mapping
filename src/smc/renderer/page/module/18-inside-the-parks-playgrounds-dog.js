@@ -1062,6 +1062,10 @@ const groundReady = (async () => {
         }
     }
     grassSampleAt=(x,z)=>{
+        // (A landmark's own lawn, module 25d.)
+        const heroY=typeof heroLawnAt==="function"?heroLawnAt(x,z):null;
+        if(heroY!==null)return {y:heroY+.002,park:false,cover:grassLibrary.SWARD.lawn.cover,len:grassLibrary.SWARD.lawn.len};
+        if(typeof onHeroDeck==="function"&&onHeroDeck(x,z))return null;
         if(excludeGrassAt(x,z)||insideCarriageway(x,z,.15)||parkPavementAt(x,z)||buildingAt(x,z)||mappedWaterAt(x,z))return null;
         // Nor on a mapped path drawn over the lawn (the streets layer draws it, not the park's mask).
         if(typeof pathTreadAt==="function"&&pathTreadAt(x,z,.04))return null;
@@ -1073,10 +1077,13 @@ const groundReady = (async () => {
           .some(([a,b])=>distanceToSegmentSquared(x,z,...a,...b)<.5**2))return null;
         const row=(grid.get(`${Math.floor(x/16)}:${Math.floor(z/16)}`)||[]).find(r=>pointInRing(x,z,r.local));
         if(!row)return null;
-        const y=grassSurfaceAt?.(x,z);return y===null||y===undefined?null:{y:y+.002,park:row.park};
+        const y=grassSurfaceAt?.(x,z);if(y===null||y===undefined)return null;
+        // (Under a wood it is thin, among the leaves and the plants of its floor: docs/159.)
+        const sward=grassWoods?.(x,z)?grassLibrary.SWARD.forest:grassLibrary.SWARD.lawn;
+        return {y:y+.002,park:row.park,cover:sward.cover,len:sward.len};
       };
     if(!HEADSET)grassStrands=grassLibrary.createGrassStrands(THREE,{parent:groups.ground,motion:foliageMotion,
-      onMesh:mesh=>{if(BUILD_WINDOW)applyBoxClip(mesh,detailClipBox);},sample:grassSampleAt});
+      onMesh:mesh=>{if(BUILD_WINDOW)applyBoxClip(mesh,detailClipBox);},sample:grassSampleAt,fullness:PHONE_GRASS});
   }
   const parkVariants = GRASS_VARIANTS;
   for (let variant = 0; variant < parkVariants; variant += 1) {
@@ -1208,6 +1215,8 @@ const groundReady = (async () => {
   // property lines -- schools, yards, the parks' surveyed ones, the closed car parks -- with their
   // ways in, then the ground's mapped and inferred fences where neither already stands. The courts
   // and the park areas' own fences come later, and carry on from whatever is there.
+  // (Every garage door is hung by now: nothing is planted or fenced right before one.)
+  noteGarageAprons(DATA.ways);
   window.kerbsideFenceGates = noteParkAreaGates(PARK_EVIDENCE?.areas || []);
   window.kerbsidePropertyFences = await buildPropertyFences().catch((error) => { console.warn("kerbside: property fences", error); return null; });
   await runStepsSliced(buildFencesSteps(ground));
@@ -1680,7 +1689,7 @@ const groundReady = (async () => {
   registerWalkCover(groups.ground);
   if(grassStrands&&grassLibrary){const meshes=[];
     groups.ground.traverse(o=>{if(o.isMesh&&["yard","park"].includes(o.userData.surface))meshes.push(o);});
-    grassSurfaceAt=grassLibrary.triangleGroundSampler(meshes);grassStrands?.invalidate();
+    grassSurfaceAt=grassLibrary.triangleGroundSampler(meshes);grassWoods=grassLibrary.woodsFrom(treeNearSpec);grassStrands?.invalidate();
     window.kerbsideUnderstorey=understoreyReady?.();}
   installTunnelVoidCuts(groups.ground,true);
   window.kerbsideReady = Object.assign(window.kerbsideReady || {}, { ground: true });

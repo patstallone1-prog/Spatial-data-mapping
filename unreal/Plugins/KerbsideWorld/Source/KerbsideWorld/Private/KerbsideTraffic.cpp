@@ -1,9 +1,11 @@
 #include "KerbsideTraffic.h"
 
 #include "ChaosVehicleMovementComponent.h"
+#include "KerbsideWorldActors.h"
 #include "Components/MeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -318,7 +320,11 @@ bool AKerbsideTraffic::ExitCar(APlayerController* Player)
         Move->SetHandbrakeInput(true);
     }
     // Out of the driver's door: the left, in San Francisco.
-    Who->TeleportTo(Car->GetActorLocation() - Car->GetActorRightVector() * 220.f + FVector(0, 0, 100), FRotator(0, Car->GetActorRotation().Yaw, 0));
+    // (By the other door where that side is past the end of the map.)
+    const TActorIterator<AKerbsideWorldEdge> Edge(GetWorld());
+    const FVector Left = -Car->GetActorRightVector() * 220.f;
+    const bool bOther = Edge && Edge->Tiles.Num() && !Edge->Holds(FVector2D(Car->GetActorLocation() + Left * 1.3f));
+    Who->TeleportTo(Car->GetActorLocation() + (bOther ? -Left : Left) + FVector(0, 0, 100), FRotator(0, Car->GetActorRotation().Yaw, 0));
     Who->SetActorHiddenInGame(false);
     Who->SetActorEnableCollision(true);
     Who->SetActorTickEnabled(true);
@@ -328,12 +334,41 @@ bool AKerbsideTraffic::ExitCar(APlayerController* Player)
     return true;
 }
 
+bool AKerbsideTraffic::StopAtEdge(APlayerController* Player, AWheeledVehiclePawn* Car, UChaosVehicleMovementComponent* Move)
+{
+    const TActorIterator<AKerbsideWorldEdge> Edge(GetWorld());
+    if (!Edge || !Edge->Tiles.Num()) return false;
+    // The way it is going, or, stood still, the way the pedal would take it.
+    const FVector2D At(Car->GetActorLocation()), Nose(Car->GetActorForwardVector()), Going(Car->GetVelocity());
+    const float Speed = Going.Size();
+    const bool bBack = Player->IsInputKeyDown(EKeys::S) || Player->IsInputKeyDown(EKeys::Down);
+    const FVector2D Way = Speed > 60.f ? Going.GetSafeNormal() : bBack ? -Nose : Nose;
+    if (Edge->Holds(At + Way * AKerbsideWorldEdge::StoppingCm(Speed))) return false;
+    // (Parked facing it: got into again, it may stand there till a pedal is pressed, and back away.)
+    const bool bPedal = bBack || Player->IsInputKeyDown(EKeys::W) || Player->IsInputKeyDown(EKeys::Up);
+    if (Speed < 60.f && !bPedal && !bStoppingAtEdge) return false;
+    bStoppingAtEdge = true;
+    Move->SetThrottleInput(0.f);
+    Move->SetSteeringInput(0.f);
+    Move->SetHandbrakeInput(true);
+    // (The brake held at a stop is reverse: only while it is still rolling forward.)
+    Move->SetBrakeInput(Move->GetForwardSpeed() > 100.f ? 1.f : 0.f);
+    if (Speed > 60.f) return true;
+    bStoppingAtEdge = false;
+    Edge->Say();
+    ExitCar(Player);
+    return true;
+}
+
 void AKerbsideTraffic::DriveByKeys(APlayerController* Player)
 {
     AWheeledVehiclePawn* Car = Driven.Get();
     if (GFrameCounter != EnteredFrame && Player->WasInputKeyJustPressed(EKeys::Enter)) { ExitCar(Player); return; }
     UChaosVehicleMovementComponent* Move = Car ? Car->GetVehicleMovementComponent() : nullptr;
     if (!Move) return;
+    // The end of the map: it is stopped short of it and you are out (docs/161).
+    if (StopAtEdge(Player, Car, Move)) return;
+    bStoppingAtEdge = false;
     const auto Down = [Player](const FKey& A, const FKey& B) { return Player->IsInputKeyDown(A) || Player->IsInputKeyDown(B) ? 1.f : 0.f; };
     // (Brake held at a stop is reverse: Chaos's bReverseAsBrake.)
     Move->SetThrottleInput(Down(EKeys::W, EKeys::Up));

@@ -1,5 +1,7 @@
 # Build Order — Concept to Production
 
+> **Status, 2026-12-23:** SUPERSEDED as an order of work: it plans the street-capture product, not the city game.
+
 Compiled 2026-08-20. Target is production software, not a prototype: every stage ships with
 tests, migrations, observability, and a defined failure mode.
 

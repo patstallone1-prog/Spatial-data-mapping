@@ -26,12 +26,15 @@ The sidecar listens on `127.0.0.1:8791`:
 - The snapshot holds:
   - `clock`: the game's label, hour, day and night.
   - `people`: up to 300, nearest first. Each has an id, position, yaw, speed, `kind` (walk / stand / sit / down), activity and `look` (seed, sex, age, height).
-  - `vehicles`: up to 150. Moving ones come first, then parked ones. Each has an id, position, yaw, speed, `kind`, `model` (a key of `live_models.json`), `paint`, plate, `lights` (head, brake, signal, reverse), and for buses the route and stop.
+  - `vehicles`: up to 200. Moving ones come first, then parked ones. Each has an id, position, yaw, speed, `kind`, `model` (a key of `live_models.json`), `paint`, plate, `lights` (head, brake, signal, reverse), and for buses the route and stop.
+  - `people` also have `turn` (degrees a second) when they turn where they stand, so Unreal plays the step.
+  - `lights`: each junction's traffic lights within 260 m, as the colour they show to 16 bearings (`r`, `a`, `g`).
+  - `home`: the spot outside the player's front door, facing the street.
   - `economy`: the player's wallet and the shops of the city's record within 40 m.
   - `warming`: true until the first pass is done.
 - `GET /health`: answers at once, even while the district loads.
 - `POST /command`:
-  - `{op: "player", ue: {x, y, z, yaw, speed}, driving}` tells the sidecar where the player is. The plugin sends it every 0.5 s. The scan, the housing ring and the drivers all use it. Cars within 240 m brake for the player, or for the player's car, as they do in the page.
+  - `{op: "player", ue: {x, y, z, yaw, speed}, driving}` tells the sidecar where the player is. The plugin sends it ten times a second; between two of them the sidecar carries the player on at their own pace. The scan, the housing ring and the drivers all use it. Cars within 240 m brake for the player, or for the player's car, as they do in the page.
   - `{command, args}` is a player command, answered the way the city server answers one.
   - `{op: "wallet"}` and `{op: "shops"}` are read-only.
 
@@ -41,9 +44,10 @@ The sidecar runs beside Unreal on a 16 GB Mac, so `sim.mjs SIDECAR_DENSITY` chan
 
 - **Residents scanned:** each pass looks only at residents whose home or work is within reach + 350 m. The page does this only above 30,000 followed people.
 - **Through traffic:** there are 6,000 visitors instead of 15,000, and 0.75 of their trips are driven in sight instead of 0.3. That keeps the same through traffic on the street (15,000 × 0.3 = 6,000 × 0.75), with a third as many visitor days to plan.
+- **People far off are records.** Someone beyond 220 m is looked at every 3 s, each in their own turn, and is a line in the sidecar's memory only. From there in they are followed every step, and Unreal gives a body to the 140 nearest within 150 m (a shadow within 45 m). Cars have bodies to 280 m (`sim.mjs LIMITS`, `KerbsideLiveCity.h`).
 - **Plans:** `plans_max` is 32,000, which is above the roughly 24,000 people a pass looks at. The previous game day's plans are dropped when the day turns.
 
-The drawn kerbs, stalls and lanes come from a file saved out of the page (`server/live/ground`, docs/147). These parts of the page are not run here: the page's doors, the crash scenes, the police, the walk rails and the close lock. These are things the page adds when it draws; without them the sim behaves as the page does before they load.
+The drawn kerbs, stalls and lanes come from a file saved out of the page (`server/live/ground`, docs/147). People within 82 m of the player walk on the page's own rails (`walkers.mjs`, `docs/city/walk-rails.mjs`): they step round you, wait behind you, and wait at the kerb for the light or a gap. These parts of the page are not run here: the page's doors, the crash scenes, the police and the close lock. These are things the page adds when it draws; without them the sim behaves as the page does before they load.
 
 Measured on this Mac, City mode's whole area, at about 10 steps a second:
 
@@ -61,7 +65,7 @@ Measured on this Mac, City mode's whole area, at about 10 steps a second:
 
 1. Build the plugin. It now also depends on the engine's `HTTP` module (public) and `Json` module (private).
 2. Run `live_city_setup.py` in the editor. It imports the models and writes the settings.
-3. Place the actor. `setup_world.py` should call `live_city_setup.place_live_city(world_now, import_yaw=yaw)` after `cars_setup.place`.
+3. Place the actor. `setup_world.py` calls `live_city_setup.place_live_city(world_now, import_yaw=yaw, signals=...)`.
 
 At play, `AKerbsideLiveCity` does the following:
 
@@ -73,7 +77,10 @@ At play, `AKerbsideLiveCity` does the following:
 - **People:** pooled characters wearing the player roster's meshes (`characters_setup.py`), with the walker's animation Blueprint.
   - A movement component that simulates nothing gives the animation its velocity and acceleration.
   - Each is scaled to the person's height.
-- **Movement:** everyone is eased from snapshot to snapshot over the measured interval.
+- **Movement:** everyone is drawn between two snapshots by the sidecar's own clock, about a sixth of a second behind it. Eased over the time between answers, they surged and stopped.
+- **You in the way:** a person is kept 60 cm clear of you, and a car is held where its next place is yours. Only what is within 15 m is solid.
+- **Ground:** only what was imported to be walked on counts (`kerbside.traversal:walk_on`); roofs, awnings and cars are looked through. People stand on the higher of their toe and heel, cars pitch and roll with the street, and whoever has no ground under them yet is not drawn.
+- **Traffic lights:** each lens the page draws gets a lit face in the colour the traffic is obeying.
 - **HUD properties:**
   - `ClockLabel`, `GameHour`, `bNight`
   - `WalletCents`, `OwedCents`, `Job`
@@ -82,7 +89,9 @@ At play, `AKerbsideLiveCity` does the following:
 
 ## Not yet
 
-- The C++ has not been compiled or run.
-- The importer's handling of multi-part GLBs and of the vertex-colour material is unverified in the editor.
-- No wheels turn and no light components are lit; the lights are only data for a material to read.
-- People's clothes are the roster's, not the page's wardrobe. The page's MakeHuman crowd is in the asset store, on its own skeleton.
+What the page has and Unreal does not:
+
+- The map, the phone and the tasks. (Homes and shops can be entered since 2026-12-23: docs/147.)
+- Crashes, injuries, police and arrests.
+- Turning wheels, drivers in the cars, the words on a bus's sign, taxi signs, plates.
+- People's gestures and their work clothes; dogs; sound.

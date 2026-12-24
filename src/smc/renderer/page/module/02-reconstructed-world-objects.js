@@ -1613,8 +1613,15 @@ if (kbRdFine > 0.0 || kbRdMid > 0.0) {
     if (kbRdGate > 0.0) {
       float kbRdV = kbRdN(kbRdP * 0.9) + 0.5 * kbRdN(kbRdP * 2.3 + 11.7) + 0.07 * kbRdN(kbRdP * 15.0);
       float kbRdSlope = length(vec2(dFdx(kbRdV), dFdy(kbRdV))) / kbRdPx;
-      float kbRdOff = abs(kbRdV - 0.78) / max(kbRdSlope, 0.05);
+      // (Which height of the noise the line follows changes along a street, so its routes do.)
+      float kbRdOff = abs(kbRdV - 0.62 - 0.32 * kbRdN(kbRdP * 0.07 + 21.0)) / max(kbRdSlope, 0.05);
       float kbRdCrack = (1.0 - smoothstep(0.0015, 0.003 + kbRdPx, kbRdOff)) * min(1.0, 0.006 / (kbRdPx + 0.002));
+      // The worst of a patch is broken into plates a hand to a foot across (alligator cracking).
+      float kbRdNet = kbRdGate * smoothstep(0.6, 0.76, kbRdN(kbRdP * 0.23 + 40.3));
+      if (kbRdNet > 0.0) {
+        float kbRdPlate = kbRdStones(kbRdP * 5.2 + 0.5 * vec2(kbRdN(kbRdP * 9.0), kbRdN(kbRdP * 9.0 + 6.1))).y / 10.4;
+        kbRdCrack = max(kbRdCrack, kbRdNet * (1.0 - smoothstep(0.0012, 0.003 + kbRdPx, kbRdPlate)) * min(1.0, 0.006 / (kbRdPx + 0.002)));
+      }
       kbRdC *= 1.0 - 0.62 * kbRdCrack * kbRdGate * kbRdMid;
     }
   }
@@ -1754,7 +1761,17 @@ NEAR_SURFACE.walkGrid ||= (() => {
     g.lines.push({ key, realm, c: points, left: edges?.left || null, right: edges?.right || null, street: edges?.street || 0, paved: edges?.paved || null, under: Boolean(edges?.under) });
     g.soon();
   };
-  g.soon = () => { if (!g.timer) g.timer = setTimeout(() => { g.timer = 0; g.build(); }, 400); };
+  // (Each build reads every walk there is. While a city's walks were still being laid it was built
+  // again every 0.4 s, a third of the whole load: it waits now for as long as REST builds take, so
+  // it is never more than a small part of the time, however many walks come and however slow the machine.)
+  const REST = 12;
+  g.soon = () => {
+    if (g.timer) return;
+    g.timer = setTimeout(() => {
+      const from = performance.now();
+      g.timer = 0; g.build(); g.build_ms = performance.now() - from;
+    }, Math.min(8000, Math.max(400, (g.build_ms || 0) * REST)));
+  };
   g.forget = (realm) => {
     const before = g.lines.length;
     g.lines = g.lines.filter((l) => l.realm !== realm);
@@ -1882,18 +1899,22 @@ NEAR_SURFACE.walkGrid ||= (() => {
       const dx = bx - ax, dz = bz - az, ll = dx * dx + dz * dz || 1e-9;
       const ci0 = Math.max(0, Math.floor((Math.min(ax, bx) - x0) / cell) - r), ci1 = Math.min(n - 1, Math.floor((Math.max(ax, bx) - x0) / cell) + r);
       const cj0 = Math.max(0, Math.floor((Math.min(az, bz) - z0) / cell) - r), cj1 = Math.min(n - 1, Math.floor((Math.max(az, bz) - z0) / cell) + r);
+      const RR = R * R, half = f[12], under = f[13];
       for (let cj = cj0; cj <= cj1; cj += 1) for (let ci = ci0; ci <= ci1; ci += 1) {
         const px = x0 + (ci + 0.5) * cell, pz = z0 + (cj + 0.5) * cell;
-        const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / ll));
+        let t = ((px - ax) * dx + (pz - az) * dz) / ll;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const ex = px - ax - dx * t, ez = pz - az - dz * t, dd = ex * ex + ez * ez;
+        if (!(dd <= RR)) continue;
         // (Owned by the walk whose ribbon is nearest -- inside it, nothing -- not whose spine is: the
         // strip by the houses lay nearer another walk's spine and took its squares.)
-        const d0 = Math.hypot(px - ax - dx * t, pz - az - dz * t), d = Math.max(0, d0 - f[12]) + f[13], k = cj * n + ci;
-        if (d0 > R || d >= dist[k]) continue;
+        const d0 = Math.sqrt(dd), d = (d0 > half ? d0 - half : 0) + under, k = cj * n + ci;
+        if (d >= dist[k]) continue;
         dist[k] = d;
         frame[k * 4] = f[4]; frame[k * 4 + 1] = f[5]; frame[k * 4 + 2] = f[6]; frame[k * 4 + 3] = f[7];
         // (A kerb line only near its walk: carried on into a plaza or a corner beyond, it was a lip
         // drawn across the middle of it.)
-        const near = d0 <= f[12] + cell * 0.75;
+        const near = d0 <= half + cell * 0.75;
         kerb[k * 4] = near ? f[8] : 0; kerb[k * 4 + 1] = near ? f[9] : 0; kerb[k * 4 + 2] = near ? f[10] : 0; kerb[k * 4 + 3] = near ? f[11] : 0;
       }
     }
@@ -1921,7 +1942,7 @@ NEAR_SURFACE.walkGrid ||= (() => {
 //:            large spills metres across, a little brown
 //:   moisture the gutter side of the walk and the curb's top darker, pale mineral marks
 //:   wear     (the squares' own: walkSquares.worn) and the joints' dirt either side of them
-//:   cracking a hairline across an old square now and then
+//:   cracking lines a hair to a few millimetres wide, each its own route (concreteCracks)
 //:   aggregate the sand and stone showing, close to
 NEAR_SURFACE.concreteWeather ||= {
   pour: [6, 4], tone: [1.1, 0.8], grey_old: 0.3,
@@ -1929,7 +1950,11 @@ NEAR_SURFACE.concreteWeather ||= {
   spot: { cell_m: 0.42, r_m: [0.012, 0.034], share: [0.08, 0.45], dark: 0.6 },
   speck: { cell_m: 0.17, r_m: [0.004, 0.01], share: [0.1, 0.5], dark: 0.32 },
   gutter: 0.2, gutter_m: 0.5, joint_dirt: 0.2, joint_dirt_m: 0.06,
-  crack: [0.01, 0.17], crack_dark: 0.5, aggregate: 0.1,
+  // Cracks (concreteCracks): how likely a crack crosses one side of a square, sound and worn
+  // concrete; the share of worn squares shattered; half a crack's width; how dark it is, and the
+  // dirt either side of it.
+  crack: { share: [0.012, 0.165], shattered: 0.024, half_m: [0.0008, 0.003], dark: 0.8, stain: 0.22, stain_m: 0.024 },
+  aggregate: 0.1,
   // Square to square (the owner's ask, 2026-12-20): each square a shade of its own either way
   // (``square``), some squares grimier than their neighbours (share above ``grime[0]`` of a hash,
   // by up to ``grime[1]``); concrete a touch warmer than a neutral grey (``warm``).
@@ -1955,10 +1980,85 @@ float kbWxF(vec2 p) { return kbWxN(p) * 0.62 + kbWxN(p * 2.37 + 7.1) * 0.38; }
 // A mark in a cell of a grid: its middle and size the cell's own, its outline not a circle.
 float kbWxSpot(vec2 p, float cell, float r0, float r1, float share, float px) {
   vec2 g = p / cell, i = floor(g), v = (g - i - 0.2 - 0.6 * vec2(kbWxH(i + 3.1), kbWxH(i + 9.7))) * cell;
-  float h = kbWxH(i + 21.3), r = mix(r0, r1, kbWxH(i + 5.9));
-  float d = length(v) * (1.0 + 0.22 * sin(atan(v.y, v.x) * 3.0 + h * 40.0) + 0.1 * sin(atan(v.y, v.x) * 7.0 + h * 90.0));
+  // (Turned by a number of its own: by its share, which every mark drawn has near the top, they were
+  // all one three-cornered shape facing one way.)
+  float h = kbWxH(i + 21.3), r = mix(r0, r1, kbWxH(i + 5.9)), a = atan(v.y, v.x + 1e-6), t = kbWxH(i + 13.7) * 6.283;
+  float d = length(v) * (1.0 + 0.14 * sin(a * 2.0 + t) + 0.1 * sin(a * 3.0 + t * 5.0) + 0.07 * sin(a * 5.0 + t * 9.0));
   return step(1.0 - share, h) * (1.0 - smoothstep(r * 0.55, r + px, d)) * (1.0 - smoothstep(r * 0.6, r * 2.5, px));
 }`;
+//: Cracks in the squares (the owner's ask, 2026-12-23: different spots and routes, not one
+//: pattern). Each SIDE of a square has a number of its own, which the square beyond it reads the
+//: same, saying whether a crack crosses there and where; so a crack runs on from square to square,
+//: stops at a joint, cuts a corner, goes right across, forks, or dies out inside, by which sides it
+//: has. A few worn squares are shattered: every side, and a ring round the middle. The lines bend
+//: by a noise laid in the world's metres. A sound square costs five hashes, and is left there.
+//: Unreal draws the same from its own copy (tools/unreal/ground_setup.py CRACK_HLSL, held to
+//: this one by tests/concrete_cracks.test.mjs), so: no constructor of one number, no matrices.
+//: ``id``: the square, 0 to 1023 each way; ``at``: metres in it; ``ground``: the world's metres;
+//: ``px``: the metres a pixel covers along the square's two ways; ``hurt``: how worn, 0 to 1.
+//: Returns (the crack's share of the pixel, the dirt beside it).
+NEAR_SURFACE.concreteCracks ||= (() => {
+  const C = NEAR_SURFACE.concreteWeather.crack, f = (x) => Number(x).toFixed(4);
+  return `
+float kbCkH(vec2 p) { vec3 q = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float kbCkN(vec2 p) { vec2 i = floor(p), t = p - i; t = t * t * (3.0 - 2.0 * t);
+  return mix(mix(kbCkH(i), kbCkH(i + vec2(1.0, 0.0)), t.x), mix(kbCkH(i + vec2(0.0, 1.0)), kbCkH(i + vec2(1.0, 1.0)), t.x), t.y); }
+vec2 kbCracks(vec2 id, vec2 at, vec2 ground, vec2 px, float slab, float hurt) {
+  vec2 next = mod(id + 1.0, 1024.0);
+  // Its four sides: (x = 0, x = slab, y = 0, y = slab), each side's number the same from both squares.
+  vec2 s0 = id + vec2(0.0, 1031.0), s1 = vec2(next.x, id.y + 1031.0), s2 = id + vec2(1031.0, 0.0), s3 = vec2(id.x + 1031.0, next.y);
+  vec4 h = vec4(kbCkH(s0), kbCkH(s1), kbCkH(s2), kbCkH(s3));
+  vec4 on = step(1.0 - mix(${f(C.share[0])}, ${f(C.share[1])}, hurt), h);
+  float n = dot(on, vec4(1.0, 1.0, 1.0, 1.0)), odd = kbCkH(id + 411.0);
+  float broken = step(1.0 - ${f(C.shattered)} * hurt, odd);
+  if (n + broken < 0.5) return vec2(0.0, 0.0);
+  float way = kbCkH(id + 97.0), dies = 0.0;
+  vec4 rest = h * (1.0 - on);
+  float most = max(max(rest.x, rest.y), max(rest.z, rest.w));
+  if (n < 1.5) {
+    // One side alone: a third die out in the square, the rest go on to another side and end there.
+    if (way < 0.34) dies = 1.0; else on += step(most, rest);
+  } else if (way > 0.6 && most > 0.0) on += 0.5 * step(most, rest);   // a fork, thinning to nothing
+  if (broken > 0.5) { on = vec4(1.0, 1.0, 1.0, 1.0); dies = 0.0; }
+  // Where it crosses each side, and the point inside the lines meet at.
+  vec4 w = (0.1 + 0.8 * vec4(kbCkH(s0 + 71.0), kbCkH(s1 + 71.0), kbCkH(s2 + 71.0), kbCkH(s3 + 71.0))) * slab;
+  vec2 e0 = vec2(0.0, w.x), e1 = vec2(slab, w.y), e2 = vec2(w.z, 0.0), e3 = vec2(w.w, slab);
+  vec2 off = vec2(kbCkH(id + 151.0), kbCkH(id + 233.0)) - 0.5;
+  vec4 full = step(0.75, on);
+  vec2 meet = (e0 * full.x + e1 * full.y + e2 * full.z + e3 * full.w) / max(dot(full, vec4(1.0, 1.0, 1.0, 1.0)), 1.0) + off * 0.3 * slab;
+  if (dies > 0.5) meet = (0.5 + 0.7 * off) * slab;
+  // Bent: a hand's breadth, a finger's, a grain's. (The widest bend eases off by a joint, so both
+  // squares' lines come to it at the same place.)
+  float inside = min(min(at.x, slab - at.x), min(at.y, slab - at.y));
+  vec2 q = at + 0.13 * smoothstep(0.0, 0.16, inside) * (vec2(kbCkN(ground * 4.7), kbCkN(ground * 4.7 + 19.7)) - 0.5)
+    + 0.03 * (vec2(kbCkN(ground * 19.0 + 3.3), kbCkN(ground * 19.0 + 41.9)) - 0.5)
+    + 0.009 * (vec2(kbCkN(ground * 83.0 + 7.1), kbCkN(ground * 83.0 + 57.3)) - 0.5);
+  float half_ = mix(${f(C.half_m[0])}, ${f(C.half_m[1])}, max(kbCkH(id + 307.0), broken)) * (0.45 + 1.1 * kbCkN(ground * 7.0 + 11.0));
+  float mark = 0.0, near = 9.0;
+  for (int k = 0; k < 4; k++) {
+    float have = k == 0 ? on.x : k == 1 ? on.y : k == 2 ? on.z : on.w;
+    if (have < 0.25) continue;
+    vec2 e = k == 0 ? e0 : k == 1 ? e1 : k == 2 ? e2 : e3;
+    // (Carried a little past the side: a bent mark would else stop short of the joint.)
+    vec2 d = meet - e, a = e - 0.12 * d;
+    d *= 1.12;
+    float t = clamp(dot(q - a, d) / max(dot(d, d), 1e-6), 0.0, 1.0), r = length(q - a - d * t);
+    float wide = dies > 0.5 ? 1.0 - smoothstep(0.35, 1.0, t) : have < 0.75 ? smoothstep(0.35, 0.9, t) : 1.0;
+    float across = max((abs(d.y) * px.x + abs(d.x) * px.y) / max(length(d), 1e-4), 1e-5), hw = half_ * wide;
+    // The share of the pixel it takes: never thinner than a pixel, paler instead.
+    mark = max(mark, clamp((max(hw, 0.55 * across) - r) / across + 0.5, 0.0, 1.0) * min(1.0, sqrt((2.0 * hw + 0.0004) / across)) * step(0.02, wide));
+    near = min(near, r + 0.03 * (1.0 - wide));
+  }
+  if (broken > 0.5) {
+    vec2 c = abs(q - meet);
+    float ring = abs(max(max(c.x, c.y), 0.62 * (c.x + c.y)) - slab * (0.12 + 0.34 * kbCkN(ground * 2.9 + 5.0))), across = max(max(px.x, px.y), 1e-5);
+    mark = max(mark, clamp((max(half_, 0.55 * across) - ring) / across + 0.5, 0.0, 1.0) * min(1.0, sqrt(2.0 * half_ / across)) * step(0.45, kbCkN(ground * 5.0 + 23.0)));
+    near = min(near, ring);
+  }
+  float seen = 1.0 - smoothstep(slab / 14.0, slab / 5.0, max(px.x, px.y));
+  return vec2(mark, (1.0 - smoothstep(0.0, ${f(C.stain_m)}, near)) * (0.35 + 0.65 * kbCkN(ground * 13.0 + 29.0))) * seen;
+}`;
+})();
 //: The weather's layers for a scored kind, inside scoredColor's block (its squares, its joints
 //: and its kerb line are there to read).
 NEAR_SURFACE.weatherColor ||= function (mode, slabM = 0.9144) {
@@ -1997,16 +2097,11 @@ NEAR_SURFACE.weatherColor ||= function (mode, slabM = 0.9144) {
   }
   #endif
   float kbWxFeet = ${walk && !median ? `smoothstep(0.7, 1.2, kbSwLipD) * (1.0 - smoothstep(2.6, 3.4, kbSwLipD)) * step(kbSwLipD, 8.0)` : "0.0"};
-  // A hairline crack across an old square now and then: its own line, wandering.
-  float kbWxCrack = 0.0;
-  ${walk && !median ? `{
-    float kbWxCh = kbWxH(kbSwId + 3.7), kbWxC1 = kbWxH(kbSwId + 41.3), kbWxC2 = kbWxH(kbSwId + 77.9);
-    vec2 kbWxQ = kbWxC2 > 0.5 ? kbSwFr : kbSwFr.yx;
-    float kbWxLine = 0.2 + 0.6 * kbWxC1 + (kbWxCh * 7.0 - floor(kbWxCh * 7.0) - 0.5) * 0.7 * (kbWxQ.x - 0.5)
-      + 0.03 * sin(kbWxQ.x * 17.0 + kbWxC1 * 30.0) + 0.012 * sin(kbWxQ.x * 53.0 + kbWxC2 * 50.0);
-    float kbWxCd = abs(kbWxQ.y - kbWxLine) * ${M};
-    kbWxCrack = step(1.0 - mix(${f(X.crack[0])}, ${f(X.crack[1])}, kbWxOld), kbWxCh) * kbSwUp * (1.0 - kbSwLip)
-      * clamp((max(0.0016, kbSwPx * 0.6) - kbWxCd) / kbSwPx + 0.5, 0.0, 1.0) * (1.0 - smoothstep(${M} / 16.0, ${M} / 5.0, kbSwPx));
+  // Its cracks (concreteCracks): more where the pour is old, and in stretches some squares long.
+  vec2 kbWxCrack = vec2(0.0);
+  ${walk && !median ? `if (kbSwUp > 0.5 && kbSwLip < 0.5) {
+    float kbWxHurt = clamp(0.7 * kbWxOld + smoothstep(0.52, 0.82, kbCkN(mod(kbSwId, 1024.0) / 9.0 + 3.0)) * 0.75, 0.0, 1.0);
+    kbWxCrack = kbCracks(mod(kbSwId, 1024.0), kbSwFr * ${M}, kbWxP, kbSwPxG, ${M}, kbWxHurt);
   }` : ""}
   // The sand and stone in it, close to: the stones of the mix (pale ones and dark ones) and the
   // sand between them; each thins to its share of a pixel as a pixel grows.
@@ -2033,14 +2128,14 @@ NEAR_SURFACE.weatherColor ||= function (mode, slabM = 0.9144) {
   vec3 kbWxC = diffuseColor.rgb * ${walk ? `mix(${f(X.tone[0])}, ${f(X.tone[1])}, smoothstep(0.12, 0.95, kbWxAge))` : f(X.lip_tone)};
   kbWxC = mix(kbWxC, vec3(dot(kbWxC, vec3(0.2126, 0.7152, 0.0722))), ${f(X.grey_old)} * kbWxOld);
   kbWxC *= (1.0 - kbWxDirt) * mix(vec3(1.0), ${v3(X.spill_tint)}, kbWxSpill) * (1.0 + ${f(X.pale)} * kbWxPale);
-  kbWxC *= (1.0 - min(kbWxSpots, 0.75)) * (1.0 - ${f(X.crack_dark)} * kbWxCrack) * (1.0 + ${f(X.aggregate)} * kbWxAgg);
+  kbWxC *= (1.0 - min(kbWxSpots, 0.75)) * (1.0 - ${f(X.crack.dark)} * kbWxCrack.x) * (1.0 - ${f(X.crack.stain)} * kbWxCrack.y) * (1.0 + ${f(X.aggregate)} * kbWxAgg);
   kbWxC *= (1.0 + ${f(X.square)} * (kbWxSq - 0.5) * 2.0) * (1.0 + ${f(X.pebble.light)} * kbWxPebL - ${f(X.pebble.dark)} * kbWxPebD + ${f(X.sand)} * kbWxSand) * ${v3(X.warm)};
   kbWxC *= mix(vec3(1.0), ${v3(X.moss_joint.colour)}, min(kbWxMoss, 0.85));
   // Moss in the joints under a tree, a faint green; the walk's worn middle a touch paler.
   kbWxC *= mix(vec3(1.0), ${v3(X.moss)}, ${walk ? "kbSwGroove" : "0.0"} * kbWxTree) * (1.0 + ${f(X.feet_pale)} * kbWxFeet);
   diffuseColor.rgb = kbWxC;
   // Dirt is rougher; gum is smoother; a crack is a shadow.
-  kbSwRough = clamp(kbSwRough + 0.1 * kbWxDirt + 0.04 * kbWxOld - 0.1 * min(kbWxSpots, 1.0) - ${f(X.feet_smooth)} * kbWxFeet + 0.05 * kbWxMoss - 0.06 * kbWxPebL, 0.6, 0.97);
+  kbSwRough = clamp(kbSwRough + 0.1 * kbWxDirt + 0.04 * kbWxOld - 0.1 * min(kbWxSpots, 1.0) - ${f(X.feet_smooth)} * kbWxFeet + 0.05 * kbWxMoss - 0.06 * kbWxPebL + 0.1 * kbWxCrack.x, 0.6, 0.97);
 }`;
 };
 NEAR_SURFACE.scoredColor ||= function (mode, slabs = 4, slabM = 0.9144, edge = false) {
@@ -2239,6 +2334,7 @@ varying vec3 kbNsW; varying vec3 kbNsN;
 uniform sampler2D kbNsMap; uniform sampler2D kbNsRelief; uniform vec4 kbNsTile; uniform vec3 kbNsMean; uniform vec3 kbNsNear;
 ${scored ? "uniform highp sampler2D kbSwGrid; uniform highp sampler2D kbSwKerb; uniform vec4 kbSwGridBox; uniform vec3 kbNsWalkCanvas;" : ""}
 ${scored ? NEAR_SURFACE.weatherPars : ""}
+${scored === "walk" ? NEAR_SURFACE.concreteCracks : ""}
 ${NEAR_SURFACE.grainPars(kind)}
 // The photograph's place on a surface: the ground by its x and z, a wall by its run and height.
 vec2 kbNsUv(vec3 w, vec3 n, out vec3 t, out vec3 b) {
@@ -2325,6 +2421,9 @@ const WALL_RELIEF_SHADER = (() => {
     "ph-siding-planks": { tile_m: [1.0, 1.0], depth_m: 0.008, mean: [0.377, 0.377, 0.377], mean_height: 0.632, shade: 0.55, ao: 0.4, source: "polyhaven:blue_painted_planks" },
     "ph-concrete-panel": { tile_m: [2.0, 2.0], depth_m: 0.008, mean: [0.448, 0.448, 0.448], mean_height: 0.786, shade: 0.8, ao: 0.4, source: "polyhaven:concrete_wall_004" },
     "ph-concrete-cast": { tile_m: [2.16, 2.16], depth_m: 0.005, mean: [0.511, 0.511, 0.511], mean_height: 0.628, shade: 0.8, ao: 0.4, source: "polyhaven:concrete_wall_007" },
+    // The landmarks' roofs (module 25d).
+    "ph-roof-clay": { tile_m: [2.5, 2.5], depth_m: 0.04, mean: [0.566, 0.31, 0.166], mean_height: 0.663, shade: 0.8, ao: 0.6, source: "polyhaven:clay_roof_tiles_02" },
+    "ph-roof-slate": { tile_m: [3.0, 3.0], depth_m: 0.012, mean: [0.526, 0.526, 0.526], mean_height: 0.512, shade: 0.8, ao: 0.5, source: "polyhaven:roof_slates_02" },
   };
   const BY_CLASS = {
     brick: [["ph-brick-red", "ph-brick-orange", "brick-common"], { shade: 1, normal: 1, ao: 0.55, mortar: 0.8 }],

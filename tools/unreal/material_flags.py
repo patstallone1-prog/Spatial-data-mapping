@@ -25,6 +25,7 @@ FLAGS = (
     ("Glass", ()),
     ("/Water/M_KerbsideSeawall", ("nanite", "instanced_static_meshes")),
     ("/Water/", ("instanced_static_meshes",)),
+    ("/Live/Materials/M_KerbsideSignal", ("instanced_static_meshes",)),
     ("/Live/", ("nanite",)),
     ("/Vegetation/", ("nanite", "instanced_static_meshes")),
     ("/Foliage/", ("nanite", "instanced_static_meshes")),

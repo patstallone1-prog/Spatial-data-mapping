@@ -1,5 +1,7 @@
 # 82. The animation plan
 
+> **Status, 2026-12-23:** MOSTLY BUILT (docs/85, docs/149). Open: the clips working staff need.
+
 Asked for by the owner on 2026-11-28: "plan out exactly what animations need to exist down to micro
 ones like taking something off a shelf, holding your palm cupped for sand: all these tiny animations
 that must be done correctly", with the Unreal animation catalogue as a reference.

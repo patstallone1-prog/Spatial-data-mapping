@@ -65,16 +65,60 @@ def test_a_frames_budgets_are_set_and_nothing_blocks_on_a_tile():
     assert "wp.Runtime.BlockOnSlowStreaming=0" in config
 
 
-def test_the_city_has_three_levels_and_the_farthest_is_always_there():
+def test_the_city_has_two_levels_and_the_far_one_is_always_there():
+    """In full near the player and one stand-in of the rest; a layer the map is not told of is
+    dropped at the build, and the map's own took everything instead (a second city in memory)."""
     import streaming_setup as s
-    assert s.PARENTS == {"buildings": "far"}
-    assert set(s.LAYER_SETTINGS) == set(s.LAYERS)
-    assert not s.LAYER_SETTINGS["far"]["is_spatially_loaded"] and not s.LAYER_SETTINGS["ground"]["is_spatially_loaded"]
+    assert set(s.LAYERS) == {"ground", "buildings", "trees"}
+    cell = float(re.search(r"CELL_M = (\d+)", (ROOT / "tools/unreal/cells.mjs").read_text())[1])
+    assert s.CELL_CM == cell * 100 and 1.5 * s.CELL_CM <= s.NEAR_CM <= 30000
+    source = (ROOT / "tools/unreal/streaming_setup.py").read_text()
+    assert 'set_editor_property("is_spatially_loaded", False)' in source and '"enable_auto_lod_generation", bool(kind)' in source
+    assert "streaming.set_up_map(" in (ROOT / "tools/unreal/setup_world.py").read_text()
+    cpp = (SOURCE / "Private/KerbsideStreaming.cpp").read_text()
+    assert "SetDefaultHLODLayer(nullptr)" in cpp and "bIsSpatiallyLoaded = false" in cpp and "NewObject<UNullNavSysConfig>" in cpp
     command = s.hlod_build_command("/E", "/P.uproject", "/Game/M")
     assert "-SetupHLODs" in command and "-BuildHLODs" in command
+
+
+def test_an_ordinary_frame_is_picked_after_the_loading_and_away_from_the_stops():
+    long, usual = [0.9] * 40, [0.03] * 60
+    at, rows = 0.0, []
+    for took in long + usual[:20] + [0.3] + usual:
+        rows.append(row("GameThread", freezes.FRAME, at, at + took, 0))
+        at += took
+    found = freezes.ordinary(rows, 80)
+    assert found["frames"] == 30 and abs(found["ms"] - 900) < 1
+    assert freezes.ordinary(rows[:10], 80) is None
+
+
+def test_a_crash_reporter_that_will_not_end_is_stopped_before_the_city_starts():
+    from launch_macos import spent_reporters
+    listing = """22817 02:53:57 CrashReportClien CrashReportClient /a/CrashReport-UE-Kerbside-pid-21685
+53514    00:40 CrashReportClien CrashReportClient /a/b -Unattended
+  860 04:54:04 Google Chrome /Applications/Google Chrome.app CrashReportClient
+  900 1-00:00:01 CrashReportClien CrashReportClient"""
+    assert spent_reporters(listing) == [22817, 900]
+
+
+def test_the_far_city_is_made_by_our_own_builders_which_a_mac_has():
+    """Unreal's Mesh Approximate is built for Windows alone, and stops the build on a Mac."""
+    import streaming_setup as s
+    head = (SOURCE / "Public/KerbsideFar.h").read_text()
+    for layer in ("ground", "buildings"):
+        assert f"class KERBSIDEWORLD_API U{s.LAYERS[layer][1]} " in head
+    assert "MESH_APPROXIMATE" not in {builder for _, builder in s.LAYERS.values()}
+    cpp = (SOURCE / "Private/KerbsideFar.cpp").read_text()
+    assert f"{s.FOLDER}/{s.FAR_MATERIAL}.{s.FAR_MATERIAL}" in cpp
+    # One mesh, trimmed, with nothing in memory for physics, paths or distance fields.
+    for wanted in ("Nanite.TrimRelativeError = TrimFor(", "bGenerateMeshDistanceField = false", "MarkAsNotHavingNavigationData()",
+                   "bNeverNeedsCookedCollisionData = true"):
+        assert wanted in cpp
+    assert "Pane" in s.FAR_NIGHT and "Night" in s.FAR_NIGHT
 
 
 def test_the_stand_ins_build_says_whether_it_finished():
     import build_hlods
     assert not build_hlods.outcome("LogWorldPartition: Error: no")["finished"]
     assert build_hlods.outcome("LogInit: Display: Success - 0 error(s), 3 warning(s)")["finished"]
+    assert build_hlods.outcome("Display: [1 / 14] Building HLOD actor HL_KerbsideTrees/a...\nDisplay: [2 / 14] Building HLOD actor b...")["built"] == 2

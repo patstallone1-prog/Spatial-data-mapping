@@ -1,8 +1,8 @@
 """The live city's people in the app's own bodies (build_crowd_outfits.mjs), not Epic's mannequins.
 
 Imports each outfit (``build/unreal-crowd/<sex>_<nn>.glb``: the app's MakeHuman body dressed,
-with its Idle, Walk and Run clips) into ``/Game/KerbsideRuntime/People/<name>/`` and names its
-clips ``Idle``, ``Walk`` and ``Run`` there, which AKerbsideLiveCity plays (a body with its own
+with its Idle, Walk and Run clips and the page's step turns) into ``/Game/KerbsideRuntime/People/<name>/`` and names its
+clips ``Idle``, ``Walk``, ``Run``, ``TurnLeft`` and ``TurnRight`` there, which AKerbsideLiveCity plays (a body with its own
 clips walks on them; a mannequin keeps the walker's animation Blueprint). Writes
 ``Saved/KerbsideValidation/people.json``; live_city_setup.write_config lists the bodies as the
 live city's PeopleMeshes.
@@ -26,24 +26,48 @@ except ImportError:  # (tests read the plain parts)
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 OUTFITS = Path(os.environ.get("KERBSIDE_CROWD_OUTFITS", ROOT / "build/unreal-crowd"))
+#: The same people in Humanoit's bodies (tools/people, docs/168), worn in place of the outfit of the same
+#: name when they are there. Kept by themselves: building the outfits again must not put the old ones back.
+HUMANS = Path(os.environ.get("KERBSIDE_HUMANS", ROOT / "build/unreal-humans"))
 FOLDER = "/Game/KerbsideRuntime/People"
-CLIPS = ("Idle", "Walk", "Run")
+CLIPS = ("Idle", "Walk", "Run", "TurnLeft", "TurnRight")
+#: What else they do (build_crowd_outfits.mjs ACTS; server/live/play.mjs actOf asks for them by name).
+ACTS = ("Sit", "Drive", "Talk", "Call", "FoldArms", "LeanWall", "Browse", "Interact", "Point", "Halt", "Radio", "Cuffing",
+        "HandsUp", "Cuffed", "CuffedWalk", "WallSpread", "StretcherCarry", "StretcherLift", "Kneel", "CPR", "Push",
+        "Fall", "LieHurt", "GetUp", "HitHead", "HitChest", "PunchCross", "PunchGuard")
 #: The people's own masters, one a kind of part: glTF's stand-ins are the engine plugin's, which
 #: cannot be marked for skinned meshes, and a game drew every person in the grey default instead.
 LOOKS = f"{FOLDER}/Looks"
+#: The one sheet of cloths (tools/people/fabrics.py), and who wears what cut from it (tools/people/wardrobe.json).
+SHEET = Path(os.environ.get("KERBSIDE_WEAR", ROOT / "build/unreal-humans-wear"))
+WARDROBE = ROOT / "tools/people/wardrobe.json"
+#: People whose first outfit, Humanoit's own, stays in turn with the tailored ones.
+OWN_TOO = ("female_04", "female_05", "female_06", "female_08")
+#: Custom primitive data (KerbsideLiveCity.cpp Dye): where each colour a person is given starts.
+DYE_TOP, DYE_LEGS, DYE_UNDER, DYE_HAIR, DYE_SKIN = 0, 4, 8, 12, 16
 #: kind: (cut by its picture's alpha, two-sided, roughness, specular, sheen)
 PARTS = {
-    "skin": (False, False, 0.52, 0.42, 0.0),     # lit through (subsurface), a little oily
+    "skin": (False, False, 0.70, 0.30, 0.0),     # lit through (subsurface); dry (they shone like dolls)
     "eyes": (True, False, 0.12, 0.5, 0.0),
     "hair": (True, True, 0.46, 0.35, 0.0),
     "cloth": (False, True, 0.86, 0.25, 0.35),    # a nap that catches the light edge-on
     "shoes": (False, True, 0.5, 0.45, 0.0),
+    # Humanoit's people (tools/people): one picture a kind, folds and pores in a second one (its normals).
+    "human_skin": (False, False, 0.7, 0.30, 0.0),
+    "human_eyes": (False, False, 0.08, 0.5, 0.0),
+    "human_hair": (True, True, 0.62, 0.12, 0.0),   # (the strands' own colours are in their points)
+    "human_cloth": (False, True, 0.84, 0.25, 0.0),
+    "human_wear": (False, True, 0.86, 0.22, 0.0),  # everybody's tailored clothes: one sheet of cloths, dyed (fabrics.py)
 }
+#: Bodies' coarser cuts, for people further off: how much of the triangles, from what share of the
+#: screen's height. There were none: someone 80 m away was drawn as finely as someone in your face.
+LODS = ((1.0, 1.0), (0.5, 0.35), (0.22, 0.14), (0.08, 0.05))
 #: The outfit file a body was imported from (its fingerprint), kept on the body.
 SOURCE_TAG = "KerbsideOutfit"
 #: Which kind an outfit's material is, by the part its name starts with (build_crowd_outfits.mjs).
 PART_OF = {"skin": "skin", "head": "skin", "mouth": "skin", "eyes": "eyes", "hair": "hair", "eyebrows": "hair",
-           "facial_hair": "hair", "shoes": "shoes"}
+           "facial_hair": "hair", "shoes": "shoes",
+           "human_skin": "human_skin", "human_eyes": "human_eyes", "human_hair": "human_hair", "human_cloth": "human_cloth", "human_wear": "human_wear"}
 
 
 def part_kind(material_name: str) -> str:
@@ -51,16 +75,41 @@ def part_kind(material_name: str) -> str:
     return PART_OF.get(material_name.split("__")[0].lower(), "cloth")
 
 
-def outfit_files(folder: Path = OUTFITS) -> list[Path]:
-    return sorted(folder.glob("*_[0-9][0-9].glb"))
+def outfit_files(folder: Path = OUTFITS, humans: Path = HUMANS) -> list[Path]:
+    """One body a person: Humanoit's where there is one, else the crowd's."""
+    return [humans / p.name if (humans / p.name).is_file() else p for p in sorted(folder.glob("*_[0-9][0-9].glb"))]
+
+
+def look_files(humans: Path = HUMANS) -> list[Path]:
+    """The tailored outfits (female_03_2: the second outfit of female_03), the first of each person's before the rest."""
+    return sorted(humans.glob("*_[0-9][0-9]_[0-9].glb"))
+
+
+def linear(colour: str) -> tuple[float, float, float]:
+    """"#rrggbb" as light."""
+    v = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    return tuple(round(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4, 4) for c in v)
+
+
+def looks_lines(looks: list[dict]) -> list[str]:
+    """The live city's PeopleLooks in its config: each outfit's body and the colours it is worn in."""
+    def ink(c: str) -> str:
+        r, g, b = linear(c)
+        return f"(R={r},G={g},B={b},A=1)"
+    out = ["!PeopleLooks=ClearArray"]
+    for look in looks:
+        ways = ",".join("(" + ",".join(f"{k}={ink(c)}" for k, c in zip(("Top", "Bottom", "Under"), w, strict=False)) + ")" for w in look["ways"])
+        out.append(f'+PeopleLooks=(Person="{look["person"]}",Mesh="{look["mesh"]}"' + (f",Ways=({ways})" if ways else "") + ")")
+    return out
 
 
 def clip_of(name: str) -> str | None:
     """Which of the body's clips an imported animation is (Interchange names it after the clip,
     often with the mesh's name before it)."""
     low = name.lower()
-    for clip in CLIPS:
-        if low == clip.lower() or low.endswith("_" + clip.lower()) or low.endswith(clip.lower()):
+    # (The longest first: a "CuffedWalk" ends in "Walk" too.)
+    for clip in sorted(CLIPS + ACTS, key=len, reverse=True):
+        if low == clip.lower() or low.endswith(clip.lower()):
             return clip
     return None
 
@@ -84,8 +133,108 @@ return C * (1.0 + Sheen * Edge) + Sheen * Edge * 0.02;
 """
 
 
+#: Clothes in the colours their wearer was given: the points say whose colour (red the top's, green the
+#: legs', blue what is under an open front), the third picture how far each spot takes it (a button does not).
+DYE_HLSL = r"""
+float3 Dye = Whose.r * lerp(float3(0.42, 0.42, 0.44), DyeTop, saturate(DyeTopOn))
+           + Whose.g * lerp(float3(0.10, 0.12, 0.16), DyeLegs, saturate(DyeLegsOn))
+           + Whose.b * lerp(float3(0.70, 0.70, 0.68), DyeUnder, saturate(DyeUnderOn));
+return Base * lerp(float3(1, 1, 1), Dye, saturate(Life.b * 1.02));
+"""
+
+
+#: Skin close to: pores a millimetre apart, worked out from where the point is on the body (no picture to keep, and no
+#: seam between one part of the picture and another), gone before they are too small to draw; and the down
+#: on a face, which catches the light along its edge.
+PORES_HLSL = r"""
+float3 Step = fwidth(P);
+float Px = max(Step.x, max(Step.y, Step.z));
+float Near = 1.0 - smoothstep(0.03, 0.09, Px);
+float3 Q = P / 0.105, Cell = floor(Q);
+float Best = 9.0, Next = 9.0;
+for (int i = 0; i < 27; i++)
+{
+    float3 C = Cell + float3(i % 3, (i / 3) % 3, i / 9) - 1.0;
+    float3 H = frac(sin(float3(dot(C, float3(127.1, 311.7, 74.7)), dot(C, float3(269.5, 183.3, 246.1)), dot(C, float3(113.5, 271.9, 124.6)))) * 43758.5453);
+    float3 D = C + H - Q;
+    float R = dot(D, D);
+    if (R < Best) { Next = Best; Best = R; } else { Next = min(Next, R); }
+}
+float Pore = 1.0 - smoothstep(0.06, 0.42, sqrt(Best));
+float Crease = 1.0 - smoothstep(0.02, 0.20, sqrt(Next) - sqrt(Best));    // (the fine net of lines between them)
+float Hgt = (-0.0036 * Pore - 0.0024 * Crease) * Near;
+float2 Ux = ddx(UV), Uy = ddy(UV);
+float Det = Ux.x * Uy.y - Ux.y * Uy.x;
+Det = abs(Det) < 1e-12 ? 1e-12 : Det;
+float Hx = ddx(Hgt), Hy = ddy(Hgt);
+float3 Pu = (ddx(P) * Uy.y - ddy(P) * Ux.y) / Det, Pv = (ddy(P) * Ux.x - ddx(P) * Uy.x) / Det;
+float2 Slope = float2((Hx * Uy.y - Hy * Ux.y) / Det / max(length(Pu), 1e-3), (Hy * Ux.x - Hx * Uy.x) / Det / max(length(Pv), 1e-3));
+NormalOut = normalize(float3(Relief.xy - clamp(Slope, -0.35, 0.35), Relief.z));
+RoughOut = clamp(Life.g + 0.07 * Pore * Near, 0.25, 1.0);
+float Down = pow(1.0 - saturate(dot(N, V)), 3.5);
+return Base * (1.0 - 0.10 * Pore * Near) + Down * 0.045 * lerp(Base, float3(1.0, 0.93, 0.86), 0.35);
+"""
+
+
 def _load(path: str):
     return unreal.EditorAssetLibrary.load_asset(path) if unreal.EditorAssetLibrary.does_asset_exist(path) else None
+
+
+def _plain_life():
+    """A small picture of no shade and middling roughness, for a part with none of its own (the master needs one of the right kind)."""
+    path = f"{LOOKS}/T_PlainLife"
+    if not _load(path):
+        import struct
+        import zlib
+        row = b"\0" + bytes((255, 160, 0)) * 4
+        chunk = lambda k, d: struct.pack(">I", len(d)) + k + d + struct.pack(">I", zlib.crc32(k + d))  # noqa: E731
+        file = Path(unreal.Paths.project_saved_dir()) / "T_PlainLife.png"
+        file.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 4, 4, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(row * 4)) + chunk(b"IEND", b""))
+        task = unreal.AssetImportTask()
+        for key, value in (("filename", str(file)), ("destination_path", LOOKS), ("destination_name", "T_PlainLife"), ("automated", True), ("replace_existing", True), ("save", True)):
+            task.set_editor_property(key, value)
+        unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+    return _numbers(_load(path))
+
+
+def wear_sheet() -> dict:
+    """The sheet of cloths, brought in once: {"wear_c", "wear_n", "wear_life"}."""
+    out = {}
+    for name in ("wear_c", "wear_n", "wear_life"):
+        path, file = f"{LOOKS}/T_{name}", SHEET / f"{name}.png"
+        print_ = hashlib.sha256(file.read_bytes()).hexdigest()[:16]
+        if not (_load(path) and unreal.EditorAssetLibrary.get_metadata_tag(_load(path), SOURCE_TAG) == print_):
+            task = unreal.AssetImportTask()
+            for key, value in (("filename", str(file)), ("destination_path", LOOKS), ("destination_name", f"T_{name}"), ("automated", True), ("replace_existing", True), ("save", True)):
+                task.set_editor_property(key, value)
+            unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+            texture = _load(path)
+            if texture is None:
+                raise RuntimeError(f"Kerbside people: {file} did not come in")
+            if name == "wear_n":
+                texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
+                texture.set_editor_property("srgb", False)
+            unreal.EditorAssetLibrary.set_metadata_tag(texture, SOURCE_TAG, print_)
+            unreal.EditorAssetLibrary.save_loaded_asset(texture, only_if_is_dirty=False)
+        out[name] = _numbers(_load(path)) if name == "wear_life" else _load(path)
+    return out
+
+
+def _engine(path: str):
+    """One of the engine's own pictures. (Asked for outright: a commandlet's list of assets may not hold the engine's yet.)"""
+    found = unreal.load_asset(path)
+    if found is None:
+        raise RuntimeError(f"Kerbside people: the engine has no {path}")
+    return found
+
+
+def _numbers(texture):
+    """A picture that holds numbers, not colours: read as it is written."""
+    if texture and (texture.get_editor_property("srgb") or texture.get_editor_property("compression_settings") != unreal.TextureCompressionSettings.TC_BC7):
+        texture.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+        texture.set_editor_property("srgb", False)
+        unreal.EditorAssetLibrary.save_loaded_asset(texture, only_if_is_dirty=False)
+    return texture
 
 
 def part_master(kind: str):
@@ -102,20 +251,113 @@ def part_master(kind: str):
         mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
         mat.set_editor_property("opacity_mask_clip_value", 0.4)
         mat.set_editor_property("dithered_lod_transition", True)
-    if kind == "skin":
+    if kind in ("skin", "human_skin"):
         mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_SUBSURFACE_PROFILE)
     X = lambda cls, x, y: mel.create_material_expression(mat, cls, x, y)  # noqa: E731
     picture = X(unreal.MaterialExpressionTextureSampleParameter2D, -900, 0)
     picture.set_editor_property("parameter_name", "Picture")
-    white = _load("/Engine/EngineResources/WhiteSquareTexture")
-    if white:
-        picture.set_editor_property("texture", white)
+    picture.set_editor_property("texture", _engine("/Engine/EngineResources/WhiteSquareTexture"))
     tint = X(unreal.MaterialExpressionVectorParameter, -900, 260)
     tint.set_editor_property("parameter_name", "Tint")
     tint.set_editor_property("default_value", unreal.LinearColor(1, 1, 1, 1))
+
+    def finish(set_rough: bool = True):
+        for amount, prop, y in ((rough, unreal.MaterialProperty.MP_ROUGHNESS, 520), (spec, unreal.MaterialProperty.MP_SPECULAR, 600)):
+            if prop == unreal.MaterialProperty.MP_ROUGHNESS and not set_rough:
+                continue
+            constant = X(unreal.MaterialExpressionConstant, -400, y)
+            constant.set_editor_property("r", amount)
+            mel.connect_material_property(constant, "", prop)
+        if cut:
+            mel.connect_material_property(picture, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
+        material_flags.mark(mat, ("skeletal_mesh", "morph_targets"))
+        mel.recompile_material(mat)
+        unreal.EditorAssetLibrary.save_loaded_asset(mat, only_if_is_dirty=False)
+        return mat
+
     colour = X(unreal.MaterialExpressionMultiply, -640, 80)
     mel.connect_material_expressions(picture, "RGB", colour, "A")
     mel.connect_material_expressions(tint, "", colour, "B")
+
+    def given(name: str, index: int, y: int):
+        """A colour a person is given in the game; its last number is 0 on a body nobody has dressed."""
+        node = X(unreal.MaterialExpressionVectorParameter, -1300, y)
+        for key, value in (("parameter_name", name), ("default_value", unreal.LinearColor(0, 0, 0, 0)), ("use_custom_primitive_data", True), ("primitive_data_index", index)):
+            node.set_editor_property(key, value)
+        return node
+
+    def custom(code: str, ports: dict, y: int, label: str, returns: str = "3"):
+        import skins
+        node = skins.custom(mat, code, list(ports), returns=returns, at=(-450, y), description=label)
+        for pin, (source, out) in ports.items():
+            if not mel.connect_material_expressions(source, out, node, pin):
+                raise RuntimeError(f"Kerbside people: {kind}'s {pin} did not connect")
+        return node
+    if kind == "human_wear":
+        sheet = wear_sheet()
+        picture.set_editor_property("texture", sheet["wear_c"])
+        relief, life = X(unreal.MaterialExpressionTextureSampleParameter2D, -900, 620), X(unreal.MaterialExpressionTextureSampleParameter2D, -900, 860)
+        for node, name, texture, sampler in ((relief, "Relief", sheet["wear_n"], unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL),
+                                             (life, "Life", sheet["wear_life"], unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)):
+            node.set_editor_property("parameter_name", name)
+            node.set_editor_property("texture", texture)
+            node.set_editor_property("sampler_type", sampler)
+        dyes = {n: given(n, at, 200 + 160 * i) for i, (n, at) in enumerate((("DyeTop", DYE_TOP), ("DyeLegs", DYE_LEGS), ("DyeUnder", DYE_UNDER)))}
+        whose = X(unreal.MaterialExpressionVertexColor, -1300, 760)
+        node = custom(DYE_HLSL, {"Base": (colour, ""), "Whose": (whose, ""), "Life": (life, "RGB"),
+                                 **{n: (p, "") for n, p in dyes.items()}, **{n + "On": (p, "A") for n, p in dyes.items()}}, 200, "Kerbside dyes")
+        mel.connect_material_property(node, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        mel.connect_material_property(relief, "RGB", unreal.MaterialProperty.MP_NORMAL)
+        mel.connect_material_property(life, "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+        mel.connect_material_property(life, "G", unreal.MaterialProperty.MP_ROUGHNESS)
+        return finish(set_rough=False)
+    if kind in ("human_skin", "human_hair", "skin", "hair"):
+        shade = given("OwnShade", DYE_SKIN if "skin" in kind else DYE_HAIR, 420)
+        colour = custom("return Base * lerp(float3(1, 1, 1), Shade, saturate(On));", {"Base": (colour, ""), "Shade": (shade, ""), "On": (shade, "A")}, 80, "Kerbside own shade")
+    if kind.startswith("human_"):
+        # (The weave, the pores and the folds are in the pictures: nothing is drawn over them.)
+        if kind == "human_hair":
+            points = X(unreal.MaterialExpressionVertexColor, -640, 200)
+            strands = X(unreal.MaterialExpressionMultiply, -400, 80)
+            mel.connect_material_expressions(colour, "", strands, "A")
+            mel.connect_material_expressions(points, "", strands, "B")
+            colour = strands
+        mel.connect_material_property(colour, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        if kind != "human_eyes":
+            flat = _engine("/Engine/EngineMaterials/DefaultNormal")
+            relief = X(unreal.MaterialExpressionTextureSampleParameter2D, -900, 620)
+            relief.set_editor_property("parameter_name", "Relief")
+            relief.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+            relief.set_editor_property("texture", flat)
+            if kind not in ("human_skin", "human_cloth"):
+                mel.connect_material_property(relief, "RGB", unreal.MaterialProperty.MP_NORMAL)
+        if kind in ("human_skin", "human_cloth"):
+            # Shade that stays (red) and how rough each spot is (green): tools/people/skin_life.py.
+            life = X(unreal.MaterialExpressionTextureSampleParameter2D, -900, 860)
+            life.set_editor_property("parameter_name", "Life")
+            life.set_editor_property("texture", _plain_life())
+            life.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+            mel.connect_material_property(life, "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+        if kind == "human_cloth":
+            mel.connect_material_property(relief, "RGB", unreal.MaterialProperty.MP_NORMAL)
+            mel.connect_material_property(life, "G", unreal.MaterialProperty.MP_ROUGHNESS)
+            return finish(set_rough=False)
+        if kind == "human_skin":
+            import skins
+            carried = X(unreal.MaterialExpressionVertexInterpolator, -900, 1120)
+            ports = {"Base": (colour, ""), "Relief": (relief, "RGB"), "Life": (life, "RGB"), "P": (carried, ""),
+                     "UV": (X(unreal.MaterialExpressionTextureCoordinate, -900, 1200), ""),
+                     "N": (X(unreal.MaterialExpressionVertexNormalWS, -900, 1280), ""), "V": (X(unreal.MaterialExpressionCameraVectorWS, -900, 1360), "")}
+            mel.connect_material_expressions(X(unreal.MaterialExpressionPreSkinnedPosition, -1150, 1120), "", carried, "")
+            node = skins.custom(mat, PORES_HLSL, list(ports), returns="3", outputs={"NormalOut": "3", "RoughOut": "1"}, at=(-300, 400), description="Kerbside pores and down")
+            for pin, (source, out) in ports.items():
+                if not mel.connect_material_expressions(source, out, node, pin):
+                    raise RuntimeError(f"Kerbside people: skin's {pin} did not connect")
+            mel.connect_material_property(node, "", unreal.MaterialProperty.MP_BASE_COLOR)
+            mel.connect_material_property(node, "NormalOut", unreal.MaterialProperty.MP_NORMAL)
+            mel.connect_material_property(node, "RoughOut", unreal.MaterialProperty.MP_ROUGHNESS)
+            return finish(set_rough=False)
+        return finish()
     cloth = X(unreal.MaterialExpressionCustom, -400, 80)
     cloth.set_editor_property("code", CLOTH_HLSL)
     cloth.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
@@ -133,19 +375,55 @@ def part_master(kind: str):
                         (X(unreal.MaterialExpressionCameraVectorWS, -640, 350), "V"), (value, "Sheen")):
         mel.connect_material_expressions(source, "", cloth, pin)
     mel.connect_material_property(cloth, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    for amount, prop, y in ((rough, unreal.MaterialProperty.MP_ROUGHNESS, 520), (spec, unreal.MaterialProperty.MP_SPECULAR, 600)):
-        constant = X(unreal.MaterialExpressionConstant, -400, y)
-        constant.set_editor_property("r", amount)
-        mel.connect_material_property(constant, "", prop)
-    if cut:
-        mel.connect_material_property(picture, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
-    material_flags.mark(mat, ("skeletal_mesh", "morph_targets"))
-    mel.recompile_material(mat)
-    unreal.EditorAssetLibrary.save_loaded_asset(mat, only_if_is_dirty=False)
-    return mat
+    return finish()
 
 
-def dress_person(mesh, name: str) -> int:
+def relief_name(names: list[str]) -> str | None:
+    """Which of an imported material's pictures is its normals ("NormalTexture"; not how it is tiled)."""
+    return next((n for n in sorted(names) if "normal" in n.lower() and "clearcoat" not in n.lower().replace(" ", "")), None)
+
+
+def life_name(names: list[str]) -> str | None:
+    """Which of an imported material's pictures is its shade and roughness ("OcclusionTexture", "MetallicRoughnessTexture")."""
+    return next((n for n in sorted(names, reverse=True) if any(w in n.lower() for w in ("occlusion", "roughness")) and "clearcoat" not in n.lower().replace(" ", "")), None)
+
+
+def picture_named(material, which):
+    """An imported material's picture, by one of the two choosers above; None if it has none."""
+    from surfaces_setup import _values
+    found = _values(material, "texture_parameter_values")
+    name = which(list(found))
+    return found[name] if name else None
+
+
+def coarser(mesh, name: str) -> int:
+    """The body's coarser cuts (LODS), made once. Returns how many levels it has."""
+    system = unreal.get_editor_subsystem(unreal.SkeletalMeshEditorSubsystem)
+    if system.get_lod_count(mesh) >= len(LODS):
+        return system.get_lod_count(mesh)
+    rows = []
+    for k, (share, screen) in enumerate(LODS):
+        row = unreal.SkeletalMeshLODInfo()
+        size = unreal.PerPlatformFloat()
+        size.set_editor_property("default", screen)
+        row.set_editor_property("screen_size", size)
+        row.set_editor_property("lod_hysteresis", 0.02)
+        cut = unreal.SkeletalMeshOptimizationSettings()
+        cut.set_editor_property("num_of_triangles_percentage", share)
+        cut.set_editor_property("max_bones_per_vertex", 4 if k < 2 else 2)
+        row.set_editor_property("reduction_settings", cut)
+        rows.append(row)
+    try:
+        mesh.set_editor_property("lod_info", rows)
+    except Exception as why:  # (an engine that keeps them to itself still makes them at its own sizes)
+        unreal.log_warning(f"Kerbside people: {name}'s coarser cuts keep Unreal's own sizes ({why})")
+    if not system.regenerate_lod(mesh, len(LODS), False, False):
+        unreal.log_warning(f"Kerbside people: {name} has no coarser cuts")
+    unreal.EditorAssetLibrary.save_loaded_asset(mesh, only_if_is_dirty=False)
+    return system.get_lod_count(mesh)
+
+
+def dress_person(mesh, name: str, pictures_of: str | None = None) -> int:
     """Each part of an imported person in the people's own masters, its picture and colour kept."""
     from ground_setup import picture_of
     from surfaces_setup import TINT_NAMES, _values, pick
@@ -159,6 +437,17 @@ def dress_person(mesh, name: str) -> int:
         if was is None or "/Looks/" in was.get_path_name():
             continue
         label = was.get_name()
+        if part_kind(label) == "human_wear":
+            slot.set_editor_property("material_interface", part_master("human_wear"))
+            done += 1
+            continue
+        if pictures_of:
+            shared = _load(f"{LOOKS}/MI_{pictures_of}_{label}".replace("-", "_"))
+            if shared is None:
+                raise RuntimeError(f"Kerbside people: {name}'s {label} has no pictures ({pictures_of} is not in)")
+            slot.set_editor_property("material_interface", shared)
+            done += 1
+            continue
         path = f"{LOOKS}/MI_{name}_{label}".replace("-", "_")
         mi = _load(path)
         vectors = _values(was, "vector_parameter_values")
@@ -171,6 +460,12 @@ def dress_person(mesh, name: str) -> int:
         picture = picture_of(was)
         if picture:
             mel.set_material_instance_texture_parameter_value(mi, "Picture", picture)
+        life = picture_named(was, life_name) if part_kind(label) in ("human_skin", "human_cloth") else None
+        if life:
+            mel.set_material_instance_texture_parameter_value(mi, "Life", _numbers(life))
+        relief = picture_named(was, relief_name)
+        if relief:
+            mel.set_material_instance_texture_parameter_value(mi, "Relief", relief)
         # (White where it has none: a kept one may hold the yellow a texture's tiling was read as.)
         mel.set_material_instance_vector_parameter_value(mi, "Tint", tint if tint is not None else unreal.LinearColor(1, 1, 1, 1))
         unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
@@ -227,10 +522,66 @@ def import_outfit(path: Path) -> dict | None:
     if sections < len(mesh.get_editor_property("materials")):
         raise RuntimeError(f"Kerbside people: {path.stem} came in with {sections} of its {len(mesh.get_editor_property('materials'))} parts")
     dressed = dress_person(mesh, path.stem)
+    levels = coarser(mesh, path.stem)
     if lib.get_metadata_tag(mesh, SOURCE_TAG) != made_from:
         lib.set_metadata_tag(mesh, SOURCE_TAG, made_from)
         lib.save_loaded_asset(mesh, only_if_is_dirty=False)
-    return {"name": path.stem, "dressed": dressed, "clip_seconds": seconds(clips), "sex": path.stem.split("_")[0], "mesh": mesh.get_path_name(), "clips": clips}
+    return {"name": path.stem, "dressed": dressed, "levels": levels, "clip_seconds": seconds(clips), "sex": path.stem.split("_")[0], "mesh": mesh.get_path_name(), "clips": clips}
+
+
+def import_look(path: Path, person: str, skeleton) -> dict:
+    """One more outfit of someone who is in already: on their skeleton, so that their clips move it."""
+    folder, lib = f"{FOLDER}/{person}/looks/{path.stem}", unreal.EditorAssetLibrary
+    made_from = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+    find = lambda: next((a for a in (lib.load_asset(p) for p in (lib.list_assets(folder, recursive=True) if lib.does_directory_exist(folder) else [])) if isinstance(a, unreal.SkeletalMesh)), None)  # noqa: E731
+    mesh = find()
+    if mesh is None or lib.get_metadata_tag(mesh, SOURCE_TAG) != made_from:
+        if mesh:
+            lib.delete_directory(folder)
+        # (Unreal's own way in for glTF, told whose skeleton it is; put back after, and never saved.)
+        assets = _engine("/Interchange/Pipelines/DefaultGLTFAssetsPipeline")
+        common = assets.get_editor_property("common_skeletal_meshes_and_animations_properties")
+        common.set_editor_property("skeleton", skeleton)
+        options = unreal.InterchangePipelineStackOverride()
+        options.add_pipeline(assets)
+        options.add_pipeline(_engine("/Interchange/Pipelines/DefaultGLTFPipeline"))
+        task = unreal.AssetImportTask()
+        for key, value in (("filename", str(path)), ("destination_path", folder), ("automated", True), ("replace_existing", True), ("save", True), ("options", options)):
+            task.set_editor_property(key, value)
+        try:
+            unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+        finally:
+            common.set_editor_property("skeleton", None)
+        mesh = find()
+    if mesh is None:
+        raise RuntimeError(f"Kerbside people: no body in {path.name}")
+    if mesh.get_editor_property("skeleton") != skeleton:
+        raise RuntimeError(f"Kerbside people: {path.stem} came in on a skeleton of its own; {person}'s clips would not move it")
+    sections = unreal.get_editor_subsystem(unreal.SkeletalMeshEditorSubsystem).get_num_sections(mesh, 0)
+    if sections < len(mesh.get_editor_property("materials")):
+        raise RuntimeError(f"Kerbside people: {path.stem} came in with {sections} of its {len(mesh.get_editor_property('materials'))} parts")
+    first = f"{person}_2"
+    dress_person(mesh, path.stem, None if path.stem == first else first)
+    levels = coarser(mesh, path.stem)
+    lib.set_metadata_tag(mesh, SOURCE_TAG, made_from)
+    lib.save_loaded_asset(mesh, only_if_is_dirty=False)
+    return {"person": person, "mesh": mesh.get_path_name(), "levels": levels}
+
+
+def import_looks(people: list[dict]) -> list[dict]:
+    """Every tailored outfit of the people who are in, with its colours, and Humanoit's own where they keep it."""
+    if not look_files():
+        return []
+    book = {o["name"]: o for o in json.loads(WARDROBE.read_text())["outfits"]}
+    inside = {p["name"]: p for p in people}
+    out = [{"person": n, "mesh": inside[n]["mesh"], "ways": []} for n in OWN_TOO if n in inside]
+    for path in look_files():
+        person = path.stem.rsplit("_", 1)[0]
+        if person not in inside or path.stem not in book:
+            continue
+        skeleton = unreal.EditorAssetLibrary.load_asset(inside[person]["mesh"].split(".")[0]).get_editor_property("skeleton")
+        out.append({**import_look(path, person, skeleton), "ways": book[path.stem]["ways"]})
+    return out
 
 
 def seconds(clips: dict) -> dict:
@@ -246,10 +597,15 @@ def seconds(clips: dict) -> dict:
 
 def import_people() -> list[dict]:
     people = [p for p in (import_outfit(f) for f in outfit_files()) if p]
+    try:
+        looks = import_looks(people)
+    except Exception as why:  # (the people are in, and are seen in the one outfit they came in)
+        unreal.log_error(f"Kerbside people: no tailored outfits: {why}")
+        looks = []
     report = report_path()
     report.parent.mkdir(parents=True, exist_ok=True)
-    report.write_text(json.dumps({"people": people}, indent=1))
-    unreal.log(f"Kerbside people: {len(people)} bodies with their clips")
+    report.write_text(json.dumps({"people": people, "looks": looks}, indent=1))
+    unreal.log(f"Kerbside people: {len(people)} bodies with their clips, {len(looks)} outfits")
     return people
 
 
@@ -259,6 +615,14 @@ def people_meshes(saved: Path) -> list[str]:
     try:
         return [p["mesh"] for p in json.loads(path.read_text())["people"] if len(p.get("clips", {})) >= 2]
     except (OSError, ValueError, KeyError):
+        return []
+
+
+def people_looks(saved: Path) -> list[dict]:
+    """The outfits import_looks brought in (its report), for the live city's config; [] if none."""
+    try:
+        return json.loads((saved / "KerbsideValidation/people.json").read_text()).get("looks", [])
+    except (OSError, ValueError):
         return []
 
 

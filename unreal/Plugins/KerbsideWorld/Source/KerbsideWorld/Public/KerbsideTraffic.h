@@ -98,5 +98,8 @@ private:
     int32 PickKind();
     void Paint(AWheeledVehiclePawn* Pawn, const FKerbsideCarKind& Kind);
     void DriveByKeys(APlayerController* Player);
+    /** The car you drive coming up to the end of the map: braked short of it, and you are put out. */
+    bool StopAtEdge(APlayerController* Player, class AWheeledVehiclePawn* Car, class UChaosVehicleMovementComponent* Move);
+    bool bStoppingAtEdge = false;
     void LetGoOfKinds(double Now);
 };

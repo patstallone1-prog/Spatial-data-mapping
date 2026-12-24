@@ -117,6 +117,10 @@ void UKerbsideFramePace::Apply(int32 At)
     Levels.PostProcessQuality = To.Post;
     Levels.FoliageQuality = To.Foliage;
     Levels.ShadingQuality = To.Shading;
+    // (Never above the third: past it the smoothing keeps the last picture at twice the width and
+    // height, and the pictures' store is sized for a machine with memory of its own.)
+    Levels.AntiAliasingQuality = FMath::Min(Levels.AntiAliasingQuality, 2);
+    Levels.TextureQuality = FMath::Min(Levels.TextureQuality, 2);
     Scalability::SetQualityLevels(Levels);
     Window = {};
     Settling = 0.f;

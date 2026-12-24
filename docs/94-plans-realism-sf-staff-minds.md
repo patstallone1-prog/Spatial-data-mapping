@@ -1,5 +1,7 @@
 # 94. Plans: a city that feels real, all of urban San Francisco, staff who work, people who think (2026-12-01)
 
+> **Status, 2026-12-23:** PARTLY BUILT, still the main plan. Built: real opening hours, litter and refuse (docs/95), the first four neighbourhoods and the moving window (docs/124), the NPC engine (docs/106). Open: sound, busyness, staff who work (C), needs and perception (D), the rest of San Francisco (B).
+
 Plans only. Nothing here is built yet. They were written during the 12-01 audit (docs/93), from
 what the code does today. Every section ends with an order of work and what would prove it done.
 

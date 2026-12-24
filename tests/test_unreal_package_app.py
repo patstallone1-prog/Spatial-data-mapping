@@ -13,11 +13,14 @@ import package_app  # noqa: E402
 
 def test_the_cook_and_the_app_go_to_the_drive_given(tmp_path):
     command = package_app.uat_command(Path("/E"), Path("/P/Kerbside.uproject"), "City_r1222q", tmp_path, Path("/C"))
+    options = next(c for c in command if c.startswith("-AdditionalCookerOptions="))
+    assert '-LocalDataCachePath="/C"' in options and '-ZenDataPath="/C/Zen"' in options, "a drive's name has spaces"
+    assert "-NoAsyncLoadingThread" in options and "SoftGCMinimumPeriodSeconds=3" in options and "-iterate" in command, "in 16 GB, and gone on with if it stops"
+    assert "-ubtargs=-NoUBA -MaxParallelActions=4" in command, "compiled plainly: Intermediate is a link"
     assert command[:2] == ["/E/Engine/Build/BatchFiles/RunUAT.sh", "BuildCookRun"]
     assert "-map=/Game/KerbsideRuntime/Maps/City_r1222q" in command
     for flag in (f"-CookOutputDir={tmp_path / 'cook'}", f"-stagingdirectory={tmp_path / 'stage'}", f"-archivedirectory={tmp_path}"):
         assert flag in command
-    assert "-AdditionalCookerOptions=-LocalDataCachePath=/C -ZenDataPath=/C/Zen" in command
     with pytest.raises(ValueError):
         package_app.uat_command(Path("/E"), Path("/P/K.uproject"), "../x", tmp_path, Path("/C"))
 
@@ -42,3 +45,20 @@ def test_the_app_is_found_and_linked_not_over_a_real_app(tmp_path):
     (home / "Applications" / package_app.LINK_NAME).mkdir()
     with pytest.raises(FileExistsError):
         package_app.link_into_applications(app, home)
+
+
+def test_xcode_finds_the_project_beside_a_linked_intermediate(tmp_path):
+    project = tmp_path / "Mine/Kerbside.uproject"
+    away = tmp_path / "drive/work/ProjectIntermediate"
+    away.mkdir(parents=True)
+    (project.parent / "Build/Mac").mkdir(parents=True)
+    project.write_text("{}")
+    (project.parent / "Intermediate").symlink_to(away)
+    assert [p.name for p in package_app.beside_intermediate(project)] == ["Build"]
+    assert (away.parent / "Build/Mac").is_dir()
+    assert package_app.beside_intermediate(project) == [], "once"
+    # An Intermediate of its own needs nothing.
+    plain = tmp_path / "Plain/Kerbside.uproject"
+    (plain.parent / "Intermediate").mkdir(parents=True)
+    (plain.parent / "Build").mkdir()
+    assert package_app.beside_intermediate(plain) == []

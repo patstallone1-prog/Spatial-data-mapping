@@ -511,7 +511,8 @@ function terrainGroundAt(x, z) {
   return groundLiftAt(x, z);
 }
 for (const bucket of footprintGrid.values()) {
-  for (const entry of bucket) footprintById.set(String(entry.way.osm_id), entry);
+  // (A hero building is no house: it has no door to open here, no garage and no rooms.)
+  for (const entry of bucket) if (entry.way.kind !== "hero") footprintById.set(String(entry.way.osm_id), entry);
 }
 
 let INTERIORS = null;
@@ -733,7 +734,8 @@ const STORE_TILE_KEY = /^-?[0-9]{1,5}_-?[0-9]{1,5}$/;
 //: building the rerun tried and did not accept is ``retired`` in its tile: left unfurnished
 //: rather than given the older layout, fitted to a front it no longer has. interiors/v3: rooms
 //: dressed from the shared library (docs/90-dressed-interiors-and-physics.md), block by block.
-const STORE_INTERIOR_RUNS = ["interiors/v3", "interiors/v2", "interiors"];
+//: interiors/v4: rooms laid out in arrangements of their kind (docs/166): the city mode's homes.
+const STORE_INTERIOR_RUNS = ["interiors/v4", "interiors/v3", "interiors/v2", "interiors"];
 function storeInteriorBase() {
   // The site's own /store path: every deployment rewrites it to the store, so it is read from
   // this page's origin (the store's CORS lets only the site itself read the store directly).
@@ -770,8 +772,10 @@ function requestStoreInteriors(base) {
             const shop = /^interiors\/(v[0-9]+\/)?shops\//.test(String(ref.file));
             if (shop && !shopLayoutFits(entry, ref)) continue;
             // The site's own accepted interior, where it has one, stays; but a shop fitted by the
-            // current engines replaces the site's older layout for the same shop.
-            if (entry.generatedInteriorRef && !(shop && shopLayout(entry.generatedInteriorRef))) continue;
+            // current engines replaces the site's older layout for the same shop, and a home whose
+            // rooms were laid out again (docs/166) its older one: that is the same home, refurnished.
+            const again = /^interiors\/v4\/houses\//.test(String(ref.file));
+            if (entry.generatedInteriorRef && !again && !(shop && shopLayout(entry.generatedInteriorRef))) continue;
             entry.generatedInteriorRef = {...ref, base, fileBase: store};
             if (entry.interior) removeInterior(entry);
           }
@@ -953,7 +957,7 @@ function generatedInteriorAsset(url) {
   if (!held) {
     held = { scene: null, asked: 0 };
     held.promise = Promise.resolve().then(() => meshoptGltfLoader().loadAsync(url)).then((g) => {
-      const scene = plainGlass(g.scene);
+      const scene = joinedModel(THREE, plainGlass(g.scene));
       scene.traverse((o) => { if (o.isMesh) o.userData.sharedInteriorAsset = true; });
       held.scene = scene;
       return scene;
@@ -1051,6 +1055,7 @@ function requestGeneratedInterior(entry) {
     }
     entry.interior = interior;
     kbRoomsBackdrop(entry);
+    clearRoomsOfGarages(entry, interior.group);
     interiorGroup.add(interior.group); standingSurfaces.add(interior.floorSurface); interiorsBuilt.add(entry);
     openFloorsOverEntryStairs(entry, interior.group, floorY);
   }).catch(error => {

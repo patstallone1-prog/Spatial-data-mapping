@@ -31,6 +31,9 @@ struct KERBSIDEWORLD_API FKerbsideGameClock
     static void SunTimes(double Seconds, double& Rise, double& Set);
     /** The game's time (UTC, seconds since 1970) at real time RealSeconds. */
     static double Game(double RealSeconds);
+    /** San Francisco's hours from UTC on a date: worked out here, not asked of Unreal's language data
+     *  (in the game that gave nothing back, and the sky stood still at the hour it was saved with). */
+    static int32 PacificHours(const FDateTime& UTC);
     /** How far through its daylight a game time is: 0 at sunrise, 1 at sunset, held there by night. */
     static float Daylight(double GameSeconds);
 };

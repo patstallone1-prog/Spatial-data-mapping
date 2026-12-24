@@ -12,22 +12,19 @@ from tests.test_walking_and_interiors import TestWalls as WallsFixture
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_blade_height_and_colour_concentrate_at_centre_without_camera_seed():
+def test_a_sods_blades_are_spread_evenly_however_many_stand_and_no_level_change_is_seen():
     uri = (ROOT / "docs/grass-strands.mjs").as_uri()
-    script = f"import {{grassBlade}} from {json.dumps(uri)};" + """
-let height=0,hue=0,rare=0,central=0,lo=9,hi=0;
-for(let i=0;i<20000;i++){const a=grassBlade(i%200,Math.floor(i/200));
-height+=a.height;hue+=a.hue;lo=Math.min(lo,a.height);hi=Math.max(hi,a.height);
-if(Math.abs(a.height-.10)>.055)rare++;
-if(Math.abs(a.height-.10)<.025)central++;
-if(JSON.stringify(a)!==JSON.stringify(grassBlade(i%200,Math.floor(i/200))))throw Error('unstable');}
-console.log(JSON.stringify({height:height/20000,hue:hue/20000,rare,central,lo,hi}));
+    script = f"import * as g from {json.dumps(uri)};" + """
+const all=g.sodBlades(),again=g.sodBlades();
+const even=g.SOD_LEVELS.map(l=>{const q=[0,0,0,0];for(const b of all.slice(0,l.blades))q[(b.x<.25?0:1)+(b.z<.25?0:2)]++;return Math.min(...q)/l.blades;});
+const next=g.SOD_LEVELS.slice(0,-1).map((l,i)=>g.bladesAt(l.to)/g.SOD_LEVELS[i+1].blades);
+console.log(JSON.stringify({same:JSON.stringify(all)===JSON.stringify(again),even,next,inside:all.every(b=>b.x>=0&&b.x<.5&&b.z>=0&&b.z<.5)}));
 """
     row = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", script], text=True))
-    assert row["height"] == pytest.approx(.10, abs=.001)
-    assert row["hue"] == pytest.approx(.29, abs=.001)
-    assert row["central"] > 15000 and row["rare"] < 100
-    assert .02 <= row["lo"] < .07 and .13 < row["hi"] <= .18
+    assert row["same"] and row["inside"]
+    assert min(row["even"]) > .15, "no quarter of a sod is left bare at any distance"
+    # Where a level ends, the blades it has over the next one's have already shrunk to nothing.
+    assert all(r <= 1.02 for r in row["next"]), row["next"]
 
 
 def test_nature_lod_retains_same_tree_detail_thirty_percent_farther():
@@ -42,28 +39,41 @@ console.log(JSON.stringify([180,220,260,600,710,820].map(d=>plantLODWeights(d*1.
     assert start == [0, 1, 0] and fade == pytest.approx([0, .5, .5])
 
 
-def test_blades_are_real_triangles_on_ground_and_clear_entire_path_envelope():
+def test_grass_is_drawn_round_the_eye_only_where_it_grows_and_never_behind_it():
     uri = (ROOT / "docs/grass-strands.mjs").as_uri()
-    script = f"import {{createGrassStrands}} from {json.dumps(uri)};" + """
+    script = f"import * as g from {json.dumps(uri)};" + """
 class Group{constructor(){this.children=[];this.visible=true;}add(v){this.children.push(v);}remove(v){this.children=this.children.filter(x=>x!==v);}}
-class Geometry{constructor(){this.attributes={};}setAttribute(k,v){this.attributes[k]=v;}setIndex(v){this.index=v;}computeVertexNormals(){}computeBoundingSphere(){}dispose(){this.disposed=true;}}
+class Geometry{constructor(){this.attributes={};}setAttribute(k,v){this.attributes[k]=v;}setIndex(v){this.index=v;}dispose(){this.disposed=true;}}
 class Attribute{constructor(array,size){this.array=array;this.itemSize=size;}}
 class Mesh{constructor(g,m){this.geometry=g;this.material=m;}}
 class Material{dispose(){}}
-class Color{setHSL(){this.r=.2;this.g=.4;this.b=.1;}}
-const THREE={Group,Mesh,BufferGeometry:Geometry,Float32BufferAttribute:Attribute,MeshStandardMaterial:Material,Color};
-Object.defineProperty(performance,'now',{value:()=>10000});
-const parent=new Group(),grass=createGrassStrands(THREE,{parent,maxCells:1,radius:2,
- sample:(x,z)=>x>=0&&x<4&&z>=0&&z<8?{y:3}:null});
-grass.update(2,2,2);
-const meshes=grass.group.children,vertices=meshes.flatMap(m=>Array.from(m.geometry.attributes.position.array));
-let bad=0;for(let i=0;i<vertices.length;i+=3)if(vertices[i]<0||vertices[i]>=4||vertices[i+1]<3)bad++;
-const triangles=meshes.reduce((n,m)=>n+m.geometry.index.length/3,0),lifted=meshes.every(m=>m.userData.liftedOntoGround);
-grass.dispose();console.log(JSON.stringify({bad,triangles,lifted,remaining:parent.children.length}));
+const THREE={Group,Mesh,InstancedBufferGeometry:Geometry,BufferAttribute:Attribute,InstancedBufferAttribute:Attribute,MeshStandardMaterial:Material};
+let t=0;Object.defineProperty(performance,'now',{value:()=>(t+=.0005)});
+const parent=new Group(),grass=g.createGrassStrands(THREE,{parent,sample:(x,z)=>x>=0&&x<20.125&&z>=-20&&z<20?{y:3}:null});
+const run=view=>{for(let i=0;i<400;i++){t+=40;grass.update(2,2,1.7,view);}
+  const out=[];for(const m of grass.group.children){if(!m.visible)continue;const a=m.geometry.attributes;for(let k=0;k<m.geometry.instanceCount;k++)out.push([...a.sodA.array.slice(k*3,k*3+3),a.sodB.array[k*4+2]]);}return out;};
+const round=run(null),ahead=run({x:2,y:4.7,z:2,dx:0,dz:-1,half:.6});
+const edge=round.filter(s=>s[0]===20.25).map(s=>s[3]);
+const out={n:round.length,off:round.filter(s=>s[0]<0||s[0]>20.5||s[1]!==3).length,edge:[...new Set(edge)],ahead:ahead.length,behind:ahead.filter(s=>s[2]>6).length,
+ up:run({x:2,y:60,z:2,dx:0,dz:-1,half:.6}).length,blades:g.grassStats()[0].blades,lifted:grass.group.children.every(m=>m.userData.liftedOntoGround)};
+grass.dispose();out.remaining=parent.children.length;console.log(JSON.stringify(out));
 """
     row = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", script], text=True))
-    assert row["bad"] == 0 and row["triangles"] > 1000 and row["lifted"]
+    assert row["n"] > 2000 and row["off"] == 0 and row["lifted"]
+    # A path cuts a sod where it runs: only the first column of squares grows (bits 0, 4, 8, 12).
+    assert row["edge"] == [0x1111]
+    assert 0 < row["ahead"] < row["n"] * .6 and row["behind"] == 0
+    assert row["up"] == 0, "from high up the lawn's own picture is all there is"
     assert row["remaining"] == 0
+
+
+def test_a_woods_floor_grows_thin():
+    uri = (ROOT / "docs/grass-strands.mjs").as_uri()
+    script = f"import * as g from {json.dumps(uri)};" + """
+const trees=[];for(let i=0;i<40;i++)trees.push({x:-50+(i%8)*4,z:Math.floor(i/8)*4});
+const woods=g.woodsFrom(trees);console.log(JSON.stringify([woods(-40,8),woods(40,8),g.SWARD.forest.cover<g.SWARD.lawn.cover/2]));
+"""
+    assert json.loads(subprocess.check_output(["node", "--input-type=module", "-e", script], text=True)) == [True, False, True]
 
 
 def test_roots_use_drawn_triangle_plane_not_bilinear_terrain_at_retaining_edges():

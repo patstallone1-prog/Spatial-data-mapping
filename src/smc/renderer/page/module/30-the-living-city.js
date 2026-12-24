@@ -851,6 +851,8 @@ function setAppMode(mode, chosen = false) {
         else avatar.position.y = AVATAR_STAND_Y + walkerGroundAt(x, z);
         state.target.copy(avatar.position); placeCamera();
       },
+      //: Whether your character is a man or a woman (the voice they speak in: docs/163).
+      avatarSex: () => (typeof walkerFigure !== "undefined" && walkerFigure?.body === "female" ? "female" : "male"),
       avatarVisible: (on) => { avatar.visible = on; avatar.userData.inCar = !on; },
       //: The walker's figure, for the clothes tried on and bought in the city's shops
       //: (docs/city/try-on.mjs): the creator's builder, the look kept on this device, a look drawn

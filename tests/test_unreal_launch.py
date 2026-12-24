@@ -88,3 +88,9 @@ def test_check_only_never_starts_editor(tmp_path, monkeypatch):
     monkeypatch.setattr(module.subprocess, "call",
                         lambda *a, **kw: pytest.fail("unexpected launch"))
     assert module.main() == 0
+
+
+def test_the_game_runs_without_the_editors_python(tmp_path):
+    """Python's own clearing up stopped the game a fifth of a second at a time (docs/147, the freeze check)."""
+    source = (Path(__file__).resolve().parents[1] / "tools/unreal/launch_macos.py").read_text()
+    assert '"-game", "-windowed", "-NoSplash", "-DisablePython"' in source

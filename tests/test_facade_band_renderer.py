@@ -97,19 +97,20 @@ def test_near_shell_preserves_bands_trims_and_disposes_owned_materials():
 def test_storefront_overlay_does_not_repaint_observed_wall_band():
     result = run(
         """
-      const quads=[],panels=[],PHOTO_CLASS_TO_MATERIAL={brick:'brick'},STOREFRONT_STANDALONE_MAX_M=6.5,STOREFRONT_BAND_M=3.9,STOREFRONT_VARIANTS=4,STOREFRONT_MIN_WALL_M=2.6;
+      const quads=[],PHOTO_CLASS_TO_MATERIAL={brick:'brick'},STOREFRONT_STANDALONE_MAX_M=6.5,STOREFRONT_BAND_M=3.9,STOREFRONT_VARIANTS=4,STOREFRONT_MIN_WALL_M=2.6;
       const THREE={Color:class{constructor(c){this.c=c;}getHex(){return Number.parseInt(this.c.slice(1),16);}clone(){return this;}multiplyScalar(){return this;}}};
       function bestFacadeWall(){return {span:8,yaw:0};}function storefrontWall(){return {span:8,yaw:0};}function shopBays(){return [{trade:'shop',share:8,centre:0}];}
       function frontageFitFor(){return {appearance:{bands:[{bottom_m:0,top_m:4,colour:'#884433',material:'brick'}]}};}
       function storefrontColour(){throw Error('observed colour overwritten');}function awningSink(){return {};}
       function wallPoint(w,a){return {x:a,z:0};}function awningQuad(...x){quads.push(x);}
-      function storefrontTexture(...x){return x;}function planePart(...x){panels.push(x);}function random(){return 0;}
+      const BUILDING_LIFT_M=2,record={};function windowWallsOf(){return record;}function random(){return 0;}
       addStorefronts({}, {}, 1, 9, 0xffffff);
-      console.log(JSON.stringify({quads:quads.length,texture:panels[0][6],panelHeight:panels[0][5]}));
+      console.log(JSON.stringify({quads:quads.length,shop:record.shop}));
     """,
         ("addStorefronts",),
     )
     assert result["quads"] == 0
-    # The front's width goes with it, so its doors are drawn to scale.
-    assert result["texture"] == ["shop", 0, 0x884433, False, True, 8]
-    assert result["panelHeight"] < 4
+    # Its glass is laid out from the bay's own width, framed in the observed colour, under the band.
+    shop = result["shop"]
+    assert shop["fronts"] == [{"trade": "shop", "variant": 0, "from": -4, "width": 8}]
+    assert shop["frame"] == 0x884433 and shop["height"] < 4 and shop["lift"] == 2

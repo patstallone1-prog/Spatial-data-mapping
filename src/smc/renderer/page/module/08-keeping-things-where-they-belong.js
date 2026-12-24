@@ -940,8 +940,12 @@ const footprintGrid = new Map();
 const IMMERSED_MOUTHS = (DATA.ways || []).filter((way) => way.tunnel_design?.kind === "immersed_tube")
   .flatMap((way) => [way.points?.[0], way.points?.[way.points.length - 1]]).filter(Boolean)
   .map(([lon, lat]) => xy(lon, lat));
-for (const way of [...DATA.ways, ...PARK_STRUCTURES]) {
-  if (way.kind !== "building" || !way.points || way.points.length < 4) continue;
+//: A hero building's outline (docs/heroes.json) stands in the index as a house's does -- it stops the
+//: walker, and trees and lawns keep off it -- but as a "hero", so nothing builds a house on it.
+const HERO_OUTLINES = HERO_BUILDINGS.flatMap((h) => h.rings.map((ring, i) => ({ kind: "hero", osm_id: `hero:${h.id}:${i}`, name: h.name,
+  height_m: h.height_m, points: [...ring, ring[0]] })));
+for (const way of [...DATA.ways, ...PARK_STRUCTURES, ...HERO_OUTLINES]) {
+  if ((way.kind !== "building" && way.kind !== "hero") || !way.points || way.points.length < 4) continue;
   // The portal is not a house. Its arch is rendered by addTunnel; indexing it
   // as a solid home spawned an opaque door across the bore.
   if (mappedTubePortalBuilding(way)) continue;

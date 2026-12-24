@@ -112,9 +112,9 @@ def test_pictures_are_shared_and_ground_wears_them():
     assert 'PICTURES = "/Game/KerbsideRuntime/Pictures"' in setup and "consolidate_assets" in setup
     assert setup.count("share_pictures(folder)") == 2   # a tile's pictures, and its rooms'
     ground = (UNREAL / "ground_setup.py").read_text()
-    assert 'GROUND_MASTER = "M_KerbsideGround6"' in ground and 'PICTURE_PARAMETER = "Picture"' in ground
+    assert 'GROUND_MASTER = "M_KerbsideGround7"' in ground and 'PICTURE_PARAMETER = "Picture"' in ground
     assert "MaterialExpressionTextureSampleParameter2D" in ground
-    assert "self.pictured_material(master, picture_of(component.get_material(i)), near_kind(surface))" in ground
+    assert "self.pictured_material(master, picture_of(component.get_material(i)), near_kind(surface), scored == \"walk\", scored in POURED)" in ground
 
 
 def test_base_colour_parameter_is_found_by_name():
@@ -212,7 +212,7 @@ def test_setup_world_dresses_surfaces_and_places_the_live_city():
     text = (ROOT / "tools/unreal/setup_world.py").read_text()
     assert "dresser = surfaces_setup.Surfaces(manifest)" in text and '"surfaces": dresser.report()' in text
     assert "dresser.dress(component, surfaces, [str(s.material_slot_name) for s in slots])" in text
-    assert "live_city_setup.place_live_city(world_now, import_yaw=yaw)" in text
+    assert "live_city_setup.place_live_city(world_now, import_yaw=yaw, signals=" in text
 
 
 def test_models_are_unpacked_for_unreal():
@@ -223,13 +223,13 @@ def test_models_are_unpacked_for_unreal():
     assert "unpack_live_models()" in (ROOT / "tools/unreal/import_world.py").read_text()
 
 
-def test_sidewalk_squares_flag_matches_exporter():
-    import re
+def test_sidewalk_squares_match_the_exporter():
     ground = (ROOT / "tools/unreal/ground_setup.py").read_text()
     exporter = (ROOT / "tools/unreal/export_tiles.mjs").read_text()
-    flag = int(re.search(r"SQUARES_FLAG = (\d+)", ground).group(1))
-    assert f"SQUARES_FLAG = {flag}" in exporter
-    assert f"UV.x - {flag}.0" in ground and "0.9144" in ground
+    assert "SQUARES_BLOCK = 32\n" in ground and "SQUARES_BLOCK = 32, SQUARES_WRAP = 1024;" in exporter
+    # (An export made before the two sets of uvs still has its flag read.)
+    assert "UV.x - 2048.0" in ground and "0.9144" in ground
+    assert '(spec.get("near") or {}).get("scored")' in ground and 'scored == "walk", scored in POURED' in ground
 
 
 def test_a_long_export_can_resume():
@@ -280,7 +280,7 @@ def test_people_wear_the_apps_crowd():
 def test_ground_takes_the_pages_photographs_and_cuts_alpha_as_it_does():
     text = (ROOT / "tools/unreal/ground_setup.py").read_text()
     for piece in ("float3 D = lerp(C, C * (C2 / M), 0.35) / M;", "clamp(D, 0.0, 2.5), Detail)", "saturate((PA - 0.4) * 5.0)",
-                  'GROUND_MASTER = "M_KerbsideGround6"', 'PAINT_MASTER = "M_KerbsidePaint6"'):
+                  'GROUND_MASTER = "M_KerbsideGround7"', 'PAINT_MASTER = "M_KerbsidePaint6"'):
         assert piece in text, piece
     namespace = {}
     start = text.index("NEAR_OF = (")
@@ -301,7 +301,8 @@ def test_signs_are_cut_out_and_one_sided():
 
 def test_people_stand_on_the_ground_not_roofs():
     cpp = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideLiveCity.cpp").read_text()
-    assert "FVector(At.X, At.Y, Ref + 180.f)" in cpp
+    # Only what was imported to be walked on counts; a roof, an awning or a parked car over them is looked through.
+    assert 'kerbside.traversal:walk_on' in cpp and "FindGround" in cpp and "AddIgnoredActor" in cpp
 
 
 def test_the_import_fetches_the_apps_crowd_from_the_store():
@@ -355,7 +356,8 @@ def test_a_person_is_one_mesh_and_the_people_can_be_refreshed_alone():
     with pytest.raises(ValueError):
         refresh.people_block("[x]\nA=1\n", ["/Game/P/a.a"])
     cpp = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideGaitAnim.cpp").read_text()
-    assert "for (int32 Up = 0; Up < 4" in cpp and "Sequence->GetSkeleton() == Mesh->GetSkeleton()" in cpp
+    # (Six folders up: an outfit lies two deeper than the person it is on; tested in Unreal, FKerbsideActs.)
+    assert "for (int32 Up = 0; Up < 6" in cpp and "Sequence->GetSkeleton() == Mesh->GetSkeleton()" in cpp
 
 
 def test_people_are_imported_whole_and_again_when_their_outfit_changes():

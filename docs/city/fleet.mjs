@@ -328,6 +328,8 @@ const WALK_EDGE_M = 0.35;
 //: walker going along the kerb's edge at a corner is within a turning car's look for "someone
 //: crossing" (fleet.mjs, PAVE_M + 1 past the box), and the car waited on them -- two minutes, once.
 const WALK_KERB_M = 0.85;
+//: How many buildings a commuter moving here looks at (Roster.flatOf).
+export const FLAT_LOOKS = 160;
 export class Roster {
   constructor(R, { seed = "district", saved = null, toLonLat = null } = {}) {
     this.R = R; this.seed = seed; this.toLonLat = toLonLat;
@@ -449,13 +451,23 @@ export class Roster {
     // outside the area; the rest work where they always did (visitorPlan).
     // (Seats with room: not the month's vacancies, which stay listed for the players.)
     const office = new Set(S.S.retrain?.office_roles || []);
-    const open = S.slots.filter((o) => !office.has(o.role)).map((o) => ({ place: o.place, title: o.title, open: Math.max(0, o.need - o.vacant - o.held.length) })).filter((o) => o.open > 0)
+    const open = S.slots.filter((o) => !office.has(o.role)).map((o) => ({ place: o.place, title: o.title, role: o.role, open: Math.max(0, o.need - o.vacant - o.held.length) })).filter((o) => o.open > 0)
       .sort((a, b) => hash32(a.place, a.title, "seat") - hash32(b.place, b.title, "seat"));
-    let k = 0;
+    // (One who has a seat keeps it while it is there: someone on nights is at work at midnight,
+    // and is at the same work the day after.)
+    const seats = new Map(open.map((o) => [`${o.place}|${o.title}`, o])), due = [];
     for (const c of [...this.commuters.values()].filter((c) => c.pattern === "works").sort((a, b) => (a.id < b.id ? -1 : 1))) {
+      const had = c.work ? seats.get(`${c.work}|${c.title}`) : null;
+      if (had && had.open > 0) had.open -= 1; else due.push(c);
+    }
+    // (Those who live here too first: the seats dealt are the ones round you, and theirs is the
+    // drive down to them.)
+    due.sort((a, b) => Number(Boolean(b.near)) - Number(Boolean(a.near)));
+    let k = 0;
+    for (const c of due) {
       while (k < open.length && open[k].open <= 0) k += 1;
-      if (k >= open.length) { c.work = null; continue; }
-      c.work = open[k].place; c.title = open[k].title; open[k].open -= 1;
+      if (k >= open.length) { c.work = null; c.trade = null; continue; }
+      c.work = open[k].place; c.title = open[k].title; c.trade = open[k].role; open[k].open -= 1;
     }
     this.staffMs = typeof performance !== "undefined" ? Math.round(performance.now() - began) : 0;
     return S;
@@ -625,18 +637,55 @@ export class Roster {
   //: one of two days. Most drive **through** (in at one edge, out at another). The rest **work
   //: here** (``works_share``): in at the morning rush to the same place every day, the car left
   //: at its kerb till the evening, and out again -- which is what fills a district's parking by
-  //: day. None has a home here, a story, a routine or anything to say; from the street each is a
+  //: day. And some have **moved here** (``lives_share``: flatOf): a flat of the district's that
+  //: stood empty is theirs, their work is out of it, and they go out as the others come in -- the
+  //: traffic against the rush (``near_share`` of those who work here live here as well). None has a story, a routine or anything to say; from the street each is a
   //: driver seen from the waist up through a windscreen. Their money moves only when something
   //: makes it: a crash they are in is billed to them (``billPartial``), and that is all.
   commutersUpTo(n) {
-    const K = VISITOR_KINDS.find((x) => x.kind === "commuter"), works = this.R.density?.commuters?.works_share ?? 0;
+    const K = VISITOR_KINDS.find((x) => x.kind === "commuter"), works = this.R.density?.commuters?.works_share ?? 0, lives = this.R.density?.commuters?.lives_share ?? 0, near = this.R.density?.commuters?.near_share ?? 0;
     for (let k = this.commuters.size; k < n; k += 1) {
       const id = `commuter:${k}`, r = rng(this.seed, id);
       this.commuters.set(id, { id, name: `${pick(r, FIRST)} ${pick(r, LAST)}`, role: "visitor", kind: "commuter", title: K.title, uniform: pick(r, CLOTHES),
         pace: 1.1 + r() * 0.4, height: 1.56 + r() * 0.34, visitor: true, commuter: true, partial: true, car: `veh:${id}`,
-        pattern: hash32(this.seed, id, "pattern") % 1000 < works * 1000 ? "works" : "through", balance: 800 + (hash32(this.seed, id, "balance") % 24000), bills: [] });
+        pattern: ((h) => (h < works * 1000 ? "works" : h < (works + lives) * 1000 ? "lives" : "through"))(hash32(this.seed, id, "pattern") % 1000), balance: 800 + (hash32(this.seed, id, "balance") % 24000), bills: [] });
+      const c = this.commuters.get(id);
+      c.near = c.pattern === "works" && hash32(this.seed, id, "near") % 1000 < near * 1000;
       this.vehicles.set(`veh:${id}`, { id: `veh:${id}`, owner: id, model: mixPick(r, K.models), shade: r(), plate: plateOf(id), visitor: true, kind: "commuter" });
     }
+  }
+  //: The flat a commuter who has moved here lives in (``pattern: "lives"``): one of the district's
+  //: that nobody lived in (households.mjs), theirs from then on: ``p.home`` the building, ``p.flat``
+  //: the flat, their car's home. Nobody is made for it: they are of the commuters there always
+  //: were. They look at so many buildings (FLAT_LOOKS, their own draw), the best first by
+  //: ``better`` (the way out against the rush), and take a flat nobody has in the first with one.
+  //: ``this.homeTaken``: a home the players have (view.mjs), never given.
+  flatOf(p, better = null) {
+    if (p.pattern !== "lives" && !p.near) return null;
+    if (p.flat) return p.flat;
+    if (p.flatless === this.places.size) return null;
+    if (this._homesOf !== this.places.size) {
+      this._homesOf = this.places.size;
+      this._homesList = this.list.filter((pl) => pl.use === "residential" && !pl.court).sort((a, b) => (a.id < b.id ? -1 : 1));
+    }
+    const all = this._homesList, S = this.moved ??= new Map(), r = rng(this.seed, p.id, "to let"), looked = new Map();
+    for (let k = 0; k < Math.min(FLAT_LOOKS, all.length); k += 1) { const pl = all[Math.floor(r() * all.length) % all.length]; if (!looked.has(pl)) looked.set(pl, better ? better(pl) : 0); }
+    let best = null;
+    for (const [pl] of [...looked].sort((a, b) => b[1] - a[1])) {
+      const free = this.emptyFlats(pl).filter((u) => !S.has(u) && !this.homeTaken?.(u));
+      if (free.length) { best = [pl, free[hash32(p.id, pl.id) % free.length]]; break; }
+    }
+    if (!best) { p.flatless = this.places.size; return null; }
+    p.home = best[0].id; p.flat = best[1]; S.set(p.flat, p.id);
+    const v = this.vehicles.get(p.car);
+    if (v) v.home = p.home;
+    return p.flat;
+  }
+  //: The flats of ``home`` nobody lives in (ids), of all it has.
+  emptyFlats(home) {
+    const [lon, lat] = Number.isFinite(home.lon) ? [home.lon, home.lat] : this.toLonLat ? this.toLonLat(home.x, home.z) : [NaN, NaN];
+    const lived = new Set(householdsFor(this.R, home, { cap: Infinity, tract: tractAt(this.R, lon, lat) }).map((hh) => hh.unit));
+    return unitsOf(this.R, home).map((u) => u.id).filter((u) => !lived.has(u));
   }
   //: A visitor or a commuter by id.
   visitorOf(id) { return this.visitors.get(id) || this.commuters.get(id); }
@@ -1925,7 +1974,8 @@ export class City {
   //: worked, less rent and spending), what they go by, and the day's milestones -- where they
   //: have to be and by when -- with the next one.
   about(p, t) {
-    if (p.visitor) return { visitor: true, kind: p.kind, title: p.title };
+    // (A commuter who has moved here -- Roster.flatOf -- has a home in the district.)
+    if (p.visitor) return { visitor: true, kind: p.kind, title: p.title, ...(p.flat ? { lives: roster.places.get(p.home)?.name || null, resident: true, near: Boolean(p.near) } : {}) };
     const R = this.R, roster = this.roster, hh = roster.householdOf(p), home = roster.places.get(p.home);
     const plan = this.planOf(p, t), career = p.career || null;
     const type = p.infant ? "infant" : routineType(R, p, { household: hh, career, day: t.day, weekday: t.weekday, workplace: p.work ? roster.places.get(p.work) || null : null });
@@ -2082,6 +2132,7 @@ export class City {
   visitorPlan(p, t) {
     const segs = [];
     if (!this.gateways.length) return { segs, drives: [], start: null };
+    if (p.pattern === "lives" && this.roster.flatOf(p, (pl) => this.againstRush(p, pl))) return this.moverPlan(p, t);
     const r = rng(this.seed, p.id, t.day), v = this.roster.vehicles.get(p.car);
     // A network of the district's streets, the bigger the likelier: its edges and its shops.
     const nets = [...this.byNetwork.entries()], total = nets.reduce((a, [, n]) => a + n.size, 0);
@@ -2146,10 +2197,26 @@ export class City {
     // -- to the same door every day (drawn from who they are, not from the day).
     const works = p.commuter && p.pattern === "works" && (places.length || homes.length);
     if (works) {
-      const w = rng(this.seed, p.id, "workplace"), at = (6.6 + w() * 2.6) * 60 + (r() - 0.5) * 20, leave = (15.8 + w() * 3) * 60 + (r() - 0.5) * 20;
+      const w = rng(this.seed, p.id, "workplace"), early = (6.6 + w() * 2.6) * 60, late = (15.8 + w() * 3) * 60;
       const pool = places.length && (w() < 0.7 || !homes.length) ? places : homes, [g1, g2] = ends();
       // (To the shop that had a seat open for them, where they were given one: Roster.restaff.)
       const seat = p.work && this.roster.places.get(p.work) ? p.work : null, drawn = pick(w, pool).id;
+      // Their hours are their trade's (rules.json jobs: a bar's evening, a hospital's night), an
+      // office's day and a builder's being the rush's: in before it starts, out when it ends.
+      const S = this.hoursOf(p, seat || drawn), j = () => (r() - 0.5) * 20;
+      // (There by the start of it: a drive of four minutes is an hour of the game's morning, so
+      // they set off by the drive's length before, from their gate or their own door.)
+      const leave = S ? S[1] * 60 + 8 + j() : late + j(), toF = t.toFleet || ((m) => m), toG = t.toGame || ((m) => m);
+      const setOff = (e) => { if (!S) return early + j(); const A = typeof e === "number" ? this.streets.nodes[e] : this.roster.places.get(e), B = this.roster.places.get(seat || drawn);
+        return Math.max(1, toG(toF(S[0] * 60) - tripMinutes(Math.hypot(A.x - B.x, A.z - B.z), DRIVE_MS) - 1.5) + j()); };
+      // (``near_share`` of them live here too, up the hill from their work -- fleet.mjs flatOf --
+      // and come down to it as the rest go up: the way few went when everyone out of the
+      // Marina's homes drove south of a morning.)
+      const work = seat || drawn, W = this.roster.places.get(work);
+      if (p.near && this.roster.flatOf(p, (pl) => { const dx = W.x - pl.x, dz = W.z - pl.z, d = Math.hypot(dx, dz); return d < 850 || d > 2200 ? -2 : (-dz - Math.abs(dx)) / d; }) && p.home !== work)
+        return this.commuteDay(p, t, { home: p.home, work, out: setOff(p.home), back: leave > 1430 ? leave - 1440 : leave });
+      if (leave > 1430) return this.commuteDay(p, t, { home: g1, work, out: setOff(g1), back: leave - 1440 });
+      const at = setOff(g1);
       trips.push({ at, visit: seat || drawn, call: true, work: true, g1, g2: g1, dwell: leave - at, brief: false });
     }
     // (A stop at a shop is at one open then -- its real hours or its kind's typical week,
@@ -2209,7 +2276,9 @@ export class City {
     const F = t.toFleet || ((m) => m);
     if (t.toFleet) for (const tr of trips) { const at = tr.at; tr.at = F(at); tr.dwell = F(at + tr.dwell) - tr.at; }
     const node = (id) => this.streets.nodes[id];
-    let clock = 0;
+    // (From the day's first minute: the clock began at 0 and five minutes on, and five of these are
+    // two hours of the night, so nobody drove through before two in the morning.)
+    let clock = -5;
     // The through traffic is a day's worth, and the game's day is 72 minutes: so many of the
     // visitors' trips are seen (``through``: view.mjs), each trip whole -- its drive, the walk
     // from the kerb and the hour about the shops -- not a car hidden and its driver seen walking
@@ -2260,6 +2329,92 @@ export class City {
     }
     if (trips.some(trip => trip.service)) this.admitShoppers(p, t.day, segs);
     return { segs, drives: segs.filter((s) => s.mode === "drive" && !s.cab), start: null, visitor: true };
+  }
+  //: The hours [start, end] (h, past 24 the morning after) of the commuter ``p``'s work at ``place``:
+  //: a shift of their trade's (the seat's, or one the place has), the same one every day; null for
+  //: a trade of no set shift there (an office's, a home's: the rush hours).
+  hoursOf(p, place) {
+    const roles = this.R.jobs.roles, pl = this.roster.places.get(place);
+    let trade = p.trade && p.work === place ? p.trade : null;
+    if (!trade && pl?.keys && pl.use !== "residential" && pl.use !== "office") {
+      const fits = Object.keys(roles).filter((k) => !roles[k].outdoor && roles[k].shifts.length && k !== "student" && roles[k].at.some((a) => a !== "home" && pl.keys.has(a)));
+      if (fits.length) trade = fits[hash32(p.id, "trade") % fits.length];
+    }
+    const shifts = trade ? roles[trade]?.shifts : null;
+    return shifts?.length ? shifts[hash32(p.id, trade, "shift") % shifts.length] : null;
+  }
+  //: A commuter's day between the two ends of their drive, ``home`` and ``work`` (a place, or the
+  //: gate the way there leaves the district by): out at ``out`` and back at ``back`` (game minutes;
+  //: ``back`` before ``out``: a night's work, home in the morning and out again in the evening).
+  //: Where an end is a place the car is parked by it and walked to and from, and they are in it
+  //: meanwhile; the car stands there at midnight too (``start``).
+  commuteDay(p, t, { home, work, out, back }) {
+    const F = t.toFleet || ((m) => m), v = this.roster.vehicles.get(p.car), end = F(1440) + 1, none = { segs: [], drives: [], start: null, visitor: true };
+    const at = (e) => (typeof e === "number" ? this.streets.nodes[e] : this.roster.places.get(e)), H = at(home), W = at(work);
+    if (!H || !W || !v) return none;
+    const drive = tripMinutes(Math.hypot(H.x - W.x, H.z - W.z), DRIVE_MS), nights = back < out, segs = [];
+    const [m0, m1] = [Math.max(0, F(nights ? back : out)), F(nights ? out : back)];
+    // The end they begin the day at, the one they go to, and the first again.
+    const [here, there] = nights ? [work, home] : [home, work], spots = new Map();
+    for (const e of [here, there]) {
+      if (typeof e === "number") continue;
+      // (Their own home's kerb is theirs, as a resident's is; at work it is held for the hours.)
+      const s = e === home ? this.spotOf(v, e) : e === here ? this.spotOf(v, e, { day: t.day, t0: 0, t1: m0 + 2 }) && this.spotOf(v, e, { day: t.day, t0: m1, t1: end + 4 })
+        : this.spotOf(v, e, { day: t.day, t0: m0, t1: m1 + 2 });
+      if (!s) return none;
+      spots.set(e, { s, w: this.carWalkMin(p, s, at(e)) });
+    }
+    const stay = (e, t0, t1) => {
+      if (typeof e === "number" || t1 <= t0) return;
+      segs.push({ kind: "stay", t0, t1, place: e, act: { kind: e === home ? "home" : "errand", start: t0, end: t1, place: e, label: e === home ? "At home" : "At work" }, visitor: true });
+    };
+    const go = (a, b, t0) => {
+      const A = spots.get(a), B = spots.get(b);
+      if (A) { segs.push({ kind: "go", mode: "walk", t0, t1: t0 + A.w, from: a, toXZ: [A.s.x, A.s.z], visitor: true }); t0 += A.w; }
+      segs.push({ kind: "go", mode: "drive", t0, t1: t0 + drive, from: a, to: b, vehicle: v.id, visitor: true }); t0 += drive;
+      if (B) { segs.push({ kind: "go", mode: "walk", t0, t1: t0 + B.w, fromXZ: [B.s.x, B.s.z], to: b, visitor: true, fromCar: v.id }); t0 += B.w; }
+      return t0;
+    };
+    stay(here, 0, m0);
+    const came = go(here, there, m0), leave = Math.max(came + 1, m1);
+    stay(there, came, leave);
+    stay(here, go(there, here, leave), end);
+    for (const s of segs) s.unseen = false;
+    return { segs, drives: segs.filter((s) => s.mode === "drive"), start: typeof here === "number" ? null : here, visitor: true };
+  }
+  carWalkMin(p, spot, P) { return tripMinutes(Math.hypot(spot.x - P.x, spot.z - P.z), p.pace) + 0.5; }
+  //: The way out of the district a commuter living here takes to work and comes home by: the same
+  //: every day, drawn as the others' ways in are.
+  moverGate(p) {
+    if (p._gate !== undefined && p._gateOf === this.streets) return p._gate;
+    const w = rng(this.seed, p.id, "way out");
+    this.gateways;
+    const net = [...this.byNetwork.values()].reduce((a, b) => (b.size > a.size ? b : a)), out = this.gatesFor(net.gates, "out").filter((g) => this._gateIn.has(g));
+    const list = out.length ? out : this.gatesFor(net.gates, "out");
+    p._gateOf = this.streets;
+    // (The northernmost of three: the bridge's way, the way the fewest go of a morning.)
+    let g = this.pickGate(w, list);
+    for (let k = 0; k < 2; k += 1) { const o = this.pickGate(w, list); if (this.streets.nodes[o].z < this.streets.nodes[g].z) g = o; }
+    return (p._gate = g);
+  }
+  //: Everyone moving here moved in (the homes to let are the ones left: view.mjs listings).
+  settleMovers(t) { for (const p of this.roster.commuters.values()) if ((p.pattern === "lives" || p.near) && !p.flat) this.planOf(p, t); return this.roster.moved || new Map(); }
+  //: How far a home at ``pl`` has the commuter ``p`` going against the morning's traffic, which
+  //: runs in, south and east (measured on City mode's whole area, 2026-12-23: seven drives in ten
+  //: at eight in the morning): the north and the west of their way out.
+  againstRush(p, pl) {
+    const g = this.streets.nodes[this.moverGate(p)];
+    const dx = g.x - pl.x, dz = g.z - pl.z, d = Math.hypot(dx, dz);
+    return d < THROUGH_MIN_M ? -1 : (-dz * 1.5 - dx * 0.5) / d;
+  }
+  //: The day of a commuter who has moved here (Roster.flatOf) and works outside: out in the morning
+  //: as the rest come in and home in the evening as they leave -- or, ``night_share`` of them (a
+  //: hospital's, a bar's, a cleaner's work across town), out in the evening and home at the end of
+  //: the night. (Half an hour or so on the road past the district's edge, each way.)
+  moverPlan(p, t) {
+    const C = this.R.density.commuters, r = rng(this.seed, p.id, t.day), w = rng(this.seed, p.id, "hours"), j = () => (r() - 0.5) * 20;
+    const nights = w() < (C.night_share ?? 0), shifts = C.night_shifts || [[18, 26]], S = shifts[Math.floor(w() * shifts.length) % shifts.length];
+    return this.commuteDay(p, t, { home: p.home, work: this.moverGate(p), out: nights ? S[0] * 60 - 45 + j() : (4.7 + w() * 3.6) * 60 + j(), back: nights ? (S[1] - 24) * 60 + 40 + j() : (15.6 + w() * 3.2) * 60 + j() });
   }
   // -- where they are ----------------------------------------------------------------------------
   //: Someone out of doors at ``t``: where, which way they face, and what they are about; null

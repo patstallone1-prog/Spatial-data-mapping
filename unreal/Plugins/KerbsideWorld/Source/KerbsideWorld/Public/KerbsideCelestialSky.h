@@ -116,6 +116,10 @@ public:
     UFUNCTION(BlueprintPure, Category="Kerbside|Weather")
     static float NextWetness(float Wet, float Rain, float FogDensity, float DeltaSeconds, float Soak = 180.f, float Dry = 1200.f);
 
+    /** How much of the clouds' shadow falls on the ground: a hint of it under an open sky, all of it when overcast. */
+    /** The colour and strength of the city's own light on the night air, by how much cloud there is. */
+    static FLinearColor CityGlow(float Overcast);
+    UFUNCTION(BlueprintPure, Category="Kerbside|Sky") static float CloudShade(float Overcast);
     UFUNCTION(BlueprintPure, Category="Kerbside|Sky") static bool LookFor(FName Name, FKerbsideWeatherLook& Look);
     UFUNCTION(BlueprintPure, Category="Kerbside|Sky") static TArray<FName> WeatherNames();
     /** The direction the wind blows toward, in the world's frame (east +X, north -Y), unit length. */
@@ -144,6 +148,7 @@ private:
     FKerbsideWeatherLook Target;
     float ClockSeconds = 0.f;
     int32 ClockShown = 0;
+    int32 HourSaid = -1;
     float RainClock = 0.f;
     TArray<FVector> DropSeeds;      // x, y in [0,1) and a phase, per streak
     TArray<FTransform> DropTransforms;

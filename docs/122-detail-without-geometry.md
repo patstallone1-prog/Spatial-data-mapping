@@ -1,5 +1,7 @@
 # 122 · Detail without geometry: surfaces that read closer, and small things that are there
 
+> **Status, 2026-12-23:** OPEN. Not built as planned; planter boxes and scanned wall surfaces came separately (docs/107, page module 25c).
+
 2026-12-12. A plan, not built. The owner's ask:
 
 > write a planning document for how to add more detail like a wood grain in walls or subtle details

@@ -52,3 +52,17 @@ the same light; `tests/test_unreal_even_frames.py` holds its numbers to the page
 `KerbsideCelestialSky` puts them on the engine's own sun, moon, sky, atmosphere, exposure limits and
 contact shadows. `Kerbside.Hour 18.5` in the console holds an hour; `-KerbsideClock=live` goes by
 San Francisco's own time instead.
+
+Two faults found on 2026-12-23, both from pictures that looked wrong beside the clock:
+
+* **The sky stood still.** It asked Unreal's language data for San Francisco's time. In the game that
+  gave nothing back, and the sky stayed at the hour the map was saved at: 1 in the morning looked
+  like 9. The hour is worked out by `FKerbsideGameClock::PacificHours` now, and once an hour the log
+  says which hour was asked for, which the sky has and where its sun is (`Kerbside sky:`).
+* **There was no sun.** The clouds' shadow on the ground was at full strength in every weather, and
+  under a partly cloudy sky it covered the whole district. It goes by how much of the sky is covered
+  (`CloudShade`): a hint of it up to half, all of it when overcast. The moon's the same.
+  **Corrected 2026-12-23:** that was set on `CloudShadowStrength`, which is not the one the ground
+  reads (`CloudShadowOnSurfaceStrength`), so the city still had no sun. Both are set now, and under
+  half cover the clouds cast none. Seen by turning things off one at a time in one run: a line
+  `!console command` in a tour file is put to the console on the way to the next stop.

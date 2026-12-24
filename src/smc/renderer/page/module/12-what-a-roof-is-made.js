@@ -1044,7 +1044,11 @@ function cutGarageOpenings(geometry, feature) {
   // (Two garages back to back, or at a corner: their bays kept apart.)
   GARAGE_OPENINGS.separateBays(frames);
   for (let k = frames.length - 1; k >= 0; k -= 1) if (!(frames[k].depth > 0)) { garageCutStats.shallow += 1; frames.splice(k, 1); }
-  if (!frames.length) return null;
+  // Only a door with its opening is a door: one that got none hung a recess's depth behind the
+  // solid wall, unseen from the street and a second skin over the wall from the rooms. (Two at one
+  // corner, 1901 Chestnut: their garages met, and the second had no room.)
+  const opened = (set) => { feature.garages = garages.filter((g) => set.has(garageFrameFor(g))); };
+  if (!frames.length) { opened(new Set()); return null; }
   const source = geometry.index ? geometry.toNonIndexed() : geometry;
   const names = Object.keys(source.attributes), out = Object.fromEntries(names.map((n) => [n, []]));
   const groups = source.groups.length ? source.groups : [{ start: 0, count: source.attributes.position.count, materialIndex: 1 }];
@@ -1077,6 +1081,7 @@ function cutGarageOpenings(geometry, feature) {
   geometry.dispose();
   garageCutStats.cut += cutFrames.size;
   garageCutStats.notInWall += frames.length - cutFrames.size;
+  opened(cutFrames);
   return { geometry: result, frames: [...cutFrames] };
 }
 //: The garage behind an opening: a bare concrete floor, painted block walls and ceiling, lit from
@@ -1375,11 +1380,9 @@ function buildingMesh(feature) {
   const oneStoreyShop = kind === "building" && typeof singleStoreyShop === "function" && singleStoreyShop(feature, boundHeight);
   const walls = new THREE.MeshStandardMaterial({
     map: kind === "outbuilding" ? outbuildingTexture(seed)
-      // (A wall's picture has windows painted in it, a row a storey. A house has its own real
-      // windows and takes the bare wall; so does a one-storey shop, which has no floor above
-      // its shop front for a row of painted windows to be on.)
-      : oneStoreyShop ? bareFacadeTextureFor(material, seed)
-      : isHome ? bareFacadeTextureFor(material, seed) : facadeTextureFor(material, seed),
+      // (No window is painted on a wall: a house's are module 25's, every other building's are
+      // built where its bays and storeys say, or where a photograph saw them -- module 25b.)
+      : isHome || oneStoreyShop ? bareFacadeTextureFor(material, seed) : wallTextureFor(material, seed),
     color: tint,
     transparent: opacity < 1,
     opacity,
@@ -1394,7 +1397,7 @@ function buildingMesh(feature) {
     // 2026-12-21: "you can look through a gap in one wall straight through another at the street").
     side: THREE.DoubleSide,
   });
-  // Its painted windows and a glass or metal cladding mirror the street (module 02 facadeGlass).
+  // A glass or metal cladding mirrors the street (module 02 facadeGlass).
   facadeGlass(walls, material);
   // Fifteen thousand seven hundred buildings were fifteen thousand seven hundred draw calls.
   // They share a hundred and fifty three wall textures between them and, now that the roof is
@@ -1463,13 +1466,16 @@ function buildingMesh(feature) {
   walls.color.setHex(0xffffff);
   roof.vertexColors = true;
   walls.vertexColors = true;
-  const windowsPainted = kind === "building" && !isHome && !oneStoreyShop;
+  // Where its windows go is read off its walls (module 25b). A one-storey shop has no floor above
+  // its shop front for a row of them to be on.
+  const windowWalls = kind === "building" && !isHome ? windowWallsOf(feature, seed, height) : null;
+  if (windowWalls) windowWalls.oneStorey = oneStoreyShop;
   for (const part of geom.groups) {
     const slice = geom.clone();
     // Its own userData (clone() shares the source's), and no building tag on the roof: nothing
     // ever hides a roof. (A view from above into a house used to lift it off, and the roof was
     // left missing when that view did not come back cleanly.)
-    slice.userData = windowsPainted && part.materialIndex !== 0 ? { paintedId: feature.osm_id } : {};
+    slice.userData = {};
     slice.clearGroups();
     // ExtrudeGeometry comes back non-indexed, in which case a group's start and count are a
     // straight run of vertices rather than a run of indices into them.
@@ -1484,9 +1490,10 @@ function buildingMesh(feature) {
       for(const partition of partitions) for(const band of appearanceBands) {
         const clipped=clipFacadeBand(geom,partition.indices,hillLift+band.bottom,hillLift+band.top);
         if(!clipped.getAttribute("position").count) {clipped.dispose();continue;}
-        clipped.userData=windowsPainted && !partition.front ? { paintedId: feature.osm_id } : {};
+        clipped.userData={};
+        if(windowWalls) noteWindowWalls(windowWalls,clipped,clipped.getIndex()?.array || null,partition.front || oneStoreyShop || wallIsSkin(band.material));
         const bandWalls=walls.clone();
-        bandWalls.map=partition.front ? bareFacadeTextureFor(band.material,seed) : facadeTextureFor(band.material,seed);
+        bandWalls.map=partition.front ? bareFacadeTextureFor(band.material,seed) : wallTextureFor(band.material,seed);
         bandWalls.roughness=band.material.rough;bandWalls.metalness=band.material.metal;
         bandWalls.envMapIntensity=band.material.name==="glass" ? 1.6 : band.material.name==="metal" ? 1.1 : .35;
         facadeGlass(bandWalls,band.material);   // (a clone loses the patch: its own cladding's)
@@ -1498,6 +1505,7 @@ function buildingMesh(feature) {
       }
       slice.dispose();continue;
     }
+    if (windowWalls && part.materialIndex !== 0) noteWindowWalls(windowWalls, geom, taken, oneStoreyShop || wallIsSkin(material));
     const colour = part.materialIndex === 0 ? capColour : wallColour;
     const count = slice.getAttribute("position").count;
     const colours = new Float32Array(count * 3);

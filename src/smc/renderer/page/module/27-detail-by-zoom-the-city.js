@@ -20,7 +20,7 @@ const ZOOM_DROPS = {
     || surface === "tactile_warning" || surface === "curb_ramp" || surface === "detail" || surface === "sign",
   2: (surface) => surface === "house_window" || surface === "window" || surface === "roof_furniture"
     || surface === "furniture:billboard" || surface === "furniture:station_entrance",
-  1: (surface) => surface === "kerb" || surface === "tree_pit" || surface === "tree_pit_soil" || surface === "pebbles" || surface === "planter" || surface === "planter_plants" || surface === "garage_sign" || surface === "walk_underlay"
+  1: (surface) => surface === "kerb" || surface === "tree_pit" || surface === "tree_pit_soil" || surface === "pebbles" || surface === "planter" || surface === "planter_plants" || surface === "planter_soil" || surface === "garage_surround" || surface === "garage_sign" || surface === "walk_underlay"
     || surface === "court_line" || surface === "front_walk",
   0: (surface) => surface === "marking" || surface === "crossing_edges" || surface === "crossing"
     || surface === "bike" || surface.startsWith("tree:") || surface === "footprint"
@@ -394,7 +394,7 @@ function animate(now) {
   // where the walker stands. From here as well, its focus was its own unset target (0, 0) in the
   // follow view, so every frame looked a 1.5 km jump and the layer rebuilt -- 2026-11-20.)
   if(grassStrands&&grassSurfaceAt&&!ATTACH){const focus=state.firstPerson?avatar.position:state.target;
-    grassStrands.update(focus.x,focus.z,camera.position.y-focus.y);}
+    grassStrands.update(focus.x,focus.z,camera.position.y-focus.y,grassLibrary.eyeOnGrass(camera));}
   FRAME_JOBS.mark("grass and leaves");
   stepAvatar(now);
   FRAME_JOBS.mark("walker");

@@ -1,0 +1,394 @@
+@text lawyer hello
+m: hi {name}, {lawyer} here. {title} at {firm}
+m: ive got your {charge} case now. hearing is {when}. honest read: {odds}
+> Odds
+y: what are my odds
+r: {odds}. {evidence}
+r: not gonna sugarcoat it. {odds}
+r: ask me after i read the file again. right now, {odds}
+> Thanks
+y: thank you, really
+r: dont thank me yet
+r: thats what im here for
+r: ok good. sleep. dont google it
+> Worried
+y: should i be worried
+r: worried isnt useful. showing up is
+r: a little. not a lot
+r: let me do the worrying, its billable
+@text lawyer updates
+m: got the record from the city. some of it doesnt line up
+m: theyre gonna push back but ive seen worse
+> Good
+y: is that good
+r: its not bad
+r: for you? yeah. for their guy, no
+r: ask me friday
+> Worse
+y: how much worse
+r: you dont want the story
+r: a parrot was involved. thats all i can say
+r: worse. trust me
+> Okay
+y: ok keep me posted
+r: will do
+r: always
+r: if you dont hear from me its good news. or lunch
+@text lawyer day_before
+m: reminder: hearing is {when} at {court}
+m: dont be late. seriously. judges notice
+> Coming
+y: ill be there
+r: good. wear something with a collar
+r: great. get there early, parking's a joke
+r: ok. eat first
+> Nervous
+y: im kind of nervous
+r: normal. drink water, not eight coffees
+r: youre fine. ill do the talking
+r: me too and ive done this a thousand times
+> Late
+y: what if im late
+r: then i go in alone and its harder
+r: dont
+r: leave an hour early then
+@text lawyer hour_before
+m: one hour. heading to {court} now
+> Leaving
+y: on my way
+r: good
+r: see you by the doors
+> Where
+y: where exactly
+r: {court}. front entrance, ill be the one with too much paper
+r: check the board inside for the room
+@text boss welcome
+m: welcome to {place} {name}!! im your manager
+m: youre our {title} now. text me if anything comes up
+> Excited
+y: excited to start
+r: give it a week
+r: love that. keep it
+r: great. first thing, where you park, dont
+> Questions
+y: what should i know
+r: clock in first. then panic
+r: the back door sticks. kick the bottom left
+r: dont touch my mug
+> Okay
+y: sounds good
+r: cool
+r: see you on shift
+@text boss shift_soon
+m: hey your shift starts {when}
+m: pls dont be the person who texts "omw" from bed
+> Coming
+y: on my way
+r: are you though
+r: good. we're slammed
+r: great bring ice. kidding. kind of
+> Late
+y: might be a few late
+r: how few
+r: ugh ok. hurry
+r: noted. dont make it a habit
+> Swap
+y: any chance i can swap
+r: find someone who says yes and ill pretend im surprised
+r: lol no
+r: ask me earlier than this next time
+@text boss late
+m: you were late today
+m: just message me ahead next time ok
+> Sorry
+y: sorry about that
+r: its ok. once
+r: thank you. covered for you, you owe me
+r: yeah yeah. bus?
+> Bus
+y: the bus never came
+r: the bus never comes. leave earlier
+r: ok thats actually fair
+r: heard that one tuesday
+@text boss promoted
+m: so. youre {title} now. {pay} an hour
+m: you earned it dont get weird about it
+> Thanks
+y: thank you!!
+r: youre welcome. same mug rule applies
+r: you did the work
+r: dont cry at me
+> Party
+y: are we celebrating
+r: theres a half a cake in the fridge
+r: celebrate by showing up tmrw
+@text boss milestone
+m: {hours} hours {name}. {bonus} bonus is in your pay
+m: dont spend it all on lunch
+> Sweet
+y: oh sweet thank you
+r: yep
+r: you put the hours in
+> Lunch
+y: too late, lunch it is
+r: respect
+r: get me something
+@text boss stepped_up
+m: {name} from today youre our {title}, {pay} an hour
+m: more responsibility, sorry, i mean congrats
+> Ready
+y: im ready
+r: famous last words
+r: good. keys are on the hook
+> Scared
+y: little nervous ngl
+r: good, means youre paying attention
+r: youll be fine. mostly
+@text boss chat
+m: did you take the good tape
+m: the GOOD tape
+> No
+y: wasnt me
+r: hm
+r: thats what a tape taker would say
+r: ok ok. found it. it was me
+> Maybe
+y: possibly
+r: bring it back and nobody gets hurt
+r: monday. or else
+@text driver coming
+m: hi {name} its your cab, about {minutes} min
+m: wait at the kerb pls not inside
+> Ready
+y: at the kerb
+r: ok good
+r: 👍
+> Wait
+y: give me a sec
+r: a sec. like a real one
+r: meter doesnt know what a sec is
+@text driver here
+m: im here
+m: {seconds} seconds then i gotta move, theres a bus behind me
+> Coming
+y: coming now
+r: run a little
+r: ok. red jacket? no. ok, waiting
+> Minute
+y: one more minute please
+r: ...ok. one
+r: fine. ONE
+@text driver leaving
+m: gotta go in {seconds} seconds. you coming or
+> Coming
+y: yes yes coming
+r: hurry
+r: i can see you. move faster
+> Cancel
+y: go without me
+r: cool cool
+r: shouldve said that five minutes ago
+@text driver left
+m: couldnt wait anymore sorry. call another one when youre ready
+> Sorry
+y: my bad
+r: its ok
+r: happens. next time
+> Rude
+y: that was quick
+r: it was not quick
+r: theres a ticket guy, i had no choice
+@text driver aboard
+m: got you. buckle up
+> Thanks
+y: thanks
+r: yep
+r: window goes down if you wanna
+> Fast
+y: im in a hurry
+r: everybody is
+r: ill do my best. hills dont care
+@text landlord rent
+m: hi just a reminder rent is coming due
+m: also someone left a chair in the hallway
+> Paid
+y: ill take care of it
+r: thank you
+r: great. the chair too?
+r: good good
+> Chair
+y: not my chair
+r: then whose chair
+r: its been there 3 days
+r: ok ill ask upstairs
+> Heat
+y: the heat still doesnt work
+r: ill have my guy come look
+r: did you try the knob. the OTHER knob
+r: its on my list
+@text landlord repair
+m: plumber coming thursday between 8 and whenever
+m: be home
+> Fine
+y: ok ill be here
+r: thanks. dont let him smoke in there
+r: good. its a two hour window. roughly
+> Work
+y: ive got work then
+r: leave me a key
+r: of course you do
+> When
+y: can you give me an actual time
+r: he gave me "morning-ish"
+r: i wish
+@text bank notice
+m: hi, this is your bank following up on your account
+m: we noticed some activity and wanted to check in
+> Mine
+y: that was me
+r: thanks for confirming. no action needed
+r: got it. note added to your file
+> Unsure
+y: what activity
+r: please check your statement in the app. we'll never ask for your password by text
+r: the details are in your banking screen
+> Stop
+y: please stop texting
+r: understood. important notices will still come through
+r: ok. we only send the ones we have to
+@text courier delivery
+m: hi im outside with your delivery
+m: the buzzer thing doesnt work
+> Coming
+y: coming down
+r: ty
+r: ok im the one in the yellow helmet
+> Door
+y: leave it by the door
+r: ok. if a raccoon gets it thats between you two
+r: done. sent a pic. blurry, sorry
+> Wrong
+y: i didnt order anything
+r: your name's on it
+r: huh. well somebody loves you
+r: ok its going back then
+@text neighbour noise
+m: hey its your neighbour
+m: was that you moving furniture at midnight
+> Sorry
+y: sorry that was me
+r: its ok. just maybe not midnight
+r: appreciate you owning it
+> No
+y: not me
+r: then its the ghost again
+r: hmm. downstairs then
+> Join
+y: want to help next time
+r: LOL no
+r: only if theres pizza
+@text neighbour favor
+m: can you grab my package if you see it
+m: the porch pirates are bold this week
+> Sure
+y: yeah sure
+r: youre a saint
+r: thank you thank you
+> Busy
+y: cant today
+r: ok no worries
+r: ill ask the lady with the parrot
+> Trade
+y: if you water my plants
+r: deal. i will overwater them with love
+r: fine. but the cactus is on its own
+@text friend hang
+m: what are you doing
+m: nvm doesnt matter come outside
+> Where
+y: where
+r: the green. bring a layer
+r: by the coffee place. the one. you know
+> Busy
+y: cant busy
+r: busy doing what
+r: boring. ok
+> Down
+y: give me ten
+r: youre gonna take thirty
+r: yesss
+@text friend vent
+m: ok i have to tell you something
+m: my roommate labeled the salt
+> Tell
+y: go on
+r: it says "Priyas salt." there is no priya
+r: with a label MAKER
+> Wow
+y: wow
+r: I KNOW
+r: you get it. nobody gets it
+> Later
+y: tell me later
+r: fine but im gonna still be mad
+r: ok. its a long one anyway
+@text favour owed
+m: hey remember when you said youd help me move
+m: its today
+> Yes
+y: ok im coming
+r: bless you. theres a couch
+r: bring gloves
+> Forgot
+y: i totally forgot
+r: i know. thats why im texting
+r: its ok come now
+> Cant
+y: cant make it
+r: ok. no its fine. its FINE
+r: noted. forever
+@text wrong_number who
+m: hey is the ferret still at your place
+> Wrong
+y: wrong number
+r: oh
+r: sorry!! but if you see a ferret
+> Ferret
+y: what ferret
+r: dont worry about it
+r: brown, answers to Kevin, bites
+> Sure
+y: yeah hes here
+r: ...who is this
+r: thank god. tell him his mom misses him
+@text wrong_number party
+m: bring the big speaker tonight
+m: and ice. lots
+> Wrong
+y: think you have the wrong person
+r: omg sorry
+r: you can still come though
+> Okay
+y: ok
+r: legend
+r: wait your number ends in a different thing. who are you
+@text heard lawyer
+m: noted
+m: got it, added to the file
+m: ok. dont post about it
+m: leave it with me
+@text heard boss
+m: k
+m: noted
+m: ok see you on shift
+m: thanks for telling me
+@text heard driver
+m: ok
+m: 👍
+m: k see you
+@text heard other
+m: ok
+m: haha
+m: sure
+m: ?
+m: cool cool

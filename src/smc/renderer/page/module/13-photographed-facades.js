@@ -352,9 +352,34 @@ function drivewayZone(g) {
   return { ring, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs),
     kx, ky, dx, dy, half };
 }
-//: Whether a tree trunk at (x, z) stands in the way from a kerb cut to its garage.
+//: And the ground right before each garage door that was hung, whatever kerb cut it has or has not
+//: on record: a conifer grew through one on Jefferson Street and a yard fence ran across another.
+//: As far out as a car's nose needs, short of the kerb's own trees. By 8 m cells.
+const GARAGE_APRON_M = 2.0, GARAGE_APRONS = new Map();
+function noteGarageAprons(ways) {
+  GARAGE_APRONS.clear();
+  for (const way of ways) if (way.kind === "building") for (const g of way.garages || []) {
+    const f = garageFrameFor(g);
+    if (!f) continue;
+    const cells = new Set([-0.3, GARAGE_APRON_M].flatMap((out) => [-1, 0, 1].map((s) => {
+      const u = s * (f.width / 2 + 0.2);
+      return `${Math.floor((f.cx + f.ux * u + f.nx * out) / 8)}:${Math.floor(-(f.cy + f.uy * u + f.ny * out) / 8)}`;
+    })));
+    for (const key of cells) {
+      if (!GARAGE_APRONS.has(key)) GARAGE_APRONS.set(key, []);
+      GARAGE_APRONS.get(key).push(f);
+    }
+  }
+}
+function onGarageApron(x, z) {
+  return (GARAGE_APRONS.get(`${Math.floor(x / 8)}:${Math.floor(z / 8)}`) || []).some((f) => {
+    const dx = x - f.cx, dy = -z - f.cy, u = dx * f.ux + dy * f.uy, out = dx * f.nx + dy * f.ny;
+    return Math.abs(u) <= f.width / 2 + 0.2 && out > -0.3 && out <= GARAGE_APRON_M;
+  });
+}
+//: Whether a tree trunk at (x, z) stands in the way from a kerb cut to its garage, or before one.
 function inDriveway(x, z) {
-  return DRIVEWAY_ZONES.some((zone) => x >= zone.minX && x <= zone.maxX && z >= zone.minZ && z <= zone.maxZ
+  return (typeof onGarageApron === "function" && onGarageApron(x, z)) || DRIVEWAY_ZONES.some((zone) => x >= zone.minX && x <= zone.maxX && z >= zone.minZ && z <= zone.maxZ
     && pointInRing(x, z, zone.ring));
 }
 //: Beyond a driveway's side, how far a pole is set.
@@ -527,7 +552,7 @@ for (const way of DATA.ways || []) {
   const edit = way.kind === "building" && EXTERIOR_EDITS.get(String(way.osm_id));
   if (edit?.wall?.a && edit?.wall?.b) way.exteriorEdit = edit;
 }
-window.kerbsideShops = () => ({ unnamed: unnamedShops, textures: STOREFRONT_TEXTURES.size });
+window.kerbsideShops = () => ({ unnamed: unnamedShops });
 window.kerbsideGarages = () => ({ ...garageStats });
 
 const facadeQueue = [];

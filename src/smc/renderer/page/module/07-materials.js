@@ -226,7 +226,20 @@ function typePriorFor(archetype) {
   return (MATERIAL_ASSIGNMENTS.type_priors || {})[archetype] || null;
 }
 
+//: A skin of glass or metal is a tower's (an office's, a mill's). On anything lower than this the
+//: matcher that fits whole walls has read the windows for the wall: such a building stood as a blank
+//: blue mirror once no window was painted on it. Only the reader that saw it nearly all glass is
+//: believed there; otherwise it is the concrete of a building nothing is known of.
+const SKIN_FROM_M = 15;
 function pickMaterial(seed, height, archetype, facade = null, osmId = null, home = false, feature = null) {
+  const picked = wallReadFor(seed, height, archetype, facade, osmId, home, feature);
+  if (!["glass", "metal"].includes(picked.name) || height >= SKIN_FROM_M || picked.materialBasis === "opus_read_background"
+      || ["industrial", "gas_station"].includes(archetype)) return picked;
+  return { ...MATERIALS.find((m) => m.name === PHOTO_CLASS_TO_MATERIAL[DEFAULT_CLADDING]),
+    ...(home ? { photoLabel: DEFAULT_CLADDING } : {}), materialBasis: "low_building_skin_not_believed" };
+}
+
+function wallReadFor(seed, height, archetype, facade = null, osmId = null, home = false, feature = null) {
   const fit = feature ? frontageFitFor(feature) : null;
   const shopKind = Boolean(typePriorFor(archetype));
   if (shopKind && facade && ["glass", "metal"].includes(facade.m)) facade = null;
@@ -446,6 +459,63 @@ const WINDOW_STYLES = [
   },
 ];
 
+//: ---- where a wall's windows are ----
+//: No window is painted on a wall any more (the owner, 2026-12-23: "check for remaining painted on
+//: windows, remove them, then in the same area put in glass windows with panes and mouldings"). The
+//: styles above still say where a wall nobody has read has its windows, a bay a unit of the wall's
+//: uv and a storey a unit up; what stands there is built (module 25b).
+const facadeWindowStyle = (seed) => Math.floor(random(seed + 3) * WINDOW_STYLES.length);
+const paintedPanes = new Map();
+//: The panes of window style ``style``, as shares of its tile, v up: [{ u0, u1, v0, v1, bars, arched }].
+function paintedPanesOf(style) {
+  if (paintedPanes.has(style)) return paintedPanes.get(style);
+  // (The style draws on a canvas that keeps nothing: only what it says it paints is wanted.)
+  const nothing = new Proxy({}, { get: (_, k) => (k === "createLinearGradient" ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
+  const was = PANE_SINK, got = [];
+  PANE_SINK = got;
+  try { WINDOW_STYLES[style % WINDOW_STYLES.length](nothing, 1); } finally { PANE_SINK = was; }
+  const out = got.map(([, , , , , full]) => ({ u0: full.x / 64, u1: (full.x + full.w) / 64, v0: 1 - (full.y + full.h) / 64, v1: 1 - full.y / 64, bars: full.bars || [], arched: Boolean(full.arched) }));
+  paintedPanes.set(style, out);
+  return out;
+}
+
+//: The flat pieces of wall in ``triangles`` ([{ p: [3 x [x, y, z]], t: [3 x [u, v]], style }]): those of
+//: one plane and one run of its picture together, as { style, O, U, V, tris: [[u, v] x 3] } with a
+//: point of the wall at O + U u + V v, and ``n`` the way it faces.
+function paintedWallRuns(triangles) {
+  const runs = new Map();
+  for (const { p, t, style, n } of triangles) {
+    const du1 = t[1][0] - t[0][0], dv1 = t[1][1] - t[0][1], du2 = t[2][0] - t[0][0], dv2 = t[2][1] - t[0][1], det = du1 * dv2 - du2 * dv1;
+    if (Math.abs(det) < 1e-7) continue;
+    const e1 = [0, 1, 2].map((i) => p[1][i] - p[0][i]), e2 = [0, 1, 2].map((i) => p[2][i] - p[0][i]);
+    const U = e1.map((e, i) => (e * dv2 - e2[i] * dv1) / det), V = e2.map((e, i) => (e * du1 - e1[i] * du2) / det);
+    // (A wall: its picture upright on it, and its ``u`` level.)
+    if (!(V[1] > 1) || Math.abs(U[1]) > 0.05 || Math.hypot(U[0], U[2]) < 1) continue;
+    const O = p[0].map((c, i) => c - U[i] * t[0][0] - V[i] * t[0][1]);
+    const key = `${style}|${[...O, ...U, ...V].map((n) => Math.round(n * 25)).join(",")}`;
+    if (!runs.has(key)) runs.set(key, { style, n, O, U, V, tris: [] });
+    runs.get(key).tris.push(t);
+  }
+  return [...runs.values()];
+}
+const inUvTriangle = (u, v, [a, b, c]) => {
+  const s = (p, q) => (q[0] - p[0]) * (v - p[1]) - (q[1] - p[1]) * (u - p[0]), x = s(a, b), y = s(b, c), z = s(c, a), e = 1e-6;
+  return (x >= -e && y >= -e && z >= -e) || (x <= e && y <= e && z <= e);
+};
+//: The painted windows whole on a run: [{ u, v, w, h, row, bars, arched }], metres along it and up it
+//: from O. One cut by the wall's end, its top or an opening is not built.
+function paintedWindowsOn(run) {
+  const L = Math.hypot(run.U[0], run.U[2]), H = run.V[1], out = [];
+  const us = run.tris.flat().map((p) => p[0]), vs = run.tris.flat().map((p) => p[1]);
+  const whole = (u0, u1, v0, v1) => [[u0, v0], [u1, v0], [u1, v1], [u0, v1], [(u0 + u1) / 2, (v0 + v1) / 2]].every(([u, v]) => run.tris.some((t) => inUvTriangle(u, v, t)));
+  for (let i = Math.floor(Math.min(...us)); i < Math.max(...us); i += 1) for (let j = Math.floor(Math.min(...vs)); j < Math.max(...vs); j += 1) {
+    for (const p of paintedPanesOf(run.style)) {
+      if (!whole(i + p.u0, i + p.u1, j + p.v0, j + p.v1)) continue;
+      out.push({ u: (i + p.u0) * L, v: (j + p.v0) * H, w: (p.u1 - p.u0) * L, h: (p.v1 - p.v0) * H, row: j, bars: p.bars, arched: p.arched });
+    }
+  }
+  return out;
+}
 //: The photographed materials and the facade canvases painted from them, held once for the page
 //: and every window streamed into it: each window's code is this module run again, and with its
 //: own maps each one decoded the photographs and painted every facade anew -- seconds of a
@@ -553,6 +623,7 @@ function facadeFor(material, seed, style, variant = 0, withWindows = true) {
 
   if (typeof markGlass === "function") markGlass(ctx, panes, material.name === "glass", w, h);
   const texture = new THREE.CanvasTexture(canvas);
+  if (panes.length) texture.paintedWindows = true;   // (never on a wall: export_tiles.mjs refuses one)
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   if (photo) texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
@@ -581,7 +652,7 @@ function facadeTextureFor(material, seed) {
   // Twelve window arrangements times three lighting draws per material: enough that a terrace
   // of forty houses has no two the same next to each other, and few enough that the whole city
   // shares a few dozen canvases.
-  const style = Math.floor(random(seed + 3) * WINDOW_STYLES.length);
+  const style = facadeWindowStyle(seed);
   const variant = Math.floor(random(seed) * MATERIAL_VARIANTS);
   const key = `${material.name}-${material.photoLabel || "prior"}-${material.neutralColourDetail ? "band" : "original"}-${style}-${variant}`;
   if (!FACADE_CACHE.has(key)) {
@@ -616,11 +687,17 @@ function houseWallIsFlat(material) {
   return !HOUSE_PATTERNED_CLASSES.has(material.photoLabel) && material.name !== "brick" && material.name !== "stone";
 }
 
+//: The picture a building's wall wears: a glass or metal skin its panels and mullions, every other
+//: wall its cladding and nothing else. No window is painted on a wall: they are built (module 25b).
+const wallIsSkin = (material) => material?.name === "glass" || material?.name === "metal";
+const wallTextureFor = (material, seed) => (wallIsSkin(material) ? facadeTextureFor(material, seed) : bareFacadeTextureFor(material, seed));
+
 //: The same wall as facadeTextureFor -- the same material, variant and seed -- with no windows
 //: painted on it. A house is drawn on this, its windows real ones (homeWindowLayout), so the
 //: house the street sees and the house the walker opens are one surface.
-function bareFacadeTextureFor(material, seed) {
-  if (houseWallIsFlat(material)) {
+//: ``painted``: brick and stone too are given their joints under paint, not their photograph.
+function bareFacadeTextureFor(material, seed, painted = false) {
+  if (painted || houseWallIsFlat(material)) {
     const kind = nearWallKind(material);
     // One plain map a kind and a relief pattern: the pattern is the wall's (a few a material).
     const flatRelief = wallReliefFor(material, Math.floor(random(seed) * MATERIAL_VARIANTS));
@@ -713,43 +790,6 @@ async function loadPhotoMaterialLibrary() {
 
 
 const ROOF_CACHE = new Map();
-
-function southWindowTexture(seed) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 128; canvas.height = 128;
-  const ctx = canvas.getContext("2d");
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = "rgba(0,0,0,0.16)";
-  for (let y = 14; y < 112; y += 34) {
-    ctx.fillRect(0, y - 7, 128, 2);
-    for (let x = 12; x < 118; x += 28) {
-      const lit = random(seed + x * 3 + y * 7) < 0.18;
-      ctx.fillStyle = "rgba(0,0,0,0.28)";
-      ctx.fillRect(x - 3, y - 3, 20, 26);
-      const glass = ctx.createLinearGradient(0, y, 0, y + 22);
-      glass.addColorStop(0, lit ? "rgba(255,228,176,0.82)" : "rgba(128,158,176,0.78)");
-      glass.addColorStop(1, lit ? "rgba(202,148,82,0.74)" : "rgba(62,82,94,0.88)");
-      ctx.fillStyle = glass;
-      ctx.fillRect(x, y, 14, 20);
-      ctx.strokeStyle = "rgba(255,255,255,0.24)";
-      ctx.strokeRect(x - 1.5, y - 1.5, 17, 23);
-      ctx.fillStyle = "rgba(255,255,255,0.28)";
-      ctx.fillRect(x - 2, y + 21, 18, 2);
-    }
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(1, 1);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
-const SOUTH_WINDOW_CACHE = new Map();
-function southWindowTextureFor(seed) {
-  const key = Math.floor(random(seed + 211) * 8);
-  if (!SOUTH_WINDOW_CACHE.has(key)) SOUTH_WINDOW_CACHE.set(key, southWindowTexture(seed + key * 313));
-  return SOUTH_WINDOW_CACHE.get(key);
-}
 
 function entryTexture(seed, archetype) {
   const canvas = document.createElement("canvas");
@@ -961,7 +1001,70 @@ const GARAGE_STYLES = 6;
 //: A roller door's clear height. San Francisco's ground-floor garages sit just under three
 //: metres; the city records the width of every cut but not its height.
 const GARAGE_HEIGHT_M = 2.7;
-const GARAGE_WOODS = ["#8a5a35", "#a46f43", "#6f4a2e", "#b8875a"];
+const GARAGE_WOODS = ["#8a5a35", "#a46f43", "#6f4a2e", "#b8875a", "#5a3d2b"];
+
+//: A wooden garage door's picture: rails and stiles with raised panels between them, each board with
+//: its own tone and grain. It was drawn 128 across (2 cm of door a pixel, a blur from the pavement),
+//: its stain taken from the house's colour, which gave nearly every pale house the same one
+//: (the owner, 2026-12-23). Half a centimetre a pixel now, the stain by the door's own place; the
+//: near shell's raised panels (garageDoorDetail) are cut from the same grid.
+function garageWoodTexture(variant, stain) {
+  const size = 512, [cols, rows] = variant === 4 ? [4, 6] : [2, 4];
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  const rgb = [1, 3, 5].map((i) => parseInt(GARAGE_WOODS[stain].slice(i, i + 2), 16));
+  const shade = (k) => `rgb(${rgb.map((v) => Math.max(0, Math.min(255, Math.round(v * k)))).join(",")})`;
+  let seed = 1 + stain * 7919 + variant * 104729;
+  const next = () => random((seed += 1));
+  // One board: its tone, its long fine grain, now and then a darker streak.
+  const board = (x, y, w, h, along) => {
+    const tone = 0.9 + next() * 0.2;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    ctx.fillStyle = shade(tone); ctx.fillRect(x, y, w, h);
+    const across = along ? h : w, long = along ? w : h;
+    for (let i = 0; i < across * 0.9; i += 1) {
+      const at = next() * across, bend = (next() - 0.5) * 7, dark = next() < 0.6;
+      ctx.strokeStyle = shade(tone * (dark ? 0.72 + next() * 0.14 : 1.1 + next() * 0.1));
+      ctx.globalAlpha = 0.16 + next() * 0.3; ctx.lineWidth = next() < 0.12 ? 2 : 0.8;
+      ctx.beginPath();
+      if (along) { ctx.moveTo(x, y + at); ctx.bezierCurveTo(x + long * 0.3, y + at + bend, x + long * 0.7, y + at - bend, x + long, y + at + bend * 0.4); }
+      else { ctx.moveTo(x + at, y); ctx.bezierCurveTo(x + at + bend, y + long * 0.3, x + at - bend, y + long * 0.7, x + at + bend * 0.4, y + long); }
+      ctx.stroke();
+    }
+    ctx.restore();
+  };
+  const pw = size / cols, ph = size / rows, rail = 0.09 * Math.min(pw, ph) + 5;
+  for (let r = 0; r < rows; r += 1) {
+    board(0, r * ph, size, ph, true);
+    for (let c = 0; c <= cols; c += 1) board(c * pw - rail, r * ph + rail, 2 * rail, ph - 2 * rail, false);
+    for (let c = 0; c < cols; c += 1) {
+      const x = c * pw + rail, y = r * ph + rail, w = pw - 2 * rail, h = ph - 2 * rail, b = 7;
+      board(x, y, w, h, true);
+      // The panel's bevel: lit along its foot, in shade under the rail over it, as daylight falls.
+      for (const [k, points] of [[0.5, [[x, y], [x + w, y], [x + w - b, y + b], [x + b, y + b]]], [1.22, [[x, y + h], [x + w, y + h], [x + w - b, y + h - b], [x + b, y + h - b]]],
+        [0.72, [[x, y], [x + b, y + b], [x + b, y + h - b], [x, y + h]]], [0.8, [[x + w, y], [x + w - b, y + b], [x + w - b, y + h - b], [x + w, y + h]]]]) {
+        ctx.fillStyle = shade(k); ctx.globalAlpha = 0.62;
+        ctx.beginPath(); points.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); ctx.closePath(); ctx.fill();
+      }
+      ctx.globalAlpha = 0.75; ctx.strokeStyle = shade(0.36); ctx.lineWidth = 1.5; ctx.strokeRect(x, y, w, h);
+    }
+    // The joint between two sections of the door.
+    ctx.globalAlpha = 0.8; ctx.fillStyle = shade(0.3); ctx.fillRect(0, r * ph - 1.5, size, 3);
+  }
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = "rgba(0,0,0,0.5)"; ctx.lineWidth = 5; ctx.strokeRect(2.5, 2.5, size - 5, size - 5);
+  // Weather: the foot of the door greyed where the street splashes it.
+  const foot = ctx.createLinearGradient(0, size * 0.82, 0, size);
+  foot.addColorStop(0, "rgba(70,62,54,0)"); foot.addColorStop(1, "rgba(70,62,54,0.34)");
+  ctx.fillStyle = foot; ctx.fillRect(0, size * 0.82, size, size * 0.18);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return texture;
+}
 
 function garageTexture(variant, base) {
   const size = 128;
@@ -1058,7 +1161,12 @@ function garageTexture(variant, base) {
 //: house's wall now runs to the door's casing and the garage's jambs -- 2026-12-04.)
 
 const GARAGE_CACHE = new Map();
-function garageTextureFor(variant, tint) {
+function garageTextureFor(variant, tint, stain = null) {
+  if (variant >= 4 && stain !== null) {
+    const key = `wood:${variant}:${stain}`;
+    if (!GARAGE_CACHE.has(key)) GARAGE_CACHE.set(key, garageWoodTexture(variant, stain));
+    return GARAGE_CACHE.get(key);
+  }
   // Keyed on the colour quantised to three levels a channel. A door painted the house's exact
   // shade and a door two per cent off it are the same door; twenty-seven buckets times six
   // designs is a few dozen canvases for fourteen thousand garages.

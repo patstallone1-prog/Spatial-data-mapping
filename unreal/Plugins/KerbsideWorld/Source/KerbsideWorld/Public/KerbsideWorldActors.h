@@ -106,6 +106,24 @@ public:
     static float SoleCm(const class USkeletalMesh* Body);
     /** Wear roster entry Index; false if it is missing or will not load. */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Character") bool WearCharacter(int32 Index);
+    /** Stood at ``At`` (its height looked for) facing ``Yaw``, once there is ground there: the walker
+     *  waits, out of the fall, while the tile comes in. Outside their home at first, and back on
+     *  the last ground they stood on if they ever get off the city. */
+    void StandAt(const FVector2D& At, float Yaw, bool bSeeAlong);
+    /** Whether to go on waiting for ground, so long after the jump: while tiles are still coming in (two
+     *  minutes at most), and a few seconds beyond for its collision. Pure. */
+    static bool KeepWaiting(float Seconds, bool bTilesIn) { return Seconds < (bTilesIn ? 8.f : 120.f); }
+    /** Set down at once in a room under the city (a courtroom): it needs no ground of the city's. */
+    void StandIn(const FVector& Feet, float Yaw);
+    /** In someone's hands (KerbsidePlay.h): walked to ``At`` and turned to ``Yaw`` by them, doing HeldAct. */
+    void Hold(const FVector2D& At, float Yaw);
+    void LetGo();
+    bool IsHeldFast() const { return bHeldFast; }
+    FName HeldAct;
+    /** Off in a car or a bus, or back. */
+    void Away(bool bAway);
+    /** One of the body's own clips, once (KerbsideGaitAnim). */
+    void PlayAct(FName Act);
     /** Which entry a player gets: -KerbsideCharacter=<name or index> if given, else at random. */
     static int32 PickCharacter(const TArray<FString>& Names, int32 Count, const FString& Asked, int32 Roll);
     /** F: through the eyes, or behind (the app's F). The walker starts behind, as the app does. */
@@ -157,7 +175,18 @@ private:
     /** Enter: into the car beside you (AKerbsideTraffic), or out of it (the app's Enter). */
     void UseVehicle();
     void Steer(float DeltaSeconds);
+    void KeepOnGround(float DeltaSeconds);
+    void StartAtHome();
+    /** How fast it is turning (degrees a second), for its feet (UKerbsideGaitAnim). */
+    float TurningNow = 0.f;
+    FVector2D WaitingAt = FVector2D::ZeroVector, SafeAt = FVector2D::ZeroVector, StartedAt = FVector2D::ZeroVector;
+    float WaitingYaw = 0.f, WaitedSeconds = 0.f, SafeZ = 0.f, SinceSafe = 0.f, HomeWait = 30.f;
+    bool bDark = false, bWaiting = false, bSeeAlongThen = false, bSafe = false, bHomeDone = false;
     int32 Wearing = INDEX_NONE;
+    bool bHeldFast = false, bIndoorsBelow = false;
+    FVector2D HeldAt = FVector2D::ZeroVector;
+    float HeldYaw = 0.f, HeldZ = 0.f;
+    void BeHeld(float DeltaSeconds);
     float BaseGroundFriction = 8.f;
     float BaseBraking = 2048.f;
     float ForwardHeld = 0.f, RightHeld = 0.f;
@@ -186,10 +215,13 @@ private:
      * folder and a line in the log: the frame rate there, its worst frame, what the game, render
      * and GPU each took, and the memory left.
      */
-    struct FTourStop { FString Name; FVector2D At = FVector2D::ZeroVector; float Yaw = 0.f, Pitch = -8.f, Arm = 342.f, Seconds = 8.f, Walk = 0.f; };
+    struct FTourStop { FString Name; FVector2D At = FVector2D::ZeroVector; float Yaw = 0.f, Pitch = -8.f, Arm = 342.f, Seconds = 8.f, Walk = 0.f, Enter = -1.f; bool bEntered = false, bStay = false; TArray<FString> Before; };
     void LoadTour();
     void TakeTour(float DeltaSeconds);
     TArray<FTourStop> Tour;
+    float TourWalk = 0.f;
+    bool bMemoryTold = false;
+    float TourWaited = 0.f;
     float TourUntil = 0.f, TourTime = 0.f, TourWorst = 0.f;
     int32 TourFrames = 0, TourSlow = 0;
     double TourGame = 0.0, TourRender = 0.0, TourGpu = 0.0;
@@ -211,30 +243,48 @@ public:
     static TArray<FString> ControlLines();
 };
 
+/**
+ * The end of the map: a wall nobody sees, a little inside the last street that was built, along
+ * every side of a tile with no tile beyond it (setup_world.py gives it the tiles). Walkers and cars
+ * stop at it; nothing seen, and no camera, does. (The web city holds you to its own area too.)
+ */
+UCLASS(Blueprintable)
+class KERBSIDEWORLD_API AKerbsideWorldEdge : public AActor
+{
+    GENERATED_BODY()
+public:
+    AKerbsideWorldEdge();
+    /** The built tiles' indices (x east, y south) and their size (cm). */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Edge") TArray<FIntPoint> Tiles;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Edge") float TileCm = 25000.f;
+    /** How far inside the edge the wall stands, how thick and how high. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Edge") float InsideCm = 400.f;
+    static constexpr float ThickCm = 200.f, HighCm = 60000.f;
+    /** The walls: a box each, centre and half size. Pure. */
+    static TArray<FBox> WallsFor(const TArray<FIntPoint>& Tiles, float TileCm, float InsideCm);
+    /** Whether a place is on the map, inside the walls. */
+    UFUNCTION(BlueprintPure, Category="Kerbside|Edge") bool Holds(const FVector2D& At) const;
+    /** Whether anything was built under a place. (The live city runs on past the map, as its streets do:
+        a car out there would drive on nothing.) */
+    bool Built(const FVector2D& At) const { return Tiles.Contains(FIntPoint(FMath::FloorToInt32(At.X / TileCm), FMath::FloorToInt32(At.Y / TileCm))); }
+    /** How far ahead a car going so fast (cm/s) must see the edge to stop short of it, at a firm brake. Pure. */
+    static float StoppingCm(float Speed) { return 450.f + Speed * .3f + Speed * Speed / (2.f * 600.f); }
+    /** Told once you come up to it (the HUD shows the line for a few seconds). */
+    void Say();
+    /** The line to show now, or empty. */
+    FString Line() const;
+    virtual void BeginPlay() override;
+    virtual void Tick(float DeltaSeconds) override;
+private:
+    double SaidAt = -1000.0;
+};
+
 UCLASS()
 class KERBSIDEWORLD_API AKerbsideGameMode : public AGameModeBase
 {
     GENERATED_BODY()
 public:
     AKerbsideGameMode();
-};
-
-/**
- * The grass on a tile's lawns: clumps of blades as hierarchical instances, placed by the
- * exporter on park and yard ground and off every path, court and kerb. Its material bends the
- * blades in the wind and away from the walker (KerbsideCelestialSky::FoliageParameters). Drawn
- * only near the camera; never collides. Inferred ground cover, not surveyed plants.
- */
-UCLASS(Blueprintable)
-class KERBSIDEWORLD_API AKerbsideGrassField : public AActor
-{
-    GENERATED_BODY()
-public:
-    AKerbsideGrassField();
-    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Kerbside|Foliage") TObjectPtr<class UHierarchicalInstancedStaticMeshComponent> Grass;
-    /** Clumps as (x, y, z cm, yaw degrees) and scale; the mesh and material set before. */
-    UFUNCTION(BlueprintCallable, Category="Kerbside|Foliage")
-    int32 PlantClumps(class UStaticMesh* Clump, class UMaterialInterface* Material, const TArray<FTransform>& Clumps, float CullCm = 6000.f);
 };
 
 /** Editor importer bridge; the imported city is static, never simulated as a loose body. */

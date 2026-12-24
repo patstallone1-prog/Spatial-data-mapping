@@ -613,9 +613,12 @@ function photoOpeningParts(group,feature,includeWindows=false) {
       }))continue;
     }
     const u=o.u+o.w/2,out=.085;
-    // (Near you it gets its frame, casing and sill: module 25b.)
-    if(role==="window") (feature._photoWindows ||= { x: ax, z: -ay, tx, tz, nx, nz, out, lift: BUILDING_LIFT_M, list: [] }).list.push({ u: o.u, v: o.v, w: o.w, h: o.h });
-    const map=role==="window" ? homeDesignMaterial(o.design).map : photoOpeningTexture("door",o.design);
+    // (A window is built where it was measured, its glass, bars, frame, casing and sill: module 25b.)
+    if(role==="window") {
+      (feature._photoWindows ||= { x: ax, z: -ay, tx, tz, nx, nz, lift: BUILDING_LIFT_M, list: [] }).list.push({ u: o.u, v: o.v, w: o.w, h: o.h, design: o.design || null });
+      continue;
+    }
+    const map=photoOpeningTexture("door",o.design);
     const mesh=planePart(group,ax+tx*u+nx*out,o.v,-ay+tz*u+nz*out,o.w,o.h,map,yaw);
     mesh.userData={surface:o.kind,canonicalBuilding:String(feature.osm_id),grade:"reviewed_inferred_visual_parameters",openingId:o.id};
   }

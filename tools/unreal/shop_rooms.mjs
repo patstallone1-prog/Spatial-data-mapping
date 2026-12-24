@@ -1,0 +1,85 @@
+// The city's own shop rooms for the export (docs/147-unreal-parity.md, "Going indoors"): a shop with
+// no fitted interior has, on the page, the room its trade is laid out in when you come up to it
+// (docs/city/view.mjs buildRoom, drawn by the living city). The exporter runs no living city, so
+// the same plans (store-room.mjs planStore, restaurant-room.mjs planRestaurant) and the same
+// fixtures (storeFixtures, restaurantScene) are laid out here from the building itself.
+//
+// Not here: the goods on the shelves (thousands of models a shop), the modelled desks and kitchen
+// lines, and whatever a player's own business changes. Shelves are drawn as they are, bare.
+import { groceryScale, shopKinds, storesAt, tenantKinds } from "../../docs/city/core.mjs";
+import { hash32 } from "../../docs/city/people.mjs";
+import { hasKitchen } from "../../docs/city/kitchen.mjs";
+import { planRestaurant, restaurantService } from "../../docs/city/restaurant-room.mjs";
+import { restaurantLook, restaurantScene } from "../../docs/city/restaurant-scene.mjs";
+import { fitRoomRect, planStore, storeFixtures } from "../../docs/city/store-room.mjs";
+
+const USES = { restaurant: "restaurant", retail: "retail", office: "office", gas_station: "gas_station", hotel: "hotel", civic: "civic" };
+
+//: What a building sells: its tenants' kinds (people.mjs placeFromBuilding), and the kind of
+//: kitchen it has, if any (kitchen.mjs kitchenKind).
+export function tradeOf(R, way, area = 0) {
+  const kinds = [];
+  for (const s of way.shops || []) for (const kind of shopKinds(R, s.t, s.n)) if (kind && !kinds.includes(kind)) kinds.push(kind);
+  const use = USES[way.archetype] || "residential";
+  if (!kinds.length && use !== "residential") kinds.push(...tenantKinds(R, way.name));
+  const shops = groceryScale(kinds, { area, name: way.name }, (way.shops || []).map((s) => s.n));
+  const keys = [`use:${use}`, ...shops.map((t) => `shop:${t}`)], own = new Set(keys.slice(1));
+  const cooks = storesAt(R, keys).map((s) => s.kind).filter((k) => hasKitchen(R, k));
+  const kitchen = cooks.find((k) => (R.stores.kinds[k].at || []).some((a) => own.has(a))) || cooks[0] || null;
+  const name = (way.shops || []).map((s) => s.n?.trim()).find(Boolean) || way.name || "";
+  return { shops, kitchen, name, sells: Boolean(shops.length || kitchen) };
+}
+
+//: The room behind a door: {x, z, nx, nz, width, depth, doorX}, its front the wall the door is in
+//: and as wide and deep as fits inside the building (view.mjs frontOf, shopFrame). ``ring``:
+//: [[x, z]] in the page's metres; ``door``: {cx, cz, nx, nz} with n pointing in.
+export function frameBehind(ring, door, { widest = 22, deepest = 20 } = {}) {
+  const { nx, nz } = door, lx = nz, lz = -nx;
+  const local = ring.map(([x, z]) => [(x - door.cx) * lx + (z - door.cz) * lz, (x - door.cx) * nx + (z - door.cz) * nz]);
+  const across = local.map((p) => p[0]), wide = Math.min(widest, 2 * Math.max(...across.map(Math.abs)));
+  const fit = fitRoomRect(local, { width: wide, depth: deepest, doorX: 0 });
+  if (!fit) return null;
+  return { x: door.cx + lx * fit.centre, z: door.cz + lz * fit.centre, nx, nz, width: fit.width, depth: fit.depth, doorX: -fit.centre };
+}
+
+//: A shop's room as a group standing where it is, its floor at ``y``: its floor, walls and ceiling
+//: (surface "interior": what holds a walker), its fixtures (furniture). Null where nothing
+//: is sold, or no room fits behind the door. ``lights``: where it is lit from.
+export function shopRoom(THREE, R, { way, ring, door, y, area = 0, doc = null }) {
+  const trade = tradeOf(R, way, area);
+  if (!trade.sells) return null;
+  const F = frameBehind(ring, door);
+  if (!F || F.width < 2.4 || F.depth < 2.4) return null;
+  const seed = hash32(String(way.osm_id), "store"), g = new THREE.Group();
+  g.name = "city-shop-room"; g.position.set(F.x, y, F.z); g.rotation.y = Math.atan2(F.nx, F.nz);
+  const W = Math.max(0.5, F.width - 0.06), D = Math.max(0.5, F.depth - 0.03), H = 3.2;
+  const plane = (name, color, w, h, place) => {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ color, roughness: 0.85, side: THREE.DoubleSide }));
+    mesh.name = name; mesh.userData.surface = "interior"; place(mesh); g.add(mesh);
+  };
+  plane("shop-floor", 0x8a6f55, W, D, (m) => { m.rotation.x = -Math.PI / 2; m.position.set(0, 0, D / 2); });
+  plane("shop-ceiling", 0xf4f2ee, W, D, (m) => { m.rotation.x = Math.PI / 2; m.position.set(0, H, D / 2); });
+  plane("shop-back", 0xe4ddd1, W, H, (m) => { m.rotation.y = Math.PI; m.position.set(0, H / 2, D); });
+  for (const side of [-1, 1]) plane("shop-side", 0xd3cbbd, D, H, (m) => { m.rotation.y = -side * Math.PI / 2; m.position.set(side * W / 2, H / 2, D / 2); });
+  let fixtures;
+  if (trade.kitchen) {
+    const service = restaurantService(R, trade.kitchen), plan = planRestaurant({ width: W, depth: D, doorX: F.doorX }, service);
+    fixtures = restaurantScene(THREE, plan, { doc, name: trade.name, finish: restaurantLook(trade.name, trade.kitchen, service.style, seed), shellEnabled: false });
+  } else {
+    fixtures = storeFixtures(THREE, planStore({ width: W, depth: D, doorX: F.doorX, name: trade.name }, trade.shops[0] || "shop"), { seed, stock: true });
+  }
+  // (The page draws them unlit, shaded by hand; here they are lit as everything else is.)
+  const lit = new Map();
+  fixtures.traverse((o) => {
+    if (!o.isMesh) return;
+    const was = Array.isArray(o.material) ? o.material[0] : o.material;
+    if (!lit.has(was)) lit.set(was, new THREE.MeshStandardMaterial({ color: was.color?.clone?.() ?? 0xffffff, map: was.map || null, roughness: 0.75, side: was.side, transparent: was.transparent, opacity: was.opacity }));
+    o.material = lit.get(was);
+    o.userData = { ...o.userData, surface: "furnishing:shop" };
+  });
+  g.add(fixtures);
+  g.updateMatrixWorld(true);
+  const at = (u, v) => [+(F.x + F.nx * u + F.nz * v).toFixed(2), +(y + H - 0.4).toFixed(2), +(F.z + F.nz * u - F.nx * v).toFixed(2)];
+  const n = Math.max(1, Math.round(D / 7));
+  return { group: g, frame: F, trade, lights: Array.from({ length: n }, (_, i) => at(D * (i + 0.5) / n, 0)) };
+}

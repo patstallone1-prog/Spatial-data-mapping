@@ -1,5 +1,7 @@
 # 40 · NPCs that move with intent: plan (2026-11-13)
 
+> **Status, 2026-12-23:** BUILT, and taken further by docs/106, docs/120 and docs/137a.
+
 ## What is there today
 
 - **People** (`fleet.mjs` Roster/City, `people.mjs` daySchedule). Every home has residents; each has a role, a workplace, a seeded day (sleep, work, break, errand, meal, stroll, sport), and journeys between on foot, by car, bus or taxi. Where someone is follows from the time alone, so nobody spawns.

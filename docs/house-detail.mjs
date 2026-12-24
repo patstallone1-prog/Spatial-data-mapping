@@ -64,6 +64,26 @@ export function houseStyle(seed = 1, materialName = "stucco") {
   };
 }
 
+//: What an entry is painted inside: its returns, back and ceiling, where you pass in to the door.
+//: Mostly whites and beiges (San Francisco's entries are painted to throw the light in), and on
+//: some houses the house's own colour, taken up light.
+export const ENTRY_WHITES = ["#f4f1ea", "#efe9dd", "#f2eee6", "#e9e2d3", "#ece4d6", "#e4dbc9", "#efe6d2", "#e7ded0", "#f0ece4", "#ddd3c0"];
+export const ENTRY_OWN_SHARE = 0.3, ENTRY_LIGHTEST = 0.86, ENTRY_DARKEST = 0.72;
+export function entryPaint(seed = 1, wall = 0xd9d3c7) {
+  const r = (k) => { const x = Math.sin((seed + 3) * 78.233 + k * 37.719) * 43758.5453; return x - Math.floor(x); };
+  const hex = typeof wall === "string" ? parseInt(wall.slice(1), 16) : wall;
+  const [red, green, blue] = [hex >> 16 & 255, hex >> 8 & 255, hex & 255].map((v) => v / 255);
+  const top = Math.max(red, green, blue), low = Math.min(red, green, blue), span = top - low;
+  const white = ENTRY_WHITES[Math.floor(r(1) * ENTRY_WHITES.length)];
+  // (A house of no colour of its own takes one of the whites too.)
+  if (r(2) >= ENTRY_OWN_SHARE || span < 0.04) return white;
+  const hue = (top === red ? ((green - blue) / span + 6) % 6 : top === green ? (blue - red) / span + 2 : (red - green) / span + 4) * 60;
+  const light = (top + low) / 2, sat = Math.min(0.42, span / (1 - Math.abs(2 * light - 1)));
+  const l = Math.min(ENTRY_LIGHTEST, Math.max(ENTRY_DARKEST, light + 0.18)), c = sat * Math.min(l, 1 - l);
+  const part = (n) => { const k = (n + hue / 30) % 12; return Math.round(255 * (l - c * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0"); };
+  return `#${part(0)}${part(8)}${part(4)}`;
+}
+
 //: The cladding's kind of trim: full casings on wood, painted siding and brick; a narrow return
 //: on stucco and concrete; none on glass and metal.
 export function trimKind(materialName = "stucco") {
@@ -241,24 +261,28 @@ export function frontBands(length, cuts, { floors = [], top = null, flat = true,
 
 //: What is fixed to a house's street front: {downspouts, meters, vents, number, mailbox, lamps}
 //: as boxes (a downspout as a box of its round's width). ``front``: {length, bottom, top, doors:
-//: [{u, w, v, h}], garages: [{u, w}], windows: [...], raised (the ground floor's height over the
+//: [{u, w, v, h}], garages: [{u, w, v, h}], windows: [...], raised (the ground floor's height over the
 //: street, m), units (how many homes), number (the street number)}; ``seed`` the house's.
 export function frontFixtures(front, seed = 1, style = null) {
   const D = DETAIL, out = [], { length, bottom, top, doors = [], garages = [], windows = [] } = front;
   const S = style || houseStyle(seed);
   const r = (k) => { const x = Math.sin((seed + 1) * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
-  const cuts = [...doors, ...garages.map((g) => ({ ...g, v: bottom, h: 2.3 })), ...windows];
+  const cuts = [...doors, ...garages.map((g) => ({ ...g, v: Math.min(bottom, g.v ?? bottom), h: Math.max(2.3, (g.v ?? bottom) + (g.h ?? 2.3) - Math.min(bottom, g.v ?? bottom)) })), ...windows];
   const free = (u, w, v, h) => !cuts.some((c) => u + w / 2 > c.u - 0.05 && u - w / 2 < c.u + c.w + 0.05 && v + h / 2 > c.v - 0.05 && v - h / 2 < c.v + c.h + 0.05);
   // Downspouts: down each end of the front, from the gutter to the ground, off the wall on brackets.
   const spouts = S.downspouts === "none" ? [] : S.downspouts === "start" ? [0.12] : S.downspouts === "end" ? [length - 0.12] : [0.12, length - 0.12];
   if (length > 2.5 && top - bottom > 2.5) for (const u of spouts) {
+    // (Never down a garage's door: that end of the front has none.)
+    if (garages.some((g) => u > g.u - 0.05 && u < g.u + g.w + 0.05)) continue;
     out.push({ kind: "downspout", u, v: (bottom + top) / 2 - 0.05, n: -D.downspout_off, w: D.downspout_r * 2, h: top - bottom - 0.1, d: D.downspout_r * 2 });
     out.push({ kind: "downspout", u, v: bottom + 0.08, n: -D.downspout_off - 0.08, w: D.downspout_r * 2, h: 0.08, d: 0.18 });   // the shoe at the foot
   }
   // The door this front is entered by: the number, the mailbox and the lamps go round it.
   const door = doors.slice().sort((a, b) => (b.h - a.h) || (a.u - b.u))[0] || null;
   if (door) {
-    const side = door.u + door.w + 0.35 < length - 0.3 ? 1 : -1, beside = side > 0 ? door.u + door.w + 0.22 : door.u - 0.22;
+    // (On the side with wall to hang them on: the other, where a garage is close on that one.)
+    const wallAt = (s) => { const u = s > 0 ? door.u + door.w + 0.22 : door.u - 0.22; return u > 0.2 && u < length - 0.2 && free(u, 0.3, door.v + 1.15, 0.38); };
+    const first = door.u + door.w + 0.35 < length - 0.3 ? 1 : -1, side = !wallAt(first) && wallAt(-first) ? -first : first, beside = side > 0 ? door.u + door.w + 0.22 : door.u - 0.22;
     const lampV = door.v + Math.min(door.h + 0.25, 2.25), mid = door.u + door.w / 2, overV = door.v + door.h + 0.3;
     // The lamp the house has at its door -- or none.
     const sconce = (u) => { if (u > 0.15 && u < length - 0.15 && free(u, 0.14, lampV, 0.28)) out.push({ kind: "lamp", u, v: lampV, n: -0.06, w: 0.14, h: 0.26, d: 0.12 }); };

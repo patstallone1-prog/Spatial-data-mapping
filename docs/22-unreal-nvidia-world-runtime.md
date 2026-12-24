@@ -1,5 +1,7 @@
 # Unreal + NVIDIA Movement Runtime Plan
 
+> **Status, 2026-12-23:** SUPERSEDED. Unreal was built another way (docs/146, docs/147, unreal/README.md). The NVIDIA Isaac training part was never started and is no longer needed.
+
 The Unreal version should not be a hand-built copy of the web map. It should consume the same canonical city data and turn it into a licensed, editable world substrate: roads, curbs, sidewalks, yards, buildings, materials, semantic labels, collision, and physics surfaces.
 
 ## Direction

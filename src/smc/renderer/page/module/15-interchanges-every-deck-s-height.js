@@ -2033,8 +2033,10 @@ var kbTransferStats = { toIsland: 0, inset: 0, roadway: 0, turned: 0, faced: 0, 
 var kbLaidDividers = null;
 function kbLaidDividerShapes() {
   if (kbLaidDividers) return kbLaidDividers;
-  let laid = [];
-  try { laid = KB_ISLAND_RINGS_LAID; } catch { return []; }
+  // (Asked, not tried: reading module 16's list before module 16 has run throws, and a thrown error
+  // for every point of every line of paint was a quarter of the page's load.)
+  if (!kbRingsListed) return [];
+  const laid = KB_ISLAND_RINGS_LAID;
   if (!laid.length) return [];
   const own = new Set(SURVEYED_ISLANDS.map((s) => s.ring));
   kbLaidDividers = laid.filter((ring) => !own.has(ring) && ring.length > 2).map((ring) => ({ ring, island: null,

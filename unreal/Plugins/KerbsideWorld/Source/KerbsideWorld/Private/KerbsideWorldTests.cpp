@@ -1,11 +1,16 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "KerbsideFar.h"
 #include "KerbsideWorldActors.h"
 #include "KerbsideCelestialSky.h"
 #include "KerbsideDaylight.h"
+#include "KerbsideDoors.h"
 #include "KerbsideFramePace.h"
 #include "KerbsideLookAhead.h"
 #include "KerbsideGaitAnim.h"
+#include "KerbsideGrass.h"
+#include "KerbsideLiveCity.h"
+#include "KerbsidePlay.h"
 #include "KerbsideStreetLines.h"
 #include "KerbsidePhysicalMaterial.h"
 #include "Camera/CameraComponent.h"
@@ -22,6 +27,9 @@
 #include "EngineGlobals.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/WorldSettings.h"
+#include "HAL/FileManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideWalkerDefaults, "Kerbside.World.WalkerDefaults",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -88,6 +96,13 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideWeatherLooks, "Kerbside.World.WeatherL
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FKerbsideWeatherLooks::RunTest(const FString& Parameters)
 {
+    // The sun comes through a partly cloudy sky, and not through an overcast one.
+    {
+        FKerbsideWeatherLook Partly, Cloudy;
+        AKerbsideCelestialSky::LookFor("partly_cloudy", Partly); AKerbsideCelestialSky::LookFor("cloudy", Cloudy);
+        TestTrue(TEXT("Sun on a partly cloudy day"), AKerbsideCelestialSky::CloudShade(Partly.CloudCoverage * Partly.CloudDensity) < .2f);
+        TestTrue(TEXT("None on a cloudy one"), AKerbsideCelestialSky::CloudShade(Cloudy.CloudCoverage * Cloudy.CloudDensity) > .9f);
+    }
     FKerbsideWeatherLook Sunny, Partly, Cloudy, Fog, Rain, None;
     TestTrue(TEXT("sunny"), AKerbsideCelestialSky::LookFor("sunny", Sunny));
     TestTrue(TEXT("partly_cloudy"), AKerbsideCelestialSky::LookFor("partly_cloudy", Partly));
@@ -270,6 +285,12 @@ bool FKerbsideGameClockTest::RunTest(const FString& Parameters)
     };
     for (const auto& Row : Known)
         TestTrue(TEXT("The app's time of day"), FMath::Abs(FKerbsideGameClock::Game(Row[0]) - Row[1]) < 2.0);
+    // The day and the minute the clocks change, 2026: 8 March 10:00 UTC and 1 November 09:00 UTC.
+    TestEqual(TEXT("Winter"), FKerbsideGameClock::PacificHours(FDateTime(2026, 12, 23, 9)), -8);
+    TestEqual(TEXT("Before spring"), FKerbsideGameClock::PacificHours(FDateTime(2026, 3, 8, 9, 59)), -8);
+    TestEqual(TEXT("Spring"), FKerbsideGameClock::PacificHours(FDateTime(2026, 3, 8, 10)), -7);
+    TestEqual(TEXT("Before autumn"), FKerbsideGameClock::PacificHours(FDateTime(2026, 11, 1, 8, 59)), -7);
+    TestEqual(TEXT("Autumn"), FKerbsideGameClock::PacificHours(FDateTime(2026, 11, 1, 9)), -8);
     TestTrue(TEXT("Two thirds of it is day"), FMath::IsNearlyEqual(FKerbsideGameClock::DayMinutes / FKerbsideGameClock::NightMinutes, 2.0));
     return true;
 }
@@ -303,6 +324,9 @@ bool FKerbsideLookAheadTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("The nearest first"), Places[0].At.X > Places[1].At.X && Places[1].At.X > Places[2].At.X);
     for (int32 I = 0; I < 100; ++I) UKerbsideLookAhead::Remember(Places, Places[0].At, 1.f, 6000.f, 90.f, 3);
     TestEqual(TEXT("Those left are let go in time"), Places.Num(), 1);
+    TestTrue(TEXT("Room on a machine half used"), UKerbsideLookAhead::HasSpare(5000.f, 8000.f, 16384.f, 1500.f, .7f, false));
+    TestFalse(TEXT("None while the city is on the disk, whatever is free"), UKerbsideLookAhead::HasSpare(5000.f, 21000.f, 16384.f, 1500.f, .7f, true));
+    TestFalse(TEXT("None with little free"), UKerbsideLookAhead::HasSpare(1200.f, 8000.f, 16384.f, 1500.f, .7f, true));
     return true;
 }
 
@@ -321,4 +345,242 @@ bool FKerbsideStopCause::RunTest(const FString& Parameters)
     TestEqual(TEXT("Shaders"), Stop.Cause(), FString(TEXT("making shaders")));
     return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideNobodyIntoYou, "Kerbside.World.NobodyIntoYou",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideNobodyIntoYou::RunTest(const FString& Parameters)
+{
+    // Someone walking straight at you goes round, step by step, and gets past.
+    const FVector2D You(0.0, 0.0);
+    FVector2D At(-300.0, 4.0);
+    double Nearest = 1e9, Furthest = 0.0;
+    for (int32 I = 0; I < 400 && At.X < 200.0; ++I)
+    {
+        const FVector2D Way = (FVector2D(400.0, 4.0) - At).GetSafeNormal();
+        const FVector2D Next = AKerbsideLiveCity::StepRound(At, At + Way * 4.0, You, 60.f);
+        Furthest = FMath::Max(Furthest, (Next - At).Size());
+        At = Next;
+        Nearest = FMath::Min(Nearest, At.Size());
+    }
+    TestTrue(TEXT("Never into you"), Nearest >= 59.5);
+    TestTrue(TEXT("Past you"), At.X >= 200.0);
+    TestTrue(TEXT("At a walk, not a jump aside"), Furthest < 4.5);
+    TestTrue(TEXT("Clear of you, straight on"), AKerbsideLiveCity::StepRound(FVector2D(200, 0), FVector2D(210, 0), You, 60.f).Equals(FVector2D(210, 0)));
+    // A signal facing south (the page's yaw 0) is read by those driving north: bearing pi, the ninth of sixteen.
+    FString Ways;
+    for (int32 I = 0; I < 16; ++I) Ways += I == 8 ? TEXT("g") : TEXT("r");
+    TestTrue(TEXT("Green to the traffic it faces"), AKerbsideLiveCity::LensLit(Ways, 0.f, 2));
+    TestFalse(TEXT("Its red is out"), AKerbsideLiveCity::LensLit(Ways, 0.f, 0));
+    TestTrue(TEXT("Red to the others"), AKerbsideLiveCity::LensLit(Ways, PI, 0));
+    // Feet step round on the spot, and not on a curve at a walk.
+    TestTrue(TEXT("A turn on the spot is stepped"), UKerbsideGaitAnim::StepTurnFor(0.f, 270.f) > .99f);
+    TestEqual(TEXT("A curve is walked"), UKerbsideGaitAnim::StepTurnFor(400.f, 120.f), 0.f);
+    TestEqual(TEXT("Standing is standing"), UKerbsideGaitAnim::StepTurnFor(0.f, 0.f), 0.f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideWorldEdgeWalls, "Kerbside.World.EdgeOfTheMap",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideWorldEdgeWalls::RunTest(const FString& Parameters)
+{
+    // Three tiles in an L: walled all round, open between them.
+    const TArray<FIntPoint> Tiles = { {-2, 0}, {-1, 0}, {-1, 1} };
+    const TArray<FBox> Walls = AKerbsideWorldEdge::WallsFor(Tiles, 1000.f, 50.f);
+    TestEqual(TEXT("A wall for every side with nothing beyond"), Walls.Num(), 8);
+    auto Blocked = [&](FVector2D From, FVector2D To)
+    {
+        for (int32 I = 0; I <= 400; ++I) for (const FBox& W : Walls) if (W.IsInsideXY(FVector(FMath::Lerp(From, To, I / 400.0), 0.0))) return true;
+        return false;
+    };
+    TestTrue(TEXT("West"), Blocked({-1500, 500}, {-2500, 500}));
+    TestTrue(TEXT("South of the L's foot"), Blocked({-500, 1500}, {-500, 2500}));
+    TestTrue(TEXT("South of its arm"), Blocked({-1500, 500}, {-1500, 1500}));
+    TestFalse(TEXT("From tile to tile"), Blocked({-1500, 500}, {-500, 500}));
+    TestFalse(TEXT("And round the corner"), Blocked({-500, 500}, {-500, 1500}));
+    AKerbsideWorldEdge* Edge = NewObject<AKerbsideWorldEdge>();
+    Edge->Tiles = Tiles; Edge->TileCm = 1000.f; Edge->InsideCm = 50.f;
+    TestTrue(TEXT("Holds the middle"), Edge->Holds({-500, 1500}));
+    TestFalse(TEXT("Not beyond"), Edge->Holds({-1500, 1500}));
+    // The live city's cars are drawn on the last street up to its very end, and not past it.
+    TestTrue(TEXT("Built up to the edge"), Edge->Built({-1990, 500}));
+    TestFalse(TEXT("Nothing built past it"), Edge->Built({-2010, 500}));
+    // Set down somewhere far: held until its ground is in, however slow the disk, and let go where there is none.
+    TestTrue(TEXT("Held while tiles come in"), AKerbsideWalker::KeepWaiting(45.f, false));
+    TestFalse(TEXT("Not for ever"), AKerbsideWalker::KeepWaiting(130.f, false));
+    TestFalse(TEXT("Nor where nothing more is coming"), AKerbsideWalker::KeepWaiting(9.f, true));
+    // A car sees it in time to stop: at 50 km/h within the look ahead at a firm brake, and a crawl is near it.
+    TestTrue(TEXT("Room to stop at 50 km/h"), AKerbsideWorldEdge::StoppingCm(1390.f) > 1390.f * 1390.f / 1200.f + 400.f);
+    TestTrue(TEXT("Near at a crawl"), AKerbsideWorldEdge::StoppingCm(60.f) < 500.f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideFarShell, "Kerbside.World.FarShell",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideFarShell::RunTest(const FString& Parameters)
+{
+    // A square of houses 125 m by 125 m by 15 m: what is left out is what a pixel at 200 m cannot show.
+    const FBox Square(FVector::ZeroVector, FVector(12500.0, 12500.0, 1500.0));
+    const float Trim = UKerbsideFarBuilder::TrimFor(Square, 1e12);
+    TestNearlyEqual(TEXT("Twenty centimetres of it"), Trim * .01f * FMath::Sqrt(2.f * (12500.f * 12500.f + 2.f * 12500.f * 1500.f)), 20.f, .01f);
+    TestTrue(TEXT("More of a smaller thing's size"), UKerbsideFarBuilder::TrimFor(Square, 1e6) > Trim);
+    TestTrue(TEXT("No sashes"), UKerbsideFarBuilder::TooFine(TEXT("window_frame")));
+    TestFalse(TEXT("But panes"), UKerbsideFarBuilder::TooFine(TEXT("window")));
+    TestEqual(TEXT("A pane is marked for the night"), UKerbsideFarBuilder::Pane.A, 0.f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideDoorsOpen, "Kerbside.World.Doors",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideDoorsOpen::RunTest(const FString& Parameters)
+{
+    // Hung whichever way round, a leaf turns into the house (tests/unreal_doors.test.mjs has the
+    // exporter's half of it: its yaw and its swing).
+    FKerbsideDoorLeaf Leaf;
+    Leaf.Hinge = FVector(100.0, 200.0, 30.0); Leaf.Yaw = 90.f; Leaf.Swing = -1.f; Leaf.WidthCm = 90.f; Leaf.Scale = .9f;
+    const FVector2D Into(1.0, 0.0);
+    for (const float ImportYaw : { 0.f, 90.f, -90.f })
+    {
+        // The end of the leaf, as the import lays a glTF point a metre along x.
+        const FVector End = FRotator(0.f, -ImportYaw, 0.f).RotateVector(FVector(100.0, 0.0, 0.0));
+        TestTrue(TEXT("Shut, along the wall"), AKerbsideDoors::LeafAt(Leaf, Into, 0.f, ImportYaw).TransformPosition(End).Equals(FVector(100.0, 290.0, 30.0), .1));
+        TestTrue(TEXT("Open, into the house"), AKerbsideDoors::LeafAt(Leaf, Into, 90.f, ImportYaw).TransformPosition(End).Equals(FVector(190.0, 200.0, 30.0), .1));
+    }
+    FKerbsideDoorLeaf Glass = Leaf;
+    Glass.bSliding = true; Glass.Scale = 1.f;
+    TestTrue(TEXT("A sliding leaf goes along the front"), AKerbsideDoors::LeafAt(Glass, Into, 85.f, 0.f).GetLocation().Equals(FVector(107.0, 120.0, 30.0), .1));
+
+    // The way up to a floor over the pavement: from the ground a metre out to the floor inside.
+    FKerbsideDoor Raised;
+    Raised.At = FVector(100.0, 200.0, 0.0); Raised.Into = FVector2D(0.0, 1.0); Raised.WidthCm = 90.f; Raised.Ramp = FVector(95.0, -20.0, 40.0);
+    FVector Half;
+    const FTransform Lies = AKerbsideDoors::RampAt(Raised, Half);
+    TestTrue(TEXT("The ramp starts on the ground"), Lies.TransformPosition(FVector(-Half.X, 0.0, Half.Z)).Equals(FVector(100.0, 105.0, -20.0), .1));
+    TestTrue(TEXT("And ends on the floor"), Lies.TransformPosition(FVector(Half.X, 0.0, Half.Z)).Equals(FVector(100.0, 212.0, 40.0), .1));
+
+    TArray<FKerbsideDoor> Doors;
+    for (const FVector& At : { FVector(0, 0, 0), FVector(120, 0, 0), FVector(20, 0, 300) }) { FKerbsideDoor D; D.At = At; Doors.Add(D); }
+    float Cm = 0.f;
+    TestEqual(TEXT("The nearest"), AKerbsideDoors::Nearest(Doors, FVector(80, 0, 10), 250.f, Cm), 1);
+    TestEqual(TEXT("And how far"), Cm, 40.f);
+    TestEqual(TEXT("Not the one overhead"), AKerbsideDoors::Nearest(Doors, FVector(20, 0, 10), 250.f, Cm), 0);
+    TestEqual(TEXT("None in reach"), AKerbsideDoors::Nearest(Doors, FVector(900, 0, 0), 250.f, Cm), int32(INDEX_NONE));
+
+    float Angle = 0.f;
+    for (int32 I = 0; I < 60; ++I) Angle = UKerbsideDoorways::Turn(Angle, true, 1.f / 60.f, UKerbsideDoorways::OpenDegrees, UKerbsideDoorways::DegreesPerSecond);
+    TestEqual(TEXT("Open within a second, and no further"), Angle, UKerbsideDoorways::OpenDegrees);
+    TestEqual(TEXT("Beside the shut leaf"), UKerbsideDoorways::LeafCm(Leaf, 0.f, FVector2D(130.0, 250.0)), 30.f, .1f);
+    TestTrue(TEXT("Clear of it once it is open"), UKerbsideDoorways::LeafCm(Leaf, 90.f, FVector2D(130.0, 250.0)) > 45.f);
+    TestTrue(TEXT("It shuts behind you"), UKerbsideDoorways::ShutsItself(400.f, 3.f));
+    TestFalse(TEXT("Not on you"), UKerbsideDoorways::ShutsItself(100.f, 30.f));
+
+    FKerbsideDoor Home; Home.Kind = TEXT("home"); Home.State = TEXT("opens");
+    TestEqual(TEXT("A home"), UKerbsideDoorways::LineFor(Home, false, false, false), FString(TEXT("Enter — go in")));
+    TestEqual(TEXT("From inside"), UKerbsideDoorways::LineFor(Home, false, true, false), FString(TEXT("Enter — go out")));
+    Home.State = TEXT("no_rooms");
+    TestFalse(TEXT("Nothing behind it: it stays shut"), Home.Opens());
+    TestEqual(TEXT("And says so"), UKerbsideDoorways::LineFor(Home, false, false, false), FString(TEXT("Locked: nobody is in")));
+    Home.State = TEXT("at_grade");
+    TestEqual(TEXT("Its floor a storey up"), UKerbsideDoorways::LineFor(Home, false, false, false), FString(TEXT("No house interior")));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideTakenCar, "Kerbside.World.TakenCar",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideTakenCar::RunTest(const FString& Parameters)
+{
+    const auto After = [](float Speed, float Throttle, float Brake, bool bHand, float Seconds)
+    {
+        for (float T = 0.f; T < Seconds; T += .02f) Speed = AKerbsideCar::NextSpeed(Speed, Throttle, Brake, bHand, .02f);
+        return Speed;
+    };
+    TestEqual(TEXT("Left alone it stands"), After(0.f, 0.f, 0.f, false, 2.f), 0.f);
+    TestTrue(TEXT("Sixty miles an hour in eight to twelve seconds"), After(0.f, 1.f, 0.f, false, 8.f) < 2682.f && After(0.f, 1.f, 0.f, false, 12.f) > 2682.f);
+    TestTrue(TEXT("Never past its top"), After(0.f, 1.f, 0.f, false, 120.f) <= AKerbsideCar::TopCm);
+    TestEqual(TEXT("The brake stops it, and does not throw it into reverse"), After(1300.f, 0.f, 1.f, false, 1.6f) > 0.f, false);
+    TestTrue(TEXT("Held, it backs away"), After(0.f, 0.f, 1.f, false, 2.f) < -100.f);
+    TestEqual(TEXT("The hand brake holds it"), After(600.f, 0.f, 0.f, true, 2.f), 0.f);
+    TestEqual(TEXT("It does not turn where it stands"), AKerbsideCar::TurnRate(0.f, 1.f, 270.f), 0.f);
+    TestTrue(TEXT("Backing, it turns the other way"), AKerbsideCar::TurnRate(300.f, 1.f, 270.f) > 0.f && AKerbsideCar::TurnRate(-300.f, 1.f, 270.f) < 0.f);
+    TestTrue(TEXT("At speed no more than its tyres hold"), AKerbsideCar::TurnRate(2600.f, 1.f, 270.f) * 2600.f < 700.f);
+    return true;
+}
+
+#if WITH_EDITOR   // (where an actor streams is asked in the editor alone; the packed app is built from these files too)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideGrassPlace, "Kerbside.World.GrassPlace",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideGrassPlace::RunTest(const FString& Parameters)
+{
+    // Two sods, 1.2 km west of the origin: the field streams where they are, not at the origin.
+    TArray<uint8> Sods; Sods.SetNumZeroed(2 * AKerbsideGrassField::SodBytes);
+    const int16 At[2][2] = {{-2400, -900}, {-2300, -890}};
+    for (int32 K = 0; K < 2; ++K) FMemory::Memcpy(Sods.GetData() + K * AKerbsideGrassField::SodBytes, At[K], 4);
+    const FString File = FPaths::CreateTempFilename(*FPaths::ProjectSavedDir(), TEXT("sods"));
+    TestTrue(TEXT("Written"), FFileHelper::SaveArrayToFile(Sods, *File));
+    AKerbsideGrassField* Field = NewObject<AKerbsideGrassField>(GetTransientPackage());
+    UStaticMesh* Mesh = NewObject<UStaticMesh>(GetTransientPackage());
+    TArray<UStaticMesh*> Meshes; Meshes.Init(Mesh, AKerbsideGrassField::LevelCount);
+    TArray<float> Reaches; Reaches.Init(100.f, AKerbsideGrassField::LevelCount);
+    TestEqual(TEXT("Both are held"), Field->PlantSods(Meshes, Reaches, nullptr, File), 2);
+    FBox Runtime, Editor; Field->GetStreamingBounds(Runtime, Editor);
+    TestEqual(TEXT("West edge"), Runtime.Min.X, -120000.0, 1.0);
+    TestEqual(TEXT("East edge"), Runtime.Max.X, -115000.0, 1.0);
+    IFileManager::Get().Delete(*File);
+    return true;
+}
+#endif
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsidePhoneMap, "Kerbside.World.PhoneMap",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsidePhoneMap::RunTest(const FString& Parameters)
+{
+    FVector2D A(-300.0, 0.0), B(50.0, 0.0);
+    TestTrue(TEXT("A street that comes in"), AKerbsidePlay::CutToSquare(A, B, 100.0));
+    TestEqual(TEXT("is cut at the edge"), A.X, -100.0, .001);
+    TestEqual(TEXT("and kept where it ends"), B.X, 50.0, .001);
+    FVector2D C(-300.0, 200.0), D(300.0, 200.0);
+    TestFalse(TEXT("One that goes by is not drawn"), AKerbsidePlay::CutToSquare(C, D, 100.0));
+    FVector2D E(-300.0, -300.0), F(300.0, 300.0);
+    TestTrue(TEXT("One right across"), AKerbsidePlay::CutToSquare(E, F, 100.0));
+    TestEqual(TEXT("has both its ends on the edge"), E.X + F.X, 0.0, .001);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideWheels, "Kerbside.World.CarWheels",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideWheels::RunTest(const FString& Parameters)
+{
+    FKerbsideWheel Front;
+    Front.Hub = FVector(80.0, -140.0, 35.0); Front.Radius = 35.f; Front.bFront = true;
+    FKerbsideWheel Rear = Front;
+    Rear.Hub.Y = 130.0; Rear.bFront = false;
+    const FTransform Turned = AKerbsideLiveCity::WheelTurn(Front, .3f, .2f);
+    TestTrue(TEXT("A wheel turns about its hub"), Turned.TransformPosition(Front.Hub).Equals(Front.Hub, .001));
+    // (The model's front is -Y: rolling on, the top of a wheel goes that way.)
+    const FVector Top = AKerbsideLiveCity::WheelTurn(Rear, .3f, .5f).TransformPosition(Rear.Hub + FVector(0.0, 0.0, 35.0));
+    TestTrue(TEXT("Its top goes forward"), Top.Y < Rear.Hub.Y - 5.0);
+    TestEqual(TEXT("and a back wheel is not steered"), Top.X, Rear.Hub.X, .001);
+    const float Base = AKerbsideLiveCity::WheelbaseOf({ Front, Rear, FKerbsideWheel() });
+    TestEqual(TEXT("Its axles are as far apart as their hubs"), Base, 270.f, .001f);
+    TestEqual(TEXT("Straight on, its wheels are straight"), AKerbsideLiveCity::SteerFor(0.f, 30.f, Base), 0.f);
+    TestTrue(TEXT("Turning right they point right"), AKerbsideLiveCity::SteerFor(2.f, 60.f, Base) > 0.f);
+    TestTrue(TEXT("and backing round the same way, left"), AKerbsideLiveCity::SteerFor(2.f, -60.f, Base) < 0.f);
+    TestTrue(TEXT("but never further than they go"), AKerbsideLiveCity::SteerFor(90.f, 10.f, Base) < .63f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideActs, "Kerbside.World.Acts",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideActs::RunTest(const FString& Parameters)
+{
+    bool bHolds = false;
+    TestTrue(TEXT("A fall is had once"), UKerbsideGaitAnim::PlaysOnce(TEXT("Fall"), bHolds));
+    TestTrue(TEXT("And they stay down"), bHolds);
+    TestTrue(TEXT("A blow is had once"), UKerbsideGaitAnim::PlaysOnce(TEXT("PunchCross"), bHolds));
+    TestFalse(TEXT("And is over"), bHolds);
+    TestFalse(TEXT("Hands stay up"), UKerbsideGaitAnim::PlaysOnce(TEXT("HandsUp"), bHolds));
+    const TArray<FString> Folders = FKerbsideGaitClips::Folders(TEXT("/Game/KerbsideRuntime/People/male_01/looks/male_01_2/male_01_2/SkeletalMeshes/male_01_2"));
+    TestTrue(TEXT("An outfit's clips are found with the person whose it is"), Folders.Contains(TEXT("/Game/KerbsideRuntime/People/male_01")));
+    TestEqual(TEXT("and its own folder is looked in first"), Folders[0], FString(TEXT("/Game/KerbsideRuntime/People/male_01/looks/male_01_2/male_01_2/SkeletalMeshes")));
+    return true;
+}
+
 #endif

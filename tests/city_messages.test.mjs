@@ -149,7 +149,10 @@ test("the lawyer writes as the case goes: taken on, two updates, the day before,
   t = thread(w, "ana", (x) => x.kind === "lawyer");
   assert.equal(t.data.rapport, 1, "a case together");
   assert.ok(lastText(t).length > 10);
-  w.submit("ana", "send_message", { thread: t.id, text: "Thank you so much!" });
+  // (Picked, not typed: the message's own word for it.)
+  const asks = t.msgs.findLast((m) => m.choices?.some((x) => x.id === "thanks"));
+  assert.equal(w.submit("ana", "answer", { thread: t.id, message: asks.id, choice: "thanks" }).ok, true);
+  assert.equal(w.submit("ana", "send_message", { thread: t.id, text: "Thank you so much!" }).ok, false);
   assert.equal(thread(w, "ana", (x) => x.kind === "lawyer").data.rapport, 2, "and a thank-you");
   // The next case with the same lawyer: a little off, and a warmer hello.
   const c2 = w.cases.get(w.fine(p, "speeding", "Again", ["camera"]).case);

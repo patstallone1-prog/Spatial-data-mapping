@@ -44,7 +44,8 @@ def test_lamps_light_from_dusk_to_dawn_and_the_cpp_uses_the_same_curve(monkeypat
     assert "(OffAbove - SunElevationDegrees) / (OffAbove - FullBelow)" in body and "T * T * (3.f - 2.f * T)" in body
     assert "r.MegaLights.EnableForProject" in source and "SetCastShadows(bShadows)" in source
     assert "IsUsedAsAtmosphereSunLight()" in source
-    assert "r.MegaLights.EnableForProject=True" in (UNREAL / "install_runtime.py").read_text()
+    # (Off: it traces in hardware only, which is off here, so it lit nothing and said so in red.)
+    assert "r.MegaLights.EnableForProject=False" in (UNREAL / "install_runtime.py").read_text()
     assert light.lamp_colour(0xffd9a0) == pytest.approx((1.0, 0xd9 / 255, 0xa0 / 255))
     assert light.to_world_cm(1, 2, 3) == (100, 300, 200)
 
@@ -180,7 +181,7 @@ def test_exporter_builds_the_pages_own_shells_and_rooms():
     assert "if (!roomGroups.includes(root)) cutRoot(root)" in main and "rooms: roomStats" in main
     # Each building's rooms within a triangle budget, the smallest pieces out first; the models'
     # pictures never read (Node draws none, and they held gigabytes).
-    assert "stats.pieces_left_out += roomBudget(e.interior.group)" in rooms and "pieces.sort((a, b) => b.volume - a.volume)" in source
+    assert "stats.pieces_left_out += roomBudget(e.interior.group)" in rooms and "pieces.sort((a, b) => b.holds - a.holds || b.volume - a.volume)" in source
     # Pictures are kept now (each named by its pixels, kx_<hash>), not dropped.
     assert "function exportedPicture(" in source and "kx_" in source
     # A shop's stand-in backdrop out where its real room is laid out (the page hides it there),
@@ -214,3 +215,11 @@ def test_hard_ground_tree_pits_are_lifted_once():
     src = (ROOT / "src/smc/renderer/page/module/18-inside-the-parks-playgrounds-dog.js").read_text()
     assert "hardPits.positions.push(x, TREE_HARD_OPENING_Y, z)" in src
     assert "groundLiftAt(x, z) + TREE_HARD_OPENING_Y" not in src
+
+
+def test_the_freeze_walk_walks():
+    """The keys say 0 every frame, after the tour has said to walk: the walk stood still."""
+    from pathlib import Path
+    cpp = (Path(__file__).parents[1] / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideWorldActors.cpp").read_text()
+    assert "MoveForward(float Value) { ForwardHeld = Tour.Num() ? TourWalk : Value; }" in cpp
+    assert "TourWalk = Stop.Walk;" in cpp

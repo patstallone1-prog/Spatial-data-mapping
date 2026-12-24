@@ -74,7 +74,7 @@ def archetype(surface: str) -> dict:
 
 
 #: Surfaces drawn from a model rather than built by the page: their fine detail Unreal welds.
-MODEL_SURFACE = re.compile(r"^(furniture:|street_cafe|tree:|foliage:|park_|interior|bistro|planter|vehicle|car:)")
+MODEL_SURFACE = re.compile(r"^(furniture:|hero:|street_cafe|tree:|foliage:|park_|interior|bistro|planter|garage_surround|vehicle|car:)")
 
 
 def blocks(surface: str) -> bool:
@@ -213,6 +213,10 @@ def validate_manifest(path: Path) -> dict:
                 raise ValueError("Rooms path escapes export directory")
             if asset.stat().st_size != rooms["bytes"] or hashlib.sha256(asset.read_bytes()).hexdigest() != rooms["sha256"]:
                 raise ValueError(f"Stale/corrupt rooms: {asset}")
+        if tile.get("doors"):
+            import doors_setup
+            for leaf in doors_setup.tile_doors(tile, path.parent)["leaves"].values():
+                doors_setup.verified(leaf, path.parent)
     return manifest
 
 
@@ -252,8 +256,9 @@ ROOMS_DRAWN_CM = 13000.0
 
 
 def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, yaw: float, streaming, dresser) -> int:
-    """A tile's rooms (its own rooms file): furnished rooms behind the windows, no collision, near
-    detail only (never in a building's far stand-in). Returns the meshes placed."""
+    """A tile's rooms (its own rooms file): furnished rooms behind the windows and the doors, near
+    detail only (never in a building's far stand-in). Their floors, walls and stairs are solid, for
+    whoever goes in; the furniture is not. Returns the meshes placed."""
     rooms = tile.get("rooms")
     if not rooms or not rooms_enabled():
         return 0
@@ -264,6 +269,7 @@ def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, 
     task.automated = True
     task.replace_existing = False
     task.save = True
+    import doors_setup
     import surfaces_setup
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
     share_pictures(folder)
@@ -280,9 +286,10 @@ def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, 
         # (Glass and other see-through things are not Nanite's to draw.)
         solid = not any(surfaces_setup.kept(name) or surfaces_setup.see_through(slot.material_interface, name)
                         for name, slot in zip(surfaces, slots, strict=True))
-        if not unreal.KerbsideWorldLibrary.configure_surface_nanite(mesh, solid, 5, False, False):
+        holds = doors_setup.STRUCTURE in surfaces
+        if not unreal.KerbsideWorldLibrary.configure_surface_nanite(mesh, solid, 5, False, holds):
             raise RuntimeError(f"Nanite setup failed for {mesh.get_name()}")
-        if not unreal.KerbsideWorldLibrary.configure_world_mesh(mesh, False):
+        if not unreal.KerbsideWorldLibrary.configure_world_mesh(mesh, holds):
             raise RuntimeError(f"Room mesh setup failed for {mesh.get_name()}")
         actor = actors.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0, 0, 0))
         actor.set_actor_rotation(unreal.Rotator(pitch=0, yaw=yaw, roll=0), False)
@@ -291,7 +298,7 @@ def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, 
         component = actor.get_component_by_class(unreal.StaticMeshComponent)
         if not component.set_static_mesh(mesh):
             raise RuntimeError(f"Could not attach room mesh {mesh.get_name()}")
-        component.set_collision_profile_name("NoCollision")
+        component.set_collision_profile_name("BlockAll" if holds else "NoCollision")
         component.set_simulate_physics(False)
         component.set_editor_property("receives_decals", False)
         # (The house's walls keep the sun out; a shadow map of every chair behind them, and a
@@ -300,7 +307,7 @@ def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, 
         component.set_editor_property("affect_distance_field_lighting", False)
         component.set_editor_property("affect_dynamic_indirect_lighting", False)
         component.set_cull_distance(ROOMS_DRAWN_CM)
-        dresser.dress(component, surfaces, [str(s.material_slot_name) for s in slots])
+        dresser.dress(component, surfaces, [str(s.material_slot_name) for s in slots], indoors=True)
         actor.set_editor_property("tags", [unreal.Name(f"kerbside.archetype:{k['id']}") for k in kinds] + [unreal.Name("kerbside.rooms")])
         streaming.assign(actor, [k["id"] for k in kinds], None, near_only=True)
         unreal.EditorAssetLibrary.save_loaded_asset(mesh, only_if_is_dirty=False)
@@ -342,7 +349,7 @@ def phase_tiles(manifest: dict, phase: str, asked: str | None) -> list[dict]:
 
 
 #: The numbers a batch adds up, merged by the finishing process (merge_parts).
-SUMMED = ("meshes", "static_colliders", "room_meshes", "foliage_material_slots", "grass_clumps", "meshes_kept_dry")
+SUMMED = ("meshes", "static_colliders", "room_meshes", "foliage_material_slots", "grass_sods", "meshes_kept_dry")
 
 
 def merge_parts(parts: list[dict]) -> dict:
@@ -382,6 +389,7 @@ def share_pictures(folder: str) -> dict:
     """Each picture a tile brought moved to PICTURES, or, when another tile already brought it,
     the tile's copy folded into that one (its materials pointed there) and deleted."""
     moved = folded = 0
+    before = material_pictures(folder)
     for asset_path in unreal.EditorAssetLibrary.list_assets(folder, recursive=True):
         found = PICTURE_NAME.search(asset_path.rsplit("/", 1)[-1])
         if not found:
@@ -395,7 +403,41 @@ def share_pictures(folder: str) -> dict:
                 folded += 1
         elif unreal.EditorAssetLibrary.rename_asset(asset_path, shared):
             moved += 1
-    return {"moved": moved, "folded": folded}
+    return {"moved": moved, "folded": folded, "pointed_again": keep_pictures(before)}
+
+
+def material_pictures(folder: str) -> dict[str, dict[str, str]]:
+    """{material: {parameter: its picture's shared name (kx_...)}} of the materials a tile brought."""
+    out = {}
+    for asset_path in unreal.EditorAssetLibrary.list_assets(folder, recursive=True):
+        if "/Materials/" not in asset_path:
+            continue
+        material = unreal.EditorAssetLibrary.load_asset(asset_path)
+        if not isinstance(material, unreal.MaterialInstanceConstant):
+            continue
+        for value in material.get_editor_property("texture_parameter_values"):
+            found = PICTURE_NAME.search(value.parameter_value.get_path_name()) if value.parameter_value else None
+            if found:
+                out.setdefault(asset_path, {})[str(value.parameter_info.name)] = found.group(0)
+    return out
+
+
+def keep_pictures(before: dict[str, dict[str, str]]) -> int:
+    """Every material pointed at the shared picture it had, and saved so: one whose picture had been
+    moved but was not itself saved came back without it (four rooms' floors and a house's front
+    were drawn blank, 2026-12-23). Returns how many had to be pointed again."""
+    mended = 0
+    for asset_path, pictures in before.items():
+        material = unreal.EditorAssetLibrary.load_asset(asset_path)
+        now = {str(v.parameter_info.name): v.parameter_value.get_path_name() if v.parameter_value else "" for v in material.get_editor_property("texture_parameter_values")}
+        for parameter, picture in pictures.items():
+            shared = f"{PICTURES}/{picture}"
+            if now.get(parameter, "").startswith(shared + ".") or not unreal.EditorAssetLibrary.does_asset_exist(shared):
+                continue
+            unreal.MaterialEditingLibrary.set_material_instance_texture_parameter_value(material, parameter, unreal.EditorAssetLibrary.load_asset(shared))
+            mended += 1
+        unreal.EditorAssetLibrary.save_loaded_asset(material, only_if_is_dirty=False)
+    return mended
 
 
 def main() -> None:
@@ -409,7 +451,10 @@ def main() -> None:
     page = ROOT / "docs" / "app-model.html" if region == "sf-corridor" else ROOT / "docs/app-regions" / region / "app-model.html"
     # A local export must match this checkout's page. A downloaded world is checked file by file
     # against the hashes Kerbside published for it instead: the plugin carries no page.
-    if not fetched and hashlib.sha256(page.read_bytes()).hexdigest() != manifest["renderer_sha256"]:
+    # (KERBSIDE_EXPORTED_PAGE=<its sha256>: said by whoever knows that the page has moved on since
+    # this export and that its tiles still stand -- another part of the city changed, not these.)
+    known = os.environ.get("KERBSIDE_EXPORTED_PAGE", "")
+    if not fetched and manifest["renderer_sha256"] not in (known, hashlib.sha256(page.read_bytes()).hexdigest()):
         raise ValueError("Renderer changed after tile export; re-export before importing")
     tiles = phase_tiles(manifest, phase, os.environ.get("KERBSIDE_TILES"))
     opening = phase in ("tiles", "finish")
@@ -443,8 +488,9 @@ def main() -> None:
     archetype_counts: dict = {}
     # Leaves, bark, shrubs and litter get the wind-driven foliage material; lawns get grass.
     import foliage_setup
-    foliage, clump = foliage_setup.ensure_assets(Path(unreal.Paths.project_saved_dir()) / "KerbsideFoliage")
-    foliage_slots, grass_clumps = 0, 0
+    import grass_setup
+    foliage, grown = foliage_setup.ensure_assets(Path(unreal.Paths.project_saved_dir()) / "KerbsideFoliage")
+    foliage_slots, grass_sods = 0, 0
     import weather_setup
     weather = weather_setup.ensure_assets()
     lo, hi = [math.inf] * 3, [-math.inf] * 3
@@ -454,6 +500,8 @@ def main() -> None:
     import surfaces_setup
     dresser = surfaces_setup.Surfaces(manifest)
     streaming = streaming_setup.Streaming()
+    if not opening:
+        streaming.set_up_map(unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world())
     # Night lighting, trees by species, rooms behind windows, lanes and spots, the globe.
     import cesium_setup
     import crowd_setup
@@ -464,13 +512,20 @@ def main() -> None:
     lighting = lighting_setup.Lighting()
     vegetation = vegetation_setup.Vegetation()
     interiors = interiors_setup.Interiors(manifest, lighting.mpc or lighting_setup.ensure_collection())
+    import doors_setup
+    doors = doors_setup.Doors(manifest, path.parent, f"/Game/KerbsideRuntime/Tiles/City_{reuse}" if reuse else CONTENT, yaw,
+                              {"canonical_surface": canonical_surface, "share_pictures": share_pictures}, streaming, dresser, interiors)
+    import patch_tiles
+    taken_up: list[str] = []
     extras_by_tile = {}
     street_lines: dict = {}
     spawn = None
-    pictures = {"moved": 0, "folded": 0}
+    pictures = {"moved": 0, "folded": 0, "pointed_again": 0}
     for tile in tiles:
         base = f"/Game/KerbsideRuntime/Tiles/City_{reuse}" if reuse else CONTENT
-        folder = f"{base}/tile_{tile['ix']}_{tile['iz']}"
+        folder = f"{base}/tile_{tile['ix']}_{tile['iz']}{patch_tiles.folder_suffix(tile)}"
+        if tile.get("patch"):  # (some of its surfaces made over since: patch_tiles.py)
+            taken_up += patch_tiles.take_up(actors, tile)
         source = (path.parent / tile["file"]).resolve()
         surfaces_setup.learn(source)
         if not reuse:
@@ -528,6 +583,8 @@ def main() -> None:
                 raise RuntimeError(f"Could not spawn static city actor for {mesh.get_name()}")
             actor.set_actor_rotation(unreal.Rotator(pitch=0, yaw=yaw, roll=0), False)
             actor.set_actor_label(f"Kerbside {tile['ix']},{tile['iz']} — {mesh.get_name()}")
+            if up := ground_setup.lift_of(ground_setup.surface_of_label(str(actor.get_actor_label()))):
+                actor.set_actor_location(unreal.Vector(0, 0, up), False, False)
             actor.set_folder_path("Kerbside/City")
             component = actor.get_component_by_class(unreal.StaticMeshComponent)
             if not component.set_static_mesh(mesh):
@@ -577,9 +634,10 @@ def main() -> None:
                                 "fallback_blocking_triangles": fallback_triangles, "slivers_dropped": lost,
                                 "model_faces_welded": model_welds})
         room_meshes += import_rooms(tile, path.parent, f"{base}/tile_{tile['ix']}_{tile['iz']}_rooms", manifest, actors, yaw, streaming, dresser)
+        doors.hang(actors, tile)
         for key, n in street_lines_setup.lay(actors, tile, path.parent, base, ground, streaming).items():
             street_lines[key] = street_lines.get(key, 0) + n
-        grass_clumps += foliage_setup.plant_grass(actors, tile, path.parent, clump, foliage["grass"])
+        grass_sods += grass_setup.plant(actors, tile, path.parent, grown)
         # Each tile's Interchange results and build data let go before the next: held, a district
         # of 35 tiles took a 16 GB Mac 11 GB into swap and filled its disk (2026-12-21).
         unreal.SystemLibrary.collect_garbage()
@@ -590,14 +648,22 @@ def main() -> None:
         if spawn is None and tile.get("spawn_gltf_m"):
             spawn = tile["spawn_gltf_m"]
     part = {"meshes": meshes, "static_colliders": colliders, "room_meshes": room_meshes,
-            "foliage_material_slots": foliage_slots, "grass_clumps": grass_clumps, "meshes_kept_dry": kept_dry,
+            "foliage_material_slots": foliage_slots, "grass_sods": grass_sods, "meshes_kept_dry": kept_dry,
             "collision_triangle_audit": collision_audit, "lo": lo, "hi": hi, "spawn_gltf_m": spawn,
             "sections": {"ground_rvt": ground.report(), "surfaces": dresser.report(), "night_lighting": lighting.report(), "vegetation": vegetation.report(),
-                         "interiors": interiors.report(), "pictures": pictures, "street_lines": street_lines}}
+                         "interiors": interiors.report(), "doors": doors.report(), "pictures": pictures, "street_lines": street_lines}}
     if phase in ("start", "tiles"):
+        name_of_patch = next((tile["patch"] for tile in tiles if tile.get("patch")), None)
+        if name_of_patch:
+            import edge_wear_setup
+            unreal.log_warning(f"KERBSIDE PATCH corners {edge_wear_setup.lay(path.parent, base, yaw, actors, name_of_patch)}")
         streaming.finish(actors)
         if not levels.save_current_level():
             raise RuntimeError(f"Saving {LEVEL} failed")
+        if any(tile.get("patch") for tile in tiles):
+            patch_tiles.forget(taken_up, Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir())))
+            unreal.log_warning(f"KERBSIDE PATCHED {meshes} meshes, {grass_sods} sods into {LEVEL}")
+            return
         parts = parts_dir()
         parts.mkdir(parents=True, exist_ok=True)
         name = "start" if phase == "start" else "tiles-" + hashlib.sha1(";".join(sorted(f"{t['ix']}:{t['iz']}" for t in tiles)).encode()).hexdigest()[:10]
@@ -608,7 +674,7 @@ def main() -> None:
     if phase == "finish":
         merged = merge_parts([json.loads(f.read_text()) for f in sorted(parts_dir().glob("*.json"))])
         meshes, colliders, room_meshes = merged["meshes"], merged["static_colliders"], merged["room_meshes"]
-        foliage_slots, grass_clumps, kept_dry = merged["foliage_material_slots"], merged["grass_clumps"], merged["meshes_kept_dry"]
+        foliage_slots, grass_sods, kept_dry = merged["foliage_material_slots"], merged["grass_sods"], merged["meshes_kept_dry"]
         collision_audit, lo, hi, spawn, sections = merged["collision_triangle_audit"], merged["lo"], merged["hi"], merged["spawn_gltf_m"], merged["sections"]
         if len(collision_audit) != len(manifest["tiles"]):
             raise RuntimeError(f"{len(collision_audit)} of {len(manifest['tiles'])} tiles imported; finish refused")
@@ -620,6 +686,12 @@ def main() -> None:
     centre = unreal.Vector(*[(a + b) / 2 for a, b in zip(lo, hi, strict=True)])
     half = [(b - a) / 2 + 500 for a, b in zip(lo, hi, strict=True)]
     weather_setup.place_decals(actors, weather, centre, half)
+    # Chips and cracks along the buildings' bare corners (edge_wear.mjs), where somebody has looked for them.
+    import edge_wear_setup
+    try:
+        sections["edge_wear"] = edge_wear_setup.lay(path.parent, f"/Game/KerbsideRuntime/Tiles/City_{reuse}" if reuse else CONTENT, yaw, actors)
+    except Exception as why:  # (a city with clean corners is still a city)
+        unreal.log_error(f"Kerbside edge wear: none laid: {why}")
     world_now = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
     crowd = crowd_setup.place(actors, world_now, manifest, path.parent, extras_by_tile)
     # Chaos vehicle traffic on the lanes (cars_setup.py: City Sample's and the template's cars).
@@ -637,7 +709,10 @@ def main() -> None:
         characters_setup.install()
         made = live_city_setup.import_models()
         live_city_setup.write_config(made["models"], made["kinds"], yaw)
-        live = live_city_setup.place_live_city(world_now, import_yaw=yaw)
+        # What the player hears, the courthouse, and the look of what play.mjs stands in the street.
+        import play_setup
+        play_setup.install()
+        live = live_city_setup.place_live_city(world_now, import_yaw=yaw, signals=live_city_setup.signal_lenses(extras_by_tile))
     globe = cesium_setup.place(actors, manifest)
     # The bay with waves, ponds, the view under water and swimming (water.json; water_setup.py).
     import water_setup
@@ -647,8 +722,25 @@ def main() -> None:
     import material_flags
     material_flags.mark_all()
     # Probe-calibrated actor rotation makes world X=east, Y=south, Z=up in cm.
-    start = actors.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(spawn[0] * 100, spawn[2] * 100, spawn[1] * 100 + 120))
-    start.set_actor_label("Kerbside — road-grounded spawn")
+    # The player starts right outside their own front door, and stops at a wall nobody sees where the
+    # city ends (start_place.py).
+    import start_place
+
+    def walked_on(name: str) -> bool:
+        try:
+            return archetype(canonical_surface(name.split("|")[0], manifest["surfaces"]))["traversal"] == "walk_on"
+        except ValueError:
+            return False
+
+    begin = start_place.start(manifest, path.parent, spawn, walked_on, start_place.home())
+    x, y, z = begin["xyz"]
+    start = actors.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(x * 100, z * 100, y * 100 + 95), unreal.Rotator(pitch=0, yaw=begin["yaw"], roll=0))
+    start.set_actor_label(f"Kerbside — start, {begin['where']}")
+    edge = actors.spawn_actor_from_class(unreal.KerbsideWorldEdge, unreal.Vector(0, 0, 0))
+    edge.set_actor_label("Kerbside — the end of the map (a wall nobody sees)")
+    edge.set_folder_path("Kerbside/City")
+    edge.set_editor_property("tiles", [unreal.IntPoint(ix, iz) for ix, iz in start_place.edge_tiles(manifest)])
+    edge.set_editor_property("tile_cm", float(manifest["tile_m"]) * 100.0)
     world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
     world.get_world_settings().set_editor_property("default_game_mode", unreal.KerbsideGameMode.static_class())
     streaming.finish(actors)
@@ -667,11 +759,11 @@ def main() -> None:
               "diagnostic_reuse_revision": reuse,
               "renderer_sha256": manifest["renderer_sha256"], "meshes": meshes,
               "static_colliders": colliders,
-              "foliage_material_slots": foliage_slots, "grass_clumps": grass_clumps, "spawn_gltf_m": spawn, "import_yaw": yaw,
+              "foliage_material_slots": foliage_slots, "grass_sods": grass_sods, "spawn_gltf_m": spawn, "import_yaw": yaw, "start": begin,
               "collision_triangle_audit": collision_audit,
               "ground_rvt": ground.report(),
               "night_lighting": lighting.report(), "vegetation": vegetation.report(),
-              "interiors": interiors.report(), "room_meshes": room_meshes, "downloaded": fetched,
+              "interiors": interiors.report(), "doors": doors.report(), "room_meshes": room_meshes, "downloaded": fetched,
               "pictures": pictures, "street_lines": street_lines, "import_phase": phase, "batches": sections,
               "crowd": crowd, "traffic": traffic, "live_city": live, "cesium": globe, "water": water.report(),
               "streaming": streaming.report(str(engine_paths.find_engine() or "<engine>"),

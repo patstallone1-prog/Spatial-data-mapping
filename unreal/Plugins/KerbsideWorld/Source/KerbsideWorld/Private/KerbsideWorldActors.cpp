@@ -1,8 +1,12 @@
 #include "KerbsideWorldActors.h"
+#include "KerbsideDoors.h"
+#include "KerbsideLiveCity.h"
+#include "KerbsidePlay.h"
 #include "KerbsideTraffic.h"
 #include "KerbsideWater.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Camera/CameraComponent.h"
+#include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -38,6 +42,7 @@
 #include "Engine/Font.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
+#include "WorldPartition/WorldPartitionSubsystem.h"
 #include "Components/PrimitiveComponent.h"
 #include "VT/RuntimeVirtualTexture.h"
 #include "VT/RuntimeVirtualTextureEnum.h"
@@ -104,7 +109,7 @@ AKerbsideWalker::AKerbsideWalker(const FObjectInitializer& ObjectInitializer)
     // Up to speed in the app's 0.55 s, stopped in its 0.25 s (module 26 WALK_WAY_ON_S / OFF_S).
     GetCharacterMovement()->MaxAcceleration = SprintCmPerSecond / .55f;
     GetCharacterMovement()->BrakingDecelerationWalking = SprintCmPerSecond / .25f;
-    GetCharacterMovement()->JumpZVelocity = 420.f;
+    GetCharacterMovement()->JumpZVelocity = 315.f;   // half a metre up, as the app's jump
     GetCharacterMovement()->AirControl = .35f;
     GetCharacterMovement()->MaxStepHeight = 20.f; // Curbs, not wall/fence climbing (catalogue step_height_m).
     GetCharacterMovement()->SetWalkableFloorAngle(45.f);
@@ -245,6 +250,9 @@ void AKerbsideWalker::BeginPlay()
     BaseGroundFriction = GetCharacterMovement()->GroundFriction;
     BaseBraking = GetCharacterMovement()->BrakingDecelerationWalking;
     Heading = GetActorRotation().Yaw;
+    StartedAt = FVector2D(GetActorLocation());
+    // The engine's own warnings (in red, over the street) are for the log; -KerbsideMessages shows them.
+    if (GEngine && !FParse::Param(FCommandLine::Get(), TEXT("KerbsideMessages"))) GEngine->Exec(GetWorld(), TEXT("DISABLEALLSCREENMESSAGES"));
     if (FParse::Param(FCommandLine::Get(), TEXT("KerbsideNearby"))) NearbyThings->bShowOnScreen = true;
     FParse::Value(FCommandLine::Get(), TEXT("KerbsideShots="), ShotsDir);
     FParse::Value(FCommandLine::Get(), TEXT("KerbsideLook="), LookSensitivity);
@@ -279,12 +287,158 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
     {
         Gait->Speed = GetVelocity().Size2D();
         Gait->BodyScale = GetMesh()->GetRelativeScale3D().Z;
+        Gait->Turning = Move->IsMovingOnGround() ? TurningNow : 0.f;
     }
     SinceLook += DeltaSeconds;
     ControlsHintSeconds = FMath::Max(0.f, ControlsHintSeconds - DeltaSeconds);
-    Steer(DeltaSeconds);
+    if (bHeldFast) BeHeld(DeltaSeconds);
+    else
+    {
+        Steer(DeltaSeconds);
+        KeepOnGround(DeltaSeconds);
+    }
+    // Backed against a wall the view comes in to your shoulder: your own head is not drawn over it.
+    if (!IsFirstPerson() && ShoulderCamera)
+        GetMesh()->SetOwnerNoSee(FVector::DistSquared(ShoulderCamera->GetComponentLocation(), GetActorLocation() + FVector(0.0, 0.0, 60.0)) < FMath::Square(GetMesh()->bOwnerNoSee ? 75.0 : 60.0));
     if (Tour.Num()) TakeTour(DeltaSeconds);
     else if (!ShotsDir.IsEmpty()) TakeShots(DeltaSeconds);
+}
+
+void AKerbsideWalker::StandAt(const FVector2D& At, float Yaw, bool bSeeAlong)
+{
+    WaitingAt = At; WaitingYaw = Yaw; bSeeAlongThen = bSeeAlong;
+    WaitedSeconds = 0.f; bWaiting = true; bIndoorsBelow = false;
+    GetCharacterMovement()->StopMovementImmediately();
+    GetCharacterMovement()->DisableMovement();
+    // Over the place, so the tiles there are the ones brought in.
+    SetActorLocation(FVector(At, GetActorLocation().Z), false, nullptr, ETeleportType::TeleportPhysics);
+    Heading = Yaw;
+    TurnBackLeft = 0.f;
+}
+
+void AKerbsideWalker::StandIn(const FVector& Feet, float Yaw)
+{
+    bWaiting = false; bIndoorsBelow = true;
+    GetCharacterMovement()->StopMovementImmediately();
+    SetActorLocation(Feet + FVector(0.0, 0.0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.0), false, nullptr, ETeleportType::TeleportPhysics);
+    GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+    Heading = Yaw; TurnBackLeft = 0.f;
+    SetActorRotation(FRotator(0.f, Yaw, 0.f));
+    if (Controller) Controller->SetControlRotation(FRotator(-8.f, Yaw, 0.f));
+}
+
+void AKerbsideWalker::Hold(const FVector2D& At, float Yaw)
+{
+    if (!bHeldFast)
+    {
+        bHeldFast = true;
+        HeldZ = GetActorLocation().Z;
+        GetCharacterMovement()->StopMovementImmediately();
+        GetCharacterMovement()->DisableMovement();
+    }
+    HeldAt = At; HeldYaw = Yaw;
+}
+
+void AKerbsideWalker::LetGo()
+{
+    if (!bHeldFast) return;
+    bHeldFast = false;
+    HeldAct = NAME_None;
+    if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance())) Gait->Do(NAME_None);
+    if (!bWaiting) GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+}
+
+void AKerbsideWalker::BeHeld(float Dt)
+{
+    // Walked where they take you: at a walk, on your feet, and turned at what a person turns at.
+    const FVector Was = GetActorLocation();
+    const FVector2D To = FMath::Vector2DInterpConstantTo(FVector2D(Was), HeldAt, Dt, 260.f);
+    float Z = 0.f;
+    if (AKerbsideLiveCity::FindGround(GetWorld(), FVector(To, Was.Z + 60.f), 400.f, Z)) HeldZ = FMath::FInterpTo(HeldZ, Z + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.f, Dt, 12.f);
+    const float By = FMath::Clamp(FMath::FindDeltaAngleDegrees(Heading, HeldYaw), -260.f * Dt, 260.f * Dt);
+    Heading = FRotator::NormalizeAxis(Heading + By);
+    SetActorLocationAndRotation(FVector(To, HeldZ), FRotator(0.f, Heading, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
+    const float Speed = Dt > 0.f ? static_cast<float>((To - FVector2D(Was)).Size()) / Dt : 0.f;
+    if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance()))
+    {
+        Gait->Speed = Speed;
+        Gait->Turning = Dt > 0.f ? By / Dt : 0.f;
+        // (Taken along in cuffs is a walk of its own.)
+        Gait->Do(Speed > 20.f ? (HeldAct == TEXT("Cuffed") ? FName(TEXT("CuffedWalk")) : NAME_None) : HeldAct);
+    }
+}
+
+void AKerbsideWalker::Away(bool bAway)
+{
+    SetActorHiddenInGame(bAway);
+    SetActorEnableCollision(!bAway);
+    SetActorTickEnabled(!bAway);
+    GetCharacterMovement()->StopMovementImmediately();
+    GetCharacterMovement()->SetComponentTickEnabled(!bAway);
+    if (!bAway) GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+}
+
+void AKerbsideWalker::PlayAct(FName Act)
+{
+    if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance())) Gait->Once(Act);
+}
+
+void AKerbsideWalker::StartAtHome()
+{
+    // Right outside your own front door (docs/151): the map starts there, and where the city's books
+    // say another door, there -- once, and never after you have walked off.
+    if (bHomeDone || Tour.Num() || !ShotsDir.IsEmpty()) return;
+    if (HomeWait <= 0.f || FVector2D::Distance(StartedAt, FVector2D(GetActorLocation())) > 300.f) { bHomeDone = true; return; }
+    const TActorIterator<AKerbsideLiveCity> City(GetWorld());
+    if (!City || !City->bHasHome) return;
+    bHomeDone = true;
+    const FVector2D Home(City->HomeAt);
+    const TActorIterator<AKerbsideWorldEdge> Edge(GetWorld());
+    if (Edge && !Edge->Holds(Home)) return;
+    if (FVector2D::Distance(Home, FVector2D(GetActorLocation())) > 300.f) StandAt(Home, City->HomeYaw, true);
+}
+
+void AKerbsideWalker::KeepOnGround(float Dt)
+{
+    UCharacterMovementComponent* Move = GetCharacterMovement();
+    HomeWait -= Dt;
+    StartAtHome();
+    const FVector Here = GetActorLocation();
+    if (bWaiting)
+    {
+        WaitedSeconds += Dt;
+        float Z = 0.f;
+        const bool bFound = AKerbsideLiveCity::FindGround(GetWorld(), FVector(WaitingAt, 40000.f), 80000.f, Z);
+        // Held over the place, and nothing shown of the city from underneath, until its ground is in: a
+        // machine short of memory takes longer. Let go sooner than that, one falls through where it will be.
+        const UWorldPartitionSubsystem* Tiles = GetWorld()->GetSubsystem<UWorldPartitionSubsystem>();
+        APlayerController* Player = Cast<APlayerController>(Controller);
+        if (!bFound && KeepWaiting(WaitedSeconds, !Tiles || const_cast<UWorldPartitionSubsystem*>(Tiles)->IsAllStreamingCompleted()))
+        {
+            if (!bDark && WaitedSeconds > .3f && Player && Player->PlayerCameraManager) { bDark = true; Player->PlayerCameraManager->SetManualCameraFade(1.f, FLinearColor::Black, false); }
+            return;
+        }
+        if (bDark && Player && Player->PlayerCameraManager) Player->PlayerCameraManager->StartCameraFade(1.f, 0.f, .4f, FLinearColor::Black, false, false);
+        bWaiting = false; bDark = false;
+        if (bFound) SetActorLocation(FVector(WaitingAt, Z + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.f), false, nullptr, ETeleportType::TeleportPhysics);
+        Move->SetMovementMode(MOVE_Walking);
+        Heading = WaitingYaw;
+        SetActorRotation(FRotator(0.f, Heading, 0.f));
+        // Seen along the front of the house, not from inside its wall (the app's opening shot).
+        if (Controller) Controller->SetControlRotation(FRotator(-10.f, Heading + (bSeeAlongThen ? 62.f : 0.f), 0.f));
+        return;
+    }
+    // The last ground stood on, a moment ago: where one who gets under or off the city is put back.
+    if (Move->IsMovingOnGround() && Move->CurrentFloor.bBlockingHit && AKerbsideLiveCity::IsGround(Move->CurrentFloor.HitResult.GetActor()))
+    {
+        if ((SinceSafe += Dt) > .5f) { SinceSafe = 0.f; SafeAt = FVector2D(Here); SafeZ = Here.Z; bSafe = true; }
+    }
+    else if (bSafe && !bIndoorsBelow && Move->IsFalling() && Here.Z < SafeZ - 2500.f)
+    {
+        UE_LOG(LogTemp, Display, TEXT("Kerbside walker: fell off the city at %s, put back"), *Here.ToCompactString());
+        StandAt(SafeAt, Heading, false);
+        SetActorLocation(FVector(SafeAt, SafeZ), false, nullptr, ETeleportType::TeleportPhysics);
+    }
 }
 
 void AKerbsideWalker::LoadTour()
@@ -292,18 +446,25 @@ void AKerbsideWalker::LoadTour()
     FString File;
     TArray<FString> Lines;
     if (!FParse::Value(FCommandLine::Get(), TEXT("KerbsideTour="), File) || !FFileHelper::LoadFileToStringArray(Lines, *File)) return;
+    TArray<FString> Before;
     for (const FString& Line : Lines)
     {
         TArray<FString> P;
+        // "!command": put to the console on the way to the next stop (one thing at a time turned off).
+        if (Line.StartsWith(TEXT("!"))) { Before.Add(Line.Mid(1).TrimStartAndEnd()); continue; }
         if (Line.StartsWith(TEXT("#")) || Line.ParseIntoArray(P, TEXT(","), false) < 4) continue;
         FTourStop Stop;
         Stop.Name = FPaths::MakeValidFileName(P[0]);
+        // "-": wherever you are by then (taken to a cell, or before the judge), seen as the game shows it.
+        Stop.bStay = P[1].TrimStartAndEnd() == TEXT("-");
         Stop.At = FVector2D(FCString::Atod(*P[1]), FCString::Atod(*P[2]));
         Stop.Yaw = FCString::Atof(*P[3]);
         if (P.Num() > 4) Stop.Pitch = FCString::Atof(*P[4]);
         if (P.Num() > 5) Stop.Arm = FCString::Atof(*P[5]);
         if (P.Num() > 6) Stop.Seconds = FCString::Atof(*P[6]);
         if (P.Num() > 7) Stop.Walk = FCString::Atof(*P[7]);
+        if (P.Num() > 8) Stop.Enter = FCString::Atof(*P[8]);   // seconds in, Enter is pressed
+        Stop.Before = MoveTemp(Before); Before.Reset();
         Tour.Add(Stop);
     }
     UE_LOG(LogTemp, Display, TEXT("Kerbside tour: %d stops from %s"), Tour.Num(), *File);
@@ -315,35 +476,41 @@ void AKerbsideWalker::TakeTour(float DeltaSeconds)
     if (!Controller || ShotsClock < ShotsAfter) return;
     if (!Tour.IsValidIndex(ShotsTaken))
     {
+        // Where the memory went, once, at the end (a file in the project's Saved/Profiling/MemReports).
+        if (GEngine && FParse::Param(FCommandLine::Get(), TEXT("KerbsideMemory")) && !bMemoryTold) { bMemoryTold = true; GEngine->Exec(GetWorld(), TEXT("memreport -full")); }
         if (bShotsQuit && ShotsClock > TourUntil + 2.f) UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
         return;
     }
-    const FTourStop& Stop = Tour[ShotsTaken];
+    FTourStop& Stop = Tour[ShotsTaken];
     if (!bShotsPlaced)
     {
-        // Stood on whatever is under the place: from a little over the walker's own height first,
-        // so an awning or a crown over the walk is not taken for the ground.
-        FHitResult Hit;
-        const float Now = GetActorLocation().Z;
-        FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideTour), false, this);
-        const FVector2D At = Stop.At;
-        float Z = Now;
-        if (GetWorld()->LineTraceSingleByChannel(Hit, FVector(At, Now + 400.f), FVector(At, Now - 3000.f), ECC_Visibility, Params)
-            || GetWorld()->LineTraceSingleByChannel(Hit, FVector(At, 100000.f), FVector(At, -100000.f), ECC_Visibility, Params)) Z = Hit.ImpactPoint.Z + 95.f;
-        SetActorLocation(FVector(At, Z), false, nullptr, ETeleportType::TeleportPhysics);
-        GetCharacterMovement()->StopMovementImmediately();
-        Heading = Stop.Yaw;
-        Boom->TargetArmLength = Stop.Arm;
+        // Moved as the game moves you: held over the place until its ground has come in.
+        if (!Stop.bStay) { StandAt(Stop.At, Stop.Yaw, false); Boom->TargetArmLength = Stop.Arm; SetActorHiddenInGame(Stop.Arm <= 1.f); }  // (no arm: seen from the walker's own eyes)
         bShotsPlaced = true;
-        TourUntil = ShotsClock + Stop.Seconds;
+        TourUntil = ShotsClock + Stop.Seconds; TourWaited = 0.f;
+        for (const FString& Command : Stop.Before) { UE_LOG(LogTemp, Display, TEXT("Kerbside tour: %s"), *Command); if (GEngine) GEngine->Exec(GetWorld(), *Command); }
         TourFrames = 0; TourSlow = 0; TourWorst = 0.f; TourTime = 0.f; TourGame = 0.0; TourRender = 0.0; TourGpu = 0.0;
         return;
     }
-    FRotator View = Controller->GetControlRotation();
-    View.Yaw = Stop.Yaw; View.Pitch = Stop.Pitch;
-    Controller->SetControlRotation(View);
+    // (A jump of half a kilometre: the stop's time runs once the tiles there have come in.)
+    if (TourFrames == 0 && TourWaited < 125.f)
+    {
+        UWorldPartitionSubsystem* Tiles = GetWorld()->GetSubsystem<UWorldPartitionSubsystem>();
+        if (bWaiting || (TourWaited < 15.f && Tiles && !Tiles->IsAllStreamingCompleted()))
+        {
+            TourWaited += DeltaSeconds;
+            TourUntil = ShotsClock + Stop.Seconds;
+        }
+    }
+    if (!Stop.bStay)
+    {
+        FRotator View = Controller->GetControlRotation();
+        View.Yaw = Stop.Yaw; View.Pitch = Stop.Pitch;
+        Controller->SetControlRotation(View);
+    }
     SinceLook = 0.f; ControlsHintSeconds = 0.f;
-    ForwardHeld = Stop.Walk;
+    TourWalk = Stop.Walk;
+    if (Stop.Enter >= 0.f && !Stop.bEntered && ShotsClock > TourUntil - Stop.Seconds + Stop.Enter) { Stop.bEntered = true; UseVehicle(); }
     // What the frames cost here, but for the first two seconds (the jump itself).
     if (ShotsClock > TourUntil - Stop.Seconds + 2.f)
     {
@@ -354,12 +521,13 @@ void AKerbsideWalker::TakeTour(float DeltaSeconds)
         TourGpu += FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
     }
     if (ShotsClock < TourUntil) return;
-    ForwardHeld = 0.f;
+    TourWalk = 0.f;
     const float N = FMath::Max(1, TourFrames);
     const FPlatformMemoryStats Memory = FPlatformMemory::GetStats();
-    UE_LOG(LogTemp, Display, TEXT("Kerbside tour stop %s: %.1f fps, worst %.0f ms, %d of %d over 100 ms; game %.1f render %.1f gpu %.1f ms; %.0f MB used, %.0f MB free; at %s"),
+    const UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>();
+    UE_LOG(LogTemp, Display, TEXT("Kerbside tour stop %s: %.1f fps, worst %.0f ms, %d of %d over 100 ms; game %.1f render %.1f gpu %.1f ms; %.0f MB used, %.0f MB free; at %s%s"),
            *Stop.Name, N / FMath::Max(.001f, TourTime), TourWorst * 1000.f, TourSlow, TourFrames, TourGame / N, TourRender / N, TourGpu / N,
-           Memory.UsedPhysical / 1048576.0, Memory.AvailablePhysical / 1048576.0, *GetActorLocation().ToCompactString());
+           Memory.UsedPhysical / 1048576.0, Memory.AvailablePhysical / 1048576.0, *GetActorLocation().ToCompactString(), Doorways && Doorways->IsIndoors() ? TEXT(", indoors") : TEXT(""));
     if (!ShotsDir.IsEmpty()) FScreenshotRequest::RequestScreenshot(FPaths::Combine(ShotsDir, Stop.Name + TEXT(".png")), false, false);
     ++ShotsTaken;
     bShotsPlaced = false;
@@ -424,7 +592,8 @@ FVector2D AKerbsideWalker::WalkTurn(float Speed)
 void AKerbsideWalker::Steer(float Dt)
 {
     UCharacterMovementComponent* Move = GetCharacterMovement();
-    if (!Controller || !Move || Dt <= 0.f) return;
+    if (!Controller || !Move || Dt <= 0.f || bWaiting) { TurningNow = 0.f; return; }
+    const float Was = Heading;
     const float Speed = GetVelocity().Size2D() / 100.f;      // m/s, the way on
     const float Pace = bSprint ? SprintCmPerSecond : WalkCmPerSecond;
     const bool Up = ForwardHeld > .1f, Down = ForwardHeld < -.1f;
@@ -465,6 +634,7 @@ void AKerbsideWalker::Steer(float Dt)
         }
         else Share = 1.f;
     }
+    TurningNow = FMath::FindDeltaAngleDegrees(Was, Heading) / Dt;
     Heading = FRotator::NormalizeAxis(Heading);
     SetActorRotation(FRotator(0.f, Heading, 0.f));
     Move->MaxWalkSpeed = Pace * FMath::Max(Share, .06f);
@@ -641,7 +811,12 @@ void AKerbsideWalker::UseVehicle()
 {
     APlayerController* Player = Cast<APlayerController>(GetController());
     if (!Player) return;
-    for (TActorIterator<AKerbsideTraffic> It(GetWorld()); It; ++It) if (It->EnterNearest(Player, this)) return;
+    // Whichever is nearer you: a car, or a door (KerbsideDoors).
+    UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>();
+    const float DoorCm = Doorways ? Doorways->DoorCm() : -1.f;
+    if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld()); Play && Play->Use(DoorCm >= 0.f ? DoorCm : 450.f)) return;
+    for (TActorIterator<AKerbsideTraffic> It(GetWorld()); It; ++It) if (It->EnterNearest(Player, this, DoorCm >= 0.f ? DoorCm : 450.f)) return;
+    if (Doorways) Doorways->Use();
 }
 
 void AKerbsideWalker::KerbsideWeather()
@@ -654,7 +829,8 @@ void AKerbsideWalker::KerbsideWind()
     for (TActorIterator<AKerbsideCelestialSky> It(GetWorld()); It; ++It) It->CycleWind();
 }
 
-void AKerbsideWalker::MoveForward(float Value) { ForwardHeld = Value; }
+// (On a tour nobody is at the keys, which say 0 every frame: the walk of it was never taken.)
+void AKerbsideWalker::MoveForward(float Value) { ForwardHeld = Tour.Num() ? TourWalk : Value; }
 void AKerbsideWalker::MoveRight(float Value) { RightHeld = Value; }
 void AKerbsideWalker::LookYaw(float Value)
 {
@@ -671,24 +847,39 @@ void AKerbsideWalker::LookPitch(float Value)
 
 TArray<FString> AKerbsideHUD::ControlLines()
 {
-    return {
+    TArray<FString> Lines = {
         TEXT("Arrows or W A S D   walk; Left / Right turn, Down turns you round"),
         TEXT("Mouse   look round        Wheel   nearer / further"),
         TEXT("Shift (hold)   sprint      Space   jump"),
         TEXT("F   first person / behind"),
-        TEXT("Enter   in and out of the car beside you"),
         TEXT("Esc   let the mouse go      Click   take it back"),
+        TEXT("1 to 6   say what is offered: a word each, under what they said"),
+        TEXT("X   hit what is in front of you"),
+        TEXT("T   your phone: the map, then messages, then what there is to do"),
         TEXT("? or /   this card"),
     };
+    Lines.Insert(TEXT("Enter   in and out of a parked car, a bus at its stop, or the door beside you"), 4);
+    return Lines;
 }
 
 void AKerbsideHUD::DrawHUD()
 {
     Super::DrawHUD();
+    if (!Canvas) return;
     const AKerbsideWalker* Walker = Cast<AKerbsideWalker>(GetOwningPawn());
-    if (!Canvas || !Walker) return;
     UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
     const float X = 28.f, Line = 22.f;
+    // The city's clock and your money, top right as the app's bar has them.
+    if (const TActorIterator<AKerbsideLiveCity> It(GetWorld()); It && !It->ClockLabel.IsEmpty())
+    {
+        const FString Text = It->bJoined ? It->ClockLabel + TEXT("      ") + It->WalletText() : It->ClockLabel;
+        float Wide = 0.f, High = 0.f;
+        GetTextSize(Text, Wide, High, Font, 1.1f);
+        DrawRect(FLinearColor(0.f, 0.f, 0.f, .45f), Canvas->ClipX - Wide - 52.f, 22.f, Wide + 28.f, High + 14.f);
+        DrawText(Text, FLinearColor::White, Canvas->ClipX - Wide - 38.f, 29.f, Font, 1.1f);
+    }
+    if (const AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld())) Play->DrawOn(this, Canvas);
+    if (!Walker) return;
     if (Walker->bShowControls)
     {
         const TArray<FString> Lines = ControlLines();
@@ -700,8 +891,97 @@ void AKerbsideHUD::DrawHUD()
     {
         DrawText(TEXT("? or /  controls      Esc  frees the mouse"), FLinearColor(1.f, 1.f, 1.f, FMath::Min(1.f, Walker->ControlsHintSeconds)), X, 30.f, Font);
     }
+    // What the door you are at says (the app's hint line, KerbsideDoors).
+    if (const UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>(); Doorways && !Doorways->Line().IsEmpty())
+    {
+        float Wide = 0.f, High = 0.f;
+        GetTextSize(Doorways->Line(), Wide, High, Font, 1.15f);
+        DrawRect(FLinearColor(0.f, 0.f, 0.f, .5f), (Canvas->ClipX - Wide) * .5f - 14.f, Canvas->ClipY * .82f - 7.f, Wide + 28.f, High + 14.f);
+        DrawText(Doorways->Line(), FLinearColor::White, (Canvas->ClipX - Wide) * .5f, Canvas->ClipY * .82f, Font, 1.15f);
+    }
+    const TActorIterator<AKerbsideWorldEdge> Edge(GetWorld());
+    if (const FString Said = Edge ? Edge->Line() : FString(); !Said.IsEmpty())
+    {
+        float Wide = 0.f, High = 0.f;
+        GetTextSize(Said, Wide, High, Font, 1.15f);
+        DrawRect(FLinearColor(0.f, 0.f, 0.f, .5f), (Canvas->ClipX - Wide) * .5f - 14.f, Canvas->ClipY * .74f - 7.f, Wide + 28.f, High + 14.f);
+        DrawText(Said, FLinearColor::White, (Canvas->ClipX - Wide) * .5f, Canvas->ClipY * .74f, Font, 1.15f);
+    }
     if (Walker->IsMouseFree())
         DrawText(TEXT("Click in the window to play"), FLinearColor::White, Canvas->ClipX * .5f - 110.f, Canvas->ClipY * .5f, Font, 1.2f);
+}
+
+AKerbsideWorldEdge::AKerbsideWorldEdge()
+{
+    PrimaryActorTick.bCanEverTick = true;
+    PrimaryActorTick.TickInterval = .1f;
+    RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+}
+
+TArray<FBox> AKerbsideWorldEdge::WallsFor(const TArray<FIntPoint>& Tiles, float TileCm, float InsideCm)
+{
+    TArray<FBox> Walls;
+    const TSet<FIntPoint> Built(Tiles);
+    const FIntPoint Sides[4] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1} };
+    for (const FIntPoint& T : Built)
+        for (const FIntPoint& S : Sides)
+        {
+            if (Built.Contains(T + S)) continue;
+            // Along that side of the tile, a little inside it, and past both ends so corners close.
+            const FVector2D Mid((T.X + .5 + .5 * S.X) * TileCm - S.X * (InsideCm + ThickCm * .5), (T.Y + .5 + .5 * S.Y) * TileCm - S.Y * (InsideCm + ThickCm * .5));
+            const FVector Half(S.X ? ThickCm * .5 : TileCm * .5 + ThickCm, S.Y ? ThickCm * .5 : TileCm * .5 + ThickCm, HighCm);
+            Walls.Add(FBox::BuildAABB(FVector(Mid, 0.0), Half));
+        }
+    return Walls;
+}
+
+bool AKerbsideWorldEdge::Holds(const FVector2D& At) const
+{
+    const FIntPoint T(FMath::FloorToInt32(At.X / TileCm), FMath::FloorToInt32(At.Y / TileCm));
+    if (!Tiles.Contains(T)) return false;
+    for (const FBox& Wall : WallsFor(Tiles, TileCm, InsideCm)) if (Wall.IsInsideXY(FVector(At, 0.0))) return false;
+    return true;
+}
+
+void AKerbsideWorldEdge::Say()
+{
+    SaidAt = GetWorld()->GetTimeSeconds();
+}
+
+FString AKerbsideWorldEdge::Line() const
+{
+    return GetWorld()->GetTimeSeconds() - SaidAt < 5.0 ? TEXT("World boundary reached: the city ends here.") : FString();
+}
+
+void AKerbsideWorldEdge::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    // On foot against it: a wall nobody sees says what it is. (In a car: AKerbsideTraffic::StopAtEdge.)
+    const APlayerController* Player = GetWorld()->GetFirstPlayerController();
+    const AKerbsideWalker* Walker = Player ? Cast<AKerbsideWalker>(Player->GetPawn()) : nullptr;
+    if (!Walker || !Tiles.Num()) return;
+    const FVector2D At(Walker->GetActorLocation()), Way(Walker->GetLastMovementInputVector());
+    if (!Way.IsNearlyZero() && Holds(At) && !Holds(At + Way.GetSafeNormal() * 90.0)) Say();
+}
+
+void AKerbsideWorldEdge::BeginPlay()
+{
+    Super::BeginPlay();
+    for (const FBox& Wall : WallsFor(Tiles, TileCm, InsideCm))
+    {
+        UBoxComponent* Box = NewObject<UBoxComponent>(this);
+        Box->SetupAttachment(RootComponent);
+        Box->SetWorldLocation(Wall.GetCenter());
+        Box->SetBoxExtent(Wall.GetExtent());
+        Box->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+        Box->SetCollisionObjectType(ECC_WorldStatic);
+        Box->SetCollisionResponseToAllChannels(ECR_Ignore);
+        Box->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+        Box->SetCollisionResponseToChannel(ECC_Vehicle, ECR_Block);
+        Box->SetGenerateOverlapEvents(false);
+        Box->CanCharacterStepUpOn = ECB_No;
+        Box->RegisterComponent();
+    }
 }
 
 AKerbsideGameMode::AKerbsideGameMode()
@@ -736,6 +1016,9 @@ bool UKerbsideWorldLibrary::ConfigureWorldMesh(UStaticMesh* Mesh, bool BlocksPla
         }
     }
 #endif
+    // Nobody here finds their way by Unreal's navigation (the city's own routes are walked), and what
+    // each mesh kept for it was half a gigabyte on the streets loaded (docs/157, 2026-12-23).
+    Mesh->MarkAsNotHavingNavigationData();
     Mesh->CreateBodySetup();
     UBodySetup* Body = Mesh->GetBodySetup();
     if (!Body) return false;
@@ -908,26 +1191,4 @@ int32 AKerbsideInstanceSet::PlaceInstances(UStaticMesh* Mesh, const TArray<FTran
     if (bCollide) Instances->SetCollisionProfileName(TEXT("BlockAll"));
     Instances->AddInstances(Transforms, false, true);
     return Instances->GetInstanceCount();
-}
-
-AKerbsideGrassField::AKerbsideGrassField()
-{
-    Grass = CreateDefaultSubobject<UHierarchicalInstancedStaticMeshComponent>(TEXT("Grass"));
-    RootComponent = Grass;
-    Grass->SetMobility(EComponentMobility::Static);
-    Grass->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Grass->SetCastShadow(false);
-    Grass->bEvaluateWorldPositionOffset = true;
-    PrimaryActorTick.bCanEverTick = false;
-}
-
-int32 AKerbsideGrassField::PlantClumps(UStaticMesh* Clump, UMaterialInterface* Material, const TArray<FTransform>& Clumps, float CullCm)
-{
-    if (!Clump || !Grass) return 0;
-    Grass->SetStaticMesh(Clump);
-    if (Material) Grass->SetMaterial(0, Material);
-    // Fade out over the last fifth of the range rather than stopping at a line.
-    Grass->SetCullDistances(FMath::RoundToInt(CullCm * .8f), FMath::RoundToInt(CullCm));
-    Grass->AddInstances(Clumps, false, true);
-    return Grass->GetInstanceCount();
 }

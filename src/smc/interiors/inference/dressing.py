@@ -342,7 +342,9 @@ class Dresser:
         if kind == "living":
             sofa = next(iter(self.items_of("sofa")), None)
             table = next(iter(self.items_of("coffee_table")), None)
-            stand = self.floor("tv_stand", [(1.6, 0.45, 0.55), (1.2, 0.42, 0.55), (0.9, 0.4, 0.55)])
+            stand = next(iter(self.items_of("tv_stand")), None)
+            if stand is None and self.room.get("arrangement") != "conversation":
+                stand = self.floor("tv_stand", [(1.6, 0.45, 0.55), (1.2, 0.42, 0.55), (0.9, 0.4, 0.55)])
             if stand:
                 tw, td, th = self.size_of("television")
                 k = min(1.0, stand["size_m"][0] * 0.9 / max(tw, 1e-3))
@@ -350,8 +352,9 @@ class Dresser:
                            stand["rotation_deg"], supported_by=stand, base_y=stand["position_m"][1] + stand["size_m"][1], solid=False)
             if table:
                 self.overlay("rug", table["position_m"][0], table["position_m"][2], 2.3, 1.6, 0.012, table["rotation_deg"])
-            self.floor("floor_lamp", [(0.4, 0.4, 1.6)])
-            side = self.floor("side_table", [(0.5, 0.45, 0.55), (0.42, 0.4, 0.55)])
+            if not self.items_of("floor_lamp"):
+                self.floor("floor_lamp", [(0.4, 0.4, 1.6)])
+            side = next(iter(self.items_of("side_table")), None) or self.floor("side_table", [(0.5, 0.45, 0.55), (0.42, 0.4, 0.55)])
             self.scatter(side)
             if self.wants("bookshelf") or self.chance("bookshelf", 0.45):
                 self.floor("bookshelf", [(0.9, 0.32, 1.8), (0.7, 0.3, 1.2)])
@@ -407,7 +410,7 @@ class Dresser:
             for c in self.items_of("sink_counter"):
                 self.scatter(c)
             self.floor("trash_can", [(0.35, 0.35, 0.65)])
-            if area > 11 and self.chance("stools", 0.5):
+            if area > 11 and not self.items_of("bar_stool") and self.chance("stools", 0.5):
                 for _ in range(2):
                     self.floor("bar_stool", [(0.4, 0.4, 0.75)], centre=True)
             if self.chance("clock", 0.45):
@@ -432,7 +435,7 @@ class Dresser:
             self.hang("towel", 0.55, 0.65, 0.95)
             self.floor("trash_can", [(0.25, 0.25, 0.35)])
             if kind == "full_bathroom":
-                shower = next(iter(self.items_of("bath_shower")), None)
+                shower = next(iter(self.items_of("bath_shower") or self.items_of("shower")), None)
                 if shower:
                     a = math.radians(shower["rotation_deg"])
                     off = shower["size_m"][2] / 2 + 0.3

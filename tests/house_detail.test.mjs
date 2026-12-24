@@ -132,10 +132,33 @@ test("quoins and dentils keep clear of the openings; brackets only under a flat 
 test("the shell: trim casts no shadow (no black line under a belt), no weathering on the walls", async () => {
   const { readFileSync } = await import("node:fs");
   const M25 = readFileSync(new URL("../src/smc/renderer/page/module/25-one-physical-visual-shell-shared.js", import.meta.url), "utf8");
-  assert.match(M25, /batchHomeShell\(group, new Set\(\[material, \.\.\.bandMaterials, shellPlaster\]\)\);/);
+  assert.match(M25, /batchHomeShell\(group, new Set\(\[material, \.\.\.bandMaterials, shellPlaster, entryWalls\]\)\);/);
   assert.match(M25, /mesh\.castShadow = !material\.transparent && \(!casting \|\| casting\.has\(material\)\);/);
   assert.ok(!M25.includes("D.weathering(") && !M25.includes("HOUSE_WEATHER"), "no grime band, no streaks under the sills");
   // Each house its own style; lamps, lanterns, downlights and cameras drawn.
   assert.match(M25, /const style = D\?\.houseStyle \? D\.houseStyle\(seed, spec\.material\?\.name\) : null;/);
   for (const k of ["lantern", "downlight", "camera", "doorbell_camera"]) assert.ok(M25.includes(`b.kind === "${k}"`), k);
+});
+
+test("an entry is painted light: mostly whites and beiges, on some houses the house's own colour", async () => {
+  const { entryPaint, ENTRY_WHITES } = await import("../docs/house-detail.mjs");
+  const blue = 0x4a6d92, n = 4000;
+  let own = 0;
+  for (let seed = 1; seed <= n; seed += 1) {
+    const hex = entryPaint(seed, blue), [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    assert.ok(Math.min(r, g, b) >= 140 && (Math.max(r, g, b) + Math.min(r, g, b)) / 2 >= 183, `${hex} is dark`);
+    if (!ENTRY_WHITES.includes(hex)) { own += 1; assert.ok(b > r, "a blue house's own colour is blue"); }
+    assert.equal(hex, entryPaint(seed, blue), "the same each time");
+  }
+  assert.ok(own / n > 0.2 && own / n < 0.4, `${own / n}`);
+  assert.ok(ENTRY_WHITES.includes(entryPaint(2, 0xdddddd)));
+});
+
+test("nothing is hung across a garage's door", () => {
+  // The Marina's house: a garage right beside the front door, a lot line the other side.
+  const garages = [{ u: 4.3, w: 2.9, v: -0.4, h: 2.9 }], door = { u: 3.1, w: 1, v: 0, h: 2.1 };
+  for (let seed = 1; seed < 60; seed += 1) for (const b of frontFixtures({ length: 7.5, bottom: 0, top: 9, doors: [door], garages, units: 2, number: "12", raised: 0.6 }, seed, houseStyle(seed)))
+    for (const g of garages) assert.ok(b.u + b.w / 2 <= g.u + 1e-9 || b.u - b.w / 2 >= g.u + g.w - 1e-9 || b.v - b.h / 2 >= g.v + g.h, `${b.kind} at ${b.u} (seed ${seed})`);
+  // The letter box goes to the door's other side, not away.
+  assert.ok(frontFixtures({ length: 7.5, bottom: 0, top: 9, doors: [door], garages }, 5).some((b) => b.kind === "mailbox" && b.u < door.u));
 });

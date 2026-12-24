@@ -10,9 +10,12 @@
 // frontage passes measured (FRONT_PLANTER_STATIONS, module 16) between ``depth_m`` deep -- about
 // a sidewalk square, room for a box and a step past it -- and no deeper, where a lawn would be.
 // It runs along the wall in pieces, clear of every door (and the stoop in front of it) and every
-// garage, in a material the house keeps: board-formed concrete, painted timber, cedar, weathering
-// steel or brick, capped, its soil a little under the rim and planted with shrubs, some in
-// flower. All inferred: nothing records a planter.
+// garage, in a material the house keeps -- timber in boards, or painted concrete (the owner,
+// 2026-12-23: "can be wooden or painted concrete should have dirt in the pot plus of course the
+// realistic plant flowers or bush") -- open on its earth, with bushes along the back and flowers
+// in front. Where the house stands further back, a front garden: a bed of earth along the wall,
+// edged in the same material, planted deeper. What is in them: docs/city/planter-kit.mjs
+// (docs/165); the plants: docs/city/models/plants. All inferred: nothing records a planter.
 //
 // A garage's opening already stands GARAGE_RECESS_M into its wall (docs/108); its edges read as a
 // cut only when something marks them, so each gets a head over it and jambs either side, standing
@@ -20,12 +23,10 @@
 // the driveway, tow-away, do not enter, private.
 const FRONT_PLANTERS = Object.freeze({
   depth_m: [0.62, 1.75], box_d: [0.36, 0.55], box_h: [0.4, 0.62], clear_door_m: 0.75, clear_garage_m: 0.45,
-  piece_m: [1.0, 3.2], gap_m: 0.25, wall_gap_m: 0.03, rim_m: 0.035, soil_down_m: 0.05,
-  // A house's planters: concrete, three paints, cedar, corten, brick.
-  kinds: [["concrete", 0xa9a59c], ["paint", 0x3f4a3a], ["paint", 0x34373a], ["paint", 0xe4dfd3], ["cedar", 0x8b5a3c], ["corten", 0x7a4a2e], ["brick", 0x8a4b3a]],
-  share: 0.7,      // of the fronts with room, those that have them
-  leaf: [0x4f6b3a, 0x5c7a3f, 0x3e5a35, 0x6c8a4a, 0x587048], bloom: [0xd96a8a, 0xf2efe6, 0xe8c44a, 0x9a6bc7, 0xe0853f],
-  detail_m: 130, plants_m: 70,
+  piece_m: [1.0, 3.2], gap_m: 0.25, wall_gap_m: 0.03, share: 0.7,      // of the fronts with room, those that have them
+  bed_m: 6, garden_m: 8.6,              // a bed's pieces are no longer than this; no garden where the wall is further back
+  near_m: 38, cell_m: 40,               // the plants themselves near to, a tuft each beyond
+  tuft: { boxwood: 0x4c6d33, lavender: 0x8a80a8, "hydrangea-blue": 0x7d92b0, "hydrangea-pink": 0xb98a94, fern: 0x55783c, gazania: 0x8a7f3a, empodium: 0x8f9a45, ursinia: 0x97803a, periwinkle: 0x8a6a62 },
 });
 const GARAGE_SURROUND = Object.freeze({ head_h: 0.14, jamb_w: 0.11, proud_m: 0.045, share: 0.85, colours: [0xeae5da, 0xd8d2c4, 0x3a3a38, 0x8a8a84] });
 const GARAGE_SIGNS = Object.freeze({ share: 0.32, w: 0.3, h: 0.4, at_m: 1.55,
@@ -82,6 +83,83 @@ function frontBox(x, z, ux, uz, nx, nz, u, v, y, w, d, h, colour) {
   return g;
 }
 
+//: The grain of timber and the pores of cast concrete: a small grey picture each, a metre to a side.
+const PLANTER_GRAIN = {};
+function planterGrain(of) {
+  if (of in PLANTER_GRAIN) return PLANTER_GRAIN[of];
+  if (typeof document === "undefined") return (PLANTER_GRAIN[of] = null);
+  // (Mixed well: a plain hash of "c1x" and "c1y" put every pore along one slant.)
+  const speck = (t) => { let v = Math.imul((planterHash(t) * 4294967296) >>> 0, 0x2c1b3c6d); v ^= v >>> 15; v = Math.imul(v, 0x297a2d39); return ((v ^ (v >>> 15)) >>> 0) / 4294967296; };
+  const n = 256, canvas = document.createElement("canvas"); canvas.width = canvas.height = n;
+  const g = canvas.getContext("2d");
+  g.fillStyle = "#f2f2f2"; g.fillRect(0, 0, n, n);
+  if (of === "wood") {
+    for (let i = 0; i < 150; i += 1) {
+      const y = speck(`w${i}y`) * n, k = Math.round(120 + 100 * speck(`w${i}c`)), sway = 3 * speck(`w${i}s`), x0 = speck(`w${i}x`) * n;
+      g.strokeStyle = `rgba(${k},${k},${k},0.4)`; g.lineWidth = 0.6 + 1.4 * speck(`w${i}w`); g.beginPath();
+      for (const shift of [-n, 0]) { g.moveTo(x0 + shift, y); g.bezierCurveTo(x0 + shift + n * 0.3, y + sway, x0 + shift + n * 0.6, y - sway, x0 + shift + n * (0.5 + 0.5 * speck(`w${i}l`)), y); }
+      g.stroke();
+    }
+  } else for (let i = 0; i < 900; i += 1) {
+    const k = Math.round(speck(`c${i}c`) < 0.5 ? 150 + 60 * speck(`c${i}k`) : 255), r = 0.4 + 2.2 * speck(`c${i}r`) ** 3;
+    g.fillStyle = `rgba(${k},${k},${k},0.45)`; g.beginPath(); g.arc(speck(`c${i}x`) * n, speck(`c${i}y`) * n, r, 0, Math.PI * 2); g.fill();
+  }
+  const t = new THREE.CanvasTexture(canvas);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  if ("colorSpace" in t) t.colorSpace = THREE.SRGBColorSpace;
+  return (PLANTER_GRAIN[of] = t);
+}
+//: The boxes' and beds' parts gathered a cell of 80 m at a time, by what they are made of: timber,
+//: concrete and earth (in its own mesh, drawn only near to).
+function plantingSink() {
+  const cells = new Map(), colour = new THREE.Color();
+  const FACES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]];     // (never the underside)
+  return {
+    //: ``part`` with its middle at [x, z] and its foot ``y`` + part.y, squared to the wall ``f``.
+    box(part, [x, z], y, f, solid) {
+      const key = `${Math.floor(x / 80)}:${Math.floor(z / 80)}|${part.of}|${solid ? 1 : 0}`;
+      if (!cells.has(key)) cells.set(key, { p: [], n: [], uv: [], c: [], i: [] });
+      const k = cells.get(key), t = part.turn || 0, ct = Math.cos(t), st = Math.sin(t);
+      // Along the wall and out of it, turned about the vertical by the part's own turn.
+      const ax = f.ux * ct - f.dx * st, az = f.uz * ct - f.dz * st, bx = -f.dx * ct - f.ux * st, bz = -f.dz * ct - f.uz * st;
+      const long = part.w >= part.d && part.w >= part.h ? 0 : part.d >= part.h ? 2 : 1;
+      colour.setHex(part.colour);
+      const size = [part.w, part.h, part.d], slip = planterHash(`${x.toFixed(2)}:${z.toFixed(2)}:${part.y}`);
+      for (const [fx, fy, fz] of FACES) {
+        const axis = fx ? 0 : fy ? 1 : 2, s1 = (axis + 1) % 3, s2 = (axis + 2) % 3, base = k.p.length / 3, sign = fx || fy || fz;
+        for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+          const q = [0, 0, 0]; q[axis] = sign; q[s1] = a; q[s2] = b;
+          // (A lump of earth narrows to its top.)
+          const taper = part.turn !== undefined && q[1] > 0 ? 0.55 : 1, lu = q[0] * size[0] / 2 * taper, lv = q[2] * size[2] / 2 * taper;
+          k.p.push(x + ax * lu + bx * lv, y + part.y + (q[1] + 1) / 2 * size[1], z + az * lu + bz * lv);
+          k.n.push(ax * fx + bx * fz, fy, az * fx + bz * fz);
+          const run = [q[0] * size[0] / 2, q[1] * size[1] / 2, q[2] * size[2] / 2], other = [s1, s2].find((m) => m !== long);
+          k.uv.push((s1 === long || s2 === long ? run[long] : run[s1]) + slip, run[other] + slip * 7);
+          k.c.push(colour.r, colour.g, colour.b);
+        }
+        // Faces out whichever way the wall's frame is handed: wound by where its corners came out.
+        const P3 = (m) => k.p.slice((base + m) * 3, (base + m) * 3 + 3), [A, B, C] = [P3(0), P3(1), P3(2)], e = B.map((v, m) => v - A[m]), h = C.map((v, m) => v - A[m]), nn = k.n.slice(base * 3, base * 3 + 3);
+        const facing = (e[1] * h[2] - e[2] * h[1]) * nn[0] + (e[2] * h[0] - e[0] * h[2]) * nn[1] + (e[0] * h[1] - e[1] * h[0]) * nn[2];
+        if (facing > 0) k.i.push(base, base + 1, base + 2, base, base + 2, base + 3); else k.i.push(base, base + 2, base + 1, base, base + 3, base + 2);
+      }
+    },
+    meshes() {
+      const materials = {}, out = [];
+      for (const [key, k] of cells) {
+        const [, of, solid] = key.split("|"), g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute(k.p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(k.n, 3));
+        g.setAttribute("uv", new THREE.Float32BufferAttribute(k.uv, 2)); g.setAttribute("color", new THREE.Float32BufferAttribute(k.c, 3)); g.setIndex(k.i);
+        materials[of] ||= new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: of === "wood" ? 0.8 : of === "soil" ? 1 : 0.88, map: of === "soil" ? null : planterGrain(of) });
+        const mesh = new THREE.Mesh(g, materials[of]);
+        mesh.receiveShadow = true; mesh.castShadow = of !== "soil";
+        mesh.userData = { surface: of === "soil" ? "planter_soil" : "planter", liftedOntoGround: true, grade: "inferred_not_measured", ...(solid === "1" && of !== "soil" ? {} : { noSolid: true }) };
+        out.push(mesh);
+      }
+      return out;
+    },
+  };
+}
+
 //: Built once the doors and garages are known (pumped from the frame loop, module 24).
 function pumpFrontPlanters() {
   if (FRONT_PLANTERS_DONE || typeof HOME_OPENINGS_SETTLED === "undefined" || !HOME_OPENINGS_SETTLED || !INTERIORS_SETTLED) return;
@@ -100,19 +178,17 @@ function buildFrontPlanters() {
     if (!way) continue;
     const id = String(way.osm_id);
     if (!HOME_RENDER.has(id)) continue;
-    const wall = typeof rayFootprintDistance === "function" ? rayFootprintDistance(x0, z0, dx, dz, 3) : s.to - s.from;
+    const wall = typeof rayFootprintDistance === "function" ? rayFootprintDistance(x0, z0, dx, dz, P.garden_m + 0.6) : s.to - s.from;
     const depth = Number.isFinite(wall) ? wall : s.to - s.from;
-    if (!(depth >= P.depth_m[0] && depth <= P.depth_m[1])) continue;
+    if (!(depth >= P.depth_m[0] && depth <= P.garden_m)) continue;
     const key = `${id}|${Math.round(Math.atan2(dz, dx) * 8)}`;
     if (!fronts.has(key)) fronts.set(key, { id, dx, dz, ux: -dz, uz: dx, list: [] });
     fronts.get(key).list.push({ x: x0 + dx * depth, z: z0 + dz * depth, top: s.top, depth });
   }
-  const parts = [], shrubs = [], blooms = [];
-  for (const f of fronts.values()) {
-    if (planterHash(`${f.id}:planters`) > P.share) continue;
+  const parts = [], K = planterKit, kit = K ? plantingSink() : null, plants = new Map();
+  for (const f of K ? fronts.values() : []) {
     const entry = footprintById.get(f.id);
     if (!entry) continue;
-    stats.fronts += 1;
     const ox = f.list[0].x, oz = f.list[0].z;
     const along = (x, z) => (x - ox) * f.ux + (z - oz) * f.uz;
     // What a planter keeps clear of, along this wall: doors (and their stoops), garages.
@@ -130,60 +206,44 @@ function buildFrontPlanters() {
       if (Math.abs((gx - ox) * f.dx + (gz - oz) * f.dz) > 2.2) continue;
       keepOut.push([along(gx, gz) - fr.width / 2 - P.clear_garage_m, along(gx, gz) + fr.width / 2 + P.clear_garage_m]);
     }
-    const clear = (u) => !keepOut.some(([a, b]) => u >= a && u <= b);
-    const pts = f.list.map((p) => ({ ...p, u: along(p.x, p.z) })).filter((p) => clear(p.u)).sort((a, b) => a.u - b.u);
-    // Runs of stations a step or so apart.
-    const runs = [];
-    for (const p of pts) {
-      const run = runs.at(-1);
-      if (run && p.u - run.at(-1).u <= FRONTAGE_STEP_M * 1.6) run.push(p); else runs.push([p]);
-    }
-    const h = planterHash(`${f.id}:kind`), [kind, colour] = P.kinds[Math.floor(h * P.kinds.length) % P.kinds.length];
+    const stations = f.list.map((p) => ({ ...p, u: along(p.x, p.z) }));
+    const kind = K.kindOf(f.id), planting = K.plantingOf(f.id);
     const boxH = P.box_h[0] + (P.box_h[1] - P.box_h[0]) * planterHash(`${f.id}:h`);
-    for (const run of runs) {
-      let u0 = run[0].u - FRONTAGE_STEP_M * 0.45, u1 = run.at(-1).u + FRONTAGE_STEP_M * 0.45;
-      // (Trimmed back to clear what it was kept from.)
-      for (const [a, b] of keepOut) { if (a < u1 && b > u1) u1 = a; if (a < u0 && b > u0) u0 = b; }
-      if (u1 - u0 < P.piece_m[0]) continue;
-      const depth = Math.min(...run.map((p) => p.depth));
-      const boxD = Math.min(P.box_d[1], Math.max(P.box_d[0], depth - 0.3));
-      const pieces = Math.max(1, Math.ceil((u1 - u0) / P.piece_m[1]));
-      const each = (u1 - u0 - P.gap_m * (pieces - 1)) / pieces;
+    let any = false;
+    //: One box or bed laid at ``mid`` along the wall, its middle ``out`` from it.
+    const lay = (run, mid, out, made, stood, solid) => {
+      // On the paving at its middle: the nearest station's level, as the ground was lifted.
+      const near = run.list.reduce((best, p) => (Math.abs(p.u - mid) < Math.abs(best.u - mid) ? p : best), run.list[0]);
+      const at = (u, v) => [ox + f.ux * (mid + u) - f.dx * (out + v), oz + f.uz * (mid + u) - f.dz * (out + v)], [wx, wz] = at(0, 0), y = near.top + groundLiftAt(wx, wz);
+      for (const part of made) kit.box(part, at(part.u, part.v), y, f, solid);
+      for (const p of stood) {
+        const [x, z] = at(p.u, p.v), key = `${p.plant}|${p.part}`;
+        if (!plants.has(key)) plants.set(key, []);
+        plants.get(key).push({ x, y: y + p.y, z, yaw: p.yaw, scale: p.scale, h: K.PLANTS[p.plant][p.part][0] * p.scale, w: K.PLANTS[p.plant][p.part][1] * p.scale });
+      }
+      stats.plants += stood.length; any = true;
+      if (stats.at.length < 400) stats.at.push([+wx.toFixed(2), +(y).toFixed(2), +wz.toFixed(2), +f.dx.toFixed(3), +f.dz.toFixed(3)]);
+    };
+    const shallow = stations.filter((p) => p.depth <= P.depth_m[1]), deep = stations.filter((p) => p.depth > P.depth_m[1]);
+    if (planterHash(`${f.id}:planters`) <= P.share) for (const run of K.runsClear(shallow, keepOut, FRONTAGE_STEP_M, P.piece_m[0])) {
+      const d = Math.min(P.box_d[1], Math.max(P.box_d[0], run.depth - 0.3)), long = run.u1 - run.u0;
+      const pieces = Math.max(1, Math.ceil(long / P.piece_m[1])), w = (long - P.gap_m * (pieces - 1)) / pieces;
       for (let k = 0; k < pieces; k += 1) {
-        const a = u0 + k * (each + P.gap_m), mid = a + each / 2;
-        // On the paving at its middle: the nearest station's level, as the ground was lifted.
-        const near = run.reduce((best, p) => (Math.abs(p.u - mid) < Math.abs(best.u - mid) ? p : best), run[0]);
-        const wx = ox + f.ux * mid, wz = oz + f.uz * mid;
-        const y = near.top + groundLiftAt(wx, wz);
-        const v = -(P.wall_gap_m + boxD / 2);   // (out from the wall: the station's direction runs into it)
-        const bx = ox, bz = oz, ux = f.ux, uz = f.uz, nx = f.dx, nz = f.dz;
-        parts.push(frontBox(bx, bz, ux, uz, nx, nz, mid, v, y, each, boxD, boxH, colour));
-        // The cap: a rim proud all round on timber, concrete and brick; a steel box has none.
-        if (kind !== "corten") {
-          const cap = new THREE.Color(colour).multiplyScalar(kind === "brick" ? 0.82 : 1.08).getHex();
-          parts.push(frontBox(bx, bz, ux, uz, nx, nz, mid, v, y + boxH, each + 2 * P.rim_m, boxD + 2 * P.rim_m, 0.035, kind === "brick" ? 0x9a948a : cap));
-        }
-        parts.push(frontBox(bx, bz, ux, uz, nx, nz, mid, v, y + boxH - P.soil_down_m - 0.02, each - 0.06, boxD - 0.06, 0.02, 0x3b2c20));
-        // Planted: shrubs along it, a few in flower.
-        const count = Math.max(2, Math.round(each * 2.4)), soil = y + boxH - P.soil_down_m;
-        for (let i = 0; i < count; i += 1) {
-          const r = planterHash(`${f.id}:${k}:${i}:${run[0].u.toFixed(1)}`);
-          const uu = a + (i + 0.5) / count * each + (r - 0.5) * 0.2;
-          const vv = v + (planterHash(`${r}`) - 0.5) * boxD * 0.35;
-          const size = 0.16 + 0.16 * planterHash(`${r}s`);
-          shrubs.push([bx + ux * uu + nx * vv, soil + size * 0.55, bz + uz * uu + nz * vv, size, P.leaf[Math.floor(r * 97) % P.leaf.length]]);
-          if (planterHash(`${f.id}bloom`) < 0.55 && planterHash(`${r}b`) < 0.6) {
-            const c = P.bloom[Math.floor(planterHash(`${f.id}bc`) * P.bloom.length) % P.bloom.length];
-            for (let j = 0; j < 3; j += 1) {
-              const q = planterHash(`${r}:${j}`);
-              blooms.push([bx + ux * (uu + (q - 0.5) * size) + nx * vv, soil + size * (0.9 + 0.2 * q), bz + uz * (uu + (q - 0.5) * size) + nz * vv, 0.035, c]);
-            }
-          }
-        }
-        stats.planters += 1; stats.metres += each;
-        if (stats.at.length < 400) stats.at.push([+wx.toFixed(2), +(y).toFixed(2), +wz.toFixed(2), +nx.toFixed(3), +nz.toFixed(3)]);
+        const seed = `${f.id}:${run.u0.toFixed(1)}:${k}`;
+        lay(run, run.u0 + k * (w + P.gap_m) + w / 2, P.wall_gap_m + d / 2, K.planterBox({ w, d, h: boxH, kind, seed }), K.planted({ w: w - 0.16, d: d - 0.1, y: boxH - K.BOX.soil_down_m, seed, planting }), true);
+        stats.planters += 1; stats.metres += w;
       }
     }
+    if (planterHash(`${f.id}:garden`) <= K.BED.share) for (const run of K.runsClear(deep, keepOut, FRONTAGE_STEP_M, 1.2)) {
+      const long = run.u1 - run.u0, pieces = Math.max(1, Math.ceil(long / P.bed_m)), w = long / pieces;
+      for (let k = 0; k < pieces; k += 1) {
+        const bed = K.gardenBed({ w, depth: run.depth, seed: `${f.id}:${run.u0.toFixed(1)}:${k}`, kind, planting });
+        if (!bed) continue;
+        lay(run, run.u0 + (k + 0.5) * w, 0.02, bed.parts, bed.plants, false);
+        stats.gardens = (stats.gardens || 0) + 1; stats.garden_m2 = (stats.garden_m2 || 0) + w * bed.d;
+      }
+    }
+    if (any) stats.fronts += 1;
   }
   // The garages: a head and jambs round each opening, proud of the wall; signs beside some.
   const signs = [];
@@ -210,7 +270,8 @@ function buildFrontPlanters() {
         // On the wall beside the door, or where that is too near a corner, on the door itself.
         const onDoor = planterHash(`${id}:${g.t}:door`) < 0.35;
         const u = onDoor ? side * fr.width * 0.22 : side * (fr.width / 2 + GARAGE_SURROUND.jamb_w + 0.08 + GARAGE_SIGNS.w / 2);
-        const v = onDoor ? -GARAGE_RECESS_M + 0.012 : 0.012;
+        // (Clear of the door's raised panels, 12 mm proud: at their own depth it was drawn through them.)
+        const v = onDoor ? -GARAGE_RECESS_M + 0.022 : 0.012;
         signs.push({ x: cx + ux * u + onx * v, y: y0 + Math.min(GARAGE_SIGNS.at_m, fr.height - 0.4), z: cz + uz * u + onz * v, yaw: Math.atan2(onx, onz), k });
         stats.signs += 1;
       }
@@ -223,24 +284,29 @@ function buildFrontPlanters() {
   if (merged) {
     const mesh = new THREE.Mesh(merged, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0 }));
     mesh.castShadow = mesh.receiveShadow = true;
-    mesh.userData = { surface: "planter", liftedOntoGround: true, grade: "inferred_not_measured" };
+    mesh.userData = { surface: "garage_surround", liftedOntoGround: true, grade: "inferred_not_measured" };
     groupFor.add(mesh);
   }
-  for (const [list, surface, detail] of [[shrubs, "planter_plants", 1], [blooms, "planter_plants", 0]]) {
-    if (!list.length) continue;
-    const geometry = new THREE.IcosahedronGeometry(1, detail);
-    const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, flatShading: true }), list.length);
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();
-    list.forEach(([x, y, z, s, col], i) => {
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), (x * 7.3 + z * 3.1) % 6.28);
-      m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(s, s * 0.8, s));
-      mesh.setMatrixAt(i, m); mesh.setColorAt(i, c.setHex(col).offsetHSL(0, 0, ((i * 0.618) % 1 - 0.5) * 0.08));
+  for (const mesh of kit ? kit.meshes() : []) groupFor.add(mesh);
+  // The plants, a variant at a time; beyond near_m each is a tuft of its own colour (not in the
+  // Unreal tiles, where a plant is its own at any distance: ``street:`` and detailFrom).
+  const tufts = new Map();
+  for (const [key, spots] of plants) {
+    const [plant, part] = key.split("|");
+    placeStreetModels(`plants/${plant}`, spots, { group: groupFor, surface: "planter_plants", castShadow: true, part: `v${part}`, cell: P.cell_m, extra: { noSolid: true, detailTo: P.near_m, plant } });
+    for (const s of spots) { const c = `${Math.floor(s.x / 80)}:${Math.floor(s.z / 80)}`; if (!tufts.has(c)) tufts.set(c, []); tufts.get(c).push([s, P.tuft[plant] || 0x55703c]); }
+  }
+  const tuft = tufts.size ? new THREE.IcosahedronGeometry(0.5, 0) : null, tuftMaterial = tuft ? new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, flatShading: true }) : null;
+  for (const list of tufts.values()) {
+    const mesh = new THREE.InstancedMesh(tuft, tuftMaterial, list.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
+    list.forEach(([s, colour], i) => {
+      mesh.setMatrixAt(i, m.compose(new THREE.Vector3(s.x, s.y + s.h * 0.48, s.z), q.setFromAxisAngle(up, s.yaw), new THREE.Vector3(s.w * 0.9, s.h * 0.95, s.w * 0.9)));
+      mesh.setColorAt(i, c.setHex(colour).multiplyScalar(0.82));
     });
     mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere();
-    mesh.userData = { surface, liftedOntoGround: true, noSolid: true };
+    mesh.userData = { surface: "planter_plants", model: "street:planter-tuft", liftedOntoGround: true, noSolid: true, detailFrom: P.near_m };
     groupFor.add(mesh);
-    stats.plants += list.length;
   }
   const atlas = signs.length ? garageSignAtlas() : null;
   if (atlas) {

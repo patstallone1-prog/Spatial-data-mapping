@@ -40,6 +40,7 @@ import { carMeets, createShards } from "./crash-effects.mjs";
 import { clockOf, fleetTime, clockTime, clockHeld, holdClock, releaseClock, clockHoldState, restoreClockHold, heldOffset, streetTime } from "./clock.mjs";
 import { BIKE_LANE, CLOTHES, COUNTER_ROLES, Crowd, DRIVE_LANE, LANE, SPEED_MS, Streets, carriagewayKnown, setCarriageway, setDrawnNav, drawnNav, drawnNavMap, surveyTurns, setLaneIslands, alongRoute, laneCount, laneOffset, islandAt, counterLine, distToSegment, generatePopulation, hash32, pavementRoute, placeFromBuilding, populationByRole, rng, saysStreet, shortStreet } from "./people.mjs";
 import { homeListings, mortgageTerms } from "./market.mjs";
+import { EDGE, atEdge, cutAtEdge, startFrom } from "./area-edge.mjs";
 import { BOUNDARY_MESSAGE, arrivalsAt, boundaryStop, buildLines, busTrackStats, busesAt, prepareBusTracks, stopsOf } from "./transit.mjs";
 import { SERVICE, lagFor, letOn, paceFor, wayAhead } from "./service-traffic.mjs";
 import { CITATIONS, CityWorld, NPC_TREATED } from "./world.mjs";
@@ -64,6 +65,10 @@ import { createMechanics } from "./mechanics.mjs";
 import { IMPLEMENT, strikePreview, substanceOf } from "./strike-preview.mjs";
 import { CAR_STRIKE, carBlow, carGap } from "./car-strike.mjs";
 import { blowOn, victimOf } from "./hit-reaction.mjs";
+import { cityEars } from "./sound-scene.mjs";
+import { createTalkBar } from "./talk-bar.mjs";
+import { standingOf } from "./social.mjs";
+import { clerkSay, scriptReady } from "./npc-script.mjs";
 import { HITS, personVolumes, pointDistance, restJoints, sweepFirst } from "./hit-volumes.mjs";
 import { WORK, createWork } from "./mechanics-work.mjs";
 import { createCollisions } from "./mechanics-collide.mjs";
@@ -616,6 +621,7 @@ export async function startCity(ctx) {
     roster.visitorsUpTo(Math.min(R.density?.visitors_max ?? 5000, Math.round(roster.places.size * (R.density?.visitors_per_place ?? 0.8) * busy)));
     // Those who live and work outside, driving through once a day (rules.json density.commuters).
     roster.commutersUpTo(R.density?.commuters?.count ?? 0);
+    roster.homeTaken = (home) => Boolean(view?.market?.taken?.has(home));
     if (roster.dirty) { store.set(`kerbside:city:roster:${region}`, roster.toJSON()); roster.dirty = false; }
     district.cameras = speedCameras([...district.allWays.values()], data);
     ensureJoined();
@@ -1494,14 +1500,15 @@ diffuseColor.rgb *= kbCloth;`);
       // held up to film, walking or not -- and talking (to you, to each other, on the phone).
       const clip = p.gesture?.kind === "film" ? "film" : p.gesture?.kind === "phone" ? "call" : clipFor(p, hash32(p.id));
       // (A word in the street, npc-mind.mjs: talking or listening as their turn has them.)
-      const talking = p.talking ?? (clip === "talk" || clip === "phone" || clip === "walk_phone");
+      // (Someone whose recorded voice is playing: the mouth is the recording's own, talk-bar.mjs.)
+      const mouth = talkBar?.mouthOf(p.id), talking = mouth !== null && mouth !== undefined ? true : mouth === undefined && talkBar?.says(p.id) ? true : p.talking ?? (clip === "talk" || clip === "phone" || clip === "walk_phone");
       // (A cyclist sat on the bicycle as it is drawn: on the ground under it, its crank turned as
       // its wheels have gone.)
       const bike = p.ride === "bike" ? p.bike : null;
       const mv = crowdMoveFor(p, clip), move = mv && figures.canMove?.(mv.name) ? mv : null;
       return { id: p.id, move: move?.name || null, moveKey: move?.key ?? null, moveAt: move?.at ?? null, x: p.x, y: y + (bike ? 0 : (p.lift || 0) + (p.stepLift || 0)), z: p.z, yaw: p.yaw, height: body.height, build: body.build, female: body.female,
         moving: Boolean(p.moving), speed: p.speed ?? (RUNNING.test(p.activity || "") ? 3.6 : p.person.pace), look,
-        clip, talking, ride: Boolean(bike), crank: bike ? crankTurn(bike.odo || 0) : 0 };
+        clip, talking, mouth: mouth ?? null, ride: Boolean(bike), crank: bike ? crankTurn(bike.odo || 0) : 0 };
     }), now, dtFig, ready, want);
     {
       // Each in the form the lock left them: the characters drawn above; then the jointed figures,
@@ -2369,7 +2376,7 @@ diffuseColor.rgb *= kbCloth;`);
   // Businesses, the law and careers: their panels (enterprise-panels.mjs), made on first use.
   let enterpriseUI = null, messagesUI = null, commerceUI = null;
   //: The messages strip at the side of the screen (messages-panel.mjs): players, NPCs, the city.
-  const messages = () => (messagesUI ||= messagesPanel({ goToCourt: (id) => court.enter(id), talk: (body) => talk(body), talkBox: (...a) => finance().talkBox(...a), R, h, send, notify, me: () => myId, getView: () => view, placeArg,
+  const messages = () => (messagesUI ||= messagesPanel({ goToCourt: (id) => court.enter(id), talkBox: (...a) => finance().talkBox(...a), R, h, send, notify, me: () => myId, getView: () => view, placeArg,
     peers: () => (party.session?.players() || []).map((peer) => ({ pid: party.ids.get(peer.id), name: peer.name })),
     courtPlace: () => enterprise().courtPlace?.(),
     // In the phone (docs/79-phone.md): a thread asked for anywhere comes up on the phone's screen.
@@ -2692,16 +2699,35 @@ diffuseColor.rgb *= kbCloth;`);
     const line = clerkLineFor(place, e);
     const said = /help|get you|look(ing)? for|what can/i.test(line.text) ? line.text : `Hi, can I help you? ${line.text}`;
     const parts = lineParts(said).map((x) => (typeof x === "string" ? x : { link: x.link, run: () => shopWindowUI().open(windowSpec(place, line)) }));
+    if (scriptReady()) { showClerk(place, e); return; }
     messages().npc({ id: e.person.id, name: e.person.name, title: line.who ? line.who.charAt(0).toUpperCase() + line.who.slice(1) : e.person.title, role: "resident", tone: "warm" }, {}, { opening: parts });
   }
   function showClerk(place, e) {
     hideClerk();
     const line = clerkLineFor(place, e);
     if (!/^(counter|standin):/.test(String(e.person.id))) talkTo({ id: e.person.id, name: e.person.name, title: e.person.title });
+    // What they say is the people's script's, in their own voice; the menu or the wares are a word
+    // beside it, with how the shop works, a bit of chat and a way to go (docs/163).
+    const said = scriptReady() ? clerkSay(line.kind, "greet", clerkContext(place, e)) : null;
+    if (said) { drawClerk(place, e, line, said); return; }
     const parts = lineParts(line.text).map((x) => (typeof x === "string" ? x : h("a", { href: "#", textContent: x.link, onclick: (ev) => { ev.preventDefault(); shopWindowUI().open(windowSpec(place, line)); } })));
     clerk.el = h("div", { id: "city-clerk", className: "glass", role: "dialog", "aria-label": `${e.person.name}, the ${line.who}` },
       h("b", { textContent: `${e.person.name.split(" ")[0]}, the ${line.who}` }), h("p", {}, ...parts),
       h("button", { textContent: "×", title: "Not now", onclick: () => { clerk.dismissed = e.id; hideClerk(); } }));
+    doc.body.append(clerk.el);
+    clerk.id = e.id; clerk.at = { x: e.x, z: e.z };
+  }
+  const clerkContext = (place, e) => ({ person: speakerOf(e) || { id: e.person.id, name: e.person.name }, place: place.id, hour: gameHour(), seed: `${place.id}|${clerk.visits}`, turn: clerk.turn = (clerk.turn || 0) + 1, recent: clerk.said ||= [] });
+  function drawClerk(place, e, line, said) {
+    clerk.said = [...(clerk.said || []), said.id].slice(-24);
+    talkBar?.speak(e.id, { ...(speakerOf(e) || { id: e.person.id, name: e.person.name }), role: "shopkeeper" }, said, { x: e.x, z: e.z });
+    const word = (label, title, run) => h("button", { type: "button", className: "say", textContent: label, title, onclick: run });
+    const more = (moment) => () => { const next = clerkSay(line.kind, moment, clerkContext(place, e)); if (next) drawClerk(place, e, line, next); };
+    clerk.el?.remove();
+    clerk.el = h("div", { id: "city-clerk", className: "glass", role: "dialog", "aria-label": `${e.person.name}, the ${line.who}` },
+      h("b", { textContent: `${e.person.name.split(" ")[0]}, the ${line.who}` }), h("p", { textContent: said.text }),
+      h("div", { style: "display:flex;flex-wrap:wrap;gap:6px" }, line.link ? word(line.link.kind === "menu" ? "Menu" : "Shop", line.link.kind === "menu" ? "See the menu" : "See what they have", () => shopWindowUI().open(windowSpec(place, line))) : null,
+        word("How", "Ask how it works here", more("how")), word("Chat", "Pass the time of day", more("chat")), word("Bye", "Not now", () => { const b = clerkSay(line.kind, "bye", clerkContext(place, e)); if (b) talkBar?.speak(e.id, speakerOf(e) || { id: e.person.id }, b, { x: e.x, z: e.z }); clerk.dismissed = e.id; hideClerk(); })));
     doc.body.append(clerk.el);
     clerk.id = e.id; clerk.at = { x: e.x, z: e.z };
   }
@@ -2890,7 +2916,22 @@ diffuseColor.rgb *= kbCloth;`);
   }
   //: Money: the bank's desks, your credit, the online lender, a business's books, talking (finance-panels.mjs).
   let financeUI = null;
-  const finance = () => (financeUI ||= financePanels({ R, h, act, notify, send, self, getView: () => view, placeArg, address, openSide, drawSide, getSide: () => side, talk, onTalk: (who) => talkTo(who), askFavour: (who, kind, o) => askFavour(who, kind, o) }));
+  const finance = () => (financeUI ||= financePanels({ R, h, act, notify, send, self, getView: () => view, placeArg, address, openSide, drawSide, getSide: () => side, onTalk: (who) => talkTo(who), askFavour: (who, kind, o) => askFavour(who, kind, o),
+    // The words are the people's script's (docs/163), said in their voice as they are picked.
+    speakerOf: (who) => { const e = visible.people.find((q) => q.id === who.id); return e ? speakerOf(e) : { ...who, sex: who.sex || null }; },
+    talkContext: () => ({ weather: weatherWord(), hour: gameHour(), seed: Math.floor(Date.now() / 60000) }),
+    speak: (id, line, after = null) => talkBar?.voice(id, line, after) }));
+  //: Who someone near you is, as the people's script asks for it (npc-script.mjs): their sex, age,
+  //: tone, work and temper, and what you are to each other.
+  function speakerOf(e) {
+    const q = e?.person; if (!q) return null;
+    const known = self()?.people?.[q.id]?.talks || 0, t = temperamentOf(q);
+    const mood = t.temper > 0.72 ? "cross" : e.moving && (e.speed || 0) > 1.6 ? "rushed" : t.temper < 0.3 ? "chatty" : "calm";
+    return { id: q.id ?? e.id, name: q.name || "Someone", title: q.title || null, sex: q.sex || null, age: q.age, role: "resident", job: q.role || q.base?.role || null, tone: toneOfPerson(q), mood, standing: standingOf(known) };
+  }
+  const tones = new Map();
+  function toneOfPerson(q) { let t = tones.get(q.id); if (!t) { t = ["reserved", "warm", "direct", "expressive"][hash32(String(q.id), "tone-family") % 4]; if (tones.size > 4000) tones.clear(); tones.set(q.id, t); } return t; }
+  const weatherWord = () => { const W = globalThis.kerbsideWeather || {}; return W.rain ? "rain" : (W.fog || 0) > 0.25 ? "fog" : (figures?.wind?.strength || 0) > 0.52 ? "wind" : (W.cloud || 0) < 0.35 ? "sun" : "clear"; };
   //: Asking someone you are talking with for a hand (npc-favours.mjs): what they are on their way
   //: to, from their day, and the world weighs it; a yes is begun here (favour-run.mjs).
   async function askFavour(who, kind, { offer = 0 } = {}) {
@@ -2911,8 +2952,6 @@ diffuseColor.rgb *= kbCloth;`);
     // Your pets, as the Pets panel draws them (animals-view.mjs), for Family on Relationships.
     family: () => { const p = view?.players.get(myId); if (!p) return []; const el = h("div", { className: "pets" }); const fake = { kind: "pets", el }; try { animals().draw(fake, { close: null, status: null, p }); } catch (error) { console.warn("pets", error); return []; } return [...el.childNodes].filter((n) => n.tagName !== "H3"); },
     peers: () => (party.session?.players() || []).map((peer) => ({ pid: party.ids.get(peer.id), name: peer.name })).filter((x) => x.pid && x.pid !== myId) }));
-  //: Something said to one of the city's people: the server's answer, or null when there is no server to ask (the box answers with a set line).
-  async function talk(body) { return online.state === "online" && online.client?.talk ? online.client.talk(body) : null; }
   const worldKey = () => (world ? SAVE_SOLO : "kerbside:city:server");
   function syncHomeEditor() {
     const p = view?.players.get(myId);
@@ -2937,13 +2976,15 @@ diffuseColor.rgb *= kbCloth;`);
   }
   //: A command as the player: asked of the city's server, which decides it; in the practice
   //: world, done here.
+  //: The city's sound (docs/164): made below, once there is a city to hear.
+  let ears = null, talkBar = null;
   async function send(command, args = {}) {
     const full = { ...args, at: whereNow() };
-    if (world) { const r = world.submit(myId, command, full); if (r.ok && ["customize_home","customize_business"].includes(command)) save(); refresh(); return r; }
+    if (world) { const r = world.submit(myId, command, full); ears?.done(command, r.ok); if (r.ok && ["customize_home","customize_business"].includes(command)) save(); refresh(); return r; }
     if (online.state !== "online") return { ok: false, error: "Connecting to the city…" };
     const r = await online.client.send(command, full);
     if (!r.ok) return { ok: false, error: r.error || "the city's server did not answer" };
-    shown(r);
+    shown(r); ears?.done(command, r.result?.ok);
     return r.result || { ok: false, error: "the city's server did not answer" };
   }
   //: What others have done since: asked every few seconds (the answer is empty when nothing has).
@@ -3167,8 +3208,10 @@ diffuseColor.rgb *= kbCloth;`);
     if (steer && b.v > 0.15) b.yaw += steer * dt * Math.min(2.4, 0.7 + 3 / (1 + b.v));
     let dx = -Math.sin(b.yaw) * b.v * dt, dz = -Math.cos(b.yaw) * b.v * dt;
     if (ctx.inArea && !ctx.inArea(b.x + dx * 4, b.z + dz * 4) && ctx.inArea(b.x, b.z)) {
-      b.v = 0; dx = 0; dz = 0;
-      if (performance.now() - cycle.saidEdge > 4000) { cycle.saidEdge = performance.now(); notify(BOUNDARY_MESSAGE); }
+      // The edge of City mode's area: stopped, and off it (docs/161).
+      b.v = 0; cycle.saidEdge = performance.now();
+      dismountBicycle(); notify(BOUNDARY_MESSAGE);
+      return true;
     }
     const x0 = b.x, z0 = b.z, want = Math.hypot(dx, dz);
     const moved = ctx.moveWalker(dx, dz);
@@ -3735,10 +3778,11 @@ diffuseColor.rgb *= kbCloth;`);
     car.yaw = ctl.yaw; car.speed = ctl.v;
     if (step.event === "parked") notify("Parked. Enter to get out.");
     else if (step.event === "stopped") notify(car.light && car.light.light !== "green" && car.light.toLine < 12 ? "Stopped at the line. Up when it is green." : "Stopped.");
-    // City mode's area ends here: the car stops at its edge (not a crash).
+    // City mode's area ends here: the car stops at its edge (not a crash) and you get out of it
+    // (docs/161). It is parked there: get in again and back away from the edge.
     if (ctx.inArea && !ctx.inArea(car.x + dx * 4, car.z + dz * 4) && ctx.inArea(car.x, car.z)) {
       ctl.v = 0; ctl.throttle = 0; ctl.park = null; ctl.lane = null; car.speed = 0; dx = 0; dz = 0;
-      if (performance.now() - (car.edgeSaid || 0) > 4000) { car.edgeSaid = performance.now(); notify(BOUNDARY_MESSAGE); }
+      if (performance.now() - (car.edgeSaid || 0) > 4000) { car.edgeSaid = performance.now(); exitCar().then(() => notify(BOUNDARY_MESSAGE)); }
     }
     // The car's own body: it is moved as the walker is (a third of a metre round), and so went
     // through any gap a person fits -- a walk gate, the space between a fence's posts, a fence
@@ -4091,6 +4135,8 @@ diffuseColor.rgb *= kbCloth;`);
     if (!car.riding || !party.session) return;
     const driver = party.session.players().find((p) => p.id === car.riding);
     if (!driver?.at || !driver.car?.driving) { car.riding = null; ctx.avatarVisible(true); notify("Your ride has ended."); refresh(); return; }
+    // (Their car stops at the edge of the area, and so does your ride: docs/161.)
+    if (ctx.inArea && atEdge({ x: driver.at.x, z: driver.at.z, yaw: driver.at.yaw ?? 0 }, ctx.inArea, 5)) { car.riding = null; ctx.avatarVisible(true); notify(BOUNDARY_MESSAGE); refresh(); return; }
     ctx.moveAvatarTo(driver.at.x, driver.at.z, true);
   }
 
@@ -4600,8 +4646,8 @@ diffuseColor.rgb *= kbCloth;`);
     const offTo = (x, z) => { ctx.moveAvatarTo(at.x, at.z); if (ctx.moveWalker) ctx.moveWalker(x - at.x, z - at.z); else ctx.moveAvatarTo(x, z); };
     if (v?.pole && Math.hypot(v.pole.x - at.x, v.pole.z - at.z) < 30 && besideOf(at, v.pole).right > 0.5) offTo(v.pole.x, v.pole.z);
     else offTo(at.x + Math.cos(yaw) * out, at.z - Math.sin(yaw) * out);
-    if (ride.vehicle === taxi.id) Object.assign(taxi, { phase: null, route: null, at: null, dest: null });
-    notify(why && r.ok ? why : r.ok ? (r.kind === "taxi" ? `Taxi: ${r.km.toFixed(1)} km, ${R.fmt(r.fare)}.` : `Off the bus${v?.stopName ? ` at ${v.stopName}` : ""}.`) : r.error);
+    if (ride.vehicle === taxi.id) taxiGoesBack();
+    notify(why && r.ok ? (r.kind === "taxi" ? `Taxi: ${r.km.toFixed(1)} km, ${R.fmt(r.fare)}. ${why}` : why) : r.ok ? (r.kind === "taxi" ? `Taxi: ${r.km.toFixed(1)} km, ${R.fmt(r.fare)}.` : `Off the bus${v?.stopName ? ` at ${v.stopName}` : ""}.`) : r.error);
     refresh();
   }
   //: The line a route bus runs (a timetabled trip's id carries its line's key).
@@ -4622,6 +4668,11 @@ diffuseColor.rgb *= kbCloth;`);
         alight(stand, `${edge.name ? `Off the ${v.route} at ${edge.name}. ` : ""}${BOUNDARY_MESSAGE}`);
         return;
       }
+    }
+    // Any other cab, on its own way out of the area: you are put out at the last of it, and it goes on.
+    if (!ride.route && ctx.inArea && v.id !== taxi.id) {
+      if (atEdge(v, ctx.inArea)) { alight(ride.inside || v, BOUNDARY_MESSAGE); return; }
+      ride.inside = { x: v.x, z: v.z, yaw: v.yaw };
     }
     ride.seen = performance.now();
     ride.km += Math.hypot(v.x - ride.x, v.z - ride.z) / 1000;
@@ -4652,7 +4703,8 @@ diffuseColor.rgb *= kbCloth;`);
     if (!route) { notify("No taxi can get to you here."); return; }
     if (stop) route = routeOnTo(route, stop);
     taxi.n += 1;
-    Object.assign(taxi, { id: `taxi:${myId}:${taxi.n}`, phase: "coming", route, d: 0, dest, since: performance.now() });
+    // (Where it came from: it goes back there when you are out of it. taxiGoesBack.)
+    Object.assign(taxi, { id: `taxi:${myId}:${taxi.n}`, phase: "coming", route, d: 0, dest, home: route.pts[0], since: performance.now() });
     closeSide();
     const mins = Math.max(1, Math.round(route.length / TL.taxi_speed_ms / 60));
     taxi.warned = false;
@@ -4698,9 +4750,19 @@ diffuseColor.rgb *= kbCloth;`);
     const b = end ? end.from : s?.nearest(d.x, d.z, "drive", 250);
     let route = a !== null && a !== undefined && b !== null && b !== undefined ? s.route(a, b, "drive") : null;
     if (route && end) route = routeOnTo(route, end);
+    // It goes no further than the edge of City mode's area: a trip to beyond it ends there.
+    if (route && ctx.inArea) route = cutAtEdge(route, ctx.inArea) || { pts: [[taxi.at.x, taxi.at.z]], s: [0], length: 0, edge: true };
     taxi.phase = "riding"; taxi.d = 0;
     send("ride_note", { note: "aboard" });
     taxi.route = route || { pts: [[taxi.at.x, taxi.at.z]], s: [0], length: 0 };
+  }
+  //: Your fare over, the cab drives off back where it came from, one of the traffic again, until it
+  //: is there or out of sight; with no way back, it is gone.
+  function taxiGoesBack() {
+    const s = district.streets, from = taxi.at, home = taxi.home;
+    const a = from && s ? s.nearest(from.x, from.z, "drive", 80) : null, b = home && s ? s.nearest(home[0], home[1], "drive", 120) : null;
+    const known = (x) => x !== null && x !== undefined, route = known(a) && known(b) && a !== b ? startFrom(s.route(a, b, "drive"), from) : null;
+    Object.assign(taxi, route ? { phase: "back", route, d: 0, v: 0, dest: null } : { phase: null, route: null, at: null, dest: null });
   }
   function stepTaxi(dt) {
     if (!taxi.phase || !taxi.route) { taxi.at = null; return; }
@@ -4725,6 +4787,7 @@ diffuseColor.rgb *= kbCloth;`);
       taxi.d = Math.min(R0.length, taxi.d + taxi.v * dt);
     }
     const done = taxi.d >= R0.length - 0.05;
+    if (taxi.phase === "back" && (done || (taxi.at && Math.hypot(taxi.at.x - me().x, taxi.at.z - me().z) > EDGE.gone_m))) { Object.assign(taxi, { phase: null, route: null, at: null }); return; }
     const pos = alongRoute(R0, taxi.d, KERB);
     taxi.at = { id: taxi.id, model: "taxi", x: pos.x, z: pos.z, yaw: pos.yaw, speed: done || taxi.phase === "waiting" ? 0 : taxi.v ?? TL.taxi_speed_ms, moving: !done && (taxi.v ?? 1) > 0.2, shade: 0, passes: ghost };
     if (done && taxi.phase === "coming") { taxi.phase = "waiting"; taxi.waitSince = performance.now(); notify(`Your taxi has pulled up: Enter to get in. It waits ${TL.taxi_max_wait_s} s.`); send("ride_note", { note: "here", seconds: TL.taxi_max_wait_s }); }
@@ -4735,7 +4798,7 @@ diffuseColor.rgb *= kbCloth;`);
       if (!taxi.warned && limit - waited <= 20) { taxi.warned = true; send("ride_note", { note: "leaving", seconds: Math.max(1, Math.round(limit - waited)) }); }
       if (waited > limit) { Object.assign(taxi, { phase: null, route: null, at: null }); notify("The taxi gave up waiting and left."); send("ride_note", { note: "left" }); }
     }
-    if (done && taxi.phase === "riding" && transit.ride?.vehicle === taxi.id && !taxi.paying) { taxi.paying = true; alight(taxi.at).finally(() => { taxi.paying = false; }); }
+    if (done && taxi.phase === "riding" && transit.ride?.vehicle === taxi.id && !taxi.paying) { taxi.paying = true; alight(taxi.at, R0.edge ? BOUNDARY_MESSAGE : null).finally(() => { taxi.paying = false; }); }
   }
   //: A bus at the stop you stand at waits for you to get on -- so long and no longer
   //: (transit_lines.bus_hold_s): held past its time, it runs that much behind (``busLag``) and
@@ -6972,6 +7035,7 @@ diffuseColor.rgb *= kbCloth;`);
         const kid = /child|kid|student/i.test(who.person?.role || "") || (who.person?.age ?? 30) < 14, old = (who.person?.age ?? 30) >= 75;
         const r = K.shove({ mass_kg: kid ? 40 : 75, frail: old, braced: Boolean(reacting.get(who.id)) }, { strength, ground: "concrete", wet });
         const yaw = faceYaw(), fx = -Math.sin(yaw), fz = -Math.cos(yaw), name = who.person?.name || "they";
+        setTimeout(() => cry("shove", who.x, who.z, 6, who.id), 300);
         const w = await send("shove", { npc: { id: who.id, name: who.person?.name, role: who.person?.role, x: who.x, z: who.z }, falls: r.outcome === "falls", witnesses: witnessesNear(who.x, who.z) - 1 });
         if (!w.ok) { notify(w.error); return; }
         if (r.outcome === "falls") {
@@ -7357,7 +7421,9 @@ diffuseColor.rgb *= kbCloth;`);
   function listings() {
     const week = Math.floor(timeAt(gameNow()).day / 7);
     if (district.listingsWeek !== week || !district.listings) {
-      district.listings = homeListings(R, district.places, { week, county: district.county }).map((l) => ({ ...l, county: district.county }));
+      // (The flats commuters have moved into are lived in, and off the market: fleet.mjs flatOf.)
+      const moved = district.city?.settleMovers(timeAt(gameNow())) || null;
+      district.listings = homeListings(R, district.places, { week, county: district.county }).filter((l) => !moved?.has(l.home)).map((l) => ({ ...l, county: district.county }));
       district.listingsWeek = week;
       drawSigns();
     }
@@ -8187,6 +8253,8 @@ diffuseColor.rgb *= kbCloth;`);
   function talkToPerson(e) {
     const p = e.person, tt = fleetAt(Date.now());
     talkTo({ id: p.id, name: p.name, title: p.title });
+    // (Near you, they answer there and then: the words along the bottom, talk-bar.mjs.)
+    if (talkBar?.ready && Math.hypot(e.x - me().x, e.z - me().z) < 4 && talkBar.start(e)) return;
     const show = (context) => messages().npc({ id: p.id, name: p.name, title: p.title, role: "resident", tone: context?.tone?.family || "reserved" }, context ? { npc: context } : {});
     const request = district.city.characterContext(p, tt, view);
     if (request.state === "ready") show(request.context);
@@ -9267,6 +9335,7 @@ diffuseColor.rgb *= kbCloth;`);
       if (ringP) ringP.step(dt); else if (ctx.insideFitted?.()) physicsRing();
       standPlay.tick(dt);
     }
+    ears?.tick(); talkBar?.frame(now / 1000, dt);
     drawMarker(now); drawErrand(now); drawTask(now);
     if (!ctx.animateWalk) { if (!stepReach(dt)) stepNav(dt); }   // (the page's walker step runs it: autoWalk)
     served.step(eatPlay.what?.item || null, me()); stepHandProduct(); fpArms.step(); grip.step(0);
@@ -9302,6 +9371,9 @@ diffuseColor.rgb *= kbCloth;`);
   let lastTraffic = [];        // the cars as last placed
   function noteIncident(kind, x, z, byYou = false) {
     const now = performance.now();
+    if (kind === "crash") ears?.hear(byYou && Math.abs(car.speed || 0) < 4 ? "crash_small" : "crash", { x, z });
+    else if (kind === "fight") ears?.hear("punch", { x, z });
+    if (kind === "crash" || kind === "fight") setTimeout(() => cry(kind, x, z), 700);
     // (A siren is one incident carried along with it: the ones who looked do not look again, the
     // next along the street do; it never pushes a fight or a crash out of the list.)
     if (kind === "siren") {
@@ -9360,7 +9432,37 @@ diffuseColor.rgb *= kbCloth;`);
   // A hearing of yours at the courthouse: brought there by the link in your summons, the case
   // heard in Department 12, back where you were after (court-session.mjs, courthouse.mjs).
   const courtGlass = (() => { const m = new THREE.MeshStandardMaterial({ color: 0xbcd0dc, transparent: true, opacity: 0.12, roughness: 0.05, metalness: 0, depthWrite: false, side: THREE.DoubleSide }); globalThis.__kerbsideRealGlass?.(m, { paneUv: false }); return m; })();
-  const court = createCourtSession({ THREE, R, ctx, group, send, notify, me, glass: courtGlass, walkFactor: () => walkFactorNow(), onEnd: () => refresh() });
+  const court = createCourtSession({ THREE, R, ctx, group, send, notify, me, glass: courtGlass, hear: (kind, at) => ears?.hear(kind, at), walkFactor: () => walkFactorNow(), onEnd: () => refresh() });
+  // What there is to hear (sound-scene.mjs, docs/164): the same list Unreal is sent by the sidecar.
+  ears = globalThis.__kerbsideSound === false ? null : cityEars({ me, yaw: () => ctx.getYaw?.() || 0, hour: gameHour, car, air,
+    ride: () => Boolean(transit.ride || cycle.active || car.riding), swimming: () => Boolean(inWater()), place: () => shop.place, indoors: () => Boolean(ctx.insideFitted?.()), court: () => court.active,
+    vehicles: () => (court.active ? [] : [...wheels(), ...police.vehicles()]), people: () => lastDrawnFolk,
+    dogs: () => (animalsUI?.dogsNear?.() || []), waterAt: (x, z) => Boolean(ctx.waterAt?.(x, z)), groundKind: (x, z) => ctx.groundKind?.(x, z) ?? null,
+    unread: () => { try { const u = view?.inbox?.(myId)?.unread; return u ? u.players + u.npc + u.system : 0; } catch { return 0; } } });
+  // The people's voices, and the words you answer them with (talk-bar.mjs, docs/163).
+  const callerNames = () => { const t = Object.values(self()?.people || {}).filter((q) => q.talks >= 4); return t.length ? t[Math.floor(Math.random() * t.length)] : null; };
+  let onPhoneCall = false;
+  talkBar = globalThis.document && globalThis.__kerbsideTalk !== false ? createTalkBar({ h, me, yaw: faceYaw, speed: () => walkSpeed, people: () => visible.people, sound: () => ears, weather: weatherWord, hour: gameHour,
+    base: ctx.asset("city/"), personOf: speakerOf, self: () => ({ id: "!you", sex: ctx.avatarSex?.() || null, age: 30 }),
+    talkTo: (who) => talkTo(who), letGo: (id) => { if (talking.id === id) talking.until = 0; }, askFavour: (who, kind, o) => askFavour(who, kind, o), fmt: (x) => R.fmt(x),
+    onPhone: (e) => /^(walk_)?phone$/.test(clipFor(e, hash32(e.id))), onCall: (on) => { onPhoneCall = on; }, ring: (on) => { if (on) ears?.hear("phone_buzz"); },
+    // (Nothing else has you: no card up, no car, no court, no arrest, no counter's own words, no messages open.)
+    free: () => Boolean(self()) && !moments.busy && !car.active && !court.active && !police.locked && !clerk.el && !entry && !messages().isOpen?.() && !phoneUI?.isOpen?.() && ctx.enabled?.() !== false,
+    callers: () => { const p = self(), out = ["wrong_number", "spam"]; if (!p) return []; if (p.job) out.push("boss", "boss"); if (p.lease) out.push("landlord"); if (p.home) out.push("neighbour"); if (callerNames()) out.push("friend", "friend", "friend"); return out; },
+    caller: (kind) => {
+      const p = self(), boss = kind === "boss" && p?.job?.boss ? view?.thread?.(p.job.boss)?.name : null, friend = kind === "friend" ? callerNames() : null;
+      const name = friend?.name || boss || { landlord: "Landlord", neighbour: "Neighbour", boss: "Work", lawyer: "Your lawyer" }[kind] || "Unknown number", full = friend && district.roster?.people?.get?.(friend.id);
+      return { id: friend?.id || `call:${kind}:${p?.id}`, name, sex: full?.sex || null, age: full?.age || 42, tone: full ? toneOfPerson(full) : ["warm", "direct", "expressive"][hash32(kind, String(p?.id)) % 3], role: "resident" };
+    } }) : null;
+  //: Someone near what happened says so: the nearest who can be heard, one at a time.
+  let lastCry = 0;
+  function cry(kind, x, z, reach = 14, id = null) {
+    const now = performance.now();
+    if (!talkBar?.ready || now - lastCry < 1800) return;
+    let best = null, bd = reach;
+    for (const q of visible.people) { if (q.down || q.fall || q.indoors || !q.person || (id && q.id !== id)) continue; const d = Math.hypot(q.x - x, q.z - z); if (d < bd) { best = q; bd = d; } }
+    if (best && talkBar.exclaim(kind, best)) lastCry = now;
+  }
   function sendPatrol(inc) {
     const s = district.streets;
     if (patrol.phase || !s) return false;
@@ -11943,14 +12045,16 @@ ${HOMES_CSS}
     hudBox.hidden = !ctx.enabled() || !bits.length;
     drawBars();
   }
-  const h = (tag, props = {}, ...kids) => {
+  // (A function of its own, hoisted, and the page's document by its global name: the talk bar is made
+  // with it long before this line, and as a const it stopped the whole city from starting.)
+  function h(tag, props = {}, ...kids) {
     const attrs = {}, rest = {};
     for (const [k, v] of Object.entries(props)) (k.startsWith("aria-") || k.startsWith("data-") ? attrs : rest)[k] = v;
-    const e = Object.assign(doc.createElement(tag), rest);
+    const e = Object.assign(globalThis.document.createElement(tag), rest);
     for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
     e.append(...kids.filter((k) => k !== null && k !== undefined && k !== false));
     return e;
-  };
+  }
   const row = (a, b) => h("tr", {}, h("td", { textContent: a }), h("td", { textContent: b }));
   const act = (label, fn, primary = false) => h("button", { textContent: label, className: primary ? "primary" : "", onclick: async () => { const r = await fn(); if (r && r.ok === false) notify(r.error); refresh(); } });
   // ---- the top bar: tasks on the left, you on the right, the buttons between -------------------
@@ -12286,7 +12390,7 @@ ${HOMES_CSS}
         out.push(h("p", { className: "note", textContent: `The nearest bus stop is ${near.name}, ${Math.round(near.d)} m away (${near.routes.join(", ")}).` }));
       } else out.push(h("p", { className: "note", textContent: "No bus routes run through this district's streets." }));
       out.push(h("h4", { textContent: "A taxi" }));
-      if (taxi.phase) out.push(h("p", { className: "note", textContent: taxi.phase === "coming" ? `On its way to you: ${Math.round(Math.max(0, taxi.route.length - taxi.d))} m off, then to ${taxi.dest.name}.` : `Waiting for you at the kerb, to take you to ${taxi.dest.name}: Enter to get in.` }),
+      if (taxi.phase && taxi.phase !== "back") out.push(h("p", { className: "note", textContent: taxi.phase === "coming" ? `On its way to you: ${Math.round(Math.max(0, taxi.route.length - taxi.d))} m off, then to ${taxi.dest.name}.` : `Waiting for you at the kerb, to take you to ${taxi.dest.name}: Enter to get in.` }),
         h("button", { textContent: "Cancel the taxi", onclick: () => { Object.assign(taxi, { phase: null, route: null, at: null }); drawSide(); } }));
       else {
         const fare = (x, z) => R.transit.taxi_flag + Math.round(R.transit.taxi_per_km * Math.hypot(x - me().x, z - me().z) * 1.3 / 1000);
@@ -12610,7 +12714,7 @@ ${HOMES_CSS}
         const a = district.city?.about(p, tt);
         if (!a) return [];
         const out = [], H = a.household, c = a.career, b = a.books;
-        if (a.visitor) out.push(h("p", { className: "note", textContent: `${a.title}: passing through the district.` }));
+        if (a.visitor) out.push(h("p", { className: "note", textContent: a.resident ? `Moved into ${a.lives || "a flat here"} not long ago; ${a.near ? "works in the neighbourhood" : "works across town"}.` : `${a.title}: passing through the district.` }));
         // Who they are, in a word (temperament.mjs personalityOf, docs/127).
         const pers = personalityOf(roster?.people?.get(p.id) || p);
         if (pers) out.push(h("p", { className: "note", textContent: `${pers.label}: ${PERSONALITIES[pers.type].about}.` }));
@@ -12788,7 +12892,7 @@ ${HOMES_CSS}
   }
   //: The taxi you called, for the map: where it is, how long it will be, what it has cost so far.
   function phoneTaxi() {
-    if (!taxi.phase) return null;
+    if (!taxi.phase || taxi.phase === "back") return null;
     const left = taxi.route ? Math.max(0, taxi.route.length - taxi.d) : 0, limit = TL.taxi_max_wait_s + ((world || view)?.rideState?.(myId)?.extend ? 60 : 0);
     const km = transit.ride?.vehicle === taxi.id ? transit.ride.km : 0;
     return { phase: taxi.phase, at: taxi.at, dest: taxi.dest, left, etaS: left / TL.taxi_speed_ms, waitLeft: taxi.phase === "waiting" ? limit - (performance.now() - taxi.waitSince) / 1000 : 0, fare: R.transit.taxi_flag + Math.round(R.transit.taxi_per_km * km) };
@@ -12836,7 +12940,7 @@ ${HOMES_CSS}
     // Assets.
     openings: () => jobOpenings(), startWork: (pl, args) => startShift(pl, args), jobsLedger, placeArg, placeName: (pl) => placeName(pl) || address(pl?.name) || "",
     // Settings.
-    hints: () => hintSetting, setHints, timeState, holdTime, releaseTime,
+    sound: () => ears, talk: () => talkBar, people: () => visible.people, hints: () => hintSetting, setHints, timeState, holdTime, releaseTime,
     account: () => ({ state: online.state, why: online.why, name: self()?.name || null, id: myId, server: online.state === "online" ? SERVER_URL || null : null, canSwitch: false }),
     sideInto, sideOut, openProfile: () => { phoneUI?.close(); openPanel(true); },
   };
@@ -12958,6 +13062,8 @@ ${HOMES_CSS}
         return { hit, a: slides.get(a) ? { t: slides.get(a).path.t, moved: slides.get(a).path.moved, turned: slides.get(a).path.turned } : null, b: slides.get(b) ? { t: slides.get(b).path.t, moved: slides.get(b).path.moved, turned: slides.get(b).path.turned } : null };
       },
       strikeNearest: (speed = 9, model = "sedan", offset = 0) => { const at = me(); let best = null; for (const q of visible.people) { if (q.indoors || q.down) continue; const d = Math.hypot(q.x - at.x, q.z - at.z); if (!best || d < best.d) best = { q, d }; } if (!best) return null; const yaw = ctx.getYaw(), dx = -Math.sin(yaw), dz = -Math.cos(yaw); const plan = struck(best.q, "check", dx, dz, speed, model, null, { x: best.q.x + dz * offset * 0.9, z: best.q.z - dx * offset * 0.9 }); return { id: best.q.id, x: best.q.x, z: best.q.z, d: best.d, plan }; } },
+    //: The talk bar and the sound, for checks (tools/dev/talk_check.js).
+    talk: () => talkBar, sound: () => ears, people: () => visible.people,
     rules: R, tick, drive, noteIncident, sendPatrol, refuse: { report: () => refuse.report(), startNear: (x, z, ago) => refuse.startNear(x, z, ago) }, sweepers: { report: () => sweepers.report(), startNear: (x, z, before) => sweepers.startNear(x, z, before), sweptDays: (x, z) => sweepers.sweptDays(x, z) }, ways: () => [...(district.allWays?.values() || [])], minds: () => npcMinds.report(), npcEngine: () => ({ ...npcEngine.stats(), page: { ...npcStat, step_ms_mean: npcStat.frames ? npcStat.step_ms / npcStat.frames : 0 } }), fairs: () => ({ ...fairs.report(), goers: eventGoers() }), crashes: { scenes: () => scenes.report(), crew: () => scenes.people().map((q) => ({ id: q.id, at: [+q.x.toFixed(2), +q.z.toFixed(2)], work: q.work || null, move: q.move || null, moving: q.moving })), dents: () => [...carDents.keys()], bodies: () => wreckBodies.size, clear: () => scenes.clearAll() }, time: { hold: holdTime, release: releaseTime, state: timeState }, animals: () => animals(), patrolNow: () => (patrol.phase ? { phase: patrol.phase, left: Math.round(patrol.route.length - patrol.d), at: patrol.at && [Math.round(patrol.at.x), Math.round(patrol.at.z)] } : null), reactionsNow: () => ({ incidents: incidents.length, crashes: district.drivers?.tally.crashes || 0, ranDown: district.drivers?.tally.ran_down || 0, scares: scares.size, reacting: [...reacting].map(([id, q]) => ({ id, kind: q.kind, off: +q.off.toFixed(1) })), yields: district.drivers?.tally.yields || 0 }),
     restaurantAt(id) {
       const place=district.placeById?.get(String(id)), kind=place && view?.kitchenKind(place);

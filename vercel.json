@@ -117,9 +117,6 @@
   "functions": {
     "api/city.mjs": {
       "includeFiles": "{server/city/canon/*.json,docs/city/*.json}"
-    },
-    "api/npc.mjs": {
-      "includeFiles": "{server/city/canon/*.json,docs/city/*.json}"
     }
   }
 }

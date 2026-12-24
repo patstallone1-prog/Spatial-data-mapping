@@ -1,0 +1,150 @@
+"""Some of a city's surfaces brought in anew, without the whole city again (docs/162-hero-buildings.md).
+
+A landmark made over reaches Unreal only by an export and an import, two hours each for the whole
+city. This cuts a small export to the surfaces that changed; ``setup_world.py`` (its ``tiles`` phase,
+on the finished map) then takes the old ones up and lays these through the same steps as any tile.
+
+    python3 tools/unreal/patch_tiles.py <new export> <patch folder> --name heroes2 --surfaces '^(hero:|yard$)' -5:-5 -4:-5
+    KERBSIDE_IMPORT_PHASE=tiles KERBSIDE_TILES='-5:-5;-4:-5' ... setup_world.py with the patch's manifest
+
+The grass fields of those tiles come along (a landmark's lawn grows), and nothing else of theirs:
+rooms, doors, lines, lamps and trees stay as they stand.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import shutil
+import struct
+from pathlib import Path
+
+
+def surface_of(node: dict) -> str:
+    return str((node.get("extras") or {}).get("surface", ""))
+
+
+def cut_glb(data: bytes, keep: re.Pattern) -> tuple[bytes, dict[str, int]]:
+    """The file with only the nodes whose surface is wanted standing in its scene; {surface: triangles}."""
+    size = struct.unpack_from("<I", data, 12)[0]
+    j = json.loads(data[20:20 + size])
+    held: dict[str, int] = {}
+    roots = []
+    for i in j["scenes"][j.get("scene", 0)]["nodes"]:
+        node = j["nodes"][i]
+        if "mesh" not in node or not keep.search(surface_of(node)):
+            continue
+        roots.append(i)
+        for p in j["meshes"][node["mesh"]]["primitives"]:
+            held[surface_of(node)] = held.get(surface_of(node), 0) + j["accessors"][p["indices"]]["count"] // 3
+    # (Meshes no node names are still brought in by Unreal, so they go; what they pointed at only takes room.)
+    used = sorted({j["nodes"][i]["mesh"] for i in roots})
+    place = {m: k for k, m in enumerate(used)}
+    j["meshes"] = [j["meshes"][m] for m in used]
+    j["nodes"] = [{**j["nodes"][i], "mesh": place[j["nodes"][i]["mesh"]]} for i in roots]
+    j["scenes"] = [{**j["scenes"][j.get("scene", 0)], "nodes": list(range(len(roots)))}]
+    j["scene"] = 0
+    text = json.dumps(j, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    rest = data[20 + size:]
+    return struct.pack("<4sII", b"glTF", 2, 20 + len(text) + len(rest)) + struct.pack("<I4s", len(text), b"JSON") + text + rest, held
+
+
+def cut(export: Path, out: Path, name: str, surfaces: str, keys: list[str]) -> dict:
+    keep = re.compile(surfaces)
+    manifest = json.loads((export / "manifest.json").read_text())
+    tiles = []
+    for tile in manifest["tiles"]:
+        if f"{tile['ix']}:{tile['iz']}" not in keys:
+            continue
+        glb, held = cut_glb((export / tile["file"]).read_bytes(), keep)
+        if not held:
+            raise ValueError(f"{tile['file']} holds nothing of {surfaces}")
+        (out / tile["file"]).parent.mkdir(parents=True, exist_ok=True)
+        (out / tile["file"]).write_bytes(glb)
+        if tile.get("grass"):
+            (out / tile["grass"]["file"]).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(export / tile["grass"]["file"], out / tile["grass"]["file"])
+        edges = export / "edges" / f"tile_{tile['ix']}_{tile['iz']}.glb"    # (its corners' wear, where the walls now are)
+        if edges.exists():
+            (out / "edges").mkdir(parents=True, exist_ok=True)
+            shutil.copy2(edges, out / "edges" / edges.name)
+        tiles.append({**tile, "edges": edges.exists(), "surfaces": held, "triangles": sum(held.values()), "bytes": len(glb), "sha256": hashlib.sha256(glb).hexdigest(),
+                      "extras": None, "lines": None, "rooms": None, "doors": None, "patch": name, "patch_surfaces": surfaces})
+    if len(tiles) != len(keys):
+        raise ValueError(f"{len(tiles)} of {len(keys)} tiles are in {export}")
+    (out / "manifest.json").write_text(json.dumps({**manifest, "tiles": tiles}, indent=1) + "\n")
+    return {f"{t['ix']}:{t['iz']}": t["surfaces"] for t in tiles}
+
+
+def folder_suffix(tile: dict) -> str:
+    """Beside the tile's own folder, never in it."""
+    return f"_{tile['patch']}" if tile.get("patch") else ""
+
+
+def is_old(label: str, tile: dict) -> bool:
+    """Whether an actor of the map is one the patch stands in for, by its label ("Kerbside -5,-5 — hero_stucco_...")."""
+    if label == f"Kerbside grass {tile['ix']},{tile['iz']}":
+        return bool(tile.get("grass"))
+    if label.startswith(f"Kerbside edge wear {tile['ix']},{tile['iz']} - "):
+        return bool(tile.get("edges"))
+    head = f"Kerbside {tile['ix']},{tile['iz']} — "
+    if not label.startswith(head):
+        return False
+    # (Unreal writes a surface's colon as an underscore, or leaves it out.)
+    mesh = label[len(head):]
+    keep = re.compile(tile["patch_surfaces"])
+    # (Then come its square, "@-9_-10", a material's hash or a counter.)
+    bare = re.sub(r"(_[0-9a-f]{32}|_?-?\d+)+$", "", re.sub(r"^hero[_:]?", "hero:", mesh).split("@")[0])
+    return bool(keep.search(bare))
+
+
+def take_up(actors, tile: dict) -> list[str]:
+    """The old ones gone from the open map (a World Partition map: found by their descriptions, loaded, then destroyed).
+    Returns the packages they were kept in: saving the map leaves those on the disk (``forget``)."""
+    import unreal
+    lib = unreal.WorldPartitionBlueprintLibrary
+    known = lib.get_actor_descs()
+    descs = known[1] if isinstance(known, tuple) else known
+    old = [d for d in descs if is_old(str(d.get_editor_property("label")), tile)]
+    lib.load_actors([d.get_editor_property("guid") for d in old])        # (it says nothing: counted below)
+    gone = 0
+    for actor in actors.get_all_level_actors():
+        if is_old(str(actor.get_actor_label()), tile):
+            gone += int(actors.destroy_actor(actor))
+    unreal.log_warning(f"KERBSIDE PATCH {tile['ix']},{tile['iz']}: {gone} of {len(old)} old actors taken up")
+    if gone < len(old):
+        raise RuntimeError(f"only {gone} of {len(old)} old actors could be taken up")
+    return [str(d.get_editor_property("actor_package")) for d in old]
+
+
+def file_of(package: str, content: Path) -> Path:
+    """The file an actor of a World Partition map is kept in."""
+    if not package.startswith("/Game/__ExternalActors__/"):
+        raise ValueError(f"{package} is no actor's package")
+    return content / (package[len("/Game/"):] + ".uasset")
+
+
+def forget(packages: list[str], content: Path) -> int:
+    """Once the map is saved: the files of actors taken up, which a map opened again would stand back in the street."""
+    files = [f for f in (file_of(p, content) for p in packages) if f.exists()]
+    for f in files:
+        f.unlink()
+    return len(files)
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("export", type=Path)
+    p.add_argument("out", type=Path)
+    p.add_argument("--name", required=True)
+    p.add_argument("--surfaces", required=True)
+    a, keys = p.parse_known_args()
+    if a.out.resolve() == a.export.resolve():
+        raise SystemExit("the patch needs a folder of its own")
+    print(json.dumps(cut(a.export, a.out, a.name, a.surfaces, keys)))
+
+
+if __name__ == "__main__":
+    main()

@@ -23,7 +23,7 @@ from streaming_setup import hlod_build_command
 def outcome(log: str) -> dict:
     """What the commandlet's log says of itself."""
     errors = [line for line in log.splitlines() if re.search(r"(LogWorldPartition\w*|LogHLOD\w*|LogCook|LogInit): Error:", line)]
-    built = len(re.findall(r"Built HLOD actor|HLOD actor .* was (?:built|successfully built)|Building HLOD actor", log))
+    built = len(re.findall(r"\] Building HLOD actor", log))
     return {"built": built, "errors": errors[:10], "finished": "Success - 0 error(s)" in log or "Execution of commandlet took" in log}
 
 

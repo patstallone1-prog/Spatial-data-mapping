@@ -181,23 +181,39 @@ void AKerbsideCelestialSky::SyncClock()
     const FDateTime Real = FDateTime::UtcNow();
     const FDateTime Start(1970, 1, 1);
     const FDateTime UTC = bGameClock ? Start + FTimespan::FromSeconds(FKerbsideGameClock::Game((Real - Start).GetTotalSeconds())) : Real;
-    const FString Text = FText::AsDateTime(UTC, TEXT("yyyy-MM-dd'T'HH:mm:ss"),
-        TEXT("America/Los_Angeles"), FInternationalization::Get().GetCulture(TEXT("en-US"))).ToString();
-    FDateTime Local;
-    if (!FDateTime::ParseIso8601(*Text, Local)) return;
+    const FDateTime Local = UTC + FTimespan::FromHours(FKerbsideGameClock::PacificHours(UTC));
     const bool ChangedDate = Year != Local.GetYear() || int(Month) != Local.GetMonth() || Day != Local.GetDay();
     Year = Local.GetYear(); Month = EMonth(Local.GetMonth()); Day = Local.GetDay();
     GMT_TimeZone = FMath::RoundToInt((Local - UTC).GetTotalHours());
     if (ChangedDate) Super::OnConstruction(GetActorTransform());
     const float Hour = Local.GetHour() + Local.GetMinute()/60.f + Local.GetSecond()/3600.f;
     const float Shown = HeldHour >= 0.f ? FMath::Fmod(HeldHour, 24.f) : Hour;
-    SetTimeOfDay(Shown);
+    const bool Set = SetTimeOfDay(Shown);
     ShowDaylight((UTC - Start).GetTotalSeconds() + (Shown - Hour) * 3600.0);
+    // Said when the sky starts and once an hour of its own: the hour asked for, the one the vault
+    // has, and where its sun is, so a sky that has stopped following the clock can be seen to.
+    if (GetWorld() && GetWorld()->IsGameWorld() && HasActorBegunPlay() && int32(Shown) != HourSaid)
+    {
+        HourSaid = int32(Shown);
+        UE_LOG(LogTemp, Display, TEXT("Kerbside sky: %.2f h asked for, %.2f h in the vault (%s), sun %.1f degrees up, %.0f lux, weather %s"),
+            Shown, GetTimeOfDay(), Set ? TEXT("set") : TEXT("NOT set"), SunDegrees(), SunLightIntensity, *Weather.ToString());
+    }
 }
 
 float AKerbsideCelestialSky::SunDegrees() const
 {
     return SunLightComponent ? FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(-SunLightComponent->GetDirection().Z, -1.0, 1.0))) : 45.f;
+}
+
+FLinearColor AKerbsideCelestialSky::CityGlow(float Overcast)
+{
+    // (Candelas a square metre.)
+    return FMath::Lerp(FLinearColor(.06f, .115f, .31f), FLinearColor(.24f, .22f, .25f), FMath::SmoothStep(.4f, .9f, Overcast));
+}
+
+float AKerbsideCelestialSky::CloudShade(float Overcast)
+{
+    return FMath::Lerp(.12f, 1.f, FMath::SmoothStep(.5f, .85f, Overcast));
 }
 
 void AKerbsideCelestialSky::ShowDaylight(double UtcSeconds)
@@ -208,6 +224,19 @@ void AKerbsideCelestialSky::ShowDaylight(double UtcSeconds)
     // 1 with the sun up, 0 once it is well under: the night's share is the rest.
     const float Day = FMath::SmoothStep(-6.f, 3.f, Up), Night = 1.f - FMath::SmoothStep(-12.f, -2.f, Up);
     const float Overcast = FMath::Clamp(Current.CloudCoverage * Current.CloudDensity, 0.f, 1.f);
+    // The clouds' shade on the ground, by how much of the sky they cover. Whole, a sky half open laid
+    // one soft shadow over the entire district: no sun in it at any hour, nor any moon.
+    const float Shade = CloudShade(Overcast);
+    for (UDirectionalLightComponent* Light : {ToRawPtr(SunLightComponent), ToRawPtr(MoonLightComponent)})
+        if (Light && FMath::Abs(Light->CloudShadowOnSurfaceStrength - Shade) > .02f)
+        {
+            // (On the ground is a strength of its own. CloudShadowStrength alone was turned down here
+            // until 2026-12-23, and the city still never had a sunlit wall or a shadow.) Under half
+            // cover there is none worth its cost: the clouds are not drawn from the sun at all.
+            Light->CloudShadowOnSurfaceStrength = Light->CloudShadowOnAtmosphereStrength = Light->CloudShadowStrength = Shade;
+            Light->bCastCloudShadows = Shade > .2f;
+            Light->MarkRenderStateDirty();
+        }
     if (SunLightComponent)
     {
         // The atmosphere already reddens a low sun. This is the rest of the evening's warmth: a
@@ -225,7 +254,19 @@ void AKerbsideCelestialSky::ShowDaylight(double UtcSeconds)
     }
     // The sky's own light in the shade: less of it than the sky gives, so shade has depth; under
     // cloud, where there is nothing else, all of it.
-    if (SkyLightComponent) SkyLightComponent->SetIntensity(FMath::Lerp(1.f, FMath::Lerp(Look.Fill / .78f * .88f, 1.f, FMath::Max(Overcast, 1.f - Day)), K));
+    // By night there is the city's own light on the sky (below), and more of it is let onto a wall no
+    // lamp reaches than the haze alone would give: an unlit yard is dark, but can be made out.
+    if (SkyLightComponent) SkyLightComponent->SetIntensity(FMath::Lerp(1.f, FMath::Lerp(Look.Fill / .78f * .88f, 1.f, FMath::Max(Overcast, 1.f - Day)), K) * FMath::Lerp(1.f, 3.5f, K * Night));
+    // A city's sky is never black: its lamps light the air over it, most toward the horizon, navy in
+    // the clear and greyer and brighter under cloud (the app's night sky). A second, high and thin
+    // fog carries it, there by night alone; the sky's own light is read from it with the rest.
+    if (ExponentialHeightFogComponent)
+    {
+        const float Glow = K * Night;
+        ExponentialHeightFogComponent->SetSecondFogHeightFalloff(.002f);
+        ExponentialHeightFogComponent->SetSecondFogDensity(.0006f * Glow);
+        ExponentialHeightFogComponent->SetFogInscatteringColor(CityGlow(Overcast) * Glow);
+    }
     // Distance: the air's own haze, a little nearer than the real 20 km city would show it, and
     // more of it in the low light of morning and evening.
     if (SkyAtmosphereComponent)
@@ -244,6 +285,10 @@ void AKerbsideCelestialSky::ShowDaylight(double UtcSeconds)
         Post.bOverride_AutoExposureBias = true;
         Post.AutoExposureBias = FMath::Log2(FMath::Lerp(1.f, Look.Exposure / .94f, K * Day)) - .35f * K * Night;
         // Contrast with the sun's height: a little more in the long light, none under cloud.
+        // The eye's own white: shade lit by the blue sky alone is seen as grey, not blue (the app's
+        // concrete in shade is warm; here the pavements came out the colour of the sky).
+        Post.bOverride_WhiteTemp = true;
+        Post.WhiteTemp = 7600.f;
         Post.bOverride_ColorContrast = Post.bOverride_ColorSaturation = true;
         const float Low = Day * (1.f - FMath::SmoothStep(8.f, 35.f, Up)) * (1.f - Overcast);
         const float Contrast = 1.f + K * (.03f + .05f * Low), Saturation = 1.f + K * .04f * Low - K * .08f * Night;
@@ -305,8 +350,14 @@ void AKerbsideCelestialSky::ShowLook(const FKerbsideWeatherLook& Look)
         VolumetricCloudComponent->SetVisibility(Look.CloudCoverage > .01f);
         if (!CloudMaterial && VolumetricCloudComponent->GetMaterial())
         {
-            CloudMaterial = UMaterialInstanceDynamic::Create(VolumetricCloudComponent->GetMaterial(), this);
-            VolumetricCloudComponent->SetMaterial(CloudMaterial);
+            // (The vault may have made it a dynamic one already: that one is used. Made again from it,
+            // Unreal refused -- "not a valid parent" -- and the sky had no clouds in any weather.)
+            CloudMaterial = Cast<UMaterialInstanceDynamic>(VolumetricCloudComponent->GetMaterial());
+            if (!CloudMaterial)
+            {
+                CloudMaterial = UMaterialInstanceDynamic::Create(VolumetricCloudComponent->GetMaterial(), this);
+                VolumetricCloudComponent->SetMaterial(CloudMaterial);
+            }
         }
         if (CloudMaterial)
         {

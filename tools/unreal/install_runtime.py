@@ -20,7 +20,9 @@ END = "; END KERBSIDE MANAGED RUNTIME"
 
 #: (Ray tracing off: Lumen here traces in software, so the ray tracing copy of every mesh was
 #: built and held for nothing -- on a 16 GB Mac, memory the city itself needed. Motion blur off, as
-#: the app has none: at a low frame rate it smeared the whole street.)
+#: the app has none: at a low frame rate it smeared the whole street.
+#: MegaLights off with it: it traces in hardware only, so it lit nothing here, wrote so in red over
+#: the street, and had three hundred lamps each cast a shadow of its own the plain way.)
 ENGINE_CONFIG = """[/Script/EngineSettings.GameMapsSettings]
 GlobalDefaultGameMode=/Script/KerbsideWorld.KerbsideGameMode
 
@@ -32,7 +34,7 @@ r.ReflectionMethod=1
 r.Shadow.Virtual.Enable=1
 r.Lumen.HardwareRayTracing=False
 r.VirtualTextures=True
-r.MegaLights.EnableForProject=True
+r.MegaLights.EnableForProject=False
 r.DefaultFeature.AutoExposure=True
 r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange=True
 r.RayTracing=False

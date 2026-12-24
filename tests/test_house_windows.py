@@ -101,9 +101,8 @@ def test_the_street_and_the_shell_draw_the_same_windows() -> None:
     # The shell's walls are the batch's: the same bare texture, mapped from the same end.
     assert "map: bareFacadeTextureFor(spec.material, spec.seed)" in shell
     assert "(spec.clockwise ? length - u : u) / BAY_M" in shell
-    assert ": isHome ? bareFacadeTextureFor(material, seed) : facadeTextureFor(material, seed)" in js
-    south = _extract("addSouthFacadeDetail", js)
-    assert "if (hasStorefront(feature)) planePart(" in south, "no painted window panel on a house"
+    assert ": isHome || oneStoreyShop ? bareFacadeTextureFor(material, seed) : wallTextureFor(material, seed)" in js
+    assert "planePart(" not in _extract("addSouthFacadeDetail", js), "no panel of painted windows on any wall"
 
 
 def test_shell_glass_is_the_same_grey_from_both_sides_at_every_distance() -> None:

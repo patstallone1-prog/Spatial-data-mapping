@@ -1,5 +1,7 @@
 # 08 — Lane geometry, storage, Unreal, and the build order
 
+> **Status, 2026-12-23:** SUPERSEDED. Lanes: docs/126 to 128 and docs/137c. Regions: docs/23. Unreal export: unreal/README.md.
+
 A review of the "Lane Geometry and Geographic Scaling Plan", corrected against what the code
 does today, with the lane/parking design made concrete, the storage and Unreal questions
 settled, and the work laid out in chunks. Numbers quoted here are the ones the repo measures
