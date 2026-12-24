@@ -50,6 +50,9 @@ def uat_command(engine: Path, project: Path, map_name: str, out: Path, cache: Pa
     return [str(engine / "Engine/Build/BatchFiles/RunUAT.sh"), "BuildCookRun",
             f"-project={project}", "-noP4", "-platform=Mac", f"-clientconfig={config}", "-utf8output", "-unattended",
             "-build", "-cook", f"-map={map_path(map_name)}", "-stage", "-pak", "-iostore", "-archive",
+            # (Unreal's build accelerator writes nothing through a link to another drive, and the
+            # project's Intermediate is one: the first compile stopped at a header it had just made.)
+            "-ubtargs=-NoUBA -MaxParallelActions=4",
             f"-CookOutputDir={out / 'cook'}", f"-stagingdirectory={out / 'stage'}", f"-archivedirectory={out}",
             f"-AdditionalCookerOptions={cooker}"]
 
@@ -60,6 +63,21 @@ def archived_app(out: Path) -> Path | None:
         if candidate.is_dir() and "stage" not in candidate.relative_to(out).parts:
             return candidate
     return None
+
+
+def beside_intermediate(project: Path) -> list[Path]:
+    """Xcode's project is written in Intermediate and names the rest as ``../Build`` and so on. Where
+    Intermediate is a link to another drive, those are looked for there: a link back to each."""
+    intermediate, made = project.parent / "Intermediate", []
+    there = intermediate.resolve().parent
+    if not intermediate.is_symlink() or there == project.parent.resolve():
+        return made
+    for name in ("Build", "Binaries", "Config", "Saved"):
+        link, own = there / name, project.parent / name
+        if own.exists() and not link.exists() and not link.is_symlink():
+            link.symlink_to(own, target_is_directory=True)
+            made.append(link)
+    return made
 
 
 def link_into_applications(app: Path, home: Path | None = None) -> Path:
@@ -100,6 +118,7 @@ def main() -> int:
         print(" ".join(command))
         return 0
     args.out.mkdir(parents=True, exist_ok=True)
+    beside_intermediate(project)
     env = dict(os.environ, DEVELOPER_DIR=str(developer_dir(xcode)))
     code = subprocess.call(command, env=env)
     if code:

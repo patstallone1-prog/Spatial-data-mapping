@@ -504,6 +504,7 @@ bool FKerbsideTakenCar::RunTest(const FString& Parameters)
     return true;
 }
 
+#if WITH_EDITOR   // (where an actor streams is asked in the editor alone; the packed app is built from these files too)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideGrassPlace, "Kerbside.World.GrassPlace",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FKerbsideGrassPlace::RunTest(const FString& Parameters)
@@ -525,6 +526,7 @@ bool FKerbsideGrassPlace::RunTest(const FString& Parameters)
     IFileManager::Get().Delete(*File);
     return true;
 }
+#endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsidePhoneMap, "Kerbside.World.PhoneMap",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
