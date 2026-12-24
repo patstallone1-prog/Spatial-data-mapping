@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "docs/city/sounds"
 LIST = ROOT / "docs/city/sounds.json"
 SOURCE = "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/main/clips"
-AGENT = {"User-Agent": "KerbsideSounds/1.0"}
+AGENT = {"User-Agent": "asset-fetch/1.0"}
 RATE = 44100
 
 #: name -> (loop, keep, seconds at most, loudness in LUFS-like dB, candidates).
