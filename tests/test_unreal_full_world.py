@@ -356,7 +356,8 @@ def test_a_person_is_one_mesh_and_the_people_can_be_refreshed_alone():
     with pytest.raises(ValueError):
         refresh.people_block("[x]\nA=1\n", ["/Game/P/a.a"])
     cpp = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideGaitAnim.cpp").read_text()
-    assert "for (int32 Up = 0; Up < 4" in cpp and "Sequence->GetSkeleton() == Mesh->GetSkeleton()" in cpp
+    # (Six folders up: an outfit lies two deeper than the person it is on; tested in Unreal, FKerbsideActs.)
+    assert "for (int32 Up = 0; Up < 6" in cpp and "Sequence->GetSkeleton() == Mesh->GetSkeleton()" in cpp
 
 
 def test_people_are_imported_whole_and_again_when_their_outfit_changes():

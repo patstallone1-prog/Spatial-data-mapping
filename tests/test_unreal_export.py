@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -43,4 +44,6 @@ new GLTFLoader().parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byt
     assert check.returncode == 0, check.stderr[-1000:]
     parsed = json.loads(check.stdout.strip().splitlines()[-1])
     assert parsed["tris"] == tile["triangles"], parsed
-    assert {"road", "walk", "kerb", "building"} <= set(parsed["surfaces"]), parsed["surfaces"]
+    # (A surface is named with the texture it is laid with: "road__kb1dea73f9x".)
+    surfaces = {re.sub(r"__k\w+x$", "", name) for name in parsed["surfaces"]}
+    assert {"road", "walk", "kerb", "building"} <= surfaces, sorted(surfaces)
