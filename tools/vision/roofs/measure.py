@@ -179,17 +179,29 @@ def solar(frame: Frame, h: dict, s: dict, photos: dict) -> list[dict]:
     roof = s["work"] | s["rooms_at"]
     if not roof.any():
         return []
-    ok, lit_in = roof.copy(), np.zeros(roof.shape, np.uint8)
+    lit_in, seen_in = np.zeros(roof.shape, np.uint8), np.zeros(roof.shape, np.uint8)
     for key, p in photos.items():
         lab = p["lab"]
         dark = cv2.dilate(p["dark"].astype(np.uint8), np.ones((3, 3), np.uint8)) > 0 if p["dark"] is not None else np.zeros(roof.shape, bool)
         base = np.median(lab[roof & ~dark], 0) if (roof & ~dark).sum() > 20 else np.array([60, 0, 4])
         soft = cv2.blur(lab, (3, 3))
-        like = (soft[..., 0] < max(60 if key == "noaa-2022" else 52, base[0] - 26)) & (soft[..., 2] < min(base[2] - 2.5, 1.5)) & (cv2.blur(p["ndvi"].astype(np.float32), (3, 3)) < 0.2)
-        ok &= like | dark
-        lit_in += (like & ~dark).astype(np.uint8)
+        bare = cv2.blur(p["ndvi"].astype(np.float32), (3, 3)) < 0.2
+        if key == "noaa-2022":
+            like = (soft[..., 0] < max(60, base[0] - 26)) & (soft[..., 2] < min(base[2] - 2.5, 1.5))
+        else:   # the low winter sun glances off panels: paler, but still bluer than the roof
+            like = ((soft[..., 0] < max(52, base[0] - 26)) & (soft[..., 2] < min(base[2] - 2.5, 1.5))) | (
+                (soft[..., 0] < base[0] - 8) & (soft[..., 2] < base[2] - 4))
+        lit_in += (like & bare & ~dark).astype(np.uint8)
+        seen_in += (~dark).astype(np.uint8)
+    # One photograph is enough only where the laser also finds a rack or a tilted table there.
+    racked = (s["above"] > 0.1) & (s["above"] < 1.4)
+    for f in s["planes"]:
+        if 4 < f["pitch_deg"] < 35 and f["area_m2"] < 0.4 * s["total_m2"]:
+            racked |= s["labels"] == f["label"]
+    racked = cv2.morphologyEx(racked.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8)) > 0
+    ok = roof & ((lit_in >= np.maximum(seen_in, 1)) | ((lit_in >= 1) & racked))
     strong = cv2.medianBlur(np.clip(h["strength"], 0, 32000).astype(np.uint16), 5) > 2600
-    ok &= (lit_in > 0) & strong & (s["above"] > -0.12)
+    ok &= strong & (s["above"] > -0.12)
     ok = cv2.morphologyEx(ok.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
     ok = cv2.morphologyEx(ok, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
     out = []

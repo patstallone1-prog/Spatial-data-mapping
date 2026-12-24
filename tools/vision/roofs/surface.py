@@ -647,7 +647,12 @@ def describe(frame: Frame, h: dict, s: dict, ring: np.ndarray, walls: list[dict]
         ty, tx = (np.median(v) for v in np.nonzero(top))
         ry, rx = (np.median(v) for v in np.nonzero(rest))
         dy, dx = (ry - ty) / max(ys.max() - ys.min(), 1), (rx - tx) / max(xs.max() - xs.min(), 1)
-        if abs(dx) > abs(dy) * 1.2:
+        rows_, cols_ = np.nonzero(rest)
+        lo_y, hi_y = np.percentile(np.nonzero(top)[0], [8, 92])
+        ahead, behind = float((rows_ > hi_y).sum()) * CELL**2 / total, float((rows_ < lo_y).sum()) * CELL**2 / total
+        if min(ahead, behind) > 0.1:   # the top floor stands back from both ends
+            d["front_low"] = d["rear_low"] = 1
+        elif abs(dx) > abs(dy) * 1.2:
             d["side_low"] = 1
         elif dy > 0:
             d["front_low"] = 1
@@ -677,6 +682,7 @@ def describe(frame: Frame, h: dict, s: dict, ring: np.ndarray, walls: list[dict]
             plain += f["area_m2"]
     d["hipness"] = tapered / (tapered + plain) if tapered + plain > 0.03 * total else 0.0
     d["ridges_cross"] = int(plain > 0.06 * total and d["pitched"] > 0.5)
+    d["front_rise"] = _front_rise(s, body)
     pitched_at = np.isin(s["labels"], [f["label"] for f in body if f["pitch_deg"] >= PITCHED_DEG])
     flat_at = np.isin(s["labels"], [f["label"] for f in body if f["pitch_deg"] < FLAT_DEG])
     deep_in = polygon_erode(s["outline"], 3.0)
@@ -739,6 +745,27 @@ def describe(frame: Frame, h: dict, s: dict, ring: np.ndarray, walls: list[dict]
     d.update(_curves(s))
     d["turret"] = _turrets(frame, s, ring)
     return {k: round(v, 3) if isinstance(v, float) else int(v) for k, v in d.items()}
+
+
+def _front_rise(s: dict, body: list[dict]) -> float:
+    """Across how much of the street side the roof climbs over the flat behind it for more than a wall's
+    thickness: the tiled front of a Marina house, a small cross roof between the street and the flat."""
+    flat = [f for f in body if f["pitch_deg"] < FLAT_DEG]
+    if not flat:
+        return 0.0
+    main = max(flat, key=lambda f: f["area_m2"])
+    a, b, c = main["plane"]
+    over = np.where(s["work"] | s["roof"], s["z"] - (a * s["px"] + b * s["py"] + c), -9)
+    ys, xs = np.nonzero(s["roof"])
+    got = whole = 0
+    for col in range(xs.min() + 2, xs.max() - 1):
+        rows = np.nonzero(s["roof"][:, col])[0]
+        if rows.size < 20:
+            continue
+        line = over[rows[-20]:rows[-1] + 1, col]   # the last five metres before the street
+        whole += 1
+        got += int((line > 0.35).sum() >= 5 and line.max() > 0.75 and line.max() < 4)
+    return got / whole if whole else 0.0
 
 
 def side_of(ring: np.ndarray, i: int) -> str:
