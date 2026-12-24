@@ -38,12 +38,12 @@ def test_the_tools_fetch_from_the_named_libraries_and_say_nothing_of_the_project
     assert "dl.polyhaven.org" in (ROOT / "tools/plants/polyhaven_get.py").read_text()
 
 
-@pytest.mark.parametrize("tool", ["tools/plants/grown.mjs", "tools/plants/scanned.mjs", "tools/plants/scanned_simplify.mjs"])
+@pytest.mark.parametrize("tool", [ROOT / "tools/plants/grown.mjs", ROOT / "tools/plants/scanned.mjs", ROOT / "tools/plants/scanned_simplify.mjs"], ids=lambda p: p.name)
 def test_the_plant_tools_are_whole(tool):
     node = shutil.which("node")
     if not node:
         pytest.skip("node is not installed")
-    subprocess.run([node, "--check", str(ROOT / tool)], check=True)
+    subprocess.run([node, "--check", str(tool)], check=True)
 
 
 def test_each_plant_stands_on_its_foot_and_is_light_enough_to_plant_a_street():
@@ -58,11 +58,11 @@ def test_each_plant_stands_on_its_foot_and_is_light_enough_to_plant_a_street():
         assert found["nodes"], path.name
 
 
-@pytest.mark.parametrize("probe", ["tools/dev/mesh_census.js", "tools/dev/talk_check.js"])
+@pytest.mark.parametrize("probe", [ROOT / "tools/dev/mesh_census.js", ROOT / "tools/dev/talk_check.js"], ids=lambda p: p.name)
 def test_a_page_probe_is_a_whole_script(probe):
     node = shutil.which("node")
     if not node:
         pytest.skip("node is not installed")
     # (kb_page.mjs runs a probe as the body of an async function in the page.)
     source = "const F = Object.getPrototypeOf(async function () {}).constructor; new F(require('fs').readFileSync(process.argv[1], 'utf8'))"
-    subprocess.run([node, "-e", source, str(ROOT / probe)], check=True)
+    subprocess.run([node, "-e", source, str(probe)], check=True)
