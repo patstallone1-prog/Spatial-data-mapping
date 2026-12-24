@@ -48,11 +48,12 @@ def fill(z: np.ndarray, valid: np.ndarray) -> np.ndarray:
     return lut[near]
 
 
-def outline_offset(frame: Frame, z: np.ndarray, reach_m: float = 1.75) -> tuple[float, float, float]:
+def outline_offset(frame: Frame, z: np.ndarray, reach_m: float = 1.75, usual=(0.0, 0.0)) -> tuple[float, float, float]:
     """How far the mapped outline must move to sit on the measured height steps: (dx, dy, gain).
 
     The step across each boundary cell (outside against inside, at most 3 m) is averaged round the
-    outline; the move that raises it most wins, small moves being preferred to large ones."""
+    outline; the move that raises it most wins, moves near the ``usual`` one being preferred. A row house
+    shares its side walls, so its own edges may say little along one axis: there the usual move decides."""
     soft = cv2.medianBlur(z.astype(np.float32), 3)
     ring = frame.ring
     pts, normals = [], []
@@ -78,7 +79,7 @@ def outline_offset(frame: Frame, z: np.ndarray, reach_m: float = 1.75) -> tuple[
         for dy in steps:
             p = pts + (dx, dy)
             step = np.clip(np.abs(at(p - normals * 0.4) - at(p + normals * 0.4)), 0, 3).mean()
-            score = step - 0.12 * math.hypot(dx, dy)
+            score = step - 0.12 * math.hypot(dx - usual[0], dy - usual[1])
             if dx == 0 and dy == 0:
                 home = score
             if best is None or score > best[0] + 1e-9:
@@ -321,6 +322,25 @@ def find_wells(z: np.ndarray, area: np.ndarray, frame: Frame) -> tuple[np.ndarra
     return taken, wells
 
 
+def notches(z: np.ndarray, outline: np.ndarray, frame: Frame) -> list[dict]:
+    """Light wells the map has already cut out of the side of the outline: bays between two arms of the same
+    building, at most 7 m along it, much lower than the roof, and not on the street or the rear."""
+    k = int(7.0 / CELL) | 1
+    room = np.pad(outline.astype(np.uint8), k)
+    along = cv2.morphologyEx(room, cv2.MORPH_CLOSE, np.ones((k, 1), np.uint8))[k:-k, k:-k] > 0
+    bays = cv2.morphologyEx((along & ~outline).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
+    out = []
+    for part in components(bays, int(1.0 / CELL**2)):
+        box = box_of(part, frame)
+        near = _ring_round(cv2.dilate(part.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0, 2) & outline
+        if box["area_m2"] > 25 or near.sum() < 8:
+            continue
+        drop = float(np.median(z[near]) - np.median(z[part]))
+        if drop > WELL_DROP_M:
+            out.append({**box, "ring": outline_of(part, frame), "depth_m": round(drop, 1)})
+    return out
+
+
 def _touch(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return (cv2.dilate(a.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0) & b
 
@@ -498,9 +518,13 @@ def small_things(frame: Frame, h: dict, s: dict) -> list[dict]:
         area = px * CELL**2
         if px < 3 and float(s["peak"][part].max()) < 0.3:
             continue
-        if s["breaks"][part].mean() > (0.25 if area < 3 else 0.6) and tall < 1.6:
-            continue
         box = box_of(part, frame)
+        narrow = min(box["size"])
+        if s["breaks"][part].mean() > (0.25 if area < 3 else 0.5) and (tall < 1.6 or narrow <= 1.0):
+            continue
+        # a strip or crumb of the wall itself, or of the neighbour's, along the outline
+        if edge[part].mean() > 0.6 and narrow <= 0.5:
+            continue
         owner = np.bincount(s["owner"][part]).argmax()
         host = next((f for f in s["body"] if f["label"] == owner), None)
         pitched = bool(host and host["pitch_deg"] > 12)

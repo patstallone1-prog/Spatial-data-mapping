@@ -185,7 +185,7 @@ def solar(frame: Frame, h: dict, s: dict, photos: dict) -> list[dict]:
         dark = cv2.dilate(p["dark"].astype(np.uint8), np.ones((3, 3), np.uint8)) > 0 if p["dark"] is not None else np.zeros(roof.shape, bool)
         base = np.median(lab[roof & ~dark], 0) if (roof & ~dark).sum() > 20 else np.array([60, 0, 4])
         soft = cv2.blur(lab, (3, 3))
-        like = (soft[..., 0] < max(60 if key == "noaa-2022" else 52, base[0] - 26)) & (soft[..., 2] < min(base[2] - 2.5, 1.5)) & (p["ndvi"] < 0.1)
+        like = (soft[..., 0] < max(60 if key == "noaa-2022" else 52, base[0] - 26)) & (soft[..., 2] < min(base[2] - 2.5, 1.5)) & (cv2.blur(p["ndvi"].astype(np.float32), (3, 3)) < 0.2)
         ok &= like | dark
         lit_in += (like & ~dark).astype(np.uint8)
     strong = cv2.medianBlur(np.clip(h["strength"], 0, 32000).astype(np.uint16), 5) > 2600
@@ -203,7 +203,7 @@ def solar(frame: Frame, h: dict, s: dict, photos: dict) -> list[dict]:
         both = float((lit_in[part] >= 2).mean())
         if over > 1.6 or not stands and both < 0.5:
             continue
-        out.append({**box, "ring": surface.outline_of(part, frame), "height_m": round(over, 2),
+        out.append({**box, "mask": part, "ring": surface.outline_of(part, frame), "height_m": round(over, 2),
                     "confidence": round(0.35 + 0.2 * both + (0.2 if stands else 0) + 0.15 * (box["fills"] > 0.75), 2)})
     return out
 
@@ -232,7 +232,7 @@ def measure(store: Store, building: dict, rows: list[dict], me: dict, vocabulary
     frame = frame_for(building)
     h = store.heights(frame)
     z = surface.fill(h["mid"], h["valid"])
-    move = outline_move(rows, me)
+    move = outline_move(rows, me, frame, z)
     shift = np.array([float(move @ frame.u), float(move @ frame.v)])
     ring = frame.ring + shift
     s = surface.read_surface(frame, h, ring)
@@ -269,12 +269,19 @@ def measure(store: Store, building: dict, rows: list[dict], me: dict, vocabulary
     sure = min(0.95, 0.35 + 0.6 * shape["score"]) * (0.6 + 0.4 * min(1.0, explained / 0.8))
     margin = shape["score"] - shape["runner_up"]["score"]
 
+    panels = solar(frame, h, s, photos)
+    covered = np.zeros(z.shape, bool)
+    for a in panels:
+        covered |= a["mask"]
+    covered = cv2.dilate(covered.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+
     parts_out = []
     patches = []
     main_area = 0.0
     main = None
     for k, part in enumerate(zones(frame, s), 1):
-        seen, best, lit_at = _colours(photos, part["mask"])
+        bare = part["mask"] & ~covered   # the roof's colour is not its panels' colour
+        seen, best, lit_at = _colours(photos, bare if bare.sum() >= 24 else part["mask"])
         area = float(part["mask"].sum()) * CELL**2
         strength = float(np.median(h["strength"][part["mask"] & h["valid"]])) if (part["mask"] & h["valid"]).any() else None
         entry = {"id": f"p{k}", "kind": part["kind"], "area_m2": round(area, 1), "pitch_deg": round(part["pitch_deg"], 1),
@@ -324,9 +331,10 @@ def measure(store: Store, building: dict, rows: list[dict], me: dict, vocabulary
             continue
         w = {k: v for k, v in w.items() if k not in ("skylight", "kerb_m")}
         add("light_well", w, "measured", 0.85, LIDAR, ring=homes(w["ring"]), depth_m=w["depth_m"], enclosed=bool(w["enclosed"]))
+    for w in surface.notches(z, s["outline"], frame):
+        add("light_well", w, "measured", 0.75, LIDAR, ring=homes(w["ring"]), depth_m=w["depth_m"], enclosed=False, cut_into_outline=True)
     for r in s["rooms"]:
         add("stair_room" if r["area_m2"] <= 16 else "roof_room", r, "measured", 0.8, LIDAR, ring=homes(r["ring"]))
-    panels = solar(frame, h, s, photos)
     for a in panels:
         add("solar_array", a, "inferred", a["confidence"], "+".join(photos))
     for t in things:
@@ -468,16 +476,14 @@ def _green(frame: Frame, s: dict, photos: dict) -> list[dict]:
              "confidence": 0.6 if len(photos) == 2 else 0.4} for part in surface.components(at, int(0.75 / CELL**2))]
 
 
-def outline_move(rows: list[dict], me: dict) -> np.ndarray:
-    """How far the mapped outline is moved onto the measured edges: this building's own best move, held to
-    the neighbours' (the map is off by the same amount along a street far more often than house by house)."""
-    own = np.array([me["outline"]["e"], me["outline"]["n"]])
+def outline_move(rows: list[dict], me: dict, frame: Frame, z: np.ndarray) -> np.ndarray:
+    """How far the mapped outline is moved onto the measured edges: this building's own best move, with the
+    neighbours' usual move as the starting belief (the map is mostly off by one amount along a street)."""
     near = [r for r in rows if "outline" in r and math.hypot(r["at"][0] - me["at"][0], r["at"][1] - me["at"][1]) < 90]
-    if len(near) < 5:
-        return own if me["outline"]["gain"] > 0.25 else np.zeros(2)
-    moves = np.array([[r["outline"]["e"], r["outline"]["n"]] for r in near])
-    weight = np.array([min(1.0, r["outline"]["gain"] + 0.1) for r in near])
-    middle = np.array([place._weighted_median(moves[:, k], weight) for k in (0, 1)])
-    if float(np.hypot(*(own - middle))) <= 0.6 or me["outline"]["gain"] > 0.6:
-        return own
-    return middle
+    usual = np.zeros(2)
+    if len(near) >= 5:
+        moves = np.array([[r["outline"]["e"], r["outline"]["n"]] for r in near])
+        weight = np.array([min(1.0, r["outline"]["gain"] + 0.1) for r in near])
+        usual = np.array([place._weighted_median(moves[:, k], weight) for k in (0, 1)])
+    dx, dy, _ = surface.outline_offset(frame, z, usual=(float(usual @ frame.u), float(usual @ frame.v)))
+    return dx * frame.u + dy * frame.v
