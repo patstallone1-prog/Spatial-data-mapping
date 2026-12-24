@@ -37,6 +37,7 @@ import { temperamentOf } from "../../docs/city/temperament.mjs";
 import { THREE, boxesOf } from "./boxes.mjs";
 import { phoneOf, press, routesTo } from "./phone.mjs";
 import { bus } from "../../docs/city/crime.mjs";
+import { LiveCrime } from "./play-crime.mjs";
 
 const HERE = fileURLToPath(new URL("../../docs/city/", import.meta.url));
 const MPH = 2.23694, round = (v, k = 100) => Math.round(v * k) / k + 0;
@@ -91,7 +92,7 @@ export class LivePlay {
       const kind = r.ok && COMMAND_SOUND[command]; if (kind) this.sounds.hear(kind);
       return r;
     };
-    this.makePolice(); this.makeScenes(); this.makeCourt(); this.makeTalk();
+    this.makePolice(); this.makeScenes(); this.makeCourt(); this.makeTalk(); this.crime = new LiveCrime(this);
   }
 
   // ---- what every part asks of a page --------------------------------------------------------------
@@ -248,7 +249,7 @@ export class LivePlay {
       case "press": return this.press(String(body.id));
       case "talk": return this.speakTo(String(body.id));
       case "room": this.room = typeof body.room === "string" && body.room ? body.room : null; return { ok: true };
-      default: return { ok: false, error: "no such act" };
+      default: return (await this.crime.act(body)) || { ok: false, error: "no such act" };
     }
   }
   //: Clicked on, in the street: they speak now, if they are near enough to hear you.
@@ -325,6 +326,8 @@ export class LivePlay {
     Object.assign(this.car, { vehicle: id, plate: v.plate, model: v.model, active: true, x: v.x, z: v.z, yaw: v.yaw });
     this.taken = this.taken || new Set(); this.taken.add(id);
     this.had = this.had || new Map(); this.had.set(id, { model: v.model, plate: v.plate });
+    // (Let in by the bar: booked already, and nothing broken.)
+    if (this.crime.unlocked.has(id)) return { ok: true, model: v.model, plate: v.plate };
     this.sounds.hear("glass", v);
     const r = await this.send("strike_vehicle", { vehicle: { id, plate: v.plate, owner, ownerName: who?.name || null, parked: true, x: v.x, z: v.z }, part: { zone: "left", part: "glass", pane: "left" }, broke: true });
     if (r.ok && r.offence) { this.police.crime(r.offence, { x: v.x, z: v.z }, { plate: v.plate, alarm: r.alarm, victim: owner ? { id: owner, name: who?.name } : null, unseenVictim: Boolean(owner) }); this.notify("It is not yours: the window goes, and the alarm with it."); }
@@ -371,7 +374,7 @@ export class LivePlay {
     const pose = this.police.pose;
     this.hold = this.police.locked ? "arrest" : null; this.pose = pose ? GESTURE[pose.kind] || null : null;
     if (this.police.locked && !this.place) this.put(this.at.x, this.at.y, this.at.z, this.at.yaw);
-    this.law(ms); this.fate();
+    this.law(ms); this.fate(); this.crime.step(); this.crime.sound();
     if (this.talking && this.now() > this.talking.until) this.talking = null;
     this.bar.frame(T / 1000, dt);
     if (this.courtroom.active) { this.people = this.courtroom.people(); }
@@ -536,7 +539,7 @@ export class LivePlay {
       phone: this.phone && !m ? this.phone : null,
       health: this.self()?.vitals ? Math.round(this.self().vitals.health) : null, notes: this.notes.filter((q) => now - q.t < NOTE_MS).map(({ n, text }) => ({ n, text })), line, hints,
       caption: this.caption ? { ...this.caption, ...(this.exhibit ? { exhibit: this.exhibit.title } : {}) } : null, moment: m ? { n: m.n, kind: m.kind, title: m.title, lines: m.lines } : null,
-      boxes: this.boxes || [], court: this.court, sounds: this.heard, say: this.says.filter((s) => now - s.t < KEEP_MS).map((s) => ({ n: s.n, key: s.key, pack: s.pack, offset: s.offset, length: s.length, x: round(s.x), z: round(s.z), gain: round(gainOf(notchesOf(levelAt(s.db, Math.hypot(s.x - this.at.x, s.z - this.at.z)), this.volume)), 1000), stop: Boolean(s.stop) })) };
+      crime: this.crime.snapshot(), boxes: this.boxes || [], court: this.court, sounds: this.heard, say: this.says.filter((s) => now - s.t < KEEP_MS).map((s) => ({ n: s.n, key: s.key, pack: s.pack, offset: s.offset, length: s.length, x: round(s.x), z: round(s.z), gain: round(gainOf(notchesOf(levelAt(s.db, Math.hypot(s.x - this.at.x, s.z - this.at.z)), this.volume)), 1000), stop: Boolean(s.stop) })) };
   }
 }
 //: Whether two cars' bodies meet (each a box {x, z, yaw}, its length and width): by the axes of both.
