@@ -583,6 +583,8 @@ def main() -> None:
                 raise RuntimeError(f"Could not spawn static city actor for {mesh.get_name()}")
             actor.set_actor_rotation(unreal.Rotator(pitch=0, yaw=yaw, roll=0), False)
             actor.set_actor_label(f"Kerbside {tile['ix']},{tile['iz']} — {mesh.get_name()}")
+            if up := ground_setup.lift_of(ground_setup.surface_of_label(str(actor.get_actor_label()))):
+                actor.set_actor_location(unreal.Vector(0, 0, up), False, False)
             actor.set_folder_path("Kerbside/City")
             component = actor.get_component_by_class(unreal.StaticMeshComponent)
             if not component.set_static_mesh(mesh):

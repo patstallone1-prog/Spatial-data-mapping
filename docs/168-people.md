@@ -57,4 +57,4 @@ Giving the Unreal app to other people needs an end user agreement that disclaims
 Nobody in the city wore an outfit: a body's clips were looked for in the four folders above it, an outfit's lie five
 up, and every one was turned down as having none (the line-up the outfits were judged in stands them up by itself, and
 did not ask). `FKerbsideGaitClips::Folders` looks far enough, a test holds it, and the live city says at the start how
-many outfits are worn: "76 of 76".
+many outfits are worn: "80 of 80".

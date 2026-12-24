@@ -221,6 +221,12 @@ that many seconds in, so `-KerbsideTour` can walk into a house.
   and the street beyond showed through both arches at once. Where a line straight across an arch meets nothing, a dark
   box stands between the wheels (`tools/unreal/car_wells.mjs`).
 
+- **Dark slits in the pavement, lawn through a car park.** Not holes: the road runs on under a walk, a park under its car
+  park, and where the two come within a finger of each other the lower showed through, a triangle at a ramp, patches of
+  green on asphalt. The page keeps them apart by depth offsets; in Unreal the walks stand 1.5 cm and the car parks 2.5
+  cm higher (`LIFTS_CM`, tools/unreal/ground_setup.py), which is all that was measured. People and cars stand on what
+  is drawn, so they go up with it.
+
 ## Packing the city into an app of its own
 
 `python3 tools/unreal/package_app.py` compiles the game, cooks the city and archives `Kerbside.app`. On 24

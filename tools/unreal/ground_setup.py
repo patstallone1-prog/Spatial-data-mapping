@@ -62,6 +62,25 @@ EMPTY = round(128.0 / 255.0, 5)
 FLOAT_DATA = 0        # custom primitive data
 FLOAT_CM = 3.0
 FLOATS_CM = {"crossing": 6.0, "crossing_edges": 6.0}
+#: The road and its gutters run on under the walks, and where a walk comes down to them -- a crossing's
+#: ramp -- they came through it, up to a centimetre and a half: dark slits and corners in the pavement
+#: (the page tells them apart by depth offsets, which Unreal has not). The walks stand this much higher.
+#: The same of a car park in a park: the lawn came through the asphalt in patches, up to 2.4 cm.
+LIFTS_CM = {**dict.fromkeys(("walk", "walk_underlay", "walk_fill_underlay", "tactile_warning"), 1.5),
+            **dict.fromkeys(("parking_lot", "parking_bays", "parking_wheel_stop"), 2.5)}
+
+
+def lift_of(surface: str) -> float:
+    """How much higher (cm) a surface of the page stands in Unreal, by its name ("walk", "walk@-9_-10", "walk|...")."""
+    return LIFTS_CM.get(re.sub(r"[_:]geometry$", "", re.split(r"[@|]", surface)[0]), 0.0)
+
+
+def surface_of_label(label: str) -> str:
+    """The surface of a city actor by its label ("Kerbside -6,-2 — walk_-6_-2"): "" for anything else's."""
+    head, dash, mesh = label.partition(" — ")
+    if not dash or not re.fullmatch(r"Kerbside -?\d+,-?\d+", head):
+        return ""
+    return re.sub(r"(_[0-9a-f]{32}|_?-?\d+)+$", "", mesh.split("@")[0])
 #: The texture parameter the masters read the page's picture from (the pavement's slabs, the
 #: road's asphalt, a crossing's bars), white when the surface has none.
 PICTURE_PARAMETER = "Picture"
