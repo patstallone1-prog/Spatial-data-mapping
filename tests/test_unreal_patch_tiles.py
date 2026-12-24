@@ -66,3 +66,21 @@ def test_the_old_ones_files_go_and_nothing_else_does(tmp_path):
     assert patch_tiles.forget([package, package + "9"], tmp_path) == 1 and kept.exists()
     with pytest.raises(ValueError):
         patch_tiles.forget(["/Game/KerbsideRuntime/Maps/City_x"], tmp_path)
+
+
+def test_faces_with_no_size_are_left_out_and_not_counted():
+    points = struct.pack("<12f", 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0)     # (the fourth stands on the second)
+    faces = struct.pack("<9H", 0, 1, 2, 1, 3, 2, 2, 1, 0) + b"\0\0"
+    j = {"scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0, "extras": {"surface": "walk"}}],
+         "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1}]}],
+         "accessors": [{"bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3"}, {"bufferView": 1, "componentType": 5123, "count": 9, "type": "SCALAR"}],
+         "bufferViews": [{"buffer": 0, "byteLength": 48}, {"buffer": 0, "byteOffset": 48, "byteLength": 18}], "buffers": [{"byteLength": 68}]}
+    text = json.dumps(j).encode()
+    text += b" " * (-len(text) % 4)
+    body = points + faces
+    data = struct.pack("<4sII", b"glTF", 2, 28 + len(text) + len(body)) + struct.pack("<I4s", len(text), b"JSON") + text + struct.pack("<I4s", len(body), b"BIN\0") + body
+    got, held = patch_tiles.cut_glb(data, re.compile("walk"))
+    assert held == {"walk": 2}
+    n = struct.unpack_from("<I", got, 12)[0]
+    assert json.loads(got[20:20 + n])["accessors"][1]["count"] == 6
+    assert struct.unpack_from("<6H", got, 28 + n + 48) == (0, 1, 2, 2, 1, 0)
