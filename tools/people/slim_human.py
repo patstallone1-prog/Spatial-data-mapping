@@ -85,6 +85,16 @@ def drop_hidden(o, cover, dirs=20, far=0.45, both=True, eps=0.0015, spare=0, onl
                     for g in e.link_faces:
                         if g not in out_ and g not in seen: seen.add(g); stack.append(g)
             if sum(q.calc_area() for q in part) < 0.00025: out_.update(part)
+        seen = set()                   # (and a small hidden patch inside a garment is no reason for a hole in it: hoodies had them)
+        for f in list(out_):
+            if f in seen: continue
+            stack, part = [f], []; seen.add(f)
+            while stack:
+                q = stack.pop(); part.append(q)
+                for e in q.edges:
+                    for g in e.link_faces:
+                        if g in out_ and g not in seen: seen.add(g); stack.append(g)
+            if sum(q.calc_area() for q in part) < 0.004: out_.difference_update(part)
         gone = list(out_)
     if border:                         # a margin of what shows runs on under the cloth, a little drawn in, so a collar's edge has skin behind it
         out_ = set(gone); near = {v for f in bm.faces if f not in out_ for v in f.verts}
@@ -202,6 +212,14 @@ for _ in range(3):
     if not thin: break
     short = {min(f.edges, key=lambda e: e.calc_length()) for f in thin}; bmesh.ops.collapse(bm, edges=list(short)); bm.faces.ensure_lookup_table()
 bmesh.ops.triangulate(bm, faces=bm.faces); bm.normal_update(); bm.to_mesh(skin.data); bm.free()
+if lows:                               # (both are coarse now, and a belly came through a shirt here and there: what is under the cloth goes in behind it)
+    worn = tree(lows); collar = arm.data.bones["mixamorig:Neck"].head_local.z; poked = 0
+    for v in skin.data.vertices:
+        if v.co.z > collar: continue
+        over, under = worn.ray_cast(v.co, v.normal, 0.02)[3], worn.ray_cast(v.co, -v.normal, 0.014)[3]
+        if under is not None and (over is None or under < over): v.co -= v.normal * (under + 0.006); poked += 1
+        elif over is not None and over < 0.006: v.co -= v.normal * (0.006 - over)
+    say("skin put back under the cloth", poked)
 now = len(skin.data.polygons); say("skin", now, "face, head, others", told, "hidden", hidden)
 if teeth:
     tl = copy(teeth, "low_teeth"); only(tl); r = tl.modifiers.new("r", "REMESH"); r.mode = "VOXEL"; r.voxel_size = 0.0011; tl.modifiers.move(len(tl.modifiers) - 1, 0); bpy.ops.object.modifier_apply(modifier="r")
@@ -226,7 +244,10 @@ head_faces, rest_faces = [], []
 for p in me.polygons:
     c = p.center; (head_faces if c.z > headz - 0.11 and abs(c.x) < 0.13 else rest_faces).append(p.index)
 lo = min(me.vertices[v].co.z for f in head_faces for v in me.polygons[f].vertices)
-bend = lambda a: math.copysign(abs(a / math.pi) ** 0.72, a) * 0.5 + 0.5     # the face gets most of the width
+BE, BP = 0.12, 0.62                    # the face gets most of the width, and its middle no more than that
+bow = lambda t: ((t + BE) ** BP - BE ** BP) / ((1 + BE) ** BP - BE ** BP)
+unbow = lambda f: (f * ((1 + BE) ** BP - BE ** BP) + BE ** BP) ** (1 / BP) - BE
+bend = lambda a: math.copysign(bow(abs(a / math.pi)), a) * 0.5 + 0.5
 inner = []
 for f in head_faces:
     p = me.polygons[f]; c = p.center; out = Vector((c.x - cx, c.y - cy, 0))
@@ -240,11 +261,12 @@ for f in head_faces:
         crown = max(0, k - 0.86) / 0.14
         uv.data[l].uv = (min(0.998, max(0.002, 0.004 + 0.992 * bend(max(-math.pi, min(math.pi, a))))), 0.27 + 0.725 * k)
 # (A face that comes out back to front, or far bigger than its neighbours, is a fold's inside -- a nostril, an ear:
-# laid over the cheek it drew a dark line across it. Those go with the rest.)
+# laid over the cheek it drew a dark line across it. Those go with the rest. Not at the crown, where the layout is
+# always stretched: there they missed the hair's colour and showed as a bald patch.)
 laid = [f for f in head_faces if f not in set(inner)]; big = {}
 for f in laid:
-    p = me.polygons[f]; q = [uv.data[l].uv for l in p.loop_indices]; big[f] = ((q[1].x - q[0].x) * (q[2].y - q[0].y) - (q[1].y - q[0].y) * (q[2].x - q[0].x)) / 2 / max(p.area, 1e-9)
-usual = float(np.median(list(big.values()))); folded = [f for f, a in big.items() if a < usual * 0.06 or a > usual * 7]; inner += folded; say("head laid out", len(laid) - len(folded), "folds", len(inner))
+    p = me.polygons[f]; q = [uv.data[l].uv for l in p.loop_indices]; big[f] = ((q[1].x - q[0].x) * (q[2].y - q[0].y) - (q[1].y - q[0].y) * (q[2].x - q[0].x)) / 2 / max(p.area, 1e-9) * (abs(math.atan2(p.center.x - cx, -(p.center.y - cy))) / math.pi + BE) ** (1 - BP)
+usual = float(np.median(list(big.values()))); folded = [f for f, a in big.items() if (a < usual * 0.06 or a > usual * 7) and me.polygons[f].center.z < headz + 0.11]; inner += folded; say("head laid out", len(laid) - len(folded), "folds", len(inner))
 smart(skin, (0.004, 0.004, 0.86, 0.255), faces=rest_faces + inner)
 if teeth: fresh_uv(tl); smart(tl, (0.87, 0.004, 0.996, 0.12))
 for c in lows: fresh_uv(c)
@@ -303,14 +325,23 @@ if cards:                              # the hair's own colour on the scalp and 
     b.use_selected_to_active = True; b.cage_extrusion = 0.022; b.max_ray_distance = 0.024; b.use_clear = True; b.use_pass_direct = b.use_pass_indirect = False; b.use_pass_color = True; bpy.ops.object.bake(type="DIFFUSE")
     r = np.array(root.pixels[:], np.float32).reshape(1024, 1024, 4); hit = (r[:, :, 3] > 0.5) | (r[:, :, :3].sum(2) > 0.004)
     # (Only the scalp and the hairline: long hair hanging past a cheek was painted on it.)
-    vv, uu = np.mgrid[0:1024, 0:1024] / 1023.0; away = np.abs((uu - 0.5) * 2) ** (1 / 0.72) * math.pi; high_ = (vv - 0.27) / 0.725 * (hi - lo) + lo
-    hit &= (vv > 0.27) & ((high_ > headz + 0.135) | ((away > 1.2) & (high_ > headz + 0.09)) | ((away > 1.6) & (high_ > headz + 0.04)) | ((away > 2.0) & (high_ > headz - 0.02)))
+    vv, uu = np.mgrid[0:1024, 0:1024] / 1023.0; away = unbow(np.abs((uu - 0.5) * 2)) * math.pi; high_ = (vv - 0.27) / 0.725 * (hi - lo) + lo
+    # (Gaps at a parting are closed over first: they left a bald patch.)
+    def grown(v, n):
+        for _ in range(n): v = v | np.roll(v, 1, 0) | np.roll(v, -1, 0) | np.roll(v, 1, 1) | np.roll(v, -1, 1)
+        return v
+    dyed = hit.copy(); hit = ~grown(~grown(hit, 40), 40)
+    # (And a notch at the front, open to the forehead, goes up to the hairline the rest of the brow has.)
+    brow = [float(high_[dyed[:, x] & (vv[:, x] > 0.27), x].min()) for x in range(1024) if away[0, x] < 0.9 and (dyed[:, x] & (vv[:, x] > 0.27)).any()]
+    line = min(float(np.median(brow)) if len(brow) > 100 else hi, headz + 0.15); say("hairline", round(line - headz, 3)); hit |= (away < 1.3) & (high_ > max(line, headz + 0.128) + 0.004)
+    hit &= (vv > 0.27) & ((high_ > headz + 0.128) | ((away > 1.2) & (high_ > headz + 0.09)) | ((away > 1.6) & (high_ > headz + 0.04)) | ((away > 2.0) & (high_ > headz - 0.02)))
     def soft(v, n):
         for _ in range(n): v = (v + np.roll(v, 1, 0) + np.roll(v, -1, 0) + np.roll(v, 1, 1) + np.roll(v, -1, 1)) / 5
         return v
-    k = soft(hit.astype(np.float32), 14); tone = np.stack([soft(np.where(hit, r[:, :, c], 0), 14) for c in range(3)], 2) / np.maximum(k, 1e-3)[:, :, None]
-    k = np.clip(k * 1.5 - 0.35, 0, 0.94).repeat(2, 0).repeat(2, 1)[:, :, None]; tone = tone.repeat(2, 0).repeat(2, 1) * 0.75
-    q = np.array(sc_col.pixels[:], np.float32).reshape(2048, 2048, 4); q[:, :, :3] = q[:, :, :3] * (1 - k) + tone * k; sc_col.pixels = q.ravel(); m.node_tree.nodes.remove(x); say("scalp painted", round(float(hit.mean()), 3))
+    k = soft(hit.astype(np.float32), 14); have = soft(dyed.astype(np.float32), 60); usual = r[dyed][:, :3].mean(0)
+    tone = np.stack([(soft(np.where(dyed, r[:, :, c], 0), 60) + usual[c] * 0.02) / (have + 0.02) for c in range(3)], 2)
+    k = np.clip(k * 1.5 - 0.35, 0, 0.94).repeat(2, 0).repeat(2, 1)[:, :, None]; tone = tone.repeat(2, 0).repeat(2, 1) * (0.75 + 0.35 * min(1.0, float(usual.mean()) * 1.6))
+    q = np.array(sc_col.pixels[:], np.float32).reshape(2048, 2048, 4); q[:, :, :3] = q[:, :, :3] * (1 - k) + tone * k; sc_col.pixels = q.ravel(); m.node_tree.nodes.remove(x); mk = bpy.data.images.new("scalp", 1024, 1024, alpha=False); mk.colorspace_settings.name = "Non-Color"; mk.pixels = np.concatenate([k[::2, ::2].repeat(3, 2), np.ones((1024, 1024, 1), np.float32)], 2).astype(np.float32).ravel(); mk.filepath_raw = f"{H}/slim/{NAME}.scalp.png"; mk.file_format = "PNG"; mk.save(); say("scalp painted", round(float(hit.mean()), 3))
 if teeth: surface(tl, "skin2", sc_col, sc_nrm); bake(tl, [teeth], sc_col, sc_nrm, 0.01, 0.004, False)
 if lows:
     cc, cn = picture("cloth_c", 2048, True), picture("cloth_n", 1024, False); surface(wear, "cloth", cc, cn); sc.cycles.samples = 6
@@ -380,6 +411,81 @@ if os.path.exists(f"{H}/raw/{NAME}-hair-{HAIR}.glb"):
     cutoff = nt.nodes.new("ShaderNodeMath"); cutoff.operation = "GREATER_THAN"; cutoff.inputs[1].default_value = 0.42; nt.links.new(nodes[0].outputs["Alpha"], cutoff.inputs[0]); nt.links.new(cutoff.outputs[0], bs.inputs["Alpha"])
     g = h.vertex_groups.new(name="mixamorig:Head"); g.add(range(len(h.data.vertices)), 1.0, "REPLACE"); md = h.modifiers.new("a", "ARMATURE"); md.object = arm; h.parent = arm; out.append(h)
     say("hair", len(h.data.polygons))
+
+# Shade that stays: under the chin, in the collar, behind the ears, below the hairline, in folds.
+if not sc.world: sc.world = bpy.data.worlds.new("w")
+sc.world.light_settings.distance = 0.16; sc.cycles.samples = 24
+kept = {o.name: o.hide_render for o in bpy.data.objects}
+for o in bpy.data.objects: o.hide_render = o not in out
+for o, n in [(skin, "skin_ao")] + ([(wear, "cloth_ao")] if lows else []):
+    im = bpy.data.images.new(n, 512, 512, alpha=False); im.colorspace_settings.name = "Non-Color"; im.generated_color = (1, 1, 1, 1); nt = o.data.materials[0].node_tree; x = nt.nodes.new("ShaderNodeTexImage"); x.image = im
+    for q in nt.nodes: q.select = False
+    x.select = True; nt.nodes.active = x; only(o); b = sc.render.bake; b.use_selected_to_active = False; b.margin = 8; b.use_clear = True; bpy.ops.object.bake(type="AO"); im.filepath_raw = f"{H}/slim/{NAME}.{n}.png"; im.file_format = "PNG"; im.save(); nt.nodes.remove(x)
+for o in bpy.data.objects: o.hide_render = kept[o.name]
+ec = np.array([v.co for v in ball.data.vertices]); json.dump({"headz": headz, "lo": float(lo), "hi": float(hi), "be": BE, "bp": BP, "eye": [float(abs(ec[:, 0]).mean()), float(ec[:, 1].min()), float(ec[:, 2].mean())]}, open(f"{H}/slim/{NAME}.face.json", "w")); say("shaded")
+
+# Small hairs, each a tapered blade of three triangles: lashes and brows where Humanoit's own stand, a short
+# growth along the hairline, and strands that have come away from the rest.
+rng = np.random.default_rng(int.from_bytes(NAME.encode()[-6:], "little")); blades = []
+def blade(points, wide, colour, face):
+    """Root, middle, tip; its flat side towards `face`."""
+    a, b, c = (Vector([float(x) for x in p]) for p in points); side = (c - a).cross(Vector([float(x) for x in face]))
+    if side.length < 1e-9 or (c - a).length < 1e-4: return
+    side = side.normalized() * wide / 2; blades.append(((a - side, a + side, b - side * 0.7, b + side * 0.7, c), colour))
+def strands_of(o):
+    """A mesh of separate little tubes as (root-ish end, middle, other end) each."""
+    n = len(o.data.vertices); q = np.empty(n * 3, np.float32); o.data.vertices.foreach_get("co", q); w_ = np.array(o.matrix_world); q = q.reshape(-1, 3) @ w_[:3, :3].T + w_[:3, 3]
+    e = np.empty(len(o.data.edges) * 2, np.int32); o.data.edges.foreach_get("vertices", e); e = e.reshape(-1, 2); mark = np.arange(n)
+    while True:                        # (every point takes the lowest number it is joined to)
+        was = mark.copy(); low_ = np.minimum(mark[e[:, 0]], mark[e[:, 1]]); np.minimum.at(mark, e[:, 0], low_); np.minimum.at(mark, e[:, 1], low_); mark = mark[mark]
+        if (was == mark).all(): break
+    order_ = np.argsort(mark, kind="stable"); cuts = np.nonzero(np.diff(mark[order_]))[0] + 1; got = []
+    for ids in np.split(order_, cuts):
+        if len(ids) < 4: continue
+        p = q[ids]; m = p.mean(0); ax = np.linalg.svd(p - m, full_matrices=False)[2][0]; t = (p - m) @ ax; got.append((p[t <= t.min() + 1e-4].mean(0), p[np.abs(t) <= np.quantile(np.abs(t), 0.25) + 1e-5].mean(0), p[t >= t.max() - 1e-4].mean(0)))
+    return got
+look = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "humans.json"))); look = next(p["look"] for p in look if p["name"] == NAME)
+tint = lambda h: [((int(h[i:i + 2], 16) / 255 + 0.055) / 1.055) ** 2.4 for i in (1, 3, 5)]
+hide = tree([skin])
+for o in fuzz:
+    lash = "lash" in kind(o) or "lash" in o.name.lower(); got = strands_of(o); most = 130 if lash else 170 if "brow" in o.name.lower() else 240
+    if len(got) < 20: say("no separate hairs in", o.name, len(got)); continue
+    for j in rng.permutation(len(got))[:most]:
+        a, b, c = got[j]
+        if hide.find_nearest(Vector([float(x) for x in c]))[3] < hide.find_nearest(Vector([float(x) for x in a]))[3]: a, c = c, a
+        blade((a, b, c), 0.00042 if lash else 0.0005, [x * 0.5 for x in tint(look["browColor"])] if lash else tint(look["browColor"]), (0, -1, 0.15))
+    say("small hairs", o.name, "of", len(got))
+if cards and out[-1].name == "low_hair":
+    h = out[-1]; mine = h.data.color_attributes[0]; hue = tint(look["hairColor"]); roof = tree([h]); mid = Vector((cx, cy, headz + 0.085)); flown = grown_ = 0
+    for _ in range(900):               # strands come away: they follow the head, then leave it
+        if flown >= 85: break
+        d = Vector([float(x) for x in rng.normal(size=3)]).normalized()
+        if d.z < -0.35 or (d.y < -0.55 and d.z < 0.55): continue
+        at_, nr, _, _ = roof.ray_cast(mid + d * 0.35, -d, 0.35)
+        if at_ is None: continue
+        along = (Vector((0, 0, -1)) + Vector([float(x) for x in rng.normal(size=3) * 0.45])); along -= d * along.dot(d); along.normalize(); long_ = float(rng.uniform(0.012, 0.034)); lift_ = float(rng.uniform(0.0015, 0.006))
+        blade((at_ - d * 0.001, at_ + along * long_ * 0.5 + d * lift_, at_ + along * long_ + d * lift_ * float(rng.uniform(0.5, 1.9))), 0.0004, [x * float(rng.uniform(0.8, 1.5)) for x in hue], d); flown += 1
+    for _ in range(900):               # and a short growth at the hairline, lying on the brow
+        if grown_ >= 110: break
+        a = float(rng.uniform(-1.35, 1.35)); d = Vector((math.sin(a), -math.cos(a), 0)); z = None
+        for step_ in range(26):        # (up the brow to where the hair begins, and only there: lower down they were scratches)
+            z_ = headz + 0.075 + step_ * 0.004; on_ = hide.ray_cast(Vector((cx, cy, z_)) + d * 0.3, -d, 0.3)[0]
+            if on_ is not None and roof.ray_cast(on_ + d * 0.0005, d, 0.03)[0] is not None: z = z_ - float(rng.uniform(0, 0.004)); break
+        if z is None or step_ < 4: continue
+        at_, nr, _, _ = hide.ray_cast(Vector((cx, cy, z)) + d * 0.3, -d, 0.3)
+        if at_ is None: continue
+        up_ = (Vector((0, 0, 1)) + d * -0.35 + Vector((float(rng.normal()) * 0.55, 0, 0))); up_ -= nr * up_.dot(nr); up_.normalize(); long_ = float(rng.uniform(0.004, 0.009))
+        blade((at_, at_ + up_ * long_ * 0.5 + nr * 0.0012, at_ + up_ * long_ + nr * float(rng.uniform(0.0004, 0.0022))), 0.00026, [x * 1.25 for x in hue], nr); grown_ += 1
+    say("strands away", flown, "at the hairline", grown_)
+    # (Their colour is in their points; their picture is one plain spot of the hair's.)
+    px = both_[size // 2 - 6:size // 2 + 6, size // 2 - 6:size // 2 + 6, :3].mean((0, 1)); px = np.where(px <= 0.04045, px / 12.92, ((px + 0.055) / 1.055) ** 2.4)
+    fine = bpy.data.meshes.new("fine"); fine.from_pydata([v for b_, _ in blades for v in b_], [], [t for i_ in range(len(blades)) for t in ((5 * i_, 5 * i_ + 1, 5 * i_ + 3), (5 * i_, 5 * i_ + 3, 5 * i_ + 2), (5 * i_ + 2, 5 * i_ + 3, 5 * i_ + 4))]); fine.update()
+    fu = fine.uv_layers.new(name=h.data.uv_layers.active.name); [setattr(q_, "uv", (0.25, 0.5)) for q_ in fu.data]
+    ca = fine.color_attributes.new(mine.name, mine.data_type, mine.domain); per = [tuple(min(1.0, c_ / max(float(p_), 1e-3)) for c_, p_ in zip(col, px)) + (1.0,) for _, col in blades]
+    if mine.domain == "POINT": [setattr(ca.data[i_], "color", per[i_ // 5]) for i_ in range(len(blades) * 5)]
+    else: [setattr(ca.data[l], "color", per[p.index // 3]) for p in fine.polygons for l in p.loop_indices]
+    fo = bpy.data.objects.new("fine", fine); bpy.context.scene.collection.objects.link(fo); fine.materials.append(h.data.materials[0]); fine.color_attributes.active_color = ca; [setattr(p, "use_smooth", True) for p in fine.polygons]
+    fo.vertex_groups.new(name="mixamorig:Head").add(range(len(fine.vertices)), 1.0, "REPLACE"); only(h, fo); bpy.context.view_layer.objects.active = h; bpy.ops.object.join(); say("fine hairs", len(blades), "hair now", len(h.data.polygons))
 
 for o in out:
     if o.type == "MESH" and not any(m.type == "ARMATURE" for m in o.modifiers): md = o.modifiers.new("a", "ARMATURE"); md.object = arm

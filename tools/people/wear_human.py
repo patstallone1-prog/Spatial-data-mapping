@@ -184,6 +184,24 @@ def badge(new: Glb, stands: dict[str, np.ndarray]):
     return points, normals.astype("f4"), np.zeros((9, 2), "f4"), np.array([v for i in range(8) for v in (0, 1 + (i + 1) % 8, 1 + i)])
 
 
+def alive(materials: list[dict], textures: list[dict], pictures: list[tuple], slim: Path) -> None:
+    """skin_life.py's pictures in place of the plain ones, and its shade-and-roughness beside them, where it has been run."""
+    for m in materials:
+        part = {"human_skin": "skin", "human_eyes": "eyes", "human_cloth": "cloth"}.get(m["name"])
+        look = m.get("pbrMetallicRoughness", {})
+        toned, life = slim.with_name(f"{slim.stem}.{part}.png"), slim.with_name(f"{slim.stem}.{part}_life.png")
+        if part and toned.is_file() and "baseColorTexture" in look:
+            at = textures[look["baseColorTexture"]["index"]]["source"]
+            pictures[at] = (pictures[at][0], "image/png", toned.read_bytes())
+        if part and life.is_file():
+            pictures.append((f"{part}_life", "image/png", life.read_bytes()))
+            textures.append({**{k: v for k, v in textures[0].items() if k == "sampler"}, "source": len(pictures) - 1})
+            use = {"index": len(textures) - 1}
+            look.pop("roughnessFactor", None)
+            look.update(metallicRoughnessTexture=use, metallicFactor=0)
+            m["pbrMetallicRoughness"], m["occlusionTexture"] = look, dict(use)
+
+
 def wear(outfit: Path, slim: Path, out: Path) -> dict:
     old, new = Glb(outfit), Glb(slim)
     duty = "police" if "_police_" in Path(outfit).stem else None
@@ -323,7 +341,10 @@ def wear(outfit: Path, slim: Path, out: Path) -> dict:
 
     # The new body's parts, on the old order of joints.
     turned = np.array([number[bare(new.j["nodes"][i]["name"])] for i in new.j["skins"][0]["joints"]])
-    images = [{"mimeType": im["mimeType"], "name": im.get("name", f"p{k}"), "bufferView": put(new.view(im["bufferView"]))} for k, im in enumerate(new.j.get("images", []))]
+    pictures = [(im.get("name", f"p{k}"), im["mimeType"], new.view(im["bufferView"])) for k, im in enumerate(new.j.get("images", []))]
+    new.j["textures"] = textures = [dict(t) for t in new.j.get("textures", [])]
+    alive(new.j["materials"], textures, pictures, Path(slim))
+    images = [{"mimeType": kind, "name": name, "bufferView": put(data)} for name, kind, data in pictures]
     parts = []
     caps, rim = capped(old, new, was[order[number["Head"]]][:3, 3], stands["Head"]) if duty == "police" else ([], None)
     for m in new.j["meshes"]:

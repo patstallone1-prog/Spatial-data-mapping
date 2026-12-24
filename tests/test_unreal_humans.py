@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools/people"), str(ROOT / "tools/unreal")]
 
 import people_setup  # noqa: E402
+import skin_life  # noqa: E402
 import wear_human  # noqa: E402
 
 BONES = {"Hips": (None, (0, 0.9, 0)), "Spine": ("Hips", (0, 1.0, 0)), "Head": ("Spine", (0, 1.5, 0)), "Jaw": ("Head", (0, 1.55, 0.02))}
@@ -148,10 +149,36 @@ def test_the_police_keep_their_cap():
     assert people_setup.part_kind("hat__baseball_cap") == "cloth"
 
 
+def test_nobody_is_ghostly_and_nobody_is_black():
+    """Every skin asked for lands between a warm fair tan and a deep brown light can still be read on, in the same order."""
+    people = json.loads((ROOT / "tools/people/humans.json").read_text())
+    asked = sorted({p["look"]["skin"] for p in people}, key=lambda h: skin_life.to_lab(np.array([int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]))[0])
+    tones = [skin_life.tone_for(h) for h in asked]
+    lights = [t[0] for t in tones]
+    assert lights == sorted(lights) and lights[0] >= 33 and lights[-1] <= 72 and lights[-1] - lights[0] > 30
+    assert all(t[1] > 12 and t[2] > 18 for t in tones), "grey skin"
+    back = skin_life.to_rgb(np.array(tones))
+    assert np.allclose(skin_life.to_lab(back), tones, atol=.6)
+
+
+def test_shade_and_oil_go_on_with_the_skin(tmp_path):
+    """skin_life's pictures replace the plain one and bring a second: shade in red, roughness in green."""
+    slim = tmp_path / "someone.glb"
+    (tmp_path / "someone.skin.png").write_bytes(b"toned")
+    (tmp_path / "someone.skin_life.png").write_bytes(b"life")
+    materials = [{"name": "human_skin", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "roughnessFactor": .5}}, {"name": "human_cloth", "pbrMetallicRoughness": {}}]
+    textures, pictures = [{"source": 0, "sampler": 0}], [("skin_c", "image/png", b"plain")]
+    wear_human.alive(materials, textures, pictures, slim)
+    assert pictures == [("skin_c", "image/png", b"toned"), ("skin_life", "image/png", b"life")]
+    skin = materials[0]
+    assert skin["occlusionTexture"] == skin["pbrMetallicRoughness"]["metallicRoughnessTexture"] == {"index": 1} and textures[1]["source"] == 1
+    assert "roughnessFactor" not in skin["pbrMetallicRoughness"] and "occlusionTexture" not in materials[1]
+
+
 def test_epics_character_data_stays_out_of_the_repository():
     """Their bodies come from Epic's character data: its terms are the owner's to keep, and the page hands files to anyone."""
     tools = {p.name for p in (ROOT / "tools/people").iterdir() if p.is_file()}
-    for path in (ROOT / "tools/people/make_humans.mjs", ROOT / "tools/people/slim_human.py", ROOT / "tools/people/wear_human.py",
+    for path in (ROOT / "tools/people/make_humans.mjs", ROOT / "tools/people/slim_human.py", ROOT / "tools/people/wear_human.py", ROOT / "tools/people/skin_life.py",
                  ROOT / "tools/people/view_humans.py", ROOT / "tools/people/pose_humans.py", ROOT / "tools/people/serve_humanoit.sh"):
         assert path.name in tools
     assert not [n for n in tools if n.endswith((".glb", ".png", ".student", ".bin"))]

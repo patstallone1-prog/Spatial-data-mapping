@@ -1,0 +1,141 @@
+"""Skin that looks lived in: a believable tone, blood under it, oil and dry on it, shade that stays.
+
+Humanoit's palest came out white as paper and its darkest nearly black. Each person keeps their place from
+light to dark, but the scale runs from a warm fair tan to a deep brown that light can still be read on.
+`python skin_life.py <name>` writes <name>.skin.png, <name>.skin_life.png and <name>.cloth_life.png beside the slim body
+(life: red = shade, green = how rough, as glTF packs them). wear_human.py puts them on.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+SLIM = Path(os.environ.get("KERBSIDE_HUMANOIT", "/Volumes/HP P700 1/Kerbside/humanoit-1223")) / "slim"
+#: Lightness a recipe asks for -> the skin it gets (CIELAB: lightness, red, yellow).
+ASKED = (15, 21, 32, 43, 56, 69, 78, 87)
+LIGHT = (32, 34, 40, 47.5, 57, 64, 68, 71)
+RED = (13, 14, 16.5, 18, 18.5, 18, 17.5, 17)
+YELLOW = (19, 20.5, 24, 27, 29.5, 28.5, 27, 25.5)
+WHITE = np.array([0.95047, 1.0, 1.08883])
+INTO = np.array([[0.4124564, 0.3575761, 0.1804375], [0.2126729, 0.7151522, 0.0721750], [0.0193339, 0.1191920, 0.9503041]])
+
+
+def to_lab(rgb: np.ndarray) -> np.ndarray:
+    """sRGB 0..1 to CIELAB."""
+    lin = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
+    t = lin @ INTO.T / WHITE
+    f = np.where(t > 0.008856, np.cbrt(t), 7.787 * t + 16 / 116)
+    return np.stack([116 * f[..., 1] - 16, 500 * (f[..., 0] - f[..., 1]), 200 * (f[..., 1] - f[..., 2])], -1)
+
+
+def to_rgb(lab: np.ndarray) -> np.ndarray:
+    y = (lab[..., 0] + 16) / 116
+    f = np.stack([y + lab[..., 1] / 500, y, y - lab[..., 2] / 200], -1)
+    t = np.where(f > 0.206893, f ** 3, (f - 16 / 116) / 7.787) * WHITE
+    lin = np.clip(t @ np.linalg.inv(INTO).T, 0, 1)
+    return np.where(lin <= 0.0031308, lin * 12.92, 1.055 * lin ** (1 / 2.4) - 0.055)
+
+
+def tone_for(asked: str) -> np.ndarray:
+    """The skin someone gets who was asked for in this colour."""
+    light = float(to_lab(np.array([int(asked[i:i + 2], 16) / 255 for i in (1, 3, 5)]))[0])
+    return np.array([np.interp(light, ASKED, row) for row in (LIGHT, RED, YELLOW)])
+
+
+def soft(v: np.ndarray, r: int) -> np.ndarray:
+    """A quick blur, three boxes deep."""
+    for _ in range(3):
+        for ax in (0, 1):
+            pad = [(r + 1, r) if a == ax else (0, 0) for a in range(v.ndim)]
+            c = np.cumsum(np.pad(v, pad, mode="edge"), axis=ax, dtype=np.float64)
+            n = v.shape[ax]
+            v = (np.take(c, range(2 * r + 1, 2 * r + 1 + n), ax) - np.take(c, range(n), ax)) / (2 * r + 1)
+    return v.astype(np.float32)
+
+
+def places(face: dict, n: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Where each point of the head's picture is: how far round from the nose (radians), its height over the head joint, and is it the head."""
+    v, u = np.mgrid[n - 1:-1:-1, 0:n] / (n - 1.0)
+    e, p = face["be"], face["bp"]
+    far = (np.abs((u - 0.5) * 2) * ((1 + e) ** p - e ** p) + e ** p) ** (1 / p) - e
+    return np.sign(u - 0.5) * far * np.pi, (v - 0.27) / 0.725 * (face["hi"] - face["lo"]) + face["lo"] - face["headz"], v > 0.27
+
+
+def lively(name: str, look: dict, folder: Path = SLIM) -> dict:
+    """The person's skin and shade, written beside their slim body. Returns the tones, before and after."""
+    n = 1024
+    face = json.loads((folder / f"{name}.face.json").read_text())
+    rgb = np.asarray(Image.open(folder / f"{name}.skin_c.png").convert("RGB"), np.float32) / 255
+    used = rgb.sum(2) > 0.02
+    mask = folder / f"{name}.scalp.png"
+    scalp = np.asarray(Image.open(mask).convert("L").resize((n, n)), np.float32) / 255 if mask.is_file() else np.zeros((n, n), np.float32)
+    turn, high, head = places(face, n)
+    lab = to_lab(rgb)
+    plain = used & head & (scalp < 0.05) & (np.abs(turn) < 1.3) & (high > 0) & (high < 0.12)
+    was = np.median(lab[plain], 0)
+    want = tone_for(look["skin"])
+    # What is skin moves with the tone; brows, teeth and dyed scalp, which are far from it, stay.
+    off = np.sqrt(((lab - was) ** 2 * [0.35, 1, 1]).sum(2))
+    skin = np.clip(1.6 - off / 22, 0, 1) * (1 - scalp)
+    gums = np.zeros((n, n), bool)
+    gums[int(n * 0.85):, int(n * 0.865):] = True
+    skin[gums] = 0
+    new = want + (lab - was) * [0.9 if was[0] > 50 else 1.05, 1.0, 1.0]
+    # Blood near the surface: cheeks, nose, ears, chin; a cooler brow; and a faint unevenness all over.
+    eye = face["eye"][2] - face["headz"]
+
+    def spot(t, h, wt, wh):
+        return np.exp(-(((np.abs(turn) - t) / wt) ** 2) - ((high - eye - h) / wh) ** 2) * head
+    blood = 1.0 * spot(0.62, -0.032, 0.34, 0.02) + 0.9 * spot(0, -0.036, 0.2, 0.014) + 0.8 * spot(1.6, -0.01, 0.16, 0.03) + 0.4 * spot(0, -0.092, 0.3, 0.012)
+    tired = spot(0.42, -0.016, 0.2, 0.006)
+    rng = np.random.default_rng(int.from_bytes(name.encode()[-6:], "little"))
+    blot = soft(rng.normal(size=(n, n)).astype(np.float32), 9)
+    blot /= blot.std() + 1e-6
+    fine = soft(rng.normal(size=(n, n)).astype(np.float32), 1)
+    fine /= fine.std() + 1e-6
+    pale = float(np.interp(want[0], (38, 68), (0.35, 1)))
+    new += blood[..., None] * np.array([-2.2, 5.5, 1.6]) * pale + tired[..., None] * np.array([-3.0, 1.0, -1.5]) * pale
+    new += blot[..., None] * np.array([0.7, 0.8, 0.3]) + fine[..., None] * np.array([0.55, 0.25, 0.2])
+    if (want[0] > 66 and rng.random() < 0.6) or look.get("freckles"):
+        dots = soft((rng.random((n, n)) > 0.9965).astype(np.float32), 1) * 18
+        new -= np.clip(dots, 0, 1)[..., None] * np.clip(blood * 1.3 + 0.12 * head, 0, 1)[..., None] * np.array([9, -4, -7])
+    out = lab * (1 - skin[..., None]) + new * skin[..., None]
+    shade = soft(np.asarray(Image.open(folder / f"{name}.skin_ao.png").convert("L").resize((n, n), Image.BICUBIC), np.float32) / 255, 3)
+    # Light that gets into a fold comes back red: half of the shade is in the colour itself.
+    lin = to_rgb(out)
+    lin *= (1 - (1 - shade[..., None]) * np.array([0.22, 0.32, 0.36]))
+    Image.fromarray((np.clip(np.where(used[..., None], lin, rgb), 0, 1) * 255 + 0.5).astype(np.uint8)).save(folder / f"{name}.skin.png")
+    # Oil on the brow, nose and lower lip, dry cheeks; hair's shade on the scalp.
+    rough = 0.54 + 0.05 * np.clip(blot, -1.5, 1.5) * 0.5 + 0.035 * np.clip(fine, -2, 2)
+    rough -= 0.13 * spot(0, -0.02, 0.17, 0.034) + 0.09 * spot(0, 0.045, 0.5, 0.02) + 0.05 * spot(0, -0.092, 0.25, 0.01)
+    lips = np.clip((lab[..., 1] - was[1] - 7) / 8, 0, 1) * head * (np.abs(turn) < 0.6) * (high < eye - 0.045) * (high > eye - 0.1)
+    rough = rough * (1 - 0.32 * lips) * (1 - scalp) + 0.8 * scalp
+    life = np.stack([shade, np.clip(rough, 0.2, 1), np.zeros_like(shade)], 2)
+    Image.fromarray((life * 255 + 0.5).astype(np.uint8)).resize((512, 512), Image.BOX).save(folder / f"{name}.skin_life.png")
+    cloth = folder / f"{name}.cloth_ao.png"
+    if cloth.is_file():
+        s = np.asarray(Image.open(cloth).convert("L").resize((512, 512)), np.float32) / 255
+        lum = np.asarray(Image.open(folder / f"{name}.cloth_c.png").convert("L").resize((512, 512), Image.BOX), np.float32) / 255
+        r = np.clip(0.86 - 0.1 * (lum - soft(lum, 6)) * 4, 0.6, 0.95)
+        Image.fromarray((np.stack([s, r, np.zeros_like(s)], 2) * 255 + 0.5).astype(np.uint8)).save(folder / f"{name}.cloth_life.png")
+    # Eyes: whites are never white; a little warm, a little grey.
+    e = folder / f"{name}.eyes_c.png"
+    if e.is_file():
+        q = to_lab(np.asarray(Image.open(e).convert("RGB"), np.float32) / 255)
+        w = np.clip((q[..., 0] - 58) / 25, 0, 1) * np.clip(1.5 - np.hypot(q[..., 1], q[..., 2]) / 18, 0, 1)
+        q[..., 0] -= w * (q[..., 0] - 70) * 0.75
+        q[..., 2] += w * 3
+        Image.fromarray((np.clip(to_rgb(q), 0, 1) * 255 + 0.5).astype(np.uint8)).save(folder / f"{name}.eyes.png")
+    after = np.median(to_lab(np.asarray(Image.open(folder / f"{name}.skin.png"), np.float32) / 255)[plain], 0)
+    return {"was": [round(float(x), 1) for x in was], "now": [round(float(x), 1) for x in after], "asked": look["skin"]}
+
+
+if __name__ == "__main__":
+    people = {p["name"]: p["look"] for p in json.loads((Path(__file__).parent / "humans.json").read_text())}
+    for who in sys.argv[1:] or sorted(people):
+        print(who, json.dumps(lively(who, people[who])))

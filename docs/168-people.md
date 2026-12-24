@@ -18,6 +18,15 @@ into its picture. Skin and cloth nobody can see (every line out of it meets clot
 and laces are drawn into the cloth's picture. Hair is Humanoit's own game cut: a soft volume, so it is not flat,
 under a few hundred strips, with its colour painted on the scalp so no gap shows skin.
 
+**Skin.** `skin_life.py` gives each person a believable tone. The recipes ran from paper white to nearly black; each
+person keeps their place from light to dark, on a scale from a warm fair tan (lightness 71 of 100) to a deep brown
+(34). Cheeks, nose and ears have blood in them, some fair people freckles, the brow and nose a little oil. Shade
+under the chin, in the collar and below the hairline is baked in. Close to, Unreal works out pores and the down on
+a face from the point's place on the body, so they cost no picture.
+
+**Small hairs.** Lashes and brow hairs stand where Humanoit's own do, with a short growth at the hairline and some
+85 strands come loose: blades of three triangles, about 1,500 in all, gone in the first coarser cut.
+
 **Movements.** The clips are turns of joints, so they are kept to the last key; the new body's joints are laid
 under them. The hips go by the length of the new legs, and each moment is raised or lowered until the lowest
 point of the body is where the old one's was: 1 to 2 cm, standing and walking.
