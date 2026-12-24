@@ -132,18 +132,23 @@ public:
     /** Escape lets the mouse go (a pointer to click with); a click in the window takes it back. */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Controls") void FreeMouse();
     UFUNCTION(BlueprintCallable, Category="Kerbside|Controls") void CaptureMouse();
-    UFUNCTION(BlueprintPure, Category="Kerbside|Controls") bool IsMouseFree() const { return bMouseFree; }
+    UFUNCTION(BlueprintPure, Category="Kerbside|Controls") bool IsMouseFree() const;
     /** ? or /: the controls card (AKerbsideHUD draws it). */
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Controls") bool bShowControls = false;
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Controls") float ControlsHintSeconds = 12.f;
     /**
-     * How the app's walker steers (page module 26, walkTurn): Up walks the way it faces; Left and
+     * W A S D go the way you look (LookWay): the walker turns to it on its feet, and through the
+     * eyes sidesteps. The arrows steer as the app's do (page module 26, walkTurn): Up walks the way it faces; Left and
      * Right turn it round a curve whose radius grows with speed (0.3 s of radius, 0.4-2 m, at
      * most 3.3 rad/s), a step turn on the spot below 1.1 m/s; Down pivots it to face back, then
      * walks on. The view swings round behind it as it walks, unless the mouse has just looked.
      * Returns the turn rate (rad/s) and the share of the pace kept on the curve.
      */
     static FVector2D WalkTurn(float SpeedMetresPerSecond);
+    /** The way asked for by W/S (``Forward``) and D/A (``Right``) for a view along ``ViewYaw`` (degrees). Pure. */
+    static float LookWay(float Forward, float Right, float ViewYaw) { return FRotator::NormalizeAxis(ViewYaw + FMath::RadiansToDegrees(FMath::Atan2(Right, Forward))); }
+    /** Turning to a way ``Delta`` degrees off at ``Speed`` (m/s): how far this ``Dt``, and the share of the pace kept. Pure. */
+    static FVector2D TurnTo(float Delta, float Speed, float Dt);
     /** The app's paces (module 22 avatarMoveSpeed): a walk is 0.75 of the sprint's 5.36 m/s. */
     static constexpr float SprintCmPerSecond = 536.f;
     static constexpr float WalkCmPerSecond = 402.f;
@@ -164,7 +169,6 @@ private:
     void SprintOn() { bSprint = true; }
     void SprintOff() { bSprint = false; }
     void JumpUp() { Jump(); }
-    void Click();
     void ToggleControls() { bShowControls = !bShowControls; ControlsHintSeconds = 0.f; }
     void ZoomIn();
     void ZoomOut();
@@ -190,7 +194,7 @@ private:
     float BaseGroundFriction = 8.f;
     float BaseBraking = 2048.f;
     float ForwardHeld = 0.f, RightHeld = 0.f;
-    bool bSprint = false, bMouseFree = false;
+    bool bSprint = false;
     /** Facing, degrees: the walker's own, not the view's. */
     float Heading = 0.f;
     /** A turn to face back still to make (degrees, signed), and whether Down is walking on after it. */
@@ -238,9 +242,33 @@ class KERBSIDEWORLD_API AKerbsideHUD : public AHUD
 {
     GENERATED_BODY()
 public:
+    static AKerbsideHUD* Of(const class APlayerController* Player);
     virtual void DrawHUD() override;
+    virtual void Tick(float DeltaSeconds) override;
+
+    /** Esc: the pointer out, and in again. A click on a button presses it; a click anywhere else goes
+     *  back to looking round with the mouse. */
+    void FreeMouse();
+    void CaptureMouse();
+    bool IsMouseFree() const { return bMouseFree; }
+    struct FButton { FBox2D At; FString Act, Id; };
+    /** Something to click, drawn this frame: AKerbsidePlay::Pressed gets ``Act`` and ``Id``. */
+    void AddButton(const FBox2D& At, const FString& Act, const FString& Id);
+    /** Whether the pointer is out and over a place. */
+    bool Over(const FBox2D& At) const;
+    /** The button on top at a place, or null. Pure. */
+    static const FButton* ButtonAt(const TArray<FButton>& Among, const FVector2D& Where);
+    /** (For a tour: a click at a share of the screen, or on the button of an id.) */
+    void ClickOn(const TArray<FString>& Where);
     /** The app's key table (src/smc/city/ACTIONS.md) as far as Unreal plays it. */
     static TArray<FString> ControlLines();
+private:
+    void ReadPointer();
+    void Click();
+    TArray<FButton> Buttons;
+    FVector2D Pointer = FVector2D(-1.0, -1.0), LastSize = FVector2D::ZeroVector;
+    double FreedAt = -100.0;
+    bool bMouseFree = false, bPointerSet = false;
 };
 
 /**

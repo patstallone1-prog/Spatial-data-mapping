@@ -9,6 +9,7 @@
 //
 //   you      {hold, pose, hidden, inside, place: {n, x, y|null, z, yaw, jump}} -- where you are put and
 //            what you are doing while someone else has hold of you; ``n`` counts the placings
+//   phone    what is on its screen (phone.mjs phoneOf), or null while it is put away
 //   health   0-100;  notes [{n, text}];  line {name, text, me};  hints [{id, word}];  caption (court)
 //   moment   {n, kind: "fatal"|"arrested"|"card", title, lines, choices} -- a card over everything
 //   boxes    doors, the stretcher, light bars (boxes.mjs);  court {x, y, z} -- the building, when in it
@@ -16,7 +17,7 @@
 //   say      [{n, key, voice, line, x, z, gain}] -- recorded lines (GET /voice?n=)
 //
 // And what the player does comes in by ``act``: pick (a hint or a card's choice), punch, a car taken
-// or left, a door used, a bus or taxi ridden.
+// or left, a door used, a bus or taxi ridden, the phone taken out and pressed (phone.mjs), someone clicked on.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,7 +35,7 @@ import { createTalkBar } from "../../docs/city/talk-bar.mjs";
 import { onTheirWay } from "../../docs/city/npc-favours.mjs";
 import { temperamentOf } from "../../docs/city/temperament.mjs";
 import { THREE, boxesOf } from "./boxes.mjs";
-import { nextPage, phoneOf } from "./phone.mjs";
+import { phoneOf, press, routesTo } from "./phone.mjs";
 
 const HERE = fileURLToPath(new URL("../../docs/city/", import.meta.url));
 const MPH = 2.23694, round = (v, k = 100) => Math.round(v * k) / k + 0;
@@ -42,7 +43,7 @@ const MPH = 2.23694, round = (v, k = 100) => Math.round(v * k) / k + 0;
 //: many people and cars a step of the law looks at; how near someone must be to be punched (m).
 export const KEEP_MS = 1500, NOTE_MS = 9000, PUNCH_M = 1.35;
 //: The volume, of ten notches (sound-levels.mjs).
-const VOLUME = 8;
+const VOLUME = 8, VOLUME_MOST = 10;
 //: Off this far below the street the courthouse stands, out of sight of it (m).
 export const COURT_DOWN_M = 70;
 //: Someone knocked down lies this long before they get up when nobody has come for them (ms).
@@ -70,7 +71,7 @@ export class LivePlay {
   //: ({ok, error, ...}); ``self()``: the player's own record (null: no economy); ``home()``: where you
   //: are let out; ``cases()``: your hearings open now [{id, name}].
   constructor({ R, live, send, self = () => null, home = () => null, cases = () => [], world = () => null, shops = () => [], random = Math.random, now = () => Date.now(), read = (f) => readFileSync(resolve(HERE, f), "utf8"), log = () => {} }) {
-    Object.assign(this, { R, live, self, home, cases, world, shops, page: null, phone: null, random, now, log, read });
+    Object.assign(this, { R, live, self, home, cases, world, shops, screen: null, phone: null, volume: VOLUME, random, now, log, read });
     this.group = new THREE.Group(); this.t0 = performance.now();
     this.car = { active: false, x: 0, z: 0, yaw: 0, speed: 0, plate: null, model: "sedan", vehicle: null };
     this.at = { x: live.player.x, z: live.player.z, y: live.player.y ?? 0, yaw: live.player.yaw };
@@ -238,10 +239,32 @@ export class LivePlay {
       case "ride": return this.ride(body);
       case "hear": { const at = Number.isFinite(body.x) ? { x: body.x, z: body.z } : null; return { ok: this.sounds.hear(String(body.kind), at) }; }
       case "self": this.sex = body.sex === "female" ? "female" : "male"; return { ok: true };
-      case "phone": this.page = body.page === null ? null : nextPage(this.page); this.phoneAt = -Infinity; this.readPhone(); return { ok: true, page: this.page };
+      // The phone, taken out to its home screen or put away; and what is pressed on it.
+      case "phone": this.screen = (body.open ?? !this.screen) ? { app: "home", zoom: this.screen?.zoom, to: this.screen?.to ?? this.goal ?? null } : null; this.phoneAt = -Infinity; this.readPhone(); return { ok: true, page: this.screen?.app || null };
+      case "press": return this.press(String(body.id));
+      case "talk": return this.speakTo(String(body.id));
       case "room": this.room = typeof body.room === "string" && body.room ? body.room : null; return { ok: true };
       default: return { ok: false, error: "no such act" };
     }
+  }
+  //: Clicked on, in the street: they speak now, if they are near enough to hear you.
+  speakTo(id) {
+    const e = this.people.find((q) => q.id === id);
+    if (!e || e.down || e.extra || !e.person) return { ok: false, error: "nobody there to talk to" };
+    if (Math.hypot(e.x - this.at.x, e.z - this.at.z) > 4.4) { this.notify("Go a little nearer to talk."); return { ok: false, error: "too far" }; }
+    return { ok: Boolean(this.bar.start(e)) };
+  }
+  async press(id) {
+    if (!this.screen) return { ok: false, error: "the phone is away" };
+    if (/^(text|choice)[|]/.test(id)) return this.pick(id);
+    const did = press(this.screen, id, this.phoneWorld());
+    if (!did) return { ok: false, error: "nothing there" };
+    this.screen = did.s; this.goal = did.s ? did.s.to || null : this.goal; this.phoneAt = -Infinity;
+    if (did.volume) this.volume = Math.min(VOLUME_MOST, Math.max(0, this.volume + did.volume));
+    let out = { ok: true };
+    if (did.send) { out = await this.send(...did.send); this.notify(out.ok ? did.said : out.error); if (this.fresh) await this.fresh(); }
+    this.phoneAt = -Infinity; this.readPhone();
+    return out;
   }
   async pick(id) {
     const m = this.moment;
@@ -468,7 +491,7 @@ export class LivePlay {
     for (const b of this.live.buses) state.vehicles.push({ id: b.id, x: b.x, z: b.z, speed: b.dwelling ? 0 : b.speed || 0, model: "bus", siren: false, parked: false, blocked: 0 });
     const { steady, once } = this.sounds.step(state), all = [...steady, ...once];
     // (No volume of its own: each at the gain ten notches give it, and Unreal turns it down.)
-    const loud = choose(all, { you: at, volume: VOLUME, playing: this.playing });
+    const loud = choose(all, { you: at, volume: this.volume, playing: this.playing });
     const say = (s) => { const L = loud.get(s.key), file = L && this.fileOf(s); return file ? { key: s.key, file, loop: Boolean(this.clips[s.sound]?.loop), gain: round(L.gain, 1000), rate: round(s.rate || 1, 1000), hz: L.hz, ...(Number.isFinite(s.x) ? { x: round(s.x), z: round(s.z) } : {}) } : null; };
     this.playing = new Set(steady.filter((s) => loud.has(s.key)).map((s) => s.key));
     const now = this.now();
@@ -483,25 +506,33 @@ export class LivePlay {
 
   // ---- what Unreal is sent -------------------------------------------------------------------------
   //: The phone's page as it stands, read twice a second while it is out (a thread shown is a thread read).
+  phoneWorld() {
+    const world = this.world(), player = this.self(), at = this.focus(), now = world?.now ?? this.now(), minute = Math.floor((this.hour ?? 12) * 60) % 1440;
+    const o = { R: this.R, world, player, streets: this.live.streets, lines: this.live.lines, at, home: this.home(), address: this.home()?.address || null, now, volume: this.volume,
+      shops: this.screen?.app === "maps" ? this.shops(at) : [], clock: { time: `${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, "0")}`, date: new Date(now).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/Los_Angeles" }) } };
+    o.status = () => { try { return world.cmd_status.call(world, player.id); } catch { return {}; } };
+    // (The way there, worked out again only once you have gone a little.)
+    o.routes = (to) => { const W = this.ways; if (!W || W.id !== to.id || Math.hypot(W.x - at.x, W.z - at.z) > 25) this.ways = { id: to.id, x: at.x, z: at.z, list: routesTo(o, to) }; return this.ways.list; };
+    return o;
+  }
   readPhone() {
-    if (!this.page) { this.phone = null; return; }
+    if (!this.screen) { this.phone = null; return; }
     if (this.now() - (this.phoneAt ?? -Infinity) < 500) return;
     this.phoneAt = this.now();
-    const world = this.world(), player = this.self(), at = this.focus();
-    this.phone = phoneOf(this.page, { R: this.R, world, player, streets: this.live.streets, at, home: this.home(), shops: this.page === "map" ? this.shops(at) : [], now: world?.now ?? this.now() });
+    this.phone = phoneOf(this.screen, this.phoneWorld());
     if (this.phone.thread && this.phone.thread !== this.readThread) { this.readThread = this.phone.thread; this.send("read_thread", { thread: this.phone.thread }); }
   }
   snapshot() {
     this.readPhone();
     const now = this.now(), m = this.moment, court = this.courtroom.active;
     if (m?.until && now > m.until && m.kind !== "card" && !m.choices.length) this.moment = null;
-    const S = this.summons, hints = m ? m.choices.map(({ id, word }) => ({ id, word })) : court ? [{ id: "next", word: "Next" }] : this.phone?.hints.length ? this.phone.hints : this.talk.hints.length ? this.talk.hints : S ? [{ id: `court:${S.id}`, word: "Court" }, { id: "later", word: "Later" }] : [];
+    const S = this.summons, hints = m ? m.choices.map(({ id, word }) => ({ id, word })) : court ? [{ id: "next", word: "Next" }] : this.phone?.chat && this.phone.buttons.length ? this.phone.buttons : this.talk.hints.length ? this.talk.hints : S ? [{ id: `court:${S.id}`, word: "Court" }, { id: "later", word: "Later" }] : [];
     const line = this.talk.line ? { name: this.talk.line.name || "", text: this.talk.line.text, me: Boolean(this.talk.line.me) } : this.talk.ringing ? { name: "Phone", text: this.talk.ringing, me: false } : S && !hints.some((h) => h.id === "answer") && !this.talk.hints.length ? { name: "Summons", text: `${S.name}. Your hearing is open now.`, me: false } : null;
     return { you: { hold: this.hold, pose: this.pose, hidden: this.hidden, inside: court ? "court" : null, out: this.car.out && now - this.car.out < 1500 ? this.car.out : 0, place: this.place && (this.hold || now - this.trust < 6000) ? { ...this.place, x: round(this.place.x), z: round(this.place.z), yaw: round(this.place.yaw, 1000) } : null },
-      phone: this.phone && !m ? { page: this.phone.page, title: this.phone.title, rows: this.phone.rows, map: this.phone.map } : null,
+      phone: this.phone && !m ? this.phone : null,
       health: this.self()?.vitals ? Math.round(this.self().vitals.health) : null, notes: this.notes.filter((q) => now - q.t < NOTE_MS).map(({ n, text }) => ({ n, text })), line, hints,
       caption: this.caption ? { ...this.caption, ...(this.exhibit ? { exhibit: this.exhibit.title } : {}) } : null, moment: m ? { n: m.n, kind: m.kind, title: m.title, lines: m.lines } : null,
-      boxes: this.boxes || [], court: this.court, sounds: this.heard, say: this.says.filter((s) => now - s.t < KEEP_MS).map((s) => ({ n: s.n, key: s.key, pack: s.pack, offset: s.offset, length: s.length, x: round(s.x), z: round(s.z), gain: round(gainOf(notchesOf(levelAt(s.db, Math.hypot(s.x - this.at.x, s.z - this.at.z)), VOLUME)), 1000), stop: Boolean(s.stop) })) };
+      boxes: this.boxes || [], court: this.court, sounds: this.heard, say: this.says.filter((s) => now - s.t < KEEP_MS).map((s) => ({ n: s.n, key: s.key, pack: s.pack, offset: s.offset, length: s.length, x: round(s.x), z: round(s.z), gain: round(gainOf(notchesOf(levelAt(s.db, Math.hypot(s.x - this.at.x, s.z - this.at.z)), this.volume)), 1000), stop: Boolean(s.stop) })) };
   }
 }
 //: Whether two cars' bodies meet (each a box {x, z, yaw}, its length and width): by the axes of both.

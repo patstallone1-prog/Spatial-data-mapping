@@ -151,6 +151,15 @@ bool AKerbsideLiveCity::WhereIs(const FString& Id, FVector& At, FRotator& Facing
     return true;
 }
 
+TArray<TPair<FString, FVector>> AKerbsideLiveCity::PeopleNear(const FVector& From, float WithinCm) const
+{
+    TArray<TPair<FString, FVector>> Out;
+    for (const TPair<FString, FAgent>& P : People)
+        if (P.Value.bDrawn && FVector::DistSquared2D(P.Value.Drawn.At, From) < WithinCm * WithinCm)
+            Out.Emplace(P.Key, FVector(P.Value.Drawn.At.X, P.Value.Drawn.At.Y, P.Value.bGround ? P.Value.GroundZ : From.Z - 87.5));
+    return Out;
+}
+
 bool AKerbsideLiveCity::NearestVehicle(const FVector& From, float WithinCm, FTaken& Out) const
 {
     const FString* Best = nullptr;
