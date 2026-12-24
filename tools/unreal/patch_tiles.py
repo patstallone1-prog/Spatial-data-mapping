@@ -66,7 +66,11 @@ def cut(export: Path, out: Path, name: str, surfaces: str, keys: list[str]) -> d
         if tile.get("grass"):
             (out / tile["grass"]["file"]).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(export / tile["grass"]["file"], out / tile["grass"]["file"])
-        tiles.append({**tile, "surfaces": held, "triangles": sum(held.values()), "bytes": len(glb), "sha256": hashlib.sha256(glb).hexdigest(),
+        edges = export / "edges" / f"tile_{tile['ix']}_{tile['iz']}.glb"    # (its corners' wear, where the walls now are)
+        if edges.exists():
+            (out / "edges").mkdir(parents=True, exist_ok=True)
+            shutil.copy2(edges, out / "edges" / edges.name)
+        tiles.append({**tile, "edges": edges.exists(), "surfaces": held, "triangles": sum(held.values()), "bytes": len(glb), "sha256": hashlib.sha256(glb).hexdigest(),
                       "extras": None, "lines": None, "rooms": None, "doors": None, "patch": name, "patch_surfaces": surfaces})
     if len(tiles) != len(keys):
         raise ValueError(f"{len(tiles)} of {len(keys)} tiles are in {export}")
@@ -83,6 +87,8 @@ def is_old(label: str, tile: dict) -> bool:
     """Whether an actor of the map is one the patch stands in for, by its label ("Kerbside -5,-5 — hero_stucco_...")."""
     if label == f"Kerbside grass {tile['ix']},{tile['iz']}":
         return bool(tile.get("grass"))
+    if label.startswith(f"Kerbside edge wear {tile['ix']},{tile['iz']} - "):
+        return bool(tile.get("edges"))
     head = f"Kerbside {tile['ix']},{tile['iz']} — "
     if not label.startswith(head):
         return False

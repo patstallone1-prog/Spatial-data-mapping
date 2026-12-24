@@ -651,6 +651,10 @@ def main() -> None:
             "sections": {"ground_rvt": ground.report(), "surfaces": dresser.report(), "night_lighting": lighting.report(), "vegetation": vegetation.report(),
                          "interiors": interiors.report(), "doors": doors.report(), "pictures": pictures, "street_lines": street_lines}}
     if phase in ("start", "tiles"):
+        name_of_patch = next((tile["patch"] for tile in tiles if tile.get("patch")), None)
+        if name_of_patch:
+            import edge_wear_setup
+            unreal.log_warning(f"KERBSIDE PATCH corners {edge_wear_setup.lay(path.parent, base, yaw, actors, name_of_patch)}")
         streaming.finish(actors)
         if not levels.save_current_level():
             raise RuntimeError(f"Saving {LEVEL} failed")

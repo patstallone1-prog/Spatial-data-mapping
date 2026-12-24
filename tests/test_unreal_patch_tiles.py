@@ -31,11 +31,14 @@ def test_only_what_changed_is_cut_out(tmp_path):
     (new / "grass").mkdir()
     (new / "tiles/a.glb").write_bytes(glb(["hero:stone", "house_shell", "yard", "hero:glass"]))
     (new / "grass/a.sods").write_bytes(b"sods")
+    (new / "edges").mkdir()
+    (new / "edges/tile_-5_-5.glb").write_bytes(b"wear")
     tile = {"file": "tiles/a.glb", "ix": -5, "iz": -5, "surfaces": {}, "rooms": {"file": "x"}, "doors": {"file": "y"}, "grass": {"file": "grass/a.sods", "count": 1}}
     (new / "manifest.json").write_text(json.dumps({"schema_version": 2, "renderer_sha256": "f", "tiles": [tile, {**tile, "ix": 0}]}))
     assert patch_tiles.cut(new, out, "heroes2", "^(hero:|yard$)", ["-5:-5"]) == {"-5:-5": {"hero:stone": 2, "yard": 2, "hero:glass": 2}}
     (got,) = json.loads((out / "manifest.json").read_text())["tiles"]
     assert got["rooms"] is None and got["doors"] is None and got["triangles"] == 6 and (out / "grass/a.sods").read_bytes() == b"sods"
+    assert got["edges"] and (out / "edges/tile_-5_-5.glb").read_bytes() == b"wear", "the corners' wear moves with the walls"
     data = (out / "tiles/a.glb").read_bytes()
     assert len(data) == got["bytes"] == struct.unpack_from("<I", data, 8)[0] and data.endswith(b"12345678")
     j = json.loads(data[20:20 + struct.unpack_from("<I", data, 12)[0]])
@@ -50,6 +53,8 @@ def test_only_the_old_ones_are_taken_up():
     for label in ("Kerbside -4,-5 — hero_stucco", "Kerbside -5,-5 — house_shell", "Kerbside -5,-5 — yard_wall_fence", "Kerbside lamps -5,-5", "Kerbside trees -5,-5"):
         assert not patch_tiles.is_old(label, tile), label
     assert re.compile(tile["patch_surfaces"]).search("yard")
+    wear = "Kerbside edge wear -5,-5 - edge_wear_12"
+    assert patch_tiles.is_old(wear, {**tile, "edges": True}) and not patch_tiles.is_old(wear, tile) and not patch_tiles.is_old(wear, {**tile, "ix": -4, "edges": True})
 
 
 def test_the_old_ones_files_go_and_nothing_else_does(tmp_path):

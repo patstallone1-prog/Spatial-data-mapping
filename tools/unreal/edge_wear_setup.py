@@ -126,10 +126,11 @@ def as_drawn(mesh) -> None:
         raise RuntimeError(f"Kerbside edge wear: {mesh.get_name()} could not be set up")
 
 
-def lay(export: Path, base: str, yaw: float, actors=None) -> dict:
-    """Every tile's strips in the open map, the ones there before taken up first."""
+def lay(export: Path, base: str, yaw: float, actors=None, patch: str | None = None) -> dict:
+    """Every tile's strips in the open map, the ones there before taken up first (``patch``: those of a few tiles
+    made over, whose old ones patch_tiles has taken up; beside the old folders, never in them)."""
     actors = actors or unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-    for actor in actors.get_all_level_actors():
+    for actor in () if patch else actors.get_all_level_actors():
         if str(actor.get_actor_label()).startswith(LABEL):
             actors.destroy_actor(actor)
     found = files(export)
@@ -138,7 +139,7 @@ def lay(export: Path, base: str, yaw: float, actors=None) -> dict:
     material, meshes, triangles = ensure_material(), 0, 0
     for path in found:
         ix, iz = tile_of(path)
-        folder = f"{base}/tile_{ix}_{iz}_edges"
+        folder = f"{base}/tile_{ix}_{iz}_edges{f"_{patch}" if patch else ""}"
         lib = unreal.EditorAssetLibrary
         if lib.does_directory_exist(folder):
             lib.delete_directory(folder)
