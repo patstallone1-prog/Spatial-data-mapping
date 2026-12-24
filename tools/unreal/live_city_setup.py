@@ -406,7 +406,7 @@ UNPACKED = ROOT / "build/unreal-models"
 
 
 #: What an unpacked copy is made by: one older than any of these is of an earlier making.
-UNPACKED_BY = ("unpack_models.mjs", "car_wheels.mjs", "car_lenses.mjs", "car_wells.mjs")
+UNPACKED_BY = ("unpack_models.mjs", "car_wheels.mjs", "car_lenses.mjs", "car_wells.mjs", "car_lamps.mjs")
 
 
 def unpacked(source: Path) -> Path:
@@ -444,7 +444,7 @@ def import_model(entry: dict, parts: dict, paint) -> list[str]:
             name, kind = str(slot.material_slot_name).split("|")[0].lower(), part_kind(str(slot.material_slot_name))
             if entry["vertex_colour"] and entry["paint_slot"] and name.startswith(entry["paint_slot"].lower()):
                 asset.set_material(i, paint)
-            elif entry["vertex_colour"] or kind == "glass":   # (a pictured model keeps its pictures)
+            elif entry["vertex_colour"] or kind in ("glass", "lamp"):   # (a pictured model keeps its pictures)
                 asset.set_material(i, parts[kind])
         # (The whole mesh as its fallback too: Unreal's own cut the wheels to a dozen sides, and that
         # is what a machine without Nanite, and every shadow and reflection, is drawn from.)
