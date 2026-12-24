@@ -19,31 +19,45 @@ def inches(m: float | None) -> str:
     return "not known" if m is None else f"{m / 0.0254:.0f} in"
 
 
+#: The Marina tiles the Unreal city is built of, in the page's metres (x east, z south).
+MARINA = (-2250, -1250, -1000, -250)
+
+
 def blocks(data: dict) -> list[dict]:
     """The block sides with a tree against a width rule, the tightest first."""
     out = []
     for b in data["blocks"]:
-        tight = sorted((t for t in b["trees"] if t["path_m"] is not None and t["path_m"] < SF_M - 1e-6), key=lambda t: t["path_m"])
+        tight = sorted((t for t in b["trees"] if t["path_m"] is not None and 0 < t["path_m"] < SF_M - 1e-6), key=lambda t: t["path_m"])
         if tight:
-            out.append({**b, "tight": tight, "least": tight[0]["path_m"], "ada": sum(t["path_m"] < ADA_M - 1e-6 for t in tight)})
+            t = tight[0]
+            here = MARINA[0] <= t["x"] < MARINA[1] and MARINA[2] <= t["z"] < MARINA[3]
+            out.append({**b, "tight": tight, "least": t["path_m"], "marina": here, "ada": sum(q["path_m"] < ADA_M - 1e-6 for q in tight)})
     return sorted(out, key=lambda b: b["least"])
+
+
+def table(found: list[dict]) -> list[str]:
+    lines = ["| Street | Tightest | Trees under 48 in | Under 36 in | Where the tightest stands | City tree number |", "|---|---|---|---|---|---|"]
+    for b in found:
+        t = b["tight"][0]
+        street = "an unnamed lane" if str(b["street"]).isdigit() else b["street"]
+        lines.append(f"| {street} | {inches(t['path_m'])} | {len(b['tight'])} of {len(b['trees'])} | {b['ada'] or 'none'} | {t['at'][1]:.5f}, {t['at'][0]:.5f} | {t['id'] or 'none'} |")
+    return lines
 
 
 def report(data: dict) -> str:
     found, trees = blocks(data), [t for b in data["blocks"] for t in b["trees"]]
-    known = [t for t in trees if t["path_m"] is not None]
-    lines = [
+    past = sum(t["path_m"] is not None and t["path_m"] <= 0 for t in trees)
+    known = sum(t["path_m"] is not None for t in trees) - past
+    marina, rest = [b for b in found if b["marina"]], [b for b in found if not b["marina"]]
+    say = lambda list_: f"**{len(list_)} block sides**, {sum(len(b['tight']) for b in list_)} trees under 48 inches, {sum(b['ada'] for b in list_)} of them under 36"
+    return "\n".join([
         "# 170a: block sides where a street tree leaves too little sidewalk", "",
         "Made by `tools/dev/tree_lines_report.py` from the sidewalks as this city draws them, not from a survey: a",
         "row here means \"look at this block\", not \"this block breaks the law\". The rules are in docs/170.", "",
-        f"- {len(data['blocks'])} block sides, {len(trees)} trees by a kerb; the clear path could be measured at {len(known)}.",
-        f"- **{len(found)} block sides** have a tree leaving less than San Francisco's 48 inches ({sum(len(b['tight']) for b in found)} trees).",
-        f"- **{sum(b['ada'] > 0 for b in found)} of them** have one leaving less than the ADA's 36 inches ({sum(b['ada'] for b in found)} trees).", "",
-        "| Street | Tightest | Trees under 48 in | Under 36 in | Where the tightest stands | City tree number |", "|---|---|---|---|---|---|"]
-    for b in found:
-        t = b["tight"][0]
-        lines.append(f"| {b['street']} | {inches(t['path_m'])} | {len(b['tight'])} of {len(b['trees'])} | {b['ada'] or 'none'} | {t['at'][1]:.5f}, {t['at'][0]:.5f} | {t['id'] or 'none'} |")
-    return "\n".join(lines) + "\n"
+        f"- {len(data['blocks'])} block sides, {len(trees)} trees by a kerb; the clear path could be measured at {known}.",
+        f"- {past} more stand past the edge of the sidewalk drawn here, so they say nothing of its width; they are not listed.",
+        f"- In the Marina: {say(marina)}.", f"- Elsewhere: {say(rest)}.", "",
+        "## The Marina", "", *table(marina), "", "## Elsewhere in the city", "", *table(rest)]) + "\n"
 
 
 if __name__ == "__main__":

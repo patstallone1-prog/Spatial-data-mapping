@@ -53,3 +53,10 @@ where a pole now stands in its spot.
 
 The clear width is measured from the opening's back edge to where the walk stops, on the walk as it is
 drawn here. It is not a survey: a flag means "look at this block", not "this block breaks the law".
+The list, block by block, is docs/170a.
+
+Head room is another matter. The tree models carry leaves down to a fifth of their height, so most street
+trees hung over the walk below 80 inches. That was the models', not the city's: the city prunes them up.
+The Unreal export lifts each such crown over the walk, the trunk drawn longer and the crown drawn in, the
+tree as tall as it was measured (`tools/unreal/tree_crowns.mjs`). Saplings under 3.4 m are left. The page
+still draws them as they were.
