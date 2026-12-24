@@ -10,7 +10,7 @@ page's own code, so it is not written twice: the live sidecar runs it, and Unrea
 | Ambulance, paramedics, stretcher, tow truck | `crash-scene.mjs` | the same, and `play.boxes` for doors, stretcher and light bars |
 | A hearing: summons, courtroom, jury, verdict | `court-session.mjs`, `courthouse.mjs` | `/Game/KerbsideRuntime/Court`, stood where the sidecar says |
 | Talking by picked words, phone calls, chatter | `talk-bar.mjs`, `npc-script.json` | `AKerbsidePlay` draws the line and the words; keys 1 to 6 pick one |
-| The phone: map, messages, what there is to do | `server/live/phone.mjs` over the page's streets, threads and tasks | `AKerbsidePlay::DrawPhone`; `T` turns the page, 1 to 6 answer a message |
+| The phone: Messages, Maps, Shop, Finances, Assets, Settings | `server/live/phone.mjs` over the page's streets, threads, shops and books | `AKerbsidePlay::DrawPhone`; `T` takes it out and puts it away, its buttons are clicked |
 | Voices | packs in the store | `GET /voice?n=` gives a line's samples; the jaw follows `mouth` |
 | Sound | `soundscape.mjs`, `sound-levels.mjs` | sound waves imported from the same masters, same gains and fades |
 | Punching, taking a parked car, buses | `hits`, `strike_vehicle`, `board` | `X`, `Enter`, `AKerbsideCar` |
@@ -24,6 +24,19 @@ does goes to `POST /command` as `{"act": …}`: `pick`, `punch`, `car`, `out`, `
 `room`, `phone`. Being held is a pose and a place: while `play.you.hold` is set, Unreal's controls are off
 and the walker stands where the sidecar puts it. `place.n` counts the placings, so one missed answer
 does not move you twice.
+
+## The mouse, and walking
+
+The mouse looks about. **Escape** frees it: a pointer shows, and what can be clicked is a button (`AKerbsideHUD`,
+`KerbsidePhone.cpp`): the phone, the words you can answer with, and anyone within four and a half metres, who
+shows "Talk". A click on anything that is not a button, or Escape again, goes back to looking about and puts the
+phone away. `T` opens the phone and frees the mouse with it. Until 24 December any click took the mouse back, so
+nothing could be pressed.
+
+`W` `A` `S` `D` walk the way you are looking (`LookWay`, `TurnTo`): before, `W` went where the body faced and
+`A` and `D` turned it on the spot. The arrow keys still steer as the app's do.
+
+`Kerbside.Phone` and `Kerbside.Click` in the console do the same for a picture tour.
 
 ## Imported once
 
