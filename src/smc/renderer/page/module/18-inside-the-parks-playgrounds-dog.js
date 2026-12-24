@@ -2662,12 +2662,14 @@ function cutLooseGround(roots) {
     if (!g.boundingBox) g.computeBoundingBox();
     const box = g.boundingBox, near = places.filter((p) => p.x0 < box.max.x && p.x0 + p.W * c > box.min.x && p.z0 < box.max.z && p.z0 + p.H * c > box.min.z);
     if (!near.length) return;
-    const n = index ? index.length : pos.count, gone = [];
+    const n = index ? index.length : pos.count, gone = [], pad = m.userData.surface === "tactile_warning";
     for (let t = 0; t + 2 < n; t += 3) {
       const [ax, az, bx, bz, cx, cz] = [0, 1, 2].flatMap((k) => { const v = index ? index[t + k] : t + k; return [pos.getX(v), pos.getZ(v)]; });
       const x0 = Math.min(ax, bx, cx), x1 = Math.max(ax, bx, cx), z0 = Math.min(az, bz, cz), z1 = Math.max(az, bz, cz);
       const p = near.find((q) => q.x0 < x1 && q.x0 + q.W * c > x0 && q.z0 < z1 && q.z0 + q.H * c > z0);
       if (!p) continue;
+      // (A landing's pad on the island itself is its own.)
+      if (pad && kbNearestIsland((ax + bx + cx) / 3, (az + bz + cz) / 3, 0.02)) continue;
       let k = 0;
       for (const [u, w] of TRI_SAMPLES) if (on(p, ax + (bx - ax) * u + (cx - ax) * w, az + (bz - az) * u + (cz - az) * w)) k += 1;
       if (k * 2 > TRI_SAMPLES.length) gone.push(t);

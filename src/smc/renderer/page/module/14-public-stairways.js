@@ -1362,7 +1362,7 @@ function crossingOverDividers(points) {
 //: one mapped aslant to an island's corner then passes beside the island: its bars and its pads
 //: ended in the road, metres off (Fillmore and Cervantes, 2026-12-24). Where the map's own end is on
 //: an island, the crossing goes to where the map's line meets that island's kerb.
-const CROSSING_TO_ISLAND_M = 6.0, CROSSING_INTO_ISLAND_M = 3.0;
+const CROSSING_TO_ISLAND_M = 6.0, CROSSING_INTO_ISLAND_M = 3.0, CROSSING_SMALL_ISLAND_M = 20;
 function crossingReachesIslands(points, id = null, mapped = null) {
   if (!points || points.length < 2 || typeof surveyedIslandAt !== "function") return points;
   const out = points.slice();
@@ -1415,9 +1415,9 @@ function mappedIslandLanding(mapped, x, z, ox, oz) {
   const end = line[line.length - 1];
   if (!surveyedIslandAt(end[0], end[1])) {
     // (The island as fitted can stop a step short of the kerb the map's node is on: then the nearest
-    // place on its kerb.)
-    const near = typeof kbNearestIsland === "function" ? kbNearestIsland(end[0], end[1], 2) : null, ring = near?.s?.ring;
-    if (!ring) return null;
+    // place on its kerb. Not a long median: a crosswalk passes in front of its nose.)
+    const near = typeof kbNearestIsland === "function" ? kbNearestIsland(end[0], end[1], 2) : null, s = near?.s, ring = s?.ring;
+    if (!ring || Math.hypot(s.x1 - s.x0, s.z1 - s.z0) > CROSSING_SMALL_ISLAND_M) return null;
     let best = null;
     for (let i = 0; i < ring.length; i += 1) {
       const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length], ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((end[0] - ax) * ex + (end[1] - az) * ez) / (ex * ex + ez * ez || 1)));

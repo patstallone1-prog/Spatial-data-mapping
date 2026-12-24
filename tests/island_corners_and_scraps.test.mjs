@@ -28,8 +28,10 @@ test("ground shut in by roadway is found; a block's own walk, a yard by a house 
 });
 
 // The island is the square 0..4 by 0..4; lon/lat stand for page metres.
-const landing = new Function("xy", "surveyedIslandAt", `const CROSSING_TO_ISLAND_M = 6.0;\n${take(M14, "function mappedIslandLanding(")}\nreturn mappedIslandLanding;`)(
-  (lon, lat) => [lon, -lat], (x, z) => x >= 0 && x <= 4 && z >= 0 && z <= 4);
+const square = { ring: [[0, 0], [4, 0], [4, 4], [0, 4]], x0: 0, x1: 4, z0: 0, z1: 4 }, median = { ring: [[-40, 20], [40, 20], [40, 22], [-40, 22]], x0: -40, x1: 40, z0: 20, z1: 22 };
+const nearest = (x, z, reach) => { const s = z > 12 ? median : square, d = Math.hypot(Math.max(s.x0 - x, 0, x - s.x1), Math.max(s.z0 - z, 0, z - s.z1)); return d <= reach ? { s, d } : null; };
+const landing = new Function("xy", "surveyedIslandAt", "kbNearestIsland", `const CROSSING_TO_ISLAND_M = 6.0, CROSSING_SMALL_ISLAND_M = 20;\n${take(M14, "function mappedIslandLanding(")}\nreturn mappedIslandLanding;`)(
+  (lon, lat) => [lon, -lat], (x, z) => x >= 0 && x <= 4 && z >= 0 && z <= 4, nearest);
 
 test("a crossing the map ends on an island goes to where its line meets the kerb", () => {
   // Mapped aslant from (12, 10) onto the island at (2, 2); drawn square to the road, it passed the corner at (6, 5).
@@ -37,6 +39,11 @@ test("a crossing the map ends on an island goes to where its line meets the kerb
   assert.ok(to && Math.abs(to[0] - 4) < 0.1 && Math.abs(to[1] - 3.6) < 0.1, `${to}`);
   // The same way about when the map draws it from the island.
   assert.deepEqual(landing([[2, 2], [12, 10]], 6, 5, 12, 5).map((v) => Math.round(v * 10)), to.map((v) => Math.round(v * 10)));
+});
+
+test("an end mapped a step short of a small island lands on its kerb; one beside a long median's is left", () => {
+  assert.deepEqual(landing([[12, 5], [5.5, 3]], 6, 5, 12, 5), [4, 3]);
+  assert.equal(landing([[45, 30], [30, 23]], 30, 24, 45, 30), null);
 });
 
 test("one that ends on no island, or whose kerb is too far, is left where it was", () => {
