@@ -1067,15 +1067,17 @@ function lineUpKerbTrees(trees, api, { walkable, poleNear, squares, skip }) {
 //: walking beside it has over them.
 function noteTreeHeadRoom(proto, trees, scales) {
   const rowOf = noteTreeHeadRoom.rows ||= new Map(treeLines.flatMap((b) => b.trees.map((t) => [t.tree, t])));
-  if (!trees.some((t) => rowOf.has(t))) return;
-  let low = Infinity;
+  if (!trees.some((t) => rowOf.has(t))) return null;
+  let low = Infinity, top = 0;
   for (const part of proto.children) {
     if (!(part.material?.alphaTest > 0) && !/leaf|foliage|crown/i.test(part.name || part.userData?.part || "")) continue;
-    const p = part.geometry.getAttribute("position");
-    for (let i = 0; i < p.count; i += 1) if (p.getY(i) > 0.05 && Math.hypot(p.getX(i), p.getZ(i)) > 0.3) low = Math.min(low, p.getY(i));
+    const p = part.geometry.getAttribute("position"), at = part.position.y;
+    for (let i = 0; i < p.count; i += 1) { const y = p.getY(i) + at; top = Math.max(top, y); if (y > 0.05 && Math.hypot(p.getX(i), p.getZ(i)) > 0.3) low = Math.min(low, y); }
   }
-  if (low === Infinity) return;
+  if (low === Infinity) return null;
   trees.forEach((tree, i) => { const row = rowOf.get(tree); if (row) row.head_m = low * scales[i][1]; });
+  // (What the Unreal export lifts a crown over the walk by: tools/unreal/tree_crowns.mjs.)
+  return { low, top, over: (tree) => rowOf.has(tree) };
 }
 //: Every block side's row, and what each tree leaves of its walk against the ADA's 36 in, the
 //: city's 48 in and the 80 in of head room (``head_m``: the lowest leaves over the path, as drawn).
@@ -1729,7 +1731,7 @@ const groundReady = (async () => {
     if (!HEADSET) treeNearProtos.set(kind, proto);
     const instances = list;
     const scales=instances.map(tree=>treeScale(tree,kind,prototypeHeight,prototypeRadius));
-    noteTreeHeadRoom(proto, instances, scales);
+    const crown = noteTreeHeadRoom(proto, instances, scales);
     // Off the headset a tree that meets a house is one more instance of its kind, cut at the
     // wall as it is drawn (treeWallMask); only whether it meets one is asked here.
     const clipping=instances.map((tree,i)=>{if(!vegetationLibrary)return null;
@@ -1743,6 +1745,7 @@ const groundReady = (async () => {
       mesh.userData.surface = `tree:${kind}`;   // named for the tile exporter and the audit
       // Each tree's own basis, by instance: a lidar crown is measured, an inventory point mapped.
       mesh.userData.instanceBasis = [];
+      if (crown) mesh.userData.crown = { low: crown.low - part.position.y, top: crown.top - part.position.y, over: [] };
       let instance=0;const clipped=[];
       for (let i = 0; i < instances.length; i += 1) {
         const tree = instances[i];
@@ -1768,6 +1771,7 @@ const groundReady = (async () => {
           // in one go held the page for two to four seconds of every window built.
           await maybeYield("Planting the trees");
         }else{mesh.setMatrixAt(instance++, dummy.matrix);
+          if(crown)mesh.userData.crown.over.push(crown.over(tree)?1:0);
           if(part===proto.children[0]&&!HEADSET)treeNearSpec.push({x,z:-y,kind,tree,across,up,yaw:dummy.rotation.y});
           mesh.userData.instanceBasis.push(tree.src ? `measured (${tree.src.replace(/_/g, " ")})` : "mapped (city tree inventory)");}
       }
@@ -1800,6 +1804,8 @@ const groundReady = (async () => {
     try { treeNear = treeNearIndex(treeNearSpec, survey); }
     catch (error) { console.warn("kerbside: the near trees are not drawn (the far ones are)", error); treeNear = null; }
   }
+  // (The streets' kerb drops and pads are laid by module 19, which may end after this.)
+  try { cutLooseGround([groups.streets, groups.ground]); streetSurfacesLaid.then(() => cutLooseGround([groups.streets])); } catch (error) { console.warn("kerbside: the loose ground by an island was left", error); }
   // The walker stands on these as they are now drawn (walkCoverTopAt).
   registerWalkCover(groups.ground);
   if(grassStrands&&grassLibrary){const meshes=[];
@@ -2633,6 +2639,50 @@ function cutStaleIslandScraps(root) {
   kbStaleStats.trianglesCut += cut; kbStaleStats.ms = Math.round((kbStaleStats.ms || 0) + performance.now() - t0);
   return cut;
 }
+//: The sidewalk, its kerb, low concrete and pads off the loose ground beside an island (docs/170), once
+//: everything is laid: only the triangles over the few patches there are, so it costs nothing to
+//: speak of. A triangle goes when most of it is on a patch or within a cell of one, and never one of
+//: an island's own (its surface is no walk's).
+const LOOSE_KINDS = /^(tactile_warning|walk|walk_narrow|walk_underlay|walk_fill_underlay|kerb|plaza|inferred:(asphalt|paving|service|grass)|waterworks:gutter)$/;
+function cutLooseGround(roots) {
+  if (typeof kbLoosePlaces !== "function") return 0;
+  const c = KB_LOOSE.cell_m, places = kbLoosePlaces(), t0 = performance.now();
+  if (!places.length) return 0;
+  for (const p of places) if (!p.wide) {
+    p.wide = p.cells.slice();
+    for (let j = 0; j < p.H; j += 1) for (let i = 0; i < p.W; i += 1) if (p.cells[j * p.W + i])
+      for (let b = -1; b <= 1; b += 1) for (let a = -1; a <= 1; a += 1) if (i + a >= 0 && j + b >= 0 && i + a < p.W && j + b < p.H) p.wide[(j + b) * p.W + i + a] = 1;
+  }
+  const on = (p, x, z) => { const i = Math.floor((x - p.x0) / c), j = Math.floor((z - p.z0) / c); return i >= 0 && j >= 0 && i < p.W && j < p.H && p.wide[j * p.W + i] === 1; };
+  let cut = 0;
+  for (const root of roots) root?.traverse?.((m) => {
+    if (!m.isMesh || m.isInstancedMesh || !m.geometry || !LOOSE_KINDS.test(String(m.userData?.surface || ""))) return;
+    const g = m.geometry, pos = g.getAttribute("position"), index = g.index ? g.index.array : null;
+    if (!pos || m.position.lengthSq() || g.groups.length) return;
+    if (!g.boundingBox) g.computeBoundingBox();
+    const box = g.boundingBox, near = places.filter((p) => p.x0 < box.max.x && p.x0 + p.W * c > box.min.x && p.z0 < box.max.z && p.z0 + p.H * c > box.min.z);
+    if (!near.length) return;
+    const n = index ? index.length : pos.count, gone = [];
+    for (let t = 0; t + 2 < n; t += 3) {
+      const [ax, az, bx, bz, cx, cz] = [0, 1, 2].flatMap((k) => { const v = index ? index[t + k] : t + k; return [pos.getX(v), pos.getZ(v)]; });
+      const x0 = Math.min(ax, bx, cx), x1 = Math.max(ax, bx, cx), z0 = Math.min(az, bz, cz), z1 = Math.max(az, bz, cz);
+      const p = near.find((q) => q.x0 < x1 && q.x0 + q.W * c > x0 && q.z0 < z1 && q.z0 + q.H * c > z0);
+      if (!p) continue;
+      let k = 0;
+      for (const [u, w] of TRI_SAMPLES) if (on(p, ax + (bx - ax) * u + (cx - ax) * w, az + (bz - az) * u + (cz - az) * w)) k += 1;
+      if (k * 2 > TRI_SAMPLES.length) gone.push(t);
+    }
+    if (!gone.length) return;
+    // (Folded flat, in place: a mesh already merged and lifted keeps its buffers.)
+    if (index) { for (const t of gone) index[t + 1] = index[t + 2] = index[t]; g.index.needsUpdate = true; }
+    else { for (const t of gone) for (const k of [1, 2]) pos.setXYZ(t + k, pos.getX(t), pos.getY(t), pos.getZ(t)); pos.needsUpdate = true; }
+    cut += gone.length;
+  });
+  kbStaleStats.looseCut = (kbStaleStats.looseCut || 0) + cut;
+  kbStaleStats.looseCutMs = Math.round((kbStaleStats.looseCutMs || 0) + performance.now() - t0);
+  return cut;
+}
+window.kerbsideCutLooseGround = () => cutLooseGround([groups.streets, groups.ground]);
 window.kerbsideCutStaleScraps = () => { let n = 0; for (const g of new Set([scene, ...Object.values(groups)])) n += cutStaleIslandScraps(g); return n; };
 flushMerged(groups.mapped3d, isBuilt);
 // (A garage door stands at the ground at its middle already, level, in the opening cut for it

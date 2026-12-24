@@ -147,7 +147,7 @@ def test_unreal_plays_with_the_apps_keys():
     cpp = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideWorldActors.cpp").read_text()
     header = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Public/KerbsideWorldActors.h").read_text()
     for key, action in (("F", "ToggleView"), ("Enter", "UseVehicle"), ("SpaceBar", "JumpUp"), ("LeftShift", "SprintOn"),
-                        ("Slash", "ToggleControls"), ("Escape", "FreeMouse"), ("LeftMouseButton", "Click")):
+                        ("Slash", "ToggleControls")):
         assert f"BindKey(EKeys::{key}, IE_Pressed, this, &AKerbsideWalker::{action})" in cpp
     # The app's keys only: weather, wind and characters are not keys (developer commands).
     for gone in ("EKeys::K,", "EKeys::J,", "EKeys::V,", "EKeys::C,", "EKeys::E,"):
@@ -155,7 +155,11 @@ def test_unreal_plays_with_the_apps_keys():
     # Behind the walker from the start, the arrows steering it as the app's do.
     assert "ShoulderCamera->SetAutoActivate(true);" in cpp and "Camera->SetAutoActivate(false);" in cpp
     assert "bUseControllerRotationYaw = false;" in cpp and "AKerbsideWalker::WalkTurn" in cpp
-    assert "Player->SetShowMouseCursor(true);" in cpp and "FInputModeGameAndUI" in cpp
+    # Escape and the left button are the screen's own (KerbsidePhone.cpp): Escape frees the pointer and
+    # takes it back, a click on a button presses it, and one on nothing goes back to looking about.
+    screen = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsidePhone.cpp").read_text()
+    assert "WasInputKeyJustPressed(EKeys::Escape)" in screen and "WasInputKeyJustPressed(EKeys::LeftMouseButton)" in screen
+    assert "SetShowMouseCursor(true)" in screen and "FInputModeGameAndUI" in screen and "FInputModeGameOnly" in screen
     assert "HUDClass = AKerbsideHUD::StaticClass();" in cpp and "class KERBSIDEWORLD_API AKerbsideHUD" in header
     traffic = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideTraffic.cpp").read_text()
     assert "WasInputKeyJustPressed(EKeys::Enter)" in traffic and "EKeys::E)" not in traffic

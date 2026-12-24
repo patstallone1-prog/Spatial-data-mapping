@@ -45,6 +45,7 @@ import { shoreRuns, waterBodies } from "./water_outlines.mjs";
 import { archetypeOf } from "./ground_layers.mjs";
 import { closeSeams, seamAttributes } from "./pavement_seams.mjs";
 import { pavePits } from "./pavement_pits.mjs";
+import { liftCrown } from "./tree_crowns.mjs";
 import { windowAudit, windowSources } from "./window_audit.mjs";
 import { cutDoorway, WALL, doorRow, doorState, frontLeaves, holdsYou, intoLeaf, splitLeaf, woodKey } from "./doors.mjs";
 import { cutGround, footprint, garageSlot } from "./house_ground.mjs";
@@ -760,7 +761,7 @@ async function main() {
     for (const t of JSON.parse(readFileSync(resolve(OUT, "manifest.partial.json"), "utf8")).tiles || []) if (existsSync(resolve(OUT, t.file))) done.add(`${t.ix}:${t.iz}`);
   }
   const m4 = new THREE.Matrix4();
-  let meshes = 0, triangles = 0, degenerateDropped = 0, coloursUnread = 0;
+  let meshes = 0, triangles = 0, degenerateDropped = 0, coloursUnread = 0, crownsLifted = 0;
   // Each surface's depth order and how much of it faces up: which surfaces Unreal draws
   // through its ground virtual texture (ground_layers.mjs).
   const stats = new SurfaceStats();
@@ -1020,6 +1021,16 @@ async function main() {
           if (kind || tint) {
             let copy = kind ? swayCopy(flat, world, kind) : flat.clone();
             if (tint) tinted(copy, tint, material_of(o));
+            // (A street tree's crown over its walk: tree_crowns.mjs.)
+            const crown = o.userData?.crown;
+            if (crown?.over?.[i]) {
+              const at = copy.getAttribute("position"), scale = new THREE.Vector3().setFromMatrixColumn(world, 1).length();
+              const up = liftCrown(Array.from({ length: at.count }, (_, k) => at.getY(k)), crown, scale);
+              if (up) {
+                const own = at.array.slice(); up.forEach((y, k) => { own[k * at.itemSize + 1] = y; });
+                copy.setAttribute("position", new THREE.BufferAttribute(own, at.itemSize)); crownsLifted += 1;
+              }
+            }
             add(copy, world, material_of(o), named, o.renderOrder, into, indoors);
             copy.dispose();
           } else add(flat, world, material_of(o), named, o.renderOrder, into, indoors);
@@ -1032,6 +1043,8 @@ async function main() {
   };
   for (const root of roots) if (!roomGroups.includes(root)) cutRoot(root);
   if (wallWindows) for (const trim of wallWindows.trim(nearWanted || undefined)) { cutRoot(trim); trim.geometry.dispose(); }
+  console.log(`crowns lifted over the walk: ${crownsLifted} (each of a tree's parts counted)`);
+  try { mkdirSync(OUT, { recursive: true }); writeFileSync(resolve(OUT, "tree-lines.json"), JSON.stringify(globalThis.kerbsideTreeLines?.() || null)); } catch (error) { console.warn("the trees' lines were not written", error); }
   console.log(`${meshes} meshes cut into ${tiles.size} tiles, ${triangles} triangles; ${degenerateDropped} zero-area placeholders excluded`);
   // Ground and paint, from the object catalogue, in the page's depth order.
   const roles = surfaceRoles(stats, catalogue);

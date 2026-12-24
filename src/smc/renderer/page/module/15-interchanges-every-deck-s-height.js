@@ -1765,7 +1765,7 @@ function kbNearestIsland(x, z, reach = Infinity) {
 //: Ground near a built island that is off the streets' carriageways, off every island, holds no
 //: building and is shut in all round by them is roadway. A block's own walk runs on past the look
 //: and is not shut in. Worked out an island at a time, the first time it is asked.
-const KB_LOOSE = { cell_m: 0.4, look_m: 12, most_m2: 140, island_max_m: 45 };
+const KB_LOOSE = { cell_m: 0.5, look_m: 10, most_m2: 140, island_max_m: 45 };
 //: The shut-in cells (pure): ``kind(i, j)``: 0 open ground, 1 roadway or island, 2 a building.
 //: Returns a Uint8Array, 1 where the cell is in a patch that reaches no edge, touches no building
 //: and is no bigger than ``most`` cells.
@@ -1789,8 +1789,26 @@ function kbShutIn(W, H, kind, most) {
   }
   return out;
 }
-let kbLooseCells = null;
+let kbLooseCells = null, kbLooseList = [];
 const KB_LOOSE_BIN_M = 16;
+function kbLooseCellsOf(one, L = KB_LOOSE) {
+  if (one.cells) return one.cells;
+  const W = one.W = Math.ceil((one.x1 - one.x0) / L.cell_m), H = one.H = Math.ceil((one.z1 - one.z0) / L.cell_m);
+  const islands = SURVEYED_ISLANDS.filter((s) => s.x1 > one.x0 && s.x0 < one.x1 && s.z1 > one.z0 && s.z0 < one.z1);
+  one.cells = kbShutIn(W, H, (i, j) => {
+    const px = one.x0 + (i + 0.5) * L.cell_m, pz = one.z0 + (j + 0.5) * L.cell_m;
+    if (insideStreetCarriageway(px, pz, 0) || insideJunctionBox(px, pz) || islands.some((s) => pointInRing(px, pz, s.ring))) return 1;
+    return buildingAt(px, pz) ? 2 : 0;
+  }, L.most_m2 / (L.cell_m * L.cell_m));
+  one.any = one.cells.some((v) => v);
+  if (one.any) kbStaleStats.loose = (kbStaleStats.loose || 0) + 1;
+  return one.cells;
+}
+//: The islands with loose ground beside them: [{ x0, z0, W, H, cells }].
+function kbLoosePlaces() {
+  kbLooseGroundAt(0, 0);
+  return kbLooseList.filter((one) => { kbLooseCellsOf(one); return one.any; });
+}
 function kbLooseGroundAt(x, z, L = KB_LOOSE) {
   if (globalThis.__kerbsideLoose1224 === false || typeof insideStreetCarriageway !== "function") return false;
   if (!kbLooseCells) {
@@ -1798,6 +1816,7 @@ function kbLooseGroundAt(x, z, L = KB_LOOSE) {
     for (const s of SURVEYED_ISLANDS) {
       if (Math.hypot(s.x1 - s.x0, s.z1 - s.z0) > L.island_max_m) continue;
       const one = { x0: s.x0 - L.look_m, z0: s.z0 - L.look_m, x1: s.x1 + L.look_m, z1: s.z1 + L.look_m, cells: null };
+      kbLooseList.push(one);
       for (let i = Math.floor(one.x0 / KB_LOOSE_BIN_M); i <= Math.floor(one.x1 / KB_LOOSE_BIN_M); i += 1)
         for (let j = Math.floor(one.z0 / KB_LOOSE_BIN_M); j <= Math.floor(one.z1 / KB_LOOSE_BIN_M); j += 1) {
           const key = i * 1048576 + j;
@@ -1808,16 +1827,8 @@ function kbLooseGroundAt(x, z, L = KB_LOOSE) {
   }
   for (const one of kbLooseCells.get(Math.floor(x / KB_LOOSE_BIN_M) * 1048576 + Math.floor(z / KB_LOOSE_BIN_M)) || []) {
     if (x < one.x0 || x > one.x1 || z < one.z0 || z > one.z1) continue;
-    const W = Math.ceil((one.x1 - one.x0) / L.cell_m);
-    if (!one.cells) {
-      const H = Math.ceil((one.z1 - one.z0) / L.cell_m);
-      one.cells = kbShutIn(W, H, (i, j) => {
-        const px = one.x0 + (i + 0.5) * L.cell_m, pz = one.z0 + (j + 0.5) * L.cell_m;
-        if (insideStreetCarriageway(px, pz, 0) || insideJunctionBox(px, pz) || kbNearestIsland(px, pz, 0.05)) return 1;
-        return buildingAt(px, pz) ? 2 : 0;
-      }, L.most_m2 / (L.cell_m * L.cell_m));
-      if (one.cells.some((v) => v)) kbStaleStats.loose = (kbStaleStats.loose || 0) + 1;
-    }
+    kbLooseCellsOf(one, L);
+    const W = one.W;
     if (one.cells[Math.min(one.cells.length - 1, Math.floor((z - one.z0) / L.cell_m) * W + Math.floor((x - one.x0) / L.cell_m))]) return true;
   }
   return false;

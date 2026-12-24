@@ -1413,7 +1413,19 @@ function mappedIslandLanding(mapped, x, z, ox, oz) {
   const d = (p, a, b) => Math.hypot(p[0] - a, p[1] - b), first = line[0], last = line[line.length - 1];
   if (d(first, x, z) + d(last, ox, oz) < d(last, x, z) + d(first, ox, oz)) line = line.slice().reverse();
   const end = line[line.length - 1];
-  if (!surveyedIslandAt(end[0], end[1])) return null;
+  if (!surveyedIslandAt(end[0], end[1])) {
+    // (The island as fitted can stop a step short of the kerb the map's node is on: then the nearest
+    // place on its kerb.)
+    const near = typeof kbNearestIsland === "function" ? kbNearestIsland(end[0], end[1], 2) : null, ring = near?.s?.ring;
+    if (!ring) return null;
+    let best = null;
+    for (let i = 0; i < ring.length; i += 1) {
+      const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length], ex = bx - ax, ez = bz - az, t = Math.max(0, Math.min(1, ((end[0] - ax) * ex + (end[1] - az) * ez) / (ex * ex + ez * ez || 1)));
+      const p = [ax + ex * t, az + ez * t], q = d(p, end[0], end[1]);
+      if (!best || q < best.q) best = { p, q };
+    }
+    return Math.hypot(best.p[0] - x, best.p[1] - z) <= CROSSING_TO_ISLAND_M ? best.p : null;
+  }
   for (let k = line.length - 1; k > 0; k -= 1) {
     const [ax, az] = line[k], [bx, bz] = line[k - 1], L = Math.hypot(bx - ax, bz - az);
     for (let t = 0; t <= L; t += 0.05) {
