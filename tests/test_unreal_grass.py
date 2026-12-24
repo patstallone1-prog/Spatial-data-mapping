@@ -72,3 +72,13 @@ console.log(JSON.stringify({count:a.count,full:s['-5:0'],edge:s['0:0'],under:s['
     assert row["edge"]["mask"] == 0x1111, "only the strip west of the path grows"
     assert row["under"] is None and row["outside"] is None and row["clear"]["mask"] == 0xFFFF
     assert row["wood"] < row["open"] / 2 and row["order"] and row["none"] == 0
+
+
+def test_what_is_buried_under_a_lawn_stops_no_grass():
+    """A wharf's old slab lies 15 cm under Fort Mason's park, and kept the grass off the whole of it."""
+    row = node("""
+import {lawnSods} from './tools/unreal/grass_sods.mjs';
+const quad=(y)=>[-2,y,-2,2,y,-2,2,y,2,-2,y,-2,2,y,2,-2,y,2],lawn={surface:'park',positions:quad(4)},at=(y)=>lawnSods([lawn,{surface:'hero:concrete',positions:quad(y)}]).count;
+console.log(JSON.stringify({under:at(3.85),level:at(3.98),over:at(4.05)}));
+""")
+    assert row == {"under": 64, "level": 0, "over": 0}

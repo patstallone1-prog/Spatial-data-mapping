@@ -51,6 +51,11 @@ own ground, so its half would hang over nothing until the Presidio's side is dra
 - **Hedges** have leaves of their own colour over a dark inside, in place of smooth green lumps.
 - **Lawns** grow the city's own 3D grass, on the page (`heroLawnAt`) and in Unreal (they are `yard` to the exporter).
 
+- **Fort Mason's sheds** (24 December, seen in Unreal): their windows are steel sash of many small panes, bars up and
+  across cut to each arch (`barred`), and no blinds. Piers 2 and 3 stand on their own paved decks: the park the map
+  draws over the whole wharf had lain a hand above them, a lawn on a pier (`over_m`, `deck`). And what is buried under
+  a lawn no longer keeps the grass off it (`BURIED_M`, tools/unreal/grass_sods.mjs).
+
 **Lombard Street** is its flower beds: laid over the hill as this page draws it, and nothing of them
 on the carriageway. **Spreckels Mansion** has its own drive, which the map drew as a street through
 its garden: that street is gone.

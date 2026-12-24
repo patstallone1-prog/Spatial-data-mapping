@@ -10,6 +10,9 @@ export const LAWN = new Set(["park", "yard"]);
 export const SOFT = (s) => LAWN.has(s) || s === "terrain" || /^(tree|foliage|understorey|litter|deadwood):/.test(s)
   || s.startsWith("building") || s === "roof" || s.startsWith("fence") || s === "wall";
 
+//: What lies this far under a lawn is buried, and stops nothing (a wharf's old slab under its park).
+export const BURIED_M = 0.08;
+
 //: Every ``CUT_M`` square whose middle a triangle covers, seen from above.
 function cover(p, k, put) {
   const ax = p[k], az = p[k + 2], bx = p[k + 3], bz = p[k + 5], cx = p[k + 6], cz = p[k + 8];
@@ -47,7 +50,7 @@ export function lawnSods(meshes, trees = []) {
   for (const { positions: p } of hard) for (let k = 0; k + 8 < p.length; k += 9) {
     const far = Math.max(p[k], p[k + 3], p[k + 6]) < x0 || Math.min(p[k], p[k + 3], p[k + 6]) > x1
       || Math.max(p[k + 2], p[k + 5], p[k + 8]) < z0 || Math.min(p[k + 2], p[k + 5], p[k + 8]) > z1;
-    if (!far && flatEnough(p, k)) cover(p, k, (i, j) => { const o = at(i, j); if (o >= 0) shut[o] = 1; });
+    if (!far && flatEnough(p, k)) cover(p, k, (i, j, y) => { const o = at(i, j); if (o >= 0 && !(y < ground[o] - BURIED_M)) shut[o] = 1; });
   }
   const woods = woodsFrom(trees), rows = [], byte = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
   for (let b = 0; b < deep; b += 1) for (let a = 0; a < wide; a += 1) {

@@ -6,7 +6,7 @@ import { readFileSync, existsSync, statSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { finishOf, isStain, FINISH_OF, NEAR_MOST, HOMES, touchedUp } from "../tools/spawn-kit/landmark.mjs";
-import { LEAVES_MOST, ON_WALL_M, looker, panesOf, windowsOf, dressed, leafed } from "../tools/spawn-kit/panes.mjs";
+import { LEAVES_MOST, ON_WALL_M, looker, panesOf, windowsOf, dressed, leafed, SASH } from "../tools/spawn-kit/panes.mjs";
 
 const at = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url)), read = (p) => readFileSync(at(p), "utf8");
 const HEROES = JSON.parse(read("docs/heroes.json")), MODULES = "src/smc/renderer/page/module/";
@@ -124,4 +124,16 @@ test("grass may ask for a landmark's lawn before the landmarks' own part of the 
   const lines = page.split("\n"), at = lines.findIndex((l) => l.startsWith("function heroLawnAt"));
   const body = lines.slice(at, lines.indexOf("}", at) + 1).join("\n"), made = lines.find((l) => /^(var|let|const) heroLawns/.test(l));
   assert.equal(new Function(`const early = heroLawnAt(1, 1); ${made}\n${body}\nreturn early;`)(), null);
+});
+
+test("a pier shed's windows are steel sash: bars up and across each pane, inside its outline, and no blinds", () => {
+  // One pane 1.4 m by 3 m with a pointed head, facing +z.
+  const P = [[0, 0], [1.4, 0], [1.4, 2.4], [0, 0], [1.4, 2.4], [0, 2.4], [0, 2.4], [1.4, 2.4], [0.7, 3]].flatMap(([x, y]) => [x, y, 0]), N = P.map((_, i) => (i % 3 === 2 ? 1 : 0));
+  const by = { glass: { P: Float32Array.from(P), N: Float32Array.from(N), C: Float32Array.from(P.map(() => 0.1)) } };
+  assert.equal(touchedUp(by, false, true), 1);
+  assert.ok(by.paint.P.length / 9 >= 2 * 6, "two up at the least"); assert.ok(!by.cloth, "no blind in a shed");
+  for (let i = 0; i < by.paint.P.length; i += 3) {
+    const [x, y, z] = by.paint.P.slice(i, i + 3), top = 2.4 + 0.6 * (1 - Math.abs(x - 0.7) / 0.7);
+    assert.ok(y >= -0.02 && y <= top + 0.04 && x >= -0.02 && x <= 1.42 && z >= -1e-6 && z <= SASH.proud_m + 1e-6, `${x} ${y} ${z}`);
+  }
 });

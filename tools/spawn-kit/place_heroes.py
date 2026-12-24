@@ -43,6 +43,9 @@ TURN_MOST_DEG = 25
 TURN_GAINS = 0.1
 #: Not a building: Lombard's flower beds, laid over the drawn street's own hill.
 DRAPED = {"lombard"}
+#: A pier shed stands on its own paved deck, which lay a hand under the park the city's map draws over the
+#: whole wharf: lifted onto it (metres), and the deck's outline in the model's frame, where no grass grows.
+DECKS = {"sfmasonp2": {"over_m": 0.2, "deck": [-20.8, -186.1, 20.8, 16.6]}, "sfmasonp3": {"over_m": 0.2, "deck": [-24.2, -185.6, 24.2, 16.6]}}
 
 
 #: That world's levels are sea levels; the page's ground is the lidar's less its base, and the two
@@ -195,7 +198,7 @@ def main() -> int:
             "rings": [[lonlat(*p) for p in list(ring.exterior.coords)[:-1]] for ring in solid],
             "drives": sorted(str(streets[i]["osm_id"]) for i in drives), "replaces": sorted(ids), "height_m": round(report["box"][1][1], 2), "neighbourhood": r.get("hood"),
             "triangles": report["triangles"], "far_triangles": report["far_triangles"], "finishes": report["finishes"],
-            **({"drape": True} if r["id"] in DRAPED else {}),
+            **({"drape": True} if r["id"] in DRAPED else {}), **DECKS.get(r["id"], {}),
         })
     if args.write:
         out = {"schema": "kerbside.heroes/1", "about": "Hero buildings modelled in the owner's own Spawn world, stood on Kerbside's streets in place of the houses generated there (tools/spawn-kit/landmark.mjs, place_heroes.py; docs/162-hero-buildings.md).",

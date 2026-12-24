@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync, mkdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { panesOf, windowsOf, dressed, leafed, looker, ON_WALL_M } from "./panes.mjs";
+import { panesOf, windowsOf, dressed, barred, leafed, looker, ON_WALL_M } from "./panes.mjs";
 
 //: What each of that world's stuffs is, of the few finishes Kerbside draws. By its word; the first
 //: that fits. (Not said here: ``plain``, its colour alone.)
@@ -62,10 +62,12 @@ const linear = (c) => { const v = c / 255; return v <= 0.04045 ? v / 12.92 : ((v
 
 //: People live (or lived) behind these: drapes and shades in their windows.
 export const HOMES = /^(sfbroadwaymarble|sfdoubtfire|sfoctagon|sfqueenannemuseum|sfeclecticturret|sfsugarpalace|sfredsandstone|sfclinkerbrick|buenavista)$/;
+//: Fort Mason's wharf sheds: steel sash of many small panes, which that world drew as one sheet each.
+export const SASHED = /^sfmason(p2|p3|stores)$/;
 //: A building near, made ready to stand beside Kerbside's own: every pane clear, with something
 //: behind it (panes.mjs), and leaves on its hedges. A pane that lies on a wall stays a dark sheet
 //: (``pane``), as all of them are far off.
-export function touchedUp(by, home) {
+export function touchedUp(by, home, sashed = false) {
   const put = (name, a) => { if (!a.P.length) return; const was = by[name]; by[name] = { P: Float32Array.from([...(was?.P || []), ...a.P]), N: Float32Array.from([...(was?.N || []), ...a.N]), C: Float32Array.from([...(was?.C || []), ...a.C]) }; };
   let windows = [];
   if (by.glass) {
@@ -73,7 +75,9 @@ export function touchedUp(by, home) {
     windows = windowsOf(panes);
     for (const w of windows) if (w.free >= ON_WALL_M) for (const t of w.tris) open.add(t);
     const part = (keep) => { const o = { P: [], N: [], C: [] }; for (let t = 0; t < g.P.length / 9; t += 1) if (open.has(t) === keep) for (const k of ["P", "N", "C"]) for (let i = 0; i < 9; i += 1) o[k].push(g[k][t * 9 + i]); return o; };
-    const clear = part(true), shut = part(false), behind = dressed(windows, home);
+    const clear = part(true), shut = part(false), behind = dressed(windows, home, sashed);
+    // (The bars stand before every sheet, seen through or not.)
+    if (sashed) put("paint", barred(windows, g.P));
     delete by.glass; put("glass", clear); put("pane", shut); put("room", behind.room); put("cloth", behind.cloth);
   }
   // (Under its leaves a hedge is shade.)
@@ -144,7 +148,7 @@ async function main() {
     const shape = row.call ? (g) => M[row.call](g, ...(row.args || [])) : M.default, W = kit.written(shape, {}), ops = mesh.readOps(W.F);
     let near = drawn(mesh, ops, W.stuffs, 3), level = 3;
     if (near.triangles > NEAR_MOST * 1.6) { near = drawn(mesh, ops, W.stuffs, 4); level = 4; }
-    const bare = near.triangles, windows = touchedUp(near.by, HOMES.test(row.id));
+    const bare = near.triangles, windows = touchedUp(near.by, HOMES.test(row.id), SASHED.test(row.id));
     // (Leaves, drapes and recesses are beside the building's own allowance, not out of it.)
     const added = Math.max(0, Object.values(near.by).reduce((k, b) => k + b.P.length / 9, 0) - bare);
     const n = await write(path.join(out, `${row.id}.glb`), row.id, near.by, Math.min(bare, NEAR_MOST) + added, lib);

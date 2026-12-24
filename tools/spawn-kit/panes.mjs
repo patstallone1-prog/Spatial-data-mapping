@@ -88,13 +88,39 @@ export function windowsOf(panes, bar = 0.11) {
   });
 }
 
+//: A warehouse's windows are steel sash, many small panes: bars up and across, proud of the glass, each cut
+//: to the pane's own outline (an arch keeps its arch). ``glass``: the sheets' triangles, nine numbers each.
+export const SASH = { wide_m: 0.46, high_m: 0.6, bar_m: 0.034, proud_m: 0.028, col: [0.045, 0.075, 0.06] };
+export function barred(windows, glass) {
+  const out = { P: [], N: [], C: [] };
+  const quad = (p, n) => { for (const i of [0, 1, 2, 0, 2, 3]) { out.P.push(...p[i]); out.N.push(...n); out.C.push(...SASH.col); } };
+  for (const w of windows) {
+    if (w.w < 0.8 || w.h < 1) continue;
+    const flat = w.tris.map((t) => [0, 3, 6].map((k) => { const p = [...glass.slice(t * 9 + k, t * 9 + k + 3)]; return [dot(p, w.run), dot(p, w.up)]; }));
+    const span = (axis, c) => { let lo = 9e9, hi = -9e9; // where the line meets the pane
+      for (const t of flat) for (let i = 0; i < 3; i += 1) { const a = t[i], b = t[(i + 1) % 3]; if ((a[axis] - c) * (b[axis] - c) > 0 || a[axis] === b[axis]) continue;
+        const q = a[1 - axis] + (b[1 - axis] - a[1 - axis]) * (c - a[axis]) / (b[axis] - a[axis]); lo = Math.min(lo, q); hi = Math.max(hi, q); }
+      return hi - lo > 0.08 ? [lo, hi] : null; };
+    const spot = (axis, c, along, over) => { const u = axis ? along : c, v = axis ? c : along; return [0, 1, 2].map((k) => w.run[k] * u + w.up[k] * v + w.out[k] * (w.d + over)); };
+    for (const [axis, from, size, step] of [[0, w.u[0], w.w, SASH.wide_m], [1, w.v[0], w.h, SASH.high_m]]) {
+      const many = Math.max(2, Math.round(size / step)), side = axis ? w.up : w.run, h = SASH.bar_m / 2;
+      for (let i = 1; i < many; i += 1) {
+        const c = from + size * i / many, s = span(axis, c); if (!s) continue;
+        quad([spot(axis, c - h, s[0], SASH.proud_m), spot(axis, c + h, s[0], SASH.proud_m), spot(axis, c + h, s[1], SASH.proud_m), spot(axis, c - h, s[1], SASH.proud_m)], w.out);
+        for (const e of [-1, 1]) quad([spot(axis, c + h * e, s[0], 0), spot(axis, c + h * e, s[0], SASH.proud_m), spot(axis, c + h * e, s[1], SASH.proud_m), spot(axis, c + h * e, s[1], 0)], side.map((v) => v * e));
+      }
+    }
+  }
+  return out;
+}
+
 //: The same number for the same window, 0 to 1.
 const chance = (w, k) => { const s = Math.sin(w.u[0] * 12.9898 + w.v[0] * 78.233 + w.d * 37.719 + k * 19.19) * 43758.5453; return s - Math.floor(s); };
 //: Cloth, in light (linear): linen, cream, a grey, a faded green.
 const CLOTH = [[0.62, 0.57, 0.47], [0.70, 0.66, 0.58], [0.45, 0.44, 0.42], [0.36, 0.38, 0.30]];
 //: What stands behind a building's glass: { room, cloth }, each { P, N, C }. ``home``: drapes and
-//: shades, most of them; else blinds in a few windows (a warehouse, a pier, a museum).
-export function dressed(windows, home) {
+//: shades, most of them; else blinds in a few windows (a museum); ``bare``: none (a pier shed).
+export function dressed(windows, home, bare = false) {
   const out = { room: { P: [], N: [], C: [] }, cloth: { P: [], N: [], C: [] } };
   const tri = (b, a, c, d, n, k) => { b.P.push(...a, ...c, ...d); for (let i = 0; i < 3; i += 1) b.N.push(...n); for (const q of k) b.C.push(...q); };
   const quad = (b, p, n, k) => { tri(b, p[0], p[1], p[2], n, [k[0], k[1], k[2]]); tri(b, p[0], p[2], p[3], n, [k[0], k[2], k[3]]); };
@@ -108,7 +134,7 @@ export function dressed(windows, home) {
       for (const [a, b, n] of [[[u0, v0], [u0, v1], w.run], [[u1, v1], [u1, v0], neg(w.run)], [[u1, v0], [u0, v0], w.up], [[u0, v1], [u1, v1], neg(w.up)]])
         quad(out.room, [at3(...a, front), at3(...b, front), at3(...b, deep), at3(...a, deep)], n, [lit, lit, dim, dim]);
     }
-    if (w.w > 4.5 || w.w < 0.3 || w.h < 0.5) continue;
+    if (bare || w.w > 4.5 || w.w < 0.3 || w.h < 0.5) continue;
     const pick = chance(w, 1), cloth = CLOTH[Math.floor(chance(w, 2) * CLOTH.length)].map((q) => q * (0.85 + 0.3 * chance(w, 3))), hang = Math.min(0.09, deep * 0.55), fold = Math.min(0.028, deep * 0.25);
     const drape = (a, b, seed) => { // hung in folds from a rail just under the head
       const waves = Math.max(2, Math.round((b - a) / 0.11)), n = waves * 4, x = (i) => a + (b - a) * i / n, z = (i, low) => hang + fold * Math.sin(i * Math.PI / 2 + seed) * (low ? 1.15 : 0.8);

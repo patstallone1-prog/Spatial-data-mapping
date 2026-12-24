@@ -70,7 +70,17 @@ function growHeroLawn(mesh, group) {
 function heroFloorY(hero) {
   if (Number.isFinite(hero.level_y)) return hero.level_y;
   const [x, y] = xy(...hero.front);
-  return groundLiftAt(x, -y);
+  return groundLiftAt(x, -y) + (hero.over_m || 0);
+}
+//: On a pier shed's own paved deck (``deck``: its outline in the model's frame): no lawn there.
+function onHeroDeck(x, z) {
+  for (const hero of HERO_BUILDINGS) {
+    if (!hero.deck) continue;
+    const [hx, hy] = xy(...hero.at), a = hero.turn * Math.PI / 180, dx = x - hx, dz = z + hy;
+    const u = dx * Math.cos(a) + dz * Math.sin(a), v = -dx * Math.sin(a) + dz * Math.cos(a);
+    if (u > hero.deck[0] && u < hero.deck[2] && v > hero.deck[1] && v < hero.deck[3]) return true;
+  }
+  return false;
 }
 //: Lombard's beds are laid on the hill the page draws: every corner let down onto it, and no
 //: triangle of them on the carriageway as it is drawn here.
