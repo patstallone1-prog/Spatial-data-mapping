@@ -2488,7 +2488,7 @@ registerLazyLayer("waterworks", async () => {
     wet:(x,z)=>mappedWaterAt(x,z)===true, kerbSegments, inArea, headset:HEADSET, postNear:kerbPostNear,
     gutterSeen:gutterInPhotograph, kerbLow:(x,z)=>window.kerbsideKerbLowAt(x,z)!==null});
   // (Its gutter round an island that is not there, cut: docs/134, module 18.)
-  try{ if(typeof cutStaleIslandScraps==="function") cutStaleIslandScraps(group); }catch(error){ console.warn("kerbside: island scraps in the gutters",error); }
+  try{ if(typeof cutStaleIslandScraps==="function") cutStaleIslandScraps(group); if(typeof cutLooseGround==="function") cutLooseGround([group]); }catch(error){ console.warn("kerbside: island scraps in the gutters",error); }
   groups.furniture.add(group);
   const w=group.userData.summary;
   console.info(`kerbside: waterworks: ${w.drains} drains, ${w.lids} lids, ${w.streams} stream runs, `

@@ -528,6 +528,27 @@ bool FKerbsideGrassPlace::RunTest(const FString& Parameters)
 }
 #endif
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsidePointer, "Kerbside.World.PointerAndWalk",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsidePointer::RunTest(const FString& Parameters)
+{
+    const FBox2D Phone(FVector2D(100.0, 0.0), FVector2D(200.0, 300.0)), App(FVector2D(120.0, 40.0), FVector2D(160.0, 80.0));
+    const TArray<AKerbsideHUD::FButton> Drawn = { { Phone, FString(), FString() }, { App, TEXT("press"), TEXT("app|maps") } };
+    TestEqual(TEXT("What is drawn last is pressed"), AKerbsideHUD::ButtonAt(Drawn, FVector2D(130.0, 50.0))->Id, FString(TEXT("app|maps")));
+    TestTrue(TEXT("The phone's glass is no button, and no street"), AKerbsideHUD::ButtonAt(Drawn, FVector2D(110.0, 200.0))->Act.IsEmpty());
+    TestNull(TEXT("Anywhere else is the street"), AKerbsideHUD::ButtonAt(Drawn, FVector2D(10.0, 10.0)));
+    TestEqual(TEXT("W goes where you look"), AKerbsideWalker::LookWay(1.f, 0.f, 30.f), 30.f, .01f);
+    TestEqual(TEXT("D to its right"), AKerbsideWalker::LookWay(0.f, 1.f, 30.f), 120.f, .01f);
+    TestEqual(TEXT("S back towards you"), FMath::Abs(AKerbsideWalker::LookWay(-1.f, 0.f, 0.f)), 180.f, .01f);
+    TestEqual(TEXT("W and A between them"), AKerbsideWalker::LookWay(1.f, -1.f, 0.f), -45.f, .01f);
+    float Off = 90.f, Time = 0.f;
+    while (Off > 5.f && Time < 2.f) { Off -= AKerbsideWalker::TurnTo(Off, 0.f, .03f).X; Time += .03f; }
+    TestTrue(TEXT("A quarter turn takes a third of a second or so"), Time > .15f && Time < .45f);
+    TestTrue(TEXT("and turning about, the feet go first"), AKerbsideWalker::TurnTo(170.f, 0.f, .03f).Y < .1f);
+    TestTrue(TEXT("never past it"), AKerbsideWalker::TurnTo(2.f, 0.f, .5f).X <= 2.f);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsidePhoneMap, "Kerbside.World.PhoneMap",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FKerbsidePhoneMap::RunTest(const FString& Parameters)

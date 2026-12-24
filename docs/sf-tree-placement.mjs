@@ -170,3 +170,69 @@ export function mergeClumps(trees, radius = CLUMP_M, span = CLUMP_SPAN_M) {
   }
   return out;
 }
+
+//: The rules a walk's clear path is held to (metres). The ADA standards ask 36 in of width at the
+//: least and 80 in of head room (403.5.1, 307.4); San Francisco asks 48 in of clear path beside
+//: a street tree's opening (Public Works, street tree planting).
+export const CLEAR_PATH = { ada_m: 0.9144, sf_m: 1.2192, head_m: 2.032 };
+
+//: A block side's trees in one line. ``rows``: one for each kerbside tree of one side of one
+//: block -- { id, s (m along the kerb), d (its trunk's distance from the kerb), w (its opening's
+//: depth, across the walk), l (along it), room (how far from the kerb the walk is open to) }.
+//: Every tree is given the same distance and the same opening; ``s`` is never changed. The line is
+//: the one most of them already stand on (the middle of their distances), brought toward the kerb
+//: as far as the narrowest walk among them asks (the least opening and setback the city allows
+//: first), so that one narrow frontage does not leave its tree out of the row. ``keep``: the city's
+//: setback from the kerb's face to an opening. Returns { d, w, l, narrow: [ids still short of the
+//: clear path] }.
+export function lineUp(rows, { keep = 0.4572, clear = CLEAR_PATH.sf_m, widths = [1.2192, 0.9144, 0.6096] } = {}) {
+  if (!rows.length) return null;
+  const middle = (list) => { const s = list.filter(Number.isFinite).sort((a, b) => a - b); return s.length ? s[Math.floor((s.length - 1) / 2)] : null; };
+  // (A walk too narrow for even the least opening is named, and does not shrink the others'.)
+  const least = keep + Math.min(...widths) + clear;
+  const room = Math.min(...rows.map((r) => (Number.isFinite(r.room) && r.room >= least ? r.room : Infinity)));
+  const want = middle(rows.map((r) => r.w)) ?? widths[0], l = middle(rows.map((r) => r.l)) ?? want, at = middle(rows.map((r) => r.d));
+  let best = null;
+  for (const w of [...new Set([want, ...widths.filter((q) => q < want)])]) {
+    // As far out as the row stands, no nearer the kerb than the city's setback, and no further
+    // than leaves the clear path behind every opening.
+    const d = Math.max(keep + w / 2, Math.min(at ?? Infinity, room - clear - w / 2));
+    best = { d, w, l };
+    if (d + w / 2 + clear <= room + 1e-6) break;
+  }
+  const d = Math.round(best.d * 1000) / 1000;
+  return { d, w: best.w, l: Math.max(l, best.w), narrow: rows.filter((r) => Number.isFinite(r.room) && r.room - (d + best.w / 2) < clear - 1e-6).map((r) => r.id) };
+}
+
+//: Trees by a kerb into the sides of blocks. ``trees``: [{ x, z, nx, nz (away from the road), street }].
+//: Two stand in one row when they are on one street, on the same side of it, no more than ``far``
+//: metres apart along it, and ``broken(a, b)`` (a junction between them) says no. Returns lists of
+//: indexes, each in order along its kerb.
+export function blockSides(trees, broken = () => false, far = 45) {
+  const cells = new Map(), cell = (v) => Math.floor(v / far), owner = trees.map((_, i) => i);
+  const root = (i) => (owner[i] === i ? i : (owner[i] = root(owner[i])));
+  trees.forEach((t, i) => { const k = cell(t.x) + ":" + cell(t.z); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); });
+  trees.forEach((a, i) => {
+    for (let dx = -1; dx <= 1; dx += 1) for (let dz = -1; dz <= 1; dz += 1) for (const j of cells.get((cell(a.x) + dx) + ":" + (cell(a.z) + dz)) || []) {
+      const b = trees[j];
+      if (j <= i || a.street !== b.street || a.nx * b.nx + a.nz * b.nz < 0.85) continue;
+      const ex = b.x - a.x, ez = b.z - a.z, dist = Math.hypot(ex, ez), across = Math.abs(ex * (a.nx + b.nx) + ez * (a.nz + b.nz)) / 2;
+      if (dist > far || across > Math.max(2.5, dist * 0.35) || root(i) === root(j) || broken(a, b)) continue;
+      owner[root(j)] = root(i);
+    }
+  });
+  const rows = new Map();
+  trees.forEach((_, i) => { const r = root(i); if (!rows.has(r)) rows.set(r, []); rows.get(r).push(i); });
+  return [...rows.values()].map((row) => {
+    let ux = 0, uz = 0;
+    for (const i of row) { ux += trees[i].nz; uz -= trees[i].nx; }
+    return row.sort((i, j) => (trees[i].x - trees[j].x) * ux + (trees[i].z - trees[j].z) * uz);
+  });
+}
+
+//: What one tree leaves of its walk: { path_m, head_m, ada, sf, head } (true: against the rule).
+//: ``head_m``: the lowest of its crown over the path; null where it is not known.
+export function clearPathFlags(path, head = null, R = CLEAR_PATH) {
+  return { path_m: Math.round(path * 100) / 100, head_m: head === null ? null : Math.round(head * 100) / 100,
+    ada: path < R.ada_m - 1e-6, sf: path < R.sf_m - 1e-6, head: head !== null && head < R.head_m - 1e-6 };
+}

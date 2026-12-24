@@ -12,6 +12,8 @@ public class KerbsideWorld : ModuleRules
         // request types), its snapshots read as JSON.
         PublicDependencyModuleNames.Add("HTTP");
         PrivateDependencyModuleNames.Add("Json");
+        // The phone's words, in letters of any size (KerbsidePhone.cpp).
+        PrivateDependencyModuleNames.AddRange(new[] { "Slate", "SlateCore" });
         // The tour's frame times (AKerbsideWalker::TakeTour).
         PrivateDependencyModuleNames.AddRange(new[] { "RenderCore", "RHI" });
         // The bay's waves (UKerbsideWaterWaves): the engine's Water plugin, which the project enables.

@@ -136,7 +136,7 @@ AKerbsideWalker::AKerbsideWalker(const FObjectInitializer& ObjectInitializer)
     // The view turns smoothly to where it is asked to (a mouse flick, the swing round behind the
     // walker): it did not fly round with every count of the mouse.
     Boom->bEnableCameraRotationLag = true;
-    Boom->CameraRotationLagSpeed = 9.f;
+    Boom->CameraRotationLagSpeed = 16.f;   // (at 9 it trailed the hand by a tenth of a second)
     ShoulderCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("ShoulderCamera"));
     ShoulderCamera->SetupAttachment(Boom, USpringArmComponent::SocketName);
     ShoulderCamera->FieldOfView = 80.f;
@@ -589,6 +589,17 @@ FVector2D AKerbsideWalker::WalkTurn(float Speed)
     return Rate > 3.3f ? FVector2D(3.3f, 3.3f * Radius / V) : FVector2D(Rate, 1.f);
 }
 
+FVector2D AKerbsideWalker::TurnTo(float Delta, float Speed, float Dt)
+{
+    // On the spot as quick as a person turns about, wider at a run; eased in to the end of it.
+    const float Fast = FMath::Clamp((Speed - 1.1f) / 3.4f, 0.f, 1.f), Off = FMath::Abs(Delta);
+    const float Most = FMath::RadiansToDegrees(FMath::Lerp(10.f, 6.5f, Fast)) * Dt;
+    const float Step = FMath::Clamp(Delta * (1.f - FMath::Exp(-14.f * Dt)), -Most, Most);
+    // Nearly about: turned on the feet first, and off after it.
+    const float Share = Off > 110.f ? FMath::Lerp(.06f, .3f, Fast) : FMath::Lerp(1.f, .45f, FMath::SmoothStep(20.f, 110.f, Off));
+    return FVector2D(Step, Share);
+}
+
 void AKerbsideWalker::Steer(float Dt)
 {
     UCharacterMovementComponent* Move = GetCharacterMovement();
@@ -599,7 +610,29 @@ void AKerbsideWalker::Steer(float Dt)
     const bool Up = ForwardHeld > .1f, Down = ForwardHeld < -.1f;
     const float Side = FMath::Abs(RightHeld) > .1f ? FMath::Sign(RightHeld) : 0.f;
     if (!Down) bBackLatched = false;
-    float Share = 0.f;
+    float Share = 0.f, Going = Heading;
+    // W A S D: the way you look. (It turned the walker where it stood and walked it where its body
+    // faced, whatever the mouse looked at.)
+    const APlayerController* Player = Tour.Num() ? nullptr : Cast<APlayerController>(Controller);
+    const auto Key = [Player](const FKey& K) { return Player && Player->IsInputKeyDown(K) ? 1.f : 0.f; };
+    const bool bByLook = Key(EKeys::W) + Key(EKeys::S) + Key(EKeys::A) + Key(EKeys::D) > 0.f;
+    if (bByLook)
+    {
+        TurnBackLeft = 0.f; bBackLatched = true;
+        const float Ahead = Key(EKeys::W) - Key(EKeys::S), Aside = Key(EKeys::D) - Key(EKeys::A);
+        if (Ahead != 0.f || Aside != 0.f)
+        {
+            const float View = Controller->GetControlRotation().Yaw, Want = LookWay(Ahead, Aside, View);
+            if (IsFirstPerson()) { Heading = View; Going = Want; Share = Ahead < 0.f ? .6f : Ahead == 0.f ? .75f : 1.f; }
+            else
+            {
+                const FVector2D Turn = TurnTo(FMath::FindDeltaAngleDegrees(Heading, Want), Speed, Dt);
+                Heading += Turn.X; Going = Heading; Share = Turn.Y;
+            }
+        }
+    }
+    else
+    {
     if (Down && !bBackLatched)
     {
         // Down: pivot round to face back (to the side Right or Left asks, else to the left).
@@ -634,6 +667,8 @@ void AKerbsideWalker::Steer(float Dt)
         }
         else Share = 1.f;
     }
+    Going = Heading;
+    }
     TurningNow = FMath::FindDeltaAngleDegrees(Was, Heading) / Dt;
     Heading = FRotator::NormalizeAxis(Heading);
     SetActorRotation(FRotator(0.f, Heading, 0.f));
@@ -643,12 +678,13 @@ void AKerbsideWalker::Steer(float Dt)
     {
         // Swimming, the way is where you look: down dives, up comes back to the surface.
         const float Pitch = Move->IsSwimming() ? Controller->GetControlRotation().Pitch : 0.f;
-        AddMovementInput(FRotator(Pitch, Heading, 0.f).Vector(), 1.f);
+        AddMovementInput(FRotator(Pitch, Going, 0.f).Vector(), 1.f);
     }
     // The view swings round behind a walker on the move, as the app's does (module 26
     // WALK_VIEW_FOLLOW): a share a second, at most a rate, closer and quicker through the eyes;
     // not while the mouse has just looked round.
-    if (Speed > .4f && SinceLook > 1.2f)
+    // And not for W A S D, which go where it looks: it is yours.
+    if (!bByLook && Speed > .4f && SinceLook > 1.2f)
     {
         const bool Eyes = IsFirstPerson();
         const float Follow = Eyes ? 4.f : .7f, MaxRate = FMath::RadiansToDegrees(Eyes ? 2.2f : 1.0f);
@@ -662,34 +698,30 @@ void AKerbsideWalker::Steer(float Dt)
 
 bool AKerbsideWalker::IsFirstPerson() const { return !ShoulderCamera || !ShoulderCamera->IsActive(); }
 
-void AKerbsideWalker::FreeMouse()
-{
-    APlayerController* Player = Cast<APlayerController>(GetController());
-    if (!Player) return;
-    bMouseFree = true;
-    Player->SetShowMouseCursor(true);
-    FInputModeGameAndUI Mode;
-    Mode.SetHideCursorDuringCapture(false);
-    Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-    Player->SetInputMode(Mode);
-}
-
+// (The pointer is the HUD's: it is there in a car too.)
+void AKerbsideWalker::FreeMouse() { if (AKerbsideHUD* Hud = AKerbsideHUD::Of(Cast<APlayerController>(GetController()))) Hud->FreeMouse(); }
 void AKerbsideWalker::CaptureMouse()
 {
     APlayerController* Player = Cast<APlayerController>(GetController());
-    if (!Player) return;
-    bMouseFree = false;
-    Player->SetShowMouseCursor(false);
-    Player->SetInputMode(FInputModeGameOnly());
+    if (AKerbsideHUD* Hud = AKerbsideHUD::Of(Player)) { Hud->CaptureMouse(); return; }
+    if (Player) { Player->SetShowMouseCursor(false); Player->SetInputMode(FInputModeGameOnly()); }
 }
-
-void AKerbsideWalker::Click()
+bool AKerbsideWalker::IsMouseFree() const
 {
-    if (bMouseFree) CaptureMouse();
+    const AKerbsideHUD* Hud = AKerbsideHUD::Of(Cast<APlayerController>(GetController()));
+    return Hud && Hud->IsMouseFree();
 }
 
-void AKerbsideWalker::ZoomIn() { Boom->TargetArmLength = FMath::Clamp(Boom->TargetArmLength * .85f, 140.f, 2400.f); }
-void AKerbsideWalker::ZoomOut() { Boom->TargetArmLength = FMath::Clamp(Boom->TargetArmLength / .85f, 140.f, 2400.f); }
+void AKerbsideWalker::ZoomIn()
+{
+    if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld()); Play && Play->ScrollPhone(-70.f)) return;
+    Boom->TargetArmLength = FMath::Clamp(Boom->TargetArmLength * .85f, 140.f, 2400.f);
+}
+void AKerbsideWalker::ZoomOut()
+{
+    if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld()); Play && Play->ScrollPhone(70.f)) return;
+    Boom->TargetArmLength = FMath::Clamp(Boom->TargetArmLength / .85f, 140.f, 2400.f);
+}
 
 void AKerbsideWalker::ToggleView()
 {
@@ -801,8 +833,7 @@ void AKerbsideWalker::SetupPlayerInputComponent(UInputComponent* Input)
     Input->BindKey(EKeys::RightShift, IE_Pressed, this, &AKerbsideWalker::SprintOn);
     Input->BindKey(EKeys::RightShift, IE_Released, this, &AKerbsideWalker::SprintOff);
     Input->BindKey(EKeys::Slash, IE_Pressed, this, &AKerbsideWalker::ToggleControls);
-    Input->BindKey(EKeys::Escape, IE_Pressed, this, &AKerbsideWalker::FreeMouse);
-    Input->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AKerbsideWalker::Click);
+    // (Esc and the click: AKerbsideHUD::Tick, in a car as on foot.)
     Input->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AKerbsideWalker::ZoomIn);
     Input->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AKerbsideWalker::ZoomOut);
 }
@@ -834,13 +865,13 @@ void AKerbsideWalker::MoveForward(float Value) { ForwardHeld = Tour.Num() ? Tour
 void AKerbsideWalker::MoveRight(float Value) { RightHeld = Value; }
 void AKerbsideWalker::LookYaw(float Value)
 {
-    if (bMouseFree || FMath::IsNearlyZero(Value)) return;
+    if (IsMouseFree() || FMath::IsNearlyZero(Value)) return;
     SinceLook = 0.f;
     AddControllerYawInput(Value * LookSensitivity);
 }
 void AKerbsideWalker::LookPitch(float Value)
 {
-    if (bMouseFree || FMath::IsNearlyZero(Value)) return;
+    if (IsMouseFree() || FMath::IsNearlyZero(Value)) return;
     SinceLook = 0.f;
     AddControllerPitchInput(Value * LookSensitivity);
 }
@@ -848,17 +879,18 @@ void AKerbsideWalker::LookPitch(float Value)
 TArray<FString> AKerbsideHUD::ControlLines()
 {
     TArray<FString> Lines = {
-        TEXT("Arrows or W A S D   walk; Left / Right turn, Down turns you round"),
+        TEXT("W A S D   walk the way you look"),
+        TEXT("Arrows   walk and steer: Left / Right turn, Down turns you round"),
         TEXT("Mouse   look round        Wheel   nearer / further"),
         TEXT("Shift (hold)   sprint      Space   jump"),
         TEXT("F   first person / behind"),
-        TEXT("Esc   let the mouse go      Click   take it back"),
+        TEXT("Esc   the mouse pointer: click an answer, someone near, or the phone; click away to go back"),
         TEXT("1 to 6   say what is offered: a word each, under what they said"),
         TEXT("X   hit what is in front of you"),
-        TEXT("T   your phone: the map, then messages, then what there is to do"),
+        TEXT("T   your phone: messages, maps, the shop, your money, what you own, settings"),
         TEXT("? or /   this card"),
     };
-    Lines.Insert(TEXT("Enter   in and out of a parked car, a bus at its stop, or the door beside you"), 4);
+    Lines.Insert(TEXT("Enter   in and out of a parked car, a bus at its stop, or the door beside you"), 5);
     return Lines;
 }
 
@@ -866,6 +898,9 @@ void AKerbsideHUD::DrawHUD()
 {
     Super::DrawHUD();
     if (!Canvas) return;
+    LastSize = FVector2D(Canvas->ClipX, Canvas->ClipY);
+    ReadPointer();
+    Buttons.Reset();
     const AKerbsideWalker* Walker = Cast<AKerbsideWalker>(GetOwningPawn());
     UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
     const float X = 28.f, Line = 22.f;
@@ -878,12 +913,13 @@ void AKerbsideHUD::DrawHUD()
         DrawRect(FLinearColor(0.f, 0.f, 0.f, .45f), Canvas->ClipX - Wide - 52.f, 22.f, Wide + 28.f, High + 14.f);
         DrawText(Text, FLinearColor::White, Canvas->ClipX - Wide - 38.f, 29.f, Font, 1.1f);
     }
-    if (const AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld())) Play->DrawOn(this, Canvas);
+    AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
+    if (Play) Play->DrawOn(this, Canvas);
     if (!Walker) return;
     if (Walker->bShowControls)
     {
         const TArray<FString> Lines = ControlLines();
-        DrawRect(FLinearColor(0.f, 0.f, 0.f, .55f), X - 14.f, 24.f, 600.f, Line * (Lines.Num() + 1) + 20.f);
+        DrawRect(FLinearColor(0.f, 0.f, 0.f, .55f), X - 14.f, 24.f, 760.f, Line * (Lines.Num() + 1) + 20.f);
         DrawText(TEXT("Controls"), FLinearColor::White, X, 34.f, Font, 1.1f);
         for (int32 I = 0; I < Lines.Num(); ++I) DrawText(Lines[I], FLinearColor(.92f, .92f, .92f), X, 34.f + Line * (I + 1), Font);
     }
@@ -907,8 +943,15 @@ void AKerbsideHUD::DrawHUD()
         DrawRect(FLinearColor(0.f, 0.f, 0.f, .5f), (Canvas->ClipX - Wide) * .5f - 14.f, Canvas->ClipY * .74f - 7.f, Wide + 28.f, High + 14.f);
         DrawText(Said, FLinearColor::White, (Canvas->ClipX - Wide) * .5f, Canvas->ClipY * .74f, Font, 1.15f);
     }
-    if (Walker->IsMouseFree())
-        DrawText(TEXT("Click in the window to play"), FLinearColor::White, Canvas->ClipX * .5f - 110.f, Canvas->ClipY * .5f, Font, 1.2f);
+    // What the pointer is for, for a little while after it comes out.
+    if (bMouseFree && !(Play && Play->IsPhoneOut()) && GetWorld()->GetRealTimeSeconds() - FreedAt < 7.0)
+    {
+        const FString Said = TEXT("Click an answer or someone near you. Click anywhere else to look round again.");
+        float Wide = 0.f, High = 0.f;
+        GetTextSize(Said, Wide, High, Font, 1.1f);
+        DrawRect(FLinearColor(0.f, 0.f, 0.f, .55f), (Canvas->ClipX - Wide) * .5f - 14.f, 66.f, Wide + 28.f, High + 14.f);
+        DrawText(Said, FLinearColor::White, (Canvas->ClipX - Wide) * .5f, 73.f, Font, 1.1f);
+    }
 }
 
 AKerbsideWorldEdge::AKerbsideWorldEdge()

@@ -378,6 +378,36 @@ function ISLAND_TOP_MATERIAL() {
   }
   return islandTopMaterial;
 }
+//: The road under the loose ground beside an island (module 15 kbLoosePlaces, docs/170): laid as the
+//: skirts are, a hair under the junction boxes, over each patch and half a metre past its edge, so
+//: that what is taken off it (module 18 cutLooseGround) leaves roadway.
+function layLooseGroundRoad() {
+  const c = KB_LOOSE.cell_m, top = ROAD_TOP_M - JUNCTION_BOX_DROP_M - 0.003, position = [], uv = [], index = [];
+  let m2 = 0;
+  for (const { x0, z0, W, H, cells } of kbLoosePlaces()) for (let j = 0; j < H; j += 1) for (let i = 0; i < W; i += 1) {
+    if (!cells[j * W + i]) continue;
+    let e = i;
+    while (e + 1 < W && cells[j * W + e + 1]) e += 1;
+    const ax = x0 + i * c - c, bx = x0 + (e + 1) * c + c, az = z0 + j * c - c, bz = z0 + (j + 1) * c + c, base = position.length / 3;
+    position.push(ax, top, az, bx, top, az, bx, top, bz, ax, top, bz);
+    uv.push(ax / 8, az / 8, bx / 8, az / 8, bx / 8, bz / 8, ax / 8, bz / 8);
+    index.push(base, base + 2, base + 1, base, base + 3, base + 2);
+    m2 += (e - i + 1) * c * c; i = e;
+  }
+  if (!index.length) return 0;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry, surfaceMaterial("road", 0xffffff, 1.0));
+  mesh.userData.surface = "road";
+  addMerged("junction:box", mesh, "road");
+  return Math.round(m2);
+}
+//: An island's kerb: how far its corners are turned (m; a hollow one less), in how many steps, and
+//: how its top edge is eased (a kerb's half-inch arris).
+const ISLAND_KERB = { fillet_m: 0.75, fillet_in_m: 0.4, arc_steps: 5, edge_m: 0.02, edge_steps: 2 };
 function addClosedOfficialIslandSurfaces() {
   let laid = 0;
   // The islands as decided (module 15 kbBuildIslands): each of its shapes raised as it is.
@@ -404,13 +434,21 @@ function addClosedOfficialIslandSurfaces() {
   islandStats.sidesMost = rings.reduce((m, r) => Math.max(m, r.length), 0);
   // (Kept for measuring: the shapes as laid, each island's evidence outline, and the counts.)
   globalThis.__kerbsideIslandsLaid = { rings, raw: KB_ISLANDS.map((i) => i.outline), islands: KB_ISLANDS, stats: islandStats };
+  // (Each corner of an island turned as a kerb is, and its top edge eased, docs/170: the few sides a
+  // shape is fitted to stood as facets, a cut-out on the road. A corner two shapes share is left, so
+  // they still meet.)
+  const corners = new Map(), cornerKey = ([x, z]) => `${Math.round(x * 50)}:${Math.round(z * 50)}`;
+  for (const r of rings) if (r) for (const p of r) corners.set(cornerKey(p), (corners.get(cornerKey(p)) || 0) + 1);
   for (const ring of rings) {
     if (!ring || ring.length < 3) continue;
     const shape = new THREE.Shape();
-    ring.forEach(([x, z], i) => { if (i) shape.lineTo(x, -z); else shape.moveTo(x, -z); });
+    const round = globalThis.__kerbsideRoundIslands1224 === false ? ring : cpFillet(ring, ISLAND_KERB, (p) => corners.get(cornerKey(p)) > 1);
+    islandStats.rounded = (islandStats.rounded || 0) + (round.length > ring.length ? 1 : 0);
+    round.forEach(([x, z], i) => { if (i) shape.lineTo(x, -z); else shape.moveTo(x, -z); });
     shape.closePath();
     const geometry = new THREE.ExtrudeGeometry(shape, {
-      depth: MEDIAN_KERB_M + 0.006, bevelEnabled: false, steps: 1,
+      depth: MEDIAN_KERB_M + 0.006 - ISLAND_KERB.edge_m, steps: 1,
+      bevelEnabled: true, bevelThickness: ISLAND_KERB.edge_m, bevelSize: ISLAND_KERB.edge_m, bevelOffset: -ISLAND_KERB.edge_m, bevelSegments: ISLAND_KERB.edge_steps,
     });
     geometry.rotateX(-Math.PI / 2);
     geometry.translate(0, ROAD_TOP_M, 0);
@@ -438,6 +476,7 @@ function addClosedOfficialIslandSurfaces() {
     laid += 1;
   }
   addSurveyedIslandSkirts(KB_ISLANDS.map((i) => i.outline));
+  try { islandStats.looseM2 = layLooseGroundRoad(); } catch (error) { islandStats.looseError = String(error?.stack || error).slice(0, 300); }
   return laid;
 }
 // A short island the survey has in the gap between two carriageways stands where the inferred

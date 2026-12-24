@@ -66,7 +66,7 @@ export function playInUnreal(p) {
   const placed = (q) => ({ ...at(q), yaw: r1(yawToUe(q.yaw)) });
   return { ...p, you: { ...p.you, place: p.you.place ? placed(p.you.place) : null }, court: p.court ? at(p.court) : null,
     boxes: p.boxes.map((b) => ({ ...at(b), yaw: r1((-b.yaw * 180) / Math.PI), sx: r1(b.sx * 100), sy: r1(b.sz * 100), sz: r1(b.sy * 100) })),
-    ...(p.phone?.map ? { phone: { ...p.phone, map: { reach: p.phone.map.reach * 100, lines: p.phone.map.lines.flatMap(([a, b, c, d, main]) => [a * 100, b * 100, c * 100, d * 100, main].map(Math.round)), pins: p.phone.map.pins.map(at) } } } : {}),
+    ...(p.phone?.map ? { phone: { ...p.phone, map: { route: (p.phone.map.route || []).flatMap(([x, z]) => [Math.round(x * 100), Math.round(z * 100)]), reach: p.phone.map.reach * 100, lines: p.phone.map.lines.flatMap(([a, b, c, d, main]) => [a * 100, b * 100, c * 100, d * 100, main].map(Math.round)), pins: p.phone.map.pins.map(at) } } } : {}),
     sounds: { steady: p.sounds.steady.map(at), once: p.sounds.once.map(at) }, say: p.say.map(at) };
 }
 //: What the player did, its place in Unreal's cm (``ue``) as the page's metres.
@@ -109,6 +109,7 @@ export class LiveSidecar {
         this.walletAt = -Infinity;
         return { ...r, ok: Boolean(out?.ok) && r.ok !== false, error: r.error || out?.error };
       } });
+    this.city.play.fresh = () => this.refreshWallet();
     this.ready = true;
     this.log(`kerbside live city ready in ${((this.now() - this.started) / 1000).toFixed(1)} s`);
     return this;

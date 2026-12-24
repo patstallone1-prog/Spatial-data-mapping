@@ -981,6 +981,128 @@ const TREE_GRATE_SPOTS = [];
 const TREE_OBSTACLE_CLEARANCE_M = { stop: 7.62, hydrant: 1.524, meter: 0.9144, sign: 0.9144 };
 //: How many openings were put on the walk's squares, and how many were left where the survey has them.
 const treeSquareStats = { squared: 0, unsquared: 0, slid: 0, asSurveyed: 0, squareOpening: 0, onGrass: 0, merged: 0, mergedFrom: 0, hardOpening: 0, kerbEdge: 0, offFence: 0, onFence: 0, poleMoved: 0, poleDropped: 0 };
+//: ---- a block's trees on one line (docs/170) ----
+//: The owner, 2026-12-24: "normalize tree placement along each block so every tree on a block is
+//: planted the same way and fit on a line while keeping their placement along the sidewalk length
+//: just moving along the width. And flag any block with a tree that goes against SF and ADA
+//: regulations of sidewalk clearance." Every tree by a kerb (its trunk within ``reach_m`` of the kerb
+//: drawn) is in the row of its side of its block; the row's distance from the kerb and its opening
+//: are one (sf-tree-placement.mjs lineUp), each measured from the kerb abreast of the tree, so the
+//: line bends with the street. What each leaves of the walk is kept for kerbsideTreeLines().
+//: A tree further in than ``reach_m``, to ``far_m``, is the row's too when nothing but walk lies between it
+//: and the kerb, the row has trees by the kerb, and none of those is within ``apart_m`` of it (a second row).
+const TREE_LINE = { reach_m: 3.4, far_m: 5.2, apart_m: 3.2, row_m: 60, look_m: 9, step_m: 0.1 };
+const treeLines = [];
+function lineUpKerbTrees(trees, api, { walkable, poleNear, squares, skip }) {
+  const row = [], far = [];
+  for (const tree of trees) {
+    if (skip(tree)) continue;
+    const [x, y] = xy(tree.p[0], tree.p[1]), z = -y, seg = nearestCarriagewaySegment(x, z);
+    if (!seg) continue;
+    const ex = seg[2] - seg[0], ez = seg[3] - seg[1], L = Math.hypot(ex, ez);
+    if (!(L > 0.1)) continue;
+    const t = Math.max(0, Math.min(1, ((x - seg[0]) * ex + (z - seg[1]) * ez) / (L * L)));
+    const fx = seg[0] + ex * t, fz = seg[1] + ez * t, off = Math.hypot(x - fx, z - fz);
+    if (!(off > 0.1)) continue;
+    // (Square to the street, not to the end of a piece of it: past an end it is a corner's tree.)
+    const side = Math.sign((x - fx) * -ez + (z - fz) * ex) || 1, nx = -ez / L * side, nz = ex / L * side;
+    if ((x - fx) * nx + (z - fz) * nz < off * 0.9) continue;
+    const half = carriagewayHalfAt(seg, x, z), d = off - half;
+    if (!(d > 0) || d > TREE_LINE.far_m) continue;
+    const plot = treePlotCorners.get(tree);
+    let w = NaN, l = NaN;
+    if (plot) {
+      const vs = plot.map(([a, b]) => (a - fx) * nx + (b - fz) * nz), us = plot.map(([a, b]) => (a - fx) * ex / L + (b - fz) * ez / L);
+      w = Math.max(...vs) - Math.min(...vs); l = Math.max(...us) - Math.min(...us);
+    }
+    const way = seg[6];
+    (d > TREE_LINE.reach_m ? far : row).push({ tree, x, z, nx, nz, ux: ex / L, uz: ez / L, kx: fx + nx * half, kz: fz + nz * half, d, w, l, plot, street: way?.name || way?.tags?.name || way?.id || way?.osm_id || "?" });
+  }
+  const junctionBetween = (a, b) => { for (let k = 1; k < 8; k += 1) { const f = k / 8, x = a.kx + (b.kx - a.kx) * f + a.nx * 0.6, z = a.kz + (b.kz - a.kz) * f + a.nz * 0.6; if (insideJunctionBox(x, z) || insideCarriageway(x, z, 0.3)) return true; } return false; };
+  const open = (x, z) => pavementSurfaceAt(x, z) !== null && !buildingAt(x, z) && !insideCarriageway(x, z, 0);
+  // (Asked of the trees by the kerb alone, before any further one joins them.)
+  const joining = far.filter((r) => {
+    let beside = Infinity, along = Infinity;
+    for (const q of row) if (q.street === r.street && q.nx * r.nx + q.nz * r.nz > 0.8) { const s = Math.abs((q.kx - r.kx) * r.ux + (q.kz - r.kz) * r.uz), v = Math.abs((q.kx - r.kx) * r.nx + (q.kz - r.kz) * r.nz); if (v < 6) { beside = Math.min(beside, s); along = Math.min(along, Math.hypot(s, v)); } }
+    if (beside < TREE_LINE.apart_m || along > TREE_LINE.row_m) return false;
+    // (The tree stands in its own opening, which is no walk: looked at to its near edge.)
+    for (let v = 0.4; v < r.d - 1; v += 0.3) if (!open(r.kx + r.nx * v, r.kz + r.nz * v)) return false;
+    return true;
+  });
+  const kept = [];
+  for (const r of joining.sort((a, b) => a.d - b.d)) if (!kept.some((q) => q.street === r.street && Math.hypot(q.kx - r.kx, q.kz - r.kz) < TREE_LINE.apart_m)) kept.push(r);
+  row.push(...kept);
+  const roomAt = (r, l) => {
+    // How far from the kerb the walk runs on, abreast of the opening's middle and both its ends.
+    let least = Infinity;
+    for (const a of [0, -l / 2, l / 2]) {
+      let v = 0.1;
+      while (v < TREE_LINE.look_m && open(r.kx + r.ux * a + r.nx * v, r.kz + r.uz * a + r.nz * v)) v += TREE_LINE.step_m;
+      if (v < 0.75) continue;     // (no paving at the kerb here: a planted strip, no path of its own)
+      least = Math.min(least, v - TREE_LINE.step_m / 2);
+    }
+    return least === Infinity ? NaN : least;
+  };
+  const stats = { rows: 0, trees: 0, moved: 0, moved_most_m: 0, off_line: 0, joined: kept.length, further_in: far.length };
+  for (const list of api.blockSides(row, junctionBetween)) {
+    const mine = list.map((i) => row[i]);
+    for (const r of mine) r.room = roomAt(r, Number.isFinite(r.l) ? r.l : 1.2);
+    const line = api.lineUp(mine.map((r, i) => ({ id: i, s: i, d: r.d, w: r.w, l: r.l, room: r.room })));
+    stats.rows += 1;
+    const block = { street: String(mine[0].street), from: [mine[0].x, mine[0].z], to: [mine.at(-1).x, mine.at(-1).z], d: line.d, w: line.w, l: line.l, trees: [] };
+    for (const r of mine) {
+      const placed = (a) => { const x = r.kx + r.ux * a + r.nx * line.d, z = r.kz + r.uz * a + r.nz * line.d; return { center: [x, z], corners: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [x + r.ux * u * line.l / 2 + r.nx * v * line.w / 2, z + r.uz * u * line.l / 2 + r.nz * v * line.w / 2]) }; };
+      let plot = null, clear = true;
+      // (Its place along the walk is its own; only a pole now in its way moves it, a square at most two.)
+      for (const a of [0, SLAB_M, -SLAB_M, 2 * SLAB_M, -2 * SLAB_M]) { const q = placed(a); if (!poleNear(...q.center) && !buildingAt(...q.center) && (a === 0 || q.corners.every(([x, z]) => walkable(x, z)))) { plot = q; break; } }
+      if (!plot) { clear = false; stats.off_line += 1; } else {
+        // Upward-facing soil: the winding sidewalkPlot gives.
+        if (r.ux * r.nz - r.uz * r.nx < 0) plot.corners.reverse();
+        const cut = plot.corners.every(([x, z]) => walkable(x, z));
+        if (cut && squares) { const sq = walkSquarePlot(squares, plot); if (sq !== plot && sq.corners.every(([x, z]) => walkable(x, z))) { const du = (sq.center[0] - plot.center[0]) * r.ux + (sq.center[1] - plot.center[1]) * r.uz; if (Math.abs(du) <= SLAB_M) plot = { center: [plot.center[0] + r.ux * du, plot.center[1] + r.uz * du], corners: plot.corners.map(([x, z]) => [x + r.ux * du, z + r.uz * du]) }; } }
+        const by = Math.abs(line.d - r.d);
+        if (by > 0.02) stats.moved += 1;
+        stats.moved_most_m = Math.max(stats.moved_most_m, by);
+        r.tree.p = [plot.center[0] / metersPerLon + midLon, -plot.center[1] / metersPerLat + midLat];
+        if (cut) treePlotCorners.set(r.tree, plot.corners); else treePlotCorners.delete(r.tree);
+      }
+      const back = clear ? line.d + line.w / 2 : r.d + (Number.isFinite(r.w) ? r.w / 2 : 0.46);
+      block.trees.push({ tree: r.tree, x: clear ? plot.center[0] : r.x, z: clear ? plot.center[1] : r.z, id: r.tree.id ?? null, species: r.tree.species || null, was_m: r.d, on_line: clear,
+        path_m: Number.isFinite(r.room) ? r.room - back : null, room_m: Number.isFinite(r.room) ? r.room : null, nx: r.nx, nz: r.nz });
+      stats.trees += 1;
+    }
+    treeLines.push(block);
+  }
+  stats.moved_most_m = Math.round(stats.moved_most_m * 100) / 100;
+  treeSquareStats.lines = stats;
+  return stats;
+}
+//: The lowest leaves of each kind's crown past its trunk, at the tree's own scale: what a person
+//: walking beside it has over them.
+function noteTreeHeadRoom(proto, trees, scales) {
+  const rowOf = noteTreeHeadRoom.rows ||= new Map(treeLines.flatMap((b) => b.trees.map((t) => [t.tree, t])));
+  if (!trees.some((t) => rowOf.has(t))) return null;
+  let low = Infinity, top = 0;
+  for (const part of proto.children) {
+    if (!(part.material?.alphaTest > 0) && !/leaf|foliage|crown/i.test(part.name || part.userData?.part || "")) continue;
+    const p = part.geometry.getAttribute("position"), at = part.position.y;
+    for (let i = 0; i < p.count; i += 1) { const y = p.getY(i) + at; top = Math.max(top, y); if (y > 0.05 && Math.hypot(p.getX(i), p.getZ(i)) > 0.3) low = Math.min(low, y); }
+  }
+  if (low === Infinity) return null;
+  trees.forEach((tree, i) => { const row = rowOf.get(tree); if (row) row.head_m = low * scales[i][1]; });
+  // (What the Unreal export lifts a crown over the walk by: tools/unreal/tree_crowns.mjs.)
+  return { low, top, over: (tree) => rowOf.has(tree) };
+}
+//: Every block side's row, and what each tree leaves of its walk against the ADA's 36 in, the
+//: city's 48 in and the 80 in of head room (``head_m``: the lowest leaves over the path, as drawn).
+//: ``flagged``: only the rows with a tree against a rule.
+window.kerbsideTreeLines = (flagged = false) => {
+  const out = treeLines.map((b) => ({ street: b.street, from: b.from.map((v) => +v.toFixed(1)), to: b.to.map((v) => +v.toFixed(1)), from_kerb_m: +b.d.toFixed(2), opening_m: [+b.w.toFixed(2), +b.l.toFixed(2)],
+    trees: b.trees.map((t) => ({ id: t.id, species: t.species, x: +t.x.toFixed(2), z: +t.z.toFixed(2), at: [+(t.x / metersPerLon + midLon).toFixed(6), +(-t.z / metersPerLat + midLat).toFixed(6)], was_m: +t.was_m.toFixed(2), on_line: t.on_line,
+      ...(t.path_m === null ? { path_m: null, head_m: t.head_m ?? null, ada: false, sf: false, head: t.head_m != null && t.head_m < TREE_LINE_RULES.head_m } : treeLineFlags(t.path_m, t.head_m ?? null)) })) }));
+  return { stats: treeSquareStats.lines || null, blocks: flagged ? out.filter((b) => b.trees.some((t) => t.ada || t.sf || t.head)) : out };
+};
+let treeLineFlags = (path, head) => ({ path_m: path, head_m: head, ada: false, sf: false, head: false }), TREE_LINE_RULES = { head_m: 2.032 };
 const sfSurvey = (async () => {
   const b = DATA.bbox;
   if (!b) return null;
@@ -1441,6 +1563,14 @@ const groundReady = (async () => {
     islandTrees.push({ x: tx, z: -ty, tree });
     return true;   // drawn, on its island (and with no pit: the island is planted)
   });
+  if (survey?.api?.lineUp) {
+    try {
+      treeLineFlags = survey.api.clearPathFlags; TREE_LINE_RULES = survey.api.CLEAR_PATH;
+      const onIsland = new Set(islandTrees.map((t) => t.tree));
+      lineUpKerbTrees(trees, survey.api, { walkable, poleNear, squares: walkSquares,
+        skip: (tree) => { if (onIsland.has(tree)) return true; const [x, y] = xy(tree.p[0], tree.p[1]); return typeof surveyedIslandAt === "function" && surveyedIslandAt(x, -y); } });
+    } catch (error) { treeSquareStats.lines_error = String(error?.stack || error).slice(0, 400); console.warn("kerbside: the trees were left as surveyed", error); }
+  }
   addTreeIslands(islandTrees);
   // Every tree standing in anything but natural ground has an opening. Off the footways (a
   // plaza, a paved lot, a school's yard, a car park, a playground's surface) it is a four-foot
@@ -1615,6 +1745,7 @@ const groundReady = (async () => {
     if (!HEADSET) treeNearProtos.set(kind, proto);
     const instances = list;
     const scales=instances.map(tree=>treeScale(tree,kind,prototypeHeight,prototypeRadius));
+    const crown = noteTreeHeadRoom(proto, instances, scales);
     // Off the headset a tree that meets a house is one more instance of its kind, cut at the
     // wall as it is drawn (treeWallMask); only whether it meets one is asked here.
     const clipping=instances.map((tree,i)=>{if(!vegetationLibrary)return null;
@@ -1628,6 +1759,7 @@ const groundReady = (async () => {
       mesh.userData.surface = `tree:${kind}`;   // named for the tile exporter and the audit
       // Each tree's own basis, by instance: a lidar crown is measured, an inventory point mapped.
       mesh.userData.instanceBasis = [];
+      if (crown) mesh.userData.crown = { low: crown.low - part.position.y, top: crown.top - part.position.y, over: [] };
       let instance=0;const clipped=[];
       for (let i = 0; i < instances.length; i += 1) {
         const tree = instances[i];
@@ -1653,6 +1785,7 @@ const groundReady = (async () => {
           // in one go held the page for two to four seconds of every window built.
           await maybeYield("Planting the trees");
         }else{mesh.setMatrixAt(instance++, dummy.matrix);
+          if(crown)mesh.userData.crown.over.push(crown.over(tree)?1:0);
           if(part===proto.children[0]&&!HEADSET)treeNearSpec.push({x,z:-y,kind,tree,across,up,yaw:dummy.rotation.y});
           mesh.userData.instanceBasis.push(tree.src ? `measured (${tree.src.replace(/_/g, " ")})` : "mapped (city tree inventory)");}
       }
@@ -1685,6 +1818,8 @@ const groundReady = (async () => {
     try { treeNear = treeNearIndex(treeNearSpec, survey); }
     catch (error) { console.warn("kerbside: the near trees are not drawn (the far ones are)", error); treeNear = null; }
   }
+  // (The streets' kerb drops and pads are laid by module 19, which may end after this.)
+  try { cutLooseGround([groups.streets, groups.ground]); streetSurfacesLaid.then(() => cutLooseGround([groups.streets])); } catch (error) { console.warn("kerbside: the loose ground by an island was left", error); }
   // The walker stands on these as they are now drawn (walkCoverTopAt).
   registerWalkCover(groups.ground);
   if(grassStrands&&grassLibrary){const meshes=[];
@@ -2182,7 +2317,7 @@ function settleStreetShapes() {
   // City's load). The island built, and the walks of the blocks, are not where an island was said
   // to be: kbStaleIslandAt is never on an island built, and a walk must stand on the roadway too.
   if (typeof kbStaleIslandAt === "function" && typeof KB_STALE_RINGS !== "undefined" && KB_STALE_RINGS.length && globalThis.__kerbsideTransfer1216 !== false) try {
-    const pad = 2, boxes = new Map();
+    const pad = 15, boxes = new Map();
     for (const r of KB_STALE_RINGS) for (let ix = Math.floor((r.x0 - pad) / 16); ix <= Math.floor((r.x1 + pad) / 16); ix += 1)
       for (let iz = Math.floor((r.z0 - pad) / 16); iz <= Math.floor((r.z1 + pad) / 16); iz += 1) boxes.set(ix * 1048576 + iz, true);
     // (Or between two carriageways, the roadway on both sides within 8 m: the strip where the
@@ -2200,7 +2335,7 @@ function settleStreetShapes() {
       return false;
     };
     const roadish = (x, z) => insideCarriageway(x, z, 0.1) || insideJunctionBox(x, z)
-      || (typeof roadFillAreaAt === "function" && roadFillAreaAt(x, z)) || between(x, z);
+      || (typeof roadFillAreaAt === "function" && roadFillAreaAt(x, z)) || between(x, z) || kbLooseGroundAt(x, z);
     const stale = (x, z) => boxes.has(Math.floor(x / 16) * 1048576 + Math.floor(z / 16)) && kbStaleIslandAt(x, z) && roadish(x, z);
     const staleTri = (x, z, v) => stale(x, z) && [0, 2, 4].filter((k) => stale(v[k], v[k + 1])).length >= 2;
     let n = 0;
@@ -2458,7 +2593,7 @@ flushMerged(groups.streets, (key) => !isBuilt(key));
 //: its gutter -- a grey slab and a lip on the roadway beside the island built, at Chestnut and
 //: Fillmore. Each triangle of those kinds whose middle stands there is taken out (the drawn
 //: island, and everything on the island built, is not: kbStaleIslandAt is never on an island).
-const STALE_SCRAP_KINDS = /^(walk|walk_narrow|walk_underlay|walk_fill_underlay|island_underlay|kerb|plaza|waterworks:gutter)$/;
+const STALE_SCRAP_KINDS = /^(tactile_warning|walk|walk_narrow|walk_underlay|walk_fill_underlay|island_underlay|kerb|plaza|waterworks:gutter)$/;
 const TRI_SAMPLES = [[0, 0], [1, 0], [0, 1], [0.5, 0], [0, 0.5], [0.5, 0.5], [0.25, 0.25], [0.5, 0.25], [0.25, 0.5], [0.33, 0.33]];
 const A3 = new THREE.Vector3(), B3 = new THREE.Vector3(), C3 = new THREE.Vector3();
 function cutStaleIslandScraps(root) {
@@ -2493,7 +2628,7 @@ function cutStaleIslandScraps(root) {
     const freedKind = /^(walk|walk_narrow|plaza|walk_underlay|walk_fill_underlay|waterworks:gutter)$/.test(kind);
     // (Or the ground a parking strip down the middle was freed of: its old island's gutter and low
     // pavement, to a metre past the lot -- module 15 centreParkingFreedAt, docs/135c.)
-    const staleAt = (x, z) => (low && typeof kbRoadScrapAt === "function" && kbRoadScrapAt(x, z)) || (kbStaleIslandAt(x, z) && (!seen || insideCarriageway(x, z, 0.1)))
+    const staleAt = (x, z) => (low && typeof kbRoadScrapAt === "function" && kbRoadScrapAt(x, z)) || (kbStaleIslandAt(x, z) && (!seen || insideCarriageway(x, z, 0.1) || kbLooseGroundAt(x, z)))
       || (freedKind && typeof centreParkingFreedAt === "function" && centreParkingFreedAt(x, z, low ? 1 : 0));
     for (let t = 0; t + 2 < n; t += 3) {
       const a = idx ? idx[t] : t, b = idx ? idx[t + 1] : t + 1, c = idx ? idx[t + 2] : t + 2;
@@ -2518,6 +2653,52 @@ function cutStaleIslandScraps(root) {
   kbStaleStats.trianglesCut += cut; kbStaleStats.ms = Math.round((kbStaleStats.ms || 0) + performance.now() - t0);
   return cut;
 }
+//: The sidewalk, its kerb, low concrete and pads off the loose ground beside an island (docs/170), once
+//: everything is laid: only the triangles over the few patches there are, so it costs nothing to
+//: speak of. A triangle goes when most of it is on a patch or within a cell of one, and never one of
+//: an island's own (its surface is no walk's).
+const LOOSE_KINDS = /^(tactile_warning|walk|walk_narrow|walk_underlay|walk_fill_underlay|kerb|plaza|inferred:(asphalt|paving|service|grass)|waterworks:gutter)$/;
+function cutLooseGround(roots) {
+  if (typeof kbLoosePlaces !== "function") return 0;
+  const c = KB_LOOSE.cell_m, places = kbLoosePlaces(), t0 = performance.now();
+  if (!places.length) return 0;
+  for (const p of places) if (!p.wide) {
+    p.wide = p.cells.slice();
+    for (let j = 0; j < p.H; j += 1) for (let i = 0; i < p.W; i += 1) if (p.cells[j * p.W + i])
+      for (let b = -1; b <= 1; b += 1) for (let a = -1; a <= 1; a += 1) if (i + a >= 0 && j + b >= 0 && i + a < p.W && j + b < p.H) p.wide[(j + b) * p.W + i + a] = 1;
+  }
+  const on = (p, x, z) => { const i = Math.floor((x - p.x0) / c), j = Math.floor((z - p.z0) / c); return i >= 0 && j >= 0 && i < p.W && j < p.H && p.wide[j * p.W + i] === 1; };
+  let cut = 0;
+  for (const root of roots) root?.traverse?.((m) => {
+    if (!m.isMesh || m.isInstancedMesh || !m.geometry || !LOOSE_KINDS.test(String(m.userData?.surface || ""))) return;
+    const g = m.geometry, pos = g.getAttribute("position"), index = g.index ? g.index.array : null;
+    if (!pos || m.position.lengthSq() || g.groups.length) return;
+    if (!g.boundingBox) g.computeBoundingBox();
+    const box = g.boundingBox, near = places.filter((p) => p.x0 < box.max.x && p.x0 + p.W * c > box.min.x && p.z0 < box.max.z && p.z0 + p.H * c > box.min.z);
+    if (!near.length) return;
+    const n = index ? index.length : pos.count, gone = [], pad = m.userData.surface === "tactile_warning";
+    for (let t = 0; t + 2 < n; t += 3) {
+      const [ax, az, bx, bz, cx, cz] = [0, 1, 2].flatMap((k) => { const v = index ? index[t + k] : t + k; return [pos.getX(v), pos.getZ(v)]; });
+      const x0 = Math.min(ax, bx, cx), x1 = Math.max(ax, bx, cx), z0 = Math.min(az, bz, cz), z1 = Math.max(az, bz, cz);
+      const p = near.find((q) => q.x0 < x1 && q.x0 + q.W * c > x0 && q.z0 < z1 && q.z0 + q.H * c > z0);
+      if (!p) continue;
+      // (A landing's pad on the island itself is its own.)
+      if (pad && kbNearestIsland((ax + bx + cx) / 3, (az + bz + cz) / 3, 0.02)) continue;
+      let k = 0;
+      for (const [u, w] of TRI_SAMPLES) if (on(p, ax + (bx - ax) * u + (cx - ax) * w, az + (bz - az) * u + (cz - az) * w)) k += 1;
+      if (k * 2 > TRI_SAMPLES.length) gone.push(t);
+    }
+    if (!gone.length) return;
+    // (Folded flat, in place: a mesh already merged and lifted keeps its buffers.)
+    if (index) { for (const t of gone) index[t + 1] = index[t + 2] = index[t]; g.index.needsUpdate = true; }
+    else { for (const t of gone) for (const k of [1, 2]) pos.setXYZ(t + k, pos.getX(t), pos.getY(t), pos.getZ(t)); pos.needsUpdate = true; }
+    cut += gone.length;
+  });
+  kbStaleStats.looseCut = (kbStaleStats.looseCut || 0) + cut;
+  kbStaleStats.looseCutMs = Math.round((kbStaleStats.looseCutMs || 0) + performance.now() - t0);
+  return cut;
+}
+window.kerbsideCutLooseGround = () => cutLooseGround([groups.streets, groups.ground]);
 window.kerbsideCutStaleScraps = () => { let n = 0; for (const g of new Set([scene, ...Object.values(groups)])) n += cutStaleIslandScraps(g); return n; };
 flushMerged(groups.mapped3d, isBuilt);
 // (A garage door stands at the ground at its middle already, level, in the opening cut for it

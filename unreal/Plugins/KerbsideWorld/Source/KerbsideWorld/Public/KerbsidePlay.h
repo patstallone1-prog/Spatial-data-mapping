@@ -8,6 +8,7 @@
 #include "KerbsidePlay.generated.h"
 
 class AKerbsideWalker;
+class AKerbsideHUD;
 class AHUD;
 class FJsonObject;
 class UAudioComponent;
@@ -85,7 +86,15 @@ public:
     bool IsHeld() const { return bHeld; }
     bool IsInCourt() const { return Courthouse.IsValid(); }
 
-    void DrawOn(AHUD* Hud, UCanvas* Canvas) const;
+    /** What is on the screen, and on ``Hud`` what of it can be clicked (KerbsidePhone.cpp). */
+    void DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas);
+    /** One of its buttons, clicked. */
+    void Pressed(const FString& What, const FString& Id);
+    /** T: the phone out, with the mouse to press it, or away. */
+    void PutPhone(bool bOut);
+    bool IsPhoneOut() const { return !Phone.Page.IsEmpty(); }
+    /** The wheel, while the phone is out: false if it is not. */
+    bool ScrollPhone(float By);
     virtual void Tick(float DeltaSeconds) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
@@ -109,12 +118,29 @@ private:
     double MomentAt = 0.0;
     float Health = -1.f;
 
-    /** The phone (server/live/phone.mjs): the page it is at, its rows, and the map's streets and pins. */
-    struct FPhoneRow { FString Text, Sub; bool bStrong = false, bMe = false; };
-    struct FPhonePin { FVector2D At; FString Name, Kind; };
+    /** The phone (server/live/phone.mjs): what is on its screen, and what of it can be pressed (an Id). */
+    struct FPhoneRow { FString Id, Text, Sub, Value, Tone; bool bStrong = false, bMe = false, bHead = false; };
+    struct FPhoneButton { FString Id, Word; bool bOn = false, bOff = false; };
+    struct FPhoneApp { FString Id, Name; int32 Badge = 0; };
+    struct FPhonePin { FVector2D At; FString Name, Kind, Id; };
     struct FPhoneLine { FVector2D A, B; bool bMain = false; };
-    struct FPhone { FString Page, Title; TArray<FPhoneRow> Rows; TArray<FPhoneLine> Lines; TArray<FPhonePin> Pins; double Reach = 26000.0; };
+    struct FPhone
+    {
+        FString Page, Title, Time, Date, CardSmall, CardBig, CardSub;
+        bool bBack = false, bChat = false, bMap = false;
+        TArray<FPhoneButton> Chips, Buttons;
+        TArray<FPhoneRow> Rows;
+        TArray<FPhoneApp> Apps;
+        TArray<FPhoneLine> Lines;
+        TArray<FPhonePin> Pins;
+        TArray<FVector2D> Route;
+        double Reach = 26000.0;
+    };
     FPhone Phone;
+    FString PhoneKey, PressedId;
+    float PhoneScroll = 0.f;
+    double PhoneTold = -10.0, PressedAt = -10.0;
+    bool bPhoneOut = false, bCityHeard = false;
 
     bool bHeld = false, bHidden = false;
     int32 Placed = -1;
@@ -146,7 +172,8 @@ private:
     void ReadBoxes(const TSharedPtr<FJsonObject>& Play);
     void ReadCourt(const TSharedPtr<FJsonObject>& Court);
     void ReadPhone(const TSharedPtr<FJsonObject>& Told);
-    void DrawPhone(AHUD* Hud, UFont* Font, float W, float H) const;
+    void DrawPhone(AKerbsideHUD* Hud, UCanvas* Canvas);
+    void OfferPeople(AKerbsideHUD* Hud) const;
     USoundWave* Wave(const FString& File);
     UAudioComponent* PlayAt(USoundWave* Sound, const TSharedPtr<FJsonObject>& O, float Gain, float Rate, bool bPlaced, const FVector& At);
     void SayLine(int32 Number, const TArray<uint8>& Ulaw, const FVector& At, float Gain);

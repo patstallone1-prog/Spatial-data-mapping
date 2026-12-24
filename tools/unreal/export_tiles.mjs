@@ -44,6 +44,8 @@ import { spotFor, treeRecord, lanesFromWays, LAMP_LUMENS } from "./world_points.
 import { shoreRuns, waterBodies } from "./water_outlines.mjs";
 import { archetypeOf } from "./ground_layers.mjs";
 import { closeSeams, seamAttributes } from "./pavement_seams.mjs";
+import { pavePits } from "./pavement_pits.mjs";
+import { liftCrown } from "./tree_crowns.mjs";
 import { windowAudit, windowSources } from "./window_audit.mjs";
 import { cutDoorway, WALL, doorRow, doorState, frontLeaves, holdsYou, intoLeaf, splitLeaf, woodKey } from "./doors.mjs";
 import { cutGround, footprint, garageSlot } from "./house_ground.mjs";
@@ -759,7 +761,7 @@ async function main() {
     for (const t of JSON.parse(readFileSync(resolve(OUT, "manifest.partial.json"), "utf8")).tiles || []) if (existsSync(resolve(OUT, t.file))) done.add(`${t.ix}:${t.iz}`);
   }
   const m4 = new THREE.Matrix4();
-  let meshes = 0, triangles = 0, degenerateDropped = 0, coloursUnread = 0;
+  let meshes = 0, triangles = 0, degenerateDropped = 0, coloursUnread = 0, crownsLifted = 0;
   // Each surface's depth order and how much of it faces up: which surfaces Unreal draws
   // through its ground virtual texture (ground_layers.mjs).
   const stats = new SurfaceStats();
@@ -1019,6 +1021,16 @@ async function main() {
           if (kind || tint) {
             let copy = kind ? swayCopy(flat, world, kind) : flat.clone();
             if (tint) tinted(copy, tint, material_of(o));
+            // (A street tree's crown over its walk: tree_crowns.mjs.)
+            const crown = o.userData?.crown;
+            if (crown?.over?.[i]) {
+              const at = copy.getAttribute("position"), scale = new THREE.Vector3().setFromMatrixColumn(world, 1).length();
+              const up = liftCrown(Array.from({ length: at.count }, (_, k) => at.getY(k)), crown, scale);
+              if (up) {
+                const own = at.array.slice(); up.forEach((y, k) => { own[k * at.itemSize + 1] = y; });
+                copy.setAttribute("position", new THREE.BufferAttribute(own, at.itemSize)); crownsLifted += 1;
+              }
+            }
             add(copy, world, material_of(o), named, o.renderOrder, into, indoors);
             copy.dispose();
           } else add(flat, world, material_of(o), named, o.renderOrder, into, indoors);
@@ -1031,6 +1043,8 @@ async function main() {
   };
   for (const root of roots) if (!roomGroups.includes(root)) cutRoot(root);
   if (wallWindows) for (const trim of wallWindows.trim(nearWanted || undefined)) { cutRoot(trim); trim.geometry.dispose(); }
+  console.log(`crowns lifted over the walk: ${crownsLifted} (each of a tree's parts counted)`);
+  try { mkdirSync(OUT, { recursive: true }); writeFileSync(resolve(OUT, "tree-lines.json"), JSON.stringify(globalThis.kerbsideTreeLines?.() || null)); } catch (error) { console.warn("the trees' lines were not written", error); }
   console.log(`${meshes} meshes cut into ${tiles.size} tiles, ${triangles} triangles; ${degenerateDropped} zero-area placeholders excluded`);
   // Ground and paint, from the object catalogue, in the page's depth order.
   const roles = surfaceRoles(stats, catalogue);
@@ -1067,6 +1081,7 @@ async function main() {
     writeFileSync(resolve(OUT, "lanes.json"), text);
     manifest.lanes = { file: "lanes.json", count: lanes.length, sha256: createHash("sha256").update(text).digest("hex") }; }
   //: One tile written, and let go: a district's tiles are never all held at once.
+  let wroteNow = 0;
   const written = new Set();
   const partial = resolve(OUT, "manifest.partial.json");
   if (RESUME && existsSync(partial)) {
@@ -1240,6 +1255,7 @@ async function main() {
     let tileTris = 0, insideTris = 0;
     const cleared = clearFloors(key, buckets);
     const grass = tileSods(key, buckets);
+    pavePavementPits(key, buckets, roles, groundLayers);
     closePavementSeams(key, buckets, roles, groundLayers);
     const rvtNonWriters = layerTile(buckets, roles, groundLayers);
     const lines = takeLines(buckets);
@@ -1314,6 +1330,10 @@ async function main() {
     // (All of the manifest so far, so the tiles written can be tried in Unreal while the rest go on.)
     writeFileSync(partial, JSON.stringify({ ...manifest, skins }));
     await Promise.all(pictureLoads.splice(0));
+    // (KERBSIDE_TILES_A_RUN: so many tiles, then out with 75, to be run again with --resume. What a run
+    // holds grows with every tile, to 22 GB by the third, and the Mac's disk filled with its swap.)
+    wroteNow += 1;
+    if (process.env.KERBSIDE_TILES_A_RUN && wroteNow >= +process.env.KERBSIDE_TILES_A_RUN && tiles.size) { console.log(`${wroteNow} tiles this run, ${tiles.size} to go`); process.exit(75); }
   }
   // Each tile's rooms (roomsByTile), the tile written as soon as they are in; then every tile with
   // no buildings of its own.
@@ -1363,6 +1383,41 @@ export function wireGeometry(lines, wanted = null) {
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(out), 3));
   return g;
+}
+
+//: The low concrete left showing beside a walk, paved at the walk's height (pavement_pits.mjs):
+//: one more part of the walk's own bucket, its squares cut as the walk's are.
+const PIT_LOW = /^walk(_fill)?_underlay$/, PIT_HOUSE = /^(building|house_shell|hero:|garage)/;
+function pavePavementPits(key, buckets, roles, totals) {
+  const [ix, iz] = key.split(":").map(Number), box = [ix * TILE_M, iz * TILE_M, (ix + 1) * TILE_M, (iz + 1) * TILE_M];
+  const lists = { low: [], walks: [], other: [], houses: [] };
+  let into = null, most = 0;
+  for (const b of buckets.values()) {
+    if (b.inside) continue;
+    const surface = baseName(b.surface), ground = roles[b.surface]?.layer === "ground";
+    const kind = PIT_HOUSE.test(surface) ? "houses" : !ground ? null : PIT_LOW.test(surface) ? "low" : /^walk(_narrow)?$/.test(surface) ? "walks" : "other";
+    if (!kind || (kind === "other" && /^(terrain|tile|perimeter|nature_terrain|road_edge_underlay|island_underlay)/.test(surface))) continue;
+    let n = 0;
+    for (const g of b.geometries) {
+      if (g.index) throw new Error(`tile ${key}: ${b.surface} is indexed; its pits cannot be read`);
+      lists[kind].push(g.getAttribute("position").array); n += g.getAttribute("position").count;
+    }
+    if (kind === "walks" && surface === "walk" && squaresOf(b.material) && n > most) { most = n; into = b; }
+  }
+  if (!into || !lists.low.length) return;
+  const triangulate = (outer, holes) => THREE_REAL.ShapeUtils.triangulateShape(outer.map((p) => new THREE_REAL.Vector2(...p)), holes.map((l) => l.map((p) => new THREE_REAL.Vector2(...p))));
+  const got = pavePits({ ...lists, box, triangulate });
+  if (!got.pits) return;
+  const g = new THREE_REAL.BufferGeometry(), like = into.geometries[0], count = got.position.length / 3;
+  g.setAttribute("position", new THREE_REAL.BufferAttribute(got.position, 3));
+  g.computeVertexNormals();
+  squaresUv(g, squaresOf(into.material));
+  for (const name of Object.keys(g.attributes)) if (!like.getAttribute(name)) g.deleteAttribute(name);
+  for (const [name, a] of Object.entries(like.attributes)) if (!g.getAttribute(name)) g.setAttribute(name, new THREE_REAL.BufferAttribute(new Float32Array(count * a.itemSize).fill(name === "color" ? 1 : 0), a.itemSize));
+  into.geometries.push(g);
+  totals.pavement_pits = (totals.pavement_pits || 0) + got.pits;
+  totals.pavement_pits_m2 = Math.round(((totals.pavement_pits_m2 || 0) + got.m2) * 100) / 100;
+  console.log(`tile ${key}: ${got.pits} pits in the pavement paved, ${got.m2.toFixed(0)} m2; the largest ${JSON.stringify(got.patches.sort((p, q) => q.m2 - p.m2).slice(0, 3))}`);
 }
 
 //: What a seam in the pavement shows (pavement_seams.mjs): the road under it, the low layers. Any

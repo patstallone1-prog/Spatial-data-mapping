@@ -220,6 +220,8 @@ public:
     /** The player has it: it is drawn by AKerbsideCar from now on. */
     void Take(const FString& Id);
     bool WhereIs(const FString& Id, FVector& At, FRotator& Facing, float& SpeedCm) const;
+    /** Those within ``WithinCm`` of a place, by id, and where their feet are. */
+    TArray<TPair<FString, FVector>> PeopleNear(const FVector& From, float WithinCm) const;
     /** One message to the sidecar (JSON), nothing waited for. */
     void Tell(const FString& Body);
 

@@ -18,6 +18,7 @@ import json
 import re
 import shutil
 import struct
+from array import array
 from pathlib import Path
 
 
@@ -25,19 +26,48 @@ def surface_of(node: dict) -> str:
     return str((node.get("extras") or {}).get("surface", ""))
 
 
+def drop_specks(j: dict, body: bytearray, at: int, p: dict) -> int:
+    """A mesh's faces with two corners in one place taken out of its list, in place; how many are left.
+
+    Unreal drops them as it builds the mesh. In a whole tile they are lost among a million faces; in a
+    patch of the ground alone they passed the import's limit for faces lost (one in 2,000), which is there
+    for a wall gone missing."""
+    index, pos = j["accessors"][p["indices"]], j["accessors"][p["attributes"]["POSITION"]]
+    kind = {5123: "H", 5125: "I"}.get(index.get("componentType"))
+    if not kind or pos.get("componentType") != 5126 or "sparse" in index or "sparse" in pos:
+        return index["count"] // 3
+    views, wide = j["bufferViews"], struct.calcsize(kind)
+    iv, pv = views[index["bufferView"]], views[pos["bufferView"]]
+    i0 = at + iv.get("byteOffset", 0) + index.get("byteOffset", 0)
+    p0, step = at + pv.get("byteOffset", 0) + pos.get("byteOffset", 0), pv.get("byteStride", 12)
+    faces = array(kind, bytes(body[i0:i0 + index["count"] * wide]))
+    corner = [bytes(body[k:k + 12]) for k in range(p0, p0 + pos["count"] * step, step)]
+    kept = array(kind)
+    for t in range(0, len(faces) - 2, 3):
+        a, b, c = corner[faces[t]], corner[faces[t + 1]], corner[faces[t + 2]]
+        if a != b and b != c and a != c:
+            kept.extend(faces[t:t + 3])
+    if len(kept) and len(kept) < len(faces):
+        body[i0:i0 + len(kept) * wide] = kept.tobytes()
+        index["count"] = len(kept)
+    return index["count"] // 3
+
+
 def cut_glb(data: bytes, keep: re.Pattern) -> tuple[bytes, dict[str, int]]:
     """The file with only the nodes whose surface is wanted standing in its scene; {surface: triangles}."""
     size = struct.unpack_from("<I", data, 12)[0]
     j = json.loads(data[20:20 + size])
     held: dict[str, int] = {}
-    roots = []
+    roots, body, done = [], bytearray(data), {}
     for i in j["scenes"][j.get("scene", 0)]["nodes"]:
         node = j["nodes"][i]
         if "mesh" not in node or not keep.search(surface_of(node)):
             continue
         roots.append(i)
         for p in j["meshes"][node["mesh"]]["primitives"]:
-            held[surface_of(node)] = held.get(surface_of(node), 0) + j["accessors"][p["indices"]]["count"] // 3
+            if p["indices"] not in done:
+                done[p["indices"]] = drop_specks(j, body, 28 + size, p)
+            held[surface_of(node)] = held.get(surface_of(node), 0) + done[p["indices"]]
     # (Meshes no node names are still brought in by Unreal, so they go; what they pointed at only takes room.)
     used = sorted({j["nodes"][i]["mesh"] for i in roots})
     place = {m: k for k, m in enumerate(used)}
@@ -47,7 +77,7 @@ def cut_glb(data: bytes, keep: re.Pattern) -> tuple[bytes, dict[str, int]]:
     j["scene"] = 0
     text = json.dumps(j, separators=(",", ":")).encode()
     text += b" " * (-len(text) % 4)
-    rest = data[20 + size:]
+    rest = bytes(body[20 + size:])
     return struct.pack("<4sII", b"glTF", 2, 20 + len(text) + len(rest)) + struct.pack("<I4s", len(text), b"JSON") + text + rest, held
 
 
