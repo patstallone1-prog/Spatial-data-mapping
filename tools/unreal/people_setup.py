@@ -220,6 +220,14 @@ def wear_sheet() -> dict:
     return out
 
 
+def _engine(path: str):
+    """One of the engine's own pictures. (Asked for outright: a commandlet's list of assets may not hold the engine's yet.)"""
+    found = unreal.load_asset(path)
+    if found is None:
+        raise RuntimeError(f"Kerbside people: the engine has no {path}")
+    return found
+
+
 def _numbers(texture):
     """A picture that holds numbers, not colours: read as it is written."""
     if texture and (texture.get_editor_property("srgb") or texture.get_editor_property("compression_settings") != unreal.TextureCompressionSettings.TC_BC7):
@@ -248,9 +256,7 @@ def part_master(kind: str):
     X = lambda cls, x, y: mel.create_material_expression(mat, cls, x, y)  # noqa: E731
     picture = X(unreal.MaterialExpressionTextureSampleParameter2D, -900, 0)
     picture.set_editor_property("parameter_name", "Picture")
-    white = _load("/Engine/EngineResources/WhiteSquareTexture")
-    if white:
-        picture.set_editor_property("texture", white)
+    picture.set_editor_property("texture", _engine("/Engine/EngineResources/WhiteSquareTexture"))
     tint = X(unreal.MaterialExpressionVectorParameter, -900, 260)
     tint.set_editor_property("parameter_name", "Tint")
     tint.set_editor_property("default_value", unreal.LinearColor(1, 1, 1, 1))
@@ -317,8 +323,8 @@ def part_master(kind: str):
             mel.connect_material_expressions(points, "", strands, "B")
             colour = strands
         mel.connect_material_property(colour, "", unreal.MaterialProperty.MP_BASE_COLOR)
-        flat = _load("/Engine/EngineMaterials/DefaultNormal")
-        if kind != "human_eyes" and flat:
+        if kind != "human_eyes":
+            flat = _engine("/Engine/EngineMaterials/DefaultNormal")
             relief = X(unreal.MaterialExpressionTextureSampleParameter2D, -900, 620)
             relief.set_editor_property("parameter_name", "Relief")
             relief.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)

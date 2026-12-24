@@ -1,4 +1,4 @@
-"""Some of a city's surfaces brought in anew, without the whole city again (docs/157-unreal-streaming.md).
+"""Some of a city's surfaces brought in anew, without the whole city again (docs/162-hero-buildings.md).
 
 A landmark made over reaches Unreal only by an export and an import, two hours each for the whole
 city. This cuts a small export to the surfaces that changed; ``setup_world.py`` (its ``tiles`` phase,
