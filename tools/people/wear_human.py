@@ -30,6 +30,22 @@ LIMBS = {f"{s}{a}": f"{s}{b}" for s in ("Left", "Right") for a, b in (
 NOD = 0.09
 
 
+#: How people hold themselves, in degrees from how the body was modelled (well: head over shoulders):
+#: the back and the chest forward, the neck forward, the face above level, the shoulders up, the head to one side.
+POSTURES = {
+    "tall": (0, 0, 0, 0, 0, 0), "easy": (1, 2, 2, -2, 2, 2), "proud": (-1, -3, -2, 2, -1, 0),
+    "loose": (2, 6, 5, -4, 3, -3), "keen": (4, 3, 2, -1, 2, 1), "shy": (2, 4, 5, -7, 5, 3)}
+#: What the clips had: a neck laid forward as far as flat, chin up, and shoulders by the ears (they were
+#: made for a body whose rest is another). Clip -> how much further the back and the face go in it.
+UPRIGHT = {"Idle": (0, 0), "Walk": (3, -2), "TurnLeft": (0, 0), "TurnRight": (0, 0), "Talk": (0, 1), "Call": (0, -9), "FoldArms": (-1, 0),
+           "Browse": (2, -14), "Interact": (4, -10), "Point": (0, 0), "Halt": (0, 1), "Radio": (0, -4), "Cuffing": (6, -14), "HandsUp": (0, 1),
+           "Cuffed": (4, -10), "CuffedWalk": (5, -10), "StretcherCarry": (4, -4), "Sit": (None, -2), "Drive": (None, 0), "LeanWall": (None, 0), "Run": (None, 0)}
+
+
+#: The joints a posture needs.
+HELD = {"Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "LeftShoulder", "RightShoulder", "LeftArm", "RightArm", "LeftForeArm", "RightForeArm"}
+
+
 class Glb:
     def __init__(self, path: Path):
         raw = Path(path).read_bytes()
@@ -72,6 +88,111 @@ def quat_of(m) -> list[float]:
                   [m[2, 1] - m[1, 2], m[0, 2] - m[2, 0], m[1, 0] - m[0, 1], m[0, 0] + m[1, 1] + m[2, 2]]]) / 3
     q = np.linalg.eigh(k, UPLO="L")[1][:, -1]
     return [float(v) for v in (q if q[3] >= 0 else -q)]
+
+
+def quats_of(m: np.ndarray) -> np.ndarray:
+    """Many 3x3 turns to quaternions, each on the same side as the one before it."""
+    out = np.array([quat_of(v) for v in m])
+    for k in range(1, len(out)):
+        if out[k] @ out[k - 1] < 0:
+            out[k] = -out[k]
+    return out
+
+
+def about(axis: np.ndarray, angle) -> np.ndarray:
+    """Turns by ``angle`` (radians, one or many) about each of many unit axes."""
+    half = np.broadcast_to(np.asarray(angle, float), (len(axis),)) / 2
+    return turn_of(np.c_[axis * np.sin(half)[:, None], np.cos(half)])
+
+
+def upright(world: np.ndarray, rest: list[np.ndarray], number: dict[str, int], posture: str, clip: str) -> dict[int, np.ndarray]:
+    """The turns that hold a clip's body up: joint -> its turns in the world, one a moment, for the joints
+    that change. Each is moved by one amount for the whole clip, so that every movement in it stays."""
+    back, chest, neck, face, shoulder, tilt = POSTURES[posture]
+    more, further = UPRIGHT[clip]
+    turns = {n: world[:, k, :3, :3] for n, k in number.items()}
+    first = {n: rest[k][:3, :3] for n, k in number.items()}
+    at = {n: world[:, k, :3, 3] for n, k in number.items()}
+
+    def points(n: str, way) -> np.ndarray:                  # (where a part of the body that faced ``way`` at rest faces now)
+        return turns[n] @ first[n].T @ np.array(way, float)
+    ahead = points("Hips", (0, 0, 1))
+    ahead[:, 1] = 0
+    ahead /= np.linalg.norm(ahead, axis=1, keepdims=True)
+    across = np.cross([0, 1.0, 0], ahead)
+    lean = lambda n: float(np.degrees(np.arctan2((points(n, (0, 1, 0)) * ahead).sum(1), points(n, (0, 1, 0))[:, 1]).mean()))  # noqa: E731
+    out, bend = {}, 0.0
+    if more is None:                                        # (a back in a chair or on a wall stays on it)
+        chest = lean("Spine2")
+    else:
+        chest += more
+        for n, to in (("Spine", (back + more) * 0.6), ("Spine1", back + more), ("Spine2", chest)):
+            bend = np.radians(to - lean(n))
+            out[n] = about(across, bend) @ turns[n]
+    out["Neck"] = about(across, np.radians(neck + chest * 0.6 - lean("Neck"))) @ turns["Neck"]
+    high = float(np.degrees(np.arcsin(np.clip(points("Head", (0, 0, 1))[:, 1], -1, 1)).mean()))
+    out["Head"] = about(ahead, np.radians(tilt)) @ about(across, np.radians(high - face - further)) @ turns["Head"]
+    for side, sign in (("Left", 1), ("Right", -1)):
+        bone = first[side + "Shoulder"].T @ (rest[number[side + "Arm"]][:3, 3] - rest[number[side + "Shoulder"]][:3, 3])
+        level = np.degrees(np.arctan2((first[side + "Shoulder"] @ bone)[1], abs((first[side + "Shoulder"] @ bone)[0])))
+        d = turns[side + "Shoulder"] @ bone
+        up = float(np.degrees(np.arctan2(d[:, 1], np.hypot(d[:, 0], d[:, 2])).mean()))
+        arm = at[side + "ForeArm"] - at[side + "Arm"]
+        hangs = float(np.clip(-(arm[:, 1] / np.linalg.norm(arm, axis=1)).mean() * 1.6, 0, 1))   # (a raised arm raises its shoulder)
+        out[side + "Shoulder"] = about(ahead, sign * hangs * np.radians(level + shoulder - up)) @ about(across, bend) @ turns[side + "Shoulder"]
+        out[side + "Arm"] = turns[side + "Arm"]
+    return {number[n]: v for n, v in out.items()}
+
+
+def at_the_ear(world: np.ndarray, rest: list[np.ndarray], number: dict[str, int]) -> dict[int, np.ndarray]:
+    """The right hand held at the ear with a phone in it (the clip that is played for a call waves)."""
+    first = {n: rest[k][:3, :3] for n, k in number.items()}
+    stood = {n: rest[k][:3, 3] for n, k in number.items()}
+    head = world[:, number["Head"]]
+    facing = head[:, :3, :3] @ first["Head"].T              # (x to their left, y up, z ahead, of the head)
+    # The wrist by the jaw, the fingers up and a little back, the palm to the face.
+    wrist = head[:, :3, 3] + facing @ [-0.110, -0.052, 0.056]
+    fingers = facing @ (np.array([0.10, 0.90, -0.42]) / np.linalg.norm([0.10, 0.90, -0.42]))
+    top = world[:, number["RightArm"], :3, 3]
+    long = [np.linalg.norm(stood["RightForeArm"] - stood["RightArm"]), np.linalg.norm(stood["RightHand"] - stood["RightForeArm"])]
+    way = wrist - top
+    far = np.clip(np.linalg.norm(way, axis=1), abs(long[0] - long[1]) + 0.01, sum(long) - 0.005)
+    way /= np.linalg.norm(way, axis=1, keepdims=True)
+    along = (long[0] ** 2 - long[1] ** 2 + far ** 2) / (2 * far)
+    pole = facing @ [-0.42, -1.0, 0.30]                     # the elbow hangs, a little out and ahead
+    pole -= (pole * way).sum(1, keepdims=True) * way
+    pole /= np.linalg.norm(pole, axis=1, keepdims=True)
+    elbow = top + way * along[:, None] + pole * np.sqrt(np.maximum(long[0] ** 2 - along ** 2, 0))[:, None]
+    f0 = stood["RightHandMiddle1"] - stood["RightHand"]
+    f0 /= np.linalg.norm(f0)
+    s0 = stood["RightHandIndex1"] - stood["RightHandPinky1"]
+    s0 = s0 - (s0 @ f0) * f0
+    s0 /= np.linalg.norm(s0)
+    out: dict[str, list] = {n: [] for n in number if n in ("RightArm", "RightForeArm", "RightHand") or n.startswith("RightHand")}
+    for k in range(len(world)):
+        upper = between(stood["RightForeArm"] - stood["RightArm"], elbow[k] - top[k]) @ first["RightArm"]
+        lower = between(stood["RightHand"] - stood["RightForeArm"], wrist[k] - elbow[k])
+        s1 = facing[k] @ [0.10, -0.35, -0.94]               # (the thumb's side to the back)
+        s1 = s1 - (s1 @ fingers[k]) * fingers[k]
+        s1 /= np.linalg.norm(s1)
+        hand = np.c_[fingers[k], s1, np.cross(fingers[k], s1)] @ np.c_[f0, s0, np.cross(f0, s0)].T
+        # Half of the wrist's turn is the forearm's.
+        axis = (wrist[k] - elbow[k]) / np.linalg.norm(wrist[k] - elbow[k])
+        q = np.array(quat_of(hand @ lower.T))
+        twist = 2 * np.arctan2(q[:3] @ axis, q[3])
+        twist = (twist + np.pi) % (2 * np.pi) - np.pi
+        lower = about(axis[None], twist * 0.6)[0] @ lower
+        out["RightArm"].append(upper)
+        out["RightForeArm"].append(lower @ first["RightForeArm"])
+        out["RightHand"].append(hand @ first["RightHand"])
+        curl_about = -hand @ s0                             # the fingers close round it
+        for n in out:
+            if n in ("RightArm", "RightForeArm", "RightHand"):
+                continue
+            joint = int(n[-1]) if n[-1].isdigit() else 0
+            bent = {"T": 0.10}.get(n[9:10], 0.34) * min(joint, 3)
+            out[n].append(about(curl_about[None], bent)[0] @ hand @ first[n])
+    return {number[n]: np.array(v) for n, v in out.items()}
 
 
 def between(a, b) -> np.ndarray:
@@ -193,6 +314,10 @@ def alive(materials: list[dict], textures: list[dict], pictures: list[tuple], sl
         if part and toned.is_file() and "baseColorTexture" in look:
             at = textures[look["baseColorTexture"]["index"]]["source"]
             pictures[at] = (pictures[at][0], "image/png", toned.read_bytes())
+        folded = slim.with_name(f"{slim.stem}.{part}_folds.png")
+        if part and folded.is_file() and "normalTexture" in m:
+            at = textures[m["normalTexture"]["index"]]["source"]
+            pictures[at] = (pictures[at][0], "image/png", folded.read_bytes())
         if part and life.is_file():
             pictures.append((f"{part}_life", "image/png", life.read_bytes()))
             textures.append({**{k: v for k, v in textures[0].items() if k == "sampler"}, "source": len(pictures) - 1})
@@ -202,7 +327,9 @@ def alive(materials: list[dict], textures: list[dict], pictures: list[tuple], sl
             m["pbrMetallicRoughness"], m["occlusionTexture"] = look, dict(use)
 
 
-def wear(outfit: Path, slim: Path, out: Path) -> dict:
+def wear(outfit: Path, slim: Path, out: Path, posture: str = "easy", look: int = 0) -> dict:
+    """``look``: 0 for the person as they are, with every clip; 2 and up for another outfit of theirs (tailor.py),
+    which moves on the same clips and, past the first, wears the same pictures: neither is written again."""
     old, new = Glb(outfit), Glb(slim)
     duty = "police" if "_police_" in Path(outfit).stem else None
     j = old.j
@@ -266,7 +393,7 @@ def wear(outfit: Path, slim: Path, out: Path) -> dict:
     old_back = [np.linalg.inv(np.block([[turn[k] * np.linalg.norm(was[i][:3, :3], axis=0), was[i][:3, 3:]], [np.zeros((1, 3)), np.ones((1, 1))]])) for k, i in enumerate(order)]
     new_back = [np.linalg.inv(m) for m in rest]
     clips, moved = [], {}
-    for clip in j.get("animations", []):
+    for clip in j.get("animations", []) if not look else []:
         held: dict[int, dict[str, tuple[np.ndarray, np.ndarray]]] = {}
         for ch in clip["channels"]:
             s, node = clip["samplers"][ch["sampler"]], ch["target"].get("node")
@@ -315,6 +442,20 @@ def wear(outfit: Path, slim: Path, out: Path) -> dict:
         want = stands["Hips"] + (hips - base) * stride
         now[:, hip, :3, 3] = (there[:3, :3] @ want.T).T + there[:3, 3]
         new_world = body(now)
+        held_up = upright(new_world, rest, number, posture, clip["name"]) if clip["name"] in UPRIGHT and HELD <= set(names) else {}
+
+        def hold(turns: dict[int, np.ndarray]) -> None:
+            for k in turns:
+                over_it = turns.get(parent[k], new_world[:, parent[k], :3, :3])
+                now[:, k, :3, :3] = np.swapaxes(over_it, 1, 2) @ turns[k]
+        if held_up:
+            hold(held_up)
+            new_world = body(now)
+        if clip["name"] == "Call":
+            phone = at_the_ear(new_world, rest, number)
+            hold(phone)
+            held_up.update(phone)
+            new_world = body(now)
         old_low = lowest(*old_body, np.einsum("fkab,kbc->fkac", old_world, np.array(old_back)))
         low = lowest(*new_body, np.einsum("fkab,kbc->fkac", new_world, np.array(new_back)))
         lift = old_low - low
@@ -333,7 +474,7 @@ def wear(outfit: Path, slim: Path, out: Path) -> dict:
             made["samplers"].append({"input": beat(t), "output": number_list(v.astype("<f4"), "VEC4" if path == "rotation" else "VEC3", 5126), "interpolation": "LINEAR"})
             made["channels"].append({"sampler": len(made["samplers"]) - 1, "target": {"node": order[k], "path": path}})
         for k in range(len(order)):
-            p = held.get(k, {})
+            p = {"rotation": (moments, quats_of(now[:, k, :3, :3]))} if k in held_up else held.get(k, {})
             t, q = p["rotation"] if "rotation" in p else (moments[[0, -1]], np.tile(before[k].get("rotation", [0, 0, 0, 1]), (2, 1)))
             track(k, "rotation", t, q)
         track(hip, "translation", moments, now[:, hip, :3, 3])
@@ -344,6 +485,13 @@ def wear(outfit: Path, slim: Path, out: Path) -> dict:
     pictures = [(im.get("name", f"p{k}"), im["mimeType"], new.view(im["bufferView"])) for k, im in enumerate(new.j.get("images", []))]
     new.j["textures"] = textures = [dict(t) for t in new.j.get("textures", [])]
     alive(new.j["materials"], textures, pictures, Path(slim))
+    if look > 2:
+        pictures, textures = [], []
+        new.j["textures"] = textures
+        for m in new.j["materials"]:
+            for key in ("normalTexture", "occlusionTexture", "emissiveTexture", "extensions"):
+                m.pop(key, None)
+            m["pbrMetallicRoughness"] = {k: v for k, v in m.get("pbrMetallicRoughness", {}).items() if "Texture" not in k}
     images = [{"mimeType": kind, "name": name, "bufferView": put(data)} for name, kind, data in pictures]
     parts = []
     caps, rim = capped(old, new, was[order[number["Head"]]][:3, 3], stands["Head"]) if duty == "police" else ([], None)
@@ -394,7 +542,7 @@ def wear(outfit: Path, slim: Path, out: Path) -> dict:
     made = {"asset": {"version": "2.0", "generator": "Kerbside wear_human.py", **({"copyright": new.j["asset"]["copyright"]} if "copyright" in new.j["asset"] else {})},
             "scene": j.get("scene", 0), "scenes": j["scenes"], "nodes": j["nodes"], "skins": [keep], "meshes": [{"name": "body", "primitives": parts}],
             "materials": materials, "textures": new.j.get("textures", []), "samplers": new.j.get("samplers", []), "images": images,
-            "animations": clips, "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": len(blob)}],
+            **({"animations": clips} if clips else {}), "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": len(blob)}],
             **({"extensionsUsed": new.j["extensionsUsed"]} if "extensionsUsed" in new.j else {})}
     for empty in ("textures", "samplers", "images"):
         if not made[empty]:
@@ -408,4 +556,4 @@ def wear(outfit: Path, slim: Path, out: Path) -> dict:
 
 
 if __name__ == "__main__":
-    print(json.dumps(wear(*map(Path, sys.argv[1:4]))))
+    print(json.dumps(wear(*map(Path, sys.argv[1:4]), *sys.argv[4:5], *map(int, sys.argv[5:6]))))

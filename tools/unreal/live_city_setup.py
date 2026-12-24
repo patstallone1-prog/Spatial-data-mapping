@@ -148,7 +148,7 @@ def _plain(name: str) -> str:
 
 
 def config_block(models: list[dict], kinds: dict[str, str], *, url: str = DEFAULT_URL, repo: str | None = None,
-                 import_yaw: float = 0.0, people: list[str] | None = None) -> str:
+                 import_yaw: float = 0.0, people: list[str] | None = None, looks: list[dict] | None = None) -> str:
     """The plugin's settings: each model's meshes (asset paths), kinds, turn and paint slot."""
     # (Quoted: Unreal's config reader ends an unquoted value at "//", which left "http:".)
     lines = [SECTION, f'SidecarUrl="{url}"', f"ImportYaw={float(import_yaw):.6f}"]
@@ -164,6 +164,8 @@ def config_block(models: list[dict], kinds: dict[str, str], *, url: str = DEFAUL
     lines.append("!PeopleMeshes=ClearArray")
     for mesh in people or []:
         lines.append(f"+PeopleMeshes={_quote(mesh)}")
+    from people_setup import looks_lines
+    lines.extend(looks_lines(looks or []))
     lines.append("!KindModels=ClearArray")
     for kind, model in kinds.items():
         lines.append(f"+KindModels=(Kind={_quote(kind)},Model={_quote(model)})")
@@ -449,7 +451,7 @@ def write_config(models: list[dict], kinds: dict[str, str], import_yaw: float = 
     import people_setup
     people = people_setup.people_meshes(Path(unreal.Paths.project_saved_dir()))
     config.write_text(managed(original, config_block(models, kinds, url=url, repo=repo_for(project), import_yaw=import_yaw,
-                                                     people=people)))
+                                                     people=people, looks=people_setup.people_looks(Path(unreal.Paths.project_saved_dir())))))
     return config
 
 

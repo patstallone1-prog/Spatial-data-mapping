@@ -198,6 +198,7 @@ void AKerbsideLiveCity::EndPlay(const EEndPlayReason::Type Reason)
     Play = nullptr;
     for (AKerbsideLiveNpc* Npc : NpcPool) if (IsValid(Npc)) Npc->Destroy();
     NpcPool.Reset();
+    NpcPhone.Reset();
     Super::EndPlay(Reason);
 }
 
@@ -227,11 +228,39 @@ void AKerbsideLiveCity::LoadAssets()
     if (Paths.Num() == 0 && GConfig) GConfig->GetArray(WalkerSection, TEXT("Roster"), Paths, GGameIni);
     Wearable.Reset(); WearableF.Reset(); WearableM.Reset();
     WearClips.Reset(); WearHeight.Reset(); WearSole.Reset(); Uniforms.Reset();
+    LooksOf.Reset(); WaysOf.Reset();
+    const auto Worn = [this](USkeletalMesh* Mesh)
+    {
+        const int32 I = Wearable.Add(Mesh);
+        WearClips.Add(FKerbsideGaitClips::Beside(Mesh));
+        const float Tall = Mesh->GetImportedBounds().BoxExtent.Z * 2.f;
+        WearHeight.Add(Tall > 50.f && Tall < 260.f ? Tall : RosterHeightCm);
+        WearSole.Add(AKerbsideWalker::SoleCm(Mesh));
+        return I;
+    };
     for (const FString& P : Paths)
     {
-        USkeletalMesh* Mesh = Cast<USkeletalMesh>(FSoftObjectPath(P).TryLoad());
-        if (!Mesh) continue;
-        const int32 I = Wearable.Add(Mesh);
+        // Someone with outfits of their own is one person however many they have: one place in the
+        // roster, whose first outfit it is; the rest are found by it (LooksOf).
+        TArray<int32> Looks;
+        for (const FKerbsidePersonLook& L : PeopleLooks)
+            if (P.Contains(FString::Printf(TEXT("/%s/"), *L.Person)))
+                if (USkeletalMesh* Mesh = Cast<USkeletalMesh>(L.Mesh.TryLoad()))
+                {
+                    const int32 At = Worn(Mesh);
+                    // (Clips made for another skeleton would leave a T in the street.)
+                    if (!WearClips[At].IsValid()) { UE_LOG(LogTemp, Warning, TEXT("Kerbside live city: %s has no clips and is not worn"), *Mesh->GetName()); Wearable.Pop(); WearClips.Pop(); WearHeight.Pop(); WearSole.Pop(); continue; }
+                    WaysOf.Add(At, L.Ways);
+                    Looks.Add(At);
+                }
+        int32 I = Looks.Num() ? Looks[0] : INDEX_NONE;
+        if (I == INDEX_NONE)
+        {
+            USkeletalMesh* Mesh = Cast<USkeletalMesh>(FSoftObjectPath(P).TryLoad());
+            if (!Mesh) continue;
+            I = Worn(Mesh);
+        }
+        else LooksOf.Add(I, Looks);
         const FString Lower = P.ToLower();
         // A uniform (build_crowd_outfits.mjs UNIFORMS: male_police_01): for those on that duty alone.
         FString Duty;
@@ -239,10 +268,6 @@ void AKerbsideLiveCity::LoadAssets()
         if (!Duty.IsEmpty()) Uniforms.Add(FName(*(Duty + (Lower.Contains(TEXT("/female_")) ? TEXT(":f") : TEXT(":m")))), I);
         else if (P.Contains(TEXT("Quinn")) || Lower.Contains(TEXT("/female_"))) WearableF.Add(I);
         else if (P.Contains(TEXT("Manny")) || Lower.Contains(TEXT("/male_"))) WearableM.Add(I);
-        WearClips.Add(FKerbsideGaitClips::Beside(Mesh));
-        const float Tall = Mesh->GetImportedBounds().BoxExtent.Z * 2.f;
-        WearHeight.Add(Tall > 50.f && Tall < 260.f ? Tall : RosterHeightCm);
-        WearSole.Add(AKerbsideWalker::SoleCm(Mesh));
     }
     FString Anim = PeopleAnimation.ToString();
     if (Anim.IsEmpty() && GConfig) GConfig->GetString(WalkerSection, TEXT("Animation"), Anim, GGameIni);
@@ -797,6 +822,8 @@ void AKerbsideLiveCity::Draw(double Now)
         if (UKerbsideLiveMovement* Move = Npc->LiveMovement())
             Move->Drive(Speed > 1.f ? FRotator(0.f, S.Yaw, 0.f).Vector() * Speed : FVector::ZeroVector);
         Pace(A.Slot, Speed, Turning);
+        static const FName Calling(TEXT("Call"));
+        HoldPhone(A.Slot, A.Act == Calling && Far2 < 4000. * 4000.);
         if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Npc->GetMesh()->GetAnimInstance())) { Gait->Do(A.Act); Gait->Mouth = FMath::FInterpTo(Gait->Mouth, A.Mouth, Dt, 24.f); }
     }
 }
@@ -1094,6 +1121,65 @@ void AKerbsideLiveCity::Pace(int32 Slot, float SpeedCm, float Turning)
     }
 }
 
+namespace
+{
+    /** A number for someone on a day: the same every time it is asked for. */
+    uint32 Chosen(int32 Seed, int32 Day, uint32 Of) { return HashCombineFast(HashCombineFast(GetTypeHash(Seed), GetTypeHash(Day)), GetTypeHash(Of)) >> 3; }
+}
+
+void AKerbsideLiveCity::Dye(USkeletalMeshComponent* Body, int32 Index, int32 Seed) const
+{
+    // (people_setup.py: 0 top, 4 legs, 8 under; 12 hair and 16 skin, each times this where its last number is 1.)
+    const auto Set = [Body](int32 At, const FLinearColor& C, float On) { Body->SetCustomPrimitiveDataVector4(At, FVector4(C.R, C.G, C.B, On)); };
+    const TArray<FKerbsideWay>* Ways = WaysOf.Find(Index);
+    const FKerbsideWay Way = Ways && Ways->Num() ? (*Ways)[Chosen(Seed, GameDay, 11) % Ways->Num()] : FKerbsideWay();
+    Set(0, Way.Top, 1.f); Set(4, Way.Bottom, 1.f); Set(8, Way.Under, 1.f);
+    // Two people cut from one pattern are not one person: their own hair and skin, a shade apart, for good.
+    static const FLinearColor Hair[] = { FLinearColor(1, 1, 1), FLinearColor(.72f, .69f, .67f), FLinearColor(1.28f, 1.16f, 1.02f), FLinearColor(1.12f, .94f, .82f), FLinearColor(.86f, .88f, .92f) };
+    static const FLinearColor Skin[] = { FLinearColor(1, 1, 1), FLinearColor(.90f, .885f, .87f), FLinearColor(1.05f, 1.04f, 1.02f), FLinearColor(.97f, .93f, .90f), FLinearColor(1.f, .985f, .95f) };
+    Set(12, Hair[Chosen(Seed, 0, 13) % UE_ARRAY_COUNT(Hair)], 1.f);
+    Set(16, Skin[Chosen(Seed, 0, 17) % UE_ARRAY_COUNT(Skin)], 1.f);
+}
+
+void AKerbsideLiveCity::HoldPhone(int32 Slot, bool bOn)
+{
+    if (!NpcPool.IsValidIndex(Slot) || !NpcPool[Slot]) return;
+    while (NpcPhone.Num() <= Slot) NpcPhone.Add(nullptr);
+    UStaticMeshComponent* Phone = NpcPhone[Slot];
+    if (!bOn) { if (Phone && Phone->IsVisible()) Phone->SetVisibility(false); return; }
+    USkeletalMeshComponent* Body = NpcPool[Slot]->GetMesh();
+    const auto Bone = [Body](const TCHAR* End)
+    {
+        for (int32 B = 0; B < Body->GetNumBones(); ++B) if (Body->GetBoneName(B).ToString().EndsWith(End)) return Body->GetBoneName(B);
+        return FName();
+    };
+    const FName Hand = Bone(TEXT("RightHand")), Middle = Bone(TEXT("RightHandMiddle1")), Tip = Bone(TEXT("RightHandMiddle3")), Fore = Bone(TEXT("RightHandIndex1")), Small = Bone(TEXT("RightHandPinky1"));
+    if (Hand.IsNone() || Middle.IsNone() || Tip.IsNone() || Fore.IsNone() || Small.IsNone()) return;
+    const FVector H = Body->GetSocketLocation(Hand), Along = (Body->GetSocketLocation(Middle) - H).GetSafeNormal();
+    FVector Side = Body->GetSocketLocation(Fore) - Body->GetSocketLocation(Small);
+    Side = (Side - (Side | Along) * Along).GetSafeNormal();
+    FVector Palm = Along ^ Side;
+    if ((Palm | (Body->GetSocketLocation(Tip) - Body->GetSocketLocation(Middle))) < 0.) Palm = -Palm;      // (the fingers close towards it)
+    if (Along.IsNearlyZero() || Side.IsNearlyZero()) return;
+    if (!Phone)
+    {
+        UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+        if (!Cube) return;
+        Phone = NewObject<UStaticMeshComponent>(NpcPool[Slot]);
+        Phone->SetStaticMesh(Cube);
+        Phone->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Phone->SetCastShadow(false);
+        Phone->SetupAttachment(Body);
+        Phone->RegisterComponent();
+        // (The play boxes' own material, dark: play_setup.py ensure_box.)
+        if (UMaterialInterface* Box = PlayMaterial.LoadSynchronous()) Phone->SetMaterial(0, Box);
+        Phone->SetCustomPrimitiveDataVector4(0, FVector4(.012, .013, .016, 0.));
+        NpcPhone[Slot] = Phone;
+    }
+    Phone->SetWorldTransform(FTransform(FRotationMatrix::MakeFromXZ(Along, Palm).ToQuat(), H + Along * PhoneInHand.X + Palm * PhoneInHand.Y, FVector(.148, .072, .008)));
+    if (!Phone->IsVisible()) Phone->SetVisibility(true);
+}
+
 int32 AKerbsideLiveCity::TakeNpc(const TSharedPtr<FJsonObject>& Look, const FString& Role)
 {
     if (Wearable.Num() == 0) return INDEX_NONE;
@@ -1117,7 +1203,9 @@ int32 AKerbsideLiveCity::TakeNpc(const TSharedPtr<FJsonObject>& Look, const FStr
     const FString Sex = Str(Look, TEXT("sex"));
     const TArray<int32>& Pick = Sex == TEXT("f") && WearableF.Num() ? WearableF : Sex == TEXT("m") && WearableM.Num() ? WearableM : TArray<int32>();
     const int32* Uniform = Role.IsEmpty() ? nullptr : Uniforms.Find(FName(*(Role + (Sex == TEXT("f") ? TEXT(":f") : TEXT(":m")))));
-    const int32 Index = Uniform ? *Uniform : Pick.Num() ? Pick[FMath::Abs(Seed) % Pick.Num()] : FMath::Abs(Seed) % Wearable.Num();
+    int32 Index = Uniform ? *Uniform : Pick.Num() ? Pick[FMath::Abs(Seed) % Pick.Num()] : FMath::Abs(Seed) % Wearable.Num();
+    // Today's outfit: another tomorrow, the same one whenever they are met today.
+    if (const TArray<int32>* Looks = LooksOf.Find(Index)) Index = (*Looks)[Chosen(Seed, GameDay, 7) % Looks->Num()];
     AKerbsideLiveNpc* Npc = NpcPool[Slot];
     USkeletalMeshComponent* Body = Npc->GetMesh();
     while (NpcWear.Num() <= Slot) NpcWear.Add(INDEX_NONE);
@@ -1140,6 +1228,7 @@ int32 AKerbsideLiveCity::TakeNpc(const TSharedPtr<FJsonObject>& Look, const FStr
         else if (AnimClass) Body->SetAnimInstanceClass(AnimClass);
     }
     NpcWear[Slot] = Index;
+    Dye(Body, Index, Seed);
     Npc->SetActorHiddenInGame(false);
     Body->SetComponentTickEnabled(true);
     NpcUsed[Slot] = true;
@@ -1150,6 +1239,7 @@ void AKerbsideLiveCity::FreeNpc(int32 Slot)
 {
     if (!NpcPool.IsValidIndex(Slot) || !NpcPool[Slot]) return;
     NpcUsed[Slot] = false;
+    HoldPhone(Slot, false);
     NpcPool[Slot]->SetActorHiddenInGame(true);
     NpcPool[Slot]->GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     NpcPool[Slot]->GetMesh()->SetComponentTickEnabled(false);

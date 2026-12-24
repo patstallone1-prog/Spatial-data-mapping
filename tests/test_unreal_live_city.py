@@ -71,7 +71,7 @@ def test_the_settings_block_is_its_own_and_names_the_plugins_properties(monkeypa
     assert 'SidecarUrl="http://127.0.0.1:8791"' in block and "RepoPath=/r e/po" in block and "ImportYaw=0.000000" in block
     assert '+Models=(Model="civic",Meshes=("/Game/KerbsideRuntime/Live/civic/body.body","/Game/KerbsideRuntime/Live/civic/glass.glass"),Kinds=("economy","sedan"),YawOffset=90.000000,PaintSlot="body")' in block
     assert 'PaintSlot="None"' in block
-    assert block.count("ClearArray") == 3 and "!PeopleMeshes=ClearArray" in block and '+KindModels=(Kind="sedan",Model="civic")' in block
+    assert block.count("ClearArray") == 4 and "!PeopleLooks=ClearArray" in block and "!PeopleMeshes=ClearArray" in block and '+KindModels=(Kind="sedan",Model="civic")' in block
     # Every key written is a property of AKerbsideLiveCity or of its structs.
     for key in ("SidecarUrl", "RepoPath", "ImportYaw", "Models", "KindModels"):
         assert re.search(rf"\b{key}\b", HEADER), key

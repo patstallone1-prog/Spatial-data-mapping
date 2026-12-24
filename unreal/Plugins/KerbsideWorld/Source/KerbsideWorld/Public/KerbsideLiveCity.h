@@ -46,6 +46,26 @@ struct FKerbsideLiveModel
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") TArray<FVector> Plates;
 };
 
+/** The colours one outfit is worn in (tools/people/wardrobe.json): the top, the legs or skirt, and what is under an open front. */
+USTRUCT(BlueprintType)
+struct FKerbsideWay
+{
+    GENERATED_BODY()
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") FLinearColor Top = FLinearColor::White;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") FLinearColor Bottom = FLinearColor::White;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") FLinearColor Under = FLinearColor::White;
+};
+
+/** One of the outfits a person (a body of PeopleMeshes, by its folder's name) is seen in. */
+USTRUCT(BlueprintType)
+struct FKerbsidePersonLook
+{
+    GENERATED_BODY()
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") FString Person;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") FSoftObjectPath Mesh;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") TArray<FKerbsideWay> Ways;
+};
+
 /** A vehicle kind's model when the snapshot's own is not imported. */
 USTRUCT(BlueprintType)
 struct FKerbsideLiveKindModel
@@ -141,6 +161,10 @@ public:
     UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") TArray<FKerbsideLiveKindModel> KindModels;
     /** People's meshes (empty: the player roster, [/Script/KerbsideWorld.KerbsideWalker] Roster). */
     UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") TArray<FSoftObjectPath> PeopleMeshes;
+    /** What each of them is seen in (none: the body as it came). A person changes once a day. */
+    UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") TArray<FKerbsidePersonLook> PeopleLooks;
+    /** Where the phone lies in a hand held to the ear (cm along the fingers, out of the palm). */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") FVector2D PhoneInHand = FVector2D(8.5, 2.2);
     /** Their animation (empty: the walker's, [/Script/KerbsideWorld.KerbsideWalker] Animation). */
     UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") FSoftClassPath PeopleAnimation;
     /** The import's own turn (setup_world.py import_probe), added to every model's. */
@@ -304,6 +328,14 @@ private:
     TMap<FName, FName> ModelOfKind;
     UPROPERTY(Transient) TArray<TObjectPtr<USkeletalMesh>> Wearable;
     TArray<int32> WearableF, WearableM;
+    /** By Wearable index: the outfits of the person whose first one it is, and the colours each comes in. */
+    TMap<int32, TArray<int32>> LooksOf;
+    TMap<int32, TArray<FKerbsideWay>> WaysOf;
+    /** The colours, the shade of the hair and of the skin of the body in a slot, by whose it is. */
+    void Dye(USkeletalMeshComponent* Body, int32 Index, int32 Seed) const;
+    /** A phone in the right hand of someone on a call, near enough to see one. */
+    void HoldPhone(int32 Slot, bool bOn);
+    UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> NpcPhone;
     /** "police:f" and so on: which body wears that uniform. */
     TMap<FName, int32> Uniforms;
     TSet<FString> Taken;

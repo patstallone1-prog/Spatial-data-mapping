@@ -6,7 +6,7 @@ import { execSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const H = process.env.KERBSIDE_HUMANOIT || "/Volumes/HP P700 1/Kerbside/humanoit-1223", t0 = Date.now(), say = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(0) + "s", ...a);
 const { chromium } = await import(H + "/src/node_modules/playwright-core/index.mjs"), { unzipSync } = await import(H + "/src/node_modules/fflate/esm/index.mjs");
-const only = process.argv.slice(2), people = JSON.parse(readFileSync(new URL("humans.json", import.meta.url), "utf8")).filter((p) => !only.length || only.includes(p.name));
+const only = process.argv.slice(2), people = JSON.parse(readFileSync(new URL(process.env.KERBSIDE_PEOPLE || "humans.json", import.meta.url), "utf8")).filter((p) => !only.length || only.includes(p.name));
 mkdirSync(H + "/raw", { recursive: true }); mkdirSync(H + "/shots", { recursive: true });
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--enable-gpu", "--use-angle=metal"] });
 const guard = setInterval(() => { const free = +execSync("df -m / | tail -1").toString().split(/ +/)[3], f = free < 1300 ? 0 : +/(\d+)%/.exec(execSync("memory_pressure | tail -1") + "")[1]; if (f < 9) { say("memory low", f); browser.close(); process.exit(3); } }, 4000);

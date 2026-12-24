@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools/people"), str(ROOT / "tools/unreal")]
@@ -183,3 +184,90 @@ def test_epics_character_data_stays_out_of_the_repository():
         assert path.name in tools
     assert not [n for n in tools if n.endswith((".glb", ".png", ".student", ".bin"))]
     assert "unreal-crowd" not in "".join(p.name for p in (ROOT / "docs").iterdir())
+
+
+# ---- outfits (docs/168-people.md) ----------------------------------------------------------------
+TAILOR, FABRICS, BASES, WARDROBE = ROOT / "tools/people/tailor.py", ROOT / "tools/people/fabrics.py", ROOT / "tools/people/bases.json", ROOT / "tools/people/wardrobe.json"
+
+
+def test_everyone_has_outfits_that_can_be_cut():
+    tailor, fabrics = pytest.importorskip("tailor"), pytest.importorskip("fabrics")
+    assert Path(tailor.__file__) == TAILOR and Path(fabrics.__file__) == FABRICS
+    outfits = json.loads(WARDROBE.read_text())["outfits"]
+    people = {p["name"]: p for p in json.loads((ROOT / "tools/people/humans.json").read_text())}
+    civilians = {n for n in people if "_police_" not in n and "_paramedic_" not in n}
+    assert {b["name"] for b in json.loads(BASES.read_text())} == {n + "_b" for n in civilians}
+    assert len({o["name"] for o in outfits}) == len(outfits)
+    for who in civilians:
+        theirs = [o for o in outfits if o["of"] == who]
+        assert sorted(o["name"] for o in theirs) == [f"{who}_{k}" for k in (2, 3, 4)]
+        assert len({(o["top"][1], tuple(o.get("legs", o.get("skirt")))) for o in theirs}) == 3, f"{who}'s outfits are alike"
+    for o in outfits:
+        cut, cloth, neck = o["top"]
+        assert cut in tailor.CUTS and cloth in fabrics.TOPS and neck in ("collar", "polo", "band", "puff", "hood", "lapel", "rib")
+        if "legs" in o:
+            assert o["legs"][0] in tailor.LEGS and o["legs"][1] in fabrics.BOTTOMS
+        else:
+            assert o["skirt"][2] in ("pleat", "skirt") and o["of"].startswith("female")
+        assert bool(o.get("open")) == ("under" in o)
+        assert len(o["ways"]) >= 3 and all(len(w) == (3 if "under" in o else 2) for w in o["ways"])
+        # (Light enough to have folds, dark enough to have been worn.)
+        for w in o["ways"]:
+            for colour in w:
+                assert 0.008 < sum(people_setup.linear(colour)) / 3 < 0.9, (o["name"], colour)
+
+
+def test_every_cloth_has_its_own_place_on_the_sheet():
+    fabrics = pytest.importorskip("fabrics")
+    boxes = [fabrics.box_of(c, p) for c in fabrics.TOPS for p in fabrics.PARTS] + [fabrics.box_of(c, "leg") for c in fabrics.BOTTOMS]
+    for i, (a0, b0, a1, b1) in enumerate(boxes):
+        assert 0 <= a0 < a1 <= fabrics.SHEET and 0 <= b0 < b1 <= fabrics.SHEET
+        assert not any(a0 < c1 and c0 < a1 and b0 < d1 and d0 < b1 for c0, d0, c1, d1 in boxes[i + 1:])
+    u, v = fabrics.spot_of("denim", "arm")(np.array([0, 1.0]), np.array([0, 1.0])).T
+    x0, y0, x1, y1 = fabrics.box_of("denim", "arm")
+    assert x0 / 4096 < u[0] < u[1] < x1 / 4096 and y0 / 4096 < v[0] < v[1] < y1 / 4096
+
+
+def test_the_game_is_told_who_wears_what():
+    lines = people_setup.looks_lines([{"person": "male_01", "mesh": "/Game/P/a.a", "ways": [["#ffffff", "#000000"], ["#808080", "#ffffff", "#ffffff"]]}, {"person": "female_04", "mesh": "/Game/P/b.b", "ways": []}])
+    assert lines[0] == "!PeopleLooks=ClearArray"
+    assert lines[1] == '+PeopleLooks=(Person="male_01",Mesh="/Game/P/a.a",Ways=((Top=(R=1.0,G=1.0,B=1.0,A=1),Bottom=(R=0.0,G=0.0,B=0.0,A=1)),(Top=(R=0.2159,G=0.2159,B=0.2159,A=1),Bottom=(R=1.0,G=1.0,B=1.0,A=1),Under=(R=1.0,G=1.0,B=1.0,A=1))))'
+    assert lines[2] == '+PeopleLooks=(Person="female_04",Mesh="/Game/P/b.b")'
+    header = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Public/KerbsideLiveCity.h").read_text()
+    for name in ("FKerbsidePersonLook", "FString Person;", "FSoftObjectPath Mesh;", "TArray<FKerbsideWay> Ways;", "TArray<FKerbsidePersonLook> PeopleLooks;"):
+        assert name in header
+    code = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideLiveCity.cpp").read_text()
+    for at in (people_setup.DYE_TOP, people_setup.DYE_LEGS, people_setup.DYE_UNDER, people_setup.DYE_HAIR, people_setup.DYE_SKIN):
+        assert f"Set({at}, " in code
+
+
+def test_people_hold_their_heads_up():
+    people = json.loads((ROOT / "tools/people/humans.json").read_text())
+    held = [p["posture"] for p in people]
+    assert set(held) == set(wear_human.POSTURES) and max(held.count(h) for h in set(held)) <= 10
+    for back, chest, neck, face, _, _ in wear_human.POSTURES.values():
+        assert abs(back) <= 5 and abs(chest) <= 7 and neck <= 6 and -8 <= face <= 3
+    assert wear_human.UPRIGHT["Call"][1] < -5, "on the phone the face goes down to the street"
+    # A body stooped with its chin up and its shoulders by its ears is stood straight, whatever it was doing.
+    names = sorted(wear_human.HELD)
+    number = {n: k for k, n in enumerate(names)}
+    at = {"Hips": (0, 1, 0), "Spine": (0, 1.1, 0), "Spine1": (0, 1.2, 0), "Spine2": (0, 1.3, 0), "Neck": (0, 1.5, 0), "Head": (0, 1.6, 0),
+          "LeftShoulder": (.05, 1.45, 0), "RightShoulder": (-.05, 1.45, 0), "LeftArm": (.2, 1.44, 0), "RightArm": (-.2, 1.44, 0), "LeftForeArm": (.25, 1.2, 0), "RightForeArm": (-.25, 1.2, 0)}
+    rest = []
+    for n in names:
+        m = np.eye(4)
+        m[:3, 3] = at[n]
+        rest.append(m)
+    world = np.tile(np.array(rest), (4, 1, 1, 1))
+    lean = wear_human.about(np.tile([1.0, 0, 0], (4, 1)), np.radians(60))
+    chin = wear_human.about(np.tile([1.0, 0, 0], (4, 1)), np.radians(-20))
+    world[:, number["Neck"], :3, :3], world[:, number["Head"], :3, :3] = lean, chin
+    now = wear_human.upright(world, rest, number, "tall", "Idle")
+    up = now[number["Neck"]][0] @ [0, 1, 0]
+    face = now[number["Head"]][0] @ [0, 0, 1]
+    assert up[1] > 0.99 and abs(face[1]) < 0.01
+
+
+def test_a_call_is_held_to_the_ear():
+    code = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideLiveCity.cpp").read_text()
+    assert "HoldPhone(A.Slot, A.Act == Calling" in code and "HoldPhone(Slot, false)" in code
