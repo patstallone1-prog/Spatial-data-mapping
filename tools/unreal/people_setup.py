@@ -42,12 +42,21 @@ PARTS = {
     "hair": (True, True, 0.46, 0.35, 0.0),
     "cloth": (False, True, 0.86, 0.25, 0.35),    # a nap that catches the light edge-on
     "shoes": (False, True, 0.5, 0.45, 0.0),
+    # Humanoit's people (tools/people): one picture a kind, folds and pores in a second one (its normals).
+    "human_skin": (False, False, 0.5, 0.42, 0.0),
+    "human_eyes": (False, False, 0.08, 0.5, 0.0),
+    "human_hair": (True, True, 0.5, 0.3, 0.0),   # (the strands' own colours are in their points)
+    "human_cloth": (False, True, 0.84, 0.25, 0.0),
 }
+#: Bodies' coarser cuts, for people further off: how much of the triangles, from what share of the
+#: screen's height. There were none: someone 80 m away was drawn as finely as someone in your face.
+LODS = ((1.0, 1.0), (0.5, 0.35), (0.22, 0.14), (0.08, 0.05))
 #: The outfit file a body was imported from (its fingerprint), kept on the body.
 SOURCE_TAG = "KerbsideOutfit"
 #: Which kind an outfit's material is, by the part its name starts with (build_crowd_outfits.mjs).
 PART_OF = {"skin": "skin", "head": "skin", "mouth": "skin", "eyes": "eyes", "hair": "hair", "eyebrows": "hair",
-           "facial_hair": "hair", "shoes": "shoes"}
+           "facial_hair": "hair", "shoes": "shoes",
+           "human_skin": "human_skin", "human_eyes": "human_eyes", "human_hair": "human_hair", "human_cloth": "human_cloth"}
 
 
 def part_kind(material_name: str) -> str:
@@ -107,7 +116,7 @@ def part_master(kind: str):
         mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
         mat.set_editor_property("opacity_mask_clip_value", 0.4)
         mat.set_editor_property("dithered_lod_transition", True)
-    if kind == "skin":
+    if kind in ("skin", "human_skin"):
         mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_SUBSURFACE_PROFILE)
     X = lambda cls, x, y: mel.create_material_expression(mat, cls, x, y)  # noqa: E731
     picture = X(unreal.MaterialExpressionTextureSampleParameter2D, -900, 0)
@@ -118,9 +127,39 @@ def part_master(kind: str):
     tint = X(unreal.MaterialExpressionVectorParameter, -900, 260)
     tint.set_editor_property("parameter_name", "Tint")
     tint.set_editor_property("default_value", unreal.LinearColor(1, 1, 1, 1))
+
+    def finish():
+        for amount, prop, y in ((rough, unreal.MaterialProperty.MP_ROUGHNESS, 520), (spec, unreal.MaterialProperty.MP_SPECULAR, 600)):
+            constant = X(unreal.MaterialExpressionConstant, -400, y)
+            constant.set_editor_property("r", amount)
+            mel.connect_material_property(constant, "", prop)
+        if cut:
+            mel.connect_material_property(picture, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
+        material_flags.mark(mat, ("skeletal_mesh", "morph_targets"))
+        mel.recompile_material(mat)
+        unreal.EditorAssetLibrary.save_loaded_asset(mat, only_if_is_dirty=False)
+        return mat
+
     colour = X(unreal.MaterialExpressionMultiply, -640, 80)
     mel.connect_material_expressions(picture, "RGB", colour, "A")
     mel.connect_material_expressions(tint, "", colour, "B")
+    if kind.startswith("human_"):
+        # (The weave, the pores and the folds are in the pictures: nothing is drawn over them.)
+        if kind == "human_hair":
+            points = X(unreal.MaterialExpressionVertexColor, -640, 200)
+            strands = X(unreal.MaterialExpressionMultiply, -400, 80)
+            mel.connect_material_expressions(colour, "", strands, "A")
+            mel.connect_material_expressions(points, "", strands, "B")
+            colour = strands
+        mel.connect_material_property(colour, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        flat = _load("/Engine/EngineMaterials/DefaultNormal")
+        if kind in ("human_skin", "human_cloth") and flat:
+            relief = X(unreal.MaterialExpressionTextureSampleParameter2D, -900, 620)
+            relief.set_editor_property("parameter_name", "Relief")
+            relief.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+            relief.set_editor_property("texture", flat)
+            mel.connect_material_property(relief, "RGB", unreal.MaterialProperty.MP_NORMAL)
+        return finish()
     cloth = X(unreal.MaterialExpressionCustom, -400, 80)
     cloth.set_editor_property("code", CLOTH_HLSL)
     cloth.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
@@ -138,16 +177,46 @@ def part_master(kind: str):
                         (X(unreal.MaterialExpressionCameraVectorWS, -640, 350), "V"), (value, "Sheen")):
         mel.connect_material_expressions(source, "", cloth, pin)
     mel.connect_material_property(cloth, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    for amount, prop, y in ((rough, unreal.MaterialProperty.MP_ROUGHNESS, 520), (spec, unreal.MaterialProperty.MP_SPECULAR, 600)):
-        constant = X(unreal.MaterialExpressionConstant, -400, y)
-        constant.set_editor_property("r", amount)
-        mel.connect_material_property(constant, "", prop)
-    if cut:
-        mel.connect_material_property(picture, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
-    material_flags.mark(mat, ("skeletal_mesh", "morph_targets"))
-    mel.recompile_material(mat)
-    unreal.EditorAssetLibrary.save_loaded_asset(mat, only_if_is_dirty=False)
-    return mat
+    return finish()
+
+
+def relief_name(names: list[str]) -> str | None:
+    """Which of an imported material's pictures is its normals ("NormalTexture"; not how it is tiled)."""
+    return next((n for n in sorted(names) if "normal" in n.lower() and "clearcoat" not in n.lower().replace(" ", "")), None)
+
+
+def relief_of(material):
+    from surfaces_setup import _values
+    found = _values(material, "texture_parameter_values")
+    name = relief_name(list(found))
+    return found[name] if name else None
+
+
+def coarser(mesh, name: str) -> int:
+    """The body's coarser cuts (LODS), made once. Returns how many levels it has."""
+    system = unreal.get_editor_subsystem(unreal.SkeletalMeshEditorSubsystem)
+    if system.get_lod_count(mesh) >= len(LODS):
+        return system.get_lod_count(mesh)
+    rows = []
+    for k, (share, screen) in enumerate(LODS):
+        row = unreal.SkeletalMeshLODInfo()
+        size = unreal.PerPlatformFloat()
+        size.set_editor_property("default", screen)
+        row.set_editor_property("screen_size", size)
+        row.set_editor_property("lod_hysteresis", 0.02)
+        cut = unreal.SkeletalMeshOptimizationSettings()
+        cut.set_editor_property("num_of_triangles_percentage", share)
+        cut.set_editor_property("max_bones_per_vertex", 4 if k < 2 else 2)
+        row.set_editor_property("reduction_settings", cut)
+        rows.append(row)
+    try:
+        mesh.set_editor_property("lod_info", rows)
+    except Exception as why:  # (an engine that keeps them to itself still makes them at its own sizes)
+        unreal.log_warning(f"Kerbside people: {name}'s coarser cuts keep Unreal's own sizes ({why})")
+    if not system.regenerate_lod(mesh, len(LODS), False, False):
+        unreal.log_warning(f"Kerbside people: {name} has no coarser cuts")
+    unreal.EditorAssetLibrary.save_loaded_asset(mesh, only_if_is_dirty=False)
+    return system.get_lod_count(mesh)
 
 
 def dress_person(mesh, name: str) -> int:
@@ -176,6 +245,9 @@ def dress_person(mesh, name: str) -> int:
         picture = picture_of(was)
         if picture:
             mel.set_material_instance_texture_parameter_value(mi, "Picture", picture)
+        relief = relief_of(was)
+        if relief:
+            mel.set_material_instance_texture_parameter_value(mi, "Relief", relief)
         # (White where it has none: a kept one may hold the yellow a texture's tiling was read as.)
         mel.set_material_instance_vector_parameter_value(mi, "Tint", tint if tint is not None else unreal.LinearColor(1, 1, 1, 1))
         unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
@@ -232,10 +304,11 @@ def import_outfit(path: Path) -> dict | None:
     if sections < len(mesh.get_editor_property("materials")):
         raise RuntimeError(f"Kerbside people: {path.stem} came in with {sections} of its {len(mesh.get_editor_property('materials'))} parts")
     dressed = dress_person(mesh, path.stem)
+    levels = coarser(mesh, path.stem)
     if lib.get_metadata_tag(mesh, SOURCE_TAG) != made_from:
         lib.set_metadata_tag(mesh, SOURCE_TAG, made_from)
         lib.save_loaded_asset(mesh, only_if_is_dirty=False)
-    return {"name": path.stem, "dressed": dressed, "clip_seconds": seconds(clips), "sex": path.stem.split("_")[0], "mesh": mesh.get_path_name(), "clips": clips}
+    return {"name": path.stem, "dressed": dressed, "levels": levels, "clip_seconds": seconds(clips), "sex": path.stem.split("_")[0], "mesh": mesh.get_path_name(), "clips": clips}
 
 
 def seconds(clips: dict) -> dict:

@@ -1,0 +1,324 @@
+"""A new body on one of the crowd's outfits: the outfit keeps its name, joints and every clip.
+
+``wear_human.py <outfit.glb> <slim.glb> <out.glb>``: the outfit is build_crowd_outfits.mjs's (skeleton, 33
+clips, planted feet), the slim body slim_human.py's. The clips are turns of joints, one inside the next,
+so they are kept as they are and the new body's joints are laid under them: each joint keeps the old
+one's own turn (its limbs' small differences of direction taken up in it), and stands where the new body
+has it. The hips go by the new leg's length, and each moment of each clip is then raised or lowered until
+the body's lowest point is where the old body's was: on the ground standing, on the floor lying.
+"""
+from __future__ import annotations
+
+import json
+import struct
+import sys
+from pathlib import Path
+
+import numpy as np
+
+KINDS = {5120: ("i1", 1), 5121: ("u1", 1), 5122: ("<i2", 2), 5123: ("<u2", 2), 5125: ("<u4", 4), 5126: ("<f4", 4)}
+WIDE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
+#: Limbs whose own direction in the new body is taken up in the joint: joint -> the joint it points at.
+#: (Not the spine, shoulders, head or feet: those joints sit elsewhere in the two bodies, and turned to
+#: match, a level shoulder would hang and a flat foot would stand on its toes.)
+LIMBS = {f"{s}{a}": f"{s}{b}" for s in ("Left", "Right") for a, b in (
+    ("Arm", "ForeArm"), ("ForeArm", "Hand"), ("Hand", "HandMiddle1"), ("UpLeg", "Leg"), ("Leg", "Foot"),
+    *((f"Hand{f}{k}", f"Hand{f}{k + 1}") for f in ("Thumb", "Index", "Middle", "Ring", "Pinky") for k in (1, 2)))}
+
+
+class Glb:
+    def __init__(self, path: Path):
+        raw = Path(path).read_bytes()
+        n = struct.unpack("<I", raw[12:16])[0]
+        self.j, self.bin = json.loads(raw[20:20 + n]), raw[28 + n:]
+
+    def read(self, index: int) -> np.ndarray:
+        a = self.j["accessors"][index]
+        kind, size = KINDS[a["componentType"]]
+        wide, n = WIDE[a["type"]], a["count"]
+        if "bufferView" not in a:
+            return np.zeros((n, wide), kind)
+        v = self.j["bufferViews"][a["bufferView"]]
+        at, step = v.get("byteOffset", 0) + a.get("byteOffset", 0), v.get("byteStride") or wide * size
+        out = np.lib.stride_tricks.as_strided(np.frombuffer(self.bin, "u1", offset=at), (n, wide * size), (step, 1)) if n else np.zeros((0, wide * size), "u1")
+        out = np.ascontiguousarray(out).view(kind).reshape(n, wide)
+        if a.get("normalized"):
+            top = {5120: 127, 5121: 255, 5122: 32767, 5123: 65535}[a["componentType"]]
+            out = np.maximum(out.astype("f4") / top, -1)
+        return out
+
+    def view(self, index: int) -> bytes:
+        v = self.j["bufferViews"][index]
+        return self.bin[v.get("byteOffset", 0):v.get("byteOffset", 0) + v["byteLength"]]
+
+
+def turn_of(q) -> np.ndarray:
+    """Quaternions (…, 4: x y z w) to 3x3 turns."""
+    q = np.asarray(q, float)
+    x, y, z, w = np.moveaxis(q / np.linalg.norm(q, axis=-1, keepdims=True), -1, 0)
+    return np.stack([np.stack([1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], -1),
+                     np.stack([2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], -1),
+                     np.stack([2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)], -1)], -2)
+
+
+def quat_of(m) -> list[float]:
+    """A 3x3 turn to a quaternion, x y z w."""
+    k = np.array([[m[0, 0] - m[1, 1] - m[2, 2], 0, 0, 0], [m[1, 0] + m[0, 1], m[1, 1] - m[0, 0] - m[2, 2], 0, 0],
+                  [m[2, 0] + m[0, 2], m[2, 1] + m[1, 2], m[2, 2] - m[0, 0] - m[1, 1], 0],
+                  [m[2, 1] - m[1, 2], m[0, 2] - m[2, 0], m[1, 0] - m[0, 1], m[0, 0] + m[1, 1] + m[2, 2]]]) / 3
+    q = np.linalg.eigh(k, UPLO="L")[1][:, -1]
+    return [float(v) for v in (q if q[3] >= 0 else -q)]
+
+
+def between(a, b) -> np.ndarray:
+    """The least turn that takes direction ``a`` to ``b``."""
+    a, b = a / np.linalg.norm(a), b / np.linalg.norm(b)
+    v, c = np.cross(a, b), float(a @ b)
+    if c < -0.9999:
+        raise ValueError("the two bodies' limbs point opposite ways")
+    s = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
+    return np.eye(3) + s + s @ s / (1 + c)
+
+
+def placed(node: dict) -> np.ndarray:
+    if "matrix" in node:
+        return np.array(node["matrix"], float).reshape(4, 4).T
+    m = np.eye(4)
+    m[:3, :3] = turn_of(node.get("rotation", [0, 0, 0, 1])) * np.array(node.get("scale", [1, 1, 1]), float)
+    m[:3, 3] = node.get("translation", [0, 0, 0])
+    return m
+
+
+def worlds(j: dict) -> tuple[list[np.ndarray], dict[int, int]]:
+    over = {c: i for i, n in enumerate(j["nodes"]) for c in n.get("children", [])}
+    out: dict[int, np.ndarray] = {}
+
+    def world(i: int) -> np.ndarray:
+        if i not in out:
+            out[i] = (world(over[i]) if i in over else np.eye(4)) @ placed(j["nodes"][i])
+        return out[i]
+    return [world(i) for i in range(len(j["nodes"]))], over
+
+
+def bare(name: str) -> str:
+    return name.split(":")[-1].replace("mixamorig", "")
+
+
+def slerp_at(times: np.ndarray, values: np.ndarray, t: np.ndarray, turning: bool) -> np.ndarray:
+    k = np.clip(np.searchsorted(times, t, "right") - 1, 0, max(0, len(times) - 2))
+    n = np.minimum(k + 1, len(times) - 1)
+    span = np.where(times[n] > times[k], times[n] - times[k], 1)
+    u = np.clip((t - times[k]) / span, 0, 1)[:, None]
+    a, b = values[k], values[n]
+    if turning:
+        b = np.where((a * b).sum(1, keepdims=True) < 0, -b, b)
+    out = a + (b - a) * u
+    return out / np.linalg.norm(out, axis=1, keepdims=True) if turning else out
+
+
+def skinned_points(g: Glb, joints: dict[str, int]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Every point of a body, with its joints (numbered by ``joints``: name -> number) and weights."""
+    names = [bare(g.j["nodes"][i]["name"]) for i in g.j["skins"][0]["joints"]]
+    to = np.array([joints[n] for n in names])
+    p, at, w = [], [], []
+    for m in g.j["meshes"]:
+        for prim in m["primitives"]:
+            a = prim["attributes"]
+            if "JOINTS_0" not in a:
+                continue
+            p.append(g.read(a["POSITION"]).astype(float))
+            at.append(to[g.read(a["JOINTS_0"]).astype(int)])
+            w.append(g.read(a["WEIGHTS_0"]).astype(float))
+    return np.concatenate(p), np.concatenate(at), np.concatenate(w)
+
+
+def lowest(points, at, weights, moves: np.ndarray) -> np.ndarray:
+    """The height of the body's lowest point at each moment; ``moves``: (moment, joint, 3x4) from rest."""
+    out = np.full(len(moves), np.inf)
+    ph = np.c_[points, np.ones(len(points))]
+    for f, m in enumerate(moves):
+        row = m[:, 1, :]                                    # (only the height is wanted)
+        out[f] = ((row[at] * ph[:, None, :]).sum(2) * weights).sum(1).min()
+    return out
+
+
+def wear(outfit: Path, slim: Path, out: Path) -> dict:
+    old, new = Glb(outfit), Glb(slim)
+    j = old.j
+    skin = j["skins"][0]
+    order = skin["joints"]
+    names = [bare(j["nodes"][i]["name"]) for i in order]
+    number = {n: k for k, n in enumerate(names)}
+    was, over = worlds(j)
+    theirs, _ = worlds(new.j)
+    stands = {bare(n["name"]): theirs[i][:3, 3] for i, n in enumerate(new.j["nodes"]) if "name" in n}
+    missing = [n for n in names if n not in stands]
+    if missing:
+        raise ValueError(f"{Path(slim).name} has no joint {', '.join(missing)}")
+    turn = [was[i][:3, :3] / np.linalg.norm(was[i][:3, :3], axis=0) for i in order]
+    # Each joint's turn at rest: the old one's, with the limb's own direction in the new body.
+    rest = []
+    for k, n in enumerate(names):
+        lean = np.eye(3)
+        limb = n if n in LIMBS else n[:-1] + "2" if n[-1] == "3" and "Hand" in n else None
+        if limb:
+            to = LIMBS[limb]
+            lean = between(was[order[number[to]]][:3, 3] - was[order[number[limb]]][:3, 3], stands[to] - stands[limb])
+        m = np.eye(4)
+        m[:3, :3], m[:3, 3] = lean @ turn[k], stands[n]
+        rest.append(m)
+    parent = [number.get(bare(j["nodes"][over[i]].get("name", "")), -1) if i in over and over[i] in order else -1 for i in order]
+    top = np.eye(4)                                         # what the hips hang on
+    if order[number["Hips"]] in over:
+        top = was[over[order[number["Hips"]]]]
+    before = [dict(j["nodes"][i]) for i in order]
+    for k, i in enumerate(order):
+        m = np.linalg.inv(rest[parent[k]] if parent[k] >= 0 else top) @ rest[k]
+        scale = np.linalg.norm(m[:3, :3], axis=0)
+        node = j["nodes"][i]
+        node.pop("matrix", None)
+        node["translation"], node["rotation"] = [float(v) for v in m[:3, 3]], quat_of(m[:3, :3] / scale)
+        node["scale"] = [float(v) for v in scale] if abs(scale - 1).max() > 1e-4 else [1, 1, 1]
+
+    # The file is written afresh: what is kept of the old one, then the new body.
+    blob, views, accessors = bytearray(), [], []
+
+    def put(data: bytes, target: int | None = None) -> int:
+        while len(blob) % 4:
+            blob.append(0)
+        views.append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(data), **({"target": target} if target else {})})
+        blob.extend(data)
+        return len(views) - 1
+
+    def number_list(a: np.ndarray, kind: str, component: int, target: int | None = None, bounds: bool = False) -> int:
+        accessors.append({"bufferView": put(np.ascontiguousarray(a).tobytes(), target), "componentType": component, "count": len(a), "type": kind,
+                          **({"min": [float(v) for v in np.atleast_2d(a.T).min(1)], "max": [float(v) for v in np.atleast_2d(a.T).max(1)]} if bounds else {})})
+        return len(accessors) - 1
+
+    # Clips. The turns go on as they are; the hips by the leg.
+    hip = number["Hips"]
+    leg = lambda at: np.linalg.norm(at("LeftUpLeg") - at("LeftLeg")) + np.linalg.norm(at("LeftLeg") - at("LeftFoot"))  # noqa: E731
+    stride = leg(lambda n: stands[n]) / leg(lambda n: was[order[number[n]]][:3, 3])
+    old_body, new_body = skinned_points(old, number), skinned_points(new, number)
+    old_back = [np.linalg.inv(np.block([[turn[k] * np.linalg.norm(was[i][:3, :3], axis=0), was[i][:3, 3:]], [np.zeros((1, 3)), np.ones((1, 1))]])) for k, i in enumerate(order)]
+    new_back = [np.linalg.inv(m) for m in rest]
+    clips, moved = [], {}
+    for clip in j.get("animations", []):
+        held: dict[int, dict[str, tuple[np.ndarray, np.ndarray]]] = {}
+        for ch in clip["channels"]:
+            s, node = clip["samplers"][ch["sampler"]], ch["target"].get("node")
+            if node in order:
+                held.setdefault(order.index(node), {})[ch["target"]["path"]] = (old.read(s["input"])[:, 0].astype(float), old.read(s["output"]).astype(float))
+        moments = max((v[0] for p in held.values() for v in p.values()), key=len)
+        end = max(v[0][-1] for p in held.values() for v in p.values())
+        if len(moments) < 2:
+            moments = np.array([0.0, max(end, 1 / 30)])
+
+        def tracks(keep_lengths: bool):
+            local = np.zeros((len(moments), len(order), 4, 4))
+            local[:, :, 3, 3] = 1
+            for k in range(len(order)):
+                p = held.get(k, {})
+                q = slerp_at(*p["rotation"], moments, True) if "rotation" in p else np.tile(before[k].get("rotation", [0, 0, 0, 1]), (len(moments), 1))
+                local[:, k, :3, :3] = turn_of(q)
+                if keep_lengths:
+                    if "scale" in p:
+                        local[:, k, :3, :3] *= slerp_at(*p["scale"], moments, False)[:, None, :]
+                    elif "scale" in before[k]:
+                        local[:, k, :3, :3] *= np.array(before[k]["scale"])[None, None, :]
+                    local[:, k, :3, 3] = slerp_at(*p["translation"], moments, False) if "translation" in p else before[k].get("translation", [0, 0, 0])
+                else:
+                    local[:, k, :3, 3] = j["nodes"][order[k]]["translation"]
+            return local
+
+        def body(local):
+            world = np.zeros_like(local)
+            for k in range(len(order)):                     # (a skin's joints may be in any order)
+                chain, m = [k], None
+                while parent[chain[-1]] >= 0:
+                    chain.append(parent[chain[-1]])
+                m = np.tile(top, (len(moments), 1, 1))
+                for c in reversed(chain):
+                    m = m @ local[:, c]
+                world[:, k] = m
+            return world
+
+        then = tracks(True)
+        old_world = body(then)
+        now = tracks(False)
+        there = np.linalg.inv(top)
+        hips = old_world[:, hip, :3, 3]
+        base = was[order[hip]][:3, 3]
+        want = stands["Hips"] + (hips - base) * stride
+        now[:, hip, :3, 3] = (there[:3, :3] @ want.T).T + there[:3, 3]
+        new_world = body(now)
+        old_low = lowest(*old_body, np.einsum("fkab,kbc->fkac", old_world, np.array(old_back)))
+        low = lowest(*new_body, np.einsum("fkab,kbc->fkac", new_world, np.array(new_back)))
+        lift = old_low - low
+        now[:, hip, :3, 3] += (there[:3, :3] @ np.stack([np.zeros_like(lift), lift, np.zeros_like(lift)])).T
+        moved[clip["name"]] = [round(float(lift.min()) * 100, 1), round(float(lift.max()) * 100, 1)]
+        made = {"name": clip["name"], "samplers": [], "channels": []}
+        shared: dict[bytes, int] = {}
+
+        def beat(t: np.ndarray) -> int:
+            key = t.astype("<f4").tobytes()
+            if key not in shared:
+                shared[key] = number_list(t.astype("<f4"), "SCALAR", 5126, bounds=True)
+            return shared[key]
+
+        def track(k: int, path: str, t: np.ndarray, v: np.ndarray) -> None:
+            made["samplers"].append({"input": beat(t), "output": number_list(v.astype("<f4"), "VEC4" if path == "rotation" else "VEC3", 5126), "interpolation": "LINEAR"})
+            made["channels"].append({"sampler": len(made["samplers"]) - 1, "target": {"node": order[k], "path": path}})
+        for k in range(len(order)):
+            p = held.get(k, {})
+            t, q = p["rotation"] if "rotation" in p else (moments[[0, -1]], np.tile(before[k].get("rotation", [0, 0, 0, 1]), (2, 1)))
+            track(k, "rotation", t, q)
+        track(hip, "translation", moments, now[:, hip, :3, 3])
+        clips.append(made)
+
+    # The new body's parts, on the old order of joints.
+    turned = np.array([number[bare(new.j["nodes"][i]["name"])] for i in new.j["skins"][0]["joints"]])
+    images = [{"mimeType": im["mimeType"], "name": im.get("name", f"p{k}"), "bufferView": put(new.view(im["bufferView"]))} for k, im in enumerate(new.j.get("images", []))]
+    parts = []
+    for m in new.j["meshes"]:
+        for prim in m["primitives"]:
+            a = prim["attributes"]
+            w = new.read(a["WEIGHTS_0"]).astype("<f4")
+            w /= np.maximum(w.sum(1, keepdims=True), 1e-6)
+            at = turned[new.read(a["JOINTS_0"]).astype(int)].astype("<u2")
+            at[w == 0] = 0
+            ids = new.read(prim["indices"])[:, 0].astype("<u4")
+            into = {"POSITION": number_list(new.read(a["POSITION"]).astype("<f4"), "VEC3", 5126, 34962, True),
+                    "NORMAL": number_list(new.read(a["NORMAL"]).astype("<f4"), "VEC3", 5126, 34962),
+                    "TEXCOORD_0": number_list(new.read(a["TEXCOORD_0"]).astype("<f4"), "VEC2", 5126, 34962),
+                    "JOINTS_0": number_list(at, "VEC4", 5123, 34962), "WEIGHTS_0": number_list(w, "VEC4", 5126, 34962)}
+            if "COLOR_0" in a:
+                c = new.read(a["COLOR_0"]).astype("<f4")
+                into["COLOR_0"] = number_list(c, f"VEC{c.shape[1]}", 5126, 34962)
+            accessors.append({"bufferView": put(ids.tobytes(), 34963), "componentType": 5125, "count": len(ids), "type": "SCALAR"})
+            parts.append({"attributes": into, "indices": len(accessors) - 1, "material": prim["material"]})
+    back = number_list(np.array([m.T for m in new_back]).reshape(-1, 16).astype("<f4"), "MAT4", 5126)
+    keep = {"joints": order, "inverseBindMatrices": back, **({"skeleton": skin["skeleton"]} if "skeleton" in skin else {})}
+    wearer = next(i for i, n in enumerate(j["nodes"]) if "mesh" in n and "skin" in n)
+    for n in j["nodes"]:
+        for gone in ("mesh", "skin", "weights"):
+            n.pop(gone, None)
+    j["nodes"][wearer].update(mesh=0, skin=0)
+    made = {"asset": {"version": "2.0", "generator": "Kerbside wear_human.py", **({"copyright": new.j["asset"]["copyright"]} if "copyright" in new.j["asset"] else {})},
+            "scene": j.get("scene", 0), "scenes": j["scenes"], "nodes": j["nodes"], "skins": [keep], "meshes": [{"name": "body", "primitives": parts}],
+            "materials": new.j["materials"], "textures": new.j.get("textures", []), "samplers": new.j.get("samplers", []), "images": images,
+            "animations": clips, "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": len(blob)}],
+            **({"extensionsUsed": new.j["extensionsUsed"]} if "extensionsUsed" in new.j else {})}
+    for empty in ("textures", "samplers", "images"):
+        if not made[empty]:
+            made.pop(empty)
+    text = json.dumps(made, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    blob.extend(b"\0" * (-len(blob) % 4))
+    Path(out).write_bytes(struct.pack("<4sIIII", b"glTF", 2, 28 + len(text) + len(blob), len(text), 0x4E4F534A) + text + struct.pack("<II", len(blob), 0x004E4942) + bytes(blob))
+    tris = sum(accessors[p["indices"]]["count"] // 3 for p in parts)
+    return {"triangles": tris, "points": sum(accessors[p["attributes"]["POSITION"]]["count"] for p in parts), "bytes": Path(out).stat().st_size, "stride": round(float(stride), 3), "moved_cm": moved}
+
+
+if __name__ == "__main__":
+    print(json.dumps(wear(*map(Path, sys.argv[1:4]))))

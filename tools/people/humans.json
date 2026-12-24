@@ -1,0 +1,1671 @@
+[
+{
+"name": "female_01",
+"face": "mira",
+"look": {
+"skin": "#6b4128",
+"browColor": "#17110e",
+"beardColor": "#17110e",
+"mustacheColor": "#17110e",
+"hairColor": "#17110e",
+"lipColor": "#5c3722",
+"lipLowerColor": "#653d26"
+},
+"set": {
+"body.0": 163,
+"body.28": 1.3,
+"body.29": 0,
+"body.27": 0.3,
+"bodyDetail.muscleDefinition": 25,
+"face.faceWidth": -18,
+"face.forehead": 16,
+"face.browHeight": -9,
+"face.eyeSpace": 4,
+"face.eyeTilt": -4,
+"face.eyeSize": -8,
+"face.noseWidth": 44,
+"face.noseLength": 0,
+"face.bridge": 16,
+"face.cheekbone": 15,
+"face.cheekVolume": 18,
+"face.mouthWidth": -2,
+"face.upperLip": 2,
+"face.lowerLip": 39,
+"face.jawWidth": 3,
+"face.chinLength": 15,
+"face.chinWidth": 4,
+"skin.skinLines": 20
+},
+"hair": {
+"family": "curls",
+"ends": [
+-60,
+-60
+],
+"spread": 14,
+"lift": 22,
+"color": "#17110e",
+"curl": {
+"preset": "coils"
+}
+},
+"wears": [
+[
+"tourTee",
+"#d9d2c3"
+],
+[
+"cutoff",
+"#5d7796"
+],
+[
+"highTops",
+null
+]
+],
+"print": true
+},
+{
+"name": "female_02",
+"face": "lena",
+"look": {
+"skin": "#e8b996",
+"browColor": "#6b4a2b",
+"beardColor": "#6b4a2b",
+"mustacheColor": "#6b4a2b",
+"hairColor": "#6b4a2b"
+},
+"set": {
+"body.0": 168,
+"body.28": 1.4,
+"body.29": -0.2,
+"body.27": -0.1,
+"bodyDetail.muscleDefinition": 25,
+"face.faceWidth": -20,
+"face.forehead": -10,
+"face.browHeight": -2,
+"face.eyeSpace": 8,
+"face.eyeTilt": 14,
+"face.eyeSize": 2,
+"face.noseWidth": 26,
+"face.noseLength": -8,
+"face.bridge": 22,
+"face.cheekbone": -4,
+"face.cheekVolume": -8,
+"face.mouthWidth": -8,
+"face.upperLip": -16,
+"face.lowerLip": -20,
+"face.jawWidth": 0,
+"face.chinLength": 8,
+"face.chinWidth": -16,
+"skin.skinLines": 20
+},
+"hair": {
+"family": "bob",
+"fringe": "wispy",
+"color": "#6b4a2b"
+},
+"wears": [
+[
+"knitCrew",
+"#a7b39a"
+],
+[
+"cargo",
+"#3b4250"
+],
+[
+"highTops",
+null
+]
+],
+"print": false
+},
+{
+"name": "female_03",
+"face": "mira",
+"look": {
+"skin": "#6b4128",
+"browColor": "#17110e",
+"beardColor": "#17110e",
+"mustacheColor": "#17110e",
+"hairColor": "#17110e",
+"lipColor": "#5c3722",
+"lipLowerColor": "#653d26"
+},
+"set": {
+"body.0": 170,
+"body.28": 1.2,
+"body.29": 0.5,
+"body.27": -0.2,
+"bodyDetail.muscleDefinition": 25,
+"face.faceWidth": -10,
+"face.forehead": -16,
+"face.browHeight": 0,
+"face.eyeSpace": -12,
+"face.eyeTilt": 20,
+"face.eyeSize": -6,
+"face.noseWidth": 27,
+"face.noseLength": -6,
+"face.bridge": 9,
+"face.cheekbone": 21,
+"face.cheekVolume": -12,
+"face.mouthWidth": 9,
+"face.upperLip": 12,
+"face.lowerLip": 44,
+"face.jawWidth": 12,
+"face.chinLength": -14,
+"face.chinWidth": -10,
+"skin.skinLines": 20
+},
+"hair": {
+"family": "ponytail",
+"tuck": "both",
+"lift": 14,
+"color": "#17110e",
+"curl": {
+"preset": "coils"
+}
+},
+"wears": [
+[
+"laceTie",
+"#b7452f"
+],
+[
+"cargo",
+"#6e6a5c"
+],
+[
+"strider",
+null
+]
+],
+"print": false
+},
+{
+"name": "female_04",
+"face": "kai",
+"look": {
+"skin": "#b07a55",
+"browColor": "#2a1c14",
+"beardColor": "#2a1c14",
+"mustacheColor": "#2a1c14",
+"hairColor": "#2a1c14"
+},
+"set": {
+"body.0": 161,
+"body.28": 1.5,
+"body.29": -0.2,
+"body.27": 0.5,
+"bodyDetail.muscleDefinition": 25,
+"face.faceWidth": 4,
+"face.forehead": 0,
+"face.browHeight": -9,
+"face.eyeSpace": 14,
+"face.eyeTilt": -4,
+"face.eyeSize": 8,
+"face.noseWidth": -12,
+"face.noseLength": -8,
+"face.bridge": 15,
+"face.cheekbone": -20,
+"face.cheekVolume": 4,
+"face.mouthWidth": 8,
+"face.upperLip": 15,
+"face.lowerLip": -10,
+"face.jawWidth": 20,
+"face.chinLength": -3,
+"face.chinWidth": -8,
+"skin.skinLines": 20
+},
+"hair": {
+"family": "ponytail",
+"backEnd": -210,
+"lift": 8,
+"color": "#2a1c14"
+},
+"wears": [
+[
+"plaidDress",
+"#51607a"
+],
+[
+"boots",
+null
+]
+],
+"print": false
+},
+{
+"name": "female_05",
+"face": "noa",
+"look": {
+"skin": "#6b4128",
+"browColor": "#17110e",
+"beardColor": "#17110e",
+"mustacheColor": "#17110e",
+"hairColor": "#17110e",
+"lipColor": "#5c3722",
+"lipLowerColor": "#653d26"
+},
+"set": {
+"body.0": 172,
+"body.28": 1.3,
+"body.29": 0,
+"body.27": 0.1,
+"bodyDetail.muscleDefinition": 25,
+"face.faceWidth": -16,
+"face.forehead": 10,
+"face.browHeight": 6,
+"face.eyeSpace": -10,
+"face.eyeTilt": 14,
+"face.eyeSize": 4,
+"face.noseWidth": 0,
+"face.noseLength": -20,
+"face.bridge": 3,
+"face.cheekbone": 15,
+"face.cheekVolume": 18,
+"face.mouthWidth": -6,
+"face.upperLip": 6,
+"face.lowerLip": 16,
+"face.jawWidth": 12,
+"face.chinLength": -14,
+"face.chinWidth": -16,
+"skin.skinLines": 20
+},
+"hair": {
+"family": "bun",
+"lift": 16,
+"color": "#17110e"
+},
+"wears": [
+[
+"slipDress",
+"#7c5a86"
+],
+[
+"highTops",
+null
+]
+],
+"print": false
+},
+{
+"name": "female_06",
+"face": "ari",
+"look": {
+"skin": "#e8b996",
+"browColor": "#7d6a4c",
+"beardColor": "#b08d57",
+"mustacheColor": "#b08d57",
+"hairColor": "#b08d57"
+},
+"set": {
+"body.0": 165,
+"body.28": 1.4,
+"body.29": -0.2,
+"body.27": 0,
+"bodyDetail.muscleDefinition": 25,
+"face.faceWidth": 10,
+"face.forehead": 14,
+"face.browHeight": -10,
+"face.eyeSpace": 6,
+"face.eyeTilt": 15,
+"face.eyeSize": 10,
+"face.noseWidth": 4,
+"face.noseLength": -8,
+"face.bridge": -9,
+"face.cheekbone": 16,
+"face.cheekVolume": 12,
+"face.mouthWidth": 8,
+"face.upperLip": -9,
+"face.lowerLip": -2,
+"face.jawWidth": -2,
+"face.chinLength": 10,
+"face.chinWidth": 12,
+"skin.skinLines": 20
+},
+"hair": {
+"family": "waves",
+"part": 12,
+"color": "#b08d57"
+},
+"wears": [
+[
+"slipDress",
+"#3f5f55"
+],
+[
+"checkShirt",
+"#8a4438"
+],
+[
+"buckles",
+null
+]
+],
+"print": false
+},
+{
+"name": "female_07",
+"face": "orion",
+"look": {
+"skin": "#4a2c1c",
+"browColor": "#17110e",
+"beardColor": "#17110e",
+"mustacheColor": "#17110e",
+"hairColor": "#17110e",
+"lipColor": "#3f2518",
+"lipLowerColor": "#46291a"
+},
+"set": {
+"body.0": 174,
+"body.28": 1.0,
+"body.29": 0.8,
+"body.27": 0,
+"bodyDetail.muscleDefinition": 25,
+"face.faceWidth": -18,
+"face.forehead": 18,
+"face.browHeight": 8,
+"face.eyeSpace": 3,
+"face.eyeTilt": 14,
+"face.eyeSize": 3,
+"face.noseWidth": 38,
+"face.noseLength": 9,
+"face.bridge": 12,
+"face.cheekbone": 15,
+"face.cheekVolume": 8,
+"face.mouthWidth": 15,
+"face.upperLip": 2,
+"face.lowerLip": 14,
+"face.jawWidth": -3,
+"face.chinLength": -16,
+"face.chinWidth": -14,
+"skin.skinLines": 20
+},
+"hair": {
+"family": "braid",
+"color": "#17110e"
+},
+"wears": [
+[
+"hoodie",
+"#c2703d"
+],
+[
+"cargo",
+"#2c2f38"
+],
+[
+"highTops",
+null
+]
+],
+"print": false
+},
+{
+"name": "female_08",
+"face": "iris",
+"look": {
+"skin": "#d39c7a",
+"browColor": "#4a3020",
+"beardColor": "#4a3020",
+"mustacheColor": "#4a3020",
+"hairColor": "#4a3020"
+},
+"set": {
+"body.0": 166,
+"body.28": 1.5,
+"body.29": -0.3,
+"body.27": -0.2,
+"bodyDetail.muscleDefinition": 25,
+"face.faceWidth": 2,
+"face.forehead": -3,
+"face.browHeight": -3,
+"face.eyeSpace": 9,
+"face.eyeTilt": 3,
+"face.eyeSize": 6,
+"face.noseWidth": 27,
+"face.noseLength": -16,
+"face.bridge": 20,
+"face.cheekbone": -15,
+"face.cheekVolume": 21,
+"face.mouthWidth": 0,
+"face.upperLip": 2,
+"face.lowerLip": -20,
+"face.jawWidth": -16,
+"face.chinLength": -2,
+"face.chinWidth": -14,
+"skin.skinLines": 20
+},
+"hair": {
+"family": "layers",
+"fringe": "curtain",
+"color": "#4a3020"
+},
+"wears": [
+[
+"plaidDress",
+"#7a2f3c"
+],
+[
+"buckles",
+null
+]
+],
+"print": false
+},
+{
+"name": "female_09",
+"face": "lena",
+"look": {
+"skin": "#f3d6c0",
+"browColor": "#7a3b1e",
+"beardColor": "#7a3b1e",
+"mustacheColor": "#7a3b1e",
+"hairColor": "#7a3b1e"
+},
+"set": {
+"body.0": 169,
+"body.28": 1.4,
+"body.29": 0,
+"body.27": -0.1,
+"bodyDetail.muscleDefinition": 25,
+"face.faceWidth": -3,
+"face.forehead": 14,
+"face.browHeight": -12,
+"face.eyeSpace": -10,
+"face.eyeTilt": 2,
+"face.eyeSize": 8,
+"face.noseWidth": -2,
+"face.noseLength": -8,
+"face.bridge": 14,
+"face.cheekbone": -15,
+"face.cheekVolume": -18,
+"face.mouthWidth": -16,
+"face.upperLip": -16,
+"face.lowerLip": 8,
+"face.jawWidth": -14,
+"face.chinLength": -8,
+"face.chinWidth": -3,
+"skin.skinLines": 20
+},
+"hair": {
+"family": "braid",
+"fringe": "wispy",
+"color": "#7a3b1e"
+},
+"wears": [
+[
+"longTee",
+"#e6ded0"
+],
+[
+"plaidMini",
+"#5b4a3c"
+],
+[
+"boots",
+null
+]
+],
+"print": false
+},
+{
+"name": "female_10",
+"face": "noa",
+"look": {
+"skin": "#e8b996",
+"browColor": "#4a3020",
+"beardColor": "#4a3020",
+"mustacheColor": "#4a3020",
+"hairColor": "#4a3020"
+},
+"set": {
+"body.0": 164,
+"body.28": 1.5,
+"body.29": -0.1,
+"body.27": 0.2,
+"bodyDetail.muscleDefinition": 25,
+"face.faceWidth": -21,
+"face.forehead": 3,
+"face.browHeight": -9,
+"face.eyeSpace": 0,
+"face.eyeTilt": 12,
+"face.eyeSize": -10,
+"face.noseWidth": 21,
+"face.noseLength": 15,
+"face.bridge": -15,
+"face.cheekbone": -15,
+"face.cheekVolume": -3,
+"face.mouthWidth": -9,
+"face.upperLip": 0,
+"face.lowerLip": 12,
+"face.jawWidth": 0,
+"face.chinLength": -4,
+"face.chinWidth": 10,
+"skin.skinLines": 20
+},
+"hair": {
+"family": "ponytail",
+"fringe": "curtain",
+"backEnd": -260,
+"color": "#4a3020"
+},
+"wears": [
+[
+"slipDress",
+"#c7a15a"
+],
+[
+"motoJacket",
+"#4a3a30"
+],
+[
+"boots",
+null
+]
+],
+"print": false
+},
+{
+"name": "female_11",
+"face": "kai",
+"look": {
+"skin": "#6b4128",
+"browColor": "#9a958c",
+"beardColor": "#cfcbc3",
+"mustacheColor": "#cfcbc3",
+"hairColor": "#cfcbc3",
+"lipColor": "#5c3722",
+"lipLowerColor": "#653d26"
+},
+"set": {
+"body.0": 160,
+"body.28": 1.2,
+"body.29": -0.4,
+"body.27": 0.7,
+"bodyDetail.muscleDefinition": 25,
+"face.faceWidth": -15,
+"face.forehead": -10,
+"face.browHeight": 8,
+"face.eyeSpace": 6,
+"face.eyeTilt": -4,
+"face.eyeSize": -28,
+"face.noseWidth": 27,
+"face.noseLength": 20,
+"face.bridge": -10,
+"face.cheekbone": -6,
+"face.cheekVolume": -21,
+"face.mouthWidth": -6,
+"face.upperLip": -8,
+"face.lowerLip": 28,
+"face.jawWidth": 18,
+"face.chinLength": 16,
+"face.chinWidth": 2,
+"skin.skinLines": 85
+},
+"hair": {
+"family": "bun",
+"lift": 10,
+"color": "#cfcbc3"
+},
+"wears": [
+[
+"knitCrew",
+"#8a4b5c"
+],
+[
+"cargo",
+"#4d4a45"
+],
+[
+"highTops",
+"#8f8577"
+]
+],
+"print": false
+},
+{
+"name": "female_12",
+"face": "ari",
+"look": {
+"skin": "#e8b996",
+"browColor": "#7d6a4c",
+"beardColor": "#b08d57",
+"mustacheColor": "#b08d57",
+"hairColor": "#b08d57"
+},
+"set": {
+"body.0": 171,
+"body.28": 1.3,
+"body.29": 0.4,
+"body.27": -0.2,
+"bodyDetail.muscleDefinition": 25,
+"face.faceWidth": 12,
+"face.forehead": 8,
+"face.browHeight": 8,
+"face.eyeSpace": 2,
+"face.eyeTilt": 8,
+"face.eyeSize": -6,
+"face.noseWidth": -2,
+"face.noseLength": -4,
+"face.bridge": 16,
+"face.cheekbone": 2,
+"face.cheekVolume": 21,
+"face.mouthWidth": -14,
+"face.upperLip": -10,
+"face.lowerLip": -9,
+"face.jawWidth": -21,
+"face.chinLength": -15,
+"face.chinWidth": 2,
+"skin.skinLines": 20
+},
+"hair": {
+"family": "ponytail",
+"tuck": "both",
+"color": "#b08d57"
+},
+"wears": [
+[
+"motoJacket",
+"#23242a"
+],
+[
+"longTee",
+"#cfd3d6"
+],
+[
+"cargo",
+"#39435a"
+],
+[
+"highTops",
+null
+]
+],
+"print": false
+},
+{
+"name": "male_01",
+"face": "orion",
+"look": {
+"skin": "#e8b996",
+"browColor": "#8f8b84",
+"beardColor": "#8f8b84",
+"mustacheColor": "#8f8b84",
+"hairColor": "#8f8b84"
+},
+"set": {
+"body.0": 178,
+"body.28": -1.6,
+"body.29": 0.1,
+"body.27": 0.5,
+"bodyDetail.muscleDefinition": 45,
+"face.faceWidth": 12,
+"face.forehead": -6,
+"face.browHeight": 3,
+"face.eyeSpace": -12,
+"face.eyeTilt": -16,
+"face.eyeSize": -24,
+"face.noseWidth": -12,
+"face.noseLength": 9,
+"face.bridge": 21,
+"face.cheekbone": -12,
+"face.cheekVolume": -27,
+"face.mouthWidth": -15,
+"face.upperLip": -24,
+"face.lowerLip": -3,
+"face.jawWidth": -2,
+"face.chinLength": 3,
+"face.chinWidth": 16,
+"appearance.beardDensity": 90,
+"appearance.beardLength": 28,
+"skin.skinLines": 85
+},
+"hair": {
+"family": "crop",
+"lift": 4,
+"color": "#8f8b84"
+},
+"wears": [
+[
+"checkShirt",
+"#5a6b52"
+],
+[
+"tourTee",
+"#d8d5cc"
+],
+[
+"cargo",
+"#5b4e3d"
+],
+[
+"boots",
+null
+]
+],
+"print": false
+},
+{
+"name": "male_02",
+"face": "noa",
+"look": {
+"skin": "#8d5a3b",
+"browColor": "#17110e",
+"beardColor": "#17110e",
+"mustacheColor": "#17110e",
+"hairColor": "#17110e",
+"lipColor": "#794d32",
+"lipLowerColor": "#855538"
+},
+"set": {
+"body.0": 182,
+"body.28": -1.7,
+"body.29": 0.6,
+"body.27": -0.2,
+"bodyDetail.muscleDefinition": 45,
+"face.faceWidth": 4,
+"face.forehead": -10,
+"face.browHeight": 0,
+"face.eyeSpace": -4,
+"face.eyeTilt": -4,
+"face.eyeSize": -4,
+"face.noseWidth": -22,
+"face.noseLength": -2,
+"face.bridge": 18,
+"face.cheekbone": 16,
+"face.cheekVolume": -21,
+"face.mouthWidth": 10,
+"face.upperLip": -12,
+"face.lowerLip": -4,
+"face.jawWidth": 14,
+"face.chinLength": 3,
+"face.chinWidth": 10,
+"appearance.beardDensity": 40,
+"appearance.beardLength": 3,
+"skin.skinLines": 20
+},
+"hair": {
+"family": "crop",
+"lift": 0,
+"spread": -10,
+"color": "#17110e"
+},
+"wears": [
+[
+"tourTee",
+"#e8e4da"
+],
+[
+"cargo",
+"#3c3f45"
+],
+[
+"highTops",
+null
+]
+],
+"print": false
+},
+{
+"name": "male_03",
+"face": "kai",
+"look": {
+"skin": "#4a2c1c",
+"browColor": "#17110e",
+"beardColor": "#17110e",
+"mustacheColor": "#17110e",
+"hairColor": "#17110e",
+"lipColor": "#3f2518",
+"lipLowerColor": "#46291a"
+},
+"set": {
+"body.0": 185,
+"body.28": -1.8,
+"body.29": 0.8,
+"body.27": 0.2,
+"bodyDetail.muscleDefinition": 45,
+"face.faceWidth": -16,
+"face.forehead": 6,
+"face.browHeight": -9,
+"face.eyeSpace": -8,
+"face.eyeTilt": -12,
+"face.eyeSize": -9,
+"face.noseWidth": 21,
+"face.noseLength": -2,
+"face.bridge": 4,
+"face.cheekbone": -6,
+"face.cheekVolume": 20,
+"face.mouthWidth": 6,
+"face.upperLip": 33,
+"face.lowerLip": 26,
+"face.jawWidth": 10,
+"face.chinLength": -9,
+"face.chinWidth": 8,
+"appearance.beardDensity": 80,
+"appearance.beardLength": 16,
+"skin.skinLines": 20
+},
+"hair": {
+"family": "crop",
+"lift": 0,
+"spread": -10,
+"color": "#17110e"
+},
+"wears": [
+[
+"hoodie",
+"#6d1f2a"
+],
+[
+"cargo",
+"#23252b"
+],
+[
+"highTops",
+null
+]
+],
+"print": false
+},
+{
+"name": "male_04",
+"face": "ari",
+"look": {
+"skin": "#f3d6c0",
+"browColor": "#6b4a2b",
+"beardColor": "#6b4a2b",
+"mustacheColor": "#6b4a2b",
+"hairColor": "#6b4a2b"
+},
+"set": {
+"body.0": 176,
+"body.28": -1.5,
+"body.29": 0,
+"body.27": 0,
+"bodyDetail.muscleDefinition": 45,
+"face.faceWidth": 6,
+"face.forehead": 2,
+"face.browHeight": -4,
+"face.eyeSpace": -6,
+"face.eyeTilt": -4,
+"face.eyeSize": -10,
+"face.noseWidth": 4,
+"face.noseLength": 2,
+"face.bridge": 8,
+"face.cheekbone": 9,
+"face.cheekVolume": 14,
+"face.mouthWidth": 8,
+"face.upperLip": -18,
+"face.lowerLip": 16,
+"face.jawWidth": 30,
+"face.chinLength": 18,
+"face.chinWidth": 34,
+"appearance.beardDensity": 50,
+"appearance.beardLength": 4,
+"skin.skinLines": 20
+},
+"hair": {
+"family": "crop",
+"part": -20,
+"lift": 18,
+"color": "#6b4a2b"
+},
+"wears": [
+[
+"knitCrew",
+"#2f4a63"
+],
+[
+"cargo",
+"#6a6250"
+],
+[
+"highTops",
+null
+]
+],
+"print": false
+},
+{
+"name": "male_05",
+"face": "orion",
+"look": {
+"skin": "#8d5a3b",
+"browColor": "#2a1c14",
+"beardColor": "#2a1c14",
+"mustacheColor": "#2a1c14",
+"hairColor": "#2a1c14",
+"lipColor": "#794d32",
+"lipLowerColor": "#855538"
+},
+"set": {
+"body.0": 174,
+"body.28": -1.6,
+"body.29": 0.4,
+"body.27": 0,
+"bodyDetail.muscleDefinition": 45,
+"face.faceWidth": 2,
+"face.forehead": -4,
+"face.browHeight": 10,
+"face.eyeSpace": 12,
+"face.eyeTilt": 4,
+"face.eyeSize": -10,
+"face.noseWidth": -15,
+"face.noseLength": 21,
+"face.bridge": -22,
+"face.cheekbone": -10,
+"face.cheekVolume": -12,
+"face.mouthWidth": 12,
+"face.upperLip": -2,
+"face.lowerLip": -14,
+"face.jawWidth": 30,
+"face.chinLength": 2,
+"face.chinWidth": 2,
+"appearance.beardDensity": 85,
+"appearance.beardLength": 20,
+"skin.skinLines": 20
+},
+"hair": {
+"family": "ponytail",
+"backEnd": -120,
+"lift": 6,
+"color": "#2a1c14"
+},
+"wears": [
+[
+"tourTee",
+"#2b2d33"
+],
+[
+"cargo",
+"#6f6b5e"
+],
+[
+"boots",
+null
+]
+],
+"print": false
+},
+{
+"name": "male_06",
+"face": "kai",
+"look": {
+"skin": "#8d5a3b",
+"browColor": "#17110e",
+"beardColor": "#17110e",
+"mustacheColor": "#17110e",
+"hairColor": "#17110e",
+"lipColor": "#794d32",
+"lipLowerColor": "#855538"
+},
+"set": {
+"body.0": 180,
+"body.28": -1.7,
+"body.29": 0.3,
+"body.27": 0.1,
+"bodyDetail.muscleDefinition": 45,
+"face.faceWidth": 4,
+"face.forehead": -10,
+"face.browHeight": 0,
+"face.eyeSpace": 8,
+"face.eyeTilt": 0,
+"face.eyeSize": -3,
+"face.noseWidth": 0,
+"face.noseLength": 12,
+"face.bridge": 14,
+"face.cheekbone": -4,
+"face.cheekVolume": 0,
+"face.mouthWidth": 9,
+"face.upperLip": -4,
+"face.lowerLip": -2,
+"face.jawWidth": -2,
+"face.chinLength": -10,
+"face.chinWidth": 20,
+"appearance.beardDensity": 70,
+"appearance.beardLength": 12,
+"skin.skinLines": 20
+},
+"hair": {
+"family": "bun",
+"lift": 8,
+"color": "#17110e"
+},
+"wears": [
+[
+"longTee",
+"#7a8a94"
+],
+[
+"cargo",
+"#2a2d35"
+],
+[
+"highTops",
+null
+]
+],
+"print": false
+},
+{
+"name": "male_07",
+"face": "noa",
+"look": {
+"skin": "#b07a55",
+"browColor": "#8f8b84",
+"beardColor": "#8f8b84",
+"mustacheColor": "#8f8b84",
+"hairColor": "#8f8b84"
+},
+"set": {
+"body.0": 177,
+"body.28": -1.5,
+"body.29": -0.1,
+"body.27": 0.6,
+"bodyDetail.muscleDefinition": 45,
+"face.faceWidth": 20,
+"face.forehead": -6,
+"face.browHeight": -14,
+"face.eyeSpace": 8,
+"face.eyeTilt": 14,
+"face.eyeSize": -14,
+"face.noseWidth": -2,
+"face.noseLength": -12,
+"face.bridge": -8,
+"face.cheekbone": 6,
+"face.cheekVolume": -3,
+"face.mouthWidth": 4,
+"face.upperLip": -38,
+"face.lowerLip": -21,
+"face.jawWidth": 9,
+"face.chinLength": 9,
+"face.chinWidth": 4,
+"skin.skinLines": 85
+},
+"hair": {
+"family": "crop",
+"part": 22,
+"lift": 3,
+"color": "#8f8b84"
+},
+"wears": [
+[
+"knitCrew",
+"#6b5640"
+],
+[
+"cargo",
+"#3f4148"
+],
+[
+"boots",
+null
+]
+],
+"print": false
+},
+{
+"name": "male_08",
+"face": "lena",
+"look": {
+"skin": "#f3d6c0",
+"browColor": "#4a3020",
+"beardColor": "#4a3020",
+"mustacheColor": "#4a3020",
+"hairColor": "#4a3020"
+},
+"set": {
+"body.0": 183,
+"body.28": -1.4,
+"body.29": 0,
+"body.27": -0.3,
+"bodyDetail.muscleDefinition": 45,
+"face.faceWidth": 9,
+"face.forehead": 10,
+"face.browHeight": -9,
+"face.eyeSpace": 8,
+"face.eyeTilt": 6,
+"face.eyeSize": -9,
+"face.noseWidth": -2,
+"face.noseLength": 6,
+"face.bridge": -6,
+"face.cheekbone": 12,
+"face.cheekVolume": 20,
+"face.mouthWidth": 0,
+"face.upperLip": 6,
+"face.lowerLip": 6,
+"face.jawWidth": 4,
+"face.chinLength": -6,
+"face.chinWidth": 16,
+"appearance.beardDensity": 60,
+"appearance.beardLength": 6,
+"skin.skinLines": 20
+},
+"hair": {
+"family": "bob",
+"part": 8,
+"ends": [
+-110,
+-110
+],
+"color": "#4a3020"
+},
+"wears": [
+[
+"checkShirt",
+"#8a3a2e"
+],
+[
+"longTee",
+"#e0dbcf"
+],
+[
+"cargo",
+"#44495a"
+],
+[
+"highTops",
+null
+]
+],
+"print": false
+},
+{
+"name": "male_09",
+"face": "ari",
+"look": {
+"skin": "#d39c7a",
+"browColor": "#9a958c",
+"beardColor": "#cfcbc3",
+"mustacheColor": "#cfcbc3",
+"hairColor": "#cfcbc3"
+},
+"set": {
+"body.0": 172,
+"body.28": -1.6,
+"body.29": 0.1,
+"body.27": 0.7,
+"bodyDetail.muscleDefinition": 45,
+"face.faceWidth": 15,
+"face.forehead": 3,
+"face.browHeight": 10,
+"face.eyeSpace": 6,
+"face.eyeTilt": -2,
+"face.eyeSize": -18,
+"face.noseWidth": 2,
+"face.noseLength": 6,
+"face.bridge": -15,
+"face.cheekbone": 4,
+"face.cheekVolume": -28,
+"face.mouthWidth": 12,
+"face.upperLip": -26,
+"face.lowerLip": 18,
+"face.jawWidth": 3,
+"face.chinLength": -10,
+"face.chinWidth": 12,
+"appearance.beardDensity": 30,
+"appearance.beardLength": 2,
+"skin.skinLines": 85
+},
+"hair": {
+"family": "crop",
+"lift": 2,
+"spread": -8,
+"color": "#cfcbc3"
+},
+"wears": [
+[
+"longTee",
+"#4b6472"
+],
+[
+"cargo",
+"#55503f"
+],
+[
+"highTops",
+"#8f8577"
+]
+],
+"print": false
+},
+{
+"name": "male_10",
+"face": "orion",
+"look": {
+"skin": "#b07a55",
+"browColor": "#8f8b84",
+"beardColor": "#8f8b84",
+"mustacheColor": "#8f8b84",
+"hairColor": "#8f8b84"
+},
+"set": {
+"body.0": 179,
+"body.28": -1.7,
+"body.29": 0.2,
+"body.27": 0.4,
+"bodyDetail.muscleDefinition": 45,
+"face.faceWidth": 20,
+"face.forehead": -10,
+"face.browHeight": -6,
+"face.eyeSpace": -8,
+"face.eyeTilt": 8,
+"face.eyeSize": -27,
+"face.noseWidth": -4,
+"face.noseLength": -18,
+"face.bridge": -21,
+"face.cheekbone": 12,
+"face.cheekVolume": -22,
+"face.mouthWidth": -6,
+"face.upperLip": -14,
+"face.lowerLip": 3,
+"face.jawWidth": 16,
+"face.chinLength": 8,
+"face.chinWidth": 3,
+"appearance.beardDensity": 75,
+"appearance.beardLength": 9,
+"skin.skinLines": 85
+},
+"hair": {
+"family": "crop",
+"part": -16,
+"lift": 8,
+"color": "#8f8b84"
+},
+"wears": [
+[
+"motoJacket",
+"#4c3b2e"
+],
+[
+"tourTee",
+"#c9c4b8"
+],
+[
+"cargo",
+"#2f3b4f"
+],
+[
+"boots",
+null
+]
+],
+"print": false
+},
+{
+"name": "male_11",
+"face": "mira",
+"look": {
+"skin": "#e8b996",
+"browColor": "#6b4a2b",
+"beardColor": "#6b4a2b",
+"mustacheColor": "#6b4a2b",
+"hairColor": "#6b4a2b"
+},
+"set": {
+"body.0": 181,
+"body.28": -1.5,
+"body.29": 0.2,
+"body.27": 0,
+"bodyDetail.muscleDefinition": 45,
+"face.faceWidth": -3,
+"face.forehead": 8,
+"face.browHeight": 3,
+"face.eyeSpace": -15,
+"face.eyeTilt": -20,
+"face.eyeSize": -2,
+"face.noseWidth": -16,
+"face.noseLength": -10,
+"face.bridge": -18,
+"face.cheekbone": -3,
+"face.cheekVolume": -9,
+"face.mouthWidth": 6,
+"face.upperLip": 12,
+"face.lowerLip": -15,
+"face.jawWidth": 6,
+"face.chinLength": 10,
+"face.chinWidth": 9,
+"appearance.beardDensity": 35,
+"appearance.beardLength": 4,
+"skin.skinLines": 20
+},
+"hair": {
+"family": "layers",
+"part": 4,
+"ends": [
+-150,
+-150
+],
+"backEnd": -160,
+"color": "#6b4a2b"
+},
+"wears": [
+[
+"hoodie",
+"#4f7a5a"
+],
+[
+"cargo",
+"#7a725f"
+],
+[
+"highTops",
+null
+]
+],
+"print": false
+},
+{
+"name": "male_12",
+"face": "kai",
+"look": {
+"skin": "#8d5a3b",
+"browColor": "#8f8b84",
+"beardColor": "#8f8b84",
+"mustacheColor": "#8f8b84",
+"hairColor": "#8f8b84",
+"lipColor": "#794d32",
+"lipLowerColor": "#855538"
+},
+"set": {
+"body.0": 175,
+"body.28": -1.6,
+"body.29": 0.2,
+"body.27": 0.3,
+"bodyDetail.muscleDefinition": 45,
+"face.faceWidth": 12,
+"face.forehead": 14,
+"face.browHeight": 3,
+"face.eyeSpace": 8,
+"face.eyeTilt": 16,
+"face.eyeSize": -18,
+"face.noseWidth": -16,
+"face.noseLength": 2,
+"face.bridge": 20,
+"face.cheekbone": -16,
+"face.cheekVolume": -16,
+"face.mouthWidth": 12,
+"face.upperLip": -12,
+"face.lowerLip": -15,
+"face.jawWidth": 38,
+"face.chinLength": 6,
+"face.chinWidth": 9,
+"appearance.beardDensity": 80,
+"appearance.beardLength": 14,
+"skin.skinLines": 85
+},
+"hair": {
+"family": "crop",
+"lift": 0,
+"spread": -12,
+"color": "#8f8b84"
+},
+"wears": [
+[
+"checkShirt",
+"#39536b"
+],
+[
+"longTee",
+"#22242a"
+],
+[
+"cargo",
+"#5a564b"
+],
+[
+"highTops",
+null
+]
+],
+"print": false
+},
+{
+"name": "female_police_01",
+"face": "ari",
+"look": {
+"skin": "#f3d6c0",
+"browColor": "#6b4a2b",
+"beardColor": "#6b4a2b",
+"mustacheColor": "#6b4a2b",
+"hairColor": "#6b4a2b"
+},
+"set": {
+"body.0": 170,
+"body.28": 1.1,
+"body.29": 0.6,
+"body.27": 0,
+"bodyDetail.muscleDefinition": 25,
+"face.faceWidth": 20,
+"face.forehead": 15,
+"face.browHeight": -3,
+"face.eyeSpace": -14,
+"face.eyeTilt": -12,
+"face.eyeSize": 6,
+"face.noseWidth": -4,
+"face.noseLength": -6,
+"face.bridge": -3,
+"face.cheekbone": -8,
+"face.cheekVolume": -9,
+"face.mouthWidth": 8,
+"face.upperLip": 12,
+"face.lowerLip": 21,
+"face.jawWidth": 6,
+"face.chinLength": 9,
+"face.chinWidth": -14,
+"skin.skinLines": 20
+},
+"hair": {
+"family": "bun",
+"lift": 2,
+"spread": -6,
+"color": "#6b4a2b"
+},
+"wears": [
+[
+"longTee",
+"#1b2437"
+],
+[
+"cargo",
+"#171c28"
+],
+[
+"eyeletBelt",
+null
+],
+[
+"boots",
+null
+]
+],
+"print": false
+},
+{
+"name": "male_police_01",
+"face": "orion",
+"look": {
+"skin": "#f3d6c0",
+"browColor": "#4a3020",
+"beardColor": "#4a3020",
+"mustacheColor": "#4a3020",
+"hairColor": "#4a3020"
+},
+"set": {
+"body.0": 183,
+"body.28": -1.8,
+"body.29": 0.8,
+"body.27": 0.1,
+"bodyDetail.muscleDefinition": 45,
+"face.faceWidth": 20,
+"face.forehead": -14,
+"face.browHeight": -2,
+"face.eyeSpace": -9,
+"face.eyeTilt": 20,
+"face.eyeSize": -4,
+"face.noseWidth": -22,
+"face.noseLength": 2,
+"face.bridge": 3,
+"face.cheekbone": -18,
+"face.cheekVolume": 15,
+"face.mouthWidth": 18,
+"face.upperLip": -6,
+"face.lowerLip": -16,
+"face.jawWidth": 14,
+"face.chinLength": -6,
+"face.chinWidth": 4,
+"appearance.beardDensity": 25,
+"appearance.beardLength": 2,
+"skin.skinLines": 20
+},
+"hair": {
+"family": "crop",
+"lift": 0,
+"spread": -12,
+"color": "#4a3020"
+},
+"wears": [
+[
+"longTee",
+"#1b2437"
+],
+[
+"cargo",
+"#171c28"
+],
+[
+"eyeletBelt",
+null
+],
+[
+"boots",
+null
+]
+],
+"print": false
+},
+{
+"name": "female_paramedic_01",
+"face": "noa",
+"look": {
+"skin": "#8d5a3b",
+"browColor": "#17110e",
+"beardColor": "#17110e",
+"mustacheColor": "#17110e",
+"hairColor": "#17110e",
+"lipColor": "#794d32",
+"lipLowerColor": "#855538"
+},
+"set": {
+"body.0": 167,
+"body.28": 1.2,
+"body.29": 0.4,
+"body.27": 0,
+"bodyDetail.muscleDefinition": 25,
+"face.faceWidth": 14,
+"face.forehead": 3,
+"face.browHeight": 2,
+"face.eyeSpace": 12,
+"face.eyeTilt": -8,
+"face.eyeSize": -9,
+"face.noseWidth": 18,
+"face.noseLength": -6,
+"face.bridge": 12,
+"face.cheekbone": 18,
+"face.cheekVolume": 14,
+"face.mouthWidth": 0,
+"face.upperLip": 2,
+"face.lowerLip": 8,
+"face.jawWidth": 20,
+"face.chinLength": 15,
+"face.chinWidth": -15,
+"skin.skinLines": 20
+},
+"hair": {
+"family": "ponytail",
+"tuck": "both",
+"color": "#17110e",
+"curl": {
+"preset": "beach"
+}
+},
+"wears": [
+[
+"longTee",
+"#24506b"
+],
+[
+"cargo",
+"#1d2a3c"
+],
+[
+"boots",
+null
+]
+],
+"print": false
+},
+{
+"name": "male_paramedic_01",
+"face": "kai",
+"look": {
+"skin": "#6b4128",
+"browColor": "#17110e",
+"beardColor": "#17110e",
+"mustacheColor": "#17110e",
+"hairColor": "#17110e",
+"lipColor": "#5c3722",
+"lipLowerColor": "#653d26"
+},
+"set": {
+"body.0": 181,
+"body.28": -1.7,
+"body.29": 0.6,
+"body.27": 0.1,
+"bodyDetail.muscleDefinition": 45,
+"face.faceWidth": 18,
+"face.forehead": 15,
+"face.browHeight": 3,
+"face.eyeSpace": 4,
+"face.eyeTilt": -9,
+"face.eyeSize": 4,
+"face.noseWidth": 20,
+"face.noseLength": 2,
+"face.bridge": -9,
+"face.cheekbone": -21,
+"face.cheekVolume": -2,
+"face.mouthWidth": 2,
+"face.upperLip": 40,
+"face.lowerLip": 9,
+"face.jawWidth": 34,
+"face.chinLength": 6,
+"face.chinWidth": 9,
+"appearance.beardDensity": 70,
+"appearance.beardLength": 8,
+"skin.skinLines": 20
+},
+"hair": {
+"family": "crop",
+"lift": 2,
+"color": "#17110e"
+},
+"wears": [
+[
+"longTee",
+"#24506b"
+],
+[
+"cargo",
+"#1d2a3c"
+],
+[
+"boots",
+null
+]
+],
+"print": false
+}
+]
