@@ -168,7 +168,7 @@ export function strips(edges, solid, footOf) {
   return g;
 }
 
-//: A glb's nodes, a mesh at a time: { surface, skin, key, positions }.
+//: A glb's nodes, a mesh at a time: { surface, skin, key, clear (see-through), P, I }.
 export function* meshesOf(file, wanted) {
   const fd = openSync(file), head = Buffer.alloc(20); readSync(fd, head, 0, 20, 0); const jl = head.readUInt32LE(12), jb = Buffer.alloc(jl); readSync(fd, jb, 0, jl, 20);
   const j = JSON.parse(jb), base = 28 + jl, size = { 5123: 2, 5125: 4, 5121: 1 };
@@ -178,7 +178,7 @@ export function* meshesOf(file, wanted) {
     if (node.matrix || node.translation || node.rotation || node.scale) throw new Error(`${surface} is moved by its node`);
     for (const p of j.meshes[node.mesh].primitives) {
       const [, pb] = slice(p.attributes.POSITION), P = new Float32Array(pb.buffer, pb.byteOffset, pb.length / 4), [ia, ib] = slice(p.indices), I = ia.componentType === 5125 ? new Uint32Array(ib.buffer, ib.byteOffset, ia.count) : ia.componentType === 5123 ? new Uint16Array(ib.buffer, ib.byteOffset, ia.count) : new Uint8Array(ib);
-      yield { surface, skin: j.materials[p.material]?.name.match(/__kb([0-9a-f]{8})x/)?.[1] || null, key: String(node.extras?.material_key || ""), P, I };
+      yield { surface, skin: j.materials[p.material]?.name.match(/__kb([0-9a-f]{8})x/)?.[1] || null, key: String(node.extras?.material_key || ""), clear: j.materials[p.material]?.alphaMode === "BLEND", P, I };
     }
   }
   closeSync(fd);
