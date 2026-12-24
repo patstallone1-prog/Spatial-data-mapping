@@ -11,14 +11,27 @@
 // (module 08) as they would have: solid to the walker, clear of trees and lawns.
 //
 // A hero's model carries its shape and its own colours and no picture. Each finish is laid with the
-// page's own photographs (NEAR_SURFACE), so its brick is the brick of the street it stands in, and
-// the Unreal export carries it as it does every wall. Glass is a plain pane: no picture of a room.
+// page's own photographs (NEAR_SURFACE) and scanned walls and roofs (WALL_RELIEF), so its brick is
+// the brick of the street it stands in, and the Unreal export carries it as it does every wall. Its
+// glass is the page's glass (realGlass), and what is seen through it is there: a recess, and a drape
+// or a shade in some (tools/spawn-kit/panes.mjs). A pane that lies on a wall, and every pane far
+// off, is a dark sheet (``pane``).
+const heroRelief = (pattern, shade, normal, ao = 0.4) => ({ pattern, photo: true, shade, normal, ao, mortar: 0, grain: 0, up: 0, breakup: 0.6 });
 const HERO_FINISHES = Object.freeze({
-  brick: { near: "brick", rough: 0.9 }, clay: { near: "stucco", rough: 0.85 }, stone: { near: "concrete", rough: 0.85 },
-  concrete: { near: "concrete", rough: 0.92 }, stucco: { near: "stucco", rough: 0.92 }, wood: { near: "wood", rough: 0.78 },
-  metal: { near: "metal", rough: 0.5, metal: 0.45 }, leaf: { near: "lawn", rough: 0.95 }, lawn: { near: "lawn", rough: 1 },
+  brick: { near: "brick", rough: 0.9, relief: heroRelief("ph-brick-red", 0.8, 1, 0.5) }, clay: { near: "stucco", rough: 0.85 },
+  rooftile: { near: "stucco", rough: 0.85, relief: heroRelief("ph-roof-clay", 0.75, 1, 0.6) },
+  shingle: { near: "stucco", rough: 0.88, relief: heroRelief("ph-roof-slate", 0.75, 1, 0.5) },
+  roofing: { near: "roof-gravel", rough: 0.97 }, gravel: { near: "trail", rough: 1 },
+  ashlar: { near: "concrete", rough: 0.82, relief: heroRelief("ph-stone-ashlar", 0.3, 0.55, 0.35) },
+  marble: { near: "stucco", rough: 0.5 }, rubble: { near: "stone", rough: 0.92 },
+  stone: { near: "concrete", rough: 0.85, relief: heroRelief("ph-concrete-cast", 0.45, 0.8, 0.3) },
+  concrete: { near: "concrete", rough: 0.92, relief: heroRelief("ph-concrete-cast", 0.7, 1, 0.4) },
+  stucco: { near: "stucco", rough: 0.92, relief: heroRelief("ph-stucco-float", 0.6, 1, 0.3) },
+  wood: { near: "wood", rough: 0.78 }, paint: { near: "painted-wood", rough: 0.6 },
+  metal: { near: "metal", rough: 0.45, metal: 0.45 }, leaf: { rough: 0.8 }, lawn: { near: "lawn", rough: 1 },
   soil: { near: "soil", rough: 1 }, plain: { rough: 0.6 }, dark: { rough: 1 }, water: { rough: 0.06 },
-  glass: { rough: 0.08, metal: 0.1 }, lamp: { rough: 0.35, glow: 0xffe2b0 },
+  glass: { glass: true, rough: 0.05 }, pane: { rough: 0.06, metal: 0.1 }, stained: { rough: 0.18 },
+  room: { rough: 1 }, cloth: { rough: 0.95 }, lamp: { rough: 0.35, glow: 0xffe2b0 },
 });
 //: The model near is drawn (and first fetched) within ``near_m`` of its outline, its plain one
 //: beyond; ``slack_m`` keeps a walker on the line from swapping them back and forth.
@@ -31,11 +44,25 @@ function heroMaterial(finish) {
     const f = HERO_FINISHES[finish] || HERO_FINISHES.plain;
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: f.rough, metalness: f.metal || 0, side: THREE.DoubleSide });
     if (f.near) material.userData.nearSurface = f.near;
+    if (f.relief) material.userData.wallRelief = f.relief;
+    if (f.glass) realGlass(material);
     if (f.glow) { material.emissive.setHex(f.glow); material.emissiveIntensity = 0.35; }
     material.name = `hero:${finish}`;
     heroMaterials.set(finish, material);
   }
   return heroMaterials.get(finish);
+}
+//: A hero's lawns grow the page's own grass (module 18 grassSampleAt; the Unreal export's sods, by the
+//: surface ``yard``): the ground of each, in the world, once its near model stands.
+const heroLawns = [];
+function heroLawnAt(x, z) {
+  for (const lawn of heroLawns) if (lawn.group.visible && x >= lawn.box.min.x && x <= lawn.box.max.x && z >= lawn.box.min.z && z <= lawn.box.max.z) { const y = lawn.at(x, z); if (y !== null) return y; }
+  return null;
+}
+function growHeroLawn(mesh, group) {
+  if (typeof grassLibrary === "undefined" || !grassLibrary?.triangleGroundSampler) return;
+  const geometry = mesh.geometry.clone().applyMatrix4(mesh.matrix); geometry.computeBoundingBox();
+  heroLawns.push({ group, box: geometry.boundingBox, at: grassLibrary.triangleGroundSampler([{ geometry }]) });
 }
 //: How high a hero's floor stands: the page's own ground before its front, or the street's level
 //: where its front is lower than its street (the Maritime Museum's is on the beach).
@@ -71,8 +98,10 @@ function heroGroup(hero, model) {
       const finish = String(node.material?.name || "").replace(/^hero:/, ""), draped = hero.drape;
       const mesh = new THREE.Mesh(draped ? heroDraped(node, frame) : node.geometry, heroMaterial(HERO_FINISHES[finish] ? finish : "plain"));
       if (!draped) { mesh.matrixAutoUpdate = false; mesh.matrix.multiplyMatrices(frame, node.matrixWorld); mesh.matrixWorldNeedsUpdate = true; }
-      mesh.castShadow = finish !== "glass"; mesh.receiveShadow = true;
-      mesh.userData = { surface: `hero:${finish}`, hero: hero.id, liftedOntoGround: true, noSolid: true, basis: "modelled" };
+      mesh.castShadow = !["glass", "room", "cloth"].includes(finish); mesh.receiveShadow = true;
+      const lawn = finish === "lawn" && !model.endsWith("-far");
+      if (lawn && !draped) growHeroLawn(mesh, group);
+      mesh.userData = { surface: lawn ? "yard" : `hero:${finish}`, hero: hero.id, liftedOntoGround: true, noSolid: true, basis: "modelled" };
       group.add(mesh);
     });
     group.name = `hero:${model}`;
@@ -84,7 +113,7 @@ function heroGap(entry, x, z) {
 }
 async function standHeroNear(entry) {
   entry.near ??= heroGroup(entry.hero, entry.hero.id).then((group) => {
-    if (group) { group.visible = false; groups.mapped3d.add(group); entry.nearGroup = group; heroStats.near += 1; } else heroStats.missing += 1;
+    if (group) { group.visible = false; groups.mapped3d.add(group); entry.nearGroup = group; heroStats.near += 1; if (typeof grassStrands !== "undefined") grassStrands?.invalidate?.(); } else heroStats.missing += 1;
     return group;
   });
   return entry.near;

@@ -1062,6 +1062,9 @@ const groundReady = (async () => {
         }
     }
     grassSampleAt=(x,z)=>{
+        // (A landmark's own lawn, module 25d.)
+        const heroY=typeof heroLawnAt==="function"?heroLawnAt(x,z):null;
+        if(heroY!==null)return {y:heroY+.002,park:false,cover:grassLibrary.SWARD.lawn.cover,len:grassLibrary.SWARD.lawn.len};
         if(excludeGrassAt(x,z)||insideCarriageway(x,z,.15)||parkPavementAt(x,z)||buildingAt(x,z)||mappedWaterAt(x,z))return null;
         // Nor on a mapped path drawn over the lawn (the streets layer draws it, not the park's mask).
         if(typeof pathTreadAt==="function"&&pathTreadAt(x,z,.04))return null;

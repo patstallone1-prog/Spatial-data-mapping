@@ -285,7 +285,7 @@
       "garage_door": "building.door",
       "detailed_door": "building.door",
       "canonical_window": "building.window",
-      "glass:window": "building.window", "hero:glass": "building.window",
+      "glass:window": "building.window", "hero:glass": "building.window", "hero:pane": "building.window",
       "canonical_balcony": "interior.floor",
       "custom_floor_region": "interior.floor",
       "garage_ramp": "ground.sidewalk",

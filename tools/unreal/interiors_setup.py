@@ -27,7 +27,7 @@ except ImportError:          # the planning functions also run (and are tested) 
 
 FOLDER = "/Game/KerbsideRuntime/Interiors"
 #: Window glass surfaces (catalogue building.window, without frames and reveals).
-GLASS = {"window", "house_window", "glass:window", "canonical_window", "storefront"}
+GLASS = {"window", "hero:glass", "house_window", "glass:window", "canonical_window", "storefront"}
 #: The clear glass: what is behind it seen plainly head on, the sky and the street across in it
 #: as the view slants (a pane reflects a twentieth face on and nearly all edge on). It was a
 #: fifth of a flat blue-white film, which the sun turned into a white card.

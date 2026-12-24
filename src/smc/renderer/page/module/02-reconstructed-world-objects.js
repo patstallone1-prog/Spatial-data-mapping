@@ -2421,6 +2421,9 @@ const WALL_RELIEF_SHADER = (() => {
     "ph-siding-planks": { tile_m: [1.0, 1.0], depth_m: 0.008, mean: [0.377, 0.377, 0.377], mean_height: 0.632, shade: 0.55, ao: 0.4, source: "polyhaven:blue_painted_planks" },
     "ph-concrete-panel": { tile_m: [2.0, 2.0], depth_m: 0.008, mean: [0.448, 0.448, 0.448], mean_height: 0.786, shade: 0.8, ao: 0.4, source: "polyhaven:concrete_wall_004" },
     "ph-concrete-cast": { tile_m: [2.16, 2.16], depth_m: 0.005, mean: [0.511, 0.511, 0.511], mean_height: 0.628, shade: 0.8, ao: 0.4, source: "polyhaven:concrete_wall_007" },
+    // The landmarks' roofs (module 25d).
+    "ph-roof-clay": { tile_m: [2.5, 2.5], depth_m: 0.04, mean: [0.566, 0.31, 0.166], mean_height: 0.663, shade: 0.8, ao: 0.6, source: "polyhaven:clay_roof_tiles_02" },
+    "ph-roof-slate": { tile_m: [3.0, 3.0], depth_m: 0.012, mean: [0.526, 0.526, 0.526], mean_height: 0.512, shade: 0.8, ao: 0.5, source: "polyhaven:roof_slates_02" },
   };
   const BY_CLASS = {
     brick: [["ph-brick-red", "ph-brick-orange", "brick-common"], { shade: 1, normal: 1, ao: 0.55, mortar: 0.8 }],
