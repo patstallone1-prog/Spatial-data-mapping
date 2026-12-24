@@ -11,7 +11,7 @@ So NVIDIA may compare models on the hand-checked roofs, TRIAL_CALLS in all at RA
 disk that outlives the process. It never reads districts for the game unless the owner's file LONG_RUN_OK is there.
 
 What came of it, 24 December 2026:
-- NVIDIA: not available for pictures. Text was answered in a second, but every call with a picture (six models, 23:06
+- NVIDIA: not available for pictures. Text was answered in a second, but every call with a picture (seven models, 23:06
   to 01:30) ended in http 503 or a timeout, and one model in http 404. 31 of the 600 calls were used.
 - Qwen4-35B-A3B on Kaggle, 40 random roofs: exact shape 25 of 40 without thinking and 28 with a little, against 34 for
   the measurement. Share of found things that are real, measured / kept by the model (little thinking): railings 26 / 36 %,
