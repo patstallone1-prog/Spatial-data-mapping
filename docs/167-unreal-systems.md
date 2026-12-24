@@ -47,7 +47,18 @@ node tools/unreal/build_crowd_outfits.mjs build/unreal-crowd/src/<build>/ build/
   a summons, a hearing of 20 beats, a verdict.
 - `tests/test_unreal_play.py`, and `Kerbside.World.TakenCar` and `Kerbside.World.Acts` in Unreal.
 
+## Cars: wheels and lettering
+
+`tools/unreal/car_wheels.mjs` cuts each car's wheels out of its model with the page's own finder
+(`wheelRig`) as the models are unpacked: an axle at the back, one wheel each side at the front, with
+the hub each turns about. The game rolls them as far as the car really goes and steers the front
+pair by the turn it is taking (`AKerbsideLiveCity::WheelTurn`, `SteerFor`), within 60 m; your own car
+by its steering. Within 26 m a car has its number plates (the sidecar's own number for it, on the
+spots the page finds), a cab its roof sign, and a bus its route and where it is going.
+
 ## Not in Unreal yet
 
-Drivers seen in cars, wheels that turn, bus destination signs, taxi roof signs, number plates, dogs,
-and being led to an address step by step (the map shows where it is).
+- Drivers seen in cars: a car's glass is solid and dark here, as Nanite cannot draw it otherwise.
+- Bicycles being ridden: nobody in the crowd has a riding pose, so those are left out, not drawn empty.
+- Dogs and birds.
+- Being led to an address step by step (the map shows where it is).

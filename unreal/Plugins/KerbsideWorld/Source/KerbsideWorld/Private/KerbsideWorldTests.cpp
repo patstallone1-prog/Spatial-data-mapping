@@ -535,6 +535,29 @@ bool FKerbsidePhoneMap::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideWheels, "Kerbside.World.CarWheels",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideWheels::RunTest(const FString& Parameters)
+{
+    FKerbsideWheel Front;
+    Front.Hub = FVector(80.0, -140.0, 35.0); Front.Radius = 35.f; Front.bFront = true;
+    FKerbsideWheel Rear = Front;
+    Rear.Hub.Y = 130.0; Rear.bFront = false;
+    const FTransform Turned = AKerbsideLiveCity::WheelTurn(Front, .3f, .2f);
+    TestTrue(TEXT("A wheel turns about its hub"), Turned.TransformPosition(Front.Hub).Equals(Front.Hub, .001));
+    // (The model's front is -Y: rolling on, the top of a wheel goes that way.)
+    const FVector Top = AKerbsideLiveCity::WheelTurn(Rear, .3f, .5f).TransformPosition(Rear.Hub + FVector(0.0, 0.0, 35.0));
+    TestTrue(TEXT("Its top goes forward"), Top.Y < Rear.Hub.Y - 5.0);
+    TestEqual(TEXT("and a back wheel is not steered"), Top.X, Rear.Hub.X, .001);
+    const float Base = AKerbsideLiveCity::WheelbaseOf({ Front, Rear, FKerbsideWheel() });
+    TestEqual(TEXT("Its axles are as far apart as their hubs"), Base, 270.f, .001f);
+    TestEqual(TEXT("Straight on, its wheels are straight"), AKerbsideLiveCity::SteerFor(0.f, 30.f, Base), 0.f);
+    TestTrue(TEXT("Turning right they point right"), AKerbsideLiveCity::SteerFor(2.f, 60.f, Base) > 0.f);
+    TestTrue(TEXT("and backing round the same way, left"), AKerbsideLiveCity::SteerFor(2.f, -60.f, Base) < 0.f);
+    TestTrue(TEXT("but never further than they go"), AKerbsideLiveCity::SteerFor(90.f, 10.f, Base) < .63f);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideActs, "Kerbside.World.Acts",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FKerbsideActs::RunTest(const FString& Parameters)

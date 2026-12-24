@@ -80,26 +80,29 @@ AKerbsideCar::AKerbsideCar()
     Camera->SetRelativeRotation(FRotator(-6.f, 0.f, 0.f));
 }
 
-void AKerbsideCar::Wear(const TArray<TObjectPtr<UStaticMesh>>& Meshes, float Turn, const FBox& Box, const FLinearColor& Paint)
+void AKerbsideCar::Wear(const AKerbsideLiveCity::FTaken& Of, UMaterialInterface* LetterMaterial)
 {
-    const FVector Size = Box.GetSize();
+    const FVector Size = Of.Box.GetSize();
     HalfLong = FMath::Max(80.f, static_cast<float>(FMath::Max(Size.X, Size.Y)) * .5f);
     HalfWide = FMath::Max(40.f, static_cast<float>(FMath::Min(Size.X, Size.Y)) * .5f);
     const float High = FMath::Max(100.f, static_cast<float>(Size.Z));
     // (Off the road by a kerb and a slope's worth: the street is stood on, not run into.)
     const float Under = 42.f, Half = FMath::Max(25.f, (High - Under) * .5f);
     Body->SetBoxExtent(FVector(HalfLong, HalfWide, Half));
-    for (UStaticMesh* Mesh : Meshes)
+    Stands = FTransform(FRotator(0.f, Of.Turn, 0.f), FVector(0.f, 0.f, -(Under + Half)));
+    Wheels = Of.Wheels;
+    for (UStaticMesh* Mesh : Of.Meshes)
     {
         UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this);
         Part->SetupAttachment(Body);
         Part->SetStaticMesh(Mesh);
-        Part->SetRelativeLocationAndRotation(FVector(0.f, 0.f, -(Under + Half)), FRotator(0.f, Turn, 0.f));
+        Part->SetRelativeTransform(Stands);
         Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Part->SetCustomPrimitiveDataVector3(0, FVector(Paint.R, Paint.G, Paint.B));
+        Part->SetCustomPrimitiveDataVector3(0, FVector(Of.Paint.R, Of.Paint.G, Of.Paint.B));
         Part->RegisterComponent();
         Parts.Add(Part);
     }
+    AKerbsideLiveCity::Letter(this, Body, Stands, Of, LetterMaterial, Letters);
 }
 
 float AKerbsideCar::NextSpeed(float Speed, float Throttle, float Brake, bool bHandbrake, float Dt)
@@ -175,6 +178,11 @@ void AKerbsideCar::Tick(float DeltaSeconds)
         // (Begun against something -- a car parked nose to tail with it: let go of it, not held for good.)
         SetActorLocationAndRotation(FVector(At, Z + Deep), FRotator(Pitch, Yaw, Roll), false);
     // What the city is told of its speed, and its brake lamps.
+    // Its wheels roll as far as it went, and its front ones are where the steering has them.
+    Rolled += static_cast<float>(FVector::DotProduct(GetActorLocation() - Before, GetActorForwardVector()));
+    const float Over = AKerbsideLiveCity::SteerFor(FMath::RadiansToDegrees(TurnRate(FMath::Max(300.f, FMath::Abs(Speed)), Steering, HalfLong * 1.2f)), FMath::Max(300.f, FMath::Abs(Speed)), HalfLong * 1.2f);
+    for (int32 I = 0; I < Wheels.Num() && I < Parts.Num(); ++I)
+        if (Wheels[I].Radius > 0.f && Parts[I]) Parts[I]->SetRelativeTransform(AKerbsideLiveCity::WheelTurn(Wheels[I], FMath::Fmod(Rolled / Wheels[I].Radius, UE_TWO_PI), Over) * Stands);
     Body->ComponentVelocity = Dt > 0.f ? (GetActorLocation() - Before) / Dt : FVector::ZeroVector;
     for (UStaticMeshComponent* Part : Parts) if (Part) Part->SetCustomPrimitiveDataFloat(4, Brake > 0.f || bHand ? 1.f : 0.f);
 }
@@ -592,7 +600,7 @@ bool AKerbsidePlay::Use(float WithinCm)
     AKerbsideCar* Car = GetWorld()->SpawnActor<AKerbsideCar>(AKerbsideCar::StaticClass(), FTransform(FRotator(0.f, Found.Yaw, 0.f), Found.At + FVector(0.0, 0.0, 100.0)), Params);
     if (!Car) return false;
     Car->Id = Found.Id;
-    Car->Wear(Found.Meshes, Found.Turn, Found.Box, Found.Paint);
+    Car->Wear(Found, City->PlayMaterial.LoadSynchronous());
     City->Take(Found.Id);
     Driving = Car; Walker = Who;
     Who->Away(true);

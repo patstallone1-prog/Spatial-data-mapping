@@ -276,3 +276,16 @@ def test_black_rubber_in_a_cars_metal_part_is_not_drawn_as_metal(monkeypatch, tm
     assert box["body"] + box["tyre-black"] + box["trim"] == parts(truck)["body"]
     setup = load(monkeypatch, types.SimpleNamespace())
     assert setup.part_kind("tyre-black") == "tyre" and setup.part_kind("trim-black") == "trim"
+
+
+def test_a_cars_wheels_and_plates_are_in_its_settings(monkeypatch, tmp_path):
+    setup = load(monkeypatch)
+    monkeypatch.setattr(setup, "UNPACKED", tmp_path)
+    (tmp_path / "civic-full.json").write_text(json.dumps(
+        {"plates": [[0, 0.4, -2.2, 1]], "wheels": {"wheel_front_left": [-0.8, 0.35, -1.35, 0.35], "wheel_rear": [0, 0.35, 1.3, 0.35]}}))
+    text = setup.extras_text(setup.extras_of(Path("docs/civic-full.glb")))
+    # (The page's right, up, back in metres: the imported model's X, Z, Y in centimetres.)
+    assert '(Part="wheel_front_left",Hub=(X=-80.00,Y=-135.00,Z=35.00),Radius=35.00,bFront=True)' in text
+    assert '(Part="wheel_rear",Hub=(X=0.00,Y=130.00,Z=35.00),Radius=35.00,bFront=False)' in text
+    assert text.endswith("Plates=((X=0.00,Y=-220.00,Z=40.00))")
+    assert setup.extras_text(setup.extras_of(Path("docs/none.glb"))) == ""

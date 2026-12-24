@@ -108,6 +108,45 @@ def _quote(text: str) -> str:
     return '"' + str(text).replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+def _place(x: float, y: float, z: float) -> str:
+    """A place on a car (the page's metres: right, up, back) as the imported model has it (cm)."""
+    return f"(X={x * 100:.2f},Y={z * 100:.2f},Z={y * 100:.2f})"
+
+
+def extras_text(model: dict) -> str:
+    """A car's wheels and number plates (car_wheels.mjs) as its settings' last members."""
+    out = ""
+    if model.get("wheels"):
+        out += ",Wheels=(" + ",".join(
+            f"(Part={_quote(name)},Hub={_place(x, y, z)},Radius={r * 100:.2f},bFront={'True' if 'front' in name else 'False'})"
+            for name, (x, y, z, r) in sorted(model["wheels"].items())) + ")"
+    if model.get("plates"):
+        out += ",Plates=(" + ",".join(_place(x, y, z) for x, y, z, _ in model["plates"]) + ")"
+    return out
+
+
+def extras_of(source: Path) -> dict:
+    """What unpack_models.mjs noted beside a car: its wheels' hubs and where its plates go."""
+    note = UNPACKED / (Path(source).stem + ".json")
+    try:
+        found = json.loads(note.read_text())
+    except (OSError, ValueError):
+        return {}
+    return {"wheels": found.get("wheels") or {}, "plates": found.get("plates") or []}
+
+
+def parts_named(glb: Path) -> set[str]:
+    """The names of a .glb's meshes and nodes, as an asset may be called (its header alone read)."""
+    with Path(glb).open("rb") as f:
+        head = f.read(20)
+        found = json.loads(f.read(int.from_bytes(head[12:16], "little")))
+    return {_plain(e.get("name", "")) for e in [*found.get("meshes", []), *found.get("nodes", [])]} | {_plain(Path(glb).stem)}
+
+
+def _plain(name: str) -> str:
+    return "".join(c if c.isalnum() else "_" for c in name.lower())
+
+
 def config_block(models: list[dict], kinds: dict[str, str], *, url: str = DEFAULT_URL, repo: str | None = None,
                  import_yaw: float = 0.0, people: list[str] | None = None) -> str:
     """The plugin's settings: each model's meshes (asset paths), kinds, turn and paint slot."""
@@ -120,7 +159,7 @@ def config_block(models: list[dict], kinds: dict[str, str], *, url: str = DEFAUL
         meshes = ",".join(_quote(p) for p in m["meshes"])
         names = ",".join(_quote(k) for k in m["kinds"])
         lines.append(f"+Models=(Model={_quote(m['model'])},Meshes=({meshes}),Kinds=({names}),"
-                     f"YawOffset={float(m['yaw_offset']):.6f},PaintSlot={_quote(m['paint_slot'] or 'None')})")
+                     f"YawOffset={float(m['yaw_offset']):.6f},PaintSlot={_quote(m['paint_slot'] or 'None')}{extras_text(m)})")
     # The people's bodies: the app's own crowd (people_setup.py), where imported; else the roster.
     lines.append("!PeopleMeshes=ClearArray")
     for mesh in people or []:
@@ -363,8 +402,11 @@ def import_model(entry: dict, parts: dict, paint) -> list[str]:
     task.replace_existing = True
     task.save = True
     _tools().import_asset_tasks([task])
-    meshes = []
+    meshes, named = [], parts_named(unpacked(Path(entry["source"])))
     for path in sorted(unreal.EditorAssetLibrary.list_assets(entry["folder"], recursive=True)):
+        # (A part an earlier import had and this file has not: a tyre now in the wheels.)
+        if _plain(str(path).rsplit("/", 1)[-1].split(".")[0]) not in named:
+            continue
         asset = unreal.EditorAssetLibrary.load_asset(path)
         if not isinstance(asset, unreal.StaticMesh):
             continue
@@ -394,7 +436,7 @@ def import_models(manifest: dict | None = None) -> dict:
     parts = {kind: ensure_lamp() if kind == "lamp" else ensure_part(kind, vertex) for kind in PARTS}
     models = []
     for entry in plan:
-        models.append({**entry, "meshes": import_model(entry, parts, paint)})
+        models.append({**entry, **extras_of(entry["source"]), "meshes": import_model(entry, parts, paint)})
         unreal.log(f"Kerbside live city: {entry['model']} ({len(models[-1]['meshes'])} parts)")
     return {"models": models, "kinds": kind_models(manifest)}
 

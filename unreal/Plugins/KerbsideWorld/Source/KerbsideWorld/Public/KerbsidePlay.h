@@ -4,9 +4,9 @@
 #include "Engine/StreamableManager.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/Pawn.h"
+#include "KerbsideLiveCity.h"
 #include "KerbsidePlay.generated.h"
 
-class AKerbsideLiveCity;
 class AKerbsideWalker;
 class AHUD;
 class FJsonObject;
@@ -35,7 +35,7 @@ public:
     FString Id;
     float Speed = 0.f, Steering = 0.f;
 
-    void Wear(const TArray<TObjectPtr<UStaticMesh>>& Meshes, float Turn, const FBox& Box, const FLinearColor& Paint);
+    void Wear(const AKerbsideLiveCity::FTaken& Of, UMaterialInterface* LetterMaterial);
     virtual void Tick(float DeltaSeconds) override;
 
     /** What a pedal, a brake or neither does to the speed in ``Dt`` (cm/s). Pure. */
@@ -46,6 +46,11 @@ public:
     static constexpr float TopCm = 3100.f, ReverseCm = 700.f;
 private:
     UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Parts;
+    UPROPERTY() TArray<TObjectPtr<USceneComponent>> Letters;
+    UPROPERTY() TArray<FKerbsideWheel> Wheels;
+    /** Where the model's frame is in the car's, and how far it has gone (cm). */
+    FTransform Stands;
+    float Rolled = 0.f;
     float HalfLong = 220.f, HalfWide = 90.f, Pitch = 0.f, Roll = 0.f;
     bool bStood = false;
 };

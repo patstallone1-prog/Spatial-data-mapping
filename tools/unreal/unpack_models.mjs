@@ -8,11 +8,15 @@
 //
 //   node tools/unreal/unpack_models.mjs <out dir> <model.glb> [<model.glb> ...]
 //
+// A car's wheels are parts of their own too, to turn (car_wheels.mjs), and beside each car is a
+// <its name>.json: {plates: [[x, y, z, 1 at the front], ...], wheels: {part: [hub x, y, z, radius]}},
+// where its number plates go and what its wheels turn about, metres.
+//
 // Each is written to <out dir>/<its file name>, skipped when that is newer than its source and
-// than this script.
+// than these scripts.
 // Prints one JSON line: {written, kept}.
 
-import { mkdirSync, statSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NodeIO } from "@gltf-transform/core";
@@ -20,6 +24,7 @@ import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import { dequantize } from "@gltf-transform/functions";
 import { MeshoptDecoder } from "meshoptimizer";
 import { loadImage, createCanvas } from "@napi-rs/canvas";
+import { readCar, wheelsOut } from "./car_wheels.mjs";
 
 const [out, ...files] = process.argv.slice(2);
 if (!out || !files.length) {
@@ -30,7 +35,10 @@ mkdirSync(out, { recursive: true });
 await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder });
 const done = { written: 0, kept: 0 };
-const mine = statSync(fileURLToPath(import.meta.url)).mtimeMs;
+const here = fileURLToPath(import.meta.url);
+const mine = Math.max(statSync(here).mtimeMs, statSync(resolve(here, "../car_wheels.mjs")).mtimeMs);
+//: Which model each file is, and its size (live_models.json).
+const known = new Map(Object.entries(JSON.parse(readFileSync(resolve(here, "../live_models.json"), "utf8")).models).map(([id, m]) => [basename(m.file), { id, dims: m.dims }]));
 
 //: A triangle of `metal` darker than this is not metal.
 const BLACK = 0.2;
@@ -98,8 +106,14 @@ for (const file of files) {
   try { if (statSync(target).mtimeMs >= Math.max(mine, statSync(file).mtimeMs)) { done.kept += 1; continue; } } catch { /* not yet */ }
   const doc = await io.read(file);
   await doc.transform(dequantize());
+  const model = known.get(basename(file)), car = model && model.id !== "bike" ? readCar(doc, model.id, model.dims) : null;
   blackOutOfMetal(doc);
   unpaintedOut(doc);
+  if (car) {
+    const wheels = wheelsOut(doc, car);
+    (done.wheels ||= {})[model.id] = wheels.triangles;
+    writeFileSync(target.replace(/\.glb$/, ".json"), JSON.stringify({ plates: car.plates, wheels: wheels.at }));
+  }
   for (const texture of doc.getRoot().listTextures()) {
     if (texture.getMimeType() !== "image/webp") continue;
     const image = await loadImage(Buffer.from(texture.getImage()));

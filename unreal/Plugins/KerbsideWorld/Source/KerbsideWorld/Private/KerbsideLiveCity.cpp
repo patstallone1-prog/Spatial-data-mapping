@@ -10,6 +10,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/TextRenderComponent.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Engine/HitResult.h"
@@ -51,6 +52,8 @@ namespace
     constexpr float SignalReachCm = 3000.f;
     //: A car's paint and lights as custom primitive data: 0-2 paint, 3 head, 4 brake.
     constexpr int32 PaintData = 0, HeadData = 3, BrakeData = 4;
+    //: A car's wheels are turned this near (cm), and what is written on it is there to read.
+    constexpr float WheelsCm = 6000.f, LettersCm = 2600.f, MostSteer = .62f;
 
     float LerpYaw(float A, float B, float T)
     {
@@ -157,7 +160,7 @@ bool AKerbsideLiveCity::NearestVehicle(const FVector& From, float WithinCm, FTak
         const FBox* Box = BoxOf.Find(A.Model);
         // A parked car, or a bus stood at its stop or a taxi at the lights; nobody else's car is got
         // into in the traffic.
-        const bool bTaxi = !A.bParked && A.Model == TEXT("taxi"), bBus = bTaxi || A.Kind == TEXT("bus");
+        const bool bTaxi = !A.bParked && A.Kind == TEXT("taxi"), bBus = bTaxi || A.Kind == TEXT("bus");
         if (!A.bDrawn || !Box || !Box->IsValid || (!bBus && !A.bParked) || (bBus && A.Drawn.bMoving && A.Drawn.Speed > 40.f) || A.Kind == TEXT("bike") || A.Kind == TEXT("bicycle")) continue;
         const float* Offset = YawOf.Find(A.Model);
         const FQuat Turn = FRotator(0.f, A.Drawn.Yaw + (Offset ? *Offset : 90.f) + ImportYaw, 0.f).Quaternion();
@@ -165,8 +168,8 @@ bool AKerbsideLiveCity::NearestVehicle(const FVector& From, float WithinCm, FTak
         const double D = FMath::Sqrt(FBox2D(FVector2D(Box->Min), FVector2D(Box->Max)).ComputeSquaredDistanceToPoint(FVector2D(Local)));
         if (D >= Near || FMath::Abs(From.Z - 88.0 - A.Drawn.At.Z) > 200.0) continue;
         Near = D; Best = &P.Key;
-        Out.Id = P.Key; Out.bBus = bBus; Out.bTaxi = bTaxi; Out.At = A.Drawn.At; Out.Yaw = A.Drawn.Yaw; Out.Turn = (Offset ? *Offset : 90.f) + ImportYaw;
-        Out.Box = *Box; Out.Paint = A.Paint; Out.Meshes = MeshesOf.FindRef(A.Model);
+        FillTaken(P.Key, A, Out);
+        Out.bBus = bBus; Out.bTaxi = bTaxi; Out.At = A.Drawn.At; Out.Yaw = A.Drawn.Yaw; Out.Turn = (Offset ? *Offset : 90.f) + ImportYaw;
     }
     return Best != nullptr;
 }
@@ -200,13 +203,19 @@ void AKerbsideLiveCity::EndPlay(const EEndPlayReason::Type Reason)
 
 void AKerbsideLiveCity::LoadAssets()
 {
-    MeshesOf.Reset(); YawOf.Reset(); BoxOf.Reset(); ModelOfKind.Reset(); LoadedMeshes.Reset();
+    MeshesOf.Reset(); WheelsOf.Reset(); PlatesOf.Reset(); YawOf.Reset(); BoxOf.Reset(); ModelOfKind.Reset(); LoadedMeshes.Reset();
     for (const FKerbsideLiveModel& M : Models)
     {
         TArray<TObjectPtr<UStaticMesh>>& Parts = MeshesOf.FindOrAdd(M.Model);
         FBox& Box = BoxOf.Add(M.Model, FBox(ForceInit));
         for (const FSoftObjectPath& Path : M.Meshes)
-            if (UStaticMesh* Mesh = Cast<UStaticMesh>(Path.TryLoad())) { Parts.Add(Mesh); LoadedMeshes.Add(Mesh); Box += Mesh->GetBoundingBox(); }
+            if (UStaticMesh* Mesh = Cast<UStaticMesh>(Path.TryLoad())) 
+            {
+                Parts.Add(Mesh); LoadedMeshes.Add(Mesh); Box += Mesh->GetBoundingBox();
+                const FKerbsideWheel* Wheel = M.Wheels.FindByPredicate([Mesh](const FKerbsideWheel& W) { return W.Part == Mesh->GetFName(); });
+                WheelsOf.FindOrAdd(M.Model).Add(Wheel ? *Wheel : FKerbsideWheel());
+            }
+        PlatesOf.Add(M.Model, M.Plates);
         YawOf.Add(M.Model, M.YawOffset);
         for (const FName& Kind : M.Kinds) if (!ModelOfKind.Contains(Kind)) ModelOfKind.Add(Kind, M.Model);
     }
@@ -609,6 +618,8 @@ void AKerbsideLiveCity::Apply(const TSharedPtr<FJsonObject>& Root, double Now)
         FLinearColor Colour;
         const bool bPainted = Paint(Str(O, TEXT("paint")), Colour);
         A->Kind = FName(*Str(O, TEXT("kind"))); A->bParked = Flag(O, TEXT("parked")); A->Paint = bPainted ? Colour : FLinearColor(.3f, .3f, .32f);
+        A->Plate = Str(O, TEXT("plate"));
+        if (const TSharedPtr<FJsonObject> Sign = Obj(O, TEXT("sign")); Sign.IsValid()) { A->Route = Str(Sign, TEXT("route")); A->Bound = Str(Sign, TEXT("to")); }
         for (UStaticMeshComponent* Part : CarSlots[A->Slot].Parts)
         {
             if (!Part) continue;
@@ -734,6 +745,9 @@ void AKerbsideLiveCity::Draw(double Now)
             if (Under(S.At, Turn) && !Under(A.Drawn.At, Was)) { SetSolid(A, true); continue; }
         }
         SetSolid(A, bNear);
+        const double Far2 = FVector::DistSquared2D(S.At, Me);
+        if (A.bDrawn && Far2 < WheelsCm * WheelsCm) Roll(A, A.Drawn, S, Dt);
+        ShowLetters(P.Key, A, Far2 < LettersCm * LettersCm);
         A.Drawn = S; A.bDrawn = true;
         CarSlots[A.Slot].Root->SetWorldLocationAndRotation(S.At, Turn);
     }
@@ -909,11 +923,15 @@ int32 AKerbsideLiveCity::TakeCar(FName Model)
         for (int32 I = 0; I < Slot.Parts.Num(); ++I)
         {
             Slot.Parts[I]->SetStaticMesh(Meshes->IsValidIndex(I) ? (*Meshes)[I].Get() : nullptr);
+            Slot.Parts[I]->SetRelativeTransform(FTransform::Identity);   // (a wheel's turn is not the next part's)
             Slot.Parts[I]->SetVisibility(Meshes->IsValidIndex(I));
         }
         Slot.Model = Model;
     }
     Slot.Root->SetVisibility(true, true);
+    // (That showed the last car's lettering too: put away till it is this one's.)
+    for (USceneComponent* Part : Slot.Letters) if (Part) Part->SetVisibility(false);
+    Slot.bLettersShown = false;
     Slot.bUsed = true;
     return Free;
 }
@@ -925,6 +943,143 @@ void AKerbsideLiveCity::FreeCar(int32 Slot)
     // (Hidden is not gone: a car put away stayed solid, and you walked into nothing.)
     for (UStaticMeshComponent* Part : CarSlots[Slot].Parts) if (Part) Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     if (CarSlots[Slot].Root) CarSlots[Slot].Root->SetVisibility(false, true);
+}
+
+// ---- a car's wheels, and what is written on it --------------------------------------------------
+
+FTransform AKerbsideLiveCity::WheelTurn(const FKerbsideWheel& Wheel, float Roll, float Steer)
+{
+    const FQuat Turn = FQuat(FVector::UpVector, Wheel.bFront ? Steer : 0.f) * FQuat(FVector::ForwardVector, Roll);
+    return FTransform(Turn, Wheel.Hub - Turn.RotateVector(Wheel.Hub));
+}
+
+float AKerbsideLiveCity::SteerFor(float YawDeg, float WentCm, float WheelbaseCm)
+{
+    if (FMath::Abs(WentCm) < .5f) return 0.f;
+    return FMath::Clamp(FMath::Atan(WheelbaseCm * FMath::DegreesToRadians(YawDeg) / WentCm), -MostSteer, MostSteer);
+}
+
+float AKerbsideLiveCity::WheelbaseOf(const TArray<FKerbsideWheel>& Wheels)
+{
+    float Front = 0.f, Rear = 0.f;
+    for (const FKerbsideWheel& W : Wheels) if (W.Radius > 0.f) (W.bFront ? Front : Rear) = static_cast<float>(W.Hub.Y);
+    return Rear > Front ? Rear - Front : 260.f;
+}
+
+void AKerbsideLiveCity::Roll(FAgent& Agent, const FSeen& Was, const FSeen& Is, float Dt)
+{
+    const TArray<FKerbsideWheel>* Wheels = WheelsOf.Find(Agent.Model);
+    if (!Wheels || !CarSlots.IsValidIndex(Agent.Slot)) return;
+    // How far it went along the way it faces (backwards is less than nothing), and the turn it took.
+    const float Went = static_cast<float>(FVector::DotProduct(Is.At - Was.At, FRotator(0.f, Is.Yaw, 0.f).Vector())), Before = Agent.Steer;
+    if (FMath::Abs(Went) > 400.f) return;
+    if (FMath::Abs(Went) > .5f) Agent.Steer = FMath::FInterpTo(Agent.Steer, SteerFor(FMath::FindDeltaAngleDegrees(Was.Yaw, Is.Yaw), Went, WheelbaseOf(*Wheels)), Dt, 7.f);
+    if (FMath::Abs(Went) < .05f && Before == Agent.Steer) return;
+    Agent.Roll += Went;
+    const TArray<TObjectPtr<UStaticMeshComponent>>& Parts = CarSlots[Agent.Slot].Parts;
+    for (int32 I = 0; I < Wheels->Num() && I < Parts.Num(); ++I)
+        if (const FKerbsideWheel& W = (*Wheels)[I]; W.Radius > 0.f && Parts[I])
+            Parts[I]->SetRelativeTransform(WheelTurn(W, FMath::Fmod(Agent.Roll / W.Radius, UE_TWO_PI), Agent.Steer));
+}
+
+void AKerbsideLiveCity::FillTaken(const FString& Id, const FAgent& Agent, FTaken& Out) const
+{
+    Out.Id = Id; Out.Kind = Agent.Kind; Out.Paint = Agent.Paint;
+    Out.Plate = Agent.Plate; Out.Route = Agent.Route; Out.Bound = Agent.Bound;
+    Out.Meshes = MeshesOf.FindRef(Agent.Model); Out.Wheels = WheelsOf.FindRef(Agent.Model); Out.Plates = PlatesOf.FindRef(Agent.Model);
+    if (const FBox* Box = BoxOf.Find(Agent.Model)) Out.Box = *Box;
+}
+
+void AKerbsideLiveCity::Letter(AActor* Owner, USceneComponent* Root, const FTransform& Base, const FTaken& Of, UMaterialInterface* Material, TArray<TObjectPtr<USceneComponent>>& Out)
+{
+    UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+    if (!Owner || !Root || !Cube || !Material) return;
+    auto Board = [&](const FVector& At, const FVector& Size, const FLinearColor& Colour, float Lit)
+    {
+        UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(Owner);
+        Part->SetMobility(EComponentMobility::Movable);
+        Part->SetupAttachment(Root);
+        Part->SetStaticMesh(Cube);
+        Part->SetMaterial(0, Material);
+        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Part->SetCastShadow(false);
+        Part->SetRelativeTransform(FTransform(FQuat::Identity, At, Size / 100.0) * Base);
+        Part->SetCustomPrimitiveDataVector3(0, FVector(Colour.R, Colour.G, Colour.B));
+        Part->SetCustomPrimitiveDataFloat(3, Lit);
+        Part->RegisterComponent();
+        Out.Add(Part);
+    };
+    // (Letters face the way they are read from: the front's -Y, the back's +Y.)
+    auto Write = [&](const FString& Text, const FVector& At, bool bFront, float High, float Wide, const FColor& Colour)
+    {
+        if (Text.IsEmpty()) return;
+        UTextRenderComponent* Part = NewObject<UTextRenderComponent>(Owner);
+        Part->SetMobility(EComponentMobility::Movable);
+        Part->SetupAttachment(Root);
+        Part->SetHorizontalAlignment(EHTA_Center);
+        Part->SetVerticalAlignment(EVRTA_TextCenter);
+        Part->SetWorldSize(High);
+        Part->SetText(FText::FromString(Text));
+        Part->SetTextRenderColor(Colour);
+        Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Part->SetCastShadow(false);
+        const float Long = static_cast<float>(Part->GetTextLocalSize().Y);
+        if (Long > Wide) Part->SetXScale(Wide / Long);
+        Part->SetRelativeTransform(FTransform(FRotator(0.f, bFront ? -90.f : 90.f, 0.f), At) * Base);
+        Part->RegisterComponent();
+        Out.Add(Part);
+    };
+    if (!Of.Plate.IsEmpty())
+    {
+        // Today's white, the black with gold and the old blue, by the shares there are of them.
+        const uint32 Share = GetTypeHash(Of.Plate) % 100;
+        const FLinearColor Ground = Share < 76 ? FLinearColor(.90f, .89f, .86f) : Share < 90 ? FLinearColor(.007f, .007f, .007f) : FLinearColor(.012f, .042f, .255f);
+        const FColor Ink = Share < 76 ? FColor(29, 43, 107) : Share < 90 ? FColor(228, 181, 74) : FColor(241, 194, 27);
+        for (const FVector& At : Of.Plates)
+        {
+            const bool bFront = At.Y < 0.0;
+            Board(At, FVector(30.5, .8, 15.2), Ground, 0.f);
+            Write(Of.Plate, At + FVector(0.0, bFront ? -.6 : .6, -1.2), bFront, 8.5f, 27.f, Ink);
+            Write(TEXT("California"), At + FVector(0.0, bFront ? -.6 : .6, 5.2), bFront, 3.f, 16.f, Share < 76 ? FColor(184, 35, 42) : Ink);
+        }
+    }
+    if (Of.Kind == FName(TEXT("taxi")) && Of.Box.IsValid)
+    {
+        const FVector At(0.0, 25.0, Of.Box.Max.Z + 9.0);
+        Board(At, FVector(62.0, 20.0, 20.0), FLinearColor(.90f, .87f, .78f), .35f);
+        for (const bool bFront : { true, false }) Write(TEXT("TAXI"), At + FVector(0.0, bFront ? -10.3 : 10.3, 0.0), bFront, 17.f, 56.f, FColor(21, 21, 21));
+    }
+    if (Of.Kind == FName(TEXT("bus")) && !Of.Route.IsEmpty())
+    {
+        const FVector At(0.0, -579.0, 278.0);
+        const FColor Amber(255, 179, 26);
+        Board(At, FVector(172.0, 1.0, 27.0), FLinearColor(.003f, .003f, .004f), 0.f);
+        // (Read from in front, its left is the bus's right.)
+        Write(Of.Route, At + FVector(66.0, -.8, 0.0), true, 23.f, 34.f, Amber);
+        Write(Of.Bound.IsEmpty() ? FString() : TEXT("to ") + Of.Bound, At + FVector(-18.0, -.8, 0.0), true, 14.f, 122.f, Amber);
+    }
+}
+
+void AKerbsideLiveCity::ShowLetters(const FString& Id, const FAgent& Agent, bool bNear)
+{
+    FCarSlot& Slot = CarSlots[Agent.Slot];
+    const FString Whose = Id + Agent.Route + Agent.Bound;
+    if (bNear && Slot.LettersOf != Whose)
+    {
+        if (MadeNow >= MaxMadeAtOnce) return;
+        ++MadeNow;
+        for (USceneComponent* Was : Slot.Letters) if (Was) { CarParts.RemoveSwap(Was); Was->DestroyComponent(); }
+        Slot.Letters.Reset();
+        FTaken Of;
+        FillTaken(Id, Agent, Of);
+        Letter(this, Slot.Root, FTransform::Identity, Of, PlayMaterial.LoadSynchronous(), Slot.Letters);
+        for (USceneComponent* Part : Slot.Letters) CarParts.Add(Part);
+        Slot.LettersOf = Whose; Slot.bLettersShown = true;
+    }
+    const bool bShow = bNear && Slot.LettersOf == Whose;
+    if (bShow == Slot.bLettersShown) return;
+    Slot.bLettersShown = bShow;
+    for (USceneComponent* Part : Slot.Letters) if (Part) Part->SetVisibility(bShow);
 }
 
 void AKerbsideLiveCity::Pace(int32 Slot, float SpeedCm, float Turning)

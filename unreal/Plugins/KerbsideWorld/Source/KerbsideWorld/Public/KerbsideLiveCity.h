@@ -17,6 +17,18 @@ class USkeletalMesh;
 class UAnimInstance;
 class AKerbsidePlay;
 
+/** A wheel of a car (tools/unreal/car_wheels.mjs): the part it is, the point it turns about and its
+ *  radius (cm, in the model's frame: its front is -Y), and whether it is steered. */
+USTRUCT(BlueprintType)
+struct FKerbsideWheel
+{
+    GENERATED_BODY()
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") FName Part;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") FVector Hub = FVector::ZeroVector;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") float Radius = 0.f;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") bool bFront = false;
+};
+
 /** One of the web city's vehicle bodies, imported by live_city_setup.py: its parts (static meshes,
  *  drawn at one transform), the vehicle kinds it is drawn for, its turn (the page's models face -z:
  *  90 degrees on top of the import's own) and the material slot its paint goes on. */
@@ -29,6 +41,9 @@ struct FKerbsideLiveModel
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") TArray<FName> Kinds;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") float YawOffset = 90.f;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") FName PaintSlot;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") TArray<FKerbsideWheel> Wheels;
+    /** The middles of its number plates (cm, the model's frame): the one with Y < 0 is its front's. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") TArray<FVector> Plates;
 };
 
 /** A vehicle kind's model when the snapshot's own is not imported. */
@@ -161,7 +176,21 @@ public:
         FBox Box = FBox(ForceInit);
         FLinearColor Paint = FLinearColor::Gray;
         TArray<TObjectPtr<UStaticMesh>> Meshes;
+        /** Of each mesh, the wheel it is (its Radius 0: none), and what is written on it. */
+        TArray<FKerbsideWheel> Wheels;
+        FName Kind;
+        FString Plate, Route, Bound;
+        TArray<FVector> Plates;
     };
+    /** Where a wheel's part goes for it to have rolled ``Roll`` (radians) and be steered ``Steer``
+     *  (radians, clockwise from above): turned about its hub, in the model's frame. */
+    static FTransform WheelTurn(const FKerbsideWheel& Wheel, float Roll, float Steer);
+    /** The angle its front wheels are at to have turned ``YawDeg`` over ``WentCm`` (radians). */
+    static float SteerFor(float YawDeg, float WentCm, float WheelbaseCm);
+    static float WheelbaseOf(const TArray<FKerbsideWheel>& Wheels);
+    /** What is written on a car, hung on ``Root`` (the model's frame by ``Base``): its number plates, a cab's
+     *  roof sign, a bus's route and where it is going (the page's: vehicles.mjs PLATE, TAXI_SIGN, BUS_SIGN). */
+    static void Letter(AActor* Owner, USceneComponent* Root, const FTransform& Base, const FTaken& Of, class UMaterialInterface* Material, TArray<TObjectPtr<USceneComponent>>& Out);
     /** The nearest parked car or stood bus to ``From``, by its sides. */
     bool NearestVehicle(const FVector& From, float WithinCm, FTaken& Out) const;
     /** The player has it: it is drawn by AKerbsideCar from now on. */
@@ -243,6 +272,9 @@ private:
         FName Kind;
         bool bParked = false;
         FLinearColor Paint = FLinearColor::Gray;
+        FString Plate, Route, Bound;
+        /** How far its wheels have rolled and are steered (radians). */
+        float Roll = 0.f, Steer = 0.f;
     };
     struct FCarSlot
     {
@@ -250,6 +282,10 @@ private:
         TArray<TObjectPtr<UStaticMeshComponent>> Parts;
         FName Model;
         bool bUsed = false;
+        /** Its lettering, made when it is first near enough to read, and whose it is. */
+        TArray<TObjectPtr<USceneComponent>> Letters;
+        FString LettersOf;
+        bool bLettersShown = false;
     };
     TMap<FString, FAgent> People, Vehicles;
     TArray<FCarSlot> CarSlots;
@@ -260,6 +296,9 @@ private:
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> LoadedMeshes;
     UPROPERTY(Transient) TArray<TObjectPtr<USceneComponent>> CarParts;
     TMap<FName, float> YawOf;
+    /** Of each of a model's meshes, the wheel it is; and where its plates go. */
+    TMap<FName, TArray<FKerbsideWheel>> WheelsOf;
+    TMap<FName, TArray<FVector>> PlatesOf;
     /** Each model's own box (cm, all its parts): how long it stands on the road, and whether you are in its way. */
     TMap<FName, FBox> BoxOf;
     TMap<FName, FName> ModelOfKind;
@@ -309,6 +348,9 @@ private:
     void SetSolid(FAgent& Agent, bool bSolid);
     int32 TakeCar(FName Model);
     void FreeCar(int32 Slot);
+    void Roll(FAgent& Agent, const FSeen& Was, const FSeen& Is, float Dt);
+    void ShowLetters(const FString& Id, const FAgent& Agent, bool bNear);
+    void FillTaken(const FString& Id, const FAgent& Agent, FTaken& Out) const;
     void Pace(int32 Slot, float SpeedCm, float Turning);
     int32 TakeNpc(const TSharedPtr<FJsonObject>& Look, const FString& Role);
     void FreeNpc(int32 Slot);
