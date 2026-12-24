@@ -1081,6 +1081,7 @@ async function main() {
     writeFileSync(resolve(OUT, "lanes.json"), text);
     manifest.lanes = { file: "lanes.json", count: lanes.length, sha256: createHash("sha256").update(text).digest("hex") }; }
   //: One tile written, and let go: a district's tiles are never all held at once.
+  let wroteNow = 0;
   const written = new Set();
   const partial = resolve(OUT, "manifest.partial.json");
   if (RESUME && existsSync(partial)) {
@@ -1329,6 +1330,10 @@ async function main() {
     // (All of the manifest so far, so the tiles written can be tried in Unreal while the rest go on.)
     writeFileSync(partial, JSON.stringify({ ...manifest, skins }));
     await Promise.all(pictureLoads.splice(0));
+    // (KERBSIDE_TILES_A_RUN: so many tiles, then out with 75, to be run again with --resume. What a run
+    // holds grows with every tile, to 22 GB by the third, and the Mac's disk filled with its swap.)
+    wroteNow += 1;
+    if (process.env.KERBSIDE_TILES_A_RUN && wroteNow >= +process.env.KERBSIDE_TILES_A_RUN && tiles.size) { console.log(`${wroteNow} tiles this run, ${tiles.size} to go`); process.exit(75); }
   }
   // Each tile's rooms (roomsByTile), the tile written as soon as they are in; then every tile with
   // no buildings of its own.
