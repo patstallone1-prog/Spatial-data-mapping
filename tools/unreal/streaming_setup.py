@@ -211,6 +211,5 @@ def load_everything() -> int:
     if not ok:
         raise RuntimeError("Could not list the map's World Partition actors")
     guids = [d.get_editor_property("guid") for d in descs]
-    if guids and not library.load_actors(guids):
-        raise RuntimeError("Could not load the map's World Partition actors")
+    library.load_actors(guids)            # (UE 5.8's says nothing back)
     return len(guids)

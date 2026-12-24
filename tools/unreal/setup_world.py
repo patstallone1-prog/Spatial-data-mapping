@@ -654,7 +654,7 @@ def main() -> None:
         if not levels.save_current_level():
             raise RuntimeError(f"Saving {LEVEL} failed")
         if any(tile.get("patch") for tile in tiles):
-            unreal.log(f"KERBSIDE PATCHED {meshes} meshes, {grass_sods} sods into {LEVEL}")
+            unreal.log_warning(f"KERBSIDE PATCHED {meshes} meshes, {grass_sods} sods into {LEVEL}")
             return
         parts = parts_dir()
         parts.mkdir(parents=True, exist_ok=True)

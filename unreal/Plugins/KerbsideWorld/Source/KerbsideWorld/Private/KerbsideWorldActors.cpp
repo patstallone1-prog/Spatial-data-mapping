@@ -475,7 +475,7 @@ void AKerbsideWalker::TakeTour(float DeltaSeconds)
     if (!bShotsPlaced)
     {
         // Moved as the game moves you: held over the place until its ground has come in.
-        if (!Stop.bStay) { StandAt(Stop.At, Stop.Yaw, false); Boom->TargetArmLength = Stop.Arm; }
+        if (!Stop.bStay) { StandAt(Stop.At, Stop.Yaw, false); Boom->TargetArmLength = Stop.Arm; GetMesh()->SetVisibility(Stop.Arm > 1.f, true); }  // (no arm: seen from the walker's own eyes)
         bShotsPlaced = true;
         TourUntil = ShotsClock + Stop.Seconds; TourWaited = 0.f;
         for (const FString& Command : Stop.Before) { UE_LOG(LogTemp, Display, TEXT("Kerbside tour: %s"), *Command); if (GEngine) GEngine->Exec(GetWorld(), *Command); }

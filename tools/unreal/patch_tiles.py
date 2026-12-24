@@ -101,13 +101,12 @@ def take_up(actors, tile: dict) -> int:
     known = lib.get_actor_descs()
     descs = known[1] if isinstance(known, tuple) else known
     old = [d for d in descs if is_old(str(d.get_editor_property("label")), tile)]
-    if old and not lib.load_actors([d.get_editor_property("guid") for d in old]):
-        raise RuntimeError("the old actors could not be loaded")
+    lib.load_actors([d.get_editor_property("guid") for d in old])        # (it says nothing: counted below)
     gone = 0
     for actor in actors.get_all_level_actors():
         if is_old(str(actor.get_actor_label()), tile):
             gone += int(actors.destroy_actor(actor))
-    unreal.log(f"KERBSIDE PATCH {tile['ix']},{tile['iz']}: {gone} of {len(old)} old actors taken up")
+    unreal.log_warning(f"KERBSIDE PATCH {tile['ix']},{tile['iz']}: {gone} of {len(old)} old actors taken up")
     if gone < len(old):
         raise RuntimeError(f"only {gone} of {len(old)} old actors could be taken up")
     return gone
