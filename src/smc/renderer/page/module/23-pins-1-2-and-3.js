@@ -957,7 +957,7 @@ function generatedInteriorAsset(url) {
   if (!held) {
     held = { scene: null, asked: 0 };
     held.promise = Promise.resolve().then(() => meshoptGltfLoader().loadAsync(url)).then((g) => {
-      const scene = plainGlass(g.scene);
+      const scene = joinedModel(THREE, plainGlass(g.scene));
       scene.traverse((o) => { if (o.isMesh) o.userData.sharedInteriorAsset = true; });
       held.scene = scene;
       return scene;

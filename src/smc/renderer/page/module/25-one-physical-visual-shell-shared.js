@@ -1847,7 +1847,7 @@ function loadInteriorAsset(kind) {
     const registry = document.querySelector('meta[name="kerbside-regions"]')?.content || "regions.json";
     const url = new URL(`interior-assets/${id}/${id}.gltf`, new URL(registry, location.href));
     interiorAssetPromises.set(id, new GLTFLoader().loadAsync(url.href)
-      .then((gltf) => plainGlass(gltf.scene)).catch(() => null));
+      .then((gltf) => joinedModel(THREE, plainGlass(gltf.scene))).catch(() => null));
   }
   return interiorAssetPromises.get(id);
 }

@@ -389,6 +389,8 @@ const worldStreaming = await import(sharedAsset("world-streaming.mjs?rev=__WORLD
 //: Planter boxes and garden beds at house fronts (module 25c, docs/165).
 const planterKit = await import(sharedAsset("city/planter-kit.mjs?rev=__CITY_HASH__")).catch(() => null);
 const FRAME_JOBS = (await import(sharedAsset("frame-work.mjs"))).createFrameWork();
+//: A furniture model's parts joined by how they look (docs/joined-model.mjs); as it came, without it.
+const joinedModel = (await import(sharedAsset("joined-model.mjs")).catch(() => null))?.joinedModel || ((_, root) => root);
 // What the buildings hide from the camera (docs/sight.mjs, docs/158): the page's alone, since the
 // page's camera draws the attached region too. ``?sight=0`` draws everything, as before.
 const SIGHT_LIBRARY = ATTACH || META || /[?&]sight=0\b/.test(globalThis.location?.search || "") || globalThis.__kerbsideNoFrames

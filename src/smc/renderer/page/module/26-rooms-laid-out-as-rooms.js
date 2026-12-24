@@ -117,7 +117,7 @@ function interiorModelFile(row, file) {
     const url = new URL(file, interiorAssetBase()).href;
     // (Meshopt: the converted models -- the far versions, the Spawn pieces -- are compressed.)
     interiorModelPromises.set(key, Promise.resolve().then(() => meshoptGltfLoader().loadAsync(url)).then((gltf) => {
-      const scene = plainGlass(gltf.scene);
+      const scene = joinedModel(THREE, plainGlass(gltf.scene));
       scene.userData.row = row;
       return scene;
     }).catch(() => null));
