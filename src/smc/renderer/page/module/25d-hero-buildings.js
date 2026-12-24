@@ -54,9 +54,10 @@ function heroMaterial(finish) {
 }
 //: A hero's lawns grow the page's own grass (module 18 grassSampleAt; the Unreal export's sods, by the
 //: surface ``yard``): the ground of each, in the world, once its near model stands.
-const heroLawns = [];
+// (``var``: the first grass is laid, and asks, before this line is reached.)
+var heroLawns = [];
 function heroLawnAt(x, z) {
-  for (const lawn of heroLawns) if (lawn.group.visible && x >= lawn.box.min.x && x <= lawn.box.max.x && z >= lawn.box.min.z && z <= lawn.box.max.z) { const y = lawn.at(x, z); if (y !== null) return y; }
+  for (const lawn of heroLawns || []) if (lawn.group.visible && x >= lawn.box.min.x && x <= lawn.box.max.x && z >= lawn.box.min.z && z <= lawn.box.max.z) { const y = lawn.at(x, z); if (y !== null) return y; }
   return null;
 }
 function growHeroLawn(mesh, group) {

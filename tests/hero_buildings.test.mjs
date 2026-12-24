@@ -118,3 +118,10 @@ test("a hedge has leaves of its own colour, standing out of it, and no more than
   assert.ok(out / (leaves.P.length / 3) > 0.5 && high < 0.3);
   const mean = [0, 1, 2].map((k) => leaves.C.filter((_, i) => i % 3 === k).reduce((a, b) => a + b, 0)); assert.ok(mean[1] > mean[0] && mean[0] > mean[2]);
 });
+
+test("grass may ask for a landmark's lawn before the landmarks' own part of the page has run", () => {
+  const page = readFileSync(new URL("../src/smc/renderer/page/module/25d-hero-buildings.js", import.meta.url), "utf8");
+  const lines = page.split("\n"), at = lines.findIndex((l) => l.startsWith("function heroLawnAt"));
+  const body = lines.slice(at, lines.indexOf("}", at) + 1).join("\n"), made = lines.find((l) => /^(var|let|const) heroLawns/.test(l));
+  assert.equal(new Function(`const early = heroLawnAt(1, 1); ${made}\n${body}\nreturn early;`)(), null);
+});
