@@ -171,32 +171,61 @@ def _colours(photos: dict, at: np.ndarray) -> tuple[dict, str | None, np.ndarray
 
 
 def solar(frame: Frame, h: dict, s: dict, photos: dict) -> list[dict]:
-    """Candidates for solar arrays: rectangles that are dark and blue-black in sun on both photographs.
-    A single photograph is not enough: shade, dark glass and grates look the same on one."""
-    if len(photos) < 2:
+    """Solar arrays, from three independent signs that shade, dark glass and tar do not share:
+    blue-black in the sun on every photograph that sees them lit, yet strong in the laser (panels send back
+    two to four times what dark membrane does at 1064 nm), and standing a little off the roof or tilted."""
+    if not photos:
         return []
-    votes = []
-    for p in photos.values():
+    roof = s["work"] | s["rooms_at"]
+    if not roof.any():
+        return []
+    ok, lit_in = roof.copy(), np.zeros(roof.shape, np.uint8)
+    for key, p in photos.items():
         lab = p["lab"]
-        roof = s["work"] | s["rooms_at"]
-        base = np.median(lab[roof], 0) if roof.any() else np.array([50, 0, 0])
-        dark = p["dark"] if p["dark"] is not None else np.zeros(roof.shape, bool)
-        votes.append(roof & ~dark & (lab[..., 0] < 42) & (lab[..., 0] < base[0] - 9) & (lab[..., 2] < base[2] - 1) & (lab[..., 2] < 0)
-                     & (p["ndvi"] < 0.08))
-    both = cv2.dilate(votes[0].astype(np.uint8), np.ones((3, 3), np.uint8)) & cv2.dilate(votes[1].astype(np.uint8), np.ones((3, 3), np.uint8))
-    both = cv2.morphologyEx(both, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
-    both = cv2.morphologyEx(both, cv2.MORPH_OPEN, np.ones((4, 4), np.uint8)) > 0
+        dark = cv2.dilate(p["dark"].astype(np.uint8), np.ones((3, 3), np.uint8)) > 0 if p["dark"] is not None else np.zeros(roof.shape, bool)
+        base = np.median(lab[roof & ~dark], 0) if (roof & ~dark).sum() > 20 else np.array([60, 0, 4])
+        soft = cv2.blur(lab, (3, 3))
+        like = (soft[..., 0] < max(60 if key == "noaa-2022" else 52, base[0] - 26)) & (soft[..., 2] < min(base[2] - 2.5, 1.5)) & (p["ndvi"] < 0.1)
+        ok &= like | dark
+        lit_in += (like & ~dark).astype(np.uint8)
+    strong = cv2.medianBlur(np.clip(h["strength"], 0, 32000).astype(np.uint16), 5) > 2600
+    ok &= (lit_in > 0) & strong & (s["above"] > -0.12)
+    ok = cv2.morphologyEx(ok.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+    ok = cv2.morphologyEx(ok, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
     out = []
-    for part in surface.components(both & s["roof"], int(3.0 / CELL**2)):
+    for part in surface.components(ok, int(2.6 / CELL**2)):
         box = surface.box_of(part, frame)
-        if box["fills"] < 0.62 or box["size"][1] < 1.2:
+        if box["fills"] < 0.6 or box["size"][1] < 0.9:
             continue
         over = float(np.median(s["above"][part]))
-        rough = float(np.std(s["above"][part]))
-        if over < -0.25 or over > 1.5 or rough > 0.45:
+        own = next((f["pitch_deg"] for f in s["planes"] if (s["labels"][part] == f["label"]).mean() > 0.5), 0.0)
+        stands = 0.04 < over < 1.4 or own > 4
+        both = float((lit_in[part] >= 2).mean())
+        if over > 1.6 or not stands and both < 0.5:
             continue
-        out.append({**box, "height_m": round(over, 2), "confidence": round(0.3 + 0.35 * (box["fills"] - 0.6) / 0.4 + 0.15 * (0.04 < over < 0.9), 2)})
+        out.append({**box, "ring": surface.outline_of(part, frame), "height_m": round(over, 2),
+                    "confidence": round(0.35 + 0.2 * both + (0.2 if stands else 0) + 0.15 * (box["fills"] > 0.75), 2)})
     return out
+
+
+def _confirmed(photos: dict, best: str, piece: np.ndarray, part: np.ndarray, base) -> float | None:
+    """A patch is a patch when the other photograph shows it too: shade and furniture move, coverings do not.
+    Returns how sure, or None when the other photograph saw it lit and found nothing there."""
+    seen = photos[best]
+    if seen["dark"] is not None and seen["dark"][piece].mean() > 0.3:
+        return None
+    step = np.median(seen["lab"][piece], 0) - base
+    for key, p in photos.items():
+        if key == best:
+            continue
+        dark = p["dark"] if p["dark"] is not None else np.zeros(piece.shape, bool)
+        lit, rest = piece & ~dark & p["covered"], part & ~piece & ~dark & p["covered"]
+        if lit.sum() < 0.4 * piece.sum() or rest.sum() < 20:
+            return 0.35
+        other = np.median(p["lab"][lit], 0) - np.median(p["lab"][rest], 0)
+        same = float(step @ other) / max(float(np.linalg.norm(step) * np.linalg.norm(other)), 1e-3)
+        return 0.7 if same > 0.6 and np.linalg.norm(other) > 0.35 * np.linalg.norm(step) else None
+    return 0.35
 
 
 def measure(store: Store, building: dict, rows: list[dict], me: dict, vocabulary: dict, gains: dict) -> dict:
@@ -266,13 +295,17 @@ def measure(store: Store, building: dict, rows: list[dict], me: dict, vocabulary
                                  "confidence": round(0.75 * material["score"] * (0.55 + 0.45 * min(material["family_margin"] / 0.25, 1)), 2)}
             for n, c in enumerate(found[1:], 2):
                 for piece in surface.components(cv2.morphologyEx((image == n).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0,
-                                                int(1.5 / CELL**2)):
-                    if piece.sum() > 0.85 * part["mask"].sum():
+                                                int(2.0 / CELL**2)):
+                    gap = colour.delta_e(c["lab"], found[0]["lab"])
+                    if piece.sum() > 0.85 * part["mask"].sum() or gap < 9:
+                        continue
+                    sure_patch = _confirmed(photos, best, piece, part["mask"], np.array(found[0]["lab"]))
+                    if sure_patch is None:
                         continue
                     here = colour.fit_material(vocabulary["materials"], c["lab"], part["pitch_deg"], seen[best]["grain"], None, skip=("solar", "glazed"))
                     patches.append({"kind": "patch", **surface.box_of(piece, frame), "ring": homes(surface.outline_of(piece, frame)), "on": entry["id"],
                                     "colour": {"lab": c["lab"], "hex": c["hex"]}, "material": here["id"], "how": "measured", "source": best,
-                                    "differs_de00": round(colour.delta_e(c["lab"], found[0]["lab"]), 1), "confidence": 0.5})
+                                    "differs_de00": round(gap, 1), "confidence": sure_patch})
         parts_out.append(entry)
         if part["kind"] != "room_top" and area > main_area:
             main_area, main = area, entry
@@ -297,7 +330,7 @@ def measure(store: Store, building: dict, rows: list[dict], me: dict, vocabulary
     for a in panels:
         add("solar_array", a, "inferred", a["confidence"], "+".join(photos))
     for t in things:
-        if any(np.hypot(t["at"][0] - a["at"][0], t["at"][1] - a["at"][1]) < max(a["size"]) / 2 and t["area_m2"] < 1.2 * a["area_m2"] for a in panels):
+        if any(np.hypot(t["at"][0] - a["at"][0], t["at"][1] - a["at"][1]) < max(a["size"]) / 2 and t["area_m2"] < 1.6 * a["area_m2"] for a in panels):
             continue
         kind, sure_ = t["kind"], t["confidence"]
         look_ = _seen_on(photos, t["mask"], s)
@@ -313,7 +346,8 @@ def measure(store: Store, building: dict, rows: list[dict], me: dict, vocabulary
     for line in rail_lines:
         features.append({"id": f"f{len(features) + 1}", "kind": "railing", "from": home(line["from"]), "to": home(line["to"]),
                          "height_m": line["height_m"], "how": "measured", "confidence": round(0.35 + 0.4 * line["seen"], 2), "source": LIDAR})
-    for deck in _decks(frame, s, photos, rail_at, vocabulary):
+    decks = _decks(frame, s, photos, rail_at, vocabulary)
+    for deck in decks + _terraces(frame, s, things, rail_at, walls, ring, decks, main["height_m"] if main else 0.0):
         add("deck", deck, "inferred", deck["confidence"], "+".join([LIDAR, *photos]), ring=homes(deck["ring"]), hex=deck.get("hex"))
     for g in _green(frame, s, photos):
         add("planter", g, "measured", g["confidence"], "+".join(photos), ring=homes(g["ring"]))
@@ -364,6 +398,7 @@ def _decks(frame: Frame, s: dict, photos: dict, rail_at: np.ndarray, vocabulary:
     """Decks: a flat rectangle that is timber-coloured, or closed in by a railing. Both together are sure."""
     out = []
     flat = np.isin(s["owner"], [f["label"] for f in s["body"] if f["pitch_deg"] < surface.FLAT_DEG]) & s["work"]
+    flat &= ~(cv2.dilate((s["wells_at"] | s["breaks"]).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)
     if not flat.any():
         return out
     wood = np.zeros(flat.shape, np.uint8)
@@ -392,11 +427,34 @@ def _decks(frame: Frame, s: dict, photos: dict, rail_at: np.ndarray, vocabulary:
             rim = surface._ring_round(part, 2)
             closed = float((rim & barrier).sum()) / max(int(rim.sum()), 1)
             area = part.sum() * CELL**2
-            if closed < 0.4 or area > 0.6 * s["total_m2"]:
+            fenced = float((rim & (cv2.dilate(rail_at.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)).sum()) / max(int(rim.sum()), 1)
+            if closed < 0.55 or fenced < 0.35 or area > 0.6 * s["total_m2"]:
                 continue
             if any(np.hypot(d["at"][0] - surface.box_of(part, frame)["at"][0], d["at"][1] - surface.box_of(part, frame)["at"][1]) < 2 for d in out):
                 continue
             out.append({**surface.box_of(part, frame), "ring": surface.outline_of(part, frame), "confidence": min(0.75, 0.3 + 0.5 * closed)})
+    return out
+
+
+def _terraces(frame: Frame, s: dict, things: list, rail_at: np.ndarray, walls: list, ring, decks: list, main_m: float) -> list[dict]:
+    """A lower flat part beside the top floor, of a size to stand on, that is furnished, fenced or paved: a
+    terrace. It is called a deck with little confidence unless its boards or its railing were seen."""
+    out = []
+    for f in s["body"]:
+        at = s["owner"] == f["label"]
+        area = float(at.sum()) * CELL**2
+        if f["pitch_deg"] >= surface.FLAT_DEG or not 5 <= area <= 70 or f["z"] - s["ground"] > main_m - 1.9 or f["z"] - s["ground"] < 2.2:
+            continue
+        inner = surface.polygon_erode(at, 0.5)
+        busy = float((s["above"][inner] > 0.2).mean()) if inner.any() else 0.0
+        fenced = float((surface._ring_round(at, 3) & rail_at).sum() > 6)
+        wall = any(w.get("share", 0) > 0.5 and w.get("height_m", 0) > 0.7 for w in walls)
+        if busy < 0.08 and not fenced and not wall:
+            continue
+        box = surface.box_of(at, frame)
+        if any(np.hypot(d["at"][0] - box["at"][0], d["at"][1] - box["at"][1]) < 2 for d in decks):
+            continue
+        out.append({**box, "ring": surface.outline_of(_whole(at), frame, 0.4), "confidence": round(0.35 + 0.15 * (busy >= 0.08) + 0.15 * fenced + 0.1 * wall, 2)})
     return out
 
 

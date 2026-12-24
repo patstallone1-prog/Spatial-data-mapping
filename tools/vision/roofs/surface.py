@@ -269,48 +269,55 @@ def _ring_round(mask: np.ndarray, wide: int = 2) -> np.ndarray:
     return (cv2.dilate(mask.astype(np.uint8), k) > 0) & ~mask
 
 
-def find_wells(z: np.ndarray, roof: np.ndarray, frame: Frame) -> tuple[np.ndarray, list[dict]]:
-    """Light wells: narrow places inside the outline that drop at least a storey's half below the roof
-    round them. A party wall counts as a side, so wells on a lot line are found; a strip along the whole
-    street or rear side is a lower part of the building, not a well."""
-    high = np.where(roof, z, np.nanmax(z[roof]) + 50 if roof.any() else 0).astype(np.float32)
-    k = int(5.0 / CELL) | 1
-    closed = cv2.morphologyEx(high, cv2.MORPH_CLOSE, np.ones((k, k), np.uint8), borderType=cv2.BORDER_REPLICATE)
-    # Next to the outline the closing is as high as "outside"; the roof beside the place is the measure.
-    inside = np.where(roof, z, -1e3).astype(np.float32)
-    near = cv2.dilate(inside, np.ones((k, k), np.uint8))
-    level = np.minimum(closed, near)
-    low = roof & (level - z > WELL_DROP_M)
-    low = cv2.morphologyEx(low.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
-    outside = _ring_round(roof, 2)
-    ys, xs = np.nonzero(roof)
-    width = (xs.max() - xs.min() + 1) if xs.size else 1
-    wells, taken = [], np.zeros_like(roof)
-    for part in components(low, int(1.0 / CELL**2)):
-        box = box_of(part, frame)
-        py, px = np.nonzero(part)
-        rim = _ring_round(part, 2)
-        around = rim & roof & ~low
-        if around.sum() < 8:
-            continue
-        drop = float(np.median(z[around]) - np.median(z[part]))
-        if drop < WELL_DROP_M:
-            continue
-        open_side = float((rim & outside).sum()) / max(int(rim.sum()), 1)
-        spans = (px.max() - px.min() + 1) / width
-        at_end = py.max() >= ys.max() - 2 or py.min() <= ys.min() + 2
-        # Open to the air for more than 2.2 m of its rim (nothing higher outside): a lower terrace, a yard or
-        # a passage, not a well. A neighbour's wall closes a well just as well as our own.
-        air = rim & outside & (z < np.median(z[part]) + 1.0)
-        if (at_end and spans > 0.6) or open_side > 0.6 or box["size"][1] > 7.5 or air.sum() / 2 * CELL > 2.2:
-            continue
-        taken |= part
-        ring_ = _ring_round(part, 1) & roof
-        further = _ring_round(cv2.dilate(part.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0, 3) & roof & ~low
-        kerb = float(np.percentile(z[ring_], 75) - np.median(z[further])) if ring_.any() and further.any() else 0.0
-        wells.append({**box, "ring": outline_of(part, frame), "depth_m": round(drop, 1), "enclosed": open_side < 0.06,
-                      # the laser goes through glass: a small deep place inside a raised kerb is a skylight
-                      "skylight": bool(open_side < 0.06 and box["area_m2"] <= 6 and kerb > 0.12), "kerb_m": round(kerb, 2)})
+def roof_levels(z: np.ndarray, at: np.ndarray, share: float = 0.12) -> list[float]:
+    """The heights where much of the surface lies (within half a metre of each other), highest first."""
+    v = np.sort(z[at])
+    out: list[float] = []
+    if v.size < 20:
+        return out
+    count, edges = np.histogram(v, np.arange(v[0] - 0.25, v[-1] + 0.5, 0.25))
+    pooled = np.convolve(count, np.ones(4), "same")
+    while pooled.max() >= share * v.size and len(out) < 6:
+        k = int(pooled.argmax())
+        middle = float(np.median(v[(v > edges[k] - 0.5) & (v < edges[min(k + 1, len(edges) - 1)] + 0.5)]))
+        out.append(middle)
+        pooled[max(0, k - 5):k + 6] = 0
+    return sorted(out, reverse=True)
+
+
+def find_wells(z: np.ndarray, area: np.ndarray, frame: Frame) -> tuple[np.ndarray, list[dict]]:
+    """Light wells: places inside the outline at least 1.8 m under a roof level that stands round them.
+
+    Each level is taken in turn, so a raised room beside a roof does not make the roof a pit. A party wall
+    counts as a side, so wells on a lot line are found; what is open to the air over more than 2.2 m of its
+    rim is a lower terrace, a yard or a passage, not a well."""
+    outside = _ring_round(area, 2)
+    wells, taken = [], np.zeros_like(area)
+    whole = float(area.sum()) * CELL**2
+    for level in roof_levels(z, area):
+        low = area & ~taken & (z < level - WELL_DROP_M)
+        low = cv2.morphologyEx(low.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
+        for part in components(low, int(1.0 / CELL**2)):
+            box = box_of(part, frame)
+            if box["area_m2"] > max(0.22 * whole, 12) or box["size"][1] > 7.5:
+                continue
+            rim = _ring_round(cv2.dilate(part.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0, 2)
+            around = rim & area & ~low
+            if around.sum() < 8 or (z[around] > level - 1.0).mean() < 0.7:
+                continue
+            open_side = float((rim & outside).sum()) / max(int(rim.sum()), 1)
+            air = rim & outside & (z < np.median(z[part]) + 1.0)
+            if open_side > 0.7 or air.sum() / 2 * CELL > 2.2:
+                continue
+            if open_side > 0.3 and (box["area_m2"] < 2.0 or box["size"][1] < 0.8):   # the outline's corner beyond the wall
+                continue
+            drop = float(np.median(z[around]) - np.median(z[part]))
+            further = _ring_round(cv2.dilate(part.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0, 3) & area & ~low
+            kerb = float(np.percentile(z[around], 75) - np.median(z[further])) if further.any() else 0.0
+            taken |= part
+            wells.append({**box, "ring": outline_of(part, frame), "depth_m": round(drop, 1), "enclosed": open_side < 0.06,
+                          # the laser goes through glass: a small deep place inside a raised kerb is a skylight
+                          "skylight": bool(open_side < 0.06 and box["area_m2"] <= 6 and kerb > 0.12), "kerb_m": round(kerb, 2)})
     return taken, wells
 
 
@@ -332,7 +339,9 @@ def read_surface(frame: Frame, h: dict, ring: np.ndarray) -> dict | None:
     leafy &= local_planes(z)[2] > 0.25
     leafy = cv2.morphologyEx(leafy.astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
     leafy = cv2.dilate(leafy, np.ones((3, 3), np.uint8)) > 0
-    wells_at, wells = find_wells(z, roof & ~leafy, frame)
+    # A well may reach the ground, so wells are looked for in the whole outline, not only in what is roof.
+    wells_at, wells = find_wells(z, outline & ~leafy, frame)
+    roof |= wells_at
     work = roof & ~wells_at & ~leafy
     labels, planes = facets(z, work, frame)
     total = float(work.sum()) * CELL**2
@@ -350,7 +359,8 @@ def read_surface(frame: Frame, h: dict, ring: np.ndarray) -> dict | None:
         if rim.sum() < 0.45 * whole:
             continue
         rise = f["z"] - z[rim]
-        if rim.sum() > 0.8 * whole and f["area_m2"] < 0.2 * total and ((rise > 0.35) & (rise < ROOM_RISE_M + 0.4)).mean() > 0.7:
+        if rim.sum() > 0.8 * whole and f["area_m2"] < 0.2 * total and np.median(rise) > 0.09 and (
+                (rise > -0.06) & (rise < ROOM_RISE_M + 0.4)).mean() > 0.85:
             f["platform"] = True   # stands on the roof on all sides, too low for a room
             continue
         lower = rise > ROOM_RISE_M
@@ -426,11 +436,11 @@ def parapets(frame: Frame, ring: np.ndarray, s: dict) -> list[dict]:
             import warnings
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
-                far = np.nanmedian(rows[(d > 1.2) & (d < 2.6)], 0)
+                far = np.nanmedian(rows[(d > 1.4) & (d < 2.8)], 0)
                 deep = np.nanmedian(rows[d > 2.2], 0)
         slope = (deep - far) / 0.9   # a pitched edge rises inward: carry it out to the edge
         level = far - np.nan_to_num(np.clip(slope, -1.5, 1.5)) * 1.5 * (np.abs(slope) > 0.15)
-        edge = rows[(d > -0.3) & (d < 0.75)]
+        edge = rows[(d > -0.3) & (d < 1.05)]
         rise = np.nanmax(np.where(np.isfinite(edge), edge, -1e3), 0) - level
         # The neighbour's own higher roof beyond a party wall is not a parapet: the rise must fall again outside
         # or be no thicker than a wall.
@@ -462,6 +472,20 @@ def small_things(frame: Frame, h: dict, s: dict) -> list[dict]:
     middle = keep & ~edge
     out = []
     up = middle & (s["above"] > SMALL_RISE_M)
+    # Platforms are whole planes: panels on racks, plinths, big skylights. Their low side can be under the limit.
+    for f in s["planes"]:
+        if not f.get("platform"):
+            continue
+        part = cv2.morphologyEx((s["labels"] == f["label"]).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)) > 0
+        part = cv2.dilate(part.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & keep & (s["above"] > 0.04)
+        if part.sum() < 8:
+            continue
+        up &= ~(cv2.dilate(part.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
+        box, over = box_of(part, frame), s["above"][part]
+        big = box["area_m2"] >= 6
+        out.append({"kind": "platform" if big else "raised_box", **box, "ring": outline_of(part, frame, 0.25),
+                    "height_m": round(float(np.percentile(over, 85)), 2), "flatness_m": 0.1, "tilt_deg": round(f["pitch_deg"], 1),
+                    "confidence": 0.7, "mask": part})
     # The edge band holds the parapet; only what stands clearly over it is a thing.
     if edge.any():
         rim = s["above"][edge]
@@ -472,7 +496,7 @@ def small_things(frame: Frame, h: dict, s: dict) -> list[dict]:
         over = s["above"][part]
         tall = float(np.percentile(over, 85))
         area = px * CELL**2
-        if px < 3 and float(s["peak"][part].max()) < 0.4:
+        if px < 3 and float(s["peak"][part].max()) < 0.3:
             continue
         if s["breaks"][part].mean() > (0.25 if area < 3 else 0.6) and tall < 1.6:
             continue
@@ -511,7 +535,8 @@ def polygon_erode(mask: np.ndarray, metres: float) -> np.ndarray:
 def rails(frame: Frame, h: dict, s: dict) -> tuple[np.ndarray, list[dict]]:
     """Railings: thin lines of returns 0.7 to 1.5 m over the roof with the roof still seen beneath."""
     see_through = s["work"] & (s["peak"] > 0.65) & (s["peak"] < 1.7) & (h["top"] - h["low"] > 0.45) & (h["multi"] < 0.95)
-    see_through &= polygon_mask_inner(s["outline"]) & ~s["breaks"] & ~(cv2.dilate(s["rooms_at"].astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)
+    # Along the outline a parapet's broken cells look the same, so that band says nothing about railings.
+    see_through &= (s["above"] < 0.4) & polygon_erode(s["outline"], 0.6) & ~s["breaks"] & ~(cv2.dilate(s["rooms_at"].astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)
     solid = cv2.morphologyEx(see_through.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
     # The rim of a solid thing also stands over the roof: it is that thing's edge, not a railing.
     line = see_through & ~(cv2.dilate(solid.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)
@@ -530,10 +555,6 @@ def rails(frame: Frame, h: dict, s: dict) -> tuple[np.ndarray, list[dict]]:
                         "height_m": round(float(np.median(s["peak"][part & line])), 2), "seen": round(float(line[part].mean()), 2)})
             at |= part
     return at, out
-
-
-def polygon_mask_inner(outline: np.ndarray) -> np.ndarray:
-    return cv2.erode(outline.astype(np.uint8), np.ones((3, 3), np.uint8), borderValue=0) > 0
 
 
 def _turn(falls: float) -> str:

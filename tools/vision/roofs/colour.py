@@ -179,7 +179,7 @@ def lit_cells(lab: np.ndarray, area: np.ndarray, dark: np.ndarray | None) -> np.
         ok &= ~(cv2.dilate(dark.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
     if ok.sum() < 0.12 * area.sum():
         ok = area.copy()
-    if ok.sum() < 8:
+    if ok.sum() < 8 or dark is not None:   # with the sun known, a dark roof is a dark roof
         return ok
     level = float(np.percentile(lab[..., 0][ok], 75))
     return ok & ~((lab[..., 0] < 0.5 * level) & (lab[..., 2] < -7))
@@ -245,7 +245,8 @@ def fit_material(materials: list[dict], lab, pitch: float, grain: float, strengt
         s = math.exp(-((gap / 13) ** 2)) * (0.25 + 0.75 * inside(pitch, *m["pitch"], 7)) * (
             0.7 + 0.3 * inside(grain, *m["texture"], 5))
         if strength is not None and "strength" in m:
-            s *= 0.5 + 0.5 * inside(strength, *m["strength"], 0.5 * (m["strength"][1] - m["strength"][0]) + 100)
+            s *= 0.4 + 0.6 * inside(strength, *m["strength"], 700)
+        s *= m.get("common", 1.0)
         scored.append((s, m))
     scored.sort(key=lambda t: -t[0])
     best, second = scored[0], scored[1]
