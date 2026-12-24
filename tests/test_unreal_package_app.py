@@ -13,12 +13,14 @@ import package_app  # noqa: E402
 
 def test_the_cook_and_the_app_go_to_the_drive_given(tmp_path):
     command = package_app.uat_command(Path("/E"), Path("/P/Kerbside.uproject"), "City_r1222q", tmp_path, Path("/C"))
+    options = next(c for c in command if c.startswith("-AdditionalCookerOptions="))
+    assert '-LocalDataCachePath="/C"' in options and '-ZenDataPath="/C/Zen"' in options, "a drive's name has spaces"
+    assert "-NoAsyncLoadingThread" in options and "SoftGCMinimumPeriodSeconds=3" in options and "-iterate" in command, "in 16 GB, and gone on with if it stops"
     assert "-ubtargs=-NoUBA -MaxParallelActions=4" in command, "compiled plainly: Intermediate is a link"
     assert command[:2] == ["/E/Engine/Build/BatchFiles/RunUAT.sh", "BuildCookRun"]
     assert "-map=/Game/KerbsideRuntime/Maps/City_r1222q" in command
     for flag in (f"-CookOutputDir={tmp_path / 'cook'}", f"-stagingdirectory={tmp_path / 'stage'}", f"-archivedirectory={tmp_path}"):
         assert flag in command
-    assert "-AdditionalCookerOptions=-LocalDataCachePath=/C -ZenDataPath=/C/Zen" in command
     with pytest.raises(ValueError):
         package_app.uat_command(Path("/E"), Path("/P/K.uproject"), "../x", tmp_path, Path("/C"))
 

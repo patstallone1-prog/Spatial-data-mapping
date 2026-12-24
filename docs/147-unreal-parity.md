@@ -216,3 +216,16 @@ that many seconds in, so `-KerbsideTour` can walk into a house.
 - **The road showed through the wheel arches**: a body is a skin, not drawn from behind. Now it is, dark.
 - Still to do: a few slabs' corners at the kerb are missing (4 by 16 cm, cut round a pole; the page has
   them too), and shops' shelves are bare.
+
+## Packing the city into an app of its own
+
+`python3 tools/unreal/package_app.py` compiles the game, cooks the city and archives `Kerbside.app`. On 24
+December it was got as far as the cook, and no further on a Mac with 16 GB:
+
+- It compiles: without Unreal's build accelerator, which writes nothing through the link the project's
+  `Intermediate` is, and with links beside it for what Xcode looks for there.
+- The cooker's caches are on the external drive: their path is quoted now. Its drive has spaces in its name,
+  and the cooker had been making everything again on the internal disk.
+- **The cook itself needs more than 24 GB.** It opens the whole city at once: loading eight packages at a
+  time in place of 256, and sweeping every three seconds, changed nothing. It wants a Mac with 48 GB or
+  more, or the city cut into smaller maps. Until then the game is played from the editor (`-game`).

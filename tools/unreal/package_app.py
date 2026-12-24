@@ -26,6 +26,17 @@ HERE = Path(__file__).resolve().parent
 DEFAULT_OUT = Path("/Volumes/HP P700 1/Kerbside/app")
 DEFAULT_CACHE = Path("/Volumes/HP P700 1/Kerbside/unreal-ddc")
 LINK_NAME = "Kerbside Unreal.app"
+#: A whole city's cook in 16 GB. Left to itself it loads 256 packages at a time and lets go of them once in
+#: a while: 21 GB in a minute and a half, and its swap filled the disk. Without the loading thread it takes 8 at
+#: a time; what is done with is let go of every few seconds (the cooker's own small sweeps: a limit on memory
+#: makes it wait a minute after each big one, and stops the small ones too). Three shader compilers, not seven.
+COOK_LIGHTLY = (
+    "-NoAsyncLoadingThread",
+    "-ini:Editor:[CookSettings]:SoftGCTimeFractionBudget=0.4,[CookSettings]:SoftGCMinimumPeriodSeconds=3,"
+    "[CookSettings]:MemoryMinFreePhysical=0,[CookSettings]:MemoryMinFreeVirtual=0",
+    "-ini:Engine:[DevOptions.Shaders]:NumUnusedShaderCompilingThreads=7",
+    "-dpcvars=Editor.AsyncStaticMeshCompilationMaxConcurrency=2,Editor.AsyncTextureCompilationMaxConcurrency=2",
+)
 
 
 def default_map(project: Path) -> str | None:
@@ -46,10 +57,12 @@ def map_path(name: str) -> str:
 def uat_command(engine: Path, project: Path, map_name: str, out: Path, cache: Path, config: str = "Development") -> list[str]:
     if config not in ("Development", "Shipping"):
         raise ValueError("config is Development or Shipping")
-    cooker = f"-LocalDataCachePath={cache} -ZenDataPath={cache / 'Zen'}"
+    # (Quoted: the cooker splits this line at spaces, and an external drive's name has some. Without them
+    # it found no cache at /Volumes/HP and made everything again on the internal disk.)
+    cooker = " ".join([f'-LocalDataCachePath="{cache}"', f'-ZenDataPath="{cache / 'Zen'}"', *COOK_LIGHTLY])
     return [str(engine / "Engine/Build/BatchFiles/RunUAT.sh"), "BuildCookRun",
             f"-project={project}", "-noP4", "-platform=Mac", f"-clientconfig={config}", "-utf8output", "-unattended",
-            "-build", "-cook", f"-map={map_path(map_name)}", "-stage", "-pak", "-iostore", "-archive",
+            "-build", "-cook", "-iterate", f"-map={map_path(map_name)}", "-stage", "-pak", "-iostore", "-archive",
             # (Unreal's build accelerator writes nothing through a link to another drive, and the
             # project's Intermediate is one: the first compile stopped at a header it had just made.)
             "-ubtargs=-NoUBA -MaxParallelActions=4",
