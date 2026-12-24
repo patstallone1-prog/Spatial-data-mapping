@@ -154,7 +154,9 @@ def test_combined_record_keeps_place_and_caps_confidence():
     frame = lot()
     assert np.allclose(out["x_axis"], frame.u, atol=1e-4) and np.allclose(out["y_axis"], frame.v, atol=1e-4)
     assert out["shape"]["confidence"] <= 0.85
-    assert next(t for t in out["things"] if t["kind"] == "railing")["confidence"] <= 0.31
+    rail = next(t for t in out["things"] if t["kind"] == "railing")
+    assert rail["confidence"] <= 0.31 and rail["not_proven"]
+    assert "not_proven" not in next(t for t in out["things"] if t["kind"] == "vent")
 
 
 def test_plane_of_scattered_points():

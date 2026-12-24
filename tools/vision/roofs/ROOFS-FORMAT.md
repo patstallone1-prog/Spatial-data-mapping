@@ -23,8 +23,8 @@ Heights are metres above `ground_m`, which is metres above sea level (NAVD88).
 
 **Confidence.** 0 to 1, never above what 40 random roofs showed: exact shape 34 of 40, coarse form 39 of 40, things real 152 of
 248. By kind, real of judged, see `proved`: light wells 26/30, skylights 23/29, raised boxes 23/34, vents 38/65, but railings 6/21,
-decks 5/10 and patches 1/12. Suggested use: draw things from 0.5 up. Draw railings, decks and patches only as decoration that may
-be wrong. `how` is `measured` or `inferred`; no model has read any roof.
+decks 5/10 and patches 1/12. Every railing and patch carries
+`"not_proven": true`, because most of them were wrong. Suggested use: draw things from 0.5 up, and nothing marked `not_proven`. `how` is `measured` or `inferred`; no model has read any roof.
 
 **Accuracy of the numbers.** Against the independent 2010 laser survey: roof level median 0.03 m off (10 roofs), pitch median 0.6
 degrees off (18 faces of 10 roofs). Against the city's footprint heights: median 0.14 m off (1,516 roofs).

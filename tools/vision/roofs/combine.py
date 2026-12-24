@@ -26,6 +26,8 @@ PROVED = {"shape": (34, 40), "form": (39, 40), "covering": (25, 26),
           "vent": (38, 65), "raised_box": (23, 34), "light_well": (26, 30), "skylight": (23, 29), "railing": (6, 21), "machinery": (10, 14),
           "solar_array": (9, 14), "patch": (1, 12), "deck": (5, 10), "stair_room": (4, 5), "tree_over": (2, 5), "chimney": (2, 4),
           "platform": (2, 3), "planter": (0, 1), "roof_room": (1, 1)}
+#: Mostly wrong when judged by eye: each one carries the flag, so no reader of the file can miss it.
+NOT_PROVEN = ("railing", "patch")
 KEEP = ("at", "size", "angle", "from", "to", "ring", "height_m", "depth_m", "faces", "along", "hex", "enclosed", "cut_into_outline", "see_through", "on")
 
 
@@ -58,7 +60,8 @@ def compact(got: dict) -> dict:
     for f in got["features"]:
         thing = {"id": f["id"], "kind": f["kind"]} | {k: f[k] for k in KEEP if f.get(k) is not None}
         limit = 0.95 if f["kind"] == "parapet" else proved(f["kind"])
-        out["things"].append(thing | {"how": f["how"], "confidence": round(min(f["confidence"], limit), 2)})
+        thing |= {"how": f["how"], "confidence": round(min(f["confidence"], limit), 2)}
+        out["things"].append(thing | ({"not_proven": True} if f["kind"] in NOT_PROVEN else {}))
     return out
 
 
@@ -75,7 +78,7 @@ def main() -> int:
             "sources": {"height": "USGS 3DEP CA_SanFrancisco_1_B23, spring 2023, public domain",
                         "noaa-2022": "NOAA NGS mosaic, August 2022, 0.25 m, CC0-1.0", "noaa-2025": "NOAA NGS mosaic, February 2025, 0.25 m, CC0-1.0",
                         "outlines": "the footprints of sf-corridor-3d.json, moved onto the measured edges"},
-            "proved": {k: list(v) for k, v in PROVED.items()},
+            "not_proven": list(NOT_PROVEN), "proved": {k: list(v) for k, v in PROVED.items()},
             "shapes": {e["id"]: e["name"] for e in vocabulary["shapes"]}, "coverings": {e["id"]: e["name"] for e in vocabulary["materials"]},
             "things": {e["id"]: e["name"] for e in vocabulary["features"]}}
     new = args.out.with_name(args.out.name + ".new")
