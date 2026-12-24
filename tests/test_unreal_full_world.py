@@ -114,7 +114,7 @@ def test_pictures_are_shared_and_ground_wears_them():
     ground = (UNREAL / "ground_setup.py").read_text()
     assert 'GROUND_MASTER = "M_KerbsideGround7"' in ground and 'PICTURE_PARAMETER = "Picture"' in ground
     assert "MaterialExpressionTextureSampleParameter2D" in ground
-    assert "self.pictured_material(master, picture_of(component.get_material(i)), near_kind(surface), squares)" in ground
+    assert "self.pictured_material(master, picture_of(component.get_material(i)), near_kind(surface), scored == \"walk\", scored in POURED)" in ground
 
 
 def test_base_colour_parameter_is_found_by_name():
@@ -229,7 +229,7 @@ def test_sidewalk_squares_match_the_exporter():
     assert "SQUARES_BLOCK = 32\n" in ground and "SQUARES_BLOCK = 32, SQUARES_WRAP = 1024;" in exporter
     # (An export made before the two sets of uvs still has its flag read.)
     assert "UV.x - 2048.0" in ground and "0.9144" in ground
-    assert '(spec.get("near") or {}).get("scored") == "walk"' in ground
+    assert '(spec.get("near") or {}).get("scored")' in ground and 'scored == "walk", scored in POURED' in ground
 
 
 def test_a_long_export_can_resume():
