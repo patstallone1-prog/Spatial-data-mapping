@@ -445,6 +445,8 @@ void AKerbsideWalker::LoadTour()
         if (Line.StartsWith(TEXT("#")) || Line.ParseIntoArray(P, TEXT(","), false) < 4) continue;
         FTourStop Stop;
         Stop.Name = FPaths::MakeValidFileName(P[0]);
+        // "-": wherever you are by then (taken to a cell, or before the judge), seen as the game shows it.
+        Stop.bStay = P[1].TrimStartAndEnd() == TEXT("-");
         Stop.At = FVector2D(FCString::Atod(*P[1]), FCString::Atod(*P[2]));
         Stop.Yaw = FCString::Atof(*P[3]);
         if (P.Num() > 4) Stop.Pitch = FCString::Atof(*P[4]);
@@ -473,8 +475,7 @@ void AKerbsideWalker::TakeTour(float DeltaSeconds)
     if (!bShotsPlaced)
     {
         // Moved as the game moves you: held over the place until its ground has come in.
-        StandAt(Stop.At, Stop.Yaw, false);
-        Boom->TargetArmLength = Stop.Arm;
+        if (!Stop.bStay) { StandAt(Stop.At, Stop.Yaw, false); Boom->TargetArmLength = Stop.Arm; }
         bShotsPlaced = true;
         TourUntil = ShotsClock + Stop.Seconds; TourWaited = 0.f;
         for (const FString& Command : Stop.Before) { UE_LOG(LogTemp, Display, TEXT("Kerbside tour: %s"), *Command); if (GEngine) GEngine->Exec(GetWorld(), *Command); }
@@ -491,9 +492,12 @@ void AKerbsideWalker::TakeTour(float DeltaSeconds)
             TourUntil = ShotsClock + Stop.Seconds;
         }
     }
-    FRotator View = Controller->GetControlRotation();
-    View.Yaw = Stop.Yaw; View.Pitch = Stop.Pitch;
-    Controller->SetControlRotation(View);
+    if (!Stop.bStay)
+    {
+        FRotator View = Controller->GetControlRotation();
+        View.Yaw = Stop.Yaw; View.Pitch = Stop.Pitch;
+        Controller->SetControlRotation(View);
+    }
     SinceLook = 0.f; ControlsHintSeconds = 0.f;
     TourWalk = Stop.Walk;
     if (Stop.Enter >= 0.f && !Stop.bEntered && ShotsClock > TourUntil - Stop.Seconds + Stop.Enter) { Stop.bEntered = true; UseVehicle(); }

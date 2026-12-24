@@ -67,6 +67,7 @@ import { CAR_STRIKE, carBlow, carGap } from "./car-strike.mjs";
 import { blowOn, victimOf } from "./hit-reaction.mjs";
 import { cityEars } from "./sound-scene.mjs";
 import { createTalkBar } from "./talk-bar.mjs";
+import { standingOf } from "./social.mjs";
 import { clerkSay, scriptReady } from "./npc-script.mjs";
 import { HITS, personVolumes, pointDistance, restJoints, sweepFirst } from "./hit-volumes.mjs";
 import { WORK, createWork } from "./mechanics-work.mjs";

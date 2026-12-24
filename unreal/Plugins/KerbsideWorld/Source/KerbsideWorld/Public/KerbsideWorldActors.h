@@ -212,7 +212,7 @@ private:
      * folder and a line in the log: the frame rate there, its worst frame, what the game, render
      * and GPU each took, and the memory left.
      */
-    struct FTourStop { FString Name; FVector2D At = FVector2D::ZeroVector; float Yaw = 0.f, Pitch = -8.f, Arm = 342.f, Seconds = 8.f, Walk = 0.f, Enter = -1.f; bool bEntered = false; TArray<FString> Before; };
+    struct FTourStop { FString Name; FVector2D At = FVector2D::ZeroVector; float Yaw = 0.f, Pitch = -8.f, Arm = 342.f, Seconds = 8.f, Walk = 0.f, Enter = -1.f; bool bEntered = false, bStay = false; TArray<FString> Before; };
     void LoadTour();
     void TakeTour(float DeltaSeconds);
     TArray<FTourStop> Tour;
