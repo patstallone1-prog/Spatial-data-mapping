@@ -1,0 +1,3941 @@
+{
+ "schema": "kerbside.roof_vocabulary/1",
+ "about": "Closed lists the roof job fits to. A shape's 'expect' gives, per measured descriptor, the range that suits it and its weight; the plan is drawn in a unit square with the street at the bottom (o parapet, r ridge, v hip or valley, b break, h sloped strip, w well, p raised room, a fall, c circle). A material's 'lab' lists sunlit colours after the cast is taken out; 'at_25cm' says what a 0.25 m photograph can prove: the material itself, only its family, or neither. 'common' lowers what is rare on these roofs, 'strength' is the LiDAR's own return strength (1064 nm, 0 to 10000) seen on it.",
+ "none_fits_below": 0.62,
+ "shapes": [
+  {
+   "id": "flat_plain",
+   "name": "Flat, no parapet",
+   "expect": {
+    "flat": [
+     0.8,
+     1,
+     3
+    ],
+    "pitched": [
+     0,
+     0.12,
+     2
+    ],
+    "levels": [
+     1,
+     1,
+     2
+    ],
+    "parapet": [
+     0,
+     0.3,
+     2
+    ],
+    "wells": [
+     0,
+     0,
+     1
+    ],
+    "rooms": [
+     0,
+     0.02,
+     1
+    ],
+    "front_rise": [
+     0,
+     0.35,
+     2
+    ],
+    "front_strip": [
+     0,
+     0.45,
+     1
+    ]
+   },
+   "plan": []
+  },
+  {
+   "id": "flat_parapet",
+   "name": "Flat with parapet",
+   "expect": {
+    "flat": [
+     0.8,
+     1,
+     3
+    ],
+    "pitched": [
+     0,
+     0.12,
+     2
+    ],
+    "levels": [
+     1,
+     1,
+     2
+    ],
+    "parapet": [
+     0.45,
+     1,
+     2
+    ],
+    "wells": [
+     0,
+     0,
+     1
+    ],
+    "rooms": [
+     0,
+     0.02,
+     1
+    ],
+    "front_rise": [
+     0,
+     0.35,
+     2
+    ],
+    "front_strip": [
+     0,
+     0.45,
+     1
+    ]
+   },
+   "plan": [
+    [
+     "o"
+    ]
+   ]
+  },
+  {
+   "id": "flat_low_slope",
+   "name": "Low slope draining one way",
+   "expect": {
+    "flat": [
+     0.8,
+     1,
+     3
+    ],
+    "pitched": [
+     0,
+     0.15,
+     2
+    ],
+    "levels": [
+     1,
+     1,
+     2
+    ],
+    "tilt": [
+     2.5,
+     9,
+     3
+    ],
+    "wells": [
+     0,
+     0,
+     1
+    ],
+    "rooms": [
+     0,
+     0.02,
+     1
+    ],
+    "front_rise": [
+     0,
+     0.35,
+     2
+    ],
+    "front_strip": [
+     0,
+     0.45,
+     1
+    ]
+   },
+   "plan": [
+    [
+     "a",
+     0.5,
+     0.8,
+     0.5,
+     0.2
+    ]
+   ]
+  },
+  {
+   "id": "flat_well_side",
+   "name": "Flat, light well open to one side",
+   "expect": {
+    "flat": [
+     0.8,
+     1,
+     3
+    ],
+    "pitched": [
+     0,
+     0.12,
+     2
+    ],
+    "levels": [
+     1,
+     1,
+     2
+    ],
+    "wells": [
+     1,
+     1,
+     2
+    ],
+    "wells_enclosed": [
+     0,
+     0,
+     2
+    ],
+    "rooms": [
+     0,
+     0.02,
+     1
+    ],
+    "front_rise": [
+     0,
+     0.35,
+     2
+    ],
+    "front_strip": [
+     0,
+     0.45,
+     1
+    ]
+   },
+   "plan": [
+    [
+     "o"
+    ],
+    [
+     "w",
+     0.78,
+     0.35,
+     1,
+     0.6
+    ]
+   ]
+  },
+  {
+   "id": "flat_well_enclosed",
+   "name": "Flat, light well inside",
+   "expect": {
+    "flat": [
+     0.8,
+     1,
+     3
+    ],
+    "pitched": [
+     0,
+     0.12,
+     2
+    ],
+    "levels": [
+     1,
+     1,
+     2
+    ],
+    "wells": [
+     1,
+     1,
+     2
+    ],
+    "wells_enclosed": [
+     1,
+     1,
+     2
+    ],
+    "rooms": [
+     0,
+     0.02,
+     1
+    ],
+    "front_rise": [
+     0,
+     0.35,
+     2
+    ],
+    "front_strip": [
+     0,
+     0.45,
+     1
+    ]
+   },
+   "plan": [
+    [
+     "o"
+    ],
+    [
+     "w",
+     0.4,
+     0.4,
+     0.65,
+     0.62
+    ]
+   ]
+  },
+  {
+   "id": "flat_wells_many",
+   "name": "Flat with two or more light wells",
+   "expect": {
+    "flat": [
+     0.8,
+     1,
+     3
+    ],
+    "pitched": [
+     0,
+     0.12,
+     2
+    ],
+    "levels": [
+     1,
+     1,
+     2
+    ],
+    "wells": [
+     2,
+     9,
+     3
+    ],
+    "rooms": [
+     0,
+     0.02,
+     1
+    ],
+    "front_rise": [
+     0,
+     0.35,
+     2
+    ],
+    "front_strip": [
+     0,
+     0.45,
+     1
+    ]
+   },
+   "plan": [
+    [
+     "o"
+    ],
+    [
+     "w",
+     0,
+     0.4,
+     0.2,
+     0.6
+    ],
+    [
+     "w",
+     0.8,
+     0.4,
+     1,
+     0.6
+    ]
+   ]
+  },
+  {
+   "id": "flat_room",
+   "name": "Flat with a raised room (stair head, lift, penthouse)",
+   "expect": {
+    "flat": [
+     0.8,
+     1,
+     3
+    ],
+    "pitched": [
+     0,
+     0.12,
+     2
+    ],
+    "levels": [
+     1,
+     1,
+     2
+    ],
+    "wells": [
+     0,
+     0,
+     1.5
+    ],
+    "rooms": [
+     0.02,
+     0.3,
+     3
+    ],
+    "front_rise": [
+     0,
+     0.35,
+     2
+    ],
+    "front_strip": [
+     0,
+     0.45,
+     1
+    ]
+   },
+   "plan": [
+    [
+     "o"
+    ],
+    [
+     "p",
+     0.4,
+     0.45,
+     0.65,
+     0.65
+    ]
+   ]
+  },
+  {
+   "id": "flat_room_well",
+   "name": "Flat with a raised room and light wells",
+   "expect": {
+    "flat": [
+     0.8,
+     1,
+     3
+    ],
+    "pitched": [
+     0,
+     0.12,
+     2
+    ],
+    "levels": [
+     1,
+     1,
+     2
+    ],
+    "wells": [
+     1,
+     9,
+     2
+    ],
+    "rooms": [
+     0.02,
+     0.3,
+     3
+    ],
+    "front_rise": [
+     0,
+     0.35,
+     2
+    ],
+    "front_strip": [
+     0,
+     0.45,
+     1
+    ]
+   },
+   "plan": [
+    [
+     "o"
+    ],
+    [
+     "p",
+     0.3,
+     0.45,
+     0.55,
+     0.65
+    ],
+    [
+     "w",
+     0.8,
+     0.4,
+     1,
+     0.65
+    ]
+   ]
+  },
+  {
+   "id": "flat_setback_top",
+   "name": "Flat, top floor set back from the street",
+   "expect": {
+    "flat": [
+     0.8,
+     1,
+     3
+    ],
+    "pitched": [
+     0,
+     0.12,
+     2
+    ],
+    "levels": [
+     2,
+     2,
+     2
+    ],
+    "front_low": [
+     1,
+     1,
+     3
+    ],
+    "upper_share": [
+     0.3,
+     0.85,
+     2
+    ],
+    "level_gap": [
+     2,
+     5,
+     1
+    ]
+   },
+   "plan": [
+    [
+     "b",
+     0,
+     0.3,
+     1,
+     0.3
+    ],
+    [
+     "p",
+     0,
+     0.3,
+     1,
+     1
+    ]
+   ]
+  },
+  {
+   "id": "flat_step_rear_low",
+   "name": "Stepped flat, rear part lower",
+   "expect": {
+    "flat": [
+     0.8,
+     1,
+     3
+    ],
+    "pitched": [
+     0,
+     0.12,
+     2
+    ],
+    "levels": [
+     2,
+     2,
+     2
+    ],
+    "front_low": [
+     0,
+     0,
+     3
+    ],
+    "rear_low": [
+     1,
+     1,
+     3
+    ]
+   },
+   "plan": [
+    [
+     "b",
+     0,
+     0.65,
+     1,
+     0.65
+    ]
+   ]
+  },
+  {
+   "id": "flat_step_front_low",
+   "name": "Stepped flat, front part lower",
+   "expect": {
+    "flat": [
+     0.8,
+     1,
+     3
+    ],
+    "pitched": [
+     0,
+     0.12,
+     2
+    ],
+    "levels": [
+     2,
+     2,
+     2
+    ],
+    "front_low": [
+     1,
+     1,
+     3
+    ],
+    "rear_low": [
+     0,
+     0,
+     2
+    ],
+    "level_gap": [
+     0.6,
+     2.2,
+     1
+    ]
+   },
+   "plan": [
+    [
+     "b",
+     0,
+     0.35,
+     1,
+     0.35
+    ]
+   ]
+  },
+  {
+   "id": "flat_step_side",
+   "name": "Stepped flat, one side lower",
+   "expect": {
+    "flat": [
+     0.8,
+     1,
+     3
+    ],
+    "pitched": [
+     0,
+     0.12,
+     2
+    ],
+    "levels": [
+     2,
+     2,
+     2
+    ],
+    "side_low": [
+     1,
+     1,
+     3
+    ],
+    "front_low": [
+     0,
+     0,
+     1
+    ],
+    "rear_low": [
+     0,
+     0,
+     1
+    ]
+   },
+   "plan": [
+    [
+     "b",
+     0.55,
+     0,
+     0.55,
+     1
+    ]
+   ]
+  },
+  {
+   "id": "flat_step_three",
+   "name": "Stepped flat, three or more levels",
+   "expect": {
+    "flat": [
+     0.8,
+     1,
+     3
+    ],
+    "pitched": [
+     0,
+     0.12,
+     2
+    ],
+    "levels": [
+     3,
+     9,
+     4
+    ]
+   },
+   "plan": [
+    [
+     "b",
+     0,
+     0.33,
+     1,
+     0.33
+    ],
+    [
+     "b",
+     0,
+     0.66,
+     1,
+     0.66
+    ]
+   ]
+  },
+  {
+   "id": "flat_courtyard",
+   "name": "Flat round a courtyard",
+   "expect": {
+    "flat": [
+     0.8,
+     1,
+     3
+    ],
+    "pitched": [
+     0,
+     0.12,
+     2
+    ],
+    "levels": [
+     1,
+     2,
+     1
+    ],
+    "wells_enclosed": [
+     1,
+     4,
+     1
+    ],
+    "well_share": [
+     0.12,
+     0.5,
+     4
+    ]
+   },
+   "plan": [
+    [
+     "w",
+     0.3,
+     0.3,
+     0.7,
+     0.7
+    ]
+   ]
+  },
+  {
+   "id": "flat_eave_front",
+   "name": "Flat behind a sloped strip at the street",
+   "expect": {
+    "flat": [
+     0.6,
+     0.96,
+     3
+    ],
+    "pitched": [
+     0.04,
+     0.35,
+     2
+    ],
+    "front_strip": [
+     0.5,
+     1,
+     4
+    ],
+    "rear_strip": [
+     0,
+     0.3,
+     1
+    ],
+    "pitched_behind": [
+     0,
+     0.08,
+     2
+    ],
+    "front_rise": [
+     0,
+     0.4,
+     2
+    ]
+   },
+   "plan": [
+    [
+     "b",
+     0,
+     0.12,
+     1,
+     0.12
+    ],
+    [
+     "h",
+     0,
+     0,
+     1,
+     0.12
+    ]
+   ],
+   "note": "the Marina's tiled front eave"
+  },
+  {
+   "id": "flat_eave_ends",
+   "name": "Flat between sloped strips at street and rear",
+   "expect": {
+    "flat": [
+     0.5,
+     0.95,
+     3
+    ],
+    "front_strip": [
+     0.5,
+     1,
+     3
+    ],
+    "rear_strip": [
+     0.5,
+     1,
+     3
+    ],
+    "pitched_behind": [
+     0,
+     0.1,
+     1
+    ]
+   },
+   "plan": [
+    [
+     "h",
+     0,
+     0,
+     1,
+     0.12
+    ],
+    [
+     "h",
+     0,
+     0.88,
+     1,
+     1
+    ]
+   ]
+  },
+  {
+   "id": "flat_eave_round",
+   "name": "Flat inside a sloped skirt on three or four sides",
+   "expect": {
+    "flat": [
+     0.35,
+     0.85,
+     3
+    ],
+    "front_strip": [
+     0.5,
+     1,
+     2
+    ],
+    "rear_strip": [
+     0.3,
+     1,
+     1
+    ],
+    "side_strip": [
+     0.5,
+     1,
+     3
+    ]
+   },
+   "plan": [
+    [
+     "h",
+     0,
+     0,
+     1,
+     0.12
+    ],
+    [
+     "h",
+     0,
+     0.88,
+     1,
+     1
+    ],
+    [
+     "h",
+     0,
+     0.12,
+     0.1,
+     0.88
+    ],
+    [
+     "h",
+     0.9,
+     0.12,
+     1,
+     0.88
+    ]
+   ]
+  },
+  {
+   "id": "front_gable_flat_rear",
+   "name": "Pitched front, flat behind: ridge from street to rear",
+   "expect": {
+    "flat": [
+     0.3,
+     0.75,
+     3
+    ],
+    "pitched": [
+     0.25,
+     0.7,
+     2
+    ],
+    "face_side": [
+     0.2,
+     0.7,
+     3
+    ],
+    "face_front": [
+     0,
+     0.12,
+     1
+    ],
+    "pitched_front_half": [
+     0.7,
+     1,
+     2
+    ],
+    "front_rise": [
+     0.4,
+     1,
+     1
+    ]
+   },
+   "plan": [
+    [
+     "r",
+     0.5,
+     0,
+     0.5,
+     0.4
+    ],
+    [
+     "b",
+     0,
+     0.4,
+     1,
+     0.4
+    ]
+   ]
+  },
+  {
+   "id": "front_cross_flat_rear",
+   "name": "Pitched front, flat behind: ridge along the street",
+   "expect": {
+    "flat": [
+     0.3,
+     0.97,
+     3
+    ],
+    "pitched": [
+     0,
+     0.7,
+     1
+    ],
+    "front_rise": [
+     0.55,
+     1,
+     5
+    ],
+    "pitched_front_half": [
+     0.6,
+     1,
+     3
+    ],
+    "front_strip": [
+     0,
+     1,
+     0
+    ]
+   },
+   "plan": [
+    [
+     "r",
+     0,
+     0.2,
+     1,
+     0.2
+    ],
+    [
+     "b",
+     0,
+     0.4,
+     1,
+     0.4
+    ]
+   ]
+  },
+  {
+   "id": "false_front_gable",
+   "name": "False front, pitched roof behind",
+   "expect": {
+    "pitched": [
+     0.6,
+     1,
+     3
+    ],
+    "face_side": [
+     0.5,
+     1,
+     3
+    ],
+    "face_balance_side": [
+     0.5,
+     1,
+     1
+    ],
+    "front_wall": [
+     0.6,
+     1,
+     3
+    ]
+   },
+   "plan": [
+    [
+     "o"
+    ],
+    [
+     "r",
+     0.5,
+     0.05,
+     0.5,
+     1
+    ]
+   ]
+  },
+  {
+   "id": "false_front_flat",
+   "name": "False front, lower flat roof behind",
+   "expect": {
+    "flat": [
+     0.8,
+     1,
+     3
+    ],
+    "pitched": [
+     0,
+     0.12,
+     2
+    ],
+    "levels": [
+     1,
+     1,
+     2
+    ],
+    "front_wall": [
+     0.6,
+     1,
+     4
+    ],
+    "parapet": [
+     0,
+     0.35,
+     3
+    ],
+    "front_rise": [
+     0,
+     0.35,
+     2
+    ],
+    "front_strip": [
+     0,
+     0.45,
+     1
+    ]
+   },
+   "plan": [
+    [
+     "b",
+     0,
+     0.05,
+     1,
+     0.05
+    ]
+   ]
+  },
+  {
+   "id": "gable_front",
+   "name": "Gable, end to the street",
+   "expect": {
+    "pitched": [
+     0.7,
+     1,
+     3
+    ],
+    "face_side": [
+     0.6,
+     1,
+     4
+    ],
+    "face_balance_side": [
+     0.5,
+     1,
+     2
+    ],
+    "face_front": [
+     0,
+     0.1,
+     1
+    ],
+    "face_rear": [
+     0,
+     0.1,
+     1
+    ],
+    "front_wall": [
+     0,
+     0.5,
+     0.5
+    ],
+    "valleys_parallel": [
+     0,
+     0,
+     3
+    ],
+    "hipness": [
+     0,
+     0.4,
+     2
+    ]
+   },
+   "plan": [
+    [
+     "r",
+     0.5,
+     0,
+     0.5,
+     1
+    ]
+   ]
+  },
+  {
+   "id": "gable_side",
+   "name": "Gable, eave to the street",
+   "expect": {
+    "pitched": [
+     0.7,
+     1,
+     3
+    ],
+    "face_front": [
+     0.3,
+     0.7,
+     3
+    ],
+    "face_rear": [
+     0.3,
+     0.7,
+     3
+    ],
+    "face_side": [
+     0,
+     0.15,
+     2
+    ],
+    "valleys_parallel": [
+     0,
+     0,
+     3
+    ]
+   },
+   "plan": [
+    [
+     "r",
+     0,
+     0.5,
+     1,
+     0.5
+    ]
+   ]
+  },
+  {
+   "id": "gable_cross",
+   "name": "Crossing gables",
+   "expect": {
+    "pitched": [
+     0.65,
+     1,
+     3
+    ],
+    "face_side": [
+     0.3,
+     0.75,
+     2
+    ],
+    "face_front": [
+     0.08,
+     0.4,
+     2
+    ],
+    "face_rear": [
+     0.05,
+     0.4,
+     1
+    ],
+    "ridges_cross": [
+     1,
+     1,
+     3
+    ],
+    "hipness": [
+     0,
+     0.45,
+     1
+    ]
+   },
+   "plan": [
+    [
+     "r",
+     0.5,
+     0,
+     0.5,
+     1
+    ],
+    [
+     "r",
+     0,
+     0.5,
+     1,
+     0.5
+    ]
+   ]
+  },
+  {
+   "id": "gable_dormers",
+   "name": "Gable with dormers",
+   "expect": {
+    "pitched": [
+     0.6,
+     1,
+     3
+    ],
+    "face_balance_side": [
+     0.4,
+     1,
+     1
+    ],
+    "dormers": [
+     1,
+     9,
+     4
+    ],
+    "hipness": [
+     0,
+     0.4,
+     1
+    ]
+   },
+   "plan": [
+    [
+     "r",
+     0.5,
+     0,
+     0.5,
+     1
+    ],
+    [
+     "p",
+     0.12,
+     0.35,
+     0.35,
+     0.5
+    ],
+    [
+     "p",
+     0.65,
+     0.35,
+     0.88,
+     0.5
+    ]
+   ]
+  },
+  {
+   "id": "gable_double",
+   "name": "Two parallel gables with a valley",
+   "expect": {
+    "pitched": [
+     0.7,
+     1,
+     3
+    ],
+    "face_side": [
+     0.6,
+     1,
+     2
+    ],
+    "valleys_parallel": [
+     1,
+     3,
+     5
+    ],
+    "face_balance_side": [
+     0.5,
+     1,
+     1
+    ]
+   },
+   "plan": [
+    [
+     "r",
+     0.25,
+     0,
+     0.25,
+     1
+    ],
+    [
+     "r",
+     0.75,
+     0,
+     0.75,
+     1
+    ],
+    [
+     "v",
+     0.5,
+     0,
+     0.5,
+     1
+    ]
+   ]
+  },
+  {
+   "id": "gable_front_flat_top",
+   "name": "Gable cut off flat along the ridge",
+   "expect": {
+    "flat": [
+     0.12,
+     0.5,
+     3
+    ],
+    "pitched": [
+     0.5,
+     0.88,
+     3
+    ],
+    "face_side": [
+     0.45,
+     0.88,
+     3
+    ],
+    "face_front": [
+     0,
+     0.1,
+     1.5
+    ],
+    "face_rear": [
+     0,
+     0.1,
+     1.5
+    ],
+    "flat_is_top": [
+     1,
+     1,
+     3
+    ]
+   },
+   "plan": [
+    [
+     "b",
+     0.35,
+     0,
+     0.35,
+     1
+    ],
+    [
+     "b",
+     0.65,
+     0,
+     0.65,
+     1
+    ]
+   ]
+  },
+  {
+   "id": "gable_rear_flat",
+   "name": "Gable to the street over most of the depth, flat rear",
+   "expect": {
+    "flat": [
+     0.12,
+     0.55,
+     3
+    ],
+    "pitched": [
+     0.45,
+     0.85,
+     3
+    ],
+    "face_side": [
+     0.5,
+     0.85,
+     3
+    ],
+    "face_front": [
+     0,
+     0.12,
+     1
+    ],
+    "pitched_front_half": [
+     0.5,
+     0.75,
+     1
+    ],
+    "flat_is_top": [
+     0,
+     0,
+     1.5
+    ],
+    "valleys_parallel": [
+     0,
+     0,
+     3
+    ],
+    "hipness": [
+     0,
+     0.4,
+     2
+    ]
+   },
+   "plan": [
+    [
+     "r",
+     0.5,
+     0,
+     0.5,
+     0.7
+    ],
+    [
+     "b",
+     0,
+     0.7,
+     1,
+     0.7
+    ]
+   ]
+  },
+  {
+   "id": "hip",
+   "name": "Hip with a ridge",
+   "expect": {
+    "pitched": [
+     0.7,
+     1,
+     3
+    ],
+    "face_side": [
+     0.4,
+     0.8,
+     2
+    ],
+    "face_front": [
+     0.08,
+     0.3,
+     2
+    ],
+    "face_rear": [
+     0.08,
+     0.3,
+     2
+    ],
+    "hipness": [
+     0.5,
+     1,
+     3
+    ],
+    "slenderness": [
+     1.25,
+     9,
+     1
+    ]
+   },
+   "plan": [
+    [
+     "r",
+     0.5,
+     0.35,
+     0.5,
+     0.65
+    ],
+    [
+     "v",
+     0,
+     0,
+     0.5,
+     0.35
+    ],
+    [
+     "v",
+     1,
+     0,
+     0.5,
+     0.35
+    ],
+    [
+     "v",
+     0,
+     1,
+     0.5,
+     0.65
+    ],
+    [
+     "v",
+     1,
+     1,
+     0.5,
+     0.65
+    ]
+   ]
+  },
+  {
+   "id": "hip_across",
+   "name": "Hip, ridge along the street",
+   "expect": {
+    "pitched": [
+     0.7,
+     1,
+     3
+    ],
+    "face_front": [
+     0.28,
+     0.45,
+     2
+    ],
+    "face_rear": [
+     0.28,
+     0.45,
+     2
+    ],
+    "face_side": [
+     0.12,
+     0.45,
+     2
+    ],
+    "hipness": [
+     0.5,
+     1,
+     3
+    ]
+   },
+   "plan": [
+    [
+     "r",
+     0.3,
+     0.5,
+     0.7,
+     0.5
+    ],
+    [
+     "v",
+     0,
+     0,
+     0.3,
+     0.5
+    ],
+    [
+     "v",
+     0,
+     1,
+     0.3,
+     0.5
+    ],
+    [
+     "v",
+     1,
+     0,
+     0.7,
+     0.5
+    ],
+    [
+     "v",
+     1,
+     1,
+     0.7,
+     0.5
+    ]
+   ]
+  },
+  {
+   "id": "pyramid",
+   "name": "Pyramid",
+   "expect": {
+    "pitched": [
+     0.75,
+     1,
+     3
+    ],
+    "face_side": [
+     0.4,
+     0.6,
+     2
+    ],
+    "face_front": [
+     0.2,
+     0.3,
+     2
+    ],
+    "face_rear": [
+     0.2,
+     0.3,
+     2
+    ],
+    "slenderness": [
+     1,
+     1.25,
+     3
+    ],
+    "hipness": [
+     0.5,
+     1,
+     1
+    ]
+   },
+   "plan": [
+    [
+     "v",
+     0,
+     0,
+     1,
+     1
+    ],
+    [
+     "v",
+     1,
+     0,
+     0,
+     1
+    ]
+   ]
+  },
+  {
+   "id": "hip_front_gable_rear",
+   "name": "Hipped at the street, plain at the rear",
+   "expect": {
+    "pitched": [
+     0.7,
+     1,
+     3
+    ],
+    "face_side": [
+     0.55,
+     0.9,
+     2
+    ],
+    "face_front": [
+     0.08,
+     0.35,
+     3
+    ],
+    "face_rear": [
+     0,
+     0.05,
+     3
+    ]
+   },
+   "plan": [
+    [
+     "r",
+     0.5,
+     0.35,
+     0.5,
+     1
+    ],
+    [
+     "v",
+     0,
+     0,
+     0.5,
+     0.35
+    ],
+    [
+     "v",
+     1,
+     0,
+     0.5,
+     0.35
+    ]
+   ]
+  },
+  {
+   "id": "hip_flat_top",
+   "name": "Hip with a flat top",
+   "expect": {
+    "flat": [
+     0.12,
+     0.55,
+     3
+    ],
+    "pitched": [
+     0.4,
+     0.88,
+     3
+    ],
+    "face_side": [
+     0.2,
+     0.6,
+     1
+    ],
+    "face_front": [
+     0.06,
+     0.3,
+     2
+    ],
+    "face_rear": [
+     0.04,
+     0.3,
+     2
+    ],
+    "flat_is_top": [
+     1,
+     1,
+     3
+    ],
+    "hipness": [
+     0.2,
+     1,
+     1
+    ]
+   },
+   "plan": [
+    [
+     "b",
+     0.3,
+     0.3,
+     0.7,
+     0.3
+    ],
+    [
+     "b",
+     0.7,
+     0.3,
+     0.7,
+     0.7
+    ],
+    [
+     "b",
+     0.7,
+     0.7,
+     0.3,
+     0.7
+    ],
+    [
+     "b",
+     0.3,
+     0.7,
+     0.3,
+     0.3
+    ],
+    [
+     "v",
+     0,
+     0,
+     0.3,
+     0.3
+    ],
+    [
+     "v",
+     1,
+     0,
+     0.7,
+     0.3
+    ],
+    [
+     "v",
+     0,
+     1,
+     0.3,
+     0.7
+    ],
+    [
+     "v",
+     1,
+     1,
+     0.7,
+     0.7
+    ]
+   ]
+  },
+  {
+   "id": "hip_dormers",
+   "name": "Hip with dormers",
+   "expect": {
+    "pitched": [
+     0.6,
+     1,
+     3
+    ],
+    "dormers": [
+     1,
+     9,
+     4
+    ],
+    "hipness": [
+     0.45,
+     1,
+     3
+    ]
+   },
+   "plan": [
+    [
+     "r",
+     0.5,
+     0.35,
+     0.5,
+     0.65
+    ],
+    [
+     "v",
+     0,
+     0,
+     0.5,
+     0.35
+    ],
+    [
+     "v",
+     1,
+     0,
+     0.5,
+     0.35
+    ],
+    [
+     "v",
+     0,
+     1,
+     0.5,
+     0.65
+    ],
+    [
+     "v",
+     1,
+     1,
+     0.5,
+     0.65
+    ],
+    [
+     "p",
+     0.4,
+     0.05,
+     0.6,
+     0.2
+    ]
+   ]
+  },
+  {
+   "id": "hip_cross",
+   "name": "Hip with crossing wings",
+   "expect": {
+    "pitched": [
+     0.65,
+     1,
+     3
+    ],
+    "ridges_cross": [
+     1,
+     1,
+     3
+    ],
+    "hipness": [
+     0.45,
+     1,
+     3
+    ],
+    "face_front": [
+     0.12,
+     0.4,
+     1
+    ]
+   },
+   "plan": [
+    [
+     "r",
+     0.5,
+     0.2,
+     0.5,
+     0.8
+    ],
+    [
+     "r",
+     0.2,
+     0.5,
+     0.5,
+     0.5
+    ],
+    [
+     "v",
+     0,
+     0,
+     0.5,
+     0.2
+    ],
+    [
+     "v",
+     1,
+     0,
+     0.5,
+     0.2
+    ]
+   ]
+  },
+  {
+   "id": "gambrel",
+   "name": "Gambrel",
+   "expect": {
+    "pitched": [
+     0.75,
+     1,
+     3
+    ],
+    "steep": [
+     0.2,
+     0.7,
+     3
+    ],
+    "face_side": [
+     0.6,
+     1,
+     2
+    ],
+    "mansard_sides": [
+     2,
+     2,
+     3
+    ]
+   },
+   "plan": [
+    [
+     "r",
+     0.5,
+     0,
+     0.5,
+     1
+    ],
+    [
+     "b",
+     0.2,
+     0,
+     0.2,
+     1
+    ],
+    [
+     "b",
+     0.8,
+     0,
+     0.8,
+     1
+    ]
+   ]
+  },
+  {
+   "id": "mansard_round",
+   "name": "Mansard on all sides",
+   "expect": {
+    "steep": [
+     0.12,
+     0.6,
+     3
+    ],
+    "flat": [
+     0.3,
+     0.85,
+     2
+    ],
+    "mansard_sides": [
+     3,
+     4,
+     4
+    ]
+   },
+   "plan": [
+    [
+     "b",
+     0.12,
+     0.12,
+     0.88,
+     0.12
+    ],
+    [
+     "b",
+     0.88,
+     0.12,
+     0.88,
+     0.88
+    ],
+    [
+     "b",
+     0.88,
+     0.88,
+     0.12,
+     0.88
+    ],
+    [
+     "b",
+     0.12,
+     0.88,
+     0.12,
+     0.12
+    ]
+   ]
+  },
+  {
+   "id": "mansard_front",
+   "name": "Mansard at the street, flat behind",
+   "expect": {
+    "steep": [
+     0.03,
+     0.25,
+     3
+    ],
+    "flat": [
+     0.65,
+     0.97,
+     3
+    ],
+    "mansard_front": [
+     1,
+     1,
+     4
+    ],
+    "mansard_sides": [
+     1,
+     2,
+     1
+    ]
+   },
+   "plan": [
+    [
+     "b",
+     0,
+     0.12,
+     1,
+     0.12
+    ]
+   ]
+  },
+  {
+   "id": "shed_rear",
+   "name": "Shed falling to the rear",
+   "expect": {
+    "pitched": [
+     0.7,
+     1,
+     3
+    ],
+    "face_rear": [
+     0.7,
+     1,
+     4
+    ]
+   },
+   "plan": [
+    [
+     "a",
+     0.5,
+     0.2,
+     0.5,
+     0.8
+    ]
+   ]
+  },
+  {
+   "id": "shed_front",
+   "name": "Shed falling to the street",
+   "expect": {
+    "pitched": [
+     0.7,
+     1,
+     3
+    ],
+    "face_front": [
+     0.7,
+     1,
+     4
+    ]
+   },
+   "plan": [
+    [
+     "a",
+     0.5,
+     0.8,
+     0.5,
+     0.2
+    ]
+   ]
+  },
+  {
+   "id": "shed_side",
+   "name": "Shed falling to one side",
+   "expect": {
+    "pitched": [
+     0.7,
+     1,
+     3
+    ],
+    "face_side": [
+     0.7,
+     1,
+     3
+    ],
+    "face_balance_side": [
+     0,
+     0.15,
+     4
+    ]
+   },
+   "plan": [
+    [
+     "a",
+     0.2,
+     0.5,
+     0.8,
+     0.5
+    ]
+   ]
+  },
+  {
+   "id": "shed_split",
+   "name": "Two sheds at different heights (clerestory)",
+   "expect": {
+    "pitched": [
+     0.6,
+     1,
+     3
+    ],
+    "clerestory": [
+     1,
+     1,
+     5
+    ]
+   },
+   "plan": [
+    [
+     "b",
+     0,
+     0.5,
+     1,
+     0.5
+    ],
+    [
+     "a",
+     0.5,
+     0.45,
+     0.5,
+     0.1
+    ],
+    [
+     "a",
+     0.5,
+     0.55,
+     0.5,
+     0.9
+    ]
+   ]
+  },
+  {
+   "id": "butterfly",
+   "name": "Butterfly",
+   "expect": {
+    "pitched": [
+     0.6,
+     1,
+     2
+    ],
+    "valley_centre": [
+     1,
+     1,
+     5
+    ]
+   },
+   "plan": [
+    [
+     "v",
+     0.5,
+     0,
+     0.5,
+     1
+    ],
+    [
+     "a",
+     0.1,
+     0.5,
+     0.4,
+     0.5
+    ],
+    [
+     "a",
+     0.9,
+     0.5,
+     0.6,
+     0.5
+    ]
+   ]
+  },
+  {
+   "id": "sawtooth",
+   "name": "Sawtooth",
+   "expect": {
+    "valleys_parallel": [
+     2,
+     20,
+     3
+    ],
+    "pitched": [
+     0.5,
+     1,
+     2
+    ],
+    "sawtooth": [
+     1,
+     1,
+     5
+    ],
+    "face_balance_side": [
+     0,
+     0.35,
+     3
+    ]
+   },
+   "plan": [
+    [
+     "b",
+     0,
+     0.25,
+     1,
+     0.25
+    ],
+    [
+     "b",
+     0,
+     0.5,
+     1,
+     0.5
+    ],
+    [
+     "b",
+     0,
+     0.75,
+     1,
+     0.75
+    ]
+   ]
+  },
+  {
+   "id": "vault",
+   "name": "Barrel vault or bow truss",
+   "expect": {
+    "curved": [
+     0.6,
+     1,
+     6
+    ],
+    "flat": [
+     0,
+     0.7,
+     1
+    ]
+   },
+   "plan": [
+    [
+     "r",
+     0.5,
+     0,
+     0.5,
+     1
+    ],
+    [
+     "b",
+     0.25,
+     0,
+     0.25,
+     1
+    ],
+    [
+     "b",
+     0.75,
+     0,
+     0.75,
+     1
+    ]
+   ]
+  },
+  {
+   "id": "dome",
+   "name": "Dome or cone",
+   "expect": {
+    "radial": [
+     0.6,
+     1,
+     6
+    ],
+    "slenderness": [
+     1,
+     1.3,
+     2
+    ]
+   },
+   "plan": [
+    [
+     "c",
+     0.5,
+     0.5,
+     0.45
+    ],
+    [
+     "c",
+     0.5,
+     0.5,
+     0.2
+    ]
+   ]
+  },
+  {
+   "id": "flat_turret",
+   "name": "Flat with a corner turret",
+   "expect": {
+    "flat": [
+     0.6,
+     1,
+     3
+    ],
+    "turret": [
+     1,
+     2,
+     6
+    ]
+   },
+   "plan": [
+    [
+     "o"
+    ],
+    [
+     "c",
+     0.12,
+     0.12,
+     0.12
+    ]
+   ]
+  },
+  {
+   "id": "pitched_turret",
+   "name": "Pitched with a corner turret",
+   "expect": {
+    "pitched": [
+     0.5,
+     1,
+     3
+    ],
+    "turret": [
+     1,
+     2,
+     6
+    ]
+   },
+   "plan": [
+    [
+     "r",
+     0.5,
+     0,
+     0.5,
+     1
+    ],
+    [
+     "c",
+     0.12,
+     0.12,
+     0.12
+    ]
+   ]
+  },
+  {
+   "id": "mixed_flat_pitched",
+   "name": "Part flat, part pitched",
+   "expect": {
+    "flat": [
+     0.25,
+     0.75,
+     2
+    ],
+    "pitched": [
+     0.25,
+     0.75,
+     2
+    ],
+    "facets": [
+     3,
+     12,
+     1
+    ],
+    "mixed_base": [
+     1,
+     1,
+     1.5
+    ]
+   },
+   "plan": [
+    [
+     "b",
+     0,
+     0.5,
+     1,
+     0.5
+    ],
+    [
+     "r",
+     0.5,
+     0.5,
+     0.5,
+     1
+    ]
+   ],
+   "note": "the general form; a closer entry wins when one fits"
+  },
+  {
+   "id": "mixed_pitched",
+   "name": "Many pitched faces",
+   "expect": {
+    "pitched": [
+     0.7,
+     1,
+     3
+    ],
+    "facets": [
+     7,
+     40,
+     3
+    ],
+    "mixed_base": [
+     1,
+     1,
+     1.5
+    ]
+   },
+   "plan": [
+    [
+     "r",
+     0.3,
+     0,
+     0.3,
+     0.6
+    ],
+    [
+     "r",
+     0.3,
+     0.6,
+     1,
+     0.6
+    ],
+    [
+     "v",
+     0.3,
+     0.6,
+     0,
+     1
+    ]
+   ]
+  }
+ ],
+ "materials": [
+  {
+   "id": "membrane_white",
+   "name": "White cool-roof membrane or coating",
+   "family": "membrane",
+   "lab": [
+    [
+     88,
+     0,
+     2
+    ],
+    [
+     95,
+     0,
+     1
+    ],
+    [
+     82,
+     -1,
+     1
+    ]
+   ],
+   "pitch": [
+    0,
+    12
+   ],
+   "texture": [
+    0,
+    9
+   ],
+   "at_25cm": "material",
+   "drawing": {
+    "pattern": "plain",
+    "colour": "#eef0f0"
+   },
+   "strength": [
+    2800,
+    9000
+   ]
+  },
+  {
+   "id": "membrane_light_grey",
+   "name": "Light grey membrane or coating",
+   "family": "membrane",
+   "lab": [
+    [
+     74,
+     0,
+     1
+    ],
+    [
+     68,
+     -1,
+     0
+    ]
+   ],
+   "pitch": [
+    0,
+    12
+   ],
+   "texture": [
+    0,
+    7
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "plain",
+    "colour": "#b9bcbc"
+   }
+  },
+  {
+   "id": "membrane_grey",
+   "name": "Grey membrane",
+   "family": "membrane",
+   "lab": [
+    [
+     56,
+     0,
+     1
+    ]
+   ],
+   "pitch": [
+    0,
+    12
+   ],
+   "texture": [
+    0,
+    5
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "plain",
+    "colour": "#868888"
+   }
+  },
+  {
+   "id": "membrane_dark",
+   "name": "Dark membrane (EPDM, torch-down)",
+   "family": "membrane",
+   "lab": [
+    [
+     34,
+     0,
+     1
+    ],
+    [
+     26,
+     0,
+     0
+    ]
+   ],
+   "pitch": [
+    0,
+    12
+   ],
+   "texture": [
+    0,
+    6
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "plain",
+    "colour": "#4c4d4e"
+   },
+   "strength": [
+    600,
+    2300
+   ]
+  },
+  {
+   "id": "membrane_tan",
+   "name": "Tan or buff membrane",
+   "family": "membrane",
+   "lab": [
+    [
+     76,
+     2,
+     10
+    ]
+   ],
+   "pitch": [
+    0,
+    12
+   ],
+   "texture": [
+    0,
+    7
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "plain",
+    "colour": "#c9bba5"
+   }
+  },
+  {
+   "id": "membrane_green",
+   "name": "Green coated membrane",
+   "family": "membrane",
+   "lab": [
+    [
+     55,
+     -10,
+     6
+    ]
+   ],
+   "pitch": [
+    0,
+    12
+   ],
+   "texture": [
+    0,
+    8
+   ],
+   "at_25cm": "material",
+   "drawing": {
+    "pattern": "plain",
+    "colour": "#77917a"
+   }
+  },
+  {
+   "id": "membrane_red",
+   "name": "Red or brown coated membrane",
+   "family": "membrane",
+   "lab": [
+    [
+     45,
+     14,
+     10
+    ]
+   ],
+   "pitch": [
+    0,
+    12
+   ],
+   "texture": [
+    0,
+    8
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "plain",
+    "colour": "#8d5f55"
+   }
+  },
+  {
+   "id": "silver_coat",
+   "name": "Aluminium-coated roof",
+   "family": "membrane",
+   "lab": [
+    [
+     80,
+     -1,
+     -3
+    ]
+   ],
+   "pitch": [
+    0,
+    12
+   ],
+   "texture": [
+    3,
+    12
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "plain",
+    "colour": "#c3c8cd"
+   },
+   "common": 0.8
+  },
+  {
+   "id": "gravel_grey",
+   "name": "Tar and gravel, grey",
+   "family": "built_up",
+   "lab": [
+    [
+     58,
+     1,
+     4
+    ],
+    [
+     64,
+     1,
+     5
+    ]
+   ],
+   "pitch": [
+    0,
+    12
+   ],
+   "texture": [
+    2,
+    12
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "dots",
+    "colour": "#96928b"
+   }
+  },
+  {
+   "id": "gravel_tan",
+   "name": "Tar and gravel, tan",
+   "family": "built_up",
+   "lab": [
+    [
+     64,
+     3,
+     11
+    ],
+    [
+     70,
+     3,
+     12
+    ]
+   ],
+   "pitch": [
+    0,
+    12
+   ],
+   "texture": [
+    2,
+    12
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "dots",
+    "colour": "#ab9a84"
+   }
+  },
+  {
+   "id": "gravel_white",
+   "name": "Tar and gravel, white stone",
+   "family": "built_up",
+   "lab": [
+    [
+     78,
+     1,
+     4
+    ]
+   ],
+   "pitch": [
+    0,
+    12
+   ],
+   "texture": [
+    4,
+    14
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "dots",
+    "colour": "#cbc7bf"
+   }
+  },
+  {
+   "id": "gravel_dark",
+   "name": "Tar and gravel, worn dark",
+   "family": "built_up",
+   "lab": [
+    [
+     44,
+     1,
+     5
+    ]
+   ],
+   "pitch": [
+    0,
+    12
+   ],
+   "texture": [
+    3,
+    12
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "dots",
+    "colour": "#6e6a62"
+   },
+   "strength": [
+    900,
+    3300
+   ]
+  },
+  {
+   "id": "cap_sheet_grey",
+   "name": "Mineral cap sheet, grey",
+   "family": "built_up",
+   "lab": [
+    [
+     50,
+     0,
+     2
+    ],
+    [
+     56,
+     0,
+     2
+    ]
+   ],
+   "pitch": [
+    0,
+    12
+   ],
+   "texture": [
+    1,
+    6
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "lanes",
+    "colour": "#7b7a77"
+   },
+   "note": "lanes about 1 m wide",
+   "strength": [
+    900,
+    3600
+   ]
+  },
+  {
+   "id": "cap_sheet_tan",
+   "name": "Mineral cap sheet, tan",
+   "family": "built_up",
+   "lab": [
+    [
+     60,
+     4,
+     10
+    ]
+   ],
+   "pitch": [
+    0,
+    12
+   ],
+   "texture": [
+    1,
+    6
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "lanes",
+    "colour": "#a28f7d"
+   }
+  },
+  {
+   "id": "cap_sheet_red",
+   "name": "Mineral cap sheet, red-brown",
+   "family": "built_up",
+   "lab": [
+    [
+     46,
+     12,
+     12
+    ]
+   ],
+   "pitch": [
+    0,
+    12
+   ],
+   "texture": [
+    1,
+    6
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "lanes",
+    "colour": "#8d6455"
+   }
+  },
+  {
+   "id": "cap_sheet_green",
+   "name": "Mineral cap sheet, green",
+   "family": "built_up",
+   "lab": [
+    [
+     48,
+     -8,
+     6
+    ]
+   ],
+   "pitch": [
+    0,
+    12
+   ],
+   "texture": [
+    1,
+    6
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "lanes",
+    "colour": "#667b68"
+   }
+  },
+  {
+   "id": "roll_roofing",
+   "name": "Rolled roofing, visible laps",
+   "family": "built_up",
+   "lab": [
+    [
+     46,
+     1,
+     4
+    ]
+   ],
+   "pitch": [
+    0,
+    60
+   ],
+   "texture": [
+    4,
+    12
+   ],
+   "at_25cm": "none",
+   "drawing": {
+    "pattern": "lanes",
+    "colour": "#726e67"
+   },
+   "common": 0.8
+  },
+  {
+   "id": "shingle_light_grey",
+   "name": "Asphalt shingle, light grey",
+   "family": "shingle",
+   "lab": [
+    [
+     64,
+     0,
+     2
+    ]
+   ],
+   "pitch": [
+    12,
+    60
+   ],
+   "texture": [
+    2,
+    10
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "courses",
+    "colour": "#9c9b98"
+   }
+  },
+  {
+   "id": "shingle_grey",
+   "name": "Asphalt shingle, grey",
+   "family": "shingle",
+   "lab": [
+    [
+     50,
+     0,
+     1
+    ]
+   ],
+   "pitch": [
+    12,
+    60
+   ],
+   "texture": [
+    2,
+    10
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "courses",
+    "colour": "#777776"
+   }
+  },
+  {
+   "id": "shingle_charcoal",
+   "name": "Asphalt shingle, charcoal",
+   "family": "shingle",
+   "lab": [
+    [
+     34,
+     0,
+     0
+    ],
+    [
+     28,
+     0,
+     -1
+    ]
+   ],
+   "pitch": [
+    12,
+    60
+   ],
+   "texture": [
+    1,
+    9
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "courses",
+    "colour": "#505153"
+   },
+   "strength": [
+    900,
+    2800
+   ]
+  },
+  {
+   "id": "shingle_brown",
+   "name": "Asphalt shingle, brown",
+   "family": "shingle",
+   "lab": [
+    [
+     42,
+     5,
+     10
+    ],
+    [
+     36,
+     4,
+     8
+    ]
+   ],
+   "pitch": [
+    12,
+    60
+   ],
+   "texture": [
+    2,
+    10
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "courses",
+    "colour": "#73604f"
+   }
+  },
+  {
+   "id": "shingle_tan",
+   "name": "Asphalt shingle, tan",
+   "family": "shingle",
+   "lab": [
+    [
+     60,
+     4,
+     12
+    ]
+   ],
+   "pitch": [
+    12,
+    60
+   ],
+   "texture": [
+    2,
+    10
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "courses",
+    "colour": "#a38f78"
+   }
+  },
+  {
+   "id": "shingle_red",
+   "name": "Asphalt shingle, red",
+   "family": "shingle",
+   "lab": [
+    [
+     40,
+     16,
+     12
+    ]
+   ],
+   "pitch": [
+    12,
+    60
+   ],
+   "texture": [
+    2,
+    10
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "courses",
+    "colour": "#845048"
+   }
+  },
+  {
+   "id": "shingle_green",
+   "name": "Asphalt shingle, green",
+   "family": "shingle",
+   "lab": [
+    [
+     44,
+     -8,
+     5
+    ]
+   ],
+   "pitch": [
+    12,
+    60
+   ],
+   "texture": [
+    2,
+    10
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "courses",
+    "colour": "#5d7160"
+   }
+  },
+  {
+   "id": "tile_barrel_red",
+   "name": "Clay barrel tile, red",
+   "family": "tile",
+   "lab": [
+    [
+     52,
+     24,
+     24
+    ],
+    [
+     46,
+     24,
+     20
+    ],
+    [
+     58,
+     22,
+     26
+    ]
+   ],
+   "pitch": [
+    8,
+    60
+   ],
+   "texture": [
+    4,
+    20
+   ],
+   "at_25cm": "material",
+   "drawing": {
+    "pattern": "scallop",
+    "colour": "#b0674c"
+   }
+  },
+  {
+   "id": "tile_barrel_mixed",
+   "name": "Clay barrel tile, mixed browns",
+   "family": "tile",
+   "lab": [
+    [
+     50,
+     13,
+     17
+    ],
+    [
+     56,
+     12,
+     20
+    ]
+   ],
+   "pitch": [
+    8,
+    60
+   ],
+   "texture": [
+    4,
+    20
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "scallop",
+    "colour": "#94705a"
+   }
+  },
+  {
+   "id": "tile_flat_concrete",
+   "name": "Flat concrete or clay tile",
+   "family": "tile",
+   "lab": [
+    [
+     52,
+     8,
+     12
+    ]
+   ],
+   "pitch": [
+    12,
+    60
+   ],
+   "texture": [
+    4,
+    14
+   ],
+   "at_25cm": "none",
+   "drawing": {
+    "pattern": "courses",
+    "colour": "#8d7565"
+   },
+   "common": 0.8
+  },
+  {
+   "id": "slate",
+   "name": "Slate",
+   "family": "slate",
+   "lab": [
+    [
+     42,
+     -1,
+     -5
+    ],
+    [
+     38,
+     -1,
+     -6
+    ]
+   ],
+   "pitch": [
+    12,
+    60
+   ],
+   "texture": [
+    2,
+    10
+   ],
+   "at_25cm": "none",
+   "drawing": {
+    "pattern": "courses",
+    "colour": "#5f666d"
+   },
+   "common": 0.85
+  },
+  {
+   "id": "wood_shake",
+   "name": "Wood shake or shingle",
+   "family": "wood_shingle",
+   "lab": [
+    [
+     48,
+     4,
+     11
+    ],
+    [
+     42,
+     4,
+     9
+    ]
+   ],
+   "pitch": [
+    12,
+    60
+   ],
+   "texture": [
+    4,
+    16
+   ],
+   "at_25cm": "none",
+   "drawing": {
+    "pattern": "courses",
+    "colour": "#80705d"
+   },
+   "common": 0.8
+  },
+  {
+   "id": "metal_seam_grey",
+   "name": "Standing-seam metal, grey",
+   "family": "metal",
+   "lab": [
+    [
+     62,
+     -1,
+     -2
+    ]
+   ],
+   "pitch": [
+    8,
+    60
+   ],
+   "texture": [
+    2,
+    12
+   ],
+   "at_25cm": "none",
+   "drawing": {
+    "pattern": "seams",
+    "colour": "#949799"
+   },
+   "common": 0.75
+  },
+  {
+   "id": "metal_seam_dark",
+   "name": "Standing-seam metal, dark",
+   "family": "metal",
+   "lab": [
+    [
+     36,
+     -1,
+     -3
+    ]
+   ],
+   "pitch": [
+    8,
+    60
+   ],
+   "texture": [
+    1,
+    10
+   ],
+   "at_25cm": "none",
+   "drawing": {
+    "pattern": "seams",
+    "colour": "#525658"
+   },
+   "common": 0.75
+  },
+  {
+   "id": "metal_white",
+   "name": "Painted metal, white or light",
+   "family": "metal",
+   "lab": [
+    [
+     86,
+     0,
+     0
+    ]
+   ],
+   "pitch": [
+    8,
+    60
+   ],
+   "texture": [
+    2,
+    12
+   ],
+   "at_25cm": "none",
+   "drawing": {
+    "pattern": "seams",
+    "colour": "#d8d8d8"
+   },
+   "common": 0.7
+  },
+  {
+   "id": "copper_green",
+   "name": "Copper, green patina",
+   "family": "metal",
+   "lab": [
+    [
+     62,
+     -20,
+     4
+    ],
+    [
+     56,
+     -18,
+     2
+    ]
+   ],
+   "pitch": [
+    8,
+    60
+   ],
+   "texture": [
+    1,
+    14
+   ],
+   "at_25cm": "material",
+   "drawing": {
+    "pattern": "seams",
+    "colour": "#6fa38d"
+   },
+   "common": 0.9
+  },
+  {
+   "id": "copper_brown",
+   "name": "Copper, brown",
+   "family": "metal",
+   "lab": [
+    [
+     40,
+     12,
+     14
+    ]
+   ],
+   "pitch": [
+    8,
+    60
+   ],
+   "texture": [
+    1,
+    12
+   ],
+   "at_25cm": "none",
+   "drawing": {
+    "pattern": "seams",
+    "colour": "#7d5747"
+   },
+   "common": 0.75
+  },
+  {
+   "id": "corrugated",
+   "name": "Corrugated metal",
+   "family": "metal",
+   "lab": [
+    [
+     66,
+     0,
+     2
+    ]
+   ],
+   "pitch": [
+    8,
+    60
+   ],
+   "texture": [
+    3,
+    14
+   ],
+   "at_25cm": "none",
+   "drawing": {
+    "pattern": "seams",
+    "colour": "#a09f9c"
+   },
+   "common": 0.7
+  },
+  {
+   "id": "deck_wood",
+   "name": "Timber decking",
+   "family": "decking",
+   "lab": [
+    [
+     52,
+     9,
+     18
+    ],
+    [
+     58,
+     9,
+     20
+    ],
+    [
+     46,
+     7,
+     14
+    ]
+   ],
+   "pitch": [
+    0,
+    12
+   ],
+   "texture": [
+    4,
+    16
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "boards",
+    "colour": "#93775a"
+   },
+   "common": 0.9
+  },
+  {
+   "id": "deck_grey",
+   "name": "Weathered or composite decking, grey",
+   "family": "decking",
+   "lab": [
+    [
+     56,
+     2,
+     6
+    ]
+   ],
+   "pitch": [
+    0,
+    12
+   ],
+   "texture": [
+    4,
+    16
+   ],
+   "at_25cm": "none",
+   "drawing": {
+    "pattern": "boards",
+    "colour": "#8d8780"
+   },
+   "common": 0.75
+  },
+  {
+   "id": "pavers_grey",
+   "name": "Pavers, grey",
+   "family": "paving",
+   "lab": [
+    [
+     64,
+     0,
+     4
+    ]
+   ],
+   "pitch": [
+    0,
+    12
+   ],
+   "texture": [
+    4,
+    14
+   ],
+   "at_25cm": "none",
+   "drawing": {
+    "pattern": "grid",
+    "colour": "#9f9d95"
+   },
+   "common": 0.75
+  },
+  {
+   "id": "pavers_warm",
+   "name": "Pavers or quarry tile, warm",
+   "family": "paving",
+   "lab": [
+    [
+     54,
+     14,
+     16
+    ]
+   ],
+   "pitch": [
+    0,
+    12
+   ],
+   "texture": [
+    4,
+    14
+   ],
+   "at_25cm": "none",
+   "drawing": {
+    "pattern": "grid",
+    "colour": "#a27a66"
+   },
+   "common": 0.85
+  },
+  {
+   "id": "concrete",
+   "name": "Bare concrete deck",
+   "family": "paving",
+   "lab": [
+    [
+     70,
+     1,
+     6
+    ]
+   ],
+   "pitch": [
+    0,
+    12
+   ],
+   "texture": [
+    2,
+    8
+   ],
+   "at_25cm": "none",
+   "drawing": {
+    "pattern": "plain",
+    "colour": "#b2aca2"
+   },
+   "common": 0.85
+  },
+  {
+   "id": "glass",
+   "name": "Glass roof or large skylight",
+   "family": "glazed",
+   "lab": [
+    [
+     40,
+     -2,
+     -8
+    ],
+    [
+     60,
+     -2,
+     -6
+    ]
+   ],
+   "pitch": [
+    0,
+    60
+   ],
+   "texture": [
+    4,
+    30
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "grid",
+    "colour": "#62747f"
+   }
+  },
+  {
+   "id": "solar_panels",
+   "name": "Solar panels",
+   "family": "solar",
+   "lab": [
+    [
+     28,
+     1,
+     -8
+    ],
+    [
+     22,
+     1,
+     -10
+    ]
+   ],
+   "pitch": [
+    0,
+    60
+   ],
+   "texture": [
+    3,
+    18
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "panels",
+    "colour": "#2c3447"
+   }
+  },
+  {
+   "id": "planting",
+   "name": "Roof planting",
+   "family": "green",
+   "lab": [
+    [
+     45,
+     -12,
+     18
+    ],
+    [
+     36,
+     -10,
+     14
+    ]
+   ],
+   "pitch": [
+    0,
+    60
+   ],
+   "texture": [
+    4,
+    30
+   ],
+   "at_25cm": "material",
+   "drawing": {
+    "pattern": "tufts",
+    "colour": "#6d7f45"
+   }
+  },
+  {
+   "id": "turf_artificial",
+   "name": "Artificial turf",
+   "family": "green",
+   "lab": [
+    [
+     46,
+     -22,
+     22
+    ],
+    [
+     40,
+     -18,
+     16
+    ]
+   ],
+   "pitch": [
+    0,
+    12
+   ],
+   "texture": [
+    0,
+    7
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "tufts",
+    "colour": "#4d7a3c"
+   },
+   "common": 0.95
+  },
+  {
+   "id": "tar_patch",
+   "name": "Tar or fresh patching",
+   "family": "built_up",
+   "lab": [
+    [
+     22,
+     0,
+     0
+    ]
+   ],
+   "pitch": [
+    0,
+    12
+   ],
+   "texture": [
+    0,
+    8
+   ],
+   "at_25cm": "family",
+   "drawing": {
+    "pattern": "plain",
+    "colour": "#38383a"
+   },
+   "common": 0.8,
+   "strength": [
+    300,
+    1800
+   ]
+  }
+ ],
+ "features": [
+  {
+   "id": "light_well", "real": [20, 22],
+   "name": "Light well",
+   "area_m2": [
+    1,
+    60
+   ],
+   "height_m": [
+    -60,
+    -1.8
+   ],
+   "proof": "lidar",
+   "symbol": "well"
+  },
+  {
+   "id": "stair_room", "real": [5, 5],
+   "name": "Stair head or lift room",
+   "area_m2": [
+    2.5,
+    16
+   ],
+   "height_m": [
+    1.6,
+    4.5
+   ],
+   "proof": "lidar",
+   "symbol": "room"
+  },
+  {
+   "id": "roof_room", "real": [1, 1],
+   "name": "Penthouse or roof room",
+   "area_m2": [
+    16,
+    200
+   ],
+   "height_m": [
+    1.6,
+    6
+   ],
+   "proof": "lidar",
+   "symbol": "room"
+  },
+  {
+   "id": "skylight", "real": [20, 22],
+   "name": "Skylight",
+   "area_m2": [
+    0.4,
+    16
+   ],
+   "height_m": [
+    0.1,
+    0.9
+   ],
+   "proof": "lidar+photo",
+   "symbol": "skylight",
+   "note": "the raised kerb is measured; that it is glass is read from the photograph"
+  },
+  {
+   "id": "chimney", "real": [14, 16],
+   "name": "Chimney",
+   "area_m2": [
+    0.2,
+    2.5
+   ],
+   "height_m": [
+    0.7,
+    5
+   ],
+   "proof": "lidar",
+   "symbol": "chimney"
+  },
+  {
+   "id": "vent", "real": [31, 43],
+   "name": "Vent or pipe",
+   "area_m2": [
+    0.06,
+    0.6
+   ],
+   "height_m": [
+    0.25,
+    1.6
+   ],
+   "proof": "lidar",
+   "symbol": "vent"
+  },
+  {
+   "id": "machinery", "real": [8, 12],
+   "name": "Plant or machinery",
+   "area_m2": [
+    0.6,
+    60
+   ],
+   "height_m": [
+    0.4,
+    3
+   ],
+   "proof": "lidar",
+   "symbol": "machine"
+  },
+  {
+   "id": "raised_box", "real": [12, 24],
+   "name": "Raised box, kind not clear",
+   "area_m2": [
+    0.4,
+    16
+   ],
+   "height_m": [
+    0.1,
+    1.6
+   ],
+   "proof": "lidar",
+   "symbol": "box",
+   "note": "hatch, skylight kerb, duct or machine: size and height are measured, the kind is not"
+  },
+  {
+   "id": "platform", "real": [4, 4],
+   "name": "Raised platform (low, on all sides)",
+   "area_m2": [
+    4,
+    200
+   ],
+   "height_m": [
+    0.3,
+    1.6
+   ],
+   "proof": "lidar",
+   "symbol": "box",
+   "note": "a covered shaft, a plinth or a low roof over a stair"
+  },
+  {
+   "id": "solar_array", "real": [3, 4],
+   "name": "Solar panels",
+   "area_m2": [
+    3,
+    400
+   ],
+   "height_m": [
+    0.05,
+    1.2
+   ],
+   "proof": "photo+lidar",
+   "symbol": "solar"
+  },
+  {
+   "id": "deck", "real": [9, 17],
+   "name": "Roof deck",
+   "area_m2": [
+    4,
+    200
+   ],
+   "height_m": [
+    -0.3,
+    0.8
+   ],
+   "proof": "photo+lidar",
+   "symbol": "deck"
+  },
+  {
+   "id": "railing", "real": [3, 14],
+   "name": "Railing or fence",
+   "area_m2": [
+    0,
+    0
+   ],
+   "height_m": [
+    0.7,
+    1.6
+   ],
+   "proof": "lidar",
+   "symbol": "railing"
+  },
+  {
+   "id": "planter",
+   "name": "Planter or roof garden",
+   "area_m2": [
+    0.5,
+    200
+   ],
+   "height_m": [
+    0.1,
+    3
+   ],
+   "proof": "photo+lidar",
+   "symbol": "planter"
+  },
+  {
+   "id": "parapet",
+   "name": "Parapet",
+   "area_m2": [
+    0,
+    0
+   ],
+   "height_m": [
+    0.2,
+    2.5
+   ],
+   "proof": "lidar",
+   "symbol": "parapet"
+  },
+  {
+   "id": "dormer", "real": [6, 6],
+   "name": "Dormer",
+   "area_m2": [
+    1,
+    20
+   ],
+   "height_m": [
+    0.5,
+    4
+   ],
+   "proof": "lidar",
+   "symbol": "dormer"
+  },
+  {
+   "id": "patch", "real": [7, 14],
+   "name": "Patch of another colour or material",
+   "area_m2": [
+    1.5,
+    2000
+   ],
+   "height_m": [
+    -0.1,
+    0.1
+   ],
+   "proof": "photo",
+   "symbol": "patch"
+  },
+  {
+   "id": "tree_over", "real": [1, 4],
+   "name": "Tree crown over the roof",
+   "area_m2": [
+    2,
+    2000
+   ],
+   "height_m": [
+    0.5,
+    30
+   ],
+   "proof": "lidar+photo",
+   "symbol": "tree"
+  }
+ ]
+}
