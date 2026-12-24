@@ -227,6 +227,14 @@ that many seconds in, so `-KerbsideTour` can walk into a house.
   cm higher (`LIFTS_CM`, tools/unreal/ground_setup.py), which is all that was measured. People and cars stand on what
   is drawn, so they go up with it.
 
+## Freezes, 24 December
+
+A walk of four minutes through the finished city, from the editor (`-game`, a trace on): 33.6 frames a second, 59 of
+7,716 frames over 80 ms. Of the 24 longest, six were the check saving its own pictures; the longest (2.9 s) was a
+material changed that day being compiled, kept since; four of 1.2 to 1.6 s waited for the machine (tiles read from the
+external drive while a 16 GB Mac swaps). Python in the game went (`-DisablePython`): 0.6 s at the start, and a fifth of
+a second at each clearing up.
+
 ## Packing the city into an app of its own
 
 `python3 tools/unreal/package_app.py` compiles the game, cooks the city and archives `Kerbside.app`. On 24

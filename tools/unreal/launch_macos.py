@@ -19,7 +19,8 @@ def launch_command(project: Path, engine: Path, log: Path, extra: list[str]) -> 
               / "Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor")
     if project.suffix != ".uproject" or not binary.is_file():
         raise ValueError("existing Unreal project and engine installation required")
-    return [str(binary), str(project), "-game", "-windowed", "-NoSplash",
+    # (No Python: the game has no use for the editor's, whose own clearing up stopped it a fifth of a second at a time.)
+    return [str(binary), str(project), "-game", "-windowed", "-NoSplash", "-DisablePython",
             "-abslog=" + str(log.resolve()), *extra]
 
 
