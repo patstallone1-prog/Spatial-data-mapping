@@ -162,7 +162,7 @@ def _colours(photos: dict, at: np.ndarray) -> tuple[dict, str | None, np.ndarray
     # August's high sun shows more and truer; but where the two differ by a new covering's worth and February
     # sees the part in the sun too, the roof was done over in between and the newer photograph is the roof.
     best = max(seen, key=lambda k: min(seen[k]["lit"], 0.5) + (0.12 if k == "noaa-2022" else 0))
-    if len(seen) == 2 and seen["noaa-2025"]["lit"] > 0.15 and colour.delta_e(seen["noaa-2022"]["lab"], seen["noaa-2025"]["lab"]) > CHANGED_DE:
+    if len(seen) == 2 and seen["noaa-2025"]["lit"] > 0.15 and colour.delta_e(seen["noaa-2022"]["lab"], seen["noaa-2025"]["lab"]) > CHANGED_DE and not _shade_like(seen["noaa-2025"]["lab"], seen["noaa-2022"]["lab"]):
         best = "noaa-2025"
     at_best = seen[best]["_at"]
     for v in seen.values():
@@ -206,6 +206,13 @@ def solar(frame: Frame, h: dict, s: dict, photos: dict) -> list[dict]:
         out.append({**box, "mask": part, "ring": surface.outline_of(part, frame), "height_m": round(over, 2),
                     "confidence": round(0.35 + 0.2 * both + (0.2 if stands else 0) + 0.15 * (box["fills"] > 0.75), 2)})
     return out
+
+
+def _shade_like(lab, other=None) -> bool:
+    """Skylight alone lights a shaded roof: dark and blue, whatever its covering."""
+    if lab[0] < 24 and lab[2] < -6:
+        return True
+    return other is not None and lab[0] < other[0] - 15 and lab[2] < other[2] - 5
 
 
 def _confirmed(photos: dict, best: str, piece: np.ndarray, part: np.ndarray, base) -> float | None:
@@ -291,15 +298,18 @@ def measure(store: Store, building: dict, rows: list[dict], me: dict, vocabulary
             p = photos[best]
             image, found = colour.clusters(p["lab"], lit_at)
             spread = None
+            shaded = _shade_like(found[0]["lab"] if found else seen[best]["lab"])
             if len(seen) == 2:
                 spread = round(colour.delta_e(seen["noaa-2022"]["lab"], seen["noaa-2025"]["lab"]), 1)
             entry["colour"] = {"lab": found[0]["lab"] if found else seen[best]["lab"], "hex": found[0]["hex"] if found else seen[best]["hex"],
                                "how": "measured", "source": best, "sunlit_share": seen[best]["lit"], "two_dates_differ_de00": spread, "covered_anew": bool(spread and spread > CHANGED_DE and best == "noaa-2025"),
                                "confidence": round(min(0.95, 0.45 + 0.5 * min(seen[best]["lit"] / 0.4, 1)) * (0.75 if spread and spread > CHANGED_DE else 1), 2),
                                "all": found, "by_date": {q: v["hex"] for q, v in seen.items()}}
+            if shaded:   # seen only in the shade: the colour is the sky's, so neither it nor a material is claimed
+                entry["colour"].update(how="inferred", confidence=0.1, only_in_shade=True)
             material = colour.fit_material(vocabulary["materials"], entry["colour"]["lab"], part["pitch_deg"], seen[best]["grain"], strength)
             entry["material"] = {**material, "how": "inferred", "source": best, "grain": seen[best]["grain"],
-                                 "confidence": round(0.75 * material["score"] * (0.55 + 0.45 * min(material["family_margin"] / 0.25, 1)), 2)}
+                                 "confidence": 0.1 if shaded else round(0.75 * material["score"] * (0.55 + 0.45 * min(material["family_margin"] / 0.25, 1)), 2)}
             for n, c in enumerate(found[1:], 2):
                 for piece in surface.components(cv2.morphologyEx((image == n).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0,
                                                 int(2.0 / CELL**2)):

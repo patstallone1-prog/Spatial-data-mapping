@@ -16,6 +16,7 @@ from windows import CELL, Frame
 #: A plane this level is a "flat" roof (they drain at 1 to 5 degrees; the noise of a 5 m plane is under 1).
 FLAT_DEG = 9.5
 STEEP_DEG = 45.0
+PITCHED_DEG = 10.5
 PLANE_TOL_M = 0.13
 WELL_DROP_M = 1.8
 ROOM_RISE_M = 1.6
@@ -117,6 +118,9 @@ def facets(z: np.ndarray, area: np.ndarray, frame: Frame, smallest_m2: float = 1
     py = frame.top - (yy + 0.5) * CELL
     labels = np.zeros(z.shape, np.int32)
     free = area.copy()
+    # Within a 0.25 m cell a slope itself spreads the returns, so every tolerance grows with the slope.
+    slope = np.minimum(np.hypot(gx, gy), 3.0)
+    rms = rms / (1 + 0.9 * slope)
     order = np.argsort(np.where(area, rms, np.inf), axis=None)[: int(area.sum())]
     least = max(4, int(smallest_m2 / CELL**2))
     out: list[dict] = []
@@ -125,7 +129,7 @@ def facets(z: np.ndarray, area: np.ndarray, frame: Frame, smallest_m2: float = 1
         r, c = divmod(int(flat), frame.cols)
         if not free[r, c]:
             continue
-        if rms[r, c] > 0.12 or tried > 160 or len(out) >= 60:
+        if rms[r, c] > 0.12 or tried > 400 or len(out) >= 60:
             break
         tried += 1
         plane = np.array([gx[r, c], gy[r, c], zz[r, c] - gx[r, c] * px[r, c] - gy[r, c] * py[r, c]])
@@ -133,7 +137,8 @@ def facets(z: np.ndarray, area: np.ndarray, frame: Frame, smallest_m2: float = 1
         for turn in range(4):
             off = np.abs(zz - (plane[0] * px + plane[1] * py + plane[2]))
             lean = np.hypot(gx - plane[0], gy - plane[1])
-            like = free & (off < PLANE_TOL_M) & ((lean < 0.22) | (off < 0.05))
+            g = min(float(np.hypot(plane[0], plane[1])), 3.0)
+            like = free & (off < PLANE_TOL_M + 0.14 * g) & ((lean < 0.22 + 0.25 * g) | (off < 0.05))
             _, comp = cv2.connectedComponents(like.astype(np.uint8), connectivity=4)
             if comp[r, c] == 0:
                 part = None
@@ -177,8 +182,9 @@ def _join(z, labels, planes, px, py):
                 continue
             a, b, c = f["plane"]
             off = z[here] - (a * px[here] + b * py[here] + c)
-            if abs(np.median(off)) < 0.1 and np.abs(off - np.median(off)).mean() < 0.07 and (
-                    np.hypot(a - g["plane"][0], b - g["plane"][1]) < 0.09):
+            tilt = min(math.hypot(a, b), 3.0)
+            if abs(np.median(off)) < 0.1 + 0.1 * tilt and np.abs(off - np.median(off)).mean() < 0.07 + 0.08 * tilt and (
+                    np.hypot(a - g["plane"][0], b - g["plane"][1]) < 0.09 + 0.14 * tilt):
                 labels[here] = f["label"]
                 gone.add(g["label"])
                 f["area_m2"] += g["area_m2"]
@@ -589,15 +595,33 @@ def _turn(falls: float) -> str:
 def describe(frame: Frame, h: dict, s: dict, ring: np.ndarray, walls: list[dict], things: list[dict]) -> dict:
     """The numbers a roof shape is told by (the names vocabulary.json uses)."""
     body = s["body"]
+    # A pitched house with a low annex (a garage, a rear extension) is told by its house.
+    slopes = [f for f in body if f["pitch_deg"] >= PITCHED_DEG]
+    if slopes:
+        eaves = float(np.average([f["z"] for f in slopes], weights=[f["area_m2"] for f in slopes])) - 3.2
+        house = [f for f in body if f["z"] > eaves]
+        if sum(f["area_m2"] for f in slopes if f["z"] > eaves) >= 0.5 * sum(f["area_m2"] for f in house) > 0.35 * sum(f["area_m2"] for f in body) / 2:
+            annex, body = sum(f["area_m2"] for f in body) - sum(f["area_m2"] for f in house), house
+        else:
+            annex = 0.0
+    else:
+        annex = 0.0
     area = np.array([f["area_m2"] for f in body])
     total = float(area.sum())
+    # What no plane explains but plainly slopes (small dormered or broken faces) counts as pitched, side unknown.
+    loose = s["work"] & ~s["rooms_at"] & (s["labels"] == 0) & ~s["breaks"] & (np.abs(s["above"]) < 1.2)
+    gx, gy, rough = local_planes(s["z"] - float(np.median(s["z"][s["work"]])))
+    lost = float((loose & (np.hypot(gx, gy) > 0.3) & (np.hypot(gx, gy) < 2.5) & (rough < 0.35)).sum()) * CELL**2
+    lost = lost if lost > 0.12 * total else 0.0
+    total += lost
     share = area / total
     pitch = np.array([f["pitch_deg"] for f in body])
     d: dict = {"flat": float(share[pitch < FLAT_DEG].sum())}
-    d["pitched"] = float(share[pitch >= 12].sum())
+    d["annex_m2"] = float(annex)
+    d["pitched"] = float(share[pitch >= PITCHED_DEG].sum()) + lost / total
     d["steep"] = float(share[pitch >= STEEP_DEG].sum())
     main = body[int(area.argmax())]
-    d["tilt"] = float(main["pitch_deg"]) if main["pitch_deg"] < 12 else 0.0
+    d["tilt"] = float(main["pitch_deg"]) if main["pitch_deg"] < PITCHED_DEG else 0.0
     d["facets"] = int((share > 0.04).sum())
     ys, xs = np.nonzero(s["outline"])
     wide, deep = (xs.max() - xs.min() + 1) * CELL, (ys.max() - ys.min() + 1) * CELL
@@ -632,7 +656,7 @@ def describe(frame: Frame, h: dict, s: dict, ring: np.ndarray, walls: list[dict]
     # Pitched faces by the side they face
     faces = dict.fromkeys(("front", "rear", "left", "right"), 0.0)
     for f in body:
-        if f["pitch_deg"] >= 12:
+        if f["pitch_deg"] >= PITCHED_DEG:
             faces[_turn(f["falls"])] += f["area_m2"] / total
     d["face_front"], d["face_rear"], d["face_side"] = faces["front"], faces["rear"], faces["left"] + faces["right"]
     d["face_balance_side"] = min(faces["left"], faces["right"]) / max(faces["left"], faces["right"], 1e-6)
@@ -640,7 +664,7 @@ def describe(frame: Frame, h: dict, s: dict, ring: np.ndarray, walls: list[dict]
     ends = ("front", "rear") if side_axis else ("left", "right")
     tapered = plain = 0.0
     for f in body:
-        if f["pitch_deg"] < 12 or _turn(f["falls"]) not in ends:
+        if f["pitch_deg"] < PITCHED_DEG or _turn(f["falls"]) not in ends:
             continue
         part = s["labels"] == f["label"]
         rise = f["plane"][0] * s["px"][part] + f["plane"][1] * s["py"][part]
@@ -653,7 +677,7 @@ def describe(frame: Frame, h: dict, s: dict, ring: np.ndarray, walls: list[dict]
             plain += f["area_m2"]
     d["hipness"] = tapered / (tapered + plain) if tapered + plain > 0.03 * total else 0.0
     d["ridges_cross"] = int(plain > 0.06 * total and d["pitched"] > 0.5)
-    pitched_at = np.isin(s["labels"], [f["label"] for f in body if f["pitch_deg"] >= 12])
+    pitched_at = np.isin(s["labels"], [f["label"] for f in body if f["pitch_deg"] >= PITCHED_DEG])
     flat_at = np.isin(s["labels"], [f["label"] for f in body if f["pitch_deg"] < FLAT_DEG])
     deep_in = polygon_erode(s["outline"], 3.0)
     d["pitched_behind"] = float((pitched_at & deep_in).sum() / max(int((s["work"] & deep_in).sum()), 1))

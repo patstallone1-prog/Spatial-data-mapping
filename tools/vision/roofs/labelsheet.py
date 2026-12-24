@@ -78,10 +78,13 @@ def main() -> int:
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--per-district", type=int, default=13)
     parser.add_argument("--district", required=True)
+    parser.add_argument("--seed", type=int, default=SEED)
+    parser.add_argument("--not-in", type=Path, help="folder of sample_*.json whose buildings were already looked at")
     args = parser.parse_args()
     store = Store(args.work)
     everyone = json.loads((args.work / "buildings.json").read_text())["buildings"]
-    ready = [b for b in everyone if b["district"] == args.district and store.ready(b)]
+    old = {s["id"] for p in args.not_in.glob("sample_*.json") for s in json.loads(p.read_text())["sample"]} if args.not_in else set()
+    ready = [b for b in everyone if b["id"] not in old and b["district"] == args.district and store.ready(b)]
     print(len(ready), "ready", flush=True)
     rows, spread = [], {}
     for b in ready:
@@ -106,7 +109,7 @@ def main() -> int:
         rows.append(row)
     known = {r["id"]: r for r in rows}
     args.out.mkdir(parents=True, exist_ok=True)
-    picked = choose([b for b in ready if b["id"] in known], spread, args.per_district)
+    picked = choose([b for b in ready if b["id"] in known], spread, args.per_district, args.seed)
     # The first round takes every other one of each district, so both rounds are equally mixed.
     listing = []
     tag = "".join(w[0] for w in args.district.split())
@@ -128,7 +131,7 @@ def main() -> int:
                     (255, 255, 255), 2, cv2.LINE_AA)
         cv2.imwrite(str(args.out / f"raw_{tag}{n:02d}.png"), sheet[..., ::-1])
         listing.append({"n": f"{tag}{n:02d}", "id": b["id"], "district": b["district"], "round": "before" if n % 2 == 0 else "after"})
-    (args.out / f"sample_{tag}.json").write_text(json.dumps({"seed": SEED, "ready": len(ready), "sample": listing}, indent=1))
+    (args.out / f"sample_{tag}.json").write_text(json.dumps({"seed": args.seed, "ready": len(ready), "sample": listing}, indent=1))
     return 0
 
 
