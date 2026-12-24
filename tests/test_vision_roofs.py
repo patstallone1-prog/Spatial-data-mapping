@@ -20,13 +20,16 @@ FILES = [ROOT / "tools/vision/roofs/area.py", ROOT / "tools/vision/roofs/rasters
          ROOT / "tools/vision/roofs/measure.py", ROOT / "tools/vision/roofs/measure_run.py", ROOT / "tools/vision/roofs/layout.py",
          ROOT / "tools/vision/roofs/labelsheet.py", ROOT / "tools/vision/roofs/sidebyside.py", ROOT / "tools/vision/roofs/score.py",
          ROOT / "tools/vision/roofs/ask.py", ROOT / "tools/vision/roofs/reader.py", ROOT / "tools/vision/roofs/bench.py",
-         ROOT / "tools/vision/roofs/driver.py", ROOT / "tools/vision/roofs/tally.py", ROOT / "tools/vision/roofs/kaggle_read.py",
+         ROOT / "tools/vision/roofs/driver.py", ROOT / "tools/vision/roofs/tally.py", ROOT / "tools/vision/roofs/combine.py", ROOT / "tools/vision/roofs/check2010.py",
+         ROOT / "tools/vision/roofs/ROOFS-FORMAT.md", ROOT / "tools/vision/roofs/kaggle_read.py",
          ROOT / "tools/vision/roofs/kernels/grids.py", ROOT / "tools/vision/roofs/kernels/read.py", ROOT / "tools/vision/roofs/vocabulary.json"]
 sys.path.insert(0, str(TOOLS))
 pytest.importorskip("cv2")
 
 import ask  # noqa: E402
+import check2010  # noqa: E402
 import colour  # noqa: E402
+import combine  # noqa: E402
 import driver  # noqa: E402
 import fit  # noqa: E402
 import measure  # noqa: E402
@@ -135,6 +138,29 @@ def roof_result():
             "features": [{"id": "f1", "kind": "vent", "at": [0, 0], "size": [0.5, 0.5], "height_m": 0.4},
                          {"id": "f2", "kind": "parapet", "from": [0, 0], "to": [1, 0]},
                          {"id": "f3", "kind": "railing", "from": [0, 0], "to": [3, 0], "height_m": 1.0}]}
+
+
+def test_combined_record_keeps_place_and_caps_confidence():
+    got = roof_result() | {"district": "Marina", "block": "1", "outline": [[-1, -1], [1, -1], [1, 1]], "ground_height_navd88_m": 5.0, "roof_edge": [],
+                           "height_m": {"main": 9.0, "top": 10.0}, "facets": [],
+                           "place": {"lon": 0, "lat": 0, "origin_utm10n": [10.0, 20.0], "street": "X", "street_side_faces_deg": 180.0, "outline_moved_m": [0, 0]}}
+    got["shape"] |= {"confidence": 0.95, "closest": "flat_parapet", "coarse": "flat", "runner_up": {"id": "flat_plain"}}
+    got["parts"][0] |= {"kind": "flat", "area_m2": 9.0, "height_m": 9.0, "ring": []}
+    got["parts"][0]["colour"] |= {"hex": "#ffffff", "source": "noaa-2022", "confidence": 0.9}
+    got["parts"][0]["material"] |= {"id": "membrane_white", "family": "membrane", "runner_up": {"id": "gravel_white"}, "confidence": 0.5}
+    for f in got["features"]:
+        f.update(how="measured", confidence=0.95)
+    out = combine.compact(got)
+    frame = lot()
+    assert np.allclose(out["x_axis"], frame.u, atol=1e-4) and np.allclose(out["y_axis"], frame.v, atol=1e-4)
+    assert out["shape"]["confidence"] <= 0.85
+    assert next(t for t in out["things"] if t["kind"] == "railing")["confidence"] <= 0.31
+
+
+def test_plane_of_scattered_points():
+    p = np.random.default_rng(2).uniform(0, 6, (60, 2))
+    pitch, down, _ = check2010.plane(np.column_stack([p, 9 - 0.5 * p[:, 0]]))
+    assert abs(pitch - 26.57) < 0.1 and down[0] > 0
 
 
 def test_question_and_answer_stay_inside_the_lists():

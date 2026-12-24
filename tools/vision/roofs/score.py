@@ -27,7 +27,7 @@ RAISED = {"stair_room", "roof_room", "platform", "raised_box", "machinery", "sky
 #: Which found kinds count as having seen a labelled thing at all, and which as having named it.
 SEEN = {"vent": RAISED, "skylight": RAISED | {"light_well", "patch"}, "thing": RAISED | {"railing", "deck", "patch", "light_well"},
         "raised": RAISED, "wall": RAISED | {"railing"}, "machinery": RAISED, "stair_room": RAISED, "chimney": RAISED,
-        "dormer": RAISED, "deck": {"deck"}, "solar_array": {"solar_array"}, "light_well": {"light_well"}, "patch": {"patch", "deck"}}
+        "dormer": RAISED, "deck": {"deck"}, "solar_array": {"solar_array"}, "light_well": {"light_well"}, "patch": {"patch", "deck"}, "tree_over": {"tree_over"}}
 NAMED = {"raised": RAISED - {"vent", "skylight", "chimney"}, "wall": {"raised_box", "railing", "machinery"}, "thing": SEEN["thing"],
          "stair_room": {"stair_room", "roof_room"}}
 

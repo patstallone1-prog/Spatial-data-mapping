@@ -80,12 +80,15 @@ def main() -> int:
     parser.add_argument("--district", required=True)
     parser.add_argument("--seed", type=int, default=SEED)
     parser.add_argument("--not-in", type=Path, help="folder of sample_*.json whose buildings were already looked at")
+    parser.add_argument("--at-random", action="store_true", help="a plain draw, not a spread of easy and hard roofs")
     args = parser.parse_args()
     store = Store(args.work)
     everyone = json.loads((args.work / "buildings.json").read_text())["buildings"]
     old = {s["id"] for p in args.not_in.glob("sample_*.json") for s in json.loads(p.read_text())["sample"]} if args.not_in else set()
     ready = [b for b in everyone if b["id"] not in old and b["district"] == args.district and store.ready(b)]
     print(len(ready), "ready", flush=True)
+    if args.at_random:   # every roof has the same chance; what the measured run already looked up is used again
+        ready = random.Random(args.seed).sample(sorted(ready, key=lambda b: b["id"]), args.per_district)
     rows, spread = [], {}
     for b in ready:
         frame = Frame(b["utm"], (b.get("front") or {}).get("bearing"))
@@ -107,9 +110,11 @@ def main() -> int:
             e, n = frame.u * got["dx"] + frame.v * got["dy"]
             row[key] = {"e": float(e), "n": float(n), "clear": got["clear"]}
         rows.append(row)
+    if args.at_random:
+        rows = [r for r in map(json.loads, (args.work / "looks.jsonl").read_text().splitlines()) if "at" in r]
     known = {r["id"]: r for r in rows}
     args.out.mkdir(parents=True, exist_ok=True)
-    picked = choose([b for b in ready if b["id"] in known], spread, args.per_district, args.seed)
+    picked = ready if args.at_random else choose([b for b in ready if b["id"] in known], spread, args.per_district, args.seed)
     # The first round takes every other one of each district, so both rounds are equally mixed.
     listing = []
     tag = "".join(w[0] for w in args.district.split())
