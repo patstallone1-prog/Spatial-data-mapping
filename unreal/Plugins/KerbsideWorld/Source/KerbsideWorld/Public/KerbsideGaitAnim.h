@@ -21,8 +21,10 @@ struct FKerbsideGaitClips
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Gait") TObjectPtr<UAnimSequence> TurnLeft = nullptr;
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Gait") TObjectPtr<UAnimSequence> TurnRight = nullptr;
     bool IsValid() const { return Walk != nullptr; }
-    /** The clips beside ``Mesh`` (its folder, or up to three above: Interchange nests the mesh). */
+    /** The clips beside ``Mesh`` (its folder, or those above it: Folders). */
     static FKerbsideGaitClips Beside(const USkeletalMesh* Mesh);
+    /** The folders a body's clips are looked for in, its own first: an outfit's lie with its person, five up. */
+    static TArray<FString> Folders(const FString& Package);
     /** One clip beside ``Mesh`` by its name, or null. */
     static UAnimSequence* Clip(const USkeletalMesh* Mesh, const TCHAR* Name);
 };

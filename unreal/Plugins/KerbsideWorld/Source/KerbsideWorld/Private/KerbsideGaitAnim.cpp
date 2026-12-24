@@ -9,11 +9,24 @@
 #include "Engine/World.h"
 #include "Misc/PackageName.h"
 
+TArray<FString> FKerbsideGaitClips::Folders(const FString& Package)
+{
+    // (Six: an outfit of someone's is five folders under them, People/male_01/looks/male_01_2/male_01_2/SkeletalMeshes.
+    // With four, every outfit was found to have no clips, and everyone went out in what they came in.)
+    TArray<FString> Out;
+    FString Folder = FPackageName::GetLongPackagePath(Package);
+    for (int32 Up = 0; Up < 6 && Folder.Len() > 6; ++Up)
+    {
+        Out.Add(Folder);
+        Folder = FPackageName::GetLongPackagePath(Folder);
+    }
+    return Out;
+}
+
 UAnimSequence* FKerbsideGaitClips::Clip(const USkeletalMesh* Mesh, const TCHAR* Name)
 {
     if (!Mesh) return nullptr;
-    FString Folder = FPackageName::GetLongPackagePath(Mesh->GetPackage()->GetName());
-    for (int32 Up = 0; Up < 4 && Folder.Len() > 6; ++Up)
+    for (const FString& Folder : Folders(Mesh->GetPackage()->GetName()))
     {
         const FString Path = FString::Printf(TEXT("%s/%s"), *Folder, Name);
         if (FPackageName::DoesPackageExist(Path))
@@ -22,7 +35,6 @@ UAnimSequence* FKerbsideGaitClips::Clip(const USkeletalMesh* Mesh, const TCHAR* 
             // (A clip made for another skeleton cannot pose this body: better none than a T.)
             return Sequence && Sequence->GetSkeleton() == Mesh->GetSkeleton() ? Sequence : nullptr;
         }
-        Folder = FPackageName::GetLongPackagePath(Folder);
     }
     return nullptr;
 }

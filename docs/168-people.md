@@ -51,3 +51,10 @@ point of the body is where the old one's was: 1 to 2 cm, standing and walking.
 agreement, which the owner accepted on 23 December 2026. So the bodies and anything made from them stay in the
 Unreal build: not in this repository, not in the asset store, not on the web page. The tools here hold none of it.
 Giving the Unreal app to other people needs an end user agreement that disclaims Epic's warranties.
+
+## Seen in the city, 24 December
+
+Nobody in the city wore an outfit: a body's clips were looked for in the four folders above it, an outfit's lie five
+up, and every one was turned down as having none (the line-up the outfits were judged in stands them up by itself, and
+did not ask). `FKerbsideGaitClips::Folders` looks far enough, a test holds it, and the live city says at the start how
+many outfits are worn: "76 of 76".

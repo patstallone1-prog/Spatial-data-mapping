@@ -577,6 +577,9 @@ bool FKerbsideActs::RunTest(const FString& Parameters)
     TestTrue(TEXT("A blow is had once"), UKerbsideGaitAnim::PlaysOnce(TEXT("PunchCross"), bHolds));
     TestFalse(TEXT("And is over"), bHolds);
     TestFalse(TEXT("Hands stay up"), UKerbsideGaitAnim::PlaysOnce(TEXT("HandsUp"), bHolds));
+    const TArray<FString> Folders = FKerbsideGaitClips::Folders(TEXT("/Game/KerbsideRuntime/People/male_01/looks/male_01_2/male_01_2/SkeletalMeshes/male_01_2"));
+    TestTrue(TEXT("An outfit's clips are found with the person whose it is"), Folders.Contains(TEXT("/Game/KerbsideRuntime/People/male_01")));
+    TestEqual(TEXT("and its own folder is looked in first"), Folders[0], FString(TEXT("/Game/KerbsideRuntime/People/male_01/looks/male_01_2/male_01_2/SkeletalMeshes")));
     return true;
 }
 

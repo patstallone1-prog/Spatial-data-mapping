@@ -273,8 +273,8 @@ void AKerbsideLiveCity::LoadAssets()
     FString Anim = PeopleAnimation.ToString();
     if (Anim.IsEmpty() && GConfig) GConfig->GetString(WalkerSection, TEXT("Animation"), Anim, GGameIni);
     AnimClass = Anim.IsEmpty() ? nullptr : FSoftClassPath(Anim).TryLoadClass<UAnimInstance>();
-    UE_LOG(LogTemp, Log, TEXT("Kerbside live city: %d vehicle models, %d roster meshes, animation %s, sidecar %s"),
-           MeshesOf.Num(), Wearable.Num(), AnimClass ? *AnimClass->GetName() : TEXT("none"), *SidecarUrl);
+    UE_LOG(LogTemp, Log, TEXT("Kerbside live city: %d vehicle models, %d roster meshes (%d of %d outfits worn), animation %s, sidecar %s"),
+           MeshesOf.Num(), Wearable.Num(), WaysOf.Num(), PeopleLooks.Num(), AnimClass ? *AnimClass->GetName() : TEXT("none"), *SidecarUrl);
 }
 
 void AKerbsideLiveCity::Tick(float DeltaSeconds)

@@ -139,7 +139,7 @@ def lay(export: Path, base: str, yaw: float, actors=None, patch: str | None = No
     material, meshes, triangles = ensure_material(), 0, 0
     for path in found:
         ix, iz = tile_of(path)
-        folder = f"{base}/tile_{ix}_{iz}_edges{f"_{patch}" if patch else ""}"
+        folder = f"{base}/tile_{ix}_{iz}_edges" + (f"_{patch}" if patch else "")
         lib = unreal.EditorAssetLibrary
         if lib.does_directory_exist(folder):
             lib.delete_directory(folder)
