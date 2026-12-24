@@ -1358,8 +1358,12 @@ function crossingOverDividers(points) {
 //: crossings that meet the bus island stopped 1.3 m and 4.5 m short of it, and their yellow pads
 //: stood in the road (2026-11-26). An end just inside an island (within CROSSING_INTO_ISLAND_M)
 //: is brought back to its kerb. ``out.onIsland``: which ends now land on an island's kerb.
+//: ``mapped``: the crossing as the map has it. The span is laid square across its carriageway, and
+//: one mapped aslant to an island's corner then passes beside the island: its bars and its pads
+//: ended in the road, metres off (Fillmore and Cervantes, 2026-12-24). Where the map's own end is on
+//: an island, the crossing goes to where the map's line meets that island's kerb.
 const CROSSING_TO_ISLAND_M = 6.0, CROSSING_INTO_ISLAND_M = 3.0;
-function crossingReachesIslands(points, id = null) {
+function crossingReachesIslands(points, id = null, mapped = null) {
   if (!points || points.length < 2 || typeof surveyedIslandAt !== "function") return points;
   const out = points.slice();
   out.overDivider = points.overDivider;
@@ -1384,13 +1388,40 @@ function crossingReachesIslands(points, id = null) {
         if (buildingAt(x + dx * t, z + dz * t)) break;
       }
     }
-    if (kerbAt === null) continue;
+    if (kerbAt === null) {
+      const to = mappedIslandLanding(mapped, x, z, px, -py);
+      if (!to) continue;
+      out[i] = lonLatFromXZ(to[0], to[1]);
+      out.onIsland[e] = true;
+      crossingIslandStats.reached += 1; crossingIslandStats.swung = (crossingIslandStats.swung || 0) + 1;
+      if (crossingIslandStats.ends.length < 400) crossingIslandStats.ends.push({ id, end: e, from: [+x.toFixed(2), +z.toFixed(2)], to: [+to[0].toFixed(2), +to[1].toFixed(2)], by: +Math.hypot(to[0] - x, to[1] - z).toFixed(2) });
+      continue;
+    }
     if (Math.abs(kerbAt) > 0.05) out[i] = lonLatFromXZ(x + dx * kerbAt, z + dz * kerbAt);
     out.onIsland[e] = true;
     crossingIslandStats.reached += 1;
     if (crossingIslandStats.ends.length < 400) crossingIslandStats.ends.push({ id, end: e, from: [+x.toFixed(2), +z.toFixed(2)], by: +kerbAt.toFixed(2) });
   }
   return out;
+}
+//: Where the map's line for a crossing meets the kerb of the island its own end stands on: the end
+//: nearer (x, z), the other end (ox, oz) being the far side. Null where that end is on no island, or
+//: the kerb is further from the end drawn than CROSSING_TO_ISLAND_M.
+function mappedIslandLanding(mapped, x, z, ox, oz) {
+  if (!mapped || mapped.length < 2) return null;
+  let line = mapped.map(([lon, lat]) => { const [a, b] = xy(lon, lat); return [a, -b]; });
+  const d = (p, a, b) => Math.hypot(p[0] - a, p[1] - b), first = line[0], last = line[line.length - 1];
+  if (d(first, x, z) + d(last, ox, oz) < d(last, x, z) + d(first, ox, oz)) line = line.slice().reverse();
+  const end = line[line.length - 1];
+  if (!surveyedIslandAt(end[0], end[1])) return null;
+  for (let k = line.length - 1; k > 0; k -= 1) {
+    const [ax, az] = line[k], [bx, bz] = line[k - 1], L = Math.hypot(bx - ax, bz - az);
+    for (let t = 0; t <= L; t += 0.05) {
+      const px = ax + (bx - ax) * t / (L || 1), pz = az + (bz - az) * t / (L || 1);
+      if (!surveyedIslandAt(px, pz)) return Math.hypot(px - x, pz - z) <= CROSSING_TO_ISLAND_M ? [px, pz] : null;
+    }
+  }
+  return null;
 }
 var crossingIslandStats = { reached: 0, ends: [] };
 window.kerbsideCrossingIslands = () => ({ ...crossingIslandStats, ends: crossingIslandStats.ends.slice() });

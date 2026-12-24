@@ -44,6 +44,7 @@ import { spotFor, treeRecord, lanesFromWays, LAMP_LUMENS } from "./world_points.
 import { shoreRuns, waterBodies } from "./water_outlines.mjs";
 import { archetypeOf } from "./ground_layers.mjs";
 import { closeSeams, seamAttributes } from "./pavement_seams.mjs";
+import { pavePits } from "./pavement_pits.mjs";
 import { windowAudit, windowSources } from "./window_audit.mjs";
 import { cutDoorway, WALL, doorRow, doorState, frontLeaves, holdsYou, intoLeaf, splitLeaf, woodKey } from "./doors.mjs";
 import { cutGround, footprint, garageSlot } from "./house_ground.mjs";
@@ -1240,6 +1241,7 @@ async function main() {
     let tileTris = 0, insideTris = 0;
     const cleared = clearFloors(key, buckets);
     const grass = tileSods(key, buckets);
+    pavePavementPits(key, buckets, roles, groundLayers);
     closePavementSeams(key, buckets, roles, groundLayers);
     const rvtNonWriters = layerTile(buckets, roles, groundLayers);
     const lines = takeLines(buckets);
@@ -1363,6 +1365,41 @@ export function wireGeometry(lines, wanted = null) {
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(out), 3));
   return g;
+}
+
+//: The low concrete left showing beside a walk, paved at the walk's height (pavement_pits.mjs):
+//: one more part of the walk's own bucket, its squares cut as the walk's are.
+const PIT_LOW = /^walk(_fill)?_underlay$/, PIT_HOUSE = /^(building|house_shell|hero:|garage)/;
+function pavePavementPits(key, buckets, roles, totals) {
+  const [ix, iz] = key.split(":").map(Number), box = [ix * TILE_M, iz * TILE_M, (ix + 1) * TILE_M, (iz + 1) * TILE_M];
+  const lists = { low: [], walks: [], other: [], houses: [] };
+  let into = null, most = 0;
+  for (const b of buckets.values()) {
+    if (b.inside) continue;
+    const surface = baseName(b.surface), ground = roles[b.surface]?.layer === "ground";
+    const kind = PIT_HOUSE.test(surface) ? "houses" : !ground ? null : PIT_LOW.test(surface) ? "low" : /^walk(_narrow)?$/.test(surface) ? "walks" : "other";
+    if (!kind || (kind === "other" && /^(terrain|tile|perimeter|nature_terrain|road_edge_underlay|island_underlay)/.test(surface))) continue;
+    let n = 0;
+    for (const g of b.geometries) {
+      if (g.index) throw new Error(`tile ${key}: ${b.surface} is indexed; its pits cannot be read`);
+      lists[kind].push(g.getAttribute("position").array); n += g.getAttribute("position").count;
+    }
+    if (kind === "walks" && surface === "walk" && squaresOf(b.material) && n > most) { most = n; into = b; }
+  }
+  if (!into || !lists.low.length) return;
+  const triangulate = (outer, holes) => THREE_REAL.ShapeUtils.triangulateShape(outer.map((p) => new THREE_REAL.Vector2(...p)), holes.map((l) => l.map((p) => new THREE_REAL.Vector2(...p))));
+  const got = pavePits({ ...lists, box, triangulate });
+  if (!got.pits) return;
+  const g = new THREE_REAL.BufferGeometry(), like = into.geometries[0], count = got.position.length / 3;
+  g.setAttribute("position", new THREE_REAL.BufferAttribute(got.position, 3));
+  g.computeVertexNormals();
+  squaresUv(g, squaresOf(into.material));
+  for (const name of Object.keys(g.attributes)) if (!like.getAttribute(name)) g.deleteAttribute(name);
+  for (const [name, a] of Object.entries(like.attributes)) if (!g.getAttribute(name)) g.setAttribute(name, new THREE_REAL.BufferAttribute(new Float32Array(count * a.itemSize).fill(name === "color" ? 1 : 0), a.itemSize));
+  into.geometries.push(g);
+  totals.pavement_pits = (totals.pavement_pits || 0) + got.pits;
+  totals.pavement_pits_m2 = Math.round(((totals.pavement_pits_m2 || 0) + got.m2) * 100) / 100;
+  console.log(`tile ${key}: ${got.pits} pits in the pavement paved, ${got.m2.toFixed(0)} m2; the largest ${JSON.stringify(got.patches.sort((p, q) => q.m2 - p.m2).slice(0, 3))}`);
 }
 
 //: What a seam in the pavement shows (pavement_seams.mjs): the road under it, the low layers. Any

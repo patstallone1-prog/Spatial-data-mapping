@@ -378,6 +378,9 @@ function ISLAND_TOP_MATERIAL() {
   }
   return islandTopMaterial;
 }
+//: An island's kerb: how far its corners are turned (m; a hollow one less), in how many steps, and
+//: how its top edge is eased (a kerb's half-inch arris).
+const ISLAND_KERB = { fillet_m: 0.75, fillet_in_m: 0.4, arc_steps: 5, edge_m: 0.02, edge_steps: 2 };
 function addClosedOfficialIslandSurfaces() {
   let laid = 0;
   // The islands as decided (module 15 kbBuildIslands): each of its shapes raised as it is.
@@ -404,13 +407,21 @@ function addClosedOfficialIslandSurfaces() {
   islandStats.sidesMost = rings.reduce((m, r) => Math.max(m, r.length), 0);
   // (Kept for measuring: the shapes as laid, each island's evidence outline, and the counts.)
   globalThis.__kerbsideIslandsLaid = { rings, raw: KB_ISLANDS.map((i) => i.outline), islands: KB_ISLANDS, stats: islandStats };
+  // (Each corner of an island turned as a kerb is, and its top edge eased, docs/170: the few sides a
+  // shape is fitted to stood as facets, a cut-out on the road. A corner two shapes share is left, so
+  // they still meet.)
+  const corners = new Map(), cornerKey = ([x, z]) => `${Math.round(x * 50)}:${Math.round(z * 50)}`;
+  for (const r of rings) if (r) for (const p of r) corners.set(cornerKey(p), (corners.get(cornerKey(p)) || 0) + 1);
   for (const ring of rings) {
     if (!ring || ring.length < 3) continue;
     const shape = new THREE.Shape();
-    ring.forEach(([x, z], i) => { if (i) shape.lineTo(x, -z); else shape.moveTo(x, -z); });
+    const round = globalThis.__kerbsideRoundIslands1224 === false ? ring : cpFillet(ring, ISLAND_KERB, (p) => corners.get(cornerKey(p)) > 1);
+    islandStats.rounded = (islandStats.rounded || 0) + (round.length > ring.length ? 1 : 0);
+    round.forEach(([x, z], i) => { if (i) shape.lineTo(x, -z); else shape.moveTo(x, -z); });
     shape.closePath();
     const geometry = new THREE.ExtrudeGeometry(shape, {
-      depth: MEDIAN_KERB_M + 0.006, bevelEnabled: false, steps: 1,
+      depth: MEDIAN_KERB_M + 0.006 - ISLAND_KERB.edge_m, steps: 1,
+      bevelEnabled: true, bevelThickness: ISLAND_KERB.edge_m, bevelSize: ISLAND_KERB.edge_m, bevelOffset: -ISLAND_KERB.edge_m, bevelSegments: ISLAND_KERB.edge_steps,
     });
     geometry.rotateX(-Math.PI / 2);
     geometry.translate(0, ROAD_TOP_M, 0);

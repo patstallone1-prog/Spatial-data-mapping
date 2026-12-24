@@ -1757,8 +1757,73 @@ function kbNearestIsland(x, z, reach = Infinity) {
   }
   return best;
 }
+//: ---- loose ground beside an island (docs/170) ----
+//: Where three streets meet round an island, the gap their carriageways leave is wider than the
+//: island in it, and a strip of some street's walk, a landing's pads and low concrete were laid in
+//: what was left: a slab a hand from the island and a corner in six scraps, on the roadway (the
+//: owner, 2026-12-24, at the island at Fillmore and Cervantes: "broken with clear shapes visible").
+//: Ground near a built island that is off the streets' carriageways, off every island, holds no
+//: building and is shut in all round by them is roadway. A block's own walk runs on past the look
+//: and is not shut in. Worked out an island at a time, the first time it is asked.
+const KB_LOOSE = { cell_m: 0.4, look_m: 12, most_m2: 140, island_max_m: 45 };
+//: The shut-in cells (pure): ``kind(i, j)``: 0 open ground, 1 roadway or island, 2 a building.
+//: Returns a Uint8Array, 1 where the cell is in a patch that reaches no edge, touches no building
+//: and is no bigger than ``most`` cells.
+function kbShutIn(W, H, kind, most) {
+  const k = new Uint8Array(W * H), out = new Uint8Array(W * H);
+  for (let j = 0; j < H; j += 1) for (let i = 0; i < W; i += 1) k[j * W + i] = kind(i, j);
+  const seen = new Uint8Array(W * H);
+  for (let s = 0; s < k.length; s += 1) {
+    if (k[s] !== 0 || seen[s]) continue;
+    const patch = [s]; seen[s] = 1;
+    let shut = true;
+    for (let c = 0; c < patch.length; c += 1) {
+      const q = patch[c], i = q % W, j = (q - i) / W;
+      if (i === 0 || j === 0 || i === W - 1 || j === H - 1) shut = false;
+      for (const [r, ok] of [[q - 1, i > 0], [q + 1, i < W - 1], [q - W, j > 0], [q + W, j < H - 1]]) {
+        if (!ok) continue;
+        if (k[r] === 2) shut = false; else if (k[r] === 0 && !seen[r]) { seen[r] = 1; patch.push(r); }
+      }
+    }
+    if (shut && patch.length <= most) for (const q of patch) out[q] = 1;
+  }
+  return out;
+}
+let kbLooseCells = null;
+const KB_LOOSE_BIN_M = 16;
+function kbLooseGroundAt(x, z, L = KB_LOOSE) {
+  if (globalThis.__kerbsideLoose1224 === false || typeof insideStreetCarriageway !== "function") return false;
+  if (!kbLooseCells) {
+    kbLooseCells = new Map();
+    for (const s of SURVEYED_ISLANDS) {
+      if (Math.hypot(s.x1 - s.x0, s.z1 - s.z0) > L.island_max_m) continue;
+      const one = { x0: s.x0 - L.look_m, z0: s.z0 - L.look_m, x1: s.x1 + L.look_m, z1: s.z1 + L.look_m, cells: null };
+      for (let i = Math.floor(one.x0 / KB_LOOSE_BIN_M); i <= Math.floor(one.x1 / KB_LOOSE_BIN_M); i += 1)
+        for (let j = Math.floor(one.z0 / KB_LOOSE_BIN_M); j <= Math.floor(one.z1 / KB_LOOSE_BIN_M); j += 1) {
+          const key = i * 1048576 + j;
+          if (!kbLooseCells.has(key)) kbLooseCells.set(key, []);
+          kbLooseCells.get(key).push(one);
+        }
+    }
+  }
+  for (const one of kbLooseCells.get(Math.floor(x / KB_LOOSE_BIN_M) * 1048576 + Math.floor(z / KB_LOOSE_BIN_M)) || []) {
+    if (x < one.x0 || x > one.x1 || z < one.z0 || z > one.z1) continue;
+    const W = Math.ceil((one.x1 - one.x0) / L.cell_m);
+    if (!one.cells) {
+      const H = Math.ceil((one.z1 - one.z0) / L.cell_m);
+      one.cells = kbShutIn(W, H, (i, j) => {
+        const px = one.x0 + (i + 0.5) * L.cell_m, pz = one.z0 + (j + 0.5) * L.cell_m;
+        if (insideStreetCarriageway(px, pz, 0) || insideJunctionBox(px, pz) || kbNearestIsland(px, pz, 0.05)) return 1;
+        return buildingAt(px, pz) ? 2 : 0;
+      }, L.most_m2 / (L.cell_m * L.cell_m));
+      if (one.cells.some((v) => v)) kbStaleStats.loose = (kbStaleStats.loose || 0) + 1;
+    }
+    if (one.cells[Math.min(one.cells.length - 1, Math.floor((z - one.z0) / L.cell_m) * W + Math.floor((x - one.x0) / L.cell_m))]) return true;
+  }
+  return false;
+}
 function kbStaleIslandAt(x, z) {
-  if (globalThis.__kerbsideStaleIslands1216 === false || !KB_STALE_RINGS.length) return false;
+  if (globalThis.__kerbsideStaleIslands1216 === false || (!KB_STALE_RINGS.length && !SURVEYED_ISLANDS.length)) return false;
   // In an evidence ring -- or on the roadway along its kerb (``KB_STALE_BAND_M``): the gutter and
   // the low pavement laid along the ring's kerb, a metre off the island built, on the road.
   let inEvidence = false, band = false;
@@ -1767,7 +1832,7 @@ function kbStaleIslandAt(x, z) {
     if (pointInRing(x, z, s.ring)) { inEvidence = true; break; }
     if (!band && kbRingDist(x, z, s.ring) < KB_STALE_BAND_M) band = true;
   }
-  if (!inEvidence && !(band && typeof insideCarriageway === "function" && insideCarriageway(x, z, 0.1))) return false;
+  if (!inEvidence && !(band && typeof insideCarriageway === "function" && insideCarriageway(x, z, 0.1)) && !kbLooseGroundAt(x, z)) return false;
   // (Nor on any island laid: the twin dividers' pieces as well, module 16 joinedIslandAt.)
   // (Asked while the streets are painted too, before module 16 has its list: docs/136a.)
   let joined = false;
@@ -3137,7 +3202,7 @@ for (const way of DRAW_ORDER) {
     if (bore) groups.streets.add(bore);
     continue;
   }
- const surfacePoints = isCrossing ? crossingReachesIslands(crossingOverDividers(crossingRectanglePoints(renderPoints)), way.osm_id)
+ const surfacePoints = isCrossing ? crossingReachesIslands(crossingOverDividers(crossingRectanglePoints(renderPoints)), way.osm_id, way.points)
  : (isSidewalk || isPath) ? trimWalkwayForCorners(renderPoints, widthMeters) : renderPoints;
   // This kerb, not the city's median kerb. Four thousand nine hundred of these carry their own
   // measured height, spread from 60 to 445 mm; the fallback is the corridor median.
