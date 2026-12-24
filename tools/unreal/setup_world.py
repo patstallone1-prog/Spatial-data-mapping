@@ -516,6 +516,7 @@ def main() -> None:
     doors = doors_setup.Doors(manifest, path.parent, f"/Game/KerbsideRuntime/Tiles/City_{reuse}" if reuse else CONTENT, yaw,
                               {"canonical_surface": canonical_surface, "share_pictures": share_pictures}, streaming, dresser, interiors)
     import patch_tiles
+    taken_up: list[str] = []
     extras_by_tile = {}
     street_lines: dict = {}
     spawn = None
@@ -524,7 +525,7 @@ def main() -> None:
         base = f"/Game/KerbsideRuntime/Tiles/City_{reuse}" if reuse else CONTENT
         folder = f"{base}/tile_{tile['ix']}_{tile['iz']}{patch_tiles.folder_suffix(tile)}"
         if tile.get("patch"):  # (some of its surfaces made over since: patch_tiles.py)
-            patch_tiles.take_up(actors, tile)
+            taken_up += patch_tiles.take_up(actors, tile)
         source = (path.parent / tile["file"]).resolve()
         surfaces_setup.learn(source)
         if not reuse:
@@ -654,6 +655,7 @@ def main() -> None:
         if not levels.save_current_level():
             raise RuntimeError(f"Saving {LEVEL} failed")
         if any(tile.get("patch") for tile in tiles):
+            patch_tiles.forget(taken_up, Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir())))
             unreal.log_warning(f"KERBSIDE PATCHED {meshes} meshes, {grass_sods} sods into {LEVEL}")
             return
         parts = parts_dir()

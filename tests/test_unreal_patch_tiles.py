@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/unreal"))
 
 import patch_tiles  # noqa: E402
+import pytest  # noqa: E402
 
 SCRIPT = ROOT / "tools/unreal/patch_tiles.py"
 
@@ -49,3 +50,14 @@ def test_only_the_old_ones_are_taken_up():
     for label in ("Kerbside -4,-5 — hero_stucco", "Kerbside -5,-5 — house_shell", "Kerbside -5,-5 — yard_wall_fence", "Kerbside lamps -5,-5", "Kerbside trees -5,-5"):
         assert not patch_tiles.is_old(label, tile), label
     assert re.compile(tile["patch_surfaces"]).search("yard")
+
+
+def test_the_old_ones_files_go_and_nothing_else_does(tmp_path):
+    package = "/Game/__ExternalActors__/KerbsideRuntime/Maps/City_x/9/VB/FJ46"
+    kept = tmp_path / "KerbsideRuntime/Maps/City_x.uasset"
+    for f in (patch_tiles.file_of(package, tmp_path), kept):
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(b"x")
+    assert patch_tiles.forget([package, package + "9"], tmp_path) == 1 and kept.exists()
+    with pytest.raises(ValueError):
+        patch_tiles.forget(["/Game/KerbsideRuntime/Maps/City_x"], tmp_path)

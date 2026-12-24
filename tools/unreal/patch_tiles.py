@@ -94,8 +94,9 @@ def is_old(label: str, tile: dict) -> bool:
     return bool(keep.search(bare))
 
 
-def take_up(actors, tile: dict) -> int:
-    """The old ones gone from the open map (a World Partition map: found by their descriptions, loaded, then destroyed)."""
+def take_up(actors, tile: dict) -> list[str]:
+    """The old ones gone from the open map (a World Partition map: found by their descriptions, loaded, then destroyed).
+    Returns the packages they were kept in: saving the map leaves those on the disk (``forget``)."""
     import unreal
     lib = unreal.WorldPartitionBlueprintLibrary
     known = lib.get_actor_descs()
@@ -109,7 +110,22 @@ def take_up(actors, tile: dict) -> int:
     unreal.log_warning(f"KERBSIDE PATCH {tile['ix']},{tile['iz']}: {gone} of {len(old)} old actors taken up")
     if gone < len(old):
         raise RuntimeError(f"only {gone} of {len(old)} old actors could be taken up")
-    return gone
+    return [str(d.get_editor_property("actor_package")) for d in old]
+
+
+def file_of(package: str, content: Path) -> Path:
+    """The file an actor of a World Partition map is kept in."""
+    if not package.startswith("/Game/__ExternalActors__/"):
+        raise ValueError(f"{package} is no actor's package")
+    return content / (package[len("/Game/"):] + ".uasset")
+
+
+def forget(packages: list[str], content: Path) -> int:
+    """Once the map is saved: the files of actors taken up, which a map opened again would stand back in the street."""
+    files = [f for f in (file_of(p, content) for p in packages) if f.exists()]
+    for f in files:
+        f.unlink()
+    return len(files)
 
 
 def main() -> None:
