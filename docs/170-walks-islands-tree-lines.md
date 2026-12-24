@@ -27,7 +27,8 @@ At Fillmore and Cervantes the city has one three-cornered island. The aerial pho
 
 - **a loose slab and a corner in six scraps beside it.** Three carriageways leave a gap wider than the
   island, and a strip of a street's walk, a landing's pads and low concrete were laid in the rest. Ground
-  near an island that roadway shuts in on every side is roadway now (`kbShutIn`, `kbLooseGroundAt`).
+  near an island that roadway shuts in on every side is roadway now (`kbShutIn`, `kbLooseGroundAt`,
+  `cutLooseGround`), its bits of gutter among them.
 - **crosswalks that stopped beside it.** They are drawn square to their carriageway; mapped aslant to the
   island's corner, they passed it. One whose end the map has on an island goes to where the map's line
   meets that island's kerb (`mappedIslandLanding`).
@@ -40,7 +41,9 @@ At Fillmore and Cervantes the city has one three-cornered island. The aerial pho
 Every tree by a kerb is in the row of its side of its block (`blockSides`: one street, one side, no
 junction between). The row has one distance from the kerb and one size of opening (`lineUp`): where most of
 it already stood, brought toward the kerb, with a smaller opening, if the narrowest walk in the row needs
-it to keep 48 inches clear. Each tree keeps its place along the block. It moves a square or two along only
+it to keep 48 inches clear. A tree further in than 3.4 m, to 5.2 m, joins the row
+when nothing but walk lies between it and the kerb and no tree by the kerb is within 3.2 m of it along the
+street (that would be a second row): on Fillmore, north of Chestnut, several stood so on one wide walk. Each tree keeps its place along the block. It moves a square or two along only
 where a pole now stands in its spot.
 
 `window.kerbsideTreeLines(true)` lists the block sides where a tree still breaks a rule:
@@ -60,3 +63,14 @@ trees hung over the walk below 80 inches. That was the models', not the city's: 
 The Unreal export lifts each such crown over the walk, the trunk drawn longer and the crown drawn in, the
 tree as tall as it was measured (`tools/unreal/tree_crowns.mjs`). Saplings under 3.4 m are left. The page
 still draws them as they were.
+
+
+## Bringing it into the Unreal map
+
+The twelve Marina tiles were exported again and their ground, crossings, road words and stop lines, trees and
+grass laid over the old (`patch_tiles.py`). Two things learned:
+
+- **An export's memory grows with every tile it writes**, to 22 GB by the third, and its swap filled the
+  Mac's disk. `KERBSIDE_TILES_A_RUN=3` with `--resume` ends the run after three and carries on in a new one.
+- **A crossing cannot move without its stop line.** Those are `furniture:road_legend`; left out of the first
+  patch, the old ones lay across the new crossings.
