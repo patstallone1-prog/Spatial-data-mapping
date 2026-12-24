@@ -560,6 +560,8 @@ def import_look(path: Path, person: str, skeleton) -> dict:
 
 def import_looks(people: list[dict]) -> list[dict]:
     """Every tailored outfit of the people who are in, with its colours, and Humanoit's own where they keep it."""
+    if not look_files():
+        return []
     book = {o["name"]: o for o in json.loads(WARDROBE.read_text())["outfits"]}
     inside = {p["name"]: p for p in people}
     out = [{"person": n, "mesh": inside[n]["mesh"], "ways": []} for n in OWN_TOO if n in inside]
