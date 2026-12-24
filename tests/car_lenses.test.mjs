@@ -40,13 +40,22 @@ test("one side alone, or a corner of a windscreen, is not a lamp", () => {
   assert.ok(COVER.high < 0.7 && COVER.back < 0.2);
 });
 
+test("the foot of a van's windscreen, where covers are, stays glass with the rest of it", () => {
+  // One pane: every triangle has a corner on the last one's.
+  const side = (x) => Array.from({ length: 90 }, (_, i) => [x + Math.sign(x) * 0.04 * -i * (Math.abs(x) / 3.7), 0.7 + (i < 25 ? 0 : 0.4), i < 25 ? -1.9 : -0.8]);
+  const { doc, panes } = car([...side(-0.7), ...side(0.7)]), ix = panes.parts[0].getIndices(), tris = ix.getCount() / 3;
+  for (let k = 1; k < tris; k += 1) ix.array[k * 3] = ix.array[k * 3 - 1];
+  assert.equal(lensesOut(doc), 0);
+});
+
+// (The van's headlamps are modelled as lamps already.)
 test("the models the city drives have their covers found", async (t) => {
   const need = createRequire(path.join(ROOT, "tools/unreal/unpack_models.mjs"));
   let core, ext, fns, mesh;
   try { [core, ext, fns, mesh] = await Promise.all(["@gltf-transform/core", "@gltf-transform/extensions", "@gltf-transform/functions", "meshoptimizer"].map((n) => import(need.resolve(n)))); } catch { return t.skip("the exporter's packages are not installed"); }
   await mesh.MeshoptDecoder.ready;
   const io = new core.NodeIO().registerExtensions(ext.ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": mesh.MeshoptDecoder });
-  for (const [name, found] of [["civic", true], ["sonata", true], ["frontier", true], ["glk", true], ["promaster", true], ["e450", false]]) {
+  for (const [name, found] of [["civic", true], ["sonata", true], ["frontier", true], ["glk", true], ["promaster", false], ["e450", false]]) {
     const doc = await io.read(path.join(ROOT, `docs/city/models/cars/${name}-full.glb`));
     await doc.transform(fns.dequantize());
     assert.equal(lensesOut(doc) > 0, found, name);

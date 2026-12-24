@@ -11,6 +11,17 @@ const LEAST = 40;
 //: A clear lens over a reflector, by day.
 export const LENS = [0.5, 0.52, 0.55, 1];
 
+//: A pane is a cover when this much of it is where covers are (the civic's: 0.89). The foot of a van's
+//: windscreen is there too (0.2 of it), and its corners shone by night.
+const WHOLE = 0.5;
+//: Which pane a corner belongs to: the corners joined by triangles, those at one place as one.
+function panesOf(index, w) {
+  const up = w.map((_, i) => i), top = (i) => { while (up[i] !== i) { up[i] = up[up[i]]; i = up[i]; } return i; }, first = new Map();
+  w.forEach((q, i) => { const key = q.map((c) => Math.round(c * 2000)).join(); if (first.has(key)) up[top(i)] = top(first.get(key)); else first.set(key, i); });
+  for (let k = 0; k + 2 < index.getCount(); k += 3) for (const j of [1, 2]) up[top(index.getScalar(k + j))] = top(index.getScalar(k));
+  return top;
+}
+
 const at = (m, v) => [m[0] * v[0] + m[4] * v[1] + m[8] * v[2] + m[12], m[1] * v[0] + m[5] * v[1] + m[9] * v[2] + m[13], m[2] * v[0] + m[6] * v[1] + m[10] * v[2] + m[14]];
 
 //: The covers of a car facing -z moved out of `glass` into `lamp`; how many triangles.
@@ -32,11 +43,15 @@ export function lensesOut(doc) {
   for (const { mesh, part, w } of parts) {
     const index = part.getIndices();
     if (part.getMaterial()?.getName() !== "glass" || !index) continue;
-    const out = [], rest = [];
+    const out = [], rest = [], pane = panesOf(index, w), all = new Map(), within = new Map(), found = [];
     for (let k = 0; k + 2 < index.getCount(); k += 3) {
-      const ids = [0, 1, 2].map((j) => index.getScalar(k + j));
-      (covers([0, 1, 2].map((q) => (w[ids[0]][q] + w[ids[1]][q] + w[ids[2]][q]) / 3)) ? out : rest).push(...ids);
+      const ids = [0, 1, 2].map((j) => index.getScalar(k + j)), of = pane(ids[0]);
+      const is = covers([0, 1, 2].map((q) => (w[ids[0]][q] + w[ids[1]][q] + w[ids[2]][q]) / 3));
+      found.push([ids, of]);
+      all.set(of, (all.get(of) || 0) + 1);
+      if (is) within.set(of, (within.get(of) || 0) + 1);
     }
+    for (const [ids, of] of found) ((within.get(of) || 0) >= WHOLE * all.get(of) ? out : rest).push(...ids);
     if (out.length < 3 * LEAST || !rest.length) continue;
     // Both sides or neither: one alone is something else (a wiper's arm, a mirror).
     const sides = new Set(out.map((i) => Math.sign(w[i][0] - mid)));
