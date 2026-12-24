@@ -56,3 +56,9 @@ def test_unreal_reads_the_files_the_finder_writes(tmp_path):
     assert all((edge_wear_setup.pictures_folder() / f).exists() for f in edge_wear_setup.PICTURES.values())
     assert "docs/textures/edges" in (ROOT / "tools/unreal/package_plugin.py").read_text()
     assert SETUP.exists() and CHIPS.exists()
+
+
+def test_the_strips_load_with_their_place_and_not_with_the_whole_city():
+    import streaming_setup
+    assert streaming_setup.streamed(f"{edge_wear_setup.LABEL} -8,-3 - edge_wear_12")
+    assert not streaming_setup.streamed("Kerbside — the end of the map (a wall nobody sees)")

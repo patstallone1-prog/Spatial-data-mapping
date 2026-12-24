@@ -51,7 +51,7 @@ FAR_NIGHT = f"""float3 cell = floor(P / {FAR_ROOM_CM:.1f} + 0.01);
 float room = frac(sin(dot(cell, float3(12.9898, 78.233, 37.719))) * 43758.5453);
 return (1.0 - Pane) * Night * step(room, {FAR_LIT}) * float3(1.0, 0.70, 0.40) * (0.45 + room);"""
 #: Actor labels the importer gives what stands in one place (setup_world, foliage_setup).
-STREAMED_LABEL = re.compile(r"^Kerbside (grass |lamps |trees |rooms |spots )?-?\d+,-?\d+")
+STREAMED_LABEL = re.compile(r"^Kerbside (grass |lamps |trees |rooms |spots |edge wear )?-?\d+,-?\d+")
 
 
 def enabled() -> bool:

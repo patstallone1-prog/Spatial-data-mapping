@@ -61,3 +61,6 @@ python tools/spawn-kit/place_heroes.py <rows.json> <out> --write
 ```
 
 Tests: `tests/hero_buildings.test.mjs`, `tests/test_hero_buildings.py` (on their footprints, out of the streets).
+
+A landmark made over goes into a finished Unreal city with `tools/unreal/patch_tiles.py`: it cuts a small export to the
+landmark's own surfaces and its lawn, and `setup_world.py` puts them in the old ones' place.

@@ -32,7 +32,7 @@ UNREAL = ROOT / "tools/unreal"
 VERSION = "1.0.0"
 #: The importer and what it imports; each runs in Unreal's own Python from Content/Python.
 BUNDLED = ["setup_world.py", "axis_probe.py", "ground_setup.py", "streaming_setup.py", "lighting_setup.py",
-           "interiors_setup.py", "vegetation_setup.py", "cesium_setup.py", "crowd_setup.py", "doors_setup.py", "edge_wear_setup.py", "foliage_setup.py", "grass_setup.py", "grass_shape.json",
+           "interiors_setup.py", "vegetation_setup.py", "cesium_setup.py", "crowd_setup.py", "doors_setup.py", "edge_wear_setup.py", "patch_tiles.py", "foliage_setup.py", "grass_setup.py", "grass_shape.json",
            "weather_setup.py", "water_setup.py", "cars_setup.py", "install_runtime.py", "fetch_world.py", "engine_paths.py",
            "surfaces_setup.py", "live_city_setup.py", "people_setup.py", "street_lines_setup.py", "characters_setup.py", "play_setup.py",
            "skins.py", "material_flags.py", "start_place.py"]

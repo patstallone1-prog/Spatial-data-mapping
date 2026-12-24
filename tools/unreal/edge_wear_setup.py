@@ -148,6 +148,7 @@ def lay(export: Path, base: str, yaw: float, actors=None) -> dict:
             part.set_cull_distance(DRAWN_CM)
             actor.set_editor_property("tags", [unreal.Name("kerbside.edge_wear")])
             # (Never in a building's far stand-in.)
+            actor.set_editor_property("hlod_layer", None)
             actor.set_editor_property("enable_auto_lod_generation", False)
             lib.save_loaded_asset(mesh, only_if_is_dirty=False)
             meshes += 1
