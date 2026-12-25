@@ -42,8 +42,8 @@ static FAutoConsoleCommandWithWorldAndArgs PressCommand(TEXT("Kerbside.Press"), 
     }));
 // "Kerbside.Watch 1": the view kept on the nearest officer, or patrol car, for pictures of a chase (0: let go).
 static TAutoConsoleVariable<int32> WatchPolice(TEXT("Kerbside.Watch"), 0, TEXT("1: the view turns to the nearest police (pictures only)"));
-// "Kerbside.Beside [cm]": the walker stood in front of whoever is nearest, facing them.
-static FAutoConsoleCommandWithWorldAndArgs BesideCommand(TEXT("Kerbside.Beside"), TEXT("Kerbside.Beside [cm]: stand by the nearest person"),
+// "Kerbside.BesideSomeone [cm]": the walker stood in front of whoever is nearest, facing them.
+static FAutoConsoleCommandWithWorldAndArgs BesideCommand(TEXT("Kerbside.BesideSomeone"), TEXT("Kerbside.BesideSomeone [cm]: stand by the nearest person"),
     FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
     {
         APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;

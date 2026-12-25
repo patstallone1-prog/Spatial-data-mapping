@@ -1348,7 +1348,7 @@
       "toll_carpool_share": {"min": 0, "max": 1, "step": 0.25, "label": "carpool share of the bridge toll"}
     }
   },
-  "messages": {"basis": "the words of the city's messages (docs/city/messages.mjs): {braces} are filled in", "who_writes": {"basis": "docs/175: who may write to you, about what, and how often. Nobody else does: a hello is said in the street. now: at once, as it happens. Otherwise at most per_day of a game day from each, gap_min game minutes after the last from anyone, kept waiting till then, and dropped once stale_h game hours old", "gap_min": 10, "rows": {
+  "messages": {"basis": "the words of the city's messages (docs/city/messages.mjs): {braces} are filled in", "who_writes": {"basis": "docs/176: who may write to you, about what, and how often. Nobody else does: a hello is said in the street. now: at once, as it happens. Otherwise at most per_day of a game day from each, gap_min game minutes after the last from anyone, kept waiting till then, and dropped once stale_h game hours old", "gap_min": 10, "rows": {
       "lawyer": {"when": "you take one on; twice as the case goes; the day before; an hour before; the decision", "events": ["hello", "updates", "day_before", "hour_before"], "per_day": 4, "stale_h": 12},
       "boss": {"when": "your first day; an hour before a shift; you were late; you moved up", "events": ["welcome", "shift_soon", "late", "promoted", "stepped_up", "milestone"], "per_day": 4, "stale_h": 1.5},
       "landlord": {"when": "the rent is due within the day", "events": ["rent"], "per_day": 1, "stale_h": 20},
