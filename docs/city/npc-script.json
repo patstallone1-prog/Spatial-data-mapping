@@ -2575,18 +2575,36 @@
     "event": "heard",
     "msgs": [
      {"id": "x4bf8c67", "t": "this is mateo. you dont know me"},
-     {"id": "xa8497fb", "t": "word is you have a {car} nobody signed for. i buy those. {price}, cash", "text_only": true},
-     {"id": "x13b8c2a", "t": "mateo here. a friend saw you in a {car}. not your {car}", "text_only": true},
-     {"id": "x18cace9", "t": "i can take it off your hands. {price}", "text_only": true}
+     {"id": "x4101e46", "t": "word is you have {car} nobody signed for. i buy those. {price}, cash", "text_only": true}
+    ],
+    "hints": []
+   },
+   {
+    "id": "car_buyer.heard",
+    "event": "heard",
+    "msgs": [
+     {"id": "x1b031e6", "t": "mateo here. a friend saw you in {car}. not yours, he says", "text_only": true},
+     {"id": "xb5c726d", "t": "ill take it off your hands. {price}", "text_only": true}
     ],
     "hints": []
    },
    {
     "id": "car_buyer.quote",
     "event": "quote",
+    "msgs": [{"id": "x73d4ed8", "t": "so. {car}. {price} as it stands", "text_only": true}],
+    "hints": []
+   },
+   {
+    "id": "car_buyer.quote",
+    "event": "quote",
+    "msgs": [{"id": "xcbecbfc", "t": "{car}? {state}. {price}", "text_only": true}],
+    "hints": []
+   },
+   {
+    "id": "car_buyer.want",
+    "event": "want",
     "msgs": [
-     {"id": "xaa9b7a2", "t": "saw the {car}. {price} as it stands", "text_only": true},
-     {"id": "x2748173", "t": "{car}? ok. {price}. {state}", "text_only": true}
+     {"id": "x1d9e469", "t": "im looking for {car}. up to {price} if its straight", "text_only": true}
     ],
     "hints": []
    },
@@ -2594,51 +2612,62 @@
     "id": "car_buyer.want",
     "event": "want",
     "msgs": [
-     {"id": "x60764f1", "t": "im looking for a {car}. {price} if its straight", "text_only": true},
-     {"id": "x96f2646", "t": "somebody wants a {car} by tomorrow. {price}. can you find one", "text_only": true}
+     {"id": "xdb61dae", "t": "somebody wants {car} by tomorrow. up to {price}. can you find one", "text_only": true}
     ],
     "hints": []
    },
    {
     "id": "car_buyer.raise",
     "event": "raise",
-    "msgs": [
-     {"id": "x9018433", "t": "youre good at this. {price}. last number", "text_only": true},
-     {"id": "x93d2ceb", "t": "fine {price}. dont tell my cousin", "text_only": true}
-    ],
+    "msgs": [{"id": "x9018433", "t": "youre good at this. {price}. last number", "text_only": true}],
+    "hints": []
+   },
+   {
+    "id": "car_buyer.raise",
+    "event": "raise",
+    "msgs": [{"id": "x93d2ceb", "t": "fine {price}. dont tell my cousin", "text_only": true}],
     "hints": []
    },
    {
     "id": "car_buyer.hold",
     "event": "hold",
-    "msgs": [
-     {"id": "xdec4869", "t": "no. {price} is the number", "text_only": true},
-     {"id": "x0d3bf3e", "t": "{price}. i have to paint it", "text_only": true}
-    ],
+    "msgs": [{"id": "xdec4869", "t": "no. {price} is the number", "text_only": true}],
+    "hints": []
+   },
+   {
+    "id": "car_buyer.hold",
+    "event": "hold",
+    "msgs": [{"id": "x0d3bf3e", "t": "{price}. i have to paint it", "text_only": true}],
     "hints": []
    },
    {
     "id": "car_buyer.place",
     "event": "place",
-    "msgs": [
-     {"id": "x2cb4598", "t": "{spot}. {when}. ill wait three hours", "text_only": true},
-     {"id": "xa0dceef", "t": "come to {spot}, {when}. alone, and slow", "text_only": true}
-    ],
+    "msgs": [{"id": "x2cb4598", "t": "{spot}. {when}. ill wait three hours", "text_only": true}],
+    "hints": []
+   },
+   {
+    "id": "car_buyer.place",
+    "event": "place",
+    "msgs": [{"id": "xa0dceef", "t": "come to {spot}, {when}. alone, and slow", "text_only": true}],
     "hints": []
    },
    {
     "id": "car_buyer.wanted",
     "event": "wanted",
-    "msgs": [
-     {"id": "xcae9bf0", "t": "good. bring it straight and quiet. it goes for {price}", "text_only": true}
-    ],
+    "msgs": [{"id": "xb10dc8b", "t": "good. bring it straight and quiet. newer is better"}],
+    "hints": []
+   },
+   {
+    "id": "car_buyer.here",
+    "event": "here",
+    "msgs": [{"id": "x1595982", "t": "im at {spot}. where are you", "text_only": true}],
     "hints": []
    },
    {
     "id": "car_buyer.here",
     "event": "here",
     "msgs": [
-     {"id": "x1595982", "t": "im at {spot}. where are you", "text_only": true},
      {"id": "x05c481c", "t": "standing at {spot} like a tourist. come on", "text_only": true}
     ],
     "hints": []
@@ -2647,14 +2676,14 @@
     "id": "car_buyer.heat",
     "event": "heat",
     "msgs": [
-     {"id": "xd6a287e", "t": "i can hear them from here. lose them first, then come. ill wait"}
+     {"id": "x4754f3c", "t": "sirens. all the way from here. lose them first, then come. ill wait"}
     ],
     "hints": []
    },
    {
     "id": "car_buyer.missed",
     "event": "missed",
-    "msgs": [{"id": "x80902cb", "t": "i waited three hours. dont do that to me again"}],
+    "msgs": [{"id": "x69f7d7e", "t": "three hours i waited. dont do that to me again"}],
     "hints": []
    },
    {
@@ -2675,8 +2704,8 @@
     "id": "goods_buyer.heard",
     "event": "heard",
     "msgs": [
-     {"id": "x35a682a", "t": "Good evening. A friend tells me you have a {thing} looking for a new home.", "text_only": true},
-     {"id": "x7647387", "t": "I could offer {price}. Fiona.", "text_only": true}
+     {"id": "x861d919", "t": "Good evening. A friend tells me you have {thing} looking for a new home.", "text_only": true},
+     {"id": "x24ce48c", "t": "My offer would be {price}. Fiona.", "text_only": true}
     ],
     "hints": []
    },
@@ -2684,7 +2713,7 @@
     "id": "goods_buyer.quote",
     "event": "quote",
     "msgs": [
-     {"id": "xea8558f", "t": "The {thing}? I could do {price}, if it is as nice as I hear.", "text_only": true}
+     {"id": "x9634a05", "t": "You have {thing} for me, I hear. I could do {price}, if it is as nice as they say.", "text_only": true}
     ],
     "hints": []
    },
@@ -2692,7 +2721,7 @@
     "id": "goods_buyer.want",
     "event": "want",
     "msgs": [
-     {"id": "x42b96da", "t": "I have a customer asking for a {thing}. I would pay {price}. Fiona.", "text_only": true}
+     {"id": "x90b9cfc", "t": "A customer is asking for {thing}. I would pay {price}. Fiona.", "text_only": true}
     ],
     "hints": []
    },
@@ -2729,13 +2758,13 @@
    {
     "id": "goods_buyer.missed",
     "event": "missed",
-    "msgs": [{"id": "x2689e15", "t": "I kept the kettle on for you. Never mind."}],
+    "msgs": [{"id": "xa8e352d", "t": "The kettle was on for you all day. Never mind."}],
     "hints": []
    },
    {
     "id": "goods_buyer.lost",
     "event": "lost",
-    "msgs": [{"id": "xba81578", "t": "I hear the police have it now. What a pity."}],
+    "msgs": [{"id": "x8d641e4", "t": "So the police have it now. What a pity."}],
     "hints": []
    },
    {
@@ -3074,35 +3103,6 @@
       ]
      }
     ]
-   },
-   {
-    "id": "boss.chat",
-    "event": "chat",
-    "msgs": [
-     {"id": "x445c741", "t": "did you take the good tape"},
-     {"id": "xb8cc6d5", "t": "the GOOD tape"}
-    ],
-    "hints": [
-     {
-      "id": "boss.chat.no",
-      "word": "No",
-      "you": [{"id": "xf52883e", "t": "wasnt me"}],
-      "replies": [
-       {"id": "xa1ad1b8", "t": "hm"},
-       {"id": "x06cfccc", "t": "thats what a tape taker would say"},
-       {"id": "xa468fc9", "t": "ok ok. found it. it was me"}
-      ]
-     },
-     {
-      "id": "boss.chat.maybe",
-      "word": "Maybe",
-      "you": [{"id": "x3a320b1", "t": "possibly"}],
-      "replies": [
-       {"id": "x6f55141", "t": "bring it back and nobody gets hurt"},
-       {"id": "xcd15ecf", "t": "monday. or else"}
-      ]
-     }
-    ]
    }
   ],
   "driver": [
@@ -3270,411 +3270,6 @@
       ]
      }
     ]
-   },
-   {
-    "id": "landlord.repair",
-    "event": "repair",
-    "msgs": [
-     {"id": "x4b71f4d", "t": "plumber coming thursday between 8 and whenever"},
-     {"id": "x7a56850", "t": "be home"}
-    ],
-    "hints": [
-     {
-      "id": "landlord.repair.fine",
-      "word": "Fine",
-      "you": [{"id": "x192c89a", "t": "ok ill be here"}],
-      "replies": [
-       {"id": "x0004de5", "t": "thanks. dont let him smoke in there"},
-       {"id": "x31f3e7c", "t": "good. its a two hour window. roughly"}
-      ]
-     },
-     {
-      "id": "landlord.repair.work",
-      "word": "Work",
-      "you": [{"id": "x86d184c", "t": "ive got work then"}],
-      "replies": [{"id": "xb9ce044", "t": "leave me a key"}, {"id": "xf55ed21", "t": "of course you do"}]
-     },
-     {
-      "id": "landlord.repair.when",
-      "word": "When",
-      "you": [{"id": "x57acc1c", "t": "can you give me an actual time"}],
-      "replies": [
-       {"id": "xc7a120b", "t": "he gave me \"morning-ish\""},
-       {"id": "xdbfa0d8", "t": "i wish"}
-      ]
-     }
-    ]
-   }
-  ],
-  "bank": [
-   {
-    "id": "bank.notice",
-    "event": "notice",
-    "msgs": [
-     {"id": "x0a11261", "t": "hi, this is your bank following up on your account"},
-     {"id": "x7ec20e8", "t": "we noticed some activity and wanted to check in"}
-    ],
-    "hints": [
-     {
-      "id": "bank.notice.mine",
-      "word": "Mine",
-      "you": [{"id": "x0dd7a16", "t": "that was me"}],
-      "replies": [
-       {"id": "xe388d9b", "t": "thanks for confirming. no action needed"},
-       {"id": "x63bc17a", "t": "got it. note added to your file"}
-      ]
-     },
-     {
-      "id": "bank.notice.unsure",
-      "word": "Unsure",
-      "you": [{"id": "x0fcd971", "t": "what activity"}],
-      "replies": [
-       {"id": "xc2b8b39", "t": "please check your statement in the app. we'll never ask for your password by text"},
-       {"id": "x76647f6", "t": "the details are in your banking screen"}
-      ]
-     },
-     {
-      "id": "bank.notice.stop",
-      "word": "Stop",
-      "you": [{"id": "xb91c436", "t": "please stop texting"}],
-      "replies": [
-       {"id": "x3d5f032", "t": "understood. important notices will still come through"},
-       {"id": "xa35f422", "t": "ok. we only send the ones we have to"}
-      ]
-     }
-    ]
-   }
-  ],
-  "courier": [
-   {
-    "id": "courier.delivery",
-    "event": "delivery",
-    "msgs": [
-     {"id": "x22fefa1", "t": "hi im outside with your delivery"},
-     {"id": "x4f8d2d3", "t": "the buzzer thing doesnt work"}
-    ],
-    "hints": [
-     {
-      "id": "courier.delivery.coming",
-      "word": "Coming",
-      "you": [{"id": "x105b29d", "t": "coming down"}],
-      "replies": [
-       {"id": "x10e732f", "t": "ty"},
-       {"id": "x29a3391", "t": "ok im the one in the yellow helmet"}
-      ]
-     },
-     {
-      "id": "courier.delivery.door",
-      "word": "Door",
-      "you": [{"id": "x11c8e0f", "t": "leave it by the door"}],
-      "replies": [
-       {"id": "x12034b8", "t": "ok. if a raccoon gets it thats between you two"},
-       {"id": "x275a505", "t": "done. sent a pic. blurry, sorry"}
-      ]
-     },
-     {
-      "id": "courier.delivery.wrong",
-      "word": "Wrong",
-      "you": [{"id": "x3fd9015", "t": "i didnt order anything"}],
-      "replies": [
-       {"id": "xb38b759", "t": "your name's on it"},
-       {"id": "xc4b703e", "t": "huh. well somebody loves you"},
-       {"id": "x5a1d2f4", "t": "ok its going back then"}
-      ]
-     }
-    ]
-   }
-  ],
-  "neighbour": [
-   {
-    "id": "neighbour.noise",
-    "event": "noise",
-    "msgs": [
-     {"id": "x29c848f", "t": "hey its your neighbour"},
-     {"id": "x593676f", "t": "was that you moving furniture at midnight"}
-    ],
-    "hints": [
-     {
-      "id": "neighbour.noise.sorry",
-      "word": "Sorry",
-      "you": [{"id": "xd41f568", "t": "sorry that was me"}],
-      "replies": [
-       {"id": "x61ede3d", "t": "its ok. just maybe not midnight"},
-       {"id": "x90dae02", "t": "appreciate you owning it"}
-      ]
-     },
-     {
-      "id": "neighbour.noise.no",
-      "word": "No",
-      "you": [{"id": "xc3bc882", "t": "not me"}],
-      "replies": [
-       {"id": "xfacb713", "t": "then its the ghost again"},
-       {"id": "xf60551d", "t": "hmm. downstairs then"}
-      ]
-     },
-     {
-      "id": "neighbour.noise.join",
-      "word": "Join",
-      "you": [{"id": "xc7f2adf", "t": "want to help next time"}],
-      "replies": [{"id": "x9b6da06", "t": "LOL no"}, {"id": "x220e5ab", "t": "only if theres pizza"}]
-     }
-    ]
-   },
-   {
-    "id": "neighbour.favor",
-    "event": "favor",
-    "msgs": [
-     {"id": "x872d2b3", "t": "can you grab my package if you see it"},
-     {"id": "xae0d843", "t": "the porch pirates are bold this week"}
-    ],
-    "hints": [
-     {
-      "id": "neighbour.favor.sure",
-      "word": "Sure",
-      "you": [{"id": "xdccc9fa", "t": "yeah sure"}],
-      "replies": [
-       {"id": "x17f442b", "t": "youre a saint"},
-       {"id": "xd9ad013", "t": "thank you thank you"}
-      ]
-     },
-     {
-      "id": "neighbour.favor.busy",
-      "word": "Busy",
-      "you": [{"id": "xf074d04", "t": "cant today"}],
-      "replies": [
-       {"id": "x55dec50", "t": "ok no worries"},
-       {"id": "x0854af9", "t": "ill ask the lady with the parrot"}
-      ]
-     },
-     {
-      "id": "neighbour.favor.trade",
-      "word": "Trade",
-      "you": [{"id": "xde33a7d", "t": "if you water my plants"}],
-      "replies": [
-       {"id": "xbf614df", "t": "deal. i will overwater them with love"},
-       {"id": "xb760880", "t": "fine. but the cactus is on its own"}
-      ]
-     }
-    ]
-   }
-  ],
-  "friend": [
-   {
-    "id": "friend.hang",
-    "event": "hang",
-    "msgs": [
-     {"id": "xad1b3f0", "t": "what are you doing"},
-     {"id": "xef76aea", "t": "nvm doesnt matter come outside"}
-    ],
-    "hints": [
-     {
-      "id": "friend.hang.where",
-      "word": "Where",
-      "you": [{"id": "x18e71d5", "t": "where"}],
-      "replies": [
-       {"id": "xc16575c", "t": "the green. bring a layer"},
-       {"id": "x2ab34ce", "t": "by the coffee place. the one. you know"}
-      ]
-     },
-     {
-      "id": "friend.hang.busy",
-      "word": "Busy",
-      "you": [{"id": "x790ba15", "t": "cant busy"}],
-      "replies": [{"id": "xc897e29", "t": "busy doing what"}, {"id": "x3eef2ff", "t": "boring. ok"}]
-     },
-     {
-      "id": "friend.hang.down",
-      "word": "Down",
-      "you": [{"id": "xc13e496", "t": "give me ten"}],
-      "replies": [{"id": "xab2063a", "t": "youre gonna take thirty"}, {"id": "x5d34087", "t": "yesss"}]
-     }
-    ]
-   },
-   {
-    "id": "friend.vent",
-    "event": "vent",
-    "msgs": [
-     {"id": "x0bd28fc", "t": "ok i have to tell you something"},
-     {"id": "x8604403", "t": "my roommate labeled the salt"}
-    ],
-    "hints": [
-     {
-      "id": "friend.vent.tell",
-      "word": "Tell",
-      "you": [{"id": "x84a6772", "t": "go on"}],
-      "replies": [
-       {"id": "x3a3da6c", "t": "it says \"Priyas salt.\" there is no priya"},
-       {"id": "x09ccc21", "t": "with a label MAKER"}
-      ]
-     },
-     {
-      "id": "friend.vent.wow",
-      "word": "Wow",
-      "you": [{"id": "x2ad3458", "t": "wow"}],
-      "replies": [
-       {"id": "x4106131", "t": "I KNOW"},
-       {"id": "x832aa10", "t": "you get it. nobody gets it"}
-      ]
-     },
-     {
-      "id": "friend.vent.later",
-      "word": "Later",
-      "you": [{"id": "xe700405", "t": "tell me later"}],
-      "replies": [
-       {"id": "xe4b64c3", "t": "fine but im gonna still be mad"},
-       {"id": "x1b63364", "t": "ok. its a long one anyway"}
-      ]
-     }
-    ]
-   }
-  ],
-  "favour": [
-   {
-    "id": "favour.owed",
-    "event": "owed",
-    "msgs": [
-     {"id": "xaaf5712", "t": "hey remember when you said youd help me move"},
-     {"id": "x8fecd3f", "t": "its today"}
-    ],
-    "hints": [
-     {
-      "id": "favour.owed.yes",
-      "word": "Yes",
-      "you": [{"id": "xdf9f37b", "t": "ok im coming"}],
-      "replies": [
-       {"id": "x48ee23e", "t": "bless you. theres a couch"},
-       {"id": "x6d86f0c", "t": "bring gloves"}
-      ]
-     },
-     {
-      "id": "favour.owed.forgot",
-      "word": "Forgot",
-      "you": [{"id": "x9468cef", "t": "i totally forgot"}],
-      "replies": [
-       {"id": "xfef601b", "t": "i know. thats why im texting"},
-       {"id": "xf59a1bb", "t": "its ok come now"}
-      ]
-     },
-     {
-      "id": "favour.owed.cant",
-      "word": "Cant",
-      "you": [{"id": "x2e6720c", "t": "cant make it"}],
-      "replies": [
-       {"id": "x2ae9ca7", "t": "ok. no its fine. its FINE"},
-       {"id": "x396016c", "t": "noted. forever"}
-      ]
-     }
-    ]
-   }
-  ],
-  "wrong_number": [
-   {
-    "id": "wrong_number.who",
-    "event": "who",
-    "msgs": [{"id": "x491d98c", "t": "hey is the ferret still at your place"}],
-    "hints": [
-     {
-      "id": "wrong_number.who.wrong",
-      "word": "Wrong",
-      "you": [{"id": "x4496535", "t": "wrong number"}],
-      "replies": [
-       {"id": "x9cee3b2", "t": "oh"},
-       {"id": "x62ac13e", "t": "sorry!! but if you see a ferret"}
-      ]
-     },
-     {
-      "id": "wrong_number.who.ferret",
-      "word": "Ferret",
-      "you": [{"id": "xc2131a4", "t": "what ferret"}],
-      "replies": [
-       {"id": "x6995696", "t": "dont worry about it"},
-       {"id": "x38182e1", "t": "brown, answers to Kevin, bites"}
-      ]
-     },
-     {
-      "id": "wrong_number.who.sure",
-      "word": "Sure",
-      "you": [{"id": "x8acb9d4", "t": "yeah hes here"}],
-      "replies": [
-       {"id": "xc48fc06", "t": "...who is this"},
-       {"id": "x11b6e00", "t": "thank god. tell him his mom misses him"}
-      ]
-     }
-    ]
-   },
-   {
-    "id": "wrong_number.party",
-    "event": "party",
-    "msgs": [
-     {"id": "xa52708e", "t": "bring the big speaker tonight"},
-     {"id": "x414dc6c", "t": "and ice. lots"}
-    ],
-    "hints": [
-     {
-      "id": "wrong_number.party.wrong",
-      "word": "Wrong",
-      "you": [{"id": "x7268f85", "t": "think you have the wrong person"}],
-      "replies": [
-       {"id": "x041e7b8", "t": "omg sorry"},
-       {"id": "x8a54bc4", "t": "you can still come though"}
-      ]
-     },
-     {
-      "id": "wrong_number.party.okay",
-      "word": "Okay",
-      "you": [{"id": "x5a40d9a", "t": "ok"}],
-      "replies": [
-       {"id": "xd2b1035", "t": "legend"},
-       {"id": "xb08a1b1", "t": "wait your number ends in a different thing. who are you"}
-      ]
-     }
-    ]
-   }
-  ],
-  "heard": [
-   {
-    "id": "heard.lawyer",
-    "event": "lawyer",
-    "msgs": [
-     {"id": "xa3db4f6", "t": "noted"},
-     {"id": "x2f456bf", "t": "got it, added to the file"},
-     {"id": "x866fa79", "t": "ok. dont post about it"},
-     {"id": "x32073ef", "t": "leave it with me"}
-    ],
-    "hints": []
-   },
-   {
-    "id": "heard.boss",
-    "event": "boss",
-    "msgs": [
-     {"id": "x31d3f0a", "t": "k"},
-     {"id": "x6386bc9", "t": "noted"},
-     {"id": "xbf17aa9", "t": "ok see you on shift"},
-     {"id": "xadc0714", "t": "thanks for telling me"}
-    ],
-    "hints": []
-   },
-   {
-    "id": "heard.driver",
-    "event": "driver",
-    "msgs": [
-     {"id": "xda8768b", "t": "ok"},
-     {"id": "xb569567", "t": "👍"},
-     {"id": "xb2ce0ba", "t": "k see you"}
-    ],
-    "hints": []
-   },
-   {
-    "id": "heard.other",
-    "event": "other",
-    "msgs": [
-     {"id": "xeff4304", "t": "ok"},
-     {"id": "x4a3ed1f", "t": "haha"},
-     {"id": "x6c2b0d1", "t": "sure"},
-     {"id": "x569fc2d", "t": "?"},
-     {"id": "x62703e2", "t": "cool cool"}
-    ],
-    "hints": []
    }
   ]
  },
@@ -3779,254 +3374,6 @@
       {"id": "p087c77e", "t": "Sure. After three is better. No, after four."},
       {"id": "peef7456", "t": "Sure. Don't vanish on me."},
       {"id": "pb6bce78", "t": "Fine, but before the hearing, not after."}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "landlord",
-   "open": [
-    {"id": "pc9780aa", "t": "It's your landlord. About the noise. Well, about a few things."},
-    {"id": "p210f880", "t": "Hello? It's me. From downstairs. With the mail."},
-    {"id": "p9795e04", "t": "Got a minute? There's water coming through my ceiling."}
-   ],
-   "hints": [
-    {
-     "id": "landlord.listening",
-     "word": "Listening",
-     "you": [{"id": "p1cd2cae", "t": "Yeah, what's going on?"}],
-     "replies": [
-      {"id": "paa09e86", "t": "Somebody's been leaving the front door propped. With a shoe."},
-      {"id": "p4211d84", "t": "The inspector's coming and your bike's in the hall."},
-      {"id": "p707c25e", "t": "I'm painting the stairs. Don't step on the stairs."}
-     ],
-     "then": [
-      {
-       "id": "landlord.fix",
-       "word": "Fix",
-       "you": [{"id": "pfb6a58b", "t": "I'll fix it today."}],
-       "replies": [
-        {"id": "p25c463f", "t": "Good. Thank you."},
-        {"id": "pdd99e2d", "t": "Thank you. That's all anybody had to say."},
-        {"id": "p6c1be4e", "t": "Great, thank you. And please stop holding the front door open with a shoe."}
-       ]
-      },
-      {
-       "id": "landlord.heat",
-       "word": "Heat",
-       "you": [{"id": "p13853b1", "t": "While I've got you, the heater."}],
-       "replies": [
-        {"id": "pb5a19a4", "t": "Always with the heater."},
-        {"id": "p2f739f5", "t": "Yeah, I know, I know. I called him. He said next week, and then he said that last week."},
-        {"id": "p23416b2", "t": "Wear socks, I'll call him tomorrow."}
-       ]
-      }
-     ]
-    },
-    {
-     "id": "landlord.busy",
-     "word": "Busy",
-     "you": [{"id": "p47c3d1d", "t": "Bad time, actually."}],
-     "replies": [
-      {"id": "pc48fd22", "t": "It's always a bad time with you people."},
-      {"id": "p553f2a5", "t": "Fine. I'll leave a note. A long one."},
-      {"id": "p307e4f0", "t": "Okay. Don't flush anything until we talk."}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "friend",
-   "open": [
-    {"id": "p0b886e3", "t": "Hi! Hi. Are you free? Say you're free."},
-    {"id": "p2fe2a51", "t": "It's me. I'm lost and I've been on this street for twenty minutes."},
-    {"id": "p65c9fd0", "t": "Guess what. No, you'll never guess, so just listen."}
-   ],
-   "hints": [
-    {
-     "id": "friend.tell",
-     "word": "Tell",
-     "you": [{"id": "p687af10", "t": "Alright, spill."}],
-     "replies": [
-      {"id": "p0c6a34c", "t": "So I ran into your old roommate, and we had to talk, and I couldn't get away, and now we're apparently getting coffee."},
-      {"id": "pa8706a0", "t": "I got it. The job. I've been sitting in the car for ten minutes because I didn't know who to call."},
-      {"id": "p6c96559", "t": "My car got towed with my lunch still in it."}
-     ],
-     "then": [
-      {
-       "id": "friend.congrats",
-       "word": "Congrats",
-       "you": [{"id": "paad4133", "t": "That's huge, congrats!"}],
-       "replies": [
-        {"id": "p4607078", "t": "Right?? Okay, you're buying."},
-        {"id": "pa44afa1", "t": "Thank you. I needed someone to make a big deal."},
-        {"id": "p4496d2d", "t": "Don't get too excited, it's a little weird."}
-       ]
-      },
-      {
-       "id": "friend.yikes",
-       "word": "Yikes",
-       "you": [{"id": "p78435f5", "t": "Oh no. Yikes."}],
-       "replies": [
-        {"id": "p6b9fa44", "t": "Yikes is the word. Yikes all day."},
-        {"id": "p2ff32b7", "t": "I know. I know! Stay on the phone while I whine."},
-        {"id": "pe194e8f", "t": "It gets worse, but I'll tell you in person."}
-       ]
-      }
-     ]
-    },
-    {
-     "id": "friend.later",
-     "word": "Later",
-     "you": [{"id": "peb93f92", "t": "Can we talk later?"}],
-     "replies": [
-      {"id": "p3d72325", "t": "Ugh, fine, be a person with a life."},
-      {"id": "p2cd6ecd", "t": "Sure. Love you. Bring chips next time."},
-      {"id": "p00f4ced", "t": "Yeah, okay, go. Just call me back, you always say you will."}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "neighbour",
-   "open": [
-    {"id": "pdc4cfbf", "t": "Hi, sorry, it's your neighbor. The one with the plants."},
-    {"id": "pc24d42f", "t": "Are you home? There's something on your porch and it's moving."},
-    {"id": "pb929ff2", "t": "Hey, do you have a ladder? Or know a guy with a ladder?"}
-   ],
-   "hints": [
-    {
-     "id": "neighbour.listening",
-     "word": "Listening",
-     "you": [{"id": "pee33ba9", "t": "What's happening?"}],
-     "replies": [
-      {"id": "p6bc7468", "t": "My cat's in your window box. He's comfortable. I'm not."},
-      {"id": "p0ae609b", "t": "See, I locked myself out and my soup's on."},
-      {"id": "p8d1dd36", "t": "There's a car parked across both our driveways and I've got to leave soon."}
-     ],
-     "then": [
-      {
-       "id": "neighbour.help",
-       "word": "Help",
-       "you": [{"id": "pd4f36bf", "t": "I can help."}],
-       "replies": [
-        {"id": "pb29a590", "t": "Oh, thank you. Just come when you can. Well, soon."},
-        {"id": "p545c64d", "t": "Oh, thank you. I'll bake you something bad."},
-        {"id": "p19d0a26", "t": "Great. Door's open. Watch the plant."}
-       ]
-      },
-      {
-       "id": "neighbour.can't",
-       "word": "Can't",
-       "you": [{"id": "pd9f27cc", "t": "I can't right now."}],
-       "replies": [
-        {"id": "pa02091b", "t": "Oh. Well. The soup and I will manage."},
-        {"id": "pbe77e12", "t": "No problem. I'll try the upstairs guy. He hates me."},
-        {"id": "p6e0d430", "t": "Sure, sure. Forget I called."}
-       ]
-      }
-     ]
-    },
-    {
-     "id": "neighbour.who",
-     "word": "Who",
-     "you": [{"id": "p9bfc7ac", "t": "Sorry, which neighbor?"}],
-     "replies": [
-      {"id": "p88a080d", "t": "The one you wave at and never talk to."},
-      {"id": "p6886e6b", "t": "Blue house. Loud dog. You know."},
-      {"id": "p69a2031", "t": "The one with the plants. We've talked, like, twenty times. It's fine."}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "wrong_number",
-   "open": [
-    {"id": "pd2a2eee", "t": "Hello? Is this Mario? Can you put him on, it's about the thing."},
-    {"id": "p6515e49", "t": "Hi, I'm calling about the couch. Is the couch still available?"},
-    {"id": "p4bb1655", "t": "Grandma? It's me. Grandma?"}
-   ],
-   "hints": [
-    {
-     "id": "wrong_number.wrong_number",
-     "word": "Wrong number",
-     "you": [{"id": "p8491f7c", "t": "You've got the wrong number."}],
-     "replies": [
-      {"id": "p84eb56f", "t": "Oh. Is this not his number? He gave me this number."},
-      {"id": "pe901e53", "t": "Sorry, sorry. Bye. Sorry."},
-      {"id": "p3946988", "t": "Huh. Okay. Sorry to bother you."}
-     ]
-    },
-    {
-     "id": "wrong_number.play",
-     "word": "Play",
-     "you": [{"id": "p3a45c12", "t": "Yeah, this is me."}],
-     "replies": [
-      {"id": "pa27bdd7", "t": "No it's not, you sound way too awake."},
-      {"id": "p9c2ffc4", "t": "Great! I'll be over in ten with the thing."},
-      {"id": "pcd24546", "t": "Okay, so about the money you owe me. Kidding. Unless?"}
-     ]
-    },
-    {
-     "id": "wrong_number.hang_up",
-     "word": "Hang up",
-     "you": [{"id": "pc079f55", "t": "I'm gonna hang up."}],
-     "replies": [
-      {"id": "p0930fca", "t": "Wait, what about the couch!"},
-      {"id": "paec9ab3", "t": "Fine. Rude. Fine."},
-      {"id": "pec00595", "t": "Yep. That's fair."}
-     ]
-    }
-   ]
-  },
-  {
-   "id": "spam",
-   "open": [
-    {"id": "p55786b4", "t": "Hello! This is an important message about your vehicle's extended coverage."},
-    {"id": "pd93122f", "t": "Congratulations, you've been selected for a complimentary resort stay."},
-    {"id": "p666e86d", "t": "Hi, it's Ashley from the card services department. Don't hang up."}
-   ],
-   "hints": [
-    {
-     "id": "spam.listening",
-     "word": "Listening",
-     "you": [{"id": "pf0ea18b", "t": "Uh, go on."}],
-     "replies": [
-      {"id": "pb6554c3", "t": "To claim your reward, simply confirm your details at the tone."},
-      {"id": "pba7acc4", "t": "This offer is only good today, I'm supposed to tell you that."},
-      {"id": "pd251034", "t": "Please stay on the line while we transfer you to a very real person."}
-     ],
-     "then": [
-      {
-       "id": "spam.real",
-       "word": "Real",
-       "you": [{"id": "p4dcdc86", "t": "Are you even a real person?"}],
-       "replies": [
-        {"id": "pa01b01e", "t": "Ooh, good one. Transferring you."},
-        {"id": "pf5df289", "t": "Yes, ma'am or sir, I'm a real person, I'm reading from the screen."},
-        {"id": "p59d6481", "t": "I understand. If I could just get your zip code."}
-       ]
-      }
-     ]
-    },
-    {
-     "id": "spam.stop",
-     "word": "Stop",
-     "you": [{"id": "pbc9a15a", "t": "Take me off your list."}],
-     "replies": [
-      {"id": "pa1af59b", "t": "Okay, I'll make a note of that."},
-      {"id": "p835ca26", "t": "Not a chance."},
-      {"id": "pb5a6923", "t": "Okay. Click."}
-     ]
-    },
-    {
-     "id": "spam.hang_up",
-     "word": "Hang up",
-     "you": [{"id": "pd010e1e", "t": "Not interested."}],
-     "replies": [
-      {"id": "p38627ab", "t": "Wait, you haven't heard about the free cruise!"},
-      {"id": "pd949589", "t": "Okay. You have a good day, then."},
-      {"id": "p5644e1e", "t": "All right. Goodbye."}
      ]
     }
    ]
@@ -4258,7 +3605,7 @@
    ],
    "freeze": [
     {"id": "sa66add0", "t": "Please don't hurt me. It's in my pocket. Just take it.", "beat": 9},
-    {"id": "sf5fb317", "t": "I can't, my hands are shaking. Take it yourself.", "beat": 6},
+    {"id": "se21e016", "t": "My hands are shaking, I can't. Take it yourself.", "beat": 6},
     {"id": "s06ac314", "t": "Oh no. No, no. My jacket. The inside pocket. Take it.", "beat": 9}
    ],
    "flee": [
@@ -4287,7 +3634,7 @@
     {"id": "s714ba8b", "t": "Oh my God, get out of here!"}
    ],
    "freeze": [
-    {"id": "s9ab63f0", "t": "I didn't see anything. I swear."},
+    {"id": "s44f388b", "t": "Didn't see anything. I swear."},
     {"id": "s7773924", "t": "Okay. Okay. I'm not moving."}
    ],
    "call": [
@@ -4362,7 +3709,7 @@
    "no": [{"id": "s580d310", "t": "Your loss. The door's where you left it."}],
    "nothing": [
     {"id": "sf259323", "t": "Your hands are empty. Come back when they're not."},
-    {"id": "sbd1fedd", "t": "I buy things. You've brought me a conversation."}
+    {"id": "s0e93f37", "t": "This is where things get bought. You've brought me a conversation."}
    ],
    "wrong_kind": [
     {"id": "s1fad276", "t": "Does this look like a garage? Cars are Mateo's business. I'll tell him you've got one. He'll write to you."}
@@ -4384,7 +3731,7 @@
     {"id": "sabd2369", "t": "Back already? Show me, show me."}
    ],
    "who": [
-    {"id": "s64307cc", "t": "I buy small things from people who don't want them anymore. Or never did. Phones, jewelry, headphones. No questions, no receipts."}
+    {"id": "sda2e92e", "t": "Small things, from people who don't want them anymore. Or never did. Phones, jewelry, headphones. No questions, no receipts."}
    ],
    "quote": [
     {"id": "sfa76b48", "t": "Cute. I know someone. For you, this."},
@@ -4442,7 +3789,7 @@
     {"id": "s02eb078", "t": "That is a fair price, dear, and we both know it."},
     {"id": "sfbaf846", "t": "I'm smiling, but the answer is no."}
    ],
-   "walk": [{"id": "s377e854", "t": "I think you should keep it. Close the door gently, please."}],
+   "walk": [{"id": "sc0acd48", "t": "Then you should keep it. Close the door gently, please."}],
    "pay": [
     {"id": "s099935d", "t": "Lovely. Here you are. Buy yourself something with a receipt.", "beat": 1},
     {"id": "sc3f5363", "t": "Thank you. Here. Put it in an inside pocket, love.", "beat": 2}
@@ -4472,7 +3819,7 @@
     {"id": "s449263e", "t": "Tell me it's not another beige one."}
    ],
    "who": [
-    {"id": "s8f0b320", "t": "I buy cars. I don't buy stories. Bring it straight, bring it quiet, and I pay you right here, in cash. By tomorrow it's a different color."}
+    {"id": "sd5cc781", "t": "Cars. I buy cars, I don't buy stories. Bring it straight, bring it quiet, and I pay you right here, in cash. By tomorrow it's a different color."}
    ],
    "quote": [
     {"id": "s2e465c4", "t": "Let me walk around it. Yeah. Okay. I can do this."},

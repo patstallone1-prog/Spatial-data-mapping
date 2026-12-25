@@ -9440,7 +9440,6 @@ diffuseColor.rgb *= kbCloth;`);
     dogs: () => (animalsUI?.dogsNear?.() || []), waterAt: (x, z) => Boolean(ctx.waterAt?.(x, z)), groundKind: (x, z) => ctx.groundKind?.(x, z) ?? null,
     unread: () => { try { const u = view?.inbox?.(myId)?.unread; return u ? u.players + u.npc + u.system : 0; } catch { return 0; } } });
   // The people's voices, and the words you answer them with (talk-bar.mjs, docs/163).
-  const callerNames = () => { const t = Object.values(self()?.people || {}).filter((q) => q.talks >= 4); return t.length ? t[Math.floor(Math.random() * t.length)] : null; };
   let onPhoneCall = false;
   talkBar = globalThis.document && globalThis.__kerbsideTalk !== false ? createTalkBar({ h, me, yaw: faceYaw, speed: () => walkSpeed, people: () => visible.people, sound: () => ears, weather: weatherWord, hour: gameHour,
     base: ctx.asset("city/"), personOf: speakerOf, self: () => ({ id: "!you", sex: ctx.avatarSex?.() || null, age: 30 }),
@@ -9448,11 +9447,10 @@ diffuseColor.rgb *= kbCloth;`);
     onPhone: (e) => /^(walk_)?phone$/.test(clipFor(e, hash32(e.id))), onCall: (on) => { onPhoneCall = on; }, ring: (on) => { if (on) ears?.hear("phone_buzz"); },
     // (Nothing else has you: no card up, no car, no court, no arrest, no counter's own words, no messages open.)
     free: () => Boolean(self()) && !moments.busy && !car.active && !court.active && !police.locked && !clerk.el && !entry && !messages().isOpen?.() && !phoneUI?.isOpen?.() && ctx.enabled?.() !== false,
-    callers: () => { const p = self(), out = ["wrong_number", "spam"]; if (!p) return []; if (p.job) out.push("boss", "boss"); if (p.lease) out.push("landlord"); if (p.home) out.push("neighbour"); if (callerNames()) out.push("friend", "friend", "friend"); return out; },
+    callers: () => view?.callersFor?.(myId) || [],
     caller: (kind) => {
-      const p = self(), boss = kind === "boss" && p?.job?.boss ? view?.thread?.(p.job.boss)?.name : null, friend = kind === "friend" ? callerNames() : null;
-      const name = friend?.name || boss || { landlord: "Landlord", neighbour: "Neighbour", boss: "Work", lawyer: "Your lawyer" }[kind] || "Unknown number", full = friend && district.roster?.people?.get?.(friend.id);
-      return { id: friend?.id || `call:${kind}:${p?.id}`, name, sex: full?.sex || null, age: full?.age || 42, tone: full ? toneOfPerson(full) : ["warm", "direct", "expressive"][hash32(kind, String(p?.id)) % 3], role: "resident" };
+      const p = self(), name = (kind === "boss" && p?.job?.boss ? view?.thread?.(p.job.boss)?.name : null) || { boss: "Work", lawyer: "Your lawyer" }[kind];
+      return { id: `call:${kind}:${p?.id}`, name, sex: null, age: 42, tone: ["warm", "direct", "expressive"][hash32(kind, String(p?.id)) % 3], role: "resident" };
     } }) : null;
   //: Someone near what happened says so: the nearest who can be heard, one at a time.
   let lastCry = 0;

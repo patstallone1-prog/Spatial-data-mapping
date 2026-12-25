@@ -53,7 +53,7 @@ export function judge(R, stripes, holds) {
 export function carValue(R, model, plate) {
   const V = R.vehicles, m = V.models[model] || V.models.sedan, age = hash32(String(plate || model), "age") % 13; let share = 1;
   const S = V.used_share_by_age; for (let i = 0; i + 1 < S.length; i += 1) if (age >= S[i][0]) { const k = clamp((age - S[i][0]) / (S[i + 1][0] - S[i][0]), 0, 1); share = S[i][1] + (S[i + 1][1] - S[i][1]) * k; }
-  return Math.round(m.price * share / 100) * 100;
+  return Math.round(m.price / (R.money?.(1) || 1) * share / 100) * 100;   // (the rules keep prices in cents once loaded)
 }
 //: The grade of a door's lock, by what is behind it.
 export const lockOf = (R, kind) => R.crime.break_in.locks[kind === "shop" ? "shop" : kind === "good" ? "good" : "home"];

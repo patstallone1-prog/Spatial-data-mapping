@@ -41,7 +41,7 @@ l: Fine. *Here. Just let me go.
 l: You want it? *Here. Please, just go.
 @serv robbed freeze
 l: Please don't hurt me. It's in my pocket. Just *take it.
-l: I can't, my hands are shaking. *Take it yourself.
+l: My hands are shaking, I can't. *Take it yourself.
 l: Oh no. No, no. My jacket. The inside pocket. *Take it.
 @serv robbed flee
 l: Help! Somebody help me!
@@ -62,7 +62,7 @@ l: They've got a weapon! Run!
 l: Go, go, go!
 l: Oh my God, get out of here!
 @serv witness freeze
-l: I didn't see anything. I swear.
+l: Didn't see anything. I swear.
 l: Okay. Okay. I'm not moving.
 @serv witness call
 l: Police? There's a robbery. It's happening right now, in front of me.
@@ -118,7 +118,7 @@ l: Done. *Here you are. Wasn't so hard, was it?
 l: Your loss. The door's where you left it.
 @serv jack nothing
 l: Your hands are empty. Come back when they're not.
-l: I buy things. You've brought me a conversation.
+l: This is where things get bought. You've brought me a conversation.
 @serv jack wrong_kind
 l: Does this look like a garage? Cars are Mateo's business. I'll tell him you've got one. He'll write to you.
 @serv jack police
@@ -136,7 +136,7 @@ l: You came on foot? All the way down the pier? Okay, I respect that. What are y
 l: Oh good, it's you. You don't waste my time.
 l: Back already? Show me, show me.
 @serv valeria who
-l: I buy small things from people who don't want them anymore. Or never did. Phones, jewelry, headphones. No questions, no receipts.
+l: Small things, from people who don't want them anymore. Or never did. Phones, jewelry, headphones. No questions, no receipts.
 @serv valeria quote
 l: Cute. I know someone. For you, this.
 l: Okay, quick math in my head. This is what I can do.
@@ -184,7 +184,7 @@ l: Very well. A little more, and we'll say no more about it.
 l: That is a fair price, dear, and we both know it.
 l: I'm smiling, but the answer is no.
 @serv fiona walk
-l: I think you should keep it. Close the door gently, please.
+l: Then you should keep it. Close the door gently, please.
 @serv fiona pay
 l: Lovely. *Here you are. Buy yourself something with a receipt.
 l: Thank you. *Here. Put it in an inside pocket, love.
@@ -210,7 +210,7 @@ l: Listen. Hear that engine? No? Exactly. That's what I pay for. Mateo. Good to 
 l: There's my favorite driver. What did you bring me?
 l: Tell me it's not another beige one.
 @serv mateo who
-l: I buy cars. I don't buy stories. Bring it straight, bring it quiet, and I pay you right here, in cash. By tomorrow it's a different color.
+l: Cars. I buy cars, I don't buy stories. Bring it straight, bring it quiet, and I pay you right here, in cash. By tomorrow it's a different color.
 @serv mateo quote
 l: Let me walk around it. Yeah. Okay. I can do this.
 l: Good tires. Somebody loved this car. Sorry, somebody. My number is this.
@@ -247,44 +247,51 @@ l: Hey, hey. Nobody needs that. Put it away or I walk.
 l: Take the side streets. The big ones have eyes.
 @text car_buyer heard
 m: this is mateo. you dont know me
-m: word is you have a {car} nobody signed for. i buy those. {price}, cash
-m: mateo here. a friend saw you in a {car}. not your {car}
-m: i can take it off your hands. {price}
+m: word is you have {car} nobody signed for. i buy those. {price}, cash
+@text car_buyer heard
+m: mateo here. a friend saw you in {car}. not yours, he says
+m: ill take it off your hands. {price}
 @text car_buyer quote
-m: saw the {car}. {price} as it stands
-m: {car}? ok. {price}. {state}
+m: so. {car}. {price} as it stands
+@text car_buyer quote
+m: {car}? {state}. {price}
 @text car_buyer want
-m: im looking for a {car}. {price} if its straight
-m: somebody wants a {car} by tomorrow. {price}. can you find one
+m: im looking for {car}. up to {price} if its straight
+@text car_buyer want
+m: somebody wants {car} by tomorrow. up to {price}. can you find one
 @text car_buyer raise
 m: youre good at this. {price}. last number
+@text car_buyer raise
 m: fine {price}. dont tell my cousin
 @text car_buyer hold
 m: no. {price} is the number
+@text car_buyer hold
 m: {price}. i have to paint it
 @text car_buyer place
 m: {spot}. {when}. ill wait three hours
+@text car_buyer place
 m: come to {spot}, {when}. alone, and slow
 @text car_buyer wanted
-m: good. bring it straight and quiet. it goes for {price}
+m: good. bring it straight and quiet. newer is better
 @text car_buyer here
 m: im at {spot}. where are you
+@text car_buyer here
 m: standing at {spot} like a tourist. come on
 @text car_buyer heat
-m: i can hear them from here. lose them first, then come. ill wait
+m: sirens. all the way from here. lose them first, then come. ill wait
 @text car_buyer missed
-m: i waited three hours. dont do that to me again
+m: three hours i waited. dont do that to me again
 @text car_buyer lost
 m: heard they took the car back. forget it, no hard feelings
 @text car_buyer okay
 m: ok. offer stands till tomorrow
 @text goods_buyer heard
-m: Good evening. A friend tells me you have a {thing} looking for a new home.
-m: I could offer {price}. Fiona.
+m: Good evening. A friend tells me you have {thing} looking for a new home.
+m: My offer would be {price}. Fiona.
 @text goods_buyer quote
-m: The {thing}? I could do {price}, if it is as nice as I hear.
+m: You have {thing} for me, I hear. I could do {price}, if it is as nice as they say.
 @text goods_buyer want
-m: I have a customer asking for a {thing}. I would pay {price}. Fiona.
+m: A customer is asking for {thing}. I would pay {price}. Fiona.
 @text goods_buyer raise
 m: You are persistent, dear. {price}, and that is my best.
 @text goods_buyer hold
@@ -294,8 +301,8 @@ m: Bring it to {spot}, any time before {when}. In person only. I never buy by po
 @text goods_buyer wanted
 m: Thank you. It must be in person. {price} when I have it in my hand.
 @text goods_buyer missed
-m: I kept the kettle on for you. Never mind.
+m: The kettle was on for you all day. Never mind.
 @text goods_buyer lost
-m: I hear the police have it now. What a pity.
+m: So the police have it now. What a pity.
 @text goods_buyer okay
 m: As you like. The offer stands until tomorrow.

@@ -1,6 +1,6 @@
 // The city's messages (docs/city/messages.mjs, docs/39): players' friends, groups, neighbours and the
 // council; the lawyer who writes as the case goes, the boss from the first day of a job, the cab
-// driver who will not wait for ever; City Hall's votes, the day in Kerbside, notices and jury duty.
+// driver who will not wait for ever; City Hall's votes, notices and jury duty; and who may write at all.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -258,16 +258,17 @@ test("jury duty: called only while in the city, to a case open at once; the vote
   w.ledger.check();
 });
 
-test("the day in Kerbside: at the turn of the day, what happened", () => {
-  const w = world();
-  w.fine(w.players.get("ben"), "speeding", "Fast", ["camera"]);
-  w.submit("ben", "propose", { key: "meter_rate_per_hour", value: 3 });
-  runTo(w, w.now + DAY);
-  const d = thread(w, "cy", (t) => t.kind === "daily");
-  assert.ok(d, "posted");
-  assert.match(d.msgs[0].text, /^Kerbside, \w{3}: the day in the city/);
-  assert.match(d.msgs[0].text, /Fines issued: 1/);
-  assert.match(d.msgs[0].text, /parking meter rate is now 3|stays/);
+test("who may write: only those in the table, so many a day, one at a time; the rest waits its turn or is dropped", () => {
+  const w = world(), W = R.messages.who_writes, MIN = 60_000, make = (kind) => w.openThread(`t:${kind}`, () => ({ tab: "npc", kind, name: kind, tag: kind, members: ["ana"], data: {} }));
+  runTo(w, w.now + DAY); for (const pid of ["ana", "cy"]) assert.equal(thread(w, pid, (t) => t.kind === "daily"), undefined, "no digest");
+  assert.equal(w.npcSays(make("neighbour"), "hello", {}, "Hi there!"), null, "nobody without a row"); assert.equal(w.npcSays(make("boss"), "chat", {}, "So."), null, "nor about nothing");
+  const boss = make("boss"), law = make("lawyer"), n = (t) => t.msgs.length;
+  assert.ok(w.npcSays(boss, "late", {}, "You were late.")); assert.equal(w.npcSays(law, "updates", {}, "News."), null, "not on top of it"); assert.equal(n(law), 0);
+  w.step(w.now + (W.gap_min + 1) * MIN); assert.ok(n(law) >= 1, "its turn"); assert.equal(w.mail.queue.ana, undefined);
+  for (let i = 0; i < 12; i += 1) { w.npcSays(boss, "late", {}, `Late ${i}`); w.step(w.now + (W.gap_min + 1) * MIN); } assert.ok(boss.msgs.length <= W.rows.boss.per_day * 2, `${boss.msgs.length} in a day`);
+  runTo(w, w.now + 3 * DAY); assert.equal(w.mail.queue.ana, undefined, "what is stale is let go");
+  const old = w.toJSON(); old.mail.threads.push({ id: "npc:chat:ana:wrong_number", tab: "npc", kind: "wrong_number", msgs: [], read: {}, members: ["ana"], data: {} }, { id: "sys:daily", tab: "system", kind: "daily", msgs: [], read: {}, members: "all", data: {} });
+  const back = CityWorld.fromJSON(R, JSON.parse(JSON.stringify(old))); assert.equal(back.thread("npc:chat:ana:wrong_number"), null); assert.equal(back.thread("sys:daily"), null, "old ones go");
 });
 
 test("messages are saved and loaded with the world", () => {

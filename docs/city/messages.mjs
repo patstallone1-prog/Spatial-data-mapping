@@ -7,8 +7,11 @@
 //   (everyone whose home is in the same neighbourhood) and the Kerbside council (everyone);
 // * npc -- people of the city writing to you: your lawyer with how the case is going and how it
 //   went, your boss from the day you start a job, the cab driver on the way, at the kerb, and about to go;
-// * system -- the day in Kerbside, City Hall's measures with their votes and results, and your
-//   notices: fines, late penalties, summonses and jury duty.
+// * system -- City Hall's measures with their votes and results, and your notices: fines, late
+//   penalties, summonses and jury duty.
+//
+// Only who has a reason writes (rules.json messages.who_writes, docs/175): a row for each, with what
+// about and how often. Whoever has no row says it in the street, or not at all.
 //
 // Pure like the rest of the world: no DOM, no clock of its own. installMessages() adds the
 // methods to CityWorld and wraps the few world methods that speak (step, the lawyer, the verdict,
@@ -20,7 +23,6 @@ import { neighbourhoodAt } from "./market.mjs";
 import { oddsLabel, verdictWeights } from "./enterprise.mjs";
 import { TRIAL_ACTS } from "./trial.mjs";
 import { answerText, scriptReady, textMessage } from "./npc-script.mjs";
-import { standingOf } from "./social.mjs";
 
 const DAY = 86_400_000, HOUR = 3_600_000, MIN = 60_000;
 //: The most a thread keeps, a message says, a group holds.
@@ -29,13 +31,13 @@ export const TABS = ["players", "npc", "system"];
 export const MESSAGE_COMMANDS = ["send_message", "reply_text", "read_thread", "create_group", "add_to_group", "leave_group", "rename_group",
   "add_friend", "unfriend", "answer", "ride_note", "serve_jury"];
 //: The world actions a message's choice may run, and nothing else.
-const CHOICE_ACTS = new Set(["vote", "pay_bill", "contest", "add_friend", "decline_friend", "lawyer_ask", "jury_confirm", "jury_defer", "ride_wait", "ack", "accept_buyer", "decline_buyer", ...TRIAL_ACTS]);
+const CHOICE_ACTS = new Set(["vote", "pay_bill", "contest", "add_friend", "decline_friend", "lawyer_ask", "jury_confirm", "jury_defer", "ride_wait", "ack", "accept_buyer", "decline_buyer", "deal_answer", ...TRIAL_ACTS]);
 
-const fresh = () => ({ seq: 0, threads: new Map(), friends: {}, asked: {}, seen: {}, day: null, digestFrom: null, ride: {}, jurySince: {}, hood: {} });
+const fresh = () => ({ seq: 0, threads: new Map(), friends: {}, asked: {}, seen: {}, day: null, ride: {}, jurySince: {}, hood: {}, wrote: {}, queue: {} });
 const pair = (a, b) => [a, b].sort().join("|");
 const clip = (s, n) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 const nameFor = (seed) => { const r = rng("npc-name", seed); return `${FIRST[Math.floor(r() * FIRST.length)]} ${LAST[Math.floor(r() * LAST.length)]}`; };
-const when = (w, ms) => { const t = cityTime(ms, w.R.clock.zone); const d = Math.round((t.day - w.time.day)); return `${d === 0 ? "today" : d === 1 ? "tomorrow" : t.label.slice(0, 3)} ${t.label.slice(4)}`; };
+export const when = (w, ms) => { const t = cityTime(ms, w.R.clock.zone); const d = Math.round((t.day - w.time.day)); return `${d === 0 ? "today" : d === 1 ? "tomorrow" : t.label.slice(0, 3)} ${t.label.slice(4)}`; };
 const fill = (s, o) => String(s).replace(/\{(\w+)\}/g, (_, k) => (o[k] ?? `{${k}}`));
 
 export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
@@ -202,7 +204,7 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
     if (!CHOICE_ACTS.has(c.act?.cmd)) fail("that can not be done from a message");
     // Your answer in the thread, then what it does; a choice that fails (no money to pay) is taken
     // back and stays open to try again.
-    const echo = t.members !== "all" && t.tab !== "system" ? this.post(t, { from: pid, name: p.name, text: c.label }) : null;
+    const echo = t.members !== "all" && t.tab !== "system" ? this.post(t, { from: pid, name: p.name, text: c.say || c.label }) : null;
     if (echo) t.read[pid] = echo.id;
     msg.answered[pid] = c.id;
     const fn = this[`cmd_${c.act.cmd}`] || this[`mail_${c.act.cmd}`];
@@ -216,17 +218,59 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
   W.mail_ack = function () { return {}; };
 
   // ---- the city's people, texting ------------------------------------------------------------------
+  //: The row of who_writes that lets ``kind`` write about ``event``, or null.
+  const rowOf = (w, kind, event) => { const r = MR(w).who_writes.rows[kind]; return r && (r.events === "all" || r.events.includes(event)) ? r : null; };
+  //: Whether they may write to ``pid`` just now: not more than their share of the day, nor on top of
+  //: the message before.
+  W.mayWrite = function (pid, kind) {
+    const r = MR(this).who_writes.rows[kind], o = M(this).wrote?.[pid];
+    if (!r) return false;
+    if (r.now || !o) return true;
+    return this.now - (o.at ?? -Infinity) >= MR(this).who_writes.gap_min * MIN && !((o.day === this.time.day ? o.by?.[kind] || 0 : 0) >= r.per_day);
+  };
+  const noteWritten = (w, pid, kind) => {
+    const o = ((M(w).wrote ||= {})[pid] ||= {});
+    if (o.day !== w.time.day) { o.day = w.time.day; o.by = {}; }
+    o.at = w.now; o.by[kind] = (o.by[kind] || 0) + 1;
+  };
   //: Someone of the city writes: ``event`` of their kind in the people's script (npc-script.json
   //: text; docs/163), as one or two short messages, with the words you could answer with. Without
   //: the script, or without words of its own for this, ``text``: the rules' (rules.json messages).
-  W.npcSays = function (t, event, slots, text, choices = null) {
+  //: ``asked``: it answers you, or you asked for it: said at once. Otherwise it keeps to the table: what
+  //: may not be sent yet waits its turn (queueStep). Returns the message, or null when none went.
+  W.npcSays = function (t, event, slots, text, choices = null, { asked = false } = {}) {
+    if (!asked) {
+      const row = rowOf(this, t.kind, event), pid = t.members[0];
+      if (!row) return null;
+      if (!row.now) {
+        const q = ((M(this).queue ||= {})[pid] ||= []);
+        if (q.some((x) => x.thread === t.id) || !this.mayWrite(pid, t.kind)) {
+          q.push({ thread: t.id, event, slots, text, choices, until: this.now + (row.stale_h ?? 12) * HOUR });
+          return null;
+        }
+        noteWritten(this, pid, t.kind);
+      }
+    }
     const msg = scriptReady() ? textMessage(t.kind, { event, slots, seed: `${t.id}|${t.msgs.length}`, person: { id: t.id, name: t.name }, recent: t.data.said || [] }) : null;
-    const lines = msg?.messages?.length ? msg.messages : [{ id: null, text }];
+    const lines = msg?.messages?.length ? msg.messages : text ? [{ id: null, text }] : [];
     let sent = null;
     lines.forEach((l, i) => { sent = this.post(t, { from: "npc", name: t.name, tag: t.tag, text: l.text, choices: i === lines.length - 1 ? choices : null }); });
     if (msg) t.data.said = [...(t.data.said || []), ...lines.map((l) => l.id)].filter(Boolean).slice(-30);
     t.data.reply = msg?.hints?.length ? { state: msg.state, hints: msg.hints, msg: sent.id } : null;
     return sent;
+  };
+  //: What waited its turn: one at a time to each player, the oldest first, dropped once it is stale.
+  W.queueStep = function () {
+    const all = M(this).queue ||= {};
+    for (const [pid, q] of Object.entries(all)) {
+      const live = q.filter((x) => this.now < x.until && this.thread(x.thread));
+      const i = live.findIndex((x) => this.mayWrite(pid, this.thread(x.thread).kind)), x = i >= 0 ? live.splice(i, 1)[0] : null;
+      if (live.length) all[pid] = live; else delete all[pid];
+      if (!x) continue;
+      const t = this.thread(x.thread);
+      noteWritten(this, pid, t.kind);
+      this.npcSays(t, x.event, x.slots, x.text, x.choices, { asked: true });
+    }
   };
   //: Your answer, picked from the thread's words: your line, theirs, and what it does.
   W.cmd_reply_text = function (pid, { thread, hint }) {
@@ -246,30 +290,6 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
     }
     this.post(t, { from: "npc", name: t.name, tag: t.tag, text: a.line.text });
     return { thread: t.id };
-  };
-  //: Now and then, by day, someone writes about nothing in particular: a neighbour, the landlord of
-  //: a home you rent, someone you know, a wrong number. One a day at most, and nobody writes again
-  //: until you have answered.
-  const CHATTER = { landlord: "Landlord", neighbour: "Neighbour", friend: "Friend", wrong_number: "Unknown number" };
-  W.chatterStep = function () {
-    if (!scriptReady()) return;
-    const tt = this.time, hour = (tt.minute ?? 0) / 60, m = M(this);
-    if (hour < 9 || hour > 21) return;
-    for (const p of this.players.values()) {
-      const c = ((m.chat ||= {})[p.id] ||= { day: null });
-      if (c.day === tt.day) continue;
-      const r = rng("chatter", p.id, tt.day), at = 9.5 + r() * 10;
-      if (hour < at) continue;
-      c.day = tt.day;
-      if (r() < 0.35) continue;
-      const known = Object.values(p.people || {}).filter((x) => /friend|familiar/.test(standingOf(x.talks)));
-      const kinds = ["wrong_number", ...(p.home ? ["neighbour", "neighbour"] : []), ...(p.home && (p.lease || p.rent || p.home.rent) ? ["landlord"] : []), ...(known.length ? ["friend", "friend", "friend"] : [])];
-      const kind = kinds[Math.floor(r() * kinds.length)], one = kind === "friend" ? known[Math.floor(r() * known.length)] : null;
-      const t = this.openThread(`npc:chat:${p.id}:${kind}${one ? `:${one.id}` : ""}`, () => ({ tab: "npc", kind, name: one?.name || (kind === "wrong_number" ? "Unknown number" : nameFor(`${kind}:${p.id}`)), tag: CHATTER[kind], members: [p.id], data: {} }));
-      if (t.data.reply) continue;
-      const events = scriptReady() && textMessage(kind, { slots: { name: p.name.split(" ")[0] }, seed: `${t.id}|${tt.day}`, recent: t.data.said || [] });
-      if (events) this.npcSays(t, events.event, { name: p.name.split(" ")[0] }, null);
-    }
   };
 
   // ---- the npc side: lawyers ------------------------------------------------------------------------
@@ -291,7 +311,7 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
     // (With the script's words you answer from its hints; without them, from the message's own choices.)
     this.npcSays(t, "hello", facts, fill(`${hello} ${L.taken}`, facts), scriptReady() ? null : [
       { id: "odds", label: "What are my odds?", act: { cmd: "lawyer_ask", args: { case: c.id, ask: "odds" } } },
-      { id: "thanks", label: "Thank you", act: { cmd: "lawyer_ask", args: { case: c.id, ask: "thanks" } } }]);
+      { id: "thanks", label: "Thank you", act: { cmd: "lawyer_ask", args: { case: c.id, ask: "thanks" } } }], { asked: true });
     if (!t.data.cases.includes(c.id)) t.data.cases.push(c.id);
     (t.data.updates ||= {})[c.id] = 0;
     (t.data.hired ||= {})[c.id] = this.now;
@@ -350,7 +370,7 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
         t.kind = "boss"; t.tag = "Boss"; t.data.status = "hired";
         p.job.boss = t.id;
         // (A thread that was an application once is the boss's from here, and starts again.)
-        if (!t.msgs.length || t.data.applied) { delete t.data.applied; { const f = { name: p.name.split(" ")[0], title: p.job.title.toLowerCase(), place: p.job.place.name?.split(",")[0] || "the shop" }; this.npcSays(t, "welcome", f, fill(B.welcome, f)); } }
+        if (!t.msgs.length || t.data.applied) { delete t.data.applied; { const f = { name: p.name.split(" ")[0], title: p.job.title.toLowerCase(), place: p.job.place.name?.split(",")[0] || "the shop" }; this.npcSays(t, "welcome", f, fill(B.welcome, f), null, { asked: true }); } }
       }
       const d = t.data, soon = p.clocked ? null : startWithin(this, p.job, HOUR);
       if (soon && d.reminded !== soon) {
@@ -373,12 +393,34 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
     }
   };
 
+  // ---- the npc side: the landlord, and who may ring -------------------------------------------------
+  //: The day the rent falls due, once for each bill.
+  W.landlordStep = function () {
+    if (!scriptReady()) return;
+    for (const p of this.players.values()) {
+      const l = p.lease, b = l?.bill && this.billing.bills.get(l.bill);
+      if (b?.status !== "open" || !(l.deadline - this.now < DAY) || l.told === b.id) continue;
+      l.told = b.id;
+      const t = this.openThread(`npc:landlord:${p.id}`, () => ({ tab: "npc", kind: "landlord", name: nameFor(`landlord:${p.id}`), tag: "Landlord", members: [p.id], data: {} }));
+      this.npcSays(t, "rent", {}, null);
+    }
+  };
+  //: Who has a reason to ring you now: your boss when you are due and not there, your lawyer with a case open.
+  W.callersFor = function (pid) {
+    const p = this.players.get(pid), out = [];
+    if (p?.job && !p.clocked && (startWithin(this, p.job, HOUR) || this.shiftNear?.(p.job)?.start <= this.now)) out.push("boss");
+    for (const c of this.cases.values()) if (c.pid === pid && c.lawyer && !c.closed && !c.verdict) { out.push("lawyer"); break; }
+    return out;
+  };
+
   // ---- the npc side: the cab --------------------------------------------------------------------------
   //: The cab's driver, in their words: on the way, at the kerb, about to go, gone. The view keeps the
   //: cab (it runs on the street graph); the world words it, so a player can not put words in a mouth.
   W.cmd_ride_note = function (pid, { note, minutes = null, seconds = null }) {
     const p = this.player(pid), D = MR(this).driver, m = M(this);
     if (!D[note]) fail("no such note");
+    // (Said from the front seat, not written.)
+    if (note === "aboard") { const was = m.ride[pid] ? this.thread(m.ride[pid]) : null; for (const x of was?.msgs || []) if (x.choices) x.expired = true; if (was) was.data.reply = null; return { thread: was?.id || null }; }
     let t = m.ride[pid] ? this.thread(m.ride[pid]) : null;
     if (note === "coming" || !t) {
       const ride = (m.rideSeq = (m.rideSeq || 0) + 1);
@@ -391,7 +433,7 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
     const f = { name: p.name.split(" ")[0], minutes: Math.max(1, Math.round(minutes || 1)), seconds: Math.round(seconds || 0) };
     const sent = this.npcSays(t, note, f, fill(D[note], f), scriptReady() ? null : choices);
     if (t.data.reply && t.data.extend) t.data.reply = null;
-    if (note === "left" || note === "aboard") for (const x of t.msgs) if (x.choices) x.expired = true;
+    if (note === "left") for (const x of t.msgs) if (x.choices) x.expired = true;
     return { thread: t.id, message: sent.id };
   };
   //: Asking the driver to hang on: once a ride, a minute more (the view reads ``extend``).
@@ -408,7 +450,6 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
   // ---- system: City Hall, the day, notices, jury duty ---------------------------------------------
   const hall = (w) => w.openThread("sys:hall", () => ({ tab: "system", kind: "hall", name: "City Hall", tag: "Official", members: "all" }));
   const notices = (w, pid) => w.openThread(`sys:notices:${pid}`, () => ({ tab: "system", kind: "notices", name: "Notices", tag: "Official", members: [pid] }));
-  const daily = (w) => w.openThread("sys:daily", () => ({ tab: "system", kind: "daily", name: "Kerbside today", tag: "Daily", members: "all" }));
   W.measureProposed = function (m) {
     const law = this.laws[m.key];
     this.post(hall(this), { from: "system", name: "City clerk", text: fill(MR(this).hall.proposed, { by: nameOf(this, m.by), label: m.label, value: m.value, now: law ?? "the default", closes: when(this, m.closes) }),
@@ -487,26 +528,6 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
     this.log("jury", { player: pid });
     return { fee: L.jury.fee_base, balance: this.ledger.balance(p.account) };
   };
-  //: The day in Kerbside, posted at the turn of the day: what the log saw since the last one.
-  W.digest = function () {
-    const m = M(this), D = MR(this).daily;
-    const from = m.digestFrom ?? this.now - DAY;
-    const ev = this.events.filter((e) => e.t >= from && e.t < this.now);
-    const count = (k) => ev.filter((e) => e.kind === k).length;
-    const lines = [];
-    for (const e of ev.filter((x) => x.kind === "measure")) lines.push(fill(e.status === "passed" ? D.measure_passed : D.measure_failed, { label: this.R.initiatives.adjustable[e.key]?.label || e.key, value: e.value }));
-    const named = (k, text) => { const n = count(k); if (n) lines.push(fill(text, { n, s: n === 1 ? "" : "s" })); };
-    named("join", D.joined); named("hired", D.hired); named("promoted", D.promoted); named("business", D.business);
-    named("verdict", D.verdicts); named("jail", D.jail); named("speeding", D.speeding); named("collision", D.collisions);
-    named("struck_person", D.assaults); named("theft", D.thefts); named("jury", D.jury);
-    const fines = [...this.billing.bills.values()].filter((b) => b.issued >= from && b.issued < this.now && this.R.fines?.[b.kind] !== undefined);
-    if (fines.length) lines.push(fill(D.fines, { n: fines.length, s: fines.length === 1 ? "" : "s", total: this.R.fmt(fines.reduce((s, b) => s + b.amount, 0)) }));
-    const laws = Object.entries(this.laws);
-    if (laws.length) lines.push(fill(D.laws, { laws: laws.map(([k, v]) => `${this.R.initiatives.adjustable[k]?.label || k} ${v}`).join("; ") }));
-    m.digestFrom = this.now;
-    const t = this.time;
-    this.post(daily(this), { from: "system", name: "Kerbside today", text: `${D.title.replace("{day}", t.label.slice(0, 3))}\n${lines.length ? lines.map((x) => `• ${x}`).join("\n") : D.quiet}` });
-  };
 
   // ---- the neighbours and the council ---------------------------------------------------------------
   //: Who lives in which neighbourhood: a bought home's own place, else where the player was when
@@ -525,14 +546,13 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
     return name;
   };
   W.groupsStep = function () {
-    const council = this.openThread("council", () => ({ tab: "players", kind: "council", name: "Kerbside council", tag: "Everyone", members: "all" }));
-    if (!council.msgs.length) this.post(council, { from: "system", text: MR(this).council.hello });
+    this.openThread("council", () => ({ tab: "players", kind: "council", name: "Kerbside council", tag: "Everyone", members: "all" }));
     const hoods = new Map();
     for (const p of this.players.values()) { const n = this.hoodOf(p); if (n) { if (!hoods.has(n)) hoods.set(n, []); hoods.get(n).push(p.id); } }
     for (const t of M(this).threads.values()) if (t.kind === "neighbours" && !hoods.has(t.name)) t.members = [];
     for (const [name, ids] of hoods) {
       const t = this.openThread(`hood:${name}`, () => ({ tab: "players", kind: "neighbours", name, tag: "Neighbours", members: [] }));
-      for (const id of ids) if (!t.members.includes(id)) { t.members.push(id); this.post(t, { from: "system", text: fill(MR(this).council.moved_in, { name: nameOf(this, id), hood: name }) }); }
+      for (const id of ids) if (!t.members.includes(id)) t.members.push(id);
       t.members = t.members.filter((id) => ids.includes(id));
     }
   };
@@ -540,9 +560,9 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
   // ---- the world's hooks ------------------------------------------------------------------------------
   W.mailStep = function () {
     const m = M(this), day = this.time.day, newDay = m.day !== null && m.day !== day;
-    if (m.day === null) { m.day = day; m.digestFrom = this.now; }
-    this.groupsStep(); this.lawyerStep(); this.bossStep(); this.chatterStep(); this.noticeStep(); this.juryStep(newDay);
-    if (newDay) { m.day = day; this.digest(); }
+    if (m.day === null) m.day = day;
+    this.groupsStep(); this.queueStep(); this.lawyerStep(); this.bossStep(); this.landlordStep(); this.noticeStep(); this.juryStep(newDay);
+    if (newDay) m.day = day;
   };
   const wrap = (name, after) => { const fn = W[name]; W[name] = function (...args) { const r = fn.apply(this, args); after.call(this, r, ...args); return r; }; };
   wrap("step", function () { this.mailStep(); });
@@ -582,7 +602,9 @@ function mailJSON(m) { return { ...m, threads: [...m.threads.values()] }; }
 function mailLoad(o) {
   const m = fresh();
   if (!o) return m;
-  Object.assign(m, o, { threads: new Map((o.threads || []).map((t) => [t.id, t])) });
+  // (Kept from when anyone wrote about nothing, and a digest came each day: let go.)
+  const gone = (t) => t.kind === "daily" || /^npc:chat:/.test(t.id);
+  Object.assign(m, o, { threads: new Map((o.threads || []).filter((t) => !gone(t)).map((t) => [t.id, t])) });
   for (const t of m.threads.values()) if (t.kind === "interviewer") closeApplication(m, t);
   return m;
 }

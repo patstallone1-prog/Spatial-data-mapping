@@ -7,14 +7,15 @@
 //   fencePay(R, seed, kind)                  the share of new a fence pays
 //   againIn(plan, again, home)               the day of someone robbed, with their trip to buy again in it
 //
-// Commands: ``rob`` {who, answer?}; ``hold_up`` {place, till: {x, z}, clerk} (the server puts a place where its middle is); ``fence_sell`` {fence, thing?|car?};
+// Commands: ``rob`` {who, answer?}; ``hold_up`` {place, till: {x, z}, clerk, leave?} (the server puts a place where its middle is; ``leave``: the
+// drawer is opened and what is in it lies there till ``take_till`` {place, till}); ``fence_sell`` {fence, thing?|car?};
 // ``rebuy`` {id} (the victim has got to the shop). State: p.hotcars, W.robbed, W.owes (what
 // victims are still to buy again).
 import { hotMark } from "./crime.mjs";
 import { hash32, rng } from "./people.mjs";
 import { isWeapon } from "./arms.mjs";
 
-export const ROBBERY_COMMANDS = ["rob", "hold_up", "fence_sell", "rebuy", "keep_car"];
+export const ROBBERY_COMMANDS = ["rob", "hold_up", "take_till", "fence_sell", "rebuy", "keep_car"];
 const DAY = 86_400_000, HOUR = 3_600_000, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 //: By temper: the bold hit back, never at a gun; the timid give it up or run; the rest do as they are told.
@@ -53,8 +54,8 @@ export function againIn(plan, again, home) {
 export function installRobbery(CityWorld, CityError) {
   const W = CityWorld.prototype, fail = (m) => { throw new CityError(m); };
   const toJSON = W.toJSON, fromJSON = CityWorld.fromJSON;
-  W.toJSON = function () { const o = toJSON.call(this); if (this.robbed?.size) o.robbed = [...this.robbed]; if (this.owes?.length) o.owes = this.owes; return o; };
-  CityWorld.fromJSON = function (R, o) { const w = fromJSON.call(this, R, o); w.robbed = new Map(o.robbed || []); w.owes = o.owes || []; return w; };
+  W.toJSON = function () { const o = toJSON.call(this); if (this.robbed?.size) o.robbed = [...this.robbed]; if (this.owes?.length) o.owes = this.owes; if (this.drawers?.size) o.drawers = [...this.drawers]; return o; };
+  CityWorld.fromJSON = function (R, o) { const w = fromJSON.call(this, R, o); w.robbed = new Map(o.robbed || []); w.owes = o.owes || []; w.drawers = new Map(o.drawers || []); return w; };
   const me = (p) => ({ id: p.id, name: p.name }), reach = (w, p, q) => { if (p.x !== undefined && Number.isFinite(q.x) && Math.hypot(p.x - q.x, p.z - q.z) > w.R.crime.robbery.reach_m + 4) fail("out of reach"); };
   const armed = (w, p) => { if (!isWeapon(w.R, p.hands)) fail("nothing in your hand to frighten anyone with"); };
   //: From someone or somewhere in the city, in cash: what they had on them is the city's own trade.
@@ -79,7 +80,7 @@ export function installRobbery(CityWorld, CityError) {
     return out;
   };
   //: At a till: the clerk's word and the drawer are one event, and the cash is what is in it.
-  W.cmd_hold_up = function (pid, { place, till = null, clerk = null, answer = null } = {}) {
+  W.cmd_hold_up = function (pid, { place, till = null, clerk = null, answer = null, leave = false } = {}) {
     const p = this.player(pid), B = this.R.crime.robbery; if (!place?.id) fail("no till here"); armed(this, p); reach(this, p, till || place);
     const key = `till:${place.id}`, all = (this.robbed ||= new Map()), last = all.get(key), gun = p.hands === "pistol", who = clerk?.id ? clerk : { id: `clerk:${place.id}`, name: "The clerk" }, by = me(p);
     const a = ["comply", "freeze", "flee", "fight"].includes(answer?.does) ? answer : answerOf(this.R, clerk?.temperament, { gun, seed: `${who.id}:${Math.floor(this.now / DAY)}` });
@@ -91,10 +92,17 @@ export function installRobbery(CityWorld, CityError) {
     // (Run off or not, the drawer is there: only one who fights keeps it shut.)
     if (a.does !== "fight") {
       out.empty = last !== undefined && this.now - last < B.till_hours * HOUR;
-      if (!out.empty) { all.set(key, this.now); out.cash = cash(this, p, `business:${place.id}`, this.R.money(tillOf(this.R, place.id, Math.floor(this.now / DAY))), "Taken from a till"); }
+      if (!out.empty) { all.set(key, this.now); const there = this.R.money(tillOf(this.R, place.id, Math.floor(this.now / DAY))); if (leave) { out.there = there; (this.drawers ||= new Map()).set(String(place.id), { there, by: pid, at: this.now }); } else out.cash = cash(this, p, `business:${place.id}`, there, "Taken from a till"); }
       this.emit("robbery", { stage: "open_till", who, by, cash: out.cash, place: place.id });
     }
     return out;
+  };
+
+  //: What lies in the open drawer, taken: whoever had it opened, while it is open (some game minutes).
+  W.cmd_take_till = function (pid, { place, till = null } = {}) {
+    const p = this.player(pid), id = String(place?.id), d = this.drawers?.get(id); if (!d || d.by !== pid || this.now - d.at > this.R.crime.robbery.open_min * 60_000) fail("the till is shut"); reach(this, p, till || place);
+    this.drawers.delete(id); const n = cash(this, p, `business:${id}`, d.there, "Taken from a till");
+    this.emit("robbery", { stage: "open_till", who: { id: `clerk:${id}` }, by: me(p), cash: n, place: id }); return { cash: n };
   };
 
   // ---- stolen goods ------------------------------------------------------------------------------
@@ -127,10 +135,10 @@ export function installRobbery(CityWorld, CityError) {
     if (Number.isFinite(p.lon) && !(fenceAt(this.R, p, car ? F.car_reach_m : null)?.id === fence)) fail("go to where they are first");
     if (car) {
       const c = (p.hotcars || []).find((q) => q.id === car); if (!c) fail("that is not one they would take");
-      const n = cash(this, p, `business:${f.id}`, this.R.money(c.value) * fencePay(this.R, `${f.id}:${c.id}`, "cars"), `Sold: ${c.name}`); p.hotcars = p.hotcars.filter((q) => q !== c); return { sold: c.name, cash: n, car: c.id };
+      const n = cash(this, p, `business:${f.id}`, this.agreedFor?.(p, f.id, c.id) ? this.R.money(this.agreedFor(p, f.id, c.id)) : this.R.money(c.value) * fencePay(this.R, `${f.id}:${c.id}`, "cars"), `Sold: ${c.name}`); p.hotcars = p.hotcars.filter((q) => q !== c); return { sold: c.name, cash: n, car: c.id };
     }
     const th = this.thingBook().all.get(thing); if (!th || !th.hot || th.at.kind !== "held" || th.at.holder !== p.account) fail("you have nothing here they want");
-    const n = cash(this, p, `business:${f.id}`, this.R.items[th.sku].price * fencePay(this.R, `${f.id}:${th.id}`), `Sold: ${this.R.items[th.sku].name}`);
+    const n = cash(this, p, `business:${f.id}`, this.agreedFor?.(p, f.id, th.id) ? this.R.money(this.agreedFor(p, f.id, th.id)) : this.R.items[th.sku].price * fencePay(this.R, `${f.id}:${th.id}`), `Sold: ${this.R.items[th.sku].name}`);
     this.thingBook().move(th.id, { kind: "gone" }, { t: this.now, why: "sold on" }); p.inventory[th.sku] -= 1; if (!(p.inventory[th.sku] > 0)) { delete p.inventory[th.sku]; if (p.hands === th.sku) p.hands = null; }
     return { sold: this.R.items[th.sku].name, cash: n };
   };
