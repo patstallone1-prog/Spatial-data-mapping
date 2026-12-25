@@ -43,11 +43,11 @@ materials for shelves. Those are in `Goods` and `Garments`, which no tile import
 Nothing else in the imported city is changed by hand.
 
 **The receipt.** What the button says is what is charged, the card's fee on the list as a line. After Confirm
-the receipt stands where the list was for 25 seconds: what was bought, tax, what was paid and how, what is left.
+the receipt stands where the list was for a minute, or until you leave or take something else: what was bought, tax, what was paid and how, what is left.
 
 **Out without paying.** What is unpaid in the bag or on you is `hot` (plan, section 11) and is an offence of the
 law's own, `theft` (`cmd_bag_leave`, docs/city/bags.mjs). The shop is its victim and phones it in as any victim
-does (docs/city/police.mjs `crime`, `unseenVictim`): charged only if that call gets through, or an officer saw.
+does (docs/city/police.mjs `crime`, `unseenVictim`): charged only if that call gets through, or an officer or somebody in the street saw. You are told so in a line that stays up for 40 seconds.
 
 **Shut.** The owner had every shop left open round the clock on 6 December (`HOURS.roundTheClock`,
 docs/city/opening-hours.mjs), so none is shut at night. With that off, a shut shop's door says "Shut: opens

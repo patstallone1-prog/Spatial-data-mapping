@@ -100,7 +100,7 @@ test("at a clothes shop: a card, tried on, the line while it is unpaid, your own
   assert.equal(seen.length, 1, "the law hears of it once");
   assert.equal(seen[0][0].crime, "theft");
   assert.equal(seen[0][2].victim.id, `shop:${GAP.id}`);
-  assert.match(play.notes.at(-1), /without paying for: .+ The shop saw you\.$/);
+  assert.match(shop.snapshot().warn, /^You left without paying for: .+ The shop saw you\.$/, "and you are told, in a line that stays");
   assert.equal(play.record.outfit.top.paid, false);
 });
 

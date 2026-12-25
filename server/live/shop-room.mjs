@@ -8,7 +8,7 @@
 //
 //   shop    {id, n, name, gone: [good], checkout: {lines, total, pay, confirm} | null, card | null} or null
 //   bag     {kind, on, fill (0-1), n, unpaid} or null      worn   {top: {id, paid}, ...}
-//   warn    the line while something you wear is not paid for, or null
+//   warn    the line while something you wear is not paid for, or after you left without paying, or null
 //   closet  [{id, name}] -- what of yours you could put on now
 //
 // What Unreal does comes in as: shop_in {id, door: {x, y, z, nx, nz}}, shop_out, shop_take {good},
@@ -53,8 +53,8 @@ export function roomBehind(R, place, door) {
 }
 //: Where the exported room is lit from (shop_rooms.mjs shopRoom ``lights``).
 const LAMP_M = 0.5;
-//: How long the receipt stays up.
-const RECEIPT_MS = 25_000;
+//: How long the receipt stays up, if you do not leave or take something else first; and what is said when you left without paying.
+const RECEIPT_MS = 60_000, LEFT_MS = 40_000;
 export function lampsOf(F) {
   const D = Math.max(0.5, F.depth - 0.03), n = Math.max(1, Math.round(D / 7));
   return Array.from({ length: n }, (_, i) => outOf(F, 0, D * (i + 0.5) / n));
@@ -98,7 +98,7 @@ export class ShopRoom {
   //: ``play``: the LivePlay it is part of; ``place(id)``: the sidecar's own record of a building.
   //: ``near()``: the buildings about you, for which of them are shut.
   constructor({ R, play, place, near = () => [], wears = () => true, objects = null, log = () => {} }) {
-    Object.assign(this, { R, play, place, near, wears, log, receipt: null, shutAt: { t: -Infinity, list: [] } });
+    Object.assign(this, { R, play, place, near, wears, log, receipt: null, left: null, shutAt: { t: -Infinity, list: [] } });
     this.O = objects || JSON.parse(readFileSync(OBJECTS, "utf8"));
     this.aisles = aisleMap(R); this.n = 0; this.now = null;
   }
@@ -152,12 +152,13 @@ export class ShopRoom {
   async leave() {
     const S = this.now;
     if (!S) return { ok: true, stolen: [] };
-    this.now = null;
+    this.now = null; this.receipt = null;
     const r = await this.play.send("bag_leave", { place: { id: S.id } });
     if (this.play.fresh) await this.play.fresh();
     // The shop sees it go: its people phone it in, as anyone robbed does (police.mjs), and come it may.
     if (r.ok && r.stolen?.length) {
-      this.play.notify(`You left without paying for: ${r.names.join(", ")}. The shop saw you.`);
+      // (Kept up, not told in passing: a notice of nine seconds went by unseen while the street outside was coming in.)
+      this.left = { until: Date.now() + LEFT_MS, text: `You left without paying for: ${r.names.join(", ")}. The shop saw you.` };
       if (r.offence) this.play.police?.crime(r.offence, { x: this.play.at.x, z: this.play.at.z }, { victim: { id: `shop:${S.id}`, name: "The shop" }, unseenVictim: true });
     }
     return r;
@@ -261,7 +262,8 @@ export class ShopRoom {
       worn, warn: null, closet: p && this.play.world()?.wardrobeOf ? this.play.world().wardrobeOf(p).slice(0, 12).map(({ id, name }) => ({ id, name })) : [] };
     const shut = this.shut(); if (shut.length) out.shut = shut;
     if (this.receipt) { if (Date.now() < this.receipt.until) { const { until, ...slip } = this.receipt; out.receipt = slip; } else this.receipt = null; }
-    if (!S) return out;
+    if (this.left && (S || Date.now() >= this.left.until)) this.left = null;
+    if (!S) { if (this.left) out.warn = this.left.text; return out; }
     if (unpaidWorn(worn).length) out.warn = UNPAID_LINE;
     const bill = this.bill(), till = bill.lines.length > 0 && (S.asked || this.atTill());
     if (S.asked && !bill.lines.length) S.asked = false;
