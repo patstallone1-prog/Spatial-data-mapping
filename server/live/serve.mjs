@@ -261,7 +261,7 @@ export function start({ port = DEFAULT_PORT, host = "127.0.0.1", ...opts } = {})
         sidecar.timer = setInterval(() => {
           if (busy || !sidecar.ready) return;
           busy = true;
-          try { sidecar.step(); } catch (error) { sidecar.log(`kerbside live city skipped a step: ${error.message}`); } finally { busy = false; }
+          try { sidecar.step(); } catch (error) { sidecar.log(`kerbside live city skipped a step: ${error.message}${String(error.stack).split("\n")[1]?.replace(/file:.*\/(?=\w)/, "") || ""}`); } finally { busy = false; }
         }, STEP_MS);
       });
       done({ server, sidecar, port: server.address().port, close: () => { clearInterval(sidecar.timer); server.close(); } });

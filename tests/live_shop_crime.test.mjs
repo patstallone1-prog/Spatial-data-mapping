@@ -72,3 +72,6 @@ test("shut for the night (once the hours are kept): the door says when it opens,
     const b = c.play.shopping.behindTill(); c.to(b.x - Math.sin(b.yaw) * 1.6, b.z - Math.cos(b.yaw) * 1.6); assert.equal(c.play.shopping.snapshot().shop.checkout, null, "nobody to pay"); c.p.inventory.crowbar = 1; c.p.hands = "crowbar"; assert.notEqual(c.play.snapshot().crime.prompt?.id, "till");
   } finally { HOURS.roundTheClock = was; }
 });
+test("a plain bag with nothing written in it (``bag: true``, as the page's books have it) is no fault", () => {
+  const c = city(); c.p.bag = true; const s = c.play.shopping.snapshot(); assert.ok(s.bag === null || s.bag.n === 0); assert.ok(c.play.snapshot());
+});
