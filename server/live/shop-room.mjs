@@ -85,6 +85,9 @@ export function effectText(item) {
   return Object.entries(item?.use || {}).filter(([, v]) => v).map(([k, v]) => `${v > 0 ? "+" : ""}${v} ${k}`).join(", ");
 }
 
+//: The clothes there is a real piece of, to hang up and to put on (tools/people/garment_bake.py).
+export const modelled = () => new Set(Object.keys(JSON.parse(readFileSync(new URL("../../tools/people/garments.json", import.meta.url), "utf8")).pieces));
+
 export class ShopRoom {
   //: ``play``: the LivePlay it is part of; ``place(id)``: the sidecar's own record of a building.
   constructor({ R, play, place, wears = () => true, objects = null, log = () => {} }) {
@@ -219,7 +222,7 @@ export class ShopRoom {
       if (items[sku]) continue;
       const it = R.items[sku], b = placeOf(sku) ? null : bindingOf(O, sku), w = this.play.world();
       items[sku] = { name: it.name, price: dollars(w?.priceAt?.({ id: S.id }, sku) ?? it.price), effect: effectText(it), wear: placeOf(sku),
-        ...(b ? { model: b.asset, scale: r3(itemScale(O, R, sku, b)), ...(b.tint ? { tint: b.tint } : {}) } : { model: sku, scale: 1 }) };
+        ...(b && !placeOf(sku) ? { model: b.asset, scale: r3(itemScale(O, R, sku, b)), ...(b.tint ? { tint: b.tint } : {}) } : { model: sku, scale: 1 }) };
     }
     return { id: S.id, n: S.n, name: S.name, items, goods: S.goods };
   }

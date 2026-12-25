@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/StreamableManager.h"
+#include "KerbsideWorn.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "KerbsideShopFloor.generated.h"
 
@@ -100,6 +101,9 @@ private:
 
     bool bBag = false;
     float BagFill = 0.f;
+    UPROPERTY() FKerbsideWorn Worn;
+    TMap<FName, FString> Outfit;
+    TArray<TPair<FString, FString>> Closet;   // (what of yours can be put back on: its id, its name)
     UPROPERTY() FKerbsideBagOn Mine;
     UPROPERTY() TArray<FKerbsideBagOn> Theirs;
     TWeakObjectPtr<AActor> Wearer;

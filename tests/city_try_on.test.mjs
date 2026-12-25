@@ -45,7 +45,7 @@ test("the rules: every outfit, pair of shoes and the hat of the creator is a thi
   const sold = (pl) => storesAt(R, pl.keys).flatMap((s) => s.items);
   assert.deepEqual(sold(boutique).filter((id) => !R.items[id].figure && !placeOf(id)), ["backpack"], "and the separate pieces of clothes.mjs");
   assert.deepEqual(sold(boutique).filter((id) => R.items[id].figure).sort(), [...figureItems].sort());
-  assert.deepEqual(sold(shoeShop), ["boots", "flats", ...[1, 2, 3, 4, 5, 6].map((n) => `wear_shoes_${n}`)]);
+  assert.deepEqual(sold(shoeShop), ["sneakers", "boots", "flats", ...[1, 2, 3, 4, 5, 6].map((n) => `wear_shoes_${n}`)]);
   assert.ok(sellsWear(R, boutique.keys) && sellsWear(R, shoeShop.keys) && !sellsWear(R, grocer.keys));
   // The un-modelled clothes are still things (found, carried, resold): only off these shelves.
   for (const id of ["t_shirt", "jeans", "jacket", "sneakers", "boots", "socks", "cap"]) assert.ok(R.items[id], id);

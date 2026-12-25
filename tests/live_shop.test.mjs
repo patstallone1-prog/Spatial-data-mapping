@@ -8,7 +8,7 @@ import { loadCity } from "../server/city/http.mjs";
 import { frameOf, readArea } from "../server/live/district.mjs";
 import { LiveEconomy } from "../server/live/economy.mjs";
 import { actFrom, shopInUnreal } from "../server/live/serve.mjs";
-import { ShopRoom, effectText, into, lampsOf, outOf, roomBehind } from "../server/live/shop-room.mjs";
+import { ShopRoom, modelled, effectText, into, lampsOf, outOf, roomBehind } from "../server/live/shop-room.mjs";
 import { UNPAID_LINE, placeOf } from "../docs/city/clothes.mjs";
 import { readFileSync } from "node:fs";
 
@@ -144,4 +144,10 @@ test("people in the street carry a bag from the shop to their door, and no furth
   assert.equal(at(14), null, "home");
   assert.equal(at(25), null, "a haircut is not carried");
   assert.equal(at(11, { ...p, role: "police" }), null);
+});
+
+test("only clothes there is a real piece of are hung up, and a clothes shop has every place of them", () => {
+  const has = modelled(), sold = ["clothing", "shoes"].flatMap((k) => R.stores.kinds[k].items).filter((id) => has.has(id));
+  for (const place of ["top", "bottom", "dress", "feet"]) assert.ok(sold.some((id) => placeOf(id) === place), place);
+  for (const id of ["plain_shirt", "plain_shorts"]) assert.ok(has.has(id) && !R.items[id], `${id} is worn and not sold`);
 });

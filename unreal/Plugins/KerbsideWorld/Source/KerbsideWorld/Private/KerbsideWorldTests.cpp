@@ -12,6 +12,7 @@
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
 #include "KerbsideShopFloor.h"
+#include "KerbsideWorn.h"
 #include "KerbsideStreetLines.h"
 #include "KerbsidePhysicalMaterial.h"
 #include "Camera/CameraComponent.h"
@@ -619,6 +620,25 @@ bool FKerbsideShopPointing::RunTest(const FString& Parameters)
     TestEqual(TEXT("One taken is not there to point at, nor the one out of reach behind it"), At(Middles[1], { 1 }), static_cast<int32>(INDEX_NONE));
     TestEqual(TEXT("Between things is nothing"), At(FVector(150, 0, 200), {}), static_cast<int32>(INDEX_NONE));
     TestTrue(TEXT("A full bag is the heavier"), UKerbsideShopFloor::BagKg(1.f) > UKerbsideShopFloor::BagKg(0.f) + 3.f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideWornPieces, "Kerbside.World.WornPieces",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideWornPieces::RunTest(const FString& Parameters)
+{
+    TMap<FName, FString> Own = { { TEXT("top"), TEXT("own_top") }, { TEXT("bottom"), TEXT("own_bottom") }, { TEXT("feet"), TEXT("own_shoes") } };
+    TestTrue(TEXT("As they came"), FKerbsideWorn::IsOwn(Own));
+    Own.Add(TEXT("top"), TEXT("sweater"));
+    TestFalse(TEXT("With a sweater on"), FKerbsideWorn::IsOwn(Own));
+    const auto All = [](const FString&) { return true; };
+    const auto CameInADress = [](const FString& P) { return P != TEXT("own_bottom"); };
+    TestEqual(TEXT("A piece a place"), FKerbsideWorn::Pieces(Own, All).Num(), 3);
+    TestTrue(TEXT("Whoever came in a dress is covered once it is off"), FKerbsideWorn::Pieces(Own, CameInADress).Contains(TEXT("plain_shorts")));
+    Own.Add(TEXT("top"), TEXT("own_top"));
+    Own.Add(TEXT("feet"), TEXT("boots"));
+    TestFalse(TEXT("and wears nothing under it that they did not"), FKerbsideWorn::Pieces(Own, CameInADress).Contains(TEXT("plain_shorts")));
+    TestEqual(TEXT("Whose body it is"), FKerbsideWorn::PersonOf(TEXT("/Game/KerbsideRuntime/People/male_01/male_01/SkeletalMeshes/male_01.male_01")), FString(TEXT("male_01")));
     return true;
 }
 

@@ -36,7 +36,7 @@ import { onTheirWay } from "../../docs/city/npc-favours.mjs";
 import { temperamentOf } from "../../docs/city/temperament.mjs";
 import { THREE, boxesOf } from "./boxes.mjs";
 import { phoneOf, press, routesTo } from "./phone.mjs";
-import { ShopRoom } from "./shop-room.mjs";
+import { ShopRoom, modelled } from "./shop-room.mjs";
 
 const HERE = fileURLToPath(new URL("../../docs/city/", import.meta.url));
 const MPH = 2.23694, round = (v, k = 100) => Math.round(v * k) / k + 0;
@@ -90,7 +90,8 @@ export class LivePlay {
     };
     this.makePolice(); this.makeScenes(); this.makeCourt(); this.makeTalk();
     //: The shop you are in, the bag on your arm and what you have on (shop-room.mjs).
-    this.shopping = new ShopRoom({ R, play: this, place: (id) => live.roster.places.get(id) || null, log });
+    const pieces = modelled();
+    this.shopping = new ShopRoom({ R, play: this, place: (id) => live.roster.places.get(id) || null, wears: (id) => pieces.has(id), log });
   }
 
   // ---- what every part asks of a page --------------------------------------------------------------

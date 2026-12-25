@@ -218,6 +218,11 @@ void UKerbsideShopFloor::Read(const TSharedPtr<FJsonObject>& Told)
     const TSharedPtr<FJsonObject> Shop = Obj(Told, TEXT("shop")), Bag = Obj(Told, TEXT("bag")), Card = Obj(Shop, TEXT("card")), Till = Obj(Shop, TEXT("checkout"));
     bBag = Bag.IsValid(); BagFill = Float(Bag, TEXT("fill"));
     Warn = Str(Told, TEXT("warn"));
+    Outfit.Reset();
+    if (const TSharedPtr<FJsonObject> On = Obj(Told, TEXT("worn")))
+        for (const auto& P : On->Values) if (P.Value.IsValid() && P.Value->Type == EJson::Object) Outfit.Add(FName(*FString(P.Key)), Str(P.Value->AsObject(), TEXT("id")));
+    Closet.Reset();
+    for (const auto& O : Objects(Told, TEXT("closet"))) Closet.Emplace(Str(O, TEXT("id")), Str(O, TEXT("name")));
     const int32 N = static_cast<int32>(Num(Shop, TEXT("n")));
     if (Shop.IsValid() && N == Drawn)
     {
@@ -297,6 +302,7 @@ void UKerbsideShopFloor::Tick(float Dt)
     }
     // Your bag: hung anew when you change bodies.
     if (Me && Wearer.Get() != Me) { Mine = FKerbsideBagOn(); Wearer = Me; }
+    if (Me && Outfit.Num()) Worn.Dress(Me, Outfit);
     if (Me) Hang(Mine, Me->GetMesh(), bBag && !Me->IsHidden(), BagFill);
 }
 
@@ -412,6 +418,20 @@ void UKerbsideShopFloor::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
             Hud->DrawRect(FLinearColor(0.f, 0.f, 0.f, .5f), (W - S.X) * .5f - 12.f, Y - 4.f, S.X + 24.f, S.Y + 8.f);
             Hud->DrawText(Line, Soft, (W - S.X) * .5f, Y, Font, 1.f);
             Y += S.Y + 8.f;
+        }
+    }
+    if (Hud->IsMouseFree() && Drawn && CardSku.IsEmpty())
+    {
+        // (What of yours can go back on: a row of buttons over the line, the pointer out.)
+        float X = 24.f, Y = H - 126.f;
+        for (int32 I = 0; I < FMath::Min(4, Closet.Num()); ++I)
+        {
+            const FString Word = TEXT("Put on: ") + Closet[I].Value;
+            const FBox2D At(FVector2D(X, Y), FVector2D(X + Wide(Word, 1.f).X + 28.f, Y + 36.f));
+            Hud->AddButton(At, TEXT("wear"), Closet[I].Key);
+            Hud->DrawRect(Hud->Over(At) ? Blue : Ink, At.Min.X, At.Min.Y, At.GetSize().X, At.GetSize().Y);
+            Hud->DrawText(Word, FLinearColor::White, X + 14.f, Y + 9.f, Font, 1.f);
+            X = At.Max.X + 10.f;
         }
     }
     if (!Drawn) return;

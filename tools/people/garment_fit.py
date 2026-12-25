@@ -127,8 +127,10 @@ def fit(garments: Path, people: Path, out: Path, person: str, stage: Path | None
     slim = W.Glb(HUMANOIT / f"slim/{person}.glb")
     now, faces = skin_of(person)
     told: dict[str, dict] = {}
-    for piece, spec in SPECS.items():
-        g = W.Glb(garments / f"worn/{piece}.glb")
+    own = {p.stem.split("__")[0]: {"from": person, "place": "shoes" if "shoes" in p.stem else "top", "file": p} for p in sorted((garments / "worn").glob(f"own_*__{person}.glb"))}
+    for piece, spec in {**SPECS, **own}.items():
+        file = spec.get("file", garments / f"worn/{piece}.glb")
+        g = W.Glb(file)
         prim = g.j["meshes"][0]["primitives"][0]
         p, n = g.read(prim["attributes"]["POSITION"]).astype(float), g.read(prim["attributes"]["NORMAL"]).astype(float)
         tris = g.read(prim["indices"])[:, 0].reshape(-1, 3).astype(int)
@@ -136,7 +138,7 @@ def fit(garments: Path, people: Path, out: Path, person: str, stage: Path | None
         q = carried(p, was, now)
         r = let_out(q, n, tris, now, faces, CLEAR_SHOES if spec["place"] == "shoes" else CLEAR)
         mid = out / person / f"{person}__{piece}.fit.glb"
-        on_their_joints(garments / f"worn/{piece}.glb", r, slim, mid)
+        on_their_joints(file, r, slim, mid)
         made = W.wear(people / f"{person}.glb", mid, out / person / f"{person}__{piece}.glb", "easy", 2)
         mid.unlink()
         told[piece] = {"moved_cm": round(float(np.linalg.norm(q - p, axis=1).max()) * 100, 1), "let_out_cm": round(float(np.linalg.norm(r - q, axis=1).max()) * 100, 1), "triangles": made["triangles"]}

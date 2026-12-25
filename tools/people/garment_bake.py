@@ -1,6 +1,8 @@
 """One garment off somebody's back: a game piece to wear, the same piece on its hanger, and its picture.
 
-    Blender -b --factory-startup --python tools/people/garment_bake.py -- <out folder> <piece> [...]
+    Blender -b --factory-startup --python tools/people/garment_bake.py -- <out folder> <piece> | own:<person> [...]
+
+``own:<person>`` is what they came in, a piece a place (``worn/own_top__<person>.glb``, own_bottom, own_shoes), to wear only.
 
 The clothes are Humanoit's, modelled on the people there are (docs/168): each is taken whole from the person
 in ``garments.json`` who wears it, cut down, and its stitches, weave and folds baked into one picture. Written:
@@ -41,13 +43,33 @@ def only(*obs):
     bpy.context.view_layer.objects.active = obs[0]
 
 
-def garment_of(donor, mark, dst):
+def own_specs(person):
+    """What ``person`` came in: {piece: spec}. A dress is their top, and they have no bottom."""
+    b = open(f"{HUMANOIT}/raw/{person}.glb", "rb")
+    b.seek(12)
+    n = struct.unpack("<I", b.read(4))[0]
+    b.seek(20)
+    j = json.loads(b.read(n))
+    out = {}
+    for m in j["meshes"]:
+        names = {j["materials"][p["material"]]["name"] for p in m["primitives"]}
+        for piece, place, marks in (("own_top", "top", ("front", "welt", "finish", "ribbing", "midriff", "lace")), ("own_bottom", "bottom", ("straps", "fringe", "pleats")), ("own_shoes", "shoes", ("bumper", "rubber"))):
+            mark = next((k for k in marks if k in names), None)
+            if mark == "straps" and "lace" in names:        # (a slip dress has straps, and so have jeans)
+                mark = None
+            if mark:
+                out[f"{piece}__{person}"] = {"from": person, "mark": mark, "place": place, "triangles": 2400, "own": True, **({"with": "whole"} if mark == "straps" else {})}
+                break
+    return out
+
+
+def garment_of(donor, mark, dst, beside=None):
     """The person's file with nobody in it: only the mesh one of whose materials is ``mark``."""
     b = open(f"{HUMANOIT}/raw/{donor}.glb", "rb").read()
     n = struct.unpack("<I", b[12:16])[0]
     j, rest = json.loads(b[20:20 + n]), b[20 + n:]
     names = [{j["materials"][p["material"]]["name"] for p in m["primitives"]} for m in j["meshes"]]
-    hits = [i for i, s in enumerate(names) if mark in s]
+    hits = [i for i, s in enumerate(names) if mark in s and (beside is None or beside in s)]
     if len(hits) != 1:
         raise SystemExit(f"{donor}: {len(hits)} meshes with a part called {mark}")
     for nd in j["nodes"]:
@@ -93,7 +115,7 @@ def mend(image, plain):
 def bake(piece, spec):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     tmp = f"{OUT}/{piece}.tmp.glb"
-    garment_of(spec["from"], spec["mark"], tmp)
+    garment_of(spec["from"], spec["mark"], tmp, spec.get("with"))
     bpy.ops.import_scene.gltf(filepath=tmp)
     os.remove(tmp)
     arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
@@ -204,6 +226,9 @@ def bake(piece, spec):
     only(low, arm)
     bpy.ops.export_scene.gltf(filepath=f"{OUT}/worn/{piece}.glb", **save)
 
+    if spec.get("own"):
+        print("GARMENT", piece, len(low.data.polygons), "triangles", flush=True)
+        return
     # On its hanger: the arms let down beside it (the skeleton's own), then flat.
     if spec["place"] in ("top", "dress", "coat"):
         arm.data.pose_position = "POSE"
@@ -255,5 +280,6 @@ def bake(piece, spec):
     print("GARMENT", piece, "from", spec["from"], len(low.data.polygons), "triangles, hung", [round(float(v), 2) for v in size], flush=True)
 
 
-for piece in WANT or sorted(SPECS):
-    bake(piece, SPECS[piece])
+for want in WANT or sorted(SPECS):
+    for piece, spec in own_specs(want[4:]).items() if want.startswith("own:") else [(want, SPECS[want])]:
+        bake(piece, spec)
