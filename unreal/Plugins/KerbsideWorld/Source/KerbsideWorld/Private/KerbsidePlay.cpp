@@ -19,6 +19,7 @@
 #include "Interfaces/IHttpResponse.h"
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
+#include "KerbsideShopFloor.h"
 #include "KerbsideWorldActors.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
@@ -243,6 +244,7 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     Hints.Reset();
     for (const auto& O : Objects(Play, TEXT("hints"))) if (Hints.Num() < HintsMost) Hints.Add({ Str(O, TEXT("id")), Str(O, TEXT("word")) });
     ReadPhone(Obj(Play, TEXT("phone")));
+    if (UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld())) Shop->Read(Obj(Play, TEXT("shopping")));
     ReadCourt(Obj(Play, TEXT("court")));
     ReadYou(Obj(Play, TEXT("you")));
     ReadSounds(Obj(Play, TEXT("sounds")));
@@ -720,6 +722,7 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
     OfferPeople(Hud);
     const bool bPhone = IsPhoneOut() && MomentKind.IsEmpty();
     if (bPhone) DrawPhone(Hud, Canvas);
+    else if (UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld()); Shop && MomentKind.IsEmpty()) Shop->DrawOn(Hud, Canvas);
     const auto Boxed = [&](const FString& Text, float Y, float Scale, const FLinearColor& Colour, float Dark)
     {
         float Wide = 0.f, High = 0.f;

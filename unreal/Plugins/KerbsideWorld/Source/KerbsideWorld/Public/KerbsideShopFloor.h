@@ -1,0 +1,113 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/StreamableManager.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "KerbsideShopFloor.generated.h"
+
+class AKerbsideHUD;
+class FJsonObject;
+class UCanvas;
+class UInstancedStaticMeshComponent;
+class UPhysicsConstraintComponent;
+class USkeletalMeshComponent;
+class USphereComponent;
+class UStaticMesh;
+class UStaticMeshComponent;
+class UTexture2D;
+
+/** A bag hung on somebody: the strap's top held at their shoulder, the bag itself Unreal's own physics,
+ *  so it swings as they walk and hangs heavier as it fills. */
+USTRUCT()
+struct FKerbsideBagOn
+{
+    GENERATED_BODY()
+    UPROPERTY() TObjectPtr<USphereComponent> Held = nullptr;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> Bag = nullptr;
+    UPROPERTY() TObjectPtr<UPhysicsConstraintComponent> Strap = nullptr;
+    float Fill = -1.f;
+    FVector Was = FVector::ZeroVector;
+};
+
+/**
+ * The shop you are in (docs/173-shopping-in-unreal.md). The city's rules run it (server/live/
+ * shop-room.mjs): in at a shop's door, the sidecar is told which, and gives back what stands on its
+ * shelves; those are drawn here, an instanced mesh a product, for that shop alone, and let go of on the
+ * way out. What you look at within reach is named, with its price and what it does; a click takes
+ * it, or for something worn asks whether to try it on. At a till, the list and one button.
+ */
+UCLASS()
+class KERBSIDEWORLD_API UKerbsideShopFloor : public UTickableWorldSubsystem
+{
+    GENERATED_BODY()
+public:
+    static UKerbsideShopFloor* In(const UWorld* World);
+    virtual void Tick(float DeltaTime) override;
+    virtual TStatId GetStatId() const override;
+    virtual void Deinitialize() override;
+
+    /** The snapshot's ``play.shopping``. */
+    void Read(const TSharedPtr<FJsonObject>& Told);
+    void DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas);
+    /** What is pointed at taken, or asked about; false with nothing in reach. */
+    bool TakePointed();
+    /** The good a tour names, by its product: the nearest one left. */
+    int32 GoodOf(const FString& Sku) const;
+    int32 GoodsShown() const { return Goods.Num() - Gone.Num(); }
+
+    /** Which of ``Middles`` (each ``Radii`` big) the look from ``Eye`` along ``Way`` falls on first, no
+     *  further than ``Reach`` from ``Me``; -1 for none. Pure. */
+    static int32 Pointed(const TArray<FVector>& Middles, const TArray<float>& Radii, const TSet<int32>& Without, const FVector& Eye, const FVector& Way, const FVector& Me, float Reach);
+    /** What a bag weighs, so full (kg). Pure. */
+    static float BagKg(float Fill) { return .7f + 6.f * FMath::Clamp(Fill, 0.f, 1.f); }
+    /** A bag on ``Body``, or none (``bOn`` false), as full as ``Fill``. */
+    static void Hang(FKerbsideBagOn& On, USkeletalMeshComponent* Body, bool bOn, float Fill);
+
+    /** An arm's length, from the middle of you (cm). */
+    static constexpr float ReachCm = 190.f;
+    /** The card over a piece of clothing: its picture (the owner's three inches by two). */
+    static constexpr float CardWide = 288.f, CardHigh = 192.f;
+
+private:
+    struct FProduct { FString Sku, Name, Price, Effect, Model; bool bWorn = false; float Scale = 1.f; };
+    struct FGood { int32 Product = 0; FVector At = FVector::ZeroVector; float Yaw = 0.f; int32 Instance = INDEX_NONE; };
+    struct FLine { FString Text, Price; };
+
+    TArray<FProduct> Products;
+    TArray<FGood> Goods;
+    TSet<int32> Gone;
+    TArray<FVector> Middles;
+    TArray<float> Radii;
+    UPROPERTY() TObjectPtr<AActor> Shelves;
+    UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> Shown;
+    TArray<TSharedPtr<FStreamableHandle>> Loading;
+    FStreamableManager Streamable;
+
+    /** The shop the city has you in (its number there), the one drawn, and what has been asked. */
+    int32 Number = 0, Drawn = 0;
+    bool bAsking = false, bFetching = false;
+    float OutFor = 0.f, SinceLook = 0.f;
+    TArray<FString> Refused;
+
+    int32 Looked = INDEX_NONE;
+    FString CardSku, CardName, CardPrice, Warn, PayWord, Total, Tax;
+    int32 CardGood = INDEX_NONE;
+    bool bCheckout = false, bConfirm = false;
+    TArray<FLine> Bill;
+    UPROPERTY() TMap<FString, TObjectPtr<UTexture2D>> Pictures;
+
+    bool bBag = false;
+    float BagFill = 0.f;
+    UPROPERTY() FKerbsideBagOn Mine;
+    TWeakObjectPtr<AActor> Wearer;
+
+    void ComeAndGo(float Dt);
+    void Ask(const FString& Body, TFunction<void(const TSharedPtr<FJsonObject>&)> Then);
+    void Fetch();
+    void Lay(const TSharedPtr<FJsonObject>& Told);
+    void Dress(int32 Product, UStaticMesh* Mesh);
+    void Show(int32 Good, bool bThere);
+    void Clear();
+    FTransform Stands(const FGood& Good) const;
+    UTexture2D* Picture(const FString& Sku);
+};

@@ -321,6 +321,23 @@ void UKerbsideDoorways::Tick(float Dt)
     Lamp(Feet, Dt);
 }
 
+void UKerbsideDoorways::ShopsRound(const FVector& Feet, TArray<FShopDoor>& Out) const
+{
+    for (const TWeakObjectPtr<AKerbsideDoors>& Known : Tiles)
+        if (const AKerbsideDoors* Tile = Known.Get())
+            for (const FKerbsideDoor& D : Tile->Doors)
+            {
+                // (A shop's room is at most 20 m deep and 22 m wide behind its door: tools/unreal/shop_rooms.mjs.)
+                const FVector2D To = FVector2D(Feet) - FVector2D(D.At);
+                const double In = To | D.Into, Across = FMath::Abs(To | FVector2D(-D.Into.Y, D.Into.X));
+                if (D.Kind != FName(TEXT("shop")) || !D.Opens() || FMath::Abs(D.FloorZ - Feet.Z) > 90.0 || In < -40.0 || In > 2050.0 || Across > 1700.0) continue;
+                FShopDoor S{ D.Building.ToString(), D.At, D.Into, D.FloorZ, {} };
+                for (const FVector& L : Tile->Lights) if (FVector::DistSquared2D(L, D.At) < FMath::Square(1200.0) && FMath::Abs(L.Z - D.FloorZ - 280.0) < 60.0) S.Lamps.Add(L);
+                Out.Add(MoveTemp(S));
+            }
+    Out.Sort([&Feet](const FShopDoor& A, const FShopDoor& B) { return FVector::DistSquared2D(A.At, Feet) < FVector::DistSquared2D(B.At, Feet); });
+}
+
 void UKerbsideDoorways::Lamp(const FVector& Feet, float Dt)
 {
     // One lamp, in the room you are in: at the light nearest you of the storey you are on.

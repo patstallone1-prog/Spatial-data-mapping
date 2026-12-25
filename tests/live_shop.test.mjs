@@ -111,8 +111,9 @@ test("nothing of a shop's stands in a wall, and it is told in Unreal's frame", a
 
 test("a dining room is not stocked, nor a room that is not the one that was exported", () => {
   const p = placeAt(GAP.id), lamp = lampsOf(roomBehind(R, p, GAP.door).F)[0];
-  assert.ok(roomBehind(R, p, { ...GAP.door, lamp }));
-  assert.equal(roomBehind(R, p, { ...GAP.door, lamp: { x: lamp.x + 7, z: lamp.z } }), null);
+  assert.ok(roomBehind(R, p, { ...GAP.door, lamps: [lamp], me: outOf(roomBehind(R, p, GAP.door).F, 1, 5) }));
+  assert.equal(roomBehind(R, p, { ...GAP.door, lamps: [{ x: lamp.x + 7, z: lamp.z }] }), null);
+  assert.equal(roomBehind(R, p, { ...GAP.door, me: outOf(roomBehind(R, p, GAP.door).F, 30, 5) }), null, "the shop next door");
   assert.equal(roomBehind(R, { ...p, shops: ["clothing", "restaurant"] }, GAP.door), null);
 });
 

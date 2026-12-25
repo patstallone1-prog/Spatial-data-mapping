@@ -118,6 +118,9 @@ public:
     /** What there is to say just now, or nothing. */
     FString Line() const { return Said; }
     bool IsIndoors() const { return bIndoors; }
+    /** The shops you may be standing in, the nearest door first, with the lamps about it (KerbsideShopFloor.h). */
+    struct FShopDoor { FString Building; FVector At; FVector2D Into; float FloorZ = 0.f; TArray<FVector> Lamps; };
+    void ShopsRound(const FVector& Feet, TArray<FShopDoor>& Out) const;
 
     /** What a door says and what Enter does at it. */
     static FString LineFor(const FKerbsideDoor& Door, bool bOpen, bool bInside, bool bWaiting);

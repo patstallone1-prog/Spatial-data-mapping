@@ -35,16 +35,19 @@ const RAIL = { every: 0.55, out: 0.36, y: 1.5 }, TABLE = { every: 0.36, y: 0.806
 
 //: The room behind ``door`` ({x, y, z, nx, nz}: the middle of its sill, into the building, y the floor)
 //: of ``place`` ({ring, shops, name, use}), as it was exported: {F, plan, floor}, or null. A place with a
-//: kitchen has a dining room behind its door and no shelves (shop_rooms.mjs tradeOf). ``door.lamp``
-//: ({x, z}), one of the exported room's own: if none of this room's hangs there, the room was laid out
-//: from another door, or is not this one, and nothing is put in it.
+//: kitchen has a dining room behind its door and no shelves (shop_rooms.mjs tradeOf). ``door.lamps``
+//: ([{x, z}]), those that hang about the door: if this room's first is not among them, the room was laid
+//: out from another door, or is not this one, and nothing is put in it. ``door.me``: where you stand,
+//: which is in it.
 export function roomBehind(R, place, door) {
   if (!place?.ring?.length || !place.shops?.length) return null;
   if (storesAt(R, [`use:${place.use || "residential"}`, ...place.shops.map((s) => `shop:${s}`)]).some((st) => hasKitchen(R, st.kind))) return null;
   const F = frameBehind(place.ring, { cx: door.x, cz: door.z, nx: door.nx, nz: door.nz });
   if (!F || F.width < 2.4 || F.depth < 2.4) return null;
   const plan = planStore({ width: Math.max(0.5, F.width - 0.06), depth: Math.max(0.5, F.depth - 0.03), doorX: F.doorX, name: place.name || "" }, place.shops[0]);
-  if (door.lamp && !lampsOf(F).some((q) => Math.hypot(q.x - door.lamp.x, q.z - door.lamp.z) < LAMP_M)) return null;
+  const first = lampsOf(F)[0], me = door.me && into(F, door.me.x, door.me.z);
+  if (door.lamps && !door.lamps.some((q) => Math.hypot(q.x - first.x, q.z - first.z) < LAMP_M)) return null;
+  if (me && (Math.abs(me.x) > F.width / 2 + 0.3 || me.z < -0.5 || me.z > F.depth + 0.3)) return null;
   return { F, plan, floor: door.y };
 }
 //: Where the exported room is lit from (shop_rooms.mjs shopRoom ``lights``).
@@ -159,7 +162,7 @@ export class ShopRoom {
     const at = { id: S.id };
     switch (body.act) {
       case "shop_take": {
-        const k = Number(body.good), g = S.goods[k];
+        const k = Number(body.good ?? body.id), g = S.goods[k];
         if (!g || S.gone.has(k)) return { ok: false, error: "it is gone" };
         S.asked = false;
         if (placeOf(g.sku)) { S.card = { good: k, sku: g.sku }; return { ok: true, card: g.sku }; }
