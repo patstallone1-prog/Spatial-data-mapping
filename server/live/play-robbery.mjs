@@ -53,7 +53,7 @@ export class LiveRobbery {
   }
   //: Who works at a shop (made once a minute: the roster is some thousands).
   staff(id) { const now = this.play.now(); if (!this.staffs || now - this.staffAt > 60_000) { this.staffs = new Map(); this.staffAt = now; for (const p of this.play.live.roster.people.values()) { const w = String(p.work?.id ?? p.work ?? ""); if (w) this.staffs.has(w) ? this.staffs.get(w).push(p) : this.staffs.set(w, [p]); } } return this.staffs.get(id) || []; }
-  //: Whoever buys at a fence: one of the city's own with no shift to be at, the same one every time, stood
+  //: Whoever buys at a fence: one of the city's own with no shift to be at, stood
   //: outside its door while you are near. Never a new person, and gone in with the police about.
   keep() {
     const P = this.play, F = P.live.F, at = P.at, near = F?.fromLonLat && !P.police.chase?.on ? this.R.crime.fences.places.find((f) => { const [x, z] = F.fromLonLat(f.lon, f.lat); return Math.hypot(x - at.x, z - at.z) < 90; }) : null;
