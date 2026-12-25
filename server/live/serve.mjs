@@ -19,7 +19,8 @@
 //
 // Environment: KERBSIDE_LIVE_PORT, KERBSIDE_LIVE_HOST (127.0.0.1), KERBSIDE_LIVE_STATE (the economy's
 // directory; default server/live/state), KERBSIDE_LIVE_CACHE (the district's cache file; default
-// server/live/cache/district.json), KERBSIDE_LIVE_ECONOMY=off (no economy), KERBSIDE_LIVE_AREA=marina
+// server/live/cache/district.json), KERBSIDE_VOICES (recorded lines on this machine, read before the
+// store's; default server/live/cache/voices: voices.mjs), KERBSIDE_LIVE_ECONOMY=off (no economy), KERBSIDE_LIVE_AREA=marina
 // (the Marina's box only, not City mode's four neighbourhoods). Run it with
 // ``node --max-old-space-size=1024`` beside Unreal (the plugin does): the heap settles near 450 MB.
 import { createServer } from "node:http";
@@ -28,6 +29,7 @@ import { fileURLToPath } from "node:url";
 import { loadCity } from "../city/http.mjs";
 import { DEFAULT_CACHE, frameOf, loadDistrict } from "./district.mjs";
 import { DEFAULT_STATE, LiveEconomy } from "./economy.mjs";
+import { LocalVoices } from "./voices.mjs";
 import { DEFAULT_GROUND, readGround } from "./ground.mjs";
 import { outsideDoor } from "./home.mjs";
 import { LivePlay } from "./play.mjs";
@@ -119,7 +121,8 @@ export class LiveSidecar {
     this.district = { from: district.from, ms: district.ms, places: district.places.length, ways: district.ways.length, area: this.area || "city" };
     this.city = new LiveCity({ R, district, now: this.now, sliced: true, planMs: this.planMs, ground, log: this.log });
     if (this.wantEconomy) this.economy = new LiveEconomy({ R, canon, state: this.state, now: this.now });
-    this.city.play = new LivePlay({ R, live: this.city, log: this.log, self: () => this.record, home: () => this.homeSpot(), cases: () => this.hearings, world: () => this.world, shops: (at) => this.economy?.shopsNear(at.x, at.z, 240, 8) || [],
+    this.voices = new LocalVoices(undefined, this.log);
+    this.city.play = new LivePlay({ R, live: this.city, voices: this.voices, log: this.log, self: () => this.record, home: () => this.homeSpot(), cases: () => this.hearings, world: () => this.world, shops: (at) => this.economy?.shopsNear(at.x, at.z, 240, 8) || [],
       send: async (command, args) => {
         if (!this.economy) return { ok: false, error: "the economy is off" };
         const out = await this.economy.command(command, args), r = out?.result || {};
@@ -194,14 +197,16 @@ export class LiveSidecar {
     } catch (error) { return { status: 500, body: { ok: false, error: error.message } }; }
   }
   //: A recorded line the city is saying (its number in the snapshot's ``say``): eight-bit mu-law,
-  //: 24,000 a second, cut from its voice's pack in the store (tools/npc-voices/ue_packs.py). Kept a while.
+  //: 24,000 a second, cut from its voice's pack on this machine (voices.mjs), else in the store. Kept a while.
   async voice(n) {
     const s = this.city?.play?.says.find((q) => q.n === n), base = this.city?.play?.bar.state.store;
-    if (!s || !base) return null;
+    const here = s && this.voices?.has(s.pack);
+    if (!s || !(base || here)) return null;
     const from = Math.round(s.offset * VOICE_HZ), to = from + Math.round(s.length * VOICE_HZ) - 1, key = `${s.pack}:${from}`;
     this.lines ||= new Map();
     if (!this.lines.has(key)) {
       this.lines.set(key, (async () => {
+        if (here) return this.voices.bytes(s.pack, from, to + 1 - from);
         const r = await fetch(new URL(`${s.pack}.ul`, base), { headers: { range: `bytes=${from}-${to}` } });
         if (!r.ok) throw new Error(`voices ${r.status}`);
         const all = Buffer.from(await r.arrayBuffer());

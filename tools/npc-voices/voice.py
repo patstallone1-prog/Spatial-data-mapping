@@ -2,7 +2,7 @@
 """Record the people's script with Kokoro-82M and pack it for the game (docs/163).
 
     voice.py synth [--pass N] [--limit N] [--only group]   one wav a (voice, line), skipped if there
-    voice.py pack                                          packs, their timing json, npc-voices.json
+    voice.py pack                                          packs, their timing json and their index
     voice.py check                                         durations, peaks, loudness, silence
 
 Big files live under $KERBSIDE_VOICES (never in the repository): wav/<voice>/<line>.wav is the
@@ -273,7 +273,7 @@ def pack(args):
             groups.setdefault((group, voice), {})[line["id"]] = wav_of(voice, line)
     out = BIG / "packs"
     out.mkdir(parents=True, exist_ok=True)
-    packs, kept = [], set()
+    packs, kept = [], {INDEX.name}
     gap = np.zeros(int(0.15 * RATE), dtype=np.float32)
     for (group, voice), clips in sorted(groups.items()):
         parts, size = [[]], 0.0
@@ -295,7 +295,7 @@ def pack(args):
                 sound.extend([audio, gap])
                 now += (len(audio) + len(gap)) / RATE
             packs.append({"name": name, "voice": voice, "ids": ids, "at": at})
-            kept.update({f"{name}.webm", f"{name}.json"})
+            kept.update({f"{name}.webm", f"{name}.json", f"{name}.ul"})
             stamp = hashlib.sha1("".join(f"{i}{p.stat().st_mtime_ns}" for i, p in part).encode()).hexdigest()
             sidecar, webm = out / f"{name}.json", out / f"{name}.webm"
             if webm.exists() and sidecar.exists() and json.loads(sidecar.read_text()).get("_stamp") == stamp:
@@ -312,15 +312,7 @@ def pack(args):
                   **({v[5]: True} if v[5] != "extra" else {})} for k, v in VOICES.items()}
     head = {"version": 1, "jaw_fps": JAW_FPS, "voices": voices}
     body = json.dumps({**head, "packs": packs}, separators=(",", ":"))
-    for old in INDEX.parent.glob("npc-voices-*.json"):
-        old.unlink()
-    if len(body) > 300_000:
-        cuts = len(body) // 250_000 + 1
-        names = [f"npc-voices-{i}.json" for i in range(cuts)]
-        for i, name in enumerate(names):
-            (INDEX.parent / name).write_text(json.dumps({"packs": packs[i::cuts]}, separators=(",", ":")) + "\n")
-        body = json.dumps({**head, "parts": names}, separators=(",", ":"))
-    INDEX.write_text(body + "\n")
+    (out / INDEX.name).write_text(body + "\n")  # (the published index is publish.py's to write)
     total = sum(p.stat().st_size for p in out.glob("*.webm"))
     biggest = max((p.stat().st_size for p in out.glob("*.webm")), default=0)
     clips = sum(len(p["ids"]) for p in packs)

@@ -79,8 +79,8 @@ export class LivePlay {
   //: ``live``: the city (sim.mjs LiveCity); ``send(command, args)`` → what the world answered, flat
   //: ({ok, error, ...}); ``self()``: the player's own record (null: no economy); ``home()``: where you
   //: are let out; ``cases()``: your hearings open now [{id, name}].
-  constructor({ R, live, send, self = () => null, home = () => null, cases = () => [], world = () => null, shops = () => [], random = Math.random, now = () => Date.now(), read = (f) => readFileSync(resolve(HERE, f), "utf8"), log = () => {} }) {
-    Object.assign(this, { R, live, self, home, cases, world, shops, screen: null, phone: null, volume: VOLUME, random, now, log, read });
+  constructor({ R, live, send, self = () => null, home = () => null, cases = () => [], world = () => null, shops = () => [], voices = null, random = Math.random, now = () => Date.now(), read = (f) => readFileSync(resolve(HERE, f), "utf8"), log = () => {} }) {
+    Object.assign(this, { R, live, voices, self, home, cases, world, shops, screen: null, phone: null, volume: VOLUME, random, now, log, read });
     this.group = new THREE.Group(); this.t0 = performance.now();
     this.car = { active: false, x: 0, z: 0, yaw: 0, speed: 0, plate: null, model: "sedan", vehicle: null };
     this.at = { x: live.player.x, z: live.player.z, y: live.player.y ?? 0, yaw: live.player.yaw };
@@ -228,12 +228,12 @@ export class LivePlay {
 
   // ---- talking -------------------------------------------------------------------------------------
   makeTalk() {
-    const { live, R } = this;
-    const load = async (name) => { try { return JSON.parse(this.read(name)); } catch { return null; } };
+    const { live, R, voices } = this;
+    const load = async (name) => { let d = null; try { d = JSON.parse(this.read(name)); } catch { /* none */ } return name === "npc-voices.json" && voices ? voices.over(d) : d; };
     const wet = () => (this.weather?.rain ? "rain" : (this.weather?.fog || 0) > 0.25 ? "fog" : "clear");
     const who = (e) => { const q = e?.person; if (!q) return null; const t = temperamentOf(q); return { id: q.id ?? e.id, name: q.name || "Someone", sex: q.sex || null, age: q.age, role: "resident", job: q.role || null, tone: ["reserved", "warm", "direct", "expressive"][hash32(String(q.id), "tone-family") % 4], mood: t.temper > 0.72 ? "cross" : t.temper < 0.3 ? "chatty" : "calm", standing: "stranger" }; };
     this.whoOf = (e) => { const w = who(e); return w && { ...w, ...this.talks.who(e) }; };
-    this.bar = createTalkBar({ h: null, base: "http://localhost/city/", load, show: (s) => { this.talk = s; }, me: () => this.focus(), yaw: () => this.at.yaw, speed: () => (this.car.active ? 9 : live.player.speed || 0), people: () => [...this.people, ...this.talks.entries()], converse: (w, e, c) => this.talks.converse(w, c),
+    this.bar = createTalkBar({ h: null, base: "http://localhost/city/", load, meta: (pack) => voices?.meta(pack), show: (s) => { this.talk = s; }, me: () => this.focus(), yaw: () => this.at.yaw, speed: () => (this.car.active ? 9 : live.player.speed || 0), people: () => [...this.people, ...this.talks.entries()], converse: (w, e, c) => this.talks.converse(w, c),
       sound: () => ({ on: true, say: (o) => this.sayClip(o) }), weather: wet, hour: () => this.hour ?? 12, personOf: (e) => this.whoOf(e), self: () => ({ id: "!you", sex: this.sex || "male", age: 30 }),
       talkTo: (w) => { this.talking = { id: w.id, until: this.now() + 60_000 }; }, letGo: (id) => { if (this.talking?.id === id) this.talking = null; },
       askFavour: async (w, kind, { offer = 0, thing = null } = {}) => {
