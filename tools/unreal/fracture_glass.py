@@ -214,7 +214,6 @@ def planks():
         bpy.ops.object.origin_set(type="ORIGIN_GEOMETRY", center="BOUNDS")
         o.location = (0, 0, 0)
         o.data.transform(m.to_4x4())
-        o.location = (0, 0, k * 0.4)
         o.name = o.data.name = f"plank_{k}"
         bpy.context.view_layer.update()
         out.append({"name": o.name, "size": [round(v, 3) for v in o.dimensions]})

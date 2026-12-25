@@ -1,11 +1,61 @@
 {
  "about": "Models for crime in Unreal (docs/174-crime-in-unreal.md), made ready by tools/unreal/fracture_glass.py in Blender 4.5.",
  "files": {
-  "pistol.glb": {"source": "Poly Haven, Service Pistol", "url": "https://polyhaven.com/a/service_pistol", "licence": "CC0 1.0"},
-  "planks.glb": {"source": "Poly Haven, Modular Wooden Pier (its boards, one by one)", "url": "https://polyhaven.com/a/modular_wooden_pier", "licence": "CC0 1.0"},
-  "glass_home.glb": {"source": "fractured here in Blender from a plain pane", "licence": "the project's own"},
-  "glass_home_wide.glb": {"source": "fractured here in Blender from a plain pane", "licence": "the project's own"},
-  "glass_shop.glb": {"source": "fractured here in Blender from a plain pane", "licence": "the project's own"},
-  "glass_dice.glb": {"source": "fractured here in Blender from a plain pane", "licence": "the project's own"}
+  "pistol.glb": {
+   "source": "Poly Haven, Service Pistol",
+   "url": "https://polyhaven.com/a/service_pistol",
+   "licence": "CC0 1.0"
+  },
+  "planks.glb": {
+   "source": "Poly Haven, Modular Wooden Pier (its boards, one by one)",
+   "url": "https://polyhaven.com/a/modular_wooden_pier",
+   "licence": "CC0 1.0"
+  },
+  "glass_home.glb": {
+   "source": "fractured here in Blender from a plain pane",
+   "licence": "the project's own"
+  },
+  "glass_home_wide.glb": {
+   "source": "fractured here in Blender from a plain pane",
+   "licence": "the project's own"
+  },
+  "glass_shop.glb": {
+   "source": "fractured here in Blender from a plain pane",
+   "licence": "the project's own"
+  },
+  "glass_dice.glb": {
+   "source": "fractured here in Blender from a plain pane",
+   "licence": "the project's own"
+  },
+  "items/brick.glb": {
+   "source": "Objaverse (Sketchfab), Red Brick by jimmy_jee (the project's own docs/city/models/objects/imp-brick.glb)",
+   "url": "https://sketchfab.com/3d-models/60e8f501a6dc421e9eae3adf7d08789e",
+   "licence": "CC-BY-4.0"
+  },
+  "items/hammer.glb": {
+   "source": "Poly Haven (the project's own docs/city/models/objects/ph-cross_pein_hammer.glb)",
+   "url": "https://polyhaven.com/a/cross_pein_hammer",
+   "licence": "CC0-1.0"
+  },
+  "items/crowbar.glb": {
+   "source": "Poly Haven (the project's own docs/city/models/objects/ph-crowbar_01.glb)",
+   "url": "https://polyhaven.com/a/crowbar_01",
+   "licence": "CC0-1.0"
+  },
+  "items/sledgehammer.glb": {
+   "source": "Poly Haven (the project's own docs/city/models/objects/ph-sledgehammer_01.glb)",
+   "url": "https://polyhaven.com/a/sledgehammer_01",
+   "licence": "CC0-1.0"
+  },
+  "items/pocket_knife.glb": {
+   "source": "Objaverse (Sketchfab), Victorinox Spartan by SeveN-Models (the project's own docs/city/models/objects/imp-pocket-knife.glb)",
+   "url": "https://sketchfab.com/3d-models/12e8393d89774a6496315612c7fd0631",
+   "licence": "CC-BY-4.0"
+  },
+  "items/glass_bottle.glb": {
+   "source": "Kenney (the project's own docs/city/models/objects/k-food-soda-bottle.glb)",
+   "url": "https://kenney.nl/assets/food-kit",
+   "licence": "CC0-1.0"
+  }
  }
 }
