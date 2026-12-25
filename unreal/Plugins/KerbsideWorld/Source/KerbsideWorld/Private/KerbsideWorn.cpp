@@ -17,6 +17,14 @@ namespace
         const FString Path = PathOf(Person, Piece);
         return FPackageName::DoesPackageExist(Path) ? LoadObject<USkeletalMesh>(nullptr, *(Path + TEXT(".") + FPackageName::GetShortName(Path))) : nullptr;
     }
+    /** The one mesh changed for the other of the same person, still walking as they were. */
+    void Change(USkeletalMeshComponent* Body, USkeletalMesh* To)
+    {
+        const UKerbsideGaitAnim* Before = Cast<UKerbsideGaitAnim>(Body->GetAnimInstance());
+        const FKerbsideGaitClips Clips = Before ? Before->Clips : FKerbsideGaitClips();
+        Body->SetSkeletalMesh(To, false);
+        if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Body->GetAnimInstance()); Gait && Before && !Gait->Clips.IsValid()) Gait->Clips = Clips;
+    }
 }
 
 bool FKerbsideWorn::IsOwn(const TMap<FName, FString>& Outfit)
@@ -50,9 +58,7 @@ void FKerbsideWorn::Undo()
     On.Reset();
     ACharacter* Me = Who.Get();
     if (Me && Was && Me->GetMesh())
-    {
-        Me->GetMesh()->SetSkeletalMesh(Was, false);
-    }
+        Change(Me->GetMesh(), Was);
     Was = nullptr;
 }
 
@@ -78,7 +84,7 @@ void FKerbsideWorn::Dress(ACharacter* Me, const TMap<FName, FString>& Outfit)
         UE_LOG(LogTemp, Warning, TEXT("Kerbside clothes: nothing cut to %s"), Whole ? *Whole->GetPathName() : TEXT("nobody"));
         return;
     }
-    if (!Was) { Was = Whole; Body->SetSkeletalMesh(Under, false); }
+    if (!Was) { Was = Whole; Change(Body, Under); }
     for (USkeletalMeshComponent* Part : On) if (IsValid(Part)) Part->DestroyComponent();
     On.Reset();
     for (const FString& Piece : Pieces(Outfit, [&Person](const FString& P) { return FPackageName::DoesPackageExist(PathOf(Person, P)); }))
