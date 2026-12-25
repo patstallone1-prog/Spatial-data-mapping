@@ -1,0 +1,196 @@
+// Robbery, stolen goods, the pistol and giving yourself up, as the player in Unreal does them
+// (docs/174; the rules are docs/city/robbery.mjs, arms.mjs, chase.mjs). LiveCrime (play-crime.mjs)
+// makes one. What `R` does just now is one thing, said on the screen:
+//
+//   prompt  {id, word}                 "Put your hands up", "Rob them", "Hold up the till", "Sell the watch"...
+//   armed   true while a weapon is in your hand; gun {rounds} | null
+//   chase   {left_s, most_s, cars, seen, helicopter} | null
+//   shots   [{n, by: "you"|"officer", from, to, hit}]    metres
+//
+// Acts: {act: "r"} (does the prompt), {act: "hands_up"}, {act: "shoot", pitch, yaw}, {act: "reload"},
+// {act: "wield", item} (into the hand, or null: away).
+import { hitChance, isWeapon } from "../../docs/city/arms.mjs";
+import { answerOf, fenceAt } from "../../docs/city/robbery.mjs";
+import { temperamentOf } from "../../docs/city/temperament.mjs";
+
+const SAY = { comply: ["Take it. Just take it.", "Okay, okay. Here."], freeze: ["Please don't hurt me."], flee: ["Help!"], fight: ["Get away from me!"], till: ["Just take the money."] };
+const KEEP_MS = 2500, TILL_M = 3.2, NOTICE_M = 14;
+
+export class LiveRobbery {
+  constructor(crime) { Object.assign(this, { crime, play: crime.play, R: crime.R, shots: [], clerks: new Map(), pending: new Map(), n: 0, busy: false, lastShot: -Infinity, out: -Infinity }); }
+  hand() { return this.crime.glass.hand(); }
+  armed() { return isWeapon(this.R, this.hand()); }
+  free() { const P = this.play; return !P.hold && !P.car.active && !P.riding && !P.moment && !P.courtroom.active && !this.busy; }
+
+  // ---- who and where ------------------------------------------------------------------------------
+  inFront(reach) {
+    const P = this.play, at = P.at, fx = -Math.sin(at.yaw), fz = -Math.cos(at.yaw); let best = null, bd = reach;
+    for (const q of P.people) { const dx = q.x - at.x, dz = q.z - at.z, d = Math.hypot(dx, dz); if (d < bd && !q.down && q.person && !q.extra && !q.clerk && (dx * fx + dz * fz) / Math.max(d, 0.01) > 0.6) { best = q; bd = d; } }
+    return best;
+  }
+  //: The till you are at: inside a shop's walls near its counter, or at its door.
+  till() {
+    const P = this.play, at = P.at; let best = null, bd = TILL_M;
+    for (const pl of P.live.roster.places.values()) {
+      if (!pl.shops?.length || Math.abs(pl.x - at.x) > 60 || Math.abs(pl.z - at.z) > 60) continue;
+      const d = pl.door || pl.front; if (!d || !Number.isFinite(d.nx)) continue;
+      const t = { x: d.x + d.nx * 2.2, z: d.z + d.nz * 2.2 }, m = Math.min(Math.hypot(t.x - at.x, t.z - at.z), Math.hypot(d.x - at.x, d.z - at.z)); if (m < bd) { bd = m; best = { place: pl, x: t.x, z: t.z, yaw: Math.atan2(d.nx, d.nz) }; }
+    }
+    return best;
+  }
+  //: Whoever works there, stood at it: one of the city's own, moved, never a new one.
+  clerkOf(t) {
+    const P = this.play, id = String(t.place.id); if (this.clerks.has(id)) return this.clerks.get(id);
+    const down = (p) => P.downs.has(p.id) || P.gone.has(p.id), all = this.staff(id).filter((p) => !down(p));
+    const p = all.find((q) => !P.entries.has(q.id)) || null, c = p ? { person: p, x: t.x, z: t.z, yaw: t.yaw, t: P.now() } : null; this.clerks.set(id, c); return c;
+  }
+  //: Who works at a shop (made once a minute: the roster is some thousands).
+  staff(id) { const now = this.play.now(); if (!this.staffs || now - this.staffAt > 60_000) { this.staffs = new Map(); this.staffAt = now; for (const p of this.play.live.roster.people.values()) { const w = String(p.work?.id ?? p.work ?? ""); if (w) this.staffs.has(w) ? this.staffs.get(w).push(p) : this.staffs.set(w, [p]); } } return this.staffs.get(id) || []; }
+  hot() { const p = this.play.self(), w = this.play.world(); return p && w?.thingBook ? [...w.thingBook().all.values()].filter((t) => t.hot && t.at.kind === "held" && t.at.holder === p.account) : []; }
+  here() { const at = this.play.focus(), F = this.play.live.F; const [lon, lat] = F?.toLonLat ? F.toLonLat(at.x, at.z) : [NaN, NaN]; return { lon, lat }; }
+
+  //: What `R` would do now, or null.
+  prompt() {
+    const P = this.play, R = this.R;
+    if (P.hold || P.moment || P.courtroom.active || P.riding || this.busy) return null;
+    const S = P.police.chase, at = this.here();
+    if (S?.on && !P.car.active && P.police.units().some((u) => Math.hypot((u.officer || u).x - P.at.x, (u.officer || u).z - P.at.z) < 45)) return { id: "hands_up", word: "Put your hands up" };
+    const car = P.car.active && P.car.vehicle, f = Number.isFinite(at.lon) ? fenceAt(R, at, car ? R.crime.fences.car_reach_m : null) : null;
+    if (f && !S?.on) {
+      const p = P.self(), c = (p?.hotcars || []).find((q) => (car ? q.id === P.car.vehicle : false)); if (c) return { id: "sell_car", word: "Sell the car", fence: f, car: c.id };
+      const t = !car && this.hot()[0]; if (t) return { id: "sell", word: `Sell the ${R.items[t.sku].name.toLowerCase()}`, fence: f, thing: t.id };
+    }
+    if (P.car.active) return null;
+    if (this.armed()) {
+      const q = this.inFront(R.crime.robbery.reach_m); if (q) return { id: "rob", word: "Rob them", who: q };
+      const t = this.till(); if (t && this.clerkOf(t)) return { id: "till", word: "Hold up the till", till: t };
+    }
+    const C = R.crime.arms.counter; if (Number.isFinite(at.lon) && P.self() && !P.self().inventory?.pistol && Math.hypot((at.lon - C.lon) * 87_900, (at.lat - C.lat) * 110_574) < C.reach_m) return { id: "pistol", word: `Buy a pistol, registered to you (${R.fmt(R.items.pistol.price)})` };
+    return null;
+  }
+
+  async act(body) {
+    switch (body.act) {
+      case "r": return this.doIt(this.prompt());
+      case "hands_up": return { ok: this.play.police.surrender() };
+      case "shoot": return this.shoot(body);
+      case "reload": { const r = await this.play.send("reload", {}); if (!r.ok) this.play.notify(r.error); await this.play.fresh?.(); return r; }
+      case "wield": { const r = await this.play.send("hold", { item: body.item || null }); if (r.ok) this.crime.glass.holding = body.item || null; else this.play.notify(r.error); await this.play.fresh?.(); this.crime.glass.holding = undefined; return r; }
+      default: return null;
+    }
+  }
+  async doIt(w) {
+    const P = this.play; if (!w) return { ok: false, error: "nothing to do here" };
+    if (w.id === "hands_up") return { ok: P.police.surrender() };
+    this.busy = true;
+    try {
+      if (w.id === "rob") return await this.rob(w.who);
+      if (w.id === "till") return await this.holdUp(w.till);
+      const r = w.id === "pistol" ? await P.send("buy_pistol", {}) : await P.send("fence_sell", { fence: w.fence.id, ...(w.car ? { car: w.car } : { thing: w.thing }) });
+      if (!r.ok) { P.notify(r.error); return r; }
+      if (w.id === "pistol") P.notify(`Pistol bought. Number ${r.serial}, registered to ${r.registered.name}.`); else { P.sounds.hear("coins"); P.notify(`${r.sold} sold for ${this.R.fmt(r.cash)}.`); }
+      if (w.car) P.sold = w.car;
+      await P.fresh?.(); return r;
+    } finally { this.busy = false; }
+  }
+
+  // ---- the robbery ---------------------------------------------------------------------------------
+  say(name, lines, id) { this.play.notify(`${name}: "${lines[Math.abs(id.length * 7 + id.charCodeAt(id.length - 1)) % lines.length]}"`); }
+  react(q, kind, secs, act = null) { const P = this.play; P.reacting.set(q.id, { kind, until: P.now() + secs * 1000, t: P.now(), x: q.x, z: q.z, ...(act ? { stance: act } : {}) }); }
+  //: Everyone near who can see: some run, some call, some stand frozen. Nobody carries on.
+  noticed(but, reach = NOTICE_M) {
+    const P = this.play;
+    for (const q of P.people) {
+      if (q.id === but || q.down || q.extra || !q.person || P.reacting.has(q.id) || Math.hypot(q.x - P.at.x, q.z - P.at.z) > reach || P.sight(q.x, q.z, P.at.x, P.at.z)) continue;
+      const t = temperamentOf(q.person); this.react(q, t.nerve < 0.4 ? "flee" : t.civic > 0.5 ? "call" : "freeze", 9, "HandsUp");
+    }
+  }
+  async rob(q) {
+    const P = this.play, name = q.person.name || "Someone", t = temperamentOf(q.person), gun = this.hand() === "pistol", answer = answerOf(this.R, t, { gun, seed: `${q.id}:${Math.floor(P.now() / 86_400_000)}` });
+    this.react(q, "freeze", 1.6, "HandsUp"); this.noticed(q.id); P.notify("You: \"Give me what you have.\"");
+    await this.wait(this.R.crime.robbery.answer_s);
+    const r = await P.send("rob", { who: { id: q.id, name, role: q.person.role || null, age: q.person.age, x: q.x, z: q.z, temperament: t }, answer });
+    if (!r.ok) { P.notify(r.error); return r; }
+    this.say(name, SAY[r.does], q.id);
+    if (r.does === "flee") this.react(q, "flee", 12);
+    else if (r.does === "fight") { this.react(q, "fight", 3); await this.wait(0.7); const h = await P.send("hit_back", { npc: q.id }); P.sounds.hear("punch"); if (h.ok && h.hurt) P.notify(`${name} hits you: -${h.hurt} health`); this.react(q, "flee", 10); }
+    else {
+      this.react(q, "give", this.R.crime.robbery.hand_over_s, r.does === "freeze" ? "HandsUp" : "HandOver"); await this.wait(this.R.crime.robbery.hand_over_s * 0.7);
+      if (r.cash) P.sounds.hear("coins"); P.notify(r.cash || r.thing ? `You take ${[r.cash ? this.R.fmt(r.cash) : null, r.thing ? `a ${r.thing.name.toLowerCase()}` : null].filter(Boolean).join(" and ")}.` : "They have nothing left on them.");
+      if (r.thing) { P.notify("It is yours once you have it home."); this.owed(q.person, r.thing); }
+      this.react(q, "flee", 10);
+    }
+    P.police.crime(r.offence, { x: q.x, z: q.z }, { victim: { id: q.id, name, phone: true } }); await P.fresh?.(); return r;
+  }
+  async holdUp(t) {
+    const P = this.play, c = this.clerkOf(t); if (!c) { P.notify("Nobody is at the till."); return { ok: false, error: "nobody at the till" }; }
+    const q = c.person, name = q.name || "The clerk", temper = temperamentOf(q), gun = this.hand() === "pistol", answer = answerOf(this.R, temper, { gun, seed: `${q.id}:${Math.floor(P.now() / 86_400_000)}` });
+    c.act = "HandsUp"; c.until = P.now() + 60_000; this.noticed(q.id); P.notify("You: \"Open the till.\""); await this.wait(this.R.crime.robbery.answer_s);
+    const r = await P.send("hold_up", { place: { id: t.place.id, x: t.x, z: t.z }, clerk: { id: q.id, name, temperament: temper }, answer });
+    if (!r.ok) { P.notify(r.error); return r; }
+    // The word and the drawer are one event.
+    if (r.does === "fight") { this.say(name, SAY.fight, q.id); c.act = "PunchGuard"; }
+    else { this.say(name, r.does === "flee" ? SAY.flee : SAY.till, q.id); P.sounds.hear("till", t); c.act = "HandOver"; c.drawer = true; await this.wait(this.R.crime.robbery.hand_over_s); if (r.cash) P.sounds.hear("coins", t); P.notify(r.cash ? `You take ${this.R.fmt(r.cash)} from the till.` : "The drawer is empty."); }
+    c.act = "Call"; P.police.crime(r.offence, { x: t.x, z: t.z }, { alarm: true, victim: { id: q.id, name, phone: true } }); await P.fresh?.(); return r;
+  }
+  wait(s) { return this.play.random === Math.random ? new Promise((r) => setTimeout(r, s * 1000)) : Promise.resolve(); }
+
+  // ---- the one robbed ------------------------------------------------------------------------------
+  //: They miss it, and go to a shop that sells it to buy another: a stop put into the day they are having.
+  owed(person, thing) {
+    const P = this.play, tt = P.tt, R = this.R; if (!tt) return;
+    const sold = new Set(Object.entries(R.stores.kinds).filter(([, k]) => k.items.includes(thing.sku)).flatMap(([, k]) => k.at)); let best = null, bd = 1500;
+    const from = P.entries.get(person.id) || P.at; for (const pl of P.live.roster.places.values()) if ((pl.shops || []).some((s) => sold.has(`shop:${s}`))) { const d = Math.hypot(pl.x - from.x, pl.z - from.z); if (d < bd) { bd = d; best = pl; } }
+    if (!best) return;
+    const now = tt.gameMinute ?? 720, before = Math.min(45, 4 + Math.ceil(bd / 70)), w = P.world(), due = (w?.owes || []).find((o) => o.id === thing.id), gap = due ? (due.from - w.now) / 60_000 : 30, start = Math.ceil(now + Math.max(20, gap) + before);
+    if (start > 1300) return;
+    person.again = { day: tt.day, start, end: start + 14, before, place: best.id, label: `Buying another ${thing.name.toLowerCase()}` };
+    P.live.city.forget(person.id); this.pending.set(thing.id, { person, place: best, at: start + 8, day: tt.day });
+  }
+  owing() {
+    const P = this.play, tt = P.tt; if (!tt) return;
+    for (const [id, q] of this.pending) if (tt.day !== q.day || tt.gameMinute >= q.at) { this.pending.delete(id); delete q.person.again; if (tt.day === q.day) P.send("rebuy", { id, place: { id: q.place.id, x: q.place.x, z: q.place.z } }).catch(() => {}); }
+  }
+
+  // ---- the pistol ----------------------------------------------------------------------------------
+  async shoot({ pitch = 0, yaw = null }) {
+    const P = this.play, A = this.R.crime.arms.pistol, now = P.now(); if (this.hand() !== "pistol") return { ok: false, error: "no pistol in your hand" };
+    if (!this.free() || now - this.lastShot < A.shot_ms) return { ok: false, error: "not now" };
+    this.lastShot = now; const at = P.at, way = Number.isFinite(yaw) ? yaw : at.yaw, up = Math.max(-1.2, Math.min(1.2, Number(pitch) || 0)), d = { x: -Math.sin(way) * Math.cos(up), y: Math.sin(up), z: -Math.cos(way) * Math.cos(up) }, from = { x: at.x, y: at.y + 1.5, z: at.z };
+    let hit = null, m = A.range_m; const officers = P.police.people().map((o) => ({ ...o, officer: true }));
+    for (const q of [...P.people, ...officers]) { if (q.down) continue; const dx = q.x - from.x, dz = q.z - from.z, a = (dx * d.x + dz * d.z) / Math.max(0.2, Math.cos(up)), side = Math.abs(dx * d.z - dz * d.x) / Math.max(0.2, Math.cos(up)); if (a < 0.4 || a > m || side > 0.38) continue; const y = from.y + Math.tan(up) * a - at.y; if (y < 0.1 || y > 1.85 || P.sight(from.x, from.z, q.x, q.z)) continue; hit = q; m = a; }
+    if (hit && P.random() > hitChance(this.R, m)) hit = null;
+    // (A window in the way of it goes too.)
+    const end = { x: from.x + d.x * m, y: from.y + d.y * m, z: from.z + d.z * m }, g = this.crime.glass, pane = g.panes.hit(from, end); if (pane) await g.struck(pane.pane, { item: "brick", joules: 480, u: pane.u, v: pane.v });
+    const r = await P.send("shoot", { hit: hit ? { id: hit.id, name: hit.person?.name, role: hit.person?.role || null, x: hit.x, z: hit.z } : null, seen: P.witnesses(at.x, at.z) > 0 });
+    if (!r.ok) { P.notify(r.error); this.lastShot = now + 200; return r; }
+    this.shot("you", from, end, Boolean(hit)); this.scatter(at);
+    if (hit && !hit.officer) P.down(hit.id, hit.x, hit.z, Math.atan2(d.x, d.z), { carried: true });
+    if (hit?.officer && P.police.chase) P.police.chase.attacked = true;
+    P.police.crime(r.offence, { x: (hit || at).x, z: (hit || at).z }, { alarm: true, victim: hit && !hit.officer ? { id: hit.id, name: hit.person?.name } : null }); await P.fresh?.();
+    return { ok: true, hit: hit?.id || null, rounds: r.rounds };
+  }
+  shot(by, from, to, hit) { const P = this.play; this.n += 1; this.shots.push({ n: this.n, by, from, to, hit, t: P.now() }); if (this.shots.length > 8) this.shots.shift(); P.sounds.hear("shot", from); }
+  scatter(at) { const P = this.play; for (const q of P.people) if (!q.down && !q.extra && q.person && Math.hypot(q.x - at.x, q.z - at.z) < 60) this.react(q, "flee", 14); }
+  //: An officer's shot at you: down you go, and the wasted screen (injury.mjs W.die).
+  async officerFired(u) {
+    const P = this.play, o = u.officer || u; this.shot("officer", { x: o.x, y: P.at.y + 1.45, z: o.z }, { x: P.at.x, y: P.at.y + 1.2, z: P.at.z }, true); this.scatter(P.at);
+    const r = await P.send("shot_by_police", { officer: u.name || null }); if (!r.ok) P.notify(r.error); await P.fresh?.();
+  }
+
+  step() {
+    this.owing(); const P = this.play, now = P.now();
+    for (const [id, c] of this.clerks) if (c && Math.hypot(c.x - P.at.x, c.z - P.at.z) > 60 && now > (c.until || 0)) this.clerks.delete(id); else if (!c) this.clerks.delete(id);
+    // (A weapon in the hand is seen, whatever you do with it.)
+    if (this.armed() && this.hand() === "pistol" && !P.car.active && now - this.out > 1500) { this.out = now; this.noticed(null, 9); }
+    this.shots = this.shots.filter((s) => now - s.t < KEEP_MS);
+  }
+  people() { const out = []; for (const c of this.clerks.values()) if (c && !this.play.downs.has(c.person.id)) out.push({ id: c.person.id, person: c.person, x: c.x, z: c.z, yaw: c.yaw, moving: false, speed: 0, act: c.act || null, activity: "at the till", clerk: true, e: { p: c.person } }); return out; }
+  //: At a shop with a weapon out: whoever is on shift is at the till before you ask.
+  greet() { if (this.armed() && !this.play.car.active && !this.play.hold) { const t = this.till(); if (t) this.clerkOf(t); } }
+  snapshot() {
+    const P = this.play, S = P.police.chase, w = this.prompt(), p = P.self();
+    return { prompt: w ? { id: w.id, word: w.word } : null, armed: this.armed(), gun: this.hand() === "pistol" ? { rounds: p?.rounds ?? this.R.crime.arms.pistol.rounds } : null, shots: this.shots.map(({ t, ...q }) => q),
+      chase: S?.on ? { left_s: Math.max(0, Math.round(S.most_s - S.t)), most_s: S.most_s, cars: S.cars, seen: S.found && S.unseen_s < 3, helicopter: S.helicopter } : null };
+  }
+}

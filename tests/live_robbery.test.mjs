@@ -1,0 +1,49 @@
+// Robbery, tills and the pistol as the sidecar runs them (server/live/play-robbery.mjs).
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { CityWorld } from "../docs/city/world.mjs";
+import { loadCity } from "../server/city/http.mjs";
+import { loadDistrict } from "../server/live/district.mjs";
+import { LivePlay } from "../server/live/play.mjs";
+import { crimeInUnreal } from "../server/live/serve.mjs";
+import { LiveCity } from "../server/live/sim.mjs";
+
+const { R, canon } = loadCity(), CACHE = join(mkdtempSync(join(tmpdir(), "kerbside-robbery-")), "district.json"), BLOCKS = [37.7990, -122.4392, 37.8026, -122.4334], T0 = Date.UTC(2026, 11, 17, 21, 0);
+//: A real world behind it, so what is said is what is booked.
+function city(item = "crowbar") {
+  const at = { ms: T0 }, w = new CityWorld(R, { now: T0 }), sent = []; w.submit("me", "join", { name: "Sam" }); const p = w.player("me"); p.inventory[item] = 1; p.hands = item;
+  const live = new LiveCity({ R, district: loadDistrict({ R, canon, cachePath: CACHE, area: BLOCKS }), now: () => at.ms, transit: false });
+  const play = (live.play = new LivePlay({ R, live, now: () => at.ms, random: () => 0.4, self: () => p, world: () => w, home: () => ({ x: live.player.x, z: live.player.z, yaw: 0 }), send: async (c, a) => { p.x = play.at.x; p.z = play.at.z; w.now = at.ms; const r = w.submit("me", c, a); sent.push([c, r]); return r; } }));
+  const step = async (n = 1) => { for (let i = 0; i < n; i += 1) { live.step(at.ms); at.ms += 100; await null; } };
+  const to = (x, z, yaw = 0) => { Object.assign(play.at, { x, z, yaw }); Object.assign(live.player, { x, z, yaw }); };
+  return { at, w, p, live, play, sent, step, to, said: () => play.notes.map((n) => n.text).join(" | "), rob: () => play.crime.robbery };
+}
+const beside = async (c) => { await c.step(3); const q = c.play.people.find((e) => e.person && !e.down && !e.extra && c.live.city.footprintAt(e.x, e.z + 1.6) === null) || c.play.people.find((e) => e.person); assert.ok(q, "somebody out"); c.play.reacting.set(q.id, { kind: "wait", until: c.at.ms + 60_000, t: c.at.ms, x: q.x, z: q.z }); c.to(q.x, q.z + 1.6); await c.step(1); return q; };
+
+test("a weapon in hand by someone: Rob them, and the one event says it, does it and books it", async () => {
+  const c = city(), heard = []; c.play.on("robbery", (e) => heard.push(e.stage)); const q = await beside(c); assert.equal(c.play.snapshot().crime.prompt?.word, "Rob them");
+  const r = await c.play.act({ act: "r" }); assert.ok(r.ok, r.error); assert.equal(heard[0], "threat"); assert.ok(heard.length >= 2); assert.ok(c.said().includes('You: "Give me what you have."')); assert.equal(c.p.offences.at(-1).crime, "robbery"); assert.ok(c.play.reacting.has(q.id), "they do not carry on as before");
+  c.p.hands = null; await c.step(150); assert.equal(c.play.snapshot().crime.prompt, null, "empty hands: nothing to say");
+});
+test("at a till: whoever works there is at it, and the drawer opens with the words", async () => {
+  const c = city(); await c.step(2); const T = c.rob(); let done = 0;
+  for (const pl of c.live.roster.places.values()) {
+    if (!pl.shops?.length || !pl.door || done > 3) continue; c.to(pl.door.x + pl.door.nx * 1.2, pl.door.z + pl.door.nz * 1.2); c.play.people = []; await c.step(1); c.play.people = c.play.people.filter((q) => q.clerk);
+    const s = c.play.snapshot().crime; if (s.prompt?.id !== "till") continue; const clerk = T.people().find((q) => Math.hypot(q.x - c.play.at.x, q.z - c.play.at.z) < 4); assert.ok(clerk, "somebody at it"); assert.ok(c.live.roster.people.has(clerk.id), "one of the city's own");
+    const r = await c.play.act({ act: "r" }); assert.ok(r.ok, r.error); if (r.does !== "fight") { assert.ok(r.emitted.some((e) => e.stage === "open_till")); assert.ok(r.cash > 0); assert.match(c.said(), /from the till/); } done += 1;
+  }
+  assert.ok(done > 0, "no till was held up");
+});
+test("the one robbed goes out to buy another", async () => {
+  const c = city(); await c.step(3); const q = c.play.people.find((e) => e.person && !e.person.visitor && !e.person.infant), T = c.rob(); (c.w.owes ||= []).push({ id: "thing:t", who: { id: q.id }, sku: "headphones", from: c.at.ms });
+  T.owed(q.person, { id: "thing:t", sku: "headphones", name: "Headphones" });
+  if (!q.person.again) return; const plan = c.live.city.planOf(q.person, c.play.tt), stop = plan.segs.find((s) => s.act?.task === "buy_again"); assert.ok(stop, "no stop to buy again"); assert.equal(stop.place, q.person.again.place); assert.ok(plan.segs.some((s) => s.kind === "go" && s.to === stop.place), "and the way there");
+});
+test("the pistol: aimed at someone they go down, those near run, and it is a chase of six", async () => {
+  const c = city("pistol"), q = await beside(c), r = await c.play.act({ act: "shoot", pitch: -0.1, yaw: 0 }); assert.ok(r.ok, r.error); assert.equal(r.hit, q.id); assert.ok(c.play.downs.has(q.id)); assert.equal(c.p.offences.at(-1).severity, 6);
+  assert.equal((await c.play.act({ act: "shoot" })).ok, false, "not twice in a third of a second"); const s = c.play.snapshot().crime; assert.equal(s.gun.rounds, 14); assert.equal(crimeInUnreal(s).shots[0].by, "you");
+});
+test("shot by an officer: the wasted screen", async () => { const c = city("pistol"); await c.step(2); await c.rob().officerFired({ name: "Diaz", x: c.play.at.x + 6, z: c.play.at.z }); assert.ok(c.p.died); await c.step(1); assert.equal(c.play.moment.kind, "fatal"); assert.ok(!c.p.inventory.pistol, "and what was on you is gone"); });

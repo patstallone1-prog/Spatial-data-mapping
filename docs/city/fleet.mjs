@@ -11,6 +11,7 @@
 // the trips of the day say how it got there (``history``). Pure, as people.mjs is
 // (tests/city.test.mjs).
 
+import { againIn } from "./robbery.mjs";
 import { placeOpenAt } from "./opening-hours.mjs";
 import { arrivalsAt } from "./transit.mjs";
 import { STEADY_STYLE, personalityOf, socialOuting, timeToMeet } from "./temperament.mjs";
@@ -1555,7 +1556,8 @@ export class City {
     // The day is planned in game minutes (a shift 9 to 5 by the game's clock) and travelled in
     // real ones (clock.mjs fleetTime): each stop's start and end carried into the fleet's minutes,
     // the journeys between them as long as they really take.
-    const sched = this.withMeetings(p, t, this.baseDay(p, t))
+    // (Someone robbed goes out to buy again what was taken: robbery.mjs againIn.)
+    const sched = againIn(this.withMeetings(p, t, this.baseDay(p, t)), p.again?.day === t.day ? p.again : null, p.home)
       .map((a) => (t.toFleet ? { ...a, start: t.toFleet(a.start), end: t.toFleet(a.end), gameStart: a.start, gameEnd: a.end } : a));
     // What they go by, further than a walk: their car, or their bicycle.
     const v = p.car ? this.roster.vehicles.get(p.car) : p.bike ? this.roster.vehicles.get(p.bike) : null;

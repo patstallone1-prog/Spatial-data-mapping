@@ -5,7 +5,7 @@
 //   answerOf(R, temperament, {gun, seed})   {does: "comply"|"freeze"|"flee"|"fight", stage}
 //   purseOf(R, id, day), tillOf(R, id, day)  what is there to be had, whole currency units
 //   fencePay(R, seed, kind)                  the share of new a fence pays
-//   askingFor(R, what)                       the stages in order, with how long each takes
+//   againIn(plan, again, home)               the day of someone robbed, with their trip to buy again in it
 //
 // Commands: ``rob`` {who, answer?}; ``hold_up`` {place, clerk}; ``fence_sell`` {fence, thing?|car?};
 // ``rebuy`` {id} (the victim has got to the shop). State: p.hotcars, W.robbed, W.owes (what
@@ -33,6 +33,21 @@ export function fenceAt(R, at, reach = null) {
   const m = (f) => Math.hypot((at.lon - f.lon) * 111_320 * Math.cos(f.lat * Math.PI / 180), (at.lat - f.lat) * 110_574), F = R.crime.fences;
   // (A shed is big: from anywhere along it.)
   return F.places.map((f) => ({ ...f, m: m(f) })).filter((f) => f.m <= (reach ?? F.reach_m) + (f.large ? 45 : 0)).sort((a, b) => a.m - b.m)[0] || null;
+}
+
+//: ``again`` ({start, end, before, place, label}, game minutes) put into a day already planned: what
+//: is under it is cut short or begun later, and the way there and back is left free.
+export function againIn(plan, again, home) {
+  if (!again) return plan;
+  const { start, end, before = 0, place, label } = again, from = start - before, to = end + before, out = [];
+  for (const a of plan) {
+    if (a.end <= from || a.start >= to) { out.push(a); continue; }
+    if (a.start < from) out.push({ ...a, end: from });
+    if (a.end > to) out.push({ ...a, start: to });
+  }
+  out.push({ kind: "errand", start, end, place, label, task: "buy_again" });
+  if (!out.some((a) => a.start >= to)) out.push({ kind: "home", start: to, end: 1441, place: home, label: "At home" });
+  return out.sort((x, y) => x.start - y.start);
 }
 
 export function installRobbery(CityWorld, CityError) {

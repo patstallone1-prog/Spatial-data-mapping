@@ -28,6 +28,7 @@ import { courtChairs } from "../../docs/city/courthouse.mjs";
 import { crashScenes } from "../../docs/city/crash-scene.mjs";
 import { witnessOf, seesIt } from "../../docs/city/enforcement.mjs";
 import { DRIVE_LANE, SPEED_MS, alongRoute, hash32 } from "../../docs/city/people.mjs";
+import { createChase } from "../../docs/city/chase.mjs";
 import { createPolice } from "../../docs/city/police.mjs";
 import { choose, gainOf, levelAt, notchesOf } from "../../docs/city/sound-levels.mjs";
 import { COMMAND_SOUND, Soundscape } from "../../docs/city/soundscape.mjs";
@@ -54,7 +55,7 @@ const DOWN_MS = 14_000, GONE_MS = 30 * 60_000;
 const CITY_CRASH = { every_ms: 60_000, speed_ms: 9 };
 
 //: The clip a body plays for what the page has them doing (build_crowd_outfits.mjs ACTS), or null.
-const GESTURE = { sit: "Sit", phone: "Call", point: "Point", halt: "Halt", radio: "Radio", cuffing: "Cuffing", hands_up: "HandsUp", cuffed: "Cuffed", hands_wall: "WallSpread", talk: "Talk", wave: "Talk", fold: "FoldArms", lean: "LeanWall" };
+const GESTURE = { sit: "Sit", phone: "Call", point: "Point", halt: "Halt", radio: "Radio", cuffing: "Cuffing", hands_up: "HandsUp", cuffed: "Cuffed", hands_wall: "WallSpread", talk: "Talk", wave: "Talk", fold: "FoldArms", lean: "LeanWall", aim: "Aim", pinned: "LieHurt" };
 const WORK = { carry: "StretcherCarry", lift: "StretcherLift", treat: "Kneel", door: "Interact", escort: "Push" };
 export function actOf(q, moving = false) {
   if (q.act) return q.act;
@@ -156,8 +157,22 @@ export class LivePlay {
       placeAvatar: (x, y, z, yaw) => this.put(x, y, z, yaw), avatarVisible: (on) => { this.hidden = !on; }, faceYaw: (yaw) => { this.at.yaw = yaw; if (this.place) this.place.yaw = yaw; },
       // (Unreal plays the pose by its name; every one of them is among the people's clips.)
       hasMove: () => false, playMove: () => null, stopMove: () => {},
+      // (Several cars, the parts they take and how it ends: chase.mjs; whether you are armed: play-robbery.mjs.)
+      chase: createChase(R), armed: () => this.crime.robbery.armed(), pace: () => Math.abs(live.player.speed || 0), fired: (u) => this.crime.robbery.officerFired(u), inTheWay: (u) => this.inTheWay(u),
       sightBlocked: (...a) => this.sight(...a), incident: () => {}, wallNear: (...a) => this.wallNear(...a), kerbNear: (...a) => this.kerbNear(...a), groundAt: () => 0,
       homeAt: () => { const h = P.home(); return h ? { ...h, label: "home" } : { x: P.at.x, z: P.at.z, yaw: 0, label: "where you were" }; } });
+  }
+  //: What a police car has in front of it: {side (m to go round by), pace (m/s, where it cannot)}, or null.
+  inTheWay(u) {
+    const fx = -Math.sin(u.yaw || 0), fz = -Math.cos(u.yaw || 0), look = 8 + (u.v || 0) * 1.5; let best = null, bd = look;
+    const see = (q, half, pace) => { const dx = q.x - u.x, dz = q.z - u.z, a = dx * fx + dz * fz, b = dx * -fz + dz * fx; if (a > 1 && a < bd && Math.abs(b) < half + 1.1) { bd = a; best = { b, half, pace, a }; } };
+    for (const q of this.people) if (!q.down) see(q, 0.4, 0);
+    for (const v of this.live.vehicles) if (v.id !== u.id && !v.hidden && !(v.parked && Math.abs(v.x - u.x) + Math.abs(v.z - u.z) > 40)) see(v, 1, v.parked ? 0 : Math.max(0, v.speed || 0));
+    for (const o of this.police.vehicles()) if (o.id !== u.id) see(o, 1, o.speed || 0);
+    if (!best) return null;
+    // Round it on the side with more room: out by its half, ours and a little; stopped for only when right on it.
+    const by = best.half + 1.35, side = (best.b >= 0 ? -1 : 1) * Math.max(0, by - Math.abs(best.b));
+    return { side, pace: best.a < 5 ? Math.max(best.pace, Math.abs((u.aside || 0) - side) < 0.5 ? 4 : 0) : undefined };
   }
   async arrested(booked, finish) {
     this.card("arrested", "ARRESTED", [], [], 2600);
@@ -349,7 +364,7 @@ export class LivePlay {
     this.entries.clear();
     const list = [], T = performance.now();
     for (const { e, pos } of people) {
-      if (this.downs.has(e.p.id)) continue;
+      if (this.downs.has(e.p.id) || this.crime.robbery.clerks.get(String(e.p.work?.id ?? e.p.work ?? ""))?.person === e.p) continue;
       const gone = this.gone.get(e.p.id);
       if (gone !== undefined) { if (T - gone < GONE_MS) continue; this.gone.delete(e.p.id); }
       list.push({ ...pos, id: e.p.id, person: e.p, e });
@@ -378,7 +393,7 @@ export class LivePlay {
     if (this.talking && this.now() > this.talking.until) this.talking = null;
     this.bar.frame(T / 1000, dt);
     if (this.courtroom.active) { this.people = this.courtroom.people(); }
-    const extra = [...this.police.people(), ...this.scenes.people()].map((q) => ({ ...q, extra: true }));
+    const extra = [...this.crime.robbery.people(), ...this.police.people(), ...this.scenes.people()].map((q) => ({ ...q, extra: true }));
     this.shownPeople = this.courtroom.active ? this.people.map((q) => ({ ...q, extra: true, y: q.at_y })) : [...list, ...extra];
     const units = [...this.police.vehicles(), ...this.scenes.vehicles().map((v) => ({ ...v, siren: v.model === "ambulance" && v.phase === "coming" }))];
     this.shownVehicles = [...vehicles.filter((v) => !v.hidden && !this.police.hidden(v.id) && !(this.taken?.has(v.id))), ...units];
@@ -393,8 +408,9 @@ export class LivePlay {
       if (this.now() > r.until) { this.reacting.delete(q.id); return; }
       const age = this.now() - (r.t || 0);
       if (r.act && age < 700) { Object.assign(q, { x: r.x, z: r.z, yaw: r.yaw, moving: false, act: r.act }); return; }
+      if (r.kind === "give") { Object.assign(q, { x: r.x, z: r.z, yaw: Math.atan2(q.x - at.x, q.z - at.z), moving: false, speed: 0, act: r.stance }); return; }
       if (r.kind === "flee") { const dx = (r.x ?? q.x) - at.x, dz = (r.z ?? q.z) - at.z, L = Math.hypot(dx, dz) || 1, k = 4.2 * dt; r.x = (r.x ?? q.x) + dx / L * k; r.z = (r.z ?? q.z) + dz / L * k; Object.assign(q, { x: r.x, z: r.z, yaw: Math.atan2(-dx, -dz), moving: true, speed: 4.2, activity: "running from you" }); }
-      else { r.x ??= q.x; r.z ??= q.z; Object.assign(q, { x: r.x, z: r.z, yaw: Math.atan2(q.x - at.x, q.z - at.z), moving: false, speed: 0, act: r.kind === "call" ? "Call" : r.kind === "fight" ? "PunchGuard" : null }); }
+      else { r.x ??= q.x; r.z ??= q.z; Object.assign(q, { x: r.x, z: r.z, yaw: Math.atan2(q.x - at.x, q.z - at.z), moving: false, speed: 0, act: r.kind === "call" ? "Call" : r.kind === "fight" ? "PunchGuard" : r.kind === "freeze" ? r.stance || null : null }); }
       return;
     }
     if (this.talking?.id === q.id) {

@@ -3,11 +3,11 @@
 // the buyer, the day. Anything else is known only by the card it was paid with; cash leaves no name.
 //
 //   isWeapon(R, item), hitChance(R, gap_m), traceOf(register, serial)
-// Commands: ``buy_pistol`` {}; ``reload`` {}; ``shoot`` {hit: {id, name, role, x, z}|null, seen}; ``trace_weapon`` {serial}.
+// Commands: ``buy_pistol`` {}; ``reload`` {}; ``shot_by_police`` {}; ``shoot`` {hit: {id, name, role, x, z}|null, seen}; ``trace_weapon`` {serial}.
 // Pure but for the commands (tests/city_robbery.test.mjs).
 import { rng } from "./people.mjs";
 
-export const ARMS_COMMANDS = ["buy_pistol", "shoot", "reload", "trace_weapon"];
+export const ARMS_COMMANDS = ["buy_pistol", "shoot", "reload", "trace_weapon", "shot_by_police"];
 export const isWeapon = (R, item) => Boolean(item) && R.crime.arms.weapons.includes(item);
 //: A shot aimed at someone: sure up close, falling off to nothing at its range.
 export function hitChance(R, gap_m) { const P = R.crime.arms.pistol; return gap_m <= P.sure_m ? 0.95 : Math.max(0, 0.95 * (1 - (gap_m - P.sure_m) / (P.range_m - P.sure_m))); }
@@ -44,6 +44,8 @@ export function installArms(CityWorld, CityError) {
     this.log("shoot", { player: pid, hit: hit?.id || null });
     return { rounds: p.rounds, hurt: loss, down: Boolean(hit), offence: { id: o.id, crime: o.crime, severity: o.severity }, serial: seen ? p.pistol : null };
   };
+  //: Armed, told to drop it, and did not: shot by an officer. The hospital's account is the usual one (W.die).
+  W.cmd_shot_by_police = function (pid) { const p = this.player(pid); p.vitals.health = 0; return { died: this.die(p, "shot by the police") }; };
   W.cmd_trace_weapon = function (pid, { serial }) { this.player(pid); const r = traceOf(this.arms, serial); return { owner: r ? { player: r.buyer, name: r.name, shop: r.shop, day: r.day } : null }; };
   W.cmd_reload = function (pid) { const p = this.player(pid); if (!p.inventory.pistol) fail("no pistol to load"); p.rounds = this.R.crime.arms.pistol.rounds; return { rounds: p.rounds }; };
   //: Another weapon, paid by card: the card's name is on it. Cash leaves none.

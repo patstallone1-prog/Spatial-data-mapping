@@ -11,20 +11,21 @@
 // {act: "bar_off"}.
 import { barOf, carValue, judge, lockOf } from "../../docs/city/break-in.mjs";
 import { LiveGlass } from "./play-glass.mjs";
+import { LiveRobbery } from "./play-robbery.mjs";
 
 //: How long a try's marks stay up to be read (ms); a bar nobody answers is put away this long after
 //: its line has crossed; a sound of trying the lock this much quieter than what it is made of (dB).
 const READ_MS = 1700, SILENT_MS = 6000, QUIET_DB = -14;
 
 export class LiveCrime {
-  constructor(play) { Object.assign(this, { play, R: play.R, bar: null, open: null, unlocked: new Set(), n: 0 }); this.glass = new LiveGlass(this); }
+  constructor(play) { Object.assign(this, { play, R: play.R, bar: null, open: null, unlocked: new Set(), n: 0 }); this.glass = new LiveGlass(this); this.robbery = new LiveRobbery(this); }
 
-  act(body) {
+  async act(body) {
     switch (body.act) {
       case "break_in": return this.start(body);
       case "bar": return this.tried(Number(body.n), body.holds);
       case "bar_off": this.bar = null; return { ok: true };
-      default: return this.glass.act(body);
+      default: return (await this.robbery.act(body)) || this.glass.act(body);
     }
   }
   //: Yours, or let into already: no bar.
@@ -43,7 +44,7 @@ export class LiveCrime {
       const owner = v.vehicle?.owner || null, model = this.R.vehicles.models[v.model]?.name || "car";
       if (this.free(v.id, owner)) return this.let(what);
       Object.assign(what, { x: v.x, z: v.z, plate: v.plate || null, model: v.model, owner, ownerName: owner ? P.live.roster.people.get(owner)?.name || null : null, name: `a ${model.toLowerCase()}` });
-      value = carValue(this.R, v.model, v.plate || v.id);
+      what.value = value = carValue(this.R, v.model, v.plate || v.id);
     }
     if (this.free(what.id)) return this.let(what);
     if (Number.isFinite(what.x) && Math.hypot(P.at.x - what.x, P.at.z - what.z) > B.reach_m + 3) return { ok: false, error: "too far" };
@@ -77,13 +78,14 @@ export class LiveCrime {
   //: Told to the world and the law: in, or its alarm going.
   async settle(got) {
     const P = this.play, w = this.bar.what;
-    const r = await P.send("break_in", { got, what: { kind: w.kind, id: w.id, plate: w.plate || null, owner: w.owner || null, ownerName: w.ownerName || null, name: w.name, x: w.x, z: w.z } });
+    const r = await P.send("break_in", { got, what: { kind: w.kind, id: w.id, plate: w.plate || null, owner: w.owner || null, ownerName: w.ownerName || null, name: w.name, value: w.value || null, x: w.x, z: w.z } });
     if (!r.ok) { P.notify(r.error); return r; }
     if (got === "in") { this.unlocked.add(w.id); this.let(w); }
     if (r.offence) P.police.crime(r.offence, { x: w.x, z: w.z }, { plate: w.plate || null, alarm: r.offence.alarm, victim: w.owner ? { id: w.owner, name: w.ownerName } : null, unseenVictim: got === "alarm" && Boolean(w.owner) });
     return r;
   }
   step() {
+    this.robbery.greet(); this.robbery.step();
     const b = this.bar, now = this.play.now();
     if (!b) return;
     if (this.play.hold || this.play.moment) { this.bar = null; return; }
@@ -98,7 +100,7 @@ export class LiveCrime {
 
   snapshot() {
     const b = this.bar;
-    return { bar: b ? { n: b.n, name: b.what.name, stripes: b.stripes, cross_s: b.cross_s, lead_s: b.lead_s, left: b.tries, state: b.state, marks: b.marks } : null, open: this.open, home: String(this.play.home()?.building ?? ""), ...this.glass.snapshot() };
+    return { bar: b ? { n: b.n, name: b.what.name, stripes: b.stripes, cross_s: b.cross_s, lead_s: b.lead_s, left: b.tries, state: b.state, marks: b.marks } : null, open: this.open, home: String(this.play.home()?.building ?? ""), ...this.glass.snapshot(), ...this.robbery.snapshot() };
   }
 }
 const P_SEED = (play) => Math.floor(play.now() / 1000);
