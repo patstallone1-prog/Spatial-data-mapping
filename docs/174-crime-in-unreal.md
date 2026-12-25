@@ -103,16 +103,23 @@ in; the people's moves come from `KERBSIDE_CRIME_CLIPS`, a folder made by `crime
 
 ## Missing
 
-- The helicopter: no CC0 model was found (Poly Haven, the Spawn library, the project's own; in Objaverse those that
-  could be checked are CC BY). `chase.helicopter` is already said.
-  (12-24: the Spawn library's list of files does name some, not opened yet: `craft/heli.js`, and police cars in
-  `bake/dress/copsedan`, `copsuv`, `copvan`. `tools/spawn-kit` is the way in.)
-- A holster: none found either. Officers' pistols are seen only while they aim.
+- The helicopter: no CC0 model was found (Poly Haven, the project's own files, this checkout; in Objaverse those that could be
+  checked are CC BY). The Spawn library's list of 145,916 files names two, `craft/heli.js` and `craft/air/heli.js`; not opened.
+  `chase.helicopter` is already said.
+- A holster: none by that name in the same places or in the Spawn list. Officers' pistols are seen only while they aim.
+- A roof light bar: none by that name. The Spawn list has whole police cars (`bake/dress/copsedan`, `copsuv`, `copvan`, `police`,
+  `farcars/cop*.js`) and `carsirens.js`; not opened, so whether a bar is among them is not known. `tools/spawn-kit` is the way in.
 - Shops stay open round the clock (the owner, 6 December: `HOURS.roundTheClock`). With that off, a shut shop's door says when it opens, and its bar or its glass is the way in;
   nobody is at the till. A home's alarm is the same horn a car has.
 - Cash is shown beside the bank balance, top right.
 
+## Two cars in one space
+
+Found with the pictures of 25 December; there were three causes, all in `docs/city/fleet.mjs`. A kerb space gone back to was not asked for its hours
+(`spotOf`). A round at work ended each leg at a street corner, whoever stood there (`roamStop` gives it a space). And far cars, which
+run by the timetable through each other, were both put into the driven traffic when you came to where they were (`noRoom`).
+
 ## Pictures
 
 `Kerbside.Press <key> [s]` holds a key, `Kerbside.BesideSomeone [cm]` stands you by the nearest person, and `Kerbside.Watch 1` keeps the view on
-the nearest officer or patrol car. They are for the picture tour, and are not in a shipped build.
+the nearest officer or patrol car. `Kerbside.Run <file>` sprints to the point the file names, for a script to lead. They are for the picture tour, and are not in a shipped build.
