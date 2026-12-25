@@ -56,10 +56,12 @@ shot, the fatal card. Unseen for 40 s, not found in 75 s, or out of time: "You g
 
 **The till** is held up inside a shop's door or at it. Whoever works there in the city's books stands at it.
 
-**Keys.** `Q` tapped: the next weapon you carry into your hand, then none. `Q` held and let go: thrown at what you look at. `R`: rob
+**Keys.** `Q` tapped: the next weapon you carry into your hand, then none. (What you carry in your hands, a brick or a bag, is put down first; a pistol
+goes in a pocket.) `Q` held and let go: thrown at what you look at. `R`: rob
 them, hold up the till, hands up, sell, buy the pistol, or put a stolen thing away at your own door. Right button: aim; left: fire.
 
-**Who tells the police.** Someone who saw it, or whoever it was done to, rings from where they have got to: ten seconds on the phone.
+**Who tells the police.** Someone who saw it, or whoever it was done to, rings from where they have got to: ten seconds on the phone. Whoever was at a till rings once you
+are 14 m away; a witness at your elbow walks off a few steps first.
 Or an officer who has a clear line to you and is not facing away, two and a half seconds later. Then the cars look for you, and
 only one that has you in sight says so. A crime ends a conversation, and none starts while you hold a weapon or are looked for.
 
@@ -80,3 +82,8 @@ in; the people's moves come from `KERBSIDE_CRIME_CLIPS`, a folder made by `crime
   could be checked are CC BY). `chase.helicopter` is already said.
 - A holster: none found either. Officers' pistols are seen only while they aim.
 - Shops are not locked after hours, and a home's alarm is the same horn a car has.
+
+## Pictures
+
+`Kerbside.Press <key> [s]` holds a key, `Kerbside.Beside [cm]` stands you by the nearest person, and `Kerbside.Watch 1` keeps the view on
+the nearest officer or patrol car. They are for the picture tour, and are not in a shipped build.
