@@ -439,12 +439,13 @@ void UKerbsideShopFloor::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
             Y += S.Y + 8.f;
         }
     }
-    if (Hud->IsMouseFree() && Drawn && CardSku.IsEmpty())
+    if (Hud->IsMouseFree() && CardSku.IsEmpty())
     {
-        // (What of yours can go back on: a row of buttons over the line, the pointer out.)
+        // (What of yours can go back on: a row of buttons over the line, the pointer out. In the street, only what you came in.)
         float X = 24.f, Y = H - 126.f;
         for (int32 I = 0; I < FMath::Min(4, Closet.Num()); ++I)
         {
+            if (!Drawn && Closet[I].Key != TEXT("own")) continue;
             const FString Word = TEXT("Put on: ") + Closet[I].Value;
             const FBox2D At(FVector2D(X, Y), FVector2D(X + Wide(Word, 1.f).X + 28.f, Y + 36.f));
             Hud->AddButton(At, TEXT("wear"), Closet[I].Key);
