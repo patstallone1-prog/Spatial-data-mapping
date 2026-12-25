@@ -477,7 +477,10 @@ export class LiveCity {
     for (const b of this.buses) others.push({ id: b.id, x: b.x, z: b.z, length: VEHICLE_DIMS.bus[2] });
     // Its whole body along the way it will really go, in the next seconds: in to a stop, out from one and round a corner a
     // bus is not in the lane ahead of its nose, and it went through whoever stood there (docs/172).
-    const body = [...this.vehicles, ...(this.play?.units || []), ...this.buses.map((b) => ({ ...b, model: "bus", speed: b.dwelling ? 0 : b.speed || 0 }))].filter((v) => v.model !== "bike" && !v.hidden && !this.play?.elsewhere(v.id)).map((v) => { const o = outline(v, VEHICLE_DIMS), sp = v.speed || 0; o.id = v.id; o.v = sp; o.vx = o.fx * sp; o.vz = o.fz * sp; o.parked = v.parked; return o; });
+    const was = this.wasAt || new Map(), now = new Map(), body = [...this.vehicles, ...(this.play?.units || []), ...this.buses.map((b) => ({ ...b, model: "bus", speed: b.dwelling ? 0 : b.speed || 0 }))].filter((v) => v.model !== "bike" && !v.hidden && !this.play?.elsewhere(v.id)).map((v) => { const o = outline(v, VEHICLE_DIMS), sp = v.speed || 0; o.id = v.id; o.v = sp; o.parked = v.parked;
+      // (The way it is really going, not the way it points: one coming over from the lane beside, where two are made one, went into the bus's side.)
+      const q = was.get(v.id), mx = q ? (v.x - q.x) / dt : NaN, mz = (v.z - q?.z) / dt, real = dt > 0.02 && Math.hypot(mx - o.fx * sp, mz - o.fz * sp) < 3; o.vx = real ? mx : o.fx * sp; o.vz = real ? mz : o.fz * sp; now.set(v.id, { x: v.x, z: v.z }); return o; });
+    this.wasAt = now;
     if (this.player.said && this.player.driving) { const o = outline({ ...this.player, model: "sedan" }, VEHICLE_DIMS); Object.assign(o, { id: "!you", v: 0, vx: 0, vz: 0 }); body.push(o); }
     const near = { x: this.player.x, z: this.player.z, r: LIMITS.reach_m + 60 }, then = []; for (let k = 1; k <= BUS_AHEAD.steps; k += 1) then.push(new Map(busesAt(this.lines, this.lastMs + k * BUS_AHEAD.every_ms, this.busLag, near).map((q) => [q.id, q])));
     const sweep = (b) => {

@@ -1124,7 +1124,7 @@ function oneWayClear(half, cls, park, i, route, lane) {
   if (!(route.owLanes ? route.owLanes[i] : route.oneways?.[i]) || (route.twins?.[i] ?? null) !== null || (route.lanes?.[i] ?? 1) > 1) return lane;
   return Math.min(lane, Math.max(0, half - LANE_PARKED_M));
 }
-export const LANE_W = 3.2, TURN_LOOK_M = 90, TURN_MIN_DEG = 35;
+export const TURN_LOOK_M = 90, TURN_MIN_DEG = 35;
 //: A one-way run shorter than this beside a two-way street keeps that street's lanes (lanePlan).
 export const ONEWAY_STUB_M = 45;
 //: A stretch of a route shorter than this takes its width, class and lanes from the street before it.

@@ -16,7 +16,6 @@
 export const CLOTHES_COMMANDS = ["try_on", "wear_own", "take_off"];
 
 export const PLACES = Object.freeze(["top", "bottom", "dress", "coat", "feet", "head", "eyes"]);
-export const PLACE_NAMES = Object.freeze({ top: "top", bottom: "bottoms", dress: "dress", coat: "coat", feet: "shoes", head: "hat", eyes: "glasses" });
 //: The place each worn thing of the rules takes, by its item id.
 export const GARMENTS = Object.freeze({
   t_shirt: "top", polo_shirt: "top", sweater: "top", camisole: "top", tank_top: "top",

@@ -1274,13 +1274,23 @@ export class City {
         x = k.x - k.nx * (width / 2 + P.kerb_gap_m); z = k.z - k.nz * (width / 2 + P.kerb_gap_m);
         if (this.kerbside.kerbParking?.(k.x, k.z, ax, az, halfLen, kind)) continue;
       } else if (this.kerbside && P.need_kerb && this.kerbside.covers?.(px, pz) !== false) continue;   // (past the ground that was drawn, no kerb is known: by the street's width)
-      if (this.atGarage(x, z, ax, az, halfLen, rx, rz)) continue;
+      if (this.atGarage(x, z, ax, az, halfLen, rx, rz) || this.atStop(x, z, ax, az, halfLen)) continue;
       if (this.clashes(x, z, ax, az, halfLen, hold, vehicle.id)) continue;
       if (legal++ < pickOf) continue;
       if (resident || win) this.take(x, z, ax, az, halfLen, hold, vehicle.id);
       return { held: resident || Boolean(win), halfLen, garage: false, node: c.a, edge: c.e, along: c.along, cx: c.cx, cz: c.cz, x, z, yaw: Math.atan2(-ax, -az), place: placeId, street: c.e.name || null, kerb: Boolean(k) };
     }
     return null;
+  }
+  //: Whether a car stood here would be where a bus stands at its stop, or in its way in to it (behind) and out of it: a bus
+  //: came in through whoever was parked in its stop, and stood in them (docs/172).
+  atStop(x, z, ax, az, halfLen) {
+    if (this._stopsOf !== this.lines) { this._stopsOf = this.lines; this._stops = []; for (const l of this.lines || []) for (const g of l.timeline || []) if (g.kind === "dwell" && g.at && !this._stops.some((q) => Math.hypot(q.x - g.at.x, q.z - g.at.z) < 0.5)) this._stops.push(g.at); }
+    return this._stops.some((s) => {
+      const dx = x - s.x, dz = z - s.z; if (Math.abs(dx) > 24 || Math.abs(dz) > 24) return false;
+      const fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), along = dx * fx + dz * fz, across = Math.abs(dx * -fz + dz * fx);
+      return across < 2.6 && along < 6 + 5 + halfLen && along > -(6 + 9 + halfLen);
+    });
   }
   //: Whether a car stood here would be across a garage that a home's car is driven in and out of (straight from the
   //: street to the house's front: driveOut). Only the city's own cuts were kept clear, and a home's car went through
