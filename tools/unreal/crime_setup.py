@@ -217,8 +217,15 @@ def import_clips() -> dict:
     return {"enabled": True, "people": done, "had": had}
 
 
+def import_sounds() -> dict:
+    """The gunshot, beside the city's other sounds (play_setup.py)."""
+    import play_setup
+
+    return play_setup.import_sounds() if play_setup.MASTERS.is_dir() else {"enabled": False}
+
+
 def install() -> dict:
-    done = {"pieces": import_models(), "glass": pierce_glass(), "clips": import_clips()}
+    done = {"pieces": import_models(), "glass": pierce_glass(), "clips": import_clips(), "sounds": import_sounds()}
     unreal.log_warning(f"KERBSIDE CRIME {json.dumps(done)}")
     return done
 

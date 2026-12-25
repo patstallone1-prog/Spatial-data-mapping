@@ -107,6 +107,8 @@ export class LiveSidecar {
     const { R, canon } = loadCity();
     const ground = readGround(DEFAULT_GROUND, frameOf(canon.projection));
     const district = loadDistrict({ R, canon, cachePath: this.cachePath, area: this.area, ground, log: this.log });
+    // (The places that buy stolen goods, and the gun counter, have nobody living or trading in them: rules.json crime.)
+    const empty = new Set([...R.crime.fences.places, R.crime.arms.counter].map((f) => f.building)); for (const p of district.places) if (empty.has(String(p.id))) Object.assign(p, { use: "storage", shops: [], keys: new Set() });
     this.log(ground ? `kerbside: ${ground.kerbs} kerb points and ${ground.stalls.length} stalls as drawn` : "kerbside: no drawn ground for the live city (server/live/ground.mjs); cars park by the streets' widths");
     this.district = { from: district.from, ms: district.ms, places: district.places.length, ways: district.ways.length, area: this.area || "city" };
     this.city = new LiveCity({ R, district, now: this.now, sliced: true, planMs: this.planMs, ground, log: this.log });
