@@ -26,7 +26,7 @@ export function createChase(R) {
       if (S.on) return this.crime(severity, about);
       Object.assign(S, { found_t: null, severity: 0, cars: 0, helicopter: false, most_s: 0, t: 0, unseen_s: 0, seen: null, found: false, arrived: false, attacked: false, aiming: false, trail: null, was: null, way: null, pace: 0, out_t: null });
       if (!raise(severity)) return false;
-      S.on = true; S.about = { x: about.x, z: about.z };
+      S.on = true; S.about = { x: about.x, z: about.z }; S.sent = this.due();
       return true;
     },
     //: Another crime on the way: a minute more, up to the most there is.
@@ -41,6 +41,7 @@ export function createChase(R) {
       if (!S.on) return null;
       S.t += dt; S.arrived ||= there;
       if (sees) { S.seen = { x: sees.x, z: sees.z }; S.found = true; S.found_t ??= S.t; S.unseen_s = 0; } else if (S.arrived || S.found) S.unseen_s += dt;
+      S.sent = this.due();   // (those on it now, for the line on screen)
       return S.t >= S.most_s || (S.t >= C.least_s && S.unseen_s >= (S.found ? C.unseen_s : C.search_s)) ? "away" : null;
     },
     //: How many cars are on it by now, of those it will come to: they are called in, not all sent at once.

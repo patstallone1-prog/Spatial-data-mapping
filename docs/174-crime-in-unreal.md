@@ -48,7 +48,21 @@ material (`inferred_storefront`) is not cut.
 **The chase.** `police.mjs` drives one car a crime on the page, as before. Given `api.chase` (the sidecar gives it), it sends
 as many as the crime's gravity asks for, each with a part. Gravity 1 and 2 bring none: mail only.
 
-**The four endings.** Stand still, or `R`: the cuffs. Keep moving with an officer's hand on you: held down three seconds, then the
+**How long it lasts** (25 December; every number and its reason is in `law.chase`). At least three minutes while they have not got you, at most three to eight
+by how grave it is. Two cars set off, another every 20 s, one every 12 s once you are seen; the line at the top counts those on it so far. An officer is quicker than your sprint
+for the four seconds after leaving the car and a little slower after, goes round buildings, tires after 40 s and goes back to the car.
+Lost, they look where you were last seen and then along the main roads near it. `node scripts/chase_runs.mjs [seeds] [severity] [kinds]` plays many
+of them on the Marina's streets; `tests/city_chase_runs.test.mjs` plays a few. Fifty each at gravity 5, minutes (shortest, middle, longest):
+
+| You | Minutes | Ending |
+|---|---|---|
+| run | 0.8, 3.7, 6.0 | got away 25, held down 25 |
+| drive | 2.2, 6.0, 6.0 | got away 40, pulled over 10 |
+| hide | 0.5, 3.0, 6.0 | got away 22, held down 28 |
+| shuffle about on the spot | 0.3, 0.5, 1.0 | held down 50 |
+| keep a weapon in your hand | 0.6, 1.7, 5.8 | shot 46, got away 4 |
+
+**The four endings.** Only hands up (`R`) gives yourself up, for the cuffs: standing still or swaying does not. An officer's hand on you: held down three seconds, then the
 arrested card. A weapon in your hand, with a crime of 5 or 6: an officer out of the car (never the car) calls to you, closes in
 to 9 m and has you under aim; 8 s after the call at the soonest "Drop it!", two seconds, one shot, the fatal card. Run, and it
 is put off; put it down, and it is over. After you shoot at an officer, "Drop it!" comes at once. A shot that hits nobody is a crime of 5,
@@ -94,9 +108,11 @@ in; the people's moves come from `KERBSIDE_CRIME_CLIPS`, a folder made by `crime
   (12-24: the Spawn library's list of files does name some, not opened yet: `craft/heli.js`, and police cars in
   `bake/dress/copsedan`, `copsuv`, `copvan`. `tools/spawn-kit` is the way in.)
 - A holster: none found either. Officers' pistols are seen only while they aim.
-- Shops are not locked after hours, and a home's alarm is the same horn a car has.
+- Shops stay open round the clock (the owner, 6 December: `HOURS.roundTheClock`). With that off, a shut shop's door says when it opens, and its bar or its glass is the way in;
+  nobody is at the till. A home's alarm is the same horn a car has.
+- Cash is shown beside the bank balance, top right.
 
 ## Pictures
 
-`Kerbside.Press <key> [s]` holds a key, `Kerbside.Beside [cm]` stands you by the nearest person, and `Kerbside.Watch 1` keeps the view on
+`Kerbside.Press <key> [s]` holds a key, `Kerbside.BesideSomeone [cm]` stands you by the nearest person, and `Kerbside.Watch 1` keeps the view on
 the nearest officer or patrol car. They are for the picture tour, and are not in a shipped build.
