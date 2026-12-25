@@ -880,6 +880,11 @@ function settleHeroGround(terrain, places, heroes) {
     const i = r * f.cols + c;
     if (terrain.data[i] !== f.nodata && cm < terrain.data[i]) { terrain.data[i] = cm; moved += 1; }
   }
+  // Then what the landmark leaves in the open: no old hill in spikes between its floors, no lumps round its foot (evenGround).
+  for (const hero of heroes) for (const [c, r, cm] of hero.even || []) {
+    const i = r * f.cols + c;
+    if (terrain.data[i] !== f.nodata) { terrain.data[i] = cm; moved += 1; }
+  }
   return moved;
 }
 settleHeroGround(TERRAIN, HERO_PLACES, HERO_BUILDINGS);

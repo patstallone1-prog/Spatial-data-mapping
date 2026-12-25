@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { rendererSource } from '../tools/renderer-source.mjs';
 const root=new URL('../',import.meta.url),read=p=>JSON.parse(fs.readFileSync(new URL(p,root),'utf8'));
 const source=rendererSource();
-const names=['random','xy','pageToTerrain','rawTerrainHeightAt','groundBaseFor','entryFloorY','insideFootprint','buildingAt','frontageNormalFor','frontageFitFor','homeStoreyCount','homeStoreyHeight','regularHomeWindows','windowTooNear','windowInItsStorey','designedHomeWindows','frontageWindowsOnEdge','editedEdge','homeWindowLayout','photographedEdge','balconyPart','balconyProposal','inferredBalconies','footprintWalls','bestFacadeWall','wallPoint','garagesOnWall','streetDistanceFacing','partyWall','frontDoorSpot','indexJunctionVertices','isUnmarkedService','isTunnelWay','distanceToSegmentSquared','garageSpansOnEdge','takeDownGarage','moveDoorOffGarages','doorOn','photoEntryDoor','settleDoors'];
+const names=['random','xy','pageToTerrain','rawTerrainHeightAt','groundBaseFor','entryFloorY','insideFootprint','buildingAt','frontageNormalFor','frontageFitFor','homeStoreyCount','homeStoreyHeight','regularHomeWindows','windowTooNear','windowInItsStorey','designedHomeWindows','completedFrontOpenings','frontFaces','windowsOnFaces','frontageWindowsOnEdge','editedEdge','homeWindowLayout','photographedEdge','balconyPart','balconyProposal','inferredBalconies','footprintWalls','bestFacadeWall','wallPoint','garagesOnWall','streetDistanceFacing','partyWall','frontDoorSpot','indexJunctionVertices','isUnmarkedService','isTunnelWay','distanceToSegmentSquared','garageSpansOnEdge','takeDownGarage','moveDoorOffGarages','doorOn','photoEntryDoor','settleDoors'];
 const withGarages=process.argv.includes('--with-garages');
 if(withGarages)names.push('normaliseGarages','cutOnWall','cutDrawnWidth','drivewayZone','outwardBearing','pointInRing','fitOpeningOnOutline','addPhotoGarages','garageOnItsCut','garageFrontBlocked','openingsClash','fitGaragesToWalls','garageDoorWidth');
 const functions=names.map(n=>{const match=source.match(new RegExp(`function ${n}\\([^\n]*?\{[^\n]*?\}[^\n]*$`,'m')) || source.match(new RegExp(`function ${n}\\([^]*?\\n}`));if(!match)throw Error(`missing canonical ${n}`);return match[0];}).join('\n');
@@ -20,6 +20,7 @@ const TERRAIN_FRAME=TERRAIN.meta.frame,OPEN_WATER_GROUND_M=-.14,HOME_STOREY_MAX_
 const garageDoorStats={moved:0,measuredMoved:0,dropped:0,stuck:0,takenDown:0},GARAGE_DOORS=new Map(),scene={traverse(){}};let garageMergedMeshes=null;
 const GARAGE_REACH_PAGE_M=22,GARAGE_SINGLE_M=[2.44,2.74],GARAGE_DOUBLE_M=4.88,GARAGE_CUT_MARGIN_M=.15,GARAGE_DOOR_ROOM_M=1.75,DRIVEWAY_ZONES=[],PHOTO_GARAGE_CERTAINTY=new Set(['medium','high']);
 const INFERRED_BALCONY_DEPTH_M=.9,INFERRED_BALCONY_COLOUR='#2b2d30',BALCONY_MIN_BOX_M=1,BALCONY_MIN_FLOOR_M=2.4;
+${['MISSED_WINDOW','BAY_WINDOW'].map(n=>source.match(new RegExp(`const ${n} = [^;]+;`))[0]).join('\n')}
 let junctionVertexGrid=null;const footprintGrid=new Map(),UNMARKED_SERVICE=new Set(['driveway','drive-through','parking_aisle','access']);
 ${functions}
 function rotatedBoxPart(group,x,y,z,w,h,d,colour,roughness,yaw){group.push({x,y,z,w,h,d,colour,roughness,yaw});}

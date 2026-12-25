@@ -45,7 +45,7 @@ test("a hero takes the houses and the private drive it stands on out of the page
 });
 test("a hero is solid, and no house: no door, garage or room is ever made for it", () => {
   assert.match(module("08"), /kind: "hero", osm_id: `hero:\$\{h\.id\}:\$\{i\}`/);
-  assert.match(module("23"), /if \(entry\.way\.kind !== "hero"\) footprintById\.set/);
+  assert.match(module("23"), /if \(entry\.way\.kind !== "hero" && entry\.way\.kind !== "party_gap"\) footprintById\.set/);
   const catalogue = JSON.parse(read("docs/object-catalogue.json")).surfaces;
   assert.equal(catalogue.prefix["hero:"], "building.exterior"); assert.equal(catalogue.exact["hero:glass"], "building.window");
 });
@@ -176,5 +176,23 @@ test("the hill is let down under a hero, only down, and only on the grid it was 
   const ground = JSON.parse(read("docs/sf-corridor-terrain.json")).frame;
   for (const k of ["x0", "y0", "step_m", "cols", "rows"]) assert.equal(HEROES.ground_frame[k], ground[k], k);
   assert.ok(HEROES.heroes.find((h) => h.id === "ghirardelli").ground.length > 1000);
+  // And what a landmark leaves open is made even, up or down, after the hill is let down.
+  const v = terrain(); settle(v, places, [{ ground: [[1, 0, 50]], even: [[1, 0, 70], [2, 0, 320], [1, 1, 9]] }]); assert.deepEqual([...v.data], [100, 70, 320, 400, -32768, 600]);
   for (const h of HEROES.heroes) if (!h.drape) assert.ok(Number.isFinite(h.floor_y), h.id);
+});
+
+test("the ground round a landmark: spikes in its yard and lumps outside go, a slope and a street stay", async () => {
+  const { evenGround } = await import("../tools/spawn-kit/hero_ground.mjs");
+  const f = { x0: 0, y0: 0, step_m: 2, cols: 40, rows: 40, base_m: 0, nodata: -32768 }, slope = (c) => c * 0.2;
+  const bumps = new Map([["20,11", 0.5], ["20,20", 6]]);   // (a lump outside; the old hill in the yard)
+  const node = (c, r) => (c < 0 || r < 0 || c >= f.cols || r >= f.rows ? NaN : slope(c) + (bumps.get(`${c},${r}`) || 0));
+  const at = (x, z, get = node) => { const c = x / 2, r = -z / 2, i = Math.floor(c), j = Math.floor(r), u = c - i, v = r - j; return (get(i, j) * (1 - u) + get(i + 1, j) * u) * (1 - v) + (get(i, j + 1) * (1 - u) + get(i + 1, j + 1) * u) * v; };
+  // A floor 24 m square, at 6 m, with a hole in it.
+  const top = new Map(); for (let i = 56; i <= 104; i += 1) for (let j = -104; j <= -56; j += 1) if (Math.hypot(i - 80, j + 80) > 3) top.set(`${i},${j}`, 6);
+  const ring = [[[28, -28], [52, -28], [52, -52], [28, -52]]], out = new Map(evenGround({ f, node, at }, top, ring, node).map(([c, r, cm]) => [`${c},${r}`, cm / 100]));
+  assert.ok(out.get("20,20") <= 6 - 0.1, "the spike is under the floor");
+  const lump = out.get("20,12") ?? node(20, 12); assert.ok(Math.abs(lump - slope(20)) < 0.15, "beside the lump, the slope");
+  assert.ok(Math.abs((out.get("20,11") ?? 99) - slope(20)) < 0.25, `the lump goes down: ${out.get("20,11")}`);
+  assert.ok([...out].filter(([k]) => { const [c, r] = k.split(",").map(Number); return Math.hypot(c - 20, r - 11) > 6 && Math.hypot(c - 20, r - 20) > 9; }).length === 0, "a plain slope is left alone");
+  assert.equal(evenGround({ f, node, at }, top, ring, node, () => true).length === 0 || !evenGround({ f, node, at }, top, ring, node, () => true).some(([c, r]) => c === 20 && r === 11), true, "a street keeps its ground");
 });
