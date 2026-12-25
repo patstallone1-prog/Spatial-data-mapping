@@ -1214,8 +1214,8 @@ void AKerbsideLiveCity::HoldPistol(int32 Slot, bool bOn)
     USkeletalMeshComponent* Body = NpcPool[Slot]->GetMesh();
     if (!Pistol)
     {
-        UKerbsideGlass* Models = GetWorld()->GetSubsystem<UKerbsideGlass>();
-        UStaticMesh* Mesh = Models ? Models->ModelOf(TEXT("pistol")) : nullptr;
+        UKerbsideGlass* Things = GetWorld()->GetSubsystem<UKerbsideGlass>();
+        UStaticMesh* Mesh = Things ? Things->ModelOf(TEXT("pistol")) : nullptr;
         if (!Mesh) return;
         Pistol = NewObject<UStaticMeshComponent>(NpcPool[Slot]);
         Pistol->SetStaticMesh(Mesh);
