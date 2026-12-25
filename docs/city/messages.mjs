@@ -602,8 +602,8 @@ function mailJSON(m) { return { ...m, threads: [...m.threads.values()] }; }
 function mailLoad(o) {
   const m = fresh();
   if (!o) return m;
-  // (Kept from when anyone wrote about nothing, and a digest came each day: let go.)
-  const gone = (t) => t.kind === "daily" || /^npc:chat:/.test(t.id);
+  // (Kept from when anyone wrote about nothing, thanks for a gift came by message, and a digest came each day: let go.)
+  const gone = (t) => t.kind === "daily" || t.kind === "people" || /^npc:(chat|people):/.test(t.id);
   Object.assign(m, o, { threads: new Map((o.threads || []).filter((t) => !gone(t)).map((t) => [t.id, t])) });
   for (const t of m.threads.values()) if (t.kind === "interviewer") closeApplication(m, t);
   return m;

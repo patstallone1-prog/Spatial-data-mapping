@@ -396,7 +396,29 @@ void UKerbsideGlass::Carry(AKerbsideWalker* Who)
     if (HandPart.IsValid() && Hand == TEXT("pistol")) { UKerbsideArms::InHand(Body, HandPart.Get(), ImportYaw()); return; }
     FVector Along, Palm, At;
     if (HandPart.IsValid() && Body && AKerbsideLiveCity::HandOf(Body, At, Along, Palm))
-        HandPart->SetWorldTransform(FTransform(FRotationMatrix::MakeFromXZ(Along ^ Palm, Palm).ToQuat(), At + Along * 8.0 + Palm * 4.5));
+        if (const UStaticMesh* Mesh = HandPart->GetStaticMesh())
+        {
+            const FBoxSphereBounds B = Mesh->GetBounds();
+            HandPart->SetWorldTransform(Held(B.Origin, B.BoxExtent, At, Along, Palm));
+        }
+}
+
+FTransform UKerbsideGlass::Held(const FVector& Middle, const FVector& Half, const FVector& Hand, const FVector& Along, const FVector& Palm)
+{
+    // Its length through the fist, out past the thumb and a little down the fingers, as a tool is carried; what is widest
+    // of the rest (a hammer's head) the way the knuckles go. (It lay along the palm's own normal, from its end: through the hip.)
+    int32 Long = 0; for (int32 I = 1; I < 3; ++I) if (Half[I] > Half[Long]) Long = I;
+    int32 Wide = (Long + 1) % 3; if (Half[(Long + 2) % 3] > Half[Wide]) Wide = (Long + 2) % 3;
+    const int32 Thin = 3 - Long - Wide;
+    const FVector Thumb = (Palm ^ Along).GetSafeNormal();
+    FVector Way[3];
+    Way[Long] = (Thumb * .82 + Along * .57).GetSafeNormal();
+    Way[Wide] = (Along - (Along | Way[Long]) * Way[Long]).GetSafeNormal();
+    Way[Thin] = Way[(Thin + 1) % 3] ^ Way[(Thin + 2) % 3];
+    const FQuat Turn = FMatrix(FPlane(Way[0], 0.0), FPlane(Way[1], 0.0), FPlane(Way[2], 0.0), FPlane(0.0, 0.0, 0.0, 1.0)).ToQuat();
+    // Taken a quarter up from its end where it is a tool with a handle, else by its middle.
+    FVector Grip = Middle; if (Half[Long] > 16.0) Grip[Long] -= Half[Long] * .5;
+    return FTransform(Turn, Hand + Along * 8.5 + Palm * (2.2 + FMath::Min(Half[Thin], 4.0)) - Turn.RotateVector(Grip));
 }
 
 bool UKerbsideGlass::PickUp()

@@ -17,8 +17,10 @@ const CSS = `
 #city-say button:hover,#city-say button:focus-visible{background:#f4f5f6;color:#15191d;outline:none}
 #city-say button.quiet{opacity:.75;font-weight:500}`;
 //: How near you go up to someone, how near the talk holds, how long you stand before they speak (s),
-//: and how long before the same one speaks to you again.
-const NEAR_M = 1.9, KEEP_M = 4.5, STAND_S = 0.55, AGAIN_S = 45;
+//: and how long before the same one speaks to you again. It is you who go up to them: someone who is
+//: standing there, within GO_UP_S of your stopping by them or turning to them (TURN of a circle), and one
+//: talk each time. Whoever walks by while you stand says nothing (docs/172).
+const NEAR_M = 1.9, KEEP_M = 4.5, STAND_S = 0.55, AGAIN_S = 45, GO_UP_S = 3, MOVED_M = 0.6, TURN = 0.45;
 const HEAR_M = 9, LINE_S = (text) => 1.4 + text.length * 0.052;
 const CALLS_EVERY_S = [1100, 2300];
 
@@ -249,12 +251,16 @@ export function createTalkBar(v) {
         // Up to someone: near, ahead of you, and you have stopped there.
         let best = null, bd = NEAR_M;
         const fx = -Math.sin(v.yaw()), fz = -Math.cos(v.yaw());
+        if (v.speed() >= 0.35 || !S.stop || Math.hypot(you.x - S.stop.x, you.z - S.stop.z) > MOVED_M || Math.cos(v.yaw() - S.stop.yaw) < Math.cos(TURN)) S.stop = { x: you.x, z: you.z, yaw: v.yaw(), t: now, spoke: false };
+        // (One of the known faces, there for you, speaks whenever you stand by them: fence-talk.mjs.)
+        const goneUp = !S.stop.spoke && now - S.stop.t < GO_UP_S;
         if (v.speed() < 0.35) for (const e of people) {
+          if (!e.waits && (!goneUp || e.moving)) continue;
           if (e.ride || e.down || e.fall || e.indoors || !e.person) continue;
           const dx = e.x - you.x, dz = e.z - you.z, d = Math.hypot(dx, dz);
           if (d < bd && (dx * fx + dz * fz) / Math.max(d, 0.01) > 0.55 && !(S.met.has(e.id) && now - S.met.get(e.id).t < AGAIN_S)) { best = e; bd = d; }
         }
-        if (best && S.at === best.id) { S.stood += dt; if (S.stood > STAND_S) { S.stood = 0; S.at = null; begin(best); } } else { S.at = best?.id || null; S.stood = 0; }
+        if (best && S.at === best.id) { S.stood += dt; if (S.stood > STAND_S) { S.stood = 0; S.at = null; S.stop.spoke = true; begin(best); } } else { S.at = best?.id || null; S.stood = 0; }
         if (S.nextCall === null) S.nextCall = now + CALLS_EVERY_S[0] * (0.4 + Math.random() * 0.6);
         if (now > S.nextCall) { S.nextCall = now + CALLS_EVERY_S[0] + Math.random() * (CALLS_EVERY_S[1] - CALLS_EVERY_S[0]); const kinds = v.callers(); if (kinds.length) ring(kinds[Math.floor(Math.random() * kinds.length)]); }
       }

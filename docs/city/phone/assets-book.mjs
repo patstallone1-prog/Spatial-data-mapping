@@ -1,4 +1,4 @@
-// The Assets app's figures: every valuable thing you own with what it is worth now, what you paid,
+// What you own, for the phone's Finances: every valuable thing you own with what it is worth now, what you paid,
 // what it costs to keep a year (and how much of that is tax), and how its value is moving.
 // Pure, from your status (world.mjs cmd_status) and the rules: tests/city_phone_assets.test.mjs.
 //

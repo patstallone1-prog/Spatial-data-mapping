@@ -62,7 +62,7 @@ export class LiveTalk {
     return null;
   }
   //: The keeper as someone who can be talked to.
-  entries() { const k = this.keeper; return k?.face && !k.leaving && this.sees(k) ? [{ id: k.person.id, person: k.person, x: k.x, z: k.z, yaw: k.yaw }] : []; }
+  entries() { const k = this.keeper; return k?.face && !k.leaving && this.sees(k) ? [{ id: k.person.id, person: k.person, x: k.x, z: k.z, yaw: k.yaw, waits: true }] : []; }
   //: Nobody deals through a wall.
   sees(k) { const you = this.play.focus(), n = Math.min(60, Math.ceil(Math.hypot(k.x - you.x, k.z - you.z) / 0.35)), C = this.play.live.city; for (let i = 1; i <= n; i += 1) if (C.footprintAt?.(k.x + (you.x - k.x) * i / n, k.z + (you.z - k.z) * i / n)) return false; return true; }
   who(e) {

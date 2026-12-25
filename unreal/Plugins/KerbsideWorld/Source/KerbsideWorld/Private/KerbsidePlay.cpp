@@ -238,6 +238,11 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     bCityHeard = true;
     const double Now = GetWorld()->GetRealTimeSeconds();
     Health = HasNum(Play, TEXT("health")) ? Float(Play, TEXT("health")) : -1.f;
+    // (How tired you are: server/live/tiring.mjs, the web game's own rules. Nothing said: as fresh as ever.)
+    const TSharedPtr<FJsonObject> Tired = Obj(Play, TEXT("tired"));
+    Stamina = Float(Tired, TEXT("stamina"), -1.f);
+    bSpent = Flag(Tired, TEXT("spent"));
+    Slow = bSpent ? FMath::Clamp(Float(Tired, TEXT("slow"), 1.f), .3f, 1.f) : 1.f;
     TArray<TPair<int32, FNote>> Told;
     for (const auto& O : Objects(Play, TEXT("notes")))
     {
@@ -796,6 +801,13 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
         const float X = 28.f, Y = H - 44.f, Wide = 180.f;
         Hud->DrawRect(FLinearColor(0.f, 0.f, 0.f, .45f), X - 6.f, Y - 6.f, Wide + 12.f, 20.f);
         Hud->DrawRect(Health > 35.f ? FLinearColor(.27f, .72f, .36f, .95f) : FLinearColor(.85f, .16f, .14f, .95f), X, Y, Wide * FMath::Clamp(Health / 100.f, 0.f, 1.f), 8.f);
+    }
+    // Your stamina over it, as the page has it beside your health: yellow, and red once you are slowed.
+    if (Stamina >= 0.f)
+    {
+        const float X = 28.f, Y = H - 66.f, Wide = 180.f;
+        Hud->DrawRect(FLinearColor(0.f, 0.f, 0.f, .45f), X - 6.f, Y - 6.f, Wide + 12.f, 20.f);
+        Hud->DrawRect(bSpent ? FLinearColor(.85f, .16f, .14f, .95f) : FLinearColor(.93f, .72f, .16f, .95f), X, Y, Wide * FMath::Clamp(Stamina / 100.f, 0.f, 1.f), 8.f);
     }
     float Y = 92.f;
     for (const TPair<int32, FNote>& N : Notes)

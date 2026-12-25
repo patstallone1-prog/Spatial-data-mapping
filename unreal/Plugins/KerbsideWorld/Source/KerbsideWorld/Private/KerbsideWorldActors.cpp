@@ -806,7 +806,11 @@ void AKerbsideWalker::Steer(float Dt)
     TurningNow = FMath::FindDeltaAngleDegrees(Was, Heading) / Dt;
     Heading = FRotator::NormalizeAxis(Heading);
     SetActorRotation(FRotator(0.f, Heading, 0.f));
-    Move->MaxWalkSpeed = Pace * FMath::Max(Share, .06f);
+    // Run out: no sprint, and slower (server/live/tiring.mjs). Only the pace you ask for yourself: whoever is carried, held,
+    // set down or walked in somewhere is moved by other hands, and a swim goes as it did.
+    const AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
+    const float Fresh = Play && Play->IsSpent() ? WalkCmPerSecond * Play->SlowShare() : Pace;
+    Move->MaxWalkSpeed = Fresh * FMath::Max(Share, .06f);
     Move->MaxSwimSpeed = Pace * .5f;
     if (Share > 0.f)
     {

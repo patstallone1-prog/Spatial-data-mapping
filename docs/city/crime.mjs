@@ -37,7 +37,6 @@ export function hotMark({ from, owner, at, value = 0, home = false }) {
   if (!from || !owner) throw new TypeError("hot: from where, and whose");
   return { from: String(from), owner: String(owner), at: Number(at) || 0, value: Math.max(0, Math.round(Number(value) || 0)), home: Boolean(home) };
 }
-export const isHot = (thing) => Boolean(thing?.hot);
 
 //: Listeners by kind: {on(kind, fn) -> off, tell(event)}. One that throws does not stop the others.
 export function bus(log = () => {}) {

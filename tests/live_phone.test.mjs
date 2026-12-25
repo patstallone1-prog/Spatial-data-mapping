@@ -6,9 +6,10 @@ import { playInUnreal } from "../server/live/serve.mjs";
 
 const O = { R: { fmt: (c) => `$${(c / 100).toFixed(2)}`, vitals: { stamina: { low: 25 } }, items: { apple: { name: "Apple" } } }, world: null, player: null, streets: { nodes: [], edges: [] }, at: { x: 0, z: 0 }, now: 0, home: { x: 30, z: 40 } };
 
-test("the phone opens on its six apps, and each press leads somewhere and back", () => {
+test("the phone opens on its five apps, and each press leads somewhere and back", () => {
   let s = { app: "home" };
-  assert.deepEqual(phoneOf(s, O).apps.map((a) => a.name), ["Messages", "Maps", "Shop", "Finances", "Assets", "Settings"]);
+  assert.deepEqual(phoneOf(s, O).apps.map((a) => a.name), ["Messages", "Maps", "Shop", "Finances", "Settings"]);
+  assert.equal(press({ app: "finances" }, "own", O).s.app, "own"); assert.equal(press({ app: "own" }, "back", O).s.app, "finances", "what you own is out of Finances, and back to it");
   s = press(s, "app|maps", O).s;
   const map = phoneOf(s, O);
   assert.equal(map.rows[0].id, "to|home"); assert.equal(map.rows[0].value, "50 m");

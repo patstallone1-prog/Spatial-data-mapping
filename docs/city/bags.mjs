@@ -25,7 +25,6 @@ export const BAGS = Object.freeze({
   paper: { name: "Paper carrier", on: "forearm" },
   leather: { name: "Leather shoulder bag", on: "shoulder" },
 });
-export const BAG_KINDS = Object.keys(BAGS);
 const PAPER = new Set(["clothing", "gifts", "books", "bakery", "florist", "toys", "home_goods", "department"]);
 const LEATHER = new Set(["shoes", "optician", "jewelry", "phone_store"]);
 

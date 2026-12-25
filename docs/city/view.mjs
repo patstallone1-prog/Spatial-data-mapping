@@ -4954,7 +4954,7 @@ diffuseColor.rgb *= kbCloth;`);
   // ---- work and rest -----------------------------------------------------------------------------
   async function workKey() {
     const p = self();
-    if (!p?.job) { notify("No job: your phone's Assets, under Jobs, has who needs people now. Go to one and start."); return; }
+    if (!p?.job) { notify("No job: your phone's Finances, under Jobs, has who needs people now. Go to one and start."); return; }
     const place = district.placeById?.get(p.job.place.id), was = Boolean(p.clocked);
     if (!was && place && portalJob(p)) { startShift(place); return; }
     const r = await send(was ? "clock_out" : "clock_in", was ? {} : { spots: place ? spotsFor(place) : null });
@@ -12302,7 +12302,7 @@ ${HOMES_CSS}
       const offered = stores.flatMap((st) => st.items.filter((id) => R.items[id].service));
       const jobs = R.jobs.player_jobs.filter((r) => R.jobs.roles[r].at.some((k) => place.keys.includes(k)));
       if (offered.length || jobs.length) extra.push(h("h4", { textContent: "Services and jobs" }),
-        h("p", { className: "note", textContent: `${offered.length ? `${offered.map((id) => R.items[id].name).join(", ")}: book in the Shop's Services. ` : ""}${jobs.length ? `Hiring ${jobs.map((r) => R.jobs.roles[r].title.toLowerCase()).join(", ")}; the openings are in your phone, under Assets.` : ""}` }),
+        h("p", { className: "note", textContent: `${offered.length ? `${offered.map((id) => R.items[id].name).join(", ")}: book in the Shop's Services. ` : ""}${jobs.length ? `Hiring ${jobs.map((r) => R.jobs.roles[r].title.toLowerCase()).join(", ")}; the openings are in your phone's Finances, under Jobs.` : ""}` }),
         h("div", {}, offered.length ? act("Services", () => { openSide("online"); side.cat = "services"; drawSide(); }) : "", jobs.length ? act("Jobs", () => jobsPhone()) : ""));
       if (deliveryHere(place) && !p.delivery) extra.push(h("h4", { textContent: "Deliveries" }), act(`Take a delivery gig (${R.fmt(R.delivery.base_pay)} + ${R.fmt(R.delivery.pay_per_km)}/km)`, () => takeDelivery(place)));
       extra.push(...enterprise().storeExtra(place));   // buy the business, or manage yours

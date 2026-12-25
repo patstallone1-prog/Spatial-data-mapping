@@ -267,8 +267,8 @@ test("who may write: only those in the table, so many a day, one at a time; the 
   w.step(w.now + (W.gap_min + 1) * MIN); assert.ok(n(law) >= 1, "its turn"); assert.equal(w.mail.queue.ana, undefined);
   for (let i = 0; i < 12; i += 1) { w.npcSays(boss, "late", {}, `Late ${i}`); w.step(w.now + (W.gap_min + 1) * MIN); } assert.ok(boss.msgs.length <= W.rows.boss.per_day * 2, `${boss.msgs.length} in a day`);
   runTo(w, w.now + 3 * DAY); assert.equal(w.mail.queue.ana, undefined, "what is stale is let go");
-  const old = w.toJSON(); old.mail.threads.push({ id: "npc:chat:ana:wrong_number", tab: "npc", kind: "wrong_number", msgs: [], read: {}, members: ["ana"], data: {} }, { id: "sys:daily", tab: "system", kind: "daily", msgs: [], read: {}, members: "all", data: {} });
-  const back = CityWorld.fromJSON(R, JSON.parse(JSON.stringify(old))); assert.equal(back.thread("npc:chat:ana:wrong_number"), null); assert.equal(back.thread("sys:daily"), null, "old ones go");
+  const old = w.toJSON(); old.mail.threads.push({ id: "npc:chat:ana:wrong_number", tab: "npc", kind: "wrong_number", msgs: [], read: {}, members: ["ana"], data: {} }, { id: "npc:people:ana", tab: "npc", kind: "people", msgs: [], read: {}, members: ["ana"], data: {} }, { id: "sys:daily", tab: "system", kind: "daily", msgs: [], read: {}, members: "all", data: {} });
+  const back = CityWorld.fromJSON(R, JSON.parse(JSON.stringify(old))); assert.equal(back.thread("npc:chat:ana:wrong_number"), null); assert.equal(back.thread("npc:people:ana"), null); assert.equal(back.thread("sys:daily"), null, "old ones go");
 });
 
 test("messages are saved and loaded with the world", () => {

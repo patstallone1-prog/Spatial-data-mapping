@@ -5,14 +5,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { APPS, CLOSE_SWIPE, CLOSE_SWIPE_PX, glyph } from "../docs/city/phone.mjs";
+import { APPS, PARTS, CLOSE_SWIPE, CLOSE_SWIPE_PX, glyph } from "../docs/city/phone.mjs";
 
 const SRC = readFileSync(new URL("../docs/city/phone.mjs", import.meta.url), "utf8");
 
 test("taken out, the phone is on its home screen, every app an icon", () => {
   // No app left open from the last time; an app asked for (a notice, the money pill) is opened.
   assert.match(SRC, /if \(appId\) await phone\.show\(appId, opts\); else home\(true\);/);
-  assert.equal(APPS.length, 6);
+  assert.equal(APPS.length, 5);
+  assert.ok(PARTS.every((q) => APPS.some((a) => a.id === q.of)), "a page with no icon belongs to an app that has one");
   for (const a of APPS) assert.match(glyph(a.id), /<svg viewBox="0 0 64 64"[^>]*><(path|g|rect|circle)/, a.id);
   // Each icon is findable (the swipe flies the app back into it) and comes up in turn.
   assert.match(SRC, /"data-app": a\.id/);

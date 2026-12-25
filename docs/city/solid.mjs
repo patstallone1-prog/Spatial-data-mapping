@@ -158,7 +158,9 @@ export function createSolid(opts = {}) {
       // (A car held back last frame is drawn where it was held, let go at a car's pace.)
       const h = held.get(v.id);
       v._held = 0;
-      if (h) { const left = Math.max(0, h - S.release_ms * dt); if (left > 0.01) { held.set(v.id, left); v._held = left; holdBack(v, left, HB); v.x = HB.x; v.z = HB.z; v.yaw = HB.yaw; } else held.delete(v.id); }
+      // (One moved by its own rules now is where they have it: held as it was before, it was looked for metres from where it stood.)
+      if (h && v.fixed) held.delete(v.id);
+      else if (h) { const left = Math.max(0, h - S.release_ms * dt); if (left > 0.01) { held.set(v.id, left); v._held = left; holdBack(v, left, HB); v.x = HB.x; v.z = HB.z; v.yaw = HB.yaw; } else held.delete(v.id); }
       // (A parked car set along its kerb before, and not moved since: where it was set.)
       if (v.parked) { const c = parkedAt.get(v.id); if (c && Math.abs(c.bx - v.x) < 0.01 && Math.abs(c.bz - v.z) < 0.01) { v.x += c.dx; v.z += c.dz; v._cached = true; } else { v._cached = false; if (c) parkedAt.delete(v.id); } }
       boxes.set(v.id, boxOf(v, dims, S.car_gap_m / 2));

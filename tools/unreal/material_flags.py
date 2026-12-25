@@ -10,6 +10,9 @@ used on (``FLAGS``), and an import ends by checking them all (``mark_all``).
 
 from __future__ import annotations
 
+import os
+import time
+
 try:
     import unreal
 except ImportError:  # (tests read the plain parts)
@@ -27,6 +30,8 @@ FLAGS = (
     ("/Water/", ("instanced_static_meshes",)),
     ("/Live/Materials/M_KerbsideSignal", ("instanced_static_meshes",)),
     ("/Live/", ("nanite",)),
+    # (A tile's shut doors are instances of their leaves, KerbsideDoors.cpp: every shut shop door was grey squares, docs/172.)
+    ("/Doors", ("nanite", "instanced_static_meshes")),
     ("/Vegetation/", ("nanite", "instanced_static_meshes")),
     ("/Foliage/", ("nanite", "instanced_static_meshes")),
     ("", ("nanite",)),
@@ -63,11 +68,15 @@ def see_through(material) -> bool:
     return mode not in (unreal.BlendMode.BLEND_OPAQUE, unreal.BlendMode.BLEND_MASKED)
 
 
-def mark_all(root: str = ROOT) -> dict:
-    """Every master under ``root`` marked for what it is used on; what was found and changed."""
+def mark_all(root: str = ROOT, within_s: float = float("inf")) -> dict:
+    """Every master under ``root`` marked for what it is used on; what was found and changed. Run again to carry on
+    where ``within_s`` was up."""
     registry = unreal.AssetRegistryHelpers.get_asset_registry()
-    found, changed = 0, []
+    found, changed, end = 0, [], time.monotonic() + within_s
     for data in registry.get_assets_by_path(root, recursive=True):
+        if time.monotonic() > end:
+            unreal.log(f"Kerbside materials: stopped at {within_s:.0f} s, more to do")
+            break
         if str(data.asset_class_path.asset_name) != "Material":
             continue
         material = data.get_asset()
@@ -83,4 +92,6 @@ def mark_all(root: str = ROOT) -> dict:
 
 
 if __name__ == "__main__" and unreal is not None:
-    mark_all()
+    # (KERBSIDE_MARK: a part of the project alone, "/Game/KerbsideRuntime/Tiles/City_r1223d/Doors_fronts", and how long at most.)
+    for part in os.environ.get("KERBSIDE_MARK", ROOT).split(";"):
+        mark_all(part, float(os.environ.get("KERBSIDE_MARK_S", "inf")))
