@@ -327,8 +327,8 @@ void UKerbsideShopFloor::Hang(FKerbsideBagOn& On, USkeletalMeshComponent* Body, 
     if (!On.Bag)
     {
         UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, BagMesh);
-        const FName Arm = Bone(TEXT("LeftArm")), Neck = Bone(TEXT("Neck"));
-        if (!Mesh || Arm.IsNone() || Neck.IsNone()) return;
+        const FName Arm = Bone(TEXT("LeftArm")), Neck = Bone(TEXT("Neck")), Chest = Bone(TEXT("Spine2"));
+        if (!Mesh || Arm.IsNone() || Neck.IsNone() || Chest.IsNone()) return;
         // Something for physics to swing: a box about the bag itself, the lower half (the rest is strap).
         if (!Mesh->GetBodySetup()) Mesh->CreateBodySetup();
         if (UBodySetup* Shape = Mesh->GetBodySetup(); Shape && Shape->AggGeom.GetElementCount() == 0)
@@ -343,7 +343,7 @@ void UKerbsideShopFloor::Hang(FKerbsideBagOn& On, USkeletalMeshComponent* Body, 
         AActor* Of = Body->GetOwner();
         On.Held = NewObject<USphereComponent>(Of);
         On.Held->InitSphereRadius(1.5f);
-        On.Held->SetupAttachment(Body, Arm);
+        On.Held->SetupAttachment(Body, Chest);   // (not the arm: the bag would be waved about with it)
         On.Held->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
         On.Held->SetCollisionResponseToAllChannels(ECR_Ignore);
         On.Held->SetCanEverAffectNavigation(false);
@@ -362,8 +362,9 @@ void UKerbsideShopFloor::Hang(FKerbsideBagOn& On, USkeletalMeshComponent* Body, 
         On.Strap->SetupAttachment(On.Held);
         On.Strap->SetDisableCollision(true);
         On.Strap->SetLinearXLimit(LCM_Locked, 0.f); On.Strap->SetLinearYLimit(LCM_Locked, 0.f); On.Strap->SetLinearZLimit(LCM_Locked, 0.f);
-        // (Forward and back it swings; towards you it cannot, much, for you are there; nor does it spin.)
-        On.Strap->SetAngularSwing1Limit(ACM_Limited, 16.f); On.Strap->SetAngularSwing2Limit(ACM_Limited, 3.f); On.Strap->SetAngularTwistLimit(ACM_Limited, 10.f);
+        // (Its frame has X down and Z ahead: forward and back it swings, about Y, the second; towards you, about
+        // Z, it cannot, much, for you are there; nor does it spin.)
+        On.Strap->SetAngularSwing1Limit(ACM_Limited, 3.f); On.Strap->SetAngularSwing2Limit(ACM_Limited, 16.f); On.Strap->SetAngularTwistLimit(ACM_Limited, 10.f);
         On.Strap->RegisterComponent();
     }
     const FVector Top = On.Held->GetComponentLocation();
