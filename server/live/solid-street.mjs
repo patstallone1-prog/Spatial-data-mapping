@@ -9,7 +9,7 @@ import { intoBoxes, outline } from "../../docs/city/way-through.mjs";
 //: How long what stood in a driven car's way is kept for its driver to see (ms).
 const IN_WAY_MS = 4000;
 //: How far ahead along its own way a driver sees a parked car that stands in it, how far into the lane that is, and how near its trip's end it is no matter.
-const LOOK = { every_ms: 400, most_m: 30, deep_m: 0.3, ends_m: 12 };
+const LOOK = { every_ms: 400, most_m: 30, deep_m: 0.6, ends_m: 12 };
 
 export class SolidStreet {
   constructor(live) { this.live = live; this.solid = createSolid(); this.inWay = new Map(); this.said = false; }

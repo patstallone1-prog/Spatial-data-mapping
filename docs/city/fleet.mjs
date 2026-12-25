@@ -3890,8 +3890,8 @@ export class Drivers {
         let cameAsDrawn = false;
         // (Its trip begun between two looks at the day: still stood at its spot, and pulls out from there. It was some
         // metres on already, at speed, through the car parked in front: docs/172.)
-        if (c.drawn?.atSpot && d >= 0.5 && d < 40) { d = 0; this.delays.set(c.key, tsec - c.unsched(0)); }
-        else if (c.drawn && Number.isFinite(c.drawn.x)) {
+        if (!globalThis.__off_spot && c.drawn?.atSpot && d >= 0.5 && d < 40) { d = 0; this.delays.set(c.key, tsec - c.unsched(0)); }
+        else if (!globalThis.__off_drawn && c.drawn && Number.isFinite(c.drawn.x)) {
           const p0 = c.drawn.off_m ? alongRoute(c.route, d, DRIVE_LANE) : alongRoute(c.route, d);
           if (Math.hypot(p0.x - c.drawn.x, p0.z - c.drawn.z) > (c.drawn.off_m ?? 10)) {
             const at = placeOnRoute(c.route, c.drawn.x, c.drawn.z, c.drawn.yaw ?? null, d - 900, d + 60);
@@ -4009,7 +4009,7 @@ export class Drivers {
         const room = queued ? T.queue_gap_m : 0.25;
         const later = into(b.body, ob, room);
         // (The rows of circles leave a body's corners out: round a corner they went 0.4 m into who stood there, docs/172.)
-        const corner = later > -0.6 && later <= 0 && ob.box ? intoBoxes(b.body.box, ob.box) : 0;
+        const corner = !globalThis.__off_corner && later > -0.6 && later <= 0 && ob.box ? intoBoxes(b.body.box, ob.box) : 0;
         if (later <= 0 && !(corner > 0 && corner > Math.max(0, intoBoxes(a.body.box, ob.box)) + 1e-3)) return;
         if ((o[0] - a.x) * fx + (o[1] - a.z) * fz <= 0) return;
         if (corner > 0 || later > into(a.body, ob, room) + 1e-4) who = oid;
