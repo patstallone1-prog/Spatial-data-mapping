@@ -1,0 +1,41 @@
+"""The work button's things for Unreal (tools/unreal/work_setup.py, bvh.py, work_moves.py), the parts that need no editor."""
+
+import json
+import re
+
+import bvh
+import numpy as np
+import play_setup
+import work_setup
+
+
+def test_every_model_and_the_moves_have_their_licence():
+    import crime_setup
+
+    files = {p.relative_to(work_setup.MODELS).as_posix() for p in work_setup.MODELS.rglob("*.glb")}
+    assert files == set(json.loads((work_setup.MODELS / "LICENCES.json").read_text())["files"])
+    assert {n for p in work_setup.MODELS.glob("*.glb") for n in crime_setup.pieces_in(p)} == {"watering_can", "hose_coil", "fishing_rod"}
+
+
+def test_the_moves_are_the_ones_made_for_the_people():
+    text = (work_setup.ROOT / "tools/unreal/crime_models.mjs").read_text()
+    page = re.findall(r"(\w+): \"", re.search(r"WORK_PAGE = \{(.*?)\}", text).group(1))
+    cmu = re.findall(r"\"(\w+)\"", re.search(r"WORK_CMU = .*?\[(.*?)\]", text).group(1))
+    assert set(page) | set(cmu) == set(work_setup.MOVES)
+    raw = (work_setup.MODELS / "moves/work.glb").read_bytes()
+    clips = json.loads(raw[20:20 + int.from_bytes(raw[12:16], "little")])["animations"]
+    assert {c["name"] for c in clips} == set(cmu)
+
+
+def test_a_packaged_game_is_given_them():
+    assert any(work_setup.FOLDER.startswith(f) for f in play_setup.COOK)
+
+
+def test_a_bvh_is_read_as_it_was_captured(tmp_path):
+    (tmp_path / "a.bvh").write_text(
+        "HIERARCHY\nROOT Hips\n{\n OFFSET 0 0 0\n CHANNELS 6 Xposition Yposition Zposition Zrotation Yrotation Xrotation\n JOINT Arm\n {\n  OFFSET 0 2 0\n  CHANNELS 3 Zrotation Yrotation Xrotation\n"
+        "  End Site\n  {\n   OFFSET 0 1 0\n  }\n }\n}\nMOTION\nFrames: 2\nFrame Time: 0.008333\n0 0 0 0 0 0 0 0 0\n1 0 0 90 0 0 0 0 0\n")
+    take = bvh.read(tmp_path / "a.bvh")
+    assert take["names"][:2] == ["Hips", "Arm"]
+    assert np.allclose(take["at"][0, 1], [0, 2, 0])
+    assert np.allclose(take["at"][1, 1], [-1, 0, 0], atol=1e-6)

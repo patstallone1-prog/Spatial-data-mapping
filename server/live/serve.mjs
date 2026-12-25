@@ -69,8 +69,14 @@ export function playInUnreal(p) {
   return { ...p, you: { ...p.you, place: p.you.place ? placed(p.you.place) : null }, court: p.court ? at(p.court) : null,
     boxes: p.boxes.map((b) => ({ ...at(b), yaw: r1((-b.yaw * 180) / Math.PI), sx: r1(b.sx * 100), sy: r1(b.sz * 100), sz: r1(b.sy * 100) })),
     ...(p.phone?.map ? { phone: { ...p.phone, map: { route: (p.phone.map.route || []).flatMap(([x, z]) => [Math.round(x * 100), Math.round(z * 100)]), reach: p.phone.map.reach * 100, lines: p.phone.map.lines.flatMap(([a, b, c, d, main]) => [a * 100, b * 100, c * 100, d * 100, main].map(Math.round)), pins: p.phone.map.pins.map(at) } } } : {}),
-    ...(p.crime ? { crime: crimeInUnreal(p.crime) } : {}),
+    ...(p.crime ? { crime: crimeInUnreal(p.crime) } : {}), ...(p.work ? { work: workInUnreal(p.work) } : {}),
     sounds: { steady: p.sounds.steady.map(at), once: p.sounds.once.map(at) }, say: p.say.map(at) };
+}
+//: The work button in cm (play-work.mjs): a thing with no height of its own lies on the ground (``z`` null), ``up`` over it.
+export function workInUnreal(w) {
+  const cm = (v) => r1(v * 100), at = (q) => (Number.isFinite(q.x) ? { x: cm(q.x), y: cm(q.z), z: Number.isFinite(q.y) ? cm(q.y) : null } : {});
+  return { ...w, on: w.on ? { ...w.on, face: Number.isFinite(w.on.face) ? r1(yawToUe(w.on.face)) : null } : null, shift: w.shift ? { ...w.shift, ...at(w.shift) } : null,
+    things: w.things.map((q) => ({ ...q, ...at(q), up: cm(q.up || 0), yaw: r1((-q.yaw * 180) / Math.PI) })) };
 }
 //: Broken panes, loose things and throws in cm: a pane's ``yaw`` is the way out of it.
 export function crimeInUnreal(c) {

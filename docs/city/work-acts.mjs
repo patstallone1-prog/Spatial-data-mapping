@@ -120,7 +120,8 @@ export function installWork(CityWorld, CityError) {
       if (!id) fail("where?");
       if (Number.isFinite(x) && p.x !== undefined && Math.hypot(p.x - x, p.z - z) > NEAR_M) fail("go a little nearer");
       if (act === "stock" && !task?.item) fail("that is not your work just now");
-      const lack = task ? null : missing(this.R, p, a); if (lack) fail(`you need ${lack}`);
+      // (Your own work's tools are lent you: for the task, and for the heap it left.)
+      const lent = task || (p.clocked && id === `heap:${p.job?.place?.id}`), lack = lent ? null : missing(this.R, p, a); if (lack) fail(`you need ${lack}`);
       let units = a.units;
       if (act === "stock") units = task.n;
       else if (act === "board") {
@@ -128,8 +129,8 @@ export function installWork(CityWorld, CityError) {
         units = a.units * boardsFor(q.pane.h);
       } else if (!String(id).startsWith("heap:") && !this.workDue(p, act, id)) fail("that is done already");
       p.work = { act, id, place: place?.id ?? null, x: x ?? p.x, z: z ?? p.z, units, done: 0, at: this.now, task: task?.id || null };
-      if (!task) for (const [i, k] of Object.entries(a.uses || {})) { p.inventory[i] -= k; if (p.inventory[i] <= 0) delete p.inventory[i]; if (p.hands === i && !p.inventory[i]) p.hands = null; }
-      return { units, lent: Boolean(task) };
+      if (!lent) for (const [i, k] of Object.entries(a.uses || {})) { p.inventory[i] -= k; if (p.inventory[i] <= 0) delete p.inventory[i]; if (p.hands === i && !p.inventory[i]) p.hands = null; }
+      return { units, lent: Boolean(lent) };
     }
     if (what !== "unit") fail("there is nothing like that to do");
     const w = p.work; if (!w || w.act !== act || w.id !== id) fail("begin it first");
