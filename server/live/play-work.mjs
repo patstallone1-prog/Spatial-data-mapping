@@ -24,8 +24,8 @@ const REACH = 1.9, TOLD_M = 70, BEAT = { board: 1000, ok: 170 };
 //: A thing left behind (a bag at the kerb, a box in the shop) stays so long (real ms); stopped, a piece of work waits for you so long.
 const LEFT_MS = 12 * 60_000, WAIT_MS = 45_000;
 //: What lies about in a street, of the project's own models, and how big each is drawn.
-const SCRAPS = [["k_food_cup_coffee", 0.8], ["k_food_bag_flat", 0.7], ["k_food_chocolate_wrapper", 1], ["imp_newspaper", 0.7], ["k_food_soda", 0.9], ["k_food_styrofoam", 0.8]];
-const BAG = "imp_trash_bag", BOX = "ph_cardboard_box_01", CARTON = "k_furniture_cardboardBoxOpen";
+const SCRAPS = [["litter_can", 0.55], ["litter_pack", 1], ["imp_newspaper", 0.8], ["litter_bottle", 0.65], ["imp_newspaper", 0.6], ["k_food_soda", 0.9]];
+const BAG = "imp_trash_bag", BOX = "ph_cardboard_box_01";
 //: The trades a shop takes on over its counter, the plainest first.
 const TRADES = ["clerk", "grocer", "pharmacy_tech", "stylist", "laundry_attendant", "teller", "attendant", "server", "barista", "baker", "bartender"];
 const DONE = { sweep: "Swept into a heap.", stock: "The shelf is full.", unload: "The delivery is in.", rubbish: "The rubbish is out." };
@@ -92,7 +92,7 @@ export class LiveWork {
     const g = S.goods[holes[0]], near = [...holes].sort((a, b) => far(S.goods[a], g) - far(S.goods[b], g) || a - b).slice(0, task.n).sort((a, b) => S.goods[a].y - S.goods[b].y || a - b), mid = { x: near.reduce((a, k) => a + S.goods[k].x, 0) / near.length, z: near.reduce((a, k) => a + S.goods[k].z, 0) / near.length };
     const spot = this.clear(S, mid, g.yaw, 0.85); if (!spot) return null;
     const side = this.clear(S, { x: mid.x + Math.cos(g.yaw) * 0.6, z: mid.z - Math.sin(g.yaw) * 0.6 }, g.yaw, 0.6) || spot, model = P_MODEL(S, this.play, task.item);
-    return { act: "stock", target: String(place.id), place, spot, to: mid, holes: near, hand: model, things: [{ id: `stock:${task.id}`, model: CARTON, s: 0.75, ...side, y: S.room.floor, yaw: g.yaw + 0.3, n: 0 }] };
+    return { act: "stock", target: String(place.id), place, spot, to: mid, holes: near, hand: model, things: [{ id: `stock:${task.id}`, model: BOX, s: 1.1, ...side, y: S.room.floor, yaw: g.yaw + 0.3, n: 0 }] };
   }
   //: Beside ``at`` in the shop, ``m`` off it to the side of its shelf that is open floor, or null.
   clear(S, at, yaw, m) {
@@ -279,7 +279,7 @@ export class LiveWork {
     const clip = { sweep: "Sweep", board: "Hammer" }[o?.row.id] || null, each = { litter: "PickUpFloor", stock: o && this.high(o) ? "ReachUp" : "PutOnShelf" }[o?.row.id] || null;
     return {
       on: o ? { act: o.row.id, play: o.row.play, word: o.row.label, k: Math.round((o.done + (o.row.play === "hold" ? o.k : 0)) / o.units * 1000) / 1000, done: o.done, of: o.units, held: Boolean(holding), clip: holding ? clip : null, each: holding ? each : null,
-        hand: { sweep: "ph_plastic_broom", board: "ph_cross_pein_hammer", litter: BAG, stock: o.site.hand }[o.row.id] || null, face: o.face, beat: o.row.play === "beat" ? { every_ms: BEAT[o.row.id], ok_ms: BEAT.ok } : null } : null,
+        hand: { sweep: "push_broom", board: "ph_cross_pein_hammer", litter: BAG, stock: o.site.hand }[o.row.id] || null, face: o.face, beat: o.row.play === "beat" ? { every_ms: BEAT[o.row.id], ok_ms: BEAT.ok } : null } : null,
       load: this.load ? { model: this.load.model, big: this.load.big, s: this.load.s } : null, did: now - (this.lifted ?? -1e9) < 900 ? "lift" : now - (this.set ?? -1e9) < 900 ? "set" : null,
       shift: c ? { title: p.job.title, task: c.task?.label || null, ...(c.task ? this.goal(c.task) : {}) } : null,
       things: things.slice(0, 60).map(({ until, ...t }) => t), boards: o?.row.id === "board" ? { id: o.site.target, n: o.boards || 0 } : null };

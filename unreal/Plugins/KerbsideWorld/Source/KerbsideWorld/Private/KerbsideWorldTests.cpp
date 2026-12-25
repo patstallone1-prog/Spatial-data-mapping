@@ -16,6 +16,7 @@
 #include "KerbsidePlay.h"
 #include "KerbsideMeshCuts.h"
 #include "KerbsideShopFloor.h"
+#include "KerbsideWork.h"
 #include "KerbsideWorn.h"
 #include "KerbsideStreetLines.h"
 #include "KerbsidePhysicalMaterial.h"
@@ -693,6 +694,22 @@ bool FKerbsideBrokenGlassTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("The barrel is ahead and the sights are up"), Gun.GetForwardVector().Equals(FVector::ForwardVector, .001) && Gun.GetUpVector().Equals(FVector::UpVector, .001));
     TestEqual(TEXT("Time left"), UKerbsideArms::Clock(245), FString(TEXT("4:05")));
     TestEqual(TEXT("What a till gave you is seen beside the bank's"), AKerbsideLiveCity::MoneyText(200000, 76305, TEXT("\u20A1")), FString(TEXT("Bank \u20A12,000.00   Cash \u20A1763.05")));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideWorkTest, "Kerbside.Work", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideWorkTest::RunTest(const FString&)
+{
+    TestTrue(TEXT("Just before the beat is early"), FMath::IsNearlyEqual(UKerbsideWork::OffBeat(2.9, 1.0), -.1, 1e-6));
+    TestTrue(TEXT("Just after it is late"), FMath::IsNearlyEqual(UKerbsideWork::OffBeat(3.1, 1.0), .1, 1e-6));
+    const FTransform Broom = UKerbsideWork::InTwoHands(FVector(0.0, 0.0, 120.0), FVector(20.0, 0.0, 80.0), 0.f, 143.f, FVector::ForwardVector, 0.f);
+    TestTrue(TEXT("A broom's foot is on the ground, ahead"), FMath::IsNearlyEqual(Broom.GetLocation().Z, 0.0, .01) && Broom.GetLocation().X > 50.0);
+    TestTrue(TEXT("and its handle goes back up to the hands"), Broom.GetUnitAxis(EAxis::Z).Z > .8 && Broom.GetUnitAxis(EAxis::Z).X < 0.0);
+    FVector2D At;
+    TestTrue(TEXT("What you look at on a wall"), UKerbsideWork::OnSheet(FVector(-100.0, 0.0, 0.0), FVector::ForwardVector, FVector(0.0, -50.0, -50.0), FVector(0.0, 100.0, 0.0), FVector(0.0, 0.0, 200.0), At) && At.Equals(FVector2D(.5, .25), 1e-6));
+    TestFalse(TEXT("and past its edge"), UKerbsideWork::OnSheet(FVector(-100.0, 80.0, 0.0), FVector::ForwardVector, FVector(0.0, -50.0, -50.0), FVector(0.0, 100.0, 0.0), FVector(0.0, 0.0, 200.0), At));
+    const TArray<uint8> Cells = UKerbsideWork::Cells(TEXT("0f8"));
+    TestTrue(TEXT("A film's cells"), Cells.Num() == 3 && Cells[0] == 0 && Cells[1] == 255 && Cells[2] == 136);
     return true;
 }
 

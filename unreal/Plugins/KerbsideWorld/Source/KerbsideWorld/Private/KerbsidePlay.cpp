@@ -23,6 +23,7 @@
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsideShopFloor.h"
+#include "KerbsideWork.h"
 #include "KerbsideWorldActors.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
@@ -268,6 +269,7 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     if (UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>()) Crime->Read(Obj(Play, TEXT("crime")));
     if (UKerbsideGlass* Glass = GetWorld()->GetSubsystem<UKerbsideGlass>()) Glass->Read(Obj(Play, TEXT("crime")));
     if (UKerbsideArms* Arms = GetWorld()->GetSubsystem<UKerbsideArms>()) Arms->Read(Obj(Play, TEXT("crime")));
+    if (UKerbsideWork* Work = GetWorld()->GetSubsystem<UKerbsideWork>()) Work->Read(Obj(Play, TEXT("work")));
 }
 
 void AKerbsidePlay::ReadYou(const TSharedPtr<FJsonObject>& You)
@@ -765,6 +767,7 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
     if (const UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>(); Crime && MomentKind.IsEmpty()) Crime->DrawOn(Hud, Canvas);
     if (const UKerbsideGlass* Glass = GetWorld()->GetSubsystem<UKerbsideGlass>(); Glass && MomentKind.IsEmpty() && !bPhone) Glass->DrawOn(Hud, Canvas);
     if (const UKerbsideArms* Arms = GetWorld()->GetSubsystem<UKerbsideArms>(); Arms && MomentKind.IsEmpty() && !bPhone) Arms->DrawOn(Hud, Canvas);
+    if (const UKerbsideWork* Work = GetWorld()->GetSubsystem<UKerbsideWork>(); Work && MomentKind.IsEmpty() && !bPhone) Work->DrawOn(Hud, Canvas);
     const auto Boxed = [&](const FString& Text, float Y, float Scale, const FLinearColor& Colour, float Dark)
     {
         float Wide = 0.f, High = 0.f;

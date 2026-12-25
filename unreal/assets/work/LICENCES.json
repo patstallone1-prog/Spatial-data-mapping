@@ -1,9 +1,45 @@
 {
  "about": "Models and captured moves for the work button in Unreal (docs/177-work-button.md), made ready by tools/unreal/work_models.mjs and work_moves.py.",
  "files": {
-  "watering_can.glb": {"source": "Poly Haven, Watering Can Metal 01, by Charles Nderitu", "url": "https://polyhaven.com/a/watering_can_metal_01", "licence": "CC0 1.0"},
-  "hose_coil.glb": {"source": "Poly Haven, Garden Hose Wall Mounted 01 (the hose, without its bracket)", "url": "https://polyhaven.com/a/garden_hose_wall_mounted_01", "licence": "CC0 1.0"},
-  "fishing_rod.glb": {"source": "Quaternius, Fishing Rod, through Poly Pizza, at 2.1 m", "url": "https://poly.pizza/m/lDlWQjn9Zg", "licence": "CC0 1.0"},
-  "moves/work.glb": {"source": "Carnegie Mellon University Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), takes 26_10, 62_08, 79_34, 79_35, 79_43, 79_44 and 79_55 as BVH by Bruce Hahne: the data was created with funding from NSF EIA-0196217", "url": "http://mocap.cs.cmu.edu", "licence": "free for research and commercial use, no restrictions"}
+  "watering_can.glb": {
+   "source": "Poly Haven, Watering Can Metal 01, by Charles Nderitu",
+   "url": "https://polyhaven.com/a/watering_can_metal_01",
+   "licence": "CC0 1.0"
+  },
+  "hose_coil.glb": {
+   "source": "Poly Haven, Garden Hose Wall Mounted 01 (the hose, without its bracket)",
+   "url": "https://polyhaven.com/a/garden_hose_wall_mounted_01",
+   "licence": "CC0 1.0"
+  },
+  "fishing_rod.glb": {
+   "source": "Quaternius, Fishing Rod, through Poly Pizza, at 2.1 m",
+   "url": "https://poly.pizza/m/lDlWQjn9Zg",
+   "licence": "CC0 1.0"
+  },
+  "moves/work.glb": {
+   "source": "Carnegie Mellon University Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), takes 26_10, 62_08, 79_34, 79_35, 79_43, 79_44 and 79_55 as BVH by Bruce Hahne: the data was created with funding from NSF EIA-0196217",
+   "url": "http://mocap.cs.cmu.edu",
+   "licence": "free for research and commercial use, no restrictions"
+  },
+  "litter_can.glb": {
+   "source": "Poly Haven, Can Rusted, by Rahul Chaudhary",
+   "url": "https://polyhaven.com/a/can_rusted",
+   "licence": "CC0 1.0"
+  },
+  "litter_bottle.glb": {
+   "source": "Poly Haven, Plastic Bottle Gallon, by Rahul Chaudhary",
+   "url": "https://polyhaven.com/a/plastic_bottle_gallon",
+   "licence": "CC0 1.0"
+  },
+  "litter_pack.glb": {
+   "source": "Poly Haven, Cigarette Pack",
+   "url": "https://polyhaven.com/a/cigarette_pack",
+   "licence": "CC0 1.0"
+  },
+  "push_broom.glb": {
+   "source": "Poly Haven, Plastic Broom, its handle stood upright",
+   "url": "https://polyhaven.com/a/plastic_broom",
+   "licence": "CC0 1.0"
+  }
  }
 }

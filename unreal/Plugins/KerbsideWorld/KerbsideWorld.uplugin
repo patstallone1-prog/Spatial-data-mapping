@@ -6,6 +6,6 @@
   "Description": "City collision, grounded movement, physically based atmosphere, dynamic daylight and Chaos vehicle traffic.",
   "Category": "Kerbside",
   "CanContainContent": false,
-  "Plugins": [{"Name":"CelestialVault","Enabled":true}, {"Name":"ChaosVehiclesPlugin","Enabled":true}, {"Name":"Water","Enabled":true}],
+  "Plugins": [{"Name":"CelestialVault","Enabled":true}, {"Name":"ChaosVehiclesPlugin","Enabled":true}, {"Name":"Water","Enabled":true}, {"Name":"Niagara","Enabled":true}, {"Name":"CableComponent","Enabled":true}],
   "Modules": [{"Name": "KerbsideWorld", "Type": "Runtime", "LoadingPhase": "Default"}]
 }

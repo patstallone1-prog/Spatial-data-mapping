@@ -18,6 +18,8 @@ public class KerbsideWorld : ModuleRules
         PrivateDependencyModuleNames.AddRange(new[] { "RenderCore", "RHI" });
         // The bay's waves (UKerbsideWaterWaves): the engine's Water plugin, which the project enables.
         PrivateDependencyModuleNames.Add("Water");
+        // The hose, the fishing line and the water they carry (UKerbsideWork).
+        PrivateDependencyModuleNames.AddRange(new[] { "Niagara", "CableComponent" });
         // The street lines' ribbons and the far city's shells, made in the editor (AKerbsideStreetLines,
         // UKerbsideFarBuilder).
         if (Target.bBuildEditor)

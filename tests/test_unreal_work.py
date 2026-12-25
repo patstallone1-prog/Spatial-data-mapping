@@ -14,7 +14,7 @@ def test_every_model_and_the_moves_have_their_licence():
 
     files = {p.relative_to(work_setup.MODELS).as_posix() for p in work_setup.MODELS.rglob("*.glb")}
     assert files == set(json.loads((work_setup.MODELS / "LICENCES.json").read_text())["files"])
-    assert {n for p in work_setup.MODELS.glob("*.glb") for n in crime_setup.pieces_in(p)} == {"watering_can", "hose_coil", "fishing_rod"}
+    assert {n for p in work_setup.MODELS.glob("*.glb") for n in crime_setup.pieces_in(p)} == {"watering_can", "hose_coil", "fishing_rod", "litter_can", "litter_bottle", "litter_pack", "push_broom"}
 
 
 def test_the_moves_are_the_ones_made_for_the_people():

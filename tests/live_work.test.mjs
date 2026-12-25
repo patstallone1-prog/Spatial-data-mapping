@@ -45,7 +45,7 @@ const hold = async (c, most = 400) => { for (let i = 0; i < most && c.work.on; i
 
 test("the whole of a shift's shelf: a carton by a gap, held, and the goods stand there again", async () => {
   const c = city(), pl = await atWork(c, "stock"), t = c.p.clocked.task; assert.ok(t.item, c.said()); const S = c.play.shopping.now, gone = S.gone.size; assert.ok(gone >= 1);
-  const site = c.work.found.find((s) => s.act === "stock"); assert.ok(site, "a place to stand"); c.to(site.spot); await c.step(1); assert.equal(c.prompt().word, "Fill the shelf"); assert.equal(c.play.snapshot().work.things[0].model, "k_furniture_cardboardBoxOpen");
+  const site = c.work.found.find((s) => s.act === "stock"); assert.ok(site, "a place to stand"); c.to(site.spot); await c.step(1); assert.equal(c.prompt().word, "Fill the shelf"); assert.equal(c.play.snapshot().work.things[0].model, "ph_cardboard_box_01");
   const had = c.w.onShelf({ id: pl.id }, t.item); assert.ok((await c.r()).ok); await c.step(20); const s = c.play.snapshot().work; assert.equal(s.on.act, "stock"); assert.ok(s.on.done >= 1 && s.on.held, JSON.stringify(s.on)); assert.ok(s.on.each);
   await c.play.act({ act: "work_hold", on: false }); await c.step(20); const paused = c.work.on.done; await c.step(20); assert.equal(c.work.on.done, paused, "let go: it waits"); assert.equal(c.prompt().word, "Fill the shelf"); await c.r(); await hold(c);
   assert.equal(c.work.on, null); assert.equal(c.w.onShelf({ id: pl.id }, t.item), had + t.n); assert.equal(S.gone.size, gone - t.n); assert.match(c.said(), /The shelf is full/); assert.notEqual(c.p.clocked.task?.id, t.id); assert.equal(c.p.clocked.tasks_total, 1);
@@ -53,7 +53,7 @@ test("the whole of a shift's shelf: a carton by a gap, held, and the goods stand
 test("swept into a heap, the heap into a bag, and the bag to the kerb or a can", async () => {
   const c = city(); await atWork(c, "sweep"); const site = c.work.found.find((s) => s.act === "sweep"); assert.ok(site); await c.play.act({ act: "shop_out" }); c.to(site.spot); await c.step(5);
   for (const t of site.things) { assert.equal(c.work.road(t.x, t.z), false); assert.equal(c.work.indoors(t.x, t.z), false); }
-  assert.equal(c.prompt().word, "Sweep the pavement"); await c.r(); await c.step(18); const w = workInUnreal(c.play.snapshot().work); assert.equal(w.on.clip, "Sweep"); assert.equal(w.on.hand, "ph_plastic_broom"); assert.ok(w.things.some((t) => t.n === 1), "one pushed"); await hold(c);
+  assert.equal(c.prompt().word, "Sweep the pavement"); await c.r(); await c.step(18); const w = workInUnreal(c.play.snapshot().work); assert.equal(w.on.clip, "Sweep"); assert.equal(w.on.hand, "push_broom"); assert.ok(w.things.some((t) => t.n === 1), "one pushed"); await hold(c);
   c.p.clocked.task = null; c.p.clocked.next_task = Infinity; await c.step(5); const heap = c.work.found.find((s) => s.heap); assert.ok(heap); c.to(heap.spot); await c.step(1); assert.equal(c.prompt().word, "Pick up the litter"); assert.equal(c.prompt().needs, undefined, "lent on the shift"); const b = await c.r(); assert.ok(b.ok, b.error); await hold(c);
   assert.equal(c.work.load.model, "imp_trash_bag"); const f = c.work.front(heap.place); c.to(c.work.at(f, f.kerb - 0.6, 3)); await c.step(1); assert.equal(c.prompt().word, "Leave the bag at the kerb"); await c.r(); await c.step(5); assert.equal(c.work.load, null); assert.ok(c.play.snapshot().work.things.some((t) => t.model === "imp_trash_bag"));
 });

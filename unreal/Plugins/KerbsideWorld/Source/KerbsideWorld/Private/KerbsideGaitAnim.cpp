@@ -53,9 +53,9 @@ FKerbsideGaitClips FKerbsideGaitClips::Beside(const USkeletalMesh* Mesh)
 
 bool UKerbsideGaitAnim::PlaysOnce(FName Act, bool& bHolds)
 {
-    static const FName Fall(TEXT("Fall")), Head(TEXT("HitHead")), Chest(TEXT("HitChest")), Cross(TEXT("PunchCross")), Up(TEXT("GetUp")), Vault(TEXT("Vault")), Throw(TEXT("Throw")), Lift(TEXT("PickUpFloor")), Swing(TEXT("SwingHeld")), Shot(TEXT("Shoot")), Load(TEXT("Reload")), Give(TEXT("HandOver"));
+    static const FName Fall(TEXT("Fall")), Head(TEXT("HitHead")), Chest(TEXT("HitChest")), Cross(TEXT("PunchCross")), Up(TEXT("GetUp")), Vault(TEXT("Vault")), Throw(TEXT("Throw")), Lift(TEXT("PickUpFloor")), Swing(TEXT("SwingHeld")), Shot(TEXT("Shoot")), Load(TEXT("Reload")), Give(TEXT("HandOver")), Cast(TEXT("Cast")), Box(TEXT("LiftBox")), Down(TEXT("SetDown")), Reach(TEXT("ReachUp")), Shelf(TEXT("PutOnShelf"));
     bHolds = Act == Fall;
-    return bHolds || Act == Head || Act == Chest || Act == Cross || Act == Up || Act == Vault || Act == Throw || Act == Lift || Act == Swing || Act == Shot || Act == Load || Act == Give;
+    return bHolds || Act == Head || Act == Chest || Act == Cross || Act == Up || Act == Vault || Act == Throw || Act == Lift || Act == Swing || Act == Shot || Act == Load || Act == Give || Act == Cast || Act == Box || Act == Down || Act == Reach || Act == Shelf;
 }
 
 void UKerbsideGaitAnim::Once(FName Act)
