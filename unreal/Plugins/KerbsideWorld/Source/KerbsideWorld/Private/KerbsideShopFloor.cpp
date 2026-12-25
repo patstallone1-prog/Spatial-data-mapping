@@ -232,15 +232,15 @@ void UKerbsideShopFloor::Read(const TSharedPtr<FJsonObject>& Told)
         for (const int32 I : Gone) if (!Now.Contains(I)) Show(I, true);
         Gone = MoveTemp(Now);
     }
+    const bool bHad = bCheckout || !CardSku.IsEmpty();
     CardSku = Str(Card, TEXT("sku")); CardName = Str(Card, TEXT("name")); CardPrice = Str(Card, TEXT("price"));
     CardGood = Card.IsValid() ? static_cast<int32>(Num(Card, TEXT("good"), -1.0)) : INDEX_NONE;
-    const bool bHad = bCheckout;
     bCheckout = Till.IsValid(); bConfirm = Flag(Till, TEXT("confirm"));
     PayWord = Str(Till, TEXT("pay")); Total = Str(Till, TEXT("total")); Tax = Str(Till, TEXT("tax"));
     Bill.Reset();
     for (const auto& O : Objects(Till, TEXT("lines"))) Bill.Add({ Str(O, TEXT("text")), Str(O, TEXT("price")) });
     // (Something to press: the mouse is let go of, once, as it is for the phone.)
-    if (AKerbsideHUD* Hud = AKerbsideHUD::Of(GetWorld()->GetFirstPlayerController()); Hud && bCheckout && !bHad && !Hud->IsMouseFree()) Hud->FreeMouse();
+    if (AKerbsideHUD* Hud = AKerbsideHUD::Of(GetWorld()->GetFirstPlayerController()); Hud && (bCheckout || !CardSku.IsEmpty()) && !bHad && !Hud->IsMouseFree()) Hud->FreeMouse();
 }
 
 // ---- what you point at ------------------------------------------------------------------------------
