@@ -97,3 +97,8 @@ test("a hearing that is open is said for some seconds, and never with a weapon i
   const c = city(); c.play.cases = () => [{ id: "k1", name: "The People v. Sam" }]; const S = () => c.play.snapshot().line?.name === "Summons";
   await c.step(3); assert.equal(S(), false, "a crowbar in the hand"); c.p.hands = null; await c.step(3); assert.equal(S(), true); await c.step(90); assert.equal(S(), false); await c.step(200); assert.equal(S(), false);
 });
+test("a chase keeps the clock's time on a busy machine: steps half a second apart are half a second of it", async () => {
+  const c = city("pistol"); await c.step(2); c.play.police.wanted({ offence: "o1", crime: "robbery", severity: 5 }, { x: c.play.at.x, z: c.play.at.z }); const S = c.play.police.chase, t0 = S.t, ms0 = c.at.ms; assert.ok(S.on);
+  for (let i = 0; i < 20 && S.on && !c.play.police.locked; i += 1) { c.at.ms += 400; await c.step(1); }
+  const gone = (c.at.ms - ms0) / 1000; assert.ok(Math.abs(S.t - t0 - gone) < 0.7, `${(S.t - t0).toFixed(1)} s of chase in ${gone.toFixed(1)} s`);
+});

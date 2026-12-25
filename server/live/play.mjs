@@ -396,7 +396,10 @@ export class LivePlay {
       if (p) Object.assign(v, p.hidden ? { hidden: true } : { x: p.x, z: p.z, yaw: p.yaw });
     }
     this.scenes.step(Math.min(dt, 0.1), T, ms / 1000);
-    this.police.frame(Math.min(dt, 0.1));
+    // (All of the time that has gone, in tenths: a step held up by a busy machine -- Unreal beside it -- was cut
+    // to one tenth, and the chase and everyone in it ran at two thirds of the clock's time, 2026-12-25.)
+    const gone = this.policedAt === undefined ? dt : (ms - this.policedAt) / 1000; this.policedAt = ms;
+    for (let left = Math.max(0, Math.min(gone, 1)); left > 1e-3; left -= 0.1) { this.police.frame(Math.min(left, 0.1)); if (this.police.locked) break; }
     if (this.courtroom.active) this.courtroom.frame(dt);
     // In someone's hands: their pose, and moved by them alone.
     const pose = this.police.pose;
