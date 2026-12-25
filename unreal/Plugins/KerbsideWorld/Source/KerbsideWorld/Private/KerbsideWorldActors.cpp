@@ -501,11 +501,11 @@ void AKerbsideWalker::TakeTour(float DeltaSeconds)
         TourFrames = 0; TourSlow = 0; TourWorst = 0.f; TourTime = 0.f; TourGame = 0.0; TourRender = 0.0; TourGpu = 0.0;
         return;
     }
-    // (A jump of half a kilometre: the stop's time runs once the tiles there have come in.)
+    // (A jump of half a kilometre: the stop's time runs once the tiles there have come in. Stood where you were, it is for what happens there, and does not wait.)
     if (TourFrames == 0 && TourWaited < 125.f)
     {
         UWorldPartitionSubsystem* Tiles = GetWorld()->GetSubsystem<UWorldPartitionSubsystem>();
-        if (bWaiting || (TourWaited < 15.f && Tiles && !Tiles->IsAllStreamingCompleted()))
+        if (bWaiting || (!Stop.bStay && TourWaited < 15.f && Tiles && !Tiles->IsAllStreamingCompleted()))
         {
             TourWaited += DeltaSeconds;
             TourUntil = ShotsClock + Stop.Seconds;
