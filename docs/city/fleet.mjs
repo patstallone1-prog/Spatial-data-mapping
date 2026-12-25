@@ -314,7 +314,7 @@ function redundant(R, T, m, role, hh) {
 
 //: How far apart along the pavement by a bus stop's pole its riders wait (m), and how many are in
 //: sight there at once: a busy Muni stop at the evening peak has a dozen or so at the pole.
-const STOP_SPREAD_M = 6, STOP_WAIT_MAX = 12;
+const STOP_SPREAD_M = 9, STOP_WAIT_MAX = 6;
 //: Where across the pavement each walker keeps: their own line, this share of the way from the
 //: kerb to the pavement's middle line and past it (by their id). Everyone had walked the one line
 //: PAVE_M out, so they met in single file, and at each corner all of a block's walkers came to
@@ -3393,8 +3393,9 @@ export class City {
         if (seg.mode === "bus") continue;
         if (seg.mode === "wait") {
           if (!near(seg.at[0], seg.at[1])) continue;
-          // No more at one stop than STOP_WAIT_MAX: the rest are not in sight (as most walks are not).
-          const key = seg.route ? `${seg.route}:${Math.round(seg.at[0] / 12)}:${Math.round(seg.at[1] / 12)}` : null;
+          // No more at one stop than STOP_WAIT_MAX, whatever they wait for: the rest are not in sight (as most walks are not).
+          // (Twelve for each line made fourteen to seventeen round one pole, 2026-12-25.)
+          const key = seg.route ? `${Math.round(seg.at[0] / 24)}:${Math.round(seg.at[1] / 24)}` : null;
           if (key) { const k = (S.waits.get(key) || 0) + 1; S.waits.set(key, k); if (k > STOP_WAIT_MAX) continue; }
           people.push({ p, seg });
           continue;
