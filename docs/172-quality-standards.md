@@ -53,6 +53,12 @@ Before and after, three seeds of two minutes each a way (25 December, before the
 | Cars put down across each other as the city began blocked the street for good | untied in a second; none crashes in the first eight |
 | A turning bus's middle was behind the car, so the car went through its near end | seen by the part of it nearest (`fleet.mjs blocking`) |
 
+**A bus and a car nose to nose** (`server/live/knots.mjs`). The 22 turning left at Fillmore and Chestnut met a car waiting at its red light, and both stood for good. The
+junction is two nodes 8 m apart on the map (-1451,-334 and -1453,-342): the car waits rightly at the line of the far one, and so stands on the near one, 44 cm into the bus's way, with a van
+parked opposite. Cars used to drive through the bus there, so it was not seen. For a knot only: after 15 seconds the car backs up as much as 6 m, those behind it first, and
+waits till the bus is through. No room by 40 seconds, and the bus is let through that one car, until the two are apart. KNOTCOUNT
+Better one day: such pairs of nodes as one junction with one line. Tried and taken out: a line set further back (it asked about each node by itself and found no turn there).
+
 ## 3. The police: what they hear, see and make of it
 
 `docs/city/police-senses.mjs`, numbers in `rules.json` `law.senses`; `police.mjs` asks it of every officer there is: those in the chase, on
@@ -78,11 +84,5 @@ lie down at home, from the phone's To do; walking on gets you up. Only what you 
 Swimming is not slowed. It is one commit (c3057fa53), so that it can be taken out.
 
 ## 5. What is not so yet
-
-**A bus stuck at Fillmore and Chestnut.** The 22 turning left stands nose to nose with a car waiting at its red light, for good, and the street fills behind it.
-Before, cars drove through the bus there, so it was not seen. The junction is two nodes 8 m apart on the map (-1451,-334 and -1453,-342): the car waits rightly at
-the line of the far one, and so stands on the near one, 44 cm into the bus's way; a van parked opposite leaves the bus no room to go wider. Tried and taken out again: a line set further
-back (it asked about each node by itself, and found no turn at either of these two), and a bus creeping by with 4 cm to spare (there is not that much). What it needs: such pairs of nodes taken as one
-junction with one line, or the car at the front backing up two or three metres for a bus that has stood in front of it. `node scripts/vehicle_overlaps.mjs` shows it with seed 0, quiet.
 
 The Unreal game has no crouch, so nobody is ever crouched there. The helicopter is words on the screen: it sees nothing.

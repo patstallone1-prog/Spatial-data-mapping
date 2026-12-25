@@ -83,12 +83,14 @@ export async function overlaps({ minutes = 10, seed = 0, how = "quiet", area = [
       at.ms += step_s * 1000;
     }
     for (const e of open.values()) pairs.push(e);
-    return { how, seed, pairs, mean_ms: dist / Math.max(1, time), wait_s: wait, over_a_minute: waits.length, cars: cars / Math.max(1, steps), chased };
+    return { how, seed, pairs, mean_ms: dist / Math.max(1, time), wait_s: wait, over_a_minute: waits.length, knots: live.knots?.count || null, cars: cars / Math.max(1, steps), chased };
   } finally { Object.defineProperty(performance, "now", { value: real, configurable: true, writable: true }); }
 }
 export function told(runs) {
   const by = new Map(); for (const e of runs.flatMap((q) => q.pairs)) { const b = by.get(e.what) || by.set(e.what, { n: 0, long: 0, still: 0, s: 0, most: 0 }).get(e.what); b.n += 1; b.s += e.s; b.long += e.s > 0.5; b.still += e.still > 0.3; b.most = Math.max(b.most, e.s); }
   const all = runs.flatMap((q) => q.pairs), out = [`${runs[0].how}: ${runs.length} runs, ${all.length} pairs, over half a second ${all.filter((e) => e.s > 0.5).length}, standing ${all.filter((e) => e.still > 0.3).length}; ${runs.reduce((s, q) => s + q.cars, 0) / runs.length | 0} cars driven, mean ${(runs.reduce((s, q) => s + q.mean_ms, 0) / runs.length).toFixed(2)} m/s, longest wait ${Math.max(...runs.map((q) => q.wait_s)).toFixed(0)} s, waits of a minute ${runs.reduce((s, q) => s + q.over_a_minute, 0)}${runs[0].chased ? `, chased ${runs.map((q) => q.chased.toFixed(0)).join("/")} s` : ""}`];
+  // (A bus and a car nose to nose: server/live/knots.mjs.)
+  { const n = runs.map((q) => q.knots).filter(Boolean), sum = (k) => n.reduce((t, q) => t + q[k], 0); if (n.length) out.push(`  bus and car nose to nose ${sum("knots")}: the car backed up ${sum("backed")}, the bus let through it ${sum("through")}`); }
   for (const [k, b] of [...by].sort((x, y) => y[1].s - x[1].s)) out.push(`  ${String(b.n).padStart(5)} ${k.padEnd(52)} over 0.5 s ${String(b.long).padStart(4)}  standing ${String(b.still).padStart(4)}  longest ${b.most.toFixed(1)} s`);
   return out.join("\n");
 }

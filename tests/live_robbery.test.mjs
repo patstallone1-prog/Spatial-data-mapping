@@ -111,3 +111,17 @@ test("the till is held up from inside: not through the door, nor from the street
   }
   assert.ok(n > 0);
 });
+//: Every word a player can be shown, out of what Unreal is sent.
+const shown = (s) => [...(s.notes || []).map((n) => n.text), s.line?.name, s.line?.text, s.caption?.name, s.caption?.text, s.moment?.title, ...(s.moment?.lines || []), ...(s.hints || []).map((h) => h.word), s.crime?.prompt?.word, s.crime?.prompt?.needs, s.crime?.bar?.marks?.words, s.mail?.text].filter((t) => typeof t === "string" && t);
+test("in a chase no id is ever on the screen, nor what an officer thinks of you, filming or not", async () => {
+  const was = process.env.KERBSIDE_SENSES_SHOW; try {
+    for (const filming of ["", "1"]) {
+      if (filming) process.env.KERBSIDE_SENSES_SHOW = filming; else delete process.env.KERBSIDE_SENSES_SHOW;
+      const c = city(), all = new Set(), see = () => { for (const t of shown(c.play.snapshot())) all.add(t); }; await beside(c); const at = { ...c.play.at };
+      const cop = { id: "npc:263379396:1", name: "Ana Park", foot: true, x: at.x + 5, z: at.z, yaw: Math.PI / 2 }; c.play.police.wanted({ offence: "o1", crime: "robbery", severity: 5 }, { x: at.x, z: at.z }); await c.play.act({ act: "hear", kind: "glass" });
+      for (let k = 0; k < 500 && !c.play.police.locked; k += 1) { await c.step(1); see(); } c.play.police.seenBy?.(cop); see();
+      assert.ok(all.size >= 3, [...all].join(" | ")); assert.ok(c.play.police.minds().length > 0, "they are thinking");
+      for (const t of all) { assert.doesNotMatch(t, /\b(npc|veh|patrol|officer|person|player|off|bus|parked|visitor|commuter)[:|]/i, t); assert.doesNotMatch(t, /[a-z]_[a-z]|undefined|NaN|\[object/, t); assert.doesNotMatch(t, /\b(curious|suspicious|suspicion|certain|calm)\b/i, t); }
+    }
+  } finally { if (was === undefined) delete process.env.KERBSIDE_SENSES_SHOW; else process.env.KERBSIDE_SENSES_SHOW = was; }
+});

@@ -97,7 +97,6 @@ export function createPolice(api) {
   function feel(M, eye, dt, you, noises) {
     const heard = noises.map((n) => (dist(eye, n) < n.reach ? hears(R, eye, n, { walls: blocked(eye.x, eye.z, n.x, n.z), seed: n.n }) : null)).filter(Boolean), v = seeing(eye, you);
     const did = mindStep(R, M, dt, { heard, seen: v, you: v ? you : null, known: chase?.state.on ? knows(R, chase.state.report || {}, you) : 0, me: eye });
-    if (api.senses && (M.level !== M.shown)) { M.shown = M.level; api.senses(eye, M); }
     return { v, heard, did };
   }
   //: Those in the chase: each looks for himself. ``u.sees``: has you in sight, and knows it is you; kept while he can see you at all.

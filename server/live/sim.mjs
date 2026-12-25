@@ -25,6 +25,7 @@ import { buildLines, busesAt, prepareBusTracks } from "../../docs/city/transit.m
 import { VEHICLE_DIMS, bodyOf, paintOf } from "../../docs/city/vehicles.mjs";
 import { REGION, ROOT } from "./district.mjs";
 import { SolidStreet } from "./solid-street.mjs";
+import { Knots } from "./knots.mjs";
 import { into, intoBoxes, outline } from "../../docs/city/way-through.mjs";
 import { LIVERY } from "./models.mjs";
 import { bagCarried } from "./street-bags.mjs";
@@ -51,6 +52,7 @@ export const LIMITS = Object.freeze({ people: 140, people_m: 150, far_margin_m: 
 //: How long a step may spend on a sliced pass (ms).
 //: (Till the first pass is in there is nobody in the street to keep up with: more of each step goes to it.)
 const SCAN_STEP_MS = 40, FIRST_SCAN_MS = 90;
+const driven = (v) => ({ id: v.id, x: v.x, z: v.z, yaw: v.yaw || 0, speed: v.speed || 0, length: (VEHICLE_DIMS[v.model] || VEHICLE_DIMS.sedan)[2] });
 //: How far ahead a bus looks along the way it will go, and how short of what is in it it stops.
 const BUS_AHEAD = { steps: 5, every_ms: 600, short_m: 1.2 };
 //: How far into a park lane the eased ends of a leg go (view.mjs EASE_M).
@@ -147,7 +149,7 @@ export class LiveCity {
       wallAt: (x, z) => Boolean(city.footprintAt(x, z)), roadAt: (x, z) => Boolean(city.kerbside?.onRoad?.(x, z)), signalAt: (node, bearing, t) => signalAt(streets, node, bearing, t),
     });
     this.solid = new SolidStreet(this); this.wreckOf = new Map(); this.setAlong = new Map(); this.parkedNow = []; this.ease = (route, d, p, steered) => this.easeToSpots(route, d, p, { steered });
-    this.busLag = new Map(); this.busMem = new Map(); this.signalNodes = null;
+    this.busLag = new Map(); this.busMem = new Map(); this.knots = new Knots(this.drivers); this.signalNodes = null;
     this.scan = { people: [], vehicles: [] }; this.warm = false; this.scanAt = { x: Infinity, z: Infinity, ms: -Infinity };
     this.play = null; this.hits = [];
     this.people = []; this.vehicles = []; this.buses = []; this.lastMs = null; this.frames = 0;
@@ -490,7 +492,7 @@ export class LiveCity {
         const q = then[k].get(b.id); if (!q) return Infinity; const from = was, step = Math.hypot(q.x - was.x, q.z - was.z); gone += step; was = q; if (gone < 0.05) continue;
         const A = outline({ ...q, model: "bus" }, VEHICLE_DIMS), t = (k + 1) * BUS_AHEAD.every_ms / 1000;
         for (const o of body) {
-          if (o.id === b.id || Math.abs(o.x - A0.x) > 60 || Math.abs(o.z - A0.z) > 60) continue;
+          if (o.id === b.id || this.knots.lets(b.id, o.id) || Math.abs(o.x - A0.x) > 60 || Math.abs(o.z - A0.z) > 60) continue;
           const O = o.v > 0.5 ? { ...o, x: o.x + o.vx * t, z: o.z + o.vz * t } : o, room = o.parked ? -0.3 : 0.25, now = Math.max(0, intoBoxes(A0, o, room)) + 1e-3;
           // (Behind its nose and no deeper than now: it draws away from it.)
           if (!(intoBoxes(A, O, room) > now)) continue;
@@ -506,7 +508,8 @@ export class LiveCity {
     };
     for (const b of this.buses) {
       if (b.dwelling) continue;
-      const way = wayAhead(b, VEHICLE_DIMS.bus[2], others, this.signalsNear(b, tsec), b.id), clear = sweep(b);
+      b.heldFor = null; const way = wayAhead(b, VEHICLE_DIMS.bus[2], this.knots.on.has(b.id) ? others.filter((o) => !this.knots.lets(b.id, o.id)) : others, this.signalsNear(b, tsec), b.id), clear = sweep(b);
+      { const c = b.heldFor && this.vehicles.find((v) => v.id === b.heldFor && !v.parked); this.knots.step(dt, tsec, { id: b.id, x: b.x, z: b.z, yaw: b.yaw, speed: this.busMem.get(b.id)?.v ?? 9 }, c ? driven(c) : null, this.knots.on.get(b.id)?.asked ? this.vehicles.filter((v) => !v.parked && v.model !== "bike" && Math.abs(v.x - b.x) < 60 && Math.abs(v.z - b.z) < 60).map(driven) : c ? [driven(c)] : []); }
       // (Let on after its half minute it goes closer than it would, never through anyone: ``most``.)
       const most = clear < 0.6 ? 0 : paceFor(clear + SERVICE.stand_m, b.speed || 0);
       if (clear + SERVICE.stand_m < way.gap) { way.gap = clear + SERVICE.stand_m; way.why = "the car ahead"; }
@@ -514,10 +517,10 @@ export class LiveCity {
       if (pace < (b.speed || 0) - 0.05 && letOn(mem, pace < 0.3, dt, /light/.test(way.why || ""))) pace = most;
       if (pace < (b.speed || 0) - 0.05) {
         this.busLag.set(b.id, (this.busLag.get(b.id) || 0) + lagFor(pace, b.speed, dt));
-        b.heldBy = way.why; b.speed = Math.min(b.speed || 0, pace);
+        b.heldBy = way.why; b.speed = Math.min(b.speed || 0, pace); mem.v = b.speed;   // (as it goes, not as its timetable has it)
         continue;
       }
-      const lag = this.busLag.get(b.id);
+      mem.v = b.speed || 0; const lag = this.busLag.get(b.id);
       if (lag) { const left = lag - dt * 0.25; if (left > 0) this.busLag.set(b.id, left); else this.busLag.delete(b.id); }
     }
   }

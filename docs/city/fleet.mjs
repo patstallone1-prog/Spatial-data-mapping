@@ -5011,6 +5011,7 @@ export class Drivers {
         st.dodge = was; st.backUp = 0; st.noBack = tsec + 1; st.rv = 0; st.gearT = 0; st.forwardAt = tsec + T.gear_s;
       }
       if (st.forwardAt > tsec && st.v < 0.15) target = 0;   // (into forward gear)
+      if (st.yieldTill > tsec) target = 0;   // (backed up for a bus: there till it is through)
       if (st.v > target) st.v = Math.max(target, st.v - decel * dt);
       else st.v = Math.min(target, st.v + T.accel * dt);
       // How long it has stood (a jam is cars stood longer than a light holds them), and how long
@@ -5614,6 +5615,9 @@ export class Drivers {
   }
   //: A car stopped where it is (a crash): it goes no further on this leg.
   stop(id, hit) { const st = this.cars.get(id); if (st) { st.hit = hit; st.v = 0; } }
+  //: ``id`` backs up ``m`` metres if there is room behind it, and stands there till ``until`` (s): for a bus it stands nose to nose with (server/live/knots.mjs).
+  giveWay(id, m, until) { const st = this.cars.get(id); if (!st || st.hit) return false; st.yieldTill = until; if (m > 0 && !(st.backUp > 0)) { st.backUp = m; st.dodgeTo = 0; st.hold = null; } return true; }
+  letGo(id) { const st = this.cars.get(id); if (st) { st.yieldTill = 0; st.backUp = 0; } }
   //: A car's distance along its leg and its speed, while it is driven here.
   stateOf(id) { return this.cars.get(id) || null; }
   //: ``id`` is held where it stands a moment (0.12 s, renewed by the page each frame it still holds):
