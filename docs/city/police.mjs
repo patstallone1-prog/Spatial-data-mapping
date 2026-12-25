@@ -167,6 +167,11 @@ export function createPolice(api) {
       callStep(R, k.plan, dt, { attacker_m: d });
       if (k.plan.state === "phone" || k.plan.state === "talking") {
         k.at ||= { x: entry.x, z: entry.z };
+        // (Nobody rings at arm's length from whoever they are ringing about: a few steps off first. Stood there, no call ever began.)
+        if (api.stepAway && k.plan.state === "phone" && d < 7) {
+          const L = d || 1, s = api.stepAway(k.at, (entry.x - you.x) / L, (entry.z - you.z) / L, 2.6 * dt);
+          Object.assign(entry, { x: k.at.x, z: k.at.z, yaw: Math.atan2(-s.x, -s.z), moving: true, speed: 2.6, activity: "getting away to call" }); posed = true; continue;
+        }
         entry.x = k.at.x; entry.z = k.at.z; entry.moving = false; entry.gesture = { kind: "phone", f: 0.5 };
         entry.activity = k.plan.state === "talking" ? "calling 911" : "getting their phone out";
         entry.yaw = Math.atan2(-(you.x - entry.x), -(you.z - entry.z));

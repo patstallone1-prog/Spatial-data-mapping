@@ -153,7 +153,7 @@ export class LiveRobbery {
     // The word and the drawer are one event.
     if (r.does === "fight") { this.say(name, SAY.fight, q.id); c.act = "PunchGuard"; }
     else { this.say(name, r.does === "flee" ? SAY.flee : SAY.till, q.id); P.sounds.hear("till", t); c.act = "HandOver"; c.drawer = true; await this.wait(this.R.crime.robbery.hand_over_s); if (r.cash) P.sounds.hear("coins", t); P.notify(r.cash ? `You take ${this.R.fmt(r.cash)} from the till.` : "The drawer is empty."); }
-    c.act = "Call"; P.police.crime(r.offence, { x: t.x, z: t.z }, { alarm: true, victim: { id: q.id, name, phone: true } }); await P.fresh?.(); return r;
+    c.act = "Call"; P.police.crime(r.offence, { x: t.x, z: t.z }, { alarm: true, victim: { id: q.id, name, phone: true }, unseenVictim: true }); await P.fresh?.(); return r;
   }
   wait(s) { return this.play.random === Math.random ? new Promise((r) => setTimeout(r, s * 1000)) : Promise.resolve(); }
 

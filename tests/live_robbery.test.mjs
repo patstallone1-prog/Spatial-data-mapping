@@ -70,3 +70,12 @@ test("a talk ends with the deed, and none starts while you hold a weapon or are 
   const c = city(), q = await beside(c); assert.equal(c.play.crime.busyWith(), true, "a crowbar in the hand"); c.p.hands = null; assert.equal(c.play.crime.busyWith(), false);
   await c.play.act({ act: "throw", charge: 0 }); assert.equal(c.play.crime.busyWith(), true, "just after a deed"); c.at.ms += 9000; assert.equal(c.play.crime.busyWith(), false); void q;
 });
+test("a till held up: whoever was at it rings once you have gone, and you are told", async () => {
+  const c = city(); await c.step(2);
+  for (const pl of c.live.roster.places.values()) {
+    if (!pl.shops?.length || !pl.door) continue; c.to(pl.door.x + pl.door.nx * 1.2, pl.door.z + pl.door.nz * 1.2); await c.step(1); if (c.play.snapshot().crime.prompt?.id !== "till") continue;
+    const r = await c.play.act({ act: "r" }); assert.ok(r.ok, r.error); c.p.hands = null; c.to(c.play.at.x + 40, c.play.at.z + 40); await c.step(220);
+    assert.ok(c.sent.some(([w, a]) => w === "report_crime" && a.ok), "somebody got through"); assert.match(c.said() + (c.play.police.chase?.on ? "reported" : ""), /reported|saw that/); return;
+  }
+  assert.fail("no till");
+});
