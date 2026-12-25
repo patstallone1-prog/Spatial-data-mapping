@@ -54,19 +54,20 @@ export async function chase(T, kind, seed, severity = 5) {
     const DT = STEPS[0] + (STEPS[1] - STEPS[0]) * r();
     if (SNAG && t > nextSnag) { snagged = t + SNAG * (0.4 + 0.6 * r()); nextSnag = snagged + 5 + r() * 12; }
     const E = eyes(); if (first === null && police.chase.found) first = t;
-    // (At rest till they are about; then off.)
-    const flee = kind !== "shuffles" && police.chase.found;
+    // (At rest till they are about; then off. Whoever means to hide goes as soon as the game says they have been reported.)
+    const flee = kind !== "shuffles" && (police.chase.found || (kind === "hides" && police.chase.on));
     if (kind === "drives") {
       if (nxt === null) { const pick = streets.edges[cur].filter((e) => e.drive && streets.reach.has(e.to)); if (!pick.length) { cur = streets.nearest(car.x, car.z, "drive", 200); } else { let best = -1e9; for (const e of pick) { const n = streets.nodes[e.to], away = Math.min(...E.map((q) => dist(q, n)), 160), s = away + (been.get(e.to) || 0) * -25 + r() * 30 + (e.to === way.from ? -60 : 0); if (s > best) { best = s; nxt = e.to; } } been.set(nxt, (been.get(nxt) || 0) + 1); } }
       if (nxt !== null) { const n = streets.nodes[nxt], d = dist(car, n), yaw = Math.atan2(-(n.x - car.x), -(n.z - car.z)), turn = Math.abs(Math.atan2(Math.sin(yaw - car.yaw), Math.cos(yaw - car.yaw)));
         const cop = (yw, m) => E.some((q) => { if (q.foot) return false; const a = -(q.x - car.x) * Math.sin(yw) - (q.z - car.z) * Math.cos(yw), b = (q.x - car.x) * Math.cos(yw) - (q.z - car.z) * Math.sin(yw); return a > 0.5 && a < m && Math.abs(b) < 2.6; });
+        // (Turned round in the street in five seconds, a three-point turn, and not with one of them within three lengths behind.)
         // (A police car across the road ahead is a wall: braked for, turned round before, and with another behind there is no way out. One in four tries the gap beside it.)
-        const block = cop(yaw, 6 + car.speed * 0.9), back = cop(yaw + Math.PI, 9), gap = block && Math.floor(t / 4 + seed) % 4 === 0;
-        const top = !flee ? 9 : block && !gap ? 0 : gap ? 5 : turn > 0.5 ? 8 : 21; car.speed = Math.max(0, car.speed + Math.max(-9 * DT, Math.min(4 * DT, top - car.speed))); if (block && !gap && car.speed < 1 && !back && (slow += DT) > 1.8) { slow = 0; const k = cur; cur = nxt; nxt = k; car.speed = 1; }
+        const block = cop(yaw, 6 + car.speed * 0.9), back = cop(yaw + Math.PI, 14), gap = block && Math.floor(t / 4 + seed) % 4 === 0;
+        const top = !flee ? 9 : block && !gap ? 0 : gap ? 5 : turn > 0.5 ? 8 : 21; car.speed = Math.max(0, car.speed + Math.max(-9 * DT, Math.min(4 * DT, top - car.speed))); if (block && !gap && car.speed < 1 && !back && (slow += DT) > 5) { slow = 0; const k = cur; cur = nxt; nxt = k; car.speed = 1; }
         const st = Math.min(d, car.speed * DT); car.x += ((n.x - car.x) / (d || 1)) * st; car.z += ((n.z - car.z) / (d || 1)) * st; car.yaw += Math.max(-2.5 * DT, Math.min(2.5 * DT, Math.atan2(Math.sin(yaw - car.yaw), Math.cos(yaw - car.yaw)))); if (d - st < 0.5) { way.from = cur; cur = nxt; nxt = null; } }
       you.x = car.x; you.z = car.z; you.yaw = car.yaw;
     } else if (kind === "shuffles") { you.x += Math.sin(t * 2) * 0.05; you.z += Math.cos(t * 2) * 0.05; }
-    else if (flee && kind === "hides" && !police.locked && !seen() && (away += DT) > 3 + seed % 4) {
+    else if (flee && kind === "hides" && !police.locked && !seen() && (away += DT) > 8 + seed % 6) {
       hide ||= hidingPlace(T, you) || { way: [] }; const to = hide.way[0], pace = hide.way.length ? (wind < V.low ? WALK * V.slow_factor : WALK) : 0; if (to) { const d = dist(you, to), st = Math.min(d, pace * DT); if (d > 0.01) { you.yaw = Math.atan2(-(to.x - you.x), -(to.z - you.z)); you.x += (to.x - you.x) / d * st; you.z += (to.z - you.z) / d * st; } if (d - st < 0.2) hide.way.shift(); }
       nxt = null; cur = streets.nearest(you.x, you.z, "walk", 200) ?? cur;
     } else if (flee && !police.locked) {
@@ -85,6 +86,7 @@ export async function chase(T, kind, seed, severity = 5) {
     }
     if (T.log && Math.round(t * 10) % 10 === 0) { const v = dist(you, T.was || you); T.was = { ...you }; T.log.push(`${t.toFixed(0)}s v ${v.toFixed(1)} seen ${seen()} cars ${police.vehicles().length} ` + police.units().map((u) => u.officer ? `O${dist(u.officer, you).toFixed(0)}` : `c${dist(u, you).toFixed(0)}`).join(" ")); }
     for (const m of police.minds()) if (m.share && !m.sees) heads[m.share] += DT;
+    if (T.watch) T.watch({ t, you, seen: seen(), hide, away, wind, police, cur });
     steps.push([t, you.x, you.z]); while (steps[0][0] < t - 1.5) steps.shift(); on = Math.hypot(you.x - steps[0][1], you.z - steps[0][2]) / Math.max(0.1, t - steps[0][0]); if (!police.locked) still = on;
     for (let left = DT; left > 1e-3; left -= 0.1) { police.frame(Math.min(left, 0.1)); await null; } t += DT; most = Math.max(most, police.vehicles().length); if (!police.chase.on && !end && !police.locked && t > 5 && !said.includes("You got away.")) { for (let k = 0; k < 400 && !end; k += 1) { police.frame(0.1); await null; } end ||= "over"; }
   }

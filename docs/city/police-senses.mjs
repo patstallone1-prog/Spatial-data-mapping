@@ -45,7 +45,8 @@ export function sees(R, eye, you, { light = "day", clear = true } = {}) {
   const off = Math.abs(turned(eye.yaw || 0, yawTo(eye, you))) * 180 / Math.PI, side = off <= V.sharp_deg ? 1 : off >= V.edge_deg ? 0 : 1 - (1 - V.edge_k) * (off - V.sharp_deg) / (V.edge_deg - V.sharp_deg);
   const angle = d < V.beside_m ? Math.max(side, V.beside_k) : side; if (!angle) return 0;
   const v = Math.abs(you.speed || 0), going = you.driving ? 1 : v > R.law.senses.noise.run_ms ? V.running_k : v < 0.2 ? V.still_k : 1;
-  const wheel = eye.car && Math.abs(eye.v || 0) > V.at_wheel_ms ? V.at_wheel_k : 1;
+  // (At the wheel, an eye on the road: a car on the road ahead is what he is looking at.)
+  const wheel = eye.car && Math.abs(eye.v || 0) > V.at_wheel_ms && !(you.driving && off <= V.sharp_deg) ? V.at_wheel_k : 1;
   return clamp(wheel * angle * (1 - (d / reach) ** V.fade) * going * (you.crouched && !you.driving ? V.crouched_k : 1) * (you.driving ? 1 : 1 - Math.min(V.crowd_most, V.crowd_each * (you.crowd || 0))));
 }
 //: ``building(ax, az, bx, bz)``: whether one stands between. ``tall``: vans and buses [{x, z, yaw, length, width}].

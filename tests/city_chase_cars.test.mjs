@@ -84,13 +84,13 @@ test("an officer is a little slower than you over distance, however fast you rea
   const C = R.law.chase; assert.ok(runPace(R, 10) < 5.36); assert.ok(runPace(R, 1) > runPace(R, 10)); assert.ok(runPace(R, 10, 4.4) < 4.4 && runPace(R, 10, 4.4) > 3.5, "held up, they are too"); assert.ok(runPace(R, 10, 1) >= C.run_ms * C.your_least - 1e-9, "but never a stroll"); assert.equal(runPace(R, 10, 9), C.run_ms);
 });
 test("an officer on you holds you, in the first minute as in the last", () => {
-  const long = (pace) => { const w = {}; for (let t = 0; t < 8; t += 0.1) if (caughtStep(R, w, 0.1, { gap_m: 0.5, pace }) === "held") return t; return null; }; assert.ok(long(0) < 0.7 && long(4) < 1.2 && long(4) > long(0));
+  const long = (pace) => { const w = {}; for (let t = 0; t < 8; t += 0.1) if (caughtStep(R, w, 0.1, { gap_m: 0.5, pace }) === "held") return t; return null; }; assert.ok(long(0) < 0.7 && long(5.36) < 1.2 && long(5.36) > long(0));
 });
 
 test("no officer knows your place unless somebody sees or hears you: gone behind a wall, where you really are changes nothing they do", async () => {
   const play = async (then, heard = false) => {
     // (Vans down both kerbs, told of by the ninety metres round what is asked about, as the game tells of them: told of round you, they gave you away.)
-    let hidden = false; const vans = Array.from({ length: 120 }, (_, k) => ({ x: k % 2 ? 3 : 9, z: 40 - k * 5, yaw: 0, width: 2, length: 5 })), c = city({ blocked: () => hidden, extra: { tall: (at) => (hidden ? vans.filter((v) => Math.hypot(v.x - at.x, v.z - at.z) < 90) : []) } }); await c.report(); await c.step(120, () => { c.you.z -= 0.3; }, () => c.police.units().some((u) => u.officer)); assert.ok(c.said.includes("They have seen you."));
+    let hidden = false; const vans = Array.from({ length: 120 }, (_, k) => ({ x: k % 2 ? 3 : 9, z: 40 - k * 5, yaw: 0, width: 2, length: 5 })), c = city({ blocked: () => hidden, extra: { tall: (at) => (hidden ? vans.filter((v) => Math.hypot(v.x - at.x, v.z - at.z) < 90) : []) } }); await c.report(); await c.step(120, () => { if (c.police.chase.found) c.you.z -= 0.3; }, () => c.police.units().some((u) => u.officer)); assert.ok(c.said.includes("They have seen you."));
     hidden = true; await c.step(1.5); const way = [], at = { ...c.you }; then(c.you, at); await c.step(110, () => { if (heard) c.you.x += 0.3 * Math.sign(heard); way.push(JSON.stringify([c.police.vehicles().map((v) => [v.id, Math.round(v.x * 10), Math.round(v.z * 10)]), c.police.people().map((o) => [o.id, Math.round(o.x * 10), Math.round(o.z * 10)]), c.police.chase.net, [...(c.police.chase.shares || [])], c.police.chase.area])); }); return { way, sees: c.police.minds().some((m) => m.sees), c };
   };
   const a = await play(() => {}), b = await play((you, at) => { you.x = at.x + 380; you.z = at.z - 260; }), d = await play((you, at) => { you.x = at.x - 500; you.z = at.z + 300; });
