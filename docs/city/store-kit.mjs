@@ -15,6 +15,8 @@ import { SUPERMARKET_KINDS, planGrocery } from "./grocery-room.mjs";
 import { hash32 } from "./people.mjs";
 import { planStore } from "./store-room.mjs";
 import { STORE_DIR, shelfLevels, shelfUnits } from "./shelf-kit.mjs";
+import { TRADE_PIECES, planTrade } from "./trade-kit.mjs";
+import { TRADE_SIGNS } from "./trade-pieces.mjs";
 
 const SPAWN = "interior-assets/spawn/", HOME = `${SPAWN}home/`;
 //: The pieces: file, size [across, up, deep] (m). ``face``: which way the model's front is (-1: -z, as a
@@ -43,6 +45,8 @@ export const PIECES = {
   ...Object.fromEntries([0, 1].flatMap((n) => [[`coffee-table-${n}`, { file: `${HOME}coffee-table-${n}.glb`, size: [1.19, 0.48, 0.52], top: 0.48, face: 1 }], [`nightstand-${n}`, { file: `${HOME}nightstand-${n}.glb`, size: [0.58, 0.6, 0.58], top: 0.605, face: 1 }], [`sideboard-${n}`, { file: `${HOME}sideboard-${n}.glb`, size: [1.64, n ? 0.685 : 0.9, 0.58], face: 1 }]])),
   ...Object.fromEntries([0, 1, 2, 3].flatMap((n) => [[`rug-${n}`, { file: `${HOME}rug-${n}.glb`, size: [2.2, 0.05, 1.83], face: 1 }], [`chair-${n}`, { file: `${HOME}chair-${n}.glb`, size: [0.62, 0.92, 0.56], face: 1 }]])),
   lamp: { file: `${HOME}table-lamp.glb`, size: [0.35, 0.48, 0.34] },
+  // What the other trades are furnished with (trade-kit.mjs, docs/178).
+  ...TRADE_PIECES,
 };
 
 //: The trades it lays out. ``wall``: what lines the walls, one after another; ``back``: across the back;
@@ -296,7 +300,8 @@ function kitShelves(fixtures, program) {
 //: ``id``: the building's, which turns what its pieces are.
 export function planShop(space, kind, id = "") {
   if (SUPERMARKET_KINDS.has(kind)) { const g = planGrocery(space, kind); if (g) return g; }
-  return planKitStore(space, kind, hash32(String(id), "store")) || planStore(space, kind);
+  const seed = hash32(String(id), "store");
+  return planTrade(space, kind, seed, PIECES) || planKitStore(space, kind, seed) || planStore(space, kind);
 }
 
 //: Whether one can stand at (x, z): inside, off every fixture, not behind the counter.

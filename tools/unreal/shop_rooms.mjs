@@ -15,6 +15,8 @@ import { planRestaurant, restaurantService } from "../../docs/city/restaurant-ro
 import { restaurantLook, restaurantScene } from "../../docs/city/restaurant-scene.mjs";
 import { furnishStore, planShop } from "../../docs/city/store-kit.mjs";
 import { DINING_PIECES, dishPieces, furnishDining, planDining } from "../../docs/city/dining-kit.mjs";
+import { TRADE_LOOK, tradeProgramOf } from "../../docs/city/trade-kit.mjs";
+import { TRADE_SIGNS } from "../../docs/city/trade-pieces.mjs";
 import { storeKit } from "../../docs/city/store-kit.mjs";
 import { fitRoomRect, planStore, storeFixtures } from "../../docs/city/store-room.mjs";
 
@@ -85,15 +87,21 @@ export function shopRoom(THREE, R, { way, ring, door, y, area = 0, doc = null, k
   if (!F || F.width < 2.4 || F.depth < 2.4) return null;
   const seed = hash32(String(way.osm_id), "store"), g = new THREE.Group();
   g.name = "city-shop-room"; g.position.set(F.x, y, F.z); g.rotation.y = Math.atan2(F.nx, F.nz);
-  const W = Math.max(0.5, F.width - 0.06), D = Math.max(0.5, F.depth - 0.03), H = 3.2;
+  const W = Math.max(0.5, F.width - 0.06), whole = Math.max(0.5, F.depth - 0.03), H = 3.2, space = { width: W, depth: whole, doorX: F.doorX, name: trade.name }, kind = trade.shops[0] || "shop";
+  // (Laid out first: a trade's room may end short of the building's own back, trade-kit.mjs.)
+  let fixtures = null, dining = null, plan = trade.kitchen ? null : kit ? planShop(space, kind, way.osm_id) : planStore(space, kind);
+  const D = plan?.trade ? plan.depth : whole;
   const plane = (name, color, w, h, place) => {
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ color, roughness: 0.85, side: THREE.DoubleSide }));
     mesh.name = name; mesh.userData.surface = "interior"; place(mesh); g.add(mesh);
   };
+  const look = kit && !trade.kitchen && TRADE_LOOK[tradeProgramOf(trade.shops[0], trade.name)], under = look && kit.get(look[0])?.[0], WALL = look ? look[1] : null;
   plane("shop-floor", 0x8a6f55, W, D, (m) => { m.rotation.x = -Math.PI / 2; m.position.set(0, 0, D / 2); });
   plane("shop-ceiling", 0xf4f2ee, W, D, (m) => { m.rotation.x = Math.PI / 2; m.position.set(0, H, D / 2); });
-  plane("shop-back", 0xe4ddd1, W, H, (m) => { m.rotation.y = Math.PI; m.position.set(0, H / 2, D); });
-  for (const side of [-1, 1]) plane("shop-side", 0xd3cbbd, D, H, (m) => { m.rotation.y = -side * Math.PI / 2; m.position.set(side * W / 2, H / 2, D / 2); });
+  plane("shop-back", WALL ?? 0xe4ddd1, W, H, (m) => { m.rotation.y = Math.PI; m.position.set(0, H / 2, D); });
+  for (const side of [-1, 1]) plane("shop-side", WALL ?? 0xd3cbbd, D, H, (m) => { m.rotation.y = -side * Math.PI / 2; m.position.set(side * W / 2, H / 2, D / 2); });
+  // A trade's own floor (its picture, at its own repeat: a stretch of it is two metres across).
+  if (under) { const m = g.getObjectByName("shop-floor"), P = m.geometry.attributes.uv, U = under.geometry.attributes.uv, span = Math.max(...U.array) - Math.min(...U.array); for (let i = 0; i < P.count; i += 1) P.setXY(i, P.getX(i) * W / 2 * span, P.getY(i) * D / 2 * span); const c = under.geometry.attributes.color, mat = under.material.clone(); mat.vertexColors = false; if (c) mat.color = new THREE.Color(c.getX(0), c.getY(0), c.getZ(0)); mat.side = THREE.DoubleSide; m.material = mat; }
   // The way in from a door in a bay: its floor, its sides and its ceiling, as far as the room.
   if (F.entry) {
     const w = Math.max(1, door.width || 1) + 0.3, d = F.entry + 0.03, x = F.doorX;
@@ -101,7 +109,6 @@ export function shopRoom(THREE, R, { way, ring, door, y, area = 0, doc = null, k
     plane("shop-ceiling", 0xf4f2ee, w, d, (m) => { m.rotation.x = Math.PI / 2; m.position.set(x, 2.6, -F.entry / 2); });
     for (const side of [-1, 1]) plane("shop-side", 0xd3cbbd, d, 2.6, (m) => { m.rotation.y = -side * Math.PI / 2; m.position.set(x + side * w / 2, 1.3, -F.entry / 2); });
   }
-  let fixtures = null, plan = null, dining = null;
   if (trade.kitchen) {
     const service = restaurantService(R, trade.kitchen); plan = planRestaurant({ width: W, depth: D, doorX: F.doorX }, service);
     fixtures = restaurantScene(THREE, plan, { doc, name: trade.name, finish: restaurantLook(trade.name, trade.kitchen, service.style, seed), shellEnabled: false, dining: kit?.O ? (["cafe", "bakery"].includes(trade.kitchen) ? "cafe" : true) : false });
@@ -113,12 +120,11 @@ export function shopRoom(THREE, R, { way, ring, door, y, area = 0, doc = null, k
       g.add(lot);
     }
   } else {
-    const space = { width: W, depth: D, doorX: F.doorX, name: trade.name }, kind = trade.shops[0] || "shop";
-    plan = kit ? planShop(space, kind, way.osm_id) : planStore(space, kind);
     if (plan.kit) {
       const lot = furnishStore(THREE, plan, kit);
       if (lot.userData.missing.length) console.warn("a shop's pieces are not in:", trade.name, lot.userData.missing.join(", "));
       g.add(lot);
+      if (doc && trade.name) nameBoards(THREE, plan, g, trade.name, doc);
     } else fixtures = storeFixtures(THREE, plan, { seed, stock: true, wear: true });
   }
   // (The page draws them unlit, shaded by hand; here they are lit as everything else is.)
@@ -133,8 +139,26 @@ export function shopRoom(THREE, R, { way, ring, door, y, area = 0, doc = null, k
   if (fixtures) g.add(fixtures);
   g.updateMatrixWorld(true);
   const at = (u, v) => [+(F.x + F.nx * u + F.nz * v).toFixed(2), +(y + H - 0.4).toFixed(2), +(F.z + F.nz * u - F.nx * v).toFixed(2)];
-  const n = Math.max(1, Math.round(D / 7));
-  return { group: g, frame: F, trade, plan, dining, lights: Array.from({ length: n }, (_, i) => at(D * (i + 0.5) / n, 0)) };
+  // (Where the building's whole depth puts them, as server/live/shop-room.mjs lampsOf looks for them; none behind a back wall.)
+  const n = Math.max(1, Math.round(whole / 7));
+  return { group: g, frame: F, trade, plan, dining, lights: Array.from({ length: n }, (_, i) => whole * (i + 0.5) / n).filter((u) => u < D - 0.3).map((u) => at(u, 0)) };
+}
+
+//: The shop's own name on the boards its pieces have for one (trade-pieces.mjs TRADE_SIGNS): gold on dark, one picture for them all.
+function nameBoards(THREE, plan, g, name, doc) {
+  let made = null;
+  for (const f of plan.fixtures) for (const b of (f.piece && TRADE_SIGNS[f.piece]) || []) {
+    if (!made) {
+      const c = doc.createElement("canvas"), x = (c.width = 1024, c.height = 200, c.getContext("2d")); if (!x?.measureText) return;
+      x.fillStyle = "#16242c"; x.fillRect(0, 0, 1024, 200); x.strokeStyle = "#c9a158"; x.lineWidth = 5; x.strokeRect(12, 12, 1000, 176); x.fillStyle = "#ecd9ab"; x.textAlign = "center"; x.textBaseline = "middle";
+      let px = 104; const font = () => (x.font = `600 ${px}px Georgia, serif`); font(); while (px > 30 && x.measureText(name).width > 930) { px -= 4; font(); }
+      x.fillText(name, 512, 104);
+      const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; made = new THREE.MeshStandardMaterial({ map, roughness: 0.6 });
+    }
+    // (The models are turned about as they are loaded: store-kit.mjs ``face``.)
+    const w = Math.min(b.size[0], b.size[1] * 5.12), m = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 5.12), made), c = Math.cos(f.yaw), s = Math.sin(f.yaw), u = -b.at[0], v = -b.at[2] - 0.006;
+    m.name = "shop-name"; m.userData.surface = "furnishing:shop"; m.position.set(f.x + u * c + v * s, b.at[1], f.z - u * s + v * c); m.rotation.y = f.yaw + Math.PI; g.add(m);
+  }
 }
 
 //: Every model the shops and the restaurants are furnished with, to be waited for (``await kit.all()``)
