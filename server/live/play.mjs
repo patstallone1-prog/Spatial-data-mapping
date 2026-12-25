@@ -52,6 +52,8 @@ export const COURT_DOWN_M = 70;
 //: Someone knocked down lies this long before they get up when nobody has come for them (ms).
 //: How long someone who ran or stood still has to walk back to where their day has them.
 const BACK_MS = 40_000;
+//: How long a hearing that has opened is said on the screen.
+const SUMMONS_MS = 8000;
 const DOWN_MS = 14_000, GONE_MS = 30 * 60_000;
 //: Two of the city's own hurting each other: taken to the books at most this often, and only hard ones.
 const CITY_CRASH = { every_ms: 60_000, speed_ms: 9 };
@@ -292,7 +294,7 @@ export class LivePlay {
     const m = this.moment;
     if (m) { const c = m.choices.find((q) => q.id === id); if (!c) return { ok: false, error: "not on the card" }; this.moment = null; await c.run?.(); return { ok: true }; }
     if (id.startsWith("court:")) { await this.goToCourt(id.slice(6)); return { ok: true }; }
-    if (id === "later") { for (const c of this.cases()) this.offered.set(c.id, this.now()); return { ok: true }; }
+    if (id === "later") { for (const c of this.cases()) this.offered.set(c.id, this.now() - SUMMONS_MS); return { ok: true }; }
     // A message, answered with one of the words under it (phone.mjs).
     const [kind, ...rest] = id.split("|");
     if (kind === "text" || kind === "choice") {
@@ -366,7 +368,7 @@ export class LivePlay {
     this.entries.clear();
     const list = [], T = performance.now();
     for (const { e, pos } of people) {
-      if (this.downs.has(e.p.id) || this.crime.robbery.clerks.get(String(e.p.work?.id ?? e.p.work ?? ""))?.person === e.p) continue;
+      if (this.downs.has(e.p.id) || this.crime.robbery.clerks.get(String(e.p.work?.id ?? e.p.work ?? ""))?.person === e.p || this.crime.robbery.keeper?.person === e.p) continue;
       const gone = this.gone.get(e.p.id);
       if (gone !== undefined) { if (T - gone < GONE_MS) continue; this.gone.delete(e.p.id); }
       list.push({ ...pos, id: e.p.id, person: e.p, e });
@@ -510,7 +512,10 @@ export class LivePlay {
         }
       }
     }
-    this.summons = !this.moment && !this.courtroom.active && !this.police.active && !c.active ? this.cases().find((q) => ms - (this.offered.get(q.id) || -Infinity) > 15 * 60_000) || null : null;
+    // (Told for a few seconds, again a quarter of an hour on, and never over something you are doing.)
+    const quiet = !this.moment && !this.courtroom.active && !this.police.active && !c.active && !this.hold && !this.crime.busyWith() && !this.crime.bar;
+    const S = this.summons = quiet ? this.cases().find((q) => { const t = ms - (this.offered.get(q.id) ?? -Infinity); return t < SUMMONS_MS || t > 15 * 60_000; }) || null : null;
+    if (S && !(ms - this.offered.get(S.id) < SUMMONS_MS)) this.offered.set(S.id, ms);
   }
   //: Health at nothing (the books say so, injury.mjs W.die): the moment, then the hospital's own account.
   fate() {

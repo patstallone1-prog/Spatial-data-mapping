@@ -3,7 +3,7 @@
 // broken till you are out of sight, boarded up about four real minutes later, whole two game days on.
 //
 //   kindOf(pane, use)                home | door | shop, and its glass
-//   blowOnPane(M, R, pane, was, {tool, joules, u, v})   {outcome: "bounce"|"crazed"|"broken"|"wider", now}
+//   blowOnPane(M, R, pane, was, {tool, joules, u, v, tired})   (tired: hard blows it has had and stood) {outcome: "bounce"|"crazed"|"broken"|"wider", now}
 //   fits(R, pane, now)               whether a ducked body goes through, or why not
 //   cutFor(R, now, speed)            health the shards left in the frame take
 //   due(world, now)                  "boarded" | "whole" | null: what it is to be next, when nobody looks
@@ -33,7 +33,7 @@ export function implementFor(M, item, kg = 1) {
   return { ...M.tool("fist"), id: item, name: item, substance: LUMPS[item] || M.tool("fist").substance, mass_kg: kg, strike_mass_kg: kg, grip_limit_n: 1e5, face: { kind: "sphere", radius_m: LUMPS[item] ? 0.006 : 0.04 } };
 }
 export const wholeHole = (pane) => ({ u0: -pane.w / 2, u1: pane.w / 2, v0: -pane.h / 2, v1: pane.h / 2 });
-export function blowOnPane(M, R, pane, was, { tool, joules, u = 0, v = 0, kind }) {
+export function blowOnPane(M, R, pane, was, { tool, joules, u = 0, v = 0, kind, tired = 0 }) {
   const G = R.crime.glass, K = G.kinds[kind], hw = pane.w / 2, hh = pane.h / 2;
   if (was?.state === "boarded") return { outcome: "bounce", now: was };
   u = r3(clamp(u, -hw, hw)); v = r3(clamp(v, -hh, hh));
@@ -42,7 +42,7 @@ export function blowOnPane(M, R, pane, was, { tool, joules, u = 0, v = 0, kind }
   const h = base.hole; if (h && u > h.u0 + 0.05 && u < h.u1 - 0.05 && v > h.v0 + 0.05 && v < h.v1 - 0.05) return { outcome: "through", now: was };
   if (base.state !== "crazed") {
     const body = M.body({ substance: K.substance, shape: "plate", thickness_m: K.thickness_m, span_m: Math.min(pane.w, pane.h, 1.6), fixed: true });
-    const r = M.strike(tool, body, { feature: "face", energy_j: Math.max(0, joules), mode: "throw" }), gave = ["shatter", "crack", "through"].includes(r.outcome) || r.broken;
+    const r = M.strike(tool, body, { feature: "face", energy_j: Math.max(0, joules + tired) * (K.flaw || 1), mode: "throw" }), gave = ["shatter", "crack", "through"].includes(r.outcome) || r.broken;
     if (!gave) return { outcome: "bounce", now: was || null };
     if (K.laminated && !h) return { outcome: "crazed", now: { ...base, state: "crazed", hits: [...base.hits, [u, v]] } };
   }

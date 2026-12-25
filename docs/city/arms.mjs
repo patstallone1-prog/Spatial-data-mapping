@@ -32,13 +32,15 @@ export function installArms(CityWorld, CityError) {
     this.log("buy_pistol", { player: pid, serial: r.serial });
     return { serial: r.serial, registered: { name: r.name, shop: r.shop, serial: r.serial }, price };
   };
-  //: Fired: ``hit`` whoever it struck. A shot is a crime wherever it goes; one that strikes, the gravest.
+  //: Fired: ``hit`` whoever it struck. A shot is a crime wherever it goes; one that strikes, the gravest;
+  //: one that strikes nobody, a grade under it (docs/171: 6 is a shooting or a killing).
   W.cmd_shoot = function (pid, { hit = null, seen = false } = {}) {
     const p = this.player(pid), P = this.R.crime.arms.pistol;
     if (!p.inventory.pistol || p.hands !== "pistol") fail("no pistol in your hand");
     if (!((p.rounds ??= P.rounds) > 0)) fail("empty: reload");
     p.rounds -= 1;
     const o = this.offence(p, "shooting", { memo: hit ? `shooting ${hit.name || "someone"}` : "firing a pistol in the street", x: hit?.x, z: hit?.z, npc: hit });
+    if (!hit) o.severity = P.nobody_severity;
     const r = rng(this.seed, "shot", o.id), loss = hit ? Math.round(P.health[0] + r() * (P.health[1] - P.health[0])) : 0;
     o.weapon = p.pistol || null;
     this.log("shoot", { player: pid, hit: hit?.id || null });

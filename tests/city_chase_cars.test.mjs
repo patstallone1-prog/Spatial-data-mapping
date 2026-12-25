@@ -22,7 +22,7 @@ function city({ blocked = () => false, armed = () => false, pace = () => 0, seve
   const police = createPolice({ THREE, R, group: new THREE.Group(), notify: (t) => said.push(t), send: async (what) => { sent.push(what); return { ok: true, fines: [], named: [], dispatch: what === "report_crime" }; }, me: () => you, car, fmt: String, speedLimitAt: () => 11,
     streets: () => streets, alongRoute, lane: () => 0, patrolCars: () => [{ id: "p1", x: 300, z: 300, yaw: 0 }, { id: "p2", x: -400, z: 200, yaw: 0 }], stationAt: () => ({ x: 0, z: 500 }), arrestCut: (b, home, done) => { cuts.push(b); done(); }, exitCar() {}, entering: () => false,
     placeAvatar: (x, y, z) => { you.x = x; you.z = z; }, avatarVisible() {}, faceYaw() {}, hasMove: () => false, playMove: () => null, stopMove() {}, sightBlocked: blocked, incident() {}, wallNear: () => null, kerbNear: () => null, groundAt: () => 0, homeAt: () => ({ x: 900, z: 900, yaw: 0, label: "home" }),
-    chase: createChase(R), armed, pace, fired: (u) => shots.push(u.id) });
+    chase: createChase(R), armed, pace, fired: (u) => shots.push(u.officer ? u.id : "a car") });
   const calm = { courage: 0.9, anger: 0.1, empathy: 0.9, lawful: 1 };
   const step = async (seconds, each = () => {}, until = () => false) => { for (let t = 0; t < seconds; t += 0.1) { each(t); police.frame(0.1); await null; if (until()) return t; } return null; };
   const report = async () => {
@@ -47,6 +47,7 @@ test("running, they catch you up and hold you down three seconds: the arrested s
 });
 test("armed and it was grave: told to drop it, two seconds, then they fire", async () => {
   const c = city({ armed: () => true, pace: () => 3 }); await c.report(); let told = null; const at = await c.step(240, (t) => { if (told === null && c.said.some((s) => s.includes("Drop it!"))) told = t; }, () => c.shots.length > 0);
+  assert.notEqual(c.shots[0], "a car"); const say = (w) => c.said.findIndex((q) => q.includes(w)); assert.ok(say("Put it down!") >= 0 && say("Put it down!") < say("Drop it!"), "called to first");
   assert.ok(at !== null && told !== null, c.said.join(" | ")); assert.ok(at - told > 1.8 && at - told < 2.4, `${at - told}`); assert.equal(c.cuts.length, 0);
 });
 test("never found: you got away, they leave, and what they know goes by post", async () => {

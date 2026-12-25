@@ -24,8 +24,14 @@ test("each takes its part", () => {
 });
 test("nobody unarmed is shot at; armed and grave: told, two seconds, then", () => {
   assert.equal(mayFire(R, { armed: false, severity: 6, attacked: true }), false); assert.equal(mayFire(R, { armed: true, severity: 3 }), false); assert.equal(mayFire(R, { armed: true, severity: 3, attacked: true }), true);
-  const w = {}, on = { armed: true, severity: 5, sees: true, gap_m: 10 }; assert.equal(armedStep(R, w, 0.5, on), "warn"); assert.deepEqual([0, 0, 0, 0].map(() => armedStep(R, w, 0.5, on)), [null, null, null, "fire"]);
+  const w = {}, on = { armed: true, severity: 5, sees: true, attacked: true, gap_m: 10 }; assert.equal(armedStep(R, w, 0.5, on), "warn"); assert.deepEqual([0, 0, 0, 0].map(() => armedStep(R, w, 0.5, on)), [null, null, null, "fire"]);
   armedStep(R, w, 0.5, { ...on, armed: false }); assert.equal(armedStep(R, w, 0.5, on), "warn", "put down in time, it starts over");
+});
+test("who has not shot at them is called to and closed in on first, and running puts it off", () => {
+  const C = R.law.chase, w = {}, on = { armed: true, severity: 6, sees: true, gap_m: 20 }, run = (s, now) => { const out = []; for (let t = 0; t < s; t += 0.5) out.push(armedStep(R, w, 0.5, now)); return out.filter(Boolean); };
+  assert.deepEqual(run(30, on), ["call"], "20 m off: called to, never more"); assert.deepEqual(run(1, { ...on, gap_m: 5 }), ["warn"]);
+  assert.deepEqual(run(5, on), [], "off again: it is put off"); assert.deepEqual(run(C.drop_s + 1, { ...on, gap_m: 5 }), ["warn", "fire"]);
+  const near = {}; let t = 0, e = null; while (e !== "warn") { e = armedStep(R, near, 0.5, { ...on, gap_m: 5 }); t += 0.5; } assert.ok(t >= C.call_s, `${t}`);
 });
 test("stood still is giving yourself up; running, they hold you down three seconds", () => {
   assert.equal(caughtStep(R, {}, 0.1, { gap_m: 1, still: true }), "surrender"); const w = {}; assert.equal(caughtStep(R, w, 0.1, { gap_m: 1, still: false }), "held"); let e = null, n = 0; while (!e) { e = caughtStep(R, w, 0.1, { gap_m: 1, still: false }); n += 1; } assert.equal(e, "pinned"); assert.ok(n >= 30 && n <= 31);

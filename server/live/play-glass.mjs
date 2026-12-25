@@ -35,7 +35,7 @@ export function loft(from, to, speed) {
 
 export class LiveGlass {
   constructor(crime, { panes = null, mechanics = null } = {}) {
-    Object.assign(this, { crime, play: crime.play, R: crime.R, throws: [], fresh: new Map(), had: new Map(), taken: new Set(), seen: new Set() });
+    Object.assign(this, { crime, play: crime.play, R: crime.R, throws: [], fresh: new Map(), had: new Map(), taken: new Set(), seen: new Set(), tired: new Map() });
     try { this.panes = panes || readPanes(); } catch (error) { this.play.log(`no panes to break: ${error.message}`); this.panes = readPanes(null, { schema: "kerbside.panes/1", fields: [], panes: [] }); }
     this.M = mechanics || createMechanics(JSON.parse(readFileSync(CATALOGUE, "utf8")));
   }
@@ -144,14 +144,19 @@ export class LiveGlass {
   //: A blow on a pane, by a thing thrown at it (or swung: ``joules`` of it).
   async struck(pane, { left = false, item, joules, u, v }) {
     const P = this.play, was = this.of(pane.id), { kind, place } = this.kind(pane);
-    const r = blowOnPane(this.M, this.R, { ...pane, place }, was, { tool: implementFor(this.M, item, this.R.items[item]?.kg || 1), joules, u, v, kind });
-    if (r.outcome === "bounce") { P.sounds.hear("crash_small", pane, { db: -18 }); P.notify(was?.state === "boarded" ? "It is boarded up." : "It bounces off."); return r; }
+    const r = blowOnPane(this.M, this.R, { ...pane, place }, was, { tool: implementFor(this.M, item, this.R.items[item]?.kg || 1), joules, u, v, kind, tired: this.tired.get(pane.id) || 0 });
+    if (r.outcome === "bounce") {
+      // (A hard blow it stood has still weakened it: the next goes on top of it.)
+      const hard = joules >= this.R.crime.glass.tired_j && was?.state !== "boarded"; if (hard) this.tired.set(pane.id, (this.tired.get(pane.id) || 0) + joules);
+      P.sounds.hear("crash_small", pane, { db: -18 }); P.notify(was?.state === "boarded" ? "It is boarded up." : hard ? "It bounces off, but the glass gave. Hit it again." : "It bounces off. Throw something heavier, or harder."); return r;
+    }
     if (r.outcome === "through") return r;
+    this.tired.delete(pane.id);
     P.sounds.hear("glass", pane);
     const now = { ...r.now, u, v }; this.had.set(pane.id, now); this.fresh.set(pane.id, P.now());
     const s = await P.send("glass", { do: "hit", id: pane.id, now: { ...r.now, ...(left ? { left: item } : {}) } });
     if (!s.ok) { P.notify(s.error); this.had.delete(pane.id); return r; }
-    if (r.outcome === "crazed") P.notify("It cracks, but it holds.");
+    if (r.outcome === "crazed") P.notify("It cracks, but it holds. Hit it again.");
     if (s.offence) P.police.crime(s.offence, { x: pane.x, z: pane.z }, { alarm: s.offence.alarm });
     for (const q of P.people) if (!q.down && !P.reacting.has(q.id) && Math.hypot(q.x - pane.x, q.z - pane.z) < 26) P.reacting.set(q.id, { kind: "look", until: P.now() + 3200, t: P.now() });
     return r;

@@ -79,3 +79,20 @@ test("a till held up: whoever was at it rings once you have gone, and you are to
   }
   assert.fail("no till");
 });
+
+test("a shot that hits nobody is a grade under one that does", () => {
+  const w = new CityWorld(R, { now: T0 }); w.submit("me", "join", { name: "Sam" }); const p = w.player("me"); p.inventory.pistol = 1; p.hands = "pistol"; p.rounds = 5;
+  assert.equal(w.submit("me", "shoot", {}).offence.severity, 5); assert.equal(w.submit("me", "shoot", { hit: { id: "npc:1", name: "Ann", x: 0, z: 0 } }).offence.severity, 6);
+});
+test("at a fence there is somebody to sell to: one of the city's own, the same one, and gone when you are", async () => {
+  const c = city(), f = c.live.roster.places.values().next().value, d = f.door || f.front; const fences = R.crime.fences.places, had = fences[2]; const [lon, lat] = c.live.F.toLonLat(d.x, d.z);
+  fences[2] = { ...had, building: String(f.id), lon, lat };
+  try {
+    c.to(d.x - d.nx * 4, d.z - d.nz * 4); await c.step(3); const k = c.rob().keeper; assert.ok(k, "somebody there"); assert.ok(c.live.roster.people.has(k.person.id)); assert.ok(c.play.shownPeople.some((q) => q.id === k.person.id && Math.hypot(q.x - d.x, q.z - d.z) < 2));
+    assert.equal(c.play.shownPeople.filter((q) => q.id === k.person.id).length, 1, "and nowhere else"); c.to(d.x + 400, d.z); await c.step(2); assert.equal(c.rob().keeper, null);
+  } finally { fences[2] = had; }
+});
+test("a hearing that is open is said for some seconds, and never with a weapon in your hand", async () => {
+  const c = city(); c.play.cases = () => [{ id: "k1", name: "The People v. Sam" }]; const S = () => c.play.snapshot().line?.name === "Summons";
+  await c.step(3); assert.equal(S(), false, "a crowbar in the hand"); c.p.hands = null; await c.step(3); assert.equal(S(), true); await c.step(90); assert.equal(S(), false); await c.step(200); assert.equal(S(), false);
+});

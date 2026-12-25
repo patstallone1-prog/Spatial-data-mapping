@@ -17,7 +17,7 @@
 //
 // createPolice(api) is the view's (view.mjs passes what it needs); the decisions are law.mjs's.
 import { callPlan, callStep, crimeOf, pickUnit, pursuitStep, sirenSpeed, stopOutcome } from "./law.mjs";
-import { armedStep, caughtStep, partsFor, placeFor, roamTo } from "./chase.mjs";
+import { armedStep, caughtStep, mayFire, partsFor, placeFor, roamTo } from "./chase.mjs";
 import { policeSees, seesIt } from "./enforcement.mjs";
 
 //: The car called to an arrest, pulled up at the kerb: looked for within ``reach_m`` of you, its
@@ -371,11 +371,15 @@ export function createPolice(api) {
     if (sees.length && !S.found) notify("They have seen you.");
     const parts = partsFor(all.length); [...all].sort((a, b) => (b.part === "behind" ? 1 : 0) - (a.part === "behind" ? 1 : 0) || dist(a, you) - dist(b, you)).forEach((u, k) => { u.part = parts[k]; u.place = k; });
     if (all.length < S.cars && all.length && (S.refill = (S.refill || 0) + dt) > 4) { S.refill = 0; sendOut({ ...all[0].crime, x: S.about.x, z: S.about.z }); }
-    const first = sees[0], armed = Boolean(api.armed?.());
-    const did = armedStep(R, gun, dt, { armed, severity: S.severity, attacked: S.attacked, sees: Boolean(first) && !car.active, gap_m: first ? dist(eye(first), you) : Infinity });
+    const armed = Boolean(api.armed?.());
+    // (Whoever may fire is an officer out of the car, never the car: one 24 m off with nobody out of it did.)
+    const now = { armed, severity: S.severity, attacked: S.attacked }, by = sees.find((u) => u.officer) || null;
+    const did = armedStep(R, gun, dt, { ...now, sees: Boolean(by) && !car.active, gap_m: by ? dist(by.officer, you) : Infinity });
+    S.covering = !car.active && mayFire(R, now);
     S.aiming = gun.t !== null && gun.t !== undefined;
-    if (did === "warn") { notify(`Officer ${first.name}: "Drop it!"`); api.warned?.(first); }
-    if (did === "fire") { api.fired?.(first); endChase(false); return; }
+    if (did === "call") notify(`Officer ${by.name}: "Put it down! Down on the ground!"`);
+    if (did === "warn") { notify(`Officer ${by.name}: "Drop it!"`); api.warned?.(by); }
+    if (did === "fire") { api.fired?.(by); endChase(false); return; }
     if (chase.step(dt, { sees: sees.length ? you : null, there: all.some((u) => u.reached || dist(u, S.about) < 45) }) === "away") {
       const offences = [...new Set(all.flatMap((u) => [...u.offences]))];
       endChase(true); notify("You got away."); api.away?.();
@@ -386,7 +390,7 @@ export function createPolice(api) {
       });
     }
   }
-  function endChase(all) { chase.end(); gun.t = null; for (const u of units.values()) if (u !== arrest && u !== pinned?.u && (all || u.phase !== "stop")) { u.lost = true; leave(u); } }
+  function endChase(all) { chase.end(); gun.t = null; gun.called = false; for (const u of units.values()) if (u !== arrest && u !== pinned?.u && (all || u.phase !== "stop")) { u.lost = true; leave(u); } }
   //: Held down on the ground, an officer over you, till it is three seconds: then the arrested shot.
   function pinnedFrame() {
     if (!pinned) return;
@@ -431,13 +435,14 @@ export function createPolice(api) {
     }
     let gapNow = dist(u, you);
     if (u.officer && !driving) {
-      const o = u.officer, d = dist(o, you), st = Math.min(d, Q.officer_run_ms * dt);
+      // (Someone armed is closed in on and held under aim from a few metres, not run into.)
+      const o = u.officer, d = dist(o, you), short = chase?.state.on && chase.state.covering ? R.law.chase.near_m - 2 : 0, st = Math.max(0, Math.min(d - short, Q.officer_run_ms * dt));
       o.x += ((you.x - o.x) / (d || 1)) * st; o.z += ((you.z - o.z) / (d || 1)) * st; o.yaw = Math.atan2(-(you.x - o.x), -(you.z - o.z)); o.moving = true; o.run = true;
       gapNow = dist(o, you);
     }
     if (chase?.state.on && !driving && u.officer) {
       const o = u.officer;
-      if (chase.state.aiming) { o.moving = false; o.run = false; o.gesture = { kind: "aim", f: 1 }; return; }
+      if (chase.state.aiming || (chase.state.covering && gapNow < R.law.chase.near_m)) { o.moving = false; o.run = false; o.gesture = { kind: "aim", f: 1 }; return; }
       o.gesture = null;
       const c = caughtStep(R, (u.hand ||= {}), dt, { gap_m: gapNow, still: (api.pace?.() ?? 0) < 0.6 });
       if (c === "surrender") startStop(u, true);

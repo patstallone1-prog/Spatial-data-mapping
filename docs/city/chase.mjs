@@ -8,7 +8,7 @@
 //   partsFor(n)                      ["behind", "beside", "ahead", "closing", ...]
 //   placeFor(part, you, k)           where the car with that part makes for
 //   roamTo(R, about, k, turn)        the next corner of a round about the place it was reported from
-//   armedStep(R, w, dt, now)         "Drop it!", two seconds, and then they fire
+//   armedStep(R, w, dt, now)         called to, closed in on, "Drop it!", two seconds, and then they fire
 
 export function responseTo(R, severity) {
   const C = R.law.chase, s = Math.min(6, Math.round(Number(severity) || 0));
@@ -64,10 +64,19 @@ export function roamTo(R, about, k, turn) {
 
 //: Whether officers may shoot at all: never at someone unarmed, whatever else they have done.
 export function mayFire(R, { armed = false, severity = 0, attacked = false } = {}) { return Boolean(armed) && (attacked || severity >= R.law.chase.armed_from); }
-//: One officer and someone armed: ``w`` {t} is kept between steps. "warn" once, "fire" two seconds on;
-//: put down in time, it is over (null).
+//: One officer on foot and someone armed: ``w`` {t, called, out} is kept between steps. Someone who has not
+//: attacked them is called to first ("call"), and nothing more till the officer has had ``call_s`` of
+//: it and is within ``near_m``: run, and they have it to do again. Then "warn" once, "fire" two seconds
+//: on; put down in time, it is over (null). At someone shooting at them, "warn" at once.
 export function armedStep(R, w, dt, now) {
-  if (!mayFire(R, now) || !now.sees || now.gap_m > R.law.chase.fire_m) { w.t = null; return null; }
+  const C = R.law.chase;
+  if (!mayFire(R, now)) { w.t = null; w.called = false; return null; }
+  if (!now.sees || now.gap_m > C.fire_m) { w.t = null; return null; }
+  if (!now.attacked) {
+    if (!w.called) { w.called = true; w.out = 0; w.t = null; return "call"; }
+    w.out += dt;
+    if (w.out < C.call_s || now.gap_m > C.near_m) { w.t = null; return null; }
+  }
   if (w.t === null || w.t === undefined) { w.t = 0; return "warn"; }
   w.t += dt;
   if (w.t < R.law.chase.drop_s) return null;

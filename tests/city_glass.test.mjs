@@ -27,6 +27,10 @@ test("a shop front crazes and holds for more than one blow", () => {
   r = hit(SHOP, r.now, "shop"); assert.equal(r.outcome, "crazed"); r = hit(SHOP, r.now, "shop"); assert.equal(r.outcome, "broken"); assert.ok(fits(R, SHOP, r.now).ok);
   assert.equal(hit(SHOP, r.now, "shop").outcome, "through", "a brick through the hole meets nothing");
 });
+test("a brick thrown by anyone cracks a shop front, and hard blows add up on any glass", () => {
+  const weak = throwOf(R, "brick", 20).energy; assert.ok(weak < 90); assert.equal(hit(SHOP, null, "shop", weak).outcome, "crazed");
+  const at = (tired) => blowOnPane(M, R, DOOR, null, { tool: brick, joules: 50, kind: "door", tired }).outcome; assert.equal(at(0), "bounce"); assert.equal(at(50), "broken");
+});
 test("who gets through, and what it costs", () => {
   const now = hit(HOME, null, "home").now;
   assert.match(fits(R, { ...HOME, gap: 0.2 }, now).why, /wall/); assert.match(fits(R, { ...HOME, sill: 3 }, now).why, /high/);
