@@ -61,13 +61,23 @@ their beat, and in a patrol car on its round.
 
 | | The rule |
 |---|---|
-| Hearing | Every noise has a reach: creeping 1.5 m, a walk 5, a sprint 28, something dropped 18, glass 60, a shot 250. A third of that through a building, 0.6 of it in a car. He knows only about where. |
-| Sight | Sharp to 35 degrees either side, weak to 95, nothing behind. 60 m by day, 34 under a street lamp, 14 in the dark. Buildings, vans and buses hide you; a crowd, standing still or crouching helps; running does not. |
+| Hearing | Every noise has a reach: creeping 1.5 m, the game's walk (4.02 m/s) 5, its sprint (5.36) 28, something dropped 18, glass 60, a shot 250. A third of that through a building, 0.6 of it in a car. He knows only about where. |
+| Sight | Sharp to 35 degrees either side, weak to 95, nothing behind. 60 m by day, 34 under a street lamp, 14 in the dark. Buildings, vans and buses hide you; a crowd, standing still or crouching helps; running does not. Whoever is driving sees 0.6 as well: an eye on the road. |
 | Knowing you | Clothes and build against the report. In other clothes it takes him three times as long. |
 | Suspicion | 0 to 1. From 0.25 he looks (over the shoulder it came from), from 0.55 he goes over and looks about, at 1 he calls it in and is after you. No sound alone makes 1, nor anything at all while nobody has reported you. |
-| Losing you | To where he last had you, on the way you were going, a look to both sides and behind, the hiding places near there, then corner by corner. |
+| Losing you | To where he last had you, on the way you were going, a look to both sides and behind, the two nearest places to hide, then corner by corner. Not behind every wall. A car slows to 7 m/s to look along a street. |
+| Tiring | Officers tire by the numbers you do (`vitals.stamina`): 0.35 a second at a run, off what their shift has left them (43 to 214 s of running). Run out, a slow walk. It does not come back within a chase. |
 | Together | What one sees is on the radio 2.5 s later, and no more than he saw. One goes to the last place, one heads you off, two to the ways out, the rest where nobody has looked for a minute. |
 
 `node scripts/officer_senses.mjs` prints one officer's suspicion as you walk past, run past, drop something, run off, and hide.
+
+## 4. You tire
+
+New to Unreal, and the web game's own rule and numbers (`server/live/tiring.mjs`; `rules.json` `vitals.stamina`). A sprint costs 0.35 a second. Under
+15 of 100 there is no sprint and you go at 0.6 of a walk, till you have eaten, drunk or rested. The yellow bar over your health shows it coming, and turns red. You
+lie down at home, from the phone's To do; walking on gets you up. Only what you walk and run yourself is counted or slowed: not driving, being held, carried or set down.
+Swimming is not slowed. It is one commit (c3057fa53), so that it can be taken out.
+
+## 5. What is not so yet
 
 The Unreal game has no crouch, so nobody is ever crouched there. The helicopter is words on the screen: it sees nothing.
