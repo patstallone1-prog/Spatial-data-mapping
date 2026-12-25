@@ -68,6 +68,7 @@ function growHeroLawn(mesh, group) {
 //: How high a hero's floor stands: the page's own ground before its front, or the street's level
 //: where its front is lower than its street (the Maritime Museum's is on the beach).
 function heroFloorY(hero) {
+  if (Number.isFinite(hero.floor_y)) return hero.floor_y;   // (reckoned before the hill was let down)
   if (Number.isFinite(hero.level_y)) return hero.level_y;
   const [x, y] = xy(...hero.front);
   return groundLiftAt(x, -y) + (hero.over_m || 0);
@@ -96,6 +97,70 @@ function heroDraped(mesh, frame) {
   g.setIndex(keep); g.computeVertexNormals();
   return g;
 }
+//: A model has one floor and stands on a hill: down the slope its walls ended in the air. Each wall that ends near the floor
+//: with nothing of the model under it goes on down into the ground, in its own finish and colour. ``parts``: [{finish, at:
+//: corners as x, y, z in the world, three to a triangle, tint: their colours or null}]; the same come back, only the new.
+const HERO_FEET = Object.freeze({ cell_m: 0.5, above_floor_m: 1, gap_m: 0.08, into_m: 0.3, step_m: 2, most_m: 14 });
+const HERO_FEET_OF = new Set(["brick", "clay", "stucco", "stone", "concrete", "ashlar", "marble", "rubble", "wood", "paint", "plain", "shingle"]);
+function heroFeet(parts, floor, groundAt) {
+  const F = HERO_FEET, low = new Map(), cell = (x, z) => `${Math.round(x / F.cell_m)},${Math.round(z / F.cell_m)}`;
+  const seen = (x, y, z) => { const k = cell(x, z); if (!(low.get(k) <= y)) low.set(k, y); };
+  for (const { at } of parts) for (let t = 0; t + 8 < at.length; t += 9) for (let k = 0; k < 3; k += 1) {
+    const a = t + k * 3, b = t + ((k + 1) % 3) * 3;
+    seen(at[a], at[a + 1], at[a + 2]); seen((at[a] + at[b]) / 2, (at[a + 1] + at[b + 1]) / 2, (at[a + 2] + at[b + 2]) / 2);
+  }
+  const made = [];
+  for (const { finish, at, tint } of parts) {
+    if (!HERO_FEET_OF.has(finish)) continue;
+    const out = [], colours = [], done = new Set();
+    for (let t = 0; t + 8 < at.length; t += 9) for (let k = 0; k < 3; k += 1) {
+      const a = t + k * 3, b = t + ((k + 1) % 3) * 3, c = t + ((k + 2) % 3) * 3;
+      const ax = at[a], ay = at[a + 1], az = at[a + 2], bx = at[b], by = at[b + 1], bz = at[b + 2], run = Math.hypot(bx - ax, bz - az);
+      if (run < 0.05 || Math.abs(ay - by) > 0.03 || at[c + 1] < ay + 0.15 || ay > floor + F.above_floor_m) continue;
+      // (Upright: its third corner stands over the line of the other two.)
+      if (Math.abs((at[c] - ax) * (bz - az) - (at[c + 2] - az) * (bx - ax)) / run > 0.2 * (at[c + 1] - ay)) continue;
+      if ((low.get(cell((ax + bx) / 2, (az + bz) / 2)) ?? Infinity) < ay - 0.1) continue;
+      const key = [ax, az, bx, bz].map((v) => v.toFixed(2)).join(), back = [bx, bz, ax, az].map((v) => v.toFixed(2)).join();
+      if (done.has(key) || done.has(back)) continue;
+      const n = Math.max(1, Math.ceil(run / F.step_m)), feet = [];
+      for (let i = 0; i <= n; i += 1) { const u = i / n, x = ax + (bx - ax) * u, z = az + (bz - az) * u; feet.push([x, z, groundAt(x, z)]); }
+      if (!feet.some((p) => ay - p[2] > F.gap_m)) continue;
+      done.add(key);
+      for (let i = 0; i < n; i += 1) {
+        const [x0, z0, g0] = feet[i], [x1, z1, g1] = feet[i + 1];
+        const y0 = Math.max(ay - F.most_m, Math.min(ay, g0 - F.into_m)), y1 = Math.max(ay - F.most_m, Math.min(ay, g1 - F.into_m));
+        out.push(x0, ay, z0, x0, y0, z0, x1, y1, z1, x0, ay, z0, x1, y1, z1, x1, ay, z1);
+        if (tint) for (let q = 0; q < 6; q += 1) colours.push(tint[a], tint[a + 1], tint[a + 2]);
+      }
+    }
+    if (out.length) made.push({ finish, at: out, tint: tint ? colours : null });
+  }
+  return made;
+}
+//: Those walls as meshes, for one model stood in the world (a draped one, and a shed on piles in the bay, have none).
+function heroFootMeshes(hero, group) {
+  const parts = [], v = new THREE.Vector3();
+  for (const mesh of group.children) {
+    const p = mesh.geometry.getAttribute("position"), c = mesh.geometry.getAttribute("color"), ix = mesh.geometry.index, n = ix ? ix.count : p.count;
+    const at = new Float32Array(n * 3), tint = c ? new Float32Array(n * 3) : null;
+    for (let i = 0; i < n; i += 1) {
+      const j = ix ? ix.getX(i) : i;
+      v.fromBufferAttribute(p, j).applyMatrix4(mesh.matrix); at[i * 3] = v.x; at[i * 3 + 1] = v.y; at[i * 3 + 2] = v.z;
+      if (tint) { tint[i * 3] = c.getX(j); tint[i * 3 + 1] = c.getY(j); tint[i * 3 + 2] = c.getZ(j); }
+    }
+    parts.push({ finish: mesh.userData.finish, at, tint });
+  }
+  return heroFeet(parts, heroFloorY(hero), groundLiftAt).map(({ finish, at, tint }) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
+    if (tint) g.setAttribute("color", new THREE.Float32BufferAttribute(tint, 3));
+    g.computeVertexNormals();
+    const mesh = new THREE.Mesh(g, heroMaterial(finish));
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.userData = { surface: `hero:${finish}`, hero: hero.id, liftedOntoGround: true, noSolid: true, basis: "modelled", finish };
+    return mesh;
+  });
+}
 //: One model of a hero, stood where it goes: a group of a mesh a finish, or null.
 function heroGroup(hero, model) {
   return streetModelFile(`heroes/${model}`).then((gltf) => {
@@ -112,9 +177,10 @@ function heroGroup(hero, model) {
       mesh.castShadow = !["glass", "room", "cloth"].includes(finish); mesh.receiveShadow = true;
       const lawn = finish === "lawn" && !model.endsWith("-far");
       if (lawn && !draped) growHeroLawn(mesh, group);
-      mesh.userData = { surface: lawn ? "yard" : `hero:${finish}`, hero: hero.id, liftedOntoGround: true, noSolid: true, basis: "modelled" };
+      mesh.userData = { surface: lawn ? "yard" : `hero:${finish}`, hero: hero.id, liftedOntoGround: true, noSolid: true, basis: "modelled", finish };
       group.add(mesh);
     });
+    if (!hero.drape && !hero.deck) for (const mesh of heroFootMeshes(hero, group)) { group.add(mesh); heroStats.feet = (heroStats.feet || 0) + 1; }
     group.name = `hero:${model}`;
     return group;
   });

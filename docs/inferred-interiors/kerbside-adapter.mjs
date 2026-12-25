@@ -3,6 +3,7 @@ import { restaurantScene } from "../city/restaurant-scene.mjs";
 import {TourWorld,inPolygon} from './tour-world.mjs';
 import {applyLayoutRules} from './layout-rules.mjs';
 import {withSpawnFurniture} from './home-kit-swap.mjs';
+import {underTheRoof} from './under-the-roof.mjs';
 import {dressWindows,liningOf} from '../room-trim.mjs';
 export const prepareGeneratedHouse = house => applyLayoutRules(house);
 // Adapter keeps generated geometry local, and leaves other addresses on their existing path.
@@ -13,6 +14,8 @@ export function mountGeneratedInterior(THREE, house, entry, context, buildInferr
   // The owner's Spawn furniture drawn in the pieces it suits (home-kit-swap.mjs); a house someone
   // furnished by hand keeps what they chose.
   if(!context.customized&&!context.foodService)house=withSpawnFurniture(house);
+  // Its storeys no higher than its walls, from the floor its door is at.
+  if(!context.customized&&!context.foodService)house=underTheRoof(house,context.room_m);
   const {origin, floorY, assetBase, loadAsset, feetY, pointInRing} = context;
   const built=buildInferredHouse(THREE,house,{loadAsset,assetBase,wallHeight:4.5,exterior:Boolean(house.envelope?.windows_customized),exteriorThickness:.08,entranceDoors:false,exteriorColor:context.exteriorColor||null,ceilings:true,keepAll:Boolean(context.customized),
     lining:house.envelope?.windows_customized?null:liningOf(entry,([x,z])=>[x-origin[0],-z-origin[1]],floorY,context.liningGlass||null)});

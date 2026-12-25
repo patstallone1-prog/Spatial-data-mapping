@@ -48,3 +48,33 @@ test("every measured roof covers its own outline once, between its eaves and its
   assert.equal(n, saved.told.drawn);
   assert.ok(saved.told.off_m < saved.told.flat_off_m / 2, "nearer the laser than the flat tops were");
 });
+
+test("a pitched front with a flat rear: two pieces, the step between them closed, the house covered once", { skip }, async () => {
+  const THREE = await import(three), xy = (x, y) => [x, y], roofOf = new Function("THREE", "xy", "BAY_M", `${body}; return measuredRoofGeometry;`)(THREE, xy, 3);
+  // 8 m wide, 12 deep: over the front 5 m a gable, its ridge across the street's way at 2.5 m deep and 8 m up; behind it flat, at the walls' top.
+  const points = [[0, 0], [8, 0], [8, 12], [0, 12], [0, 0]], front = { within: [[0, -1, 5]], planes: [[0, 0.8, 6], [0, -0.8, 10]] };
+  const areaOf = (p) => { let a = 0; for (let i = 0; i < p.length; i += 9) a += Math.hypot((p[i + 4] - p[i + 1]) * (p[i + 8] - p[i + 2]) - (p[i + 5] - p[i + 2]) * (p[i + 7] - p[i + 1]), (p[i + 5] - p[i + 2]) * (p[i + 6] - p[i]) - (p[i + 3] - p[i]) * (p[i + 8] - p[i + 2]), (p[i + 3] - p[i]) * (p[i + 7] - p[i + 1]) - (p[i + 4] - p[i + 1]) * (p[i + 6] - p[i])) / 2; return a; };
+  const level = roofOf({ points }, { pieces: [front, { within: [[0, 1, -5]], planes: [[0, 0, 6]] }] }, 6, 0);
+  assert.ok(Math.abs(plan(level.roof).up - 96) < 1e-3 && plan(level.roof).down < 1e-6);
+  assert.ok(Math.abs(areaOf(level.gables.getAttribute("position").array) - 2 * 5) < 1e-3, "two gable ends of 5 m2, no step");
+  // The rear a metre up: a wall of a metre round its own three sides, and one along the step. The gable's ends stay.
+  const raised = roofOf({ points }, { pieces: [front, { within: [[0, 1, -5]], planes: [[0, 0, 7]] }] }, 6, 0);
+  assert.ok(Math.abs(areaOf(raised.gables.getAttribute("position").array) - (10 + 7 + 7 + 8 + 8)) < 0.01, String(areaOf(raised.gables.getAttribute("position").array)));
+});
+
+test("no roof has a hole in it: its slopes, ends and steps close over the walls' top", { skip }, async () => {
+  const { xy, roofOf } = await made(), world = JSON.parse(text("docs/sf-corridor-3d.json")); let looked = 0; const open = [];
+  for (const f of world.ways) {
+    const e = f.kind === "building" && saved.buildings[String(f.osm_id)]; if (!e?.pieces) continue;
+    const { roof, gables } = roofOf(f, e, e.eave_m, 0), sum = [0, 0];
+    // Every face as an arrow, as long as it is large, pointing out of the house: over a level floor what points north, south, east
+    // and west comes to nothing where the shape is shut, and to the size of the hole where it is not.
+    for (const p of [roof.getAttribute("position").array, gables?.getAttribute("position").array || []]) for (let i = 0; i < p.length; i += 9) {
+      const u = [p[i + 3] - p[i], p[i + 4] - p[i + 1], p[i + 5] - p[i + 2]], v = [p[i + 6] - p[i], p[i + 7] - p[i + 1], p[i + 8] - p[i + 2]];
+      sum[0] += (u[1] * v[2] - u[2] * v[1]) / 2; sum[1] += (u[0] * v[1] - u[1] * v[0]) / 2;
+    }
+    looked += 1; if (Math.hypot(...sum) > 0.25) open.push(`${f.osm_id}: ${Math.hypot(...sum).toFixed(2)} m2`);
+  }
+  assert.ok(looked > 800, `${looked} looked at`);
+  assert.deepEqual(open.slice(0, 8), [], `${open.length} of ${looked} are open`);
+});

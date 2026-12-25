@@ -448,6 +448,19 @@ function fitOpeningOnOutline(way, fit, o) {
     const d = Math.abs((px - ax) * (by - ay) - (py - ay) * (bx - ax)) / L;
     if (d < 1.5 && (!best || d < best.d)) best = { d, a, b, t, L };
   }
+  if (best || o.role !== "garage") return best;
+  // A garage under a bay, whose middle falls on a slanted side of it or between two pieces of the
+  // front (59 of 830 read off photographs had no door for it): on the piece it covers most.
+  for (let i = 0; i + 1 < way.points.length; i += 1) {
+    const a = way.points[i], b = way.points[i + 1];
+    const [ax, ay] = xy(a[0], a[1]), [bx, by] = xy(b[0], b[1]);
+    const L = Math.hypot(bx - ax, by - ay), along = ((bx - ax) * tx + (by - ay) * ty) / L;
+    if (L < 1.9 || Math.abs(along) < 0.9) continue;
+    if (Math.abs(((ax + bx) / 2 - fax) * -ty + ((ay + by) / 2 - fay) * tx) > 1.7) continue;
+    const ua = (ax - fax) * tx + (ay - fay) * ty, ub = (bx - fax) * tx + (by - fay) * ty;
+    const from = Math.max(o.u, Math.min(ua, ub)), to = Math.min(o.u + o.w, Math.max(ua, ub));
+    if (to - from > 0.4 && (!best || to - from > best.on)) best = { on: to - from, d: 0, a, b, t: ((from + to) / 2 - ua) / (ub - ua), L };
+  }
   return best;
 }
 //: Whether two openings on a building's walls ({a, b, t, w}: a footprint edge, the fraction along

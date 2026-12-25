@@ -69,3 +69,16 @@ Tests: `tests/hero_buildings.test.mjs`, `tests/test_hero_buildings.py` (on their
 
 A landmark made over goes into a finished Unreal city with `tools/unreal/patch_tiles.py`: it cuts a small export to the
 landmark's own surfaces and its lawn, and `setup_world.py` puts them in the old ones' place.
+
+## On the hill (25 December)
+
+The models have one floor each and San Francisco's streets are steep. Seen in Unreal: the Swedenborgian Church hung five
+metres over Lyon Street, and the hill, measured with the real buildings on it, came up through Ghirardelli Square and hid
+its lower half (5,700 of 9,200 m2).
+
+- **`tools/spawn-kit/hero_ground.mjs --write`** (after `place_heroes.py`) finds where the ground is higher than the top of the
+  model over it, and writes the grid points to let down there (`ground` in `docs/heroes.json`) and the floor each hero stood at
+  before (`floor_y`). The page lets them down as it loads (`settleHeroGround`, module 00), so the ground, what lies on it, and
+  Unreal all have it. Only points under the model move.
+- **`heroFeet`** (module 25d): a wall that ends near the floor with nothing of the model below goes on down into the ground, in
+  its own finish and colour.

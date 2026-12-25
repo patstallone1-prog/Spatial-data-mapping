@@ -410,9 +410,9 @@ bool FKerbsideWorldEdgeWalls::RunTest(const FString& Parameters)
     TestTrue(TEXT("Built up to the edge"), Edge->Built({-1990, 500}));
     TestFalse(TEXT("Nothing built past it"), Edge->Built({-2010, 500}));
     // Set down somewhere far: held until its ground is in, however slow the disk, and let go where there is none.
-    TestTrue(TEXT("Held while tiles come in"), AKerbsideWalker::KeepWaiting(45.f, false));
-    TestFalse(TEXT("Not for ever"), AKerbsideWalker::KeepWaiting(130.f, false));
-    TestFalse(TEXT("Nor where nothing more is coming"), AKerbsideWalker::KeepWaiting(9.f, true));
+    TestTrue(TEXT("Held while tiles come in"), AKerbsideWalker::KeepWaiting(45.f, 0.f));
+    TestFalse(TEXT("Not for ever"), AKerbsideWalker::KeepWaiting(130.f, 0.f));
+    TestFalse(TEXT("Nor where nothing more is coming"), AKerbsideWalker::KeepWaiting(9.f, 8.5f));
     // A car sees it in time to stop: at 50 km/h within the look ahead at a firm brake, and a crawl is near it.
     TestTrue(TEXT("Room to stop at 50 km/h"), AKerbsideWorldEdge::StoppingCm(1390.f) > 1390.f * 1390.f / 1200.f + 400.f);
     TestTrue(TEXT("Near at a crawl"), AKerbsideWorldEdge::StoppingCm(60.f) < 500.f);

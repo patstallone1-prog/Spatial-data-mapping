@@ -870,6 +870,19 @@ function takeHeroPlaces(data, places) {
   return here;
 }
 const HERO_BUILDINGS = takeHeroPlaces(DATA, HERO_PLACES);
+//: The hill was measured with the real landmark on it, and came up through the model's yards and walls: let down under it
+//: (tools/spawn-kit/hero_ground.mjs) before anything is laid on the ground. Only on the grid it was reckoned for.
+function settleHeroGround(terrain, places, heroes) {
+  const f = terrain?.meta?.frame, g = places?.ground_frame;
+  if (!f || !g || !["x0", "y0", "step_m", "cols", "rows"].every((k) => f[k] === g[k])) return 0;
+  let moved = 0;
+  for (const hero of heroes) for (const [c, r, cm] of hero.ground || []) {
+    const i = r * f.cols + c;
+    if (terrain.data[i] !== f.nodata && cm < terrain.data[i]) { terrain.data[i] = cm; moved += 1; }
+  }
+  return moved;
+}
+settleHeroGround(TERRAIN, HERO_PLACES, HERO_BUILDINGS);
 //: A roof the lidar says is hipped, on an outline OpenStreetMap gives no shape: drawn on the
 //: smallest rectangle round the outline (the footprints it is read on are within 8% of one).
 //: Tested against roofs labelled from the photographs: right 64-76% of the time, the rest roofs

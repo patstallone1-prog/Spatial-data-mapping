@@ -312,7 +312,7 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
 void AKerbsideWalker::StandAt(const FVector2D& At, float Yaw, bool bSeeAlong)
 {
     WaitingAt = At; WaitingYaw = Yaw; bSeeAlongThen = bSeeAlong;
-    WaitedSeconds = 0.f; bWaiting = true; bIndoorsBelow = false;
+    WaitedSeconds = 0.f; TilesInFor = 0.f; bWaiting = true; bIndoorsBelow = false;
     GetCharacterMovement()->StopMovementImmediately();
     GetCharacterMovement()->DisableMovement();
     // Over the place, so the tiles there are the ones brought in.
@@ -423,14 +423,24 @@ void AKerbsideWalker::KeepOnGround(float Dt)
         // machine short of memory takes longer. Let go sooner than that, one falls through where it will be.
         const UWorldPartitionSubsystem* Tiles = GetWorld()->GetSubsystem<UWorldPartitionSubsystem>();
         APlayerController* Player = Cast<APlayerController>(Controller);
-        if (!bFound && KeepWaiting(WaitedSeconds, !Tiles || const_cast<UWorldPartitionSubsystem*>(Tiles)->IsAllStreamingCompleted()))
+        // (A long frame counts as a short one: eight seconds of a machine standing still are no eight seconds of loading.)
+        TilesInFor = !Tiles || const_cast<UWorldPartitionSubsystem*>(Tiles)->IsAllStreamingCompleted() ? TilesInFor + FMath::Min(Dt, .1f) : 0.f;
+        if (!bFound && KeepWaiting(Tour.Num() ? WaitedSeconds / 5.f : WaitedSeconds, TilesInFor))   // (a tour may be the first to see a tile, whose meshes are made then)
         {
             if (!bDark && WaitedSeconds > .3f && Player && Player->PlayerCameraManager) { bDark = true; Player->PlayerCameraManager->SetManualCameraFade(1.f, FLinearColor::Black, false); }
+            return;
+        }
+        // No ground there at all: back to where one last stood, not let fall through the city first.
+        if (!bFound && bSafe && FVector2D::Distance(WaitingAt, SafeAt) > 100.f)
+        {
+            UE_LOG(LogTemp, Display, TEXT("Kerbside walker: no ground at %s after %.0f s, back at %s"), *WaitingAt.ToString(), WaitedSeconds, *SafeAt.ToString());
+            StandAt(SafeAt, Heading, false);
             return;
         }
         if (bDark && Player && Player->PlayerCameraManager) Player->PlayerCameraManager->StartCameraFade(1.f, 0.f, .4f, FLinearColor::Black, false, false);
         bWaiting = false; bDark = false;
         if (bFound) SetActorLocation(FVector(WaitingAt, Z + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.f), false, nullptr, ETeleportType::TeleportPhysics);
+        else if (bSafe) SetActorLocation(FVector(SafeAt, SafeZ), false, nullptr, ETeleportType::TeleportPhysics);
         Move->SetMovementMode(MOVE_Walking);
         Heading = WaitingYaw;
         SetActorRotation(FRotator(0.f, Heading, 0.f));
@@ -503,7 +513,7 @@ void AKerbsideWalker::TakeTour(float DeltaSeconds)
         return;
     }
     // (A jump of half a kilometre: the stop's time runs once the tiles there have come in. Stood where you were, it is for what happens there, and does not wait.)
-    if (TourFrames == 0 && TourWaited < 125.f)
+    if (TourFrames == 0 && TourWaited < 610.f)
     {
         UWorldPartitionSubsystem* Tiles = GetWorld()->GetSubsystem<UWorldPartitionSubsystem>();
         if (bWaiting || (!Stop.bStay && TourWaited < 15.f && Tiles && !Tiles->IsAllStreamingCompleted()))

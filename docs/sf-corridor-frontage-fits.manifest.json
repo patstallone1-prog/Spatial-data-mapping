@@ -1,6 +1,6 @@
 {
  "schema": "kerbside.facade_fit_tiles/1",
- "version": "ccaa16084489f4c9",
+ "version": "034490f75eb45752",
  "base": "",
  "tile_degrees": 0.01,
  "houses": 4955,
@@ -1157,9 +1157,9 @@
     37.8002219
    ],
    "count": 29,
-   "path": "fits/sf-photo-fronts/-12245_3779-2d684165bb7b.json",
-   "sha256": "2d684165bb7b45f6176aa15a2e13983dbce99c9b1cbad63d173918130303ef1d",
-   "bytes": 99089
+   "path": "fits/sf-photo-fronts/-12245_3779-003b77f85c19.json",
+   "sha256": "003b77f85c196512e1c2daee73151e36edbfa2e446ba9c29908da8ca4ba2285d",
+   "bytes": 100806
   },
   {
    "region": "sf-photo-fronts",
@@ -1174,9 +1174,9 @@
     37.8056228
    ],
    "count": 341,
-   "path": "fits/sf-photo-fronts/-12245_3780-e1f1307f8894.json",
-   "sha256": "e1f1307f889458721779b06ec08e44aeac0407acffe62d2be2b906169c94d3d4",
-   "bytes": 1208679
+   "path": "fits/sf-photo-fronts/-12245_3780-2c2ed9ffb73b.json",
+   "sha256": "2c2ed9ffb73bf56ebac0c2f36fe0475119029030ccd5fc6837ef86724fe642d2",
+   "bytes": 1230041
   },
   {
    "region": "sf-photo-fronts",
@@ -1191,9 +1191,9 @@
     37.8000258
    ],
    "count": 4,
-   "path": "fits/sf-photo-fronts/-12244_3779-9ea186dc66a4.json",
-   "sha256": "9ea186dc66a43f40510f43e53d2bc1148a5b38022c782491157d471aacd7bc4f",
-   "bytes": 10344
+   "path": "fits/sf-photo-fronts/-12244_3779-8d140149cf9a.json",
+   "sha256": "8d140149cf9a9f890fae079d866c0189cb87f26ebca476afba2363f8ee84c98f",
+   "bytes": 10595
   },
   {
    "region": "sf-photo-fronts",
@@ -1208,9 +1208,9 @@
     37.8063821
    ],
    "count": 381,
-   "path": "fits/sf-photo-fronts/-12244_3780-18e37bf22936.json",
-   "sha256": "18e37bf22936a55934cd5d937eaa377c8f252700618c53f7e07ebe82aa5b7789",
-   "bytes": 1350982
+   "path": "fits/sf-photo-fronts/-12244_3780-7310abc78314.json",
+   "sha256": "7310abc783145ec0163c6830f63c4bbfbd01608c883cda96be4ac3614ef05df9",
+   "bytes": 1373308
   },
   {
    "region": "sf-photo-fronts",
@@ -1225,9 +1225,9 @@
     37.8044344
    ],
    "count": 140,
-   "path": "fits/sf-photo-fronts/-12243_3780-8a341d28116a.json",
-   "sha256": "8a341d28116a38bf687d0e9310a406ea09d025842e06af8f45c70581d82a4e4a",
-   "bytes": 550908
+   "path": "fits/sf-photo-fronts/-12243_3780-5393e3f963ec.json",
+   "sha256": "5393e3f963ec2ef320d13f5be56caca49f0bda1ced60bc349118c306562d1971",
+   "bytes": 558890
   }
  ]
 }

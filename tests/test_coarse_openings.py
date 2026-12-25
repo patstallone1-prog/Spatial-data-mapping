@@ -176,6 +176,24 @@ def test_a_photographed_garage_is_drawn_without_a_kerb_cut_and_cuts_one() -> Non
     assert result["drop"] == {"z": 5, "oz": -1, "half": 1.2, "depth": 3.0}
 
 
+def test_a_garage_under_a_bay_stands_on_the_piece_of_wall_it_covers_most() -> None:
+    js = _page_js()
+    result = _node("\n".join(["""
+    const xy = (lon, lat) => [lon * 100000, lat * 100000];
+    const M = (x, y) => [x / 100000, y / 100000];
+    const fit = { a: M(0, 0), b: M(8, 0) };
+    // A front with a bay: flat to 2 m, slanted out to 3.5, flat to 6, slanted back to 7, flat to 8.
+    const way = { points: [M(0, 0), M(2, 0), M(3.5, -1), M(6, -1), M(7, 0), M(8, 0), M(8, 10), M(0, 10), M(0, 0)] };
+    """, _extract("fitOpeningOnOutline", js), """
+    const on = (o) => { const at = fitOpeningOnOutline(way, fit, o); return at && { L: at.L, t: at.t }; };
+    console.log(JSON.stringify({ garage: on({ role: "garage", u: 1.6, w: 3 }), window: on({ role: "window", u: 1.6, w: 1.6 }),
+      flat: on({ role: "garage", u: 3.6, w: 2.2 }) }));
+    """]))
+    assert abs(result["garage"]["L"] - 2.5) < 1e-6 and abs(result["garage"]["t"] - 0.22) < 1e-6
+    assert result["window"] is None, "only a garage door is moved"
+    assert abs(result["flat"]["t"] - 0.48) < 1e-6
+
+
 def test_houses_keep_their_colour_without_a_measured_height_and_roles_reach_the_renderer() -> None:
     js = _page_js()
     assert "hsl.s * 0.35" not in js, "an inferred height no longer greys a building out"

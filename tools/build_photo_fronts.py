@@ -2,9 +2,10 @@
 
 Each wall's windows, garages and front door are put on the house's own outline, in metres along its front and up from its
 foot, in the page's own record (``kerbside.facade_fits/1``: frontageFitFor). Only what was read well is taken:
-where and what kind each opening is. Colours are not (they were right for 15 walls of 30), nor bays.
+where and what kind each opening is, and the wall's and the garage door's colour as seen (``colour``). Not bays.
 
     python tools/build_photo_fronts.py <facades folder> <imagery folder> <vocab.json> [--write]
+    python tools/build_photo_fronts.py <facades folder> --colours     (only the colours, on the fits already made)
 
 Houses that have a fit already keep it, and buildings of shops keep their shop fronts. A house whose measured roof
 ends its walls lower (docs/sf-corridor-measured-roofs.json) is fitted at that height.
@@ -43,6 +44,37 @@ ALCOVES = {"recessed_porch", "arched_recess", "shallow_alcove", "portico_columns
 #: Where a stair's top was not seen: the middle one of the 154 long and 575 short stairs measured here before (m).
 THRESHOLD_M = {"long_stair": 2.17, "short_stair": 0.7}
 GRIDS = {"sectional_small", "sectional_lights", "carriage_lights", "large_wood_panels"}
+
+
+#: A colour read less surely than this is left to the street's own (115 of 895 walls; looked at on 40 houses beside their photographs).
+COLOUR_SURE = 0.45
+
+
+def lab(hex_: str) -> tuple[float, float, float]:
+    r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in (int(hex_[i : i + 2], 16) / 255 for i in (1, 3, 5)))
+    x, y, z = ((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.9505, 0.2126 * r + 0.7152 * g + 0.0722 * b, (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089)
+    x, y, z = (c ** (1 / 3) if c > 0.008856 else 7.787 * c + 16 / 116 for c in (x, y, z))
+    return 116 * y - 16, 500 * (x - y), 200 * (y - z)
+
+
+def hexed(light: float, a: float, b: float) -> str:
+    y = (light + 16) / 116
+    x, y, z = (c**3 if c**3 > 0.008856 else (c - 16 / 116) / 7.787 for c in (y + a / 500, y, y - b / 200))
+    x, z = x * 0.9505, z * 1.089
+    rgb = (3.2406 * x - 1.5372 * y - 0.4986 * z, -0.9689 * x + 1.8758 * y + 0.0415 * z, 0.0557 * x - 0.204 * y + 1.057 * z)
+    return "#" + "".join(f"{round(255 * max(0, min(1, 12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055))):02x}" for c in rgb)
+
+
+def colour(read: dict | None) -> str | None:
+    """The paint a photograph shows. What was seen (``hex``) has the right hue; the reading's own correction for the light
+    (``paint_hex``) often has not, so it only steadies the lightness, and the hue of a wall in the shade, which is blue."""
+    if not read or not read.get("hex") or (read.get("confidence") or 0) < COLOUR_SURE:
+        return None
+    seen, put = lab(read["hex"]), lab(read.get("paint_hex") or read["hex"])
+    shade = bool(read.get("shade"))
+    k = 0.5 if shade else 0.0 if abs(put[0] - seen[0]) > 30 else 0.25
+    h = 0.3 if shade else 0.0
+    return hexed(min(93.0, seen[0] * (1 - k) + put[0] * k), *(seen[i] * (1 - h) + put[i] * h for i in (1, 2)))
 
 
 def flat(p) -> tuple[float, float]:
@@ -129,7 +161,8 @@ def fit(feature: dict, wall: dict, facts: dict, kinds: dict, height: float) -> d
             openings.append({**at, "kind": "garage_candidate", "role": "garage", "render_allowed": True, "confidence": g["confidence"],
                              "role_certainty": "high" if g["confidence"] >= 0.85 else "medium",
                              "design": {"shape": "standard", "vertical_bars": [], "horizontal_bars": [],
-                                        "panel_style": "sectional_grid" if g["type"] in GRIDS else "horizontal_sections"}})
+                                        "panel_style": "sectional_grid" if g["type"] in GRIDS else "horizontal_sections",
+                                        **({"colour": c} if (c := colour(g.get("paint"))) else {})}})
     for e in sorted(facts["entrances"], key=lambda e: -e["confidence"]):
         at = rect(e["box"], L, height)
         if at and e["type"] != "side_gate" and not any(across(at, o) for o in openings):
@@ -158,7 +191,9 @@ def fit(feature: dict, wall: dict, facts: dict, kinds: dict, height: float) -> d
     out = {"building_id": str(feature["osm_id"]), "region": REGION, "address": feature.get("address") or {}, "a": a, "b": b,
            "width_m": round(L, 3), "height_m": round(height, 3), "canonical_footprint": feature["points"],
            "canonical_geometry_modified": False, "conflicts": [], "review_status": "auto_accepted_visual_parameters",
-           "openings": openings, "appearance": {}, "details": [], "certainty": {"tier": "low", "ai_review_required": True},
+           "openings": openings,
+           "appearance": {"colour": c, "colour_basis": "seen in the photograph"} if (c := colour((facts.get("colours") or {}).get("wall"))) else {},
+           "details": [], "certainty": {"tier": "low", "ai_review_required": True},
            "inch_accuracy_verified": False, "attribution": source.get("attribution"), "license_id": source.get("licence"),
            "source_locator": f"{source.get('source')}:{source.get('source_id')}"}
     if doors:
@@ -182,7 +217,59 @@ def fit(feature: dict, wall: dict, facts: dict, kinds: dict, height: float) -> d
     return out
 
 
+def write(fits: dict, manifest: dict) -> None:
+    kept = [t for t in manifest["tiles"] if t["region"] != REGION]
+    cells = defaultdict(dict)
+    for key, f in sorted(fits.items()):
+        cells[math.floor(f["a"][0] / TILE_DEG), math.floor(f["a"][1] / TILE_DEG)][key] = f
+    folder = DOCS / "fits" / REGION
+    folder.mkdir(parents=True, exist_ok=True)
+    for old in folder.glob("*.json"):
+        old.unlink()
+    tiles = []
+    for (i, j), houses in sorted(cells.items()):
+        body = json.dumps({"schema": "kerbside.facade_fits/1", "buildings": houses}, separators=(",", ":"), sort_keys=True).encode()
+        sha = hashlib.sha256(body).hexdigest()
+        path = f"fits/{REGION}/{i}_{j}-{sha[:12]}.json"
+        (DOCS / path).write_bytes(body)
+        xs, ys = zip(*(p for f in houses.values() for p in f["canonical_footprint"]), strict=True)
+        tiles.append({"region": REGION, "cell": [i, j], "bbox": [min(xs), min(ys), max(xs), max(ys)], "count": len(houses),
+                      "path": path, "sha256": sha, "bytes": len(body)})
+    manifest["tiles"] = kept + tiles
+    manifest["houses"] = sum(t["count"] for t in manifest["tiles"])
+    manifest["version"] = hashlib.sha256("".join(t["sha256"] for t in manifest["tiles"]).encode()).hexdigest()[:16]
+    (DOCS / MANIFEST).write_text(json.dumps(manifest, indent=1) + "\n")
+    print(f"{len(tiles)} tiles, {sum(t['bytes'] for t in tiles) / 1e6:.1f} MB")
+
+
+def paint(fits: dict, facades: Path) -> Counter:
+    """The colours of the photograph each fit was read from, put on the fit; its openings stay as they are."""
+    n = Counter()
+    for key, f in fits.items():
+        for path in glob.glob(str(facades / f"walls/{key}-*.json")):
+            facts = json.loads(Path(path).read_text())
+            source = facts.get("picture") or {}
+            if f"{source.get('source')}:{source.get('source_id')}" != f["source_locator"] or abs(facts["wall_m"][0] - f["width_m"]) > 0.05:
+                continue
+            wall = colour((facts.get("colours") or {}).get("wall"))
+            f["appearance"] = {"colour": wall, "colour_basis": "seen in the photograph"} if wall else {}
+            n["walls" if wall else "walls left"] += 1
+            for o in f["openings"]:
+                g = next((g for g in facts["garages"] if o["role"] == "garage" and abs(max(0.08, g["box"][0]) - o["u"]) < 0.02), None)
+                if g and (c := colour(g.get("paint"))):
+                    o["design"]["colour"] = c
+                    n["garage doors"] += 1
+            break
+    return n
+
+
 def main() -> None:
+    if "--colours" in sys.argv:
+        manifest = json.loads((DOCS / MANIFEST).read_text())
+        fits = {k: f for t in manifest["tiles"] if t["region"] == REGION for k, f in json.loads((DOCS / t["path"]).read_text())["buildings"].items()}
+        print(dict(paint(fits, Path(sys.argv[1]))))
+        write(fits, manifest)
+        return
     facades, imagery = Path(sys.argv[1]), Path(sys.argv[2])
     kinds = {e["id"]: e for e in json.loads(Path(sys.argv[3]).read_text())["windows"]}
     walls: dict[str, dict] = {}
@@ -225,27 +312,7 @@ def main() -> None:
           "| under measured roofs", sum(k in eaves for k in fits))
     if "--write" not in sys.argv:
         return
-    cells = defaultdict(dict)
-    for key, f in sorted(fits.items()):
-        cells[math.floor(f["a"][0] / TILE_DEG), math.floor(f["a"][1] / TILE_DEG)][key] = f
-    folder = DOCS / "fits" / REGION
-    folder.mkdir(parents=True, exist_ok=True)
-    for old in folder.glob("*.json"):
-        old.unlink()
-    tiles = []
-    for (i, j), houses in sorted(cells.items()):
-        body = json.dumps({"schema": "kerbside.facade_fits/1", "buildings": houses}, separators=(",", ":"), sort_keys=True).encode()
-        sha = hashlib.sha256(body).hexdigest()
-        path = f"fits/{REGION}/{i}_{j}-{sha[:12]}.json"
-        (DOCS / path).write_bytes(body)
-        xs, ys = zip(*(p for f in houses.values() for p in f["canonical_footprint"]), strict=True)
-        tiles.append({"region": REGION, "cell": [i, j], "bbox": [min(xs), min(ys), max(xs), max(ys)], "count": len(houses),
-                      "path": path, "sha256": sha, "bytes": len(body)})
-    manifest["tiles"] = kept + tiles
-    manifest["houses"] = sum(t["count"] for t in manifest["tiles"])
-    manifest["version"] = hashlib.sha256("".join(t["sha256"] for t in manifest["tiles"]).encode()).hexdigest()[:16]
-    (DOCS / MANIFEST).write_text(json.dumps(manifest, indent=1) + "\n")
-    print(f"{len(tiles)} tiles, {sum(t['bytes'] for t in tiles) / 1e6:.1f} MB")
+    write(fits, manifest)
 
 
 if __name__ == "__main__":
