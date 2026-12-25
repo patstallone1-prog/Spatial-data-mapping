@@ -609,6 +609,26 @@ FVector2D AKerbsideWalker::TurnTo(float Delta, float Speed, float Dt)
     return FVector2D(Step, Share);
 }
 
+#if !UE_BUILD_SHIPPING
+// "Kerbside.Run <file>": the walker sprints to the point the file names (Unreal's "x y", cm), wherever that is moved to, till
+// the file is gone or says nothing: a chase for the picture tour, led by a script that sees what the police do.
+static TAutoConsoleVariable<FString> RunFile(TEXT("Kerbside.Run"), TEXT(""), TEXT("a file with the point to sprint to (pictures only)"));
+static bool LedTo(FVector2D& Goal)
+{
+    static double ReadAt = 0.0; static bool bLed = false; static FVector2D Last;
+    const FString File = RunFile.GetValueOnGameThread();
+    if (File.IsEmpty()) return bLed = false;
+    if (const double Now = FPlatformTime::Seconds(); Now - ReadAt > .1)
+    {
+        ReadAt = Now; FString Text, X, Y;
+        bLed = FFileHelper::LoadFileToString(Text, *File) && Text.TrimStartAndEnd().Split(TEXT(" "), &X, &Y);
+        if (bLed) Last = FVector2D(FCString::Atod(*X), FCString::Atod(*Y));
+    }
+    Goal = Last;
+    return bLed;
+}
+#endif
+
 void AKerbsideWalker::Steer(float Dt)
 {
     UCharacterMovementComponent* Move = GetCharacterMovement();
@@ -624,8 +644,21 @@ void AKerbsideWalker::Steer(float Dt)
     // faced, whatever the mouse looked at.)
     const APlayerController* Player = Tour.Num() ? nullptr : Cast<APlayerController>(Controller);
     const auto Key = [Player](const FKey& K) { return Player && Player->IsInputKeyDown(K) ? 1.f : 0.f; };
+    FVector2D Goal; bool bLed = false;
+#if !UE_BUILD_SHIPPING
+    if ((bLed = LedTo(Goal))) bSprint = true;
+#endif
     const bool bByLook = Key(EKeys::W) + Key(EKeys::S) + Key(EKeys::A) + Key(EKeys::D) > 0.f;
-    if (bByLook)
+    if (bLed)
+    {
+        TurnBackLeft = 0.f;
+        if (const FVector2D To = Goal - FVector2D(GetActorLocation()); To.Size() > 30.0)
+        {
+            const FVector2D Turn = TurnTo(FMath::FindDeltaAngleDegrees(Heading, static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(To.Y, To.X)))), Speed, Dt);
+            Heading += Turn.X; Going = Heading; Share = Turn.Y;
+        }
+    }
+    else if (bByLook)
     {
         TurnBackLeft = 0.f; bBackLatched = true;
         const float Ahead = Key(EKeys::W) - Key(EKeys::S), Aside = Key(EKeys::D) - Key(EKeys::A);
