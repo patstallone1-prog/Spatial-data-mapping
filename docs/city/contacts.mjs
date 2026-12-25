@@ -202,7 +202,8 @@ export function installContacts(CityWorld, CityError) {
           const about = t.data.about;
           if (about?.id ? !T.offers[about.id] : this.now > (about?.until || 0)) close(t); else continue;
         }
-        if (!this.mayWrite(pid, who.writes)) continue;
+        // (Nor when you are stood in front of them.)
+        if (!this.mayWrite(pid, who.writes) || (Number.isFinite(p.lon) && fenceAt(this.R, p)?.id === who.fence)) continue;
         const q = had.find((x) => x.kind === kind && !T.asked[x.id] && !T.passed[x.id] && this.now - x.at > (k?.told || k?.deals ? 5 : S.word_min) * MIN);
         if (q) {
           const o = makeOffer(this, p, face, q), th = threadOf(this, pid, face);

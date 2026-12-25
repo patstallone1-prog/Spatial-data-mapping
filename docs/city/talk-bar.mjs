@@ -100,7 +100,7 @@ export function createTalkBar(v) {
     const took = speak(id, person, line, at, more), beat = beatAt(line, person.id === "!you" ? playerVoice(person.sex) : voiceFor(person), took);
     if (line.deed) queue.push({ t: now + beat, run: line.deed });
     if (!line.then) return { took, beat };
-    queue.push({ t: now + took + 0.1, run: () => speak(id, person, line.then, at, more) });
+    queue.push({ t: now + took + 0.1, then: true, run: () => speak(id, person, line.then, at, more) });
     return { took: took + 0.1 + lengthOf(person, line.then), beat };
   }
   function show(name, text, seconds, me = false) { S.line = { name, text, me }; S.lineUntil = now + seconds + 0.9; }
@@ -112,7 +112,7 @@ export function createTalkBar(v) {
     if (line) {
       const then = () => {
         const at = S.call ? v.me() : S.entry || v.me(), { took } = utter(S.call ? "!phone" : S.who.id, S.who, line, at, S.call ? { db: 62 } : {});
-        show(S.who.name?.split(" ")[0], line.text, took); S.until = now + took * 0.6;
+        show(S.who.name?.split(" ")[0], line.text, took); S.until = now + (line.then ? took : took * 0.6);   // (a price is heard out)
       };
       const c = S.conv;
       if (you) queue.push({ t: now + you + 0.3, run: () => { if (S.conv === c && S.who) then(); else line.deed?.(); } }); else then();
@@ -124,6 +124,8 @@ export function createTalkBar(v) {
     if (!S.call) v.talkTo(S.who);
     const r = c.pick(id);
     if (!r) return;
+    // (Spoken over: what they had still to say is not said.)
+    for (let i = queue.length - 1; i >= 0; i -= 1) if (queue[i].then) queue.splice(i, 1);
     S.recent = c.recent.slice(-60);
     play(r.said, r.line);
     if (r.favour) v.askFavour(S.who, r.favour.kind, { offer: r.favour.offer, thing: r.favour.thing }).then((d) => {

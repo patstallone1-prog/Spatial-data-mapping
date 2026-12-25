@@ -13,7 +13,7 @@ const R = loadRules(json("../docs/city/rules.json")), C = R.contacts, F = R.crim
 setScript(json("../docs/city/npc-script.json"));
 const spot = (id) => { const f = F.places.find((q) => q.id === id); return { x: 0, z: 0, lon: f.lon, lat: f.lat, county: "county:san-francisco" }; };
 function world() {
-  const w = new CityWorld(R, { now: T0, seed: "contacts" }); w.submit("me", "join", { name: "Sam Lee", at: spot("fence:park") }); w.step(T0 + 1000);
+  const w = new CityWorld(R, { now: T0, seed: "contacts" }); w.submit("me", "join", { name: "Sam Lee", at: { ...spot("fence:park"), lon: -122.4346, lat: 37.8003 } }); w.step(T0 + 1000);
   const p = w.player("me"), go = (c, a = {}) => w.submit("me", c, a), to = (id) => { const s = spot(id); p.lon = s.lon; p.lat = s.lat; };
   const car = (value = 12_000, id = "v1") => { (p.hotcars ||= []).push({ id, plate: "7ABC123", name: "a sedan", value, at: w.now }); };
   const thing = (sku = "watch") => { const th = w.thingBook().make(sku, { owner: "npc:x", at: { kind: "held", holder: p.account }, t: w.now }); th.hot = { from: "person:x", owner: "npc:x", at: w.now, value: 1, home: false }; p.inventory[sku] = (p.inventory[sku] || 0) + 1; return th; };
@@ -74,7 +74,7 @@ test("the police after you: nobody writes with an offer, and he waits till you h
 });
 test("something stolen on you: Fiona writes; and once dealt with, she asks for things, one a day at most", () => {
   const k = world(), th = k.thing(); k.run(40 * MIN); assert.equal(k.box("goods_buyer").name, "Fiona Kim"); assert.ok(k.pick("goods_buyer", "yes").ok); assert.equal(k.p.trade.deal.fence, "fence:park"); k.to("fence:park"); assert.ok(k.go("fence_sell", { fence: "fence:park", thing: th.id }).ok);
-  const asks = () => k.box("goods_buyer").msgs.filter((m) => m.choices?.some((c) => c.id === "find")).length; assert.equal(asks(), 0); k.run(2 * DAY, 20 * MIN); assert.equal(asks(), 1, "unanswered, no more");
+  const asks = () => k.box("goods_buyer").msgs.filter((m) => m.choices?.some((c) => c.id === "find")).length; assert.equal(asks(), 0); k.p.lat = 37.8003; k.run(2 * DAY, 20 * MIN); assert.equal(asks(), 1, "unanswered, no more");
   assert.ok(k.pick("goods_buyer", "find").ok); const want = k.p.trade.want.fiona.what; const w2 = k.thing(want); k.to("fence:park"); const q = k.go("fence_quote", { fence: "fence:park", thing: w2.id }); assert.ok(q.units >= R.items[want].price / R.money(1) * F.goods[0]);
 });
 test("never by post: a message settles a place and a time, and moves nothing", () => {
@@ -92,3 +92,4 @@ test("a till's money lies in the open drawer until it is taken, and not for ever
   assert.equal(k.go("take_till", { place: { id: "s2" } }).ok, false); const t = k.go("take_till", { place: { id: "s1", x: 0, z: 0 } }); assert.ok(t.ok, t.error); assert.equal(k.cash() - had, r.there); assert.equal(k.go("take_till", { place: { id: "s1", x: 0, z: 0 } }).ok, false, "once");
   hold("s3"); k.run(HOUR); assert.equal(k.go("take_till", { place: { id: "s3", x: 0, z: 0 } }).ok, false, "shut again");
 });
+test("stood in front of her, she has no need to write", () => { const k = world(); k.thing(); k.to("fence:park"); k.run(2 * HOUR); assert.equal(k.box("goods_buyer"), undefined); k.p.lat = 37.8003; k.run(20 * MIN); assert.ok(k.box("goods_buyer")); });

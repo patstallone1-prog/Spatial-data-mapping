@@ -61,7 +61,9 @@ export class LiveTalk {
     return null;
   }
   //: The keeper as someone who can be talked to.
-  entries() { const k = this.keeper; return k?.face && !k.leaving ? [{ id: k.person.id, person: k.person, x: k.x, z: k.z, yaw: k.yaw }] : []; }
+  entries() { const k = this.keeper; return k?.face && !k.leaving && this.sees(k) ? [{ id: k.person.id, person: k.person, x: k.x, z: k.z, yaw: k.yaw }] : []; }
+  //: Nobody deals through a wall.
+  sees(k) { const you = this.play.focus(), n = Math.min(60, Math.ceil(Math.hypot(k.x - you.x, k.z - you.z) / 0.35)), C = this.play.live.city; for (let i = 1; i <= n; i += 1) if (C.footprintAt?.(k.x + (you.x - k.x) * i / n, k.z + (you.z - k.z) * i / n)) return false; return true; }
   who(e) {
     const k = this.keeper; if (!k?.face || e?.person !== k.person) return null;
     const F = this.R.contacts.people[k.face], T = this.play.self()?.trade; return { name: F.name, tone: F.tone, voice: F.voice, face: k.face, met: Boolean(T?.known?.[k.face]?.met) };
@@ -87,7 +89,7 @@ export class LiveTalk {
   //: ``R`` by one of them: the talk, opened at the selling. False: they are not near enough yet.
   open() {
     const P = this.play, k = this.keeper; if (!k?.face || k.leaving) return null;
-    if (Math.hypot(k.x - P.focus().x, k.z - P.focus().z) > TALK_M) { P.notify(P.car.active ? "Stop, and he will come to you." : `Go up to ${this.R.contacts.people[k.face].name.split(" ")[0]} first.`); return { ok: false, error: "too far" }; }
+    if (Math.hypot(k.x - P.focus().x, k.z - P.focus().z) > TALK_M || !this.sees(k)) { P.notify(P.car.active ? "Stop, and he will come to you." : `Go up to ${this.R.contacts.people[k.face].name.split(" ")[0]} first.`); return { ok: false, error: "too far" }; }
     if (P.crime.robbery.armed()) { k.warned = P.now(); this.tell(k, k.face, "weapon"); return { ok: false, error: "put it away first" }; }
     if (this.bar.talkingTo === k.person.id) { this.bar.pick("sell"); return { ok: true }; }
     return { ok: Boolean(this.bar.start(this.entries()[0], "sell")) };
