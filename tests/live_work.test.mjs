@@ -122,4 +122,9 @@ test("a passer-by begins no talk while work is under way or in reach; you still 
   c.work.look = look; await c.step(6); assert.equal(c.work.taken(), false);
   const two = { ...one, id: "home:2:0", person: { ...one.person, id: "home:2:0", name: "Bo Reyes" } }; P.talks.entries = () => [...had(), two]; const until = Date.now() + 6000; for (; Date.now() < until && !B.talkingTo;) { two.x = P.at.x - Math.sin(P.at.yaw || 0); two.z = P.at.z - Math.cos(P.at.yaw || 0); await c.step(1); await new Promise((r) => setTimeout(r, 20)); } assert.equal(B.talkingTo, two.id, "with nothing to do, they do begin");
 });
-test("what has not been seen in the game is not offered in it", () => { for (const act of ["water", "wash_car", "hose", "windows"]) assert.equal(ACT[act].built, false, act); });
+test("what has not been seen in the game is not offered in it", () => { for (const act of ["water", "wash_car", "hose"]) assert.equal(ACT[act].built, false, act); });
+test("the line in the corner says every task in plain words, whatever gives it one", () => {
+  const c = city(), W = c.work, plain = (t) => { assert.match(t, /^[A-Z][^_]*$/); assert.equal(Object.hasOwn(ACT, t), false, t); }; c.p.job = { role: "clerk", title: "Shop assistant", place: { id: "x" } }; c.p.clocked = { task: null, floor: true, can: [] };
+  for (const a of Object.values(ACT)) for (const task of [{ act: a.id, label: a.label }, { act: a.id, label: a.id }]) { c.p.clocked.task = task; const s = c.play.snapshot().work.shift; plain(s.task); plain(s.title); }
+  const goal = W.goal; for (const id of [...Object.keys(ACT), "street_cleaner"]) { W.goal = () => ({ task: id, x: 0, z: 0 }); const s = c.play.snapshot().work.shift; plain(s.task); assert.equal(s.x, 0); } W.goal = goal;
+});

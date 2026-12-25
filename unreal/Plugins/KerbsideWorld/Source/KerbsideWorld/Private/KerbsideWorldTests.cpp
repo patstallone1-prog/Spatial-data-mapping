@@ -725,6 +725,13 @@ bool FKerbsideWorkTest::RunTest(const FString&)
     const FTransform Broom = UKerbsideWork::InTwoHands(FVector(0.0, 0.0, 120.0), FVector(20.0, 0.0, 80.0), 0.f, 143.f, FVector::ForwardVector, 0.f);
     TestTrue(TEXT("A broom's foot is on the ground, ahead"), FMath::IsNearlyEqual(Broom.GetLocation().Z, 0.0, .01) && Broom.GetLocation().X > 50.0);
     TestTrue(TEXT("and its handle goes back up to the hands"), Broom.GetUnitAxis(EAxis::Z).Z > .8 && Broom.GetUnitAxis(EAxis::Z).X < 0.0);
+    // (Two moments of the captured sweep on a person of the city, in cm: the push, and the lift back.)
+    const auto OffIt = [](const FTransform& B, const FVector& Hand) { return FMath::PointDistToLine(Hand, B.GetUnitAxis(EAxis::Z), B.GetLocation()); };
+    const FVector PushR(48.0, -11.0, 127.0), PushL(55.0, 7.0, 99.0), LiftR(49.0, 2.0, 119.0), LiftL(45.0, 47.0, 103.0);
+    const FTransform Push = UKerbsideWork::InTwoHands(PushR, PushL, 0.f, 143.f, FVector::ForwardVector, 0.f), Lift = UKerbsideWork::InTwoHands(LiftR, LiftL, 0.f, 143.f, FVector::ForwardVector, 0.f);
+    TestTrue(TEXT("The captured push has its foot down"), FMath::IsNearlyEqual(Push.GetLocation().Z, 0.0, .01));
+    TestTrue(TEXT("The lift back is a low one"), Lift.GetLocation().Z > 0.0 && Lift.GetLocation().Z < 25.0);
+    TestTrue(TEXT("and the handle stays by both hands"), OffIt(Push, PushR) < 12.1 && OffIt(Push, PushL) < 12.1 && OffIt(Lift, LiftR) < 12.1 && OffIt(Lift, LiftL) < 12.1);
     FVector2D At;
     TestTrue(TEXT("What you look at on a wall"), UKerbsideWork::OnSheet(FVector(-100.0, 0.0, 0.0), FVector::ForwardVector, FVector(0.0, -50.0, -50.0), FVector(0.0, 100.0, 0.0), FVector(0.0, 0.0, 200.0), At) && At.Equals(FVector2D(.5, .25), 1e-6));
     TestFalse(TEXT("and past its edge"), UKerbsideWork::OnSheet(FVector(-100.0, 80.0, 0.0), FVector::ForwardVector, FVector(0.0, -50.0, -50.0), FVector(0.0, 100.0, 0.0), FVector(0.0, 0.0, 200.0), At));

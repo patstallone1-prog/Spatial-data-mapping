@@ -24,6 +24,7 @@
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
+#include "KerbsideWork.h"
 #include "KerbsideWorldActors.h"
 #include "Misc/PackageName.h"
 #include "PhysicsEngine/BodySetup.h"
@@ -599,7 +600,7 @@ void UKerbsideShopFloor::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
         const FBox2D At(FVector2D(X + 18.f, Y), FVector2D(X + PanelW - 18.f, Y + 42.f));
         if (bConfirm) Button(TEXT("Confirm"), TEXT("shop_confirm"), At, true); else Button(PayWord, TEXT("shop_pay"), At, true);
     }
-    if (Looked == INDEX_NONE || !Goods.IsValidIndex(Looked)) return;
+    if (Looked == INDEX_NONE || !Goods.IsValidIndex(Looked) || UKerbsideWork::UnderWay(GetWorld())) return;
     const FProduct& P = Products[Goods[Looked].Product];
     const FVector At = Hud->Project(Middles[Looked] + FVector(0.0, 0.0, Radii[Looked]));
     if (At.Z <= 0.0) return;

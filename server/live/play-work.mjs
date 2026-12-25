@@ -13,7 +13,7 @@
 // {act: "work_beat", off (ms from the beat)}, {act: "work_off"}.
 import { readFileSync } from "node:fs";
 
-import { ACT, boardsFor, chance, howToGet, missing } from "../../docs/city/work-acts.mjs";
+import { ACT, boardsFor, chance, howToGet, inWords, missing } from "../../docs/city/work-acts.mjs";
 import { hash32 } from "../../docs/city/people.mjs";
 import { fixtureFrame } from "../../docs/city/store-room.mjs";
 import { into, outOf } from "./shop-room.mjs";
@@ -329,11 +329,12 @@ export class LiveWork {
     for (const s of this.found || []) if (s !== this.load?.site || s.things.length) things.push(...s.things); things.push(...this.left.filter((q) => far(q, at) < TOLD_M));
     const holding = o && (o.row.play === "beat" || this.held), T = TOOLS[o?.row.id] || {}, films = [...new Set([...(this.found || []), ...(o ? [o.site] : [])])].flatMap((s) => (s.films || []).filter((f) => f.kind !== "wet" || s === o?.site)); this.wet = (this.wet || []).filter((q) => now < q.until); films.push(...this.wet.map((q) => ({ ...q.film, strength: Math.min(1, (q.until - now) / 20_000) })));
     const clip = { sweep: "Sweep", board: "Hammer" }[o?.row.id] || T.clip || null, each = { litter: "PickUpFloor", stock: o && this.high(o) ? "ReachUp" : "PutOnShelf" }[o?.row.id] || null;
+    const next = c ? { title: p.job.title, task: c.task?.label || null, ...this.goal(c.task) } : null;
     return {
       on: o ? { act: o.row.id, play: o.row.play, word: o.row.label, k: Math.round((o.done + (o.row.play === "hold" ? o.k : 0)) / o.units * 1000) / 1000, done: o.done, of: o.units, held: Boolean(holding), clip: holding ? clip : null, each: holding ? each : null,
         hand: { sweep: "push_broom", board: "ph_cross_pein_hammer", litter: BAG, stock: o.site.hand }[o.row.id] || T.hand || null, aim: o.site.films?.[0].id || null, jet: T.jet || null, rope: o.site.rope || null, face: o.face, beat: o.row.play === "beat" ? { every_ms: BEAT[o.row.id], ok_ms: BEAT.ok } : null } : null,
       load: this.load ? { model: this.load.model, big: this.load.big, s: this.load.s, face: this.load.face ?? null } : null, did: now - (this.lifted ?? -1e9) < 900 ? "lift" : now - (this.set ?? -1e9) < 900 ? "set" : null,
-      shift: c ? { title: p.job.title, task: c.task?.label || null, ...this.goal(c.task) } : null,
+      shift: next && { ...next, title: inWords(next.title), task: inWords(next.task) },
       films: films.slice(0, 12).map(toldFilm), things: things.slice(0, 60).map(({ until, ...t }) => t), boards: o?.row.id === "board" ? { id: o.site.target, n: o.boards || 0 } : null };
   }
   //: What to go to next on a shift, and where: what you carry to its place, the heap you swept, then the task.

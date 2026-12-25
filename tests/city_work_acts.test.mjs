@@ -1,7 +1,7 @@
 // The work button's acts and what comes of them (docs/city/work-acts.mjs, docs/177).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ACT, ACTS, actsFor, boardsFor, chance, missing, taskFor } from "../docs/city/work-acts.mjs";
+import { ACT, ACTS, actsFor, boardsFor, chance, inWords, missing, taskFor } from "../docs/city/work-acts.mjs";
 import { CityWorld } from "../docs/city/world.mjs";
 import { loadCity } from "../server/city/http.mjs";
 
@@ -53,3 +53,8 @@ test("boards: over the whole pane, paid for unless you broke it, and it is board
 });
 test("hands that are working are paid, and are not sent home for it", () => { const k = shift("sweep"); k.p.clocked.idle = 9; k.p.clocked.hands_at = k.w.now; k.later(60); assert.equal(k.w.handsBusy(k.p), true); assert.equal(k.w.idledOut(k.p), false); k.later(400); assert.equal(k.w.idledOut(k.p), true); });
 test("kept with the world", () => { const k = shift("sweep"); k.go("work", { act: "sweep", do: "begin", target: "s1", place: SHOP }); units(k, "sweep", 6); const w = CityWorld.fromJSON(R, JSON.parse(JSON.stringify(k.w.toJSON()))); assert.equal(w.worked.size, 1); assert.ok(chance("a", "b") >= 0 && chance("a", "b") < 1); });
+test("an id is never what is read: an act by its label, a trade by its title", () => {
+  for (const a of ACTS) { assert.equal(inWords(a.id), a.label); assert.match(a.label, /^[A-Z][^_]*$/); assert.notEqual(a.label, a.id); assert.equal(inWords(a.label), a.label); }
+  for (const r of Object.values(R.jobs.roles)) assert.match(r.title, /^[A-Z][^_]*$/);
+  assert.equal(inWords("street_cleaner"), "Street cleaner"); assert.equal(inWords("Take the box in"), "Take the box in"); assert.equal(inWords(null), null);
+});

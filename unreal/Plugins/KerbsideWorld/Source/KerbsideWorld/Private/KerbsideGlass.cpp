@@ -19,6 +19,7 @@
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
 #include "KerbsideShopFloor.h"
+#include "KerbsideWork.h"
 #include "KerbsideWorldActors.h"
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Materials/MaterialParameterCollection.h"
@@ -581,6 +582,8 @@ void UKerbsideGlass::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const
         Hud->DrawRect(FLinearColor(1.f, .72f, .1f), X, Y, Wide * Charge, 8.f);
         return;
     }
+    // (Not over the bar of the boarding up of it.)
+    if (UKerbsideWork::UnderWay(GetWorld())) return;
     for (const TPair<FString, FBroken>& B : Broken)
         if (B.Value.Pane.State == TEXT("broken") && FVector::Dist2D(B.Value.Pane.At, Who->GetActorLocation()) < ClimbCm && B.Value.Pane.bWay)
             return Say(B.Value.Pane.Ragged > 0.f ? (Hand.IsEmpty() ? TEXT("Space: climb through (the glass cuts)") : TEXT("Space: climb through (the glass cuts)     R: knock out the glass")) : TEXT("Space: climb through"));

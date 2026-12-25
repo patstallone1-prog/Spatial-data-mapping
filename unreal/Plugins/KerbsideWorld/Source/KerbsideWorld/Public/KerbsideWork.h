@@ -35,8 +35,8 @@ public:
     /** The snapshot's ``play.work``. */
     void Read(const TSharedPtr<FJsonObject>& Work);
     void DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const;
-    /** A piece of work is under way. */
-    bool AtIt() const { return On.bOn && On.bHeld; }
+    /** An act has been begun and is not over: the only words and bars by you are its own. */
+    static bool UnderWay(const UWorld* World);
     /** Your hands have a tool or a load in them. */
     bool IsBusy() const { return On.bOn || !Load.IsEmpty(); }
     /** The beat tapped now, as `R` does it. */
@@ -49,7 +49,7 @@ public:
 
     /** How far off the nearest beat a moment is (s): early is less than nought. Pure. */
     static double OffBeat(double Since, double Every);
-    /** A tool held in two hands: its foot on the ground where the line through them meets it, or as far down as it is long. Pure. */
+    /** A tool held in two hands: its foot on the ground, the handle as near both hands as it can then be. Pure. */
     static FTransform InTwoHands(const FVector& Upper, const FVector& Lower, float GroundZ, float LongCm, const FVector& Ahead, float ImportYaw);
     /** Where a line of sight meets a sheet: 0 to 1 along each side. False: it does not. Pure. */
     static bool OnSheet(const FVector& Eye, const FVector& Way, const FVector& Corner, const FVector& U, const FVector& V, FVector2D& Out);

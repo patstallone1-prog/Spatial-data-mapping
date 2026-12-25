@@ -28,7 +28,7 @@ export const ACTS = [
   { n: 3, id: "hose", label: "Hose down the pavement", where: "kerb", play: "aim", needs: [["garden_hose"]], unit_s: 2, units: 4, again_h: 12, share: 0, trades: [...FOOD, ...SHOP, "attendant"], built: false },
   { n: 4, id: "fish", label: "Fish", where: null, play: "beat", needs: [["fishing_rod"]], unit_s: 0.5, units: 8, again_h: 0, share: 1, trades: [], built: false },
   { n: 5, id: "crab", label: "Drop a crab net", play: null, trades: [], why: "Letting it down and lifting it are one press each, with a wait between: a click, like putting a thing down and picking it up." },
-  { n: 6, id: "windows", label: "Clean the window", where: "kerb", play: "aim", needs: [["sponges"], ["bucket"]], unit_s: 2, units: 4, again_h: 24, share: 0, trades: ["janitor", ...SHOP, ...DESK, ...FOOD], built: false },
+  { n: 6, id: "windows", label: "Clean the window", where: "kerb", play: "aim", needs: [["sponges"], ["bucket"]], unit_s: 2, units: 4, again_h: 24, share: 0, trades: ["janitor", ...SHOP, ...DESK, ...FOOD], built: true },
   { n: 7, id: "sweep", label: "Sweep the pavement", where: "kerb", play: "hold", needs: [["broom"]], unit_s: 1.5, units: 6, again_h: 6, share: 0, trades: ["street_cleaner", "janitor", ...SHOP, ...FOOD, ...DESK, "security_guard", "parking_attendant", "housekeeper"], built: true },
   { n: 8, id: "mop", label: "Mop the floor", where: "counter", play: "hold", needs: [["mop"], ["bucket"]], unit_s: 1.5, units: 6, again_h: 6, share: 0, trades: ["janitor", ...FOOD], built: false },
   { n: 9, id: "litter", label: "Pick up the litter", where: "kerb", play: "hold", needs: [["trash_bag"]], uses: { trash_bag: 1 }, unit_s: 1.4, units: 5, again_h: 24, share: 0.5, trades: ["street_cleaner", "janitor", "security_guard", "parking_attendant"], built: true },
@@ -49,6 +49,12 @@ export const ACTS = [
     why: "Only the washing up. Making the bed and starting the machine are one press each: a click." },
 ];
 export const ACT = Object.fromEntries(ACTS.map((a) => [a.id, a]));
+//: What is written on the screen: an act's own id is said by its label, and no other id is shown as one.
+export function inWords(text) {
+  if (!text) return null;
+  if (Object.hasOwn(ACT, text)) return ACT[text].label;
+  return /^[a-z0-9]+(_[a-z0-9]+)+$/.test(text) ? `${text[0].toUpperCase()}${text.slice(1).replace(/_/g, " ")}` : text;
+}
 //: What a shift of ``role`` hands out: the built acts of that trade; any other trade sweeps and takes out the rubbish.
 export function actsFor(role) {
   const own = ACTS.filter((a) => a.built && a.trades.includes(role));

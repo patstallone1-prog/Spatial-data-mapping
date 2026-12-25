@@ -79,12 +79,26 @@ double UKerbsideWork::OffBeat(double Since, double Every)
     return In > Every * .5 ? In - Every : In;
 }
 
+bool UKerbsideWork::UnderWay(const UWorld* World)
+{
+    const UKerbsideWork* Work = World ? World->GetSubsystem<UKerbsideWork>() : nullptr;
+    return Work && Work->On.bOn;
+}
+
 FTransform UKerbsideWork::InTwoHands(const FVector& Upper, const FVector& Lower, float GroundZ, float LongCm, const FVector& Ahead, float ImportYaw)
 {
-    const FVector Down = (Lower - Upper).GetSafeNormal();
-    // (Held level it has no foot on the ground: it is only as long as it is.)
-    const double To = Down.Z < -.15 ? FMath::Min((GroundZ - Upper.Z) / Down.Z, LongCm - 4.0) : LongCm * .8;
-    const FVector Foot = Upper + Down * To;
+    // The captured hands were on another broom: along the line through them this one ends in the air. So it turns
+    // about the point between them till its foot is down, and no further than leaves a hand ``OffCm`` from it: past
+    // that the stroke is a lift, and it lifts.
+    constexpr double OffCm = 12.0;
+    const FVector Mid = (Upper + Lower) * .5, Apart = Lower - Upper;
+    const double Half = Apart.Size() * .5, High = Mid.Z - GroundZ, Long = FMath::Max(LongCm - 4.0 - Half, 1.0);
+    const FVector Out = Apart.GetSafeNormal2D().IsNearlyZero() ? Ahead.GetSafeNormal2D() : Apart.GetSafeNormal2D();
+    const double Flat = FMath::Atan2(Apart.Size2D(), -Apart.Z), Reaches = FMath::Acos(FMath::Clamp(High / Long, 0.0, 1.0));
+    const double Turned = FMath::Asin(FMath::Clamp(OffCm / FMath::Max(Half, 1.0), 0.0, 1.0));
+    const double Lean = FMath::Max(FMath::Min(Flat, Reaches), Flat - Turned);
+    const FVector Down = Out * FMath::Sin(Lean) - FVector::UpVector * FMath::Cos(Lean);
+    const FVector Foot = Mid + Down * (Down.Z < -.05 ? FMath::Min(High / -Down.Z, Long) : Long);
     return FTransform(FRotationMatrix::MakeFromZX(-Down, Ahead).ToQuat() * FRotator(0.f, ImportYaw, 0.f).Quaternion(), Foot);
 }
 

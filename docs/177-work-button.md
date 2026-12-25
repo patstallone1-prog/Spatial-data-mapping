@@ -34,11 +34,20 @@ acts and why some have no button: docs/171, section 2.
 |---|---|---|
 | 13 stock | yes, tested | yes: the hands at the shelf, and it is full |
 | 9 litter, 10 rubbish | yes, tested | yes: the bag filled, carried and left at the kerb |
-| 7 sweep | yes, tested | the move and the heap; not yet with the broom in the hands |
-| 14 unload | yes, tested | the box carried and set down three times; not yet the lift from the side |
-| 12 board | yes, tested | not yet, first to last |
-| 1, 2, 3, 6 | drafted and tested, not in the tree | no: rows, not offered |
+| 7 sweep | yes, tested | yes: the broom in both hands, the litter to a heap (its angle was set right after the pictures: the head stays on the ground) |
+| 14 unload | yes, tested | yes: lifted at the van, carried, set down by the door |
+| 12 board | yes, tested | yes: nine boards, first to last, and paid |
+| 6 windows | yes, tested | yes: the sponge on the glass, and the dirt off where it goes |
+| 2 wash the car | yes, tested | seen, not passed: not offered (below) |
+| 1, 3 | drafted, not in the tree | no: rows, not offered |
 | the rest | rows, not offered | no |
+
+### What washing a car needs
+
+The rules, the film of dirt and the pay all work. The move does not: `WashWindow` is a wall washed at head height, so
+beside a car the sponge goes through the air above the bonnet. It wants a captured wipe bent forward over a low
+surface (or that clip with the hand placed by IK), the hand put on the car's own surface where you point (a trace
+against the car, as the camera does), and the person bent till the arm reaches. Then `wash_car` is `built: true`.
 
 ## Sources
 

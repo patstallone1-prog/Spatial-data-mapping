@@ -343,7 +343,7 @@ void UKerbsideDoorways::Tick(float Dt)
         }
     }
     // (Nor is a door offered while your hands are at work.)
-    if (const UKerbsideWork* Work = GetWorld()->GetSubsystem<UKerbsideWork>(); Work && Work->AtIt()) Said.Reset();
+    if (UKerbsideWork::UnderWay(GetWorld())) Said.Reset();
     Lamp(Feet, Dt);
 }
 
