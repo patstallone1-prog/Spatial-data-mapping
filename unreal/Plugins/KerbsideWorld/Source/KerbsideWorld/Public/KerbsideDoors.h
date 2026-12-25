@@ -118,6 +118,8 @@ public:
     /** What there is to say just now, or nothing. */
     FString Line() const { return Said; }
     bool IsIndoors() const { return bIndoors; }
+    /** Whether a street door is within ``Cm`` of a place on the ground. */
+    bool DoorNear(const FVector2D& At, float Cm) const;
 
     /** What a door says and what Enter does at it. */
     static FString LineFor(const FKerbsideDoor& Door, bool bOpen, bool bInside, bool bWaiting);

@@ -74,6 +74,7 @@ export function playInUnreal(p) {
 export function crimeInUnreal(c) {
   const cm = (v) => r1(v * 100), at = (q) => ({ x: cm(q.x), y: cm(q.z), z: Number.isFinite(q.y) ? cm(q.y) : null });
   return { ...c, glass: (c.glass || []).map(({ nx, nz, hole, ...q }) => ({ ...q, ...at(q), w: cm(q.w), h: cm(q.h), u: cm(q.u), v: cm(q.v), sill: Number.isFinite(q.sill) ? cm(q.sill) : null, floor: Number.isFinite(q.floor) ? cm(q.floor) : null, yaw: r1((Math.atan2(nz, nx) * 180) / Math.PI), hole: hole ? [hole.u0, hole.u1, hole.v0, hole.v1].map(cm) : null })),
+    low: (c.low || []).map(({ nx, nz, ...q }) => ({ ...q, ...at(q), w: cm(q.w), h: cm(q.h), yaw: r1((Math.atan2(nz, nx) * 180) / Math.PI) })),
     loose: (c.loose || []).map((q) => ({ ...q, ...at(q) })), throws: (c.throws || []).map((q) => ({ ...q, from: at(q.from), v: at(q.v), end: at(q.end) })) };
 }
 //: What the player did, its place in Unreal's cm (``ue``) as the page's metres.

@@ -1,6 +1,7 @@
 #include "KerbsideWorldActors.h"
 #include "KerbsideCrime.h"
 #include "KerbsideDoors.h"
+#include "KerbsideGlass.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
 #include "KerbsideTraffic.h"
@@ -843,6 +844,8 @@ void AKerbsideWalker::JumpUp()
 {
     // (Space is the break-in bar's key while it is up.)
     if (const UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>(); Crime && Crime->IsBusy()) return;
+    // (And at a hole in a window, the way through it.)
+    if (UKerbsideGlass* Glass = GetWorld()->GetSubsystem<UKerbsideGlass>(); Glass && Glass->Climb(this)) return;
     Jump();
 }
 

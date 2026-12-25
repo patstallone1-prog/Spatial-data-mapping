@@ -21,7 +21,7 @@ import { readPanes } from "./panes.mjs";
 
 const CATALOGUE = fileURLToPath(new URL("../../docs/object-catalogue.json", import.meta.url));
 //: How far off broken panes and loose things are told of (m); a throw's step (s) and longest (s).
-const TOLD_M = 160, LOOSE_M = 28, STEP_S = 1 / 60, MOST_S = 4, G = 9.81, KEEP_MS = 2500;
+const TOLD_M = 160, LOOSE_M = 28, LOW_M = 9, STEP_S = 1 / 60, MOST_S = 4, G = 9.81, KEEP_MS = 2500;
 //: Loose bricks: beside the wall of about one building in this many, one or two.
 const BRICK_ONE_IN = 9;
 
@@ -154,6 +154,8 @@ export class LiveGlass {
       out.push({ id: q.id, state: q.state, kind: q.kind, x, y, z, w: wide, h, nx, nz, sill, floor, hole: q.hole, u, v, ragged: q.ragged, fresh: now - (this.fresh.get(q.id) ?? -Infinity) < 4000, next: w ? due(w, q) : null, seen: q.unseen ? 0 : 1, way: fits(this.R, q.pane, q).ok });
     }
     this.throws = this.throws.filter((t) => now - t.t < KEEP_MS + t.s * 1000);
-    return { glass: out.slice(0, 40), loose: P.car.active ? [] : this.loose().slice(0, 24), hand: this.hand(), throws: this.throws.map(({ t, ...q }) => q) };
+    // The low panes about you, whole or not: nobody walks through glass (Unreal's tiles let you).
+    const low = P.car.active ? [] : this.panes.near(at.x, at.z, LOW_M).filter((q) => q.sill !== null && q.sill < 1.3 && q.h > 0.6 && (q.gap === null || q.gap > 0.5) && Math.abs(q.y - q.h / 2 - at.y) < 3).slice(0, 24);
+    return { glass: out.slice(0, 40), low: low.map(({ id, x, y, z, w, h, nx, nz }) => ({ id, x, y, z, w, h, nx, nz })), loose: P.car.active ? [] : this.loose().slice(0, 24), hand: this.hand(), throws: this.throws.map(({ t, ...q }) => q) };
   }
 }

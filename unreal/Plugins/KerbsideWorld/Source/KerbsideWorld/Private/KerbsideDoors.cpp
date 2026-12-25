@@ -237,6 +237,12 @@ void UKerbsideDoorways::PutBack(FMoving& M)
     if (AKerbsideDoors* Tile = M.Tile.Get()) Tile->ShowShut(M.Door, true);
 }
 
+bool UKerbsideDoorways::DoorNear(const FVector2D& At, float Cm) const
+{
+    for (const TWeakObjectPtr<AKerbsideDoors>& Tile : Tiles) if (Tile.IsValid()) for (const FKerbsideDoor& Door : Tile->Doors) if (FVector2D::DistSquared(FVector2D(Door.At), At) < Cm * Cm) return true;
+    return false;
+}
+
 bool UKerbsideDoorways::Use()
 {
     AKerbsideDoors* Tile = NearTile.Get();

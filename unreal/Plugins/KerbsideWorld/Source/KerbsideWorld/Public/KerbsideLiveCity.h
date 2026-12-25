@@ -229,6 +229,8 @@ public:
     static bool IsGround(const AActor* Actor);
     /** The highest ground under (or a little over) a point: anything else in the way -- a car, a
      *  roof, an awning, a planter -- is looked through. False where there is none (a tile not in yet). */
+    /** The right hand of a body on the app's bones: where it is, the way its fingers go and the way its palm faces. */
+    static bool HandOf(const class USkeletalMeshComponent* Body, FVector& At, FVector& Along, FVector& Palm);
     static bool FindGround(const UWorld* World, const FVector& Top, float Down, float& OutZ);
     /** What a signal lens shows to the traffic it faces: ``Ways`` is the junction's light by the
      *  bearing the traffic travels, sixteen of them (the sidecar's lightsNear). */

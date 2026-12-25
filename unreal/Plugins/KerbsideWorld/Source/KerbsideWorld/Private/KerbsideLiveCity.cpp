@@ -1155,6 +1155,23 @@ void AKerbsideLiveCity::Dye(USkeletalMeshComponent* Body, int32 Index, int32 See
     Set(16, Skin[Chosen(Seed, 0, 17) % UE_ARRAY_COUNT(Skin)], 1.f);
 }
 
+bool AKerbsideLiveCity::HandOf(const USkeletalMeshComponent* Body, FVector& H, FVector& Along, FVector& Palm)
+{
+    const auto Bone = [Body](const TCHAR* End)
+    {
+        for (int32 B = 0; B < Body->GetNumBones(); ++B) if (Body->GetBoneName(B).ToString().EndsWith(End)) return Body->GetBoneName(B);
+        return FName();
+    };
+    const FName Hand = Bone(TEXT("RightHand")), Middle = Bone(TEXT("RightHandMiddle1")), Tip = Bone(TEXT("RightHandMiddle3")), Fore = Bone(TEXT("RightHandIndex1")), Small = Bone(TEXT("RightHandPinky1"));
+    if (Hand.IsNone() || Middle.IsNone() || Tip.IsNone() || Fore.IsNone() || Small.IsNone()) return false;
+    H = Body->GetSocketLocation(Hand); Along = (Body->GetSocketLocation(Middle) - H).GetSafeNormal();
+    FVector Side = Body->GetSocketLocation(Fore) - Body->GetSocketLocation(Small);
+    Side = (Side - (Side | Along) * Along).GetSafeNormal();
+    Palm = Along ^ Side;
+    if ((Palm | (Body->GetSocketLocation(Tip) - Body->GetSocketLocation(Middle))) < 0.) Palm = -Palm;      // (the fingers close towards it)
+    return !Along.IsNearlyZero() && !Side.IsNearlyZero();
+}
+
 void AKerbsideLiveCity::HoldPhone(int32 Slot, bool bOn)
 {
     if (!NpcPool.IsValidIndex(Slot) || !NpcPool[Slot]) return;
@@ -1162,19 +1179,8 @@ void AKerbsideLiveCity::HoldPhone(int32 Slot, bool bOn)
     UStaticMeshComponent* Phone = NpcPhone[Slot];
     if (!bOn) { if (Phone && Phone->IsVisible()) Phone->SetVisibility(false); return; }
     USkeletalMeshComponent* Body = NpcPool[Slot]->GetMesh();
-    const auto Bone = [Body](const TCHAR* End)
-    {
-        for (int32 B = 0; B < Body->GetNumBones(); ++B) if (Body->GetBoneName(B).ToString().EndsWith(End)) return Body->GetBoneName(B);
-        return FName();
-    };
-    const FName Hand = Bone(TEXT("RightHand")), Middle = Bone(TEXT("RightHandMiddle1")), Tip = Bone(TEXT("RightHandMiddle3")), Fore = Bone(TEXT("RightHandIndex1")), Small = Bone(TEXT("RightHandPinky1"));
-    if (Hand.IsNone() || Middle.IsNone() || Tip.IsNone() || Fore.IsNone() || Small.IsNone()) return;
-    const FVector H = Body->GetSocketLocation(Hand), Along = (Body->GetSocketLocation(Middle) - H).GetSafeNormal();
-    FVector Side = Body->GetSocketLocation(Fore) - Body->GetSocketLocation(Small);
-    Side = (Side - (Side | Along) * Along).GetSafeNormal();
-    FVector Palm = Along ^ Side;
-    if ((Palm | (Body->GetSocketLocation(Tip) - Body->GetSocketLocation(Middle))) < 0.) Palm = -Palm;      // (the fingers close towards it)
-    if (Along.IsNearlyZero() || Side.IsNearlyZero()) return;
+    FVector H, Along, Palm;
+    if (!HandOf(Body, H, Along, Palm)) return;
     if (!Phone)
     {
         UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
