@@ -110,11 +110,13 @@ const LOOKS = [Math.PI / 2, -Math.PI / 2, Math.PI];
 // ---- d) losing you -----------------------------------------------------------------------------
 //: Where somebody could be out of sight within ``reach_m`` of ``last``: the doorways, and what a building or a van hides from there.
 //: ``open(x, z)``: somewhere one can stand. The nearest first, no two within a few steps of each other.
-export function hidesNear(R, last, { clear, open = () => true, doors = [] } = {}) {
+export function hidesNear(R, last, { clear, open = () => true, doors = [], tall = [] } = {}) {
   const H = R.law.senses.hunt, all = doors.filter((q) => dist(q, last) < H.hides_m).map((q) => ({ x: q.x, z: q.z, d: dist(q, last) - 2, door: true }));
-  for (let r = 3; r <= H.hides_m; r += 3) for (let k = 0; k < 12; k += 1) { const a = k * Math.PI / 6 + r, p = { x: last.x + Math.cos(a) * r, z: last.z + Math.sin(a) * r, d: r }; if (open(p.x, p.z) && !clear(last, p)) all.push(p); }
+  for (let r = 3; r <= H.hides_m; r += 3) for (let k = 0; k < 12; k += 1) { const a = k * Math.PI / 6 + r, p = { x: last.x + Math.cos(a) * r, z: last.z + Math.sin(a) * r, d: r }; if (open(p.x, p.z) && !tall.some((v) => within(v, p)) && !clear(last, p)) all.push(p); }
   const out = []; for (const p of all.sort((a, b) => a.d - b.d)) if (out.length < H.hides && !out.some((q) => dist(p, q) < H.apart_m)) out.push(p); return out;
 }
+//: (Nobody stands inside a van, nor against its side: 0.3 m.)
+const within = (v, p) => { const s = Math.sin(v.yaw || 0), c = Math.cos(v.yaw || 0), dx = p.x - v.x, dz = p.z - v.z; return Math.abs(dx * c - dz * s) < v.width / 2 + 0.3 && Math.abs(-dx * s - dz * c) < v.length / 2 + 0.3; };
 //: ``last``: {x, z, yaw (the way you were going), speed}: as they last had it. ``hides``: hidesNear; ``corners``: next corners, best first.
 export function huntOf(R, last, { hides = [], corners = [] } = {}) {
   const H = R.law.senses.hunt, on = (last.speed || 0) > 1 ? H.on_m : 0, x = last.x - Math.sin(last.yaw || 0) * on, z = last.z - Math.cos(last.yaw || 0) * on;

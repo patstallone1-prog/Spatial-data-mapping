@@ -1,7 +1,7 @@
 // A chase as a whole (docs/city/chase.mjs).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { armedStep, caughtStep, createChase, cutAt, mayFire, partsFor, placeFor, responseTo, runPace } from "../docs/city/chase.mjs";
+import { armedStep, caughtStep, createChase, cutAt, mayFire, partsFor, placeFor, responseTo, runPace, windOf } from "../docs/city/chase.mjs";
 import { loadCity } from "../server/city/http.mjs";
 
 const { R } = loadCity();
@@ -56,4 +56,10 @@ test("a hand kept on you holds, at a run only if it is kept there longer; and th
   e = null; n = 0; while (!e) { e = caughtStep(R, w, 0.1, on); n += 1; } assert.equal(e, "pinned"); assert.ok(Math.abs(n * 0.1 - 3) < 0.11, `${n}`);
   const r = {}; for (let k = 0; k < 7; k += 1) assert.equal(caughtStep(R, r, 0.1, { gap_m: 1, pace: 5 }), null, "run by: it slips"); caughtStep(R, r, 0.1, { gap_m: 3, pace: 5 }); assert.equal(r.on, 0);
   assert.ok(runPace(R, 1) > 5.36 && runPace(R, 30) < 5.36, "quicker than a sprint for a moment, slower after");
+});
+
+test("officers tire by the numbers you tire by: a shift behind them, so long at a run, then the slower share of a walk", () => {
+  const S = R.vitals.stamina, lasts = (w) => (w - S.low) / S.sprint_per_second, fresh = windOf(R, 0), late = windOf(R, 1);
+  assert.equal(fresh, R.vitals.start.stamina); assert.ok(late < fresh && lasts(late) > 20 && lasts(fresh) < 240, `${lasts(late)} to ${lasts(fresh)} s`);
+  assert.equal(runPace(R, 0, null, true), R.law.chase.your_walk_ms * S.slow_factor); assert.ok(runPace(R, 60) > runPace(R, 60, 5, true));
 });

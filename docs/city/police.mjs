@@ -86,7 +86,8 @@ export function createPolice(api) {
   //: patrol car on its round), and the chase goes by what those have seen, and what of it has come over the radio (``knowOf``).
   const SE = R.law.senses, minds = new Map(), going = { t: 0, steps: [], pace: 0, way: null };
   const youNow = () => { const f = focus(); return { ...(api.you?.() || {}), x: f.x, z: f.z, yaw: car.active ? f.yaw || 0 : going.way ?? f.yaw ?? 0, driving: Boolean(car.active), speed: car.active ? Math.abs(car.speed) : going.pace }; };
-  const line = (a, b) => lineClear(a, b, { building: blocked, tall: api.tall?.() || [] }), lightAt = (q) => api.light?.(q.x, q.z) || "day";
+  // (The vans by what is looked at. Picked by where you are, they told an officer where you hid.)
+  const line = (a, b) => lineClear(a, b, { building: blocked, tall: api.tall?.(b) || [] }), lightAt = (q) => api.light?.(q.x, q.z) || "day";
   function noisesNow(you) {
     const feet = you.driving ? carNoise(R, you.speed, api.slip?.() || 0) : stepNoise(R, you.speed), N = SE.noise.sounds, out = (api.noises?.() || []).filter((q) => N[q.kind] || q.reach).map((q) => ({ ...q, reach: q.reach || N[q.kind] }));
     if (feet) out.push({ ...feet, x: you.x, z: you.z, n: `feet:${Math.floor(going.t)}`, steady: true }); return out;
@@ -535,7 +536,7 @@ export function createPolice(api) {
     u.v = 0; o.waits = 0;
     if (!sees) {
       (u.hand ||= {}).on = 0; const at = k || { ...S.about, yaw: null, speed: 0, t: 0 };
-      if (!o.hunt || at.t > o.hunted + 0.5) { o.hunted = at.t; o.hunt = huntOf(R, at, { hides: hidesNear(R, at, { clear: line, open: api.open, doors: api.doors?.(at.x, at.z) || [] }) }); }
+      if (!o.hunt || at.t > o.hunted + 0.5) { o.hunted = at.t; o.hunt = huntOf(R, at, { hides: hidesNear(R, at, { clear: line, open: api.open, tall: api.tall?.(at) || [], doors: api.doors?.(at.x, at.z) || [] }) }); }
       const q = huntStep(R, o.hunt, dt, o, { clear: line });
       if (!q) { if (!onFootOnly) { o.hunt = null; o.back = true; return; } const to = S.shares?.get(u.id); if (to) o.hunt.steps.push({ do: "sweep", to: { x: to.x, z: to.z } }); else { o.moving = false; o.gesture = null; } return; }
       if (q.go) { o.gesture = null; goOnFoot(o, q.go, q.run ? runs(u, o, dt) : Q.officer_walk_ms, dt); } else stand(o, q.turn, dt, q.look);

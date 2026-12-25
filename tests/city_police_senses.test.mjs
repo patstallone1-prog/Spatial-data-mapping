@@ -53,7 +53,7 @@ test("c) reported: in front of him he is certain in a moment or two, further, in
   const near = when({ d: 8 }), far = when({ d: 45 }), other = when({ d: 20, known: W.knows.other_clothes }); assert.ok(near > 0.8 && near < 2, `${near}`); assert.ok(far > near * 1.4, `${far}`); assert.ok(other > when({ d: 20 }) * 2.5, `${other}`); assert.equal(when({ d: 20, light: "dark" }), null);
 });
 test("d) out of sight: to where you were, on the way you went, looks to the sides and behind, the hides near, then corner by corner", () => {
-  const last = { x: 0, z: -20, yaw: 0, speed: 5 }, van = { x: 6, z: -26, yaw: 0, length: 6, width: 2 }, clear = (a, b) => lineClear(a, b, { tall: [van] }), hides = hidesNear(R, last, { clear, open: (x, z) => Math.abs(x) < 15, doors: [{ x: -4, z: -22 }] });
+  const last = { x: 0, z: -20, yaw: 0, speed: 5 }, van = { x: 6, z: -26, yaw: 0, length: 6, width: 2 }, clear = (a, b) => lineClear(a, b, { tall: [van] }), hides = hidesNear(R, last, { clear, open: (x, z) => Math.abs(x) < 15, doors: [{ x: -4, z: -22 }], tall: [van] });
   assert.ok(hides.length >= 2 && hides.length <= W.hunt.hides && hides[0].door && hides.some((p) => p.x > 6), JSON.stringify(hides));
   const H = huntOf(R, last, { hides, corners: [{ x: 0, z: -80 }, { x: 60, z: -80 }] }), me = { x: 0, z: 0, yaw: 0 }, did = [], yaws = new Set(); let t = 0;
   for (; t < 200; t += 0.1) { const q = huntStep(R, H, 0.1, me, { clear }); if (!q) break; if (did.at(-1) !== q.do) did.push(q.do); if (q.do === "look") yaws.add(Math.round(turned(0, q.turn) * 10)); if (q.go) { const L = Math.hypot(q.go.x - me.x, q.go.z - me.z) || 1, v = Math.min(L, (q.run ? 4.7 : 1.6) * 0.1); me.yaw = yawTo(me, q.go); me.x += (q.go.x - me.x) / L * v; me.z += (q.go.z - me.z) / L * v; } }
@@ -76,4 +76,8 @@ test("the paces the rules know are the walker's own", () => {
   const h = readFileSync(new URL("../unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Public/KerbsideWorldActors.h", import.meta.url), "utf8"), ms = (k) => Number(h.match(new RegExp(`${k} = ([0-9.]+)f`))[1]) / 100;
   assert.equal(stepNoise(R, ms("WalkCmPerSecond")).kind, "walk"); assert.equal(stepNoise(R, ms("SprintCmPerSecond")).kind, "run");
   assert.ok(stepNoise(R, ms("WalkCmPerSecond")).reach <= 5.1);
+});
+
+test("b) whoever is driving sees less than the same one pulled up", () => {
+  const you = { x: 4, z: -30, speed: 0 }, car = (v) => sees(R, { ...eye, car: true, v }, you); assert.ok(car(10) > 0 && car(10) < car(0)); assert.equal(car(0), sees(R, eye, you));
 });
