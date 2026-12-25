@@ -1116,6 +1116,14 @@ export function LANE(half, cls = null, park = null) {
 //: or half of them; within TURN_LOOK_M of a turn of more than TURN_MIN_DEG a car is in the lane
 //: for it, and it changes lanes at the block's start, never in the junction. Cars all drove in
 //: the kerb lane: on Lombard a car turned left across two lanes from the far right (2026-11-11).
+//: On a one-way street of a single lane with cars parked along it, the middle is nobody else's: the lane comes in as far
+//: as that to be clear of them. Held 1.15 m right of the middle as on a two-way street, Moulton Street (6.4 m) was
+//: driven through its parked cars (docs/172).
+function oneWayClear(half, cls, park, i, route, lane) {
+  if (!route || cls === "stall" || !(park === true || (park === null && cls === "residential"))) return lane;
+  if (!(route.owLanes ? route.owLanes[i] : route.oneways?.[i]) || (route.twins?.[i] ?? null) !== null || (route.lanes?.[i] ?? 1) > 1) return lane;
+  return Math.min(lane, Math.max(0, half - LANE_PARKED_M));
+}
 export const LANE_W = 3.2, TURN_LOOK_M = 90, TURN_MIN_DEG = 35;
 //: A one-way run shorter than this beside a two-way street keeps that street's lanes (lanePlan).
 export const ONEWAY_STUB_M = 45;
@@ -1164,9 +1172,9 @@ export function DRIVE_LANE(half, cls = null, park = null, i = 0, route = null) {
   const dseg = route ? drawnSeg(route, i) : null;
   if (dseg) {
     const dplan = lanePlan(route), k = dplan ? Math.max(0, Math.min(dplan.k[i] || 0, dseg.lanes.length - 1)) : 0;
-    return laneClearOfIslands(route, i, half, drawnLane(dseg, k, cls, park));
+    return laneClearOfIslands(route, i, half, oneWayClear(half, cls, park, i, route, drawnLane(dseg, k, cls, park)));
   }
-  const base = LANE(half, cls, park), plan = route ? lanePlan(route) : null;
+  const base = oneWayClear(half, cls, park, i, route, LANE(half, cls, park)), plan = route ? lanePlan(route) : null;
   if (!plan) return route ? laneClearOfIslands(route, i, half, base) : base;
   const n = plan.n[i] || 1, k = Math.min(plan.k[i] || 0, n - 1);
   if (n <= 1 || k === 0) return laneClearOfIslands(route, i, half, base);
@@ -1354,8 +1362,8 @@ export function laneClearOfIslands(route, i, half, off) {
 export function laneOffset(half, cls, park, i, route, j) {
   // (As drawn: lane j of the lanes painted -- docs/137a.)
   const dseg = route ? drawnSeg(route, i) : null;
-  if (dseg) return laneClearOfIslands(route, i, half, drawnLane(dseg, Math.max(0, Math.min(dseg.lanes.length - 1, Math.round(j))), cls, park));
-  const base = LANE(half, cls, park), n = laneCount(route, i);
+  if (dseg) return laneClearOfIslands(route, i, half, oneWayClear(half, cls, park, i, route, drawnLane(dseg, Math.max(0, Math.min(dseg.lanes.length - 1, Math.round(j))), cls, park)));
+  const base = oneWayClear(half, cls, park, i, route, LANE(half, cls, park)), n = laneCount(route, i);
   const k = Math.max(0, Math.min(n - 1, Math.round(j)));
   // (Each clear of the islands built along it: laneClearOfIslands, docs/136a.)
   if (n <= 1 || k === 0) return laneClearOfIslands(route, i, half, base);

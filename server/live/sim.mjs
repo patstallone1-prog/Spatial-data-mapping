@@ -145,7 +145,7 @@ export class LiveCity {
       walkEnds: (...a) => city.walkEnds(...a), holdWalk: (...a) => city.holdWalk(...a), lagOf: (key) => city.walkLags.get(key)?.lag || 0,
       wallAt: (x, z) => Boolean(city.footprintAt(x, z)), roadAt: (x, z) => Boolean(city.kerbside?.onRoad?.(x, z)), signalAt: (node, bearing, t) => signalAt(streets, node, bearing, t),
     });
-    this.solid = new SolidStreet(this); this.wreckOf = new Map();
+    this.solid = new SolidStreet(this); this.wreckOf = new Map(); this.ease = (route, d, p, steered) => this.easeToSpots(route, d, p, { steered });
     this.busLag = new Map(); this.busMem = new Map(); this.signalNodes = null;
     this.scan = { people: [], vehicles: [] }; this.warm = false; this.scanAt = { x: Infinity, z: Infinity, ms: -Infinity };
     this.play = null; this.hits = [];
@@ -302,7 +302,7 @@ export class LiveCity {
         if (!D.stateOf(v.id) && !this.laneGate(route, lagged, key, gateLoads ??= this.blockLoads(), off)) continue;
         // (Into the rules where it was last seen: at its spot, or held back behind another by the last pass.)
         let drawn; if (!D.stateOf(v.id)) { const q = this.lastCarAt.get(v.id), w = route.startSpot; if (q && tt.ms - q.ms < 2000) drawn = { x: q.x, z: q.z, yaw: q.yaw, v: q.v || 0, off_m: 1.5, atSpot: Boolean(w) && !(q.v > 0.2) && Math.hypot(q.x - w.x, q.z - w.z) < 1.2 }; }
-        sim.push({ drawn, id: v.id, key, route, sched, unsched, limitAt: limitAt(v.model), cruise: Math.max(v.bike ? 3 : 4, (route.length / durS) * 1.35), length: l, width: w, unseen: false, bike: Boolean(v.bike) });
+        sim.push({ drawn, ease: v.bike ? null : this.ease, id: v.id, key, route, sched, unsched, limitAt: limitAt(v.model), cruise: Math.max(v.bike ? 3 : 4, (route.length / durS) * 1.35), length: l, width: w, unseen: false, bike: Boolean(v.bike) });
         legOf.set(v.id, { base, route });
       } else if (lagged >= route.length - 0.5) out.push(parkedAt(base, route.endSpot || alongRoute(route, route.length, PARK_LANE)));
       else if (lagged <= 0.05) out.push(parkedAt(base, route.startSpot || alongRoute(route, 0, PARK_LANE)));
@@ -336,7 +336,7 @@ export class LiveCity {
       if (this.play && step.hits?.length) this.hits.push(...step.hits);
       // (No room for it in the street yet: still where it stood, at its kerb or in its stall.)
       const put = new Set(step.cars.map((r0) => r0.id));
-      for (const [id, { base, route }] of legOf) if (!put.has(id) && route.startSpot) { const q = this.lastCarAt.get(id), w = route.startSpot; if (q && tt.ms - q.ms < 2000 && Math.hypot(q.x - w.x, q.z - w.z) < 1) out.push(parkedAt(base, w)); }
+      for (const [id, { base }] of legOf) if (!put.has(id)) { const q = this.lastCarAt.get(id); if (q && tt.ms - q.ms < 2000 && !(q.v > 0.2)) out.push(parkedAt(base, q)); }
       for (const r0 of step.cars) {
         const { base } = legOf.get(r0.id), route = r0.route || legOf.get(r0.id).route;
         if (r0.arrived) { out.push(this.settleIn(parkedAt(base, route.endSpot || alongRoute(route, route.length, PARK_LANE)), tt.ms, dt)); continue; }

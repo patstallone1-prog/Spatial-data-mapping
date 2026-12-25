@@ -4105,7 +4105,7 @@ export class Drivers {
         // waiting for the other to go: a red car and a white one in one, flickering, 2026-12-25.)
         const deep = deepest(c.id, p.body, p.x, p.z, c.length + 8).worst;
         // (And no hand's width of one coming the other way, where its trip begins across it: each stood for the other for good.)
-        if (deep > 0.1 && !st.pull) { noRoom.add(c.id); continue; }
+        if (deep > (st.pull ? 0.5 : 0.1)) { noRoom.add(c.id); continue; }
         if (deep > 0) { st.v = 0; st.spawnAt = tsec; }
         // And short of a light that is not green, or a stop sign: it came in a few metres from a
         // red at its cruising speed and went through it, braking (16 of 637 lights passed in three
@@ -4992,7 +4992,13 @@ export class Drivers {
         next.body = bodies(next, c.length, c.width || 1.9);
         // (Held where it is drawn -- holdDrawn: the page's last pass found it up against ``heldBy``
         // as the two are drawn, which the rules' own picture of them did not show.)
-        const who = st.heldDrawn > tsec ? st.heldBy : blocking(c.id, here, next, c.length + 6, 1, st.v <= T.queue_pace_ms, st.v, st.passTold > tsec);
+        let who = st.heldDrawn > tsec ? st.heldBy : blocking(c.id, here, next, c.length + 6, 1, st.v <= T.queue_pace_ms, st.v, st.passTold > tsec);
+        // (Swung in to its spot, or out of it, as it is drawn: that way is not its lane's, and it went through whoever
+        // stood beside it there. ``c.ease``: the sidecar's sim.mjs easeToSpots; docs/172.)
+        if (!who && c.ease && !st.pull) {
+          const a1 = c.ease(c.route, st.d, here, Boolean(st.pulledOut)), b1 = c.ease(c.route, d1, next, Boolean(st.pulledOut));
+          if (b1 !== next) { a1.body = bodies(a1, c.length, c.width || 1.9); b1.body = bodies(b1, c.length, c.width || 1.9); who = blocking(c.id, a1, b1, c.length + 6, 1, st.v <= T.queue_pace_ms, st.v, st.passTold > tsec); }
+        }
         if (who) {
           const op = pos.get(who), ost = this.cars.get(who);
           // Do not disguise an unavoidable physical impact as an instantaneous stop. The
