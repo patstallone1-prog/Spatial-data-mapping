@@ -117,8 +117,8 @@ export class LiveWork {
     const f = this.front(place), P = this.play; if (!f || f.kerb === null || !(P.shopping?.now || far(f, P.at) > 45)) return null;
     for (const side of [0, 7, -7, 13, -13]) {
       const k = this.at(f, f.kerb + 1.15, side), pave = this.at(f, f.kerb - 0.7, side - 3.6);
-      if (!this.road(k.x, k.z) || this.road(pave.x, pave.z) || this.indoors(pave.x, pave.z) || P.shownVehicles?.some((v) => far(v, k) < 5.6)) continue;
-      this.van = { id: `van:${task.id}`, model: "promaster", x: k.x, z: k.z, yaw: Math.atan2(-f.ax, -f.az), parked: true, speed: 0, place: String(place.id) };
+      if (!this.road(k.x, k.z) || this.road(pave.x, pave.z) || this.indoors(pave.x, pave.z) || P.shownVehicles?.some((v) => far(v, k) < 6.6)) continue;
+      this.van = { id: `van:${task.id}`, model: "delivery_van", x: k.x, z: k.z, yaw: Math.atan2(-f.ax, -f.az), parked: true, speed: 0, place: String(place.id) };
       const things = [0, 1, 2].map((i) => ({ id: `${id}:${i}`, model: BOX, s: 1.15, x: pave.x + f.ax * (i % 2) * 0.62, z: pave.z + f.az * (i % 2) * 0.62, y: null, up: i === 2 ? 0.32 : 0, yaw: Math.atan2(f.ox, f.oz) + (i - 1) * 0.12, n: 0 }));
       const s = { id, act: "unload", target: String(place.id), place, spot: pave, reach: 2, things, seen: P.now() }; this.sites.set(id, s); return s;
     }
