@@ -145,7 +145,7 @@ export class LiveCity {
       walkEnds: (...a) => city.walkEnds(...a), holdWalk: (...a) => city.holdWalk(...a), lagOf: (key) => city.walkLags.get(key)?.lag || 0,
       wallAt: (x, z) => Boolean(city.footprintAt(x, z)), roadAt: (x, z) => Boolean(city.kerbside?.onRoad?.(x, z)), signalAt: (node, bearing, t) => signalAt(streets, node, bearing, t),
     });
-    this.solid = new SolidStreet(this); this.wreckOf = new Map(); this.ease = (route, d, p, steered) => this.easeToSpots(route, d, p, { steered });
+    this.solid = new SolidStreet(this); this.wreckOf = new Map(); this.setAlong = new Map(); this.parkedNow = []; this.ease = (route, d, p, steered) => this.easeToSpots(route, d, p, { steered });
     this.busLag = new Map(); this.busMem = new Map(); this.signalNodes = null;
     this.scan = { people: [], vehicles: [] }; this.warm = false; this.scanAt = { x: Infinity, z: Infinity, ms: -Infinity };
     this.play = null; this.hits = [];
@@ -258,7 +258,7 @@ export class LiveCity {
     const c = this.city, D = this.drivers, out = [], sim = [], legOf = new Map(), R = this.R;
     const limitAt = (model) => (cls) => { const top = SPEED_MS[cls || "residential"] * (model === "bus" || model === "box_truck" ? 0.8 : 0.95); return model === "bike" ? Math.min(BIKE_TOP_MS, top) : top; };
     const parkedAt = (base, spot) => Object.assign(base, { x: spot.x, z: spot.z, yaw: spot.yaw ?? 0, moving: false, parked: true, speed: 0 });
-    let gateLoads = null;
+    let gateLoads = null; this.parkedNow.length = 0;
     for (const e of this.scan.vehicles) {
       const v = e.v, s0 = e.s;
       const base = { id: v.id, vehicle: v, model: v.model, shade: v.shade, plate: v.plate || null };
@@ -425,11 +425,27 @@ export class LiveCity {
   //: there is room, not there at once -- in whoever stood in it (docs/172).
   settleIn(base, ms, dt) {
     const q = this.lastCarAt.get(base.id), d = q ? Math.hypot(q.x - base.x, q.z - base.z) : 0;
-    if (!q || ms - q.ms > 1000 || d < 0.25 || d > 9) return base;
+    if (!q || ms - q.ms > 1000) return this.besideOthers(base);
+    const set = this.setAlong.get(base.id); if (set && Math.hypot(set.x0 - base.x, set.z0 - base.z) < 0.01) { base.x = set.x; base.z = set.z; return base; }
+    if (d < 0.25 || d > 9) return base;
     const k = Math.min(1, 1.8 * dt / d), turn = Math.atan2(Math.sin(base.yaw - q.yaw), Math.cos(base.yaw - q.yaw)), to = { x: q.x + (base.x - q.x) * k, z: q.z + (base.z - q.z) * k, yaw: q.yaw + turn * k, model: base.model };
     const now = { ...to, x: q.x, z: q.z, yaw: q.yaw };
     for (const o of this.vehicles) { if (o.id === base.id || Math.abs(o.x - to.x) > 9 || Math.abs(o.z - to.z) > 9) continue; const g = into(to, o, VEHICLE_DIMS); if (g > 0.05 && g > into(now, o, VEHICLE_DIMS) - 1e-3) return Object.assign(base, { x: q.x, z: q.z, yaw: q.yaw }); }
     return Object.assign(base, { x: to.x, z: to.z, yaw: to.yaw, moving: true, speed: 1.8 });
+  }
+
+  //: A parked car as it comes into sight: where its day has it, or where another stands there already (two cars of one
+  //: home at a corner), along its kerb as far as it takes. Never moved once seen (docs/172).
+  besideOthers(base) {
+    const A = outline(base, VEHICLE_DIMS), near = []; this.setAlong.delete(base.id);
+    for (const o of [...this.parkedNow, ...this.vehicles]) if (o.id !== base.id && o.parked && Math.abs(o.x - base.x) < 18 && Math.abs(o.z - base.z) < 18) near.push(outline(o, VEHICLE_DIMS));
+    const meets = (a) => near.some((b) => intoBoxes(a, b) > 0.1);
+    if (meets(A)) for (let k = 1; k <= 32; k += 1) for (const sg of [-1, 1]) {
+      const a = { ...A, x: A.x + A.fx * sg * k * 0.25, z: A.z + A.fz * sg * k * 0.25 };
+      if (meets(a) || this.city.footprintAt(a.x, a.z)) continue;
+      this.setAlong.set(base.id, { x0: base.x, z0: base.z, x: a.x, z: a.z }); base.x = a.x; base.z = a.z; this.parkedNow.push(base); return base;
+    }
+    this.parkedNow.push(base); return base;
   }
 
   //: A car's way eased in from its kerb spot and out to the next (view.mjs easeToSpots).
@@ -470,7 +486,8 @@ export class LiveCity {
           // (Where on this stretch they meet: by the stretch alone it was let on into what stood a hand's width off.)
           let lo = 0, hi = 1; const turn = Math.atan2(Math.sin(q.yaw - from.yaw), Math.cos(q.yaw - from.yaw));
           for (let i = 0; i < 6; i += 1) { const m = (lo + hi) / 2; if (intoBoxes(outline({ model: "bus", x: from.x + (q.x - from.x) * m, z: from.z + (q.z - from.z) * m, yaw: from.yaw + turn * m }, VEHICLE_DIMS), O, room) > now) hi = m; else lo = m; }
-          meet = Math.min(meet, gone - step * (1 - lo));
+          // (A parked car it has waited at for half a minute will not move for it: past it as it can.)
+          if (!(o.parked && this.busMem.get(b.id)?.free > 0)) meet = Math.min(meet, gone - step * (1 - lo));
         }
         if (meet < Infinity) return Math.max(0, meet - BUS_AHEAD.short_m);
       }
@@ -479,9 +496,12 @@ export class LiveCity {
     for (const b of this.buses) {
       if (b.dwelling) continue;
       const way = wayAhead(b, VEHICLE_DIMS.bus[2], others, this.signalsNear(b, tsec), b.id), clear = sweep(b);
-      if (clear + SERVICE.stand_m < way.gap) { way.gap = clear < 0.6 ? 0 : clear + SERVICE.stand_m; way.why = "the car ahead"; way.touch = clear < 0.6; }
-      const pace = paceFor(way.gap, b.speed || 0), mem = this.busMem.get(b.id) || this.busMem.set(b.id, {}).get(b.id);
-      if (pace < (b.speed || 0) - 0.05 && (!letOn(mem, pace < 0.3, dt, /light/.test(way.why || "")) || way.touch)) {
+      // (Let on after its half minute it goes closer than it would, never through anyone: ``most``.)
+      const most = clear < 0.6 ? 0 : paceFor(clear + SERVICE.stand_m, b.speed || 0);
+      if (clear + SERVICE.stand_m < way.gap) { way.gap = clear + SERVICE.stand_m; way.why = "the car ahead"; }
+      let pace = Math.min(most, paceFor(way.gap, b.speed || 0)); const mem = this.busMem.get(b.id) || this.busMem.set(b.id, {}).get(b.id);
+      if (pace < (b.speed || 0) - 0.05 && letOn(mem, pace < 0.3, dt, /light/.test(way.why || ""))) pace = most;
+      if (pace < (b.speed || 0) - 0.05) {
         this.busLag.set(b.id, (this.busLag.get(b.id) || 0) + lagFor(pace, b.speed, dt));
         b.heldBy = way.why; b.speed = Math.min(b.speed || 0, pace);
         continue;
