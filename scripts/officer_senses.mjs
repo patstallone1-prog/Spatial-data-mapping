@@ -27,7 +27,7 @@ export async function scene({ you: move, start, reported = false, seconds = 20, 
     const now = () => police.people().find((q) => q.id === "officer:b1") || cop, k = police.locked ? null : move(clock, me, now()); if (k) noises.push({ kind: k.kind || k, x: k.x ?? me.x, z: k.z ?? me.z, n: `n${n += 1}` });
     const entry = { x: cop.x, z: cop.z, yaw: cop.yaw }; if (!police.hidden("b1") && police.personFrame("b1", entry, {}, 0.1)) Object.assign(cop, { x: entry.x, z: entry.z, yaw: entry.yaw, gesture: entry.gesture, moving: entry.moving }); else Object.assign(cop, { gesture: null, moving: false });
     police.frame(0.1); await null; const m = police.minds().find((q) => q.id === "b1"), o = now();
-    rows.push({ t: clock, level: m?.level || "calm", s: m?.s || 0, why: m?.why || "", sees: Boolean(m?.sees), doing: m?.doing || "", x: o.x, z: o.z, yaw: o.yaw, look: o.gesture?.kind === "look", moving: Boolean(o.moving), gap: dist(o, me), chase: Boolean(police.chase?.on) });
+    rows.push({ t: clock, level: m?.level || "calm", s: m?.s || 0, why: m?.why || "", sees: Boolean(m?.sees), doing: m?.doing || "", x: o.x, z: o.z, yaw: o.yaw, look: /^look/.test(o.gesture?.kind || "") ? o.gesture.kind.replace("_", " to the ") : "", moving: Boolean(o.moving), gap: dist(o, me), chase: Boolean(police.chase?.on) });
   }
   return { rows, said, caught, police };
 }
@@ -41,6 +41,6 @@ export const SCENES = {
 };
 if (import.meta.url === pathToFileURL(process.argv[1]).href) for (const [name, S] of Object.entries(SCENES)) {
   const r = await scene(S); console.log(`\n${name}`); let was = "";
-  for (const q of r.rows) { const doing = q.sees ? (q.moving ? "after you" : "has you") : q.doing || (q.moving ? "walks" : "stands"), key = `${q.level} ${doing} ${q.look}`; if (key === was) continue; was = key; console.log(`  ${q.t.toFixed(1).padStart(5)} s  ${q.level.padEnd(10)} ${q.s.toFixed(2)}  ${doing}${q.look ? ", looking" : ""}${q.why ? ` (${q.why})` : ""}, faces ${Math.round(((q.yaw * 180 / Math.PI) % 360 + 360) % 360)}, you ${q.gap.toFixed(0)} m off`); }
+  for (const q of r.rows) { const doing = q.sees ? (q.moving ? "after you" : "has you") : q.doing || (q.moving ? "walks" : "stands"), key = `${q.level} ${doing} ${q.look}`; if (key === was) continue; was = key; console.log(`  ${q.t.toFixed(1).padStart(5)} s  ${q.level.padEnd(10)} ${q.s.toFixed(2)}  ${doing}${q.look ? `, ${q.look}` : ""}${q.why ? ` (${q.why})` : ""}, faces ${Math.round(((q.yaw * 180 / Math.PI) % 360 + 360) % 360)}, you ${q.gap.toFixed(0)} m off`); }
   console.log(`  ${r.caught ? "arrested" : r.rows.at(-1).chase ? "still looking" : "no chase"}: ${r.said.join(" | ") || "nothing said"}`);
 }

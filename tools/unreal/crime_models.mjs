@@ -2,6 +2,7 @@
 // What crime needs of the project's own models and captured moves, as Unreal can read them (docs/174).
 //
 //   node tools/unreal/crime_models.mjs items <out dir>                       a GLB a thing held or thrown
+//   node tools/unreal/crime_models.mjs looks <out dir> <bodies dir> [...]    the police's looks round, the same way
 //   node tools/unreal/crime_models.mjs clips <out dir> <bodies dir> [...]    <name>.glb: that person's joints with the moves below
 //
 // items: the page's models (docs/city/objects.json) are packed for the web, three sizes in a file: the
@@ -28,6 +29,9 @@ export const PISTOL = { Aim: "Aim", Shoot: "Shoot", Reload: "Reload", PistolRead
 export const CLIPS = { Vault: "Vault~1", Throw: "Throw~1", PickUpFloor: "PickUpFloor~1", SwingHeld: "SwingHeld~1", HandOver: "HandOver~1", CrouchDown: "Crouch~1", Stumble: "Stumble~1", OpenDoor: "OpenDoor~1",
   // (Both hands over the head. The bodies came with HandsUp~2, which keeps them at the waist.)
   HandsUp: "HandsUp~1" };
+
+//: What an officer does who has heard something: over the left shoulder, over the right, and to both sides (docs/172).
+export const LOOKS = { LookLeft: "LookAround~1", LookRight: "LookAround~2", LookAround: "LookAround~3" };
 
 const HIPS = /Hips$/;
 //: A take as plain lists: [{joint, path, times, values, rest}].
@@ -75,7 +79,7 @@ await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder });
 const [what, out, ...dirs] = process.argv.slice(2);
 const RUN = Boolean(process.argv[1]) && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
-if (RUN && (!["items", "clips"].includes(what) || !out)) { console.error("crime_models.mjs items|clips <out dir> [bodies dir ...]"); process.exit(2); }
+if (RUN && (!["items", "clips", "looks"].includes(what) || !out)) { console.error("crime_models.mjs items|clips|looks <out dir> [bodies dir ...]"); process.exit(2); }
 if (RUN) mkdirSync(out, { recursive: true });
 
 if (RUN && what === "items") {
@@ -96,9 +100,9 @@ if (RUN && what === "items") {
   const page = async (name) => io.read(path.join(ROOT, `docs/city/models/moves/variants/${name}.glb`)), soldier = await page("soldier"), pistol = await io.read(path.join(ROOT, "unreal/assets/crime/moves/pistol.glb")), done = new Set();
   // Each sex has the page's takes fitted already; the pistol's are the Soldier's, and are fitted here.
   const fitted = {}; for (const sex of ["male", "female"]) { const doc = await page(sex); fitted[sex] = { doc, takes: new Map([...doc.getRoot().listAnimations().map((a) => [a.getName(), readTake(doc, a)]), ...fitTakes(soldier, doc, pistol, Object.values(PISTOL))]) }; }
-  const all = { ...CLIPS, ...PISTOL };
+  const all = what === "looks" ? LOOKS : { ...CLIPS, ...PISTOL }, whose = what === "looks" ? /_police_/ : /./;
   for (const dir of dirs) for (const f of existsSync(dir) ? readdirSync(dir).filter((n) => /^(fe)?male_([a-z]+_)?\d\d\.glb$/.test(n)) : []) {
-    if (done.has(f)) continue; done.add(f);
+    if (done.has(f) || !whose.test(f)) continue; done.add(f);
     const doc = await io.read(path.join(dir, f)), root = doc.getRoot(), buffer = root.listBuffers()[0];
     for (const a of root.listAnimations()) a.dispose();
     // The least of its parts kept, with no picture: only the joints are wanted.

@@ -95,7 +95,7 @@ function doing(R, M, dt, me) {
   if (q.do === "glance") {
     if (q.t < S.react_s) return out;   // (a moment before it sinks in)
     out.turn = face; out.glance = true;
-    if (q.t > S.react_s + S.glance_s) M.step = M.level === "suspicious" ? { do: "go", t: 0 } : null;
+    if (q.t > S.react_s + (M.level === "suspicious" ? S.quick_s : S.glance_s)) M.step = M.level === "suspicious" ? { do: "go", t: 0 } : null;
     return out;
   }
   if (q.do === "go") { if (d > S.near_m && q.t < S.go_most_s) { out.go = { x: M.at.x, z: M.at.z }; return out; } M.step = { do: "check", t: 0, yaw: me.yaw || 0 }; }

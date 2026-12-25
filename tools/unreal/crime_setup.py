@@ -38,6 +38,10 @@ SOURCE_TAG, HOLED_TAG = "kerbside.source", "kerbside.holes"
 #: The moves, by the name AKerbsideWalker::PlayAct and the sidecar ask for them by.
 MOVES = ("Vault", "Throw", "PickUpFloor", "SwingHeld", "Aim", "Shoot", "Reload", "PistolReady", "HandOver", "CrouchDown", "Stumble", "OpenDoor", "HandsUp")
 
+#: The police's looks round (crime_models.mjs looks), in a folder of their own: nobody else has them.
+LOOKS = ("LookLeft", "LookRight", "LookAround")
+LOOK_CLIPS = Path(os.environ["KERBSIDE_LOOK_CLIPS"]) if os.environ.get("KERBSIDE_LOOK_CLIPS") else None
+
 
 def hole_hlsl(count: int = HOLE_COUNT) -> str:
     """1 on glass that is there, 0 inside a pane that is broken. A = middle (cm) and half its width;
@@ -167,23 +171,23 @@ def pierce_glass() -> str:
     return "cut"
 
 
-def import_clips() -> dict:
+def import_clips(clips: Path | None = CLIPS, moves: tuple[str, ...] = MOVES) -> dict:
     """Each person's new moves, on the skeleton they have."""
     import people_setup
 
-    if CLIPS is None or not CLIPS.is_dir():
-        return {"enabled": False, "reason": "KERBSIDE_CRIME_CLIPS names no folder"}
+    if clips is None or not clips.is_dir():
+        return {"enabled": False, "reason": "no folder of clips is named"}
     lib, done, had = unreal.EditorAssetLibrary, 0, 0
-    for path in sorted(CLIPS.glob("*.glb")):
+    for path in sorted(clips.glob("*.glb")):
         folder = f"{people_setup.FOLDER}/{path.stem}"
         if not lib.does_directory_exist(folder):
             continue
         want = _made_from(path)
-        if all(lib.does_asset_exist(f"{folder}/{m}") for m in MOVES):
-            if lib.get_metadata_tag(lib.load_asset(f"{folder}/{MOVES[-1]}"), SOURCE_TAG) == want:
+        if all(lib.does_asset_exist(f"{folder}/{m}") for m in moves):
+            if lib.get_metadata_tag(lib.load_asset(f"{folder}/{moves[-1]}"), SOURCE_TAG) == want:
                 had += 1
                 continue
-            for m in MOVES:
+            for m in moves:
                 lib.delete_asset(f"{folder}/{m}")
         body = next((a for a in (lib.load_asset(p) for p in lib.list_assets(folder, recursive=True) if "/looks/" not in p) if isinstance(a, unreal.SkeletalMesh)), None)
         if body is None:
@@ -207,10 +211,10 @@ def import_clips() -> dict:
         for asset_path in lib.list_assets(temp, recursive=True):
             clip = lib.load_asset(asset_path)
             if isinstance(clip, unreal.AnimSequence):
-                name = next((m for m in sorted(MOVES, key=len, reverse=True) if clip.get_name().lower().endswith(m.lower())), None)
+                name = next((m for m in sorted(moves, key=len, reverse=True) if clip.get_name().lower().endswith(m.lower())), None)
                 if name and clip.get_editor_property("skeleton") == skeleton:
                     got[name] = clip
-        if missing := [m for m in MOVES if m not in got]:
+        if missing := [m for m in moves if m not in got]:
             raise RuntimeError(f"Kerbside crime: {path.stem} has no {', '.join(missing)}")
         for name, clip in got.items():
             if not lib.does_asset_exist(f"{folder}/{name}"):
@@ -234,10 +238,13 @@ def install() -> dict:
     import live_city_setup
 
     live_city_setup.ensure_material(live_city_setup.PAINT_MATERIAL, True)   # (the police's black and white)
-    done = {"pieces": import_models(), "glass": pierce_glass(), "clips": import_clips(), "sounds": import_sounds()}
+    done = {"pieces": import_models(), "glass": pierce_glass(), "clips": import_clips(), "looks": import_clips(LOOK_CLIPS, LOOKS), "sounds": import_sounds()}
     unreal.log_warning(f"KERBSIDE CRIME {json.dumps(done)}")
     return done
 
 
 if __name__ == "__main__" and unreal is not None:
-    install()
+    if os.environ.get("KERBSIDE_LOOKS_ONLY"):
+        unreal.log_warning(f"KERBSIDE LOOKS {json.dumps(import_clips(LOOK_CLIPS, LOOKS))}")
+    else:
+        install()

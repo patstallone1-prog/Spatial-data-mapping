@@ -61,7 +61,7 @@ const DOWN_MS = 14_000, GONE_MS = 30 * 60_000;
 const CITY_CRASH = { every_ms: 60_000, speed_ms: 9 };
 
 //: The clip a body plays for what the page has them doing (build_crowd_outfits.mjs ACTS), or null.
-const GESTURE = { sit: "Sit", phone: "Call", point: "Point", halt: "Halt", radio: "Radio", cuffing: "Cuffing", hands_up: "HandsUp", cuffed: "Cuffed", hands_wall: "WallSpread", talk: "Talk", wave: "Talk", fold: "FoldArms", lean: "LeanWall", aim: "Aim", pinned: "LieHurt", look: "LookAround" };
+const GESTURE = { sit: "Sit", phone: "Call", point: "Point", halt: "Halt", radio: "Radio", cuffing: "Cuffing", hands_up: "HandsUp", cuffed: "Cuffed", hands_wall: "WallSpread", talk: "Talk", wave: "Talk", fold: "FoldArms", lean: "LeanWall", aim: "Aim", pinned: "LieHurt", look: "LookAround", look_left: "LookLeft", look_right: "LookRight" };
 const WORK = { carry: "StretcherCarry", lift: "StretcherLift", treat: "Kneel", door: "Interact", escort: "Push" };
 export function actOf(q, moving = false) {
   if (q.act) return q.act;

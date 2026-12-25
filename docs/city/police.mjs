@@ -128,7 +128,7 @@ export function createPolice(api) {
     const far = Math.max(...Object.values(SE.noise.sounds)), beat = onFoot(), near = [...beat, ...(chase ? patrolCars().filter((q) => !units.has(q.id) && dist(q, you) < far) : [])], ids = new Set(near.map((q) => q.id));
     for (const id of minds.keys()) if (!ids.has(id)) minds.delete(id);
     for (const q of near) {
-      const M = minds.get(q.id) || minds.set(q.id, mindOf()).get(q.id), { did } = feel(M, { ...q, car: !q.foot }, dt, you, noises); M.did = did;
+      const M = minds.get(q.id) || minds.set(q.id, mindOf()).get(q.id), { did } = feel(M, { ...q, yaw: M.held?.eyes ?? q.yaw, car: !q.foot }, dt, you, noises); M.did = did;
       // (Something heard or seen from the car: it is taken off its round to look, no siren.)
       if (!q.foot && M.level !== "calm" && M.level !== "certain" && M.step) { const u = startUnit({ id: q.id, x: q.x, z: q.z, yaw: q.yaw, from: "patrol" }, { id: `look:${q.id}`, offence: "look", kind: "look", x: M.at.x, z: M.at.z }, null); if (u) { Object.assign(u, { phase: "check", siren: false, mind: M, v: q.speed || 0, looked: 0 }); u.offences.clear(); u.kinds.clear(); minds.delete(q.id); } continue; }
       if (M.level === "certain") { const S = chase.state, u = join(q, S.crime || { id: "seen", offence: null, kind: "robbery", x: you.x, z: you.z }); if (u) { u.sees = true; u.know = { x: you.x, z: you.z, yaw: you.yaw, speed: you.speed, driving: you.driving, t: S.t }; } }
@@ -136,10 +136,10 @@ export function createPolice(api) {
   }
   //: A patrol car that has heard or seen something: brakes and looks; surer, drives over, and the officer gets out to see. Nothing: on its way.
   function checkUnit(u, dt) {
-    const M = u.mind, o = u.officer, at = o || u, you = youNow(), { did } = feel(M, { id: u.id, x: at.x, z: at.z, yaw: at.yaw, car: !o }, dt, you, u.noises || []); u.looked += dt;
+    const M = u.mind, o = u.officer, at = o || u, you = youNow(), { did } = feel(M, { id: u.id, x: at.x, z: at.z, yaw: at.eyes ?? at.yaw, car: !o }, dt, you, u.noises || []); u.looked += dt;
     const halt = () => { if (u.v > 0.05 && u.route && guided) onward(u, dt, 0); else u.v = Math.max(0, u.v - 6 * dt); };
     if (o) {
-      halt(); if (did.go) goOnFoot(o, did.go, Q.officer_walk_ms, dt); else if (M.step) stand(o, did.turn, dt, did.look || did.glance); else { o.gesture = null; goOnFoot(o, u, Q.officer_walk_ms, dt); if (dist(o, u) < 2.2 || u.looked > 120) leave(u); }
+      halt(); if (did.go) goOnFoot(o, did.go, Q.officer_walk_ms, dt); else if (did.glance) glance(o, did.turn, dt); else if (M.step) stand(o, did.turn, dt, did.look); else { o.gesture = null; goOnFoot(o, u, Q.officer_walk_ms, dt); if (dist(o, u) < 2.2 || u.looked > 120) leave(u); }
       return;
     }
     if (!M.step) { leave(u); return; }
@@ -157,13 +157,18 @@ export function createPolice(api) {
     const M = minds.get(id), d = M?.did; if (!M) return false;
     if (!d || (d.turn === null && !d.go && !M.step)) { if (M.held) { api.release?.(id, M.held); M.held = null; } return false; }
     const o = (M.held ||= { x: entry.x, z: entry.z, yaw: entry.yaw || 0, moving: false });
-    if (d.go) goOnFoot(o, d.go, Q.officer_walk_ms, dt); else stand(o, d.turn, dt, d.look || d.glance);
+    if (d.go) goOnFoot(o, d.go, Q.officer_walk_ms, dt); else if (d.glance) glance(o, d.turn, dt); else stand(o, d.turn, dt, d.look);
     Object.assign(entry, { x: o.x, z: o.z, yaw: o.yaw, moving: Boolean(o.moving), speed: o.moving ? Q.officer_walk_ms : 0, gesture: o.gesture || null, activity: d.go ? "going to look" : "looking round" }); return true;
   }
   //: Stood, turned to ``yaw`` with their feet, and then a look about (the captured move: "look").
   function stand(o, yaw, dt, look = false) {
-    o.moving = false; o.run = false; o.way = undefined; const off = yaw === null || yaw === undefined ? 0 : turned(o.yaw, yaw); o.yaw += Math.max(-1, Math.min(1, off / (SE.turn_rad_s * dt || 1))) * SE.turn_rad_s * dt;
+    o.over = null; o.eyes = undefined; o.moving = false; o.run = false; o.way = undefined; const off = yaw === null || yaw === undefined ? 0 : turned(o.yaw, yaw); o.yaw += Math.max(-1, Math.min(1, off / (SE.turn_rad_s * dt || 1))) * SE.turn_rad_s * dt;
     o.gesture = look && Math.abs(off) < 0.25 ? { kind: "look", f: 1 } : null;
+  }
+  //: A glance: over the shoulder it came from, the feet where they are (the captured looks: "look_left", "look_right"); to what is in front, turned to.
+  function glance(o, yaw, dt) {
+    const off = yaw === null || yaw === undefined ? 0 : turned(o.yaw, yaw); if (!o.over && Math.abs(off) < SE.suspicion.over_rad) { stand(o, yaw, dt); return; }
+    o.over ||= off > 0 ? "look_left" : "look_right"; o.moving = false; o.run = false; o.way = undefined; o.gesture = { kind: o.over, f: 1 }; o.eyes = yaw;
   }
   const busy = () => new Set([...units.values()].map((u) => u.fromId));
   //: How long (ms) a caller points you out once their call is through.
@@ -541,6 +546,7 @@ export function createPolice(api) {
     if (c === "held") { pinned = { u, at: { x: you.x, z: you.z, yaw: you.yaw || 0 } }; notify(`Officer ${u.name} has you on the ground.`); }
   }
   function goOnFoot(o, to, pace, dt, most = Infinity) {
+    o.over = null; o.eyes = undefined;
     const d = dist(o, to) || 1;
     // (At a run they come round, they do not turn on the spot: a step aside is worth something.)
     const want = Math.atan2(-(to.x - o.x), -(to.z - o.z)), off = Math.atan2(Math.sin(want - (o.way ?? want)), Math.cos(want - (o.way ?? want))), fast = pace > 2.5 ? R.law.chase.turn_rad_s * dt : 9;
