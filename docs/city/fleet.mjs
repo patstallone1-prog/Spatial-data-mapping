@@ -802,7 +802,7 @@ export class City {
     this.streets = streets;
     streets.setPreferences?.(this.R.traffic);
     for (const pl of this.roster.places.values()) pl.node = streets.nearest(pl.x, pl.z, "walk", 120) ?? pl.node;
-    this.plans = new Map(); this.spots = new Map(); this.taken = new Map(); this.lotTaken = new Map(); this.roams = new Map(); this.walkLags = new Map(); this.breakSpots = new Map(); this._gateways = null; this.homeSlots = null; this.walkedShop = null;
+    this.plans = new Map(); this.spots = new Map(); this.taken = new Map(); this.lotTaken = new Map(); this.roams = new Map(); this._roamStops = new Map(); this.walkLags = new Map(); this.breakSpots = new Map(); this._gateways = null; this.homeSlots = null; this.walkedShop = null;
     this.shopBooks = new Map(); this.admitted = new Map(); this.staffLanes = new Map(); this._footprints = null;
     this._walkOffsets = null;
     this.rackTaken = new Map();
@@ -810,7 +810,7 @@ export class City {
   //: The kerb as the world draws it (the page's): ``kerbAt(x, z)`` -> {x, z, nx, nz, ax, az}
   //: and ``kerbParking(x, z, ax, az, halfLen, kind)`` -> why a car may not stand there, or null.
   //: Set, every spot is found again against it.
-  setKerbside(k) { this.kerbside = k || null; this._walkOffsets = null; this.spots = new Map(); this.taken = new Map(); this.plans = new Map(); this.breakSpots?.clear(); this.shopBooks = new Map(); this.admitted = new Map(); this.rackTaken = new Map(); this.lotTaken = new Map(); }
+  setKerbside(k) { this.kerbside = k || null; this.roams?.clear(); this._roamStops?.clear(); this._walkOffsets = null; this.spots = new Map(); this.taken = new Map(); this.plans = new Map(); this.breakSpots?.clear(); this.shopBooks = new Map(); this.admitted = new Map(); this.rackTaken = new Map(); this.lotTaken = new Map(); }
   //: The drawn kerb at a point along a street (the page's kerbAt), kept: a visitor's parking
   //: search asks the same points of the street for every car that might stand there, and the
   //: kerb, once drawn, does not move -- asked afresh each time it was the largest single cost of
@@ -1093,10 +1093,15 @@ export class City {
       if (held.some((e) => e.v !== vehicle.id && over(e))) { this.spots.delete(key); spot = undefined; }
       else if (!held.some((e) => e.v === vehicle.id && (!e.win || (e.win.day === win.day && e.win.t0 === win.t0)))) { held.push({ v: vehicle.id, win }); this.lotTaken.set(spot.stall, held); }
     }
-    if (spot !== undefined) {
-      if (spot && win && spot.held && !spot.garage) this.take(spot.x, spot.z, 0, 0, spot.halfLen, win);
-      return spot;
+    // A place at the kerb the same: theirs again for these hours only if nobody else has it then, and held
+    // for them from now on (2026-12-25: it was given back unasked, and one first looked up before its hours
+    // were known was held for nobody -- two cars stood in one space, flickering through each other).
+    if (spot && win && spot.halfLen && !spot.garage && placeId !== vehicle.home) {
+      const ax = -Math.sin(spot.yaw), az = -Math.cos(spot.yaw);
+      if (this.clashes(spot.x, spot.z, ax, az, spot.halfLen, win, vehicle.id)) { this.spots.delete(key); spot = undefined; }
+      else { this.take(spot.x, spot.z, ax, az, spot.halfLen, win, vehicle.id); spot.held = true; }
     }
+    if (spot !== undefined) return spot;
     const s = this.streets, place = typeof placeId === "number" ? null : this.roster.places.get(placeId);
     const nodeId = typeof placeId === "number" ? placeId : place ? s.nearest(place.x, place.z, "kerb", 200) : null;
     if (nodeId === null || nodeId === undefined) return null;
@@ -1268,9 +1273,9 @@ export class City {
         x = k.x - k.nx * (width / 2 + P.kerb_gap_m); z = k.z - k.nz * (width / 2 + P.kerb_gap_m);
         if (this.kerbside.kerbParking?.(k.x, k.z, ax, az, halfLen, kind)) continue;
       } else if (this.kerbside && P.need_kerb && this.kerbside.covers?.(px, pz) !== false) continue;   // (past the ground that was drawn, no kerb is known: by the street's width)
-      if (this.clashes(x, z, ax, az, halfLen, hold)) continue;
+      if (this.clashes(x, z, ax, az, halfLen, hold, vehicle.id)) continue;
       if (legal++ < pickOf) continue;
-      if (resident || win) this.take(x, z, ax, az, halfLen, hold);
+      if (resident || win) this.take(x, z, ax, az, halfLen, hold, vehicle.id);
       return { held: resident || Boolean(win), halfLen, garage: false, node: c.a, edge: c.e, along: c.along, cx: c.cx, cz: c.cz, x, z, yaw: Math.atan2(-ax, -az), place: placeId, street: c.e.name || null, kerb: Boolean(k) };
     }
     return null;
@@ -1279,25 +1284,29 @@ export class City {
   //: home's spot all day, a visit's while it is there (``win``; none: any held spot clashes).
   //: Both cars' own half-lengths: the space between two parked cars is offered only to a car
   //: that fits it with the gap kept at each end (kerbRunFor), a hatchback where a pickup is not.
-  clashes(x, z, ax, az, halfLen, win = null) {
+  //: ``mine``: the car asking, whose own holds are no clash.
+  clashes(x, z, ax, az, halfLen, win = null, mine = null) {
     const cx = Math.floor(x / 12), cz = Math.floor(z / 12);
     for (let i = -1; i <= 1; i += 1) for (let j = -1; j <= 1; j += 1) {
       const cell = this.taken.get(takenCell(cx + i, cz + j));
       if (!cell) continue;
       for (const o of cell) {
+        if (mine !== null && o.v === mine) continue;
         const dx = o.x - x, dz = o.z - z, along = Math.abs(dx * ax + dz * az), across = Math.abs(dx * az - dz * ax);
         if (across < 1.6 && along < halfLen + o.halfLen + PARKING.gap_m && overlaps(o.win, win)) return true;
       }
     }
     return false;
   }
-  take(x, z, ax, az, halfLen, win = null) {
+  take(x, z, ax, az, halfLen, win = null, v = null) {
     const key = takenCell(Math.floor(x / 12), Math.floor(z / 12));
     if (!this.taken.has(key)) this.taken.set(key, []);
     const cell = this.taken.get(key);
     // A visiting car's old whiles (other days) let go: the cell keeps today's and the homes'.
     if (win && cell.length > 24) for (let i = cell.length - 1; i >= 0; i -= 1) if (cell[i].win && cell[i].win.day !== win.day) cell.splice(i, 1);
-    cell.push({ x, z, halfLen, win: win ? { day: win.day, t0: win.t0 - PARK_MARGIN_MIN, t1: win.t1 + PARK_MARGIN_MIN } : null });
+    const w = win ? { day: win.day, t0: win.t0 - PARK_MARGIN_MIN, t1: win.t1 + PARK_MARGIN_MIN } : null;
+    if (v !== null && cell.some((o) => o.v === v && o.x === x && o.z === z && (w ? o.win && o.win.day === w.day && o.win.t0 === w.t0 && o.win.t1 === w.t1 : !o.win))) return;
+    cell.push({ x, z, halfLen, win: w, v });
   }
   //: A home's cars on the street one behind another: this one's place in the queue.
   homeSlot(vehicle) {
@@ -1349,7 +1358,7 @@ export class City {
     // (A first route is worked out within the frame's allowance: budgetPlans.)
     if (!this.mayPlan()) return null;
     const s = this.streets, v = leg.cab || this.roster.vehicles.get(leg.vehicle);
-    const a = this.spotOf(v, leg.from), b = this.spotOf(v, leg.to);
+    const a = leg.a || this.spotOf(v, leg.from), b = leg.b || this.spotOf(v, leg.to);   // (a round's stops are its own: roamStop)
     if (!a || !b) { leg.route = null; return null; }
     const pts = [], halves = [], classes = [], ids = [], parks = [], lanes = [], oneways = [], bikes = [], twins = [];
     // (Each point's own street: its width, class, kerb, lanes each way and bike lane -- a trip
@@ -3096,19 +3105,9 @@ export class City {
     const key = `${p.id}:roam:${t.day}:${Math.round(seg.t0)}:${k}`;
     let leg = this.roams.get(key);
     if (leg === undefined) {
-      const home = this.streets.nearest(place.x, place.z, "kerb", 200);
-      const stop = (j) => {
-        if (j <= 0 || j >= slots) return home;
-        const r = rng(p.id, t.day, Math.round(seg.t0), "roam", j);
-        for (let tries = 0; tries < 5; tries += 1) {
-          const ang = r() * Math.PI * 2, dist = 250 + r() * 300;
-          const n = this.streets.nearest(place.x + Math.cos(ang) * dist, place.z + Math.sin(ang) * dist, "kerb", 120);
-          if (n !== null && n !== undefined && this.netOf(n) === this.netOf(home)) return n;
-        }
-        return home;
-      };
-      const from = stop(k), to = stop(k + 1);
-      const route = from !== null && to !== null && from !== to ? this.streets.route(from, to, "drive") : null;
+      const v = this.roster.vehicles.get(p.car) || { id: `round:${p.id}`, model: "sedan" }, a = this.roamStop(p, seg, t, k, slots, place, v), b = this.roamStop(p, seg, t, k + 1, slots, place, v);
+      const way = { a, b, vehicle: v.id }, route = a && b && a !== b ? this.legRoute(way) : null;
+      if (way.route === undefined && a && b && a !== b) return null;   // (put off to a later frame)
       leg = null;
       if (route && route.length >= 5) {
         const t0 = seg.t0 + k * ROAM_SLOT_MIN, room = (k === slots - 1 ? seg.t1 : t0 + ROAM_SLOT_MIN) - t0;
@@ -3119,6 +3118,33 @@ export class City {
       this.roams.set(key, leg);
     }
     return leg;
+  }
+  //: Where a round's ``j``th stop is: a space at the kerb some way off, its for as long as it stands
+  //: there (the first and the last its own at work), the same whichever leg asks. (Each leg ended at
+  //: a street corner, whoever stood there already: two vans in one place, 2026-12-25.)
+  roamStop(p, seg, t, j, slots, place, v) {
+    this._roamStops ??= new Map();
+    const first = j <= 0 || j >= slots, key = `${p.id}:${t.day}:${Math.round(seg.t0)}:${first ? "home" : j}`;
+    let spot = this._roamStops.get(key);
+    if (spot !== undefined) return spot;
+    spot = null;
+    const S = this.streets, home = S.nearest(place.x, place.z, "kerb", 200);
+    if (v && home !== null && home !== undefined) {
+      if (first) { spot = this.spotOf(v, place.id); if (!spot || spot.gateway) spot = this.kerbSpot(v, home, home, { day: t.day, t0: seg.t0, t1: seg.t1 }); }
+      // (No space at work: it sets out from one some way off, like any stop.)
+      if (!spot) {
+        const r = rng(p.id, t.day, Math.round(seg.t0), "roam", first ? 0 : j), win = { day: t.day, t0: first ? seg.t0 : seg.t0 + (j - 1) * ROAM_SLOT_MIN, t1: first ? seg.t1 : seg.t0 + j * ROAM_SLOT_MIN };
+        for (let tries = 0; tries < 12 && !spot; tries += 1) {
+          const ang = r() * Math.PI * 2, dist = 250 + r() * 300;
+          const n = S.nearest(place.x + Math.cos(ang) * dist, place.z + Math.sin(ang) * dist, "kerb", 120);
+          if (n !== null && n !== undefined && this.netOf(n) === this.netOf(home)) spot = this.kerbSpot(v, n, n, win);
+        }
+        if (!spot && !first) spot = this.roamStop(p, seg, t, 0, slots, place, v);
+      }
+    }
+    if (this._roamStops.size > 8000) this._roamStops.delete(this._roamStops.keys().next().value);
+    this._roamStops.set(key, spot);
+    return spot;
   }
   //: The way of one twelve-minute round (cached).
   //: Whether ``p`` takes today's break out of doors: one in BREAK_OUTSIDE_OF, fewer of a large
@@ -3204,7 +3230,7 @@ export class City {
       if (!L) return null;
       const f = Math.max(0, Math.min(1, (t.minute - L.t0) / Math.max(1e-6, L.t1 - L.t0)));
       const there = f >= 1;
-      const pos = there ? alongRoute(L.route, L.route.length, PARK_LANE) : alongRoute(L.route, f * L.route.length, KERB);
+      const pos = there ? { ...alongRoute(L.route, L.route.length, PARK_LANE), ...(L.route.endSpot ? { x: L.route.endSpot.x, z: L.route.endSpot.z, yaw: L.route.endSpot.yaw } : {}) } : alongRoute(L.route, f * L.route.length, KERB);
       return { ...pos, moving: !there, mode: "drive", speed: there ? 0 : L.route.length / ((L.t1 - L.t0) * 60), walk: null,
         activity: `${this.R.jobs.roles[p.role]?.title.toLowerCase() || "at work"} at work` };
     }
