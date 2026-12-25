@@ -155,6 +155,7 @@ export class LivePlay {
     const P = this, { R, live } = this;
     this.police = createPolice({ THREE, R, group: this.group, notify: (t) => this.notify(t), send: (...a) => this.send(...a), me: () => this.me(), car: this.car, fmt: (v) => R.fmt(v),
       speedLimitAt: (x, z) => this.speedLimitAt(x, z), streets: () => live.streets, alongRoute, lane: (...a) => DRIVE_LANE(...a),
+      beat: () => this.people.filter((q) => q.person?.role === "police" && !q.down && !q.extra && Math.hypot(q.x - this.at.x, q.z - this.at.z) < 40).map((q) => ({ id: q.id, x: q.x, z: q.z, yaw: q.yaw || 0, name: q.person.name || "on the beat", foot: true })),
       patrolCars: () => live.vehicles.filter((v) => v.model === "patrol" && !v.parked).map((v) => ({ id: v.id, x: v.x, z: v.z, yaw: v.yaw || 0 })),
       stationAt: () => { const st = R.law.dispatch.station, [sx, sz] = live.F.fromLonLat(st.lon, st.lat), at = this.me(), d = Math.hypot(sx - at.x, sz - at.z); return d < 450 ? { x: sx, z: sz } : { x: at.x + (sx - at.x) / d * 450, z: at.z + (sz - at.z) / d * 450 }; },
       arrestCut: (booked, home, finish) => this.arrested(booked, finish), exitCar: () => { this.car.out = this.now(); }, entering: () => false,

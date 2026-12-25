@@ -93,14 +93,18 @@ export function createPolice(api) {
     const near = [...units.values(), ...patrolCars()].map((u) => ({ id: u.id, x: u.x, z: u.z, unit: units.has(u.id) })).find((u) => policeSees(R, u, at, { blocked }));
     // (In a chase of several: the officer must be looking that way, and it takes them a moment. chase.mjs)
     if (near && !chase) seenByPolice(c, near);
-    else if (chase) { const u = [...units.values(), ...patrolCars()].find((q) => policeSees(R, q, at, { blocked }) && looksAt(q, at)); if (u) { c.eye = { id: u.id, at: performance.now() + NOTICE_MS }; } }
+    else if (chase) { const u = [...units.values(), ...patrolCars(), ...onFoot()].find((q) => policeSees(R, q, at, { blocked }) && looksAt(q, at)); if (u) { c.eye = { id: u.id, at: performance.now() + NOTICE_MS }; } }
   }
   //: Seen by an officer: it is theirs at once -- reported, and after you from where they are.
+  //: The city's officers walking their beat, near you (the sidecar tells of them).
+  function onFoot() { return api.beat?.() || []; }
   function seenByPolice(c, u) {
     c.reported = true;
     // (Said once they have seen it, not while they may yet: chase.mjs.)
-    if (chase) notify("A police car saw that.");
-    send("report_crime", { offence: c.offence, by: { kind: "police", name: nameFor(u.id) } }).catch(() => {});
+    if (chase) notify(u.foot ? `Officer ${u.name} saw that.` : "A police car saw that.");
+    send("report_crime", { offence: c.offence, by: { kind: "police", name: u.foot ? u.name : nameFor(u.id) } }).catch(() => {});
+    // (One on their beat radios it in: the cars come, if it was grave enough for any.)
+    if (u.foot) { if (chase?.begin(c.severity, c)) sendOut(c); return; }
     const unit = units.get(u.id) || startUnit({ id: u.id, x: u.x, z: u.z, from: units.has(u.id) ? "unit" : "patrol" }, c, null);
     if (chase?.begin(c.severity, c)) sendOut(c);
     if (unit) { unit.offences.add(c.offence); unit.kinds.set(c.offence, c.kind); if (unit.phase === "coming" || unit.phase === "search" || unit.phase === "leaving") beginPursuit(unit); }
@@ -161,6 +165,7 @@ export function createPolice(api) {
         }
       }
       const k = c.callers.get(id);
+      if (k && down) k.down = true;
       if (!k || down) continue;
       k.drawn = performance.now();
       const d = Math.hypot(entry.x - you.x, entry.z - you.z), was = k.plan.state;
@@ -191,11 +196,12 @@ export function createPolice(api) {
     }
     return posed;
   }
-  //: Callers no one draws (a driver in their car): timed the same, from where it happened.
+  //: Callers no one draws (a driver in their car, or whoever you have left behind with their phone
+  //: out: running off does not end their call): timed the same, from where it happened.
   function stepUnseen(dt) {
     const you = focus();
-    for (const c of crimes) if (c.eye && !c.reported && performance.now() > c.eye.at) { const u = [...units.values(), ...patrolCars()].find((q) => q.id === c.eye.id); c.eye = null; if (u) seenByPolice(c, { id: u.id, x: u.x, z: u.z }); }
-    for (const c of crimes) for (const k of c.callers.values()) if ((k.unseen || (chase && k.role === "victim" && performance.now() - k.drawn > 1500)) && !c.reported) {
+    for (const c of crimes) if (c.eye && !c.reported && performance.now() > c.eye.at) { const u = [...units.values(), ...patrolCars(), ...onFoot()].find((q) => q.id === c.eye.id); c.eye = null; if (u) seenByPolice(c, { id: u.id, x: u.x, z: u.z, foot: Boolean(u.foot), name: u.name }); }
+    for (const c of crimes) for (const k of c.callers.values()) if ((k.unseen || (chase && !k.down && (k.role === "victim" || k.plan.state !== "waiting") && performance.now() - k.drawn > 1500)) && !c.reported) {
       callStep(R, k.plan, dt, { attacker_m: Math.hypot(you.x - c.x, you.z - c.z) });
       if (k.plan.state === "reported") report(c, k);
     }

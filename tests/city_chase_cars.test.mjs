@@ -17,12 +17,12 @@ const alongRoute = (r, d) => {
   const s = Math.sign(r.b.z - r.a.z) || 1; return { x: r.b.x, z: r.a.z + s * Math.min(d - first, Math.abs(r.b.z - r.a.z)), yaw: s < 0 ? 0 : Math.PI };
 };
 
-function city({ blocked = () => false, armed = () => false, pace = () => 0, severity = 5 } = {}) {
+function city({ blocked = () => false, armed = () => false, pace = () => 0, severity = 5, beat = () => [] } = {}) {
   const you = { x: 6, z: 4, yaw: 0 }, said = [], sent = [], cuts = [], shots = [], car = { active: false, speed: 0 };
   const police = createPolice({ THREE, R, group: new THREE.Group(), notify: (t) => said.push(t), send: async (what) => { sent.push(what); return { ok: true, fines: [], named: [], dispatch: what === "report_crime" }; }, me: () => you, car, fmt: String, speedLimitAt: () => 11,
     streets: () => streets, alongRoute, lane: () => 0, patrolCars: () => [{ id: "p1", x: 300, z: 300, yaw: 0 }, { id: "p2", x: -400, z: 200, yaw: 0 }], stationAt: () => ({ x: 0, z: 500 }), arrestCut: (b, home, done) => { cuts.push(b); done(); }, exitCar() {}, entering: () => false,
     placeAvatar: (x, y, z) => { you.x = x; you.z = z; }, avatarVisible() {}, faceYaw() {}, hasMove: () => false, playMove: () => null, stopMove() {}, sightBlocked: blocked, incident() {}, wallNear: () => null, kerbNear: () => null, groundAt: () => 0, homeAt: () => ({ x: 900, z: 900, yaw: 0, label: "home" }),
-    chase: createChase(R), armed, pace, fired: (u) => shots.push(u.officer ? u.id : "a car") });
+    chase: createChase(R), armed, pace, beat, fired: (u) => shots.push(u.officer ? u.id : "a car") });
   const calm = { courage: 0.9, anger: 0.1, empathy: 0.9, lawful: 1 };
   const step = async (seconds, each = () => {}, until = () => false) => { for (let t = 0; t < seconds; t += 0.1) { each(t); police.frame(0.1); await null; if (until()) return t; } return null; };
   const report = async () => {
@@ -59,4 +59,15 @@ test("as many cars as docs/171 says for how grave it was, and never one more", a
     const c = city({ blocked: () => true }); c.police.wanted({ offence: "o1", crime: "robbery", severity }, { x: 6, z: 4 }); let most = c.police.vehicles().length;
     await c.step(40, () => { most = Math.max(most, c.police.vehicles().length); }); assert.equal(most, cars, `gravity ${severity}`);
   }
+});
+test("run off with a witness's phone out, and they still get through; knocked down, they do not", async () => {
+  for (const down of [false, true]) {
+    const c = city(); c.police.crime({ id: "o1", crime: "robbery", severity: 5 }, { x: 6, z: 4 }, {}); const seen = (d) => { for (let w = 0; w < 9; w += 1) c.police.personFrame(`w${w}`, { x: 14, z: 4 + w, yaw: Math.PI / 2, person: { name: "Ana" } }, { courage: 0.9, anger: 0.1, empathy: 0.9, lawful: 1 }, 0.1, d, true); };
+    for (let k = 0; k < 200 && !c.said.some((s) => s.includes("phone out")); k += 1) { seen(false); c.police.frame(0.1); await null; } assert.ok(c.said.some((s) => s.includes("phone out")), c.said.join(" | "));
+    if (down) seen(true); c.you.x = 900; await new Promise((r) => setTimeout(r, 1600)); await c.step(40); assert.equal(c.said.includes("You have been reported to the police."), !down);
+  }
+});
+test("an officer on their beat who sees it says so, and the cars come", async () => {
+  const c = city({ beat: () => [{ id: "npc:9", x: 9, z: 4, yaw: Math.PI / 2, name: "Diaz", foot: true }] }); c.police.crime({ id: "o1", crime: "robbery", severity: 5 }, { x: 6, z: 4 }, {});
+  await new Promise((r) => setTimeout(r, 2700)); await c.step(1); assert.ok(c.said.includes("Officer Diaz saw that."), c.said.join(" | ")); assert.equal(c.police.vehicles().length, 4);
 });
