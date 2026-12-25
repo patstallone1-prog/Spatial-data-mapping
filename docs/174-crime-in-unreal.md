@@ -84,6 +84,8 @@ in; the people's moves come from `KERBSIDE_CRIME_CLIPS`, a folder made by `crime
 
 - The helicopter: no CC0 model was found (Poly Haven, the Spawn library, the project's own; in Objaverse those that
   could be checked are CC BY). `chase.helicopter` is already said.
+  (12-24: the Spawn library's list of files does name some, not opened yet: `craft/heli.js`, and police cars in
+  `bake/dress/copsedan`, `copsuv`, `copvan`. `tools/spawn-kit` is the way in.)
 - A holster: none found either. Officers' pistols are seen only while they aim.
 - Shops are not locked after hours, and a home's alarm is the same horn a car has.
 
