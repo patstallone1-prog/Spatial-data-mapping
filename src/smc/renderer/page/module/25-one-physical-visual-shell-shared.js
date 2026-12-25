@@ -888,7 +888,7 @@ function garagePanelMaterial(map) {
 }
 //: Whether a house's roof is flat (a parapet to cap): unless its data says it is pitched.
 function homeRoofFlat(spec) {
-  if (spec?.feature?.measuredRoof) return false;
+  if (spec?.feature?.measuredRoof) return Boolean(spec.feature.measuredRoof.flat);
   const shape = spec?.feature?.roof || spec?.feature?.tags?.["roof:shape"] || spec?.feature?.roof_shape || "flat";
   return !["gabled", "hipped", "half-hipped", "gambrel", "saltbox", "mansard", "round", "pyramidal", "dome"].includes(shape);
 }

@@ -991,6 +991,11 @@ function sweepGeneratedInteriorAssets() {
   }
   return freed;
 }
+//: From a house's own floor to the top of the walls it is drawn with (m).
+function roomUnderRoof(entry, floorY) {
+  const spec = HOME_RENDER.get(String(entry.way.osm_id));
+  return spec ? spec.base + spec.height - floorY : null;
+}
 function requestGeneratedInterior(entry) {
   if (entry.generatedInteriorPending) return;
   entry.generatedInteriorPending = true;
@@ -1037,7 +1042,7 @@ function requestGeneratedInterior(entry) {
     if (!customized) house = clearTheWayIn(entry, house, origin);
     const interior = adapter.mountGeneratedInterior(THREE, house, entry, {
       foodService,
-      origin, floorY, exteriorColor:drawnWallColour(entry.way), assetBase: interiorAssetBase(),
+      origin, floorY, room_m: roomUnderRoof(entry, floorY), exteriorColor:drawnWallColour(entry.way), assetBase: interiorAssetBase(),
       loadAsset: generatedInteriorAsset,
       feetY: walkerFeetY, pointInRing, kind: ref.kind, customized, liningGlass: entry.homeShell ? null : liningGlass(entry)
     }, rendererModule.buildInferredHouse);
