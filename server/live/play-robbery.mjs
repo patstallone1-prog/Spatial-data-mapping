@@ -21,6 +21,7 @@ const KEEP_MS = 2500, TILL_M = 3.2, NOTICE_M = 14;
 //: A traced weapon: how long till they are at your door, and how long they keep trying before it goes by post.
 //: Near enough to your home to put something away in it.
 const HOME_M = 14;
+const KEEPS = new Set(["unemployed", "remote_worker"]);
 const KNOCK_MS = 60_000, POST_MS = 6 * 60_000;
 export class LiveRobbery {
   constructor(crime) { Object.assign(this, { crime, play: crime.play, R: crime.R, shots: [], clerks: new Map(), keeper: null, pending: new Map(), n: 0, busy: false, lastShot: -Infinity, out: -Infinity }); }
@@ -52,14 +53,14 @@ export class LiveRobbery {
   }
   //: Who works at a shop (made once a minute: the roster is some thousands).
   staff(id) { const now = this.play.now(); if (!this.staffs || now - this.staffAt > 60_000) { this.staffs = new Map(); this.staffAt = now; for (const p of this.play.live.roster.people.values()) { const w = String(p.work?.id ?? p.work ?? ""); if (w) this.staffs.has(w) ? this.staffs.get(w).push(p) : this.staffs.set(w, [p]); } } return this.staffs.get(id) || []; }
-  //: Whoever buys at a fence: one of the city's own with no work to be at, the same one every time, stood
+  //: Whoever buys at a fence: one of the city's own with no shift to be at, the same one every time, stood
   //: outside its door while you are near. Never a new person, and gone in with the police about.
   keep() {
     const P = this.play, F = P.live.F, at = P.at, near = F?.fromLonLat && !P.police.chase?.on ? this.R.crime.fences.places.find((f) => { const [x, z] = F.fromLonLat(f.lon, f.lat); return Math.hypot(x - at.x, z - at.z) < 90; }) : null;
     if (!near) { this.keeper = null; return; }
     if (this.keeper?.fence === near.id) return;
     const pl = P.live.roster.places.get(near.building) || P.live.roster.places.get(Number(near.building)), d = pl?.door || pl?.front; if (!d || !Number.isFinite(d.nx)) return;
-    const free = [...P.live.roster.people.values()].filter((p) => !p.work && !p.visitor && (p.age ?? 30) >= 24 && (p.age ?? 30) < 65 && !P.downs.has(p.id) && !P.gone.has(p.id)); if (!free.length) return;
+    const free = [...P.live.roster.people.values()].filter((p) => KEEPS.has(p.role) && (p.age ?? 30) >= 24 && (p.age ?? 30) < 65 && !P.downs.has(p.id) && !P.gone.has(p.id)); if (!free.length) return;
     const person = free.reduce((a, b) => (hash32(near.id, String(a.id)) < hash32(near.id, String(b.id)) ? a : b));
     // (The door's own way is in: a step out of it, looking down the way you come.)
     this.keeper = { fence: near.id, person, x: d.x - d.nx * 1.1, z: d.z - d.nz * 1.1, yaw: Math.atan2(d.nx, d.nz), act: null, until: 0 };
