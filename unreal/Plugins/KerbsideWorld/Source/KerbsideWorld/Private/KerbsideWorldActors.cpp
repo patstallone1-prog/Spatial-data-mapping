@@ -1,5 +1,7 @@
 #include "KerbsideWorldActors.h"
+#include "KerbsideCrime.h"
 #include "KerbsideDoors.h"
+#include "KerbsideGlass.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
 #include "KerbsideTraffic.h"
@@ -192,6 +194,8 @@ bool AKerbsideWalker::WearCharacter(int32 Index)
         Appearance->SetChildActorClass(nullptr);
         Own->SetSkeletalMesh(Body);
         Own->SetVisibility(true);
+        // (Its bones moved on out of sight too: a move that once took it out of the picture left it there for good.)
+        Own->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
         // One of the app's own people walks on its own clips; a mannequin on Epic's locomotion.
         const FKerbsideGaitClips Clips = FKerbsideGaitClips::Beside(Body);
         Own->SetAnimInstanceClass(Clips.IsValid() ? UKerbsideGaitAnim::StaticClass() : Anim);
@@ -383,6 +387,11 @@ void AKerbsideWalker::PlayAct(FName Act)
     if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance())) Gait->Once(Act);
 }
 
+void AKerbsideWalker::HoldAct(FName Act)
+{
+    if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance())) Gait->Do(Act);
+}
+
 void AKerbsideWalker::StartAtHome()
 {
     // Right outside your own front door (docs/151): the map starts there, and where the city's books
@@ -492,11 +501,11 @@ void AKerbsideWalker::TakeTour(float DeltaSeconds)
         TourFrames = 0; TourSlow = 0; TourWorst = 0.f; TourTime = 0.f; TourGame = 0.0; TourRender = 0.0; TourGpu = 0.0;
         return;
     }
-    // (A jump of half a kilometre: the stop's time runs once the tiles there have come in.)
+    // (A jump of half a kilometre: the stop's time runs once the tiles there have come in. Stood where you were, it is for what happens there, and does not wait.)
     if (TourFrames == 0 && TourWaited < 125.f)
     {
         UWorldPartitionSubsystem* Tiles = GetWorld()->GetSubsystem<UWorldPartitionSubsystem>();
-        if (bWaiting || (TourWaited < 15.f && Tiles && !Tiles->IsAllStreamingCompleted()))
+        if (bWaiting || (!Stop.bStay && TourWaited < 15.f && Tiles && !Tiles->IsAllStreamingCompleted()))
         {
             TourWaited += DeltaSeconds;
             TourUntil = ShotsClock + Stop.Seconds;
@@ -836,6 +845,15 @@ void AKerbsideWalker::SetupPlayerInputComponent(UInputComponent* Input)
     // (Esc and the click: AKerbsideHUD::Tick, in a car as on foot.)
     Input->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AKerbsideWalker::ZoomIn);
     Input->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AKerbsideWalker::ZoomOut);
+}
+
+void AKerbsideWalker::JumpUp()
+{
+    // (Space is the break-in bar's key while it is up.)
+    if (const UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>(); Crime && Crime->IsBusy()) return;
+    // (And at a hole in a window, the way through it.)
+    if (UKerbsideGlass* Glass = GetWorld()->GetSubsystem<UKerbsideGlass>(); Glass && Glass->Climb(this)) return;
+    Jump();
 }
 
 void AKerbsideWalker::UseVehicle()

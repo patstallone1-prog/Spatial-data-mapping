@@ -121,6 +121,8 @@ public:
     /** The shops you may be standing in, the nearest door first, with the lamps about it (KerbsideShopFloor.h). */
     struct FShopDoor { FString Building; FVector At; FVector2D Into; float FloorZ = 0.f; TArray<FVector> Lamps; };
     void ShopsRound(const FVector& Feet, TArray<FShopDoor>& Out) const;
+    /** Whether a street door is within ``Cm`` of a place on the ground. */
+    bool DoorNear(const FVector2D& At, float Cm) const;
 
     /** What a door says and what Enter does at it. */
     static FString LineFor(const FKerbsideDoor& Door, bool bOpen, bool bInside, bool bWaiting, const FString& Shut = FString());

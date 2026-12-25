@@ -214,9 +214,14 @@ export function installLaw(CityWorld, CityError) {
   };
   //: They lost you. A victim who saw your face names you (a summons by their statement); the rest
   //: is left unsolved.
-  W.cmd_police_lost = function (pid, { offences = [] }) {
+  //: A registered weapon (arms.mjs) names its buyer: they come to the door for a grave crime, else
+  //: a summons. ``post``: nobody was in when they came.
+  W.cmd_police_lost = function (pid, { offences = [], post = false }) {
     const p = this.player(pid), list = named(this, p, offences), out = [];
     for (const o of list) {
+      const gun = o.weapon && (this.arms || []).find((r) => r.serial === o.weapon && r.buyer === p.id);
+      if (gun && !post && o.severity >= this.R.crime.arms.door_from) { out.push({ door: true, offence: o.id, crime: o.crime, severity: o.severity, item: gun.item }); continue; }
+      if (gun) { const b = this.charge(p, o, [`the ${this.R.items[gun.item]?.name.toLowerCase() || gun.item} used, sold to ${gun.name}`]), c = summon(this, b, this.R.business.law.summons_days); out.push({ bill: b.id, amount: b.amount, court: c?.court ?? null, item: gun.item }); continue; }
       if (o.npc && o.reported?.by === "victim" && o.severity >= 3) { const b = this.charge(p, o, ["the victim's statement"]); const c = summon(this, b, this.R.business.law.summons_days); out.push({ bill: b.id, amount: b.amount, court: c?.court ?? null }); }
       else o.closed = this.now;
     }

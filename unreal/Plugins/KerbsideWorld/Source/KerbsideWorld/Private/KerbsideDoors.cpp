@@ -1,4 +1,5 @@
 #include "KerbsideDoors.h"
+#include "KerbsideCrime.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/BoxComponent.h"
@@ -237,6 +238,12 @@ void UKerbsideDoorways::PutBack(FMoving& M)
     if (AKerbsideDoors* Tile = M.Tile.Get()) Tile->ShowShut(M.Door, true);
 }
 
+bool UKerbsideDoorways::DoorNear(const FVector2D& At, float Cm) const
+{
+    for (const TWeakObjectPtr<AKerbsideDoors>& Tile : Tiles) if (Tile.IsValid()) for (const FKerbsideDoor& Door : Tile->Doors) if (FVector2D::DistSquared(FVector2D(Door.At), At) < Cm * Cm) return true;
+    return false;
+}
+
 bool UKerbsideDoorways::Use()
 {
     AKerbsideDoors* Tile = NearTile.Get();
@@ -246,6 +253,12 @@ bool UKerbsideDoorways::Use()
     if (!Door.Opens()) return true;                 // (its line says why)
     if (!Find(Tile, NearDoor) && Door.Kind == FName(TEXT("shop")) && ShopsShut.Contains(Door.Building.ToString()))
         if (const APlayerController* PC = GetWorld()->GetFirstPlayerController(); PC && PC->GetPawn() && FVector2D::DotProduct(FVector2D(PC->GetPawn()->GetActorLocation()) - FVector2D(Door.At), Door.Into) <= 0.0) return true;
+    // Somebody else's, from the street: the bar first (KerbsideCrime.h). From inside it only opens.
+    if (UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>(); Crime && !Find(Tile, NearDoor) && !bIndoors && Crime->IsLocked(Door))
+    {
+        Crime->Try(TEXT("door"), UKerbsideCrime::DoorId(Door), TEXT("a home"), TEXT("home"), Door.At);
+        return true;
+    }
     if (FMoving* M = Find(Tile, NearDoor)) { M->bOpen = !M->bOpen; M->Alone = 0.f; return true; }
     FMoving New;
     New.Tile = Tile; New.Door = NearDoor;
@@ -320,6 +333,7 @@ void UKerbsideDoorways::Tick(float Dt)
         const FKerbsideDoor& Door = NearTile->Doors[NearDoor];
         const FMoving* M = Find(NearTile.Get(), NearDoor);
         Said = LineFor(Door, M && M->bOpen && !M->Leaves.IsEmpty(), FVector2D::DotProduct(Here - FVector2D(Door.At), Door.Into) > 0.0, M && M->Leaves.IsEmpty(), Door.Kind == FName(TEXT("shop")) ? ShopsShut.FindRef(Door.Building.ToString()) : FString());
+        if (const UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>(); Crime && !M && !bIndoors && Crime->IsLocked(Door)) Said = Crime->IsBusy() ? FString() : FString(TEXT("Locked. Enter to break in"));
     }
     Lamp(Feet, Dt);
 }
