@@ -34,6 +34,8 @@ SKIN = "Character surface"
 KEPT = {SKIN, "Fitted cards", "Cornea and iris", "Eyebrows", "Lashes", "Enamel and gums"}
 #: How clear of the skin cloth hangs at least (metres), and shoes, whose inside is their own.
 CLEAR, CLEAR_SHOES = 0.007, 0.002
+#: And a top over whatever is worn below it: trousers came through a shirt at the waist (24 December).
+CLEAR_OVER, OVER_MOST = 0.006, 0.03
 #: Whose copy of a shop's piece brings its pictures into Unreal: the others wear the same (goods_setup.py).
 FIRST = "female_01"
 
@@ -89,6 +91,17 @@ def let_out(points: np.ndarray, tris: np.ndarray, skin: np.ndarray, faces: np.nd
     return out
 
 
+def outside_of(points: np.ndarray, normals: np.ndarray, tris: np.ndarray, skin: np.ndarray, faces: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The outer face of a garment on somebody, looked at all over each triangle: its points and which way each faces."""
+    spots = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [.5, .5, 0], [0, .5, .5], [.5, 0, .5], [1 / 3] * 3, [.6, .2, .2], [.2, .6, .2], [.2, .2, .6]])
+    at, way = (np.einsum("sk,tkc->tsc", spots, v[tris]).reshape(-1, 3) for v in (points, normals))
+    way /= np.linalg.norm(way, axis=1, keepdims=True) + 1e-9
+    _, i = cKDTree(skin).query(at)
+    # (The inside of a waistband faces the skin, and its rim faces up: neither says which way is out.)
+    out = (np.einsum("nk,nk->n", way, faces[i]) > 0.2) & (np.abs(way[:, 1]) < 0.6)
+    return at[out], way[out]
+
+
 def on_their_joints(piece: Path, points: np.ndarray, body: W.Glb, out: Path) -> None:
     """The garment's file with ``points`` for its own, hung on the joints of ``body`` (a slim person)."""
     g = W.Glb(piece)
@@ -131,8 +144,10 @@ def fit(garments: Path, people: Path, out: Path, person: str, stage: Path | None
     slim = W.Glb(HUMANOIT / f"slim/{person}.glb")
     now, faces = skin_of(person)
     told: dict[str, dict] = {}
-    own = {p.stem.split("__")[0]: {"from": person, "place": "shoes" if "shoes" in p.stem else "top", "file": p} for p in sorted((garments / "worn").glob(f"own_*__{person}.glb"))}
-    for piece, spec in {**SPECS, **own}.items():
+    own = {p.stem.split("__")[0]: {"from": person, "place": next(k for k in ("shoes", "bottom", "top") if k in p.stem), "file": p} for p in sorted((garments / "worn").glob(f"own_*__{person}.glb"))}
+    below: list[tuple[np.ndarray, np.ndarray]] = []
+    # (What is worn below first, for the tops to go over.)
+    for piece, spec in sorted({**SPECS, **own}.items(), key=lambda e: e[1]["place"] == "top"):
         file = spec.get("file", garments / f"worn/{piece}.glb")
         g = W.Glb(file)
         prim = g.j["meshes"][0]["primitives"][0]
@@ -141,6 +156,15 @@ def fit(garments: Path, people: Path, out: Path, person: str, stage: Path | None
         was, _ = skin_of(spec["from"])
         q = carried(p, was, now)
         r = let_out(q, tris, now, faces, CLEAR_SHOES if spec["place"] == "shoes" else CLEAR)
+        if spec["place"] == "bottom":
+            below.append(outside_of(r, g.read(prim["attributes"]["NORMAL"]).astype(float), tris, now, faces))
+        elif spec["place"] == "top":
+            over = r
+            for other, way in below:
+                over = let_out(over, tris, other, way, CLEAR_OVER)
+            # (No further than it takes over a waistband: a flared skirt is not to blow the shirt up.)
+            by = over - r
+            r = r + by * np.minimum(1, OVER_MOST / (np.linalg.norm(by, axis=1, keepdims=True) + 1e-9))
         mid = out / person / f"{person}__{piece}.fit.glb"
         on_their_joints(file, r, slim, mid)
         made = W.wear(people / f"{person}.glb", mid, out / person / f"{person}__{piece}.glb", "easy", 2 if person == FIRST or piece in own else 3)
