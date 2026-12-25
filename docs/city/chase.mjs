@@ -129,12 +129,12 @@ export function armedStep(R, w, dt, now) {
 export function runPace(R, ran, yours = null) { const C = R.law.chase, k = yours ? Math.max(C.your_least, Math.min(1, yours / C.your_run_ms)) : 1; return (ran < C.burst_s ? C.burst_ms : C.run_ms) * k; }
 //: A hand on you: kept there half a second it holds (a whole one at a run: run by one and it slips), you are down, and it is
 //: three seconds. Standing about is not giving up: only your hands in the air are (police.mjs surrender).
-//: ``early``: the least a chase lasts is not up yet: whoever is still running slips the hand each time, and standing it takes
-//: four seconds, with a shout first ("shout"): found where you hid, or stopped by a pole or a parked car, you can still be off.
-//: ``past``: how long the three minutes have been up (s): the four seconds wear down to half a one over the next two minutes.
+//: ``early``: the least a chase lasts is not up yet: whoever still moves at all slips the hand each time, and standing it takes
+//: eight seconds, with a shout first ("shout"): found where you hid, or stopped by a pole or a parked car, you can still be off.
+//: ``past``: how long the three minutes have been up (s): the eight seconds wear down to half a one over the next two minutes.
 export function caughtStep(R, w, dt, { gap_m, pace = 0, early = false, past = Infinity }) {
   if (gap_m > R.law.pursuit.catch_m + (w.held ? 1.2 : 0)) { w.held = false; w.t = 0; w.on = 0; return null; }
-  if (!w.held && early && pace > R.law.chase.grab_run_ms) { w.on = 0; return null; }
+  if (!w.held && early && pace > R.law.chase.grab_early_ms) { w.on = 0; return null; }
   if (!w.held && early && !w.on) { w.on = dt; return "shout"; }
   const C = R.law.chase, stood = early ? C.grab_early_s : Math.max(C.grab_s, C.grab_early_s - (C.grab_early_s - C.grab_s) * Math.max(0, past) / C.grab_ease_s);
   if (!w.held && (w.on = (w.on || 0) + dt) < (pace > C.grab_run_ms ? C.grab_run_s : stood)) return null;

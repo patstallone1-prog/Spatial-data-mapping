@@ -14,6 +14,9 @@ test("a chase is a chase: whoever runs or drives has minutes of it, and whoever 
   // (And stopped short now and then by a pole, a car or a corner, for up to three seconds: measured in Unreal, 2026-12-25.)
   T.snags = 3; const stuck = [...await runs(T, "runs", 6, 5), ...await runs(T, "hides", 6, 5)]; T.snags = 0;
   for (const q of stuck) assert.ok(q.minutes >= 3 - 0.02 && q.minutes <= most + 0.02, `stuck now and then, ${q.kind} ${q.seed}: ${q.ending} after ${q.minutes.toFixed(1)}`);
+  // (And pushing between cars and people at a walk, stopped short as well: he was taken in his first minute, docs/172.)
+  Object.assign(T, { sprint: 2, snags: 3 }); const pushing = await runs(T, "runs", 5, 5); Object.assign(T, { sprint: 5.36, snags: 0 });
+  for (const q of pushing) assert.ok(q.minutes >= 3 - 0.02 && q.minutes <= most + 0.02, `at a walk, ${q.seed}: ${q.ending} after ${q.minutes.toFixed(1)}`);
   const mid = (list) => list.map((q) => q.minutes).sort((a, b) => a - b)[list.length >> 1];
   assert.ok(mid(ran) >= 2 && Math.max(...ran.map((q) => q.minutes)) >= 3, `on foot: ${ran.map((q) => q.minutes.toFixed(1))}`);
   assert.ok(mid(drove) >= 3, `driving: ${drove.map((q) => q.minutes.toFixed(1))}`);

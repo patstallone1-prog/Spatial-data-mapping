@@ -84,6 +84,6 @@ test("an officer is a little slower than you over distance, however fast you rea
 });
 test("an officer on you: in the first three minutes a shout and four seconds of standing, and at a run it slips; later it holds sooner", () => {
   const long = (opt) => { const w = {}; let said = null; for (let t = 0; t < 8; t += 0.1) { const r = caughtStep(R, w, 0.1, { gap_m: 0.5, ...opt }); if (r === "shout") said = t; if (r === "held") return { t, said }; } return { t: null, said }; };
-  const early = long({ early: true, pace: 0 }); assert.ok(early.said === 0 && early.t > 3.5 && early.t < 4.3, JSON.stringify(early)); assert.equal(long({ early: true, pace: 4 }).t, null);
+  const early = long({ early: true, pace: 0 }); assert.ok(early.said === 0 && early.t > 7.5 && early.t < 8.3, JSON.stringify(early)); assert.equal(long({ early: true, pace: 4 }).t, null);
   assert.ok(long({ past: 0, pace: 0 }).t > 3.5); const late = long({ past: 200, pace: 0 }); assert.ok(late.t < 0.7 && late.said === null); assert.ok(long({ past: 200, pace: 4 }).t < 1.2, "and a run is no use for ever");
 });
