@@ -67,7 +67,14 @@ export function playInUnreal(p) {
   return { ...p, you: { ...p.you, place: p.you.place ? placed(p.you.place) : null }, court: p.court ? at(p.court) : null,
     boxes: p.boxes.map((b) => ({ ...at(b), yaw: r1((-b.yaw * 180) / Math.PI), sx: r1(b.sx * 100), sy: r1(b.sz * 100), sz: r1(b.sy * 100) })),
     ...(p.phone?.map ? { phone: { ...p.phone, map: { route: (p.phone.map.route || []).flatMap(([x, z]) => [Math.round(x * 100), Math.round(z * 100)]), reach: p.phone.map.reach * 100, lines: p.phone.map.lines.flatMap(([a, b, c, d, main]) => [a * 100, b * 100, c * 100, d * 100, main].map(Math.round)), pins: p.phone.map.pins.map(at) } } } : {}),
+    ...(p.crime ? { crime: crimeInUnreal(p.crime) } : {}),
     sounds: { steady: p.sounds.steady.map(at), once: p.sounds.once.map(at) }, say: p.say.map(at) };
+}
+//: Broken panes, loose things and throws in cm: a pane's ``yaw`` is the way out of it.
+export function crimeInUnreal(c) {
+  const cm = (v) => r1(v * 100), at = (q) => ({ x: cm(q.x), y: cm(q.z), z: Number.isFinite(q.y) ? cm(q.y) : null });
+  return { ...c, glass: (c.glass || []).map(({ nx, nz, hole, ...q }) => ({ ...q, ...at(q), w: cm(q.w), h: cm(q.h), u: cm(q.u), v: cm(q.v), sill: Number.isFinite(q.sill) ? cm(q.sill) : null, floor: Number.isFinite(q.floor) ? cm(q.floor) : null, yaw: r1((Math.atan2(nz, nx) * 180) / Math.PI), hole: hole ? [hole.u0, hole.u1, hole.v0, hole.v1].map(cm) : null })),
+    loose: (c.loose || []).map((q) => ({ ...q, ...at(q) })), throws: (c.throws || []).map((q) => ({ ...q, from: at(q.from), v: at(q.v), end: at(q.end) })) };
 }
 //: What the player did, its place in Unreal's cm (``ue``) as the page's metres.
 export const actFrom = (body) => (body.ue && Number.isFinite(body.ue.x) ? { ...body, x: body.ue.x / 100, z: body.ue.y / 100 } : body);

@@ -10,20 +10,21 @@
 // Acts: {act: "break_in", kind: "car"|"cycle"|"door", id, name, lock, x, z}, {act: "bar", n, holds},
 // {act: "bar_off"}.
 import { barOf, carValue, judge, lockOf } from "../../docs/city/break-in.mjs";
+import { LiveGlass } from "./play-glass.mjs";
 
 //: How long a try's marks stay up to be read (ms); a bar nobody answers is put away this long after
 //: its line has crossed; a sound of trying the lock this much quieter than what it is made of (dB).
 const READ_MS = 1700, SILENT_MS = 6000, QUIET_DB = -14;
 
 export class LiveCrime {
-  constructor(play) { Object.assign(this, { play, R: play.R, bar: null, open: null, unlocked: new Set(), n: 0 }); }
+  constructor(play) { Object.assign(this, { play, R: play.R, bar: null, open: null, unlocked: new Set(), n: 0 }); this.glass = new LiveGlass(this); }
 
   act(body) {
     switch (body.act) {
       case "break_in": return this.start(body);
       case "bar": return this.tried(Number(body.n), body.holds);
       case "bar_off": this.bar = null; return { ok: true };
-      default: return null;
+      default: return this.glass.act(body);
     }
   }
   //: Yours, or let into already: no bar.
@@ -97,7 +98,7 @@ export class LiveCrime {
 
   snapshot() {
     const b = this.bar;
-    return { bar: b ? { n: b.n, name: b.what.name, stripes: b.stripes, cross_s: b.cross_s, lead_s: b.lead_s, left: b.tries, state: b.state, marks: b.marks } : null, open: this.open, home: String(this.play.home()?.building ?? "") };
+    return { bar: b ? { n: b.n, name: b.what.name, stripes: b.stripes, cross_s: b.cross_s, lead_s: b.lead_s, left: b.tries, state: b.state, marks: b.marks } : null, open: this.open, home: String(this.play.home()?.building ?? ""), ...this.glass.snapshot() };
   }
 }
 const P_SEED = (play) => Math.floor(play.now() / 1000);

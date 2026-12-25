@@ -46,3 +46,20 @@ test("three misses: new stripes each time, then the alarm", async () => {
 test("a bar nobody answers is put away", async () => {
   const c = city(), v = await atCar(c); await c.play.act({ act: "break_in", kind: "car", id: v.id }); await c.step(130); assert.equal(c.play.snapshot().crime.bar, null); assert.equal(c.sent.length, 0);
 });
+test("a brick picked up by a wall and thrown at a window: broken, booked, and told to Unreal", async () => {
+  const { readPanes } = await import("../server/live/panes.mjs"), { crimeInUnreal } = await import("../server/live/serve.mjs");
+  const c = city({ answer: (k, a) => (k === "throw" ? { lands: "whole" } : k === "glass" && a.do === "hit" ? { state: a.now.state, offence: { id: "o9", crime: "vandalism", severity: 2, alarm: false } } : {}), self: { id: "me", account: "a", hands: "brick", inventory: { brick: 1 }, vitals: { strength: 50, health: 100 } } });
+  await c.step(2); const G = c.play.crime.glass;
+  G.panes = readPanes(null, { schema: "kerbside.panes/1", fields: ["x", "y", "z", "nx", "nz", "w", "h", "sill", "gap", "floor"], panes: [[c.play.at.x, c.play.at.y + 1.7, c.play.at.z - 3, 0, 1, 1.1, 1.4, 1, null, c.play.at.y + 0.5]] });
+  c.play.people = []; c.play.at.yaw = 0;
+  const r = await c.play.act({ act: "throw", charge: 1, pitch: 0.12 }); assert.equal(r.hit, "glass", JSON.stringify(r)); assert.ok(r.joules > 100);
+  const s = c.play.snapshot().crime; assert.equal(s.glass.length, 1); assert.equal(s.glass[0].state, "broken"); assert.equal(s.glass[0].way, true); assert.equal(s.throws[0].item, "brick");
+  const u = crimeInUnreal(s); assert.equal(u.glass[0].yaw, 90, "out of it is south: Unreal's +y"); assert.equal(u.glass[0].w, 110); assert.equal(u.glass[0].hole.length, 4);
+  assert.deepEqual(c.sent.map(([k]) => k), ["throw", "glass"]);
+  assert.equal((await c.play.act({ act: "glass", do: "clear", id: s.glass[0].id })).ok, true); assert.equal(c.play.snapshot().crime.glass[0].ragged, 0);
+});
+test("loose bricks lie by walls, never in one, and a click takes one", async () => {
+  const c = city({ self: { id: "me", account: "a", hands: null, inventory: {}, vitals: { strength: 50, health: 100 } } }); await c.step(2); const G = c.play.crime.glass; let n = 0, b = null;
+  for (const pl of [...c.live.roster.places.values()].slice(0, 200)) { Object.assign(c.play.at, { x: pl.x, z: pl.z }); G.spots = null; for (const q of G.loose()) { n += 1; b = q; assert.equal(c.live.city.footprintAt(q.x, q.z) ? 1 : 0, 0); } }
+  assert.ok(n > 3, `${n} bricks`); Object.assign(c.play.at, { x: b.x, z: b.z }); assert.equal((await c.play.act({ act: "pick_up", id: b.id })).ok, true); assert.equal(c.play.snapshot().crime.hand, "brick"); assert.ok(!G.loose().some((q) => q.id === b.id));
+});
