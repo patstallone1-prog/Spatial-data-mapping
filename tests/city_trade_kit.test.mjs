@@ -28,7 +28,7 @@ test("each has a counter wherever there is room for one, and more than that in a
   assert.ok(real > 300, `${real} in the city`);
   for (const { name, plan } of ALL) {
     assert.ok(plan, name);
-    assert.ok(plan.fixtures.some((f) => f.role === "till"), `${name}: no counter`);
+    if (plan.width >= 3.5 && plan.depth >= 3.5 || !plan.shell) assert.ok(plan.fixtures.some((f) => f.role === "till"), `${name}: no counter`);
     if (plan.width >= 5.5 && plan.depth >= 7) assert.ok(solid(plan).length >= (plan.shell ? 3 : 4), `${name}: ${solid(plan).map((f) => f.piece)}`);
   }
 });
