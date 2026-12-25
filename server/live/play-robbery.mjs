@@ -40,6 +40,8 @@ export class LiveRobbery {
   //: The till you are at: inside a shop's walls near its counter, or at its door.
   till() {
     const P = this.play, at = P.at; let best = null, bd = TILL_M;
+    // In a shop with its goods out: the till that is there, or the one already serving by the door.
+    const S = P.shopping?.now, pl0 = S && P.live.roster.places.get(S.id); if (pl0) { const c = this.clerks.get(String(S.id)); if (!c) { const b = P.shopping.atTill() && P.shopping.behindTill(); return b ? { place: pl0, ...b } : null; } if (Math.hypot(c.x - at.x, c.z - at.z) < bd) return { place: pl0, x: c.x, z: c.z, yaw: c.yaw }; }
     for (const pl of P.live.roster.places.values()) {
       if (!pl.shops?.length || Math.abs(pl.x - at.x) > 60 || Math.abs(pl.z - at.z) > 60) continue;
       const d = pl.door || pl.front; if (!d || !Number.isFinite(d.nx)) continue;

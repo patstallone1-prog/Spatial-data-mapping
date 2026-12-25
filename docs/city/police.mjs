@@ -214,7 +214,9 @@ export function createPolice(api) {
     if (!r.ok) return;
     if (r.mailed) { notify(`${k.role === "victim" ? "The other driver" : "A witness"} gave 911 your plate: a ${fmt(r.mailed)} notice is in the post.`); return; }
     if (r.dispatch && chase) {
-      if (chase.begin(c.severity, c)) { notify("You have been reported to the police."); sendOut(c); }
+      // (Said once: a second call while they are after you already only makes it longer.)
+      const already = chase.state.on;
+      if (chase.begin(c.severity, c)) { if (!already) notify("You have been reported to the police."); sendOut(c); }
       // (Too small a thing for a car: what they know of you comes by post.)
       else send("police_lost", { offences: [c.offence] }).catch(() => {});
       return;
