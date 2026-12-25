@@ -877,7 +877,7 @@
       "bike": {"name": "Bike shop", "at": ["shop:bike"], "items": ["bicycle", "bike_tube", "bike_light", "bike_lock", "helmet"]},
       "home": {"name": "Home goods store", "at": ["shop:home"], "items": ["cushion", "lamp", "towels", "candle", "mug", "house_plant", "small_table", "storage_box"]},
       "print_ship": {"name": "Print and ship", "at": ["shop:print_ship"], "items": ["ship_parcel", "prints", "stamps", "shipping_box_small", "shipping_box_medium", "padded_envelope"]},
-      "general": {"name": "Shop", "at": ["shop:shop"], "items": ["umbrella", "backpack", "phone_charger", "notebook", "greeting_card", "candle", "water", "snack_bar", "suitcase", "insulated_delivery_bag", "grocery_tote", "toilet_paper", "paper_towels", "dish_soap", "sponges", "batteries", "light_bulbs"]},
+      "general": {"name": "Shop", "at": ["shop:shop"], "items": ["umbrella", "backpack", "phone_charger", "notebook", "greeting_card", "candle", "water", "snack_bar", "suitcase", "insulated_delivery_bag", "grocery_tote", "toilet_paper", "paper_towels", "dish_soap", "sponges", "batteries", "light_bulbs", "bucket", "hammer", "nails"]},
       "law_office": {"name": "Law office", "at": ["shop:law_office"], "items": [], "counter": "law"},
       "staffing": {"name": "Staffing agency", "at": ["shop:staffing"], "items": [], "counter": "recruiter"},
       "bank": {"name": "Bank", "at": ["shop:bank"], "items": [], "counter": "bank"}

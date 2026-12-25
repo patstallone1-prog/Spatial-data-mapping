@@ -75,6 +75,7 @@ AKerbsideCar::AKerbsideCar()
     Boom = CreateDefaultSubobject<USpringArmComponent>(TEXT("Boom"));
     Boom->SetupAttachment(Body);
     Boom->TargetArmLength = 680.f;
+    Boom->ProbeChannel = ECC_Visibility;   // (walls, not the car behind you in the traffic)
     Boom->SocketOffset = FVector(0.f, 0.f, 170.f);
     Boom->bEnableCameraRotationLag = true;
     Boom->CameraRotationLagSpeed = 5.f;

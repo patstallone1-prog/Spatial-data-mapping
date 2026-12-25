@@ -995,6 +995,8 @@ int32 AKerbsideLiveCity::TakeCar(FName Model)
             Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
             Part->SetCollisionResponseToAllChannels(ECR_Ignore);
             Part->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
+            // (And to the camera behind you: with a van at your back it stood inside the van.)
+            Part->SetCollisionResponseToChannel(ECC_Camera, ECR_Block);
             Part->SetGenerateOverlapEvents(false);
             Part->RegisterComponent();
             CarParts.Add(Part);

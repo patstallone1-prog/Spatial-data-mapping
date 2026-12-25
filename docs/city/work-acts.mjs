@@ -23,12 +23,12 @@ const DESK = ["stylist", "teller", "laundry_attendant", "attendant"];
 //: ``unit_s``: real seconds one piece takes; ``again_h``: game hours till the same place wants it again;
 //: ``share``: how many places want it unasked, 0 to 1; ``uses``: what is used up; ``pay``: off a shift.
 export const ACTS = [
-  { n: 1, id: "water", label: "Water the planters", where: "kerb", play: "aim", needs: [["watering_can", "garden_hose"]], unit_s: 0, units: 1, again_h: 24, share: 0.6, trades: [], built: false },
-  { n: 2, id: "wash_car", label: "Wash the car", where: "kerb", play: "aim", needs: [["sponges"], ["bucket"]], unit_s: 0, units: 1, again_h: 48, share: 1, trades: [], built: false },
-  { n: 3, id: "hose", label: "Hose down the pavement", where: "kerb", play: "aim", needs: [["garden_hose"]], unit_s: 0, units: 1, again_h: 12, share: 0, trades: [...FOOD, ...SHOP, "attendant"], built: false },
+  { n: 1, id: "water", label: "Water the young tree", where: "kerb", play: "aim", needs: [["watering_can"]], unit_s: 1.5, units: 4, again_h: 24, share: 0.6, trades: [], built: false },
+  { n: 2, id: "wash_car", label: "Wash the car", where: "kerb", play: "aim", needs: [["sponges"], ["bucket"]], unit_s: 2, units: 4, again_h: 48, share: 0.12, trades: [], pay: 15, built: false },
+  { n: 3, id: "hose", label: "Hose down the pavement", where: "kerb", play: "aim", needs: [["garden_hose"]], unit_s: 2, units: 4, again_h: 12, share: 0, trades: [...FOOD, ...SHOP, "attendant"], built: false },
   { n: 4, id: "fish", label: "Fish", where: null, play: "beat", needs: [["fishing_rod"]], unit_s: 0.5, units: 8, again_h: 0, share: 1, trades: [], built: false },
   { n: 5, id: "crab", label: "Drop a crab net", play: null, trades: [], why: "Letting it down and lifting it are one press each, with a wait between: a click, like putting a thing down and picking it up." },
-  { n: 6, id: "windows", label: "Clean the window", where: "kerb", play: "aim", needs: [["sponges"], ["bucket"]], unit_s: 0, units: 1, again_h: 24, share: 0, trades: ["janitor", ...SHOP, ...DESK, ...FOOD], built: false },
+  { n: 6, id: "windows", label: "Clean the window", where: "kerb", play: "aim", needs: [["sponges"], ["bucket"]], unit_s: 2, units: 4, again_h: 24, share: 0, trades: ["janitor", ...SHOP, ...DESK, ...FOOD], built: false },
   { n: 7, id: "sweep", label: "Sweep the pavement", where: "kerb", play: "hold", needs: [["broom"]], unit_s: 1.5, units: 6, again_h: 6, share: 0, trades: ["street_cleaner", "janitor", ...SHOP, ...FOOD, ...DESK, "security_guard", "parking_attendant", "housekeeper"], built: true },
   { n: 8, id: "mop", label: "Mop the floor", where: "counter", play: "hold", needs: [["mop"], ["bucket"]], unit_s: 1.5, units: 6, again_h: 6, share: 0, trades: ["janitor", ...FOOD], built: false },
   { n: 9, id: "litter", label: "Pick up the litter", where: "kerb", play: "hold", needs: [["trash_bag"]], uses: { trash_bag: 1 }, unit_s: 1.4, units: 5, again_h: 24, share: 0.5, trades: ["street_cleaner", "janitor", "security_guard", "parking_attendant"], built: true },
@@ -64,6 +64,11 @@ export function taskFor(role, roll, can = null, last = null) {
   return { act: a.id, label: a.label, where: a.where, seconds: Math.max(4, Math.round(a.unit_s * a.units)), tip: [0, 0] };
 }
 const has = (p, item) => (p?.inventory?.[item] || 0) > 0;
+//: Tools too big for a shop's shelf (a 2.4 m board), or with no model of them as they are sold (a roll of bags): the
+//: phone's Shop app sends them, and the prompt says so.
+export const BY_PHONE = new Set(["lumber", "trash_bag"]);
+//: Where to get what is missing, when the phone is the only way: ": order it on your phone", or nothing.
+export function howToGet(p, act) { const lack = (act.needs || []).filter((any) => !any.some((i) => has(p, i))); return lack.length && lack.every((any) => any.every((i) => BY_PHONE.has(i))) ? ": order it on your phone" : ""; }
 //: What ``p`` still needs for ``act``: "a hammer and lumber", or null. (Each need is one of its list.)
 export function missing(R, p, act) {
   const lack = (act.needs || []).filter((any) => !any.some((i) => has(p, i))).map((any) => { const n = (R.items[any[0]]?.name || any[0].replace(/_/g, " ")).toLowerCase(); return / of /.test(n) || !/s$|lumber/.test(n) ? `a ${n}` : n; });
@@ -100,7 +105,7 @@ export function installWork(CityWorld, CityError) {
   //: The shift's task just now, if it is this act (at this place).
   W.workTask = function (p, act, place = null) { const t = p?.clocked?.task; return t?.act === act && (place === null || String(p.job?.place?.id) === String(place)) ? t : null; };
 
-  W.cmd_work = function (pid, { act, do: what, target = null, place = null, item = null, n = 0, x = null, z = null } = {}) {
+  W.cmd_work = function (pid, { act, do: what, target = null, place = null, item = null, n = 0, x = null, z = null, who = null } = {}) {
     const p = this.player(pid), a = ACT[act], worked = (this.worked ||= new Map());
     if (what === "drop") { const had = p.work || null; p.work = null; return { dropped: Boolean(had) }; }
     if (!a?.built || !a.play) fail("there is nothing like that to do");
@@ -119,6 +124,7 @@ export function installWork(CityWorld, CityError) {
     if (what === "begin") {
       if (!id) fail("where?");
       if (Number.isFinite(x) && p.x !== undefined && Math.hypot(p.x - x, p.z - z) > NEAR_M) fail("go a little nearer");
+      if (act === "wash_car" && !(who?.id && who?.name)) fail("nobody would pay for that one");
       if (act === "stock" && !task?.item) fail("that is not your work just now");
       // (Your own work's tools are lent you: for the task, and for the heap it left.)
       const lent = task || (p.clocked && id === `heap:${p.job?.place?.id}`), lack = lent ? null : missing(this.R, p, a); if (lack) fail(`you need ${lack}`);
@@ -128,7 +134,7 @@ export function installWork(CityWorld, CityError) {
         const q = this.panes?.get(id); if (!q || q.state !== "broken") fail("that window is not broken");
         units = a.units * boardsFor(q.pane.h);
       } else if (!String(id).startsWith("heap:") && !this.workDue(p, act, id)) fail("that is done already");
-      p.work = { act, id, place: place?.id ?? null, x: x ?? p.x, z: z ?? p.z, units, done: 0, at: this.now, task: task?.id || null };
+      p.work = { act, id, place: place?.id ?? null, x: x ?? p.x, z: z ?? p.z, units, done: 0, at: this.now, task: task?.id || null, ...(who?.id && who?.name ? { who: { id: String(who.id).slice(0, 80), name: String(who.name).slice(0, 60) } } : {}) };
       if (!lent) for (const [i, k] of Object.entries(a.uses || {})) { p.inventory[i] -= k; if (p.inventory[i] <= 0) delete p.inventory[i]; if (p.hands === i && !p.inventory[i]) p.hands = null; }
       return { units, lent: Boolean(lent) };
     }
@@ -157,14 +163,15 @@ export function installWork(CityWorld, CityError) {
       // (Whoever broke it is not paid to mend it.)
       if (q.by !== p.id && !w.task) out.paid = this.paidFor(p, a.pay, "boarding up a window", q.pane.place);
     }
+    if (a.id === "wash_car") { out.from = w.who.name; out.paid = this.paidFor(p, a.pay, `${w.who.name}, for washing their car`, null, `resident:${w.who.id}`); }
     const t = p.clocked?.task;
     if (w.task && t?.id === w.task) out.task = this.taskDone(p);
     this.log("worked", { player: p.id, act: a.id, at: w.id, shift: Boolean(w.task) });
     return out;
   };
   //: Paid by whoever's it is, out of what their business takes in.
-  W.paidFor = function (p, units, memo, place = null) {
-    const pay = this.R.money(units), b = place !== null ? this.bizAt?.(place) : null, from = this.ledger.open(b ? b.account : `business:place:${place ?? "city"}`, "business");
+  W.paidFor = function (p, units, memo, place = null, person = null) {
+    const pay = this.R.money(units), b = place !== null ? this.bizAt?.(place) : null, from = person ? this.ledger.open(person, "resident") : this.ledger.open(b ? b.account : `business:place:${place ?? "city"}`, "business");
     if (!b) this.ledger.mint(from, pay, "npc_income", { at: this.now, memo });
     else if (this.ledger.balance(from) < pay) return 0;
     this.ledger.transfer(from, p.account, pay, { kind: "gig", memo, at: this.now });

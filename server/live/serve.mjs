@@ -23,6 +23,7 @@
 // store's; default server/live/cache/voices: voices.mjs), KERBSIDE_LIVE_ECONOMY=off (no economy), KERBSIDE_LIVE_AREA=marina
 // (the Marina's box only, not City mode's four neighbourhoods). Run it with
 // ``node --max-old-space-size=1024`` beside Unreal (the plugin does): the heap settles near 450 MB.
+import { filmInUnreal } from "./work-films.mjs";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 
@@ -76,6 +77,7 @@ export function playInUnreal(p) {
 export function workInUnreal(w) {
   const cm = (v) => r1(v * 100), at = (q) => (Number.isFinite(q.x) ? { x: cm(q.x), y: cm(q.z), z: Number.isFinite(q.y) ? cm(q.y) : null } : {});
   return { ...w, load: w.load ? { ...w.load, face: Number.isFinite(w.load.face) ? r1(yawToUe(w.load.face)) : null } : null, on: w.on ? { ...w.on, face: Number.isFinite(w.on.face) ? r1(yawToUe(w.on.face)) : null } : null, shift: w.shift ? { ...w.shift, ...at(w.shift), face: Number.isFinite(w.shift.face) ? r1(yawToUe(w.shift.face)) : null } : null,
+    films: (w.films || []).map(filmInUnreal),
     things: w.things.map((q) => ({ ...q, ...at(q), up: cm(q.up || 0), yaw: r1((-q.yaw * 180) / Math.PI) })) };
 }
 //: Broken panes, loose things and throws in cm: a pane's ``yaw`` is the way out of it.

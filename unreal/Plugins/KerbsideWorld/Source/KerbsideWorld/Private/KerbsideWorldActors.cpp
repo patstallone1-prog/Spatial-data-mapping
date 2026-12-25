@@ -408,6 +408,12 @@ void AKerbsideWalker::StartAtHome()
     if (FVector2D::Distance(Home, FVector2D(GetActorLocation())) > 300.f) StandAt(Home, City->HomeYaw, true);
 }
 
+bool AKerbsideWalker::StreetOver(const UWorld* World, const FVector& Feet, float& OutZ)
+{
+    // (From just over the head: a bridge or a roof garden higher than that is not what one is stuck in.)
+    return AKerbsideLiveCity::FindGround(World, Feet + FVector(0.0, 0.0, 180.0), 180.f, OutZ) && IsSunk(Feet.Z, OutZ);
+}
+
 void AKerbsideWalker::KeepOnGround(float Dt)
 {
     UCharacterMovementComponent* Move = GetCharacterMovement();
@@ -451,7 +457,19 @@ void AKerbsideWalker::KeepOnGround(float Dt)
     // The last ground stood on, a moment ago: where one who gets under or off the city is put back.
     if (Move->IsMovingOnGround() && Move->CurrentFloor.bBlockingHit && AKerbsideLiveCity::IsGround(Move->CurrentFloor.HitResult.GetActor()))
     {
-        if ((SinceSafe += Dt) > .5f) { SinceSafe = 0.f; SafeAt = FVector2D(Here); SafeZ = Here.Z; bSafe = true; }
+        if ((SinceSafe += Dt) > .5f)
+        {
+            SinceSafe = 0.f;
+            // (Through the street in a long frame and onto what lies under it: up again, and that is no safe place.)
+            float Z = 0.f; const float Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+            if (!bIndoorsBelow && StreetOver(GetWorld(), Here - FVector(0.0, 0.0, Half), Z))
+            {
+                UE_LOG(LogTemp, Display, TEXT("Kerbside walker: %.0f cm under the ground at %s, put on it"), Z - Here.Z + Half, *Here.ToCompactString());
+                SetActorLocation(FVector(FVector2D(Here), Z + Half + 4.f), false, nullptr, ETeleportType::TeleportPhysics);
+                return;
+            }
+            SafeAt = FVector2D(Here); SafeZ = Here.Z; bSafe = true;
+        }
     }
     else if (bSafe && !bIndoorsBelow && Move->IsFalling() && Here.Z < SafeZ - 2500.f)
     {
@@ -513,12 +531,13 @@ void AKerbsideWalker::TakeTour(float DeltaSeconds)
         return;
     }
     // (A jump of half a kilometre: the stop's time runs once the tiles there have come in. Stood where you were, it is for what happens there, and does not wait.)
+    bool bHeldUp = false;
     if (TourFrames == 0 && TourWaited < 125.f)
     {
         UWorldPartitionSubsystem* Tiles = GetWorld()->GetSubsystem<UWorldPartitionSubsystem>();
         if (bWaiting || (!Stop.bStay && TourWaited < 15.f && Tiles && !Tiles->IsAllStreamingCompleted()))
         {
-            TourWaited += DeltaSeconds;
+            TourWaited += DeltaSeconds; bHeldUp = true;
             TourUntil = ShotsClock + Stop.Seconds;
         }
     }
@@ -529,7 +548,7 @@ void AKerbsideWalker::TakeTour(float DeltaSeconds)
         Controller->SetControlRotation(View);
     }
     SinceLook = 0.f; ControlsHintSeconds = 0.f;
-    TourWalk = Stop.Walk;
+    TourWalk = bHeldUp ? 0.f : Stop.Walk;   // (nor walked on while its tiles come in)
     if (Stop.Enter >= 0.f && !Stop.bEntered && ShotsClock > TourUntil - Stop.Seconds + Stop.Enter) { Stop.bEntered = true; UseVehicle(); }
     // What the frames cost here, but for the first two seconds (the jump itself).
     if (ShotsClock > TourUntil - Stop.Seconds + 2.f)

@@ -216,13 +216,13 @@ void UKerbsideWork::Lay(FFilm& F, float Dt)
     if (Want.Num() != F.Cols * F.Rows) return;
     if (!F.bStood)
     {
-        const bool bPane = F.On == TEXT("glass"), bGround = F.On == TEXT("ground");
+        const bool bPane = F.On == TEXT("glass"), bGround = F.On == TEXT("ground"), bCar = F.On == TEXT("car");
         const FVector Size(F.U.Size(), F.V.Size(), 0.0);
-        if (bGround && F.Corner.Z == 0.0)
+        if ((bGround || bCar) && F.Corner.Z == 0.0)
         {
             float Z = 0.f; const FVector Mid = F.Corner + (F.U + F.V) * .5;
             if (!AKerbsideLiveCity::FindGround(GetWorld(), FVector(Mid.X, Mid.Y, 20000.0), 40000.f, Z)) return;
-            F.Corner.Z = Z;
+            F.Corner.Z = Z + (bCar ? 42.0 : 0.0);   // (over the sill of a car's door)
         }
         UMaterialInterface* Of = ::Load<UMaterialInterface>(FString(WorkFolder) / (bPane ? TEXT("M_KerbsideWorkGlass") : TEXT("M_KerbsideWorkFilm")));
         AActor* A = Holder();
@@ -257,7 +257,7 @@ void UKerbsideWork::Lay(FFilm& F, float Dt)
         {
             UDecalComponent* D = NewObject<UDecalComponent>(A);
             D->SetUsingAbsoluteLocation(true); D->SetUsingAbsoluteRotation(true); D->SetUsingAbsoluteScale(true);
-            D->DecalSize = FVector(bGround ? 25.0 : 70.0, Size.X * .5, Size.Y * .5);
+            D->DecalSize = FVector(bGround ? 25.0 : bCar ? 32.0 : 70.0, Size.X * .5, Size.Y * .5);
             D->SetWorldLocationAndRotation(Mid, FRotationMatrix::MakeFromXY(-Out, F.U).ToQuat());
             D->SetDecalMaterial(Skin); D->FadeScreenSize = 0.f; D->SortOrder = bPaint ? 3 : bWet ? 2 : 1;
             D->RegisterComponent();
@@ -401,12 +401,11 @@ void UKerbsideWork::Water(AKerbsideWalker* Who, const FVector& From, float Dt)
 {
     // The hose from its coil to the hand, the line from the rod's tip to the water: the engine's own rope, while it is wanted.
     const FThing* Coil = Rope.IsEmpty() ? nullptr : Things.Find(Rope);
-    const bool bHose = Coil && Coil->Part.IsValid(), bWant = On.bOn && (bHose || bLine) && HandPart.IsValid();
+    const bool bHose = Coil && Coil->Part.IsValid(), bWant = On.bOn && (bHose || (bLine && HandPart.IsValid()));
     if (!bWant && Cable.IsValid()) { Cable->DestroyComponent(); Cable.Reset(); }
     if (bWant)
     {
-        const UStaticMeshComponent* Rod = HandPart.Get();
-        const FVector A = bHose ? Coil->Part->Bounds.Origin : Rod->GetComponentTransform().TransformPosition(FVector(0.0, 0.0, Rod->GetStaticMesh()->GetBoundingBox().Max.Z)), B = bHose ? From : LineTo;
+        const FVector A = bHose ? Coil->Part->Bounds.Origin : HandPart->GetComponentTransform().TransformPosition(FVector(0.0, 0.0, HandPart->GetStaticMesh()->GetBoundingBox().Max.Z)), B = bHose ? From : LineTo;
         if (!Cable.IsValid())
         {
             UCableComponent* C = NewObject<UCableComponent>(Holder());
@@ -527,7 +526,7 @@ void UKerbsideWork::GoToWork(float Off, float Up)
     {
         // (No trace stops at a car: its own box is asked.)
         FHitResult Hit; const FVector To = Mid + FRotator(0.f, GoalFace + D, 0.f).Vector() * (Off + 25.f) + FVector(0.0, 0.0, Up);
-        float Clear = GetWorld()->LineTraceSingleByChannel(Hit, Mid, To, ECC_Visibility, Params) ? Hit.Distance : Off + 25.f;
+        float Clear = GetWorld()->LineTraceSingleByChannel(Hit, Mid, To, ECC_Camera, Params) ? Hit.Distance : Off + 25.f;
         const AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld()); AKerbsideLiveCity::FTaken Car;
         for (float Way = 60.f; Play && Play->City && Way < Clear; Way += 40.f) if (Play->City->NearestVehicle(Mid + (To - Mid).GetSafeNormal() * Way, 45.f, Car)) { Clear = Way - 40.f; break; }
         if (Clear > Far + 5.f) { Far = Clear; Best = D; }

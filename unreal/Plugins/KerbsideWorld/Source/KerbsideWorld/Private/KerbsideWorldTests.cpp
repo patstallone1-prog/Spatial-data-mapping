@@ -220,6 +220,22 @@ bool FKerbsideCollisionAcceptance::RunTest(const FString& Parameters)
     TestTrue(TEXT("Walker actually moves toward wall"), Walker->GetActorLocation().X > 200.f);
     AddInfo(FString::Printf(TEXT("Wall contact position %s"), *Walker->GetActorLocation().ToString()));
     TestTrue(TEXT("Capsule cannot pass through wall"), Walker->GetActorLocation().X < 260.f);
+    // Under the street and on what lies beneath it: found, and nothing but the street is.
+    const FName Walked(TEXT("kerbside.traversal:walk_on"));
+    auto Ground = [&](FVector At, FVector Extent) { UBoxComponent* B = Box(At, Extent); B->GetOwner()->Tags.Add(Walked); return B; };
+    const FVector Feet(5000.0, 0.0, 0.0); float Z = 0.f;
+    Ground(Feet - FVector(0.0, 0.0, 10.0), FVector(200, 200, 10));
+    TestFalse(TEXT("On the street, nothing over you"), AKerbsideWalker::StreetOver(World, Feet, Z));
+    UBoxComponent* Over = Box(Feet + FVector(0.0, 0.0, 145.0), FVector(200, 200, 5));
+    TestFalse(TEXT("A car's roof is not climbed onto"), AKerbsideWalker::StreetOver(World, Feet, Z));
+    Over->SetWorldLocation(Feet + FVector(0.0, 0.0, 75.0));
+    TestFalse(TEXT("Nor a table"), AKerbsideWalker::StreetOver(World, Feet, Z));
+    Over->GetOwner()->Tags.Add(TEXT("kerbside.rooms")); Over->SetWorldLocation(Feet + FVector(0.0, 0.0, 165.0));
+    TestFalse(TEXT("Nor the floor of a room"), AKerbsideWalker::StreetOver(World, Feet, Z));
+    UBoxComponent* High = Ground(Feet + FVector(0.0, 0.0, 295.0), FVector(200, 200, 5));
+    TestFalse(TEXT("Nor a road that passes over, or an upper storey"), AKerbsideWalker::StreetOver(World, Feet, Z));
+    High->SetWorldLocation(Feet + FVector(0.0, 0.0, 135.0));
+    TestTrue(TEXT("The street at your chest is"), AKerbsideWalker::StreetOver(World, Feet, Z) && FMath::IsNearlyEqual(Z, 140.f, 1.f));
     World->EndPlay(EEndPlayReason::Quit);
     GEngine->DestroyWorldContext(World);
     World->DestroyWorld(false);
@@ -414,6 +430,9 @@ bool FKerbsideWorldEdgeWalls::RunTest(const FString& Parameters)
     TestTrue(TEXT("Held while tiles come in"), AKerbsideWalker::KeepWaiting(45.f, 0.f));
     TestFalse(TEXT("Not for ever"), AKerbsideWalker::KeepWaiting(130.f, 0.f));
     TestFalse(TEXT("Nor where nothing more is coming"), AKerbsideWalker::KeepWaiting(9.f, 8.5f));
+    TestTrue(TEXT("The street at your chest is a street you are under"), AKerbsideWalker::IsSunk(457.f, 597.f));
+    TestFalse(TEXT("A kerb is not"), AKerbsideWalker::IsSunk(457.f, 480.f));
+    TestFalse(TEXT("Nor a road that goes over you"), AKerbsideWalker::IsSunk(457.f, 900.f));
     // A car sees it in time to stop: at 50 km/h within the look ahead at a firm brake, and a crawl is near it.
     TestTrue(TEXT("Room to stop at 50 km/h"), AKerbsideWorldEdge::StoppingCm(1390.f) > 1390.f * 1390.f / 1200.f + 400.f);
     TestTrue(TEXT("Near at a crawl"), AKerbsideWorldEdge::StoppingCm(60.f) < 500.f);

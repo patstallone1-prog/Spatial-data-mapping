@@ -10,6 +10,7 @@ const STROKE_S = 0.25, JOIN_S = 1;
 //: ``start``: "dirt" (uneven, all of it to come off) or "bare" (nothing yet, all of it to be covered).
 export function makeFilm({ id, kind, on, corner, u, v, start, cell = 0.12, strength = 1, colour = null }) {
   const W = Math.hypot(...u), H = Math.hypot(...v), n = (m) => Math.min(32, Math.max(4, Math.round(m / cell))), cols = n(W), rows = n(H);
+  if (!(W > 0 && H > 0)) throw new Error(`a film with no size: ${id}`);
   const cells = Array.from({ length: cols * rows }, (_, k) => (start === "dirt" ? 0.55 + 0.45 * chance(id, k) : 0));
   return { id, kind, on, corner, u, v, W, H, cols, rows, cells, first: [...cells], start, strength, colour, last: null };
 }
@@ -38,6 +39,8 @@ export function doneOf(f) {
 }
 //: How many of ``units`` pieces that makes: the last once nearly all of it is (nobody hunts for a corner).
 export const piecesOf = (f, units, enough = 0.92) => Math.min(units, Math.floor(doneOf(f) / enough * units + 1e-9));
+//: The next place to point (0 to 1 each way): where most is left. (For the tests, and for a hint.)
+export function worst(f) { let k = 0, most = -1; f.cells.forEach((c, i) => { const left = f.start === "dirt" ? c : 1 - c; if (left > most) { most = left; k = i; } }); return [((k % f.cols) + 0.5) / f.cols, (Math.floor(k / f.cols) + 0.5) / f.rows]; }
 //: As it is told: a letter a cell, 0 to f.
 export const toldFilm = ({ id, kind, on, corner, u, v, cols, rows, cells, strength, colour }) => ({ id, kind, on, ...corner, u, v, cols, rows, cells: cells.map((c) => Math.round(c * 15).toString(16)).join(""), strength, colour });
 //: The same in Unreal's cm: x east, y south, z up.

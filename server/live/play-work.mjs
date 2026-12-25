@@ -13,7 +13,7 @@
 // {act: "work_beat", off (ms from the beat)}, {act: "work_off"}.
 import { readFileSync } from "node:fs";
 
-import { ACT, boardsFor, chance, missing } from "../../docs/city/work-acts.mjs";
+import { ACT, boardsFor, chance, howToGet, missing } from "../../docs/city/work-acts.mjs";
 import { hash32 } from "../../docs/city/people.mjs";
 import { fixtureFrame } from "../../docs/city/store-room.mjs";
 import { into, outOf } from "./shop-room.mjs";
@@ -32,6 +32,11 @@ const DONE = { sweep: "Swept into a heap.", stock: "The shelf is full.", unload:
 //: How far along the front from the door the van may stand (m), the nearest first.
 const VAN_ALONG = [0, 3.5, -3.5, 7, -7, 10.5, -10.5, 14, -14, 18, -18, 22, -22];
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), facing = (from, to) => Math.atan2(-(to.x - from.x), -(to.z - from.z));
+
+import { TOOLS, YoungTrees, carSite, pavementSite, treeSite, washable, windowSite } from "./work-aim.mjs";
+import { piecesOf, stroke, toldFilm } from "./work-films.mjs";
+//: How long what was wetted stays wet (ms), and how far you may shift about while pointing (m).
+const WET_MS = 60_000, AIM_M = 2.6;
 
 export class LiveWork {
   constructor(crime) { Object.assign(this, { crime, play: crime.play, R: crime.R, on: null, load: null, sites: new Map(), left: [], van: null, busy: false, held: false, cans: null, fronts: new Map(), doors: new Map() }); }
@@ -96,6 +101,13 @@ export class LiveWork {
     for (const s of this.sites.values()) if (s.heap && far(s.spot, P.at) < TOLD_M) out.push(s);
     const stock = this.task("stock"), S = P.shopping?.now; if (stock?.task.item && S && String(S.id) === String(stock.place?.id)) { const s = this.site(`stock:${stock.task.id}`, () => this.shelf(stock, S)); if (s) out.push(s); }
     const bags = this.task("rubbish"); if (bags?.place && !this.load) { const f = this.front(bags.place); const s = f && this.site(`rubbish:${bags.task.id}`, () => { const spot = this.inside(bags.place, 1) || this.at(f, f.wall + 0.5, -1.4); return { act: "rubbish", target: String(bags.place.id), place: bags.place, spot, things: [{ id: `rubbish:${bags.task.id}`, model: BAG, s: 1, ...spot, y: spot.y ?? null, yaw: 0.4, n: 0 }] }; }); if (s) out.push(s); }
+    // What is done by pointing (work-aim.mjs): the shift's window and pavement, a young tree, a dirty car.
+    const G = this.crime.glass.panes, clear = (x, z) => this.road(x, z) !== true && !this.indoors(x, z), add = (act, target, place, make) => { const s = this.site(`${act}:${target}`, () => { const q = make(`${act}:${target}`); return q ? { act, target, place, ...q } : { act, target, spot: null, things: [] }; }); if (s?.spot) out.push(s); };
+    for (const act of ["windows", "hose"]) { const t = this.task(act), f = t?.place && this.front(t.place); if (f) add(act, String(t.place.id), t.place, (id) => (act === "hose" ? pavementSite(id, f) : windowSite(id, G, f))); }
+    if (!P.shopping?.now && !P.car.active) {
+      if (ACT.water.built) for (const t of (this.young ||= new YoungTrees(P.live.F)).near(P.at)) if (w.workDue(p, "water", t.id)) add("water", t.id, null, (id) => treeSite(id, t, clear));
+      if (ACT.wash_car.built) for (const v of P.live.vehicles || []) if (far(v, P.at) < 30 && washable(v, P.live.roster.people, (id) => P.taken?.has(id) || P.had?.has(id) || P.talks.sold.has(id) || P.police?.hidden?.(id)) && w.workDue(p, "wash_car", `car:${v.id}`)) { add("wash_car", `car:${v.id}`, null, (id) => { const s = carSite(id, v, clear); return s && { ...s, who: washable(v, P.live.roster.people) }; }); }
+    }
     const van = this.task("unload"); if (van?.place) { const s = this.delivery(van); if (s) out.push(s); }
     return out;
   }
@@ -153,7 +165,7 @@ export class LiveWork {
   //: What `R` would do here: {id, word, needs?}, or null.
   prompt() {
     const P = this.play, p = this.p(), at = P.at; if (!p || this.busy) return null;
-    if (this.on) return this.held && this.on.row.play === "hold" ? null : this.on.row.play === "beat" ? null : { id: "work:on", word: this.on.row.label };
+    if (this.on) return this.held || this.on.row.play === "beat" ? null : { id: "work:on", word: this.on.row.label };
     if (this.load) { const d = this.drop(); return d ? { id: "work:drop", word: d.word } : null; }
     if (P.car.active) return null;
     return this.within(at) || this.counter();
@@ -168,7 +180,7 @@ export class LiveWork {
   taken() { return this.busyHands() || (!this.play.car.active && Boolean(this.p()) && this.within()?.id === "work:do"); }
   offer(site) {
     const row = ACT[site.act], lent = this.task(site.act) || (site.heap && String(this.p().job?.place?.id) === site.heap && this.shift()), lack = lent ? null : missing(this.R, this.p(), row);
-    return { id: lack ? "work:needs" : "work:do", word: row.label, ...(lack ? { needs: `needs ${lack}` } : {}), site };
+    return { id: lack ? "work:needs" : "work:do", word: row.label, ...(lack ? { needs: `needs ${lack}${howToGet(this.p(), row)}` } : {}), site };
   }
   //: At a counter with nothing to pay for: a shift there, or the end of yours.
   counter() {
@@ -194,6 +206,7 @@ export class LiveWork {
     switch (body.act) {
       case "work_hold": this.held = Boolean(body.on); if (!this.held && this.on) this.on.letGo = this.play.now(); return { ok: true };
       case "work_beat": return this.beat(Number(body.off));
+      case "work_aim": return this.aim(Number(body.u), Number(body.v));
       case "work_off": return this.stop();
       default: return null;
     }
@@ -215,7 +228,7 @@ export class LiveWork {
   async begin(site) {
     const P = this.play, row = ACT[site.act], lift = row.play === "carry";
     if (!lift || !site.begun) {
-      const r = await this.tell(row.id, { do: "begin", target: site.target, place: site.place ? { id: String(site.place.id) } : null, x: P.at.x, z: P.at.z });
+      const r = await this.tell(row.id, { do: "begin", target: site.target, place: site.place ? { id: String(site.place.id) } : null, x: P.at.x, z: P.at.z, who: site.who || null });
       if (!r.ok) { P.notify(r.error); return r; }
       site.begun = true; site.units = r.units; await P.fresh?.();
     }
@@ -244,6 +257,8 @@ export class LiveWork {
   }
   async finished(o, r) {
     const P = this.play, s = o.site; this.on = null; this.sites.delete(s.id);
+    for (const f of s.films || []) if (f.kind === "wet") (this.wet ||= []).push({ film: f, until: P.now() + WET_MS });
+    if (o.row.id === "wash_car" && r.paid) P.notify(`${r.from} pays you ${this.R.fmt(r.paid)} for washing their car.`);
     if (o.row.id === "sweep") { const id = `heap:${s.target}`; this.sites.set(id, { id, act: "litter", target: id, spot: this.back(o.heap, 0.6, s.to), to: o.heap, things: s.things, heap: s.target, place: s.place, seen: P.now() }); }
     if (o.row.id === "litter") this.load = { act: "litter", model: BAG, s: 1, big: false, place: s.place || null };
     if (o.row.id === "board") { const q = this.crime.glass.of(s.target); if (q) this.crime.glass.had.set(s.target, { ...q, state: "boarded", hole: null, ragged: 0 }); if (r.paid) P.notify(`Boarded up. The owner pays you ${this.R.fmt(r.paid)}.`); }
@@ -259,6 +274,13 @@ export class LiveWork {
     if (d.to) { const n = this.left.filter((q) => far(q, d.to) < 0.4).length; this.left.push({ id: `left:${P.now()}`, model: L.model, s: L.s, ...d.to, up: L.big ? n * 0.32 : 0, x: d.to.x + (L.big ? 0 : n * 0.5), yaw: P.at.yaw, n: 0, until: P.now() + LEFT_MS }); }
     this.load = null; this.set = P.now(); return { ok: true, down: true };
   }
+  //: Pointed there, ``u`` and ``v`` of the film (0 to 1), with the key down.
+  aim(u, v) {
+    const o = this.on, T = o && TOOLS[o.row.id]; if (!T || !this.held) return { ok: false, error: "nothing to point at" };
+    const now = this.play.now(); for (const f of o.site.films) stroke(f, u, v, now, T); this.pointed(); return { ok: true };
+  }
+  //: As many pieces done as the film shows, when the world will have them (it keeps the pace).
+  pointed() { const o = this.on; if (o?.site.films && !o.sending && piecesOf(o.site.films[0], o.units) > o.done) this.piece(); }
   async beat(off) {
     const o = this.on; if (!o || o.row.play !== "beat") return { ok: false, error: "nothing to tap for" };
     const now = this.play.now(); if (now - (o.tapped || -Infinity) < 300) return { ok: false, error: "too fast" }; o.tapped = now;
@@ -271,7 +293,7 @@ export class LiveWork {
   //: Where each act can be done at a place: {act: {x, z}}.
   spots(place) {
     const f = this.front(place), S = this.play.shopping?.now, out = {}; if (!f) return out;
-    out.sweep = this.pave(f, 1.2); if (f.kerb !== null) { out.rubbish = { x: f.x, z: f.z }; out.unload = this.at(f, f.kerb - 0.7, -3.6); }
+    out.sweep = this.pave(f, 1.2); if (windowSite("w", this.crime.glass.panes, f)) out.windows = out.sweep; if (pavementSite("h", f)) out.hose = out.sweep; if (f.kerb !== null) { out.rubbish = { x: f.x, z: f.z }; out.unload = this.at(f, f.kerb - 0.7, -3.6); }
     if (S && String(S.id) === String(place.id) && S.goods.length > 10) out.stock = { x: this.play.at.x, z: this.play.at.z };
     out.counter = { x: this.play.at.x, z: this.play.at.z }; return out;
   }
@@ -296,22 +318,23 @@ export class LiveWork {
     if (this.van?.leaves && (far(this.van, P.at) > 60 || P.shopping?.now)) this.van = null;
     if (this.busyHands() && P.bar?.talkingTo && now - (this.hushed ?? now) > 6000) P.bar.end();
     const o = this.on; if (!o) return;
-    if (far(o.at, P.at) > 1.6 || (o.row.play === "hold" && !this.held && now - (o.letGo ?? now) > WAIT_MS)) { this.stop(); return; }
+    if (far(o.at, P.at) > (o.row.play === "aim" ? AIM_M : 1.6) || (o.row.play !== "beat" && !this.held && now - (o.letGo ?? now) > WAIT_MS)) { this.stop(); return; }
     if (o.row.play === "hold" && this.held && !o.sending) { o.k = Math.min(1, o.k + dt / o.row.unit_s); if (o.k >= 1) this.piece(); }
+    if (o.row.play === "aim") this.pointed();
     if (o.row.play === "beat" && now - (o.tapped ?? (o.tapped = now - 300)) > 12_000) this.stop();
   }
 
   snapshot() {
     const P = this.play, now = P.now(), at = P.focus(), o = this.on, c = this.shift(), p = this.p(), things = [];
     for (const s of this.found || []) if (s !== this.load?.site || s.things.length) things.push(...s.things); things.push(...this.left.filter((q) => far(q, at) < TOLD_M));
-    const holding = o && (o.row.play !== "hold" || this.held);
-    const clip = { sweep: "Sweep", board: "Hammer" }[o?.row.id] || null, each = { litter: "PickUpFloor", stock: o && this.high(o) ? "ReachUp" : "PutOnShelf" }[o?.row.id] || null;
+    const holding = o && (o.row.play === "beat" || this.held), T = TOOLS[o?.row.id] || {}, films = [...new Set([...(this.found || []), ...(o ? [o.site] : [])])].flatMap((s) => (s.films || []).filter((f) => f.kind !== "wet" || s === o?.site)); this.wet = (this.wet || []).filter((q) => now < q.until); films.push(...this.wet.map((q) => ({ ...q.film, strength: Math.min(1, (q.until - now) / 20_000) })));
+    const clip = { sweep: "Sweep", board: "Hammer" }[o?.row.id] || T.clip || null, each = { litter: "PickUpFloor", stock: o && this.high(o) ? "ReachUp" : "PutOnShelf" }[o?.row.id] || null;
     return {
       on: o ? { act: o.row.id, play: o.row.play, word: o.row.label, k: Math.round((o.done + (o.row.play === "hold" ? o.k : 0)) / o.units * 1000) / 1000, done: o.done, of: o.units, held: Boolean(holding), clip: holding ? clip : null, each: holding ? each : null,
-        hand: { sweep: "push_broom", board: "ph_cross_pein_hammer", litter: BAG, stock: o.site.hand }[o.row.id] || null, face: o.face, beat: o.row.play === "beat" ? { every_ms: BEAT[o.row.id], ok_ms: BEAT.ok } : null } : null,
+        hand: { sweep: "push_broom", board: "ph_cross_pein_hammer", litter: BAG, stock: o.site.hand }[o.row.id] || T.hand || null, aim: o.site.films?.[0].id || null, jet: T.jet || null, rope: o.site.rope || null, face: o.face, beat: o.row.play === "beat" ? { every_ms: BEAT[o.row.id], ok_ms: BEAT.ok } : null } : null,
       load: this.load ? { model: this.load.model, big: this.load.big, s: this.load.s, face: this.load.face ?? null } : null, did: now - (this.lifted ?? -1e9) < 900 ? "lift" : now - (this.set ?? -1e9) < 900 ? "set" : null,
       shift: c ? { title: p.job.title, task: c.task?.label || null, ...this.goal(c.task) } : null,
-      things: things.slice(0, 60).map(({ until, ...t }) => t), boards: o?.row.id === "board" ? { id: o.site.target, n: o.boards || 0 } : null };
+      films: films.slice(0, 12).map(toldFilm), things: things.slice(0, 60).map(({ until, ...t }) => t), boards: o?.row.id === "board" ? { id: o.site.target, n: o.boards || 0 } : null };
   }
   //: What to go to next on a shift, and where: what you carry to its place, the heap you swept, then the task.
   goal(task) {

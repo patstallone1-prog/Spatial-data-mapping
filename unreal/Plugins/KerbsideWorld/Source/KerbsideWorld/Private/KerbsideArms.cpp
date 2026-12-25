@@ -154,7 +154,7 @@ void UKerbsideArms::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const
     };
     // Red while they have you in sight, dark while they look.
     if (LeftS >= 0) Boxed(FString::Printf(TEXT("%s   %d cars   %s"), bSeen ? TEXT("The police see you") : TEXT("The police are looking for you"), Cars, *Clock(LeftS)), H * .07f, bSeen ? FLinearColor(.5f, .02f, .02f, .8f) : FLinearColor(0.f, 0.f, 0.f, .55f));
-    if (!PromptWord.IsEmpty()) Boxed(PromptNeeds.IsEmpty() ? FString::Printf(TEXT("R: %s"), *PromptWord) : FString::Printf(TEXT("%s: %s"), *PromptWord, *PromptNeeds), H * .72f, FLinearColor(0.f, 0.f, 0.f, .5f));
+    if (!PromptWord.IsEmpty()) Boxed(PromptNeeds.IsEmpty() ? FString::Printf(TEXT("R: %s"), *PromptWord) : FString::Printf(TEXT("%s, %s"), *PromptWord, *PromptNeeds), H * .72f, FLinearColor(0.f, 0.f, 0.f, .5f));
     if (!HasPistol()) return;
     if (bAiming)
     {

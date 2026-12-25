@@ -10,6 +10,7 @@ import { frameOf, loadDistrict } from "../server/live/district.mjs";
 import { DEFAULT_GROUND, readGround } from "../server/live/ground.mjs";
 import { LivePlay } from "../server/live/play.mjs";
 import { workInUnreal } from "../server/live/serve.mjs";
+import { ACT } from "../docs/city/work-acts.mjs";
 import { roomBehind } from "../server/live/shop-room.mjs";
 import { LiveCity } from "../server/live/sim.mjs";
 
@@ -59,7 +60,7 @@ test("swept into a heap, the heap into a bag, and the bag to the kerb or a can",
 });
 test("litter by a mapped can: a bag of your own, and into the can with it", async () => {
   const c = city(); await c.step(2); const due = c.w.workDue; c.w.workDue = function (p, act, id) { return this.worked?.has(`${act}:${id}`) ? due.call(this, p, act, id) : true; }; let can = null, site = null; for (const q of c.work.cansNear(1e5)) { if (site || !c.w.workDue(c.p, "litter", q.id)) continue; c.to(q); site = c.work.look().find((s) => s.act === "litter" && s.target === q.id) || null; can = q; } assert.ok(site, "a can with litter by it"); await c.step(5); c.to(site.spot); await c.step(1);
-  assert.equal(c.prompt().needs, "needs a trash bag"); assert.equal((await c.r()).ok, false); assert.equal(c.said(), "", "said once, on the prompt"); c.p.inventory.trash_bag = 1; assert.equal(c.prompt().needs, undefined); await c.r(); await hold(c); assert.ok(c.work.load); c.to(can); await c.step(1); assert.equal(c.prompt().word, "Put the bag in the litter can"); await c.r(); assert.equal(c.work.load, null); await c.step(6); assert.ok(!c.work.found.some((s) => s.target === can.id), "clean now");
+  assert.equal(c.prompt().needs, "needs a trash bag: order it on your phone"); assert.equal((await c.r()).ok, false); assert.equal(c.said(), "", "said once, on the prompt"); c.p.inventory.trash_bag = 1; assert.equal(c.prompt().needs, undefined); await c.r(); await hold(c); assert.ok(c.work.load); c.to(can); await c.step(1); assert.equal(c.prompt().word, "Put the bag in the litter can"); await c.r(); assert.equal(c.work.load, null); await c.step(6); assert.ok(!c.work.found.some((s) => s.target === can.id), "clean now");
 });
 test("the rubbish out to the kerb", async () => {
   const c = city(); const pl = await atWork(c, "rubbish"), site = c.work.found.find((s) => s.act === "rubbish"); assert.ok(site); c.to(site.spot); await c.step(1); assert.equal(c.prompt().word, "Take out the rubbish"); await c.r(); assert.ok(c.work.load); await c.play.act({ act: "shop_out" }); const f = c.work.front(pl); await c.step(12); c.to(c.work.at(f, f.kerb - 0.6, -2)); await c.step(1); assert.equal(c.prompt().word, "Leave the bag at the kerb"); await c.r(); assert.equal(c.p.clocked.tasks_total, 1); assert.match(c.said(), /rubbish is out/);
@@ -121,3 +122,4 @@ test("a passer-by begins no talk while work is under way or in reach; you still 
   c.work.look = look; await c.step(6); assert.equal(c.work.taken(), false);
   const two = { ...one, id: "home:2:0", person: { ...one.person, id: "home:2:0", name: "Bo Reyes" } }; P.talks.entries = () => [...had(), two]; const until = Date.now() + 6000; for (; Date.now() < until && !B.talkingTo;) { two.x = P.at.x - Math.sin(P.at.yaw || 0); two.z = P.at.z - Math.cos(P.at.yaw || 0); await c.step(1); await new Promise((r) => setTimeout(r, 20)); } assert.equal(B.talkingTo, two.id, "with nothing to do, they do begin");
 });
+test("what has not been seen in the game is not offered in it", () => { for (const act of ["water", "wash_car", "hose", "windows"]) assert.equal(ACT[act].built, false, act); });

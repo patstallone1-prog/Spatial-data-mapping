@@ -113,6 +113,10 @@ public:
     /** Whether to go on waiting for ground, so long after the jump: while tiles are still coming in (two
      *  minutes at most), and a few seconds beyond for its collision. Pure. */
     static bool KeepWaiting(float Seconds, float TilesInFor) { return Seconds < 120.f && TilesInFor < 8.f; }
+    /** Whether the ground is through your body: nobody stands on one ground with another between their knees and their eyes. Pure. */
+    static bool IsSunk(float FeetZ, float GroundZ) { return GroundZ - FeetZ > 60.f && GroundZ - FeetZ < 170.f; }
+    /** The city's ground through the body of whoever stands at ``Feet``: never a car, a table or a floor, which are no ground of the city's. */
+    static bool StreetOver(const UWorld* World, const FVector& Feet, float& OutZ);
     /** Set down at once in a room under the city (a courtroom): it needs no ground of the city's. */
     void StandIn(const FVector& Feet, float Yaw);
     /** In someone's hands (KerbsidePlay.h): walked to ``At`` and turned to ``Yaw`` by them, doing HeldAct. */
