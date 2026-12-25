@@ -961,6 +961,68 @@ function shapedBuildingGeometry(feature, height) {
   return { geometry, top, solids };
 }
 
+//: A measured roof (tools/build_measured_roofs.py): the lowest of its planes over the house's own
+//: outline, from the eaves ``height`` up, standing at ``lift``. ``rise`` is what the walls gained
+//: from sloping ground. The planes' heights are over the ground, at metres east and north of the
+//: outline's first corner. {roof, gables}: the slopes, and the walls between the eaves and them.
+function measuredRoofGeometry(feature, entry, height, lift, rise = 0) {
+  const ring = feature.points.map(([lon, lat]) => xy(lon, lat));
+  if (ring.length > 1 && Math.hypot(ring[0][0] - ring.at(-1)[0], ring[0][1] - ring.at(-1)[1]) < 1e-6) ring.pop();
+  const [ox, oy] = ring[0], planes = entry.planes;
+  const on = (k, x, y) => planes[k][0] * (x - ox) + planes[k][1] * (y - oy) + planes[k][2] + rise;
+  const at = (x, y) => Math.max(height, Math.min(...planes.map((_, k) => on(k, x, y))));
+  const roof = [], roofUv = [], gables = [], gableUv = [];
+  // Each triangle of the outline cut to where each plane is the lowest: every slope exact, no seam.
+  for (const tri of THREE.ShapeUtils.triangulateShape(ring.map((p) => new THREE.Vector2(...p)), [])) {
+    planes.forEach((_, k) => {
+      let poly = tri.map((i) => ring[i]);
+      planes.forEach((__, j) => {
+        if (j === k || poly.length < 3) return;
+        const gap = (p) => on(j, p[0], p[1]) - on(k, p[0], p[1]) + (j > k ? 1e-9 : -1e-9), out = [];
+        poly.forEach((p, i) => {
+          const q = poly[(i + 1) % poly.length], a = gap(p), b = gap(q);
+          if (a >= 0) out.push(p);
+          if ((a >= 0) !== (b >= 0)) { const t = a / (a - b); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+        });
+        poly = out;
+      });
+      for (let i = 1; i + 1 < poly.length; i += 1) {
+        const [p, q, r] = [poly[0], poly[i], poly[i + 1]], turn = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+        if (Math.abs(turn) < 1e-6) continue;
+        for (const v of turn > 0 ? [p, q, r] : [p, r, q]) { roof.push(v[0], lift + Math.max(height, on(k, v[0], v[1])), -v[1]); roofUv.push(v[0] / 20, v[1] / 20); }
+      }
+    });
+  }
+  const clockwise = ring.reduce((s, p, i) => { const q = ring[(i + 1) % ring.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) < 0;
+  ring.forEach((p, i) => {
+    let a = p, b = ring[(i + 1) % ring.length];
+    if (clockwise) [a, b] = [b, a];
+    const run = Math.hypot(b[0] - a[0], b[1] - a[1]), cuts = [0, 1], point = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    // Where the wall's top turns: at a ridge, and where a slope meets the eaves.
+    const ends = planes.map((_, k) => [on(k, ...a), on(k, ...b)]).concat([[height, height]]);
+    ends.forEach(([a0, a1], j) => ends.slice(j + 1).forEach(([b0, b1]) => { const d = (a0 - b0) - (a1 - b1), t = (a0 - b0) / d; if (Math.abs(d) > 1e-9 && t > 1e-4 && t < 1 - 1e-4) cuts.push(t); }));
+    cuts.sort((m, n) => m - n);
+    for (let c = 0; c + 1 < cuts.length; c += 1) {
+      const p0 = point(cuts[c]), p1 = point(cuts[c + 1]), h0 = at(...p0), h1 = at(...p1);
+      if (cuts[c + 1] - cuts[c] < 1e-6 || Math.max(h0, h1) - height < 0.01) continue;
+      const v = (q, h, t) => [q[0], lift + h, -q[1], t * run / BAY_M, h / 3];
+      const quad = [v(p0, height, cuts[c]), v(p1, height, cuts[c + 1]), v(p1, h1, cuts[c + 1]), v(p0, height, cuts[c]), v(p1, h1, cuts[c + 1]), v(p0, h0, cuts[c])];
+      for (const tri of [quad.slice(0, 3), quad.slice(3)]) {
+        if (Math.max(...tri.map((q) => q[1])) - lift - height < 0.005) continue;
+        for (const q of tri) { gables.push(q[0], q[1], q[2]); gableUv.push(q[3], q[4]); }
+      }
+    }
+  });
+  const made = (pos, uv) => {
+    if (!pos.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    return g;
+  };
+  return { roof: made(roof, roofUv), gables: made(gables, gableUv) };
+}
+
 //: Neighbours told apart (docs/84-buildings.md): the tint each building's walls were drawn in, by
 //: osm id, and how far apart (CIE76 delta E, sRGB) two that touch must be. A building whose colour
 //: is the palette's (nobody read it) takes the first of its palette's colours, from its own seeded
@@ -1355,7 +1417,8 @@ function buildingMesh(feature) {
   // (scripts/build_ortho_roofs.py), with the haze taken back out (correctedRoofColour); and the
   // roof is drawn as what that colour says it is -- tar, membrane, concrete, gravel, shingle,
   // tile or metal (roofFinishFor). A roof nobody photographed is what roofs like it are.
-  const pitched = Boolean(feature.shape?.parts?.some?.((p) => p.roof && p.roof !== "flat"));
+  const measured = kind === "building" && !shaped && !exteriorPlan ? feature.measuredRoof : null;
+  const pitched = Boolean(measured || feature.shape?.parts?.some?.((p) => p.roof && p.roof !== "flat"));
   const finish = kind === "outbuilding" ? null : roofFinishFor(feature, seed, tint, pitched);
   const roofTint = new THREE.Color(tint);
   if (finish) {
@@ -1527,7 +1590,19 @@ function buildingMesh(feature) {
   }
   // A flat roof stands inside its walls (PARAPET). Not on a building in parts, whose roofs are
   // its own shapes, nor on an outbuilding or a shed.
-  if (kind === "building" && !shaped) {
+  if (measured) {
+    const over = measuredRoofGeometry(feature, measured, height, hillLift, rise > 0.05 ? rise : 0);
+    // (The gable ends are the roof's, as the parapet is: a house opened near you keeps them.)
+    for (const [g, look, colour] of [[over.roof, roof, capColour], [over.gables, walls, wallColour]]) {
+      if (!g) continue;
+      const n = g.getAttribute("position").count, colours = new Float32Array(n * 3);
+      for (let i = 0; i < n; i += 1) colours.set([colour.r, colour.g, colour.b], i * 3);
+      g.setAttribute("color", new THREE.BufferAttribute(colours, 3));
+      addMerged("roof", new THREE.Mesh(g, look), "building");
+    }
+    feature._treeClipRoof = hillLift + (rise > 0.05 ? rise : 0) + measured.top_m;
+  }
+  if (kind === "building" && !shaped && !measured) {
     const spec = isHome || height < 13 ? PARAPET.house : height <= 26 ? PARAPET.block : PARAPET.tower;
     const trim = isHome ? wallColour.clone().lerp(new THREE.Color(0xf1ede3), 0.55)
       : wallColour.clone().lerp(new THREE.Color(0x8a8780), 0.3);
@@ -1565,7 +1640,7 @@ function buildingMesh(feature) {
     photoOpeningParts(group,feature,!isHome);
     // Plant and solar want a flat roof the size of the outline, which a building in parts or
     // with a courtyard does not have.
-    if (!shaped) addRoofFurniture(group, feature, seed, height, areaM2, wallColour.getHex());
+    if (!shaped && !measured) addRoofFurniture(group, feature, seed, height, areaM2, wallColour.getHex());
     addShopSeating(feature, seed, height);
     addBuildingNamePlaque(group, feature, seed, height, tint);
   }

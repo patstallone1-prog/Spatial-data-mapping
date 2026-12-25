@@ -1,0 +1,79 @@
+# 175. Store check: signs and interiors, 24 December 2026
+
+What was checked: the Marina and Fort Mason city exported on 23 December, which is what stands in Unreal now. Every sign was
+measured against the wall behind it and what stands in front of it, and the doubtful ones were drawn and looked at. Every
+store's room was laid out again from its plan, and twelve were drawn with the ceiling off. The clothing store was also seen in Unreal. Nothing here has
+been fixed yet. Unreal itself was not open for the rest, so lighting and materials were not judged.
+
+## In short
+
+- **106 stores are in the exported city. 79 have a room; 27 have none** (among them both pharmacies in that area, Citibank, The Humidor, Crunch Fitness and eight restaurants).
+- **Shelves are empty** in every type except where the shopping work now puts goods (17 stores).
+- **Furniture is missing because of a limit.** Each room is cut to 12,000 triangles to save memory: 57,189 pieces were
+  left out across the city, homes included. It is why the Indian restaurant has chairs and no tables.
+- **Some stores are the wrong type altogether**, so they are furnished as something else (list below).
+- **Signs:** ten storefronts have real faults.
+
+## Store types that need a complete redo
+
+| Type | Stores (whole Marina) | What stands there now |
+| --- | --- | --- |
+| **Hotel and motel lobby** | 18 | A general store: rows of shelving and a till. No desk, seating or lift |
+| **Bank, clinic, dentist, vet, law office, post office** | 18 | One shared room: bare steel shelves down both walls, a bench, a counter |
+| **Car dealer, body shop, bike rental** | 6 | A hardware store: San Francisco Honda is rows of empty shelves with no car |
+| **Gym, yoga, fitness studio** | 5 | A general store |
+| **Salon, barber, nails, spa** | 21 | Chairs and basins made of plain boxes, and one kind of room for all four trades |
+| **Laundry and dry cleaner** | 9 | Machines are white boxes with a disc. Dry cleaners get washing machines and no garment rail |
+| **Bar** | 11 | Stools and booths are boxes; bottles are plain cylinders; one long row of identical tables |
+
+## Store types that can be repaired as they are
+
+| Type | Stores | What to repair |
+| --- | --- | --- |
+| Clothing | 15 | Hangers, shelves on the walls, real fitting rooms (now white boxes), flat slabs off the rails, fewer identical tables |
+| Restaurants and cafes | 89 | Bring back tables lost to the limit; food on plates (tables are laid, but no food is served in the room) |
+| General and gift, pharmacy, books, hardware | about 45 | Goods on the shelves; wall shelving closed up into runs (there are gaps between units) |
+| Corner store | 7 | Goods in the coolers and on the shelves |
+| Supermarket (Safeway) | 1 | Best plan of all; needs its goods. Not in the exported tiles yet |
+
+## Stores furnished as the wrong type
+
+| Store | Furnished as | Should be |
+| --- | --- | --- |
+| The Barbershop, The Bar Method | Bar (probably because the name holds "bar") | Barber; fitness studio |
+| Sweetgreen, For The Record | Bar | Restaurant; to be looked up |
+| Furniture Envy Sofas, Joybird | Hardware; general store | Furniture showroom |
+| Frisco Vapor | Hardware | Smoke shop |
+| MIT Computers, Verizon | Hardware; general store | Electronics; phone store |
+| Cut 'N Curl | Restaurant | Salon |
+| Young Performers Theatre | Restaurant | Theatre |
+| The UPS Store, FedEx Office, US Post Office | Bank room | Shipping counter |
+| Fire Station 16, City College, apartments with a named tenant | General store | No store at all |
+
+Also, a building has one room however many tenants it has: 119 tenants in the Marina have no room of their own.
+
+## Signs
+
+| No. | Storefront | Fault |
+| --- | --- | --- |
+| 1 | Bar Darling | The trim runs across the middle of the name |
+| 2 | Books Inc | The awning's frame cuts the tops of the letters |
+| 3 | Blackwood | First letters hidden behind the City Optix sign next door |
+| 4 | Lombard Plaza Motel | Lettering laid over a window and its frame |
+| 5 | Service Center | Second line cut by the door trim |
+| 6 | Peet's (hanging sign) | The name touches and is cut at the board's edge |
+| 7 | The Horseshoe (hanging sign) | Covered by Los Hermanos's hanging sign |
+| 8, 9, 10 | Mashiko Folkcraft, State Farm, and an unnamed front at -1750, -278 (page metres) | Long shards of wall and awning stick out past the building |
+
+Numbers 11 and 12 in the picture are awnings with no name on them, which may be right.
+**No sign was seen floating.** Lettering that stood off the wall was on the front edge of an awning, and hanging signs
+hang from their brackets. About 30 of the 88 fronts drawn came out edge-on, so those are still to be looked at in Unreal.
+
+## Order of repair
+
+1. Take the room limit off stores (a room is only drawn from nearby, so it costs little elsewhere) and correct the wrong types.
+2. Signs: keep lettering clear of trim, windows and neighbours; find the cause of the shards.
+3. Goods on every shelf, hangers and wall shelving, food on plates.
+4. New rooms for the seven types above, one type at a time, once the owner has looked at the list.
+
+Steps 1 to 3 need the store tiles exported again, on Kaggle's free machines, and brought into Unreal after tonight's imports.

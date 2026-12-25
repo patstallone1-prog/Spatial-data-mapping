@@ -681,7 +681,7 @@ const GROUND_URL = asset("sf-corridor-ground.json");
 //: Where the square is, read from the payload's cells before anything is fetched.
 const LIGHT_SPEC = LIGHT_LEVEL ? await fetch(PAYLOAD_URL.replace(/([^/]+)\.json$/, "cells/$1/manifest.json"), { cache: "no-cache" })
   .then((r) => (r.ok ? r.json() : null)).then((m) => windowSpec(m && m.bbox)).catch(() => null) : null;
-const [DATA, OFFICIAL_GEOMETRY, DETAIL_MANIFEST, TERRAIN, PERIMETER, VISUAL_SUPPORT, WORLD_OBJECTS, STORE_NAMES, PARK_EVIDENCE, ELECTRICAL_SPANS, INVENTORY_CROSSINGS, BUILDING_SHAPES, ORTHO_ISLANDS, ORTHO_ROOFS, LIDAR_ROOF_SHAPES, HERO_PLACES] = await Promise.all([
+const [DATA, OFFICIAL_GEOMETRY, DETAIL_MANIFEST, TERRAIN, PERIMETER, VISUAL_SUPPORT, WORLD_OBJECTS, STORE_NAMES, PARK_EVIDENCE, ELECTRICAL_SPANS, INVENTORY_CROSSINGS, BUILDING_SHAPES, ORTHO_ISLANDS, ORTHO_ROOFS, LIDAR_ROOF_SHAPES, HERO_PLACES, MEASURED_ROOFS] = await Promise.all([
   fetchWindowed(PAYLOAD_URL, () => fetch(PAYLOAD_URL, { cache: "no-cache" }).then((r) => {
     if (!r.ok) throw new Error(`payload ${r.status}`);
     return r.json();
@@ -763,6 +763,9 @@ const [DATA, OFFICIAL_GEOMETRY, DETAIL_MANIFEST, TERRAIN, PERIMETER, VISUAL_SUPP
     .then(r => r.ok ? r.json() : null).catch(() => null),
   // Hero buildings and the houses they take the place of (tools/spawn-kit/place_heroes.py).
   fetch(sharedAsset("heroes.json"), { cache: "no-cache" })
+    .then(r => r.ok ? r.json() : null).catch(() => null),
+  // The slopes of pitched roofs as the laser measured them (tools/build_measured_roofs.py).
+  fetch(asset("sf-corridor-measured-roofs.json"), { cache: "no-cache" })
     .then(r => r.ok ? r.json() : null).catch(() => null),
 ]);
 if (INVENTORY_CROSSINGS?.schema === "kerbside.inventory_crossings/1" && Array.isArray(DATA?.ways)) {
@@ -1026,6 +1029,26 @@ async function loadStoreExteriorBundle() {
     return null;
   }
 }
+//: A house whose pitched roof was measured: its walls end at the eaves, and the slopes lie on them
+//: (module 12 measuredRoofGeometry). Not one whose front was fitted to a photograph at the height it
+//: has (one read since, for this roof's eaves, is: build_photo_fronts.py), nor one OpenStreetMap draws in parts; a hip read off the laser before gives way to it.
+function applyMeasuredRoofs(data, roofs) {
+  if (roofs?.schema !== "kerbside.measured_roofs/1" || !Array.isArray(data?.ways)
+      || !["west","east","north","south"].every(k=>roofs.bbox?.[k]===data.bbox?.[k])) return 0;
+  let applied = 0;
+  for (const feature of data.ways) {
+    const entry = feature.kind === "building" ? roofs.buildings?.[String(feature.osm_id)] : null;
+    if (!entry || (feature.shape && feature.shape.source !== "lidar") || entry.guard?.n !== feature.points?.length
+        || !entry.guard.first?.every((v, j) => v === feature.points[0][j])
+        || (frontageFitFor(feature) && Math.abs(frontageFitFor(feature).height_m - entry.eave_m) > 0.05)) continue;
+    delete feature.shape;
+    feature.measuredRoof = entry;
+    feature.height_m = entry.eave_m;
+    applied += 1;
+  }
+  return applied;
+}
+{ const pitched = applyMeasuredRoofs(DATA, MEASURED_ROOFS); if (pitched) console.info(`kerbside: ${pitched} pitched roofs as measured`); }
 const STORE_EXTERIOR_RUNTIME = await loadStoreExteriorBundle();
 //: A plan made by rule for a building of shops the bundle has none for: on its street wall, a bay
 //: a named business. Not where a person or a photograph has said what the front is, nor where a
