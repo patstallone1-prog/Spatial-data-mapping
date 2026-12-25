@@ -529,9 +529,10 @@ def import_outfit(path: Path) -> dict | None:
     return {"name": path.stem, "dressed": dressed, "levels": levels, "clip_seconds": seconds(clips), "sex": path.stem.split("_")[0], "mesh": mesh.get_path_name(), "clips": clips}
 
 
-def import_look(path: Path, person: str, skeleton) -> dict:
-    """One more outfit of someone who is in already: on their skeleton, so that their clips move it."""
-    folder, lib = f"{FOLDER}/{person}/looks/{path.stem}", unreal.EditorAssetLibrary
+def import_look(path: Path, person: str, skeleton, folder: str | None = None, pictures_of: str | None = None) -> dict:
+    """One more outfit of someone who is in already: on their skeleton, so that their clips move it.
+    ``folder``, ``pictures_of``: a piece of clothing instead (goods_setup.py), and whose pictures it wears (its own: its name)."""
+    folder, lib = folder or f"{FOLDER}/{person}/looks/{path.stem}", unreal.EditorAssetLibrary
     made_from = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
     find = lambda: next((a for a in (lib.load_asset(p) for p in (lib.list_assets(folder, recursive=True) if lib.does_directory_exist(folder) else [])) if isinstance(a, unreal.SkeletalMesh)), None)  # noqa: E731
     mesh = find()
@@ -560,7 +561,7 @@ def import_look(path: Path, person: str, skeleton) -> dict:
     sections = unreal.get_editor_subsystem(unreal.SkeletalMeshEditorSubsystem).get_num_sections(mesh, 0)
     if sections < len(mesh.get_editor_property("materials")):
         raise RuntimeError(f"Kerbside people: {path.stem} came in with {sections} of its {len(mesh.get_editor_property('materials'))} parts")
-    first = f"{person}_2"
+    first = pictures_of or f"{person}_2"
     dress_person(mesh, path.stem, None if path.stem == first else first)
     levels = coarser(mesh, path.stem)
     lib.set_metadata_tag(mesh, SOURCE_TAG, made_from)

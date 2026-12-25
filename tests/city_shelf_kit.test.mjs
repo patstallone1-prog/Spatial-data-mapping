@@ -154,7 +154,8 @@ test("the shelving is one instanced mesh a model once the kit has them; boxes un
   // models or without them.
   const boxed = count(early), modelled = count(fx);
   assert.ok(modelled.boxes < boxed.boxes, `${modelled.boxes} < ${boxed.boxes} boxes`);
-  assert.ok(boxed.boxes < 200, `${boxed.boxes} boxes: uprights and boards, no goods`);
+  // (Twelve a fixture at the most: a run down a wall has all its units now, docs/175, where every second one was missing.)
+  assert.ok(boxed.boxes < 12 * plan.fixtures.length, `${boxed.boxes} boxes for ${plan.fixtures.length} fixtures: uprights and boards, no goods`);
 });
 
 test("the budget: a pharmacy's and a hardware store's room within the draw calls they had (tools/dev/store_room_budget.mjs)", async () => {

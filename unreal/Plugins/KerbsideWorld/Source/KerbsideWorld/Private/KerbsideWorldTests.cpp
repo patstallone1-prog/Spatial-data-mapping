@@ -11,6 +11,9 @@
 #include "KerbsideGrass.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
+#include "KerbsideMeshCuts.h"
+#include "KerbsideShopFloor.h"
+#include "KerbsideWorn.h"
 #include "KerbsideStreetLines.h"
 #include "KerbsidePhysicalMaterial.h"
 #include "Camera/CameraComponent.h"
@@ -474,6 +477,8 @@ bool FKerbsideDoorsOpen::RunTest(const FString& Parameters)
 
     FKerbsideDoor Home; Home.Kind = TEXT("home"); Home.State = TEXT("opens");
     TestEqual(TEXT("A home"), UKerbsideDoorways::LineFor(Home, false, false, false), FString(TEXT("Enter — go in")));
+    TestEqual(TEXT("A shop that is shut says when it opens"), UKerbsideDoorways::LineFor(Home, false, false, false, TEXT("opens 10:00")), FString(TEXT("Shut: opens 10:00")));
+    TestEqual(TEXT("and lets you out"), UKerbsideDoorways::LineFor(Home, false, true, false, TEXT("opens 10:00")), FString(TEXT("Enter — go out")));
     TestEqual(TEXT("From inside"), UKerbsideDoorways::LineFor(Home, false, true, false), FString(TEXT("Enter — go out")));
     Home.State = TEXT("no_rooms");
     TestFalse(TEXT("Nothing behind it: it stays shut"), Home.Opens());
@@ -601,6 +606,51 @@ bool FKerbsideActs::RunTest(const FString& Parameters)
     const TArray<FString> Folders = FKerbsideGaitClips::Folders(TEXT("/Game/KerbsideRuntime/People/male_01/looks/male_01_2/male_01_2/SkeletalMeshes/male_01_2"));
     TestTrue(TEXT("An outfit's clips are found with the person whose it is"), Folders.Contains(TEXT("/Game/KerbsideRuntime/People/male_01")));
     TestEqual(TEXT("and its own folder is looked in first"), Folders[0], FString(TEXT("/Game/KerbsideRuntime/People/male_01/looks/male_01_2/male_01_2/SkeletalMeshes")));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideShopPointing, "Kerbside.World.ShopPointing",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideShopPointing::RunTest(const FString& Parameters)
+{
+    // Three on a shelf ahead, one far behind it, one not come in yet (no size).
+    const TArray<FVector> Middles = { FVector(150, -30, 120), FVector(150, 0, 120), FVector(150, 30, 120), FVector(900, 0, 120), FVector(100, 0, 120) };
+    const TArray<float> Radii = { 12.f, 12.f, 12.f, 12.f, 0.f };
+    const FVector Eye(-200, 0, 120), Me(0, 0, 100);
+    const auto At = [&](const FVector& To, const TSet<int32>& Gone) { return UKerbsideShopFloor::Pointed(Middles, Radii, Gone, Eye, (To - Eye).GetSafeNormal(), Me, UKerbsideShopFloor::ReachCm); };
+    TestEqual(TEXT("The one looked at"), At(Middles[1], {}), 1);
+    TestEqual(TEXT("and the one beside it"), At(Middles[2], {}), 2);
+    TestEqual(TEXT("One taken is not there to point at, nor the one out of reach behind it"), At(Middles[1], { 1 }), static_cast<int32>(INDEX_NONE));
+    TestEqual(TEXT("Between things is nothing"), At(FVector(150, 0, 200), {}), static_cast<int32>(INDEX_NONE));
+    TestTrue(TEXT("A full bag is the heavier"), UKerbsideShopFloor::BagKg(1.f) > UKerbsideShopFloor::BagKg(0.f) + 3.f);
+    const FVector Foot = FVector(0, -13, 140) + UKerbsideShopFloor::Hangs() * 60.0;   // (a shoulder, and the middle of the bag on its strap)
+    TestTrue(TEXT("It hangs outside the hip"), Foot.Y < -20.0);
+    TestTrue(TEXT("and behind the arm"), Foot.X < -8.0);
+    TestTrue(TEXT("A sweater lifts the strap"), UKerbsideShopFloor::IsThick(TEXT("female_01"), TEXT("sweater")) && UKerbsideShopFloor::Seat(true).X > UKerbsideShopFloor::Seat(false).X);
+    TestFalse(TEXT("a shirt over one's own sweater does not"), UKerbsideShopFloor::IsThick(TEXT("female_02"), TEXT("t_shirt")));
+    // (A slab on a rail that stands askew: 3 cm thick, half a metre long.)
+    const FVector Slab(1000, 500, 115), Half(1.9, 21.4, 42), Along = FRotator(0.f, 120.f, 0.f).Vector();
+    TestTrue(TEXT("The end of a slab is in its box"), UKerbsideMeshCuts::Holds(Slab, Half, 30.f, Slab + Along * 21.0 + FVector(0, 0, 41)));
+    TestFalse(TEXT("the rail's own end is not"), UKerbsideMeshCuts::Holds(Slab, Half, 30.f, Slab + FRotator(0.f, 30.f, 0.f).Vector() * 60.0 + FVector(0, 0, 40)));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideWornPieces, "Kerbside.World.WornPieces",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideWornPieces::RunTest(const FString& Parameters)
+{
+    TMap<FName, FString> Own = { { TEXT("top"), TEXT("own_top") }, { TEXT("bottom"), TEXT("own_bottom") }, { TEXT("feet"), TEXT("own_shoes") } };
+    TestTrue(TEXT("As they came"), FKerbsideWorn::IsOwn(Own));
+    Own.Add(TEXT("top"), TEXT("sweater"));
+    TestFalse(TEXT("With a sweater on"), FKerbsideWorn::IsOwn(Own));
+    const auto All = [](const FString&) { return true; };
+    const auto CameInADress = [](const FString& P) { return P != TEXT("own_bottom"); };
+    TestEqual(TEXT("A piece a place"), FKerbsideWorn::Pieces(Own, All).Num(), 3);
+    TestTrue(TEXT("Whoever came in a dress is covered once it is off"), FKerbsideWorn::Pieces(Own, CameInADress).Contains(TEXT("plain_shorts")));
+    Own.Add(TEXT("top"), TEXT("own_top"));
+    Own.Add(TEXT("feet"), TEXT("boots"));
+    TestFalse(TEXT("and wears nothing under it that they did not"), FKerbsideWorn::Pieces(Own, CameInADress).Contains(TEXT("plain_shorts")));
+    TestEqual(TEXT("Whose body it is"), FKerbsideWorn::PersonOf(TEXT("/Game/KerbsideRuntime/People/male_01/male_01/SkeletalMeshes/male_01.male_01")), FString(TEXT("male_01")));
     return true;
 }
 

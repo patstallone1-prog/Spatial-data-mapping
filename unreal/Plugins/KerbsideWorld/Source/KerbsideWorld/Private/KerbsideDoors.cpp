@@ -145,11 +145,12 @@ void AKerbsideDoors::EndPlay(const EEndPlayReason::Type Reason)
     Super::EndPlay(Reason);
 }
 
-FString UKerbsideDoorways::LineFor(const FKerbsideDoor& Door, bool bOpen, bool bInside, bool bWaiting)
+FString UKerbsideDoorways::LineFor(const FKerbsideDoor& Door, bool bOpen, bool bInside, bool bWaiting, const FString& Shut)
 {
     if (Door.IsGate()) return bOpen ? TEXT("Enter — close the gate") : TEXT("Enter — open the gate");
     if (Door.State == FName(TEXT("no_rooms"))) return TEXT("Locked: nobody is in");
     if (!Door.Opens()) return TEXT("No house interior");
+    if (!Shut.IsEmpty() && !bInside && !bOpen) return TEXT("Shut: ") + Shut;
     if (bWaiting) return TEXT("Its rooms are on their way");
     if (bInside) return bOpen ? TEXT("Enter — close the door") : TEXT("Enter — go out");
     if (bOpen) return TEXT("Enter — close the door");
@@ -243,6 +244,8 @@ bool UKerbsideDoorways::Use()
     const FKerbsideDoor& Door = Tile->Doors[NearDoor];
     SinceLook = 1.f;
     if (!Door.Opens()) return true;                 // (its line says why)
+    if (!Find(Tile, NearDoor) && Door.Kind == FName(TEXT("shop")) && ShopsShut.Contains(Door.Building.ToString()))
+        if (const APlayerController* PC = GetWorld()->GetFirstPlayerController(); PC && PC->GetPawn() && FVector2D::DotProduct(FVector2D(PC->GetPawn()->GetActorLocation()) - FVector2D(Door.At), Door.Into) <= 0.0) return true;
     if (FMoving* M = Find(Tile, NearDoor)) { M->bOpen = !M->bOpen; M->Alone = 0.f; return true; }
     FMoving New;
     New.Tile = Tile; New.Door = NearDoor;
@@ -316,9 +319,26 @@ void UKerbsideDoorways::Tick(float Dt)
     {
         const FKerbsideDoor& Door = NearTile->Doors[NearDoor];
         const FMoving* M = Find(NearTile.Get(), NearDoor);
-        Said = LineFor(Door, M && M->bOpen && !M->Leaves.IsEmpty(), FVector2D::DotProduct(Here - FVector2D(Door.At), Door.Into) > 0.0, M && M->Leaves.IsEmpty());
+        Said = LineFor(Door, M && M->bOpen && !M->Leaves.IsEmpty(), FVector2D::DotProduct(Here - FVector2D(Door.At), Door.Into) > 0.0, M && M->Leaves.IsEmpty(), Door.Kind == FName(TEXT("shop")) ? ShopsShut.FindRef(Door.Building.ToString()) : FString());
     }
     Lamp(Feet, Dt);
+}
+
+void UKerbsideDoorways::ShopsRound(const FVector& Feet, TArray<FShopDoor>& Out) const
+{
+    for (const TWeakObjectPtr<AKerbsideDoors>& Known : Tiles)
+        if (const AKerbsideDoors* Tile = Known.Get())
+            for (const FKerbsideDoor& D : Tile->Doors)
+            {
+                // (A shop's room is at most 20 m deep and 22 m wide behind its door: tools/unreal/shop_rooms.mjs.)
+                const FVector2D To = FVector2D(Feet) - FVector2D(D.At);
+                const double In = To | D.Into, Across = FMath::Abs(To | FVector2D(-D.Into.Y, D.Into.X));
+                if (D.Kind != FName(TEXT("shop")) || !D.Opens() || FMath::Abs(D.FloorZ - Feet.Z) > 90.0 || In < -40.0 || In > 2050.0 || Across > 1700.0) continue;
+                FShopDoor S{ D.Building.ToString(), D.At, D.Into, D.FloorZ, {} };
+                for (const FVector& L : Tile->Lights) if (FVector::DistSquared2D(L, D.At) < FMath::Square(1200.0) && L.Z > D.FloorZ + 180.0 && L.Z < D.FloorZ + 700.0) S.Lamps.Add(L);   // (a shop's ceiling is anything up to two storeys)
+                Out.Add(MoveTemp(S));
+            }
+    Out.Sort([&Feet](const FShopDoor& A, const FShopDoor& B) { return FVector::DistSquared2D(A.At, Feet) < FVector::DistSquared2D(B.At, Feet); });
 }
 
 void UKerbsideDoorways::Lamp(const FVector& Feet, float Dt)

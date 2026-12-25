@@ -45,3 +45,21 @@ for (const [what, way] of [["store", { osm_id: 5, archetype: "retail", shops: [{
     assert.ok(pieces > 0);
     assert.ok(got.lights.length >= 2 && got.lights.every(([x, , z]) => x > 0 && x < 8 && z > 0 && z < 15));
   });
+test("a tenant's kind is its whole category's, and a building whose tenants do not cook has no kitchen (docs/175)", () => {
+  const kinds = (t, n) => tradeOf(R, { archetype: "generic", shops: [{ t, n }] }).shops;
+  for (const [t, n, k] of [["bar", "The Barbershop", "barber"], ["bar", "The Bar Method", "gym"], ["bar", "Sweetgreen", "restaurant"], ["bar", "For The Record", "bar"], ["hardware", "Furniture Envy Sofas", "home"],
+    ["shop", "Joybird", "home"], ["hardware", "Frisco Vapor", "smoke_shop"], ["hardware", "MIT Computers", "electronics"], ["shop", "Verizon", "phone_store"], ["bank", "The UPS Store", "print_ship"], ["shop", "FedEx Office", "print_ship"], ["bank", "US Post Office", "print_ship"]]) assert.deepEqual(kinds(t, n), [k], n);
+  for (const n of ["San Francisco Fire Station 16", "City College of San Francisco - Fort Mason Center", "Marina Court Apartments", "Young Performers Theatre"]) assert.equal(tradeOf(R, { archetype: "generic", shops: [{ t: "shop", n }] }).sells, false, n);
+  assert.equal(tradeOf(R, { archetype: "restaurant", shops: [{ t: "salon", n: "Cut 'N Curl" }] }).kitchen, null);
+});
+test("a store in the export is furnished with models, all of it inside its walls, their own colours kept (docs/175)", { skip: !THREE }, async () => {
+  const { storeKit } = await import("../docs/city/store-kit.mjs"), raster = await import("../tools/dev/raster.mjs"), kit = storeKit(raster.THREE, { loadModel: raster.modelLoader() }), box = new raster.THREE.Box3();
+  await kit.all();
+  for (const t of ["clothes", "pharmacy", "books", "hardware", "convenience", "furniture"]) {
+    const got = shopRoom(raster.THREE, R, { way: { osm_id: 9, archetype: "retail", shops: [{ t: t === "furniture" ? "home" : t, n: "Frocks" }] }, ring, door, y: 4, doc, kit }), lot = got.group.children.find((o) => o.name === "store-kit");
+    assert.deepEqual(lot.userData.missing, [], t);
+    let n = 0, coloured = 0;
+    lot.traverse((o) => { if (!o.isMesh) return; n += o.count; coloured += o.material.map || o.material.vertexColors ? 1 : 0; box.setFromObject(o); assert.ok(box.min.x > -0.02 && box.max.x < 8.02 && box.min.z > -0.02 && box.max.z < 15.02 && box.min.y > 3.98 && box.max.y < 7.2, `${t} ${o.name} ${JSON.stringify(box)}`); });
+    assert.ok(n > 10 && coloured > 3, `${t}: ${n}`);
+  }
+});

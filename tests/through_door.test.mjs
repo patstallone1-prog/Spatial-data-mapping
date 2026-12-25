@@ -145,6 +145,20 @@ test("a designed front's own door is the way in: the doorway goes to it, one lea
   assert.equal(settle([]).cx, 6);
 });
 
+test("a guessed door on another wall gives way to the front's drawn one; a door the map knows stays beside it (docs/175)", () => {
+  const ring = [[0, 0], [12, 0], [12, 10], [0, 10], [0, 0]], inside = (e, x, z) => x > 0 && x < 12 && z > 0 && z < 10;
+  const plan = { origin_lon_lat: [0, 0], facades: [{ a: [0, 0], b: [0, -10], role: "secondary", openings: [{ component_kind: "door", u: 3, v: 0, w: 1.4 }] }, { a: [0, 0], b: [12, 0], role: "public", openings: [{ component_kind: "door", u: 8, v: 0, w: 1.3, leaf_count: 2 }] }] };
+  const far = (px, pz, ax, az, bx, bz) => { const L = (bx - ax) ** 2 + (bz - az) ** 2, t = Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (pz - az) * (bz - az)) / L)); return (px - ax - t * (bx - ax)) ** 2 + (pz - az - t * (bz - az)) ** 2; };
+  const { doorOn, doorsToDrawnFront } = new Function("storeExteriorFor", "xy", "insideFootprint", "distanceToSegmentSquared", [line(M23, /const DRAWN_DOOR_MAX_M = [^\n]+/), fn(M23, "doorOn"), fn(M23, "doorsToDrawnFront"), "return { doorOn, doorsToDrawnFront };"].join("\n"))(() => plan, () => [0, 0], inside, far);
+  for (const [source, left] of [[2, 1], [1, 2]]) {
+    const entry = { local: ring, way: {} }; entry.doors = [doorOn(entry, 2, 0.5, 1, source)];
+    doorsToDrawnFront(entry, entry.doors);
+    const d = entry.doors.at(-1);
+    assert.equal(entry.doors.length, left);
+    assert.ok(d.edge === 0 && Math.abs(d.cx - 8.65) < 1e-9 && d.width === 1.3 && d.nz > 0.99, JSON.stringify([d.edge, d.cx, d.width]));
+  }
+});
+
 test("the drawn door swings: its own vertices turned about its hinge, and put back as they were", async () => {
   const THREE = await import("../docs/vendor/three-0.160.0/three.module.min.js");
   const { Mesher } = await import("../docs/storefront-renderer.mjs");

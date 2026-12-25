@@ -83,3 +83,15 @@ hang from their brackets. About 30 of the 88 fronts drawn came out edge-on, so t
 4. New rooms for the seven types above, one type at a time, once the owner has looked at the list.
 
 Steps 1 to 3 need the store tiles exported again, on Kaggle's free machines, and brought into Unreal after tonight's imports.
+
+## Repaired in code, waiting for the tiles to be exported again
+
+- **Trades.** A name no longer decides a trade by a word inside it. `docs/city/rules.json` `stores.named` gives 216 names their kind, or none (written by `tools/city/name_kinds.mjs` from the places' own categories).
+- **Rooms missing.** Their door had been guessed on a side wall. A shop's way in is now its front's own drawn door, and a room may begin behind a bay.
+- **Room limit.** Stores keep everything (`tools/unreal/room_budget.mjs`). A home is still thinned out, but never of its beds, tables or seats.
+- **Stores** are furnished with models (`docs/city/store-kit.mjs`): shelving closed down the walls, stocked racks, tables and rails with 1.2 m between them, folded clothes, fitting rooms with a mirror. The goods are laid from the same plan by `server/live/shop-room.mjs`, so a city server with this code needs tiles exported with it.
+- **Restaurants and cafes** have their tables back as models, with one kind of chair a place, dishes from the menu at some of the tables and on the counter, and cake stands where one fits (`docs/city/dining-kit.mjs`).
+- **Checks.** `tests/city_store_kit.test.mjs` and `tests/city_dining_kit.test.mjs` go through every Marina store: nothing floats, overlaps or blocks a way. `node tools/dev/draw_store.mjs out.jpg "name" --goods` draws a store without Unreal.
+
+No free model was found for coat hangers, mannequins, pegboard with hooks, a glass-door drinks fridge or cutlery. Clothes hang from the rail by themselves, and goods that would hang stand on a shelf.
+The kitchen line, the counters of most restaurants and the seven types above are still drawn from plain shapes.
