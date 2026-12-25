@@ -286,8 +286,11 @@ void UKerbsideShopFloor::Read(const TSharedPtr<FJsonObject>& Told)
     PayWord = Str(Till, TEXT("pay")); Total = Str(Till, TEXT("total")); Tax = Str(Till, TEXT("tax"));
     Bill.Reset();
     for (const auto& O : Objects(Till, TEXT("lines"))) Bill.Add({ Str(O, TEXT("text")), Str(O, TEXT("price")) });
-    // (Something to press: the mouse is let go of, once, as it is for the phone.)
-    if (AKerbsideHUD* Hud = AKerbsideHUD::Of(GetWorld()->GetFirstPlayerController()); Hud && (bCheckout || !CardSku.IsEmpty()) && !bHad && !Hud->IsMouseFree()) Hud->FreeMouse();
+    // Something to press: the mouse is let go of, once, as it is for the phone; and it is back to looking round when that is answered.
+    const bool bNow = bCheckout || !CardSku.IsEmpty();
+    AKerbsideHUD* Hud = AKerbsideHUD::Of(GetWorld()->GetFirstPlayerController());
+    if (Hud && bNow && !bHad && !Hud->IsMouseFree()) { Hud->FreeMouse(); bFreed = true; }
+    else if (!bNow && bFreed) { if (Hud && Hud->IsMouseFree()) Hud->CaptureMouse(); bFreed = false; }
 }
 
 // ---- what you point at ------------------------------------------------------------------------------

@@ -109,7 +109,7 @@ private:
     int32 Looked = INDEX_NONE;
     FString CardSku, CardName, CardPrice, Warn, PayWord, Total, Tax;
     int32 CardGood = INDEX_NONE;
-    bool bCheckout = false, bConfirm = false;
+    bool bCheckout = false, bConfirm = false, bFreed = false;
     TArray<FLine> Bill;
     UPROPERTY() TMap<FString, TObjectPtr<UTexture2D>> Pictures;
 

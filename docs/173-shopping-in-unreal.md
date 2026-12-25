@@ -22,9 +22,11 @@ Melville, San Francisco Honda: laid out from another door). A place with a kitch
 behind its door and no shelves, whatever else it sells (Two Skirts, City optix). That leaves 17 shops
 with goods in the present map, five of them clothes shops.
 
-The exported clothes shops have coloured boxes on their rails and in place of mannequins:
-`shop_rooms.mjs` did not ask `storeFixtures` for `wear: true`. It does now; until the tiles are exported
-again the boxes stay, and the real clothes hang facing out before the rail.
+**No stand-ins.** The export of 23 December put coloured slabs on the rails and drums for mannequins (`shop_rooms.mjs`
+did not ask `storeFixtures` for `wear: true`; it does now). No tile was exported again for it: `tools/unreal/shop_stand_ins.py`
+finds each by its own shape in the rooms files of that export (tile -7_-2: 1,197 slabs and 7 mannequins; tile -8_-2: 19 and 1;
+no other of the fifteen has any) and takes those triangles out of the twelve meshes that held them in the imported city. The clothes hang side on along the rail,
+seven to a rail, up to four of a kind together. Nothing free was found for a clothes hanger, so there is none.
 
 **The receipt.** What the button says is what is charged, the card's fee on the list as a line. After Confirm
 the receipt stands where the list was for 12 seconds: what was bought, tax, what was paid and how, what is left.
@@ -55,6 +57,9 @@ docs/city/opening-hours.mjs), so none is shut at night. With that off, a shut sh
 | Unpaid clothes | `cmd_use` wears only what is owned | the quiet line; theft on leaving in them |
 | Garments | Humanoit's own, on the people in Unreal (docs/168): tee, sweater, jeans, trousers, shorts, skirt, two dresses, sneakers, boots | each a piece of its own, on any body |
 | The card | nothing | picture, **Try on**, **Never mind** |
+
+**Grey clothes.** A shelf is drawn as copies of one mesh, and the game draws a material not marked for that in Unreal's grey
+default. `goods_setup.py fit_for_shelves` marks each one, on the instance: their master is the engine's own.
 
 **How a garment gets from one back to another.** `garment_bake.py` takes a garment whole off the person in
 `garments.json` who wears it, thins it to about 2,400 triangles and bakes its weave and folds into one picture; it
