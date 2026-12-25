@@ -1031,7 +1031,7 @@ async function loadStoreExteriorBundle() {
 }
 //: A house whose pitched roof was measured: its walls end at the eaves, and the slopes lie on them
 //: (module 12 measuredRoofGeometry). Not one whose front was fitted to a photograph at the height it
-//: has, nor one OpenStreetMap draws in parts; a hip read off the laser before gives way to it.
+//: has (one read since, for this roof's eaves, is: build_photo_fronts.py), nor one OpenStreetMap draws in parts; a hip read off the laser before gives way to it.
 function applyMeasuredRoofs(data, roofs) {
   if (roofs?.schema !== "kerbside.measured_roofs/1" || !Array.isArray(data?.ways)
       || !["west","east","north","south"].every(k=>roofs.bbox?.[k]===data.bbox?.[k])) return 0;
@@ -1039,7 +1039,8 @@ function applyMeasuredRoofs(data, roofs) {
   for (const feature of data.ways) {
     const entry = feature.kind === "building" ? roofs.buildings?.[String(feature.osm_id)] : null;
     if (!entry || (feature.shape && feature.shape.source !== "lidar") || entry.guard?.n !== feature.points?.length
-        || !entry.guard.first?.every((v, j) => v === feature.points[0][j]) || frontageFitFor(feature)) continue;
+        || !entry.guard.first?.every((v, j) => v === feature.points[0][j])
+        || (frontageFitFor(feature) && Math.abs(frontageFitFor(feature).height_m - entry.eave_m) > 0.05)) continue;
     delete feature.shape;
     feature.measuredRoof = entry;
     feature.height_m = entry.eave_m;
