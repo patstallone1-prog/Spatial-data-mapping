@@ -34,7 +34,7 @@ def test_every_act_the_city_names_is_a_clip_the_people_are_given() -> None:
     play = (ROOT / "server/live/play.mjs").read_text()
     named = set(re.findall(r': "([A-Z]\w+)"', play.split("const GESTURE = {")[1].split("export function actOf")[0]))
     # (Crime's own captured moves are brought in beside them: crime_setup.py.)
-    acts |= set(crime_setup.MOVES)
+    acts |= set(crime_setup.MOVES) | set(crime_setup.LOOKS)
     assert named and named <= acts, named - acts
 
 
