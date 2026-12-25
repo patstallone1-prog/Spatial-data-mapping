@@ -1208,17 +1208,20 @@ function moveDoorOffGarages(entry, door) {
 //: 0.3 to 5 m along the wall from the drawn door at more than 40: you went in through the glass.)
 const DRAWN_DOOR_MAX_M = 6, DRAWN_LEAF_MIN_M = 0.7;
 function doorsToDrawnFront(entry, doors) {
-  const plan = doors.length && typeof storeExteriorFor === "function" ? storeExteriorFor(entry.way) : null;
+  const plan = typeof storeExteriorFor === "function" ? storeExteriorFor(entry.way) : null;
   if (!plan?.origin_lon_lat) return;
   const [ox, north] = xy(...plan.origin_lon_lat), leaves = [];
   for (const f of plan.facades || []) {
     const ax = ox + f.a[0], az = -(north + f.a[1]), dx = f.b[0] - f.a[0], dz = -(f.b[1] - f.a[1]), length = Math.hypot(dx, dz);
     if (length < 0.3) continue;
     for (const o of f.openings || []) {
-      const n = o.leaf_count || (o.w > 1.6 ? 2 : 1), w = o.w / n;
+      // (A pair too narrow to go through by one leaf is gone through by both.)
+      let n = o.leaf_count || (o.w > 1.6 ? 2 : 1);
+      if (n > 1 && o.w / n < DRAWN_LEAF_MIN_M) n = 1;
+      const w = o.w / n;
       if (o.component_kind !== "door" || !(w >= DRAWN_LEAF_MIN_M) || o.v > 0.6) continue;
       const at = []; for (let i = 0; i < n; i += 1) { const u = (o.u + w * (i + 0.5)) / length; at.push([ax + dx * u, az + dz * u]); }
-      leaves.push({ at, w, taken: false });
+      leaves.push({ at, w, taken: false, street: f.role !== "secondary" });
     }
   }
   for (const door of doors) {
@@ -1236,6 +1239,25 @@ function doorsToDrawnFront(entry, doors) {
     best.taken = true;
     // (What a photograph read of it goes with it.)
     Object.assign(door, { t0: moved.t0, t1: moved.t1, cx: moved.cx, cz: moved.cz, width: moved.width });
+  }
+  if (!leaves.length || leaves.some((l) => l.taken)) return;
+  // None of its doors is at a drawn one: a guessed door had gone to a side wall, a light well or the
+  // back (docs/175: 27 of the Marina's stores had no way in, and so no room). The front's own door is
+  // the way in; a guess gives way to it, a door the map or a photograph knows stays beside it.
+  for (const drawn of [...leaves].sort((p, q) => q.street - p.street)) {
+    const [x, z] = drawn.at[0];
+    let best = null;
+    for (let edge = 0; edge + 1 < entry.local.length; edge += 1) {
+      const a = entry.local[edge], b = entry.local[edge + 1], L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2, t = L2 && ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / L2;
+      if (!(t > 0 && t < 1)) continue;
+      const off = Math.sqrt(distanceToSegmentSquared(x, z, a[0], a[1], b[0], b[1]));
+      if (off < 0.4 && (!best || off < best.off)) best = { off, edge, t };
+    }
+    const door = best && doorOn(entry, best.edge, best.t, drawn.w, 2);
+    if (!door) continue;
+    for (let i = doors.length - 1; i >= 0; i -= 1) if (doors[i].source === 2) doors.splice(i, 1);
+    doors.push(door);
+    return;
   }
 }
 function settleDoors(entry) {

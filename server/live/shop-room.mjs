@@ -48,7 +48,7 @@ export function roomBehind(R, place, door) {
   const plan = planStore({ width: Math.max(0.5, F.width - 0.06), depth: Math.max(0.5, F.depth - 0.03), doorX: F.doorX, name: place.name || "" }, place.shops[0]);
   const first = lampsOf(F)[0], me = door.me && into(F, door.me.x, door.me.z);
   if (door.lamps && !door.lamps.some((q) => Math.hypot(q.x - first.x, q.z - first.z) < LAMP_M)) return null;
-  if (me && (Math.abs(me.x) > F.width / 2 + 0.3 || me.z < -0.5 || me.z > F.depth + 0.3)) return null;
+  if (me && (Math.abs(me.x) > F.width / 2 + 0.3 || me.z < -0.5 - (F.entry || 0) || me.z > F.depth + 0.3)) return null;
   return { F, plan, floor: door.y };
 }
 //: Where the exported room is lit from (shop_rooms.mjs shopRoom ``lights``).

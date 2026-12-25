@@ -30,16 +30,27 @@ export function tradeOf(R, way, area = 0) {
   return { shops, kitchen, name, sells: Boolean(shops.length || kitchen) };
 }
 
-//: The room behind a door: {x, z, nx, nz, width, depth, doorX}, its front the wall the door is in
+//: How far in from its door a room may begin (m): a door in a bay's face or a porch's, the house's own
+//: wall further in on both sides of it. Every 0.25 m is tried.
+const ENTRY_MOST_M = 1.5;
+//: The room behind a door: {x, z, nx, nz, width, depth, doorX, entry}, its front the wall the door is in
 //: and as wide and deep as fits inside the building (view.mjs frontOf, shopFrame). ``ring``:
-//: [[x, z]] in the page's metres; ``door``: {cx, cz, nx, nz} with n pointing in.
+//: [[x, z]] in the page's metres; ``door``: {cx, cz, nx, nz} with n pointing in. ``entry``: how far in
+//: the room begins, where the wall beside the door stands further in (a bay): the way through is a
+//: passage the door's width. (A room had to begin at the door: behind a bay's door there was none.)
 export function frameBehind(ring, door, { widest = 22, deepest = 20 } = {}) {
   const { nx, nz } = door, lx = nz, lz = -nx;
   const local = ring.map(([x, z]) => [(x - door.cx) * lx + (z - door.cz) * lz, (x - door.cx) * nx + (z - door.cz) * nz]);
   const across = local.map((p) => p[0]), wide = Math.min(widest, 2 * Math.max(...across.map(Math.abs)));
-  const fit = fitRoomRect(local, { width: wide, depth: deepest, doorX: 0 });
+  let fit = null, entry = 0;
+  for (let s = 0; s <= ENTRY_MOST_M + 1e-9; s += 0.25) {
+    const got = fitRoomRect(s ? local.map(([x, z]) => [x, z - s]) : local, { width: wide, depth: deepest, doorX: 0 });
+    // (Further in only for a room half as big again.)
+    if (got && (!fit || got.width * got.depth > fit.width * fit.depth * 1.5)) { fit = got; entry = s; }
+  }
   if (!fit) return null;
-  return { x: door.cx + lx * fit.centre, z: door.cz + lz * fit.centre, nx, nz, width: fit.width, depth: fit.depth, doorX: -fit.centre };
+  const x = door.cx + nx * entry, z = door.cz + nz * entry;
+  return { x: x + lx * fit.centre, z: z + lz * fit.centre, nx, nz, width: fit.width, depth: fit.depth, doorX: -fit.centre, entry };
 }
 
 //: A shop's room as a group standing where it is, its floor at ``y``: its floor, walls and ceiling
@@ -61,6 +72,13 @@ export function shopRoom(THREE, R, { way, ring, door, y, area = 0, doc = null })
   plane("shop-ceiling", 0xf4f2ee, W, D, (m) => { m.rotation.x = Math.PI / 2; m.position.set(0, H, D / 2); });
   plane("shop-back", 0xe4ddd1, W, H, (m) => { m.rotation.y = Math.PI; m.position.set(0, H / 2, D); });
   for (const side of [-1, 1]) plane("shop-side", 0xd3cbbd, D, H, (m) => { m.rotation.y = -side * Math.PI / 2; m.position.set(side * W / 2, H / 2, D / 2); });
+  // The way in from a door in a bay: its floor, its sides and its ceiling, as far as the room.
+  if (F.entry) {
+    const w = Math.max(1, door.width || 1) + 0.3, d = F.entry + 0.03, x = F.doorX;
+    plane("shop-floor", 0x8a6f55, w, d, (m) => { m.rotation.x = -Math.PI / 2; m.position.set(x, 0, -F.entry / 2); });
+    plane("shop-ceiling", 0xf4f2ee, w, d, (m) => { m.rotation.x = Math.PI / 2; m.position.set(x, 2.6, -F.entry / 2); });
+    for (const side of [-1, 1]) plane("shop-side", 0xd3cbbd, d, 2.6, (m) => { m.rotation.y = -side * Math.PI / 2; m.position.set(x + side * w / 2, 1.3, -F.entry / 2); });
+  }
   let fixtures;
   if (trade.kitchen) {
     const service = restaurantService(R, trade.kitchen), plan = planRestaurant({ width: W, depth: D, doorX: F.doorX }, service);
