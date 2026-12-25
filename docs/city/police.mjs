@@ -17,7 +17,7 @@
 //
 // createPolice(api) is the view's (view.mjs passes what it needs); the decisions are law.mjs's.
 import { callPlan, callStep, crimeOf, pickUnit, pursuitStep, sirenSpeed, stopOutcome } from "./law.mjs";
-import { armedStep, caughtStep, mayFire, partsFor, placeFor, roamTo } from "./chase.mjs";
+import { armedStep, caughtStep, cutAt, mayFire, partsFor, placeFor, roamTo, runPace } from "./chase.mjs";
 import { policeSees, seesIt } from "./enforcement.mjs";
 
 //: The car called to an arrest, pulled up at the kerb: looked for within ``reach_m`` of you, its
@@ -257,12 +257,12 @@ export function createPolice(api) {
   function sendOut(c) {
     const at = { x: c.x, z: c.z };
     for (const u of units.values()) if (u.phase === "leaving" && !u.lost) { u.phase = "coming"; u.siren = true; u.route = null; }
-    for (let k = 0; k < 8 && inChase().length < chase.state.cars; k += 1) {
+    for (let k = 0; k < 8 && inChase().length < chase.due(); k += 1) {
       const pick = pickUnit(patrolCars(), at, stationAt(), busy());
       if (!pick) return;
       const route = routeBetween(pick, at), own = pick.from === "station", behind = [...units.values()].filter((u) => u.from === "station").length;
       if (!route && own) return;
-      const u = startUnit({ ...pick, id: own ? `patrol:unit:${c.id}:${k}` : pick.id }, c, route);
+      const u = startUnit({ ...pick, id: own ? `patrol:unit:${c.id}:${(chase.state.sent = (chase.state.sent || 0) + 1)}` : pick.id }, c, route);
       u.wait = own ? behind * 3 : 0;
     }
     for (const u of inChase()) { u.offences.add(c.offence); u.kinds.set(c.offence, c.kind); }
@@ -345,15 +345,92 @@ export function createPolice(api) {
   function chaseUnit(u, dt) {
     const S = chase.state, you = focus(), driving = car.active, known = S.found && S.unseen_s < 3;
     if (u.wait > 0) { u.wait -= dt; return; }
+    if (pinned?.u === u) { u.v = 0; return; }
     if (known && u.phase !== "pursuit") beginPursuit(u);
-    if (known && (u.part === "behind" || u.officer || (!driving && dist(u, you) < R.law.chase.out_at_m))) { pursue(u, dt); return; }
-    if (u.officer && S.unseen_s > 6) u.officer = null;                       // (back to the car)
-    if (!known && u.phase === "pursuit") { u.phase = "search"; u.siren = true; u.trail = null; u.turn = 0; }
+    if (u.officer) { onFootAfter(u, dt, known); return; }
+    // (The car stops first, and the door has to open: nobody is in front of you all at once.)
+    if (known && !driving && (u.opening !== undefined ? dist(u, you) < R.law.chase.give_up_m : mayGetOut(u, you))) {
+      u.opening ??= 0; u.v = Math.max(0, u.v - 9 * dt);
+      if (u.v > 0 && u.route) { u.d = Math.min(u.route.length, u.d + u.v * dt); const p = alongRoute(u.route, u.d, lane); u.x = p.x; u.z = p.z; u.yaw = p.yaw; } else u.v = 0;
+      if (u.v === 0 && (u.opening += dt) > R.law.chase.door_s) { u.opening = undefined; getOut(u); }
+      return;
+    }
+    u.opening = undefined;
+    if (known && driving && u.part === "behind") { pursue(u, dt); return; }
+    if (!known && u.phase === "pursuit") { u.phase = "search"; u.siren = true; u.trail = null; u.turn = 0; u.route = null; }
     let to;
-    if (known) to = placeFor(u.part, { x: you.x, z: you.z, yaw: you.yaw, speed: car.speed, driving }, u.place);
+    const cutting = known && driving && u.part !== "behind" && Math.abs(car.speed) >= 5;
+    if (cutting && u.cut && S.t < u.cut.till) to = u.cut;
+    else if (cutting && (to = cutAt(R, streets(), u.part, { x: you.x, z: you.z, yaw: you.yaw, speed: car.speed, driving }, u))) u.cut = { ...to, till: S.t + 3 };
+    else if (known) to = placeFor(u.part, { x: you.x, z: you.z, yaw: driving ? you.yaw : S.way ?? you.yaw, speed: driving ? car.speed : S.pace || 0, driving }, u.place);
     else if (!S.found && !u.reached) { to = S.about; if (dist(u, S.about) < 45 || (u.route && u.route.length - u.d < 3)) { u.reached = true; u.route = null; } }
-    else { if (!u.route || u.route.length - u.d < 6) u.turn = (u.turn || 0) + 1; to = roamTo(R, S.seen || S.about, u.place, u.turn || 0); }
+    else { if (!u.route || u.route.length - u.d < 6) u.turn = (u.turn || 0) + 1; to = roamTo(R, S.seen || S.about, u.place, u.turn || 0); to = api.mainRoad?.(to.x, to.z) || to; }
     drive(u, to, dt);
+    // (Got ahead of you in your car, it stands across the road.)
+    const cut = known && driving && u.part !== "behind" && u.route && u.route.length - u.d < 9 && dist(u, you) < 110;
+    u.across = (u.across || 0) + ((cut ? 1.15 : 0) - (u.across || 0)) * Math.min(1, dt * 1.6); if (u.across > 0.01) u.yaw += u.across;
+  }
+  //: Whether this car's officer gets out now: near you, on foot, so many already are, one after another.
+  function mayGetOut(u, you) {
+    const C = R.law.chase, S = chase.state, out = [...units.values()].filter((q) => (q.officer || q.opening !== undefined) && q !== u && q.phase !== "leaving").length;
+    return dist(u, you) < C.out_at_m && out < C.on_foot && (!out || S.t - (S.out_t ?? -1e9) > C.out_every_s) && S.t >= (u.rested || 0);
+  }
+  function getOut(u) {
+    chase.state.out_t = chase.state.t; u.v = 0; u.hand = {};
+    u.officer = { x: u.x + Math.cos(u.yaw) * 1.1, z: u.z - Math.sin(u.yaw) * 1.1, yaw: u.yaw, moving: true, run: true, ran: 0, back: false };
+    notify(`"Police! Stop right there!" An officer is out of the car and after you.`);
+  }
+  //: An officer out of the car and after you: straight at you where nothing is between, else the way you
+  //: went (the last of it they can see to), never through a wall. Out of sight, on to where you were last
+  //: seen, a look about, and back to the car, which comes for them.
+  function onFootAfter(u, dt, known) {
+    const C = R.law.chase, S = chase.state, o = u.officer, you = focus(), driving = car.active, clear = (q) => !blocked(o.x, o.z, q.x, q.z);
+    const gap = dist(o, you), sees = known && !driving && clear(you);
+    // (Left behind, or run out: back to the car. Come within a few steps of them again and they are after you.)
+    if (driving || ((gap > C.give_up_m || o.ran > C.tire_s && gap > 7) && !o.back)) o.back = true;
+    else if (o.back && sees && gap < 7) { o.back = false; o.ran = Math.min(o.ran, C.tire_s * 0.7); }
+    if (o.back) {
+      o.gesture = null; o.look = 0; drive(u, o, dt);
+      if (dist(o, u) < 3.2) { u.officer = null; u.rested = S.t + C.rest_s; return; }
+      // (To the car, which comes as near as the streets go. Nobody is taken away while you can see them.)
+      if (dist(o, u) < 60 || u.v < 0.5) goOnFoot(o, u, 3.2, dt); else { o.moving = false; o.run = false; }
+      if ((o.waits = (o.waits || 0) + dt) > 14 && (dist(o, you) > D.sees_m || !clear(you))) { u.officer = null; u.rested = S.t + C.rest_s; }
+      return;
+    }
+    u.v = 0; o.waits = 0;
+    if (!sees) {
+      o.gesture = null; (u.hand ||= {}).on = 0;
+      // The way you went, as they last knew it: the furthest of it they can see to.
+      const T = S.trail || [];
+      if (!o.to || dist(o, o.to) < 0.8 || (o.think = (o.think || 0) - dt) <= 0) { o.think = 0.5; o.to = null; for (let k = T.length - 1; k >= Math.max(0, T.length - 60) && !o.to; k -= 1) if (T[k].t >= (o.past || -1) && clear(T[k])) { o.to = T[k]; o.past = T[k].t; } o.to ||= S.seen; }
+      if (o.to && dist(o, o.to) > 0.8) { o.ran += dt; goOnFoot(o, o.to, runPace(R, o.ran), dt); }
+      else { o.moving = false; o.run = false; o.yaw += dt * 0.9; if ((o.look = (o.look || 0) + dt) > C.look_s) { o.look = 0; o.back = true; } }
+      return;
+    }
+    o.to = null; o.look = 0; o.past = S.t;
+    // (Someone armed is closed in on and held under aim from a few metres, not run into.)
+    const short = S.covering ? C.near_m - 2 : 0;
+    if (S.aiming || (S.covering && gap < C.near_m)) { o.yaw = Math.atan2(-(you.x - o.x), -(you.z - o.z)); o.moving = false; o.run = false; o.gesture = { kind: "aim", f: 1 }; return; }
+    o.gesture = null;
+    if (gap > short + 0.6) { o.ran += dt; goOnFoot(o, you, runPace(R, o.ran), dt, gap - short); } else { o.moving = false; o.run = false; o.ran = 0; }
+    const c = pinned || arrest ? null : caughtStep(R, (u.hand ||= {}), dt, { gap_m: dist(o, you), pace: S.pace });
+    if (c === "held") { pinned = { u, at: { x: you.x, z: you.z, yaw: you.yaw || 0 } }; notify(`Officer ${u.name} has you on the ground.`); }
+  }
+  function goOnFoot(o, to, pace, dt, most = Infinity) {
+    const d = dist(o, to) || 1;
+    // (At a run they come round, they do not turn on the spot: a step aside is worth something.)
+    const want = Math.atan2(-(to.x - o.x), -(to.z - o.z)), off = Math.atan2(Math.sin(want - (o.way ?? want)), Math.cos(want - (o.way ?? want))), fast = pace > 2.5 ? R.law.chase.turn_rad_s * dt : 9;
+    o.way = (o.way ?? want) + Math.max(-fast, Math.min(fast, off)); const slow = Math.abs(off) > 0.5 ? Math.max(0.25, Math.cos(Math.min(1.5, Math.abs(off)))) : 1;
+    const st = Math.min(pace * slow * dt, d, most), way = { x: -Math.sin(o.way), z: -Math.cos(o.way) }, w = api.stepAway ? api.stepAway(o, way.x, way.z, st) || way : way;
+    if (!api.stepAway) { o.x += way.x * st; o.z += way.z * st; }
+    o.yaw = Math.atan2(-w.x, -w.z); o.moving = st > 1e-4; o.run = pace > 2.5;
+  }
+  //: How you are going, and the way you went while they knew it (a point a metre and a half).
+  function followed(dt, known) {
+    const S = chase.state, you = focus(), was = S.was; S.was = { x: you.x, z: you.z };
+    if (was && dt > 0) { const m = dist(was, you), v = m / dt; S.pace = (S.pace || 0) + (Math.min(40, v) - (S.pace || 0)) * Math.min(1, dt * 2); if (v > 1) S.way = Math.atan2(-(you.x - was.x), -(you.z - was.z)); }
+    if (!known) return;
+    const T = (S.trail ||= []), l = T[T.length - 1]; if (!l || dist(l, you) > 1.5) { T.push({ x: you.x, z: you.z, t: S.t }); if (T.length > 400) T.splice(0, 100); }
   }
   //: By the streets to ``to``, its siren on, round whoever is in the way.
   function drive(u, to, dt) {
@@ -364,7 +441,10 @@ export function createPolice(api) {
     const left = u.route.length - u.d, way = api.inTheWay?.(u) || null;
     // (Something ahead: out round it, or, where there is no room, down to its pace.)
     u.aside = (u.aside || 0) + ((way ? way.side : 0) - (u.aside || 0)) * Math.min(1, dt * 2.2);
-    const want = Math.min(sirenSpeed(R, speedLimitAt(u.x, u.z)), Math.max(0, left / 1.4), way?.pace ?? Infinity);
+    // (After someone in a car: as fast as it goes, and round the corners as a car can.)
+    const flat = chase.state.found && chase.state.unseen_s < 3 && car.active, a = flat ? alongRoute(u.route, u.d + 2, 0) : null, b = flat ? alongRoute(u.route, Math.min(u.route.length, u.d + 16), 0) : null, turn = flat ? Math.abs(Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw))) : 0;
+    const most = flat ? (turn > 0.25 ? Math.max(7, Math.sqrt(R.law.chase.corner_ms2 * 14 / turn)) : R.law.chase.car_ms) : sirenSpeed(R, speedLimitAt(u.x, u.z));
+    const want = Math.min(most, Math.max(0, left / 1.4), way?.pace ?? Infinity);
     u.v += Math.max(-9 * dt, Math.min(5 * dt, want - u.v));
     u.d = Math.min(u.route.length, u.d + Math.max(0, u.v) * dt);
     const p = alongRoute(u.route, u.d, lane);
@@ -374,11 +454,12 @@ export function createPolice(api) {
   function chaseFrame(dt) {
     const S = chase.state, you = focus(), all = inChase();
     if (!S.on) return;
+    followed(dt, S.found && S.unseen_s < 3);
     if (arrest || pinned) { if (arrest) endChase(false); return; }
-    const eye = (u) => u.officer || u, sees = all.filter((u) => !(u.wait > 0) && dist(eye(u), you) < D.sees_m * (S.found && car.active ? 1.7 : 1) && (S.found || looksAt(eye(u), you)) && !blocked(eye(u).x, eye(u).z, you.x, you.z)).sort((a, b) => dist(eye(a), you) - dist(eye(b), you));
+    const eye = (u) => u.officer || u, sees = all.filter((u) => !(u.wait > 0) && dist(eye(u), you) < (car.active ? D.sees_m * (S.found ? 1.7 : 1) : S.found ? R.law.chase.sees_foot_m : D.sees_m) && (S.found || looksAt(eye(u), you)) && !blocked(eye(u).x, eye(u).z, you.x, you.z)).sort((a, b) => dist(eye(a), you) - dist(eye(b), you));
     if (sees.length && !S.found) notify("They have seen you.");
     const parts = partsFor(all.length); [...all].sort((a, b) => (b.part === "behind" ? 1 : 0) - (a.part === "behind" ? 1 : 0) || dist(a, you) - dist(b, you)).forEach((u, k) => { u.part = parts[k]; u.place = k; });
-    if (all.length < S.cars && all.length && (S.refill = (S.refill || 0) + dt) > 4) { S.refill = 0; sendOut({ ...all[0].crime, x: S.about.x, z: S.about.z }); }
+    if (all.length < chase.due() && all.length && (S.refill = (S.refill || 0) + dt) > 2) { S.refill = 0; sendOut({ ...all[0].crime, x: S.about.x, z: S.about.z }); }
     const armed = Boolean(api.armed?.());
     // (Whoever may fire is an officer out of the car, never the car: one 24 m off with nobody out of it did.)
     const now = { armed, severity: S.severity, attacked: S.attacked }, by = sees.find((u) => u.officer) || null;
@@ -400,11 +481,12 @@ export function createPolice(api) {
   }
   function endChase(all) { chase.end(); gun.t = null; gun.called = false; for (const u of units.values()) if (u !== arrest && u !== pinned?.u && (all || u.phase !== "stop")) { u.lost = true; leave(u); } }
   //: Held down on the ground, an officer over you, till it is three seconds: then the arrested shot.
-  function pinnedFrame() {
+  function pinnedFrame(dt) {
     if (!pinned) return;
     const { u, at } = pinned, o = u.officer;
     if (!o) { pinned = null; return; }
     placeAvatar(at.x, groundAt(at.x, at.z), at.z, at.yaw);
+    if (caughtStep(R, u.hand, dt, { gap_m: 0 }) === "pinned") { pinned = null; pose = null; u.phase = "stop"; u.stop = { outcome: "arrest", step: "cuff", t: 0 }; arrest = u; book(u); cutAway(u); return; }
     o.x = at.x + Math.cos(at.yaw) * 0.55; o.z = at.z - Math.sin(at.yaw) * 0.55; o.yaw = Math.atan2(-(at.x - o.x), -(at.z - o.z)); o.moving = false; o.run = false; o.work = "treat"; o.gesture = null;
     pose = { kind: "pinned", f: 1 };
   }
@@ -435,7 +517,7 @@ export function createPolice(api) {
     } else if (driving) {
       // Behind you at a car's length or two: faster than you when far, never into you.
       const yourV = driving ? Math.abs(car.speed) : 1.5;
-      const want = Math.max(0, Math.min(D.siren_ms[1] + 4, yourV + 3 + (gap - 9) * 0.45));
+      const want = Math.max(0, Math.min(chase?.state.on ? cornerPace(u, T) : D.siren_ms[1] + 4, yourV + 3 + (gap - 9) * 0.45));
       u.v += Math.max(-9 * dt, Math.min(5 * dt, want - u.v));
       u.d = Math.min(end - (driving ? 8 : 4), u.d + Math.max(0, u.v) * dt);
       const p = alongTrail(T.pts, T.s, u.d);
@@ -443,20 +525,9 @@ export function createPolice(api) {
     }
     let gapNow = dist(u, you);
     if (u.officer && !driving) {
-      // (Someone armed is closed in on and held under aim from a few metres, not run into.)
-      const o = u.officer, d = dist(o, you), short = chase?.state.on && chase.state.covering ? R.law.chase.near_m - 2 : 0, st = Math.max(0, Math.min(d - short, Q.officer_run_ms * dt));
+      const o = u.officer, d = dist(o, you), st = Math.min(d, Q.officer_run_ms * dt);
       o.x += ((you.x - o.x) / (d || 1)) * st; o.z += ((you.z - o.z) / (d || 1)) * st; o.yaw = Math.atan2(-(you.x - o.x), -(you.z - o.z)); o.moving = true; o.run = true;
       gapNow = dist(o, you);
-    }
-    if (chase?.state.on && !driving && u.officer) {
-      const o = u.officer;
-      if (chase.state.aiming || (chase.state.covering && gapNow < R.law.chase.near_m)) { o.moving = false; o.run = false; o.gesture = { kind: "aim", f: 1 }; return; }
-      o.gesture = null;
-      const c = caughtStep(R, (u.hand ||= {}), dt, { gap_m: gapNow, still: (api.pace?.() ?? 0) < 0.6 });
-      if (c === "surrender") startStop(u, true);
-      else if (c === "held") { pinned = { u, at: { x: you.x, z: you.z, yaw: you.yaw || 0 } }; notify(`Officer ${u.name} has you on the ground.`); }
-      else if (c === "pinned") { pinned = null; pose = null; u.phase = "stop"; u.stop = { outcome: "arrest", step: "cuff", t: 0 }; arrest = u; book(u); cutAway(u); }
-      return;
     }
     const ev = pursuitStep(R, u.P, dt, { gap_m: gapNow, driving, speed: driving ? Math.abs(car.speed) : 2, sees: gapNow < D.sees_m * 1.6 });
     if (ev === "plate" && !u.plateRead) {
@@ -467,6 +538,11 @@ export function createPolice(api) {
     } else if (ev === "pulled_over") startStop(u);
     else if (ev === "caught") startStop(u, true);
     else if (ev === "lost" && !chase?.state.on) lost(u);
+  }
+  //: No quicker round a corner of your trail than a car can go, and no quicker than it is.
+  function cornerPace(u, T) {
+    const C = R.law.chase, a = alongTrail(T.pts, T.s, u.d + 2), b = alongTrail(T.pts, T.s, u.d + 14), turn = Math.abs(Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw)));
+    return Math.min(C.car_ms, turn > 0.25 ? Math.max(7, Math.sqrt(C.corner_ms2 * 12 / turn)) : C.car_ms);
   }
   function lost(u) {
     if (u.lost) return;
@@ -900,7 +976,7 @@ export function createPolice(api) {
   //: A frame: the callers no one draws, each car, the lights.
   function frame(dt) {
     stepUnseen(dt);
-    if (chase) { chaseFrame(dt); pinnedFrame(); }
+    if (chase) { chaseFrame(dt); pinnedFrame(dt); }
     for (const u of [...units.values()]) { try { stepUnit(u, dt); } catch (error) { console.warn("kerbside: a patrol car stopped", error); done(u); } }
     const now = performance.now();
     while (crimes.length && now - crimes[0].t0 > 180_000) crimes.shift();

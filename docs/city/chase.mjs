@@ -17,14 +17,14 @@ export function responseTo(R, severity) {
 
 export function createChase(R) {
   const C = R.law.chase;
-  const S = { on: false, severity: 0, cars: 0, helicopter: false, most_s: 0, t: 0, unseen_s: 0, seen: null, about: null, found: false, arrived: false };
+  const S = { on: false, found_t: null, severity: 0, cars: 0, helicopter: false, most_s: 0, t: 0, unseen_s: 0, seen: null, about: null, found: false, arrived: false };
   const raise = (severity) => { const r = responseTo(R, severity); if (r) { S.severity = Math.max(S.severity, Math.min(6, severity)); S.cars = Math.max(S.cars, r.cars); S.helicopter ||= r.helicopter; S.most_s = Math.max(S.most_s, r.most_s); } return r; };
   return {
     state: S,
     //: Reported, or seen by an officer: ``about`` where that was. false: not grave enough.
     begin(severity, about) {
       if (S.on) return this.crime(severity, about);
-      Object.assign(S, { severity: 0, cars: 0, helicopter: false, most_s: 0, t: 0, unseen_s: 0, seen: null, found: false, arrived: false });
+      Object.assign(S, { found_t: null, severity: 0, cars: 0, helicopter: false, most_s: 0, t: 0, unseen_s: 0, seen: null, found: false, arrived: false, attacked: false, aiming: false, trail: null, was: null, way: null, pace: 0, out_t: null });
       if (!raise(severity)) return false;
       S.on = true; S.about = { x: about.x, z: about.z };
       return true;
@@ -40,9 +40,11 @@ export function createChase(R) {
     step(dt, { sees = null, there = false } = {}) {
       if (!S.on) return null;
       S.t += dt; S.arrived ||= there;
-      if (sees) { S.seen = { x: sees.x, z: sees.z }; S.found = true; S.unseen_s = 0; } else if (S.arrived || S.found) S.unseen_s += dt;
-      return S.t >= S.most_s || S.unseen_s >= (S.found ? C.unseen_s : C.search_s) ? "away" : null;
+      if (sees) { S.seen = { x: sees.x, z: sees.z }; S.found = true; S.found_t ??= S.t; S.unseen_s = 0; } else if (S.arrived || S.found) S.unseen_s += dt;
+      return S.t >= S.most_s || (S.t >= C.least_s && S.unseen_s >= (S.found ? C.unseen_s : C.search_s)) ? "away" : null;
     },
+    //: How many cars are on it by now, of those it will come to: they are called in, not all sent at once.
+    due() { return Math.min(S.cars, C.first_cars + Math.floor(S.t / C.more_every_s) + (S.found_t === null ? 0 : 1 + Math.floor((S.t - S.found_t) / C.backup_s))); },
     end() { S.on = false; },
   };
 }
@@ -51,15 +53,52 @@ export function partsFor(n) { return Array.from({ length: Math.max(0, n) }, (_, 
 //: ``you``: {x, z, yaw, speed (m/s), driving}. Ahead is (-sin yaw, -cos yaw).
 export function placeFor(part, you, k = 0) {
   const fx = -Math.sin(you.yaw || 0), fz = -Math.cos(you.yaw || 0), v = Math.abs(you.speed || 0), at = (a, s) => ({ x: you.x + fx * a - fz * s, z: you.z + fz * a + fx * s });
-  if (!you.driving) { const a = k * 2.1 + 0.6; return part === "behind" ? { x: you.x, z: you.z } : { x: you.x + Math.cos(a) * 26, z: you.z + Math.sin(a) * 26 }; }
+  // (On foot and running: ahead of you, to get out in your way; the rest at the sides, or round you stood.)
+  if (!you.driving && v < 2) { const a = k * 2.1 + 0.6; return part === "behind" ? { x: you.x, z: you.z } : { x: you.x + Math.cos(a) * 26, z: you.z + Math.sin(a) * 26 }; }
+  if (!you.driving) return part === "behind" ? { x: you.x, z: you.z } : part === "ahead" ? at(70, 0) : part === "beside" ? at(35, 60) : at(20, k % 2 ? -60 : 60);
+  // (Slowed right down in your car: they shut you in, before and behind.)
+  if (v < 5) return part === "ahead" ? at(9, 0) : part === "beside" ? at(12, 0) : { x: you.x, z: you.z };
   if (part === "beside") return at(20 + v * 2, 95);
   if (part === "ahead") return at(70 + v * 8, 0);
   if (part === "closing") return at(v * 3, k % 2 ? -70 : 60);
   return { x: you.x, z: you.z };
 }
+//: Where a car makes for to be in front of someone driving: down the road they are on ("ahead"), or round
+//: its next turn to the right ("beside") or left ("closing"), the first corner it can be at before them.
+//: ``from`` {x, z}: the police car. null where the streets do not say (placeFor then).
+export function cutAt(R, streets, part, you, from) {
+  if (!streets?.edges || !you.driving || part === "behind" || Math.abs(you.speed || 0) < 5) return null;
+  const v = Math.max(8, Math.abs(you.speed)), at = (i) => streets.nodes[i], fx = -Math.sin(you.yaw || 0), fz = -Math.cos(you.yaw || 0);
+  let cur = streets.nearest(you.x + fx * 10, you.z + fz * 10, "drive", 60), hx = fx, hz = fz, d = 10, turned = part === "ahead", last = null, prev = null;
+  if (cur === null || cur === undefined) return null;
+  for (let n = 0; n < 60 && d < 420; n += 1) {
+    let best = null, bs = -Infinity;
+    for (const e of streets.edges[cur]) {
+      if (!e.drive || e.to === prev) continue;
+      const q = at(e.to), L = Math.hypot(q.x - at(cur).x, q.z - at(cur).z) || 1, ex = (q.x - at(cur).x) / L, ez = (q.z - at(cur).z) / L, on = ex * hx + ez * hz, right = -ex * hz + ez * hx;
+      if (on < -0.6) continue;
+      const s = turned ? on : Math.abs(right) > 0.6 && Math.sign(right) === (part === "beside" ? 1 : -1) ? 3 : on;
+      if (s > bs) { bs = s; best = { e, ex, ez }; }
+    }
+    if (!best) break;
+    if (bs === 3) turned = true;
+    prev = cur; cur = best.e.to; hx = best.ex; hz = best.ez; d += best.e.length; last = at(cur);
+    if (d > 45 && turned && Math.hypot(last.x - from.x, last.z - from.z) * 1.3 / R.law.chase.car_ms + 1.5 < d / v) return { x: last.x, z: last.z };
+  }
+  return last && { x: last.x, z: last.z };
+}
 export function roamTo(R, about, k, turn) {
   const [a, b] = R.law.chase.roam_m, w = turn * 1.9 + k * (Math.PI * 2 / 3.3), r = a + (b - a) * (((turn * 7 + k * 3) % 5) / 4);
   return { x: about.x + Math.cos(w) * r, z: about.z + Math.sin(w) * r };
+}
+
+//: The corner of a main road nearest (x, z): those looking for you go round by them. null: none within 250 m.
+const MAIN = new WeakMap();
+export function mainRoad(streets, x, z) {
+  if (!streets?.nodes) return null;
+  if (!MAIN.has(streets)) MAIN.set(streets, streets.nodes.filter((n, i) => n.drive && (!streets.reach || streets.reach.has(i)) && streets.edges[i].some((e) => e.drive && e.cls !== "residential" && e.cls !== "shared" && e.cls !== "service")));
+  let best = null, bd = 250; for (const n of MAIN.get(streets)) { const d = Math.hypot(n.x - x, n.z - z); if (d < bd) { bd = d; best = n; } }
+  return best && { x: best.x, z: best.z };
 }
 
 //: Whether officers may shoot at all: never at someone unarmed, whatever else they have done.
@@ -82,10 +121,13 @@ export function armedStep(R, w, dt, now) {
   if (w.t < R.law.chase.drop_s) return null;
   w.t = 0; return "fire";
 }
-//: A hand on you: stood still you have given yourself up; else you are held down, and it is three seconds.
-export function caughtStep(R, w, dt, { gap_m, still }) {
-  if (gap_m > R.law.pursuit.catch_m + (w.held ? 1.2 : 0)) { w.held = false; w.t = 0; return null; }
-  if (!w.held && still) return "surrender";
+//: An officer's pace, ``ran`` s after setting off: quicker than you for a moment, a little slower after.
+export function runPace(R, ran) { const C = R.law.chase; return ran < C.burst_s ? C.burst_ms : C.run_ms; }
+//: A hand on you: kept there half a second it holds (a whole one at a run: run by one and it slips), you are down, and it is
+//: three seconds. Standing about is not giving up: only your hands in the air are (police.mjs surrender).
+export function caughtStep(R, w, dt, { gap_m, pace = 0 }) {
+  if (gap_m > R.law.pursuit.catch_m + (w.held ? 1.2 : 0)) { w.held = false; w.t = 0; w.on = 0; return null; }
+  if (!w.held && (w.on = (w.on || 0) + dt) < (pace > R.law.chase.grab_run_ms ? R.law.chase.grab_run_s : R.law.chase.grab_s)) return null;
   if (!w.held) { w.held = true; w.t = 0; return "held"; }
   w.t += dt; return w.t >= R.law.chase.pin_s ? "pinned" : null;
 }
