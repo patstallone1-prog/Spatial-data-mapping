@@ -56,6 +56,11 @@
    "source": "Kenney (the project's own docs/city/models/objects/k-food-soda-bottle.glb)",
    "url": "https://kenney.nl/assets/food-kit",
    "licence": "CC0-1.0"
+  },
+  "moves/pistol.glb": {
+   "source": "Quaternius, Universal Animation Library 1 [Standard]: Pistol_Aim_Neutral, Pistol_Shoot, Pistol_Reload, Pistol_Idle_Loop, retargeted by tools/unreal/pistol_moves.py",
+   "url": "https://github.com/J-Ponzo/gltf-universal-animation-library",
+   "licence": "CC0-1.0"
   }
  }
 }

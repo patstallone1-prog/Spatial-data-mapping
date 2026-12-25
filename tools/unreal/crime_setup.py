@@ -36,7 +36,7 @@ HOLES = "MPC_KerbsideHoles"
 HOLE_COUNT = 8          # (UKerbsideGlass::HolesMost)
 SOURCE_TAG, HOLED_TAG = "kerbside.source", "kerbside.holes"
 #: The moves, by the name AKerbsideWalker::PlayAct and the sidecar ask for them by.
-MOVES = ("Vault", "Throw", "PickUpFloor", "SwingHeld", "Aim", "HandOver", "CrouchDown", "Stumble", "OpenDoor")
+MOVES = ("Vault", "Throw", "PickUpFloor", "SwingHeld", "Aim", "Shoot", "Reload", "PistolReady", "HandOver", "CrouchDown", "Stumble", "OpenDoor")
 
 
 def hole_hlsl(count: int = HOLE_COUNT) -> str:
