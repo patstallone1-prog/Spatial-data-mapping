@@ -291,7 +291,7 @@ void UKerbsideShopFloor::Read(const TSharedPtr<FJsonObject>& Told)
     // Something to press: the mouse is let go of, once, as it is for the phone; and it is back to looking round when that is answered.
     const bool bNow = bCheckout || !CardSku.IsEmpty();
     AKerbsideHUD* Hud = AKerbsideHUD::Of(GetWorld()->GetFirstPlayerController());
-    if (Hud && bNow && !bHad && !Hud->IsMouseFree()) { Hud->FreeMouse(); bFreed = true; }
+    if (Hud && bNow && !bHad && !Hud->IsMouseFree()) { Hud->FreeMouse(false); bFreed = true; }
     else if (!bNow && bFreed) { if (Hud && Hud->IsMouseFree()) Hud->CaptureMouse(); bFreed = false; }
 }
 
@@ -560,7 +560,12 @@ void UKerbsideShopFloor::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
         const float Y = FMath::Clamp(At.Z > 0.0 ? static_cast<float>(At.Y) - CardHigh - 130.f : H * .25f, 16.f, H - CardHigh - 120.f);
         Hud->AddButton(FBox2D(FVector2D(X - 8.f, Y - 8.f), FVector2D(X + CardWide + 8.f, Y + CardHigh + 86.f)), FString(), FString());
         Hud->DrawRect(FLinearColor(.95f, .95f, .94f, 1.f), X - 8.f, Y - 8.f, CardWide + 16.f, CardHigh + 94.f);
-        if (UTexture2D* Seen = Picture(CardSku)) Hud->DrawTexture(Seen, X, Y, CardWide, CardHigh, 0.f, 0.f, 1.f, 1.f, FLinearColor::White, BLEND_Opaque);
+        UTexture2D* Seen = Picture(CardSku);
+#if WITH_EDITOR
+        // (Still being made ready, in the editor's own build: the card stays plain, for the engine puts a chequered square there.)
+        if (Seen && Seen->IsDefaultTexture()) Seen = nullptr;
+#endif
+        if (Seen) Hud->DrawTexture(Seen, X, Y, CardWide, CardHigh, 0.f, 0.f, 1.f, 1.f, FLinearColor::White, BLEND_Opaque);
         Hud->DrawText(CardName, FLinearColor(.05f, .06f, .08f), X + 4.f, Y + CardHigh + 8.f, Font, 1.1f);
         Hud->DrawText(CardPrice, FLinearColor(.05f, .06f, .08f), X + CardWide - 4.f - Wide(CardPrice, 1.1f).X, Y + CardHigh + 8.f, Font, 1.1f);
         const float Half = CardWide * .5f, Low = Y + CardHigh + 38.f;

@@ -122,11 +122,11 @@ namespace
 
 AKerbsideHUD* AKerbsideHUD::Of(const APlayerController* Player) { return Player ? Cast<AKerbsideHUD>(Player->GetHUD()) : nullptr; }
 
-void AKerbsideHUD::FreeMouse()
+void AKerbsideHUD::FreeMouse(bool bSay)
 {
     APlayerController* Player = GetOwningPlayerController();
     if (!Player) return;
-    bMouseFree = true; FreedAt = GetWorld()->GetRealTimeSeconds();
+    bMouseFree = true; FreedAt = bSay ? GetWorld()->GetRealTimeSeconds() : -100.0;
     Player->SetShowMouseCursor(true);
     FInputModeGameAndUI Mode;
     Mode.SetHideCursorDuringCapture(false);

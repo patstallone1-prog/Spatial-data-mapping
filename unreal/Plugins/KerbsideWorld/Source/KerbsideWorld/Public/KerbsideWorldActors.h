@@ -248,7 +248,7 @@ public:
 
     /** Esc: the pointer out, and in again. A click on a button presses it; a click anywhere else goes
      *  back to looking round with the mouse. */
-    void FreeMouse();
+    void FreeMouse(bool bSay = true);
     void CaptureMouse();
     bool IsMouseFree() const { return bMouseFree; }
     struct FButton { FBox2D At; FString Act, Id; };
