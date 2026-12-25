@@ -107,3 +107,17 @@ test("you stand before what you sweep and pick up, not on it", async () => {
   const c = city(); await atWork(c, "sweep"); const s = c.work.found.find((q) => q.act === "sweep"), d = (a, b) => Math.hypot(a.x - b.x, a.z - b.z); assert.ok(d(s.spot, s.to) > 0.55); assert.ok(d(s.spot, s.heapAt) > d(s.to, s.heapAt), "it is pushed away from you");
   await c.play.act({ act: "shop_out" }); c.to(s.spot); await c.step(5); await c.r(); await hold(c); const heap = c.work.found.find((q) => q.heap) || [...c.work.sites.values()].find((q) => q.heap); assert.ok(heap); for (const t of heap.things) { assert.ok(d(t, heap.spot) > 0.2, "not under your feet"); assert.ok(d(t, heap.to) < 0.2); }
 });
+test("of two pieces of work in reach, the nearest you have the tools for is offered", async () => {
+  const c = city(); await c.step(1); const at = c.play.at, W = c.work, site = (id, act, d) => ({ id, act, target: id, spot: { x: at.x + d, z: at.z }, things: [] }); W.window = () => null;
+  W.found = [site("a", "litter", 0.4), site("b", "board", 1.2)]; Object.assign(c.p.inventory, { hammer: 1, lumber: 1, nails: 1 }); assert.equal(W.prompt().site.id, "b", "no bag for the nearer one");
+  c.p.inventory.trash_bag = 1; assert.equal(W.prompt().site.id, "a", "a bag: the nearer"); for (const k of ["hammer", "lumber", "nails", "trash_bag"]) delete c.p.inventory[k]; assert.equal(W.prompt().site.id, "a"); assert.equal(W.prompt().id, "work:needs");
+  W.window = () => ({ id: "w", pane: { x: at.x + 1.5, z: at.z } }); Object.assign(c.p.inventory, { hammer: 1, lumber: 1, nails: 1 }); assert.equal(W.prompt().site.act, "board", "nor does a heap of litter hide a broken window");
+});
+test("a passer-by begins no talk while work is under way or in reach; you still can", async () => {
+  const c = city(), P = c.play, B = P.bar; await c.step(2); const one = { id: "home:1:0", x: P.at.x + 1, z: P.at.z, yaw: 0, person: { id: "home:1:0", name: "Ana Diaz", sex: "female", age: 30, role: "clerk" } };
+  if (!B.ready) for (let i = 0; i < 40 && !B.ready; i += 1) await new Promise((r) => setTimeout(r, 25)); const had = P.talks.entries.bind(P.talks); P.talks.entries = () => [...had(), one]; const wait = async (n) => { for (let i = 0; i < n && !B.talkingTo; i += 1) { one.x = P.at.x - Math.sin(P.at.yaw || 0); one.z = P.at.z - Math.cos(P.at.yaw || 0); await c.step(1); await new Promise((r) => setTimeout(r, 20)); } return B.talkingTo; };
+  const look = c.work.look.bind(c.work), near = { id: "x", act: "board", target: "x", spot: { x: P.at.x, z: P.at.z }, things: [] }; c.work.look = () => [...look(), near]; Object.assign(c.p.inventory, { hammer: 1, lumber: 1, nails: 1 });
+  await c.step(6); assert.equal(c.work.taken(), true); assert.equal(await wait(150), null, "left to it"); assert.ok(P.speakTo(one.id).ok); assert.equal(B.talkingTo, one.id); await c.step(3); assert.equal(B.talkingTo, one.id, "yours goes on"); B.end();
+  c.work.look = look; await c.step(6); assert.equal(c.work.taken(), false);
+  const two = { ...one, id: "home:2:0", person: { ...one.person, id: "home:2:0", name: "Bo Reyes" } }; P.talks.entries = () => [...had(), two]; const until = Date.now() + 6000; for (; Date.now() < until && !B.talkingTo;) { two.x = P.at.x - Math.sin(P.at.yaw || 0); two.z = P.at.z - Math.cos(P.at.yaw || 0); await c.step(1); await new Promise((r) => setTimeout(r, 20)); } assert.equal(B.talkingTo, two.id, "with nothing to do, they do begin");
+});

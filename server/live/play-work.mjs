@@ -156,12 +156,16 @@ export class LiveWork {
     if (this.on) return this.held && this.on.row.play === "hold" ? null : this.on.row.play === "beat" ? null : { id: "work:on", word: this.on.row.label };
     if (this.load) { const d = this.drop(); return d ? { id: "work:drop", word: d.word } : null; }
     if (P.car.active) return null;
-    let best = null, bd = Infinity;
-    for (const s of this.found || []) { const d = far(s.spot, at); if (d < (s.reach || REACH) && d < bd) { bd = d; best = s; } }
-    if (best) return this.offer(best);
-    const q = this.window(); if (q) return this.offer({ id: `board:${q.id}`, act: "board", target: q.id, spot: { x: q.pane.x, z: q.pane.z }, pane: q });
-    return this.counter();
+    return this.within(at) || this.counter();
   }
+  //: The work within reach of you: the nearest you have the tools for, else the nearest; or null.
+  within(at = this.play.at) {
+    const near = (this.found || []).filter((s) => far(s.spot, at) < (s.reach || REACH)), q = this.window();
+    if (q) near.push({ id: `board:${q.id}`, act: "board", target: q.id, spot: { x: q.pane.x, z: q.pane.z }, pane: q });
+    const list = near.map((s) => ({ d: far(s.spot, at), o: this.offer(s) })).sort((a, b) => (a.o.id === "work:needs") - (b.o.id === "work:needs") || a.d - b.d); return list[0]?.o || null;
+  }
+  //: Your hands are at work, or could be at once: nobody passing begins to talk to you then (you may still begin).
+  taken() { return this.busyHands() || (!this.play.car.active && Boolean(this.p()) && this.within()?.id === "work:do"); }
   offer(site) {
     const row = ACT[site.act], lent = this.task(site.act) || (site.heap && String(this.p().job?.place?.id) === site.heap && this.shift()), lack = lent ? null : missing(this.R, this.p(), row);
     return { id: lack ? "work:needs" : "work:do", word: row.label, ...(lack ? { needs: `needs ${lack}` } : {}), site };

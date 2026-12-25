@@ -249,7 +249,7 @@ export class LivePlay {
         return r;
       },
       fmt: (x) => R.fmt(x), onPhone: (e) => /phone|calling/.test(e.activity || ""), ring: (on) => { if (on) this.sounds.hear("phone_buzz"); }, onCall: () => {},
-      free: () => !(this.crime?.work.busyHands() && !this.bar.talkingTo) && !this.moment && (!this.car.active || this.talks.atWindow()) && !this.riding && !this.courtroom.active && !this.police.locked && !this.crime?.busyWith() && !(live.player.speed > 1.5),
+      free: () => !(!this.bar?.talkingTo && this.crime?.work.taken()) && !this.moment && (!this.car.active || this.talks.atWindow()) && !this.riding && !this.courtroom.active && !this.police.locked && !this.crime?.busyWith() && !(live.player.speed > 1.5),
       callers: () => { const p = this.self(); return (p && this.world()?.callersFor?.(p.id)) || []; },
       caller: (kind) => { const name = { boss: "Work", lawyer: "Your lawyer" }[kind] || "Unknown number"; return { id: `call:${kind}`, name, sex: hash32(kind) % 2 ? "female" : "male", age: 42, tone: ["warm", "direct", "expressive"][hash32(kind) % 3], role: "resident" }; } });
   }
