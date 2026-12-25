@@ -4049,8 +4049,8 @@ export class Drivers {
     //: Whether a car's move from ``a`` to ``b`` takes it into the side of one whose middle is behind its own.
     const alongside = (id, a, b, reach) => {
       let who = null; const fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw);
-      const test = (oid, ob) => { if (who || oid === id) return; const o = ob.at[Math.floor(ob.at.length / 2)]; if ((o[0] - a.x) * fx + (o[1] - a.z) * fz > 0) return; const later = into(b.body, ob, 0.25); if (later > 0 && later > into(a.body, ob, 0.25) + 1e-4) who = oid; };
-      near(b.x, b.z, reach, (oid) => test(oid, pos.get(oid).body)); for (let k = 0; k < others.length; k += 1) if (!blockers[k].told) test(others[k].id, others[k].body);
+      const test = (oid, ob) => { if (who || oid === id) return; const o = ob.at[Math.floor(ob.at.length / 2)]; if ((o[0] - a.x) * fx + (o[1] - a.z) * fz > 0) return; const later = into(b.body, ob, 0.05); if (later > 0 && later > into(a.body, ob, 0.05) + 1e-4) who = oid; };
+      near(b.x, b.z, reach, (oid) => { const o = pos.get(oid); if (Math.cos(o.yaw - a.yaw) > 0.5) test(oid, o.body); }); for (let k = 0; k < others.length; k += 1) if (!blockers[k].told) test(others[k].id, others[k].body);
       return who;
     };
     // (Stood in a stall with its signal on, or backing out of it: where it really is, for the cars about
