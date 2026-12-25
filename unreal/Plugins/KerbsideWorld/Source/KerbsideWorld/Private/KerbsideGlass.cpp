@@ -18,6 +18,7 @@
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
+#include "KerbsideShopFloor.h"
 #include "KerbsideWorldActors.h"
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Materials/MaterialParameterCollection.h"
@@ -409,7 +410,9 @@ void UKerbsideGlass::Keys(float Dt)
     if (!Who || !Play || Play->IsHeld() || Play->IsPhoneOut() || IsClimbing()) { Charge = -1.f; return; }
     const UKerbsideArms* Arms = GetWorld()->GetSubsystem<UKerbsideArms>();
     if (Arms && Arms->IsAiming()) { Charge = -1.f; return; }
-    if (PC->WasInputKeyJustPressed(EKeys::LeftMouseButton) && !Who->IsMouseFree()) PickUp();
+    // (Pointing at something on a shop's shelf, the button takes that.)
+    const UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld());
+    if (PC->WasInputKeyJustPressed(EKeys::LeftMouseButton) && !Who->IsMouseFree() && !(Shop && Shop->IsPointing())) PickUp();
     // R: what is left in the frame knocked out, with a tool.
     if (PC->WasInputKeyJustPressed(EKeys::R) && !Hand.IsEmpty())
         for (const TPair<FString, FBroken>& B : Broken)

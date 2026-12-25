@@ -31,6 +31,7 @@ import { frameBehind } from "../../tools/unreal/shop_rooms.mjs";
 const r3 = (v) => Math.round(v * 1000) / 1000 + 0;
 const OBJECTS = new URL("../../docs/city/objects.json", import.meta.url);
 //: How near a till you are asked to pay (m, as the page's shop-floor.mjs ASK_M), and how much is a full bag.
+const BEHIND_M = 0.42;
 export const TILL_M = 2.3, FULL = 24;
 //: A garment hangs every so far along its rail (m), its top this high, so many of a kind together.
 const RAIL = { every: 0.17, y: 1.56, run: 4 }, TABLE = { every: 0.36, y: 0.806 };
@@ -162,7 +163,9 @@ export class ShopRoom {
     const S = this.now;
     if (!S) return { ok: true, stolen: [] };
     this.now = null; this.receipt = null;
-    const r = await this.play.send("bag_leave", { place: { id: S.id } });
+    // (Led out in cuffs, or carried: that is no theft. What was not paid for goes back.)
+    const led = this.play.hold === "arrest" || Boolean(this.play.moment) || Boolean(this.play.courtroom?.active);
+    const r = await this.play.send(led ? "trolley_leave" : "bag_leave", { place: { id: S.id } });
     if (this.play.fresh) await this.play.fresh();
     // The shop sees it go: its people phone it in, as anyone robbed does (police.mjs), and come it may.
     if (r.ok && r.stolen?.length) {
@@ -246,6 +249,15 @@ export class ShopRoom {
     });
   }
 
+  //: Behind the till or counter nearest you, looking over it ({x, z, yaw} in the page's frame), or null.
+  behindTill() {
+    const S = this.now; if (!S) return null;
+    const me = into(S.room.F, this.play.at.x, this.play.at.z), f = S.room.plan.fixtures.filter((q) => q.role === "till" || q.role === "counter").sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
+    if (!f) return null;
+    const { yaw, deep } = fixtureFrame(f), s = Math.sin(yaw), c = Math.cos(yaw), F = S.room.F, off = deep / 2 + BEHIND_M;
+    return { ...outOf(F, f.x + s * off, f.z + c * off), yaw: yaw + Math.atan2(F.nx, F.nz) };
+  }
+
   //: A bill in words: {lines: [{id, text, price}], tax, total}.
   inWords(bill) {
     return { lines: [...bill.lines.map((l) => ({ id: l.id, text: l.n > 1 ? `${l.name} x${l.n}` : l.name, price: dollars(l.price) })), ...(bill.fee ? [{ id: "fee", text: "Card fee", price: dollars(bill.fee) }] : [])],
@@ -271,10 +283,13 @@ export class ShopRoom {
       worn, warn: null, closet: p && this.play.world()?.wardrobeOf ? this.play.world().wardrobeOf(p).slice(0, 12).map(({ id, name }) => ({ id, name })) : [] };
     const shut = this.shut(); if (shut.length) out.shut = shut;
     if (this.receipt) { if (Date.now() < this.receipt.until) { const { until, ...slip } = this.receipt; out.receipt = slip; } else this.receipt = null; }
-    if (this.left && (S || Date.now() >= this.left.until)) this.left = null;
+    // (Once the police are told, that is what is said: one report, one notice.)
+    if (this.left && (S || Date.now() >= this.left.until || this.play.police?.chase?.on)) this.left = null;
     if (!S) { if (this.left) out.warn = this.left.text; return out; }
     if (unpaidWorn(worn).length) out.warn = UNPAID_LINE;
-    const bill = this.bill(), till = bill.lines.length > 0 && (S.asked || this.atTill());
+    // (Nobody asks someone with a weapon out to pay: play-robbery.mjs has the till then.)
+    const armed = Boolean(this.play.crime?.robbery.armed()); if (armed) S.asked = false;
+    const bill = this.bill(), till = !armed && bill.lines.length > 0 && (S.asked || this.atTill());
     if (S.asked && !bill.lines.length) S.asked = false;
     const c = S.card && this.R.items[S.card.sku];
     out.shop = { id: S.id, n: S.n, name: S.name, gone: [...S.gone.keys()],

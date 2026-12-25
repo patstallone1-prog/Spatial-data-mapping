@@ -117,6 +117,8 @@ export function installRobbery(CityWorld, CityError) {
   W.loseAll = function (p, why) {
     for (const th of this.thingBook().all.values()) if (th.hot && th.at.kind === "held" && th.at.holder === p.account) this.thingBook().move(th.id, { kind: "gone" }, { t: this.now, why: why === "arrested" ? "taken by the police" : "lost" });
     if (why === "arrested") p.hotcars = (p.hotcars || []).filter((c) => c.home);
+    // (What was in a shop's bag and not paid for goes back to the shop: it is not taken a second time as you leave.)
+    if (p.trolley) this.cmd_trolley_leave(p.id);
     return loseAll.call(this, p, why);
   };
   //: The car, home: kept, though its plate still says whose it was.

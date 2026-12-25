@@ -19,6 +19,7 @@
 #include "HttpModule.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
+#include "KerbsideArms.h"
 #include "KerbsideDoors.h"
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
@@ -375,6 +376,8 @@ void UKerbsideShopFloor::Tick(float Dt)
         if ((FaceFor -= Dt) > 0.f && Middles.IsValidIndex(FaceGood)) PC->SetControlRotation(PC->GetControlRotation() + ((Middles[FaceGood] - Eye).Rotation() - Seen).GetNormalized() * .3f);
         if (Hud && Hud->IsMouseFree()) PC->DeprojectMousePositionToWorld(Eye, Way);
         Looked = Pointed(Middles, Radii, Gone, Eye, Way, Me->GetActorLocation() + FVector(0.0, 0.0, 20.0), ReachCm);
+        // (Aiming, the button is the trigger's.)
+        if (const UKerbsideArms* Arms = GetWorld()->GetSubsystem<UKerbsideArms>(); Arms && Arms->IsAiming()) Looked = INDEX_NONE;
         if (Looked != INDEX_NONE && Hud && !Hud->IsMouseFree() && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton)) TakePointed();
     }
     // Your bag: hung anew when you change bodies.
