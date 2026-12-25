@@ -286,10 +286,19 @@ export class LiveWork {
       on: o ? { act: o.row.id, play: o.row.play, word: o.row.label, k: Math.round((o.done + (o.row.play === "hold" ? o.k : 0)) / o.units * 1000) / 1000, done: o.done, of: o.units, held: Boolean(holding), clip: holding ? clip : null, each: holding ? each : null,
         hand: { sweep: "push_broom", board: "ph_cross_pein_hammer", litter: BAG, stock: o.site.hand }[o.row.id] || null, face: o.face, beat: o.row.play === "beat" ? { every_ms: BEAT[o.row.id], ok_ms: BEAT.ok } : null } : null,
       load: this.load ? { model: this.load.model, big: this.load.big, s: this.load.s } : null, did: now - (this.lifted ?? -1e9) < 900 ? "lift" : now - (this.set ?? -1e9) < 900 ? "set" : null,
-      shift: c ? { title: p.job.title, task: c.task?.label || null, ...(c.task ? this.goal(c.task) : {}) } : null,
+      shift: c ? { title: p.job.title, task: c.task?.label || null, ...this.goal(c.task) } : null,
       things: things.slice(0, 60).map(({ until, ...t }) => t), boards: o?.row.id === "board" ? { id: o.site.target, n: o.boards || 0 } : null };
   }
-  goal(task) { const s = (this.found || []).find((q) => q.act === task.act); return s?.spot ? { x: s.spot.x, z: s.spot.z } : Number.isFinite(task.x) ? { x: task.x, z: task.z } : {}; }
+  //: What to go to next on a shift, and where: what you carry to its place, the heap you swept, then the task.
+  goal(task) {
+    const L = this.load, S = this.play.shopping?.now, heap = (this.found || []).find((q) => q.heap);
+    if (L?.place) {
+      const f = this.front(L.place); if (!f) return {}; const inn = L.act === "unload" && this.inside(L.place, 1), q = inn || this.at(f, L.act === "unload" ? f.wall + 1.2 : (f.kerb ?? f.wall + 2) - 0.6, L.act === "unload" ? 0 : 2.6);
+      return { task: L.act === "unload" ? "Take the box in" : "Take the bag to the kerb", x: q.x, z: q.z, face: L.act === "unload" ? Math.atan2(f.ox, f.oz) : Math.atan2(-f.ox, -f.oz) };
+    }
+    const s = heap || (task && (this.found || []).find((q) => q.act === task.act)); if (!s?.spot) return Number.isFinite(task?.x) ? { x: task.x, z: task.z } : {};
+    const to = s.to || s.things?.[0]; return { ...(heap ? { task: ACT.litter.label } : {}), x: s.spot.x, z: s.spot.z, ...(to && far(to, s.spot) > 0.05 ? { face: facing(s.spot, to) } : {}) };
+  }
   high(o) { const S = this.play.shopping?.now, g = S?.goods[o.site.holes?.[o.done]]; return Boolean(g && g.y - S.room.floor > 1.3); }
 }
 const P_MODEL = (S, play, sku) => { const m = play.shopping.told()?.items[sku]?.model; return m ? m.replace(/-/g, "_") : null; };

@@ -42,6 +42,9 @@ public:
     /** ``N`` beats tapped as they come (pictures only). */
     void TapInTime(int32 N) { Taps = N; }
 
+    /** You, put where the shift wants you next (pictures only). */
+    void GoToWork();
+
     /** How far off the nearest beat a moment is (s): early is less than nought. Pure. */
     static double OffBeat(double Since, double Every);
     /** A tool held in two hands: its foot on the ground where the line through them meets it, or as far down as it is long. Pure. */
@@ -70,6 +73,7 @@ private:
     FOn On;
     FString Load, Did, DidShown, HandShown, Task, Title, BoardsOn, AimAt, Jet, Rope;
     float LoadScale = 1.f;
+    float GoalFace = 0.f;
     bool bLoadBig = false, bGoal = false, bLine = false, bWasHeld = false, bSpray = false;
     int32 BoardsUp = 0, BoardsShown = -1, DoneShown = 0, Taps = 0;
     FVector Goal = FVector::ZeroVector, LineTo = FVector::ZeroVector, SprayTo = FVector::ZeroVector;

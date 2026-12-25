@@ -61,6 +61,11 @@ static FAutoConsoleCommandWithWorldAndArgs InTimeCommand(TEXT("Kerbside.InTime")
     {
         if (UKerbsideWork* Work = World ? World->GetSubsystem<UKerbsideWork>() : nullptr) Work->TapInTime(Args.Num() ? FCString::Atoi(*Args[0]) : 1);
     }));
+// "Kerbside.AtWork": stood where the shift wants you next.
+static FAutoConsoleCommandWithWorld AtWorkCommand(TEXT("Kerbside.AtWork"), TEXT("Stand where the shift wants you next"), FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+{
+    if (UKerbsideWork* Work = World ? World->GetSubsystem<UKerbsideWork>() : nullptr) Work->GoToWork();
+}));
 #endif
 
 // ---- the plain parts --------------------------------------------------------------------------------
@@ -292,7 +297,7 @@ void UKerbsideWork::Read(const TSharedPtr<FJsonObject>& Work)
     Load = Str(L, TEXT("model")); bLoadBig = Flag(L, TEXT("big")); LoadScale = Float(L, TEXT("s"), 1.f);
     Did = Str(Work, TEXT("did"));
     const auto S = Obj(Work, TEXT("shift"));
-    Title = Str(S, TEXT("title")); Task = Str(S, TEXT("task")); bGoal = HasNum(S, TEXT("x")); Goal = Place(S);
+    Title = Str(S, TEXT("title")); Task = Str(S, TEXT("task")); bGoal = HasNum(S, TEXT("x")); Goal = Place(S); GoalFace = Float(S, TEXT("face"));
     const auto B = Obj(Work, TEXT("boards"));
     BoardsOn = Str(B, TEXT("id")); BoardsUp = static_cast<int32>(Num(B, TEXT("n")));
     for (TPair<FString, FThing>& T : Things) T.Value.bSeen = false;
@@ -484,6 +489,17 @@ void UKerbsideWork::Tick(float Dt)
     FVector At, Along, Palm;
     if (AKerbsideLiveCity::HandOf(Who->GetMesh(), At, Along, Palm))
         Water(Who, Jet == TEXT("can") && HandPart.IsValid() ? HandPart->Bounds.Origin + Who->GetActorForwardVector() * 20.0 : At + Along * 12.0, Dt);
+}
+
+void UKerbsideWork::GoToWork()
+{
+    const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    AKerbsideWalker* Who = PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr;
+    UE_LOG(LogTemp, Display, TEXT("Kerbside work: to %s at %s, %.0f"), *Task, *Goal.ToCompactString(), GoalFace);
+    if (!Who || !bGoal) return;
+    // (On this floor if it goes on to there; else on the ground under the sky.)
+    const double Feet = Who->GetActorLocation().Z - Who->GetSimpleCollisionHalfHeight(); float Z = 0.f;
+    if (AKerbsideLiveCity::FindGround(GetWorld(), FVector(Goal.X, Goal.Y, Feet + 60.0), 200.f, Z) || AKerbsideLiveCity::FindGround(GetWorld(), FVector(Goal.X, Goal.Y, 20000.0), 40000.f, Z)) Who->StandIn(FVector(Goal.X, Goal.Y, Z), GoalFace);
 }
 
 TStatId UKerbsideWork::GetStatId() const { RETURN_QUICK_DECLARE_CYCLE_STAT(UKerbsideWork, STATGROUP_Tickables); }
