@@ -1,4 +1,4 @@
-// Words and deeds, as the player in Unreal has them (docs/175): what is said in a robbery, the known
+// Words and deeds, as the player in Unreal has them (docs/176): what is said in a robbery, the known
 // faces who buy what was stolen (docs/city/contacts.mjs, fence-talk.mjs), and the message that comes in.
 // LivePlay makes one (``talks``); play-robbery.mjs asks it for the words and for who stands at a fence.
 //

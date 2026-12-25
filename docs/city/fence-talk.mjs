@@ -1,4 +1,4 @@
-// Talking to one of the known faces (docs/175): the same few one-word hints as anyone in the street
+// Talking to one of the known faces (docs/176): the same few one-word hints as anyone in the street
 // (talk-run.mjs has the same shape: begin, options, pick, decided), but what they answer is what the
 // world has decided (contacts.mjs), and what they do is done as they say it: the money is in your hand
 // on the word "here" (a line's ``beat``, npc-script.mjs beatAt).

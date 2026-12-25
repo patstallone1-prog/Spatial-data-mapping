@@ -1,4 +1,4 @@
-// The known faces (docs/city/contacts.mjs, docs/175): what they offer, how they are talked up, who writes
+// The known faces (docs/city/contacts.mjs, docs/176): what they offer, how they are talked up, who writes
 // when, and that a thing is sold in person and paid what was agreed.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

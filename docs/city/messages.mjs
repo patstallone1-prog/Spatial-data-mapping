@@ -10,7 +10,7 @@
 // * system -- City Hall's measures with their votes and results, and your notices: fines, late
 //   penalties, summonses and jury duty.
 //
-// Only who has a reason writes (rules.json messages.who_writes, docs/175): a row for each, with what
+// Only who has a reason writes (rules.json messages.who_writes, docs/176): a row for each, with what
 // about and how often. Whoever has no row says it in the street, or not at all.
 //
 // Pure like the rest of the world: no DOM, no clock of its own. installMessages() adds the

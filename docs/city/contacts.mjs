@@ -1,4 +1,4 @@
-// The known faces: who buys what was stolen, what they offer, and when they write (docs/175).
+// The known faces: who buys what was stolen, what they offer, and when they write (docs/176).
 //
 // Each is a resident of the city given a part (rules.json ``contacts.people``: who, where, whose
 // voice). Three buy things, one buys cars. Two of them write to you; whatever is agreed by message,

@@ -1,4 +1,4 @@
-// The known faces and a robbery's words as the sidecar runs them (server/live/play-talk.mjs, docs/175).
+// The known faces and a robbery's words as the sidecar runs them (server/live/play-talk.mjs, docs/176).
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";

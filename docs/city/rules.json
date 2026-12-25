@@ -1317,7 +1317,7 @@
       "kinds": {"home": {"substance": "glass_annealed", "thickness_m": 0.004, "ragged": 0.75, "opens": [0.45, 1.1]}, "door": {"substance": "glass_tempered", "thickness_m": 0.006, "ragged": 0}, "shop": {"substance": "glass_annealed", "thickness_m": 0.006, "laminated": true, "tear_j": 140, "flaw": 1.9, "ragged": 0.45, "opens": [0.6, 1.2]}}}
   },
   "contacts": {
-    "basis": "docs/171 section 10, docs/175: the known faces. Residents already housed near each place (server/live finds them by id), given a part; nobody is made for it. Sums are what a face can say aloud (each is a recorded line), whole currency units; an offer is the nearest one inside the share crime.fences pays",
+    "basis": "docs/171 section 10, docs/176: the known faces. Residents already housed near each place (server/live finds them by id), given a part; nobody is made for it. Sums are what a face can say aloud (each is a recorded line), whole currency units; an offer is the nearest one inside the share crime.fences pays",
     "people": {
       "jack": {"resident": "npc:263355924:3", "name": "Jack O'Brien", "sex": "m", "age": 55, "tone": "direct", "voice": "m_onyx", "fence": "fence:pier-1", "buys": "goods", "tag": "Runs the pier shed"},
       "valeria": {"resident": "npc:263355926:4", "name": "Valeria Gonzalez", "sex": "f", "age": 29, "tone": "expressive", "voice": "f_kore", "fence": "fence:pier-3", "buys": "goods", "tag": "Runs the long shed"},

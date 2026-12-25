@@ -68,3 +68,6 @@ Texts are never voiced, and neither is a line with a `{slot}`: those are read.
 
 The clips were checked by numbers (length against word count, peaks, loudness), not by ear.
 Safari's playback of Opus in WebM has not been tried; if it fails there, `pack` can also write m4a.
+
+Robbery's words, the known faces and their sums are in [176](176-words-deeds-known-faces.md). The telephone rings
+only for a boss you are late for or a lawyer with your case open.
