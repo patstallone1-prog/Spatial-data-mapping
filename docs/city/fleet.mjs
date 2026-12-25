@@ -5031,7 +5031,7 @@ export class Drivers {
         next.body = bodies(next, c.length, c.width || 1.9);
         // (Coming back over from going round a queue, with one of it still beside: on beside it till it is past. ``blocking``
         // looks at who is ahead, and it came over into the side of the one it had half passed, docs/172.)
-        if (Math.abs(st.dodge - was) > 1e-4 && alongside(c.id, here, next, c.length + 6)) { st.dodge = was; next = alongRoute(c.route, d1, st.side); next.body = bodies(next, c.length, c.width || 1.9); }
+        if (Math.abs(st.dodge) < Math.abs(was) - 1e-4 && alongside(c.id, here, next, c.length + 6)) { st.dodge = was; next = alongRoute(c.route, d1, st.side); next.body = bodies(next, c.length, c.width || 1.9); }
         // (Held where it is drawn -- holdDrawn: the page's last pass found it up against ``heldBy``
         // as the two are drawn, which the rules' own picture of them did not show.)
         let who = st.heldDrawn > tsec ? st.heldBy : blocking(c.id, here, next, c.length + 6, 1, st.v <= T.queue_pace_ms, st.v, st.passTold > tsec);
