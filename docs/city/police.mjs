@@ -93,11 +93,13 @@ export function createPolice(api) {
     const near = [...units.values(), ...patrolCars()].map((u) => ({ id: u.id, x: u.x, z: u.z, unit: units.has(u.id) })).find((u) => policeSees(R, u, at, { blocked }));
     // (In a chase of several: the officer must be looking that way, and it takes them a moment. chase.mjs)
     if (near && !chase) seenByPolice(c, near);
-    else if (chase) { const u = [...units.values(), ...patrolCars()].find((q) => policeSees(R, q, at, { blocked }) && looksAt(q, at)); if (u) { c.eye = { id: u.id, at: performance.now() + NOTICE_MS }; notify("A police car is near: they saw that."); } }
+    else if (chase) { const u = [...units.values(), ...patrolCars()].find((q) => policeSees(R, q, at, { blocked }) && looksAt(q, at)); if (u) { c.eye = { id: u.id, at: performance.now() + NOTICE_MS }; } }
   }
   //: Seen by an officer: it is theirs at once -- reported, and after you from where they are.
   function seenByPolice(c, u) {
     c.reported = true;
+    // (Said once they have seen it, not while they may yet: chase.mjs.)
+    if (chase) notify("A police car saw that.");
     send("report_crime", { offence: c.offence, by: { kind: "police", name: nameFor(u.id) } }).catch(() => {});
     const unit = units.get(u.id) || startUnit({ id: u.id, x: u.x, z: u.z, from: units.has(u.id) ? "unit" : "patrol" }, c, null);
     if (chase?.begin(c.severity, c)) sendOut(c);

@@ -162,6 +162,15 @@ TArray<TPair<FString, FVector>> AKerbsideLiveCity::PeopleNear(const FVector& Fro
     return Out;
 }
 
+bool AKerbsideLiveCity::PoliceNear(const FVector& From, float WithinCm, FVector& Out) const
+{
+    double Near = FMath::Square(static_cast<double>(WithinCm)); bool bFound = false;
+    const auto Look = [&](const FAgent& A) { if (const double D = FVector::DistSquared2D(A.Drawn.At, From); A.bDrawn && D < Near) { Near = D; bFound = true; Out = FVector(A.Drawn.At.X, A.Drawn.At.Y, A.bGround ? A.GroundZ : From.Z - 87.5); } };
+    for (const TPair<FString, FAgent>& P : People) if (P.Key.StartsWith(TEXT("officer:"))) Look(P.Value);
+    if (!bFound) for (const TPair<FString, FAgent>& V : Vehicles) if (V.Value.Model == FName(TEXT("patrol")) || V.Key.StartsWith(TEXT("patrol:"))) Look(V.Value);
+    return bFound;
+}
+
 bool AKerbsideLiveCity::NearestVehicle(const FVector& From, float WithinCm, FTaken& Out) const
 {
     const FString* Best = nullptr;

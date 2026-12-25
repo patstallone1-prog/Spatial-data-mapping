@@ -222,6 +222,8 @@ public:
     bool WhereIs(const FString& Id, FVector& At, FRotator& Facing, float& SpeedCm) const;
     /** Those within ``WithinCm`` of a place, by id, and where their feet are. */
     TArray<TPair<FString, FVector>> PeopleNear(const FVector& From, float WithinCm) const;
+    /** The nearest officer on foot, else the nearest patrol car, that is drawn. */
+    bool PoliceNear(const FVector& From, float WithinCm, FVector& Out) const;
     /** One message to the sidecar (JSON), nothing waited for. */
     void Tell(const FString& Body);
 

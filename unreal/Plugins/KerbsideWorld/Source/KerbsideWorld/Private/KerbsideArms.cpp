@@ -40,6 +40,8 @@ static FAutoConsoleCommandWithWorldAndArgs PressCommand(TEXT("Kerbside.Press"), 
         FTimerHandle Handle;
         World->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(PC, [PC, Key] { PC->InputKey(FInputKeyEventArgs::CreateSimulated(Key, IE_Released, 0.f)); }), FMath::Max(.05f, Args.Num() > 1 ? FCString::Atof(*Args[1]) : .1f), false);
     }));
+// "Kerbside.Watch 1": the view kept on the nearest officer, or patrol car, for pictures of a chase (0: let go).
+static TAutoConsoleVariable<int32> WatchPolice(TEXT("Kerbside.Watch"), 0, TEXT("1: the view turns to the nearest police (pictures only)"));
 // "Kerbside.Beside [cm]": the walker stood in front of whoever is nearest, facing them.
 static FAutoConsoleCommandWithWorldAndArgs BesideCommand(TEXT("Kerbside.Beside"), TEXT("Kerbside.Beside [cm]: stand by the nearest person"),
     FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
@@ -99,6 +101,15 @@ void UKerbsideArms::Tick(float Dt)
     const UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>();
     const UKerbsideGlass* Glass = GetWorld()->GetSubsystem<UKerbsideGlass>();
     const double Now = GetWorld()->GetTimeSeconds();
+#if !UE_BUILD_SHIPPING
+    if (WatchPolice.GetValueOnGameThread() && PC && Who)
+        if (const TActorIterator<AKerbsideLiveCity> City(GetWorld()); City)
+            if (FVector At; City->PoliceNear(Who->GetActorLocation(), 15000.f, At))
+            {
+                const FRotator Way = (At + FVector(0.0, 0.0, 90.0) - Who->GetActorLocation() - FVector(0.0, 0.0, 60.0)).Rotation();
+                PC->SetControlRotation(FMath::RInterpTo(PC->GetControlRotation(), FRotator(FMath::Clamp(Way.Pitch, -20.0, 10.0), Way.Yaw + 9.0, 0.0), Dt, 4.f));
+            }
+#endif
     const bool bWas = bAiming;
     bAiming = false;
     const bool bFree = PC && Play && !Play->IsHeld() && !Play->IsPhoneOut() && !(Crime && Crime->IsBusy()) && !(Glass && Glass->IsClimbing());

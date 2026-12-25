@@ -194,6 +194,8 @@ bool AKerbsideWalker::WearCharacter(int32 Index)
         Appearance->SetChildActorClass(nullptr);
         Own->SetSkeletalMesh(Body);
         Own->SetVisibility(true);
+        // (Its bones moved on out of sight too: a move that once took it out of the picture left it there for good.)
+        Own->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
         // One of the app's own people walks on its own clips; a mannequin on Epic's locomotion.
         const FKerbsideGaitClips Clips = FKerbsideGaitClips::Beside(Body);
         Own->SetAnimInstanceClass(Clips.IsValid() ? UKerbsideGaitAnim::StaticClass() : Anim);
