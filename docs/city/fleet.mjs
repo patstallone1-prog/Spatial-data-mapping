@@ -4023,6 +4023,7 @@ export class Drivers {
     };
     // (The cars already in the traffic first, then those come into sight, behind them.)
     live.sort((a, b) => (a[1].fresh ? 1 : 0) - (b[1].fresh ? 1 : 0));
+    const noRoom = new Set();
     for (const [c, st] of live) {
       let p = withCar(alongRoute(c.route, st.d, st.side), c);
       p.body = bodies(p, c.length, c.width || 1.9);
@@ -4089,8 +4090,13 @@ export class Drivers {
             p = withCar(alongRoute(c.route, st.d, st.side), c); p.body = bodies(p, c.length, c.width || 1.9);
           }
         }
-        // (Still on top of something, with nowhere to be put back to: stood, till that has gone.)
-        if (deepest(c.id, p.body, p.x, p.z, c.length + 8).worst > 0) { st.v = 0; st.spawnAt = tsec; }
+        // (Still on top of something, with nowhere to be put back to: a hand's width, it stands till that has
+        // gone; right in it, it is not put in at all, and tries again as its day goes on. Far cars pass
+        // through each other, and two of them in one place when you came there both stood for good, each
+        // waiting for the other to go: a red car and a white one in one, flickering, 2026-12-25.)
+        const deep = deepest(c.id, p.body, p.x, p.z, c.length + 8).worst;
+        if (deep > 0.3 && !st.pull) { noRoom.add(c.id); continue; }
+        if (deep > 0) { st.v = 0; st.spawnAt = tsec; }
         // And short of a light that is not green, or a stop sign: it came in a few metres from a
         // red at its cruising speed and went through it, braking (16 of 637 lights passed in three
         // minutes of a weekday evening, measured 2026-11-21).
@@ -4110,6 +4116,7 @@ export class Drivers {
       // (Arrived, it is in the parking lane, out of the way.)
       if (!(st.d >= this.endOf(c))) place(c.id, p);
     }
+    if (noRoom.size) { for (const id of noRoom) this.cars.delete(id); for (let i = live.length - 1; i >= 0; i -= 1) if (noRoom.has(live[i][0].id)) live.splice(i, 1); }
     // Arrived: at the end of its leg it pulls into the parking lane, out of the traffic's way.
     // (A leg that ends at a junction ends at its stop line: the car pulls in to its spot from
     // there, not out across the junction to the node.)

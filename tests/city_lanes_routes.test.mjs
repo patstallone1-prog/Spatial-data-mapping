@@ -263,3 +263,15 @@ test("a lane that ends is left before it ends: signalled, merged into a gap, nev
   }
   assert.ok(shown === -1 || shown === 1, `a turn is signalled (${shown})`);
 });
+
+test("a dozen cars all in one place when you come there: one is put in at a time, never two in one, and every one drives off", () => {
+  const S = avenues(), route = S.route(S.nearest(0, 0, "drive"), S.nearest(0, 600, "drive"), "drive"), cars = [];
+  for (let k = 0; k < 12; k += 1) cars.push({ id: `c${k}`, key: `c${k}:1`, route, sched: (ts) => Math.min(route.length, 3 + Math.max(0, ts - 10) * 8), unsched: (d) => 10 + (d - 3) / 8, limit: 12, cruise: 10, length: 4.6, width: 1.85 });
+  const D = new Drivers(S), seen = new Set(), arrived = new Set(); let two = 0;
+  for (let t = 10; t < 330; t += 0.1) {
+    const out = D.step(0.1, t, cars.filter((c) => !arrived.has(c.id)), [], []).cars, at = [];
+    for (const x of out) { seen.add(x.id); if (x.arrived) { arrived.add(x.id); continue; } at.push(alongRoute(route, x.d, D.stateOf(x.id)?.side)); }
+    for (let i = 0; i < at.length; i += 1) for (let j = i + 1; j < at.length; j += 1) if (Math.hypot(at[i].x - at[j].x, at[i].z - at[j].z) < 1.2) two += 1;
+  }
+  assert.equal(two, 0, "never two in one place"); assert.equal(arrived.size, 12, `${seen.size} seen, ${arrived.size} there`);
+});
