@@ -454,6 +454,138 @@ const FRONT_DOOR_PANEL_W_M = 3.2;
 //: glass and the rooms behind it), so the one never changes into the other on screen. It depends
 //: only on what is known before anyone walks up: the footprint, the doors (each reserving its
 //: opening with room for a stoop), the garages, the photographed openings, the ground.
+//: The openings of a front with the windows its photograph's reader passed over put back. The sign
+//: of one (the owner, 2026-12-25): a storey with more windows than another, and every window of the
+//: other straight under or over one of its own. Where the shorter row does not line up, nothing is
+//: added; nor more than the row has already, nor where a door, a garage or another window is.
+//: And the fuller row must be the same from left to right as from right to left, with the missed
+//: window's twin on the other side read on the shorter one: a stair's small window beside a bay, on
+//: one storey only, is how San Francisco's houses are, and was blank wall above it in 5 of 12 photographs.
+const MISSED_WINDOW = { off_m: 0.15, off_share: 0.2, width_ratio: 0.7, clear_m: 0.25, twin_m: 0.2, twin_ratio: 0.85 };
+function completedFrontOpenings(fit) {
+  const all = fit.openings || [], K = MISSED_WINDOW;
+  const good = (o) => [o.u, o.v, o.w, o.h].every(Number.isFinite) && o.w > 0 && o.h > 0;
+  const windows = all.filter((o) => (o.role || o.kind) === "window" && good(o)).sort((p, q) => p.v + p.h / 2 - q.v - q.h / 2);
+  const rows = [];
+  for (const o of windows) {
+    const row = rows.at(-1), mate = row?.[0];
+    if (mate && Math.min(o.v + o.h, mate.v + mate.h) - Math.max(o.v, mate.v) >= 0.5 * Math.min(o.h, mate.h)) row.push(o); else rows.push([o]);
+  }
+  const over = (o, m) => Math.abs(o.u + o.w / 2 - m.u - m.w / 2) <= Math.max(K.off_m, K.off_share * Math.min(o.w, m.w))
+    && Math.min(o.w, m.w) / Math.max(o.w, m.w) >= K.width_ratio;
+  // The window as far from the row's other end, and as big.
+  const twinOf = (row, m) => row[row.length - 1 - row.indexOf(m)];
+  const like = (p, q) => Math.min(p, q) / Math.max(p, q) >= K.twin_ratio;
+  const even = (row) => {
+    const middle = (row[0].u + row[0].w / 2 + row.at(-1).u + row.at(-1).w / 2) / 2;
+    return row.every((o) => { const t = twinOf(row, o);
+      return Math.abs(o.u + o.w / 2 + t.u + t.w / 2 - 2 * middle) <= 2 * K.twin_m && like(o.w, t.w) && like(o.h, t.h); });
+  };
+  const added = [];
+  for (const row of rows) row.sort((p, q) => p.u - q.u);
+  rows.forEach((few, i) => {
+    // The nearest storey that has more, and lines up with all of these.
+    const full = rows.map((row, j) => ({ row, far: Math.abs(i - j) })).filter(({ row }) => row.length > few.length
+      && row.length <= 2 * few.length && new Set(few.map((o) => row.findIndex((m) => over(o, m)))).size === few.length
+      && few.every((o) => row.some((m) => over(o, m)))).sort((p, q) => p.far - q.far)[0]?.row;
+    if (!full) return;
+    for (const m of full) {
+      if (few.some((o) => over(o, m))) continue;
+      const twin = even(full) && few.find((o) => over(o, twinOf(full, m)));
+      if (!twin) continue;
+      const made = { ...twin, id: `${m.id ?? "window"}:missed:${i}`, u: m.u, w: m.w, grade: "inferred_from_alignment", inferredMissed: true };
+      if (Number.isFinite(fit.width_m) && (made.u < 0 || made.u + made.w > fit.width_m)) continue;
+      if ([...all.filter(good), ...added].some((c) => made.u < c.u + c.w + K.clear_m && made.u + made.w > c.u - K.clear_m
+        && made.v < c.v + c.h + K.clear_m && made.v + made.h > c.v - K.clear_m
+        && !(few.includes(c) && made.u >= c.u + c.w && made.u - c.u - c.w >= 0.05) && !(few.includes(c) && c.u >= made.u + made.w && c.u - made.u - made.w >= 0.05))) continue;
+      added.push(made);
+    }
+  });
+  return added.length ? [...all, ...added] : all;
+}
+//: The faces of a house's front (the flat wall and each side of a bay), along the photograph's own
+//: line: ``u0``..``u1`` on it, and how much of the wall a metre of the line is (``scale``). Edges
+//: that hardly turn are one face.
+function frontFaces(entry, f, tx, tz, out, span) {
+  const ring = entry.local, n = ring.length - (Math.hypot(ring[0][0] - ring.at(-1)[0], ring[0][1] - ring.at(-1)[1]) < 1e-6 ? 1 : 0), edges = [];
+  const signed = ring.reduce((sum, p, i) => { const q = ring[(i + 1) % ring.length]; return sum + p[0] * q[1] - q[0] * p[1]; }, 0);
+  for (let i = 0; i < n; i += 1) {
+    const p = ring[i], q = ring[(i + 1) % n], L = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    if (L < 0.03) continue;
+    const ex = (q[0] - p[0]) / L, ez = (q[1] - p[1]) / L, normal = signed > 0 ? [ez, -ex] : [-ez, ex];
+    const off = Math.max(Math.abs((p[0] - f[0]) * -tz + (p[1] - f[1]) * tx), Math.abs((q[0] - f[0]) * -tz + (q[1] - f[1]) * tx));
+    const s = (p[0] - f[0]) * tx + (p[1] - f[1]) * tz, e = (q[0] - f[0]) * tx + (q[1] - f[1]) * tz;
+    const facing = normal[0] * out[0] + normal[1] * out[1];
+    if (facing < 0.25 || off > 1.3 || Math.max(s, e) < -0.1 || Math.min(s, e) > span + 0.1) { edges.push(null); continue; }
+    edges.push({ u0: Math.min(s, e), u1: Math.max(s, e), scale: L / Math.abs(e - s), way: [ex, ez] });
+  }
+  const faces = [];
+  for (const e of edges) {
+    const last = faces.at(-1);
+    if (e && last && last.live && last.way[0] * e.way[0] + last.way[1] * e.way[1] > 0.995) {
+      last.scale = (last.scale * (last.u1 - last.u0) + e.scale * (e.u1 - e.u0)) / (last.u1 - last.u0 + e.u1 - e.u0);
+      last.u0 = Math.min(last.u0, e.u0); last.u1 = Math.max(last.u1, e.u1); last.way = e.way;
+    } else { if (last) last.live = false; if (e) faces.push({ ...e, live: true }); }
+  }
+  // (A ring begun in the middle of the front: its last edge and its first are one face.)
+  const head = faces[0], tail = faces.at(-1);
+  if (faces.length > 1 && edges[0] && edges.at(-1) && head.way[0] * tail.way[0] + head.way[1] * tail.way[1] > 0.995) {
+    head.u0 = Math.min(head.u0, tail.u0); head.u1 = Math.max(head.u1, tail.u1); faces.pop();
+  }
+  return faces;
+}
+//: Every window of a front whole, on one face of it (the owner, 2026-12-25: windows were folded round
+//: the corners of the bays). A window goes to the face it is most on. The windows of a storey that
+//: are too near a corner, or over it, are moved along their face to clear it, and made narrower,
+//: all alike, only where the face has not the room. A window that clears its corners is not touched.
+//: One read as a single window across the most of two faces is a window on each of them.
+const BAY_WINDOW = { corner_m: 0.1, gap_m: 0.17, least_m: 0.28, whole: 0.6 };
+function windowsOnFaces(windows, faces) {
+  const K = BAY_WINDOW, room = faces.map((face) => (face.u1 - face.u0) - 2 * K.corner_m / face.scale), out = [];
+  const sets = new Map();
+  for (const o of windows) {
+    let best = -1, most = 0.02;
+    const across = [], put = (i, w) => { if (!sets.has(i)) sets.set(i, []); sets.get(i).push(w); };
+    faces.forEach((face, i) => {
+      if (room[i] * face.scale < K.least_m) return;
+      const from = Math.max(o.u, face.u0), on = Math.min(o.u + o.w, face.u1) - from;
+      if (on >= K.whole * (face.u1 - face.u0)) across.push([i, from, on]);
+      if (on > most + 1e-6) { most = on; best = i; }
+    });
+    if (best < 0) continue;
+    if (across.length < 2) { put(best, o); continue; }
+    for (const [i, u, w] of across) put(i, { ...o, id: `${o.id ?? "window"}:face:${i}`, u, w,
+      design: o.design && { ...o.design, vertical_bars: [] } });
+  }
+  for (const [i, set] of sets) {
+    const face = faces[i], lo = face.u0 + K.corner_m / face.scale, hi = face.u1 - K.corner_m / face.scale;
+    const rows = [];
+    for (const o of [...set].sort((p, q) => p.v - q.v)) {
+      const row = rows.find((r) => r.some((m) => Math.min(o.v + o.h, m.v + m.h) - Math.max(o.v, m.v) > 0.05));
+      if (row) row.push(o); else rows.push([o]);
+    }
+    for (const row of rows) {
+      row.sort((p, q) => p.u - q.u);
+      // One over another within a row (a transom read apart) moves with it: a column of its own.
+      const columns = [];
+      for (const o of row) {
+        const last = columns.at(-1);
+        if (last && Math.min(last.u + last.w, o.u + o.w) - Math.max(last.u, o.u) > 0.5 * Math.min(last.w, o.w)) {
+          const end = Math.max(last.u + last.w, o.u + o.w); last.w = end - last.u; last.of.push(o);
+        } else columns.push({ u: o.u, w: o.w, of: [o] });
+      }
+      if (columns.every((c, k) => c.u >= lo - 1e-9 && c.u + c.w <= hi + 1e-9)) { out.push(...row); continue; }
+      const gaps = columns.slice(1).map((c, k) => Math.max(0.02, Math.min(K.gap_m / face.scale, c.u - columns[k].u - columns[k].w)));
+      const free = hi - lo - gaps.reduce((t, g) => t + g, 0), wide = columns.reduce((t, c) => t + c.w, 0), share = Math.min(1, free / wide);
+      if (!(share > 0)) continue;
+      const at = columns.map((c) => ({ w: c.w * share, u: c.u + c.w * (1 - share) / 2 }));
+      for (let k = 0, from = lo; k < at.length; k += 1) { at[k].u = Math.max(at[k].u, from); from = at[k].u + at[k].w + (gaps[k] || 0); }
+      for (let k = at.length - 1, to = hi; k >= 0; k -= 1) { at[k].u = Math.min(at[k].u, to - at[k].w); to = at[k].u - (gaps[k - 1] || 0); }
+      columns.forEach((c, k) => { for (const o of c.of) out.push({ ...o, u: at[k].u + (o.u - c.u) * share, w: o.w * share, fittedToFace: true }); });
+    }
+  }
+  return out;
+}
 function frontageWindowsOnEdge(entry, a, b, length, bottom) {
   const fit = frontageFitFor(entry.way);
   if (!fit || !fit.a || !fit.b || ![...fit.a,...fit.b].every(Number.isFinite)) return null;
@@ -483,12 +615,16 @@ function frontageWindowsOnEdge(entry, a, b, length, bottom) {
   if (Math.max(start,end) < -.1 || Math.min(start,end) > span+.1) return null;
   // Every rectangle the fit called a window, panes read or not (coarse_openings.py): above the
   // ground storey an outline is a window.
-  return (fit.openings || []).filter(o=>(o.role || o.kind) === "window" && [o.u,o.v,o.w,o.h].every(Number.isFinite)
+  // (Guarded for the tools that lift this rule out of the page alone.)
+  const openings = typeof completedFrontOpenings === "function" ? completedFrontOpenings(fit) : fit.openings || [];
+  const seen = openings.filter(o=>(o.role || o.kind) === "window" && [o.u,o.v,o.w,o.h].every(Number.isFinite)
     && o.w > 0 && o.h > 0 && o.v>=0
-    && (!Number.isFinite(fit.height_m) || o.v+o.h<=fit.height_m-.1)).map(o => ({ ...o,
+    && (!Number.isFinite(fit.height_m) || o.v+o.h<=fit.height_m-.1));
+  const placed = canonicalFace && typeof windowsOnFaces === "function" ? windowsOnFaces(seen, frontFaces(entry, f, tx, tz, out, span)) : seen;
+  return placed.map(o => ({ ...o,
     u: aligned > 0 ? (o.u-start)/aligned : (o.u+o.w-start)/aligned,
     design: o.design && { ...o.design, vertical_bars: (o.design.vertical_bars || []).map(t=>aligned > 0 ? t : 1-t) },
-    w: o.w/Math.abs(aligned), v: bottom+o.v, grade: "image_on_prior_geometry" }))
+    w: o.w/Math.abs(aligned), v: bottom+o.v, grade: o.inferredMissed ? "inferred_from_alignment" : "image_on_prior_geometry" }))
     .flatMap(o=>{
       if(!canonicalFace)return o.u>=.08 && o.u+o.w<=length-.08 ? [o] : [];
       const left=Math.max(0,o.u),right=Math.min(length,o.u+o.w);
@@ -1028,6 +1164,9 @@ function buildHomeShell(entry) {
   if (cornerKind) for (let i = 0; i < layout.edges.length; i += 1) {
     const here = layout.edges[i], prev = layout.edges[(i - 1 + layout.edges.length) % layout.edges.length];
     if (layout.edges.length < 3 || here.length < 0.6 || prev.length < 0.6) continue;
+    // (None where the next house stands against the corner: a dark board from pavement to roof read as a slot.)
+    if (typeof cornerMeetsNeighbour === "function" && (cornerMeetsNeighbour(entry.way, here.a, [prev.ux, prev.uz], [here.ux, here.uz])
+      || cornerMeetsNeighbour(entry.way, here.a, [-here.ux, -here.uz], [-prev.ux, -prev.uz]))) continue;
     const post = cornerPostMesh(here.a, prev, here, bottom, top, styleTrim, cornerKind === "bead" ? CORNER_BEAD : CORNER_POST);
     if (post) for (const m of post) group.add(m);
   }

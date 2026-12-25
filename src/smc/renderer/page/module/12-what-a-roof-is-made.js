@@ -1272,7 +1272,9 @@ function storefrontInnerFaces(feature, plan, bottom, height, garages = []) {
 //: corners so its not a 90 degree angle"). Never more than ``max_share`` of either wall beside it;
 //: corners that turn less than ``min_turn_rad`` (a wall nearly straight on) are left.
 const BUILDING_CORNER_ROUND = Object.freeze({ r_m: 0.07, segments: 3, max_share: 0.3, min_turn_rad: 0.35 });
-function roundedFootprintShape(shape, R = BUILDING_CORNER_ROUND) {
+//: ``meets(corner, before, after)``: a corner another house stands against is left square: eased, it
+//: was a dark groove from the pavement to the roof between two houses that touch.
+function roundedFootprintShape(shape, R = BUILDING_CORNER_ROUND, meets = null) {
   if (!shape?.extractPoints) return shape;
   const { shape: outer, holes } = shape.extractPoints(1);
   const ring = outer.filter((p, i) => i === 0 || p.distanceTo(outer[i - 1]) > 1e-6);
@@ -1288,6 +1290,7 @@ function roundedFootprintShape(shape, R = BUILDING_CORNER_ROUND) {
     const theta = Math.acos(Math.max(-1, Math.min(1, d1.dot(d2))));   // the corner's own angle
     const cross = (P.x - A.x) * (B.y - P.y) - (P.y - A.y) * (B.x - P.x);
     if ((ccw ? cross <= 0 : cross >= 0) || Math.PI - theta < R.min_turn_rad) { out.push(P.clone()); continue; }
+    if (meets?.(P, A, B)) { out.push(P.clone()); continue; }
     const half = theta / 2;
     const t = Math.min(R.r_m / Math.tan(half), R.max_share * Math.min(l1, l2));
     const r = t * Math.tan(half);
@@ -1306,6 +1309,27 @@ function roundedFootprintShape(shape, R = BUILDING_CORNER_ROUND) {
   const rounded = new THREE.Shape(out);
   for (const h of holes) rounded.holes.push(new THREE.Path(h));
   return rounded;
+}
+//: How high a building's walls stand, before it is built: what buildingMesh works out for a plain one.
+function wallTopOf(feature) {
+  const base = groundBaseFor(feature.points), rise = ARCHETYPE_LOT_KINDS.has(feature.archetype) ? 0 : groundRiseFor(feature.points, base);
+  return { base, top: base + Math.max(3, feature.height_m || 10.5) + (rise > 0.05 ? rise : 0),
+    parapet: feature.measuredRoof && !feature.measuredRoof.flat ? 0 : PARAPET.house.rise };
+}
+//: The wall that closes the slot between two houses (PARTY_GAPS, module 8): up to the lower one's
+//: top, from under the lower one's foot.
+function partyGapMesh(gap, materials) {
+  const [p, q] = gap.between.map(wallTopOf), low = p.top <= q.top ? p : q;
+  const foot = Math.min(p.base, q.base) - 0.3, top = low.top + low.parapet * 0.9;
+  const shape = new THREE.Shape(gap.ring.map(([x, z]) => new THREE.Vector2(x, -z)));
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth: top - foot, bevelEnabled: false, UVGenerator: FACADE_UV });
+  geometry.rotateX(-Math.PI / 2); geometry.translate(0, foot, 0);
+  return new THREE.Mesh(geometry, materials);
+}
+//: Whether another building, or the wall that closes the slot to it, stands against a corner.
+function cornerMeetsNeighbour(feature, corner, along, inward) {
+  const other = buildingAt(corner[0] + along[0] * 0.1 + inward[0] * 0.1, corner[1] + along[1] * 0.1 + inward[1] * 0.1);
+  return Boolean(other) && other !== feature;
 }
 function buildingMesh(feature) {
   // A station under the street has no walls above it.
@@ -1384,7 +1408,12 @@ function buildingMesh(feature) {
   }
   // (Its corners eased, unless a researched storefront is cut out of the plain shell.)
   const plainShell = !shaped && !(typeof storeExteriorFor === "function" && storeExteriorFor(feature));
-  let geom = shaped ? shaped.geometry : new THREE.ExtrudeGeometry(plainShell ? roundedFootprintShape(shape) : shape, {
+  let geom = shaped ? shaped.geometry : new THREE.ExtrudeGeometry(plainShell ? roundedFootprintShape(shape, BUILDING_CORNER_ROUND, (P, A, B) => {
+    // (The shape's y is north, the page's z south.) Just past the corner along either wall, a little in from its face.
+    const unit = (p, q) => { const L = Math.hypot(q.x - p.x, q.y - p.y) || 1; return [(q.x - p.x) / L, -(q.y - p.y) / L]; };
+    const c = [P.x, -P.y], ap = unit(A, P), pb = unit(P, B);
+    return cornerMeetsNeighbour(feature, c, ap, pb) || cornerMeetsNeighbour(feature, c, [-pb[0], -pb[1]], [-ap[0], -ap[1]]);
+  }) : shape, {
     depth: height, bevelEnabled: false, UVGenerator: FACADE_UV,
   });
   if (!shaped) geom.rotateX(-Math.PI / 2);
@@ -1645,6 +1674,16 @@ function buildingMesh(feature) {
       addMerged("roof", new THREE.Mesh(g, look), "building");
     }
     feature._treeClipRoof = hillLift + (rise > 0.05 ? rise : 0) + measured.top_m;
+  }
+  // The slots to the houses it stands against, closed in its own wall (its bare one: no windows).
+  if (kind === "building") for (const gap of PARTY_GAPS.get(feature) || []) {
+    const bare = walls.clone();
+    bare.map = bareFacadeTextureFor(material, seed);
+    const mesh = partyGapMesh(gap, null), whole = mesh.geometry, n = whole.getAttribute("position").count, colours = new Float32Array(n * 3);
+    for (let i = 0; i < n; i += 1) colours.set([wallColour.r, wallColour.g, wallColour.b], i * 3);
+    whole.setAttribute("color", new THREE.BufferAttribute(colours, 3));
+    whole.clearGroups();
+    addMerged("roof", new THREE.Mesh(whole, bare), "building");
   }
   if (kind === "building" && !shaped && (!measured || measured.flat)) {
     const spec = isHome || height < 13 ? PARAPET.house : height <= 26 ? PARAPET.block : PARAPET.tower;
