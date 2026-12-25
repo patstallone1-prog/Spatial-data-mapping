@@ -23,8 +23,8 @@ behind its door and no shelves, whatever else it sells (Two Skirts, City optix).
 with goods in the present map, five of them clothes shops.
 
 The exported clothes shops have coloured boxes on their rails and in place of mannequins:
-`shop_rooms.mjs` does not ask `storeFixtures` for `wear: true`. Until the tiles are exported again the
-real clothes hang facing out before the rail.
+`shop_rooms.mjs` did not ask `storeFixtures` for `wear: true`. It does now; until the tiles are exported
+again the boxes stay, and the real clothes hang facing out before the rail.
 
 ## 2. Goods in Unreal
 
@@ -42,8 +42,20 @@ real clothes hang facing out before the rail.
 | Places on the body | outfit, feet, head | top, bottom, dress, coat, shoes, hat, glasses; what each displaces |
 | Half-covered | nothing | a plain shirt and shorts to make up the rest |
 | Unpaid clothes | `cmd_use` wears only what is owned | the quiet line; theft on leaving in them |
-| Garments | CC0 MakeHuman clothes, on the page's people | fitted to the player's body in Unreal |
+| Garments | Humanoit's own, on the people in Unreal (docs/168): tee, sweater, jeans, trousers, shorts, skirt, two dresses, sneakers, boots | each a piece of its own, on any body |
 | The card | nothing | picture, **Try on**, **Never mind** |
+
+**How a garment gets from one back to another.** `garment_bake.py` takes a garment whole off the person in
+`garments.json` who wears it, thins it to about 2,400 triangles and bakes its weave and folds into one picture; it
+also makes the piece on its hanger and the picture on its card. Everybody's skin is one mesh in different
+shapes, point for point, so `garment_fit.py` moves each point of the garment as the skin near it moves from
+that person to another, lets it out wherever any part of a triangle would cut in, and puts it on the other
+person's joints. Under it goes the same person with no clothes. What they came in is baked the same way, so half
+of it can stay on. In Unreal `FKerbsideWorn` changes the body for the undressed one only while something else is on.
+
+These come from Epic's character data: they stay in the Unreal project, never in the repository or on the page.
+No free polo, camisole, tank top, long skirt, coat, hat or glasses is in the project: those are sold on the page
+and not hung up in Unreal.
 
 `p.worn[slot]` holds an item id and about ten places in the page compare it. It stays as it is;
 the shape agreed in docs/171 (`{id, paid}` for each place) is given beside it by `clothes.mjs`.
@@ -53,6 +65,8 @@ the shape agreed in docs/171 (`{id, paid}` for each place) is given beside it by
 | Part | Already there | Missing |
 |---|---|---|
 | A bag in the rules | `p.bag`, only a yes or no | `{kind, items, unpaid}` |
+| Who in the street has one | the day each person has (`fleet.mjs planOf`) | read off it: from the shop to their own door (`street-bags.mjs`) |
 | Something in a hand | the phone on people (`AKerbsideLiveCity::HoldPhone`) | the same for a bag, on you and on others |
 | Bag models | none that hangs from an arm (the project's "grocery tote" is a sack with no handles) | the leather bag: a museum's CC0 scan (`docs/city/models/BAGS-CREDITS.md`). The canvas tote and the paper carrier: no free model found, so none is made; the leather bag stands in |
-| Swing and crease | nothing | Unreal physics and cloth |
+| Swing | nothing | Unreal physics: held at the shoulder, heavier as it fills |
+| Crease | nothing | not made: the one bag is a scan, stiff leather in one shape |

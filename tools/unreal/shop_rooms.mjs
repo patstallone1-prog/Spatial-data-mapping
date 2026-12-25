@@ -66,7 +66,7 @@ export function shopRoom(THREE, R, { way, ring, door, y, area = 0, doc = null })
     const service = restaurantService(R, trade.kitchen), plan = planRestaurant({ width: W, depth: D, doorX: F.doorX }, service);
     fixtures = restaurantScene(THREE, plan, { doc, name: trade.name, finish: restaurantLook(trade.name, trade.kitchen, service.style, seed), shellEnabled: false });
   } else {
-    fixtures = storeFixtures(THREE, planStore({ width: W, depth: D, doorX: F.doorX, name: trade.name }, trade.shops[0] || "shop"), { seed, stock: true });
+    fixtures = storeFixtures(THREE, planStore({ width: W, depth: D, doorX: F.doorX, name: trade.name }, trade.shops[0] || "shop"), { seed, stock: true, wear: true });
   }
   // (The page draws them unlit, shaded by hand; here they are lit as everything else is.)
   const lit = new Map();
