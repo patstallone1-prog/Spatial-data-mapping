@@ -178,9 +178,13 @@ def import_clips() -> dict:
         folder = f"{people_setup.FOLDER}/{path.stem}"
         if not lib.does_directory_exist(folder):
             continue
+        want = _made_from(path)
         if all(lib.does_asset_exist(f"{folder}/{m}") for m in MOVES):
-            had += 1
-            continue
+            if lib.get_metadata_tag(lib.load_asset(f"{folder}/{MOVES[-1]}"), SOURCE_TAG) == want:
+                had += 1
+                continue
+            for m in MOVES:
+                lib.delete_asset(f"{folder}/{m}")
         body = next((a for a in (lib.load_asset(p) for p in lib.list_assets(folder, recursive=True) if "/looks/" not in p) if isinstance(a, unreal.SkeletalMesh)), None)
         if body is None:
             continue
@@ -211,6 +215,7 @@ def import_clips() -> dict:
         for name, clip in got.items():
             if not lib.does_asset_exist(f"{folder}/{name}"):
                 lib.rename_asset(clip.get_path_name().split(".")[0], f"{folder}/{name}")
+                lib.set_metadata_tag(lib.load_asset(f"{folder}/{name}"), SOURCE_TAG, want)
                 lib.save_asset(f"{folder}/{name}", only_if_is_dirty=False)
         lib.delete_directory(temp)
         done += 1
