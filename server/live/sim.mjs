@@ -49,7 +49,8 @@ export const START_LONLAT = [-122.4363, 37.8008];
 const PARKED_BY_YOU_M = 40;
 export const LIMITS = Object.freeze({ people: 140, people_m: 150, far_margin_m: 70, far_every_ms: 3000, vehicles: 140, reach_m: 280, scan_reach_m: 330, parked_m: 200, scan_every_ms: 1000, rescan_m: 40 });
 //: How long a step may spend on a sliced pass (ms).
-const SCAN_STEP_MS = 40;
+//: (Till the first pass is in there is nobody in the street to keep up with: more of each step goes to it.)
+const SCAN_STEP_MS = 40, FIRST_SCAN_MS = 90;
 //: How far ahead a bus looks along the way it will go, and how short of what is in it it stops.
 const BUS_AHEAD = { steps: 5, every_ms: 600, short_m: 1.2 };
 //: How far into a park lane the eased ends of a leg go (view.mjs EASE_M).
@@ -196,8 +197,8 @@ export class LiveCity {
     if (this.scanning) {
       // A slice at a time, up to SCAN_STEP_MS a step, so the server keeps answering (the first pass,
       // with nobody yet out, planning everyone's day, takes some seconds).
-      const t0 = performance.now();
-      for (let done = null; !done && performance.now() - t0 < SCAN_STEP_MS;) {
+      const t0 = performance.now(), most = this.warm ? SCAN_STEP_MS : FIRST_SCAN_MS;
+      for (let done = null; !done && performance.now() - t0 < most;) {
         done = c.scanMore(2500);
         if (done) { this.scan = done; this.scanning = false; this.warm = true; }
       }
