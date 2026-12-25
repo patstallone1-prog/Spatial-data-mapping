@@ -58,7 +58,7 @@ public:
 
 private:
     struct FOn { FString Act, Play, Word, Clip, Each, Hand; float K = 0.f, Face = 0.f, EveryS = 0.f; int32 Done = 0, Of = 0; bool bOn = false, bHeld = false, bFace = false; };
-    struct FThing { FString Model; FVector At = FVector::ZeroVector; float Yaw = 0.f, Up = 0.f, Scale = 1.f; int32 N = 0, Pushed = 0; double PushedAt = -1.0; bool bHasZ = false, bStood = false, bSeen = false; TWeakObjectPtr<UStaticMeshComponent> Part; };
+    struct FThing { FString Model; FVector At = FVector::ZeroVector; float Yaw = 0.f, Up = 0.f, Scale = 1.f; int32 N = 0, Pushed = 0; double PushedAt = -1.0; bool bHasZ = false, bLater = false, bStood = false, bSeen = false; TWeakObjectPtr<UStaticMeshComponent> Part; };
     struct FFilm { FString Kind, On, Letters; FVector Corner = FVector::ZeroVector, U = FVector::ZeroVector, V = FVector::ZeroVector; int32 Cols = 1, Rows = 1; float Strength = 1.f; bool bSeen = false, bStood = false; FLinearColor Colour = FLinearColor::Black;
         TWeakObjectPtr<USceneComponent> Part; TWeakObjectPtr<UMaterialInstanceDynamic> Skin; TWeakObjectPtr<UTexture2D> Mask; TArray<float> Shown; };
 
@@ -74,7 +74,10 @@ private:
 
     FOn On;
     FString Load, Did, DidShown, HandShown, Task, Title, BoardsOn, AimAt, Jet, Rope;
-    float LoadScale = 1.f;
+    float LoadScale = 1.f, LaidScale = 1.f, LoadFace = 0.f;
+    FString Laid;
+    bool bLaidBig = false;
+    double PickAt = -1.0, DropAt = -1.0;
     float GoalFace = 0.f;
     bool bLoadBig = false, bGoal = false, bLine = false, bWasHeld = false, bSpray = false;
     int32 BoardsUp = 0, BoardsShown = -1, DoneShown = 0, Taps = 0;

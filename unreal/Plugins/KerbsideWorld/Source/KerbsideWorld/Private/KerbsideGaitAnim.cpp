@@ -58,12 +58,18 @@ bool UKerbsideGaitAnim::PlaysOnce(FName Act, bool& bHolds)
     return bHolds || Act == Head || Act == Chest || Act == Cross || Act == Up || Act == Vault || Act == Throw || Act == Lift || Act == Swing || Act == Shot || Act == Load || Act == Give || Act == Cast || Act == Box || Act == Down || Act == Reach || Act == Shelf;
 }
 
+float UKerbsideGaitAnim::StartsAt(FName Act)
+{
+    // (It was captured taking the box from over the head: from where it is carried, on.)
+    return Act == FName(TEXT("SetDown")) ? 1.05f : 0.f;
+}
+
 void UKerbsideGaitAnim::Once(FName Act)
 {
     OnceUntil = 0.0;
     DoingName = NAME_None;
     Do(Act);
-    if (Doing) { ++DoingNumber; OnceUntil = GetWorld() ? GetWorld()->GetTimeSeconds() + Doing->GetPlayLength() : 0.0; }
+    if (Doing) { ++DoingNumber; OnceUntil = GetWorld() ? GetWorld()->GetTimeSeconds() + Doing->GetPlayLength() - StartsAt(Act) : 0.0; }
 }
 
 void UKerbsideGaitAnim::Do(FName Act)
@@ -115,8 +121,9 @@ void FKerbsideGaitProxy::PreUpdate(UAnimInstance* Instance, float DeltaSeconds)
     Turning = Gait->Turning;
     Mouth = Gait->Mouth;
     ActAsked = Gait->Doing;
-    if (ActNumber != Gait->DoingNumber && ActAsked) { ActNumber = Gait->DoingNumber; if (Act == ActAsked) ActTime = 0.f; }
+    if (ActNumber != Gait->DoingNumber && ActAsked) { ActNumber = Gait->DoingNumber; if (Act == ActAsked) ActTime = UKerbsideGaitAnim::StartsAt(Gait->DoingName); }
     bOnceAsked = UKerbsideGaitAnim::PlaysOnce(Gait->DoingName, bHoldsAsked);
+    ActFrom = UKerbsideGaitAnim::StartsAt(Gait->DoingName);
 }
 
 void FKerbsideGaitProxy::Update(float DeltaSeconds)
@@ -124,7 +131,7 @@ void FKerbsideGaitProxy::Update(float DeltaSeconds)
     if (!Walk) return;
     // What they are doing comes in over the gait, and goes; from one to another by way of standing,
     // unless the first has hardly begun (or it is a blow, which waits for nothing).
-    if (Act != ActAsked && (ActShown < .15f || !Act || (ActAsked && bOnceAsked))) { Act = ActAsked; bActOnce = bOnceAsked; bActHolds = bHoldsAsked; ActTime = 0.f; }
+    if (Act != ActAsked && (ActShown < .15f || !Act || (ActAsked && bOnceAsked))) { Act = ActAsked; bActOnce = bOnceAsked; bActHolds = bHoldsAsked; ActTime = ActFrom; }
     const bool bOver = Act && bActOnce && !bActHolds && ActTime > Act->GetPlayLength() - .18f;
     ActShown = FMath::FInterpConstantTo(ActShown, Act && Act == ActAsked && !bOver ? 1.f : 0.f, DeltaSeconds, bActOnce ? 9.f : 5.f);
     ActTime += DeltaSeconds;

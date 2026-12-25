@@ -75,7 +75,7 @@ export function playInUnreal(p) {
 //: The work button in cm (play-work.mjs): a thing with no height of its own lies on the ground (``z`` null), ``up`` over it.
 export function workInUnreal(w) {
   const cm = (v) => r1(v * 100), at = (q) => (Number.isFinite(q.x) ? { x: cm(q.x), y: cm(q.z), z: Number.isFinite(q.y) ? cm(q.y) : null } : {});
-  return { ...w, on: w.on ? { ...w.on, face: Number.isFinite(w.on.face) ? r1(yawToUe(w.on.face)) : null } : null, shift: w.shift ? { ...w.shift, ...at(w.shift), face: Number.isFinite(w.shift.face) ? r1(yawToUe(w.shift.face)) : null } : null,
+  return { ...w, load: w.load ? { ...w.load, face: Number.isFinite(w.load.face) ? r1(yawToUe(w.load.face)) : null } : null, on: w.on ? { ...w.on, face: Number.isFinite(w.on.face) ? r1(yawToUe(w.on.face)) : null } : null, shift: w.shift ? { ...w.shift, ...at(w.shift), face: Number.isFinite(w.shift.face) ? r1(yawToUe(w.shift.face)) : null } : null,
     things: w.things.map((q) => ({ ...q, ...at(q), up: cm(q.up || 0), yaw: r1((-q.yaw * 180) / Math.PI) })) };
 }
 //: Broken panes, loose things and throws in cm: a pane's ``yaw`` is the way out of it.

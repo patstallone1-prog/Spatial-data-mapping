@@ -35,6 +35,8 @@ namespace
     const TCHAR* WorkFolder = TEXT("/Game/KerbsideRuntime/Work");
     //: How long a pushed thing is a body for (s); how often where you point is told (s); the hose's length and width (cm).
     constexpr double PushS = 1.6, AimS = .12;
+    //: When in the captured lift the hands have hold of the box, and in the setting down when it stands (s).
+    constexpr double PickS = 1.85, DropS = 1.2;
     constexpr float HoseCm = 1500.f, HoseWide = 2.f, LineWide = .15f;
 
     bool Plain(const FString& Name)
@@ -166,6 +168,7 @@ void UKerbsideWork::Stand(FThing& T)
     const double Now = GetWorld()->GetTimeSeconds();
     if (!T.bStood)
     {
+        if (T.bLater && Now < DropAt) return;
         UStaticMesh* Mesh = ModelOf(T.Model);
         const AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
         if (!Mesh) { T.bStood = true; return; }
@@ -299,8 +302,12 @@ void UKerbsideWork::Read(const TSharedPtr<FJsonObject>& Work)
     }
     if (On.bOn && (!bWas || Was != On.Act)) { BeganAt = Now; DoneShown = On.Done; }
     const auto L = Obj(Work, TEXT("load"));
-    Load = Str(L, TEXT("model")); bLoadBig = Flag(L, TEXT("big")); LoadScale = Float(L, TEXT("s"), 1.f);
+    const FString Had = Load; const bool bHadBig = bLoadBig; const float HadScale = LoadScale;
+    Load = Str(L, TEXT("model")); bLoadBig = Flag(L, TEXT("big")); LoadScale = Float(L, TEXT("s"), 1.f); LoadFace = Float(L, TEXT("face"));
     Did = Str(Work, TEXT("did"));
+    // (The box comes up when the hands are down at it, and stands when they have put it there.)
+    if (Had.IsEmpty() && bLoadBig && !Load.IsEmpty()) PickAt = Now + PickS;
+    if (!Had.IsEmpty() && Load.IsEmpty() && Did == TEXT("set")) { Laid = Had; bLaidBig = bHadBig; LaidScale = HadScale; DropAt = Now + DropS; }
     const auto S = Obj(Work, TEXT("shift"));
     Title = Str(S, TEXT("title")); Task = Str(S, TEXT("task")); bGoal = HasNum(S, TEXT("x")); Goal = Place(S); GoalFace = Float(S, TEXT("face"));
     const auto B = Obj(Work, TEXT("boards"));
@@ -311,9 +318,10 @@ void UKerbsideWork::Read(const TSharedPtr<FJsonObject>& Work)
         FThing& T = Things.FindOrAdd(Str(Q, TEXT("id")));
         T.bSeen = true; T.Model = Str(Q, TEXT("model")); T.N = static_cast<int32>(Num(Q, TEXT("n")));
         const FVector At = Place(Q); T.At.X = At.X; T.At.Y = At.Y;
+        if (T.Model == Laid && !T.bStood && Now < DropAt) T.bLater = true;
         if (!T.bStood) { T.At.Z = At.Z; T.bHasZ = HasNum(Q, TEXT("z")); T.Yaw = Float(Q, TEXT("yaw")); T.Up = Float(Q, TEXT("up")); T.Scale = Float(Q, TEXT("s"), 1.f); }
     }
-    for (auto It = Things.CreateIterator(); It; ++It) if (!It.Value().bSeen) { if (It.Value().Part.IsValid()) It.Value().Part->DestroyComponent(); It.RemoveCurrent(); }
+    for (auto It = Things.CreateIterator(); It; ++It) if (!It.Value().bSeen && !(bLoadBig && It.Value().Model == Load && Now < PickAt)) { if (It.Value().Part.IsValid()) It.Value().Part->DestroyComponent(); It.RemoveCurrent(); }
     for (TPair<FString, FFilm>& F : Films) F.Value.bSeen = false;
     for (const auto& Q : Objects(Work, TEXT("films")))
     {
@@ -337,7 +345,10 @@ void UKerbsideWork::Read(const TSharedPtr<FJsonObject>& Work)
 void UKerbsideWork::Carry(AKerbsideWalker* Who)
 {
     USkeletalMeshComponent* Body = Who ? Who->GetMesh() : nullptr;
-    const FString Hand = !Load.IsEmpty() ? Load : On.bOn ? On.Hand : FString();
+    const double Now = GetWorld()->GetTimeSeconds();
+    const bool bLaid = Load.IsEmpty() && Now < DropAt, bBig = bLaid ? bLaidBig : bLoadBig;
+    const float Size = bLaid ? LaidScale : LoadScale;
+    const FString Held = bLaid ? Laid : bBig && Now < PickAt ? FString() : Load, Hand = !Held.IsEmpty() ? Held : On.bOn ? On.Hand : FString();
     if (HandShown != Hand || (HandPart.IsValid() && HandPart->GetOwner() != Who))
     {
         if (HandPart.IsValid()) HandPart->DestroyComponent();
@@ -352,11 +363,11 @@ void UKerbsideWork::Carry(AKerbsideWalker* Who)
     const FVector Ahead = Who->GetActorForwardVector(); const float Turn = ImportYaw(), Tall = Box.GetSize().Z;
     const bool bTwo = Bone(Body, TEXT("LeftHand"), Left);
     const FRotator Upright(0.f, Who->GetActorRotation().Yaw + Turn, 0.f);
-    if (!Load.IsEmpty() && bLoadBig && bTwo)
+    if (!Held.IsEmpty() && bBig && bTwo)
     {
         // Between the two hands, as far out as they are, level.
-        const FVector Mid = (At + Left) * .5 + Ahead * (Box.GetSize().GetMin() * .25 * LoadScale) + FVector(0.0, 0.0, 2.0);
-        C->SetWorldTransform(FTransform(Upright, Mid - FVector(0.0, 0.0, Tall * .45 * LoadScale), FVector(LoadScale)));
+        const FVector Mid = (At + Left) * .5 + Ahead * (Box.GetSize().GetMin() * .25 * Size) + FVector(0.0, 0.0, 2.0);
+        C->SetWorldTransform(FTransform(Upright, Mid - FVector(0.0, 0.0, Tall * .45 * Size), FVector(Size)));
         return;
     }
     if (Hand == TEXT("imp_trash_bag") || Hand == TEXT("watering_can"))
@@ -483,6 +494,8 @@ void UKerbsideWork::Tick(float Dt)
     }
     // The captured move: gone round while you are at it, or once for each piece.
     const bool bMoves = Who->GetVelocity().Size2D() > 30.0, bLoaded = !Load.IsEmpty() && bLoadBig;
+    if (bMoves) { PickAt = FMath::Min(PickAt, Now); DropAt = FMath::Min(DropAt, Now); }
+    else if (bLoaded && Now < PickAt) Who->FaceNow(LoadFace);
     const bool bHold = (On.bOn && On.bHeld && !On.Clip.IsEmpty() && !bMoves) || (bLoaded && Did.IsEmpty());
     if (!Did.IsEmpty() && Did != DidShown && (bLoaded || Did == TEXT("set"))) Who->PlayAct(Did == TEXT("lift") ? TEXT("LiftBox") : TEXT("SetDown"));
     DidShown = Did;
@@ -512,8 +525,11 @@ void UKerbsideWork::GoToWork(float Off, float Up)
     float Best = 60.f, Far = 0.f;
     for (const float D : { 100.f, -100.f, 130.f, -130.f, 65.f, -65.f, 35.f, -35.f })
     {
+        // (No trace stops at a car: its own box is asked.)
         FHitResult Hit; const FVector To = Mid + FRotator(0.f, GoalFace + D, 0.f).Vector() * (Off + 25.f) + FVector(0.0, 0.0, Up);
-        const float Clear = GetWorld()->LineTraceSingleByChannel(Hit, Mid, To, ECC_Visibility, Params) ? Hit.Distance : Off + 25.f;
+        float Clear = GetWorld()->LineTraceSingleByChannel(Hit, Mid, To, ECC_Visibility, Params) ? Hit.Distance : Off + 25.f;
+        const AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld()); AKerbsideLiveCity::FTaken Car;
+        for (float Way = 60.f; Play && Play->City && Way < Clear; Way += 40.f) if (Play->City->NearestVehicle(Mid + (To - Mid).GetSafeNormal() * Way, 45.f, Car)) { Clear = Way - 40.f; break; }
         if (Clear > Far + 5.f) { Far = Clear; Best = D; }
     }
     GEngine->Exec(GetWorld(), *FString::Printf(TEXT("Kerbside.From %.0f %.0f %.0f 72"), Best, FMath::Max(90.f, FMath::Min(Off, Far - 20.f)), Up));

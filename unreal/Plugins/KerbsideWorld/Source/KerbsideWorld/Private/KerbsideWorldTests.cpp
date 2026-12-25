@@ -606,6 +606,7 @@ bool FKerbsideActs::RunTest(const FString& Parameters)
     TestTrue(TEXT("And they stay down"), bHolds);
     TestTrue(TEXT("A blow is had once"), UKerbsideGaitAnim::PlaysOnce(TEXT("PunchCross"), bHolds));
     TestFalse(TEXT("And is over"), bHolds);
+    TestTrue(TEXT("A box is set down from where it is carried"), UKerbsideGaitAnim::StartsAt(TEXT("SetDown")) > 1.f && UKerbsideGaitAnim::StartsAt(TEXT("LiftBox")) == 0.f);
     TestFalse(TEXT("Hands stay up"), UKerbsideGaitAnim::PlaysOnce(TEXT("HandsUp"), bHolds));
     const TArray<FString> Folders = FKerbsideGaitClips::Folders(TEXT("/Game/KerbsideRuntime/People/male_01/looks/male_01_2/male_01_2/SkeletalMeshes/male_01_2"));
     TestTrue(TEXT("An outfit's clips are found with the person whose it is"), Folders.Contains(TEXT("/Game/KerbsideRuntime/People/male_01")));

@@ -136,7 +136,7 @@ export class LiveWork {
       if (!this.road(k.x, k.z) || this.road(pave.x, pave.z) || this.indoors(pave.x, pave.z) || !this.vacant(k, f)) continue;
       this.van = { id: `van:${task.id}`, model: "delivery_van", x: k.x, z: k.z, yaw: Math.atan2(-f.ax, -f.az), parked: true, speed: 0, place: String(place.id) };
       const things = [0, 1, 2].map((i) => ({ id: `${id}:${i}`, model: BOX, s: 1.15, x: pave.x + f.ax * (i % 2) * 0.62, z: pave.z + f.az * (i % 2) * 0.62, y: null, up: i === 2 ? 0.32 : 0, yaw: Math.atan2(f.ox, f.oz) + (i - 1) * 0.12, n: 0 }));
-      const s = { id, act: "unload", target: String(place.id), place, spot: pave, reach: 2, things, seen: P.now() }; this.sites.set(id, s); return s;
+      const s = { id, act: "unload", target: String(place.id), place, spot: this.back({ x: pave.x + f.ax * 0.3, z: pave.z + f.az * 0.3 }, 0.8, k), to: pave, reach: 2, things, seen: P.now() }; this.sites.set(id, s); return s;
     }
     return null;
   }
@@ -216,7 +216,7 @@ export class LiveWork {
       site.begun = true; site.units = r.units; await P.fresh?.();
     }
     this.hush();
-    if (lift) { const t = site.things.pop(); this.lifted = P.now(); this.load = { act: row.id, model: t?.model || BOX, s: t?.s || 1, big: row.id === "unload", place: site.place, site }; return { ok: true, lifted: true }; }
+    if (lift) { const t = site.things.pop(); this.lifted = P.now(); this.load = { act: row.id, model: t?.model || BOX, s: t?.s || 1, big: row.id === "unload", place: site.place, site, face: t && row.id === "unload" ? facing(P.at, t) : null }; return { ok: true, lifted: true }; }
     this.held = true;
     this.on = { row, site, units: site.units, done: 0, k: 0, at: { x: P.at.x, z: P.at.z }, face: facing(P.at, site.to || site.things?.[0] || site.spot), letGo: null, sending: false, hits: 0, clip: null };
     if (row.id === "sweep") this.on.heap = site.heapAt;
@@ -305,7 +305,7 @@ export class LiveWork {
     return {
       on: o ? { act: o.row.id, play: o.row.play, word: o.row.label, k: Math.round((o.done + (o.row.play === "hold" ? o.k : 0)) / o.units * 1000) / 1000, done: o.done, of: o.units, held: Boolean(holding), clip: holding ? clip : null, each: holding ? each : null,
         hand: { sweep: "push_broom", board: "ph_cross_pein_hammer", litter: BAG, stock: o.site.hand }[o.row.id] || null, face: o.face, beat: o.row.play === "beat" ? { every_ms: BEAT[o.row.id], ok_ms: BEAT.ok } : null } : null,
-      load: this.load ? { model: this.load.model, big: this.load.big, s: this.load.s } : null, did: now - (this.lifted ?? -1e9) < 900 ? "lift" : now - (this.set ?? -1e9) < 900 ? "set" : null,
+      load: this.load ? { model: this.load.model, big: this.load.big, s: this.load.s, face: this.load.face ?? null } : null, did: now - (this.lifted ?? -1e9) < 900 ? "lift" : now - (this.set ?? -1e9) < 900 ? "set" : null,
       shift: c ? { title: p.job.title, task: c.task?.label || null, ...this.goal(c.task) } : null,
       things: things.slice(0, 60).map(({ until, ...t }) => t), boards: o?.row.id === "board" ? { id: o.site.target, n: o.boards || 0 } : null };
   }
