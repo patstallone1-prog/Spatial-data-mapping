@@ -332,7 +332,7 @@ void UKerbsideDoorways::ShopsRound(const FVector& Feet, TArray<FShopDoor>& Out) 
                 const double In = To | D.Into, Across = FMath::Abs(To | FVector2D(-D.Into.Y, D.Into.X));
                 if (D.Kind != FName(TEXT("shop")) || !D.Opens() || FMath::Abs(D.FloorZ - Feet.Z) > 90.0 || In < -40.0 || In > 2050.0 || Across > 1700.0) continue;
                 FShopDoor S{ D.Building.ToString(), D.At, D.Into, D.FloorZ, {} };
-                for (const FVector& L : Tile->Lights) if (FVector::DistSquared2D(L, D.At) < FMath::Square(1200.0) && FMath::Abs(L.Z - D.FloorZ - 280.0) < 60.0) S.Lamps.Add(L);
+                for (const FVector& L : Tile->Lights) if (FVector::DistSquared2D(L, D.At) < FMath::Square(1200.0) && L.Z > D.FloorZ + 180.0 && L.Z < D.FloorZ + 700.0) S.Lamps.Add(L);   // (a shop's ceiling is anything up to two storeys)
                 Out.Add(MoveTemp(S));
             }
     Out.Sort([&Feet](const FShopDoor& A, const FShopDoor& B) { return FVector::DistSquared2D(A.At, Feet) < FVector::DistSquared2D(B.At, Feet); });
