@@ -760,15 +760,6 @@ export function strikeWear(R, joules, breakJ) {
   return joules * (joules / breakJ) ** R.tools.small_blow_exponent;
 }
 
-// ---- a shift's tasks -----------------------------------------------------------------------------
-
-//: The next task of a shift for ``role``: [label, where ("counter", "back", "kerb"), seconds, tip
-//: range], chosen by ``roll`` in [0, 1).
-export function shiftTask(R, role, roll) {
-  const list = R.work_tasks.by_role[role] || R.work_tasks.by_role.default;
-  const [label, where, seconds, tip] = list[Math.floor(roll * list.length) % list.length];
-  return { label, where, seconds, tip };
-}
 //: A monthly payment on a fixed loan.
 export function loanPayment(principal, rate, years) {
   const r = rate / 12, n = years * 12;

@@ -14,7 +14,7 @@
 
 import {
   Billing, Ledger, LedgerError, PropertyError, Registry, applyExertion, applyUse, carriedKg, carryCapacity, cityTime, expressPrice,
-  fuelPrice, incomeTax, itemTax, jurisdictionAt, newVitals, payrollTax, propertyTax, salesRate, salesTax, shiftTask, storesAt, strikeEnergy,
+  fuelPrice, incomeTax, itemTax, jurisdictionAt, newVitals, payrollTax, propertyTax, salesRate, salesTax, storesAt, strikeEnergy,
   strikeWear, tollAmount, transferTax, vehicleFees, vitalsStep, withholding,
 } from "./core.mjs";
 import { clockOf } from "./clock.mjs";
@@ -56,6 +56,7 @@ import { GLASS_COMMANDS, installGlass } from "./glass.mjs";
 import { ARMS_COMMANDS, installArms } from "./arms.mjs";
 import { ROBBERY_COMMANDS, installRobbery } from "./robbery.mjs";
 import { CONTACT_COMMANDS, installContacts } from "./contacts.mjs";
+import { WORK_COMMANDS, installWork, taskFor } from "./work-acts.mjs";
 
 const rngOnce = (...parts) => rng(...parts)();
 //: What a vehicle weighs (kg), for the energy of its impact, by its kind.
@@ -1791,12 +1792,18 @@ export class CityWorld {
       this.ledger.mint(shop, tip, "npc_income", { at: this.now, memo: "tips" });
       this.earnCash(shop, p, tip, { kind: "tip", memo: task.label });
     }
-    p.clocked.done = (p.clocked.done || 0) + 1;
-    p.clocked.tasks_total = (p.clocked.tasks_total || 0) + 1;
+    return { tip, ...this.taskDone(p) };
+  }
+  //: The task in front of you done: it counts for the wages and what you know, and the next is on its way.
+  taskDone(p) {
+    const c = p.clocked;
+    c.done = (c.done || 0) + 1;
+    c.tasks_total = (c.tasks_total || 0) + 1;
     (p.experience ||= {})[p.job.role] = (p.experience[p.job.role] || 0) + 1;
-    p.clocked.task = null;
-    p.clocked.next_task = this.now + this.taskGap(p);
-    return { tip, done: p.clocked.tasks_total };
+    c.last_act = c.task?.act || null;
+    c.task = null;
+    c.next_task = this.now + this.taskGap(p);
+    return { done: c.tasks_total };
   }
   taskGap(p) {
     const [a, b] = this.R.work_tasks.every_s;
@@ -1807,8 +1814,9 @@ export class CityWorld {
     if (!c || c.task || this.now < (c.next_task || 0)) return;
     if (c.portal) return;   // (in the kitchen or the bay, the game is the work: careers.mjs)
     const n = (c.tasks_total || 0) + (c.skipped || 0);
-    const t = shiftTask(this.R, p.job.role, (hash(`${p.id}:${c.since}:${n}`) % 1000) / 1000);
-    const spot = c.spots?.[t.where] || c.spots?.counter || null;
+    const t = taskFor(p.job.role, (hash(`${p.id}:${c.since}:${n}`) % 1000) / 1000, c.can || null, c.last_act || null);
+    if (!t) return;
+    const spot = c.spots?.[t.act] || c.spots?.[t.where] || c.spots?.counter || null;
     c.task = { id: `${p.id}:${c.since}:${n}`, ...t, x: spot?.x, z: spot?.z, since: this.now };
   }
 
@@ -2124,7 +2132,7 @@ const COMMANDS = new Set(["join", "status", "take_job", "quit_job", "clock_in", 
   "use", "drop", "settle_item", "pick_up", "give_item", "exert", "hurt", "rest", "board", "alight", "take_delivery", "deliver", "cancel_delivery",
   "hold", "stow", "strike", "task", "take_errand", "deliver_errand", "cancel_errand", "buy_home", "rent_home", "end_lease", "sell_home",
   "strike_person", "strike_vehicle", "hit_back", "shove", "labour", "drop_nail", "move_item", "collision", "crash_cleared", "npc_treated", "world_change", "buy_online", "take_task", "cancel_task", "collect_delivery", "task_visit", "throw", "checkout", "take_ground", "book_service", "use_booking",
-  ...WALLET_COMMANDS, ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...REFUSE_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...BREAK_IN_COMMANDS, ...GLASS_COMMANDS, ...ARMS_COMMANDS, ...ROBBERY_COMMANDS, ...CONTACT_COMMANDS, ...CLOTHES_COMMANDS, ...BAG_COMMANDS, ...FAVOUR_COMMANDS, ...HOME_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS, ...HOSPITAL_COMMANDS, ...INJURY_COMMANDS, ...PHONE_COMMANDS, ...CAREER_COMMANDS]);
+  ...WALLET_COMMANDS, ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...REFUSE_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...BREAK_IN_COMMANDS, ...GLASS_COMMANDS, ...ARMS_COMMANDS, ...ROBBERY_COMMANDS, ...CONTACT_COMMANDS, ...CLOTHES_COMMANDS, ...BAG_COMMANDS, ...FAVOUR_COMMANDS, ...HOME_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS, ...HOSPITAL_COMMANDS, ...INJURY_COMMANDS, ...PHONE_COMMANDS, ...CAREER_COMMANDS, ...WORK_COMMANDS]);
 export const PLAYER_COMMANDS = [...COMMANDS];
 //: The Kerbcard and the cash on you: what you buy is paid by, what tips and sales pay into (wallet.mjs).
 installWallet(CityWorld, CityError);
@@ -2187,6 +2195,8 @@ installArms(CityWorld, CityError);
 installRobbery(CityWorld, CityError);
 //: The known faces: what they offer, and their messages (contacts.mjs).
 installContacts(CityWorld, CityError);
+//: The work button: what your hands do, and what a shift hands out (work-acts.mjs).
+installWork(CityWorld, CityError);
 installCrime(CityWorld);
 //: What you have on, and the bag you shop with (clothes.mjs, bags.mjs): last, they read what every command left.
 installClothes(CityWorld, CityError);

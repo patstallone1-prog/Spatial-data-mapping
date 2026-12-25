@@ -27,8 +27,8 @@ can be done, and says what is missing when a tool is ("needs a hose").
 **When `R` is right:** a thing that takes time, skill or a tool. **When it is not:** doors, sitting, picking up,
 buying, talking and eating stay a click or `Enter`, because one press is the whole act.
 
-Three ways to play, so each feels different without new controls: **hold** (progress while held), **beat** (tap in
-time), **aim** (hold and steer with the mouse).
+Four ways to play, so each feels different without new controls: **hold** (progress while held), **beat** (tap in
+time), **aim** (hold and steer with the mouse), **carry** (lift it, walk with it, set it down).
 
 | # | Activity | Where | Needs | Play | What changes | Job it can be |
 |---|---|---|---|---|---|---|
@@ -36,16 +36,16 @@ time), **aim** (hold and steer with the mouse).
 | 2 | Wash a car | parked cars you may touch | hose, sponge | aim | dirt goes where the water went | car washer |
 | 3 | Hose down the pavement | shop fronts | hose | aim | wet, then clean | shop hand |
 | 4 | Fish | piers, sea wall | rod, bait | beat | a fish by hour and place, to eat or sell | fisher |
-| 5 | Drop a crab net | piers | net, bait | hold, come back later | crabs by the wait | fisher |
+| 5 | Drop a crab net | piers | net, bait | no button | crabs by the wait | fisher |
 | 6 | Clean windows | shops, homes | squeegee | aim | streaks go | window cleaner |
 | 7 | Sweep a walk | any front | broom | hold | leaves and litter gather | shop hand |
 | 8 | Mop a floor | shops, kitchens | mop | hold | wet floor, then clean | cleaner |
 | 9 | Pick up litter | street, park | bag | hold | bag fills, bin it | city crew |
-| 10 | Take out the bins | homes, shops | none | hold | bins stand at the kerb | cleaner |
+| 10 | Take out the rubbish | shops | none | carry | the bag stands at the kerb | cleaner |
 | 11 | Paint over graffiti, paint a fence | walls, fences | brush, paint | aim | the paint covers where you go | painter |
 | 12 | Board up a broken window | broken panes | planks, hammer | beat | the boards of section 3 | handyman |
 | 13 | Stock a shelf | shops | the goods | hold | goods appear one by one | clerk |
-| 14 | Unload a delivery | vans at shops | none | hold | boxes go from van to shop | porter |
+| 14 | Unload a delivery | vans at shops | none | carry | boxes go from van to shop | porter |
 | 15 | Change a tyre, pump a bicycle tyre | cars, bicycles | jack, pump | beat | it drives straight again | mechanic |
 | 16 | Fill or charge a car | pumps, chargers | card | hold | the tank fills, the meter runs | attendant |
 | 17 | Jump-start a car | flat cars | leads | beat | it starts | mechanic |
@@ -53,12 +53,19 @@ time), **aim** (hold and steer with the mouse).
 | 19 | Put out a small fire | kitchens, bins | extinguisher | aim | the fire dies back | kitchen hand |
 | 20 | Play for coins | busy corners | instrument | beat | people stop, some pay | busker |
 | 21 | Plant and weed a bed | gardens | trowel | hold | plants stand there after | gardener |
-| 22 | Pick up after the dog | behind your dog | bag | hold | no fine | none |
-| 23 | Wash up, do the laundry, make the bed | home | none | hold | the home is tidier; you feel better | housekeeper |
+| 22 | Pick up after the dog | behind your dog | bag | no button | no fine | none |
+| 23 | Wash up | home | none | hold | the home is tidier; you feel better | housekeeper |
 
-**Built in this round:** 1, 2, 3, 4, 6, 7, 9, 10, 11, 12, 13, 14, 16, 18. The rest are written as rows in the same
-table (`docs/city/work-acts.mjs`), so each is a row and an animation later. A shift hands out acts from this table
-in place of the made-up tasks, which only counted seconds.
+**Judged row by row (25 December).** A row keeps the button only if the act takes time, skill or a tool:
+
+- 5 and 22 lose it. Letting a net down, lifting it, and picking up after the dog are one press each: clicks.
+- 23 is only washing up. The bed and the laundry are one press each.
+- 10 and 14 are carried, not held: the work is the walk with the thing in your arms. 10 is a bag, not a wheeled bin,
+  for no free model of a bin on wheels was found.
+
+Every row is in `docs/city/work-acts.mjs`; one with `built: false` is never offered. How it works, and which rows
+are built, is in docs/177. A shift hands out acts from this table in place of the made-up tasks, which only counted
+seconds.
 
 ## 3. Breaking glass
 

@@ -16,6 +16,7 @@
 #include "KerbsidePlay.h"
 #include "KerbsideMeshCuts.h"
 #include "KerbsideShopFloor.h"
+#include "KerbsideWork.h"
 #include "KerbsideWorn.h"
 #include "KerbsideStreetLines.h"
 #include "KerbsidePhysicalMaterial.h"
@@ -219,6 +220,22 @@ bool FKerbsideCollisionAcceptance::RunTest(const FString& Parameters)
     TestTrue(TEXT("Walker actually moves toward wall"), Walker->GetActorLocation().X > 200.f);
     AddInfo(FString::Printf(TEXT("Wall contact position %s"), *Walker->GetActorLocation().ToString()));
     TestTrue(TEXT("Capsule cannot pass through wall"), Walker->GetActorLocation().X < 260.f);
+    // Under the street and on what lies beneath it: found, and nothing but the street is.
+    const FName Walked(TEXT("kerbside.traversal:walk_on"));
+    auto Ground = [&](FVector At, FVector Extent) { UBoxComponent* B = Box(At, Extent); B->GetOwner()->Tags.Add(Walked); return B; };
+    const FVector Feet(5000.0, 0.0, 0.0); float Z = 0.f;
+    Ground(Feet - FVector(0.0, 0.0, 10.0), FVector(200, 200, 10));
+    TestFalse(TEXT("On the street, nothing over you"), AKerbsideWalker::StreetOver(World, Feet, Z));
+    UBoxComponent* Over = Box(Feet + FVector(0.0, 0.0, 145.0), FVector(200, 200, 5));
+    TestFalse(TEXT("A car's roof is not climbed onto"), AKerbsideWalker::StreetOver(World, Feet, Z));
+    Over->SetWorldLocation(Feet + FVector(0.0, 0.0, 75.0));
+    TestFalse(TEXT("Nor a table"), AKerbsideWalker::StreetOver(World, Feet, Z));
+    Over->GetOwner()->Tags.Add(TEXT("kerbside.rooms")); Over->SetWorldLocation(Feet + FVector(0.0, 0.0, 165.0));
+    TestFalse(TEXT("Nor the floor of a room"), AKerbsideWalker::StreetOver(World, Feet, Z));
+    UBoxComponent* High = Ground(Feet + FVector(0.0, 0.0, 295.0), FVector(200, 200, 5));
+    TestFalse(TEXT("Nor a road that passes over, or an upper storey"), AKerbsideWalker::StreetOver(World, Feet, Z));
+    High->SetWorldLocation(Feet + FVector(0.0, 0.0, 135.0));
+    TestTrue(TEXT("The street at your chest is"), AKerbsideWalker::StreetOver(World, Feet, Z) && FMath::IsNearlyEqual(Z, 140.f, 1.f));
     World->EndPlay(EEndPlayReason::Quit);
     GEngine->DestroyWorldContext(World);
     World->DestroyWorld(false);
@@ -413,6 +430,9 @@ bool FKerbsideWorldEdgeWalls::RunTest(const FString& Parameters)
     TestTrue(TEXT("Held while tiles come in"), AKerbsideWalker::KeepWaiting(45.f, 0.f));
     TestFalse(TEXT("Not for ever"), AKerbsideWalker::KeepWaiting(130.f, 0.f));
     TestFalse(TEXT("Nor where nothing more is coming"), AKerbsideWalker::KeepWaiting(9.f, 8.5f));
+    TestTrue(TEXT("The street at your chest is a street you are under"), AKerbsideWalker::IsSunk(457.f, 597.f));
+    TestFalse(TEXT("A kerb is not"), AKerbsideWalker::IsSunk(457.f, 480.f));
+    TestFalse(TEXT("Nor a road that goes over you"), AKerbsideWalker::IsSunk(457.f, 900.f));
     // A car sees it in time to stop: at 50 km/h within the look ahead at a firm brake, and a crawl is near it.
     TestTrue(TEXT("Room to stop at 50 km/h"), AKerbsideWorldEdge::StoppingCm(1390.f) > 1390.f * 1390.f / 1200.f + 400.f);
     TestTrue(TEXT("Near at a crawl"), AKerbsideWorldEdge::StoppingCm(60.f) < 500.f);
@@ -605,6 +625,7 @@ bool FKerbsideActs::RunTest(const FString& Parameters)
     TestTrue(TEXT("And they stay down"), bHolds);
     TestTrue(TEXT("A blow is had once"), UKerbsideGaitAnim::PlaysOnce(TEXT("PunchCross"), bHolds));
     TestFalse(TEXT("And is over"), bHolds);
+    TestTrue(TEXT("A box is set down from where it is carried"), UKerbsideGaitAnim::StartsAt(TEXT("SetDown")) > 1.f && UKerbsideGaitAnim::StartsAt(TEXT("LiftBox")) == 0.f);
     TestFalse(TEXT("Hands stay up"), UKerbsideGaitAnim::PlaysOnce(TEXT("HandsUp"), bHolds));
     const TArray<FString> Folders = FKerbsideGaitClips::Folders(TEXT("/Game/KerbsideRuntime/People/male_01/looks/male_01_2/male_01_2/SkeletalMeshes/male_01_2"));
     TestTrue(TEXT("An outfit's clips are found with the person whose it is"), Folders.Contains(TEXT("/Game/KerbsideRuntime/People/male_01")));
@@ -693,6 +714,29 @@ bool FKerbsideBrokenGlassTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("The barrel is ahead and the sights are up"), Gun.GetForwardVector().Equals(FVector::ForwardVector, .001) && Gun.GetUpVector().Equals(FVector::UpVector, .001));
     TestEqual(TEXT("Time left"), UKerbsideArms::Clock(245), FString(TEXT("4:05")));
     TestEqual(TEXT("What a till gave you is seen beside the bank's"), AKerbsideLiveCity::MoneyText(200000, 76305, TEXT("\u20A1")), FString(TEXT("Bank \u20A12,000.00   Cash \u20A1763.05")));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideWorkTest, "Kerbside.Work", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideWorkTest::RunTest(const FString&)
+{
+    TestTrue(TEXT("Just before the beat is early"), FMath::IsNearlyEqual(UKerbsideWork::OffBeat(2.9, 1.0), -.1, 1e-6));
+    TestTrue(TEXT("Just after it is late"), FMath::IsNearlyEqual(UKerbsideWork::OffBeat(3.1, 1.0), .1, 1e-6));
+    const FTransform Broom = UKerbsideWork::InTwoHands(FVector(0.0, 0.0, 120.0), FVector(20.0, 0.0, 80.0), 0.f, 143.f, FVector::ForwardVector, 0.f);
+    TestTrue(TEXT("A broom's foot is on the ground, ahead"), FMath::IsNearlyEqual(Broom.GetLocation().Z, 0.0, .01) && Broom.GetLocation().X > 50.0);
+    TestTrue(TEXT("and its handle goes back up to the hands"), Broom.GetUnitAxis(EAxis::Z).Z > .8 && Broom.GetUnitAxis(EAxis::Z).X < 0.0);
+    // (Two moments of the captured sweep on a person of the city, in cm: the push, and the lift back.)
+    const auto OffIt = [](const FTransform& B, const FVector& Hand) { return FMath::PointDistToLine(Hand, B.GetUnitAxis(EAxis::Z), B.GetLocation()); };
+    const FVector PushR(48.0, -11.0, 127.0), PushL(55.0, 7.0, 99.0), LiftR(49.0, 2.0, 119.0), LiftL(45.0, 47.0, 103.0);
+    const FTransform Push = UKerbsideWork::InTwoHands(PushR, PushL, 0.f, 143.f, FVector::ForwardVector, 0.f), Lift = UKerbsideWork::InTwoHands(LiftR, LiftL, 0.f, 143.f, FVector::ForwardVector, 0.f);
+    TestTrue(TEXT("The captured push has its foot down"), FMath::IsNearlyEqual(Push.GetLocation().Z, 0.0, .01));
+    TestTrue(TEXT("The lift back is a low one"), Lift.GetLocation().Z > 0.0 && Lift.GetLocation().Z < 25.0);
+    TestTrue(TEXT("and the handle stays by both hands"), OffIt(Push, PushR) < 12.1 && OffIt(Push, PushL) < 12.1 && OffIt(Lift, LiftR) < 12.1 && OffIt(Lift, LiftL) < 12.1);
+    FVector2D At;
+    TestTrue(TEXT("What you look at on a wall"), UKerbsideWork::OnSheet(FVector(-100.0, 0.0, 0.0), FVector::ForwardVector, FVector(0.0, -50.0, -50.0), FVector(0.0, 100.0, 0.0), FVector(0.0, 0.0, 200.0), At) && At.Equals(FVector2D(.5, .25), 1e-6));
+    TestFalse(TEXT("and past its edge"), UKerbsideWork::OnSheet(FVector(-100.0, 80.0, 0.0), FVector::ForwardVector, FVector(0.0, -50.0, -50.0), FVector(0.0, 100.0, 0.0), FVector(0.0, 0.0, 200.0), At));
+    const TArray<uint8> Cells = UKerbsideWork::Cells(TEXT("0f8"));
+    TestTrue(TEXT("A film's cells"), Cells.Num() == 3 && Cells[0] == 0 && Cells[1] == 255 && Cells[2] == 136);
     return true;
 }
 

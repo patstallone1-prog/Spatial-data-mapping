@@ -298,7 +298,7 @@ export function installCareers(CityWorld, CityError) {
   //: reach it), and on the clock. ``role`` for a job with no game (the board's others): its tasks come
   //: as they always have; ``opening`` for one a player's business has posted. The page then opens the
   //: game it answers with (``game``, null for none).
-  W.cmd_start_work = function (pid, { place, spots = null, role = null, rank = null, game = false, opening = null }) {
+  W.cmd_start_work = function (pid, { place, spots = null, role = null, rank = null, game = false, opening = null, floor = false, can = null }) {
     const p = this.player(pid);
     if (!place?.id) fail("which place?");
     if (Math.hypot((p.x ?? 1e9) - place.x, (p.z ?? 1e9) - place.z) > this.R.jobs.workplace_reach_m) fail("go to its door first");
@@ -332,6 +332,8 @@ export function installCareers(CityWorld, CityError) {
       // (Taken on today, you are not late for a shift that began before you had the job.)
       if (hired && p.clocked.late) { delete p.clocked.late; delete p.clocked.dock; }
     }
+    // (``floor``: on the shop floor with your own hands, whatever game the place has: ``can``, the acts there are places for, work-acts.mjs.)
+    if (floor) { kind = null; Object.assign(p.clocked, { floor: true, can: Array.isArray(can) ? can.map(String).slice(0, 24) : null, spots: spots || p.clocked.spots }); }
     if (kind) Object.assign(p.clocked, { game: kind, portal: true, task: null });
     return { job: p.job, clocked: p.clocked, game: kind, hired, stepped };
   };

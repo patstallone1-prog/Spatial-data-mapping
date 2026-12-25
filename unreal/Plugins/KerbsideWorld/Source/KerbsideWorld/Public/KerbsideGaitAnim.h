@@ -54,7 +54,7 @@ private:
     const UAnimSequence* Act = nullptr;
     const UAnimSequence* ActAsked = nullptr;
     int32 ActNumber = 0;
-    float ActTime = 0.f, ActShown = 0.f, Mouth = 0.f;
+    float ActTime = 0.f, ActFrom = 0.f, ActShown = 0.f, Mouth = 0.f;
     bool bActOnce = false, bActHolds = false, bOnceAsked = false, bHoldsAsked = false;
     float Turning = 0.f, TurnShown = 0.f, TurnTime = 0.f;
     bool bTurnRight = false;
@@ -91,6 +91,8 @@ public:
     void Once(FName Act);
     /** Played through once and not round again; and of those, held at its end (a fall). */
     static bool PlaysOnce(FName Act, bool& bHolds);
+    /** How far in a captured move is begun (s). Pure. */
+    static float StartsAt(FName Act);
 
     /** The paces the clips were made at, cm/s for a body at its own size (module 22 of the page). */
     static constexpr float WalkPace = 140.f, RunPace = 360.f;

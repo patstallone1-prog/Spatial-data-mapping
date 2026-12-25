@@ -48,6 +48,9 @@ public:
     /** Something of the project's own models, by its item's name; null where there is none. */
     UStaticMesh* ModelOf(const FString& Item);
 
+    /** The first ``N`` boards over a broken pane, as they are when it is boarded: an actor of their own (UKerbsideWork). */
+    AActor* BoardsUpTo(const FString& Id, int32 N);
+
     struct FPane
     {
         FString Id, State, Kind, Next;
@@ -76,6 +79,7 @@ private:
     struct FLying { FString Item; FVector At = FVector::ZeroVector; TWeakObjectPtr<UStaticMeshComponent> Part; bool bSeen = false, bStood = false; };
 
     void Show(FBroken& B);
+    void Boards(AActor* A, const FPane& Pane, int32 Most);
     void Settle(FBroken& B);
     void WriteHoles();
     bool CameraSees(const FPane& Pane) const;

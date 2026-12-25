@@ -14,6 +14,7 @@
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
+#include "KerbsideWork.h"
 #include "KerbsideWorldActors.h"
 #include "HAL/IConsoleManager.h"
 #include "InputKeyEventArgs.h"
@@ -85,9 +86,9 @@ FString UKerbsideArms::Clock(int32 Seconds) { return FString::Printf(TEXT("%d:%0
 
 void UKerbsideArms::Read(const TSharedPtr<FJsonObject>& Crime)
 {
-    PromptId.Reset(); PromptWord.Reset(); Rounds = -1; LeftS = -1; Cars = 0;
+    PromptId.Reset(); PromptWord.Reset(); PromptNeeds.Reset(); Rounds = -1; LeftS = -1; Cars = 0;
     if (!Crime.IsValid()) return;
-    if (const auto P = Obj(Crime, TEXT("prompt")); P.IsValid()) { PromptId = Str(P, TEXT("id")); PromptWord = Str(P, TEXT("word")); }
+    if (const auto P = Obj(Crime, TEXT("prompt")); P.IsValid()) { PromptId = Str(P, TEXT("id")); PromptWord = Str(P, TEXT("word")); PromptNeeds = Str(P, TEXT("needs")); }
     if (const auto G = Obj(Crime, TEXT("gun")); G.IsValid()) Rounds = static_cast<int32>(Num(G, TEXT("rounds")));
     if (const auto C = Obj(Crime, TEXT("chase")); C.IsValid()) { LeftS = static_cast<int32>(Num(C, TEXT("left_s"))); Cars = static_cast<int32>(Num(C, TEXT("cars"))); bSeen = Flag(C, TEXT("seen")); }
 }
@@ -154,7 +155,7 @@ void UKerbsideArms::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const
     };
     // Red while they have you in sight, dark while they look.
     if (LeftS >= 0) Boxed(FString::Printf(TEXT("%s   %d cars   %s"), bSeen ? TEXT("The police see you") : TEXT("The police are looking for you"), Cars, *Clock(LeftS)), H * .07f, bSeen ? FLinearColor(.5f, .02f, .02f, .8f) : FLinearColor(0.f, 0.f, 0.f, .55f));
-    if (!PromptWord.IsEmpty()) Boxed(FString::Printf(TEXT("R: %s"), *PromptWord), H * .72f, FLinearColor(0.f, 0.f, 0.f, .5f));
+    if (!PromptWord.IsEmpty() && !UKerbsideWork::UnderWay(GetWorld())) Boxed(PromptNeeds.IsEmpty() ? FString::Printf(TEXT("R: %s"), *PromptWord) : FString::Printf(TEXT("%s, %s"), *PromptWord, *PromptNeeds), H * .72f, FLinearColor(0.f, 0.f, 0.f, .5f));
     if (!HasPistol()) return;
     if (bAiming)
     {
