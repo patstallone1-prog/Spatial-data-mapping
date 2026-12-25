@@ -66,6 +66,8 @@ namespace
         Shape->InvalidatePhysicsData();
         Shape->CreatePhysicsMeshes();
     }
+    //: For a tour, to find where a strap lies best (Kerbside.Strap); nought: as Seat says.
+    FVector GTrySeat = FVector::ZeroVector;
     AKerbsideLiveCity* CityIn(const UWorld* World)
     {
         const TActorIterator<AKerbsideLiveCity> It(World);
@@ -378,12 +380,21 @@ void UKerbsideShopFloor::Tick(float Dt)
     // Your bag: hung anew when you change bodies.
     if (Me && Wearer.Get() != Me) { Mine = FKerbsideBagOn(); Wearer = Me; }
     if (Me && Outfit.Num()) Worn.Dress(Me, Outfit);
-    if (Me) Hang(Mine, Me->GetMesh(), bBag && !Me->IsHidden(), BagFill);
+    if (Me)
+    {
+        const FString* Top = Outfit.Find(TEXT("dress"));
+        if (!Top || Top->IsEmpty()) Top = Outfit.Find(TEXT("top"));
+        const USkeletalMesh* Body = Me->GetMesh()->GetSkeletalMeshAsset();
+        const FString Path = Body ? Body->GetPathName() : FString();
+        FString Person = FKerbsideWorn::PersonOf(Path), Rest;
+        if (Person.IsEmpty() && Path.Split(TEXT("/Garments/On/"), nullptr, &Rest)) Rest.Split(TEXT("/"), &Person, nullptr);
+        Hang(Mine, Me->GetMesh(), bBag && !Me->IsHidden(), BagFill, GTrySeat.IsZero() ? Seat(IsThick(Person, Top ? *Top : FString())) : GTrySeat);
+    }
 }
 
 // ---- the bag ----------------------------------------------------------------------------------------
 
-void UKerbsideShopFloor::Hang(FKerbsideBagOn& On, USkeletalMeshComponent* Body, bool bOn, float Fill)
+void UKerbsideShopFloor::Hang(FKerbsideBagOn& On, USkeletalMeshComponent* Body, bool bOn, float Fill, const FVector& At)
 {
     if (!Body) return;
     if (!bOn)
@@ -413,9 +424,6 @@ void UKerbsideShopFloor::Hang(FKerbsideBagOn& On, USkeletalMeshComponent* Body, 
         On.Held->SetCollisionResponseToAllChannels(ECR_Ignore);
         On.Held->SetCanEverAffectNavigation(false);
         On.Held->RegisterComponent();
-        // On top of the shoulder, a little in from the arm: where a strap lies.
-        const FVector A = Body->GetSocketLocation(Arm), N = Body->GetSocketLocation(Neck);
-        On.Held->SetWorldLocation(A + (FVector(N.X, N.Y, A.Z) - A) * .22f + FVector(0.0, 0.0, 6.0));
         On.Bag = NewObject<UStaticMeshComponent>(Of);
         On.Bag->SetStaticMesh(Mesh);
         On.Bag->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
@@ -432,6 +440,14 @@ void UKerbsideShopFloor::Hang(FKerbsideBagOn& On, USkeletalMeshComponent* Body, 
         On.Strap->SetAngularSwing1Limit(ACM_Limited, 3.f); On.Strap->SetAngularSwing2Limit(ACM_Limited, 16.f); On.Strap->SetAngularTwistLimit(ACM_Limited, 10.f);
         On.Strap->RegisterComponent();
     }
+    if (!On.Seat.Equals(At, .001))
+    {
+        // On top of the shoulder, by the arm: where a strap lies on what they have on.
+        const FVector A = Body->GetSocketLocation(Bone(TEXT("LeftArm"))), N = Body->GetSocketLocation(Bone(TEXT("Neck")));
+        On.Held->SetWorldLocation(A + (A - N).GetSafeNormal2D() * At.Y + FVector(0.0, 0.0, At.X));
+        if (On.Bag->IsSimulatingPhysics()) On.Bag->SetSimulatePhysics(false);
+        On.Seat = At;
+    }
     const FQuat Facing = FRotator(0.f, Body->GetOwner()->GetActorRotation().Yaw, 0.f).Quaternion();
     On.Held->SetWorldRotation(Facing);
     const FVector Top = On.Held->GetComponentLocation();
@@ -442,7 +458,7 @@ void UKerbsideShopFloor::Hang(FKerbsideBagOn& On, USkeletalMeshComponent* Body, 
         On.Strap->BreakConstraint();
         const AKerbsideLiveCity* City = CityIn(Body->GetWorld());
         // (The hip holds it out from under the shoulder, and it lies behind the arm: it swings about that.)
-        const FVector Down = Facing.RotateVector(Hangs());
+        const FVector Down = Facing.RotateVector(Hangs(At.Z));
         const FQuat Way = FRotationMatrix::MakeFromZX(-Down, Facing.GetForwardVector()).ToQuat();
         On.Bag->SetWorldLocationAndRotation(Top, Way * FRotator(0.f, City ? City->ImportYaw : 0.f, 0.f).Quaternion(), false, nullptr, ETeleportType::ResetPhysics);
         On.Bag->SetSimulatePhysics(true);
@@ -461,7 +477,9 @@ void UKerbsideShopFloor::HangOn(int32 Slot, USkeletalMeshComponent* Body, float 
     if (Theirs.Num() <= Slot) Theirs.SetNum(Slot + 1);
     // (The live city let its people go and made new ones: theirs are gone with them.)
     if (Theirs[Slot].Bag && (!IsValid(Theirs[Slot].Bag) || (Body && Theirs[Slot].Bag->GetOwner() != Body->GetOwner()))) Theirs[Slot] = FKerbsideBagOn();
-    Hang(Theirs[Slot], Body, Fill >= 0.f, FMath::Max(0.f, Fill));
+    if (Fill < 0.f) { Hang(Theirs[Slot], Body, false, 0.f, FVector::ZeroVector); return; }
+    const USkeletalMesh* Mesh = Body ? Body->GetSkeletalMeshAsset() : nullptr;
+    Hang(Theirs[Slot], Body, true, Fill, Seat(IsThick(Mesh ? FKerbsideWorn::PersonOf(Mesh->GetPathName()) : FString(), FString())));
 }
 
 // ---- on the screen ------------------------------------------------------------------------------------
@@ -633,6 +651,10 @@ static FAutoConsoleCommandWithWorldAndArgs GKerbsidePose(TEXT("Kerbside.Pose"), 
         if (Piece.IsEmpty()) Pieces.Remove(FName(*Place)); else Pieces.Add(FName(*Place), Piece);
     }
     if (UKerbsideShopFloor* Floor = UKerbsideShopFloor::In(World); Floor && Args.Num()) Floor->Pose(Pieces, FCString::Atof(*Args[0]));
+}));
+static FAutoConsoleCommandWithWorldAndArgs GKerbsideStrap(TEXT("Kerbside.Strap"), TEXT("Your bag held so far up and out (cm) from the shoulder, with that lean; nothing: as it is"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld*)
+{
+    GTrySeat = Args.Num() > 2 ? FVector(FCString::Atod(*Args[0]), FCString::Atod(*Args[1]), FCString::Atod(*Args[2])) : FVector::ZeroVector;
 }));
 static FAutoConsoleCommandWithWorldAndArgs GKerbsideFrom(TEXT("Kerbside.From"), TEXT("Seen from beside you, going with you: degrees round from ahead, cm away, cm above your middle; nothing: as the game shows you"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 {

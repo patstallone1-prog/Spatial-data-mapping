@@ -28,6 +28,8 @@ struct FKerbsideBagOn
     UPROPERTY() TObjectPtr<UPhysicsConstraintComponent> Strap = nullptr;
     float Fill = -1.f;
     FVector Was = FVector::ZeroVector;
+    /** Where on the shoulder it is held (UKerbsideShopFloor::Seat). */
+    FVector Seat = FVector::ZeroVector;
 };
 
 /**
@@ -67,10 +69,14 @@ public:
     static int32 Pointed(const TArray<FVector>& Middles, const TArray<float>& Radii, const TSet<int32>& Without, const FVector& Eye, const FVector& Way, const FVector& Me, float Reach);
     /** What a bag weighs, so full (kg). Pure. */
     static float BagKg(float Fill) { return .7f + 6.f * FMath::Clamp(Fill, 0.f, 1.f); }
-    /** Which way it hangs from the left shoulder of somebody facing +X: out past the hip and a little behind. Pure. */
-    static FVector Hangs() { return FVector(-.17, -.14, -1.0).GetSafeNormal(); }
-    /** A bag on ``Body``, or none (``bOn`` false), as full as ``Fill``. */
-    static void Hang(FKerbsideBagOn& On, USkeletalMeshComponent* Body, bool bOn, float Fill);
+    /** Which way it hangs from the left shoulder of somebody facing +X: out past the hip by ``Lean`` and a little behind. Pure. */
+    static FVector Hangs(double Lean = .14) { return FVector(-.17, -Lean, -1.0).GetSafeNormal(); }
+    /** Where a strap lies: up from the shoulder's joint and out from the neck (cm), and its lean; higher and further out over a sweater. Pure. */
+    static FVector Seat(bool bThick) { return bThick ? FVector(9.0, 2.0, .22) : FVector(6.0, -3.0, .14); }
+    /** Whether somebody's own clothes, or ``Top`` tried on over them, are thick. Pure. */
+    static bool IsThick(const FString& Person, const FString& Top) { return Top == TEXT("sweater") || ((Top.IsEmpty() || Top == TEXT("own_top")) && Person == TEXT("female_02")); }
+    /** A bag on ``Body``, or none (``bOn`` false), as full as ``Fill``, held at ``At`` (Seat). */
+    static void Hang(FKerbsideBagOn& On, USkeletalMeshComponent* Body, bool bOn, float Fill, const FVector& At);
     /** The same for somebody in the street, by the live city's slot for them (no bag: ``Fill`` below 0). */
     void HangOn(int32 Slot, USkeletalMeshComponent* Body, float Fill);
 

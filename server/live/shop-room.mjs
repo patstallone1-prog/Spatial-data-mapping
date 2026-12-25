@@ -54,7 +54,7 @@ export function roomBehind(R, place, door) {
 //: Where the exported room is lit from (shop_rooms.mjs shopRoom ``lights``).
 const LAMP_M = 0.5;
 //: How long the receipt stays up.
-const RECEIPT_MS = 12_000;
+const RECEIPT_MS = 25_000;
 export function lampsOf(F) {
   const D = Math.max(0.5, F.depth - 0.03), n = Math.max(1, Math.round(D / 7));
   return Array.from({ length: n }, (_, i) => outOf(F, 0, D * (i + 0.5) / n));
