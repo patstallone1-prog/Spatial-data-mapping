@@ -6,7 +6,7 @@
 //
 // Not here: the goods on the shelves (thousands of models a shop), the modelled desks and kitchen
 // lines, and whatever a player's own business changes. Shelves are drawn as they are, bare.
-import { groceryScale, shopKinds, storesAt, tenantKinds } from "../../docs/city/core.mjs";
+import { groceryScale, shopKinds, storesAt, tenantKinds, useOf } from "../../docs/city/core.mjs";
 import { hash32 } from "../../docs/city/people.mjs";
 import { hasKitchen } from "../../docs/city/kitchen.mjs";
 import { planRestaurant, restaurantService } from "../../docs/city/restaurant-room.mjs";
@@ -23,7 +23,7 @@ export function tradeOf(R, way, area = 0) {
   const use = USES[way.archetype] || "residential";
   if (!kinds.length && use !== "residential") kinds.push(...tenantKinds(R, way.name));
   const shops = groceryScale(kinds, { area, name: way.name }, (way.shops || []).map((s) => s.n));
-  const keys = [`use:${use}`, ...shops.map((t) => `shop:${t}`)], own = new Set(keys.slice(1));
+  const keys = [`use:${useOf(R, use, shops)}`, ...shops.map((t) => `shop:${t}`)], own = new Set(keys.slice(1));
   const cooks = storesAt(R, keys).map((s) => s.kind).filter((k) => hasKitchen(R, k));
   const kitchen = cooks.find((k) => (R.stores.kinds[k].at || []).some((a) => own.has(a))) || cooks[0] || null;
   const name = (way.shops || []).map((s) => s.n?.trim()).find(Boolean) || way.name || "";

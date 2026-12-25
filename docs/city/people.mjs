@@ -7,7 +7,7 @@
 // browsers in a party with the same seed and clock see the same person on the same corner
 // without sending a byte about them. Pure, as docs/city/core.mjs is (tests/city_people.test.mjs).
 
-import { groceryScale, shopKinds, tenantKinds } from "./core.mjs";
+import { groceryScale, shopKinds, useOf, tenantKinds } from "./core.mjs";
 
 // ---- seeded numbers ------------------------------------------------------------------------------
 
@@ -2352,7 +2352,7 @@ export const USE_BY_ARCHETYPE = {
 //: A building as a place people live or work: what it is used for and what its shops are.
 //: With the rules, a tenant named as a clinic or a gym is one (the map tags neither as a shop).
 export function placeFromBuilding(b, streets, R = null) {
-  const use = USE_BY_ARCHETYPE[b.archetype || "generic"] || "residential";
+  let use = USE_BY_ARCHETYPE[b.archetype || "generic"] || "residential";
   // Each tenant's kinds, its tag told more exactly by its name (core.mjs shopKinds).
   const shops = [];
   for (const s of b.shops || []) for (const kind of (R ? shopKinds(R, s.t, s.n) : [s.t])) if (kind && !shops.includes(kind)) shops.push(kind);
@@ -2362,6 +2362,7 @@ export function placeFromBuilding(b, streets, R = null) {
   // (A grocery that is no supermarket is a corner market: core.mjs groceryScale.)
   const scaled = groceryScale(shops, b, (b.shops || []).map((s) => s.n));
   if (scaled !== shops) shops.splice(0, shops.length, ...scaled);
+  if (R) use = useOf(R, use, shops);
   const node = streets.nearest(b.x, b.z, "walk", 120);
   if (node === null) return null;
   const keys = new Set([`use:${use}`, ...shops.map((t) => `shop:${t}`)]);

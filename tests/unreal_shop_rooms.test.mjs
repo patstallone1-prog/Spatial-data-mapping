@@ -45,3 +45,10 @@ for (const [what, way] of [["store", { osm_id: 5, archetype: "retail", shops: [{
     assert.ok(pieces > 0);
     assert.ok(got.lights.length >= 2 && got.lights.every(([x, , z]) => x > 0 && x < 8 && z > 0 && z < 15));
   });
+test("a tenant's kind is its whole category's, and a building whose tenants do not cook has no kitchen (docs/175)", () => {
+  const kinds = (t, n) => tradeOf(R, { archetype: "generic", shops: [{ t, n }] }).shops;
+  for (const [t, n, k] of [["bar", "The Barbershop", "barber"], ["bar", "The Bar Method", "gym"], ["bar", "Sweetgreen", "restaurant"], ["bar", "For The Record", "bar"], ["hardware", "Furniture Envy Sofas", "home"],
+    ["shop", "Joybird", "home"], ["hardware", "Frisco Vapor", "smoke_shop"], ["hardware", "MIT Computers", "electronics"], ["shop", "Verizon", "phone_store"], ["bank", "The UPS Store", "print_ship"], ["shop", "FedEx Office", "print_ship"], ["bank", "US Post Office", "print_ship"]]) assert.deepEqual(kinds(t, n), [k], n);
+  for (const n of ["San Francisco Fire Station 16", "City College of San Francisco - Fort Mason Center", "Marina Court Apartments", "Young Performers Theatre"]) assert.equal(tradeOf(R, { archetype: "generic", shops: [{ t: "shop", n }] }).sells, false, n);
+  assert.equal(tradeOf(R, { archetype: "restaurant", shops: [{ t: "salon", n: "Cut 'N Curl" }] }).kitchen, null);
+});

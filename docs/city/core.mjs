@@ -714,6 +714,9 @@ export function shopKinds(R, tag, name) {
   const rules = R.stores.tenants || [];
   if (!TENANT_RULES.has(R)) TENANT_RULES.set(R, rules.map((t) => ({ ...t, re: new RegExp(t.pattern, "i") })));
   if (!name) return tag ? [tag] : [];
+  // (What is known of this one tenant by name comes first: tools/city/name_kinds.mjs.)
+  const known = R.stores.named?.[String(name).trim().toLowerCase()];
+  if (known !== undefined) return known ? [known] : [];
   let replaced = false, alone = false;
   const added = [], groups = new Set();
   for (const t of TENANT_RULES.get(R)) {
@@ -726,6 +729,11 @@ export function shopKinds(R, tag, name) {
     if (!added.includes(t.kind)) added.push(t.kind);
   }
   return replaced ? added : [tag];
+}
+//: What a building is used for, told by its tenants where the map's word for it is another trade's: one
+//: drawn as a restaurant whose tenants are all something else (a salon, a clothes shop) has no kitchen.
+export function useOf(R, use, shops) {
+  return use === "restaurant" && shops.length && !shops.some((s) => Object.entries(R.stores.kinds).some(([kind, k]) => k.at.includes(`shop:${s}`) && R.kitchen?.kitchens?.[kind])) ? "retail" : use;
 }
 //: The tax on an item bought where ``chain`` holds: sales tax by its kind, or the hotel tax.
 export function itemTax(R, chain, item, amount, laws = {}) {
