@@ -12,7 +12,7 @@ A `*` before a word in `crime.txt` is its **beat**: what goes with the line happ
 
 | said by | on the beat |
 |---|---|
-| you, "Hands up. Open the till." | their hands go up as you say it (HandsUp) |
+| you, "Hands up. Open the till." | their hands go up as you say it and they turn to you (HandsUp: the take `HandsUp~1`; `~2` and `~3` keep the hands at the waist) |
 | the clerk, "It's *open. Just take the money." | the till sounds, HandOver, and the drawer stands open with the money in it |
 | you, `R` "Take the money" | the money is yours (`take_till`); 45 s, or 9 m away, and the drawer is shut |
 | someone robbed, "Okay, okay. *Here." | HandOver, then the money and the thing |
