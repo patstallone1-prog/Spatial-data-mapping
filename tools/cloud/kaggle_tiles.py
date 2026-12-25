@@ -44,7 +44,7 @@ must(f"cd {W} && PYTHONPATH=src python3 tools/build_deploy_pages.py")
 os.environ["KERBSIDE_TILES_A_RUN"] = "3"
 for n in range(12):
     if time.time() - T0 > LIMIT: break
-    code = sh(f"cd {W} && node --max-old-space-size=22000 tools/unreal/export_tiles.mjs --out {OUT} --only='{TILES}' --resume {EXTRA} >> /kaggle/working/export.log 2>&1")
+    code = sh(f"cd {W} && node --max-old-space-size=22000 tools/unreal/export_tiles.mjs --out {OUT} --only='{TILES}' --resume {EXTRA} 2>&1 | tee -a /kaggle/working/export.log | grep --line-buffered -E 'page built|tile_|rooms |tiles this run|wrote|Error|error:' | cut -c1-200; exit ${{PIPESTATUS[0]}}", executable="/bin/bash")
     print(f"[{time.time() - T0:.0f}s] exit {code}; tiles:", sorted(os.listdir(OUT + "/tiles")) if os.path.isdir(OUT + "/tiles") else [], flush=True)
     if code == 0: break
 json.dump({"sha": SHA, "tiles": TILES, "exit": code, "seconds": round(time.time() - T0)}, open("/kaggle/working/done.json", "w"))
