@@ -5,6 +5,17 @@ import { armedStep, caughtStep, createChase, cutAt, mayFire, partsFor, placeFor,
 import { loadCity } from "../server/city/http.mjs";
 
 const { R } = loadCity();
+test("the clock of a chase ends when the chase does, and there is none while it is not known", () => {
+  for (const found of [false, true]) {
+    const c = createChase(R); c.begin(5, { x: 0, z: 0 }); let at = null, said = null;
+    for (let t = 0; t < 400; t += 0.5) {
+      const sees = found && t < 100 ? { x: 0, z: 0 } : null, out = c.step(0.5, { sees, there: t > 20 });
+      if (out) { at = t; break; }
+      if (sees) assert.equal(c.left(), null, "none while they see you"); else if (t > 110) { said ??= t + c.left(); assert.ok(Math.abs(t + c.left() - said) < 1.1, `${t}: ${c.left()}, not ${said - t}`); }
+    }
+    assert.ok(at >= 179 && Math.abs(at - said) < 1.6, `over at ${at}, said ${said}`);
+  }
+});
 test("how grave it was decides the cars, the helicopter and the longest chase", () => {
   assert.equal(responseTo(R, 1), null); assert.equal(responseTo(R, 2), null);
   assert.deepEqual([3, 4, 5, 6].map((s) => { const r = responseTo(R, s); return [r.cars, r.helicopter, r.most_s]; }), [[2, false, 180], [3, false, 270], [4, true, 360], [6, true, 480]]);

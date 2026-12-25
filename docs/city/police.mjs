@@ -1040,7 +1040,7 @@ export function createPolice(api) {
     hidden: (id) => hidden.has(id),
     //: Looked for at ``at`` for something already known to be yours (a weapon traced: their door).
     wanted(o, at) { const c = { id: o.offence, offence: o.offence, kind: o.crime, severity: o.severity, x: at.x, z: at.z, t0: performance.now(), considered: new Set(), callers: new Map(), reported: true }; if (chase?.begin(c.severity, c)) sendOut(c); },
-    surrender, get chase() { return chase?.state || null; },
+    surrender, get chase() { return chase?.state || null; }, chaseLeft: () => chase?.left() ?? null,
     get locked() { return Boolean(pinned) || Boolean(arrest && arrest.stop && arrest.stop.step !== "out"); },
     get pose() { return pose; },
     get active() { return units.size > 0; },

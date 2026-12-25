@@ -46,6 +46,14 @@ export function createChase(R) {
     },
     //: How many cars are on it by now, of those it will come to: they are called in, not all sent at once.
     due() { return Math.min(S.cars, C.first_cars + Math.floor(S.t / C.more_every_s) + (S.found_t === null ? 0 : 1 + Math.floor((S.t - S.found_t) / C.backup_s))); },
+    //: How long till they give up as it stands (s), for the clock on screen, which ends when the chase does. null: not known, so no
+    //: clock: they have you in sight, or nobody has come to look yet. (It counted down the longest a chase may last: it said
+    //: 3:00 and was gone, Unreal, 12-25.)
+    left() {
+      if (!S.on || (S.found && S.unseen_s < 3)) return null; const wait = S.found ? C.unseen_s : C.search_s, least = C.least_s - S.t;
+      if (!S.arrived && !S.found && least < wait) return null;
+      return Math.max(0, Math.min(S.most_s - S.t, Math.max(least, wait - S.unseen_s)));
+    },
     end() { S.on = false; },
   };
 }
