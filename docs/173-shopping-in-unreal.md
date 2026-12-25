@@ -23,24 +23,23 @@ behind its door and no shelves, whatever else it sells (Two Skirts, City optix).
 with goods in the present map, five of them clothes shops.
 
 **No stand-ins.** The export of 23 December put coloured slabs on the rails and drums for mannequins (`shop_rooms.mjs`
-did not ask `storeFixtures` for `wear: true`; it does now). No tile was exported again for it: `tools/unreal/shop_stand_ins.py`
-finds each by its own shape in the rooms files of that export (tile -7_-2: 1,197 slabs and 7 mannequins; tile -8_-2: 19 and 1;
-no other of the fifteen has any) and takes those triangles out of the twelve meshes that held them in the imported city. The clothes hang side on along the rail,
-seven to a rail, up to four of a kind together. Nothing free was found for a clothes hanger, so there is none.
+did not ask `storeFixtures` for `wear: true`; it does now). No tile was exported again for it: `tools/unreal/shop_stand_ins.py`,
+run in Unreal, knows each by its own shape in the imported rooms and takes those triangles out. Of the export's fifteen tiles
+two have any, -7_-2 and -8_-2. The clothes hang side on along the rail, seven to a rail, up to four of a kind together.
+There is no free clothes hanger in the project, the Spawn library or Poly Haven, so there is none on the rail.
 
-**After rooms are imported anew** (from an export older than this), the slabs are back, and it is run again, on the folder the
-import took its rooms files from. It clears `tile_<ix>_<iz>_rooms_<patch>` where a patch laid one, `tile_<ix>_<iz>_rooms`
-where none did:
+**After rooms are imported anew** (from an export older than this) the slabs are back, and it is run again. It clears
+`tile_<ix>_<iz>_rooms_<patch>` where a patch laid one, `tile_<ix>_<iz>_rooms` where none did:
 
 ```
 D="/Volumes/HP P700 1/Kerbside/unreal-run-1223"
 KERBSIDE_TREE="/Users/elialbukerk/Projects/Applications/kerbside-shop-1224" node "$D/lock.mjs" "stand-ins" -- \
-  bash "/Volumes/HP P700 1/Kerbside/crime-shopping-1224/stand-ins.sh" "<export or patch folder, the one with rooms/ in it>"
+  bash "/Volumes/HP P700 1/Kerbside/crime-shopping-1224/stand-ins.sh" "-7:-2;-8:-2"
 ```
 
-`KERBSIDE_TREE` may be any tree this branch is merged into. It says for each folder how many triangles went and which meshes were `missing`
-(any: the folder named is not the one those rooms came from), and copies each mesh to `stand-ins-before` first. The same run marks
-the goods' and clothes' materials for shelves. Those are in `Goods` and `Garments`, which no tile import touches, so they need it once only.
+`KERBSIDE_TREE` may be any tree this branch is merged into; the tiles may be any. It says for each folder how many stand-ins it found and what it
+took out (none, the second time), and copies each mesh to `stand-ins-before` first. The same run marks the goods' and clothes'
+materials for shelves. Those are in `Goods` and `Garments`, which no tile import touches, so they need it once only.
 Nothing else in the imported city is changed by hand.
 
 **The receipt.** What the button says is what is charged, the card's fee on the list as a line. After Confirm
