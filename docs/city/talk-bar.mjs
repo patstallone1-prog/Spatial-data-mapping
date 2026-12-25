@@ -4,7 +4,7 @@
 // npc-script.mjs through talk-run.mjs; the voices from the packs npc-voices.json lists, played by
 // sound-player.mjs, with the mouth following the recording (npc-figures.mjs ``mouth``).
 import { Conversation } from "./talk-run.mjs";
-import { JAW_FPS, addPackMeta, beatAt, clipFor, overheard, phoneMonologue, playerVoice, react, setScript, setVoices, voiceFor } from "./npc-script.mjs";
+import { JAW_FPS, addPackMeta, beatAt, clipFor, linesOf, overheard, phoneMonologue, playerVoice, react, setScript, setVoices, voiceFor } from "./npc-script.mjs";
 
 const CSS = `
 #city-say{position:fixed;left:50%;bottom:132px;transform:translateX(-50%);max-width:min(620px,92vw);display:none;flex-direction:column;align-items:center;gap:7px;z-index:34;pointer-events:none;font:15px/1.35 -apple-system,system-ui,sans-serif}
@@ -210,6 +210,8 @@ export function createTalkBar(v) {
     get ready() { return S.ready; }, loading: S.loading,
     get talkingTo() { return S.call ? null : S.who?.id || null; },
     mouthOf, exclaim, ring, end, speak, state: S,
+    //: Someone about to speak as ``role``: when each word of it is said, fetched beforehand (their deeds go by it).
+    warm(person, role) { if (!S.ready || !S.voices || !person) return; const voice = person.id === "!you" ? playerVoice(person.sex) : voiceFor(person); for (const k of new Set(linesOf(role).map((l) => clipFor(l.id, voice)?.pack).filter(Boolean))) packMeta(k); },
     //: Said by anyone, outside a conversation (a robbery's words): {took, beat} s, or null when the script is
     //: not in. ``quiet``: heard, and written on the screen only when nothing else is.
     tell(id, person, line, at, { quiet = false, db = 70 } = {}) {

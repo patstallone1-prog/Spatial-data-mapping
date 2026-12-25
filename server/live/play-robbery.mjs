@@ -51,7 +51,7 @@ export class LiveRobbery {
   clerkOf(t) {
     const P = this.play, id = String(t.place.id); if (this.clerks.has(id)) return this.clerks.get(id);
     const down = (p) => P.downs.has(p.id) || P.gone.has(p.id), all = this.staff(id).filter((p) => !down(p));
-    const p = all.find((q) => !P.entries.has(q.id)) || null, c = p ? { person: p, x: t.x, z: t.z, yaw: t.yaw, t: P.now() } : null; this.clerks.set(id, c); return c;
+    const p = all.find((q) => !P.entries.has(q.id)) || null, c = p ? { person: p, x: t.x, z: t.z, yaw: t.yaw, t: P.now() } : null; this.clerks.set(id, c); if (c) P.bar.warm(P.whoOf(c), "till"); return c;
   }
   //: Who works at a shop (made once a minute: the roster is some thousands).
   staff(id) { const now = this.play.now(); if (!this.staffs || now - this.staffAt > 60_000) { this.staffs = new Map(); this.staffAt = now; for (const p of this.play.live.roster.people.values()) { const w = String(p.work?.id ?? p.work ?? ""); if (w) this.staffs.has(w) ? this.staffs.get(w).push(p) : this.staffs.set(w, [p]); } } return this.staffs.get(id) || []; }
@@ -64,7 +64,7 @@ export class LiveRobbery {
     const k = P.talks.faceFor(near.id); if (this.keeper?.fence === near.id && (this.keeper.face || null) === (k?.face || null)) return;
     if (k === null) { this.keeper = null; return; }
     const post = P.talks.postOf(near); if (!post) return;
-    if (k) { this.keeper = { fence: near.id, face: k.face, person: k.person, ...post, home: post, act: null, until: 0 }; return; }
+    if (k) { this.keeper = { fence: near.id, face: k.face, person: k.person, ...post, home: post, act: null, until: 0 }; P.bar.warm(P.whoOf(this.keeper), k.face); return; }
     const free = [...P.live.roster.people.values()].filter((p) => KEEPS.has(p.role) && (p.age ?? 30) >= 24 && (p.age ?? 30) < 65 && !P.downs.has(p.id) && !P.gone.has(p.id)); if (!free.length) return;
     const person = free.reduce((a, b) => (hash32(near.id, String(a.id)) < hash32(near.id, String(b.id)) ? a : b));
     // (The door's own way is in: a step out of it, looking down the way you come.)
@@ -152,7 +152,7 @@ export class LiveRobbery {
   //: What is said is what is done: hands go up as you say it, and what they give is held out on the word.
   async rob(q) {
     const P = this.play, T = P.talks, name = q.person.name || "Someone", t = temperamentOf(q.person), gun = this.hand() === "pistol", answer = answerOf(this.R, t, { gun, seed: `${q.id}:${Math.floor(P.now() / 86_400_000)}` });
-    const said = T.tell("you", "you", gun ? "rob_gun" : "rob"); await this.wait(Math.min(0.5, said.took * 0.4)); this.react(q, "freeze", said.took + 1.2, "HandsUp"); this.noticed(q.id);
+    P.bar.warm(P.whoOf(q), "robbed"); const said = T.tell("you", "you", gun ? "rob_gun" : "rob"); await this.wait(Math.min(0.5, said.took * 0.4)); this.react(q, "freeze", said.took + 1.2, "HandsUp"); this.noticed(q.id);
     await this.wait(Math.max(this.R.crime.robbery.answer_s, said.took + 0.15) - Math.min(0.5, said.took * 0.4));
     const r = await P.send("rob", { who: { id: q.id, name, role: q.person.role || null, age: q.person.age, x: q.x, z: q.z, temperament: t }, answer });
     if (!r.ok) { P.notify(r.error); return r; }

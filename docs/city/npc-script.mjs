@@ -258,6 +258,8 @@ export function serviceSay(role, moment, ctx = {}) {
   return out(choose(list, who(ctx.person || { id: `${role}:${ctx.place ?? ""}` }, ctx), ctx, role, moment), ctx);
 }
 
+//: Every line a role has (their recordings' word times can be fetched before they speak).
+export const linesOf = (role) => Object.values(script().service[role] || {}).flat();
 //: A sum one of the known faces can say (rules.json contacts.sums), shown as ``shown``: a line, or null.
 export function amountSay(kind, n, shown) {
   const a = script().amounts?.[kind]?.[String(n)];
