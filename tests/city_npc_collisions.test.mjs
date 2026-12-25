@@ -58,7 +58,7 @@ test('an NPC stepping too close to stop is hit rather than silently freezing the
  assert.equal(D.step(.05,10.1,[c],[q]).hits.length,0);
 });
 test('unavoidable NPC vehicle contact reports both participants once; ordinary braking is preserved',()=>{
- const {S,car}=traffic(),D=new Drivers(S),a=car('a'),b=car('b');D.step(.05,10,[a,b],[]);
+ const {S,car}=traffic(),D=new Drivers(S),a=car('a'),b=car('b');D.step(.05,1,[a,b],[]);   // (not in the city's first seconds, its cars put down that moment: then they stop, docs/172)
  const A=D.stateOf('a'),B=D.stateOf('b');A.d=50;A.v=12;B.d=54.8;B.v=0;
  const res=D.step(.05,10.05,[a,b],[]);assert.equal(res.hits.length,1);assert.equal(res.hits[0].kind,'vehicle');assert.equal(res.hits[0].who,'b');assert.equal(res.hits[0].context.otherSpeed,0);
  assert.ok(res.cars.every(c=>c.v===0));assert.equal(D.step(.05,10.1,[a,b],[]).hits.length,0);
