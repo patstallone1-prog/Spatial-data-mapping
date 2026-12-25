@@ -27,6 +27,7 @@ REPO = Path(__file__).resolve().parents[2]
 BIG = Path(os.environ.get("KERBSIDE_VOICES", REPO.parent.parent / "voices-1223"))
 SCRIPT = REPO / "docs" / "city" / "npc-script.json"
 INDEX = REPO / "docs" / "city" / "npc-voices.json"
+RULES = REPO / "docs" / "city" / "rules.json"
 RATE, JAW_FPS, LUFS, PEAK = 24000, 25, -20.0, 10 ** (-1.5 / 20)
 PACK_S = 110.0          # about 340 KB at 24 kbit/s
 
@@ -63,7 +64,7 @@ def jobs_for_script():
     """Every clip wanted: (pass, priority, group, voice, line). Pass 1 gives each line two voices;
     passes 2 and 3 give the street talk and the reactions the rest of the people's own voices."""
     doc = json.loads(SCRIPT.read_text(encoding="utf-8"))
-    said, mine = [], []          # (priority, group, line, casting)
+    said, mine, theirs = [], [], []          # (priority, group, line, casting)
 
     def add(rank, group, lines, casting="two"):
         for line in lines:
@@ -86,6 +87,17 @@ def jobs_for_script():
         tree(2, f"talk.{topic['id']}", topic, "core")
     add(2, "leave", doc["leave"]["replies"], "core")
     mine.extend(("leave", line) for line in doc["leave"]["you"])
+    # The player's own at a crime or a sale; a face's lines and the sums they pay, in their voice alone.
+    faces = json.loads(RULES.read_text(encoding="utf-8"))["contacts"]["people"]
+    for lines in doc["service"].pop("you").values():
+        mine.extend(("you", line) for line in lines)
+    for face in doc["faces"]:
+        who = faces[face]
+        for line in [l for lines in doc["service"].pop(face).values() for l in lines] + list(doc["amounts"][who["buys"]].values()):
+            theirs.append((f"face.{face}", who["voice"], line))
+    for role in ("robbed", "witness", "till"):
+        for lines in doc["service"].pop(role).values():
+            add(1, f"serv.{role}", lines, "core")
     for role in ("police", "ambulance"):
         for lines in doc["service"][role].values():
             add(3, f"serv.{role}", lines)
@@ -102,7 +114,7 @@ def jobs_for_script():
             line.setdefault("who", {}).setdefault("types", mono.get("types", ["local"]))
         add(8, "mono." + str(int(hashlib.sha1(mono["id"].encode()).hexdigest(), 16) % 4), mono["lines"], "any")
 
-    jobs = []
+    jobs = [(1, 1, group, voice, line) for group, voice, line in theirs]
     for rank, group, line, casting in said:
         who = line.get("who", {})
         ages = {a for t in who.get("types", ["local"]) for a in TYPE_VOICE[t][0]}
@@ -211,7 +223,7 @@ def wav_of(voice, line):
 
 
 def synth(args):
-    jobs = [j for j in jobs_for_script() if j[0] <= args.upto and (not args.only or j[2].startswith(args.only))]
+    jobs = [j for j in jobs_for_script() if j[0] <= args.upto and (not args.only or j[2].startswith(tuple(args.only.split(","))))]
     todo = [j for j in jobs if not wav_of(j[3], j[4]).with_suffix(".json").exists()]
     if args.limit:
         todo = todo[:: max(1, len(todo) // args.limit)][: args.limit]
@@ -325,7 +337,7 @@ def check(args):
             continue
         audio = sf.read(path, dtype="float32")[0]
         count += 1
-        length, words = len(audio) / RATE, len(line["t"].split())
+        length, words = len(audio) / RATE, len(line.get("t", line.get("say")).split())
         level = loudness(audio)
         levels.append(level)
         per = length / words
@@ -353,6 +365,6 @@ if __name__ == "__main__":
         jobs = jobs_for_script()
         for n in (1, 2, 3):
             part = [j for j in jobs if j[0] == n]
-            print(n, len(part), "clips,", sum(len(j[4]["t"].split()) for j in part), "words")
+            print(n, len(part), "clips,", sum(len(spoken(j[4]).split()) for j in part), "words")
     else:
         {"synth": synth, "pack": pack, "check": check}[args.what](args)

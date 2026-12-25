@@ -10,10 +10,13 @@ Format, one item a line:
   @mono name [types=a,b]     m: lines
   @react kind                l: lines
   @clerk kind moment         l: lines
-  @serv role moment          l: lines
+  @serv role moment          l: lines   (role "you": the player's own; a face's id: only in its voice)
+  @face id                   one of the known faces (rules.json contacts.people, whose voice it is)
   @text kind event           m: messages   > Word   y: what it sends   r: reply
 A line may start with [tags]: a tone (reserved warm direct expressive), a character type, m or f,
 mood:x, standing:x. "shown || spoken" gives the voice different words from the screen.
+A * before a word: what the speaker does is done as that word is said (``beat``, which word it is).
+The sums the faces pay (rules.json contacts.sums) are lines too: ``amounts``, made here.
 Ids are a hash of the section and the words, so a changed line is recorded again and no other is.
 """
 import hashlib
@@ -24,6 +27,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE.parents[1] / "docs" / "city" / "npc-script.json"
+RULES = OUT.with_name("rules.json")
 TONES = {"reserved", "warm", "direct", "expressive"}
 TYPES = {
     "local": [], "nurse": ["nurse", "pharmacy_tech"], "contractor": ["construction", "mechanic", "warehouse_worker"],
@@ -54,6 +58,8 @@ def line(kind, key, raw):
                 sys.exit(f"unknown tag [{tag}] in {kind} {key}")
         raw = raw[hit.end():]
     shown, _, spoken = raw.partition(" || ")
+    beat = next((i for i, w in enumerate(shown.split()) if w.startswith("*")), None)
+    shown = shown.replace("*", "")
     ident = PREFIX[kind] + hashlib.sha1(f"{kind}|{key}|{who}|{shown}".encode()).hexdigest()[:7]
     if ident in used:
         sys.exit(f"the same line twice in {kind} {key}: {shown}")
@@ -61,6 +67,8 @@ def line(kind, key, raw):
     out = {"id": ident, "t": shown}
     if spoken:
         out["say"] = spoken
+    if beat is not None:
+        out["beat"] = beat
     if who:
         out["who"] = who
     if "{" in shown:
@@ -68,9 +76,38 @@ def line(kind, key, raw):
     return out
 
 
+ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+TENS = "zero ten twenty thirty forty fifty sixty seventy eighty ninety".split()
+
+
+def number(n):
+    """A sum as it is said: 45, 1,250 ("twelve fifty"), 18,000."""
+    if n >= 1000 and n % 1000:
+        return f"{number(n // 100)} hundred" if n % 100 == 0 else f"{number(n // 100)} {number(n % 100)}"
+    if n >= 1000:
+        return f"{number(n // 1000)} thousand"
+    if n >= 100:
+        return f"{number(n // 100)} hundred" + (f" and {number(n % 100)}" if n % 100 else "")
+    if n < 20:
+        return ONES[n]
+    return TENS[n // 10] + (f"-{ONES[n % 10]}" if n % 10 else "")
+
+
+def amounts():
+    """Each sum a face can offer, said by whoever buys that kind of thing."""
+    faces = json.loads(RULES.read_text(encoding="utf-8"))["contacts"]
+    out = {}
+    for kind, sums in faces["sums"].items():
+        out[kind] = {}
+        for n in sums:
+            words = number(n) + ("." if n >= 1000 else " dollars.")
+            out[kind][str(n)] = {"id": "n" + hashlib.sha1(f"{kind}|{n}".encode()).hexdigest()[:7], "say": words[0].upper() + words[1:]}
+    return out
+
+
 def build():
     doc = {"version": 1, "types": TYPES, "leave": {"words": [], "you": [], "replies": []}, "talk": [], "overheard": [],
-           "monologues": [], "react": {}, "clerk": {}, "text": {}, "calls": [], "service": {}}
+           "monologues": [], "react": {}, "clerk": {}, "text": {}, "calls": [], "service": {}, "faces": [], "amounts": amounts()}
     for src in sorted((HERE / "src").glob("*.txt")):
         kind = key = node = hint = sub = turns = None
         for number, raw in enumerate(src.read_text(encoding="utf-8").splitlines(), 1):
@@ -102,6 +139,8 @@ def build():
                     if "types" in opts:
                         node["types"] = opts["types"].split(",")
                     doc["overheard" if kind == "over" else "monologues"].append(node)
+                elif kind == "face":
+                    doc["faces"].append(rest[0])
                 elif kind == "react":
                     key = rest[0]
                     turns = doc["react"].setdefault(key, [])
