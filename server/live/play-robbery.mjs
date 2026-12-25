@@ -4,7 +4,7 @@
 //
 //   prompt  {id, word}                 "Put your hands up", "Rob them", "Hold up the till", "Sell the watch"...
 //   armed   true while a weapon is in your hand; gun {rounds} | null
-//   chase   {t_s, left_s (till they give up as it stands; -1: no clock), most_s, cars, seen, helicopter} | null
+//   chase   {t_s, left_s (till they give up looking; -1: they see you), most_s, cars, seen, helicopter} | null
 //   drawer  {x, z} | null: a till's drawer stood open with the money in it (R takes it)
 //   shots   [{n, by: "you"|"officer", from, to, hit}]    metres
 //

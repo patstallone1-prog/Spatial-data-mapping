@@ -4,7 +4,7 @@
 // lasted and how it ended.
 //   node scripts/chase_runs.mjs [seeds] [severity] [kinds...]
 import { pathToFileURL } from "node:url";
-import { createChase, mainRoad } from "../docs/city/chase.mjs";
+import { createChase } from "../docs/city/chase.mjs";
 import { alongRoute, rng } from "../docs/city/people.mjs";
 import { createPolice } from "../docs/city/police.mjs";
 import { loadCity } from "../server/city/http.mjs";
@@ -29,7 +29,7 @@ export async function chase(T, kind, seed, severity = 5) {
   const patrols = []; for (let k = 0; patrols.length < 4 && k < 400; k += 1) { const i = Math.floor(r() * streets.nodes.length), n = streets.nodes[i]; const d = Math.hypot(n.x - n0.x, n.z - n0.z); if (streets.reach.has(i) && d > 180 && d < 520) patrols.push({ id: `p${k}`, x: n.x, z: n.z, yaw: r() * 6 }); }
   const police = createPolice({ THREE, R, group: new THREE.Group(), notify: (s) => said.push(s), send: async () => ({ ok: true, fines: [], named: [] }), me: () => you, car, fmt: String, speedLimitAt: () => 11.2, streets: () => streets, alongRoute, lane: () => 0,
     patrolCars: () => patrols, stationAt: () => ({ x: n0.x + 300, z: n0.z + 330 }), arrestCut: (b, h, done) => { end ||= car.active ? "pulled over" : "held down"; done(); }, exitCar: () => { end ||= "pulled over"; }, entering: () => false, placeAvatar: (x, y, z) => { you.x = x; you.z = z; }, avatarVisible() {}, faceYaw() {}, hasMove: () => false, playMove: () => null, stopMove() {},
-    sightBlocked: T.sight, incident() {}, wallNear: () => null, kerbNear: () => null, groundAt: () => 0, homeAt: () => home, chase: createChase(R), armed: () => kind === "armed", pace: () => 0, fired: () => { end ||= "shot"; }, away: () => { end ||= "got away"; }, stepAway: T.stepAway, mainRoad: (x, z) => mainRoad(streets, x, z) });
+    sightBlocked: T.sight, incident() {}, wallNear: () => null, kerbNear: () => null, groundAt: () => 0, homeAt: () => home, chase: createChase(R), armed: () => kind === "armed", pace: () => 0, fired: () => { end ||= "shot"; }, away: () => { end ||= "got away"; }, stepAway: T.stepAway });
   police.wanted({ offence: "o1", crime: "robbery", severity }, { x: you.x, z: you.z });
   let think = 0, way = {}, nxt = null, most = 0, first = null, slow = 0, been = new Map(), tired = 0;
   const eyes = () => police.units().filter((u) => u.phase !== "leaving").flatMap((u) => (u.officer ? [{ ...u.officer, foot: true }] : [{ x: u.x, z: u.z }]));

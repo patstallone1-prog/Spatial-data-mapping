@@ -9,6 +9,7 @@
 //   lineClear(a, b, {building, tall})     nothing between: a building, or a parked van or bus
 //   mindOf() / mindStep(R, M, dt, now)    one officer's suspicion 0..1 and what it has them do
 //   hidesNear(...) / huntOf(...) / huntStep(R, H, dt, at)   one officer looking where you were last seen
+//   couldBe(R, streets, last, age) / sharesOf(...)          where you could be by now, and who of them goes where
 //
 // Ahead of a yaw is (-sin, -cos), as everywhere in the city.
 
@@ -128,4 +129,34 @@ export function huntStep(R, H, dt, at, { clear = null } = {}) {
     if (q.do !== "run" && there && (H.stood = (H.stood || 0) + dt) < C.peer_s) return { do: q.do, go: null, run: false, look: true, turn: yawTo(at, q.to) };
     H.stood = 0; next();
   }
+}
+
+// ---- e) together -------------------------------------------------------------------------------
+//: Where you could be ``age`` s after ``last`` {x, z, driving}, along the real streets: Map node -> metres of street from there, as
+//: far as you can have got and a block on. It spreads with time; nobody's real place is in it.
+export function couldBe(R, streets, last, age, ring = R.law.senses.area.ring_m) {
+  const A = R.law.senses.area, by = last.driving ? "drive" : "walk", out = new Map(); if (!streets?.nodes || !streets.edges) return out;
+  const from = streets.nearest(last.x, last.z, by, 160), most = Math.min(A.most_m, paceOf(R, last) * age + ring); if (!Number.isInteger(from)) return out;
+  const n0 = streets.nodes[from], todo = [[dist(n0, last), from]]; while (todo.length) { let k = 0; for (let i = 1; i < todo.length; i += 1) if (todo[i][0] < todo[k][0]) k = i; const [d, i] = todo.splice(k, 1)[0]; if (out.has(i) || d > most) continue; out.set(i, d); for (const e of streets.edges[i]) if (e[by] && !out.has(e.to)) todo.push([d + e.length, e.to]); }
+  return out;
+}
+const paceOf = (R, last) => (last.driving ? R.law.senses.area.car_ms : R.law.senses.area.foot_ms);
+//: Who goes where: ``units`` [{id, x, z, part, there (has been to the last place)}], ``looked`` Map node -> when somebody looked at it.
+//: One behind you, to the last place; one to head you off, at a corner on your likely way that they are at first; two at the ways
+//: out of where you could be; the rest to what nobody has looked at, the likeliest and nearest first. Map id -> {x, z, node, do}.
+export function sharesOf(R, streets, last, age, units, looked = new Map(), now = 0) {
+  const A = R.law.senses.area, v = paceOf(R, last), area = couldBe(R, streets, last, age, A.ring_m * 2.5), out = new Map(), taken = [], N = (i) => streets.nodes[i];
+  const on = (i) => { if (last.yaw === null || last.yaw === undefined) return 0; const q = N(i), L = dist(q, last); return L < 1 ? 0 : (-(q.x - last.x) * Math.sin(last.yaw) - (q.z - last.z) * Math.cos(last.yaw)) / L; };
+  const fresh = (i) => now - (looked.get(i) ?? -Infinity) > A.again_s, free = (i) => taken.every((q) => dist(q, N(i)) > A.apart_m), all = [...area].filter(([i]) => !last.driving || N(i).drive);
+  // (Kept going, you are about so far on; the way you went is likelier than back.)
+  const likely = (i, d) => (1 + 0.7 * on(i)) / (1 + Math.abs(d - Math.min(v * age * 0.8, d + 400)) / 70) * (fresh(i) ? 1 : 0.08);
+  const take = (u, pick, what) => { let best = null, bs = -Infinity; for (const [i, d] of all) { if (!free(i)) continue; const s = pick(i, d); if (s !== null && s > bs) { bs = s; best = i; } } if (best === null) return false; taken.push(N(best)); out.set(u.id, { x: N(best).x, z: N(best).z, node: best, do: what }); return true; };
+  const edge = v * age, eta = (u, i) => dist(u, N(i)) * 1.3 / (u.foot ? A.foot_ms * 0.6 : A.police_ms);
+  for (const u of units) {
+    if (u.part === "behind" && !u.there) { out.set(u.id, { x: last.x, z: last.z, node: null, do: "last place" }); continue; }
+    if (u.part === "ahead" && take(u, (i, d) => (fresh(i) && on(i) > 0.4 && d > edge && eta(u, i) < (d - edge) / v ? 100 - d * 0.1 + on(i) * 20 : null), "head off")) continue;
+    if ((u.part === "beside" || u.part === "closing") && [...out.values()].filter((q) => q.do === "exit").length < 2 && take(u, (i, d) => (d > edge && d < edge + A.ring_m && fresh(i) ? Math.min(200, ...taken.map((q) => dist(q, N(i)))) - dist(u, N(i)) * 0.3 : null), "exit")) continue;
+    take(u, (i, d) => (d > edge + A.ring_m ? null : likely(i, d) * 100 - dist(u, N(i)) * 0.12), "sweep");
+  }
+  return out;
 }

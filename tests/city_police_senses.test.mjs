@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { carNoise, hears, hidesNear, huntOf, huntStep, knows, lineClear, mindOf, mindStep, sees, stepNoise, turned, yawTo } from "../docs/city/police-senses.mjs";
+import { carNoise, couldBe, hears, hidesNear, huntOf, huntStep, knows, lineClear, mindOf, mindStep, sees, sharesOf, stepNoise, turned, yawTo } from "../docs/city/police-senses.mjs";
 
 const R = JSON.parse(readFileSync(new URL("../docs/city/rules.json", import.meta.url), "utf8")), W = R.law.senses, eye = { id: "o", x: 0, z: 0, yaw: 0 };   // (looks to -z)
 const wall = (ax, az, bx, bz) => (az > -5) !== (bz > -5) && Math.min(ax, bx) < 20 && Math.max(ax, bx) > -20;
@@ -58,4 +58,16 @@ test("d) out of sight: to where you were, on the way you went, looks to the side
   const H = huntOf(R, last, { hides, corners: [{ x: 0, z: -80 }, { x: 60, z: -80 }] }), me = { x: 0, z: 0, yaw: 0 }, did = [], yaws = new Set(); let t = 0;
   for (; t < 200; t += 0.1) { const q = huntStep(R, H, 0.1, me, { clear }); if (!q) break; if (did.at(-1) !== q.do) did.push(q.do); if (q.do === "look") yaws.add(Math.round(turned(0, q.turn) * 10)); if (q.go) { const L = Math.hypot(q.go.x - me.x, q.go.z - me.z) || 1, v = Math.min(L, (q.run ? 4.7 : 1.6) * 0.1); me.yaw = yawTo(me, q.go); me.x += (q.go.x - me.x) / L * v; me.z += (q.go.z - me.z) / L * v; } }
   assert.deepEqual(did, ["run", "look", "check", "sweep"]); assert.equal(yaws.size, 3, "left, right and behind"); assert.ok(t > 15 && t < 200, `${t}`);
+});
+
+const W2 = 17, nodes = [], edges = [], id = (i, j) => i * W2 + j; for (let i = 0; i < W2; i += 1) for (let j = 0; j < W2; j += 1) { nodes.push({ x: (i - 8) * 100, z: (j - 8) * 100, drive: true }); edges.push([[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => [i + a, j + b]).filter(([a, b]) => a >= 0 && b >= 0 && a < W2 && b < W2).map(([a, b]) => ({ to: id(a, b), length: 100, drive: true, walk: true }))); }
+const streets = { nodes, edges, nearest: (x, z) => id(Math.round(x / 100) + 8, Math.round(z / 100) + 8) };
+test("e) where you could be spreads with time, along the streets", () => {
+  const last = { x: 0, z: 0, yaw: 0 }, n = [5, 30, 60, 120].map((t) => couldBe(R, streets, last, t).size); assert.ok(n.every((v, i) => !i || v > n[i - 1]), `${n}`); for (const [i, d] of couldBe(R, streets, last, 30)) assert.ok(Math.abs(Math.abs(nodes[i].x) + Math.abs(nodes[i].z) - d) < 1e-6); assert.ok(couldBe(R, streets, { ...last, driving: true }, 20).size > couldBe(R, streets, last, 20).size);
+});
+test("e) shares: one behind, one ahead that is there before you, two at the ways out, the rest where nobody has looked", () => {
+  const last = { x: 0, z: 0, yaw: 0 }, units = ["behind", "ahead", "beside", "closing", "closing", "closing"].map((part, k) => ({ id: `u${k}`, part, x: 60 * k - 150, z: k === 1 ? -350 : 120 })), q = sharesOf(R, streets, last, 15, units, new Map(), 100), doing = units.map((u) => q.get(u.id).do);
+  assert.deepEqual(doing, ["last place", "head off", "exit", "exit", "sweep", "sweep"]); assert.ok(q.get("u1").z < -90 && Math.abs(q.get("u1").x) < 150, "on your likely way"); const v = R.law.senses.area.foot_ms * 15; for (const u of ["u2", "u3"]) assert.ok(Math.abs(q.get(u).x) + Math.abs(q.get(u).z) > v, "outside where you can have got to");
+  const at = [...q.values()]; for (let i = 0; i < at.length; i += 1) for (let j = i + 1; j < at.length; j += 1) assert.ok(at[i].node !== at[j].node || at[i].node === null);
+  const looked = new Map([[q.get("u4").node, 99]]); assert.notEqual(sharesOf(R, streets, last, 15, units, looked, 100).get("u4").node, q.get("u4").node, "looked at already: somewhere else");
 });
