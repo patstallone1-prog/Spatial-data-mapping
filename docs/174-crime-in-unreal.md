@@ -56,6 +56,16 @@ shot, the fatal card. Unseen for 40 s, not found in 75 s, or out of time: "You g
 
 **The till** is held up inside a shop's door or at it. Whoever works there in the city's books stands at it.
 
+**Keys.** `Q` tapped: the next weapon you carry into your hand, then none. `Q` held and let go: thrown at what you look at. `R`: rob
+them, hold up the till, hands up, sell, buy the pistol, or put a stolen thing away at your own door. Right button: aim; left: fire.
+
+**Who tells the police.** Someone who saw it, or whoever it was done to, rings from where they have got to: ten seconds on the phone.
+Or an officer who has a clear line to you and is not facing away, two and a half seconds later. Then the cars look for you, and
+only one that has you in sight says so. A crime ends a conversation, and none starts while you hold a weapon or are looked for.
+
+**A weapon that was sold to you** (the pistol, or one bought by card) and used in a crime, or left there, names you if you get away:
+a summons by post, or for a crime of 5 or 6 the police at your door the next time you are home (`arms.door_from`).
+
 **Fences and the gun counter** (`crime.fences.places`, `crime.arms.counter`) are buildings by their OpenStreetMap number. Nobody
 lives or trades in them in Unreal.
 
@@ -66,6 +76,7 @@ in; the people's moves come from `KERBSIDE_CRIME_CLIPS`, a folder made by `crime
 
 ## Missing
 
-- The helicopter: no CC0 model was found (Poly Haven, the Spawn library, the project's own). `chase.helicopter` is already said.
+- The helicopter: no CC0 model was found (Poly Haven, the Spawn library, the project's own; in Objaverse those that
+  could be checked are CC BY). `chase.helicopter` is already said.
 - A holster: none found either. Officers' pistols are seen only while they aim.
 - Shops are not locked after hours, and a home's alarm is the same horn a car has.
