@@ -50,3 +50,23 @@ def test_the_work_folder_is_what_comes_in(monkeypatch):
     names = {p.stem for p in crime_setup.model_files()}
     assert {"push_broom", "litter_can", "litter_bottle", "litter_pack"} <= names
     assert not any(n.startswith("glass_") for n in names)
+
+
+def test_unreal_can_read_every_model():
+    """The editor's importer knows no packed pictures or meshes: a broom with one WebP picture in it never came in."""
+    for path in sorted(work_setup.MODELS.glob("*.glb")):
+        raw = path.read_bytes()
+        doc = json.loads(raw[20:20 + int.from_bytes(raw[12:16], "little")])
+        assert not doc.get("extensionsRequired"), f"{path.name}: {doc['extensionsRequired']}"
+        assert {i["mimeType"] for i in doc.get("images", [])} <= {"image/jpeg", "image/png"}, path.name
+
+
+def test_every_model_the_acts_ask_for_is_brought_in():
+    """What the sidecar names (play-work.mjs) is a thing the shops sell, a Work model, or one of the city's own goods."""
+    text = (work_setup.ROOT / "server/live/play-work.mjs").read_text()
+    ours = {p.stem for p in work_setup.MODELS.glob("*.glb")}
+    named = set(re.findall(r'"((?:litter|imp|k_food|ph|push)_\w+)"', text))
+    assert "push_broom" in named and "push_broom" in ours
+    objects = json.loads((work_setup.ROOT / "docs/city/objects.json").read_text())
+    goods = {a.replace("-", "_") for a in objects["assets"]}
+    assert not {n for n in named if n not in ours and n not in goods}

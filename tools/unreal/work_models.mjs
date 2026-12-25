@@ -44,6 +44,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     const b = getBounds(scene), size = b.max.map((v, i) => v - b.min[i]), k = long ? long / Math.max(...size) : 1, mid = [(b.min[0] + b.max[0]) / 2, b.min[1], (b.min[2] + b.max[2]) / 2];
     for (const n of root.listNodes()) if (n.getMesh()) { transformMesh(n.getMesh(), n.getWorldMatrix()); transformMesh(n.getMesh(), [k, 0, 0, 0, 0, k, 0, 0, 0, 0, k, 0, -mid[0] * k, -mid[1] * k, -mid[2] * k, 1]); n.setMatrix([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]); n.setName(name); n.getMesh().setName(name); }
     await doc.transform(textureCompress({ encoder: sharp, targetFormat: "jpeg", resize: [PIXELS, PIXELS], quality: 88 }), prune());
+    // (A picture that is see-through in places is left WebP by the compressor, which Unreal does not read: as PNG.)
+    for (const t of root.listTextures()) if (t.getMimeType() === "image/webp") t.setImage(new Uint8Array(await sharp(t.getImage()).resize(PIXELS, PIXELS, { fit: "inside", withoutEnlargement: true }).png().toBuffer())).setMimeType("image/png");
+    for (const e of root.listExtensionsUsed()) if (/webp/i.test(e.extensionName)) e.dispose();
     await io.write(path.join(out, `${name}.glb`), doc);
     console.log(name, size.map((v) => (v * k).toFixed(3)).join(" x "), root.listMeshes().length, "mesh", root.listMeshes().flatMap((m) => m.listPrimitives()).reduce((t, p) => t + p.getIndices().getCount() / 3, 0), "triangles");
   }
