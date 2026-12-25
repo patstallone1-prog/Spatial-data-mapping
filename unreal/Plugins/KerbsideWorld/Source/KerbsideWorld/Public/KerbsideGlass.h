@@ -70,7 +70,8 @@ public:
     static constexpr int32 HolesMost = 8;
 
 private:
-    struct FBroken { FPane Pane; TWeakObjectPtr<AActor> Actor; TArray<TWeakObjectPtr<UStaticMeshComponent>> Loose; double FellAt = 0.0, UnseenAt = -1.0, ToldAt = -10.0; FString Shown; float ShownRagged = -1.f; };
+    /** ``Down``: the pieces out of the frame already; ``bMet``: whether the last to go collide yet. */
+    struct FBroken { FPane Pane; TSet<FName> Down; bool bMet = true; TWeakObjectPtr<AActor> Actor; TArray<TWeakObjectPtr<UStaticMeshComponent>> Loose; double FellAt = 0.0, UnseenAt = -1.0, ToldAt = -10.0; FString Shown; float ShownRagged = -1.f; };
     struct FThrown { TWeakObjectPtr<UStaticMeshComponent> Part; FVector From, Speed; double At = 0.0; float Seconds = 0.f; bool bThrough = false, bLanded = false; };
     struct FLying { FString Item; FVector At = FVector::ZeroVector; TWeakObjectPtr<UStaticMeshComponent> Part; bool bSeen = false, bStood = false; };
 

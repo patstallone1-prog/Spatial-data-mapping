@@ -34,6 +34,8 @@ namespace
     constexpr float FallS = 5.f, ClimbS = 1.15f, ChargeS = 1.2f;
     /** Let go sooner than this (s), Q was tapped. */
     constexpr float TapS = .2f;
+    /** How long a falling piece takes to be out of the pane it was in (s). */
+    constexpr float MeetS = .22f;
     //: How near a loose thing is picked up, and a hole climbed, from (cm).
     constexpr float PickCm = 250.f, ClimbCm = 150.f;
 
@@ -164,6 +166,7 @@ void UKerbsideGlass::Show(FBroken& B)
     if (P.State != TEXT("boarded")) for (const auto& C : Fell) if (C.IsValid()) B.Loose.Add(C);
     B.Shown = P.State; B.ShownRagged = P.Ragged;
     const float Turn = ImportYaw();
+    if (P.State == TEXT("boarded")) B.Down.Reset();
     if (P.State == TEXT("boarded"))
     {
         FRandomStream Pick(GetTypeHash(P.Id));
@@ -193,13 +196,16 @@ void UKerbsideGlass::Show(FBroken& B)
         const FVector Mid = Frame.TransformPosition(Mesh->GetBounds().Origin) - P.At;
         const bool bFall = !bAll && Falls(FVector2D(FVector::DotProduct(Mid, Along), Mid.Z), P);
         if (!bFall) { Part(A, Mesh, Frame, false); continue; }
-        // (Knocked out before, they are lying there already.)
-        if (B.Loose.Num() && bWas) continue;
-        if (P.bFresh)
+        // (Knocked out before, they are lying there already; the rest go now.)
+        if (B.Down.Contains(Mesh->GetFName())) continue;
+        B.Down.Add(Mesh->GetFName());
+        if (P.bFresh || bWas)
         {
             if (UStaticMeshComponent* C = Part(A, Mesh, Frame, true))
             {
-                C->SetPhysicsLinearVelocity(In * Pick.FRandRange(60.f, 260.f) + Along * Pick.FRandRange(-60.f, 60.f) + FVector(0.0, 0.0, Pick.FRandRange(-20.f, 70.f)));
+                // (It starts in the window's own glass, which is solid: it goes through that before it meets anything. One by the floor has no room to.)
+                if (!P.bHasFloor || C->Bounds.Origin.Z - C->Bounds.BoxExtent.Z > P.FloorZ + 30.f) C->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Ignore);
+                C->SetPhysicsLinearVelocity(In * Pick.FRandRange(110.f, 280.f) + Along * Pick.FRandRange(-60.f, 60.f) + FVector(0.0, 0.0, Pick.FRandRange(-20.f, 70.f)));
                 C->SetPhysicsAngularVelocityInDegrees(Pick.VRand() * Pick.FRandRange(60.f, 420.f));
                 B.Loose.Add(C);
             }
@@ -213,12 +219,18 @@ void UKerbsideGlass::Show(FBroken& B)
             B.Loose.Add(Part(A, Mesh, Lies, false));
         }
     }
-    if (P.bFresh) B.FellAt = GetWorld()->GetTimeSeconds();
+    if (P.bFresh || bWas) { B.FellAt = GetWorld()->GetTimeSeconds(); B.bMet = false; }
 }
 
 void UKerbsideGlass::Settle(FBroken& B)
 {
-    if (B.FellAt <= 0.0 || GetWorld()->GetTimeSeconds() - B.FellAt < FallS) return;
+    const double Since = GetWorld()->GetTimeSeconds() - B.FellAt;
+    if (B.FellAt > 0.0 && !B.bMet && Since > MeetS)
+    {
+        B.bMet = true;
+        for (const auto& C : B.Loose) if (C.IsValid()) C->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
+    }
+    if (B.FellAt <= 0.0 || Since < FallS) return;
     B.FellAt = 0.0;
     for (const auto& C : B.Loose) if (C.IsValid()) { C->SetSimulatePhysics(false); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
 }
