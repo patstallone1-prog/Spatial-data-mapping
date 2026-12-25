@@ -142,6 +142,8 @@ private:
     };
     FPhone Phone;
     FMail Mail;
+    /** Cars you sold: left where they stand, and no longer yours to get into. */
+    TSet<FString> Sold;
     FString PhoneKey, PressedId;
     float PhoneScroll = 0.f;
     double PhoneTold = -10.0, PressedAt = -10.0;

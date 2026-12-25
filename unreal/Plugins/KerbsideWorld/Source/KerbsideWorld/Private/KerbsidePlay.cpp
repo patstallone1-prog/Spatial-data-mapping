@@ -248,6 +248,7 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     for (const auto& O : Objects(Play, TEXT("hints"))) if (Hints.Num() < HintsMost) Hints.Add({ Str(O, TEXT("id")), Str(O, TEXT("word")) });
     ReadPhone(Obj(Play, TEXT("phone")));
     ReadMail(Obj(Play, TEXT("mail")));
+    for (const TSharedPtr<FJsonValue>& V : *Arr(Play, TEXT("sold"))) if (V.IsValid() && V->Type == EJson::String) Sold.Add(V->AsString());
     if (UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld())) Shop->Read(Obj(Play, TEXT("shopping")));
     ReadCourt(Obj(Play, TEXT("court")));
     ReadYou(Obj(Play, TEXT("you")));
@@ -567,6 +568,7 @@ bool AKerbsidePlay::Use(float WithinCm)
     {
         AKerbsideCar* Car = Left[I].Get();
         if (!Car) { Left.RemoveAt(I); continue; }
+        if (Sold.Contains(Car->Id)) continue;
         if (Car->Body->Bounds.GetBox().ComputeSquaredDistanceToPoint(Who->GetActorLocation()) > Reach * Reach) continue;
         Left.RemoveAt(I);
         Driving = Car; UsedAt = Now; Walker = Who;
