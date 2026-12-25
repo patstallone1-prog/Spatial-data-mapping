@@ -112,7 +112,7 @@ public:
     void StandAt(const FVector2D& At, float Yaw, bool bSeeAlong);
     /** Whether to go on waiting for ground, so long after the jump: while tiles are still coming in (two
      *  minutes at most), and a few seconds beyond for its collision. Pure. */
-    static bool KeepWaiting(float Seconds, bool bTilesIn) { return Seconds < (bTilesIn ? 8.f : 120.f); }
+    static bool KeepWaiting(float Seconds, float TilesInFor) { return Seconds < 120.f && TilesInFor < 8.f; }
     /** Set down at once in a room under the city (a courtroom): it needs no ground of the city's. */
     void StandIn(const FVector& Feet, float Yaw);
     /** In someone's hands (KerbsidePlay.h): walked to ``At`` and turned to ``Yaw`` by them, doing HeldAct. */
@@ -188,7 +188,7 @@ private:
     /** How fast it is turning (degrees a second), for its feet (UKerbsideGaitAnim). */
     float TurningNow = 0.f;
     FVector2D WaitingAt = FVector2D::ZeroVector, SafeAt = FVector2D::ZeroVector, StartedAt = FVector2D::ZeroVector;
-    float WaitingYaw = 0.f, WaitedSeconds = 0.f, SafeZ = 0.f, SinceSafe = 0.f, HomeWait = 30.f;
+    float WaitingYaw = 0.f, WaitedSeconds = 0.f, TilesInFor = 0.f, SafeZ = 0.f, SinceSafe = 0.f, HomeWait = 30.f;
     bool bDark = false, bWaiting = false, bSeeAlongThen = false, bSafe = false, bHomeDone = false;
     int32 Wearing = INDEX_NONE;
     bool bHeldFast = false, bIndoorsBelow = false;
