@@ -39,6 +39,8 @@ import { KITCHEN_COMMANDS, installKitchen } from "./kitchen.mjs";
 import { REFUSE_COMMANDS, installRefuse } from "./refuse.mjs";
 import { Things } from "./things.mjs";
 import { SHOPPING_COMMANDS, installShopping } from "./shopping.mjs";
+import { CLOTHES_COMMANDS, installClothes } from "./clothes.mjs";
+import { BAG_COMMANDS, installBags } from "./bags.mjs";
 import { HOSPITAL_COMMANDS, installHospital } from "./hospital.mjs";
 import { INJURY_COMMANDS, deltaVWith, injuryCap, installInjury, mendingInjuries, pedestrianFatalChance, vehicleKg } from "./injury.mjs";
 import { CHANGE, cleanChange, mergeChange } from "./world-changes.mjs";
@@ -2114,7 +2116,7 @@ const COMMANDS = new Set(["join", "status", "take_job", "quit_job", "clock_in", 
   "use", "drop", "settle_item", "pick_up", "give_item", "exert", "hurt", "rest", "board", "alight", "take_delivery", "deliver", "cancel_delivery",
   "hold", "stow", "strike", "task", "take_errand", "deliver_errand", "cancel_errand", "buy_home", "rent_home", "end_lease", "sell_home",
   "strike_person", "strike_vehicle", "hit_back", "shove", "labour", "drop_nail", "move_item", "collision", "crash_cleared", "npc_treated", "world_change", "buy_online", "take_task", "cancel_task", "collect_delivery", "task_visit", "throw", "checkout", "take_ground", "book_service", "use_booking",
-  ...WALLET_COMMANDS, ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...REFUSE_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...FAVOUR_COMMANDS, ...HOME_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS, ...HOSPITAL_COMMANDS, ...INJURY_COMMANDS, ...PHONE_COMMANDS, ...CAREER_COMMANDS]);
+  ...WALLET_COMMANDS, ...ENTERPRISE_COMMANDS, ...MESSAGE_COMMANDS, ...COMMERCE_COMMANDS, ...HOME_INTERIOR_COMMANDS, ...CREDIT_COMMANDS, ...SOCIAL_COMMANDS, ...KITCHEN_COMMANDS, ...REFUSE_COMMANDS, ...WORKSHOP_COMMANDS, ...SHOPPING_COMMANDS, ...CLOTHES_COMMANDS, ...BAG_COMMANDS, ...FAVOUR_COMMANDS, ...HOME_COMMANDS, ...ANIMAL_COMMANDS, ...LAW_COMMANDS, ...HOSPITAL_COMMANDS, ...INJURY_COMMANDS, ...PHONE_COMMANDS, ...CAREER_COMMANDS]);
 export const PLAYER_COMMANDS = [...COMMANDS];
 //: The Kerbcard and the cash on you: what you buy is paid by, what tips and sales pay into (wallet.mjs).
 installWallet(CityWorld, CityError);
@@ -2168,3 +2170,6 @@ function plate(id) {
 }
 //: The phone's asks (phone-world.mjs): a taxi called from Maps, another player's listing bought, money by day. Last: it writes to messages.
 installPhone(CityWorld, CityError);
+//: What you have on, and the bag you shop with (clothes.mjs, bags.mjs): last, they read what every command left.
+installClothes(CityWorld, CityError);
+installBags(CityWorld, CityError);
