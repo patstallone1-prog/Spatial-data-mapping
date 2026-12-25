@@ -41,7 +41,7 @@ must("cd /tmp && curl -fsSL https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt 
 os.environ["PATH"] = "/tmp/node/bin:" + os.environ["PATH"]
 must(f"cd {W}/tools/unreal && npm ci --no-audit --no-fund --silent")
 must(f"cd {W} && PYTHONPATH=src python3 tools/build_deploy_pages.py")
-os.environ["KERBSIDE_TILES_A_RUN"] = "3"
+os.environ["KERBSIDE_TILES_A_RUN"] = "99"
 for n in range(12):
     if time.time() - T0 > LIMIT: break
     code = sh(f"cd {W} && node --max-old-space-size=22000 tools/unreal/export_tiles.mjs --out {OUT} --only='{TILES}' --resume {EXTRA} 2>&1 | tee -a /kaggle/working/export.log | grep --line-buffered -E 'page built|tile_|rooms |tiles this run|wrote|Error|error:' | cut -c1-200; exit ${{PIPESTATUS[0]}}", executable="/bin/bash")
