@@ -29,7 +29,8 @@ for film in films:
     at = film.get_actor_location()
     film.set_actor_location(unreal.Vector((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, at.z), False, False)
     size = film.decal.get_editor_property("decal_size")
-    film.decal.set_editor_property("decal_size", unreal.Vector(size.x, max(size.y, (hi[0] - lo[0]) / 2 + 500, (hi[1] - lo[1]) / 2 + 500), max(size.z, (hi[1] - lo[1]) / 2 + 500, (hi[0] - lo[0]) / 2 + 500)))
+    # (X is the depth it is thrown, up and down: to the hilltops. Y is north to south, Z west to east.)
+    film.decal.set_editor_property("decal_size", unreal.Vector(max(size.x, 20_000.0), max(size.y, (hi[1] - lo[1]) / 2 + 500), max(size.z, (hi[0] - lo[0]) / 2 + 500)))
 if not levels.save_current_level():
     raise RuntimeError("could not save")
 unreal.log_warning(f"KERBSIDE WIDENED to {len(TILES)} tiles, {len(films)} wet films")
