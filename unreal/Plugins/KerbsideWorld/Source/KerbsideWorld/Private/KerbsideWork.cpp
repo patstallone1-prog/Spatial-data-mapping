@@ -505,13 +505,13 @@ void UKerbsideWork::GoToWork(float Off, float Up)
     // (The first side, going round from ahead, with nothing between the eye and you.)
     const FVector Mid(Goal.X, Goal.Y, Z + 95.0); FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideWorkEye), false, Who);
     float Best = 60.f, Far = 0.f;
-    for (const float D : { 60.f, -60.f, 95.f, -95.f, 35.f, -35.f, 130.f, -130.f })
+    for (const float D : { 100.f, -100.f, 130.f, -130.f, 65.f, -65.f, 35.f, -35.f })
     {
         FHitResult Hit; const FVector To = Mid + FRotator(0.f, GoalFace + D, 0.f).Vector() * (Off + 25.f) + FVector(0.0, 0.0, Up);
         const float Clear = GetWorld()->LineTraceSingleByChannel(Hit, Mid, To, ECC_Visibility, Params) ? Hit.Distance : Off + 25.f;
         if (Clear > Far + 5.f) { Far = Clear; Best = D; }
     }
-    GEngine->Exec(GetWorld(), *FString::Printf(TEXT("Kerbside.From %.0f %.0f %.0f"), Best, FMath::Max(90.f, FMath::Min(Off, Far - 20.f)), Up));
+    GEngine->Exec(GetWorld(), *FString::Printf(TEXT("Kerbside.From %.0f %.0f %.0f 72"), Best, FMath::Max(90.f, FMath::Min(Off, Far - 20.f)), Up));
 }
 
 TStatId UKerbsideWork::GetStatId() const { RETURN_QUICK_DECLARE_CYCLE_STAT(UKerbsideWork, STATGROUP_Tickables); }

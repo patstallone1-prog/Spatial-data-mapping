@@ -666,7 +666,7 @@ static FAutoConsoleCommandWithWorldAndArgs GKerbsideStrap(TEXT("Kerbside.Strap")
 {
     GTrySeat = Args.Num() > 2 ? FVector(FCString::Atod(*Args[0]), FCString::Atod(*Args[1]), FCString::Atod(*Args[2])) : FVector::ZeroVector;
 }));
-static FAutoConsoleCommandWithWorldAndArgs GKerbsideFrom(TEXT("Kerbside.From"), TEXT("Seen from beside you, going with you: degrees round from ahead, cm away, cm above your middle; nothing: as the game shows you"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+static FAutoConsoleCommandWithWorldAndArgs GKerbsideFrom(TEXT("Kerbside.From"), TEXT("Seen from beside you, going with you: degrees round from ahead, cm away, cm above your middle, how wide it sees (50); nothing: as the game shows you"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 {
     static TWeakObjectPtr<ACameraActor> Eye;
     APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
@@ -682,6 +682,6 @@ static FAutoConsoleCommandWithWorldAndArgs GKerbsideFrom(TEXT("Kerbside.From"), 
     Eye->SetActorRelativeLocation(At);
     Eye->SetActorRelativeRotation((FVector(0.0, 0.0, 5.0) - At).Rotation());
     Eye->GetCameraComponent()->bConstrainAspectRatio = false;
-    Eye->GetCameraComponent()->SetFieldOfView(50.f);
+    Eye->GetCameraComponent()->SetFieldOfView(Args.Num() > 3 ? FMath::Clamp(FCString::Atof(*Args[3]), 20.f, 100.f) : 50.f);
     PC->SetViewTarget(Eye.Get());
 }));
