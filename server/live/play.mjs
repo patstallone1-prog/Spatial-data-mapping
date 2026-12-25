@@ -110,7 +110,8 @@ export class LivePlay {
   focus() { return this.car.active ? this.car : this.at; }
   //: Said on screen. One that is still there is not put under itself: it stays as long again, and moves to the end.
   notify(text) {
-    if (!text) return; const now = this.now(), i = this.notes.findIndex((q) => q.text === String(text) && now - q.t < NOTE_MS); if (i >= 0) { const [q] = this.notes.splice(i, 1); q.t = now; q.again = (q.again || 0) + 1; this.notes.push(q); return; }
+    // (The rules' own errors are in small letters: "you are not carrying that".)
+    if (!text) return; text = String(text); text = text[0].toUpperCase() + text.slice(1); const now = this.now(), i = this.notes.findIndex((q) => q.text === text && now - q.t < NOTE_MS); if (i >= 0) { const [q] = this.notes.splice(i, 1); q.t = now; q.again = (q.again || 0) + 1; this.notes.push(q); return; }
     this.n += 1; this.notes.push({ n: this.n, text: String(text), t: now }); if (this.notes.length > 6) this.notes.shift();
   }
   //: You, put somewhere: walked there a step at a time while you are held, or set down (``jump``).
