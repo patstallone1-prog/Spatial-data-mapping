@@ -486,7 +486,7 @@ export function createPolice(api) {
     const { u, at } = pinned, o = u.officer;
     if (!o) { pinned = null; return; }
     placeAvatar(at.x, groundAt(at.x, at.z), at.z, at.yaw);
-    if (caughtStep(R, u.hand, dt, { gap_m: 0 }) === "pinned") { pinned = null; pose = null; u.phase = "stop"; u.stop = { outcome: "arrest", step: "cuff", t: 0 }; arrest = u; book(u); cutAway(u); return; }
+    if (caughtStep(R, u.hand, dt, { gap_m: 0 }) === "pinned") { pinned = null; pose = null; u.phase = "stop"; u.stop = { outcome: "arrest", step: "cuff", t: 0 }; arrest = u; endChase(false); book(u); cutAway(u); return; }
     o.x = at.x + Math.cos(at.yaw) * 0.55; o.z = at.z - Math.sin(at.yaw) * 0.55; o.yaw = Math.atan2(-(at.x - o.x), -(at.z - o.z)); o.moving = false; o.run = false; o.work = "treat"; o.gesture = null;
     pose = { kind: "pinned", f: 1 };
   }

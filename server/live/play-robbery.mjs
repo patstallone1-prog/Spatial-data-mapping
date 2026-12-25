@@ -52,6 +52,7 @@ export class LiveRobbery {
   //: Whoever works there, stood at it: one of the city's own, moved, never a new one.
   clerkOf(t) {
     const P = this.play, id = String(t.place.id); if (this.clerks.has(id)) return this.clerks.get(id);
+    if (P.shopping?.shutWord(t.place)) return null;   // (shut: nobody is at it)
     const down = (p) => P.downs.has(p.id) || P.gone.has(p.id), all = this.staff(id).filter((p) => !down(p));
     const p = all.find((q) => !P.entries.has(q.id)) || null, c = p ? { person: p, x: t.x, z: t.z, yaw: t.yaw, t: P.now() } : null; this.clerks.set(id, c); if (c) P.bar.warm(P.whoOf(c), "till"); return c;
   }

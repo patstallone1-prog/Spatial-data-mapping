@@ -692,6 +692,7 @@ bool FKerbsideBrokenGlassTest::RunTest(const FString& Parameters)
     const FQuat Gun = UKerbsideArms::Turned(FVector::ForwardVector, FVector::RightVector, FVector::UpVector, 0.f);
     TestTrue(TEXT("The barrel is ahead and the sights are up"), Gun.GetForwardVector().Equals(FVector::ForwardVector, .001) && Gun.GetUpVector().Equals(FVector::UpVector, .001));
     TestEqual(TEXT("Time left"), UKerbsideArms::Clock(245), FString(TEXT("4:05")));
+    TestEqual(TEXT("What a till gave you is seen beside the bank's"), AKerbsideLiveCity::MoneyText(200000, 76305), FString(TEXT("Bank $2000.00   Cash $763.05")));
     return true;
 }
 

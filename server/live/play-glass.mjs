@@ -44,6 +44,9 @@ export class LiveGlass {
   all() { const m = new Map(this.play.world()?.panes || []); for (const [k, v] of this.had) if (v) m.set(k, v); else m.delete(k); return [...m.values()]; }
   kind(pane) { const place = this.play.live.city.footprintAt(pane.x - pane.nx * 0.8, pane.z - pane.nz * 0.8)?.pl; return { kind: kindOf(pane, place?.use || "residential"), place: place?.id ?? null }; }
 
+  //: Whether a window of this building is broken now.
+  openedAt(place) { return this.all().some((q) => q.state === "broken" && String(this.kind(q.pane).place) === String(place)); }
+
   async act(body) {
     switch (body.act) {
       case "glass": return this.glass(body);

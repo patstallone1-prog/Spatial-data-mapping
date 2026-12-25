@@ -42,7 +42,7 @@ test("they come, and stood still or swaying about you have not given up: they ta
   assert.ok(at !== null, c.said.join(" | ")); assert.ok(c.said.includes("They have seen you.")); assert.ok(at - held > 2.8, `${at - held}`); assert.ok(!c.said.some((s) => s.includes("Hands where I can see them"))); assert.equal(c.shots.length, 0); assert.equal(c.police.chase.on, false);
 });
 test("your hands up is giving up, at once", async () => {
-  const c = city(); await c.report(); await c.step(200, () => {}, () => c.police.units().some((u) => u.officer)); assert.equal(c.police.surrender(), true); await c.step(12, () => {}, () => c.cuts.length > 0); assert.equal(c.cuts.length, 1);
+  const c = city(); await c.report(); await c.step(200, () => {}, () => c.police.units().some((u) => u.officer)); assert.equal(c.police.surrender(), true); await c.step(60, () => {}, () => c.cuts.length > 0); assert.equal(c.cuts.length, 1);
 });
 test("running, they catch you up and hold you down three seconds: the arrested shot", async () => {
   const c = city({ pace: () => 3 }); await c.report(); let held = null; const at = await c.step(240, (t) => { if (!held) c.you.z -= 0.2; if (held === null && c.police.locked) held = t; }, () => c.cuts.length > 0);

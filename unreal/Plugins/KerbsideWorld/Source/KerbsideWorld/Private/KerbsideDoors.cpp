@@ -251,12 +251,12 @@ bool UKerbsideDoorways::Use()
     const FKerbsideDoor& Door = Tile->Doors[NearDoor];
     SinceLook = 1.f;
     if (!Door.Opens()) return true;                 // (its line says why)
-    if (!Find(Tile, NearDoor) && Door.Kind == FName(TEXT("shop")) && ShopsShut.Contains(Door.Building.ToString()))
-        if (const APlayerController* PC = GetWorld()->GetFirstPlayerController(); PC && PC->GetPawn() && FVector2D::DotProduct(FVector2D(PC->GetPawn()->GetActorLocation()) - FVector2D(Door.At), Door.Into) <= 0.0) return true;
     // Somebody else's, from the street: the bar first (KerbsideCrime.h). From inside it only opens.
-    if (UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>(); Crime && !Find(Tile, NearDoor) && !bIndoors && Crime->IsLocked(Door))
+    // (A shop only while it is shut: opening-hours.mjs has every one open round the clock, till that is turned off.)
+    const bool bShop = Door.Kind == FName(TEXT("shop"));
+    if (UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>(); Crime && !Find(Tile, NearDoor) && !bIndoors && Crime->IsLocked(Door, ShopsShut.Contains(Door.Building.ToString())))
     {
-        Crime->Try(TEXT("door"), UKerbsideCrime::DoorId(Door), TEXT("a home"), TEXT("home"), Door.At);
+        Crime->Try(TEXT("door"), UKerbsideCrime::DoorId(Door), bShop ? TEXT("a shop") : TEXT("a home"), bShop ? TEXT("shop") : TEXT("home"), Door.At);
         return true;
     }
     if (FMoving* M = Find(Tile, NearDoor)) { M->bOpen = !M->bOpen; M->Alone = 0.f; return true; }
@@ -333,7 +333,13 @@ void UKerbsideDoorways::Tick(float Dt)
         const FKerbsideDoor& Door = NearTile->Doors[NearDoor];
         const FMoving* M = Find(NearTile.Get(), NearDoor);
         Said = LineFor(Door, M && M->bOpen && !M->Leaves.IsEmpty(), FVector2D::DotProduct(Here - FVector2D(Door.At), Door.Into) > 0.0, M && M->Leaves.IsEmpty(), Door.Kind == FName(TEXT("shop")) ? ShopsShut.FindRef(Door.Building.ToString()) : FString());
-        if (const UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>(); Crime && !M && !bIndoors && Crime->IsLocked(Door)) Said = Crime->IsBusy() ? FString() : FString(TEXT("Locked. Enter to break in"));
+        if (const UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>(); Crime && !M && !bIndoors)
+        {
+            // (A shop you have let yourself into is a door like any other; shut, it says when it opens.)
+            const FString Shut = Door.Kind == FName(TEXT("shop")) ? ShopsShut.FindRef(Door.Building.ToString()) : FString();
+            if (Crime->IsLocked(Door, !Shut.IsEmpty())) Said = Crime->IsBusy() ? FString() : Shut.IsEmpty() ? FString(TEXT("Locked. Enter to break in")) : FString::Printf(TEXT("Shut: %s. Enter to break in"), *Shut);
+            else if (!Shut.IsEmpty()) Said = LineFor(Door, false, false, false, FString());
+        }
     }
     Lamp(Feet, Dt);
 }

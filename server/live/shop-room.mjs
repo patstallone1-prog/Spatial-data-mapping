@@ -141,7 +141,8 @@ export class ShopRoom {
     const room = place && roomBehind(this.R, place, door);
     if (!room) return { ok: false, error: "nothing is sold here" };
     const shut = this.shutWord(place);
-    if (shut) return { ok: false, error: `Shut: ${shut}` };
+    // (Shut, there are two ways in: its door's bar won, or its glass. Nobody is at the till then.)
+    if (shut && !this.brokenInto(String(place.id))) return { ok: false, error: `Shut: ${shut}` };
     const keys = [...new Set([...(place.keys || []), ...place.shops.map((s) => `shop:${s}`)])];
     if (!needsBag(this.R, storesAt(this.R, keys))) return { ok: false, error: "nothing to carry here" };
     const { goods, faced } = this.lay(place, room, keys);
@@ -176,6 +177,7 @@ export class ShopRoom {
     return r;
   }
   //: When a shop that is shut opens ("opens 10:00"), or null: open, as all are while HOURS.roundTheClock is on.
+  brokenInto(id) { const C = this.play.crime; return Boolean(C && ([...C.unlocked].some((d) => String(d).startsWith(`door:${id}:`)) || C.glass.openedAt(id))); }
   shutWord(place) { return HOURS.roundTheClock ? null : this.play.world()?.workShut?.(place) || null; }
   //: The shops about you that are shut: [{id, text}], looked at again every two seconds.
   shut() {
@@ -289,7 +291,7 @@ export class ShopRoom {
     if (unpaidWorn(worn).length) out.warn = UNPAID_LINE;
     // (Nobody asks someone with a weapon out to pay: play-robbery.mjs has the till then.)
     const armed = Boolean(this.play.crime?.robbery.armed()); if (armed) S.asked = false;
-    const bill = this.bill(), till = !armed && bill.lines.length > 0 && (S.asked || this.atTill());
+    const bill = this.bill(), till = !armed && !this.shutWord(this.place(S.id)) && bill.lines.length > 0 && (S.asked || this.atTill());
     if (S.asked && !bill.lines.length) S.asked = false;
     const c = S.card && this.R.items[S.card.sku];
     out.shop = { id: S.id, n: S.n, name: S.name, gone: [...S.gone.keys()],
