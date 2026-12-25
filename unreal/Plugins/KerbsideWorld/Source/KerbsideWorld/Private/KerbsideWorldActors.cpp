@@ -945,8 +945,8 @@ void AKerbsideHUD::DrawHUD()
     {
         DrawText(TEXT("? or /  controls      Esc  frees the mouse"), FLinearColor(1.f, 1.f, 1.f, FMath::Min(1.f, Walker->ControlsHintSeconds)), X, 30.f, Font);
     }
-    // What the door you are at says (the app's hint line, KerbsideDoors).
-    if (const UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>(); Doorways && !Doorways->Line().IsEmpty())
+    // What the door you are at says (the app's hint line, KerbsideDoors); not over what somebody says there.
+    if (const UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>(); Doorways && !Doorways->Line().IsEmpty() && !(Play && Play->IsTalk()))
     {
         float Wide = 0.f, High = 0.f;
         GetTextSize(Doorways->Line(), Wide, High, Font, 1.15f);

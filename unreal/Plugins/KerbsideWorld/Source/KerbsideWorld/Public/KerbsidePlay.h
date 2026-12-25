@@ -93,6 +93,8 @@ public:
     /** T: the phone out, with the mouse to press it, or away. */
     void PutPhone(bool bOut);
     bool IsPhoneOut() const { return !Phone.Page.IsEmpty(); }
+    /** Something is being said, or can be answered, at the foot of the screen. */
+    bool IsTalk() const { return !LineText.IsEmpty() || !CaptionText.IsEmpty() || Hints.Num() > 0; }
     /** The wheel, while the phone is out: false if it is not. */
     bool ScrollPhone(float By);
     virtual void Tick(float DeltaSeconds) override;
