@@ -45,7 +45,10 @@ export class LiveRobbery {
     for (const pl of P.live.roster.places.values()) {
       if (!pl.shops?.length || Math.abs(pl.x - at.x) > 60 || Math.abs(pl.z - at.z) > 60) continue;
       const d = pl.door || pl.front; if (!d || !Number.isFinite(d.nx)) continue;
-      const t = { x: d.x + d.nx * 2.2, z: d.z + d.nz * 2.2 }, m = Math.min(Math.hypot(t.x - at.x, t.z - at.z), Math.hypot(d.x - at.x, d.z - at.z)); if (m < bd) { bd = m; best = { place: pl, x: t.x, z: t.z, yaw: Math.atan2(d.nx, d.nz) }; }
+      // (In a dining room whose counter is known, behind that, and only there; else a step inside the door.)
+      const k = P.shopping?.counters.get(String(pl.id)), t = k || { x: d.x + d.nx * 2.2, z: d.z + d.nz * 2.2, yaw: Math.atan2(d.nx, d.nz) }, m = Math.min(Math.hypot(t.x - at.x, t.z - at.z), k ? Infinity : Math.hypot(d.x - at.x, d.z - at.z));
+      const c = k && this.clerks.get(String(pl.id)); if (c && !c.act) Object.assign(c, k);
+      if (m < bd) { bd = m; best = { place: pl, x: t.x, z: t.z, yaw: t.yaw }; }
     }
     return best;
   }

@@ -88,7 +88,7 @@ test("a shot that hits nobody is a grade under one that does", () => {
 });
 test("at a fence there is somebody to sell to: one of the city's own, the same one, and gone when you are", async () => {
   const c = city(), f = c.live.roster.places.values().next().value, d = f.door || f.front; const fences = R.crime.fences.places, had = fences[2]; const [lon, lat] = c.live.F.toLonLat(d.x, d.z);
-  fences[2] = { ...had, building: String(f.id), lon, lat };
+  fences[2] = { ...had, building: String(f.id), lon, lat, beside_m: 0 };
   try {
     c.to(d.x - d.nx * 4, d.z - d.nz * 4); await c.step(3); const k = c.rob().keeper; assert.ok(k, "somebody there"); assert.ok(c.live.roster.people.has(k.person.id)); assert.ok(c.play.shownPeople.some((q) => q.id === k.person.id && Math.hypot(q.x - d.x, q.z - d.z) < 2));
     assert.equal(c.play.shownPeople.filter((q) => q.id === k.person.id).length, 1, "and nowhere else"); c.to(d.x + 400, d.z); await c.step(2); assert.equal(c.rob().keeper, null);

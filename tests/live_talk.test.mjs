@@ -70,3 +70,14 @@ test("a message in: a card with whose it is, then the list with its picture; wha
   const t = messagesOf(o, row.id.slice(7)); assert.deepEqual(t.buttons.map((b) => b.word), ["Deal", "More", "No"]); await c.play.pick(t.buttons[0].id); const d = todoOf(o)[0]; assert.match(d.text, /^Drive a sedan to Mateo$/); assert.ok(Number.isFinite(d.x));
 });
 test("the pictures: a few, else the letters of a name", () => { assert.equal(iconOf({ kind: "lawyer" }), "law"); assert.equal(iconOf({ kind: "dm", name: "Ana Ruiz" }), "AR"); });
+
+test("nobody known waits in a tree: each stands clear of every recorded one, outside, facing away from the door", async () => {
+  const fs = await import("node:fs"), { loadCity } = await import("../server/city/http.mjs"), { frameOf, loadDistrict } = await import("../server/live/district.mjs"), { LiveTalk } = await import("../server/live/play-talk.mjs");
+  const { R: rules, canon } = loadCity(), F = frameOf(canon.projection), trees = JSON.parse(fs.readFileSync(new URL("../docs/app-sf-corridor-ground.json", import.meta.url))).trees.map((t) => F.fromLonLat(...t.p));
+  for (const f of rules.crime.fences.places) {
+    const d = loadDistrict({ R: rules, canon, cachePath: null, area: [f.lat - 0.0012, f.lon - 0.0015, f.lat + 0.0012, f.lon + 0.0015] }), pl = d.places.find((q) => String(q.id) === String(f.building)); if (!pl) continue;
+    const s = LiveTalk.prototype.postOf.call({ play: { live: { F, roster: { places: new Map([[f.building, pl]]) }, city: {} } } }, f), door = pl.door || pl.front;
+    assert.ok(Math.min(...trees.map(([x, z]) => Math.hypot(x - s.x, z - s.z))) >= 1.5, `${f.id}: a tree`);
+    assert.ok((s.x - door.x) * door.nx + (s.z - door.z) * door.nz < -0.9, `${f.id}: out of the building`); assert.ok(-Math.sin(s.yaw) * -door.nx + -Math.cos(s.yaw) * -door.nz > 0.99, `${f.id}: looking out`);
+  }
+});

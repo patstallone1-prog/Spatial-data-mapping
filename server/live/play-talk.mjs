@@ -56,7 +56,8 @@ export class LiveTalk {
   //: Where they stand: a step out of the door; with no door known, the place's own spot, clear of walls.
   postOf(f) {
     const L = this.play.live, pl = L.roster.places.get(f.building) || L.roster.places.get(Number(f.building)), d = pl?.door || pl?.front, [x, z] = L.F.fromLonLat(f.lon, f.lat);
-    if (d && Number.isFinite(d.nx)) return { x: d.x - d.nx * 1.1, z: d.z - d.nz * 1.1, yaw: Math.atan2(d.nx, d.nz), door: { x: d.x, z: d.z } };
+    // (``beside_m``: so far along the wall, where a tree stands before the door.)
+    const b = f.beside_m || 0; if (d && Number.isFinite(d.nx)) return { x: d.x - d.nx * 1.1 + d.nz * b, z: d.z - d.nz * 1.1 - d.nx * b, yaw: Math.atan2(d.nx, d.nz), door: { x: d.x, z: d.z } };
     for (let r = 0; r < 26; r += 1.5) for (let a = 0; a < 12; a += 1) { const s = { x: x + Math.cos(a * Math.PI / 6) * r, z: z + Math.sin(a * Math.PI / 6) * r }; if (!L.city.footprintAt?.(s.x, s.z)) return { ...s, yaw: Math.atan2(x - s.x, z - s.z) + Math.PI, door: { ...s } }; }
     return null;
   }

@@ -139,7 +139,7 @@ export class LiveSidecar {
     const t0 = performance.now();
     const snap = this.city.step(this.now());
     snap.home = this.homeSpot();
-    snap.economy = { wallet: this.wallet, shops: this.shops };
+    snap.economy = { sign: this.city.play.R.currency.symbol, wallet: this.wallet, shops: this.shops };
     snap.sidecar = { step_ms: Math.round(this.stepMs * 10) / 10, rss_mb: Math.round(process.memoryUsage().rss / 1e6), district: this.district };
     this.snap = snap; this.text = null; this.ueText = null;
     const ms = performance.now() - t0;

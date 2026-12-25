@@ -532,12 +532,14 @@ function cityShopRoom(e, hung) {
   for (let i = 0; i < ring.length; i += 1) { const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length]; area += ax * bz - bx * az; }
   for (const door of doors) {
     const floor = door.mesh.position.y;
-    const room = shopRoom(THREE_REAL, CITY_RULES, { way: e.way, ring, door, y: floor, area: Math.abs(area) / 2, doc: globalThis.document, kit: CITY_KIT });
+    const room = shopRoom(THREE_REAL, CITY_RULES, { way: e.way, ring, door, y: floor, area: Math.abs(area) / 2, doc: globalThis.document, kit: CITY_KIT, front: cityFronts()[e.way.osm_id] });
     if (room) return { ...room, floor };
   }
   return null;
 }
-let CITY_RULES = null, CITY_KIT = null;
+let CITY_RULES = null, CITY_KIT = null, CITY_FRONTS = null;
+//: The designed fronts, by building: whose door a shared room is behind.
+function cityFronts() { return CITY_FRONTS ||= JSON.parse(readFileSync(resolve(ROOT, "docs/storefront-exteriors.json"), "utf8")).buildings || {}; }
 function cityRules() { return CITY_RULES ||= loadRules(JSON.parse(readFileSync(resolve(ROOT, "docs/city/rules.json"), "utf8"))); }
 
 //: Each tile's rooms in turn: built, cut (``cut`` the exporter's own pass, for a shell or a room),
