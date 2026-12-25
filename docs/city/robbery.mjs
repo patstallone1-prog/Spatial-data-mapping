@@ -14,7 +14,7 @@ import { hotMark } from "./crime.mjs";
 import { hash32, rng } from "./people.mjs";
 import { isWeapon } from "./arms.mjs";
 
-export const ROBBERY_COMMANDS = ["rob", "hold_up", "fence_sell", "rebuy"];
+export const ROBBERY_COMMANDS = ["rob", "hold_up", "fence_sell", "rebuy", "keep_car"];
 const DAY = 86_400_000, HOUR = 3_600_000, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 //: By temper: the bold hit back, never at a gun; the timid give it up or run; the rest do as they are told.
@@ -110,6 +110,10 @@ export function installRobbery(CityWorld, CityError) {
     for (const th of this.thingBook().all.values()) if (th.hot && th.at.kind === "held" && th.at.holder === p.account) this.thingBook().move(th.id, { kind: "gone" }, { t: this.now, why: why === "arrested" ? "taken by the police" : "lost" });
     if (why === "arrested") p.hotcars = (p.hotcars || []).filter((c) => c.home);
     return loseAll.call(this, p, why);
+  };
+  //: The car, home: kept, though its plate still says whose it was.
+  W.cmd_keep_car = function (pid, { car } = {}) {
+    const p = this.player(pid), c = (p.hotcars || []).find((q) => q.id === car); if (!c) fail("no such car"); if (!this.atHome(p)) fail("at home only"); c.home = true; return { yours: c.name };
   };
   //: A car let into is one you could sell on.
   const breakIn = W.cmd_break_in;

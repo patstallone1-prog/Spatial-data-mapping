@@ -17,6 +17,8 @@ const SAY = { comply: ["Take it. Just take it.", "Okay, okay. Here."], freeze: [
 const KEEP_MS = 2500, TILL_M = 3.2, NOTICE_M = 14;
 
 //: A traced weapon: how long till they are at your door, and how long they keep trying before it goes by post.
+//: Near enough to your home to put something away in it.
+const HOME_M = 14;
 const KNOCK_MS = 60_000, POST_MS = 6 * 60_000;
 export class LiveRobbery {
   constructor(crime) { Object.assign(this, { crime, play: crime.play, R: crime.R, shots: [], clerks: new Map(), pending: new Map(), n: 0, busy: false, lastShot: -Infinity, out: -Infinity }); }
@@ -62,6 +64,11 @@ export class LiveRobbery {
       const p = P.self(), c = (p?.hotcars || []).find((q) => (car ? q.id === P.car.vehicle : false)); if (c) return { id: "sell_car", word: "Sell the car", fence: f, car: c.id };
       const t = !car && this.hot()[0]; if (t) return { id: "sell", word: `Sell the ${R.items[t.sku].name.toLowerCase()}`, fence: f, thing: t.id };
     }
+    // Home with it: yours from now on (robbery.mjs), the car too.
+    const h = P.home?.(), mine = P.self(); if (h && mine && Math.hypot(h.x - P.at.x, h.z - P.at.z) < HOME_M) {
+      const c = car && (mine.hotcars || []).find((q) => q.id === car && !q.home); if (c) return { id: "keep_car", word: "Keep the car", car: c.id };
+      const t = !car && this.hot()[0]; if (t) return { id: "keep", word: `Put the ${R.items[t.sku].name.toLowerCase()} away`, sku: t.sku };
+    }
     if (P.car.active) return null;
     if (this.armed()) {
       const q = this.inFront(R.crime.robbery.reach_m); if (q) return { id: "rob", word: "Rob them", who: q };
@@ -93,6 +100,10 @@ export class LiveRobbery {
     try {
       if (w.id === "rob") return await this.rob(w.who);
       if (w.id === "till") return await this.holdUp(w.till);
+      if (w.id === "keep" || w.id === "keep_car") {
+        const r = w.id === "keep" ? await P.send("home_store", { item: w.sku }) : await P.send("keep_car", { car: w.car });
+        P.notify(r.ok ? "Yours now. No shop will buy it, but a fence will." : r.error); if (r.ok) P.sounds.hear("bag"); await P.fresh?.(); return r;
+      }
       const r = w.id === "pistol" ? await P.send("buy_pistol", {}) : await P.send("fence_sell", { fence: w.fence.id, ...(w.car ? { car: w.car } : { thing: w.thing }) });
       if (!r.ok) { P.notify(r.error); return r; }
       if (w.id === "pistol") P.notify(`Pistol bought. Number ${r.serial}, registered to ${r.registered.name}.`); else { P.sounds.hear("coins"); P.notify(`${r.sold} sold for ${this.R.fmt(r.cash)}.`); }
