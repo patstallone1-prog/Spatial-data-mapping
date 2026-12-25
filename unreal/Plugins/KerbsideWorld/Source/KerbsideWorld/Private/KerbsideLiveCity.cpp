@@ -54,7 +54,7 @@ namespace
     //: head may stand from its junction (cm: view.mjs SIGNAL_HEAD_NODE_M).
     constexpr float SignalReachCm = 3000.f;
     //: A car's paint and lights as custom primitive data: 0-2 paint, 3 head, 4 brake.
-    constexpr int32 PaintData = 0, HeadData = 3, BrakeData = 4;
+    constexpr int32 PaintData = 0, HeadData = 3, BrakeData = 4, LiveryData = 5;
     //: A car's wheels are turned this near (cm), and what is written on it is there to read.
     constexpr float WheelsCm = 6000.f, LettersCm = 2600.f, MostSteer = .62f;
 
@@ -670,11 +670,15 @@ void AKerbsideLiveCity::Apply(const TSharedPtr<FJsonObject>& Root, double Now)
         const bool bPainted = Paint(Str(O, TEXT("paint")), Colour);
         A->Kind = FName(*Str(O, TEXT("kind"))); A->bParked = Flag(O, TEXT("parked")); A->Paint = bPainted ? Colour : FLinearColor(.3f, .3f, .32f);
         A->Plate = Str(O, TEXT("plate"));
+        A->bSiren = Flag(Lights, TEXT("siren"));
         if (const TSharedPtr<FJsonObject> Sign = Obj(O, TEXT("sign")); Sign.IsValid()) { A->Route = Str(Sign, TEXT("route")); A->Bound = Str(Sign, TEXT("to")); }
         for (UStaticMeshComponent* Part : CarSlots[A->Slot].Parts)
         {
             if (!Part) continue;
             if (bPainted) Part->SetCustomPrimitiveDataVector3(PaintData, FVector(Colour.R, Colour.G, Colour.B));
+            // (The police's black and white is the page's paint: live_city_setup.py LIVERY_HLSL.)
+            Part->SetCustomPrimitiveDataFloat(LiveryData, A->Kind == FName(TEXT("patrol")) ? 1.f : 0.f);
+            if (A->bSiren) continue;   // (its lamps are flashed as it is drawn)
             Part->SetCustomPrimitiveDataFloat(HeadData, Flag(Lights, TEXT("head")) ? 1.f : 0.f);
             Part->SetCustomPrimitiveDataFloat(BrakeData, Flag(Lights, TEXT("brake")) ? 1.f : 0.f);
         }
@@ -798,6 +802,11 @@ void AKerbsideLiveCity::Draw(double Now)
         SetSolid(A, bNear);
         const double Far2 = FVector::DistSquared2D(S.At, Me);
         if (A.bDrawn && Far2 < WheelsCm * WheelsCm) Roll(A, A.Drawn, S, Dt);
+        if (const int32 Flash = A.bSiren ? 1 + FMath::FloorToInt32(GetWorld()->GetTimeSeconds() * 5.0) % 2 : 0; Flash != A.Flash)
+        {
+            A.Flash = Flash;
+            if (Flash && CarSlots.IsValidIndex(A.Slot)) for (UStaticMeshComponent* Part : CarSlots[A.Slot].Parts) if (Part) { Part->SetCustomPrimitiveDataFloat(HeadData, Flash == 1 ? 1.6f : 0.f); Part->SetCustomPrimitiveDataFloat(BrakeData, Flash == 2 ? 1.2f : 0.f); }
+        }
         ShowLetters(P.Key, A, Far2 < LettersCm * LettersCm);
         A.Drawn = S; A.bDrawn = true;
         CarSlots[A.Slot].Root->SetWorldLocationAndRotation(S.At, Turn);
@@ -1065,7 +1074,7 @@ void AKerbsideLiveCity::Letter(AActor* Owner, USceneComponent* Root, const FTran
         Out.Add(Part);
     };
     // (Letters face the way they are read from: the front's -Y, the back's +Y.)
-    auto Write = [&](const FString& Text, const FVector& At, bool bFront, float High, float Wide, const FColor& Colour)
+    auto WriteAt = [&](const FString& Text, const FVector& At, float Yaw, float High, float Wide, const FColor& Colour)
     {
         if (Text.IsEmpty()) return;
         UTextRenderComponent* Part = NewObject<UTextRenderComponent>(Owner);
@@ -1080,10 +1089,11 @@ void AKerbsideLiveCity::Letter(AActor* Owner, USceneComponent* Root, const FTran
         Part->SetCastShadow(false);
         const float Long = static_cast<float>(Part->GetTextLocalSize().Y);
         if (Long > Wide) Part->SetXScale(Wide / Long);
-        Part->SetRelativeTransform(FTransform(FRotator(0.f, bFront ? -90.f : 90.f, 0.f), At) * Base);
+        Part->SetRelativeTransform(FTransform(FRotator(0.f, Yaw, 0.f), At) * Base);
         Part->RegisterComponent();
         Out.Add(Part);
     };
+    const auto Write = [&](const FString& Text, const FVector& At, bool bFront, float High, float Wide, const FColor& Colour) { WriteAt(Text, At, bFront ? -90.f : 90.f, High, Wide, Colour); };
     if (!Of.Plate.IsEmpty())
     {
         // Today's white, the black with gold and the old blue, by the shares there are of them.
@@ -1104,6 +1114,9 @@ void AKerbsideLiveCity::Letter(AActor* Owner, USceneComponent* Root, const FTran
         Board(At, FVector(62.0, 20.0, 20.0), FLinearColor(.90f, .87f, .78f), .35f);
         for (const bool bFront : { true, false }) Write(TEXT("TAXI"), At + FVector(0.0, bFront ? -10.3 : 10.3, 0.0), bFront, 17.f, 56.f, FColor(21, 21, 21));
     }
+    // The police's word along both white doors (the Sonata's: its sides are 93 cm from its middle there).
+    if (Of.Kind == FName(TEXT("patrol")))
+        for (const float Side : { 1.f, -1.f }) WriteAt(TEXT("POLICE"), FVector(Side * 93.5, 42.0, 66.0), Side > 0.f ? 0.f : 180.f, 24.f, 92.f, FColor(12, 14, 20));
     if (Of.Kind == FName(TEXT("bus")) && !Of.Route.IsEmpty())
     {
         const FVector At(0.0, -579.0, 278.0);

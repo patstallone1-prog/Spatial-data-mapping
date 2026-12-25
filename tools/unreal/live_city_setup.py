@@ -40,7 +40,7 @@ MATERIALS = f"{FOLDER}/Materials"
 VERTEX_MATERIAL = "M_KerbsideLivePart"
 PAINT_MATERIAL = "M_KerbsideLiveCoat"
 #: Told on the material: one made before this is wired anew, in its place (its instances keep to it).
-MADE, MADE_TAG = "2", "KerbsideMade"
+MADE, MADE_TAG = "3", "KerbsideMade"
 #: A body is a skin with nothing inside it: from behind, under a wheel arch, it is dark metal and
 #: not a hole with the road in it.
 INSIDE_HLSL = "return Base * (Side > 0 ? 1.0 : 0.04);"
@@ -49,6 +49,16 @@ INSIDE_HLSL = "return Base * (Side > 0 ? 1.0 : 0.04);"
 #: by night, as the page draws them (not tone-mapped).
 LAMP_MATERIAL = "M_KerbsideLiveLamp"
 SIGNAL_MATERIAL = "M_KerbsideSignalLamp"
+#: The police's black and white, where custom primitive data 5 is 1: the page's own paint (vehicles.mjs
+#: PATROL_LIVERY: white doors and roof, a gold star on each front door). ``P``: cm, front -y, up z.
+LIVERY_HLSL = """
+float3 p = P / 100.0;
+float doors = (1.0 - step(1.12, abs(p.y + 0.12))) * step(0.3, p.z) * (1.0 - step(0.98, p.z));
+float roof = step(1.2, p.z);
+float star = (1.0 - step(0.16, length(float2(p.y + 0.62, p.z - 0.66)))) * doors;
+float3 c = lerp(lerp(float3(0.018, 0.019, 0.022), float3(0.86, 0.87, 0.88), max(doors, roof)), float3(0.62, 0.46, 0.12), star);
+return Livery > 0.5 ? c * C : Base;
+"""
 #: A car's lens is red behind, white or amber in front (the page's models face -z: Unreal's local -y).
 LAMP_HLSL = """
 float Red = saturate((C.r - 3.0 * max(C.g, C.b)) * 8.0);
@@ -268,6 +278,14 @@ def ensure_material(name: str, paint: bool):
     lib.connect_material_expressions(tint, "", base, "B")
     if paint:
         import skins
+        livery = X(unreal.MaterialExpressionScalarParameter, -900, 520)
+        for key, value in (("parameter_name", "Livery"), ("default_value", 0.0), ("use_custom_primitive_data", True), ("primitive_data_index", 5)):
+            livery.set_editor_property(key, value)
+        marked = skins.custom(material, LIVERY_HLSL, ["Base", "C", "P", "Livery"], returns="3", at=(-500, 420), description="Kerbside patrol car")
+        for source, pin in ((base, "Base"), (colour, "C"), (X(unreal.MaterialExpressionLocalPosition, -900, 640), "P"), (livery, "Livery")):
+            if not lib.connect_material_expressions(source, "", marked, pin):
+                raise RuntimeError(f"{name}: its livery did not connect")
+        base = marked
         inside = skins.custom(material, INSIDE_HLSL, ["Base", "Side"], returns="3", at=(-300, 100), description="Kerbside car's inside")
         if not (lib.connect_material_expressions(base, "", inside, "Base")
                 and lib.connect_material_expressions(X(unreal.MaterialExpressionTwoSidedSign, -600, 300), "", inside, "Side")):

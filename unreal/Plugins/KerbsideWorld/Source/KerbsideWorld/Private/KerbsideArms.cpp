@@ -121,7 +121,8 @@ void UKerbsideArms::Tick(float Dt)
     }
     if (bFree && Who && HasPistol() && !Who->IsMouseFree() && Now - LoadedAt > LoadS)
         bAiming = PC->IsInputKeyDown(EKeys::RightMouseButton);
-    if (Who && bWas != bAiming) Who->HoldAct(bAiming ? FName(TEXT("Aim")) : NAME_None);
+    // (Asked for all the while: a shot and a reload play once and leave nothing held after them.)
+    if (Who && (bAiming || bWas)) Who->HoldAct(bAiming ? FName(TEXT("Aim")) : NAME_None);
     if (!bAiming) return;
     // Turned to where you look, all the while.
     Who->FaceNow(PC->GetControlRotation().Yaw);

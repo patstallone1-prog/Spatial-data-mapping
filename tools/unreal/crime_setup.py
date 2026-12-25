@@ -231,6 +231,9 @@ def import_sounds() -> dict:
 
 
 def install() -> dict:
+    import live_city_setup
+
+    live_city_setup.ensure_material(live_city_setup.PAINT_MATERIAL, True)   # (the police's black and white)
     done = {"pieces": import_models(), "glass": pierce_glass(), "clips": import_clips(), "sounds": import_sounds()}
     unreal.log_warning(f"KERBSIDE CRIME {json.dumps(done)}")
     return done

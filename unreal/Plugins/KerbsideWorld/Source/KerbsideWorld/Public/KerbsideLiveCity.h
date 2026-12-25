@@ -301,6 +301,9 @@ private:
         /** A vehicle's kind, whether it stands parked, and its paint. */
         FName Kind;
         bool bParked = false;
+        /** Its siren going: its lamps flash, front and back by turns. */
+        bool bSiren = false;
+        int32 Flash = 0;
         FLinearColor Paint = FLinearColor::Gray;
         FString Plate, Route, Bound;
         /** How far its wheels have rolled and are steered (radians). */
