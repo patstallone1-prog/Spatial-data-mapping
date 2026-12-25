@@ -52,7 +52,6 @@ Before and after, three seeds of two minutes each a way (25 December, before the
 | One-way streets of one lane were driven through their parked cars | driven clear of them |
 | Cars put down across each other as the city began blocked the street for good | untied in a second; none crashes in the first eight |
 | A turning bus's middle was behind the car, so the car went through its near end | seen by the part of it nearest (`fleet.mjs blocking`) |
-| A bus turning swings through whoever waits at the line there: each waited for the other | the line is further back at such a corner (`sim.mjs keepBack`) |
 
 ## 3. The police: what they hear, see and make of it
 
@@ -79,5 +78,11 @@ lie down at home, from the phone's To do; walking on gets you up. Only what you 
 Swimming is not slowed. It is one commit (c3057fa53), so that it can be taken out.
 
 ## 5. What is not so yet
+
+**A bus stuck at Fillmore and Chestnut.** The 22 turning left stands nose to nose with a car waiting at its red light, for good, and the street fills behind it.
+Before, cars drove through the bus there, so it was not seen. The junction is two nodes 8 m apart on the map (-1451,-334 and -1453,-342): the car waits rightly at
+the line of the far one, and so stands on the near one, 44 cm into the bus's way; a van parked opposite leaves the bus no room to go wider. Tried and taken out again: a line set further
+back (it asked about each node by itself, and found no turn at either of these two), and a bus creeping by with 4 cm to spare (there is not that much). What it needs: such pairs of nodes taken as one
+junction with one line, or the car at the front backing up two or three metres for a bus that has stood in front of it. `node scripts/vehicle_overlaps.mjs` shows it with seed 0, quiet.
 
 The Unreal game has no crouch, so nobody is ever crouched there. The helicopter is words on the screen: it sees nothing.

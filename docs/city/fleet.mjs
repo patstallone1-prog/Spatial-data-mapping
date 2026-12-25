@@ -5495,9 +5495,7 @@ export class Drivers {
   //: often the car's own -- a car on Fillmore or Lombard waited a lane's width and more short of a
   //: side street's crosswalk, its turn signalled in the middle of the block (the owner, 2026-12-14:
   //: "the top car in a line must drive all the way up to a few feet behind the crosswalk").
-  //: (``keepBack(node, inU, length, line)``: further back where a bus turning there would swing through whoever stood at the line.)
-  stopLine(node, c, inU = null) { const line = this.ownLine(node, c, inU); return inU && this.keepBack ? this.keepBack(node, inU, c.length || 4.5, line) : line; }
-  ownLine(node, c, inU = null) {
+  stopLine(node, c, inU = null) {
     // (As drawn -- docs/137a: its nose a little short of the stop bar painted across its way in,
     // or of the crossing drawn there where no bar is.)
     const nav = inU ? drawnNav() : null;

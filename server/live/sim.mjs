@@ -21,7 +21,7 @@ import { BIKE_DIMS, BIKE_TOP_MS, City, Drivers, PARK_LANE, PULL, Roster, TRAFFIC
 import { DrawnNav } from "../../docs/city/drawn-nav.mjs";
 import { BIKE_LANE, DRIVE_LANE, SPEED_MS, alongRoute, hash32, setDrawnNav, setLaneIslands } from "../../docs/city/people.mjs";
 import { SERVICE, lagFor, letOn, paceFor, wayAhead } from "../../docs/city/service-traffic.mjs";
-import { buildLines, busesAt, prepareBusTracks, turnsAt } from "../../docs/city/transit.mjs";
+import { buildLines, busesAt, prepareBusTracks } from "../../docs/city/transit.mjs";
 import { VEHICLE_DIMS, bodyOf, paintOf } from "../../docs/city/vehicles.mjs";
 import { REGION, ROOT } from "./district.mjs";
 import { SolidStreet } from "./solid-street.mjs";
@@ -51,8 +51,6 @@ export const LIMITS = Object.freeze({ people: 140, people_m: 150, far_margin_m: 
 //: How long a step may spend on a sliced pass (ms).
 //: (Till the first pass is in there is nobody in the street to keep up with: more of each step goes to it.)
 const SCAN_STEP_MS = 40, FIRST_SCAN_MS = 90;
-//: A stop line set back where a bus turns: this far at most, for a car in the lane next to the middle (m).
-const BACK_MOST_M = 9, INNER_LANE_M = 1.75;
 //: How far ahead a bus looks along the way it will go, and how short of what is in it it stops.
 const BUS_AHEAD = { steps: 5, every_ms: 600, short_m: 1.2 };
 //: How far into a park lane the eased ends of a leg go (view.mjs EASE_M).
@@ -120,7 +118,7 @@ export class LiveCity {
     }
     this.lawAt = 0;
     this.roster = roster; this.streets = streets;
-    const D = new Drivers(streets, { ...TRAFFIC, main_green_share: R.traffic?.main_green_share ?? 0.5 }); D.keepBack = (...a) => this.keepBack(...a);
+    const D = new Drivers(streets, { ...TRAFFIC, main_green_share: R.traffic?.main_green_share ?? 0.5 });
     D.laneCap = R.density?.lane_block_cap || 0;
     this.drivers = D;
     const delay = (v, leg, day) => (D.delays && !D.delays.size ? 0 : (D.delayOf(City.legKey(v, leg, day)) || 0) / 60);
@@ -470,19 +468,6 @@ export class LiveCity {
     return { ...pos, x: pos.x + Lx * e, z: pos.z + Lz * e, yaw: Math.atan2(-hx, -hz) };
   }
 
-  //: How far back from ``node`` the middle of a car coming in along ``inU`` waits: at ``line``, or, where a bus turns there and
-  //: would swing through it, as much further as leaves the bus its way (as a street's own stop bar is set back at such a
-  //: corner): bus and car stood nose to nose, each waiting for the other, till one drove through the other (docs/172).
-  keepBack(node, inU, length, line) {
-    const L = Math.ceil(length), key = `${node}:${Math.round(Math.atan2(inU[0], inU[1]) * 8)}:${L}`, M = (this.backAt ||= new Map()); if (M.has(key)) return Math.max(line, M.get(key));
-    const n = this.streets.nodes[node], yaw = Math.atan2(-inU[0], -inU[1]), T = (this.turnsBy ||= new Map()); if (!T.has(node)) T.set(node, turnsAt(this.lines, n.x, n.z));
-    // (Not the buses that come in the same way: those wait at the line themselves.)
-    const swept = T.get(node).filter((run) => Math.cos(run[0].yaw - yaw) < 0.7).flat().map((q) => outline({ ...q, model: "bus" }, VEHICLE_DIMS)); let back = 0;
-    if (swept.length) for (let s = line; s <= line + BACK_MOST_M; s += 0.5) {
-      const at = outline({ x: n.x - inU[0] * s - inU[1] * INNER_LANE_M, z: n.z - inU[1] * s + inU[0] * INNER_LANE_M, yaw, size: [1.9, 1.5, L] }, VEHICLE_DIMS); if (swept.every((b) => intoBoxes(at, b, 0.35) <= 0)) { back = s; break; }
-    }
-    M.set(key, back); return Math.max(line, back);
-  }
   //: The buses behind whatever is in their lane and at red lights: late, never slowed by the timetable (view.mjs holdBuses).
   holdBuses(dt, tsec) {
     const others = [];
