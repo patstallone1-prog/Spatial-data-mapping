@@ -54,5 +54,5 @@ the shape agreed in docs/171 (`{id, paid}` for each place) is given beside it by
 |---|---|---|
 | A bag in the rules | `p.bag`, only a yes or no | `{kind, items, unpaid}` |
 | Something in a hand | the phone on people (`AKerbsideLiveCity::HoldPhone`) | the same for a bag, on you and on others |
-| Bag models | one grocery tote (CC-BY 4.0) | canvas tote, paper carrier, leather shoulder bag |
+| Bag models | none that hangs from an arm (the project's "grocery tote" is a sack with no handles) | the leather bag: a museum's CC0 scan (`docs/city/models/BAGS-CREDITS.md`). The canvas tote and the paper carrier: no free model found, so none is made; the leather bag stands in |
 | Swing and crease | nothing | Unreal physics and cloth |

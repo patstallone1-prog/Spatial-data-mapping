@@ -353,8 +353,9 @@ void UKerbsideShopFloor::Hang(FKerbsideBagOn& On, USkeletalMeshComponent* Body, 
     {
         On.Bag->SetVisibility(true);
         On.Strap->BreakConstraint();
+        const AKerbsideLiveCity* City = CityIn(Body->GetWorld());
         const FRotator Way(0.f, Body->GetOwner()->GetActorRotation().Yaw, 0.f);
-        On.Bag->SetWorldLocationAndRotation(Top, Way, false, nullptr, ETeleportType::ResetPhysics);
+        On.Bag->SetWorldLocationAndRotation(Top, Way + FRotator(0.f, City ? City->ImportYaw : 0.f, 0.f), false, nullptr, ETeleportType::ResetPhysics);
         On.Bag->SetSimulatePhysics(true);
         On.Bag->SetAngularDamping(1.6f); On.Bag->SetLinearDamping(.15f);
         On.Strap->SetWorldLocationAndRotation(Top, (FRotationMatrix::MakeFromXZ(FVector::DownVector, Way.Vector())).ToQuat());
