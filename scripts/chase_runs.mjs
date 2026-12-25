@@ -2,7 +2,7 @@
 // where they are, and who will not put a weapon down, on the Marina's own streets and between its own
 // buildings, with the police as the game has them (docs/city/police.mjs, chase.mjs). For each: how long it
 // lasted and how it ended.
-//   node scripts/chase_runs.mjs [seeds] [severity] [kinds...]
+//   node scripts/chase_runs.mjs [seeds] [severity] [kinds...]      (CHASE_SEED0: the first seed)
 import { pathToFileURL } from "node:url";
 import { createChase } from "../docs/city/chase.mjs";
 import { alongRoute, rng } from "../docs/city/people.mjs";
@@ -14,6 +14,18 @@ import { LiveCity } from "../server/live/sim.mjs";
 
 //: (CHASE_SPRINT: how fast you really get along, m/s: 4.4 to 5 is what it came to in Unreal. CHASE_STEPS: a step's least and most, s: ".1,.3" is a busy machine.)
 const PACE = Number(process.env.CHASE_SPRINT || 5.36), EVEN = (process.env.CHASE_STEPS || "0.1,0.1").split(",").map(Number), dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+//: You tire as you do in the game (rules.json vitals.stamina, server/live/tiring.mjs): a sprint while they see you or are near, a walk when
+//: they are not; run out, the slower share of a walk. CHASE_FROM: what you begin on, of 100. CHASE_MOST: how long a chase is followed, s.
+const FROM = Number(process.env.CHASE_FROM || 0), MOST = Number(process.env.CHASE_MOST || 620);
+//: Somewhere out of sight within reach of ``me``: walked to round the buildings, seen from the fewest points of the streets about. {way: [{x, z}...]} | null
+export function hidingPlace(T, me, reach = 36) {
+  const G = 1.5, key = (i, j) => `${i},${j}`, from = new Map([[key(0, 0), null]]), todo = [[0, 0, 0]], spots = []; let n = 0;
+  while (todo.length) { const [i, j, d] = todo.shift(); if ((n += 1) % 7 === 0) spots.push([i, j, d]);
+    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = key(i + a, j + b), x = me.x + (i + a) * G, z = me.z + (j + b) * G; if (from.has(k) || d + G > reach || [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]].some(([p, q]) => T.wall(x + p, z + q))) continue; from.set(k, key(i, j)); todo.push([i + a, j + b, d + G]); } }
+  const eyes = []; T.streets.nodes.forEach((q, i) => { if (Math.hypot(q.x - me.x, q.z - me.z) > 110) return; for (const e of T.streets.edges[i]) { const o = T.streets.nodes[e.to], m = Math.max(1, Math.round(e.length / 14)); if (e.to > i) for (let k = 0; k <= m; k += 1) { const p = { x: q.x + (o.x - q.x) * k / m, z: q.z + (o.z - q.z) * k / m }; if (Math.hypot(p.x - me.x, p.z - me.z) < 75) eyes.push(p); } } });
+  let best = null, bs = Infinity; for (const [i, j, d] of spots) { const p = { x: me.x + i * G, z: me.z + j * G }, s = eyes.filter((e) => Math.hypot(e.x - p.x, e.z - p.z) < 60 && !T.sight(e.x, e.z, p.x, p.z)).length + d * 0.04; if (s < bs) { bs = s; best = key(i, j); } }
+  if (!best) return null; const way = []; for (let k = best; k; k = from.get(k)) { const [i, j] = k.split(",").map(Number); way.unshift({ x: me.x + i * G, z: me.z + j * G }); } return { way, seenFrom: Math.round(bs) };
+}
 export function town(cachePath = undefined, area = undefined) {
   const { R, canon } = loadCity(), live = new LiveCity({ R, district: loadDistrict({ R, canon, ...(cachePath ? { cachePath } : {}), ...(area ? { area } : {}) }), now: () => Date.UTC(2026, 11, 17, 21, 0), transit: false });
   const wall = (x, z) => Boolean(live.city.footprintAt(x, z));
@@ -31,14 +43,14 @@ export async function chase(T, kind, seed, severity = 5) {
     patrolCars: () => patrols, stationAt: () => ({ x: n0.x + 300, z: n0.z + 330 }), arrestCut: (b, h, done) => { end ||= car.active ? "pulled over" : "held down"; done(); }, exitCar: () => { end ||= "pulled over"; }, entering: () => false, placeAvatar: (x, y, z) => { you.x = x; you.z = z; }, avatarVisible() {}, faceYaw() {}, hasMove: () => false, playMove: () => null, stopMove() {},
     sightBlocked: T.sight, incident() {}, wallNear: () => null, kerbNear: () => null, groundAt: () => 0, homeAt: () => home, chase: createChase(R), armed: () => kind === "armed", pace: () => 0, fired: () => { end ||= "shot"; }, away: () => { end ||= "got away"; }, stepAway: T.stepAway });
   police.wanted({ offence: "o1", crime: "robbery", severity }, { x: you.x, z: you.z, driving: car.active });
-  const heads = { sweep: 0, exit: 0, "head off": 0, "last place": 0 }; let think = 0, way = {}, nxt = null, most = 0, first = null, slow = 0, been = new Map(), tired = 0;
+  const heads = { sweep: 0, exit: 0, "head off": 0, "last place": 0 }; let think = 0, way = {}, nxt = null, most = 0, first = null, slow = 0, been = new Map(), away = 0, hide = null, wind = FROM || R.vitals.start.stamina; const V = R.vitals.stamina, WALK = R.law.chase.your_walk_ms;
   const eyes = () => police.units().filter((u) => u.phase !== "leaving").flatMap((u) => (u.officer ? [{ ...u.officer, foot: true }] : [{ x: u.x, z: u.z }]));
   const seen = () => police.chase.found && police.chase.unseen_s < 0.3;
   //: How far you have got in the last second and a half, so as to know whether you were on the move when it ended.
   const steps = []; let on = 0, still = 0;
   //: (Now and then something stops you short: a pole, a parked car, a corner. T.snags or CHASE_SNAGS: the longest, s.)
   let snagged = -1, nextSnag = 6; const SNAG = T.snags ?? Number(process.env.CHASE_SNAGS || 0);
-  while (!end && t < 620) {
+  while (!end && t < MOST) {
     const DT = STEPS[0] + (STEPS[1] - STEPS[0]) * r();
     if (SNAG && t > nextSnag) { snagged = t + SNAG * (0.4 + 0.6 * r()); nextSnag = snagged + 5 + r() * 12; }
     const E = eyes(); if (first === null && police.chase.found) first = t;
@@ -54,8 +66,12 @@ export async function chase(T, kind, seed, severity = 5) {
         const st = Math.min(d, car.speed * DT); car.x += ((n.x - car.x) / (d || 1)) * st; car.z += ((n.z - car.z) / (d || 1)) * st; car.yaw += Math.max(-2.5 * DT, Math.min(2.5 * DT, Math.atan2(Math.sin(yaw - car.yaw), Math.cos(yaw - car.yaw)))); if (d - st < 0.5) { way.from = cur; cur = nxt; nxt = null; } }
       you.x = car.x; you.z = car.z; you.yaw = car.yaw;
     } else if (kind === "shuffles") { you.x += Math.sin(t * 2) * 0.05; you.z += Math.cos(t * 2) * 0.05; }
-    else if (flee && !police.locked && !(kind === "hides" && !seen() && (tired += DT) > 6 + seed % 5)) {
-      if (seen()) tired = 0;
+    else if (flee && kind === "hides" && !police.locked && !seen() && (away += DT) > 3 + seed % 4) {
+      hide ||= hidingPlace(T, you) || { way: [] }; const to = hide.way[0], pace = hide.way.length ? (wind < V.low ? WALK * V.slow_factor : WALK) : 0; if (to) { const d = dist(you, to), st = Math.min(d, pace * DT); if (d > 0.01) { you.yaw = Math.atan2(-(to.x - you.x), -(to.z - you.z)); you.x += (to.x - you.x) / d * st; you.z += (to.z - you.z) / d * st; } if (d - st < 0.2) hide.way.shift(); }
+      nxt = null; cur = streets.nearest(you.x, you.z, "walk", 200) ?? cur;
+    } else if (flee && !police.locked) {
+      if (seen()) { away = 0; hide = null; }
+      const hot = seen() || E.some((e) => dist(e, you) < 45), PACE_NOW = wind < V.low ? WALK * V.slow_factor : hot ? SPRINT : WALK; if (PACE_NOW === SPRINT) wind -= V.sprint_per_second * DT;
       // (By the streets and paths, looking a couple of corners on: never for one that they would be at first.)
       if ((think -= DT) <= 0 || nxt === null) {
         think = 0.8; const from = [[cur, dist(you, streets.nodes[cur]), null]]; if (nxt !== null) from.push([nxt, dist(you, streets.nodes[nxt]), null]);
@@ -64,7 +80,7 @@ export async function chase(T, kind, seed, severity = 5) {
           const v = room + d * 0.35 + r() * 6 + (kind === "hides" && E.every((e) => dist(e, q) > 70 || T.sight(e.x, e.z, q.x, q.z)) ? 40 : 0); if (v > best && d > 1) { best = v; pick = first; } for (const e of streets.edges[n]) if (e.walk && !far.has(e.to)) todo.push([e.to, d + e.length, first === cur && dist(you, streets.nodes[cur]) < 0.6 ? e.to : first]); }
         if (nxt !== null && pick === cur && dist(you, streets.nodes[cur]) >= 0.6) { const k = cur; cur = nxt; nxt = k; } else if (pick !== cur) nxt = pick; else nxt ??= streets.edges[cur].find((e) => e.walk)?.to ?? cur;
       }
-      const n = streets.nodes[nxt], d = dist(you, n), st = Math.min(d, snagged > t ? 0 : SPRINT * DT); if (d > 0.01) { you.yaw = Math.atan2(-(n.x - you.x), -(n.z - you.z)); you.x += ((n.x - you.x) / d) * st; you.z += ((n.z - you.z) / d) * st; }
+      const n = streets.nodes[nxt], d = dist(you, n), st = Math.min(d, snagged > t ? 0 : PACE_NOW * DT); if (d > 0.01) { you.yaw = Math.atan2(-(n.x - you.x), -(n.z - you.z)); you.x += ((n.x - you.x) / d) * st; you.z += ((n.z - you.z) / d) * st; }
       if (d - st < 0.4) { cur = nxt; nxt = null; }
     }
     if (T.log && Math.round(t * 10) % 10 === 0) { const v = dist(you, T.was || you); T.was = { ...you }; T.log.push(`${t.toFixed(0)}s v ${v.toFixed(1)} seen ${seen()} cars ${police.vehicles().length} ` + police.units().map((u) => u.officer ? `O${dist(u.officer, you).toFixed(0)}` : `c${dist(u, you).toFixed(0)}`).join(" ")); }
@@ -72,9 +88,9 @@ export async function chase(T, kind, seed, severity = 5) {
     steps.push([t, you.x, you.z]); while (steps[0][0] < t - 1.5) steps.shift(); on = Math.hypot(you.x - steps[0][1], you.z - steps[0][2]) / Math.max(0.1, t - steps[0][0]); if (!police.locked) still = on;
     for (let left = DT; left > 1e-3; left -= 0.1) { police.frame(Math.min(left, 0.1)); await null; } t += DT; most = Math.max(most, police.vehicles().length); if (!police.chase.on && !end && !police.locked && t > 5 && !said.includes("You got away.")) { for (let k = 0; k < 400 && !end; k += 1) { police.frame(0.1); await null; } end ||= "over"; }
   }
-  return { kind, seed, minutes: t / 60, from_seen: first === null ? null : (t - first) / 60, ending: end || "still going", most, going: still, heads };
+  return { kind, seed, minutes: t / 60, from_seen: first === null ? null : (t - first) / 60, ending: end || "still going", most, going: still, heads, wind };
 }
-export async function runs(T, kind, seeds, severity) { const out = []; for (let s = 0; s < seeds; s += 1) out.push(await chase(T, kind, s, severity)); return out; }
+export async function runs(T, kind, seeds, severity) { const out = []; const S0 = Number(process.env.CHASE_SEED0 || 0); for (let s = S0; s < S0 + seeds; s += 1) out.push(await chase(T, kind, s, severity)); return out; }
 export function told(list) {
   const m = list.map((q) => q.minutes).sort((a, b) => a - b), f = list.map((q) => q.from_seen ?? 0).sort((a, b) => a - b), q = (a, p) => a[Math.min(a.length - 1, Math.floor(a.length * p))].toFixed(1), n = {}; for (const e of list) n[e.ending] = (n[e.ending] || 0) + 1;
   const early = list.filter((e) => e.minutes < 3 && e.ending !== "shot"), going = early.filter((e) => e.going > (e.kind === "drives" ? 0.7 : 2.5));

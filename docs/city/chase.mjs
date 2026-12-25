@@ -112,7 +112,9 @@ export function armedStep(R, w, dt, now) {
 //: An officer's pace, ``ran`` s after setting off: quicker than you for a moment, a little slower after.
 //: ``yours``: how fast you have really been running (m/s): round corners, between cars or on a slow machine that is less
 //: than the sprint they are set against, and they are slower by as much.
-export function runPace(R, ran, yours = null) { const C = R.law.chase, k = yours ? Math.max(C.your_least, Math.min(1, yours / C.your_run_ms)) : 1; return (ran < C.burst_s ? C.burst_ms : C.run_ms) * k; }
+export function runPace(R, ran, yours = null, spent = false) { const C = R.law.chase; if (spent) return C.your_walk_ms * R.vitals.stamina.slow_factor; const k = yours ? Math.max(C.your_least, Math.min(1, yours / C.your_run_ms)) : 1; return (ran < C.burst_s ? C.burst_ms : C.run_ms) * k; }
+//: What an officer has left to run on, by the rules you tire by (rules.json vitals.stamina): ``into`` 0..1 of the way through a shift.
+export function windOf(R, into) { const V = R.vitals, S = V.stamina; return V.start.stamina - (S.awake_decay_per_hour + S.work_per_hour) * R.law.chase.shift_h * into; }
 //: A hand on you: kept there half a second it holds (a whole one at a run: run by one and it slips), you are down, and it is
 //: three seconds. However soon it is: a chase is never made longer than it is (the owner, 12-25).
 //: Standing about is not giving up: only your hands in the air are (police.mjs surrender).
