@@ -14,7 +14,8 @@ class KERBSIDEWORLD_API UKerbsideMeshCuts : public UBlueprintFunctionLibrary
 public:
     /** Every triangle of ``Mesh`` that lies whole in one of the upright boxes taken out, all else as it was and built
      *  again: how many. A box: its middle, half its size, and how far its X is turned (degrees), in the mesh's own
-     *  frame (cm). ``bCount``: only counted. Of a mesh that is nothing else, one speck is left, for a mesh cannot be empty. */
+     *  frame (cm). ``bCount``: only counted. Of a mesh that is nothing else, one speck is left, in the middle
+     *  of the first box, for a mesh cannot be empty. */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Import")
     static int32 TakeOut(UStaticMesh* Mesh, const TArray<FVector>& Middles, const TArray<FVector>& Halves, const TArray<float>& Turns, bool bCount = false);
 

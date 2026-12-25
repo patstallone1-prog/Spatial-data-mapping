@@ -9,6 +9,7 @@ the tiles that were made before, with no new export:
   two drums and a ball on one axis), and writes the place of each;
 * inside it, with ``KERBSIDE_STAND_INS=<out.json>`` and ``KERBSIDE_CITY=City_r1223d``, the triangles that lie in those
   places are taken out of the tiles' meshes and nothing else is touched. Done again, it finds none.
+  A tile whose rooms a patch laid anew (``tile_-7_-2_rooms_fronts``) is cleared there: make the list from that export first.
   ``KERBSIDE_STAND_INS_KEEP``: a folder each mesh is copied to before it is changed.
 """
 
@@ -151,7 +152,9 @@ def meshes_with(path: Path, boxes: list[dict]) -> list[dict]:
                 gone |= inside
                 which.append(int(k))
         if which:
-            out.append({"triangles": len(triangles), "low": low.round(4).tolist(), "high": high.round(4).tolist(), "gone": int(gone.sum()), "boxes": which})
+            # (What is left of it, to be known by when this is run again: a speck in the first box, if nothing is.)
+            left = points[np.unique(triangles[~gone])] if not gone.all() else at[which[:1]]
+            out.append({"after": [left.min(axis=0).round(4).tolist(), left.max(axis=0).round(4).tolist()], "triangles": len(triangles), "low": low.round(4).tolist(), "high": high.round(4).tolist(), "gone": int(gone.sum()), "boxes": which})
     return out
 
 
@@ -188,51 +191,75 @@ def as_unreal(box: dict, frame: str) -> tuple[tuple, tuple, float]:
     return turn(*box["at"]), tuple((h + SLACK) * 100 for h in (box["half"][0], box["half"][2], box["half"][1])), math.degrees(math.atan2(way[1], way[0]))
 
 
+def folders_of(tile: str, there: list[str]) -> list[str]:
+    """Which of a city's folders hold a tile's rooms now: those a patch laid (``tile_-7_-2_rooms_fronts``), for the ones
+    before it are taken up and only their files are left; or else the tile's own."""
+    laid = sorted(f for f in there if f.startswith(f"{tile}_rooms_"))
+    return laid or [f for f in there if f == f"{tile}_rooms"]
+
+
 def take_out(found: dict, city: str) -> dict:
-    """In Unreal: every stand-in out of the city's rooms; {tile: {meshes, triangles, missing}}."""
+    """In Unreal: every stand-in out of the city's rooms; {folder: {meshes, triangles, missing}}. ``missing``: the sizes, in
+    triangles, of the file's meshes that are not in the folder -- any at all, and the file is of another export."""
     import unreal
     lib, registry, done = unreal.EditorAssetLibrary, unreal.AssetRegistryHelpers.get_asset_registry(), {}
+    base = f"/Game/KerbsideRuntime/Tiles/{city}"
+    there = sorted({str(p).rsplit("/", 1)[1] for p in registry.get_sub_paths(base, False)})
     for tile, told in found.items():
-        folder, boxes = f"/Game/KerbsideRuntime/Tiles/{city}/{tile}_rooms", told["slabs"] + told["mannequins"]
-        sizes = {}
-        for data in registry.get_assets_by_path(folder, recursive=True):
-            if str(data.asset_class_path.asset_name) == "StaticMesh":
-                sizes.setdefault(tuple(sorted(int(v) for v in str(data.get_tag_value("ApproxSize") or "0x0x0").split("x"))), []).append(data)
-        count, taken, missing = 0, 0, []
-        for mesh in told["meshes"]:
-            want = sorted((h - l) * 100 for l, h in zip(mesh["low"], mesh["high"]))
-            hit = None
-            for size, list_ in sizes.items():
-                if any(abs(a - b) > 2 for a, b in zip(size, want)):
-                    continue
-                for data in list_:
-                    asset = data.get_asset()
-                    box = asset.get_bounding_box()
-                    frame = frame_of(mesh, box.min.to_tuple(), box.max.to_tuple())
-                    if frame:
-                        hit = (asset, frame)
-                        break
-                if hit:
-                    break
-            if not hit:
-                missing.append(mesh["triangles"])
+        boxes = told["slabs"] + told["mannequins"]
+        if not folders_of(tile, there):
+            done[tile] = {"meshes": 0, "triangles": 0, "missing": [m["triangles"] for m in told["meshes"]]}
+        for name in folders_of(tile, there):
+            done[name] = clear_folder(unreal, lib, registry, f"{base}/{name}", told["meshes"], boxes)
+    unreal.log_warning(f"Kerbside stand-ins: {json.dumps(done)}")
+    if any(d["missing"] for d in done.values()):
+        unreal.log_error("Kerbside stand-ins: some meshes were not found; is the list from the export these rooms came from?")
+    return done
+
+
+def clear_folder(unreal, lib, registry, folder: str, meshes: list[dict], boxes: list[dict]) -> dict:
+    sizes: dict[tuple, list] = {}
+    for data in registry.get_assets_by_path(folder, recursive=True):
+        if str(data.asset_class_path.asset_name) == "StaticMesh":
+            sizes.setdefault(tuple(sorted(int(v) for v in str(data.get_tag_value("ApproxSize") or "0x0x0").split("x"))), []).append(data)
+
+    def look_for(low, high):
+        want = sorted((h - l) * 100 for l, h in zip(low, high))
+        for size, list_ in sizes.items():
+            if any(abs(a - b) > 2 for a, b in zip(size, want)):
                 continue
-            asset, frame = hit
+            for data in list_:
+                asset = data.get_asset()
+                box = asset.get_bounding_box()
+                frame = frame_of({"low": low, "high": high}, box.min.to_tuple(), box.max.to_tuple())
+                if frame:
+                    return asset, frame
+        return None
+
+    count, taken, missing = 0, 0, []
+    for mesh in meshes:
+        hit = look_for(mesh["low"], mesh["high"]) or look_for(*mesh["after"])
+        if not hit:
+            missing.append(mesh["triangles"])
+            continue
+        asset, frame = hit
+        places = [as_unreal(boxes[k], frame) for k in mesh["boxes"]]
+        middles, halves, turns = [unreal.Vector(*p[0]) for p in places], [unreal.Vector(*p[1]) for p in places], [p[2] for p in places]
+        # (The speck an emptied mesh keeps is no stand-in.)
+        gone = unreal.KerbsideMeshCuts.take_out(asset, middles, halves, turns, True)
+        if gone > 1:
             if keep := os.environ.get("KERBSIDE_STAND_INS_KEEP"):
                 was = Path(unreal.SystemLibrary.get_system_path(asset))
-                kept = Path(keep) / tile / was.name
+                kept = Path(keep) / folder.rsplit("/", 1)[1] / was.name
                 kept.parent.mkdir(parents=True, exist_ok=True)
                 if not kept.exists():
                     shutil.copy2(was, kept)
-            places = [as_unreal(boxes[k], frame) for k in mesh["boxes"]]
-            gone = unreal.KerbsideMeshCuts.take_out(asset, [unreal.Vector(*p[0]) for p in places], [unreal.Vector(*p[1]) for p in places], [p[2] for p in places])
-            if gone:
-                lib.save_loaded_asset(asset, only_if_is_dirty=False)
-            count, taken = count + 1, taken + gone
-            unreal.log_warning(f"Kerbside stand-ins: {asset.get_name()}: {gone} of {mesh['gone']} triangles")
-        done[tile] = {"meshes": count, "triangles": taken, "missing": missing}
-    unreal.log_warning(f"Kerbside stand-ins: {json.dumps(done)}")
-    return done
+            unreal.KerbsideMeshCuts.take_out(asset, middles, halves, turns, False)
+            lib.save_loaded_asset(asset, only_if_is_dirty=False)
+            taken += gone
+        count += 1
+        unreal.log_warning(f"Kerbside stand-ins: {asset.get_name()}: {gone} of {mesh['gone']} triangles")
+    return {"meshes": count, "triangles": taken, "missing": missing}
 
 
 if __name__ == "__main__" and os.environ.get("KERBSIDE_STAND_INS"):

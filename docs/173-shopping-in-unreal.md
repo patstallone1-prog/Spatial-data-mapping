@@ -28,6 +28,21 @@ finds each by its own shape in the rooms files of that export (tile -7_-2: 1,197
 no other of the fifteen has any) and takes those triangles out of the twelve meshes that held them in the imported city. The clothes hang side on along the rail,
 seven to a rail, up to four of a kind together. Nothing free was found for a clothes hanger, so there is none.
 
+**After rooms are imported anew** (from an export older than this), the slabs are back, and it is run again, on the folder the
+import took its rooms files from. It clears `tile_<ix>_<iz>_rooms_<patch>` where a patch laid one, `tile_<ix>_<iz>_rooms`
+where none did:
+
+```
+D="/Volumes/HP P700 1/Kerbside/unreal-run-1223"
+KERBSIDE_TREE="/Users/elialbukerk/Projects/Applications/kerbside-shop-1224" node "$D/lock.mjs" "stand-ins" -- \
+  bash "/Volumes/HP P700 1/Kerbside/crime-shopping-1224/stand-ins.sh" "<export or patch folder, the one with rooms/ in it>"
+```
+
+`KERBSIDE_TREE` may be any tree this branch is merged into. It says for each folder how many triangles went and which meshes were `missing`
+(any: the folder named is not the one those rooms came from), and copies each mesh to `stand-ins-before` first. The same run marks
+the goods' and clothes' materials for shelves. Those are in `Goods` and `Garments`, which no tile import touches, so they need it once only.
+Nothing else in the imported city is changed by hand.
+
 **The receipt.** What the button says is what is charged, the card's fee on the list as a line. After Confirm
 the receipt stands where the list was for 12 seconds: what was bought, tax, what was paid and how, what is left.
 

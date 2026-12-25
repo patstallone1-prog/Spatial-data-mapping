@@ -36,10 +36,10 @@ int32 UKerbsideMeshCuts::TakeOut(UStaticMesh* Mesh, const TArray<FVector>& Middl
     {
         const FTriangleID Kept = Out.Pop();
         const TArrayView<const FVertexID> Corners = Of->GetTriangleVertices(Kept);
-        // (A tenth of a millimetre, on the corner it had.)
-        const FVector3f At = Points[Corners[0]];
-        const FVertexID Second = Corners[1], Third = Corners[2];
-        Points[Second] = At + FVector3f(.01f, 0.f, 0.f); Points[Third] = At + FVector3f(0.f, .01f, 0.f);
+        // (A tenth of a millimetre, in the middle of the first box, where it is known again.)
+        const FVector3f At(Middles[0]);
+        const FVertexID First = Corners[0], Second = Corners[1], Third = Corners[2];
+        Points[First] = At; Points[Second] = At + FVector3f(.01f, 0.f, 0.f); Points[Third] = At + FVector3f(0.f, .01f, 0.f);
     }
     Of->DeleteTriangles(Out);
     FElementIDRemappings Moved;

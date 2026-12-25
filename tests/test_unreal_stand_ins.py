@@ -39,3 +39,10 @@ def test_the_same_box_in_unreal():
     mesh = {"low": [1, 2, 3], "high": [4, 6, 9]}
     assert s.frame_of(mesh, (300, 100, 200), (900, 400, 600)) == "zxy"
     assert s.frame_of(mesh, (0, 0, 0), (1, 1, 1)) is None
+
+
+def test_rooms_laid_by_a_patch_are_the_ones_cleared():
+    there = ["tile_-7_-2", "tile_-7_-2_rooms", "tile_-7_-2_rooms_fronts", "tile_-8_-2_rooms", "tile_-7_-2_edges"]
+    assert s.folders_of("tile_-7_-2", there) == ["tile_-7_-2_rooms_fronts"]
+    assert s.folders_of("tile_-8_-2", there) == ["tile_-8_-2_rooms"]
+    assert s.folders_of("tile_-9_-2", there) == []
