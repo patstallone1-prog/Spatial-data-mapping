@@ -220,7 +220,7 @@ export class LiveCity {
     this.play?.step(dt, ms, tt, this.people, this.vehicles);
     // Then nothing in another's place, whoever put it there (solid-street.mjs), and where each was seen.
     const mine = this.player.said && this.player.driving ? [{ id: "!you", model: this.play?.car.model || "sedan", x: this.player.x, z: this.player.z, yaw: this.player.yaw, speed: this.player.speed }] : [];
-    this.solid.settle(this.vehicles.filter((v) => !v.hidden && !this.play?.elsewhere(v.id)), [...(this.play?.units || []), ...this.buses.map((b) => ({ id: b.id, model: "bus", x: b.x, z: b.z, yaw: b.yaw, speed: b.dwelling ? 0 : b.speed || 0 })), ...mine], focus, dt, ms);
+    this.solid.settle(this.vehicles.filter((v) => !v.hidden && !this.play?.elsewhere(v.id)), [...(this.play?.units || []), ...this.buses.map((b) => ({ id: b.id, model: "bus", x: b.x, z: b.z, yaw: b.yaw, speed: b.dwelling ? 0 : b.speed || 0 })), ...mine], focus, dt);
     for (const v of this.vehicles) { const q = this.lastCarAt.get(v.id); if (q) { q.x = v.x; q.z = v.z; q.yaw = v.yaw || 0; q.ms = ms; q.v = v.speed || 0; } else this.lastCarAt.set(v.id, { x: v.x, z: v.z, yaw: v.yaw || 0, ms, v: v.speed || 0 }); }
     if (this.lastCarAt.size > 2000) for (const [id, q] of this.lastCarAt) if (ms - q.ms > 5000) this.lastCarAt.delete(id);
     return this.snapshot(ms, tt);
@@ -302,7 +302,7 @@ export class LiveCity {
         if (!D.stateOf(v.id) && !this.laneGate(route, lagged, key, gateLoads ??= this.blockLoads(), off)) continue;
         // (Into the rules where it was last seen: at its spot, or held back behind another by the last pass.)
         let drawn; if (!D.stateOf(v.id)) { const q = this.lastCarAt.get(v.id), w = route.startSpot; if (q && tt.ms - q.ms < 2000) drawn = { x: q.x, z: q.z, yaw: q.yaw, v: q.v || 0, off_m: 1.5, atSpot: Boolean(w) && !(q.v > 0.2) && Math.hypot(q.x - w.x, q.z - w.z) < 1.2 }; }
-        sim.push({ drawn, ease: v.bike ? null : this.ease, id: v.id, key, route, sched, unsched, limitAt: limitAt(v.model), cruise: Math.max(v.bike ? 3 : 4, (route.length / durS) * 1.35), length: l, width: w, unseen: false, bike: Boolean(v.bike) });
+        sim.push({ drawn, ease: v.bike ? null : this.ease, id: v.id, key, route, sched, unsched, limitAt: limitAt(v.model), cruise: Math.max(v.bike ? 3 : 4, (route.length / durS) * 1.35), length: l, width: w, unseen: this.unseen(v.id, D.stateOf(v.id), focus), bike: Boolean(v.bike) });
         legOf.set(v.id, { base, route });
       } else if (lagged >= route.length - 0.5) out.push(parkedAt(base, route.endSpot || alongRoute(route, route.length, PARK_LANE)));
       else if (lagged <= 0.05) out.push(parkedAt(base, route.startSpot || alongRoute(route, 0, PARK_LANE)));
@@ -330,7 +330,6 @@ export class LiveCity {
     }
     // (The police, an ambulance, a tow truck, a wreck, someone lying hurt: in the street as anything is.)
     for (const b of this.play?.inStreet() || []) if (Math.abs(b.x - focus.x) <= SIM_M && Math.abs(b.z - focus.z) <= SIM_M) blockers.push(b);
-    blockers.push(...this.solid.told(tt.ms));
     if (sim.length) {
       const step = D.step(Math.min(dt || 0.1, 0.1), tsec, sim, obstacles, blockers);
       if (this.play && step.hits?.length) this.hits.push(...step.hits);
@@ -432,6 +431,14 @@ export class LiveCity {
     const now = { ...to, x: q.x, z: q.z, yaw: q.yaw };
     for (const o of this.vehicles) { if (o.id === base.id || Math.abs(o.x - to.x) > 9 || Math.abs(o.z - to.z) > 9) continue; const g = into(to, o, VEHICLE_DIMS); if (g > 0.05 && g > into(now, o, VEHICLE_DIMS) - 1e-3) return Object.assign(base, { x: q.x, z: q.z, yaw: q.yaw }); }
     return Object.assign(base, { x: to.x, z: to.z, yaw: to.yaw, moving: true, speed: 1.8 });
+  }
+
+  //: Whether you could see what becomes of a car stood in a knot (asked of those alone): far down the street, or behind
+  //: a building. The rules untie such a one at once; every car was "seen", and two stood in each other's way for good.
+  unseen(id, st, f) {
+    if (!(st?.blocked > 0.5)) return false;
+    const q = this.lastCarAt.get(id); if (!q) return false;
+    const d = Math.hypot(q.x - f.x, q.z - f.z); return d > 150 || (d > 35 && Boolean(this.play?.sight(f.x, f.z, q.x, q.z)));
   }
 
   //: A parked car as it comes into sight: where its day has it, or where another stands there already (two cars of one
