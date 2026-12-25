@@ -46,7 +46,7 @@ export const PIECES = {
 };
 
 //: The trades it lays out. ``wall``: what lines the walls, one after another; ``back``: across the back;
-//: ``rows``: what stands in rows (gondola: open racks for the shop's own goods); ``front``: by the window;
+//: ``way``: the way between rows where it is wider than KIT_AISLE_M. ``rows``: what stands in rows (gondola: open racks for the shop's own goods); ``front``: by the window;
 //: ``till``: its counters.
 const PROGRAMS = {
   shop: { wall: ["rack", "shelf-1", "shelf-5"], back: ["shelf-1", "rack"], rows: ["gondola", "aisle-11"], front: ["stall-2", "stall-13", "stall-8"], till: [5, 8, 11, 15] },
@@ -54,14 +54,13 @@ const PROGRAMS = {
   books: { wall: ["shelf-0"], back: ["shelf-0"], rows: ["stall-0", "stall-4", "table"], front: ["stall-0", "stall-4"], till: [0, 5, 8], seat: true },
   gifts: { wall: ["shelf-1", "shelf-0", "rack"], back: ["shelf-1"], rows: ["table", "stall-13", "stall-6", "gondola"], front: ["stall-6", "stall-13"], till: [6, 4, 2] },
   hardware: { wall: ["shelf-10", "shelf-10", "rack"], back: ["shelf-10"], rows: ["gondola", "aisle-11"], front: ["stall-10", "stall-8"], till: [10, 8, 15] },
-  bike: { wall: ["shelf-10", "rack"], back: ["shelf-10", "rack"], rows: ["stall-15", "gondola", "stall-10"], front: ["stall-15", "stall-8"], till: [15, 10] },
   electronics: { wall: ["rack"], back: ["rack"], rows: ["table", "aisle-7", "gondola"], front: ["table", "table"], till: [15, 8, 13] },
   florist: { wall: ["shelf-5", "rack"], back: ["shelf-5"], rows: ["stall-6", "aisle-14"], front: ["stall-6", "aisle-14"], till: [6, 0] },
   corner: { wall: ["shelf-5", "rack", "shelf-1"], back: ["shelf-12", "shelf-5"], rows: ["gondola", "aisle-3"], front: ["aisle-0", "aisle-0"], till: [10, 5] },
   wine: { wall: ["shelf-12"], back: ["shelf-12"], rows: ["gondola"], front: ["table", "table"], till: [12, 14] },
   shipping: { wall: ["rack", "parcels"], back: ["parcels"], rows: ["gondola", "packing"], front: ["packing", "packing"], till: [15, 13, 11] },
   clothing: { wall: ["rail", "rail", "folds", "shoes"], back: ["rail"], rows: ["table", "floor-rail"], front: ["stall-2", "table"], till: [1, 2, 4, 13], fitting: true },
-  shoes: { wall: ["shoes", "shoes", "rail"], back: ["shoes"], rows: ["table", "armchair", "floor-rail"], front: ["stall-2", "table"], till: [1, 2, 4, 13] },
+  shoes: { wall: ["shoes"], back: ["shoes"], rows: ["table", "armchair"], front: ["stall-2", "table"], till: [1, 2, 4, 13], way: 2.4 },
   showroom: { rooms: true, front: [], till: [11, 4, 13] },
 };
 const PROGRAM_OF = {
@@ -193,10 +192,10 @@ export function planKitStore({ width, depth, doorX = 0 }, kind, seed = 0) {
     const back = across ? farZ - 0.4 : depth - (fit ? PIECES.fitting.size[2] : deepest) - 0.05;
     const edge = half - deepest - 0.03 - KIT_AISLE_M, want = P.rows, tillEdge = !across && staff ? side * (half - KIT_STAFF_M - td) - side * KIT_AISLE_M : null;
     const rowDeep = Math.max(...want.map((w) => (w === "table" ? 1.01 : w === "packing" ? 0.71 : deepOf(w))));
-    const cols = Math.floor((2 * edge + KIT_AISLE_M) / (rowDeep + KIT_AISLE_M));
+    const way = P.way || KIT_AISLE_M, cols = Math.max(2 * edge >= rowDeep ? 1 : 0, Math.floor((2 * edge + way) / (rowDeep + way)));
     const long = want.every((w) => w === "gondola" || w.startsWith("aisle"));
     for (let c = 0; c < cols; c += 1) {
-      const pitch = Math.max(rowDeep + KIT_AISLE_M, Math.min(rowDeep + 1.9, (2 * edge + KIT_AISLE_M) / cols));
+      const pitch = Math.max(rowDeep + way, Math.min(rowDeep + Math.max(way, 1.9), (2 * edge + way) / cols));
       let x = (c - (cols - 1) / 2) * pitch;
       // (One row beside the counter stands midway between it and the wall across.)
       if (cols === 1 && tillEdge !== null && Math.abs(tillEdge + side * edge) >= rowDeep) x = (tillEdge - side * edge) / 2;
@@ -213,7 +212,7 @@ export function planKitStore({ width, depth, doorX = 0 }, kind, seed = 0) {
         // (Racks of one kind stand end to end, 4.5 m and then a way across; anything else apart.)
         inRow += l;
         const next = pick(want, long ? c : c + Math.floor((guard + 1) / 2));
-        if (joined && next === name && inRow < 4.4) z += l; else { z += l + (inRow > 3 || joined ? KIT_AISLE_M : 0.9); inRow = 0; }
+        if (joined && next === name && inRow < 4.4) z += l; else { z += l + (inRow > 3 || joined ? way : P.way ? 1.4 : 0.9); inRow = 0; }
       }
     }
     if (P.seat) {
@@ -309,11 +308,12 @@ export function canWalkKit(plan, x, z, r = 0.2) {
 //: The models, each loaded once: ``need(names)`` resolves when they are in; ``get(name)`` is
 //: [{geometry, material}] stood on y 0, its middle at 0, its front to -z, in metres.
 //: ``loadModel(url)``: a GLTFLoader's loadAsync; ``asset(path)``: the page's path to a file.
-export function storeKit(THREE, { loadModel, asset = (p) => p }) {
+export function storeKit(THREE, { loadModel, asset = (p) => p, more = {} }) {
+  const ALL = { ...PIECES, ...more };
   const got = new Map(), wait = new Map();
   const load = async (name) => {
-    const P = PIECES[name], g = await loadModel(asset(P.file)), scene = g.scene || g, parts = [], box = new THREE.Box3(), v = new THREE.Vector3();
-    scene.updateMatrixWorld(true);
+    const P = ALL[name], g = await loadModel(asset(P.file)), whole = g.scene || g, scene = (P.node && whole.getObjectByName(P.node)) || whole, parts = [], box = new THREE.Box3(), v = new THREE.Vector3();
+    whole.updateMatrixWorld(true);
     scene.traverse((o) => {
       if (!o.isMesh) return;
       const from = o.geometry, geo = new THREE.BufferGeometry(), A = from.attributes, flat = (a, fn) => { const out = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i += 1) { fn(v.fromBufferAttribute(a, i)); out[i * 3] = v.x; out[i * 3 + 1] = v.y; out[i * 3 + 2] = v.z; } return new THREE.BufferAttribute(out, 3); };
@@ -333,7 +333,7 @@ export function storeKit(THREE, { loadModel, asset = (p) => p }) {
     got.set(name, parts);
   };
   const need = (names) => Promise.all([...new Set(names)].map((n) => wait.get(n) || wait.set(n, load(n)).get(n)));
-  return { need, get: (n) => got.get(n) || null, all: () => need(Object.keys(PIECES)) };
+  return { need, get: (n) => got.get(n) || null, all: () => need(Object.keys(ALL)) };
 }
 
 //: The colours a shop folds its clothes in.

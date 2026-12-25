@@ -53,8 +53,7 @@ import { cutGround, footprint, garageSlot } from "./house_ground.mjs";
 import { DOOR_CLEAR_M, GARAGE } from "../../docs/garage-openings.mjs";
 import { checkDoors, settle } from "./check_doors.mjs";
 import { loadRules } from "../../docs/city/core.mjs";
-import { storeKit } from "../../docs/city/store-kit.mjs";
-import { shopRoom } from "./shop_rooms.mjs";
+import { roomKit, shopRoom } from "./shop_rooms.mjs";
 import { roomBudget } from "./room_budget.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -527,7 +526,7 @@ function cityShopRoom(e, hung) {
   if (!hung || !e.local) return null;
   const doors = (e.doors || []).filter((d) => !d.atGrade && d.mesh);
   if (!doors.length) return null;
-  CITY_RULES ||= loadRules(JSON.parse(readFileSync(resolve(ROOT, "docs/city/rules.json"), "utf8")));
+  cityRules();
   const ring = e.local.map(([x, z]) => [x, z]);
   let area = 0;
   for (let i = 0; i < ring.length; i += 1) { const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length]; area += ax * bz - bx * az; }
@@ -539,6 +538,7 @@ function cityShopRoom(e, hung) {
   return null;
 }
 let CITY_RULES = null, CITY_KIT = null;
+function cityRules() { return CITY_RULES ||= loadRules(JSON.parse(readFileSync(resolve(ROOT, "docs/city/rules.json"), "utf8"))); }
 
 //: Each tile's rooms in turn: built, cut (``cut`` the exporter's own pass, for a shell or a room),
 //: and taken down again, so a district's furnished rooms are never all held at once.
@@ -546,8 +546,8 @@ async function roomsByTile(R, plan, cut, written = async () => {}, { WAIT_S = 24
   const { stats, byTile } = plan;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const t0 = performance.now();
-  // (The shops' models, once for every shop: store-kit.mjs.)
-  if (!CITY_KIT) { const kit = storeKit(THREE_REAL, { loadModel: readModel, asset: (p) => `http://localhost/${p}` }); await kit.all(); CITY_KIT = kit; }
+  // (The shops' and restaurants' models, once for them all: shop_rooms.mjs roomKit.)
+  if (!CITY_KIT) { const kit = roomKit(THREE_REAL, cityRules(), JSON.parse(readFileSync(resolve(ROOT, "docs/city/objects.json"), "utf8")), { loadModel: readModel, asset: (p) => `http://localhost/${p}` }); await kit.all(); CITY_KIT = kit; }
   for (const [tile, list] of [...byTile.entries()].sort()) {
     for (const e of list) {
       try { R.buildInterior(e); }

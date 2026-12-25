@@ -52,7 +52,7 @@ const texels = (t) => {
   const im = t?.image;
   if (!im?.getContext) return null;
   if (!pixels.has(im)) { const g = im.getContext("2d"); pixels.set(im, { w: im.width, h: im.height, d: g.getImageData(0, 0, im.width, im.height).data }); }
-  return pixels.get(im);
+  return pixels.get(im).d ? pixels.get(im) : null;
 };
 const LIN = Float32Array.from({ length: 256 }, (_, i) => Math.pow(i / 255, 2.2));
 

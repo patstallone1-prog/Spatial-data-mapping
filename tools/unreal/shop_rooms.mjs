@@ -14,6 +14,8 @@ import { hasKitchen } from "../../docs/city/kitchen.mjs";
 import { planRestaurant, restaurantService } from "../../docs/city/restaurant-room.mjs";
 import { restaurantLook, restaurantScene } from "../../docs/city/restaurant-scene.mjs";
 import { furnishStore, planShop } from "../../docs/city/store-kit.mjs";
+import { DINING_PIECES, dishPieces, furnishDining, planDining } from "../../docs/city/dining-kit.mjs";
+import { storeKit } from "../../docs/city/store-kit.mjs";
 import { fitRoomRect, planStore, storeFixtures } from "../../docs/city/store-room.mjs";
 
 const USES = { restaurant: "restaurant", retail: "retail", office: "office", gas_station: "gas_station", hotel: "hotel", civic: "civic" };
@@ -83,10 +85,17 @@ export function shopRoom(THREE, R, { way, ring, door, y, area = 0, doc = null, k
     plane("shop-ceiling", 0xf4f2ee, w, d, (m) => { m.rotation.x = Math.PI / 2; m.position.set(x, 2.6, -F.entry / 2); });
     for (const side of [-1, 1]) plane("shop-side", 0xd3cbbd, d, 2.6, (m) => { m.rotation.y = -side * Math.PI / 2; m.position.set(x + side * w / 2, 1.3, -F.entry / 2); });
   }
-  let fixtures = null, plan = null;
+  let fixtures = null, plan = null, dining = null;
   if (trade.kitchen) {
     const service = restaurantService(R, trade.kitchen); plan = planRestaurant({ width: W, depth: D, doorX: F.doorX }, service);
-    fixtures = restaurantScene(THREE, plan, { doc, name: trade.name, finish: restaurantLook(trade.name, trade.kitchen, service.style, seed), shellEnabled: false });
+    fixtures = restaurantScene(THREE, plan, { doc, name: trade.name, finish: restaurantLook(trade.name, trade.kitchen, service.style, seed), shellEnabled: false, dining: kit?.O ? (["cafe", "bakery"].includes(trade.kitchen) ? "cafe" : true) : false });
+    // (Its tables, chairs and the food on them: models, dining-kit.mjs.)
+    if (kit?.O) {
+      dining = planDining(plan, trade.kitchen, kit.O, R, seed);
+      const lot = furnishDining(THREE, dining, kit);
+      if (lot.userData.missing.length) console.warn("a restaurant's pieces are not in:", trade.name, lot.userData.missing.join(", "));
+      g.add(lot);
+    }
   } else {
     const space = { width: W, depth: D, doorX: F.doorX, name: trade.name }, kind = trade.shops[0] || "shop";
     plan = kit ? planShop(space, kind, way.osm_id) : planStore(space, kind);
@@ -109,5 +118,12 @@ export function shopRoom(THREE, R, { way, ring, door, y, area = 0, doc = null, k
   g.updateMatrixWorld(true);
   const at = (u, v) => [+(F.x + F.nx * u + F.nz * v).toFixed(2), +(y + H - 0.4).toFixed(2), +(F.z + F.nz * u - F.nx * v).toFixed(2)];
   const n = Math.max(1, Math.round(D / 7));
-  return { group: g, frame: F, trade, plan, lights: Array.from({ length: n }, (_, i) => at(D * (i + 0.5) / n, 0)) };
+  return { group: g, frame: F, trade, plan, dining, lights: Array.from({ length: n }, (_, i) => at(D * (i + 0.5) / n, 0)) };
+}
+
+//: Every model the shops and the restaurants are furnished with, to be waited for (``await kit.all()``)
+//: before the first shopRoom. ``O``: docs/city/objects.json, for the dishes.
+export function roomKit(THREE, R, O, { loadModel, asset }) {
+  const kinds = Object.keys(R.stores.kinds).filter((k) => hasKitchen(R, k));
+  return Object.assign(storeKit(THREE, { loadModel, asset, more: { ...DINING_PIECES, ...dishPieces(O, R, kinds) } }), { O });
 }
