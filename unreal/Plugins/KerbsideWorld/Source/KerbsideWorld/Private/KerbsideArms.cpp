@@ -161,5 +161,9 @@ void UKerbsideArms::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const
         const FLinearColor Ink(1.f, 1.f, 1.f, .85f);
         for (const float S : { -1.f, 1.f }) { Hud->DrawRect(Ink, W * .5f + S * 12.f - 4.f, H * .5f - 1.f, 8.f, 2.f); Hud->DrawRect(Ink, W * .5f - 1.f, H * .5f + S * 12.f - 4.f, 2.f, 8.f); }
     }
-    Boxed(Rounds > 0 ? FString::Printf(TEXT("%d"), Rounds) : FString(TEXT("Empty. R: reload")), H * .82f, FLinearColor(0.f, 0.f, 0.f, .5f));
+    // (By your health, low on the left: in the middle it lay under what is said and what a door says.)
+    const FString Left = Rounds > 0 ? FString::Printf(TEXT("%d rounds"), Rounds) : FString(TEXT("Empty. R: reload"));
+    float Wide = 0.f, High = 0.f; Hud->GetTextSize(Left, Wide, High, Font, 1.f);
+    Hud->DrawRect(FLinearColor(0.f, 0.f, 0.f, .45f), 226.f, H - 40.f - High * .5f - 5.f, Wide + 20.f, High + 10.f);
+    Hud->DrawText(Left, FLinearColor::White, 236.f, H - 40.f - High * .5f, Font, 1.f);
 }
