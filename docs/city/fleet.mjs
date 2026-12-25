@@ -3872,6 +3872,8 @@ export class Drivers {
     }
     if (this.stood.size > 600) for (const [id, w] of this.stood) if (tsec - w.pt > 5) this.stood.delete(id);
     for (const [k, until] of this.jams) if (until < tsec) this.jams.delete(k);
+    // (Everyone is put down at once as the city begins: no crash comes of that.)
+    this.t0 ??= tsec;
     for (const c0 of cars) {
       seen.add(c0.id);
       let st = this.cars.get(c0.id);
@@ -4999,7 +5001,7 @@ export class Drivers {
           // (A crash is contact at speed. Two of the city's cars touching in a queue or a tight turn
           // stop; counted as crashes they hurt some twenty residents a minute, 2026-11-16.)
           // (Not with one put down on top of it this moment, where its trip begins: it stops.)
-          if (op && into(next.body, op.body) > 0.25 && speed > NPC_STOP_DEAD_MS && st.v > 2 && !(ost?.spawnAt > tsec - 2)) {
+          if (op && into(next.body, op.body) > 0.25 && speed > NPC_STOP_DEAD_MS && st.v > 2 && !(ost?.spawnAt > tsec - 2) && !(this.t0 > tsec - 8)) {
             // (They stand a while -- half a minute after a bump, two after a hard one -- and
             // then drive on: stood for the rest of its leg, every bump was a wall in the lane.)
             const until = tsec + (speed >= 9 ? T.wreck_hard_s : T.wreck_s);
