@@ -84,3 +84,23 @@ def test_faces_with_no_size_are_left_out_and_not_counted():
     n = struct.unpack_from("<I", got, 12)[0]
     assert json.loads(got[20:20 + n])["accessors"][1]["count"] == 6
     assert struct.unpack_from("<6H", got, 28 + n + 48) == (0, 1, 2, 2, 1, 0)
+
+
+def test_houses_made_over_bring_their_rooms_and_doors(tmp_path):
+    new, out = tmp_path / "new", tmp_path / "patch"
+    for folder in ("tiles", "rooms", "doors"):
+        (new / folder).mkdir(parents=True)
+    (new / "tiles/a.glb").write_bytes(glb(["house_shell", "walk"]))
+    (new / "rooms/a.glb").write_bytes(b"rooms")
+    (new / "doors/leaf_1.glb").write_bytes(b"leaf")
+    (new / "doors/a.json").write_text(json.dumps({"leaves": {"front_1": {"file": "doors/leaf_1.glb"}}}))
+    tile = {"file": "tiles/a.glb", "ix": -7, "iz": -3, "surfaces": {}, "rooms": {"file": "rooms/a.glb"}, "doors": {"file": "doors/a.json"}}
+    (new / "manifest.json").write_text(json.dumps({"schema_version": 2, "tiles": [tile]}))
+    assert patch_tiles.cut(new, out, "fronts", "^(?!walk)", ["-7:-3"], indoors=True) == {"-7:-3": {"house_shell": 2}}
+    (got,) = json.loads((out / "manifest.json").read_text())["tiles"]
+    assert got["rooms"] == tile["rooms"] and got["doors"] == tile["doors"]
+    assert (out / "rooms/a.glb").read_bytes() == b"rooms" and (out / "doors/leaf_1.glb").read_bytes() == b"leaf" and (out / "doors/a.json").exists()
+    rooms, doors = "Kerbside rooms -7,-3 — room_structure_1", "Kerbside -7,-3 — doors"
+    for label in (rooms, doors):
+        assert patch_tiles.is_old(label, got) and not patch_tiles.is_old(label, {**got, "ix": -8})
+        assert not patch_tiles.is_old(label, {**got, "patch_indoors": False}), "a patch of walls alone leaves them hanging"

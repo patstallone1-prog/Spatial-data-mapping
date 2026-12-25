@@ -635,7 +635,7 @@ def main() -> None:
         collision_audit.append({"tile": tile["file"], "exported_blocking_triangles": expected_triangles,
                                 "fallback_blocking_triangles": fallback_triangles, "slivers_dropped": lost,
                                 "model_faces_welded": model_welds})
-        room_meshes += import_rooms(tile, path.parent, f"{base}/tile_{tile['ix']}_{tile['iz']}_rooms", manifest, actors, yaw, streaming, dresser)
+        room_meshes += import_rooms(tile, path.parent, f"{base}/tile_{tile['ix']}_{tile['iz']}_rooms{patch_tiles.folder_suffix(tile)}", manifest, actors, yaw, streaming, dresser)
         doors.hang(actors, tile)
         for key, n in street_lines_setup.lay(actors, tile, path.parent, base, ground, streaming).items():
             street_lines[key] = street_lines.get(key, 0) + n

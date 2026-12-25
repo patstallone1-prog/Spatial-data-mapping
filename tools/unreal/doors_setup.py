@@ -78,13 +78,15 @@ class Doors:
         self.export, self.base, self.yaw, self.setup = export, base, yaw, setup
         self.streaming, self.dresser, self.interiors = streaming, dresser, interiors
         self.leaves: dict[str, list] = {}
+        # (A leaf goes by its door's name: one made over by a patch would find the old one lying there.)
+        self.shelf = next((f"_{tile['patch']}" for tile in manifest["tiles"] if tile.get("patch")), "")
         self.counts = {"doors": 0, "opens": 0, "leaf_meshes": 0, "leaves": 0, "lights": 0}
 
     def leaf(self, key: str, entry: dict) -> list:
         """A leaf's meshes, imported once however many tiles hang it."""
         if key in self.leaves:
             return self.leaves[key]
-        folder = f"{self.base}/Doors/{key}"
+        folder = f"{self.base}/Doors{self.shelf}/{key}"
         library = unreal.EditorAssetLibrary
         import surfaces_setup
         source = verified(entry, self.export)
