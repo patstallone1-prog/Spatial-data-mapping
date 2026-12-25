@@ -95,7 +95,8 @@ export class LiveRobbery {
     if (P.car.active) return null;
     if (this.armed()) {
       const q = this.inFront(R.crime.robbery.reach_m); if (q) return { id: "rob", word: "Rob them", who: q };
-      const t = this.till(); if (t && this.clerkOf(t)) return { id: "till", word: "Hold up the till", till: t };
+      // (Whoever has their hands up already, or is on the telephone about it, is not held up again.)
+      const t = this.till(), c = t && this.clerkOf(t); if (c && !["HandsUp", "HandOver", "Call"].includes(c.act)) return { id: "till", word: "Hold up the till", till: t };
     }
     const C = R.crime.arms.counter; if (Number.isFinite(at.lon) && P.self() && !P.self().inventory?.pistol && Math.hypot((at.lon - C.lon) * 87_900, (at.lat - C.lat) * 110_574) < C.reach_m) return { id: "pistol", word: `Buy a pistol, registered to you (${R.fmt(R.items.pistol.price)})` };
     return null;
