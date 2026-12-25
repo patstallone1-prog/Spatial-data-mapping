@@ -3886,15 +3886,18 @@ export class Drivers {
         // been drawn, driven by nobody, for as long as it was looked at ("not driven": two minutes
         // in the lane, the street queued behind it: 2026-12-13). It drives on from there, late.
         let cameAsDrawn = false;
-        if (c.drawn && Number.isFinite(c.drawn.x)) {
-          const p0 = alongRoute(c.route, d);
-          if (Math.hypot(p0.x - c.drawn.x, p0.z - c.drawn.z) > 10) {
+        // (Its trip begun between two looks at the day: still stood at its spot, and pulls out from there. It was some
+        // metres on already, at speed, through the car parked in front: docs/172.)
+        if (c.drawn?.atSpot && d >= 0.5 && d < 40) { d = 0; this.delays.set(c.key, tsec - c.unsched(0)); }
+        else if (c.drawn && Number.isFinite(c.drawn.x)) {
+          const p0 = c.drawn.off_m ? alongRoute(c.route, d, DRIVE_LANE) : alongRoute(c.route, d);
+          if (Math.hypot(p0.x - c.drawn.x, p0.z - c.drawn.z) > (c.drawn.off_m ?? 10)) {
             const at = placeOnRoute(c.route, c.drawn.x, c.drawn.z, c.drawn.yaw ?? null, d - 900, d + 60);
             if (at && at.m < 9) { d = Math.max(0, Math.min(c.route.length, at.d)); cameAsDrawn = true; this.delays.set(c.key, tsec - c.unsched(d)); this.tally.came_as_drawn = (this.tally.came_as_drawn || 0) + 1; }
           }
         }
         const lim = c.limitAt ? c.limitAt(alongRoute(c.route, d).cls) : c.limit;
-        st = { key: c.key, d, v: cameAsDrawn ? 0 : Math.min(lim, c.cruise ?? lim), stopped: new Set(), waitUntil: 0, hit: null, fresh: !cameAsDrawn };
+        st = { key: c.key, d, v: cameAsDrawn ? Math.min(lim, c.drawn.v || 0) : Math.min(lim, c.cruise ?? lim), stopped: new Set(), waitUntil: 0, hit: null, fresh: !cameAsDrawn };
         // In the lane its route has it in to begin with (lanePlan), its own from then on.
         const i0 = segOf(c.route, d), plan = lanePlan(c.route);
         st.lane = st.from = plan ? Math.min(plan.k[i0] || 0, Math.max(0, laneCount(c.route, i0) - 1)) : 0;
