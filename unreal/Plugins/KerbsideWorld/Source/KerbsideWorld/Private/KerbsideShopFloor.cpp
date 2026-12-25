@@ -1,5 +1,7 @@
 #include "KerbsideShopFloor.h"
 
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/SphereComponent.h"
@@ -522,4 +524,34 @@ static FAutoConsoleCommandWithWorldAndArgs GKerbsideTake(TEXT("Kerbside.Take"), 
 static FAutoConsoleCommandWithWorldAndArgs GKerbsideShopAct(TEXT("Kerbside.Shop"), TEXT("What a shop's button does: shop_try, shop_never, shop_pay, shop_confirm, wear <id>, shop_back <id>"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 {
     if (AKerbsidePlay* Play = AKerbsidePlay::In(World); Play && Args.Num()) Play->Act(Args[0], Args.Num() > 1 ? FString::Printf(TEXT("\"id\":%s"), *Quoted(Args[1])) : FString());
+}));
+static FAutoConsoleCommandWithWorldAndArgs GKerbsidePose(TEXT("Kerbside.Pose"), TEXT("Dressed with no shop to do it: how full a bag (-1 for none), then place=piece..."), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+{
+    TMap<FName, FString> Pieces = { { TEXT("top"), TEXT("own_top") }, { TEXT("bottom"), TEXT("own_bottom") }, { TEXT("feet"), TEXT("own_shoes") } };
+    for (int32 I = 1; I < Args.Num(); ++I)
+    {
+        FString Place, Piece;
+        if (!Args[I].Split(TEXT("="), &Place, &Piece)) continue;
+        if (Piece.IsEmpty()) Pieces.Remove(FName(*Place)); else Pieces.Add(FName(*Place), Piece);
+    }
+    if (UKerbsideShopFloor* Floor = UKerbsideShopFloor::In(World); Floor && Args.Num()) Floor->Pose(Pieces, FCString::Atof(*Args[0]));
+}));
+static FAutoConsoleCommandWithWorldAndArgs GKerbsideFrom(TEXT("Kerbside.From"), TEXT("Seen from beside you, going with you: degrees round from ahead, cm away, cm above your middle; nothing: as the game shows you"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+{
+    static TWeakObjectPtr<ACameraActor> Eye;
+    APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+    APawn* Me = PC ? PC->GetPawn() : nullptr;
+    if (!Me) return;
+    if (Eye.IsValid()) Eye->Destroy();
+    if (Args.Num() < 2) { PC->SetViewTarget(Me); return; }
+    const FRotator Round(0.f, FCString::Atof(*Args[0]), 0.f);
+    const FVector At = Round.Vector() * FCString::Atof(*Args[1]) + FVector(0.0, 0.0, Args.Num() > 2 ? FCString::Atof(*Args[2]) : 20.0);
+    Eye = World->SpawnActor<ACameraActor>();
+    Eye->GetRootComponent()->SetMobility(EComponentMobility::Movable);
+    Eye->AttachToActor(Me, FAttachmentTransformRules::KeepRelativeTransform);
+    Eye->SetActorRelativeLocation(At);
+    Eye->SetActorRelativeRotation((FVector(0.0, 0.0, 5.0) - At).Rotation());
+    Eye->GetCameraComponent()->bConstrainAspectRatio = false;
+    Eye->GetCameraComponent()->SetFieldOfView(50.f);
+    PC->SetViewTarget(Eye.Get());
 }));

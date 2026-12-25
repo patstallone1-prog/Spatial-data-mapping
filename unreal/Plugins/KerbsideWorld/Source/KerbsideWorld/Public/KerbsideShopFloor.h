@@ -54,6 +54,8 @@ public:
     bool TakePointed();
     /** The good a tour names, by its product: the nearest one left. */
     int32 GoodOf(const FString& Sku) const;
+    /** For a tour with no city to say so: what is worn (place -> piece), and how full a bag is carried (below 0: none). */
+    void Pose(const TMap<FName, FString>& Pieces, float Fill) { Outfit = Pieces; bBag = Fill >= 0.f; BagFill = FMath::Max(0.f, Fill); }
     int32 GoodsShown() const { return Goods.Num() - Gone.Num(); }
 
     /** Which of ``Middles`` (each ``Radii`` big) the look from ``Eye`` along ``Way`` falls on first, no
