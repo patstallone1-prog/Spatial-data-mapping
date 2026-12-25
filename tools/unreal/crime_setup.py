@@ -76,7 +76,7 @@ def _made_from(path: Path) -> str:
 
 
 def import_models() -> int:
-    lib, meshes = unreal.EditorAssetLibrary, unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+    lib = unreal.EditorAssetLibrary
     count = 0
     for path in model_files():
         names, want = set(pieces_in(path)), _made_from(path)
@@ -102,8 +102,9 @@ def import_models() -> int:
         if missing := sorted(names - set(found)):
             raise RuntimeError(f"Kerbside crime: {path.name} came in without {', '.join(missing[:6])}")
         for name, mesh in found.items():
-            meshes.remove_collisions(mesh)
-            meshes.add_simple_collisions(mesh, unreal.ScriptingCollisionShapeType.NDOP26 if name.startswith("glass_") and "dice" not in name else unreal.ScriptingCollisionShapeType.BOX)
+            # (The editor's own mesh service is not there without a window; the plugin's box is, and a shard is flat.)
+            if not unreal.KerbsideDoors.box_leaf(mesh):
+                raise RuntimeError(f"Kerbside crime: {name} took no box")
             lib.set_metadata_tag(mesh, SOURCE_TAG, want)
             if not lib.rename_asset(mesh.get_path_name().split(".")[0], f"{FOLDER}/SM_{name}"):
                 raise RuntimeError(f"Kerbside crime: SM_{name} was not made")
