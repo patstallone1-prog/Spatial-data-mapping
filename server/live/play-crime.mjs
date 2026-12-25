@@ -1,0 +1,113 @@
+// Crime as the player in Unreal does it (docs/174): the break-in bar now; glass, robbery and arms
+// beside it. LivePlay (play.mjs) makes one, asks it to ``act`` and ``step``, and sends what
+// ``snapshot`` gives under ``play.crime``:
+//
+//   bar   {n, name, stripes [[from, to]], cross_s, lead_s, left, state, marks} -- state "run" while the
+//         line crosses (Unreal runs it from when it first sees ``n``, and sends the holds), "done" with
+//         its marks {pieces, words, ok} while they are read, then the next bar, or "in" / "alarm"
+//   open  {n, kind, id} -- what the last bar let you into: Unreal opens it (once an ``n``)
+//
+// Acts: {act: "break_in", kind: "car"|"cycle"|"door", id, name, lock, x, z}, {act: "bar", n, holds},
+// {act: "bar_off"}.
+import { barOf, carValue, judge, lockOf } from "../../docs/city/break-in.mjs";
+import { LiveGlass } from "./play-glass.mjs";
+import { LiveRobbery } from "./play-robbery.mjs";
+
+//: How long a try's marks stay up to be read (ms); a bar nobody answers is put away this long after
+//: its line has crossed; a sound of trying the lock this much quieter than what it is made of (dB).
+const READ_MS = 1700, SILENT_MS = 6000, QUIET_DB = -14;
+
+//: What ends a conversation, and for how long none starts after it.
+const DEEDS = new Set(["break_in", "bar", "throw", "shoot", "r", "draw"]), DEED_MS = 8000;
+export class LiveCrime {
+  constructor(play) { Object.assign(this, { play, R: play.R, bar: null, open: null, unlocked: new Set(), n: 0 }); this.glass = new LiveGlass(this); this.robbery = new LiveRobbery(this); }
+
+  //: At something nobody chats through: a crime this moment, a weapon in the hand, the police after you.
+  busyWith() { return this.play.now() - (this.deedAt ?? -Infinity) < DEED_MS || Boolean(this.play.police?.chase?.on) || Boolean(this.robbery?.armed()); }
+  async act(body) {
+    // (Selling to one of the known faces is a talk: play-talk.mjs.)
+    // (`R` with nothing to do is no deed: pressed while they greet you, it ended the talk.)
+    if (DEEDS.has(body.act) && !(body.act === "r" && /^(sell.*)?$/.test(this.robbery.prompt()?.id || ""))) this.deedAt = this.play.now();
+    switch (body.act) {
+      case "break_in": return this.start(body);
+      case "bar": return this.tried(Number(body.n), body.holds);
+      case "bar_off": this.bar = null; return { ok: true };
+      default: return (await this.robbery.act(body)) || this.glass.act(body);
+    }
+  }
+  //: Yours, or let into already: no bar.
+  free(id, owner = null) { const me = this.play.self(); return this.unlocked.has(id) || Boolean(this.play.had?.has(id)) || Boolean(owner && me && (owner === me.id || owner === me.account)); }
+
+  // ---- the bar ------------------------------------------------------------------------------------
+  start({ kind = "car", id, name = "", lock = "home", x, z }) {
+    const P = this.play, B = this.R.crime.break_in;
+    if (this.bar && this.bar.state !== "in" && this.bar.state !== "alarm") return { ok: false, error: "one thing at a time" };
+    if (P.hold || P.car.active || P.riding || P.moment || P.courtroom.active) return { ok: false, error: "not now" };
+    const what = { kind, id: String(id), name: String(name || "").slice(0, 80), x, z }; let value;
+    if (kind === "door") value = lockOf(this.R, lock);
+    else {
+      const v = P.live.vehicles.find((q) => q.id === what.id);
+      if (!v || !v.parked) return { ok: false, error: "that is on its way somewhere" };
+      const owner = v.vehicle?.owner || null, model = this.R.vehicles.models[v.model]?.name || "car";
+      if (this.free(v.id, owner)) return this.let(what);
+      Object.assign(what, { x: v.x, z: v.z, plate: v.plate || null, model: v.model, owner, ownerName: owner ? P.live.roster.people.get(owner)?.name || null : null, name: `a ${model.toLowerCase()}` });
+      what.value = value = carValue(this.R, v.model, v.plate || v.id);
+    }
+    if (this.free(what.id)) return this.let(what);
+    if (Number.isFinite(what.x) && Math.hypot(P.at.x - what.x, P.at.z - what.z) > B.reach_m + 3) return { ok: false, error: "too far" };
+    this.bar = { what, value, tries: B.tries, state: "run" };
+    this.next();
+    return { ok: true, bar: this.bar.n };
+  }
+  let(what) { this.open = { n: (this.n += 1), kind: what.kind, id: what.id }; return { ok: true, open: true }; }
+  next() {
+    const b = this.bar, B = this.R.crime.break_in;
+    Object.assign(b, barOf(this.R, `${b.what.id}:${P_SEED(this.play)}:${b.tries}`, b.value), { n: (this.n += 1), state: "run", marks: null, at: this.play.now() });
+    b.lead_s = B.lead_s;
+  }
+  async tried(n, holds) {
+    const b = this.bar, P = this.play;
+    if (!b || b.n !== n || b.state !== "run") return { ok: false, error: "that bar has gone" };
+    // (Sooner than the line can have crossed is no try at all.)
+    if (P.now() - b.at < b.cross_s * 1000 * 0.8) return { ok: false, error: "the line is still crossing" };
+    const m = judge(this.R, b.stripes, holds);
+    b.marks = { ok: m.ok, words: m.words, pieces: m.pieces.map((p) => [Math.round(p.from * 1e4) / 1e4, Math.round(p.to * 1e4) / 1e4, p.white ? 1 : 0, p.held ? 1 : 0]) };
+    b.state = "done"; b.until = P.now() + READ_MS;
+    if (m.ok) { b.won = true; P.sounds.hear(b.what.kind === "door" ? "door" : "keys", b.what); }
+    else { b.tries -= 1; P.sounds.hear("crash_small", b.what, { db: QUIET_DB }); this.heardBy(b.what); }
+    return { ok: true, white: m.white, black: m.black, won: m.ok, left: b.tries };
+  }
+  //: A miss is heard: those near look round at it.
+  heardBy({ x, z }) {
+    const P = this.play;
+    for (const q of P.people) if (!q.down && !P.reacting.has(q.id) && Math.hypot(q.x - x, q.z - z) < 12) P.reacting.set(q.id, { kind: "look", until: P.now() + 2600, t: P.now() });
+  }
+  //: Told to the world and the law: in, or its alarm going.
+  async settle(got) {
+    const P = this.play, w = this.bar.what;
+    const r = await P.send("break_in", { got, what: { kind: w.kind, id: w.id, plate: w.plate || null, owner: w.owner || null, ownerName: w.ownerName || null, name: w.name, value: w.value || null, x: w.x, z: w.z } });
+    if (!r.ok) { P.notify(r.error); return r; }
+    if (got === "in") { this.unlocked.add(w.id); this.let(w); }
+    if (r.offence) P.police.crime(r.offence, { x: w.x, z: w.z }, { plate: w.plate || null, alarm: r.offence.alarm, victim: w.owner ? { id: w.owner, name: w.ownerName } : null, unseenVictim: got === "alarm" && Boolean(w.owner) });
+    return r;
+  }
+  step() {
+    this.robbery.greet(); this.robbery.step();
+    const b = this.bar, now = this.play.now();
+    if (!b) return;
+    if (this.play.hold || this.play.moment) { this.bar = null; return; }
+    if (b.state === "run" && now - b.at > (b.lead_s + b.cross_s) * 1000 + SILENT_MS) { this.bar = null; return; }
+    if (b.state === "done" && now > b.until) {
+      if (b.won) { b.state = "in"; b.until = now + 300; this.settle("in"); }
+      else if (b.tries > 0) this.next();
+      else { b.state = "alarm"; b.until = now + 1500; this.play.sounds.hear("horn", b.what); this.alarm = { x: b.what.x, z: b.what.z, until: now + 24_000, next: now + 900 }; this.settle("alarm"); this.play.notify("The alarm goes off."); }
+    } else if ((b.state === "in" || b.state === "alarm") && now > b.until) this.bar = null;
+  }
+  sound() { const a = this.alarm, now = this.play.now(); if (!a) return; if (now > a.until) { this.alarm = null; return; } if (now >= a.next) { a.next = now + 900; this.play.sounds.hear("horn", a); } }
+
+  snapshot() {
+    const b = this.bar;
+    return { bar: b ? { n: b.n, name: b.what.name, stripes: b.stripes, cross_s: b.cross_s, lead_s: b.lead_s, left: b.tries, state: b.state, marks: b.marks } : null, open: this.open, home: String(this.play.home()?.building ?? ""), ...this.glass.snapshot(), ...this.robbery.snapshot() };
+  }
+}
+const P_SEED = (play) => Math.floor(play.now() / 1000);

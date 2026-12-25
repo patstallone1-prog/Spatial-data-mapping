@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { loadRules } from "../docs/city/core.mjs";
-import { frameBehind, shopRoom, tradeOf } from "../tools/unreal/shop_rooms.mjs";
+import { frameBehind, shopRoom, tenantAtDoor, tradeOf } from "../tools/unreal/shop_rooms.mjs";
 
 // (three is the Unreal tools' own package: not there, the rooms themselves are not built.)
 const kit = new URL("../tools/unreal/node_modules/three/build/three.module.js", import.meta.url), THREE = existsSync(kit) ? await import(kit) : null;
@@ -62,4 +62,15 @@ test("a store in the export is furnished with models, all of it inside its walls
     lot.traverse((o) => { if (!o.isMesh) return; n += o.count; coloured += o.material.map || o.material.vertexColors ? 1 : 0; box.setFromObject(o); assert.ok(box.min.x > -0.02 && box.max.x < 8.02 && box.min.z > -0.02 && box.max.z < 15.02 && box.min.y > 3.98 && box.max.y < 7.2, `${t} ${o.name} ${JSON.stringify(box)}`); });
     assert.ok(n > 10 && coloured > 3, `${t}: ${n}`);
   }
+});
+
+test("a building shared by several: its one room has the name of the shop whose door it is behind", () => {
+  // 2027 Chestnut Street, as it is recorded: three tenants, a door each, one room.
+  const way = { osm_id: 272610346, archetype: "restaurant", shops: [{ t: "restaurant", n: "Pacific Catch" }, { t: "restaurant", n: "United Dumplings" }, { t: "laundry", n: "Arlene's Cleaners" }] };
+  const front = JSON.parse(readFileSync(new URL("../docs/storefront-exteriors.json", import.meta.url))).buildings[way.osm_id], round = [[-1494.31, -324.72], [-1478.13, -327.28], [-1475.57, -310.69], [-1491.76, -308.13]];
+  const at = (u) => ({ cx: -1494.31 + 16.18 * u / 16.38, cz: -324.72 - 2.56 * u / 16.38 });
+  assert.equal(tenantAtDoor(front, round, at(3.1)), "Pacific Catch"); assert.equal(tenantAtDoor(front, round, at(8.6)), "United Dumplings"); assert.equal(tenantAtDoor(front, round, { cx: -1480, cz: -300 }), null); assert.equal(tenantAtDoor(null, round, at(8.6)), null);
+  assert.equal(tradeOf(R, way, 275, "United Dumplings").name, "United Dumplings");
+  assert.notEqual(tradeOf(R, way, 275, "Arlene's Cleaners").name, "Arlene's Cleaners", "a dining room is not the cleaner's");
+  assert.equal(tradeOf(R, { archetype: "retail", shops: [{ t: "books", n: "Books Inc" }] }).name, "Books Inc");
 });

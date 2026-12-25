@@ -42,7 +42,7 @@ test("asking a hand: the world decides, and they say so; terms can be met", () =
   assert.ok(c.options().length >= 2);
 });
 test("a telephone call goes on and is hung up", () => {
-  for (const kind of ["boss", "lawyer", "landlord", "friend", "neighbour", "wrong_number", "spam"]) {
+  for (const kind of ["boss", "lawyer"]) {
     const c = new Conversation({ who: who({ id: `call:${kind}` }), call: kind, ctx: { seed: 1 } });
     assert.ok(c.begin(), kind); let n = 0; while (!c.over && n < 10) { c.pick(c.options()[0].id); n += 1; }
     assert.ok(c.over, kind);
@@ -68,14 +68,14 @@ test("texts: one of the city's people is answered by a word, never by typing", (
   const again = CityWorld.fromJSON(R, JSON.parse(JSON.stringify(w.toJSON()))), hints = again.inbox("ana").tabs.npc.find((x) => x.data.hints)?.data.hints;
   assert.ok(hints?.length); assert.equal(again.submit("ana", "reply_text", { thread: again.inbox("ana").tabs.npc.find((x) => x.data.hints).id, hint: hints[0].id }).ok, true);
 });
-test("someone writes now and then by day, once a day at most, and waits for an answer", () => {
+test("nobody writes about nothing, and nobody rings without a reason", () => {
   const w = new CityWorld(R, { now: Date.UTC(2026, 10, 9, 14), seed: "chatter" });
   w.submit("ana", "join", { name: "Ana Ruiz", at: { x: 0, z: 0, lon: -122.4368, lat: 37.8003, county: "county:san-francisco" } });
-  const chats = () => w.inbox("ana").tabs.npc.filter((t) => ["wrong_number", "neighbour", "friend", "landlord"].includes(t.kind));
   for (let i = 0; i < 24 * 30; i += 1) w.step(w.now + 3_600_000);
-  const n = chats().length;
-  assert.ok(n >= 1 && n <= 4, `${n}`);
-  for (const t of chats()) assert.ok(t.data.hints?.length && t.msgs.length <= 3, "nobody writes twice unanswered");
+  const may = Object.keys(R.messages.who_writes.rows);
+  for (const t of w.inbox("ana").tabs.npc) assert.ok(may.includes(t.kind), t.kind);
+  assert.deepEqual(w.inbox("ana").tabs.npc.filter((t) => !["boss", "landlord", "lawyer"].includes(t.kind)), []);
+  assert.deepEqual(w.callersFor("ana"), [], "no job, no case: nobody rings");
 });
 test("no model is left anywhere in the city", () => {
   assert.equal(existsSync(new URL("../api/npc.mjs", import.meta.url)), false);

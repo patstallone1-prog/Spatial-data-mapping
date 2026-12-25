@@ -5,7 +5,8 @@
 //   phoneOf(screen, {R, world, player, streets, lines, at, home, shops, now, clock, status, volume, chain}) ->
 //     {page, title, time, date, back, card, chips, rows, buttons, apps, map}
 //
-//   rows     [{text, sub, value, tone, strong, me, head, id}]   a row with an ``id`` can be pressed
+//   rows     [{text, sub, value, tone, strong, me, head, id, icon}]   a row with an ``id`` can be pressed; ``icon``: whose
+//            message it is (car, bag, work, law, cab, home, or two letters)
 //   chips    [{id, word, on}];  buttons [{id, word, primary, off}];  apps [{id, name, badge}]
 //   card     {small, big, sub}: the figure an app opens with
 //   map      {reach, lines: [[ax, az, bx, bz, main], ...], pins: [{x, z, name, kind, id}], route: [[x, z], ...]}
@@ -18,6 +19,7 @@ import { assetBook } from "../../docs/city/phone/assets-book.mjs";
 import { billsSummary, dayOf, debtSummary, monthSummary, netWorth } from "../../docs/city/phone/figures.mjs";
 import { minutesText, routeOptions } from "../../docs/city/phone/routes.mjs";
 import { entryOf, payPlan, purseOf } from "../../docs/city/wallet.mjs";
+import { iconOf } from "./play-talk.mjs";
 
 export const APPS = [["messages", "Messages"], ["maps", "Maps"], ["shop", "Shop"], ["finances", "Finances"], ["assets", "Assets"], ["settings", "Settings"]];
 //: How far the map reaches from you (m): nearer, as it opens, further.
@@ -64,7 +66,7 @@ export function streetLines(streets, x, z, reach = MAP_REACH_M) {
 }
 
 //: What there is to do, most pressing first: [{text, sub, x, z}].
-export function todoOf({ R, world, player: p, now }) {
+export function todoOf({ R, world, player: p, now, toXZ = () => ({}) }) {
   const out = [];
   if (!p) return out;
   const when = (at) => { const d = Math.ceil((at - now) / 86_400_000); return d <= 0 ? "today" : d === 1 ? "by tomorrow" : `within ${d} days`; };
@@ -77,6 +79,7 @@ export function todoOf({ R, world, player: p, now }) {
   if (bill?.status === "open") out.push({ text: `Pay the rent: ${R.fmt(bill.owed)}`, sub: l.warned ? `Notice to leave, ${when(l.evict_at)}` : `Due ${when(l.deadline)}` });
   const owed = world?.billing?.owed?.(p.account) || 0;
   if (owed > (bill?.status === "open" ? bill.owed : 0)) out.push({ text: `Pay what you owe: ${R.fmt(owed)}`, sub: "At a bank or a cash machine" });
+  for (const d of world?.tradeTodo?.(p.id) || []) out.push({ text: d.text, sub: d.sub, ...toXZ(d.lon, d.lat) });
   if (p.task) out.push({ text: p.task.title, sub: p.task.steps?.[p.task.stage ?? 0] || "", x: p.task.x, z: p.task.z });
   if (p.delivery) out.push({ text: p.delivery.stage === "pickup" ? `Pick up at ${p.delivery.from?.name || "the shop"}` : `Deliver to ${p.delivery.to?.name || "the address"}`, sub: R.fmt(p.delivery.pay || 0), x: (p.delivery.stage === "pickup" ? p.delivery.from : p.delivery.to)?.x, z: (p.delivery.stage === "pickup" ? p.delivery.from : p.delivery.to)?.z });
   if (p.errand) out.push({ text: `Errand for ${p.errand.to?.who || "a neighbour"}`, sub: p.errand.to?.name || "", x: p.errand.to?.x, z: p.errand.to?.z });
@@ -100,7 +103,7 @@ export function messagesOf({ world, player: p }, open = null) {
   const t = open && all.find((q) => q.id === open);
   if (t) return { rows: t.msgs.slice(-14).map((m) => ({ text: clip(m.text, 400), me: m.from === p.id })), buttons: wordsOf(t), thread: t.id, unread, name: t.name || "Message" };
   const waits = (q) => (wordsOf(q).length ? 1 : 0);
-  return { rows: all.sort((a, b) => waits(b) - waits(a) || b.last - a.last).slice(0, 40).map((q) => ({ id: `thread|${q.id}`, text: q.name || "Message", sub: clip(q.preview, 90), strong: q.unread > 0, value: waits(q) ? "Answer" : q.unread ? String(q.unread) : "" })), buttons: [], thread: null, unread, name: null };
+  return { rows: all.sort((a, b) => waits(b) - waits(a) || b.last - a.last).slice(0, 40).map((q) => ({ id: `thread|${q.id}`, icon: iconOf(q), text: q.name || "Message", sub: clip(q.preview, 90), strong: q.unread > 0, value: waits(q) ? "Answer" : q.unread ? String(q.unread) : "" })), buttons: [], thread: null, unread, name: null };
 }
 
 // ---- the shop ------------------------------------------------------------------------------------

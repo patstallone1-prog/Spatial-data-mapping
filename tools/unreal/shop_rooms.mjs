@@ -22,7 +22,8 @@ const USES = { restaurant: "restaurant", retail: "retail", office: "office", gas
 
 //: What a building sells: its tenants' kinds (people.mjs placeFromBuilding), and the kind of
 //: kitchen it has, if any (kitchen.mjs kitchenKind).
-export function tradeOf(R, way, area = 0) {
+//: ``at``: whose door the room is behind (tenantAtDoor), where it is known.
+export function tradeOf(R, way, area = 0, at = null) {
   const kinds = [];
   for (const s of way.shops || []) for (const kind of shopKinds(R, s.t, s.n)) if (kind && !kinds.includes(kind)) kinds.push(kind);
   const use = USES[way.archetype] || "residential";
@@ -31,8 +32,23 @@ export function tradeOf(R, way, area = 0) {
   const keys = [`use:${useOf(R, use, shops)}`, ...shops.map((t) => `shop:${t}`)], own = new Set(keys.slice(1));
   const cooks = storesAt(R, keys).map((s) => s.kind).filter((k) => hasKitchen(R, k));
   const kitchen = cooks.find((k) => (R.stores.kinds[k].at || []).some((a) => own.has(a))) || cooks[0] || null;
-  const name = (way.shops || []).map((s) => s.n?.trim()).find(Boolean) || way.name || "";
+  // Several may share the building and its one room: it is named for the one whose door it is behind, if
+  // that is what the room is laid out for, else for the first who is.
+  const named = (way.shops || []).filter((s) => s.n?.trim()), does = (s) => shopKinds(R, s.t, s.n).some((k) => (kitchen ? storesAt(R, [`shop:${k}`]).some((st) => st.kind === kitchen) : k === shops[0]));
+  const name = (named.find((s) => s.n.trim() === at && does(s)) || named.find(does) || named[0])?.n.trim() || way.name || "";
   return { shops, kitchen, name, sells: Boolean(shops.length || kitchen) };
+}
+
+//: The tenant whose part of the front a door is in, by name, or null. ``front``: the building's own in
+//: docs/storefront-exteriors.json ({facades: [{edge, a, b, u0, u1, name}]}); ``ring``: [[x, z]] from the same points.
+export function tenantAtDoor(front, ring, door) {
+  for (const f of front?.facades || []) {
+    const A = ring[f.edge], B = ring[(f.edge + 1) % ring.length]; if (!A || !B || !f.name) continue;
+    const dx = B[0] - A[0], dz = B[1] - A[1], len = Math.hypot(dx, dz), was = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]); if (len < 0.5 || Math.abs(len - was) > 0.5) continue;
+    const u = ((door.cx - A[0]) * dx + (door.cz - A[1]) * dz) / len, off = Math.abs((door.cx - A[0]) * dz - (door.cz - A[1]) * dx) / len;
+    if (off < 1 && u >= f.u0 && u < f.u1) return f.name.trim();
+  }
+  return null;
 }
 
 //: How far in from its door a room may begin (m): a door in a bay's face or a porch's, the house's own
@@ -62,8 +78,8 @@ export function frameBehind(ring, door, { widest = 22, deepest = 20 } = {}) {
 //: (surface "interior": what holds a walker), its fixtures (furniture). Null where nothing
 //: is sold, or no room fits behind the door. ``lights``: where it is lit from. ``kit``: store-kit.mjs's
 //: models, all in (``kit.all()``): a shop is furnished with those (without it, as the page draws it).
-export function shopRoom(THREE, R, { way, ring, door, y, area = 0, doc = null, kit = null }) {
-  const trade = tradeOf(R, way, area);
+export function shopRoom(THREE, R, { way, ring, door, y, area = 0, doc = null, kit = null, front = null }) {
+  const trade = tradeOf(R, way, area, tenantAtDoor(front, ring, door));
   if (!trade.sells) return null;
   const F = frameBehind(ring, door);
   if (!F || F.width < 2.4 || F.depth < 2.4) return null;

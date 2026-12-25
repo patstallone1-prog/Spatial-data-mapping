@@ -45,6 +45,8 @@ class KERBSIDEWORLD_API UKerbsideShopFloor : public UTickableWorldSubsystem
     GENERATED_BODY()
 public:
     static UKerbsideShopFloor* In(const UWorld* World);
+    /** A thing on a shelf is being looked at: the button takes it. */
+    bool IsPointing() const { return Looked != INDEX_NONE; }
     virtual void Tick(float DeltaTime) override;
     virtual TStatId GetStatId() const override;
     virtual void Deinitialize() override;

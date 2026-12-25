@@ -26,7 +26,7 @@ export function pocketable(R, id) {
   const it = R.items[id], I = R.inventory;
   if (!it || !I || it.service || it.parcel) return false;
   if ((I._set ||= new Set(I.items)).has(id)) return true;
-  return (it.kg || 0) <= I.max_kg && Boolean(it.tool || it.wear || it.kind === "prescriptions");
+  return (it.kg || 0) <= I.max_kg && Boolean(it.tool || it.wear || it.weapon || it.kind === "prescriptions");
 }
 //: Too big for a bag: it takes both arms, or a shoulder. (A plate of food is boxed at the till.)
 export const bulky = (R, id) => { const it = R.items[id] || {}; return Boolean(it.parcel) || (it.kind !== "prepared_food" && (it.hold === "two_hands" || it.hold === "shoulder")); };

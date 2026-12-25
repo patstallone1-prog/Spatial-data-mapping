@@ -319,3 +319,15 @@ def test_a_car_unpacked_before_its_tools_changed_is_refused(tmp_path, monkeypatc
     with pytest.raises(RuntimeError, match="older than"):
         setup.unpacked(source)
     assert setup.unpacked(tmp_path / "other.glb") == tmp_path / "other.glb"
+
+
+def test_a_patrol_car_wears_the_pages_black_and_white():
+    """The police's paint in Unreal is the page's (vehicles.mjs PATROL_LIVERY), number for number,
+    and only a patrol car asks for it."""
+    root = Path(__file__).resolve().parents[1]
+    page = (root / "docs/city/vehicles.mjs").read_text().split("export const PATROL_LIVERY", 1)[1].split("};", 1)[0]
+    ours = (root / "tools/unreal/live_city_setup.py").read_text().split('LIVERY_HLSL = """', 1)[1].split('"""', 1)[0]
+    drawn = (root / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideLiveCity.cpp").read_text()
+    for numbers in ("1.12", "0.12", "0.3", "0.98", "1.2", "0.16", "0.62", "0.66", "0.018, 0.019, 0.022", "0.86, 0.87, 0.88", "0.62, 0.46, 0.12"):
+        assert numbers in page and numbers in ours, numbers
+    assert 'SetCustomPrimitiveDataFloat(LiveryData, A->Kind == FName(TEXT("patrol")) ? 1.f : 0.f)' in drawn

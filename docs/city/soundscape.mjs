@@ -23,7 +23,7 @@ const MOTOS = new Set(["motorcycle", "scooter", "moped"]);
 
 //: What happens, and what is heard of it: [sound, dB at 1 m, group, mix].
 export const HAPPENINGS = Object.freeze({
-  crash: [["crash", 104, "hit", "street"]], crash_small: [["metal", 92, "hit", "street"]], glass: [["glass", 92, "hit", "street"]],
+  crash: [["crash", 104, "hit", "street"]], crash_small: [["metal", 92, "hit", "street"]], glass: [["glass", 92, "hit", "street"]], shot: [["shot", 118, "hit", "street"]],
   punch: [["punch", 78, "hit", "you"]], fall: [["fall", 74, "hit", "you"]], land: [["fall", 62, "you", "you"]],
   door: [["door", 68, "you", "you"]], door_sliding: [["door_sliding", 66, "you", "you"]], door_garage: [["door_garage", 76, "you", "you"]], shop_door: [["door", 66, "you", "you"], ["door_bell", 62, "you", "you"]],
   car_door: [["car_door", 74, "you", "you"]], car_start: [["car_start", 76, "you", "you"]], horn: [["car_horn", 94, "horn", "street"]], skid: [["car_skid", 90, "hit", "street"]],

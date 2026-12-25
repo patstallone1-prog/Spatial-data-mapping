@@ -118,12 +118,16 @@ public:
     /** In someone's hands (KerbsidePlay.h): walked to ``At`` and turned to ``Yaw`` by them, doing HeldAct. */
     void Hold(const FVector2D& At, float Yaw);
     void LetGo();
+    /** Turned to a way at once (carried over a sill: KerbsideGlass.h). */
+    void FaceNow(float Yaw) { Heading = Yaw; SetActorRotation(FRotator(0.f, Yaw, 0.f)); }
     bool IsHeldFast() const { return bHeldFast; }
     FName HeldAct;
     /** Off in a car or a bus, or back. */
     void Away(bool bAway);
     /** One of the body's own clips, once (KerbsideGaitAnim). */
     void PlayAct(FName Act);
+    /** A captured pose kept up till it is let go (None). */
+    void HoldAct(FName Act);
     /** Which entry a player gets: -KerbsideCharacter=<name or index> if given, else at random. */
     static int32 PickCharacter(const TArray<FString>& Names, int32 Count, const FString& Asked, int32 Roll);
     /** F: through the eyes, or behind (the app's F). The walker starts behind, as the app does. */
@@ -168,7 +172,7 @@ private:
     void LookPitch(float Value);
     void SprintOn() { bSprint = true; }
     void SprintOff() { bSprint = false; }
-    void JumpUp() { Jump(); }
+    void JumpUp();
     void ToggleControls() { bShowControls = !bShowControls; ControlsHintSeconds = 0.f; }
     void ZoomIn();
     void ZoomOut();
