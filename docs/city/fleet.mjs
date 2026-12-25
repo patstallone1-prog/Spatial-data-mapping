@@ -50,7 +50,7 @@ export const DRIVE_OUT_M = 45;
 //: ``back_straight_m``, then round a ``back_r_m`` turn to face the way out) at ``back_speed``, a
 //: moment stood, across the lot at ``lot_speed``, stood at its edge ``exit_stop_s`` with the
 //: signal for the way it turns, and onto the street when it is clear.
-export const PULL = { signal_s: 1.6, wait_most_s: 25, arc_m: 9, speed: 2.6, back_straight_m: 2.6, back_r_m: 4.6, back_speed: 1.1, back_pause_s: 0.7,
+export const PULL = { signal_s: 1.6, wait_most_s: 25, arc_m: 9, speed: 2.6, back_straight_m: 2.6, back_r_m: 4.6, back_speed: 1.1, back_pause_s: 0.7, shut_s: 2, shut_rest_m: 0.8,
   lot_speed: 3.0, exit_stop_s: 1.2, merge_m: 7, merge_look_m: 30 };
 //: The way a car backs out of a stall it stands nose-in to: from ``spot`` ({x, z, yaw}), straight
 //: back, then back round a quarter turn to face whichever way along the aisle is nearer the way
@@ -4313,7 +4313,8 @@ export class Drivers {
           const end = spot?.back?.at(-1);
           if (end && tsec - P.t0 >= Pm.signal_s) {
             const q = { x: end.x, z: end.z, yaw: end.yaw }, there = deepest(c.id, bodies(q, c.length, c.width || 1.9), q.x, q.z, c.length + 8).worst > 0;
-            if ((!there && !coming(q, STREET_STALL.look_m)) || tsec - P.t0 > Pm.wait_most_s) { P.phase = "back"; P.t0 = tsec; }
+            // (Not into a queue that stands there: that is waited for longer.)
+            if ((!there && !coming(q, STREET_STALL.look_m)) || tsec - P.t0 > Pm.wait_most_s * (there ? 4 : 1)) { P.phase = "back"; P.t0 = tsec; P.shut = 0; P.in = false; }
           }
         }
         if (P.phase === "back") {
@@ -4323,7 +4324,19 @@ export class Drivers {
           const to = need > 0 ? Math.min(1, (P.u || 0) + dt / need) : 1;
           if (back && to > (P.u || 0)) {
             const q = alongBackOut(back, to), was = alongBackOut(back, P.u || 0), in_ = (o) => deepest(c.id, bodies(o, c.length, c.width || 1.9), o.x, o.z, c.length + 8).worst, met = in_(q);
-            if (met > 0 && met > in_(was) + 1e-4) P.t0 += dt; else P.u = to;
+            const shut = met > 0 && met > in_(was) + 1e-4;
+            // Shut in by one stood behind it, which stood for it: neither ever moved, with the street filling up behind
+            // (Fillmore, 2026-12-25). All but in its lane it is away from where it is; else back into its stall, to look again.
+            P.shut = shut ? (P.shut || 0) + dt : 0;
+            if (P.in) {
+              const less = Math.max(0, (P.u || 0) - dt / need), n = alongBackOut(back, less), m = in_(n); P.t0 = tsec - less * need;
+              if (!(m > 0 && m > in_(was) + 1e-4)) P.u = less;
+              if (P.u <= 0) { P.in = false; if (P.street) { P.phase = "look"; P.t0 = tsec; } }
+            } else if (!shut) P.u = to;
+            else {
+              P.t0 += dt; const rest = (1 - (P.u || 0)) * back.length_m;
+              if (P.shut > Pm.shut_s) { if (rest <= Pm.shut_rest_m) { P.u = 1; st.d = rest; P.t0 = tsec - need - Pm.back_pause_s; } else P.in = true; P.shut = 0; }
+            }
           } else P.u = to;
           target = 0; reason = "backing out";
           // (Out of a stall off a lane it is in its lane already: away along it, slowly.)
@@ -5113,7 +5126,7 @@ export class Drivers {
       { let p = withCar(alongRoute(c.route, st.d, st.side), c); p.body = bodies(p, c.length, c.width || 1.9); if (st.pull) p = pullPose(c, st, p); unplace(c.id, here); pos.set(c.id, p); place(c.id, p); }
       const delay = tsec - c.unsched(st.d);
       this.delays.set(c.key, delay);
-      out.push({ id: c.id, d: st.d, v: st.v, reason, pull: st.pull ? { phase: st.pull.phase, u: st.pull.u || 0 } : null, pulledOut: Boolean(st.pulledOut), braking: st.v < target - 0.01 || decel > T.brake, route: st.route, behind: delay, held: st.pedT || 0, signal: st.signal || 0 });
+      out.push({ id: c.id, d: st.d, v: st.v, reason, pull: st.pull ? { phase: st.pull.phase, u: st.pull.u || 0, in: Boolean(st.pull.in) } : null, pulledOut: Boolean(st.pulledOut), braking: st.v < target - 0.01 || decel > T.brake, route: st.route, behind: delay, held: st.pedT || 0, signal: st.signal || 0 });
     }
     // Gone from sight: their state goes, their delay is kept (a few thousand at most).
     for (const id of this.cars.keys()) if (!seen.has(id)) this.cars.delete(id);

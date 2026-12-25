@@ -347,7 +347,7 @@ export class LiveCity {
         // (In its stall and backing out of it, as the rules have it (view.mjs): it was in the lane already, in whoever came up it.)
         const looking = r0.pull?.phase === "look", back = (looking || r0.pull?.phase === "back") && route.startSpot?.back, going = back && !looking && r0.pull.u < 1;
         if (back) pos = { ...pos, ...alongBackOut(back, looking ? 0 : r0.pull.u) };
-        Object.assign(base, pos, { moving: Math.abs(r0.v) > 0.2 || Boolean(going), speed: going ? PULL.back_speed : Math.abs(r0.v), held: r0.held || 0, braking: Boolean(r0.braking), signal: r0.signal || 0, reversing: Boolean(r0.reversing || going),
+        Object.assign(base, pos, { moving: Math.abs(r0.v) > 0.2 || Boolean(going), speed: going ? PULL.back_speed : Math.abs(r0.v), held: r0.held || 0, braking: Boolean(r0.braking), signal: r0.signal || 0, reversing: Boolean(r0.reversing || (going && !r0.pull.in)),
           sim: !r0.jump && !back, simX: pos.x, simZ: pos.z, ends: Math.min(r0.d, route.length - r0.d), routeRef: route, routeD: r0.d, routeSide: side });
         out.push(base);
       }
