@@ -49,10 +49,17 @@ material (`inferred_storefront`) is not cut.
 as many as the crime's gravity asks for, each with a part. Gravity 1 and 2 bring none: mail only.
 
 **The four endings.** Stand still, or `R`: the cuffs. Keep moving with an officer's hand on you: held down three seconds, then the
-arrested card. A weapon in your hand, with a crime of 5 or 6 or after shooting at an officer: "Drop it!", two seconds, one
-shot, the fatal card. Unseen for 40 s, not found in 75 s, or out of time: "You got away."
+arrested card. A weapon in your hand, with a crime of 5 or 6: an officer out of the car (never the car) calls to you, closes in
+to 9 m and has you under aim; 8 s after the call at the soonest "Drop it!", two seconds, one shot, the fatal card. Run, and it
+is put off; put it down, and it is over. After you shoot at an officer, "Drop it!" comes at once. A shot that hits nobody is a crime of 5,
+one that hits, 6. Unseen for 40 s, not found in 75 s, or out of time: "You got away."
 
 **Doors.** A street door that opens into someone else's home is locked until its bar is won.
+
+**What breaks glass.** A blow the glass stands still weakens it, and the next is added to it. A brick cracks a shop front whoever
+throws it; three or four break it.
+
+**At a fence** one of the city's own is stood outside the door while you are near, and gone while the police are after you.
 
 **The till** is held up inside a shop's door or at it. Whoever works there in the city's books stands at it.
 
