@@ -7,7 +7,7 @@
 //   fencePay(R, seed, kind)                  the share of new a fence pays
 //   againIn(plan, again, home)               the day of someone robbed, with their trip to buy again in it
 //
-// Commands: ``rob`` {who, answer?}; ``hold_up`` {place, clerk}; ``fence_sell`` {fence, thing?|car?};
+// Commands: ``rob`` {who, answer?}; ``hold_up`` {place, till: {x, z}, clerk} (the server puts a place where its middle is); ``fence_sell`` {fence, thing?|car?};
 // ``rebuy`` {id} (the victim has got to the shop). State: p.hotcars, W.robbed, W.owes (what
 // victims are still to buy again).
 import { hotMark } from "./crime.mjs";
@@ -79,11 +79,11 @@ export function installRobbery(CityWorld, CityError) {
     return out;
   };
   //: At a till: the clerk's word and the drawer are one event, and the cash is what is in it.
-  W.cmd_hold_up = function (pid, { place, clerk = null, answer = null } = {}) {
-    const p = this.player(pid), B = this.R.crime.robbery; if (!place?.id) fail("no till here"); armed(this, p); reach(this, p, place);
+  W.cmd_hold_up = function (pid, { place, till = null, clerk = null, answer = null } = {}) {
+    const p = this.player(pid), B = this.R.crime.robbery; if (!place?.id) fail("no till here"); armed(this, p); reach(this, p, till || place);
     const key = `till:${place.id}`, all = (this.robbed ||= new Map()), last = all.get(key), gun = p.hands === "pistol", who = clerk?.id ? clerk : { id: `clerk:${place.id}`, name: "The clerk" }, by = me(p);
     const a = ["comply", "freeze", "flee", "fight"].includes(answer?.does) ? answer : answerOf(this.R, clerk?.temperament, { gun, seed: `${who.id}:${Math.floor(this.now / DAY)}` });
-    const o = this.offence(p, "robbery", { memo: "holding up a till", npc: who, x: place.x, z: place.z, alarm: true }); if (gun) o.weapon = p.pistol || null;
+    const o = this.offence(p, "robbery", { memo: "holding up a till", npc: who, x: (till || place).x, z: (till || place).z, alarm: true }); if (gun) o.weapon = p.pistol || null;
     this.emit("robbery", { stage: "threat", who, by, cash: 0, place: place.id });
     const out = { does: a.does, cash: 0, empty: false, offence: { id: o.id, crime: o.crime, severity: o.severity, alarm: true } };
     if (a.does === "fight" || a.does === "flee") this.emit("robbery", { stage: a.does === "flee" ? "flee" : "refuse", who, by, cash: 0, place: place.id });

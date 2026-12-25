@@ -126,7 +126,7 @@ export class LiveRobbery {
     const P = this.play, c = this.clerkOf(t); if (!c) { P.notify("Nobody is at the till."); return { ok: false, error: "nobody at the till" }; }
     const q = c.person, name = q.name || "The clerk", temper = temperamentOf(q), gun = this.hand() === "pistol", answer = answerOf(this.R, temper, { gun, seed: `${q.id}:${Math.floor(P.now() / 86_400_000)}` });
     c.act = "HandsUp"; c.until = P.now() + 60_000; this.noticed(q.id); P.notify("You: \"Open the till.\""); await this.wait(this.R.crime.robbery.answer_s);
-    const r = await P.send("hold_up", { place: { id: t.place.id, x: t.x, z: t.z }, clerk: { id: q.id, name, temperament: temper }, answer });
+    const r = await P.send("hold_up", { place: { id: t.place.id, x: t.x, z: t.z }, till: { x: t.x, z: t.z }, clerk: { id: q.id, name, temperament: temper }, answer });
     if (!r.ok) { P.notify(r.error); return r; }
     // The word and the drawer are one event.
     if (r.does === "fight") { this.say(name, SAY.fight, q.id); c.act = "PunchGuard"; }

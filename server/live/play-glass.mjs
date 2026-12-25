@@ -10,7 +10,7 @@
 //   throws  [{n, item, from, v, s, end, hit}]   an arc: from where, how fast (m/s), for how long (s)
 //
 // Acts: {act: "glass", do: "unseen"|"turn"|"clear"|"through", id, ...}, {act: "pick_up", id},
-// {act: "throw", charge 0..1, pitch (radians up), yaw}, {act: "hold", item}.
+// {act: "throw", charge 0..1, yaw, aim [x, y, z] (what is looked at, Unreal's cm) or pitch (radians up)}, {act: "hold", item}.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { blowOnPane, due, fits, implementFor, kindOf } from "../../docs/city/glass.mjs";
@@ -24,6 +24,14 @@ const CATALOGUE = fileURLToPath(new URL("../../docs/object-catalogue.json", impo
 const TOLD_M = 160, LOOSE_M = 28, LOW_M = 9, STEP_S = 1 / 60, MOST_S = 4, G = 9.81, KEEP_MS = 2500;
 //: Loose bricks: beside the wall of about one building in this many, one or two.
 const BRICK_ONE_IN = 9;
+//: How far back from its building's outline a window may stand (m).
+const RECESS_M = 0.7;
+
+//: How far up to throw at ``speed`` to hit ``to`` (the flatter of the two ways): out of reach, as far as it goes.
+export function loft(from, to, speed) {
+  const L = Math.max(0.3, Math.hypot(to.x - from.x, to.z - from.z)), h = to.y - from.y, v2 = speed * speed, q = v2 * v2 - G * (G * L * L + 2 * h * v2);
+  return q < 0 ? Math.PI / 4 : Math.atan((v2 - Math.sqrt(q)) / (G * L));
+}
 
 export class LiveGlass {
   constructor(crime, { panes = null, mechanics = null } = {}) {
@@ -94,11 +102,12 @@ export class LiveGlass {
   hand() { const p = this.play.self(); return this.holding !== undefined ? this.holding : p?.hands || null; }
 
   // ---- thrown --------------------------------------------------------------------------------------
-  async throwIt({ charge = 1, pitch = 0.2, yaw = null }) {
+  async throwIt({ charge = 1, pitch = 0.2, yaw = null, aim = null }) {
     const P = this.play, item = this.hand(), C = this.R.crime.glass.charge; if (!item) return { ok: false, error: "nothing in your hand to throw" };
     if (P.hold || P.car.active || P.moment || this.busy) return { ok: false, error: "not now" };
     const T = throwOf(this.R, item, P.self()?.vitals?.strength ?? 50); if (!T.ok) { P.notify(T.reason); return { ok: false, error: T.reason }; }
-    const k = C[0] + (C[1] - C[0]) * Math.max(0, Math.min(1, Number(charge) || 0)), speed = T.speed * k, up = Math.max(-1.2, Math.min(1.3, Number(pitch) || 0)), way = Number.isFinite(yaw) ? yaw : P.at.yaw;
+    const k = C[0] + (C[1] - C[0]) * Math.max(0, Math.min(1, Number(charge) || 0)), speed = T.speed * k, way = Number.isFinite(yaw) ? yaw : P.at.yaw;
+    const up = Math.max(-1.2, Math.min(1.3, Array.isArray(aim) && aim.length === 3 && aim.every(Number.isFinite) ? loft({ x: P.at.x, y: P.at.y + 1.6, z: P.at.z }, { x: aim[0] / 100, y: aim[2] / 100, z: aim[1] / 100 }, speed) : Number(pitch) || 0));
     const v = { x: -Math.sin(way) * Math.cos(up) * speed, y: Math.sin(up) * speed, z: -Math.cos(way) * Math.cos(up) * speed };
     const from = { x: P.at.x - Math.sin(way) * 0.35 + Math.cos(way) * 0.25, y: P.at.y + 1.6, z: P.at.z - Math.cos(way) * 0.35 - Math.sin(way) * 0.25 }, E = T.energy * k * k;
     const f = this.flight(from, v, P.at.y); this.n = (this.n || 0) + 1; this.busy = true; this.holding = null;
@@ -114,7 +123,7 @@ export class LiveGlass {
   }
   //: Along its arc till it meets glass, a person, a wall or the ground.
   flight(from, v, ground) {
-    const P = this.play; let a = { ...from }, t = 0;
+    const P = this.play; let a = { ...from }, t = 0, deep = null;
     while (t < MOST_S) {
       const n = t + STEP_S, b = { x: from.x + v.x * n, y: from.y + v.y * n - G / 2 * n * n, z: from.z + v.z * n }, h = this.panes.hit(a, b);
       if (h) {
@@ -125,7 +134,9 @@ export class LiveGlass {
       const who = P.people.find((q) => !q.down && Math.hypot(q.x - b.x, q.z - b.z) < 0.35 && b.y - ground > 0.1 && b.y - ground < 1.85); if (who) return { kind: "person", who, s: n, at: b, rest: { x: b.x, y: ground, z: b.z } };
       const low = this.inside ? this.inside.floor ?? ground : ground;
       if (b.y <= low + 0.04) { const i = this.inside; this.inside = null; return { kind: "ground", s: n, at: { ...b, y: low }, rest: { x: b.x, y: low, z: b.z }, through: i?.id || null }; }
-      if (!this.inside && P.live.city.footprintAt(b.x, b.z)) return { kind: "wall", s: n, at: b, rest: { x: a.x - v.x * 0.03, y: ground, z: a.z - v.z * 0.03 } };
+      // (An outline is the building's outermost line: a window stands a little back in it, so the wall is met only past that.)
+      if (!this.inside && P.live.city.footprintAt(b.x, b.z)) deep = (deep ?? 0) + Math.hypot(b.x - a.x, b.z - a.z);
+      if (deep > RECESS_M) return { kind: "wall", s: n, at: b, rest: { x: a.x - v.x * 0.03, y: ground, z: a.z - v.z * 0.03 } };
       a = b; t = n;
     }
     this.inside = null; return { kind: "ground", s: t, at: a, rest: { x: a.x, y: ground, z: a.z } };

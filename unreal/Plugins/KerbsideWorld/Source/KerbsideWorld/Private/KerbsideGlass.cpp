@@ -413,9 +413,13 @@ void UKerbsideGlass::Keys(float Dt)
     {
         const FRotator View = PC->GetControlRotation();
         const FVector Way = FRotator(0.f, View.Yaw, 0.f).Vector();
-        // (As the page has a heading: ahead is (-sin, -cos); and a throw goes a little over where you look.)
+        // (As the page has a heading: ahead is (-sin, -cos). What you look at is told: the arc is the sidecar's.)
+        const FVector Eye = PC->PlayerCameraManager->GetCameraLocation();
+        FHitResult Hit; FCollisionQueryParams Query(FName(TEXT("KerbsideThrow")), true, Who);
+        FVector To = Eye + View.Vector() * 2500.0;
+        if (GetWorld()->LineTraceSingleByChannel(Hit, Eye + View.Vector() * 60.0, To, ECC_Visibility, Query)) To = Hit.ImpactPoint;
         Who->PlayAct(TEXT("Throw"));
-        Play->Act(TEXT("throw"), FString::Printf(TEXT("\"charge\":%.2f,\"pitch\":%.3f,\"yaw\":%.4f"), Charge, FMath::DegreesToRadians(FRotator::NormalizeAxis(View.Pitch) + 9.f), FMath::Atan2(-Way.X, -Way.Y)));
+        Play->Act(TEXT("throw"), FString::Printf(TEXT("\"charge\":%.2f,\"aim\":[%.0f,%.0f,%.0f],\"yaw\":%.4f"), Charge, To.X, To.Y, To.Z, FMath::Atan2(-Way.X, -Way.Y)));
         Charge = -1.f;
     }
 }

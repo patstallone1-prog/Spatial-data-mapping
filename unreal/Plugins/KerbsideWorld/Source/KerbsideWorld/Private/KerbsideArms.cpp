@@ -6,6 +6,8 @@
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
 #include "KerbsideCrime.h"
 #include "KerbsideGlass.h"
@@ -13,6 +15,9 @@
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
 #include "KerbsideWorldActors.h"
+#include "HAL/IConsoleManager.h"
+#include "InputKeyEventArgs.h"
+#include "TimerManager.h"
 
 using namespace KerbsideJson;
 
@@ -22,6 +27,35 @@ namespace
     constexpr double ShotS = .33, LoadS = 2.1;
     constexpr float RangeCm = 6000.f, ShoulderCm = 60.f;
 }
+
+#if !UE_BUILD_SHIPPING
+// "Kerbside.Press Space .4": a real key held so long (seconds), for the picture tour, which has no keyboard.
+static FAutoConsoleCommandWithWorldAndArgs PressCommand(TEXT("Kerbside.Press"), TEXT("Kerbside.Press <key> [seconds]: hold a key"),
+    FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+    {
+        APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+        const FKey Key = Args.Num() ? FKey(*Args[0]) : FKey();
+        if (!PC || !Key.IsValid()) return;
+        PC->InputKey(FInputKeyEventArgs::CreateSimulated(Key, IE_Pressed, 1.f));
+        FTimerHandle Handle;
+        World->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(PC, [PC, Key] { PC->InputKey(FInputKeyEventArgs::CreateSimulated(Key, IE_Released, 0.f)); }), FMath::Max(.05f, Args.Num() > 1 ? FCString::Atof(*Args[1]) : .1f), false);
+    }));
+// "Kerbside.Beside [cm]": the walker stood in front of whoever is nearest, facing them.
+static FAutoConsoleCommandWithWorldAndArgs BesideCommand(TEXT("Kerbside.Beside"), TEXT("Kerbside.Beside [cm]: stand by the nearest person"),
+    FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+    {
+        APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+        AKerbsideWalker* Who = PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr;
+        const ACharacter* Best = nullptr; double Near = 1e12;
+        if (Who) for (TActorIterator<ACharacter> It(World); It; ++It)
+            if (*It != Who && !It->IsHidden()) if (const double D = FVector::DistSquared2D(It->GetActorLocation(), Who->GetActorLocation()); D < Near) { Near = D; Best = *It; }
+        if (!Best) return;
+        const float Cm = Args.Num() ? FCString::Atof(*Args[0]) : 170.f, Yaw = Best->GetActorRotation().Yaw;
+        Who->StandAt(FVector2D(Best->GetActorLocation() + FRotator(0.f, Yaw, 0.f).Vector() * Cm), Yaw + 180.f, false);
+        PC->SetControlRotation(FRotator(-6.f, Yaw + 180.f, 0.f));
+        UE_LOG(LogTemp, Display, TEXT("Kerbside beside %s at %s"), *Best->GetName(), *Best->GetActorLocation().ToCompactString());
+    }));
+#endif
 
 FVector2D UKerbsideArms::WayTo(const FVector& From, const FVector& To)
 {

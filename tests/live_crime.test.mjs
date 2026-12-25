@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { loadCity } from "../server/city/http.mjs";
 import { loadDistrict } from "../server/live/district.mjs";
+import { loft } from "../server/live/play-glass.mjs";
 import { LivePlay } from "../server/live/play.mjs";
 import { LiveCity } from "../server/live/sim.mjs";
 
@@ -62,4 +63,7 @@ test("loose bricks lie by walls, never in one, and a click takes one", async () 
   const c = city({ self: { id: "me", account: "a", hands: null, inventory: {}, vitals: { strength: 50, health: 100 } } }); await c.step(2); const G = c.play.crime.glass; let n = 0, b = null;
   for (const pl of [...c.live.roster.places.values()].slice(0, 200)) { Object.assign(c.play.at, { x: pl.x, z: pl.z }); G.spots = null; for (const q of G.loose()) { n += 1; b = q; assert.equal(c.live.city.footprintAt(q.x, q.z) ? 1 : 0, 0); } }
   assert.ok(n > 3, `${n} bricks`); Object.assign(c.play.at, { x: b.x, z: b.z }); assert.equal((await c.play.act({ act: "pick_up", id: b.id })).ok, true); assert.equal(c.play.snapshot().crime.hand, "brick"); assert.ok(!G.loose().some((q) => q.id === b.id));
+});
+test("thrown at what is looked at, the arc comes down on it", () => {
+  const from = { x: 0, y: 1.6, z: 0 }, to = { x: 4, y: 2, z: 0 }, v = 7.8, up = loft(from, to, v), t = 4 / (Math.cos(up) * v); assert.ok(Math.abs(1.6 + Math.sin(up) * v * t - 9.81 / 2 * t * t - 2) < 0.01); assert.equal(loft(from, { x: 90, y: 0, z: 0 }, v), Math.PI / 4);
 });
