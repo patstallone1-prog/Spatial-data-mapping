@@ -133,3 +133,20 @@ test("held up past its time far from the casualty, the ambulance goes on through
   assert.match(src, /!o\.response && !v\.through\) want/, "going through, the traffic ahead does not stop it");
   assert.match(src, /if \(v\.stood > 3 \|\| v\.through\) v\.pass = 9;/, "out over the middle line");
 });
+
+test("a queue stood on the corner it comes by: it comes in a little further on, not never", () => {
+  const nodes = []; for (let x = -1500; x <= 1500; x += 100) nodes.push({ x, z: 0 });
+  const edges = nodes.map((_, i) => [i - 1, i + 1].filter((j) => j >= 0 && j < nodes.length).map((to) => ({ to })));
+  const S = { nodes, edges, nearest: (x, z, _m, w) => { let b = null, bd = Infinity; nodes.forEach((n, i) => { const d = Math.hypot(n.x - x, n.z - z); if (d < bd) { bd = d; b = i; } }); return bd <= w + 60 ? b : null; },
+    route: (a, b) => { const st = a < b ? 1 : -1, pts = [], s = []; for (let i = a; ; i += st) { const n = nodes[i]; s.push(pts.length ? s[s.length - 1] + 100 : 0); pts.push([n.x, n.z]); if (i === b) break; } return { pts, s, length: s[s.length - 1] }; } };
+  // (Cars nose to tail over every corner but the scene's, in both lanes.)
+  const queue = nodes.filter((n) => Math.abs(n.x) > 100).flatMap((n) => [-12, -6, 0, 6, 12].flatMap((k) => [-1.9, 1.9].map((z) => ({ id: `q${n.x}:${k}:${z}`, model: "sedan", x: n.x + k, z, yaw: Math.PI / 2, speed: 0 }))));
+  const run = (street, unseen) => {
+    const scenes = crashScenes({ THREE, group: new THREE.Group(), groundAt: () => 0, streets: () => S, traffic: () => street, street: () => street, focus: () => ({ x: 20, z: 0 }), unseenAt: () => unseen, notify: () => {}, clear: () => {}, mechanicNear: () => null, dims: VEHICLE_DIMS, shut: () => {} });
+    for (let now = 1000; now < 31_000; now += 50) { scenes.casualty({ id: "npc:hurt", x: 20, z: 3.5, yaw: 0.4 }, now); scenes.step(0.05, now, now / 1000); const [a] = scenes.vehicles(); if (a) return { t: (now - 1000) / 1000, far: Math.abs(a.x - 20) }; }
+    return null;
+  };
+  const open = run([], true), shut = run(queue, true);
+  assert.ok(open, "with the street clear it comes"); assert.ok(shut, "and with a queue on its corner"); assert.ok(shut.t < open.t + 8, `${shut.t} s, ${open.t} s clear`); assert.ok(shut.far > 120, `put in ${shut.far.toFixed(0)} m from the scene`);
+  assert.equal(run(queue, false), null, "never where you would see it put there");
+});

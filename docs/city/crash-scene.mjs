@@ -186,7 +186,13 @@ export function crashScenes({ THREE, group, groundAt, streets, traffic, focus, u
     if (!v.out) {
       // (In from the corner it comes by, when there is room for it there.)
       const p = poseAt(v.d); Object.assign(v, { x: p.x, z: p.z, yaw: p.yaw });
-      if (deepest(v, p, round(v, list, dims), dims, 1.5).worst > 0) { v.v = 0; return false; }
+      if (deepest(v, p, round(v, list, dims), dims, 1.5).worst > 0) {
+        // (A queue stood on that corner: a second there, then the next place along its way that you do not see and that
+        // is well short of the scene; round again from the corner. It waited there for good, and nobody came: 12-25.)
+        v.v = 0; v.waitIn = (v.waitIn || 0) + dt;
+        if (v.waitIn > 1) { v.waitIn = 0; const next = v.d + 8, q = next < Math.min(90, ends - 90) ? poseAt(next) : null; v.d = q && (!unseenAt || unseenAt(q.x, q.z)) ? next : 0; }
+        return false;
+      }
       v.out = true;
     }
     const left = ends - v.d, was = v.v;
