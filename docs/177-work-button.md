@@ -24,13 +24,21 @@ acts and why some have no button: docs/171, section 2.
 - Off a shift you use your own tools. Boarding up a window pays, unless you broke it.
 - The hose and the fishing line are to be Unreal's own cable, between two real things, while the act is on.
 
+- With several pieces of work in reach, `R` offers the nearest you have the tools for. Nobody passing starts to talk
+  to you while you work, or stand at work you could do; you can still talk to them.
+- With nothing offered `R` does nothing, but for loading a pistol in your hand that is not full.
+
 ## Built
 
-| Act | Rules and sidecar | Unreal code | Seen in Unreal |
-|---|---|---|---|
-| 13 stock, 7 sweep, 9 litter, 10 rubbish, 14 unload, 12 board | yes, tested | written | not yet |
-| 6 windows | the film only | written | not yet |
-| the rest | rows, not offered | hose, line and films written | no |
+| Act | Rules and sidecar | Seen in Unreal, 25 December |
+|---|---|---|
+| 13 stock | yes, tested | yes: the hands at the shelf, and it is full |
+| 9 litter, 10 rubbish | yes, tested | yes: the bag filled, carried and left at the kerb |
+| 7 sweep | yes, tested | the move and the heap; not yet with the broom in the hands |
+| 14 unload | yes, tested | the box carried and set down three times; not yet the lift from the side |
+| 12 board | yes, tested | not yet, first to last |
+| 1, 2, 3, 6 | drafted and tested, not in the tree | no: rows, not offered |
+| the rest | rows, not offered | no |
 
 ## Sources
 
