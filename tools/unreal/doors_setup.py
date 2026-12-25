@@ -97,6 +97,14 @@ class Doors:
                 task.set_editor_property(name, value)
             unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
             self.setup["share_pictures"](folder)
+            # (A shut leaf is a copy of one mesh, and its material must say it may be drawn so: unmarked, the editor made
+            # each again at every start, and a packaged game draws it in the grey default.)
+            for path in library.list_assets(folder, recursive=True):
+                material = library.load_asset(path)
+                if isinstance(material, unreal.MaterialInstanceConstant):
+                    unreal.MaterialEditingLibrary.set_material_usage_override(material, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES, True, True)
+                    unreal.MaterialEditingLibrary.update_material_instance(material)
+                    library.save_loaded_asset(material, only_if_is_dirty=False)
         surfaces_setup.learn(source)
         meshes = []
         for path in library.list_assets(folder, recursive=True):
