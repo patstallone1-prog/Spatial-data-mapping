@@ -222,4 +222,4 @@ def test_the_freeze_walk_walks():
     from pathlib import Path
     cpp = (Path(__file__).parents[1] / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideWorldActors.cpp").read_text()
     assert "MoveForward(float Value) { ForwardHeld = Tour.Num() ? TourWalk : Value; }" in cpp
-    assert "TourWalk = Stop.Walk;" in cpp
+    assert "TourWalk = bHeldUp ? 0.f : Stop.Walk;" in cpp
