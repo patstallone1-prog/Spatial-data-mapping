@@ -39,3 +39,14 @@ def test_a_bvh_is_read_as_it_was_captured(tmp_path):
     assert take["names"][:2] == ["Hips", "Arm"]
     assert np.allclose(take["at"][0, 1], [0, 2, 0])
     assert np.allclose(take["at"][1, 1], [-1, 0, 0], atol=1e-6)
+
+
+def test_the_work_folder_is_what_comes_in(monkeypatch):
+    """crime_setup's importer, given the work's folder, reads that folder (it once brought in the break-in's glass)."""
+    import crime_setup
+    import work_setup
+
+    monkeypatch.setattr(crime_setup, "MODELS", work_setup.MODELS)
+    names = {p.stem for p in crime_setup.model_files()}
+    assert {"push_broom", "litter_can", "litter_bottle", "litter_pack"} <= names
+    assert not any(n.startswith("glass_") for n in names)

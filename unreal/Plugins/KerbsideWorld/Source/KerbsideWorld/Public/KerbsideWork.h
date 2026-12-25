@@ -43,7 +43,7 @@ public:
     void TapInTime(int32 N) { Taps = N; }
 
     /** You, put where the shift wants you next (pictures only). */
-    void GoToWork();
+    void GoToWork(float Off = 0.f, float Up = 20.f);
 
     /** How far off the nearest beat a moment is (s): early is less than nought. Pure. */
     static double OffBeat(double Since, double Every);

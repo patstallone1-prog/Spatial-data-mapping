@@ -61,10 +61,10 @@ static FAutoConsoleCommandWithWorldAndArgs InTimeCommand(TEXT("Kerbside.InTime")
     {
         if (UKerbsideWork* Work = World ? World->GetSubsystem<UKerbsideWork>() : nullptr) Work->TapInTime(Args.Num() ? FCString::Atoi(*Args[0]) : 1);
     }));
-// "Kerbside.AtWork": stood where the shift wants you next.
-static FAutoConsoleCommandWithWorld AtWorkCommand(TEXT("Kerbside.AtWork"), TEXT("Stand where the shift wants you next"), FConsoleCommandWithWorldDelegate::CreateLambda([](UWorld* World)
+// "Kerbside.AtWork [cm] [cm up]": stood where the shift wants you next, seen from so far off on whichever side is clear.
+static FAutoConsoleCommandWithWorldAndArgs AtWorkCommand(TEXT("Kerbside.AtWork"), TEXT("Stand where the shift wants you next, seen from [cm] off, [cm] up"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 {
-    if (UKerbsideWork* Work = World ? World->GetSubsystem<UKerbsideWork>() : nullptr) Work->GoToWork();
+    if (UKerbsideWork* Work = World ? World->GetSubsystem<UKerbsideWork>() : nullptr) Work->GoToWork(Args.Num() ? FCString::Atof(*Args[0]) : 0.f, Args.Num() > 1 ? FCString::Atof(*Args[1]) : 20.f);
 }));
 #endif
 
@@ -342,6 +342,7 @@ void UKerbsideWork::Carry(AKerbsideWalker* Who)
     UStaticMeshComponent* C = HandPart.Get();
     FVector At, Along, Palm, Left;
     if (!C || !Body || !AKerbsideLiveCity::HandOf(Body, At, Along, Palm)) return;
+    if (C->bOwnerNoSee != Body->bOwnerNoSee) C->SetOwnerNoSee(Body->bOwnerNoSee);
     const FBox Box = C->GetStaticMesh()->GetBoundingBox();
     const FVector Ahead = Who->GetActorForwardVector(); const float Turn = ImportYaw(), Tall = Box.GetSize().Z;
     const bool bTwo = Bone(Body, TEXT("LeftHand"), Left);
@@ -491,7 +492,7 @@ void UKerbsideWork::Tick(float Dt)
         Water(Who, Jet == TEXT("can") && HandPart.IsValid() ? HandPart->Bounds.Origin + Who->GetActorForwardVector() * 20.0 : At + Along * 12.0, Dt);
 }
 
-void UKerbsideWork::GoToWork()
+void UKerbsideWork::GoToWork(float Off, float Up)
 {
     const APlayerController* PC = GetWorld()->GetFirstPlayerController();
     AKerbsideWalker* Who = PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr;
@@ -500,6 +501,17 @@ void UKerbsideWork::GoToWork()
     // (On this floor if it goes on to there; else on the ground under the sky.)
     const double Feet = Who->GetActorLocation().Z - Who->GetSimpleCollisionHalfHeight(); float Z = 0.f;
     if (AKerbsideLiveCity::FindGround(GetWorld(), FVector(Goal.X, Goal.Y, Feet + 60.0), 200.f, Z) || AKerbsideLiveCity::FindGround(GetWorld(), FVector(Goal.X, Goal.Y, 20000.0), 40000.f, Z)) Who->StandIn(FVector(Goal.X, Goal.Y, Z), GoalFace);
+    if (Off <= 0.f || !GEngine) return;
+    // (The first side, going round from ahead, with nothing between the eye and you.)
+    const FVector Mid(Goal.X, Goal.Y, Z + 95.0); FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideWorkEye), false, Who);
+    float Best = 60.f, Far = 0.f;
+    for (const float D : { 60.f, -60.f, 95.f, -95.f, 35.f, -35.f, 130.f, -130.f })
+    {
+        FHitResult Hit; const FVector To = Mid + FRotator(0.f, GoalFace + D, 0.f).Vector() * (Off + 25.f) + FVector(0.0, 0.0, Up);
+        const float Clear = GetWorld()->LineTraceSingleByChannel(Hit, Mid, To, ECC_Visibility, Params) ? Hit.Distance : Off + 25.f;
+        if (Clear > Far + 5.f) { Far = Clear; Best = D; }
+    }
+    GEngine->Exec(GetWorld(), *FString::Printf(TEXT("Kerbside.From %.0f %.0f %.0f"), Best, FMath::Max(90.f, FMath::Min(Off, Far - 20.f)), Up));
 }
 
 TStatId UKerbsideWork::GetStatId() const { RETURN_QUICK_DECLARE_CYCLE_STAT(UKerbsideWork, STATGROUP_Tickables); }
@@ -523,7 +535,10 @@ void UKerbsideWork::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const
     {
         // The shift, and over the place itself the way to what is next.
         const double Away = bGoal ? FVector::Dist2D(Goal, Here) / 100.0 : 0.0;
-        Boxed(Task.IsEmpty() ? FString::Printf(TEXT("At work: %s"), *Title) : bGoal && Away > 3.0 ? FString::Printf(TEXT("At work: %s, %.0f m"), *Task, Away) : FString::Printf(TEXT("At work: %s"), *Task), W * .5f, H * .115f, 1.f);
+        // (Top left, clear of the notices: the two were written over each other.)
+        const FString Line = Task.IsEmpty() ? FString::Printf(TEXT("At work: %s"), *Title) : bGoal && Away > 3.0 ? FString::Printf(TEXT("At work: %s, %.0f m"), *Task, Away) : FString::Printf(TEXT("At work: %s"), *Task);
+        float Wide = 0.f, High = 0.f; Hud->GetTextSize(Line, Wide, High, Font, 1.f);
+        Boxed(Line, 24.f + Wide * .5f, H * .035f, 1.f);
         FVector2D Screen;
         if (bGoal && !Task.IsEmpty() && Away > 3.0 && PC->ProjectWorldLocationToScreen(FVector(Goal.X, Goal.Y, Here.Z + 60.0), Screen) && Screen.X > 0.0 && Screen.Y > 0.0 && Screen.X < W && Screen.Y < H)
             for (int32 I = 0; I < 7; ++I) Hud->DrawRect(Gold, Screen.X - 7.f + I, Screen.Y + I, 14.f - I * 2.f, 1.f);

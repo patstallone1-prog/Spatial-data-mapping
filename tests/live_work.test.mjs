@@ -78,3 +78,16 @@ test("boarding up: tapped in time, a board every few blows, and nothing for a wi
 });
 test("put away with you: an arrest or a card ends it", async () => { const c = city(); await atWork(c, "sweep"); const s = c.work.found.find((q) => q.act === "sweep"); await c.play.act({ act: "shop_out" }); c.to(s.spot); await c.step(5); await c.r(); c.play.card("x", "X", [], [{ id: "ok", word: "OK" }]); await c.step(2); assert.equal(c.work.on, null); });
 test("the end of a shift, at the till", async () => { const c = city(); await atWork(c, "sweep"); c.p.clocked.task = null; c.p.clocked.next_task = Infinity; await c.step(1); assert.equal(c.prompt().word, "End your shift"); const r = await c.r(); assert.ok(r.ok, r.error); assert.equal(c.p.clocked, null); assert.match(c.said(), /shift is over/); });
+
+test("a talk is taken leave of when work begins, and none opens till it is done", async () => {
+  const c = city(); await atWork(c, "sweep"); const site = c.work.found.find((s) => s.act === "sweep"); await c.play.act({ act: "shop_out" }); c.to(site.spot); await c.step(5);
+  const B = c.play.bar, one = { id: "home:1:0", x: site.spot.x + 0.8, z: site.spot.z, yaw: 0, person: { id: "home:1:0", name: "Ana Diaz", sex: "female", age: 30, role: "clerk" } };
+  if (!B.ready) for (let i = 0; i < 40 && !B.ready; i += 1) await new Promise((r) => setTimeout(r, 25)); assert.ok(B.ready, "the script is in"); const had = c.play.talks.entries.bind(c.play.talks); c.play.talks.entries = () => [...had(), one];
+  assert.ok(B.start(one)); B.state.until = -1; await c.step(1); /* (the bar goes by the real clock: what they say first is taken as said) */ assert.ok(c.play.snapshot().hints.length, "words to pick"); assert.equal(B.talkingTo, one.id);
+  assert.ok((await c.r()).ok); assert.ok(c.work.on); assert.equal(c.play.snapshot().hints.length, 0, "no words over the work"); await c.step(75); assert.equal(B.talkingTo, null, "over");
+  if (c.work.on || c.work.load) assert.deepEqual(c.play.speakTo(one.id), { ok: false, error: "your hands are busy" });
+  c.work.on = null; assert.ok(c.play.speakTo(one.id).ok, "and after it you can talk again");
+});
+test("you work a metre or more out from the front, and look at what you do", async () => {
+  const c = city(); let n = 0; for (const pl of c.live.roster.places.values()) { if (!pl.shops?.length || !pl.door) continue; const f = c.work.front(pl); if (!f || f.kerb === null || f.kerb - f.wall < 1.4) continue; n += 1; assert.ok(f.walk - f.wall >= 0.999, `${pl.id}: ${f.walk - f.wall}`); assert.ok(f.walk < f.kerb); } assert.ok(n > 3, `${n} fronts`);
+});

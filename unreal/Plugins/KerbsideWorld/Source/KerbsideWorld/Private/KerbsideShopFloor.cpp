@@ -453,6 +453,8 @@ void UKerbsideShopFloor::Hang(FKerbsideBagOn& On, USkeletalMeshComponent* Body, 
     }
     const FQuat Facing = FRotator(0.f, Body->GetOwner()->GetActorRotation().Yaw, 0.f).Quaternion();
     On.Held->SetWorldRotation(Facing);
+    // (Not drawn when the body it hangs on is not: through your own eyes the strap hung across the view.)
+    if (On.Bag->bOwnerNoSee != Body->bOwnerNoSee) On.Bag->SetOwnerNoSee(Body->bOwnerNoSee);
     const FVector Top = On.Held->GetComponentLocation();
     // Put where it hangs: at first, when it is shown again, and after a jump no swing could follow.
     if (!On.Bag->IsVisible() || !On.Bag->IsSimulatingPhysics() || FVector::DistSquared(Top, On.Was) > FMath::Square(150.0))

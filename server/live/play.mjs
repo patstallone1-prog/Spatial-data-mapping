@@ -249,7 +249,7 @@ export class LivePlay {
         return r;
       },
       fmt: (x) => R.fmt(x), onPhone: (e) => /phone|calling/.test(e.activity || ""), ring: (on) => { if (on) this.sounds.hear("phone_buzz"); }, onCall: () => {},
-      free: () => !this.moment && (!this.car.active || this.talks.atWindow()) && !this.riding && !this.courtroom.active && !this.police.locked && !this.crime?.busyWith() && !(live.player.speed > 1.5),
+      free: () => !(this.crime?.work.busyHands() && !this.bar.talkingTo) && !this.moment && (!this.car.active || this.talks.atWindow()) && !this.riding && !this.courtroom.active && !this.police.locked && !this.crime?.busyWith() && !(live.player.speed > 1.5),
       callers: () => { const p = this.self(); return (p && this.world()?.callersFor?.(p.id)) || []; },
       caller: (kind) => { const name = { boss: "Work", lawyer: "Your lawyer" }[kind] || "Unknown number"; return { id: `call:${kind}`, name, sex: hash32(kind) % 2 ? "female" : "male", age: 42, tone: ["warm", "direct", "expressive"][hash32(kind) % 3], role: "resident" }; } });
   }
@@ -287,6 +287,7 @@ export class LivePlay {
   speakTo(id) {
     const e = this.people.find((q) => q.id === id) || this.talks.entries().find((q) => q.id === id);
     if (!e || e.down || e.extra || !e.person) return { ok: false, error: "nobody there to talk to" };
+    if (this.crime.work.busyHands()) return { ok: false, error: "your hands are busy" };
     if (Math.hypot(e.x - this.at.x, e.z - this.at.z) > 4.4) { this.notify("Go a little nearer to talk."); return { ok: false, error: "too far" }; }
     return { ok: Boolean(this.bar.start(e)) };
   }
@@ -593,7 +594,7 @@ export class LivePlay {
     this.readPhone();
     const now = this.now(), m = this.moment, court = this.courtroom.active;
     if (m?.until && now > m.until && m.kind !== "card" && !m.choices.length) this.moment = null;
-    const S = this.summons, hints = m ? m.choices.map(({ id, word }) => ({ id, word })) : court ? [{ id: "next", word: "Next" }] : this.phone?.chat && this.phone.buttons.length ? this.phone.buttons : this.talk.hints.length ? this.talk.hints : S ? [{ id: `court:${S.id}`, word: "Court" }, { id: "later", word: "Later" }] : [];
+    const S = this.summons, hints = m ? m.choices.map(({ id, word }) => ({ id, word })) : court ? [{ id: "next", word: "Next" }] : this.phone?.chat && this.phone.buttons.length ? this.phone.buttons : this.talk.hints.length ? (this.crime.work.busyHands() ? [] : this.talk.hints) : S ? [{ id: `court:${S.id}`, word: "Court" }, { id: "later", word: "Later" }] : [];
     const line = this.talk.line ? { name: this.talk.line.name || "", text: this.talk.line.text, me: Boolean(this.talk.line.me) } : this.talk.ringing ? { name: "Phone", text: this.talk.ringing, me: false } : S && !hints.some((h) => h.id === "answer") && !this.talk.hints.length ? { name: "Summons", text: `${S.name}. Your hearing is open now.`, me: false } : null;
     return { you: { hold: this.hold, pose: this.pose, hidden: this.hidden, inside: court ? "court" : null, out: this.car.out && now - this.car.out < 1500 ? this.car.out : 0, place: this.place && (this.hold || now - this.trust < 6000) ? { ...this.place, x: round(this.place.x), z: round(this.place.z), yaw: round(this.place.yaw, 1000) } : null },
       phone: this.phone && !m ? this.phone : null, mail: m ? null : this.talks.snapshot(), sold: [...this.talks.sold], shopping: this.shopping.snapshot(),

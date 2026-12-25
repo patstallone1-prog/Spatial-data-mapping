@@ -53,7 +53,7 @@ export class LiveWork {
     for (let m = 0; m < 14 && kerb === null; m += 0.2) { const x = d.x + ox * m, z = d.z + oz * m; if (this.indoors(x, z)) wall = m + 0.2; else if (this.road(x, z)) kerb = m; }
     // (``walk``: how far out you stand to work on the pavement, clear of the wall and the road.)
     if (wall > 5) { this.fronts.set(key, null); return null; }
-    const f = { x: d.x, z: d.z, ox, oz, ax: -oz, az: ox, kerb, wall, walk: kerb === null ? wall + 1.3 : Math.min(wall + 1.3, (wall + kerb) / 2) }; this.fronts.set(key, f); return f;
+    const f = { x: d.x, z: d.z, ox, oz, ax: -oz, az: ox, kerb, wall, walk: kerb === null ? wall + 1.5 : Math.max(wall + Math.min(1, Math.max(0.3, kerb - wall - 0.3)), Math.min(wall + 1.5, (wall + kerb) / 2)) }; this.fronts.set(key, f); return f;
   }
   at(f, out, side) { return { x: f.x + f.ox * out + f.ax * side, z: f.z + f.oz * out + f.az * side }; }
   //: On the pavement ``side`` along from the door, or as near as there is any.
@@ -190,6 +190,8 @@ export class LiveWork {
       return await this.begin(w.site);
     } finally { this.busy = false; }
   }
+  //: Talk is taken leave of as the work begins (LivePlay's bar opens no other till the hands are free).
+  hush() { const P = this.play, B = P.bar; if (!B?.talkingTo) return; this.hushed = P.now(); if (P.talk.hints.some((h) => h.id === "leave")) B.pick("leave"); else B.end(); }
   async begin(site) {
     const P = this.play, row = ACT[site.act], lift = row.play === "carry";
     if (!lift || !site.begun) {
@@ -197,9 +199,10 @@ export class LiveWork {
       if (!r.ok) { P.notify(r.error); return r; }
       site.begun = true; site.units = r.units; await P.fresh?.();
     }
+    this.hush();
     if (lift) { const t = site.things.pop(); this.lifted = P.now(); this.load = { act: row.id, model: t?.model || BOX, s: t?.s || 1, big: row.id === "unload", place: site.place, site }; return { ok: true, lifted: true }; }
     this.held = true;
-    this.on = { row, site, units: site.units, done: 0, k: 0, at: { x: P.at.x, z: P.at.z }, face: facing(P.at, site.to || site.spot), letGo: null, sending: false, hits: 0, clip: null };
+    this.on = { row, site, units: site.units, done: 0, k: 0, at: { x: P.at.x, z: P.at.z }, face: facing(P.at, site.to || site.things?.[0] || site.spot), letGo: null, sending: false, hits: 0, clip: null };
     if (row.id === "sweep") { const f = this.front(site.place); this.on.heap = this.pave(f, 2.4); }
     return { ok: true, units: site.units };
   }
@@ -271,6 +274,7 @@ export class LiveWork {
     if (P.hold || P.moment || P.courtroom.active) { if (this.on) this.stop(); this.load = null; return; }
     if (now - (this.lookedAt ?? -Infinity) > 400) { this.lookedAt = now; this.found = this.look(); this.ready(); this.left = this.left.filter((q) => now < q.until); for (const [k, s] of this.sites) if (now - s.seen > 30_000 && !s.heap && s !== this.on?.site && s !== this.load?.site) this.sites.delete(k); }
     if (this.van?.leaves && (far(this.van, P.at) > 60 || P.shopping?.now)) this.van = null;
+    if (this.busyHands() && P.bar?.talkingTo && now - (this.hushed ?? now) > 6000) P.bar.end();
     const o = this.on; if (!o) return;
     if (far(o.at, P.at) > 1.6 || (o.row.play === "hold" && !this.held && now - (o.letGo ?? now) > WAIT_MS)) { this.stop(); return; }
     if (o.row.play === "hold" && this.held && !o.sending) { o.k = Math.min(1, o.k + dt / o.row.unit_s); if (o.k >= 1) this.piece(); }
