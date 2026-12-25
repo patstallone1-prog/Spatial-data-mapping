@@ -17,13 +17,14 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { clockOf, fleetTime } from "../../docs/city/clock.mjs";
-import { BIKE_DIMS, BIKE_TOP_MS, City, Drivers, PARK_LANE, Roster, TRAFFIC, edgeKey, junctionAt, segOf, signalAt } from "../../docs/city/fleet.mjs";
+import { BIKE_DIMS, BIKE_TOP_MS, City, Drivers, PARK_LANE, PULL, Roster, TRAFFIC, alongBackOut, edgeKey, junctionAt, segOf, signalAt } from "../../docs/city/fleet.mjs";
 import { DrawnNav } from "../../docs/city/drawn-nav.mjs";
 import { BIKE_LANE, DRIVE_LANE, SPEED_MS, alongRoute, hash32, setDrawnNav, setLaneIslands } from "../../docs/city/people.mjs";
 import { SERVICE, lagFor, letOn, paceFor, wayAhead } from "../../docs/city/service-traffic.mjs";
 import { buildLines, busesAt, prepareBusTracks } from "../../docs/city/transit.mjs";
 import { VEHICLE_DIMS, bodyOf, paintOf } from "../../docs/city/vehicles.mjs";
 import { REGION, ROOT } from "./district.mjs";
+import { SolidStreet } from "./solid-street.mjs";
 import { LIVERY } from "./models.mjs";
 import { bagCarried } from "./street-bags.mjs";
 import { Walkers } from "./walkers.mjs";
@@ -141,6 +142,7 @@ export class LiveCity {
       walkEnds: (...a) => city.walkEnds(...a), holdWalk: (...a) => city.holdWalk(...a), lagOf: (key) => city.walkLags.get(key)?.lag || 0,
       wallAt: (x, z) => Boolean(city.footprintAt(x, z)), roadAt: (x, z) => Boolean(city.kerbside?.onRoad?.(x, z)), signalAt: (node, bearing, t) => signalAt(streets, node, bearing, t),
     });
+    this.solid = new SolidStreet(this);
     this.busLag = new Map(); this.busMem = new Map(); this.signalNodes = null;
     this.scan = { people: [], vehicles: [] }; this.warm = false; this.scanAt = { x: Infinity, z: Infinity, ms: -Infinity };
     this.play = null; this.hits = [];
@@ -211,9 +213,12 @@ export class LiveCity {
     this.people = this.framePeople(tt, tsec, dt, focus);
     if (this.planMs) c.budgetPlans(this.planMs);
     this.vehicles = this.frameVehicles(tt, tsec, dt, focus);
-    for (const v of this.vehicles) { const q = this.lastCarAt.get(v.id); if (q) { q.x = v.x; q.z = v.z; q.yaw = v.yaw || 0; q.ms = ms; } else this.lastCarAt.set(v.id, { x: v.x, z: v.z, yaw: v.yaw || 0, ms }); }
     //: What becomes of the player, and of whoever they meet (play.mjs), over the street as it is.
     this.play?.step(dt, ms, tt, this.people, this.vehicles);
+    // Then nothing in another's place, whoever put it there (solid-street.mjs), and where each was seen.
+    const mine = this.player.said && this.player.driving ? [{ id: "!you", model: this.play?.car.model || "sedan", x: this.player.x, z: this.player.z, yaw: this.player.yaw, speed: this.player.speed }] : [];
+    this.solid.settle(this.vehicles.filter((v) => !v.hidden && !this.play?.elsewhere(v.id)), [...(this.play?.units || []), ...this.buses.map((b) => ({ id: b.id, model: "bus", x: b.x, z: b.z, yaw: b.yaw, speed: b.dwelling ? 0 : b.speed || 0 })), ...mine], focus, dt, ms);
+    for (const v of this.vehicles) { const q = this.lastCarAt.get(v.id); if (q) { q.x = v.x; q.z = v.z; q.yaw = v.yaw || 0; q.ms = ms; } else this.lastCarAt.set(v.id, { x: v.x, z: v.z, yaw: v.yaw || 0, ms }); }
     if (this.lastCarAt.size > 2000) for (const [id, q] of this.lastCarAt) if (ms - q.ms > 5000) this.lastCarAt.delete(id);
     return this.snapshot(ms, tt);
   }
@@ -254,6 +259,10 @@ export class LiveCity {
     for (const e of this.scan.vehicles) {
       const v = e.v, s0 = e.s;
       const base = { id: v.id, vehicle: v, model: v.model, shade: v.shade, plate: v.plate || null };
+      // (Answering a call, taken by you, or a wreck: not on its round as well, driven unseen through the street and stopped for.)
+      const gone = this.play?.elsewhere(v.id), wreck = this.play?.wrecks.get(v.id);
+      if (gone) continue;
+      if (wreck) { out.push(Object.assign(base, { x: wreck.x, z: wreck.z, yaw: wreck.yaw || 0, moving: false, speed: 0, wrecked: true })); continue; }
       if (s0.state !== "driving") { parkedAt(base, s0); out.push(base); continue; }
       let leg = s0.leg, route = null, key = null;
       if (s0.roam) {
@@ -294,7 +303,7 @@ export class LiveCity {
       else if (lagged <= 0.05) out.push(parkedAt(base, route.startSpot || alongRoute(route, 0, PARK_LANE)));
       else {
         const pos = this.easeToSpots(route, lagged, alongRoute(route, lagged, v.bike ? BIKE_LANE : DRIVE_LANE));
-        Object.assign(base, pos, { moving: true, speed: route.length / durS });
+        Object.assign(base, pos, { moving: true, speed: route.length / durS, ends: Math.min(lagged, route.length - lagged), routeRef: route, routeD: lagged, routeSide: v.bike ? BIKE_LANE : DRIVE_LANE });
         out.push(base);
       }
     }
@@ -311,14 +320,22 @@ export class LiveCity {
       const [bw, , bl] = VEHICLE_DIMS.bus;
       blockers.push({ x: b.x, z: b.z, yaw: b.yaw, v: b.dwelling ? 0 : b.speed || 0, length: bl, width: bw, kind: b.dwelling ? "a bus at its stop" : "a bus" });
     }
+    // (The police, an ambulance, a tow truck, a wreck, someone lying hurt: in the street as anything is.)
+    for (const b of this.play?.inStreet() || []) if (Math.abs(b.x - focus.x) <= SIM_M && Math.abs(b.z - focus.z) <= SIM_M) blockers.push(b);
+    blockers.push(...this.solid.told(tt.ms));
     if (sim.length) {
       const step = D.step(Math.min(dt || 0.1, 0.1), tsec, sim, obstacles, blockers);
       if (this.play && step.hits?.length) this.hits.push(...step.hits);
       for (const r0 of step.cars) {
         const { base } = legOf.get(r0.id), route = r0.route || legOf.get(r0.id).route;
         if (r0.arrived) { out.push(parkedAt(base, route.endSpot || alongRoute(route, route.length, PARK_LANE))); continue; }
-        const pos = this.easeToSpots(route, r0.d, alongRoute(route, r0.d, D.stateOf(r0.id)?.side || DRIVE_LANE), { steered: r0.pulledOut });
-        Object.assign(base, pos, { moving: Math.abs(r0.v) > 0.2, speed: Math.abs(r0.v), held: r0.held || 0, braking: Boolean(r0.braking), signal: r0.signal || 0, reversing: Boolean(r0.reversing), sim: true });
+        const side = D.stateOf(r0.id)?.side || DRIVE_LANE;
+        let pos = this.easeToSpots(route, r0.d, alongRoute(route, r0.d, side), { steered: r0.pulledOut });
+        // (In its stall and backing out of it, as the rules have it (view.mjs): it was in the lane already, in whoever came up it.)
+        const looking = r0.pull?.phase === "look", back = (looking || r0.pull?.phase === "back") && route.startSpot?.back, going = back && !looking && r0.pull.u < 1;
+        if (back) pos = { ...pos, ...alongBackOut(back, looking ? 0 : r0.pull.u) };
+        Object.assign(base, pos, { moving: Math.abs(r0.v) > 0.2 || Boolean(going), speed: going ? PULL.back_speed : Math.abs(r0.v), held: r0.held || 0, braking: Boolean(r0.braking), signal: r0.signal || 0, reversing: Boolean(r0.reversing || going),
+          sim: !r0.jump && !back, simX: pos.x, simZ: pos.z, ends: Math.min(r0.d, route.length - r0.d), routeRef: route, routeD: r0.d, routeSide: side });
         out.push(base);
       }
     }

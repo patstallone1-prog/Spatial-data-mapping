@@ -172,9 +172,31 @@ export class LivePlay {
       // (Unreal plays the pose by its name; every one of them is among the people's clips.)
       hasMove: () => false, playMove: () => null, stopMove: () => {},
       // (Several cars, the parts they take and how it ends: chase.mjs; whether you are armed: play-robbery.mjs.)
-      door: (named) => this.crime.robbery.traced(named), chase: createChase(R), armed: () => this.crime.robbery.armed(), pace: () => Math.abs(live.player.speed || 0), fired: (u) => this.crime.robbery.officerFired(u), inTheWay: (u) => this.inTheWay(u), mainRoad: (x, z) => mainRoad(live.streets, x, z), stepAway: (at, x, z, m) => this.stepRound(at, x, z, m),
+      door: (named) => this.crime.robbery.traced(named), chase: createChase(R), armed: () => this.crime.robbery.armed(), pace: () => Math.abs(live.player.speed || 0), fired: (u) => this.crime.robbery.officerFired(u), inTheWay: (u) => this.inTheWay(u), dims: VEHICLE_DIMS, street: () => [...this.street(), ...this.scenes.vehicles()], onRoad: live.city.kerbside?.onRoad ? (x, z) => live.city.kerbside.onRoad(x, z) !== false : null, mainRoad: (x, z) => mainRoad(live.streets, x, z), stepAway: (at, x, z, m) => this.stepRound(at, x, z, m),
       sightBlocked: (...a) => this.sight(...a), incident: () => {}, wallNear: (...a) => this.wallNear(...a), kerbNear: (...a) => this.kerbNear(...a), groundAt: () => 0,
       homeAt: () => { const h = P.home(); return h ? { ...h, label: "home" } : { x: P.at.x, z: P.at.z, yaw: 0, label: "where you were" }; } });
+  }
+  //: Everything in the street with wheels but the police and the crews, and who is on foot in the road: what they
+  //: drive through (way-through.mjs). Made once a step.
+  street() {
+    if (this.streetOf?.n === this.live.frames) return this.streetOf.list;
+    const list = [], K = this.live.city.kerbside?.onRoad, me = this.car.active ? this.car : this.at;
+    for (const v of this.live.vehicles) if (!v.hidden && !this.elsewhere(v.id)) list.push(v);
+    for (const b of this.live.buses) list.push({ id: b.id, model: "bus", x: b.x, z: b.z, yaw: b.yaw, speed: b.dwelling ? 0 : b.speed || 0 });
+    for (const q of this.people || []) if (!K || K(q.x, q.z)) list.push({ id: q.id, size: q.down ? [1.9, 0.4, 1.9] : [0.8, 1.7, 0.8], x: q.x, z: q.z, yaw: q.yaw || 0, speed: q.moving ? q.speed || 1.3 : 0 });
+    list.push(this.car.active ? { id: "!you", model: this.car.model, x: me.x, z: me.z, yaw: me.yaw, speed: Math.abs(this.car.speed) } : { id: "!you", size: [0.9, 1.7, 0.9], x: me.x, z: me.z, yaw: me.yaw, speed: 0 });
+    this.streetOf = { n: this.live.frames, list }; return list;
+  }
+  //: One of the city's vehicles that is not on its round: a patrol answering a call, one you have taken.
+  elsewhere(id) { return Boolean(this.police?.hidden(id) || this.taken?.has(id)); }
+  get units() { return [...(this.police?.vehicles() || []), ...(this.scenes?.vehicles() || [])]; }
+  //: The same for the traffic's rules, which brake for them and go round (sim.mjs).
+  inStreet() {
+    const box = (v, kind) => { const [w, , l] = VEHICLE_DIMS[v.model] || VEHICLE_DIMS.sedan; return { x: v.x, z: v.z, yaw: v.yaw || 0, v: v.speed || 0, length: l, width: w, kind, siren: Boolean(v.siren) }; };
+    const out = this.police.vehicles().map((v) => box(v, "a police car")); for (const v of this.scenes.vehicles()) out.push({ ...box(v, "a crew's"), siren: v.model === "ambulance" && v.phase === "coming" });
+    for (const v of this.live.vehicles) if (v.wrecked && !v.hidden) out.push(box({ ...v, speed: 0 }, "a wreck"));
+    for (const h of this.live.drivers.holds || []) if (h.kind === "hurt" && this.live.city.kerbside?.onRoad?.(h.x, h.z) !== false) out.push({ x: h.x, z: h.z, yaw: 0, v: 0, length: 1.8, width: 1.8, kind: "someone hurt" });
+    return out;
   }
   //: What a police car has in front of it: {side (m to go round by), pace (m/s, where it cannot)}, or null.
   inTheWay(u) {
@@ -205,6 +227,7 @@ export class LivePlay {
   makeScenes() {
     const { live } = this;
     this.scenes = crashScenes({ THREE, group: this.group, groundAt: () => 0, streets: () => live.streets, traffic: () => live.vehicles, focus: () => this.focus(), notify: (t) => this.notify(t), dims: VEHICLE_DIMS,
+      street: () => [...this.street(), ...this.units], onRoad: live.city.kerbside?.onRoad ? (x, z) => live.city.kerbside.onRoad(x, z) !== false : null,
       unseenAt: (x, z) => { const f = this.focus(), d = Math.hypot(x - f.x, z - f.z); return d > 120 || this.sight(f.x, f.z, x, z); },
       clear: ({ vehicles = [], people = [], shop = null }) => {
         for (const id of vehicles) { this.wrecks.delete(id); live.drivers.cars?.delete?.(id); }

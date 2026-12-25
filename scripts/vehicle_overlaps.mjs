@@ -54,7 +54,8 @@ export async function overlaps({ minutes = 10, seed = 0, how = "quiet", area = "
       const n = S.nodes[nxt], d = Math.hypot(n.x - you.x, n.z - you.z), st = Math.min(d, pace * step_s);
       if (!play.police.locked && d > 1e-6) { you.yaw = Math.atan2(-(n.x - you.x), -(n.z - you.z)); you.x += (n.x - you.x) / d * st; you.z += (n.z - you.z) / d * st; }
       if (d - st < 0.05) { from = cur; cur = nxt; nxt = null; }
-      const lane = driving ? 1.8 : 0; if (driving) play.car.vehicle = "mine";
+      // (On the pavement: walked down the middle of the road, the street stood behind you for the whole run.)
+      const e = S.edges[cur]?.find((q) => q.to === nxt), lane = driving ? 1.8 : (e?.half ?? 6) + 1.6; if (driving) play.car.vehicle = "mine";
       live.setPlayer({ x: you.x + Math.cos(you.yaw) * lane, z: you.z - Math.sin(you.yaw) * lane, yaw: you.yaw, y: 0.9, speed: pace, driving });
       if ((how === "chase" || driving) && !on && t > 20 && (k % Math.round(30 / step_s) === 0)) play.police.wanted({ offence: `o${k}`, crime: "robbery", severity: 6 }, { x: you.x, z: you.z });
       if (how === "crash" && k % Math.round(120 / step_s) === Math.round(20 / step_s)) { const v = live.vehicles.filter((q) => q.sim && q.model !== "bike" && Math.hypot(q.x - you.x, q.z - you.z) > 25 && Math.hypot(q.x - you.x, q.z - you.z) < 120)[0]; if (v) play.wrecks.set(v.id, { x: v.x, z: v.z, yaw: v.yaw }); }
