@@ -26,6 +26,17 @@ The exported clothes shops have coloured boxes on their rails and in place of ma
 `shop_rooms.mjs` did not ask `storeFixtures` for `wear: true`. It does now; until the tiles are exported
 again the boxes stay, and the real clothes hang facing out before the rail.
 
+**The receipt.** What the button says is what is charged, the card's fee on the list as a line. After Confirm
+the receipt stands where the list was for 12 seconds: what was bought, tax, what was paid and how, what is left.
+
+**Out without paying.** What is unpaid in the bag or on you is `hot` (plan, section 11) and is an offence of the
+law's own, `theft` (`cmd_bag_leave`, docs/city/bags.mjs). The shop is its victim and phones it in as any victim
+does (docs/city/police.mjs `crime`, `unseenVictim`): charged only if that call gets through, or an officer saw.
+
+**Shut.** The owner had every shop left open round the clock on 6 December (`HOURS.roundTheClock`,
+docs/city/opening-hours.mjs), so none is shut at night. With that off, a shut shop's door says "Shut: opens
+10:00" and does not open to somebody outside; whoever is inside gets out.
+
 ## 2. Goods in Unreal
 
 | Part | Already there | Missing |
@@ -77,7 +88,8 @@ the shape agreed in docs/171 (`{id, paid}` for each place) is given beside it by
 (`-KerbsideTour=`) can dress you (`Kerbside.Pose <fill> place=piece ...`), look from any side
 (`Kerbside.From <degrees> <cm> <cm up>`), bring the view to a thing on a shelf (`Kerbside.Face
 <product|*|*worn> <seconds>`), take it (`Kerbside.Take`) and press what the screen offers
-(`Kerbside.Shop <act> [id]`).
+(`Kerbside.Shop <act> [id]`), stand by a thing (`Kerbside.Beside <product>`) or on a spot of the floor you are on
+(`Kerbside.Inside <x> <y> <yaw>`).
 
 A tour in the city needs the game's own hour to be a shop's: start the sidecar with
 `KERBSIDE_LIVE_AHEAD_MIN`. `-KerbsideHour=` moves the sun alone.
