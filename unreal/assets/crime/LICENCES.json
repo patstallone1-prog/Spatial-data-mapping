@@ -1,0 +1,11 @@
+{
+ "about": "Models for crime in Unreal (docs/174-crime-in-unreal.md), made ready by tools/unreal/fracture_glass.py in Blender 4.5.",
+ "files": {
+  "pistol.glb": {"source": "Poly Haven, Service Pistol", "url": "https://polyhaven.com/a/service_pistol", "licence": "CC0 1.0"},
+  "planks.glb": {"source": "Poly Haven, Modular Wooden Pier (its boards, one by one)", "url": "https://polyhaven.com/a/modular_wooden_pier", "licence": "CC0 1.0"},
+  "glass_home.glb": {"source": "fractured here in Blender from a plain pane", "licence": "the project's own"},
+  "glass_home_wide.glb": {"source": "fractured here in Blender from a plain pane", "licence": "the project's own"},
+  "glass_shop.glb": {"source": "fractured here in Blender from a plain pane", "licence": "the project's own"},
+  "glass_dice.glb": {"source": "fractured here in Blender from a plain pane", "licence": "the project's own"}
+ }
+}
