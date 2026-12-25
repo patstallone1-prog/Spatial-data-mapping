@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createChase, runPace } from "../docs/city/chase.mjs";
+import { caughtStep, createChase, runPace } from "../docs/city/chase.mjs";
 import { createPolice } from "../docs/city/police.mjs";
 import { THREE } from "../server/live/boxes.mjs";
 import { loadCity } from "../server/city/http.mjs";
@@ -81,4 +81,9 @@ test("two patrols called from the same street set off from where they are, one b
 });
 test("an officer is a little slower than you over distance, however fast you really get along", () => {
   const C = R.law.chase; assert.ok(runPace(R, 10) < 5.36); assert.ok(runPace(R, 1) > runPace(R, 10)); assert.ok(runPace(R, 10, 4.4) < 4.4 && runPace(R, 10, 4.4) > 3.5, "held up, they are too"); assert.ok(runPace(R, 10, 1) >= C.run_ms * C.your_least - 1e-9, "but never a stroll"); assert.equal(runPace(R, 10, 9), C.run_ms);
+});
+test("an officer on you: in the first three minutes a shout and four seconds of standing, and at a run it slips; later it holds sooner", () => {
+  const long = (opt) => { const w = {}; let said = null; for (let t = 0; t < 8; t += 0.1) { const r = caughtStep(R, w, 0.1, { gap_m: 0.5, ...opt }); if (r === "shout") said = t; if (r === "held") return { t, said }; } return { t: null, said }; };
+  const early = long({ early: true, pace: 0 }); assert.ok(early.said === 0 && early.t > 3.5 && early.t < 4.3, JSON.stringify(early)); assert.equal(long({ early: true, pace: 4 }).t, null);
+  assert.ok(long({ past: 0, pace: 0 }).t > 3.5); const late = long({ past: 200, pace: 0 }); assert.ok(late.t < 0.7 && late.said === null); assert.ok(long({ past: 200, pace: 4 }).t < 1.2, "and a run is no use for ever");
 });

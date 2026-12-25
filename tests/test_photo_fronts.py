@@ -54,3 +54,17 @@ def test_fronts_lie_on_an_edge_of_the_outline():
         off = [max(abs((p[0] - a[0]) * -t[1] + (p[1] - a[1]) * t[0]) for p in edge)
                for edge in pairwise(ring) if math.dist(*edge) > 0.03]
         assert min(off) < 0.06, key
+
+
+def test_the_colours_seen_are_on_the_houses():
+    walls = [f["appearance"]["colour"] for f in FITS.values() if f["appearance"].get("colour")]
+    assert len(walls) > 0.85 * len(FITS)
+    assert len(set(walls)) > 300 and all(len(c) == 7 and c[0] == "#" for c in walls)
+
+
+def test_a_colour_keeps_the_hue_that_was_seen():
+    from tools.build_photo_fronts import colour, lab
+    # A yellow house whose correction for the light turned it grey, and one read too poorly to use.
+    _, a, b = lab(colour({"hex": "#ecc77d", "paint_hex": "#a0a09c", "confidence": 0.8, "shade": False}))
+    assert b > 30 and abs(a) < 12
+    assert colour({"hex": "#8a6a58", "paint_hex": "#c0a090", "confidence": 0.43}) is None

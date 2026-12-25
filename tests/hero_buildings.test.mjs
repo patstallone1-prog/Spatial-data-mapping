@@ -77,7 +77,9 @@ test("a hero stands turned as its row says, on the ground before its front; Lomb
   const [house, beds] = groups.mapped3d.children.map((g) => new THREE.Box3().setFromObject(g));
   // Turned 90, its front (+z) looks west: ten metres long east to west, two north to south.
   assert.ok(Math.abs(house.max.x - 5) < 1e-6 && Math.abs(house.max.z - 1) < 1e-6);
-  assert.ok(Math.abs(house.min.y - 12.5) < 1e-6, `floor at ${house.min.y}`);      // the ground at its front, z = 5
+  const own = new THREE.Box3().setFromObject(groups.mapped3d.children[0].children[0]);
+  assert.ok(Math.abs(own.min.y - 12.5) < 1e-6, `floor at ${own.min.y}`);      // the ground at its front, z = 5
+  assert.ok(Math.abs(house.min.y - 9.2) < 1e-4, `its walls end at ${house.min.y}`);   // and on down into the hill behind, 9.5 there
   assert.ok(beds.min.y < 8 && beds.max.y > 12, "the beds follow the ground");
   assert.equal(groups.mapped3d.children.length, 2, "the plain models are taken away");
 });
@@ -148,4 +150,31 @@ test("a pane drawn facing in still has its room behind it, not across the buildi
   const { room } = dressed(windows, false);
   for (let i = 2; i < room.P.length; i += 3) assert.ok(Math.abs(room.P[i]) > 9 && Math.abs(room.P[i]) <= 10.001, `a room at ${room.P[i]} m`);
   for (const w of windows) assert.ok(Math.abs(w.out[2] * w.d - (w.tris[0] < 2 ? 10 : -10)) < 0.01, "the pane is where it was drawn");
+});
+test("a hero's wall that ends in the air goes on into the hill, in its own colour, and no other does", () => {
+  const src = module("25d"), feet = new Function(`${src.match(/const HERO_FEET = [\s\S]*?\nconst HERO_FEET_OF = .*/)[0]}\n${lift(src, "heroFeet")}\nreturn heroFeet;`)();
+  const wall = (x0, x1, y, top, z) => [x0, y, z, x1, y, z, x1, top, z, x0, y, z, x1, top, z, x0, top, z], red = (at) => at.map((_, i) => (i % 3 ? 0 : 1));
+  const slope = (x) => 10 - x * 0.5;   // the hill falls to the east: 10 m at x = 0, 5 m at x = 10
+  const at = [...wall(0, 10, 10, 14, 0), ...wall(0, 10, 13, 14, 5)];   // a wall from the floor, and a parapet up at 13 m
+  const [made, ...rest] = feet([{ finish: "brick", at, tint: red(at) }, { finish: "glass", at: wall(0, 10, 10, 12, 8), tint: null }], 10, slope);
+  assert.equal(rest.length, 0);
+  const pts = Array.from({ length: made.at.length / 3 }, (_, i) => made.at.slice(i * 3, i * 3 + 3));
+  assert.ok(pts.every((p) => p[2] === 0), "the parapet and the glass stay as they are");
+  assert.ok(Math.abs(Math.min(...pts.map((p) => p[1])) - 4.7) < 1e-6 && Math.max(...pts.map((p) => p[1])) === 10);
+  for (const [x, y] of pts) if (y < 10) assert.ok(y <= slope(x) - 0.29, `at ${x} it ends ${y}`);
+  assert.deepEqual(made.tint.slice(0, 3), [1, 0, 0]);
+  // Not where the model itself goes on below, nor where the ground is as high as the floor.
+  assert.equal(feet([{ finish: "brick", at: [...wall(0, 10, 10, 14, 0), ...wall(0, 10, 4, 10, 0)], tint: null }], 10, slope).length, 0);
+  assert.equal(feet([{ finish: "brick", at: wall(0, 10, 10, 14, 0), tint: null }], 10, () => 10).length, 0);
+});
+test("the hill is let down under a hero, only down, and only on the grid it was reckoned for", () => {
+  const settle = new Function(`${lift(module("00"), "settleHeroGround")}; return settleHeroGround;`)(), frame = { x0: 0, y0: 0, step_m: 2, cols: 3, rows: 2, nodata: -32768 };
+  const terrain = () => ({ meta: { frame }, data: Int16Array.from([100, 200, 300, 400, -32768, 600]) }), places = { ground_frame: { x0: 0, y0: 0, step_m: 2, cols: 3, rows: 2 } };
+  const t = terrain(); assert.equal(settle(t, places, [{ ground: [[1, 0, 50], [0, 1, 900], [1, 1, 5]] }, {}]), 1); assert.deepEqual([...t.data], [100, 50, 300, 400, -32768, 600]);
+  const u = terrain(); assert.equal(settle(u, { ground_frame: { ...places.ground_frame, x0: 4 } }, [{ ground: [[1, 0, 50]] }]), 0); assert.equal(u.data[1], 200);
+  assert.equal(settle(null, places, []), 0);
+  const ground = JSON.parse(read("docs/sf-corridor-terrain.json")).frame;
+  for (const k of ["x0", "y0", "step_m", "cols", "rows"]) assert.equal(HEROES.ground_frame[k], ground[k], k);
+  assert.ok(HEROES.heroes.find((h) => h.id === "ghirardelli").ground.length > 1000);
+  for (const h of HEROES.heroes) if (!h.drape) assert.ok(Number.isFinite(h.floor_y), h.id);
 });

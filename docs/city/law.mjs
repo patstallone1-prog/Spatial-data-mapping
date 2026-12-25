@@ -103,7 +103,7 @@ export function pursuitStep(R, P, dt, s) {
     if (s.sees && s.gap_m <= Q.plate_m && s.speed > 1) P.plate_s += dt;
     if (!P.plate && P.plate_s >= Q.plate_s) { P.plate = true; return "plate"; }
     if (s.speed < Q.pull_over_ms && s.gap_m < 45) P.still_s += dt; else P.still_s = 0;
-    if (P.still_s >= Q.pull_over_s) return "pulled_over";
+    if (P.still_s >= (s.pull_over_s ?? Q.pull_over_s)) return "pulled_over";
   } else if (s.gap_m <= Q.catch_m) return "caught";
   if (s.gap_m > Q.lose_m || !s.sees) P.far_s += dt; else P.far_s = Math.max(0, P.far_s - dt);
   if (P.far_s >= Q.lose_s || P.t >= Q.give_up_s) return "lost";

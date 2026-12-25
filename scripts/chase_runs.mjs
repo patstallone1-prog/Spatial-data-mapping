@@ -36,8 +36,11 @@ export async function chase(T, kind, seed, severity = 5) {
   const seen = () => police.chase.found && police.chase.unseen_s < 0.3;
   //: How far you have got in the last second and a half, so as to know whether you were on the move when it ended.
   const steps = []; let on = 0, still = 0;
+  //: (Now and then something stops you short: a pole, a parked car, a corner. T.snags or CHASE_SNAGS: the longest, s.)
+  let snagged = -1, nextSnag = 6; const SNAG = T.snags ?? Number(process.env.CHASE_SNAGS || 0);
   while (!end && t < 620) {
     const DT = STEPS[0] + (STEPS[1] - STEPS[0]) * r();
+    if (SNAG && t > nextSnag) { snagged = t + SNAG * (0.4 + 0.6 * r()); nextSnag = snagged + 5 + r() * 12; }
     const E = eyes(); if (first === null && police.chase.found) first = t;
     // (At rest till they are about; then off.)
     const flee = kind !== "shuffles" && police.chase.found;
@@ -61,7 +64,7 @@ export async function chase(T, kind, seed, severity = 5) {
           const v = room + d * 0.35 + r() * 6 + (kind === "hides" && E.every((e) => dist(e, q) > 70 || T.sight(e.x, e.z, q.x, q.z)) ? 40 : 0); if (v > best && d > 1) { best = v; pick = first; } for (const e of streets.edges[n]) if (e.walk && !far.has(e.to)) todo.push([e.to, d + e.length, first === cur && dist(you, streets.nodes[cur]) < 0.6 ? e.to : first]); }
         if (nxt !== null && pick === cur && dist(you, streets.nodes[cur]) >= 0.6) { const k = cur; cur = nxt; nxt = k; } else if (pick !== cur) nxt = pick; else nxt ??= streets.edges[cur].find((e) => e.walk)?.to ?? cur;
       }
-      const n = streets.nodes[nxt], d = dist(you, n), st = Math.min(d, SPRINT * DT); if (d > 0.01) { you.yaw = Math.atan2(-(n.x - you.x), -(n.z - you.z)); you.x += ((n.x - you.x) / d) * st; you.z += ((n.z - you.z) / d) * st; }
+      const n = streets.nodes[nxt], d = dist(you, n), st = Math.min(d, snagged > t ? 0 : SPRINT * DT); if (d > 0.01) { you.yaw = Math.atan2(-(n.x - you.x), -(n.z - you.z)); you.x += ((n.x - you.x) / d) * st; you.z += ((n.z - you.z) / d) * st; }
       if (d - st < 0.4) { cur = nxt; nxt = null; }
     }
     if (T.log && Math.round(t * 10) % 10 === 0) { const v = dist(you, T.was || you); T.was = { ...you }; T.log.push(`${t.toFixed(0)}s v ${v.toFixed(1)} seen ${seen()} cars ${police.vehicles().length} ` + police.units().map((u) => u.officer ? `O${dist(u.officer, you).toFixed(0)}` : `c${dist(u, you).toFixed(0)}`).join(" ")); }

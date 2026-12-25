@@ -417,7 +417,8 @@ export function createPolice(api) {
     if (S.aiming || (S.covering && gap < C.near_m)) { o.yaw = Math.atan2(-(you.x - o.x), -(you.z - o.z)); o.moving = false; o.run = false; o.gesture = { kind: "aim", f: 1 }; return; }
     o.gesture = null;
     if (gap > short + 0.6) { o.ran += dt; goOnFoot(o, you, runPace(R, o.ran, S.runs), dt, gap - short); } else { o.moving = false; o.run = false; o.ran = 0; }
-    const c = pinned || arrest ? null : caughtStep(R, (u.hand ||= {}), dt, { gap_m: dist(o, you), pace: S.pace, early: S.t < C.least_s });
+    const c = pinned || arrest ? null : caughtStep(R, (u.hand ||= {}), dt, { gap_m: dist(o, you), pace: S.pace, early: S.t < C.least_s, past: S.t - C.least_s });
+    if (c === "shout" && !(S.t < (S.shouted || 0))) { S.shouted = S.t + 6; notify(`Officer ${u.name}: "Down on the ground! Now!"`); }
     if (c === "held") { pinned = { u, at: { x: you.x, z: you.z, yaw: you.yaw || 0 } }; notify(`Officer ${u.name} has you on the ground.`); }
   }
   function goOnFoot(o, to, pace, dt, most = Infinity) {
@@ -542,7 +543,7 @@ export function createPolice(api) {
       o.x += ((you.x - o.x) / (d || 1)) * st; o.z += ((you.z - o.z) / (d || 1)) * st; o.yaw = Math.atan2(-(you.x - o.x), -(you.z - o.z)); o.moving = true; o.run = true;
       gapNow = dist(o, you);
     }
-    const ev = pursuitStep(R, u.P, dt, { gap_m: gapNow, driving, speed: driving ? Math.abs(car.speed) : 2, sees: gapNow < D.sees_m * 1.6 });
+    const ev = pursuitStep(R, u.P, dt, { gap_m: gapNow, driving, speed: driving ? Math.abs(car.speed) : 2, sees: gapNow < D.sees_m * 1.6, ...(chase?.state.on && chase.state.t < R.law.chase.least_s ? { pull_over_s: R.law.chase.pull_over_early_s } : {}) });
     if (ev === "plate" && !u.plateRead) {
       u.plateRead = true;
       send("plate_read", { offences: [...u.offences], officer: { name: u.name } }).then((r) => {

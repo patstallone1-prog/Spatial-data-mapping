@@ -56,11 +56,21 @@ of them on the Marina's streets; `tests/city_chase_runs.test.mjs` plays a few. F
 
 | You | Minutes | Ending |
 |---|---|---|
-| run | 1.0, 3.4, 6.0 | got away 28, held down 22 |
-| drive | 1.6, 6.0, 6.0 | got away 43, pulled over 7 |
-| hide | 0.5, 3.1, 6.0 | got away 25, held down 25 |
-| shuffle about on the spot | 0.3, 0.5, 1.0 | held down 50 |
-| keep a weapon in your hand | 0.6, 1.9, 5.4 | shot 39, got away 11 |
+| run | 3.0, 6.0, 6.0 | got away 37, held down 13 |
+| drive | 3.0, 6.0, 6.0 | got away 45, pulled over 5 |
+| hide | 3.0, 5.0, 6.0 | got away 33, held down 17 |
+| shuffle about on the spot | 0.4, 0.5, 1.0 | held down 50 |
+| keep a weapon in your hand | 0.6, 1.8, 6.0 | shot 41, got away 9 |
+
+The same on a busy machine (4.4 m/s, steps of 0.1 to 0.3 s): run 3.0, 6.0, 6.0; drive 3.0, 6.0, 6.0; hide 3.0, 6.0, 6.0; and stopped short
+now and then for up to three seconds by a pole or a car (`CHASE_SNAGS=3`): run 3.1, 3.1, 4.2; drive 3.0, 6.0, 6.0; hide 3.0, 3.1, 4.3. At gravity 6 the longest is 8.0.
+The longest seen in Unreal itself is 117 s: every run there ended at a pole, a car or the edge of the city, by the rule before this one (a second and a half).
+
+**The least of three minutes.** Till they are up, whoever keeps moving slips an officer's hand each time, standing it takes four seconds and a shout first,
+and the cars stand in your way in front but keep back behind, so there is a way out. A car stopped is pulled over after eight seconds, not two and a half.
+After it the four seconds wear down to half a one over two minutes.
+
+**Not right yet.** Police cars and tow trucks still stop partly inside other cars now and then, and so, seldom, do two cars in the traffic (`DOUBLE` in the log of the last turn).
 
 **The four endings.** Only hands up (`R`) gives yourself up, for the cuffs: standing still or swaying does not. An officer's hand on you: held down three seconds, then the
 arrested card. A weapon in your hand, with a crime of 5 or 6: an officer out of the car (never the car) calls to you, closes in
@@ -75,7 +85,7 @@ throws it; three or four break it.
 
 **At a fence** one of the city's own is stood outside the door while you are near, and gone while the police are after you.
 
-**The till** is held up inside a shop's door or at it. Whoever works there in the city's books stands at it.
+**The till** is held up from inside the shop, within three metres of it. Whoever works there in the city's books stands at it.
 
 **A patrol car** is the page's: `PATROL_LIVERY`'s black and white and gold star, put on by the cars' paint material where a
 car asks for it (custom primitive data 5, `live_city_setup.py LIVERY_HLSL`), POLICE on its doors, and its own head and tail

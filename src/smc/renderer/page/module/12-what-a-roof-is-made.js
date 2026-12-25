@@ -961,58 +961,101 @@ function shapedBuildingGeometry(feature, height) {
   return { geometry, top, solids };
 }
 
-//: A measured roof (tools/build_measured_roofs.py): the lowest of its planes over the house's own
-//: outline, from the eaves ``height`` up, standing at ``lift``. ``rise`` is what the walls gained
-//: from sloping ground. The planes' heights are over the ground, at metres east and north of the
-//: outline's first corner. {roof, gables}: the slopes, and the walls between the eaves and them.
+//: A measured roof (tools/build_measured_roofs.py) in place of a house's flat top: its walls stay as they are, up to
+//: ``height``, and the roof lies over its own outline, standing at ``lift``. It is one shape (the lowest of its ``planes``:
+//: a gable, a hip) or cut into ``pieces``, each with its own (a pitched front, a flat rear), where every [a, b, c] of the
+//: piece's ``within`` has a * east + b * north + c >= 0. ``rise`` is what the walls gained from sloping ground. Heights are
+//: over the ground, at metres east and north of the outline's first corner; nothing of the roof is under ``height``.
+//: {roof, gables}: the slopes; and the walls from the walls' top up to them, and between two pieces where one steps up.
 function measuredRoofGeometry(feature, entry, height, lift, rise = 0) {
   const ring = feature.points.map(([lon, lat]) => xy(lon, lat));
   if (ring.length > 1 && Math.hypot(ring[0][0] - ring.at(-1)[0], ring[0][1] - ring.at(-1)[1]) < 1e-6) ring.pop();
-  const [ox, oy] = ring[0], planes = entry.planes;
-  const on = (k, x, y) => planes[k][0] * (x - ox) + planes[k][1] * (y - oy) + planes[k][2] + rise;
-  const at = (x, y) => Math.max(height, Math.min(...planes.map((_, k) => on(k, x, y))));
+  const [ox, oy] = ring[0], pieces = entry.pieces || [{ within: [], planes: entry.planes }];
+  const on = (plane, x, y) => plane[0] * (x - ox) + plane[1] * (y - oy) + plane[2] + rise;
+  const over = (side, p) => side[0] * (p[0] - ox) + side[1] * (p[1] - oy) + side[2];
+  const top = (piece, x, y) => Math.max(height, Math.min(...piece.planes.map((plane) => on(plane, x, y))));
+  const pieceAt = (x, y) => pieces.reduce((best, piece) => {   // (the one it is in, or lies nearest to)
+    const gap = Math.min(0, ...piece.within.map((side) => over(side, [x, y]))); return best && best[1] >= gap ? best : [piece, gap];
+  }, null)[0];
+  // What is left of a flat shape where ``gap`` of its corners is not below nothing.
+  const kept = (poly, gap) => {
+    const out = [];
+    poly.forEach((p, i) => {
+      const q = poly[(i + 1) % poly.length], a = gap(p), b = gap(q);
+      if (a >= 0) out.push(p);
+      if ((a >= 0) !== (b >= 0)) { const t = a / (a - b); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+    });
+    return out;
+  };
   const roof = [], roofUv = [], gables = [], gableUv = [];
-  // Each triangle of the outline cut to where each plane is the lowest: every slope exact, no seam.
-  for (const tri of THREE.ShapeUtils.triangulateShape(ring.map((p) => new THREE.Vector2(...p)), [])) {
-    planes.forEach((_, k) => {
-      let poly = tri.map((i) => ring[i]);
-      planes.forEach((__, j) => {
-        if (j === k || poly.length < 3) return;
-        const gap = (p) => on(j, p[0], p[1]) - on(k, p[0], p[1]) + (j > k ? 1e-9 : -1e-9), out = [];
-        poly.forEach((p, i) => {
-          const q = poly[(i + 1) % poly.length], a = gap(p), b = gap(q);
-          if (a >= 0) out.push(p);
-          if ((a >= 0) !== (b >= 0)) { const t = a / (a - b); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
-        });
-        poly = out;
-      });
-      for (let i = 1; i + 1 < poly.length; i += 1) {
+  // Each triangle of the outline cut to its piece, and to where each plane is the lowest: every slope exact, no seam.
+  const triangles = THREE.ShapeUtils.triangulateShape(ring.map((p) => new THREE.Vector2(...p)), []);
+  for (const { within, planes } of pieces) for (const tri of triangles) {
+    const mine = within.reduce((poly, side) => (poly.length < 3 ? poly : kept(poly, (p) => over(side, p))), tri.map((i) => ring[i]));
+    planes.forEach((plane, k) => {
+      const low = planes.reduce((left, other, j) => (j === k || left.length < 3 ? left
+        : kept(left, (p) => on(other, ...p) - on(plane, ...p) + (j > k ? 1e-9 : -1e-9))), mine);
+      // (Cut where the slope comes down to the walls' top, and level from there: bent at its corners only, it left gaps.)
+      for (const [poly, up] of [[kept(low, (p) => on(plane, ...p) - height), true], [kept(low, (p) => height - on(plane, ...p) - 1e-9), false]]) for (let i = 1; i + 1 < poly.length; i += 1) {
         const [p, q, r] = [poly[0], poly[i], poly[i + 1]], turn = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
         if (Math.abs(turn) < 1e-6) continue;
-        for (const v of turn > 0 ? [p, q, r] : [p, r, q]) { roof.push(v[0], lift + Math.max(height, on(k, v[0], v[1])), -v[1]); roofUv.push(v[0] / 20, v[1] / 20); }
+        for (const v of turn > 0 ? [p, q, r] : [p, r, q]) { roof.push(v[0], lift + (up ? Math.max(height, on(plane, v[0], v[1])) : height), -v[1]); roofUv.push(v[0] / 20, v[1] / 20); }
       }
     });
   }
-  const clockwise = ring.reduce((s, p, i) => { const q = ring[(i + 1) % ring.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) < 0;
-  ring.forEach((p, i) => {
-    let a = p, b = ring[(i + 1) % ring.length];
-    if (clockwise) [a, b] = [b, a];
-    const run = Math.hypot(b[0] - a[0], b[1] - a[1]), cuts = [0, 1], point = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-    // Where the wall's top turns: at a ridge, and where a slope meets the eaves.
-    const ends = planes.map((_, k) => [on(k, ...a), on(k, ...b)]).concat([[height, height]]);
-    ends.forEach(([a0, a1], j) => ends.slice(j + 1).forEach(([b0, b1]) => { const d = (a0 - b0) - (a1 - b1), t = (a0 - b0) / d; if (Math.abs(d) > 1e-9 && t > 1e-4 && t < 1 - 1e-4) cuts.push(t); }));
-    cuts.sort((m, n) => m - n);
+  // An upright wall along a-b, between two heights known at any point of it: cut wherever either turns.
+  const wall = (a, b, turns, low, high) => {
+    const run = Math.hypot(b[0] - a[0], b[1] - a[1]), point = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    const cuts = [0, 1, ...turns.filter((t) => t > 1e-4 && t < 1 - 1e-4)].sort((m, n) => m - n);
     for (let c = 0; c + 1 < cuts.length; c += 1) {
-      const p0 = point(cuts[c]), p1 = point(cuts[c + 1]), h0 = at(...p0), h1 = at(...p1);
-      if (cuts[c + 1] - cuts[c] < 1e-6 || Math.max(h0, h1) - height < 0.01) continue;
-      const v = (q, h, t) => [q[0], lift + h, -q[1], t * run / BAY_M, h / 3];
-      const quad = [v(p0, height, cuts[c]), v(p1, height, cuts[c + 1]), v(p1, h1, cuts[c + 1]), v(p0, height, cuts[c]), v(p1, h1, cuts[c + 1]), v(p0, h0, cuts[c])];
-      for (const tri of [quad.slice(0, 3), quad.slice(3)]) {
-        if (Math.max(...tri.map((q) => q[1])) - lift - height < 0.005) continue;
+      const [t0, t1] = [cuts[c], cuts[c + 1]]; if (t1 - t0 < 1e-6) continue;
+      // (Read a hair inside each end: at the very end it may be the next piece's.)
+      const e = (t1 - t0) * 1e-4, ends = [[t0, point(t0 + e)], [t1, point(t1 - e)]].map(([t, q]) => ({ t, p: point(t), low: low(...q), high: high(...q) }));
+      if (Math.max(...ends.map((q) => q.high - q.low)) < 0.01) continue;
+      const v = (q, h) => [q.p[0], lift + h, -q.p[1], q.t * run / BAY_M, h / 3], [m, n] = ends, tops = ends.map((q) => Math.max(q.low, q.high));
+      for (const tri of [[v(m, m.low), v(n, n.low), v(n, tops[1])], [v(m, m.low), v(n, tops[1]), v(m, tops[0])]]) {
+        if (Math.max(tri[2][1] - tri[0][1], tri[2][1] - tri[1][1], tri[1][1] - tri[0][1]) < 0.005) continue;
         for (const q of tri) { gables.push(q[0], q[1], q[2]); gableUv.push(q[3], q[4]); }
       }
     }
+  };
+  // Where along a-b two heights that run straight meet: the planes of these pieces, and the walls' top.
+  const meets = (a, b, some) => {
+    const lines = some.flatMap((piece) => piece.planes.map((plane) => [on(plane, ...a), on(plane, ...b)])).concat([[height, height]]), out = [];
+    lines.forEach(([a0, a1], i) => lines.slice(i + 1).forEach(([b0, b1]) => { const d = (a0 - b0) - (a1 - b1); if (Math.abs(d) > 1e-9) out.push((a0 - b0) / d); }));
+    return out;
+  };
+  const crossings = (a, b) => pieces.flatMap(({ within }) => within.map((side) => { const m = over(side, a), n = over(side, b); return Math.abs(m - n) > 1e-9 ? m / (m - n) : -1; }));
+  const clockwise = ring.reduce((s, p, i) => { const q = ring[(i + 1) % ring.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0) < 0;
+  ring.forEach((p, i) => {
+    const q = ring[(i + 1) % ring.length], [a, b] = clockwise ? [q, p] : [p, q];
+    wall(a, b, [...meets(a, b, pieces), ...crossings(a, b)], () => height, (x, y) => top(pieceAt(x, y), x, y));
   });
+  // Between two pieces, the wall of the higher one: along each of its sides, inside the outline.
+  for (const piece of pieces) for (const side of piece.within) {
+    const len = Math.hypot(side[0], side[1]) || 1, n = [side[0] / len, side[1] / len], d = side[2] / len, far = 1e3;
+    const foot = [ox - n[0] * d, oy - n[1] * d];   // (the line's own point nearest the first corner)
+    let line = [[foot[0] - n[1] * far, foot[1] + n[0] * far], [foot[0] + n[1] * far, foot[1] - n[0] * far]];
+    for (const other of piece.within) if (other !== side && line) {
+      const m = over(other, line[0]), k = over(other, line[1]); if (m < 0 && k < 0) { line = null; break; }
+      if ((m < 0) !== (k < 0)) { const t = m / (m - k), cut = [line[0][0] + (line[1][0] - line[0][0]) * t, line[0][1] + (line[1][1] - line[0][1]) * t]; line = m < 0 ? [cut, line[1]] : [line[0], cut]; }
+    }
+    if (!line) continue;
+    const [a, b] = line, ts = [];   // where it goes in and out of the house
+    ring.forEach((p, i) => {
+      const q = ring[(i + 1) % ring.length], sp = (p[0] - a[0]) * n[0] + (p[1] - a[1]) * n[1], sq = (q[0] - a[0]) * n[0] + (q[1] - a[1]) * n[1];
+      if ((sp >= 0) === (sq >= 0)) return;
+      const u = sp / (sp - sq), x = p[0] + (q[0] - p[0]) * u, y = p[1] + (q[1] - p[1]) * u;
+      ts.push(((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2));
+    });
+    ts.sort((m, k) => m - k);
+    for (let i = 0; i + 1 < ts.length; i += 2) {
+      const [t0, t1] = [Math.max(0, ts[i]), Math.min(1, ts[i + 1])], at = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      if ((t1 - t0) * Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.02) continue;
+      const [p, q] = [at(t0), at(t1)], beyond = (x, y) => [x - n[0] * 0.01, y - n[1] * 0.01];
+      wall(p, q, [...meets(p, q, pieces), ...crossings(p, q)], (x, y) => { const o = beyond(x, y); return top(pieceAt(...o), x, y); }, (x, y) => top(piece, x, y));
+    }
+  }
   const made = (pos, uv) => {
     if (!pos.length) return null;
     const g = new THREE.BufferGeometry();
@@ -1417,8 +1460,9 @@ function buildingMesh(feature) {
   // (scripts/build_ortho_roofs.py), with the haze taken back out (correctedRoofColour); and the
   // roof is drawn as what that colour says it is -- tar, membrane, concrete, gravel, shingle,
   // tile or metal (roofFinishFor). A roof nobody photographed is what roofs like it are.
-  const measured = kind === "building" && !shaped && !exteriorPlan ? feature.measuredRoof : null;
-  const pitched = Boolean(measured || feature.shape?.parts?.some?.((p) => p.roof && p.roof !== "flat"));
+  // (Over a shop too, whose front was drawn for the height its walls have: applyMeasuredRoofs left it that height.)
+  const measured = kind === "building" && !shaped ? feature.measuredRoof : null;
+  const pitched = Boolean((measured && !measured.flat) || feature.shape?.parts?.some?.((p) => p.roof && p.roof !== "flat"));
   const finish = kind === "outbuilding" ? null : roofFinishFor(feature, seed, tint, pitched);
   const roofTint = new THREE.Color(tint);
   if (finish) {
@@ -1602,7 +1646,7 @@ function buildingMesh(feature) {
     }
     feature._treeClipRoof = hillLift + (rise > 0.05 ? rise : 0) + measured.top_m;
   }
-  if (kind === "building" && !shaped && !measured) {
+  if (kind === "building" && !shaped && (!measured || measured.flat)) {
     const spec = isHome || height < 13 ? PARAPET.house : height <= 26 ? PARAPET.block : PARAPET.tower;
     const trim = isHome ? wallColour.clone().lerp(new THREE.Color(0xf1ede3), 0.55)
       : wallColour.clone().lerp(new THREE.Color(0x8a8780), 0.3);
@@ -1611,7 +1655,7 @@ function buildingMesh(feature) {
       const mesh = new THREE.Mesh(parapet, parapetMaterial());
       if (isHome) mesh.userData.withHomeWalls = true;
       addMerged("roof", mesh, "building");
-      feature._treeClipRoof = hillLift + height + spec.rise + 0.06;
+      feature._treeClipRoof = Math.max(measured ? feature._treeClipRoof : 0, hillLift + height + spec.rise + 0.06);
     }
   }
   if (kind === "outbuilding") {
