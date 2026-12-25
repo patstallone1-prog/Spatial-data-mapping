@@ -50,17 +50,17 @@ as many as the crime's gravity asks for, each with a part. Gravity 1 and 2 bring
 
 **How long it lasts** (25 December; every number and its reason is in `law.chase`). At least three minutes while they have not got you, at most three to eight
 by how grave it is. Two cars set off, another every 20 s, one every 12 s once you are seen; the line at the top counts those on it so far. An officer is quicker than your sprint
-for the four seconds after leaving the car and a little slower after, goes round buildings, tires after 40 s and goes back to the car.
+for the four seconds after leaving the car and a little slower after (than you really get along: round corners and between cars that is less), goes round buildings, tires after 40 s and goes back to the car.
 Lost, they look where you were last seen and then along the main roads near it. `node scripts/chase_runs.mjs [seeds] [severity] [kinds]` plays many
 of them on the Marina's streets; `tests/city_chase_runs.test.mjs` plays a few. Fifty each at gravity 5, minutes (shortest, middle, longest):
 
 | You | Minutes | Ending |
 |---|---|---|
-| run | 0.8, 3.7, 6.0 | got away 25, held down 25 |
-| drive | 2.2, 6.0, 6.0 | got away 40, pulled over 10 |
-| hide | 0.5, 3.0, 6.0 | got away 22, held down 28 |
+| run | 1.0, 3.4, 6.0 | got away 28, held down 22 |
+| drive | 1.6, 6.0, 6.0 | got away 43, pulled over 7 |
+| hide | 0.5, 3.1, 6.0 | got away 25, held down 25 |
 | shuffle about on the spot | 0.3, 0.5, 1.0 | held down 50 |
-| keep a weapon in your hand | 0.6, 1.7, 5.8 | shot 46, got away 4 |
+| keep a weapon in your hand | 0.6, 1.9, 5.4 | shot 39, got away 11 |
 
 **The four endings.** Only hands up (`R`) gives yourself up, for the cuffs: standing still or swaying does not. An officer's hand on you: held down three seconds, then the
 arrested card. A weapon in your hand, with a crime of 5 or 6: an officer out of the car (never the car) calls to you, closes in
