@@ -58,6 +58,8 @@ public:
     void Pose(const TMap<FName, FString>& Pieces, float Fill) { Outfit = Pieces; bBag = Fill >= 0.f; BagFill = FMath::Max(0.f, Fill); }
     /** For a tour: look at good ``Good`` for ``Seconds``, as the mouse would bring the view to it. */
     void Face(int32 Good, float Seconds) { FaceGood = Good; FaceFor = Seconds; }
+    /** For a tour: a clear place to stand within reach of good ``Good``, the nearest to you; false with none. */
+    bool Beside(int32 Good, FVector& OutFeet, float& OutYaw) const;
     int32 GoodsShown() const { return Goods.Num() - Gone.Num(); }
 
     /** Which of ``Middles`` (each ``Radii`` big) the look from ``Eye`` along ``Way`` falls on first, no
@@ -85,6 +87,8 @@ private:
     TArray<FProduct> Products;
     TArray<FGood> Goods;
     TSet<int32> Gone;
+    TArray<FLine> Slip;             // the receipt, for some seconds after paying: its rows, top to bottom
+    double LaidAt = 0.0;
     int32 FaceGood = INDEX_NONE;
     float FaceFor = 0.f;
     TArray<FVector> Middles;

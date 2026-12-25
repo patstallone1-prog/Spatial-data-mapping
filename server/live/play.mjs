@@ -91,7 +91,7 @@ export class LivePlay {
     this.makePolice(); this.makeScenes(); this.makeCourt(); this.makeTalk();
     //: The shop you are in, the bag on your arm and what you have on (shop-room.mjs).
     const pieces = modelled();
-    this.shopping = new ShopRoom({ R, play: this, place: (id) => live.roster.places.get(id) || null, wears: (id) => pieces.has(id), log });
+    this.shopping = new ShopRoom({ R, play: this, place: (id) => live.roster.places.get(id) || null, near: () => [...live.roster.places.values()].filter((q) => Math.hypot(q.x - this.at.x, q.z - this.at.z) < 60), wears: (id) => pieces.has(id), log });
   }
 
   // ---- what every part asks of a page --------------------------------------------------------------

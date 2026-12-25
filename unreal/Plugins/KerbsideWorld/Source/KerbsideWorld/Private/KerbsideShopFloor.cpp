@@ -170,6 +170,7 @@ void UKerbsideShopFloor::Lay(const TSharedPtr<FJsonObject>& Told)
     USceneComponent* Root = NewObject<USceneComponent>(Shelves);
     Shelves->SetRootComponent(Root); Root->RegisterComponent();
     Shown.SetNum(Products.Num());
+    LaidAt = FPlatformTime::Seconds();
     TWeakObjectPtr<UKerbsideShopFloor> Self(this);
     const int32 For = Drawn;
     for (int32 P = 0; P < Products.Num(); ++P)
@@ -206,6 +207,9 @@ void UKerbsideShopFloor::Dress(int32 Product, UStaticMesh* Mesh)
         Radii[I] = FMath::Clamp(static_cast<float>(Bounds.SphereRadius) * Products[Product].Scale * .8f, 5.f, 45.f);
         if (Gone.Contains(I)) Show(I, false);
     }
+    int32 Bare = 0;
+    for (const auto& Laid : Shown) Bare += Laid ? 0 : 1;
+    if (!Bare) UE_LOG(LogTemp, Display, TEXT("Kerbside shop: all of it on the shelves after %.1f s"), FPlatformTime::Seconds() - LaidAt);
 }
 
 void UKerbsideShopFloor::Show(int32 Good, bool bThere)
@@ -226,6 +230,20 @@ void UKerbsideShopFloor::Read(const TSharedPtr<FJsonObject>& Told)
     if (const TSharedPtr<FJsonObject> On = Obj(Told, TEXT("worn")))
         for (const auto& P : On->Values) if (P.Value.IsValid() && P.Value->Type == EJson::Object) Outfit.Add(FName(*FString(P.Key)), Str(P.Value->AsObject(), TEXT("id")));
     Closet.Reset();
+    if (UKerbsideDoorways* Doors = GetWorld()->GetSubsystem<UKerbsideDoorways>())
+    {
+        Doors->ShopsShut.Reset();
+        for (const auto& O : Objects(Told, TEXT("shut"))) Doors->ShopsShut.Add(Str(O, TEXT("id")), Str(O, TEXT("text")));
+    }
+    Slip.Reset();
+    if (const TSharedPtr<FJsonObject> R = Obj(Told, TEXT("receipt")))
+    {
+        Slip.Add({ Str(R, TEXT("shop")), FString() });
+        for (const auto& O : Objects(R, TEXT("lines"))) Slip.Add({ Str(O, TEXT("text")), Str(O, TEXT("price")) });
+        Slip.Add({ TEXT("Tax"), Str(R, TEXT("tax")) });
+        Slip.Add({ TEXT("Paid, ") + Str(R, TEXT("by")), Str(R, TEXT("total")) });
+        Slip.Add({ TEXT("Left on it"), Str(R, TEXT("left")) });
+    }
     for (const auto& O : Objects(Told, TEXT("closet"))) Closet.Emplace(Str(O, TEXT("id")), Str(O, TEXT("name")));
     const int32 N = static_cast<int32>(Num(Shop, TEXT("n")));
     if (Shop.IsValid() && N == Drawn)
@@ -264,6 +282,30 @@ int32 UKerbsideShopFloor::Pointed(const TArray<FVector>& Middles, const TArray<f
         if (Off < Radii[I] && Along + Off * 2.0 < Nearest) { Nearest = Along + Off * 2.0; Best = I; }
     }
     return Best;
+}
+
+bool UKerbsideShopFloor::Beside(int32 Good, FVector& OutFeet, float& OutYaw) const
+{
+    const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    const ACharacter* Me = PC ? Cast<ACharacter>(PC->GetPawn()) : nullptr;
+    if (!Me || !Middles.IsValidIndex(Good)) return false;
+    const FVector Here = Me->GetActorLocation();
+    const float Half = Me->GetSimpleCollisionHalfHeight();
+    FCollisionQueryParams Not(NAME_None, false, Me);
+    double Best = UE_DOUBLE_BIG_NUMBER;
+    for (const float Away : { 95.f, 125.f })
+        for (int32 K = 0; K < 16; ++K)
+        {
+            FVector At = Middles[Good] + FRotator(0.f, K * 22.5f, 0.f).Vector() * Away;
+            At.Z = Here.Z + 4.0;
+            const double Far = FVector::DistSquared2D(At, Here);
+            if (Far >= Best || GetWorld()->OverlapBlockingTestByChannel(At, FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(Me->GetSimpleCollisionRadius(), Half - 2.f), Not)) continue;
+            // (Not from behind the wall it hangs on.)
+            FHitResult Hit;
+            if (GetWorld()->LineTraceSingleByChannel(Hit, At, FVector(Here.X, Here.Y, At.Z + 60.0), ECC_Pawn, Not) && Hit.Distance < 5.f) continue;
+            Best = Far; OutFeet = At - FVector(0.0, 0.0, Half); OutYaw = static_cast<float>((Middles[Good] - At).Rotation().Yaw);
+        }
+    return Best < UE_DOUBLE_BIG_NUMBER;
 }
 
 int32 UKerbsideShopFloor::GoodOf(const FString& Sku) const
@@ -457,6 +499,21 @@ void UKerbsideShopFloor::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
             X = At.Max.X + 10.f;
         }
     }
+    if (Slip.Num() && !bCheckout && CardSku.IsEmpty())
+    {
+        // The receipt, where the list was.
+        const float Row = 24.f, PanelW = 340.f, High = 28.f + Row * Slip.Num(), X = W - PanelW - 40.f;
+        float Y = FMath::Max(20.f, (H - High) * .5f);
+        Hud->DrawRect(FLinearColor(.95f, .95f, .94f, 1.f), X, Y, PanelW, High);
+        Y += 14.f;
+        for (const FLine& L : Slip)
+        {
+            const FLinearColor Print(.05f, .06f, .08f);
+            Hud->DrawText(L.Text, Print, X + 16.f, Y, Font, 1.f);
+            Hud->DrawText(L.Price, Print, X + PanelW - 16.f - Wide(L.Price, 1.f).X, Y, Font, 1.f);
+            Y += Row;
+        }
+    }
     if (!Drawn) return;
     if (!CardSku.IsEmpty())
     {
@@ -524,6 +581,20 @@ static FAutoConsoleCommandWithWorldAndArgs GKerbsideTake(TEXT("Kerbside.Take"), 
     const int32 Good = Floor && Args.Num() ? Floor->GoodOf(Args[0]) : INDEX_NONE;
     UE_LOG(LogTemp, Display, TEXT("Kerbside take: %s is good %d of %d shown"), Args.Num() ? *Args[0] : TEXT("?"), Good, Floor ? Floor->GoodsShown() : 0);
     if (Play && Good != INDEX_NONE) Play->Act(TEXT("shop_take"), FString::Printf(TEXT("\"good\":%d"), Good));
+}));
+static FAutoConsoleCommandWithWorldAndArgs GKerbsideBeside(TEXT("Kerbside.Beside"), TEXT("Stand by the nearest good of a product (as Kerbside.Take), looking at it"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+{
+    const UKerbsideShopFloor* Floor = UKerbsideShopFloor::In(World);
+    AKerbsideWalker* Me = World && World->GetFirstPlayerController() ? Cast<AKerbsideWalker>(World->GetFirstPlayerController()->GetPawn()) : nullptr;
+    FVector Feet; float Yaw = 0.f;
+    const bool bCan = Floor && Me && Args.Num() && Floor->Beside(Floor->GoodOf(Args[0]), Feet, Yaw);
+    UE_LOG(LogTemp, Display, TEXT("Kerbside beside: %s, %s"), Args.Num() ? *Args[0] : TEXT("?"), bCan ? *Feet.ToCompactString() : TEXT("nowhere"));
+    if (bCan) Me->StandIn(Feet, Yaw);
+}));
+static FAutoConsoleCommandWithWorldAndArgs GKerbsideInside(TEXT("Kerbside.Inside"), TEXT("Stand on this floor at x y (cm), facing yaw"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+{
+    AKerbsideWalker* Me = World && World->GetFirstPlayerController() ? Cast<AKerbsideWalker>(World->GetFirstPlayerController()->GetPawn()) : nullptr;
+    if (Me && Args.Num() > 2) Me->StandIn(FVector(FCString::Atod(*Args[0]), FCString::Atod(*Args[1]), Me->GetActorLocation().Z - Me->GetSimpleCollisionHalfHeight() + 4.0), FCString::Atof(*Args[2]));
 }));
 static FAutoConsoleCommandWithWorldAndArgs GKerbsideFace(TEXT("Kerbside.Face"), TEXT("Bring the view to the nearest good of a product (as Kerbside.Take), for some seconds"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 {

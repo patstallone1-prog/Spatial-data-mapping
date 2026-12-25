@@ -119,8 +119,11 @@ export function installBags(CityWorld, CityError) {
     }
     p.trolley = null;
     if (Object.keys(into).length) p.bagged = { kind, lines: into };
-    if (stolen.length) this.log("shop_theft", { player: pid, place: shop, units: stolen.length });
-    return { stolen };
+    if (!stolen.length) return { stolen };
+    this.log("shop_theft", { player: pid, place: shop, units: stolen.length });
+    // An offence like any other (law.mjs): charged if it is caught, and the shop itself is who it was done to.
+    const names = [...new Set(stolen.map((l) => this.R.items[l.item].name))], off = this.offence ? this.offence(p, "theft", { memo: `leaving a shop with ${names.join(", ").toLowerCase()} not paid for` }) : null;
+    return { stolen, names, ...(off ? { offence: { id: off.id, crime: off.crime, severity: off.severity, alarm: off.alarm } } : {}) };
   };
   //: The bag folded away: what was in it stays yours.
   W.cmd_bag_away = function (pid) {

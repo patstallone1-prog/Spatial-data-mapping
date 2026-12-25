@@ -123,7 +123,9 @@ public:
     void ShopsRound(const FVector& Feet, TArray<FShopDoor>& Out) const;
 
     /** What a door says and what Enter does at it. */
-    static FString LineFor(const FKerbsideDoor& Door, bool bOpen, bool bInside, bool bWaiting);
+    static FString LineFor(const FKerbsideDoor& Door, bool bOpen, bool bInside, bool bWaiting, const FString& Shut = FString());
+    /** The shops about you that are shut (building -> "opens 10:00"): their doors say so and stay shut to who is outside. */
+    TMap<FString, FString> ShopsShut;
     /** A leaf's next angle, on its way open or shut (degrees). */
     static float Turn(float Angle, bool bOpen, float Dt, float OpenDegrees, float PerSecond);
     /** How far (cm) ``At`` is from a leaf open ``AngleDegrees``, on the ground. */

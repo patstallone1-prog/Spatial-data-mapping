@@ -476,6 +476,8 @@ bool FKerbsideDoorsOpen::RunTest(const FString& Parameters)
 
     FKerbsideDoor Home; Home.Kind = TEXT("home"); Home.State = TEXT("opens");
     TestEqual(TEXT("A home"), UKerbsideDoorways::LineFor(Home, false, false, false), FString(TEXT("Enter — go in")));
+    TestEqual(TEXT("A shop that is shut says when it opens"), UKerbsideDoorways::LineFor(Home, false, false, false, TEXT("opens 10:00")), FString(TEXT("Shut: opens 10:00")));
+    TestEqual(TEXT("and lets you out"), UKerbsideDoorways::LineFor(Home, false, true, false, TEXT("opens 10:00")), FString(TEXT("Enter — go out")));
     TestEqual(TEXT("From inside"), UKerbsideDoorways::LineFor(Home, false, true, false), FString(TEXT("Enter — go out")));
     Home.State = TEXT("no_rooms");
     TestFalse(TEXT("Nothing behind it: it stays shut"), Home.Opens());

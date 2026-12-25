@@ -145,11 +145,12 @@ void AKerbsideDoors::EndPlay(const EEndPlayReason::Type Reason)
     Super::EndPlay(Reason);
 }
 
-FString UKerbsideDoorways::LineFor(const FKerbsideDoor& Door, bool bOpen, bool bInside, bool bWaiting)
+FString UKerbsideDoorways::LineFor(const FKerbsideDoor& Door, bool bOpen, bool bInside, bool bWaiting, const FString& Shut)
 {
     if (Door.IsGate()) return bOpen ? TEXT("Enter — close the gate") : TEXT("Enter — open the gate");
     if (Door.State == FName(TEXT("no_rooms"))) return TEXT("Locked: nobody is in");
     if (!Door.Opens()) return TEXT("No house interior");
+    if (!Shut.IsEmpty() && !bInside && !bOpen) return TEXT("Shut: ") + Shut;
     if (bWaiting) return TEXT("Its rooms are on their way");
     if (bInside) return bOpen ? TEXT("Enter — close the door") : TEXT("Enter — go out");
     if (bOpen) return TEXT("Enter — close the door");
@@ -243,6 +244,8 @@ bool UKerbsideDoorways::Use()
     const FKerbsideDoor& Door = Tile->Doors[NearDoor];
     SinceLook = 1.f;
     if (!Door.Opens()) return true;                 // (its line says why)
+    if (!Find(Tile, NearDoor) && Door.Kind == FName(TEXT("shop")) && ShopsShut.Contains(Door.Building.ToString()))
+        if (const APlayerController* PC = GetWorld()->GetFirstPlayerController(); PC && PC->GetPawn() && FVector2D::DotProduct(FVector2D(PC->GetPawn()->GetActorLocation()) - FVector2D(Door.At), Door.Into) <= 0.0) return true;
     if (FMoving* M = Find(Tile, NearDoor)) { M->bOpen = !M->bOpen; M->Alone = 0.f; return true; }
     FMoving New;
     New.Tile = Tile; New.Door = NearDoor;
@@ -316,7 +319,7 @@ void UKerbsideDoorways::Tick(float Dt)
     {
         const FKerbsideDoor& Door = NearTile->Doors[NearDoor];
         const FMoving* M = Find(NearTile.Get(), NearDoor);
-        Said = LineFor(Door, M && M->bOpen && !M->Leaves.IsEmpty(), FVector2D::DotProduct(Here - FVector2D(Door.At), Door.Into) > 0.0, M && M->Leaves.IsEmpty());
+        Said = LineFor(Door, M && M->bOpen && !M->Leaves.IsEmpty(), FVector2D::DotProduct(Here - FVector2D(Door.At), Door.Into) > 0.0, M && M->Leaves.IsEmpty(), Door.Kind == FName(TEXT("shop")) ? ShopsShut.FindRef(Door.Building.ToString()) : FString());
     }
     Lamp(Feet, Dt);
 }

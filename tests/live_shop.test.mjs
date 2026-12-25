@@ -10,6 +10,8 @@ import { LiveEconomy } from "../server/live/economy.mjs";
 import { actFrom, shopInUnreal } from "../server/live/serve.mjs";
 import { ShopRoom, modelled, effectText, into, lampsOf, outOf, roomBehind } from "../server/live/shop-room.mjs";
 import { UNPAID_LINE, placeOf } from "../docs/city/clothes.mjs";
+import { HOURS } from "../docs/city/opening-hours.mjs";
+import { dollars } from "../docs/city/bags.mjs";
 import { readFileSync } from "node:fs";
 
 const { R, canon } = loadCity();
@@ -58,13 +60,16 @@ test("in at a grocer's: the bag on your arm, a thing off the shelf, two presses 
   s = shop.snapshot();
   assert.match(s.shop.checkout.pay, /^Purchase bag, \$\d+\.\d\d$/);
   assert.equal(s.shop.checkout.confirm, true);
+  const asked = s.shop.checkout.pay;
   await act("shop_confirm");
   s = shop.snapshot();
   assert.equal(s.shop.checkout, null);
   assert.equal(s.bag.unpaid, 0);
+  assert.equal(s.receipt.lines[0].text, R.items[sku].name);
+  assert.equal(`Purchase bag, ${s.receipt.total}`, asked, "the receipt is for what the button said");
+  assert.equal(s.receipt.left, dollars(play.books.ledger.balance(play.record.account)), "and says what is left");
   assert.deepEqual((await act("shop_out")).stolen, []);
   assert.equal(shop.snapshot().shop, null);
-  assert.ok(play.notes.at(-1).startsWith("Paid $"));
 });
 
 test("at a clothes shop: a card, tried on, the line while it is unpaid, your own back on, and out in it is theft", async () => {
@@ -89,9 +94,27 @@ test("at a clothes shop: a card, tried on, the line while it is unpaid, your own
   await act("shop_back", { id: goods[k].sku });
   assert.deepEqual(shop.snapshot().shop.gone, []);
   await act("shop_take", { good: k }); await act("shop_try");
+  const seen = []; play.police = { crime: (...a) => seen.push(a) };
   const r = await act("shop_out");
   assert.equal(r.stolen.length, 1);
+  assert.equal(seen.length, 1, "the law hears of it once");
+  assert.equal(seen[0][0].crime, "theft");
+  assert.equal(seen[0][2].victim.id, `shop:${GAP.id}`);
+  assert.match(play.notes.at(-1), /without paying for: .+ The shop saw you\.$/);
   assert.equal(play.record.outfit.top.paid, false);
+});
+
+test("a shop that is shut says when it opens, and lets nobody in", async () => {
+  const { shop, play } = visit(GAP);
+  await play.fresh();
+  play.books.workShut = () => "opens 10:00";
+  assert.deepEqual(shop.shut(), [], "all are open round the clock, while that is on");
+  HOURS.roundTheClock = false;
+  try {
+    shop.near = () => [placeAt(GAP.id)];
+    assert.deepEqual(shop.snapshot().shut, [{ id: GAP.id, text: "opens 10:00" }]);
+    assert.equal((await shop.act({ act: "shop_in", ...GAP })).error, "Shut: opens 10:00");
+  } finally { HOURS.roundTheClock = true; }
 });
 
 test("nothing of a shop's stands in a wall, and it is told in Unreal's frame", async () => {
