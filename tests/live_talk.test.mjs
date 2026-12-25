@@ -59,7 +59,7 @@ test("a stolen car stopped by the lane: Mateo comes to the window, buys it, and 
   for (let i = 0; i < 40 && !k.window; i += 1) { Object.assign(c.play.car, { active: true, x: spot.x, z: spot.z, speed: 0 }); await c.step(5); }
   assert.ok(k.window, `at the window: ${Math.hypot(k.x - spot.x, k.z - spot.z).toFixed(1)} m off`); assert.ok(Math.hypot(k.x - spot.x, k.z - spot.z) > 1.2, "beside it, not in it"); assert.equal(c.play.bar.talkingTo, k.person.id);
   await c.on(4); assert.ok(c.words().includes("Sell")); await c.play.pick("sell"); await c.on(); assert.ok(c.words().includes("Deal"), c.words().join()); const had = c.w.purse(c.p).cash; await c.play.pick("deal"); await c.on(); assert.ok(c.w.purse(c.p).cash > had); assert.equal(c.p.hotcars.length, 0);
-  await c.step(30); assert.ok(c.play.car.out, "put out of it"); assert.equal((await c.play.act({ act: "car", id: "v9", again: true })).ok, false, "and it is his");
+  await c.step(30); assert.ok(c.play.car.out, "put out of it"); assert.equal((await c.play.act({ act: "car", id: "v9", again: true })).ok, false, "and it is his"); assert.deepEqual(c.play.snapshot().sold, ["v9"]);
 });
 test("a message in: a card with whose it is, then the list with its picture; what was agreed is a thing to do", async () => {
   const c = await city("fence:lane"); c.p.hotcars = [{ id: "v9", plate: "7ABC123", name: "a sedan", value: 9000, at: c.at.ms }]; await c.step(12); assert.equal(c.play.snapshot().mail, null); c.p.lat = 37.8003;
