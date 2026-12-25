@@ -19,13 +19,14 @@ function city(item = "crowbar") {
   const play = (live.play = new LivePlay({ R, live, now: () => at.ms, random: () => 0.4, self: () => p, world: () => w, home: () => ({ x: live.player.x, z: live.player.z, yaw: 0 }), send: async (c, a) => { p.x = play.at.x; p.z = play.at.z; w.now = at.ms; const r = w.submit("me", c, a); sent.push([c, r]); return r; } }));
   const step = async (n = 1) => { for (let i = 0; i < n; i += 1) { live.step(at.ms); at.ms += 100; await null; } };
   const to = (x, z, yaw = 0) => { Object.assign(play.at, { x, z, yaw }); Object.assign(live.player, { x, z, yaw }); };
-  return { at, w, p, live, play, sent, step, to, said: () => play.notes.map((n) => n.text).join(" | "), rob: () => play.crime.robbery };
+  const told = [], tell = play.bar.tell; play.bar.tell = (id, who, line, ...a) => { const r = tell(id, who, line, ...a); if (r) told.push({ id, name: id === "!you" ? "You" : who.name, text: line.text, line, r }); return r; };
+  return { at, w, p, live, play, sent, step, to, spoken: () => told, lines: () => told.map((t) => `${t.name}: ${t.text}`).join(" | "), said: () => play.notes.map((n) => n.text).join(" | "), rob: () => play.crime.robbery };
 }
 const beside = async (c) => { await c.step(3); const q = c.play.people.find((e) => e.person && !e.down && !e.extra && c.live.city.footprintAt(e.x, e.z + 1.6) === null) || c.play.people.find((e) => e.person); assert.ok(q, "somebody out"); c.play.reacting.set(q.id, { kind: "wait", until: c.at.ms + 60_000, t: c.at.ms, x: q.x, z: q.z }); c.to(q.x, q.z + 1.6); await c.step(1); return q; };
 
 test("a weapon in hand by someone: Rob them, and the one event says it, does it and books it", async () => {
   const c = city(), heard = []; c.play.on("robbery", (e) => heard.push(e.stage)); const q = await beside(c); assert.equal(c.play.snapshot().crime.prompt?.word, "Rob them");
-  const r = await c.play.act({ act: "r" }); assert.ok(r.ok, r.error); assert.equal(heard[0], "threat"); assert.ok(heard.length >= 2); assert.ok(c.said().includes('You: "Give me what you have."')); assert.equal(c.p.offences.at(-1).crime, "robbery"); assert.ok(c.play.reacting.has(q.id), "they do not carry on as before");
+  const r = await c.play.act({ act: "r" }); assert.ok(r.ok, r.error); assert.equal(heard[0], "threat"); assert.ok(heard.length >= 2); assert.match(c.lines(), /You: (Give me what you have|Your money|Empty your pockets)/); assert.ok(c.spoken().length >= 2, "and is answered aloud"); assert.equal(c.p.offences.at(-1).crime, "robbery"); assert.ok(c.play.reacting.has(q.id), "they do not carry on as before");
   c.p.hands = null; await c.step(150); assert.equal(c.play.snapshot().crime.prompt, null, "empty hands: nothing to say");
 });
 test("at a till: whoever works there is at it, and the drawer opens with the words", async () => {
@@ -33,7 +34,7 @@ test("at a till: whoever works there is at it, and the drawer opens with the wor
   for (const pl of c.live.roster.places.values()) {
     if (!pl.shops?.length || !pl.door || done > 3) continue; c.to(pl.door.x + pl.door.nx * 1.2, pl.door.z + pl.door.nz * 1.2); c.play.people = []; await c.step(1); c.play.people = c.play.people.filter((q) => q.clerk);
     const s = c.play.snapshot().crime; if (s.prompt?.id !== "till") continue; const clerk = T.people().find((q) => Math.hypot(q.x - c.play.at.x, q.z - c.play.at.z) < 4); assert.ok(clerk, "somebody at it"); assert.ok(c.live.roster.people.has(clerk.id), "one of the city's own");
-    const r = await c.play.act({ act: "r" }); assert.ok(r.ok, r.error); if (r.does !== "fight") { assert.ok(r.emitted.some((e) => e.stage === "open_till")); assert.ok(r.cash > 0); assert.match(c.said(), /from the till/); } done += 1;
+    const r = await c.play.act({ act: "r" }); assert.ok(r.ok, r.error); if (r.does !== "fight") { assert.ok(r.emitted.some((e) => e.stage === "open_till")); assert.ok(r.there > 0); const w = c.play.snapshot().crime; assert.equal(w.prompt.word, "Take the money"); assert.ok(w.drawer); const had = c.w.purse(c.p).cash, k = await c.play.act({ act: "r" }); assert.ok(k.ok, k.error); assert.equal(c.w.purse(c.p).cash - had, r.there); assert.match(c.said(), /from the till/); assert.equal(c.play.snapshot().crime.drawer, null); } done += 1;
   }
   assert.ok(done > 0, "no till was held up");
 });

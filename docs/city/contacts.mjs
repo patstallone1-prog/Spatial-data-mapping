@@ -128,7 +128,7 @@ export function installContacts(CityWorld, CityError) {
     k.deals += 1; k.met = this.now; delete T.offers[id]; delete T.asked[id];
     if (T.deal?.id === id) T.deal = null;
     if (T.want[face] && C(this).people[face].buys === q) delete T.want[face];
-    return { ...out, face, units: o?.units ?? null };
+    return { ...out, face, kind: q, units: o?.units ?? null };
   };
   W.cmd_heat = function (pid, { on = false } = {}) { const p = this.player(pid); if (on || p.trade) tradeOf(p).heat = on ? this.now : null; return {}; };
   //: A crash marks the car you took too: he looks it over.
