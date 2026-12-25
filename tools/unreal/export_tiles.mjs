@@ -53,6 +53,7 @@ import { cutGround, footprint, garageSlot } from "./house_ground.mjs";
 import { DOOR_CLEAR_M, GARAGE } from "../../docs/garage-openings.mjs";
 import { checkDoors, settle } from "./check_doors.mjs";
 import { loadRules } from "../../docs/city/core.mjs";
+import { storeKit } from "../../docs/city/store-kit.mjs";
 import { shopRoom } from "./shop_rooms.mjs";
 import { roomBudget } from "./room_budget.mjs";
 
@@ -209,6 +210,12 @@ function modelPictures(url) {
 //: meter or a shelter, and nothing at all where it draws only a model -- hydrants, post boxes,
 //: fountains, bollards, phone boxes, news racks, tree grates.)
 const ROOM_MODEL = /\/(interior-assets|interiors|interior-lab|inferred-interiors|inferred-restaurants|nature|city\/models\/street|city\/models\/spawn|city\/models\/heroes|city\/models\/plants)\//;
+//: A model read for real. (Its pictures read small (modelPictures); a WebP one is read by the same, as
+//: three's own reader of it would refuse the whole model.)
+const readModel = (url) => new RealGLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  .register(modelPictures(url))
+  .register(() => ({ name: "EXT_texture_webp" }))
+  .loadAsync(String(url));
 class NoTexture extends THREE_REAL.Texture { constructor() { super(); this.image = null; } }
 const THREE = {
   ...THREE_REAL,
@@ -239,13 +246,7 @@ const THREE = {
     load(url, done, progress, fail) { this.loadAsync(url).then(done, fail || (() => {})); }
     loadAsync(url) {
       if (!ROOM_MODEL.test(String(url))) return new Promise(() => {});
-      // (Their pictures read small (modelPictures); a WebP one is read by the same, as three's
-      // own reader of it would refuse the whole model.)
-      const pictures = modelPictures(url);
-      return new RealGLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-        .register(pictures)
-        .register(() => ({ name: "EXT_texture_webp" }))
-        .loadAsync(String(url));
+      return readModel(url);
     }
   },
 };
@@ -320,7 +321,9 @@ globalThis.fetch = async (url) => {
     return bytes ? answer(bytes) : { ok: false, status: 404, json: async () => null, arrayBuffer: async () => null };
   }
   try {
-    const bytes = readFileSync(resolve(ROOT, WORLD, name));
+    let bytes;
+    // (A region's world need not hold the shops' models: they are every world's.)
+    try { bytes = readFileSync(resolve(ROOT, WORLD, name)); } catch (e) { if (!/^(interior-assets|city\/models)\//.test(name)) throw e; bytes = readFileSync(resolve(ROOT, "docs", name)); }
     return { ok: true, status: 200, json: async () => JSON.parse(bytes.toString("utf8")),
              arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
              text: async () => bytes.toString("utf8") };
@@ -530,12 +533,12 @@ function cityShopRoom(e, hung) {
   for (let i = 0; i < ring.length; i += 1) { const [ax, az] = ring[i], [bx, bz] = ring[(i + 1) % ring.length]; area += ax * bz - bx * az; }
   for (const door of doors) {
     const floor = door.mesh.position.y;
-    const room = shopRoom(THREE_REAL, CITY_RULES, { way: e.way, ring, door, y: floor, area: Math.abs(area) / 2, doc: globalThis.document });
+    const room = shopRoom(THREE_REAL, CITY_RULES, { way: e.way, ring, door, y: floor, area: Math.abs(area) / 2, doc: globalThis.document, kit: CITY_KIT });
     if (room) return { ...room, floor };
   }
   return null;
 }
-let CITY_RULES = null;
+let CITY_RULES = null, CITY_KIT = null;
 
 //: Each tile's rooms in turn: built, cut (``cut`` the exporter's own pass, for a shell or a room),
 //: and taken down again, so a district's furnished rooms are never all held at once.
@@ -543,6 +546,8 @@ async function roomsByTile(R, plan, cut, written = async () => {}, { WAIT_S = 24
   const { stats, byTile } = plan;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const t0 = performance.now();
+  // (The shops' models, once for every shop: store-kit.mjs.)
+  if (!CITY_KIT) { const kit = storeKit(THREE_REAL, { loadModel: readModel, asset: (p) => `http://localhost/${p}` }); await kit.all(); CITY_KIT = kit; }
   for (const [tile, list] of [...byTile.entries()].sort()) {
     for (const e of list) {
       try { R.buildInterior(e); }

@@ -69,12 +69,13 @@ export function draw(root, { eye, at, w = 960, h = 600, wide = 0, fov = 60, cut 
   root.traverseVisible((o) => { if (o.isMesh && o.geometry?.attributes.position) jobs.push(o); });
   const clear = (o) => { const m = Array.isArray(o.material) ? o.material[0] : o.material; return m?.transparent && m.opacity < 0.95; };
   jobs.sort((a, b) => clear(a) - clear(b));
-  const M = new THREE.Matrix4(), I = new THREE.Matrix4(), light = new THREE.Vector3(0.35, 0.8, 0.5).normalize();
+  const M = new THREE.Matrix4(), I = new THREE.Matrix4(), tint = new THREE.Color(), light = new THREE.Vector3(0.35, 0.8, 0.5).normalize();
   for (const o of jobs) {
     const g = o.geometry, P = g.attributes.position, uv = g.attributes.uv, col = g.attributes.color, ix = g.index, m = Array.isArray(o.material) ? o.material[0] : o.material;
     const tx = texels(m.map), c0 = m.color || { r: 0.7, g: 0.7, b: 0.7 }, alpha = m.transparent ? m.opacity : 1, count = ix ? ix.count : P.count;
     const T = m.map?.matrix && m.map.matrixAutoUpdate !== false && (m.map.repeat.x !== 1 || m.map.repeat.y !== 1) ? [m.map.repeat.x, m.map.repeat.y] : [1, 1];
     for (let n = 0; n < (o.isInstancedMesh ? o.count : 1); n += 1) {
+      tint.set(0xffffff); if (o.isInstancedMesh && o.instanceColor) o.getColorAt(n, tint);
       M.copy(o.matrixWorld); if (o.isInstancedMesh) { o.getMatrixAt(n, I); M.multiply(I); }
       const W = Array.from({ length: P.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(P, i).applyMatrix4(M)), V = W.map(see);
       const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), nn = new THREE.Vector3();
@@ -87,7 +88,7 @@ export function draw(root, { eye, at, w = 960, h = 600, wide = 0, fov = 60, cut 
         nn.crossVectors(e1.subVectors(W[j], W[i]), e2.subVectors(W[k], W[i])).normalize();
         const facing = nn.dot(F) > 0 ? -1 : 1, sh = 0.5 + 0.5 * Math.max(0, nn.dot(light) * facing);
         const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))), x1 = Math.min(w - 1, Math.ceil(Math.max(a[0], b[0], c[0]))), y0 = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))), y1 = Math.min(h - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
-        const kr = col ? col.getX(i) * c0.r : c0.r, kg = col ? col.getY(i) * c0.g : c0.g, kb = col ? col.getZ(i) * c0.b : c0.b;
+        const kr = (col ? col.getX(i) * c0.r : c0.r) * tint.r, kg = (col ? col.getY(i) * c0.g : c0.g) * tint.g, kb = (col ? col.getZ(i) * c0.b : c0.b) * tint.b;
         for (let y = y0; y <= y1; y += 1) for (let x = x0; x <= x1; x += 1) {
           const px = x + 0.5, py = y + 0.5, w1 = ((b[0] - px) * (c[1] - py) - (b[1] - py) * (c[0] - px)) / A, w2 = ((c[0] - px) * (a[1] - py) - (c[1] - py) * (a[0] - px)) / A, w3 = 1 - w1 - w2;
           if (w1 < 0 || w2 < 0 || w3 < 0) continue;
@@ -99,6 +100,7 @@ export function draw(root, { eye, at, w = 960, h = 600, wide = 0, fov = 60, cut 
             let u = (p1 * uv.getX(i) + p2 * uv.getX(j) + p3 * uv.getX(k)) * T[0], v = (p1 * uv.getY(i) + p2 * uv.getY(j) + p3 * uv.getY(k)) * T[1];
             if (m.map.flipY) v = 1 - v;
             u -= Math.floor(u); v -= Math.floor(v);
+            if (!(u >= 0 && v >= 0)) continue;
             const s = (Math.min(tx.h - 1, Math.floor(v * tx.h)) * tx.w + Math.min(tx.w - 1, Math.floor(u * tx.w))) * 4;
             if (m.alphaTest > 0 && tx.d[s + 3] / 255 < m.alphaTest) continue;
             if (m.transparent) al *= tx.d[s + 3] / 255;

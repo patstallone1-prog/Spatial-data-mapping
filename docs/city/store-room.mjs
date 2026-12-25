@@ -123,7 +123,9 @@ export function planStore({ width, depth, doorX = 0, name = "" }, kind) {
   const half = width / 2, fixtures = [];
   const add = (role, x, z, w, d, extra = {}) => {
     if (x - w / 2 < -half + 0.02 || x + w / 2 > half - 0.02 || z - d / 2 < 0.05 || z + d / 2 > depth - 0.02) return null;
-    if (fixtures.some((f) => Math.abs(x - f.x) < (w + f.w) / 2 + 0.05 && Math.abs(z - f.z) < (d + f.d) / 2 + 0.05)) return null;
+    // (A run down a wall is closed: a unit may touch the next of its own run. It could not, and every
+    // second one was left out: docs/175.)
+    if (fixtures.some((f) => { const g = extra.wall && f.role === role && f.side === extra.side ? -1e-6 : 0.05; return Math.abs(x - f.x) < (w + f.w) / 2 + g && Math.abs(z - f.z) < (d + f.d) / 2 + g; })) return null;
     const f = { role, x, z, w, d, ...extra }; fixtures.push(f); return f;
   };
   // The whole depth is the shop floor. (A stock room used to be partitioned off the back of any
@@ -147,7 +149,7 @@ export function planStore({ width, depth, doorX = 0, name = "" }, kind) {
   const [ww, wd] = SIZE[P.wall] || SIZE.shelf;
   const wallRun = (margin) => {
     if (!P.wall) return;
-    for (const side of [-1, 1]) for (let z = 1.6 + ww / 2; z + ww / 2 < floorEnd - margin; z += ww + 0.04) {
+    for (const side of [-1, 1]) for (let z = 1.6 + ww / 2; z + ww / 2 < floorEnd - margin; z += ww + 0.002) {
       const x = side * (half - wd / 2 - 0.02);
       if (Math.abs(x - doorX) < wd / 2 + 0.5) continue;   // a door near the wall: its way in kept clear
       if (fixtures.some((f) => f.role === "till" && f.side === side && Math.abs(z - f.z) < f.d / 2 + ww / 2 + 0.1)) continue;   // behind the till: the staff's aisle
@@ -206,6 +208,7 @@ const FULL_RANGE = new Set(["grocery", "corner"]);
 //: that x and its depth. A wall fixture faces in from its wall, an island runs front to back, a
 //: stock room's shelves stand along its side walls.
 export function fixtureFrame(f) {
+  if (f.piece) return { yaw: f.yaw, along: f.len, deep: f.deep };   // (store-kit.mjs's says itself)
   const sideways = f.wall || f.island || f.role === "stock_shelf" || (f.side && (f.role === "till" || f.role === "bar"));
   const yaw = f.wall || f.role === "stock_shelf" ? f.side * Math.PI / 2 : f.island ? Math.PI / 2 : f.role === "till" || f.role === "bar" ? (f.side ? f.side * Math.PI / 2 : 0) : f.back ? Math.PI : 0;
   return { yaw, along: sideways ? f.d : f.w, deep: sideways ? f.w : f.d };

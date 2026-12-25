@@ -181,7 +181,7 @@ def test_exporter_builds_the_pages_own_shells_and_rooms():
     assert "if (!roomGroups.includes(root)) cutRoot(root)" in main and "rooms: roomStats" in main
     # Each building's rooms within a triangle budget, the smallest pieces out first; the models'
     # pictures never read (Node draws none, and they held gigabytes).
-    assert "stats.pieces_left_out += roomBudget(e.interior.group)" in rooms and "pieces.sort((a, b) => b.holds - a.holds || b.volume - a.volume)" in source
+    assert "roomBudget(THREE_REAL, e.interior.group" in rooms and "everything: shop" in rooms  # (room_budget.mjs)
     # Pictures are kept now (each named by its pixels, kx_<hash>), not dropped.
     assert "function exportedPicture(" in source and "kx_" in source
     # A shop's stand-in backdrop out where its real room is laid out (the page hides it there),

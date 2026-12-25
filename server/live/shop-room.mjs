@@ -24,7 +24,8 @@ import { hasKitchen } from "../../docs/city/kitchen.mjs";
 import { hash32 } from "../../docs/city/people.mjs";
 import { facedCounts, itemSize, sectionsFor, stockShelves, stockTriangles } from "../../docs/city/shelf-stock.mjs";
 import { HOURS } from "../../docs/city/opening-hours.mjs";
-import { fixtureFrame, planStore } from "../../docs/city/store-room.mjs";
+import { fixtureFrame } from "../../docs/city/store-room.mjs";
+import { planShop } from "../../docs/city/store-kit.mjs";
 import { frameBehind } from "../../tools/unreal/shop_rooms.mjs";
 
 const r3 = (v) => Math.round(v * 1000) / 1000 + 0;
@@ -45,7 +46,7 @@ export function roomBehind(R, place, door) {
   if (storesAt(R, [`use:${place.use || "residential"}`, ...place.shops.map((s) => `shop:${s}`)]).some((st) => hasKitchen(R, st.kind))) return null;
   const F = frameBehind(place.ring, { cx: door.x, cz: door.z, nx: door.nx, nz: door.nz });
   if (!F || F.width < 2.4 || F.depth < 2.4) return null;
-  const plan = planStore({ width: Math.max(0.5, F.width - 0.06), depth: Math.max(0.5, F.depth - 0.03), doorX: F.doorX, name: place.name || "" }, place.shops[0]);
+  const plan = planShop({ width: Math.max(0.5, F.width - 0.06), depth: Math.max(0.5, F.depth - 0.03), doorX: F.doorX, name: place.name || "" }, place.shops[0], place.id);
   const first = lampsOf(F)[0], me = door.me && into(F, door.me.x, door.me.z);
   if (door.lamps && !door.lamps.some((q) => Math.hypot(q.x - first.x, q.z - first.z) < LAMP_M)) return null;
   if (me && (Math.abs(me.x) > F.width / 2 + 0.3 || me.z < -0.5 - (F.entry || 0) || me.z > F.depth + 0.3)) return null;
@@ -77,10 +78,16 @@ export function garmentsIn(plan, sells, seed = 0) {
     const put = (sku, u, v, y, how) => out.push({ sku, x: f.x + u * c + v * s, z: f.z - u * s + v * c, y, yaw: yaw + (how === "hung" ? Math.PI / 2 : Math.PI), how });
     if (f.role === "rail" && hung.length) {
       const n = roomOn(along);
-      for (let k = 0; k < n; k += 1, h += 1) put(hung[((seed >>> 0) + Math.floor(h / run)) % hung.length], (k + 0.5) * (along - 0.12) / n - along / 2 + 0.06, 0, RAIL.y, "hung");
-    } else if (f.role === "display_table" && small.length) {
+      for (let k = 0; k < n; k += 1, h += 1) put(hung[((seed >>> 0) + Math.floor(h / run)) % hung.length], (k + 0.5) * (along - 0.12) / n - along / 2 + 0.06, 0, f.bar ? f.bar + 0.01 : RAIL.y, "hung");
+    } else if (f.boards && small.length) {
+      // A wall of open boards for shoes and hats: two or three of a kind side by side.
+      const n = Math.max(1, Math.floor((along - 0.14) / TABLE.every));
+      for (const y of f.boards) for (let k = 0; k < n; k += 1, t += 1) put(small[(t >>> 1) % small.length], (k - (n - 1) / 2) * TABLE.every, -0.02, y, "stood");
+    } else if (f.kept && small.length) {
+      put(small[(t++) % small.length], f.kept[0], 0, f.top, "stood");
+    } else if (f.role === "display_table" && f.on !== "folded" && small.length) {
       const n = Math.max(1, Math.floor((along - 0.1) / TABLE.every));
-      for (let k = 0; k < n; k += 1) put(small[(t++) % small.length], (k + 0.5) * along / n - along / 2, -deep / 4, TABLE.y, "stood");
+      for (let k = 0; k < n; k += 1) put(small[(t++) % small.length], (k + 0.5) * along / n - along / 2, -deep / 4, f.top ?? TABLE.y, "stood");
     }
   }
   return out;
@@ -104,7 +111,7 @@ export class ShopRoom {
   }
   get here() { return this.now ? { id: this.now.id } : null; }
 
-  //: Everything the shop has out, in the page's frame.
+  //: Everything the shop has out, in the page's frame. ``onShelf(placed)`` is told what stands on which board.
   lay(place, room, keys, onShelf) {
     const { R, O } = this, { F, plan, floor } = room, turn = Math.atan2(F.nx, F.nz);
     // A clothes or a shoe shop has out what is its own, whoever else is in the building, and its tables are
@@ -112,8 +119,10 @@ export class ShopRoom {
     const own = storesAt(R, [`shop:${place.shops[0]}`]), dresses = own.some((st) => st.items.filter((id) => placeOf(id)).length > 3);
     const sells = [...new Set((dresses ? own : storesAt(R, keys)).flatMap((st) => st.items))].filter((id) => R.items[id] && !R.items[id].service && !R.items[id].parcel && R.items[id].kind !== "prepared_food");
     const sizeOf = (id) => (placeOf(id) ? null : itemSize(O, R, id)), seed = hash32(String(place.id), "range"), { aisleOf, displayOf } = this.aisles;
-    const placed = stockShelves(plan, sectionsFor(plan, sells, aisleOf, (id) => Boolean(sizeOf(id)), { objects: O, sizeOf, seed }), sizeOf, (id) => displayOf[id], { trisOf: (id) => stockTriangles(O, id), seed });
+    // (No hook to hang a card from there is a model of: in a shop of models it stands on its board.)
+    const placed = stockShelves(plan, sectionsFor(plan, sells, aisleOf, (id) => Boolean(sizeOf(id)), { objects: O, sizeOf, seed }), sizeOf, (id) => (plan.kit && displayOf[id] === "peg" ? "row" : displayOf[id]), { trisOf: (id) => stockTriangles(O, id), seed });
     if (dresses) for (const [sku, list] of placed) placed.set(sku, list.filter((q) => plan.shelves?.[q.s]?.section !== "table"));
+    onShelf?.(placed);
     const goods = [], faced = facedCounts(placed);
     const add = (sku, q, how) => { const at = outOf(F, q.x, q.z); goods.push({ sku, x: r3(at.x), y: r3(floor + q.y), z: r3(at.z), yaw: r3(q.yaw + turn), how }); };
     for (const [sku, list] of placed) {

@@ -52,3 +52,14 @@ test("a tenant's kind is its whole category's, and a building whose tenants do n
   for (const n of ["San Francisco Fire Station 16", "City College of San Francisco - Fort Mason Center", "Marina Court Apartments", "Young Performers Theatre"]) assert.equal(tradeOf(R, { archetype: "generic", shops: [{ t: "shop", n }] }).sells, false, n);
   assert.equal(tradeOf(R, { archetype: "restaurant", shops: [{ t: "salon", n: "Cut 'N Curl" }] }).kitchen, null);
 });
+test("a store in the export is furnished with models, all of it inside its walls, their own colours kept (docs/175)", { skip: !THREE }, async () => {
+  const { storeKit } = await import("../docs/city/store-kit.mjs"), raster = await import("../tools/dev/raster.mjs"), kit = storeKit(raster.THREE, { loadModel: raster.modelLoader() }), box = new raster.THREE.Box3();
+  await kit.all();
+  for (const t of ["clothes", "pharmacy", "books", "hardware", "convenience", "furniture"]) {
+    const got = shopRoom(raster.THREE, R, { way: { osm_id: 9, archetype: "retail", shops: [{ t: t === "furniture" ? "home" : t, n: "Frocks" }] }, ring, door, y: 4, doc, kit }), lot = got.group.children.find((o) => o.name === "store-kit");
+    assert.deepEqual(lot.userData.missing, [], t);
+    let n = 0, coloured = 0;
+    lot.traverse((o) => { if (!o.isMesh) return; n += o.count; coloured += o.material.map || o.material.vertexColors ? 1 : 0; box.setFromObject(o); assert.ok(box.min.x > -0.02 && box.max.x < 8.02 && box.min.z > -0.02 && box.max.z < 15.02 && box.min.y > 3.98 && box.max.y < 7.2, `${t} ${o.name} ${JSON.stringify(box)}`); });
+    assert.ok(n > 10 && coloured > 3, `${t}: ${n}`);
+  }
+});

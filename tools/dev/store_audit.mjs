@@ -4,7 +4,8 @@
 //   node tools/dev/store_audit.mjs [marina|city] [out.json]
 import { readFileSync, writeFileSync } from "node:fs";
 import { loadRules } from "../../docs/city/core.mjs";
-import { planStore, storeProgramOf } from "../../docs/city/store-room.mjs";
+import { kitProgramOf, planShop } from "../../docs/city/store-kit.mjs";
+import { storeProgramOf } from "../../docs/city/store-room.mjs";
 import { planRestaurant, restaurantService } from "../../docs/city/restaurant-room.mjs";
 import { frameBehind, tradeOf } from "../unreal/shop_rooms.mjs";
 
@@ -25,10 +26,10 @@ for (const way of Object.values(area.ways)) {
   rows.push(row);
   const door = p?.front && { cx: p.front.x, cz: p.front.z, nx: p.front.nx, nz: p.front.nz };
   const F = p?.ring && door ? frameBehind(p.ring, door) : null;
-  if (!F || F.width < 2.4 || F.depth < 2.4) { row.program = trade.kitchen ? `restaurant:${trade.kitchen}` : storeProgramOf(trade.shops[0] || "shop"); row.problem = "no room fits behind the door"; continue; }
+  if (!F || F.width < 2.4 || F.depth < 2.4) { row.program = trade.kitchen ? `restaurant:${trade.kitchen}` : kitProgramOf(trade.shops[0] || "shop") || storeProgramOf(trade.shops[0] || "shop"); row.problem = "no room fits behind the door"; continue; }
   const W = F.width - 0.06, D = F.depth - 0.03;
   row.width = +W.toFixed(1); row.depth = +D.toFixed(1);
-  const plan = trade.kitchen ? planRestaurant({ width: W, depth: D, doorX: F.doorX }, restaurantService(R, trade.kitchen)) : planStore({ width: W, depth: D, doorX: F.doorX, name: trade.name }, trade.shops[0] || "shop");
+  const plan = trade.kitchen ? planRestaurant({ width: W, depth: D, doorX: F.doorX }, restaurantService(R, trade.kitchen)) : planShop({ width: W, depth: D, doorX: F.doorX, name: trade.name }, trade.shops[0] || "shop");
   row.program = trade.kitchen ? `restaurant:${trade.kitchen}` : plan.program || (plan.grocery ? "supermarket" : "shop");
   row.fixtures = {};
   for (const f of plan.fixtures) row.fixtures[f.role] = (row.fixtures[f.role] || 0) + 1;

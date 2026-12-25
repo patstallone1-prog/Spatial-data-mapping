@@ -4,13 +4,16 @@
 // the same plans (store-room.mjs planStore, restaurant-room.mjs planRestaurant) and the same
 // fixtures (storeFixtures, restaurantScene) are laid out here from the building itself.
 //
-// Not here: the goods on the shelves (thousands of models a shop), the modelled desks and kitchen
-// lines, and whatever a player's own business changes. Shelves are drawn as they are, bare.
+// A store is furnished with models (store-kit.mjs: the owner's shop pieces, Poly Haven's shelving), its
+// walls' shelves stocked as those models are. Not here: the shop's own goods on its open racks, laid
+// there when you go in (server/live/shop-room.mjs, from the same plan), and whatever a player's own
+// business changes.
 import { groceryScale, shopKinds, storesAt, tenantKinds, useOf } from "../../docs/city/core.mjs";
 import { hash32 } from "../../docs/city/people.mjs";
 import { hasKitchen } from "../../docs/city/kitchen.mjs";
 import { planRestaurant, restaurantService } from "../../docs/city/restaurant-room.mjs";
 import { restaurantLook, restaurantScene } from "../../docs/city/restaurant-scene.mjs";
+import { furnishStore, planShop } from "../../docs/city/store-kit.mjs";
 import { fitRoomRect, planStore, storeFixtures } from "../../docs/city/store-room.mjs";
 
 const USES = { restaurant: "restaurant", retail: "retail", office: "office", gas_station: "gas_station", hotel: "hotel", civic: "civic" };
@@ -55,8 +58,9 @@ export function frameBehind(ring, door, { widest = 22, deepest = 20 } = {}) {
 
 //: A shop's room as a group standing where it is, its floor at ``y``: its floor, walls and ceiling
 //: (surface "interior": what holds a walker), its fixtures (furniture). Null where nothing
-//: is sold, or no room fits behind the door. ``lights``: where it is lit from.
-export function shopRoom(THREE, R, { way, ring, door, y, area = 0, doc = null }) {
+//: is sold, or no room fits behind the door. ``lights``: where it is lit from. ``kit``: store-kit.mjs's
+//: models, all in (``kit.all()``): a shop is furnished with those (without it, as the page draws it).
+export function shopRoom(THREE, R, { way, ring, door, y, area = 0, doc = null, kit = null }) {
   const trade = tradeOf(R, way, area);
   if (!trade.sells) return null;
   const F = frameBehind(ring, door);
@@ -79,25 +83,31 @@ export function shopRoom(THREE, R, { way, ring, door, y, area = 0, doc = null })
     plane("shop-ceiling", 0xf4f2ee, w, d, (m) => { m.rotation.x = Math.PI / 2; m.position.set(x, 2.6, -F.entry / 2); });
     for (const side of [-1, 1]) plane("shop-side", 0xd3cbbd, d, 2.6, (m) => { m.rotation.y = -side * Math.PI / 2; m.position.set(x + side * w / 2, 1.3, -F.entry / 2); });
   }
-  let fixtures;
+  let fixtures = null, plan = null;
   if (trade.kitchen) {
-    const service = restaurantService(R, trade.kitchen), plan = planRestaurant({ width: W, depth: D, doorX: F.doorX }, service);
+    const service = restaurantService(R, trade.kitchen); plan = planRestaurant({ width: W, depth: D, doorX: F.doorX }, service);
     fixtures = restaurantScene(THREE, plan, { doc, name: trade.name, finish: restaurantLook(trade.name, trade.kitchen, service.style, seed), shellEnabled: false });
   } else {
-    fixtures = storeFixtures(THREE, planStore({ width: W, depth: D, doorX: F.doorX, name: trade.name }, trade.shops[0] || "shop"), { seed, stock: true, wear: true });
+    const space = { width: W, depth: D, doorX: F.doorX, name: trade.name }, kind = trade.shops[0] || "shop";
+    plan = kit ? planShop(space, kind, way.osm_id) : planStore(space, kind);
+    if (plan.kit) {
+      const lot = furnishStore(THREE, plan, kit);
+      if (lot.userData.missing.length) console.warn("a shop's pieces are not in:", trade.name, lot.userData.missing.join(", "));
+      g.add(lot);
+    } else fixtures = storeFixtures(THREE, plan, { seed, stock: true, wear: true });
   }
   // (The page draws them unlit, shaded by hand; here they are lit as everything else is.)
   const lit = new Map();
-  fixtures.traverse((o) => {
+  fixtures?.traverse((o) => {
     if (!o.isMesh) return;
     const was = Array.isArray(o.material) ? o.material[0] : o.material;
     if (!lit.has(was)) lit.set(was, new THREE.MeshStandardMaterial({ color: was.color?.clone?.() ?? 0xffffff, map: was.map || null, roughness: 0.75, side: was.side, transparent: was.transparent, opacity: was.opacity }));
     o.material = lit.get(was);
     o.userData = { ...o.userData, surface: "furnishing:shop" };
   });
-  g.add(fixtures);
+  if (fixtures) g.add(fixtures);
   g.updateMatrixWorld(true);
   const at = (u, v) => [+(F.x + F.nx * u + F.nz * v).toFixed(2), +(y + H - 0.4).toFixed(2), +(F.z + F.nz * u - F.nx * v).toFixed(2)];
   const n = Math.max(1, Math.round(D / 7));
-  return { group: g, frame: F, trade, lights: Array.from({ length: n }, (_, i) => at(D * (i + 0.5) / n, 0)) };
+  return { group: g, frame: F, trade, plan, lights: Array.from({ length: n }, (_, i) => at(D * (i + 0.5) / n, 0)) };
 }
