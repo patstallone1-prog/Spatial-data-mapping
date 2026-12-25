@@ -16,6 +16,7 @@ import { placeOpenAt } from "./opening-hours.mjs";
 import { arrivalsAt } from "./transit.mjs";
 import { STEADY_STYLE, personalityOf, socialOuting, timeToMeet } from "./temperament.mjs";
 import { VEHICLE_DIMS } from "./vehicles.mjs";
+import { intoBoxes } from "./way-through.mjs";
 import {
   BIKE_LANE, CLOTHES, COUNTER_ROLES, INDOOR_REACH_M, LONG_VEHICLE_M, SPEED_MS, TRAFFIC_BY_HOUR, alongRoute, turnLead, daySchedule, densityAt, distToSegment, hash32, indoorSpot, rng,
   shopCapacity, shopLanes,
@@ -3950,7 +3951,8 @@ export class Drivers {
     const bodies = (p, length, width) => {
       const r = width / 2, n = Math.max(1, Math.ceil((length - width) / width) + 1), k = (length - width) / 2, fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), out = [];
       for (let j = 0; j < n; j += 1) { const t = n === 1 ? 0 : -k + (2 * k * j) / (n - 1); out.push([p.x + fx * t, p.z + fz * t]); }
-      return { r, at: out };
+      // (And its true outline, corners and all, for the last word: ``blocking``.)
+      return { r, at: out, box: { x: p.x, z: p.z, h: length / 2, w: width / 2, fx, fz } };
     };
     const into = (A, B, room = 0.25) => {
       let worst = -Infinity;
@@ -4001,9 +4003,11 @@ export class Drivers {
         if (queued && vNow > 0) { const ov = this.cars.get(oid)?.v ?? -1; if (ov >= 0.5 && ov >= vNow - 0.15 && into(b.body, ob, 0.05) <= 0) return; }
         const room = queued ? T.queue_gap_m : 0.25;
         const later = into(b.body, ob, room);
-        if (later <= 0) return;
+        // (The rows of circles leave a body's corners out: round a corner they went 0.4 m into who stood there, docs/172.)
+        const corner = later > -0.6 && later <= 0 && ob.box ? intoBoxes(b.body.box, ob.box) : 0;
+        if (later <= 0 && !(corner > 0 && corner > Math.max(0, intoBoxes(a.body.box, ob.box)) + 1e-3)) return;
         if ((o[0] - a.x) * fx + (o[1] - a.z) * fz <= 0) return;
-        if (later > into(a.body, ob, room) + 1e-4) who = oid;
+        if (corner > 0 || later > into(a.body, ob, room) + 1e-4) who = oid;
       };
       near(b.x, b.z, reach + T.queue_gap_m, (oid) => { const o = pos.get(oid); test(oid, o.body, o.yaw); });
       // (A parked car the page told of never stops a car dead: it is seen ahead and gone round, or
@@ -4996,10 +5000,11 @@ export class Drivers {
             // (They stand a while -- half a minute after a bump, two after a hard one -- and
             // then drive on: stood for the rest of its leg, every bump was a wall in the lane.)
             const until = tsec + (speed >= 9 ? T.wreck_hard_s : T.wreck_s);
-            st.hit = { id: `${c.key}:${who}:${Math.round(tsec * 1000)}`, kind: "vehicle", who, speed, x: next.x, z: next.z, yaw: next.yaw, until,
+            st.hit = { id: `${c.key}:${who}:${Math.round(tsec * 1000)}`, kind: "vehicle", who, speed, x: here.x, z: here.z, yaw: here.yaw, until,
               target: { x: op.x, z: op.z, yaw: op.yaw }, context: { tsec, dt, route: c.key, segment: segInfo(c.route, st), d: st.d, lane: st.lane, speed: st.v, otherSpeed, reason, junction: J?.key ?? null, signal: J?.kind === "signal" ? signalAt(this.streets, J.node, Math.atan2(J.inU[0], J.inU[1]), tsec, T) : null,
                 other: ost ? { route: ost.key, segment: segInfo(op.c.route, ost), d: ost.d, lane: ost.lane, reason: ost.reason } : null } };
-            st.d = d1; st.v = 0;
+            // (Stood where they met, not a step on in the other: at ten steps a second that was most of a metre.)
+            st.dodge = was; st.v = 0;
             if (ost) { ost.hit = { id: st.hit.id, who: c.id, until }; ost.v = 0; ost.avoidNext = true; const drawn = out.find((o) => o.id === who); if (drawn) { drawn.v = 0; drawn.hit = ost.hit; } }
             this.tally.crashes = (this.tally.crashes || 0) + 1;
             this.crashedOn(c, st, tsec);

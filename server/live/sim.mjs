@@ -145,7 +145,7 @@ export class LiveCity {
       walkEnds: (...a) => city.walkEnds(...a), holdWalk: (...a) => city.holdWalk(...a), lagOf: (key) => city.walkLags.get(key)?.lag || 0,
       wallAt: (x, z) => Boolean(city.footprintAt(x, z)), roadAt: (x, z) => Boolean(city.kerbside?.onRoad?.(x, z)), signalAt: (node, bearing, t) => signalAt(streets, node, bearing, t),
     });
-    this.solid = new SolidStreet(this);
+    this.solid = new SolidStreet(this); this.wreckOf = new Map();
     this.busLag = new Map(); this.busMem = new Map(); this.signalNodes = null;
     this.scan = { people: [], vehicles: [] }; this.warm = false; this.scanAt = { x: Infinity, z: Infinity, ms: -Infinity };
     this.play = null; this.hits = [];
@@ -265,7 +265,7 @@ export class LiveCity {
       // (Answering a call, taken by you, or a wreck: not on its round as well, driven unseen through the street and stopped for.)
       const gone = this.play?.elsewhere(v.id), wreck = this.play?.wrecks.get(v.id);
       if (gone) continue;
-      if (wreck) { out.push(Object.assign(base, { x: wreck.x, z: wreck.z, yaw: wreck.yaw || 0, moving: false, speed: 0, wrecked: true })); continue; }
+      if (wreck) { this.wreckOf.set(v.id, { ...base }); out.push(Object.assign(base, { x: wreck.x, z: wreck.z, yaw: wreck.yaw || 0, moving: false, speed: 0, wrecked: true })); continue; }
       if (s0.state !== "driving") { out.push(this.settleIn(parkedAt(base, s0), tt.ms, dt)); continue; }
       let leg = s0.leg, route = null, key = null;
       if (s0.roam) {
@@ -310,6 +310,9 @@ export class LiveCity {
         out.push(base);
       }
     }
+    // (A wreck is in the street until it is towed. Its trip over, the day's list left it out, cars drove into where it
+    // stood, and it was back in them at the next pass: docs/172.)
+    if (this.wreckOf.size) { const seen = new Set(out.map((v) => v.id)); for (const [id, base] of this.wreckOf) { const w = this.play?.wrecks.get(id); if (!w) this.wreckOf.delete(id); else if (!seen.has(id) && !this.play.elsewhere(id)) out.push({ ...base, x: w.x, z: w.z, yaw: w.yaw || 0, moving: false, speed: 0, wrecked: true }); } }
     // Driven by the rules: the player (on foot, or their car) and everyone on foot near are braked for.
     const obstacles = [], blockers = [], { x: yx, z: yz } = this.playerAt(tt.ms), you = { x: yx, z: yz };
     if (this.player.said && !this.player.driving) obstacles.push({ id: "me", ...you, player: true });
@@ -453,16 +456,21 @@ export class LiveCity {
     if (this.player.said && this.player.driving) { const o = outline({ ...this.player, model: "sedan" }, VEHICLE_DIMS); Object.assign(o, { id: "!you", v: 0, vx: 0, vz: 0 }); body.push(o); }
     const near = { x: this.player.x, z: this.player.z, r: LIMITS.reach_m + 60 }, then = []; for (let k = 1; k <= BUS_AHEAD.steps; k += 1) then.push(new Map(busesAt(this.lines, this.lastMs + k * BUS_AHEAD.every_ms, this.busLag, near).map((q) => [q.id, q])));
     const sweep = (b) => {
-      const A0 = outline({ ...b, model: "bus" }, VEHICLE_DIMS); let gone = 0, was = b;
+      const A0 = outline({ ...b, model: "bus" }, VEHICLE_DIMS); let gone = 0, was = b, meet = Infinity;
       for (let k = 0; k < then.length; k += 1) {
-        const q = then[k].get(b.id); if (!q) return Infinity; gone += Math.hypot(q.x - was.x, q.z - was.z); was = q; if (gone < 0.05) continue;
+        const q = then[k].get(b.id); if (!q) return Infinity; const from = was, step = Math.hypot(q.x - was.x, q.z - was.z); gone += step; was = q; if (gone < 0.05) continue;
         const A = outline({ ...q, model: "bus" }, VEHICLE_DIMS), t = (k + 1) * BUS_AHEAD.every_ms / 1000;
         for (const o of body) {
           if (o.id === b.id || Math.abs(o.x - A0.x) > 60 || Math.abs(o.z - A0.z) > 60) continue;
-          const g = intoBoxes(A, o.v > 0.5 ? { ...o, x: o.x + o.vx * t, z: o.z + o.vz * t } : o, o.parked ? -0.3 : 0.25);
+          const O = o.v > 0.5 ? { ...o, x: o.x + o.vx * t, z: o.z + o.vz * t } : o, room = o.parked ? -0.3 : 0.25, now = Math.max(0, intoBoxes(A0, o, room)) + 1e-3;
           // (Behind its nose and no deeper than now: it draws away from it.)
-          if (g > 0 && g > intoBoxes(A0, o, o.parked ? -0.3 : 0.25) + 1e-3) return Math.max(0, gone - BUS_AHEAD.short_m);
+          if (!(intoBoxes(A, O, room) > now)) continue;
+          // (Where on this stretch they meet: by the stretch alone it was let on into what stood a hand's width off.)
+          let lo = 0, hi = 1; const turn = Math.atan2(Math.sin(q.yaw - from.yaw), Math.cos(q.yaw - from.yaw));
+          for (let i = 0; i < 6; i += 1) { const m = (lo + hi) / 2; if (intoBoxes(outline({ model: "bus", x: from.x + (q.x - from.x) * m, z: from.z + (q.z - from.z) * m, yaw: from.yaw + turn * m }, VEHICLE_DIMS), O, room) > now) hi = m; else lo = m; }
+          meet = Math.min(meet, gone - step * (1 - lo));
         }
+        if (meet < Infinity) return Math.max(0, meet - BUS_AHEAD.short_m);
       }
       return Infinity;
     };
