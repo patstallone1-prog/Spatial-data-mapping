@@ -77,7 +77,12 @@ export class LiveRobbery {
       case "hands_up": return { ok: this.play.police.surrender() };
       case "shoot": return this.shoot(body);
       case "reload": { const r = await this.play.send("reload", {}); if (!r.ok) this.play.notify(r.error); await this.play.fresh?.(); return r; }
-      case "wield": { const r = await this.play.send("hold", { item: body.item || null }); if (r.ok) this.crime.glass.holding = body.item || null; else this.play.notify(r.error); await this.play.fresh?.(); this.crime.glass.holding = undefined; return r; }
+      //: The next weapon you have on you into your hand; after the last, none.
+      case "draw": {
+        const p = this.play.self(), have = this.R.crime.arms.weapons.filter((i) => p?.inventory?.[i] > 0); if (!have.length) { this.play.notify("You have no weapon on you."); return { ok: false, error: "no weapon" }; }
+        const next = have[have.indexOf(this.hand()) + 1] || null, r = await this.act({ act: "wield", item: next }); if (r.ok) this.play.notify(next ? `In your hand: ${this.R.items[next].name.toLowerCase()}.` : "Hands empty."); return r;
+      }
+      case "wield": { const r = await (body.item ? this.play.send("hold", { item: body.item }) : this.play.send("stow", {})); if (r.ok) this.crime.glass.holding = body.item || null; else this.play.notify(r.error); await this.play.fresh?.(); this.crime.glass.holding = undefined; return r; }
       default: return null;
     }
   }

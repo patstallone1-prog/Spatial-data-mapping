@@ -32,6 +32,8 @@ namespace
     const FVector2D HomeCm(100.0, 140.0), WideCm(140.0, 120.0), ShopCm(220.0, 220.0), DiceCm(90.0, 60.0);
     //: Pieces fall for this long before they are only looked at (s); going over a sill takes this (s).
     constexpr float FallS = 5.f, ClimbS = 1.15f, ChargeS = 1.2f;
+    /** Let go sooner than this (s), Q was tapped. */
+    constexpr float TapS = .2f;
     //: How near a loose thing is picked up, and a hole climbed, from (cm).
     constexpr float PickCm = 250.f, ClimbCm = 150.f;
 
@@ -405,10 +407,10 @@ void UKerbsideGlass::Keys(float Dt)
                 Play->Act(TEXT("glass"), FString::Printf(TEXT("\"do\":\"clear\",\"id\":%s"), *Quoted(B.Key)));
                 break;
             }
-    // Q: held to put more into it, let go to throw where you look.
-    if (Hand.IsEmpty()) { Charge = -1.f; return; }
+    // Q: tapped, the next weapon out of your pockets (then none); held to put more into it, let go to throw where you look.
     if (PC->WasInputKeyJustPressed(EKeys::Q)) Charge = 0.f;
     if (Charge >= 0.f && PC->IsInputKeyDown(EKeys::Q)) Charge = FMath::Min(1.f, Charge + Dt / ChargeS);
+    else if (Charge >= 0.f && (Hand.IsEmpty() || Charge * ChargeS < TapS)) { Charge = -1.f; Play->Act(TEXT("draw"), FString()); }
     else if (Charge >= 0.f)
     {
         const FRotator View = PC->GetControlRotation();

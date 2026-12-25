@@ -58,3 +58,6 @@ test("a registered weapon names you: at your door for a grave one, by post when 
   c.rob().traced(r.named); assert.match(c.said(), /traced to you/); c.rob().knock.from = 0; await c.step(2); assert.ok(c.play.police.chase.on, "at the door");
   const p = await c.play.send("police_lost", { offences: [o.id], post: true }); assert.ok(p.named[0].court);
 });
+test("Q tapped: the next weapon, then none", async () => {
+  const c = city("crowbar"); c.p.inventory.pistol = 1; await c.step(2); const seen = []; for (let i = 0; i < 3; i += 1) { await c.play.act({ act: "draw" }); seen.push(c.p.hands || null); } assert.ok(seen.includes(null) && seen.includes("pistol"), String(seen));
+});
