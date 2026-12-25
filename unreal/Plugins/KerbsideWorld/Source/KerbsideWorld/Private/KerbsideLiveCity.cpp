@@ -500,6 +500,7 @@ void AKerbsideLiveCity::ReadEconomy(const TSharedPtr<FJsonObject>& Root)
     {
         bJoined = Flag(Wallet, TEXT("joined"));
         WalletCents = static_cast<int64>(Num(Wallet, TEXT("balance")));
+        CashCents = static_cast<int64>(Num(Wallet, TEXT("cash")));
         OwedCents = static_cast<int64>(Num(Wallet, TEXT("owed")));
         Job = Str(Wallet, TEXT("job"));
     }
@@ -520,7 +521,13 @@ void AKerbsideLiveCity::ReadEconomy(const TSharedPtr<FJsonObject>& Root)
 
 FString AKerbsideLiveCity::WalletText() const
 {
-    return bJoined ? FString::Printf(TEXT("$%lld.%02lld"), WalletCents / 100, FMath::Abs(WalletCents % 100)) : FString(TEXT("--"));
+    return bJoined ? MoneyText(WalletCents, CashCents) : FString(TEXT("--"));
+}
+
+FString AKerbsideLiveCity::MoneyText(int64 Card, int64 Cash)
+{
+    const auto Of = [](int64 C) { return FString::Printf(TEXT("%s$%lld.%02lld"), C < 0 ? TEXT("-") : TEXT(""), FMath::Abs(C) / 100, FMath::Abs(C) % 100); };
+    return FString::Printf(TEXT("Bank %s   Cash %s"), *Of(Card), *Of(Cash));
 }
 
 bool AKerbsideLiveCity::IsGround(const AActor* Actor)

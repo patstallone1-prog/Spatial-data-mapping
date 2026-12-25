@@ -46,8 +46,10 @@ FString UKerbsideCrime::DoorId(const FKerbsideDoor& Door)
     return FString::Printf(TEXT("door:%s:%d:%d"), *Door.Building.ToString(), FMath::RoundToInt32(Door.At.X / 10.0), FMath::RoundToInt32(Door.At.Y / 10.0));
 }
 
-bool UKerbsideCrime::IsLocked(const FKerbsideDoor& Door) const
+bool UKerbsideCrime::IsLocked(const FKerbsideDoor& Door, bool bShut) const
 {
+    // (A shop past its hours: its deadbolt, till the bar for it is won.)
+    if (bHeard && bShut && Door.Kind == FName(TEXT("shop")) && Door.Opens()) return !Opened.Contains(DoorId(Door));
     if (!bHeard || Door.Kind != FName(TEXT("home")) || !Door.Opens()) return false;
     return Door.Building.ToString() != HomeBuilding && !Opened.Contains(DoorId(Door));
 }

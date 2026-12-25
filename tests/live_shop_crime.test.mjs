@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { placeOf } from "../docs/city/clothes.mjs";
+import { HOURS } from "../docs/city/opening-hours.mjs";
 import { CityWorld } from "../docs/city/world.mjs";
 import { loadCity } from "../server/city/http.mjs";
 import { frameOf, loadDistrict } from "../server/live/district.mjs";
@@ -60,4 +61,14 @@ test("led out in cuffs: not a second theft, and what was not paid for is back on
   const r = await c.play.act({ act: "shop_out" }); assert.ok(r.ok, r.error); assert.equal((c.p.offences || []).length, n); assert.equal(c.p.inventory[c.sku] || 0, 0); assert.equal(c.p.trolley, null);
   const d = await inside(); d.w.loseAll(d.p, "arrested"); assert.equal(d.p.trolley, null); d.play.hold = null;
   await d.play.act({ act: "shop_out" }); assert.equal((d.p.offences || []).length, 0, "nor when they have it off you first");
+});
+test("shut for the night (once the hours are kept): the door says when it opens, and the bar or the glass is the way in, with nobody at the till", async () => {
+  const was = HOURS.roundTheClock; HOURS.roundTheClock = false;
+  try {
+    const c = city(); c.w.workShut = () => "opens 10:00"; c.to(SHOP.door.x + SHOP.door.nx * 1.5, SHOP.door.z + SHOP.door.nz * 1.5); await c.step(2);
+    assert.ok(c.play.shopping.snapshot().shut.some((q) => q.id === SHOP.id && q.text === "opens 10:00")); const no = await c.play.act({ act: "shop_in", ...SHOP }); assert.equal(no.ok, false); assert.match(no.error, /opens 10:00/);
+    c.play.crime.glass.openedAt = (id) => id === SHOP.id; assert.ok((await c.play.act({ act: "shop_in", ...SHOP })).ok, "through its glass"); await c.play.act({ act: "shop_out" }); c.play.crime.glass.openedAt = () => false;
+    c.play.crime.unlocked.add(`door:${SHOP.id}:-17104:-3102`); assert.ok((await c.play.act({ act: "shop_in", ...SHOP })).ok, "its bar won"); const k = c.play.shopping.now.goods.findIndex((g) => !placeOf(g.sku)); await c.play.act({ act: "shop_take", good: k });
+    const b = c.play.shopping.behindTill(); c.to(b.x - Math.sin(b.yaw) * 1.6, b.z - Math.cos(b.yaw) * 1.6); assert.equal(c.play.shopping.snapshot().shop.checkout, null, "nobody to pay"); c.p.inventory.crowbar = 1; c.p.hands = "crowbar"; assert.notEqual(c.play.snapshot().crime.prompt?.id, "till");
+  } finally { HOURS.roundTheClock = was; }
 });

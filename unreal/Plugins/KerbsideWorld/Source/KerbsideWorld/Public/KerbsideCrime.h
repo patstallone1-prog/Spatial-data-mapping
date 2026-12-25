@@ -39,7 +39,7 @@ public:
     /** A door's name to the sidecar: its building and where it is. */
     static FString DoorId(const FKerbsideDoor& Door);
     /** Someone else's street door, not let into yet. */
-    bool IsLocked(const FKerbsideDoor& Door) const;
+    bool IsLocked(const FKerbsideDoor& Door, bool bShut = false) const;
 
     /** Where the line is so long after the bar came up: under 0 before it starts, past 1 when across. Pure. */
     static float LineAt(float Seconds, float LeadS, float CrossS) { return CrossS > 0.f ? (Seconds - LeadS) / CrossS : 2.f; }

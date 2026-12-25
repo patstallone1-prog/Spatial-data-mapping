@@ -34,12 +34,15 @@ function city({ blocked = () => false, armed = () => false, pace = () => 0, seve
 
 test("reported: you are told, and as many cars as it is grave set off, each with its part", async () => {
   const c = city(); await c.report();
-  assert.ok(c.said.includes("You have been reported to the police.")); assert.equal(c.police.vehicles().length, 4);
-  await c.step(1); assert.deepEqual(c.police.chase.on, true); assert.equal(new Set(c.police.vehicles().map((v) => v.id)).size, 4);
+  assert.ok(c.said.includes("You have been reported to the police.")); assert.equal(c.police.vehicles().length, 2, "two at first");
+  let four = null; await c.step(60, (t) => { if (four === null && c.police.vehicles().length === 4) four = t; }, () => c.cuts.length > 0); assert.ok(four > 5, `the rest after them: ${four}`); assert.equal(new Set(c.police.vehicles().map((v) => v.id)).size, c.police.vehicles().length);
 });
-test("they come, and stood still you have given yourself up: the cut at the cuffs", async () => {
-  const c = city(); await c.report(); const at = await c.step(200, () => {}, () => c.cuts.length > 0);
-  assert.ok(at !== null, c.said.join(" | ")); assert.ok(c.said.includes("They have seen you.")); assert.equal(c.shots.length, 0); assert.equal(c.police.chase.on, false);
+test("they come, and stood still or swaying about you have not given up: they take hold, three seconds, the cut at the cuffs", async () => {
+  const c = city(); await c.report(); let held = null; const at = await c.step(200, (t) => { if (!c.police.locked) c.you.x += Math.sin(t * 3) * 0.04; else held ??= t; }, () => c.cuts.length > 0);
+  assert.ok(at !== null, c.said.join(" | ")); assert.ok(c.said.includes("They have seen you.")); assert.ok(at - held > 2.8, `${at - held}`); assert.ok(!c.said.some((s) => s.includes("Hands where I can see them"))); assert.equal(c.shots.length, 0); assert.equal(c.police.chase.on, false);
+});
+test("your hands up is giving up, at once", async () => {
+  const c = city(); await c.report(); await c.step(200, () => {}, () => c.police.units().some((u) => u.officer)); assert.equal(c.police.surrender(), true); await c.step(60, () => {}, () => c.cuts.length > 0); assert.equal(c.cuts.length, 1);
 });
 test("running, they catch you up and hold you down three seconds: the arrested shot", async () => {
   const c = city({ pace: () => 3 }); await c.report(); let held = null; const at = await c.step(240, (t) => { if (!held) c.you.z -= 0.2; if (held === null && c.police.locked) held = t; }, () => c.cuts.length > 0);
@@ -57,7 +60,7 @@ test("never found: you got away, they leave, and what they know goes by post", a
 test("as many cars as docs/171 says for how grave it was, and never one more", async () => {
   for (const [severity, cars] of [[1, 0], [2, 0], [3, 2], [4, 3], [5, 4], [6, 6]]) {
     const c = city({ blocked: () => true }); c.police.wanted({ offence: "o1", crime: "robbery", severity }, { x: 6, z: 4 }); let most = c.police.vehicles().length;
-    await c.step(40, () => { most = Math.max(most, c.police.vehicles().length); }); assert.equal(most, cars, `gravity ${severity}`);
+    await c.step(170, () => { most = Math.max(most, c.police.vehicles().length); }); assert.equal(most, cars, `gravity ${severity}`);
   }
 });
 test("run off with a witness's phone out, and they still get through; knocked down, they do not", async () => {
@@ -69,5 +72,5 @@ test("run off with a witness's phone out, and they still get through; knocked do
 });
 test("an officer on their beat who sees it says so, and the cars come", async () => {
   const c = city({ beat: () => [{ id: "npc:9", x: 9, z: 4, yaw: Math.PI / 2, name: "Diaz", foot: true }] }); c.police.crime({ id: "o1", crime: "robbery", severity: 5 }, { x: 6, z: 4 }, {});
-  await new Promise((r) => setTimeout(r, 2700)); await c.step(1); assert.ok(c.said.includes("Officer Diaz saw that."), c.said.join(" | ")); assert.equal(c.police.vehicles().length, 4);
+  await new Promise((r) => setTimeout(r, 2700)); await c.step(1); assert.ok(c.said.includes("Officer Diaz saw that."), c.said.join(" | ")); assert.equal(c.police.vehicles().length, 2);
 });

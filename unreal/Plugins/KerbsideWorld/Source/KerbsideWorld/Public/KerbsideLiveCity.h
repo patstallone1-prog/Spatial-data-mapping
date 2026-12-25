@@ -258,6 +258,8 @@ public:
     /** The player's wallet and what they owe, in cents (the city server's books). */
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") bool bJoined = false;
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") int64 WalletCents = 0;
+    /** What is on you: what tips, a sale and a till come to. */
+    UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") int64 CashCents = 0;
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") int64 OwedCents = 0;
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") FString Job;
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") TArray<FKerbsideLiveShop> NearbyShops;
@@ -271,6 +273,8 @@ public:
     /** Buy ``Item`` at a nearby shop (one of NearbyShops). */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Live") void Buy(const FString& ShopId, const FString& Item, int32 Quantity = 1);
     UFUNCTION(BlueprintPure, Category="Kerbside|Live") FString WalletText() const;
+    /** What is in the bank, and beside it what is in your pockets (cents). */
+    static FString MoneyText(int64 Card, int64 Cash);
 
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
