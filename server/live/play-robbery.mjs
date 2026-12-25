@@ -16,6 +16,8 @@ import { temperamentOf } from "../../docs/city/temperament.mjs";
 const SAY = { comply: ["Take it. Just take it.", "Okay, okay. Here."], freeze: ["Please don't hurt me."], flee: ["Help!"], fight: ["Get away from me!"], till: ["Just take the money."] };
 const KEEP_MS = 2500, TILL_M = 3.2, NOTICE_M = 14;
 
+//: A traced weapon: how long till they are at your door, and how long they keep trying before it goes by post.
+const KNOCK_MS = 60_000, POST_MS = 6 * 60_000;
 export class LiveRobbery {
   constructor(crime) { Object.assign(this, { crime, play: crime.play, R: crime.R, shots: [], clerks: new Map(), pending: new Map(), n: 0, busy: false, lastShot: -Infinity, out: -Infinity }); }
   hand() { return this.crime.glass.hand(); }
@@ -116,7 +118,7 @@ export class LiveRobbery {
     else if (r.does === "fight") { this.react(q, "fight", 3); await this.wait(0.7); const h = await P.send("hit_back", { npc: q.id }); P.sounds.hear("punch"); if (h.ok && h.hurt) P.notify(`${name} hits you: -${h.hurt} health`); this.react(q, "flee", 10); }
     else {
       this.react(q, "give", this.R.crime.robbery.hand_over_s, r.does === "freeze" ? "HandsUp" : "HandOver"); await this.wait(this.R.crime.robbery.hand_over_s * 0.7);
-      if (r.cash) P.sounds.hear("coins"); P.notify(r.cash || r.thing ? `You take ${[r.cash ? this.R.fmt(r.cash) : null, r.thing ? `a ${r.thing.name.toLowerCase()}` : null].filter(Boolean).join(" and ")}.` : "They have nothing left on them.");
+      if (r.cash) P.sounds.hear("coins"); P.notify(r.cash || r.thing ? `You take ${[r.cash ? this.R.fmt(r.cash) : null, r.thing ? `their ${r.thing.name.toLowerCase()}` : null].filter(Boolean).join(" and ")}.` : "They have nothing left on them.");
       if (r.thing) { P.notify("It is yours once you have it home."); this.owed(q.person, r.thing); }
       this.react(q, "flee", 10);
     }
@@ -178,8 +180,16 @@ export class LiveRobbery {
     const r = await P.send("shot_by_police", { officer: u.name || null }); if (!r.ok) P.notify(r.error); await P.fresh?.();
   }
 
+  //: A weapon of yours traced (law.mjs cmd_police_lost): they come once you are home, or it comes by post.
+  traced(named) { this.play.notify(`The ${this.R.items[named[0].item].name.toLowerCase()} was traced to you. The police will come to your door.`); this.knock = { named, from: this.play.now() + KNOCK_MS }; }
+  knocking() {
+    const P = this.play, k = this.knock, h = P.home?.(), now = P.now(); if (!k || now < k.from || P.police.chase?.on || P.moment || P.hold) return;
+    if (h && Math.hypot(h.x - P.at.x, h.z - P.at.z) < 30) { this.knock = null; P.notify("The police are coming to your door."); for (const o of k.named) P.police.wanted(o, h); }
+    else if (now > k.from + POST_MS) { this.knock = null; P.send("police_lost", { offences: k.named.map((o) => o.offence), post: true }).then((r) => { if (r.ok && r.named?.length) P.notify("Nobody was at your door: a summons is in the post."); }); }
+  }
+
   step() {
-    this.owing(); const P = this.play, now = P.now();
+    this.owing(); this.knocking(); const P = this.play, now = P.now();
     for (const [id, c] of this.clerks) if (c && Math.hypot(c.x - P.at.x, c.z - P.at.z) > 60 && now > (c.until || 0)) this.clerks.delete(id); else if (!c) this.clerks.delete(id);
     // (A weapon in the hand is seen, whatever you do with it.)
     if (this.armed() && this.hand() === "pistol" && !P.car.active && now - this.out > 1500) { this.out = now; this.noticed(null, 9); }

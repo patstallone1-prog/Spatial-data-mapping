@@ -103,7 +103,7 @@ export function installGlass(CityWorld, CityError) {
       const rec = { id: key, pane, kind: now.kind, state: now.state, at: had?.at ?? this.now, tore_j: num(now.tore_j, 0, 1e5), ragged: num(now.ragged, 0, 1), hole, hits: (Array.isArray(now.hits) ? now.hits : []).slice(-8).map((x) => [num(x?.[0], -6, 6), num(x?.[1], -4, 4)]), unseen: null, by: pid };
       near(rec); all.set(key, rec); if (all.size > 400) all.delete(all.keys().next().value);
       const out = { state: rec.state };
-      if (!had) { const o = this.offence(p, "vandalism", { memo: "breaking a window", alarm: rec.kind === "shop", x: pane.x, z: pane.z }); out.offence = { id: o.id, crime: o.crime, severity: o.severity, alarm: o.alarm }; }
+      if (!had) { const o = this.offence(p, "vandalism", { memo: "breaking a window", alarm: rec.kind === "shop", x: pane.x, z: pane.z }); if (now.left && p.traced?.[now.left]) o.weapon = p.traced[now.left]; out.offence = { id: o.id, crime: o.crime, severity: o.severity, alarm: o.alarm }; }
       if (rec.state === "broken" && had?.state !== "broken") this.emit("glass", { pane: told(rec), state: "broken" });
       return out;
     }

@@ -50,6 +50,8 @@ const VOLUME = 8, VOLUME_MOST = 10;
 //: Off this far below the street the courthouse stands, out of sight of it (m).
 export const COURT_DOWN_M = 70;
 //: Someone knocked down lies this long before they get up when nobody has come for them (ms).
+//: How long someone who ran or stood still has to walk back to where their day has them.
+const BACK_MS = 40_000;
 const DOWN_MS = 14_000, GONE_MS = 30 * 60_000;
 //: Two of the city's own hurting each other: taken to the books at most this often, and only hard ones.
 const CITY_CRASH = { every_ms: 60_000, speed_ms: 9 };
@@ -158,7 +160,7 @@ export class LivePlay {
       // (Unreal plays the pose by its name; every one of them is among the people's clips.)
       hasMove: () => false, playMove: () => null, stopMove: () => {},
       // (Several cars, the parts they take and how it ends: chase.mjs; whether you are armed: play-robbery.mjs.)
-      chase: createChase(R), armed: () => this.crime.robbery.armed(), pace: () => Math.abs(live.player.speed || 0), fired: (u) => this.crime.robbery.officerFired(u), inTheWay: (u) => this.inTheWay(u),
+      door: (named) => this.crime.robbery.traced(named), chase: createChase(R), armed: () => this.crime.robbery.armed(), pace: () => Math.abs(live.player.speed || 0), fired: (u) => this.crime.robbery.officerFired(u), inTheWay: (u) => this.inTheWay(u),
       sightBlocked: (...a) => this.sight(...a), incident: () => {}, wallNear: (...a) => this.wallNear(...a), kerbNear: (...a) => this.kerbNear(...a), groundAt: () => 0,
       homeAt: () => { const h = P.home(); return h ? { ...h, label: "home" } : { x: P.at.x, z: P.at.z, yaw: 0, label: "where you were" }; } });
   }
@@ -402,14 +404,25 @@ export class LivePlay {
   }
   //: Someone as they are just now: a caller, one hit, one talking with you, one waiting for you.
   behave(q, dt) {
+    // (Where they are now, not where their day has them: one who ran is away from you, and calls from there.)
+    const r = this.reacting.get(q.id), at = this.at, day = { x: q.x, z: q.z };
+    if (r && Number.isFinite(r.x)) { q.x = r.x; q.z = r.z; }
     if (this.police.personFrame(q.id, q, () => temperamentOf(q.person), dt, false, true)) return;
-    const r = this.reacting.get(q.id), at = this.at;
     if (r) {
-      if (this.now() > r.until) { this.reacting.delete(q.id); return; }
+      if (this.now() > r.until) {
+        // Then back to their day on foot, not in one jump.
+        if (r.kind === "back" || !Number.isFinite(r.x)) { this.reacting.delete(q.id); Object.assign(q, day); return; }
+        Object.assign(r, { kind: "back", act: null, until: this.now() + BACK_MS });
+      }
+      if (r.kind === "back") {
+        const dx = day.x - r.x, dz = day.z - r.z, L = Math.hypot(dx, dz);
+        if (L < 0.5) { this.reacting.delete(q.id); Object.assign(q, day); return; }
+        const s = this.stepRound(r, dx / L, dz / L, Math.min(L, 2.6 * dt)); Object.assign(q, { x: r.x, z: r.z, yaw: Math.atan2(-s.x, -s.z), moving: true, speed: 2.6 }); return;
+      }
       const age = this.now() - (r.t || 0);
       if (r.act && age < 700) { Object.assign(q, { x: r.x, z: r.z, yaw: r.yaw, moving: false, act: r.act }); return; }
       if (r.kind === "give") { Object.assign(q, { x: r.x, z: r.z, yaw: Math.atan2(q.x - at.x, q.z - at.z), moving: false, speed: 0, act: r.stance }); return; }
-      if (r.kind === "flee") { const dx = (r.x ?? q.x) - at.x, dz = (r.z ?? q.z) - at.z, L = Math.hypot(dx, dz) || 1, k = 4.2 * dt; r.x = (r.x ?? q.x) + dx / L * k; r.z = (r.z ?? q.z) + dz / L * k; Object.assign(q, { x: r.x, z: r.z, yaw: Math.atan2(-dx, -dz), moving: true, speed: 4.2, activity: "running from you" }); }
+      if (r.kind === "flee") { const dx = (r.x ?? q.x) - at.x, dz = (r.z ?? q.z) - at.z, L = Math.hypot(dx, dz) || 1, k = 4.2 * dt; r.x ??= q.x; r.z ??= q.z; const s = this.stepRound(r, dx / L, dz / L, k); Object.assign(q, { x: r.x, z: r.z, yaw: Math.atan2(-s.x, -s.z), moving: true, speed: 4.2, activity: "running from you" }); }
       else { r.x ??= q.x; r.z ??= q.z; Object.assign(q, { x: r.x, z: r.z, yaw: Math.atan2(q.x - at.x, q.z - at.z), moving: false, speed: 0, act: r.kind === "call" ? "Call" : r.kind === "fight" ? "PunchGuard" : r.kind === "freeze" ? r.stance || null : null }); }
       return;
     }
@@ -417,6 +430,16 @@ export class LivePlay {
       const t = this.talking; t.x ??= q.x; t.z ??= q.z;
       Object.assign(q, { x: t.x, z: t.z, yaw: Math.atan2(t.x - at.x, t.z - at.z), moving: false, speed: 0, act: this.bar.says(q.id) ? "Talk" : null, activity: "talking with you" });
     }
+  }
+  //: ``r`` moved ``k`` metres the way (x, z) points, or round what stands there: nobody runs through a building.
+  stepRound(r, x, z, k) {
+    const city = this.live.city;
+    for (const turn of [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2.1, -2.1]) {
+      const c = Math.cos(turn), s = Math.sin(turn), w = { x: x * c - z * s, z: x * s + z * c };
+      if (city?.footprintAt?.(r.x + w.x * 0.7, r.z + w.z * 0.7)) continue;
+      r.x += w.x * k; r.z += w.z * k; return w;
+    }
+    return { x, z };
   }
   //: One down in the road: till the crew has them, or they get up by themselves.
   lie(id, d, T, list) {

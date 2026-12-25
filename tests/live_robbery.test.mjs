@@ -47,3 +47,14 @@ test("the pistol: aimed at someone they go down, those near run, and it is a cha
   assert.equal((await c.play.act({ act: "shoot" })).ok, false, "not twice in a third of a second"); const s = c.play.snapshot().crime; assert.equal(s.gun.rounds, 14); assert.equal(crimeInUnreal(s).shots[0].by, "you");
 });
 test("shot by an officer: the wasted screen", async () => { const c = city("pistol"); await c.step(2); await c.rob().officerFired({ name: "Diaz", x: c.play.at.x + 6, z: c.play.at.z }); assert.ok(c.p.died); await c.step(1); assert.equal(c.play.moment.kind, "fatal"); assert.ok(!c.p.inventory.pistol, "and what was on you is gone"); });
+test("robbed and run off: they call from where they ran to, and walk back after", async () => {
+  const c = city(), q = await beside(c); c.play.reacting.delete(q.id); await c.play.act({ act: "r" }); const first = { x: q.x, z: q.z }; let far = 0, jump = 0, last = null;
+  for (let i = 0; i < 140; i += 1) { await c.step(1); const n = c.play.people.find((e) => e.id === q.id); if (!n) break; if (last) jump = Math.max(jump, Math.hypot(n.x - last.x, n.z - last.z)); last = { x: n.x, z: n.z }; far = Math.max(far, Math.hypot(n.x - first.x, n.z - first.z)); }
+  assert.ok(far > 5, `ran ${far} m`); assert.ok(jump < 1.2, `never in one jump: ${jump} m`);
+});
+test("a registered weapon names you: at your door for a grave one, by post when nobody is in", async () => {
+  const c = city("pistol"); await c.step(2); (c.w.arms ||= []).push({ serial: "K1", item: "pistol", shop: "x", buyer: c.p.id, name: "Sam", day: 1 }); c.p.pistol = "K1";
+  await c.play.act({ act: "shoot", pitch: 1, yaw: 0 }); const o = c.p.offences.at(-1); const r = await c.play.send("police_lost", { offences: [o.id] }); assert.ok(r.named[0].door);
+  c.rob().traced(r.named); assert.match(c.said(), /traced to you/); c.rob().knock.from = 0; await c.step(2); assert.ok(c.play.police.chase.on, "at the door");
+  const p = await c.play.send("police_lost", { offences: [o.id], post: true }); assert.ok(p.named[0].court);
+});

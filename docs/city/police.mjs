@@ -154,6 +154,7 @@ export function createPolice(api) {
       }
       const k = c.callers.get(id);
       if (!k || down) continue;
+      k.drawn = performance.now();
       const d = Math.hypot(entry.x - you.x, entry.z - you.z), was = k.plan.state;
       callStep(R, k.plan, dt, { attacker_m: d });
       if (k.plan.state === "phone" || k.plan.state === "talking") {
@@ -180,7 +181,7 @@ export function createPolice(api) {
   //: Callers no one draws (a driver in their car): timed the same, from where it happened.
   function stepUnseen(dt) {
     const you = focus();
-    for (const c of crimes) for (const k of c.callers.values()) if (k.unseen && !c.reported) {
+    for (const c of crimes) for (const k of c.callers.values()) if ((k.unseen || (chase && k.role === "victim" && performance.now() - k.drawn > 1500)) && !c.reported) {
       callStep(R, k.plan, dt, { attacker_m: Math.hypot(you.x - c.x, you.z - c.z) });
       if (k.plan.state === "reported") report(c, k);
     }
@@ -364,7 +365,11 @@ export function createPolice(api) {
     if (chase.step(dt, { sees: sees.length ? you : null, there: all.some((u) => u.reached || dist(u, S.about) < 45) }) === "away") {
       const offences = [...new Set(all.flatMap((u) => [...u.offences]))];
       endChase(true); notify("You got away."); api.away?.();
-      if (offences.length) send("police_lost", { offences }).then((r) => { if (r.ok && r.named?.length) notify("The police have your description: a summons will follow."); });
+      if (offences.length) send("police_lost", { offences }).then((r) => {
+        if (!r.ok || !r.named?.length) return;
+        const door = r.named.filter((n) => n.door), sent = r.named.find((n) => !n.door);
+        if (door.length) api.door?.(door); else notify(sent.item ? "Your weapon was traced to you: a summons will follow." : "The police have your description: a summons will follow.");
+      });
     }
   }
   function endChase(all) { chase.end(); gun.t = null; for (const u of units.values()) if (u !== arrest && u !== pinned?.u && (all || u.phase !== "stop")) { u.lost = true; leave(u); } }
@@ -878,6 +883,8 @@ export function createPolice(api) {
     //: A light bar put in ``into`` (view.mjs draws it out of sight once, so its shaders are ready).
     rehearse: (into) => into.add(barMesh()),
     hidden: (id) => hidden.has(id),
+    //: Looked for at ``at`` for something already known to be yours (a weapon traced: their door).
+    wanted(o, at) { const c = { id: o.offence, offence: o.offence, kind: o.crime, severity: o.severity, x: at.x, z: at.z, t0: performance.now(), considered: new Set(), callers: new Map(), reported: true }; if (chase?.begin(c.severity, c)) sendOut(c); },
     surrender, get chase() { return chase?.state || null; },
     get locked() { return Boolean(pinned) || Boolean(arrest && arrest.stop && arrest.stop.step !== "out"); },
     get pose() { return pose; },

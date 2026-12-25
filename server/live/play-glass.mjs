@@ -115,7 +115,7 @@ export class LiveGlass {
     const to = f.kind === "glass" && !f.stops ? f.beyond : f.rest, landed = P.send("throw", { item, to: { x: to.x, y: to.y, z: to.z }, ...(f.who ? { hit: { id: f.who.id, name: f.who.person?.name, role: f.who.person?.role, age: f.who.person?.age, x: f.who.x, z: f.who.z, yaw: f.who.yaw }, witnesses: P.witnesses(f.who.x, f.who.z, f.who.id) } : {}) });
     const r = await landed; await new Promise((done) => setTimeout(done, P.random === Math.random ? f.s * 1000 : 0)); this.busy = false;
     if (!r.ok) { P.notify(r.error); this.holding = undefined; return r; }
-    if (f.kind === "glass") await this.struck(f.pane, { item, joules: E, u: f.u, v: f.v });
+    if (f.kind === "glass") await this.struck(f.pane, { item, joules: E, u: f.u, v: f.v, left: true });
     else if (f.who) { P.sounds.hear("punch", f.who); if (r.hit?.down) P.down(f.who.id, f.who.x, f.who.z, f.who.yaw, {}); if (r.hit?.offence) P.police.crime(r.hit.offence, f.who, { victim: { id: f.who.id, name: f.who.person?.name } }); }
     else P.sounds.hear("crash_small", f.at, { db: -16 });
     if (P.fresh) await P.fresh(); this.holding = undefined;
@@ -142,14 +142,14 @@ export class LiveGlass {
     this.inside = null; return { kind: "ground", s: t, at: a, rest: { x: a.x, y: ground, z: a.z } };
   }
   //: A blow on a pane, by a thing thrown at it (or swung: ``joules`` of it).
-  async struck(pane, { item, joules, u, v }) {
+  async struck(pane, { left = false, item, joules, u, v }) {
     const P = this.play, was = this.of(pane.id), { kind, place } = this.kind(pane);
     const r = blowOnPane(this.M, this.R, { ...pane, place }, was, { tool: implementFor(this.M, item, this.R.items[item]?.kg || 1), joules, u, v, kind });
     if (r.outcome === "bounce") { P.sounds.hear("crash_small", pane, { db: -18 }); P.notify(was?.state === "boarded" ? "It is boarded up." : "It bounces off."); return r; }
     if (r.outcome === "through") return r;
     P.sounds.hear("glass", pane);
     const now = { ...r.now, u, v }; this.had.set(pane.id, now); this.fresh.set(pane.id, P.now());
-    const s = await P.send("glass", { do: "hit", id: pane.id, now: r.now });
+    const s = await P.send("glass", { do: "hit", id: pane.id, now: { ...r.now, ...(left ? { left: item } : {}) } });
     if (!s.ok) { P.notify(s.error); this.had.delete(pane.id); return r; }
     if (r.outcome === "crazed") P.notify("It cracks, but it holds.");
     if (s.offence) P.police.crime(s.offence, { x: pane.x, z: pane.z }, { alarm: s.offence.alarm });
