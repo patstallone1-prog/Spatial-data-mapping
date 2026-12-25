@@ -58,8 +58,8 @@ test("a registered weapon names you: at your door for a grave one, by post when 
   c.rob().traced(r.named); assert.match(c.said(), /traced to you/); c.rob().knock.from = 0; await c.step(2); assert.ok(c.play.police.chase.on, "at the door");
   const p = await c.play.send("police_lost", { offences: [o.id], post: true }); assert.ok(p.named[0].court);
 });
-test("Q tapped: the next weapon, then none", async () => {
-  const c = city("crowbar"); c.p.inventory.pistol = 1; await c.step(2); const seen = []; for (let i = 0; i < 3; i += 1) { await c.play.act({ act: "draw" }); seen.push(c.p.hands || null); } assert.ok(seen.includes(null) && seen.includes("pistol"), String(seen));
+test("Q tapped: the next weapon, then none, whatever else is carried", async () => {
+  for (const other of ["crowbar", "hammer", "brick"]) { const c = city(other); c.p.inventory.pistol = 1; c.p.hands = null; await c.step(2); const seen = []; for (let i = 0; i < 4; i += 1) { await c.play.act({ act: "draw" }); seen.push(c.p.hands || null); } assert.ok(seen.includes(null) && seen.includes("pistol"), `${other}: ${seen}`); }
 });
 test("home with something stolen: R puts it away and it is yours", async () => {
   const c = city(null); c.p.hands = null; await c.step(2); c.p.home = { building: "h", x: c.play.at.x, z: c.play.at.z }; const th = c.w.thingBook().make("headphones", { owner: "npc:x", at: { kind: "held", holder: c.p.account }, t: c.at.ms });

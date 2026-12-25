@@ -87,7 +87,9 @@ export class LiveRobbery {
       //: The next weapon you have on you into your hand; after the last, none.
       case "draw": {
         const p = this.play.self(), have = this.R.crime.arms.weapons.filter((i) => p?.inventory?.[i] > 0); if (!have.length) { this.play.notify("You have no weapon on you."); return { ok: false, error: "no weapon" }; }
-        const next = have[have.indexOf(this.hand()) + 1] || null, r = await this.act({ act: "wield", item: next }); if (r.ok) this.play.notify(next ? `In your hand: ${this.R.items[next].name.toLowerCase()}.` : "Hands empty."); return r;
+        // (One that cannot be drawn with what else is carried is passed over; empty hands always can be.)
+        let next = null; for (const i of have.slice(have.indexOf(this.hand()) + 1)) if ((await this.play.send("hold", { item: i })).ok) { next = i; break; }
+        if (!next) await this.play.send("stow", {}); this.crime.glass.holding = next; this.play.notify(next ? `In your hand: ${this.R.items[next].name.toLowerCase()}.` : "Hands empty."); await this.play.fresh?.(); this.crime.glass.holding = undefined; return { ok: true, hands: next };
       }
       case "wield": { const r = await (body.item ? this.play.send("hold", { item: body.item }) : this.play.send("stow", {})); if (r.ok) this.crime.glass.holding = body.item || null; else this.play.notify(r.error); await this.play.fresh?.(); this.crime.glass.holding = undefined; return r; }
       default: return null;
