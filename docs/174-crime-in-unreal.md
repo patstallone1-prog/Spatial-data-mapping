@@ -56,6 +56,10 @@ shot, the fatal card. Unseen for 40 s, not found in 75 s, or out of time: "You g
 
 **The till** is held up inside a shop's door or at it. Whoever works there in the city's books stands at it.
 
+**A patrol car** is the page's: `PATROL_LIVERY`'s black and white and gold star, put on by the cars' paint material where a
+car asks for it (custom primitive data 5, `live_city_setup.py LIVERY_HLSL`), POLICE on its doors, and its own head and tail
+lamps flashing by turns while its siren is on. A light bar for the roof is not among what we have.
+
 **Keys.** `Q` tapped: the next weapon you carry into your hand, then none. (What you carry in your hands, a brick or a bag, is put down first; a pistol
 goes in a pocket.) `Q` held and let go: thrown at what you look at. `R`: rob
 them, hold up the till, hands up, sell, buy the pistol, or put a stolen thing away at your own door. Right button: aim; left: fire.
