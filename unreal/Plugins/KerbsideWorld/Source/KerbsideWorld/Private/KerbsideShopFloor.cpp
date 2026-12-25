@@ -37,6 +37,7 @@ namespace
     const TCHAR* BagMesh = TEXT("/Game/KerbsideRuntime/Bags/leather.leather");
     //: Out of the rooms this long is out of the shop (s): the doorway's own sill is no room's floor.
     constexpr float OutSeconds = .8f;
+    constexpr double RefusedSeconds = 4.0;
     const FLinearColor Ink(.02f, .05f, .1f, .82f), Blue(.05f, .22f, .62f, .95f), Soft(.8f, .84f, .9f, 1.f);
 
     //: The sidecar's names are its own list; nothing else is looked for.
@@ -106,7 +107,7 @@ void UKerbsideShopFloor::ComeAndGo(float Dt)
     for (const UKerbsideDoorways::FShopDoor& D : Near)
     {
         const FString Key = FString::Printf(TEXT("%s@%d,%d"), *D.Building, FMath::RoundToInt(D.At.X), FMath::RoundToInt(D.At.Y));
-        if (Refused.Contains(Key)) continue;
+        if (const double* Again = Refused.Find(Key); Again && FPlatformTime::Seconds() < *Again) continue;
         FString Lamps;
         for (const FVector& L : D.Lamps) Lamps += FString::Printf(TEXT("%s[%.1f,%.1f]"), Lamps.IsEmpty() ? TEXT("") : TEXT(","), L.X, L.Y);
         bAsking = true;
@@ -116,7 +117,7 @@ void UKerbsideShopFloor::ComeAndGo(float Dt)
             bAsking = false;
             if (Told.IsValid() && Flag(Told, TEXT("ok"))) { Number = static_cast<int32>(Num(Told, TEXT("n"))); Fetch(); }
             // (No answer at all is the city still starting: asked again.)
-            else if (Told.IsValid()) Refused.Add(Key);
+            else if (Told.IsValid()) Refused.Add(Key, FPlatformTime::Seconds() + RefusedSeconds);
         });
         return;
     }

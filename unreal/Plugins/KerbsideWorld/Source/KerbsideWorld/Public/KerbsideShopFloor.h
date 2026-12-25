@@ -90,7 +90,8 @@ private:
     int32 Number = 0, Drawn = 0;
     bool bAsking = false, bFetching = false;
     float OutFor = 0.f, SinceLook = 0.f;
-    TArray<FString> Refused;
+    /** The doors the city said no to, and when to ask again: it may only not have heard yet that you walked in. */
+    TMap<FString, double> Refused;
 
     int32 Looked = INDEX_NONE;
     FString CardSku, CardName, CardPrice, Warn, PayWord, Total, Tax;
