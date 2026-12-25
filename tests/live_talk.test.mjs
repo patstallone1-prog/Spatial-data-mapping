@@ -43,7 +43,7 @@ test("R pressed while she greets you does not end the talk", async () => {
 });
 test("too far off, she is to be gone up to; a weapon out, she says so and there is no talk", async () => {
   const c = await city("fence:park"), k = c.keeper(); hot(c); c.to(k.x + 6, k.z, 0); await c.step(2); if (c.play.snapshot().crime.prompt?.id === "sell") { const r = await c.play.act({ act: "r" }); assert.equal(r.ok, false); assert.match(c.said(), /Go up to Fiona/); }
-  c.p.inventory.crowbar = 1; c.p.hands = "crowbar"; c.to(k.x + 2, k.z, 0); await c.step(4); const n = c.told.filter((t) => t.id === k.person.id).length; assert.equal(n, 1, "once"); await c.step(20); assert.equal(c.told.filter((t) => t.id === k.person.id).length, 1);
+  c.p.inventory.crowbar = 1; c.p.hands = "crowbar"; c.to(k.x + 2, k.z, 0); await c.step(4); assert.equal(c.play.bar.talkingTo, null); const n = c.told.filter((t) => t.id === k.person.id).length; assert.equal(n, 1, "once"); await c.step(20); assert.equal(c.told.filter((t) => t.id === k.person.id).length, 1);
 });
 test("the police after you: a word from her, and she is in at her door", async () => {
   const c = await city("fence:park"), k = c.keeper(); c.to(k.x + 3, k.z, 0); await c.step(1); c.play.police.wanted({ offence: "o1", crime: "robbery", severity: 5 }, c.play.at); await c.step(3); assert.ok(c.play.police.chase?.on, "a chase"); assert.ok(c.told.some((t) => t.id === k.person.id), "she says something"); assert.ok(k.leaving); await c.step(110); assert.equal(c.keeper(), null);

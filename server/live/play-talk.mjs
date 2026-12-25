@@ -88,6 +88,7 @@ export class LiveTalk {
   open() {
     const P = this.play, k = this.keeper; if (!k?.face || k.leaving) return null;
     if (Math.hypot(k.x - P.focus().x, k.z - P.focus().z) > TALK_M) { P.notify(P.car.active ? "Stop, and he will come to you." : `Go up to ${this.R.contacts.people[k.face].name.split(" ")[0]} first.`); return { ok: false, error: "too far" }; }
+    if (P.crime.robbery.armed()) { k.warned = P.now(); this.tell(k, k.face, "weapon"); return { ok: false, error: "put it away first" }; }
     if (this.bar.talkingTo === k.person.id) { this.bar.pick("sell"); return { ok: true }; }
     return { ok: Boolean(this.bar.start(this.entries()[0], "sell")) };
   }
@@ -115,10 +116,12 @@ export class LiveTalk {
       const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), half = 0.95 + WINDOW_M, to = { x: c.x + fz * half + fx * 0.25, z: c.z - fx * half + fz * 0.25 };
       // (Round the car, not through it: by its nose when he is on the other side of it.)
       const side = (k.x - c.x) * fz - (k.z - c.z) * fx, via = side < half - 0.3 && !k.window ? { x: c.x + fx * 3.3 + fz * (half * 0.9), z: c.z + fz * 3.3 - fx * (half * 0.9) } : to;
-      if (this.walk(k, via, dt) && via === to) { k.yaw = Math.atan2(k.x - c.x, k.z - c.z); if (!k.window) { k.window = true; this.bar.start(this.entries()[0]); } }
+      // (Something in his way for ten seconds, and he is near enough to talk: he talks from there.)
+      k.hot ??= now; const near = now - k.hot > 10_000 && Math.hypot(k.x - c.x, k.z - c.z) < 4;
+      if ((near && !k.window) || (this.walk(k, via, dt) && via === to)) { k.moving = false; k.yaw = Math.atan2(k.x - c.x, k.z - c.z); if (!k.window) { k.window = true; this.bar.start(this.entries()[0]); } }
       return;
     }
-    k.window = false;
+    k.window = false; k.hot = null;
     if (Math.hypot(k.x - k.home.x, k.z - k.home.z) > 0.15 && !this.talking()) { this.walk(k, k.home, dt); return; }
     k.moving = false; k.yaw = away < FACE_M ? Math.atan2(k.x - you.x, k.z - you.z) : k.home.yaw;
   }
