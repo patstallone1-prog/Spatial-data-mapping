@@ -48,14 +48,15 @@ export async function overlaps({ minutes = 10, seed = 0, how = "quiet", area = [
     const live = new LiveCity({ R, district: loadDistrict({ R, canon, area, ground, ...(cachePath ? { cachePath } : {}) }), now: () => at.ms, ground });
     const play = (live.play = new LivePlay({ R, live, now: () => at.ms, random: r, self: () => null, home: () => ({ x: live.player.x, z: live.player.z, yaw: 0 }), send: async () => ({ ok: true, fines: [], named: [], dispatch: true }) }));
     if (!people) { live.framePeople = () => []; const begin = live.city.scanBegin; live.city.scanBegin = function (...a) { begin.apply(this, a); this._scan.P = []; }; }
-    const S = live.streets, mid = { x: -1500, z: -300 }, nodes = [...S.reach].filter((i) => Math.hypot(S.nodes[i].x - mid.x, S.nodes[i].z - mid.z) < 420);
+    const S = live.streets, inCity = (q) => q.x > -2190 && q.x < -1310 && q.z > -940 && q.z < -310,   // (the tiles that are built, 60 m in from their edge: past it nobody can stand, and no kerb is known)
+      mid = { x: -1700, z: -560 }, nodes = [...S.reach].filter((i) => inCity(S.nodes[i]) && Math.hypot(S.nodes[i].x - mid.x, S.nodes[i].z - mid.z) < 420);
     let cur = nodes[Math.floor(r() * nodes.length)], nxt = null, from = null; const you = { x: S.nodes[cur].x, z: S.nodes[cur].z, yaw: 0 }, driving = how === "drive";
     const open = new Map(), pairs = [], stood = new Map(); let dist = 0, time = 0, wait = 0, cars = 0, steps = 0, waits = [], chased = 0;
     for (let k = 0; k < minutes * 60 / step_s; k += 1) {
       const t = k * step_s;
       // You: by the streets from corner to corner, at a walk, at a run when they are after you, or in a car.
       const on = play.police.chase?.on, pace = driving ? (on ? 14 : 9) : on ? 5 : 1.4;
-      if (nxt === null) { const E = S.edges[cur].filter((e) => (driving ? e.drive : e.walk) && S.nodes[e.to] && Math.hypot(S.nodes[e.to].x - mid.x, S.nodes[e.to].z - mid.z) < 520), F2 = E.filter((e) => e.to !== from); const pick = (F2.length ? F2 : E)[Math.floor(r() * (F2.length || E.length))]; nxt = pick ? pick.to : nodes[Math.floor(r() * nodes.length)]; }
+      if (nxt === null) { const E = S.edges[cur].filter((e) => (driving ? e.drive : e.walk) && S.nodes[e.to] && inCity(S.nodes[e.to])), F2 = E.filter((e) => e.to !== from); const pick = (F2.length ? F2 : E)[Math.floor(r() * (F2.length || E.length))]; nxt = pick ? pick.to : nodes[Math.floor(r() * nodes.length)]; }
       const n = S.nodes[nxt], d = Math.hypot(n.x - you.x, n.z - you.z), st = Math.min(d, pace * step_s);
       if (!play.police.locked && d > 1e-6) { you.yaw = Math.atan2(-(n.x - you.x), -(n.z - you.z)); you.x += (n.x - you.x) / d * st; you.z += (n.z - you.z) / d * st; }
       if (d - st < 0.05) { from = cur; cur = nxt; nxt = null; }
