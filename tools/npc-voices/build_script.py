@@ -100,7 +100,7 @@ def amounts():
     for kind, sums in faces["sums"].items():
         out[kind] = {}
         for n in sums:
-            words = number(n) + ("." if n >= 1000 else " dollars.")
+            words = number(n) + ", cash."   # (no unit: the city's money has a name of its own)
             out[kind][str(n)] = {"id": "n" + hashlib.sha1(f"{kind}|{n}".encode()).hexdigest()[:7], "say": words[0].upper() + words[1:]}
     return out
 

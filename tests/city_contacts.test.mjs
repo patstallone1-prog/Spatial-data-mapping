@@ -27,7 +27,7 @@ test("an offer: a sum that can be said, inside the share a fence pays, less for 
   const whole = at({}), dented = at({ condition: 50 }), trusted = at({ trust: 6 }), wanted = at({ wanted: true });
   for (const o of [whole, dented, trusted, wanted]) { assert.ok(C.sums.cars.includes(o.units) && C.sums.cars.includes(o.top)); assert.ok(o.units <= o.top); }
   assert.ok(whole.units >= 20_000 * lo && whole.top <= 20_000 * hi); assert.ok(dented.top < whole.top); assert.ok(trusted.top >= whole.top); assert.ok(wanted.units >= whole.units);
-  assert.equal(worthNow(R, 100, 100), 100); assert.ok(worthNow(R, 100, 0) > 0); assert.equal(sumNear(R, "goods", 43), 45); assert.equal(inWords(12000), "$12,000");
+  assert.equal(worthNow(R, 100, 100), 100); assert.ok(worthNow(R, 100, 0) > 0); assert.equal(sumNear(R, "goods", 43), 45); assert.equal(inWords(R, 12000), R.fmt(R.money(12000)).slice(0, -3));
   assert.deepEqual(["a sedan", "a suv", "Headphones", "Earrings"].map(named), ["a sedan", "an suv", "some headphones", "some earrings"]);
 });
 test("asked for more: up, then no further, then they walk", () => {
@@ -52,7 +52,7 @@ test("a car is Mateo's business: a shed says so, and he has your number", () => 
 });
 test("word gets round: he writes once, with a price; talked up by message, a place and a time; paid there", () => {
   const k = world(); k.car(); k.run(20 * MIN); assert.equal(k.box("car_buyer"), undefined, "not at once"); k.run(20 * MIN);
-  const t = k.box("car_buyer"); assert.equal(t.name, "Mateo Ramirez"); assert.equal(t.waiting, true); assert.match(t.msgs.map((m) => m.text).join(" "), /\$[\d,]+/); const n = t.msgs.length;
+  const t = k.box("car_buyer"); assert.equal(t.name, "Mateo Ramirez"); assert.equal(t.waiting, true); assert.match(t.msgs.map((m) => m.text).join(" "), /₡[\d,]+/); const n = t.msgs.length;
   k.run(5 * HOUR); assert.equal(k.box("car_buyer").msgs.length, n, "and waits for his answer");
   assert.ok(k.pick("car_buyer", "more").ok); assert.ok(k.pick("car_buyer", "yes").ok); const d = k.p.trade.deal; assert.ok(C.meets.includes(d.fence)); assert.ok(d.at > k.w.now && d.until > d.at);
   assert.equal(k.box("car_buyer").msgs.at(-2).from, "me"); assert.equal(k.w.tradeTodo("me").length, 1);

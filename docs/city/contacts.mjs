@@ -48,7 +48,7 @@ export function askMore(R, offer, kind) {
   if (offer.holds > 0) { offer.holds -= 1; return "hold"; }
   return "walk";
 }
-export const inWords = (n) => `$${Number(n).toLocaleString("en-US")}`;
+export const inWords = (R, n) => R.fmt(R.money(n)).replace(/\.00$/, "");
 //: "a sedan", "an suv", "some headphones".
 export function named(name) {
   const n = String(name || "").toLowerCase().replace(/^an? /, "");
@@ -146,7 +146,7 @@ export function installContacts(CityWorld, CityError) {
   const HAVE = say("find", "On it", "I'll find you one."), PASS = say("pass", "Not now", "Not now.");
   const waiting = (t, pid) => t.msgs.some((x) => x.choices && !x.expired && !(pid in x.answered));
   const close = (t) => { for (const x of t.msgs) if (x.choices) x.expired = true; };
-  const slotsFor = (w, q, o) => ({ car: q.name, thing: q.name, price: inWords(o.units), state: stateOf(q.condition) });
+  const slotsFor = (w, q, o) => ({ car: q.name, thing: q.name, price: inWords(w.R, o.units), state: stateOf(q.condition) });
 
   W.mail_deal_answer = function (pid, { say: word, thread }) {
     const p = this.player(pid), t = this.thread(thread), T = tradeOf(p), face = t?.data?.face, who = C(this).people[face] || fail("nobody to answer"), S = C(this).writing, ask = t.data.about;
@@ -168,7 +168,7 @@ export function installContacts(CityWorld, CityError) {
     const at = cars ? Math.ceil((this.now + S.ahead_min * MIN) / (15 * MIN)) * 15 * MIN : this.now, until = at + (cars ? S.wait_min : S.goods_wait_min) * MIN;
     T.deal = { face, kind: q.kind, id: q.id, name: q.name, units: o.units, condition: q.condition, fence, at, until, here: false, warned: false };
     o.until = Math.max(o.until, until);
-    reply("place", { spot: place(this, fence).name, when: when(this, cars ? at : until), price: inWords(o.units) });
+    reply("place", { spot: place(this, fence).name, when: when(this, cars ? at : until), price: inWords(this.R, o.units) });
     return { deal: { fence, at, until } };
   };
 
@@ -214,7 +214,7 @@ export function installContacts(CityWorld, CityError) {
         if (!k?.deals || T.want[face] || this.now - (k.wanted || k.met) < S.wants_every_days * DAY) continue;
         const list = C(this).wants[kind], what = list[Math.floor(rng("want", pid, face, this.time.day)() * list.length)], hi = this.R.crime.fences[kind];
         const car = kind === "cars" ? this.R.vehicles.models[what] : null, name = named(car ? car.name : this.R.items[what].name), worth = (car ? car.price * 0.6 : this.R.items[what].price) / this.R.money(1);
-        const price = inWords(sumNear(this.R, kind, worth * (hi[0] + (hi[1] - hi[0]) * C(this).offer.wanted))), th = threadOf(this, pid, face);
+        const price = inWords(this.R, sumNear(this.R, kind, worth * (hi[0] + (hi[1] - hi[0]) * C(this).offer.wanted))), th = threadOf(this, pid, face);
         k.wanted = this.now; th.data.about = { what: car ? car.name.toLowerCase() : what, name, price, until: this.now + S.offer_min * MIN };
         this.npcSays(th, "want", { car: name, thing: name, price }, null, [HAVE, PASS]);
         break;
@@ -224,7 +224,7 @@ export function installContacts(CityWorld, CityError) {
   //: What you agreed to do, for the phone's list and its map: [{id, text, sub, lon, lat}].
   W.tradeTodo = function (pid) {
     const d = this.players.get(pid)?.trade?.deal, f = d && place(this, d.fence);
-    return f ? [{ id: `deal:${d.id}`, text: `${d.kind === "cars" ? "Drive" : "Take"} ${d.name} to ${C(this).people[d.face].name.split(" ")[0]}`, sub: `${f.name[0].toUpperCase()}${f.name.slice(1)}, ${d.kind === "cars" ? `from ${when(this, d.at)}` : `before ${when(this, d.until)}`}. ${inWords(d.units)}`, lon: f.lon, lat: f.lat }] : [];
+    return f ? [{ id: `deal:${d.id}`, text: `${d.kind === "cars" ? "Drive" : "Take"} ${d.name} to ${C(this).people[d.face].name.split(" ")[0]}`, sub: `${f.name[0].toUpperCase()}${f.name.slice(1)}, ${d.kind === "cars" ? `from ${when(this, d.at)}` : `before ${when(this, d.until)}`}. ${inWords(this.R, d.units)}`, lon: f.lon, lat: f.lat }] : [];
   };
   const step = W.step;
   W.step = function (...a) { const r = step.apply(this, a); this.tradeStep(); return r; };
