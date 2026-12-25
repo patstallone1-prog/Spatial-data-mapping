@@ -51,3 +51,7 @@ test("a pistol is bought at the one counter and written down; a shot is the grav
   const s = go("shoot", { hit: who("a") }); assert.ok(s.ok, s.error); assert.equal(s.offence.severity, 6); assert.ok(s.hurt >= 45); for (let k = 0; k < 14; k += 1) go("shoot", {}); assert.match(go("shoot", {}).error, /reload/); assert.ok(go("reload").ok); assert.ok(go("shoot", {}).ok);
   assert.ok(hitChance(R, 5) > 0.9 && hitChance(R, 60) === 0); const again = CityWorld.fromJSON(R, JSON.parse(JSON.stringify(w.toJSON()))); assert.equal(traceOf(again.arms, b.serial).name, "Sam");
 });
+test("a pistol goes in a pocket: it is drawn whatever else you have on you, and so is a crowbar beside it", async () => {
+  const { carried, pocketable } = await import("../docs/city/inventory.mjs"), { loadCity } = await import("../server/city/http.mjs"), { R: rules } = loadCity();
+  assert.ok(pocketable(rules, "pistol")); assert.deepEqual(carried(rules, { pistol: 1, crowbar: 1 }), []); assert.equal(carried(rules, { pistol: 1, brick: 1 }).length, 1);
+});
