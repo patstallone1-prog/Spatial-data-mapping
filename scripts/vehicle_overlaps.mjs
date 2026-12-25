@@ -48,8 +48,8 @@ export async function overlaps({ minutes = 10, seed = 0, how = "quiet", area = [
     const live = new LiveCity({ R, district: loadDistrict({ R, canon, area, ground, ...(cachePath ? { cachePath } : {}) }), now: () => at.ms, ground });
     const play = (live.play = new LivePlay({ R, live, now: () => at.ms, random: r, self: () => null, home: () => ({ x: live.player.x, z: live.player.z, yaw: 0 }), send: async () => ({ ok: true, fines: [], named: [], dispatch: true }) }));
     if (!people) { live.framePeople = () => []; const begin = live.city.scanBegin; live.city.scanBegin = function (...a) { begin.apply(this, a); this._scan.P = []; }; }
-    const S = live.streets, inCity = (q) => q.x > -2190 && q.x < -1310 && q.z > -940 && q.z < -310,   // (the tiles that are built, 60 m in from their edge: past it nobody can stand, and no kerb is known)
-      mid = { x: -1700, z: -560 }, nodes = [...S.reach].filter((i) => inCity(S.nodes[i]) && Math.hypot(S.nodes[i].x - mid.x, S.nodes[i].z - mid.z) < 420);
+    const S = live.streets, inCity = (q) => q.x > -1935 && q.x < -1310 && q.z > -590 && q.z < -310,   // (the tiles that are built, 60 m in from their edge, and as far as is told of in from the edge of ``area``, where every car that leaves it stands on one point)
+      mid = { x: -1620, z: -450 }, nodes = [...S.reach].filter((i) => inCity(S.nodes[i]) && Math.hypot(S.nodes[i].x - mid.x, S.nodes[i].z - mid.z) < 420);
     let cur = nodes[Math.floor(r() * nodes.length)], nxt = null, from = null; const you = { x: S.nodes[cur].x, z: S.nodes[cur].z, yaw: 0 }, driving = how === "drive";
     const open = new Map(), pairs = [], stood = new Map(); let dist = 0, time = 0, wait = 0, cars = 0, steps = 0, waits = [], chased = 0;
     for (let k = 0; k < minutes * 60 / step_s; k += 1) {

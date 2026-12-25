@@ -44,7 +44,11 @@ test("the car ahead stops dead: the one behind brakes as hard as it takes and do
 test("two that have hit stand a while and then drive on: a bump is not a wall in the lane for the rest of the trip", () => {
   const S = street(), r = along(S), D = new Drivers(S);
   const a = carOn("a", r, 50, { cruise: 0 }), b = carOn("b", r, 44);
-  D.step(dt, 0, [a, b], []); D.stateOf("a").v = 0; D.stateOf("b").v = 12;
+  // (As the city begins, its cars put down that moment, nobody crashes: they stop. docs/172.)
+  const D0 = new Drivers(S); D0.step(dt, 0, [a, b], []); D0.stateOf("a").v = 0; D0.stateOf("b").v = 12;
+  for (let k = 1; k < 10; k += 1) D0.step(dt, k * dt, [a, b], []);
+  assert.equal(D0.stateOf("b").hit, null);
+  D.step(dt, -10, [a, b], []); D.stateOf("a").v = 0; D.stateOf("b").v = 12;
   let t = dt;
   for (; t < 1; t += dt) D.step(dt, t, [a, b], []);
   assert.equal(D.stateOf("b").hit?.kind, "vehicle");

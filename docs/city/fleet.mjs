@@ -1285,7 +1285,7 @@ export class City {
   //: Whether a car stood here would be where a bus stands at its stop, or in its way in to it (behind) and out of it: a bus
   //: came in through whoever was parked in its stop, and stood in them (docs/172).
   atStop(x, z, ax, az, halfLen) {
-    if (this._stopsOf !== this.lines) { this._stopsOf = this.lines; this._stops = []; for (const l of this.lines || []) for (const g of l.timeline || []) if (g.kind === "dwell" && g.at && !this._stops.some((q) => Math.hypot(q.x - g.at.x, q.z - g.at.z) < 0.5)) this._stops.push(g.at); }
+    if (!this._stops || this._stopsOf !== this.lines) { this._stopsOf = this.lines; this._stops = []; for (const l of this.lines || []) for (const g of l.timeline || []) if (g.kind === "dwell" && g.at && !this._stops.some((q) => Math.hypot(q.x - g.at.x, q.z - g.at.z) < 0.5)) this._stops.push(g.at); }
     return this._stops.some((s) => {
       const dx = x - s.x, dz = z - s.z; if (Math.abs(dx) > 24 || Math.abs(dz) > 24) return false;
       const fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), along = dx * fx + dz * fz, across = Math.abs(dx * -fz + dz * fx);
@@ -4046,10 +4046,18 @@ export class Drivers {
       for (let k = 0; k < others.length; k += 1) if (!blockers[k].told) test(others[k].id, others[k].body, blockers[k].yaw);
       return who;
     };
-    // (Stood in a stall off a lane with its signal on, or backing out of it: where it really is,
-    // for the cars about it -- not in the lane where its trip begins: docs/135c.)
+    //: Whether a car's move from ``a`` to ``b`` takes it into the side of one whose middle is behind its own.
+    const alongside = (id, a, b, reach) => {
+      let who = null; const fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw);
+      const test = (oid, ob) => { if (who || oid === id) return; const o = ob.at[Math.floor(ob.at.length / 2)]; if ((o[0] - a.x) * fx + (o[1] - a.z) * fz > 0) return; const later = into(b.body, ob, 0.25); if (later > 0 && later > into(a.body, ob, 0.25) + 1e-4) who = oid; };
+      near(b.x, b.z, reach, (oid) => test(oid, pos.get(oid).body)); for (let k = 0; k < others.length; k += 1) if (!blockers[k].told) test(others[k].id, others[k].body);
+      return who;
+    };
+    // (Stood in a stall with its signal on, or backing out of it: where it really is, for the cars about
+    // it -- not in the lane where its trip begins: docs/135c. Only a stall off a lane was: out of a car
+    // park's, cars drove through it as it stood half out, docs/172.)
     const pullPose = (c, st, p) => {
-      if (!st.pull?.street || (st.pull.phase !== "look" && st.pull.phase !== "back")) return p;
+      if (st.pull?.phase !== "look" && st.pull?.phase !== "back") return p;
       const back = c.route.startSpot?.back;
       if (!back) return p;
       const q = alongBackOut(back, st.pull.phase === "look" ? 0 : st.pull.u || 0), o = withCar({ ...p, x: q.x, z: q.z, yaw: q.yaw }, c);
@@ -4062,7 +4070,7 @@ export class Drivers {
     for (const [c, st] of live) {
       let p = withCar(alongRoute(c.route, st.d, st.side), c);
       p.body = bodies(p, c.length, c.width || 1.9);
-      if (st.pull?.street) p = pullPose(c, st, p);
+      if (st.pull) p = pullPose(c, st, p);
       if (st.fresh) {
         for (let k = 0; k < 40 && st.d > 0 && deepest(c.id, p.body, p.x, p.z, c.length + 8).worst > 0; k += 1) {
           st.d = Math.max(0, st.d - 1.5); p = withCar(alongRoute(c.route, st.d, st.side), c); p.body = bodies(p, c.length, c.width || 1.9);
@@ -4188,7 +4196,7 @@ export class Drivers {
     };
     // (Not one stood in a stall off a lane or backing out of it: its route begins in the lane, where
     // it is not yet -- it is braked for where it is, docs/135c.)
-    const inStall = (s) => Boolean(s?.pull?.street && (s.pull.phase === "look" || s.pull.phase === "back"));
+    const inStall = (s) => s?.pull?.phase === "look" || s?.pull?.phase === "back";
     for (const [c, st] of live) {
       if (st.hit || arrived(c, st) || inStall(st)) continue;
       const p = pos.get(c.id);
@@ -4308,7 +4316,12 @@ export class Drivers {
         if (P.phase === "back") {
           // Backing out of the stall (the page draws it along spot.back; its trip waits at d 0).
           const back = spot?.back, need = (back?.length_m || 0) / Pm.back_speed;
-          P.u = need > 0 ? Math.min(1, (tsec - P.t0) / need) : 1;
+          // (And not into whoever is behind it: it went by the clock, through them, docs/172.)
+          const to = need > 0 ? Math.min(1, (P.u || 0) + dt / need) : 1;
+          if (back && to > (P.u || 0)) {
+            const q = alongBackOut(back, to), was = alongBackOut(back, P.u || 0), in_ = (o) => deepest(c.id, bodies(o, c.length, c.width || 1.9), o.x, o.z, c.length + 8).worst, met = in_(q);
+            if (met > 0 && met > in_(was) + 1e-4) P.t0 += dt; else P.u = to;
+          } else P.u = to;
           target = 0; reason = "backing out";
           // (Out of a stall off a lane it is in its lane already: away along it, slowly.)
           if (tsec - P.t0 >= need + Pm.back_pause_s) { P.phase = P.street ? "merge" : "lot"; P.t0 = tsec; P.u = 1; }
@@ -5014,8 +5027,11 @@ export class Drivers {
       if (d1 > st.d) {
         const was = st.dodge;
         st.dodge = swing(d1 - st.d);
-        const next = alongRoute(c.route, d1, st.side);
+        let next = alongRoute(c.route, d1, st.side);
         next.body = bodies(next, c.length, c.width || 1.9);
+        // (Coming back over from going round a queue, with one of it still beside: on beside it till it is past. ``blocking``
+        // looks at who is ahead, and it came over into the side of the one it had half passed, docs/172.)
+        if (Math.abs(st.dodge - was) > 1e-4 && alongside(c.id, here, next, c.length + 6)) { st.dodge = was; next = alongRoute(c.route, d1, st.side); next.body = bodies(next, c.length, c.width || 1.9); }
         // (Held where it is drawn -- holdDrawn: the page's last pass found it up against ``heldBy``
         // as the two are drawn, which the rules' own picture of them did not show.)
         let who = st.heldDrawn > tsec ? st.heldBy : blocking(c.id, here, next, c.length + 6, 1, st.v <= T.queue_pace_ms, st.v, st.passTold > tsec);
@@ -5090,7 +5106,7 @@ export class Drivers {
       st.reason = reason;
       if (reason !== "the car ahead") st.leader = null;
       st.d = d1;
-      { let p = withCar(alongRoute(c.route, st.d, st.side), c); p.body = bodies(p, c.length, c.width || 1.9); if (st.pull?.street) p = pullPose(c, st, p); unplace(c.id, here); pos.set(c.id, p); place(c.id, p); }
+      { let p = withCar(alongRoute(c.route, st.d, st.side), c); p.body = bodies(p, c.length, c.width || 1.9); if (st.pull) p = pullPose(c, st, p); unplace(c.id, here); pos.set(c.id, p); place(c.id, p); }
       const delay = tsec - c.unsched(st.d);
       this.delays.set(c.key, delay);
       out.push({ id: c.id, d: st.d, v: st.v, reason, pull: st.pull ? { phase: st.pull.phase, u: st.pull.u || 0 } : null, pulledOut: Boolean(st.pulledOut), braking: st.v < target - 0.01 || decel > T.brake, route: st.route, behind: delay, held: st.pedT || 0, signal: st.signal || 0 });

@@ -123,7 +123,8 @@ test("a car stuck in a junction is driven out; an unavoidable rear-end impact st
   const stalled = { id: "a", key: "a:1", route: r2, sched: () => 50, unsched: () => 0, limit: 12, cruise: 0, length: 4.6, width: 1.85 };
   const fast = { id: "b", key: "b:1", route: r2, sched: () => 44, unsched: () => 0, limit: 12, cruise: 12, length: 4.6, width: 1.85 };
   const D2 = new Drivers(S);
-  D2.step(dt, 0, [stalled, fast], []);
+  // (Ten seconds in: as the city begins, its cars put down that moment, nobody crashes: docs/172.)
+  D2.step(dt, -10, [stalled, fast], []);
   // (A metre and a half behind at 12 m/s: no braking a car has stops it. With more room it
   // brakes as hard as it takes and does not hit: tests/city_driving.test.mjs.)
   D2.stateOf("a").v = 0; D2.stateOf("b").v = 12;
