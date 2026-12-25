@@ -101,6 +101,7 @@ import { restaurantService, planRestaurant, canWalkRestaurant } from "./restaura
 import { restaurantLook, restaurantScene } from "./restaurant-scene.mjs";
 import { buildWindowDisplay, tradeSignage, windowDisplayOf } from "./storefronts.mjs";
 import { canWalkStore, fitRoomRect, planStore, storeFixtures } from "./store-room.mjs";
+import { isShell } from "./trade-kit.mjs";
 import { lanePoints } from "./grocery-room.mjs";
 import { facedCounts, itemSize, sectionsFor, stockShelves, stockTriangles } from "./shelf-stock.mjs";
 import { aisleMap } from "./aisles.mjs";
@@ -5281,8 +5282,14 @@ diffuseColor.rgb *= kbCloth;`);
     if (hrs && !hrs.open && !letIn(place)) { notify(`Closed: ${hrs.text}.`); return true; }
     return intoShop(place);
   }
+  //: An hotel or an office (trade-kit.mjs): its door is shut to all but its own staff, and a night is booked at the door. One with
+  //: a kitchen is gone into for that; a player's own business opens to whom they like.
+  const shellPlace = (place) => Boolean(place) && isShell({ shops: place.shops, use: place.use, name: place.name }) && !view?.kitchenKind?.(place) && !view?.bizAt?.(place.id)?.owner;
+  const shellBuilding = (id) => { const place = district.placeById?.get(id) || district.placeById?.get(String(id)) || district.places?.find((q) => String(q.id) === String(id)); return shellPlace(place) && !isMyWorkplace(place); };
   //: ``walked``: over the sill on foot (walkIn, walkedInto): the room goes up round you where you are.
   function enterShop(place, { asStaff = false, walked = false, own = false } = {}) {
+    // An hotel and an office are seen through their glass, not gone into (docs/178): their own staff at work are.
+    if (!asStaff && !isMyWorkplace(place) && shellPlace(place)) return false;
     if (!walked && !own && walkIn(place, asStaff)) return true;
     cueCamera("door");
     const F = walked && nextRoom?.id === String(place.id) ? nextRoom.F : shopFrame(place);
@@ -13068,7 +13075,7 @@ ${HOMES_CSS}
       return kind ? restaurantService(R,kind,view.bizAt(id),view.kitchens.get(String(id))) : null;
     },
     get driving() { return car.active || cycle.active; }, get entering() { return Boolean(entry); }, stepEntry, swim, get cycling() { return cycle.active; }, get riding() { return car.riding || transit.ride; }, get inside() { return Boolean(shop.place) || court.active || police.locked || hurt.locked; }, walkInside: (dt, held) => (court.active ? court.walkIn(dt, held) : police.locked || hurt.locked ? (ctx.animateWalk?.(0), true) : walkInside(dt, held)),
-    police: () => ({ units: police.units(), crimes: police.crimes(), locked: police.locked }), court: () => court.state(), goToCourt: (id) => court.enter(id), courtSkip: () => court.skip(), enterBuilding, autoWalk: (dt) => (doorWalk.on ? doorWalk.step(dt) : stepReach(dt) || stepNav(dt)), cancelAutoWalk: () => { reach.t = null; stopNav(); doorWalk.cancel(); },
+    police: () => ({ units: police.units(), crimes: police.crimes(), locked: police.locked }), court: () => court.state(), goToCourt: (id) => court.enter(id), courtSkip: () => court.skip(), enterBuilding, shellBuilding, autoWalk: (dt) => (doorWalk.on ? doorWalk.step(dt) : stepReach(dt) || stepNav(dt)), cancelAutoWalk: () => { reach.t = null; stopNav(); doorWalk.cancel(); },
     walkOn: (held) => doorWalk.keepsGoing(held), throughDoor, walkedInto, doorWalk, pressDown, pressUp, useDown, useUp, openPanel, closePanel, joinParty, leaveParty,
     atms, enterShop, leaveShop, tryOn: () => tryOn, callTaxi, objects: () => ctx.objects?.(), taskKey, strikeKey, listings: () => listings(), routeBuses: () => routeBuses, busLines: () => district.lines || [], busesAt: (ms, lag = null) => busesAt(district.lines || [], ms, lag), busTrackStats: () => ({ ...busTrackStats }), taxi: () => ({ ...taxi, route: undefined }), stops: () => district.stops || [],
     //: What is carried and what lies about, for checks: asked for, put down, thrown, and where each came to rest.

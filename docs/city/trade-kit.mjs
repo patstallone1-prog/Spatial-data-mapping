@@ -66,6 +66,11 @@ export const TRADE_LOOK = {
 };
 //: The trades not gone into: their door stays shut, and their room is there to be seen through the glass (the owner, 25 December 2026).
 export const SHELL_PROGRAMS = new Set(["hotel", "motel", "office"]);
+//: Whether a building is one of those: what it sells (its first kind), or its use where it sells nothing. One with a kitchen is gone
+//: into for that (the caller knows: kitchen.mjs).
+export function isShell({ shops = [], use = null, name = "" } = {}) {
+  return shops.length ? SHELL_PROGRAMS.has(tradeProgramOf(shops[0], name)) : use === "hotel" || use === "office";
+}
 
 //: Sets put together here: [piece, across, along, turn] about the middle of the set.
 const SETS = {

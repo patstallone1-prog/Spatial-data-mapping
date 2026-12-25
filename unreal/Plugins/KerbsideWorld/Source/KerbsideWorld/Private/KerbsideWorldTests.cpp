@@ -510,6 +510,9 @@ bool FKerbsideDoorsOpen::RunTest(const FString& Parameters)
     Home.State = TEXT("no_rooms");
     TestFalse(TEXT("Nothing behind it: it stays shut"), Home.Opens());
     TestEqual(TEXT("And says so"), UKerbsideDoorways::LineFor(Home, false, false, false), FString(TEXT("Locked: nobody is in")));
+    Home.State = TEXT("shell");
+    TestFalse(TEXT("A hotel's or an office's door stays shut"), Home.Opens());
+    TestEqual(TEXT("and says who goes in"), UKerbsideDoorways::LineFor(Home, false, false, false), FString(TEXT("Guests and staff only")));
     Home.State = TEXT("at_grade");
     TestEqual(TEXT("Its floor a storey up"), UKerbsideDoorways::LineFor(Home, false, false, false), FString(TEXT("No house interior")));
     return true;

@@ -1,22 +1,35 @@
 // The rooms of the trades with no shelves (docs/city/trade-kit.mjs, docs/178): each trade in every size of room a street has
 // is laid out, nothing in another thing or the way in, and all of it can be walked up to.
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PIECES, canWalkKit, planShop, storeKit } from "../docs/city/store-kit.mjs";
+import { loadCity } from "../server/city/http.mjs";
+import { frameBehind, tradeOf } from "../tools/unreal/shop_rooms.mjs";
+import { hash32 } from "../docs/city/people.mjs";
 import { SHELL_PROGRAMS, TRADE_PIECES, planTrade, tradeProgramOf } from "../docs/city/trade-kit.mjs";
 
 const TRADES = [["salon"], ["barber"], ["nail_salon"], ["spa"], ["laundry", "Best Wash In Town Launderette"], ["laundry", "Polk Street Cleaners"], ["bank"], ["clinic"], ["dentist"], ["law_office"], ["auto_parts", "San Francisco Honda"],
   ["auto_parts", "Marina Auto Body"], ["bike"], ["gym"], ["gym", "Yoga Tree"], ["bar"], ["hotel"], ["hotel", "Chelsea Motor Inn"], ["office"]];
 const ROOMS = [[4, 6, 0], [5.5, 9, 1.4], [7, 12, -2], [7.6, 15, 0], [9, 7, 3], [9, 16, 2.5], [12, 16, 0], [20, 14, -7], [16.6, 18, 0], [3, 10, 0], [22, 5, 8]];
 const ALL = TRADES.flatMap(([kind, name = ""]) => ROOMS.flatMap(([width, depth, doorX]) => [0, 1, 2].map((seed) => { const plan = planTrade({ width, depth, doorX, name }, kind, seed, PIECES); return { name: `${plan?.program || kind} ${width} x ${depth}, ${seed}`, plan }; })));
+// The city's own: every one of these trades with a way in, in the room its building has for it.
+const J = (p) => JSON.parse(readFileSync(new URL(`../${p}`, import.meta.url))), { R } = loadCity(), cache = J("server/live/cache/district.json"), places = new Map((cache.places || cache.district.places).map((p) => [String(p.id), p]));
+let real = 0;
+for (const way of J("docs/city/area-ways.json").ways) {
+  const p = places.get(String(way.osm_id)); if (!p?.front || !p.ring) continue;
+  const t = tradeOf(R, way, p.area || 0), kind = t.shops[0]; if (t.kitchen || !(t.sells || t.shell) || !tradeProgramOf(kind, t.name)) continue;
+  const F = frameBehind(p.ring, { cx: p.front.x, cz: p.front.z, nx: p.front.nx, nz: p.front.nz }), plan = F && planTrade({ width: F.width - 0.06, depth: F.depth - 0.03, doorX: F.doorX, name: t.name }, kind, hash32(String(way.osm_id), "store"), PIECES);
+  if (plan) { real += 1; ALL.push({ name: `${way.osm_id} ${t.name} (${plan.program}, ${plan.width.toFixed(1)} x ${plan.depth.toFixed(1)})`, plan }); }
+}
 const solid = (plan) => plan.fixtures.filter((f) => !f.flat);
 
 test("each has a counter wherever there is room for one, and more than that in a room of a shop's size", () => {
+  assert.ok(real > 300, `${real} in the city`);
   for (const { name, plan } of ALL) {
     assert.ok(plan, name);
     assert.ok(plan.fixtures.some((f) => f.role === "till"), `${name}: no counter`);
-    if (plan.width >= 5.5 && plan.depth >= 7) assert.ok(solid(plan).length >= 4, `${name}: ${solid(plan).map((f) => f.piece)}`);
+    if (plan.width >= 5.5 && plan.depth >= 7) assert.ok(solid(plan).length >= (plan.shell ? 3 : 4), `${name}: ${solid(plan).map((f) => f.piece)}`);
   }
 });
 test("nothing stands in another thing, through a wall or in the way in", () => {

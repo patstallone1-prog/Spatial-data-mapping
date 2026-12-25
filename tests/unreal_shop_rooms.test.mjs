@@ -15,6 +15,9 @@ test("a shop's trade is its tenants', and a restaurant has a kitchen", () => {
   assert.equal(tradeOf(R, { archetype: "retail", shops: [{ t: "books", n: "Books Inc" }] }).kitchen, null);
   assert.ok(tradeOf(R, { archetype: "restaurant", shops: [{ t: "cafe", n: "A Café" }] }).kitchen);
   assert.equal(tradeOf(R, { archetype: "residential" }).sells, false);
+  // An hotel and an office are seen into and not gone into (docs/178); a shop under an office is a shop.
+  for (const way of [{ archetype: "office" }, { archetype: "hotel" }, { archetype: "hotel", shops: [{ t: "hotel", n: "Chelsea Motor Inn" }] }, { archetype: "retail", shops: [{ t: "law_office", n: "Gonzberg Agency" }] }]) assert.equal(tradeOf(R, way).shell, true, JSON.stringify(way));
+  for (const way of [{ archetype: "residential" }, { archetype: "office", shops: [{ t: "clothes", n: "Superga" }] }, { archetype: "restaurant", shops: [{ t: "cafe", n: "A Café" }] }]) assert.equal(tradeOf(R, way).shell, false, JSON.stringify(way));
 });
 
 test("the room is behind the door, inside the building", () => {

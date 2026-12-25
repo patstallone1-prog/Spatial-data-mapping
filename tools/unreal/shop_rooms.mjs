@@ -15,7 +15,7 @@ import { planRestaurant, restaurantService } from "../../docs/city/restaurant-ro
 import { restaurantLook, restaurantScene } from "../../docs/city/restaurant-scene.mjs";
 import { furnishStore, planShop } from "../../docs/city/store-kit.mjs";
 import { DINING_PIECES, dishPieces, furnishDining, planDining } from "../../docs/city/dining-kit.mjs";
-import { TRADE_LOOK, tradeProgramOf } from "../../docs/city/trade-kit.mjs";
+import { TRADE_LOOK, isShell, tradeProgramOf } from "../../docs/city/trade-kit.mjs";
 import { TRADE_SIGNS } from "../../docs/city/trade-pieces.mjs";
 import { storeKit } from "../../docs/city/store-kit.mjs";
 import { fitRoomRect, planStore, storeFixtures } from "../../docs/city/store-room.mjs";
@@ -38,7 +38,9 @@ export function tradeOf(R, way, area = 0, at = null) {
   // that is what the room is laid out for, else for the first who is.
   const named = (way.shops || []).filter((s) => s.n?.trim()), does = (s) => shopKinds(R, s.t, s.n).some((k) => (kitchen ? storesAt(R, [`shop:${k}`]).some((st) => st.kind === kitchen) : k === shops[0]));
   const name = (named.find((s) => s.n.trim() === at && does(s)) || named.find(does) || named[0])?.n.trim() || way.name || "";
-  return { shops, kitchen, name, sells: Boolean(shops.length || kitchen) };
+  // (An hotel or an office is furnished and seen into, and its door stays shut: trade-kit.mjs.)
+  const shell = !kitchen && isShell({ shops, use, name });
+  return { shops: shell && !shops.length ? [use] : shops, kitchen, name, shell, sells: Boolean(shops.length || kitchen) };
 }
 
 //: The tenant whose part of the front a door is in, by name, or null. ``front``: the building's own in
@@ -82,7 +84,7 @@ export function frameBehind(ring, door, { widest = 22, deepest = 20 } = {}) {
 //: models, all in (``kit.all()``): a shop is furnished with those (without it, as the page draws it).
 export function shopRoom(THREE, R, { way, ring, door, y, area = 0, doc = null, kit = null, front = null }) {
   const trade = tradeOf(R, way, area, tenantAtDoor(front, ring, door));
-  if (!trade.sells) return null;
+  if (!trade.sells && !(trade.shell && kit)) return null;
   const F = frameBehind(ring, door);
   if (!F || F.width < 2.4 || F.depth < 2.4) return null;
   const seed = hash32(String(way.osm_id), "store"), g = new THREE.Group();

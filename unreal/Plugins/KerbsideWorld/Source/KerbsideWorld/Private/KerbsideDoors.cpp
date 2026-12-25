@@ -151,6 +151,7 @@ FString UKerbsideDoorways::LineFor(const FKerbsideDoor& Door, bool bOpen, bool b
 {
     if (Door.IsGate()) return bOpen ? TEXT("Enter — close the gate") : TEXT("Enter — open the gate");
     if (Door.State == FName(TEXT("no_rooms"))) return TEXT("Locked: nobody is in");
+    if (Door.State == FName(TEXT("shell"))) return TEXT("Guests and staff only");
     if (!Door.Opens()) return TEXT("No house interior");
     if (!Shut.IsEmpty() && !bInside && !bOpen) return TEXT("Shut: ") + Shut;
     if (bWaiting) return TEXT("Its rooms are on their way");

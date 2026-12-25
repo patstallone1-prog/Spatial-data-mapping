@@ -38,7 +38,7 @@ struct KERBSIDEWORLD_API FKerbsideDoor
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Doors") FName Building;
     /** home, shop or gate. */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Doors") FName Kind;
-    /** opens; or why it does not: no_rooms, at_grade, no_way (tools/unreal/doors.mjs doorState). */
+    /** opens; or why it does not: no_rooms, at_grade, no_way, shell (tools/unreal/doors.mjs doorState). */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Doors") FName State;
     /** The middle of the doorway, at the sill; into the house; the floor behind it. */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Doors") FVector At = FVector::ZeroVector;

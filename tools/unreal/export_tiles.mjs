@@ -53,7 +53,7 @@ import { cutGround, footprint, garageSlot } from "./house_ground.mjs";
 import { DOOR_CLEAR_M, GARAGE } from "../../docs/garage-openings.mjs";
 import { checkDoors, settle } from "./check_doors.mjs";
 import { loadRules } from "../../docs/city/core.mjs";
-import { roomKit, shopRoom } from "./shop_rooms.mjs";
+import { roomKit, shopRoom, tradeOf } from "./shop_rooms.mjs";
 import { roomBudget } from "./room_budget.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -1222,7 +1222,7 @@ async function main() {
         const drawn = [];
         for (const l of hung) { const file = await writeLeaf(l); if (file) { leaves[l.key] = file; drawn.push(l); } }
         if (!drawn.length) continue;
-        const state = kind === "gate" ? "opens" : doorState({ atGrade: door.atGrade, rooms: Boolean(R), cut: true });
+        const state = kind === "gate" ? "opens" : doorState({ atGrade: door.atGrade, rooms: Boolean(R), cut: true, shell: kind === "shop" && tradeOf(cityRules(), e.way).shell });
         doors.push(doorRow({ id: `${id}/${i}`, building: id, kind, state, door, floorY: R?.floor ?? drawn[0].at[1], leaves: drawn }));
       }
     }
