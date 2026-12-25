@@ -12,7 +12,8 @@ import { THREE } from "../server/live/boxes.mjs";
 import { loadDistrict } from "../server/live/district.mjs";
 import { LiveCity } from "../server/live/sim.mjs";
 
-const DT = 0.1, SPRINT = 5.36, dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+//: (CHASE_SPRINT: how fast you really get along, m/s: 4.4 is Unreal with pictures being saved.)
+const DT = 0.1, SPRINT = Number(process.env.CHASE_SPRINT || 5.36), dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export function town(cachePath = undefined, area = undefined) {
   const { R, canon } = loadCity(), live = new LiveCity({ R, district: loadDistrict({ R, canon, ...(cachePath ? { cachePath } : {}), ...(area ? { area } : {}) }), now: () => Date.UTC(2026, 11, 17, 21, 0), transit: false });
   const wall = (x, z) => Boolean(live.city.footprintAt(x, z));

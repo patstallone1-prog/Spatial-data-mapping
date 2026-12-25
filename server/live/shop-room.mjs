@@ -298,7 +298,7 @@ export class ShopRoom {
   }
   //: What is different now.
   snapshot() {
-    const S = this.now, p = this.play.self(), bag = p?.bag || null, worn = p?.outfit || cameIn(), n = bag ? bag.items.reduce((k, l) => k + l.n, 0) : 0;
+    const S = this.now, p = this.play.self(), bag = p?.bag || null, worn = p?.outfit || cameIn(), n = bag?.items ? bag.items.reduce((k, l) => k + l.n, 0) : 0;
     const out = { shop: null, bag: bag && typeof bag === "object" ? { kind: bag.kind, on: BAGS[bag.kind].on, n, unpaid: bag.unpaid, fill: r3(Math.min(1, n / FULL)) } : null,
       worn, warn: null, closet: p && this.play.world()?.wardrobeOf ? this.play.world().wardrobeOf(p).slice(0, 12).map(({ id, name }) => ({ id, name })) : [] };
     const shut = this.shut(); if (shut.length) out.shut = shut;

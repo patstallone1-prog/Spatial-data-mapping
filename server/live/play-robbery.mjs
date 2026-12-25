@@ -272,6 +272,6 @@ export class LiveRobbery {
   snapshot() {
     const P = this.play, S = P.police.chase, w = this.prompt(), p = P.self();
     return { prompt: w ? { id: w.id, word: w.word } : null, drawer: this.drawer ? { x: this.drawer.x, z: this.drawer.z } : null, armed: this.armed(), gun: this.hand() === "pistol" ? { rounds: p?.rounds ?? this.R.crime.arms.pistol.rounds } : null, shots: this.shots.map(({ t, ...q }) => q),
-      chase: S?.on ? { left_s: Math.max(0, Math.round(S.most_s - S.t)), most_s: S.most_s, cars: S.cars, seen: S.found && S.unseen_s < 3, helicopter: S.helicopter } : null };
+      chase: S?.on ? { left_s: Math.max(0, Math.round(S.most_s - S.t)), most_s: S.most_s, cars: Math.min(S.cars, S.called ?? S.cars), seen: S.found && S.unseen_s < 3, helicopter: S.helicopter } : null };
   }
 }

@@ -48,7 +48,21 @@ material (`inferred_storefront`) is not cut.
 **The chase.** `police.mjs` drives one car a crime on the page, as before. Given `api.chase` (the sidecar gives it), it sends
 as many as the crime's gravity asks for, each with a part. Gravity 1 and 2 bring none: mail only.
 
-**The four endings.** Stand still, or `R`: the cuffs. Keep moving with an officer's hand on you: held down three seconds, then the
+**How long it lasts** (25 December; every number and its reason is in `law.chase`). At least three minutes while they have not got you, at most three to eight
+by how grave it is. Two cars set off, another every 20 s, one every 12 s once you are seen; the line at the top counts those on it so far. An officer is quicker than your sprint
+for the four seconds after leaving the car and a little slower after (than you really get along: round corners and between cars that is less), goes round buildings, tires after 40 s and goes back to the car.
+Lost, they look where you were last seen and then along the main roads near it. `node scripts/chase_runs.mjs [seeds] [severity] [kinds]` plays many
+of them on the Marina's streets; `tests/city_chase_runs.test.mjs` plays a few. Fifty each at gravity 5, minutes (shortest, middle, longest):
+
+| You | Minutes | Ending |
+|---|---|---|
+| run | 1.0, 3.4, 6.0 | got away 28, held down 22 |
+| drive | 1.6, 6.0, 6.0 | got away 43, pulled over 7 |
+| hide | 0.5, 3.1, 6.0 | got away 25, held down 25 |
+| shuffle about on the spot | 0.3, 0.5, 1.0 | held down 50 |
+| keep a weapon in your hand | 0.6, 1.9, 5.4 | shot 39, got away 11 |
+
+**The four endings.** Only hands up (`R`) gives yourself up, for the cuffs: standing still or swaying does not. An officer's hand on you: held down three seconds, then the
 arrested card. A weapon in your hand, with a crime of 5 or 6: an officer out of the car (never the car) calls to you, closes in
 to 9 m and has you under aim; 8 s after the call at the soonest "Drop it!", two seconds, one shot, the fatal card. Run, and it
 is put off; put it down, and it is over. After you shoot at an officer, "Drop it!" comes at once. A shot that hits nobody is a crime of 5,
@@ -89,14 +103,23 @@ in; the people's moves come from `KERBSIDE_CRIME_CLIPS`, a folder made by `crime
 
 ## Missing
 
-- The helicopter: no CC0 model was found (Poly Haven, the Spawn library, the project's own; in Objaverse those that
-  could be checked are CC BY). `chase.helicopter` is already said.
-  (12-24: the Spawn library's list of files does name some, not opened yet: `craft/heli.js`, and police cars in
-  `bake/dress/copsedan`, `copsuv`, `copvan`. `tools/spawn-kit` is the way in.)
-- A holster: none found either. Officers' pistols are seen only while they aim.
-- Shops are not locked after hours, and a home's alarm is the same horn a car has.
+- The helicopter: no CC0 model was found (Poly Haven, the project's own files, this checkout; in Objaverse those that could be
+  checked are CC BY). The Spawn library's list of 145,916 files names two, `craft/heli.js` and `craft/air/heli.js`; not opened.
+  `chase.helicopter` is already said.
+- A holster: none by that name in the same places or in the Spawn list. Officers' pistols are seen only while they aim.
+- A roof light bar: none by that name. The Spawn list has whole police cars (`bake/dress/copsedan`, `copsuv`, `copvan`, `police`,
+  `farcars/cop*.js`) and `carsirens.js`; not opened, so whether a bar is among them is not known. `tools/spawn-kit` is the way in.
+- Shops stay open round the clock (the owner, 6 December: `HOURS.roundTheClock`). With that off, a shut shop's door says when it opens, and its bar or its glass is the way in;
+  nobody is at the till. A home's alarm is the same horn a car has.
+- Cash is shown beside the bank balance, top right.
+
+## Two cars in one space
+
+Found with the pictures of 25 December; there were three causes, all in `docs/city/fleet.mjs`. A kerb space gone back to was not asked for its hours
+(`spotOf`). A round at work ended each leg at a street corner, whoever stood there (`roamStop` gives it a space). And far cars, which
+run by the timetable through each other, were both put into the driven traffic when you came to where they were (`noRoom`).
 
 ## Pictures
 
-`Kerbside.Press <key> [s]` holds a key, `Kerbside.Beside [cm]` stands you by the nearest person, and `Kerbside.Watch 1` keeps the view on
-the nearest officer or patrol car. They are for the picture tour, and are not in a shipped build.
+`Kerbside.Press <key> [s]` holds a key, `Kerbside.BesideSomeone [cm]` stands you by the nearest person, and `Kerbside.Watch 1` keeps the view on
+the nearest officer or patrol car. `Kerbside.Run <file>` sprints to the point the file names, for a script to lead. They are for the picture tour, and are not in a shipped build.
