@@ -168,7 +168,7 @@ private:
     void LookPitch(float Value);
     void SprintOn() { bSprint = true; }
     void SprintOff() { bSprint = false; }
-    void JumpUp() { Jump(); }
+    void JumpUp();
     void ToggleControls() { bShowControls = !bShowControls; ControlsHintSeconds = 0.f; }
     void ZoomIn();
     void ZoomOut();

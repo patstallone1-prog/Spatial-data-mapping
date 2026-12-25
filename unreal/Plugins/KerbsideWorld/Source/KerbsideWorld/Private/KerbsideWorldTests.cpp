@@ -4,6 +4,7 @@
 #include "KerbsideWorldActors.h"
 #include "KerbsideCelestialSky.h"
 #include "KerbsideDaylight.h"
+#include "KerbsideCrime.h"
 #include "KerbsideDoors.h"
 #include "KerbsideFramePace.h"
 #include "KerbsideLookAhead.h"
@@ -601,6 +602,24 @@ bool FKerbsideActs::RunTest(const FString& Parameters)
     const TArray<FString> Folders = FKerbsideGaitClips::Folders(TEXT("/Game/KerbsideRuntime/People/male_01/looks/male_01_2/male_01_2/SkeletalMeshes/male_01_2"));
     TestTrue(TEXT("An outfit's clips are found with the person whose it is"), Folders.Contains(TEXT("/Game/KerbsideRuntime/People/male_01")));
     TestEqual(TEXT("and its own folder is looked in first"), Folders[0], FString(TEXT("/Game/KerbsideRuntime/People/male_01/looks/male_01_2/male_01_2/SkeletalMeshes")));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideBreakIn, "Kerbside.World.BreakIn",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideBreakIn::RunTest(const FString& Parameters)
+{
+    TestTrue(TEXT("The line waits to be read first"), UKerbsideCrime::LineAt(.5f, 1.f, 4.f) < 0.f);
+    TestEqual(TEXT("and is half way over half way through"), UKerbsideCrime::LineAt(3.f, 1.f, 4.f), .5f);
+    TArray<FVector2D> Holds;
+    UKerbsideCrime::Hold(Holds, .1f, .15f, false); UKerbsideCrime::Hold(Holds, .15f, .2f, true); UKerbsideCrime::Hold(Holds, .6f, 1.4f, false);
+    TestEqual(TEXT("A key kept down is one hold"), Holds.Num(), 2);
+    TestEqual(TEXT("to where it was let go"), Holds[0].Y, .2, .001);
+    TestEqual(TEXT("and none goes past the end"), Holds[1].Y, 1.0, .001);
+    const TArray<FVector4> Pieces = UKerbsideCrime::Pieces({ FVector2D(.1, .3) }, { FVector2D(.2, .4) }, .5f);
+    TestEqual(TEXT("Black, white missed, white held, black held, black"), Pieces.Num(), 5);
+    TestTrue(TEXT("White held is green"), Pieces[2].Z > 0.0 && Pieces[2].W > 0.0 && UKerbsideCrime::ColourOf(true, true).G > .5f);
+    TestTrue(TEXT("Black held is red"), Pieces[3].Z == 0.0 && Pieces[3].W > 0.0 && UKerbsideCrime::ColourOf(false, true).R > .5f);
     return true;
 }
 

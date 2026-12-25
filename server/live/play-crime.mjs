@@ -97,7 +97,7 @@ export class LiveCrime {
 
   snapshot() {
     const b = this.bar;
-    return { bar: b ? { n: b.n, name: b.what.name, stripes: b.stripes, cross_s: b.cross_s, lead_s: b.lead_s, left: b.tries, state: b.state, marks: b.marks } : null, open: this.open };
+    return { bar: b ? { n: b.n, name: b.what.name, stripes: b.stripes, cross_s: b.cross_s, lead_s: b.lead_s, left: b.tries, state: b.state, marks: b.marks } : null, open: this.open, home: String(this.play.home()?.building ?? "") };
   }
 }
 const P_SEED = (play) => Math.floor(play.now() / 1000);

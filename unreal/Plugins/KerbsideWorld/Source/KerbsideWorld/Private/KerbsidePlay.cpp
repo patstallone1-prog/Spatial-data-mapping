@@ -17,6 +17,7 @@
 #include "HttpModule.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
+#include "KerbsideCrime.h"
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsideWorldActors.h"
@@ -248,6 +249,7 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     ReadSounds(Obj(Play, TEXT("sounds")));
     ReadVoices(Play);
     ReadBoxes(Play);
+    if (UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>()) Crime->Read(Obj(Play, TEXT("crime")));
 }
 
 void AKerbsidePlay::ReadYou(const TSharedPtr<FJsonObject>& You)
@@ -532,6 +534,8 @@ bool AKerbsidePlay::Use(float WithinCm)
     const double Now = GetWorld()->GetRealTimeSeconds();
     if (Now - UsedAt < .3) return true;   // (one press of Enter, read by the car and by the walker)
     if (bHeld || IsInCourt()) { return true; }
+    UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>();
+    if (Crime && Crime->IsBusy()) return true;
     if (Driving.IsValid())
     {
         UsedAt = Now;
@@ -574,6 +578,8 @@ bool AKerbsidePlay::Use(float WithinCm)
         Act(TEXT("ride"), FString::Printf(TEXT("\"kind\":\"%s\",\"id\":%s"), *RidingKind, *Quoted(Found.Id)));
         return true;
     }
+    // Somebody else's: locked, till the bar is won (KerbsideCrime.h).
+    if (Crime && !Crime->IsOpen(Found.Id)) { Crime->Try(TEXT("car"), Found.Id, FString(), TEXT(""), Found.At); return true; }
     FActorSpawnParameters Params;
     Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     Params.ObjectFlags |= RF_Transient;
@@ -720,6 +726,7 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
     OfferPeople(Hud);
     const bool bPhone = IsPhoneOut() && MomentKind.IsEmpty();
     if (bPhone) DrawPhone(Hud, Canvas);
+    if (const UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>(); Crime && MomentKind.IsEmpty()) Crime->DrawOn(Hud, Canvas);
     const auto Boxed = [&](const FString& Text, float Y, float Scale, const FLinearColor& Colour, float Dark)
     {
         float Wide = 0.f, High = 0.f;

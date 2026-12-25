@@ -1,4 +1,5 @@
 #include "KerbsideDoors.h"
+#include "KerbsideCrime.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/BoxComponent.h"
@@ -243,6 +244,12 @@ bool UKerbsideDoorways::Use()
     const FKerbsideDoor& Door = Tile->Doors[NearDoor];
     SinceLook = 1.f;
     if (!Door.Opens()) return true;                 // (its line says why)
+    // Somebody else's, from the street: the bar first (KerbsideCrime.h). From inside it only opens.
+    if (UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>(); Crime && !Find(Tile, NearDoor) && !bIndoors && Crime->IsLocked(Door))
+    {
+        Crime->Try(TEXT("door"), UKerbsideCrime::DoorId(Door), TEXT("a home"), TEXT("home"), Door.At);
+        return true;
+    }
     if (FMoving* M = Find(Tile, NearDoor)) { M->bOpen = !M->bOpen; M->Alone = 0.f; return true; }
     FMoving New;
     New.Tile = Tile; New.Door = NearDoor;
@@ -317,6 +324,7 @@ void UKerbsideDoorways::Tick(float Dt)
         const FKerbsideDoor& Door = NearTile->Doors[NearDoor];
         const FMoving* M = Find(NearTile.Get(), NearDoor);
         Said = LineFor(Door, M && M->bOpen && !M->Leaves.IsEmpty(), FVector2D::DotProduct(Here - FVector2D(Door.At), Door.Into) > 0.0, M && M->Leaves.IsEmpty());
+        if (const UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>(); Crime && !M && !bIndoors && Crime->IsLocked(Door)) Said = Crime->IsBusy() ? FString() : FString(TEXT("Locked. Enter to break in"));
     }
     Lamp(Feet, Dt);
 }

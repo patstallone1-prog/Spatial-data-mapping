@@ -1,4 +1,5 @@
 #include "KerbsideWorldActors.h"
+#include "KerbsideCrime.h"
 #include "KerbsideDoors.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
@@ -836,6 +837,13 @@ void AKerbsideWalker::SetupPlayerInputComponent(UInputComponent* Input)
     // (Esc and the click: AKerbsideHUD::Tick, in a car as on foot.)
     Input->BindKey(EKeys::MouseScrollUp, IE_Pressed, this, &AKerbsideWalker::ZoomIn);
     Input->BindKey(EKeys::MouseScrollDown, IE_Pressed, this, &AKerbsideWalker::ZoomOut);
+}
+
+void AKerbsideWalker::JumpUp()
+{
+    // (Space is the break-in bar's key while it is up.)
+    if (const UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>(); Crime && Crime->IsBusy()) return;
+    Jump();
 }
 
 void AKerbsideWalker::UseVehicle()
