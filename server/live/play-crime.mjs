@@ -17,10 +17,15 @@ import { LiveRobbery } from "./play-robbery.mjs";
 //: its line has crossed; a sound of trying the lock this much quieter than what it is made of (dB).
 const READ_MS = 1700, SILENT_MS = 6000, QUIET_DB = -14;
 
+//: What ends a conversation, and for how long none starts after it.
+const DEEDS = new Set(["break_in", "bar", "throw", "shoot", "r", "draw"]), DEED_MS = 8000;
 export class LiveCrime {
   constructor(play) { Object.assign(this, { play, R: play.R, bar: null, open: null, unlocked: new Set(), n: 0 }); this.glass = new LiveGlass(this); this.robbery = new LiveRobbery(this); }
 
+  //: At something nobody chats through: a crime this moment, a weapon in the hand, the police after you.
+  busyWith() { return this.play.now() - (this.deedAt ?? -Infinity) < DEED_MS || Boolean(this.play.police?.chase?.on) || Boolean(this.robbery?.armed()); }
   async act(body) {
+    if (DEEDS.has(body.act)) this.deedAt = this.play.now();
     switch (body.act) {
       case "break_in": return this.start(body);
       case "bar": return this.tried(Number(body.n), body.holds);

@@ -66,3 +66,7 @@ test("home with something stolen: R puts it away and it is yours", async () => {
   th.hot = { from: "person:x", owner: "npc:x", at: c.at.ms, value: 100, home: false }; c.p.inventory.headphones = 1; c.p.x = c.play.at.x; c.p.z = c.play.at.z;
   assert.equal(c.play.snapshot().crime.prompt?.id, "keep"); const r = await c.play.act({ act: "r" }); assert.ok(r.ok, r.error); assert.equal(th.hot.home, true); assert.equal(th.owner, c.p.account);
 });
+test("a talk ends with the deed, and none starts while you hold a weapon or are after something", async () => {
+  const c = city(), q = await beside(c); assert.equal(c.play.crime.busyWith(), true, "a crowbar in the hand"); c.p.hands = null; assert.equal(c.play.crime.busyWith(), false);
+  await c.play.act({ act: "throw", charge: 0 }); assert.equal(c.play.crime.busyWith(), true, "just after a deed"); c.at.ms += 9000; assert.equal(c.play.crime.busyWith(), false); void q;
+});

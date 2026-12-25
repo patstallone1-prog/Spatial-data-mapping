@@ -54,6 +54,10 @@ export function barFlash(t) {
   return u < 0.5 ? [pulse(u), 0] : [0, pulse(u - 0.5)];
 }
 
+//: An officer (or their car) looking this way: ahead of them, to either side, or right beside them. Never behind.
+const NOTICE_MS = 2500;
+const looksAt = (u, at) => { const dx = at.x - u.x, dz = at.z - u.z, L = Math.hypot(dx, dz); return L < 10 || (-Math.sin(u.yaw || 0) * dx - Math.cos(u.yaw || 0) * dz) / L > -0.17; };
+
 export function createPolice(api) {
   const { THREE, R, group, notify, send, me, car, speedLimitAt, streets, alongRoute, lane, patrolCars, stationAt, exitCar, entering, placeAvatar, avatarVisible, homeAt, groundAt, fmt, faceYaw } = api;
   const L = R.law, D = L.dispatch, Q = L.pursuit, A = L.arrest;
@@ -87,7 +91,9 @@ export function createPolice(api) {
     if (victim && unseenVictim) { const plan = callPlan(R, c.kind, { role: "victim", seed: `${c.id}:victim` }); if (plan.calls) c.callers.set(`victim:${victim.id}`, { plan, unseen: true, name: victim.name, role: "victim" }); }
     // An officer who saw it: near, and in plain sight -- not round the corner of a block.
     const near = [...units.values(), ...patrolCars()].map((u) => ({ id: u.id, x: u.x, z: u.z, unit: units.has(u.id) })).find((u) => policeSees(R, u, at, { blocked }));
-    if (near) seenByPolice(c, near);
+    // (In a chase of several: the officer must be looking that way, and it takes them a moment. chase.mjs)
+    if (near && !chase) seenByPolice(c, near);
+    else if (chase) { const u = [...units.values(), ...patrolCars()].find((q) => policeSees(R, q, at, { blocked }) && looksAt(q, at)); if (u) { c.eye = { id: u.id, at: performance.now() + NOTICE_MS }; notify("A police car is near: they saw that."); } }
   }
   //: Seen by an officer: it is theirs at once -- reported, and after you from where they are.
   function seenByPolice(c, u) {
@@ -181,6 +187,7 @@ export function createPolice(api) {
   //: Callers no one draws (a driver in their car): timed the same, from where it happened.
   function stepUnseen(dt) {
     const you = focus();
+    for (const c of crimes) if (c.eye && !c.reported && performance.now() > c.eye.at) { const u = [...units.values(), ...patrolCars()].find((q) => q.id === c.eye.id); c.eye = null; if (u) seenByPolice(c, { id: u.id, x: u.x, z: u.z }); }
     for (const c of crimes) for (const k of c.callers.values()) if ((k.unseen || (chase && k.role === "victim" && performance.now() - k.drawn > 1500)) && !c.reported) {
       callStep(R, k.plan, dt, { attacker_m: Math.hypot(you.x - c.x, you.z - c.z) });
       if (k.plan.state === "reported") report(c, k);
@@ -353,7 +360,7 @@ export function createPolice(api) {
     const S = chase.state, you = focus(), all = inChase();
     if (!S.on) return;
     if (arrest || pinned) { if (arrest) endChase(false); return; }
-    const eye = (u) => u.officer || u, sees = all.filter((u) => !(u.wait > 0) && dist(eye(u), you) < D.sees_m * (S.found && car.active ? 1.7 : 1) && !blocked(eye(u).x, eye(u).z, you.x, you.z)).sort((a, b) => dist(eye(a), you) - dist(eye(b), you));
+    const eye = (u) => u.officer || u, sees = all.filter((u) => !(u.wait > 0) && dist(eye(u), you) < D.sees_m * (S.found && car.active ? 1.7 : 1) && (S.found || looksAt(eye(u), you)) && !blocked(eye(u).x, eye(u).z, you.x, you.z)).sort((a, b) => dist(eye(a), you) - dist(eye(b), you));
     if (sees.length && !S.found) notify("They have seen you.");
     const parts = partsFor(all.length); [...all].sort((a, b) => (b.part === "behind" ? 1 : 0) - (a.part === "behind" ? 1 : 0) || dist(a, you) - dist(b, you)).forEach((u, k) => { u.part = parts[k]; u.place = k; });
     if (all.length < S.cars && all.length && (S.refill = (S.refill || 0) + dt) > 4) { S.refill = 0; sendOut({ ...all[0].crime, x: S.about.x, z: S.about.z }); }

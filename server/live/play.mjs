@@ -235,7 +235,7 @@ export class LivePlay {
         return r;
       },
       fmt: (x) => R.fmt(x), onPhone: (e) => /phone|calling/.test(e.activity || ""), ring: (on) => { if (on) this.sounds.hear("phone_buzz"); }, onCall: () => {},
-      free: () => !this.moment && !this.car.active && !this.riding && !this.courtroom.active && !this.police.locked,
+      free: () => !this.moment && !this.car.active && !this.riding && !this.courtroom.active && !this.police.locked && !this.crime?.busyWith() && !(live.player.speed > 1.5),
       callers: () => { const p = this.self(), out = ["wrong_number", "spam"]; if (!p) return []; if (p.job) out.push("boss", "boss"); if (p.home) out.push("neighbour"); return out; },
       caller: (kind) => { const name = { landlord: "Landlord", neighbour: "Neighbour", boss: "Work" }[kind] || "Unknown number"; return { id: `call:${kind}`, name, sex: hash32(kind) % 2 ? "female" : "male", age: 42, tone: ["warm", "direct", "expressive"][hash32(kind) % 3], role: "resident" }; } });
   }
