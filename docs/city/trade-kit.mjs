@@ -83,7 +83,7 @@ const SETS = {
 const DOOR_M = 1.1, IN_M = 2.2;
 
 //: How deep each trade's room goes (m): a building deeper than that has a wall there, and what is behind it is its own business.
-const DEEPEST_M = { salon: 14, barber: 11, nails: 12, spa: 10, laundry: 16, cleaners: 11, bank: 13, clinic: 10, dentist: 10.5, office: 14, hotel: 13, motel: 11, showroom: 16, garage: 14, bikes: 14, gym: 18, studio: 14, bar: 17 };
+const DEEPEST_M = { salon: 14, barber: 11, nails: 12, spa: 10, laundry: 16, cleaners: 11, bank: 13, clinic: 10, dentist: 10.5, office: 14, hotel: 13, motel: 13, showroom: 16, garage: 14, bikes: 14, gym: 18, studio: 14, bar: 17 };
 
 //: The plan. ``kind``: a trade of tradeProgramOf; ``sizes``: every piece's size (store-kit.mjs PIECES has them all).
 export function planTrade({ width, depth: whole, doorX = 0, name = "" }, kind, seed = 0, sizes = TRADE_PIECES) {

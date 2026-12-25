@@ -16,6 +16,9 @@ been fixed yet. Unreal itself was not open for the rest, so lighting and materia
 
 ## Store types that need a complete redo
 
+**Redone on 25 December with the owner's own Spawn furniture (docs/178): every type in this table.** Hotels and offices are furnished
+behind their glass and not gone into. The table says what stood there before.
+
 | Type | Stores (whole Marina) | What stands there now |
 | --- | --- | --- |
 | **Hotel and motel lobby** | 18 | A general store: rows of shelving and a till. No desk, seating or lift |
