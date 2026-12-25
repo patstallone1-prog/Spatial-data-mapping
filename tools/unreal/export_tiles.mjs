@@ -33,6 +33,7 @@ import * as THREE_REAL from "three";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { GLTFLoader as RealGLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptSimplifier } from "meshoptimizer";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { createCanvas, loadImage, Image as CanvasImage, ImageData as CanvasImageData } from "@napi-rs/canvas";
 import { triangleRange, usableTriangle, exactIndex, deduplicateFaces, alignAttributes } from "./geometry.mjs";
@@ -53,6 +54,7 @@ import { DOOR_CLEAR_M, GARAGE } from "../../docs/garage-openings.mjs";
 import { checkDoors, settle } from "./check_doors.mjs";
 import { loadRules } from "../../docs/city/core.mjs";
 import { shopRoom } from "./shop_rooms.mjs";
+import { roomBudget } from "./room_budget.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../..");
@@ -502,7 +504,7 @@ const meshesOf = (o) => { const list = []; o.updateWorldMatrix(true, true); o.tr
 
 //: A building's rooms are seen through its windows: its floors, walls and largest furniture, up to
 //: ROOM_TRIANGLES (a district's every scanned basket and mug would be most of a tile, and of the
-//: app's download). The smallest pieces are left out first. Returns how many were.
+//: app's download). The smallest pieces are left out first: room_budget.mjs. A shop has no such limit.
 //: Whether a piece of a building's rooms is one a walker stands on or is stopped by (doors.mjs).
 function holdsUp(o, root) {
   let name = null;
@@ -514,27 +516,8 @@ function holdsUp(o, root) {
   const m = material_of(o);
   return !m?.transparent && !(m?.alphaTest > 0) && holdsYou(name || "interior", m?.emissiveIntensity > 0 && m?.emissive?.getHex?.() > 0);
 }
+await MeshoptSimplifier.ready;
 const ROOM_TRIANGLES = Number(process.env.KERBSIDE_ROOM_TRIANGLES || 12000);
-function roomBudget(group, budget = ROOM_TRIANGLES) {
-  const box = new THREE_REAL.Box3(), size = new THREE_REAL.Vector3();
-  const pieces = [];
-  group.updateMatrixWorld(true);
-  group.traverse((o) => {
-    if (!o.isMesh || !o.geometry) return;
-    const pos = o.geometry.getAttribute("position"); if (!pos) return;
-    const tris = (o.geometry.index ? o.geometry.index.count : pos.count) / 3 * (o.isInstancedMesh ? o.count : 1);
-    box.setFromObject(o).getSize(size);
-    pieces.push({ o, tris, holds: holdsUp(o, group), volume: Math.max(size.x, 0.01) * Math.max(size.y, 0.01) * Math.max(size.z, 0.01) });
-  });
-  // (Its floors, walls and stairs are always kept: a house you walk into has all of them.)
-  pieces.sort((a, b) => b.holds - a.holds || b.volume - a.volume);
-  let used = 0, out = 0;
-  for (const p of pieces) {
-    if (used + p.tris > budget && used > 0 && !p.holds) { p.o.userData.exportSkip = true; out += 1; } else used += p.tris;
-  }
-  return out;
-}
-
 //: The city's own room for a shop the page fits none to: behind its door at the pavement, its
 //: floor at the door's sill. Null for a building that sells nothing, or has no such door.
 function cityShopRoom(e, hung) {
@@ -585,7 +568,6 @@ async function roomsByTile(R, plan, cut, written = async () => {}, { WAIT_S = 24
       const city = e.interior?.group ? null : cityShopRoom(e, plan.doors.has(String(e.way.osm_id)));
       if (city) {
         stats.rooms += 1; here += 1; stats.shops_with_rooms += 1; stats.city_shops = (stats.city_shops || 0) + 1;
-        stats.pieces_left_out += roomBudget(city.group);
         e.exportRooms = { floor: city.floor, lights: city.lights };
         R.clearOfGarages?.(e, city.group);
         cut(city.group, "room", tile);
@@ -596,7 +578,8 @@ async function roomsByTile(R, plan, cut, written = async () => {}, { WAIT_S = 24
       }
       if (e.interior?.group) {
         stats.rooms += 1; here += 1;
-        stats.pieces_left_out += roomBudget(e.interior.group);
+        // (A shop keeps all it is furnished with; a home its beds, tables and seats: room_budget.mjs.)
+        stats.pieces_left_out += roomBudget(THREE_REAL, e.interior.group, { budget: ROOM_TRIANGLES, simplify: MeshoptSimplifier, holds: (o) => holdsUp(o, e.interior.group), everything: shop });
         if (shop) stats.shops_with_rooms += 1; else if (home) stats.homes_with_rooms += 1;
         if (e.generatedInteriorRef && !e.generatedInteriorFailed) stats.generated += 1; else stats.fitted += 1;
         e.exportRooms = { floor: e.interior.floorY ?? e.floorY, lights: (e.interior.lights || []).filter(Boolean).map((l) => Array.from(l, (v) => +v.toFixed(2))) };
