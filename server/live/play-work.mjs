@@ -122,6 +122,7 @@ export class LiveWork {
   //: Nothing stands by the kerb where the van would: what goes by in the lane beside is not in its way.
   vacant(k, f) {
     return !this.play.shownVehicles?.some((v) => {
+      if (v.id === this.van?.id) return false;
       const x = v.x - k.x, z = v.z - k.z, along = Math.abs(x * f.ax + z * f.az), out = Math.abs(x * f.ox + z * f.oz);
       return out < 1.9 && along < (/bus|truck|tram/.test(String(v.model)) ? 9.5 : 6);
     });
