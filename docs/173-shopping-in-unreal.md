@@ -70,3 +70,18 @@ the shape agreed in docs/171 (`{id, paid}` for each place) is given beside it by
 | Bag models | none that hangs from an arm (the project's "grocery tote" is a sack with no handles) | the leather bag: a museum's CC0 scan (`docs/city/models/BAGS-CREDITS.md`). The canvas tote and the paper carrier: no free model found, so none is made; the leather bag stands in |
 | Swing | nothing | Unreal physics: held at the shoulder, heavier as it fills |
 | Crease | nothing | not made: the one bag is a scan, stiff leather in one shape |
+
+## 5. Looking at it
+
+`Content/KerbsideRuntime/Maps/ShopStage` is a bare floor by day. On it, and in the city, a tour
+(`-KerbsideTour=`) can dress you (`Kerbside.Pose <fill> place=piece ...`), look from any side
+(`Kerbside.From <degrees> <cm> <cm up>`), bring the view to a thing on a shelf (`Kerbside.Face
+<product|*|*worn> <seconds>`), take it (`Kerbside.Take`) and press what the screen offers
+(`Kerbside.Shop <act> [id]`).
+
+A tour in the city needs the game's own hour to be a shop's: start the sidecar with
+`KERBSIDE_LIVE_AHEAD_MIN`. `-KerbsideHour=` moves the sun alone.
+
+Of the 31 shop doors on tile -7_-2 in the export of 23 December, one, 2159 Chestnut Street (Gap),
+hangs 1.77 m under its own floor (`at` 5.668, `floor` 7.438), so nobody can open it. The other clothes
+shop on that block, 2175 Chestnut Street, opens.

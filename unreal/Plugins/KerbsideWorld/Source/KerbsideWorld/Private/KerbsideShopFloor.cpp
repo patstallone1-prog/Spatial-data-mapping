@@ -347,6 +347,7 @@ void UKerbsideShopFloor::Hang(FKerbsideBagOn& On, USkeletalMeshComponent* Body, 
         On.Held = NewObject<USphereComponent>(Of);
         On.Held->InitSphereRadius(1.5f);
         On.Held->SetupAttachment(Body, Chest);   // (not the arm: the bag would be waved about with it)
+        On.Held->SetUsingAbsoluteRotation(true);   // (nor turned with the chest, which twists at every step)
         On.Held->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
         On.Held->SetCollisionResponseToAllChannels(ECR_Ignore);
         On.Held->SetCanEverAffectNavigation(false);
@@ -370,6 +371,8 @@ void UKerbsideShopFloor::Hang(FKerbsideBagOn& On, USkeletalMeshComponent* Body, 
         On.Strap->SetAngularSwing1Limit(ACM_Limited, 3.f); On.Strap->SetAngularSwing2Limit(ACM_Limited, 16.f); On.Strap->SetAngularTwistLimit(ACM_Limited, 10.f);
         On.Strap->RegisterComponent();
     }
+    const FQuat Facing = FRotator(0.f, Body->GetOwner()->GetActorRotation().Yaw, 0.f).Quaternion();
+    On.Held->SetWorldRotation(Facing);
     const FVector Top = On.Held->GetComponentLocation();
     // Put where it hangs: at first, when it is shown again, and after a jump no swing could follow.
     if (!On.Bag->IsVisible() || !On.Bag->IsSimulatingPhysics() || FVector::DistSquared(Top, On.Was) > FMath::Square(150.0))
@@ -377,7 +380,6 @@ void UKerbsideShopFloor::Hang(FKerbsideBagOn& On, USkeletalMeshComponent* Body, 
         On.Bag->SetVisibility(true);
         On.Strap->BreakConstraint();
         const AKerbsideLiveCity* City = CityIn(Body->GetWorld());
-        const FQuat Facing = FRotator(0.f, Body->GetOwner()->GetActorRotation().Yaw, 0.f).Quaternion();
         // (The hip holds it out from under the shoulder, and it lies behind the arm: it swings about that.)
         const FVector Down = Facing.RotateVector(Hangs());
         const FQuat Way = FRotationMatrix::MakeFromZX(-Down, Facing.GetForwardVector()).ToQuat();
