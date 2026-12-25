@@ -10,6 +10,7 @@
 // Acts: {act: "r"} (does the prompt), {act: "hands_up"}, {act: "shoot", pitch, yaw}, {act: "reload"},
 // {act: "wield", item} (into the hand, or null: away).
 import { hitChance, isWeapon } from "../../docs/city/arms.mjs";
+import { carried } from "../../docs/city/inventory.mjs";
 import { answerOf, fenceAt } from "../../docs/city/robbery.mjs";
 import { temperamentOf } from "../../docs/city/temperament.mjs";
 
@@ -87,7 +88,8 @@ export class LiveRobbery {
       //: The next weapon you have on you into your hand; after the last, none.
       case "draw": {
         const p = this.play.self(), have = this.R.crime.arms.weapons.filter((i) => p?.inventory?.[i] > 0); if (!have.length) { this.play.notify("You have no weapon on you."); return { ok: false, error: "no weapon" }; }
-        // (One that cannot be drawn with what else is carried is passed over; empty hands always can be.)
+        // (What is carried in the hands is put down first: a brick, a bag. One that cannot be drawn all the same is passed over; empty hands always can be.)
+        const more = have.slice(have.indexOf(this.hand()) + 1); if (more.length) for (const l of carried(this.R, p.inventory)) if (!more.includes(l.item)) await this.play.send("drop", { item: l.item, qty: l.qty });
         let next = null; for (const i of have.slice(have.indexOf(this.hand()) + 1)) if ((await this.play.send("hold", { item: i })).ok) { next = i; break; }
         if (!next) await this.play.send("stow", {}); this.crime.glass.holding = next; this.play.notify(next ? `In your hand: ${this.R.items[next].name.toLowerCase()}.` : "Hands empty."); await this.play.fresh?.(); this.crime.glass.holding = undefined; return { ok: true, hands: next };
       }
