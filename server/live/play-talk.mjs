@@ -76,8 +76,10 @@ export class LiveTalk {
   }
   async deal(kind, thing) {
     const P = this.play, k = this.keeper; if (!DEALS.has(kind) || !k || !thing) return { ok: false, error: "nobody here buys that" };
-    return P.send(kind, { fence: k.fence, ...(thing.kind === "cars" ? { car: thing.id } : { thing: thing.id }) });
+    return this.paying(k, kind, thing, { fence: k.fence, ...(thing.kind === "cars" ? { car: thing.id } : { thing: thing.id }) });
   }
+  //: (Sold, the car is his from the asking: he stays at its window till he has said so and paid.)
+  async paying(k, kind, thing, args) { if (kind === "fence_sell" && thing.kind === "cars") k.stays = this.play.now() + 12_000; const r = await this.play.send(kind, args); if (!r.ok) k.stays = 0; return r; }
   //: The money is in your hand on the word; a car goes with him, and you are out of it.
   paid(k, r) {
     const P = this.play; if (k) { k.act = "HandOver"; k.until = P.now() + 1800; }
@@ -113,7 +115,7 @@ export class LiveTalk {
     if (k.leaving) { if (this.walk(k, k.home.door, dt * 1.6) || now > k.leaving) P.crime.robbery.keeper = null; return; }
     if (P.crime.robbery.armed() && away < ARMED_M && !(now - (k.warned ?? -Infinity) < 25_000)) { k.warned = now; this.tell(k, k.face, "weapon"); }
     // A car he would want, stopped by his door: he comes to its window, and goes back when it has gone.
-    const c = P.car, hot = c.active && Math.abs(c.speed || 0) < 0.6 && this.R.contacts.people[k.face].buys === "cars" && (mine?.hotcars || []).some((q) => q.id === c.vehicle) && !this.sold.has(c.vehicle) && Math.hypot(c.x - k.home.x, c.z - k.home.z) < COMES_M;
+    const c = P.car, hot = c.active && Math.abs(c.speed || 0) < 0.6 && this.R.contacts.people[k.face].buys === "cars" && ((k.stays || 0) > now || ((mine?.hotcars || []).some((q) => q.id === c.vehicle) && !this.sold.has(c.vehicle))) && Math.hypot(c.x - k.home.x, c.z - k.home.z) < COMES_M;
     if (hot) {
       const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), half = 0.95 + WINDOW_M, to = { x: c.x + fz * half + fx * 0.25, z: c.z - fx * half + fz * 0.25 };
       // (Round the car, not through it: by its nose when he is on the other side of it.)

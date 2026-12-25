@@ -1320,7 +1320,7 @@
     "basis": "docs/171 section 10, docs/176: the known faces. Residents already housed near each place (server/live finds them by id), given a part; nobody is made for it. Sums are what a face can say aloud (each is a recorded line), whole currency units; an offer is the nearest one inside the share crime.fences pays",
     "people": {
       "jack": {"resident": "npc:263355924:3", "name": "Jack O'Brien", "sex": "m", "age": 55, "tone": "direct", "voice": "m_onyx", "fence": "fence:pier-1", "buys": "goods", "tag": "Runs the pier shed"},
-      "valeria": {"resident": "npc:263355926:4", "name": "Valeria Gonzalez", "sex": "f", "age": 29, "tone": "expressive", "voice": "f_kore", "fence": "fence:pier-3", "buys": "goods", "tag": "Runs the long shed"},
+      "valeria": {"resident": "npc:263355926:4", "name": "Valeria Gonzalez", "sex": "f", "age": 29, "tone": "expressive", "voice": "f_bella", "fence": "fence:pier-3", "buys": "goods", "tag": "Runs the long shed"},
       "fiona": {"resident": "npc:263368785:3", "name": "Fiona Kim", "sex": "f", "age": 55, "tone": "warm", "voice": "f_isabella", "fence": "fence:park", "buys": "goods", "writes": "goods_buyer", "tag": "Buys things"},
       "mateo": {"resident": "npc:263377279:1", "name": "Mateo Ramirez", "sex": "m", "age": 39, "tone": "expressive", "voice": "m_liam", "fence": "fence:lane", "buys": "cars", "writes": "car_buyer", "tag": "Buys cars"}
     },
