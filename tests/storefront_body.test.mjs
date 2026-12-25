@@ -49,6 +49,7 @@ test("a door, a garage and every opening with a source stay exactly where the pl
 test("a front somebody read keeps its openings, its colours and every read part", () => {
   const readFronts = fronts.filter(({ f }) => S.isReadFront(f));
   assert.ok(readFronts.length >= 200);
+  let fitted = 0, cut = 0;
   for (const { f, plan, source } of readFronts) {
     assert.equal(f.body.family, "read");
     assert.deepEqual(f.openings, source.openings, f.id);
@@ -57,14 +58,24 @@ test("a front somebody read keeps its openings, its colours and every read part"
     const o = source.observed || {};
     assert.equal(f.body.extra_signs.length, (o.extra_signs || []).length);
     for (const [i, s] of (o.extra_signs || []).entries()) {
-      // A read sign keeps its place along the wall and its size; one hanging past the roof is only brought down.
+      // A read sign keeps its place along the wall and its size; one hanging past the roof is only brought
+      // down -- but where that would lay it over glass or a door it is made to fit the wall above them.
       const got = f.body.extra_signs[i];
-      assert.equal(got.u, s.u); assert.equal(got.w, s.w); assert.equal(got.h, s.h);
+      if (got.fitted) {assert.ok(got.lowered_m > 0 && got.fitted < 1); fitted += 1;}
+      else {assert.equal(got.u, s.u); assert.equal(got.w, s.w); assert.equal(got.h, s.h);}
       assert.ok(got.v + got.h <= Math.max(f.body.top, plan.height_m) + 1e-6 || got.v === 0, `${f.id} sign over the roof`);
     }
-    for (const a of o.awnings || []) assert.ok(f.body.awnings.includes(a), `${f.id} read awning kept`);
+    // A read awning is kept as it is, or only cut at its own front's end.
+    for (const [i, a] of (o.awnings || []).entries()) {
+      const got = f.body.awnings[i];
+      if (got === a) continue;
+      cut += 1;
+      assert.deepEqual({ ...got, u0: a.u0, u1: a.u1, cut_m: undefined }, { ...a, cut_m: undefined }, `${f.id} read awning kept`);
+      assert.ok(got.u0 >= a.u0 && got.u1 <= a.u1 && (got.u0 === f.u0 || got.u1 === f.u1));
+    }
     assert.ok(!f.body.awnings.some((a) => a.inferred), `${f.id}: no awning added to a read front`);
   }
+  assert.ok(fitted <= 8 && cut <= 2, `${fitted} signs fitted, ${cut} awnings cut`);
 });
 
 test("nothing is on top of anything else", () => {
@@ -270,4 +281,43 @@ test("a room stands behind the glass before the real one, and real rooms come so
   assert.match(view, /const SHOP_PREVIEW = \{ near_m: 46, keep_m: 62, most: 9, every_ms: 160 \};\s+const SHOP_PREVIEW_AHEAD_M = 16;/);
   assert.match(view, /ctx\.shopBackdrop\?\.\(id, false\)/);
   assert.match(read("src/smc/renderer/page/module/30-the-living-city.js"), /shopBackdrop: \(id, on\) => \{ const g = cityShopGuest\(id\); if \(g\) g\.api\.cityShop\.backdrop\?\.\(id, on\); else kbShopBackdrop\(id, on\); \}/);
+});
+
+// The store check of 24 December 2026 (docs/175): six fronts whose signs were cut, covered or run over.
+const onFront = (building, k) => S.composePlan(collection.buildings[building], street).facades[k];
+const across = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0);
+
+test('trim is cut round a sign where it ends up, not where it was read', () => {
+  for (const { f } of fronts) for (const s of f.body.extra_signs) {
+    if (s.kind === 'blade' || s.kind === 'window_vinyl' || across(f.body.cornice.v0, f.body.cornice.v1, s.v, s.v + s.h) <= 0.02) continue;
+    for (const [a, b] of f.body.cornice.runs) assert.ok(across(a, b, s.u, s.u + s.w) <= 0.02, `${f.id} ${f.name}`);
+  }
+});
+
+test('letters and the rail they stand on come down together', () => {
+  const [rail, letters] = onFront('272632313', 0).body.extra_signs;
+  assert.equal(rail.lowered_m, letters.lowered_m);
+  assert.ok(letters.v >= rail.v + rail.h - 0.001);
+});
+
+test('a sign brought down under the roof is made to fit the wall over the doors', () => {
+  const f = onFront('263347510', 1), s = f.body.extra_signs.find(q => q.lowered_m);
+  for (const o of f.openings) assert.ok(across(o.u, o.u + o.w, s.u, s.u + s.w) <= 0 || across(o.v, o.v + o.h, s.v, s.v + s.h) <= 0);
+  assert.ok(Math.abs(s.w / s.h - 3.199 / 1.5) < 0.01, 'its shape is kept');
+});
+
+test("an awning stops at its own front where the next front has its sign", () => {
+  const f = onFront('272647155', 1), a = f.body.awnings[0];
+  assert.equal(a.u0, f.u0);
+});
+
+test('a name is not laid over the next storey\'s windows when there is a band for it', () => {
+  for (const k of [0, 1]) assert.equal(onFront('263347523', k).body.signs[0].mount, 'band');
+});
+
+test('no letter runs off its board', () => {
+  assert.equal(S.insideBoard(60, 90, 100), 52);
+  assert.equal(S.insideBoard(50, 40, 100), 50);
+  assert.ok(S.insideBoard(60, 74, 100) + 37 <= 97.001);
+  assert.equal(S.insideBoard(0, 30, 100, 'left'), 3);
 });

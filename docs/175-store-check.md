@@ -12,7 +12,7 @@ been fixed yet. Unreal itself was not open for the rest, so lighting and materia
 - **Furniture is missing because of a limit.** Each room is cut to 12,000 triangles to save memory: 57,189 pieces were
   left out across the city, homes included. It is why the Indian restaurant has chairs and no tables.
 - **Some stores are the wrong type altogether**, so they are furnished as something else (list below).
-- **Signs:** ten storefronts have real faults.
+- **Signs:** six storefronts had real faults. Fixed in the code on 25 December; the city shows it once those tiles are exported again.
 
 ## Store types that need a complete redo
 
@@ -54,25 +54,31 @@ Also, a building has one room however many tenants it has: 119 tenants in the Ma
 
 ## Signs
 
-| No. | Storefront | Fault |
-| --- | --- | --- |
-| 1 | Bar Darling | The trim runs across the middle of the name |
-| 2 | Books Inc | The awning's frame cuts the tops of the letters |
-| 3 | Blackwood | First letters hidden behind the City Optix sign next door |
-| 4 | Lombard Plaza Motel | Lettering laid over a window and its frame |
-| 5 | Service Center | Second line cut by the door trim |
-| 6 | Peet's (hanging sign) | The name touches and is cut at the board's edge |
-| 7 | The Horseshoe (hanging sign) | Covered by Los Hermanos's hanging sign |
-| 8, 9, 10 | Mashiko Folkcraft, State Farm, and an unnamed front at -1750, -278 (page metres) | Long shards of wall and awning stick out past the building |
+| No. | Storefront | Fault | Cause, and what was changed |
+| --- | --- | --- | --- |
+| 1 | Bar Darling | Trim across the middle of the name | A sign past the roof is brought down, but the trim was cut where the sign used to be. It is now cut where the sign ends up |
+| 2 | Books Inc | A rail cut the tops of the letters | Letters and the rail under them came down by different amounts. They now come down together |
+| 3 | Blackwood | First letters behind the City Optix sign | City Optix's awning ran 0.4 m onto the next front. An awning now stops at its own front where the next has a sign |
+| 4 | Lombard Plaza Motel | Lettering over an upstairs window | The name was placed on the next storey. It now goes on the shop floor's sign band |
+| 5 | Service Center | Second line cut by the doors | The sign came down over the doors. It is now made as small as the clear wall above them |
+| 6 | Peet's (hanging sign) | Name cut at the board's edge | Lettering read off the middle ran off the board. It is now moved along until it fits |
 
-Numbers 11 and 12 in the picture are awnings with no name on them, which may be right.
+**Four numbers in the picture are not faults** (corrected on 25 December):
+
+- 7, The Horseshoe: the two hanging signs are 2 m apart along the wall. They only covered each other because the picture
+  was taken from the side.
+- 8 and 10, Mashiko Folkcraft and the front at -1750, -278: these buildings stand on the line between two of the city's
+  tiles, and the picture had only one tile loaded. With both, they are whole.
+- 9, State Farm: on a tile line in the same way. The next tile was not in this export, so it is still to be seen whole.
+
+Numbers 11 and 12 are awnings with no name on them, which may be right.
 **No sign was seen floating.** Lettering that stood off the wall was on the front edge of an awning, and hanging signs
 hang from their brackets. About 30 of the 88 fronts drawn came out edge-on, so those are still to be looked at in Unreal.
 
 ## Order of repair
 
 1. Take the room limit off stores (a room is only drawn from nearby, so it costs little elsewhere) and correct the wrong types.
-2. Signs: keep lettering clear of trim, windows and neighbours; find the cause of the shards.
+2. Signs: done in the code, see above.
 3. Goods on every shelf, hangers and wall shelving, food on plates.
 4. New rooms for the seven types above, one type at a time, once the owner has looked at the list.
 
