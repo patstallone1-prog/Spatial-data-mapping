@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createChase } from "../docs/city/chase.mjs";
+import { createChase, runPace } from "../docs/city/chase.mjs";
 import { createPolice } from "../docs/city/police.mjs";
 import { THREE } from "../server/live/boxes.mjs";
 import { loadCity } from "../server/city/http.mjs";
@@ -17,10 +17,10 @@ const alongRoute = (r, d) => {
   const s = Math.sign(r.b.z - r.a.z) || 1; return { x: r.b.x, z: r.a.z + s * Math.min(d - first, Math.abs(r.b.z - r.a.z)), yaw: s < 0 ? 0 : Math.PI };
 };
 
-function city({ blocked = () => false, armed = () => false, pace = () => 0, severity = 5, beat = () => [] } = {}) {
+function city({ blocked = () => false, armed = () => false, pace = () => 0, severity = 5, beat = () => [], patrols = [{ id: "p1", x: 300, z: 300, yaw: 0 }, { id: "p2", x: -400, z: 200, yaw: 0 }] } = {}) {
   const you = { x: 6, z: 4, yaw: 0 }, said = [], sent = [], cuts = [], shots = [], car = { active: false, speed: 0 };
   const police = createPolice({ THREE, R, group: new THREE.Group(), notify: (t) => said.push(t), send: async (what) => { sent.push(what); return { ok: true, fines: [], named: [], dispatch: what === "report_crime" }; }, me: () => you, car, fmt: String, speedLimitAt: () => 11,
-    streets: () => streets, alongRoute, lane: () => 0, patrolCars: () => [{ id: "p1", x: 300, z: 300, yaw: 0 }, { id: "p2", x: -400, z: 200, yaw: 0 }], stationAt: () => ({ x: 0, z: 500 }), arrestCut: (b, home, done) => { cuts.push(b); done(); }, exitCar() {}, entering: () => false,
+    streets: () => streets, alongRoute, lane: () => 0, patrolCars: () => patrols, stationAt: () => ({ x: 0, z: 500 }), arrestCut: (b, home, done) => { cuts.push(b); done(); }, exitCar() {}, entering: () => false,
     placeAvatar: (x, y, z) => { you.x = x; you.z = z; }, avatarVisible() {}, faceYaw() {}, hasMove: () => false, playMove: () => null, stopMove() {}, sightBlocked: blocked, incident() {}, wallNear: () => null, kerbNear: () => null, groundAt: () => 0, homeAt: () => ({ x: 900, z: 900, yaw: 0, label: "home" }),
     chase: createChase(R), armed, pace, beat, fired: (u) => shots.push(u.officer ? u.id : "a car") });
   const calm = { courage: 0.9, anger: 0.1, empathy: 0.9, lawful: 1 };
@@ -73,4 +73,12 @@ test("run off with a witness's phone out, and they still get through; knocked do
 test("an officer on their beat who sees it says so, and the cars come", async () => {
   const c = city({ beat: () => [{ id: "npc:9", x: 9, z: 4, yaw: Math.PI / 2, name: "Diaz", foot: true }] }); c.police.crime({ id: "o1", crime: "robbery", severity: 5 }, { x: 6, z: 4 }, {});
   await new Promise((r) => setTimeout(r, 2700)); await c.step(1); assert.ok(c.said.includes("Officer Diaz saw that."), c.said.join(" | ")); assert.equal(c.police.vehicles().length, 2);
+});
+test("two patrols called from the same street set off from where they are, one behind the other, never in one place; every car its own", async () => {
+  let hid = false; const c = city({ patrols: [{ id: "p1", x: 300, z: 324, yaw: 0 }, { id: "p2", x: 300, z: 331, yaw: 0 }], blocked: () => hid }); await c.report(); hid = true; const first = c.police.vehicles().map((v) => ({ id: v.id, x: v.x, z: v.z })); assert.equal(first.length, 2);
+  let least = Infinity; const ids = new Set(); await c.step(70, () => { const v = c.police.vehicles(); for (const q of v) ids.add(q.id); assert.equal(new Set(v.map((q) => q.id)).size, v.length); for (let i = 0; i < v.length; i += 1) for (let j = i + 1; j < v.length; j += 1) if ((v[i].speed || 0) > 1 && (v[j].speed || 0) > 1 && Math.cos(v[i].yaw - v[j].yaw) > 0.9) least = Math.min(least, Math.hypot(v[i].x - v[j].x, v[i].z - v[j].z)); });
+  assert.equal(ids.size, 4, [...ids].join(" ")); assert.ok(least > 3.5, `${least} m apart`);
+});
+test("an officer is a little slower than you over distance, however fast you really get along", () => {
+  const C = R.law.chase; assert.ok(runPace(R, 10) < 5.36); assert.ok(runPace(R, 1) > runPace(R, 10)); assert.ok(runPace(R, 10, 4.4) < 4.4 && runPace(R, 10, 4.4) > 3.5, "held up, they are too"); assert.ok(runPace(R, 10, 1) >= C.run_ms * C.your_least - 1e-9, "but never a stroll"); assert.equal(runPace(R, 10, 9), C.run_ms);
 });

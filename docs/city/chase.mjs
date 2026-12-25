@@ -24,9 +24,9 @@ export function createChase(R) {
     //: Reported, or seen by an officer: ``about`` where that was. false: not grave enough.
     begin(severity, about) {
       if (S.on) return this.crime(severity, about);
-      Object.assign(S, { found_t: null, severity: 0, cars: 0, helicopter: false, most_s: 0, t: 0, unseen_s: 0, seen: null, found: false, arrived: false, attacked: false, aiming: false, trail: null, was: null, way: null, pace: 0, out_t: null });
+      Object.assign(S, { found_t: null, severity: 0, cars: 0, helicopter: false, most_s: 0, t: 0, unseen_s: 0, seen: null, found: false, arrived: false, attacked: false, aiming: false, trail: null, was: null, way: null, pace: 0, runs: null, out_t: null });
       if (!raise(severity)) return false;
-      S.on = true; S.about = { x: about.x, z: about.z }; S.sent = this.due();
+      S.on = true; S.about = { x: about.x, z: about.z }; S.called = this.due();
       return true;
     },
     //: Another crime on the way: a minute more, up to the most there is.
@@ -41,7 +41,7 @@ export function createChase(R) {
       if (!S.on) return null;
       S.t += dt; S.arrived ||= there;
       if (sees) { S.seen = { x: sees.x, z: sees.z }; S.found = true; S.found_t ??= S.t; S.unseen_s = 0; } else if (S.arrived || S.found) S.unseen_s += dt;
-      S.sent = this.due();   // (those on it now, for the line on screen)
+      S.called = this.due();   // (those on it now, for the line on screen)
       return S.t >= S.most_s || (S.t >= C.least_s && S.unseen_s >= (S.found ? C.unseen_s : C.search_s)) ? "away" : null;
     },
     //: How many cars are on it by now, of those it will come to: they are called in, not all sent at once.
@@ -123,7 +123,9 @@ export function armedStep(R, w, dt, now) {
   w.t = 0; return "fire";
 }
 //: An officer's pace, ``ran`` s after setting off: quicker than you for a moment, a little slower after.
-export function runPace(R, ran) { const C = R.law.chase; return ran < C.burst_s ? C.burst_ms : C.run_ms; }
+//: ``yours``: how fast you have really been running (m/s): round corners, between cars or on a slow machine that is less
+//: than the sprint they are set against, and they are slower by as much.
+export function runPace(R, ran, yours = null) { const C = R.law.chase, k = yours ? Math.max(C.your_least, Math.min(1, yours / C.your_run_ms)) : 1; return (ran < C.burst_s ? C.burst_ms : C.run_ms) * k; }
 //: A hand on you: kept there half a second it holds (a whole one at a run: run by one and it slips), you are down, and it is
 //: three seconds. Standing about is not giving up: only your hands in the air are (police.mjs surrender).
 export function caughtStep(R, w, dt, { gap_m, pace = 0 }) {
