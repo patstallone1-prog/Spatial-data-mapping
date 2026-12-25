@@ -92,6 +92,9 @@ public:
     void Pressed(const FString& What, const FString& Id);
     /** T: the phone out, with the mouse to press it, or away. */
     void PutPhone(bool bOut);
+    /** Run out: you go at SlowShare of a walk and cannot sprint, till you have eaten or rested. */
+    bool IsSpent() const { return bSpent; }
+    float SlowShare() const { return Slow; }
     bool IsPhoneOut() const { return !Phone.Page.IsEmpty(); }
     /** Something is being said, or can be answered, at the foot of the screen. */
     bool IsTalk() const { return !LineText.IsEmpty() || !CaptionText.IsEmpty() || Hints.Num() > 0; }
@@ -120,7 +123,8 @@ private:
     bool bLineMe = false;
     int32 MomentNumber = 0;
     double MomentAt = 0.0;
-    float Health = -1.f;
+    float Health = -1.f, Stamina = -1.f, Slow = 1.f;
+    bool bSpent = false;
 
     /** The phone (server/live/phone.mjs): what is on its screen, and what of it can be pressed (an Id). */
     struct FPhoneRow { FString Id, Text, Sub, Value, Tone; bool bStrong = false, bMe = false, bHead = false; FString Icon; };

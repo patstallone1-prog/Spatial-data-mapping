@@ -66,7 +66,7 @@ export function streetLines(streets, x, z, reach = MAP_REACH_M) {
 }
 
 //: What there is to do, most pressing first: [{text, sub, x, z}].
-export function todoOf({ R, world, player: p, now, toXZ = () => ({}) }) {
+export function todoOf({ R, world, player: p, now, toXZ = () => ({}), resting = false }) {
   const out = [];
   if (!p) return out;
   const when = (at) => { const d = Math.ceil((at - now) / 86_400_000); return d <= 0 ? "today" : d === 1 ? "by tomorrow" : `within ${d} days`; };
@@ -86,7 +86,7 @@ export function todoOf({ R, world, player: p, now, toXZ = () => ({}) }) {
   if (p.job) out.push({ text: p.clocked ? `At work: ${p.job.title}` : `Work: ${p.job.title}`, sub: `${p.job.place?.name || "your workplace"}, ${R.fmt(p.job.pay || 0)} an hour`, x: p.job.place?.x, z: p.job.place?.z });
   else out.push({ text: "Find a job", sub: "Ask at a counter, or look on the web app" });
   if ((p.vitals?.health ?? 100) < 40) out.push({ text: "You are hurt", sub: "Rest, or see a doctor" });
-  if ((p.vitals?.stamina ?? 100) < (R.vitals?.stamina?.low ?? 25)) out.push({ text: "You are tired", sub: "Eat, drink or rest" });
+  if ((p.vitals?.stamina ?? 100) < (R.vitals?.stamina?.low ?? 25)) out.push({ text: "You are tired", sub: resting ? "Lie down here, or eat and drink" : "Eat, drink, or rest at home", ...(resting ? { press: "rest", value: "Lie down" } : {}) });
   return out;
 }
 
@@ -141,7 +141,7 @@ const SCREENS = {
     return { title: "", big: true, rows: [...(purse ? [{ id: "app|finances", text: o.R.fmt(purse.card), sub: "Kerbcard", value: `${o.R.fmt(purse.cash)} cash` }] : []), ...(todo.length ? [{ id: "todo", text: todo[0].text, sub: todo[0].sub, value: todo.length > 1 ? `${todo.length - 1} more` : "" }] : [])],
       apps: APPS.map(([id, name]) => ({ id: `app|${id}`, name, badge: id === "messages" ? m.unread : 0 })) };
   },
-  todo(s, o) { return { title: "To do", back: true, rows: todoOf(o).map(({ text, sub, x, z }, i) => ({ text, sub, ...(Number.isFinite(x) && Number.isFinite(z) ? { id: `todo|${i}`, value: "Map" } : {}) })) }; },
+  todo(s, o) { return { title: "To do", back: true, rows: todoOf(o).map(({ text, sub, x, z, press: does, value }, i) => ({ text, sub, ...(does ? { id: does, value } : {}), ...(Number.isFinite(x) && Number.isFinite(z) ? { id: `todo|${i}`, value: "Map" } : {}) })) }; },
   messages(s, o) {
     const m = messagesOf(o, s.thread);
     return { title: m.name || "Messages", back: true, thread: m.thread, chat: Boolean(m.thread), rows: m.rows.length ? m.rows : [{ text: "No messages yet" }], buttons: m.buttons };
@@ -249,6 +249,8 @@ export function press(s, id, o) {
     case "buy": return { s, send: ["buy_online", { item: arg }], said: `Bought: ${o.R.items[arg]?.name || arg}. It is in your bag.` };
     case "pay": return { s, send: ["pay_bill", { bill: arg }], said: "Paid from your Kerbcard." };
     case "repay": return { s, send: ["repay_loan", { loan: arg }], said: "Paid off." };
+    // (At home only, where your bed is; walking on gets you up: world.mjs cmd_rest, cmd_exert.)
+    case "rest": return o.resting ? { s, send: ["rest", { on: true, bed: { home: true } }], said: "Lying down: stamina comes back. Walk on to get up." } : null;
     case "volume": return { s, volume: Math.sign(Number(arg)) };
     default: return null;
   }
