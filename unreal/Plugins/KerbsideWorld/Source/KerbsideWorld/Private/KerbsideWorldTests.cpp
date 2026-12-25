@@ -430,6 +430,10 @@ bool FKerbsideWorldEdgeWalls::RunTest(const FString& Parameters)
     TestTrue(TEXT("Held while tiles come in"), AKerbsideWalker::KeepWaiting(45.f, 0.f));
     TestFalse(TEXT("Not for ever"), AKerbsideWalker::KeepWaiting(130.f, 0.f));
     TestFalse(TEXT("Nor where nothing more is coming"), AKerbsideWalker::KeepWaiting(9.f, 8.5f));
+    int32 Code = 0;
+    for (const int32 Arrow : {0, 0, 0, 1, 1, 2, 3, 2, 3}) Code = AKerbsideWalker::CodeNext(Code, Arrow);
+    TestEqual(TEXT("The arrows' code, begun with one up too many"), Code, 8);
+    TestEqual(TEXT("A wrong arrow begins it again"), AKerbsideWalker::CodeNext(4, 3), 0);
     TestTrue(TEXT("The street at your chest is a street you are under"), AKerbsideWalker::IsSunk(457.f, 597.f));
     TestFalse(TEXT("A kerb is not"), AKerbsideWalker::IsSunk(457.f, 480.f));
     TestFalse(TEXT("Nor a road that goes over you"), AKerbsideWalker::IsSunk(457.f, 900.f));

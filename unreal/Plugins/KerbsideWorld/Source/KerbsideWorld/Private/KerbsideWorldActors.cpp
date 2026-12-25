@@ -296,7 +296,9 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
     }
     SinceLook += DeltaSeconds;
     ControlsHintSeconds = FMath::Max(0.f, ControlsHintSeconds - DeltaSeconds);
-    if (bHeldFast) BeHeld(DeltaSeconds);
+    ListenForFlight();
+    if (bFlying) FlyOn(DeltaSeconds);
+    else if (bHeldFast) BeHeld(DeltaSeconds);
     else
     {
         Steer(DeltaSeconds);
@@ -307,6 +309,58 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
         GetMesh()->SetOwnerNoSee(FVector::DistSquared(ShoulderCamera->GetComponentLocation(), GetActorLocation() + FVector(0.0, 0.0, 60.0)) < FMath::Square(GetMesh()->bOwnerNoSee ? 75.0 : 60.0));
     if (Tour.Num()) TakeTour(DeltaSeconds);
     else if (!ShotsDir.IsEmpty()) TakeShots(DeltaSeconds);
+}
+
+void AKerbsideWalker::ListenForFlight()
+{
+    const APlayerController* Player = Tour.Num() ? nullptr : Cast<APlayerController>(Controller);
+    if (!Player || bHeldFast) return;
+    const FKey Arrows[4] = {EKeys::Up, EKeys::Down, EKeys::Left, EKeys::Right};
+    for (int32 i = 0; i < 4; ++i)
+    {
+        if (!Player->WasInputKeyJustPressed(Arrows[i])) continue;
+        const double Now = FPlatformTime::Seconds();
+        CodeAt = CodeNext(Now - CodeLast < 1.5 ? CodeAt : 0, i);
+        CodeLast = Now;
+        if (CodeAt == 8) { CodeAt = 0; Fly(!bFlying); }
+    }
+}
+
+void AKerbsideWalker::Fly(bool bOff)
+{
+    if (bOff == bFlying) return;
+    bFlying = bOff;
+    UE_LOG(LogTemp, Display, TEXT("Kerbside walker: %s at %s"), bOff ? TEXT("flying") : TEXT("down"), *GetActorLocation().ToCompactString());
+    if (bOff)
+    {
+        bWaiting = false;
+        GetCharacterMovement()->StopMovementImmediately();
+        GetCharacterMovement()->DisableMovement();
+        SetActorEnableCollision(false);
+        // Seen through the eyes, with no body in the way; as it was again on the ground.
+        if ((bWasBehind = !IsFirstPerson())) ToggleView();
+        if (!Tour.Num()) SetActorLocation(GetActorLocation() + FVector(0, 0, 1500), false, nullptr, ETeleportType::TeleportPhysics);
+        return;
+    }
+    SetActorEnableCollision(true);
+    if (bWasBehind && IsFirstPerson()) ToggleView();
+    // On the street under you: a roof is no ground (KeepOnGround waits for it, and goes back where there is none).
+    StandAt(FVector2D(GetActorLocation()), Controller ? Controller->GetControlRotation().Yaw : Heading, false);
+}
+
+void AKerbsideWalker::FlyOn(float Dt)
+{
+    TurningNow = 0.f;
+    const APlayerController* Player = Tour.Num() ? nullptr : Cast<APlayerController>(Controller);
+    if (!Player || IsMouseFree()) return;
+    const auto Down = [Player](const FKey& A, const FKey& B) { return Player->IsInputKeyDown(A) || Player->IsInputKeyDown(B) ? 1.0 : 0.0; };
+    const FRotator Look = Controller->GetControlRotation();
+    FVector Way = Look.Vector() * (Down(EKeys::W, EKeys::Up) - Down(EKeys::S, EKeys::Down))
+        + FRotationMatrix(FRotator(0.f, Look.Yaw, 0.f)).GetUnitAxis(EAxis::Y) * (Down(EKeys::D, EKeys::Right) - Down(EKeys::A, EKeys::Left))
+        + FVector::UpVector * (Down(EKeys::SpaceBar, EKeys::SpaceBar) - Down(EKeys::LeftControl, EKeys::RightControl));
+    FVector At = GetActorLocation() + Way.GetClampedToMaxSize(1.0) * (bSprint ? 9000.0 : 2200.0) * FMath::Min(Dt, .1f);
+    At.Z = FMath::Clamp(At.Z, -2000.0, 120000.0);
+    SetActorLocation(At, false, nullptr, ETeleportType::TeleportPhysics);
 }
 
 void AKerbsideWalker::StandAt(const FVector2D& At, float Yaw, bool bSeeAlong)
@@ -502,6 +556,7 @@ void AKerbsideWalker::LoadTour()
         if (P.Num() > 6) Stop.Seconds = FCString::Atof(*P[6]);
         if (P.Num() > 7) Stop.Walk = FCString::Atof(*P[7]);
         if (P.Num() > 8) Stop.Enter = FCString::Atof(*P[8]);   // seconds in, Enter is pressed
+        if (P.Num() > 9) Stop.Height = FCString::Atof(*P[9]);  // seen from this high up (cm, the city's own), flying
         Stop.Before = MoveTemp(Before); Before.Reset();
         Tour.Add(Stop);
     }
@@ -523,7 +578,14 @@ void AKerbsideWalker::TakeTour(float DeltaSeconds)
     if (!bShotsPlaced)
     {
         // Moved as the game moves you: held over the place until its ground has come in.
-        if (!Stop.bStay) { StandAt(Stop.At, Stop.Yaw, false); Boom->TargetArmLength = Stop.Arm; SetActorHiddenInGame(Stop.Arm <= 1.f); }  // (no arm: seen from the walker's own eyes)
+        if (Stop.Height > 0.f)
+        {
+            Fly(true);
+            SetActorLocation(FVector(Stop.At, Stop.Height), false, nullptr, ETeleportType::TeleportPhysics);
+            Heading = Stop.Yaw;
+        }
+        else if (bFlying) Fly(false);
+        if (!Stop.bStay && Stop.Height <= 0.f) { StandAt(Stop.At, Stop.Yaw, false); Boom->TargetArmLength = Stop.Arm; SetActorHiddenInGame(Stop.Arm <= 1.f); }  // (no arm: seen from the walker's own eyes)
         bShotsPlaced = true;
         TourUntil = ShotsClock + Stop.Seconds; TourWaited = 0.f;
         for (const FString& Command : Stop.Before) { UE_LOG(LogTemp, Display, TEXT("Kerbside tour: %s"), *Command); if (GEngine) GEngine->Exec(GetWorld(), *Command); }
@@ -535,7 +597,7 @@ void AKerbsideWalker::TakeTour(float DeltaSeconds)
     if (TourFrames == 0 && TourWaited < 610.f)
     {
         UWorldPartitionSubsystem* Tiles = GetWorld()->GetSubsystem<UWorldPartitionSubsystem>();
-        if (bWaiting || (!Stop.bStay && TourWaited < 15.f && Tiles && !Tiles->IsAllStreamingCompleted()))
+        if (bWaiting || (!Stop.bStay && TourWaited < (Stop.Height > 0.f ? 240.f : 15.f) && Tiles && !Tiles->IsAllStreamingCompleted()))
         {
             TourWaited += DeltaSeconds; bHeldUp = true;
             TourUntil = ShotsClock + Stop.Seconds;
@@ -912,6 +974,7 @@ void AKerbsideWalker::SetupPlayerInputComponent(UInputComponent* Input)
 
 void AKerbsideWalker::JumpUp()
 {
+    if (bFlying) return;
     // (Space is the break-in bar's key while it is up.)
     if (const UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>(); Crime && Crime->IsBusy()) return;
     // (And at a hole in a window, the way through it.)
@@ -922,7 +985,7 @@ void AKerbsideWalker::JumpUp()
 void AKerbsideWalker::UseVehicle()
 {
     APlayerController* Player = Cast<APlayerController>(GetController());
-    if (!Player) return;
+    if (!Player || bFlying) return;
     // Whichever is nearer you: a car, or a door (KerbsideDoors).
     UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>();
     const float DoorCm = Doorways ? Doorways->DoorCm() : -1.f;
@@ -969,6 +1032,7 @@ TArray<FString> AKerbsideHUD::ControlLines()
         TEXT("1 to 6   say what is offered: a word each, under what they said"),
         TEXT("X   hit what is in front of you"),
         TEXT("T   your phone: messages, maps, the shop, your money, what you own, settings"),
+        TEXT("Up Up Down Down Left Right Left Right (arrows)   fly, and down again: W A S D, Space up, Ctrl down, Shift faster"),
         TEXT("? or /   this card"),
     };
     Lines.Insert(TEXT("Enter   in and out of a parked car, a bus at its stop, or the door beside you"), 5);
