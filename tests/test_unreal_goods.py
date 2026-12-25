@@ -9,8 +9,8 @@ def test_every_model_goes_where_the_plugin_looks(tmp_path):
     for name in ("goods/k-milk.glb", "bags/leather.glb", "garments/hung/sweater.glb"):
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / name).write_bytes(b"")
-    made = {f"{e['folder']}/{e['name']}": e["physics"] for e in goods_setup.plan(tmp_path)}
-    assert made == {"/Game/KerbsideRuntime/Goods/k_milk": False, "/Game/KerbsideRuntime/Bags/leather": True, "/Game/KerbsideRuntime/Garments/Hung/sweater": False}
+    made = {f"{e['folder']}/{e['name']}" for e in goods_setup.plan(tmp_path)}
+    assert made == {"/Game/KerbsideRuntime/Goods/k_milk", "/Game/KerbsideRuntime/Bags/leather", "/Game/KerbsideRuntime/Garments/Hung/sweater"}
 
 
 def test_a_packaged_game_is_given_the_shops():

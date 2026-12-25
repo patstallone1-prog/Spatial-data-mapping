@@ -2,8 +2,7 @@
 
 * the goods on its shelves (unpack_goods.mjs): one static mesh a product in
   ``/Game/KerbsideRuntime/Goods``, asked for by name by UKerbsideShopFloor for the shop you are in;
-* the bags on people's arms (tools/people/bag_model.py) in ``/Game/KerbsideRuntime/Bags``, each with
-  a box for Unreal's physics to swing;
+* the bags on people's arms (tools/people/bag_model.py) in ``/Game/KerbsideRuntime/Bags``;
 * the clothes on the rails and their cards, in ``/Game/KerbsideRuntime/Garments``;
 * and those folders in the list of what a packaged game is given, for no map names them.
 
@@ -42,11 +41,11 @@ def asset_name(stem: str) -> str:
 
 
 def plan(assets: Path) -> list[dict]:
-    """Every mesh to bring in: {file, name, folder, physics}."""
+    """Every mesh to bring in: {file, name, folder}."""
     out = []
-    for sub, folder, physics in (("goods", GOODS, False), ("bags", BAGS, True), ("garments/hung", f"{GARMENTS}/Hung", False)):
+    for sub, folder in (("goods", GOODS), ("bags", BAGS), ("garments/hung", f"{GARMENTS}/Hung")):
         for path in sorted((Path(assets) / sub).glob("*.glb")):
-            out.append({"file": path, "name": asset_name(path.stem), "folder": folder, "physics": physics})
+            out.append({"file": path, "name": asset_name(path.stem), "folder": folder})
     return out
 
 
@@ -65,10 +64,6 @@ def bring_in(entry: dict, again: bool = False) -> bool:
     if len(meshes) != 1:
         raise RuntimeError(f"{entry['file'].name} came in as {len(meshes)} meshes, not one")
     mesh = meshes[0]
-    if entry["physics"]:
-        editor = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
-        editor.remove_collisions(mesh)
-        editor.add_simple_collisions(mesh, unreal.ScriptCollisionShapeType.BOX)
     if not lib.rename_asset(mesh.get_path_name().split(".")[0], want):
         raise RuntimeError(f"{want} was not made")
     lib.save_directory(parts, only_if_is_dirty=False, recursive=True)
@@ -152,7 +147,8 @@ def install(assets: Path = ASSETS) -> dict:
     except Exception as error:
         failed.append(f"worn: {error}")
     write_cook_list()
-    unreal.log(f"Kerbside goods: {json.dumps(done)}")
+    # (A warning, for a commandlet says nothing less aloud.)
+    unreal.log_warning(f"Kerbside goods: {json.dumps(done)}")
     return done
 
 

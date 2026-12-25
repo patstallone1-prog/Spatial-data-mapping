@@ -23,6 +23,7 @@
 #include "KerbsidePlay.h"
 #include "KerbsideWorldActors.h"
 #include "Misc/PackageName.h"
+#include "PhysicsEngine/BodySetup.h"
 #include "PhysicsEngine/PhysicsConstraintComponent.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -327,6 +328,17 @@ void UKerbsideShopFloor::Hang(FKerbsideBagOn& On, USkeletalMeshComponent* Body, 
         UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, BagMesh);
         const FName Arm = Bone(TEXT("LeftArm")), Neck = Bone(TEXT("Neck"));
         if (!Mesh || Arm.IsNone() || Neck.IsNone()) return;
+        // Something for physics to swing: a box about the bag itself, the lower half (the rest is strap).
+        if (!Mesh->GetBodySetup()) Mesh->CreateBodySetup();
+        if (UBodySetup* Shape = Mesh->GetBodySetup(); Shape && Shape->AggGeom.GetElementCount() == 0)
+        {
+            const FBox Box = Mesh->GetBoundingBox();
+            FKBoxElem Whole(Box.GetSize().X, Box.GetSize().Y, Box.GetSize().Z * .45);
+            Whole.Center = FVector(Box.GetCenter().X, Box.GetCenter().Y, Box.Min.Z + Box.GetSize().Z * .225);
+            Shape->AggGeom.BoxElems.Add(Whole);
+            Shape->InvalidatePhysicsData();
+            Shape->CreatePhysicsMeshes();
+        }
         AActor* Of = Body->GetOwner();
         On.Held = NewObject<USphereComponent>(Of);
         On.Held->InitSphereRadius(1.5f);
