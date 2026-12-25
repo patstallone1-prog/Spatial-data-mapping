@@ -42,6 +42,8 @@ export const START_LONLAT = [-122.4363, 37.8008];
 //: person is a few pixels high and is kept as what they are, a day's plan. Those a scan finds past
 //: ``people_m`` and ``far_margin_m`` are looked at every ``far_every_ms`` and not every step; past
 //: ``scan_reach_m`` nobody is worked out at all until you come near (their plan says where they are).
+//: A parked car this near you is always told of, however much traffic there is.
+const PARKED_BY_YOU_M = 40;
 export const LIMITS = Object.freeze({ people: 140, people_m: 150, far_margin_m: 70, far_every_ms: 3000, vehicles: 140, reach_m: 280, scan_reach_m: 330, parked_m: 200, scan_every_ms: 1000, rescan_m: 40 });
 //: How long a step may spend on a sliced pass (ms).
 const SCAN_STEP_MS = 40;
@@ -488,7 +490,9 @@ export class LiveCity {
         lights: { head: night, brake: Boolean(b.dwelling) || Boolean(b.heldBy), signal: 0, reverse: false } });
     }
     // (Those moving first, then the parked: a street of parked cars would fill the list.)
-    vehicles.sort((a, b) => Number(a.parked) - Number(b.parked) || d2(a) - d2(b) || (a.id < b.id ? -1 : 1));
+    // The ones beside you come first all the same: on a busy afternoon the traffic alone filled it, and there was no parked car to look at or get into.
+    const later = (v) => Number(v.parked && d2(v) > PARKED_BY_YOU_M ** 2);
+    vehicles.sort((a, b) => later(a) - later(b) || d2(a) - d2(b) || (a.id < b.id ? -1 : 1));
     return { schema: "kerbside.live/1", t: ms, clock, frame: { units: "m", x: "east", z: "south", mid_lon: this.F.mid_lon, mid_lat: this.F.mid_lat },
       player: { x: round(P.x), z: round(P.z), said: P.said }, lights: this.lightsNear(ms / 1000), ...(this.play ? { play: this.play.snapshot() } : {}), warming: !this.warm, people, vehicles: vehicles.slice(0, LIMITS.vehicles),
       counts: { people_near: this.people.length, people_far: this.tracked?.left ?? 0, vehicles_near: this.vehicles.length + this.buses.length, residents: this.roster.people.size, vehicles_known: this.roster.vehicles.size, buses: this.buses.length } };
