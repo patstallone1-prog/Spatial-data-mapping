@@ -30,7 +30,7 @@ function city() {
 async function inShop(c, want = 1) {
   let n = 0;
   for (const pl of c.live.roster.places.values()) {
-    if (!pl.shops?.length || !pl.door || !c.work.trade(pl) || c.w.workShut?.(pl)) continue; const d = pl.door, f = c.work.front(pl); if (f.kerb === null || !roomBehind(R, pl, { ...d, y: 0 })) continue;
+    if (!pl.shops?.length || !pl.door || !c.work.trade(pl) || c.w.workShut?.(pl)) continue; const d = pl.door, f = c.work.front(pl); if (!f || f.kerb === null || !roomBehind(R, pl, { ...d, y: 0 })) continue;
     c.to({ x: d.x + d.nx * 1.4, z: d.z + d.nz * 1.4 }); const r = await c.play.act({ act: "shop_in", id: pl.id, door: { x: d.x, y: 0, z: d.z, nx: d.nx, nz: d.nz } }); if (!r.ok || r.goods < 40) { await c.play.act({ act: "shop_out" }); continue; }
     if ((n += 1) >= want) return pl;
   }

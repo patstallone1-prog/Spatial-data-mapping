@@ -32,7 +32,9 @@ const DONE = { sweep: "Swept into a heap.", stock: "The shelf is full.", unload:
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), facing = (from, to) => Math.atan2(-(to.x - from.x), -(to.z - from.z));
 
 export class LiveWork {
-  constructor(crime) { Object.assign(this, { crime, play: crime.play, R: crime.R, on: null, load: null, sites: new Map(), left: [], van: null, busy: false, held: false, cans: null }); }
+  constructor(crime) { Object.assign(this, { crime, play: crime.play, R: crime.R, on: null, load: null, sites: new Map(), left: [], van: null, busy: false, held: false, cans: null, fronts: new Map(), doors: new Map() }); }
+  //: The door Unreal has you go in by.
+  door(id, d) { const had = this.doors.get(String(id)); if (had && far(had, d) < 0.5) return; this.doors.set(String(id), { x: d.x, z: d.z, nx: d.nx, nz: d.nz }); this.fronts.delete(String(id)); }
   p() { return this.play.self(); }
   shift() { const p = this.p(); return p?.clocked?.floor ? p.clocked : null; }
   //: The shift's task, if it is this act: {task, place}.
@@ -44,10 +46,13 @@ export class LiveWork {
   // ---- places --------------------------------------------------------------------------------------
   //: Outside ``place``'s door: {x, z, ax, az (along the front), ox, oz (out of it), kerb: m to the road or null}.
   front(place) {
-    if (!place?.door) return null; this.fronts ||= new Map(); const key = String(place.id); if (this.fronts.has(key)) return this.fronts.get(key);
-    const d = place.door, L = Math.hypot(d.nx, d.nz) || 1, ox = -d.nx / L, oz = -d.nz / L; let kerb = null, wall = 0;
+    if (!place) return null; const key = String(place.id); if (this.fronts.has(key)) return this.fronts.get(key);
+    // (The door you came in by, once Unreal has said which; till then the building's own guess of it.)
+    const d = this.doors.get(key) || place.door; if (!d) return null;
+    const L = Math.hypot(d.nx, d.nz) || 1, ox = -d.nx / L, oz = -d.nz / L; let kerb = null, wall = 0;
     for (let m = 0; m < 14 && kerb === null; m += 0.2) { const x = d.x + ox * m, z = d.z + oz * m; if (this.indoors(x, z)) wall = m + 0.2; else if (this.road(x, z)) kerb = m; }
     // (``walk``: how far out you stand to work on the pavement, clear of the wall and the road.)
+    if (wall > 5) { this.fronts.set(key, null); return null; }
     const f = { x: d.x, z: d.z, ox, oz, ax: -oz, az: ox, kerb, wall, walk: kerb === null ? wall + 1.3 : Math.min(wall + 1.3, (wall + kerb) / 2) }; this.fronts.set(key, f); return f;
   }
   at(f, out, side) { return { x: f.x + f.ox * out + f.ax * side, z: f.z + f.oz * out + f.az * side }; }
