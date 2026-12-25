@@ -30,8 +30,8 @@ export async function chase(T, kind, seed, severity = 5) {
   const police = createPolice({ THREE, R, group: new THREE.Group(), notify: (s) => said.push(s), send: async () => ({ ok: true, fines: [], named: [] }), me: () => you, car, fmt: String, speedLimitAt: () => 11.2, streets: () => streets, alongRoute, lane: () => 0,
     patrolCars: () => patrols, stationAt: () => ({ x: n0.x + 300, z: n0.z + 330 }), arrestCut: (b, h, done) => { end ||= car.active ? "pulled over" : "held down"; done(); }, exitCar: () => { end ||= "pulled over"; }, entering: () => false, placeAvatar: (x, y, z) => { you.x = x; you.z = z; }, avatarVisible() {}, faceYaw() {}, hasMove: () => false, playMove: () => null, stopMove() {},
     sightBlocked: T.sight, incident() {}, wallNear: () => null, kerbNear: () => null, groundAt: () => 0, homeAt: () => home, chase: createChase(R), armed: () => kind === "armed", pace: () => 0, fired: () => { end ||= "shot"; }, away: () => { end ||= "got away"; }, stepAway: T.stepAway });
-  police.wanted({ offence: "o1", crime: "robbery", severity }, { x: you.x, z: you.z });
-  let think = 0, way = {}, nxt = null, most = 0, first = null, slow = 0, been = new Map(), tired = 0;
+  police.wanted({ offence: "o1", crime: "robbery", severity }, { x: you.x, z: you.z, driving: car.active });
+  const heads = { sweep: 0, exit: 0, "head off": 0, "last place": 0 }; let think = 0, way = {}, nxt = null, most = 0, first = null, slow = 0, been = new Map(), tired = 0;
   const eyes = () => police.units().filter((u) => u.phase !== "leaving").flatMap((u) => (u.officer ? [{ ...u.officer, foot: true }] : [{ x: u.x, z: u.z }]));
   const seen = () => police.chase.found && police.chase.unseen_s < 0.3;
   //: How far you have got in the last second and a half, so as to know whether you were on the move when it ended.
@@ -68,10 +68,11 @@ export async function chase(T, kind, seed, severity = 5) {
       if (d - st < 0.4) { cur = nxt; nxt = null; }
     }
     if (T.log && Math.round(t * 10) % 10 === 0) { const v = dist(you, T.was || you); T.was = { ...you }; T.log.push(`${t.toFixed(0)}s v ${v.toFixed(1)} seen ${seen()} cars ${police.vehicles().length} ` + police.units().map((u) => u.officer ? `O${dist(u.officer, you).toFixed(0)}` : `c${dist(u, you).toFixed(0)}`).join(" ")); }
+    for (const m of police.minds()) if (m.share && !m.sees) heads[m.share] += DT;
     steps.push([t, you.x, you.z]); while (steps[0][0] < t - 1.5) steps.shift(); on = Math.hypot(you.x - steps[0][1], you.z - steps[0][2]) / Math.max(0.1, t - steps[0][0]); if (!police.locked) still = on;
     for (let left = DT; left > 1e-3; left -= 0.1) { police.frame(Math.min(left, 0.1)); await null; } t += DT; most = Math.max(most, police.vehicles().length); if (!police.chase.on && !end && !police.locked && t > 5 && !said.includes("You got away.")) { for (let k = 0; k < 400 && !end; k += 1) { police.frame(0.1); await null; } end ||= "over"; }
   }
-  return { kind, seed, minutes: t / 60, from_seen: first === null ? null : (t - first) / 60, ending: end || "still going", most, going: still };
+  return { kind, seed, minutes: t / 60, from_seen: first === null ? null : (t - first) / 60, ending: end || "still going", most, going: still, heads };
 }
 export async function runs(T, kind, seeds, severity) { const out = []; for (let s = 0; s < seeds; s += 1) out.push(await chase(T, kind, s, severity)); return out; }
 export function told(list) {

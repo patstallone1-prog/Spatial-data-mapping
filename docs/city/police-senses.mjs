@@ -82,7 +82,8 @@ export function mindStep(R, M, dt, { heard = [], seen = 0, you = null, known = 0
   if (seen > 0 && known > 0) up(S.sure_s * seen * known * dt, 1, you, "seen");
   // (Nobody reported: someone running past is looked at, and that is all. Whoever walks by is nothing.)
   else if (seen > 0 && Math.abs(you.speed || 0) > R.law.senses.noise.run_ms && !you.driving) up(S.runner.add * seen * dt, S.runner.most, you, "running");
-  if (felt) M.quiet = 0; else { M.quiet += dt; if (M.quiet > S.hold_s) M.s = Math.max(0, M.s - S.sink_s * dt); }
+  // (On the way to look, or looking: that is seen through first.)
+  if (felt || M.step?.do === "go" || M.step?.do === "check") M.quiet = 0; else { M.quiet += dt; if (M.quiet > S.hold_s) M.s = Math.max(0, M.s - S.sink_s * dt); }
   // (Down a step only when well under it: not to and fro on the line.)
   let to = levelOf(R, M.s); if (LEVELS.indexOf(to) < LEVELS.indexOf(was) && levelOf(R, M.s + S.slack) === was) to = was;
   if (to !== was) { M.level = to; M.since = M.t; if (LEVELS.indexOf(to) > LEVELS.indexOf(was)) M.step = to === "calm" ? null : { do: "glance", t: 0 }; else if (to === "calm") { M.step = null; M.at = null; } }

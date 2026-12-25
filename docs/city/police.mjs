@@ -115,22 +115,36 @@ export function createPolice(api) {
   //: Out of sight: where you could be by now, by what came over the radio and nothing else, and who goes where in it.
   function share(dt) {
     const S = chase.state, last = S.net || (S.found ? null : { yaw: null, driving: false, ...S.about, t: 0 }), L = (S.looked ||= new Map()), st = streets(); if (!last || !st?.nodes) return;
-    if ((S.looking = (S.looking || 0) - dt) <= 0 && S.area) { S.looking = 0.5; for (const u of units.values()) { if (u.wait > 0 || u.phase === "leaving") continue; const e = u.officer || u; if (u.there !== last.t && (dist(e, last) < 3 || (dist(e, last) < 50 && (u.v < 0.5 || dist(e, last) < 20) && !blocked(e.x, e.z, last.x, last.z)))) { u.there = last.t; S.sharing = 0; } for (const i of S.area) { const n = st.nodes[i]; if (dist(e, n) < SE.area.look_m && !blocked(e.x, e.z, n.x, n.z)) L.set(i, S.t); } } }
+    if ((S.looking = (S.looking || 0) - dt) <= 0 && S.area) { S.looking = 0.5; for (const u of units.values()) { if (u.wait > 0 || u.phase === "leaving" || u.phase === "check") continue; const e = u.officer || u; if (u.there !== last.t && (dist(e, last) < 3 || (dist(e, last) < 50 && (u.v < 0.5 || dist(e, last) < 20) && !blocked(e.x, e.z, last.x, last.z)))) { u.there = last.t; S.sharing = 0; } for (const i of S.area) { const n = st.nodes[i]; if (dist(e, n) < SE.area.look_m && !blocked(e.x, e.z, n.x, n.z)) L.set(i, S.t); } } }
     if (S.shares && S.sharedOf === last.t && (S.sharing = (S.sharing || 0) - dt) > 0) return;
     S.sharing = SE.area.every_s; const age = S.t - last.t, new_ = S.sharedOf !== last.t; S.sharedOf = last.t; S.area = [...couldBe(R, st, last, age).keys()];
     // (Each keeps the corner it is on its way to till it is there or somebody has looked at it.)
-    const list = [...units.values()].filter((u) => u.phase !== "leaving" && u.phase !== "stop" && !(u.wait > 0)).map((u) => ({ id: u.id, x: (u.officer || u).x, z: (u.officer || u).z, part: u.from === "foot" ? "rest" : u.part, foot: u.from === "foot", there: u.there === last.t })), was = S.shares;
+    const list = [...units.values()].filter((u) => u.phase !== "leaving" && u.phase !== "stop" && u.phase !== "check" && !(u.wait > 0)).map((u) => ({ id: u.id, x: (u.officer || u).x, z: (u.officer || u).z, part: u.from === "foot" ? "rest" : u.part, foot: u.from === "foot", there: u.there === last.t })), was = S.shares;
     S.shares = sharesOf(R, st, last, age, list, L, S.t);
     if (!new_ && was) for (const u of list) { const q = was.get(u.id), now = S.shares.get(u.id); if (q?.node != null && now && now.do === q.do && !(S.t - (L.get(q.node) ?? -Infinity) < SE.area.again_s) && dist(u, q) > 12) S.shares.set(u.id, q); }
   }
   //: Those not in it: one on their beat, a patrol car on its round. The certain one calls it in, and is after you.
   function watchers(dt, you, noises) {
-    const beat = onFoot(), near = [...beat, ...(chase?.state.on ? patrolCars().filter((q) => !units.has(q.id) && dist(q, you) < 100) : [])], ids = new Set(near.map((q) => q.id));
+    const far = Math.max(...Object.values(SE.noise.sounds)), beat = onFoot(), near = [...beat, ...(chase ? patrolCars().filter((q) => !units.has(q.id) && dist(q, you) < far) : [])], ids = new Set(near.map((q) => q.id));
     for (const id of minds.keys()) if (!ids.has(id)) minds.delete(id);
     for (const q of near) {
       const M = minds.get(q.id) || minds.set(q.id, mindOf()).get(q.id), { did } = feel(M, { ...q, car: !q.foot }, dt, you, noises); M.did = did;
+      // (Something heard or seen from the car: it is taken off its round to look, no siren.)
+      if (!q.foot && M.level !== "calm" && M.level !== "certain" && M.step) { const u = startUnit({ id: q.id, x: q.x, z: q.z, yaw: q.yaw, from: "patrol" }, { id: `look:${q.id}`, offence: "look", kind: "look", x: M.at.x, z: M.at.z }, null); if (u) { Object.assign(u, { phase: "check", siren: false, mind: M, v: q.speed || 0, looked: 0 }); u.offences.clear(); u.kinds.clear(); minds.delete(q.id); } continue; }
       if (M.level === "certain") { const S = chase.state, u = join(q, S.crime || { id: "seen", offence: null, kind: "robbery", x: you.x, z: you.z }); if (u) { u.sees = true; u.know = { x: you.x, z: you.z, yaw: you.yaw, speed: you.speed, driving: you.driving, t: S.t }; } }
     }
+  }
+  //: A patrol car that has heard or seen something: brakes and looks; surer, drives over, and the officer gets out to see. Nothing: on its way.
+  function checkUnit(u, dt) {
+    const M = u.mind, o = u.officer, at = o || u, you = youNow(), { did } = feel(M, { id: u.id, x: at.x, z: at.z, yaw: at.yaw, car: !o }, dt, you, u.noises || []); u.looked += dt;
+    const halt = () => { if (u.v > 0.05 && u.route && guided) onward(u, dt, 0); else u.v = Math.max(0, u.v - 6 * dt); };
+    if (o) {
+      halt(); if (did.go) goOnFoot(o, did.go, Q.officer_walk_ms, dt); else if (M.step) stand(o, did.turn, dt, did.look || did.glance); else { o.gesture = null; goOnFoot(o, u, Q.officer_walk_ms, dt); if (dist(o, u) < 2.2 || u.looked > 120) leave(u); }
+      return;
+    }
+    if (!M.step) { leave(u); return; }
+    if (did.go && u.looked < SE.suspicion.drive_most_s && dist(u, did.go) > SE.suspicion.out_m) { M.step.t = 0; drive(u, did.go, dt); u.still = u.v < 0.3 ? (u.still || 0) + dt : 0; if (u.still < 3) return; }
+    halt(); if (did.go && u.v < 0.3 && (u.opening = (u.opening || 0) + dt) > R.law.chase.door_s) { u.opening = undefined; M.step.t = 0; u.officer = { x: u.x + Math.cos(u.yaw) * 1.1, z: u.z - Math.sin(u.yaw) * 1.1, yaw: u.yaw, moving: false, run: false, ran: 0, back: false }; }
   }
   //: One of the city's own, on foot or in their car, into the chase from where they are.
   function join(q, c) {
@@ -170,7 +184,7 @@ export function createPolice(api) {
     // A victim in a car (the other driver in a crash) calls from it: not drawn, but timed the same.
     if (victim && unseenVictim) { const plan = callPlan(R, c.kind, { role: "victim", seed: `${c.id}:victim` }); if (plan.calls) c.callers.set(`victim:${victim.id}`, { plan, unseen: true, name: victim.name, role: "victim" }); }
     // An officer who saw it: near, and in plain sight -- not round the corner of a block.
-    c.look = api.you?.() || null;
+    { const you = youNow(); c.look = you; if (dist(you, c) < 12) c.last = { x: you.x, z: you.z, yaw: you.speed > 1 ? you.yaw : null, driving: you.driving }; }
     const near = chase ? null : [...units.values(), ...patrolCars()].map((u) => ({ id: u.id, x: u.x, z: u.z, unit: units.has(u.id) })).find((u) => policeSees(R, u, at, { blocked }));
     // (In a chase of several: the officer must be looking that way, and it takes them a moment. chase.mjs)
     if (near && !chase) seenByPolice(c, near);
@@ -347,7 +361,7 @@ export function createPolice(api) {
   //: As many cars as the chase wants, the nearest patrols first, then out of the station one behind another.
   function sendOut(c) {
     const at = { x: c.x, z: c.z };
-    for (const u of units.values()) if (u.phase === "leaving" && !u.lost) { u.phase = "coming"; u.siren = true; u.route = null; }
+    for (const u of units.values()) if ((u.phase === "leaving" && !u.lost) || u.phase === "check") { u.phase = "coming"; u.siren = true; u.route = null; }
     for (let k = 0; k < 8 && inChase().length < chase.due(); k += 1) {
       const pick = pickUnit(patrolCars(), at, stationAt(), busy());
       if (!pick) return;
@@ -359,7 +373,7 @@ export function createPolice(api) {
     }
     for (const u of inChase()) { u.offences.add(c.offence); u.kinds.set(c.offence, c.kind); }
   }
-  const inChase = () => [...units.values()].filter((u) => u.phase !== "leaving" && u.phase !== "stop" && u.from !== "foot");
+  const inChase = () => [...units.values()].filter((u) => u.phase !== "leaving" && u.phase !== "stop" && u.phase !== "check" && u.from !== "foot");
   function beginPursuit(u) {
     const you = focus();
     u.phase = "pursuit"; u.P = { t: 0, plate_s: 0, far_s: 0, still_s: 0, plate: u.plateRead }; u.siren = true;
@@ -415,6 +429,7 @@ export function createPolice(api) {
     u.t += dt;
     const you = focus();
     if (chase?.state.on && ["coming", "search", "pursuit"].includes(u.phase)) { chaseUnit(u, dt); return; }
+    if (u.phase === "check") { checkUnit(u, dt); return; }
     if (u.phase === "coming" || u.phase === "leaving") {
       const R0 = u.route, left = R0.length - u.d;
       const limit = speedLimitAt(u.x, u.z);
@@ -557,7 +572,7 @@ export function createPolice(api) {
     u.aside = (u.aside || 0) + ((way ? way.side : 0) - (u.aside || 0)) * Math.min(1, dt * 2.2);
     // (After someone in a car: as fast as it goes, and round the corners as a car can.)
     const flat = freshly(u) && knowOf(u).driving, a = flat ? onWay(u.route, u.d + 2, 0) : null, b = flat ? onWay(u.route, Math.min(u.route.length, u.d + 16), 0) : null, turn = flat ? Math.abs(Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw))) : 0;
-    const most = flat ? (turn > 0.25 ? Math.max(7, Math.sqrt(R.law.chase.corner_ms2 * 14 / turn)) : R.law.chase.car_ms) : sirenSpeed(R, speedLimitAt(u.x, u.z));
+    const most = flat ? (turn > 0.25 ? Math.max(7, Math.sqrt(R.law.chase.corner_ms2 * 14 / turn)) : R.law.chase.car_ms) : u.siren ? sirenSpeed(R, speedLimitAt(u.x, u.z)) : speedLimitAt(u.x, u.z);
     if (guided) { onward(u, dt, Math.min(most, Math.max(0, left / 1.4))); return; }
     // (Another of them just ahead, going the same way: behind it, not in it.)
     let behind = Infinity;
@@ -1102,7 +1117,7 @@ export function createPolice(api) {
   //: A frame: the callers no one draws, each car, the lights.
   function frame(dt) {
     followed(dt); stepUnseen(dt);
-    if (chase && !arrest && !pinned) { const you = youNow(), noises = noisesNow(you); if (chase.state.on) for (const u of [...units.values()]) if (u.phase !== "leaving") feelUnit(u, dt, you, noises); watchers(dt, you, noises); if (chase.state.on) share(dt); }
+    if (chase && !arrest && !pinned) { const you = youNow(), noises = noisesNow(you); for (const u of [...units.values()]) if (u.phase === "check") u.noises = noises; else if (chase.state.on && u.phase !== "leaving") feelUnit(u, dt, you, noises); watchers(dt, you, noises); if (chase.state.on) share(dt); }
     if (chase) { chaseFrame(dt); pinnedFrame(dt); }
     for (const u of [...units.values()]) { try { stepUnit(u, dt); } catch (error) { console.warn("kerbside: a patrol car stopped", error); done(u); } }
     const now = performance.now();
@@ -1114,9 +1129,9 @@ export function createPolice(api) {
     rehearse: (into) => into.add(barMesh()),
     hidden: (id) => hidden.has(id),
     //: What each officer makes of it, for tests and pictures: [{id, level, s, why, sees}].
-    minds: () => [...[...units.values()].filter((u) => u.mind).map((u) => ({ id: u.id, name: u.name, level: u.sees ? "certain" : u.mind.level, s: u.sees ? 1 : u.mind.s, why: u.mind.why, sees: Boolean(u.sees), doing: u.officer?.hunt?.steps[u.officer.hunt.i]?.do || null })), ...[...minds].map(([id, M]) => ({ id, level: M.level, s: M.s, why: M.why, sees: false, doing: M.step?.do || null }))],
+    minds: () => [...[...units.values()].filter((u) => u.mind).map((u) => ({ id: u.id, name: u.name, level: u.sees ? "certain" : u.mind.level, s: u.sees ? 1 : u.mind.s, why: u.mind.why, sees: Boolean(u.sees), doing: u.phase === "check" ? u.mind.step?.do || null : u.officer?.hunt?.steps[u.officer.hunt.i]?.do || null, share: chase?.state.shares?.get(u.id)?.do || null })), ...[...minds].map(([id, M]) => ({ id, level: M.level, s: M.s, why: M.why, sees: false, doing: M.step?.do || null }))],
     //: Looked for at ``at`` for something already known to be yours (a weapon traced: their door).
-    wanted(o, at) { const c = { id: o.offence, offence: o.offence, kind: o.crime, severity: o.severity, x: at.x, z: at.z, t0: performance.now(), considered: new Set(), callers: new Map(), reported: true }; if (begin(c)) sendOut(c); },
+    wanted(o, at) { const c = { last: at.driving === undefined ? null : { x: at.x, z: at.z, yaw: null, driving: at.driving }, id: o.offence, offence: o.offence, kind: o.crime, severity: o.severity, x: at.x, z: at.z, t0: performance.now(), considered: new Set(), callers: new Map(), reported: true }; if (begin(c)) sendOut(c); },
     surrender, get chase() { return chase?.state || null; }, chaseLeft: () => chase?.left() ?? null,
     get locked() { return Boolean(pinned) || Boolean(arrest && arrest.stop && arrest.stop.step !== "out"); },
     get pose() { return pose; },

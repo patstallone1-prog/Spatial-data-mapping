@@ -90,10 +90,11 @@ test("an officer on you holds you, in the first minute as in the last", () => {
 test("no officer knows your place unless somebody sees or hears you: gone behind a wall, where you really are changes nothing they do", async () => {
   const play = async (then, heard = false) => {
     let hidden = false; const c = city({ blocked: () => hidden }); await c.report(); await c.step(120, () => { c.you.z -= 0.3; }, () => c.police.units().some((u) => u.officer)); assert.ok(c.said.includes("They have seen you."));
-    hidden = true; await c.step(1.5); const way = [], at = { ...c.you }; then(c.you, at); await c.step(110, () => { if (heard) c.you.x += 0.3 * Math.sign(heard); way.push(JSON.stringify([c.police.vehicles().map((v) => [v.id, Math.round(v.x * 10), Math.round(v.z * 10)]), c.police.people().map((o) => [o.id, Math.round(o.x * 10), Math.round(o.z * 10)])])); }); return { way, sees: c.police.minds().some((m) => m.sees), c };
+    hidden = true; await c.step(1.5); const way = [], at = { ...c.you }; then(c.you, at); await c.step(110, () => { if (heard) c.you.x += 0.3 * Math.sign(heard); way.push(JSON.stringify([c.police.vehicles().map((v) => [v.id, Math.round(v.x * 10), Math.round(v.z * 10)]), c.police.people().map((o) => [o.id, Math.round(o.x * 10), Math.round(o.z * 10)]), c.police.chase.net, [...(c.police.chase.shares || [])], c.police.chase.area])); }); return { way, sees: c.police.minds().some((m) => m.sees), c };
   };
   const a = await play(() => {}), b = await play((you, at) => { you.x = at.x + 380; you.z = at.z - 260; }), d = await play((you, at) => { you.x = at.x - 500; you.z = at.z + 300; });
   assert.ok(!a.sees && !b.sees && !d.sees); assert.deepEqual(b.way, a.way); assert.deepEqual(d.way, a.way); assert.ok(new Set(a.way).size > 100, "and they do look: not stood still");
+  const did = new Set(a.way.flatMap((w) => JSON.parse(w)[3].map(([, q]) => q.do))); for (const k of ["last place", "sweep", "exit", "head off"]) assert.ok(did.has(k), `${k}: ${[...did]}`);
 });
 test("what one of them sees is on the radio a moment later, and is only what he saw", async () => {
   let hidden = false; const c = city({ blocked: () => hidden }); await c.report(); hidden = true; await c.step(8); assert.equal(c.police.chase.net, undefined, "nobody has seen anything"); hidden = false; const seen = await c.step(120, () => {}, () => c.police.minds().some((m) => m.sees)), at = { ...c.you }; assert.ok(seen !== null); assert.ok(!c.police.chase.net); hidden = true; c.you.x += 300;
@@ -102,4 +103,10 @@ test("what one of them sees is on the radio a moment later, and is only what he 
 test("on their beat: walked past, nothing; reported, one who sees you calls it in and is after you himself", async () => {
   const cop = { id: "b1", x: 6, z: -12, yaw: Math.PI, name: "Ana Park", foot: true }, c = city({ beat: () => [cop] }); await c.step(30, () => { c.you.x = 8 - 0.13; }); assert.equal(c.police.minds()[0].level, "calm"); assert.equal(c.police.chase.on, false);
   await c.report(); const at = await c.step(12, () => {}, () => c.police.units().some((u) => u.id === "b1")); assert.ok(at !== null, JSON.stringify(c.police.minds())); assert.ok(c.police.hidden("b1")); const o = c.police.people().find((q) => q.id === "officer:b1"); assert.ok(o);
+});
+
+test("a patrol car on its round, nobody reported: walked past, nothing; something loud, and it drives over, the officer gets out, looks about, and it goes on", async () => {
+  const noises = [], car = { id: "p1", x: 100, z: 0, yaw: Math.PI / 2, speed: 8 }, c = city({ patrols: [car], extra: { noises: () => noises.splice(0) } }); c.you.x = 6; c.you.z = 4;
+  await c.step(20, (t) => { c.you.x = 90 + t; }); assert.equal(c.police.units().length, 0, "you walked by it"); c.you.x = 6; await c.step(2);
+  noises.push({ kind: "shot", x: 30, z: 0, n: "a" }); await c.step(1); assert.equal(c.police.units().length, 1); assert.equal(c.police.units()[0].siren, false); const x0 = c.police.units()[0].x; let out = false, looked = false, came = 0; await c.step(90, () => { came = Math.max(came, x0 - (c.police.units()[0]?.x ?? x0)); for (const o of c.police.people()) { out = true; looked ||= o.gesture?.kind === "look"; } }); assert.ok(came > 8, `drove over: ${came}`); assert.ok(out && looked, "out, and looks about"); assert.equal(c.police.chase.on, false); assert.ok(c.police.units().every((u) => u.phase === "leaving")); assert.equal(c.cuts.length, 0);
 });
