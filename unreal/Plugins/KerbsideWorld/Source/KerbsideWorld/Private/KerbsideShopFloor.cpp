@@ -297,9 +297,10 @@ void UKerbsideShopFloor::Tick(float Dt)
     Looked = INDEX_NONE;
     if (Me && Drawn && CardSku.IsEmpty() && !(Play && (Play->IsHeld() || Play->IsPhoneOut())))
     {
-        FVector Eye, Way; FRotator Facing;
-        PC->GetPlayerViewPoint(Eye, Facing);
-        Way = Facing.Vector();
+        FVector Eye, Way; FRotator Seen;
+        PC->GetPlayerViewPoint(Eye, Seen);
+        Way = Seen.Vector();
+        if ((FacingFor -= Dt) > 0.f && Middles.IsValidIndex(Facing)) PC->SetControlRotation(PC->GetControlRotation() + ((Middles[Facing] - Eye).Rotation() - Seen).GetNormalized() * .3f);
         if (Hud && Hud->IsMouseFree()) PC->DeprojectMousePositionToWorld(Eye, Way);
         Looked = Pointed(Middles, Radii, Gone, Eye, Way, Me->GetActorLocation() + FVector(0.0, 0.0, 20.0), ReachCm);
         if (Looked != INDEX_NONE && Hud && !Hud->IsMouseFree() && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton)) TakePointed();
@@ -521,6 +522,10 @@ static FAutoConsoleCommandWithWorldAndArgs GKerbsideTake(TEXT("Kerbside.Take"), 
     const int32 Good = Floor && Args.Num() ? Floor->GoodOf(Args[0]) : INDEX_NONE;
     UE_LOG(LogTemp, Display, TEXT("Kerbside take: %s is good %d of %d shown"), Args.Num() ? *Args[0] : TEXT("?"), Good, Floor ? Floor->GoodsShown() : 0);
     if (Play && Good != INDEX_NONE) Play->Act(TEXT("shop_take"), FString::Printf(TEXT("\"good\":%d"), Good));
+}));
+static FAutoConsoleCommandWithWorldAndArgs GKerbsideFace(TEXT("Kerbside.Face"), TEXT("Bring the view to the nearest good of a product (as Kerbside.Take), for some seconds"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+{
+    if (UKerbsideShopFloor* Floor = UKerbsideShopFloor::In(World); Floor && Args.Num()) Floor->Face(Floor->GoodOf(Args[0]), Args.Num() > 1 ? FCString::Atof(*Args[1]) : 3.f);
 }));
 static FAutoConsoleCommandWithWorldAndArgs GKerbsideShopAct(TEXT("Kerbside.Shop"), TEXT("What a shop's button does: shop_try, shop_never, shop_pay, shop_confirm, wear <id>, shop_back <id>"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 {
