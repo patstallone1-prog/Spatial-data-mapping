@@ -11,6 +11,7 @@
 #include "KerbsideGrass.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
+#include "KerbsideMeshCuts.h"
 #include "KerbsideShopFloor.h"
 #include "KerbsideWorn.h"
 #include "KerbsideStreetLines.h"
@@ -625,6 +626,10 @@ bool FKerbsideShopPointing::RunTest(const FString& Parameters)
     const FVector Foot = FVector(0, -13, 140) + UKerbsideShopFloor::Hangs() * 60.0;   // (a shoulder, and the middle of the bag on its strap)
     TestTrue(TEXT("It hangs outside the hip"), Foot.Y < -20.0);
     TestTrue(TEXT("and behind the arm"), Foot.X < -8.0);
+    // (A slab on a rail that stands askew: 3 cm thick, half a metre long.)
+    const FVector Slab(1000, 500, 115), Half(1.9, 21.4, 42), Along = FRotator(0.f, 120.f, 0.f).Vector();
+    TestTrue(TEXT("The end of a slab is in its box"), UKerbsideMeshCuts::Holds(Slab, Half, 30.f, Slab + Along * 21.0 + FVector(0, 0, 41)));
+    TestFalse(TEXT("the rail's own end is not"), UKerbsideMeshCuts::Holds(Slab, Half, 30.f, Slab + FRotator(0.f, 30.f, 0.f).Vector() * 60.0 + FVector(0, 0, 40)));
     return true;
 }
 

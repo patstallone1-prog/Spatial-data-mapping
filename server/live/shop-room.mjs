@@ -31,8 +31,8 @@ const r3 = (v) => Math.round(v * 1000) / 1000 + 0;
 const OBJECTS = new URL("../../docs/city/objects.json", import.meta.url);
 //: How near a till you are asked to pay (m, as the page's shop-floor.mjs ASK_M), and how much is a full bag.
 export const TILL_M = 2.3, FULL = 24;
-//: A garment faces out from its rail every so far along it, this far before the rail and this high (m).
-const RAIL = { every: 0.55, out: 0.36, y: 1.5 }, TABLE = { every: 0.36, y: 0.806 };
+//: A garment hangs every so far along its rail (m), its top this high, so many of a kind together.
+const RAIL = { every: 0.17, y: 1.56, run: 4 }, TABLE = { every: 0.36, y: 0.806 };
 
 //: The room behind ``door`` ({x, y, z, nx, nz}: the middle of its sill, into the building, y the floor)
 //: of ``place`` ({ring, shops, name, use}), as it was exported: {F, plan, floor}, or null. A place with a
@@ -63,18 +63,21 @@ export function lampsOf(F) {
 export const outOf = (F, x, z) => ({ x: F.x + x * F.nz + z * F.nx, z: F.z - x * F.nx + z * F.nz });
 export const into = (F, x, z) => ({ x: (x - F.x) * F.nz - (z - F.z) * F.nx, z: (x - F.x) * F.nx + (z - F.z) * F.nz });
 
-//: Where the clothes a shop sells stand: hung facing out from the rails; shoes, hats and glasses on the
-//: tables. [{sku, x, y, z, yaw, how}] in the room's frame, the same every visit.
+//: Where the clothes a shop sells stand: hung side on along the rails, the bar through their tops, some of
+//: a kind together; shoes, hats and glasses on the tables. [{sku, x, y, z, yaw, how}] in the room's frame, the same every visit.
 export function garmentsIn(plan, sells, seed = 0) {
   const worn = sells.filter((id) => placeOf(id)), small = worn.filter((id) => ["feet", "head", "eyes"].includes(placeOf(id))), hung = worn.filter((id) => !small.includes(id));
-  const out = [];
-  let h = seed >>> 0, t = seed >>> 0;
+  const out = [], roomOn = (along) => Math.max(1, Math.floor((along - 0.12) / RAIL.every));
+  const places = (plan.fixtures || []).reduce((n, f) => n + (f.role === "rail" ? roomOn(fixtureFrame(f).along) : 0), 0);
+  // (Every kind has its turn, however few the rails.)
+  const run = Math.max(1, Math.min(RAIL.run, Math.floor(places / Math.max(1, hung.length))));
+  let h = 0, t = seed >>> 0;
   for (const f of plan.fixtures || []) {
     const { yaw, along, deep } = fixtureFrame(f), c = Math.cos(yaw), s = Math.sin(yaw);
-    const put = (sku, u, v, y, how) => out.push({ sku, x: f.x + u * c + v * s, z: f.z - u * s + v * c, y, yaw: yaw + Math.PI, how });
+    const put = (sku, u, v, y, how) => out.push({ sku, x: f.x + u * c + v * s, z: f.z - u * s + v * c, y, yaw: yaw + (how === "hung" ? Math.PI / 2 : Math.PI), how });
     if (f.role === "rail" && hung.length) {
-      const n = Math.max(1, Math.floor(along / RAIL.every));
-      for (let k = 0; k < n; k += 1) put(hung[(h++) % hung.length], (k + 0.5) * along / n - along / 2, -RAIL.out, RAIL.y, "hung");
+      const n = roomOn(along);
+      for (let k = 0; k < n; k += 1, h += 1) put(hung[((seed >>> 0) + Math.floor(h / run)) % hung.length], (k + 0.5) * (along - 0.12) / n - along / 2 + 0.06, 0, RAIL.y, "hung");
     } else if (f.role === "display_table" && small.length) {
       const n = Math.max(1, Math.floor((along - 0.1) / TABLE.every));
       for (let k = 0; k < n; k += 1) put(small[(t++) % small.length], (k + 0.5) * along / n - along / 2, -deep / 4, TABLE.y, "stood");

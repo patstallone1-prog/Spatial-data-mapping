@@ -141,12 +141,13 @@ test("a dining room is not stocked, nor a room that is not the one that was expo
   assert.equal(roomBehind(R, { ...p, shops: ["clothing", "restaurant"] }, GAP.door), null);
 });
 
+//: (Hung side on, the thickest garment is 16 cm through.)
 test("no two things stand in one place", async () => {
   for (const shop of [GAP, GNC]) {
     const v = visit(shop);
     await v.act("shop_in", shop);
     const by = v.shop.told().goods, worn = by.filter((g) => g.how !== "shelf");
-    for (const a of worn) for (const b of by) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 0.2 || Math.abs(a.y - b.y) > 0.35, `${a.sku} in ${b.sku}`);
+    for (const a of worn) for (const b of by) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > (a.how === "hung" && b.how === "hung" ? 0.165 : 0.2) || Math.abs(a.y - b.y) > 0.35, `${a.sku} in ${b.sku}`);
   }
 });
 

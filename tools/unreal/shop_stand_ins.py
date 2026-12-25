@@ -9,12 +9,14 @@ the tiles that were made before, with no new export:
   two drums and a ball on one axis), and writes the place of each;
 * inside it, with ``KERBSIDE_STAND_INS=<out.json>`` and ``KERBSIDE_CITY=City_r1223d``, the triangles that lie in those
   places are taken out of the tiles' meshes and nothing else is touched. Done again, it finds none.
+  ``KERBSIDE_STAND_INS_KEEP``: a folder each mesh is copied to before it is changed.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import shutil
 import struct
 import sys
 from pathlib import Path
@@ -132,16 +134,108 @@ def find(path: Path) -> dict:
     return {"slabs": slabs, "mannequins": people}
 
 
+def meshes_with(path: Path, boxes: list[dict]) -> list[dict]:
+    """The meshes of a rooms file that have any of ``boxes`` in them: {triangles, low, high, gone, boxes: [which]}."""
+    import numpy as np
+    at, half, yaw = (np.array([b[k] for b in boxes]) for k in ("at", "half", "yaw"))
+    half, out = half + SLACK, []
+    for _, points, triangles in read_rooms(path):
+        low, high = points.min(axis=0), points.max(axis=0)
+        near = np.flatnonzero(np.all((at + 0.5 > low) & (at - 0.5 < high), axis=1))
+        gone, which, v = np.zeros(len(triangles), bool), [], points[triangles]
+        for k in near:
+            d, c, s = v - at[k], np.cos(yaw[k]), np.sin(yaw[k])
+            local = np.stack([d[..., 0] * c + d[..., 2] * s, d[..., 1], -d[..., 0] * s + d[..., 2] * c], axis=-1)
+            inside = np.all(np.abs(local) <= half[k], axis=(1, 2))
+            if inside.any():
+                gone |= inside
+                which.append(int(k))
+        if which:
+            out.append({"triangles": len(triangles), "low": low.round(4).tolist(), "high": high.round(4).tolist(), "gone": int(gone.sum()), "boxes": which})
+    return out
+
+
 def main(export: Path, out: Path) -> dict:
     found = {}
     for path in sorted((export / "rooms").glob("tile_*.glb")):
         told = find(path)
         if told["slabs"] or told["mannequins"]:
+            told["meshes"] = meshes_with(path, told["slabs"] + told["mannequins"])
             found[path.stem] = told
         print(f"{path.stem}: {len(told['slabs'])} slabs, {len(told['mannequins'])} mannequins", flush=True)
     out.write_text(json.dumps(found))
     return found
 
 
-if __name__ == "__main__" and "unreal" not in sys.modules and len(sys.argv) == 3:
+#: The ways round a tile's own axes (x, up, z in metres) may lie in Unreal's (cm).
+FRAMES = {"xzy": lambda x, y, z: (x * 100, z * 100, y * 100), "zxy": lambda x, y, z: (z * 100, x * 100, y * 100), "-zxy": lambda x, y, z: (-z * 100, x * 100, y * 100), "x-zy": lambda x, y, z: (x * 100, -z * 100, y * 100)}
+
+
+def frame_of(mesh: dict, low, high) -> str | None:
+    """The way round in which a mesh of the file is the one Unreal has between ``low`` and ``high`` (cm)."""
+    for name, turn in FRAMES.items():
+        a, b = turn(*mesh["low"]), turn(*mesh["high"])
+        if all(abs(min(p, q) - l) < 0.6 and abs(max(p, q) - h) < 0.6 for p, q, l, h in zip(a, b, low, high)):
+            return name
+    return None
+
+
+def as_unreal(box: dict, frame: str) -> tuple[tuple, tuple, float]:
+    """A box of the file as KerbsideMeshCuts.h takes it: middle, half, turn (degrees)."""
+    import math
+    turn = FRAMES[frame]
+    way = turn(math.cos(box["yaw"]), 0.0, math.sin(box["yaw"]))
+    return turn(*box["at"]), tuple((h + SLACK) * 100 for h in (box["half"][0], box["half"][2], box["half"][1])), math.degrees(math.atan2(way[1], way[0]))
+
+
+def take_out(found: dict, city: str) -> dict:
+    """In Unreal: every stand-in out of the city's rooms; {tile: {meshes, triangles, missing}}."""
+    import unreal
+    lib, registry, done = unreal.EditorAssetLibrary, unreal.AssetRegistryHelpers.get_asset_registry(), {}
+    for tile, told in found.items():
+        folder, boxes = f"/Game/KerbsideRuntime/Tiles/{city}/{tile}_rooms", told["slabs"] + told["mannequins"]
+        sizes = {}
+        for data in registry.get_assets_by_path(folder, recursive=True):
+            if str(data.asset_class_path.asset_name) == "StaticMesh":
+                sizes.setdefault(tuple(sorted(int(v) for v in str(data.get_tag_value("ApproxSize") or "0x0x0").split("x"))), []).append(data)
+        count, taken, missing = 0, 0, []
+        for mesh in told["meshes"]:
+            want = sorted((h - l) * 100 for l, h in zip(mesh["low"], mesh["high"]))
+            hit = None
+            for size, list_ in sizes.items():
+                if any(abs(a - b) > 2 for a, b in zip(size, want)):
+                    continue
+                for data in list_:
+                    asset = data.get_asset()
+                    box = asset.get_bounding_box()
+                    frame = frame_of(mesh, box.min.to_tuple(), box.max.to_tuple())
+                    if frame:
+                        hit = (asset, frame)
+                        break
+                if hit:
+                    break
+            if not hit:
+                missing.append(mesh["triangles"])
+                continue
+            asset, frame = hit
+            if keep := os.environ.get("KERBSIDE_STAND_INS_KEEP"):
+                was = Path(unreal.SystemLibrary.get_system_path(asset))
+                kept = Path(keep) / tile / was.name
+                kept.parent.mkdir(parents=True, exist_ok=True)
+                if not kept.exists():
+                    shutil.copy2(was, kept)
+            places = [as_unreal(boxes[k], frame) for k in mesh["boxes"]]
+            gone = unreal.KerbsideMeshCuts.take_out(asset, [unreal.Vector(*p[0]) for p in places], [unreal.Vector(*p[1]) for p in places], [p[2] for p in places])
+            if gone:
+                lib.save_loaded_asset(asset, only_if_is_dirty=False)
+            count, taken = count + 1, taken + gone
+            unreal.log_warning(f"Kerbside stand-ins: {asset.get_name()}: {gone} of {mesh['gone']} triangles")
+        done[tile] = {"meshes": count, "triangles": taken, "missing": missing}
+    unreal.log_warning(f"Kerbside stand-ins: {json.dumps(done)}")
+    return done
+
+
+if __name__ == "__main__" and os.environ.get("KERBSIDE_STAND_INS"):
+    take_out(json.loads(Path(os.environ["KERBSIDE_STAND_INS"]).read_text()), os.environ.get("KERBSIDE_CITY", "City_r1223d"))
+elif __name__ == "__main__" and len(sys.argv) == 3:
     main(Path(sys.argv[1]), Path(sys.argv[2]))

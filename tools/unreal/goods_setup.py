@@ -32,6 +32,8 @@ COOK = (GOODS, BAGS, GARMENTS)
 #: Whose copy of a shop's piece brings its pictures in, and which pieces are the shop's (garment_fit.py).
 FIRST = "female_01"
 SHARED = frozenset(json.loads((ROOT / "tools/people/garments.json").read_text())["pieces"])
+#: On a material already marked for shelves.
+SHELF_TAG = "KerbsideShelf"
 ASSETS = Path(os.environ.get("KERBSIDE_SHOP_ASSETS", ROOT / "build/shop-assets"))
 
 
@@ -69,6 +71,33 @@ def bring_in(entry: dict, again: bool = False) -> bool:
     lib.save_directory(parts, only_if_is_dirty=False, recursive=True)
     lib.save_asset(want, only_if_is_dirty=False)
     return True
+
+
+def fit_for_shelves(until: float) -> dict:
+    """The goods' and the clothes' materials marked for copies of one mesh, which is how a shelf is drawn: the game
+    cannot mark one itself, and without it drew every sweater in the grey default (24 December). Each is an
+    instance of the engine's own master for glTF, so the mark goes on the instance."""
+    lib, registry = unreal.EditorAssetLibrary, unreal.AssetRegistryHelpers.get_asset_registry()
+    usage, mel, done = unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES, unreal.MaterialEditingLibrary, {"fit": 0, "kept": 0, "left": 0}
+    # (The clothes first: a run may be cut short.)
+    for folder in (f"{GARMENTS}/Hung/Parts", f"{GOODS}/Parts"):
+        for data in registry.get_assets_by_path(folder, recursive=True):
+            if str(data.asset_class_path.asset_name) != "MaterialInstanceConstant":
+                continue
+            path = str(data.package_name)
+            if lib.get_metadata_tag(lib.load_asset(path), SHELF_TAG) == "1":
+                done["kept"] += 1
+                continue
+            if time.monotonic() > until:
+                done["left"] += 1
+                continue
+            material = lib.load_asset(path)
+            mel.set_material_usage_override(material, usage, True, True)
+            mel.update_material_instance(material)
+            lib.set_metadata_tag(material, SHELF_TAG, "1")
+            lib.save_loaded_asset(material, only_if_is_dirty=False)
+            done["fit"] += 1
+    return done
 
 
 def import_cards(assets: Path) -> int:
@@ -146,6 +175,7 @@ def install(assets: Path = ASSETS) -> dict:
         done["worn"] = import_worn(assets, until)
     except Exception as error:
         failed.append(f"worn: {error}")
+    done["shelves"] = fit_for_shelves(until)
     write_cook_list()
     # (A warning, for a commandlet says nothing less aloud.)
     unreal.log_warning(f"Kerbside goods: {json.dumps(done)}")

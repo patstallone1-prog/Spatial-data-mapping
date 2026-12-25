@@ -53,6 +53,19 @@ namespace
         const FString Own = Name.Replace(TEXT("-"), TEXT("_"));
         return FString::Printf(TEXT("%s/%s.%s"), Folder, *Own, *Own);
     }
+    /** Something for physics and the camera to meet: a box about the mesh, its lowest ``Share`` of the height, where it has none. */
+    void BoxAbout(UStaticMesh* Mesh, double Share)
+    {
+        if (!Mesh->GetBodySetup()) Mesh->CreateBodySetup();
+        UBodySetup* Shape = Mesh->GetBodySetup();
+        if (!Shape || Shape->AggGeom.GetElementCount()) return;
+        const FBox Box = Mesh->GetBoundingBox();
+        FKBoxElem Whole(Box.GetSize().X, Box.GetSize().Y, Box.GetSize().Z * Share);
+        Whole.Center = FVector(Box.GetCenter().X, Box.GetCenter().Y, Box.Min.Z + Box.GetSize().Z * Share * .5);
+        Shape->AggGeom.BoxElems.Add(Whole);
+        Shape->InvalidatePhysicsData();
+        Shape->CreatePhysicsMeshes();
+    }
     AKerbsideLiveCity* CityIn(const UWorld* World)
     {
         const TActorIterator<AKerbsideLiveCity> It(World);
@@ -152,6 +165,9 @@ void UKerbsideShopFloor::Lay(const TSharedPtr<FJsonObject>& Told)
 {
     const TSet<int32> Taken = Gone;
     Clear();
+    // (The models of the shop you were last in are held till now: back in at its door, they are there.)
+    const TArray<TObjectPtr<UStaticMesh>> Last = MoveTemp(Kept);
+    Kept.Reset();
     Drawn = static_cast<int32>(Num(Told, TEXT("n")));
     for (const auto& O : Objects(Told, TEXT("items")))
         Products.Add({ Str(O, TEXT("sku")), Str(O, TEXT("name")), Str(O, TEXT("price")), Str(O, TEXT("effect")), Str(O, TEXT("model")), !Str(O, TEXT("wear")).IsEmpty(), Float(O, TEXT("scale"), 1.f) });
@@ -178,10 +194,10 @@ void UKerbsideShopFloor::Lay(const TSharedPtr<FJsonObject>& Told)
         if (!Plain(Products[P].Model)) continue;
         const FSoftObjectPath Path(AssetIn(Products[P].bWorn ? *FString::Printf(TEXT("%s/Hung"), GarmentsFolder) : GoodsFolder, Products[P].Model));
         if (!FPackageName::DoesPackageExist(Path.GetLongPackageName())) { UE_LOG(LogTemp, Warning, TEXT("Kerbside shop: no model for %s"), *Products[P].Model); continue; }
-        Loading.Add(Streamable.RequestAsyncLoad(Path, [Self, P, Path, For]()
+        Loading.Add(Streamable.RequestAsyncLoad(Path, FStreamableDelegate::CreateLambda([Self, P, Path, For]()
         {
             if (UKerbsideShopFloor* S = Self.Get(); S && S->Drawn == For) S->Dress(P, Cast<UStaticMesh>(Path.ResolveObject()));
-        }));
+        }), FStreamableManager::AsyncLoadHighPriority));   // (before the tiles far down the street: behind 2,000 of them it was 25 s)
     }
     UE_LOG(LogTemp, Display, TEXT("Kerbside shop: %s, %d goods of %d kinds"), *Str(Told, TEXT("name")), Goods.Num(), Products.Num());
 }
@@ -192,10 +208,19 @@ void UKerbsideShopFloor::Dress(int32 Product, UStaticMesh* Mesh)
     UInstancedStaticMeshComponent* Set = NewObject<UInstancedStaticMeshComponent>(Shelves);
     Set->SetStaticMesh(Mesh);
     Set->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    if (Products[Product].bWorn)
+    {
+        // (The camera comes in before a rail of clothes, as before a wall: never inside a sweater. You walk by them.)
+        BoxAbout(Mesh, 1.0);
+        Set->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+        Set->SetCollisionResponseToAllChannels(ECR_Ignore);
+        Set->SetCollisionResponseToChannel(ECC_Camera, ECR_Block);
+    }
     Set->SetCanEverAffectNavigation(false);
     Set->SetupAttachment(Shelves->GetRootComponent());
     Set->RegisterComponent();
     Shown[Product] = Set;
+    Kept.AddUnique(Mesh);
     const FBoxSphereBounds Bounds = Mesh->GetBounds();
     for (int32 I = 0; I < Goods.Num(); ++I)
     {
@@ -375,16 +400,7 @@ void UKerbsideShopFloor::Hang(FKerbsideBagOn& On, USkeletalMeshComponent* Body, 
         const FName Arm = Bone(TEXT("LeftArm")), Neck = Bone(TEXT("Neck")), Chest = Bone(TEXT("Spine2"));
         if (!Mesh || Arm.IsNone() || Neck.IsNone() || Chest.IsNone()) return;
         // Something for physics to swing: a box about the bag itself, the lower half (the rest is strap).
-        if (!Mesh->GetBodySetup()) Mesh->CreateBodySetup();
-        if (UBodySetup* Shape = Mesh->GetBodySetup(); Shape && Shape->AggGeom.GetElementCount() == 0)
-        {
-            const FBox Box = Mesh->GetBoundingBox();
-            FKBoxElem Whole(Box.GetSize().X, Box.GetSize().Y, Box.GetSize().Z * .45);
-            Whole.Center = FVector(Box.GetCenter().X, Box.GetCenter().Y, Box.Min.Z + Box.GetSize().Z * .225);
-            Shape->AggGeom.BoxElems.Add(Whole);
-            Shape->InvalidatePhysicsData();
-            Shape->CreatePhysicsMeshes();
-        }
+        BoxAbout(Mesh, .45);
         AActor* Of = Body->GetOwner();
         On.Held = NewObject<USphereComponent>(Of);
         On.Held->InitSphereRadius(1.5f);

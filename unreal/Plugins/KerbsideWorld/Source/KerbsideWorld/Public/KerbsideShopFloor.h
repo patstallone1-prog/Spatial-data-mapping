@@ -95,6 +95,7 @@ private:
     TArray<float> Radii;
     UPROPERTY() TObjectPtr<AActor> Shelves;
     UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> Shown;
+    UPROPERTY() TArray<TObjectPtr<UStaticMesh>> Kept;
     TArray<TSharedPtr<FStreamableHandle>> Loading;
     FStreamableManager Streamable;
 
