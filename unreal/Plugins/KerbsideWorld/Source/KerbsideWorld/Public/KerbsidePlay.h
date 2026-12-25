@@ -108,7 +108,9 @@ public:
     static bool CutToSquare(FVector2D& A, FVector2D& B, double Reach);
 
 private:
-    struct FNote { FString Text; double At = 0.0; };
+    struct FNote { FString Text; double At = 0.0; int32 Again = 0; };
+    /** Said on screen; one that is up already stays longer. */
+    void Note(const FString& Text);
     struct FPlaying { TWeakObjectPtr<UAudioComponent> Sound; FString File; float Gain = 0.f, Rate = 1.f; FVector At = FVector::ZeroVector; bool bPlaced = false, bSeen = false, bLoop = false; };
     struct FBoxAt { FVector From = FVector::ZeroVector, To = FVector::ZeroVector, Size = FVector::OneVector; float YawFrom = 0.f, YawTo = 0.f; double At = 0.0; bool bSeen = false; TWeakObjectPtr<UStaticMeshComponent> Part; };
 

@@ -24,7 +24,7 @@ export function createChase(R) {
     //: Reported, or seen by an officer: ``about`` where that was. false: not grave enough.
     begin(severity, about) {
       if (S.on) return this.crime(severity, about);
-      Object.assign(S, { found_t: null, severity: 0, cars: 0, helicopter: false, most_s: 0, t: 0, unseen_s: 0, seen: null, found: false, arrived: false, attacked: false, aiming: false, trail: null, was: null, way: null, pace: 0, runs: null, out_t: null });
+      Object.assign(S, { found_t: null, severity: 0, cars: 0, helicopter: false, most_s: 0, t: 0, unseen_s: 0, seen: null, found: false, arrived: false, attacked: false, aiming: false, trail: null, was: null, way: null, pace: 0, runs: null, steps: null, out_t: null });
       if (!raise(severity)) return false;
       S.on = true; S.about = { x: about.x, z: about.z }; S.called = this.due();
       return true;
@@ -52,13 +52,14 @@ export function createChase(R) {
 
 export function partsFor(n) { return Array.from({ length: Math.max(0, n) }, (_, i) => ["behind", "beside", "ahead"][i] || "closing"); }
 //: ``you``: {x, z, yaw, speed (m/s), driving}. Ahead is (-sin yaw, -cos yaw).
-export function placeFor(part, you, k = 0) {
+//: ``loose``: the least a chase lasts is not up: in your way in front, but not close behind as well.
+export function placeFor(part, you, k = 0, loose = false) {
   const fx = -Math.sin(you.yaw || 0), fz = -Math.cos(you.yaw || 0), v = Math.abs(you.speed || 0), at = (a, s) => ({ x: you.x + fx * a - fz * s, z: you.z + fz * a + fx * s });
   // (On foot and running: ahead of you, to get out in your way; the rest at the sides, or round you stood.)
   if (!you.driving && v < 2) { const a = k * 2.1 + 0.6; return part === "behind" ? { x: you.x, z: you.z } : { x: you.x + Math.cos(a) * 26, z: you.z + Math.sin(a) * 26 }; }
   if (!you.driving) return part === "behind" ? { x: you.x, z: you.z } : part === "ahead" ? at(70, 0) : part === "beside" ? at(35, 60) : at(20, k % 2 ? -60 : 60);
   // (Slowed right down in your car: they shut you in, before and behind.)
-  if (v < 5) return part === "ahead" ? at(9, 0) : part === "beside" ? at(12, 0) : { x: you.x, z: you.z };
+  if (v < 5) return part === "ahead" ? at(9, 0) : part === "beside" ? (loose ? at(-20, 0) : at(12, 0)) : loose ? at(-20, 0) : { x: you.x, z: you.z };
   if (part === "beside") return at(20 + v * 2, 95);
   if (part === "ahead") return at(70 + v * 8, 0);
   if (part === "closing") return at(v * 3, k % 2 ? -70 : 60);
@@ -128,9 +129,12 @@ export function armedStep(R, w, dt, now) {
 export function runPace(R, ran, yours = null) { const C = R.law.chase, k = yours ? Math.max(C.your_least, Math.min(1, yours / C.your_run_ms)) : 1; return (ran < C.burst_s ? C.burst_ms : C.run_ms) * k; }
 //: A hand on you: kept there half a second it holds (a whole one at a run: run by one and it slips), you are down, and it is
 //: three seconds. Standing about is not giving up: only your hands in the air are (police.mjs surrender).
-export function caughtStep(R, w, dt, { gap_m, pace = 0 }) {
+//: ``early``: the least a chase lasts is not up yet: whoever is still running slips the hand each time, and standing it takes
+//: a second and a half: found where you hid, or stopped by a parked car, you can still be off.
+export function caughtStep(R, w, dt, { gap_m, pace = 0, early = false }) {
   if (gap_m > R.law.pursuit.catch_m + (w.held ? 1.2 : 0)) { w.held = false; w.t = 0; w.on = 0; return null; }
-  if (!w.held && (w.on = (w.on || 0) + dt) < (pace > R.law.chase.grab_run_ms ? R.law.chase.grab_run_s : R.law.chase.grab_s)) return null;
+  if (!w.held && early && pace > R.law.chase.grab_run_ms) { w.on = 0; return null; }
+  if (!w.held && (w.on = (w.on || 0) + dt) < (early ? R.law.chase.grab_early_s : pace > R.law.chase.grab_run_ms ? R.law.chase.grab_run_s : R.law.chase.grab_s)) return null;
   if (!w.held) { w.held = true; w.t = 0; return "held"; }
   w.t += dt; return w.t >= R.law.chase.pin_s ? "pinned" : null;
 }

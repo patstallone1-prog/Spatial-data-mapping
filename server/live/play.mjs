@@ -108,7 +108,11 @@ export class LivePlay {
   // ---- what every part asks of a page --------------------------------------------------------------
   me() { return this.at; }
   focus() { return this.car.active ? this.car : this.at; }
-  notify(text) { if (!text) return; this.n += 1; this.notes.push({ n: this.n, text: String(text), t: this.now() }); if (this.notes.length > 6) this.notes.shift(); }
+  //: Said on screen. One that is still there is not put under itself: it stays as long again, and moves to the end.
+  notify(text) {
+    if (!text) return; const now = this.now(), i = this.notes.findIndex((q) => q.text === String(text) && now - q.t < NOTE_MS); if (i >= 0) { const [q] = this.notes.splice(i, 1); q.t = now; q.again = (q.again || 0) + 1; this.notes.push(q); return; }
+    this.n += 1; this.notes.push({ n: this.n, text: String(text), t: now }); if (this.notes.length > 6) this.notes.shift();
+  }
   //: You, put somewhere: walked there a step at a time while you are held, or set down (``jump``).
   put(x, y, z, yaw = null) {
     const far = Math.hypot(x - this.at.x, z - this.at.z);
@@ -593,7 +597,7 @@ export class LivePlay {
     const line = this.talk.line ? { name: this.talk.line.name || "", text: this.talk.line.text, me: Boolean(this.talk.line.me) } : this.talk.ringing ? { name: "Phone", text: this.talk.ringing, me: false } : S && !hints.some((h) => h.id === "answer") && !this.talk.hints.length ? { name: "Summons", text: `${S.name}. Your hearing is open now.`, me: false } : null;
     return { you: { hold: this.hold, pose: this.pose, hidden: this.hidden, inside: court ? "court" : null, out: this.car.out && now - this.car.out < 1500 ? this.car.out : 0, place: this.place && (this.hold || now - this.trust < 6000) ? { ...this.place, x: round(this.place.x), z: round(this.place.z), yaw: round(this.place.yaw, 1000) } : null },
       phone: this.phone && !m ? this.phone : null, mail: m ? null : this.talks.snapshot(), sold: [...this.talks.sold], shopping: this.shopping.snapshot(),
-      health: this.self()?.vitals ? Math.round(this.self().vitals.health) : null, notes: this.notes.filter((q) => now - q.t < NOTE_MS).map(({ n, text }) => ({ n, text })), line, hints,
+      health: this.self()?.vitals ? Math.round(this.self().vitals.health) : null, notes: this.notes.filter((q) => now - q.t < NOTE_MS).map(({ n, text, again }) => ({ n, text, ...(again ? { again } : {}) })), line, hints,
       caption: this.caption ? { ...this.caption, ...(this.exhibit ? { exhibit: this.exhibit.title } : {}) } : null, moment: m ? { n: m.n, kind: m.kind, title: m.title, lines: m.lines } : null,
       crime: this.crime.snapshot(), boxes: this.boxes || [], court: this.court, sounds: this.heard, say: this.says.filter((s) => now - s.t < KEEP_MS).map((s) => ({ n: s.n, key: s.key, pack: s.pack, offset: s.offset, length: s.length, x: round(s.x), z: round(s.z), gain: round(gainOf(notchesOf(levelAt(s.db, Math.hypot(s.x - this.at.x, s.z - this.at.z)), this.volume)), 1000), stop: Boolean(s.stop) })) };
   }

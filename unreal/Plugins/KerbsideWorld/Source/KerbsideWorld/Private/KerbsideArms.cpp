@@ -106,8 +106,9 @@ void UKerbsideArms::Tick(float Dt)
         if (const TActorIterator<AKerbsideLiveCity> City(GetWorld()); City)
             if (FVector At; City->PoliceNear(Who->GetActorLocation(), 15000.f, At))
             {
+                // (From above the roofs of parked cars: one filled half the picture.)
                 const FRotator Way = (At + FVector(0.0, 0.0, 90.0) - Who->GetActorLocation() - FVector(0.0, 0.0, 60.0)).Rotation();
-                PC->SetControlRotation(FMath::RInterpTo(PC->GetControlRotation(), FRotator(FMath::Clamp(Way.Pitch, -20.0, 10.0), Way.Yaw + 9.0, 0.0), Dt, 4.f));
+                PC->SetControlRotation(FMath::RInterpTo(PC->GetControlRotation(), FRotator(FMath::Clamp(Way.Pitch - 15.0, -28.0, -12.0), Way.Yaw + 9.0, 0.0), Dt, 4.f));
             }
 #endif
     const bool bWas = bAiming;

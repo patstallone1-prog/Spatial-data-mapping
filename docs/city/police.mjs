@@ -366,7 +366,7 @@ export function createPolice(api) {
     const cutting = known && driving && u.part !== "behind" && Math.abs(car.speed) >= 5;
     if (cutting && u.cut && S.t < u.cut.till) to = u.cut;
     else if (cutting && (to = cutAt(R, streets(), u.part, { x: you.x, z: you.z, yaw: you.yaw, speed: car.speed, driving }, u))) u.cut = { ...to, till: S.t + 3 };
-    else if (known) to = placeFor(u.part, { x: you.x, z: you.z, yaw: driving ? you.yaw : S.way ?? you.yaw, speed: driving ? car.speed : S.pace || 0, driving }, u.place);
+    else if (known) to = placeFor(u.part, { x: you.x, z: you.z, yaw: driving ? you.yaw : S.way ?? you.yaw, speed: driving ? car.speed : S.pace || 0, driving }, u.place, S.t < R.law.chase.least_s);
     else if (!S.found && !u.reached) { to = S.about; if (dist(u, S.about) < 45 || (u.route && u.route.length - u.d < 3)) { u.reached = true; u.route = null; } }
     else { if (!u.route || u.route.length - u.d < 6) u.turn = (u.turn || 0) + 1; to = roamTo(R, S.seen || S.about, u.place, u.turn || 0); to = api.mainRoad?.(to.x, to.z) || to; }
     drive(u, to, dt);
@@ -417,7 +417,7 @@ export function createPolice(api) {
     if (S.aiming || (S.covering && gap < C.near_m)) { o.yaw = Math.atan2(-(you.x - o.x), -(you.z - o.z)); o.moving = false; o.run = false; o.gesture = { kind: "aim", f: 1 }; return; }
     o.gesture = null;
     if (gap > short + 0.6) { o.ran += dt; goOnFoot(o, you, runPace(R, o.ran, S.runs), dt, gap - short); } else { o.moving = false; o.run = false; o.ran = 0; }
-    const c = pinned || arrest ? null : caughtStep(R, (u.hand ||= {}), dt, { gap_m: dist(o, you), pace: S.pace });
+    const c = pinned || arrest ? null : caughtStep(R, (u.hand ||= {}), dt, { gap_m: dist(o, you), pace: S.pace, early: S.t < C.least_s });
     if (c === "held") { pinned = { u, at: { x: you.x, z: you.z, yaw: you.yaw || 0 } }; notify(`Officer ${u.name} has you on the ground.`); }
   }
   function goOnFoot(o, to, pace, dt, most = Infinity) {
@@ -431,8 +431,13 @@ export function createPolice(api) {
   }
   //: How you are going, and the way you went while they knew it (a point a metre and a half).
   function followed(dt, known) {
-    const S = chase.state, you = focus(), was = S.was; S.was = { x: you.x, z: you.z };
-    if (was && dt > 0) { const m = dist(was, you), v = m / dt; S.pace = (S.pace || 0) + (Math.min(40, v) - (S.pace || 0)) * Math.min(1, dt * 2); if (v > 3 && v < 9 && !car.active) S.runs = (S.runs || v) + (v - (S.runs || v)) * Math.min(1, dt / 2.5); if (v > 1) S.way = Math.atan2(-(you.x - was.x), -(you.z - was.z)); }
+    const S = chase.state, you = focus();
+    // (Over the last second, not from one step to the next: on a busy machine where you are comes in jumps, and step by
+    // step that was a sprint, a stop and a sprint: every runner was taken in his first minute, 2026-12-25.)
+    const T0 = (S.steps ||= []); T0.push([S.t, you.x, you.z]); while (T0.length > 2 && T0[1][0] <= S.t - 1) T0.shift();
+    const [t0, x0, z0] = T0[0], gone = S.t - t0;
+    if (gone > 0.25) { let m = 0; for (let k = 1; k < T0.length; k += 1) m += Math.hypot(T0[k][1] - T0[k - 1][1], T0[k][2] - T0[k - 1][2]); const v = Math.min(40, m / gone); S.pace = v;   // (the ground covered: back and forth between two of them is running too)
+      if (v > 3 && v < 9 && !car.active) S.runs = (S.runs || v) + (v - (S.runs || v)) * Math.min(1, dt / 2.5); if (Math.hypot(you.x - x0, you.z - z0) > gone) S.way = Math.atan2(-(you.x - x0), -(you.z - z0)); }
     if (!known) return;
     const T = (S.trail ||= []), l = T[T.length - 1]; if (!l || dist(l, you) > 1.5) { T.push({ x: you.x, z: you.z, t: S.t }); if (T.length > 400) T.splice(0, 100); }
   }
@@ -526,7 +531,8 @@ export function createPolice(api) {
       const yourV = driving ? Math.abs(car.speed) : 1.5;
       const want = Math.max(0, Math.min(chase?.state.on ? cornerPace(u, T) : D.siren_ms[1] + 4, yourV + 3 + (gap - 9) * 0.45));
       u.v += Math.max(-9 * dt, Math.min(5 * dt, want - u.v));
-      u.d = Math.min(end - (driving ? 8 : 4), u.d + Math.max(0, u.v) * dt);
+      // (Not up against you in the first three minutes: you can still back out.)
+      u.d = Math.max(u.d, Math.min(end - (chase?.state.on && chase.state.t < R.law.chase.least_s && Math.abs(car.speed) < 5 ? 15 : 8), u.d + Math.max(0, u.v) * dt));
       const p = alongTrail(T.pts, T.s, u.d);
       u.x = p.x; u.z = p.z; u.yaw = p.yaw;
     }

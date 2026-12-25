@@ -103,3 +103,11 @@ test("a chase keeps the clock's time on a busy machine: steps half a second apar
   for (let i = 0; i < 20 && S.on && !c.play.police.locked; i += 1) { c.at.ms += 400; await c.step(1); }
   const gone = (c.at.ms - ms0) / 1000; assert.ok(Math.abs(S.t - t0 - gone) < 0.7, `${(S.t - t0).toFixed(1)} s of chase in ${gone.toFixed(1)} s`);
 });
+test("the till is held up from inside: not through the door, nor from the street", async () => {
+  const c = city(); await c.step(2); let n = 0;
+  for (const pl of c.live.roster.places.values()) {
+    if (!pl.shops?.length || !pl.door || n > 3) continue; const D = pl.door; c.to(D.x + D.nx * 1.2, D.z + D.nz * 1.2); await c.step(1); if (c.play.snapshot().crime.prompt?.id !== "till") continue; n += 1;
+    for (const off of [-0.5, -1.1, -2.5, 0.2]) { c.to(D.x + D.nx * off, D.z + D.nz * off); await c.step(1); assert.notEqual(c.play.snapshot().crime.prompt?.id, "till", `${off} m in`); }
+  }
+  assert.ok(n > 0);
+});

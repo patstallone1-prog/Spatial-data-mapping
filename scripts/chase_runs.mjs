@@ -12,8 +12,8 @@ import { THREE } from "../server/live/boxes.mjs";
 import { loadDistrict } from "../server/live/district.mjs";
 import { LiveCity } from "../server/live/sim.mjs";
 
-//: (CHASE_SPRINT: how fast you really get along, m/s: 4.4 is Unreal with pictures being saved.)
-const DT = 0.1, SPRINT = Number(process.env.CHASE_SPRINT || 5.36), dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+//: (CHASE_SPRINT: how fast you really get along, m/s: 4.4 to 5 is what it came to in Unreal. CHASE_STEPS: a step's least and most, s: ".1,.3" is a busy machine.)
+const PACE = Number(process.env.CHASE_SPRINT || 5.36), EVEN = (process.env.CHASE_STEPS || "0.1,0.1").split(",").map(Number), dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export function town(cachePath = undefined, area = undefined) {
   const { R, canon } = loadCity(), live = new LiveCity({ R, district: loadDistrict({ R, canon, ...(cachePath ? { cachePath } : {}), ...(area ? { area } : {}) }), now: () => Date.UTC(2026, 11, 17, 21, 0), transit: false });
   const wall = (x, z) => Boolean(live.city.footprintAt(x, z));
@@ -23,7 +23,7 @@ export function town(cachePath = undefined, area = undefined) {
 
 //: One chase: {kind, minutes, ending: "got away" | "held down" | "pulled over" | "shot" | "still going", most (cars), first_s}.
 export async function chase(T, kind, seed, severity = 5) {
-  const { R, streets } = T, r = rng("chase-runs", kind, seed), said = [], home = { x: 0, z: 0, yaw: 0, label: "home" };
+  const SPRINT = T.sprint || PACE, STEPS = T.steps || EVEN, { R, streets } = T, r = rng("chase-runs", kind, seed), said = [], home = { x: 0, z: 0, yaw: 0, label: "home" };
   const nodes = [...streets.reach].filter((i) => { const n = streets.nodes[i]; return Math.hypot(n.x - T.at.x, n.z - T.at.z) < T.at.r; }), node = () => nodes[Math.floor(r() * nodes.length)];
   let cur = node(), end = null, t = 0; const n0 = streets.nodes[cur], you = { x: n0.x + 2, z: n0.z + 2, yaw: r() * 6.28 }, car = { active: kind === "drives", x: n0.x, z: n0.z, yaw: 0, speed: 0 };
   const patrols = []; for (let k = 0; patrols.length < 4 && k < 400; k += 1) { const i = Math.floor(r() * streets.nodes.length), n = streets.nodes[i]; const d = Math.hypot(n.x - n0.x, n.z - n0.z); if (streets.reach.has(i) && d > 180 && d < 520) patrols.push({ id: `p${k}`, x: n.x, z: n.z, yaw: r() * 6 }); }
@@ -34,7 +34,10 @@ export async function chase(T, kind, seed, severity = 5) {
   let think = 0, way = {}, nxt = null, most = 0, first = null, slow = 0, been = new Map(), tired = 0;
   const eyes = () => police.units().filter((u) => u.phase !== "leaving").flatMap((u) => (u.officer ? [{ ...u.officer, foot: true }] : [{ x: u.x, z: u.z }]));
   const seen = () => police.chase.found && police.chase.unseen_s < 0.3;
+  //: How far you have got in the last second and a half, so as to know whether you were on the move when it ended.
+  const steps = []; let on = 0, still = 0;
   while (!end && t < 620) {
+    const DT = STEPS[0] + (STEPS[1] - STEPS[0]) * r();
     const E = eyes(); if (first === null && police.chase.found) first = t;
     // (At rest till they are about; then off.)
     const flee = kind !== "shuffles" && police.chase.found;
@@ -62,16 +65,18 @@ export async function chase(T, kind, seed, severity = 5) {
       if (d - st < 0.4) { cur = nxt; nxt = null; }
     }
     if (T.log && Math.round(t * 10) % 10 === 0) { const v = dist(you, T.was || you); T.was = { ...you }; T.log.push(`${t.toFixed(0)}s v ${v.toFixed(1)} seen ${seen()} cars ${police.vehicles().length} ` + police.units().map((u) => u.officer ? `O${dist(u.officer, you).toFixed(0)}` : `c${dist(u, you).toFixed(0)}`).join(" ")); }
-    police.frame(DT); await null; t += DT; most = Math.max(most, police.vehicles().length); if (!police.chase.on && !end && !police.locked && t > 5 && !said.includes("You got away.")) { for (let k = 0; k < 400 && !end; k += 1) { police.frame(DT); await null; } end ||= "over"; }
+    steps.push([t, you.x, you.z]); while (steps[0][0] < t - 1.5) steps.shift(); on = Math.hypot(you.x - steps[0][1], you.z - steps[0][2]) / Math.max(0.1, t - steps[0][0]); if (!police.locked) still = on;
+    for (let left = DT; left > 1e-3; left -= 0.1) { police.frame(Math.min(left, 0.1)); await null; } t += DT; most = Math.max(most, police.vehicles().length); if (!police.chase.on && !end && !police.locked && t > 5 && !said.includes("You got away.")) { for (let k = 0; k < 400 && !end; k += 1) { police.frame(0.1); await null; } end ||= "over"; }
   }
-  return { kind, seed, minutes: t / 60, from_seen: first === null ? null : (t - first) / 60, ending: end || "still going", most };
+  return { kind, seed, minutes: t / 60, from_seen: first === null ? null : (t - first) / 60, ending: end || "still going", most, going: still };
 }
 export async function runs(T, kind, seeds, severity) { const out = []; for (let s = 0; s < seeds; s += 1) out.push(await chase(T, kind, s, severity)); return out; }
 export function told(list) {
   const m = list.map((q) => q.minutes).sort((a, b) => a - b), f = list.map((q) => q.from_seen ?? 0).sort((a, b) => a - b), q = (a, p) => a[Math.min(a.length - 1, Math.floor(a.length * p))].toFixed(1), n = {}; for (const e of list) n[e.ending] = (n[e.ending] || 0) + 1;
-  return `${list[0].kind.padEnd(9)} minutes: shortest ${q(m, 0)}, quarter ${q(m, 0.25)}, middle ${q(m, 0.5)}, longest ${q(m, 1)}; from first seen: middle ${q(f, 0.5)}; ${Object.entries(n).map(([k, v]) => `${k} ${v}`).join(", ")}`;
+  const early = list.filter((e) => e.minutes < 3 && e.ending !== "shot"), going = early.filter((e) => e.going > (e.kind === "drives" ? 0.7 : 2.5));
+  return `${list[0].kind.padEnd(9)} minutes: shortest ${q(m, 0)}, quarter ${q(m, 0.25)}, middle ${q(m, 0.5)}, longest ${q(m, 1)}; from first seen: middle ${q(f, 0.5)}; ${Object.entries(n).map(([k, v]) => `${k} ${v}`).join(", ")}${early.length ? `; under three minutes ${early.length}, on the move when taken ${going.length}` : ""}`;
 }
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const T = town(); T.at = { x: -1500, z: -300, r: 420 }; const seeds = Number(process.argv[2] || 50), severity = Number(process.argv[3] || 5), kinds = process.argv.slice(4);
-  for (const kind of kinds.length ? kinds : ["runs", "drives", "hides", "shuffles", "armed"]) console.log(told(await runs(T, kind, seeds, severity)));
+  for (const kind of kinds.length ? kinds : ["runs", "drives", "hides", "shuffles", "armed"]) { const l = await runs(T, kind, seeds, severity); console.log(told(l)); if (process.env.CHASE_EACH) for (const e of l.filter((q) => q.minutes < 3).slice(0, Number(process.env.CHASE_EACH))) console.log("   ", e.seed, e.minutes.toFixed(2), e.ending, `going ${e.going.toFixed(1)} m/s`); }
 }

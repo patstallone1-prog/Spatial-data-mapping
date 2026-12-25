@@ -16,7 +16,9 @@ import { hash32 } from "../../docs/city/people.mjs";
 import { answerOf, fenceAt } from "../../docs/city/robbery.mjs";
 import { temperamentOf } from "../../docs/city/temperament.mjs";
 
-const KEEP_MS = 2500, TILL_M = 3.2, NOTICE_M = 14;
+const KEEP_MS = 2500, TILL_M = 3, NOTICE_M = 14;
+//: So far in past the door's line is inside (m).
+const INSIDE_M = 0.6;
 //: How long an emptied-out drawer stands open, and how far off you are when it is shut behind you.
 const DRAWER_MS = 45_000, SHUT_M = 9;
 
@@ -37,7 +39,8 @@ export class LiveRobbery {
     for (const q of P.people) { const dx = q.x - at.x, dz = q.z - at.z, d = Math.hypot(dx, dz); if (d < bd && !q.down && q.person && !q.extra && !q.clerk && (dx * fx + dz * fz) / Math.max(d, 0.01) > 0.6) { best = q; bd = d; } }
     return best;
   }
-  //: The till you are at: inside a shop's walls near its counter, or at its door.
+  //: The till you are at: inside the shop, within three metres of it and nothing between. In the street, or in the
+  //: doorway, it is the door's own prompt (it was offered through the door, 2026-12-25).
   till() {
     const P = this.play, at = P.at; let best = null, bd = TILL_M;
     // In a shop with its goods out: the till that is there, or the one already serving by the door.
@@ -45,13 +48,15 @@ export class LiveRobbery {
     for (const pl of P.live.roster.places.values()) {
       if (!pl.shops?.length || Math.abs(pl.x - at.x) > 60 || Math.abs(pl.z - at.z) > 60) continue;
       const d = pl.door || pl.front; if (!d || !Number.isFinite(d.nx)) continue;
-      // (In a dining room whose counter is known, behind that, and only there; else a step inside the door.)
-      const k = P.shopping?.counters.get(String(pl.id)), t = k || { x: d.x + d.nx * 2.2, z: d.z + d.nz * 2.2, yaw: Math.atan2(d.nx, d.nz) }, m = Math.min(Math.hypot(t.x - at.x, t.z - at.z), k ? Infinity : Math.hypot(d.x - at.x, d.z - at.z));
-      const c = k && this.clerks.get(String(pl.id)); if (c && !c.act) Object.assign(c, k);
-      if (m < bd) { bd = m; best = { place: pl, x: t.x, z: t.z, yaw: t.yaw }; }
+      // (In a dining room whose counter is known, behind that; else a step inside the door. From inside only.)
+      const c = P.shopping?.counters.get(String(pl.id)), t = c || { x: d.x + d.nx * 2.2, z: d.z + d.nz * 2.2, yaw: Math.atan2(d.nx, d.nz) }, k = Math.hypot(d.nx, d.nz) || 1, inside = ((at.x - d.x) * d.nx + (at.z - d.z) * d.nz) / k > INSIDE_M;
+      const was = c && this.clerks.get(String(pl.id)); if (was && !was.act) Object.assign(was, c);
+      const m = inside ? Math.hypot(t.x - at.x, t.z - at.z) : Infinity; if (m < bd && this.sees(at, t)) { bd = m; best = { place: pl, x: t.x, z: t.z, yaw: t.yaw }; }
     }
     return best;
   }
+  //: Nothing between you and it: both in the one building, none of another's walls.
+  sees(at, t) { const C = this.play.live.city, a = C.footprintAt(at.x, at.z), b = C.footprintAt(t.x, t.z); return !a || !b || a === b || (a.pl?.id ?? a.id) === (b.pl?.id ?? b.id); }
   //: Whoever works there, stood at it: one of the city's own, moved, never a new one.
   clerkOf(t) {
     const P = this.play, id = String(t.place.id); if (this.clerks.has(id)) return this.clerks.get(id);
