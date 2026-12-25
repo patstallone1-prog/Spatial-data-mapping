@@ -555,7 +555,7 @@ export function createPolice(api) {
     if (!api.stepAway) { o.x += way.x * st; o.z += way.z * st; }
     o.yaw = Math.atan2(-w.x, -w.z); o.moving = st > 1e-4; o.run = pace > 2.5;
   }
-  //: How you are going: what is there to be seen of it.
+  //: How you are going: what is there to be seen of it. (Only a sprint sets their pace: they slowed for whoever merely walked away.)
   function followed(dt) {
     const you = focus();
     // (Over the last second, not from one step to the next: on a busy machine where you are comes in jumps, and step by
@@ -565,7 +565,7 @@ export function createPolice(api) {
     let m = 0; for (let k = 1; k < T0.length; k += 1) m += Math.hypot(T0[k][1] - T0[k - 1][1], T0[k][2] - T0[k - 1][2]); const v = going.pace = Math.min(40, m / gone);   // (the ground covered: back and forth between two of them is running too)
     if (m > 60 && !car.active) { going.pace = 0; T0.splice(0, T0.length - 1); return; }   // (set down somewhere else, not run there)
     if (Math.hypot(you.x - x0, you.z - z0) > gone) going.way = Math.atan2(-(you.x - x0), -(you.z - z0));
-    const S = chase?.state; if (S?.on && v > 3 && v < 9 && !car.active) S.runs = (S.runs || v) + (v - (S.runs || v)) * Math.min(1, dt / 2.5);
+    const S = chase?.state; if (S?.on && v > SE.noise.run_ms && v < 9 && !car.active) S.runs = (S.runs || v) + (v - (S.runs || v)) * Math.min(1, dt / 2.5);
   }
   //: By the streets to ``to``, its siren on, round whoever is in the way.
   function drive(u, to, dt) {

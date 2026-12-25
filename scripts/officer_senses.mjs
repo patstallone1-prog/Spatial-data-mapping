@@ -33,8 +33,8 @@ export async function scene({ you: move, start, reported = false, seconds = 20, 
 }
 const walk = (v, x = 3) => (t, me) => { me.x = x; me.z = 14 - v * t; return null; };
 export const SCENES = {
-  "walk past him, nobody has reported you": { start: { x: 3, z: 14 }, you: walk(1.3), seconds: 24 },
-  "run past him": { start: { x: 3, z: 14 }, you: walk(5.2), seconds: 14 },
+  "walk past him, nobody has reported you": { start: { x: 3, z: 14 }, you: walk(4.02), seconds: 24 },
+  "run past him": { start: { x: 3, z: 14 }, you: walk(5.36), seconds: 14 },
   "drop something behind him": { start: { x: 1, z: 7 }, you: (t) => (Math.abs(t - 1) < 0.05 || Math.abs(t - 3) < 0.05 ? "crash_small" : null), seconds: 30 },
   "reported: run off round two corners, and away": { start: { x: 2, z: -62 }, reported: true, seconds: 100, you: (t, me, cop) => { if (!me.off && dist(me, cop) > 46) { me.z += 0.13; return null; } me.off = true; if (me.z > -98 && me.x < 50) me.z -= 0.52; else if (me.x < 98) me.x += 0.52; else if (me.z < 60) me.z += 0.52; return null; } },
   "reported: he sees you, and you stand still behind a van": { start: { x: 6, z: -30 }, reported: true, seconds: 90, tall: [{ x: 9, z: -50, yaw: 0, width: 2.1, length: 6 }], you: (t, me, cop) => { if (!me.off && t < 4) return null; me.off = true; const to = me.z > -54 && me.x < 10.5 ? { x: 11, z: -46 } : { x: 11, z: -50 }, L = dist(me, to); if (L > 0.3) { me.x += (to.x - me.x) / L * Math.min(L, 0.52); me.z += (to.z - me.z) / L * Math.min(L, 0.52); } return null; } },

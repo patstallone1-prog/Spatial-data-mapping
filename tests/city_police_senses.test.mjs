@@ -9,7 +9,7 @@ const wall = (ax, az, bx, bz) => (az > -5) !== (bz > -5) && Math.min(ax, bx) < 2
 
 test("a) hearing: louder the faster, less with distance and through a building, and only about where", () => {
   const reach = [0.6, 1.3, 3, 5.3].map((v) => stepNoise(R, v).reach); assert.ok(reach.every((r, i) => !i || r > reach[i - 1]), `${reach}`); assert.equal(stepNoise(R, 0), null);
-  assert.deepEqual([0.6, 1.3, 5.3].map((v) => stepNoise(R, v).kind), ["creep", "walk", "run"]);
+  assert.deepEqual([0.6, 1.6, 4.02, 5.36].map((v) => stepNoise(R, v).kind), ["creep", "walk", "walk", "run"]);   // (the walker's own paces: KerbsideWorldActors.h)
   const S = W.noise.sounds; assert.ok(S.shot > S.glass && S.glass > S.crash_small && S.crash_small > reach[1]); assert.ok(carNoise(R, 20).reach > carNoise(R, 2).reach && carNoise(R, 10, 1).kind === "tyres");
   const at = (d, o = {}) => hears(R, eye, { x: d, z: 0, reach: 20, kind: "run" }, { seed: 3, ...o });
   assert.ok(at(3).loud > at(12).loud); assert.equal(at(21), null); assert.equal(at(12, { walls: true }), null); assert.ok(at(3, { walls: true }).loud < at(3).loud);
@@ -39,7 +39,7 @@ function watch({ you, known = 0, kind = null, at_s = 1, seconds = 12, light = "d
 }
 const past = (v, side = 3) => (t) => ({ x: side, z: 12 - v * t, speed: v });
 test("c) walking calmly past an officer with no report of you is nothing, however long and however near", () => {
-  for (const side of [1, 3, 8]) { const r = watch({ you: past(1.3, side), seconds: 40 }); assert.equal(r.top, 0); assert.deepEqual(r.said, ["calm"]); }
+  for (const side of [1, 3, 8]) { for (const v of [1.3, 4.02]) { const r = watch({ you: past(v, side), seconds: 40 }); assert.equal(r.top, 0, `${v} m/s, ${side} m off`); assert.deepEqual(r.said, ["calm"]); } }
   assert.equal(watch({ you: () => ({ x: 0.5, z: -2, speed: 0 }), seconds: 300 }).top, 0);
 });
 test("c) run past: he looks round, and that is all; something dropped behind him: he looks, and comes over; broken glass the same, and then it was nothing", () => {
@@ -70,4 +70,10 @@ test("e) shares: one behind, one ahead that is there before you, two at the ways
   assert.deepEqual(doing, ["last place", "head off", "exit", "exit", "sweep", "sweep"]); assert.ok(q.get("u1").z < -90 && Math.abs(q.get("u1").x) < 150, "on your likely way"); const v = R.law.senses.area.foot_ms * 15; for (const u of ["u2", "u3"]) assert.ok(Math.abs(q.get(u).x) + Math.abs(q.get(u).z) > v, "outside where you can have got to");
   const at = [...q.values()]; for (let i = 0; i < at.length; i += 1) for (let j = i + 1; j < at.length; j += 1) assert.ok(at[i].node !== at[j].node || at[i].node === null);
   const looked = new Map([[q.get("u4").node, 99]]); assert.notEqual(sharesOf(R, streets, last, 15, units, looked, 100).get("u4").node, q.get("u4").node, "looked at already: somewhere else");
+});
+
+test("the paces the rules know are the walker's own", () => {
+  const h = readFileSync(new URL("../unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Public/KerbsideWorldActors.h", import.meta.url), "utf8"), ms = (k) => Number(h.match(new RegExp(`${k} = ([0-9.]+)f`))[1]) / 100;
+  assert.equal(stepNoise(R, ms("WalkCmPerSecond")).kind, "walk"); assert.equal(stepNoise(R, ms("SprintCmPerSecond")).kind, "run");
+  assert.ok(stepNoise(R, ms("WalkCmPerSecond")).reach <= 5.1);
 });
