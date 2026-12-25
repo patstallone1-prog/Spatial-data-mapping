@@ -4022,9 +4022,11 @@ export class Drivers {
       // (Behind one going its own way -- the car ahead in a queue -- no nearer than ``queue_gap_m``,
       // whatever let it on: a junction to be cleared, a queue let go, room being made. Those
       // stopped only at a hand's width, 0.25 m: bumper to bumper. 2026-12-12.)
-      const test = (oid, ob, oyaw) => {
+      const test = (oid, ob, oyaw, long = false) => {
         if (who || oid === id) return;
-        const o = ob.at[Math.floor(ob.at.length / 2)];
+        // (Ahead by its middle; a bus by the part of it nearest: turning by its nose its middle was behind already, and cars
+        // drove through the bus stood in the mouth of a junction, docs/172.)
+        let o = ob.at[Math.floor(ob.at.length / 2)]; if (long) { const nx = b.x + fx * reach / 2, nz = b.z + fz * reach / 2; for (const q of ob.at) if (Math.hypot(q[0] - nx, q[1] - nz) < Math.hypot(o[0] - nx, o[1] - nz)) o = q; }
         // (In its own lane: one alongside in the next lane is passed at a hand's width as ever.)
         // (At a queue's pace: a car that cannot stop in time still hits what it hits.)
         const queued = slow && dir > 0 && oyaw !== undefined && Math.cos(oyaw - a.yaw) > 0.7 && Math.abs((o[0] - a.x) * fz - (o[1] - a.z) * fx) < 1.3;
@@ -4043,7 +4045,7 @@ export class Drivers {
       near(b.x, b.z, reach + T.queue_gap_m, (oid) => { const o = pos.get(oid); test(oid, o.body, o.yaw); });
       // (A parked car the page told of never stops a car dead: it is seen ahead and gone round, or
       // passed as it is -- ``passTold``; stopped at by this last check it headed 15 stalls a run.)
-      for (let k = 0; k < others.length; k += 1) if (!blockers[k].told) test(others[k].id, others[k].body, blockers[k].yaw);
+      for (let k = 0; k < others.length; k += 1) if (!blockers[k].told) test(others[k].id, others[k].body, blockers[k].yaw, (blockers[k].length || 0) > 7);
       return who;
     };
     //: Whether a car's move from ``a`` to ``b`` takes it into the side of one whose middle is behind its own.
@@ -5492,7 +5494,9 @@ export class Drivers {
   //: often the car's own -- a car on Fillmore or Lombard waited a lane's width and more short of a
   //: side street's crosswalk, its turn signalled in the middle of the block (the owner, 2026-12-14:
   //: "the top car in a line must drive all the way up to a few feet behind the crosswalk").
-  stopLine(node, c, inU = null) {
+  //: (``keepBack(node, inU, length, line)``: further back where a bus turning there would swing through whoever stood at the line.)
+  stopLine(node, c, inU = null) { const line = this.ownLine(node, c, inU); return inU && this.keepBack ? this.keepBack(node, inU, c.length || 4.5, line) : line; }
+  ownLine(node, c, inU = null) {
     // (As drawn -- docs/137a: its nose a little short of the stop bar painted across its way in,
     // or of the crossing drawn there where no bar is.)
     const nav = inU ? drawnNav() : null;

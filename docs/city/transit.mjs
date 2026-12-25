@@ -403,6 +403,18 @@ export function prepareBusTracks(lines, ms, x, z, reach, budget = 3) {
   }
 }
 //: The bus stops of the lines, for drawing and for waiting at: [{x, z, name, routes}].
+//: The turns buses make within ``r`` metres of (x, z): each a list of where the bus is, half a second apart, [{x, z, yaw}].
+export function turnsAt(lines, x, z, r = 24) {
+  const out = [], done = new Set();
+  for (const line of lines) for (const seg of line.path ? line.timeline : []) {
+    if (seg.kind === "dwell" || seg.d1Rough === undefined) continue; let near = false;
+    for (let d = seg.d0Rough; d <= seg.d1Rough && !near; d += 8) { const c = centreOn(line.path.route, d); near = Math.hypot(c.x - x, c.z - z) < r; }
+    if (!near) continue; const tr = trackOf(line, seg); let run = [];
+    const keep = () => { if (run.length > 2) { const a = run[0].yaw, b = run[run.length - 1].yaw; if (Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a))) > 0.6) { const key = [run[0], run[run.length - 1]].map((q) => `${Math.round(q.x / 3)},${Math.round(q.z / 3)}`).join(">"); if (!done.has(key)) { done.add(key); out.push(run); } } } run = []; };
+    for (let t = 0; t <= seg.t1 - seg.t0; t += 0.5) { const q = trackAt(tr, t); if (Math.hypot(q.x - x, q.z - z) < r) run.push({ x: q.x, z: q.z, yaw: q.yaw }); else keep(); } keep();
+  }
+  return out;
+}
 export function stopsOf(lines) {
   const out = [];
   for (const line of lines) for (const c of line.stops) {

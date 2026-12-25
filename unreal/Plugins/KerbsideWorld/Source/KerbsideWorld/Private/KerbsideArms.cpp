@@ -16,6 +16,8 @@
 #include "KerbsidePlay.h"
 #include "KerbsideWorldActors.h"
 #include "HAL/IConsoleManager.h"
+#include "HAL/PlatformTime.h"
+#include "Misc/FileHelper.h"
 #include "InputKeyEventArgs.h"
 #include "TimerManager.h"
 
@@ -42,6 +44,20 @@ static FAutoConsoleCommandWithWorldAndArgs PressCommand(TEXT("Kerbside.Press"), 
     }));
 // "Kerbside.Watch 1": the view kept on the nearest officer, or patrol car, for pictures of a chase (0: let go).
 static TAutoConsoleVariable<int32> WatchPolice(TEXT("Kerbside.Watch"), 0, TEXT("1: the view turns to the nearest police (pictures only)"));
+// "Kerbside.StandBy <file>": stood where the file says ("n x y yaw pitch", Unreal's own), once for each new n: for pictures of
+// somebody who does not stand still, led by a script that sees where they are.
+static TAutoConsoleVariable<FString> StandFile(TEXT("Kerbside.StandBy"), TEXT(""), TEXT("a file with the place to stand (pictures only)"));
+static void StandBy(AKerbsideWalker* Who, APlayerController* PC)
+{
+    static double ReadAt = 0.0; static FString Had;
+    const FString File = StandFile.GetValueOnGameThread(); const double Now = FPlatformTime::Seconds();
+    if (File.IsEmpty() || Now - ReadAt < .1) return;
+    ReadAt = Now; FString Text; TArray<FString> Part;
+    if (!FFileHelper::LoadFileToString(Text, *File) || Text.TrimStartAndEnd().ParseIntoArray(Part, TEXT(" ")) < 5 || Part[0] == Had) return;
+    Had = Part[0]; const float Yaw = FCString::Atof(*Part[3]);
+    Who->StandAt(FVector2D(FCString::Atod(*Part[1]), FCString::Atod(*Part[2])), Yaw, false);
+    PC->SetControlRotation(FRotator(FCString::Atof(*Part[4]), Yaw, 0.f));
+}
 // "Kerbside.BesideSomeone [cm]": the walker stood in front of whoever is nearest, facing them.
 static FAutoConsoleCommandWithWorldAndArgs BesideCommand(TEXT("Kerbside.BesideSomeone"), TEXT("Kerbside.BesideSomeone [cm]: stand by the nearest person"),
     FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
@@ -102,6 +118,7 @@ void UKerbsideArms::Tick(float Dt)
     const UKerbsideGlass* Glass = GetWorld()->GetSubsystem<UKerbsideGlass>();
     const double Now = GetWorld()->GetTimeSeconds();
 #if !UE_BUILD_SHIPPING
+    if (PC && Who) StandBy(Who, PC);
     if (WatchPolice.GetValueOnGameThread() && PC && Who)
         if (const TActorIterator<AKerbsideLiveCity> City(GetWorld()); City)
             if (FVector At; City->PoliceNear(Who->GetActorLocation(), 15000.f, At))
