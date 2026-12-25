@@ -33,6 +33,8 @@ const r3 = (v) => Math.round(v * 1000) / 1000 + 0;
 const OBJECTS = new URL("../../docs/city/objects.json", import.meta.url);
 //: How near a till you are asked to pay (m, as the page's shop-floor.mjs ASK_M), and how much is a full bag.
 const BEHIND_M = 0.42;
+//: ... and how far beside a restaurant's till: its screen, a word on its back, stood before the clerk's face (docs/172).
+const BESIDE_M = 0.48;
 export const TILL_M = 2.3, FULL = 24;
 //: A garment hangs every so far along its rail (m), its top this high, so many of a kind together.
 const RAIL = { every: 0.17, y: 1.56, run: 4 }, TABLE = { every: 0.36, y: 0.806 };
@@ -68,7 +70,7 @@ export function counterBehind(R, place, door) {
   if (!F) return null;
   const plan = planRestaurant({ width: Math.max(0.5, F.width - 0.06), depth: Math.max(0.5, F.depth - 0.03), doorX: F.doorX }, restaurantService(R, kitchen)), f = plan.fixtures.find((q) => q.role === "counter");
   // (Its till stands a quarter along it: restaurant-scene.mjs "Checkout".)
-  return f ? { ...outOf(F, f.x + f.w * 0.26, f.z + f.d / 2 + BEHIND_M), yaw: Math.atan2(F.nx, F.nz) } : null;
+  return f ? { ...outOf(F, f.x + f.w * 0.26 - Math.min(BESIDE_M, f.w * 0.26), f.z + f.d / 2 + BEHIND_M), yaw: Math.atan2(F.nx, F.nz) } : null;
 }
 //: Where the exported room is lit from (shop_rooms.mjs shopRoom ``lights``).
 const LAMP_M = 0.5;

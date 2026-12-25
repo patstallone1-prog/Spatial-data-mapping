@@ -691,6 +691,11 @@ bool FKerbsideBrokenGlassTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("North is the page's nought, and up is up"), FMath::IsNearlyZero(Way.X, 1e-4) && FMath::IsNearlyEqual(Way.Y, UE_DOUBLE_PI / 4.0, 1e-4));
     const FQuat Gun = UKerbsideArms::Turned(FVector::ForwardVector, FVector::RightVector, FVector::UpVector, 0.f);
     TestTrue(TEXT("The barrel is ahead and the sights are up"), Gun.GetForwardVector().Equals(FVector::ForwardVector, .001) && Gun.GetUpVector().Equals(FVector::UpVector, .001));
+    // A crowbar (its length up the model from its end) in a right hand hanging down, facing east: the palm is to the north.
+    const FVector Wrist(0.0, 20.0, 80.0); const FTransform Bar = UKerbsideGlass::Held(FVector(0.0, 0.0, 30.0), FVector(2.2, 6.9, 30.0), Wrist, FVector::DownVector, FVector(0.0, -1.0, 0.0));
+    const FVector End = Bar.TransformPosition(FVector::ZeroVector), Claw = Bar.TransformPosition(FVector(0.0, 0.0, 60.0)), Fist = Bar.TransformPosition(FVector(0.0, 0.0, 15.0));
+    TestTrue(TEXT("Its claw is ahead and down, its end behind"), Claw.X > 30.0 && Claw.Z < End.Z && End.X < 0.0);
+    TestTrue(TEXT("It is by the palm, and goes past the hip, not through it"), FVector::Dist(Fist, Wrist) < 12.0 && FMath::IsNearlyEqual(End.Y, Claw.Y, .1) && Claw.Y > 12.0);
     TestEqual(TEXT("Time left"), UKerbsideArms::Clock(245), FString(TEXT("4:05")));
     TestEqual(TEXT("What a till gave you is seen beside the bank's"), AKerbsideLiveCity::MoneyText(200000, 76305, TEXT("\u20A1")), FString(TEXT("Bank \u20A12,000.00   Cash \u20A1763.05")));
     return true;

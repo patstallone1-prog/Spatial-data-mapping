@@ -67,6 +67,8 @@ public:
     /** Where a throw is after ``T`` seconds. Pure. */
     static FVector ArcAt(const FVector& From, const FVector& Speed, float T) { return From + Speed * T - FVector(0.0, 0.0, 490.5 * T * T); }
 
+    /** Where a thing with these bounds (cm) is, held in a hand: its wrist, the way its fingers go, the way its palm faces. Pure. */
+    static FTransform Held(const FVector& Middle, const FVector& Half, const FVector& Hand, const FVector& Along, const FVector& Palm);
     static constexpr int32 HolesMost = 8;
 
 private:
