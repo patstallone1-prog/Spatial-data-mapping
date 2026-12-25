@@ -238,7 +238,7 @@ export class ShopRoom {
     const c = S.card && this.R.items[S.card.sku];
     out.shop = { id: S.id, n: S.n, name: S.name, gone: [...S.gone.keys()],
       card: c ? { good: S.card.good, sku: S.card.sku, name: c.name, price: dollars(this.play.world()?.priceAt?.({ id: S.id }, S.card.sku) ?? c.price) } : null,
-      checkout: till ? { lines: bill.lines.map((l) => ({ id: l.id, text: l.n > 1 ? `${l.name} x${l.n}` : l.name, price: dollars(l.price) })), tax: dollars(bill.tax), total: dollars(bill.total), pay: payText(bill.total), confirm: S.asked } : null };
+      checkout: till ? { lines: [...bill.lines.map((l) => ({ id: l.id, text: l.n > 1 ? `${l.name} x${l.n}` : l.name, price: dollars(l.price) })), ...(bill.fee ? [{ id: "fee", text: "Card fee", price: dollars(bill.fee) }] : [])], tax: dollars(bill.tax), total: dollars(bill.total), pay: payText(bill.total), confirm: S.asked } : null };
     return out;
   }
 }

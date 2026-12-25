@@ -45,8 +45,8 @@ test("what you pick is in the bag, unpaid, until one press pays for all of it", 
   const bill = w.bagBill(p, grocer), had = w.ledger.balance(p.account);
   assert.equal(bill.price, 2 * R.items.milk.price + R.items.bread.price);
   const r = go("bag_pay", { place: grocer });
-  assert.equal(r.total, bill.total, "the button's sum is what the till takes");
-  assert.equal(had - w.ledger.balance(p.account), r.total + cardFee(R, r.total));
+  assert.equal(had - w.ledger.balance(p.account), bill.total, "the button's sum is what leaves your account, the card's fee and all");
+  assert.equal(bill.total, r.total + cardFee(R, r.total));
   assert.equal(p.bag.unpaid, 0);
   assert.deepEqual(p.bag.items.map((l) => [l.id, l.n, l.from]).sort(), [["bread", 1, null], ["milk", 2, null]]);
   const out = go("bag_leave", { place: grocer });

@@ -64,7 +64,8 @@ export function installBags(CityWorld, CityError) {
     if (!open && !mine.size) return null;
     return { kind: p.bagged?.kind || p.trolley?.bag || "tote", items, unpaid };
   };
-  //: What the till will ask: {lines: [{id, name, n, price}], price, tax, total}.
+  //: What the till will ask, to the cent: {lines: [{id, name, n, price}], price, tax, fee, total}; ``fee``, what
+  //: paying it as you would (wallet.mjs planPay: a credit card) adds. Short of money, it is without one.
   W.bagBill = function (p, place) {
     const here = this.where(p), lines = [];
     let price = 0, tax = 0;
@@ -73,7 +74,9 @@ export function installBags(CityWorld, CityError) {
       lines.push({ id, name: spec.name, n, price: each * n });
       price += each * n; tax += itemTax(this.R, here.chain, spec, each * n, this.laws);
     }
-    return { lines, price, tax, total: price + tax };
+    let fee = 0;
+    if (price) try { fee = this.planPay(p, price + tax).fee || 0; } catch { fee = 0; }
+    return { lines, price, tax, fee, total: price + tax + fee };
   };
 
   //: The shop's bag on your arm, as you come in.
