@@ -29,6 +29,8 @@ const BAG = "imp_trash_bag", BOX = "ph_cardboard_box_01";
 //: The trades a shop takes on over its counter, the plainest first.
 const TRADES = ["clerk", "grocer", "pharmacy_tech", "stylist", "laundry_attendant", "teller", "attendant", "server", "barista", "baker", "bartender"];
 const DONE = { sweep: "Swept into a heap.", stock: "The shelf is full.", unload: "The delivery is in.", rubbish: "The rubbish is out." };
+//: How far along the front from the door the van may stand (m), the nearest first.
+const VAN_ALONG = [0, 3.5, -3.5, 7, -7, 10.5, -10.5, 14, -14, 18, -18, 22, -22];
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), facing = (from, to) => Math.atan2(-(to.x - from.x), -(to.z - from.z));
 
 export class LiveWork {
@@ -58,6 +60,12 @@ export class LiveWork {
   at(f, out, side) { return { x: f.x + f.ox * out + f.ax * side, z: f.z + f.oz * out + f.az * side }; }
   //: On the pavement ``side`` along from the door, or as near as there is any.
   pave(f, side) { const ok = (q) => this.road(q.x, q.z) !== true && !this.indoors(q.x, q.z); for (const k of [1, 0.6, -1, 0.3, -0.6, 0]) for (const o of [0, 0.4, -0.4, 0.9]) { const q = this.at(f, f.walk + o, side * k); if (ok(q)) return q; } return this.at(f, f.walk, 0); }
+  //: Where you stand to do something at ``to``: ``m`` off it on clear pavement, on the far side of it from ``from`` if that will do.
+  back(to, m, from) {
+    const a0 = Math.atan2(to.z - from.z, to.x - from.x);
+    for (const k of [m, m * 0.7]) for (const t of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.4, -2.4, Math.PI]) { const q = { x: to.x + Math.cos(a0 + t) * k, z: to.z + Math.sin(a0 + t) * k }; if (this.road(q.x, q.z) !== true && !this.indoors(q.x, q.z)) return q; }
+    return { x: to.x, z: to.z };
+  }
   //: ``n`` scraps about a spot, the same ones every time.
   scraps(id, spot, n, wide = 1.1) {
     return Array.from({ length: n }, (_, k) => {
@@ -79,10 +87,10 @@ export class LiveWork {
   look() {
     const P = this.play, w = P.world(), p = this.p(), out = []; if (!w?.workDue || !p) return out;
     const sweep = this.task("sweep"); if (sweep?.place) {
-      const f = this.front(sweep.place); if (f) { const s = this.site(`sweep:${sweep.task.id}`, () => { const spot = this.pave(f, 1.2); return { act: "sweep", target: String(sweep.place.id), spot, place: sweep.place, things: this.scraps(`sweep:${sweep.task.id}`, spot, ACT.sweep.units) }; }); if (s) out.push(s); }
+      const f = this.front(sweep.place); if (f) { const s = this.site(`sweep:${sweep.task.id}`, () => { const to = this.pave(f, 1.2), heap = this.pave(f, 2.4); return { act: "sweep", target: String(sweep.place.id), spot: this.back(to, 0.9, heap), to, heapAt: heap, place: sweep.place, things: this.scraps(`sweep:${sweep.task.id}`, to, ACT.sweep.units, 0.6) }; }); if (s) out.push(s); }
     }
     for (const c of this.cansNear(TOLD_M)) if (w.workDue(p, "litter", c.id)) { const s = this.site(`litter:${c.id}`, () => {
-      for (let k = 0; k < 12; k += 1) { const a = (chance(c.id, "way") + k / 12) * 6.283, spot = { x: c.x + Math.cos(a) * 2.4, z: c.z + Math.sin(a) * 2.4 }; if (this.road(spot.x, spot.z) === false && !this.indoors(spot.x, spot.z)) return { act: "litter", target: c.id, spot, things: this.scraps(`litter:${c.id}`, spot, ACT.litter.units, 0.9) }; }
+      for (let k = 0; k < 12; k += 1) { const a = (chance(c.id, "way") + k / 12) * 6.283, spot = { x: c.x + Math.cos(a) * 2.4, z: c.z + Math.sin(a) * 2.4 }; if (this.road(spot.x, spot.z) === false && !this.indoors(spot.x, spot.z)) return { act: "litter", target: c.id, spot: this.back(spot, 0.6, c), to: spot, things: this.scraps(`litter:${c.id}`, spot, ACT.litter.units, 0.5) }; }
       return { act: "litter", target: c.id, spot: null, things: [] };
     }); if (s.spot) out.push(s); }
     for (const s of this.sites.values()) if (s.heap && far(s.spot, P.at) < TOLD_M) out.push(s);
@@ -111,13 +119,20 @@ export class LiveWork {
     for (const z of [0.9, 1.3, 1.8, 2.4]) for (const x of [1.1 * side, -1.1 * side, 1.6 * side, -1.6 * side]) { const at = outOf(F, (S.room.plan.doorX || F.doorX || 0) + x, z), q = this.clear(S, at, 0, 0); if (q) return { ...q, y: S.room.floor }; }
     return null;
   }
+  //: Nothing stands by the kerb where the van would: what goes by in the lane beside is not in its way.
+  vacant(k, f) {
+    return !this.play.shownVehicles?.some((v) => {
+      const x = v.x - k.x, z = v.z - k.z, along = Math.abs(x * f.ax + z * f.az), out = Math.abs(x * f.ox + z * f.oz);
+      return out < 1.9 && along < (/bus|truck|tram/.test(String(v.model)) ? 9.5 : 6);
+    });
+  }
   //: The van at the kerb and its boxes by it. (It comes while you cannot see the street: from indoors, or from a way off.)
   delivery({ task, place }) {
     const id = `unload:${task.id}`, had = this.sites.get(id); if (had) { had.seen = this.play.now(); return had; }
     const f = this.front(place), P = this.play; if (!f || f.kerb === null || !(P.shopping?.now || far(f, P.at) > 45)) return null;
-    for (const side of [0, 7, -7, 13, -13]) {
+    for (const side of VAN_ALONG) {
       const k = this.at(f, f.kerb + 1.15, side), pave = this.at(f, f.kerb - 0.7, side - 3.6);
-      if (!this.road(k.x, k.z) || this.road(pave.x, pave.z) || this.indoors(pave.x, pave.z) || P.shownVehicles?.some((v) => far(v, k) < 6.6)) continue;
+      if (!this.road(k.x, k.z) || this.road(pave.x, pave.z) || this.indoors(pave.x, pave.z) || !this.vacant(k, f)) continue;
       this.van = { id: `van:${task.id}`, model: "delivery_van", x: k.x, z: k.z, yaw: Math.atan2(-f.ax, -f.az), parked: true, speed: 0, place: String(place.id) };
       const things = [0, 1, 2].map((i) => ({ id: `${id}:${i}`, model: BOX, s: 1.15, x: pave.x + f.ax * (i % 2) * 0.62, z: pave.z + f.az * (i % 2) * 0.62, y: null, up: i === 2 ? 0.32 : 0, yaw: Math.atan2(f.ox, f.oz) + (i - 1) * 0.12, n: 0 }));
       const s = { id, act: "unload", target: String(place.id), place, spot: pave, reach: 2, things, seen: P.now() }; this.sites.set(id, s); return s;
@@ -203,7 +218,7 @@ export class LiveWork {
     if (lift) { const t = site.things.pop(); this.lifted = P.now(); this.load = { act: row.id, model: t?.model || BOX, s: t?.s || 1, big: row.id === "unload", place: site.place, site }; return { ok: true, lifted: true }; }
     this.held = true;
     this.on = { row, site, units: site.units, done: 0, k: 0, at: { x: P.at.x, z: P.at.z }, face: facing(P.at, site.to || site.things?.[0] || site.spot), letGo: null, sending: false, hits: 0, clip: null };
-    if (row.id === "sweep") { const f = this.front(site.place); this.on.heap = this.pave(f, 2.4); }
+    if (row.id === "sweep") this.on.heap = site.heapAt;
     return { ok: true, units: site.units };
   }
   //: A piece of it done: told to the world, and shown.
@@ -224,7 +239,7 @@ export class LiveWork {
   }
   async finished(o, r) {
     const P = this.play, s = o.site; this.on = null; this.sites.delete(s.id);
-    if (o.row.id === "sweep") { const id = `heap:${s.target}`; this.sites.set(id, { id, act: "litter", target: id, spot: o.heap, things: s.things, heap: s.target, place: s.place, seen: P.now() }); }
+    if (o.row.id === "sweep") { const id = `heap:${s.target}`; this.sites.set(id, { id, act: "litter", target: id, spot: this.back(o.heap, 0.6, s.to), to: o.heap, things: s.things, heap: s.target, place: s.place, seen: P.now() }); }
     if (o.row.id === "litter") this.load = { act: "litter", model: BAG, s: 1, big: false, place: s.place || null };
     if (o.row.id === "board") { const q = this.crime.glass.of(s.target); if (q) this.crime.glass.had.set(s.target, { ...q, state: "boarded", hole: null, ragged: 0 }); if (r.paid) P.notify(`Boarded up. The owner pays you ${this.R.fmt(r.paid)}.`); }
     if (DONE[o.row.id]) P.notify(DONE[o.row.id]);
@@ -263,8 +278,8 @@ export class LiveWork {
   async clockOut() { const P = this.play, r = await P.send("clock_out", {}); if (!r.ok) { P.notify(r.error); return r; } P.notify(r.net > 0 ? `Your shift is over. Paid ${this.R.fmt(r.net)}.` : "Your shift is over."); this.van = this.van && { ...this.van, leaves: true }; await P.fresh?.(); return r; }
   //: The shelf to be filled is chosen once you are in the shop with it.
   async ready() {
-    const t = this.task("stock"), S = this.play.shopping?.now; if (!t || t.task.item || this.readying === t.task.id || !S || String(S.id) !== String(t.place?.id)) return;
-    this.readying = t.task.id; const n = {}; S.goods.forEach((g, k) => { if (g.how === "shelf" && !S.gone.has(k)) n[g.sku] = (n[g.sku] || 0) + 1; });
+    const t = this.task("stock"), S = this.play.shopping?.now; if (!t || t.task.item || this.readying === `${t.task.id}:${t.task.since}` || !S || String(S.id) !== String(t.place?.id)) return;
+    this.readying = `${t.task.id}:${t.task.since}`; const n = {}; S.goods.forEach((g, k) => { if (g.how === "shelf" && !S.gone.has(k)) n[g.sku] = (n[g.sku] || 0) + 1; });
     const list = Object.keys(n).filter((s) => n[s] >= 4).sort((a, b) => hash32(t.task.id, a) - hash32(t.task.id, b));
     for (const item of list.slice(0, 6)) { const r = await this.tell("stock", { do: "ready", place: { id: S.id }, item, n: ACT.stock.units }); if (r.ok) { this.play.shopping.off(r.item, r.more); await this.play.fresh?.(); if (this.look().some((s) => s.act === "stock")) return; } }
   }
@@ -300,7 +315,10 @@ export class LiveWork {
       const f = this.front(L.place); if (!f) return {}; const inn = L.act === "unload" && this.inside(L.place, 1), q = inn || this.at(f, L.act === "unload" ? f.wall + 1.2 : (f.kerb ?? f.wall + 2) - 0.6, L.act === "unload" ? 0 : 2.6);
       return { task: L.act === "unload" ? "Take the box in" : "Take the bag to the kerb", x: q.x, z: q.z, face: L.act === "unload" ? Math.atan2(f.ox, f.oz) : Math.atan2(-f.ox, -f.oz) };
     }
-    const s = heap || (task && (this.found || []).find((q) => q.act === task.act)); if (!s?.spot) return Number.isFinite(task?.x) ? { x: task.x, z: task.z } : {};
+    const s = heap || (task && (this.found || []).find((q) => q.act === task.act));
+    // (The van comes while you cannot see the street, and only where there is room for it: till then, be in the shop.)
+    if (!s && task?.act === "unload") return { task: this.play.shopping?.now ? "A delivery is on its way" : "A delivery is on its way: be in the shop" };
+    if (!s?.spot) return Number.isFinite(task?.x) ? { x: task.x, z: task.z } : {};
     const to = s.to || s.things?.[0]; return { ...(heap ? { task: ACT.litter.label } : {}), x: s.spot.x, z: s.spot.z, ...(to && far(to, s.spot) > 0.05 ? { face: facing(s.spot, to) } : {}) };
   }
   high(o) { const S = this.play.shopping?.now, g = S?.goods[o.site.holes?.[o.done]]; return Boolean(g && g.y - S.room.floor > 1.3); }

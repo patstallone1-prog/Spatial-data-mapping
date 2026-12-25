@@ -35,6 +35,8 @@ public:
     /** The snapshot's ``play.work``. */
     void Read(const TSharedPtr<FJsonObject>& Work);
     void DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const;
+    /** A piece of work is under way. */
+    bool AtIt() const { return On.bOn && On.bHeld; }
     /** Your hands have a tool or a load in them. */
     bool IsBusy() const { return On.bOn || !Load.IsEmpty(); }
     /** The beat tapped now, as `R` does it. */

@@ -91,3 +91,19 @@ test("a talk is taken leave of when work begins, and none opens till it is done"
 test("you work a metre or more out from the front, and look at what you do", async () => {
   const c = city(); let n = 0; for (const pl of c.live.roster.places.values()) { if (!pl.shops?.length || !pl.door) continue; const f = c.work.front(pl); if (!f || f.kerb === null || f.kerb - f.wall < 1.4) continue; n += 1; assert.ok(f.walk - f.wall >= 0.999, `${pl.id}: ${f.walk - f.wall}`); assert.ok(f.walk < f.kerb); } assert.ok(n > 3, `${n} fronts`);
 });
+test("the van finds room by a busy street: cars go by beside it, and where one is parked it stands further along", async () => {
+  const c = city(), pl = await inShop(c), W = c.work, f = W.front(pl), task = (n) => ({ task: { id: `t${n}` }, place: pl }), near = W.at(f, f.kerb + 1.15, 0);
+  const put = (...v) => { c.play.shownVehicles = v.map((q, k) => ({ id: `v${k}`, model: "sonata", speed: 0, ...q })); }, along = (v) => Math.round((v.x - f.x) * f.ax + (v.z - f.z) * f.az);
+  put(...[-12, -6, 0, 6, 12].map((s) => W.at(f, f.kerb + 4.1, s))); assert.ok(W.delivery(task(1)), "a queue in the lane beside it"); assert.equal(along(W.van), 0);
+  put(near); assert.ok(W.delivery(task(2)), "a car parked by the door"); assert.ok(Math.abs(along(W.van)) >= 6, `${along(W.van)}`);
+  put(...Array.from({ length: 15 }, (_, k) => W.at(f, f.kerb + 1.15, (k - 7) * 5))); assert.equal(W.delivery(task(3)), null, "no room at all");
+  c.p.clocked = { floor: true }; assert.deepEqual(W.goal({ act: "unload", label: "Bring in the delivery", x: 1, z: 1 }), { task: "A delivery is on its way" }); c.p.clocked = null;
+});
+test("a shelf is chosen for each task given, though it has the last one's name", async () => {
+  const c = city(); await atWork(c, "stock"); const id = c.p.clocked.task.id; assert.ok(c.p.clocked.task.item);
+  c.at.ms += 2000; c.p.clocked.task = null; c.p.clocked.next_task = 0; await c.step(1); c.w.nextTask(c.p); assert.equal(c.p.clocked.task.id, id); c.p.clocked.task.since += 5; delete c.p.clocked.task.item; await c.step(14); assert.ok(c.p.clocked.task.item, c.said()); assert.ok(c.work.found.some((s) => s.act === "stock"));
+});
+test("you stand before what you sweep and pick up, not on it", async () => {
+  const c = city(); await atWork(c, "sweep"); const s = c.work.found.find((q) => q.act === "sweep"), d = (a, b) => Math.hypot(a.x - b.x, a.z - b.z); assert.ok(d(s.spot, s.to) > 0.55); assert.ok(d(s.spot, s.heapAt) > d(s.to, s.heapAt), "it is pushed away from you");
+  await c.play.act({ act: "shop_out" }); c.to(s.spot); await c.step(5); await c.r(); await hold(c); const heap = c.work.found.find((q) => q.heap) || [...c.work.sites.values()].find((q) => q.heap); assert.ok(heap); for (const t of heap.things) { assert.ok(d(t, heap.spot) > 0.2, "not under your feet"); assert.ok(d(t, heap.to) < 0.2); }
+});

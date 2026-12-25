@@ -1,5 +1,6 @@
 #include "KerbsideDoors.h"
 #include "KerbsideCrime.h"
+#include "KerbsideWork.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Components/BoxComponent.h"
@@ -341,6 +342,8 @@ void UKerbsideDoorways::Tick(float Dt)
             else if (!Shut.IsEmpty()) Said = LineFor(Door, false, false, false, FString());
         }
     }
+    // (Nor is a door offered while your hands are at work.)
+    if (const UKerbsideWork* Work = GetWorld()->GetSubsystem<UKerbsideWork>(); Work && Work->AtIt()) Said.Reset();
     Lamp(Feet, Dt);
 }
 

@@ -187,17 +187,22 @@ void UKerbsideWork::Stand(FThing& T)
     if (!C) return;
     if (T.N != T.Pushed)
     {
-        // Shoved to where it is now: a body, thrown that way along the ground, and let come to rest.
+        // Shoved to where it is now: a body, pushed that way along the ground, and let come to rest.
         T.Pushed = T.N; T.PushedAt = Now;
         C->SetCollisionEnabled(ECollisionEnabled::PhysicsOnly); C->SetSimulatePhysics(true); C->SetLinearDamping(1.2f); C->SetAngularDamping(2.f);
-        const FVector To(T.At.X - C->Bounds.Origin.X, T.At.Y - C->Bounds.Origin.Y, 0.0);
-        C->SetPhysicsLinearVelocity(To * 1.9 + FVector(0.0, 0.0, 45.0));
+        C->SetPhysicsLinearVelocity(FVector(0.0, 0.0, 45.0));
     }
-    else if (T.PushedAt > 0.0 && Now - T.PushedAt > PushS)
-    {
-        T.PushedAt = -1.0;
-        C->SetSimulatePhysics(false); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    }
+    if (T.PushedAt <= 0.0) return;
+    const FBoxSphereBounds& B = C->Bounds;
+    const FVector To(T.At.X - B.Origin.X, T.At.Y - B.Origin.Y, 0.0);
+    // (The broom is behind it till it is there.)
+    if (Now - T.PushedAt < PushS) { if (To.Size2D() > 6.0) C->SetPhysicsLinearVelocity(FVector(To.X, To.Y, 0.0).GetClampedToMaxSize2D(110.0) * 2.2 + FVector(0.0, 0.0, C->GetPhysicsLinearVelocity().Z)); return; }
+    T.PushedAt = -1.0;
+    C->SetSimulatePhysics(false); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    // It lies where the city says, on the ground: one caught on something, or fallen through it, is put there.
+    float Z = T.At.Z; AKerbsideLiveCity::FindGround(GetWorld(), FVector(T.At.X, T.At.Y, T.At.Z + 60.0), 200.f, Z); T.At.Z = Z;
+    const double Low = B.Origin.Z - B.BoxExtent.Z;
+    C->AddWorldOffset(FVector(To.Size2D() > 25.0 ? To.X : 0.0, To.Size2D() > 25.0 ? To.Y : 0.0, T.At.Z + T.Up - Low));
 }
 
 // ---- films ------------------------------------------------------------------------------------------
