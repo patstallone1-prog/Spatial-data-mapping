@@ -65,7 +65,7 @@ export function panesOf(glass, drawn, ray) {
     // (Out is the way it was drawn, unless the sky is plainly on the other side.)
     const c0 = place((u0 + u1) / 2, (v0 + v1) / 2), said = tris.reduce((a, t) => a + dot(nn, [drawn[t * 9], drawn[t * 9 + 1], drawn[t * 9 + 2]]) * face[t].area, 0) < 0 ? -1 : 1;
     const more = (sky(at(c0, nn, 0.25), shut) - sky(at(c0, nn, -0.25), shut)) * said, flip = (more <= -4 ? -said : said) < 0; if (flip) nn = nn.map((v) => -v);
-    out.push({ out: nn, run, up, u: [u0, u1], v: [v0, v1], d: flip ? -d0 : d0, w, h, area, free: flip ? ahead : back, sure: Math.abs(more), mid: place((u0 + u1) / 2, (v0 + v1) / 2), tris });
+    out.push({ out: nn, run, up, u: [u0, u1], v: [v0, v1], d: flip ? -d0 : d0, w, h, area, free: flip ? ahead : back, sure: Math.abs(more), mid: c0, tris });   // (c0, not place() again: by now nn may be turned, and a turned pane would land across the building.)
   }
   // (A pane drawn as a thin box is two sheets: the inner one is not another window.)
   return out.filter((a) => !out.some((b) => b !== a && dot(a.out, b.out) < -0.9 && Math.hypot(...sub(a.mid, b.mid)) < 0.12 && (b.sure > a.sure || (b.sure === a.sure && out.indexOf(b) < out.indexOf(a)))));

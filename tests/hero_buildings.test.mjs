@@ -137,3 +137,15 @@ test("a pier shed's windows are steel sash: bars up and across each pane, inside
     assert.ok(y >= -0.02 && y <= top + 0.04 && x >= -0.02 && x <= 1.42 && z >= -1e-6 && z <= SASH.proud_m + 1e-6, `${x} ${y} ${z}`);
   }
 });
+
+test("a pane drawn facing in still has its room behind it, not across the building", () => {
+  // Two windows of a 20 m house, back to back; the second is drawn with its face turned inside.
+  const sheet = (z, n) => ({ P: [-1, 1, z, 1, 1, z, 1, 3, z, -1, 1, z, 1, 3, z, -1, 3, z], N: Array.from({ length: 6 }, () => [0, 0, n]).flat() });
+  const wall = (z) => [-9, 0, z, 9, 0, z, 9, 8, z, -9, 0, z, 9, 8, z, -9, 8, z], front = sheet(10, 1), back = sheet(-10, 1);
+  const g = [...front.P, ...back.P], ray = looker([wall(7), wall(-7), [-30, 3.2, -9.99, 30, 3.2, -9.99, 30, 3.2, 9.99, -30, 3.2, -9.99, 30, 3.2, 9.99, -30, 3.2, 9.99]]);   // (and a roof)
+  const windows = windowsOf(panesOf(g, [...front.N, ...back.N], ray));
+  assert.equal(windows.length, 2);
+  const { room } = dressed(windows, false);
+  for (let i = 2; i < room.P.length; i += 3) assert.ok(Math.abs(room.P[i]) > 9 && Math.abs(room.P[i]) <= 10.001, `a room at ${room.P[i]} m`);
+  for (const w of windows) assert.ok(Math.abs(w.out[2] * w.d - (w.tris[0] < 2 ? 10 : -10)) < 0.01, "the pane is where it was drawn");
+});

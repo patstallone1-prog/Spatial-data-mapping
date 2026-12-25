@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools/people"))
-import garment_fit as F  # noqa: E402
+import garment_fit as F
 
 
 def tube(radius, low, high, around=24, up=6, inwards=False):

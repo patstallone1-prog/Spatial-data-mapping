@@ -2,7 +2,6 @@
 import math
 
 import pytest
-
 import shop_stand_ins as s
 
 
@@ -35,7 +34,7 @@ def test_the_rail_and_the_rest_of_the_room_stay(size):
 def test_a_row_and_a_mannequin_go_and_a_board_alone_stays():
     row = [block((k * 7.0, 0, 115), (3, 42, 70 + k), 0.0) for k in range(8)]
     alone = block((900, 0, 115), (3, 42, 80), 0.0)
-    figure = [drum((400, 0, z), size) for z, size in zip((40, 120, 75, 162), s.DRUMS)]
+    figure = [drum((400, 0, z), size) for z, size in zip((40, 120, 75, 162), s.DRUMS, strict=True)]
     pot = drum((600, 0, 120), s.DRUMS[1])
     found = s.stand_ins([*row, alone, *figure, pot])
     assert len(found) == 9
