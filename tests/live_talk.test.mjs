@@ -38,6 +38,9 @@ test("something stolen sold to her: R opens the talk, a price, a deal, and the m
   assert.equal(c.play.snapshot().crime.prompt, null, "one thing on the screen at a time");
   await c.play.pick("deal"); await c.on(); assert.ok(c.w.purse(c.p).cash > had); assert.equal(c.p.inventory.watch || 0, 0); assert.match(c.said(), /sold for/); assert.notEqual(th.at.holder, c.p.account); assert.equal(c.p.trade.known.fiona.deals, 1);
 });
+test("R pressed while she greets you does not end the talk", async () => {
+  const c = await city("fence:park"), k = c.keeper(); hot(c); c.to(k.x + 1.4, k.z, 0); await c.step(2); c.play.bar.start(c.play.talks.entries()[0]); assert.ok(c.play.bar.talkingTo); await c.play.act({ act: "r" }); await c.on(8); assert.equal(c.play.bar.talkingTo, k.person.id); assert.deepEqual(c.words(), ["Sell", "Buying", "Bye"]);
+});
 test("too far off, she is to be gone up to; a weapon out, she says so and there is no talk", async () => {
   const c = await city("fence:park"), k = c.keeper(); hot(c); c.to(k.x + 6, k.z, 0); await c.step(2); if (c.play.snapshot().crime.prompt?.id === "sell") { const r = await c.play.act({ act: "r" }); assert.equal(r.ok, false); assert.match(c.said(), /Go up to Fiona/); }
   c.p.inventory.crowbar = 1; c.p.hands = "crowbar"; c.to(k.x + 2, k.z, 0); await c.step(4); const n = c.told.filter((t) => t.id === k.person.id).length; assert.equal(n, 1, "once"); await c.step(20); assert.equal(c.told.filter((t) => t.id === k.person.id).length, 1);
