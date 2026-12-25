@@ -41,6 +41,8 @@ public:
     bool IsClimbing() const { return Going.IsValid(); }
     /** A left click while the mouse looks about: what lies in front of you picked up. */
     bool PickUp();
+    /** A broken frame within reach with glass still in it: R knocks it out. */
+    bool CanClear(const AKerbsideWalker* Who) const;
     /** What is in the hand (an item's name), or nothing. */
     const FString& InHand() const { return Hand; }
     /** Something of the project's own models, by its item's name; null where there is none. */

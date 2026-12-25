@@ -4,6 +4,8 @@
 #include "KerbsideWorldActors.h"
 #include "KerbsideCelestialSky.h"
 #include "KerbsideDaylight.h"
+#include "KerbsideArms.h"
+#include "KerbsideGlass.h"
 #include "KerbsideCrime.h"
 #include "KerbsideDoors.h"
 #include "KerbsideFramePace.h"
@@ -620,6 +622,26 @@ bool FKerbsideBreakIn::RunTest(const FString& Parameters)
     TestEqual(TEXT("Black, white missed, white held, black held, black"), Pieces.Num(), 5);
     TestTrue(TEXT("White held is green"), Pieces[2].Z > 0.0 && Pieces[2].W > 0.0 && UKerbsideCrime::ColourOf(true, true).G > .5f);
     TestTrue(TEXT("Black held is red"), Pieces[3].Z == 0.0 && Pieces[3].W > 0.0 && UKerbsideCrime::ColourOf(false, true).R > .5f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideBrokenGlassTest, "Kerbside.World.BrokenGlass",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideBrokenGlassTest::RunTest(const FString& Parameters)
+{
+    UKerbsideGlass::FPane Pane;
+    Pane.At = FVector(100.0, 200.0, 300.0); Pane.W = 100.f; Pane.H = 140.f; Pane.Yaw = 0.f; Pane.Ragged = .75f; Pane.bHole = true; Pane.Hole = FVector4(-30.0, 30.0, -40.0, 40.0);
+    TestTrue(TEXT("What is inside the hole falls"), UKerbsideGlass::Falls(FVector2D(0.0, 0.0), Pane));
+    TestFalse(TEXT("and what is by the frame stays"), UKerbsideGlass::Falls(FVector2D(45.0, 60.0), Pane));
+    TestTrue(TEXT("Out of a pane facing east is east"), UKerbsideGlass::On(Pane, 0.f, 0.f, 10.f).Equals(FVector(110.0, 200.0, 300.0), .01));
+    const TArray<float> Rows = UKerbsideGlass::BoardRows(140.f, 17.f);
+    TestTrue(TEXT("Boards cover it, top to bottom"), Rows.Num() >= 6 && FMath::IsNearlyEqual(Rows[0], -Rows.Last(), .01f));
+    TestTrue(TEXT("A throw comes down"), UKerbsideGlass::ArcAt(FVector::ZeroVector, FVector(1000.0, 0.0, 0.0), 1.f).Equals(FVector(1000.0, 0.0, -490.5), .01));
+    const FVector2D Way = UKerbsideArms::WayTo(FVector::ZeroVector, FVector(0.0, -100.0, 100.0));
+    TestTrue(TEXT("North is the page's nought, and up is up"), FMath::IsNearlyZero(Way.X, 1e-4) && FMath::IsNearlyEqual(Way.Y, UE_DOUBLE_PI / 4.0, 1e-4));
+    const FQuat Gun = UKerbsideArms::Turned(FVector::ForwardVector, FVector::RightVector, FVector::UpVector, 0.f);
+    TestTrue(TEXT("The barrel is ahead and the sights are up"), Gun.GetForwardVector().Equals(FVector::ForwardVector, .001) && Gun.GetUpVector().Equals(FVector::UpVector, .001));
+    TestEqual(TEXT("Time left"), UKerbsideArms::Clock(245), FString(TEXT("4:05")));
     return true;
 }
 

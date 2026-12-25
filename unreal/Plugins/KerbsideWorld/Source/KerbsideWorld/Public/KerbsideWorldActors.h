@@ -126,6 +126,8 @@ public:
     void Away(bool bAway);
     /** One of the body's own clips, once (KerbsideGaitAnim). */
     void PlayAct(FName Act);
+    /** A captured pose kept up till it is let go (None). */
+    void HoldAct(FName Act);
     /** Which entry a player gets: -KerbsideCharacter=<name or index> if given, else at random. */
     static int32 PickCharacter(const TArray<FString>& Names, int32 Count, const FString& Asked, int32 Roll);
     /** F: through the eyes, or behind (the app's F). The walker starts behind, as the app does. */

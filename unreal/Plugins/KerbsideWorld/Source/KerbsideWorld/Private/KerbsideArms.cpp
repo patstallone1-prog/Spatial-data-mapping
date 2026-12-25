@@ -1,0 +1,118 @@
+#include "KerbsideArms.h"
+
+#include "Camera/PlayerCameraManager.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Engine/Font.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "KerbsideCrime.h"
+#include "KerbsideGlass.h"
+#include "KerbsideJson.h"
+#include "KerbsideLiveCity.h"
+#include "KerbsidePlay.h"
+#include "KerbsideWorldActors.h"
+
+using namespace KerbsideJson;
+
+namespace
+{
+    // (rules.json crime.arms.pistol: shot_ms, reload_s, range_m.)
+    constexpr double ShotS = .33, LoadS = 2.1;
+    constexpr float RangeCm = 6000.f, ShoulderCm = 60.f;
+}
+
+FVector2D UKerbsideArms::WayTo(const FVector& From, const FVector& To)
+{
+    const FVector D = To - From;
+    return FVector2D(FMath::Atan2(-D.X, -D.Y), FMath::Atan2(D.Z, D.Size2D()));
+}
+
+FQuat UKerbsideArms::Turned(const FVector& Barrel, const FVector& Palm, const FVector& Hint, float ImportYaw)
+{
+    FVector Up = Barrel ^ Palm;
+    if ((Up | Hint) < 0.0) Up = -Up;
+    return FRotationMatrix::MakeFromXZ(Barrel, Up).ToQuat() * FRotator(0.f, ImportYaw, 0.f).Quaternion();
+}
+
+void UKerbsideArms::InHand(const USkeletalMeshComponent* Body, USceneComponent* Pistol, float ImportYaw)
+{
+    FVector At, Along, Palm;
+    if (!Body || !Pistol || !AKerbsideLiveCity::HandOf(Body, At, Along, Palm)) return;
+    // (The sights are up in an arm held out, and ahead in one hanging down.)
+    const FVector Hint = FVector::UpVector + (Body->GetOwner() ? Body->GetOwner()->GetActorForwardVector() : FVector::ZeroVector) * .5;
+    Pistol->SetWorldTransform(FTransform(Turned(Along, Palm, Hint, ImportYaw), At + Along * 7.0 + Palm * 2.5));
+}
+
+FString UKerbsideArms::Clock(int32 Seconds) { return FString::Printf(TEXT("%d:%02d"), Seconds / 60, Seconds % 60); }
+
+void UKerbsideArms::Read(const TSharedPtr<FJsonObject>& Crime)
+{
+    PromptId.Reset(); PromptWord.Reset(); Rounds = -1; LeftS = -1; Cars = 0;
+    if (!Crime.IsValid()) return;
+    if (const auto P = Obj(Crime, TEXT("prompt")); P.IsValid()) { PromptId = Str(P, TEXT("id")); PromptWord = Str(P, TEXT("word")); }
+    if (const auto G = Obj(Crime, TEXT("gun")); G.IsValid()) Rounds = static_cast<int32>(Num(G, TEXT("rounds")));
+    if (const auto C = Obj(Crime, TEXT("chase")); C.IsValid()) { LeftS = static_cast<int32>(Num(C, TEXT("left_s"))); Cars = static_cast<int32>(Num(C, TEXT("cars"))); bSeen = Flag(C, TEXT("seen")); }
+}
+
+void UKerbsideArms::Tick(float Dt)
+{
+    Super::Tick(Dt);
+    APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    AKerbsideWalker* Who = PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr;
+    AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
+    const UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>();
+    const UKerbsideGlass* Glass = GetWorld()->GetSubsystem<UKerbsideGlass>();
+    const double Now = GetWorld()->GetTimeSeconds();
+    const bool bWas = bAiming;
+    bAiming = false;
+    const bool bFree = PC && Play && !Play->IsHeld() && !Play->IsPhoneOut() && !(Crime && Crime->IsBusy()) && !(Glass && Glass->IsClimbing());
+    // R: what the words on the screen say. (At a broken frame it knocks the glass out: UKerbsideGlass.)
+    if (bFree && PC->WasInputKeyJustPressed(EKeys::R) && Now - AskedAt > .6)
+    {
+        if (!PromptId.IsEmpty()) { AskedAt = Now; Play->Act(TEXT("r")); }
+        else if (Who && HasPistol() && Rounds < 15 && Now - LoadedAt > LoadS && !(Glass && Glass->CanClear(Who))) { LoadedAt = Now; Who->PlayAct(TEXT("Reload")); Play->Act(TEXT("reload")); }
+    }
+    if (bFree && Who && HasPistol() && !Who->IsMouseFree() && Now - LoadedAt > LoadS)
+        bAiming = PC->IsInputKeyDown(EKeys::RightMouseButton);
+    if (Who && bWas != bAiming) Who->HoldAct(bAiming ? FName(TEXT("Aim")) : NAME_None);
+    if (!bAiming) return;
+    // Turned to where you look, all the while.
+    Who->FaceNow(PC->GetControlRotation().Yaw);
+    if (!PC->WasInputKeyJustPressed(EKeys::LeftMouseButton) || Now - FiredAt < ShotS || Rounds <= 0) return;
+    FiredAt = Now;
+    const FVector Eye = PC->PlayerCameraManager->GetCameraLocation(), Look = PC->PlayerCameraManager->GetCameraRotation().Vector(), Shoulder = Who->GetActorLocation() + FVector(0.0, 0.0, ShoulderCm);
+    FCollisionQueryParams Query(FName(TEXT("KerbsideAim")), true, Who);
+    FHitResult Hit;
+    const FVector End = Eye + Look * RangeCm;
+    const FVector To = GetWorld()->LineTraceSingleByChannel(Hit, Eye + Look * 60.0, End, ECC_Visibility, Query) ? FVector(Hit.ImpactPoint) : End;
+    const FVector2D Way = WayTo(Shoulder, To);
+    Who->PlayAct(TEXT("Shoot"));
+    Play->Act(TEXT("shoot"), FString::Printf(TEXT("\"yaw\":%.4f,\"pitch\":%.4f"), Way.X, Way.Y));
+}
+
+TStatId UKerbsideArms::GetStatId() const { RETURN_QUICK_DECLARE_CYCLE_STAT(UKerbsideArms, STATGROUP_Tickables); }
+
+void UKerbsideArms::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const
+{
+    if (!Hud || !Canvas) return;
+    UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
+    const float W = Canvas->ClipX, H = Canvas->ClipY;
+    const auto Boxed = [&](const FString& Text, float Y, const FLinearColor& Back)
+    {
+        float Wide = 0.f, High = 0.f; Hud->GetTextSize(Text, Wide, High, Font, 1.1f);
+        Hud->DrawRect(Back, (W - Wide) * .5f - 12.f, Y - 5.f, Wide + 24.f, High + 10.f);
+        Hud->DrawText(Text, FLinearColor::White, (W - Wide) * .5f, Y, Font, 1.1f);
+    };
+    // Red while they have you in sight, dark while they look.
+    if (LeftS >= 0) Boxed(FString::Printf(TEXT("%s   %d cars   %s"), bSeen ? TEXT("The police see you") : TEXT("The police are looking for you"), Cars, *Clock(LeftS)), H * .07f, bSeen ? FLinearColor(.5f, .02f, .02f, .8f) : FLinearColor(0.f, 0.f, 0.f, .55f));
+    if (!PromptWord.IsEmpty()) Boxed(FString::Printf(TEXT("R: %s"), *PromptWord), H * .72f, FLinearColor(0.f, 0.f, 0.f, .5f));
+    if (!HasPistol()) return;
+    if (bAiming)
+    {
+        const FLinearColor Ink(1.f, 1.f, 1.f, .85f);
+        for (const float S : { -1.f, 1.f }) { Hud->DrawRect(Ink, W * .5f + S * 12.f - 4.f, H * .5f - 1.f, 8.f, 2.f); Hud->DrawRect(Ink, W * .5f - 1.f, H * .5f + S * 12.f - 4.f, 2.f, 8.f); }
+    }
+    Boxed(Rounds > 0 ? FString::Printf(TEXT("%d"), Rounds) : FString(TEXT("Empty. R: reload")), H * .82f, FLinearColor(0.f, 0.f, 0.f, .5f));
+}

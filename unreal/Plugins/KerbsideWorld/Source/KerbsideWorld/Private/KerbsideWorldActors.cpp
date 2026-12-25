@@ -385,6 +385,11 @@ void AKerbsideWalker::PlayAct(FName Act)
     if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance())) Gait->Once(Act);
 }
 
+void AKerbsideWalker::HoldAct(FName Act)
+{
+    if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance())) Gait->Do(Act);
+}
+
 void AKerbsideWalker::StartAtHome()
 {
     // Right outside your own front door (docs/151): the map starts there, and where the city's books

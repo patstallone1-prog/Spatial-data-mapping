@@ -17,6 +17,7 @@
 #include "HttpModule.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
+#include "KerbsideArms.h"
 #include "KerbsideCrime.h"
 #include "KerbsideGlass.h"
 #include "KerbsideJson.h"
@@ -252,6 +253,7 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     ReadBoxes(Play);
     if (UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>()) Crime->Read(Obj(Play, TEXT("crime")));
     if (UKerbsideGlass* Glass = GetWorld()->GetSubsystem<UKerbsideGlass>()) Glass->Read(Obj(Play, TEXT("crime")));
+    if (UKerbsideArms* Arms = GetWorld()->GetSubsystem<UKerbsideArms>()) Arms->Read(Obj(Play, TEXT("crime")));
 }
 
 void AKerbsidePlay::ReadYou(const TSharedPtr<FJsonObject>& You)
@@ -730,6 +732,7 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
     if (bPhone) DrawPhone(Hud, Canvas);
     if (const UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>(); Crime && MomentKind.IsEmpty()) Crime->DrawOn(Hud, Canvas);
     if (const UKerbsideGlass* Glass = GetWorld()->GetSubsystem<UKerbsideGlass>(); Glass && MomentKind.IsEmpty() && !bPhone) Glass->DrawOn(Hud, Canvas);
+    if (const UKerbsideArms* Arms = GetWorld()->GetSubsystem<UKerbsideArms>(); Arms && MomentKind.IsEmpty() && !bPhone) Arms->DrawOn(Hud, Canvas);
     const auto Boxed = [&](const FString& Text, float Y, float Scale, const FLinearColor& Colour, float Dark)
     {
         float Wide = 0.f, High = 0.f;

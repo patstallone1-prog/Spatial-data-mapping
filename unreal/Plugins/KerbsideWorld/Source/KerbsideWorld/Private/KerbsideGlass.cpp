@@ -12,6 +12,7 @@
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "KerbsideArms.h"
 #include "KerbsideCrime.h"
 #include "KerbsideDoors.h"
 #include "KerbsideJson.h"
@@ -356,6 +357,7 @@ void UKerbsideGlass::Carry(AKerbsideWalker* Who)
         HandPart.Reset(); HandShown = Hand;
         if (Body && !Hand.IsEmpty()) HandPart = Part(Who, ModelOf(Hand), Who->GetActorTransform(), false);
     }
+    if (HandPart.IsValid() && Hand == TEXT("pistol")) { UKerbsideArms::InHand(Body, HandPart.Get(), ImportYaw()); return; }
     FVector Along, Palm, At;
     if (HandPart.IsValid() && Body && AKerbsideLiveCity::HandOf(Body, At, Along, Palm))
         HandPart->SetWorldTransform(FTransform(FRotationMatrix::MakeFromXZ(Along ^ Palm, Palm).ToQuat(), At + Along * 8.0 + Palm * 4.5));
@@ -377,12 +379,22 @@ bool UKerbsideGlass::PickUp()
     return true;
 }
 
+bool UKerbsideGlass::CanClear(const AKerbsideWalker* Who) const
+{
+    if (!Who || Hand.IsEmpty()) return false;
+    for (const TPair<FString, FBroken>& B : Broken)
+        if (B.Value.Pane.State == TEXT("broken") && B.Value.Pane.Ragged > 0.f && FVector::Dist2D(B.Value.Pane.At, Who->GetActorLocation()) < ClimbCm + 40.f) return true;
+    return false;
+}
+
 void UKerbsideGlass::Keys(float Dt)
 {
     APlayerController* PC = GetWorld()->GetFirstPlayerController();
     AKerbsideWalker* Who = PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr;
     AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
     if (!Who || !Play || Play->IsHeld() || Play->IsPhoneOut() || IsClimbing()) { Charge = -1.f; return; }
+    const UKerbsideArms* Arms = GetWorld()->GetSubsystem<UKerbsideArms>();
+    if (Arms && Arms->IsAiming()) { Charge = -1.f; return; }
     if (PC->WasInputKeyJustPressed(EKeys::LeftMouseButton) && !Who->IsMouseFree()) PickUp();
     // R: what is left in the frame knocked out, with a tool.
     if (PC->WasInputKeyJustPressed(EKeys::R) && !Hand.IsEmpty())

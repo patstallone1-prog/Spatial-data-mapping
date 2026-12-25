@@ -2,6 +2,8 @@
 
 #include "Animation/AnimInstance.h"
 #include "Async/Async.h"
+#include "KerbsideArms.h"
+#include "KerbsideGlass.h"
 #include "KerbsideGaitAnim.h"
 #include "KerbsideJson.h"
 #include "KerbsidePlay.h"
@@ -209,6 +211,7 @@ void AKerbsideLiveCity::EndPlay(const EEndPlayReason::Type Reason)
     for (AKerbsideLiveNpc* Npc : NpcPool) if (IsValid(Npc)) Npc->Destroy();
     NpcPool.Reset();
     NpcPhone.Reset();
+    NpcPistol.Reset();
     Super::EndPlay(Reason);
 }
 
@@ -838,6 +841,8 @@ void AKerbsideLiveCity::Draw(double Now)
         Pace(A.Slot, Speed, Turning);
         static const FName Calling(TEXT("Call"));
         HoldPhone(A.Slot, A.Act == Calling && Far2 < 4000. * 4000.);
+        static const FName Aiming(TEXT("Aim")), Shooting(TEXT("Shoot"));
+        HoldPistol(A.Slot, A.Act == Aiming || A.Act == Shooting);
         if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Npc->GetMesh()->GetAnimInstance())) { Gait->Do(A.Act); Gait->Mouth = FMath::FInterpTo(Gait->Mouth, A.Mouth, Dt, 24.f); }
     }
 }
@@ -1200,6 +1205,29 @@ void AKerbsideLiveCity::HoldPhone(int32 Slot, bool bOn)
     if (!Phone->IsVisible()) Phone->SetVisibility(true);
 }
 
+void AKerbsideLiveCity::HoldPistol(int32 Slot, bool bOn)
+{
+    if (!NpcPool.IsValidIndex(Slot) || !NpcPool[Slot]) return;
+    while (NpcPistol.Num() <= Slot) NpcPistol.Add(nullptr);
+    UStaticMeshComponent* Pistol = NpcPistol[Slot];
+    if (!bOn) { if (Pistol && Pistol->IsVisible()) Pistol->SetVisibility(false); return; }
+    USkeletalMeshComponent* Body = NpcPool[Slot]->GetMesh();
+    if (!Pistol)
+    {
+        UKerbsideGlass* Models = GetWorld()->GetSubsystem<UKerbsideGlass>();
+        UStaticMesh* Mesh = Models ? Models->ModelOf(TEXT("pistol")) : nullptr;
+        if (!Mesh) return;
+        Pistol = NewObject<UStaticMeshComponent>(NpcPool[Slot]);
+        Pistol->SetStaticMesh(Mesh);
+        Pistol->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Pistol->SetupAttachment(Body);
+        Pistol->RegisterComponent();
+        NpcPistol[Slot] = Pistol;
+    }
+    UKerbsideArms::InHand(Body, Pistol, ImportYaw);
+    if (!Pistol->IsVisible()) Pistol->SetVisibility(true);
+}
+
 int32 AKerbsideLiveCity::TakeNpc(const TSharedPtr<FJsonObject>& Look, const FString& Role)
 {
     if (Wearable.Num() == 0) return INDEX_NONE;
@@ -1260,6 +1288,7 @@ void AKerbsideLiveCity::FreeNpc(int32 Slot)
     if (!NpcPool.IsValidIndex(Slot) || !NpcPool[Slot]) return;
     NpcUsed[Slot] = false;
     HoldPhone(Slot, false);
+    HoldPistol(Slot, false);
     NpcPool[Slot]->SetActorHiddenInGame(true);
     NpcPool[Slot]->GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     NpcPool[Slot]->GetMesh()->SetComponentTickEnabled(false);

@@ -53,9 +53,9 @@ FKerbsideGaitClips FKerbsideGaitClips::Beside(const USkeletalMesh* Mesh)
 
 bool UKerbsideGaitAnim::PlaysOnce(FName Act, bool& bHolds)
 {
-    static const FName Fall(TEXT("Fall")), Head(TEXT("HitHead")), Chest(TEXT("HitChest")), Cross(TEXT("PunchCross")), Up(TEXT("GetUp")), Vault(TEXT("Vault")), Throw(TEXT("Throw")), Lift(TEXT("PickUpFloor")), Swing(TEXT("SwingHeld"));
+    static const FName Fall(TEXT("Fall")), Head(TEXT("HitHead")), Chest(TEXT("HitChest")), Cross(TEXT("PunchCross")), Up(TEXT("GetUp")), Vault(TEXT("Vault")), Throw(TEXT("Throw")), Lift(TEXT("PickUpFloor")), Swing(TEXT("SwingHeld")), Shot(TEXT("Shoot")), Load(TEXT("Reload")), Give(TEXT("HandOver"));
     bHolds = Act == Fall;
-    return bHolds || Act == Head || Act == Chest || Act == Cross || Act == Up || Act == Vault || Act == Throw || Act == Lift || Act == Swing;
+    return bHolds || Act == Head || Act == Chest || Act == Cross || Act == Up || Act == Vault || Act == Throw || Act == Lift || Act == Swing || Act == Shot || Act == Load || Act == Give;
 }
 
 void UKerbsideGaitAnim::Once(FName Act)

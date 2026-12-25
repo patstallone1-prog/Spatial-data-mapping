@@ -339,7 +339,10 @@ private:
     void Dye(USkeletalMeshComponent* Body, int32 Index, int32 Seed) const;
     /** A phone in the right hand of someone on a call, near enough to see one. */
     void HoldPhone(int32 Slot, bool bOn);
+    /** The pistol of an officer who is aiming (docs/174). */
+    void HoldPistol(int32 Slot, bool bOn);
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> NpcPhone;
+    UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> NpcPistol;
     /** "police:f" and so on: which body wears that uniform. */
     TMap<FName, int32> Uniforms;
     TSet<FString> Taken;
