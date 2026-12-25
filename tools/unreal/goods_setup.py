@@ -133,12 +133,13 @@ def import_worn(assets: Path, until: float) -> dict:
         want = f"{GARMENTS}/On/{person}/{path.stem}"
         made_from = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
         if lib.does_asset_exist(want):
-            # (Not kept in a name: what Python still holds, Unreal does not delete, and says nothing of it.)
             if lib.get_metadata_tag(lib.load_asset(want), people_setup.SOURCE_TAG) == made_from:
                 continue
             unreal.SystemLibrary.collect_garbage()
             if not lib.delete_asset(want) or lib.does_asset_exist(want):
-                raise RuntimeError(f"{want} could not be deleted to be made again: move its .uasset away with Unreal shut")
+                # (One once loaded is not let go here: its file is moved away before the start, garments-again.sh, docs/173.)
+                done.setdefault("old", []).append(path.stem)
+                continue
         shared = piece in SHARED
         told = people_setup.import_look(path, person, body.get_editor_property("skeleton"), f"{GARMENTS}/On/{person}/Parts/{piece}",
                                         f"{FIRST}__{piece}" if shared else path.stem)

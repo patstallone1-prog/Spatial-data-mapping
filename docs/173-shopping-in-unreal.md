@@ -82,6 +82,11 @@ shapes, point for point, so `garment_fit.py` moves each point of the garment as 
 that person to another, lets it out wherever any part of a triangle would cut in, and puts it on the other
 person's joints. Under it goes the same person with no clothes. What they came in is baked the same way, so half
 of it can stay on. In Unreal `FKerbsideWorn` changes the body for the undressed one only while something else is on.
+A top is also let out over every bottom it may be worn with (`CLEAR_OVER`): trousers used to come through a shirt at the waist.
+
+**A garment made again** (new `garments-on/<person>/<person>__<piece>.glb`) does not replace the one in Unreal by itself: Unreal
+does not let go of one it has loaded, and `goods_setup` lists it under `old`. Inside the lock, with Unreal shut:
+`bash "/Volumes/HP P700 1/Kerbside/crime-shopping-1224/garments-again.sh" male_04__t_shirt` (any number of them) moves the old file away and brings the new one in.
 
 These come from Epic's character data: they stay in the Unreal project, never in the repository or on the page.
 No free polo, camisole, tank top, long skirt, coat, hat or glasses is in the project: those are sold on the page
