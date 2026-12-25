@@ -223,6 +223,13 @@ void AKerbsidePlay::Act(const FString& What, const FString& Fields)
     if (City) City->Tell(FString::Printf(TEXT("{\"act\":%s%s%s}"), *Quoted(What), Fields.IsEmpty() ? TEXT("") : TEXT(","), *Fields));
 }
 
+void AKerbsidePlay::Note(const FString& Text)
+{
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    for (TPair<int32, FNote>& N : Notes) if (N.Value.Text == Text) { N.Value.At = Now; return; }
+    Notes.Emplace(-1, FNote{ Text, Now });
+}
+
 void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
 {
     if (!Play.IsValid()) return;
@@ -234,7 +241,9 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     {
         const int32 N = static_cast<int32>(Num(O, TEXT("n")));
         const auto* Had = Notes.FindByPredicate([N](const TPair<int32, FNote>& Q) { return Q.Key == N; });
-        Told.Emplace(N, Had ? Had->Value : FNote{ Str(O, TEXT("text")), Now });
+        // (Said again while it is up: it stays as long again, and is not put up twice.)
+        const int32 Again = static_cast<int32>(Num(O, TEXT("again")));
+        Told.Emplace(N, Had && Had->Value.Again == Again ? Had->Value : FNote{ Str(O, TEXT("text")), Now, Again });
     }
     Notes = MoveTemp(Told);
     const TSharedPtr<FJsonObject> Line = Obj(Play, TEXT("line")), Caption = Obj(Play, TEXT("caption")), Moment = Obj(Play, TEXT("moment"));
@@ -547,7 +556,7 @@ bool AKerbsidePlay::Use(float WithinCm)
     if (Driving.IsValid())
     {
         UsedAt = Now;
-        if (FMath::Abs(Driving->Speed) > 250.f) { Notes.Emplace(-1, FNote{ TEXT("Stop first."), Now }); return true; }
+        if (FMath::Abs(Driving->Speed) > 250.f) { Note(TEXT("Stop first.")); return true; }
         LeaveCar();
         return true;
     }
@@ -555,7 +564,7 @@ bool AKerbsidePlay::Use(float WithinCm)
     {
         UsedAt = Now;
         FVector At; FRotator Facing; float Speed = 0.f;
-        if (City && City->WhereIs(Riding, At, Facing, Speed) && Speed > 60.f) { Notes.Emplace(-1, FNote{ RidingKind == TEXT("taxi") ? TEXT("Wait until it stops.") : TEXT("Wait for the stop."), Now }); return true; }
+        if (City && City->WhereIs(Riding, At, Facing, Speed) && Speed > 60.f) { Note(RidingKind == TEXT("taxi") ? TEXT("Wait until it stops.") : TEXT("Wait for the stop.")); return true; }
         LeaveBus();
         return true;
     }

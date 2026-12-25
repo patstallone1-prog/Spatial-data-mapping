@@ -94,3 +94,9 @@ test("a line someone says is served as its samples, cut from its voice's pack", 
     assert.equal(await S.voice(8), null);
   } finally { globalThis.fetch = was; }
 });
+test("a notice that is on screen is not put under itself: it stays, once", async () => {
+  const at = { ms: 1000 }, p = Object.create(LivePlay.prototype); Object.assign(p, { n: 0, notes: [], now: () => at.ms });
+  for (let k = 0; k < 6; k += 1) { p.notify("you are not carrying that"); at.ms += 500; } p.notify("Someone else"); p.notify("you are not carrying that");
+  assert.deepEqual(p.notes.map((q) => q.text), ["Someone else", "you are not carrying that"]); assert.equal(p.notes[1].t, at.ms);
+  at.ms += 20000; p.notify("you are not carrying that"); assert.equal(p.notes.at(-1).n, 3, "gone and said again: a new one");
+});
