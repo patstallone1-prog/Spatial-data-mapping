@@ -25,6 +25,7 @@ import { buildLines, busesAt, prepareBusTracks } from "../../docs/city/transit.m
 import { VEHICLE_DIMS, bodyOf, paintOf } from "../../docs/city/vehicles.mjs";
 import { REGION, ROOT } from "./district.mjs";
 import { LIVERY } from "./models.mjs";
+import { bagCarried } from "./street-bags.mjs";
 import { Walkers } from "./walkers.mjs";
 
 //: Cars nearer the player than this are driven by the rules (view.mjs SIM_M).
@@ -465,8 +466,8 @@ export class LiveCity {
     const clock = this.clockAt(ms, tt), night = clock.night;
     const shown = this.play ? this.play.shownPeople.map((q) => ({ e: q.e || { p: q.person }, pos: q })) : this.people;
     const people = shown.map(({ e, pos }) => {
-      const p = e.p, moving = Boolean(pos.moving), act = this.play ? actOf(pos, moving) : null, mouth = this.play?.bar.mouthOf(pos.id);
-      return { id: pos.extra ? pos.id : p.id, x: round(pos.x), y: Number.isFinite(pos.at_y) ? round(pos.at_y) : null, ...(act ? { act } : {}), ...(pos.lift ? { lift: round(pos.lift) } : {}), ...(Number.isFinite(mouth) && mouth > 0.02 ? { mouth: round(mouth) } : {}), z: round(pos.z), yaw: round(wrapYaw(pos.yaw || 0), 1000),
+      const p = e.p, bag = pos.extra || pos.down ? null : bagCarried(this.R, this.city, p, tt), moving = Boolean(pos.moving), act = this.play ? actOf(pos, moving) : null, mouth = this.play?.bar.mouthOf(pos.id);
+      return { id: pos.extra ? pos.id : p.id, x: round(pos.x), y: Number.isFinite(pos.at_y) ? round(pos.at_y) : null, ...(act ? { act } : {}), ...(bag !== null ? { bag: round(bag) } : {}), ...(pos.lift ? { lift: round(pos.lift) } : {}), ...(Number.isFinite(mouth) && mouth > 0.02 ? { mouth: round(mouth) } : {}), z: round(pos.z), yaw: round(wrapYaw(pos.yaw || 0), 1000),
         speed: moving ? round(pos.speed ?? pos.walk?.pace ?? p.pace ?? 1.3) : 0, moving, kind: pos.down ? "down" : pos.gesture?.kind === "sit" ? "sit" : moving ? "walk" : "stand",
         turn: round(pos.turning || 0, 100), activity: pos.activity || null, look: { seed: hash32(p.id, "look") % 1000, sex: p.sex || null, age: p.age ?? null, height: round(p.height ?? 1.72), clothes: p.uniform || null },
         role: p.visitor ? (p.kind || "visitor") : p.role || null };

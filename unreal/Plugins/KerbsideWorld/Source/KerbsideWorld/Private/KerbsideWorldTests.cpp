@@ -11,6 +11,7 @@
 #include "KerbsideGrass.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
+#include "KerbsideShopFloor.h"
 #include "KerbsideStreetLines.h"
 #include "KerbsidePhysicalMaterial.h"
 #include "Camera/CameraComponent.h"
@@ -601,6 +602,23 @@ bool FKerbsideActs::RunTest(const FString& Parameters)
     const TArray<FString> Folders = FKerbsideGaitClips::Folders(TEXT("/Game/KerbsideRuntime/People/male_01/looks/male_01_2/male_01_2/SkeletalMeshes/male_01_2"));
     TestTrue(TEXT("An outfit's clips are found with the person whose it is"), Folders.Contains(TEXT("/Game/KerbsideRuntime/People/male_01")));
     TestEqual(TEXT("and its own folder is looked in first"), Folders[0], FString(TEXT("/Game/KerbsideRuntime/People/male_01/looks/male_01_2/male_01_2/SkeletalMeshes")));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideShopPointing, "Kerbside.World.ShopPointing",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideShopPointing::RunTest(const FString& Parameters)
+{
+    // Three on a shelf ahead, one far behind it, one not come in yet (no size).
+    const TArray<FVector> Middles = { FVector(150, -30, 120), FVector(150, 0, 120), FVector(150, 30, 120), FVector(900, 0, 120), FVector(100, 0, 120) };
+    const TArray<float> Radii = { 12.f, 12.f, 12.f, 12.f, 0.f };
+    const FVector Eye(-200, 0, 120), Me(0, 0, 100);
+    const auto At = [&](const FVector& To, const TSet<int32>& Gone) { return UKerbsideShopFloor::Pointed(Middles, Radii, Gone, Eye, (To - Eye).GetSafeNormal(), Me, UKerbsideShopFloor::ReachCm); };
+    TestEqual(TEXT("The one looked at"), At(Middles[1], {}), 1);
+    TestEqual(TEXT("and the one beside it"), At(Middles[2], {}), 2);
+    TestEqual(TEXT("One taken is not there to point at, nor the one out of reach behind it"), At(Middles[1], { 1 }), static_cast<int32>(INDEX_NONE));
+    TestEqual(TEXT("Between things is nothing"), At(FVector(150, 0, 200), {}), static_cast<int32>(INDEX_NONE));
+    TestTrue(TEXT("A full bag is the heavier"), UKerbsideShopFloor::BagKg(1.f) > UKerbsideShopFloor::BagKg(0.f) + 3.f);
     return true;
 }
 

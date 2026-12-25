@@ -1,6 +1,7 @@
 // The shop you are in, for Unreal (server/live/shop-room.mjs): the exported room made again behind
 // its own door, stocked, and a whole visit through the sidecar's own economy.
 import assert from "node:assert/strict";
+import { bagCarried } from "../server/live/street-bags.mjs";
 import { test } from "node:test";
 
 import { loadCity } from "../server/city/http.mjs";
@@ -129,4 +130,18 @@ test("no two things stand in one place", async () => {
 test("what a thing does, in words", () => {
   assert.equal(effectText(R.items.coffee), "+8 stamina");
   assert.equal(effectText(R.items.razor), "");
+});
+
+test("people in the street carry a bag from the shop to their door, and no further", () => {
+  const seg = (kind, t0, t1, place, act) => ({ kind, t0, t1, place, act });
+  const segs = [seg("stay", 0, 5, "h"), seg("go", 5, 8), seg("stay", 8, 10, "s", { kind: "errand", task: "groceries", list: new Array(9).fill("milk") }), seg("go", 10, 13), seg("stay", 13, 20, "h"),
+    seg("stay", 21, 24, "s", { kind: "errand", task: "haircut" }), seg("go", 24, 26)];
+  const places = new Map([["s", { id: "s", shops: ["grocery"] }], ["h", { id: "h", shops: [] }]]);
+  const city = { planOf: () => ({ segs }), roster: { places } }, p = { id: "a", home: "h", role: "teacher", uniform: "#a04000" }, at = (minute, q = p) => bagCarried(R, city, q, { day: 1, minute });
+  assert.equal(at(6), null, "on the way there");
+  assert.equal(at(8.2), null, "just in at the door");
+  assert.ok(at(11) >= 0.7 && at(11) <= 1, "on the way home");
+  assert.equal(at(14), null, "home");
+  assert.equal(at(25), null, "a haircut is not carried");
+  assert.equal(at(11, { ...p, role: "police" }), null);
 });

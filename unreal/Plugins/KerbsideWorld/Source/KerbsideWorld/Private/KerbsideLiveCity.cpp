@@ -1,4 +1,5 @@
 #include "KerbsideLiveCity.h"
+#include "KerbsideShopFloor.h"
 
 #include "Animation/AnimInstance.h"
 #include "Async/Async.h"
@@ -679,7 +680,7 @@ void AKerbsideLiveCity::Apply(const TSharedPtr<FJsonObject>& Root, double Now)
         if (A->Slot == INDEX_NONE) A->Slot = TakeNpc(Obj(O, TEXT("look")), Str(O, TEXT("role")));
         if (A->Slot == INDEX_NONE) { A->bSeen = false; continue; }
         Shown += 1;
-        A->Act = FName(*Str(O, TEXT("act"))); A->Mouth = Float(O, TEXT("mouth")); A->Lift = Float(O, TEXT("lift"));
+        A->Act = FName(*Str(O, TEXT("act"))); A->Mouth = Float(O, TEXT("mouth")); A->Lift = Float(O, TEXT("lift")); A->Bag = Float(O, TEXT("bag"), -1.f);
         if (AKerbsideLiveNpc* Npc = NpcPool[A->Slot])
         {
             const TSharedPtr<FJsonObject> Look = Obj(O, TEXT("look"));
@@ -838,6 +839,7 @@ void AKerbsideLiveCity::Draw(double Now)
         Pace(A.Slot, Speed, Turning);
         static const FName Calling(TEXT("Call"));
         HoldPhone(A.Slot, A.Act == Calling && Far2 < 4000. * 4000.);
+        if (UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld())) Shop->HangOn(A.Slot, Npc->GetMesh(), Far2 < 6000. * 6000. ? A.Bag : -1.f);
         if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Npc->GetMesh()->GetAnimInstance())) { Gait->Do(A.Act); Gait->Mouth = FMath::FInterpTo(Gait->Mouth, A.Mouth, Dt, 24.f); }
     }
 }
@@ -1254,6 +1256,7 @@ void AKerbsideLiveCity::FreeNpc(int32 Slot)
     if (!NpcPool.IsValidIndex(Slot) || !NpcPool[Slot]) return;
     NpcUsed[Slot] = false;
     HoldPhone(Slot, false);
+    if (UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld())) Shop->HangOn(Slot, NpcPool[Slot]->GetMesh(), -1.f);
     NpcPool[Slot]->SetActorHiddenInGame(true);
     NpcPool[Slot]->GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     NpcPool[Slot]->GetMesh()->SetComponentTickEnabled(false);

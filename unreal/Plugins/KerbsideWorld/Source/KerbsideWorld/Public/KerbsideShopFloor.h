@@ -62,6 +62,8 @@ public:
     static float BagKg(float Fill) { return .7f + 6.f * FMath::Clamp(Fill, 0.f, 1.f); }
     /** A bag on ``Body``, or none (``bOn`` false), as full as ``Fill``. */
     static void Hang(FKerbsideBagOn& On, USkeletalMeshComponent* Body, bool bOn, float Fill);
+    /** The same for somebody in the street, by the live city's slot for them (no bag: ``Fill`` below 0). */
+    void HangOn(int32 Slot, USkeletalMeshComponent* Body, float Fill);
 
     /** An arm's length, from the middle of you (cm). */
     static constexpr float ReachCm = 190.f;
@@ -99,6 +101,7 @@ private:
     bool bBag = false;
     float BagFill = 0.f;
     UPROPERTY() FKerbsideBagOn Mine;
+    UPROPERTY() TArray<FKerbsideBagOn> Theirs;
     TWeakObjectPtr<AActor> Wearer;
 
     void ComeAndGo(float Dt);

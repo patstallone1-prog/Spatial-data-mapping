@@ -366,6 +366,15 @@ void UKerbsideShopFloor::Hang(FKerbsideBagOn& On, USkeletalMeshComponent* Body, 
     if (!FMath::IsNearlyEqual(Fill, On.Fill, .01f)) { On.Bag->SetMassOverrideInKg(NAME_None, BagKg(Fill), true); On.Fill = Fill; }
 }
 
+void UKerbsideShopFloor::HangOn(int32 Slot, USkeletalMeshComponent* Body, float Fill)
+{
+    if (Slot < 0 || (Fill < 0.f && !Theirs.IsValidIndex(Slot))) return;
+    if (Theirs.Num() <= Slot) Theirs.SetNum(Slot + 1);
+    // (The live city let its people go and made new ones: theirs are gone with them.)
+    if (Theirs[Slot].Bag && (!IsValid(Theirs[Slot].Bag) || (Body && Theirs[Slot].Bag->GetOwner() != Body->GetOwner()))) Theirs[Slot] = FKerbsideBagOn();
+    Hang(Theirs[Slot], Body, Fill >= 0.f, FMath::Max(0.f, Fill));
+}
+
 // ---- on the screen ------------------------------------------------------------------------------------
 
 UTexture2D* UKerbsideShopFloor::Picture(const FString& Sku)
