@@ -303,6 +303,21 @@ def test_signs_are_cut_out_and_one_sided():
     assert "_master(SIGN, True, two_sided=False, flat=flat, white=SIGN_WHITE" in text and "material.get_blend_mode()" in text
 
 
+def test_an_awnings_cloth_is_seen_whichever_way_its_front_runs():
+    # (Awning cloth, canopies and a sign's box go by the same name as its words; one-sided, all those on a front whose
+    # outline runs the other way were missing, and white letters hung on a cream wall.)
+    s = _surfaces()
+    assert s.sign_master("storefront_sign", cut=False, pictured=False) == s.SOLID       # cloth of one colour
+    assert s.sign_master("storefront_sign", cut=False, pictured=True) == s.BOARD        # stripes; a painted board
+    assert s.sign_master("storefront_sign", cut=True, pictured=True) == s.SIGN          # letters: never read mirrored
+    assert s.sign_master("furniture:sign_plate", cut=False, pictured=False) == s.SIGN
+    assert s.sign_master("furniture:billboard", cut=False, pictured=True, lit=0.45) == s.SIGN
+    assert s.sign_master("furniture:billboard", cut=False, pictured=False, lit=0.0) is None
+    assert s.sign_master("fence:board", cut=True, pictured=True) is None
+    text = (ROOT / "tools/unreal/surfaces_setup.py").read_text()
+    assert "self.board = _master(BOARD, False, flat=flat, white=SIGN_WHITE" in text
+
+
 def test_people_stand_on_the_ground_not_roofs():
     cpp = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideLiveCity.cpp").read_text()
     # Only what was imported to be walked on counts; a roof, an awning or a parked car over them is looked through.

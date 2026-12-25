@@ -20,7 +20,7 @@ const npc = [], every = [];
 const TWO_WORDS = new Set(["Wrong number", "Hang up"]);
 const oneWord = (w) => TWO_WORDS.has(w) || /^[A-Za-z']+$/.test(w);
 const SLOTS = new Set(["name", "greet", "link", "Link", "lawyer", "title", "firm", "charge", "when", "odds", "evidence", "court", "outcome",
-  "place", "pay", "hours", "bonus", "minutes", "seconds", "amount"]);
+  "place", "pay", "hours", "bonus", "minutes", "seconds", "amount", "car", "thing", "price", "spot", "state"]);
 const BANNED = [/how can i help/i, /absolutely(?! not)/i, /of course!/i, /certainly/i, /happy to/i, /great question/i, /have a wonderful/i, /as an ai/i];
 const person = (i, more = {}) => ({ id: `npc:${i}`, sex: i % 2 ? "f" : "m", age: 10 + (i * 7) % 75, tone: S.TONE_FAMILIES[i % 4], ...more });
 
@@ -129,7 +129,6 @@ test("texts keep the city's message slots, and their hints answer", () => {
   for (const [kind, group] of Object.entries(script.text)) {
     for (const t of group) {
       for (const m of t.msgs) for (const x of m.t.matchAll(/\{(\w+)\}/g)) used.add(x[1]);
-      if (kind === "heard") continue;
       for (const h of t.hints) assert.ok(h.replies.length >= 2, `${kind} ${h.word}`);
       const msg = S.textMessage(kind, { event: t.event, slots, seed: 5 });
       for (const h of msg.hints) assert.ok(S.answerText(msg.state, h.id).line.text);
@@ -138,7 +137,6 @@ test("texts keep the city's message slots, and their hints answer", () => {
   for (const s of ["name", "lawyer", "title", "firm", "charge", "when", "odds", "evidence", "court", "place", "pay", "hours", "bonus", "minutes", "seconds"]) {
     assert.ok(used.has(s) || script.text.lawyer.some((t) => t.hints.some((h) => h.replies.some((r) => r.t.includes(`{${s}}`)))), s);
   }
-  assert.ok(S.textMessage("heard", { event: "boss" }).messages[0].text);
 });
 
 test("voices match the person and stay theirs", () => {
@@ -169,20 +167,40 @@ test("the recorded clips: each line that is voiced by two voices, the player's b
     assert.equal(p.at.length, 2 * p.ids.length, p.name);
     p.ids.forEach((id) => by.set(id, [...(by.get(id) || []), p.voice]));
   }
+  // (Recorded and not published yet: shown as text by the page, heard in Unreal from this machine; docs/163.)
+  const waiting = JSON.parse(fs.readFileSync(new URL("npc-voices-waiting.json", INDEX)));
+  for (const [id, voices] of Object.entries(waiting)) for (const v of voices) {
+    assert.ok(index.voices[v], v); assert.ok(!by.get(id)?.includes(v), `${id} ${v} is published: take it off the list`);
+    by.set(id, [...(by.get(id) || []), v]);
+  }
   // (Texts are read, never voiced; neither is a line with a slot, or a picture for a word.)
-  const lines = [];
+  const lines = [], people = JSON.parse(fs.readFileSync(new URL("../docs/city/rules.json", import.meta.url))).contacts.people;
+  const faces = new Map(script.faces.flatMap((f) => [...Object.values(script.service[f]).flat(), ...Object.values(script.amounts[people[f].buys])].map((l) => [l.id, people[f].voice])));
   (function walk(v, key, mine) {
     if (Array.isArray(v)) return v.forEach((x) => walk(x, key, mine));
     if (!v || typeof v !== "object") return;
     if (typeof v.t === "string") { if (!v.text_only && /[A-Za-z]/.test(v.t)) lines.push([v, mine || key === "you"]); return; }
-    for (const [k, x] of Object.entries(v)) if (k !== "text") walk(x, k, mine);
+    for (const [k, x] of Object.entries(v)) if (k !== "text" && k !== "amounts") walk(x, k, mine || key === "you");
   })(script, "", false);
   for (const [l, mine] of lines) {
-    const voices = by.get(l.id) || [];
+    const voices = by.get(l.id) || [], face = faces.get(l.id);
+    // (One of the known faces speaks in their own voice and no other.)
+    if (face) { assert.deepEqual(voices, [face], `${l.id} ${l.t}`); continue; }
     assert.ok(voices.length >= 2, `${l.id} ${l.t}`);
     for (const v of voices) {
       assert.equal(Boolean(index.voices[v].player), mine, l.t);
       if (l.who?.sex) assert.equal(index.voices[v].sex, l.who.sex, l.t);
     }
   }
+});
+
+test("the known faces: every sum they can offer is a line, and their deed goes with a word of it", () => {
+  const C = JSON.parse(fs.readFileSync(new URL("../docs/city/rules.json", import.meta.url))).contacts;
+  assert.deepEqual(script.faces.slice().sort(), Object.keys(C.people).sort());
+  for (const [kind, sums] of Object.entries(C.sums)) for (const n of sums) assert.ok(S.amountSay(kind, n, `$${n}`).id, `${kind} ${n}`);
+  for (const f of script.faces) for (const m of ["greet_new", "greet", "who", "quote", "raise", "hold", "walk", "pay", "no", "nothing", "wrong_kind", "police", "weapon", "bye"]) assert.ok(script.service[f][m]?.length, `${f} ${m}`);
+  for (const f of script.faces) for (const l of script.service[f].pay) assert.ok(l.beat !== undefined, l.t);
+  for (const m of ["comply", "freeze", "flee", "empty"]) for (const l of script.service.till[m]) { assert.ok(l.beat !== undefined, l.t); assert.match(l.t.split(/\s+/)[l.beat], /^(open|there|take)/i); }
+  const line = S.serviceSay("till", "comply", { seed: 1 }), at = S.beatAt(line, null, 3);
+  assert.ok(at > 0 && at < 3, `${at}`); assert.equal(S.beatAt({ text: "No beat here" }, null, 3), 0);
 });

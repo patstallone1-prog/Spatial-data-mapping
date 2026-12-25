@@ -20,6 +20,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_STATE = resolve(HERE, "state");
 //: The sidecar's world: its own, never the online city's (``kerbside``).
 export const WORLD_ID = "kerbside-unreal";
+const KEEP_MS = 20_000;
 //: The name the player joins under when Unreal gives none.
 export const PLAYER_NAME = "Unreal player";
 
@@ -61,9 +62,24 @@ export class LiveEconomy {
   //: The kept world brought up to now, read only: {world, player} (player null until joined).
   async read() {
     await this.session();
-    const L = await this.authority.liveWorld();
+    const L = await this.authority.liveWorld(); await this.keep(L);
     return { world: L.world, player: L.world.players.get(this.pid) || null };
   }
+  //: What the world did by itself since it was last saved, saved: at once when somebody has written to you (made
+  //: again from the old record at the next command, the message had another number and an answer to it went
+  //: astray), else as often as the online city does it (authority.mjs sync).
+  async keep(L) {
+    const seq = L.world.mail?.seq || 0; if (!L.version) return;
+    if (this.saved?.live !== L.world) this.saved = { live: L.world, seq: this.cachedSeq(), at: this.saved?.at ?? this.now() };
+    if (seq === this.saved.seq && this.now() - this.saved.at < KEEP_MS) return;
+    await this.authority.inTurn(async () => {
+      if (this.authority.live !== L) return;
+      L.srv.stepped = this.now(); const done = await this.authority.commit(L.version, L.world, L.srv, null);
+      if (done.ok) { L.version = done.version; L.text = null; L.views.clear(); this.saved = { live: L.world, seq, at: this.now() }; }
+    });
+  }
+  //: The last message's number in the record as saved.
+  cachedSeq() { return this.authority.cache?.state?.world?.mail?.seq || 0; }
   //: The nearest home of the city's record (for joining), within the server's reach of ``at``.
   homeNear(at) {
     let best = null, bd = Infinity;

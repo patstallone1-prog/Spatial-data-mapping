@@ -4,6 +4,9 @@
 #include "KerbsideWorldActors.h"
 #include "KerbsideCelestialSky.h"
 #include "KerbsideDaylight.h"
+#include "KerbsideArms.h"
+#include "KerbsideGlass.h"
+#include "KerbsideCrime.h"
 #include "KerbsideDoors.h"
 #include "KerbsideFramePace.h"
 #include "KerbsideLookAhead.h"
@@ -651,6 +654,45 @@ bool FKerbsideWornPieces::RunTest(const FString& Parameters)
     Own.Add(TEXT("feet"), TEXT("boots"));
     TestFalse(TEXT("and wears nothing under it that they did not"), FKerbsideWorn::Pieces(Own, CameInADress).Contains(TEXT("plain_shorts")));
     TestEqual(TEXT("Whose body it is"), FKerbsideWorn::PersonOf(TEXT("/Game/KerbsideRuntime/People/male_01/male_01/SkeletalMeshes/male_01.male_01")), FString(TEXT("male_01")));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideBreakIn, "Kerbside.World.BreakIn",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideBreakIn::RunTest(const FString& Parameters)
+{
+    TestTrue(TEXT("The line waits to be read first"), UKerbsideCrime::LineAt(.5f, 1.f, 4.f) < 0.f);
+    TestEqual(TEXT("and is half way over half way through"), UKerbsideCrime::LineAt(3.f, 1.f, 4.f), .5f);
+    TArray<FVector2D> Holds;
+    UKerbsideCrime::Hold(Holds, .1f, .15f, false); UKerbsideCrime::Hold(Holds, .15f, .2f, true); UKerbsideCrime::Hold(Holds, .6f, 1.4f, false);
+    TestEqual(TEXT("A key kept down is one hold"), Holds.Num(), 2);
+    TestEqual(TEXT("to where it was let go"), Holds[0].Y, .2, .001);
+    TestEqual(TEXT("and none goes past the end"), Holds[1].Y, 1.0, .001);
+    const TArray<FVector4> Pieces = UKerbsideCrime::Pieces({ FVector2D(.1, .3) }, { FVector2D(.2, .4) }, .5f);
+    TestEqual(TEXT("Black, white missed, white held, black held, black"), Pieces.Num(), 5);
+    TestTrue(TEXT("White held is green"), Pieces[2].Z > 0.0 && Pieces[2].W > 0.0 && UKerbsideCrime::ColourOf(true, true).G > .5f);
+    TestTrue(TEXT("Black held is red"), Pieces[3].Z == 0.0 && Pieces[3].W > 0.0 && UKerbsideCrime::ColourOf(false, true).R > .5f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideBrokenGlassTest, "Kerbside.World.BrokenGlass",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideBrokenGlassTest::RunTest(const FString& Parameters)
+{
+    UKerbsideGlass::FPane Pane;
+    Pane.At = FVector(100.0, 200.0, 300.0); Pane.W = 100.f; Pane.H = 140.f; Pane.Yaw = 0.f; Pane.Ragged = .75f; Pane.bHole = true; Pane.Hole = FVector4(-30.0, 30.0, -40.0, 40.0);
+    TestTrue(TEXT("What is inside the hole falls"), UKerbsideGlass::Falls(FVector2D(0.0, 0.0), Pane));
+    TestFalse(TEXT("and what is by the frame stays"), UKerbsideGlass::Falls(FVector2D(45.0, 60.0), Pane));
+    TestTrue(TEXT("Out of a pane facing east is east"), UKerbsideGlass::On(Pane, 0.f, 0.f, 10.f).Equals(FVector(110.0, 200.0, 300.0), .01));
+    const TArray<float> Rows = UKerbsideGlass::BoardRows(140.f, 17.f);
+    TestTrue(TEXT("Boards cover it, top to bottom"), Rows.Num() >= 6 && FMath::IsNearlyEqual(Rows[0], -Rows.Last(), .01f));
+    TestTrue(TEXT("A throw comes down"), UKerbsideGlass::ArcAt(FVector::ZeroVector, FVector(1000.0, 0.0, 0.0), 1.f).Equals(FVector(1000.0, 0.0, -490.5), .01));
+    const FVector2D Way = UKerbsideArms::WayTo(FVector::ZeroVector, FVector(0.0, -100.0, 100.0));
+    TestTrue(TEXT("North is the page's nought, and up is up"), FMath::IsNearlyZero(Way.X, 1e-4) && FMath::IsNearlyEqual(Way.Y, UE_DOUBLE_PI / 4.0, 1e-4));
+    const FQuat Gun = UKerbsideArms::Turned(FVector::ForwardVector, FVector::RightVector, FVector::UpVector, 0.f);
+    TestTrue(TEXT("The barrel is ahead and the sights are up"), Gun.GetForwardVector().Equals(FVector::ForwardVector, .001) && Gun.GetUpVector().Equals(FVector::UpVector, .001));
+    TestEqual(TEXT("Time left"), UKerbsideArms::Clock(245), FString(TEXT("4:05")));
+    TestEqual(TEXT("What a till gave you is seen beside the bank's"), AKerbsideLiveCity::MoneyText(200000, 76305, TEXT("\u20A1")), FString(TEXT("Bank \u20A12,000.00   Cash \u20A1763.05")));
     return true;
 }
 

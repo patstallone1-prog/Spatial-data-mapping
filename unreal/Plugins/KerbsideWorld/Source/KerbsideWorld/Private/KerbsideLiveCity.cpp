@@ -3,6 +3,8 @@
 
 #include "Animation/AnimInstance.h"
 #include "Async/Async.h"
+#include "KerbsideArms.h"
+#include "KerbsideGlass.h"
 #include "KerbsideGaitAnim.h"
 #include "KerbsideJson.h"
 #include "KerbsidePlay.h"
@@ -53,7 +55,7 @@ namespace
     //: head may stand from its junction (cm: view.mjs SIGNAL_HEAD_NODE_M).
     constexpr float SignalReachCm = 3000.f;
     //: A car's paint and lights as custom primitive data: 0-2 paint, 3 head, 4 brake.
-    constexpr int32 PaintData = 0, HeadData = 3, BrakeData = 4;
+    constexpr int32 PaintData = 0, HeadData = 3, BrakeData = 4, LiveryData = 5;
     //: A car's wheels are turned this near (cm), and what is written on it is there to read.
     constexpr float WheelsCm = 6000.f, LettersCm = 2600.f, MostSteer = .62f;
 
@@ -161,6 +163,15 @@ TArray<TPair<FString, FVector>> AKerbsideLiveCity::PeopleNear(const FVector& Fro
     return Out;
 }
 
+bool AKerbsideLiveCity::PoliceNear(const FVector& From, float WithinCm, FVector& Out) const
+{
+    double Near = FMath::Square(static_cast<double>(WithinCm)); bool bFound = false;
+    const auto Look = [&](const FAgent& A) { if (const double D = FVector::DistSquared2D(A.Drawn.At, From); A.bDrawn && D < Near) { Near = D; bFound = true; Out = FVector(A.Drawn.At.X, A.Drawn.At.Y, A.bGround ? A.GroundZ : From.Z - 87.5); } };
+    for (const TPair<FString, FAgent>& P : People) if (P.Key.StartsWith(TEXT("officer:"))) Look(P.Value);
+    if (!bFound) for (const TPair<FString, FAgent>& V : Vehicles) if (V.Value.Model == FName(TEXT("patrol")) || V.Key.StartsWith(TEXT("patrol:"))) Look(V.Value);
+    return bFound;
+}
+
 bool AKerbsideLiveCity::NearestVehicle(const FVector& From, float WithinCm, FTaken& Out) const
 {
     const FString* Best = nullptr;
@@ -210,6 +221,7 @@ void AKerbsideLiveCity::EndPlay(const EEndPlayReason::Type Reason)
     for (AKerbsideLiveNpc* Npc : NpcPool) if (IsValid(Npc)) Npc->Destroy();
     NpcPool.Reset();
     NpcPhone.Reset();
+    NpcPistol.Reset();
     Super::EndPlay(Reason);
 }
 
@@ -483,11 +495,13 @@ void AKerbsideLiveCity::ReadEconomy(const TSharedPtr<FJsonObject>& Root)
         bNight = Flag(Clock, TEXT("night"));
     }
     const TSharedPtr<FJsonObject> Economy = Obj(Root, TEXT("economy"));
+    if (const FString Sign = Str(Economy, TEXT("sign")); !Sign.IsEmpty()) MoneySign = Sign;
     const TSharedPtr<FJsonObject> Wallet = Obj(Economy, TEXT("wallet"));
     if (Wallet.IsValid())
     {
         bJoined = Flag(Wallet, TEXT("joined"));
         WalletCents = static_cast<int64>(Num(Wallet, TEXT("balance")));
+        CashCents = static_cast<int64>(Num(Wallet, TEXT("cash")));
         OwedCents = static_cast<int64>(Num(Wallet, TEXT("owed")));
         Job = Str(Wallet, TEXT("job"));
     }
@@ -508,7 +522,19 @@ void AKerbsideLiveCity::ReadEconomy(const TSharedPtr<FJsonObject>& Root)
 
 FString AKerbsideLiveCity::WalletText() const
 {
-    return bJoined ? FString::Printf(TEXT("$%lld.%02lld"), WalletCents / 100, FMath::Abs(WalletCents % 100)) : FString(TEXT("--"));
+    return bJoined ? MoneyText(WalletCents, CashCents, MoneySign) : FString(TEXT("--"));
+}
+
+FString AKerbsideLiveCity::MoneyText(int64 Card, int64 Cash, const FString& Sign)
+{
+    // (As the captions write it: core.mjs makeCurrency.)
+    const auto Of = [&Sign](int64 C)
+    {
+        FString Whole = FString::Printf(TEXT("%lld"), FMath::Abs(C) / 100);
+        for (int32 I = Whole.Len() - 3; I > 0; I -= 3) Whole.InsertAt(I, TEXT(","));
+        return FString::Printf(TEXT("%s%s%s.%02lld"), C < 0 ? TEXT("-") : TEXT(""), *Sign, *Whole, FMath::Abs(C) % 100);
+    };
+    return FString::Printf(TEXT("Bank %s   Cash %s"), *Of(Card), *Of(Cash));
 }
 
 bool AKerbsideLiveCity::IsGround(const AActor* Actor)
@@ -659,11 +685,15 @@ void AKerbsideLiveCity::Apply(const TSharedPtr<FJsonObject>& Root, double Now)
         const bool bPainted = Paint(Str(O, TEXT("paint")), Colour);
         A->Kind = FName(*Str(O, TEXT("kind"))); A->bParked = Flag(O, TEXT("parked")); A->Paint = bPainted ? Colour : FLinearColor(.3f, .3f, .32f);
         A->Plate = Str(O, TEXT("plate"));
+        A->bSiren = Flag(Lights, TEXT("siren"));
         if (const TSharedPtr<FJsonObject> Sign = Obj(O, TEXT("sign")); Sign.IsValid()) { A->Route = Str(Sign, TEXT("route")); A->Bound = Str(Sign, TEXT("to")); }
         for (UStaticMeshComponent* Part : CarSlots[A->Slot].Parts)
         {
             if (!Part) continue;
             if (bPainted) Part->SetCustomPrimitiveDataVector3(PaintData, FVector(Colour.R, Colour.G, Colour.B));
+            // (The police's black and white is the page's paint: live_city_setup.py LIVERY_HLSL.)
+            Part->SetCustomPrimitiveDataFloat(LiveryData, A->Kind == FName(TEXT("patrol")) ? 1.f : 0.f);
+            if (A->bSiren) continue;   // (its lamps are flashed as it is drawn)
             Part->SetCustomPrimitiveDataFloat(HeadData, Flag(Lights, TEXT("head")) ? 1.f : 0.f);
             Part->SetCustomPrimitiveDataFloat(BrakeData, Flag(Lights, TEXT("brake")) ? 1.f : 0.f);
         }
@@ -787,6 +817,11 @@ void AKerbsideLiveCity::Draw(double Now)
         SetSolid(A, bNear);
         const double Far2 = FVector::DistSquared2D(S.At, Me);
         if (A.bDrawn && Far2 < WheelsCm * WheelsCm) Roll(A, A.Drawn, S, Dt);
+        if (const int32 Flash = A.bSiren ? 1 + FMath::FloorToInt32(GetWorld()->GetTimeSeconds() * 5.0) % 2 : 0; Flash != A.Flash)
+        {
+            A.Flash = Flash;
+            if (Flash && CarSlots.IsValidIndex(A.Slot)) for (UStaticMeshComponent* Part : CarSlots[A.Slot].Parts) if (Part) { Part->SetCustomPrimitiveDataFloat(HeadData, Flash == 1 ? 1.6f : 0.f); Part->SetCustomPrimitiveDataFloat(BrakeData, Flash == 2 ? 1.2f : 0.f); }
+        }
         ShowLetters(P.Key, A, Far2 < LettersCm * LettersCm);
         A.Drawn = S; A.bDrawn = true;
         CarSlots[A.Slot].Root->SetWorldLocationAndRotation(S.At, Turn);
@@ -840,6 +875,8 @@ void AKerbsideLiveCity::Draw(double Now)
         static const FName Calling(TEXT("Call"));
         HoldPhone(A.Slot, A.Act == Calling && Far2 < 4000. * 4000.);
         if (UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld())) Shop->HangOn(A.Slot, Npc->GetMesh(), Far2 < 6000. * 6000. ? A.Bag : -1.f);
+        static const FName Aiming(TEXT("Aim")), Shooting(TEXT("Shoot"));
+        HoldPistol(A.Slot, A.Act == Aiming || A.Act == Shooting);
         if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Npc->GetMesh()->GetAnimInstance())) { Gait->Do(A.Act); Gait->Mouth = FMath::FInterpTo(Gait->Mouth, A.Mouth, Dt, 24.f); }
     }
 }
@@ -1053,7 +1090,7 @@ void AKerbsideLiveCity::Letter(AActor* Owner, USceneComponent* Root, const FTran
         Out.Add(Part);
     };
     // (Letters face the way they are read from: the front's -Y, the back's +Y.)
-    auto Write = [&](const FString& Text, const FVector& At, bool bFront, float High, float Wide, const FColor& Colour)
+    auto WriteAt = [&](const FString& Text, const FVector& At, float Yaw, float High, float Wide, const FColor& Colour)
     {
         if (Text.IsEmpty()) return;
         UTextRenderComponent* Part = NewObject<UTextRenderComponent>(Owner);
@@ -1068,10 +1105,11 @@ void AKerbsideLiveCity::Letter(AActor* Owner, USceneComponent* Root, const FTran
         Part->SetCastShadow(false);
         const float Long = static_cast<float>(Part->GetTextLocalSize().Y);
         if (Long > Wide) Part->SetXScale(Wide / Long);
-        Part->SetRelativeTransform(FTransform(FRotator(0.f, bFront ? -90.f : 90.f, 0.f), At) * Base);
+        Part->SetRelativeTransform(FTransform(FRotator(0.f, Yaw, 0.f), At) * Base);
         Part->RegisterComponent();
         Out.Add(Part);
     };
+    const auto Write = [&](const FString& Text, const FVector& At, bool bFront, float High, float Wide, const FColor& Colour) { WriteAt(Text, At, bFront ? -90.f : 90.f, High, Wide, Colour); };
     if (!Of.Plate.IsEmpty())
     {
         // Today's white, the black with gold and the old blue, by the shares there are of them.
@@ -1092,6 +1130,9 @@ void AKerbsideLiveCity::Letter(AActor* Owner, USceneComponent* Root, const FTran
         Board(At, FVector(62.0, 20.0, 20.0), FLinearColor(.90f, .87f, .78f), .35f);
         for (const bool bFront : { true, false }) Write(TEXT("TAXI"), At + FVector(0.0, bFront ? -10.3 : 10.3, 0.0), bFront, 17.f, 56.f, FColor(21, 21, 21));
     }
+    // The police's word along both white doors (the Sonata's: its sides are 93 cm from its middle there).
+    if (Of.Kind == FName(TEXT("patrol")))
+        for (const float Side : { 1.f, -1.f }) WriteAt(TEXT("POLICE"), FVector(Side * 93.5, 42.0, 66.0), Side > 0.f ? 0.f : 180.f, 24.f, 92.f, FColor(12, 14, 20));
     if (Of.Kind == FName(TEXT("bus")) && !Of.Route.IsEmpty())
     {
         const FVector At(0.0, -579.0, 278.0);
@@ -1157,6 +1198,23 @@ void AKerbsideLiveCity::Dye(USkeletalMeshComponent* Body, int32 Index, int32 See
     Set(16, Skin[Chosen(Seed, 0, 17) % UE_ARRAY_COUNT(Skin)], 1.f);
 }
 
+bool AKerbsideLiveCity::HandOf(const USkeletalMeshComponent* Body, FVector& H, FVector& Along, FVector& Palm)
+{
+    const auto Bone = [Body](const TCHAR* End)
+    {
+        for (int32 B = 0; B < Body->GetNumBones(); ++B) if (Body->GetBoneName(B).ToString().EndsWith(End)) return Body->GetBoneName(B);
+        return FName();
+    };
+    const FName Hand = Bone(TEXT("RightHand")), Middle = Bone(TEXT("RightHandMiddle1")), Tip = Bone(TEXT("RightHandMiddle3")), Fore = Bone(TEXT("RightHandIndex1")), Small = Bone(TEXT("RightHandPinky1"));
+    if (Hand.IsNone() || Middle.IsNone() || Tip.IsNone() || Fore.IsNone() || Small.IsNone()) return false;
+    H = Body->GetSocketLocation(Hand); Along = (Body->GetSocketLocation(Middle) - H).GetSafeNormal();
+    FVector Side = Body->GetSocketLocation(Fore) - Body->GetSocketLocation(Small);
+    Side = (Side - (Side | Along) * Along).GetSafeNormal();
+    Palm = Along ^ Side;
+    if ((Palm | (Body->GetSocketLocation(Tip) - Body->GetSocketLocation(Middle))) < 0.) Palm = -Palm;      // (the fingers close towards it)
+    return !Along.IsNearlyZero() && !Side.IsNearlyZero();
+}
+
 void AKerbsideLiveCity::HoldPhone(int32 Slot, bool bOn)
 {
     if (!NpcPool.IsValidIndex(Slot) || !NpcPool[Slot]) return;
@@ -1164,19 +1222,8 @@ void AKerbsideLiveCity::HoldPhone(int32 Slot, bool bOn)
     UStaticMeshComponent* Phone = NpcPhone[Slot];
     if (!bOn) { if (Phone && Phone->IsVisible()) Phone->SetVisibility(false); return; }
     USkeletalMeshComponent* Body = NpcPool[Slot]->GetMesh();
-    const auto Bone = [Body](const TCHAR* End)
-    {
-        for (int32 B = 0; B < Body->GetNumBones(); ++B) if (Body->GetBoneName(B).ToString().EndsWith(End)) return Body->GetBoneName(B);
-        return FName();
-    };
-    const FName Hand = Bone(TEXT("RightHand")), Middle = Bone(TEXT("RightHandMiddle1")), Tip = Bone(TEXT("RightHandMiddle3")), Fore = Bone(TEXT("RightHandIndex1")), Small = Bone(TEXT("RightHandPinky1"));
-    if (Hand.IsNone() || Middle.IsNone() || Tip.IsNone() || Fore.IsNone() || Small.IsNone()) return;
-    const FVector H = Body->GetSocketLocation(Hand), Along = (Body->GetSocketLocation(Middle) - H).GetSafeNormal();
-    FVector Side = Body->GetSocketLocation(Fore) - Body->GetSocketLocation(Small);
-    Side = (Side - (Side | Along) * Along).GetSafeNormal();
-    FVector Palm = Along ^ Side;
-    if ((Palm | (Body->GetSocketLocation(Tip) - Body->GetSocketLocation(Middle))) < 0.) Palm = -Palm;      // (the fingers close towards it)
-    if (Along.IsNearlyZero() || Side.IsNearlyZero()) return;
+    FVector H, Along, Palm;
+    if (!HandOf(Body, H, Along, Palm)) return;
     if (!Phone)
     {
         UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -1194,6 +1241,29 @@ void AKerbsideLiveCity::HoldPhone(int32 Slot, bool bOn)
     }
     Phone->SetWorldTransform(FTransform(FRotationMatrix::MakeFromXZ(Along, Palm).ToQuat(), H + Along * PhoneInHand.X + Palm * PhoneInHand.Y, FVector(.148, .072, .008)));
     if (!Phone->IsVisible()) Phone->SetVisibility(true);
+}
+
+void AKerbsideLiveCity::HoldPistol(int32 Slot, bool bOn)
+{
+    if (!NpcPool.IsValidIndex(Slot) || !NpcPool[Slot]) return;
+    while (NpcPistol.Num() <= Slot) NpcPistol.Add(nullptr);
+    UStaticMeshComponent* Pistol = NpcPistol[Slot];
+    if (!bOn) { if (Pistol && Pistol->IsVisible()) Pistol->SetVisibility(false); return; }
+    USkeletalMeshComponent* Body = NpcPool[Slot]->GetMesh();
+    if (!Pistol)
+    {
+        UKerbsideGlass* Things = GetWorld()->GetSubsystem<UKerbsideGlass>();
+        UStaticMesh* Mesh = Things ? Things->ModelOf(TEXT("pistol")) : nullptr;
+        if (!Mesh) return;
+        Pistol = NewObject<UStaticMeshComponent>(NpcPool[Slot]);
+        Pistol->SetStaticMesh(Mesh);
+        Pistol->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Pistol->SetupAttachment(Body);
+        Pistol->RegisterComponent();
+        NpcPistol[Slot] = Pistol;
+    }
+    UKerbsideArms::InHand(Body, Pistol, ImportYaw);
+    if (!Pistol->IsVisible()) Pistol->SetVisibility(true);
 }
 
 int32 AKerbsideLiveCity::TakeNpc(const TSharedPtr<FJsonObject>& Look, const FString& Role)
@@ -1257,6 +1327,7 @@ void AKerbsideLiveCity::FreeNpc(int32 Slot)
     NpcUsed[Slot] = false;
     HoldPhone(Slot, false);
     if (UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld())) Shop->HangOn(Slot, NpcPool[Slot]->GetMesh(), -1.f);
+    HoldPistol(Slot, false);
     NpcPool[Slot]->SetActorHiddenInGame(true);
     NpcPool[Slot]->GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     NpcPool[Slot]->GetMesh()->SetComponentTickEnabled(false);

@@ -93,6 +93,8 @@ public:
     /** T: the phone out, with the mouse to press it, or away. */
     void PutPhone(bool bOut);
     bool IsPhoneOut() const { return !Phone.Page.IsEmpty(); }
+    /** Something is being said, or can be answered, at the foot of the screen. */
+    bool IsTalk() const { return !LineText.IsEmpty() || !CaptionText.IsEmpty() || Hints.Num() > 0; }
     /** The wheel, while the phone is out: false if it is not. */
     bool ScrollPhone(float By);
     virtual void Tick(float DeltaSeconds) override;
@@ -106,7 +108,9 @@ public:
     static bool CutToSquare(FVector2D& A, FVector2D& B, double Reach);
 
 private:
-    struct FNote { FString Text; double At = 0.0; };
+    struct FNote { FString Text; double At = 0.0; int32 Again = 0; };
+    /** Said on screen; one that is up already stays longer. */
+    void Note(const FString& Text);
     struct FPlaying { TWeakObjectPtr<UAudioComponent> Sound; FString File; float Gain = 0.f, Rate = 1.f; FVector At = FVector::ZeroVector; bool bPlaced = false, bSeen = false, bLoop = false; };
     struct FBoxAt { FVector From = FVector::ZeroVector, To = FVector::ZeroVector, Size = FVector::OneVector; float YawFrom = 0.f, YawTo = 0.f; double At = 0.0; bool bSeen = false; TWeakObjectPtr<UStaticMeshComponent> Part; };
 
@@ -119,7 +123,9 @@ private:
     float Health = -1.f;
 
     /** The phone (server/live/phone.mjs): what is on its screen, and what of it can be pressed (an Id). */
-    struct FPhoneRow { FString Id, Text, Sub, Value, Tone; bool bStrong = false, bMe = false, bHead = false; };
+    struct FPhoneRow { FString Id, Text, Sub, Value, Tone; bool bStrong = false, bMe = false, bHead = false; FString Icon; };
+    /** A message just in: whose it is, their picture, and how it starts. */
+    struct FMail { int32 Number = -1; FString Name, Icon, Text; bool bAnswer = false; double At = -100.0; };
     struct FPhoneButton { FString Id, Word; bool bOn = false, bOff = false; };
     struct FPhoneApp { FString Id, Name; int32 Badge = 0; };
     struct FPhonePin { FVector2D At; FString Name, Kind, Id; };
@@ -137,6 +143,9 @@ private:
         double Reach = 26000.0;
     };
     FPhone Phone;
+    FMail Mail;
+    /** Cars you sold: left where they stand, and no longer yours to get into. */
+    TSet<FString> Sold;
     FString PhoneKey, PressedId;
     float PhoneScroll = 0.f;
     double PhoneTold = -10.0, PressedAt = -10.0;
@@ -169,10 +178,16 @@ private:
     void ReadYou(const TSharedPtr<FJsonObject>& You);
     void ReadSounds(const TSharedPtr<FJsonObject>& Sounds);
     void ReadVoices(const TSharedPtr<FJsonObject>& Play);
+    /** The sidecar told whether the body you wear is a woman's or a man's: your own lines have a voice of each. */
+    void TellSelf();
+    FString ToldSex;
+    double ToldSexAt = 0.0;
     void ReadBoxes(const TSharedPtr<FJsonObject>& Play);
     void ReadCourt(const TSharedPtr<FJsonObject>& Court);
     void ReadPhone(const TSharedPtr<FJsonObject>& Told);
     void DrawPhone(AKerbsideHUD* Hud, UCanvas* Canvas);
+    void ReadMail(const TSharedPtr<FJsonObject>& Told);
+    void DrawMail(UCanvas* Canvas) const;
     void OfferPeople(AKerbsideHUD* Hud) const;
     USoundWave* Wave(const FString& File);
     UAudioComponent* PlayAt(USoundWave* Sound, const TSharedPtr<FJsonObject>& O, float Gain, float Rate, bool bPlaced, const FVector& At);

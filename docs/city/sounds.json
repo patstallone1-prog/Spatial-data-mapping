@@ -1031,6 +1031,26 @@
     }
    ]
   },
+  "shot": {
+   "loop": false,
+   "clips": [
+    {
+     "file": "shot-1.ogg",
+     "seconds": 1.55,
+     "from": 151065
+    },
+    {
+     "file": "shot-2.ogg",
+     "seconds": 0.17,
+     "from": 163456
+    },
+    {
+     "file": "shot-3.ogg",
+     "seconds": 0.96,
+     "from": 346537
+    }
+   ]
+  },
   "siren_wail": {
    "loop": true,
    "clips": [

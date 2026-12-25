@@ -4,7 +4,7 @@
 // npc-script.mjs through talk-run.mjs; the voices from the packs npc-voices.json lists, played by
 // sound-player.mjs, with the mouth following the recording (npc-figures.mjs ``mouth``).
 import { Conversation } from "./talk-run.mjs";
-import { JAW_FPS, addPackMeta, clipFor, overheard, phoneMonologue, playerVoice, react, setScript, setVoices, voiceFor } from "./npc-script.mjs";
+import { JAW_FPS, addPackMeta, beatAt, clipFor, linesOf, overheard, phoneMonologue, playerVoice, react, setScript, setVoices, voiceFor } from "./npc-script.mjs";
 
 const CSS = `
 #city-say{position:fixed;left:50%;bottom:132px;transform:translateX(-50%);max-width:min(620px,92vw);display:none;flex-direction:column;align-items:center;gap:7px;z-index:34;pointer-events:none;font:15px/1.35 -apple-system,system-ui,sans-serif}
@@ -25,7 +25,8 @@ const CALLS_EVERY_S = [1100, 2300];
 //: ``v``: h, me() {x, z}, yaw(), speed(), people() (drawn, with x, z, id, person, talking, chat),
 //: sound() (sound-player.mjs), weather(), hour(), personOf(entry) → {id, name, sex, age, tone, role,
 //: job, mood, standing}, talkTo(who), letGo(id), askFavour(who, kind, {offer}), fmt(money), free()
-//: (nothing else is up), callers() (kinds of call that make sense now), ring(on), base (URL).
+//: (nothing else is up), callers() (kinds of call that make sense now), ring(on), base (URL);
+//: converse(who, entry, ctx) (a conversation of its own for a known face, or null: fence-talk.mjs).
 export function createTalkBar(v) {
   // (No page of its own: the sidecar's (server/live/play.mjs) gives ``show`` for what the bar says, for
   // Unreal to draw, and ``load`` for the script's files.)
@@ -48,7 +49,7 @@ export function createTalkBar(v) {
 
   const packUrl = (pack, ext) => new URL(`${pack}.${ext}`, new URL(S.store || "voices/", base)).href;
   async function packMeta(pack) {
-    if (!S.packs.has(pack)) S.packs.set(pack, fetch(packUrl(pack, "json")).then((r) => (r.ok ? r.json() : null)).then((m) => { if (m) addPackMeta(pack, m); return m; }).catch(() => null));
+    if (!S.packs.has(pack)) S.packs.set(pack, (v.meta?.(pack) || fetch(packUrl(pack, "json")).then((r) => (r.ok ? r.json() : null))).then((m) => { if (m) addPackMeta(pack, m); return m; }).catch(() => null));
     return S.packs.get(pack);
   }
   //: Said aloud where there is a recording of it, in the voice that is always theirs. Returns how
@@ -92,18 +93,29 @@ export function createTalkBar(v) {
         : opts.length ? h("div", { className: "hints" }, ...opts.map((o) => button(o.word, o.say || o.word, () => pick(o.id), ["leave", "go", "help", "back"].includes(o.id)))) : null,
     ].filter(Boolean));
   }
+  const lengthOf = (person, line) => { const voice = person.id === "!you" ? playerVoice(person.sex) : voiceFor(person), clip = S.voices && line.id && !line.textOnly ? clipFor(line.id, voice) : null; return clip ? clip.length / (voice?.rate || 1) : LINE_S(line.text); };
+  //: A line with what goes with it: its deed on the word it belongs to (``beat``), and a sum said after
+  //: it in the same breath (``then``). Returns {took, beat} (s).
+  function utter(id, person, line, at, more = {}) {
+    const took = speak(id, person, line, at, more), beat = beatAt(line, person.id === "!you" ? playerVoice(person.sex) : voiceFor(person), took);
+    if (line.deed) queue.push({ t: now + beat, run: line.deed });
+    if (!line.then) return { took, beat };
+    queue.push({ t: now + took + 0.1, then: true, run: () => speak(id, person, line.then, at, more) });
+    return { took: took + 0.1 + lengthOf(person, line.then), beat };
+  }
   function show(name, text, seconds, me = false) { S.line = { name, text, me }; S.lineUntil = now + seconds + 0.9; }
   //: Your own line, then theirs once you have said it.
   function play(said, line) {
-    const you = said ? speak("!you", v.self(), said, v.me(), { db: 66 }) : 0;
+    const mine = said ? null : speaking.get("!you"), you = said ? speak("!you", v.self(), said, v.me(), { db: 66 }) : Math.max(0, (mine?.until || 0) - now);
     if (said) show("You", said.text, you, true);
     S.until = now + you + (line ? 0.35 : 0);
     if (line) {
       const then = () => {
-        const at = S.call ? v.me() : S.entry || v.me(), took = speak(S.call ? "!phone" : S.who.id, S.who, line, at, S.call ? { db: 62 } : {});
-        show(S.who.name?.split(" ")[0], line.text, took); S.until = now + took * 0.6;
+        const at = S.call ? v.me() : S.entry || v.me(), { took } = utter(S.call ? "!phone" : S.who.id, S.who, line, at, S.call ? { db: 62 } : {});
+        show(S.who.name?.split(" ")[0], line.text, took); S.until = now + (line.then ? took : took * 0.6);   // (a price is heard out)
       };
-      if (you) queue.push({ t: now + you + 0.3, run: then }); else then();
+      const c = S.conv;
+      if (you) queue.push({ t: now + you + 0.3, run: () => { if (S.conv === c && S.who) then(); else line.deed?.(); } }); else then();
     }
   }
   function pick(id) {
@@ -112,9 +124,17 @@ export function createTalkBar(v) {
     if (!S.call) v.talkTo(S.who);
     const r = c.pick(id);
     if (!r) return;
+    // (Spoken over: what they had still to say is not said.)
+    for (let i = queue.length - 1; i >= 0; i -= 1) if (queue[i].then) queue.splice(i, 1);
     S.recent = c.recent.slice(-60);
     play(r.said, r.line);
-    if (r.favour) v.askFavour(S.who, r.favour.kind, { offer: r.favour.offer }).then((d) => { if (S.conv === c) { play(null, c.decided(r.favour.kind, d, v.fmt)); draw(); } });
+    if (r.favour) v.askFavour(S.who, r.favour.kind, { offer: r.favour.offer, thing: r.favour.thing }).then((d) => {
+      // (Walked off before the answer: what was done is done all the same.)
+      const line = c.decided(r.favour.kind, d, v.fmt);
+      if (S.conv !== c) { line?.deed?.(); return; }
+      play(null, line); draw();
+      if (c.over) queue.push({ t: S.until + 2, run: () => { if (S.conv === c) end(); } });
+    });
     if (r.ends) queue.push({ t: S.until + (r.line ? 1.2 : 0.2), run: () => { if (S.conv === c) end(); } });
     draw();
   }
@@ -123,12 +143,15 @@ export function createTalkBar(v) {
     if (!who) return false;
     const last = S.met.get(who.id), again = !topic && last && now - last.t < 150;
     S.entry = entry; S.who = who; S.call = null;
-    S.conv = new Conversation({ who, favours: true, ctx: { weather: v.weather(), hour: v.hour(), seed: `${who.id}|${Math.floor(now / 30)}`, recent: S.recent } });
+    const ctx = { weather: v.weather(), hour: v.hour(), seed: `${who.id}|${Math.floor(now / 30)}`, recent: S.recent };
+    S.conv = v.converse?.(who, entry, ctx) || new Conversation({ who, favours: true, ctx });
     const line = S.conv.begin(topic || (again && last.n > 1 ? "again" : null));
     if (!line) { S.conv = null; return false; }
     S.met.set(who.id, { t: now, n: (again ? last.n : 0) + 1 });
     if (S.met.size > 80) S.met.delete(S.met.keys().next().value);
-    v.talkTo(who); play(null, line); draw();
+    v.talkTo(who);
+    if (line.open) { S.until = now; pick(line.open); return true; }
+    play(null, line); draw();
     return true;
   }
   function end() {
@@ -189,6 +212,17 @@ export function createTalkBar(v) {
     get ready() { return S.ready; }, loading: S.loading,
     get talkingTo() { return S.call ? null : S.who?.id || null; },
     mouthOf, exclaim, ring, end, speak, state: S,
+    //: Someone about to speak as ``role``: when each word of it is said, fetched beforehand (their deeds go by it).
+    warm(person, role) { if (!S.ready || !S.voices || !person) return; const voice = person.id === "!you" ? playerVoice(person.sex) : voiceFor(person); for (const k of new Set(linesOf(role).map((l) => clipFor(l.id, voice)?.pack).filter(Boolean))) packMeta(k); },
+    //: Said by anyone, outside a conversation (a robbery's words): {took, beat} s, or null when the script is
+    //: not in. ``quiet``: heard, and written on the screen only when nothing else is.
+    tell(id, person, line, at, { quiet = false, db = 70 } = {}) {
+      if (!S.ready || !line) return null;
+      const r = utter(id, person, line, at, { db });
+      if (line.id) S.recent = [...S.recent, line.id].slice(-60);
+      if (!quiet || !S.line || now >= S.lineUntil) show(id === "!you" ? "You" : person.name?.split(" ")[0], line.text, r.took, id === "!you");
+      return r;
+    },
     pick: (id) => (S.ringing ? (id === "answer" ? answerCall() : id === "ignore" ? stopRinging() : null) : pick(id)),
     //: A line picked in a side panel: said by them (or by you), after ``after`` (your line) if there is one.
     voice(id, line, after = null) {

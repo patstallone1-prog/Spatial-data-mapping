@@ -16,7 +16,7 @@
 import { readFileSync } from "node:fs";
 
 import { aisleMap } from "../../docs/city/aisles.mjs";
-import { BAGS, needsBag, payText, dollars } from "../../docs/city/bags.mjs";
+import { BAGS, needsBag, payText } from "../../docs/city/bags.mjs";
 import { UNPAID_LINE, cameIn, placeOf, unpaidWorn } from "../../docs/city/clothes.mjs";
 import { storesAt } from "../../docs/city/core.mjs";
 import { bindingOf, itemScale } from "../../docs/city/objects.mjs";
@@ -27,10 +27,12 @@ import { HOURS } from "../../docs/city/opening-hours.mjs";
 import { fixtureFrame } from "../../docs/city/store-room.mjs";
 import { planShop } from "../../docs/city/store-kit.mjs";
 import { frameBehind } from "../../tools/unreal/shop_rooms.mjs";
+import { planRestaurant, restaurantService } from "../../docs/city/restaurant-room.mjs";
 
 const r3 = (v) => Math.round(v * 1000) / 1000 + 0;
 const OBJECTS = new URL("../../docs/city/objects.json", import.meta.url);
 //: How near a till you are asked to pay (m, as the page's shop-floor.mjs ASK_M), and how much is a full bag.
+const BEHIND_M = 0.42;
 export const TILL_M = 2.3, FULL = 24;
 //: A garment hangs every so far along its rail (m), its top this high, so many of a kind together.
 const RAIL = { every: 0.17, y: 1.56, run: 4 }, TABLE = { every: 0.36, y: 0.806 };
@@ -44,13 +46,29 @@ const RAIL = { every: 0.17, y: 1.56, run: 4 }, TABLE = { every: 0.36, y: 0.806 }
 export function roomBehind(R, place, door) {
   if (!place?.ring?.length || !place.shops?.length) return null;
   if (storesAt(R, [`use:${place.use || "residential"}`, ...place.shops.map((s) => `shop:${s}`)]).some((st) => hasKitchen(R, st.kind))) return null;
+  const F = frameOfRoom(place, door);
+  if (!F) return null;
+  const plan = planShop({ width: Math.max(0.5, F.width - 0.06), depth: Math.max(0.5, F.depth - 0.03), doorX: F.doorX, name: place.name || "" }, place.shops[0], place.id);
+  return { F, plan, floor: door.y };
+}
+function frameOfRoom(place, door) {
   const F = frameBehind(place.ring, { cx: door.x, cz: door.z, nx: door.nx, nz: door.nz });
   if (!F || F.width < 2.4 || F.depth < 2.4) return null;
-  const plan = planShop({ width: Math.max(0.5, F.width - 0.06), depth: Math.max(0.5, F.depth - 0.03), doorX: F.doorX, name: place.name || "" }, place.shops[0], place.id);
   const first = lampsOf(F)[0], me = door.me && into(F, door.me.x, door.me.z);
   if (door.lamps && !door.lamps.some((q) => Math.hypot(q.x - first.x, q.z - first.z) < LAMP_M)) return null;
   if (me && (Math.abs(me.x) > F.width / 2 + 0.3 || me.z < -0.5 - (F.entry || 0) || me.z > F.depth + 0.3)) return null;
-  return { F, plan, floor: door.y };
+  return F;
+}
+//: Behind the till of a place with a kitchen, as its dining room was exported (shop_rooms.mjs): {x, z, yaw}
+//: facing who comes in, or null where this is not that room (a fitted one has its counter elsewhere).
+export function counterBehind(R, place, door) {
+  if (!place?.ring?.length || !place.shops?.length || !door?.lamps) return null;
+  const own = new Set(place.shops.map((s) => `shop:${s}`)), cooks = storesAt(R, [`use:${place.use || "residential"}`, ...own]).map((st) => st.kind).filter((k) => hasKitchen(R, k));
+  const kitchen = cooks.find((k) => (R.stores.kinds[k].at || []).some((a) => own.has(a))) || cooks[0], F = kitchen && frameOfRoom(place, door);
+  if (!F) return null;
+  const plan = planRestaurant({ width: Math.max(0.5, F.width - 0.06), depth: Math.max(0.5, F.depth - 0.03), doorX: F.doorX }, restaurantService(R, kitchen)), f = plan.fixtures.find((q) => q.role === "counter");
+  // (Its till stands a quarter along it: restaurant-scene.mjs "Checkout".)
+  return f ? { ...outOf(F, f.x + f.w * 0.26, f.z + f.d / 2 + BEHIND_M), yaw: Math.atan2(F.nx, F.nz) } : null;
 }
 //: Where the exported room is lit from (shop_rooms.mjs shopRoom ``lights``).
 const LAMP_M = 0.5;
@@ -107,7 +125,7 @@ export class ShopRoom {
   constructor({ R, play, place, near = () => [], wears = () => true, objects = null, log = () => {} }) {
     Object.assign(this, { R, play, place, near, wears, log, receipt: null, left: null, shutAt: { t: -Infinity, list: [] } });
     this.O = objects || JSON.parse(readFileSync(OBJECTS, "utf8"));
-    this.aisles = aisleMap(R); this.n = 0; this.now = null;
+    this.aisles = aisleMap(R); this.n = 0; this.counters = new Map(); this.now = null;
   }
   get here() { return this.now ? { id: this.now.id } : null; }
 
@@ -137,10 +155,12 @@ export class ShopRoom {
   async enter({ id, door }) {
     if (this.now) await this.leave();
     const place = this.place(String(id)), P = this.play;
-    const room = place && roomBehind(this.R, place, door);
+    const room = place && roomBehind(this.R, place, door), counter = place && !room && counterBehind(this.R, place, door);
+    if (counter) this.counters.set(String(place.id), counter);
     if (!room) return { ok: false, error: "nothing is sold here" };
     const shut = this.shutWord(place);
-    if (shut) return { ok: false, error: `Shut: ${shut}` };
+    // (Shut, there are two ways in: its door's bar won, or its glass. Nobody is at the till then.)
+    if (shut && !this.brokenInto(String(place.id))) return { ok: false, error: `Shut: ${shut}` };
     const keys = [...new Set([...(place.keys || []), ...place.shops.map((s) => `shop:${s}`)])];
     if (!needsBag(this.R, storesAt(this.R, keys))) return { ok: false, error: "nothing to carry here" };
     const { goods, faced } = this.lay(place, room, keys);
@@ -162,7 +182,9 @@ export class ShopRoom {
     const S = this.now;
     if (!S) return { ok: true, stolen: [] };
     this.now = null; this.receipt = null;
-    const r = await this.play.send("bag_leave", { place: { id: S.id } });
+    // (Led out in cuffs, or carried: that is no theft. What was not paid for goes back.)
+    const led = this.play.hold === "arrest" || Boolean(this.play.moment) || Boolean(this.play.courtroom?.active);
+    const r = await this.play.send(led ? "trolley_leave" : "bag_leave", { place: { id: S.id } });
     if (this.play.fresh) await this.play.fresh();
     // The shop sees it go: its people phone it in, as anyone robbed does (police.mjs), and come it may.
     if (r.ok && r.stolen?.length) {
@@ -173,6 +195,7 @@ export class ShopRoom {
     return r;
   }
   //: When a shop that is shut opens ("opens 10:00"), or null: open, as all are while HOURS.roundTheClock is on.
+  brokenInto(id) { const C = this.play.crime; return Boolean(C && ([...C.unlocked].some((d) => String(d).startsWith(`door:${id}:`)) || C.glass.openedAt(id))); }
   shutWord(place) { return HOURS.roundTheClock ? null : this.play.world()?.workShut?.(place) || null; }
   //: The shops about you that are shut: [{id, text}], looked at again every two seconds.
   shut() {
@@ -227,7 +250,7 @@ export class ShopRoom {
         if (!S.asked) return { ok: false, error: "nothing to pay for" };
         S.asked = false;
         const bill = this.inWords(this.bill()), r = await P.send("bag_pay", { place: at });
-        if (r.ok) this.receipt = { until: Date.now() + RECEIPT_MS, shop: S.name, ...bill, by: r.paid?.from === "cash" ? "Cash" : "Kerbcard", left: dollars(r.balance) };
+        if (r.ok) this.receipt = { until: Date.now() + RECEIPT_MS, shop: S.name, ...bill, by: r.paid?.from === "cash" ? "Cash" : "Kerbcard", left: this.R.fmt(r.balance) };
         return this.done(r);
       }
       default: return { ok: false, error: "no such act" };
@@ -246,10 +269,19 @@ export class ShopRoom {
     });
   }
 
+  //: Behind the till or counter nearest you, looking over it ({x, z, yaw} in the page's frame), or null.
+  behindTill() {
+    const S = this.now; if (!S) return null;
+    const me = into(S.room.F, this.play.at.x, this.play.at.z), f = S.room.plan.fixtures.filter((q) => q.role === "till" || q.role === "counter").sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
+    if (!f) return null;
+    const { yaw, deep } = fixtureFrame(f), s = Math.sin(yaw), c = Math.cos(yaw), F = S.room.F, off = deep / 2 + BEHIND_M;
+    return { ...outOf(F, f.x + s * off, f.z + c * off), yaw: yaw + Math.atan2(F.nx, F.nz) };
+  }
+
   //: A bill in words: {lines: [{id, text, price}], tax, total}.
   inWords(bill) {
-    return { lines: [...bill.lines.map((l) => ({ id: l.id, text: l.n > 1 ? `${l.name} x${l.n}` : l.name, price: dollars(l.price) })), ...(bill.fee ? [{ id: "fee", text: "Card fee", price: dollars(bill.fee) }] : [])],
-      tax: dollars(bill.tax), total: dollars(bill.total) };
+    return { lines: [...bill.lines.map((l) => ({ id: l.id, text: l.n > 1 ? `${l.name} x${l.n}` : l.name, price: this.R.fmt(l.price) })), ...(bill.fee ? [{ id: "fee", text: "Card fee", price: this.R.fmt(bill.fee) }] : [])],
+      tax: this.R.fmt(bill.tax), total: this.R.fmt(bill.total) };
   }
   //: Told once: every good where it stands, and what each product is.
   told() {
@@ -259,27 +291,30 @@ export class ShopRoom {
     for (const { sku } of S.goods) {
       if (items[sku]) continue;
       const it = R.items[sku], b = placeOf(sku) ? null : bindingOf(O, sku), w = this.play.world();
-      items[sku] = { name: it.name, price: dollars(w?.priceAt?.({ id: S.id }, sku) ?? it.price), effect: effectText(it), wear: placeOf(sku),
+      items[sku] = { name: it.name, price: this.R.fmt(w?.priceAt?.({ id: S.id }, sku) ?? it.price), effect: effectText(it), wear: placeOf(sku),
         ...(b && !placeOf(sku) ? { model: b.asset, scale: r3(itemScale(O, R, sku, b)), ...(b.tint ? { tint: b.tint } : {}) } : { model: sku, scale: 1 }) };
     }
     return { id: S.id, n: S.n, name: S.name, items, goods: S.goods };
   }
   //: What is different now.
   snapshot() {
-    const S = this.now, p = this.play.self(), bag = p?.bag || null, worn = p?.outfit || cameIn(), n = bag ? bag.items.reduce((k, l) => k + l.n, 0) : 0;
+    const S = this.now, p = this.play.self(), bag = p?.bag || null, worn = p?.outfit || cameIn(), n = bag?.items ? bag.items.reduce((k, l) => k + l.n, 0) : 0;
     const out = { shop: null, bag: bag && typeof bag === "object" ? { kind: bag.kind, on: BAGS[bag.kind].on, n, unpaid: bag.unpaid, fill: r3(Math.min(1, n / FULL)) } : null,
       worn, warn: null, closet: p && this.play.world()?.wardrobeOf ? this.play.world().wardrobeOf(p).slice(0, 12).map(({ id, name }) => ({ id, name })) : [] };
     const shut = this.shut(); if (shut.length) out.shut = shut;
     if (this.receipt) { if (Date.now() < this.receipt.until) { const { until, ...slip } = this.receipt; out.receipt = slip; } else this.receipt = null; }
-    if (this.left && (S || Date.now() >= this.left.until)) this.left = null;
+    // (Once the police are told, that is what is said: one report, one notice.)
+    if (this.left && (S || Date.now() >= this.left.until || this.play.police?.chase?.on)) this.left = null;
     if (!S) { if (this.left) out.warn = this.left.text; return out; }
     if (unpaidWorn(worn).length) out.warn = UNPAID_LINE;
-    const bill = this.bill(), till = bill.lines.length > 0 && (S.asked || this.atTill());
+    // (Nobody asks someone with a weapon out to pay: play-robbery.mjs has the till then.)
+    const armed = Boolean(this.play.crime?.robbery.armed()); if (armed) S.asked = false;
+    const bill = this.bill(), till = !armed && !this.shutWord(this.place(S.id)) && bill.lines.length > 0 && (S.asked || this.atTill());
     if (S.asked && !bill.lines.length) S.asked = false;
     const c = S.card && this.R.items[S.card.sku];
     out.shop = { id: S.id, n: S.n, name: S.name, gone: [...S.gone.keys()],
-      card: c ? { good: S.card.good, sku: S.card.sku, name: c.name, price: dollars(this.play.world()?.priceAt?.({ id: S.id }, S.card.sku) ?? c.price) } : null,
-      checkout: till ? { ...this.inWords(bill), pay: payText(bill.total), confirm: S.asked } : null };
+      card: c ? { good: S.card.good, sku: S.card.sku, name: c.name, price: this.R.fmt(this.play.world()?.priceAt?.({ id: S.id }, S.card.sku) ?? c.price) } : null,
+      checkout: till ? { ...this.inWords(bill), pay: payText(bill.total, this.R.fmt), confirm: S.asked } : null };
     return out;
   }
 }

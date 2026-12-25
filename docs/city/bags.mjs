@@ -40,7 +40,7 @@ export function bagKindFor(stores) {
 }
 //: Minor units as the shop shows them, and the words on the one button.
 export const dollars = (minor) => "$" + (Number(minor) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-export const payText = (total) => "Purchase bag, " + dollars(total);
+export const payText = (total, fmt = dollars) => "Purchase bag, " + fmt(total);
 
 //: ``n`` fewer of ``id`` in ``counts``, and no entry left at nought.
 function fewer(counts, id, n) {
