@@ -1274,12 +1274,28 @@ export class City {
         x = k.x - k.nx * (width / 2 + P.kerb_gap_m); z = k.z - k.nz * (width / 2 + P.kerb_gap_m);
         if (this.kerbside.kerbParking?.(k.x, k.z, ax, az, halfLen, kind)) continue;
       } else if (this.kerbside && P.need_kerb && this.kerbside.covers?.(px, pz) !== false) continue;   // (past the ground that was drawn, no kerb is known: by the street's width)
+      if (this.atGarage(x, z, ax, az, halfLen, rx, rz)) continue;
       if (this.clashes(x, z, ax, az, halfLen, hold, vehicle.id)) continue;
       if (legal++ < pickOf) continue;
       if (resident || win) this.take(x, z, ax, az, halfLen, hold, vehicle.id);
       return { held: resident || Boolean(win), halfLen, garage: false, node: c.a, edge: c.e, along: c.along, cx: c.cx, cz: c.cz, x, z, yaw: Math.atan2(-ax, -az), place: placeId, street: c.e.name || null, kerb: Boolean(k) };
     }
     return null;
+  }
+  //: Whether a car stood here would be across a garage that a home's car is driven in and out of (straight from the
+  //: street to the house's front: driveOut). Only the city's own cuts were kept clear, and a home's car went through
+  //: whoever stood before it (docs/172).
+  atGarage(x, z, ax, az, halfLen, rx, rz) {
+    if (this._garagesOf !== this.roster.vehicles.size) {   // (homes come and go with where you are)
+      this._garagesOf = this.roster.vehicles.size; this._garages = new Map();
+      for (const v of this.roster.vehicles.values()) { const f = v.garage && !v.bike && this.roster.places.get(v.home)?.front; if (f) { const k = takenCell(Math.floor(f.x / 12), Math.floor(f.z / 12)); const l = this._garages.get(k); if (!l) this._garages.set(k, [f]); else if (!l.includes(f)) l.push(f); } }
+    }
+    const cx = Math.floor(x / 12), cz = Math.floor(z / 12);
+    for (let i = -1; i <= 1; i += 1) for (let j = -1; j <= 1; j += 1) for (const f of this._garages.get(takenCell(cx + i, cz + j)) || []) {
+      const dx = f.x - x, dz = f.z - z, out = dx * rx + dz * rz;
+      if (out > 0 && out < 12 && Math.abs(dx * ax + dz * az) < halfLen + 1.3) return true;
+    }
+    return false;
   }
   //: Spots already given out: none within a car's length (and a gap) along the same kerb -- a
   //: home's spot all day, a visit's while it is there (``win``; none: any held spot clashes).
