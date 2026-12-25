@@ -8,7 +8,8 @@
 * and those folders in the list of what a packaged game is given, for no map names them.
 
 ``KERBSIDE_SHOP_ASSETS`` names the folder that holds ``goods``, ``bags`` and ``garments``. One already
-imported is kept, so a run cut short goes on where it stopped; ``KERBSIDE_GOODS_AGAIN=1`` makes all anew.
+imported is kept, so a run cut short goes on where it stopped; ``KERBSIDE_GOODS_SECONDS`` is how long one run
+may go on (it says how many are left), and ``KERBSIDE_GOODS_AGAIN=1`` makes all anew.
 """
 
 from __future__ import annotations
@@ -16,6 +17,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sys
+import time
 from pathlib import Path
 
 try:
@@ -24,6 +27,7 @@ except ImportError:  # (tests read the plain parts)
     unreal = None
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # (Unreal does not look beside the script it runs)
 GOODS, BAGS, GARMENTS = (f"/Game/KerbsideRuntime/{name}" for name in ("Goods", "Bags", "Garments"))
 COOK = (GOODS, BAGS, GARMENTS)
 #: Whose copy of a shop's piece brings its pictures in, and which pieces are the shop's (garment_fit.py).
@@ -89,12 +93,15 @@ def import_cards(assets: Path) -> int:
     return made
 
 
-def import_worn(assets: Path) -> dict:
+def import_worn(assets: Path, until: float) -> dict:
     """The pieces cut to each person, and that person under them, on their own joints (garment_fit.py)."""
     import people_setup
     lib, done = unreal.EditorAssetLibrary, {}
     files = sorted((Path(assets) / "garments/on").glob("*/*.glb"), key=lambda p: (p.parent.name != FIRST, p.name))
     for path in files:
+        if time.monotonic() > until:
+            done["left"] = done.get("left", 0) + 1
+            continue
         person, piece = path.stem.split("__")[:2]
         body = lib.load_asset(f"{people_setup.FOLDER}/{person}/{person}/SkeletalMeshes/{person}")
         if body is None:
@@ -125,8 +132,13 @@ def write_cook_list() -> None:
 
 
 def install(assets: Path = ASSETS) -> dict:
-    again, made, kept, failed = os.environ.get("KERBSIDE_GOODS_AGAIN") == "1", 0, 0, []
-    for entry in plan(assets):
+    again, made, kept, left, failed = os.environ.get("KERBSIDE_GOODS_AGAIN") == "1", 0, 0, 0, []
+    until = time.monotonic() + float(os.environ.get("KERBSIDE_GOODS_SECONDS", "3600"))
+    # (The bag and the clothes first: there are few of them, and more to see in them.)
+    for entry in sorted(plan(assets), key=lambda e: e["folder"] == GOODS):
+        if time.monotonic() > until:
+            left += 1
+            continue
         try:
             if bring_in(entry, again):
                 made += 1
@@ -134,9 +146,9 @@ def install(assets: Path = ASSETS) -> dict:
                 kept += 1
         except Exception as error:   # (one bad model does not cost the rest; all are told below)
             failed.append(f"{entry['name']}: {error}")
-    done = {"made": made, "kept": kept, "cards": import_cards(assets), "failed": failed}
+    done = {"made": made, "kept": kept, "left": left, "cards": import_cards(assets), "failed": failed}
     try:
-        done["worn"] = import_worn(assets)
+        done["worn"] = import_worn(assets, until)
     except Exception as error:
         failed.append(f"worn: {error}")
     write_cook_list()
