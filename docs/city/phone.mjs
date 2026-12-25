@@ -1,6 +1,6 @@
 // The phone in your pocket (docs/79-phone.md). T takes it out: it comes up from the pocket to the
 // middle of the screen and grows until it is as big as the window lets it be at a real phone's
-// shape (9 by 19.5), always on its home screen of six apps. An app is closed by pressing the bar
+// shape (9 by 19.5), always on its home screen of five apps. An app is closed by pressing the bar
 // at the phone's foot and dragging up: the app shrinks back into its icon on the home screen. T
 // again, Esc, or the same swipe on the home screen puts it away. The city goes on behind it: it is
 // one shared world.
@@ -11,8 +11,8 @@
 //              you face; ways there on foot, by bicycle, bus, car or taxi with their times; a taxi
 //              called and followed; every task where it is
 //   Settings   quality, frame rate, the camera, hints, the controls, the clock, your account
-//   Finances   what you are worth over time, the month's money in and out, debts, bills and fines
-//   Assets     what you own and what it is worth; your job; jobs that suit you
+//   Finances   what you are worth over time, the month's money in and out, debts, bills and fines;
+//              out of it, what you own, your job, and jobs that suit you (app-assets.mjs)
 //   Shop       the city's goods (with a picture of each) and other players' listings; sell yours
 //
 // Loaded the first time it is taken out (view.mjs phone()), apps on first opening. Put away it is
@@ -36,22 +36,22 @@ export function phoneSize(W, H, margin = 12) {
   return { w: Math.round(pw), h: Math.round(ph) };
 }
 
-//: The six apps, in their places on the home screen.
+//: The five apps, in their places on the home screen.
 export const APPS = [
   { id: "messages", name: "Messages", tint: "linear-gradient(160deg,#5df27a,#1fb83e)", load: () => import("./phone/app-messages.mjs") },
   { id: "maps", name: "Maps", tint: "linear-gradient(160deg,#7ad2ff,#2f8be0)", load: () => import("./phone/app-maps.mjs") },
   { id: "shop", name: "Shop", tint: "linear-gradient(160deg,#ffb35c,#f26b1d)", load: () => import("./phone/app-shop.mjs") },
   { id: "finances", name: "Finances", tint: "linear-gradient(160deg,#3a3f47,#14171b)", load: () => import("./phone/app-finances.mjs") },
-  { id: "assets", name: "Assets", tint: "linear-gradient(160deg,#a58bff,#5b3fd6)", load: () => import("./phone/app-assets.mjs") },
   { id: "settings", name: "Settings", tint: "linear-gradient(160deg,#c2c7cf,#7c838d)", load: () => import("./phone/app-settings.mjs") },
 ];
+//: Pages opened out of an app, with no icon of their own: back from one is that app.
+export const PARTS = [{ id: "assets", of: "finances", load: () => import("./phone/app-assets.mjs") }];
 //: Each app's picture: drawn here, white on its colour (no one's logo).
 const GLYPH = {
   messages: '<path d="M12 14h40a6 6 0 0 1 6 6v20a6 6 0 0 1-6 6H30l-11 9v-9h-7a6 6 0 0 1-6-6V20a6 6 0 0 1 6-6z" fill="#fff"/>',
   maps: '<path d="M8 16l14-6 20 6 14-6v38l-14 6-20-6-14 6z" fill="#fff" opacity=".95"/><path d="M22 10v38M42 16v38" stroke="#2f8be0" stroke-width="2.5"/><path d="M32 22a8 8 0 0 0-8 8c0 6 8 14 8 14s8-8 8-14a8 8 0 0 0-8-8z" fill="#ff453a"/><circle cx="32" cy="30" r="3" fill="#fff"/>',
   shop: '<path d="M14 22h36l-3 30H17z" fill="#fff"/><path d="M24 26v-6a8 8 0 0 1 16 0v6" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M26 36l5 5 9-10" fill="none" stroke="#f26b1d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>',
   finances: '<path d="M10 46l12-12 9 7 17-19 6 5" fill="none" stroke="#30d158" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 52h44" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".6"/>',
-  assets: '<path d="M12 30L32 13l20 17v21H12z" fill="#fff"/><rect x="27" y="37" width="10" height="14" rx="1.5" fill="#5b3fd6"/><circle cx="46" cy="20" r="5" fill="#ffd60a"/>',
   settings: '<g fill="#fff"><circle cx="32" cy="32" r="9" fill="none" stroke="#fff" stroke-width="5"/><g stroke="#fff" stroke-width="7" stroke-linecap="round"><path d="M32 9v7M32 48v7M9 32h7M48 32h7M15.7 15.7l5 5M43.3 43.3l5 5M15.7 48.3l5-5M43.3 20.7l5-5"/></g></g>',
 };
 export const glyph = (id) => `<svg viewBox="0 0 64 64" aria-hidden="true">${GLYPH[id] || ""}</svg>`;
@@ -210,7 +210,7 @@ export function createPhone(api) {
     appId: () => ui.appId,
     //: An app on the screen (loaded the first time).
     async show(appId, opts = {}) {
-      const def = APPS.find((a) => a.id === appId);
+      const def = APPS.find((a) => a.id === appId) || PARTS.find((a) => a.id === appId);
       if (!def) return home();
       if (ui.app && ui.appId !== appId) { try { ui.app.hide?.(); } catch (error) { console.warn("kerbside: phone app", error); } }
       let app = ui.loaded.get(appId);
@@ -249,7 +249,7 @@ export function createPhone(api) {
     const appId = ui.appId;
     if (!appId || !view) return home();
     if (!under) { under = homeScreen(); under.classList.add("under"); body.prepend(under); view.classList.add("lifted"); }
-    const icon = under.querySelector(`.app[data-app="${appId}"] .ic`);
+    const icon = under.querySelector(`.app[data-app="${PARTS.find((q) => q.id === appId)?.of || appId}"] .ic`);
     const vr = view.getBoundingClientRect(), ir = icon?.getBoundingClientRect();
     view.classList.add("flying");
     if (ir && vr.width) {

@@ -4095,7 +4095,8 @@ export class Drivers {
         // through each other, and two of them in one place when you came there both stood for good, each
         // waiting for the other to go: a red car and a white one in one, flickering, 2026-12-25.)
         const deep = deepest(c.id, p.body, p.x, p.z, c.length + 8).worst;
-        if (deep > 0.3 && !st.pull) { noRoom.add(c.id); continue; }
+        // (And no hand's width of one coming the other way, where its trip begins across it: each stood for the other for good.)
+        if (deep > 0.1 && !st.pull) { noRoom.add(c.id); continue; }
         if (deep > 0) { st.v = 0; st.spawnAt = tsec; }
         // And short of a light that is not green, or a stop sign: it came in a few metres from a
         // red at its cruising speed and went through it, braking (16 of 637 lights passed in three

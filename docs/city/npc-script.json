@@ -2275,12 +2275,10 @@
    "greet": [
     {"id": "cfc6046a", "t": "Hi there. Did you find everything you were looking for okay?"},
     {"id": "ce99d210", "t": "Hey, how's it going? Do you need a bag for this or not?"},
-    {"id": "c2392bd3", "t": "Morning. Baskets are by the door, if you're doing the armful thing."},
     {"id": "ca19c736", "t": "{greet}! If you need it, {link} is right here, and the sale stickers are a week behind.", "text_only": true},
     {"id": "cca26e83", "t": "Oh, you're the one with the, no, different person."}
    ],
    "how": [
-    {"id": "cf09097d", "t": "Grab a basket on your way in and bring it up to any lane."},
     {"id": "cc66065c", "t": "Self-checkout's over there. It'll yell at you, that's normal."},
     {"id": "c4b620d6", "t": "Weigh your produce or I gotta, and then there's a line."},
     {"id": "c38eb01e", "t": "Bags cost extra. Brought your own? Gold star."},
@@ -2350,7 +2348,6 @@
     {"id": "cec8dba6", "t": "{greet}. Here's {link}, though half the time the thing you want is in a bucket under it.", "text_only": true}
    ],
    "how": [
-    {"id": "c3c25b25", "t": "Grab a basket by the door, pay up here."},
     {"id": "c0a50b63", "t": "We cut keys at the back, but I need the actual key, a picture won't do it."},
     {"id": "c2329ea5", "t": "Loose screws go in the little bags. Write the number on it or we're guessing."},
     {"id": "c88d0a8b", "t": "Paint mixing takes a few. Go browse the hinges, it's thrilling."},
@@ -2481,7 +2478,6 @@
     {"id": "c6031e4c", "t": "Morning. Watch the box, I haven't unpacked it."}
    ],
    "how": [
-    {"id": "c68397bc", "t": "Take a basket if you want one and pay at the till when you're done."},
     {"id": "cb8e2a3d", "t": "Bring it up whenever. No rush. Little rush."},
     {"id": "c03a8c2f", "t": "Cards are fine. Cash is fine. Chickens, no."},
     {"id": "ce3d9e6b", "t": "If you're bringing it back I need the receipt, I'm sorry, they won't let me."},

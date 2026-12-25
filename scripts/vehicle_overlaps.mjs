@@ -2,7 +2,11 @@
 // minutes of the game's own time, you walking about them, with a chase or without, and every pair of
 // vehicles whose outlines go more than 0.3 m into each other written down: what each was, what each was
 // doing, how long, and whether they stood so. The traffic's pace beside it, so that a fix is not a jam.
-//   node scripts/vehicle_overlaps.mjs [minutes] [seeds] [quiet|chase|crash|drive ...]   (KERBSIDE_EACH=20: the longest pairs)
+//   node --max-old-space-size=700 scripts/vehicle_overlaps.mjs [minutes] [seeds] [quiet|chase|crash|drive ...]
+// KERBSIDE_EACH=20: the longest pairs; KERBSIDE_SEED=4: the first seed; KERBSIDE_OUT=<file>: each run written down there as
+// it ends, and ``told <file>`` adds them all up. Only the vehicles are run, over the middle of the Marina, so that a run is
+// small and short (KERBSIDE_PEOPLE=1: with those on foot; they are most of the memory).
+import { appendFileSync, readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { alongRoute, rng } from "../docs/city/people.mjs";
 import { VEHICLE_DIMS } from "../docs/city/vehicles.mjs";
@@ -36,13 +40,14 @@ export function doing(v, play, focus) {
 
 //: (Only what Unreal is told of: sim.mjs snapshot's nearest 140.)
 //: One run: {pairs: [{a, b, s, deep, stood}], mean_ms, wait_s, cars}. ``how``: quiet | chase (robbery at 20 s; you run) | drive (the same in a car) | crash (a wreck every two minutes).
-export async function overlaps({ minutes = 10, seed = 0, how = "quiet", area = "marina", cachePath, step_s = 0.1, onPair = null } = {}) {
+export async function overlaps({ minutes = 10, seed = 0, how = "quiet", area = [37.7965, -122.4455, 37.8060, -122.4305], people = Boolean(process.env.KERBSIDE_PEOPLE), cachePath, step_s = 0.1, onPair = null } = {}) {
   const { R, canon } = loadCity(), F = frameOf(canon.projection), ground = readGround(DEFAULT_GROUND, F), r = rng("overlaps", how, seed);
   const T0 = Date.UTC(2026, 11, 17, 17, 0) + seed * 1000 * 60 * 7, at = { ms: T0 }, real = performance.now, clock = () => at.ms - T0 + 1e6;
   Object.defineProperty(performance, "now", { value: clock, configurable: true, writable: true });
   try {
     const live = new LiveCity({ R, district: loadDistrict({ R, canon, area, ground, ...(cachePath ? { cachePath } : {}) }), now: () => at.ms, ground });
     const play = (live.play = new LivePlay({ R, live, now: () => at.ms, random: r, self: () => null, home: () => ({ x: live.player.x, z: live.player.z, yaw: 0 }), send: async () => ({ ok: true, fines: [], named: [], dispatch: true }) }));
+    if (!people) { live.framePeople = () => []; const begin = live.city.scanBegin; live.city.scanBegin = function (...a) { begin.apply(this, a); this._scan.P = []; }; }
     const S = live.streets, mid = { x: -1500, z: -300 }, nodes = [...S.reach].filter((i) => Math.hypot(S.nodes[i].x - mid.x, S.nodes[i].z - mid.z) < 420);
     let cur = nodes[Math.floor(r() * nodes.length)], nxt = null, from = null; const you = { x: S.nodes[cur].x, z: S.nodes[cur].z, yaw: 0 }, driving = how === "drive";
     const open = new Map(), pairs = [], stood = new Map(); let dist = 0, time = 0, wait = 0, cars = 0, steps = 0, waits = [], chased = 0;
@@ -67,7 +72,7 @@ export async function overlaps({ minutes = 10, seed = 0, how = "quiet", area = "
         for (const v of V) for (let i = -1; i <= 1; i += 1) for (let j = -1; j <= 1; j += 1) for (const q of cell.get(`${Math.floor(v.x / 12) + i},${Math.floor(v.z / 12) + j}`) || []) {
           if (!(String(v.id) < String(q.id))) continue; const deep = into(v, q); if (deep <= DEEP_M) continue;
           const key = `${v.id}|${q.id}`; now.add(key); let e = open.get(key);
-          if (!e) { e = { ids: [v.id, q.id], from: t, s: 0, deep: 0, still: 0, what: [doing(v, play, focus), doing(q, play, focus)].sort().join(" + "), at: { x: v.x, z: v.z }, m: Math.hypot(v.x - focus.x, v.z - focus.z), first: [v, q].map((o) => ({ ...o, vehicle: undefined, gear: undefined, route: undefined })) }; open.set(key, e); onPair?.(e, live, play); }
+          if (!e) { e = { ids: [v.id, q.id], from: t, s: 0, deep: 0, still: 0, what: [doing(v, play, focus), doing(q, play, focus)].sort().join(" + "), at: { x: v.x, z: v.z }, m: Math.hypot(v.x - focus.x, v.z - focus.z), first: [v, q].map((o) => ({ ...o, vehicle: undefined, gear: undefined, route: undefined, why: ((st) => st && `${st.reason || ""}${st.blockedBy ? ` by ${st.blockedBy}` : ""} d ${st.d.toFixed(1)}${st.pull ? ` ${st.pull.phase}` : ""}${st.hit ? " hit" : ""}`)(live.drivers.stateOf(o.id)) })) }; open.set(key, e); onPair?.(e, live, play); }
           e.s += step_s; e.deep = Math.max(e.deep, deep); if (!(Math.abs(v.speed || 0) > 0.2) && !(Math.abs(q.speed || 0) > 0.2)) e.still += step_s;
         }
         for (const [key, e] of open) if (!now.has(key)) { open.delete(key); pairs.push(e); }
@@ -87,11 +92,13 @@ export function told(runs) {
   return out.join("\n");
 }
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (process.argv[2] === "told") { const all = readFileSync(process.argv[3], "utf8").trim().split("\n").map((l) => JSON.parse(l)); for (const how of new Set(all.map((q) => q.how))) console.log(told(all.filter((q) => q.how === how))); process.exit(0); }
+  const first = Number(process.env.KERBSIDE_SEED || 0), out = process.env.KERBSIDE_OUT;
   const minutes = Number(process.argv[2] || 10), seeds = Number(process.argv[3] || 3), hows = process.argv.slice(4), each = Number(process.env.KERBSIDE_EACH || 0);
   for (const how of hows.length ? hows : ["quiet", "chase", "crash"]) {
-    const runs = []; for (let s = 0; s < seeds; s += 1) runs.push(await overlaps({ minutes, seed: s, how }));
+    const runs = []; for (let s = first; s < first + seeds; s += 1) { const q = await overlaps({ minutes, seed: s, how }); runs.push(q); if (out) appendFileSync(out, `${JSON.stringify({ ...q, minutes, pairs: q.pairs.map(({ first: _, ...e }) => e) })}\n`); }
     console.log(told(runs));
-    if (each) for (const e of runs.flatMap((q) => q.pairs.map((p) => ({ ...p, seed: q.seed }))).sort((a, b) => b.s - a.s).slice(0, each)) console.log("   ", `seed ${e.seed} ${e.from.toFixed(1)}s`, `${e.s.toFixed(1)}s`, `still ${e.still.toFixed(1)}`, `${e.deep.toFixed(2)} m deep`, e.what, e.ids.join(" "), e.first.map((v) => `${v.model} ${v.x.toFixed(1)},${v.z.toFixed(1)} yaw ${(v.yaw || 0).toFixed(2)} v ${(v.speed || 0).toFixed(1)} ${v.held || ""}`).join(" | "), `${e.m.toFixed(0)} m off`);
+    if (each) for (const e of runs.flatMap((q) => q.pairs.map((p) => ({ ...p, seed: q.seed }))).sort((a, b) => b.s - a.s).slice(0, each)) console.log("   ", `seed ${e.seed} ${e.from.toFixed(1)}s`, `${e.s.toFixed(1)}s`, `still ${e.still.toFixed(1)}`, `${e.deep.toFixed(2)} m deep`, e.what, e.ids.join(" "), e.first.map((v) => `${v.model} ${v.x.toFixed(1)},${v.z.toFixed(1)} yaw ${(v.yaw || 0).toFixed(2)} v ${(v.speed || 0).toFixed(1)} ${v.why || ""}`).join(" | "), `${e.m.toFixed(0)} m off`);
   }
   process.exit(0);
 }

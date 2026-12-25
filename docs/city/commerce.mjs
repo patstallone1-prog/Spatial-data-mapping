@@ -445,8 +445,7 @@ export function installCommerce(CityWorld, CityError) {
       R0[key] = Math.round(((R0[key] || 0) + gain) * 10) / 10;
       th.owner = `npc:${npc.id}`; T(this).end(th, "given", this.now);
       take(p.inventory, sku, 1);
-      const t = this.openThread?.(`npc:people:${p.id}`, () => ({ tab: "npc", kind: "people", name: "People you know", members: [p.id] }));
-      if (t) this.post(t, { from: "npc", name: npc.name || "A neighbour", text: `Thank you for the ${name(this, sku)}${npc.name ? "" : ""} -- that's kind of you.` });
+      // (Thanked there and then, by whoever took it: nobody writes about it.)
       return { to: npc.name || null, rapport: R0[key], gain };
     },
     install(p, sku, { vehicle = null, thing = null } = {}) {

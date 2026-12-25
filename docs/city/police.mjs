@@ -836,7 +836,7 @@ export function createPolice(api) {
       if (!S.leaving) { S.leaving = true; u.siren = false; u.leaveRoute = routeAway(u); u.d = 0; u.v = 0; }
       if (u.leaveRoute) {
         const R0 = u.leaveRoute; u.v = Math.min(u.v + 3 * dt, speedLimitAt(u.x, u.z)); u.d = Math.min(R0.length, u.d + u.v * dt);
-        const p = alongRoute(R0, u.d, lane); u.x = p.x; u.z = p.z; u.yaw = p.yaw;
+        const p = onWay(R0, u.d, lane); u.x = p.x; u.z = p.z; u.yaw = p.yaw;
       }
       // The car with you in it, out of sight: home.
       if (S.t > 2 && (dist(u, S.scene) > A.out_of_sight_m || S.t > A.out_of_sight_s)) respawn(u);

@@ -109,7 +109,6 @@ namespace
         }
         else if (App == TEXT("shop")) { P.Round(X + 14 * C, Y + 24 * C, 36 * C, 29 * C, 4 * C, White); L(24, 26, 24, 17, 4, White); L(24, 15, 40, 15, 4, White); L(40, 17, 40, 26, 4, White); L(25, 38, 31, 44, 4, Hex(0xf26b1d)); L(31, 44, 41, 33, 4, Hex(0xf26b1d)); }
         else if (App == TEXT("finances")) { L(10, 46, 22, 33, 5, Hex(0x30d158)); L(22, 33, 31, 40, 5, Hex(0x30d158)); L(31, 40, 48, 21, 5, Hex(0x30d158)); L(10, 53, 54, 53, 3, White); }
-        else if (App == TEXT("assets")) { P.Box(X + 16 * C, Y + 29 * C, 32 * C, 23 * C, White); for (int32 I = 0; I < 16; ++I) { const float H = 22.f * I / 16.f; P.Box(X + (32.f - H) * C, Y + (13.f + I) * C, H * 2.f * C, 1.6f * C, White); } P.Box(X + 27 * C, Y + 37 * C, 10 * C, 15 * C, Hex(0x5b3fd6)); }
         else if (App == TEXT("car") || App == TEXT("cab"))
         {
             P.Round(X + 17 * C, Y + 16 * C, 30 * C, 20 * C, 8 * C, White); P.Round(X + 8 * C, Y + 28 * C, 48 * C, 17 * C, 6 * C, White);
@@ -133,7 +132,7 @@ namespace
         if (App == TEXT("law")) return 0x3a4a63;
         if (App == TEXT("cab")) return 0xe0a21c;
         if (App == TEXT("home")) return 0x3f9a5d;
-        return App == TEXT("messages") ? 0x30c954 : App == TEXT("maps") ? 0x4aa5ec : App == TEXT("shop") ? 0xf88835 : App == TEXT("finances") ? 0x24282e : App == TEXT("assets") ? 0x7a5fe6 : 0x9aa0a8;
+        return App == TEXT("messages") ? 0x30c954 : App == TEXT("maps") ? 0x4aa5ec : App == TEXT("shop") ? 0xf88835 : App == TEXT("finances") ? 0x24282e : 0x9aa0a8;
     }
 }
 

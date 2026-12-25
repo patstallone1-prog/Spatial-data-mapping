@@ -250,7 +250,7 @@ export class CityWorld {
     if (!spec || !this.R.jobs.player_jobs.includes(role)) throw new CityError("that job is not open to players");
     if (!place?.id || !spec.at.some((k) => (place.keys || []).includes(k))) throw new CityError(`a ${spec.title.toLowerCase()} works at ${spec.at.join(" or ")}`);
     const p = this.player(pid);
-    if (this.bizAt(place.id)) throw new CityError("a player runs that business: see its openings in Jobs (your phone's Assets)");
+    if (this.bizAt(place.id)) throw new CityError("a player runs that business: see its openings in Jobs (your phone's Finances)");
     this.recordCheck(p, role);
     const rung = this.qualify(p, role, rank);
     if (p.clocked) this.cmd_clock_out(pid);
