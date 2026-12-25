@@ -11,6 +11,9 @@ test("a chase is a chase: whoever runs or drives has minutes of it, and whoever 
   // (As it goes in Unreal on a busy machine: 4.4 m/s, and steps of 0.1 to 0.3 s. Whoever keeps moving has his three minutes.)
   Object.assign(T, { sprint: 4.4, steps: [0.1, 0.3] }); const slow = (await Promise.all(["runs", "drives", "hides"].map((k) => runs(T, k, 6, 5)))).flat(), most = T.R.law.chase.most_s / 60;
   for (const q of slow) assert.ok((q.minutes >= 3 - 0.02 || q.going < 0.7) && q.minutes <= most + 0.02, `${q.kind} ${q.seed}: ${q.ending} after ${q.minutes.toFixed(1)} minutes, going ${q.going.toFixed(1)}`);
+  // (And stopped short now and then by a pole, a car or a corner, for up to three seconds: measured in Unreal, 2026-12-25.)
+  T.snags = 3; const stuck = [...await runs(T, "runs", 6, 5), ...await runs(T, "hides", 6, 5)]; T.snags = 0;
+  for (const q of stuck) assert.ok(q.minutes >= 3 - 0.02 && q.minutes <= most + 0.02, `stuck now and then, ${q.kind} ${q.seed}: ${q.ending} after ${q.minutes.toFixed(1)}`);
   const mid = (list) => list.map((q) => q.minutes).sort((a, b) => a - b)[list.length >> 1];
   assert.ok(mid(ran) >= 2 && Math.max(...ran.map((q) => q.minutes)) >= 3, `on foot: ${ran.map((q) => q.minutes.toFixed(1))}`);
   assert.ok(mid(drove) >= 3, `driving: ${drove.map((q) => q.minutes.toFixed(1))}`);

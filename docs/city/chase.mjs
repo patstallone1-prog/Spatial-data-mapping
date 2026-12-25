@@ -24,7 +24,7 @@ export function createChase(R) {
     //: Reported, or seen by an officer: ``about`` where that was. false: not grave enough.
     begin(severity, about) {
       if (S.on) return this.crime(severity, about);
-      Object.assign(S, { found_t: null, severity: 0, cars: 0, helicopter: false, most_s: 0, t: 0, unseen_s: 0, seen: null, found: false, arrived: false, attacked: false, aiming: false, trail: null, was: null, way: null, pace: 0, runs: null, steps: null, out_t: null });
+      Object.assign(S, { found_t: null, severity: 0, cars: 0, helicopter: false, most_s: 0, t: 0, unseen_s: 0, seen: null, found: false, arrived: false, attacked: false, aiming: false, trail: null, was: null, way: null, pace: 0, runs: null, steps: null, shouted: 0, out_t: null });
       if (!raise(severity)) return false;
       S.on = true; S.about = { x: about.x, z: about.z }; S.called = this.due();
       return true;
@@ -130,11 +130,14 @@ export function runPace(R, ran, yours = null) { const C = R.law.chase, k = yours
 //: A hand on you: kept there half a second it holds (a whole one at a run: run by one and it slips), you are down, and it is
 //: three seconds. Standing about is not giving up: only your hands in the air are (police.mjs surrender).
 //: ``early``: the least a chase lasts is not up yet: whoever is still running slips the hand each time, and standing it takes
-//: a second and a half: found where you hid, or stopped by a parked car, you can still be off.
-export function caughtStep(R, w, dt, { gap_m, pace = 0, early = false }) {
+//: four seconds, with a shout first ("shout"): found where you hid, or stopped by a pole or a parked car, you can still be off.
+//: ``past``: how long the three minutes have been up (s): the four seconds wear down to half a one over the next two minutes.
+export function caughtStep(R, w, dt, { gap_m, pace = 0, early = false, past = Infinity }) {
   if (gap_m > R.law.pursuit.catch_m + (w.held ? 1.2 : 0)) { w.held = false; w.t = 0; w.on = 0; return null; }
   if (!w.held && early && pace > R.law.chase.grab_run_ms) { w.on = 0; return null; }
-  if (!w.held && (w.on = (w.on || 0) + dt) < (early ? R.law.chase.grab_early_s : pace > R.law.chase.grab_run_ms ? R.law.chase.grab_run_s : R.law.chase.grab_s)) return null;
+  if (!w.held && early && !w.on) { w.on = dt; return "shout"; }
+  const C = R.law.chase, stood = early ? C.grab_early_s : Math.max(C.grab_s, C.grab_early_s - (C.grab_early_s - C.grab_s) * Math.max(0, past) / C.grab_ease_s);
+  if (!w.held && (w.on = (w.on || 0) + dt) < (pace > C.grab_run_ms ? C.grab_run_s : stood)) return null;
   if (!w.held) { w.held = true; w.t = 0; return "held"; }
   w.t += dt; return w.t >= R.law.chase.pin_s ? "pinned" : null;
 }

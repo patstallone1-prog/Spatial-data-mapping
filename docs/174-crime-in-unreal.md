@@ -62,10 +62,15 @@ of them on the Marina's streets; `tests/city_chase_runs.test.mjs` plays a few. F
 | shuffle about on the spot | 0.4, 0.5, 1.0 | held down 50 |
 | keep a weapon in your hand | 0.6, 1.8, 6.0 | shot 41, got away 9 |
 
-The same on a busy machine (4.4 m/s, steps of 0.1 to 0.3 s): run 3.0, 5.9, 6.0; drive 3.0, 6.0, 6.0; hide 3.0, 6.0, 6.0. At gravity 6 the longest is 8.0.
+The same on a busy machine (4.4 m/s, steps of 0.1 to 0.3 s): run 3.0, 6.0, 6.0; drive 3.0, 6.0, 6.0; hide 3.0, 6.0, 6.0; and stopped short
+now and then for up to three seconds by a pole or a car (`CHASE_SNAGS=3`): run 3.1, 3.1, 4.2; drive 3.0, 6.0, 6.0; hide 3.0, 3.1, 4.3. At gravity 6 the longest is 8.0.
+The longest seen in Unreal itself is 117 s: every run there ended at a pole, a car or the edge of the city, by the rule before this one (a second and a half).
 
-**The least of three minutes.** Till they are up, whoever keeps moving slips an officer's hand each time, standing it takes a second and a half,
-and the cars stand in your way in front but keep back behind, so there is a way out.
+**The least of three minutes.** Till they are up, whoever keeps moving slips an officer's hand each time, standing it takes four seconds and a shout first,
+and the cars stand in your way in front but keep back behind, so there is a way out. A car stopped is pulled over after eight seconds, not two and a half.
+After it the four seconds wear down to half a one over two minutes.
+
+**Not right yet.** Police cars and tow trucks still stop partly inside other cars now and then, and so, seldom, do two cars in the traffic (`DOUBLE` in the log of the last turn).
 
 **The four endings.** Only hands up (`R`) gives yourself up, for the cuffs: standing still or swaying does not. An officer's hand on you: held down three seconds, then the
 arrested card. A weapon in your hand, with a crime of 5 or 6: an officer out of the car (never the car) calls to you, closes in
