@@ -51,6 +51,8 @@ been fixed yet. Unreal itself was not open for the rest, so lighting and materia
 | Fire Station 16, City College, apartments with a named tenant | General store | No store at all |
 
 Also, a building has one room however many tenants it has: 119 tenants in the Marina have no room of their own.
+That room is named for the tenant whose door it is behind (`shop_rooms.mjs` `tenantAtDoor`, from `docs/storefront-exteriors.json`), if it is
+laid out for their trade, else for the first who is: 2027 Chestnut Street said Pacific Catch inside United Dumplings' door.
 
 ## Signs
 

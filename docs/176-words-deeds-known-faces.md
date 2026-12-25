@@ -20,6 +20,11 @@ A `*` before a word in `crime.txt` is its **beat**: what goes with the line happ
 
 Those who saw it say so, two at the most. Whoever rings the police is heard doing it.
 
+Where the clerk stands: at the till of a shop with its goods out; behind the counter of a dining room
+once you are in it and its lamps say it is the city's own room (`shop-room.mjs` `counterBehind`, from
+the plan the room was exported with); elsewhere a step inside the door, as a fitted room's counter is
+not known to the sidecar.
+
 ## The known faces
 
 Residents already housed near each place, given a part. Nobody is made for it.
@@ -36,6 +41,9 @@ Residents already housed near each place, given a part. Nobody is made for it.
 missed lower it, dents lower it. Asked about a car, the others send you to Mateo. With a weapon out they
 will not deal; with the police after you they go in. Stop a stolen car by Mateo and he comes to its window.
 Things change hands in person only: a message settles a price, a place and a time.
+
+A buyer stands 1.1 m out of their door, `beside_m` along the wall where a tree is in front of it
+(`rules.json` `crime.fences.places`; the test measures every recorded tree).
 
 ## Who writes, when, how often
 
