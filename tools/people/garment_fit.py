@@ -34,6 +34,8 @@ SKIN = "Character surface"
 KEPT = {SKIN, "Fitted cards", "Cornea and iris", "Eyebrows", "Lashes", "Enamel and gums"}
 #: How clear of the skin cloth hangs at least (metres), and shoes, whose inside is their own.
 CLEAR, CLEAR_SHOES = 0.007, 0.002
+#: Whose copy of a shop's piece brings its pictures into Unreal: the others wear the same (goods_setup.py).
+FIRST = "female_01"
 
 
 def write_glb(path: Path, j: dict, blob: bytes) -> None:
@@ -60,28 +62,30 @@ def carried(points: np.ndarray, was: np.ndarray, now: np.ndarray, near: int = 48
     return points + ((now - was)[i] * w[:, :, None]).sum(1)
 
 
-def let_out(points: np.ndarray, normals: np.ndarray, tris: np.ndarray, skin: np.ndarray, faces: np.ndarray, clear: float) -> np.ndarray:
-    """Out of the skin by at least ``clear`` wherever it is close to it, evenly with the cloth round about."""
+def let_out(points: np.ndarray, tris: np.ndarray, skin: np.ndarray, faces: np.ndarray, clear: float) -> np.ndarray:
+    """Out of the skin by at least ``clear`` wherever it is close to it."""
     tree, out = cKDTree(skin), points.copy()
     keys, one = np.unique(np.round(points, 5), axis=0, return_inverse=True)   # (a seam's two edges move as one)
     one = one.ravel()
-    edge = np.unique(np.sort(one[np.r_[tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]]], axis=1), axis=0)
-    for _ in range(4):
-        d, i = tree.query(out, k=4)
-        away = np.einsum("nki,nki->nk", out[:, None] - skin[i], faces[i]).mean(1)
-        push = np.where(d[:, 0] < 0.035, np.clip(clear - away, 0, 0.03), 0)[:, None] * faces[i].mean(1)
-        whole = np.zeros((len(keys), 3))
-        count = np.bincount(one, minlength=len(keys))[:, None]
-        np.add.at(whole, one, push)
-        whole /= count
-        for _ in range(2):                                  # (its neighbours give a little too: no dents)
-            total, n = whole.copy(), np.ones((len(keys), 1))
-            for a, b in ((0, 1), (1, 0)):
-                np.add.at(total, edge[:, a], whole[edge[:, b]])
-                np.add.at(n, edge[:, a], 1)
-            soft = total / n
-            whole = np.where(np.linalg.norm(soft, axis=1, keepdims=True) > np.linalg.norm(whole, axis=1, keepdims=True), soft, whole)
-        out += whole[one]
+    # (Looked at all over each triangle: a coarse one whose corners are clear can still cut across a belly.)
+    spots = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [.5, .5, 0], [0, .5, .5], [.5, 0, .5], [1 / 3] * 3, [.6, .2, .2], [.2, .6, .2], [.2, .2, .6]])
+    corners = one[tris]
+    for _ in range(10):
+        at = np.einsum("sk,tkc->tsc", spots, out[tris]).reshape(-1, 3)
+        d, i = tree.query(at, k=4)
+        away = np.einsum("nki,nki->nk", at[:, None] - skin[i], faces[i]).mean(1)
+        push = np.where(d[:, 0] < 0.08, np.clip(clear - away, 0, 0.05), 0)[:, None] * faces[i].mean(1)
+        most = push.reshape(len(tris), len(spots), 3)
+        far = np.linalg.norm(most, axis=2)
+        if far.max() < 0.0005:
+            break
+        most = np.take_along_axis(most, far.argmax(1)[:, None, None], 1)[:, 0]
+        whole, size = np.zeros((len(keys), 3)), np.zeros(len(keys))
+        for c in range(3):                                  # (each corner takes the most any of its triangles asks)
+            order = np.argsort(far.max(1), kind="stable")
+            whole[corners[order, c]] = np.where((far.max(1)[order] > size[corners[order, c]])[:, None], most[order], whole[corners[order, c]])
+            np.maximum.at(size, corners[:, c], far.max(1))
+        out += whole[one] * 0.8
     return out
 
 
@@ -132,14 +136,14 @@ def fit(garments: Path, people: Path, out: Path, person: str, stage: Path | None
         file = spec.get("file", garments / f"worn/{piece}.glb")
         g = W.Glb(file)
         prim = g.j["meshes"][0]["primitives"][0]
-        p, n = g.read(prim["attributes"]["POSITION"]).astype(float), g.read(prim["attributes"]["NORMAL"]).astype(float)
+        p = g.read(prim["attributes"]["POSITION"]).astype(float)
         tris = g.read(prim["indices"])[:, 0].reshape(-1, 3).astype(int)
         was, _ = skin_of(spec["from"])
         q = carried(p, was, now)
-        r = let_out(q, n, tris, now, faces, CLEAR_SHOES if spec["place"] == "shoes" else CLEAR)
+        r = let_out(q, tris, now, faces, CLEAR_SHOES if spec["place"] == "shoes" else CLEAR)
         mid = out / person / f"{person}__{piece}.fit.glb"
         on_their_joints(file, r, slim, mid)
-        made = W.wear(people / f"{person}.glb", mid, out / person / f"{person}__{piece}.glb", "easy", 2)
+        made = W.wear(people / f"{person}.glb", mid, out / person / f"{person}__{piece}.glb", "easy", 2 if person == FIRST or piece in own else 3)
         mid.unlink()
         told[piece] = {"moved_cm": round(float(np.linalg.norm(q - p, axis=1).max()) * 100, 1), "let_out_cm": round(float(np.linalg.norm(r - q, axis=1).max()) * 100, 1), "triangles": made["triangles"]}
     if stage and (stage / f"slim/{person}_b.glb").is_file():

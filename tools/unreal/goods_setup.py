@@ -13,6 +13,7 @@ imported is kept, so a run cut short goes on where it stopped; ``KERBSIDE_GOODS_
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -25,6 +26,9 @@ except ImportError:  # (tests read the plain parts)
 ROOT = Path(__file__).resolve().parents[2]
 GOODS, BAGS, GARMENTS = (f"/Game/KerbsideRuntime/{name}" for name in ("Goods", "Bags", "Garments"))
 COOK = (GOODS, BAGS, GARMENTS)
+#: Whose copy of a shop's piece brings its pictures in, and which pieces are the shop's (garment_fit.py).
+FIRST = "female_01"
+SHARED = frozenset(json.loads((ROOT / "tools/people/garments.json").read_text())["pieces"])
 ASSETS = Path(os.environ.get("KERBSIDE_SHOP_ASSETS", ROOT / "build/shop-assets"))
 
 
@@ -85,6 +89,33 @@ def import_cards(assets: Path) -> int:
     return made
 
 
+def import_worn(assets: Path) -> dict:
+    """The pieces cut to each person, and that person under them, on their own joints (garment_fit.py)."""
+    import people_setup
+    lib, done = unreal.EditorAssetLibrary, {}
+    files = sorted((Path(assets) / "garments/on").glob("*/*.glb"), key=lambda p: (p.parent.name != FIRST, p.name))
+    for path in files:
+        person, piece = path.stem.split("__")[:2]
+        body = lib.load_asset(f"{people_setup.FOLDER}/{person}/{person}/SkeletalMeshes/{person}")
+        if body is None:
+            raise RuntimeError(f"{person} is not in")
+        want = f"{GARMENTS}/On/{person}/{path.stem}"
+        made_from = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+        had = lib.load_asset(want) if lib.does_asset_exist(want) else None
+        if had and lib.get_metadata_tag(had, people_setup.SOURCE_TAG) == made_from:
+            continue
+        if had:
+            lib.delete_asset(want)
+        shared = piece in SHARED
+        told = people_setup.import_look(path, person, body.get_editor_property("skeleton"), f"{GARMENTS}/On/{person}/Parts/{piece}",
+                                        f"{FIRST}__{piece}" if shared else path.stem)
+        if not lib.rename_asset(told["mesh"].split(".")[0], want):
+            raise RuntimeError(f"{want} was not made")
+        lib.save_asset(want, only_if_is_dirty=False)
+        done[person] = done.get(person, 0) + 1
+    return done
+
+
 def write_cook_list() -> None:
     """Beside play_setup's own folders, in its block."""
     import play_setup
@@ -104,6 +135,10 @@ def install(assets: Path = ASSETS) -> dict:
         except Exception as error:   # (one bad model does not cost the rest; all are told below)
             failed.append(f"{entry['name']}: {error}")
     done = {"made": made, "kept": kept, "cards": import_cards(assets), "failed": failed}
+    try:
+        done["worn"] = import_worn(assets)
+    except Exception as error:
+        failed.append(f"worn: {error}")
     write_cook_list()
     unreal.log(f"Kerbside goods: {json.dumps(done)}")
     return done
