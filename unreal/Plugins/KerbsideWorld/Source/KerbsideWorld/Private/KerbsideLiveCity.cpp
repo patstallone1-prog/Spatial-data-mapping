@@ -495,6 +495,7 @@ void AKerbsideLiveCity::ReadEconomy(const TSharedPtr<FJsonObject>& Root)
         bNight = Flag(Clock, TEXT("night"));
     }
     const TSharedPtr<FJsonObject> Economy = Obj(Root, TEXT("economy"));
+    if (const FString Sign = Str(Economy, TEXT("sign")); !Sign.IsEmpty()) MoneySign = Sign;
     const TSharedPtr<FJsonObject> Wallet = Obj(Economy, TEXT("wallet"));
     if (Wallet.IsValid())
     {
@@ -521,12 +522,18 @@ void AKerbsideLiveCity::ReadEconomy(const TSharedPtr<FJsonObject>& Root)
 
 FString AKerbsideLiveCity::WalletText() const
 {
-    return bJoined ? MoneyText(WalletCents, CashCents) : FString(TEXT("--"));
+    return bJoined ? MoneyText(WalletCents, CashCents, MoneySign) : FString(TEXT("--"));
 }
 
-FString AKerbsideLiveCity::MoneyText(int64 Card, int64 Cash)
+FString AKerbsideLiveCity::MoneyText(int64 Card, int64 Cash, const FString& Sign)
 {
-    const auto Of = [](int64 C) { return FString::Printf(TEXT("%s$%lld.%02lld"), C < 0 ? TEXT("-") : TEXT(""), FMath::Abs(C) / 100, FMath::Abs(C) % 100); };
+    // (As the captions write it: core.mjs makeCurrency.)
+    const auto Of = [&Sign](int64 C)
+    {
+        FString Whole = FString::Printf(TEXT("%lld"), FMath::Abs(C) / 100);
+        for (int32 I = Whole.Len() - 3; I > 0; I -= 3) Whole.InsertAt(I, TEXT(","));
+        return FString::Printf(TEXT("%s%s%s.%02lld"), C < 0 ? TEXT("-") : TEXT(""), *Sign, *Whole, FMath::Abs(C) % 100);
+    };
     return FString::Printf(TEXT("Bank %s   Cash %s"), *Of(Card), *Of(Cash));
 }
 

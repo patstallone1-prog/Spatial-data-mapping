@@ -1,5 +1,6 @@
 // What happens to the player in Unreal (server/live/play.mjs, docs/167-unreal-systems.md): the
 // page's police, ambulance, court, talk and sound, run by the sidecar with nothing drawn.
+import fs from "node:fs";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -94,6 +95,29 @@ test("a line someone says is served as its samples, cut from its voice's pack", 
     assert.equal(await S.voice(8), null);
   } finally { globalThis.fetch = was; }
 });
+
+test("a pack on this machine is read before the store's, and the store still has the rest", async () => {
+  const { LiveSidecar } = await import("../server/live/serve.mjs"), { LocalVoices } = await import("../server/live/voices.mjs");
+  const { clipFor, setVoices } = await import("../docs/city/npc-script.mjs");
+  const dir = fs.mkdtempSync(join(tmpdir(), "voices-")), was = globalThis.fetch, asked = [];
+  const pack = (name, ids, at) => ({ name, voice: "f_emma", ids, at });
+  fs.mkdirSync(join(dir, "packs"));
+  fs.writeFileSync(join(dir, "packs/npc-voices.json"), JSON.stringify({ voices: { f_emma: { sex: "f" } }, packs: [pack("p.0", ["new", "both"], [0, 0.5, 1, 0.5]), pack("p.9", ["gone"], [0, 1])] }));
+  fs.writeFileSync(join(dir, "packs/p.0.ul"), Buffer.concat([Buffer.alloc(24_000, 1), Buffer.alloc(12_000, 2)])); fs.writeFileSync(join(dir, "packs/p.0.json"), JSON.stringify({ new: { jaw: "0" } }));
+  globalThis.fetch = async (url, o) => { asked.push([String(url), o.headers.range]); return new Response(new Uint8Array(12_000).fill(9), { status: 206 }); };
+  try {
+    const V = new LocalVoices(dir), index = V.over({ base: "http://voices.test/v/", voices: { f_emma: { sex: "f" } }, packs: [pack("p.0", ["old", "both"], [2, 0.5, 0, 0.5])] });
+    setVoices(index); const voice = { key: "f_emma" }, clip = (id) => clipFor(id, voice);
+    assert.equal(index.base, "http://voices.test/v/"); assert.equal(clip("gone"), null, "its pack is not here");
+    const S = new LiveSidecar({ log: () => {} }); S.voices = V;
+    S.city = { play: { says: ["new", "both", "old"].map((id, n) => ({ n, pack: clip(id).pack, offset: clip(id).start, length: clip(id).length })), bar: { state: { store: index.base } } } };
+    assert.deepEqual([...new Set(await S.voice(0))], [1]); assert.deepEqual([...new Set(await S.voice(1))], [2]); assert.equal(asked.length, 0);
+    assert.deepEqual([...new Set(await S.voice(2))], [9]); assert.deepEqual(asked, [["http://voices.test/v/p.0.ul", "bytes=48000-59999"]]);
+    assert.deepEqual(await V.meta(clip("new").pack), { new: { jaw: "0" } }); assert.equal(V.meta(clip("old").pack), null);
+    const none = new LocalVoices(join(dir, "nothing")); assert.equal(none.over(index), index); assert.equal(none.has("p.0"), false);
+  } finally { globalThis.fetch = was; fs.rmSync(dir, { recursive: true }); setVoices(JSON.parse(fs.readFileSync(new URL("../docs/city/npc-voices.json", import.meta.url)))); }
+});
+
 test("a notice that is on screen is not put under itself: it stays, once", async () => {
   const at = { ms: 1000 }, p = Object.create(LivePlay.prototype); Object.assign(p, { n: 0, notes: [], now: () => at.ms });
   for (let k = 0; k < 6; k += 1) { p.notify("you are not carrying that"); at.ms += 500; } p.notify("Someone else"); p.notify("you are not carrying that");

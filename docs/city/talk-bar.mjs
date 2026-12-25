@@ -49,7 +49,7 @@ export function createTalkBar(v) {
 
   const packUrl = (pack, ext) => new URL(`${pack}.${ext}`, new URL(S.store || "voices/", base)).href;
   async function packMeta(pack) {
-    if (!S.packs.has(pack)) S.packs.set(pack, fetch(packUrl(pack, "json")).then((r) => (r.ok ? r.json() : null)).then((m) => { if (m) addPackMeta(pack, m); return m; }).catch(() => null));
+    if (!S.packs.has(pack)) S.packs.set(pack, (v.meta?.(pack) || fetch(packUrl(pack, "json")).then((r) => (r.ok ? r.json() : null))).then((m) => { if (m) addPackMeta(pack, m); return m; }).catch(() => null));
     return S.packs.get(pack);
   }
   //: Said aloud where there is a recording of it, in the voice that is always theirs. Returns how

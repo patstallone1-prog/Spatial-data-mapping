@@ -56,7 +56,8 @@ export class LiveTalk {
   //: Where they stand: a step out of the door; with no door known, the place's own spot, clear of walls.
   postOf(f) {
     const L = this.play.live, pl = L.roster.places.get(f.building) || L.roster.places.get(Number(f.building)), d = pl?.door || pl?.front, [x, z] = L.F.fromLonLat(f.lon, f.lat);
-    if (d && Number.isFinite(d.nx)) return { x: d.x - d.nx * 1.1, z: d.z - d.nz * 1.1, yaw: Math.atan2(d.nx, d.nz), door: { x: d.x, z: d.z } };
+    // (``beside_m``: so far along the wall, where a tree stands before the door.)
+    const b = f.beside_m || 0; if (d && Number.isFinite(d.nx)) return { x: d.x - d.nx * 1.1 + d.nz * b, z: d.z - d.nz * 1.1 - d.nx * b, yaw: Math.atan2(d.nx, d.nz), door: { x: d.x, z: d.z } };
     for (let r = 0; r < 26; r += 1.5) for (let a = 0; a < 12; a += 1) { const s = { x: x + Math.cos(a * Math.PI / 6) * r, z: z + Math.sin(a * Math.PI / 6) * r }; if (!L.city.footprintAt?.(s.x, s.z)) return { ...s, yaw: Math.atan2(x - s.x, z - s.z) + Math.PI, door: { ...s } }; }
     return null;
   }
@@ -76,12 +77,14 @@ export class LiveTalk {
   }
   async deal(kind, thing) {
     const P = this.play, k = this.keeper; if (!DEALS.has(kind) || !k || !thing) return { ok: false, error: "nobody here buys that" };
-    return P.send(kind, { fence: k.fence, ...(thing.kind === "cars" ? { car: thing.id } : { thing: thing.id }) });
+    return this.paying(k, kind, thing, { fence: k.fence, ...(thing.kind === "cars" ? { car: thing.id } : { thing: thing.id }) });
   }
+  //: (Sold, the car is his from the asking: he stays at its window till he has said so and paid.)
+  async paying(k, kind, thing, args) { if (kind === "fence_sell" && thing.kind === "cars") k.stays = this.play.now() + 12_000; const r = await this.play.send(kind, args); if (!r.ok) k.stays = 0; return r; }
   //: The money is in your hand on the word; a car goes with him, and you are out of it.
   paid(k, r) {
     const P = this.play; if (k) { k.act = "HandOver"; k.until = P.now() + 1800; }
-    P.sounds.hear("coins"); P.notify(`${r.sold} sold for ${this.R.fmt(r.cash)}.`);
+    P.sounds.hear("coins"); P.notify(`${r.sold[0].toUpperCase()}${r.sold.slice(1)} sold for ${this.R.fmt(r.cash)}.`);
     if (r.kind === "cars") this.handOverCar();
     P.fresh?.();
   }
@@ -113,7 +116,7 @@ export class LiveTalk {
     if (k.leaving) { if (this.walk(k, k.home.door, dt * 1.6) || now > k.leaving) P.crime.robbery.keeper = null; return; }
     if (P.crime.robbery.armed() && away < ARMED_M && !(now - (k.warned ?? -Infinity) < 25_000)) { k.warned = now; this.tell(k, k.face, "weapon"); }
     // A car he would want, stopped by his door: he comes to its window, and goes back when it has gone.
-    const c = P.car, hot = c.active && Math.abs(c.speed || 0) < 0.6 && this.R.contacts.people[k.face].buys === "cars" && (mine?.hotcars || []).some((q) => q.id === c.vehicle) && !this.sold.has(c.vehicle) && Math.hypot(c.x - k.home.x, c.z - k.home.z) < COMES_M;
+    const c = P.car, hot = c.active && Math.abs(c.speed || 0) < 0.6 && this.R.contacts.people[k.face].buys === "cars" && ((k.stays || 0) > now || ((mine?.hotcars || []).some((q) => q.id === c.vehicle) && !this.sold.has(c.vehicle))) && Math.hypot(c.x - k.home.x, c.z - k.home.z) < COMES_M;
     if (hot) {
       const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw), half = 0.95 + WINDOW_M, to = { x: c.x + fz * half + fx * 0.25, z: c.z - fx * half + fz * 0.25 };
       // (Round the car, not through it: by its nose when he is on the other side of it.)

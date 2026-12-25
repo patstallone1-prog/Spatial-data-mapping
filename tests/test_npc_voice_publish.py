@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import wave
 from pathlib import Path
 
@@ -39,3 +40,21 @@ def test_a_pack_is_its_lines_where_the_index_says(tmp_path: Path) -> None:
     assert len(publish.ul_pack(pack, tmp_path)) == 2400 + 1200 + 2 * publish.GAP
     with pytest.raises(ValueError, match="starts at"):
         publish.ul_pack({**pack, "at": [0, 0.1, 0.3, 0.05]}, tmp_path)
+
+
+def test_what_is_recorded_and_not_published_waits_by_voice() -> None:
+    recorded = [{"voice": "a", "ids": ["1", "2"]}, {"voice": "b", "ids": ["1"]}]
+    assert publish.waiting(recorded, [{"voice": "a", "ids": ["1"]}]) == {"1": ["b"], "2": ["a"]}
+    assert publish.waiting(recorded, recorded) == {}
+
+
+def test_a_large_index_is_split_and_the_waiting_list_is_left_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path, waits = tmp_path / "npc-voices.json", tmp_path / "npc-voices-waiting.json"
+    waits.write_text("{}")
+    (tmp_path / "npc-voices-7.json").write_text("{}")
+    packs = [{"name": f"p{n}", "ids": ["x" * 90]} for n in range(9)]
+    monkeypatch.setattr(publish, "LARGEST", 100)
+    publish.write_index({"base": "b", "packs": packs}, path)
+    assert json.loads(path.read_text())["parts"] == ["npc-voices-0.json"]
+    assert publish.packs_of(path) == packs
+    assert waits.exists() and not (tmp_path / "npc-voices-7.json").exists()

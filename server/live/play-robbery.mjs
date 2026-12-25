@@ -48,7 +48,10 @@ export class LiveRobbery {
     for (const pl of P.live.roster.places.values()) {
       if (!pl.shops?.length || Math.abs(pl.x - at.x) > 60 || Math.abs(pl.z - at.z) > 60) continue;
       const d = pl.door || pl.front; if (!d || !Number.isFinite(d.nx)) continue;
-      const t = { x: d.x + d.nx * 2.2, z: d.z + d.nz * 2.2 }, k = Math.hypot(d.nx, d.nz) || 1, inside = ((at.x - d.x) * d.nx + (at.z - d.z) * d.nz) / k > INSIDE_M, m = inside ? Math.hypot(t.x - at.x, t.z - at.z) : Infinity; if (m < bd && this.sees(at, t)) { bd = m; best = { place: pl, x: t.x, z: t.z, yaw: Math.atan2(d.nx, d.nz) }; }
+      // (In a dining room whose counter is known, behind that; else a step inside the door. From inside only.)
+      const c = P.shopping?.counters.get(String(pl.id)), t = c || { x: d.x + d.nx * 2.2, z: d.z + d.nz * 2.2, yaw: Math.atan2(d.nx, d.nz) }, k = Math.hypot(d.nx, d.nz) || 1, inside = ((at.x - d.x) * d.nx + (at.z - d.z) * d.nz) / k > INSIDE_M;
+      const was = c && this.clerks.get(String(pl.id)); if (was && !was.act) Object.assign(was, c);
+      const m = inside ? Math.hypot(t.x - at.x, t.z - at.z) : Infinity; if (m < bd && this.sees(at, t)) { bd = m; best = { place: pl, x: t.x, z: t.z, yaw: t.yaw }; }
     }
     return best;
   }
@@ -101,7 +104,8 @@ export class LiveRobbery {
     if (P.car.active) return null;
     if (this.armed()) {
       const q = this.inFront(R.crime.robbery.reach_m); if (q) return { id: "rob", word: "Rob them", who: q };
-      const t = this.till(); if (t && this.clerkOf(t)) return { id: "till", word: "Hold up the till", till: t };
+      // (Whoever has their hands up already, or is on the telephone about it, is not held up again.)
+      const t = this.till(), c = t && this.clerkOf(t); if (c && !["HandsUp", "HandOver", "Call"].includes(c.act)) return { id: "till", word: "Hold up the till", till: t };
     }
     const C = R.crime.arms.counter; if (Number.isFinite(at.lon) && P.self() && !P.self().inventory?.pistol && Math.hypot((at.lon - C.lon) * 87_900, (at.lat - C.lat) * 110_574) < C.reach_m) return { id: "pistol", word: `Buy a pistol, registered to you (${R.fmt(R.items.pistol.price)})` };
     return null;
@@ -264,7 +268,8 @@ export class LiveRobbery {
     if (this.armed() && this.hand() === "pistol" && !P.car.active && now - this.out > 1500) { this.out = now; this.noticed(null, 9); }
     this.shots = this.shots.filter((s) => now - s.t < KEEP_MS);
   }
-  people() { const out = []; for (const c of this.clerks.values()) if (c && !this.play.downs.has(c.person.id)) out.push({ id: c.person.id, person: c.person, x: c.x, z: c.z, yaw: c.yaw, moving: false, speed: 0, act: c.act || null, activity: "at the till", clerk: true, e: { p: c.person } });
+  //: (Held up, a clerk turns to you: the page's way of facing, as play.mjs turns whoever you talk to.)
+  people() { const out = [], at = this.play.at, held = (c) => ["HandsUp", "HandOver", "PunchGuard"].includes(c.act) && Math.hypot(c.x - at.x, c.z - at.z) > 0.3; for (const c of this.clerks.values()) if (c && !this.play.downs.has(c.person.id)) out.push({ id: c.person.id, person: c.person, x: c.x, z: c.z, yaw: held(c) ? Math.atan2(c.x - at.x, c.z - at.z) : c.yaw, moving: false, speed: 0, act: c.act || null, activity: "at the till", clerk: true, e: { p: c.person } });
     const k = this.keeper; if (k && !this.play.downs.has(k.person.id)) out.push({ id: k.person.id, person: k.person, x: k.x, z: k.z, yaw: k.yaw, moving: Boolean(k.moving), speed: k.moving ? 1.5 : 0, act: this.play.now() < k.until ? k.act : !k.moving && this.play.bar.says(k.person.id) ? "Talk" : null, activity: "waiting", clerk: true, e: { p: k.person } });
     return out; }
   //: At a shop with a weapon out: whoever is on shift is at the till before you ask.

@@ -34,7 +34,8 @@ test("at a till: whoever works there is at it, and the drawer opens with the wor
   for (const pl of c.live.roster.places.values()) {
     if (!pl.shops?.length || !pl.door || done > 3) continue; c.to(pl.door.x + pl.door.nx * 1.2, pl.door.z + pl.door.nz * 1.2); c.play.people = []; await c.step(1); c.play.people = c.play.people.filter((q) => q.clerk);
     const s = c.play.snapshot().crime; if (s.prompt?.id !== "till") continue; const clerk = T.people().find((q) => Math.hypot(q.x - c.play.at.x, q.z - c.play.at.z) < 4); assert.ok(clerk, "somebody at it"); assert.ok(c.live.roster.people.has(clerk.id), "one of the city's own");
-    const r = await c.play.act({ act: "r" }); assert.ok(r.ok, r.error); if (r.does !== "fight") { assert.ok(r.emitted.some((e) => e.stage === "open_till")); assert.ok(r.there > 0); const w = c.play.snapshot().crime; assert.equal(w.prompt.word, "Take the money"); assert.ok(w.drawer); const had = c.w.purse(c.p).cash, k = await c.play.act({ act: "r" }); assert.ok(k.ok, k.error); assert.equal(c.w.purse(c.p).cash - had, r.there); assert.match(c.said(), /from the till/); assert.equal(c.play.snapshot().crime.drawer, null); } done += 1;
+    const r = await c.play.act({ act: "r" }); assert.ok(r.ok, r.error); if (r.does !== "fight") { assert.ok(r.emitted.some((e) => e.stage === "open_till")); assert.ok(r.there > 0); const w = c.play.snapshot().crime; assert.equal(w.prompt.word, "Take the money"); assert.ok(w.drawer); const had = c.w.purse(c.p).cash, k = await c.play.act({ act: "r" }); assert.ok(k.ok, k.error); assert.equal(c.w.purse(c.p).cash - had, r.there); assert.match(c.said(), /from the till/); assert.equal(c.play.snapshot().crime.drawer, null);
+      const now = T.people().find((q) => q.id === clerk.id), at = c.play.at, d = Math.hypot(at.x - now.x, at.z - now.z); assert.notEqual(c.play.snapshot().crime.prompt?.id, "till", "not held up twice over"); if (d > 0.3) assert.ok((-Math.sin(now.yaw) * (at.x - now.x) - Math.cos(now.yaw) * (at.z - now.z)) / d > 0.99, "turned to you"); } done += 1;
   }
   assert.ok(done > 0, "no till was held up");
 });
@@ -87,7 +88,7 @@ test("a shot that hits nobody is a grade under one that does", () => {
 });
 test("at a fence there is somebody to sell to: one of the city's own, the same one, and gone when you are", async () => {
   const c = city(), f = c.live.roster.places.values().next().value, d = f.door || f.front; const fences = R.crime.fences.places, had = fences[2]; const [lon, lat] = c.live.F.toLonLat(d.x, d.z);
-  fences[2] = { ...had, building: String(f.id), lon, lat };
+  fences[2] = { ...had, building: String(f.id), lon, lat, beside_m: 0 };
   try {
     c.to(d.x - d.nx * 4, d.z - d.nz * 4); await c.step(3); const k = c.rob().keeper; assert.ok(k, "somebody there"); assert.ok(c.live.roster.people.has(k.person.id)); assert.ok(c.play.shownPeople.some((q) => q.id === k.person.id && Math.hypot(q.x - d.x, q.z - d.z) < 2));
     assert.equal(c.play.shownPeople.filter((q) => q.id === k.person.id).length, 1, "and nowhere else"); c.to(d.x + 400, d.z); await c.step(2); assert.equal(c.rob().keeper, null);

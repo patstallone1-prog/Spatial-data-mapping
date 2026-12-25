@@ -39,7 +39,7 @@ namespace
     const TCHAR* CourtFolder = TEXT("/Game/KerbsideRuntime/Court");
     //: A steady sound comes in and goes out in this long (s); docs/city/sound-levels.mjs.
     constexpr float FadeInS = .9f, FadeOutS = .7f, GlideS = .2f;
-    //: Recorded lines: eight-bit mu-law at this rate (tools/npc-voices/ue_packs.py).
+    //: Recorded lines: eight-bit mu-law at this rate (tools/npc-voices/publish.py).
     constexpr int32 VoiceHz = 24000;
     //: A box (a door, a stretcher, a lamp) follows its next place over this long (s).
     constexpr float BoxGlideS = .12f;
@@ -262,6 +262,7 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     ReadCourt(Obj(Play, TEXT("court")));
     ReadYou(Obj(Play, TEXT("you")));
     ReadSounds(Obj(Play, TEXT("sounds")));
+    TellSelf();
     ReadVoices(Play);
     ReadBoxes(Play);
     if (UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>()) Crime->Read(Obj(Play, TEXT("crime")));
@@ -382,6 +383,20 @@ void AKerbsidePlay::ReadSounds(const TSharedPtr<FJsonObject>& Sounds)
     Heard = MoveTemp(Now);
 }
 
+void AKerbsidePlay::TellSelf()
+{
+    const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    const AKerbsideWalker* Me = PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr;
+    const USkeletalMesh* Body = Me ? Me->GetMesh()->GetSkeletalMeshAsset() : nullptr;
+    if (!Body) return;
+    const FString Path = Body->GetPathName().ToLower(), Sex = Path.Contains(TEXT("/female_")) ? TEXT("female") : Path.Contains(TEXT("/male_")) ? TEXT("male") : TEXT("");
+    // (Said again now and then: the sidecar may have been started afresh.)
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    if (Sex.IsEmpty() || (Sex == ToldSex && Now - ToldSexAt < 30.0)) return;
+    ToldSex = Sex; ToldSexAt = Now;
+    Act(TEXT("self"), FString::Printf(TEXT("\"sex\":%s"), *Quoted(Sex)));
+}
+
 void AKerbsidePlay::ReadVoices(const TSharedPtr<FJsonObject>& Play)
 {
     TSet<int32> Now;
@@ -422,7 +437,8 @@ void AKerbsidePlay::SayLine(int32 Number, const TArray<uint8>& Ulaw, const FVect
     TArray<uint8> Pcm;
     Pcm.SetNumUninitialized(Ulaw.Num() * 2);
     int16* To = reinterpret_cast<int16*>(Pcm.GetData());
-    for (int32 I = 0; I < Ulaw.Num(); ++I) To[I] = FromUlaw(Ulaw[I]);
+    int32 Loudest = 0;
+    for (int32 I = 0; I < Ulaw.Num(); ++I) { To[I] = FromUlaw(Ulaw[I]); Loudest = FMath::Max(Loudest, FMath::Abs(static_cast<int32>(To[I]))); }
     USoundWaveProcedural* Line = NewObject<USoundWaveProcedural>(this);
     Line->SetSampleRate(VoiceHz);
     Line->NumChannels = 1;
@@ -434,6 +450,7 @@ void AKerbsidePlay::SayLine(int32 Number, const TArray<uint8>& Ulaw, const FVect
     UAudioComponent* Voice = PlayAt(Line, nullptr, Gain, 1.f, true, FVector(At.X, At.Y, (Pawn ? Pawn->GetActorLocation().Z : 0.0) + 65.0));
     if (!Voice) return;
     Voice->Play();
+    UE_LOG(LogTemp, Display, TEXT("Kerbside voice %d: %.2f s, loudest %d of 32767, gain %.2f, %s"), Number, Line->Duration, Loudest, Gain, Voice->IsPlaying() ? TEXT("playing") : TEXT("not playing"));
     // (A made wave has no end of its own: it is put away once it has been said.)
     TWeakObjectPtr<UAudioComponent> Done(Voice);
     FTimerHandle Timer;

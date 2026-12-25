@@ -275,6 +275,7 @@ void AKerbsideWalker::BeginPlay()
 void AKerbsideWalker::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    if (!Controller && IsHidden() && Tour.Num()) { TakeTour(DeltaSeconds); return; }
     UCharacterMovementComponent* Move = GetCharacterMovement();
     const FHitResult& Floor = Move->CurrentFloor.HitResult;
     float Surface = .7f;
@@ -376,7 +377,7 @@ void AKerbsideWalker::Away(bool bAway)
 {
     SetActorHiddenInGame(bAway);
     SetActorEnableCollision(!bAway);
-    SetActorTickEnabled(!bAway);
+    SetActorTickEnabled(!bAway || Tour.Num() > 0);   // (a picture tour goes on from inside a car)
     GetCharacterMovement()->StopMovementImmediately();
     GetCharacterMovement()->SetComponentTickEnabled(!bAway);
     if (!bAway) GetCharacterMovement()->SetMovementMode(MOVE_Walking);
@@ -482,7 +483,7 @@ void AKerbsideWalker::LoadTour()
 void AKerbsideWalker::TakeTour(float DeltaSeconds)
 {
     ShotsClock += DeltaSeconds;
-    if (!Controller || ShotsClock < ShotsAfter) return;
+    if ((!Controller && !(IsHidden() && Tour.IsValidIndex(ShotsTaken) && Tour[ShotsTaken].bStay)) || ShotsClock < ShotsAfter) return;
     if (!Tour.IsValidIndex(ShotsTaken))
     {
         // Where the memory went, once, at the end (a file in the project's Saved/Profiling/MemReports).

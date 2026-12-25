@@ -12,13 +12,18 @@ A `*` before a word in `crime.txt` is its **beat**: what goes with the line happ
 
 | said by | on the beat |
 |---|---|
-| you, "Hands up. Open the till." | their hands go up as you say it (HandsUp) |
+| you, "Hands up. Open the till." | their hands go up as you say it and they turn to you (HandsUp: the take `HandsUp~1`; `~2` and `~3` keep the hands at the waist) |
 | the clerk, "It's *open. Just take the money." | the till sounds, HandOver, and the drawer stands open with the money in it |
 | you, `R` "Take the money" | the money is yours (`take_till`); 45 s, or 9 m away, and the drawer is shut |
 | someone robbed, "Okay, okay. *Here." | HandOver, then the money and the thing |
 | a known face, "*Here. Count it later." | HandOver, coins, the money; a car is his and you are out of it |
 
 Those who saw it say so, two at the most. Whoever rings the police is heard doing it.
+
+Where the clerk stands: at the till of a shop with its goods out; behind the counter of a dining room
+once you are in it and its lamps say it is the city's own room (`shop-room.mjs` `counterBehind`, from
+the plan the room was exported with); elsewhere a step inside the door, as a fitted room's counter is
+not known to the sidecar.
 
 ## The known faces
 
@@ -36,6 +41,9 @@ Residents already housed near each place, given a part. Nobody is made for it.
 missed lower it, dents lower it. Asked about a car, the others send you to Mateo. With a weapon out they
 will not deal; with the police after you they go in. Stop a stolen car by Mateo and he comes to its window.
 Things change hands in person only: a message settles a price, a place and a time.
+
+A buyer stands 1.1 m out of their door, `beside_m` along the wall where a tree is in front of it
+(`rules.json` `crime.fences.places`; the test measures every recorded tree).
 
 ## Who writes, when, how often
 

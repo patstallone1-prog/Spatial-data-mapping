@@ -58,7 +58,7 @@ test("a stolen car stopped by the lane: Mateo comes to the window, buys it, and 
   c.p.hotcars = [{ id: "v9", plate: "7ABC123", name: "a sedan", value: 9000, at: c.at.ms }]; Object.assign(c.play.car, { active: true, vehicle: "v9", plate: "7ABC123", model: "sedan", x: spot.x, z: spot.z, yaw, speed: 0 }); c.live.player.driving = true; c.to(spot.x, spot.z, yaw);
   for (let i = 0; i < 40 && !k.window; i += 1) { Object.assign(c.play.car, { active: true, x: spot.x, z: spot.z, speed: 0 }); await c.step(5); }
   assert.ok(k.window, `at the window: ${Math.hypot(k.x - spot.x, k.z - spot.z).toFixed(1)} m off`); assert.ok(Math.hypot(k.x - spot.x, k.z - spot.z) > 1.2, "beside it, not in it"); assert.equal(c.play.bar.talkingTo, k.person.id);
-  await c.on(4); assert.ok(c.words().includes("Sell")); await c.play.pick("sell"); await c.on(); assert.ok(c.words().includes("Deal"), c.words().join()); const had = c.w.purse(c.p).cash; await c.play.pick("deal"); await c.on(); assert.ok(c.w.purse(c.p).cash > had); assert.equal(c.p.hotcars.length, 0);
+  await c.on(4); assert.ok(c.words().includes("Sell")); await c.play.pick("sell"); await c.on(); assert.ok(c.words().includes("Deal"), c.words().join()); const had = c.w.purse(c.p).cash; await c.play.pick("deal"); const at = { x: k.x, z: k.z }; await c.step(8); assert.ok(Math.hypot(k.x - at.x, k.z - at.z) < 0.1 && k.window, "he stays to pay"); assert.equal(c.play.bar.talkingTo, k.person.id); await c.on(); assert.match(c.said(), /sold for/); assert.ok(c.w.purse(c.p).cash > had); assert.equal(c.p.hotcars.length, 0);
   await c.step(30); assert.ok(c.play.car.out, "put out of it"); assert.equal((await c.play.act({ act: "car", id: "v9", again: true })).ok, false, "and it is his"); assert.deepEqual(c.play.snapshot().sold, ["v9"]);
 });
 test("a message in: a card with whose it is, then the list with its picture; what was agreed is a thing to do", async () => {
@@ -70,3 +70,14 @@ test("a message in: a card with whose it is, then the list with its picture; wha
   const t = messagesOf(o, row.id.slice(7)); assert.deepEqual(t.buttons.map((b) => b.word), ["Deal", "More", "No"]); await c.play.pick(t.buttons[0].id); const d = todoOf(o)[0]; assert.match(d.text, /^Drive a sedan to Mateo$/); assert.ok(Number.isFinite(d.x));
 });
 test("the pictures: a few, else the letters of a name", () => { assert.equal(iconOf({ kind: "lawyer" }), "law"); assert.equal(iconOf({ kind: "dm", name: "Ana Ruiz" }), "AR"); });
+
+test("nobody known waits in a tree: each stands clear of every recorded one, outside, facing away from the door", async () => {
+  const fs = await import("node:fs"), { loadCity } = await import("../server/city/http.mjs"), { frameOf, loadDistrict } = await import("../server/live/district.mjs"), { LiveTalk } = await import("../server/live/play-talk.mjs");
+  const { R: rules, canon } = loadCity(), F = frameOf(canon.projection), trees = JSON.parse(fs.readFileSync(new URL("../docs/app-sf-corridor-ground.json", import.meta.url))).trees.map((t) => F.fromLonLat(...t.p));
+  for (const f of rules.crime.fences.places) {
+    const d = loadDistrict({ R: rules, canon, cachePath: null, area: [f.lat - 0.0012, f.lon - 0.0015, f.lat + 0.0012, f.lon + 0.0015] }), pl = d.places.find((q) => String(q.id) === String(f.building)); if (!pl) continue;
+    const s = LiveTalk.prototype.postOf.call({ play: { live: { F, roster: { places: new Map([[f.building, pl]]) }, city: {} } } }, f), door = pl.door || pl.front;
+    assert.ok(Math.min(...trees.map(([x, z]) => Math.hypot(x - s.x, z - s.z))) >= 1.5, `${f.id}: a tree`);
+    assert.ok((s.x - door.x) * door.nx + (s.z - door.z) * door.nz < -0.9, `${f.id}: out of the building`); assert.ok(-Math.sin(s.yaw) * -door.nx + -Math.cos(s.yaw) * -door.nz > 0.99, `${f.id}: looking out`);
+  }
+});

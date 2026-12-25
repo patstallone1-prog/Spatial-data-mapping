@@ -274,7 +274,9 @@ public:
     UFUNCTION(BlueprintCallable, Category="Kerbside|Live") void Buy(const FString& ShopId, const FString& Item, int32 Quantity = 1);
     UFUNCTION(BlueprintPure, Category="Kerbside|Live") FString WalletText() const;
     /** What is in the bank, and beside it what is in your pockets (cents). */
-    static FString MoneyText(int64 Card, int64 Cash);
+    static FString MoneyText(int64 Card, int64 Cash, const FString& Sign);
+    /** The city's money sign, as the sidecar has it from the rules (docs/city/rules.json currency): never written here. */
+    FString MoneySign;
 
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;

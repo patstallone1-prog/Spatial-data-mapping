@@ -167,6 +167,12 @@ test("the recorded clips: each line that is voiced by two voices, the player's b
     assert.equal(p.at.length, 2 * p.ids.length, p.name);
     p.ids.forEach((id) => by.set(id, [...(by.get(id) || []), p.voice]));
   }
+  // (Recorded and not published yet: shown as text by the page, heard in Unreal from this machine; docs/163.)
+  const waiting = JSON.parse(fs.readFileSync(new URL("npc-voices-waiting.json", INDEX)));
+  for (const [id, voices] of Object.entries(waiting)) for (const v of voices) {
+    assert.ok(index.voices[v], v); assert.ok(!by.get(id)?.includes(v), `${id} ${v} is published: take it off the list`);
+    by.set(id, [...(by.get(id) || []), v]);
+  }
   // (Texts are read, never voiced; neither is a line with a slot, or a picture for a word.)
   const lines = [], people = JSON.parse(fs.readFileSync(new URL("../docs/city/rules.json", import.meta.url))).contacts.people;
   const faces = new Map(script.faces.flatMap((f) => [...Object.values(script.service[f]).flat(), ...Object.values(script.amounts[people[f].buys])].map((l) => [l.id, people[f].voice])));

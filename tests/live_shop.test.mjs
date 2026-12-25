@@ -8,10 +8,9 @@ import { loadCity } from "../server/city/http.mjs";
 import { frameOf, readArea } from "../server/live/district.mjs";
 import { LiveEconomy } from "../server/live/economy.mjs";
 import { actFrom, shopInUnreal } from "../server/live/serve.mjs";
-import { ShopRoom, modelled, effectText, into, lampsOf, outOf, roomBehind } from "../server/live/shop-room.mjs";
+import { ShopRoom, counterBehind, modelled, effectText, into, lampsOf, outOf, roomBehind } from "../server/live/shop-room.mjs";
 import { UNPAID_LINE, placeOf } from "../docs/city/clothes.mjs";
 import { HOURS } from "../docs/city/opening-hours.mjs";
-import { dollars } from "../docs/city/bags.mjs";
 import { readFileSync } from "node:fs";
 
 const { R, canon } = loadCity();
@@ -48,7 +47,7 @@ test("in at a grocer's: the bag on your arm, a thing off the shelf, two presses 
   const told = shop.told();
   assert.ok(told.goods.length > 100, `${told.goods.length} goods`);
   const k = told.goods.findIndex((g) => !placeOf(g.sku)), sku = told.goods[k].sku;
-  assert.match(told.items[sku].price, /^\$\d/);
+  assert.ok(told.items[sku].price.startsWith(R.currency.symbol), told.items[sku].price);
   assert.ok(told.items[sku].model);
   await act("shop_take", { good: k });
   s = shop.snapshot();
@@ -58,7 +57,7 @@ test("in at a grocer's: the bag on your arm, a thing off the shelf, two presses 
   assert.equal((await shop.act({ act: "shop_confirm" })).ok, false, "not without the button");
   await act("shop_pay");
   s = shop.snapshot();
-  assert.match(s.shop.checkout.pay, /^Purchase bag, \$\d+\.\d\d$/);
+  assert.match(s.shop.checkout.pay.replace(R.currency.symbol, "#"), /^Purchase bag, #\d+\.\d\d$/);
   assert.equal(s.shop.checkout.confirm, true);
   const asked = s.shop.checkout.pay;
   await act("shop_confirm");
@@ -67,7 +66,7 @@ test("in at a grocer's: the bag on your arm, a thing off the shelf, two presses 
   assert.equal(s.bag.unpaid, 0);
   assert.equal(s.receipt.lines[0].text, R.items[sku].name);
   assert.equal(`Purchase bag, ${s.receipt.total}`, asked, "the receipt is for what the button said");
-  assert.equal(s.receipt.left, dollars(play.books.ledger.balance(play.record.account)), "and says what is left");
+  assert.equal(s.receipt.left, R.fmt(play.books.ledger.balance(play.record.account)), "and says what is left");
   assert.deepEqual((await act("shop_out")).stolen, []);
   assert.equal(shop.snapshot().shop, null);
 });
@@ -174,4 +173,13 @@ test("only clothes there is a real piece of are hung up, and a clothes shop has 
   const has = modelled(), sold = ["clothing", "shoes"].flatMap((k) => R.stores.kinds[k].items).filter((id) => has.has(id));
   for (const place of ["top", "bottom", "dress", "feet"]) assert.ok(sold.some((id) => placeOf(id) === place), place);
   for (const id of ["plain_shirt", "plain_shorts"]) assert.ok(has.has(id) && !R.items[id], `${id} is worn and not sold`);
+});
+
+test("a dining room's till: behind its counter, facing the door, and only where the lamps say it is that room", () => {
+  const door = { x: -1485.4, y: 7, z: -326.1, nx: 0.1553, nz: 0.98787 }, place = placeAt("272610346"), F = { x: -1486.21, z: -325.97 };
+  const lamps = [{ x: -1485.56, z: -321.84 }, { x: -1484.27, z: -313.58 }], k = counterBehind(R, place, { ...door, lamps });
+  assert.ok(k, "no counter"); const in_ = (k.x - F.x) * door.nx + (k.z - F.z) * door.nz; assert.ok(in_ > 9 && in_ < 12, `${in_} m in`);
+  assert.ok(-Math.sin(k.yaw) * -door.nx + -Math.cos(k.yaw) * -door.nz > 0.99, "to the door");
+  assert.equal(counterBehind(R, place, { ...door, lamps: [{ x: -1480, z: -315 }] }), null); assert.equal(counterBehind(R, place, door), null);
+  assert.equal(counterBehind(R, placeAt(GAP.id), { ...GAP.door, lamps }), null, "a clothes shop has its own till");
 });
