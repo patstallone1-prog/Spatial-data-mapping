@@ -53,3 +53,9 @@ test("never found: you got away, they leave, and what they know goes by post", a
   let hidden = false; const c = city({ blocked: () => hidden }); await c.report(); hidden = true; const at = await c.step(400, () => {}, () => c.said.includes("You got away."));
   assert.ok(at !== null && at < 200, `${at}`); assert.ok(c.sent.includes("police_lost")); await c.step(90); assert.equal(c.police.vehicles().length, 0, "they went");
 });
+test("as many cars as docs/171 says for how grave it was, and never one more", async () => {
+  for (const [severity, cars] of [[1, 0], [2, 0], [3, 2], [4, 3], [5, 4], [6, 6]]) {
+    const c = city({ blocked: () => true }); c.police.wanted({ offence: "o1", crime: "robbery", severity }, { x: 6, z: 4 }); let most = c.police.vehicles().length;
+    await c.step(40, () => { most = Math.max(most, c.police.vehicles().length); }); assert.equal(most, cars, `gravity ${severity}`);
+  }
+});
