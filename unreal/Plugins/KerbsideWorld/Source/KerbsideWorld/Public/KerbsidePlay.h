@@ -119,7 +119,9 @@ private:
     float Health = -1.f;
 
     /** The phone (server/live/phone.mjs): what is on its screen, and what of it can be pressed (an Id). */
-    struct FPhoneRow { FString Id, Text, Sub, Value, Tone; bool bStrong = false, bMe = false, bHead = false; };
+    struct FPhoneRow { FString Id, Text, Sub, Value, Tone; bool bStrong = false, bMe = false, bHead = false; FString Icon; };
+    /** A message just in: whose it is, their picture, and how it starts. */
+    struct FMail { int32 Number = -1; FString Name, Icon, Text; bool bAnswer = false; double At = -100.0; };
     struct FPhoneButton { FString Id, Word; bool bOn = false, bOff = false; };
     struct FPhoneApp { FString Id, Name; int32 Badge = 0; };
     struct FPhonePin { FVector2D At; FString Name, Kind, Id; };
@@ -137,6 +139,7 @@ private:
         double Reach = 26000.0;
     };
     FPhone Phone;
+    FMail Mail;
     FString PhoneKey, PressedId;
     float PhoneScroll = 0.f;
     double PhoneTold = -10.0, PressedAt = -10.0;
@@ -173,6 +176,8 @@ private:
     void ReadCourt(const TSharedPtr<FJsonObject>& Court);
     void ReadPhone(const TSharedPtr<FJsonObject>& Told);
     void DrawPhone(AKerbsideHUD* Hud, UCanvas* Canvas);
+    void ReadMail(const TSharedPtr<FJsonObject>& Told);
+    void DrawMail(UCanvas* Canvas) const;
     void OfferPeople(AKerbsideHUD* Hud) const;
     USoundWave* Wave(const FString& File);
     UAudioComponent* PlayAt(USoundWave* Sound, const TSharedPtr<FJsonObject>& O, float Gain, float Rate, bool bPlaced, const FVector& At);

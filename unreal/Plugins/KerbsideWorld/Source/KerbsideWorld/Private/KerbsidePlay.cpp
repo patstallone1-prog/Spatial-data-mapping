@@ -247,6 +247,7 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     Hints.Reset();
     for (const auto& O : Objects(Play, TEXT("hints"))) if (Hints.Num() < HintsMost) Hints.Add({ Str(O, TEXT("id")), Str(O, TEXT("word")) });
     ReadPhone(Obj(Play, TEXT("phone")));
+    ReadMail(Obj(Play, TEXT("mail")));
     if (UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld())) Shop->Read(Obj(Play, TEXT("shopping")));
     ReadCourt(Obj(Play, TEXT("court")));
     ReadYou(Obj(Play, TEXT("you")));
@@ -771,6 +772,7 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
         if (Age > 6.f) continue;
         Y += Boxed(N.Value.Text, Y, 1.05f, FLinearColor(1.f, 1.f, 1.f, FMath::Clamp(6.f - Age, 0.f, 1.f)), .5f);
     }
+    if (!bPhone && MomentKind.IsEmpty()) DrawMail(Canvas);
     const bool bCard = !MomentKind.IsEmpty();
     if (bCard)
     {

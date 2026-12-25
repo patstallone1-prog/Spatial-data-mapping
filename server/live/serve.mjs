@@ -76,7 +76,7 @@ export function crimeInUnreal(c) {
   return { ...c, glass: (c.glass || []).map(({ nx, nz, hole, ...q }) => ({ ...q, ...at(q), w: cm(q.w), h: cm(q.h), u: cm(q.u), v: cm(q.v), sill: Number.isFinite(q.sill) ? cm(q.sill) : null, floor: Number.isFinite(q.floor) ? cm(q.floor) : null, yaw: r1((Math.atan2(nz, nx) * 180) / Math.PI), hole: hole ? [hole.u0, hole.u1, hole.v0, hole.v1].map(cm) : null })),
     low: (c.low || []).map(({ nx, nz, ...q }) => ({ ...q, ...at(q), w: cm(q.w), h: cm(q.h), yaw: r1((Math.atan2(nz, nx) * 180) / Math.PI) })),
     loose: (c.loose || []).map((q) => ({ ...q, ...at(q) })), throws: (c.throws || []).map((q) => ({ ...q, from: at(q.from), v: at(q.v), end: at(q.end) })),
-    shots: (c.shots || []).map((q) => ({ ...q, from: at(q.from), to: at(q.to) })) };
+    ...(c.drawer ? { drawer: at(c.drawer) } : {}), shots: (c.shots || []).map((q) => ({ ...q, from: at(q.from), to: at(q.to) })) };
 }
 //: What the player did, its place in Unreal's cm (``ue``) as the page's metres.
 export const actFrom = (body) => (body.ue && Number.isFinite(body.ue.x) ? { ...body, x: body.ue.x / 100, z: body.ue.y / 100 }
