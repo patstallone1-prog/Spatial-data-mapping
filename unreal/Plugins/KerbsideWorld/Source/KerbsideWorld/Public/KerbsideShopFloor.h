@@ -57,7 +57,7 @@ public:
     /** For a tour with no city to say so: what is worn (place -> piece), and how full a bag is carried (below 0: none). */
     void Pose(const TMap<FName, FString>& Pieces, float Fill) { Outfit = Pieces; bBag = Fill >= 0.f; BagFill = FMath::Max(0.f, Fill); }
     /** For a tour: look at good ``Good`` for ``Seconds``, as the mouse would bring the view to it. */
-    void Face(int32 Good, float Seconds) { Facing = Good; FacingFor = Seconds; }
+    void Face(int32 Good, float Seconds) { FaceGood = Good; FaceFor = Seconds; }
     int32 GoodsShown() const { return Goods.Num() - Gone.Num(); }
 
     /** Which of ``Middles`` (each ``Radii`` big) the look from ``Eye`` along ``Way`` falls on first, no
@@ -85,8 +85,8 @@ private:
     TArray<FProduct> Products;
     TArray<FGood> Goods;
     TSet<int32> Gone;
-    int32 Facing = INDEX_NONE;
-    float FacingFor = 0.f;
+    int32 FaceGood = INDEX_NONE;
+    float FaceFor = 0.f;
     TArray<FVector> Middles;
     TArray<float> Radii;
     UPROPERTY() TObjectPtr<AActor> Shelves;

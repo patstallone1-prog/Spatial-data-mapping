@@ -300,7 +300,7 @@ void UKerbsideShopFloor::Tick(float Dt)
         FVector Eye, Way; FRotator Seen;
         PC->GetPlayerViewPoint(Eye, Seen);
         Way = Seen.Vector();
-        if ((FacingFor -= Dt) > 0.f && Middles.IsValidIndex(Facing)) PC->SetControlRotation(PC->GetControlRotation() + ((Middles[Facing] - Eye).Rotation() - Seen).GetNormalized() * .3f);
+        if ((FaceFor -= Dt) > 0.f && Middles.IsValidIndex(FaceGood)) PC->SetControlRotation(PC->GetControlRotation() + ((Middles[FaceGood] - Eye).Rotation() - Seen).GetNormalized() * .3f);
         if (Hud && Hud->IsMouseFree()) PC->DeprojectMousePositionToWorld(Eye, Way);
         Looked = Pointed(Middles, Radii, Gone, Eye, Way, Me->GetActorLocation() + FVector(0.0, 0.0, 20.0), ReachCm);
         if (Looked != INDEX_NONE && Hud && !Hud->IsMouseFree() && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton)) TakePointed();
