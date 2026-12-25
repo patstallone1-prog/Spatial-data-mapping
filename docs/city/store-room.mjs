@@ -205,7 +205,7 @@ const FULL_RANGE = new Set(["grocery", "corner"]);
 //: How a fixture stands: the turn of its frame (x along it, its front to -z), its length along
 //: that x and its depth. A wall fixture faces in from its wall, an island runs front to back, a
 //: stock room's shelves stand along its side walls.
-function fixtureFrame(f) {
+export function fixtureFrame(f) {
   const sideways = f.wall || f.island || f.role === "stock_shelf" || (f.side && (f.role === "till" || f.role === "bar"));
   const yaw = f.wall || f.role === "stock_shelf" ? f.side * Math.PI / 2 : f.island ? Math.PI / 2 : f.role === "till" || f.role === "bar" ? (f.side ? f.side * Math.PI / 2 : 0) : f.back ? Math.PI : 0;
   return { yaw, along: sideways ? f.d : f.w, deep: sideways ? f.w : f.d };

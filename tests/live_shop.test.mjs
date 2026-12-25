@@ -1,0 +1,131 @@
+// The shop you are in, for Unreal (server/live/shop-room.mjs): the exported room made again behind
+// its own door, stocked, and a whole visit through the sidecar's own economy.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { loadCity } from "../server/city/http.mjs";
+import { frameOf, readArea } from "../server/live/district.mjs";
+import { LiveEconomy } from "../server/live/economy.mjs";
+import { actFrom, shopInUnreal } from "../server/live/serve.mjs";
+import { ShopRoom, effectText, into, lampsOf, outOf, roomBehind } from "../server/live/shop-room.mjs";
+import { UNPAID_LINE, placeOf } from "../docs/city/clothes.mjs";
+import { readFileSync } from "node:fs";
+
+const { R, canon } = loadCity();
+const area = JSON.parse(readFileSync(new URL("../docs/city/area-ways.json", import.meta.url), "utf8"));
+const buildings = new Map(readArea(area, frameOf(canon.projection), { R }).buildings.map((b) => [String(b.id), b]));
+//: Real doors of the exported map, as its door files have them, and where each room's lamps were put.
+const GAP = { id: "272604449", door: { x: -1678.299, y: 7.438, z: -295.492, nx: 0.161, nz: 0.987 } };
+const GNC = { id: "272647187", door: { x: -1710.449, y: 6.696, z: -310.189, nx: -0.152, nz: -0.988 } };
+const placeAt = (id) => { const p = canon.places.get(id), b = buildings.get(id); return p && b ? { ...p, ring: b.ring } : null; };
+
+function visit(shop) {
+  let now = Date.UTC(2026, 11, 17, 19, 0);
+  const economy = new LiveEconomy({ R, canon, state: null, now: () => now }), notes = [];
+  const c = placeAt(shop.id), play = { at: { x: c.x, z: c.z }, notes, notify: (t) => notes.push(t), record: null, books: null, self: () => play.record, world: () => play.books,
+    send: async (command, args) => { now += 1500; const out = await economy.command(command, args), r = out.result || {}; return { ...r, ok: Boolean(out.ok) && r.ok !== false, error: r.error || out.error }; },
+    fresh: async () => { const { world, player } = await economy.read(); play.record = player; play.books = world; } };
+  economy.setPosition(c.x, c.z);
+  play.shopping = new ShopRoom({ R, play, place: placeAt });
+  return { play, shop: play.shopping, act: async (act, more = {}) => { const r = await play.shopping.act({ act, ...more }); assert.ok(r.ok, `${act}: ${r.error}`); return r; } };
+}
+
+test("a room and its frame: in and out again is where you were", () => {
+  const { F, plan } = roomBehind(R, placeAt(GAP.id), GAP.door);
+  const p = into(F, ...Object.values(outOf(F, 1.5, 4)));
+  assert.ok(Math.abs(p.x - 1.5) < 1e-3 && Math.abs(p.z - 4) < 1e-3);
+  assert.ok(plan.fixtures.some((f) => f.role === "rail"));
+});
+
+test("in at a grocer's: the bag on your arm, a thing off the shelf, two presses at the till", async () => {
+  const { play, shop, act } = visit(GNC);
+  await act("shop_in", GNC);
+  let s = shop.snapshot();
+  assert.ok(s.bag && s.bag.unpaid === 0);
+  const told = shop.told();
+  assert.ok(told.goods.length > 100, `${told.goods.length} goods`);
+  const k = told.goods.findIndex((g) => !placeOf(g.sku)), sku = told.goods[k].sku;
+  assert.match(told.items[sku].price, /^\$\d/);
+  assert.ok(told.items[sku].model);
+  await act("shop_take", { good: k });
+  s = shop.snapshot();
+  assert.deepEqual(s.shop.gone, [k]);
+  assert.equal(s.bag.unpaid, 1);
+  assert.equal((await shop.act({ act: "shop_take", good: k })).ok, false, "it is gone");
+  assert.equal((await shop.act({ act: "shop_confirm" })).ok, false, "not without the button");
+  await act("shop_pay");
+  s = shop.snapshot();
+  assert.match(s.shop.checkout.pay, /^Purchase bag, \$\d+\.\d\d$/);
+  assert.equal(s.shop.checkout.confirm, true);
+  await act("shop_confirm");
+  s = shop.snapshot();
+  assert.equal(s.shop.checkout, null);
+  assert.equal(s.bag.unpaid, 0);
+  assert.deepEqual((await act("shop_out")).stolen, []);
+  assert.equal(shop.snapshot().shop, null);
+  assert.ok(play.notes.at(-1).startsWith("Paid $"));
+});
+
+test("at a clothes shop: a card, tried on, the line while it is unpaid, your own back on, and out in it is theft", async () => {
+  const { play, shop, act } = visit(GAP);
+  await act("shop_in", GAP);
+  const goods = shop.told().goods, k = goods.findIndex((g) => placeOf(g.sku) === "top");
+  assert.ok(k >= 0);
+  await act("shop_take", { good: k });
+  let s = shop.snapshot();
+  assert.equal(s.shop.card.sku, goods[k].sku);
+  assert.equal(s.bag.unpaid, 0, "looking at it takes nothing");
+  await act("shop_never");
+  assert.equal(shop.snapshot().shop.card, null);
+  await act("shop_take", { good: k }); await act("shop_try");
+  s = shop.snapshot();
+  assert.deepEqual(s.worn.top, { id: goods[k].sku, paid: false });
+  assert.equal(s.warn, UNPAID_LINE);
+  assert.deepEqual(s.shop.gone, [k]);
+  assert.equal(s.closet[0].id, "own");
+  await act("wear", { id: "own" });
+  assert.equal(shop.snapshot().warn, null);
+  await act("shop_back", { id: goods[k].sku });
+  assert.deepEqual(shop.snapshot().shop.gone, []);
+  await act("shop_take", { good: k }); await act("shop_try");
+  const r = await act("shop_out");
+  assert.equal(r.stolen.length, 1);
+  assert.equal(play.record.outfit.top.paid, false);
+});
+
+test("nothing of a shop's stands in a wall, and it is told in Unreal's frame", async () => {
+  const { shop, act } = visit(GAP);
+  await act("shop_in", GAP);
+  const t = shop.told(), { F, floor, plan } = shop.now.room;
+  for (const g of t.goods) {
+    const p = into(F, g.x, g.z);
+    assert.ok(Math.abs(p.x) <= plan.width / 2 && p.z >= 0 && p.z <= plan.depth, `${g.sku} at ${p.x.toFixed(2)}, ${p.z.toFixed(2)}`);
+    assert.ok(g.y >= floor && g.y < floor + 2.6);
+  }
+  const u = shopInUnreal(t);
+  assert.equal(u.goods.length, t.goods.length * 5);
+  assert.ok(Math.abs(u.goods[1] - t.goods[0].x * 100) < 0.06 && Math.abs(u.goods[2] - t.goods[0].z * 100) < 0.06 && Math.abs(u.goods[3] - t.goods[0].y * 100) < 0.06);
+  const d = actFrom({ act: "shop_in", id: "1", doorUe: { x: 100, y: 200, z: 300, nx: 0, ny: 1 } }).door;
+  assert.deepEqual(d, { x: 1, y: 3, z: 2, nx: 0, nz: 1 });
+});
+
+test("a dining room is not stocked, nor a room that is not the one that was exported", () => {
+  const p = placeAt(GAP.id), lamp = lampsOf(roomBehind(R, p, GAP.door).F)[0];
+  assert.ok(roomBehind(R, p, { ...GAP.door, lamp }));
+  assert.equal(roomBehind(R, p, { ...GAP.door, lamp: { x: lamp.x + 7, z: lamp.z } }), null);
+  assert.equal(roomBehind(R, { ...p, shops: ["clothing", "restaurant"] }, GAP.door), null);
+});
+
+test("no two things stand in one place", async () => {
+  for (const shop of [GAP, GNC]) {
+    const v = visit(shop);
+    await v.act("shop_in", shop);
+    const by = v.shop.told().goods, worn = by.filter((g) => g.how !== "shelf");
+    for (const a of worn) for (const b of by) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 0.2 || Math.abs(a.y - b.y) > 0.35, `${a.sku} in ${b.sku}`);
+  }
+});
+
+test("what a thing does, in words", () => {
+  assert.equal(effectText(R.items.coffee), "+8 stamina");
+  assert.equal(effectText(R.items.razor), "");
+});

@@ -70,7 +70,13 @@ export function playInUnreal(p) {
     sounds: { steady: p.sounds.steady.map(at), once: p.sounds.once.map(at) }, say: p.say.map(at) };
 }
 //: What the player did, its place in Unreal's cm (``ue``) as the page's metres.
-export const actFrom = (body) => (body.ue && Number.isFinite(body.ue.x) ? { ...body, x: body.ue.x / 100, z: body.ue.y / 100 } : body);
+export const actFrom = (body) => (body.ue && Number.isFinite(body.ue.x) ? { ...body, x: body.ue.x / 100, z: body.ue.y / 100 }
+  : body.doorUe ? { ...body, door: { x: body.doorUe.x / 100, y: body.doorUe.z / 100, z: body.doorUe.y / 100, nx: body.doorUe.nx, nz: body.doorUe.ny, ...(body.lampUe ? { lamp: { x: body.lampUe.x / 100, z: body.lampUe.y / 100 } } : {}) } } : body);
+//: The shop you are in and its goods (shop-room.mjs told), each [product, x, y, z, yaw] in Unreal's frame.
+export function shopInUnreal(t) {
+  const skus = Object.keys(t.items), at = new Map(skus.map((s, i) => [s, i]));
+  return { id: t.id, n: t.n, name: t.name, items: skus.map((sku) => ({ sku, ...t.items[sku] })), goods: t.goods.flatMap((g) => [at.get(g.sku), r1(g.x * 100), r1(g.z * 100), r1(g.y * 100), r1((-g.yaw * 180) / Math.PI)]) };
+}
 //: Where the player is from a command: the page's metres, or Unreal's cm under ``ue``.
 export function playerFrom(body) {
   if (body?.ue && Number.isFinite(body.ue.x) && Number.isFinite(body.ue.y)) {
@@ -210,6 +216,10 @@ export function serve(sidecar, { host = "127.0.0.1" } = {}) {
       const text = sidecar.liveText(url.searchParams.get("frame") === "ue" ? "ue" : "page");
       return text ? send(200, text) : send(503, { ok: false, ready: sidecar.ready, error: sidecar.error || "the city is still loading" });
     }
+    if (req.method === "GET" && url.pathname === "/shop") {
+      const told = sidecar.city?.play?.shopping.told();
+      return told ? send(200, url.searchParams.get("frame") === "ue" ? shopInUnreal(told) : told) : send(404, { ok: false, error: "you are not in a shop" });
+    }
     if (req.method === "GET" && url.pathname === "/voice") {
       const line = await sidecar.voice(Number(url.searchParams.get("n")));
       return line ? res.writeHead(200, { ...HEADERS, "Content-Type": "application/octet-stream", "Content-Length": line.length }).end(line) : send(404, { ok: false, error: "nobody is saying that" });
@@ -222,7 +232,7 @@ export function serve(sidecar, { host = "127.0.0.1" } = {}) {
       const out = await sidecar.command(body);
       return send(out.status, out.body);
     }
-    return send(404, { ok: false, error: "not here: GET /live, GET /health, GET /voice?n=, POST /command" });
+    return send(404, { ok: false, error: "not here: GET /live, GET /health, GET /shop, GET /voice?n=, POST /command" });
   });
   server.host = host;
   return server;

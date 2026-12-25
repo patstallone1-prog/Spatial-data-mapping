@@ -15,11 +15,16 @@ the page's rules are run by the sidecar (`server/live`), and only what is missin
 | Checkout | `checkoutLines`, the till question | one list, one button, one **Confirm** |
 | Leaving without paying | `trolley_leave` puts it back | theft: `item.hot`, by the names in docs/171 section 11 |
 
-The rooms can be made again exactly: for the shops laid out by `planStore`, the lights computed
-from the plan fall within a few centimetres of the lights in the exported door files (Gap 0.04 m,
-Toss 0.03 m, G-Star 0.03 m, GNC 0.05 m). Three do not match and are not to be stocked until they
-do: Brandy Melville (7.7 m), San Francisco Honda (8.3 m) and Palmia (9.6 m). Kitchens and dining
-rooms have a plan of their own and are not shops with shelves.
+The rooms can be made again exactly: the lamps computed from the plan fall within a few centimetres
+of the lamps in the exported door files (Gap 0.04 m, Toss 0.03 m, G-Star 0.03 m, GNC 0.05 m). Unreal
+says which lamp hangs in the room, and a room whose lamps do not agree is left as it is (Brandy
+Melville, San Francisco Honda: laid out from another door). A place with a kitchen has a dining room
+behind its door and no shelves, whatever else it sells (Two Skirts, City optix). That leaves 17 shops
+with goods in the present map, five of them clothes shops.
+
+The exported clothes shops have coloured boxes on their rails and in place of mannequins:
+`shop_rooms.mjs` does not ask `storeFixtures` for `wear: true`. Until the tiles are exported again the
+real clothes hang facing out before the rail.
 
 ## 2. Goods in Unreal
 
