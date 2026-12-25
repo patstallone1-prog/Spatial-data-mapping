@@ -159,6 +159,7 @@ export class ShopRoom {
     const place = this.place(String(id)), P = this.play;
     const room = place && roomBehind(this.R, place, door), counter = place && !room && counterBehind(this.R, place, door);
     if (counter) this.counters.set(String(place.id), counter);
+    if (place && door && Number.isFinite(door.nx)) P.crime?.work.door(place.id, door);
     if (!room) return { ok: false, error: "nothing is sold here" };
     const shut = this.shutWord(place);
     // (Shut, there are two ways in: its door's bar won, or its glass. Nobody is at the till then.)

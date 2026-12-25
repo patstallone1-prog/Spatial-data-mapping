@@ -175,6 +175,6 @@ export class LiveGlass {
     this.throws = this.throws.filter((t) => now - t.t < KEEP_MS + t.s * 1000);
     // The low panes about you, whole or not: nobody walks through glass (Unreal's tiles let you).
     const low = P.car.active ? [] : this.panes.near(at.x, at.z, LOW_M).filter((q) => q.sill !== null && q.sill < 1.3 && q.h > 0.6 && (q.gap === null || q.gap > 0.5) && Math.abs(q.y - q.h / 2 - at.y) < 3).slice(0, 24);
-    return { glass: out.slice(0, 40), low: low.map(({ id, x, y, z, w, h, nx, nz }) => ({ id, x, y, z, w, h, nx, nz })), loose: P.car.active ? [] : this.loose().slice(0, 24), hand: this.hand(), throws: this.throws.map(({ t, ...q }) => q) };
+    return { glass: out.slice(0, 40), low: low.map(({ id, x, y, z, w, h, nx, nz }) => ({ id, x, y, z, w, h, nx, nz })), loose: P.car.active ? [] : this.loose().slice(0, 24), hand: this.crime.work?.busyHands() ? null : this.hand(), throws: this.throws.map(({ t, ...q }) => q) };
   }
 }

@@ -12,6 +12,7 @@
 import { barOf, carValue, judge, lockOf } from "../../docs/city/break-in.mjs";
 import { LiveGlass } from "./play-glass.mjs";
 import { LiveRobbery } from "./play-robbery.mjs";
+import { LiveWork } from "./play-work.mjs";
 
 //: How long a try's marks stay up to be read (ms); a bar nobody answers is put away this long after
 //: its line has crossed; a sound of trying the lock this much quieter than what it is made of (dB).
@@ -20,19 +21,19 @@ const READ_MS = 1700, SILENT_MS = 6000, QUIET_DB = -14;
 //: What ends a conversation, and for how long none starts after it.
 const DEEDS = new Set(["break_in", "bar", "throw", "shoot", "r", "draw"]), DEED_MS = 8000;
 export class LiveCrime {
-  constructor(play) { Object.assign(this, { play, R: play.R, bar: null, open: null, unlocked: new Set(), n: 0 }); this.glass = new LiveGlass(this); this.robbery = new LiveRobbery(this); }
+  constructor(play) { Object.assign(this, { play, R: play.R, bar: null, open: null, unlocked: new Set(), n: 0 }); this.glass = new LiveGlass(this); this.robbery = new LiveRobbery(this); this.work = new LiveWork(this); }
 
   //: At something nobody chats through: a crime this moment, a weapon in the hand, the police after you.
   busyWith() { return this.play.now() - (this.deedAt ?? -Infinity) < DEED_MS || Boolean(this.play.police?.chase?.on) || Boolean(this.robbery?.armed()); }
   async act(body) {
     // (Selling to one of the known faces is a talk: play-talk.mjs.)
     // (`R` with nothing to do is no deed: pressed while they greet you, it ended the talk.)
-    if (DEEDS.has(body.act) && !(body.act === "r" && /^(sell.*)?$/.test(this.robbery.prompt()?.id || ""))) this.deedAt = this.play.now();
+    if (DEEDS.has(body.act) && !(body.act === "r" && /^(sell.*|work:.*)?$/.test(this.robbery.prompt()?.id || ""))) this.deedAt = this.play.now();
     switch (body.act) {
       case "break_in": return this.start(body);
       case "bar": return this.tried(Number(body.n), body.holds);
       case "bar_off": this.bar = null; return { ok: true };
-      default: return (await this.robbery.act(body)) || this.glass.act(body);
+      default: return (await this.work.act(body)) || (await this.robbery.act(body)) || this.glass.act(body);
     }
   }
   //: Yours, or let into already: no bar.
@@ -92,7 +93,7 @@ export class LiveCrime {
     return r;
   }
   step() {
-    this.robbery.greet(); this.robbery.step();
+    this.robbery.greet(); this.robbery.step(); this.stepWork();
     const b = this.bar, now = this.play.now();
     if (!b) return;
     if (this.play.hold || this.play.moment) { this.bar = null; return; }
@@ -103,6 +104,7 @@ export class LiveCrime {
       else { b.state = "alarm"; b.until = now + 1500; this.play.sounds.hear("horn", b.what); this.alarm = { x: b.what.x, z: b.what.z, until: now + 24_000, next: now + 900 }; this.settle("alarm"); this.play.notify("The alarm goes off."); }
     } else if ((b.state === "in" || b.state === "alarm") && now > b.until) this.bar = null;
   }
+  stepWork() { const t = this.play.now(), dt = Math.min(0.5, Math.max(0, (t - (this.workedAt ?? t)) / 1000)); this.workedAt = t; this.work.step(dt); }
   sound() { const a = this.alarm, now = this.play.now(); if (!a) return; if (now > a.until) { this.alarm = null; return; } if (now >= a.next) { a.next = now + 900; this.play.sounds.hear("horn", a); } }
 
   snapshot() {

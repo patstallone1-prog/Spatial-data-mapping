@@ -53,7 +53,9 @@ def hole_hlsl(count: int = HOLE_COUNT) -> str:
     return "\n".join(lines + ["return there;"])
 
 
-def model_files(folder: Path = MODELS) -> list[Path]:
+def model_files(folder: Path | None = None) -> list[Path]:
+    # (Read when asked: work_setup.py puts its own folder in MODELS, and a default is fixed as the file is read.)
+    folder = folder or MODELS
     return sorted(folder.glob("*.glb")) + sorted((folder / "items").glob("*.glb"))
 
 

@@ -19,6 +19,7 @@
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
 #include "KerbsideShopFloor.h"
+#include "KerbsideWork.h"
 #include "KerbsideWorldActors.h"
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Materials/MaterialParameterCollection.h"
@@ -140,6 +141,38 @@ UStaticMeshComponent* UKerbsideGlass::Part(AActor* On, UStaticMesh* Mesh, const 
 
 // ---- a pane -----------------------------------------------------------------------------------------
 
+void UKerbsideGlass::Boards(AActor* A, const FPane& P, int32 Most)
+{
+    const float Turn = ImportYaw();
+    FRandomStream Pick(GetTypeHash(P.Id));
+    int32 Row = 0;
+    for (const float V : BoardRows(P.H, 17.f))
+    {
+        if (Row >= Most) return;
+        UStaticMesh* Board = ModelOf(FString::Printf(TEXT("plank_%d"), (Row++ + Pick.RandHelper(4)) % 4));
+        if (!Board) continue;
+        // Across it and a hand past each side, as somebody nails them: none quite level.
+        const FVector Size = Board->GetBounds().BoxExtent * 2.0;
+        const double Long = FMath::Max(Size.X, Size.Y), By = (P.W + 24.0) / FMath::Max(Long, 1.0);
+        const bool bCross = Size.Y > Size.X;
+        const FRotator Way(Pick.FRandRange(-2.f, 2.f) * (bCross ? 0.f : 1.f), P.Yaw + 90.f + Turn, Pick.FRandRange(-2.f, 2.f) * (bCross ? 1.f : 0.f));
+        Part(A, Board, FTransform(Way, On(P, 0.f, V, 3.f + (Row % 2) * .8f), bCross ? FVector(1.0, By, 1.0) : FVector(By, 1.0, 1.0)), false);
+    }
+}
+
+AActor* UKerbsideGlass::BoardsUpTo(const FString& Id, int32 N)
+{
+    const FBroken* B = Broken.Find(Id);
+    if (!B) return nullptr;
+    FActorSpawnParameters Params; Params.ObjectFlags |= RF_Transient;
+    AActor* A = GetWorld()->SpawnActor<AActor>(AActor::StaticClass(), FTransform(B->Pane.At), Params);
+    if (!A) return nullptr;
+    A->SetRootComponent(NewObject<USceneComponent>(A, TEXT("Root")));
+    A->GetRootComponent()->RegisterComponent();
+    Boards(A, B->Pane, N);
+    return A;
+}
+
 void UKerbsideGlass::Show(FBroken& B)
 {
     const FPane& P = B.Pane;
@@ -170,19 +203,7 @@ void UKerbsideGlass::Show(FBroken& B)
     if (P.State == TEXT("boarded")) B.Down.Reset();
     if (P.State == TEXT("boarded"))
     {
-        FRandomStream Pick(GetTypeHash(P.Id));
-        int32 Row = 0;
-        for (const float V : BoardRows(P.H, 17.f))
-        {
-            UStaticMesh* Board = ModelOf(FString::Printf(TEXT("plank_%d"), (Row++ + Pick.RandHelper(4)) % 4));
-            if (!Board) continue;
-            // Across it and a hand past each side, as somebody nails them: none quite level.
-            const FVector Size = Board->GetBounds().BoxExtent * 2.0;
-            const double Long = FMath::Max(Size.X, Size.Y), By = (P.W + 24.0) / FMath::Max(Long, 1.0);
-            const bool bCross = Size.Y > Size.X;
-            const FRotator Way(Pick.FRandRange(-2.f, 2.f) * (bCross ? 0.f : 1.f), P.Yaw + 90.f + Turn, Pick.FRandRange(-2.f, 2.f) * (bCross ? 1.f : 0.f));
-            Part(A, Board, FTransform(Way, On(P, 0.f, V, 3.f + (Row % 2) * .8f), bCross ? FVector(1.0, By, 1.0) : FVector(By, 1.0, 1.0)), false);
-        }
+        Boards(A, P, MAX_int32);
         return;
     }
     const bool bDoor = P.Kind == TEXT("door"), bShop = P.Kind == TEXT("shop"), bWide = !bDoor && !bShop && P.W > P.H;
@@ -583,6 +604,8 @@ void UKerbsideGlass::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const
         Hud->DrawRect(FLinearColor(1.f, .72f, .1f), X, Y, Wide * Charge, 8.f);
         return;
     }
+    // (Not over the bar of the boarding up of it.)
+    if (UKerbsideWork::UnderWay(GetWorld())) return;
     for (const TPair<FString, FBroken>& B : Broken)
         if (B.Value.Pane.State == TEXT("broken") && FVector::Dist2D(B.Value.Pane.At, Who->GetActorLocation()) < ClimbCm && B.Value.Pane.bWay)
             return Say(B.Value.Pane.Ragged > 0.f ? (Hand.IsEmpty() ? TEXT("Space: climb through (the glass cuts)") : TEXT("Space: climb through (the glass cuts)     R: knock out the glass")) : TEXT("Space: climb through"));

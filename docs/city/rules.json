@@ -877,7 +877,7 @@
       "bike": {"name": "Bike shop", "at": ["shop:bike"], "items": ["bicycle", "bike_tube", "bike_light", "bike_lock", "helmet"]},
       "home": {"name": "Home goods store", "at": ["shop:home"], "items": ["cushion", "lamp", "towels", "candle", "mug", "house_plant", "small_table", "storage_box"]},
       "print_ship": {"name": "Print and ship", "at": ["shop:print_ship"], "items": ["ship_parcel", "prints", "stamps", "shipping_box_small", "shipping_box_medium", "padded_envelope"]},
-      "general": {"name": "Shop", "at": ["shop:shop"], "items": ["umbrella", "backpack", "phone_charger", "notebook", "greeting_card", "candle", "water", "snack_bar", "suitcase", "insulated_delivery_bag", "grocery_tote", "toilet_paper", "paper_towels", "dish_soap", "sponges", "batteries", "light_bulbs"]},
+      "general": {"name": "Shop", "at": ["shop:shop"], "items": ["umbrella", "backpack", "phone_charger", "notebook", "greeting_card", "candle", "water", "snack_bar", "suitcase", "insulated_delivery_bag", "grocery_tote", "toilet_paper", "paper_towels", "dish_soap", "sponges", "batteries", "light_bulbs", "bucket", "hammer", "nails"]},
       "law_office": {"name": "Law office", "at": ["shop:law_office"], "items": [], "counter": "law"},
       "staffing": {"name": "Staffing agency", "at": ["shop:staffing"], "items": [], "counter": "recruiter"},
       "bank": {"name": "Bank", "at": ["shop:bank"], "items": [], "counter": "bank"}
@@ -1166,27 +1166,10 @@
     "salvage": {"lumber": "lumber", "steel": "scrap_metal", "aluminium": "scrap_metal", "cast_iron": "scrap_metal", "glass": "glass_shards", "green_wood": "lumber", "deadwood": "lumber"}
   },
   "work_tasks": {
-    "basis": "a shift is work: tasks come every minute or so, each done where it is (at the counter, at the kerb, in the back) by walking there and pressing V. Pay is for the time worked, as long as some work was done in each ten minutes; three ten-minute stretches with nothing done and you are sent home. Tips are on top (approx. a few credits a customer).",
+    "basis": "a shift is work: tasks come every minute or so, each one of the real acts of docs/city/work-acts.mjs for that trade, done where it is. Pay is for the time worked, as long as some work was done in each ten minutes; three ten-minute stretches with nothing done and you are sent home.",
     "every_s": [35, 80],
     "idle_windows_to_dismiss": 3,
-    "task_reach_m": 2.6,
-    "by_role": {
-      "barista": [["Serve the customer at the counter", "counter", 4, [1, 4]], ["Pull a shot and steam the milk", "counter", 6, [0, 2]], ["Wipe down the tables outside", "kerb", 8, [0, 0]], ["Restock cups from the back", "back", 6, [0, 0]]],
-      "baker": [["Pull a tray from the oven", "back", 8, [0, 0]], ["Box a cake for a customer", "counter", 5, [1, 3]], ["Restock the pastry case", "counter", 6, [0, 0]]],
-      "cook": [["Plate an order", "back", 7, [0, 0]], ["Prep vegetables", "back", 10, [0, 0]], ["Take the trash out to the kerb", "kerb", 6, [0, 0]]],
-      "server": [["Take an order", "counter", 5, [2, 6]], ["Run food to a table", "counter", 5, [1, 4]], ["Clear a table outside", "kerb", 6, [0, 2]]],
-      "bartender": [["Pour a drink", "counter", 4, [1, 4]], ["Change a keg in the back", "back", 10, [0, 0]], ["Card a customer at the door", "kerb", 3, [0, 0]]],
-      "clerk": [["Help a customer find something", "counter", 5, [0, 2]], ["Restock a shelf", "back", 8, [0, 0]], ["Sweep the entrance", "kerb", 6, [0, 0]], ["Ring up a sale", "counter", 3, [0, 1]]],
-      "grocer": [["Ring up a customer", "counter", 4, [0, 1]], ["Face the shelves", "back", 7, [0, 0]], ["Bring in the produce crates", "kerb", 8, [0, 0]]],
-      "stylist": [["Cut a customer's hair", "counter", 20, [3, 10]], ["Sweep the floor", "back", 5, [0, 0]]],
-      "laundry_attendant": [["Fold a load", "counter", 10, [0, 2]], ["Unjam a dryer", "back", 6, [0, 0]]],
-      "housekeeper": [["Make up a room", "back", 15, [1, 5]], ["Bring towels to the front", "counter", 5, [0, 0]]],
-      "attendant": [["Help at the pump", "kerb", 6, [0, 3]], ["Ring up a customer", "counter", 3, [0, 1]]],
-      "parking_attendant": [["Collect a fee at a car", "kerb", 4, [0, 2]], ["Direct a car to a space", "kerb", 4, [0, 1]]],
-      "janitor": [["Mop the lobby", "counter", 10, [0, 0]], ["Empty the bins at the kerb", "kerb", 6, [0, 0]]],
-      "security_guard": [["Check the side door", "back", 5, [0, 0]], ["Walk the frontage", "kerb", 8, [0, 0]]],
-      "default": [["Help a customer", "counter", 5, [0, 2]], ["Tidy up", "back", 6, [0, 0]]]
-    }
+    "task_reach_m": 2.6
   },
   "errands": {
     "basis": "a neighbour's errand: buy what they ask at the shops it is sold in and bring it to their door. Paid on the doorstep: what you spent back, and a fee by the distance (approx. a gig-app errand's rate).",

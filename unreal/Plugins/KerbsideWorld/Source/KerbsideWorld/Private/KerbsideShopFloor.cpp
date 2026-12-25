@@ -24,6 +24,7 @@
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
+#include "KerbsideWork.h"
 #include "KerbsideWorldActors.h"
 #include "Misc/PackageName.h"
 #include "PhysicsEngine/BodySetup.h"
@@ -453,6 +454,8 @@ void UKerbsideShopFloor::Hang(FKerbsideBagOn& On, USkeletalMeshComponent* Body, 
     }
     const FQuat Facing = FRotator(0.f, Body->GetOwner()->GetActorRotation().Yaw, 0.f).Quaternion();
     On.Held->SetWorldRotation(Facing);
+    // (Not drawn when the body it hangs on is not: through your own eyes the strap hung across the view.)
+    if (On.Bag->bOwnerNoSee != Body->bOwnerNoSee) On.Bag->SetOwnerNoSee(Body->bOwnerNoSee);
     const FVector Top = On.Held->GetComponentLocation();
     // Put where it hangs: at first, when it is shown again, and after a jump no swing could follow.
     if (!On.Bag->IsVisible() || !On.Bag->IsSimulatingPhysics() || FVector::DistSquared(Top, On.Was) > FMath::Square(150.0))
@@ -597,7 +600,7 @@ void UKerbsideShopFloor::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
         const FBox2D At(FVector2D(X + 18.f, Y), FVector2D(X + PanelW - 18.f, Y + 42.f));
         if (bConfirm) Button(TEXT("Confirm"), TEXT("shop_confirm"), At, true); else Button(PayWord, TEXT("shop_pay"), At, true);
     }
-    if (Looked == INDEX_NONE || !Goods.IsValidIndex(Looked)) return;
+    if (Looked == INDEX_NONE || !Goods.IsValidIndex(Looked) || UKerbsideWork::UnderWay(GetWorld())) return;
     const FProduct& P = Products[Goods[Looked].Product];
     const FVector At = Hud->Project(Middles[Looked] + FVector(0.0, 0.0, Radii[Looked]));
     if (At.Z <= 0.0) return;
@@ -664,7 +667,7 @@ static FAutoConsoleCommandWithWorldAndArgs GKerbsideStrap(TEXT("Kerbside.Strap")
 {
     GTrySeat = Args.Num() > 2 ? FVector(FCString::Atod(*Args[0]), FCString::Atod(*Args[1]), FCString::Atod(*Args[2])) : FVector::ZeroVector;
 }));
-static FAutoConsoleCommandWithWorldAndArgs GKerbsideFrom(TEXT("Kerbside.From"), TEXT("Seen from beside you, going with you: degrees round from ahead, cm away, cm above your middle; nothing: as the game shows you"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+static FAutoConsoleCommandWithWorldAndArgs GKerbsideFrom(TEXT("Kerbside.From"), TEXT("Seen from beside you, going with you: degrees round from ahead, cm away, cm above your middle, how wide it sees (50); nothing: as the game shows you"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 {
     static TWeakObjectPtr<ACameraActor> Eye;
     APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
@@ -680,6 +683,6 @@ static FAutoConsoleCommandWithWorldAndArgs GKerbsideFrom(TEXT("Kerbside.From"), 
     Eye->SetActorRelativeLocation(At);
     Eye->SetActorRelativeRotation((FVector(0.0, 0.0, 5.0) - At).Rotation());
     Eye->GetCameraComponent()->bConstrainAspectRatio = false;
-    Eye->GetCameraComponent()->SetFieldOfView(50.f);
+    Eye->GetCameraComponent()->SetFieldOfView(Args.Num() > 3 ? FMath::Clamp(FCString::Atof(*Args[3]), 20.f, 100.f) : 50.f);
     PC->SetViewTarget(Eye.Get());
 }));

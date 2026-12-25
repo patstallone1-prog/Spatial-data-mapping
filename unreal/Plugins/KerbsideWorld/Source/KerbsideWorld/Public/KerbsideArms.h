@@ -39,7 +39,7 @@ public:
     static FString Clock(int32 Seconds);
 
 private:
-    FString PromptId, PromptWord;
+    FString PromptId, PromptWord, PromptNeeds;
     int32 Rounds = -1, Cars = 0, LeftS = -1;
     bool bAiming = false, bSeen = false, bChased = false;
     double FiredAt = -10.0, LoadedAt = -10.0, AskedAt = -10.0;
