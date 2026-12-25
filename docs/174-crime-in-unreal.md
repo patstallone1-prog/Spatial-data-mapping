@@ -24,3 +24,48 @@ Asked for on 24 December 2026 (docs/171, sections 3 to 7). The page's rules run 
 
 A command runs on a copy of the world, so nobody can listen to the world itself. What it emitted comes back as
 `emitted` in its answer; the sidecar tells its listeners: `play.on("robbery", (e) => …)`, `play.on("glass", …)`.
+
+`p.hotcars` is `[{id, plate, name, value, at}]`: a car let into with the bar.
+
+## What was built, and where
+
+Every number is in `docs/city/rules.json`, under `crime` and `law.chase`.
+
+| Part | Rules (`docs/city`) | Run by (`server/live`) | Shown by (the plugin) |
+|---|---|---|---|
+| The bar | `break-in.mjs` | `play-crime.mjs` | `KerbsideCrime` |
+| Glass | `glass.mjs` | `play-glass.mjs`, `panes.mjs` | `KerbsideGlass` |
+| Several cars, the search, the endings | `chase.mjs`, `police.mjs` | `play.mjs` (`makePolice`) | `KerbsideArms` (the line at the top) |
+| Robbing, tills, stolen goods, fences | `robbery.mjs` | `play-robbery.mjs` | `KerbsideArms` (what `R` does) |
+| The pistol and its register | `arms.mjs` | `play-robbery.mjs` | `KerbsideArms` |
+
+**Glass.** `tools/unreal/panes.mjs` reads every pane of an export's tiles into `server/live/panes/`: run it again after
+an export that moves windows. Unreal cuts the eight nearest broken panes out of the tiles' one glass material
+(`MPC_KerbsideHoles`) and stands the same pane there, fractured in Blender (`tools/unreal/fracture_glass.py`). Boards go up, and
+glass comes back, only when Unreal says the camera cannot see the pane. A shop front whose see-through glass has its own
+material (`inferred_storefront`) is not cut.
+
+**The chase.** `police.mjs` drives one car a crime on the page, as before. Given `api.chase` (the sidecar gives it), it sends
+as many as the crime's gravity asks for, each with a part. Gravity 1 and 2 bring none: mail only.
+
+**The four endings.** Stand still, or `R`: the cuffs. Keep moving with an officer's hand on you: held down three seconds, then the
+arrested card. A weapon in your hand, with a crime of 5 or 6 or after shooting at an officer: "Drop it!", two seconds, one
+shot, the fatal card. Unseen for 40 s, not found in 75 s, or out of time: "You got away."
+
+**Doors.** A street door that opens into someone else's home is locked until its bar is won.
+
+**The till** is held up inside a shop's door or at it. Whoever works there in the city's books stands at it.
+
+**Fences and the gun counter** (`crime.fences.places`, `crime.arms.counter`) are buildings by their OpenStreetMap number. Nobody
+lives or trades in them in Unreal.
+
+## Assets
+
+`unreal/assets/crime/LICENCES.json` lists every model and move with its source and licence. `tools/unreal/crime_setup.py` brings them
+in; the people's moves come from `KERBSIDE_CRIME_CLIPS`, a folder made by `crime_models.mjs clips` and kept out of the repository.
+
+## Missing
+
+- The helicopter: no CC0 model was found (Poly Haven, the Spawn library, the project's own). `chase.helicopter` is already said.
+- A holster: none found either. Officers' pistols are seen only while they aim.
+- Shops are not locked after hours, and a home's alarm is the same horn a car has.
