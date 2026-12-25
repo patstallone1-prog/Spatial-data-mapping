@@ -424,7 +424,7 @@ test("a car is given only a kerb space as long as it is: a gap a hatchback fits 
   }
   const door = streets.nearest(0, 200, "drive");   // the corner 50 m up the street from the gap
   // (A visit held for its while: the nearest free space, not one of the few best by its plate.)
-  const spot = (model) => city.kerbSpot({ id: `t-${model}`, model }, door, door, { day: 1, t0: 600, t1: 660 });
+  const spot = (model, who = "t") => city.kerbSpot({ id: `${who}-${model}`, model }, door, door, { day: 1, t0: 600, t1: 660 });
   // The space: 7 m of kerb. A hatchback needs its 3.6 m and the gaps either end; a pickup 5.9 m.
   assert.ok(kerbRunFor("economy") < gap && kerbRunFor("pickup") > gap && kerbRunFor("box_truck") > gap);
   const eco = spot("economy");
@@ -432,7 +432,7 @@ test("a car is given only a kerb space as long as it is: a gap a hatchback fits 
   assert.ok(Math.abs(eco.z - gapAt) >= parkedHalf + VEHICLE_DIMS.economy[2] / 2 + PARKING.gap_m - 1e-6);
   for (const model of ["pickup", "box_truck", "delivery_van"]) assert.equal(spot(model), null, `a ${model} is not squeezed into the hatchback's gap`);
   // Held by the hatchback for its while, the gap is gone for the next one.
-  assert.equal(spot("economy"), null);
+  assert.equal(spot("economy", "another"), null);
 });
 
 test("a scheduled service visitor walks into the shop while their registered car is parked outside", () => {
