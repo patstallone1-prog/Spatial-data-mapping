@@ -620,6 +620,9 @@ bool FKerbsideShopPointing::RunTest(const FString& Parameters)
     TestEqual(TEXT("One taken is not there to point at, nor the one out of reach behind it"), At(Middles[1], { 1 }), static_cast<int32>(INDEX_NONE));
     TestEqual(TEXT("Between things is nothing"), At(FVector(150, 0, 200), {}), static_cast<int32>(INDEX_NONE));
     TestTrue(TEXT("A full bag is the heavier"), UKerbsideShopFloor::BagKg(1.f) > UKerbsideShopFloor::BagKg(0.f) + 3.f);
+    const FVector Foot = FVector(0, -13, 140) + UKerbsideShopFloor::Hangs() * 60.0;   // (a shoulder, and the middle of the bag on its strap)
+    TestTrue(TEXT("It hangs outside the hip"), Foot.Y < -20.0);
+    TestTrue(TEXT("and behind the arm"), Foot.X < -8.0);
     return true;
 }
 

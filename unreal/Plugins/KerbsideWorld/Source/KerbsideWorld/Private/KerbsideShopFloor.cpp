@@ -363,7 +363,7 @@ void UKerbsideShopFloor::Hang(FKerbsideBagOn& On, USkeletalMeshComponent* Body, 
         On.Strap->SetDisableCollision(true);
         On.Strap->SetLinearXLimit(LCM_Locked, 0.f); On.Strap->SetLinearYLimit(LCM_Locked, 0.f); On.Strap->SetLinearZLimit(LCM_Locked, 0.f);
         // (Forward and back it swings; towards you it cannot, much, for you are there; nor does it spin.)
-        On.Strap->SetAngularSwing1Limit(ACM_Limited, 28.f); On.Strap->SetAngularSwing2Limit(ACM_Limited, 7.f); On.Strap->SetAngularTwistLimit(ACM_Limited, 10.f);
+        On.Strap->SetAngularSwing1Limit(ACM_Limited, 16.f); On.Strap->SetAngularSwing2Limit(ACM_Limited, 3.f); On.Strap->SetAngularTwistLimit(ACM_Limited, 10.f);
         On.Strap->RegisterComponent();
     }
     const FVector Top = On.Held->GetComponentLocation();
@@ -373,11 +373,14 @@ void UKerbsideShopFloor::Hang(FKerbsideBagOn& On, USkeletalMeshComponent* Body, 
         On.Bag->SetVisibility(true);
         On.Strap->BreakConstraint();
         const AKerbsideLiveCity* City = CityIn(Body->GetWorld());
-        const FRotator Way(0.f, Body->GetOwner()->GetActorRotation().Yaw, 0.f);
-        On.Bag->SetWorldLocationAndRotation(Top, Way + FRotator(0.f, City ? City->ImportYaw : 0.f, 0.f), false, nullptr, ETeleportType::ResetPhysics);
+        const FQuat Facing = FRotator(0.f, Body->GetOwner()->GetActorRotation().Yaw, 0.f).Quaternion();
+        // (The hip holds it out from under the shoulder, and it lies behind the arm: it swings about that.)
+        const FVector Down = Facing.RotateVector(Hangs());
+        const FQuat Way = FRotationMatrix::MakeFromZX(-Down, Facing.GetForwardVector()).ToQuat();
+        On.Bag->SetWorldLocationAndRotation(Top, Way * FRotator(0.f, City ? City->ImportYaw : 0.f, 0.f).Quaternion(), false, nullptr, ETeleportType::ResetPhysics);
         On.Bag->SetSimulatePhysics(true);
         On.Bag->SetAngularDamping(1.6f); On.Bag->SetLinearDamping(.15f);
-        On.Strap->SetWorldLocationAndRotation(Top, (FRotationMatrix::MakeFromXZ(FVector::DownVector, Way.Vector())).ToQuat());
+        On.Strap->SetWorldLocationAndRotation(Top, FRotationMatrix::MakeFromXZ(Down, Facing.GetForwardVector()).ToQuat());
         On.Strap->SetConstrainedComponents(On.Held, NAME_None, On.Bag, NAME_None);
         On.Fill = -1.f;
     }

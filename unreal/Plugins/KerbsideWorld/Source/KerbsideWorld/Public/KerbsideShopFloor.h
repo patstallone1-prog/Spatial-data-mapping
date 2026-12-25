@@ -61,6 +61,8 @@ public:
     static int32 Pointed(const TArray<FVector>& Middles, const TArray<float>& Radii, const TSet<int32>& Without, const FVector& Eye, const FVector& Way, const FVector& Me, float Reach);
     /** What a bag weighs, so full (kg). Pure. */
     static float BagKg(float Fill) { return .7f + 6.f * FMath::Clamp(Fill, 0.f, 1.f); }
+    /** Which way it hangs from the left shoulder of somebody facing +X: out past the hip and a little behind. Pure. */
+    static FVector Hangs() { return FVector(-.17, -.14, -1.0).GetSafeNormal(); }
     /** A bag on ``Body``, or none (``bOn`` false), as full as ``Fill``. */
     static void Hang(FKerbsideBagOn& On, USkeletalMeshComponent* Body, bool bOn, float Fill);
     /** The same for somebody in the street, by the live city's slot for them (no bag: ``Fill`` below 0). */
