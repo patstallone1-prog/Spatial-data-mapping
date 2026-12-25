@@ -55,6 +55,7 @@ export function eligibility(R, thing, account, channel, { custody = "owner" } = 
   const it = R.items[thing.sku] || {};
   const group = resaleGroup(R, thing.sku), g = C(R).groups[group];
   if (!g || !g.channels?.length) return { ok: false, reason: `${it.name || thing.sku} is not sold second-hand${g?.note ? `: ${g.note}` : ""}` };
+  if (thing.hot) return { ok: false, reason: "nobody honest will touch that" };
   if (thing.owner !== account) return { ok: false, reason: thing.job ? "it is someone's delivery: hand it over" : "it is not yours to sell" };
   if (thing.at.kind !== "held" || thing.at.holder !== account) return { ok: false, reason: thing.at.kind === "consigned" ? "it is on consignment already" : "carry it to sell it" };
   if (custody !== "owner") return { ok: false, reason: `it is ${custody}: it must be back with its owner first` };

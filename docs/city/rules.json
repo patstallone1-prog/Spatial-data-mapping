@@ -449,6 +449,7 @@
     "saw":           {"name": "Hand saw", "price": 30, "kg": 0.6, "kind": "taxable", "tool": "cut", "strike": "saw", "material_of": "steel", "hold": "tool", "length_m": 0.6},
     "axe":           {"name": "Axe", "price": 55, "kg": 2.2, "kind": "taxable", "tool": "cut", "strike": "axe", "material_of": "steel", "hold": "tool", "length_m": 0.75},
     "shovel":        {"name": "Garden spade", "price": 35, "kg": 2.0, "kind": "taxable", "tool": "dig", "strike": "shovel", "material_of": "steel", "hold": "tool", "length_m": 1.0},
+    "pistol":        {"name": "Pistol", "price": 650, "kg": 0.95, "kind": "taxable", "weapon": true, "material_of": "steel", "hold": "hand", "length_m": 0.2, "own_counter": true},
     "pocket_knife":  {"name": "Pocket knife", "price": 22, "kg": 0.09, "kind": "taxable", "tool": "cut", "strike": "knife", "material_of": "steel", "hold": "hand", "length_m": 0.09},
     "bolt_cutters":  {"name": "Bolt cutters", "price": 70, "kg": 2.8, "kind": "taxable", "tool": "cut", "strike": "bolt_cutters", "material_of": "steel", "hold": "tool", "length_m": 0.6},
     "lumber":        {"name": "Lumber", "price": 12, "kg": 2.5, "kind": "taxable", "material": true, "material_of": "lumber", "hold": "shoulder", "length_m": 2.4},
@@ -1240,6 +1241,13 @@
   },
   "crime": {
     "basis": "docs/171-crime-clothes-work-plan.md sections 3 to 7: the owner's own numbers",
+    "robbery": {"basis": "docs/171 section 6. What is in a purse or a till is the game's own: a day's pocket money, and a small shop's float and part of its takings; each is had once until it fills again (purse_days, till_hours, game time)", "reach_m": 3.2, "purse": [20, 180], "till": [120, 900], "purse_days": 3, "till_hours": 12, "carries": ["headphones", "watch", "necklace", "earrings", "smartphone", "glasses", "backpack"], "carry_share": 0.55, "answer_s": 1.4, "hand_over_s": 2.2, "rebuy_min": [25, 180]},
+    "fences": {"basis": "docs/171 section 6: four places nobody works or lives in; what they pay is a share of new", "goods": [0.25, 0.45], "cars": [0.1, 0.2], "reach_m": 14, "car_reach_m": 30, "places": [
+      {"id": "fence:pier-1", "building": "288387751", "name": "the empty pier shed", "large": true, "lat": 37.80798, "lon": -122.43242},
+      {"id": "fence:pier-3", "building": "288387753", "name": "the long pier shed", "large": true, "lat": 37.80836, "lon": -122.43022},
+      {"id": "fence:park", "building": "-9601619560", "name": "the lock-up by the park", "large": false, "lat": 37.803833, "lon": -122.43769},
+      {"id": "fence:lane", "building": "-9601613570", "name": "the lock-up on the lane", "large": false, "lat": 37.805527, "lon": -122.440069}]},
+    "arms": {"basis": "docs/171 section 5", "weapons": ["pistol", "pocket_knife", "crowbar", "hammer", "sledgehammer", "axe"], "counter": {"building": "-9601437010", "name": "Gun counter", "lat": 37.800331, "lon": -122.434835, "reach_m": 14}, "pistol": {"rounds": 15, "range_m": 60, "sure_m": 8, "aim_s": 0.35, "shot_ms": 320, "reload_s": 2.1, "health": [45, 90], "heard_m": 220}, "officer_health": 100},
     "break_in": {"stripes": [4, 7], "stripe": [0.03, 0.14], "gap": [0.04, 0.3], "slow_s": 4.2, "fast_s": 1.6, "slow_value": 5000, "fast_value": 150000, "white": 0.75, "black": 0.8, "tries": 3, "lead_s": 1.1, "reach_m": 3.4,
       "locks": {"basis": "a door's lock by its grade, as the price of a car as hard to get into: a house's latch, a shop's deadbolt, a good lock", "home": 14000, "shop": 40000, "good": 90000}},
     "glass": {"fit": [0.5, 0.9], "reach_m": 2.2, "cut": [4, 18], "cut_ms": [0.8, 5.4], "board_real_min": 4, "whole_game_days": 2, "charge": [0.35, 1], "charge_s": 1.2, "clear_s": 1.4,
