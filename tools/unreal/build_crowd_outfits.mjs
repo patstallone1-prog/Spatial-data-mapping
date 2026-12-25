@@ -199,7 +199,7 @@ export function standAs(doc, moves, k) {
 //: What else a person does, from the page's own takes (server/live/play.mjs actOf names them): the act's
 //: name in Unreal, and the take. Played over the gait by UKerbsideGaitAnim, read in when first wanted.
 export const ACTS = { Sit: "SeatIdle~1", Drive: "Drive~2", Talk: "Talk~2", Call: "Call~1", FoldArms: "FoldArms~1", LeanWall: "LeanWall~1", Browse: "Browse~2", Interact: "Interact~1",
-  Point: "Point~1", Halt: "Halt~1", Radio: "Radio~1", Cuffing: "Cuffing~1", HandsUp: "HandsUp~2", Cuffed: "Cuffed~1", CuffedWalk: "CuffedWalk~1", WallSpread: "WallSpread~3",
+  Point: "Point~1", Halt: "Halt~1", Radio: "Radio~1", Cuffing: "Cuffing~1", HandsUp: "HandsUp~1", Cuffed: "Cuffed~1", CuffedWalk: "CuffedWalk~1", WallSpread: "WallSpread~3",
   StretcherCarry: "StretcherCarry~1", StretcherLift: "StretcherLift~1", Kneel: "Kneel~2", CPR: "CPR~2", Push: "Push~1",
   Fall: "Fall~1", LieHurt: "LieHurt~1", GetUp: "GetUp~1", HitHead: "HitHead~1", HitChest: "HitChest~1", PunchCross: "PunchCross~1", PunchGuard: "PunchGuard~1" };
 //: ``take`` of the page's, on this body as its clip ``name``.

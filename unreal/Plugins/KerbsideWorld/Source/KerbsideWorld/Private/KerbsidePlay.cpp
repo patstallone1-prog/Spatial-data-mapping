@@ -253,6 +253,7 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     ReadCourt(Obj(Play, TEXT("court")));
     ReadYou(Obj(Play, TEXT("you")));
     ReadSounds(Obj(Play, TEXT("sounds")));
+    TellSelf();
     ReadVoices(Play);
     ReadBoxes(Play);
     if (UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>()) Crime->Read(Obj(Play, TEXT("crime")));
@@ -371,6 +372,20 @@ void AKerbsidePlay::ReadSounds(const TSharedPtr<FJsonObject>& Sounds)
         if (UAudioComponent* Played = PlayAt(Sound, O, Float(O, TEXT("gain")), Float(O, TEXT("rate"), 1.f), bPlaced, Where(O))) Played->Play();
     }
     Heard = MoveTemp(Now);
+}
+
+void AKerbsidePlay::TellSelf()
+{
+    const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    const AKerbsideWalker* Me = PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr;
+    const USkeletalMesh* Body = Me ? Me->GetMesh()->GetSkeletalMeshAsset() : nullptr;
+    if (!Body) return;
+    const FString Path = Body->GetPathName().ToLower(), Sex = Path.Contains(TEXT("/female_")) ? TEXT("female") : Path.Contains(TEXT("/male_")) ? TEXT("male") : TEXT("");
+    // (Said again now and then: the sidecar may have been started afresh.)
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    if (Sex.IsEmpty() || (Sex == ToldSex && Now - ToldSexAt < 30.0)) return;
+    ToldSex = Sex; ToldSexAt = Now;
+    Act(TEXT("self"), FString::Printf(TEXT("\"sex\":%s"), *Quoted(Sex)));
 }
 
 void AKerbsidePlay::ReadVoices(const TSharedPtr<FJsonObject>& Play)

@@ -25,7 +25,9 @@ export const ITEMS = ["brick", "hammer", "crowbar", "sledgehammer", "pocket_knif
 //: The clip's name in Unreal, and the page's take.
 //: (The pistol's own are Quaternius's, CC0: tools/unreal/pistol_moves.py.)
 export const PISTOL = { Aim: "Aim", Shoot: "Shoot", Reload: "Reload", PistolReady: "PistolReady" };
-export const CLIPS = { Vault: "Vault~1", Throw: "Throw~1", PickUpFloor: "PickUpFloor~1", SwingHeld: "SwingHeld~1", HandOver: "HandOver~1", CrouchDown: "Crouch~1", Stumble: "Stumble~1", OpenDoor: "OpenDoor~1" };
+export const CLIPS = { Vault: "Vault~1", Throw: "Throw~1", PickUpFloor: "PickUpFloor~1", SwingHeld: "SwingHeld~1", HandOver: "HandOver~1", CrouchDown: "Crouch~1", Stumble: "Stumble~1", OpenDoor: "OpenDoor~1",
+  // (Both hands over the head. The bodies came with HandsUp~2, which keeps them at the waist.)
+  HandsUp: "HandsUp~1" };
 
 const HIPS = /Hips$/;
 //: A take as plain lists: [{joint, path, times, values, rest}].

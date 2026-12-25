@@ -176,6 +176,10 @@ private:
     void ReadYou(const TSharedPtr<FJsonObject>& You);
     void ReadSounds(const TSharedPtr<FJsonObject>& Sounds);
     void ReadVoices(const TSharedPtr<FJsonObject>& Play);
+    /** The sidecar told whether the body you wear is a woman's or a man's: your own lines have a voice of each. */
+    void TellSelf();
+    FString ToldSex;
+    double ToldSexAt = 0.0;
     void ReadBoxes(const TSharedPtr<FJsonObject>& Play);
     void ReadCourt(const TSharedPtr<FJsonObject>& Court);
     void ReadPhone(const TSharedPtr<FJsonObject>& Told);

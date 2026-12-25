@@ -83,7 +83,7 @@ export class LiveTalk {
   //: The money is in your hand on the word; a car goes with him, and you are out of it.
   paid(k, r) {
     const P = this.play; if (k) { k.act = "HandOver"; k.until = P.now() + 1800; }
-    P.sounds.hear("coins"); P.notify(`${r.sold} sold for ${this.R.fmt(r.cash)}.`);
+    P.sounds.hear("coins"); P.notify(`${r.sold[0].toUpperCase()}${r.sold.slice(1)} sold for ${this.R.fmt(r.cash)}.`);
     if (r.kind === "cars") this.handOverCar();
     P.fresh?.();
   }
