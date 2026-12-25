@@ -36,6 +36,12 @@ They are shells for now: the room is there behind the glass, and the door stays 
 "Guests and staff only"; on the page a night is still booked at the door, and those who work there still go in to their work. One with a
 kitchen of its own is a restaurant, and is gone into. (`isShell`, `tradeOf(...).shell`.)
 
+## What was left in that town
+
+Its 42 building fronts were drawn and looked at. They are good, but each is an invented building some 19 m wide, and our fronts are read
+from photographs of the real ones: none was put in the place of a real building. They would serve where we have no photograph.
+Its street lamp and benches are not San Francisco's.
+
 ## To see one
 
     node tools/dev/draw_store.mjs out.jpg <building id | part of a shop's name> ...
