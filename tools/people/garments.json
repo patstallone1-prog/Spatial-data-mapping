@@ -76,8 +76,8 @@
   "plain_shorts": {
    "place": "bottom",
    "mark": "fringe",
-   "triangles": 2000,
-   "from": "male_02_b",
+   "triangles": 2200,
+   "from": "female_02_b",
    "tint": [
     0.2,
     0.21,

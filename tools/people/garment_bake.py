@@ -26,8 +26,10 @@ HUMANOIT = os.environ.get("KERBSIDE_HUMANOIT", "/Volumes/HP P700 1/Kerbside/huma
 OUT, *WANT = sys.argv[sys.argv.index("--") + 1:]
 SPECS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "garments.json")))["pieces"]
 #: Parts drawn into the picture, not kept as shape (as slim_human.py).
-SMALL = ("stitch", "seam", "thread", "hardware", "snap", "cord", "binding", "lace", "button", "zip", "eyelet", "rivet", "studs")
+SMALL = ("stitch", "seam", "thread", "hardware", "snap", "cord", "binding", "lace", "button", "zip", "eyelet", "rivet", "studs", "fringe")
 PIXELS = 1024
+#: How far down a sleeve hangs beside what is on a hanger (degrees; 90 is straight down).
+HANGS = 80
 for sub in ("worn", "hung", "cards"):
     os.makedirs(os.path.join(OUT, sub), exist_ok=True)
 
@@ -54,10 +56,38 @@ def garment_of(donor, mark, dst):
             nd.pop("mesh"), nd.pop("skin", None)
     for p in j["meshes"][hits[0]]["primitives"]:
         p.pop("targets", None)
+        p["attributes"] = {k: v for k, v in p["attributes"].items() if k in ("POSITION", "NORMAL", "TEXCOORD_0", "JOINTS_0", "WEIGHTS_0")}
     j.pop("animations", None)
     s = json.dumps(j).encode()
     s += b" " * (-len(s) % 4)
     open(dst, "wb").write(struct.pack("<4sIIII", b"glTF", 2, 20 + len(s) + len(rest), len(s), 0x4E4F534A) + s + rest)
+
+
+def mend(image, plain):
+    """Where a line from the small garment met none of the whole one the picture is black: the cloth round
+    about is carried in over it (or, for the folds, none)."""
+    n = image.size[0]
+    q = np.array(image.pixels[:], np.float32).reshape(n, n, 4)
+    c = q[:, :, :3]
+    if plain:
+        c[(c.sum(2) < 0.3) | (c[:, :, 2] < 0.62)] = plain    # (or a fold that faces the wrong way)
+    else:
+        lum = c.sum(2)
+        usual = float(np.median(lum[lum > 0.004]))
+        have = lum > min(0.03, usual * 0.25)
+        for _ in range(400):
+            if have.all():
+                break
+            total, count = np.zeros_like(c), np.zeros((n, n), np.float32)
+            for axis in (0, 1):
+                for by in (1, -1):
+                    near = np.roll(have, by, axis)
+                    total += np.roll(c, by, axis) * near[:, :, None]
+                    count += near
+            new = ~have & (count > 0)
+            c[new] = total[new] / count[new][:, None]
+            have |= new
+    image.pixels = q.ravel()
 
 
 def bake(piece, spec):
@@ -80,6 +110,22 @@ def bake(piece, spec):
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index not in big], context="FACES")
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0004)
     bmesh.ops.remove_doubles(bm, verts=[v for v in bm.verts if v.is_boundary], dist=0.0015)
+    seen = set()
+    for f in list(bm.faces):                                # (loose scraps and threads: they hold the thinning up)
+        if f in seen:
+            continue
+        stack, part = [f], []
+        seen.add(f)
+        while stack:
+            q = stack.pop()
+            part.append(q)
+            for e in q.edges:
+                for g in e.link_faces:
+                    if g not in seen:
+                        seen.add(g)
+                        stack.append(g)
+        if sum(q.calc_area() for q in part) < 0.0004:
+            bmesh.ops.delete(bm, geom=part, context="FACES")
     bmesh.ops.triangulate(bm, faces=bm.faces)
     bm.to_mesh(low.data)
     bm.free()
@@ -135,6 +181,8 @@ def bake(piece, spec):
         nt.nodes.active = pictures[name]
         only(low, high)
         bpy.ops.object.bake(type=kind)
+    for name, plain in (("colour", None), ("folds", (0.5, 0.5, 1.0))):
+        mend(pictures[name].image, plain)
     tint = spec.get("tint")
     if tint:                                                # (the plain ones: the same cloth and folds, another dye)
         image = pictures["colour"].image
@@ -162,8 +210,9 @@ def bake(piece, spec):
         bpy.context.view_layer.update()
         for side, sign in (("Left", 1), ("Right", -1)):
             bone = arm.pose.bones[f"mixamorig:{side}Arm"]
-            head = arm.matrix_world @ bone.head
-            bone.matrix = arm.matrix_world.inverted() @ Matrix.Translation(head) @ Matrix.Rotation(sign * math.radians(66), 4, "Y") @ Matrix.Translation(-head) @ arm.matrix_world @ bone.matrix
+            head, elbow = arm.matrix_world @ bone.head, arm.matrix_world @ arm.pose.bones[f"mixamorig:{side}ForeArm"].head
+            down = math.degrees(math.atan2(head.z - elbow.z, abs(elbow.x - head.x)))
+            bone.matrix = arm.matrix_world.inverted() @ Matrix.Translation(head) @ Matrix.Rotation(sign * math.radians(HANGS - down), 4, "Y") @ Matrix.Translation(-head) @ arm.matrix_world @ bone.matrix
             bpy.context.view_layer.update()
     shown = bpy.data.objects.new(f"{piece}_hung", bpy.data.meshes.new_from_object(low.evaluated_get(bpy.context.evaluated_depsgraph_get())))
     sc.collection.objects.link(shown)
