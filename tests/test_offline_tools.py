@@ -30,6 +30,7 @@ def test_an_officer_on_the_beat_sees_loses_and_arrests():
     assert "suspicious" in said and "arrested" in said
 
 
+@pytest.mark.skipif(not (ROOT / "server/live/cache/district.json").exists(), reason="no district made yet (server/live/cache)")
 def test_every_shop_of_the_marina_is_laid_out():
     said = node("tools/dev/store_audit.mjs", "marina")
     assert int(re.search(r"(\d+) buildings that sell", said).group(1)) > 200

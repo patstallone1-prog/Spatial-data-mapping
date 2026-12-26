@@ -14,7 +14,7 @@ const TRADES = [["salon"], ["barber"], ["nail_salon"], ["spa"], ["laundry", "Bes
 const ROOMS = [[4, 6, 0], [5.5, 9, 1.4], [7, 12, -2], [7.6, 15, 0], [9, 7, 3], [9, 16, 2.5], [12, 16, 0], [20, 14, -7], [16.6, 18, 0], [3, 10, 0], [22, 5, 8]];
 const ALL = TRADES.flatMap(([kind, name = ""]) => ROOMS.flatMap(([width, depth, doorX]) => [0, 1, 2].map((seed) => { const plan = planTrade({ width, depth, doorX, name }, kind, seed, PIECES); return { name: `${plan?.program || kind} ${width} x ${depth}, ${seed}`, plan }; })));
 // The city's own: every one of these trades with a way in, in the room its building has for it.
-const J = (p) => JSON.parse(readFileSync(new URL(`../${p}`, import.meta.url))), { R } = loadCity(), cache = J("server/live/cache/district.json"), places = new Map((cache.places || cache.district.places).map((p) => [String(p.id), p]));
+const J = (p) => JSON.parse(readFileSync(new URL(`../${p}`, import.meta.url))), { R } = loadCity(), MADE = existsSync(new URL("../server/live/cache/district.json", import.meta.url)), cache = MADE ? J("server/live/cache/district.json") : { places: [] }, places = new Map((cache.places || cache.district.places).map((p) => [String(p.id), p]));
 let real = 0;
 for (const way of J("docs/city/area-ways.json").ways) {
   const p = places.get(String(way.osm_id)); if (!p?.front || !p.ring) continue;
@@ -25,7 +25,7 @@ for (const way of J("docs/city/area-ways.json").ways) {
 const solid = (plan) => plan.fixtures.filter((f) => !f.flat);
 
 test("each has a counter wherever there is room for one, and more than that in a room of a shop's size", () => {
-  assert.ok(real > 300, `${real} in the city`);
+  assert.ok(!MADE || real > 300, `${real} in the city`);
   for (const { name, plan } of ALL) {
     assert.ok(plan, name);
     if (plan.width >= 3.5 && plan.depth >= 3.5 || !plan.shell) assert.ok(plan.fixtures.some((f) => f.role === "till"), `${name}: no counter`);

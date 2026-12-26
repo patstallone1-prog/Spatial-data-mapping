@@ -11,7 +11,7 @@ import { COUNTER_TOP, DINING_PIECES, dishParts, planDining } from "../docs/city/
 import { frameBehind, roomKit, shopRoom, tradeOf } from "../tools/unreal/shop_rooms.mjs";
 
 const J = (p) => JSON.parse(readFileSync(new URL(`../${p}`, import.meta.url))), { R } = loadCity(), O = J("docs/city/objects.json");
-const BOX = [37.7983, -122.4478, 37.8082, -122.431], cache = J("server/live/cache/district.json"), places = new Map((cache.places || cache.district.places).map((p) => [String(p.id), p]));
+const BOX = [37.7983, -122.4478, 37.8082, -122.431], MADE = existsSync(new URL("../server/live/cache/district.json", import.meta.url)), cache = MADE ? J("server/live/cache/district.json") : { places: [] }, places = new Map((cache.places || cache.district.places).map((p) => [String(p.id), p]));
 const room = (name, kind, width, depth, doorX, seed) => { const plan = planRestaurant({ width, depth, doorX }, restaurantService(R, kind)); return { name: `${name} (${kind} ${width.toFixed(1)} x ${depth.toFixed(1)})`, kind, width, depth, plan, things: planDining(plan, kind, O, R, seed) }; };
 const MARINA = J("docs/city/area-ways.json").ways.flatMap((way) => {
   const p = places.get(String(way.osm_id)), [lon, lat] = way.centroid || [];
@@ -25,7 +25,7 @@ const ALL = [...MARINA, ...TRIAL];
 //: A thing's ground plan: half its width and depth as it stands (all are turned by quarters).
 const half = (t) => { const [w, , d] = DINING_PIECES[t.piece].size, q = Math.abs(Math.sin(t.yaw)) > 0.5; return [(q ? d : w) / 2 * (t.sx && !q ? t.sx : 1), (q ? w : d) / 2]; };
 
-test("the tables are back, each with its chairs, and food is on some of them", () => {
+test("the tables are back, each with its chairs, and food is on some of them", { skip: !MADE && "no district made yet (server/live/cache)" }, () => {
   assert.ok(MARINA.length > 30, `${MARINA.length} restaurants`);
   let chairs = 0, places = 0;
   for (const { name, plan, things } of MARINA) {
