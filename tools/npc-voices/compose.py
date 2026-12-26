@@ -256,6 +256,12 @@ def main(folder, files):
                 short.append(f"text.{place}: {len(typed[place])} of 8")
         write("text.txt", "What is typed to you. A second block of the same kind and event is another way of saying it; the hints and answers of the first go with all of them", blocks)
 
+    asked = {}
+    for f in folder.parent.glob("raw/*.requests.jsonl"):
+        for row in f.read_text(encoding="utf-8").splitlines():
+            q = json.loads(row)
+            if q["section"].startswith("talk.") and not q["section"].endswith(".o"):
+                asked[q["id"]] = re.findall(r': "([^"]*)"', q["user"])[-1]
     talks = []
     for t in P.TOPICS:
         if f"talk.{t['id']}.o" not in have:
@@ -265,7 +271,11 @@ def main(folder, files):
         rows = [" ".join(["@talk", t["id"], *t["flags"], *([f"{'hour' if t['when'] == 'night' else 'weather'}={t['when']}"] if t["when"] else [])])]
         rows += [f"o: {q['t']}" for q in section(f"talk.{t['id']}.o", "talk.o", aim=aim)]
         for path, word, said in t["hints"]:
-            rows += [f"{'>>' if '.' in path else '>'} {word}", *[f"y: {s}" for s in said], *[f"r: {q['t']}" for q in section(f"talk.{t['id']}.{path}", "talk", aim=aim)]]
+            name, two = f"talk.{t['id']}.{path}", f"{t['id']}.{path}" not in P.SAME
+            got = section(name, "talk", aim=aim, n=14 if two else None)
+            # ("[1]": an answer to the first of the two things you can say there, and not to the other.)
+            to = {q["t"]: said.index(asked[q["id"].split("#")[0]]) + 1 for q in got if two and asked.get(str(q.get("id")).split("#")[0]) in said}
+            rows += [f"{'>>' if '.' in path else '>'} {word}", *[f"y: {s}" for s in said], *[f"r: {'[%d] ' % to[q['t']] if q['t'] in to else ''}{q['t']}" for q in got]]
         talks.append(rows)
     write("talk.txt", "Conversations in the street", talks)
 

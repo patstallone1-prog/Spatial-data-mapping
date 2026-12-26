@@ -847,14 +847,6 @@ a: No one else eats that crap.
 b: I had the Greek yogurt.
 a: That's ten bucks too. Damn.
 b: Fine. Whatever. Shit. Here.
-@over nurse_doc types=nurse
-a: Dr. Chen again? Still calling me Sarah?
-b: Worse. Called me Nurse the whole shift.
-a: I know. Tried to correct him, said no.
-b: I asked if he was colorblind.
-a: He said No, I'm very good with colors.
-b: Asked if I was the new nurse. Fourth time this week.
-a: He asked if I was the janitor. I said no. He said oh.
 @over slab types=contractor
 b: That's standard mix.
 a: Bullshit. Too wet. Too dark.

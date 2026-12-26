@@ -274,3 +274,16 @@ test("the known faces: every sum they can offer is a line, and their deed goes w
 test("identification is asked for at six kinds of counter and nowhere else", () => {
   assert.deepEqual(Object.keys(script.clerk).filter((k) => script.clerk[k].id?.length).sort(), ASKS_ID);
 });
+
+test("an answer belongs to what was asked: two questions under one word have each their own", () => {
+  const kid = script.talk.find((t) => t.id === "kid"), mom = kid.hints.find((h) => h.id === "kid.mom");
+  assert.ok(mom.replies.some((l) => l.to === 1) && mom.replies.some((l) => l.to === 2));
+  const asked = new Set();
+  for (let seed = 0; seed < 60; seed++) {
+    const at = S.openTalk({ person: person(seed, { age: 9 }), seed }), next = S.answerTalk(at.state, "kid.mom");
+    const n = mom.you.findIndex((l) => l.id === next.said.id) + 1, line = mom.replies.find((l) => l.id === next.line.id);
+    asked.add(n);
+    assert.ok(!line.to || line.to === n, `${next.said.text} -- ${next.line.text}`);
+  }
+  assert.equal(asked.size, 2);
+});

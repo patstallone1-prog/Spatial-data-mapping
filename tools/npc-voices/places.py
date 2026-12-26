@@ -429,3 +429,14 @@ OVER_SWEARS = ["Neither of them swears.", "One of them swears, now and then.", "
 TWISTS = ["A wants out of it.", "B's lying, and A nearly has it.", "A wants money from B.", "B did it and hasn't said.", "They've had this out before, and neither's shifted.", "A's enjoying this too much.", "B's barely listening.",
           "One of them's in a hurry.", "It turns out they're talking about different things.", "A thinks it's funny. B doesn't."]
 from pairs import PAIRS  # noqa: E402,F401
+
+#: Places in a street talk where the two things you can say come to the same, so one answer does for both. At the
+#: others each answer goes with the one it was written to ("Where's your mom?" is not "Is that your dad?").
+SAME = set("""again.1 again.1.1 again.2 again.3 bumped.1 bumped.1.1 bumped.1.2 bumped.2 bumped.3 busy.1 busy.1.1 busy.2 busy.3 directions.1.1 directions.1.2 directions.2 directions.3 bus.1 bus.1.1 bus.1.2 bus.2
+clipboard.1 clipboard.2 delivery.1 delivery.2 dog.2 food.1 food.2 fog.2 fog.3 hills.1.2 hills.2 kid.2 money.1 money.3 neighbors.1.2 neighbors.2 neighbors.3 night.1.2 night.2 night.3 rain.1 rain.1.1 rain.2 rain.3
+rent.1.1 seagull.1 seagull.1.2 seagull.3 smalltalk.1 smalltalk.3 sun.1 sun.2 sun.3 ticket.1 ticket.2 ticket.3 traffic.1 traffic.1.1 traffic.2 traffic.3 weekend.1 weekend.2 weekend.3 wind.1 wind.2 wind.3 work.1 work.1.2
+late_friend.1 late_friend.1.1 late_friend.1.2 late_friend.2 late_friend.3 bet_settle.1 bet_settle.1.2 bet_settle.2 bet_settle.3 locked_out.1.1 locked_out.1.2 ex_inside.1 ex_inside.1.1 ex_inside.3 wrong_dress.1 wrong_dress.1.1
+wrong_dress.2 wrong_dress.3 watch_bag.1.1 watch_bag.1.2 watch_bag.2 watch_bag.3 sell_watch.2 sell_watch.3 street_preach.1 street_preach.1.2 haircut_bad.1 haircut_bad.1.1 haircut_bad.2 boat_buy.1.1 boat_buy.2 boat_buy.3
+spare_ticket.1 spare_ticket.1.2 spare_ticket.2 spare_ticket.3 speech_help.1.1 speech_help.1.2 speech_help.2 diet.1 diet.1.1 diet.1.2 quit_smoke.1.1 quit_smoke.1.2 quit_smoke.2 phone_mom.1.1 phone_mom.2 job_first.2 job_first.3
+hiding.1 hiding.1.2 hiding.3 car_noise.1 car_noise.1.1 band.1 band.2 ufo.1 ufo.1.1 ufo.1.2 lotto.1 lotto.1.1 lotto.1.2 lotto.3 parking_spot.1 parking_spot.1.1 parking_spot.1.2 wedding_guest.3 vote.1 vote.1.1 vote.1.2 vote.2 vote.3
+yard_gnome.1.2 yard_gnome.3 audition.1 audition.1.2 audition.3 hangover.3 landline_scam.1 landline_scam.1.1 landline_scam.3 chess_man.1 chess_man.1.1 chess_man.3 flat_tire.2 flat_tire.1.2 flat_tire.3 art_buy.1 art_buy.1.1 art_buy.2 art_buy.3""".split())

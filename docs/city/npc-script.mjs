@@ -226,7 +226,9 @@ export function answerTalk(state, hintId) {
   if (!hint && hintId !== "leave") throw new Error(`npc-script: no hint ${hintId} here`);
   const L = script().leave;
   const said = state.offers[hintId] || out(choose(hint ? hint.you : L.you, c, ctx, hintId), ctx);
-  const line = out(choose(hint ? hint.replies : L.replies, c, ctx, hintId), ctx);
+  // (Two different questions under one word, "Where's your mom?" and "Is that your dad?": each has its answers, ``to``.)
+  const nth = hint ? hint.you.findIndex((l) => l.id === said.id) + 1 : 0, meant = hint?.replies.filter((l) => !l.to || l.to === nth);
+  const line = out(choose(meant?.length ? meant : hint ? hint.replies : L.replies, c, ctx, hintId), ctx);
   const next = { ...state, path: hint?.then ? [...state.path, i] : state.path, turn: state.turn, recent: [...state.recent, said.id, line.id] };
   const hints = hint?.then ? hintsAt(next, topic, c, next) : [];
   return { said, line, hints, ends: !hints.length, state: next };

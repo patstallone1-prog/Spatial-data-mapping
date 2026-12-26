@@ -4,7 +4,7 @@
 Format, one item a line:
   @talk name [adult] [only] [weather=fog] [hour=night]    a street topic
   @call kind                                              a phone call to the player
-  o: opener    > Word    y: player says    r: reply    >> Word (a second step, under the last >)
+  o: opener    > Word    y: player says    r: reply ("r: [2] ..." to the second y alone)    >> Word (a second step, under the last >)
   @leave       w: hint word    y: / r: lines
   @over name [types=a,b]     a: / b: turns
   @phone doing [types=a,b] [event=x]   m: one half of a call by someone doing that; stare: close: said if you listen in
@@ -208,7 +208,8 @@ def build():
             elif tag == "y":
                 at["you"].append(line(kind, f"{at['id']}.y", body))
             elif tag == "r":
-                at["replies"].append(line(kind, at["id"], body))
+                to = re.match(r"\[([12])\] ", body)      # (an answer to the first, or the second, of what you can say there)
+                at["replies"].append(line(kind, at["id"], body[to.end():] if to else body) | ({"to": int(to.group(1))} if to else {}))
             elif tag in ("a", "b"):
                 turns.append({"s": tag, **line(kind, f"{key}.{len(turns)}", body)})
             elif tag in ("stare", "close"):
