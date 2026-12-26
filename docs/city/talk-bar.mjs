@@ -7,7 +7,7 @@
 import { Conversation } from "./talk-run.mjs";
 import { createManners } from "./street-manners.mjs";
 import { hash32 } from "./people.mjs";
-import { JAW_FPS, MOST, addPackMeta, beatAt, clipFor, doingOf, linesOf, overheard, phoneMonologue, playerVoice, react, reactLines, setPlayerSex, setScript, setVoices, slidersOf, voiceFor } from "./npc-script.mjs";
+import { JAW_FPS, MOST, addClips, addPackMeta, beatAt, clipFor, doingOf, linesOf, overheard, phoneMonologue, playerVoice, react, reactLines, setPlayerSex, setScript, setVoices, slidersOf, voiceFor } from "./npc-script.mjs";
 import { nowOf, played } from "./voice-sliders.mjs";
 
 const CSS = `
@@ -69,7 +69,10 @@ export function createTalkBar(v) {
   S.loading = Promise.all([get("npc-script.json"), get("npc-voices.json").catch(() => null)]).then(([script, voices]) => {
     if (!script) return;
     setScript(script); S.ready = true;
-    if (voices) { setVoices(voices); S.voices = true; S.store = voices.base || null; }
+    if (!voices) return null;
+    setVoices(voices); S.voices = true; S.store = voices.base || null;
+    // (A long index comes in parts: what is in a part not here yet is read until it is.)
+    return Promise.all((voices.parts || []).map((name) => get(name).then((part) => { for (const pack of part?.packs || []) addClips(pack); }).catch(() => null)));
   }).catch((error) => console.warn("kerbside: the people's script did not load", error));
 
   const packUrl = (pack, ext) => new URL(`${pack}.${ext}`, new URL(S.store || "voices/", base)).href;

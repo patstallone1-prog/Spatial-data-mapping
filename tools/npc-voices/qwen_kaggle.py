@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""The script recorded by invented people on Kaggle's free cards, an hour at a time (docs/182).
+
+    qwen_kaggle.py refs <folder> <name>                       the people themselves: an anchor and a reference a moment
+    qwen_kaggle.py record <folder> <name> <refs name> [hours] [passes]   what is not in <folder>/have.json yet, most heard first
+    qwen_kaggle.py status <folder>
+    qwen_kaggle.py fetch <folder> [name]                      packs and logs brought here, have.json made longer
+    qwen_kaggle.py index <folder>                             packs/npc-voices.json: every part's packs in one index
+
+What goes up is our own: these programs, the table, the lines. No key, no name. The clips as the model made them stay in the
+part's output on Kaggle (``raw.tar``), so the sliders can be turned again without a card.
+"""
+import base64
+import json
+import subprocess
+import sys
+import time
+import zlib
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from voice_kaggle import cli, user  # noqa: E402
+
+HERE = Path(__file__).resolve().parent
+CITY = HERE.parents[1] / "docs" / "city"
+PROGRAMS = ("sliders.py", "qwen_voice.py", "voice.py", "refs.py", "record.py")
+
+RUN = r'''
+import base64, glob, json, os, subprocess, sys, time, zlib
+T0, LIMIT, KIND, TAG = time.time(), @@
+R, AT, W, py = "/tmp/repo", "/tmp/at", "/kaggle/working", "/tmp/v/bin/python"
+for name, text in json.loads(zlib.decompress(base64.b64decode(DATA))).items():
+    p = name.replace("AT/", AT + "/") if name.startswith("AT/") else f"{R}/{name}"
+    os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w").write(text)
+def sh(c):
+    r = subprocess.run(c, shell=True, capture_output=True, text=True); print(f"[{time.time() - T0:.0f}s] {c[:120]} -> {r.returncode} {(r.stdout + r.stderr)[-1500:].strip()}", flush=True); return r.returncode
+os.environ.update(HF_HOME="/tmp/hf", UV_CACHE_DIR="/tmp/uv", PYTHONUNBUFFERED="1", TOKENIZERS_PARALLELISM="false", OMP_NUM_THREADS="2", KERBSIDE_VOICES=AT, KERBSIDE_UNTIL=str(T0 + LIMIT - 420), KERBSIDE_TAG=TAG)
+sh("nvidia-smi -L; pip install -q uv; (apt-get install -y -q sox libsox-fmt-all >/dev/null 2>&1; which sox ffmpeg)")
+sh("uv venv -q --python 3.11 /tmp/v && uv pip install -q --python /tmp/v/bin/python torch==2.8.0 torchaudio==2.8.0 qwen-tts==0.1.1 librosa soundfile soxr speechbrain==1.0.3 'huggingface_hub<1'")
+n = int(subprocess.run("nvidia-smi -L | wc -l", shell=True, capture_output=True, text=True).stdout or 1)
+if KIND == "record": sh(f"tar xf $(find /kaggle/input -name refs.tar | head -1) -C {AT} && ls {AT}/refs | wc -l")
+ps = []
+for i in range(n):
+    ps.append(subprocess.Popen(f"timeout {int(LIMIT)} {py} {R}/tools/npc-voices/{KIND}.py {AT} 2>&1 | grep --line-buffered -v 'pad_token_id\\|Warning\\|warn'", shell=True, env={**os.environ, "CUDA_VISIBLE_DEVICES": str(i), "CARD": str(i), "CARDS": str(n)})); time.sleep(20)
+[p.wait() for p in ps]
+if KIND == "refs": sh(f"{py} {R}/tools/npc-voices/refs.py {AT} join"); sh(f"tar cf {W}/refs.tar -C {AT} refs")
+else:
+    sh(f"{py} {R}/tools/npc-voices/record.py {AT} pack"); sh(f"tar cf {W}/packs.tar -C {AT} packs && cat {AT}/log-*.jsonl > {W}/made.jsonl; tar cf {W}/raw.tar -C {AT} raw")
+sh(f"ls -la {W}"); print("done", round(time.time() - T0))
+'''
+
+
+def coarse(group):
+    """The pack a line goes in: what is heard at one place or time together, small enough to fetch in a moment."""
+    parts = group.split(".")
+    return ".".join(parts[:1] if parts[0] in ("you", "leave") else parts[:2])
+
+
+def jobs(folder, passes=3):
+    subprocess.run(["node", str(HERE / "cast.mjs"), str(folder / "jobs.json")], check=True, stdout=subprocess.DEVNULL)
+    have = set(json.loads((folder / "have.json").read_text())) if (folder / "have.json").exists() else set()
+    all_ = [{**{k: j[k] for k in ("voice", "id", "text", "moment")}, "pack": coarse(j["group"]), "pass": j["pass"]} for j in json.loads((folder / "jobs.json").read_text()) if j["pass"] <= passes]
+    return all_, [j for j in all_ if f"{j['voice']}|{j['id']}" not in have]
+
+
+def push(folder, name, kind, files, seconds, sources=()):
+    files |= {f"tools/npc-voices/{f}": (HERE / f).read_text(encoding="utf-8") for f in PROGRAMS} | {"docs/city/voice-sliders.json": (CITY / "voice-sliders.json").read_text(encoding="utf-8")}
+    data = base64.b64encode(zlib.compress(json.dumps(files, ensure_ascii=False).encode(), 9)).decode()
+    d, me = folder / name, user()
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "run.py").write_text(f"DATA = {data!r}\n" + RUN.replace("@@", f"{seconds}, {kind!r}, {name.split('-')[-1]!r}", 1), encoding="utf-8")
+    (d / "kernel-metadata.json").write_text(json.dumps({"id": f"{me}/{name}", "title": name, "code_file": "run.py", "language": "python", "kernel_type": "script", "is_private": "true",
+                                                       "enable_gpu": "true", "enable_internet": "true", "dataset_sources": [], "competition_sources": [], "kernel_sources": [f"{me}/{s}" for s in sources], "model_sources": []}))
+    words = cli("kernels", "push", "-p", str(d), "-t", str(seconds + 600), "--accelerator", "NvidiaTeslaT4")
+    known = json.loads((folder / "jobs-sent.json").read_text()) if (folder / "jobs-sent.json").exists() else {}
+    known[name] = {"at": time.time(), "said": words[-300:]}
+    (folder / "jobs-sent.json").write_text(json.dumps(known, indent=1))
+    print(len(data) // 1024, "KB ->", words.strip().splitlines()[-1] if words.strip() else "")
+
+
+def fetch(folder, only=None):
+    have = set(json.loads((folder / "have.json").read_text())) if (folder / "have.json").exists() else set()
+    for name in json.loads((folder / "jobs-sent.json").read_text()):
+        if (only and name != only) or (folder / name / "taken").exists():
+            continue
+        got = folder / name
+        cli("kernels", "output", f"{user()}/{name}", "-p", str(got), "-o", "-q", "--file-pattern", r"(packs|refs)\.tar|made\.jsonl|\.log", timeout=3600)
+        if (got / "packs.tar").exists():
+            subprocess.run(["tar", "xf", str(got / "packs.tar"), "-C", str(got)], check=True)
+            (got / "packs.tar").unlink()
+            packs = json.loads((got / "packs" / "packs.json").read_text())
+            have |= {f"{p['voice']}|{i}" for p in packs for i in p["ids"]}
+            (folder / "have.json").write_text(json.dumps(sorted(have)))
+            print(name, sum(len(p["ids"]) for p in packs), "clips in", len(packs), "packs")
+        elif not (got / "refs.tar").exists():
+            print(name, "nothing yet")
+            continue
+        (got / "taken").write_text(str(time.time()))
+
+
+def index(folder):
+    """Every part's packs under one roof, each line once in a voice."""
+    out, packs, seen = folder / "packs", [], set()
+    out.mkdir(exist_ok=True)
+    for part in sorted(folder.glob("*/packs/packs.json")):
+        for p in json.loads(part.read_text()):
+            if all((p["voice"], i) in seen for i in p["ids"]):
+                continue
+            seen |= {(p["voice"], i) for i in p["ids"]}
+            for ext in ("webm", "json"):
+                if (part.parent / f"{p['name']}.{ext}").exists():
+                    (part.parent / f"{p['name']}.{ext}").rename(out / f"{p['name']}.{ext}")
+            packs.append(p)
+    table = json.loads((CITY / "voice-sliders.json").read_text())
+    own = {k: {q: x for q, x in v.items() if q != "say"} for k, v in table["voices"].items()}
+    moments = {k: {q: x for q, x in v.items() if q not in ("say", "run")} for k, v in table["moments"].items()}
+    head = {"version": 2, "own": True, "jaw_fps": 25, "limits": table["limits"], "after": table["after"], "live": table["live"], "voices": own, "moments": moments}
+    (out / "npc-voices.json").write_text(json.dumps({**head, "packs": packs}, separators=(",", ":")) + "\n")
+    print(len(seen), "clips,", len({i for _, i in seen}), "lines,", len(packs), "packs,", round(sum(f.stat().st_size for f in out.iterdir()) / 1e6), "MB")
+
+
+if __name__ == "__main__":
+    do, where, *rest = sys.argv[1:]
+    where = Path(where)
+    where.mkdir(parents=True, exist_ok=True)
+    if do == "refs":
+        need = sorted({(j["voice"], j["moment"]) for j in jobs(where)[0]})
+        push(where, rest[0], "refs", {"AT/need.json": json.dumps(need)}, int(float(rest[1] if len(rest) > 1 else 1.4) * 3600))
+    elif do == "record":
+        hours, passes = float(rest[2]) if len(rest) > 2 else 1.0, int(rest[3]) if len(rest) > 3 else 3
+        left = jobs(where, passes)[1][:int(hours * 22000)]          # (more than an hour can make)
+        push(where, rest[0], "record", {"AT/jobs.json": json.dumps(left, ensure_ascii=False)}, int(hours * 3600), [rest[1]])
+    elif do == "fetch":
+        fetch(where, *rest)
+    elif do == "index":
+        index(where)
+    else:
+        for name in json.loads((where / "jobs-sent.json").read_text()):
+            print(name, cli("kernels", "status", f"{user()}/{name}").strip()[-60:])
