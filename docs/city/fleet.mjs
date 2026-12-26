@@ -4049,6 +4049,14 @@ export class Drivers {
       for (let k = 0; k < others.length; k += 1) if (!blockers[k].told) test(others[k].id, others[k].body, blockers[k].yaw, (blockers[k].length || 0) > 7);
       return who;
     };
+    //: Of ``c`` and ``who``, each in the other's way: the one with more room behind it is asked to back up, once in ``deadlock_s``.
+    const askPair = (c, st, who, other) => {
+      if (tsec - (st.askedAt ?? -1e9) < T.deadlock_s) return;
+      const roomBehind = (id) => { const a = pos.get(id), ax = -Math.sin(a.yaw), az = -Math.cos(a.yaw); let g = T.back_out_m; near(a.x - ax * 8, a.z - az * 8, 14, (oid) => { const o = pos.get(oid); if (oid === id) return; const dx = o.x - a.x, dz = o.z - a.z, back = -(dx * ax + dz * az); if (back > 0 && Math.abs(dx * az - dz * ax) < 1.9) g = Math.min(g, back - (a.c.length + (Math.abs(Math.cos(o.yaw - a.yaw)) > 0.7 ? o.c.length : 2)) / 2 - 0.5); }); return g; };
+      const mineM = roomBehind(c.id), theirs = roomBehind(who), id = mineM > theirs || (mineM === theirs && String(c.id) < String(who)) ? c.id : who, m = Math.max(mineM, theirs);
+      st.askedAt = other.askedAt = tsec;
+      if (m > 1) { this.giveWay(id, m, tsec + T.back_wait_s); this.cars.get(id).avoidNext = true; this.tally.backs += 1; this.tally.pair_backed = (this.tally.pair_backed || 0) + 1; }
+    };
     //: Whether a car's move from ``a`` to ``b`` takes it into the side of one whose middle is behind its own.
     const alongside = (id, a, b, reach) => {
       let who = null; const fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw);
@@ -4471,16 +4479,15 @@ export class Drivers {
             // (Room for its whole length, behind those already in the box for the same way out: each saw the one place free,
             // and the second stood in the box for good, 2026-12-25.)
             if (!jammed) {
-              let need = c.length + T.gap_m, tail = null, td = Infinity;
+              let need = c.length + T.gap_m; const e = alongRoute(c.route, J.end, st.side), ahead = [];
               for (const o of box.values()) if (o.id !== c.id && (o.entered || o.at < (mine?.at ?? tsec)) && o.outU[0] * J.outU[0] + o.outU[1] * J.outU[1] > 0.9) need += (pos.get(o.id)?.c.length || 4.5) + T.gap_m;
-              if (need > c.length + T.gap_m) {
-                const e = alongRoute(c.route, J.end, st.side), ex = -Math.sin(out.yaw), ez = -Math.cos(out.yaw);
-                near(e.x + ex * need / 2, e.z + ez * need / 2, need / 2 + 6, (oid) => {
-                  const op = pos.get(oid), ost = this.cars.get(oid); if (oid === c.id || !ost || ost.v >= 1 || box.has(oid) || arrived(op.c, ost) || Math.cos(op.yaw - out.yaw) < 0.5) return;
-                  const dx = op.x - e.x, dz = op.z - e.z, d = dx * ex + dz * ez - op.c.length / 2; if (Math.abs(dx * ez - dz * ex) < 1.5 && d > -2 && d < td) { td = d; tail = oid; }
-                });
-                if (td < need) { jammed = true; st.waitsOn = tail; }
-              }
+              near(e.x + ox * 14, e.z + oz * 14, 20, (oid) => {
+                const op = pos.get(oid), ost = this.cars.get(oid); if (oid === c.id || !ost || box.has(oid) || arrived(op.c, ost) || Math.cos(op.yaw - out.yaw) < 0.5) return;
+                const dx = op.x - e.x, dz = op.z - e.z, d = dx * ox + dz * oz - op.c.length / 2; if (Math.abs(dx * oz - dz * ox) < 1.5 && d > -2) ahead.push({ d, l: op.c.length, v: ost.v, id: oid });
+              });
+              // (Those still rolling up behind the first that stands take their room too.)
+              ahead.sort((p, q) => p.d - q.d);
+              for (const o of ahead) { if (o.v >= 1) { need += o.l + T.gap_m; continue; } if (o.d < need) { jammed = true; st.waitsOn = o.id; } break; }
             }
             // (Not a parked car the page has told of -- ``told``: that is gone round on the far
             // side of the junction, not a street stood full; held for it, nobody entered at all.)
@@ -4635,7 +4642,7 @@ export class Drivers {
           // to drive into either -- stopped for, as hard as it takes, and gone round if it stands.
           if (lat < 1.3 && gap < 28) {
             const v = Math.sqrt(2 * T.brake * Math.max(0, gap - 1));
-            if (v < target) { target = v; reason = "a car in the lane"; }
+            if (v < target) { target = v; reason = "a car in the lane"; st.facing = oid; }
             if (gap < 22) hard = Math.max(hard, st.v * st.v / (2 * Math.max(0.4, gap - 1)));
             if (ost.v < 0.5 && gap < 12) holdIf({ x: op.x, z: op.z, hw: (o.width || 1.9) / 2, hl: o.length / 2, id: oid }, gap);
           }
@@ -4995,6 +5002,8 @@ export class Drivers {
       const inBox = J && st.d > J.s - J.box - c.length / 2 && st.d < J.end + c.length / 2;
       if (!inBox) { st.boxStill = 0; st.clearing = false; }
       else if (st.v < 0.3 && !danger) { st.boxStill = (st.boxStill || 0) + dt; if (st.boxStill > T.box_clear_s) st.clearing = true; }
+      // (Stood in the box for one that faces it, and that one at its line for this one: two in each other's way as much as any.)
+      if (inBox && reason === "a car in the lane" && st.boxStill > T.deadlock_s) { const o = this.cars.get(st.facing); if (o && o.v < 0.3 && o.waitsOn === c.id && pos.has(st.facing)) askPair(c, st, st.facing, o); }
       // (It has the way, whatever its turn: it does not have the road the car ahead of it stands on.)
       if (st.clearing && !danger && !/the car ahead|in its way|in the lane|coming across/.test(reason || "")) { target = Math.max(target, T.clear_speed); reason = "clearing the junction"; }
       // Far behind its day, out of your sight: put where its day has it (the day's milestones
@@ -5113,12 +5122,7 @@ export class Drivers {
           // (The one with more room behind it, as much as takes it out of the box, and it waits there while the other goes;
           // asked again if that did not do it. Three metres, once, by whichever had the lower id: two stood in the box at
           // Fillmore and Chestnut for good, 2026-12-25.)
-          if (st.blocked > T.deadlock_s && other && (other.blockedBy === c.id || other.leader === c.id) && !(tsec - (st.askedAt ?? -1e9) < T.deadlock_s)) {
-            const roomBehind = (id) => { const a = pos.get(id), ax = -Math.sin(a.yaw), az = -Math.cos(a.yaw); let g = T.back_out_m; near(a.x - ax * 8, a.z - az * 8, 14, (oid) => { const o = pos.get(oid); if (oid === id) return; const dx = o.x - a.x, dz = o.z - a.z, back = -(dx * ax + dz * az); if (back > 0 && Math.abs(dx * az - dz * ax) < 1.9) g = Math.min(g, back - (a.c.length + (Math.abs(Math.cos(o.yaw - a.yaw)) > 0.7 ? o.c.length : 2)) / 2 - 0.5); }); return g; };
-            const mineM = roomBehind(c.id), theirs = roomBehind(who), id = mineM > theirs || (mineM === theirs && String(c.id) < String(who)) ? c.id : who, m = Math.max(mineM, theirs);
-            st.askedAt = other.askedAt = tsec;
-            if (m > 1) { this.giveWay(id, m, tsec + T.back_wait_s); const g = this.cars.get(id); g.avoidNext = true; g.yieldTo = id === c.id ? who : c.id; this.tally.backs += 1; this.tally.pair_backed = (this.tally.pair_backed || 0) + 1; }
-          }
+          if (st.blocked > T.deadlock_s && other && (other.blockedBy === c.id || other.leader === c.id)) askPair(c, st, who, other);
           // Stood blocked so long (a knot nothing unties): put on beyond what blocks it, where
           // the road is free -- a jump, never a drive through it.
           // (Out of your sight, after a moment: nobody watches a knot nobody sees.)
