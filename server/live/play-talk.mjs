@@ -8,6 +8,7 @@
 import { DEALS, FaceTalk } from "../../docs/city/fence-talk.mjs";
 import { inWords } from "../../docs/city/contacts.mjs";
 import { serviceSay } from "../../docs/city/npc-script.mjs";
+import { at as spokenAt, createPoliceWords } from "../../docs/city/police-words.mjs";
 
 const MAIL_MS = 8000, LOOK_MS = 1000, TALK_M = 4.4, FACE_M = 7, WALK_MS = 1.5, WINDOW_M = 0.75, ARMED_M = 7, LEAVE_MS = 9000;
 //: How far a car may stand from his door for him to walk out to it.
@@ -17,7 +18,7 @@ const ICONS = { car_buyer: "car", goods_buyer: "bag", boss: "work", lawyer: "law
 export const iconOf = (t) => ICONS[t.kind] || String(t.name || "?").split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 
 export class LiveTalk {
-  constructor(play) { Object.assign(this, { play, R: play.R, n: 0, turn: 0, people: new Map(), sold: new Set(), called: new Set(), mail: null, seen: null, lookAt: -Infinity, heat: false }); }
+  constructor(play) { Object.assign(this, { play, R: play.R, n: 0, turn: 0, people: new Map(), sold: new Set(), called: new Set(), mail: null, seen: null, lookAt: -Infinity, heat: false, cops: createPoliceWords() }); }
   get keeper() { return this.play.crime.robbery.keeper; }
   get bar() { return this.play.bar; }
 
@@ -36,6 +37,16 @@ export class LiveTalk {
       const key = `${c.id}|${k.id}`; if (k.state !== "talking" || this.called.has(key)) continue;
       this.called.add(key); if (this.called.size > 60) this.called.delete(this.called.values().next().value);
       const e = P.people.find((q) => q.id === k.id), robbed = /robbery|assault|brandish/.test(String(c.kind)); if (e && robbed && Math.hypot(e.x - P.at.x, e.z - P.at.z) < 18) this.tell(e, k.role === "victim" ? "robbed" : "witness", "call", { quiet: true });
+    }
+  }
+
+  //: The police say what they are doing (police-words.mjs).
+  policeSay() {
+    const P = this.play, you = P.focus(), units = P.police.units(); if (!units.length && !P.police.chase?.on && !this.copsOn) return; this.copsOn = units.length > 0;
+    const crowd = P.people.filter((q) => !q.down && Math.hypot(q.x - you.x, q.z - you.z) < 9).length;
+    for (const { unit, moment } of this.cops.step({ t: P.now() / 1000, units, chase: P.police.chase, locked: P.police.locked, car: P.car.active, armed: P.crime.robbery.hand() === "pistol", you, crowd })) {
+      const where = spokenAt(unit), id = unit.officer ? `officer:${unit.id}` : unit.id;
+      this.tell({ id, person: { id, name: "Officer", age: 38, role: "police" }, x: where.x, z: where.z }, "police", moment, { quiet: true });
     }
   }
 
@@ -109,7 +120,7 @@ export class LiveTalk {
     const P = this.play, now = P.now(), k = this.keeper, you = P.focus(), chase = Boolean(P.police.chase?.on), mine = P.self();
     const due = (this.later || []).filter((q) => q.t <= now); if (due.length) { this.later = this.later.filter((q) => q.t > now); for (const q of due) q.run(); }
     if (chase !== this.heat) { this.heat = chase; if (mine?.trade || mine?.hotcars?.length) P.send("heat", { on: chase }).catch(() => {}); }
-    this.calls(); this.post();
+    this.calls(); this.post(); this.policeSay();
     if (!k?.face) return;
     const away = Math.hypot(k.x - you.x, k.z - you.z);
     if (chase && !k.leaving) { k.leaving = now + LEAVE_MS; k.window = false; if (away < 20) this.tell(k, k.face, "police"); }

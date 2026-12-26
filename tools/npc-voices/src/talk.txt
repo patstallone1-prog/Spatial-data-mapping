@@ -781,34 +781,6 @@ r: Okay. Hi.
 r: [expressive] Phew! Hi! I was rehearsing my no.
 r: [teen] That's somehow weirder.
 
-@leave
-w: Leave
-w: Bye
-w: Later
-y: Anyway, I'll let you go.
-y: Alright, gotta head out.
-y: Catch you later.
-y: I should get moving.
-r: Yeah, okay, bye then.
-r: Go on, then, I'll see you around.
-r: Later.
-r: Sure thing, you take care now.
-r: Mm, see ya.
-r: [warm] Take it easy, okay?
-r: [warm] Alright, sweetheart, off you go.
-r: [reserved] Goodbye.
-r: [reserved] Right.
-r: [direct] Finally.
-r: [direct] See ya.
-r: [expressive] Bye, stranger!
-r: [expressive] Okay, go, before I tell you about my knee.
-r: [oldtimer] Ciao, ciao.
-r: [teen] K.
-r: [mood:cross] Good.
-r: [mood:rushed] Great, 'cause I'm gone already.
-r: [standing:friend] Text me, I mean it this time.
-r: [standing:friend] Don't be weird, come by.
-
 @talk kid only
 o: I'm not really supposed to talk to people I don't know. Sorry.
 o: My mom's right over there.

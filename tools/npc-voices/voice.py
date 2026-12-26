@@ -7,7 +7,8 @@
 
 Big files live under $KERBSIDE_VOICES (never in the repository): wav/<voice>/<line>.wav is the
 master (mono 24 kHz), with <line>.json (jaw and word times) beside it; packs/ is what is published.
-Run one synth at a time, niced; it waits while the system disk is nearly full.
+Run one synth at a time, niced; it waits while the system disk is nearly full. On a machine with a graphics
+card (voice_kaggle.py) several share the work: KERBSIDE_PART "1/4" takes every fourth clip, KERBSIDE_UNTIL stops it.
 """
 import argparse
 import hashlib
@@ -29,6 +30,7 @@ SCRIPT = REPO / "docs" / "city" / "npc-script.json"
 INDEX = REPO / "docs" / "city" / "npc-voices.json"
 RULES = REPO / "docs" / "city" / "rules.json"
 RATE, JAW_FPS, LUFS, PEAK = 24000, 25, -20.0, 10 ** (-1.5 / 20)
+FFMPEG = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
 PACK_S = 110.0          # about 340 KB at 24 kbit/s
 
 # key: (Kokoro voice, sex, age, pitch ratio, speed, part played)
@@ -96,11 +98,11 @@ def jobs_for_script():
         for line in [l for lines in doc["service"].pop(face).values() for l in lines] + list(doc["amounts"][who["buys"]].values()):
             theirs.append((f"face.{face}", who["voice"], line))
     for role in ("robbed", "witness", "till"):
-        for lines in doc["service"].pop(role).values():
-            add(1, f"serv.{role}", lines, "core")
+        for moment, lines in doc["service"].pop(role).items():
+            add(1, f"serv.{role}.{moment}", lines, "core")
     for role in ("police", "ambulance"):
-        for lines in doc["service"][role].values():
-            add(3, f"serv.{role}", lines)
+        for moment, lines in doc["service"][role].items():
+            add(3, f"serv.{role}.{moment}", lines)
     for role, moments in doc["service"].items():
         if role not in ("police", "ambulance"):
             for lines in moments.values():
@@ -110,9 +112,10 @@ def jobs_for_script():
     for talk in doc["overheard"]:
         add(7, "overheard." + str(int(hashlib.sha1(talk["id"].encode()).hexdigest(), 16) % 6), talk["turns"], "any")
     for mono in doc["monologues"]:
-        for line in mono["lines"]:
+        whole = [*mono["lines"], mono["stare"], mono["close"]]
+        for line in whole:
             line.setdefault("who", {}).setdefault("types", mono.get("types", ["local"]))
-        add(8, "mono." + str(int(hashlib.sha1(mono["id"].encode()).hexdigest(), 16) % 4), mono["lines"], "any")
+        add(8, f"phone.{mono['doing']}", whole, "any")
 
     jobs = [(1, 1, group, voice, line) for group, voice, line in theirs]
     for rank, group, line, casting in said:
@@ -141,6 +144,7 @@ def spoken(line):
     """The words as given to the voice: no shouting letters or quote marks, a breath at a dash."""
     text = line.get("say") or line["t"]
     text = re.sub(r"\b[A-Z]{2,}\b", lambda m: m.group(0) if m.group(0) in ("ID", "OK", "TV", "AC") else m.group(0).lower(), text)
+    text = re.sub(r"\s*—$", ",", text).replace("—", ", ")          # (cut off: the voice stays up)
     text = text.replace('"', "").replace(" -- ", ", ").replace("[[", "").replace("]]", "")
     text = re.sub(r"^K\b", "Kay", text)
     return text if text[-1] in ".?!," else text + "."
@@ -149,7 +153,7 @@ def spoken(line):
 def pitched(audio, ratio):
     if abs(ratio - 1) < 0.005:
         return audio
-    out = subprocess.run(["/opt/homebrew/bin/ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-i", "-",
+    out = subprocess.run([FFMPEG, "-v", "error", "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-i", "-",
                           "-af", f"asetrate={round(RATE * ratio)},aresample={RATE}", "-f", "f32le", "-"],
                          input=audio.astype("<f4").tobytes(), capture_output=True, check=True).stdout
     return np.frombuffer(out, dtype="<f4").copy()
@@ -225,6 +229,8 @@ def wav_of(voice, line):
 def synth(args):
     jobs = [j for j in jobs_for_script() if j[0] <= args.upto and (not args.only or j[2].startswith(tuple(args.only.split(","))))]
     todo = [j for j in jobs if not wav_of(j[3], j[4]).with_suffix(".json").exists()]
+    part, parts = (int(n) for n in os.environ.get("KERBSIDE_PART", "0/1").split("/"))
+    todo, until = todo[part::parts], float(os.environ.get("KERBSIDE_UNTIL", "inf"))
     if args.limit:
         todo = todo[:: max(1, len(todo) // args.limit)][: args.limit]
     print(f"{len(jobs)} clips wanted, {len(todo)} to record", flush=True)
@@ -234,10 +240,13 @@ def synth(args):
     import torch
     from kokoro import KModel, KPipeline
     torch.set_num_threads(2)
-    model = KModel(repo_id="hexgrad/Kokoro-82M").eval()
+    model = KModel(repo_id="hexgrad/Kokoro-82M").to("cuda" if torch.cuda.is_available() else "cpu").eval()
     pipes = {c: KPipeline(lang_code=c, repo_id="hexgrad/Kokoro-82M", model=model) for c in "ab"}
     start, seconds = time.time(), 0.0
     for n, (_, _, _, voice, line) in enumerate(todo):
+        if time.time() > until:
+            print(f"out of time at {n} of {len(todo)}", flush=True)
+            break
         if n % 50 == 0:
             # A synth that sat waiting would hold its 1.6 GB in swap: it stops instead, and
             # is run again (status 3) when there is room.
@@ -250,7 +259,7 @@ def synth(args):
         speed *= TYPE_VOICE[types[0]][1] if types else 1.0
         chunks, words, at = [], [], 0.0
         for result in pipes[kokoro[0]](spoken(line), voice=kokoro, speed=speed / pitch):
-            audio = result.audio.numpy()
+            audio = result.audio.cpu().numpy()
             for token in result.tokens or []:
                 if token.start_ts is not None and re.search(r"\w", token.text):
                     words.append([token.text, at + token.start_ts])
@@ -301,7 +310,7 @@ def pack(args):
             if webm.exists() and sidecar.exists() and json.loads(sidecar.read_text()).get("_stamp") == stamp:
                 continue
             wait_for_disk()
-            subprocess.run(["/opt/homebrew/bin/ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-i", "-",
+            subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-i", "-",
                             "-c:a", "libopus", "-b:a", "24k", "-application", "voip", str(webm)],
                            input=np.concatenate(sound).astype("<f4").tobytes(), check=True)
             sidecar.write_text(json.dumps({"_stamp": stamp, **meta}, separators=(",", ":")))

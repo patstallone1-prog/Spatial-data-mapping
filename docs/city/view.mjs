@@ -68,7 +68,8 @@ import { blowOn, victimOf } from "./hit-reaction.mjs";
 import { cityEars } from "./sound-scene.mjs";
 import { createTalkBar } from "./talk-bar.mjs";
 import { standingOf } from "./social.mjs";
-import { clerkSay, scriptReady } from "./npc-script.mjs";
+import { clerkSay, scriptReady, serviceSay } from "./npc-script.mjs";
+import { at as spokenAt, createPoliceWords } from "./police-words.mjs";
 import { HITS, personVolumes, pointDistance, restJoints, sweepFirst } from "./hit-volumes.mjs";
 import { WORK, createWork } from "./mechanics-work.mjs";
 import { createCollisions } from "./mechanics-collide.mjs";
@@ -9344,7 +9345,7 @@ diffuseColor.rgb *= kbCloth;`);
       if (ringP) ringP.step(dt); else if (ctx.insideFitted?.()) physicsRing();
       standPlay.tick(dt);
     }
-    ears?.tick(); talkBar?.frame(now / 1000, dt);
+    ears?.tick(); talkBar?.frame(now / 1000, dt); policeSay();
     drawMarker(now); drawErrand(now); drawTask(now);
     if (!ctx.animateWalk) { if (!stepReach(dt)) stepNav(dt); }   // (the page's walker step runs it: autoWalk)
     served.step(eatPlay.what?.item || null, me()); stepHandProduct(); fpArms.step(); grip.step(0);
@@ -9479,6 +9480,19 @@ diffuseColor.rgb *= kbCloth;`);
       police: { near: V.filter((q) => near(q, 40)).length, chase: V.some((q) => near(q, 45) && (q.speed || 0) > 12), held: Boolean(police.locked) },
       you: { x: at.x, z: at.z, yaw: faceYaw(), speed: car.active ? Math.abs(car.speed || 0) : walkSpeed, on: car.active ? "car" : riding ? "bike" : "foot", onWalk, armed: wheel || typeof hand !== "string" ? null : hand === "pistol" ? "gun" : R.crime?.arms?.weapons?.includes(hand) ? "weapon" : null,
         wet: Boolean(inWater()), indoors: Boolean(shop.place || ctx.insideFitted?.()), busy: moments.busy || court.active || Boolean(shop.place) } };
+  }
+  //: The police say what they are doing (police-words.mjs), once a tenth of a second at most.
+  const cops = createPoliceWords();
+  let copsAt = 0;
+  function policeSay() {
+    const now = performance.now();
+    if (!talkBar?.ready || now - copsAt < 100) return;
+    copsAt = now;
+    const you = me(), units = police.units();
+    for (const { unit, moment } of cops.step({ t: now / 1000, units, chase: police.chase, locked: police.locked, car: car.active, armed: self()?.hands === "pistol", you, crowd: visible.people.filter((q) => !q.down && Math.hypot(q.x - you.x, q.z - you.z) < 9).length })) {
+      const where = spokenAt(unit), id = unit.officer ? `officer:${unit.id}` : unit.id, person = { id, name: "Officer", age: 38, role: "police" };
+      talkBar.tell(id, person, serviceSay("police", moment, { person, seed: `${id}|${Math.floor(now / 1000)}`, recent: talkBar.state.recent }), where, { quiet: true, db: unit.officer ? 74 : 84 });
+    }
   }
   function sendPatrol(inc) {
     const s = district.streets;

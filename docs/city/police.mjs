@@ -747,7 +747,7 @@ export function createPolice(api) {
       if (S.t > 1 && !S.sent) {
         S.sent = true;
         send("police_stop", { offences: [...u.offences], outcome: "cite", officer: { name: u.name } }).then((r) => {
-          notify(r.ok ? `Officer ${u.name} writes you up: ${r.fines.map((f) => `${f.kind.replace(/_/g, " ")} ${fmt(f.amount)}`).join(", ")}. "Drive safely."` : r.error);
+          notify(r.ok ? `Officer ${u.name} writes you up: ${r.fines.map((f) => `${f.kind.replace(/_/g, " ")} ${fmt(f.amount)}`).join(", ")}.` : r.error);
         });
       }
       if (S.t > 5) { S.step = "back"; S.t = 0; }

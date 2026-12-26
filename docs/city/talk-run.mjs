@@ -8,8 +8,8 @@ import { FAVOURS, favourLine } from "./npc-favours.mjs";
 import { answerTalk, openTalk, phoneCall, serviceSay } from "./npc-script.mjs";
 
 //: Asking a hand: the hint's word and what your character says.
-export const ASKS = [["carry", "Carry", "Could you give me a hand carrying this?"], ["wait", "Wait", "Could you wait here a moment?"], ["make_way", "Aside", "Excuse me, could I get by?"],
-  ["come", "Come", "Could you come with me a minute?"], ["ride", "Lift", "Any chance of a lift?"], ["move_house", "Move", "I'm moving some furniture. Could you help?"]];
+export const ASKS = [["carry", "Carry", "Grab the other end of this."], ["wait", "Wait", "Stay here a minute. Don't wander off."], ["make_way", "Aside", "Coming through. Move over."],
+  ["come", "Come", "Come with me. It'll take a minute."], ["ride", "Ride", "Give me a ride."], ["move_house", "Move", "I'm moving a couch. You've got arms."]];
 //: How someone in a role speaks first, where the part has its own words: [who, what].
 const FIRST = { banker: ["banker", "greet"], doctor: ["doctor", "exam"], reception: ["reception", "checkin"], police: ["police", "stop"], clerk: ["clerk", "window"] };
 
@@ -36,12 +36,12 @@ export class Conversation {
   options() {
     if (this.over || this.busy) return [];
     if (this.menu === "help") return [...ASKS.map(([kind, word, say]) => ({ id: `ask:${kind}`, word, say })), { id: "back", word: "Back", say: "" }];
-    if (this.terms) return [{ id: "pay", word: "Pay", say: `I'll give you ${this.terms.label} for it.` }, { id: "nevermind", word: "Forget", say: "Forget it, then." }];
+    if (this.terms) return [{ id: "pay", word: "Pay", say: `${this.terms.label}. Take it or leave it.` }, { id: "nevermind", word: "Forget", say: "Forget it. I'll do it myself." }];
     const out = (this.talk && !this.talk.ends ? this.talk.hints : []).slice(0, 4);
     if (this.call) return out;
     if (!out.length) out.push({ id: "chat", word: "Chat", say: "" });
     if (this.favours) out.push({ id: "help", word: "Favour", say: "" });
-    if (!out.some((o) => /^(leave|bye|later)$/i.test(o.word) || o.id === "leave")) out.push({ id: "go", word: "Bye", say: "Anyway. See you around." });
+    if (!out.some((o) => /^(leave|bye|later)$/i.test(o.word) || o.id === "leave")) out.push({ id: "go", word: "Bye", say: "I'm done. Later." });
     return out;
   }
   //: One picked. Returns {said, line, ends, favour}: your line, theirs (null: none yet), whether it
@@ -66,6 +66,8 @@ export class Conversation {
     this.busy = false;
     if (!r?.ok) return this.hear({ id: null, text: r?.error || "Not right now.", textOnly: true });
     if (r.verdict === "argue" && r.terms?.pay) this.terms = { kind, pay: r.terms.pay, label: fmt(r.terms.pay) };
+    const own = serviceSay("favour", r.verdict === "argue" && r.terms?.pay ? "argue_pay" : r.verdict, this.context({ turn: this.turn + this.log.length }));
+    if (own) return this.hear(own);
     return this.hear({ id: null, text: favourLine(r.verdict, { kind, terms: r.terms, tone: this.who.tone, seed: `${this.who.id}|${this.turn}|${this.log.length}` }), textOnly: true });
   }
 }

@@ -1,5 +1,6 @@
-// The people's script (docs/163): every talk ends, hints are a word, nothing sounds like an
-// assistant, and the same seed says the same.
+// The people's script (docs/163, docs/179): every place the game asks for words has its full number of
+// them, people are short, rude about as often as people are, and never polite by habit; every talk ends,
+// hints are a word, and the same seed says the same.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
@@ -21,7 +22,21 @@ const TWO_WORDS = new Set(["Wrong number", "Hang up"]);
 const oneWord = (w) => TWO_WORDS.has(w) || /^[A-Za-z']+$/.test(w);
 const SLOTS = new Set(["name", "greet", "link", "Link", "lawyer", "title", "firm", "charge", "when", "odds", "evidence", "court", "outcome",
   "place", "pay", "hours", "bonus", "minutes", "seconds", "amount", "car", "thing", "price", "spot", "state"]);
-const BANNED = [/how can i help/i, /absolutely(?! not)/i, /of course!/i, /certainly/i, /happy to/i, /great question/i, /have a wonderful/i, /as an ai/i];
+const BANNED = [/how can i help/i, /absolutely(?! not)/i, /of course!/i, /certainly/i, /happy to/i, /great question/i, /have a wonderful/i, /as an ai/i, /i understand/i, /i appreciate/i,
+  /\b(buddy|pal)\b/i, /watch where you/i, /piece of work/i, /do i look like/i, /^look, i/i, /well, well/i, /swear to god/i, /[*#_\[\]<>]/];
+//: What nobody says here: no slurs, nothing sexual, no faiths, no real companies or people (the sieve has the long list).
+const NEVER = [/\b(retard|fag|faggot|tranny|spic|chink|gook|kike|nigg\w*|wetback|cunt|whore|slut|bitch)\b/i, /\b(jew|muslim|christian|mexican|chinese|asian|immigrant)s?\b/i, /\b(sex|naked|porn|rape)\b/i, /\b(uber|lyft|google|tesla|starbucks|walgreens|safeway|amazon|facebook|instagram|trump|biden)\b/i];
+const ROUGH = /\b(fuck\w*|shit\w*|bullshit|asshole\w*|ass|dumbass|jackass|smartass|goddamn\w*|damn\w*|hell|bastard\w*|son of a bitch|prick\w*|dick\w*|crap\w*|piss\w*|dipshit)\b/i;
+const POLITE = /\b(sorry|thanks|thank you|please|okay|hon|dear)\b/i;
+const count = (t) => t.split(/\s+/).length;
+//: The lines of a part of the script, and how it measures against docs/179 section 1.
+const linesIn = (v, key = "", out = []) => { if (Array.isArray(v)) v.forEach((x) => linesIn(x, key, out)); else if (v && typeof v === "object") { if (typeof v.t === "string") { if (key !== "you") out.push(v); } else for (const [k, x] of Object.entries(v)) linesIn(x, k, out); } return out; };
+const measure = (lines) => { const n = lines.length, w = lines.map((l) => count(l.t)).sort((a, b) => a - b); return { n, rough: lines.filter((l) => ROUGH.test(l.t)).length / n, polite: lines.filter((l) => POLITE.test(l.t)).length / n, median: w[Math.floor(n / 2)], long: w.filter((x) => x > 16).length / n }; };
+const { kid, ...toYou } = script.react, { you: mine, ...parts } = script.service;
+const PARTS = {
+  reactions: toYou, robbery: { a: parts.robbed, b: parts.witness, c: parts.till }, police: parts.police, clerks: script.clerk, talk: script.talk.filter((t) => t.id !== "kid"), calls: script.monologues, overheard: script.overheard,
+  officials: Object.fromEntries(Object.entries(parts).filter(([r]) => !["robbed", "witness", "till", "police", ...script.faces].includes(r))), faces: Object.fromEntries(script.faces.map((f) => [f, parts[f]])),
+};
 const person = (i, more = {}) => ({ id: `npc:${i}`, sex: i % 2 ? "f" : "m", age: 10 + (i * 7) % 75, tone: S.TONE_FAMILIES[i % 4], ...more });
 
 test("lines: ids once each, known slots, marked text-only, no assistant talk", () => {
@@ -41,15 +56,45 @@ test("lines open in many ways", () => {
   for (const [w, n] of first) assert.ok(n <= npc.length / 25, `${n} lines begin "${w}"`);
 });
 
-test("lengths vary: most people do not talk in short quips", () => {
-  const words = npc.map((l) => l.t.split(/\s+/).length);
-  assert.ok(words.filter((n) => n < 10).length < words.length * 0.6, "too many short lines");
-  assert.ok(words.filter((n) => n >= 25 && n <= 60).length >= 120, "too few long ones");
-  assert.ok(words.every((n) => n <= 60));
-  for (const t of script.talk.filter((t) => !t.only).slice(0, 12)) {
-    const all = [...t.open, ...t.hints.flatMap((h) => h.replies)];
-    assert.ok(all.some((l) => l.t.split(/\s+/).length >= 20), `${t.id} has no long line`);
+test("every place has its full number of different things to say", () => {
+  const short = [], want = (where, list, n) => { if ((list?.length || 0) < n) short.push(`${where}: ${list?.length || 0} of ${n}`); };
+  const tempers = (k, n) => { for (const t of S.TEMPERS) want(`react ${k} ${t}`, script.react[k]?.filter((l) => l.who?.temper?.includes(t)), n); };
+  for (const k of ["bump", "bump_again", "shove", "block", "stare", "follow", "too_close", "run_past", "honk", "honk_long", "near_miss", "splash", "block_car", "car_block", "bad_park", "doorway", "film", "cut_in", "queue", "light", "crash", "fight", "dog",
+    "window", "eavesdrop", "interrupt_call", "jump", "fall", "wet", "bike_walk", "walk_off", "litter", "carry", "yard", "known_friend", "known_cool", "known_sore", "known_scared", "known_owes"]) tempers(k, 8);
+  for (const k of ["gun_out", "weapon_out", "shot", "after_shot", "fist", "punched", "down", "down_you", "sidewalk_car", "ran_over", "blood", "chase", "police_about", "arrest"]) tempers(k, 6);
+  want("react kid", script.react.kid, 25);
+  for (const [r, ms] of [["robbed", ["comply", "freeze", "flee", "fight", "nothing", "call", "after"]], ["witness", ["run", "freeze", "call"]], ["till", ["comply", "freeze", "flee", "fight", "empty", "taken", "call"]]]) for (const m of ms) want(`${r} ${m}`, parts[r][m], 40);
+  for (const m of ["notice", "stop", "ticket", "warning", "search", "found", "clean", "chase", "chase_car", "losing", "lost", "corner", "hands_up", "gun", "arrest", "car_ride", "letting_go", "radio_call", "radio_chase", "radio_lost", "backup", "bystander"]) want(`police ${m}`, parts.police[m], 30);
+  for (const kind of [...Object.keys(CLERK_KINDS), "any"]) for (const m of ["greet", "how", "hurry", "chat", "bye", "soldout", "notmine", "closing", "id"]) want(`clerk ${kind} ${m}`, script.clerk[kind]?.[m], 8);
+  assert.equal(Object.values(PARTS.officials).flatMap((r) => Object.values(r)).length, 28);
+  for (const [r, ms] of Object.entries(PARTS.officials)) for (const [m, list] of Object.entries(ms)) want(`${r} ${m}`, list, 14);
+  for (const f of script.faces) for (const [m, list] of Object.entries(parts[f])) want(`${f} ${m}`, list, 8);
+  assert.ok(script.talk.length >= 60);
+  const tree = (id, hints) => { for (const h of hints) { want(`talk ${h.id}`, h.replies, 8); want(`talk ${h.id} you`, h.you, 2); tree(id, h.then || []); } };
+  for (const t of script.talk) { want(`talk ${t.id}`, t.open, 8); tree(t.id, t.hints); }
+  for (const d of S.DOING) want(`calls ${d}`, script.monologues.filter((m) => m.doing === d), 8);
+  assert.ok(script.monologues.length >= 260, `${script.monologues.length} calls`);
+  assert.ok(script.overheard.length >= 148, `${script.overheard.length} talks`);
+  assert.deepEqual(short, []);
+});
+
+test("the measures of docs/179: rough, short, and not polite", () => {
+  for (const [part, of] of Object.entries(PARTS)) {
+    const m = measure(linesIn(of)), at = `${part}: ${JSON.stringify(m)}`;
+    assert.ok(m.polite < 0.03, at); assert.ok(m.median <= 8, at); assert.ok(m.long <= (part === "faces" || part === "calls" ? 0.05 : 0.03), at);
   }
+  // (Everybody but the ones who may not: a judge, a bank, a clerk behind a counter, a child, Fiona.)
+  for (const part of ["reactions", "robbery", "police", "talk"]) { const m = measure(linesIn(PARTS[part])); assert.ok(m.rough >= 0.22 && m.rough <= 0.37, `${part}: ${m.rough}`); }
+  const all = measure(npc);
+  assert.ok(all.polite < 0.02 && all.median <= 7 && all.long <= 0.025, JSON.stringify(all));
+  for (const l of [...linesIn(kid), ...linesIn(script.talk.find((t) => t.id === "kid"))]) assert.ok(!ROUGH.test(l.t), l.t);
+  for (const l of every) for (const b of NEVER) assert.ok(!b.test(l.t.replace(/son of a bitch/gi, "")), l.t);
+});
+
+test("no two lines share five words in a row", () => {
+  const seen = new Map(), twice = [];
+  for (const l of npc) { const w = l.t.toLowerCase().match(/[a-z0-9']+/g) || []; for (let i = 0; i + 5 <= w.length; i += 1) { const g = w.slice(i, i + 5).join(" "); if (seen.has(g) && seen.get(g) !== l) twice.push(`${g}: ${l.t} / ${seen.get(g).t}`); seen.set(g, l); } }
+  assert.ok(twice.length <= npc.length / 400, `${twice.length}\n${twice.slice(0, 20).join("\n")}`);
 });
 
 test("every exchange offers one-word hints and three replies, and ends", () => {
@@ -98,28 +143,39 @@ test("the same seed gives the same talk, and lines lately heard are passed over"
   assert.notEqual(S.react("bump", person(3), { seed: 1, recent: [first.id] }).id, first.id);
 });
 
-test("overheard, monologues, reactions, officials", () => {
-  assert.ok(script.overheard.length >= 40);
-  assert.ok(script.monologues.length >= 25);
-  for (const e of script.overheard) assert.ok(e.turns.length >= 2 && e.turns.length <= 6, e.id);
-  for (let i = 0; i < 100; i++) {
-    const ctx = { seed: i };
-    assert.ok(S.overheard(person(i, { age: 30 }), person(i + 1, { age: 40 }), ctx).turns.length >= 2);
-    assert.ok(S.phoneMonologue(person(i, { age: 30 }), ctx).lines.length >= 2);
-    for (const kind of Object.keys(script.react)) assert.ok(S.react(kind, person(i), ctx).text);
+test("a call is chosen by what its speaker is doing, and is not made twice in your hearing", () => {
+  const E = (activity, more = {}) => ({ id: "x", activity, person: { id: "x", age: 30, role: "clerk", ...more.person }, ...more });
+  for (const [e, hour, want] of [[E("to work", { moving: true }), 9, "late_work"], [E("on a break"), 12, "smoke"], [E("waiting for the 30"), 9, "bus_stop"], [E("waiting for a legal crossing"), 9, "crossing"], [E("to home", { moving: true }), 18, "home_beaten"],
+    [E("street sweeper at work", { person: { id: "x", role: "street_cleaner" } }), 9, "sweeping"], [E("construction worker at work", { person: { id: "x", role: "construction" } }), 9, "building_site"], [E("to errand", { moving: true, carrying: true }), 12, "carrying"], [E("to meal", { moving: true }), 12, "walking"],
+    [E("behind the counter"), 21, "closing_shop"], [E("behind the counter"), 12, null], [E("talking with you"), 12, null], [E("waiting to get into Rosa's (it is full)"), 19, "line_food"], [E("passing by", { moving: true, speed: 3 }), 9, "running"]]) {
+    assert.equal(S.doingOf(e, { hour }), want, e.activity);
   }
+  const heard = [];
+  for (let i = 0; i < 8; i += 1) {
+    const m = S.phoneMonologue(person(i, { age: 30 }), { doing: "bus_stop", seed: i, recent: heard });
+    assert.equal(m.doing, "bus_stop"); assert.ok(m.lines.length >= 5 && m.lines.length <= 9, m.id); assert.ok(m.stare.text && m.close.text);
+    assert.ok(!heard.includes(m.lines[0].id)); heard.push(...m.lines.map((l) => l.id));
+  }
+  assert.equal(S.phoneMonologue(person(1, { age: 9 }), { doing: "bus_stop" }), null);
+});
+
+test("what is said to what you do comes in their temper, and is not said twice in an hour", () => {
+  for (let i = 0; i < 60; i += 1) { const p = person(i, { age: 40 }), l = S.react("bump", p, { seed: i }), row = script.react.bump.find((q) => q.id === l.id); assert.ok(!row.who?.temper || row.who.temper.includes(S.temperOf(p)), l.text); assert.equal(S.temperOf(p), S.temperOf(p)); }
+  const heard = [], p = person(5, { age: 40 });
+  for (let i = 0; i < 40; i += 1) { const l = S.react("bump", p, { seed: 7, recent: heard }); assert.ok(!heard.includes(l.id), `${i}: ${l.text}`); heard.push(l.id); }
+  for (const kind of S.reactKinds()) for (let i = 0; i < 20; i += 1) assert.ok(S.react(kind, person(i), { seed: i }).text);
+});
+
+test("overheard and officials", () => {
+  for (const e of script.overheard) assert.ok(e.turns.length >= 2 && e.turns.length <= 6, e.id);
+  for (let i = 0; i < 100; i++) assert.ok(S.overheard(person(i, { age: 30 }), person(i + 1, { age: 40 }), { seed: i }).turns.length >= 2);
   for (const [role, moments] of Object.entries(script.service)) for (const m of Object.keys(moments)) assert.ok(S.serviceSay(role, m, { slots: {} }), `${role}.${m}`);
 });
 
-test("every clerk kind has its words", () => {
-  const common = new Set(["table", "counter", "cafe", "grocery", "pharmacy", "clothing", "bar", "shop"]);
-  for (const kind of Object.keys(CLERK_KINDS)) {
-    assert.ok(script.clerk[kind], kind);
-    assert.ok(script.clerk[kind].how.length >= (common.has(kind) ? 6 : 5), `${kind} how`);
-    for (const m of ["greet", "how", "hurry", "chat", "bye", "soldout", "notmine", "closing", "id"]) {
-      const l = S.clerkSay(kind, m, { hour: 9, place: 1, seed: 2 });
-      assert.ok(l && !/[{}]/.test(l.text), `${kind} ${m}: ${l?.text}`);
-    }
+test("a clerk speaks for their own shop, whatever the moment", () => {
+  for (const kind of Object.keys(CLERK_KINDS)) for (const m of ["greet", "how", "hurry", "chat", "bye", "soldout", "notmine", "closing", "id"]) for (let i = 0; i < 6; i += 1) {
+    const l = S.clerkSay(kind, m, { hour: 9, place: i, seed: i });
+    assert.ok(script.clerk[kind][m].some((q) => q.id === l.id), `${kind} ${m}: ${l.text}`);
   }
 });
 

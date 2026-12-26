@@ -212,3 +212,62 @@ r: It was, till you asked.
 r: You're at nine minutes, forty of it's me breathing.
 r: Less than bail.
 r: Hang up faster next time.
+
+# Asked a hand (npc-favours.mjs decides; these say so).
+@serv favour help
+l: Fine. Before I think about it.
+l: All right. You've got me till I get bored.
+l: Yeah, go on. I was only going home.
+l: Quick. And we never talk about it.
+l: Okay. But you're telling people I was nice.
+l: Sure. My back's already ruined.
+l: Go. Lead. I'm right behind you, I hate it here.
+l: This better come with a story.
+l: Damn it. Fine. You've got that face.
+l: One time. This is the one time.
+l: You're lucky. I had a sandwich, I'm in a good mood.
+l: Yeah. All right. What's the worst that could happen, don't answer that.
+@serv favour argue
+l: Depends. How long, and who's watching?
+l: That's a lot, from somebody whose name I don't know.
+l: Ask me again, but worry more.
+l: And I get what? Say it out loud, so we both hear it.
+l: Half. I'll do half of that.
+l: I did somebody a favor once. He's got my drill.
+l: Make it sound shorter.
+l: Is it legal? Don't tell me. Is it far?
+l: Maybe. Talk me into it, you've got till the light changes.
+l: You're going to have to want it more than that.
+@serv favour argue_pay
+l: Not for free. What am I, a charity?
+l: For money. I'd do it for money.
+l: I've got a price. It's not a mean one.
+l: Put something in my hand and ask me again.
+l: My time's cheap. It's not nothing.
+l: Everybody wants a hand. Nobody wants to rent one.
+l: Sure. That'll cost you.
+l: I'll do it. There's a fee. There's always been a fee.
+l: Cash. Then I'll care.
+l: Now you're asking me to work. Work's got a number on it.
+@serv favour refuse
+l: No. God, no.
+l: Nope. I just got these shoes.
+l: I'd love to. That's a lie. No.
+l: Ask him. He looks strong and stupid.
+l: I don't even do that for my brother.
+l: Can't. I've got a thing. It's called my life.
+l: Hell no.
+l: Try somebody with a soft heart. She's usually on the corner.
+l: I helped a guy once. Never again. He's in my will now.
+l: Not with this knee.
+l: You want that done? So does everybody. No.
+l: Funny. No.
+@serv favour ignore
+l: Hm? No.
+l: I don't speak that.
+l: Not you.
+l: He's talking to somebody. It isn't me.
+l: Whatever it is, I gave last week.
+l: Nah.
+l: I'm not here.
+l: Keep it moving, I've got nothing.

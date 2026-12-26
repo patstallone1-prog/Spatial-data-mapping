@@ -6,7 +6,7 @@
     python3 tools/npc-voices/write_kaggle.py fetch  <folder>
 
 ``requests.jsonl``: scenes.py's. A session (private; our own words and nothing else go up: no key, no name) takes
-llama.cpp's server from ``talk-server``'s output, the weights from Hugging Face (Apache 2.0, no token), answers the
+llama.cpp's server from conda-forge, the weights from Hugging Face (Apache 2.0, no token), answers the
 requests in many slots at once, writes each as it comes and stops itself in time, before Kaggle would.
 """
 import base64
@@ -37,9 +37,14 @@ ASKS = [json.loads(l) for l in zlib.decompress(base64.b64decode(open(__file__).r
 W = "/kaggle/working"
 def say(*a): print(f"[{time.time() - T0:.0f}s]", *a, flush=True)
 def sh(cmd): say(cmd[:180]); return subprocess.run(cmd, shell=True).returncode
-SERVER = next((os.path.join(d, "llama-server") for d, _, f in os.walk("/kaggle/input") if "llama-server" in f), None)
-assert SERVER, "no server"
-sh(f"cp {SERVER} /tmp/llama-server && chmod +x /tmp/llama-server; nvidia-smi -L")
+# llama.cpp ready built for CUDA, from conda-forge (MIT).
+sh("nvidia-smi -L; cd /tmp && curl -fsSL https://github.com/mamba-org/micromamba-releases/releases/latest/download/micromamba-linux-64 -o mm && chmod +x mm")
+for spec in ("llama.cpp=*=cuda129*", "llama.cpp=*=cuda*"):
+    if sh(f"CONDA_OVERRIDE_CUDA=13.0 /tmp/mm create -y -q -r /tmp/mamba -n l -c conda-forge '{spec}' 2>&1 | tail -5; test -x /tmp/mamba/envs/l/bin/llama-server") == 0: break
+SERVER = "/tmp/mamba/envs/l/bin/llama-server"
+assert os.path.exists(SERVER), "no server"
+os.environ["LD_LIBRARY_PATH"] = "/tmp/mamba/envs/l/lib:/usr/local/nvidia/lib64:" + os.environ.get("LD_LIBRARY_PATH", "")
+sh(SERVER + " --version; " + SERVER + " --list-devices")
 def ask(q, sampler):
     b = {"messages": [{"role": "system", "content": q["system"]}, {"role": "user", "content": q["user"]}], "max_tokens": q.get("max", 420), "cache_prompt": True, "seed": q["seed"], **sampler}
     r = json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8080/v1/chat/completions", json.dumps(b).encode(), {"Content-Type": "application/json"}), timeout=900))
@@ -49,7 +54,7 @@ for k, (name, repo, file) in enumerate(MODELS):
     until = T0 + share * (k + 1)
     url = f"https://huggingface.co/{repo}/resolve/main/{file}"
     if sh(f"cd /tmp && rm -f m.gguf && curl -fsSL --retry 5 -C - -o m.gguf '{url}' && ls -la m.gguf"): say("no weights", name); continue
-    p = subprocess.Popen(["/tmp/llama-server", "-m", "/tmp/m.gguf", "-ngl", "99", "-c", str(SLOTS * CTX), "-np", str(SLOTS), "--port", "8080", "-fa", "on", "-b", "2048", "-ub", "512"], stdout=open(f"{W}/server-{name}.log", "w"), stderr=subprocess.STDOUT)
+    p = subprocess.Popen([SERVER, "-m", "/tmp/m.gguf", "-ngl", "99", "-c", str(SLOTS * CTX), "-np", str(SLOTS), "--port", "8080", "-fa", "on", "-b", "2048", "-ub", "512"], stdout=open(f"{W}/server-{name}.log", "w"), stderr=subprocess.STDOUT)
     up = False
     for _ in range(200):
         time.sleep(3)
@@ -99,7 +104,7 @@ def start(folder, name, requests, models, hours=2.0, slots=16, ctx=2048):
     me = user()
     (d / "kernel-metadata.json").write_text(json.dumps({
         "id": f"{me}/{name}", "title": name, "code_file": "run.py", "language": "python", "kernel_type": "script", "is_private": "true", "enable_gpu": "true",
-        "enable_internet": "true", "dataset_sources": [], "competition_sources": [], "kernel_sources": [f"{me}/talk-server"], "model_sources": []}))
+        "enable_internet": "true", "dataset_sources": [], "competition_sources": [], "kernel_sources": [], "model_sources": []}))
     words = cli("kernels", "push", "-p", str(d), "-t", str(limit + 900), "--accelerator", "NvidiaTeslaT4")
     jobs = json.loads((folder / "jobs.json").read_text()) if (folder / "jobs.json").exists() else {}
     jobs[name] = {"ref": f"{me}/{name}", "requests": str(requests), "asks": len(asks), "models": models, "at": time.time(), "said": words[-300:]}

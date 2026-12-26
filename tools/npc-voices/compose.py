@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""The lines that go in the game, chosen from the marked ones and written out as tools/npc-voices/src/*.txt.
+
+    compose.py <work folder> <marked.jsonl>...
+
+In the work folder: ``mine.txt`` (lines of ours: "@react.bump hothead" or "@serv.police.stop", then a line each), which
+go first; ``out.txt`` (lines read and thrown out); ``edits.txt`` ("old => new", a line put right). A section's lines are
+the best marked that keep it varied: no first word twice while there is another, a rough word in about three of ten.
+"""
+import collections
+import json
+import re
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import places as P  # noqa: E402
+from cards import TEMPERS, cards  # noqa: E402
+from sieve import ROUGH, Seen, fault, words  # noqa: E402
+
+SRC = Path(__file__).resolve().parent / "src"
+HOW_MANY = {"danger": 30, "known": 40, "react": 40, "rob": 40, "police": 30, "clerk": 8, "official": 14, "face": 8, "talk.o": 8, "talk": 8}
+#: Sections where a word of the line is the moment something is done (docs/176).
+BEAT = {("till", m): r"^(open|there|take)" for m in ("comply", "freeze", "flee", "empty")} | {("robbed", m): r"^(here|there|take)" for m in ("comply", "freeze")} | {(f, "pay"): r"^(here|there|take)" for f in P.FACES}
+CLEAN = {"judge", "bailiff", "doctor", "banker", "reception", "clerk", "fiona"}      # (who seldom or never swear)
+ROUGH_AIM = 0.31
+TYPE_OF = {c["id"]: c["type"] for c in cards()}
+
+
+def read_hand(folder):
+    mine, out, edits, at = collections.defaultdict(list), set(), {}, None
+    for name in ("mine.txt", "out.txt", "edits.txt"):
+        f = folder / name
+        if not f.exists():
+            continue
+        for row in f.read_text(encoding="utf-8").splitlines():
+            row = row.strip()
+            if not row or row.startswith("#"):
+                continue
+            if name == "mine.txt":
+                if row.startswith("@"):
+                    section, *tag = row[1:].split()
+                    at = (section, tag[0] if tag else "")
+                else:
+                    mine[at].append(row)
+            elif name == "out.txt":
+                out.add(row)
+            else:
+                a, _, b = row.partition(" => ")
+                edits[a] = b
+    return mine, out, edits
+
+
+def beat(section, t):
+    want = BEAT.get(tuple(section.split(".")[1:3]))
+    if not want:
+        return t
+    bits = t.split(" ")
+    i = next((i for i, w in enumerate(bits) if re.match(want, w.lower().strip("'\""))), None)
+    if i is None:
+        return None
+    bits[i] = "*" + bits[i]
+    return " ".join(bits)
+
+
+def choose(lines, n, seen, aim, first=None):
+    """The best ``n`` of ``lines`` ({t, mark}), kept varied. ``first``: how often each first word has been used."""
+    first = collections.Counter() if first is None else first
+    took, rough, pool = [], 0, list(lines)
+    while pool and len(took) < n:
+        def worth(q):
+            r = bool(ROUGH.search(q["t"]))
+            short = (rough + 1) / (len(took) + 1)
+            lean = 1.5 if r and rough / max(1, len(took)) < aim else -3.0 if r and short > aim + 0.08 else 0
+            long = max(0, len(words(q["t"])) - 9) * 0.22
+            return (q.get("mark") if q.get("mark") is not None else 4) + q.get("bonus", 0) + lean - long - 1.6 * first[words(q["t"])[0]]
+        best = max(pool, key=worth)
+        pool.remove(best)
+        if seen.copy(best["t"]):
+            continue
+        seen.add(best["t"])
+        first[words(best["t"])[0]] += 1
+        rough += bool(ROUGH.search(best["t"]))
+        took.append(best)
+    return took
+
+
+def main(folder, files):
+    folder = Path(folder)
+    mine, out, edits = read_hand(folder)
+    by, whole, seen, short = collections.defaultdict(list), collections.defaultdict(list), Seen(), []
+    for f in files:
+        for line in open(f, encoding="utf-8"):
+            q = json.loads(line)
+            if "t" in q:
+                if q["t"] in out:
+                    continue
+                q["t"] = edits.get(q["t"], q["t"])
+                if q["t"]:
+                    by[(q["section"], q.get("tag", ""))].append(q)
+            else:
+                whole[q["section"]].append(q)
+    made = collections.Counter()
+
+    def section(name, kind, tag="", n=None, aim=ROUGH_AIM, first=None):
+        n = n or HOW_MANY[kind]
+        ours = [{"t": t, "mark": 9, "bonus": 6} for t in mine.get((name, tag), []) + (mine.get((name, ""), []) if not tag else [])]
+        pool = by[(name, tag)] if tag else [q for (s, _), rows in by.items() if s == name for q in rows]
+        pool = [q for q in pool if beat(name, q["t"])]
+        got = choose(ours + pool, n, seen, aim, first)
+        made[kind] += len(got)
+        if len(got) < n:
+            short.append(f"{name} {tag}: {len(got)} of {n}")
+        return got
+
+    def lines(name, kind, tempers=False, **k):
+        if not tempers:
+            return [f"l: {beat(name, q['t'])}" for q in section(name, kind, **k)]
+        rows, first = [], collections.Counter()
+        for t in TEMPERS:
+            rows += [f"l: [{t}] {q['t']}" for q in section(name, kind, tag=t, n=HOW_MANY[kind] // 5, first=first)]
+        return rows
+
+    def write(name, about, blocks):
+        blocks = [b for b in blocks if len(b) > 1]
+        if blocks:
+            (SRC / name).write_text(f"# {about} (made by compose.py: put lines right in its edits, or here for good)\n" + "\n".join("\n".join(b) for b in blocks) + "\n", encoding="utf-8")
+
+    have = {s for s, _ in by} | {s for s, _ in mine}
+    write("react.txt", "What people say to what you do to them, by temper", [[f"@react {k}", *lines(f"react.{k}", kind, True)] for kind, table in (("react", P.REACT), ("danger", P.DANGER), ("known", P.KNOWN)) for k in table if f"react.{k}" in have]
+          + [["@react kid", *lines("react.kid", "react", n=30, aim=0)]] * ("react.kid" in have))
+    write("rob.txt", "A robbery's words", [[f"@serv {r} {m}", *lines(f"serv.{r}.{m}", "rob")] for r, m in P.ROB if f"serv.{r}.{m}" in have])
+    write("police.txt", "The police", [[f"@serv police {m}", *lines(f"serv.police.{m}", "police")] for m in P.POLICE if f"serv.police.{m}" in have])
+    write("clerk.txt", "Behind a counter: every kind of shop, every moment, in its own words", [[f"@clerk {k} {m}", *lines(f"clerk.{k}.{m}", "clerk", aim=0.16)] for k in P.SHOPS for m in P.COUNTER if f"clerk.{k}.{m}" in have])
+    write("office.txt", "Hospital, court, bank, boss, landlord, cab", [[f"@serv {r} {m}", *lines(f"serv.{r}.{m}", "official", aim=0 if r in CLEAN else 0.3)] for r, m in P.OFFICIALS if f"serv.{r}.{m}" in have])
+    write("faces.txt", "The four known faces", [b for f in P.FACES if f"serv.{f}.greet" in have for b in [[f"@face {f}", ""], *[[f"@serv {f} {m}", *lines(f"serv.{f}.{m}", "face", aim=0 if f in CLEAN else 0.25)] for m in P.FACE_MOMENTS]]])
+
+    talks = []
+    for t in P.TOPICS:
+        if f"talk.{t['id']}.o" not in have:
+            continue
+        kid = t["id"] == "kid"
+        aim = 0 if kid else ROUGH_AIM
+        rows = [" ".join(["@talk", t["id"], *t["flags"], *([f"{'hour' if t['when'] == 'night' else 'weather'}={t['when']}"] if t["when"] else [])])]
+        rows += [f"o: {q['t']}" for q in section(f"talk.{t['id']}.o", "talk.o", aim=aim)]
+        for path, word, said in t["hints"]:
+            rows += [f"{'>>' if '.' in path else '>'} {word}", *[f"y: {s}" for s in said], *[f"r: {q['t']}" for q in section(f"talk.{t['id']}.{path}", "talk", aim=aim)]]
+        talks.append(rows)
+    write("talk.txt", "Conversations in the street", talks)
+
+    phone = []
+    for doing in P.DOING:
+        rows, shapes, who = sorted(whole.get(f"call.{doing}", []), key=lambda q: -(q.get("mark") or 0)), set(), set()
+        rows = [q for q in rows if q["id"] not in out]
+        for loose in (False, True):
+            for q in rows:
+                if len(shapes) >= P.CALLS_EACH or q.get("used") or (not loose and (q["shape"] in shapes or q["card"] in who)) or q["shape"] in shapes:
+                    continue
+                q["used"] = True
+                shapes.add(q["shape"])
+                who.add(q["card"])
+                made["call"] += 1
+                put = lambda t: edits.get(t, t)
+                types = f" types={','.join(P.DOING_TYPES[doing])}" if doing in ("cab", "delivering", "building_site", "guard") else ""
+                phone.append([f"@phone {doing}{types}", *[f"m: {put(t)}" for t in q["lines"] if put(t)], f"stare: {put(q['stare'])}", f"close: {put(q['close'])}"])
+                made["call lines"] += len(q["lines"]) + 2
+        if rows and len(shapes) < P.CALLS_EACH:
+            short.append(f"call.{doing}: {len(shapes)} of {P.CALLS_EACH}")
+    write("phone.txt", "On the telephone, by what they are doing", phone)
+    over = []
+    for key, types, *_ in P.PAIRS:
+        rows = [q for q in whole.get(f"over.{key}", []) if q["id"] not in out]
+        if not rows:
+            if whole:
+                short.append(f"over.{key}: none")
+            continue
+        q = max(rows, key=lambda q: q.get("mark") or 0)
+        over.append([f"@over {key}{f' types={types}' if types else ''}", *[f"{a}: {edits.get(t, t)}" for a, t in q["turns"][:6]]])
+        made["over"] += 1
+    write("overheard.txt", "Two people talking near you", over)
+    print(dict(made))
+    print(len(short), "short:", "; ".join(short[:60]))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1], sys.argv[2:])
