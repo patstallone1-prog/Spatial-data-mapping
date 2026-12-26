@@ -2774,7 +2774,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (!r) return false;
     hideClerk(); clerk.dismissed = e.id; clerk.said = [...clerk.said, r.said?.id, r.line?.id].filter(Boolean).slice(-24);
     const mine = r.said && talkBar?.tell("!you", { id: "!you", name: "You", sex: ctx.avatarSex?.() || null, age: 30 }, r.said, me(), { db: 66 }), wait = mine ? mine.took + 0.2 : 0;
-    if (r.deed) talkDo(r.deed, who, e, { place, line });
+    if (r.deed) talkDo(r.deed, who, e, { place, line, wait });
     // (Their answer is read in the box, if it comes back; else over it.)
     const back = !r.ends && !["menu", "browse", "checkout"].includes(r.deed);
     if (r.line) talkBar?.later(e.id, { ...who, role: "shopkeeper" }, r.line, { x: e.x, z: e.z }, wait, { boxed: back });
@@ -3001,7 +3001,7 @@ diffuseColor.rgb *= kbCloth;`);
   function talkDo(deed, who, e, more = {}) {
     if (deed === "attack") { if (e) { ctx.faceTo?.(e.x, e.z); swingKey(e.id); } }
     else if (deed === "giveup") police.surrender();
-    else if (deed === "checkout") floor.pay({ kind: "staffed", lane: 1 }, gameHour()).then((r) => { if (r?.ok) { const b = clerkSay(more.line.kind, "bye", clerkContext(more.place, e)); if (b) talkBar?.tell(e.id, who, b, { x: e.x, z: e.z }); } });
+    else if (deed === "checkout") floor.pay({ kind: "staffed", lane: 1 }, gameHour()).then((r) => { if (r?.ok) { const b = clerkSay(more.line.kind, "bye", clerkContext(more.place, e)); if (b) talkBar?.later(e.id, who, b, { x: e.x, z: e.z }, more.wait || 0); } });
     else if (deed === "menu" || deed === "browse") shopWindowUI().open(windowSpec(more.place, more.line));
     else if (deed.startsWith("give_")) send("give_cash", { npc: { id: who.id, name: who.name, x: e?.x, z: e?.z }, amount: Number(deed.slice(5)) }).then((r) => { notify(r.ok ? `You give ${String(who.name).split(" ")[0]} ${R.fmt(r.given)}.` : r.error); refresh(); });
   }

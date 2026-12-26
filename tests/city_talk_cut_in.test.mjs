@@ -102,3 +102,8 @@ test("a number picks a choice and leaves the hand as it was: no slot is taken by
   at.box = ["a", "b"]; press(1); assert.deepEqual([at.picked, at.slots], [[2, "box1"], [2]]);
   assert.match(src, /body:has\(#city-say \.hints\) #city-bar \.slot:not\(\.hands\) em,body:has\(#city-clerk \.say\)[^{]*\{visibility:hidden\}/);
 });
+test("everything the page asks of the shop's floor is there to be asked (Check out once called a pay() that was not)", async () => {
+  const view = fs.readFileSync(new URL("../docs/city/view.mjs", import.meta.url), "utf8"), src = fs.readFileSync(new URL("../docs/city/shop-floor.mjs", import.meta.url), "utf8");
+  const given = src.slice(src.lastIndexOf("  return { room, fitted, pay")), asked = new Set([...view.matchAll(/\bfloor\.([a-zA-Z_]+)\(/g)].map((m) => m[1]));
+  assert.ok(asked.has("pay")); for (const name of asked) assert.match(given, new RegExp(`\\b${name}\\b`), name);
+});
