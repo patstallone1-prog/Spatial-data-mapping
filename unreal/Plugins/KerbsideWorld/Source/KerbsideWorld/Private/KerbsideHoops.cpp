@@ -555,7 +555,7 @@ void AKerbsideHoops::ReadCourt(FRead& In, float Dt)
             TArray<FTransform> To;
             for (int32 N = 0; N < 26; ++N)
             {
-                const float U = (N + .6f) / 26.f, X = U * (Way.Num() - 1), Size = .07f * (.55f + .75f * (1.f - FMath::Abs(U - .5f)));
+                const float U = (N + .6f) / 26.f, X = U * (Way.Num() - 1), Size = .105f * (.55f + .75f * (1.f - FMath::Abs(U - .5f)));
                 const int32 A = FMath::Min(Way.Num() - 2, FMath::FloorToInt(X));
                 To.Add(FTransform(FQuat::Identity, FMath::Lerp(Way[A], Way[A + 1], X - A), FVector(Size)));
             }

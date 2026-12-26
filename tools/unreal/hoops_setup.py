@@ -327,14 +327,19 @@ def make_materials() -> list[str]:
         m.done("instanced_static_meshes")
         done.append("cord")
     clear = {"blend_mode": unreal.BlendMode.BLEND_TRANSLUCENT, "shading_model": unreal.MaterialShadingModel.MSM_UNLIT}
-    for name, code in (("M_HoopsAim", "return Told.a;"), ("M_HoopsRing", "float r = length(UV - 0.5) * 2; float e = max(fwidth(r), 1e-4); return Told.a * saturate((r - 0.84) / e) * saturate((0.98 - r) / e);")):
+    for name, code in (("M_HoopsAim", "return 0.95;"), ("M_HoopsRing", "float r = length(UV - 0.5) * 2; float e = max(fwidth(r), 1e-4); return Told.a * saturate((r - 0.84) / e) * saturate((0.98 - r) / e);")):
         m = Maker(name, code, **clear)
         if m.kept:
             continue
         from live_city_setup import _to_the_eye
         told = m.told("Told", 0, 0, unreal.LinearColor(1, 1, 1, 0.8))
         n = m.custom(code, {"Told": (told, "RGBA"), "UV": (m.node("TextureCoordinate", -900, 300), "")}, returns="1")
-        m.out(emissive_color=(_to_the_eye(m.mat, told), ""), opacity=(n, ""))
+        ink = told
+        if name == "M_HoopsAim":
+            # (Each dot has a dark edge: white ones were not to be seen against a bright sky.)
+            ink = m.custom("return lerp(float3(0.004, 0.006, 0.012), Told.rgb, smoothstep(0.58, 0.72, dot(normalize(N), normalize(V))));",
+                           {"Told": (told, "RGBA"), "N": (m.node("VertexNormalWS", -900, 420), ""), "V": (m.node("CameraVectorWS", -900, 520), "")})
+        m.out(emissive_color=(_to_the_eye(m.mat, ink), ""), opacity=(n, ""))
         m.done(*(("instanced_static_meshes",) if name == "M_HoopsAim" else ()))
         done.append(name)
     m = Maker("M_HoopsShoe", SHOE_HLSL + "calm 1")
