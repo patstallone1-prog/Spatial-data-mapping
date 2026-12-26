@@ -51,7 +51,7 @@ r: helps us a little
 r: better than yesterday
 r: probably good. ive been wrong
 r: its not bad
-> 3 Ask worse
+> 3 Ask more
 y: what else
 r: not over text
 r: call me after five
@@ -101,7 +101,7 @@ r: thats normal. just dont talk in there
 r: me too some days. let me talk
 r: you just sit there. try to sleep
 r: yeah. dont drink tonight
-> 3 Warn late
+> 3 Running late
 y: what if im late
 r: then they put out a warrant
 r: dont be. i cant cover for you
@@ -138,7 +138,7 @@ r: upstairs, {court}. gray suit
 r: {court}. follow the signs
 r: im on the bench outside {court}
 r: {court}. ask the guy at the metal detector
-> 3 Warn late
+> 3 Running late
 y: running late. stall them
 r: stall them with what
 r: ill ask about the parking. you have 10 min
@@ -166,7 +166,7 @@ m: line at security is long today. leave now. {court}
 m: {court}. an hour. tell me youre on the way
 @text boss welcome
 m: {name}? you got the job. {title} at {place}. come to the back door
-> 1 Ask start
+> 1 Ask hours
 y: when do i start
 r: look in the app. first one that's up
 r: hours are in the app
@@ -210,14 +210,14 @@ r: ok hurry
 r: great. line's to the door
 r: ok. bring ice if you pass a store
 r: finally somebody answers
-> 2 Warn late
+> 2 Running late
 y: might be a bit late
 r: how late
 r: a bit is what
 r: come on. today?
 r: give me a number
 r: jesus. ok how long
-> 3 Ask swap
+> 3 Swap shifts
 y: can i swap
 r: if you find somebody
 r: with who
@@ -392,7 +392,7 @@ r: ok. not there yet
 r: still a few blocks
 r: wave when you see me
 r: stay there
-> 2 Ask minute
+> 2 Buy time
 y: give me a second
 r: ok. not long
 r: a second's fine
@@ -428,7 +428,7 @@ r: is that you with the bag
 r: i see you
 r: dont see you
 r: run
-> 2 Ask minute
+> 2 Buy time
 y: one minute
 r: dont have one. {seconds} sec
 r: {seconds} seconds. not a minute
@@ -529,14 +529,14 @@ m: i left. thats a no show, sorry
 m: no {name}, no ride
 @text driver aboard
 m: got em. going
-> 2 Ask speed
+> 2 Rush them
 y: im in a hurry
 r: so's everybody. hold on
 r: going as fast as they are
 r: its red. what do you want
 r: ok ill take the side streets
 r: im doing what i can
-> 3 Ask quiet
+> 3 Request quiet
 y: can we not talk
 r: sure
 r: fine by me
@@ -572,14 +572,14 @@ r: you said that last month. what day
 r: today?
 r: give me a day
 r: all of it or some of it
-> 2 Report heat
+> 2 Report problem
 y: the heats still broken
 r: guy's coming thursday
 r: i called him. he hasnt called back
 r: i know. still due
 r: hes waiting on a part
 r: sending somebody this week
-> 3 Deny chair
+> 3 Deny it
 y: not my chair
 r: then whose is it
 r: 2b says its yours

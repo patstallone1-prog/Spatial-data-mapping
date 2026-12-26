@@ -62,7 +62,7 @@ test("texts: one of the city's people is answered by a word, never by typing", (
   assert.ok(t.data.hints.length >= 2); assert.ok(t.msgs.some((m) => /40/.test(m.text)), "the seconds are the ride's own");
   assert.equal(w.submit("ana", "send_message", { thread: t.id, text: "hello there" }).ok, false);
   assert.equal(w.submit("ana", "reply_text", { thread: t.id, hint: "nonsense" }).ok, false);
-  const n = t.msgs.length, wait = t.data.hints.find((h) => /minute|wait/i.test(h.word));
+  const n = t.msgs.length, wait = t.data.hints.find((h) => /buy time/i.test(h.word));
   assert.equal(w.submit("ana", "reply_text", { thread: t.id, hint: wait.id }).ok, true);
   assert.equal(row().msgs.length, n + 2); assert.equal(row().msgs[n].from, "ana"); assert.equal(row().data.hints, null);
   assert.equal(w.rideState("ana").extend, true, "a minute more is really given");
@@ -105,12 +105,12 @@ test("an insult and a threat have consequences by temper; a deed is offered only
 });
 test("an officer, a guard, somebody you hurt, one who has stopped you: each has their own list", () => {
   const words = (o, more = {}) => { const c = new Conversation({ who: who(o), can: () => true, ctx: { seed: 5 }, ...more }); if (!more.set) assert.ok(c.begin().text); return c.options().map((x) => x.word); };
-  assert.deepEqual(words({ job: "police" }), ["Show respect", "Ask trouble", "Ask directions", "Leave", "Insult", "Attack"]);
-  assert.deepEqual(words({ job: "security_guard" }), ["Sympathize", "Ask job", "Test them", "Leave", "Insult", "Attack"]);
+  assert.deepEqual(words({ job: "police" }), ["Show respect", "Ask news", "Ask directions", "Leave", "Insult", "Attack"]);
+  assert.deepEqual(words({ job: "security_guard" }), ["Sympathize", "Ask job", "Bluff", "Leave", "Insult", "Attack"]);
   assert.deepEqual(words({}, { set: "hurt" }), ["Apologize", "Check injuries", "Leave", "Blame them", "Threaten", "Attack"]);
-  assert.deepEqual(words({}, { set: "stopped" }), ["Cooperate", "Ask why", "Beg off", "Make excuse", "Argue", "Insult"]);
+  assert.deepEqual(words({}, { set: "stopped" }), ["Cooperate", "Ask why", "Beg", "Make excuse", "Argue", "Insult"]);
   assert.deepEqual(words({}, { set: "crash" }), ["Apologize", "Ask damage", "Offer cash", "Refuse blame", "Blame them", "Threaten"]);
-  assert.deepEqual(words({}, { set: "doctor" }), ["Thank doctor", "Ask injuries", "Ask bill", "Refuse advice", "Complain", "Insult"]);
+  assert.deepEqual(words({}, { set: "doctor" }), ["Thank doctor", "Ask health", "Ask price", "Refuse advice", "Complain", "Insult"]);
   assert.deepEqual(words({}, { set: "medic" }), ["Offer help", "Ask condition", "Deny involvement", "Rush them", "Insult"]);
   assert.deepEqual(words({}, { set: "chased" }), ["Give up", "Plead innocence", "Stall", "Taunt"]);
 });

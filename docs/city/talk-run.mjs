@@ -119,7 +119,7 @@ export class Conversation {
   does(opt) {
     const none = { said: null, line: null, ends: false };
     if (opt.does === "help") { this.menu = "help"; return none; }
-    if (opt.does === "chat") return { ...none, line: this.begin() };
+    if (opt.does === "chat") { const said = opt.say ? this.say(opt.said || { text: opt.say }) : null; return { ...none, said, line: this.begin() }; }
     if (opt.does === "go" && !opt.said) { this.over = true; return { ...none, said: this.say({ text: opt.say || "I'm done. Later." }), ends: true }; }
     const said = this.say(opt.said), line = this.hear(answerChoice(this.set, opt.id, opt.said, this.who, this.context({ turn: this.turn + this.log.length })));
     const fallout = falloutOf(opt.does, this.who, this.set);

@@ -77,7 +77,7 @@ test("a line whose moment has gone is dropped, not said late; what goes with it 
 });
 test("stopped by an officer, chased, in handcuffs: what you can say, for as long as it lasts", async () => {
   const c = await street(), cop = { id: "officer:1", name: "Officer", age: 38, role: "police" };
-  c.how = { set: "stopped", who: cop, at: { id: cop.id, x: 1, z: 0 } }; c.run(0.1); assert.deepEqual(c.shown.hints.map((q) => q.word), ["Cooperate", "Ask why", "Beg off", "Make excuse", "Argue", "Insult"]);
+  c.how = { set: "stopped", who: cop, at: { id: cop.id, x: 1, z: 0 } }; c.run(0.1); assert.deepEqual(c.shown.hints.map((q) => q.word), ["Cooperate", "Ask why", "Beg", "Make excuse", "Argue", "Insult"]);
   c.bar.pickNth(5); assert.ok(c.bar.midTalk("stopped")); c.run(6); assert.ok(script.choices.stopped.find((h) => h.word === "Argue").replies.some((l) => l.id === c.by(cop.id).at(-1).id));
   c.how = { ...c.how, set: "arrested" }; c.run(0.1); assert.equal(c.shown.hints[0].word, "Cooperate"); assert.equal(c.shown.hints.at(-1).word, "Insult"); c.how = null; c.run(0.1); assert.equal(c.shown.hints.length, 0); assert.ok(!c.bar.midTalk("arrested"));
 });

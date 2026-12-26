@@ -4,6 +4,11 @@
 # hotheads swing at an insult, the nervous and the cold walk away from it; a threat makes hotheads swing, the nervous run, the rest call the police.
 @say street
 > 2 Small talk !chat
+y: So. What else?
+y: What's new around here?
+y: How's your day going? Short version.
+y: Seen anything good today?
+y: You from around here?
 > 3 Leave !go
 > 5 Attack !attack
 y: That's it. Come here.
@@ -12,6 +17,9 @@ y: Shut your goddamn mouth.
 y: I'm done talking.
 y: Hold still.
 y: Smile now.
+y: Let's go. Right here.
+y: I warned you.
+y: You want it? Have it.
 > 1 Apologize ?wronged
 y: I was out of line. I'm sorry.
 y: Sorry. That came out wrong.
@@ -141,6 +149,7 @@ y: Sorry about this.
 y: This is for Reno.
 y: You knew this was coming.
 y: No hard feelings.
+y: Ten years I've waited for this.
 > 4 Insult !insult ?heat
 y: You're not my friend. You're a habit.
 y: You've always been a coward.
@@ -177,7 +186,7 @@ r: Say that to the guy who spat on my car.
 r: You want something. What is it?
 r: That's the nicest thing anybody's said since Thursday.
 r: Yeah. Right. Move along.
-> 2 Ask trouble
+> 2 Ask news
 y: What happened here?
 y: Somebody get hurt?
 y: Anything I should know about?
@@ -203,6 +212,8 @@ y: Slow day for real police work?
 y: How many donuts is that?
 y: My taxes bought those boots, and they're ugly.
 y: You peaked in high school.
+y: You blocking the sidewalk, or does it just look that way?
+y: Go write a stroller a ticket.
 r: Say it closer to the damn camera.
 r: Funny. Let's see some ID, comedian.
 r: You done? I've been called worse by a parrot.
@@ -213,6 +224,8 @@ r: One more and I find a reason.
 y: Come on, then. Take the badge off.
 y: Let's see how tough you are.
 y: I've wanted to do this for years.
+y: Call for backup. You'll need it.
+y: You and me. No badge.
 @say guard
 o: Back entrance is around the side. Also closed.
 o: You can look. You can't lean.
@@ -239,7 +252,7 @@ r: A door. Honestly? Just the goddamn door.
 r: Always. That should worry you.
 r: Kids, mostly. And a raccoon. I respect the raccoon.
 r: If I knew that, they'd have to pay me more.
-> 3 Test them
+> 3 Bluff
 y: What if I just walked in?
 y: Would you really stop me?
 y: That door even locked?
@@ -253,6 +266,8 @@ r: Don't. I just got my coffee.
 y: They give you that badge in a cereal box?
 y: Couldn't get into the real cops?
 y: You're a scarecrow with a radio.
+y: Who'd steal anything from here? Who'd want it?
+y: You look like you lost a bet to that uniform.
 r: [hothead] Say it with your chest, asshole. Come on.
 r: [hothead] I've been standing here nine hours hoping for you.
 r: [joker] Frosted Flakes, actually.
@@ -267,6 +282,8 @@ r: [chatty] You know what this pays? No, tell me, do you know?
 y: Guard this.
 y: Let's see that training.
 y: Out of my way.
+y: Whistle for help. Go on.
+y: Wrong door, wrong day.
 @say hurt
 > 1 Apologize
 y: I'm sorry. I'm really sorry.
@@ -326,6 +343,8 @@ r: [chatty] I'm calling them right now! Look at me! I'm calling!
 y: Again, then.
 y: You didn't learn.
 y: Round two.
+y: We're not finished.
+y: Here's the rest of it.
 > 2 Explain
 y: I thought you were somebody else.
 y: I wasn't thinking.
@@ -339,20 +358,37 @@ r: That's not a reason. That's a noise.
 r: Tell that to somebody with a badge.
 @say counter
 > 2 Check out !checkout
+y: I'm ready to pay.
+y: Ring me up.
+y: That's everything. What do I owe you?
+y: Just this. I'm in a hurry.
+y: Can I pay for this?
+y: All right. Hurt me.
 > 3 Leave !go
 > 5 Rob !rob
 > 2 See menu !menu
-> 2 Browse !browse
+y: What've you got today?
+y: Let me see the menu.
+y: I need a minute with the menu.
+y: What do people order here?
+> 2 See goods !browse
+y: Show me what you've got.
+y: I'm just looking.
+y: Got anything new in?
+y: What's on the shelves?
 > 5 Attack !attack
 y: Come around here and say that.
 y: Keep the change.
 y: How's this for a review?
+y: You should've stayed behind the glass.
+y: Service this.
 > 4 Insult !insult ?heat
 y: No wonder it's empty in here.
 y: They pay you for this?
 y: I've had better service from a vending machine.
 y: You're the reason people shop online.
 y: Is there an adult back there?
+y: You move like you're paid by the hour.
 r: Get the hell out. That's the door. The big flat thing.
 r: Barely. And not enough for this shit.
 r: Then go talk to the machine. It's lonely.
@@ -372,6 +408,8 @@ y: You've been decent. Really.
 y: Appreciate it.
 y: You saved my day. Well, my hour.
 y: You didn't sigh at me. I noticed.
+y: Thanks. You're quick.
+y: That's great. Thanks.
 r: Don't tell anybody. They'll all want it.
 r: Tell my boss. Loudly.
 r: I sighed. You missed it.
@@ -379,11 +417,22 @@ r: Sure. That's what they pay me nearly enough for.
 r: Huh. You're welcome. That felt weird.
 r: Come back when it's this slow.
 > 2 Ask help !how
+y: How does this work here?
+y: A little help?
+y: I've never been in here. Where do I start?
+y: Anything I should know?
 > 1 Small talk !counter_chat
+y: How's business?
+y: Long day?
+y: Quiet in here, huh?
+y: Anything exciting happen today?
+y: You always work this shift?
 > 5 Threaten !threaten ?heat
 y: I know when you close.
 y: You want to keep that hand?
 y: I'll take this place apart.
+y: Nice windows. Be a shame.
+y: I'm coming over that counter in three seconds.
 r: And I know when the cops come by. It's now. I'm calling.
 r: The button's under my knee. I already pressed it.
 r: Try it, shithead. There's a bat back here with a name.
@@ -394,11 +443,13 @@ r: Smile. That's the good camera.
 y: Good driving.
 y: Thanks for stopping.
 y: You're the first one who stopped.
+y: Thanks. Smooth ride.
+y: You saved my legs.
 r: Tell the guy behind me. He's still honking.
 r: Yeah, well. The damn light was red.
 r: You looked pathetic. In a nice way.
 r: Say it with a tip.
-> 2 Ask shift
+> 2 Small talk
 y: Long day?
 y: How long have you been driving?
 y: What's the worst thing anybody ever did back here?
@@ -428,6 +479,7 @@ y: My grandmother drives faster, and she's dead.
 y: Did you win this license?
 y: You missed the turn, genius.
 y: It smells like feet in here.
+y: I've seen parked cars get there sooner.
 r: Then ride with her.
 r: It didn't till your ass got in.
 r: You see this door? It opens at any speed.
@@ -443,7 +495,7 @@ r: It's gas. Sit.
 r: Who told you that? I want names.
 r: That's a crack in the training. Go on.
 r: Flattery gets you a pen. The pen's on a chain.
-> 2 Ask rates
+> 2 Ask price
 y: What's this going to cost me?
 y: What's the rate?
 y: What's the catch?
@@ -451,7 +503,7 @@ r: More than you want, less than your cousin charges.
 r: There's a number. It's bigger if you scare me.
 r: The catch is you pay it back. People hate that part.
 r: Depends on your score. Your score depends on you. See the problem?
-> 2 Explain money
+> 2 Prove income
 y: I've got work. Steady.
 y: It's for a place to live.
 y: I had a bad year. One.
@@ -459,7 +511,7 @@ r: Everybody had a bad year. Yours has a file.
 r: Steady's a big word. Bring me two pay slips.
 r: That's a good reason. I need a good number.
 r: Huh. That helps. That actually helps.
-> 3 Push back
+> 3 Haggle
 y: That's robbery with a tie on.
 y: The place across the street does better.
 y: Do better than that.
@@ -472,6 +524,7 @@ r: Go ask them. I'll be here. I'm always here.
 y: You people broke the whole country.
 y: You'd charge your own mother.
 y: That suit's worth more than you are.
+y: I've seen kinder pawnshops.
 r: I did. Four percent.
 r: I was eleven. I broke a lamp.
 r: It's rented. So are you, by the look of this file.
@@ -496,7 +549,7 @@ r: You know. You were there.
 r: I've got it on camera. You want to see it? It's not flattering.
 r: It's on the ticket. In small, mean letters.
 r: You want the list or the worst one?
-> 2 Beg off
+> 2 Beg
 y: Can you let this one go?
 y: I can't afford that. I really can't.
 y: Just a warning? Come on.
@@ -527,6 +580,8 @@ r: Wrong person, right plate. Funny how that goes.
 y: You're a parking meter with a gun.
 y: Did they run out of real cops?
 y: Bet your mother's proud.
+y: You need a ladder to look that far down on me?
+y: Is there a quota, or do you just enjoy it?
 r: She is. She's got the picture up.
 r: And there goes the warning, smartass.
 r: That's going in the notes. With the spelling.
@@ -598,6 +653,7 @@ y: You feel big now?
 y: Take these off and say that.
 y: I hope you step on a nail.
 y: Coward with a badge.
+y: You do up your shoes with those hands?
 r: I feel tired. Get in the goddamn car.
 r: Sure. Right after my pension.
 r: Keep going. It's a short ride, and I've heard them all.
@@ -615,6 +671,7 @@ r: You're buttering me. I'm lactose intolerant. What have you got?
 y: You're a crook with a doorbell.
 y: You'd rob your own mother.
 y: That's a bad joke, and so are you.
+y: You smell like somebody else's furniture.
 r: And yet here you are. At my door. With your little bag.
 r: I did. She got a fair price.
 r: Funny. Say it again and the number drops.
@@ -624,6 +681,8 @@ r: I've got a long memory and a short temper. Pick your next word.
 y: That was me. Shit, that was me.
 y: You all right? I didn't see you.
 y: My fault. I looked down for one second.
+y: I'm sorry. I'm so sorry. Is everybody okay?
+y: Shit. Sorry. I hit the wrong pedal.
 r: One second! That's my whole bumper, that second!
 r: At least you said it. Everybody else starts with "you stopped short."
 r: Sorry doesn't pop a door back out.
@@ -660,6 +719,7 @@ r: Tell it to the guy with the clipboard, dumbass.
 y: Call this in and I'll fix the other side to match.
 y: You didn't see my plate. Say it.
 y: Get back in the car before I drag you out of it.
+y: You want to walk home from here? No? Then drop it.
 r: Doors are locked! You hear that? Locked! I'm calling!
 r: I've got your plate, your face, and a bad neck, asshole.
 r: Keep talking. It's still recording.
@@ -673,7 +733,7 @@ r: You were. For about a minute.
 r: Thank the nurse. She did the gross part.
 r: Don't thank me. Look both ways.
 r: Save it. You'll be back. Your kind always comes back.
-> 2 Ask injuries
+> 2 Ask health
 y: What did you do to me in there?
 y: Is anything still broken?
 y: Will this scar?
@@ -681,7 +741,7 @@ r: Two pins, eleven stitches, and I missed lunch.
 r: Nothing you'd notice standing still. So stand still.
 r: Yes. Make up a better story than the real one.
 r: The bone's fine. The rest of you is a mess.
-> 2 Ask bill
+> 2 Ask price
 y: What's this going to cost me?
 y: Do I pay you now?
 y: How much for the ambulance?
@@ -707,6 +767,7 @@ r: That was the small one. The big one's for complainers.
 y: You stitch like my uncle, and he does carpets.
 y: Did you find that diploma in a cereal box?
 y: I've been hurt less by the car.
+y: You wash those hands, at least?
 r: Get off my bed. I need it for somebody nice.
 r: And yet your arm's on the right way around.
 r: Next time I'll leave the glass in, asshole.
@@ -745,6 +806,7 @@ r: Fast is how they got here!
 y: My dog could tie that bandage.
 y: They sent the slow ones, huh?
 y: Is this your first day?
+y: I've seen pizza come faster.
 r: You're in my goddamn light!
 r: Twenty hours on shift, and I get you.
 r: One more word, and you ride in the back with a strap on.
@@ -758,6 +820,9 @@ r: You didn't even see the good part.
 r: My brother says it's dumb. He's dumb.
 r: Watch this. Watch. You're not watching.
 > 2 Small talk !chat
+y: What else have you got?
+y: Then what happened?
+y: Anything new?
 > 2 Tell joke
 y: What do you call a pigeon in a suit?
 y: Why did the seagull cross the road?

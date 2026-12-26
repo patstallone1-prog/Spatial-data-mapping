@@ -90,6 +90,12 @@ y: Good luck with all that.
 y: I didn't ask for any of this.
 y: Yeah. I'm gonna go be somewhere else.
 y: Anyway.
+y: I've got to run.
+y: See you around.
+y: Okay. I'm off.
+y: Take it easy.
+y: That's all I had.
+y: I'm late for something. Anything.
 r: Go on, then.
 r: Wow. Fine.
 r: That's what everybody does.
@@ -116,7 +122,7 @@ o: I'm looking at your name on the schedule and I'm not looking at you.
 o: Quick one. Do you still work here?
 o: Hey. There's a fire. It's a small fire. Can you come in?
 o: Don't hang up. I can hear you thinking about hanging up.
-> 1 Hear out
+> 1 Listen
 y: What.
 y: Go on. Say it.
 y: You're calling me. It must be bad.
@@ -151,7 +157,7 @@ r: Can't, or you're wearing pajamas?
 r: Okay. I'm writing it down. In pen.
 r: Fine, I'll ask the fish.
 r: Yeah. Worth a shot. I hate you a little.
-> 3 Say busy
+> 3 Make excuse
 y: Bad time.
 y: I'm in the middle of something.
 y: Can't talk. There's a thing going on here.
@@ -179,6 +185,7 @@ r: Say it to my face. Here. In an apron. In twenty minutes.
 >> 1 Apologize
 y: Sorry. I just woke up.
 y: Forget I said that.
+y: That came out wrong. I'm sorry.
 r: Forgotten. Twenty minutes.
 r: I don't forget. But I'm short two people, so.
 r: You're lucky you can cook.
@@ -197,7 +204,7 @@ o: Good, you're not in jail. I had a bet on.
 o: Two minutes. I'm billing you for three.
 o: I need you to answer one question and I need you to answer it badly.
 o: Who's Gary? Why does everybody in this file know Gary?
-> 1 Hear out
+> 1 Listen
 y: Go ahead.
 y: I'm listening.
 y: Give it to me straight.
@@ -214,7 +221,7 @@ r: Better than the guy before you. He bit someone.
 r: Ask me again and they go down.
 r: It's a coin. It's a dirty coin.
 r: I've had worse walk out. I've had better go out in a van.
->> 2 Offer truth
+>> 2 Offer confession
 y: You want to know if I did it?
 y: Should I tell you what happened?
 y: There's a part I didn't tell you.
@@ -222,7 +229,7 @@ r: God, no.
 r: Tell me and I'll have to know it.
 r: Tell your pillow.
 r: I want to know what they can prove. That's a much shorter story.
-> 3 Put off
+> 3 Postpone
 y: Not now.
 y: Can this wait?
 y: I'm on the street. Not a good time.
@@ -249,6 +256,7 @@ r: He returns calls because he's got no clients.
 >> 1 Apologize
 y: Sorry. I'm scared.
 y: That was the coffee talking.
+y: I take it back. Don't hang up.
 r: Everybody's scared. That's the business.
 r: Good. Scared people wear a tie.
 r: Forget it. My ex-wife's worse, and she's a judge.

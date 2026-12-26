@@ -163,8 +163,8 @@ models are being tried on the same 24 lines, a telephone call and an overheard t
 clip carries an inaudible watermark) and Qwen3-TTS (Apache 2.0), which makes a voice and a mood from a description. The people are
 made up by the models; nobody real is copied. Nothing is recorded in full before the choice is made by ear.
 
-Said once each there are 14,246 lines to record (92,800 words): reactions 2,478, robbing 694, police 820, counters and the faces 1,810,
-street talk 3,728, answers to what you do 378, your own words 1,159, overheard 1,231, calls 1,808, officials 140. That is their order too, should the free hours run out.
+Said once each there are 14,333 lines to record (93,200 words): reactions 2,478, robbing 694, police 820, counters and the faces 1,810,
+street talk 3,728, answers to what you do 378, your own words 1,246, overheard 1,231, calls 1,808, officials 140. That is their order too, should the free hours run out.
 Until a line is recorded it is shown as text.
 
 ## 9. When it is good
@@ -183,8 +183,8 @@ Each part is put in the game as it is ready.
 ## 11. What you can say and do
 
 Every choice is something you do, by name, with a tone from 1 (kind) to 5 (violent); the list is put in order of tone in one place (`npc-script.mjs` `byTone`)
-and never shows more than six (keys 1 to 6) or two alike. In all: 318 choices inside talks and calls (812 lines of yours, 3125 answers), 95 by kind of person
-(269 and 370; an insult and a threat in the street are answered by temper), 88 answers to a complaint at a counter, and 52 by text (247 answers).
+and never shows more than six (keys 1 to 6) or two alike. In all: 318 choices inside talks and calls (828 lines of yours, 3,125 answers), 95 by kind of person
+(334 and 370; an insult and a threat in the street are answered by temper), 88 answers to a complaint at a counter, and 52 by text (247 answers).
 
 The table is counted from the lists the game shows, by `node tools/npc-voices/coverage.mjs`. "Choices shown" is how many stand on the screen at once; the five columns
 are how many different choices of each tone can come up; the last is what they really start, besides words.
@@ -207,7 +207,7 @@ are how many different choices of each tone can come up; the last is what they r
 | Ambulance crew at work | 5 | 1 | 1 | 1 | 1 | 1 | – |
 | Doctor, as you are let go | 6 | 1 | 2 | 1 | 1 | 1 | – |
 | Bank, a loan officer | 6 | 1 | 2 | 2 | 1 | 0 | – |
-| At a counter (each of the 21 kinds of shop) | 6 | 1 | 4 | 2 | 1 | 1 | menu, attack, checkout, browse, insult |
+| At a counter (each of the 21 kinds of shop) | 6 | 1 | 3 | 2 | 1 | 1 | menu or goods, attack, checkout, insult |
 | A buyer of stolen goods: jack | 5 | 1 | 2 | 1 | 1 | 0 | – |
 | A buyer of stolen goods: valeria | 5 | 1 | 2 | 1 | 1 | 0 | – |
 | A buyer of stolen goods: fiona | 5 | 1 | 2 | 1 | 1 | 0 | – |

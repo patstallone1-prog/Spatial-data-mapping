@@ -29,7 +29,7 @@ export class FaceTalk {
   }
   options() {
     if (this.over || this.busy) return [];
-    const you = (id, word, tone, moment) => ({ id, word, tone, say: moment });
+    const you = (id, word, tone, moment) => ({ id, word, tone, say: "", moment });
     if (this.offer) return byTone([you("deal", "Take deal", 1, "deal"), ...(this.offer.done ? [] : [you("more", "Ask more", 3, "more")]), you("no", "Refuse", 3, "no"), ...this.own(4)]);
     return byTone([...(this.goods().length ? [you("sell", this.goods()[0].kind === "cars" ? "Sell car" : "Sell goods", 2, "sell")] : []), you("who", "Ask business", 2, "who"), you("go", "Leave", 3, "bye"), ...this.own(1), ...this.own(4)]);
   }
@@ -47,7 +47,7 @@ export class FaceTalk {
       this.log.push({ from: "me", id: opt.said.id, text: opt.said.text }); this.recent.push(opt.said.id, line?.id);
       return { said: opt.said, line: this.hear(line), ends: false };
     }
-    const q = this.goods()[0], said = this.line("you", id === "sell" && q?.kind === "cars" ? "sell_car" : opt.say);
+    const q = this.goods()[0], said = this.line("you", id === "sell" && q?.kind === "cars" ? "sell_car" : opt.moment);
     this.log.push({ from: "me", id: said?.id || null, text: said?.text || opt.word });
     const ask = (kind) => { this.busy = true; return { said, line: null, ends: false, favour: { kind, offer: 0, thing: this.offer || q } }; };
     switch (id) {

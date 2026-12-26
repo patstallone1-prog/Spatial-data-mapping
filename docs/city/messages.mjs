@@ -282,7 +282,7 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
     t.data.reply = null;
     const mine = this.post(t, { from: pid, name: p.name, text: a.said.text });
     t.read[pid] = mine.id;
-    if (t.kind === "driver" && /^(ask )?(minute|wait)$/i.test(h.word) && !t.data.extend) t.data.extend = true;
+    if (t.kind === "driver" && /^(buy time|minute|wait)$/i.test(h.word) && !t.data.extend) t.data.extend = true;
     if (t.kind === "lawyer") {
       const cid = t.data.cases?.[t.data.cases.length - 1];
       if (/^odds$/i.test(h.word) && cid) { this.mail_lawyer_ask(pid, { case: cid, ask: "odds", thread: t.id }); return { thread: t.id }; }
