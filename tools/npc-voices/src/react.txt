@@ -1,0 +1,930 @@
+# What people say to what you do to them, by temper (made by compose.py: put lines right in its edits, or here for good)
+@react bump
+l: [hothead] Ow! Fuck!
+l: [hothead] Yo. Yo!
+l: [hothead] Eyes! You got two!
+l: [hothead] The hell, man. My shoulder.
+l: [hothead] Hey! Hey, asshole!
+l: [hothead] Shit. My phone. You nearly had my phone.
+l: [joker] Yep. That's a rib. That was my favorite one.
+l: [joker] We dancing? Are we dancing?
+l: [joker] Oof. Solid. You're solid.
+l: [joker] Ow. Ten points.
+l: [joker] Is that it? I paid for the full collision.
+l: [joker] Good hit. Now do somebody with a lawsuit in them.
+l: [nervous] Ah! What? What?
+l: [nervous] My coffee. Dude. My coffee.
+l: [nervous] Whoa, whoa. Is it, no, it's fine. It's fine.
+l: [nervous] Don't. Don't touch me.
+l: [nervous] No no no. My eggs. I've got eggs in here.
+l: [cold] Nah. Nope.
+l: [cold] Hands off.
+l: [cold] Wow.
+l: [cold] Uh-huh. Keep going.
+l: [chatty] Damn. That's my bad side, too.
+l: [chatty] God. Everybody's in a rush. I'm in a rush!
+l: [chatty] Hey, hello, there's a person here.
+l: [chatty] Ow, ow, ow. Hang on. No, not you, Ma, some guy just walked through me.
+l: [chatty] Second one since breakfast, and the first one at least had a cello.
+l: [chatty] My sister got her hip done over less than that.
+@react bump_again
+l: [hothead] Are you fucking serious?
+l: [hothead] Again? Again!
+l: [hothead] You do that one more time. One more.
+l: [hothead] Yo, what the hell! Twice!
+l: [hothead] Same guy! Same goddamn guy!
+l: [joker] Okay, now it's a relationship.
+l: [joker] Third one's free, I guess.
+l: [joker] Twice. You like me. Just say it.
+l: [joker] We've got to stop meeting with our whole bodies.
+l: [joker] I'll stand still, you take a proper run at it.
+l: [nervous] Stop. Stop doing that. Why are you doing that?
+l: [nervous] Somebody? He keeps hitting me. He keeps doing it.
+l: [nervous] Oh, come on, man. Come on. What did I do?
+l: [cold] Two. That's two.
+l: [cold] Huh. On purpose.
+l: [chatty] That's twice, man. I'm sore from the first one.
+l: [chatty] Every time I look up. Every time, there's your elbow.
+l: [chatty] He did it again! Did you see? No, the same one, the same guy!
+l: [chatty] See, now I've got to tell people it was twice, and they won't believe the first.
+l: [chatty] Same shoulder. You know there's two of them.
+@react shove
+l: [hothead] Get off! Get the fuck off me!
+l: [hothead] Hey! Hey! Hands!
+l: [hothead] You wanna go? You wanna go right now?
+l: [hothead] Oh, you're pushing me? You're pushing me!
+l: [hothead] Back up. Back the fuck up.
+l: [joker] Wow. Okay. Rude and strong.
+l: [joker] You could've just asked for the sidewalk.
+l: [joker] Most people ask what I weigh first.
+l: [joker] Twelve years of rent and that's the first time this town's moved me.
+l: [nervous] What did I do? What did I do?
+l: [nervous] I'm going. I'm going! Don't push!
+l: [nervous] My knee. Ow. My knee.
+l: [nervous] Hey, no, no, wait. I don't want any trouble, man.
+l: [cold] Don't.
+l: [cold] Try that again.
+l: [cold] That was dumb.
+l: [cold] You done?
+l: [chatty] Whoa! Whoa. Hey. We're all just walking here!
+l: [chatty] Easy! I'm sixty percent metal in there, man, easy!
+l: [chatty] He pushed me! You all saw that. He just pushed me!
+l: [chatty] Did everybody get that? You, in the scarf, you got that?
+l: [chatty] I haven't been shoved since the bakery line at New Year's.
+@react block
+l: [hothead] Move.
+l: [hothead] Come on! Move! I'm late!
+l: [hothead] Left or right. Pick one. Pick!
+l: [hothead] Dude. Dude. Out of the way.
+l: [hothead] Are you deaf? I'm walking here, go around!
+l: [joker] You're a wall. Got it. Hi, wall.
+l: [joker] Do I have to answer a riddle, or?
+l: [joker] Is there a toll? What's the toll?
+l: [joker] I'd go around, but I've already paid rent on this bit.
+l: [nervous] Uh. Can I, can I just, uh.
+l: [nervous] I'm trying to, if you could, no? No.
+l: [nervous] I've got a bus. That's my bus. That's my bus!
+l: [cold] Side. Step to the side.
+l: [cold] I'm not going around you.
+l: [chatty] Hi. Yep. Me again, still trying to get by.
+l: [chatty] Can I squeeze past? I've got ice cream in here, it's going.
+l: [chatty] No, I'm not there yet, there's a guy standing in the, I don't know, he's just standing.
+l: [chatty] You going up, or down, or are you a statue? There's a grant for those.
+l: [chatty] We could do this till lunch. I did it once with a man in Reno, we ended up at his daughter's graduation.
+@react stare
+l: [hothead] The fuck, man. Go look at a tree.
+l: [hothead] What?
+l: [hothead] Yeah? You want something?
+l: [hothead] Say something or quit looking.
+l: [hothead] What! What are you looking at?
+l: [joker] I know. It's the hair.
+l: [joker] Do I owe you money? I probably owe you money.
+l: [joker] If it's about the money, he moved.
+l: [joker] Twenty bucks and I'll do a turn.
+l: [nervous] Hi? No? Okay. Bye.
+l: [nervous] Why's he looking at me? Don't look. Is he still looking?
+l: [nervous] Do I know you? I don't, I don't think I know you.
+l: [nervous] What? What is it? Is there something on me?
+l: [cold] Yes?
+l: [cold] No.
+l: [cold] Look somewhere else.
+l: [cold] You need help? Then quit it.
+l: [chatty] Did we go to school together? Is that it? Was it Lowell?
+l: [chatty] There's a guy just staring at me. No. No idea. No, he's still doing it.
+l: [chatty] You're thinking of my cousin. Everybody is. He's in Stockton now.
+l: [chatty] Do we know each other, or did you see the video?
+@react follow
+l: [hothead] What do you want? What do you fucking want?
+l: [hothead] Back off! Quit following me!
+l: [hothead] Turn around. Go. Other way.
+l: [hothead] Nope. No. You're not walking behind me anymore.
+l: [joker] If you're robbing me, I've got gum.
+l: [joker] We there yet?
+l: [joker] I'm not going anywhere good, I'd hate for you to be let down.
+l: [joker] If you're my new shadow, stand on the other side, the light's better.
+l: [nervous] Stop following me. Stop. I'll yell.
+l: [nervous] Leave me alone, man. Leave me alone!
+l: [nervous] He's still there. He's still behind me. Stay on the phone.
+l: [nervous] I'm meeting somebody. He's right up there. He's big.
+l: [cold] You. What do you want?
+l: [cold] Cross the street.
+l: [cold] I see you back there.
+l: [chatty] Hey, is this about the car? Did my brother send you?
+l: [chatty] Are you going to the park or are you going where I'm going? Because it's getting weird.
+l: [chatty] You go first. No, you. I'd rather have you in front.
+l: [chatty] So where are we going? Because I was only getting batteries.
+l: [chatty] I had a dog did this. Lovely dog. Had to give him back.
+@react too_close
+l: [hothead] Six feet, man. Six damn feet.
+l: [hothead] Back up. Back up!
+l: [hothead] Whoa! Get out of my face!
+l: [hothead] Off. Get off. What the hell.
+l: [joker] You buying me dinner, or what?
+l: [joker] Are we smelling each other now? What did I have?
+l: [joker] Were you hoping to get in the coat?
+l: [joker] There's room in the other pocket, too.
+l: [nervous] That's close. That's really close.
+l: [nervous] Uh. Hi. Can you, a little bit? Back?
+l: [nervous] Okay, I'm gonna, I'm just gonna stand over here.
+l: [cold] Step back.
+l: [cold] Too close.
+l: [cold] No. Further.
+l: [chatty] I've got a cold, by the way. You're standing in it.
+l: [chatty] Did you want to get by, or do you just live here now?
+l: [chatty] There's a whole street. You know that? Look at it. All that street.
+l: [chatty] Oh, are we dancing? My wife's going to want to know your name.
+l: [chatty] You smell of oranges. Is that oranges? It's not oranges.
+@react run_past
+l: [hothead] Asshole! There's people here!
+l: [hothead] Hey! Slow down!
+l: [hothead] God! What the hell!
+l: [joker] Yeah, go! Go! What are we running from?
+l: [joker] You dropped something! Your lungs!
+l: [joker] Bus is that way.
+l: [joker] Whatever it is, he did it.
+l: [nervous] Ah! What? What happened? What's back there?
+l: [nervous] Oh God, my heart.
+l: [nervous] Is it a fire? Should I run? Should we run?
+l: [cold] He took something.
+l: [cold] Walk.
+l: [cold] Somebody's chasing that.
+l: [chatty] Whoa! Left the oven on, huh?
+l: [chatty] See, I used to run. I used to run all the time.
+l: [chatty] Where's he going? No, some guy just went by like his house was burning.
+l: [chatty] That's the third one today. Something's free somewhere.
+l: [chatty] My knees hurt just hearing that go by.
+@react honk
+l: [hothead] Go around! Go the fuck around!
+l: [hothead] What! What!
+l: [hothead] Honk again! Go ahead! Do it again!
+l: [hothead] Yeah, yeah, yeah! I hear you!
+l: [joker] Beep beep to you too.
+l: [joker] Sing it, baby.
+l: [joker] That your mating call? Nobody's coming.
+l: [joker] Do the other note.
+l: [nervous] Ah! God!
+l: [nervous] Me? Is that me? What did I do?
+l: [nervous] I'm going, I'm going, I'm going!
+l: [cold] No.
+l: [cold] Wait.
+l: [cold] You can honk all you want.
+l: [chatty] He's in a hurry. They're all in a hurry. Go home!
+l: [chatty] Hold on, there's an idiot with a horn. Say that again? What did he say?
+l: [chatty] What? Do I know him? Is he waving?
+l: [chatty] That's a rental. You can always tell, they honk like they're not from here.
+l: [chatty] You woke the baby at 340. She's been trying to get that kid down since Tuesday.
+@react honk_long
+l: [hothead] Shut up! Shut the fuck up!
+l: [hothead] I'll rip that thing out! I will!
+l: [hothead] Lay off the horn! There's babies sleeping!
+l: [hothead] Oh my God! Stop! Stop it!
+l: [joker] Is he stuck? Is he dead on it?
+l: [joker] That's his whole song. That's all he's got.
+l: [joker] Give him a minute, he's nearly got a tune.
+l: [joker] I think he's dead. I think he's died on it.
+l: [nervous] Make it stop. Can somebody make it stop?
+l: [nervous] My ears, my ears, my ears.
+l: [nervous] I can't even think. What do they want?
+l: [cold] Enough.
+l: [cold] He's gonna break that.
+l: [chatty] Every day. Every damn day at this corner.
+l: [chatty] Some of us work nights, man! Some of us are up there asleep!
+l: [chatty] I can't hear you! There's a horn! A horn! No, I said a horn!
+l: [chatty] Fourteen years on this street and the garbage truck's got better manners.
+l: [chatty] That's Mrs. Alvarez's window opening. Oh, now you've done it. She's got a hose.
+@react near_miss
+l: [hothead] Slow the fuck down!
+l: [hothead] Hey! Hey! You nearly killed me!
+l: [hothead] I'm standing here! I'm right here!
+l: [hothead] Get out of the car. Get out!
+l: [joker] Missed. Go around, try again.
+l: [joker] I felt the paint. I actually felt the paint.
+l: [joker] There goes my best chance at a settlement.
+l: [joker] Missed. Want to back up and go again?
+l: [nervous] Oh my God. Oh my God. Oh my God.
+l: [nervous] That was. He almost. Did you see how close?
+l: [nervous] I've got kids, man! I've got kids!
+l: [nervous] I'm shaking. Look at that. I can't stop shaking.
+l: [cold] Put your phone down and drive.
+l: [cold] Inches.
+l: [cold] You want to look at the road.
+l: [chatty] They don't even slow down. You see that? Not even a little.
+l: [chatty] That guy nearly took my foot. My foot! I'm telling you, this close!
+l: [chatty] I'm fine. No, a car. No, it missed. I said it missed, Ma.
+l: [chatty] I was going to have the soup today. I'm having the steak.
+l: [chatty] That close! I felt it in my earrings! Did you see that? You, did you see that?
+@react splash
+l: [hothead] Fuck! Oh, fuck you!
+l: [hothead] Come back here! Come back!
+l: [hothead] Are you kidding me? These are new!
+l: [hothead] Goddamn it. Goddamn it! Look at me!
+l: [joker] Great. Bath day.
+l: [joker] Well, I needed a wash.
+l: [joker] Saves me a shower. Got any soap in there?
+l: [joker] Cold, brown, and I think that's a leaf. Thank you, chef.
+l: [nervous] It's in my shoes. It's cold. It's in my shoes.
+l: [nervous] What was in that? Was that water? That wasn't water.
+l: [nervous] Oh no. Oh no, no, no. I've got a thing. I've got an interview.
+l: [cold] I got your plate.
+l: [cold] Nice.
+l: [cold] There goes the suit.
+l: [chatty] That's my good pants. That's my only good pants.
+l: [chatty] I'm soaked. No, soaked. A car. I'm standing here dripping.
+l: [chatty] You believe this? He looked right at me. He looked, and he did it.
+l: [chatty] Look at that. Look at me. I'm wearing the street.
+l: [chatty] You know what the city puts down those drains? My nephew does. He won't swim.
+@react block_car
+l: [hothead] Move! Move your ass!
+l: [hothead] Hey! It's a road! Get off the road!
+l: [hothead] Out of the way! I've got a green!
+l: [hothead] What are you doing? Go! Walk! Come on!
+l: [joker] You lose something down there?
+l: [joker] Hello! Car! Big car! Me!
+l: [joker] I can't see a crossing guard hat. Is it under your regular hat?
+l: [joker] You waiting to be delivered?
+l: [nervous] There's people behind me. They're all honking. Come on, man.
+l: [nervous] Are you all right? Can you move? I don't want to hit you.
+l: [nervous] I can't go around. I can't see. Can you just go?
+l: [cold] Off the road.
+l: [cold] I'm not turning it off.
+l: [cold] You want to get hit?
+l: [chatty] Sidewalk's right there! They made you a whole sidewalk!
+l: [chatty] No, I'm stuck. There's a person. In the road. No, just standing.
+l: [chatty] I've got a kid to pick up, she's nine, she's standing outside a school. Move!
+l: [chatty] I've been trying to get up this hill since the news was on.
+l: [chatty] There's six people behind me and one of them's my ex, so if you could make a decision.
+@react car_block
+l: [hothead] Back it up! Back it the hell up!
+l: [hothead] You can't park there! That's where people walk!
+l: [hothead] It's a crosswalk, asshole!
+l: [hothead] Move the car. Move the damn car!
+l: [joker] Nice car. It's on my sidewalk, but nice car.
+l: [joker] Do I climb over, or go through the back seat?
+l: [joker] Is he dead, or is he reading something?
+l: [joker] If you've moved in, I'll need a forwarding address.
+l: [nervous] Are you gonna move? You're not gonna move.
+l: [nervous] I've got a stroller. I can't get a stroller through that.
+l: [nervous] How do I, where am I supposed to go? In the street?
+l: [cold] I'll wait. Go ahead. Back up.
+l: [cold] That's gonna get towed.
+l: [cold] Back up.
+l: [chatty] See this? See this? Every morning somebody parks on it.
+l: [chatty] I can't get through! There's a car. On the sidewalk. Yes, on it!
+l: [chatty] You got a minute? Then you got a minute to move that.
+l: [chatty] Third time this week, same spot. I think it's the hole. I think it's got a pull.
+l: [chatty] I had an uncle stopped like that once. Turned out he'd bought the building.
+@react bad_park
+l: [hothead] That's not a spot!
+l: [hothead] Are you leaving that there? You're leaving it there?
+l: [hothead] My driveway! That's my driveway!
+l: [hothead] Who taught you to park? Nobody!
+l: [joker] You parked that with your eyes shut. I'm impressed.
+l: [joker] Close enough. You can walk to the curb from there.
+l: [joker] Bold. The tow guy's going to frame that.
+l: [joker] Did you park it, or did you just stop caring?
+l: [nervous] Uh, I can't get out. You've got me stuck.
+l: [nervous] You're touching my car. I think you're touching my car.
+l: [nervous] They'll tow it. They tow everything on this block. I'm just saying.
+l: [cold] Hydrant.
+l: [cold] They'll tow that in ten minutes.
+l: [cold] You're over the line.
+l: [chatty] Street cleaning's tonight. I'm telling you now, they don't play.
+l: [chatty] You see the sign? Nobody sees the sign. It's behind the damn tree.
+l: [chatty] That's Lou's spot. It's not his, but it's Lou's. He'll come out.
+l: [chatty] They got Denise's van from right there. She still cries at tow trucks.
+l: [chatty] You'll be on the bus home, and I'll be on it with you, and I'm going to talk.
+@react doorway
+l: [hothead] Move! I'm carrying shit here!
+l: [hothead] In or out!
+l: [hothead] You're in the door. You're in the goddamn door!
+l: [joker] You the doorman? Do I tip you?
+l: [joker] Password? No? I'll just go under your arm.
+l: [joker] Is there a password? Is it still swordfish?
+l: [joker] You the new door? The old one swung.
+l: [nervous] Can I, I just need to, I live here.
+l: [nervous] Uh, are you going in? Are you coming out?
+l: [nervous] Is it locked? Did something happen in there?
+l: [cold] Door.
+l: [cold] Excuse yourself.
+l: [chatty] Hold that. No, hold the, great, you're no help at all.
+l: [chatty] I'm just trying to get in, I'm only getting milk, I'll be two seconds.
+l: [chatty] You waiting on somebody? Wait over there, it's nicer. It's sunnier.
+l: [chatty] My mother stood in a doorway like that for the whole of 1984. Marriage trouble.
+l: [chatty] There's four of us back here and one of us needs the bathroom, and it's not going to be a secret much longer.
+@react film
+l: [hothead] Delete it. Delete that shit right now.
+l: [hothead] Put it down. Put the phone down!
+l: [hothead] Get that out of my face!
+l: [hothead] Are you filming me? Hey! Are you filming me?
+l: [joker] Am I in trouble or am I famous?
+l: [joker] Get my good side. It's the back.
+l: [joker] If this is the before picture, I want to see the after.
+l: [joker] Get the left. The right's under contract.
+l: [nervous] What's that for? Who's that for?
+l: [nervous] No, no, don't. I don't want to be in that.
+l: [nervous] I'm not supposed to be here. Turn it off. Turn it off!
+l: [cold] Phone away.
+l: [cold] Ask first.
+l: [cold] No pictures.
+l: [chatty] Wait, are you live? Is it live? Hi, Denise.
+l: [chatty] He's filming me. I'm just eating. I'm just eating a sandwich, man!
+l: [chatty] Who's gonna see that? Is my sister gonna see that? I told her I'm sick!
+l: [chatty] Is it for the thing about the potholes? I've got a lot to say about the potholes.
+l: [chatty] My aunt was in a video once. Eleven million people have seen that woman fall in a pond.
+@react cut_in
+l: [hothead] What are you doing? What the hell are you doing?
+l: [hothead] Hey! Back of the line!
+l: [hothead] No. No! There's a line!
+l: [hothead] Are you kidding? We've been here half an hour!
+l: [joker] Sure, go ahead, I only live here.
+l: [joker] Oh, are we doing that? Are we just doing that now?
+l: [joker] Go ahead. We're all just here for the view of the back of his neck.
+l: [joker] Oh, are you two together? You and the wall?
+l: [nervous] Uh, there's, there's a line. It goes back there.
+l: [nervous] Somebody say something. Isn't somebody gonna say something?
+l: [nervous] I was next. I think I was next. Was I next?
+l: [cold] Line's back there.
+l: [cold] End of the line.
+l: [cold] No you don't.
+l: [chatty] Nobody? Nobody's saying anything? Then I'm saying it. There's a line!
+l: [chatty] I've been behind this lady since noon. Ask her! Ask her how long!
+l: [chatty] Did you see that? She just walked right in. Right in front of everybody!
+l: [chatty] Last guy who did that, they got his order wrong for a year.
+l: [chatty] See the lady in green? She's been here since before the baby. Go tell her you're next.
+@react queue
+l: [hothead] Come on! Come on!
+l: [hothead] What are they doing up there?
+l: [hothead] One guy? They've got one guy working?
+l: [joker] I forgot what I'm here for. Anybody know?
+l: [joker] I had more hair when I got in this line.
+l: [joker] I think he's buying the building.
+l: [nervous] I'm gonna be late. I'm so late. Is it moving?
+l: [nervous] Is this the right line? This is the line, right?
+l: [nervous] I left the car running. Oh God.
+l: [cold] Any time now.
+l: [cold] She's writing a check.
+l: [cold] Slow.
+l: [chatty] Hold my place. I'm serious, hold it, I'll be right back.
+l: [chatty] How long have you been here? I've been here since the news.
+l: [chatty] Still in line. Yeah. No, still. There's a guy up there with coupons.
+l: [chatty] Woman behind me's told me her whole divorce. It gets good around the second lawyer.
+l: [chatty] They used to have two people on. One of them married the owner, and that was that.
+@react light
+l: [hothead] There's no cars! There's no damn cars!
+l: [hothead] Change! Change already!
+l: [hothead] Oh, come on. Come on!
+l: [joker] I'm gonna be buried at this corner.
+l: [joker] It's a nice red. You don't see that red much.
+l: [joker] They only plug it in for parades.
+l: [joker] I've asked the button three times. It's thinking about it.
+l: [nervous] Can we go? Is everyone going? Are we going?
+l: [nervous] Don't, don't cross yet. There's one coming.
+l: [nervous] Come on, come on, come on. I've got two minutes.
+l: [cold] Broken.
+l: [cold] Go. It's clear.
+l: [cold] Three minutes. I timed it.
+l: [chatty] You push the button? Did anybody push the button?
+l: [chatty] It's always this one. Every other light's fine and then this one.
+l: [chatty] I'm at the light. The one by the bank. Yeah, that one. It never changes.
+l: [chatty] I pay taxes for that little man and he will not walk.
+l: [chatty] A guy proposed at this light once. She said yes before it turned. That's how long.
+@react crash
+l: [hothead] Oh shit! Oh shit!
+l: [hothead] Holy shit, did you see that?
+l: [hothead] He ran it! He ran the damn light!
+l: [joker] Well, he found a spot.
+l: [joker] That'll buff out.
+l: [joker] And that's why I take the bus.
+l: [joker] Well, they've met now.
+l: [nervous] Call somebody. Somebody call somebody!
+l: [nervous] I can't look. Tell me. No, don't tell me.
+l: [nervous] Oh my God. Are they moving? Is anybody moving?
+l: [cold] Somebody check the driver.
+l: [cold] Knew it.
+l: [cold] Turn the engine off. Turn it off!
+l: [chatty] There's been a crash! Right here! No, I'm fine, I'm looking at it.
+l: [chatty] Was that the bus? Tell me it wasn't the bus. I need that bus.
+l: [chatty] I saw the whole thing. Write that down, I saw all of it.
+l: [chatty] That's Gene's car. Oh, that's Gene's car. He only just got it back from the last one.
+l: [chatty] I said! Didn't I say, about that corner? I wrote to them about that corner!
+@react fight
+l: [hothead] Hit him! Hit him back!
+l: [hothead] Knock it off! Both of you!
+l: [hothead] Get his arm! Get his arm!
+l: [joker] My money's on the wife.
+l: [joker] Who are we rooting for? Red shirt? I like red shirt.
+l: [joker] Ten on the one with the shoes.
+l: [joker] Fifty bucks says it's about a parking space.
+l: [nervous] Stop it! Stop! Somebody stop them!
+l: [nervous] They're fighting. They're really fighting. Let's go. Let's go!
+l: [nervous] Is that blood? Oh, that's blood.
+l: [cold] Stay out of it.
+l: [cold] Give them room.
+l: [cold] He's gonna lose that tooth.
+l: [chatty] What's it about? Does anybody know what it's about?
+l: [chatty] That's Eddie. That's Eddie from downstairs! Eddie! Eddie, quit it!
+l: [chatty] There's two guys going at it! Outside the, yeah, outside the laundromat!
+l: [chatty] Last time I saw one that good it was at a christening.
+l: [chatty] Those two work together! I know their boss! Oh, this is going to be a bad Monday.
+@react dog
+l: [hothead] Get him off! Get him off me!
+l: [hothead] Leash! Put him on a leash!
+l: [hothead] He's peeing. He's peeing on my bike!
+l: [joker] Who's walking who?
+l: [joker] He's got a better coat than me.
+l: [joker] Is he yours, or did you two just start talking?
+l: [joker] He wants my number, but it's always the dog that calls.
+l: [nervous] Hi. Hi, dog. No. Down. Nice dog.
+l: [nervous] Can you hold him? I'm not good with dogs.
+l: [nervous] Does he bite? He's looking at me. Does he bite?
+l: [cold] Hey, dog.
+l: [cold] Pick that up.
+l: [cold] Keep him over there.
+l: [chatty] Oh, look at you! Look at you! What's his name?
+l: [chatty] I had one like that. Ran off with a guy on a boat.
+l: [chatty] Is he a rescue? He looks like he's seen some things.
+l: [chatty] He knows. He knows I had a cat. They always know.
+l: [chatty] Oh, look at this face. Not yours. Look at this face. Does he like cheese? I've got cheese.
+@react window
+l: [hothead] Get away from my window!
+l: [hothead] That's my house! That's my living room!
+l: [joker] See anything you like? The lamp's for sale.
+l: [joker] Come in, why don't you. Everybody else does.
+l: [joker] They were open, you know. There's a door.
+l: [joker] Well, it's airy now.
+l: [nervous] Who is that? Is somebody out there?
+l: [nervous] What do you want? I'm calling my son.
+l: [nervous] Can I help, no, I can't help you. Go away.
+l: [cold] Away from the glass.
+l: [cold] We're not open.
+l: [cold] I can see you, too.
+l: [chatty] If it's about the noise, that's upstairs. It's always upstairs.
+l: [chatty] You from the gas company? You're not from the gas company.
+l: [chatty] There's a face. In my window. No, a whole person, just looking!
+l: [chatty] My brother does glass. He'd say thank you.
+l: [chatty] That's Rosa's! She only just had it lettered! With the gold!
+@react eavesdrop
+l: [hothead] You mind?
+l: [hothead] Are you listening to this? Go away!
+l: [hothead] This is private! Beat it!
+l: [joker] He's been here since the part about the divorce. Catch him up.
+l: [joker] You want to sit down? You want the whole story?
+l: [joker] We take questions at the end.
+l: [joker] Go on, you tell it, you've been here for all of it.
+l: [nervous] Shh. Shh. That guy. Behind you.
+l: [nervous] Don't say his name. Not here. There's someone listening.
+l: [nervous] Can we go somewhere else? Can we talk somewhere else?
+l: [cold] Help you?
+l: [cold] We'll wait till you go.
+l: [cold] This isn't for you.
+l: [chatty] Hang on. This one's listening. Hey. Hey, what do you think?
+l: [chatty] It's my own sister we're talking about, so don't you laugh.
+l: [chatty] Go on, then, whose side are you on? You heard it. She's wrong, right?
+l: [chatty] Okay, you're neutral. She says it's not cheating if it's Lent. Go.
+l: [chatty] You came in late, so, this is about Karen's boyfriend, not Karen's husband.
+@react interrupt_call
+l: [hothead] I'm on the phone!
+l: [hothead] What? What! I'm talking here!
+l: [hothead] Can you not see the phone? On my ear?
+l: [joker] It's for you. No, it isn't.
+l: [joker] Hold on, Ma, I'm being mugged or somebody wants directions.
+l: [joker] Mom, there's a person. No, I don't know. No, not single, by the look of it.
+l: [joker] Can I put you on hold? I've got a live one here.
+l: [nervous] Wait. Wait, wait. I can't do both.
+l: [nervous] Uh, one sec. One second. I'm, yeah. I'm on a call.
+l: [cold] Not now.
+l: [cold] One minute.
+l: [chatty] Hang on, somebody wants me. What? No, not you, Carol. What is it?
+l: [chatty] Say hi to Phil. Go on. He won't bite. Phil, there's somebody here.
+l: [chatty] Can it wait? She's just getting to the hospital part.
+l: [chatty] Quick, what, she's about to tell me who the father is.
+l: [chatty] Ooh, wait, somebody wants something. No, stay, I want you to hear this.
+@react jump
+l: [hothead] Get off there!
+l: [hothead] That's my car! Get off my car!
+l: [joker] Yeah, all right! Do a flip!
+l: [joker] Six point five. The landing was sloppy.
+l: [joker] Batteries, or is that all you?
+l: [joker] Put a dollar in and see if he stops.
+l: [nervous] Oh God, don't. Don't jump. Get down from there.
+l: [nervous] You'll break your neck! You'll break your neck!
+l: [nervous] I can't watch this. Is he down? Tell me he's down.
+l: [cold] Walk like a person.
+l: [cold] Get down.
+l: [cold] That's gonna hurt later.
+l: [chatty] My knees hurt just looking at that. How old are you?
+l: [chatty] He just jumped over the thing! No, clean over! Like it's nothing!
+l: [chatty] My nephew did that. He's got a plate in there now.
+l: [chatty] My grandson does that. He's four. He's also on a leash.
+l: [chatty] That's how Phil did his knee, exactly that, only Phil was drunk and there was a horse.
+@react fall
+l: [hothead] Oh shit. That looked bad.
+l: [hothead] Ha! Serves you right!
+l: [hothead] Get up. Come on. You're in the way.
+l: [joker] And he's down.
+l: [joker] Curb: one. You: nothing.
+l: [joker] Nine for the drop. Six for the landing.
+l: [joker] Found it, did you?
+l: [nervous] Ooh. Ooh, that made a noise.
+l: [nervous] Don't get up too fast. Don't get up. Is it broken?
+l: [cold] You're bleeding a little.
+l: [cold] That curb gets everybody.
+l: [cold] Get up.
+l: [chatty] You go down hard, huh? I did that Tuesday. Same crack!
+l: [chatty] A guy just fell. No, he's getting up. He's pretending he meant it.
+l: [chatty] You hit your head? What's your name? What day is it?
+l: [chatty] I went down right there in March. That exact square. They sent me a pamphlet.
+l: [chatty] Ooh, that's the coccyx. You'll be eating standing up till Easter.
+@react wet
+l: [hothead] What the hell, you're getting it everywhere!
+l: [hothead] Ugh! You're dripping on me!
+l: [hothead] Stay over there! You're soaked!
+l: [joker] How's the bay?
+l: [joker] You know there's a bridge, right?
+l: [joker] Was it full?
+l: [joker] Next time take the ferry.
+l: [nervous] You're shaking. You should get inside. You're blue.
+l: [nervous] Don't sit. Don't sit down there. It's fabric.
+l: [nervous] Are you all right? Did you fall in? Is somebody still in there?
+l: [cold] Towels are two blocks down.
+l: [cold] Bay's cold, huh.
+l: [cold] You're wet.
+l: [chatty] There's a guy here, he's soaked, he's got seaweed. No, seaweed!
+l: [chatty] Get those shoes off. I'm telling you. You'll lose a toe.
+l: [chatty] Did you go in? In there? On purpose? It's fifty degrees in there!
+l: [chatty] You've got a bit of seaweed. No, there. No, it suits you.
+l: [chatty] There's fellows swim that every morning, eighty years old, blue as a mailbox. They bring soup.
+@react bike_walk
+l: [hothead] It's a sidewalk! Get off!
+l: [hothead] Hey! Street's over there!
+l: [hothead] Ring a bell! Ring something!
+l: [joker] Tour de sidewalk. Wonderful.
+l: [joker] You missed one! There's an old lady back there!
+l: [joker] And no hands on the brakes. That's faith.
+l: [joker] Ring the bell next time, I'd like to die informed.
+l: [nervous] Which side? Which side are you going? Ah!
+l: [nervous] Slow down, there's kids, there's kids right there!
+l: [nervous] Whoa! Whoa. I didn't hear you. I didn't hear you!
+l: [cold] Get off and walk it.
+l: [cold] Street.
+l: [cold] Next time I'm not moving.
+l: [chatty] They painted a whole lane! For you! It's green! It's right there!
+l: [chatty] Every time I step out my door. Every single time, a bike.
+l: [chatty] One of those got my aunt. She's got a pin in her hip now.
+l: [chatty] No bell! My mother had a bell, and she was a cat!
+l: [chatty] They got Harold like that. He's fine. He walks in a circle now, but he's fine.
+@react walk_off
+l: [hothead] Asshole. Unbelievable.
+l: [hothead] Hey! I'm talking to you!
+l: [hothead] Yeah, go! Go on! Walk away!
+l: [joker] Was it my breath?
+l: [joker] Great talk. Really felt that one.
+l: [joker] It ends with a horse. You'll never know why.
+l: [joker] And he's gone. Longest relationship I've had since spring.
+l: [nervous] Wait, what did I say? Did I say something?
+l: [nervous] Oh. All right. You're just going. Okay.
+l: [cold] Fine.
+l: [cold] Huh. Rude.
+l: [cold] There he goes.
+l: [chatty] I wasn't finished! There's a whole other half!
+l: [chatty] And he just walked off. Mid-sentence. No, my sentence!
+l: [chatty] Hey, you'll miss the good part! It was a horse!
+l: [chatty] See, that's what my husband did, and now he lives in a boat.
+l: [chatty] I hadn't even got to the wedding! You'll want to know about the wedding!
+@react litter
+l: [hothead] Pick it up! Pick that up!
+l: [hothead] Hey! You dropped that! I saw you!
+l: [hothead] There's a can right there! It's right there!
+l: [joker] Oh good, a present.
+l: [joker] Hey, you forgot your garbage. It'll miss you.
+l: [joker] You've lost a bit of yourself there.
+l: [joker] Leave it. The raccoons have a guy.
+l: [nervous] Um. You dropped, that's yours. I think that's yours.
+l: [nervous] They fine you for that. It's like two hundred bucks.
+l: [cold] Trash can. Right there.
+l: [cold] You dropped that.
+l: [chatty] I sweep this. Me. With a broom. Every morning, and you do that.
+l: [chatty] See, that goes in the drain, and then it floods, and then it's my basement.
+l: [chatty] I'll be looking at that all week. I sit right there. I'm going to know that thing by name.
+l: [chatty] You see that? That's how it starts. First it's one of those, then it's a mattress.
+@react carry
+l: [hothead] Careful! Careful with that!
+l: [hothead] Whoa! You're gonna take somebody's eye out!
+l: [hothead] Turn it sideways! Sideways!
+l: [joker] You steal that or are you moving?
+l: [joker] There's an easier way. It's called a truck.
+l: [joker] Leave the building where it is, they'll notice.
+l: [joker] Is that everything, or is there a piano behind you?
+l: [nervous] Mind the glass. The glass! Oh, thank God.
+l: [nervous] You got it? You got it? It's slipping. It's slipping!
+l: [cold] Your strap's coming loose.
+l: [cold] Lift with your legs.
+l: [cold] That's gonna fall.
+l: [chatty] Where'd you get that? Is there more? How much was it?
+l: [chatty] My brother carried one of those up four floors. Didn't fit in the door.
+l: [chatty] You want the elevator at 212, it's out, but it's nice to sit in.
+@react yard
+l: [hothead] Off! Off the grass!
+l: [hothead] Get out of my yard! Now!
+l: [hothead] Those are my flowers! You're on my flowers!
+l: [joker] Make yourself at home. Everybody's cat does.
+l: [joker] You here to mow it, or?
+l: [joker] If you're the gardener, you're nine years late.
+l: [joker] Rent's four thousand. First, last, and get off the begonias.
+l: [nervous] That's private. You can't be back there. There's a dog.
+l: [nervous] What are you doing? Why are you in there? I'm calling somebody!
+l: [cold] Out.
+l: [cold] Gate's behind you. Use it.
+l: [cold] Whatever you're looking for, no.
+l: [chatty] I just planted that. Yesterday! I was on my knees all day!
+l: [chatty] There's somebody in the yard! No, I'm looking right at him! He's by the hose!
+l: [chatty] You're standing where the cat's buried. Not on purpose, but you are.
+l: [chatty] Last one who stood there sold me solar panels. I live in fog.
+@react gun_out
+l: [hothead] Gun! He's got a fucking gun!
+l: [hothead] Whoa! Whoa! Put it down!
+l: [hothead] Get inside! Everybody get inside!
+l: [joker] Oh, shit. That's not a phone.
+l: [joker] Nope. Nope. I'm going home.
+l: [joker] Is that real? Say it's not real.
+l: [nervous] Don't. Don't, don't, don't.
+l: [nervous] He's got a gun. Walk. Don't run. Just walk.
+l: [nervous] I didn't see it. I didn't see anything. I'm going.
+l: [nervous] Oh God. Oh God. Is that a gun?
+l: [cold] Easy. Easy with that.
+l: [cold] Put it away. Nobody's doing anything.
+l: [cold] Gun. Go. Go now.
+l: [chatty] There's a man with a gun. Right here. In the street. Yes, I'm serious!
+l: [chatty] Hey, hey, hey. You don't want to do that. Whatever it is. You don't.
+l: [chatty] Get the kids. Get the kids in, now!
+@react weapon_out
+l: [hothead] Whoa! Put that down!
+l: [hothead] You swing that at me, I swing back.
+l: [hothead] Back up! Back up with that!
+l: [joker] Uh. That for baseball?
+l: [joker] Okay. Big stick. Got it. Bye.
+l: [nervous] What's that for? What are you gonna do with that?
+l: [nervous] Why's he got that? Come on. Cross over. Come on.
+l: [nervous] No. No no. I'm just passing. I'm just walking by.
+l: [cold] Drop it.
+l: [cold] I see it. Keep it down there.
+l: [chatty] What did somebody do to you? Hey? Who did it?
+l: [chatty] There's a guy with a bat. No, no game. Just a guy and a bat.
+@react shot
+l: [hothead] Shit! Get down!
+l: [hothead] Down! Get down! Down!
+l: [hothead] That's a gun! Move! Move!
+l: [hothead] Who's shooting? Who the fuck is shooting?
+l: [joker] Tell me that was a truck.
+l: [joker] Nope! Nope, nope, nope!
+l: [nervous] Where? Where's it coming from?
+l: [nervous] Mom! Mom, get down!
+l: [nervous] Was that a, that was a shot! That was a shot!
+l: [cold] Off the street. Go.
+l: [cold] Behind the car. Now.
+l: [cold] Down. Stay down.
+l: [chatty] They're shooting! I've got to go! They're shooting!
+l: [chatty] Did you hear that? Tell me you heard that! That was right there!
+@react after_shot
+l: [hothead] Somebody call the goddamn cops!
+l: [hothead] Is he gone? Is that son of a bitch gone?
+l: [joker] I'm getting up. No I'm not.
+l: [joker] Anybody got a spare pair of pants?
+l: [nervous] Am I hit? I can't feel, am I hit?
+l: [nervous] My hands. My hands won't stop.
+l: [nervous] Is it over? Is it over? Don't move.
+l: [cold] Everybody all right?
+l: [cold] Stay down. Wait.
+l: [cold] One shot. Could be more.
+l: [chatty] Did you see who it was? Which way did they go?
+l: [chatty] I'm okay. I'm okay! I'm behind a mailbox. There was a gun!
+@react fist
+l: [hothead] Come on, then! Come on!
+l: [hothead] You wanna hit me? Hit me!
+l: [hothead] Put 'em up! Let's go!
+l: [joker] Oh, we're doing this? In these shoes?
+l: [joker] Not the face. I've got a wedding.
+l: [nervous] Whoa, whoa, hey. I'm not fighting you.
+l: [nervous] No, wait. Wait! What did I do?
+l: [nervous] Put your hands down. Come on, man. Put them down.
+l: [cold] Go home.
+l: [cold] Last chance.
+l: [cold] You don't want to.
+l: [chatty] Are you nuts? I'm sixty-one! I've got a stent!
+l: [chatty] Hey, everybody, look at this guy! He wants to fight me!
+@react punched
+l: [hothead] Ow! You hit me! You son of a bitch!
+l: [hothead] Oh, you're dead. You're dead!
+l: [hothead] Fuck! My nose!
+l: [joker] Okay! Ow! You win! You win!
+l: [joker] Ow. Ow. That's my eating side.
+l: [nervous] I'm bleeding! He hit me! I'm bleeding!
+l: [nervous] Why? Why'd you do that? What did I do?
+l: [nervous] Ow! Stop! Stop it!
+l: [cold] Ah. Fuck. Okay.
+l: [cold] That's one.
+l: [cold] Now you did it.
+l: [chatty] My tooth! I just paid for that tooth!
+l: [chatty] He hit me! You all saw it! He just walked up and hit me!
+@react down
+l: [hothead] Hey! Hey! Get up! Can you hear me?
+l: [hothead] Give him room! Back up, give him room!
+l: [joker] Is he sleeping? He's not sleeping.
+l: [joker] Hey, man. Hey. You can't, not here, man.
+l: [nervous] Oh no. Oh no. Call somebody!
+l: [nervous] Don't touch him. Should we touch him?
+l: [nervous] Is he breathing? Is he breathing?
+l: [cold] He's breathing. Leave him.
+l: [cold] Call it in.
+l: [cold] Roll him on his side.
+l: [chatty] He was fine a minute ago! He was standing right there!
+@react down_you
+l: [hothead] Get up! Hey! Get up!
+l: [hothead] Can you hear me? Hey! Open your eyes!
+l: [joker] You alive? Say something. Say ow.
+l: [joker] Don't die, man. I just ate.
+l: [nervous] Oh God, are you dead? Don't be dead.
+l: [nervous] I'm calling. I'm calling. Stay there.
+l: [nervous] Can you move your feet? Move your feet for me.
+l: [cold] Stay down. They're coming.
+l: [cold] Look at me. Look here.
+l: [cold] Don't move your neck.
+l: [chatty] What's your name? Stay with me. What's your name, what do you do?
+l: [chatty] You went over like a tree! Did you eat today? Did you eat anything?
+@react sidewalk_car
+l: [hothead] Holy shit! He's on the sidewalk!
+l: [hothead] Look out! Look out!
+l: [hothead] Get off the sidewalk, you maniac!
+l: [joker] Wrong! Wrong! Street's the gray one!
+l: [nervous] Move! Move! He's coming!
+l: [nervous] Oh my God, he's coming right at us!
+l: [nervous] Grab her! Grab her, grab her!
+l: [cold] Car!
+l: [cold] Against the wall. Now.
+l: [chatty] He's driving on the sidewalk! He's on the sidewalk! With people on it!
+@react ran_over
+l: [hothead] You hit him! You fucking hit him!
+l: [hothead] Stop! Stop the car! Stop!
+l: [joker] Oh, no. Oh, man. No.
+l: [nervous] Get an ambulance! Somebody! Get an ambulance!
+l: [nervous] Oh my God, he's under it. He's under it!
+l: [cold] Turn it off. Get out.
+l: [cold] Don't you drive away.
+l: [chatty] He didn't even stop! I've got the plate! I've got half the plate!
+@react blood
+l: [hothead] Whoa! What the hell happened to you?
+l: [hothead] Shit, man. You're bleeding all over.
+l: [joker] Is that yours?
+l: [joker] Paint? Say paint.
+l: [nervous] Stay there. Stay right there. Don't come any closer.
+l: [nervous] You need a doctor. You need, oh, that's a lot.
+l: [nervous] Is that blood? Oh God. Whose is that?
+l: [cold] You're bleeding.
+l: [cold] Sit down before you fall down.
+l: [chatty] There's a guy covered in blood here. No, standing. He's just standing there.
+l: [chatty] Who did that? Was it a dog? Was it a guy? Was it glass?
+@react chase
+l: [hothead] There! He went that way!
+l: [hothead] Run! Run, you idiot!
+l: [joker] Twenty bucks on the fast one.
+l: [joker] Go left! Left! Oh, he went right.
+l: [nervous] Out of the way! They're coming through!
+l: [nervous] What did he do? Is he dangerous?
+l: [cold] Let them go by.
+l: [cold] He's not gonna make it.
+l: [chatty] They're chasing somebody! Right past me! I nearly got run over by a cop!
+@react police_about
+l: [hothead] Every damn night. Lights, lights, lights.
+l: [hothead] What do they want now?
+l: [joker] Everybody act normal. Not you.
+l: [joker] Whatever it was, I was home.
+l: [nervous] Cops. Don't look. Don't look at them.
+l: [nervous] Is it for us? Is that for us?
+l: [cold] Somebody called them.
+l: [cold] Cops.
+l: [chatty] What happened? Does anybody know what happened? There's three cars down there.
+@react arrest
+l: [hothead] Hey! What'd he do? What'd he do?
+l: [hothead] Get your knee off him!
+l: [joker] Told you. I told you it was him.
+l: [joker] He's going to need a babysitter for that dog.
+l: [nervous] They got him. Oh, thank God. They got him.
+l: [nervous] Come away from there. Come on. Don't stare.
+l: [cold] Got him.
+l: [cold] Took them long enough.
+l: [chatty] They're arresting somebody. Tall. Jacket. No, I don't know him. I might know him.
+@react known_friend
+l: [hothead] Hey! There he is! Where've you been?
+l: [hothead] You don't answer your phone? You broke your fingers?
+l: [joker] Oh no. Not you. Hide the beer.
+l: [joker] Look who it is! Still ugly!
+l: [joker] You look like you slept in a mailbox.
+l: [joker] Oh good, it's you. I needed somebody I look better than.
+l: [nervous] Hey, hey. Good. Walk with me. Don't ask, just walk.
+l: [nervous] Oh, it's you. You scared the shit out of me.
+l: [cold] Good to see you. Don't make it weird.
+l: [cold] Hey. You eat yet?
+l: [chatty] Come here, come here, wait till you hear this. You sitting down?
+l: [chatty] Hey! I was just talking about you! Not bad stuff. Some bad stuff.
+l: [chatty] Perfect, you, don't move, I've got gossip and it's got a boat in it.
+@react known_cool
+l: [hothead] What? I'm busy.
+l: [hothead] Yeah, hi. What do you want?
+l: [joker] Oh. Hey. It's, yeah. Hey.
+l: [joker] We met, right? Was I nice?
+l: [joker] And here I was, having a nice walk.
+l: [nervous] Hey, uh. How's the, how's your thing?
+l: [nervous] Oh, hi. Hi. I was just leaving.
+l: [cold] Hey.
+l: [cold] Yeah. I remember.
+l: [chatty] Hi! Can't stop! I'm late, I'm so late. Another time!
+l: [chatty] Oh, hey, yeah, no, I'm good, I'm just on the phone.
+l: [chatty] Hi, yes, hello, I'm on my way to a thing, it's a very long thing.
+@react known_sore
+l: [hothead] You! You've got balls, coming here!
+l: [hothead] No. No. Don't talk to me.
+l: [hothead] Get out of my sight before I say it.
+l: [joker] Oh, great. It's my favorite person. I'm lying.
+l: [joker] And the day was going so well.
+l: [joker] Look what the tide left.
+l: [nervous] I don't want to do this. Not here. Just go.
+l: [nervous] I said what I had to say. Leave it. Please. Leave it.
+l: [cold] We're not talking.
+l: [cold] You know why.
+l: [chatty] That's him. That's the one I told you about. Yeah. That one.
+l: [chatty] I waited, you know. I waited an hour! In the rain!
+l: [chatty] Everybody knows, by the way. I told everybody. I told the mailman.
+@react known_scared
+l: [hothead] Stay back! Stay the hell back!
+l: [hothead] I'm not scared of you. I'm not! Stay there!
+l: [joker] Oh. Ha. Hey. It's you. Great. Ha.
+l: [joker] You look well. You look, you're blocking the light, that's all, you look well.
+l: [nervous] Don't hurt me. I didn't tell anybody. I didn't!
+l: [nervous] I'm going, look, I'm going. I'm walking away.
+l: [cold] I don't have anything.
+l: [cold] I'm leaving. We're good. I'm leaving.
+l: [chatty] Hey, how are you, good, good, I've gotta run, literally.
+l: [chatty] We're fine, right? You and me? We're good? We're good.
+l: [chatty] I was just telling my friend I have to go. She's coming. She's a very big friend.
+@react known_owes
+l: [hothead] I said I'll pay you! Get off my back!
+l: [hothead] You'll get it when you get it!
+l: [joker] Money? What money? Oh, that money.
+l: [joker] I've got good news and I've got no money.
+l: [nervous] I've got some of it. I've got, like, eight bucks of it.
+l: [nervous] I know. I know, I know. Next week. I get paid next week.
+l: [cold] Friday.
+l: [cold] I don't have it.
+l: [chatty] I was gonna call you! I was! My phone, it's a whole thing with my phone!
+l: [chatty] Funny, I was just on my way to you, the long way, around the lake.
+@react kid
+l: Mom! Mom, look!
+l: That's my rock.
+l: Why are you so tall?
+l: You're not my dad.
+l: I lost a tooth. Look. It's right here.
+l: Are you a grown-up?
+l: He's staring at me!
+l: That car went vroom!
+l: Ow! You stepped on my foot!
+l: I'm telling.
+l: What's your name? Mine's Theo.
+l: You talk funny.
+l: Do that again!
+l: My mom's right there. She's faster than you.
+l: Why's your face like that?
+l: No cutting! Cutting's jail!
+l: Watch this. You weren't watching.
+l: Go around. There's a dragon under this one.
+l: I've got a tooth that comes out. Want to see?
+l: Hey! I'm a wall. You can't walk through a wall.
+l: I can run faster than you.
+l: I'm not supposed to talk to you.
+l: You stepped on the lava.
+l: That's my crack. I found it.
+l: You're standing on my worm.
+l: My brother can burp the alphabet to M.
+l: That was base! You can't get me on base!
+l: Are you allowed to be out by yourself?
+l: I've got gum. You can't have it. I'm just saying I've got it.
+l: I'm not lost. I'm waiting.

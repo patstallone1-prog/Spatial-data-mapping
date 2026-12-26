@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import places as P  # noqa: E402
 from cards import TEMPERS, cards  # noqa: E402
-from sieve import ROUGH, Seen, fault, words  # noqa: E402
+from sieve import ROUGH, Seen, fault, grams, old_lines, words  # noqa: E402
 
 SRC = Path(__file__).resolve().parent / "src"
 HOW_MANY = {"danger": 30, "known": 40, "react": 40, "rob": 40, "police": 30, "clerk": 8, "official": 14, "face": 8, "talk.o": 8, "talk": 8}
@@ -29,7 +29,7 @@ TYPE_OF = {c["id"]: c["type"] for c in cards()}
 
 
 def read_hand(folder):
-    mine, out, edits, at = collections.defaultdict(list), set(), {}, None
+    mine, out, edits, at = collections.defaultdict(list), set(), {}, None        # (mine: [(line, how it is marked)])
     for f in [*sorted(folder.glob("mine*.txt")), folder / "out.txt", folder / "edits.txt"]:
         name = "mine.txt" if f.name.startswith("mine") else f.name
         if not f.exists():
@@ -43,7 +43,8 @@ def read_hand(folder):
                     section, *tag = row[1:].split()
                     at = (section, tag[0] if tag else "")
                 else:
-                    mine[at].append(row)
+                    # (The first, wrier ones: no better placed than the model's.)
+                    mine[at].append((row, (6.5, 0) if f.name == "mine-rest.txt" and at[0] != "react.kid" else (9, 6)))
             elif name == "out.txt":
                 out.add(row)
             else:
@@ -75,7 +76,7 @@ def beat(section, t):
     return " ".join(bits)
 
 
-def choose(lines, n, seen, aim, first=None):
+def choose(lines, n, seen, aim, first=None, where=""):
     """The best ``n`` of ``lines`` ({t, mark}), kept varied. ``first``: how often each first word has been used."""
     first = collections.Counter() if first is None else first
     took, rough, pool = [], 0, list(lines)
@@ -88,9 +89,9 @@ def choose(lines, n, seen, aim, first=None):
             return (q.get("mark") if q.get("mark") is not None else 4) + q.get("bonus", 0) + lean - long - 1.6 * first[words(q["t"])[0]]
         best = max(pool, key=worth)
         pool.remove(best)
-        if seen.copy(best["t"]):
+        if seen.copy(best["t"], where):
             continue
-        seen.add(best["t"])
+        seen.add(best["t"], where)
         first[words(best["t"])[0]] += 1
         rough += bool(ROUGH.search(best["t"]))
         took.append(best)
@@ -101,6 +102,9 @@ def main(folder, files):
     folder = Path(folder)
     mine, out, edits = read_hand(folder)
     by, whole, seen, short = collections.defaultdict(list), collections.defaultdict(list), Seen(), []
+    for t in old_lines(folder.parent / "raw" / "old-script.json"):
+        for g in grams(t):
+            seen.grams[g] = True
     for f in files:
         for line in open(f, encoding="utf-8"):
             q = json.loads(line)
@@ -121,7 +125,7 @@ def main(folder, files):
                 else:
                     q["lines"].append(row)
             whole[f"call.{doing}"].append(q)
-    talks = [[tuple(r.split(": ", 1)) for r in b.splitlines()] for b in (folder / "over-plain.txt").read_text(encoding="utf-8").split("\n\n") if b.strip()] if (folder / "over-plain.txt").exists() else []
+    plain_talks = [[tuple(r.split(": ", 1)) for r in b.splitlines()] for b in (folder / "over-plain.txt").read_text(encoding="utf-8").split("\n\n") if b.strip()] if (folder / "over-plain.txt").exists() else []
     key = None
     for row in (folder / "over-wry.txt").read_text(encoding="utf-8").splitlines() if (folder / "over-wry.txt").exists() else []:
         if ": " in row:
@@ -129,15 +133,17 @@ def main(folder, files):
         elif row.strip():
             key = row.strip().rstrip("|")
             whole[f"over.{key}"].append({"id": f"mine.{key}", "form": "over", "mark": 6.5, "turns": []})
-    made = collections.Counter()
+    made, whose = collections.Counter(), collections.Counter()
 
     def section(name, kind, tag="", n=None, aim=ROUGH_AIM, first=None):
         n = n or HOW_MANY[kind]
-        ours = [{"t": t, "mark": 9, "bonus": 6} for t in mine.get((name, tag), []) + (mine.get((name, ""), []) if not tag else [])]
+        ours = [{"t": t, "mark": m, "bonus": b, "ours": True} for t, (m, b) in mine.get((name, tag), []) + (mine.get((name, ""), []) if not tag else [])]
         pool = by[(name, tag)] if tag else [q for (s, _), rows in by.items() if s == name for q in rows]
         pool = [q for q in pool if beat(name, q["t"])]
-        got = choose(ours + pool, n, seen, aim, first)
+        got = choose(ours + pool, n, seen, aim, first, name)
         made[kind] += len(got)
+        for q in got:
+            whose["ours" if q.get("ours") else "the model's"] += 1
         if len(got) < n:
             short.append(f"{name} {tag}: {len(got)} of {n}")
         return got
@@ -196,7 +202,7 @@ def main(folder, files):
         if rows and len(shapes) < P.CALLS_EACH:
             short.append(f"call.{doing}: {len(shapes)} of {P.CALLS_EACH}")
     write("phone.txt", "On the telephone, by what they are doing", phone)
-    over = [[f"@over said_{n}", *[f"{a}: {t}" for a, t in turns]] for n, turns in enumerate(talks, 1)]
+    over = [[f"@over said_{n}", *[f"{a}: {t}" for a, t in turns]] for n, turns in enumerate(plain_talks, 1)]
     for key, types, *_ in P.PAIRS:
         rows = [q for q in whole.get(f"over.{key}", []) if q["id"] not in out]
         if not rows:
@@ -208,6 +214,7 @@ def main(folder, files):
         made["over"] += 1
     write("overheard.txt", "Two people talking near you", over)
     print(dict(made))
+    print("single lines:", dict(whose))
     print(len(short), "short:", "; ".join(short[:60]))
 
 

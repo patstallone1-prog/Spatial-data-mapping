@@ -5,7 +5,7 @@
 // When what they were talking of runs out there is still "Chat" (something else), "Favour" (asking a
 // hand: what they do is the world's decision, npc-favours.mjs) and a way to go.
 import { FAVOURS, favourLine } from "./npc-favours.mjs";
-import { answerTalk, openTalk, phoneCall, serviceSay } from "./npc-script.mjs";
+import { answerTalk, openTalk, phoneCall, react, reactKinds, serviceSay } from "./npc-script.mjs";
 
 //: Asking a hand: the hint's word and what your character says.
 export const ASKS = [["carry", "Carry", "Grab the other end of this."], ["wait", "Wait", "Stay here a minute. Don't wander off."], ["make_way", "Aside", "Coming through. Move over."],
@@ -29,6 +29,9 @@ export class Conversation {
     this.turn += 1; this.menu = null; this.over = false;
     const own = !topic && this.turn === 1 && FIRST[this.who.role];
     if (own) { const line = serviceSay(own[0], own[1], this.context()); if (line) { this.talk = null; return this.hear(line); } }
+    // (Someone who knows you says so first: then there is Chat, a favour, or Bye.)
+    const knows = !topic && !this.call && this.turn === 1 && { friend: "known_friend", "familiar face": "known_cool" }[this.who.standing];
+    if (knows && reactKinds().includes(knows)) { this.talk = null; return this.hear(react(knows, this.who, this.context())); }
     this.talk = this.call ? phoneCall(this.call, this.context()) : openTalk(this.context({ topic: topic || undefined }));
     return this.talk ? this.hear(this.talk.line) : null;
   }

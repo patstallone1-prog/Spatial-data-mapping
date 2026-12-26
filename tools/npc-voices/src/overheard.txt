@@ -1,0 +1,271 @@
+# Two people talking near you (made by compose.py: put lines right in its edits, or here for good)
+@over said_1
+a: Did you call them?
+b: I was gonna.
+a: You were gonna. It's been a week!
+b: I know how long it's been.
+a: So call them!
+b: I'm eating!
+@over said_2
+a: She's not coming.
+b: She said that?
+a: No, but she's not.
+b: Did she say that?
+a: She said "maybe." Maybe!
+b: Oh. Shit. No, she's not coming.
+@over said_3
+a: That's my jacket.
+b: No it isn't.
+a: That's my jacket! There's my pen in it!
+b: I was cold.
+a: When? In August?
+@over said_4
+a: How much?
+b: Don't get mad.
+a: How much, Tony?
+b: Eleven hundred.
+a: Eleven hundred! For a couch!
+b: It's a good couch! Sit on it before you yell!
+@over said_5
+a: You told him?
+b: He asked me!
+a: So you told him.
+b: He looked right at me. What was I supposed to do?
+a: Lie! You lie! Everybody lies!
+@over said_6
+a: Is he still mad?
+b: He's not talking.
+a: Like at all?
+b: He talked to the dog. He told the dog to pass the salt.
+a: God. What'd you do?
+b: What did I do. Why's it always what did I do?
+@over said_7
+a: I'm not going in there.
+b: You have to. It's your turn.
+a: I went last time!
+b: You waited in the car last time.
+a: I was parking!
+b: For two hours?
+@over said_8
+a: Is it bad? Don't lie.
+b: It's not bad.
+a: You're making the face.
+b: What face? This is my face.
+a: Oh my God, it's bad.
+@over ladder
+a: March. I lent it to you in March.
+b: You can't just pull it out. There's an encyclopedia on it.
+a: It's a ladder, Ron. It goes up.
+b: My wife's painted it.
+a: You painted my ladder?
+b: She did flowers.
+@over couch
+a: You measured it.
+b: I measured it with my arms.
+a: Then we'll take the door off.
+b: We took the door off. That's how it got in this far.
+a: My mother's in the bathroom, Phil. She's behind the couch.
+b: How's she for snacks?
+@over urn
+a: It's your turn. I had him for Christmas.
+b: I've got a studio. Where am I going to put him?
+a: He was fine on the fridge.
+b: Is the lid meant to do that?
+a: Don't. He's an even weight. If you spill him, he'll know.
+b: Did you put coffee in here?
+@over parrot
+a: He says "help me" now.
+b: He's never said that at my place.
+a: In a man's voice. Every night, at ten. "Help me, Linda."
+b: Huh. Did he mention a boat?
+a: Who's Linda?
+b: Give me the cage.
+@over two_dates
+a: Table four's asking where you went.
+b: I'm at table nine.
+a: She's ordered the lobster. They've both ordered the damn lobster.
+b: How long can a man be in the bathroom?
+a: They're both in there looking for you.
+b: Is there a kitchen? There's got to be a kitchen.
+@over tooth
+a: It's fine. I've got a string, I've got a door.
+b: It's a sliding door.
+a: Then slide it hard.
+b: You can't even say "door," you said "gore."
+a: Forty dollars if you do it now.
+b: Sixty, and I'm not touching it after.
+@over raccoon
+a: He opened the fridge. He's got hands, Bev.
+b: You don't leave Gerald alone with a cheese.
+a: You named him?
+b: He came with the name.
+a: What do you mean, came?
+b: He's got a collar on under there.
+@over van
+a: It wasn't like that when I took it.
+b: It was a clean van! I sold bread out of that van!
+a: So it's a bread smell.
+b: That's not bread. That's not even food.
+a: Roll the windows down till Thursday.
+b: What happens Thursday?
+@over wig
+a: Nice hat.
+b: What's wrong with it?
+a: Nothing. It's moving, that's all.
+b: There's a breeze.
+a: The hat's still, Walt. It's under the hat that's moving.
+b: Forty percent off. Shut up and walk.
+@over fake_ill
+a: Your cough's better.
+b: Comes and goes.
+a: Went surfing, did it?
+b: Salt water's good for it. What do you want?
+a: My shift, Saturday. And the parking spot.
+b: Saturday. Not the spot. I'm sick, not dead.
+@over hot_tub
+a: It's not heavy.
+b: My ceiling's a different shape.
+a: That's just water. Water's mostly nothing.
+b: There's a leg through it, Dennis. There's a leg of it in my kitchen.
+a: Is it warm?
+b: It's lovely and warm. That's not the point.
+@over goat
+a: Before you say anything.
+b: Is it staying?
+a: It was free.
+b: Nothing's free, it's looking at my shoes like they're free.
+a: Hold the rope a second.
+b: Every time. Every single time you say hold the rope.
+@over piano
+a: Whose left?
+b: Everybody's left!
+a: I can't feel my hand. I think it's under the pretty bit.
+b: You said two guys could do it.
+a: I meant two other guys.
+b: Don't breathe out. It likes it when you breathe out.
+@over dead_plant
+a: You had one job, and it was wet.
+b: I watered the one by the door.
+a: That's plastic.
+b: It did the best out of all of them.
+a: Thirty years I had that fern. My husband died and the fern didn't.
+b: I talked to it. I said some things.
+@over fridge
+a: It said "Mike's." In marker.
+b: I'm Mike.
+a: You're Mark!
+b: It was smudged. I ate it in good faith.
+a: All of it? The whole chicken?
+b: There's a wing. I was going to write "Mark's" on it.
+@over loan
+a: Nice shoes.
+b: They were on sale.
+a: How much on sale? Four hundred dollars on sale?
+b: You're getting it. You're in the plan.
+a: What plan? Show me the plan.
+b: You're standing on it.
+@over elevator
+a: Two hours, and you told me about your marriage in the first ten minutes.
+b: I thought we were going to die.
+a: We were between two and three!
+b: You said you'd never tell anyone about the, you know. The thing in Tahoe.
+a: I didn't. I won't. How much is it worth to you?
+b: I pressed all the buttons, okay? I wanted the company.
+@over burglar
+a: You watched them carry out the TV.
+b: They had a van. They had gloves. I thought you'd come into money.
+a: It was three in the morning!
+b: I waved. One of them waved back.
+a: Did you get a plate?
+b: He gave me your toaster. I thought it was from you.
+@over stag
+a: You said a wild weekend.
+b: There's a wheel. There's clay up to here.
+a: Kev made a bowl, and now he's crying.
+b: That's what this is for.
+a: He says he doesn't want to get married. He says he wants a kiln.
+b: Okay. Who's telling her?
+@over ring
+a: Is it straight? Is my face straight?
+b: Give me the ring before you eat it.
+a: What if she says no?
+b: Then we've got a table for eight and a guy with a violin.
+a: You hired a guy with a violin?
+b: He's been following us since the bridge.
+@over poker
+a: That's my watch.
+b: Was.
+a: My dad gave me that.
+b: Your dad raised me with it in ninety-eight.
+a: One hand. The coat against the watch.
+b: That's my coat, too. Look in the collar.
+@over cake
+a: That's a hand.
+b: It's a design.
+a: It's got a ring on it, Joan. It's your hand. That's your ring.
+b: Turn it to the wall.
+a: It's a cake. It hasn't got a wall side.
+b: It does now.
+@over chess
+a: Bishop. You should've gone bishop.
+b: It's been a week, Sol.
+a: I haven't slept. You had the bishop, and you moved the horse.
+b: I like the horse.
+a: You like the horse. Sixty years I've known you. The horse.
+b: I'd do it again.
+@over slab types=contractor
+a: How long till it goes hard?
+b: Why?
+a: No reason. Has it gone hard?
+b: What's in it?
+a: Do you think a man could find his keys with a jackhammer?
+b: That's my jackhammer. That's my car, too. Whose keys, Pete?
+@over wrong_wall types=contractor
+a: Which wall did he say?
+b: The one with the X on it.
+a: They've all got an X on them.
+b: That's kisses. That's the kid's room.
+a: So what was holding the upstairs up?
+b: Don't lean. Nobody lean on anything.
+@over route types=busdriver
+a: He was on again. Front seat. Down and back, eleven times.
+b: Did he say why?
+a: He said I take the corners like his wife.
+b: Is that good?
+a: He got off at my stop, Manny. He got off at my house.
+b: Did you charge him the transfer?
+@over latte types=barista
+a: You wrote "rude" on it.
+b: That's what I heard.
+a: He says his name's Rudy.
+b: Then it's nearly right.
+a: He wants the manager.
+b: You're the manager. I'm on my break till he dies.
+@over nap_war types=parent
+a: I did the four o'clock.
+b: You did the four o'clock in the chair with your eyes shut.
+a: I was there, though.
+b: So was the lamp. The lamp's never asked me for a thank you.
+a: He's quiet now.
+b: He's too quiet. You go. I did quiet yesterday.
+@over dog_name types=dogwalker
+a: Duke! Come here! Duke!
+b: Which one are you yelling at?
+a: Mine. He was here first.
+b: Mine's nine. He's been Duke since before yours was a, whatever that is.
+a: He won't come now. He thinks it's a trick.
+b: They're both looking at him. Look. They don't want it either.
+@over pension types=retiree
+a: Harry's gone.
+b: Gone where?
+a: Gone, Lou.
+b: He's got my hedge clippers.
+a: The service is Thursday.
+b: Will the garage be open, do you think? During?
+@over lost_map types=tourist
+a: You said it was flat.
+b: On the map it's flat.
+a: It's paper, Brian! Paper's flat!
+b: The hotel's behind us. I think it's been behind us since lunch.
+a: I'm sitting down. I live here now.
+b: Not there. Somebody's coming out of that.

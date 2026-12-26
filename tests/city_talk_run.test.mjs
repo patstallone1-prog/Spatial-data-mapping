@@ -10,7 +10,8 @@ import { CityWorld } from "../docs/city/world.mjs";
 
 const json = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url), "utf8"));
 const R = loadRules(json("../docs/city/rules.json"));
-setScript(json("../docs/city/npc-script.json"));
+const script = json("../docs/city/npc-script.json");
+setScript(script);
 const who = (over = {}) => ({ id: "p:17", name: "Dana Okafor", sex: "f", age: 34, tone: "direct", role: "resident", job: "barista", ...over });
 
 test("every talk is one-word hints and always a way out, and comes to an end", () => {
@@ -81,4 +82,10 @@ test("no model is left anywhere in the city", () => {
   assert.equal(existsSync(new URL("../api/npc.mjs", import.meta.url)), false);
   const dirs = ["../docs/city/", "../docs/city/phone/", "../server/city/", "../server/live/", "../api/"];
   for (const d of dirs) for (const f of readdirSync(new URL(d, import.meta.url)).filter((x) => x.endsWith(".mjs"))) assert.doesNotMatch(readFileSync(new URL(d + f, import.meta.url), "utf8"), /deepseek|\/api\/npc/i, d + f);
+});
+
+test("a friend you go up to speaks as one, and then there is something to say", () => {
+  const c = new Conversation({ who: who({ standing: "friend" }), favours: true, ctx: { seed: 4 } }), line = c.begin();
+  assert.ok(script.react.known_friend.some((l) => l.id === line.id)); assert.deepEqual(c.options().map((o) => o.id), ["chat", "help", "go"]);
+  assert.ok(c.pick("chat").line.text);
 });

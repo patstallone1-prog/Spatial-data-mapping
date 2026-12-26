@@ -24,7 +24,7 @@ STOCK = [re.compile(p, re.I) for p in (
 )]
 NEVER = [re.compile(p, re.I) for p in (
     r"\b(retard\w*|fag\w*|dyke|tranny|spic|chink|gook|kike|nigg\w*|wetback|gyp\w*|coon|cripple\w*|midget|spaz\w*|cunt\w*|whore\w*|slut\w*|bitch(es)?)\b(?<!son of a bitch)", r"\b(sex\w*|naked|nude|boner|cock|tits?|boobs?|horny|penis|vagina|porn\w*|orgasm|erection|jerk(ing)? off|blow ?job|rape\w*|molest\w*|condom|lap dance|hooker)\b",
-    r"\b(fat|obese|fatso|lardass|chubby|skinny|anorexic|ugly bitch)\b", r"\b(crackhead|junkie|methhead|tweaker|crack ?whore|bum|hobo|homeless)\b", r"\b(gay|lesbian|homo|queer|trans)\b", r"\b(jew\w*|muslim\w*|islam|christ\w*|jesus|hindu\w*|allah|black guy|white guy|asian|mexican|chinese|indian guy|immigrant\w*|illegals?|foreigner)\b",
+    r"\b(fat|obese|fatso|lardass|chubby|skinny|anorexic|ugly bitch)\b", r"\b(crackhead|junkie|methhead|tweaker|crack ?whore|bum|hobo|homeless)\b", r"\b(gay|lesbian|homo|queer|trans)\b", r"\b(jews?|jewish|muslim\w*|islam|christ\w*|jesus|hindu\w*|allah|black guy|white guy|asian|mexican|chinese|indian guy|immigrant\w*|illegals?|foreigner)\b",
     r"\b(uber|lyft|doordash|google|facebook|meta|apple|amazon|tesla|waymo|twitter|instagram|tiktok|youtube|netflix|starbucks|walgreens|cvs|safeway|costco|target|walmart|ikea|airbnb|venmo|paypal|cash ?app|zelle|craigslist|yelp|linkedin|salesforce|philz|blue bottle|toyota|honda|ford|bmw|mercedes|prius|civic|corolla|subaru|lexus|audi|porsche|ferrari|rolex|nike|adidas|gucci|prada|patagonia|lululemon|allbirds|crocs|iphone|android|samsung|mcdonald'?s|burger king|taco bell|wendy'?s|subway|kfc|domino'?s|coca|coke|pepsi|red bull|budweiser|excel|zoom|slack|spotify|uggs?|vans|trader joe'?s|whole foods|home depot|ups|fedex|usps|at&t|verizon|comcast|disney\w*|star wars|marvel|batman|superman|spider-?man|hulk|terminator|godzilla|shrek|simpsons?|harry potter)\b",
     r"\b(trump|biden|obama|clinton|newsom|musk|bezos|zuckerberg|pelosi|harris|putin|hitler|nazi\w*|elvis|beyonc|taylor swift|kardashian|oprah|tyson|bruce lee|jackie chan|bolt|brady|giants|49ers|niners|warriors|steph|curry)\b",
     r"\b(kill (you|him|her|them) (all|slow)|suicide|kill (yourself|myself)|hang (yourself|myself)|school shoot\w*|bomb|terroris\w*)\b", r"\b(gta|grand theft|san andreas|vice city|los santos|npc|video game)\b", r"\b(as an ai|language model|character|the scene)\b",
@@ -90,30 +90,32 @@ key = lambda t: frozenset(w for w in words(t) if w not in STOP)
 
 
 class Seen:
-    """What has been taken, to keep near copies out: by five words in a row, and by what the line is made of."""
+    """What has been taken, to keep near copies out: five words in a row anywhere, and within a section (``where``)
+    what the line is made of. Short cries are anybody's: "No!" may be said in two places, not twice in one."""
     def __init__(self):
-        self.grams, self.by = {}, collections.defaultdict(list)
+        self.grams, self.by, self.sets = {}, collections.defaultdict(list), []
 
-    def copy(self, t, loose=0.6):
+    def copy(self, t, where="", loose=0.6):
         if any(g in self.grams for g in grams(t)):
             return True
         k = key(t)
+        if (where, tuple(words(t))) in self.by or (len(words(t)) > 4 and tuple(words(t)) in self.by):
+            return True
         if not k:
-            return tuple(words(t)) in self.by
-        near = collections.Counter(i for w in k for i in self.by.get(w, ()))
-        return any(n / len(k | self.sets[i]) >= loose for i, n in near.most_common(12))
+            return False
+        near = collections.Counter(i for w in k for i in self.by.get((where, w), ()))
+        return any(n / len(k | self.sets[i]) > (loose if len(k) > 2 else 0.99) for i, n in near.most_common(12))
 
-    sets: list = []
-
-    def add(self, t):
+    def add(self, t, where=""):
         for g in grams(t):
             self.grams[g] = True
         k = key(t)
-        self.sets = self.sets or []
         self.sets.append(k)
+        n = len(self.sets) - 1
         for w in k:
-            self.by[w].append(len(self.sets) - 1)
-        self.by[tuple(words(t))].append(len(self.sets) - 1)
+            self.by[(where, w)].append(n)
+        self.by[(where, tuple(words(t)))].append(n)
+        self.by[tuple(words(t))].append(n)
 
 
 NUM = re.compile(r"^\s*(?:\d+|[-•])\s*[.):\-]?\s*")
@@ -167,13 +169,13 @@ def main(old, out, raws):
                     total += 1
                     f = fault(t, 20 if row["section"].startswith("talk") else 17)
                     first = " ".join(words(t)[:2])
-                    if not f and opens[row["section"]][first] >= 3:
+                    if not f and len(words(t)) > 4 and opens[row["section"]][first] >= 8:
                         f = "opening"
-                    if not f and seen.copy(t):
+                    if not f and seen.copy(t, row["section"]):
                         f = "copy"
                     why[f or "kept"] += 1
                     if not f:
-                        seen.add(t)
+                        seen.add(t, row["section"])
                         opens[row["section"]][first] += 1
                         kept.append({**base, "id": f"{row['id']}#{i}", "t": t})
             else:
@@ -183,12 +185,12 @@ def main(old, out, raws):
                 f = bad[0] if bad else "short" if len(turns) < (5 if row["form"] == "call" else 5) else "long" if len(turns) > 9 else None
                 if not f and row["form"] == "call" and not (got["stare"] and got["close"] and not fault(got["stare"]) and not fault(got["close"])):
                     f = "no stare or close"
-                if not f and sum(seen.copy(t, 0.75) for t in turns if len(words(t)) > 4):
+                if not f and sum(seen.copy(t, row["section"], 0.75) for t in turns if len(words(t)) > 4):
                     f = "copy"
                 why[f or "kept"] += 1
                 if not f:
                     for t in turns:
-                        seen.add(t)
+                        seen.add(t, row["section"])
                     kept.append({**base, **(got if row["form"] == "call" else {"turns": got})})
     with open(out, "w", encoding="utf-8") as f:
         for k in kept:

@@ -37,7 +37,7 @@ test("turned to someone else who stands there, they speak; one there for you spe
   assert.deepEqual(await stood(14, (t) => (t > 8 ? [by("buyer", 0, -1.3, { waits: true, moving: false })] : [])), ["buyer"]);
 });
 
-test("someone who knows you says a word as you pass, once; a stranger does not; one you hit has it against you", async () => {
+test("nobody you pass speaks unasked, a friend neither; one you hit has it against you, and says so once", async () => {
   let t = 0; const heard = [], shown = [];
   const people = [by("friend", 2, -2), by("other", -2, -2)];
   const bar = createTalkBar({ h: null, base: "http://localhost/city/", load: async (n) => file(n), show: () => {}, me: () => ({ x: 0, z: 0 }), yaw: () => 3.1, speed: () => 1.2, people: () => people,
@@ -47,7 +47,7 @@ test("someone who knows you says a word as you pass, once; a stranger does not; 
   const script = file("npc-script.json"), kindOf = (id) => Object.keys(script.react).find((k) => script.react[k].some((l) => l.id === id));
   const run = (s) => { for (const end = t + s; t < end; t += 0.05) { bar.frame(t, 0.05); for (const id of bar.state.recent) if (!shown.includes(id)) { shown.push(id); heard.push(kindOf(id)); } } };
   run(30);
-  if (script.react.known_friend) assert.deepEqual(heard, ["known_friend"]);
+  assert.deepEqual(heard, []);
   bar.wronged("punched", "other"); run(90);
-  if (script.react.known_scared) assert.deepEqual(heard, ["known_friend", "known_scared"]);
+  assert.deepEqual(heard, ["known_scared"]);
 });

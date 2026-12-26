@@ -246,8 +246,8 @@ export function createTalkBar(v) {
     for (const [k, t] of chats) if (now > t) chats.delete(k);
   }
 
-  //: Somebody who knows you, passing near: a word, once in KNOWN_EVERY_S each. What you did to them comes
-  //: before how often you have talked (``v.owes(id)``: they owe you money, where the game keeps it).
+  //: Somebody who has something against you, passing near (or who owes you: ``v.owes(id)``, where the game keeps it): a
+  //: word, once. Nobody else speaks unasked; a friend speaks first when you go up to them (talk-run.mjs).
   const known = new Map();      // (id: {kind, t, said})
   const KNOWN_EVERY_S = 600, KNOWN_M = 6, WRONGED = { shove: "known_sore", bump_again: "known_sore", splash: "known_sore", walk_off: "known_cool", punched: "known_scared", gun_out: "known_scared", ran_over: "known_scared" };
   const wronged = (kind, e) => { const k = WRONGED[kind]; if (k && e?.id) known.set(e.id, { kind: k, t: now, said: now }); };
@@ -258,10 +258,10 @@ export function createTalkBar(v) {
     const you = v.me();
     for (const e of people) {
       if (!e.person || e.down || e.fall || e.ride || e.chat || v.onPhone(e) || speaking.has(e.id) || Math.hypot(e.x - you.x, e.z - you.z) > KNOWN_M) continue;
-      const k = known.get(e.id), who = k?.kind ? null : v.personOf(e);
+      const k = known.get(e.id);
       if (k && now - k.said < (k.kind ? 60 : KNOWN_EVERY_S)) continue;
-      const kind = k?.kind || (v.owes?.(e.id) ? "known_owes" : { friend: "known_friend", "familiar face": "known_cool" }[who?.standing]);
-      if (!kind) { known.set(e.id, { kind: null, t: now, said: now }); continue; }
+      const kind = k?.kind || (v.owes?.(e.id) ? "known_owes" : null);
+      if (!kind) continue;
       known.set(e.id, { kind: null, t: now, said: now });
       if (exclaim(kind, e)) return;
     }

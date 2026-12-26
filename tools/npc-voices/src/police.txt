@@ -1,0 +1,203 @@
+# The police (made by compose.py: put lines right in its edits, or here for good)
+@serv police notice
+l: Hey. You. Hold up.
+l: You. Come here a second.
+l: What's going on over here?
+l: Hang on. Hey. Hang on.
+l: Did I just see that?
+l: Everything all right? Yeah? You sure?
+l: Let me see your hands.
+l: Hey. Slow down. Where you headed?
+l: You live around here?
+@serv police stop
+l: Stop. Stop right there.
+l: Sir. Sir. I'm not asking.
+l: Stay there. Don't move. Stay there.
+l: Hey! Police! Stop!
+l: Sit down. On the curb. Sit.
+l: Don't walk away from me.
+l: ID. You got ID on you?
+l: Turn the car off. Off.
+l: License. And the other thing. Registration.
+l: Look at me. Hey. Over here. Look at me.
+l: You know why I stopped you? No? Yeah you do.
+@serv police ticket
+l: Here. That's yours. Court date's on the back.
+l: You can fight it. Dates are on the back.
+l: Yeah, everybody says that. Sign.
+l: It's the fine or it's the judge. Your pick.
+l: I don't set the price.
+l: Address current? This the right address?
+l: Sign it. By the X. The other X.
+l: I already wrote it. It's wrote.
+l: Sign here. It's not saying you did it. Just sign.
+@serv police warning
+l: I'm letting you go. Don't make me look dumb.
+l: Go home. Go on. Go.
+l: That's a warning. Next one costs you.
+l: Don't do it again. All right? All right.
+l: You're lucky my shift's over.
+l: I see you again tonight, it's a ticket.
+l: Beat it.
+l: I didn't see that. Do it again and I saw it.
+@serv police search
+l: Anything in there that's gonna stick me? Needles? Knife?
+l: Arms out. Wider. Wider.
+l: What's this? What's this right here?
+l: Empty your pockets. On the hood. All of it.
+l: Don't reach. Don't reach! I'll get it.
+l: Feet apart. More. There.
+l: Whose bag is this? Is this your bag?
+l: Hold still. Quit moving.
+l: Other pocket.
+@serv police found
+l: What's this?
+l: Oh, look at that. What is that?
+l: You want to tell me whose this is?
+l: Yeah. That's what I thought.
+l: Got something. Right pocket.
+l: That's not yours either, huh?
+l: Turn around. Turn around right now.
+l: You said there was nothing in there.
+@serv police clean
+l: You're good. Go on.
+l: Nothing. He's clean.
+l: Pick your stuff up. You're good.
+l: All right. You can go.
+l: Wasn't you. Okay.
+l: Yeah, it's not him. Let him go.
+l: Don't forget your keys.
+@serv police chase
+l: Stop! Police!
+l: Hey! Get back here!
+l: Down! Get down on the ground!
+l: Where are you going? Where are you gonna go?
+l: I hate running! Stop!
+l: He's running! Foot pursuit!
+l: Don't go in there! Don't you go in there!
+l: Get out of the way! Police! Move!
+l: Stop running!
+l: Stop! I said stop!
+@serv police chase_car
+l: Pull over! Pull the vehicle over!
+l: Stop the car! Stop the car now!
+l: Driver! Pull over!
+l: Shut it down! Pull over!
+l: You're gonna kill somebody! Pull over!
+l: Pull over to the right. The right!
+l: Driver, turn off the engine!
+@serv police losing
+l: Shit. Shit. Which way?
+l: Where'd he go?
+l: You see him? I don't see him.
+l: Hey. You see a guy run by here?
+l: He was right here. He was just here.
+l: Check the alley. Check it!
+l: Hold on. Hold on. I had him.
+l: Did he go up? He went up. Did he go up?
+@serv police lost
+l: He's gone. Goddamn it.
+l: I lost him.
+l: Yeah, no. He's gone.
+l: Forget it. He's gone.
+l: I'm too old for this shit.
+l: Give me a second. Let me breathe.
+l: Call it. He's gone.
+l: Son of a bitch. He's in the wind.
+@serv police corner
+l: Nowhere to go. Come on. Give it up.
+l: That's it. You're done. Get down.
+l: Down! On your stomach!
+l: There's no door there. Get on the ground.
+l: Don't do it. Don't jump that. Don't.
+l: You done? You done running?
+@serv police hands_up
+l: Don't move! Don't you fucking move!
+l: Hands! Hands! Let me see them!
+l: Both hands! Both!
+l: Drop it and put your hands up!
+l: Turn around. Slow. Slow!
+l: Hands. Hands. Other one.
+l: Hands up! Higher!
+l: Hands on your head. Lock your fingers.
+@serv police gun
+l: Gun! Gun!
+l: Drop it! Drop the gun!
+l: Put it down! Put it down now!
+l: Don't do it! Don't you do it!
+l: On the ground! Put it on the ground!
+l: Let go of it! Let it go!
+l: Drop it or I shoot! Drop it!
+l: Drop the weapon! Drop it! Drop it!
+@serv police arrest
+l: Hands behind your back. Behind. Other one.
+l: Quit pulling. Quit pulling!
+l: You're under arrest. Yeah. For that.
+l: Stop moving. It hurts more when you move.
+l: Give me the other hand. Give it to me.
+l: I've got him. I've got him. One in custody.
+l: They're supposed to be tight.
+l: Relax your arm. Relax it.
+l: You can tell it to the judge.
+@serv police car_ride
+l: Watch your head.
+l: Get in. Mind your head. Get in.
+l: Don't kick the seat.
+l: No, I can't loosen them.
+l: Scoot over. All the way.
+l: It's ten minutes. Sit still.
+l: I don't know. Ask them when we get there.
+l: Seat belt. Lean forward. There.
+l: You gonna throw up? Tell me if you're gonna throw up.
+@serv police letting_go
+l: Go on. You're free to go.
+l: You're done here. Take your stuff.
+l: It's dropped. I don't know why. Go home.
+l: Here's your keys. Here's your belt.
+l: That's it. Door's there.
+l: Don't come back.
+l: Sign for your shoes.
+@serv police radio_call
+l: Copy. On my way.
+l: Show me on scene.
+l: Yeah, I'm here. I don't see anybody.
+l: What was the description again?
+l: Dispatch, I'm out at the corner. Nobody's here.
+l: Is anybody else coming or is it just me?
+l: Go ahead. Say again?
+l: Copy that. Two minutes.
+@serv police radio_chase
+l: He's running! Eastbound! Eastbound!
+l: Dark jacket! He's going down the hill!
+l: He just ran the light! He ran the red!
+l: I need somebody at the bottom of the street!
+l: Left, left! He went left!
+l: Can I get another unit? Can I get anybody?
+l: He's not stopping. Speed's sixty. Sixty-five.
+l: He's on foot! He's on foot now!
+@serv police radio_lost
+l: Lost him. Last seen going west.
+l: Negative. I don't have him.
+l: He's gone. I'm gonna drive around.
+l: No visual. Nothing. Cancel the others.
+l: Yeah, we lost him. Don't say it.
+l: Can somebody check the park? I'm out of breath.
+l: Show me clear. No arrest.
+@serv police backup
+l: I got him, I got him. Get his legs.
+l: Go around! Go around the back!
+l: You take that side.
+l: Took you long enough.
+l: Cover me. I'm going in.
+l: Watch his hands!
+l: He's yours. I ran enough.
+l: You good? You hit?
+@serv police bystander
+l: Back up, folks. Back up.
+l: Nothing to see. Go home.
+l: Sir, back on the sidewalk. Sidewalk.
+l: You can film. Film from over there.
+l: Ma'am. Ma'am. Behind the car.
+l: Did you see it happen? Then keep moving.
+l: Hey! Give us some room!
+l: You know him? No? Then step back.

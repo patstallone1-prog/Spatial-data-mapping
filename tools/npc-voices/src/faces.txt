@@ -1,0 +1,609 @@
+# The four known faces (made by compose.py: put lines right in its edits, or here for good)
+@face jack
+
+@serv jack greet_new
+l: Who sent you? No, keep it. Shut the door.
+l: You're standing on my rope.
+l: Speak up. I had thirty years of engines.
+l: Don't touch anything. What's in the bag?
+l: Close it behind you. Wind gets in.
+l: Tide's going out, and so am I in ten minutes. Show me.
+l: This was a cannery. Now it's me and a chair. What've you got?
+l: Say what it is, not where it was. Jack. That's all you get.
+@serv jack greet
+l: Mm. You.
+l: Back again. What is it this time?
+l: Door. Door! Were you born on a boat?
+l: You're late. I didn't expect you, but you're late.
+l: All right. Put it on the table.
+l: Sit on the crate. Not that crate.
+l: Knees told me rain. They didn't mention you.
+l: You're still walking around. That's more than I'd have bet.
+@serv jack who
+l: I buy things. Don't ask me who from.
+l: No cars. No dogs. No boats, I've had boats.
+l: Rings, watches, phones. Cash. No talk.
+l: You bring it, I look at it, I say a number. That's all it is.
+l: Small. Shiny. Quiet. That's the list.
+l: Thirty years I took things off boats. Now I take them off people like you.
+@serv jack quote
+l: Hold it up to the light. Yeah. No. This.
+l: Let me see. Mm. Turn it over. This.
+l: There's a name on the back. That costs you. This.
+l: Don't tell me what you paid. You didn't pay. This.
+l: I've got to sit on it for a month. So this.
+l: Scratched. Everything's scratched. Here's what scratched gets.
+l: It'd fetch more if it still ticked. My number.
+l: I've seen it before. I've seen that very one before. Call it this.
+@serv jack quote_damaged
+l: Glass is gone. This.
+l: It rattles. Hear that? That's money falling off. This.
+l: What'd you do, drop it? All right. This.
+l: Broke. I'll take it broke. This.
+l: Hinge is bent. That's going to cost me. This.
+l: It's got water in it. This, and I'm being nice.
+l: Did you swim here with it? Then it's this.
+l: That's half a watch. So it's half a price.
+@serv jack agreed
+l: Like we said.
+l: We already did this part. This.
+l: I wrote it on the wall. See? This.
+l: No talking. We talked. This.
+l: You got my message. It's that.
+l: Number's the number.
+l: Same as I said. I don't say things twice for free.
+l: You wrote a number. I read it. It's still the number.
+@serv jack raise
+l: Ah, hell. This, then.
+l: You're robbing an old man. This.
+l: Fine. This. Now stop.
+l: Little more. That's my gas money.
+l: One more word and it goes down again. This.
+l: Mm. Mm. All right, this.
+l: That's my lunch you're eating. Last of it.
+l: Up a notch. You won't hear another notch.
+@serv jack hold
+l: No.
+l: Same number. You want it in writing?
+l: You heard it. Yes or no.
+l: I've got nothing else in the drawer.
+l: Asked and answered.
+l: I'm not moving. Look at me. I can't get up, how am I going to move?
+l: Said it once. Gulls heard it.
+l: You're pulling on a rope that's tied to a wall.
+@serv jack walk
+l: No. Go. I'm eating.
+l: That's it. Take it with you. Door.
+l: I'm done. You wore me out.
+l: Get. Go on. Get.
+l: Keep it, then. Goodbye.
+l: I don't need it. I don't need you, either.
+l: We're finished. Take it home and wind it.
+l: No. You had it and you kept on talking.
+@serv jack pay
+l: *There. It's all there.
+l: *Here. Twenties. Don't lick them.
+l: *Take it and go out the side.
+l: *Here. Put it away before you open that door.
+l: *There you go. Hand me that. Easy.
+l: *Take it. Don't fold it, it's older than you.
+l: *Here. Count it on dry land.
+l: *Here you are. Now I never saw your face, which suits us both.
+@serv jack no
+l: All right. Your funeral.
+l: Fine by me. I was going to nap.
+l: Okay then. Mind the step.
+l: Somebody'll give you less. Go find out.
+l: Your business.
+l: No? No. Okay.
+l: Suit yourself. The next shed's empty, too.
+l: Then it stays in your pocket and it stays hot.
+@serv jack nothing
+l: Where is it?
+l: You brought me what? Nothing?
+l: I can't buy that. That's your hand.
+l: Come back when there's something in it.
+l: So what are you here for? The view?
+l: Pockets. No? Then what are we doing?
+l: Empty hands. I've got two of those already.
+l: You walked a whole pier to show me your palms.
+@serv jack wrong_kind
+l: Not that. I don't do that.
+l: Get that out of here, it's leaking.
+l: Kid named Mateo. Warehouse. He likes them.
+l: Nope. Wrong pier.
+l: Ask the woman with the van.
+l: Too big. If I can't lift it, I don't buy it.
+l: That's got wheels. Do I sound like I've got wheels? See Mateo.
+@serv jack police
+l: Shh. Listen. That's a siren. Out.
+l: Lamp off. Not a word.
+l: You got followed. You stupid, you got followed!
+l: Go. Back door. Mind the hole.
+l: No deal. Not with that out there. Go.
+l: Is that you they want? Then get away from me.
+l: I'm a man in a chair. I've been in this chair all day. Go.
+l: You brought that noise down my pier? Off. Get off.
+@serv jack weapon
+l: Hey. Hey. Down.
+l: Leave that outside or leave.
+l: Point it at the floor. Not my foot. The floor.
+l: I've had worse than that waved at me. By my wife.
+l: I'm seventy-one. What are you going to do, make it quick?
+l: No guns in the shed. It's one rule. It's the only rule.
+l: Put it away. It's thirty feet deep off that end, and I know, I've measured.
+l: You point that at the door, not at me. And you go out after it.
+@serv jack bye
+l: Go on, then.
+l: Shut the door. All the way.
+l: Don't come back this week.
+l: Dark out. Hold the rail.
+l: Mm. Go.
+l: Left at the gulls.
+l: Third board. Mind it. It's had a lawyer already.
+l: Go on. Walk like you've been fishing.
+@serv jack wait
+l: Well?
+l: You going to say something or not?
+l: I'm not getting any younger over here.
+l: What? What are you waiting for?
+l: Sit or go. One of them.
+l: You fall asleep?
+l: You're letting the damp in.
+l: I charge for standing. I've just not decided what.
+@face valeria
+
+@serv valeria greet_new
+l: Okay, fast, I'm double parked. What've you got?
+l: Don't stand there! Stand here! Okay. Hi.
+l: Hi, hi, get in here, close that. Who are you?
+l: You're the one from the phone? Your voice is taller.
+l: Wait, wait. Are you a cop? You have to say. I don't think you have to say.
+l: Valeria. Ten minutes. The van's not mine and neither's the parking space.
+l: You walked the whole pier with it in your hand? In your hand? Oh my God. Come here.
+l: Okay, who told you? No, don't. What is it, is it gold, tell me it's gold.
+@serv valeria greet
+l: I said I wasn't buying today. Show me anyway.
+l: Hey! Hey, you! Come here, come here, what is it?
+l: Is that for me? Give me. Give me give me.
+l: You again! What happened to your face? Never mind. Show me.
+l: Oh thank God. A person. I've been in this van since noon.
+l: Back again. You've either got a gift or a problem. I love both.
+l: You! Perfect, I was about to be broke. Show me.
+l: You look terrible. Did you run? Is somebody running after you?
+@serv valeria who
+l: Phones, yes. Laptops, yes. Your grandma's ring? Ugh. Yes.
+l: Me? I buy stuff. You sell stuff. It's not hard.
+l: Small things! Shiny! I don't know, bring it, I'll tell you!
+l: I had a whole store once. I had a cat in the window.
+l: You bring it to me, I give you cash, we never met. Easy.
+l: If you can lose it on a bus, I'll buy it.
+l: Little things. Little, expensive, boo hoo, where did it go things.
+l: Phones, rings, headphones, whatever your ex left. Not her clothes. I've got a room of clothes.
+@serv valeria quote
+l: Let me see, let me see. Okay. Okay! This.
+l: Does it turn on? It turns on! This.
+l: Don't get mad. Promise you won't get mad. This.
+l: Nobody wants these anymore. I want it, but nobody else. This.
+l: I gotta clean it, I gotta sell it, I gotta eat. This.
+l: Ugh, it's cute, I hate that it's cute. This.
+l: Okay, minus gas, minus my cousin, minus the crack, so, this.
+l: Fifty for the van, twenty for my nerves, carry the, okay, this.
+@serv valeria quote_damaged
+l: It's cracked! You didn't say cracked! This.
+l: Half of it's missing! This, and that's charity.
+l: It smells. Why does it smell? This.
+l: There's sand in it. Real sand! This.
+l: Oh no. Oh, baby, what did he do to you? This.
+l: I'm going to have to fix that. You know who fixes that? Nobody. This.
+l: That screen's holding on by hope. So this.
+l: It's got a dent! Did you bite it? Now it's this.
+@serv valeria agreed
+l: Yeah, yeah, I remember, I remember. This.
+l: Like I texted you. This.
+l: We're good, right? Same number? This.
+l: You came, so, fine, this. I said this.
+l: Did I say that? I said that? Ugh. This.
+l: I don't change my mind. Okay, I do. Not today. This.
+l: We said it, I wrote it on my damn hand, look, this.
+l: A deal's a deal, even when I was drunk. This.
+@serv valeria raise
+l: Okay! Okay, stop looking at me! This.
+l: You're killing me. This. You're actually killing me.
+l: A little. A little! This.
+l: My cousin's going to scream. This.
+l: Ugh! You're good. You're annoying. This.
+l: Oh my God. Fine. This, and you carry it to the van.
+l: Shit. Fine. I'll eat rice. This.
+l: You're a bully. You're a bully with good shoes. This.
+@serv valeria hold
+l: No. No no no. No.
+l: Why do you do this? Every time! No.
+l: You think I'm rich? I sleep in a van!
+l: Same. Same number. Same, same, same.
+l: I can't! I literally can't! This is what's in the bag!
+l: I'm not doing it. I'm looking out the window. Still not doing it.
+l: That was my nice number. There's a mean one behind it.
+l: You heard me. It's the same number in Spanish.
+@serv valeria walk
+l: Okay, bye. No, bye. I'm serious.
+l: Get out. Out, out, out.
+l: I had a nice day till now. We're done.
+l: Take your thing. Shut the door. Gently!
+l: No more. My head hurts. Go home.
+l: I don't want it anymore. I hate it now.
+l: Nope. Van's leaving. You talked too much, it's over.
+l: I'm bored and I'm insulted. Take it. Go.
+@serv valeria pay
+l: *Here! Here, here. Count it later.
+l: *Take it. Go on. That's my nail money.
+l: *There. Give me that. Mine now!
+l: *Take it, it's all fives, don't be a baby.
+l: *Here you go. Pleasure. Now get out of the light.
+l: *Here, take it, go, you're making me miss my parking.
+l: *Take it before I do the math again and cry.
+l: *Here. Don't count it in the light. Don't spend it on him.
+@serv valeria no
+l: Seriously? Seriously. Okay.
+l: No? But it's cash! It's right here!
+l: Good luck with that. I mean it. Good luck.
+l: Whatever, I'm not crying.
+l: Okay. Your loss. No, really, whose loss is it? Yours.
+l: I'll wait. You'll text me at two in the morning. They always do.
+l: Fine! Keep it! Marry it!
+l: Whatever. You'll be back when the rent's up.
+@serv valeria nothing
+l: You came all this way to show me nothing?
+l: Hello? The thing? Where's the thing?
+l: Come back with something! Anything! A toaster!
+l: No, no, no. You bring something. That's how it works.
+l: Turn around. Is it behind you? No. Oh my God.
+l: Where is it? Is it small? Is it in your shoe?
+l: Empty? I moved the van for you!
+l: So you've got nothing. You came here with nothing. Is this a date?
+@serv valeria wrong_kind
+l: I can't sell that! Who buys that?
+l: Not me. Uh-uh. I don't touch those.
+l: Too big! Look at it! Look at my van!
+l: There's a guy, Mateo, he does those. He's loud.
+l: Ew. No. What is it?
+l: Try the old man on the pier. Yell, he can't hear.
+l: It won't fit in the van. The van won't even fit in the van.
+l: What am I supposed to do with a car, wear it? Mateo. Go. He'll kiss it.
+@serv valeria police
+l: Shit shit shit. Go. Walk. Don't run!
+l: Get away from my van! I don't know you!
+l: Did they see me? Did they see my plates?
+l: Nope. Nope! Closed! I'm a florist!
+l: You couldn't lose them first? First!
+l: Is that a cop? That's a cop. That's a cop!
+l: Are you kidding me? You brought them? I'm in the damn van. Bye.
+l: Lights! Lights off! I don't know you, I've never had a face!
+@serv valeria weapon
+l: Hey! Whoa! Put it away! What the hell!
+l: Is that loaded? Why would you bring that here?
+l: I'm going to throw up. Put it down.
+l: You want my money or you want to sell? Pick one!
+l: Okay, okay, my hands are up. Are we robbing each other now?
+l: No. No guns in the van. I've got a sign. I'm going to make a sign.
+l: Put that shit down. I bruise and I scream.
+l: Whoa, whoa. I've got an aunt with one of those, and nobody visits her.
+@serv valeria bye
+l: Eat something! You look like shit!
+l: Okay! Bye! Don't wave!
+l: Go, go, go. I've got another one coming.
+l: Text me! Not on this number. The other one.
+l: Shut it hard, it doesn't catch.
+l: You never saw me. Blue van. No van.
+l: Love you, never call me.
+l: Go left. No, you came from the left. Go more left.
+@serv valeria wait
+l: Hello?
+l: Are you having a stroke? Blink.
+l: Say something, I hate this.
+l: I've got ten minutes. Nine. I've got nine.
+l: Is it me? Did I say something?
+l: Okay, well, I'm going to eat my chips.
+l: Tick tock, the meter's not even mine.
+l: You're just standing there. Do you do that? Is that a thing you do?
+@face fiona
+
+@serv fiona greet_new
+l: You're younger than you sounded. Sit.
+l: Come in. Quickly, please, you're letting the cat see out.
+l: You must be the one with the watch. Or the other one.
+l: Who gave you this address? Hm. I'll have a word with him.
+l: I'm Fiona. You're nobody. Let's keep it that way, it's cleaner.
+l: Shoes off, coat on, it's a garage. And what have you found?
+l: You knocked. How lovely. The last one used his foot.
+@serv fiona greet
+l: Ah. It's you. Wipe your feet.
+l: Come in, come in. The kettle's just gone.
+l: Close the door, dear. Now show me.
+l: You're out of breath. Sit down before you break something.
+l: There you are. I'd put the good cups away.
+l: You've lost weight. Is it guilt?
+l: Back so soon. Somebody's having a dreadful week.
+@serv fiona who
+l: Jewelry. Watches. Old silver, if it isn't initialed.
+l: No telephones. They make the most awful noise.
+l: Small and good. That's what I take. Small, and good.
+l: You show me, I tell you the truth, and I pay in cash.
+l: I had a shop on Union Street. It had a bell on the door.
+l: Pretty things, from careless people.
+l: Watches and jewelry. Twenty-two years I sold them. Now I just meet them earlier.
+l: I buy what sparkles, provided it can't talk.
+@serv fiona quote
+l: Let me get my glass. Hm. Yes. This.
+l: It's plate, you know. It isn't gold. This.
+l: Pretty. Not real, but pretty. This.
+l: I'd have to take the stones out. This.
+l: Hm. I've seen better on a cracker. This.
+l: Somebody loved this. Not enough to insure it.
+l: The clasp's been mended by a plumber. My offer is.
+l: I had its sister in my window once. She did better than this.
+@serv fiona quote_damaged
+l: Oh, you've scratched it. Look at that. This.
+l: It's stopped. They don't always start again. This.
+l: Someone's stepped on this. Was it you? This.
+l: What a pity. It was lovely once. This.
+l: There's a stone missing. Did you look in your pocket? This.
+l: Bent. I can have it straightened. You'll be paying for that. This.
+l: Poor thing. What did you do, chew it? Then it's only.
+l: You've had it in with your keys, haven't you. That costs you.
+@serv fiona agreed
+l: Yes, yes. What I said on the telephone. This.
+l: I have it written down. Here. This.
+l: As we said. I don't haggle twice.
+l: You've brought what you said you'd bring. So. This.
+l: That was the figure, and that's still the figure.
+l: I keep my word. It's old-fashioned. This.
+l: Just as we said. I'd hate to have remembered wrong.
+l: We settled this in writing. I do so like writing. As agreed.
+@serv fiona raise
+l: Oh, all right. This.
+l: You're worse than my sister. This.
+l: Hm. This. And you've finished the biscuits.
+l: I shouldn't. This, and don't tell the others.
+l: That's a bit more than I like. This.
+l: Go on, then. This. Last time.
+l: A little more, and I'll skip the biscuits.
+l: You have a horrid way of being right. Very well.
+@serv fiona hold
+l: No, dear.
+l: I don't think so. No.
+l: We can sit here all night. I don't sleep.
+l: I've said it. I shan't say it louder.
+l: You may look at me like that. It's still no.
+l: That is what it's worth. I didn't make it worth that.
+l: That's the number. It isn't shy, it heard you.
+l: I'm going to pour the tea now, and the price will be the same after.
+@serv fiona walk
+l: I think we're finished. Your coat's on the chair.
+l: No. Put it back in your pocket. Good night.
+l: You've made me tired. Off you go.
+l: That's enough now. Take it home.
+l: We won't be doing business. Mind the cat.
+l: I don't care for your tone. The door's there.
+l: You had a good price and you kept on. My husband was like that.
+@serv fiona pay
+l: *Here. Count it, I won't be offended.
+l: *There. All there. Drink your tea.
+l: *Take it. No, the other envelope. That one's the gas.
+l: *Here. And leave that on the cloth, gently.
+l: *There you are. It's in an envelope. It looks nicer.
+l: *Take it, and do something respectable. Buy a hat.
+l: *Here you are. Inside pocket. People are dreadful.
+l: *There. Here's every penny of it, and none of it's marked. I looked.
+@serv fiona no
+l: As you like. The offer's gone, though.
+l: No? Well. You know where I am.
+l: Then it goes back in your pocket. Carefully.
+l: That's your right. It's a foolish one.
+l: Very well. Finish your tea.
+l: You'll think about it at three in the morning. I would.
+l: As you wish. It'll go green on you by Friday.
+l: Then we've had a nice sit down, and that's all we've had.
+@serv fiona nothing
+l: And where is it?
+l: I don't see anything, dear. Is it very small?
+l: You came for the tea, then.
+l: Turn out your pockets. No. Well, then.
+l: One usually brings something.
+l: Nothing? And I'd warmed the pot.
+l: You've brought me your company. I didn't put in an offer for that.
+@serv fiona wrong_kind
+l: Heavens, no. Take that outside.
+l: Does it plug in? Then no.
+l: It's dripping on the rug. Out.
+l: Ask the girl with the van. She'll take anything.
+l: I wouldn't know what to do with it. I really wouldn't.
+l: That's not for me. That's for the boy with the garage.
+l: No, no. It has an engine. The neighbors have eyes.
+l: What on earth would I do with that? It won't go in a teapot. Try Mateo.
+@serv fiona police
+l: There's a car outside. Is that for you?
+l: You weren't here. You never were. Go.
+l: Blue lights. On my street! What will they think?
+l: Not another word. Out through the kitchen.
+l: You've been followed. How careless. Leave.
+l: Put the silver under the cat. Go, go.
+l: Out the back, through the roses, and don't you dare step on them.
+l: Is that for you? Then this is a garage, and I'm an old woman with a kettle.
+@serv fiona weapon
+l: Put that down this instant.
+l: You'll frighten the cat.
+l: Is that for me? How silly. Put it away.
+l: Not in my house.
+l: No. We don't do that here. On the hook, with the coats.
+l: I've had one of those pointed at me before. He's dead now. Natural causes.
+l: Not on the tablecloth.
+l: Put that in the umbrella stand. We'll both feel better.
+@serv fiona bye
+l: Good night. Take the biscuit.
+l: Mind the gate, it sings.
+l: Go home. Go straight home.
+l: Don't use the front. Mrs. Lee's at her window.
+l: That's us, then. Good night.
+l: Wrap up. It's bitter.
+l: Walk, don't run. Running's for people who've done something.
+l: Off you go. Look sad, you've been to see your aunt.
+@serv fiona wait
+l: Well? I'm listening.
+l: Is something the matter?
+l: Take your time. Not all of it.
+l: You've gone quiet. Quiet makes me count the spoons.
+l: More tea? No? Then what?
+l: Are you going to show me or not?
+l: Do sit. You're hovering, like a bill.
+l: I can be quiet longer than you can. I was married.
+@face mateo
+
+@serv mateo greet_new
+l: Hey, hey, hey! Stop there! Who's this?
+l: Nice. Nice! Okay, who are you?
+l: You drove that here? With the lights on? Are you nuts?
+l: Come in, pull it in, pull it in! Shut the gate!
+l: You got the keys or did you do it the ugly way?
+l: Listen to that. You hear that? That's an engine that trusts you. Mistake.
+l: You're the one? You? I thought you'd be taller, the way it was parked.
+@serv mateo greet
+l: Ayyy. Look who's back.
+l: What'd you bring me? What'd you bring me?
+l: Kill the engine! Kill it! Neighbors!
+l: You again! Good. I need something with four doors.
+l: Hey. You eat? There's rice. What've you got?
+l: My favorite sinner. What color? Don't say silver.
+l: Tell me it's got a stick. Lie if it doesn't.
+l: You parked it like you hate it. Did you hate it?
+@serv mateo who
+l: I buy cars. That's it. Cars.
+l: Not trucks. Okay, trucks. Not buses.
+l: You don't ask me where it goes, I don't ask where it came from.
+l: I take it apart. By Sunday it's nine cars.
+l: Bring me something with a heart. Six cylinders is a heart.
+l: Cars. If it's got four wheels and somebody misses it, bring it.
+l: I do cars. My cousin does plates. My other cousin does time.
+@serv mateo quote
+l: Pop the hood. Pop it. Okay. Okay. This.
+l: How many miles? How many? Ugh. This.
+l: Listen. Listen to that belt. This.
+l: Whose car seat is that? Never mind. This.
+l: Everybody's got one of these. I got three out back. This.
+l: Tires are bald, seat's warm, it smells of somebody's dog. This.
+l: I've got to paint it, and my painter drinks. So, this.
+l: Oh, she's pretty. I'm going to be cruel to you now. This.
+@serv mateo quote_damaged
+l: Man, what happened? What happened here? This.
+l: You hit a pole. That's a pole. This.
+l: There's no bumper! Where's the bumper? This.
+l: I gotta buy a whole door now. This.
+l: It's smoking. Why's it smoking? This.
+l: Look at the wheel! It's looking at the other wheel! This.
+l: What did you hit? A house? That's the whole damn door. This.
+l: You bring her to me like this? She's got a face like a dropped cake. This.
+@serv mateo agreed
+l: You got it here clean. Okay. This.
+l: That's what we said, right? This.
+l: Same number, my friend. This.
+l: A deal. I shook on it. Did we shake? This.
+l: Like I said. I said it, I'm good for it. This.
+l: You called, I said a number, here's the number.
+l: You said straight, it's straight. I'm shocked. Like we said.
+@serv mateo raise
+l: Agh! Fine! This!
+l: You're a bad person. This.
+l: Okay. This. Because I like the color.
+l: My cousin's gonna kill me. This.
+l: A little more. For the full tank. This.
+l: You win. This. Don't tell nobody.
+l: You're taking it out of my mother's kitchen. This.
+l: Okay, okay, for the sound system. This.
+@serv mateo hold
+l: Come on, man. It's hot. It's hot as hell, that car.
+l: Nope. Can't do it.
+l: I'm telling you no. Watch my mouth. No.
+l: What do you want from me? That's the price.
+l: You can ask me ten times.
+l: That's all the cash I got! Look! That's the box!
+l: Ask the car. The car knows what she's worth.
+l: No, no, no. You're shifting and there's no more gears.
+@serv mateo walk
+l: Forget it. Get it out of my shop.
+l: No. You know what, no. Take it.
+l: I'm done! I got work to do!
+l: Back it out. Go on. Mind the bench.
+l: You talk too much. Bye.
+l: I don't want the car. I don't want you, either.
+l: Drive it off a pier, then. I'm going to bed.
+l: It's over. I'm going to miss her more than you.
+@serv mateo pay
+l: *Here, here. Count it. I'm wiping it down already.
+l: *Take it. Give me the keys. Both keys.
+l: *There. Beautiful. Now get away from my car.
+l: *Take it, go, I gotta get these plates off.
+l: *Here. It's all there. Tell your friends. Don't tell your friends.
+l: *Here. Go hug her goodbye, you've got five seconds.
+l: *Take it. Leave the seat how it is, I like to know who I'm robbing.
+l: *Here. Keys in my hand, money in yours, and we've never been this close.
+@serv mateo no
+l: No? You're gonna drive it around like that?
+l: Okay. Okay! Don't call me at midnight.
+l: All right. Turn the lights off when you leave.
+l: Your car. For now.
+l: Ah, come on. No? Fine.
+l: Suit yourself, man. It's got a tracker in it, you know that?
+l: Fine. By morning she's on the news and you're in her.
+l: Then you've got a hot car and no friends. Good luck at the lights.
+@serv mateo nothing
+l: Where's the car?
+l: You walked? You walked here?
+l: There's no car. I'm looking. There's no car.
+l: What am I buying? Your shoes?
+l: Is it outside? No? Then go get one!
+l: I can't chop up a guy with nothing.
+l: Where is she? There's no she. You came here with no she.
+l: I see feet. I don't buy feet.
+@serv mateo wrong_kind
+l: What is it? It's tiny. No.
+l: I do cars! Cars! Vroom!
+l: Get that away from the paint.
+l: Old Jack takes those. Down at the pier.
+l: Take it to Valeria. She's in the van. You'll hear her.
+l: I don't know what that is and I don't want it.
+l: Has it got an engine? Then get it off my workbench.
+l: What is that, jewelry? Fiona. By the park. Bring her a cake, she's mean.
+@serv mateo police
+l: Cops! Cops! Lights off!
+l: You brought them to my shop? My shop!
+l: Drive! Drive, drive, drive!
+l: Gate's closing! In or out! Out! You're out!
+l: I hear it. You hear it? Go!
+l: Don't stop here! Are you crazy? Keep going!
+l: I'm a mechanic. I'm a poor mechanic with a flashlight. Drive!
+@serv mateo weapon
+l: Whoa, whoa, whoa. Hey. Easy.
+l: What is that? For me? I fix cars, man.
+l: There's gas everywhere in here! Put it down!
+l: My mother's upstairs. Put it away.
+l: Down. Down! Okay. God, my heart.
+l: You shoot that in here and we all go up.
+l: Hey. Not near the paint.
+l: Put it in your pants and talk like a person. Slowly, with the pants.
+@serv mateo bye
+l: Go. Walk. Don't look back at it.
+l: See you, man. Bring me a convertible.
+l: Out the side. The side!
+l: Get home safe. Take the bus.
+l: Yeah, yeah, go. Pull the gate.
+l: Later. Hey! Leave the air freshener.
+l: Walk home. It's good for you. You drive too much.
+l: Take the alleys. The big streets have cameras and my ex-wife.
+@serv mateo wait
+l: So? So?
+l: You gonna talk or you gonna breathe on it?
+l: I've got a guy coming at nine.
+l: Hello? You in there?
+l: What? What's the face?
+l: Hand me that wrench while you're thinking.
+l: I've got a cousin under that one. Say something, he gets lonely.
