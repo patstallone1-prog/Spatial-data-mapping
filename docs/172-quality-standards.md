@@ -121,8 +121,13 @@ Swimming is not slowed. It is one commit (c3057fa53), so that it can be taken ou
 One turn on 25 December, by day, about 17 frames a second (`quality-1225/u3` on the drive). Seen there: an officer running after you, the clock "looking for you" with
 the cars and the time left, "The police see you" in red without a clock, the yellow bar falling as you run, "R: Put your hands up".
 
-**Not seen in Unreal**, only in the rules' own tests and runs: an officer glancing at you, walking over, looking round, a group spreading out, one heading you off, and the
-arrest itself. A second turn for those six pictures took none: the Mac had too little room and Unreal was stopped.
+A second turn that evening, by day (`quality-1225/u4`, 190 pictures), was for six things. **One was seen, the arrest**: the officer kneels over you as you lie in the road, then ARRESTED
+over a blue screen, then the summons on the phone (p107 to p117). It has two faults, both there to see:
+- For about three seconds after you are held you go on running on the spot, with the officer kneeling in the same place (p103, p105).
+- At ARRESTED you stand up at once, while the officer still kneels, through your legs (p113 to p117).
+
+**Not seen:** a group spreading out, and one heading you off: you were held 16 seconds into the run. **Not clear:** the glance, the walk over and the look round. The rules had one officer
+do all three (p005 to p016), but in the pictures his back is to you throughout: he takes a few steps, then turns aside and looks down. No player would read that as having been noticed.
 
 ## 6. What is not so yet
 
