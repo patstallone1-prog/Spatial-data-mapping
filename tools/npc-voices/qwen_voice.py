@@ -156,7 +156,22 @@ class Maker:
         self.spent += time.time() - t; self.made += sum(len(q) for q in out) / RATE
         return out
 
+    @staticmethod
+    def halved(f, *lists):
+        """``f`` of the lists, by halves where the card has no room for all of them at once."""
+        try:
+            return f(*lists)
+        except torch.cuda.OutOfMemoryError:
+            torch.cuda.empty_cache()
+            n = len(lists[0]) // 2
+            if not n:
+                raise
+        return Maker.halved(f, *[q[:n] for q in lists]) + Maker.halved(f, *[q[n:] for q in lists])
+
     def design(self, texts, how):
+        return self.halved(self._design, texts, how)
+
+    def _design(self, texts, how):
         t = time.time(); w, sr = self.m.generate_voice_design(text=texts, language=["English"] * len(texts), instruct=how, max_new_tokens=300)
         return self._done(t, w, sr)
 
