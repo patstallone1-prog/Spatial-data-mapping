@@ -158,8 +158,9 @@ What nobody asks for stays in the script and is left out of the recording until 
 
 ## 8. Voices
 
-The voices stay as they are (Kokoro, Apache 2.0), recorded on Kaggle's cards in place of this Mac: about 24,000 clips, 15 hours of sound, about 250 MB packed on
-the HP drive. Unreal plays them from there. The web page shows new lines as text until the recordings
+The voices stay as they are (Kokoro, Apache 2.0), recorded on Kaggle's cards in place of this Mac: 26,033 clips for two voices a line, some 16 hours of sound (an estimate), packed on
+the HP drive. In this order, should the free hours run out: reactions, robbing and police, counters and the faces, street talk, overheard talk,
+calls, officials. The other main voices for the reactions, the robberies and the street talk are 41,352 clips more. Unreal plays them from there. The web page shows new lines as text until the recordings
 are put in the store (`publish.py`).
 
 ## 9. When it is good

@@ -1,6 +1,7 @@
 # 163. What the people say, and how they sound
 
-Status: built and in the game (web page and Unreal's sidecar). Everything said was written afresh on 25 December 2026: [179](179-street-talk-plan.md).
+Status: built and in the game (web page and Unreal's sidecar). Everything said was written afresh on 25 and 26 December 2026: [179](179-street-talk-plan.md). The new lines are not
+recorded yet, and are shown as text until they are.
 
 Nobody types to a person in the city. The player is shown one-word hints, their own character says a
 whole line, and the other answers aloud.
@@ -35,13 +36,23 @@ small pitch shift and speed; each sort of person has a pace of their own (`TYPE_
 Jaw: one digit 0-9 at 25 a second from the clip's loudness, closed where a word starts with m, b or
 p. Word start times are Kokoro's own token times. Loudness is -20 LUFS a clip, silence trimmed.
 
+**Shouts.** Kokoro reads "Run!" as evenly as "Run.": in six voices the two had the same pitch (within a semitone or two), the same
+spread and the same brightness. So `voice.py` raises a line that ends in "!" after it is spoken (`raised`): 18% higher with the mouth's own
+shape kept, brighter above 1 kHz, pressed, and no longer or shorter, so its word times hold. A line with only some of its sentences
+shouted is raised by that share. `KERBSIDE_SHOUT=0` leaves it out. The game plays a line with a "!" 5 dB louder.
+
 ## Who says what
 
 - **Temper.** Each person is a hothead, a joker, nervous, cold or chatty (`temperOf`), always the same one. A reaction is said in it.
 - **Calls** go by what the speaker is doing (`doingOf`): late for work, at a bus stop, with the shopping. Stand and listen and they
   tell you so (`stare`); step right up and they say it to the telephone (`close`). Either way the call is over.
-- **Heard within the hour is not said again** while there is anything else to say.
+- **Heard within the hour is not said again** while there is anything else to say. Of telephone calls there is not always: then nobody
+  is heard on the telephone there for a while.
 - **"He" said of you** is "she" when you are a woman: such lines are made twice by the builder (`who.you`).
+- **Danger comes first.** A blow, a shove, a shot, a crash or a gun breaks off whatever somebody was saying, a telephone call too, and
+  waits for nothing but another cry. If the nearest person has only just spoken, the next one speaks. Anything milder keeps its distance:
+  one remark in 4.5 seconds, one from each person in 40 (`street-manners.mjs`; `why()` says who spoke, or why nobody did).
+- **No recording of it:** the words are shown for as long as they take to read, from as far off as they would have been heard.
 - **Nobody speaks to you unasked** unless you did something. A friend speaks as one when you go up to them; someone you
   hit or robbed says so when you next pass.
 
