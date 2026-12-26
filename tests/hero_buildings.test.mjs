@@ -175,7 +175,7 @@ test("the hill is let down under a hero, only down, and only on the grid it was 
   assert.equal(settle(null, places, []), 0);
   const ground = JSON.parse(read("docs/sf-corridor-terrain.json")).frame;
   for (const k of ["x0", "y0", "step_m", "cols", "rows"]) assert.equal(HEROES.ground_frame[k], ground[k], k);
-  assert.ok(HEROES.heroes.find((h) => h.id === "ghirardelli").ground.length > 1000);
+  assert.ok(HEROES.heroes.find((h) => h.id === "ghirardelli").ground.length > 300);   // (2,147 while it stood ten metres too low)
   // And what a landmark leaves open is made even, up or down, after the hill is let down.
   const v = terrain(); settle(v, places, [{ ground: [[1, 0, 50]], even: [[1, 0, 70], [2, 0, 320], [1, 1, 9]] }]); assert.deepEqual([...v.data], [100, 70, 320, 400, -32768, 600]);
   for (const h of HEROES.heroes) if (!h.drape) assert.ok(Number.isFinite(h.floor_y), h.id);
