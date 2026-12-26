@@ -342,7 +342,7 @@ r: Not steep enough for that bus.
 r: That sign's a goddamn liar.
 r: What the hell's so steep?
 r: Fuck the hill.
->> 1 Ask legs
+>> 1 Ask health
 y: Knees bad?
 y: What's wrong with your legs?
 y: Something wrong with the legs you've got?
@@ -395,7 +395,7 @@ o: Trying to hit quota. Not easy out here.
 o: Been at this since morning, barely anything.
 o: Most people just say no. You can too.
 o: This is the worst job I've ever had.
-> 1 Offer signature
+> 1 Sign it
 y: Give me the pen.
 y: Fine. Where do I sign?
 y: Give it here. What name do you want?
@@ -550,7 +550,7 @@ o: Told you - no one's here.
 o: Somebody's supposed to be here.
 o: Who orders dinner then goes quiet?
 o: You see him around? 4B?
-> 4 Claim food
+> 4 Take food
 y: Give it to me, I live there.
 y: I'll take it.
 y: That's mine. I was hungry an hour ago.
@@ -671,7 +671,7 @@ r: [2] Dog's name is Fuckin' Stupid.
 r: It was his name when we got him!
 r: My kid picked it. She was four.
 r: My ex named him. I got stuck with the damn dog and the name.
-> 3 Suggest pulling
+> 3 Get rough
 y: Just pull it.
 y: Pick it up.
 y: Give the leash a good yank.
@@ -1079,7 +1079,7 @@ r: [1] Give it here. Don't play games.
 r: Gum? What am I gonna do with gum?
 r: Got a beer? Damn. Okay, water.
 r: You got water? Give me the water.
->> 1 Offer push
+>> 1 Offer help
 y: Want me to push?
 y: I'll get behind you.
 y: Lean back. I've got you.
@@ -2070,7 +2070,7 @@ r: Shit. What if he's having a heart attack?
 r: Fuck. I will.
 r: Better that than holding up the whole fuckin' street.
 r: Someone did. He rolled the window up.
->> 4 Defend blocker
+>> 4 Defend them
 y: I'd have done the same.
 y: That's my cousin.
 r: [2] He's holding up the whole damn street. You're standing here talking.
@@ -2256,7 +2256,7 @@ r: You think I wear them just for fun?
 r: Yeah, I spent three hours on this hair today.
 r: You can tell I'm not used to this.
 r: I liked that one more than the house.
-> 4 Claim hat
+> 4 Tease them
 y: I saw a guy pick it up.
 y: Finders keepers.
 y: It's in Oakland by now. Forget it.
@@ -2451,7 +2451,7 @@ r: That quick and final.
 r: Bun's just a fancy name for bread.
 r: It's got all the parts - top, bottom, fillings.
 r: You want to win the bet or not?
->> 3 Demand cut
+>> 3 Demand share
 y: I want ten of that.
 y: Where's my share?
 r: [1] That's the offer. Take it or leave.
@@ -2515,7 +2515,7 @@ o: Locksmith says it's gonna take an hour.
 o: Three hundred bucks. For what? A screw?
 o: Just moved in last week too.
 o: Keys, wallet, shoes - left them all inside.
-> 2 Suggest window
+> 2 Break in
 y: Any window open?
 y: Go in the back.
 r: [1] Hell, I can't reach that. You?
@@ -2600,7 +2600,7 @@ o: They look happy enough.
 o: She looks happy. That's something at least.
 o: I can't watch this. I can't stand here.
 o: Why'd I even stop? What am I doing?
-> 2 Encourage entry
+> 2 Encourage them
 y: Go in.
 y: Walk right past them.
 y: Chin up. In you go. Order something big.
@@ -2803,7 +2803,7 @@ r: Just two minutes.
 r: One minute! I've gotta piss!
 r: Great. Don't sit on it.
 r: If anybody asks, it's yours.
-> 3 Demand twenty
+> 3 Demand money
 y: Twenty bucks.
 y: That's going to cost you.
 y: Watching's free. Not asking is twenty.
@@ -3273,7 +3273,7 @@ r: [1] It's the only thing about her that makes sense.
 r: [1] Hair's the easiest part. Everything else is a nightmare.
 r: She's got one kidney. Can I say that? Shit.
 r: Everybody's gonna say the hair.
->> 3 Suggest roast
+>> 3 Egg on
 y: Tell the bad story.
 y: Go for the throat.
 y: Start with the thing nobody's supposed to know.
@@ -3448,7 +3448,7 @@ r: What if it gets stuck?
 r: Toothpick sounds worse than cigarettes.
 r: I've got enough splinters in my mouth already.
 r: Toothpicks don't satisfy like this.
->> 4 Offer slap
+>> 4 Mock them
 y: Want me to slap you?
 y: I'll hit it out of your hand.
 y: Next one you light, I swat it.
@@ -3768,7 +3768,7 @@ r: I knew it would be.
 r: I've heard worse numbers, but not by much.
 r: Guess I better start looking at public transit.
 r: Been there before.
->> 2 Suggest radio
+>> 2 Shrug off
 y: Turn the radio up.
 y: Then don't listen.
 r: [1] Might as well play the goddamn slots.
@@ -3864,7 +3864,7 @@ r: [2] Hit one? Hope you weren't trying to get their attention.
 r: You're all we've got, dammit!
 r: No, wait. You hit one? On purpose?
 r: Come on. It's just us and some guy at the bar.
-> 3 Dismiss drummer
+> 3 Drop drummer
 y: Play without him.
 y: Nobody listens to the drums.
 y: Clap. It's the same thing.
@@ -3954,7 +3954,7 @@ r: Two beers! That's not drunk, dammit!
 r: [2] You breathing on me first.
 r: One! I had one!
 r: I'm not breathing on you.
-> 2 Ask others
+> 2 Suggest calling
 y: Who else have you told?
 y: Call somebody.
 r: [2] Hell. Maybe I am drunk.
@@ -4114,7 +4114,7 @@ r: [2] My ass is numb. That's how long.
 r: Forty minutes. My phone's dead.
 r: Since two. Shit. My feet.
 r: My wife. She's around the corner. She's been around the corner.
-> 3 Suggest chair
+> 3 Joke
 y: Lie down in it.
 y: Put a chair in it.
 r: [1] Hell, I'll lie down if it makes you feel better.
@@ -4166,7 +4166,7 @@ r: [1] What good would that do?
 r: I look like a damn napkin.
 r: It doesn't button. It hasn't buttoned since June.
 r: What? Hold what? The flowers?
->> 3 Suggest matching
+>> 3 Joke
 y: Do the other side.
 y: Now it's a pattern.
 r: [1] Is this a joke to you?
@@ -4219,7 +4219,7 @@ o: Can you spare a vote?
 o: Running for hall monitor.
 o: Any chance you vote here?
 o: This is my race. It's small, but it's mine.
-> 2 Ask office
+> 2 Ask details
 y: Running for what?
 y: Of what?
 y: What do you win if you win?
@@ -4414,7 +4414,7 @@ r: Can't even get one line right.
 r: My dog's better at this than I am.
 r: It's just one goddamn sentence.
 r: That's the one. That's what it's supposed to be.
-> 2 Ask play
+> 2 Ask more
 y: What's the play?
 y: Who are you in it?
 r: [1] Not much of a role.
@@ -4427,7 +4427,7 @@ r: [1] It's in the forest. They all wear green.
 r: [2] The whole thing falls apart if I get it wrong.
 r: The one with the skull. I'm not the skull. Damn it.
 r: It's old. Everybody's got a sword.
-> 4 Mock line
+> 4 Mock them
 y: It's one line.
 y: What's to get wrong?
 y: I've ordered longer lunches.
@@ -4451,7 +4451,7 @@ o: Not even the same color as the other one.
 o: What the hell happened to the laces? They're gone.
 o: Do these look like the same shoe to you?
 o: I've got a stamp on my hand from a place that burned down in May.
-> 2 Ask memory
+> 2 Ask more
 y: What do you remember?
 y: Start from the beginning.
 r: [1] I remember a man in a suit.
@@ -4702,7 +4702,7 @@ o: Roads are just nails these days.
 o: This goddamn nail again.
 o: Maybe I should buy stock in patches.
 o: That nail's been here since Tuesday.
-> 2 Ask nail
+> 2 Doubt story
 y: The same nail?
 y: How would you know?
 r: [1] Same damn hole. Same tire.
@@ -4731,7 +4731,7 @@ r: [1] One time I counted twelve in a month. Same fucking block.
 r: I keep them. Look. Look at that.
 r: In a jar. Yeah. What?
 r: It's evidence, dammit.
->> 3 Suspect enemy
+>> 3 Scare them
 y: Somebody's doing it.
 y: You've got an enemy.
 y: Who'd you piss off?

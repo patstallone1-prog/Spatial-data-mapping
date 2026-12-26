@@ -617,24 +617,24 @@
        ]
       },
       {
-       "id": "bus.ask_legs",
-       "word": "Ask legs",
+       "id": "bus.ask_health",
+       "word": "Ask health",
        "tone": 1,
        "you": [
-        {"id": "te943616", "t": "Knees bad?"},
-        {"id": "tf448aff", "t": "What's wrong with your legs?"},
-        {"id": "t22577ab", "t": "Something wrong with the legs you've got?"}
+        {"id": "te12dab1", "t": "Knees bad?"},
+        {"id": "td1dc25a", "t": "What's wrong with your legs?"},
+        {"id": "t4e9ce24", "t": "Something wrong with the legs you've got?"}
        ],
        "replies": [
-        {"id": "t5f14d18", "t": "Knee problems? Hell no, I've got time problems."},
-        {"id": "tac05613", "t": "Both knees. Pop like bubblewrap."},
-        {"id": "t97c08b9", "t": "They're my business, not yours."},
-        {"id": "t3e51bb2", "t": "You volunteering to carry me?"},
-        {"id": "t65d2e34", "t": "My legs are fine, it's the goddamn bus."},
-        {"id": "ta02285c", "t": "Last time I waited this long, I got frostbite."},
-        {"id": "tb4ad402", "t": "Knee surgery doesn't fix shit."},
-        {"id": "t2789c3f", "t": "Both. Since the Army."},
-        {"id": "te106c40", "t": "They're knees. They're old."}
+        {"id": "t02f5d27", "t": "Knee problems? Hell no, I've got time problems."},
+        {"id": "t474fc0a", "t": "Both knees. Pop like bubblewrap."},
+        {"id": "tc0e6245", "t": "They're my business, not yours."},
+        {"id": "t4711f42", "t": "You volunteering to carry me?"},
+        {"id": "t99702f2", "t": "My legs are fine, it's the goddamn bus."},
+        {"id": "t632209c", "t": "Last time I waited this long, I got frostbite."},
+        {"id": "tb9ff5ee", "t": "Knee surgery doesn't fix shit."},
+        {"id": "tdc5d365", "t": "Both. Since the Army."},
+        {"id": "t5b8e29a", "t": "They're knees. They're old."}
        ]
       }
      ]
@@ -699,24 +699,24 @@
    ],
    "hints": [
     {
-     "id": "clipboard.offer_signature",
-     "word": "Offer signature",
+     "id": "clipboard.sign_it",
+     "word": "Sign it",
      "tone": 1,
      "you": [
-      {"id": "tcb8dd2c", "t": "Give me the pen."},
-      {"id": "t0a3dcb3", "t": "Fine. Where do I sign?"},
-      {"id": "t38ca831", "t": "Give it here. What name do you want?"}
+      {"id": "t07f7420", "t": "Give me the pen."},
+      {"id": "ta9c3480", "t": "Fine. Where do I sign?"},
+      {"id": "t13bf322", "t": "Give it here. What name do you want?"}
      ],
      "replies": [
-      {"id": "t2e1a216", "t": "Print it legible. Not like some damn doctor."},
-      {"id": "tb76117c", "t": "Just your name."},
-      {"id": "td7f6280", "t": "Yeah, right where it says."},
-      {"id": "t2cd7f68", "t": "Great. Another one. Where's your X?"},
-      {"id": "te12f1b6", "t": "That one's dry."},
-      {"id": "tfce05ab", "t": "Don't break it this time."},
-      {"id": "tb8e1bf6", "t": "You don't want to sign, fine. Walk away."},
-      {"id": "tef50ae5", "t": "Yeah, right here."},
-      {"id": "t2ffc63f", "t": "Just the name, no other nonsense."}
+      {"id": "tfd5a7b7", "t": "Print it legible. Not like some damn doctor."},
+      {"id": "t544b246", "t": "Just your name."},
+      {"id": "t400a064", "t": "Yeah, right where it says."},
+      {"id": "t2407928", "t": "Great. Another one. Where's your X?"},
+      {"id": "t4d7a6cf", "t": "That one's dry."},
+      {"id": "t0059378", "t": "Don't break it this time."},
+      {"id": "t970b45d", "t": "You don't want to sign, fine. Walk away."},
+      {"id": "t6b34306", "t": "Yeah, right here."},
+      {"id": "tc79d2c4", "t": "Just the name, no other nonsense."}
      ],
      "then": [
       {
@@ -950,24 +950,24 @@
    ],
    "hints": [
     {
-     "id": "delivery.claim_food",
-     "word": "Claim food",
+     "id": "delivery.take_food",
+     "word": "Take food",
      "tone": 4,
      "you": [
-      {"id": "t3a44868", "t": "Give it to me, I live there."},
-      {"id": "t29512de", "t": "I'll take it."},
-      {"id": "t0f1f039", "t": "That's mine. I was hungry an hour ago."}
+      {"id": "t0e6417b", "t": "Give it to me, I live there."},
+      {"id": "t84cd510", "t": "I'll take it."},
+      {"id": "t32978a5", "t": "That's mine. I was hungry an hour ago."}
      ],
      "replies": [
-      {"id": "tdf50ae5", "t": "How the hell do I know? Give me a break."},
-      {"id": "t28f3b17", "t": "Got a key to the place?"},
-      {"id": "tf82e028", "t": "Name's not on the list."},
-      {"id": "te0c048b", "t": "Sure, why not. It's got to go somewhere."},
-      {"id": "t7a60b84", "t": "Why the fuck should I? You're a stranger too."},
-      {"id": "t2feb576", "t": "You sure?"},
-      {"id": "t81a5236", "t": "App says wait for the person."},
-      {"id": "tcf758a2", "t": "What makes you think I trust you with it?"},
-      {"id": "t0689793", "t": "Someone's got to sign for it, I guess."}
+      {"id": "t3542d43", "t": "How the hell do I know? Give me a break."},
+      {"id": "t1f71d55", "t": "Got a key to the place?"},
+      {"id": "t8432c9e", "t": "Name's not on the list."},
+      {"id": "te335345", "t": "Sure, why not. It's got to go somewhere."},
+      {"id": "t98e2d91", "t": "Why the fuck should I? You're a stranger too."},
+      {"id": "t3198754", "t": "You sure?"},
+      {"id": "t2560e49", "t": "App says wait for the person."},
+      {"id": "t911ec07", "t": "What makes you think I trust you with it?"},
+      {"id": "t72890ca", "t": "Someone's got to sign for it, I guess."}
      ],
      "then": [
       {
@@ -1139,24 +1139,24 @@
      ]
     },
     {
-     "id": "dog.suggest_pulling",
-     "word": "Suggest pulling",
+     "id": "dog.get_rough",
+     "word": "Get rough",
      "tone": 3,
      "you": [
-      {"id": "t62b97fe", "t": "Just pull it."},
-      {"id": "t7ce29df", "t": "Pick it up."},
-      {"id": "t96b780e", "t": "Give the leash a good yank."}
+      {"id": "t0a61e2a", "t": "Just pull it."},
+      {"id": "tc82f3fb", "t": "Pick it up."},
+      {"id": "t9834c34", "t": "Give the leash a good yank."}
      ],
      "replies": [
-      {"id": "t8ef94e9", "t": "Goddamn thing's heavier than it looks."},
-      {"id": "t426ca24", "t": "He won't budge when he's like this."},
-      {"id": "t9e6d33f", "t": "My back's gone, man, it's not happening."},
-      {"id": "t08fa98b", "t": "Maybe if we both try together?"},
-      {"id": "tf342252", "t": "You think I haven't pulled already?"},
-      {"id": "tdb3a076", "t": "I pulled him last block. Sore now."},
-      {"id": "td344c22", "t": "Maybe you could try, since you're so eager."},
-      {"id": "t40187c7", "t": "I can't even get my arms around him."},
-      {"id": "t2d3467c", "t": "I can't lift him alone."}
+      {"id": "tccd48e8", "t": "Goddamn thing's heavier than it looks."},
+      {"id": "t76fce2f", "t": "He won't budge when he's like this."},
+      {"id": "tbdeadae", "t": "My back's gone, man, it's not happening."},
+      {"id": "t2ce62a8", "t": "Maybe if we both try together?"},
+      {"id": "t86ca498", "t": "You think I haven't pulled already?"},
+      {"id": "t85ca36e", "t": "I pulled him last block. Sore now."},
+      {"id": "tefeb434", "t": "Maybe you could try, since you're so eager."},
+      {"id": "tbfbaa7c", "t": "I can't even get my arms around him."},
+      {"id": "t55aa1ea", "t": "I can't lift him alone."}
      ]
     },
     {
@@ -1765,24 +1765,24 @@
        ]
       },
       {
-       "id": "hills.offer_push",
-       "word": "Offer push",
+       "id": "hills.offer_help",
+       "word": "Offer help",
        "tone": 1,
        "you": [
-        {"id": "t4acf9bc", "t": "Want me to push?"},
-        {"id": "tf3ee879", "t": "I'll get behind you."},
-        {"id": "tadea6bc", "t": "Lean back. I've got you."}
+        {"id": "tc8e54e3", "t": "Want me to push?"},
+        {"id": "t83afc42", "t": "I'll get behind you."},
+        {"id": "t015b00f", "t": "Lean back. I've got you."}
        ],
        "replies": [
-        {"id": "tbe4d626", "t": "Shit, you serious? Fine, but I ain't holding on."},
-        {"id": "t939d687", "t": "You're just in the way."},
-        {"id": "te344011", "t": "What if I say yes and then hate myself?"},
-        {"id": "tc5fbb56", "t": "I've carried worse than this."},
-        {"id": "t7e0ef7b", "t": "Fuck. Yeah. If you think you can."},
-        {"id": "te52de3d", "t": "I couldn't make it up the hill myself."},
-        {"id": "tb421950", "t": "Don't hold my hair."},
-        {"id": "t6db314d", "t": "Let me think about it. Might say yes. Might say no."},
-        {"id": "tb087066", "t": "I won't last."}
+        {"id": "taaf9690", "t": "Shit, you serious? Fine, but I ain't holding on."},
+        {"id": "tb748292", "t": "You're just in the way."},
+        {"id": "t4ad006d", "t": "What if I say yes and then hate myself?"},
+        {"id": "tbe73b6f", "t": "I've carried worse than this."},
+        {"id": "ta844068", "t": "Fuck. Yeah. If you think you can."},
+        {"id": "tf2dc87a", "t": "I couldn't make it up the hill myself."},
+        {"id": "tc815ffa", "t": "Don't hold my hair."},
+        {"id": "t043373b", "t": "Let me think about it. Might say yes. Might say no."},
+        {"id": "tabf8d55", "t": "I won't last."}
        ]
       }
      ]
@@ -3318,27 +3318,27 @@
        ]
       },
       {
-       "id": "traffic.defend_blocker",
-       "word": "Defend blocker",
+       "id": "traffic.defend_them",
+       "word": "Defend them",
        "tone": 4,
        "you": [
-        {"id": "t58a38c7", "t": "I'd have done the same."},
-        {"id": "te62c6b5", "t": "That's my cousin."}
+        {"id": "t32ee495", "t": "I'd have done the same."},
+        {"id": "td262e5b", "t": "That's my cousin."}
        ],
        "replies": [
-        {"id": "tf8fafa9", "t": "He's holding up the whole damn street. You're standing here talking.", "to": 2},
-        {"id": "t848768e", "t": "Seriously? That guy's your blood?", "to": 2},
-        {"id": "ta31f413", "t": "Well, that makes sense. Figures.", "to": 2},
-        {"id": "t2ae7ee3", "t": "Family's family. Can't change that.", "to": 2},
-        {"id": "tfc83c38", "t": "Goddamn, you're serious? That's your cousin?", "to": 2},
-        {"id": "t80e6522", "t": "Everyone else is driving around him.", "to": 1},
-        {"id": "tcd07592", "t": "No shit. I've been watching this asshole.", "to": 2},
-        {"id": "tda0875d", "t": "That's rich. Just fucking perfect. Your cousin.", "to": 2},
-        {"id": "tde7f6d0", "t": "Of course. Of fucking course it's your cousin.", "to": 2},
-        {"id": "tb163a33", "t": "Fuck. That explains it, I guess.", "to": 2},
-        {"id": "t3b5f198", "t": "Then you're part of it!"},
-        {"id": "t6a8edc7", "t": "That's your cousin? Go talk to him!"},
-        {"id": "t1f79650", "t": "Then your cousin's an asshole."}
+        {"id": "t1056a3e", "t": "He's holding up the whole damn street. You're standing here talking.", "to": 2},
+        {"id": "ta4688c8", "t": "Seriously? That guy's your blood?", "to": 2},
+        {"id": "t36996ac", "t": "Well, that makes sense. Figures.", "to": 2},
+        {"id": "ta707cc0", "t": "Family's family. Can't change that.", "to": 2},
+        {"id": "tbf7879a", "t": "Goddamn, you're serious? That's your cousin?", "to": 2},
+        {"id": "te1e903a", "t": "Everyone else is driving around him.", "to": 1},
+        {"id": "tf21dd70", "t": "No shit. I've been watching this asshole.", "to": 2},
+        {"id": "t91fb326", "t": "That's rich. Just fucking perfect. Your cousin.", "to": 2},
+        {"id": "ta95a386", "t": "Of course. Of fucking course it's your cousin.", "to": 2},
+        {"id": "t1f36bca", "t": "Fuck. That explains it, I guess.", "to": 2},
+        {"id": "t714b32e", "t": "Then you're part of it!"},
+        {"id": "t565d74d", "t": "That's your cousin? Go talk to him!"},
+        {"id": "tf6a01a1", "t": "Then your cousin's an asshole."}
        ]
       }
      ]
@@ -3615,24 +3615,24 @@
      ]
     },
     {
-     "id": "wind.claim_hat",
-     "word": "Claim hat",
+     "id": "wind.tease_them",
+     "word": "Tease them",
      "tone": 4,
      "you": [
-      {"id": "t20d7c56", "t": "I saw a guy pick it up."},
-      {"id": "t7c7bd83", "t": "Finders keepers."},
-      {"id": "tb37ec83", "t": "It's in Oakland by now. Forget it."}
+      {"id": "tbae182e", "t": "I saw a guy pick it up."},
+      {"id": "t6e3b064", "t": "Finders keepers."},
+      {"id": "ta6b0fad", "t": "It's in Oakland by now. Forget it."}
      ],
      "replies": [
-      {"id": "tc57b842", "t": "Shit. That's my favorite one."},
-      {"id": "t99df907", "t": "That's my favorite hat I have."},
-      {"id": "t8cdb1d8", "t": "What color was the hat?"},
-      {"id": "t14cf16d", "t": "Did he take it? Or just bend over?"},
-      {"id": "t225445f", "t": "Damn. That hat had years on it."},
-      {"id": "t2e6497c", "t": "Do you know which way he went?"},
-      {"id": "t9b48466", "t": "It had my name stitched inside."},
-      {"id": "te329d6d", "t": "Seriously? Just take it?"},
-      {"id": "t95334df", "t": "Finders keepers? That's bullshit."}
+      {"id": "t755e678", "t": "Shit. That's my favorite one."},
+      {"id": "tbbc0cb3", "t": "That's my favorite hat I have."},
+      {"id": "td466179", "t": "What color was the hat?"},
+      {"id": "tf074282", "t": "Did he take it? Or just bend over?"},
+      {"id": "t7ce064d", "t": "Damn. That hat had years on it."},
+      {"id": "tefc1c35", "t": "Do you know which way he went?"},
+      {"id": "t9cdaff8", "t": "It had my name stitched inside."},
+      {"id": "tf54869c", "t": "Seriously? Just take it?"},
+      {"id": "t839f0e5", "t": "Finders keepers? That's bullshit."}
      ]
     }
    ],
@@ -3930,24 +3930,24 @@
      ],
      "then": [
       {
-       "id": "bet_settle.demand_cut",
-       "word": "Demand cut",
+       "id": "bet_settle.demand_share",
+       "word": "Demand share",
        "tone": 3,
        "you": [
-        {"id": "t4307c27", "t": "I want ten of that."},
-        {"id": "t2ed8a25", "t": "Where's my share?"}
+        {"id": "t2827186", "t": "I want ten of that."},
+        {"id": "tf63d792", "t": "Where's my share?"}
        ],
        "replies": [
-        {"id": "tba78bfc", "t": "That's the offer. Take it or leave.", "to": 1},
-        {"id": "t0bd667e", "t": "You think you're worth ten.", "to": 1},
-        {"id": "t4adb1da", "t": "You're not walking away with all of it.", "to": 2},
-        {"id": "t37308d1", "t": "Bet was mine. You're just the judge.", "to": 2},
-        {"id": "t12d7ea4", "t": "Forty dollars for this? That's a lot of buns.", "to": 1},
-        {"id": "tde83e9b", "t": "I said you could have some.", "to": 1},
-        {"id": "t3d11241", "t": "I mean, I did the hard part. You just asked.", "to": 2},
-        {"id": "t27a64fa", "t": "Get in line. I'm getting mine first, dammit."},
-        {"id": "tf98934e", "t": "Ten? You said four words!"},
-        {"id": "tc5f9ec0", "t": "Get it from him. He lost."}
+        {"id": "t628675b", "t": "That's the offer. Take it or leave.", "to": 1},
+        {"id": "t5d0d825", "t": "You think you're worth ten.", "to": 1},
+        {"id": "t87b7e56", "t": "You're not walking away with all of it.", "to": 2},
+        {"id": "t4265790", "t": "Bet was mine. You're just the judge.", "to": 2},
+        {"id": "t2a2d693", "t": "Forty dollars for this? That's a lot of buns.", "to": 1},
+        {"id": "t1dcc73f", "t": "I said you could have some.", "to": 1},
+        {"id": "t9e64d2d", "t": "I mean, I did the hard part. You just asked.", "to": 2},
+        {"id": "te5b4501", "t": "Get in line. I'm getting mine first, dammit."},
+        {"id": "tbab9bd3", "t": "Ten? You said four words!"},
+        {"id": "t44b1de1", "t": "Get it from him. He lost."}
        ]
       },
       {
@@ -4034,22 +4034,22 @@
    ],
    "hints": [
     {
-     "id": "locked_out.suggest_window",
-     "word": "Suggest window",
+     "id": "locked_out.break_in",
+     "word": "Break in",
      "tone": 2,
-     "you": [{"id": "t6d2cd54", "t": "Any window open?"}, {"id": "t42773be", "t": "Go in the back."}],
+     "you": [{"id": "t155b2b0", "t": "Any window open?"}, {"id": "t8ca4cd8", "t": "Go in the back."}],
      "replies": [
-      {"id": "tdaaa24a", "t": "Hell, I can't reach that. You?", "to": 1},
-      {"id": "tadb386b", "t": "You serious? That window?", "to": 1},
-      {"id": "t2943ed9", "t": "Maybe if you boost me up?", "to": 1},
-      {"id": "t0cd3d33", "t": "I'm in socks, man. Not exactly dressed for climbing.", "to": 1},
-      {"id": "tf74f29f", "t": "Fuck, I didn't even think about the windows. You're right.", "to": 1},
-      {"id": "te720786", "t": "The back? There's no back.", "to": 2},
-      {"id": "tce12fa6", "t": "There's gotta be a spare key somewhere. Under a mat. Something.", "to": 1},
-      {"id": "tf092a95", "t": "You got any tools? I mean, screwdrivers. Something like that.", "to": 1},
-      {"id": "tf751448", "t": "Damn, this is embarrassing. I'm just standing here in my socks.", "to": 1},
-      {"id": "te393b28", "t": "Third floor. It's open, it's just up there."},
-      {"id": "t513787f", "t": "It's nailed shut. I nailed it. Shit."}
+      {"id": "t9617ece", "t": "Hell, I can't reach that. You?", "to": 1},
+      {"id": "t4d661a9", "t": "You serious? That window?", "to": 1},
+      {"id": "t7429501", "t": "Maybe if you boost me up?", "to": 1},
+      {"id": "tecca401", "t": "I'm in socks, man. Not exactly dressed for climbing.", "to": 1},
+      {"id": "ta6272cf", "t": "Fuck, I didn't even think about the windows. You're right.", "to": 1},
+      {"id": "ta788e09", "t": "The back? There's no back.", "to": 2},
+      {"id": "t2ee8af3", "t": "There's gotta be a spare key somewhere. Under a mat. Something.", "to": 1},
+      {"id": "t1c225d0", "t": "You got any tools? I mean, screwdrivers. Something like that.", "to": 1},
+      {"id": "t5804428", "t": "Damn, this is embarrassing. I'm just standing here in my socks.", "to": 1},
+      {"id": "t45e4bf3", "t": "Third floor. It's open, it's just up there."},
+      {"id": "t6902c26", "t": "It's nailed shut. I nailed it. Shit."}
      ],
      "then": [
       {
@@ -4164,24 +4164,24 @@
    ],
    "hints": [
     {
-     "id": "ex_inside.encourage_entry",
-     "word": "Encourage entry",
+     "id": "ex_inside.encourage_them",
+     "word": "Encourage them",
      "tone": 2,
      "you": [
-      {"id": "tee7ffcf", "t": "Go in."},
-      {"id": "taa1a4c6", "t": "Walk right past them."},
-      {"id": "t4381cb0", "t": "Chin up. In you go. Order something big."}
+      {"id": "t6e9619d", "t": "Go in."},
+      {"id": "tfb066f4", "t": "Walk right past them."},
+      {"id": "tc7af871", "t": "Chin up. In you go. Order something big."}
      ],
      "replies": [
-      {"id": "t942a82d", "t": "Fuck. I can't even."},
-      {"id": "tbb3de14", "t": "My legs are shaking."},
-      {"id": "t57777ca", "t": "I'd rather stand here till I die."},
-      {"id": "t87aaf77", "t": "What if I do go in? What then?"},
-      {"id": "td0deef6", "t": "I don't know what I'd say."},
-      {"id": "t0342330", "t": "It's only across the street, not the whole block."},
-      {"id": "t5b66bbd", "t": "What if they see me?"},
-      {"id": "ta1051ec", "t": "My heart's pounding in my chest."},
-      {"id": "ta5c28b7", "t": "Hell no. Look at me."}
+      {"id": "t5dd8d31", "t": "Fuck. I can't even."},
+      {"id": "tab62d13", "t": "My legs are shaking."},
+      {"id": "t1b5eb49", "t": "I'd rather stand here till I die."},
+      {"id": "tb2d9435", "t": "What if I do go in? What then?"},
+      {"id": "te307bf8", "t": "I don't know what I'd say."},
+      {"id": "tc8bebdb", "t": "It's only across the street, not the whole block."},
+      {"id": "t45c0981", "t": "What if they see me?"},
+      {"id": "t8aeefbb", "t": "My heart's pounding in my chest."},
+      {"id": "tb3961aa", "t": "Hell no. Look at me."}
      ],
      "then": [
       {
@@ -4487,24 +4487,24 @@
      ]
     },
     {
-     "id": "watch_bag.demand_twenty",
-     "word": "Demand twenty",
+     "id": "watch_bag.demand_money",
+     "word": "Demand money",
      "tone": 3,
      "you": [
-      {"id": "tfa2cd02", "t": "Twenty bucks."},
-      {"id": "te50c9d5", "t": "That's going to cost you."},
-      {"id": "tf94314d", "t": "Watching's free. Not asking is twenty."}
+      {"id": "t7b06032", "t": "Twenty bucks."},
+      {"id": "t8187a75", "t": "That's going to cost you."},
+      {"id": "tbe3cc7d", "t": "Watching's free. Not asking is twenty."}
      ],
      "replies": [
-      {"id": "tb109a67", "t": "Hell no. Not worth that much."},
-      {"id": "t40e7184", "t": "Can't we just do it as a favor?"},
-      {"id": "tfa4079d", "t": "Are you sure you can't do it for less?"},
-      {"id": "t2856ba7", "t": "You're really charging me to watch my own bag?"},
-      {"id": "t754a191", "t": "I'm not made of money, you know."},
-      {"id": "t76704b6", "t": "Twenty? You're joking, right?"},
-      {"id": "tf12b6f5", "t": "That's highway robbery for two minutes."},
-      {"id": "t6966d78", "t": "Two minutes. That's the deal."},
-      {"id": "tb15ec40", "t": "Not everything needs a price."}
+      {"id": "tda18d98", "t": "Hell no. Not worth that much."},
+      {"id": "tba7265b", "t": "Can't we just do it as a favor?"},
+      {"id": "t955ace7", "t": "Are you sure you can't do it for less?"},
+      {"id": "t914d252", "t": "You're really charging me to watch my own bag?"},
+      {"id": "ta7163cc", "t": "I'm not made of money, you know."},
+      {"id": "t5858e40", "t": "Twenty? You're joking, right?"},
+      {"id": "tc25454c", "t": "That's highway robbery for two minutes."},
+      {"id": "tcaab886", "t": "Two minutes. That's the deal."},
+      {"id": "t968a76a", "t": "Not everything needs a price."}
      ]
     },
     {
@@ -5220,24 +5220,24 @@
      ],
      "then": [
       {
-       "id": "speech_help.suggest_roast",
-       "word": "Suggest roast",
+       "id": "speech_help.egg_on",
+       "word": "Egg on",
        "tone": 3,
        "you": [
-        {"id": "t0b092c2", "t": "Tell the bad story."},
-        {"id": "t05b55e4", "t": "Go for the throat."},
-        {"id": "t2a13fb7", "t": "Start with the thing nobody's supposed to know."}
+        {"id": "t64a651a", "t": "Tell the bad story."},
+        {"id": "tde20de3", "t": "Go for the throat."},
+        {"id": "tcadc6e2", "t": "Start with the thing nobody's supposed to know."}
        ],
        "replies": [
-        {"id": "t9fc6719", "t": "He's already an asshole. What's one more thing?"},
-        {"id": "t532dd81", "t": "Could be entertaining."},
-        {"id": "t9425248", "t": "I wouldn't know where to start."},
-        {"id": "tbe4b138", "t": "They deserve to hear the truth."},
-        {"id": "t6c79914", "t": "Fuck it, right? Just do it."},
-        {"id": "t14cc582", "t": "Everyone'll love hearing how he lost his job."},
-        {"id": "t1f5b50a", "t": "Might as well. They'd never know."},
-        {"id": "t120e8af", "t": "His daughter'll be there. That'll make it better."},
-        {"id": "t17423c1", "t": "What's the worst they could do?"}
+        {"id": "t3bb8719", "t": "He's already an asshole. What's one more thing?"},
+        {"id": "t601ad99", "t": "Could be entertaining."},
+        {"id": "tefb8fd4", "t": "I wouldn't know where to start."},
+        {"id": "te6f3f7b", "t": "They deserve to hear the truth."},
+        {"id": "tf988446", "t": "Fuck it, right? Just do it."},
+        {"id": "tae67448", "t": "Everyone'll love hearing how he lost his job."},
+        {"id": "tac8d7b5", "t": "Might as well. They'd never know."},
+        {"id": "t624bb24", "t": "His daughter'll be there. That'll make it better."},
+        {"id": "t4f010b3", "t": "What's the worst they could do?"}
        ]
       },
       {
@@ -5496,24 +5496,24 @@
        ]
       },
       {
-       "id": "quit_smoke.offer_slap",
-       "word": "Offer slap",
+       "id": "quit_smoke.mock_them",
+       "word": "Mock them",
        "tone": 4,
        "you": [
-        {"id": "t62f2caa", "t": "Want me to slap you?"},
-        {"id": "t307e42f", "t": "I'll hit it out of your hand."},
-        {"id": "td7a2bbf", "t": "Next one you light, I swat it."}
+        {"id": "t2fc1042", "t": "Want me to slap you?"},
+        {"id": "tfb99433", "t": "I'll hit it out of your hand."},
+        {"id": "t3ccef8e", "t": "Next one you light, I swat it."}
        ],
        "replies": [
-        {"id": "tead0564", "t": "Try it."},
-        {"id": "t62cbff1", "t": "What, you think that'll work?"},
-        {"id": "tf8060e2", "t": "Only if you do it right."},
-        {"id": "tbf1af3e", "t": "Go on. Be my guest."},
-        {"id": "ta5df2e5", "t": "You think I'd say no?"},
-        {"id": "t5ec1145", "t": "Not unless you want me to hit back."},
-        {"id": "td3901a1", "t": "Better than what I'm doing to myself."},
-        {"id": "t7616294", "t": "Bet you can't."},
-        {"id": "t82d4eca", "t": "Do you make a habit of it?"}
+        {"id": "te875e01", "t": "Try it."},
+        {"id": "t62d2d54", "t": "What, you think that'll work?"},
+        {"id": "t5df17fa", "t": "Only if you do it right."},
+        {"id": "te428d23", "t": "Go on. Be my guest."},
+        {"id": "tb8e5351", "t": "You think I'd say no?"},
+        {"id": "taf62600", "t": "Not unless you want me to hit back."},
+        {"id": "t3008527", "t": "Better than what I'm doing to myself."},
+        {"id": "tdbe69bb", "t": "Bet you can't."},
+        {"id": "t48800ed", "t": "Do you make a habit of it?"}
        ]
       }
      ]
@@ -6003,25 +6003,25 @@
        ]
       },
       {
-       "id": "car_noise.suggest_radio",
-       "word": "Suggest radio",
+       "id": "car_noise.shrug_off",
+       "word": "Shrug off",
        "tone": 2,
        "you": [
-        {"id": "tb565907", "t": "Turn the radio up."},
-        {"id": "tb63f9d1", "t": "Then don't listen."}
+        {"id": "t9faf92a", "t": "Turn the radio up."},
+        {"id": "t2e4023e", "t": "Then don't listen."}
        ],
        "replies": [
-        {"id": "t824c56c", "t": "Might as well play the goddamn slots.", "to": 1},
-        {"id": "t68e9f47", "t": "You try driving around with that.", "to": 2},
-        {"id": "t70aa17e", "t": "Doesn't work like that. Gotta fix it.", "to": 2},
-        {"id": "t30bbd88", "t": "That's just how it sounds.", "to": 1},
-        {"id": "t4ba5cfe", "t": "They didn't say how much worse it'd get.", "to": 2},
-        {"id": "t7e22db3", "t": "It's been making that sound.", "to": 1},
-        {"id": "t99349de", "t": "You ever had a car do that?", "to": 1},
-        {"id": "t28dcb13", "t": "I turned it up. Now they both suck. Dammit."},
-        {"id": "t64c982a", "t": "You can hear it from here.", "to": 1},
-        {"id": "t82ef1cb", "t": "I did. Now I can feel it."},
-        {"id": "t2e6c1ba", "t": "It's in my feet!"}
+        {"id": "t3c1f381", "t": "Might as well play the goddamn slots.", "to": 1},
+        {"id": "t41f61fb", "t": "You try driving around with that.", "to": 2},
+        {"id": "t566ab9f", "t": "Doesn't work like that. Gotta fix it.", "to": 2},
+        {"id": "t24e8deb", "t": "That's just how it sounds.", "to": 1},
+        {"id": "tde821d3", "t": "They didn't say how much worse it'd get.", "to": 2},
+        {"id": "t671fdea", "t": "It's been making that sound.", "to": 1},
+        {"id": "tb4243ec", "t": "You ever had a car do that?", "to": 1},
+        {"id": "t65f8ab1", "t": "I turned it up. Now they both suck. Dammit."},
+        {"id": "t9ac51ec", "t": "You can hear it from here.", "to": 1},
+        {"id": "t9189e5a", "t": "I did. Now I can feel it."},
+        {"id": "t658be22", "t": "It's in my feet!"}
        ]
       }
      ]
@@ -6154,24 +6154,24 @@
      ]
     },
     {
-     "id": "band.dismiss_drummer",
-     "word": "Dismiss drummer",
+     "id": "band.drop_drummer",
+     "word": "Drop drummer",
      "tone": 3,
      "you": [
-      {"id": "te47ff03", "t": "Play without him."},
-      {"id": "t2083bf2", "t": "Nobody listens to the drums."},
-      {"id": "t0423f14", "t": "Clap. It's the same thing."}
+      {"id": "t2fea6bf", "t": "Play without him."},
+      {"id": "t11ffb98", "t": "Nobody listens to the drums."},
+      {"id": "t860c1c1", "t": "Clap. It's the same thing."}
      ],
      "replies": [
-      {"id": "tc9fb4ae", "t": "Asshole left by text. Nice."},
-      {"id": "ta9bcacd", "t": "The whole point is we're a band."},
-      {"id": "tae24902", "t": "You think it's that simple?"},
-      {"id": "tae0596f", "t": "Bass doesn't make a full band."},
-      {"id": "t410b13f", "t": "Fuck the drums, fuck the band."},
-      {"id": "t4d545b8", "t": "Nobody cares about the drums anyway."},
-      {"id": "te4cad06", "t": "No way we're doing that."},
-      {"id": "t209f5e5", "t": "We're not a solo act. It's not how it works."},
-      {"id": "t37fc3ec", "t": "I don't give a fuck. Let him go."}
+      {"id": "tb76622a", "t": "Asshole left by text. Nice."},
+      {"id": "tdbef742", "t": "The whole point is we're a band."},
+      {"id": "t66fdebb", "t": "You think it's that simple?"},
+      {"id": "t2aba351", "t": "Bass doesn't make a full band."},
+      {"id": "tdaa32cc", "t": "Fuck the drums, fuck the band."},
+      {"id": "ta20ac6b", "t": "Nobody cares about the drums anyway."},
+      {"id": "te51c407", "t": "No way we're doing that."},
+      {"id": "tc67423d", "t": "We're not a solo act. It's not how it works."},
+      {"id": "tf9999fe", "t": "I don't give a fuck. Let him go."}
      ]
     },
     {
@@ -6300,26 +6300,26 @@
      ]
     },
     {
-     "id": "ufo.ask_others",
-     "word": "Ask others",
+     "id": "ufo.suggest_calling",
+     "word": "Suggest calling",
      "tone": 2,
      "you": [
-      {"id": "tc0978fe", "t": "Who else have you told?"},
-      {"id": "tb6fe955", "t": "Call somebody."}
+      {"id": "te4543eb", "t": "Who else have you told?"},
+      {"id": "t66fedb0", "t": "Call somebody."}
      ],
      "replies": [
-      {"id": "t8ffcaf5", "t": "Hell. Maybe I am drunk.", "to": 2},
-      {"id": "t597d283", "t": "My daughter. She said call the cops. Didn't.", "to": 1},
-      {"id": "t5b9d7c6", "t": "Not even cops have a number for that.", "to": 2},
-      {"id": "td927684", "t": "Nobody. 'Til I saw it move like that.", "to": 1},
-      {"id": "te7c85d4", "t": "Told my wife. She said I was crazy.", "to": 1},
-      {"id": "t76dcc1b", "t": "What do you mean, call? Call who?", "to": 2},
-      {"id": "ta559026", "t": "Nobody. You're the first to ask.", "to": 1},
-      {"id": "ta6028c9", "t": "My brother. He said to keep quiet.", "to": 1},
-      {"id": "td46b7e3", "t": "Nobody who'd listen. Not sober.", "to": 1},
-      {"id": "ta6f9fb2", "t": "I told a cop. He told me to go the hell home."},
-      {"id": "t8b35e78", "t": "Who do you call? Is there a number?"},
-      {"id": "t5290ac5", "t": "My wife. She said come home."}
+      {"id": "t1c05b27", "t": "Hell. Maybe I am drunk.", "to": 2},
+      {"id": "tb522756", "t": "My daughter. She said call the cops. Didn't.", "to": 1},
+      {"id": "tbc10885", "t": "Not even cops have a number for that.", "to": 2},
+      {"id": "t0a537f5", "t": "Nobody. 'Til I saw it move like that.", "to": 1},
+      {"id": "t0ca8444", "t": "Told my wife. She said I was crazy.", "to": 1},
+      {"id": "t5bd149e", "t": "What do you mean, call? Call who?", "to": 2},
+      {"id": "t0b08cec", "t": "Nobody. You're the first to ask.", "to": 1},
+      {"id": "t244b723", "t": "My brother. He said to keep quiet.", "to": 1},
+      {"id": "t5f0bf44", "t": "Nobody who'd listen. Not sober.", "to": 1},
+      {"id": "t811c362", "t": "I told a cop. He told me to go the hell home."},
+      {"id": "tfa6a333", "t": "Who do you call? Is there a number?"},
+      {"id": "t499b26d", "t": "My wife. She said come home."}
      ]
     }
    ],
@@ -6555,25 +6555,25 @@
      ]
     },
     {
-     "id": "parking_spot.suggest_chair",
-     "word": "Suggest chair",
+     "id": "parking_spot.joke",
+     "word": "Joke",
      "tone": 3,
      "you": [
-      {"id": "t92d4bc5", "t": "Lie down in it."},
-      {"id": "t7733b30", "t": "Put a chair in it."}
+      {"id": "tad9634d", "t": "Lie down in it."},
+      {"id": "tde9b26e", "t": "Put a chair in it."}
      ],
      "replies": [
-      {"id": "t4e5de6c", "t": "Hell, I'll lie down if it makes you feel better.", "to": 1},
-      {"id": "tfa692e6", "t": "That's your answer? That's the best you got.", "to": 1},
-      {"id": "td460741", "t": "Tried lying down once. Didn't work then either.", "to": 1},
-      {"id": "tea20408", "t": "Hope they're not getting coffee.", "to": 2},
-      {"id": "t9156c2b", "t": "I'm not a goddamn parking attendant.", "to": 1},
-      {"id": "t84a447d", "t": "What if he doesn't show up?", "to": 2},
-      {"id": "t4127d59", "t": "That's your idea of helping out here?", "to": 1},
-      {"id": "tebd8da6", "t": "That's a fine way to get run over.", "to": 1},
-      {"id": "t564d72f", "t": "In this shirt? Hell no."},
-      {"id": "tee468e6", "t": "Have you got a chair?"},
-      {"id": "t9a4edc3", "t": "I'm in my good pants."}
+      {"id": "t635bf4c", "t": "Hell, I'll lie down if it makes you feel better.", "to": 1},
+      {"id": "t77ada1f", "t": "That's your answer? That's the best you got.", "to": 1},
+      {"id": "t94b5c68", "t": "Tried lying down once. Didn't work then either.", "to": 1},
+      {"id": "t0433479", "t": "Hope they're not getting coffee.", "to": 2},
+      {"id": "t4aa5746", "t": "I'm not a goddamn parking attendant.", "to": 1},
+      {"id": "te2fab25", "t": "What if he doesn't show up?", "to": 2},
+      {"id": "tc61aead", "t": "That's your idea of helping out here?", "to": 1},
+      {"id": "t3d084ad", "t": "That's a fine way to get run over.", "to": 1},
+      {"id": "tfe6ac0c", "t": "In this shirt? Hell no."},
+      {"id": "t029ae0a", "t": "Have you got a chair?"},
+      {"id": "tea73a51", "t": "I'm in my good pants."}
      ]
     }
    ]
@@ -6634,27 +6634,27 @@
        ]
       },
       {
-       "id": "wedding_guest.suggest_matching",
-       "word": "Suggest matching",
+       "id": "wedding_guest.joke",
+       "word": "Joke",
        "tone": 3,
        "you": [
-        {"id": "ta6cd248", "t": "Do the other side."},
-        {"id": "t1b77ea5", "t": "Now it's a pattern."}
+        {"id": "t8cbd7df", "t": "Do the other side."},
+        {"id": "t754d24e", "t": "Now it's a pattern."}
        ],
        "replies": [
-        {"id": "t6c47cb0", "t": "Is this a joke to you?", "to": 1},
-        {"id": "ta367775", "t": "That's the worst advice I've ever heard.", "to": 1},
-        {"id": "tbf5fd49", "t": "Other side untouched. Why ruin your good side?", "to": 1},
-        {"id": "t71440aa", "t": "Pattern. That's a thing people say.", "to": 2},
-        {"id": "tcbe4c4c", "t": "I'd need a mirror to even see it.", "to": 1},
-        {"id": "t70fe761", "t": "You really expect me to rub it in more?", "to": 1},
-        {"id": "tb45e1aa", "t": "Patterns are for the young. I'm past that.", "to": 2},
-        {"id": "t6db9395", "t": "Pattern. Right. Like I planned this.", "to": 2},
-        {"id": "t541eae4", "t": "Other side's dry. Might wanna keep it that way.", "to": 1},
-        {"id": "t4f7c810", "t": "Screw it. Give me the soup."},
-        {"id": "td9e47ba", "t": "Other side looks fine. You sure you want more there?", "to": 1},
-        {"id": "tc32358c", "t": "I'm not putting more soup on it."},
-        {"id": "t12b7f52", "t": "That's stupid. Would that work?"}
+        {"id": "t777a972", "t": "Is this a joke to you?", "to": 1},
+        {"id": "tc43324f", "t": "That's the worst advice I've ever heard.", "to": 1},
+        {"id": "ted21f33", "t": "Other side untouched. Why ruin your good side?", "to": 1},
+        {"id": "t25909f8", "t": "Pattern. That's a thing people say.", "to": 2},
+        {"id": "t9ceae79", "t": "I'd need a mirror to even see it.", "to": 1},
+        {"id": "t0d50b1c", "t": "You really expect me to rub it in more?", "to": 1},
+        {"id": "t18094d8", "t": "Patterns are for the young. I'm past that.", "to": 2},
+        {"id": "t39f7f08", "t": "Pattern. Right. Like I planned this.", "to": 2},
+        {"id": "t31b0592", "t": "Other side's dry. Might wanna keep it that way.", "to": 1},
+        {"id": "t3327f65", "t": "Screw it. Give me the soup."},
+        {"id": "t014d49b", "t": "Other side looks fine. You sure you want more there?", "to": 1},
+        {"id": "tfdc5457", "t": "I'm not putting more soup on it."},
+        {"id": "t0cb0b60", "t": "That's stupid. Would that work?"}
        ]
       }
      ]
@@ -6716,24 +6716,24 @@
    ],
    "hints": [
     {
-     "id": "vote.ask_office",
-     "word": "Ask office",
+     "id": "vote.ask_details",
+     "word": "Ask details",
      "tone": 2,
      "you": [
-      {"id": "tf1add73", "t": "Running for what?"},
-      {"id": "t9c8bbc0", "t": "Of what?"},
-      {"id": "t074df59", "t": "What do you win if you win?"}
+      {"id": "tb50f46c", "t": "Running for what?"},
+      {"id": "t892e523", "t": "Of what?"},
+      {"id": "t454a457", "t": "What do you win if you win?"}
      ],
      "replies": [
-      {"id": "tf1b41d2", "t": "The damn PTA."},
-      {"id": "ta6d24b6", "t": "City council."},
-      {"id": "tb765b36", "t": "School board."},
-      {"id": "tf47d817", "t": "Dog catcher."},
-      {"id": "ta3fba14", "t": "Block party committee."},
-      {"id": "t76eb017", "t": "Neighborhood watch."},
-      {"id": "t90d9893", "t": "It's not even a real election."},
-      {"id": "t273a538", "t": "Library board. No library."},
-      {"id": "te3f8e1e", "t": "School board. Three seats. Nobody cares."}
+      {"id": "tde08e06", "t": "The damn PTA."},
+      {"id": "t20670c2", "t": "City council."},
+      {"id": "t694d680", "t": "School board."},
+      {"id": "td825915", "t": "Dog catcher."},
+      {"id": "t40c399d", "t": "Block party committee."},
+      {"id": "t167db80", "t": "Neighborhood watch."},
+      {"id": "t800b349", "t": "It's not even a real election."},
+      {"id": "t974e829", "t": "Library board. No library."},
+      {"id": "ta4c20bd", "t": "School board. Three seats. Nobody cares."}
      ],
      "then": [
       {
@@ -7027,45 +7027,45 @@
      ]
     },
     {
-     "id": "audition.ask_play",
-     "word": "Ask play",
+     "id": "audition.ask_more",
+     "word": "Ask more",
      "tone": 2,
      "you": [
-      {"id": "t347b085", "t": "What's the play?"},
-      {"id": "t63fa715", "t": "Who are you in it?"}
+      {"id": "t55a1d1c", "t": "What's the play?"},
+      {"id": "t68c445e", "t": "Who are you in it?"}
      ],
      "replies": [
-      {"id": "t8373af6", "t": "Not much of a role.", "to": 1},
-      {"id": "t2039a85", "t": "Maybe Shakespeare? No, no, older.", "to": 1},
-      {"id": "t3e84ec5", "t": "I'm pretty sure I'm supposed to die.", "to": 1},
-      {"id": "t9f53b08", "t": "Somebody's ghost.", "to": 1},
-      {"id": "t845e8a1", "t": "One of the kings.", "to": 1},
-      {"id": "t408568a", "t": "I don't know the name.", "to": 1},
-      {"id": "t82287dd", "t": "It's in the forest. They all wear green.", "to": 1},
-      {"id": "tb22ab04", "t": "The whole thing falls apart if I get it wrong.", "to": 2},
-      {"id": "ta342f16", "t": "The one with the skull. I'm not the skull. Damn it."},
-      {"id": "t5d6efbf", "t": "It's old. Everybody's got a sword."}
+      {"id": "t5b1cac2", "t": "Not much of a role.", "to": 1},
+      {"id": "tba99350", "t": "Maybe Shakespeare? No, no, older.", "to": 1},
+      {"id": "t06f2e31", "t": "I'm pretty sure I'm supposed to die.", "to": 1},
+      {"id": "t9959b88", "t": "Somebody's ghost.", "to": 1},
+      {"id": "t7b23760", "t": "One of the kings.", "to": 1},
+      {"id": "t73af6e2", "t": "I don't know the name.", "to": 1},
+      {"id": "t1339c25", "t": "It's in the forest. They all wear green.", "to": 1},
+      {"id": "tce8056e", "t": "The whole thing falls apart if I get it wrong.", "to": 2},
+      {"id": "t5d20974", "t": "The one with the skull. I'm not the skull. Damn it."},
+      {"id": "t32c5639", "t": "It's old. Everybody's got a sword."}
      ]
     },
     {
-     "id": "audition.mock_line",
-     "word": "Mock line",
+     "id": "audition.mock_them",
+     "word": "Mock them",
      "tone": 4,
      "you": [
-      {"id": "t41f27e8", "t": "It's one line."},
-      {"id": "t899d921", "t": "What's to get wrong?"},
-      {"id": "ta80fb72", "t": "I've ordered longer lunches."}
+      {"id": "t10eaa66", "t": "It's one line."},
+      {"id": "t0a5e8b4", "t": "What's to get wrong?"},
+      {"id": "td8c2ad0", "t": "I've ordered longer lunches."}
      ],
      "replies": [
-      {"id": "t6496d2c", "t": "It's one goddamn line."},
-      {"id": "t19fa617", "t": "You think that's easy?"},
-      {"id": "tb5dd274", "t": "Can't be too slow, can't be too fast."},
-      {"id": "t2fcae4b", "t": "Four little words that won't sit still."},
-      {"id": "t329de77", "t": "Maybe I'm just bad at this. Shit."},
-      {"id": "tf7f94f4", "t": "It's a trap. Every time."},
-      {"id": "ted2749b", "t": "You ever try saying something simple?"},
-      {"id": "t29f78ad", "t": "Three times. Three fucking times I messed it up."},
-      {"id": "tb1b9c06", "t": "Fuck, I'm overthinking this."}
+      {"id": "t1950af3", "t": "It's one goddamn line."},
+      {"id": "tec4348c", "t": "You think that's easy?"},
+      {"id": "tcdcb579", "t": "Can't be too slow, can't be too fast."},
+      {"id": "t99ee6f2", "t": "Four little words that won't sit still."},
+      {"id": "te46600c", "t": "Maybe I'm just bad at this. Shit."},
+      {"id": "t27b22f8", "t": "It's a trap. Every time."},
+      {"id": "t1375b06", "t": "You ever try saying something simple?"},
+      {"id": "t3b4a076", "t": "Three times. Three fucking times I messed it up."},
+      {"id": "ta7c94ee", "t": "Fuck, I'm overthinking this."}
      ]
     }
    ]
@@ -7086,26 +7086,26 @@
    ],
    "hints": [
     {
-     "id": "hangover.ask_memory",
-     "word": "Ask memory",
+     "id": "hangover.ask_more",
+     "word": "Ask more",
      "tone": 2,
      "you": [
-      {"id": "t3ccd82e", "t": "What do you remember?"},
-      {"id": "t52e6c3d", "t": "Start from the beginning."}
+      {"id": "t96eec31", "t": "What do you remember?"},
+      {"id": "t1a443ce", "t": "Start from the beginning."}
      ],
      "replies": [
-      {"id": "t91e64d5", "t": "I remember a man in a suit.", "to": 1},
-      {"id": "t4872853", "t": "There was music. People dancing.", "to": 1},
-      {"id": "t69ea7de", "t": "The street was spinning. I know that much.", "to": 1},
-      {"id": "ta255f0d", "t": "Not sure what's left of the beginning.", "to": 2},
-      {"id": "t773933c", "t": "I think I texted my boss.", "to": 1},
-      {"id": "t104c9c8", "t": "There was a fight. Or music. Or both.", "to": 2},
-      {"id": "t9bca7c8", "t": "Tequila. Then a goat. Shit, was there a goat?"},
-      {"id": "te2e7e95", "t": "I found it by the pier. No, a dock.", "to": 1},
-      {"id": "te039a6a", "t": "Karaoke. I remember starting."},
-      {"id": "tfbf417b", "t": "A boat. There was a boat. No. A big couch."},
-      {"id": "t5f76585", "t": "I stepped on it. In the bar.", "to": 2},
-      {"id": "t76cdee1", "t": "I woke up somewhere. Not my place.", "to": 1}
+      {"id": "tb3d5bf5", "t": "I remember a man in a suit.", "to": 1},
+      {"id": "t479f0a5", "t": "There was music. People dancing.", "to": 1},
+      {"id": "t371be71", "t": "The street was spinning. I know that much.", "to": 1},
+      {"id": "td169931", "t": "Not sure what's left of the beginning.", "to": 2},
+      {"id": "te2d7b86", "t": "I think I texted my boss.", "to": 1},
+      {"id": "tcf11fdb", "t": "There was a fight. Or music. Or both.", "to": 2},
+      {"id": "tebcafc1", "t": "Tequila. Then a goat. Shit, was there a goat?"},
+      {"id": "t7f87d90", "t": "I found it by the pier. No, a dock.", "to": 1},
+      {"id": "t8438dae", "t": "Karaoke. I remember starting."},
+      {"id": "t9a31228", "t": "A boat. There was a boat. No. A big couch."},
+      {"id": "t3f09540", "t": "I stepped on it. In the bar.", "to": 2},
+      {"id": "tc9ddf70", "t": "I woke up somewhere. Not my place.", "to": 1}
      ],
      "then": [
       {
@@ -7482,26 +7482,26 @@
    ],
    "hints": [
     {
-     "id": "flat_tire.ask_nail",
-     "word": "Ask nail",
+     "id": "flat_tire.doubt_story",
+     "word": "Doubt story",
      "tone": 2,
      "you": [
-      {"id": "t672a531", "t": "The same nail?"},
-      {"id": "t286cd71", "t": "How would you know?"}
+      {"id": "t4d792a1", "t": "The same nail?"},
+      {"id": "t4d214b6", "t": "How would you know?"}
      ],
      "replies": [
-      {"id": "t2487c37", "t": "Same damn hole. Same tire.", "to": 1},
-      {"id": "t3f46b44", "t": "I found the first one blocks away. Same nail.", "to": 2},
-      {"id": "t8342e63", "t": "Feel it. Same groove. Same bend.", "to": 2},
-      {"id": "t0a8f644", "t": "I've got the others in a box. Same nail.", "to": 2},
-      {"id": "t4f0a3c4", "t": "Yeah. See here? Same bend.", "to": 1},
-      {"id": "t5228e73", "t": "It's the same rusty head. Same spot.", "to": 2},
-      {"id": "tb27f409", "t": "Nail's in the same spot.", "to": 1},
-      {"id": "t5f1fce4", "t": "Same rust. Same bend. Same story.", "to": 2},
-      {"id": "te422e3b", "t": "Same one, same bend, same pain.", "to": 2},
-      {"id": "tffb65fa", "t": "It's got the same damn paint on it."},
-      {"id": "t3a462d9", "t": "I've got the other two at home. I know this nail."},
-      {"id": "t39edac6", "t": "It's bent. See? Same bend."}
+      {"id": "t47a08b4", "t": "Same damn hole. Same tire.", "to": 1},
+      {"id": "tc505bdd", "t": "I found the first one blocks away. Same nail.", "to": 2},
+      {"id": "t85ca897", "t": "Feel it. Same groove. Same bend.", "to": 2},
+      {"id": "t568b987", "t": "I've got the others in a box. Same nail.", "to": 2},
+      {"id": "td2c9a1c", "t": "Yeah. See here? Same bend.", "to": 1},
+      {"id": "t5edcf5e", "t": "It's the same rusty head. Same spot.", "to": 2},
+      {"id": "tfb1d27c", "t": "Nail's in the same spot.", "to": 1},
+      {"id": "t7ecc6d4", "t": "Same rust. Same bend. Same story.", "to": 2},
+      {"id": "t8970faa", "t": "Same one, same bend, same pain.", "to": 2},
+      {"id": "t1e93aab", "t": "It's got the same damn paint on it."},
+      {"id": "t176bb99", "t": "I've got the other two at home. I know this nail."},
+      {"id": "t674eda1", "t": "It's bent. See? Same bend."}
      ],
      "then": [
       {
@@ -7524,24 +7524,24 @@
        ]
       },
       {
-       "id": "flat_tire.suspect_enemy",
-       "word": "Suspect enemy",
+       "id": "flat_tire.scare_them",
+       "word": "Scare them",
        "tone": 3,
        "you": [
-        {"id": "tb274b95", "t": "Somebody's doing it."},
-        {"id": "t4fe249e", "t": "You've got an enemy."},
-        {"id": "ted8b61d", "t": "Who'd you piss off?"}
+        {"id": "t6494c09", "t": "Somebody's doing it."},
+        {"id": "t70c3322", "t": "You've got an enemy."},
+        {"id": "tde1f433", "t": "Who'd you piss off?"}
        ],
        "replies": [
-        {"id": "tabea6e2", "t": "Shit's getting old real fast."},
-        {"id": "t40d24e5", "t": "You think someone's really doing that?"},
-        {"id": "ta9f0986", "t": "They're doing it on purpose."},
-        {"id": "t3488fa7", "t": "That's what I'm saying."},
-        {"id": "td0ca98c", "t": "Asshole, I bet it's that guy."},
-        {"id": "t75f9eb1", "t": "I'm done riding through here."},
-        {"id": "tcb7408b", "t": "Same spot, three times. Not random."},
-        {"id": "tc668713", "t": "I've had enough."},
-        {"id": "t4d30b39", "t": "Fuck, I was hoping I was wrong about this."}
+        {"id": "tf36e495", "t": "Shit's getting old real fast."},
+        {"id": "tca18c41", "t": "You think someone's really doing that?"},
+        {"id": "t144d4e4", "t": "They're doing it on purpose."},
+        {"id": "t31715e9", "t": "That's what I'm saying."},
+        {"id": "t6d8242d", "t": "Asshole, I bet it's that guy."},
+        {"id": "ta5d5cc1", "t": "I'm done riding through here."},
+        {"id": "tb8a4e1b", "t": "Same spot, three times. Not random."},
+        {"id": "t78c09e4", "t": "I've had enough."},
+        {"id": "t51d73af", "t": "Fuck, I was hoping I was wrong about this."}
        ]
       }
      ]
@@ -19057,16 +19057,16 @@
       ]
      },
      {
-      "id": "driver.left.ask_return",
-      "word": "Ask return",
+      "id": "driver.left.ask_back",
+      "word": "Ask back",
       "tone": 2,
-      "you": [{"id": "xcd0fce6", "t": "come back"}],
+      "you": [{"id": "x11a26b1", "t": "come back"}],
       "replies": [
-       {"id": "x26cd35c", "t": "cant. got somebody"},
-       {"id": "x529f04a", "t": "im on the bridge already"},
-       {"id": "x1772f75", "t": "no. book another one"},
-       {"id": "xdb07e11", "t": "got a fare in back now"},
-       {"id": "x844d09d", "t": "too late"}
+       {"id": "x7174b19", "t": "cant. got somebody"},
+       {"id": "x120aaf7", "t": "im on the bridge already"},
+       {"id": "x5a70b00", "t": "no. book another one"},
+       {"id": "x7a3634f", "t": "got a fare in back now"},
+       {"id": "xc2ff677", "t": "too late"}
       ]
      },
      {
@@ -19144,16 +19144,16 @@
       ]
      },
      {
-      "id": "driver.aboard.request_quiet",
-      "word": "Request quiet",
+      "id": "driver.aboard.ask_quiet",
+      "word": "Ask quiet",
       "tone": 3,
-      "you": [{"id": "x86c294d", "t": "can we not talk"}],
+      "you": [{"id": "x896cb0e", "t": "can we not talk"}],
       "replies": [
-       {"id": "xb35a45b", "t": "sure"},
-       {"id": "x2ff82db", "t": "fine by me"},
-       {"id": "x10b6686", "t": "ok"},
-       {"id": "x2e714a8", "t": "great"},
-       {"id": "x9002e5f", "t": "wasnt going to"}
+       {"id": "x7a346bf", "t": "sure"},
+       {"id": "x772543a", "t": "fine by me"},
+       {"id": "xa4aaca1", "t": "ok"},
+       {"id": "xc45e8d0", "t": "great"},
+       {"id": "xc2ac923", "t": "wasnt going to"}
       ]
      },
      {
