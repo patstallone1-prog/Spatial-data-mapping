@@ -52,21 +52,24 @@ export function createManners() {
     };
     const nearest = (at, reach, but = null, want = () => true) => { let best = null, bd = reach; for (const q of people) { if (q.id === but || !want(q)) continue; const d = far(q, at); if (d < bd) { bd = d; best = q; } } return best; };
     const here = you.at || you;
+    //: Whoever is nearest of those who have not only just spoken: one who has does not keep the rest quiet.
+    const ready = (kind) => (q) => t - (said.get(q.id) ?? -Infinity) >= (LOUD.has(kind) ? 6 : AGAIN.person_s);
+    const bystander = (kind, at, reach, but = null) => say(kind, nearest(at, reach, but, ready(kind)));
 
     // ---- what was done at once ------------------------------------------------------------------------
     for (const { kind, at } of queue.splice(0)) {
       const p = Number.isFinite(at.x) ? at : here, one = at.id ? people.find((q) => q.id === at.id) : null;
       if (kind === "honk") say(at.long ? "honk_long" : "honk", nearest(p, 9, null, (q) => facing(you, you.yaw, q) > -0.2));
-      else if (kind === "shot") { shotAt = t; say("shot", nearest(p, 30), true); }
-      else if (kind === "glass") say("window", nearest(p, HEAR_M));
-      else if (kind === "crash" || kind === "fight") say(kind, nearest(p, HEAR_M, at.id));
-      else if (kind === "punch") { if (!one || !say("punched", one, true)) say("fight", nearest(p, HEAR_M, at.id)); }
+      else if (kind === "shot") { shotAt = t; say("shot", nearest(p, 30, null, ready("shot")) || nearest(p, 30), true); }
+      else if (kind === "glass") bystander("window", p, HEAR_M);
+      else if (kind === "crash" || kind === "fight") bystander(kind, p, HEAR_M, at.id);
+      else if (kind === "punch") { if (!one || !say("punched", one, true)) bystander("fight", p, HEAR_M, at.id); }
       else if (kind === "swing") say("fist", one || nearest(p, 3));
       else if (kind === "shove") say("shove", one || nearest(p, 3), true);
-      else if (kind === "drop") say("litter", nearest(p, 6));
-      else if (kind === "fall") say("fall", nearest(p, 8));
+      else if (kind === "drop") bystander("litter", p, 6);
+      else if (kind === "fall") bystander("fall", p, 8);
       else if (kind === "ran_over") say("ran_over", nearest(p, HEAR_M, at.id), true);
-      else if (kind === "down") say(at.by === "you" ? "down_you" : "down", nearest(p, 9, at.id));
+      else if (kind === "down") bystander(at.by === "you" ? "down_you" : "down", p, 9, at.id);
       else if (kind === "left_car") { if (at.onWalk) say("bad_park", nearest(p, 7)); }
       else if (kind === "walk_off") say("walk_off", one, true);
     }
