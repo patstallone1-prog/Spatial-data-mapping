@@ -53,208 +53,1264 @@ a: You're making the face.
 b: What face? This is my face.
 a: Oh my God, it's bad.
 @over ladder
-a: March. I lent it to you in March.
-b: You can't just pull it out. There's an encyclopedia on it.
-a: It's a ladder, Ron. It goes up.
-b: My wife's painted it.
-a: You painted my ladder?
-b: She did flowers.
+a: It's been five months.
+b: It's temporary.
+a: Temporary's over.
+b: I'll bring it back soon.
+a: You said that last week.
+b: I had work today.
+a: I need it for Saturday.
+b: You could use mine.
+a: That's what I said in March.
 @over couch
-a: You measured it.
-b: I measured it with my arms.
-a: Then we'll take the door off.
-b: We took the door off. That's how it got in this far.
-a: My mother's in the bathroom, Phil. She's behind the couch.
-b: How's she for snacks?
+a: That's not even gonna fit up the stairs.
+b: It'll fit, shut up.
+a: Three flights, man. You sure?
+b: I measured. It'll be tight, yeah?
+a: Tight? It ain't gonna work.
+b: We'll get it up there. Fuck.
+a: We'll be at this all night. Shit.
+b: Come on, it's just a couch.
 @over urn
-a: It's your turn. I had him for Christmas.
-b: I've got a studio. Where am I going to put him?
-a: He was fine on the fridge.
-b: Is the lid meant to do that?
-a: Don't. He's an even weight. If you spill him, he'll know.
-b: Did you put coffee in here?
+a: You still got the jar?
+b: It's in my apartment.
+a: Been three weeks.
+b: I was busy.
+a: That's not the point.
+b: I know.
+a: You gonna give it?
+b: When I get time.
+a: Time's up.
 @over parrot
-a: He says "help me" now.
-b: He's never said that at my place.
-a: In a man's voice. Every night, at ten. "Help me, Linda."
-b: Huh. Did he mention a boat?
-a: Who's Linda?
-b: Give me the cage.
+a: It won't shut up.
+b: That's what they do.
+a: Not like this. Keeps saying stuff.
+b: Parrots parrot.
+a: I said you're a bastard. It says I'm a bastard.
+b: Well you said it.
+a: Not around the bird! Fuck.
+b: It's just repeating. No idea.
 @over two_dates
-a: Table four's asking where you went.
-b: I'm at table nine.
-a: She's ordered the lobster. They've both ordered the damn lobster.
-b: How long can a man be in the bathroom?
-a: They're both in there looking for you.
-b: Is there a kitchen? There's got to be a kitchen.
+a: She's gonna ask why we're there.
+b: Tell her it's your birthday.
+a: Both our birthdays?
+b: Doesn't matter. Just say it.
+a: What if she checks?
+b: She won't. You'll be too busy.
+a: This is bad.
+b: Just go with it. We'll figure it out. Shit happens.
 @over tooth
-a: It's fine. I've got a string, I've got a door.
-b: It's a sliding door.
-a: Then slide it hard.
-b: You can't even say "door," you said "gore."
-a: Forty dollars if you do it now.
-b: Sixty, and I'm not touching it after.
+a: You pulled one? Again?
+b: Had to. Swollen for three days.
+a: You're insane. That's why your face.
+b: It wasn't that bad. Just the top one.
+a: Fuck. I bet that hurt.
+b: Not as bad as waiting. Tooth's still there.
+a: You're gonna get an infection.
+b: I brushed extra. That's the problem.
+@over casserole
+a: You brought it.
+b: No, I didn't. I said I'd make it.
+a: You said you made it.
+b: That's not what I said.
+a: You said homemade. That's what you said.
+b: I meant homemade-like.
+a: You don't even know how.
+b: I could've if I had time. I was busy.
+@over boat
+a: I told you to bring me along.
+b: I didn't want to bother you—
+a: I don't like being kept out.
+b: It's not a secret, just a surprise.
+a: You don't do surprises. You do lies.
+b: You're making a big deal out of nothing.
+a: Nothing? You bought a fucking boat.
+@over lotto
+a: I want my cut.
+b: You bought a ticket.
+a: I'm not doing this.
+b: You're in it now.
+a: Fuck that. I don't need nine bucks.
+b: We all bought in. Nine ways.
+a: You didn't ask. Nobody asked.
+b: You were there. You saw. You bought.
 @over raccoon
-a: He opened the fridge. He's got hands, Bev.
-b: You don't leave Gerald alone with a cheese.
-a: You named him?
-b: He came with the name.
-a: What do you mean, came?
-b: He's got a collar on under there.
+a: That thing in the attic, what's it doing now?
+b: It's got a nest. Brought in a whole box of stuff.
+a: Box. From where?
+b: Dumpster probably. Found a glove. Some wires.
+a: Wires? For what.
+b: I don't know. Making a hammock or something.
+a: A hammock. In the roof. You feed it?
+b: I left some tuna. It's gone now. Whole can.
 @over van
-a: It wasn't like that when I took it.
-b: It was a clean van! I sold bread out of that van!
-a: So it's a bread smell.
-b: That's not bread. That's not even food.
-a: Roll the windows down till Thursday.
-b: What happens Thursday?
+a: Smells like a dead rat.
+b: No, not funny.
+a: Or wet dog.
+b: Not a joke.
+a: Come on, it's not that bad.
+b: I've had this van six years.
+a: Just need to air it out.
+b: Not getting it back like this.
+@over stoop_sale
+a: You sure this is yours?
+b: I know my own shit.
+a: Not saying you don't. Just—
+b: It's mine. I had it.
+a: Had it. See, that's the thing.
+b: Shit, fuck, I know I had it.
+a: Could be someone else's.
+b: Could be but it's not. Damn.
 @over wig
-a: Nice hat.
-b: What's wrong with it?
-a: Nothing. It's moving, that's all.
-b: There's a breeze.
-a: The hat's still, Walt. It's under the hat that's moving.
-b: Forty percent off. Shut up and walk.
+a: Your temples weren't this wide last year.
+b: The hat makes it look bigger.
+a: You're lying. I saw you in May.
+b: It's the lighting. Everything looks worse.
+a: Don't change the subject. Your whole head's smaller.
+b: That's impossible. You're full of shit.
+a: My mother's been dead three years. I saw her—
+b: You saw a ghost. I saw a fucking comb-over.
+@over wedding_seat
+a: He can't sit with the family.
+b: Put him by the bar. Nobody cares.
+a: Can't put him by the bar, he drinks.
+b: Shit. Okay. Back corner.
+a: Nobody likes to eat in the dark.
+b: Fuck. Just stick him near the kitchen.
+a: Cooks will make a scene, you know that.
+b: Put him by the old ladies.
+a: They'll complain, he'll leave early.
+b: Put him at the kids' table.
+@over alibi
+a: You said you were at your mom's.
+b: I was at my mom's.
+a: But I saw you downtown.
+b: What time was that?
+a: Late afternoon, near the park.
+b: That was my cousin, must've been.
+a: Your cousin doesn't have a red jacket.
+b: Maybe I lent it to him, I don't know.
 @over fake_ill
-a: Your cough's better.
-b: Comes and goes.
-a: Went surfing, did it?
-b: Salt water's good for it. What do you want?
-a: My shift, Saturday. And the parking spot.
-b: Saturday. Not the spot. I'm sick, not dead.
+a: You were at the beach.
+b: I was at the beach.
+a: You said you were sick.
+b: I was sick. At the beach.
+a: You looked fine. Tan. Healthy.
+b: Sun makes you feel better.
+a: Not when you call in sick.
+b: Maybe I was better. By then.
+a: Right. Suddenly better. At the beach.
+b: Sometimes it happens. You don't plan it.
+@over key
+a: You got the new one made?
+b: You made one last week.
+a: That was the spare. For you—
+b: There's three now?
+a: Four, I think. Maybe five.
+b: Who else has keys?
+a: I don't know. You tell me.
+b: I don't make the keys. You do.
+@over tattoo
+a: You didn't even spellcheck?
+b: Come on. It's not a goddamn essay.
+a: Right. Just inked forever. On your arm.
+b: Whatever. You wouldn't even notice.
+a: Notice? The whole damn word is wrong.
+b: No it's not. It's close enough.
+a: Close enough? For a fucking tattoo?
+b: You're acting like it's a mistake.
 @over hot_tub
-a: It's not heavy.
-b: My ceiling's a different shape.
-a: That's just water. Water's mostly nothing.
-b: There's a leg through it, Dennis. There's a leg of it in my kitchen.
-a: Is it warm?
-b: It's lovely and warm. That's not the point.
+a: It's just sitting up there.
+b: You put it on there.
+a: It was lighter than it looked.
+b: You said you'd move it.
+a: The roof's not my roof.
+b: The water's my water.
+a: It's not dripping yet.
+b: That's not the point.
+a: You'll get your water back. Eventually.
+@over statue
+a: The ears are too big.
+b: I have big ears.
+a: They're comical ears.
+b: I don't find them comical.
+a: You should see yourself.
+b: That's what I'm looking at.
+a: The nose is wrong.
+b: The nose is fine.
+a: It's too pointy.
+b: It's not pointy. It's just.
+a: It's pointy enough to be a pin.
+@over dna
+a: You get the results yet?
+b: No. Don't want to—
+a: C'mon. You looked.
+b: Maybe. It's bad.
+a: How bad?
+b: Not just me. Whole family.
+a: Shit. You tell him?
+b: Had to. He's my brother.
 @over goat
-a: Before you say anything.
-b: Is it staying?
-a: It was free.
-b: Nothing's free, it's looking at my shoes like they're free.
-a: Hold the rope a second.
-b: Every time. Every single time you say hold the rope.
+a: What the fuck is that goat doing here?
+b: It's not here to do anything.
+a: Then why is it here?
+b: Because. I needed something.
+a: Something to eat? That's what you need?
+b: It's not for me to eat.
+a: Then who's it for? Don't play dumb.
+b: It's not for anyone. Just is—
+a: You brought a goat downtown.
+b: It's not downtown yet. We're still on the hill.
 @over piano
-a: Whose left?
-b: Everybody's left!
-a: I can't feel my hand. I think it's under the pretty bit.
-b: You said two guys could do it.
-a: I meant two other guys.
-b: Don't breathe out. It likes it when you breathe out.
+a: It was your damn idea.
+b: We both got under it.
+a: You said let's see how far.
+b: You were right behind me.
+a: Shut up. We both did it.
+b: You kept going when I stopped.
+a: Fuck, it was tight in there.
+b: And you said keep going. You said fuck it.
+@over crossbow
+a: You know he's going to ask.
+b: It's not like he can't have it back.
+a: That's the whole point, yeah? That he can't.
+b: Shit, I was supposed to pick him up.
+a: Don't change the subject.
+b: He'll forget anyway. Kid forgets everything.
+a: You're full of shit. He won't.
+b: Whatever, I'm late. You coming or not?
+@over bingo
+a: I saw her card.
+b: You did not.
+a: I saw the numbers. All of them.
+b: You couldn't have. No one sees.
+a: She was holding it up.
+b: She does not do that.
+a: I saw the six. The whole row.
+b: That's not possible. It's not real.
+a: Real enough. You think I'm lying?
+b: I think you're seeing things. Again.
 @over dead_plant
-a: You had one job, and it was wet.
-b: I watered the one by the door.
-a: That's plastic.
-b: It did the best out of all of them.
-a: Thirty years I had that fern. My husband died and the fern didn't.
-b: I talked to it. I said some things.
+a: You couldn't even keep a cactus alive.
+b: That cactus was fucking ancient.
+a: You killed it in two weeks.
+b: It was already half dead when I got it.
+a: Bullshit. I saw it the day before.
+b: You don't remember shit anyway.
+a: Remember what? How you murdered it?
+b: I didn't murder anything. It was already dying.
+@over psychic
+a: She said I'd meet someone in March.
+b: You're still talking about that?
+a: It's March. Almost.
+b: You think she was right?
+a: She never gets it wrong.
+b: Come on. You know how this goes.
+a: You're the one who dragged me here.
+b: I said I'd come. I didn't say I'd believe.
 @over fridge
-a: It said "Mike's." In marker.
-b: I'm Mike.
-a: You're Mark!
-b: It was smudged. I ate it in good faith.
-a: All of it? The whole chicken?
-b: There's a wing. I was going to write "Mark's" on it.
+a: The chicken's gone.
+b: What chicken.
+a: The one that was there.
+b: Oh that chicken. Thought you'd bought more.
+a: I didn't buy more.
+b: Well someone ate it.
+a: You ate it.
+b: Someone did. Maybe a friend.
+@over coat
+a: You sure that's yours.
+b: Look at the label.
+a: Could be anyone's label.
+b: You trying to fuck with me.
+a: Just saying, it's not like I stole it.
+b: Shit, you really think I'd forget my own coat.
+a: Wouldn't be the first time.
+b: Fuck you, that was one time. And it was your fault.
+@over minister
+a: I can do it tomorrow.
+b: It's not tomorrow.
+a: I mean next week.
+b: They want it now.
+a: I've got the license.
+b: You haven't practiced.
+a: I know what to say.
+b: It's not just saying.
+@over crypto
+a: I'm telling you, it's a sure thing.
+b: You said that last time.
+a: Come on, just listen.
+b: I'm listening. Just don't fuck me over.
+a: Wouldn't dream of it.
+b: You're in a hurry. That's a bad sign.
+a: It's moving fast. I need an answer.
+b: Shit. I knew you'd say that. What's the catch?
+a: No catch. Just needs cash. Quick.
+@over funeral_song
+a: The one with the bagpipes.
+b: No. That's for weddings.
+a: Dad wanted bagpipes.
+b: Dad's not playing the bagpipes.
+a: It's what he wanted.
+b: It's not what he's getting.
+a: You don't know that.
+b: Shit. You think he'll care?
+@over snake
+a: You gonna take that thing out?
+b: Shit, I forgot it was there.
+a: It's been there three weeks.
+b: Yeah, yeah, I'll do it tomorrow.
+a: Bullshit you will.
+b: Fuck, okay, I'll do it today.
+a: You better. Stinks like hell.
+b: It's just an old box, man. Chill out.
+@over speech
+a: It was okay.
+b: Come on, really?
+a: Not great, but. I tried.
+b: You were reading the whole time.
+a: Yeah, so?
+b: Just. Awkward.
+a: Whatever. I did it.
+b: Yeah, you did it. Shit.
+@over marathon
+a: You came in second. Just say it.
+b: Second? Second! Shit man, you got held up.
+a: For two minutes. Two lousy minutes.
+b: That's a lifetime when you're racing.
+a: Bullshit. I caught right back up.
+b: Yeah. And I beat you—
+a: You barely did. Barely.
+b: Barely's still winning, asshole. Deal with it.
+@over casting
+a: I just walk across the stage.
+b: That's the part. No lines.
+a: And I look at the sky.
+b: You look at the sky.
+a: People laugh.
+b: People cry.
+a: It's not that bad.
+b: It pays well.
+a: I could do that.
+b: Shit. You already did.
+@over taxes
+a: Nine years. You can't just throw those away.
+b: I've got a system. It's fine.
+a: A system? Your system's a shoebox.
+b: Works for me. No one's coming after us.
+a: Yet. And what about the audit?
+b: Fuck. That's different.
+a: Different how? It's the same damn thing.
+b: I'll get to it. I've got a client.
+a: Right. The client. Always the client.
+@over bees
+a: They were yours though, right?
+b: What does it matter whose they were?
+a: You took them, I saw you—
+b: I didn't take. They followed.
+a: Followed. Sure.
+b: Swarm. That's what they do.
+a: Damn bees. All over my truck.
+b: You shouldn't have parked there.
+@over hostage_dog
+a: You're not even listening.
+b: I'm listening. You want Saturday?
+a: I want you to admit you're not listening.
+b: I'm eating.
+a: Fine. Saturday. You get Saturday.
+b: Great. Can I eat now?
+a: Asshole. You're an asshole.
+b: You love it. You get the dog, I get the weekends.
+@over barbecue
+a: You sure that's out?
+b: Yeah, totally. Smoke's cleared.
+a: Then why's the alarm still going?
+b: Must be a short. Happens all the time.
+a: Smells like gas, though.
+b: No way. That's just the air freshener.
+a: Air freshener? In the oven?
+b: Shit, I thought you said the oven. Yeah, that's still hot. A little. Maybe.
 @over loan
-a: Nice shoes.
-b: They were on sale.
-a: How much on sale? Four hundred dollars on sale?
-b: You're getting it. You're in the plan.
-a: What plan? Show me the plan.
-b: You're standing on it.
+a: Four hundred dollars for a pair of shoes. You serious?
+b: They're limited edition. Collectible.
+a: Collectible shit. You could've bought a couch.
+b: I got what I wanted. That's what matters.
+a: What you wanted is to throw money away.
+b: You're the one who lent me the cash, remember?
+a: Yeah, that was before I knew you were buying shoes.
+b: Too late now. Can't return them. Not even if I wanted to—
 @over elevator
-a: Two hours, and you told me about your marriage in the first ten minutes.
-b: I thought we were going to die.
-a: We were between two and three!
-b: You said you'd never tell anyone about the, you know. The thing in Tahoe.
-a: I didn't. I won't. How much is it worth to you?
-b: I pressed all the buttons, okay? I wanted the company.
+a: I didn't confess to anything.
+b: You told her you loved her.
+a: I told her I was scared.
+b: You said you wanted to marry her.
+a: I didn't say marry.
+b: You said you'd never leave her.
+a: I said I'd stay till help came.
+b: You said forever, Paul, don't.
 @over burglar
-a: You watched them carry out the TV.
-b: They had a van. They had gloves. I thought you'd come into money.
-a: It was three in the morning!
-b: I waved. One of them waved back.
-a: Did you get a plate?
-b: He gave me your toaster. I thought it was from you.
+a: You knew what was happening.
+b: I wasn't watching them.
+a: But you saw.
+b: I didn't see everything.
+a: You saw enough.
+b: You don't understand.
+a: You could have called the cops.
+b: I thought maybe it was you—
+@over baby_name
+a: You didn't tell her?
+b: I'll tell her tomorrow.
+a: Tomorrow again?
+b: She'll flip out.
+a: She's already gonna flip.
+b: She won't even know what to say.
+a: She'll say something. She always does.
+b: I know what she'll say. I know exactly. Shit.
+@over tent
+a: You didn't bring the water.
+b: I brought the water. It's in the tent.
+a: What tent? We didn't set up a tent.
+b: We had to. It rained.
+a: Bullshit. It's August.
+b: Fuck you. It was cold. Shut up already.
+@over mover
+a: Where is that box?
+b: Back there.
+a: I got it.
+b: Not that one.
+a: It says fragile.
+b: That's the one.
+a: You wrapped it bad.
+b: I didn't do that.
+a: It's gonna break.
+b: It's fine. Just move.
+@over rash
+a: Why are your hands in your pockets?
+b: They're cold.
+a: Show me.
+b: They're cold!
+a: Oh, shit. What'd you touch?
+b: Leaves! Regular leaves!
+a: Don't touch me. Don't touch the car.
+@over ghost
+a: Cheap as fuck, right?
+b: Place is a shithole.
+a: But so goddamn cheap.
+b: Roaches in the kitchen.
+a: Roaches don't pay rent.
+b: Mold in the bathroom.
+a: Mold's natural. It's earthy.
+b: Earthy's one word for it.
+@over trombone
+a: You're gonna make me do this.
+b: It's for your own good. You're wasting talent.
+a: Talent? I hate it. I'm terrible.
+b: That's bullshit. You're the best I've had.
+a: Then why does it feel like torture?
+b: Music's hard. That's the point. You can't quit.
+a: Fuck. I just want to be done with it.
+b: Not an option. I won't let you give up.
+@over fence
+a: That's eleven inches of drywall, Tom.
+b: It's more than that now.
+a: No it's not.
+b: Yes it is. It's swollen.
+a: You want me to pay for swelling?
+b: That's not fair, Mike.
+a: It's drywall, Tom. It doesn't swell.
+b: Well it did, Mike. It did.
+@over magician
+a: You never told them how.
+b: You said I shouldn't.
+a: It's been three days.
+b: I was busy with the hat.
+a: That damn rabbit's still here.
+b: It's a good rabbit.
+a: It's dead in the trunk.
+b: I'll get it later.
+a: You said last night.
+b: Shit. I forgot again.
 @over stag
-a: You said a wild weekend.
-b: There's a wheel. There's clay up to here.
-a: Kev made a bowl, and now he's crying.
-b: That's what this is for.
-a: He says he doesn't want to get married. He says he wants a kiln.
-b: Okay. Who's telling her?
+a: This is stupid.
+b: You agreed to it.
+a: That was months ago.
+b: So now you want out?
+a: I never wanted in.
+b: You promised, man.
+a: Promised what, exactly?
+b: This. The whole damn thing.
+a: It's a fucking pottery class.
+b: And you said you'd come.
+a: I was drunk, asshole.
+@over fishing
+a: That's no crab. That's plastic.
+b: Could be. Could be both.
+a: In this weather? Bullshit.
+b: Bay's full of stuff. You know that.
+a: Not that much. Not that fast.
+b: You think I don't fish here?
+a: Every day? Yeah right. Smell that. Smell that rot.
+b: Smell like money. That's what it smells like.
+@over recipe
+a: It's the rosemary.
+b: Yeah that's it.
+a: No it's not.
+b: I said it was—
+a: You never said.
+b: I did. You weren't listening.
+a: So tell me again.
+b: I'm not your fucking cookbook.
 @over ring
-a: Is it straight? Is my face straight?
-b: Give me the ring before you eat it.
-a: What if she says no?
-b: Then we've got a table for eight and a guy with a violin.
-a: You hired a guy with a violin?
-b: He's been following us since the bridge.
+a: You nervous or something?
+b: Shut up, I ain't nervous.
+a: You keep touching your pocket.
+b: I'm hungry. That's what I'm touching.
+a: Bullshit. You got it right there.
+b: Fuck off. It's just a ring.
+a: Just a ring. Just asking her to marry you—
+b: I said shut up already.
+@over ring_back
+a: She asked where you got it.
+b: I said vintage.
+a: But she saw the tag.
+b: She didn't. She didn't look close.
+a: She asked about the tag.
+b: I said it came like that.
+a: You said it came like that.
+b: Drop it already.
+@over sleepwalk
+a: You went out last night.
+b: No, I didn't.
+a: Two in the morning. I followed you.
+b: You followed me? Where'd I go?
+a: The donut place.
+b: Is that why I'm not hungry?
+a: You paid for mine. You had exact change.
+@over trailer
+a: No, my left.
+b: That's my left.
+a: It's my side of the street.
+b: You're the one driving.
+a: I'm towing, not driving.
+b: You asked where to go.
+a: You told me wrong.
+b: I said go left.
+a: Which left again?
+a: I'm not paying for this.
+b: You are if you break it.
+@over lawsuit
+a: You were there though right?
+b: I was somewhere.
+a: Somewhere? You said you'd be.
+b: I was there for the first part.
+a: So you saw it.
+b: I saw the start.
+a: Fuck, you saw it happen.
+b: It wasn't much of anything.
+a: It was enough. I know what I saw.
+@over vegan
+a: What's in this bun.
+b: I don't know I didn't check.
+a: You should always check.
+b: Maybe I don't care what's in it.
+a: You care, you care a lot.
+b: It's probably fine, right? It's a bun.
+a: You don't know that.
+b: It's mostly bread anyway right?
+@over clown
+a: That was your idea. That whole costume.
+b: You looked fine. It was the hat.
+a: The hat? The hat was your idea.
+b: Whatever. You still looked like an idiot.
+a: I was trying to be funny. You said it was funny.
+b: I was drunk. That was last night. Fuck. I'm late. Again.
+a: You're always late. That's why you never get the good gigs.
+b: Shut up. You're one to talk. You can't even keep a job.
+@over flood
+a: You got water from above?
+b: No, mine's coming up.
+a: But the drywall's soaked.
+b: That's from below me.
+a: You sure?
+b: The basement flooded.
+a: My basement's dry.
+b: You don't live below me.
+a: I know I don't. You said the leak was in the roof.
+@over gift
+a: You kept it. Again.
+b: I said I would.
+a: Didn't mean keep it forever.
+b: What did you think?
+a: Thought you'd get rid of it.
+b: I like it.
+a: Still? After all this time?
+b: It's nice. I use it.
+a: Use it? For what?
+b: You know. Stuff.
+@over jury
+a: You're not supposed to know that.
+b: Come on, you're always telling me things.
+a: Not this. Not this time.
+b: Damn. That bad huh.
+a: Worse.
+b: Fuck. Don't you get in trouble?
+a: Maybe. Maybe not. Shit, it's funny though.
+@over haircut
+a: You sure you want to show me?
+b: Just don't say anything.
+a: Fuck. How long did it take?
+b: Doesn't matter, right? It's free.
+a: Free's not the word. I've seen better.
+b: You said to try something new.
+a: Not a fucking mullet, Tony.
 @over poker
-a: That's my watch.
-b: Was.
-a: My dad gave me that.
-b: Your dad raised me with it in ninety-eight.
-a: One hand. The coat against the watch.
-b: That's my coat, too. Look in the collar.
+a: What time is it?
+b: Don't.
+a: I'm just asking. I haven't got a watch.
+b: You bet it. Nobody made you bet it.
+a: I had two pair!
+b: You had one pair and a face.
+a: So what time is it?
+b: Ten to four. It keeps great time, by the way.
+@over scooter
+a: Whoever got it there.
+b: Doesn't matter. Just pay.
+a: I didn't park it.
+b: Doesn't make a damn difference.
+a: You always say that.
+b: Because it's true.
+a: I didn't even use it.
+b: So what. Still your card.
+a: You use it more than me.
+b: Don't matter who used it.
+@over vows
+b: You said you loved her—
+a: I was drunk.
+b: That's not the point.
+a: That's exactly the point.
+b: You're marrying her—
+a: That's the problem.
+b: You're a fucking mess.
+a: I know. I know I am.
+b: You don't even try.
+@over twin
+a: You did well?
+b: It was fine.
+a: You're late. Again.
+b: I had to wait. For the bus.
+a: The bus is always late.
+b: It came when it came.
+a: You looked nervous.
+b: I was just thinking. About the questions.
+a: Which ones were hard? Tell me.
+b: I don't remember. All of them.
+@over smoke_alarm
+a: It's been nine days.
+b: I know.
+a: The whole block knows.
+b: Not my fault.
+a: That buzzing sound. All night.
+b: It's not buzzing. It's beeping.
+a: Nine days of beeping.
+b: I turned it off. You must have.
+a: That's what they all say. Nine days.
+@over reunion
+a: You're gonna go right? You said you'd go.
+b: I said I'd think about it. Not the same.
+a: Come on, I need you there.
+b: For what? You're gonna be fine.
+a: Fine? I'm not fine. I'm terrified.
+b: You? You love this stuff.
+a: I did. Not now. Not after all this time. I need the backup.
+b: I can't just show up like nothing. I'm still pissed.
+@over museum
+a: You saw the whole thing? You had to touch it?
+b: Just to check if it was real.
+a: And then it broke in your hands.
+b: It was already broken. I just saw.
+a: You didn't think to tell someone?
+b: Who was gonna listen? It was late.
+a: You should've called security.
+b: I wasn't thinking about that. I was looking.
+@over ferret
+a: I saw the scratch marks.
+b: The cat? No, I don't.
+a: On the hardwood by the fridge.
+b: Oh that? My neighbor's kid.
+a: At 6 AM, you hear a meow.
+b: Must be their cat too. I never.
+a: There's litter in your closet.
+b: What? That's from before I moved in. Honest.
 @over cake
-a: That's a hand.
-b: It's a design.
-a: It's got a ring on it, Joan. It's your hand. That's your ring.
-b: Turn it to the wall.
-a: It's a cake. It hasn't got a wall side.
-b: It does now.
+a: That's not the handprint I meant.
+b: I know, but it's still a handprint.
+a: It was a baby, though.
+b: Still a handprint.
+a: I was talking about the frosting.
+b: The whole cake's ruined.
+a: It wasn't my fault.
+b: You're the one who sat on it.
+@over will
+a: She said what about the stairs?
+b: You heard her—
+a: That she'd break a hip.
+b: She said I'd die.
+a: You believe that?
+b: She's old. Doesn't joke.
+a: You think she's serious.
+b: Course she is. Why wouldn't she be?
+@over passport
+a: You didn't check.
+b: I checked. You didn't pack.
+a: I packed. You moved it.
+b: Where'd I move it to?
+a: Don't even try that.
+b: What? I'm asking.
+a: You know exactly.
+b: No I don't, that's the problem.
+@over cult
+a: I told them to fucking leave me alone.
+b: You said you liked the silence.
+a: I did. They wouldn't shut up.
+b: You kept asking questions.
+a: Not about their stupid crystals.
+b: You asked about their crystals.
+a: I was being polite.
+b: They said you were the most engaged.
+@over fight_club
+a: People don't need to know.
+b: They're gonna ask. They always do.
+a: Tell them it's nothing.
+b: They saw your eye. Not nothing.
+a: I don't need this. Shit.
+b: Just say you fell. You tripped.
+a: I don't need to say anything.
+b: Yeah well. I already told mom.
 @over chess
-a: Bishop. You should've gone bishop.
-b: It's been a week, Sol.
-a: I haven't slept. You had the bishop, and you moved the horse.
-b: I like the horse.
-a: You like the horse. Sixty years I've known you. The horse.
-b: I'd do it again.
+a: You moved the bishop.
+b: When?
+a: Tuesday.
+b: That was a week ago!
+a: I've been thinking about it. It was my turn.
+b: You were in the bathroom.
+a: So you moved it.
+b: I was dusting!
+@over mustache
+a: You look different.
+b: Different how?
+a: The face.
+b: My face?
+a: The mustache.
+b: What about it?
+a: It's gone.
+b: You noticed that?
+a: Of course I noticed.
+b: Did I tell you?
+@over bike_theft
+a: That's my bike.
+b: You sure? Looks like mine.
+a: You got a blue one?
+b: No. But yours is blue.
+a: Shit. How long you had it?
+b: Couple blocks. No lock on it.
+a: Shouldn't have left it there.
+b: Probably. But you did.
+a: You think I did it on purpose?
+b: I think you forgot. Again.
+@over street_clean
+a: Tuesday. Always Tuesday.
+b: I didn't move it.
+a: Sweeper came.
+b: My car wasn't here.
+a: Where was it then?
+b: Fuck, I don't know.
+a: Tuesday. You always park Tuesday.
+b: Someone towed it.
+@over hill
+a: That's why you need to put it on.
+b: I know how to park, fuck's sake.
+a: No you don't, you left it rolling.
+b: It didn't roll, it's fine.
+a: Fine? The curb stopped it.
+b: Whatever, it's parked.
+a: You're a disaster, Tony.
+b: Just shut up, I'm sick of this.
+@over night_nurse types=nurse
+a: The guy in 302.
+b: Again? That's three days.
+a: Keeps saying his family's coming.
+b: Family's never coming.
+a: He's got that look.
+b: You know the look.
+a: Won't stop staring at the door.
+b: Waiting for someone who won't.
+a: You saw his charts.
+b: No one's getting discharged today.
+@over nurse_bed types=nurse
+a: Not my shift.
+b: You were here.
+a: For ten minutes.
+b: That's how long it takes.
+a: To lose a whole bed?
+b: You saw the patient.
+a: I saw someone's shoes.
+b: Those were his shoes.
+a: Could've been anyone's.
+b: They were still attached.
+@over nurse_lunch types=nurse
+a: You owe me twenty bucks.
+b: I didn't take nothing.
+a: My egg salad was in there.
+b: Maybe someone else took it.
+a: No one else eats that crap.
+b: I had the Greek yogurt.
+a: That's ten bucks too. Damn.
+b: Fine. Whatever. Shit. Here.
+@over nurse_doc types=nurse
+a: Dr. Chen again? Still calling me Sarah?
+b: Worse. Called me Nurse the whole shift.
+a: I know. Tried to correct him, said no.
+b: I asked if he was colorblind.
+a: He said No, I'm very good with colors.
+b: Asked if I was the new nurse. Fourth time this week.
+a: He asked if I was the janitor. I said no. He said oh.
 @over slab types=contractor
-a: How long till it goes hard?
-b: Why?
-a: No reason. Has it gone hard?
-b: What's in it?
-a: Do you think a man could find his keys with a jackhammer?
-b: That's my jackhammer. That's my car, too. Whose keys, Pete?
+b: That's standard mix.
+a: Bullshit. Too wet. Too dark.
+b: You always complain. Concrete's concrete.
+a: Not with that in it. What'd you add?
+b: Don't start. I did the job right.
+a: Right? Fuck, Tony. That's a disaster.
+b: Disaster? You're overreacting.
+a: Overreacting? That shit's not drying.
+b: It'll dry. Just takes time. Shit, it's just concrete.
 @over wrong_wall types=contractor
-a: Which wall did he say?
+a: Which wall did you take out?
 b: The one with the X on it.
-a: They've all got an X on them.
-b: That's kisses. That's the kid's room.
-a: So what was holding the upstairs up?
-b: Don't lean. Nobody lean on anything.
+a: There's an X on all of them.
+b: Then I've got good news and bad news.
+a: Is the lady home?
+b: She's in the kitchen. You can see her from here.
+a: You're not supposed to see her from here!
+@over inspector types=contractor
+a: He was here?
+b: Maybe he came.
+a: You saw him?
+b: Could've been.
+a: You didn't say.
+b: Didn't know.
+a: Didn't know?
+b: Was busy.
+a: Busy with what?
+b: Wiring.
+@over invoice types=contractor
+a: Did she pay?
+b: She said it still drips.
+a: It doesn't drip. I fixed the drip.
+b: So I took the faucet back.
+a: You took the faucet?
+b: She wouldn't pay!
+a: Did you shut the water off first? Hey. Did you shut the water off?
+@over scaffold types=contractor
+a: You said you'd do it.
+b: I did it.
+a: When?
+b: Last week.
+a: No you didn't.
+b: I did. I told you—
+a: You never said.
+b: Well I did it. Shit. It's done.
+@over lunch_truck types=contractor
+a: Not my turn.
+b: Come on.
+a: You know it's not.
+b: Fuck off. You bought last week.
+a: Bullshit. That was you—
+b: Don't be a dick. I remember.
+a: Fine. I'll buy this time.
+b: No you won't. You never do.
+@over standup types=tech
+a: Still waiting on that merge.
+b: You know how it goes.
+a: Three weeks now, Mike.
+b: Fuck, don't start that.
+a: Don't start what, telling the truth?
+b: It's not my fault the team's slow.
+a: Not your fault you promised it done.
+b: You can't rush good code. Shit.
+@over pivot types=tech
+a: We can't keep doing this.
+b: It's working for now.
+a: Working how? We're bleeding money.
+b: It's a growth phase. Everyone goes through it.
+a: Not at this rate. What about the investors?
+b: They understand. We told them.
+a: You told them. I didn't tell them.
+b: It's the same thing. We're in this together. Remember?
+@over layoff types=tech
+a: That meeting. Four minutes.
+b: That long?
+a: You were in there. You saw.
+b: You know how these things go.
+a: Don't say that. Four minutes.
+b: Had to sign some papers.
+a: Papers take four minutes? Bullshit.
+b: Had to read them too. Shit's important.
+@over robot types=tech
+a: Did you see what it did to the fence?
+b: That fence was already falling down.
+a: The dog's barking at the robot.
+b: The dog barks at everything.
+a: It's got the lawnmower in its grip.
+b: That lawnmower was broken anyway.
+a: It's driving in circles now.
+b: At least it's not heading for the street.
+a: The neighbors are watching.
+b: Let them watch. It's not our problem.
+a: You're the one who programmed it to mow.
+@over desk types=tech
+a: It's your turn. I sat by him Monday.
+b: What was it, Monday?
+a: Fish. And he hums.
+b: He hums when he eats?
+a: He hums with the fish in his mouth.
+b: I'll give you twenty bucks.
+a: Forty.
+@over password types=tech
+a: I told you I lost it.
+b: You lost it again.
+a: It happens.
+b: Third time this month.
+a: I got a new one.
+b: You never told me.
+a: You never asked.
+b: I always ask. You don't answer.
+@over equity types=tech
+a: I know you sold. How much?
+b: Doesn't matter. Not about the money.
+a: Course it does. That's why we did it.
+b: I did it. You kept yours.
+a: You told me to. Said it was the play.
+b: Yeah well. I was wrong. Guess that makes two of us.
+a: Don't do that. Don't make it some big thing.
+b: Too late for that. Past is past. We move on. Right?
+@over kitchen_fire types=cook
+a: Luis called in.
+b: Luis always calls in. So who's on dishes?
+a: Don't look at me.
+b: I'm looking at you.
+a: I did dishes Friday! Look at my hands!
+b: There's two hundred covers tonight.
+a: Then you'd better start now.
+@over chef types=cook
+a: Did you see it come down?
+b: Yeah, hit the floor. Splattered.
+a: The whole thing? Plates too?
+b: Plates, bowls, silverware. All of it.
+a: What did she say?
+b: Nothing. Just picked it up. Kept going.
+a: No shouting this time?
+b: No. Quieter than last time. Scared me more.
+@over critic types=cook
+a: Guy's been there two hours. Just scribbling.
+b: Could be a writer. People do that.
+a: He's not writing a novel.
+b: How do you know?
+a: He's looking at everyone.
+b: Maybe he's people watching.
+a: He's got a notebook.
+b: So? That's normal. I have one.
+a: He's copying us. I saw him.
+b: Don't be paranoid. He's probably bored.
+@over soup types=cook
+a: You're adding cilantro again.
+b: It's in the recipe.
+a: The customers don't like it.
+b: They don't say anything.
+a: They don't come back.
+b: Maybe it's the economy.
+a: They complain to the wait staff.
+b: They don't complain to me.
+a: I hear things in the kitchen.
 @over route types=busdriver
-a: He was on again. Front seat. Down and back, eleven times.
-b: Did he say why?
-a: He said I take the corners like his wife.
-b: Is that good?
-a: He got off at my stop, Manny. He got off at my house.
-b: Did you charge him the transfer?
+a: Guy rides all day long.
+b: Not my problem.
+a: Every damn day.
+b: What do I know.
+a: Says hi every time.
+b: Doesn't matter.
+a: Always same route.
+b: So what.
+a: Smiles every stop.
+b: Let him ride.
+@over bus_goat types=busdriver
+a: God, what's that smell?
+b: What do you mean?
+a: In the back seat. You left something.
+b: I didn't leave nothing.
+a: It's wet. Smells like piss.
+b: Maybe it was already there.
+a: Come on. You know damn well.
+b: I don't know nothing about it.
+a: Fuck's sake. You're driving this route now.
+b: So what? I ain't responsible. Shit.
+@over cab_fare types=busdriver
+a: That was my fare.
+b: Your fare? He got in my cab.
+a: He was mine first.
+b: I saw him waving.
+a: He was mine. I was there.
+b: I didn't know that. He ran.
+a: I need the money.
+b: That's tough. You snooze you lose.
+@over cab_app types=busdriver
+a: So what'd you clear?
+b: Last night? Two ten.
+a: That's not bad. After gas?
+b: That's before gas.
+a: And after?
+b: I don't want to talk about after.
+a: You had a medallion, man. You had a hat.
+@over signal types=busdriver
+a: You hear that?
+b: Hear what?
+a: That fucking noise.
+b: What noise?
+a: That rattling, it's constant.
+b: You want me to check it?
+a: I want you to fix it.
+b: I'll take a look, probably nothing.
+a: It's not nothing. It's driving me crazy.
+b: Okay, okay, I'll check it out. Shit, that's loud.
+@over wrong_parcel types=courier
+a: It's your fault. Dog couldn't sign.
+b: Dog was there. You left it.
+a: You knew about the dog. Don't try that.
+b: I told you. You didn't listen.
+a: You didn't say. You just laughed.
+b: It was a joke. Now it's serious.
+a: I don't have the money. You know that.
+b: Shit. Fine. We'll figure something.
+@over stairs types=courier
+a: Who'd you piss off?
+b: What do you mean?
+a: You got Filbert. Nobody gets Filbert.
+b: It's one street.
+a: It's four hundred steps. There's no street. It's just steps.
+b: And what'd you get?
+a: The marina. It's flat. I've got a fountain.
+@over soup_bag types=courier
+a: The broth was off.
+b: Broth's never off.
+a: This one was—
+b: What do you mean?
+a: Tasted like shit.
+b: It was chicken.
+a: Not like that. Bad.
+b: You didn't say.
+a: You were eating.
+@over bike_rain types=courier
+a: They're not even pads. More like paper towels.
+b: They're fine.
+a: You drive with those? No wonder.
+b: They work.
+a: Work? They're lucky to stop.
+b: You're the one who replaced them.
+a: I told you. Cheap ones don't last.
+b: You picked them. You do the job.
+@over night_door types=security
+a: Fuck, man, I didn't do shit.
+b: Then why'd you run?
+a: I didn't run, I was walking.
+b: Sure you were. Fast walk.
+a: Fuck you, it's hot out. I was sweating.
+b: Yeah, you looked real comfortable.
+a: I told you, I ain't done nothing.
+b: Keep telling yourself that.
+@over badge types=security
+a: You seen him today?
+b: Not since lunch.
+a: Badge's in my office.
+b: Again? Shit.
+a: Every day, every day.
+b: What's he do, leave it on purpose?
+a: I don't ask.
+b: You should.
+@over mall types=security
+a: You weren't at your post.
+b: I was right there.
+a: But you were sleeping.
+b: I was awake. All night.
+a: The cameras show otherwise.
+b: The cameras don't show everything.
+a: You dozed off.
+b: I was resting my eyes.
+a: That's sleeping.
+b: I was alert. Always.
+@over keys types=security
+a: You're full of shit.
+b: Not my fault. It's the system.
+a: Forty fucking keys.
+b: I only saw thirty-five.
+a: Don't lie. I counted.
+b: Maybe some got lost.
+a: You lost them?
+b: No. No way. I didn't.
 @over latte types=barista
-a: You wrote "rude" on it.
-b: That's what I heard.
-a: He says his name's Rudy.
-b: Then it's nearly right.
-a: He wants the manager.
-b: You're the manager. I'm on my break till he dies.
+a: You wrote it wrong again.
+b: I wrote it right. They like it.
+a: No they don't. They're confused.
+b: They're not confused. They come back.
+a: That's because they can't read it.
+b: They can read it. They come back for the coffee.
+a: You should just spell it right.
+b: It's not about spelling. It's about art.
+a: That's not art. That's just bad writing.
+b: They don't care. They're just happy.
+@over tips types=barista
+a: You got the six-top?
+b: Which six-top?
+a: Big party. Big tip.
+b: Oh. That one.
+a: You took it?
+b: I took my tables.
+a: That wasn't your table.
+b: Someone had to take it.
+a: I was right there.
+b: I didn't see you—
+@over closing types=barista
+a: I'm still here. Why aren't you gone?
+b: Thought you'd want help with the glasses.
+a: Fuck. Thought you were just avoiding.
+b: Avoiding what? The mess you made?
+a: Don't start that shit. You stayed.
+b: Had to count the till. You know that.
+a: Right. The till. That's why you're still here.
+@over rota types=barista
+a: I covered your shift.
+b: Yeah, I know.
+a: And you never covered mine.
+b: I said I would. Shit.
+a: You said that a month ago.
+b: I was gonna. Fuck.
+a: That's the problem. You're always gonna—
+b: Come on, man. It's not a big deal.
+@over regular types=barista
+a: Again today.
+b: I saw.
+a: Same thing.
+b: Couldn't help but—
+a: What'd you tell him?
+b: Said it was cooked right.
+a: You fucking lied.
+b: Kept the peace.
+a: Peace? He's laughing at us.
+b: At least he's eating.
+@over exam types=student
+a: You're fucked. She's gonna check.
+b: She won't. I told her I sent it.
+a: You told her that?
+b: It's not due for two days anyway.
+a: Yeah, but she's gonna ask why.
+b: Why what? It's fine. I got most of it.
+a: Most of it? You're lying. I saw.
+@over room_hunt types=student
+a: I told you it's small.
+b: It's smaller than small.
+a: It's a closet, what'd you expect?
+b: I expected a room, not a coffin.
+a: It's cheap though, right? That's the point.
+b: Cheap and claustrophobic. Great combo.
+a: You won't even be in there much.
+b: Yeah, where am I gonna go? Under the bed? Fuck.
+@over group types=student
+a: You haven't done shit.
+b: I had other things going on.
+a: Yeah, like nothing.
+b: I was busy! You didn't say it was due today.
+a: It's been due for a week.
+b: I forgot.
+a: Fucking typical. You're such a deadbeat.
+b: Don't call me that. I'll do it now.
+a: Too late. It's already late.
+@over loan_student types=student
+a: You said it was for class.
+b: It is for class.
+a: But it's not a book.
+b: It's a book. It's just—
+a: Just what. Just a magazine?
+b: It's a journal.
+a: A journal that costs sixty dollars.
+b: It's a good journal. For the course.
+a: A course you don't take.
 @over nap_war types=parent
-a: I did the four o'clock.
-b: You did the four o'clock in the chair with your eyes shut.
-a: I was there, though.
-b: So was the lamp. The lamp's never asked me for a thank you.
-a: He's quiet now.
-b: He's too quiet. You go. I did quiet yesterday.
+a: It was you yesterday. I remember.
+b: No it wasn't. That was Tuesday.
+a: Tuesday. Yeah. Monday then.
+b: Monday. I did Tuesday. You did Monday.
+a: Bullshit. You're lying. I was at work.
+b: You called in sick. Again.
+a: I didn't fucking call in.
+b: Whatever. Doesn't matter. I did it anyway.
+@over school_gate types=parent
+a: It's just a scratch.
+b: You call that a scratch?
+a: He's four.
+b: So what, I don't care.
+a: It wasn't on purpose.
+b: Fucking hell, look at it.
+@over nits types=parent
+a: Did yours come home with a letter?
+b: What letter? Oh, no. No.
+a: The whole class. Check behind the ears.
+b: Yours slept at our house Saturday!
+a: I know. That's why I'm calling. Well, I'm not calling. I'm standing here.
+b: They shared a hat! They had one hat!
+a: Don't scratch. Now I'm scratching.
+@over bake_sale types=parent
+a: You need forty by tomorrow?
+b: Yeah, that's what I ordered.
+a: I made twelve yesterday.
+b: That's not enough.
+a: They're ready though.
+b: I need forty. By tomorrow.
+a: I can bake more today.
+b: You can? I thought you were busy.
+@over hamster types=parent
+a: That's not even the same color.
+b: The color fades.
+a: That one's bigger.
+b: He grew.
+a: They're not the same.
+b: Maybe it's a different one.
+a: Same cage.
+b: Shit. Damn hamster.
 @over dog_name types=dogwalker
-a: Duke! Come here! Duke!
-b: Which one are you yelling at?
-a: Mine. He was here first.
-b: Mine's nine. He's been Duke since before yours was a, whatever that is.
-a: He won't come now. He thinks it's a trick.
-b: They're both looking at him. Look. They don't want it either.
+a: You named yours Duke too?
+b: Yeah, why? That bad?
+a: No, just thought we might.
+b: Might what? You wanna switch?
+a: No, just. It's weird.
+b: What's weird? It's a dog name.
+a: I know, I know. Just feels funny.
+b: You want a new name for yours?
+a: No, it's fine. Just. Duke's a good name.
+@over dog_ate types=dogwalker
+a: So, he's fine. He ate something, but he's fine.
+b: What'd he eat?
+a: You know that sock with the ducks?
+b: The whole sock?
+a: It went down like a noodle.
+b: So now what?
+a: Now we wait. I've got bags.
+@over dog_love types=dogwalker
+a: Where's she now?
+b: Across the street.
+a: Fuck, she's still here?
+b: Yours is still barking.
+a: He doesn't stop.
+b: Neither does she—
+a: Just let them meet.
+b: No way in hell.
 @over pension types=retiree
 a: Harry's gone.
 b: Gone where?
@@ -262,10 +1318,99 @@ a: Gone, Lou.
 b: He's got my hedge clippers.
 a: The service is Thursday.
 b: Will the garage be open, do you think? During?
+@over hip types=retiree
+a: My husband's got a new cane.
+b: That's nice. Not like mine.
+a: Yours is bent. That's what you said.
+b: It's bent 'cause I fell. Twice.
+a: Mine's got a rubber tip. Says non-slip.
+b: My doctor says I need a walker.
+a: You won't take it. You're too proud.
+b: I'll take it when I'm dead. Or sooner. Damn.
+a: You'll take it when you can't stand.
+b: When I can't stand I'll be flat on my ass.
+@over grandson types=retiree
+a: You should see what he says he does now.
+b: I saw the truck he drives. For what company?
+a: Some tech thing. I don't get it.
+b: He's in tech? Last I heard he was in construction.
+a: That too. He's got three jobs, he says.
+b: Three? How does he sleep?
+a: He doesn't. He's always on his phone. Texting.
+b: Texting who? At his age?
+a: I don't know. Some boss. Or a girlfriend. Maybe both.
+@over dominoes types=oldtimer
+a: You always say that, every year.
+b: I say it cause it's true.
+a: Same old story, forty years now.
+b: What else is there to say?
+a: Don't know. That's your problem.
+b: Shut up, I'm thinking.
+a: You were thinking since 1988.
+b: Don't push it, you'll get the same answer.
+a: Yeah, and what's that answer again?
+@over old_bar types=oldtimer
+a: It's been a juice place three months.
+b: No it hasn't. Stop with this.
+a: I sit here every Tuesday.
+b: That's not true. You're confused.
+a: Smells like carrot sticks.
+b: It's just a different bar.
+a: Where's the whiskey? Fucking hell.
+@over quake types=oldtimer
+a: You felt it, huh?
+b: Yeah, I was inside.
+a: Inside where?
+b: My place. Near the window.
+a: Shit. How long you hold on?
+b: I don't know. Too long.
+a: You should've gotten under.
+b: I tried. Couldn't move.
+a: You freeze up like that?
+b: Like a fucking statue.
+a: Don't blame you. Scary shit.
 @over lost_map types=tourist
-a: You said it was flat.
-b: On the map it's flat.
-a: It's paper, Brian! Paper's flat!
-b: The hotel's behind us. I think it's been behind us since lunch.
-a: I'm sitting down. I live here now.
-b: Not there. Somebody's coming out of that.
+a: I said let's take the car.
+b: No you didn't.
+a: I said it was too far.
+b: You said nothing.
+a: You said okay to the walk.
+b: I said maybe. You pushed.
+a: That's not true.
+b: You kept saying let's explore.
+@over cable_car types=tourist
+a: You just got back. You were gone an hour.
+b: Traffic was bad.
+a: There's no traffic at ten.
+b: The line was long. At the museum.
+a: Which museum?
+b: The one we talked about.
+a: You never said you were going.
+b: I told you last week. You weren't listening.
+@over shorts types=tourist
+a: Sixty-eight degrees. That's what they said.
+b: Yeah. I heard you say that.
+a: All week. Sixty-eight.
+b: We both heard that. Doesn't mean—
+a: Doesn't mean shit. Still fucking cold.
+b: It's not cold. You're in shorts.
+a: Shorts don't mean I'm not freezing my balls off.
+b: You picked the shorts. Don't blame the weather.
+@over split_time types=jogger
+a: Three miles maybe?
+b: Four. Easy.
+a: It felt longer.
+b: You're slow.
+a: I kept pace.
+b: Barely. You huffed.
+a: I was breathing.
+b: That's not breathing. That's dying.
+@over knee types=jogger
+a: You been limping all day.
+b: Wasn't limping.
+a: I saw you. At the crosswalk.
+b: Must've been something in my shoe.
+a: Your knee's fucked. I've seen it before.
+b: It's fine. Just a little tight.
+a: Little tight. For three weeks.
+b: It'll loosen up. You worry too much.

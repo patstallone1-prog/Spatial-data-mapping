@@ -12,7 +12,6 @@ l: This was a cannery. Now it's me and a chair. What've you got?
 l: Say what it is, not where it was. Jack. That's all you get.
 @serv jack greet
 l: Mm. You.
-l: Back again. What is it this time?
 l: Door. Door! Were you born on a boat?
 l: You're late. I didn't expect you, but you're late.
 l: All right. Put it on the table.
@@ -27,7 +26,6 @@ l: You bring it, I look at it, I say a number. That's all it is.
 l: Small. Shiny. Quiet. That's the list.
 l: Thirty years I took things off boats. Now I take them off people like you.
 @serv jack quote
-l: Hold it up to the light. Yeah. No. This.
 l: Let me see. Mm. Turn it over. This.
 l: There's a name on the back. That costs you. This.
 l: Don't tell me what you paid. You didn't pay. This.
@@ -146,7 +144,6 @@ l: Go on. Walk like you've been fishing.
 l: Well?
 l: You going to say something or not?
 l: I'm not getting any younger over here.
-l: What? What are you waiting for?
 l: Sit or go. One of them.
 l: You fall asleep?
 l: You're letting the damp in.
@@ -284,7 +281,6 @@ l: Hey! Whoa! Put it away! What the hell!
 l: Is that loaded? Why would you bring that here?
 l: I'm going to throw up. Put it down.
 l: You want my money or you want to sell? Pick one!
-l: Okay, okay, my hands are up. Are we robbing each other now?
 l: No. No guns in the van. I've got a sign. I'm going to make a sign.
 l: Put that shit down. I bruise and I scream.
 l: Whoa, whoa. I've got an aunt with one of those, and nobody visits her.
@@ -401,7 +397,6 @@ l: No? Well. You know where I am.
 l: Then it goes back in your pocket. Carefully.
 l: That's your right. It's a foolish one.
 l: Very well. Finish your tea.
-l: You'll think about it at three in the morning. I would.
 l: As you wish. It'll go green on you by Friday.
 l: Then we've had a nice sit down, and that's all we've had.
 @serv fiona nothing
@@ -435,7 +430,6 @@ l: Put that down this instant.
 l: You'll frighten the cat.
 l: Is that for me? How silly. Put it away.
 l: Not in my house.
-l: No. We don't do that here. On the hook, with the coats.
 l: I've had one of those pointed at me before. He's dead now. Natural causes.
 l: Not on the tablecloth.
 l: Put that in the umbrella stand. We'll both feel better.
@@ -518,12 +512,10 @@ l: My cousin's gonna kill me. This.
 l: A little more. For the full tank. This.
 l: You win. This. Don't tell nobody.
 l: You're taking it out of my mother's kitchen. This.
-l: Okay, okay, for the sound system. This.
 @serv mateo hold
 l: Come on, man. It's hot. It's hot as hell, that car.
 l: Nope. Can't do it.
 l: I'm telling you no. Watch my mouth. No.
-l: What do you want from me? That's the price.
 l: You can ask me ten times.
 l: That's all the cash I got! Look! That's the box!
 l: Ask the car. The car knows what she's worth.
@@ -540,7 +532,6 @@ l: It's over. I'm going to miss her more than you.
 @serv mateo pay
 l: *Here, here. Count it. I'm wiping it down already.
 l: *Take it. Give me the keys. Both keys.
-l: *There. Beautiful. Now get away from my car.
 l: *Take it, go, I gotta get these plates off.
 l: *Here. It's all there. Tell your friends. Don't tell your friends.
 l: *Here. Go hug her goodbye, you've got five seconds.
@@ -570,7 +561,6 @@ l: I do cars! Cars! Vroom!
 l: Get that away from the paint.
 l: Old Jack takes those. Down at the pier.
 l: Take it to Valeria. She's in the van. You'll hear her.
-l: I don't know what that is and I don't want it.
 l: Has it got an engine? Then get it off my workbench.
 l: What is that, jewelry? Fiona. By the park. Bring her a cake, she's mean.
 @serv mateo police

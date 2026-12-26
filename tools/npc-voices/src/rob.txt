@@ -4,41 +4,81 @@ l: *Here. Shit. Here. Point it over there.
 l: Okay. Okay! *Here. Just, here.
 l: *Take it, take it, I don't care, take it.
 l: *Here's the wallet. That's it. That's everything.
+l: Shit! *Here! Take it!
 l: My hands are shaking, hang on. *Here.
 l: *There. There! That's all of it!
 l: I'm getting it. I'm getting it! *Here!
+l: Fucking hell. *Here.
 l: It's twenty bucks, man. *Take it. It's twenty bucks.
 l: Slow, I'm going slow. See? *Here.
-l: *Take it! Fuck! Take it!
+l: That's my whole check. *Here. That's my whole goddamn check.
+l: Don't point that. *Here. Don't point that at me.
+l: What else? The watch? *Here, take the watch.
 l: Can I keep the pictures? *Here. Can I keep the pictures?
 l: You can have it. *Here. I've got a kid, all right?
+l: *Take it! Fuck! Take it!
 l: *Here! Here. Take it. Take it.
+l: *Here's the watch too. Just go, just go.
+l: *There. Now what? Do I just stand here?
+l: *Here! Shit, here, it's all here!
 l: *Take the phone too. Just don't, don't do anything.
+l: *Take the damn thing! Take it!
 l: *Here. Go. Just go. Please go.
+l: *Take it. There's nothing on the card.
+l: *Here. Okay? Here. That's all there is.
+l: *Take the whole bag. Please don't hurt me.
+l: *Here. It's stuck. The clasp's stuck. Here!
+l: *Here, here, here. We good? We good?
 @serv robbed freeze
+l: Oh fuck. *There. In the bag.
 l: I can't. I can't move. *Take it.
 l: Uh. Uh. Left pocket. *Take it, left pocket.
 l: What? What do you, *here. I don't, here.
+l: *Take it. Shit. I can't feel my hands.
 l: Don't. Don't. *Take it. Don't.
 l: My arms won't, it's in *there. Take it.
 l: *Here, I, wait. Wait. Here.
-l: *Take it. I think I'm gonna be sick.
 l: Please. Please, please. *Take it.
-l: Oh God. Oh God. *Take it. It's in the coat.
-l: I'm not looking. I'm not looking at you. *Take it.
+l: *There, it's in there. I can't, my hands won't.
+l: I'm trying. I'm trying! *Take it off me!
 l: Which pocket? I don't know which pocket. *Take the coat.
+l: It's in my jacket. *Take it. The inside one. Inside.
+l: Oh shit, oh shit. *Here. Here.
+l: *Here, I'm trying, the fucking zipper.
+l: *Take it. I think I'm gonna be sick.
+l: *There. In my coat. The left. The left one.
+l: Don't make me reach. You *take it.
+l: I'm not looking. I'm not looking at you. *Take it.
+l: My hand's stuck. It's stuck in *there. Take it easy.
+l: I can't get it out. *Take it. Take the pants.
+l: *Here, it's, oh God. Oh God.
+l: Oh God. Oh God. *Take it. It's in the coat.
 @serv robbed flee
 l: Shit! Shit shit shit!
 l: Help! Help! He's got a gun!
 l: No! No! Somebody!
 l: Get away! Get away from me!
+l: Oh shit, oh shit, oh shit!
 l: Police! Somebody! Police!
 l: Call the cops! Call the cops!
 l: Not the bag! Help! He wants my bag!
-l: Oh God oh God oh God!
+l: Fuck this! Help!
 l: He's crazy! Run!
 l: Leave me alone! Help!
 l: Stop him! Somebody stop him!
+l: Nope! Nope! Help!
+l: Move! Move! He's behind me!
+l: I don't have anything! Help me!
+l: Help! Holy shit, help!
+l: Oh God oh God oh God!
+l: No, no, no, no!
+l: He's got a gun! Run!
+l: Call the police! Call the police!
+l: Get back! Get back! Somebody!
+l: Not me! Help!
+l: Help! Somebody! Help!
+l: He's got a gun! Call somebody!
+l: Get in the store! Lock it! Lock it!
 @serv robbed fight
 l: No. No! Fuck you!
 l: You want it? Come get it!
@@ -47,105 +87,234 @@ l: I worked for that! I worked for it!
 l: Get off! Get the hell off!
 l: Let go! Let go of my bag!
 l: Try it! Come on! Try it!
-l: I'll break your goddamn arm!
 l: Third time this year! Third time! No!
+l: Go to hell!
+l: That's mine! Let go!
+l: Help! He's robbing me! Help!
+l: Drop it! Drop it, asshole!
+l: I've got nothing to lose! Come on!
+l: I'll break your goddamn arm!
+l: I'm tired of this! I'm tired of all of you!
+l: Get off! Get off me!
+l: No! No, you're not getting it!
+l: Not again! Not a-fucking-gain!
+l: You picked the wrong old man!
+l: Help! This son of a bitch is robbing me!
+l: Get your hands off my stuff!
+l: You little shit! Come here!
+l: Get your fucking hands off me!
 @serv robbed nothing
+l: Shit, look, look, there's nothing!
 l: You already got it! You got everything!
-l: There's nothing. Look. Look! Nothing!
 l: Again? You already took it!
 l: What do you want, my shoes? It's all gone!
+l: I've got shit. I've got lint. Look.
 l: Empty. See? Empty. That was you!
 l: Check them. Go on. There's nothing in there.
 l: Man, come on. You cleaned me out already.
+l: I'm fucking broke, man!
 l: You've got my wallet! It's in your pocket!
+l: I don't have anything! Look! Look!
+l: Go ahead. Look. Lint. That's lint.
+l: There's four cents. You want the four cents?
+l: Turn me upside down. There's nothing.
+l: It's all on the phone. And you've got the phone!
+l: You picked the wrong damn person. I walked here to save the fare.
+l: I just paid my rent. There's nothing.
+l: I'm broke. I'm more broke than you!
+l: I've got a bus pass. You want a bus pass?
+l: I got robbed at lunch! You're late!
+l: I don't carry cash. Nobody carries cash.
 l: I don't have any. You took it. You were just here!
-l: I've got a bus pass. That's it. That's what you left me.
 @serv robbed call
+l: Don't put me on, don't, damn it. Hello?
 l: Can you send somebody? Can you just send somebody?
 l: Yes, I'll hold. No! No, I can't hold!
 l: Slow down? You slow down! I just got robbed!
+l: Some asshole just robbed me!
+l: I've been robbed. Just now. Just this second.
+l: He went down the hill. Toward the water.
+l: I don't know how tall! Tall! Normal!
+l: He's getting away! Where the hell are you?
+l: No, I'm not hurt. I don't think I'm hurt.
+l: Hello? Hello! I need a cop!
+l: Shit, no, I don't know which street, the big one!
+l: A black jacket. Or blue. It's dark!
+l: What do you mean, is it an emergency?
+l: It happened like a second ago! He's still on the street!
+l: My name? Why do you need my name? Go get him!
+l: He had a fucking gun! That's what he looked like!
+l: Yes, I'm safe. No. I don't know. Am I?
 l: What street? Uh. Hang on. I can't see the sign.
-l: I'm not hurt. I'm not, I don't think I'm hurt.
-l: He was right in my face. He was right there.
-l: No, he's gone. I think he's gone. He went down the hill.
 l: I just got robbed. I just got, yeah. Just now. In the street.
-l: Tall. I think tall. I don't know, I was looking at the gun!
 l: My keys were in there. My address is in there. He's got my address.
+l: He was right in my face. He was right there.
+l: He pushed me. He took it and he pushed me.
 l: He took my wallet. He had a gun. I don't know, a gun gun!
 @serv robbed after
-l: Fucking animal. Fucking animal!
+l: Fuck. Fuck! My phone!
 l: He's gone. He's gone. Oh, man.
 l: Did anybody see that? Nobody saw that?
 l: You all just stood there. All of you!
+l: Shit. My kid's picture was in there.
 l: My wallet. My license. My everything.
 l: In broad daylight. In front of a bakery.
 l: I should've run. Why didn't I run?
+l: Fucking animal. Fucking animal!
+l: He took everything. Everything.
+l: I'm shaking. Look at me. I'm shaking.
+l: God damn it. God damn it!
+l: That was my mom's. That was my mom's ring.
+l: Somebody could've helped. Somebody could've said something.
 l: What do I do? Who do I call? He's got my phone.
+l: I can't believe it. That asshole. That asshole!
+l: My hands won't stop shaking.
+l: You see which way he went?
+l: I'm fine. Don't touch me. I'm fine.
+l: My wedding ring. He took my wedding ring.
+l: I should've yelled. Why didn't I yell?
+l: My phone. Can I use your phone? He's got mine.
 @serv witness run
 l: Oh shit. Oh shit. Go!
 l: Run! Go! Run!
 l: He's got a gun! Go!
 l: Get out of here! Get out!
-l: Come on! Come on, move!
+l: Holy shit! Out! Everybody out!
 l: Leave it! Leave the bag! Run!
 l: Not that way! This way!
 l: Out the back! Go out the back!
 l: Where's Jen? Where's Jen? Jen!
 l: Don't look! Just go!
 l: They're robbing him! Come on!
+l: Gun! He's got a gun!
+l: Go go go go go!
+l: Keep going! Don't stop!
+l: Drop it, forget it, run!
+l: Around the corner! Go around!
+l: Oh hell no. Nope. Go!
+l: He's got a gun! Fuck! Run!
+l: Get out! Get out of there!
+l: Run! Just run!
+l: Don't go in there! Don't go in!
+l: Get the kids! Come on!
+l: He's gonna shoot somebody! Move!
 @serv witness freeze
+l: Oh fuck. Oh fuck.
 l: I'm not here. I'm not here.
 l: I didn't see your face. I didn't see it.
 l: Don't move. Nobody move. Just don't move.
+l: Shit. Don't look over here.
 l: Shh. Shh. Stay down. Stay down.
 l: I've got nothing to do with this.
 l: Just let him take it. Let him take it.
+l: Holy shit. Holy shit.
 l: My legs. I can't feel my legs.
+l: Okay. Okay. Nobody's doing anything.
+l: Easy, man. Easy.
+l: Is he gone? Don't look. Is he gone?
 l: Give it to him. Just give it to him, man.
-l: Don't look at me. Don't look over here.
+l: I'm not breathing. Shit. I'm not here.
+l: Don't move. Don't move. Don't breathe.
+l: Oh no. Oh no, oh no.
+l: I won't say anything. I won't say a word.
+l: I'm just standing here. I'm just standing here.
+l: Don't shoot him. Don't. He's giving it to you.
+l: I'm a nobody. I'm just buying milk.
 @serv witness call
+l: Get somebody down here, dammit!
 l: He's got a gun on somebody. Send somebody!
 l: I have to whisper. He's right there.
 l: Yes, now! It's happening right now!
+l: I'm looking right at the son of a bitch!
 l: No, I'm not going closer! Are you crazy?
 l: Hurry up. Hurry up, hurry up.
-l: There's a robbery. Right now. Right in front of me.
-l: One guy. One. Dark jacket. He's got something in his hand.
+l: There's a robbery. Right now. I'm looking at it.
+l: Shit. He saw me. I think he saw me.
+l: Tall guy. Hood up. I can't see his face!
+l: What's the cross street? Uh. God. Uh.
+l: You need to get here. You need to get here now.
 l: Outside the store. The, uh, the store. The one on the corner.
 l: I can't talk louder. I can't.
 l: He's going. He's running. He's coming this way!
+l: I'm across the street. Behind a car.
+l: Hurry up! He's coming out!
+l: No, I'm not gonna go closer!
+l: Yes, I can stay on. I don't want to, but I can.
+l: He's in the store. He's still in the store.
+l: I'm behind a car. No, a parked one!
+l: I don't know if he's alone. I think he's alone.
+l: He's taking his watch now. He's taking everything.
+l: He's got him against the wall. He's got a gun to him.
 @serv till comply
 l: *Take the money. Take the whole damn drawer.
 l: Okay! It's *open! It's open!
 l: *There! Drawer's open! There!
 l: Hang on. It sticks. It sticks! *There.
+l: Shit. Okay. *Open. There.
 l: *Open. See? It's open. My hands are up.
 l: I'm *opening it. I'm opening it. Don't shoot me.
 l: *There's not much. There's like eighty bucks. Take it.
 l: Whatever you want. *Take it. Take the cigarettes.
+l: Key's in it. Turn it. No, *there. There.
 l: *There. Fuck. There. Go.
+l: *Take the damn money!
 l: Just the drawer? *Take it. I can't do the safe. I can't!
+l: You want a bag? I'll put it in a, *there. Take it.
+l: *Open. It's open. Take it.
+l: Okay. *Open. Look. I'm stepping back.
+l: *There's the drawer. Take the coins too. Take it all.
+l: *There! Fuck! Take it!
+l: *Open. Take it. I don't give a shit, take it.
 l: *Take it. It's not mine. Take it.
+l: *There. That's everything that's in there.
+l: *Take it. I just work here, man.
+l: *Open! It's open! Don't yell!
+l: *Take it easy. It's coming. There. It's open.
+l: *There you go. That's it. That's all of today.
 l: *Take the big ones, they're under the tray. Take them.
+l: *Take it, man. I make twelve bucks an hour. Take it.
 @serv till freeze
-l: *Open. It's open. Take it. I can't, take it.
+l: Oh fuck, it won't *open. Open, dammit.
 l: *Take it. I'm not moving. Take it.
-l: Oh God. *There. There.
 l: It's, uh. It's. *There. It's open.
 l: I'm new. I'm new here. *Take whatever.
-l: I don't remember the, I press this, wait. It's *open.
+l: Shit. *Take it. My hands are, shit.
 l: *Open, please, please, open. It's open!
+l: *There's a key. There's a key somewhere. Oh God.
+l: It won't, hang on, it won't. *There. There!
+l: *There. Oh fuck. There.
+l: What's the button? What's the button! *Open!
+l: Don't rush me! Oh God. It's *open. It's open.
+l: Nobody showed me this. *There. It's open. Take it.
+l: Um. Um. No sale. No sale. *There.
+l: I don't remember the, I press this, wait. It's *open.
+l: Oh God. *There. There.
+l: *Take it, I can't, it's stuck. It's stuck!
+l: *Open. Come on, open, come on, come on.
+l: I'm shaking too hard. *There. Take it.
 l: It's my second day. *Take it. It's my second day.
+l: *Take, take it, take whatever.
 l: *Take it, take it. Don't look at me. Take it.
 @serv till flee
 l: Shit! *Take it! Shit!
 l: It's *open! I'm going! It's open!
 l: *Take it! I'm out! I'm out the back!
 l: No. No no no. *Take it all!
+l: Fuck this! It's *open!
 l: *There! It's there! I'm gone!
 l: *Open! It's open! Don't shoot!
 l: I don't get paid enough! *Take it!
+l: Drawer's *open! Bye! I'm gone!
+l: Nope! *There! Nope!
+l: Oh God! *There! There! Go!
+l: Not my store! *Take it! Not my store!
+l: *Open! Take the damn thing!
 l: *Take the store! I don't care! I quit!
+l: *There! There! Leave me alone!
+l: It's *open! Lock up when you leave!
+l: *Take it, I quit! I quit!
+l: It's *open, I'm out, it's open!
+l: *Take everything! I'm not dying in here!
 @serv till fight
 l: Hell no. Open what? Open this!
 l: No! Get out!
@@ -155,35 +324,89 @@ l: You're not getting shit!
 l: Take your hand off that drawer!
 l: I know you! You buy gum here! Open nothing!
 l: Again? No! Not again! Get out!
-l: I've got a bat back here! I've got a bat!
+l: You again? Get the hell out!
+l: I've got a bat back here!
+l: Come on! Come over the counter! Come on!
+l: Not today, asshole!
+l: Try me! I've been up since four, try me!
+l: Shoot me, then! I've had this shit all week!
 l: Twenty years I've been here! Take your gun and go!
+l: Put that down! You put that down in my store!
+l: I'll break your damn arm!
+l: You're not getting a dime! Out!
+l: I know your mother! Don't you do this!
+l: You want money? Get a job! Out!
+l: No sir! No! Not in here!
+l: I will break your face with this!
+l: I built this place! You get out!
 @serv till empty
-l: *Open. Look. There's nothing in there.
+l: *Open. Shit, look, it's nothing.
 l: *There. See? Two bucks. That's a paper clip.
 l: It's cards! Everybody pays by card! *Take a look!
 l: Bank run was at four. *Open it yourself.
+l: *Take a look. It's all damn cards now.
 l: *There's nothing. There's nothing, man. Take the change.
-l: *Take what? There's nothing to take!
+l: You're too late. *Open it. Look. Somebody beat you.
+l: That's it, *there. That's the whole day. Six dollars.
+l: I just *opened! There's nothing in it yet!
 l: None
+l: *There. Nine bucks. Sorry about your damn luck.
+l: *Open. See? We're fucking broke, too.
+l: *Take what? There's nothing to take!
+l: *There's four dollars. It's Tuesday.
+l: It's all cards now! *There. Look! It's all cards!
+l: *Open. Look. There's nothing in there.
 l: *There. Empty. You want a candy bar?
+l: *Take the tray out. Look under it. Nothing!
+l: It's *open! Does that look like money?
+l: *Open. See? Nothing. They came for it at noon.
+l: *There. Nickels. You want nickels?
 l: It's *open, it's empty, I don't know what to tell you.
+l: *Open. There's a button and a dime in there.
 @serv till taken
+l: You got it. Now get the fuck out.
 l: That's all there is. Go. Just go.
 l: There's no more. I promise you there's no more.
 l: You've got it all. Now get out of here.
+l: Happy? Get the hell out.
 l: Go on. Go! Before somebody comes in!
 l: What else? There's nothing else!
 l: Out. Get out. Get out!
 l: I'm not gonna follow you. I'm staying right here.
 l: Door sticks. Push it. Push!
 l: I won't call. I won't call anybody. Go.
+l: Okay. Okay. Now leave. Please.
+l: Is that it? Are you done?
+l: You're good. You're good. Go.
+l: Keep going. Keep walking. Door's behind you.
+l: Don't come back here. Do not come back.
+l: Somebody's gonna walk in. Go, man, go.
+l: That's all of it, dammit! Go!
+l: You got it. Go. Go.
+l: What are you waiting for? Go!
+l: That's the lot. Now go. Go!
+l: You dropped a twenty. Take it. Just go.
 @serv till call
+l: We got robbed again! Again, dammit!
 l: Can somebody come? I'm by myself here.
 l: Third time. Yes. This year. Yes, same store.
-l: We just got robbed. The store. We just got robbed!
+l: No, he's gone. He just went out the door.
+l: Shit, he took everything. The tips, too.
+l: He's gone. He just left. He went left!
+l: We've been hit. Yeah. With a gun. Yeah.
+l: I've got customers in here. They're on the floor.
+l: Some son of a bitch with a gun! Yes! Now!
+l: How long? How long till you get here?
+l: Should I touch anything? I already touched everything.
 l: He left. Like a minute ago. He just walked out!
-l: No, nobody's hurt. I dropped a jar. There's a jar.
 l: I'm locking the door. I'm locking it. Tell them to knock.
 l: My boss is gonna kill me. No, not, it's an expression!
 l: Everything in the drawer. I don't know how much. All of it.
 l: Yeah, I've got cameras. I don't know if they work. They've got a light on.
+l: I gave it to him. I just gave it to him. They tell you to give it.
+l: We just got robbed. The store. We just got robbed!
+l: No, nobody's hurt. I dropped a jar. There's a jar.
+l: How long? Ten minutes? He'll be home in ten minutes!
+l: Can you spell it? It's on the sign! It's on the sign outside!
+l: We just got held up. The store on the corner.
+l: No, I'm not hurt. My knees are going. I'm not hurt.

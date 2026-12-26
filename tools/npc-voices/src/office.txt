@@ -9,6 +9,11 @@ l: Breathe slower. Slower than that.
 l: Who's the president? No? Okay, what month is it?
 l: Yeah, it's bleeding. That's why I'm here.
 l: Keep your hand on that. Press.
+l: Where's it hurt? Here? What about here?
+l: What's your name? What day is it?
+l: Did you take anything today? Anything at all?
+l: Squeeze my hand. Harder. Okay.
+l: This is gonna pinch.
 @serv ambulance bystander
 l: Give me some room here. Room!
 l: Who called it in? Was it you?
@@ -18,6 +23,11 @@ l: Somebody hold that door for me.
 l: How long's he been like this?
 l: No, you can't ride along.
 l: Put the phone away and hold this.
+l: Back up. I need room.
+l: Did anybody see what happened? You?
+l: Ma'am, I've got it. Let go of his hand.
+l: Move the bike. Whose bike is that?
+l: You know him? Is he on anything?
 l: Did he hit his head? Did you see him hit his head?
 @serv ambulance ride
 l: Don't grab my sleeve. Grab the rail.
@@ -27,7 +37,11 @@ l: Left side, right? You said left?
 l: Bump. They never fixed that street.
 l: Hey. Hey! Don't you go to sleep on me.
 l: No, we don't stop for that.
-l: Talk to me. What'd you have for lunch?
+l: Hold on to that. Not that. That.
+l: Stay awake. Hey. Eyes open.
+l: Four minutes. Keep pressing on it.
+l: Sharp left. Hang on.
+l: Your pressure's all right. It's not great.
 l: You're gonna feel this one.
 @serv reception checkin
 l: Spell it. Slower.
@@ -38,6 +52,11 @@ l: ID and insurance. No insurance? Then just ID.
 l: How long ago was this?
 l: Don't lean on that. Take a chair.
 l: Hold this on it. Keep it up. Higher.
+l: Name. Last name first.
+l: Fill this out. Both sides.
+l: You got insurance? Do you have the card?
+l: Is that blood? Don't put that on the counter.
+l: Have a seat. Somebody'll call you.
 @serv reception wait
 l: Did they call your name? Then no.
 l: I can ask. They'll say the same thing.
@@ -48,6 +67,10 @@ l: Vending machine's around the corner.
 l: You're next. You're next after her.
 l: An hour. Maybe two. I'm guessing.
 l: You can still go home. Nobody's stopping you.
+l: Sit down, sir. They'll call you.
+l: They go by how bad it is. That's good. You're not bad.
+l: There's six people ahead of you.
+l: You asked me that ten minutes ago.
 @serv reception leave
 l: Did they give you the paper? The yellow one?
 l: You're done. Doors are that way.
@@ -58,15 +81,25 @@ l: Take that off your arm before you go.
 l: Keep the bandage on. They'll tell you to anyway.
 l: Don't lose that. They won't print it twice.
 l: Is that your coat? Somebody left a coat.
+l: Sign here. And here. Initial there.
+l: The bill comes in the mail.
+l: Pharmacy's down the hall. It closes at nine.
+l: You keep that wristband on till you're out the door.
 @serv doctor exam
 l: Take the shirt off. That side.
 l: And that? No? What about there?
 l: Who wrapped this? You did? With tape?
 l: When was your last tetanus shot?
+l: Okay, this is going to be cold.
 l: Wiggle them. All of them.
 l: You waited two days? Why'd you wait two days?
 l: Uh-huh. Uh-huh. And then you fell.
 l: I'm going to need a picture of that.
+l: Does this hurt? What about now?
+l: How'd you do this? No, really.
+l: It's not broken. It's just ugly.
+l: Breathe in. Hold it. Okay, out.
+l: Uh-huh. And how much did you have to drink?
 @serv doctor discharge
 l: You're fine. You're not great. You're fine.
 l: No lifting. That means nothing. No groceries.
@@ -76,7 +109,12 @@ l: Somebody'll bring your pants.
 l: Dizzy, throwing up, you come back. Otherwise don't.
 l: Finish all the pills. All of them.
 l: That's going to itch. Don't scratch it.
+l: You can go. Keep it dry.
+l: If it turns green, come back.
+l: Somebody coming to get you? No? Okay.
+l: I need the bed.
 l: Stitches come out in ten days. Don't do it yourself.
+l: Two of these a day. With food. Not with beer.
 @serv doctor again
 l: Oh. It's you.
 l: You're keeping me employed.
@@ -86,6 +124,10 @@ l: How? How did you do this?
 l: I just took those stitches out.
 l: Is there somebody I can call? A wife? Anybody?
 l: One of these times it won't be me here.
+l: You were here Tuesday.
+l: What is it this time?
+l: Same arm? Same arm.
+l: Did you take what I gave you? No. Of course not.
 l: What did I say last week? What did I say?
 @serv clerk window
 l: Next. Next!
@@ -95,6 +137,11 @@ l: Black ink. This is blue.
 l: Did you fill out the back? There's a back.
 l: Speak into the thing. The holes.
 l: It's eleven days late, sir.
+l: What've you got? Slide it under.
+l: This isn't signed. Sign it.
+l: You need two copies. Two.
+l: Window closes at four.
+l: Number? What's your number?
 l: Have you got a check? We don't take cards here.
 l: Stamp's over there. You stamp it, then you come back.
 @serv clerk wrong_window
@@ -106,6 +153,10 @@ l: You'll have to get back in line. That one.
 l: Who told you to come here? Well, he's wrong.
 l: They moved it in April.
 l: Four is payments. You want nine.
+l: I know there's a line. I don't make the line.
+l: No. I can't do it from here. It's a different system.
+l: This is filings. You want window six.
+l: Not here. Down the hall, on the left.
 l: I can stamp it. It won't do anything, but I can stamp it.
 @serv judge open
 l: Next matter. Who's here on this one?
@@ -116,6 +167,10 @@ l: Counsel, are you ready? You don't look ready.
 l: Let's keep this short. I've got sixty of these.
 l: State your name. Louder.
 l: What are we doing here? Anybody?
+l: Call the next one. Come on. Let's go.
+l: Sit down. Everybody sit.
+l: You're the defendant? Stand up, then.
+l: Where's your lawyer? Do you have a lawyer?
 @serv judge verdict
 l: Enough. I've got what I need.
 l: Counsel, sit. I'm talking to your client.
@@ -123,8 +178,12 @@ l: All right. On the record.
 l: I'm going to say this once.
 l: You had your chance to talk. Stand up straight.
 l: I thought about this over lunch.
-l: I've looked at the video. I looked at it twice.
+l: I've read it. I've heard you. Stand up.
 l: This won't take long. Look at me, not at him.
+l: All right. Here's what's going to happen.
+l: I don't need to hear any more. Stand, please.
+l: I've made up my mind. Don't interrupt.
+l: I've looked at the video. I looked at it twice.
 l: I listened to all of that. Now it's my turn.
 @serv judge outburst
 l: Sit. Down.
@@ -135,6 +194,10 @@ l: We're not doing that. Not in here.
 l: Take a breath, or take a walk.
 l: Do that again and you'll sleep downstairs.
 l: I'll wait. Go on. Are you finished?
+l: Quiet. Quiet! Sit down!
+l: One more word and you're out.
+l: Who was that? Get him out of here.
+l: Not in here. You do that outside.
 l: I can hear you. The whole hall can hear you.
 @serv bailiff order
 l: Remain seated. Seated!
@@ -146,6 +209,10 @@ l: Not that row. That row's for lawyers.
 l: You can't eat that in here.
 l: Everybody up. Up, up.
 l: Keep the aisle clear, folks.
+l: All rise. Up. Hat off.
+l: Phone off. Off, not on buzz.
+l: Sit down. You sit when she sits.
+l: No gum. Spit it out.
 @serv banker greet
 l: You're my two o'clock? You're my two-thirty.
 l: Did you bring the statements?
@@ -154,7 +221,10 @@ l: Remind me. Is it a loan or a card?
 l: What can we, one second. Okay.
 l: You filled this out already? In pencil?
 l: Is it just you on the account?
+l: Have a seat. You have an appointment?
+l: Hi. Give me one second, it's still loading.
 l: Do you have two forms of ID? One's fine. One's not fine.
+l: What are we doing today? Opening, closing?
 @serv banker loan
 l: You put zero here. Is that zero?
 l: Who's Gary? He's on your account.
@@ -164,6 +234,10 @@ l: Hm. Okay. Hm.
 l: Would anybody sign with you?
 l: You've moved a lot.
 l: I just type it in. It decides.
+l: What's this for? What's the money for?
+l: And that's all your income? That's everything?
+l: Let me ask my manager. Hold on.
+l: There's a gap here. What were you doing in the spring?
 @serv banker refused
 l: So. It's not going to go through.
 l: They said no. I don't get to see why.
@@ -171,9 +245,13 @@ l: It's the score. It's mostly the score.
 l: I can give you a brochure.
 l: Not this time.
 l: There's nothing I can push. I'd push it.
+l: Try again in six months.
 l: You could try somebody else. They use the same computer.
 l: It's a no from upstairs.
 l: I did ask. I asked twice.
+l: It's a no. It came back no.
+l: I can't. The computer won't let me.
+l: It's not me. I put it in, it said no.
 @serv banker bye
 l: Take your card back. There.
 l: Sign that one too. That's the last one.
@@ -183,7 +261,10 @@ l: Is that your umbrella?
 l: We close at five. We're closed Sunday.
 l: There's a survey. You don't have to.
 l: All done. Next one's waiting.
+l: Keep that. You'll need that number.
+l: Pen stays here.
 l: Call the number on the back. Not me. The number.
+l: All right. You're all set.
 @serv lawyer before
 l: What's your name again? I'm kidding. What is it?
 l: Don't look at the cop. Look at the judge.
@@ -193,16 +274,24 @@ l: Stand when I stand. Sit when I sit.
 l: If she asks you a question, breathe first.
 l: You nervous? Good. Look nervous.
 l: Did you tell anybody about this? Who? How many people?
+l: Yes, no, your honor. That's it. That's all you say.
 l: Okay. Tell me again, but fast. And leave out the boat.
+l: Don't talk. Whatever she says, don't talk.
+l: You wore that? Okay. Button it. Button it up.
+l: Did you bring the thing? The letter? You didn't bring it.
 @serv lawyer after
 l: That's that. Don't lose the papers.
 l: Go home. Don't call anybody. Don't post anything.
 l: Well, it's over. That's one word for it.
+l: Don't say anything till we're outside.
+l: Could've been worse. I've seen worse.
 l: You'll get a bill. It's got my name on it.
 l: Did you see her face? I couldn't read her face.
+l: I've got another one in ten minutes. Call my office.
 l: You did fine. You said too much, but you did fine.
 l: Read what it says before you sign. Actually, don't. I read it.
 l: Go out the side. There's less stairs.
+l: Well. It's done. Keep walking.
 @serv boss floor
 l: You're on time. What's wrong?
 l: Take table six. Don't ask. Just take it.
@@ -212,24 +301,36 @@ l: Dana's out, so you're Dana.
 l: Smile or something. You look like a funeral.
 l: Where's your name tag? Wear Rob's.
 l: We're out of everything. Tell them it's coming.
+l: Good, you're here. Take the front.
+l: Wash your hands. We're two short.
+l: Don't clock in yet. Okay, now.
+l: Where's your shirt? The work shirt?
 l: You're on till close. Did they tell you? You're on till close.
 @serv boss late
-l: Where the hell have you been?
 l: Nine means nine! It's nine-forty!
 l: You know who covered for you? Nobody!
 l: I called you. I called you four times.
 l: Don't take your coat off yet. We're gonna talk.
 l: One more and you're done. I mean it.
 l: Look at that line. That's your line.
+l: What time is it? No, you tell me.
+l: Third time! Third time this month!
+l: I had to do your job. Me!
+l: You smell like you slept in a bar. Did you?
 l: What was it this time? The bus? It was the bus.
+l: I don't want to hear it. Just get on the floor.
 @serv landlord rent
 l: You got something for me?
 l: I'm not a bank. Tonight.
 l: Don't tell me Friday. You told me Friday.
 l: Everybody else paid.
 l: Whose bike is that on my stairs?
+l: It's the first. You got it?
+l: I don't take half. I told you that.
+l: Under my door. Tonight.
 l: It goes up in June. I put a note under the door.
 l: Check or cash. Not the phone thing. I don't do the phone thing.
+l: You said Tuesday. It's Tuesday.
 l: You have a cat up there? I hear a cat.
 l: You heard about the water? It's off Thursday. Rent's still on.
 @serv landlord late
@@ -237,6 +338,10 @@ l: I know you're home! I can hear the TV!
 l: Two weeks! What am I, your uncle?
 l: You bought a new coat. I see the coat.
 l: Stop. Stop right there. Talk to me.
+l: Hey! Hey, I see you!
+l: Where's my money?
+l: You're two weeks late. Two weeks!
+l: Don't run up the stairs. I've got the key.
 l: Next time it's a letter. You don't want the letter.
 l: I've got a mortgage! You think I don't have a mortgage?
 l: My wife wants you out. I said wait. I said one week.
@@ -251,7 +356,10 @@ l: You broke it. No? Then who broke it?
 l: I'll look at it Sunday.
 l: Jiggle it. You gotta jiggle it.
 l: When you pay, I fix.
+l: What's wrong with it? It worked fine before.
+l: That's not leaking. That's sweat.
 l: How long's it been doing that? And you're telling me now?
+l: I'll send a guy. I don't know when.
 @serv driver greet
 l: Yeah, get in. Move that. Just move it.
 l: Is it far? Tell me it's far.
@@ -261,6 +369,10 @@ l: Airport? No? Okay.
 l: Not the bridge. I'm not doing the bridge.
 l: Watch the seat, there's a spring.
 l: You're my last one. Where am I going?
+l: Where to?
+l: Shut the door. Harder.
+l: Belt. Put the belt on.
+l: What street? Which end of it?
 l: You mind the window down? It's hot in here.
 @serv driver drop
 l: Here? This is it? Okay.
@@ -270,5 +382,9 @@ l: That's as close as I get. It's one way.
 l: You forgot your bag. Hey! Your bag!
 l: Watch the bike. Watch the bike!
 l: Yeah, you too.
+l: This it? This the one?
+l: Other side. Get out the other side. There's bikes.
+l: Check the seat. Got your phone?
 l: All right. Go on, I've got a guy behind me.
 l: You sure this is it? It looks closed.
+l: That's you. Come on, I'm blocking.

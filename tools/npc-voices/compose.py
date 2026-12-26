@@ -20,7 +20,7 @@ from cards import TEMPERS, cards  # noqa: E402
 from sieve import ROUGH, Seen, fault, grams, old_lines, words  # noqa: E402
 
 SRC = Path(__file__).resolve().parent / "src"
-HOW_MANY = {"danger": 40, "known": 45, "react": 50, "rob": 40, "police": 40, "clerk": 8, "official": 14, "face": 8, "talk.o": 8, "talk": 8}
+HOW_MANY = {"danger": 40, "known": 40, "react": 50, "rob": 40, "police": 40, "clerk": 8, "official": 14, "face": 8, "talk.o": 8, "talk": 8}
 #: Sections where a word of the line is the moment something is done (docs/176).
 BEAT = {("till", m): r"^(open|there|take)" for m in ("comply", "freeze", "flee", "empty")} | {("robbed", m): r"^(here|there|take)" for m in ("comply", "freeze")} | {(f, "pay"): r"^(here|there|take)" for f in P.FACES}
 CLEAN = {"judge", "bailiff", "doctor", "banker", "reception", "clerk", "fiona"}      # (who seldom or never swear)
@@ -126,13 +126,22 @@ def main(folder, files):
                     q["lines"].append(row)
             whole[f"call.{doing}"].append(q)
     plain_talks = [[tuple(r.split(": ", 1)) for r in b.splitlines()] for b in (folder / "over-plain.txt").read_text(encoding="utf-8").split("\n\n") if b.strip()] if (folder / "over-plain.txt").exists() else []
-    key = None
-    for row in (folder / "over-wry.txt").read_text(encoding="utf-8").splitlines() if (folder / "over-wry.txt").exists() else []:
-        if ": " in row:
-            whole[f"over.{key}"][-1]["turns"].append(tuple(row.split(": ", 1)))
-        elif row.strip():
-            key = row.strip().rstrip("|")
-            whole[f"over.{key}"].append({"id": f"mine.{key}", "form": "over", "mark": 6.5, "turns": []})
+    # (over-gaps.txt: ours where the model's were no good; over-picked.txt: the ids of the model's read and taken.)
+    for name, mark in (("over-gaps.txt", 9.5), ("over-wry.txt", 6.5)):
+        key = None
+        for row in (folder / name).read_text(encoding="utf-8").splitlines() if (folder / name).exists() else []:
+            if ": " in row:
+                whole[f"over.{key}"][-1]["turns"].append(tuple(row.split(": ", 1)))
+            elif row.strip():
+                key = row.strip().rstrip("|")
+                whole[f"over.{key}"].append({"id": f"mine.{key}.{mark}", "form": "over", "mark": mark, "turns": []})
+    taken = {f"{k}": set((folder / f"{k}-picked.txt").read_text(encoding="utf-8").split()) for k in ("over", "calls") if (folder / f"{k}-picked.txt").exists()}
+    for s, rows in whole.items():
+        want = taken.get("over" if s.startswith("over.") else "calls")
+        for q in rows:
+            if want is not None and not q["id"].startswith("mine."):
+                q["mark"] = 9.8 if q["id"] in want else 0
+        rows[:] = [q for q in rows if q.get("mark")]
     picked = []
     made, whose = collections.Counter(), collections.Counter()
     asides = collections.defaultdict(list)
@@ -142,7 +151,7 @@ def main(folder, files):
 
     def fresh(rows):
         """No line of it said elsewhere, or in the old script: then it is taken, and its lines are."""
-        if sum(seen.copy(t, "whole", 0.8) for t in rows if t and len(words(t)) > 3):
+        if any(g in seen.grams for t in rows if t for g in grams(t)):
             return False
         for t in rows:
             if t:

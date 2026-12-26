@@ -20,16 +20,6 @@ m: Fine. Put her on. No, put her on!
 stare: Can I help you? Long day, man. Go on.
 close: Hold on. Someone's listening to me. No, some guy. On the hill.
 @phone smoke
-m: They let Ray go. Yeah. This morning.
-m: Nineteen years! Nineteen years, and they gave him a box!
-m: No, I don't know. Nobody's saying. Nobody's saying anything.
-m: I'm outside. I'm out back. I've got four minutes.
-m: Me? I don't know. I don't know, am I next? I might be next.
-m: Don't tell Ma. Don't. She'll call them. She'll actually call them.
-m: Shit, that's the door. I gotta go. I'll call you at six.
-stare: It's a smoke break. You want one? No? Then go.
-close: Shh, hang on. I don't know if this one works here.
-@phone smoke
 m: I've got four minutes, so say it fast.
 m: All of it? The whole beard?
 m: I said if they lost by ten. They lost by eleven.
@@ -40,15 +30,15 @@ m: Okay, fine, Saturday. But I pick the razor.
 stare: It's a tobacco break. Get your own drama.
 close: Hang on, there's a stranger here who thinks it was both eyebrows.
 @phone bus_stop
-m: Is he there? Put him on. He's right there, I can hear him.
-m: Tell him I'm not mad. I'm mad, but tell him I'm not.
-m: How much? How much did he say it was?
-m: No! No, it was six hundred! It was six, he said six to my face!
-m: Ha! He what? He bought a what?
-m: Where the hell is this bus?
-m: Fine. Fine, tell him Friday. Tell him I know where he lives. I do, I co-signed it.
-stare: You waiting for the bus? Then look for the bus.
-close: One sec. There's a guy standing in my ear.
+m: It says two minutes. It's been saying it to all of us.
+m: He bought a what?
+m: He owes me six hundred dollars and he bought a canoe.
+m: Where's he going in it? He lives on Geary!
+m: No, don't put him on. Don't you put him on.
+m: Hey, Danny. Nice canoe. Does it float better than you do?
+m: Two minutes. It still says two minutes. I'm going to die at this pole.
+stare: You want to buy a canoe? It's going cheap by tonight.
+close: I've got to whisper. There's a guy here with a canoe kind of face.
 @phone on_bus
 m: No, I'm on the bus. I said I'm on the bus!
 m: They don't know. They want to take another picture.
@@ -69,36 +59,6 @@ m: It's not his. It's not even the other one's.
 m: That was my stop. That was my goddamn stop.
 stare: It's not even about you. Look out the window like a person.
 close: There's one right next to me now. Yeah. He wants to know about the horse too.
-@phone crossing
-m: I'm at the light. I'm at the light, I'm coming.
-m: Is she crying? Why's she crying?
-m: Tell her five minutes. Tell her Daddy's five minutes.
-m: Well, who had the shoes? You had the shoes.
-m: No. You did. I put them by the door. Next to the, yes!
-m: Green, finally. Okay, I'm walking. I'm running.
-m: Don't give her the juice. She'll throw up. Don't give her the, okay. Well.
-stare: What? Go. It's green.
-close: Hang on, somebody wants something. What? I've got a kid to get.
-@phone crossing
-m: Yes, I'll hold. I've been holding since the last light.
-m: Representative. Rep. Re. Sen. Ta. Tive.
-m: I don't want a new one. I want the money for the old one.
-m: It caught fire, ma'am. I don't know how else to put that.
-m: No, a small one. How big does it have to be?
-m: Hang on, it's green. No, don't hang up, it's green, I'm walking.
-m: Hello? Hello? Oh, you son of a bitch, it's the music again.
-stare: You ever buy a toaster? Don't.
-close: If I start screaming, it's not at you. Unless you're the toaster people.
-@phone line_food
-m: What do you want? No, I'm in line now. Now. What do you want?
-m: They don't have that. They've never had that.
-m: Chicken or no chicken? It's one question!
-m: Ask him. Then ask him! I've got one lady in front of me.
-m: No onions, he says? Since when? He's eaten onions his whole life.
-m: She's going. She's paying. Come on, what do you want?
-m: Forget it. You're getting the soup. You're both getting soup.
-stare: There's a line, man. I'm in it.
-close: Wait, someone's behind me. No, I'm up. I'm up. Soup!
 @phone line_food
 m: I just want the blender. She can have the couch.
 m: Because it's my blender! It was my grandmother's blender!
@@ -119,26 +79,6 @@ m: Three times. It went to the, yeah. It went straight to the thing.
 m: What's he doing there? No. Why's he in the house?
 stare: You want half? Then let me eat.
 close: I can't talk. There's a guy watching me chew.
-@phone eating_alone
-m: Mm. Hang on. Swallowing.
-m: No, she left. She left before the bread.
-m: I didn't say anything! I said her sister looked nice.
-m: It's a compliment! They're twins!
-m: I'm eating hers now. It's better than mine.
-m: He keeps asking if anybody's sitting there.
-m: No. I told him yes. I told him she's in the bathroom. It's been an hour.
-stare: That's her chair. She's coming back.
-close: Yeah, there's someone standing here. No. Not her. Way less mad.
-@phone carrying
-m: Where are you? You said ten! It's ten!
-m: I've got it. I've got it by myself. It's heavy as shit.
-m: No, I can't put it down, if I put it down I'm not picking it up again.
-m: Which floor? You said two. You said two!
-m: Ow. Ow, ow. No, my hand. It's on my hand.
-m: Is there an elevator? Why are you laughing? What's funny?
-m: Just come down. Come down and get the door!
-stare: You just gonna look? Grab an end or move.
-close: Hang on. There's a guy here with two free hands.
 @phone carrying
 m: I can't talk, I've got eggs.
 m: Your drill's fine. It's fine. It's in a couple of places.
@@ -170,16 +110,6 @@ m: You said fishing? At night? What the hell did we catch?
 stare: Gray sedan. Dent. You seen it? Then what good are you?
 close: Shh. There's someone here. If he asks, we caught a bass.
 @phone parked_car
-m: I'm outside. I'm in the car. I can see the house.
-m: I don't know. I don't know if I'm going in.
-m: Because he'll be there! Because he's always there!
-m: I got the cake. It's on the seat. It's melting, it's one of those.
-m: What would I even say to him? No. No. I'm not saying that.
-m: She just looked out. She saw me. She saw me, shit.
-m: All right. All right. I'm going in. Stay on the phone.
-stare: Yeah? I'm parked. It's legal.
-close: There's a man at my window. I don't know. Roll it down?
-@phone parked_car
 m: I'm in the car. I've been in the car since it finished.
 m: They asked what my weakness was, and I said bread.
 m: I don't know! It came out!
@@ -190,15 +120,6 @@ m: Hang on. That's them. That's their number. Why are they calling me?
 stare: This is a private windshield.
 close: There's a person at the window. If it's the panel, I'm moving to Oregon.
 @phone ticket
-m: No, he's writing it. He's writing it now. I'm standing here!
-m: I was gone two minutes! Two minutes! I got gum!
-m: A hundred and eight. A hundred and eight dollars for gum!
-m: I told him. I did tell him. He won't even look at me.
-m: You're laughing? You think that's funny? It's your car!
-m: It's in your name, Pete. So. Yeah. Who's laughing now?
-stare: Don't you start. I'm not in the mood.
-close: Hold it, hold it. Now I've got an audience.
-@phone ticket
 m: Ninety-six dollars. For a curb.
 m: No, listen, I'll pay you, I was coming to pay you, I've just had a setback.
 m: It's red, he says. It was red. It's been pink since I was a kid.
@@ -208,15 +129,6 @@ m: I'm looking at your money right now. It's got a barcode and it's under my wip
 m: Tell the guy downstairs it's a feature.
 stare: Read it. Go on. Tell me that's red.
 close: I'll call you back. A man wants to see my curb.
-@phone dog
-m: He's fine. He's walking fine. He's peeing on everything.
-m: What do you mean, how much? For one tooth?
-m: Come here. No. Leave it. Leave it! Not you.
-m: No, I'll pay it. I'll pay it, I just want to know what's in it. Is it gold?
-m: He's ten. Yeah, ten. He doesn't know he's ten.
-m: Leave it! What is that? Drop it. That's a bone. He's got a whole bone.
-stare: He's friendly. I'm not.
-close: Wait, he likes this guy. He doesn't like anybody.
 @phone dog
 m: I called to say it. I'm saying it. Biscuit, leave it.
 m: Well, I'm sorry you heard it. That's a kind of sorry.
@@ -238,15 +150,15 @@ m: Okay. Okay, bye. Love you. Bye. Shit.
 stare: What? I'm running. Go away.
 close: No, that's the TV. That's a guy on TV.
 @phone gym
-m: I'm at the gym. Well, I'm outside it.
-m: Leave him. I said it in June. Leave him.
-m: No, listen. Listen to me. Did he pay it back? Did he?
-m: See? See? That's what I'm talking about.
-m: I'm going in. I am. I'm finishing this call and I'm going in.
-m: Don't cry. Oh, don't, come on. Where are you? You want me to come?
-m: Yeah, I'll come. I'll come now. I didn't want to go in anyway.
-stare: I'm stretching. Do you mind?
-close: Somebody needs to get by. Hang on. No, stay on.
+m: I'm at the door. I'm looking at it.
+m: Quit. Just quit. You don't need a job, you need a boat.
+m: Tell her that. In those words. Say it's from me.
+m: Well, if she cries, that's how you know it went in.
+m: There's a man in there lifting a tire. Where's he taking it?
+m: No, don't tell the kids. Kids love a surprise.
+m: You know what's across the street from here? Doughnuts. It's like they talked.
+stare: I'm warming up. This is the warm-up.
+close: Somebody's waiting to get past me. Nobody's getting past me. I'm a door now.
 @phone pushing_child
 m: No, she's asleep. She finally went down. Shh.
 m: You can't cancel. You can't cancel on me, it's tonight!
@@ -266,15 +178,6 @@ m: Fine, I'll come, but I'm bringing Milo, and I'm saying I've got a vineyard.
 m: He's thrown the other shoe.
 stare: Did you see a shoe? This big. Then keep looking.
 close: There's somebody smiling at the baby. Milo, don't. Milo bites.
-@phone bike_lock
-m: They took the wheel. Just the wheel. They left the rest!
-m: Front one. Yeah. It's on the pole with one wheel on it.
-m: No, I locked it! I locked the frame! Who takes a wheel?
-m: How am I supposed to get to work? On one wheel?
-m: There's nobody. There's a guy at the bakery and he says he didn't see shit.
-m: Can you come get me? Please? No, I'll buy dinner. I'll buy dinner!
-stare: You see who took it? No? Of course not.
-close: Wait. Some guy's here. Maybe he knows something.
 @phone bike_lock
 m: Three locks. They took it with two. So, three.
 m: There's eight hundred bucks in it. I counted it twice, by accident.
@@ -325,26 +228,6 @@ m: He says he's flattered. He says I've got plaque.
 m: These aren't my keys. Whose door is this?
 stare: Are you the dentist? You've got a look.
 close: Sssh, sshh. There's two of them. No. There's one.
-@phone bench
-m: Did they call? No. No, not yet.
-m: I've got the phone in my hand. I've got it right here.
-m: They said by two. It's what, ten after?
-m: I know. I know. I'm sitting. I'm sitting down.
-m: What if it's bad? No, but what if it is?
-m: Hang on, that's it buzzing. No. No, it's the pharmacy.
-m: Talk to me about something. Anything. How's the cat?
-stare: I'm waiting on a call. Sit somewhere else.
-close: Just a guy. No. No, they still haven't called.
-@phone bench
-m: I'm on the bench. The third bench. Where are you?
-m: I've got the bag. You've got the ladder.
-m: What do you mean, what ladder?
-m: An old man's just sat down. He's on our bench. He's got bread out.
-m: No, I can't tell him to leave, he's about a hundred.
-m: You went home? What the hell am I doing with a bag?
-m: He's asked me what's in it. He's asked me if I like birds.
-stare: This bench is having a meeting.
-close: Now there's two of them. I'm going to need a bigger bench.
 @phone delivering types=courier
 m: I'm at 220. There's no B. There's no B on it.
 m: I rang it. I rang it twice. An old lady yelled at me.
@@ -354,16 +237,6 @@ m: I haven't peed since Oakland, man.
 m: Okay, there's a guy coming out. Hey! Hey, are you B? No. He's not B.
 stare: You B? Then I can't help you.
 close: Hold on. Might be him. Are you waiting on a box?
-@phone delivering types=courier
-m: Nobody told me there'd be stairs.
-m: I said I'd driven a truck. I've been in a truck.
-m: There's no 14. It goes 12, 16. Who does that?
-m: How many left? Fifty-one. I've done two. I've done two since breakfast.
-m: How do you make it go backwards? No, hypothetically.
-m: I've been going around the block all morning, because it's all rights.
-m: Somebody's at the window. Hello! Parcel! Are you 14?
-stare: Are you 14? Then don't look at me like that.
-close: Wait, one of the locals has come right up to me. I think they're going to sign for me.
 @phone cab types=busdriver
 m: Nothing. It's dead. I've had two all night.
 m: One of them went four blocks. Four! With a suitcase!
@@ -384,15 +257,6 @@ m: What's he look like? He looks like your cousin.
 m: You've got no cousin. Huh. Well, somebody does.
 stare: Off duty. Light's off. Morals are off.
 close: I've got a customer. No, he's just standing there. I think he's a cousin.
-@phone sweeping
-m: You're not gonna believe what's on the ground here.
-m: No, worse. No. It's teeth. It's like a whole set of teeth.
-m: I'm not touching it! I've got a broom!
-m: Who do I even call? Is there a number?
-m: He walks around all day with no teeth and he doesn't notice?
-m: Yeah, laugh. You laugh. I'm the one with the dustpan.
-stare: Go around. I just did that part.
-close: Hang on. Hey. Are these yours?
 @phone sweeping
 m: I sweep outside his house, so I know what time he gets home.
 m: Guess. No, go on. Guess whose shoes.
@@ -424,15 +288,6 @@ m: No, stop, stop calling, he can hear the floor.
 stare: Hard hat or keep walking. The floor's private.
 close: I'll whisper. A guy's come up. Ask me later about the floor.
 @phone guard types=security
-m: Nothing. Nobody. It's me and the door.
-m: Six o'clock. No, in the morning. Six in the morning.
-m: My feet. My feet are killing me. I got the wrong size.
-m: Did you ask her? What'd she say? No, what'd she actually say?
-m: Ha! No. No she didn't. To the priest?
-m: Hold on. Thought I heard something. Nah. It's the ice machine.
-stare: We're closed. Keep it moving.
-close: I'll call you back. I got a walker.
-@phone guard types=security
 m: You're doing it now? I'm on the door till six.
 m: Go on, then. Read me the list.
 m: Number four's not fair. I'm paid to stand still.
@@ -461,16 +316,6 @@ m: I'm twenty dollars short, there's a man on his knees looking under my shutter
 m: Fine. She gets the tank. I keep the fish.
 stare: We're closed. My life's closed.
 close: He's got his foot in it now. No, the shutter. No, not her. The candle guy.
-@phone walking
-m: Hi, Ma. No, I'm walking. I'm just walking.
-m: Yes, I ate. I ate! I had eggs.
-m: What do you mean, he's dead? Who's dead?
-m: I don't know who that is. Ma, I never met him. I never met the man.
-m: Was he the one with the leg?
-m: Oh. Oh, no, I liked him. When's the thing? Do I have to come?
-m: Okay. Okay. I love you. I'm wearing it. Yes, I'm wearing a jacket.
-stare: It's my mother. You want to talk to her?
-close: Ma. Ma! Hold on. There's a guy here. No, I don't know if he's eaten.
 @phone walking
 m: I'm just out. I'm walking it off. You should see my arm.
 m: It was meant to say "no regrets."
@@ -501,16 +346,6 @@ m: Don't buy the big one.
 m: Because I can't do this if there's lasagna.
 stare: You're not who I'm waiting for. Lucky you.
 close: Someone's here. No, it's not you. That's how I know I'm sad. Buy the small one.
-@phone watching_trouble
-m: You've got to see this. No, get up, go to your window!
-m: The cops are here. Two, no, three. Three cars!
-m: It's the guy from the corner! The one with the hat!
-m: Oh! Oh, he hit him! He just hit him!
-m: I don't know what about! I just got here!
-m: They've got him down. He's down. He's yelling something about his wife.
-m: Can you see it? Lean out! I'm by the mailbox, I'm waving!
-stare: You see that? Did you see that?
-close: Wait. This guy might know. What'd he do?
 @phone watching_trouble
 m: Don't come home by Fillmore. There's a thing.
 m: Two guys. One's got his shirt off, and it's fifty degrees.
