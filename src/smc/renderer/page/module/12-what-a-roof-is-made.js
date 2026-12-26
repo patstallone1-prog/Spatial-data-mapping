@@ -1456,7 +1456,7 @@ function buildingMesh(feature) {
   const assignedRow = (MATERIAL_ASSIGNMENTS.assigned || {})[String(feature.osm_id)];
   const opusColour = assignedRow?.basis === "opus_wall_reading" ? assignedRow.colour : undefined;
   const photoColour = frontageFitFor(feature)?.appearance?.colour || opusColour
-    || (feature.colour !== undefined ? feature.colour : assignedRow?.colour);
+    || clearerSample(feature.colour, assignedRow?.colour);
   let tint = photoColour !== undefined
     ? liftSampledColour(photoColour)
     : palette[Math.floor(random(seed + 11) * palette.length)];

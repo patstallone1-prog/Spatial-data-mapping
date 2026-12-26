@@ -181,7 +181,7 @@ test("the hill is let down under a hero, only down, and only on the grid it was 
   for (const h of HEROES.heroes) if (!h.drape) assert.ok(Number.isFinite(h.floor_y), h.id);
 });
 
-test("the ground round a landmark: spikes in its yard and lumps outside go, a slope and a street stay", async () => {
+test("the ground round a landmark: spikes in its yard and lumps outside go, a slope and a street stay", { skip: !existsSync(new URL("../tools/unreal/node_modules/three/build/three.module.js", import.meta.url)) && "the exporter's modules are not here (tools/unreal: npm ci)" }, async () => {
   const { evenGround } = await import("../tools/spawn-kit/hero_ground.mjs");
   const f = { x0: 0, y0: 0, step_m: 2, cols: 40, rows: 40, base_m: 0, nodata: -32768 }, slope = (c) => c * 0.2;
   const bumps = new Map([["20,11", 0.5], ["20,20", 6]]);   // (a lump outside; the old hill in the yard)
@@ -195,4 +195,19 @@ test("the ground round a landmark: spikes in its yard and lumps outside go, a sl
   assert.ok(Math.abs((out.get("20,11") ?? 99) - slope(20)) < 0.25, `the lump goes down: ${out.get("20,11")}`);
   assert.ok([...out].filter(([k]) => { const [c, r] = k.split(",").map(Number); return Math.hypot(c - 20, r - 11) > 6 && Math.hypot(c - 20, r - 20) > 9; }).length === 0, "a plain slope is left alone");
   assert.equal(evenGround({ f, node, at }, top, ring, node, () => true).length === 0 || !evenGround({ f, node, at }, top, ring, node, () => true).some(([c, r]) => c === 20 && r === 11), true, "a street keeps its ground");
+});
+
+test("a terraced landmark: what its model leaves open is paved level by level, never over the floors beside it, and the city's paths and walls are not laid there", async () => {
+  const takeHeroPlaces = new Function(`${lift(module("00"), "takeHeroPlaces")}; return takeHeroPlaces;`)();
+  const ring = [[1, 1], [3, 1], [3, 3], [1, 3]], places = { schema: "kerbside.heroes/1", heroes: [{ id: "a", at: [2, 2], replaces: [], rings: [ring], terraced: true }] };
+  const data = { bbox: { west: 0, east: 10, south: 0, north: 10 }, ways: [{ kind: "wall", points: [[1.5, 1.5], [2, 2]] }, { kind: "path", points: [[2, 2], [2.5, 2]] }, { kind: "wall", points: [[5, 5], [6, 6]] }, { kind: "street", points: [[2, 2], [2.5, 2]] }] };
+  takeHeroPlaces(data, places); assert.deepEqual(data.ways.map((w) => w.kind), ["wall", "street"]); assert.ok(data.heroOwns([[2, 2], [2, 2.5], [9, 9]]));
+  // As kept in docs/heroes.json: Ghirardelli Square's.
+  const g = HEROES.heroes.find((h) => h.id === "ghirardelli"), paved = g.fill.pave.reduce((t, [, , w, d]) => t + w * d, 0) * g.fill.cell ** 2;
+  assert.ok(paved > 1000 && paved < 2500, `${Math.round(paved)} m2`);
+  const cells = new Map(); for (const [i, j, w, d, cm] of g.fill.pave) for (let u = 0; u < w; u += 1) for (let v = 0; v < d; v += 1) { const k = `${i + u},${j + v}`; assert.ok(!cells.has(k), "paved once"); cells.set(k, cm); }
+  assert.ok(new Set(cells.values()).size < 12, "a few levels"); assert.ok(g.fill.walls.every(([, , long, , top, foot]) => long > 0 && (foot === null || foot < top)));
+  const heroFill = new Function(`const HERO_FILL_INTO = 0.4; ${lift(module("25d"), "heroFill")}; return heroFill;`)();
+  const [part] = heroFill({ cell: 0.5, looks: [["brick", 1, 0, 0]], pave: [[0, 0, 4, 2, 150, 0]], walls: [[0, 0, 4, 0, 150, null, 0]] }, 10, () => 9);
+  const ys = part.at.filter((_, n) => n % 3 === 1); assert.equal(part.at.length, 4 * 9); assert.equal(Math.max(...ys), 11.5); assert.equal(Math.min(...ys), 8.6); assert.equal(part.tint.length, part.at.length);
 });

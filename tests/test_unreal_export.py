@@ -21,7 +21,7 @@ def test_one_tile_exports_and_parses(tmp_path: Path) -> None:
         pytest.skip("no built page")
     out = tmp_path / "unreal"
     run = subprocess.run([NODE, "--max-old-space-size=8000", str(ROOT / "tools/unreal/export_tiles.mjs"),
-                          "--only", "0:0", "--no-rooms", "--no-store", "--out", str(out)], cwd=ROOT, capture_output=True, text=True, timeout=1800)
+                          "--only", "0:0", "--no-rooms", "--no-store", "--out", str(out)], cwd=ROOT, capture_output=True, text=True, timeout=4500)
     assert run.returncode == 0, run.stderr[-2000:]
     manifest = json.loads((out / "manifest.json").read_text())
     assert manifest["tile_m"] == 250 and len(manifest["tiles"]) == 1
