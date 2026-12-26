@@ -38,7 +38,9 @@ function withBall(p, g, h) {
   const w = p.want, others = g.against(p).map((o) => o.seen(g)), s = p.seen(g), P = pressureOn(s, others, h), d = rimDist(h, p.x, p.z), held = g.t - (p.caught || 0), M = p.plan2 ||= { t: g.t, what: null };
   if (p.shot || p.act?.kind === "shot") return; if (p.pend) { if (p.pend.kind === "shot" && !p.pend.stop) drive(p, h, others); return; }
   // Won off the other side: out past the arc with it first.
-  if (g.clear) { if (d > g.court.arc + 0.15) { g.clear = false; } else if (p.mode === 3 && p.used) { const m = outlet(p, g, true); if (m) p.pass(g, m); else if (held > 2.5) g.clear = false; return; } else { const a = to(h, p.x, p.z), r = g.court.arc + 0.7; run(p, h.x + Math.sin(a) * r + (Math.abs(p.z) > g.court.w / 2 - 1.2 ? -h.dir * 1.5 : 0), clamp(h.z + Math.cos(a) * r, -g.court.w / 2 + 0.6, g.court.w / 2 - 0.6), 4); if (held > 5) g.clear = false; return; } }
+  if (g.clear) { if (d > g.court.arc + 0.15) { g.clear = false; } else if (p.mode === 3 && p.used) { const m = outlet(p, g, true); if (m) p.pass(g, m); else if (held > 2.5) g.clear = false; return; } else {
+      // (Round the court side of the hoop, never along the fence behind it.)
+      const off = clamp(Math.atan2(p.z - h.z, -h.dir * (p.x - h.x)), -1.1, 1.1), r = g.court.arc + 0.6; run(p, h.x - h.dir * Math.cos(off) * r, clamp(h.z + Math.sin(off) * r, -g.court.w / 2 + 0.7, g.court.w / 2 - 0.7), 4); if (held > 5) g.clear = false; return; } }
   if (g.alone) return shootAround(p, g, h, d);
   if (p.mind <= 0) {
     p.mind = 0.22 + g.rng() * 0.2; const late = clamp((held - 5) / 7, 0, 1), here = worth(p, g, h, others);

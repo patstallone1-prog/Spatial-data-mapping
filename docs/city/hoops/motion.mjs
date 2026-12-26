@@ -148,7 +148,8 @@ export function search(M, bucket, q, { least = Infinity, skip = -1, only = null 
   }
   return { f: best, cost: c };
 }
-export function costOf(M, f, q) { let s = 0; const o = f * NF; for (let k = 0; k < NF; k += 1) { const d = (M.F[o + k] - q[k]) * M.scale[k]; s += d * d; } return s; }
+//: (``v``: the speeds asked about taken this much smaller, for a capture that will be played and stretched to them.)
+export function costOf(M, f, q, v = 1) { let s = 0; const o = f * NF; for (let k = 0; k < NF; k += 1) { const d = (M.F[o + k] - q[k] * (k > 5 && k < 21 ? v : 1)) * M.scale[k]; s += d * d; } return s; }
 
 // ---- a body --------------------------------------------------------------------------------------------
 const HL = 0.085;                     // (s: half of a join's difference gone)
@@ -319,11 +320,13 @@ const LAND = new WeakMap(); let probe = null;
 export function landOf(M, c, ev) {
   if (LAND.has(ev)) return LAND.get(ev); const h = ev[3], usual = [h === 1 ? -0.33 : 0.33, 0.95, 0.38]; let v = usual;
   if (ev[1] <= c.n - 1) {
-    probe = probe?.M === M ? probe : new Body(M); const B = probe; B.fresh = true; B.x = B.z = B.yaw = 0; B.f = c.start + ev[1]; B.oh.fill(0); B.ohv.fill(0); B.oq.fill(0); B.oqv.fill(0); B.sample(B.f, B.lq, B.h); B.place(); v = gripOf(B, h).map((x) => x / B.s);
+    v = handAt(M, c, ev[1], h);
     if (Math.abs(v[0]) > 1 || Math.abs(v[2]) > 1.1 || v[1] < 0.35) v = usual;
   }
   LAND.set(ev, v); return v;
 }
+//: Where, from the root, a ball in hand ``h`` is at frame ``at`` of clip ``c`` (canonical size).
+export function handAt(M, c, at, h) { probe = probe?.M === M ? probe : new Body(M); const B = probe; B.x = B.z = B.yaw = 0; B.f = c.start + at; B.sample(B.f, B.lq, B.h); B.place(); return gripOf(B, h).map((x) => x / B.s); }
 //: The dribble a frame with the ball in the air is in.
 export function dribbleOf(M, f) { const c = M.clips[M.clipOf[f]], at = f - c.start; for (const e of c.events) if (at < e[1] && at >= e[0] - 2) return e; return null; }
 export const SIDE = { 1: { arm: 19, fore: 20, hand: 21, e: -1 }, 2: { arm: 15, fore: 16, hand: 17, e: 1 } };
