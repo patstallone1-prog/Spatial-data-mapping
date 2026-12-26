@@ -2,6 +2,7 @@
 // player at the keys asks for. Any number from nobody to ten. Pure: step(dt, input) and read it.
 
 import { BALL_R, bumpBall, makeBall, runBall } from "./ball.mjs";
+import { clearOf, keepHands, offBall } from "./bodies.mjs";
 import { think } from "./brain.mjs";
 import { envOf, inBounds, isThree, rimDist } from "./court.mjs";
 import { chooseShot, pressureOn, stealOdds, stealRisk } from "./decide.mjs";
@@ -82,10 +83,25 @@ export class Game {
   }
   //: Nobody through anybody, a post, or the edge of the pad.
   solid(p, ex, ez, dt) {
-    for (const o of this.players) { if (o === p) continue; const dx = p.x - o.x, dz = p.z - o.z, d = hyp(dx, dz), r = 0.64; if (d < r && d > 1e-4) { const k = Math.min(r - d, 2.6 * dt); ex += (dx / d) * k; ez += (dz / d) * k; } }
+    for (const o of this.players) { if (o === p) continue; const dx = p.x - o.x, dz = p.z - o.z, d = hyp(dx, dz), r = 0.52; if (d < r && d > 1e-4) { const k = Math.min(r - d, 2.6 * dt); ex += (dx / d) * k; ez += (dz / d) * k; } }
     for (const h of this.court.hoops) { const dx = p.x - h.pole.x, dz = p.z - h.pole.z, d = hyp(dx, dz), r = 0.4; if (d < r && d > 1e-4) { ex += (dx / d) * (r - d); ez += (dz / d) * (r - d); } }
     const X = this.env.box, m = (p.room = clamp((p.room ?? 0.3) + ((p.has(this) ? 0.95 : 0.3) - (p.room ?? 0.3) > 0 ? 1.4 : -1.4) * (dt || 1 / 60), 0.3, 0.95)); if (p.x + ex < X.x0 + m) ex = X.x0 + m - p.x; if (p.x + ex > X.x1 - m) ex = X.x1 - m - p.x; if (p.z + ez < X.z0 + m) ez = X.z0 + m - p.z; if (p.z + ez > X.z1 - m) ez = X.z1 - m - p.z;
     return [ex, ez];
+  }
+  //: As posed: whoever is into somebody else is moved out of them, the one who can best give way (in the air,
+  //: or with the shot going up, they do not) the most, and stops coming at them.
+  apart(dt) {
+    const L = this.players, o = this.sep ||= [0, 0]; for (const p of L) p.walls.length = 0;
+    for (let i = 0; i < L.length; i += 1) for (let j = i + 1; j < L.length; j += 1) {
+      const p = L[i], q = L[j]; if (Math.abs(p.B.x - q.B.x) + Math.abs(p.B.z - q.B.z) > 2.1 || !clearOf(p, q, o)) continue;
+      const l = hyp(o[0], o[1]) || 1, nx = o[0] / l, nz = o[1] / l, give = (a) => (a.air ? 0.15 : a.act ? 0.45 : this.ball.by === a ? 0.6 : 1), a = give(p), b = give(q), deep = Math.max(0, l - 0.05), k = Math.min(l * (1 - Math.exp(-dt * 9)) + deep * 0.3, 3.6 * dt) / (a + b);
+      p.nudge(nx * k * a, nz * k * a, nx, nz); q.nudge(-nx * k * b, -nz * k * b, -nx, -nz);
+    }
+    // The ball somebody has is part of them: nobody stands in it.
+    const h = this.ball.by; if (h) for (const q of L) {
+      if (q === h || Math.abs(q.B.x - h.B.x) + Math.abs(q.B.z - h.B.z) > 2.4) continue; const l = offBall(this.ball.b.p, q, o); if (!l) continue;
+      const nx = o[0] / l, nz = o[1] / l, a = q.act || q.team === h.team ? 0.6 : 0.85, k = Math.min(l * 0.3, 3 * dt); q.nudge(nx * k * a, nz * k * a, nx, nz); if (this.ball.how === "hand") h.nudge(-nx * k * (1 - a), -nz * k * (1 - a), -nx, -nz);
+    }
   }
   // ---- the player at the keys ---------------------------------------------------------------------------
   //: ``input``: {x, z (the way the keys ask, court frame, up to 1), aim (the way the view looks, court yaw),
@@ -161,7 +177,9 @@ export class Game {
     if (b.how !== "hand") {
       const hit = b.b.v[1]; void hit; runBall(b.b, env, dt, (k, s, q, h) => this.met(k, s, q, h)); if (b.by) { b.tl -= dt; b.by.steer(this); } else this.touching(dt);
     }
+    if (this.players.length > 1) this.apart(dt);
     for (const p of this.players) p.hands(dt, this);
+    if (this.players.length > 1) for (const p of this.players) keepHands(p, this.players, dt, p.grasp(this));
     if (!b.by && !this.players.length && hyp(...b.b.v) < 0.02) b.b.rest = true;
     if (this.over && this.t > this.over) { this.over = 0; this.score = [0, 0]; }
   }

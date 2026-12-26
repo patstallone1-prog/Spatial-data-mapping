@@ -6,7 +6,7 @@
 import { BALL_R, bouncePush, copyBall, runBall } from "./ball.mjs";
 import { rimDist } from "./court.mjs";
 import { chooseJump, choosePass, chooseShot, chooseSteal, pressureOn, stealRisk } from "./decide.mjs";
-import { Body, GRIP1, GRIP2, J, SIDE, TAG, clamp, costOf, dribbleOf, easeWrist, facePalm, gripOf, handAt, handToBall, landOf, search, wrap } from "./motion.mjs";
+import { Body, GRIP1, GRIP2, J, SIDE, TAG, clamp, costOf, dribbleOf, easeWrist, facePalm, gripOf, handAt, handToBall, landOf, palmOf, search, wrap } from "./motion.mjs";
 import { barAt, barFor, hardness, oddsOf, slipOf, throwFor, throwPass } from "./shot.mjs";
 
 const hyp = Math.hypot, FPS = 30, smooth = (u) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
@@ -22,7 +22,7 @@ export class Player {
     this.B = new Body(M, { height: o.height || 1.8, offsets: o.offsets || null }); this.k = this.B.k;
     this.x = o.x || 0; this.z = o.z || 0; this.yaw = o.yaw || 0; this.vx = 0; this.vz = 0;
     this.want = { x: 0, z: 0, face: this.yaw, sprint: false, guard: false }; this.turnv = 0;
-    this.act = null; this.pend = null; this.shot = null; this.mode = 0; this.used = false; this.off = [0, 0, 0]; this.w = [0, 0, 0]; this.shift = [null, [0, 0, 0], [0, 0, 0]]; this.curl = [0.35, 0.35];
+    this.walls = []; this.act = null; this.pend = null; this.shot = null; this.mode = 0; this.used = false; this.off = [0, 0, 0]; this.w = [0, 0, 0]; this.shift = [null, [0, 0, 0], [0, 0, 0]]; this.curl = [0.35, 0.35];
     this.clock = (this.n % 10) * 0.01; this.tired = 0; this.risk = 0; this.cross = 0; this.swiped = -9; this.say = null; this.base = [0, 0, 0];
     this.B.x = this.x; this.B.z = this.z; this.B.yaw = this.yaw; this.B.f = M.buckets.get(TAG.FREE)[(this.n * 97) % 400]; this.settle();
     this.B.jump(this.find(null, true)); this.B.fresh = true; this.B.advance(0);
@@ -82,12 +82,30 @@ export class Player {
       B.rate = rate;
       // (And their feet take them to it, a little, where it is coming up wide.)
       let ex = 0, ez = 0; if (own && b.how === "bounce" && b.turned && b.tl > 0.02) { const t = this.meetAt(b.tl, b.land), u = Math.min(1, dt / b.tl) * 0.45; ex = (b.b.p[0] + b.b.v[0] * b.tl - t[0]) * u; ez = (b.b.p[2] + b.b.v[2] * b.tl - t[1]) * u; const l = hyp(ex, ez), m = 1.3 * dt; if (l > m) { ex *= m / l; ez *= m / l; } this.x += ex; this.z += ez; }
-      const kk = (1 - Math.exp(-dt * 6)) * 0.55; B.advance(dt, ex + (this.x - B.x) * kk, ez + (this.z - B.z) * kk, wrap(this.yaw - B.yaw) * (1 - Math.exp(-dt * 5.5)));
+      const kk = (1 - Math.exp(-dt * 6)) * 0.55, x0 = B.x, z0 = B.z; B.advance(dt, ex + (this.x - B.x) * kk, ez + (this.z - B.z) * kk, wrap(this.yaw - B.yaw) * (1 - Math.exp(-dt * 5.5))); this.held(x0, z0);
       // (Never far from their body.)
       const gx = this.x - B.x, gz = this.z - B.z, gd = hyp(gx, gz); if (gd > 0.3) { this.x = B.x + gx * 0.3 / gd; this.z = B.z + gz * 0.3 / gd; }
     }
     if (this.pend) this.stepPend(dt, g);
   }
+
+  //: Moved by somebody they are up against ((nx, nz): the way out), and no longer going into them.
+  nudge(x, z, nx, nz) {
+    this.walls.push(nx, nz); this.x += x; this.z += z; this.B.x += x; this.B.z += z; const v = this.vx * nx + this.vz * nz; if (v < 0 && !this.act) { this.vx -= nx * v; this.vz -= nz * v; }
+    if (this.act?.F) { const l = clamp((this.act.key - this.B.at) / FPS / this.act.rate, 0, 0.4) / 0.4; this.act.F.x += x * (1 - l * 0.3); this.act.F.z += z * (1 - l * 0.3); }
+  }
+  //: The dribbling hand's palm: over the top of the ball standing still, behind it for the way it is being sent on
+  //: the move, to its outside to change hands. (The captures' wrists come round the front of the ball as it goes.)
+  palms(dt, g) {
+    const own = this.has(g) && this.mode !== 3 && !(this.act && g.ball.how === "hand"), at = own ? (g.ball.how === "bounce" ? this.to : this.mode) : 0, W = this.pw ||= [0, 0, 0], T = this.tip ||= [0, 0], w = this.want, B = this.B;
+    let tx = this.vx * 0.016 + (w.x - this.vx) * 0.014, tz = this.vz * 0.016 + (w.z - this.vz) * 0.014; if (this.cross) { const s = 3 - this.cross === 1 ? 0.07 : -0.07; tx += Math.cos(B.yaw) * s; tz -= Math.sin(B.yaw) * s; }
+    const l = hyp(tx, tz); if (l > 0.09) { tx *= 0.09 / l; tz *= 0.09 / l; } const k = 1 - Math.exp(-dt * 12); T[0] += (tx - T[0]) * k; T[1] += (tz - T[1]) * k;
+    for (const h of [1, 2]) { const t = h !== at ? 0 : g.ball.how === "bounce" && g.ball.tl > 0.2 ? 0.45 : 1; W[h] += (t - W[h]) * (1 - Math.exp(-dt * (t === 1 ? 13 : 8))); if (W[h] > 0.01) { const o = palmOf(B, h); facePalm(B, h, [o[0] + T[0], o[1] - 0.12, o[2] + T[1]], W[h]); } }
+  }
+  //: Whatever the capture's own steps do, not on into who they are up against.
+  held(x, z) { if (this.air) return; const B = this.B, W = this.walls; for (let i = 0; i < W.length; i += 2) { const d = (B.x - x) * W[i] + (B.z - z) * W[i + 1]; if (d < 0) { B.x -= W[i] * d; B.z -= W[i + 1] * d; } } }
+  //: Which hands are on the ball, or going for it (bits: 1 right, 2 left).
+  grasp(g) { return (this.has(g) && g.ball.how === "hand" ? this.mode : 0) | (this.w[1] > 0.05 ? 1 : 0) | (this.w[2] > 0.05 ? 2 : 0); }
 
   // ---- one-off moves ------------------------------------------------------------------------------------
   //: Play clip ``c`` from its frame ``e``; at its frame ``key`` the body is to be at ``F`` {x, z, yaw} (or where it falls).
@@ -107,7 +125,7 @@ export class Player {
     } else if (!A.F) { const k = Math.exp(-A.t / 0.13) * dt; ex = A.drift[0] * k; ez = A.drift[1] * k; }
     if (A.back && this.air) { ex += A.back[0] * dt; ez += A.back[1] * dt; }
     if (g.solid) [ex, ez] = g.solid(this, ex, ez, dt);
-    const x = B.x, z = B.z; B.advance(dt, ex, ez, ey);
+    const x = B.x, z = B.z; B.advance(dt, ex, ez, ey); this.held(x, z);
     const k = 1 - Math.exp(-dt * 14); this.vx += ((B.x - x) / Math.max(1e-4, dt) - this.vx) * k; this.vz += ((B.z - z) / Math.max(1e-4, dt) - this.vz) * k;
     this.x = B.x; this.z = B.z; this.yaw = B.yaw; this.want.face = this.want.face ?? this.yaw;
     if (this.shot && !this.shot.gone) this.stepShot(g);
@@ -318,7 +336,7 @@ export class Player {
   //: After the pose and the ball's own step: the ball put where the hand has it, or the hand to the ball.
   hands(dt, g) {
     const B = this.B, M = this.M, b = g.ball, f = Math.floor(B.f), own = this.has(g), w = this.w;
-    easeWrist(B, 1); easeWrist(B, 2);
+    easeWrist(B, 1); easeWrist(B, 2); if (dt > 0) this.palms(dt, g);
     let aimAt = null, G = GRIP1; const go = [0, 0, 0]; let speed = 7.5;
     if (own && b.how === "hand") {
       const was = this.mode, held = M.held[f];
@@ -350,7 +368,8 @@ export class Player {
       // A swiping or blocking hand goes for the ball, if it is there to be got.
       const h = this.act.hand, l = Math.abs(this.act.key - B.at) / FPS, g0 = gripOf(B, h), d = hyp(b.b.p[0] - g0[0], b.b.p[1] - g0[1], b.b.p[2] - g0[2]); if (d < 0.6) { go[h] = smooth(1 - l / 0.16) * smooth((0.6 - d) / 0.25); aimAt = b.b.p; speed = 0; }
     }
-    this.hold(dt, go, speed, aimAt, G); const k = 1 - Math.exp(-dt * 8), c = this.want.guard ? 0.12 : own ? 0.3 : 0.45; this.curl[0] += (c - this.curl[0]) * k; this.curl[1] += (c - this.curl[1]) * k;
+    this.hold(dt, go, speed, aimAt, G);
+    const k = 1 - Math.exp(-dt * 8), c = this.want.guard ? 0.12 : own ? 0.3 : 0.45; this.curl[0] += (c - this.curl[0]) * k; this.curl[1] += (c - this.curl[1]) * k;
   }
   //: Where the hands, as posed, have the ball.
   baseOf(m) {

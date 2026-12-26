@@ -1030,6 +1030,10 @@ function fenceMaterial(style) {
 //: map so the sun picks out their edges, gaps and rails. The pictures are neutral (light grey with
 //: grain); the finish is the colour.
 const FENCE_LOOKS_LIB = await import(sharedAsset("fence-looks.mjs")).catch(() => null);
+//: The basketball courts' painted concrete, weathered (docs/court-surface.mjs, docs/180).
+const COURT_SURFACE_LIB = await import(sharedAsset("court-surface.mjs")).catch(() => null);
+const courtWorn = (material, line = false) => (COURT_SURFACE_LIB && !HEADSET && globalThis.__kerbsideCourtWeather !== false
+  ? patchMaterial(material, line ? "kbCourtLineWear" : "kbCourtWear", COURT_SURFACE_LIB.courtWeather(THREE, { url: sharedAsset, line })) : material);
 //: Each pattern's tile (m across, m up: up is the fence's own height unless given) and whether its
 //: picture has holes (pickets, lattice).
 const FENCE_PATTERN_TILE = { vertical: [1.5], horizontal: [1.5], shadowbox: [1.5], lattice_top: [1.5],
@@ -2347,10 +2351,10 @@ function buildCourts(ground) {
     if (!geom) continue;
     if (typeof variant === "string" && variant.startsWith("pour:")) {
       // The court's own surface (the playing surface's material below): no joints, no seam.
-      const pad = addGround(new THREE.Mesh(geom, new THREE.MeshStandardMaterial({
+      const pad = addGround(new THREE.Mesh(geom, courtWorn(new THREE.MeshStandardMaterial({
         map: courtSurface(Number(variant.slice(5))), color: 0xffffff, roughness: 0.9, metalness: 0.0,
         side: THREE.DoubleSide, depthWrite: false,
-      })), "court");
+      }))), "court");
       pad.renderOrder = -0.5;
       pad.userData.courtPour = true;
       continue;
@@ -2395,13 +2399,14 @@ function buildCourts(ground) {
   // The playing surfaces, then the paint. Two merged meshes for the whole city.
   const surfaces = new Map();
   const lines = { positions: [], uvs: [], indices: [] };
+  const hoopLines = { positions: [], uvs: [], indices: [] };   // (a basketball court's: worn with its paint)
   const netQuads = [];
   const posts = [];
   const hoops = [];
   for (const court of courts) {
     const style = COURT_STYLE[court.s];
     if (!style) continue;
-    const paint = courtPainter(court, lines);
+    const paint = courtPainter(court, COURT_POURED.test(court.s) ? hoopLines : lines);
     if (style.play !== null) {
       if (!surfaces.has(court.s)) surfaces.set(court.s, { positions: [], uvs: [], indices: [] });
       const surface = courtPainter(court, surfaces.get(court.s));
@@ -2433,22 +2438,25 @@ function buildCourts(ground) {
     geom.setAttribute("uv", new THREE.Float32BufferAttribute(sink.uvs, 2));
     geom.setIndex(sink.indices);
     geom.computeVertexNormals();
-    addGround(new THREE.Mesh(geom, new THREE.MeshStandardMaterial({
+    const surface = new THREE.MeshStandardMaterial({
       map: courtSurface(COURT_STYLE[sport].play), color: 0xffffff,
       roughness: 0.72, metalness: 0.02, side: THREE.DoubleSide,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
-    })), "court");
+    });
+    addGround(new THREE.Mesh(geom, COURT_POURED.test(sport) ? courtWorn(surface) : surface), "court");
   }
-  if (lines.indices.length) {
+  for (const drawn of [lines, hoopLines]) {
+    if (!drawn.indices.length) continue;
     const geom = new THREE.BufferGeometry();
-    geom.setAttribute("position", new THREE.Float32BufferAttribute(lines.positions, 3));
-    geom.setAttribute("uv", new THREE.Float32BufferAttribute(lines.uvs, 2));
-    geom.setIndex(lines.indices);
+    geom.setAttribute("position", new THREE.Float32BufferAttribute(drawn.positions, 3));
+    geom.setAttribute("uv", new THREE.Float32BufferAttribute(drawn.uvs, 2));
+    geom.setIndex(drawn.indices);
     geom.computeVertexNormals();
-    addGround(new THREE.Mesh(geom, new THREE.MeshStandardMaterial({
+    const coat = new THREE.MeshStandardMaterial({
       color: 0xf1f3ef, roughness: 0.82, metalness: 0.0, side: THREE.DoubleSide,
       polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6,
-    })), "court_line");
+    });
+    addGround(new THREE.Mesh(geom, drawn === hoopLines ? courtWorn(coat, true) : coat), "court_line");
   }
 
   // Nets. A tennis net is not a flat sheet -- it is 1.07 at the posts and 0.914 in the middle,

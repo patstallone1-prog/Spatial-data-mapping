@@ -339,13 +339,15 @@ const LAND = new WeakMap(); let probe = null;
 export function landOf(M, c, ev) {
   if (LAND.has(ev)) return LAND.get(ev); const h = ev[3], usual = [h === 1 ? -0.33 : 0.33, 0.95, 0.38]; let v = usual;
   if (ev[1] <= c.n - 1) {
-    v = handAt(M, c, ev[1], h);
+    v = handAt(M, c, ev[1], h, true);
     if (Math.abs(v[0]) > 1 || Math.abs(v[2]) > 1.1 || v[1] < 0.35) v = usual;
+    // (Outside their own legs.)
+    else { const o = h === 1 ? -1 : 1; if (v[0] * o < 0.36) v[0] = 0.36 * o; }
   }
   LAND.set(ev, v); return v;
 }
 //: Where, from the root, a ball in hand ``h`` is at frame ``at`` of clip ``c`` (canonical size).
-export function handAt(M, c, at, h) { probe = probe?.M === M ? probe : new Body(M); const B = probe; B.x = B.z = B.yaw = 0; B.f = c.start + at; B.sample(B.f, B.lq, B.h); B.place(); return gripOf(B, h).map((x) => x / B.s); }
+export function handAt(M, c, at, h, flat = false) { probe = probe?.M === M ? probe : new Body(M); const B = probe; B.x = B.z = B.yaw = 0; B.f = c.start + at; B.sample(B.f, B.lq, B.h); B.place(); easeWrist(B, h); if (flat) { const o = palmOf(B, h); facePalm(B, h, [o[0], o[1] - 1, o[2]], 1); } return gripOf(B, h).map((x) => x / B.s); }
 //: The dribble a frame with the ball in the air is in.
 export function dribbleOf(M, f) { const c = M.clips[M.clipOf[f]], at = f - c.start; for (const e of c.events) if (at < e[1] && at >= e[0] - 2) return e; return null; }
 export const SIDE = { 1: { arm: 19, fore: 20, hand: 21, e: -1 }, 2: { arm: 15, fore: 16, hand: 17, e: 1 } };
@@ -382,6 +384,8 @@ export function handToBall(B, h, b, w = 1, G = GRIP1) {
   easeWrist(B, h);
   gripOf(B, h, G, G1); return Math.hypot(b[0] - G1[0], b[1] - G1[1], b[2] - G1[2]);
 }
+//: The middle of hand ``h``'s palm.
+export function palmOf(B, h, out = [0, 0, 0]) { const S = SIDE[h]; qrot(V1, 0, B.wq, S.hand * 4, 0.095 * S.e, 0, 0.02); for (let i = 0; i < 3; i += 1) out[i] = B.wp[S.hand * 3 + i] + V1[i]; return out; }
 //: The palm turned to face the ball (its middle), by ``w``, then kept to the wrist's range.
 export function facePalm(B, h, b, w = 1) {
   const S = SIDE[h], P = B.wp, Q = B.wq, H = S.hand * 4, i = S.hand * 3; qrot(V1, 0, Q, H, 0.095 * S.e, 0, 0.02);
