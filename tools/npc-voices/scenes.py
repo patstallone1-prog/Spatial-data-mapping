@@ -8,27 +8,56 @@ A request: {id, section, tag (who may say it), system, user, form, n}. ``form``:
 "call" (one side of a telephone call), "over" (two people, A: and B:), "text" (typed). Same seed, same scenes.
 """
 import json
+import os
 import random
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import places as P  # noqa: E402  (the situations, by section)
-from cards import MANNER, MOVES, RULES, SWEARS, TEMPER_SAYS, TEMPERS, cards  # noqa: E402
+from cards import MANNER, RULES, SWEARS, TEMPER_SAYS, TEMPERS, cards  # noqa: E402
 
 CARDS = cards()
-SETS = 6            # how many different handfuls of manner lines there are (few, so a server can keep them)
 
 
 def rng(*key):
     return random.Random("|".join(map(str, key)))
 
 
+HAND = Path(os.environ.get("KERBSIDE_HAND", "/nowhere"))
+
+
+def ours():
+    """Lines of ours by section ("react.bump"), to show what is meant: [text]."""
+    out, at = {}, None
+    for f, row in ((f, r) for f in sorted(HAND.glob("mine*.txt")) for r in f.read_text(encoding="utf-8").splitlines()):
+        if row.startswith("@"):
+            head = row[1:].split()
+            at = [] if f.name == "mine-rest.txt" and head[0].startswith("react.") and head[0] != "react.kid" else out.setdefault(" ".join(head[:2]), [])
+        elif row.strip():
+            at.append(row.strip())
+    return out
+
+
+OURS = ours()
+
+
 def head(key, extra=""):
-    """What is the same for many requests, first: the rules, and a handful of lines that show the manner."""
-    k = rng(key).randrange(SETS)
-    shown = rng("manner", k).sample(MANNER, 9)
-    return RULES + extra + "\n\nHow it sounds (other people, other moments; never reuse these words):\n" + "\n".join(shown)
+    """What is the same for many requests, first: the rules (and, where a moment has none of its own, lines that show the manner)."""
+    return RULES + extra
+
+
+def shown(section, key, tag=""):
+    """The lines of ours that a request is shown: its own moment's, or the manner's."""
+    r = rng("shown", key)
+    own = list(OURS.get(f"{section} {tag}" if tag else section, []))
+    if tag:          # (Their own temper's first, then a few of the others', never a joker's.)
+        rest = [t for k, rows in OURS.items() if k.startswith(section + " ") and k != f"{section} {tag}" and not k.endswith("joker") for t in rows]
+        own += r.sample(rest, min(max(3, 9 - len(own)), len(rest)))
+    if not own and section.startswith("clerk."):
+        own = [t for k, rows in OURS.items() if k.startswith("clerk.") and k.endswith(section.rsplit(".", 1)[1]) for t in rows]
+    own = own or [t for k, rows in OURS.items() if k.split(".")[0] == section.split(".")[0] for t in rows] or MANNER
+    return r.sample(own, min(10, len(own)))
 
 
 def body(card, more=""):
@@ -36,26 +65,31 @@ def body(card, more=""):
     return f"\n\nYou are {sex}, {card['age']}. {card['who']} {TEMPER_SAYS[card['temper']]} {SWEARS[card['swears']]}{more}"
 
 
-def asked(moves, n, words, note=""):
-    rows = "\n".join(f"{i}. {MOVES[m]}" for i, m in enumerate(moves, 1))
-    return (f"What do you say? {n} separate tries at it, numbered, one a line. Each is all you say, as if the others were never said. "
-            f"{words} No two start with the same word.{note}\n{rows}")
+def asked(section, key, n, words, note="", tag=""):
+    rows = "\n".join(f"- {t}" for t in shown(section, key, tag))
+    return (f"What other people have said in that same moment:\n{rows}\n\n"
+            f"Those are taken. Now you. {n} separate tries, numbered, one a line, in that same plain way: each is all you say, as if the others were never said. "
+            f"{words} No two start with the same word.{note}")
 
 
-SHORT = "Three to nine words, mostly; one may run to fourteen."
+SHORT = "Half of them one to five words. The rest up to ten; one may run to fourteen."
 
 
-def listing(section, situation, card, key, *, n=6, words=SHORT, note="", tag="", extra="", moves=None, more=""):
-    r = rng(key)
-    picks = r.sample(moves or list(MOVES), n)
+def listing(section, situation, card, key, *, n=10, words=SHORT, note="", tag="", extra="", moves=None, more=""):
     return {"id": key, "section": section, "tag": tag, "form": "list", "n": n, "card": card["id"], "system": head(key, extra) + body(card, more),
-            "user": f"{situation}\n\n{asked(picks, n, words, note)}"}
+            "user": f"{situation}\n\n{asked(section, key, n, words, note, tag)}"}
 
 
 def pick_cards(key, n, want=lambda c: True):
     pool = [c for c in CARDS if want(c)]
     rng("cards", key).shuffle(pool)
     return [pool[i % len(pool)] for i in range(n)]
+
+
+def even(key, n):
+    """``n`` cards, as many of each temper."""
+    by = {t: pick_cards(f"{key}.{t}", n, lambda c, t=t: c["temper"] == t) for t in TEMPERS}
+    return [by[TEMPERS[i % 5]][i // 5] for i in range(n)]
 
 
 # ---- the parts ------------------------------------------------------------------------------------------
@@ -66,31 +100,31 @@ ANYONE = " Say nothing that only someone in your line of work would say: it must
 def reactions():
     for kind, situations in P.REACT.items():
         for temper in TEMPERS:
-            for i, c in enumerate(pick_cards(f"react.{kind}.{temper}", 7, lambda c: c["temper"] == temper)):
+            for i, c in enumerate(pick_cards(f"react.{kind}.{temper}", 9, lambda c: c["temper"] == temper)):
                 yield listing(f"react.{kind}", situations[i % len(situations)], c, f"react.{kind}.{temper}.{i}", tag=temper, note=ANYONE)
 
 
 def danger():
     for kind, situations in P.DANGER.items():
-        for i, c in enumerate(pick_cards(f"danger.{kind}", 22)):
+        for i, c in enumerate(even(f"danger.{kind}", 25)):
             yield listing(f"react.{kind}", situations[i % len(situations)], c, f"danger.{kind}.{i}", tag=c["temper"], note=ANYONE + P.DANGER_NOTE)
 
 
 def robbing():
     for (role, moment), (situations, note) in P.ROB.items():
         for i, c in enumerate(pick_cards(f"rob.{role}.{moment}", 28)):
-            yield listing(f"serv.{role}.{moment}", situations[i % len(situations)], c, f"rob.{role}.{moment}.{i}", note=ANYONE + note)
+            yield listing(f"serv.{role}.{moment}", situations[i % len(situations)], c, f"rob.{role}.{moment}.{i}", note=ANYONE + P.DANGER_NOTE + note)
 
 
 def known():
     for kind, situations in P.KNOWN.items():
-        for i, c in enumerate(pick_cards(f"known.{kind}", 28)):
+        for i, c in enumerate(even(f"known.{kind}", 25)):
             yield listing(f"react.{kind}", situations[i % len(situations)], c, f"known.{kind}.{i}", tag=c["temper"], note=ANYONE)
 
 
 def police():
     for moment, (situations, note) in P.POLICE.items():
-        for i in range(21):
+        for i in range(24):
             c = P.OFFICERS[i % len(P.OFFICERS)]
             yield listing(f"serv.police.{moment}", situations[i % len(situations)], c, f"police.{moment}.{i}", words=P.POLICE_WORDS, note=note, extra=P.POLICE_RULES,
                           moves=P.POLICE_MOVES)

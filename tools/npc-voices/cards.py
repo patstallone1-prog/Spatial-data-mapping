@@ -121,7 +121,7 @@ TEMPERS = ("hothead", "joker", "nervous", "cold", "chatty")
 #: What a temper does with a moment, for whoever writes it.
 TEMPER_SAYS = {
     "hothead": "You go off at once. It's out of your mouth before you've looked.",
-    "joker": "You say the dry thing with a straight face. You never signal it's a joke and never explain it.",
+    "joker": "Now and then something dry gets out, short, with a straight face. Mostly you just say ow like anybody.",
     "nervous": "You think it's going to get worse. You bargain, back off, double-check, talk yourself through it.",
     "cold": "You give it almost nothing. Few words, no heat, and it's worse than shouting.",
     "chatty": "You can't let it go by without telling somebody about it, even if it's only them.",
@@ -158,14 +158,13 @@ MOVES = {
     "rumour": "pass on a bit of gossip that this proves",
 }
 
-RULES = """How people here talk. Hold to all of it.
-- Say the least that gets what you want. Fragments. Drop the 'I'. Trail into nothing if interrupted.
-- Never say what you feel. Do something with it: mock, bargain, order, change the subject, go.
-- Never answer a question straight if a better answer is an insult, a price or another question.
-- No hello, no sorry, no thanks, no please. You owe them nothing.
-- Specific beats rude. A real object, a real sum, a name, a street. 'That was my lunch' beats 'watch it'.
-- If it's funny, you don't know it's funny.
-- American English, as heard in San Francisco: hills, fog, rent, street cleaning, tow trucks, dogs with better coats than people, tech money and the people it pushed out.
+RULES = """You are writing down what comes out of real people's mouths on a street in San Francisco. Hold to all of it.
+- First the body, then the mouth. It comes out broken: repeated, cut short, half a sentence, a noise and then a word. Nobody has had time to think of anything good.
+- Nobody is witty. No set-ups, no comparisons, no comebacks a writer would be proud of. If it sounds like a line in a movie, it's wrong.
+- Ordinary words. Ordinary swearing, where this person would swear, not decorated.
+- They have their own thing going on: late, on the phone, carrying something, with a friend, looking for the dog. After one word to you they are back in it.
+- They owe you nothing. No manners, no speeches, nothing explained, no naming what they feel.
+- Say it to the person in front of you, or to whoever they're with. American English. Don't bring in something from nowhere.
 Not allowed: slurs, anything sexual, anything about a race, faith, body size or sexuality, real people, real companies or brands, children in danger.
 Not allowed, because nobody talks like that: 'buddy', 'pal', 'watch where you're going', 'you got a problem', 'do I look like', 'last time I checked', 'piece of work', 'well well', 'you know what', 'look, I', 'I swear to God', 'not today', 'what is wrong with you', 'have a nice day', 'move along', 'get lost', 'keep walking', 'nice try', 'you've got some nerve', 'did your mother', 'what are you, blind', 'free country', 'own the place', 'cute'.
 Plain spoken words only: it will be read aloud. No stage directions, no asterisks, no brackets, no quotation marks, no capitals for shouting, no emoji."""

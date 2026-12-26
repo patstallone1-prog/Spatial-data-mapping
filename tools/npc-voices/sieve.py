@@ -15,7 +15,7 @@ from pathlib import Path
 POLITE = re.compile(r"\b(sorry|thanks|thank you|please|okay|hon|dear|excuse me|pardon|welcome|appreciate|my apologies|sweetheart|darling|honey)\b", re.I)
 ROUGH = re.compile(r"\b(fuck\w*|motherfuck\w*|shit\w*|bullshit|horseshit|asshole\w*|ass|dumbass|jackass|smartass|\w+-ass|goddamn\w*|damn\w*|hell|bastard\w*|son of a bitch|bitching|prick\w*|dick|dickhead\w*|crap\w*|piss\w*|screw(ed)?|balls|bullcrap|arse)\b", re.I)
 STOCK = [re.compile(p, re.I) for p in (
-    r"\b(buddy|pal|chief|bub|champ|sport|dude|bro|kiddo|sweet cheeks|princess|sunshine|hotshot|tough guy|big guy|hero|einstein|sherlock|genius|slick|cupcake|snowflake|toots|missy)\b",
+    r"\b(buddy|pal|chief|bub|champ|sport|kiddo|sweet cheeks|princess|sunshine|hotshot|tough guy|big guy|hero|einstein|sherlock|genius|slick|cupcake|snowflake|toots|missy)\b",
     r"watch (where|it\b|your step|yourself)", r"(got|have) a problem", r"do i look like", r"last time i checked", r"piece of work", r"well,? well", r"you know what\b", r"^look,", r"^listen,", r"swear to god",
     r"^not today", r"wrong with you", r"have a (nice|good|great)", r"move along", r"get lost", r"keep walking", r"nice try", r"(some|a lot of|the) nerve", r"your (mother|mama|mom) (teach|raise|never)", r"are you,? blind", r"free country", r"own the (place|sidewalk|street|road)",
     r"\bcute\b", r"personal space", r"mind your own", r"take a picture", r"lasts longer", r"didn'?t see (that|you) coming", r"bless your heart", r"what (a|the) day", r"just my luck", r"story of my life", r"trust me", r"believe me", r"no offen[sc]e", r"i understand", r"i appreciate",
@@ -73,7 +73,7 @@ def fault(t, most=16, polite=True):
         return "british"
     if polite and POLITE.search(t):
         return "polite"
-    if t.count("!") > 1:
+    if t.count("!") > 3:
         return "shouting"
     if len(re.findall(r"\blike (a|an|you|my|some|it)\b", t)) > 1:
         return "similes"

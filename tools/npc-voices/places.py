@@ -76,10 +76,10 @@ KID = ["Somebody big has just walked into you on the sidewalk.", "A grown-up you
        "A grown-up is standing on the crack you're not allowed to stand on.", "Somebody has cut in front of you in a line."]
 
 # ---- you are dangerous ----------------------------------------------------------------------------------
-DANGER_NOTE = " Real fear or real nerve, no speeches. No film talk."
+DANGER_NOTE = " You are scared like anybody would be: you freeze, stall, shout, beg, swear, or say half of something. Nothing clever."
 DANGER = {
     "gun_out": ["A stranger in the street, a few steps away, has a pistol in their hand. Not pointed at you. Not yet.", "Somebody walking your way is carrying a gun, down by their leg. You've just seen it."],
-    "weapon_out": ["A stranger is walking down the street with a brick in their hand and a look. A few steps away.", "Somebody near you has something heavy in their fist and isn't putting up shelves."],
+    "weapon_out": ["A stranger is walking down the street with a brick in their hand and a look. A few steps away.", "Somebody near you has something heavy in their fist."],
     "shot": ["A gun has just gone off. Close. You're getting down, or getting out.", "One shot, loud, in your street. Everybody's moved at once."],
     "after_shot": ["The shooting stopped a few seconds ago. You're behind a parked car, or a tree, or nothing. You say it low.", "It's gone quiet after a gunshot. You're crouched beside a stranger."],
     "fist": ["A stranger has squared up to you, fists up. Out of nowhere.", "Somebody has just swung at you and missed."],
@@ -88,7 +88,7 @@ DANGER = {
     "down_you": ["There's somebody on the ground, and the stranger who put them there is still standing over them. You say it to the stranger.", "You saw it all. That stranger knocked a person flat. They've just looked up at you."],
     "sidewalk_car": ["A car has come up over the curb and is driving along the sidewalk. Your sidewalk. You're getting out of its way.", "Somebody is driving where people walk. You've got a wall on one side."],
     "ran_over": ["A car has just hit somebody. You saw them go over the hood. The driver's sitting there.", "Somebody on foot has just been knocked down by a car, in front of you."],
-    "blood": ["A stranger has walked up with blood on their clothes, a lot of it, and is standing there like it's laundry day.", "You've just noticed that the person beside you is bleeding, or somebody was."],
+    "blood": ["A stranger has walked up with blood on their clothes, a lot of it, and is standing there.", "You've just noticed that the person beside you is bleeding, or somebody was."],
     "chase": ["Police cars, sirens, right through your street after somebody. They've just gone past you.", "There's a chase going by, two cars and then three more, and you've had to pull your feet in."],
     "police_about": ["There are police all over this corner, looking for somebody. You're just trying to get by. You say it low to whoever's next to you.", "Three police cars, lights going, nobody saying why. You're watching with a stranger."],
     "arrest": ["Police are putting a stranger in handcuffs right in front of you. You say it to the stranger, or about them.", "Somebody's face down on a police car in your street. You've stopped to watch."],
@@ -98,13 +98,13 @@ DANGER = {
 GIVE = " You are handing it over as you say it, and one of the words in the line must be 'here' or 'take'."
 OPEN = " You are opening the drawer as you say it, and one of the words in the line must be 'open', 'there' or 'take'."
 ROB = {
-    ("robbed", "comply"): (["You're being robbed in the street. A stranger wants your money. You're giving it up, and it's killing you.", "A stranger with something in their hand has asked for everything you've got. You've decided it isn't worth it. You're paying up."], GIVE),
+    ("robbed", "comply"): (["You're being robbed in the street. A stranger wants your money. You're giving it up.", "A stranger with something in their hand has asked for everything you've got. You've decided it isn't worth it. You're paying up."], GIVE),
     ("robbed", "freeze"): (["You're being robbed in the street and your hands have stopped working. You tell them where it is.", "Somebody's robbing you. You can't move. It's in a pocket and you can't get your hand to go there."], " You tell them where to find it, and one of the words must be 'take'."),
-    ("robbed", "flee"): (["Somebody's trying to rob you and you've started running. You're shouting as you go.", "They asked for your wallet. You've dropped your bag of nerves and bolted. You're yelling to the whole street."], " Shouted, running: two to eight words."),
-    ("robbed", "fight"): (["Somebody's trying to rob you and they've picked the wrong day. You're going for them.", "They want your money. You're about to hit them instead."], ""),
+    ("robbed", "flee"): (["Somebody's trying to rob you and you've started running. You're shouting as you go.", "They asked for your wallet. You've bolted. You're yelling to the whole street."], " Shouted, running: two to eight words."),
+    ("robbed", "fight"): (["Somebody's trying to rob you and you're not having it. You're going for them.", "They want your money. You're about to hit them instead."], ""),
     ("robbed", "nothing"): (["You're being robbed and you've got nothing. Nothing at all. Pockets out.", "Somebody's robbing you. You were robbed already, or you've just paid rent. There's nothing left to take."], ""),
     ("robbed", "call"): (["You've just been robbed in the street. You're on the phone to the emergency line. You're shaking and furious.", "They've gone, with your money. You've got the police on the phone and they keep asking questions."], " Your side of a phone call to the police; only your words."),
-    ("robbed", "after"): (["You've just been robbed. The one who did it is walking off. You say it to their back, or to whoever's near.", "It's over. They've got your money and you've got your knees knocking. Somebody asks if you're all right."], ""),
+    ("robbed", "after"): (["You've just been robbed. The one who did it is walking off. You say it to their back, or to whoever's near.", "It's over. They've got your money. Somebody asks if you're all right."], ""),
     ("witness", "run"): (["Somebody's robbing a person with a weapon, right there. You're off. You shout to the others.", "You've turned a corner into a robbery. You've turned straight back around. There are people behind you."], " Shouted, running: two to eight words."),
     ("witness", "freeze"): (["Somebody's being robbed two steps from you. The robber's looking at you. You're not going to be a problem.", "You've walked into the middle of a robbery. Your hands went up by themselves."], ""),
     ("witness", "call"): (["You're behind something, on the phone to the emergency line. There's a robbery going on in front of you.", "You're whispering to the police on the phone. The robber's still in the street."], " Your side of a phone call to the police; only your words."),
@@ -127,8 +127,8 @@ KNOWN = {
 }
 
 # ---- police ----------------------------------------------------------------------------------------------
-POLICE_RULES = "\nYou're an officer. Not a film one: bored, tired, sharp, underpaid, funny without meaning it. You've heard every story there is. You don't explain the law and you never say sir or ma'am more than once in ten."
-POLICE_WORDS = "Three to eleven words, mostly; one may run to sixteen."
+POLICE_RULES = "\nYou're an officer, not one from a film: bored, by the book, impatient. You say the same few things you say forty times a day. You repeat an order till it's done: 'Hands. Hands. Other one.' No threats that sound good, no wisdom, no jokes."
+POLICE_WORDS = "Half of them one to five words. The rest up to eleven; one may run to sixteen."
 POLICE_MOVES = ["order", "bait", "look", "count", "third", "warn", "agree", "plain", "place", "know", "refuse", "rank", "mishear", "leave", "deal", "drop", "price", "wish"]
 OFFICERS = [dict(zip(("id", "sex", "age", "temper", "swears", "who"), r)) for r in (
     ("p0", "m", 51, "cold", "some", "Nineteen months from a pension. Has a sandwich in the car getting warm."),

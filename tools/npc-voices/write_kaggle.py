@@ -26,7 +26,7 @@ MODELS = {
     "danspe": ["bartowski/PocketDoc_Dans-PersonalityEngine-V1.3.0-24b-GGUF", "PocketDoc_Dans-PersonalityEngine-V1.3.0-24b-Q5_K_M.gguf"],
     "harbinger": ["LatitudeGames/Harbinger-24B-GGUF", "Harbinger-24B-Q5_K_M.gguf"],
 }
-SAMPLER = {"temperature": 1.05, "min_p": 0.06, "top_p": 1.0, "top_k": 0, "repeat_penalty": 1.0, "dry_multiplier": 0.6, "dry_base": 1.75, "dry_allowed_length": 3, "xtc_probability": 0.25, "xtc_threshold": 0.12}
+SAMPLER = {"temperature": 0.95, "min_p": 0.08, "top_p": 1.0, "top_k": 0, "repeat_penalty": 1.0, "dry_multiplier": 0.4, "dry_base": 1.75, "dry_allowed_length": 4}
 
 KERNEL = r'''
 import base64, json, os, subprocess, sys, threading, time, urllib.request, zlib
@@ -92,6 +92,8 @@ def user():
 
 def start(folder, name, requests, models, hours=2.0, slots=16, ctx=2048):
     asks = [json.loads(line) for line in open(requests, encoding="utf-8")]
+    # (Those that begin alike together: the server has the beginning worked out already.)
+    asks.sort(key=lambda q: q["system"][:2400])
     keep = ("id", "section", "tag", "form", "card", "shape", "system", "user", "max")
     rows = "\n".join(json.dumps({**{k: q[k] for k in keep if q.get(k) not in (None, "")}, "seed": 1000 + i}, ensure_ascii=False) for i, q in enumerate(asks))
     data = base64.b64encode(zlib.compress(rows.encode(), 9)).decode()

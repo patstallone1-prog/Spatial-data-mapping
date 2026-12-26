@@ -3,8 +3,9 @@
 
     compose.py <work folder> <marked.jsonl>...
 
-In the work folder: ``mine.txt`` (lines of ours: "@react.bump hothead" or "@serv.police.stop", then a line each), which
-go first; ``out.txt`` (lines read and thrown out); ``edits.txt`` ("old => new", a line put right). A section's lines are
+In the work folder: ``mine*.txt`` (lines of ours: "@react.bump hothead" or "@serv.police.stop", then a line each), which
+go first; ``out.txt`` (lines read and thrown out); ``edits.txt`` ("old => new", a line put right);
+``calls.txt`` (calls of ours: "doing shape", its lines, ``stare:``, ``close:``). A section's lines are
 the best marked that keep it varied: no first word twice while there is another, a rough word in about three of ten.
 """
 import collections
@@ -29,8 +30,8 @@ TYPE_OF = {c["id"]: c["type"] for c in cards()}
 
 def read_hand(folder):
     mine, out, edits, at = collections.defaultdict(list), set(), {}, None
-    for name in ("mine.txt", "out.txt", "edits.txt"):
-        f = folder / name
+    for f in [*sorted(folder.glob("mine*.txt")), folder / "out.txt", folder / "edits.txt"]:
+        name = "mine.txt" if f.name.startswith("mine") else f.name
         if not f.exists():
             continue
         for row in f.read_text(encoding="utf-8").splitlines():
@@ -100,6 +101,17 @@ def main(folder, files):
                     by[(q["section"], q.get("tag", ""))].append(q)
             else:
                 whole[q["section"]].append(q)
+    if (folder / "calls.txt").exists():
+        q = None
+        for row in (folder / "calls.txt").read_text(encoding="utf-8").splitlines():
+            head = row.split()
+            if len(head) == 2 and head[0] in P.DOING:
+                q = {"id": f"mine.{head[0]}.{head[1]}", "form": "call", "shape": head[1], "card": head[1], "mark": 9.5, "lines": []}
+                whole[f"call.{head[0]}"].append(q)
+            elif row.startswith(("stare: ", "close: ")):
+                q[row[:5]] = row[7:]
+            elif row:
+                q["lines"].append(row)
     made = collections.Counter()
 
     def section(name, kind, tag="", n=None, aim=ROUGH_AIM, first=None):
