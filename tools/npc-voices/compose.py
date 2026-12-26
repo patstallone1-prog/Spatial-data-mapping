@@ -236,9 +236,13 @@ def main(folder, files):
     for doing in P.DOING:
         rows, shapes, who = sorted(whole.get(f"call.{doing}", []), key=lambda q: -(q.get("mark") or 0)), set(), set()
         rows = [q for q in rows if q["id"] not in out]
-        for loose in (False, True):
+        for loose in (False, True, None):       # (None: "shaken", three calls for each thing that can have happened.)
             for q in rows:
-                if len(shapes) >= P.CALLS_EACH or q.get("used") or (not loose and (q["shape"] in shapes or q["card"] in who)) or q["shape"] in shapes:
+                if loose is None and doing == "shaken" and not q.get("used") and len(shapes) < 15 and sum(x.startswith(q["shape"]) for x in shapes) < 3:
+                    q["event"], q["shape"] = q["shape"], f"{q['shape']}.{len(shapes)}"
+                elif loose is None or doing == "shaken":
+                    continue
+                if (len(shapes) >= P.CALLS_EACH and doing != "shaken") or q.get("used") or (not loose and (q["shape"] in shapes or q["card"] in who)) or q["shape"] in shapes:
                     continue
                 q["used"] = True
                 put = lambda t: edits.get(t, t) if t else t
@@ -263,7 +267,7 @@ def main(folder, files):
                 who.add(q["card"])
                 made["call"] += 1
                 types = f" types={','.join(P.DOING_TYPES[doing])}" if doing in ("cab", "delivering", "building_site", "guard") else ""
-                phone.append([f"@phone {doing}{types}", *[f"m: {put(t)}" for t in q["lines"][:9] if put(t)], f"stare: {put(q['stare'])}", f"close: {put(q['close'])}"])
+                phone.append([f"@phone {doing}{types}{' event=' + q['event'] if q.get('event') else ''}", *[f"m: {put(t)}" for t in q["lines"][:9] if put(t)], f"stare: {put(q['stare'])}", f"close: {put(q['close'])}"])
                 made["call lines"] += len(q["lines"]) + 2
         if rows and len(shapes) < P.CALLS_EACH:
             short.append(f"call.{doing}: {len(shapes)} of {P.CALLS_EACH}")

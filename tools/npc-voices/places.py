@@ -346,6 +346,7 @@ DOING = {
     "walking": ("walking along a street, on your way somewhere that doesn't much matter", "the street, somebody in your way, a corner you nearly missed"),
     "waiting": ("standing on a sidewalk, waiting for somebody", "the time, the ones who aren't who you're waiting for, your feet"),
     "watching_trouble": ("across the street from some trouble, watching it", "what you can see, as it happens, told to the other person; stay out of it"),
+    "shaken": ("standing in the street, and something has happened to you, just now", "your hands, who's looking at you, where they went"),
 }
 DOING_TYPES = {"cab": ["busdriver"], "delivering": ["courier"], "building_site": ["contractor"], "guard": ["security"], "pushing_child": ["parent"], "dog": ["dogwalker", "local", "retiree", "tech"],
                "running": ["jogger", "tech", "local", "nurse"]}
@@ -360,6 +361,14 @@ Only your half is heard: {turns} lines, one a line, numbered. Each is what you s
 Then two more lines:
 stare: what you say to a stranger who's stopped to listen in on your call
 close: what you say into the phone because the stranger's now stood right next to you"""
+#: The calls of somebody "shaken": what has just happened to them, so what the call is about (npc-script.mjs SHAKEN).
+SHAKEN = [
+    ("shoved", "A stranger has just shoved you, for nothing, and walked off. You're telling them. You want them to be angrier than they are."),
+    ("hit", "A stranger has just punched you in the face. You called before you'd thought who you were calling."),
+    ("car", "A car has just missed you by inches. You're all right. You keep saying you're all right."),
+    ("soaked", "A car has just gone through a puddle and soaked you, on your way to something that matters."),
+    ("shots", "Somebody has just fired a gun on this street. You were right there. You've got to tell somebody you're alive and they won't stop asking questions."),
+]
 SHAPES = [
     ("dumped", "You're being broken up with, by someone who's got a list."),
     ("dumping", "You're breaking up with somebody and they think you're talking about something else."),

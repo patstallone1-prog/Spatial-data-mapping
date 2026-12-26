@@ -244,7 +244,9 @@ export function overheard(a, b, ctx = {}) {
 
 //: What the calls are written for: what somebody is doing while they are on the telephone.
 export const DOING = ["late_work", "home_beaten", "smoke", "bus_stop", "on_bus", "crossing", "line_food", "eating_alone", "carrying", "lost_car", "parked_car", "ticket", "dog", "running", "gym",
-  "pushing_child", "bike_lock", "outside_bar", "drunk_home", "bench", "delivering", "cab", "sweeping", "building_site", "guard", "closing_shop", "walking", "waiting", "watching_trouble"];
+  "pushing_child", "bike_lock", "outside_bar", "drunk_home", "bench", "delivering", "cab", "sweeping", "building_site", "guard", "closing_shop", "walking", "waiting", "watching_trouble", "shaken"];
+//: What can have just happened to somebody who is "shaken": the calls say which (``event``).
+export const SHAKEN = ["shoved", "hit", "car", "soaked", "shots"];
 const TRADE = { street_cleaner: "sweeping", construction: "building_site", security_guard: "guard", night_auditor: "guard", parking_attendant: "guard", delivery_driver: "delivering", mail_carrier: "delivering", taxi_driver: "cab" };
 const COUNTER = new Set(["clerk", "grocer", "barista", "baker", "stylist", "laundry_attendant", "attendant", "pharmacist", "pharmacy_tech", "bartender", "server"]);
 //: What they are doing, by what their day says of them ({activity, moving, speed, gesture, carrying, person,
@@ -279,7 +281,7 @@ export function doingOf(e = {}, { hour = 12, kindAt = () => null, dogOf = null }
 export function phoneMonologue(person, ctx = {}) {
   const c = who(person, ctx), all = script().monologues, heard = new Set(ctx.recent || []);
   if (c.age < 18) return null;
-  const by = (want) => all.filter((m) => m.doing === want && (!m.types || m.types.includes(c.type)));
+  const by = (want) => all.filter((m) => m.doing === want && (!m.event || m.event === ctx.event) && (!m.types || m.types.includes(c.type)));
   const list = ctx.doing ? by(ctx.doing) : [...by("walking"), ...by("waiting")];
   // (All of them heard this hour: nobody makes the same call twice in your hearing.)
   const fresh = list.filter((m) => !heard.has(m.lines[0].id));

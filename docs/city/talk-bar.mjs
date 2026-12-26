@@ -5,6 +5,7 @@
 // sound-player.mjs, with the mouth following the recording (npc-figures.mjs ``mouth``).
 import { Conversation } from "./talk-run.mjs";
 import { createManners } from "./street-manners.mjs";
+import { hash32 } from "./people.mjs";
 import { JAW_FPS, addPackMeta, beatAt, clipFor, doingOf, linesOf, overheard, phoneMonologue, playerVoice, react, setPlayerSex, setScript, setVoices, voiceFor } from "./npc-script.mjs";
 
 const CSS = `
@@ -231,13 +232,15 @@ export function createTalkBar(v) {
         if (o) { heard(...o.turns.map((q) => q.id)); let t = now + 0.3; for (const turn of o.turns) { const [en, who] = turn.speaker === "a" ? [e, A] : [other, B]; queue.push({ t, run: () => { if (Math.hypot(en.x - v.me().x, en.z - v.me().z) < HEAR_M * 1.6) speak(en.id, who, turn, en, { db: 62 }); } }); t += (S.voices ? clipFor(turn.id, voiceFor(who))?.length : 0) || LINE_S(turn.text) * 0.8; t += 0.35; } return; }
       }
       // One on the telephone: their half of it.
-      if (v.onPhone(e) && !chats.has(`p:${e.id}`)) {
-        const who = v.personOf(e), doing = doingOf(e, { hour: v.hour(), kindAt: v.kindAt, dogOf: v.dogOf }), m = who && doing && phoneMonologue(who, { doing, seed: `${e.id}|${Math.floor(now / 90)}`, recent: recent() });
+      const up = calling(e);
+      if ((up || v.onPhone(e)) && !chats.has(`p:${e.id}`)) {
+        const who = v.personOf(e), doing = up ? "shaken" : doingOf(e, { hour: v.hour(), kindAt: v.kindAt, dogOf: v.dogOf }), m = who && doing && phoneMonologue(who, { doing, event: up?.event, seed: `${e.id}|${Math.floor(now / 90)}`, recent: recent() });
         chats.set(`p:${e.id}`, now + 75);
         if (m) {
           heard(...m.lines.map((l) => l.id)); let t = now + 0.2; const tag = `call:${e.id}`, voice = voiceFor(who);
           // (Heard where they are by then: they walk on as they talk.)
           for (const line of m.lines) { queue.push({ t, tag, run: () => { const q = v.people().find((x) => x.id === e.id); if (q && !speaking.has(q.id)) speak(e.id, who, line, q, { db: 62 }); } }); t += ((S.voices && clipFor(line.id, voice)?.length / (voice?.rate || 1)) || LINE_S(line.text)) + 0.9 + (String(line.id).charCodeAt(1) % 7) * 0.22; }
+          if (up) up.until = t;
           if (!call) call = { id: e.id, who, m, tag, near: null, until: t };
           return;
         }
@@ -250,7 +253,15 @@ export function createTalkBar(v) {
   //: word, once. Nobody else speaks unasked; a friend speaks first when you go up to them (talk-run.mjs).
   const known = new Map();      // (id: {kind, t, said})
   const KNOWN_EVERY_S = 600, KNOWN_M = 6, WRONGED = { shove: "known_sore", bump_again: "known_sore", splash: "known_sore", walk_off: "known_cool", punched: "known_scared", gun_out: "known_scared", ran_over: "known_scared" };
-  const wronged = (kind, e) => { const k = WRONGED[kind]; if (k && e?.id) known.set(e.id, { kind: k, t: now, said: now }); };
+  //: Something has just happened to somebody: half of them get their phone out a little after and tell someone (doing
+  //: "shaken", npc-script.mjs). ``shaken``: id -> {event, from, until}.
+  const shaken = new Map(), HAPPENED = { shove: "shoved", bump_again: "shoved", punched: "hit", near_miss: "car", splash: "soaked", shot: "shots" };
+  const calling = (e) => { const s = shaken.get(e.id); return s && now > s.from && now < s.until && !e.down && !e.chat && !e.fall && S.who?.id !== e.id ? s : null; };
+  const wronged = (kind, e) => {
+    const k = WRONGED[kind], event = HAPPENED[kind];
+    if (event && e?.id && !e.car && (e.entry?.person?.age ?? 30) >= 18 && hash32(e.id, kind, Math.floor(now / 60)) % 2) shaken.set(e.id, { event, from: now + 9 + hash32(e.id) % 9, until: now + 50 }); 
+    if (k && e?.id) known.set(e.id, { kind: k, t: now, said: now });
+  };
   let knownAt = 0;
   function recognize(people) {
     if (S.conv || now - knownAt < 1) return;
@@ -339,6 +350,8 @@ export function createTalkBar(v) {
         if (S.nextCall === null) S.nextCall = now + CALLS_EVERY_S[0] * (0.4 + Math.random() * 0.6);
         if (now > S.nextCall) { S.nextCall = now + CALLS_EVERY_S[0] + Math.random() * (CALLS_EVERY_S[1] - CALLS_EVERY_S[0]); const kinds = v.callers(); if (kinds.length) ring(kinds[Math.floor(Math.random() * kinds.length)]); }
       }
+      if (shaken.size) for (const [id, q] of shaken) if (now > q.until + 2) shaken.delete(id);
+      if (shaken.size) for (const e of people) if (e.gesture?.key === `${e.id}:shaken`) { if (!calling(e)) e.gesture = null; } else if (calling(e)) e.gesture ||= { kind: "phone", f: 1, key: `${e.id}:shaken` };
       if (now - S.heardAt > 0.8) { S.heardAt = now; listen(people); }
       listenIn(people); remark(people); recognize(people);
       draw();

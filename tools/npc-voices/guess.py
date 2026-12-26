@@ -112,7 +112,7 @@ def asks(rows, everywhere):
     part = collections.Counter()
     rows = sorted(rows, key=lambda q: q["section"])
     doing = {k: v[0] for k, v in P.DOING.items()}
-    shapes = dict(P.SHAPES)
+    shapes = dict([*P.SHAPES, *P.SHAKEN])
     about = {k: f"{a} and {b}: {what}" for k, _, a, b, what in P.PAIRS}
     table = lambda six, say: "\n".join(f"{'ABCDEF'[i]}: {say(s)}" for i, s in enumerate(six))
     for q in rows:

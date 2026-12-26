@@ -157,6 +157,8 @@ test("a call is chosen by what its speaker is doing, and is not made twice in yo
     assert.ok(!heard.includes(m.lines[0].id)); heard.push(...m.lines.map((l) => l.id));
   }
   assert.equal(S.phoneMonologue(person(1, { age: 9 }), { doing: "bus_stop" }), null);
+  // (Somebody something has just happened to tells of that, and of nothing else.)
+  for (const event of S.SHAKEN) for (let i = 0; i < 6; i += 1) { const m = S.phoneMonologue(person(i, { age: 30 }), { doing: "shaken", event, seed: i }); assert.equal(script.monologues.find((q) => q.id === m?.id)?.event, event); }
 });
 
 test("what is said to what you do comes in their temper, and is not said twice in an hour", () => {

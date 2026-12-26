@@ -192,10 +192,10 @@ def topics():
 def calls():
     n, plain = 0, hand_calls()
     for doing, (where, words) in P.DOING.items():
-        for i in range(P.CALLS_EACH * 4):
-            shape = P.SHAPES[(n * 7 + i * 11) % len(P.SHAPES)]
+        for i in range(60 if doing == "shaken" else P.CALLS_EACH * 4):
+            shape = P.SHAKEN[i % len(P.SHAKEN)] if doing == "shaken" else P.SHAPES[(n * 7 + i * 11) % len(P.SHAPES)]
             types = P.DOING_TYPES.get(doing)
-            c = pick_cards(f"call.{doing}", 40, (lambda c: c["type"] in types) if types else (lambda c: c["age"] >= 18))[i]
+            c = pick_cards(f"call.{doing}", 60 if doing == "shaken" else 40, (lambda c: c["type"] in types) if types else (lambda c: c["age"] >= 18))[i]
             key = f"call.{doing}.{i}"
             some = "\n\n".join("\n".join(rows) for _, _, rows in rng("shown", key).sample([q for q in plain if q[0] != doing], 2))
             yield {"id": key, "section": f"call.{doing}", "tag": "", "form": "call", "n": 8, "card": c["id"], "shape": shape[0], "system": head(key) + body(c),

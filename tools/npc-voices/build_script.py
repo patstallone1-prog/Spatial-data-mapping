@@ -7,7 +7,7 @@ Format, one item a line:
   o: opener    > Word    y: player says    r: reply    >> Word (a second step, under the last >)
   @leave       w: hint word    y: / r: lines
   @over name [types=a,b]     a: / b: turns
-  @phone doing [types=a,b]   m: one half of a call by someone doing that; stare: close: said if you listen in
+  @phone doing [types=a,b] [event=x]   m: one half of a call by someone doing that; stare: close: said if you listen in
   @react kind                l: lines
   @clerk kind moment         l: lines
   @serv role moment          l: lines   (role "you": the player's own; a face's id: only in its voice)
@@ -164,6 +164,8 @@ def build():
                     n = calls[rest[0]] = calls.get(rest[0], 0) + 1
                     key, turns = f"{rest[0]}.{n}", []
                     node = {"id": key, "doing": rest[0], "lines": turns}
+                    if "event" in opts:
+                        node["event"] = opts["event"]
                     if "types" in opts:
                         node["types"] = opts["types"].split(",")
                     doc["monologues"].append(node)

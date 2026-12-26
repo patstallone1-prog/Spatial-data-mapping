@@ -1,6 +1,6 @@
 # 179. Street talk: the plan for rewriting what people say
 
-Status: plan, 25 December 2026. Nothing in the game has changed yet.
+Status, 26 December 2026: reactions, danger, robbing and the police are written, read and in the script; the rest is being written. Nothing is recorded yet.
 
 ## 1. What is wrong now, counted
 
@@ -74,6 +74,21 @@ Each "line" below is a different thing to say, not a rewording.
 | **On the phone to a friend**, by what they are doing | 260 calls | 6 to 9 | 1,950 |
 | **Texts** | 40 | 8 | 320 |
 | **Total** | | | **about 12,300** |
+
+### How the game picks a call
+
+`talk-bar.mjs` asks this about everyone within hearing who has a telephone at their ear (`v.onPhone`), once in 75 seconds each. The page and Unreal's sidecar run the same code.
+
+1. **Has something just happened to them?** Somebody you shoved, bumped twice, punched, soaked or nearly ran over, or who was near a shot, gets their
+   phone out 9 to 17 seconds later (half of them do, grown people only) and tells someone about *that*: `doing` is `shaken`, and `event` says which
+   (`shoved hit car soaked shots`).
+2. **Else, what are they doing?** `doingOf(entry)` in `npc-script.mjs` reads it from what the city already knows, first match wins: watching trouble,
+   locking a bicycle, their own job (sweeping, a building site, guarding, delivering, a cab), on a break, closing the shop, a crossing, a queue for food, a
+   taxi, a bus stop, a table, a bench, the dog, running, back to the car (a ticket, or cannot find it), the gym, carrying, late for work, heading home (beaten, or
+   drunk at night), walking, outside a bar, waiting. No match: no call is heard, only the pose.
+3. **Which of those calls?** Only ones written for that doing, for that job or type of person if the call names one (three times as likely as an open
+   one), and none whose first line you have heard within the hour. If all have been heard, there is silence and not a call of another kind.
+4. **You, listening.** Stand still and look for a while: `stare`. Come right beside them: `close`. Either ends what you hear.
 
 ### Phone calls, by what the person is doing
 
