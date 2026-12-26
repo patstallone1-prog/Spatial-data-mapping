@@ -127,6 +127,9 @@ public:
     /** Turned to a way at once (carried over a sill: KerbsideGlass.h). */
     void FaceNow(float Yaw) { Heading = Yaw; SetActorRotation(FRotator(0.f, Yaw, 0.f)); }
     bool IsHeldFast() const { return bHeldFast; }
+    /** In a game of basketball (KerbsideHoops.h): your body, place and view are the game's till it is over. */
+    void PlayBall(bool bOn, TSubclassOf<class UAnimInstance> Moves);
+    void StandAtBall(const FVector& Feet, float BodyYaw, float Scale);
     bool IsFlying() const { return bFlying; }
     /** The code's next place once ``Pressed`` (0 up, 1 down, 2 left, 3 right) at place ``At``: 8 is the whole of it. Pure. */
     static int32 CodeNext(int32 At, int32 Pressed)
@@ -210,6 +213,9 @@ private:
     float WaitingYaw = 0.f, WaitedSeconds = 0.f, TilesInFor = 0.f, SafeZ = 0.f, SinceSafe = 0.f, HomeWait = 30.f;
     bool bDark = false, bWaiting = false, bSeeAlongThen = false, bSafe = false, bHomeDone = false;
     int32 Wearing = INDEX_NONE;
+    /** How you were before the game: your body on you, and the view. */
+    struct { FTransform Body; float Arm = 342.f; FVector Side = FVector::ZeroVector; bool bClips = false, bEyes = false; } BeforeBall;
+    bool bAtBall = false;
     bool bHeldFast = false, bIndoorsBelow = false, bFlying = false, bWasBehind = false;
     int32 CodeAt = 0;
     double CodeLast = 0.0;

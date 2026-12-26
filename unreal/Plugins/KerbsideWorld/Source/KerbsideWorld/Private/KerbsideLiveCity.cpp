@@ -1,4 +1,5 @@
 #include "KerbsideLiveCity.h"
+#include "KerbsideHoops.h"
 #include "KerbsideShopFloor.h"
 
 #include "Animation/AnimInstance.h"
@@ -139,6 +140,9 @@ void AKerbsideLiveCity::BeginPlay()
     Params.ObjectFlags |= RF_Transient;
     Play = GetWorld()->SpawnActor<AKerbsidePlay>(AKerbsidePlay::StaticClass(), FTransform::Identity, Params);
     if (Play) { Play->City = this; Play->BoxMaterial = PlayMaterial.LoadSynchronous(); }
+    // And the basketball on its courts (KerbsideHoops.h).
+    Hoops = GetWorld()->SpawnActor<AKerbsideHoops>(AKerbsideHoops::StaticClass(), FTransform::Identity, Params);
+    if (Hoops) Hoops->City = this;
 }
 
 void AKerbsideLiveCity::Tell(const FString& Body)

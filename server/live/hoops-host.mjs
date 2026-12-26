@@ -57,8 +57,8 @@ export class HoopsHost {
   }
   //: Unreal's bodies, as they are told: the player's own is "you".
   body(b) {
-    const made = new HostBody(b); if (b.name === "you") { this.you = made; return { ok: true, index: -1, height: made.height }; }
-    const i = this.bodies.findIndex((o) => o.name === b.name); if (i >= 0) this.bodies[i] = made; else this.bodies.push(made); return { ok: true, index: i >= 0 ? i : this.bodies.length - 1, height: made.height };
+    const made = new HostBody(b); const said = { ok: true, height: made.height, moved: made.moved, hips: made.hips }; if (b.name === "you") { this.you = made; return { ...said, index: -1 }; }
+    const i = this.bodies.findIndex((o) => o.name === b.name); if (i >= 0) this.bodies[i] = made; else this.bodies.push(made); return { ...said, index: i >= 0 ? i : this.bodies.length - 1 };
   }
   open(i) {
     const c = this.courts[i], C = makeCourt({ ...c, y: 0 }), site = { i, c, C, seed: hash(c.id), who: new Map(), check: 0, d: 0, events: [], day: null, list: null };
