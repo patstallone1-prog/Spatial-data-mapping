@@ -105,13 +105,13 @@ export function createPolice(api) {
   //: Those in the chase: each looks for himself. ``u.sees``: has you in sight, and knows it is you; kept while he can see you at all.
   function feelUnit(u, dt, you, noises) {
     if (u.wait > 0 || u.phase === "stop") return; const S = chase.state, M = (u.mind ||= mindOf()), o = u.officer, eye = o ? { id: u.id, x: o.x, z: o.z, yaw: o.yaw } : { id: u.id, x: u.x, z: u.z, yaw: u.eyes ?? u.yaw, car: true, v: u.v };
-    if (u.sees) { if (seeing(eye, you)) u.blind = 0; else if ((u.blind = (u.blind || 0) + dt) > 0.6) { u.sees = false; Object.assign(M, { s: 0.8, level: "suspicious", step: null, at: null, quiet: 0 }); } }
+    if (u.sees) { if (seeing(eye, you) || (u.past && dist(u, you) < PAST.mirror_m && line(eye, you))) u.blind = 0; else if ((u.blind = (u.blind || 0) + dt) > 0.6) { u.sees = false; Object.assign(M, { s: 0.8, level: "suspicious", step: null, at: null, quiet: 0 }); } }
     else { const { heard, did } = feel(M, eye, dt, you, noises); u.eyes = o ? null : did.turn; if (M.level === "certain") { u.sees = true; u.blind = 0; }
       // (Heard, and looked for: that is where he goes, or as near as he can tell.)
       else if (M.level === "suspicious" && heard.length) { const h = heard.reduce((a, b) => (b.loud > a.loud ? b : a)); if (!(u.know?.t > S.t - 2)) u.know = { x: h.x, z: h.z, yaw: null, speed: 0, driving: h.kind === "tyres" || h.kind === "engine", t: S.t, heard: true }; } }
     if (u.sees) { u.know = { x: you.x, z: you.z, yaw: you.yaw, speed: you.speed, driving: you.driving, t: S.t }; S.report = { clothes: you.clothes, build: you.build }; }
     // (The plate, by whoever is behind or beside you long enough: read once, it is everybody's. In another car nobody has it.)
-    if (u.sees && !o && you.driving && you.speed > 1 && dist(u, you) < Q.plate_m) { if ((u.reads = (u.reads || 0) + dt) > Q.plate_s && S.plate !== plateNow()) { S.plate = plateNow(); notify("They have read your plate: every car knows it now."); } } else u.reads = 0;
+    if (u.sees && !o && you.driving && you.speed > 1 && dist(u, you) < Q.plate_m) { if ((u.reads = (u.reads || 0) + dt) > Q.plate_s && S.plate !== plateNow()) { S.plate = plateNow(); if (![...units.values()].some((q) => q.plateRead)) notify("They have read your plate: every car knows it now."); } } else u.reads = 0;
     if (u.know && u.know.t === S.t && !(S.t < (u.radio || 0))) { u.radio = S.t + SE.radio.every_s; (S.air ||= []).push({ at: S.t + SE.radio.delay_s, know: { ...u.know, by: u.id } }); }
   }
   //: What this one knows of where you are: what he sees, or the last he saw, heard, or was told over the radio.
@@ -486,6 +486,8 @@ export function createPolice(api) {
     }
     u.opening = undefined;
     if (driving && u.part === "behind" && (u.sees ? !guided || onYourTail(u, you) : u.onTrail && u.d < u.trail.s[u.trail.s.length - 1] - 1)) { pursue(u, dt); return; }
+    // (One is on your tail, and here is another behind you: it does not follow the follower. Past you, and slower in front: shut in.)
+    if (known && driving && u.part !== "behind" && (u.sees || u.inLine) && pastYou(u, you, dt)) return; u.past = u.inLine = false;
     if (!known && u.phase === "pursuit") { u.phase = "search"; u.siren = true; u.trail = null; u.turn = 0; u.route = null; }
     if (u.onTrail) { u.onTrail = false; u.trail = null; u.route = null; }
     let to;
@@ -507,6 +509,25 @@ export function createPolice(api) {
     const dx = you.x - u.x, dz = you.z - u.z, L = Math.hypot(dx, dz) || 1, ahead = (-Math.sin(u.yaw) * dx - Math.cos(u.yaw) * dz) / L;
     if (L > 45 || ahead < 0.85 || blocked(u.x, u.z, you.x, you.z)) return false;
     beginPursuit(u); u.onTrail = true; u.d = 0; u.aside = 0; u.goAside = 0; u.planned = 0; return true;
+  }
+  //: Up your trail, round you, and on to a length and a half ahead, there to slow down. false: not from here, or you have turned off.
+  const PAST = { on_m: 11, near_m: 60, quicker_ms: 6, brake_ms: 5, side_m: 2.9, mirror_m: 25, line_m: 9 };   // (in front of you, he has you in his mirrors)
+  function pastYou(u, you, dt) {
+    // (One of them, with another on your tail: they do not all go by into the one place. The rest in a line behind the tail, ready when you shake that one.)
+    const others = [...units.values()].filter((q) => q !== u && q.phase === "pursuit" && (q.onTrail || (!guided && q.sees))), first = !others.some((q) => q.past);
+    if (!others.some((q) => !q.past && !q.inLine) || dist(u, you) > PAST.near_m || !onYourTail(u, you)) { u.past = u.inLine = false; return false; }
+    u.past = first; u.inLine = !first; if (u.sees) addTrail(u, you);
+    const T = u.trail, end = T.s[T.s.length - 1], yaw = car.yaw || 0, f = { x: -Math.sin(yaw), z: -Math.cos(yaw) }, on = (you.x - u.x) * f.x + (you.z - u.z) * f.z, v = Math.abs(car.speed);
+    // (In front of you, and you have gone another way: from where it is, by the streets.)
+    if (u.d > end + 2 && (on > 0 || Math.cos(u.yaw - yaw) < 0.8)) { u.past = u.inLine = false; u.onTrail = false; u.trail = null; u.route = null; u.d = 0; return false; }
+    const pose = (d) => (d <= end ? alongTrail(T.pts, T.s, d) : { x: you.x + f.x * (d - end), z: you.z + f.z * (d - end), yaw });
+    const stop = first ? end + PAST.on_m : end - 9 - PAST.line_m * (1 + others.filter((q) => q.inLine && String(q.id) < String(u.id)).length);
+    const gap = stop - u.d, want = first && u.d > end + PAST.on_m - 3 ? (v < Q.shut_ms * 1.5 ? 0 : v - PAST.brake_ms) : Math.max(0, Math.min(cornerPace(u, T), first ? v + PAST.quicker_ms : v + gap * 0.45));
+    if (guided) { onward(u, dt, want, pose, Math.max(stop, u.d)); return true; }
+    u.v += Math.max(-9 * dt, Math.min(5 * dt, want - u.v)); const by = first && Math.abs(u.d - end) < 16 && u.d < end + 7 ? 1 : 0; u.aside = (u.aside || 0) + (by * PAST.side_m - (u.aside || 0)) * Math.min(1, dt * 2.2);
+    // (Out beside you before it is level with you.)
+    u.d = Math.max(u.d, Math.min(stop, u.aside < 2.2 && u.d < end - 5.5 ? end - 5.5 : Infinity, u.d + Math.max(0, u.v) * dt)); const p = pose(u.d);
+    u.x = p.x - Math.cos(p.yaw) * u.aside; u.z = p.z + Math.sin(p.yaw) * u.aside; u.yaw = p.yaw; return true;
   }
   //: Whether this car's officer gets out now: near you, on foot, so many already are, one after another.
   function mayGetOut(u, you) {
@@ -614,10 +635,10 @@ export function createPolice(api) {
     if (arrest || pinned) { if (arrest) endChase(false); return; }
     const eye = (u) => u.officer || u, sees = [...units.values()].filter((u) => u.sees && u.phase !== "stop" && u.phase !== "leaving").sort((a, b) => dist(eye(a), you) - dist(eye(b), you));
     if (sees.length && !S.found) notify("They have seen you.");
-    const parts = partsFor(all.length), spot = S.net || S.about; [...all].sort((a, b) => (b.part === "behind" ? 1 : 0) - (a.part === "behind" ? 1 : 0) || dist(a, spot) - dist(b, spot)).forEach((u, k) => { u.part = parts[k]; u.place = k; });
+    const parts = partsFor(all.length), spot = S.net || S.about; [...all].sort((a, b) => (a.past ? 1 : 0) - (b.past ? 1 : 0) || (b.part === "behind" ? 1 : 0) - (a.part === "behind" ? 1 : 0) || dist(a, spot) - dist(b, spot)).forEach((u, k) => { u.part = parts[k]; u.place = k; });
     if (all.length < chase.due() && all.length && (S.refill = (S.refill || 0) + dt) > 2) { S.refill = 0; sendOut({ ...all[0].crime, x: S.about.x, z: S.about.z }); }
     // (Stopped in your car with them by you: shut in, or held up by the street. It is over, sooner with one before and one behind.)
-    { const by = car.active && Math.abs(car.speed) < Q.pull_over_ms ? all.filter((u) => u.sees && !u.officer && dist(u, you) < Q.shut_m).sort((a, b) => dist(a, you) - dist(b, you)) : []; S.shut = by.length ? (S.shut || 0) + dt : 0; if (S.shut >= (by.length > 1 ? Q.boxed_s : Q.pull_over_s)) { S.shut = 0; startStop(by[0]); return; } }
+    { const v = Math.abs(car.speed), by = car.active && v < Q.shut_ms ? all.filter((u) => u.sees && !u.officer && dist(u, you) < Q.shut_m).sort((a, b) => dist(a, you) - dist(b, you)) : [], on = (u) => -(u.x - you.x) * Math.sin(car.yaw || 0) - (u.z - you.z) * Math.cos(car.yaw || 0), boxed = by.some((u) => on(u) > 0) && by.some((u) => on(u) < 0); S.shut = by.length && (boxed || v < Q.pull_over_ms) ? (S.shut || 0) + dt : 0; if (S.shut >= (boxed ? Q.boxed_s : Q.pull_over_s)) { S.shut = 0; startStop(by[0]); return; } }
     const armed = Boolean(api.armed?.());
     // (Whoever may fire is an officer out of the car, never the car: one 24 m off with nobody out of it did.)
     const now = { armed, severity: S.severity, attacked: S.attacked }, by = sees.find((u) => u.officer) || null;

@@ -117,7 +117,21 @@ test("a patrol car on its round, nobody reported: walked past, nothing; somethin
 test("in your car, stopped with them by you: it is over, sooner shut in by two; and a plate one of them read is known to every car, in that car only", async () => {
   const c = city(); Object.assign(c.car, { active: true, x: 6, z: 4, yaw: 0, speed: 8, plate: "8ABC123" }); await c.report();
   // (Driven slowly along with them behind: the plate is read, and said once.)
-  const read = await c.step(120, () => { if (c.police.chase.found) c.car.z -= 0.6; Object.assign(c.you, { x: c.car.x, z: c.car.z }); }, () => Boolean(c.police.chase.plate)); assert.ok(read !== null, c.said.join(" | ")); assert.equal(c.police.chase.plate, "8ABC123"); assert.equal(c.said.filter((s) => s.includes("read your plate: every")).length, 1);
+  const read = await c.step(120, () => { if (c.police.chase.found) c.car.z -= 0.6; Object.assign(c.you, { x: c.car.x, z: c.car.z }); }, () => Boolean(c.police.chase.plate)); assert.ok(read !== null, c.said.join(" | ")); assert.equal(c.police.chase.plate, "8ABC123"); assert.equal(c.said.filter((s) => s.includes("read your plate")).length, 1);
   // (Held up in the street.)
   c.car.speed = 0; const t = await c.step(60, () => {}, () => c.police.units().some((u) => u.phase === "stop")); assert.ok(t !== null, `stopped where you stood: ${c.said.join(" | ")}`);
+});
+
+test("driving, with one of them on your tail: the next goes past you and slows in front, and you are shut in; no two of them in one place", async () => {
+  const c = city(), way = { x: 0, z: -1 }; Object.assign(c.car, { active: true, x: 0, z: 4, yaw: 0, speed: 12, plate: "8ABC123" }); const at = () => Object.assign(c.you, { x: c.car.x, z: c.car.z }); at(); await c.report();
+  // (Round and round four blocks, braking for whatever stands or slows in front.)
+  let past = false, together = 0; const corners = [[0, -300], [300, -300], [300, 300], [0, 300]]; let k = 0;
+  const end = await c.step(400, () => {
+    const [x, z] = corners[k], dx = x - c.car.x, dz = z - c.car.z, L = Math.hypot(dx, dz), f = { x: dx / (L || 1), z: dz / (L || 1) }, V = c.police.vehicles().map((v) => ({ v, on: (v.x - c.car.x) * f.x + (v.z - c.car.z) * f.z, by: Math.abs(-(v.x - c.car.x) * f.z + (v.z - c.car.z) * f.x) }));
+    const ahead = V.filter((q) => q.on > 0.5 && q.by < 2.2).sort((a, b) => a.on - b.on)[0], want = ahead && ahead.on < 8 + c.car.speed ? Math.max(0, (ahead.on - 6.5) * 0.8) : 12; c.car.speed += Math.max(-0.8, Math.min(0.4, want - c.car.speed)); if (c.car.speed < 0.05) c.car.speed = 0;
+    const st = c.car.speed * 0.1; if (L < 2) k = (k + 1) % 4; else { c.car.x += f.x * st; c.car.z += f.z * st; c.car.yaw = Math.atan2(-f.x, -f.z); } at();
+    if (c.police.chase.found) for (const a of V) for (const b of V) if (a !== b && a.v.id < b.v.id && Math.abs(a.on) < 40 && Math.abs(b.on) < 40 && Math.hypot(a.v.x - b.v.x, a.v.z - b.v.z) < 2) together += 0.1;
+    if (c.police.chase.found) for (const q of V) { if (q.on > 6 && q.on < 14 && q.by < 1.5 && V.some((o) => o !== q && o.on < -5 && o.on > -14)) past = true; }
+  }, () => c.police.units().some((u) => u.phase === "stop"));
+  assert.ok(end !== null, `stopped: ${c.said.join(" | ")}`); assert.ok(past, "one in front with one behind"); assert.ok(together < 1, `two in one place for ${together.toFixed(1)} s`);
 });
