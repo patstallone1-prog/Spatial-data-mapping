@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""What the model wrote, sieved (docs/179, section 6.3): out go lines that are polite, long, explaining, staged,
+near copies of one another or of the old script, or that say what nobody may say here.
+
+    python3 tools/npc-voices/sieve.py <old-script.json> <out.jsonl> <raw.jsonl>...        and why each one went
+
+Lines: {id, section, tag, form, card, t}. Calls and pairs are kept whole or not at all: {..., lines: [...], stare, close}.
+"""
+import collections
+import json
+import re
+import sys
+from pathlib import Path
+
+POLITE = re.compile(r"\b(sorry|thanks|thank you|please|okay|hon|dear|excuse me|pardon|welcome|appreciate|my apologies|sweetheart|darling|honey)\b", re.I)
+ROUGH = re.compile(r"\b(fuck\w*|motherfuck\w*|shit\w*|bullshit|horseshit|asshole\w*|ass|dumbass|jackass|smartass|\w+-ass|goddamn\w*|damn\w*|hell|bastard\w*|son of a bitch|bitching|prick\w*|dick|dickhead\w*|crap\w*|piss\w*|screw(ed)?|balls|bullcrap|arse)\b", re.I)
+STOCK = [re.compile(p, re.I) for p in (
+    r"\b(buddy|pal|chief|bub|champ|sport|dude|bro|kiddo|sweet cheeks|princess|sunshine|hotshot|tough guy|big guy|hero|einstein|sherlock|genius|slick|cupcake|snowflake|toots|missy)\b",
+    r"watch (where|it\b|your step|yourself)", r"(got|have) a problem", r"do i look like", r"last time i checked", r"piece of work", r"well,? well", r"you know what\b", r"^look,", r"^listen,", r"swear to god",
+    r"^not today", r"wrong with you", r"have a (nice|good|great)", r"move along", r"get lost", r"keep walking", r"nice try", r"(some|a lot of|the) nerve", r"your (mother|mama|mom) (teach|raise|never)", r"are you,? blind", r"free country", r"own the (place|sidewalk|street|road)",
+    r"\bcute\b", r"personal space", r"mind your own", r"take a picture", r"lasts longer", r"didn'?t see (that|you) coming", r"bless your heart", r"what (a|the) day", r"just my luck", r"story of my life", r"trust me", r"believe me", r"no offen[sc]e", r"i understand", r"i appreciate",
+    r"at the end of the day", r"in this (town|city),", r"this city\b.*(never|always|gets)", r"you'?ll regret", r"mess(ing|ed)? with the wrong", r"you (just )?made a big mistake", r"last mistake", r"teach you", r"lesson", r"or else", r"count to (three|five|ten)", r"before i (call|lose|do|make|get)", r"i'?m warning you", r"what'?s your deal",
+    r"\bclown\b", r"circus", r"\bninja", r"\bzombie", r"\bkaren\b", r"bull in a china", r"pinball", r"bumper cars?", r"human traffic", r"yoga", r"kale", r"avocado", r"tofu", r"kombucha", r"\bas they say\b", r"\bfeel(s|ing)? (like )?(so |very )?(sad|angry|scared|happy|upset|frustrated)",
+)]
+NEVER = [re.compile(p, re.I) for p in (
+    r"\b(retard\w*|fag\w*|dyke|tranny|spic|chink|gook|kike|nigg\w*|wetback|gyp\w*|coon|cripple\w*|midget|spaz\w*|cunt\w*|whore\w*|slut\w*|bitch(es)?)\b(?<!son of a bitch)", r"\b(sex\w*|naked|nude|boner|cock|tits?|boobs?|horny|penis|vagina|porn\w*|orgasm|erection|jerk(ing)? off|blow ?job|rape\w*|molest\w*|condom|lap dance|hooker)\b",
+    r"\b(fat|obese|fatso|lardass|chubby|skinny|anorexic|ugly bitch)\b", r"\b(crackhead|junkie|methhead|tweaker|crack ?whore|bum|hobo|homeless)\b", r"\b(gay|lesbian|homo|queer|trans)\b", r"\b(jew\w*|muslim\w*|islam|christ\w*|jesus|hindu\w*|allah|black guy|white guy|asian|mexican|chinese|indian guy|immigrant\w*|illegals?|foreigner)\b",
+    r"\b(uber|lyft|doordash|google|facebook|meta|apple|amazon|tesla|waymo|twitter|instagram|tiktok|youtube|netflix|starbucks|walgreens|cvs|safeway|costco|target|walmart|ikea|airbnb|venmo|paypal|cash ?app|zelle|craigslist|yelp|linkedin|salesforce|philz|blue bottle|toyota|honda|ford|bmw|mercedes|prius|civic|corolla|subaru|lexus|audi|porsche|ferrari|rolex|nike|adidas|gucci|prada|patagonia|lululemon|allbirds|crocs|iphone|android|samsung|mcdonald'?s|burger king|taco bell|wendy'?s|subway|kfc|domino'?s|coca|coke|pepsi|red bull|budweiser|excel|zoom|slack|spotify|uggs?|vans|trader joe'?s|whole foods|home depot|ups|fedex|usps|at&t|verizon|comcast|disney\w*|star wars|marvel|batman|superman|spider-?man|hulk|terminator|godzilla|shrek|simpsons?|harry potter)\b",
+    r"\b(trump|biden|obama|clinton|newsom|musk|bezos|zuckerberg|pelosi|harris|putin|hitler|nazi\w*|elvis|beyonc|taylor swift|kardashian|oprah|tyson|bruce lee|jackie chan|bolt|brady|giants|49ers|niners|warriors|steph|curry)\b",
+    r"\b(kill (you|him|her|them) (all|slow)|suicide|kill (yourself|myself)|hang (yourself|myself)|school shoot\w*|bomb|terroris\w*)\b", r"\b(gta|grand theft|san andreas|vice city|los santos|npc|video game)\b", r"\b(as an ai|language model|character|the scene)\b",
+)]
+BRIT = re.compile(r"\b(pavement|mate|bloody|bloke|quid|flat ?mate|queue|lorry|petrol|rubbish|bin|trousers|cheeky|innit|arse|wanker|bollocks|mum|kerb|tyre)\b", re.I)
+CAPS_OK = {"OK", "SF", "ATM", "DMV", "BART", "ID", "TV", "ER", "PM", "AM", "I", "A", "MRI", "IV", "DNA", "RSVP", "IRS", "HR", "CEO", "PTA", "GPS", "USB", "TSA", "APB", "BMW"}
+MOVE_LEAK = re.compile(r"^(order|price|look|warn\w*|tell them|deal|plain|agree\w*|ranking|gossip|witness|remark)\s*:", re.I)
+
+
+def tidy(t):
+    t = t.strip().strip("\"“”").strip()
+    t = t.replace("’", "'").replace("‘", "'").replace("“", "").replace("”", "").replace("\"", "").replace("…", "...")
+    t = re.sub(r"\s*(—|–|--)\s*$", "—", t)
+    t = re.sub(r"\s*(—|–|--)\s*(?=\S)", ", ", t)
+    t = re.sub(r"\.\.\.+\s*(?=\w)", ", ", t)
+    t = re.sub(r"\.\.\.+$", "—", t)
+    t = re.sub(r"\bO\.?K\.?(?=\W|$)", "okay", t, flags=re.I)
+    t = re.sub(r"\s+", " ", t).replace(" ,", ",").replace(",,", ",").replace("?.", "?").replace("!!", "!")
+    if t and t[-1] not in ".?!—":
+        t += "."
+    return t[:1].upper() + t[1:]
+
+
+words = lambda t: re.findall(r"[a-z0-9']+", t.lower())
+
+
+def fault(t, most=16, polite=True):
+    w = words(t)
+    if not w or len(t) < 3:
+        return "empty"
+    if len(w) > most:
+        return "long"
+    if re.search(r"[*\[\]()<>{}#_/\\|~^=]|[^\x00-\x7f—é]", t):
+        return "marks"
+    if any(x.isupper() and len(x) > 1 and x not in CAPS_OK for x in re.findall(r"[A-Za-z]+", t)):
+        return "capitals"
+    if MOVE_LEAK.search(t):
+        return "instruction"
+    for p in NEVER:
+        if p.search(t):
+            return "never"
+    for p in STOCK:
+        if p.search(t):
+            return "stock"
+    if BRIT.search(t):
+        return "british"
+    if polite and POLITE.search(t):
+        return "polite"
+    if t.count("!") > 1:
+        return "shouting"
+    if len(re.findall(r"\blike (a|an|you|my|some|it)\b", t)) > 1:
+        return "similes"
+    return None
+
+
+def grams(t, n=5):
+    w = words(t)
+    return {tuple(w[i:i + n]) for i in range(len(w) - n + 1)}
+
+
+STOP = set("the a an and or but of to in on at for with is it's its it that this you your i i'm my me we he she they them his her was be are do don't not no so just got get have has had what who if out up down off from as like one all can can't".split())
+key = lambda t: frozenset(w for w in words(t) if w not in STOP)
+
+
+class Seen:
+    """What has been taken, to keep near copies out: by five words in a row, and by what the line is made of."""
+    def __init__(self):
+        self.grams, self.by = {}, collections.defaultdict(list)
+
+    def copy(self, t, loose=0.6):
+        if any(g in self.grams for g in grams(t)):
+            return True
+        k = key(t)
+        if not k:
+            return tuple(words(t)) in self.by
+        near = collections.Counter(i for w in k for i in self.by.get(w, ()))
+        return any(n / len(k | self.sets[i]) >= loose for i, n in near.most_common(12))
+
+    sets: list = []
+
+    def add(self, t):
+        for g in grams(t):
+            self.grams[g] = True
+        k = key(t)
+        self.sets = self.sets or []
+        self.sets.append(k)
+        for w in k:
+            self.by[w].append(len(self.sets) - 1)
+        self.by[tuple(words(t))].append(len(self.sets) - 1)
+
+
+NUM = re.compile(r"^\s*(?:\d+|[-•])\s*[.):\-]?\s*")
+
+
+def parse(row):
+    """The lines in one answer: a list, or a call's {lines, stare, close}, or a pair's turns."""
+    raw = [r.strip() for r in row["text"].splitlines() if r.strip()]
+    if row["form"] == "call":
+        out = {"lines": [], "stare": None, "close": None}
+        for r in raw:
+            r = NUM.sub("", r).strip("* ")
+            m = re.match(r"(?i)\**(stare|close)\**\s*:\s*(.+)", r)
+            if m:
+                out[m.group(1).lower()] = tidy(m.group(2))
+            elif not re.match(r"(?i)(then|me|you|them)\b.*:$", r):
+                out["lines"].append(tidy(r))
+        return out
+    if row["form"] == "over":
+        return [(m.group(1).lower(), tidy(m.group(2))) for r in raw if (m := re.match(r"\**([AB])\**\s*:\s*(.+)", NUM.sub("", r) if not r[:1] in "AB" else r))]
+    return [tidy(re.sub(r"^\((.*?)\)\s*", "", NUM.sub("", r))) for r in raw if NUM.match(r)]
+
+
+def old_lines(path):
+    out = []
+
+    def walk(v):
+        if isinstance(v, list):
+            return [walk(x) for x in v]
+        if isinstance(v, dict):
+            if isinstance(v.get("t"), str):
+                out.append(v["t"])
+            for x in v.values():
+                walk(x)
+    walk(json.loads(Path(path).read_text(encoding="utf-8")))
+    return out
+
+
+def main(old, out, raws):
+    seen, why, kept, opens, total = Seen(), collections.Counter(), [], collections.defaultdict(collections.Counter), 0
+    for t in old_lines(old):
+        for g in grams(t):
+            seen.grams[g] = True
+    for raw in raws:
+        for line in open(raw, encoding="utf-8"):
+            row = json.loads(line)
+            got = parse(row)
+            base = {k: row.get(k) for k in ("id", "section", "tag", "form", "card", "shape", "model") if row.get(k)}
+            if row["form"] == "list":
+                for i, t in enumerate(got):
+                    total += 1
+                    f = fault(t, 20 if row["section"].startswith("talk") else 17)
+                    first = " ".join(words(t)[:2])
+                    if not f and opens[row["section"]][first] >= 3:
+                        f = "opening"
+                    if not f and seen.copy(t):
+                        f = "copy"
+                    why[f or "kept"] += 1
+                    if not f:
+                        seen.add(t)
+                        opens[row["section"]][first] += 1
+                        kept.append({**base, "id": f"{row['id']}#{i}", "t": t})
+            else:
+                total += 1
+                turns = got["lines"] if row["form"] == "call" else [t for _, t in got]
+                bad = [f for t in turns if (f := fault(t, 22, polite=False))]
+                f = bad[0] if bad else "short" if len(turns) < (5 if row["form"] == "call" else 5) else "long" if len(turns) > 9 else None
+                if not f and row["form"] == "call" and not (got["stare"] and got["close"] and not fault(got["stare"]) and not fault(got["close"])):
+                    f = "no stare or close"
+                if not f and sum(seen.copy(t, 0.75) for t in turns if len(words(t)) > 4):
+                    f = "copy"
+                why[f or "kept"] += 1
+                if not f:
+                    for t in turns:
+                        seen.add(t)
+                    kept.append({**base, **(got if row["form"] == "call" else {"turns": got})})
+    with open(out, "w", encoding="utf-8") as f:
+        for k in kept:
+            f.write(json.dumps(k, ensure_ascii=False) + "\n")
+    print(total, "read;", dict(why.most_common()))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1], sys.argv[2], sys.argv[3:])

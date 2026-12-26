@@ -4441,6 +4441,7 @@ diffuseColor.rgb *= kbCloth;`);
     // (At a table or a counter, from over its top; on the floor, from the knees: set down, not dropped.)
     const y = at ? at.y + 0.03 : feet + (v ? 1.0 : Math.min(1.15, Math.max(0.25, topNear(x, z, feet) + 0.06)));
     const r = await send("drop", { item, all, spot: { x, z, y }, home: ctx.insideFitted?.() ?? undefined });
+    if (r?.ok && !ctx.insideFitted?.()) talkBar?.did("drop", { x, z });
     if (r.ok) letGo(r.dropped, r.item || item, { x, y, z }, { v: v || [0, 0, 0], w: v ? [2, 1, 3] : [0, 0, 0] });
     return r;
   }
@@ -7042,7 +7043,7 @@ diffuseColor.rgb *= kbCloth;`);
         const kid = /child|kid|student/i.test(who.person?.role || "") || (who.person?.age ?? 30) < 14, old = (who.person?.age ?? 30) >= 75;
         const r = K.shove({ mass_kg: kid ? 40 : 75, frail: old, braced: Boolean(reacting.get(who.id)) }, { strength, ground: "concrete", wet });
         const yaw = faceYaw(), fx = -Math.sin(yaw), fz = -Math.cos(yaw), name = who.person?.name || "they";
-        setTimeout(() => cry("shove", who.x, who.z, 6, who.id), 300);
+        setTimeout(() => talkBar?.did("shove", { id: who.id, x: who.x, z: who.z }), 300);
         const w = await send("shove", { npc: { id: who.id, name: who.person?.name, role: who.person?.role, x: who.x, z: who.z }, falls: r.outcome === "falls", witnesses: witnessesNear(who.x, who.z) - 1 });
         if (!w.ok) { notify(w.error); return; }
         if (r.outcome === "falls") {
@@ -7298,6 +7299,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (!r.ok) { notify(r.error); return; }
     // Caught or not (law.mjs): an officer struck arrests you; otherwise it waits on who saw it.
     if (r.offence) { if (r.arrest) police.arrestNow(r.offence, { x: q.x, z: q.z }); else police.crime(r.offence, { x: q.x, z: q.z }, { victim: { id: q.id, name: q.person?.name, phone } }); }
+    talkBar?.did(r.down ? "down" : "punch", { id: q.id, x: q.x, z: q.z, by: "you" });
     const name = q.person?.name || "them";
     if (r.down) {
       // (Down by their injury, though the blow alone left them standing: they go down from where
@@ -9380,7 +9382,7 @@ diffuseColor.rgb *= kbCloth;`);
     const now = performance.now();
     if (kind === "crash") ears?.hear(byYou && Math.abs(car.speed || 0) < 4 ? "crash_small" : "crash", { x, z });
     else if (kind === "fight") ears?.hear("punch", { x, z });
-    if (kind === "crash" || kind === "fight") setTimeout(() => cry(kind, x, z), 700);
+    if (kind === "crash" || kind === "fight") setTimeout(() => talkBar?.did(kind, { x, z }), 700);
     // (A siren is one incident carried along with it: the ones who looked do not look again, the
     // next along the street do; it never pushes a fight or a crash out of the list.)
     if (kind === "siren") {
@@ -9451,7 +9453,8 @@ diffuseColor.rgb *= kbCloth;`);
   talkBar = globalThis.document && globalThis.__kerbsideTalk !== false ? createTalkBar({ h, me, yaw: faceYaw, speed: () => walkSpeed, people: () => visible.people, sound: () => ears, weather: weatherWord, hour: gameHour,
     base: ctx.asset("city/"), personOf: speakerOf, self: () => ({ id: "!you", sex: ctx.avatarSex?.() || null, age: 30 }),
     talkTo: (who) => talkTo(who), letGo: (id) => { if (talking.id === id) talking.until = 0; }, askFavour: (who, kind, o) => askFavour(who, kind, o), fmt: (x) => R.fmt(x),
-    onPhone: (e) => /^(walk_)?phone$/.test(clipFor(e, hash32(e.id))), onCall: (on) => { onPhoneCall = on; }, ring: (on) => { if (on) ears?.hear("phone_buzz"); },
+    onPhone: (e) => /^(walk_|sit_)?phone$/.test(clipFor(e, hash32(e.id)) || ""), street: () => mannerNow(), kindAt: (e) => placeKindOf(e),
+    driver: (c) => { const id = c.vehicle?.owner, p = id && district.roster?.people.get(id); return p ? { id, person: p, x: c.x, z: c.z, yaw: c.yaw } : null; }, onCall: (on) => { onPhoneCall = on; }, ring: (on) => { if (on) ears?.hear("phone_buzz"); },
     // (Nothing else has you: no card up, no car, no court, no arrest, no counter's own words, no messages open.)
     free: () => Boolean(self()) && !moments.busy && !car.active && !court.active && !police.locked && !clerk.el && !entry && !messages().isOpen?.() && !phoneUI?.isOpen?.() && ctx.enabled?.() !== false,
     callers: () => view?.callersFor?.(myId) || [],
@@ -9459,14 +9462,23 @@ diffuseColor.rgb *= kbCloth;`);
       const p = self(), name = (kind === "boss" && p?.job?.boss ? view?.thread?.(p.job.boss)?.name : null) || { boss: "Work", lawyer: "Your lawyer" }[kind];
       return { id: `call:${kind}:${p?.id}`, name, sex: null, age: 42, tone: ["warm", "direct", "expressive"][hash32(kind, String(p?.id)) % 3], role: "resident" };
     } }) : null;
-  //: Someone near what happened says so: the nearest who can be heard, one at a time.
-  let lastCry = 0;
-  function cry(kind, x, z, reach = 14, id = null) {
-    const now = performance.now();
-    if (!talkBar?.ready || now - lastCry < 1800) return;
-    let best = null, bd = reach;
-    for (const q of visible.people) { if (q.down || q.fall || q.indoors || !q.person || (id && q.id !== id)) continue; const d = Math.hypot(q.x - x, q.z - z); if (d < bd) { best = q; bd = d; } }
-    if (best && talkBar.exclaim(kind, best)) lastCry = now;
+  //: The kind of place someone is outside or in: where they work on a break, else the shop they are at.
+  function placeKindOf(e) {
+    const id = /break|counter/.test(e.activity || "") ? e.person?.work?.id ?? e.person?.work : typeof e.indoors === "string" || typeof e.indoors === "number" ? e.indoors : null;
+    const pl = id === null || id === undefined ? null : district.placeById?.get(id) || district.placeById?.get(Number(id)), k = pl?.shops?.[0];
+    return !k ? null : /^bar$|pub|tavern/.test(k) ? "bar" : k === "gym" ? "gym" : /restaurant|cafe|bakery|diner|pizza|deli|ice_cream|american|mexican|japanese|chinese|thai|vietnamese|indian|korean|italian|mediterranean|seafood/.test(k) ? "food" : "shop";
+  }
+  //: What there is about you just now that someone could remark on (street-manners.mjs, docs/179).
+  let droveAt = null;
+  function mannerNow() {
+    const riding = Boolean(cycle.active), at = me(), wheel = car.active || riding, onWalk = ctx.onRoad ? ctx.onRoad(at.x, at.z) === false : false, hand = self()?.hands?.item || self()?.hands || null, near = (q, m) => Math.hypot(q.x - at.x, q.z - at.z) < m;
+    if (droveAt && !car.active) { const d = droveAt; talkBar?.did("left_car", { ...d, onWalk: ctx.onRoad ? ctx.onRoad(d.x, d.z) === false : false }); }
+    droveAt = car.active ? { x: at.x, z: at.z } : null;
+    const V = police.vehicles?.() || [], W = globalThis.kerbsideWeather || {};
+    return { rain: Boolean(W.rain), dog: null, vehicles: wheel || !onWalk ? visible.vehicles.filter((q) => !q.parked && near(q, 14)) : [], doors: wheel ? [] : (district.places || []).filter((q) => q.door && Math.abs(q.door.x - at.x) < 2.5 && Math.abs(q.door.z - at.z) < 2.5).map((q) => q.door),
+      police: { near: V.filter((q) => near(q, 40)).length, chase: V.some((q) => near(q, 45) && (q.speed || 0) > 12), held: Boolean(police.locked) },
+      you: { x: at.x, z: at.z, yaw: faceYaw(), speed: car.active ? Math.abs(car.speed || 0) : walkSpeed, on: car.active ? "car" : riding ? "bike" : "foot", onWalk, armed: wheel || typeof hand !== "string" ? null : hand === "pistol" ? "gun" : R.crime?.arms?.weapons?.includes(hand) ? "weapon" : null,
+        wet: Boolean(inWater()), indoors: Boolean(shop.place || ctx.insideFitted?.()), busy: moments.busy || court.active || Boolean(shop.place) } };
   }
   function sendPatrol(inc) {
     const s = district.streets;

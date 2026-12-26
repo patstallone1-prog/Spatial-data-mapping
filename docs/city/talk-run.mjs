@@ -23,7 +23,7 @@ export class Conversation {
   context(more = {}) { return { person: this.who, weather: this.ctx.weather, hour: this.ctx.hour, seed: this.ctx.seed ?? 0, turn: this.turn, recent: this.recent, slots: this.ctx.slots, ...more }; }
   hear(line) { this.log.push({ from: "npc", id: line.id, text: line.text, textOnly: Boolean(line.textOnly) }); if (line.id) this.recent.push(line.id); this.trim(); return line; }
   say(line) { this.log.push({ from: "me", id: line.id || null, text: line.text }); if (line.id) this.recent.push(line.id); this.trim(); return line; }
-  trim() { if (this.log.length > 40) this.log.splice(0, this.log.length - 40); if (this.recent.length > 60) this.recent.splice(0, this.recent.length - 60); }
+  trim() { if (this.log.length > 40) this.log.splice(0, this.log.length - 40); if (this.recent.length > 4000) this.recent.splice(0, this.recent.length - 4000); }
   //: They speak: what is on their mind (``topic``: "bumped", "again", ...), or their part's first words.
   begin(topic = null) {
     this.turn += 1; this.menu = null; this.over = false;

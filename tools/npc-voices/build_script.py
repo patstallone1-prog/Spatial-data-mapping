@@ -7,14 +7,14 @@ Format, one item a line:
   o: opener    > Word    y: player says    r: reply    >> Word (a second step, under the last >)
   @leave       w: hint word    y: / r: lines
   @over name [types=a,b]     a: / b: turns
-  @mono name [types=a,b]     m: lines
+  @phone doing [types=a,b]   m: one half of a call by someone doing that; stare: close: said if you listen in
   @react kind                l: lines
   @clerk kind moment         l: lines
   @serv role moment          l: lines   (role "you": the player's own; a face's id: only in its voice)
   @face id                   one of the known faces (rules.json contacts.people, whose voice it is)
   @text kind event           m: messages   > Word   y: what it sends   r: reply
-A line may start with [tags]: a tone (reserved warm direct expressive), a character type, m or f,
-mood:x, standing:x. "shown || spoken" gives the voice different words from the screen.
+A line may start with [tags]: a temper (hothead joker nervous cold chatty), a tone (reserved warm direct
+expressive), a character type, m or f, mood:x, standing:x. "shown || spoken" gives the voice different words from the screen.
 A * before a word: what the speaker does is done as that word is said (``beat``, which word it is).
 The sums the faces pay (rules.json contacts.sums) are lines too: ``amounts``, made here.
 Ids are a hash of the section and the words, so a changed line is recorded again and no other is.
@@ -29,6 +29,7 @@ HERE = Path(__file__).resolve().parent
 OUT = HERE.parents[1] / "docs" / "city" / "npc-script.json"
 RULES = OUT.with_name("rules.json")
 TONES = {"reserved", "warm", "direct", "expressive"}
+TEMPERS = {"hothead", "joker", "nervous", "cold", "chatty"}
 TYPES = {
     "local": [], "nurse": ["nurse", "pharmacy_tech"], "contractor": ["construction", "mechanic", "warehouse_worker"],
     "retiree": ["retiree"], "teen": [], "student": ["student"], "tech": ["software_engineer", "remote_worker", "office_worker"],
@@ -36,7 +37,7 @@ TYPES = {
     "courier": ["delivery_driver", "mail_carrier"], "parent": [], "oldtimer": [],
     "security": ["security_guard", "night_auditor"], "barista": ["barista", "server", "bartender"], "jogger": [],
 }
-PREFIX = {"talk": "t", "call": "p", "over": "o", "mono": "m", "react": "r", "clerk": "c", "serv": "s", "text": "x", "leave": "l"}
+PREFIX = {"talk": "t", "call": "p", "over": "o", "phone": "m", "react": "r", "clerk": "c", "serv": "s", "text": "x", "leave": "l"}
 used = {}
 
 
@@ -47,6 +48,8 @@ def line(kind, key, raw):
             tag = tag.strip()
             if tag in TONES:
                 who.setdefault("tone", []).append(tag)
+            elif tag in TEMPERS:
+                who.setdefault("temper", []).append(tag)
             elif tag in TYPES:
                 who.setdefault("types", []).append(tag)
             elif tag in ("m", "f"):
@@ -108,11 +111,12 @@ def amounts():
 def build():
     doc = {"version": 1, "types": TYPES, "leave": {"words": [], "you": [], "replies": []}, "talk": [], "overheard": [],
            "monologues": [], "react": {}, "clerk": {}, "text": {}, "calls": [], "service": {}, "faces": [], "amounts": amounts()}
+    calls = {}
     for src in sorted((HERE / "src").glob("*.txt")):
         kind = key = node = hint = sub = turns = None
         for number, raw in enumerate(src.read_text(encoding="utf-8").splitlines(), 1):
             raw = raw.strip()
-            if not raw:
+            if not raw or raw.startswith("#"):
                 continue
             if raw.startswith("@"):
                 bits = raw[1:].split()
@@ -132,13 +136,19 @@ def build():
                     if opts:
                         node["when"] = {k: v.split(",") for k, v in opts.items()}
                     doc["talk" if kind == "talk" else "calls"].append(node)
-                elif kind in ("over", "mono"):
-                    key = rest[0]
-                    turns = []
-                    node = {"id": key, "turns" if kind == "over" else "lines": turns}
+                elif kind == "over":
+                    key, turns = rest[0], []
+                    node = {"id": key, "turns": turns}
                     if "types" in opts:
                         node["types"] = opts["types"].split(",")
-                    doc["overheard" if kind == "over" else "monologues"].append(node)
+                    doc["overheard"].append(node)
+                elif kind == "phone":
+                    n = calls[rest[0]] = calls.get(rest[0], 0) + 1
+                    key, turns = f"{rest[0]}.{n}", []
+                    node = {"id": key, "doing": rest[0], "lines": turns}
+                    if "types" in opts:
+                        node["types"] = opts["types"].split(",")
+                    doc["monologues"].append(node)
                 elif kind == "face":
                     doc["faces"].append(rest[0])
                 elif kind == "react":
@@ -181,6 +191,8 @@ def build():
                 at["replies"].append(line(kind, at["id"], body))
             elif tag in ("a", "b"):
                 turns.append({"s": tag, **line(kind, f"{key}.{len(turns)}", body)})
+            elif tag in ("stare", "close"):
+                node[tag] = line(kind, f"{key}.{tag}", body)
             elif tag == "m" and kind == "text":
                 node["msgs"].append(line(kind, key, body))
             elif tag in ("m", "l"):

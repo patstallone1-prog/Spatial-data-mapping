@@ -1,216 +1,534 @@
+# What is typed to you. A second block of the same kind and event is another way of saying it; the hints and
+# answers of the first go with all of them.
 @text lawyer hello
-m: hi {name}, {lawyer} here. {title} at {firm}
-m: ive got your {charge} case now. hearing is {when}. honest read: {odds}
+m: {name}. {lawyer}, {title}, {firm}. im the one with your {charge} file
+m: hearing's {when}. odds: {odds}. say nothing to anyone, starting with your friends
 > Odds
-y: what are my odds
+y: give me the odds again
 r: {odds}. {evidence}
-r: not gonna sugarcoat it. {odds}
-r: ask me after i read the file again. right now, {odds}
-> Thanks
-y: thank you, really
-r: dont thank me yet
-r: thats what im here for
-r: ok good. sleep. dont google it
+r: same as when you asked. {odds}
+r: {odds}, if you shut up. less if you talk
+r: {evidence}. so. {odds}
+r: ive won worse. ive lost better
+> Cost
+y: whats this costing me
+r: more every time you text
+r: less than prison
+r: that question was eleven dollars
+r: youll see it on the bill, under regret
 > Worried
 y: should i be worried
-r: worried isnt useful. showing up is
-r: a little. not a lot
-r: let me do the worrying, its billable
+r: be on time. worry is free, do it at home
+r: a normal amount
+r: im worried. you can have half
+r: worry about your shoes. judges look at shoes
+@text lawyer hello
+m: this is {lawyer}, {firm}. you got me because the good one's on vacation
+m: {charge}, {when}, {odds}. read that twice and then stop talking about it in bars
+@text lawyer hello
+m: {name}? {lawyer}. {title}. dont send me your side of it, everyone's got a side
+m: {charge}. were up {when}. right now i make it {odds}
+@text lawyer hello
+m: read your file on the bus. {charge}, really
+m: {lawyer} at {firm}, {title}. {when}, wear a collar. {odds}
+@text lawyer hello
+m: {firm} gave me your case. {lawyer}. i was having a good week
+m: {charge}. hearing {when}. {odds} and thats me being nice
+@text lawyer hello
+m: {lawyer} here, {title}. do not reply with an explanation
+m: {charge}. {when}. {odds}
 @text lawyer updates
-m: got the record from the city. some of it doesnt line up
-m: theyre gonna push back but ive seen worse
+m: got the city's version. three spellings of your name and one of them's a street
 > Good
-y: is that good
-r: its not bad
-r: for you? yeah. for their guy, no
+y: good or bad
+r: its not bad. dont dance
+r: good for me. i bill by the page
+r: for you, good. for their guy, a long morning
 r: ask me friday
 > Worse
-y: how much worse
-r: you dont want the story
-r: a parrot was involved. thats all i can say
-r: worse. trust me
-> Okay
-y: ok keep me posted
-r: will do
-r: always
-r: if you dont hear from me its good news. or lunch
+y: what else
+r: theres a photo. its not flattering but its not you
+r: a man with a parrot. thats all im allowed to say
+r: nothing youd sleep after
+r: nothing. eat something
+> Delay
+y: can we push it back
+r: to when, your birthday?
+r: judge doesnt push. judge shoves
+r: i tried. she laughed. first time in years
+@text lawyer updates
+m: their witness has changed her story again. were on version four. keep your head down
+@text lawyer updates
+m: whoever wrote this report was on lunch when it happened. i can use that
+@text lawyer updates
+m: i asked them for the video. they said what video. so now i really want the video
+@text lawyer updates
+m: spent an hour on the phone to the other side. they want to deal, or they want lunch. hard to tell
+@text lawyer updates
+m: the officer on your case has retired. to a boat. were trying to serve papers to a boat
+@text lawyer updates
+m: good news, they lost a page. bad news, so did i
 @text lawyer day_before
-m: reminder: hearing is {when} at {court}
-m: dont be late. seriously. judges notice
+m: {when}. {court}. not near {court}. in it
 > Coming
 y: ill be there
-r: good. wear something with a collar
-r: great. get there early, parking's a joke
-r: ok. eat first
+r: be there, then be quiet
+r: early. the metal detector has a line and a man called doug
+r: eat first. i can hear stomachs
+r: collar. socks. both socks
 > Nervous
-y: im kind of nervous
-r: normal. drink water, not eight coffees
-r: youre fine. ill do the talking
-r: me too and ive done this a thousand times
+y: im nervous
+r: good. it reads as sorry
+r: then dont drink coffee and dont talk to the bailiff about it
+r: everyone is. the judge is. she hides it with contempt
 > Late
 y: what if im late
-r: then i go in alone and its harder
-r: dont
-r: leave an hour early then
+r: then they send someone
+r: then im up there on my own, telling them how reliable you are
+r: dont be a story i tell
+@text lawyer day_before
+m: tomorrow. {when}, {court}. if you own a tie, that. if you own a hat, not that
+@text lawyer day_before
+m: reminder. {court}, {when}. i have told the judge you exist, dont make me a liar
+@text lawyer day_before
+m: {when} at {court}. leave the friend at home. you know which friend
+@text lawyer day_before
+m: one sleep left. {court}, {when}. phone off, gum out, mouth shut
+@text lawyer day_before
+m: {court}, {when}. parking there is a crime of its own, take the bus
 @text lawyer hour_before
-m: one hour. heading to {court} now
+m: im at {court}. an hour. where are you
 > Leaving
 y: on my way
-r: good
-r: see you by the doors
+r: on your way like dressed, or on your way like awake
+r: faster
+r: ok. im by the doors with too much paper
 > Where
 y: where exactly
-r: {court}. front entrance, ill be the one with too much paper
-r: check the board inside for the room
+r: {court}. front steps. im the one eating standing up
+r: {court}, second bench. next to a man who's crying, thats not me
+r: follow the people who look sorry
+@text lawyer hour_before
+m: one hour. {court}. there are nine names ahead of us and none of them dressed for it
+@text lawyer hour_before
+m: heading into {court}. got your file, got half a bagel, got no you
+@text lawyer hour_before
+m: sixty minutes. i can see the judge's car. its parked badly. that kind of day at {court}
+@text lawyer hour_before
+m: tell me youre on a bus to {court}. lie if you have to but then get on one
 @text boss welcome
-m: welcome to {place} {name}!! im your manager
-m: youre our {title} now. text me if anything comes up
-> Excited
-y: excited to start
-r: give it a week
-r: love that. keep it
-r: great. first thing, where you park, dont
-> Questions
-y: what should i know
-r: clock in first. then panic
-r: the back door sticks. kick the bottom left
-r: dont touch my mug
-> Okay
-y: sounds good
-r: cool
-r: see you on shift
+m: {name}. {place}. youre my {title}. last one left through the window
+> Start
+y: when do i start
+r: you already did. youre late, spiritually
+r: when it says. not when you feel ready
+r: now, if you've got shoes on
+> Rules
+y: anything i should know
+r: clock in first. panic second
+r: back door sticks. kick it low, on the left
+r: the mug's mine. there's been a war about the mug
+> Uniform
+y: is there a uniform
+r: there was. it's on the last guy
+r: clean. dark. no holes i can see
+r: yes and it doesnt fit anyone
+@text boss welcome
+m: youre hired at {place}. {title}. dont thank me, you were the only one who turned up
+@text boss welcome
+m: hey its the manager from {place}. {title}, thats you. {name}, right? close enough
+@text boss welcome
+m: {name}, welcome to {place}, whatever they told you its not true. {title}, starting now
+@text boss welcome
+m: ok {title}. {place}. three things: be here, be here, dont microwave fish
+@text boss welcome
+m: got you down as {title} at {place}. if anyone asks we interviewed you
 @text boss shift_soon
-m: hey your shift starts {when}
-m: pls dont be the person who texts "omw" from bed
+m: shift's {when}. that isnt a suggestion
 > Coming
 y: on my way
-r: are you though
-r: good. we're slammed
-r: great bring ice. kidding. kind of
+r: send me a photo of the street
+r: bring ice. not a joke, the machine died
+r: ok then why can i hear a shower
 > Late
-y: might be a few late
-r: how few
-r: ugh ok. hurry
-r: noted. dont make it a habit
+y: might be a bit late
+r: a bit like five or a bit like tuesday
+r: then the first hour's free
+r: im writing it on the wall. there's a wall
 > Swap
-y: any chance i can swap
-r: find someone who says yes and ill pretend im surprised
-r: lol no
-r: ask me earlier than this next time
+y: can i swap
+r: with who. name one person
+r: no
+r: find somebody and ill act surprised
+@text boss shift_soon
+m: {when}. you. here. dressed
+@text boss shift_soon
+m: you're on {when} and marco just walked out with an apron on, so
+@text boss shift_soon
+m: {when}. its already busy. somebody brought a coach party, i hope they step on something
+@text boss shift_soon
+m: reminder that you work here. {when}
+@text boss shift_soon
+m: on {when}. if you text me omw from your bed ill know. i always know
 @text boss late
-m: you were late today
-m: just message me ahead next time ok
-> Sorry
-y: sorry about that
-r: its ok. once
-r: thank you. covered for you, you owe me
-r: yeah yeah. bus?
+m: you were late. i did your job for a while. its easy
 > Bus
 y: the bus never came
-r: the bus never comes. leave earlier
-r: ok thats actually fair
-r: heard that one tuesday
+r: it never does. thats why its a bus. leave earlier
+r: heard that one tuesday. from the bus driver
+r: ok thats fair, i was on it
+> Sorry
+y: wont happen again
+r: wont, or wont get caught
+r: that's what you said to the last place. they called me
+r: fine. you're on bathrooms
+> Deny
+y: i was on time
+r: by what. the moon?
+r: there's a clock. it's the big round thing
+r: the camera says otherwise and the camera likes you
+@text boss late
+m: late again. there's a line out the door and you were not in it
+@text boss late
+m: i told a customer you were dead. so when you come in, limp
+@text boss late
+m: what time do you call this. actually call it. text me the number
+@text boss late
+m: late. it comes out of your break, then your next one
+@text boss late
+m: you know the clock's on the wall, right. its the one thing in here that works
 @text boss promoted
-m: so. youre {title} now. {pay} an hour
-m: you earned it dont get weird about it
-> Thanks
-y: thank you!!
-r: youre welcome. same mug rule applies
-r: you did the work
-r: dont cry at me
+m: youre {title} now. {pay} an hour. try not to get a voice
+> Money
+y: is that all
+r: its more than the last guy and he had a key
+r: {pay}. it has a point in the middle and everything
+r: want me to change my mind
 > Party
-y: are we celebrating
-r: theres a half a cake in the fridge
-r: celebrate by showing up tmrw
+y: do i get a party
+r: theres half a cake in the fridge. dont ask whose
+r: you get tuesday. all of tuesday
+r: the party is you turning up
+@text boss promoted
+m: so {title}. {pay}. the others are going to hate you, thats how you know its real
+@text boss promoted
+m: bumping you up. {title}, {pay} an hour. it was you or the coffee machine
+@text boss promoted
+m: {title}. {pay}. dont tell jess, she thinks its her
+@text boss promoted
+m: moved you up to {title}, {pay} an hour, before i sober up
 @text boss milestone
-m: {hours} hours {name}. {bonus} bonus is in your pay
-m: dont spend it all on lunch
-> Sweet
-y: oh sweet thank you
-r: yep
-r: you put the hours in
-> Lunch
-y: too late, lunch it is
-r: respect
-r: get me something
+m: {hours} hours {name}. nobody's lasted that long since the flood. {bonus} in your pay
+> Money
+y: ill take it
+r: you already did
+r: its taxed. sorry. im not sorry
+r: spend it somewhere that isnt here
+> Hours
+y: thats a lot of hours
+r: i know. i was here for them
+r: thats eleven whole weeks of your face
+r: dont do the math. i did the math. dont
+@text boss milestone
+m: the system says {hours} hours. i said that cant be right. {bonus} anyway
+@text boss milestone
+m: {hours} hours in. theres {bonus} extra this time. it's not love, its policy
+@text boss milestone
+m: {bonus} on top this week. {hours} hours. i checked if you were real
 @text boss stepped_up
-m: {name} from today youre our {title}, {pay} an hour
-m: more responsibility, sorry, i mean congrats
+m: {name}, youre {title} from today. {pay}. everything that breaks is yours now
 > Ready
 y: im ready
-r: famous last words
-r: good. keys are on the hook
-> Scared
-y: little nervous ngl
-r: good, means youre paying attention
-r: youll be fine. mostly
+r: nobody ever is. keys are on the hook
+r: good because the drain's backed up
+r: say that again at closing
+> More
+y: that all youre paying
+r: {pay} and the good parking space
+r: ask me when somebody thanks you
+r: its that or your old job, with a new boss
+@text boss stepped_up
+m: {title}. {pay} an hour. you get a key and a headache
+@text boss stepped_up
+m: made you {title}, {name}. {pay}. i flipped a coin and i didnt like how it landed so
+@text boss stepped_up
+m: from now on when they shout for the {title}, thats you. {pay} an hour. start hiding early
 @text driver coming
-m: hi {name} its your cab, about {minutes} min
-m: wait at the kerb pls not inside
+m: {minutes} min. be at the curb. not near it. at it
 > Ready
-y: at the kerb
-r: ok good
-r: 👍
+y: im out here
+r: wave. not at him. at me
+r: everybody's out there. what color are you
+r: good. stay visible
 > Wait
-y: give me a sec
-r: a sec. like a real one
-r: meter doesnt know what a sec is
+y: give me a second
+r: meter doesnt know what a second is
+r: ill give you till the light
+r: no
+@text driver coming
+m: your cab {name}. {minutes} minutes, or whatever this truck in front decides
+@text driver coming
+m: {minutes} min out. have your shoes on when i get there
+@text driver coming
+m: coming down the hill now. {minutes} min. dont make me circle
+@text driver coming
+m: {minutes} minutes. if theres a couch involved tell me now
 @text driver here
-m: im here
-m: {seconds} seconds then i gotta move, theres a bus behind me
+m: here. {seconds} seconds. theres a bus behind me and he hates me
 > Coming
-y: coming now
-r: run a little
-r: ok. red jacket? no. ok, waiting
+y: coming
+r: walk like you mean it
+r: i can see you. thats not running
+r: ok. left side. the right door's decorative
 > Minute
-y: one more minute please
-r: ...ok. one
-r: fine. ONE
+y: one minute
+r: you've got {seconds} seconds, i didnt pick it
+r: thats a bus lane im in. a minute's three hundred dollars
+r: tell that to the bus
+@text driver here
+m: outside. lights on. {seconds} seconds then im someone else's
+@text driver here
+m: im the one getting honked at. {seconds} seconds
+@text driver here
+m: downstairs. {seconds} seconds. theres a man already trying to get in
 @text driver leaving
-m: gotta go in {seconds} seconds. you coming or
+m: {seconds} seconds. then youre walking
 > Coming
-y: yes yes coming
-r: hurry
-r: i can see you. move faster
+y: im coming
+r: ive heard that. ive been married
+r: foot's on the pedal
+r: door's open. dont close it, jump
 > Cancel
 y: go without me
-r: cool cool
-r: shouldve said that five minutes ago
+r: i already had
+r: could've told me at the bridge
+r: tell your feet i said hi
+@text driver leaving
+m: pulling out in {seconds} seconds. is that you, or is that a mailbox
+@text driver leaving
+m: last call. {seconds} seconds
+@text driver leaving
+m: {seconds}. im looking at your door and nobody's in it
 @text driver left
-m: couldnt wait anymore sorry. call another one when youre ready
-> Sorry
-y: my bad
-r: its ok
-r: happens. next time
+m: gone. youre one star. people think it only goes the one way
 > Rude
-y: that was quick
-r: it was not quick
-r: theres a ticket guy, i had no choice
+y: you left me
+r: i left everybody. it was only you
+r: twelve minutes i stood there. a pigeon got in
+r: theres a ticket guy. it was you or him
+> Back
+y: come back
+r: up that hill? no
+r: ive got a woman with a cake now
+r: hail one. wave your arms. itll do you good
+@text driver left
+m: couldnt wait. somebody in heels beat you to it
+@text driver left
+m: i left. your curb's got a tow truck on it now, say hello
+@text driver left
+m: gone. try again when youre a person who's outside
 @text driver aboard
-m: got you. buckle up
-> Thanks
-y: thanks
-r: yep
-r: window goes down if you wanna
+m: got you. dont slam it. everybody slams it
 > Fast
 y: im in a hurry
-r: everybody is
-r: ill do my best. hills dont care
+r: so's he. so's she. its a street full of it
+r: then you shouldve been born earlier
+r: ill run the yellow ones
+> Quiet
+y: can we not talk
+r: im texting
+r: best thing anyone's said all shift
+r: fine. your loss. i had a story about a goat
+@text driver aboard
+m: buckle. the last one didnt and he's still in there somewhere
+@text driver aboard
+m: ok im driving. window works if you hit it
+@text driver aboard
+m: feet off the seat. i can feel it
 @text landlord rent
-m: hi just a reminder rent is coming due
-m: also someone left a chair in the hallway
-> Paid
-y: ill take care of it
-r: thank you
-r: great. the chair too?
-r: good good
+m: rent's due. also whose chair is that in the hall
+> Pay
+y: youll have it
+r: ill have it. or ill have the chair
+r: when. use a number
+r: thats what 2B said. ask me where 2B is
+> Heat
+y: the heats still broken
+r: its a mild city
+r: theres a knob. no the other knob
+r: my guy's coming. he's been coming since march
 > Chair
 y: not my chair
-r: then whose chair
-r: its been there 3 days
-r: ok ill ask upstairs
-> Heat
-y: the heat still doesnt work
-r: ill have my guy come look
-r: did you try the knob. the OTHER knob
-r: its on my list
+r: then why has it got your jacket on it
+r: its somebody's chair. its been there a week, its paying more than you
+r: ill ask upstairs. upstairs doesnt open the door either
+@text landlord rent
+m: its that time. rent. in full, not in installments, not in a story
+@text landlord rent
+m: rent. today. im on the stairs, i can hear your tv
+@text landlord rent
+m: hi. rent's due and the building isnt getting any younger and neither am i
+@text landlord rent
+m: friendly reminder. thats the last friendly one. rent
+@text landlord rent
+m: rent day. i came by, your lights went off
+@text car_buyer heard
+m: mateo. you dont know me. i know what you drove last night
+m: {car}. {price}, cash, no hello
+@text car_buyer heard
+m: somebody saw you in {car} and it wasnt your face on the papers
+m: {price}. mateo. dont save the number
+@text car_buyer heard
+m: nice {car}. whose is it. dont tell me
+m: {price} if it gets here without a fire. mateo
+@text car_buyer heard
+m: my cousin counts cars, its a sickness. says youve got {car}
+m: i can make it {price} and make it vanish. mateo
+@text car_buyer heard
+m: {car}, huh. thats been on the news on my street
+m: {price}. mateo. bring it dark side first
+@text car_buyer quote
+m: {car}. {state}. {price}. before you say anything, no
+@text car_buyer quote
+m: so {car}. {price} as it stands, less if it leans
+@text car_buyer quote
+m: {price} for {car}. i asked three people and they all laughed at different numbers
+@text car_buyer quote
+m: {car}? {state}? then {price}
+@text car_buyer quote
+m: i closed my eyes and saw {car}. i also saw {price}
+@text car_buyer want
+m: got a man who wants {car}. dont ask why. up to {price} if its straight
+@text car_buyer want
+m: looking for {car}. {price} tops. not beige
+@text car_buyer want
+m: you see {car} sitting lonely, you call me first. up to {price}
+@text car_buyer want
+m: {car} by the weekend and its {price}. my cousin's promised somebody, i hate my cousin
+@text car_buyer raise
+m: {price}. thats my kids shoes. i dont have kids, but still
+@text car_buyer raise
+m: fine {price}. nobody hears about this
+@text car_buyer raise
+m: youre a disease. {price}. done
+@text car_buyer raise
+m: {price} and i never want to see that number again
+@text car_buyer hold
+m: {price}. it was {price} before you typed
+@text car_buyer hold
+m: no. i have to paint it, plate it and lie about it. {price}
+@text car_buyer hold
+m: {price}. read it slower
+@text car_buyer hold
+m: you can ask again. ill just send the same picture. {price}
+@text car_buyer place
+m: {spot}. {when}. slow, no music
+@text car_buyer place
+m: {when}, {spot}. three hours ill stand there, then i go feed my dog
+@text car_buyer place
+m: bring it to {spot} {when}. come the ugly way, by the back streets
+@text car_buyer place
+m: {spot}, {when}. if you see a white van thats me. if you see two, drive on
+@text car_buyer wanted
+m: good. straight, quiet, no dents. newer if you can count that high
+@text car_buyer wanted
+m: then were in business. dont name it, you'll get attached
+@text car_buyer wanted
+m: good. gloves. and leave the sticker family on the window, i peel those myself
+@text car_buyer here
+m: im at {spot} looking like a man who's waiting for something. hurry
+@text car_buyer here
+m: at {spot}. a lady's asked me twice if im lost
+@text car_buyer here
+m: {spot}. im the one pretending to read a tree
+@text car_buyer heat
+m: i can hear you from here. lose them, then come. not the other way round
+@text car_buyer heat
+m: thats a lot of sirens for one car. go around till its only one
+@text car_buyer heat
+m: dont you turn down my street with that behind you. shake them. ill wait
+@text car_buyer missed
+m: three hours. i know every brick on that wall now. never again
+@text car_buyer missed
+m: you didnt come. i ate two dinners out there
+@text car_buyer missed
+m: stood there till the streetlight came on and moths came. you owe me an evening
+@text car_buyer lost
+m: they towed it back to its mother. forget it
+@text car_buyer lost
+m: heard the cops have it. it was a nice color, too
+@text car_buyer lost
+m: gone, then. thats a number i was going to spend. get another
+@text car_buyer okay
+m: suit yourself. till tomorrow, then im poor again
+@text car_buyer okay
+m: ok. sleep on it. dont sleep in it
+@text car_buyer okay
+m: good till tomorrow. after that ill deny i can read
+@text goods_buyer heard
+m: Good evening. I'm told you have {thing}, and no idea what it's worth. I do.
+m: {price}. Fiona.
+@text goods_buyer heard
+m: A little bird says {thing} has changed pockets. I pay little birds.
+m: {price}, in person. Fiona, by the park.
+@text goods_buyer heard
+m: You don't know me. That's how I like it to start. You have {thing}.
+m: I'd go to {price} before it's in the paper. Fiona.
+@text goods_buyer heard
+m: Somebody's missing {thing} and crying about it on my street. {price}, and I'll stop listening. Fiona.
+@text goods_buyer quote
+m: {thing}. Yes. {price}, if it's what you say and not what I think.
+@text goods_buyer quote
+m: I had three of those once. {price} for {thing}, and I'm being sentimental.
+@text goods_buyer quote
+m: {price}. It would be more with the box. It's always more with the box.
+@text goods_buyer quote
+m: For {thing}? {price}. Do sit down before you answer.
+@text goods_buyer want
+m: A customer has her heart set on {thing}. Her heart is worth {price} to me. Fiona.
+@text goods_buyer want
+m: If {thing} should fall into your pocket, I'd give {price} for it. Things do fall. Fiona.
+@text goods_buyer want
+m: I'm short of {thing} this week. {price}. Don't bring me somebody's grandmother's, I'll know.
+@text goods_buyer raise
+m: {price}. You're worse than my son, and he's a dentist.
+@text goods_buyer raise
+m: Very well, {price}. I'll water down the tea.
+@text goods_buyer raise
+m: {price}, and you may tell people you robbed me.
+@text goods_buyer hold
+m: {price}. I can say it in three languages, and it's {price} in all of them.
+@text goods_buyer hold
+m: No. {price}. I'm not cross. That's what should bother you.
+@text goods_buyer hold
+m: {price} was the ceiling, and you're standing on a chair.
+@text goods_buyer place
+m: {spot}, before {when}. Knock like somebody who's expected.
+@text goods_buyer place
+m: Bring it to {spot} by {when}. In your pocket, not in your hand. You'd be surprised.
+@text goods_buyer place
+m: Any time before {when}, at {spot}. If there's a man with a clipboard, keep going.
+@text goods_buyer wanted
+m: Good. {price} when it's in my hand. Not a minute before, not a photograph.
+@text goods_buyer wanted
+m: Then I'll tell her it's coming. {price}. Wrap it in something ugly.
+@text goods_buyer wanted
+m: Lovely. {price}. I don't want to know how, and I'd like you not to know either.
+@text goods_buyer missed
+m: I made shortbread. I don't make shortbread. Don't do that again.
+@text goods_buyer missed
+m: The kettle boiled dry waiting for you. That was my good kettle.
+@text goods_buyer missed
+m: You weren't there. I noticed. I notice for years.
+@text goods_buyer lost
+m: So the police have it. They won't dust it properly either.
+@text goods_buyer lost
+m: Taken back, I hear. What a waste of a pocket.
+@text goods_buyer lost
+m: Gone, then. I'd already sold it twice.
+@text goods_buyer okay
+m: As you like. Till tomorrow. After that I'll have found somebody hungrier.
+@text goods_buyer okay
+m: Think it over. It isn't getting any prettier, and nor am I.
+@text goods_buyer okay
+m: Very well. The offer sleeps here tonight. Tomorrow it goes home.
