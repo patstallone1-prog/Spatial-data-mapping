@@ -342,6 +342,21 @@ def badge(new: Glb, stands: dict[str, np.ndarray]):
     return points, normals.astype("f4"), np.zeros((9, 2), "f4"), np.array([v for i in range(8) for v in (0, 1 + (i + 1) % 8, 1 + i)])
 
 
+def hidden(skin: np.ndarray, normals: np.ndarray, cloth: list[tuple[np.ndarray, np.ndarray]], reach: float = 0.09, edge: float = 0.028) -> np.ndarray:
+    """Which points of the skin are well under the clothes: cloth straight out from them, and no bare skin within
+    ``edge``. An arm that twists comes through its own sleeve; what nobody can see need not be there."""
+    from scipy.spatial import cKDTree
+    grid = np.array([(a, b, 6 - a - b) for a in range(7) for b in range(7 - a)]) / 6
+    over = cKDTree(np.concatenate([np.einsum("gk,tkc->tgc", grid, p[tri]).reshape(-1, 3) for p, tri in cloth]))
+    covered = np.zeros(len(skin), bool)
+    # (Looked for step by step along the way out: cloth within a centimetre of it there.)
+    for out in np.arange(0.0, reach, 0.007):
+        covered |= over.query(skin + normals * out, distance_upper_bound=0.010)[0] < 0.010
+    near = cKDTree(skin).query_ball_point(skin, 0.02)
+    bare = np.array([not covered[i] and np.mean(~covered[n]) >= 0.5 for i, n in enumerate(near)])
+    return covered if not bare.any() else cKDTree(skin[bare]).query(skin)[0] > edge
+
+
 def alive(materials: list[dict], textures: list[dict], pictures: list[tuple], slim: Path) -> None:
     """skin_life.py's pictures in place of the plain ones, and its shade-and-roughness beside them, where it has been run."""
     for m in materials:
@@ -536,6 +551,10 @@ def wear(outfit: Path, slim: Path, out: Path, posture: str = "easy", look: int =
     images = [{"mimeType": kind, "name": name, "bufferView": put(data)} for name, kind, data in pictures]
     parts = []
     caps, rim = capped(old, new, was[order[number["Head"]]][:3, 3], stands["Head"]) if duty == "police" else ([], None)
+    named = lambda prim: new.j["materials"][prim["material"]]["name"]  # noqa: E731
+    # (Those who play basketball lift and turn their arms as nobody else in the city does.)
+    worn = [(new.read(p["attributes"]["POSITION"]).astype(float), new.read(p["indices"])[:, 0].astype(int).reshape(-1, 3))
+            for m in new.j["meshes"] for p in m["primitives"] if named(p) in ("human_wear", "human_cloth")] if Path(out).stem.endswith("_hoops") else []
     for m in new.j["meshes"]:
         for prim in m["primitives"]:
             a = prim["attributes"]
@@ -549,6 +568,9 @@ def wear(outfit: Path, slim: Path, out: Path, posture: str = "easy", look: int =
                 spots = new.read(a["POSITION"]).astype(float)
                 under = (spots[:, 1] > rim + 0.012) & (spots[:, 2] > stands["Head"][2] - 0.095)
                 ids = ids.reshape(-1, 3)[~under[ids.reshape(-1, 3)].all(1)].ravel()
+            if worn and named(prim) == "human_skin":
+                gone = hidden(new.read(a["POSITION"]).astype(float), new.read(a["NORMAL"]).astype(float), worn)
+                ids = ids.reshape(-1, 3)[~gone[ids.reshape(-1, 3)].all(1)].ravel()
             into = {"POSITION": number_list(new.read(a["POSITION"]).astype("<f4"), "VEC3", 5126, 34962, True),
                     "NORMAL": number_list(new.read(a["NORMAL"]).astype("<f4"), "VEC3", 5126, 34962),
                     "TEXCOORD_0": number_list(new.read(a["TEXCOORD_0"]).astype("<f4"), "VEC2", 5126, 34962),

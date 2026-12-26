@@ -441,6 +441,11 @@ def dress_person(mesh, name: str, pictures_of: str | None = None) -> int:
             slot.set_editor_property("material_interface", part_master("human_wear"))
             done += 1
             continue
+        if label.startswith("hoops_shoe__"):      # (a basketball shoe: its design's own pictures, dyed as its wearer has them)
+            import hoops_setup
+            slot.set_editor_property("material_interface", hoops_setup.shoe_look(label.split("__", 1)[1]))
+            done += 1
+            continue
         if pictures_of:
             shared = _load(f"{LOOKS}/MI_{pictures_of}_{label}".replace("-", "_"))
             if shared is None:

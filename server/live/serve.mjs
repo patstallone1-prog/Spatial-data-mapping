@@ -10,6 +10,7 @@
 //   GET  /live            the snapshot: {t, clock, people, vehicles, economy, ...} in the page's
 //                         metres; /live?frame=ue in Unreal's (cm; x east, y south, z up; yaw in
 //                         degrees), which is what the plugin asks for.
+//   GET  /hoops, POST /hoops   the basketball courts and the port their games are played on (hoops.mjs, docs/181);
 //   GET  /health          {ok, ready, ...}: answered at once, while the district is still loading.
 //   POST /command         {op: "player", x, z, yaw, speed, driving} (or {op: "player", ue: {x, y,
 //                         z, yaw}} in Unreal's frame) -- where the player is, each step;
@@ -33,6 +34,7 @@ import { DEFAULT_STATE, LiveEconomy } from "./economy.mjs";
 import { LocalVoices } from "./voices.mjs";
 import { DEFAULT_GROUND, readGround } from "./ground.mjs";
 import { outsideDoor } from "./home.mjs";
+import { LiveHoops } from "./hoops.mjs";
 import { LivePlay } from "./play.mjs";
 import { LiveCity } from "./sim.mjs";
 
@@ -128,6 +130,8 @@ export class LiveSidecar {
     this.log(ground ? `kerbside: ${ground.kerbs} kerb points and ${ground.stalls.length} stalls as drawn` : "kerbside: no drawn ground for the live city (server/live/ground.mjs); cars park by the streets' widths");
     this.district = { from: district.from, ms: district.ms, places: district.places.length, ways: district.ways.length, area: this.area || "city" };
     this.city = new LiveCity({ R, district, now: this.now, sliced: true, planMs: this.planMs, ground, log: this.log });
+    // (Basketball on the courts, in a thread of its own. KERBSIDE_HOOPS_CROWD: so many on each, for pictures.)
+    this.hoops = new LiveHoops({ places: district.places, frame: frameOf(canon.projection), log: this.log });
     if (this.wantEconomy) this.economy = new LiveEconomy({ R, canon, state: this.state, now: this.now });
     this.voices = new LocalVoices(undefined, this.log);
     this.city.play = new LivePlay({ R, live: this.city, voices: this.voices, log: this.log, self: () => this.record, home: () => this.homeSpot(), cases: () => this.hearings, world: () => this.world, shops: (at) => this.economy?.shopsNear(at.x, at.z, 240, 8) || [],
@@ -146,7 +150,8 @@ export class LiveSidecar {
     if (!this.ready) return null;
     const t0 = performance.now();
     const snap = this.city.step(this.now());
-    snap.home = this.homeSpot();
+    snap.home = this.homeSpot(); this.hoops?.keepOff(snap.people);
+    if (this.hoops && this.now() - (this.hoopsAt ?? -Infinity) > 1000) { this.hoopsAt = this.now(); this.hoops.tell(this.hoopsClock(), this.city.play.weather?.rain ? 0.65 : 0); }
     snap.economy = { sign: this.city.play.R.currency.symbol, wallet: this.wallet, shops: this.shops };
     snap.sidecar = { step_ms: Math.round(this.stepMs * 10) / 10, rss_mb: Math.round(process.memoryUsage().rss / 1e6), district: this.district };
     this.snap = snap; this.text = null; this.ueText = null;
@@ -154,6 +159,11 @@ export class LiveSidecar {
     this.stepMs = this.stepMs ? this.stepMs * 0.9 + ms * 0.1 : ms; this.worstStepMs = Math.max(this.worstStepMs, ms);
     if (this.economy && this.now() - this.walletAt > WALLET_MS) { this.walletAt = this.now(); this.refreshWallet(); }
     return snap;
+  }
+  //: The game's hour and day as the courts keep them (view.mjs createHoops clock).
+  hoopsClock() {
+    const t = this.city.fleetAt(this.now()), day = new Date(t.gameMs).getUTCDay(), crowd = process.env.KERBSIDE_HOOPS_CROWD;
+    return { hour: (t.gameMinute / 60) % 24, day: t.day ?? day, weekend: [0, 6].includes(t.weekday ?? day), date: t.gameMs, ...(crowd ? { crowd: Math.max(0, Math.min(10, Number(crowd) || 0)) } : {}) };
   }
   //: Right outside the player's home, facing the street ({x, z, yaw, building}: homes.mjs outsideDoor),
   //: where they start and are put back; null until they have one (or with the economy off).
@@ -240,6 +250,10 @@ export function serve(sidecar, { host = "127.0.0.1" } = {}) {
       const text = sidecar.liveText(url.searchParams.get("frame") === "ue" ? "ue" : "page");
       return text ? send(200, text) : send(503, { ok: false, ready: sidecar.ready, error: sidecar.error || "the city is still loading" });
     }
+    if (url.pathname === "/hoops" && req.method === "GET") {
+      const H = sidecar.hoops; if (!H) return send(503, { ok: false, ready: sidecar.ready });
+      await H.up; return send(200, url.searchParams.has("state") ? await H.ask({ state: true }) : H.told());
+    }
     if (req.method === "GET" && url.pathname === "/shop") {
       const told = sidecar.city?.play?.shopping.told();
       return told ? send(200, url.searchParams.get("frame") === "ue" ? shopInUnreal(told) : told) : send(404, { ok: false, error: "you are not in a shop" });
@@ -248,15 +262,16 @@ export function serve(sidecar, { host = "127.0.0.1" } = {}) {
       const line = await sidecar.voice(Number(url.searchParams.get("n")));
       return line ? res.writeHead(200, { ...HEADERS, "Content-Type": "application/octet-stream", "Content-Length": line.length }).end(line) : send(404, { ok: false, error: "nobody is saying that" });
     }
-    if (req.method === "POST" && url.pathname === "/command") {
+    if (req.method === "POST" && ["/command", "/hoops"].includes(url.pathname)) {
       const chunks = []; let bytes = 0;
       for await (const chunk of req) { chunks.push(chunk); bytes += chunk.length; if (bytes > 64_000) return send(413, { ok: false, error: "too large" }); }
       let body = null;
       try { body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "null"); } catch { return send(400, { ok: false, error: "not JSON" }); }
+      if (url.pathname === "/hoops") { const r = sidecar.hoops ? await sidecar.hoops.body(body) : { ok: false, error: "the city is still loading" }; return send(r.ok ? 200 : 400, r); }
       const out = await sidecar.command(body);
       return send(out.status, out.body);
     }
-    return send(404, { ok: false, error: "not here: GET /live, GET /health, GET /shop, GET /voice?n=, POST /command" });
+    return send(404, { ok: false, error: "not here: GET /live, GET /health, GET /hoops, GET /shop, GET /voice?n=, POST /command" });
   });
   server.host = host;
   return server;
@@ -277,7 +292,7 @@ export function start({ port = DEFAULT_PORT, host = "127.0.0.1", ...opts } = {})
           try { sidecar.step(); } catch (error) { sidecar.log(`kerbside live city skipped a step: ${error.message}${String(error.stack).split("\n")[1]?.replace(/file:.*\/(?=\w)/, "") || ""}`); } finally { busy = false; }
         }, STEP_MS);
       });
-      done({ server, sidecar, port: server.address().port, close: () => { clearInterval(sidecar.timer); server.close(); } });
+      done({ server, sidecar, port: server.address().port, close: () => { clearInterval(sidecar.timer); sidecar.hoops?.stop(); server.close(); } });
     });
   });
 }

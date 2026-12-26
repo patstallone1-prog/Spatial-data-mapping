@@ -20,6 +20,7 @@
 #include "KerbsideArms.h"
 #include "KerbsideCrime.h"
 #include "KerbsideGlass.h"
+#include "KerbsideHoops.h"
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsideShopFloor.h"
@@ -211,6 +212,13 @@ AKerbsidePlay* AKerbsidePlay::In(const UWorld* World)
     if (!World) return nullptr;
     const TActorIterator<AKerbsidePlay> It(World);
     return It ? *It : nullptr;
+}
+
+bool AKerbsidePlay::IsHeld() const
+{
+    // (In a game of basketball every key is the court's: KerbsideHoops.)
+    const AKerbsideHoops* Hoops = City ? City->Hoops.Get() : nullptr;
+    return bHeld || (Hoops && Hoops->IsPlaying());
 }
 
 AKerbsideWalker* AKerbsidePlay::Me() const
@@ -690,7 +698,7 @@ void AKerbsidePlay::Keys()
         if (PC->WasInputKeyJustPressed(Numbers[I])) { Act(TEXT("pick"), FString::Printf(TEXT("\"id\":%s"), *Quoted(Hints[I].Id))); return; }
     if (IsAway() && PC->WasInputKeyJustPressed(EKeys::Enter)) { Use(0.f); return; }
     // T: the phone out, to its home screen, and away (the app's T).
-    if (PC->WasInputKeyJustPressed(EKeys::T) && (IsPhoneOut() || (!bHeld && !IsInCourt())))
+    if (PC->WasInputKeyJustPressed(EKeys::T) && (IsPhoneOut() || (!IsHeld() && !IsInCourt())))
     {
         const bool bOut = !IsPhoneOut();
         PutPhone(bOut);
@@ -698,7 +706,7 @@ void AKerbsidePlay::Keys()
         return;
     }
     // X: a punch (the app's X, empty-handed).
-    if (AKerbsideWalker* Who = Cast<AKerbsideWalker>(PC->GetPawn()); Who && !bHeld && PC->WasInputKeyJustPressed(EKeys::X))
+    if (AKerbsideWalker* Who = Cast<AKerbsideWalker>(PC->GetPawn()); Who && !IsHeld() && PC->WasInputKeyJustPressed(EKeys::X))
     {
         Who->PlayAct(TEXT("PunchCross"));
         Act(TEXT("punch"));
@@ -776,6 +784,7 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
     if (const UKerbsideGlass* Glass = GetWorld()->GetSubsystem<UKerbsideGlass>(); Glass && MomentKind.IsEmpty() && !bPhone) Glass->DrawOn(Hud, Canvas);
     if (const UKerbsideArms* Arms = GetWorld()->GetSubsystem<UKerbsideArms>(); Arms && MomentKind.IsEmpty() && !bPhone) Arms->DrawOn(Hud, Canvas);
     if (const UKerbsideWork* Work = GetWorld()->GetSubsystem<UKerbsideWork>(); Work && MomentKind.IsEmpty() && !bPhone) Work->DrawOn(Hud, Canvas);
+    if (City && City->Hoops && MomentKind.IsEmpty()) City->Hoops->DrawOn(Hud, Canvas);
     const auto Boxed = [&](const FString& Text, float Y, float Scale, const FLinearColor& Colour, float Dark)
     {
         float Wide = 0.f, High = 0.f;

@@ -172,8 +172,8 @@ over the top standing, behind the ball for the way it is sent on the move, to it
 
 **People**. The web page's players are the same bodies as everyone in its streets, in basketball clothes. Unreal's
 people up close are Humanoit's, which under Epic's terms stay out of the web page (docs/168). Eight of them have
-basketball clothes and high-tops cut (`tools/people/hoops.json`). They are not in a game yet: Unreal has no
-basketball until its live server plays these games and sends it each player's pose.
+basketball clothes and high-tops cut (`tools/people/hoops.json`). With six made for
+the court they play in the Unreal version, which has this same game: docs/181.
 
 **Their light**. Everyone on the street, not only the players, shone in a building's shade: the crowd's material has a
 shader hook of its own, so it missed the plain light every other surface has (module 02's `PLAIN_LIGHT`) and took the

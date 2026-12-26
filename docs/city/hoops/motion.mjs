@@ -162,10 +162,10 @@ export const REACH_MAX = 0.985;       // (an arm is never locked out)
 export const GRIP1 = [0.105, -0.13, 0.045], GRIP2 = [0.085, -0.145, 0.03];
 
 export class Body {
-  constructor(M, { height = 1.8, offsets = null } = {}) {
+  constructor(M, { height = 1.8, offsets = null, ankle = null } = {}) {
     this.M = M; this.k = height / 1.8;
     this.O = (offsets || M.offsets).map((o) => (offsets ? [...o] : o.map((v) => v * this.k)));
-    this.ankle = 0.09 * this.k; this.legs = Math.abs(this.O[1][1]) + Math.abs(this.O[2][1]) + Math.abs(this.O[3][1]) + this.ankle;
+    this.ankle = ankle ?? 0.09 * this.k; this.legs = Math.abs(this.O[1][1]) + Math.abs(this.O[2][1]) + Math.abs(this.O[3][1]) + this.ankle;
     this.s = this.legs / 1.0;           // (how much bigger than the captured body it steps)
     this.x = 0; this.z = 0; this.yaw = 0; this.f = 0; this.rate = 1; this.vx = 0; this.vz = 0;
     this.lq = new Float64Array(NJ * 4); this.wq = new Float64Array(NJ * 4); this.wp = new Float64Array(NJ * 3); this.was = new Float64Array(NJ * 3); this.dt = 0; this.h = new Float64Array(3);

@@ -1,5 +1,6 @@
 // The mouse pointer, what it can press, and the phone (docs/167-unreal-systems.md): the page's phone
 // (docs/city/phone.mjs) drawn on the HUD from what server/live/phone.mjs says is on its screen.
+#include "KerbsideHoops.h"
 #include "KerbsidePlay.h"
 
 #include "CanvasItem.h"
@@ -209,7 +210,9 @@ void AKerbsideHUD::Tick(float DeltaSeconds)
     if (Player->WasInputKeyJustPressed(EKeys::Escape))
     {
         AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
-        if (Play && Play->IsPhoneOut()) { Play->PutPhone(false); CaptureMouse(); }
+        AKerbsideHoops* Hoops = AKerbsideHoops::In(GetWorld());
+        if (Hoops && Hoops->IsPlaying() && !bMouseFree) Hoops->Leave();     // (out of the game first: the pointer is the next)
+        else if (Play && Play->IsPhoneOut()) { Play->PutPhone(false); CaptureMouse(); }
         else if (bMouseFree) CaptureMouse(); else FreeMouse();
     }
     else if (Player->WasInputKeyJustPressed(EKeys::LeftMouseButton)) Click();

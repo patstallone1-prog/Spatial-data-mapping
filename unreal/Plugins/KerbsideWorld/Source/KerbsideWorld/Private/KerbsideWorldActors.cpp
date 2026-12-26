@@ -2,6 +2,7 @@
 #include "KerbsideCrime.h"
 #include "KerbsideDoors.h"
 #include "KerbsideGlass.h"
+#include "KerbsideHoops.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
 #include "KerbsideTraffic.h"
@@ -298,6 +299,7 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
     ControlsHintSeconds = FMath::Max(0.f, ControlsHintSeconds - DeltaSeconds);
     ListenForFlight();
     if (bFlying) FlyOn(DeltaSeconds);
+    else if (bAtBall) { Boom->TargetArmLength = FMath::FInterpTo(Boom->TargetArmLength, 500.f, DeltaSeconds, 5.f); Boom->SocketOffset = FMath::VInterpTo(Boom->SocketOffset, FVector(0.f, 45.f, 38.f), DeltaSeconds, 5.f); }
     else if (bHeldFast) BeHeld(DeltaSeconds);
     else
     {
@@ -314,7 +316,7 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
 void AKerbsideWalker::ListenForFlight()
 {
     const APlayerController* Player = Tour.Num() ? nullptr : Cast<APlayerController>(Controller);
-    if (!Player || bHeldFast) return;
+    if (!Player || bHeldFast || bAtBall) return;
     const FKey Arrows[4] = {EKeys::Up, EKeys::Down, EKeys::Left, EKeys::Right};
     for (int32 i = 0; i < 4; ++i)
     {
@@ -430,6 +432,43 @@ void AKerbsideWalker::BeHeld(float Dt)
         // (Taken along in cuffs is a walk of its own.)
         Gait->Do(Speed > 20.f ? (HeldAct == TEXT("Cuffed") ? FName(TEXT("CuffedWalk")) : NAME_None) : HeldAct);
     }
+}
+
+void AKerbsideWalker::PlayBall(bool bOn, TSubclassOf<UAnimInstance> Moves)
+{
+    if (bOn == bAtBall) return;
+    USkeletalMeshComponent* Own = GetMesh();
+    if (bOn)
+    {
+        BeforeBall.bEyes = IsFirstPerson();
+        if (BeforeBall.bEyes) ToggleView();
+        BeforeBall.Body = Own->GetRelativeTransform(); BeforeBall.Arm = Boom->TargetArmLength; BeforeBall.Side = Boom->SocketOffset;
+        BeforeBall.bClips = Cast<UKerbsideGaitAnim>(Own->GetAnimInstance()) != nullptr;
+        bAtBall = true;
+        // (The court's fence is not a wall to the view: it stood between you and the game.)
+        Boom->bDoCollisionTest = false;
+        GetCharacterMovement()->StopMovementImmediately();
+        GetCharacterMovement()->DisableMovement();
+        Own->SetAnimInstanceClass(Moves);
+        return;
+    }
+    bAtBall = false;
+    const float Facing = Own->GetComponentRotation().Yaw - static_cast<float>(BeforeBall.Body.Rotator().Yaw);
+    Own->SetAnimInstanceClass(BeforeBall.bClips ? UKerbsideGaitAnim::StaticClass() : Animation.IsNull() ? nullptr : Animation.TryLoadClass<UAnimInstance>());
+    if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Own->GetAnimInstance())) Gait->Clips = FKerbsideGaitClips::Beside(Own->GetSkeletalMeshAsset());
+    Own->SetRelativeTransform(BeforeBall.Body);
+    Boom->bDoCollisionTest = true; Boom->TargetArmLength = BeforeBall.Arm; Boom->SocketOffset = BeforeBall.Side;
+    Heading = FRotator::NormalizeAxis(Facing);
+    SetActorRotation(FRotator(0.f, Heading, 0.f));
+    if (!bHeldFast) GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+    if (BeforeBall.bEyes) ToggleView();
+}
+
+void AKerbsideWalker::StandAtBall(const FVector& Feet, float BodyYaw, float Scale)
+{
+    if (!bAtBall) return;
+    SetActorLocationAndRotation(Feet + FVector(0.0, 0.0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.0), FRotator(0.f, BodyYaw - static_cast<float>(BeforeBall.Body.Rotator().Yaw), 0.f), false, nullptr, ETeleportType::TeleportPhysics);
+    GetMesh()->SetWorldTransform(FTransform(FRotator(0.f, BodyYaw, 0.f), Feet, FVector(Scale)));
 }
 
 void AKerbsideWalker::Away(bool bAway)
@@ -858,16 +897,19 @@ bool AKerbsideWalker::IsMouseFree() const
 void AKerbsideWalker::ZoomIn()
 {
     if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld()); Play && Play->ScrollPhone(-70.f)) return;
+    if (bAtBall) return;      // (one view at a game)
     Boom->TargetArmLength = FMath::Clamp(Boom->TargetArmLength * .85f, 140.f, 2400.f);
 }
 void AKerbsideWalker::ZoomOut()
 {
     if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld()); Play && Play->ScrollPhone(70.f)) return;
+    if (bAtBall) return;
     Boom->TargetArmLength = FMath::Clamp(Boom->TargetArmLength / .85f, 140.f, 2400.f);
 }
 
 void AKerbsideWalker::ToggleView()
 {
+    if (bAtBall) return;      // (F is a fake there)
     const bool Shoulder = !ShoulderCamera->IsActive();
     ShoulderCamera->SetActive(Shoulder);
     Camera->SetActive(!Shoulder);
@@ -983,7 +1025,7 @@ void AKerbsideWalker::SetupPlayerInputComponent(UInputComponent* Input)
 
 void AKerbsideWalker::JumpUp()
 {
-    if (bFlying) return;
+    if (bFlying || bAtBall) return;
     // (Space is the break-in bar's key while it is up.)
     if (const UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>(); Crime && Crime->IsBusy()) return;
     // (And at a hole in a window, the way through it.)
@@ -995,6 +1037,8 @@ void AKerbsideWalker::UseVehicle()
 {
     APlayerController* Player = Cast<APlayerController>(GetController());
     if (!Player || bFlying) return;
+    // On a court somebody plays on: into the game.
+    if (AKerbsideHoops* Hoops = AKerbsideHoops::In(GetWorld()); Hoops && Hoops->Join()) return;
     // Whichever is nearer you: a car, or a door (KerbsideDoors).
     UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>();
     const float DoorCm = Doorways ? Doorways->DoorCm() : -1.f;
