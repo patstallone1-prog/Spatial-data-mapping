@@ -15,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 POLITE = re.compile(r"\b(sorry|thanks|thank you|please|okay|hon|dear|excuse me|pardon|welcome|appreciate|my apologies|sweetheart|darling|honey)\b", re.I)
-ROUGH = re.compile(r"\b(fuck\w*|motherfuck\w*|shit\w*|bullshit|horseshit|asshole\w*|ass|dumbass|jackass|smartass|\w+-ass|goddamn\w*|damn\w*|hell|bastard\w*|son of a bitch|bitching|prick\w*|dick|dickhead\w*|crap\w*|piss\w*|screw(ed)?|balls|bullcrap|arse)\b", re.I)
+ROUGH = re.compile(r"\b(fuck\w*|motherfuck\w*|shit\w*|bullshit|horseshit|asshole\w*|ass|dumbass|jackass|smartass|\w+-ass|goddamn\w*|damn\w*|dammit|hell|bastard\w*|son of a bitch|bitching|prick\w*|dick|dickhead\w*|crap\w*|piss\w*|screw(ed)?|balls|bullcrap|arse)\b", re.I)
 STOCK = [re.compile(p, re.I) for p in (
     r"\b(buddy|pal|chief|bub|champ|sport|kiddo|sweet cheeks|princess|sunshine|hotshot|tough guy|big guy|hero|einstein|sherlock|genius|slick|cupcake|snowflake|toots|missy|boy|punk|fella)\b",
     r"watch (where|it\b|your step|yourself)", r"(got|have) a problem", r"do i look like", r"last time i checked", r"piece of work", r"well,? well", r"you know what\b", r"^look,", r"^listen,", r"swear to god",
@@ -206,7 +206,7 @@ def main(old, out, raws):
             else:
                 total += 1
                 if row["form"] == "call":   # (A call does without a line or two that will not do; a talk does not.)
-                    good = [t for t in got["lines"] if not re.match(r"(?i)lines?\b.{0,3}$", t) and not fault(t, 22, polite=False) and not (len(words(t)) > 4 and seen.copy(t, row["section"], 0.75))]
+                    good = [t for t in got["lines"] if not re.match(r"(?i)lines?\b.{0,3}$|(you're|you|your) (are |knee|hand|feet|back)?\s*(sitting|standing|walking|holding|leaning|still|running|at|in|on|by)\b.*\b(you|your)\b|.*\b(the other end|other end of the line)\b", t) and not fault(t, 22, polite=False) and not (len(words(t)) > 4 and seen.copy(t, row["section"], 0.75))]
                     if len(good) >= 5 and len(good) >= len(got["lines"]) - 3:
                         got["lines"] = good[:9]
                 turns = got["lines"] if row["form"] == "call" else [t for _, t in got]

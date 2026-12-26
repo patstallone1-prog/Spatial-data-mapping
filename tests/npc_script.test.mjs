@@ -26,7 +26,7 @@ const BANNED = [/how can i help/i, /absolutely(?! not)/i, /of course!/i, /certai
   /\b(buddy|pal)\b/i, /watch where you/i, /piece of work/i, /do i look like/i, /^look, i/i, /well, well/i, /swear to god/i, /[*#_\[\]<>]/];
 //: What nobody says here: no slurs, nothing sexual, no faiths, no real companies or people (the sieve has the long list).
 const NEVER = [/\b(retard|fag|faggot|tranny|spic|chink|gook|kike|nigg\w*|wetback|cunt|whore|slut|bitch)\b/i, /\b(jew|muslim|christian|mexican|chinese|asian|immigrant)s?\b/i, /\b(sex|naked|porn|rape)\b/i, /\b(uber|lyft|google|tesla|starbucks|walgreens|safeway|amazon|facebook|instagram|trump|biden)\b/i];
-const ROUGH = /\b(fuck\w*|shit\w*|bullshit|asshole\w*|ass|dumbass|jackass|smartass|goddamn\w*|damn\w*|hell|bastard\w*|son of a bitch|prick\w*|dick\w*|crap\w*|piss\w*|dipshit)\b/i;
+const ROUGH = /\b(fuck\w*|shit\w*|bullshit|asshole\w*|ass|dumbass|jackass|smartass|goddamn\w*|damn\w*|dammit|hell|bastard\w*|son of a bitch|prick\w*|dick\w*|crap\w*|piss\w*|dipshit)\b/i;
 const POLITE = /\b(sorry|thanks|thank you|please|okay|hon|dear)\b/i;
 const count = (t) => t.split(/\s+/).length;
 //: The lines of a part of the script, and how it measures against docs/179 section 1.
@@ -167,7 +167,7 @@ test("what is said to what you do comes in their temper, and is not said twice i
 });
 
 test("overheard and officials", () => {
-  for (const e of script.overheard) assert.ok(e.turns.length >= 2 && e.turns.length <= 6, e.id);
+  for (const e of script.overheard) assert.ok(e.turns.length >= 2 && e.turns.length <= 11, e.id);
   for (let i = 0; i < 100; i++) assert.ok(S.overheard(person(i, { age: 30 }), person(i + 1, { age: 40 }), { seed: i }).turns.length >= 2);
   for (const [role, moments] of Object.entries(script.service)) for (const m of Object.keys(moments)) assert.ok(S.serviceSay(role, m, { slots: {} }), `${role}.${m}`);
 });

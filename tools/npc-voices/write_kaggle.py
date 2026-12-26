@@ -47,7 +47,7 @@ assert os.path.exists(SERVER), "no server"
 os.environ["LD_LIBRARY_PATH"] = "/tmp/mamba/envs/l/lib:/usr/local/nvidia/lib64:" + os.environ.get("LD_LIBRARY_PATH", "")
 sh(SERVER + " --version; " + SERVER + " --list-devices")
 def ask(q, sampler):
-    b = {"messages": [{"role": "system", "content": q["system"]}, {"role": "user", "content": q["user"]}], "max_tokens": q.get("max", 420), "cache_prompt": True, "seed": q["seed"], **({**sampler, "temperature": 0.2} if q["form"] == "guess" else sampler)}
+    b = {"messages": [{"role": "system", "content": q["system"]}, {"role": "user", "content": q["user"]}], "max_tokens": q.get("max", 420), "cache_prompt": True, "seed": q["seed"], **({**sampler, "temperature": 0.2, "stop": ["\n"]} if q["form"] == "guess" else sampler)}
     r = json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8080/v1/chat/completions", json.dumps(b).encode(), {"Content-Type": "application/json"}), timeout=900))
     return r["choices"][0]["message"]["content"], r["usage"]["completion_tokens"]
 share = (LIMIT - 60) / len(MODELS)

@@ -20,11 +20,11 @@ from cards import TEMPERS, cards  # noqa: E402
 from sieve import ROUGH, Seen, fault, grams, old_lines, words  # noqa: E402
 
 SRC = Path(__file__).resolve().parent / "src"
-HOW_MANY = {"danger": 30, "known": 40, "react": 40, "rob": 40, "police": 30, "clerk": 8, "official": 14, "face": 8, "talk.o": 8, "talk": 8}
+HOW_MANY = {"danger": 40, "known": 45, "react": 50, "rob": 40, "police": 40, "clerk": 8, "official": 14, "face": 8, "talk.o": 8, "talk": 8}
 #: Sections where a word of the line is the moment something is done (docs/176).
 BEAT = {("till", m): r"^(open|there|take)" for m in ("comply", "freeze", "flee", "empty")} | {("robbed", m): r"^(here|there|take)" for m in ("comply", "freeze")} | {(f, "pay"): r"^(here|there|take)" for f in P.FACES}
 CLEAN = {"judge", "bailiff", "doctor", "banker", "reception", "clerk", "fiona"}      # (who seldom or never swear)
-ROUGH_AIM = 0.31
+ROUGH_AIM = 0.28
 TYPE_OF = {c["id"]: c["type"] for c in cards()}
 
 
@@ -84,7 +84,7 @@ def choose(lines, n, seen, aim, first=None, where=""):
         def worth(q):
             r = bool(ROUGH.search(q["t"]))
             short = (rough + 1) / (len(took) + 1)
-            lean = 1.5 if r and rough / max(1, len(took)) < aim else -3.0 if r and short > aim + 0.08 else 0
+            lean = 1.0 - 0.6 * bool(re.search(r"(?i)goddamn|god damn|damn thing|fucking", q["t"])) if r and rough / max(1, len(took)) < aim else -3.0 if r and short > aim + 0.08 else 0
             long = max(0, len(words(q["t"])) - 9) * 0.22
             return (q.get("mark") if q.get("mark") is not None else 4) + q.get("bonus", 0) + 1.2 * bool(q.get("first")) + lean - long - 1.6 * first[words(q["t"])[0]]
         best = max(pool, key=worth)
@@ -152,8 +152,10 @@ def main(folder, files):
     def section(name, kind, tag="", n=None, aim=ROUGH_AIM, first=None):
         n = n or HOW_MANY[kind]
         ours = [{"t": t, "mark": m, "bonus": b, "ours": True} for t, (m, b) in mine.get((name, tag), []) + (mine.get((name, ""), []) if not tag else [])]
+        ours = [q for q in ours if fault(q["t"], 24) != "never" and not re.search(r"(?i)\b(buddy|pal)\b|do i look like|piece of work|swear to god|^look, i|i understand|i appreciate|of course!|okay, okay", q["t"])]
         pool = by[(name, tag)] if tag else [q for (s, _), rows in by.items() if s == name for q in rows]
-        pool = [q for q in pool if beat(name, q["t"])]
+        # (The player may be anybody: nothing that says which.)
+        pool = [q for q in pool if beat(name, q["t"]) and not (name.startswith(("react.", "clerk.", "talk.")) and re.search(r"(?i)\b(lady|ma'am|miss|girl|son(?! of)|kid|sis|bro|boy)\b", q["t"]))]
         got = choose(ours + pool, n, seen, aim, first, name)
         made[kind] += len(got)
         for q in got:
@@ -220,7 +222,7 @@ def main(folder, files):
                 who.add(q["card"])
                 made["call"] += 1
                 types = f" types={','.join(P.DOING_TYPES[doing])}" if doing in ("cab", "delivering", "building_site", "guard") else ""
-                phone.append([f"@phone {doing}{types}", *[f"m: {put(t)}" for t in q["lines"] if put(t)], f"stare: {put(q['stare'])}", f"close: {put(q['close'])}"])
+                phone.append([f"@phone {doing}{types}", *[f"m: {put(t)}" for t in q["lines"][:9] if put(t)], f"stare: {put(q['stare'])}", f"close: {put(q['close'])}"])
                 made["call lines"] += len(q["lines"]) + 2
         if rows and len(shapes) < P.CALLS_EACH:
             short.append(f"call.{doing}: {len(shapes)} of {P.CALLS_EACH}")
