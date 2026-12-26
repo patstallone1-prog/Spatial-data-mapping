@@ -10,15 +10,15 @@ l: [hothead] Move! Fucking move!
 l: [hothead] What the hell was that?
 l: [hothead] You blind, or just an asshole?
 l: [hothead] Use your fucking eyes!
-l: [joker] Hell of a hello.
+l: [joker] Hell. Hi to you, too.
 l: [joker] Yep. That's a rib. That was my favorite one.
 l: [joker] We dancing? Are we dancing?
 l: [joker] Oof. Solid. You're solid.
-l: [joker] Hi. Nice to meet you, too.
+l: [joker] Yeah, no, go ahead. Right through me.
 l: [joker] Was that for me?
 l: [joker] Whoa. Buy a ticket.
 l: [joker] Shit. There goes my back.
-l: [joker] Ow. Ten points.
+l: [joker] Ow! You get points for that?
 l: [joker] Asshole. Didn't even stop.
 l: [nervous] Oh! Shit. I'm good. I'm good. Are you good?
 l: [nervous] Ah! What? What?
@@ -319,7 +319,7 @@ l: [hothead] Holy shit, you're standing in my aura.
 l: [joker] Damn. Buy me a drink.
 l: [joker] You buying me dinner, or what?
 l: [joker] Hello, breath.
-l: [joker] Are we smelling each other now? What did I have?
+l: [joker] Hey. Hi. Hello. What are you doing?
 l: [joker] Shit, what'd you have for lunch?
 l: [joker] You want to get in the coat? There's room.
 l: [joker] You're breathing on my neck.
@@ -388,12 +388,12 @@ l: [cold] The hell's his problem.
 l: [cold] He took something.
 l: [cold] Walk.
 l: [cold] Somebody's chasing that.
-l: [cold] Late.
+l: [cold] Here comes another one.
 l: [cold] Easy.
 l: [cold] Idiot.
 l: [cold] Slow down.
 l: [chatty] Where the hell's he going? There's nothing down there!
-l: [chatty] Whoa! Left the oven on, huh?
+l: [chatty] Whoa! Whoa, whoa! Hey!
 l: [chatty] Everybody runs now. Nobody just walks.
 l: [chatty] See, I used to run. I used to run all the time.
 l: [chatty] Holy shit, he can move!
@@ -417,7 +417,7 @@ l: [joker] Shit, I'm up, I'm up.
 l: [joker] Beep beep to you too.
 l: [joker] Sing it, baby.
 l: [joker] Was that you or the car?
-l: [joker] I like your song.
+l: [joker] What is it, your birthday?
 l: [joker] Yeah, nice ass, I know.
 l: [joker] That's a new one. Honking at nothing.
 l: [joker] That your mating call? Nobody's coming.
@@ -516,7 +516,7 @@ l: [hothead] My heart's beating through my ribs.
 l: [joker] Shit. I think I left a shoe there.
 l: [joker] Missed. Go around, try again.
 l: [joker] I felt the paint. I actually felt the paint.
-l: [joker] Do you want my insurance now or after?
+l: [joker] You missed. You want to back up and try it again?
 l: [joker] Damn. Close. You want to try again?
 l: [joker] I just saw my whole life. It was short.
 l: [joker] Almost became roadkill.
@@ -672,7 +672,7 @@ l: [joker] You want me to get out and push?
 l: [joker] Damn, is this it? Is this where we live now?
 l: [joker] Take a nap. We'll wait.
 l: [joker] It goes forward, too!
-l: [joker] I had plans. They were small, but I had them.
+l: [joker] You asleep up there? Hey! He's asleep!
 l: [joker] Can't you see the traffic?
 l: [joker] Can we move this along?
 l: [nervous] Um. Hello? Are you going?
@@ -871,7 +871,7 @@ l: [hothead] Can't just push in like that.
 l: [joker] Damn. Balls on him.
 l: [joker] Sure, go ahead, I only live here.
 l: [joker] Must be nice.
-l: [joker] I'll just tell my feet we're starting over.
+l: [joker] Oh, okay. I'll just stand back here and die.
 l: [joker] Shit, why didn't I think of that?
 l: [joker] Wow. He just did it. Just like that.
 l: [joker] Oh, are we doing that? Are we just doing that now?
@@ -923,8 +923,8 @@ l: [joker] Shit, I've got gray hair now.
 l: [joker] I forgot what I'm here for. Anybody know?
 l: [joker] We should all exchange numbers.
 l: [joker] I had more hair when I got in this line.
-l: [joker] Hell, I forgot what I came for.
-l: [joker] I came in here with a full head of hair.
+l: [joker] Hell with it. I'm not even hungry anymore.
+l: [joker] You think they went home? I think they went home.
 l: [joker] My calves are burning, can you believe it.
 l: [joker] Should've used the bathroom before.
 l: [joker] Fuck this line is endless.
@@ -1312,7 +1312,7 @@ l: [chatty] Can it wait? She's just getting to the hospital part.
 l: [chatty] Hold on, shit, there's a guy. What do you need?
 l: [chatty] Hang on, somebody wants me. What? No, not you, Carol. What is it?
 l: [chatty] Huh? I'm on a call, man.
-l: [chatty] Hold on, hold on, some guy's talking to me. No, he's all right. He's got a face.
+l: [chatty] Hold on, hold on, some guy's talking to me. I don't know. I don't know who he is.
 l: [chatty] Fuck, just a second. Important call.
 l: [chatty] Yeah, let me finish this call first.
 @react jump
@@ -2342,11 +2342,11 @@ l: [hothead] What? I'm busy.
 l: [hothead] Yeah, hi. What do you want?
 l: [hothead] Yeah, yeah. Hey.
 l: [joker] Shit, was I supposed to call you?
-l: [joker] You again. This street's too short.
+l: [joker] Oh. You again. Hey.
 l: [joker] We met, right? Was I nice?
 l: [joker] Hey, you. Guy. Person.
 l: [joker] Damn, it's a small town.
-l: [joker] I was just about to be somewhere else.
+l: [joker] Hey. I'm kind of in the middle of something.
 l: [joker] I know you. Don't tell me. I don't care, but I know you.
 l: [joker] And here I was, having a nice walk.
 l: [nervous] Hell, do I owe you a call?
@@ -2425,7 +2425,7 @@ l: [hothead] You touch me again and I'll scream this street down!
 l: [hothead] Stay back! I'll call the damn cops!
 l: [joker] Shit. Hi. I was never here.
 l: [joker] Hey, man. Big fan. Bye.
-l: [joker] I just remembered I'm somewhere else.
+l: [joker] I forgot my thing. I'm gonna go get my thing.
 l: [joker] Oh. Ha. Hey. It's you. Great. Ha.
 l: [joker] Hell, look at the time.
 l: [joker] Ha. Yeah. Hi. Nice day. Bye.
@@ -2464,13 +2464,13 @@ l: [hothead] I've got kids! You'll get it Friday!
 l: [hothead] Quit following me around! I know what I owe!
 l: [hothead] You'll get your damn money!
 l: [hothead] I said I'll pay you! Get off my back!
-l: [joker] Shit, I hid behind the wrong tree.
+l: [joker] Shit. You saw me. Hi.
 l: [joker] Money? What money? Oh, that money.
 l: [joker] Funny story. It's not that funny.
 l: [joker] Did I say Friday? I say a lot of things.
 l: [joker] Damn. You found me.
 l: [joker] You again. I mean, hey! You!
-l: [joker] I've got it in pennies, if you've got a truck.
+l: [joker] I can do five bucks. Today. Five.
 l: [joker] Well, hell, you gonna make me cry? I ain't got it.
 l: [nervous] Oh hell. I've got half. I've got some.
 l: [nervous] Don't tell my wife.
