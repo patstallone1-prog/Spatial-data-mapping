@@ -11,6 +11,8 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "HAL/IConsoleManager.h"
 #include "Components/DecalComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -45,6 +47,8 @@ namespace
 #if !UE_BUILD_SHIPPING
     // "Kerbside.HoopsKeys wa_": keys held for the picture tour, which has nobody at them: w a s d, > to sprint, _ to shoot; e q f pressed once.
     TAutoConsoleVariable<FString> HoopsKeys(TEXT("Kerbside.HoopsKeys"), TEXT(""), TEXT("keys held in a game of basketball (pictures only)"));
+    // "Kerbside.HoopsLook 0 260 95 100 30": a camera before the first player (of those drawn), so far off, so high, aimed so high, so far round. -1: whoever has the ball.
+    TAutoConsoleVariable<FString> HoopsLook(TEXT("Kerbside.HoopsLook"), TEXT(""), TEXT("a camera on one basketball player (pictures only)"));
 #endif
 
     template <class T> T* Asset(const TCHAR* Name)
@@ -659,6 +663,29 @@ void AKerbsideHoops::Tick(float DeltaSeconds)
             if (Drawn[N].Round.IsValid()) Drawn[N].Round->DestroyComponent();
             Drawn.RemoveAtSwap(N);
         }
+#if !UE_BUILD_SHIPPING
+    static TWeakObjectPtr<ACameraActor> Lens;
+    TArray<FString> Said; HoopsLook.GetValueOnGameThread().ParseIntoArrayWS(Said);
+    APlayerController* Eyes = GetWorld()->GetFirstPlayerController();
+    if (Said.Num() >= 5 && Drawn.Num())
+    {
+        int32 Who = FCString::Atoi(*Said[0]); double Least = 1e12;
+        if (Who < 0)
+            for (int32 N = 0; N < Drawn.Num(); ++N)
+                if (const FCourt& C = Courts[Drawn[N].Key >> 24]; Drawn[N].Mesh.IsValid())
+                    if (const double D = FVector::Dist2D(Drawn[N].Mesh->GetComponentLocation(), C.Over(C.BallAt)); D < Least) { Least = D; Who = N; }
+        if (const USkeletalMeshComponent* M = Drawn[FMath::Max(0, Who) % Drawn.Num()].Mesh.Get())
+        {
+            if (!Lens.IsValid()) Lens = GetWorld()->SpawnActor<ACameraActor>();
+            const FVector Feet = M->GetComponentLocation(), Way = (M->GetComponentRotation() + FRotator(0.f, 90.f + FCString::Atof(*Said[4]), 0.f)).Vector();
+            const FVector At = Feet + Way * FCString::Atof(*Said[1]) + FVector(0.0, 0.0, FCString::Atof(*Said[2]));
+            Lens->SetActorLocationAndRotation(At, (Feet + FVector(0.0, 0.0, FCString::Atof(*Said[3])) - At).Rotation());
+            Lens->GetCameraComponent()->SetFieldOfView(45.f); Lens->GetCameraComponent()->SetConstraintAspectRatio(false);
+            if (Eyes->GetViewTarget() != Lens.Get()) Eyes->SetViewTarget(Lens.Get());
+        }
+    }
+    else if (Lens.IsValid() && Eyes->GetViewTarget() == Lens.Get()) Eyes->SetViewTarget(Eyes->GetPawn());
+#endif
     if (Now - HeardAt > 2.5) { HeardAt = Now; bAsked = false; if (Mine != INDEX_NONE) { Mine = INDEX_NONE; bLeave = true; PlayOff(); } return; }    // (it has stopped: its port again)
     for (FCourt& C : Courts)
     {
