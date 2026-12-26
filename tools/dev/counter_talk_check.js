@@ -20,7 +20,7 @@ for (const [n, q] of pick.entries()) {
     row.heard.push(["walked up", what(said())]);
     const r = await c.orderHere([{ item: "six_pack", qty: 1 }]); await kb.sleep(900);
     row.heard.push([`a six-pack: ${r?.ok ? "sold" : r?.error}`, what(said())]);
-    if (["restaurant", "cafe", "bakery", "bar"].includes(q.kind)) {
+    if (c.kitchensHere().length) {
       // (Its own kitchen, with nothing left in the pantry: what is asked for is off its menu.)
       const ks = c.kitchensHere(), k = ks[0], dish = ks.flatMap((x) => (x.menu || []).map((d) => d.item || d.id))[0];
       for (const x of ks) for (const i of Object.keys(x.pantry || {})) x.pantry[i] = 0;

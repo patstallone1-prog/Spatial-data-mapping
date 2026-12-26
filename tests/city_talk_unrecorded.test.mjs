@@ -42,3 +42,21 @@ test("a call nobody has recorded is read by whoever stands near enough, and not 
     if (lines.size) assert.equal(read.some((q) => lines.has(q)), want, `${x} m: ${read}`);
   }
 });
+
+test("hit in the middle of a call, they say so and the call is over", async () => {
+  const person = { id: "caller", name: "Lee Park", sex: "female", age: 40, role: "resident" }; let t = 0, stopped = 0;
+  const people = [{ id: "caller", x: 1.5, z: 0, activity: "waiting for the 30", person }];
+  const bar = createTalkBar({ h: null, base: "http://localhost/city/", load: async (n) => file(n), show: () => {}, me: () => ({ x: 0, z: 0 }), yaw: () => 3.1, speed: () => 1, people: () => people,
+    sound: () => ({ on: true, say: () => ({ time: () => 0, stop: () => { stopped += 1; } }) }), weather: () => "clear", hour: () => 12, personOf: () => person, self: () => ({ id: "!you", sex: "male", age: 30 }),
+    street: () => ({ you: { x: 0, z: 0, yaw: 0, speed: 0, on: "foot", onWalk: true }, vehicles: [] }),
+    talkTo: () => {}, letGo: () => {}, fmt: String, onPhone: () => t < 6, free: () => true, callers: () => [], caller: () => null });
+  await bar.loading;
+  const run = (s) => { for (const end = t + s; t < end; t += 0.05) bar.frame(t, 0.05); }, S = file("npc-script.json");
+  run(4);
+  const call = S.monologues.find((m) => m.lines.some((l) => bar.state.heard.has(l.id)));
+  assert.ok(call, "a call is under way");
+  bar.did("punch", { id: "caller", x: 1.5, z: 0 }); run(0.3);
+  assert.ok(S.react.punched.some((l) => l.t === bar.state.line?.text), bar.state.line?.text);
+  run(8);
+  assert.ok(!call.lines.some((l) => l.t === bar.state.line?.text));
+});

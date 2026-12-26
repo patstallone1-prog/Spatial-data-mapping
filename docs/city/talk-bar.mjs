@@ -196,20 +196,29 @@ export function createTalkBar(v) {
 
   // ---- what others say near you ------------------------------------------------------------------------
   //: Someone says one thing (a bump, a near miss): over their own talk, never over yours with them.
+  //: What nobody finishes their sentence for: it breaks off, and with it the call or the talk they were in.
+  const BREAKS_OFF = new Set(["bump", "bump_again", "shove", "fist", "punched", "gun_out", "weapon_out", "shot", "crash", "near_miss", "ran_over", "splash", "sidewalk_car"]);
+  function breakOff(id) {
+    speaking.get(id)?.handle?.stop?.(); speaking.delete(id);
+    drop(`call:${id}`); drop(`talk:${id}`);
+    if (call?.id === id) call = null;
+  }
   function exclaim(kind, entry) {
-    if (!S.ready || !entry || speaking.has(entry.id)) return false;
+    if (!S.ready || !entry || (speaking.has(entry.id) && !BREAKS_OFF.has(kind))) return false;
     const who = v.personOf(entry); if (!who) return false;
     const line = react(kind, who, { weather: v.weather(), hour: v.hour(), seed: `${kind}|${Math.floor(now)}`, recent: recent() });
     if (!line) return false;
+    if (BREAKS_OFF.has(kind)) breakOff(entry.id);
     heard(line.id);
-    const took = speak(entry.id, who, line, entry, { db: 72 });
-    if (Math.hypot(entry.x - v.me().x, entry.z - v.me().z) < 6) show(who.name?.split(" ")[0], line.text, took);
+    const took = speak(entry.id, who, line, entry, { db: 72 }), told = S.voices && clipFor(line.id, voiceFor(who));
+    // (With no recording of it, it is read from as far off as it would have been heard.)
+    if (Math.hypot(entry.x - v.me().x, entry.z - v.me().z) < (told ? 6 : 14)) show(who.name?.split(" ")[0], line.text, took);
     return true;
   }
   const chats = new Map();
   //: A call going on in your hearing: {id, who, m, near (since when you have stood listening), cut}.
   let call = null;
-  const drop = (tag) => { for (let i = queue.length - 1; i >= 0; i -= 1) if (queue[i].tag === tag) queue.splice(i, 1); };
+  const drop = (tag) => { for (let i = queue.length - 1; i >= 0; i -= 1) if (queue[i].tag === tag || (queue[i].with && tag === `talk:${queue[i].with}`)) queue.splice(i, 1); };
   //: Stood listening, or right beside them: they say so, and that is the end of what you hear of it.
   function listenIn(people) {
     if (!call) return;
@@ -234,7 +243,7 @@ export function createTalkBar(v) {
         const other = people.find((q) => q.id === mate), A = v.personOf(e), B = other && v.personOf(other);
         const o = A && B && overheard(A, B, { seed: key, recent: recent(), hour: v.hour(), weather: v.weather() });
         chats.set(key, now + 60);
-        if (o) { heard(...o.turns.map((q) => q.id)); let t = now + 0.3; for (const turn of o.turns) { const [en, who] = turn.speaker === "a" ? [e, A] : [other, B]; queue.push({ t, run: () => { if (Math.hypot(en.x - v.me().x, en.z - v.me().z) < HEAR_M * 1.6) readIt(who, turn, en, speak(en.id, who, turn, en, { db: 62 })); } }); t += (S.voices ? clipFor(turn.id, voiceFor(who))?.length : 0) || LINE_S(turn.text) * 0.8; t += 0.35; } return; }
+        if (o) { heard(...o.turns.map((q) => q.id)); let t = now + 0.3; for (const turn of o.turns) { const [en, who] = turn.speaker === "a" ? [e, A] : [other, B]; queue.push({ t, tag: `talk:${e.id}`, with: other.id, run: () => { if (Math.hypot(en.x - v.me().x, en.z - v.me().z) < HEAR_M * 1.6) readIt(who, turn, en, speak(en.id, who, turn, en, { db: 62 })); } }); t += (S.voices ? clipFor(turn.id, voiceFor(who))?.length : 0) || LINE_S(turn.text) * 0.8; t += 0.35; } return; }
       }
       // One on the telephone: their half of it.
       const up = calling(e);
@@ -289,7 +298,7 @@ export function createTalkBar(v) {
     const s = v.street?.();
     if (!s) return;
     const near = people.filter((e) => e.person && !e.ride && !e.fall && Math.abs(e.x - s.you.x) < 32 && Math.abs(e.z - s.you.z) < 32 && Boolean(e.indoors) === Boolean(s.you.indoors))
-      .map((e) => ({ id: e.id, x: e.x, z: e.z, yaw: e.yaw, moving: Boolean(e.moving), speed: e.speed || 0, down: Boolean(e.down), activity: e.activity, phone: v.onPhone(e), pair: Boolean(e.chat && e.talking), entry: e }));
+      .map((e) => ({ id: e.id, x: e.x, z: e.z, yaw: e.yaw, moving: Boolean(e.moving), speed: e.speed || 0, down: Boolean(e.down), activity: e.activity, phone: v.onPhone(e), speaking: speaking.has(e.id), pair: Boolean(e.chat && e.talking), entry: e }));
     for (const { kind, who } of manners.step({ ...s, t: now, people: near, you: { ...s.you, busy: Boolean(S.conv) || s.you.busy } })) { exclaim(kind, who.car ? v.driver?.(who) : who.entry); wronged(kind, who); }
   }
 

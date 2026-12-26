@@ -53,7 +53,7 @@ export function createManners() {
     const nearest = (at, reach, but = null, want = () => true) => { let best = null, bd = reach; for (const q of people) { if (q.id === but || !want(q)) continue; const d = far(q, at); if (d < bd) { bd = d; best = q; } } return best; };
     const here = you.at || you;
     //: Whoever is nearest of those who have not only just spoken: one who has does not keep the rest quiet.
-    const ready = (kind) => (q) => t - (said.get(q.id) ?? -Infinity) >= (LOUD.has(kind) ? 6 : AGAIN.person_s);
+    const ready = (kind) => (q) => (LOUD.has(kind) || !q.speaking) && t - (said.get(q.id) ?? -Infinity) >= (LOUD.has(kind) ? 6 : AGAIN.person_s);
     const bystander = (kind, at, reach, but = null) => say(kind, nearest(at, reach, but, ready(kind)));
 
     // ---- what was done at once ------------------------------------------------------------------------
