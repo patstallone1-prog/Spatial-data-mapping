@@ -15,6 +15,7 @@ l: Mm. You.
 l: Door. Door! Were you born on a boat?
 l: You're late. I didn't expect you, but you're late.
 l: All right. Put it on the table.
+l: Shut the door. What is it?
 l: Sit on the crate. Not that crate.
 l: Knees told me rain. They didn't mention you.
 l: You're still walking around. That's more than I'd have bet.
@@ -22,7 +23,9 @@ l: You're still walking around. That's more than I'd have bet.
 l: I buy things. Don't ask me who from.
 l: No cars. No dogs. No boats, I've had boats.
 l: Rings, watches, phones. Cash. No talk.
+l: Watches, mostly. Used to be radios. Nobody has a goddamn radio.
 l: You bring it, I look at it, I say a number. That's all it is.
+l: You want to buy something, there's a store up the street. I'm the other thing.
 l: Small. Shiny. Quiet. That's the list.
 l: Thirty years I took things off boats. Now I take them off people like you.
 @serv jack quote
@@ -107,6 +110,7 @@ l: Pockets. No? Then what are we doing?
 l: Empty hands. I've got two of those already.
 l: You walked a whole pier to show me your palms.
 @serv jack wrong_kind
+l: What the hell would I do with that? No.
 l: Not that. I don't do that.
 l: Get that out of here, it's leaking.
 l: Kid named Mateo. Warehouse. He likes them.
@@ -142,6 +146,7 @@ l: Left at the gulls.
 l: Third board. Mind it. It's had a lawyer already.
 l: Go on. Walk like you've been fishing.
 @serv jack wait
+l: Give me a minute. I can't find my damn glasses.
 l: Well?
 l: You going to say something or not?
 l: I'm not getting any younger over here.
@@ -281,6 +286,7 @@ l: Lights! Lights off! I don't know you, I've never had a face!
 l: Hey! Whoa! Put it away! What the hell!
 l: Is that loaded? Why would you bring that here?
 l: I'm going to throw up. Put it down.
+l: Nope. Nope! Out! Leave it outside or go home!
 l: You want my money or you want to sell? Pick one!
 l: No. No guns in the van. I've got a sign. I'm going to make a sign.
 l: Put that shit down. I bruise and I scream.
@@ -310,6 +316,7 @@ l: You're younger than you sounded. Sit.
 l: Come in. Quickly, please, you're letting the cat see out.
 l: You must be the one with the watch. Or the other one.
 l: Who gave you this address? Hm. I'll have a word with him.
+l: I don't know you. Stay there a moment. All right. Come in.
 l: I'm Fiona. You're nobody. Let's keep it that way, it's cleaner.
 l: Shoes off, coat on, it's a garage. And what have you found?
 l: You knocked. How lovely. The last one used his foot.
@@ -317,6 +324,7 @@ l: You knocked. How lovely. The last one used his foot.
 l: Ah. It's you. Wipe your feet.
 l: Come in, come in. The kettle's just gone.
 l: Close the door, dear. Now show me.
+l: You're early. I dislike early. Come in.
 l: You're out of breath. Sit down before you break something.
 l: There you are. I'd put the good cups away.
 l: You've lost weight. Is it guilt?
@@ -381,6 +389,7 @@ l: No. Put it back in your pocket. Good night.
 l: You've made me tired. Off you go.
 l: That's enough now. Take it home.
 l: We won't be doing business. Mind the cat.
+l: Then we're finished. Take it with you. All of it.
 l: I don't care for your tone. The door's there.
 l: You had a good price and you kept on. My husband was like that.
 @serv fiona pay
@@ -407,6 +416,7 @@ l: I don't see anything, dear. Is it very small?
 l: You came for the tea, then.
 l: Turn out your pockets. No. Well, then.
 l: One usually brings something.
+l: Your hands are empty. Why are you in my garage?
 l: Nothing? And I'd warmed the pot.
 l: You've brought me your company. I didn't put in an offer for that.
 @serv fiona wrong_kind
@@ -417,7 +427,6 @@ l: Ask the girl with the van. She'll take anything.
 l: I wouldn't know what to do with it. I really wouldn't.
 l: That's not for me. That's for the boy with the garage.
 l: No, no. It has an engine. The neighbors have eyes.
-l: What on earth would I do with that? It won't go in a teapot. Try Mateo.
 @serv fiona police
 l: There's a car outside. Is that for you?
 l: You weren't here. You never were. Go.
@@ -433,8 +442,9 @@ l: You'll frighten the cat.
 l: Is that for me? How silly. Put it away.
 l: Not in my house.
 l: I've had one of those pointed at me before. He's dead now. Natural causes.
-l: Not on the tablecloth.
+l: Not in here. Put it away and we'll start again.
 l: Put that in the umbrella stand. We'll both feel better.
+l: Not on the tablecloth.
 @serv fiona bye
 l: Good night. Take the biscuit.
 l: Mind the gate, it sings.
@@ -458,6 +468,7 @@ l: I can be quiet longer than you can. I was married.
 @serv mateo greet_new
 l: Hey, hey, hey! Stop there! Who's this?
 l: Nice. Nice! Okay, who are you?
+l: Who sent you? Who? Okay. Okay, come in, quick.
 l: You drove that here? With the lights on? Are you nuts?
 l: Come in, pull it in, pull it in! Shut the gate!
 l: You got the keys or did you do it the ugly way?
@@ -473,6 +484,7 @@ l: My favorite sinner. What color? Don't say silver.
 l: Tell me it's got a stick. Lie if it doesn't.
 l: You parked it like you hate it. Did you hate it?
 @serv mateo who
+l: Cars! What's it look like? Shit. Cars.
 l: I buy cars. That's it. Cars.
 l: Not trucks. Okay, trucks. Not buses.
 l: You don't ask me where it goes, I don't ask where it came from.
@@ -507,6 +519,7 @@ l: Like I said. I said it, I'm good for it. This.
 l: You called, I said a number, here's the number.
 l: You said straight, it's straight. I'm shocked. Like we said.
 @serv mateo raise
+l: Shit. Okay. This, and you get out of here.
 l: Agh! Fine! This!
 l: You're a bad person. This.
 l: Okay. This. Because I like the color.
@@ -593,6 +606,7 @@ l: Later. Hey! Leave the air freshener.
 l: Walk home. It's good for you. You drive too much.
 l: Take the alleys. The big streets have cameras and my ex-wife.
 @serv mateo wait
+l: Hold on. Hold on! I'm under the damn car!
 l: So? So?
 l: You gonna talk or you gonna breathe on it?
 l: I've got a guy coming at nine.

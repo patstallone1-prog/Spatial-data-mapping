@@ -12951,10 +12951,13 @@
    ],
    "bye": [
     {"id": "c3503a74", "t": "Fucking manual's online."},
-    {"id": "c2df7a3f", "t": "Charge it first. All night."},
-    {"id": "c99a0590", "t": "Don't lose the little one. The little adapter."},
-    {"id": "c4a41d0d", "t": "Keep the box. Everybody throws out the box."},
-    {"id": "c606b32c", "t": "It's not charged. You've got to charge it first."}
+    {"id": "c50a7f6f", "t": "Don't mix up the plugs."},
+    {"id": "c08d9dd2", "t": "Screen protector's in the sleeve."},
+    {"id": "c6307435", "t": "You got everything?"},
+    {"id": "c9214267", "t": "No returns if it breaks."},
+    {"id": "c3a90108", "t": "Hope it charges."},
+    {"id": "c3d94352", "t": "Don't lose that cable."},
+    {"id": "c3d424bc", "t": "Shit. Hope it works."}
    ],
    "soldout": [
     {"id": "c66c3bfd", "t": "Some asshole bought the last one. Literally just now."},
@@ -15275,6 +15278,7 @@
     {"id": "sd2cba35", "t": "Door. Door! Were you born on a boat?"},
     {"id": "sd573831", "t": "You're late. I didn't expect you, but you're late."},
     {"id": "s2ae86b7", "t": "All right. Put it on the table."},
+    {"id": "s5bd3438", "t": "Shut the door. What is it?"},
     {"id": "scaae6e2", "t": "Sit on the crate. Not that crate."},
     {"id": "s6060bcf", "t": "Knees told me rain. They didn't mention you."},
     {"id": "s08f4db8", "t": "You're still walking around. That's more than I'd have bet."}
@@ -15283,7 +15287,9 @@
     {"id": "sa689642", "t": "I buy things. Don't ask me who from."},
     {"id": "se238acf", "t": "No cars. No dogs. No boats, I've had boats."},
     {"id": "sc29934e", "t": "Rings, watches, phones. Cash. No talk."},
+    {"id": "s44efa71", "t": "Watches, mostly. Used to be radios. Nobody has a goddamn radio."},
     {"id": "s353dfe2", "t": "You bring it, I look at it, I say a number. That's all it is."},
+    {"id": "sb048a7c", "t": "You want to buy something, there's a store up the street. I'm the other thing."},
     {"id": "s625b48b", "t": "Small. Shiny. Quiet. That's the list."},
     {"id": "sb0bc79a", "t": "Thirty years I took things off boats. Now I take them off people like you."}
    ],
@@ -15378,6 +15384,7 @@
     {"id": "s8a6e8e3", "t": "You walked a whole pier to show me your palms."}
    ],
    "wrong_kind": [
+    {"id": "s9175680", "t": "What the hell would I do with that? No."},
     {"id": "sad6000b", "t": "Not that. I don't do that."},
     {"id": "s8f9b7c2", "t": "Get that out of here, it's leaking."},
     {"id": "sa39e849", "t": "Kid named Mateo. Warehouse. He likes them."},
@@ -15417,6 +15424,7 @@
     {"id": "s3d42dc5", "t": "Go on. Walk like you've been fishing."}
    ],
    "wait": [
+    {"id": "s50f41bf", "t": "Give me a minute. I can't find my damn glasses."},
     {"id": "s0adeb2a", "t": "Well?"},
     {"id": "sd0c9d26", "t": "You going to say something or not?"},
     {"id": "s84fed30", "t": "I'm not getting any younger over here."},
@@ -15571,6 +15579,7 @@
     {"id": "sa3b9c17", "t": "Hey! Whoa! Put it away! What the hell!"},
     {"id": "sfa38605", "t": "Is that loaded? Why would you bring that here?"},
     {"id": "s4680afb", "t": "I'm going to throw up. Put it down."},
+    {"id": "se2cd12f", "t": "Nope. Nope! Out! Leave it outside or go home!"},
     {"id": "sc101cb5", "t": "You want my money or you want to sell? Pick one!"},
     {"id": "s4ec38d9", "t": "No. No guns in the van. I've got a sign. I'm going to make a sign."},
     {"id": "sbeced28", "t": "Put that shit down. I bruise and I scream."},
@@ -15603,6 +15612,7 @@
     {"id": "s2fa8d01", "t": "Come in. Quickly, please, you're letting the cat see out."},
     {"id": "s45ee707", "t": "You must be the one with the watch. Or the other one."},
     {"id": "s99e45ab", "t": "Who gave you this address? Hm. I'll have a word with him."},
+    {"id": "sa4bd5f9", "t": "I don't know you. Stay there a moment. All right. Come in."},
     {"id": "sbcc76bf", "t": "I'm Fiona. You're nobody. Let's keep it that way, it's cleaner."},
     {"id": "s45cfa34", "t": "Shoes off, coat on, it's a garage. And what have you found?"},
     {"id": "s6fdb398", "t": "You knocked. How lovely. The last one used his foot."}
@@ -15611,6 +15621,7 @@
     {"id": "sc4862d1", "t": "Ah. It's you. Wipe your feet."},
     {"id": "s9c4299e", "t": "Come in, come in. The kettle's just gone."},
     {"id": "scb5e210", "t": "Close the door, dear. Now show me."},
+    {"id": "s13f4abf", "t": "You're early. I dislike early. Come in."},
     {"id": "s701de6d", "t": "You're out of breath. Sit down before you break something."},
     {"id": "saad109e", "t": "There you are. I'd put the good cups away."},
     {"id": "s7bf2952", "t": "You've lost weight. Is it guilt?"},
@@ -15682,6 +15693,7 @@
     {"id": "s0981be0", "t": "You've made me tired. Off you go."},
     {"id": "s951218d", "t": "That's enough now. Take it home."},
     {"id": "s4a05c9f", "t": "We won't be doing business. Mind the cat."},
+    {"id": "seaa4265", "t": "Then we're finished. Take it with you. All of it."},
     {"id": "s1493f30", "t": "I don't care for your tone. The door's there."},
     {"id": "s7292655", "t": "You had a good price and you kept on. My husband was like that."}
    ],
@@ -15711,6 +15723,7 @@
     {"id": "s483647d", "t": "You came for the tea, then."},
     {"id": "s5ff916f", "t": "Turn out your pockets. No. Well, then."},
     {"id": "s00b0236", "t": "One usually brings something."},
+    {"id": "s23b9e80", "t": "Your hands are empty. Why are you in my garage?"},
     {"id": "s757ca69", "t": "Nothing? And I'd warmed the pot."},
     {"id": "sd732dfb", "t": "You've brought me your company. I didn't put in an offer for that."}
    ],
@@ -15721,8 +15734,7 @@
     {"id": "sa149f46", "t": "Ask the girl with the van. She'll take anything."},
     {"id": "s24f1098", "t": "I wouldn't know what to do with it. I really wouldn't."},
     {"id": "s02be44d", "t": "That's not for me. That's for the boy with the garage."},
-    {"id": "s75c8890", "t": "No, no. It has an engine. The neighbors have eyes."},
-    {"id": "sb16902e", "t": "What on earth would I do with that? It won't go in a teapot. Try Mateo."}
+    {"id": "s75c8890", "t": "No, no. It has an engine. The neighbors have eyes."}
    ],
    "police": [
     {"id": "s8fd2fc5", "t": "There's a car outside. Is that for you?"},
@@ -15740,8 +15752,9 @@
     {"id": "s96b3be3", "t": "Is that for me? How silly. Put it away."},
     {"id": "scf68338", "t": "Not in my house."},
     {"id": "s27de5f2", "t": "I've had one of those pointed at me before. He's dead now. Natural causes."},
-    {"id": "s6cb2feb", "t": "Not on the tablecloth."},
-    {"id": "s63bc746", "t": "Put that in the umbrella stand. We'll both feel better."}
+    {"id": "scef090f", "t": "Not in here. Put it away and we'll start again."},
+    {"id": "s63bc746", "t": "Put that in the umbrella stand. We'll both feel better."},
+    {"id": "s6cb2feb", "t": "Not on the tablecloth."}
    ],
    "bye": [
     {"id": "s25004db", "t": "Good night. Take the biscuit."},
@@ -15768,6 +15781,7 @@
    "greet_new": [
     {"id": "s72581a0", "t": "Hey, hey, hey! Stop there! Who's this?"},
     {"id": "s204d736", "t": "Nice. Nice! Okay, who are you?"},
+    {"id": "s94e4d5f", "t": "Who sent you? Who? Okay. Okay, come in, quick."},
     {"id": "s20ba9c2", "t": "You drove that here? With the lights on? Are you nuts?"},
     {"id": "sab77903", "t": "Come in, pull it in, pull it in! Shut the gate!"},
     {"id": "s56367a7", "t": "You got the keys or did you do it the ugly way?"},
@@ -15785,6 +15799,7 @@
     {"id": "s6cd0bfa", "t": "You parked it like you hate it. Did you hate it?"}
    ],
    "who": [
+    {"id": "sb780473", "t": "Cars! What's it look like? Shit. Cars."},
     {"id": "sbe2664b", "t": "I buy cars. That's it. Cars."},
     {"id": "sfb91637", "t": "Not trucks. Okay, trucks. Not buses."},
     {"id": "s1006678", "t": "You don't ask me where it goes, I don't ask where it came from."},
@@ -15823,6 +15838,7 @@
     {"id": "s09e713b", "t": "You said straight, it's straight. I'm shocked. Like we said."}
    ],
    "raise": [
+    {"id": "saa105f0", "t": "Shit. Okay. This, and you get out of here."},
     {"id": "se2fd806", "t": "Agh! Fine! This!"},
     {"id": "sc86af98", "t": "You're a bad person. This."},
     {"id": "sec75a28", "t": "Okay. This. Because I like the color."},
@@ -15919,6 +15935,7 @@
     {"id": "s3c67290", "t": "Take the alleys. The big streets have cameras and my ex-wife."}
    ],
    "wait": [
+    {"id": "sd596f61", "t": "Hold on. Hold on! I'm under the damn car!"},
     {"id": "sfaf00d6", "t": "So? So?"},
     {"id": "s427ef36", "t": "You gonna talk or you gonna breathe on it?"},
     {"id": "sf3872a5", "t": "I've got a guy coming at nine."},

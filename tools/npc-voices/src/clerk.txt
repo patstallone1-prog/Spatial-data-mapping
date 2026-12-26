@@ -1333,10 +1333,13 @@ l: I swear, if I see another USB cord today, I'm quitting.
 l: God damn it, this job's a joke. Everything's broken, missing pieces.
 @clerk electronics bye
 l: Fucking manual's online.
-l: Charge it first. All night.
-l: Don't lose the little one. The little adapter.
-l: Keep the box. Everybody throws out the box.
-l: It's not charged. You've got to charge it first.
+l: Don't mix up the plugs.
+l: Screen protector's in the sleeve.
+l: You got everything?
+l: No returns if it breaks.
+l: Hope it charges.
+l: Don't lose that cable.
+l: Shit. Hope it works.
 @clerk electronics soldout
 l: Some asshole bought the last one. Literally just now.
 l: We get them on Thursdays. That's the rule.
