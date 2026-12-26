@@ -29,7 +29,7 @@ HUMANOIT = Path(os.environ.get("KERBSIDE_HUMANOIT", "/Volumes/HP P700 1/Kerbside
 #: (metres a metre), where its hem is below the hips' joint, its sleeve (share of the arm) and the arm's ease.
 CUTS = {
     "tee": dict(ease=0.012, draw=0.16, hem=0.075, sleeve=0.40, arm=0.016, neck=0.020),
-    "jersey": dict(ease=0.020, draw=0.07, hem=0.105, sleeve=0.37, arm=0.013, neck=0.020),
+    "jersey": dict(ease=0.023, draw=0.07, hem=0.105, sleeve=0.37, arm=0.013, neck=0.020),
     "fitted": dict(ease=0.007, draw=0.34, hem=0.055, sleeve=0.36, arm=0.008, neck=0.028),
     "long": dict(ease=0.012, draw=0.18, hem=0.075, sleeve=0.97, arm=0.012, neck=0.016),
     "shirt": dict(ease=0.015, draw=0.15, hem=0.105, sleeve=0.98, arm=0.017, neck=0.008),
