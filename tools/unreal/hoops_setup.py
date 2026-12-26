@@ -337,7 +337,7 @@ def make_materials() -> list[str]:
         m.out(emissive_color=(_to_the_eye(m.mat, told), ""), opacity=(n, ""))
         m.done(*(("instanced_static_meshes",) if name == "M_HoopsAim" else ()))
         done.append(name)
-    m = Maker("M_HoopsShoe", SHOE_HLSL)
+    m = Maker("M_HoopsShoe", SHOE_HLSL + "calm 1")
     if not m.kept:
         share, relief, life = m.picture("Picture", "T_shoe_court_high_c", 0, "numbers"), m.picture("Relief", "T_shoe_court_high_n", 260, "normal"), m.picture("Life", "T_shoe_court_high_m", 520, "numbers")
         ports = {"Share": (share, "RGB"), "Light": (share, "A")}
@@ -348,8 +348,10 @@ def make_materials() -> list[str]:
                 ports["On"] = (told, "A")
             ports[f"Own{n}"] = (m.node("VectorParameter", -1300, 800 + i * 160, parameter_name=f"Own{n}", default_value=unreal.LinearColor(0.8, 0.8, 0.8, 1)), "")
         n = m.custom(SHOE_HLSL, ports)
-        gloss = m.custom("return lerp(M.g, 0.16, M.b * 0.8);", {"M": (life, "RGB")}, returns="1")
-        m.out(base_color=(n, ""), normal=(relief, "RGB"), ambient_occlusion=(life, "R"), roughness=(gloss, ""), specular=0.42)
+        # (The leather's grain at its whole height glittered: a shoe is a few dozen pixels, its grain far less than one.)
+        calm = m.custom("return normalize(float3(N.xy * 0.45, N.z));", {"N": (relief, "RGB")})
+        gloss = m.custom("return max(lerp(M.g, 0.3, M.b * 0.8), 0.3);", {"M": (life, "RGB")}, returns="1")
+        m.out(base_color=(n, ""), normal=(calm, ""), ambient_occlusion=(life, "R"), roughness=(gloss, ""), specular=0.3)
         m.done("skeletal_mesh")
         done.append("shoe")
     return done

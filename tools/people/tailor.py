@@ -286,11 +286,11 @@ def sleeve(c: Cloth, b: Body, side: str, sign: int, q: dict, cloth: str, flag: i
     whole += 0.035
     held = np.interp(marks, [-0.035, 0.0, 0.05, 0.10, 0.15], [1.0, 0.85, 0.45, 0.15, 0.0])
     edge = np.minimum(stop - marks, 0.2)[:, None] * np.ones((1, n))
-    c.tube(p, (np.clip(along / max(whole * 0.99, 0.1), 0, 1))[:, None] * np.ones((1, n + 1)), np.linspace(0, 1, n + 1)[None] * np.ones((len(p), 1)), spot_of(cloth, "arm"), flag, edge, out=sign < 0, pin=held)
+    c.tube(p, (np.clip(along / max(whole * 0.99, 0.1), 0, 1))[:, None] * np.ones((1, n + 1)), np.linspace(0, 1, n + 1)[None] * np.ones((len(p), 1)), spot_of(cloth, "arm"), flag, edge, out=sign > 0, pin=held)
     # The cuff is turned in, so that no one looks up a sleeve and sees through it.
     o = p[-1].mean(0)
     lip = np.stack([p[-1], o + (p[-1] - o) * 0.86 + (p[-2].mean(0) - o) * 0.25])
-    c.tube(lip, np.full((2, n + 1), 0.985 * (stop + 0.035) / whole), np.linspace(0, 1, n + 1)[None] * np.ones((2, 1)), spot_of(cloth, "arm"), flag, np.zeros((2, n)), out=sign < 0, pin=0.0)
+    c.tube(lip, np.full((2, n + 1), 0.985 * (stop + 0.035) / whole), np.linspace(0, 1, n + 1)[None] * np.ones((2, 1)), spot_of(cloth, "arm"), flag, np.zeros((2, n)), out=sign > 0, pin=0.0)
 
 
 def lay_collar(c: Cloth, top: dict, kind: str, cloth: str, flag: int = 0) -> None:

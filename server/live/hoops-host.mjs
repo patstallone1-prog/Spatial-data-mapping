@@ -18,7 +18,13 @@ const KINDS = ["ground", "board", "rim", "net", "pole", "fence", "catch", "steal
 const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i += 1) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 //: The bones the game moves: the joints it has and the fingers. The rest follow the bone over them.
 const MOVED = /^(hips|spine[12]?|neck|head|(left|right)(upleg|leg|foot|toebase|shoulder|arm|forearm|hand|hand(thumb|index|middle|ring|pinky)[123]))$/;
-const plain = (n) => n.toLowerCase().replace(/^mixamorig[:_]?/, "");
+//: Epic's own names (a MetaHuman is posed by the mannequin's bones): five bones of spine for the captures' three.
+const EPIC = { pelvis: "hips", spine_01: "spine", spine_03: "spine1", spine_05: "spine2", neck_01: "neck" };
+for (const [s, side] of [["l", "left"], ["r", "right"]]) {
+  for (const [a, b] of [["thigh", "upleg"], ["calf", "leg"], ["foot", "foot"], ["ball", "toebase"], ["clavicle", "shoulder"], ["upperarm", "arm"], ["lowerarm", "forearm"], ["hand", "hand"]]) EPIC[`${a}_${s}`] = side + b;
+  for (const f of ["thumb", "index", "middle", "ring", "pinky"]) for (const k of [1, 2, 3]) EPIC[`${f}_0${k}_${s}`] = `${side}hand${f}${k}`;
+}
+const plain = (n) => { const k = n.toLowerCase().replace(/^mixamorig[:_]?/, ""); return EPIC[k] || k; };
 
 //: One of Unreal's bodies: its bones as bound ({name, parent, q, p (cm)} in Unreal's own frame of it), stood in the
 //: captures' pose once. ``sole``: how far under its zero its shoes go (cm).
@@ -33,7 +39,7 @@ export class HostBody {
     const lx = of("leftupleg")[0] - of("rightupleg")[0], lz = of("leftupleg")[2] - of("rightupleg")[2]; this.face = Math.atan2(-lz, lx);
     const c = Math.cos(-this.face), s = Math.sin(-this.face), t = [0, Math.sin(-this.face / 2), 0, Math.cos(-this.face / 2)];
     const M = bones.map((b, i) => { const [x, y, z, w] = mul(t, q[i]), P = [c * p[i][0] + s * p[i][2], p[i][1] + sole / 100, -s * p[i][0] + c * p[i][2]]; return [1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w), 0, 2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w), 0, 2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y), 0, ...P, 1]; });
-    this.wear = new Wear(bones.map((b, i) => ({ name: b.name, parent: b.parent, m: M[i] })));
+    this.wear = new Wear(bones.map((b, i) => ({ name: plain(b.name), parent: b.parent, m: M[i] })));
     this.moved = bones.map((b, i) => i).filter((i) => MOVED.test(plain(bones[i].name))); this.hips = at.get("hips");
     this.ankle = M[at.get("leftfoot")][13]; this.height = M[at.get("head")][13] + 0.2; this.back = [0, Math.sin(this.face / 2), 0, Math.cos(this.face / 2)]; this.c = Math.cos(this.face); this.s = Math.sin(this.face);
   }

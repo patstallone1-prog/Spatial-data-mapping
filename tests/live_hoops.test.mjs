@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { J, NJ, PARENT, readMotion } from "../docs/city/hoops/motion.mjs";
-import { ASK_BYTES, HoopsHost, SAY, facing, keepOff, readAsk } from "../server/live/hoops-host.mjs";
+import { ASK_BYTES, HoopsHost, HostBody, SAY, facing, keepOff, readAsk } from "../server/live/hoops-host.mjs";
 import { LiveHoops, courtsOf } from "../server/live/hoops.mjs";
 import { yawToUe } from "../server/live/serve.mjs";
 
@@ -55,6 +55,11 @@ test("a body put together in Unreal from its packet stands exactly as the game h
     });
   });
   assert.ok(worst < 0.6, `the furthest joint is ${worst.toFixed(2)} cm out`);
+});
+test("a body with Epic's names for its bones plays as the same body with the captures' names does", () => {
+  const as = { Hips: "pelvis", Spine: "spine_01", Spine1: "spine_03", Spine2: "spine_05", Neck: "neck_01", Head: "head" }, part = { UpLeg: "thigh", Leg: "calf", Foot: "foot", ToeBase: "ball", Shoulder: "clavicle", Arm: "upperarm", ForeArm: "lowerarm", Hand: "hand" };
+  const one = made("you", { turn: 1.2 }), epic = { ...one, bones: one.bones.map((b) => { const n = b.name.slice(10), m = /^(Left|Right)(.+)$/.exec(n); return { ...b, name: m ? `${part[m[2]]}_${m[1] === "Left" ? "l" : "r"}` : as[n] }; }) };
+  const a = new HostBody(one), b = new HostBody(epic); assert.equal(b.moved.length, NJ); assert.deepEqual(b.moved, a.moved); assert.equal(b.hips, a.hips); assert.deepEqual(b.wear.offsets, a.wear.offsets); assert.deepEqual(b.wear.ref, a.wear.ref);
 });
 test("the shoes are on the ground: ankles as high over it as the body stands on them", () => {
   const h = host(5); let low = Infinity, n = 0; for (let i = 0; i < 400; i += 1) { h.frame(readAsk(ask({ x: 30, z: -20 }))); for (const p of h.sites.get(0).g.players) for (const j of [J.LeftFoot, J.RightFoot]) { low = Math.min(low, p.B.wp[j * 3 + 1] - p.host.b.ankle * p.host.k); n += 1; } }

@@ -50,6 +50,10 @@ it, and six made for the court (`tools/people/hoops_players.json`), 177 to 194 c
 are women, nearly all young. Each has four sets of colours and four or five of shoes, so two who share a body are
 not dressed alike. Somebody's body is always the same one, and is drawn at most 4.5% off its own size.
 
+A shot lifts the arms as nothing else in the city does, and skin came through the sleeves: what lies well under the
+clothes is left out of a player's body (`hidden`, wear_human.py). You may play as any of the walkers, a MetaHuman too:
+she is posed by the mannequin's bones, whose names the game knows (`EPIC`, hoops-host.mjs).
+
     tailor.py <who>_hoops -> skin_life.py -> wear_human.py -> hoops_setup.py
 
 ## 4. The shoes

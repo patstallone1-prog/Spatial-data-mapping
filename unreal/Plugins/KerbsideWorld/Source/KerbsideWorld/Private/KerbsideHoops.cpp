@@ -494,7 +494,6 @@ void AKerbsideHoops::PlayOn()
     Walker = Who;
     UE_LOG(LogTemp, Display, TEXT("Kerbside basketball: you are playing"));
     Who->PlayBall(true, UKerbsideHoopsAnim::StaticClass());
-    Who->GetMesh()->SetReceivesDecals(false);
     // (The body is put in its place first, then its bones: one before the other was a frame's slide of the feet.)
     Who->GetMesh()->AddTickPrerequisiteActor(this);
     PC->SetControlRotation(FRotator(-7.f, Told.Look, 0.f));
@@ -648,6 +647,8 @@ void AKerbsideHoops::Tick(float DeltaSeconds)
     if (const AKerbsideWalker* Who = Cast<AKerbsideWalker>(Pawn); Who && Mine == INDEX_NONE && Who->GetMesh()->GetSkeletalMeshAsset() && (MyMesh != Who->GetMesh()->GetSkeletalMeshAsset() || (!bYouKnown && bHeard && Now - PostedAt > 4.0)))
     {
         MyMesh = Who->GetMesh()->GetSkeletalMeshAsset(); bYouKnown = false;
+        // (The court is painted on what is there: not on your feet, nor on a MetaHuman's, which are an actor of their own.)
+        Who->ForEachComponent<USkeletalMeshComponent>(true, [](USkeletalMeshComponent* M) { M->SetReceivesDecals(false); });
         PostBody(BodyJson(TEXT("you"), MyMesh.Get(), false, 1, 1, Who->GetMesh()->GetRelativeScale3D().Z), INDEX_NONE);
     }
     // Everybody else's: when they have come in, and again if the sidecar has been started afresh.
