@@ -298,12 +298,13 @@ class Maker:
 
 def make_materials() -> list[str]:
     done = []
-    m = Maker("M_HoopsCourt", COURT_HLSL, tangent_space_normal=False)
+    # (Painted on the ground there, by a decal: KerbsideHoops.cpp StandUp.)
+    m = Maker("M_HoopsCourt", COURT_HLSL, tangent_space_normal=False, material_domain=unreal.MaterialDomain.MD_DEFERRED_DECAL, blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT)
     if not m.kept:
-        at, half, ends = m.told("At", 0, 0, unreal.LinearColor(0, 0, 1, 0)), m.told("Half", 4, 180, unreal.LinearColor(12, 6, 6.75, 1)), m.told("Ends", 8, 360, unreal.LinearColor(10.4, 6, 0, 0))
+        at, half, ends = (m.node("VectorParameter", -1100, i * 180, parameter_name=n, default_value=unreal.LinearColor(*v)) for i, (n, v) in enumerate((("At", (0, 0, 1, 0)), ("Half", (12, 6, 6.75, 1)), ("Ends", (10.4, 6, 0, 0)))))
         n = m.custom(COURT_HLSL, {"W": (m.node("WorldPosition", -1100, 540), ""), "At": (at, "RGBA"), "Half": (half, "RGBA"), "Ends": (ends, "RGBA"),
                                   "Ground": (m.object("T_ground_color", 0, "color"), ""), "Normal": (m.object("T_ground_normal", 200), ""), "Wear": (m.object("T_wear", 400), "")}, outputs={"NormalOut": "3", "RoughOut": "1"})
-        m.out(base_color=(n, ""), normal=(n, "NormalOut"), roughness=(n, "RoughOut"), specular=0.35)
+        m.out(base_color=(n, ""), normal=(n, "NormalOut"), roughness=(n, "RoughOut"), specular=0.35, opacity=1.0)
         m.done()
         done.append("court")
     models = FILES / "unreal/models.json"

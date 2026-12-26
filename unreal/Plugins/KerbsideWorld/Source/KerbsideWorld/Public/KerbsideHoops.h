@@ -135,6 +135,10 @@ private:
         FVector2D At = FVector2D::ZeroVector;
         float Yaw = 0.f, Long = 0.f, Wide = 0.f, Run = 0.f, Arc = 0.f, Foul = 0.f, Z = 0.f;
         bool bGround = false, bUp = false;
+        /** How the pad climbs, a centimetre a centimetre each way, and how far from that it is at its worst. */
+        FVector2D Lean = FVector2D::ZeroVector;
+        float Rough = 0.f;
+        FVector Over(const FVector& P) const { return FVector(At.X + P.X, At.Y + P.Y, Z + P.Z + Lean.X * P.X + Lean.Y * P.Y); }
         double TraceAt = 0.0;
         TArray<FHoop> Hoops;
         TWeakObjectPtr<USceneComponent> Root;
@@ -151,6 +155,8 @@ private:
         TWeakObjectPtr<UCapsuleComponent> Round;
     };
     struct FRead;
+
+    bool Lie(FCourt& Court) const;
 
     TArray<FCourt> Courts;
     TArray<FPlayer> Drawn;

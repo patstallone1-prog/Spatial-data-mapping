@@ -12,6 +12,8 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "Components/DecalComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "HttpModule.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
@@ -35,7 +37,6 @@ namespace
     /** A court is stood up this near, and its people asked for (the sidecar plays those within 170 m). */
     constexpr double StandCm = 26000.0, PlayCm = 19000.0;
     /** The floor over the old pad and its lines, and the ground the game is played on (cm). */
-    constexpr float FloorCm = 1.4f;
     constexpr float RimCm = 304.8f;
     const TCHAR* Folder = TEXT("/Game/KerbsideRuntime/Hoops");
     // hoops-host.mjs KINDS.
@@ -217,20 +218,51 @@ void AKerbsideHoops::ReadCourts(const FString& Body)
     UE_LOG(LogTemp, Display, TEXT("Kerbside basketball: %d courts, %d players dressed for it, port %d"), Courts.Num(), Players.Num(), Port);
 }
 
+/** How the ground lies under a court: the plane nearest to it, over the whole pad. True if that is not as it was. */
+bool AKerbsideHoops::Lie(FCourt& Court) const
+{
+    TArray<FVector, TInlineAllocator<35>> Points;
+    const FRotator Turn(0.f, Court.Yaw, 0.f);
+    for (int32 I = -3; I <= 3; ++I) for (int32 J = -2; J <= 2; ++J)
+    {
+        const FVector P = Turn.RotateVector(FVector(I / 3.f * Court.Long * .5f, J / 2.f * Court.Wide * .5f, 0.f));
+        float Z = 0.f;
+        if (AKerbsideLiveCity::FindGround(GetWorld(), FVector(Court.At, 40000.f) + P, 80000.f, Z)) Points.Emplace(P.X, P.Y, Z);
+    }
+    if (Points.Num() < 20) return false;      // (the street is not all in yet)
+    double Z = 0.0; FVector2D Lean = FVector2D::ZeroVector; float Rough = 0.f;
+    for (int32 Go = 0; Go < 3; ++Go)
+    {
+        FVector Mean = FVector::ZeroVector;
+        for (const FVector& P : Points) Mean += P / Points.Num();
+        double XX = 0.0, XY = 0.0, YY = 0.0, XZ = 0.0, YZ = 0.0;
+        for (const FVector& P : Points) { const FVector D = P - Mean; XX += D.X * D.X; XY += D.X * D.Y; YY += D.Y * D.Y; XZ += D.X * D.Z; YZ += D.Y * D.Z; }
+        const double Det = XX * YY - XY * XY;
+        if (Det < 1.0) return false;
+        Lean = FVector2D((XZ * YY - YZ * XY) / Det, (YZ * XX - XZ * XY) / Det).GetClampedToMaxSize(.08);
+        Z = Mean.Z - Lean.X * Mean.X - Lean.Y * Mean.Y; Rough = 0.f;
+        const auto Off = [&](const FVector& P) { return FMath::Abs(P.Z - Z - Lean.X * P.X - Lean.Y * P.Y); };
+        for (const FVector& P : Points) Rough = FMath::Max(Rough, static_cast<float>(Off(P)));
+        // (Something stood on it, or a hole by it, is not how it lies.)
+        const int32 Had = Points.Num();
+        if (Rough > 15.f) Points.RemoveAll([&](const FVector& P) { return Off(P) > FMath::Max(10.f, Rough * .6f); });
+        if (Points.Num() == Had || Points.Num() < 16) break;
+    }
+    const bool bSame = Court.bGround && FMath::Abs(Z - Court.Z) < 1.0 && FVector2D::Distance(Lean, Court.Lean) * Court.Long < 2.0;
+    if (bSame) return false;
+    UE_LOG(LogTemp, Display, TEXT("Kerbside basketball: a court at %.0f %.0f, its ground at %.1f, climbing %.1f and %.1f cm in ten metres, %.1f off that at worst"), Court.At.X, Court.At.Y, Z, Lean.X * 1000.0, Lean.Y * 1000.0, Rough);
+    Court.Z = static_cast<float>(Z); Court.Lean = Lean; Court.Rough = Rough; Court.bGround = true;
+    return true;
+}
+
 void AKerbsideHoops::StandUp(FCourt& Court)
 {
     const double Now = GetWorld()->GetRealTimeSeconds();
     if (Now >= Court.TraceAt && Mine == INDEX_NONE)
     {
-        // Its height: the pad there is, from over everything. Asked again now and then, since a street comes in by degrees.
+        // Asked again now and then, since a street comes in by degrees; and put up afresh where it lies otherwise.
+        if (Lie(Court) && Court.bUp) TakeDown(Court);
         Court.TraceAt = Now + (Court.bGround ? 6.0 : 1.0);
-        float Z = 0.f;
-        if (AKerbsideLiveCity::FindGround(GetWorld(), FVector(Court.At, 40000.f), 80000.f, Z))
-        {
-            if (!Court.bGround) UE_LOG(LogTemp, Display, TEXT("Kerbside basketball: a court at %.0f %.0f, its ground at %.1f"), Court.At.X, Court.At.Y, Z);
-            Court.Z = Z + FloorCm; Court.bGround = true;
-            if (Court.Root.IsValid()) Court.Root->SetWorldLocation(FVector(Court.At, Court.Z));
-        }
     }
     if (Court.bUp || !Court.bGround) return;
     Court.bUp = true;
@@ -243,34 +275,40 @@ void AKerbsideHoops::StandUp(FCourt& Court)
         if (!Mesh) return nullptr;
         UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
         C->SetupAttachment(Root); C->SetStaticMesh(Mesh); if (Material) C->SetMaterial(0, Material);
-        C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(bShadow); C->SetRelativeTransform(At); C->RegisterComponent();
+        C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(bShadow); C->SetReceivesDecals(false); C->SetRelativeTransform(At); C->RegisterComponent();
         Court.Parts.Add(C); return C;
     };
     if (UMaterialInterface* Floor = Asset<UMaterialInterface>(TEXT("M_HoopsCourt")))
     {
-        UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
-        if (UStaticMeshComponent* C = Part(Plane, Floor, FTransform(FRotator::ZeroRotator, FVector::ZeroVector, FVector((Court.Long * .5f + Court.Run) / 50.f, (Court.Wide * .5f + Court.Run) / 50.f, 1.f)), false))
-        {
-            // (hoops_setup.py COURT_HLSL: where it is and lies, and its measures, in metres.)
-            const float A = FMath::DegreesToRadians(Court.Yaw);
-            C->SetCustomPrimitiveDataVector4(0, FVector4(Court.At.X / 100.0, Court.At.Y / 100.0, FMath::Cos(A), FMath::Sin(A)));
-            C->SetCustomPrimitiveDataVector4(4, FVector4(Court.Long / 200.f, Court.Wide / 200.f, Court.Arc / 100.f, Court.Hoops.Num() > 1 ? 1.f : 0.f));
-            C->SetCustomPrimitiveDataVector4(8, FVector4(Court.Hoops.Num() ? FMath::Abs(Court.Hoops[0].X) / 100.f : 0.f, Court.Foul / 100.f, 0.f, 0.f));
-        }
+        // Painted on the ground that is there (hoops_setup.py COURT_HLSL, in metres), not laid over it: a flat sheet went
+        // under wherever the pad climbed. No deeper than the pad is rough, so that nobody's feet are painted.
+        const float A = FMath::DegreesToRadians(Court.Yaw);
+        UMaterialInstanceDynamic* Paint = UMaterialInstanceDynamic::Create(Floor, this);
+        Paint->SetVectorParameterValue(TEXT("At"), FLinearColor(Court.At.X / 100.0, Court.At.Y / 100.0, FMath::Cos(A), FMath::Sin(A)));
+        Paint->SetVectorParameterValue(TEXT("Half"), FLinearColor(Court.Long / 200.f, Court.Wide / 200.f, Court.Arc / 100.f, Court.Hoops.Num() > 1 ? 1.f : 0.f));
+        Paint->SetVectorParameterValue(TEXT("Ends"), FLinearColor(Court.Hoops.Num() ? FMath::Abs(Court.Hoops[0].X) / 100.f : 0.f, Court.Foul / 100.f, 0.f, 0.f));
+        UDecalComponent* C = NewObject<UDecalComponent>(this);
+        C->SetupAttachment(Root); C->SetUsingAbsoluteLocation(true); C->SetUsingAbsoluteRotation(true);
+        C->DecalSize = FVector(FMath::Clamp(Court.Rough + 5.f, 8.f, 30.f), Court.Long * .5f + Court.Run, Court.Wide * .5f + Court.Run);
+        C->SetDecalMaterial(Paint); C->SetFadeScreenSize(.002f); C->SetSortOrder(-1); C->RegisterComponent();   // (the rain wets it after)
+        const FVector Up = FVector(-Court.Lean.X, -Court.Lean.Y, 1.0).GetSafeNormal();
+        C->SetWorldLocationAndRotation(Court.Over(FVector::ZeroVector), FRotationMatrix::MakeFromXY(-Up, FVector(FMath::Cos(A), FMath::Sin(A), 0.f)).ToQuat());
+        Court.Parts.Add(C);
     }
     UStaticMesh* Basket = Asset<UStaticMesh>(TEXT("SM_Basket"));
     UMaterialInterface* Steel = Asset<UMaterialInterface>(TEXT("M_HoopsSteel"));
     UStaticMesh* Cord = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
     for (FHoop& Hoop : Court.Hoops)
     {
-        if (UStaticMeshComponent* C = Part(Basket, Steel, FTransform(FRotator(0.f, (Hoop.bBack ? 180.f : 0.f) + City->ImportYaw, 0.f), FVector(Hoop.X, 0.f, 0.f)), true))
+        const FVector Foot = Root->GetComponentTransform().InverseTransformPosition(Court.Over(FRotator(0.f, Court.Yaw, 0.f).RotateVector(FVector(Hoop.X, 0.f, 0.f))));
+        if (UStaticMeshComponent* C = Part(Basket, Steel, FTransform(FRotator(0.f, (Hoop.bBack ? 180.f : 0.f) + City->ImportYaw, 0.f), Foot), true))
         {
             // The post and the board are there to walk into.
             C->SetCollisionProfileName(TEXT("BlockAll")); C->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
         }
         UInstancedStaticMeshComponent* Net = NewObject<UInstancedStaticMeshComponent>(this);
         Net->SetupAttachment(Root); Net->SetStaticMesh(Cord); if (UMaterialInterface* M = Asset<UMaterialInterface>(TEXT("M_HoopsCord"))) Net->SetMaterial(0, M);
-        Net->SetCollisionEnabled(ECollisionEnabled::NoCollision); Net->SetRelativeLocation(FVector(Hoop.X, 0.f, RimCm)); Net->SetCullDistances(6000, 9000); Net->RegisterComponent();
+        Net->SetCollisionEnabled(ECollisionEnabled::NoCollision); Net->SetRelativeLocation(Foot + FVector(0.f, 0.f, RimCm)); Net->SetCullDistances(6000, 9000); Net->RegisterComponent();
         Hoop.Net.Still = 0.f;
         Court.Nets.Add(Net); Court.Parts.Add(Net);
     }
@@ -452,6 +490,7 @@ void AKerbsideHoops::PlayOn()
     Walker = Who;
     UE_LOG(LogTemp, Display, TEXT("Kerbside basketball: you are playing"));
     Who->PlayBall(true, UKerbsideHoopsAnim::StaticClass());
+    Who->GetMesh()->SetReceivesDecals(false);
     // (The body is put in its place first, then its bones: one before the other was a frame's slide of the feet.)
     Who->GetMesh()->AddTickPrerequisiteActor(this);
     PC->SetControlRotation(FRotator(-7.f, Told.Look, 0.f));
@@ -484,17 +523,16 @@ void AKerbsideHoops::ReadCourt(FRead& In, float Dt)
     if (!Courts.IsValidIndex(I)) return;
     FCourt& C = Courts[I];
     const int32 People = In.Take<uint8>(), Points = In.Take<uint8>(), Heard = In.Take<uint8>(), Line = In.Take<uint8>(); In.Take<uint8>(); C.Here = In.Take<uint8>();
-    const FVector Middle(C.At, C.Z);
     C.BallAt = In.Place();
     const float QX = In.Take<float>(), QY = In.Take<float>(), QZ = In.Take<float>(), QW = In.Take<float>();
     if (C.Ball.IsValid() && In.bGood)
     {
-        C.Ball->SetWorldLocationAndRotation(Middle + C.BallAt, FQuat(QX, QY, QZ, QW).GetNormalized() * FRotator(0.f, City->ImportYaw, 0.f).Quaternion());
+        C.Ball->SetWorldLocationAndRotation(C.Over(C.BallAt), FQuat(QX, QY, QZ, QW).GetNormalized() * FRotator(0.f, City->ImportYaw, 0.f).Quaternion());
         C.Ball->SetVisibility(true);
     }
     TArray<FVector, TInlineAllocator<16>> Way;
-    for (int32 P = 0; P < Points; ++P) Way.Add(Middle + In.Place());
-    for (int32 E = 0; E < Heard; ++E) { const int32 Kind = In.Take<uint8>(); const float Speed = In.Take<uint8>() / 12.f; const FVector At = In.Place(); if (In.bGood) Sound(Kind, Speed, Middle + At); }
+    for (int32 P = 0; P < Points; ++P) Way.Add(C.Over(In.Place()));
+    for (int32 E = 0; E < Heard; ++E) { const int32 Kind = In.Take<uint8>(); const float Speed = In.Take<uint8>() / 12.f; const FVector At = In.Place(); if (In.bGood) Sound(Kind, Speed, C.Over(At)); }
     if (I == Mine)
     {
         RingsUsed = 0;
@@ -525,7 +563,7 @@ void AKerbsideHoops::ReadCourt(FRead& In, float Dt)
     for (int32 P = 0; P < People && In.bGood; ++P)
     {
         const uint32 Number = In.Take<uint16>(); const int32 Body = In.Take<uint8>(), Wear = In.Take<uint8>(), Shoe = In.Take<uint8>(), Flags = In.Take<uint8>(), Count = In.Take<uint16>();
-        const FVector At = Middle + In.Place(); const float Yaw = In.Take<float>(), Scale = In.Take<float>(); const FVector Hips = In.Place();
+        const FVector At = C.Over(In.Place()); const float Yaw = In.Take<float>(), Scale = In.Take<float>(); const FVector Hips = In.Place();
         Turns.Reset(Count);
         for (int32 B = 0; B < Count; ++B) { const int16 X = In.Take<int16>(), Y = In.Take<int16>(), Z = In.Take<int16>(), W = In.Take<int16>(); Turns.Add(FQuat4f(X, Y, Z, W).GetNormalized()); }
         if (!In.bGood) break;

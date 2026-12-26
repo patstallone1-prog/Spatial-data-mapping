@@ -17,7 +17,7 @@ import shutil
 from pathlib import Path
 
 #: The page's own measures of them (module 17): the board this far in from the end, the post this far out of it.
-BOARD_IN, POST_OUT, POST_HIGH, TILE = 120.0, 45.0, 350.0, 20000.0
+BOARD_IN, POST_OUT, POST_HIGH = 120.0, 45.0, 350.0
 
 
 def baskets(courts: list[dict]) -> list[dict]:
@@ -29,10 +29,6 @@ def baskets(courts: list[dict]) -> list[dict]:
             at = lambda d: (c["x"] + cos * d * end, c["y"] + sin * d * end)  # noqa: E731, B023
             out.append({"post": at(c["l"] / 2 + POST_OUT), "board": at(c["l"] / 2 - BOARD_IN), "turn": c["yaw"]})
     return out
-
-
-def tile_of(x: float, y: float, size: float) -> str:
-    return f"tile_{math.floor(x / size)}_{math.floor(y / size)}"
 
 
 def boxes(basket: dict, foot: float) -> list[tuple[tuple, tuple, float]]:
@@ -51,6 +47,9 @@ def run(city: str, courts: list[dict], keep: str | None = None, count: bool = Fa
     import unreal
     lib, cuts, registry = unreal.EditorAssetLibrary, unreal.KerbsideMeshCuts, unreal.AssetRegistryHelpers.get_asset_registry()
     base, done, wanted = f"/Game/KerbsideRuntime/Tiles/{city}", {}, baskets(courts)
+    # (A commandlet begins before the editor has listed its files: unasked, there were none here.)
+    registry.scan_paths_synchronous([base], True)
+    registry.wait_for_completion()
     for n, data in enumerate(registry.get_assets_by_path(base, recursive=True)):
         name, path = str(data.asset_name), str(data.package_name)
         # (They came with no name of their own, among a tile's odds and ends.)
