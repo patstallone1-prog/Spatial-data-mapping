@@ -26,7 +26,7 @@ for (const [n, q] of pick.entries()) {
       for (const x of ks) { x.pantry = {}; x.incoming = []; }
       const dish = { american: "burger_fries", pizza: "pizza_slice", mexican: "burrito", diner: "pancakes", italian: "pasta_dish", cafe: "sandwich" }[q.kind] || "salad";
       const r2 = dish ? await c.orderHere([{ item: dish, qty: 1 }]) : null; await kb.sleep(900);
-      row.heard.push([`${dish} from ${k ? "an empty" : "no"} kitchen: ${r2?.ok ? "sold" : r2?.error}`, what(said())]);
+      row.heard.push([`${dish} from ${ks.length ? "an empty" : "no"} kitchen: ${r2?.ok ? "sold" : r2?.error}`, what(said())]);
     }
     if (n < 2) { await kb.sleep(42000); row.heard.push(["40 seconds on", what(said())]); }
   } catch (e) { out.errors.push(`${q.name}: ${e.message}`); }

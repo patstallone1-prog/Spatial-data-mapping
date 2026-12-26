@@ -72,7 +72,7 @@ l: Too late for real food.
 l: Kitchen's shut. Just bar drinks.
 l: Last call. No seating.
 @clerk table greet
-l: Four? Shit. Hang on. No, hang on.
+l: A table? Shit. Hang on. No, hang on.
 l: Table for one?
 l: Sit down. I'll get to you in a minute.
 l: Menu's there. I'll be right back.

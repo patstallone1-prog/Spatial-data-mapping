@@ -158,10 +158,14 @@ What nobody asks for stays in the script and is left out of the recording until 
 
 ## 8. Voices
 
-The voices stay as they are (Kokoro, Apache 2.0), recorded on Kaggle's cards in place of this Mac: 26,033 clips for two voices a line, some 16 hours of sound (an estimate), packed on
-the HP drive. In this order, should the free hours run out: reactions, robbing and police, counters and the faces, street talk, overheard talk,
-calls, officials. The other main voices for the reactions, the robberies and the street talk are 41,352 clips more. Unreal plays them from there. The web page shows new lines as text until the recordings
-are put in the store (`publish.py`).
+Not recorded yet, and not with Kokoro: heard side by side on 26 December, its best shout still sounded like a machine. Three free
+models are being tried on the same 24 lines, a telephone call and an overheard talk: Dia 1.6B (Apache 2.0), Chatterbox (MIT; every
+clip carries an inaudible watermark) and Qwen3-TTS (Apache 2.0), which makes a voice and a mood from a description. The people are
+made up by the models; nobody real is copied. Nothing is recorded in full before the choice is made by ear.
+
+Said once each there are 13,286 lines to record (85,900 words): reactions 2,478, robbing 694, police 820, counters and the faces 1,715,
+street talk and your own words 4,420, overheard 1,231, calls 1,788, officials 140. That is their order too, should the free hours run out.
+Until a line is recorded it is shown as text.
 
 ## 9. When it is good
 
