@@ -89,6 +89,9 @@ export function mindStep(R, M, dt, { heard = [], seen = 0, you = null, known = 0
   // (Down a step only when well under it: not to and fro on the line.)
   let to = levelOf(R, M.s); if (LEVELS.indexOf(to) < LEVELS.indexOf(was) && levelOf(R, M.s + S.slack) === was) to = was;
   if (to !== was) { M.level = to; M.since = M.t; if (LEVELS.indexOf(to) > LEVELS.indexOf(was)) M.step = to === "calm" ? null : { do: "glance", t: 0 }; else if (to === "calm") { M.step = null; M.at = null; } }
+  // (Whoever they have in view, that is where to look and where to go; out of sight, where that was and which way they went.)
+  // (Whoever is by what was heard, or was running: someone further down the street is nobody to walk up to.)
+  M.sees = seen > 0 && Boolean(you) && (known > 0 || Boolean(M.at && (M.why === "running" || M.sees || dist(you, M.at) < S.by_it_m))); if (M.sees && M.level !== "calm") { M.at = { x: you.x, z: you.z }; M.way = Math.abs(you.speed || 0) > 1 ? you.yaw ?? null : null; }
   return doing(R, M, dt, me);
 }
 function doing(R, M, dt, me) {
@@ -96,17 +99,22 @@ function doing(R, M, dt, me) {
   q.t += dt; const d = dist(me, M.at), face = yawTo(me, M.at);
   if (q.do === "glance") {
     if (q.t < S.react_s) return out;   // (a moment before it sinks in)
-    out.turn = face; out.glance = true;
+    // (Over the shoulder first, at what is behind them; then round to it, head and body: that can be read. In view, at once.)
+    out.turn = face; out.glance = !M.sees && q.t < S.react_s + S.over_s;
     if (q.t > S.react_s + (M.level === "suspicious" ? S.quick_s : S.glance_s)) M.step = M.level === "suspicious" ? { do: "go", t: 0 } : null;
     return out;
   }
-  if (q.do === "go") { if (d > S.near_m && q.t < S.go_most_s) { out.go = { x: M.at.x, z: M.at.z }; return out; } M.step = { do: "check", t: 0, yaw: me.yaw || 0 }; }
-  // Stood where it came from: to the one side, the other, behind. Nothing: it was nothing.
-  const k = M.step, i = Math.floor(k.t / S.check_s); out.arrived = true; out.look = true; if (k !== q) return { ...out, turn: k.yaw };
+  if (q.do === "go") { if (d > S.near_m && q.t < S.go_most_s) { out.go = { x: M.at.x, z: M.at.z }; return out; } M.step = { do: "check", t: 0, yaw: M.way ?? (d > 1 ? face : me.yaw || 0) }; }
+  // Stood where it came from: on the way it went, to the one side, the other, behind. Nothing: it was nothing.
+  const k = M.step, i = Math.floor(k.t / S.check_s); out.arrived = true;
+  // (There you are: stood facing you, till that is long enough and nothing comes of it.)
+  if (M.sees && i < LOOKS.length) { k.yaw = face; return { ...out, turn: face }; }
+  out.look = true; if (k !== q) return { ...out, turn: k.yaw };
   if (i >= LOOKS.length) { M.s = Math.min(M.s, S.curious * 0.6); M.level = "calm"; M.step = null; M.at = null; return { ...out, level: "calm", look: false }; }
   out.turn = k.yaw + LOOKS[i]; return out;
 }
-const LOOKS = [Math.PI / 2, -Math.PI / 2, Math.PI];
+//: First the way they were last seen to go (or what was heard), then to the one side, the other, and behind.
+const LOOKS = [0, Math.PI / 2, -Math.PI / 2, Math.PI];
 
 // ---- d) losing you -----------------------------------------------------------------------------
 //: Where somebody could be out of sight within ``reach_m`` of ``last``: the doorways, and what a building or a van hides from there.

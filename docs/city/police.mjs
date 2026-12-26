@@ -103,7 +103,7 @@ export function createPolice(api) {
   function feelUnit(u, dt, you, noises) {
     if (u.wait > 0 || u.phase === "stop") return; const S = chase.state, M = (u.mind ||= mindOf()), o = u.officer, eye = o ? { id: u.id, x: o.x, z: o.z, yaw: o.yaw } : { id: u.id, x: u.x, z: u.z, yaw: u.eyes ?? u.yaw, car: true, v: u.v };
     if (u.sees) { if (seeing(eye, you)) u.blind = 0; else if ((u.blind = (u.blind || 0) + dt) > 0.6) { u.sees = false; Object.assign(M, { s: 0.8, level: "suspicious", step: null, at: null, quiet: 0 }); } }
-    else { const { heard, did } = feel(M, eye, dt, you, noises); u.eyes = !o && did.glance ? did.turn : null; if (M.level === "certain") { u.sees = true; u.blind = 0; }
+    else { const { heard, did } = feel(M, eye, dt, you, noises); u.eyes = o ? null : did.turn; if (M.level === "certain") { u.sees = true; u.blind = 0; }
       // (Heard, and looked for: that is where he goes, or as near as he can tell.)
       else if (M.level === "suspicious" && heard.length) { const h = heard.reduce((a, b) => (b.loud > a.loud ? b : a)); if (!(u.know?.t > S.t - 2)) u.know = { x: h.x, z: h.z, yaw: null, speed: 0, driving: h.kind === "tyres" || h.kind === "engine", t: S.t, heard: true }; } }
     if (u.sees) { u.know = { x: you.x, z: you.z, yaw: you.yaw, speed: you.speed, driving: you.driving, t: S.t }; S.report = { clothes: you.clothes, build: you.build }; }
@@ -550,10 +550,11 @@ export function createPolice(api) {
     o.gesture = null;
     if (gap > short + 0.6) goOnFoot(o, you, runs(u, o, dt), dt, gap - short); else { o.moving = false; o.run = false; o.ran = 0; }
     const c = pinned || arrest ? null : caughtStep(R, (u.hand ||= {}), dt, { gap_m: dist(o, you), pace: going.pace });
-    if (c === "held") { pinned = { u, at: { x: you.x, z: you.z, yaw: you.yaw || 0 } }; notify(`Officer ${u.name} has you on the ground.`); }
+    if (c === "held") { pinned = { u, t: 0, at: { x: you.x, z: you.z, yaw: you.yaw || 0 } }; pose = { kind: "pinned", f: 1 }; notify(`Officer ${u.name} has you on the ground.`); }
   }
   function goOnFoot(o, to, pace, dt, most = Infinity) {
-    o.over = null; o.eyes = undefined;
+    // (No look over the shoulder goes on under the walk: that move turns the body, and they came up with their back to you.)
+    o.over = null; o.eyes = undefined; o.gesture = null;
     const d = dist(o, to) || 1;
     // (At a run they come round, they do not turn on the spot: a step aside is worth something.)
     const want = Math.atan2(-(to.x - o.x), -(to.z - o.z)), off = Math.atan2(Math.sin(want - (o.way ?? want)), Math.cos(want - (o.way ?? want))), fast = pace > 2.5 ? R.law.chase.turn_rad_s * dt : 9;
@@ -630,14 +631,22 @@ export function createPolice(api) {
     }
   }
   function endChase(all) { chase.end(); gun.t = null; gun.called = false; for (const u of units.values()) if (u !== arrest && u !== pinned?.u && (all || u.phase !== "stop")) { u.lost = true; leave(u); } }
+  //: Where you stop is taken from you this long, s; and where the fall lays you (Fall~1, measured), and the officer's knee.
+  const STOP_S = 1.2, LAID = { on_m: 0.92, left_m: 0.37, knee_m: 0.95 };
   //: Held down on the ground, an officer over you, till it is three seconds: then the arrested shot.
   function pinnedFrame(dt) {
     if (!pinned) return;
     const { u, at } = pinned, o = u.officer;
     if (!o) { pinned = null; return; }
+    // (Where you really stopped: a runner is some metres further on than the last this heard, and was slid back, still running.)
+    pinned.t += dt; { const s = pinned.t < STOP_S ? api.standing?.() : null; if (s && dist(s, at) < 9) Object.assign(at, { x: s.x, z: s.z, yaw: s.yaw ?? at.yaw }); }
     placeAvatar(at.x, groundAt(at.x, at.z), at.z, at.yaw);
-    if (caughtStep(R, u.hand, dt, { gap_m: 0 }) === "pinned") { pinned = null; pose = null; u.phase = "stop"; u.stop = { outcome: "arrest", step: "cuff", t: 0 }; arrest = u; endChase(false); book(u); cutAway(u); return; }
-    o.x = at.x + Math.cos(at.yaw) * 0.55; o.z = at.z - Math.sin(at.yaw) * 0.55; o.yaw = Math.atan2(-(at.x - o.x), -(at.z - o.z)); o.moving = false; o.run = false; o.work = "treat"; o.gesture = null;
+    // (You lie there, and the officer over you, till the arrested shot has gone dark: cutAway.)
+    if (caughtStep(R, u.hand, dt, { gap_m: 0 }) === "pinned") { pinned = null; u.phase = "stop"; u.stop = { outcome: "arrest", step: "cuff", t: 0 }; arrest = u; endChase(false); book(u); cutAway(u); return; }
+    // Beside where the captured fall lays you (your hips about 0.9 m on and 0.4 to the left), gone to on foot, then down on a knee.
+    const f = { x: -Math.sin(at.yaw), z: -Math.cos(at.yaw) }, left = { x: -Math.cos(at.yaw), z: Math.sin(at.yaw) }, on = (a, b) => ({ x: at.x + f.x * a + left.x * b, z: at.z + f.z * a + left.z * b }), to = on(LAID.on_m, LAID.knee_m), you = on(LAID.on_m, LAID.left_m), far = dist(o, to), go = Math.min(far, 3.2 * dt);
+    if (far > 0.05 && pinned.t < R.law.chase.pin_s - 1) { o.x += (to.x - o.x) / far * go; o.z += (to.z - o.z) / far * go; o.yaw = Math.atan2(-(to.x - o.x), -(to.z - o.z)); o.moving = true; o.run = far > 1.5; o.work = null; o.gesture = null; }
+    else { Object.assign(o, to); o.yaw = Math.atan2(-(you.x - o.x), -(you.z - o.z)); o.moving = false; o.run = false; o.work = "treat"; o.gesture = null; }
     pose = { kind: "pinned", f: 1 };
   }
   //: Your hands up of your own accord: whoever is near takes it.

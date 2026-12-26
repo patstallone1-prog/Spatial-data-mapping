@@ -125,3 +125,13 @@ test("in a chase no id is ever on the screen, nor what an officer thinks of you,
     }
   } finally { if (was === undefined) delete process.env.KERBSIDE_SENSES_SHOW; else process.env.KERBSIDE_SENSES_SHOW = was; }
 });
+
+test("caught at a run: held where you really stopped, down by the one captured fall, and lying there till the arrested shot is dark", async () => {
+  const c = city("crowbar"); await c.step(2); const P = c.play, you = c.live.player; you.said = true; P.police.wanted({ offence: "o1", crime: "robbery", severity: 5 }, { x: P.at.x, z: P.at.z, driving: false }); await c.step(5);
+  for (let k = 0; k < 1500 && !P.hold; k += 1) { const u = P.police.units().find((q) => q.siren); if (k % 40 === 0 && u && !P.police.units().some((q) => q.officer)) c.to(u.x + 4, u.z); await c.step(1); } assert.equal(P.hold, "arrest", "held");
+  // (Unreal is a moment ahead: you came to a stop three metres on.)
+  const on = { x: you.x + 3, z: you.z }; Object.assign(you, on); await c.step(4);
+  const s = P.snapshot().you; assert.ok(s.place.still, "told to stop where you are"); assert.ok(Math.hypot(P.at.x - on.x, P.at.z - on.z) < 0.1, "and the city takes that for the place"); assert.equal(s.pose, "Fall");
+  const poses = new Set(); let dark = 0; for (let k = 0; k < 80 && P.hold; k += 1) { await c.step(1); await new Promise((r) => setTimeout(r, 30)); const q = P.snapshot(); if (!P.hold) break; poses.add(q.you.pose); if (q.moment) dark += 1; }
+  assert.deepEqual([...poses], ["Fall"], "nobody gets up while held"); assert.ok(dark > 5, "under the arrested card as well");
+});
