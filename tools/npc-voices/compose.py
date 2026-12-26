@@ -22,7 +22,7 @@ from cards import TEMPERS, cards  # noqa: E402
 from sieve import ROUGH, Seen, fault, grams, old_lines, words  # noqa: E402
 
 SRC = Path(__file__).resolve().parent / "src"
-HOW_MANY = {"danger": 40, "known": 40, "react": 50, "rob": 38, "police": 34, "clerk": 8, "official": 14, "face": 8, "talk.o": 8, "talk": 8}
+HOW_MANY = {"danger": 40, "known": 40, "react": 50, "rob": 38, "police": 34, "clerk": 8, "official": 22, "face": 8, "talk.o": 8, "talk": 8}
 #: Sections where a word of the line is the moment something is done (docs/176).
 BEAT = {("till", m): r"^(open|there|take)" for m in ("comply", "freeze", "flee", "empty")} | {("robbed", m): r"^(here|there|take)" for m in ("comply", "freeze")} | {(f, "pay"): r"^(here|there|take)" for f in P.FACES}
 CLEAN = {"judge", "bailiff", "doctor", "banker", "reception", "clerk", "fiona"}      # (who seldom or never swear)
@@ -46,7 +46,7 @@ def read_hand(folder):
                     at = (section, tag[0] if tag else "")
                 else:
                     # (The first, wrier ones: no better placed than the model's.)
-                    mine[at].append((row, (6.5, 0) if (f.name == "mine-rest.txt" and at[0] != "react.kid") or at[0].startswith(("clerk.", "talk.")) else (9, 6)))
+                    mine[at].append((row, (6.5, 0) if (f.name == "mine-rest.txt" and at[0] != "react.kid") or (at[0].startswith(("clerk.", "talk.")) and f.name != "mine-clerks3.txt") else (9, 6)))
             elif name == "out.txt":
                 out.add(row)
             else:

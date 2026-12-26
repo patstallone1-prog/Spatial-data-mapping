@@ -26,6 +26,7 @@ l: You bring it, I look at it, I say a number. That's all it is.
 l: Small. Shiny. Quiet. That's the list.
 l: Thirty years I took things off boats. Now I take them off people like you.
 @serv jack quote
+l: Hold it up to the light. Yeah. No. This.
 l: Let me see. Mm. Turn it over. This.
 l: There's a name on the back. That costs you. This.
 l: Don't tell me what you paid. You didn't pay. This.
@@ -397,6 +398,7 @@ l: No? Well. You know where I am.
 l: Then it goes back in your pocket. Carefully.
 l: That's your right. It's a foolish one.
 l: Very well. Finish your tea.
+l: You'll think about it at three in the morning. I would.
 l: As you wish. It'll go green on you by Friday.
 l: Then we've had a nice sit down, and that's all we've had.
 @serv fiona nothing
@@ -520,6 +522,7 @@ l: You can ask me ten times.
 l: That's all the cash I got! Look! That's the box!
 l: Ask the car. The car knows what she's worth.
 l: No, no, no. You're shifting and there's no more gears.
+l: That's it. That's the bottom of the tank.
 @serv mateo walk
 l: Forget it. Get it out of my shop.
 l: No. You know what, no. Take it.

@@ -1,11 +1,11 @@
 # Conversations in the street (made by compose.py: put lines right in its edits, or here for good)
 @talk again only
+o: You. Again. I'd only just got the taste out.
 o: What? What now?
-o: You again. What do you want?
 o: I already told you. I already said.
 o: Seriously? Come on, man.
 o: Did I leave a light on? Why do you keep coming back?
-o: You. Again. I'd only just got the taste out.
+o: You again. What do you want?
 > Forgot
 y: Forgot to ask you something.
 y: One more thing.
@@ -37,9 +37,9 @@ r: That's sad as hell, man.
 r: You don't know me.
 r: What are you, selling something?
 @talk bumped only
+o: Go on. I'm waiting. This'll be good.
 o: So? You gonna say something?
 o: That hurt! That really hurt!
-o: Go on. I'm waiting. This'll be good.
 o: So that's it? You hit me and then you stand there?
 > Sorry
 y: My bad.
@@ -71,10 +71,10 @@ r: Hell of an apology.
 r: Easy for you to say.
 r: Not to me it doesn't!
 @talk busy
+o: Talk while I walk or don't talk.
 o: What? Quick. I'm late.
 o: I can't. I can't right now. What is it?
 o: Walk with me if you're gonna talk.
-o: Talk while I walk or don't talk.
 o: I've got nine minutes and I hate you for asking already.
 > Quick
 y: Ten seconds.
@@ -107,9 +107,9 @@ r: I'm late! That's all it is, I'm late!
 r: Yeah, yeah. Sorry. I'm late.
 @talk directions
 o: Where the hell am I?
+o: Don't help me. Which way's the water?
 o: I'm not lost. I'm looking for something.
 o: I've walked past that bank twice. I think it's twice.
-o: Don't help me. Which way's the water?
 o: Is this street here twice, or have I been past it twice?
 > Where
 y: Where are you trying to get to?
@@ -246,11 +246,11 @@ y: You kiss people with that mouth?
 r: Shit, you should hear me when I don't like it.
 r: I was being nice!
 @talk delivery
-o: You're not in 4B, are you?
+o: You're not Craig, are you? Say you're Craig.
 o: He won't pick up! His lunch is getting cold!
 o: I've got four minutes on this thing. Three.
 o: Second floor's not answering, and this is soup. Soup's got a clock on it.
-o: You're not Craig, are you? Say you're Craig.
+o: You're not in 4B, are you?
 > Take
 y: Give it to me, I live there.
 y: I'll take it.
@@ -282,10 +282,10 @@ r: I've pushed every damn button on that thing.
 r: I called four times. It's just ringing.
 r: Which one? They don't have names on them!
 @talk dog
+o: He's not dead. He's protesting.
 o: Come on. Come on, get up. Up!
 o: Is he sick? He's not sick. He does this.
 o: He won't move. He just stops. He just sits down!
-o: He's not dead. He's protesting.
 o: Third time since the corner. He sits, I lose. That's the marriage.
 > Name
 y: What's it called?
@@ -389,10 +389,10 @@ r: Thirty-one damn dollars!
 r: I can cook! I make eggs.
 r: It didn't say! It said market price!
 @talk fog weather=fog
+o: Whose idea was this? I packed for California.
 o: It's July! Isn't it July?
 o: I'm freezing. It was hot over there. I'm freezing.
 o: I wore a shirt! Who wears a shirt out here?
-o: Whose idea was this? I packed for California.
 o: It was seventy on Mission. Seventy! I've got my ankles out!
 > Coat
 y: Where's your coat?
@@ -459,11 +459,11 @@ r: Pretty? I hit a parked car this morning. Shit.
 r: Quiet? There's a horn! All night!
 r: Yeah. All right. A little.
 @talk hills
-o: I'm just, I'm looking at the view.
+o: I'm not stopping. I'm admiring this, uh. This garage.
 o: How much more is there? Is that the top?
 o: Go ahead. Go around. I'm good here.
 o: Who puts a street on that? Who looked at that and said, street?
-o: I'm not stopping. I'm admiring this, uh. This garage.
+o: I'm just, I'm looking at the view.
 > Rest
 y: You dying?
 y: Sit down a second.
@@ -495,10 +495,10 @@ r: Fuck off. I can't even talk.
 r: No. Go away.
 r: Ten? Ten. Okay. Give me a minute first.
 @talk kid only
-o: Shh! It's sleeping.
+o: Shh. I'm being a bus.
 o: You can't stand there. That's lava.
 o: I found a bug. You wanna see? It's dead.
-o: Shh. I'm being a bus.
+o: Shh! It's sleeping.
 o: You can't come past unless you know what the stick's for.
 > What
 y: What are you doing?
@@ -527,9 +527,9 @@ r: She's right there. She can see you.
 r: That's not my dad. That's just a guy.
 @talk lost_phone
 o: A guy's got my phone. He keeps picking up!
+o: I've called myself nine times. He says I sound upset.
 o: He won't tell me where he is. He just laughs.
 o: Can you call it? Can you just call it for me?
-o: I've called myself nine times. He says I sound upset.
 o: A man's got my phone and he answers it. He answers it like it's his.
 > Call
 y: Call it again.
@@ -561,11 +561,11 @@ r: My whole damn life's on that phone.
 r: Don't say that. My pictures are on there.
 r: No. No, he picked up. It's not gone if he picks up.
 @talk money adult
+o: Eleven dollars. I'm not going to dress it up.
 o: You got eleven dollars?
 o: It's not for drugs. It's a really stupid reason.
-o: Eleven bucks. That's all. I'll tell you why, it's bad.
 o: I need eleven bucks, and if I tell you why, you'll make it twelve.
-o: Eleven dollars. I'm not going to dress it up.
+o: Eleven bucks. That's all. I'll tell you why, it's bad.
 > Give
 y: Here. Eleven.
 y: Fine. Take it.
@@ -632,9 +632,9 @@ r: Where? With what money?
 r: He should leave! I was here first!
 @talk night hour=night
 o: Don't come up behind me like that. Shit.
+o: Nobody good's out at this hour. I'm including me.
 o: You're out late.
 o: What are you doing out here? I know what I'm doing.
-o: Nobody good's out at this hour. I'm including me.
 o: If you're going to mug me, there's a line, and he's drunk.
 > You
 y: So what's your excuse?
@@ -665,10 +665,10 @@ y: Anything still open?
 y: Where's a guy eat?
 r: The donut place. That's it.
 @talk rain weather=rain
+o: This cost nine dollars and it lasted a block.
 o: It just broke. It just turned inside out.
 o: Get under here. You're getting soaked.
 o: They said cloudy! Cloudy!
-o: This cost nine dollars and it lasted a block.
 o: It's not my awning either. Stand there. Not there, it drips.
 > Share
 y: Move over.
@@ -701,10 +701,10 @@ r: Piece of junk. Damn wind ate it.
 r: It was eight bucks. It lasted one block.
 r: I know it's dead! I can see that it's dead!
 @talk rent adult
-o: He put it up again. Again!
-o: Two hundred more. For what? The shower doesn't even work!
-o: I can't do it. I don't know how I'm gonna do it.
 o: Two hundred more a month, and the shower's still in the damn kitchen.
+o: He put it up again. Again!
+o: I can't do it. I don't know how I'm gonna do it.
+o: Two hundred more. For what? The shower doesn't even work!
 > Price
 y: How much?
 y: What's he want?
@@ -769,10 +769,10 @@ r: Fifteen bucks! For a damn sandwich!
 r: With what? That was my last twelve bucks.
 r: No. It's the principle.
 @talk smalltalk
+o: Nine months, that hole. They've had the cone's birthday.
 o: See that hole? Nine months, that hole.
 o: What do you think's down there?
 o: Nobody's working on it. I've never seen anybody working on it.
-o: Nine months, that hole. They've had the cone's birthday.
 o: You know what's down there? Nobody does. They keep looking and coming up quiet.
 > Theory
 y: So what is it?
@@ -843,8 +843,8 @@ r: I know. And I'll be in there. In the basement.
 @talk ticket adult
 o: A minute! I was gone a minute!
 o: You see this? A hundred bucks!
-o: I was right there! I was right across the street!
 o: Ninety seconds. I had the engine running and one foot in the damn car.
+o: I was right there! I was right across the street!
 o: He waited behind a tree. A man with a badge, behind a tree.
 > Fight
 y: Contest it.
@@ -879,9 +879,9 @@ r: A hundred and eight.
 @talk traffic
 o: It's him. It's the tan one. He's blocking everybody!
 o: Just turn! Turn, you idiot! He's not turning.
-o: Half an hour. We haven't moved in half an hour.
 o: See the tan one? With the arm out? That's the bastard. That's all him.
 o: Half an hour. There's a guy back there who's shaved.
+o: Half an hour. We haven't moved in half an hour.
 > Who
 y: Which one?
 y: Where is he?
@@ -912,10 +912,10 @@ r: Yeah, that always works. Shit.
 r: They've been honking! You don't hear that?
 r: It doesn't help. It makes him smile.
 @talk weekend
+o: Don't ever say "sounds fun." That's a contract.
 o: I said yes. Why'd I say yes?
 o: You ever say yes to something and then it comes?
 o: It's this Saturday. I thought it was, I don't know. Never.
-o: Don't ever say "sounds fun." That's a contract.
 o: I said yes in March. It was in the fall. I thought one of us would be dead.
 > What
 y: What is it?
@@ -1019,10 +1019,10 @@ r: Any damn way he wants.
 r: With a D. There's no D in it!
 r: Darren. He calls me Darren.
 @talk late_friend
+o: You're not Paula. Everybody keeps not being Paula.
 o: You see a tall girl? Red bag?
 o: I'm still here. I'm standing here like an idiot.
 o: Two minutes, she says. That was half an hour ago.
-o: You're not Paula. Everybody keeps not being Paula.
 o: Two minutes away. She's been two minutes away since the Bush Street light was green.
 > Ditch
 y: Go without them.
@@ -1080,7 +1080,6 @@ r: Say it louder. He's across the street.
 > No
 y: Not a sandwich.
 y: In what world?
-r: What the hell is it, then? A taco?
 r: You're killing me. That's forty bucks.
 r: It's bread! There's meat in it! It's bread and meat!
 > Dumb
@@ -1092,9 +1091,9 @@ r: He's my brother-in-law. It's not about the hot dog.
 @talk locked_out
 o: You got a phone? I'm locked out.
 o: Don't look at my socks. I'm locked out.
-o: I just took the trash out! I just went out for one second!
-o: Three hundred dollars, to open my own door, and he's bringing his son to watch.
 o: I went out for the paper. I don't even read the paper.
+o: Three hundred dollars, to open my own door, and he's bringing his son to watch.
+o: I just took the trash out! I just went out for one second!
 > Window
 y: Any window open?
 y: Go in the back.
@@ -1162,11 +1161,11 @@ r: It's my bar! I was here first, dammit!
 r: I live upstairs.
 r: Yeah. I'm going. In a minute. I'm going.
 @talk wrong_dress
-o: Don't say anything.
-o: Is there another way out of this street?
-o: They said costume. She told me it was a costume party!
-o: It said "come as you are." Fine. This is on me.
 o: Don't say it. Everyone in there's in linen.
+o: Is there another way out of this street?
+o: It said "come as you are." Fine. This is on me.
+o: They said costume. She told me it was a costume party!
+o: Don't say anything.
 > What
 y: What are you supposed to be?
 y: I have to ask.
@@ -1233,11 +1232,11 @@ r: Hell, it's not ticking.
 r: It's a bag! It's just a bag!
 r: Then just stand near it. You don't have to touch it.
 @talk sell_watch adult
+o: Swiss. Well. It's been to Switzerland. I assume.
 o: It's real. It's real! Feel how heavy.
 o: You need a watch? Look at that. Look at it.
-o: Hey. Hey, you. What time is it? See? You need a watch.
-o: Swiss. Well. It's been to Switzerland. I assume.
 o: What time have you got? Wrong. You need one of these.
+o: Hey. Hey, you. What time is it? See? You need a watch.
 > Look
 y: Let me see it.
 y: Turn it over.
@@ -1271,8 +1270,8 @@ r: You know it. But do you look good knowing it?
 @talk street_preach
 o: You see the pigeons? Look at them. Count them.
 o: Nobody listens. Nobody looks up!
-o: They're all facing the same way. Why are they facing the same way?
 o: Count them. Go on, count the pigeons. Same number as yesterday.
+o: They're all facing the same way. Why are they facing the same way?
 o: You ever seen a baby one? No. Nobody has. Think about that on the bus.
 > What
 y: What about them?
@@ -1305,11 +1304,11 @@ r: Shit. Don't point. Walk normal.
 r: I know. Smile. Just smile.
 r: Which one? The gray one? They're all the gray one.
 @talk haircut_bad
+o: Be honest. No. Be quick, and then lie.
+o: I said an inch. He's got a different inch.
 o: Is it bad? It's bad. Don't tell me.
 o: Look what he did to me!
 o: I said a little! A little off the sides!
-o: Be honest. No. Be quick, and then lie.
-o: I said an inch. He's got a different inch.
 > Truth
 y: It's bad.
 y: Oh, no.
@@ -1409,13 +1408,14 @@ r: I tried that once. A lady asked if I was okay.
 y: Who dropped out?
 y: Who ditched you?
 r: My ex, as of about an hour ago. Shit.
+r: He said he's sick. He's not sick. I can see his pictures.
 r: My sister. She's got a thing.
 @talk speech_help
+o: Four minutes, they want. I've got "he's tall."
 o: I've got nothing. I've got four minutes and nothing.
 o: You ever do a toast?
-o: I've gotta say something nice about him. In front of people.
-o: Four minutes, they want. I've got "he's tall."
 o: What's something nice you can say about a man who sues people?
+o: I've gotta say something nice about him. In front of people.
 > Nice
 y: Say something about the hair.
 y: Say she's punctual.
@@ -1445,10 +1445,10 @@ r: Because I introduced them. Damn me.
 r: The other guy said no.
 r: He owes me money. He's got a new car and he owes me money.
 @talk diet
-o: You smell that? That's bread. Oh my God.
+o: You smell that? That's butter. That bastard's doing it on purpose.
 o: Nine days. I've had celery.
 o: Are you eating that? Are you gonna finish that?
-o: You smell that? That's butter. That bastard's doing it on purpose.
+o: You smell that? That's bread. Oh my God.
 o: Nine days. I licked a stamp this morning and I enjoyed it.
 > Eat
 y: Eat something.
@@ -1481,10 +1481,10 @@ r: My wife. She's eating a damn pizza at home, I know it.
 r: There's a suit. It's got to close.
 r: My doctor. He showed me a picture of my heart.
 @talk quit_smoke
+o: Since Monday. I've eaten eleven pencils.
 o: Don't put it out. Just stand there.
 o: I quit. Monday. I'm fine. Blow it this way.
 o: Is that menthol?
-o: Since Monday. I've eaten eleven pencils.
 o: Don't move. You're upwind of a guy, and he's got a good one.
 > Resist
 y: Don't do it.
@@ -1518,8 +1518,8 @@ r: I'm just breathing. A person can breathe.
 @talk phone_mom
 o: I've got forty minutes. The place is a disaster.
 o: She can't see the lizard. She doesn't know about the lizard.
-o: My mom's coming. She's on the train. She's on the train right now!
 o: Forty minutes till she's here. How fast can you paint a wall?
+o: My mom's coming. She's on the train. She's on the train right now!
 o: My mother's on the train. I've got a drum kit, a lizard and a Greg.
 > What
 y: What things?
@@ -1586,10 +1586,11 @@ r: On day one? Hell no.
 r: He's so nice. He bought me a coffee.
 r: Tomorrow. I'll tell them tomorrow.
 @talk hiding adult
-o: Don't move. Stay there. Is he looking?
+o: Don't turn around. Be wider.
 o: Red jacket. Is there a red jacket? Don't look!
-o: Don't turn around!
 o: You're a tree now. Stay a tree. He owes me nothing, it's the other way.
+o: Don't move. Stay there. Is he looking?
+o: Don't turn around!
 > Who
 y: Who?
 y: Which one?
@@ -1654,10 +1655,10 @@ r: Shit, I still owe four payments on it.
 r: The car's worth eight!
 r: Somebody would see.
 @talk band
-o: You play drums? Anybody you know play drums?
+o: You own a pair of sticks? Any sticks. Chopsticks.
 o: We go on at nine. We've got no drummer.
 o: He quit. He texted me. We've got a show tonight!
-o: You own a pair of sticks? Any sticks. Chopsticks.
+o: You play drums? Anybody you know play drums?
 o: He left us with a thumbs up. Four years, and I get a thumb.
 > Me
 y: I can drum.
@@ -1760,10 +1761,10 @@ r: Go to hell. It is, though. Shit.
 r: It's not funny.
 r: Yeah. Me too. I've got the gum right here.
 @talk parking_spot
+o: Taken. It's taken. I'm the car.
 o: It's taken. Sorry. It's taken!
 o: No, no, no. Somebody's coming. He's around the corner.
 o: I'm holding it. I'm allowed. I think I'm allowed.
-o: Taken. It's taken. I'm the car.
 o: I've been a parked car for thirty-five minutes. Go around.
 > Legal
 y: You can't do that.
@@ -1796,10 +1797,10 @@ r: In this shirt? Hell no.
 r: I'm in my good pants.
 r: Have you got a chair?
 @talk wedding_guest
+o: That's soup, and I'm holding the rings.
 o: It's soup. It won't come out. It's soup!
 o: Can you see it? You can see it, can't you?
 o: I've got the rings. I've got to stand up there!
-o: That's soup, and I'm holding the rings.
 o: Is it bad? From there. From the back of a church.
 > What
 y: What is that?
@@ -1833,10 +1834,10 @@ r: I've got the rings!
 r: I'm in the pictures! I'm in all the pictures!
 @talk vote
 o: Hi. You live around here? You vote?
-o: I've got nine votes. I need, like, a lot more.
-o: It's a small job. It's just the hall. I want to run the hall.
 o: You live on this block? Any block. Do you live?
 o: Nine votes. One of them's my mother, and she's wavering.
+o: I've got nine votes. I need, like, a lot more.
+o: It's a small job. It's just the hall. I want to run the hall.
 > What
 y: Running for what?
 y: Of what?
@@ -1870,9 +1871,9 @@ r: My wife said that.
 @talk yard_gnome
 o: Somebody took my frog.
 o: Who steals a frog? It's concrete!
-o: It was right there on the step. This morning it was right there!
-o: You haven't seen a frog. About so high. Playing a banjo.
 o: It was ugly, all right? I know it was ugly. It was my damn ugly.
+o: You haven't seen a frog. About so high. Playing a banjo.
+o: It was right there on the step. This morning it was right there!
 > What
 y: What was it?
 y: How ugly?
@@ -1906,8 +1907,8 @@ r: It points at the door. The frog was on the step.
 @talk audition
 o: I've got one line. I can't get it right.
 o: How'd that sound? Did that sound real?
-o: "The Duke is dead." No. "The Duke is dead!" No.
 o: "The Duke is dead." That's it. I keep saying "duck."
+o: "The Duke is dead." No. "The Duke is dead!" No.
 > Say
 y: Say it.
 y: Let me hear it.
@@ -1938,10 +1939,10 @@ r: It's the first damn line in the play!
 r: You say it, then. Go on.
 r: Every word! There's four of them!
 @talk hangover adult
+o: Do these look like the same shoe to you?
 o: Don't talk loud. Don't, please. Quiet.
 o: Is this my shoe? This isn't my shoe.
 o: What day is it? Is it still Saturday?
-o: Do these look like the same shoe to you?
 o: I've got a stamp on my hand from a place that burned down in May.
 > Remember
 y: What do you remember?
@@ -1974,10 +1975,10 @@ r: Go to hell. Yes.
 r: Never. I mean it.
 r: Friday's my cousin's thing.
 @talk landline_scam
-o: My son's not talking to me.
-o: He was so nice. He said he was from the computer.
-o: I gave him the number. I read it to him. The whole card.
 o: He was so polite. That should've been the damn clue.
+o: My son's not talking to me.
+o: I gave him the number. I read it to him. The whole card.
+o: He was so nice. He said he was from the computer.
 o: He said my computer was sick. I don't even turn it on.
 > Bank
 y: Call the bank.
@@ -2045,10 +2046,10 @@ r: Screw checkers.
 r: Forty years I've been playing.
 r: It's not my board. It's the park's.
 @talk flat_tire
+o: Three flats since Sunday. Somebody up there's planting them.
 o: Again. It's flat again!
 o: Same nail. I swear it's the same nail.
 o: You got a pump? No. Who has a pump.
-o: Three flats since Sunday. Somebody up there's planting them.
 o: Same nail. Look at it. It's got a bend in it, I know that nail.
 > Same
 y: The same nail?
@@ -2083,8 +2084,8 @@ r: It's four miles!
 @talk art_buy
 o: It was white! That's it! It was just white!
 o: You know what it sold for? Guess. Guess.
-o: I could do that. I've got paint. I could do that right now.
 o: White. It was white. There wasn't even a frame to be mad at.
+o: I could do that. I've got paint. I could do that right now.
 o: Four million dollars, and I've got one just like it over my damp patch.
 > White
 y: Just white?
