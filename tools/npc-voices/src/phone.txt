@@ -260,6 +260,16 @@ m: Well, that's not nothing. Is that nothing?
 m: Oh, crap. Crap, that was me. That was my stop.
 stare: It's a knee. Relax.
 close: Somebody's listening. I'll tell you when I'm off.
+@phone on_bus
+m: I can't say it, I'm on the bus.
+m: Because there's forty people on it, Diane.
+m: Fine. It rhymes with pregnant.
+m: No, not me! The other one. The one with the horse.
+m: Everybody's looking at me now. A man's taken his earphones out.
+m: It's not his. It's not even the other one's.
+m: That was my stop. That was my goddamn stop.
+stare: It's not even about you. Look out the window like a person.
+close: There's one right next to me now. Yeah. He wants to know about the horse too.
 @phone crossing
 m: I can't believe they took the wheel.
 m: That's how they do it? Just pop off a wheel?
@@ -1257,6 +1267,15 @@ m: Yeah, it's breathing. I hear it.
 m: No, not a baby. Too big for that.
 stare: Turn around. Thank you.
 close: Easy, easy. I bruise.
+@phone cab types=busdriver
+m: It runs. It runs great. Forward.
+m: No, it doesn't go backward. When do you need to go backward?
+m: I'm in it right now. Listen. You hear that? That's the engine. The other thing's the door.
+m: Four hundred. Three. What've you got?
+m: A canoe? What am I gonna do with a canoe?
+m: How long's the canoe?
+stare: I'm off. Light's off. See the light?
+close: You getting in, or are you buying it?
 @phone cab types=busdriver
 m: Sir, your cousin's car is fine. It's the other car.
 m: What other car? The one he hit.

@@ -767,15 +767,6 @@ a: Not about their stupid crystals.
 b: You asked about their crystals.
 a: I was being polite.
 b: They said you were the most engaged.
-@over fight_club
-a: People don't need to know.
-b: They're gonna ask. They always do.
-a: Tell them it's nothing.
-b: They saw your eye. Not nothing.
-a: I don't need this. Shit.
-b: Just say you fell. You tripped.
-a: I don't need to say anything.
-b: Yeah well. I already told mom.
 @over chess
 a: You moved the bishop.
 b: When?
@@ -919,6 +910,15 @@ a: Bullshit. That was you—
 b: Don't be a dick. I remember.
 a: Fine. I'll buy this time.
 b: No you won't. You never do.
+@over standup types=tech
+a: Still waiting on that merge.
+b: You know how it goes.
+a: Three weeks now, Mike.
+b: Fuck, don't start that.
+a: Don't start what, telling the truth?
+b: It's not my fault the team's slow.
+a: Not your fault you promised it done.
+b: You can't rush good code. Shit.
 @over pivot types=tech
 a: We can't keep doing this.
 b: It's working for now.
