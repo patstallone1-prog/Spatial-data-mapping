@@ -4081,7 +4081,35 @@ export class Drivers {
     };
     // (The cars already in the traffic first, then those come into sight, behind them.)
     live.sort((a, b) => (a[1].fresh ? 2 : a[1].came ? 1 : 0) - (b[1].fresh ? 2 : b[1].came ? 1 : 0));
-    const noRoom = new Set();
+    //: What room ``c`` has in front of it at ``p``, to whom or what stands or goes there, and how fast that goes.
+    const roomAhead = (c, st, p) => {
+      const efx = -Math.sin(p.yaw), efz = -Math.cos(p.yaw);
+      let room = Infinity, lead = 0;
+      const ahead = (ox, oz, ol, ov, oyaw) => {
+        const dx = ox - p.x, dz = oz - p.z, fwd = dx * efx + dz * efz;
+        if (fwd <= 0 || fwd > T.look_m + 15 || Math.abs(dx * efz - dz * efx) > 2.4) return;
+        const gap = fwd - (c.length + ol) / 2 - T.gap_m, same = Math.cos(oyaw - p.yaw) > 0.4;
+        if (gap < room) { room = gap; lead = same ? Math.max(0, ov) : 0; }
+      };
+      near(p.x + efx * T.look_m / 2, p.z + efz * T.look_m / 2, T.look_m / 2 + 20, (oid) => { if (oid === c.id) return; const o = pos.get(oid), ost = this.cars.get(oid); ahead(o.x, o.z, o.c.length, ost?.hit ? 0 : ost?.v || 0, o.yaw); });
+      for (const o of blockers) ahead(o.x, o.z, o.length || 4.5, o.v || 0, o.yaw);
+      // (And for anyone on foot in front of it.)
+      for (const q of people) { const dx = q.x - p.x, dz = q.z - p.z, fwd = dx * efx + dz * efz; if (fwd > 0 && fwd < T.look_m && Math.abs(dx * efz - dz * efx) < 2.2 && fwd - c.length / 2 - 1.5 < room) { room = fwd - c.length / 2 - 1.5; lead = 0; } }
+      // (And along its way as it bends: straight ahead misses whatever stands round the corner
+      // or in the junction it is about to turn through -- 3 of 13 crashes, 2026-11-21.)
+      for (let far = 4; far <= T.look_m && far - c.length / 2 - T.gap_m < room && st.d + far < c.route.length; far += 3) {
+        const q = alongRoute(c.route, st.d + far, st.side);
+        near(q.x, q.z, 3, (oid) => {
+          if (oid === c.id) return;
+          const o = pos.get(oid) || null, ost = this.cars.get(oid);
+          if (!o || Math.hypot(o.x - q.x, o.z - q.z) > 2.6) return;
+          const gap = far - (c.length + o.c.length) / 2 - T.gap_m;
+          if (gap < room) { room = gap; lead = Math.cos(o.yaw - q.yaw) > 0.4 && !ost?.hit ? Math.max(0, ost?.v || 0) : 0; }
+        });
+      }
+      return { room, lead };
+    };
+    const noRoom = new Set(), cameIn = [];
     for (const [c, st] of live) {
       let p = withCar(alongRoute(c.route, st.d, st.side), c);
       p.body = bodies(p, c.length, c.width || 1.9);
@@ -4101,30 +4129,7 @@ export class Drivers {
         // at 12 m/s -- a crash, a wreck stood in the lane, and the next car in did the same
         // (87 crashes in six minutes of a weekday morning on the real Marina, 85 of them this:
         // measured 2026-11-19).
-        const efx = -Math.sin(p.yaw), efz = -Math.cos(p.yaw);
-        let room = Infinity, lead = 0;
-        const ahead = (ox, oz, ol, ov, oyaw) => {
-          const dx = ox - p.x, dz = oz - p.z, fwd = dx * efx + dz * efz;
-          if (fwd <= 0 || fwd > T.look_m + 15 || Math.abs(dx * efz - dz * efx) > 2.4) return;
-          const gap = fwd - (c.length + ol) / 2 - T.gap_m, same = Math.cos(oyaw - p.yaw) > 0.4;
-          if (gap < room) { room = gap; lead = same ? Math.max(0, ov) : 0; }
-        };
-        near(p.x + efx * T.look_m / 2, p.z + efz * T.look_m / 2, T.look_m / 2 + 20, (oid) => { if (oid === c.id) return; const o = pos.get(oid), ost = this.cars.get(oid); ahead(o.x, o.z, o.c.length, ost?.hit ? 0 : ost?.v || 0, o.yaw); });
-        for (const o of blockers) ahead(o.x, o.z, o.length || 4.5, o.v || 0, o.yaw);
-        // (And for anyone on foot in front of it.)
-        for (const q of people) { const dx = q.x - p.x, dz = q.z - p.z, fwd = dx * efx + dz * efz; if (fwd > 0 && fwd < T.look_m && Math.abs(dx * efz - dz * efx) < 2.2 && fwd - c.length / 2 - 1.5 < room) { room = fwd - c.length / 2 - 1.5; lead = 0; } }
-        // (And along its way as it bends: straight ahead misses whatever stands round the corner
-        // or in the junction it is about to turn through -- 3 of 13 crashes, 2026-11-21.)
-        for (let far = 4; far <= T.look_m && far - c.length / 2 - T.gap_m < room && st.d + far < c.route.length; far += 3) {
-          const q = alongRoute(c.route, st.d + far, st.side);
-          near(q.x, q.z, 3, (oid) => {
-            if (oid === c.id) return;
-            const o = pos.get(oid) || null, ost = this.cars.get(oid);
-            if (!o || Math.hypot(o.x - q.x, o.z - q.z) > 2.6) return;
-            const gap = far - (c.length + o.c.length) / 2 - T.gap_m;
-            if (gap < room) { room = gap; lead = Math.cos(o.yaw - q.yaw) > 0.4 && !ost?.hit ? Math.max(0, ost?.v || 0) : 0; }
-          });
-        }
+        const efx = -Math.sin(p.yaw), efz = -Math.cos(p.yaw), { room, lead } = roomAhead(c, st, p);
         if (room < Infinity) st.v = Math.min(st.v, lead + Math.sqrt(2 * hardest * 0.8 * Math.max(0, room)));
         // And not slower than one coming up close behind it can slow to: put down in front of a
         // car at speed, a length or two ahead, it was driven into before that car could brake.
@@ -4175,13 +4180,23 @@ export class Drivers {
           if (P.kind === "stop" || signalAt(this.streets, node, Math.atan2(bx - ax, bz - az), tsec, T) !== "green") st.v = Math.min(st.v, Math.sqrt(2 * hardest * 0.8 * Math.max(0, toLine)));
           break;
         }
-        st.fresh = false; st.came = false;
+        st.fresh = false; st.came = false; cameIn.push(p);
       }
       pos.set(c.id, p);
       // (Arrived, it is in the parking lane, out of the way.)
       if (!(st.d >= this.endOf(c))) place(c.id, p);
     }
     if (noRoom.size) { for (const id of noRoom) this.cars.delete(id); for (let i = live.length - 1; i >= 0; i -= 1) if (noRoom.has(live[i][0].id)) live.splice(i, 1); }
+    // (Several come in at once, each before the one in front of it was there to be seen; and those driven already had never seen the
+    // ones that went by the timetable. Far from you, whoever is near one that came in goes no faster than it can stop from.)
+    if (cameIn.length) for (const [c, st] of live) {
+      if (!(st.v > 2) || st.hit || !(c.setBack || c.light)) continue;
+      const p = pos.get(c.id); let by = false;
+      for (let k = 0; k < cameIn.length && !by; k += 1) by = cameIn[k] === p || (Math.abs(cameIn[k].x - p.x) < 40 && Math.abs(cameIn[k].z - p.z) < 40);
+      if (!by) continue;
+      const { room, lead } = roomAhead(c, st, p);
+      if (room < Infinity) st.v = Math.min(st.v, lead + Math.sqrt(2 * T.emergency * 0.8 * Math.max(0, room)));
+    }
     // Arrived: at the end of its leg it pulls into the parking lane, out of the traffic's way.
     // (A leg that ends at a junction ends at its stop line: the car pulls in to its spot from
     // there, not out across the junction to the node.)

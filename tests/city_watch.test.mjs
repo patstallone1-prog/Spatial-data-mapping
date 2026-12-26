@@ -73,7 +73,12 @@ test("one that comes in at speed a few metres behind a queue stops behind it", (
     const D = new Drivers(s), queue = car("q", route, 200, { limit: 0.001, cruise: 0.001 }); let hits = 0;
     for (let t = 0; t < 12; t += dt) D.step(dt, t, [queue], []);
     const p = alongRoute(route, 200 - gap, DRIVE_LANE), late = car("a", route, 260, { drawn: { x: p.x, z: p.z, yaw: p.yaw, v: 13, off_m: 1.5 } });
-    for (let t = 12; t < 24; t += dt) { hits += D.step(dt, t, [queue, late], []).hits.length; assert.ok(!overlap(route, D.stateOf("a"), D.stateOf("q")), `into it from ${gap} m`); }
+    let v = null;
+    for (let t = 12; t < 24; t += dt) {
+      hits += D.step(dt, t, [queue, late], []).hits.length; const a = D.stateOf("a"); assert.ok(!overlap(route, a, D.stateOf("q")), `into it from ${gap} m`);
+      // (Nor stopped dead by the last check, from 28 mph to nothing in a tenth of a second: no brakes do that.)
+      if (v !== null) assert.ok(v - a.v <= TRAFFIC.emergency * dt + 0.7, `from ${v.toFixed(1)} to ${a.v.toFixed(1)} m/s at once, from ${gap} m`); v = a.v;
+    }
     assert.equal(hits, 0, `hit from ${gap} m`);
   }
 });
