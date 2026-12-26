@@ -789,11 +789,16 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     m.defines = { KB_CROWD: "", [`KB_${kind.toUpperCase()}`]: "" };
     for (const d of extra) m.defines[d] = "";
     const key = `kb-crowd-${kind}${extra.length ? "-" + extra.join("-") : ""}`;
-    m.customProgramCacheKey = () => key;
+    // (Lit as the rest of the street is: module 02's plain light, which a material with a hook of its
+    // own has to ask for. Without it people alone kept the standard material's light off the whole
+    // sky dome, more than the sky light itself, and shone in a building's shade: docs/180 section 10.)
+    m.customProgramCacheKey = () => (globalThis.__kerbsidePlainLight?.on(m) ? `${key}|plain-light` : key);
+    m.envMapIntensity = 0.3;   // (what keeps its highlights, an eye or a phone's glass: a glint, not a lamp)
     // (Its uniforms, for looking at from outside: the same objects the shader reads.)
     m.userData.kbUniforms = u;
     m.onBeforeCompile = (shader) => {
-      globalThis.__kerbsideProxyLight?.patch?.(shader);
+      globalThis.__kerbsidePlainLight?.patch?.(shader, m);
+      globalThis.__kerbsideProxyLight?.patch?.(shader, m);
       Object.assign(shader.uniforms, u);
       shader.vertexShader = VERTEX_HEAD + shader.vertexShader
         .replace("#include <beginnormal_vertex>", VERTEX_NORMAL)

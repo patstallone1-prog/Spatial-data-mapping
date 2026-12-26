@@ -175,6 +175,11 @@ people up close are Humanoit's, which under Epic's terms stay out of the web pag
 basketball clothes and high-tops cut (`tools/people/hoops.json`). They are not in a game yet: Unreal has no
 basketball until its live server plays these games and sends it each player's pose.
 
+**Their light**. Everyone on the street, not only the players, shone in a building's shade: the crowd's material has a
+shader hook of its own, so it missed the plain light every other surface has (module 02's `PLAIN_LIGHT`) and took the
+whole sky dome's reflection as fill as well as the sky light. Turning the lights off one at a time showed it: with the
+sun and the sky light both out the city went black and the people did not. The crowd now asks for the plain light too.
+
 ## 11. Left out
 
 Dunks (asked). Fouls, free throws for fouls, and out of bounds: the pad's fence keeps the ball in, and a street
