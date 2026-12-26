@@ -95,8 +95,9 @@ the gaps are where the other person speaks. A call can be cut off by you: each h
    HP drive, so a stop loses nothing.
 3. **Sieve** (`tools/npc-voices/sieve.py`): out go lines that are polite, long, explaining, near copies of each other (or of the old script), with banned
    words, or that begin like three others. It keeps the count of moves even.
-4. **Second reading**: the model reads each survivor cold ("who said this, to whom, what do they want?") and scores it; what cannot be told apart from
-   an assistant's line goes.
+4. **Second reading** (`tools/npc-voices/guess.py`): a guessing test. The model is shown each survivor alone with six moments, its own, three near it and two
+   far, and says where it was said. A line that is not put in its own moment goes, and so does one that hands back words of its card or its scene. For a
+   telephone call: what is the caller doing, and what is it about and with whom.
 5. **I read** at least 40 lines from every section, and any section with more than one bad line in ten is written again.
 6. **In the script's own format** (`tools/npc-voices/src/*.txt`), so the builder, the ids, the voices and the tests go on working.
 

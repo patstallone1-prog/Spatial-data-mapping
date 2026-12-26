@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""The lines that go in the game, chosen from the marked ones and written out as tools/npc-voices/src/*.txt.
+"""The lines that go in the game, chosen from the ones that were guessed right and written out as tools/npc-voices/src/*.txt.
 
-    compose.py <work folder> <marked.jsonl>...
+    compose.py <work folder> <guess.py's .kept.jsonl>...
 
 In the work folder: ``mine*.txt`` (lines of ours: "@react.bump hothead" or "@serv.police.stop", then a line each), which
 go first; ``out.txt`` (lines read and thrown out); ``edits.txt`` ("old => new", a line put right);
@@ -86,7 +86,7 @@ def choose(lines, n, seen, aim, first=None, where=""):
             short = (rough + 1) / (len(took) + 1)
             lean = 1.5 if r and rough / max(1, len(took)) < aim else -3.0 if r and short > aim + 0.08 else 0
             long = max(0, len(words(q["t"])) - 9) * 0.22
-            return (q.get("mark") if q.get("mark") is not None else 4) + q.get("bonus", 0) + lean - long - 1.6 * first[words(q["t"])[0]]
+            return (q.get("mark") if q.get("mark") is not None else 4) + q.get("bonus", 0) + 1.2 * bool(q.get("first")) + lean - long - 1.6 * first[words(q["t"])[0]]
         best = max(pool, key=worth)
         pool.remove(best)
         if seen.copy(best["t"], where):

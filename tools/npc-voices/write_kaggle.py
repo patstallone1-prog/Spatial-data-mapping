@@ -12,11 +12,11 @@ requests in many slots at once, writes each as it comes and stops itself in time
 """
 import base64
 import json
+import lzma
 import re
 import subprocess
 import sys
 import time
-import zlib
 from pathlib import Path
 
 KAGGLE = Path.home() / ".local/bin/kaggle"
@@ -30,11 +30,11 @@ MODELS = {
 SAMPLER = {"temperature": 0.95, "min_p": 0.08, "top_p": 1.0, "top_k": 0, "repeat_penalty": 1.0, "dry_multiplier": 0.4, "dry_base": 1.75, "dry_allowed_length": 4}
 
 KERNEL = r'''
-import base64, json, os, subprocess, sys, threading, time, urllib.request, zlib
+import base64, json, lzma, os, subprocess, sys, threading, time, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 T0 = time.time()
 LIMIT, MODELS, SAMPLER, SLOTS, CTX = @@
-ASKS = [json.loads(l) for l in zlib.decompress(base64.b64decode(open(__file__).read().split("#DATA:")[-1].strip() if False else DATA)).decode().splitlines()]
+ASKS = [json.loads(l) for l in lzma.decompress(base64.b85decode(open(__file__).read().split("#DATA:")[-1].strip() if False else DATA)).decode().splitlines()]
 W = "/kaggle/working"
 def say(*a): print(f"[{time.time() - T0:.0f}s]", *a, flush=True)
 def sh(cmd): say(cmd[:180]); return subprocess.run(cmd, shell=True).returncode
@@ -47,7 +47,7 @@ assert os.path.exists(SERVER), "no server"
 os.environ["LD_LIBRARY_PATH"] = "/tmp/mamba/envs/l/lib:/usr/local/nvidia/lib64:" + os.environ.get("LD_LIBRARY_PATH", "")
 sh(SERVER + " --version; " + SERVER + " --list-devices")
 def ask(q, sampler):
-    b = {"messages": [{"role": "system", "content": q["system"]}, {"role": "user", "content": q["user"]}], "max_tokens": q.get("max", 420), "cache_prompt": True, "seed": q["seed"], **sampler}
+    b = {"messages": [{"role": "system", "content": q["system"]}, {"role": "user", "content": q["user"]}], "max_tokens": q.get("max", 420), "cache_prompt": True, "seed": q["seed"], **({**sampler, "temperature": 0.2} if q["form"] == "guess" else sampler)}
     r = json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8080/v1/chat/completions", json.dumps(b).encode(), {"Content-Type": "application/json"}), timeout=900))
     return r["choices"][0]["message"]["content"], r["usage"]["completion_tokens"]
 share = (LIMIT - 60) / len(MODELS)
@@ -96,10 +96,11 @@ def user():
 def start(folder, name, requests, models, hours=2.0, slots=16, ctx=2048):
     asks = [json.loads(line) for line in open(requests, encoding="utf-8")]
     # (Those that begin alike together: the server has the beginning worked out already.)
-    asks.sort(key=lambda q: q["system"][:2400])
+    if asks[0]["form"] != "guess":
+        asks.sort(key=lambda q: q["system"][:2400])
     keep = ("id", "section", "tag", "form", "card", "shape", "system", "user", "max")
     rows = "\n".join(json.dumps({**{k: q[k] for k in keep if q.get(k) not in (None, "")}, "seed": 1000 + i}, ensure_ascii=False) for i, q in enumerate(asks))
-    data = base64.b64encode(zlib.compress(rows.encode(), 9)).decode()
+    data = base64.b85encode(lzma.compress(rows.encode(), preset=9 | lzma.PRESET_EXTREME)).decode()
     limit = int(hours * 3600)
     code = KERNEL.replace("@@", repr((limit, [[m, *MODELS[m]] for m in models.split(",")], SAMPLER, slots, ctx)), 1)
     code = code.replace('open(__file__).read().split("#DATA:")[-1].strip() if False else DATA', "DATA").replace("T0 = time.time()", f"T0 = time.time()\nDATA = {data!r}", 1)

@@ -16,7 +16,7 @@ whole line, and the other answers aloud.
 | `docs/city/street-manners.mjs` | Pure: what you just did that people near you would remark on (34 kinds and the dangers). |
 | `docs/city/police-words.mjs` | Pure: what the police and an ambulance's crew say as they do it. |
 | `tools/npc-voices/scenes.py`, `places.py`, `cards.py`, `topics.py`, `pairs.py` | Every place the game asks for words, as requests for a writing model. |
-| `tools/npc-voices/write_kaggle.py`, `sieve.py`, `second.py`, `compose.py` | The model's session, the sieve, the second reading, and the choice that writes `src/*.txt`. |
+| `tools/npc-voices/write_kaggle.py`, `sieve.py`, `guess.py`, `compose.py` | The model's session, the sieve, the second reading, and the choice that writes `src/*.txt`. |
 | `tools/npc-voices/voice.py` | Records, packs and checks the clips; writes `docs/city/npc-voices.json`. |
 | `tests/npc_script.test.mjs` | Every talk ends, hints are one word; every place has its full number of lines; how rough, how long and how polite each part is; no five words in a row said twice; voices. |
 

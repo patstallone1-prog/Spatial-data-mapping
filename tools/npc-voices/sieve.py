@@ -12,6 +12,8 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 POLITE = re.compile(r"\b(sorry|thanks|thank you|please|okay|hon|dear|excuse me|pardon|welcome|appreciate|my apologies|sweetheart|darling|honey)\b", re.I)
 ROUGH = re.compile(r"\b(fuck\w*|motherfuck\w*|shit\w*|bullshit|horseshit|asshole\w*|ass|dumbass|jackass|smartass|\w+-ass|goddamn\w*|damn\w*|hell|bastard\w*|son of a bitch|bitching|prick\w*|dick|dickhead\w*|crap\w*|piss\w*|screw(ed)?|balls|bullcrap|arse)\b", re.I)
 STOCK = [re.compile(p, re.I) for p in (
@@ -118,6 +120,20 @@ class Seen:
         self.by[tuple(words(t))].append(n)
 
 
+def told():
+    """What each card says of its person, and each moment of itself, in its own words: a line may not hand those back."""
+    import places as P
+    from cards import cards
+    from guess import situation
+    own = {c["id"]: key(c["who"]) for c in [*cards(), *P.OFFICERS, *P.CLERKS]}
+    return own, situation
+
+
+def echoes(t, card, moment):
+    k = {w for w in key(t) if len(w) > 3}
+    return bool(k & card) or (len(k & moment) >= 2 and len(k & moment) >= 0.6 * len(k)) or (len(k) > 1 and k <= moment)
+
+
 NUM = re.compile(r"^\s*(?:\d+|[-•])\s*[.):\-]?\s*")
 
 
@@ -159,6 +175,7 @@ def main(old, out, raws):
     for t in old_lines(old):
         for g in grams(t):
             seen.grams[g] = True
+    cards, situation = told()
     for raw in raws:
         for line in open(raw, encoding="utf-8"):
             row = json.loads(line)
@@ -171,6 +188,8 @@ def main(old, out, raws):
                     first = " ".join(words(t)[:2])
                     if not f and len(words(t)) > 4 and opens[row["section"]][first] >= 8:
                         f = "opening"
+                    if not f and echoes(t, cards.get(row.get("card"), frozenset()), key(situation(row["section"]))):
+                        f = "echo"
                     if not f and seen.copy(t, row["section"]):
                         f = "copy"
                     why[f or "kept"] += 1
