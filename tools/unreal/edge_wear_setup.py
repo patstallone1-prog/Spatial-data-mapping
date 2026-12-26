@@ -175,8 +175,37 @@ def lay(export: Path, base: str, yaw: float, actors=None, patch: str | None = No
     return {"tiles": len(found), "meshes": meshes, "triangles": triangles}
 
 
-if __name__ == "__main__" and unreal is not None:
-    export = Path(os.environ["KERBSIDE_TILE_MANIFEST"]).resolve().parent
-    done = lay(export, os.environ["KERBSIDE_EDGE_BASE"], float(os.environ.get("KERBSIDE_IMPORT_YAW", "0")))
+def lay_again(export: Path, level: str, base: str, name: str) -> dict:
+    """A finished city's strips all made anew, once its houses are (their walls and roofs are elsewhere now): the map opened,
+    every old strip taken up wherever it lies, the export's laid in folders of their own (``name``), the map saved, and only then
+    the old ones' files removed."""
+    import patch_tiles
+    import setup_world
+    levels, actors = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem), unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    if not files(export):
+        raise RuntimeError(f"no strips in {export}")
+    if not levels.load_level(level):
+        raise RuntimeError(f"{level} did not open")
+    lib = unreal.WorldPartitionBlueprintLibrary
+    known = lib.get_actor_descs()
+    old = [d for d in (known[1] if isinstance(known, tuple) else known) if str(d.get_editor_property("label")).startswith(LABEL)]
+    lib.load_actors([d.get_editor_property("guid") for d in old])
+    gone = sum(int(actors.destroy_actor(a)) for a in actors.get_all_level_actors() if str(a.get_actor_label()).startswith(LABEL))
+    if gone < len(old):
+        raise RuntimeError(f"only {gone} of {len(old)} old strips could be taken up")
+    done = lay(export, base, setup_world.import_probe(), actors, name)
+    if not levels.save_current_level():
+        raise RuntimeError(f"saving {level} failed")
     unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
-    unreal.log(f"KERBSIDE EDGE WEAR {done}")
+    content = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()))
+    return {**done, "old": gone, "forgotten": patch_tiles.forget([str(d.get_editor_property("actor_package")) for d in old], content)}
+
+
+if __name__ == "__main__" and unreal is not None:
+    base = os.environ["KERBSIDE_EDGE_BASE"]
+    if os.environ.get("KERBSIDE_EDGE_LEVEL"):
+        unreal.log_warning(f"KERBSIDE EDGE WEAR AGAIN {lay_again(Path(os.environ['KERBSIDE_EDGE_EXPORT']), os.environ['KERBSIDE_EDGE_LEVEL'], base, os.environ['KERBSIDE_EDGE_NAME'])}")
+    else:
+        done = lay(Path(os.environ["KERBSIDE_TILE_MANIFEST"]).resolve().parent, base, float(os.environ.get("KERBSIDE_IMPORT_YAW", "0")))
+        unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
+        unreal.log(f"KERBSIDE EDGE WEAR {done}")
