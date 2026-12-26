@@ -181,7 +181,7 @@ test("the hill is let down under a hero, only down, and only on the grid it was 
   for (const h of HEROES.heroes) if (!h.drape) assert.ok(Number.isFinite(h.floor_y), h.id);
 });
 
-test("the ground round a landmark: spikes in its yard and lumps outside go, a slope and a street stay", async () => {
+test("the ground round a landmark: spikes in its yard and lumps outside go, a slope and a street stay", { skip: !existsSync(new URL("../tools/unreal/node_modules/three/build/three.module.js", import.meta.url)) && "the exporter's modules are not here (tools/unreal: npm ci)" }, async () => {
   const { evenGround } = await import("../tools/spawn-kit/hero_ground.mjs");
   const f = { x0: 0, y0: 0, step_m: 2, cols: 40, rows: 40, base_m: 0, nodata: -32768 }, slope = (c) => c * 0.2;
   const bumps = new Map([["20,11", 0.5], ["20,20", 6]]);   // (a lump outside; the old hill in the yard)
