@@ -228,6 +228,6 @@ def lively(name: str, look: dict, folder: Path = SLIM) -> dict:
 
 
 if __name__ == "__main__":
-    people = {p["name"]: p["look"] for p in json.loads((Path(__file__).parent / "humans.json").read_text())}
+    people = {person(p["name"]): p["look"] for f in ("humans.json", "hoops_players.json") for p in json.loads((Path(__file__).parent / f).read_text())}
     for who in sys.argv[1:] or sorted(people):
         print(who, json.dumps(lively(who, people[person(who)])))
