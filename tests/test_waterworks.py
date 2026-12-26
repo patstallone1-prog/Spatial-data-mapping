@@ -146,7 +146,7 @@ const tile = {schema: "kerbside.waterworks/1", routes: [{to: "Southeast Treatmen
   basins: [{id: "b", p: [0.004, 0.0015], c: [[0.004, 0.001], [0.0045, 0.001], [0.0045, 0.002], [0.004, 0.002]]}],
   plants: [{id: "p", name: "Southeast Treatment Plant", kind: "wastewater"}], underground: [{id: "r", kind: "reservoir"}]};
 const place = (lon, lat) => ({x: lon * 88000, z: -lat * 111000});
-const kerb = (x, z) => ({x: x, z: z + 0.2, nx: 0, nz: 1, ax: 1, az: 0});
+const kerb = (x, z) => ({x: x, z: 0.2, nx: 0, nz: 1, ax: 1, az: 0});
 const g = W.buildWaterworks(THREE, [tile], {place, ground: () => 0, kerb, document: null,
   kerbSegments: () => [[0, 0, 40, 0, 5]]});
 const near = g.userData.near(8.8, 0, 3);
@@ -286,18 +286,25 @@ def test_the_page_asks_the_photograph_before_it_lays_a_pan():
     assert "loadImageryTruth(),\n  ]);" in page
 
 
-def test_a_drain_where_the_kerb_is_let_down_is_a_grate_alone():
+def test_a_drain_is_moved_off_a_kerb_that_is_let_down_and_its_mouth_lies_on_the_kerb():
     # A mouth in the kerb's face, drawn where a crossing's ramp has none, was a black box
-    # standing 11 cm out of the ramp in front of its pad.
+    # standing 11 cm out of the ramp in front of its pad. No drain is built on a ramp now
+    # (docs/183): it goes along the kerb to where the kerb is whole, or is left out.
     r = _node("""
 const place = (lon, lat) => ({x: lon * 88000, z: -lat * 111000});
 const kerb = (x, z) => ({x: x, z: 5, nx: 0, nz: 1, ax: 1, az: 0});
-const names = (form, low) => W.buildWaterworks(THREE, [{schema: "kerbside.waterworks/1",
+const built = (form, low) => { const g = W.buildWaterworks(THREE, [{schema: "kerbside.waterworks/1",
   drains: [{id: "d1", p: [20 / 88000, -4 / 111000], f: form, s: "storm"}]}],
-  {place, ground: () => 0, kerb, document: null, roadTop: 0.06, kerbSegments: () => [[0, 0, 40, 0, 5]], ...(low ? {kerbLow: () => true} : {})})
-  .children.map((c) => c.name).filter((n) => /grates|curb-/.test(n)).sort();
-process.stdout.write(JSON.stringify({kerb: names("curb_grate"), ramp: names("curb_grate", true), opening: names("curb_opening"), openingAtRamp: names("curb_opening", true)}));
+  {place, ground: () => 0, kerb, document: null, roadTop: 0.06, kerbSegments: () => [[0, 0, 40, 0, 5]], kerbLow: low}), m = new THREE.Matrix4();
+  const slot = g.children.find((c) => c.name === "waterworks-curb-openings"); let out = null;
+  if (slot) { slot.getMatrixAt(0, m); const b = new THREE.Box3(new THREE.Vector3(-0.5, -0.5, -0.5), new THREE.Vector3(0.5, 0.5, 0.5)).applyMatrix4(m); out = { x: m.elements[12], front: 5 - b.min.z }; }
+  return { names: g.children.map((c) => c.name).filter((n) => /grates|curb-/.test(n)).sort(), slot: out }; };
+process.stdout.write(JSON.stringify({kerb: built("curb_grate", () => false), opening: built("curb_opening", () => false),
+  ramp: built("curb_grate", (x) => Math.abs(x - 20) < 2), nowhere: built("curb_grate", () => true)}));
 """)
-    assert r["kerb"] == ["waterworks-curb-lips", "waterworks-curb-openings", "waterworks-grates-in-gutter"]
-    assert r["ramp"] == ["waterworks-grates-in-gutter"] == r["openingAtRamp"]
-    assert r["opening"] == ["waterworks-curb-lips", "waterworks-curb-openings"]
+    assert r["kerb"]["names"] == ["waterworks-curb-lips", "waterworks-curb-openings", "waterworks-grates-in-gutter"] == r["ramp"]["names"]
+    assert r["opening"]["names"] == ["waterworks-curb-lips", "waterworks-curb-openings"]
+    assert r["nowhere"]["names"] == []
+    assert abs(r["kerb"]["slot"]["x"] - 20) < 0.3 and 2.7 < abs(r["ramp"]["slot"]["x"] - 20) < 4
+    # The kerb's face leans out 3 cm to its foot: the mouth is on it, not 14 cm out in the gutter.
+    assert 0 < r["kerb"]["slot"]["front"] < 0.07
