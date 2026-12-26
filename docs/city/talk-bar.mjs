@@ -7,7 +7,8 @@
 import { Conversation } from "./talk-run.mjs";
 import { createManners } from "./street-manners.mjs";
 import { hash32 } from "./people.mjs";
-import { JAW_FPS, MOST, addPackMeta, beatAt, clipFor, doingOf, linesOf, overheard, phoneMonologue, playerVoice, react, reactLines, setPlayerSex, setScript, setVoices, voiceFor } from "./npc-script.mjs";
+import { JAW_FPS, MOST, addPackMeta, beatAt, clipFor, doingOf, linesOf, overheard, phoneMonologue, playerVoice, react, reactLines, setPlayerSex, setScript, setVoices, slidersOf, voiceFor } from "./npc-script.mjs";
+import { nowOf, played } from "./voice-sliders.mjs";
 
 const CSS = `
 #city-say{position:fixed;left:50%;bottom:180px;transform:translateX(-50%);width:max-content;max-width:min(780px,92vw);display:none;flex-direction:column;align-items:center;gap:7px;z-index:34;pointer-events:none;font:15px/1.35 -apple-system,system-ui,sans-serif}
@@ -76,18 +77,29 @@ export function createTalkBar(v) {
     if (!S.packs.has(pack)) S.packs.set(pack, (v.meta?.(pack) || fetch(packUrl(pack, "json")).then((r) => (r.ok ? r.json() : null))).then((m) => { if (m) addPackMeta(pack, m); return m; }).catch(() => null));
     return S.packs.get(pack);
   }
+  const voiceOf = (person, line) => (person.id === "!you" ? playerVoice(person.sex) : voiceFor(person, line?.part));
+  //: {rate, db, presence}: how a recording of theirs is played now.
+  function manner(id, person, voice, clip, at) {
+    const table = slidersOf(), own = voice?.rate || 1;
+    if (!table || !clip.moment) return { rate: own, db: 0, presence: 0 };
+    const k = sore.get(person.id)?.kind, you = v.me(), mine = id === "!you" || id === "!phone";
+    const far = !mine && at && S.who?.id === person.id && Math.hypot(at.x - you.x, at.z - you.z) > 3.5;
+    const how = played(table, voice.key, clip.moment, mine ? clip.moment : nowOf(clip.moment, { afraid: k === "known_scared", sore: k === "known_sore", cross: person.mood === "cross", far }));
+    return { ...how, rate: Math.min(1.09, Math.max(0.92, how.rate * own)) };
+  }
   //: Said aloud where there is a recording of it, in the voice that is always theirs. Returns how
   //: long it takes (s): the clip's own length, else the time it takes to read.
-  // (All recordings are of one loudness: a shout is played louder.)
+  // (All recordings are of one loudness: a shout is played louder. How loud, how fast and how bright goes by the sliders
+  // of the voice and by the moment: what was recorded in ordinary talk is said otherwise by somebody afraid of you.)
   function speak(id, person, line, at, { db = 67 } = {}) {
-    const voice = person.id === "!you" ? playerVoice(person.sex) : voiceFor(person), clip = S.voices && line.id && !line.textOnly ? clipFor(line.id, voice) : null, E = v.sound?.();
-    const length = clip ? clip.length / (voice?.rate || 1) : LINE_S(line.text);
+    const voice = voiceOf(person, line), clip = S.voices && line.id && !line.textOnly ? clipFor(line.id, voice) : null, E = v.sound?.();
+    const how = clip ? manner(id, person, voice, clip, at) : { rate: 1, db: 0, presence: 0 }, length = clip ? clip.length / how.rate : LINE_S(line.text);
     speaking.get(id)?.handle?.stop?.();
-    const one = { text: line.text, t0: now, until: now + length, jaw: null, handle: null, rate: voice?.rate || 1 };
+    const one = { text: line.text, t0: now, until: now + length, jaw: null, handle: null, rate: how.rate };
     speaking.set(id, one);
     if (clip && E?.on) {
       const meta = packMeta(clip.pack);
-      one.handle = E.say({ key: id, url: packUrl(clip.pack, E.ext || "webm"), offset: clip.start, length: clip.length, at, db: db + (/!/.test(line.text) ? 5 : 0), onstart: () => { one.t0 = now; one.until = now + length; } });
+      one.handle = E.say({ key: id, url: packUrl(clip.pack, E.ext || "webm"), offset: clip.start, length: clip.length, at, rate: how.rate, presence: how.presence, db: db + (slidersOf() ? how.db : /!/.test(line.text) ? 5 : 0), onstart: () => { one.t0 = now; one.until = now + length; } });
       if (one.handle) meta.then(() => { one.jaw = clipFor(line.id, voice)?.jaw || null; });
     }
     return length;
@@ -126,14 +138,14 @@ export function createTalkBar(v) {
   }
   //: Said near you and not to you, with no recording of it yet: read, if you are near enough to have caught it.
   function readIt(person, line, at, took) {
-    if (S.conv || S.ringing || (S.voices && clipFor(line.id, voiceFor(person))) || Math.hypot(at.x - v.me().x, at.z - v.me().z) > READ_M) return;
+    if (S.conv || S.ringing || (S.voices && clipFor(line.id, voiceOf(person, line))) || Math.hypot(at.x - v.me().x, at.z - v.me().z) > READ_M) return;
     show(person.name?.split(" ")[0], line.text, took);
   }
-  const lengthOf = (person, line) => { const voice = person.id === "!you" ? playerVoice(person.sex) : voiceFor(person), clip = S.voices && line.id && !line.textOnly ? clipFor(line.id, voice) : null; return clip ? clip.length / (voice?.rate || 1) : LINE_S(line.text); };
+  const lengthOf = (person, line) => { const voice = voiceOf(person, line), clip = S.voices && line.id && !line.textOnly ? clipFor(line.id, voice) : null; return clip ? clip.length / (voice?.rate || 1) : LINE_S(line.text); };
   //: A line with what goes with it: its deed on the word it belongs to (``beat``), and a sum said after
   //: it in the same breath (``then``). Returns {took, beat} (s).
   function utter(id, person, line, at, more = {}) {
-    const took = speak(id, person, line, at, more), beat = beatAt(line, person.id === "!you" ? playerVoice(person.sex) : voiceFor(person), took);
+    const took = speak(id, person, line, at, more), beat = beatAt(line, voiceOf(person, line), took);
     if (line.deed) queue.push({ t: now + beat, run: line.deed });
     if (!line.then) return { took, beat };
     queue.push({ t: now + took + 0.1, who: id, run: () => speak(id, person, line.then, at, more) });
@@ -241,7 +253,7 @@ export function createTalkBar(v) {
     if (!line) return false;
     if (BREAKS_OFF.has(kind)) breakOff(entry.id);
     heard(line.id);
-    const took = speak(entry.id, who, line, entry, { db: 72 }), told = S.voices && clipFor(line.id, voiceFor(who));
+    const took = speak(entry.id, who, line, entry, { db: 72 }), told = S.voices && clipFor(line.id, voiceOf(who, line));
     // (With no recording of it, it is read from as far off as it would have been heard.)
     if (Math.hypot(entry.x - v.me().x, entry.z - v.me().z) < (told ? 6 : 14)) show(who.name?.split(" ")[0], line.text, took);
     return true;
@@ -357,7 +369,7 @@ export function createTalkBar(v) {
     //: They have something against you from now on ("punched": afraid; "shove": sore).
     wronged: (kind, id) => wronged(kind, { id }),
     //: Someone about to speak as ``role``: when each word of it is said, fetched beforehand (their deeds go by it).
-    warm(person, role) { if (!S.ready || !S.voices || !person) return; const voice = person.id === "!you" ? playerVoice(person.sex) : voiceFor(person); for (const k of new Set(linesOf(role).map((l) => clipFor(l.id, voice)?.pack).filter(Boolean))) packMeta(k); },
+    warm(person, role) { if (!S.ready || !S.voices || !person) return; const voice = voiceOf(person, { part: role === "police" ? "police" : null }); for (const k of new Set(linesOf(role).map((l) => clipFor(l.id, voice)?.pack).filter(Boolean))) packMeta(k); },
     //: Said by anyone, outside a conversation (a robbery's words): {took, beat} s, or null when the script is
     //: not in. ``quiet``: heard, and written on the screen only when nothing else is.
     tell(id, person, line, at, { quiet = false, db = 70 } = {}) {

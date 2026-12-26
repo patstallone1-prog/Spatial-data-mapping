@@ -5,6 +5,7 @@
 // else server/live/cache/voices. Its own npc-voices.json says where each line is, so the published
 // index (docs/city/npc-voices.json) is never changed for it. A line that is in both is taken from
 // here; one that is not here comes from the store as before.
+import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { open, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -15,25 +16,46 @@ export const DEFAULT_VOICES = resolve(fileURLToPath(new URL(".", import.meta.url
 //: Before a pack's name when it is read here: a pack made again keeps its name, not its lines' places.
 const HERE = "here~";
 
+//: Mu-law as it is heard, and back (tools/npc-voices/publish.py writes it the same way).
+const HEARD = Int16Array.from({ length: 256 }, (_, c) => { const u = ~c & 0xff, size = (((u & 0x0f) << 3) + 0x84) << ((u >> 4) & 7); return u & 0x80 ? 0x84 - size : size - 0x84; });
+function code(x) { const sign = x < 0 ? 0x80 : 0, size = Math.min(Math.abs(x), 32635) + 0x84, power = 31 - Math.clz32(size) - 7; return ~(sign | (power << 4) | ((size >> (power + 3)) & 0x0f)) & 0xff; }
+//: A line said a little faster or slower (its sliders, talk-bar.mjs): the game plays what it is given, so it is done here.
+export function atRate(bytes, rate = 1) {
+  if (!bytes?.length || !rate || Math.abs(rate - 1) < 0.004) return bytes;
+  const n = Math.floor((bytes.length - 1) / rate), out = Buffer.alloc(n);
+  for (let i = 0; i < n; i += 1) { const p = i * rate, k = Math.floor(p), a = HEARD[bytes[k]], b = HEARD[bytes[k + 1]]; out[i] = code(Math.round(a + (b - a) * (p - k))); }
+  return out;
+}
+
 export class LocalVoices {
   constructor(folder = process.env.KERBSIDE_VOICES || DEFAULT_VOICES, log = () => {}) {
     this.root = [join(folder, "packs"), folder].find((f) => existsSync(join(f, INDEX))) || null; this.index = null;
     if (!this.root) return;
     try { this.index = JSON.parse(readFileSync(join(this.root, INDEX), "utf8")); } catch (error) { log(`kerbside voices: ${error.message}`); return; }
-    this.packs = this.index.packs.filter((p) => existsSync(join(this.root, `${p.name}.ul`)));
+    this.packs = this.index.packs.filter((p) => ["ul", "webm"].some((ext) => existsSync(join(this.root, `${p.name}.${ext}`))));
     log(`kerbside voices: ${this.packs.length} packs on this machine`);
   }
   //: The published index with the packs that are here laid over it.
   over(published) {
     if (!this.index) return published;
+    // (The invented people replace the old reading voices, and are never mixed with them: docs/182.)
+    if (this.index.own && !published?.own) published = null;
     return { ...this.index, ...published, voices: { ...this.index.voices, ...published?.voices }, packs: [...(published?.packs || []), ...this.packs.map((p) => ({ ...p, name: HERE + p.name }))] };
   }
   has(pack) { return Boolean(this.index) && String(pack).startsWith(HERE); }
   file(pack, ext) { return join(this.root, `${pack.slice(HERE.length)}.${ext}`); }
   //: A pack's jaw and word times, or null for one that is not here.
   meta(pack) { return this.has(pack) ? readFile(this.file(pack, "json"), "utf8").then(JSON.parse) : null; }
-  //: ``length`` bytes of its sound.
+  //: ``length`` bytes of its sound: out of its samples, or, where only the page's file is here, out of that (ffmpeg, a
+  //: pack at a time, the last few kept).
   async bytes(pack, from, length) {
+    if (!existsSync(this.file(pack, "ul"))) {
+      this.open ||= new Map();
+      if (!this.open.has(pack)) this.open.set(pack, new Promise((done, fail) => execFile("ffmpeg", ["-v", "error", "-i", this.file(pack, "webm"), "-ac", "1", "-ar", "24000", "-f", "mulaw", "-"], { encoding: "buffer", maxBuffer: 2e7 }, (error, sound) => (error ? fail(error) : done(sound)))));
+      const all = this.open.get(pack); all.catch(() => this.open.delete(pack));
+      if (this.open.size > 6) this.open.delete(this.open.keys().next().value);
+      return (await all).subarray(from, from + length);
+    }
     const f = await open(this.file(pack, "ul"));
     try { const { buffer, bytesRead } = await f.read(Buffer.alloc(length), 0, length, from); return buffer.subarray(0, bytesRead); } finally { await f.close(); }
   }

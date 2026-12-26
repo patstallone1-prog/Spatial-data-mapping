@@ -73,7 +73,9 @@ export function createSound({ base = new URL("./", import.meta.url), storage = g
     voices.set(s.key, v);
     v.gain.gain.value = 0;
     if (m.hz < 15000) { v.low = ac.createBiquadFilter(); v.low.type = "lowpass"; v.low.frequency.value = m.hz; }
-    const chain = [v.gain, v.low, v.pan, out].filter(Boolean);
+    // (How clear a voice is: the part of it that carries, up or down a little.)
+    if (s.presence) { v.shelf = ac.createBiquadFilter(); v.shelf.type = "highshelf"; v.shelf.frequency.value = 2400; v.shelf.gain.value = s.presence; }
+    const chain = [v.gain, v.shelf, v.low, v.pan, out].filter(Boolean);
     for (let i = 0; i + 1 < chain.length; i += 1) chain[i].connect(chain[i + 1]);
     if (v.pan) v.pan.pan.value = m.pan;
     const go = () => {
@@ -97,7 +99,7 @@ export function createSound({ base = new URL("./", import.meta.url), storage = g
   function drop(v) {
     if (voices.get(v.key) === v) voices.delete(v.key);
     try { v.node?.stop(); } catch { /* it had stopped */ }
-    for (const x of [v.node, v.gain, v.low, v.pan]) try { x?.disconnect(); } catch { /* it was not joined */ }
+    for (const x of [v.node, v.gain, v.shelf, v.low, v.pan]) try { x?.disconnect(); } catch { /* it was not joined */ }
   }
   function glide(v, m) {
     const now = ac.currentTime;
@@ -128,9 +130,9 @@ export function createSound({ base = new URL("./", import.meta.url), storage = g
     warm(url) { if (ac && volumes.volume > 0) { const b = bufferOf(url); b.at = ac.currentTime; } },
     //: Someone speaking: a stretch of a recorded pack (docs/163), at them, followed as they move.
     //: ``onstart(t)`` as it begins; returns {time()} -- seconds into it, null once done.
-    say({ key, url, offset, length, at, db = 66, onstart = null }) {
+    say({ key, url, offset, length, at, db = 66, rate = 1, presence = 0, onstart = null }) {
       if (!ac || volumes.volume <= 0) return null;
-      const s = { key: `say:${key}`, group: "voice", mix: "people", db, x: at.x, z: at.z, rate: 1 };
+      const s = { key: `say:${key}`, group: "voice", mix: "people", db, x: at.x, z: at.z, rate, presence };
       const m = choose([s], { you: this.you || { x: at.x, z: at.z, yaw: 0 }, volume: volumes.volume, mixes: volumes }).get(s.key);
       if (!m) return null;
       const old = voices.get(s.key); if (old) fade(old);
