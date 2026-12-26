@@ -180,7 +180,7 @@ export class LivePlay {
       // What there is to be heard and seen of you, and what stands between (police-senses.mjs).
       you: () => this.looks(), noises: () => this.noises.splice(0), tall: (at) => this.street().filter((v) => v.id !== "!you" && v.model && VEHICLE_DIMS[v.model]?.[1] > 1.9 && v.model !== "patrol" && Math.hypot(v.x - at.x, v.z - at.z) < 90).map((v) => ({ x: v.x, z: v.z, yaw: v.yaw || 0, width: VEHICLE_DIMS[v.model][0], length: VEHICLE_DIMS[v.model][2] })),
       light: (x, z) => this.lightAt(x, z), open: (x, z) => !live.city.footprintAt(x, z), doors: (x, z) => this.doorsBy(x, z),
-      release: (id, at) => this.reacting.set(id, { kind: "back", act: null, x: at.x, z: at.z, t: this.now(), until: this.now() + BACK_MS }),
+      release: (id, at) => this.reacting.set(id, { kind: "back", pace: 1.7, act: null, x: at.x, z: at.z, t: this.now(), until: this.now() + BACK_MS }),
       beat: () => this.people.filter((q) => q.person?.role === "police" && !q.down && !q.extra && this.talking?.id !== q.id && Math.hypot(q.x - this.at.x, q.z - this.at.z) < 250).map((q) => ({ id: q.id, x: q.x, z: q.z, yaw: q.yaw || 0, name: q.person.name || "on the beat", foot: true })),
       patrolCars: () => live.vehicles.filter((v) => v.model === "patrol" && !v.parked).map((v) => ({ id: v.id, x: v.x, z: v.z, yaw: v.yaw || 0 })),
       stationAt: () => { const st = R.law.dispatch.station, [sx, sz] = live.F.fromLonLat(st.lon, st.lat), at = this.me(), d = Math.hypot(sx - at.x, sz - at.z); return d < 450 ? { x: sx, z: sz } : { x: at.x + (sx - at.x) / d * 450, z: at.z + (sz - at.z) / d * 450 }; },
@@ -497,7 +497,7 @@ export class LivePlay {
       if (r.kind === "back") {
         const dx = day.x - r.x, dz = day.z - r.z, L = Math.hypot(dx, dz);
         if (L < 0.5) { this.reacting.delete(q.id); Object.assign(q, day); return; }
-        const s = this.stepRound(r, dx / L, dz / L, Math.min(L, 2.6 * dt)); Object.assign(q, { x: r.x, z: r.z, yaw: Math.atan2(-s.x, -s.z), moving: true, speed: 2.6 }); return;
+        const s = this.stepRound(r, dx / L, dz / L, Math.min(L, (r.pace || 2.6) * dt)); Object.assign(q, { x: r.x, z: r.z, yaw: Math.atan2(-s.x, -s.z), moving: true, speed: r.pace || 2.6 }); return;   // (an officer who found nothing walks)
       }
       const age = this.now() - (r.t || 0);
       if (r.act && age < 700) { Object.assign(q, { x: r.x, z: r.z, yaw: r.yaw, moving: false, act: r.act }); return; }
