@@ -13,7 +13,9 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from texts_plain import WHAT as TEXTS  # noqa: E402
+from texts_plain import BACK, WHAT  # noqa: E402
+
+TEXTS = {**WHAT, **{k: v[1:] for k, v in BACK.items()}}
 
 POLITE = re.compile(r"\b(sorry|thanks|thank you|please|okay|hon|dear|excuse me|pardon|welcome|appreciate|my apologies|sweetheart|darling|honey)\b", re.I)
 ROUGH = re.compile(r"\b(fuck\w*|motherfuck\w*|shit\w*|bullshit|horseshit|asshole\w*|ass|dumbass|jackass|smartass|\w+-ass|goddamn\w*|damn\w*|dammit|hell|bastard\w*|son of a bitch|bitching|prick\w*|dick|dickhead\w*|crap\w*|piss\w*|screw(ed)?|balls|bullcrap|arse)\b", re.I)

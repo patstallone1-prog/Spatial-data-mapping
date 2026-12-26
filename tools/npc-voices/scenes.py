@@ -235,6 +235,16 @@ def texts():
                    "user": T.ASK.format(who=T.WHO[kind], why=why, slots=have + "\n" if have else "", shown="\n".join(r.sample(T.SHOWN, 6)), n=12)}
 
 
+def texts_back():
+    for place, (you, so, must, may) in T.BACK.items():
+        first = place.split(">")[0]
+        have = "\n".join([*(f"Each one has to have {{{k}}} in it, written just like that: it's filled in with {T.MEANS[k]}." for k in must.split()), *(f"It may have {{{k}}}: {T.MEANS[k]}." for k in may.split())])
+        for i in range(3):
+            r = rng("back", place, i)
+            yield {"id": f"text.{place}.{i}", "section": f"text.{place}", "tag": "", "form": "list", "n": 12, "max": 380, "system": "You write down what people really type to each other. Plain, hurried, ordinary. Not allowed: slurs, anything sexual, real people, real companies.",
+                   "user": T.ASK_BACK.format(who=T.WHO[first.split(".")[0]], why=T.WHAT[first][0], you=you, so=so, slots=have + "\n" if have else "", shown="\n".join(r.sample(T.SHOWN, 5)), n=12)}
+
+
 def overheard():
     for i, (key, types, a, b, about) in enumerate(P.PAIRS):
         for k in range(5):
@@ -244,7 +254,7 @@ def overheard():
                    "user": P.OVER_ASK.format(shown=some.replace("a: ", "A: ").replace("b: ", "B: "), a=a, b=b, about=about, twist=r.choice(P.TWISTS), sweary=r.choice(P.OVER_SWEARS))}
 
 
-PARTS = {"whole": calls_whole, "text": texts, "react": reactions, "danger": danger, "rob": robbing, "known": known, "police": police, "clerk": clerks, "official": officials,
+PARTS = {"whole": calls_whole, "text": texts, "back": texts_back, "react": reactions, "danger": danger, "rob": robbing, "known": known, "police": police, "clerk": clerks, "official": officials,
          "face": faces, "talk": topics, "call": calls, "over": overheard}
 
 
