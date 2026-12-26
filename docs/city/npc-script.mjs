@@ -111,10 +111,14 @@ export function typeFor(p = {}) {
   return pickOf(any, String(p.id), "type");
 }
 
+//: Whom they are talking about when they say "he" or "she" of you ("m" or "f"): set by the page and the sidecar.
+let YOU = "m";
+export function setPlayerSex(sex) { YOU = String(sex || "").toLowerCase().startsWith("f") ? "f" : "m"; }
+
 function fits(line, c) {
   const w = line.who;
   if (!w) return true;
-  return (!w.sex || w.sex === c.sex) && (!w.types || w.types.includes(c.type)) && (!w.tone || w.tone.includes(c.tone)) && (!w.temper || w.temper.includes(c.temper))
+  return (!w.you || w.you === YOU) && (!w.sex || w.sex === c.sex) && (!w.types || w.types.includes(c.type)) && (!w.tone || w.tone.includes(c.tone)) && (!w.temper || w.temper.includes(c.temper))
     && (!w.mood || w.mood.includes(c.mood)) && (!w.standing || w.standing.includes(c.standing));
 }
 const who = (p = {}, ctx = {}) => ({ id: String(p.id ?? ""), sex: sexOf(p), age: ageOf(p), type: typeFor(p), tone: toneOf(p), temper: temperOf(p), mood: ctx.mood || p.mood || null, standing: ctx.standing || p.standing || null });
@@ -127,7 +131,7 @@ function choose(lines, c, ctx, ...seed) {
   if (!lines?.length) return null;
   const slots = ctx.slots || {};
   let pool = lines.filter((l) => fits(l, c) && slotsIn(l.t).every((s) => s === "link" || s === "Link" || slots[s] !== undefined));
-  if (!pool.length) pool = lines.filter((l) => !l.who);
+  if (!pool.length) pool = lines.filter((l) => !l.who || Object.keys(l.who).every((k) => k === "you" && l.who.you === YOU));
   if (!pool.length) pool = lines;
   const recent = ctx.recent || [], heard = recent.length > 40 ? new Set(recent) : { has: (id) => recent.includes(id) };
   let fresh = pool.filter((l) => !heard.has(l.id));
@@ -135,7 +139,7 @@ function choose(lines, c, ctx, ...seed) {
   if (!fresh.length) fresh = lines.filter((l) => l.who?.temper && !heard.has(l.id) && fits({ who: { ...l.who, temper: null } }, c));
   // (All heard: the one heard longest ago.)
   if (!fresh.length) return pool.reduce((a, b) => (recent.lastIndexOf(b.id) < recent.lastIndexOf(a.id) ? b : a));
-  const weighted = fresh.flatMap((l) => (l.who ? [l, l, l] : [l]));
+  const weighted = fresh.flatMap((l) => (l.who && Object.keys(l.who).some((k) => k !== "you") ? [l, l, l] : [l]));
   return pickOf(weighted, ...seedOf(ctx, c, ...seed));
 }
 function out(line, ctx = {}) {

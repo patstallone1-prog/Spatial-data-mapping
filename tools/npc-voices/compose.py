@@ -5,7 +5,7 @@
 
 In the work folder: ``mine*.txt`` (lines of ours: "@react.bump hothead" or "@serv.police.stop", then a line each), which
 go first; ``out.txt`` (lines read and thrown out); ``edits.txt`` ("old => new", a line put right);
-``calls.txt`` (calls of ours: "doing shape", its lines, ``stare:``, ``close:``). A section's lines are
+``calls-*.txt``, ``over-*.txt`` (calls and talks of ours: "doing shape", its lines, ``stare:``, ``close:``). A section's lines are
 the best marked that keep it varied: no first word twice while there is another, a rough word in about three of ten.
 """
 import collections
@@ -50,6 +50,17 @@ def read_hand(folder):
                 a, _, b = row.partition(" => ")
                 edits[a] = b
     return mine, out, edits
+
+
+def hand_calls(path):
+    out = []
+    for row in path.read_text(encoding="utf-8").splitlines() if path.exists() else []:
+        head = row.split()
+        if len(head) == 2 and head[0] in P.DOING:
+            out.append([head[0], head[1], []])
+        elif row:
+            out[-1][2].append(row)
+    return out
 
 
 def beat(section, t):
@@ -101,17 +112,23 @@ def main(folder, files):
                     by[(q["section"], q.get("tag", ""))].append(q)
             else:
                 whole[q["section"]].append(q)
-    if (folder / "calls.txt").exists():
-        q = None
-        for row in (folder / "calls.txt").read_text(encoding="utf-8").splitlines():
-            head = row.split()
-            if len(head) == 2 and head[0] in P.DOING:
-                q = {"id": f"mine.{head[0]}.{head[1]}", "form": "call", "shape": head[1], "card": head[1], "mark": 9.5, "lines": []}
-                whole[f"call.{head[0]}"].append(q)
-            elif row.startswith(("stare: ", "close: ")):
-                q[row[:5]] = row[7:]
-            elif row:
-                q["lines"].append(row)
+    for name, mark in (("calls-plain.txt", 9.6), ("calls-wry.txt", 6.5)):
+        for doing, shape, rows in hand_calls(folder / name):
+            q = {"id": f"mine.{doing}.{shape}.{mark}", "form": "call", "shape": shape, "card": shape, "mark": mark, "lines": []}
+            for row in rows:
+                if row.startswith(("stare: ", "close: ")):
+                    q[row[:5]] = row[7:]
+                else:
+                    q["lines"].append(row)
+            whole[f"call.{doing}"].append(q)
+    talks = [[tuple(r.split(": ", 1)) for r in b.splitlines()] for b in (folder / "over-plain.txt").read_text(encoding="utf-8").split("\n\n") if b.strip()] if (folder / "over-plain.txt").exists() else []
+    key = None
+    for row in (folder / "over-wry.txt").read_text(encoding="utf-8").splitlines() if (folder / "over-wry.txt").exists() else []:
+        if ": " in row:
+            whole[f"over.{key}"][-1]["turns"].append(tuple(row.split(": ", 1)))
+        elif row.strip():
+            key = row.strip().rstrip("|")
+            whole[f"over.{key}"].append({"id": f"mine.{key}", "form": "over", "mark": 6.5, "turns": []})
     made = collections.Counter()
 
     def section(name, kind, tag="", n=None, aim=ROUGH_AIM, first=None):
@@ -179,7 +196,7 @@ def main(folder, files):
         if rows and len(shapes) < P.CALLS_EACH:
             short.append(f"call.{doing}: {len(shapes)} of {P.CALLS_EACH}")
     write("phone.txt", "On the telephone, by what they are doing", phone)
-    over = []
+    over = [[f"@over said_{n}", *[f"{a}: {t}" for a, t in turns]] for n, turns in enumerate(talks, 1)]
     for key, types, *_ in P.PAIRS:
         rows = [q for q in whole.get(f"over.{key}", []) if q["id"] not in out]
         if not rows:

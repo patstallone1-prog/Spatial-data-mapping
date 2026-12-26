@@ -5,7 +5,7 @@
 // sound-player.mjs, with the mouth following the recording (npc-figures.mjs ``mouth``).
 import { Conversation } from "./talk-run.mjs";
 import { createManners } from "./street-manners.mjs";
-import { JAW_FPS, addPackMeta, beatAt, clipFor, doingOf, linesOf, overheard, phoneMonologue, playerVoice, react, setScript, setVoices, voiceFor } from "./npc-script.mjs";
+import { JAW_FPS, addPackMeta, beatAt, clipFor, doingOf, linesOf, overheard, phoneMonologue, playerVoice, react, setPlayerSex, setScript, setVoices, voiceFor } from "./npc-script.mjs";
 
 const CSS = `
 #city-say{position:fixed;left:50%;bottom:132px;transform:translateX(-50%);max-width:min(620px,92vw);display:none;flex-direction:column;align-items:center;gap:7px;z-index:34;pointer-events:none;font:15px/1.35 -apple-system,system-ui,sans-serif}
@@ -283,6 +283,7 @@ export function createTalkBar(v) {
     //: Clicked, or gone up to: they speak now.
     start: (entry, topic) => { if (!S.ready) return false; if (S.conv) end(); return begin(entry, topic); },
     frame(t, dt) {
+      setPlayerSex(v.self()?.sex);
       now = t;
       for (let i = queue.length - 1; i >= 0; i -= 1) if (queue[i].t <= now) queue.splice(i, 1)[0].run();
       if (!S.ready) return;

@@ -29,17 +29,18 @@ HAND = Path(os.environ.get("KERBSIDE_HAND", "/nowhere"))
 
 def ours():
     """Lines of ours by section ("react.bump"), to show what is meant: [text]."""
-    out, at = {}, None
-    for f, row in ((f, r) for f in sorted(HAND.glob("mine*.txt")) for r in f.read_text(encoding="utf-8").splitlines()):
+    out, at, plain = {}, None, set()
+    for f, row in ((f, r) for f in [*sorted(HAND.glob("mine*.txt")), *HAND.glob("examples*.txt")] for r in f.read_text(encoding="utf-8").splitlines()):
         if row.startswith("@"):
             head = row[1:].split()
-            at = [] if f.name == "mine-rest.txt" and head[0].startswith("react.") and head[0] != "react.kid" else out.setdefault(" ".join(head[:2]), [])
+            plain.update({" ".join(head[:2])} if f.name.startswith("examples") else ())
+            at = [] if f.name == "mine-rest.txt" and head[0] != "react.kid" and head[0].split(".")[1] not in P.FACES else out.setdefault(" ".join(head[:2]), [])
         elif row.strip():
             at.append(row.strip())
-    return out
+    return out, plain
 
 
-OURS = ours()
+OURS, PLAIN = ours()
 
 
 def head(key, extra=""):
@@ -49,14 +50,17 @@ def head(key, extra=""):
 
 def shown(section, key, tag=""):
     """The lines of ours that a request is shown: its own moment's, or the manner's."""
-    r = rng("shown", key)
-    own = list(OURS.get(f"{section} {tag}" if tag else section, []))
+    r, bits = rng("shown", key), section.split(".")
+    if bits[0] == "talk":
+        own = OURS.get("talk.x.reply", []) if bits[-1] != "o" else OURS.get(section, []) if section in PLAIN else [t for k in sorted(PLAIN) if k.startswith("talk.") and k.endswith(".o") and k != "talk.kid.o" for t in OURS[k]]
+    elif bits[0] == "clerk":
+        own = OURS.get(f"clerk.any.{bits[2]}", [])
+    else:
+        own = list(OURS.get(f"{section} {tag}" if tag else section, []))
     if tag:          # (Their own temper's first, then a few of the others', never a joker's.)
         rest = [t for k, rows in OURS.items() if k.startswith(section + " ") and k != f"{section} {tag}" and not k.endswith("joker") for t in rows]
         own += r.sample(rest, min(max(3, 9 - len(own)), len(rest)))
-    if not own and section.startswith("clerk."):
-        own = [t for k, rows in OURS.items() if k.startswith("clerk.") and k.endswith(section.rsplit(".", 1)[1]) for t in rows]
-    own = own or [t for k, rows in OURS.items() if k.split(".")[0] == section.split(".")[0] for t in rows] or MANNER
+    own = own or MANNER
     return r.sample(own, min(10, len(own)))
 
 
@@ -67,7 +71,8 @@ def body(card, more=""):
 
 def asked(section, key, n, words, note="", tag=""):
     rows = "\n".join(f"- {t}" for t in shown(section, key, tag))
-    return (f"What other people have said in that same moment:\n{rows}\n\n"
+    label = "How people sound out here, about other things (take the way of it, not the words):" if section.startswith("talk.") and section not in PLAIN else "What other people have said in that same moment:"
+    return (f"{label}\n{rows}\n\n"
             f"Those are taken. Now you. {n} separate tries, numbered, one a line, in that same plain way: each is all you say, as if the others were never said. "
             f"{words} No two start with the same word.{note}")
 
@@ -84,6 +89,23 @@ def pick_cards(key, n, want=lambda c: True):
     pool = [c for c in CARDS if want(c)]
     rng("cards", key).shuffle(pool)
     return [pool[i % len(pool)] for i in range(n)]
+
+
+def hand_calls(name="calls-plain.txt"):
+    """Calls of ours: [(doing, shape, text)]."""
+    out = []
+    for row in (HAND / name).read_text(encoding="utf-8").splitlines() if (HAND / name).exists() else []:
+        head = row.split()
+        if len(head) == 2 and head[0] in P.DOING:
+            out.append([head[0], head[1], []])
+        elif row:
+            out[-1][2].append(row)
+    return out
+
+
+def hand_talks(name="over-plain.txt"):
+    f = HAND / name
+    return [b.strip() for b in f.read_text(encoding="utf-8").split("\n\n") if b.strip()] if f.exists() else []
 
 
 def even(key, n):
@@ -168,24 +190,26 @@ def topics():
 
 
 def calls():
-    n = 0
+    n, plain = 0, hand_calls()
     for doing, (where, words) in P.DOING.items():
         for i in range(P.CALLS_EACH * 4):
             shape = P.SHAPES[(n * 7 + i * 11) % len(P.SHAPES)]
             types = P.DOING_TYPES.get(doing)
             c = pick_cards(f"call.{doing}", 40, (lambda c: c["type"] in types) if types else (lambda c: c["age"] >= 18))[i]
             key = f"call.{doing}.{i}"
+            some = "\n\n".join("\n".join(rows) for _, _, rows in rng("shown", key).sample([q for q in plain if q[0] != doing], 2))
             yield {"id": key, "section": f"call.{doing}", "tag": "", "form": "call", "n": 8, "card": c["id"], "shape": shape[0], "system": head(key) + body(c),
-                   "user": P.CALL_ASK.format(where=where, words=words, shape=shape[1], turns=rng(key).choice([6, 7, 7, 8]))}
+                   "user": P.CALL_ASK.format(shown=some, where=where, words=words, shape=shape[1], turns=rng(key).choice([6, 7, 7, 8]))}
         n += 1
 
 
 def overheard():
     for i, (key, types, a, b, about) in enumerate(P.PAIRS):
-        for k in range(4):
+        for k in range(5):
             r = rng("over", key, k)
+            some = "\n\n".join(r.sample(hand_talks(), 3))
             yield {"id": f"over.{key}.{k}", "section": f"over.{key}", "tag": types, "form": "over", "n": 6, "system": head(f"over{key}{k}"),
-                   "user": P.OVER_ASK.format(a=a, b=b, about=about, twist=r.choice(P.TWISTS), sweary=r.choice(P.OVER_SWEARS))}
+                   "user": P.OVER_ASK.format(shown=some.replace("a: ", "A: ").replace("b: ", "B: "), a=a, b=b, about=about, twist=r.choice(P.TWISTS), sweary=r.choice(P.OVER_SWEARS))}
 
 
 PARTS = {"react": reactions, "danger": danger, "rob": robbing, "known": known, "police": police, "clerk": clerks, "official": officials,

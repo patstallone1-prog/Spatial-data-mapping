@@ -166,7 +166,7 @@ POLICE = {
 
 # ---- behind a counter -------------------------------------------------------------------------------------
 COUNTER_RULES = "\nYou work here, behind the counter. You aren't rude for a living and you aren't grateful either. You want them served and gone, or you want somebody to complain to. You never say 'how can I help', 'welcome', 'enjoy' or 'have a good one'."
-COUNTER_WORDS = "Three to eleven words, mostly; one may run to sixteen."
+COUNTER_WORDS = "Half of them one to six words. The rest up to eleven; one may run to sixteen."
 COUNTER_MOVES = ["order", "bait", "look", "count", "third", "warn", "agree", "plain", "place", "know", "refuse", "rank", "mishear", "leave", "deal", "drop", "price", "command_self", "rumour", "witness"]
 CLERKS = [dict(zip(("id", "sex", "age", "temper", "swears", "who"), r)) for r in (
     ("k0", "f", 52, "cold", "never", "Twenty years at this counter. Has buried two owners. Doesn't look up till she's ready."),
@@ -306,7 +306,7 @@ FACE_MOMENTS = {
 }
 
 # ---- street conversations --------------------------------------------------------------------------------
-TALK_WORDS = "Four to thirteen words, mostly; one may run to twenty."
+TALK_WORDS = "Half of them one to six words. The rest up to twelve; one may run to eighteen."
 OPEN_NOTE = " It must be plain from each what it's about."
 REPLY_NOTE = " Each answers what they said, whichever way you put it at first."
 try:
@@ -350,8 +350,13 @@ DOING = {
 DOING_TYPES = {"cab": ["busdriver"], "delivering": ["courier"], "building_site": ["contractor"], "guard": ["security"], "pushing_child": ["parent"], "dog": ["dogwalker", "local", "retiree", "tech"],
                "running": ["jogger", "tech", "local", "nurse"]}
 CALL_ASK = """You're {where}, on the phone to somebody you know well. {shape}
-What you're doing gets into it ({words}): you're doing it while you talk.
-Only your half is heard. Write your half: {turns} lines, one a line, numbered. Each is what you say before the other one speaks again; what they said is in the gaps, and you never repeat it back. Lines run from one word to about sixteen; most are under ten. Start in the middle. Every line moves it on: something is different by the end. End on something that isn't a goodbye.
+
+Two calls other people made (theirs, not yours: take the way they talk, nothing they say):
+
+{shown}
+
+Now yours. What you're doing gets into it ({words}): you're doing it while you talk.
+Only your half is heard: {turns} lines, one a line, numbered. Each is what you say before the other one speaks again. Real telephone talk: you interrupt, say a thing twice, deny it, answer what we can't hear, laugh at it. Don't tell a story and don't be funny on purpose. One word to about sixteen; most under ten. Start in the middle. Something is different by the end. The last one isn't a goodbye.
 Then two more lines:
 stare: what you say to a stranger who's stopped to listen in on your call
 close: what you say into the phone because the stranger's now stood right next to you"""
@@ -396,10 +401,16 @@ SHAPES = [
 
 # ---- two people near you ---------------------------------------------------------------------------------
 OVER_ASK = """Two people are talking in the street. Nobody's meant to be listening.
+
+How people talk to each other when nobody is (theirs: take the way of it, nothing they say):
+
+{shown}
+
+Now these two.
 A: {a}
 B: {b}
 They're on about this: {about}. {twist}
-Write six turns, A and B by turns, starting in the middle of it. Each turn is one line starting 'A:' or 'B:'. Two to twelve words a turn, now and then one of eighteen. They talk past each other; neither explains what both of them know; each wants something from the other. Nobody asks a question just so the other can answer it. The last turn doesn't tie it up. {sweary}"""
+Write six turns, A and B by turns, starting in the middle of it. Each turn is one line starting 'A:' or 'B:'. One to ten words a turn, now and then sixteen. They cut in, repeat, dodge the question. Neither explains what both of them know. Nobody is witty. The last turn doesn't tie it up. {sweary}"""
 OVER_SWEARS = ["Neither of them swears.", "One of them swears, now and then.", "They both swear, easily, out of habit."]
 TWISTS = ["A wants out of it.", "B's lying, and A nearly has it.", "A wants money from B.", "B did it and hasn't said.", "They've had this out before, and neither's shifted.", "A's enjoying this too much.", "B's barely listening.",
           "One of them's in a hurry.", "It turns out they're talking about different things.", "A thinks it's funny. B doesn't."]

@@ -30,7 +30,7 @@ const ROUGH = /\b(fuck\w*|shit\w*|bullshit|asshole\w*|ass|dumbass|jackass|smarta
 const POLITE = /\b(sorry|thanks|thank you|please|okay|hon|dear)\b/i;
 const count = (t) => t.split(/\s+/).length;
 //: The lines of a part of the script, and how it measures against docs/179 section 1.
-const linesIn = (v, key = "", out = []) => { if (Array.isArray(v)) v.forEach((x) => linesIn(x, key, out)); else if (v && typeof v === "object") { if (typeof v.t === "string") { if (key !== "you") out.push(v); } else for (const [k, x] of Object.entries(v)) linesIn(x, k, out); } return out; };
+const linesIn = (v, key = "", out = []) => { if (Array.isArray(v)) v.forEach((x) => linesIn(x, key, out)); else if (v && typeof v === "object") { if (typeof v.t === "string") { if (key !== "you" && v.who?.you !== "f") out.push(v); } else for (const [k, x] of Object.entries(v)) linesIn(x, k, out); } return out; };
 const measure = (lines) => { const n = lines.length, w = lines.map((l) => count(l.t)).sort((a, b) => a - b); return { n, rough: lines.filter((l) => ROUGH.test(l.t)).length / n, polite: lines.filter((l) => POLITE.test(l.t)).length / n, median: w[Math.floor(n / 2)], long: w.filter((x) => x > 16).length / n }; };
 const { kid, ...toYou } = script.react, { you: mine, ...parts } = script.service;
 const PARTS = {

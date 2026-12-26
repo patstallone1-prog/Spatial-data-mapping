@@ -41,8 +41,8 @@ PREFIX = {"talk": "t", "call": "p", "over": "o", "phone": "m", "react": "r", "cl
 used = {}
 
 
-def line(kind, key, raw):
-    who = {}
+def line(kind, key, raw, you=None):
+    who = {"you": you} if you else {}
     while (hit := re.match(r"\[([^\]]+)\]\s*", raw)):
         for tag in hit.group(1).split(","):
             tag = tag.strip()
@@ -77,6 +77,24 @@ def line(kind, key, raw):
     if "{" in shown:
         out["text_only"] = True
     return out
+
+
+#: Where "he" in a line is the player: those lines are made twice, for a man and for a woman (``who.you``).
+YOU_ARE_THEM = {f"react.{k}" for k in ("bump bump_again shove block stare follow too_close run_past honk honk_long near_miss splash block_car car_block bad_park doorway film cut_in eavesdrop interrupt_call jump fall wet bike_walk walk_off "
+                                       "litter carry yard gun_out weapon_out shot after_shot fist punched sidewalk_car blood known_friend known_cool known_sore known_scared known_owes").split()}
+HERS = [(r"\b(some|this|that|a|the|one|same) guy\b", r"\1 woman"), (r"\b(some|this|that|a|the|one|same) (man|dude)\b(?!')", r"\1 woman"), (r"\bhe\b", "she"), (r"\bhim\b", "her"), (r"\bhis\b", "her"), (r"\bhimself\b", "herself"), (r"\bsir\b", "ma'am")]
+
+
+def for_both(section, raw):
+    """``raw``, and as it is said of a woman when it says "he" of the player: [(line, who the player is)]."""
+    if section not in YOU_ARE_THEM and section.split(".")[1:2] not in (["robbed"], ["witness"], ["till"], ["police"]):
+        return [(raw, None)]
+    if re.search(r"\b(ma'am|lady|she|her)\b", raw, re.I):
+        return [(raw, None)]
+    hers = raw
+    for a, b in HERS:
+        hers = re.sub(a, lambda m, b=b: (lambda w: w[0].upper() + w[1:] if m.group(0)[0].isupper() else w)(m.expand(b)), hers, flags=re.I)
+    return [(raw, None)] if hers == raw else [(raw, "m"), (hers, "f")]
 
 
 ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
@@ -196,7 +214,8 @@ def build():
             elif tag == "m" and kind == "text":
                 node["msgs"].append(line(kind, key, body))
             elif tag in ("m", "l"):
-                turns.append(line(kind, key, body))
+                section = f"{'react' if kind == 'react' else 'serv'}.{key}"
+                turns += [line(kind, key, t, you) for t, you in (for_both(section, body) if kind in ("react", "serv") else [(body, None)])]
             else:
                 sys.exit(f"{src.name}:{number}: {raw}")
     return doc

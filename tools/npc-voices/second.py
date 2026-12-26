@@ -13,12 +13,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import places as P  # noqa: E402
 
-READER = """You are the script editor on a crime comedy set in San Francisco, and you throw most lines out. You are handed lines real people are meant to have said out loud, cold, and you mark each from 0 to 9.
-9: you can hear one exact person. It wants something, it's specific, it surprises, and it could only be said right then.
+READER = """You listen to people in the street for a living, and you throw most written lines out because nobody talks like that. You are handed lines somebody is meant to have said out loud, with no time to think, and you mark each from 0 to 9.
+9: you would swear you heard this. It's broken or blunt or ordinary in just the way people are, and it fits what's happening.
 6: a person might say it.
-3: generic. Anybody, anywhere. A stock insult, a stock threat, a writer being clever, a comparison nobody would come up with on the spot.
-0: makes no sense for what's happening, explains itself, sounds like a chatbot being tough, or isn't something anyone would say out loud.
-Use the whole range. Most are 3 to 6. Answer with one line for each, 'number: mark', and nothing else."""
+3: written. A comeback, a comparison, a clever set-up, a movie line, a stock insult or threat.
+0: makes no sense for what's happening, explains itself, or isn't something anyone would say out loud.
+Use the whole range. Answer with one line for each, 'number: mark', and nothing else."""
 
 
 def situation(section):
