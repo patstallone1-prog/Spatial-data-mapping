@@ -273,8 +273,8 @@ export function createTalkBar(v) {
       if (k && now - k.said < (k.kind ? 60 : KNOWN_EVERY_S)) continue;
       const kind = k?.kind || (v.owes?.(e.id) ? "known_owes" : null);
       if (!kind) continue;
-      known.set(e.id, { kind: null, t: now, said: now });
-      if (exclaim(kind, e)) return;
+      // (Not said yet, for somebody else was speaking: it is still to be said.)
+      if (exclaim(kind, e)) { known.set(e.id, { kind: null, t: now, said: now }); return; }
     }
     if (known.size > 600) for (const [id, k] of known) if (now - k.said > KNOWN_EVERY_S) known.delete(id);
   }
@@ -353,7 +353,8 @@ export function createTalkBar(v) {
       }
       if (shaken.size) for (const [id, q] of shaken) if (now > q.until + 2) shaken.delete(id);
       if (shaken.size) for (const e of people) if (e.gesture?.key === `${e.id}:shaken`) { if (!calling(e)) e.gesture = null; } else if (calling(e)) e.gesture ||= { kind: "phone", f: 1, key: `${e.id}:shaken` };
-      if (now - S.heardAt > 0.8) { S.heardAt = now; listen(people); }
+      // (Done speaking, whether or not anybody is drawing their mouth: else they would never speak again.)
+      if (now - S.heardAt > 0.8) { for (const [id, q] of speaking) if (now > q.until + 0.1) speaking.delete(id); S.heardAt = now; listen(people); }
       listenIn(people); remark(people); recognize(people);
       draw();
     },

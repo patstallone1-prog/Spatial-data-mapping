@@ -48,6 +48,7 @@ test("nobody you pass speaks unasked, a friend neither; one you hit has it again
   const run = (s) => { for (const end = t + s; t < end; t += 0.05) { bar.frame(t, 0.05); for (const id of bar.state.recent) if (!shown.includes(id)) { shown.push(id); heard.push(kindOf(id)); } } };
   run(30);
   assert.deepEqual(heard, []);
-  bar.wronged("punched", "other"); run(90);
-  assert.deepEqual(heard, ["known_scared"]);
+  // (Half of them tell somebody of it on the telephone first: what is not a reaction here is that call.)
+  bar.wronged("punched", "other"); run(120);
+  assert.deepEqual(heard.filter(Boolean), ["known_scared"]);
 });
