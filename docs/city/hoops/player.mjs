@@ -19,7 +19,7 @@ export class Player {
   constructor(M, o = {}) {
     this.M = M; this.id = o.id ?? 0; this.n = [...String(this.id)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7); this.team = o.team ?? 0; this.human = Boolean(o.human); this.look = o.look || null;
     this.skill = { shoot: 0.5, handle: 0.5, pass: 0.5, defend: 0.5, speed: 0.5, jump: 0.5, ...(o.skill || {}) }; this.hand = o.hand || 1;
-    this.B = new Body(M, { height: o.height || 1.8, offsets: o.offsets || null }); this.k = this.B.k;
+    this.B = new Body(M, { height: o.height || 1.8, offsets: o.offsets || null, ankle: o.ankle ?? null }); this.k = this.B.k;
     this.x = o.x || 0; this.z = o.z || 0; this.yaw = o.yaw || 0; this.vx = 0; this.vz = 0;
     this.want = { x: 0, z: 0, face: this.yaw, sprint: false, guard: false }; this.turnv = 0;
     this.walls = []; this.act = null; this.pend = null; this.shot = null; this.mode = 0; this.used = false; this.off = [0, 0, 0]; this.w = [0, 0, 0]; this.shift = [null, [0, 0, 0], [0, 0, 0]]; this.curl = [0.35, 0.35];

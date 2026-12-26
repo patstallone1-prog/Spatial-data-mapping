@@ -83,7 +83,9 @@ public:
     bool Use(float WithinCm);
     bool IsAway() const { return Driving.IsValid() || !Riding.IsEmpty(); }
     /** Someone has hold of the player: no steering of their own. */
-    bool IsHeld() const { return bHeld; }
+    bool IsHeld() const;
+    /** The same, but for a game of basketball, which is your own doing. */
+    bool IsTaken() const { return bHeld; }
     bool IsInCourt() const { return Courthouse.IsValid(); }
 
     /** What is on the screen, and on ``Hud`` what of it can be clicked (KerbsidePhone.cpp). */

@@ -12,6 +12,7 @@
 #include "KerbsideLookAhead.h"
 #include "KerbsideGaitAnim.h"
 #include "KerbsideGrass.h"
+#include "KerbsideHoops.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
 #include "KerbsideMeshCuts.h"
@@ -749,6 +750,27 @@ bool FKerbsideWorkTest::RunTest(const FString&)
     TestFalse(TEXT("and past its edge"), UKerbsideWork::OnSheet(FVector(-100.0, 80.0, 0.0), FVector::ForwardVector, FVector(0.0, -50.0, -50.0), FVector(0.0, 100.0, 0.0), FVector(0.0, 0.0, 200.0), At));
     const TArray<uint8> Cells = UKerbsideWork::Cells(TEXT("0f8"));
     TestTrue(TEXT("A film's cells"), Cells.Num() == 3 && Cells[0] == 0 && Cells[1] == 255 && Cells[2] == 136);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideHoopsTest, "Kerbside.Hoops", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideHoopsTest::RunTest(const FString&)
+{
+    // What a frame asks, byte by byte as server/live/hoops-host.mjs reads it (readAsk).
+    AKerbsideHoops::FAsk Ask; Ask.Number = 7; Ask.Dt = .016f; Ask.At = FVector(-128800.25, -48100.5, 310.0); Ask.View = 91.f; Ask.Ahead = 1.f; Ask.Want = 3; Ask.bShoot = Ask.bLeave = true; Ask.Pass = 2; Ask.Change = 9;
+    uint8 Out[AKerbsideHoops::AskBytes]; AKerbsideHoops::Pack(Ask, Out);
+    double X = 0.0; float View = 0.f; int16 Want = 0; FMemory::Memcpy(&X, Out + 12, 8); FMemory::Memcpy(&View, Out + 36, 4); FMemory::Memcpy(&Want, Out + 48, 2);
+    TestTrue(TEXT("The place, the view and the court asked for are where they are read"), X == -128800.25 && View == 91.f && Want == 3);
+    TestTrue(TEXT("and the keys"), Out[50] == (2 | 8) && Out[51] == 2 && Out[52] == 0 && Out[53] == 9);
+    const FLinearColor Good = AKerbsideHoops::BarAt(.7f, .7f, .04f, .12f), Bad = AKerbsideHoops::BarAt(.1f, .7f, .04f, .12f), Near = AKerbsideHoops::BarAt(.7f + .04f + .054f, .7f, .04f, .12f);
+    TestTrue(TEXT("The bar is green in the middle, red far off, yellow between"), Good.G > Good.R * 3.f && Bad.R > Bad.G * 3.f && Near.R > .8f && Near.G > .5f);
+    FKerbsideNet Net; Net.Make();
+    TestEqual(TEXT("A net's cords"), Net.Cords.Num(), 144);
+    float Most = 0.f;
+    for (int32 I = 0; I < 40; ++I) { Net.Step(1.f / 60.f, FVector3f(.05f, 0.f, .25f - I * .06f)); for (int32 K = 0; K < Net.At.Num(); ++K) Most = FMath::Max(Most, (Net.At[K] - Net.Home[K]).Size()); }
+    TestTrue(TEXT("It swings as the ball goes through"), Most > .01f && Most < .5f);
+    for (int32 I = 0; I < 240; ++I) Net.Step(1.f / 60.f, FVector3f(5.f, 0.f, 0.f));
+    TestTrue(TEXT("and hangs still after"), (Net.At[80] - Net.Home[80]).Size() < .005f && !Net.Step(1.f / 60.f, FVector3f(5.f, 0.f, 0.f)));
     return true;
 }
 
