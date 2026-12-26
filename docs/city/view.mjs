@@ -2503,8 +2503,12 @@ diffuseColor.rgb *= kbCloth;`);
   async function buyHere(lines, meal) {
     const place = clerk.place;
     if (!place) return { ok: false, error: "walk up to the counter first" };
+    // A bottle, or anything else you must be of age for: the clerk wants to see who you are, where a
+    // clerk would (npc-script.mjs has words for it at six kinds of counter and no other); and what the
+    // kitchen has run out of, they say so.
+    if (lines.some((l) => R.items[l.item]?.adult)) clerkWord("id");
     const r = await send("checkout", { place, cart: lines });
-    if (!r.ok) return r;
+    if (!r.ok) { if (/sold out|run out/i.test(r.error || "")) clerkWord("soldout"); return r; }
     // Where each thing goes (food.mjs): a meal to the table nearest you, on its plate or in its
     // bowl; what is handed over (a cone, a coffee to go) into your hand; the rest in your bag.
     const split = splitOrder(R, r.lines), list = (ls) => ls.map((l) => `${l.qty} × ${R.items[l.item].name.toLowerCase()}`).join(", ");
@@ -2725,7 +2729,20 @@ diffuseColor.rgb *= kbCloth;`);
     clerk.id = e.id; clerk.at = { x: e.x, z: e.z };
   }
   const clerkContext = (place, e) => ({ person: speakerOf(e) || { id: e.person.id, name: e.person.name }, place: place.id, hour: gameHour(), seed: `${place.id}|${clerk.visits}`, turn: clerk.turn = (clerk.turn || 0) + 1, recent: clerk.said ||= [] });
+  //: The clerk in front of you says something of the ``moment`` (id, soldout, hurry), if their kind of
+  //: place has words for it.
+  function clerkWord(moment) {
+    const w = clerk.with;
+    if (!w || !clerk.el || !scriptReady()) return false;
+    const next = clerkSay(w.line.kind, moment, clerkContext(w.place, w.e));
+    if (next) drawClerk(w.place, w.e, w.line, next);
+    return Boolean(next);
+  }
+  //: Stood at the counter this long without a word or an order: they ask you to get on with it, once.
+  const CLERK_WAITS_MS = 40_000;
   function drawClerk(place, e, line, said) {
+    if (clerk.with?.e.id !== e.id) clerk.hurried = false;
+    clerk.with = { place, e, line }; clerk.spoke = performance.now();
     clerk.said = [...(clerk.said || []), said.id].slice(-24);
     talkBar?.speak(e.id, { ...(speakerOf(e) || { id: e.person.id, name: e.person.name }), role: "shopkeeper" }, said, { x: e.x, z: e.z });
     const word = (label, title, run) => h("button", { type: "button", className: "say", textContent: label, title, onclick: run });
@@ -2747,7 +2764,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (clerk.place?.id !== place.id) { clerk.place = place; clerk.visits += 1; clerk.dismissed = null; hideClerk(); }
     const here = me();
     if (clerk.el && clerk.at && Math.hypot(here.x - clerk.at.x, here.z - clerk.at.z) > 4) { hideClerk(); clerk.dismissed = null; }
-    if (clerk.el) return;
+    if (clerk.el) { if (clerk.with && !clerk.hurried && performance.now() - clerk.spoke > CLERK_WAITS_MS) { clerk.hurried = true; clerkWord("hurry"); } return; }
     const e = clerkNear(visible.people, place.id, here.x, here.z, 2.6);
     if (e) { if (clerk.dismissed !== e.id) showClerk(place, e); return; }
     // Nobody of the shop's own drawn there (none of the district's people works it, or not on

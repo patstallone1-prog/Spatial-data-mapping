@@ -30,7 +30,8 @@
 //   react(kind, person, ctx) -> line   what you did to them (street-manners.mjs); reactKinds(): all there are.
 //       Said in their temper (temperOf: hothead joker nervous cold chatty), which stays with them.
 //   clerkSay(kind, moment, ctx) -> line   kind: clerk.mjs CLERK_KINDS; moment: greet how hurry
-//       chat bye soldout notmine closing id: the shop's own words for each. ctx.link: the words of the clerk's link, if any.
+//       chat bye soldout notmine closing id: the shop's own words for each (id: only where a clerk would
+//       ask who you are -- ASK_ID in tools/npc-voices/places.py; null anywhere else). ctx.link: the words of the clerk's link, if any.
 //   serviceSay(role, moment, ctx) -> line
 //   textMessage(kind, ctx) -> {id, event, messages: [line], hints, state, ends} or null
 //       kinds: lawyer boss driver landlord car_buyer goods_buyer (who may write: rules.json who_writes);

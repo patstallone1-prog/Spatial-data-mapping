@@ -174,8 +174,10 @@ test("overheard and officials", () => {
   for (const [role, moments] of Object.entries(script.service)) for (const m of Object.keys(moments)) assert.ok(S.serviceSay(role, m, { slots: {} }), `${role}.${m}`);
 });
 
+const ASKS_ID = ["bar", "fuel", "grocery", "liquor", "pharmacy", "phone_store"];
 test("a clerk speaks for their own shop, whatever the moment", () => {
   for (const kind of Object.keys(CLERK_KINDS)) for (const m of ["greet", "how", "hurry", "chat", "bye", "soldout", "notmine", "closing", "id"]) for (let i = 0; i < 6; i += 1) {
+    if (m === "id" && !ASKS_ID.includes(kind)) { assert.equal(S.clerkSay(kind, m, { hour: 9, place: i, seed: i }), null, kind); continue; }
     const l = S.clerkSay(kind, m, { hour: 9, place: i, seed: i });
     assert.ok(script.clerk[kind][m].some((q) => q.id === l.id), `${kind} ${m}: ${l.text}`);
   }
@@ -265,4 +267,10 @@ test("the known faces: every sum they can offer is a line, and their deed goes w
   for (const m of ["comply", "freeze", "flee", "empty"]) for (const l of script.service.till[m]) { assert.ok(l.beat !== undefined, l.t); assert.match(l.t.split(/\s+/)[l.beat], /^(open|there|take)/i); }
   const line = S.serviceSay("till", "comply", { seed: 1 }), at = S.beatAt(line, null, 3);
   assert.ok(at >= 0 && at < 3, `${at}`); assert.equal(S.beatAt({ text: "No beat here" }, null, 3), 0);
+});
+
+// Only where somebody would really ask (the coordinator, 2026-12-26: a bookshop asking for a licence
+// throws you out of the world).
+test("identification is asked for at six kinds of counter and nowhere else", () => {
+  assert.deepEqual(Object.keys(script.clerk).filter((k) => script.clerk[k].id?.length).sort(), ASKS_ID);
 });
