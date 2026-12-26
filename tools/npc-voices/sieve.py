@@ -48,6 +48,8 @@ def tidy(t):
     # (No holy names: the line without its "Jesus, ..." says as much.)
     t = re.sub(r"^(jesus|christ)( fucking)?( christ)?[,.!]\s+(?=\S)", "", t, flags=re.I)
     t = re.sub(r"(?<=[.!?,])\s+(jesus|christ)( fucking)?( christ)?(?=[.!?]|$)[.!]?", "", t, flags=re.I)
+    t = re.sub(r", [AB](?=[.!?]|$)", "", t)
+    t = re.sub(r"(?i)\b(the|a|an|is|was|i|just|you|my|and|but|to|of|we|with|she|he|they|because|if|so|your|his|her|gonna|mean)\.$", r"\1—", t) if len(t.split()) > 2 else t
     if t and t[-1] not in ".?!—":
         t += "."
     return t[:1].upper() + t[1:]
@@ -203,11 +205,19 @@ def main(old, out, raws):
                         kept.append({**base, "id": f"{row['id']}#{i}", "t": t})
             else:
                 total += 1
+                if row["form"] == "call":   # (A call does without a line or two that will not do; a talk does not.)
+                    good = [t for t in got["lines"] if not re.match(r"(?i)lines?\b.{0,3}$", t) and not fault(t, 22, polite=False) and not (len(words(t)) > 4 and seen.copy(t, row["section"], 0.75))]
+                    if len(good) >= 5 and len(good) >= len(got["lines"]) - 3:
+                        got["lines"] = good[:9]
                 turns = got["lines"] if row["form"] == "call" else [t for _, t in got]
                 bad = [f for t in turns if (f := fault(t, 22, polite=False))]
                 f = bad[0] if bad else "short" if len(turns) < (5 if row["form"] == "call" else 5) else "long" if len(turns) > (10 if row["form"] == "call" else 11) else None
-                if not f and row["form"] == "call" and not (got["stare"] and got["close"] and not fault(got["stare"]) and not fault(got["close"])):
-                    f = "no stare or close"
+                if row["form"] == "call":   # (One that is missing or no good is made up from calls-asides.txt.)
+                    for k in ("stare", "close"):
+                        if not got[k] or fault(got[k]) or seen.copy(got[k], k):
+                            got[k] = None
+                        else:
+                            seen.add(got[k], k)
                 if not f and sum(seen.copy(t, row["section"], 0.75) for t in turns if len(words(t)) > 4):
                     f = "copy"
                 why[f or "kept"] += 1

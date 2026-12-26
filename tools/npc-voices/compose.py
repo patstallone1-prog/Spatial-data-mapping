@@ -133,7 +133,21 @@ def main(folder, files):
         elif row.strip():
             key = row.strip().rstrip("|")
             whole[f"over.{key}"].append({"id": f"mine.{key}", "form": "over", "mark": 6.5, "turns": []})
+    picked = []
     made, whose = collections.Counter(), collections.Counter()
+    asides = collections.defaultdict(list)
+    for row in (folder / "calls-asides.txt").read_text(encoding="utf-8").splitlines() if (folder / "calls-asides.txt").exists() else []:
+        k, _, t = row.partition(": ")
+        asides[k].append(t)
+
+    def fresh(rows):
+        """No line of it said elsewhere, or in the old script: then it is taken, and its lines are."""
+        if sum(seen.copy(t, "whole", 0.8) for t in rows if t and len(words(t)) > 3):
+            return False
+        for t in rows:
+            if t:
+                seen.add(t, "whole")
+        return True
 
     def section(name, kind, tag="", n=None, aim=ROUGH_AIM, first=None):
         n = n or HOW_MANY[kind]
@@ -144,6 +158,7 @@ def main(folder, files):
         made[kind] += len(got)
         for q in got:
             whose["ours" if q.get("ours") else "the model's"] += 1
+            picked.append({"section": name, "tag": tag, "t": q["t"], "ours": bool(q.get("ours"))})
         if len(got) < n:
             short.append(f"{name} {tag}: {len(got)} of {n}")
         return got
@@ -192,10 +207,18 @@ def main(folder, files):
                 if len(shapes) >= P.CALLS_EACH or q.get("used") or (not loose and (q["shape"] in shapes or q["card"] in who)) or q["shape"] in shapes:
                     continue
                 q["used"] = True
+                put = lambda t: edits.get(t, t) if t else t
+                if not fresh([put(t) for t in [*q["lines"], q.get("stare"), q.get("close")]]):
+                    continue
+                for k in ("stare", "close"):
+                    if not q.get(k):
+                        q[k] = asides[k].pop(0) if asides[k] else None
+                if not (q["stare"] and q["close"]):
+                    continue
+                whose["calls: ours" if q["id"].startswith("mine.") else "calls: the model's"] += 1
                 shapes.add(q["shape"])
                 who.add(q["card"])
                 made["call"] += 1
-                put = lambda t: edits.get(t, t)
                 types = f" types={','.join(P.DOING_TYPES[doing])}" if doing in ("cab", "delivering", "building_site", "guard") else ""
                 phone.append([f"@phone {doing}{types}", *[f"m: {put(t)}" for t in q["lines"] if put(t)], f"stare: {put(q['stare'])}", f"close: {put(q['close'])}"])
                 made["call lines"] += len(q["lines"]) + 2
@@ -205,14 +228,17 @@ def main(folder, files):
     over = [[f"@over said_{n}", *[f"{a}: {t}" for a, t in turns]] for n, turns in enumerate(plain_talks, 1)]
     for key, types, *_ in P.PAIRS:
         rows = [q for q in whole.get(f"over.{key}", []) if q["id"] not in out]
+        rows = [q for q in sorted(rows, key=lambda q: -(q.get("mark") or 0) - 0.5 * (len(q["turns"]) <= 9)) if fresh([edits.get(t, t) for _, t in q["turns"]])][:1]
         if not rows:
             if whole:
                 short.append(f"over.{key}: none")
             continue
-        q = max(rows, key=lambda q: q.get("mark") or 0)
-        over.append([f"@over {key}{f' types={types}' if types else ''}", *[f"{a}: {edits.get(t, t)}" for a, t in q["turns"][:6]]])
+        q = rows[0]
+        whose["talks: ours" if q["id"].startswith("mine.") else "talks: the model's"] += 1
+        over.append([f"@over {key}{f' types={types}' if types else ''}", *[f"{a}: {edits.get(t, t)}" for a, t in q["turns"]]])
         made["over"] += 1
     write("overheard.txt", "Two people talking near you", over)
+    (folder.parent / "raw" / "picked.jsonl").write_text("".join(json.dumps(q, ensure_ascii=False) + "\n" for q in picked), encoding="utf-8")
     print(dict(made))
     print("single lines:", dict(whose))
     print(len(short), "short:", "; ".join(short[:60]))
