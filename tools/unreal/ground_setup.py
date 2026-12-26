@@ -456,11 +456,17 @@ GROUND_ARCHETYPES = {
 PAINT_ARCHETYPE = "ground.paint"
 #: Laid flush in the ground it is on, as paint is: a crossing pad (ground_layers.mjs FLUSH_ARCHETYPES).
 FLUSH_ARCHETYPES = {"ground.tactile"}
-#: Texels of the colour RVT, cm (a dome of a crossing pad is 2.3 cm, a road's stone 1.2); the
-#: height RVT is coarser.
-COLOUR_TEXEL_CM = 0.5
-HEIGHT_TEXEL_CM = 5.0
+#: Texels of the colour RVT, cm (a dome of a crossing pad is 2.3 cm, a road's stone 1.2). The height
+#: RVT's are half the step the ground reads it by (BESIDE_CM): a texel at a line's edge is empty, so
+#: a height is known only a texel inside the paint, and a reading has to reach past that or it eats
+#: the edge in steps (docs/182).
+COLOUR_TEXEL_CM = 0.55
+HEIGHT_TEXEL_CM = 3.0
+BESIDE_CM = 5.0
 TILE_PX = 256
+#: The ground's heights the volumes reach over, m: any of San Francisco's (a height keeps 65,536
+#: steps: under half a centimetre each), so an area added later is never above or below them.
+GROUND_HEIGHTS_M = (-10.0, 290.0)
 #: Ground shows the RVT where its height is within MATCH cm of the RVT's, fading over FADE cm:
 #: above the few millimetres between stacked layers, below a kerb's 10-18 cm.
 HEIGHT_MATCH_CM = 6.0
@@ -477,7 +483,7 @@ NANITE_POSITION_PRECISION = 5
 #: ground_blend() below, which the tests check.
 GROUND_HLSL = f"""
 float up = saturate((abs(Nz) - {UP_MIN}) / {UP_FADE});
-// The nearest of five heights round here: a texel of it ({HEIGHT_TEXEL_CM} cm) at a line's edge is half
+// The nearest of five heights round here: a texel of it ({BESIDE_CM} cm) at a line's edge is half
 // empty, and one alone ate the edge off every line and letter.
 float off = min(abs(Z - H0), min(min(abs(Z - H1), abs(Z - H2)), min(abs(Z - H3), abs(Z - H4))));
 float over = up * (1.0 - saturate((off - {HEIGHT_MATCH_CM}) / {HEIGHT_FADE_CM}));
@@ -489,7 +495,7 @@ return float4(Own * (1.0 - share) + Rvt * over, saturate(rough));
 """
 
 #: Where the four heights beside a point are read: a texel out, or a pixel's width where that is more.
-BESIDE_HLSL = f"return max({HEIGHT_TEXEL_CM}, 0.75 * max(length(ddx(W.xy)), length(ddy(W.xy))));"
+BESIDE_HLSL = f"return max({BESIDE_CM}, 0.75 * max(length(ddx(W.xy)), length(ddy(W.xy))));"
 
 
 def enabled() -> bool:
@@ -557,6 +563,7 @@ def volume_box(manifest: dict, ground: dict) -> tuple[tuple[float, float, float]
     x0, x1 = min(t["x0"] for t in tiles) * 100, max(t["x1"] for t in tiles) * 100
     y0, y1 = min(t["z0"] for t in tiles) * 100, max(t["z1"] for t in tiles) * 100
     low, high = ground.get("height_m") or (-50.0, 400.0)
+    low, high = min(low, GROUND_HEIGHTS_M[0]), max(high, GROUND_HEIGHTS_M[1])
     side = max(x1 - x0, y1 - y0)
     z0, z1 = (low - 2) * 100, (high + 2) * 100
     return (x0, y0, z0), (side, side, max(z1 - z0, 100.0))
@@ -629,8 +636,17 @@ def ensure_texture(name: str, material_type, tile_count: int):
     return texture
 
 
-def ensure_textures(side_cm: float) -> dict:
+def ensure_textures(side_cm: float | None) -> dict:
+    """The two textures, for a volume ``side_cm`` wide. None: as they stand, for tiles added to a map.
+    (Every batch of tiles used to size them for itself. They are the whole city's: after the last area
+    of 26 December came in they were fit for 500 m and laid over 1,500, a texel 2.3 cm of colour and
+    9.2 of height, and every painted edge in the city had teeth.)"""
     kinds = unreal.RuntimeVirtualTextureMaterialType
+    if side_cm is None:
+        found = {"colour": _load(f"{FOLDER}/{RVT_COLOUR}"), "height": _load(f"{FOLDER}/{RVT_HEIGHT}")}
+        if not all(found.values()):
+            raise RuntimeError("The ground's virtual textures are missing; run KERBSIDE_IMPORT_PHASE=start first")
+        return found
     return {"colour": ensure_texture(RVT_COLOUR, kinds.BASE_COLOR_NORMAL_SPECULAR, tile_count_log2(side_cm, COLOUR_TEXEL_CM)),
             "height": ensure_texture(RVT_HEIGHT, kinds.WORLD_HEIGHT, tile_count_log2(side_cm, HEIGHT_TEXEL_CM))}
 
@@ -880,6 +896,37 @@ def place_volumes(actors, textures: dict, corner, size) -> list:
     return placed
 
 
+def fit_volumes(actors, tiles) -> dict:
+    """The volumes let out over every tile of the city ([(ix, iz)], 250 m each) and the textures sized
+    for them. Paint outside a volume is not drawn: the areas added after the first seventeen had no
+    crossing, line or word on their streets. Run by widen_city.py."""
+    boxed = {"tiles": [{"x0": ix * 250, "x1": (ix + 1) * 250, "z0": iz * 250, "z1": (iz + 1) * 250} for ix, iz in tiles]}
+    corner, size = volume_box(boxed, {"height_m": GROUND_HEIGHTS_M})
+    textures = ensure_textures(size[0])
+    volumes = [a for a in actors.get_all_level_actors() if isinstance(a, unreal.RuntimeVirtualTextureVolume)]
+    held = {}
+    for volume in volumes:
+        texture = volume.get_component_by_class(unreal.RuntimeVirtualTextureComponent).get_editor_property("virtual_texture")
+        for key, mine in textures.items():
+            if texture == mine:
+                if key in held:
+                    raise RuntimeError(f"two volumes hold the ground's {key}")
+                held[key] = volume
+    if set(held) != set(textures):
+        raise RuntimeError(f"the ground's volumes are not both in the map: {sorted(held)}")
+    for volume in held.values():
+        volume.modify()
+        volume.set_actor_location(unreal.Vector(*corner), False, False)
+        volume.set_actor_scale3d(unreal.Vector(*size))
+    return texels(corner, size)
+
+
+def texels(corner, size) -> dict:
+    return {"corner_cm": corner, "size_cm": size,
+            "colour_texel_cm": round(size[0] / (TILE_PX << tile_count_log2(size[0], COLOUR_TEXEL_CM)), 3),
+            "height_texel_cm": round(size[0] / (TILE_PX << tile_count_log2(size[0], HEIGHT_TEXEL_CM)), 3)}
+
+
 class Ground:
     """What setup_world.py needs per mesh, made once per import."""
 
@@ -899,13 +946,11 @@ class Ground:
             return
         validate(self.layers, archetype, blocks)
         corner, size = volume_box(manifest, self.layers)
-        self.textures = ensure_textures(size[0])
+        self.textures = ensure_textures(size[0] if place else None)
         self.ground = _graph(GROUND_MASTER, self.textures, paint=False, bump=self.bumps.get("asphalt"))
         self.paint = _graph(PAINT_MASTER, self.textures, paint=True, bump=self.bumps.get("asphalt"))
         self.volumes = place_volumes(actors, self.textures, corner, size) if place else []
-        self.box = {"corner_cm": corner, "size_cm": size,
-                    "colour_texel_cm": round(size[0] / (TILE_PX << tile_count_log2(size[0], COLOUR_TEXEL_CM)), 3),
-                    "height_texel_cm": round(size[0] / (TILE_PX << tile_count_log2(size[0], HEIGHT_TEXEL_CM)), 3)}
+        self.box = texels(corner, size) if place else "the map's own"
 
     def nanite(self, mesh, surfaces: list[str], blocking: bool, archetype_ids: list[str]) -> None:
         """Before ConfigureWorldMesh: Nanite on, off or as imported, by what the surface is."""
