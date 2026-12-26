@@ -1480,7 +1480,7 @@ export class City {
     // Its spots at the kerb at each end: pulled out of and in to (view.mjs eases the car there).
     leg.route = { pts, s: S, halves, classes, parks, ids, lanes, oneways, bikes, twins, length: S[S.length - 1], mode: "drive", bike: Boolean(v?.bike),
       startSpot: backOut ? { x: a.x, z: a.z, yaw: a.yaw, lot: true, back: backOut, ...(a.street ? { streetStall: { side: streetStallFrame(a).side } } : {}) } : (a.edge && !a.garage) || a.lot ? { x: a.x, z: a.z, yaw: a.yaw, kerb: Boolean(a.edge && !a.garage && !a.lot) } : a.locked ? { x: a.x, z: a.z, yaw: a.yaw, lock: a.lock } : null,
-      endSpot: (b.edge && !b.garage) || b.lot ? { x: b.x, z: b.z, yaw: b.yaw, ...(b.lot ? { lot: true } : {}), ...(b.street && intoOf ? { streetStall: { side: streetStallFrame(b).side } } : {}) } : b.locked ? { x: b.x, z: b.z, yaw: b.yaw, lock: b.lock } : null };
+      endSpot: (b.edge && !b.garage) || b.lot ? { x: b.x, z: b.z, yaw: b.yaw, ...(b.street && intoOf ? { streetStall: { side: streetStallFrame(b).side } } : {}) } : b.locked ? { x: b.x, z: b.z, yaw: b.yaw, lock: b.lock } : null };
     return leg.route;
   }
   // -- days --------------------------------------------------------------------------------------
@@ -4332,7 +4332,7 @@ export class Drivers {
           const to = need > 0 ? Math.min(1, (P.u || 0) + dt / need) : 1;
           if (back && to > (P.u || 0)) {
             const q = alongBackOut(back, to), was = alongBackOut(back, P.u || 0), in_ = (o) => deepest(c.id, bodies(o, c.length, c.width || 1.9), o.x, o.z, c.length + 8).worst, met = in_(q);
-            const shut = met > 0 && met > in_(was) + 1e-4;
+            const deep = in_(was), shut = met > 0 && deep < 0.3 && met > deep + 1e-4;   // (Already in another, given the same place: out of it.)
             // Shut in by one stood behind it, which stood for it: neither ever moved, with the street filling up behind
             // (Fillmore, 2026-12-25). All but in its lane it is away from where it is; else back into its stall, to look again.
             P.shut = shut ? (P.shut || 0) + dt : 0;

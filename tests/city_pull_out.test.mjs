@@ -97,6 +97,16 @@ test("out of a lot: backed out, across the lot, stood at its edge, onto the stre
   assert.ok(D.stateOf("p").d > L0 + 30, "and away along the street");
 });
 
+test("cars given one and the same place in a car park all get out of it", () => {
+  const S = streets(), r = S.route(S.nearest(300, 0, "drive"), S.nearest(600, 0, "drive"), "drive");
+  const lot = (dx) => { const stall = { x: 300 + dx, z: -30, yaw: 0 }, back = backOutPath(stall, { x: 300, z: 0 }), a = back.at(-1), L0 = Math.hypot(300 - a.x, a.z);
+    return { ...r, pts: [[a.x, a.z], ...r.pts], s: [0, ...r.s.map((x) => x + L0)], halves: [3, ...r.halves], classes: ["service", ...r.classes], parks: [null, ...r.parks], ids: [-1, ...r.ids], lanes: [2, ...r.lanes], oneways: [false, ...r.oneways], bikes: [null, ...r.bikes], twins: [null, ...r.twins], length: r.length + L0, startSpot: { ...stall, lot: true, back } }; };
+  // (Each a hand's width off the last, as they stand: the first way back out of one goes further into another.)
+  const D = new Drivers(S), cars = [0, -0.4, 0.4].map((dx, k) => carOn(`p${k}`, lot(dx), 0));
+  for (let t = 0; t < 150; t += dt) D.step(dt, t, cars, []);
+  for (const c of cars) assert.ok(D.stateOf(c.id).d > 60, `${c.id} stands at ${D.stateOf(c.id).d.toFixed(1)}, ${JSON.stringify(D.stateOf(c.id).pull)}`);
+});
+
 test("a bicycle is never put on the street's middle line", () => {
   for (const half of [2.2, 3, 3.4, 3.7, 4, 4.5]) for (const cls of ["residential", "tertiary", "arterial"]) for (const park of [true, false, null]) {
     const x = BIKE_LANE(half, cls, park);

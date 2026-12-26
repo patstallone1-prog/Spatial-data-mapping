@@ -260,7 +260,7 @@ export class LiveCity {
   frameVehicles(tt, tsec, dt, focus) {
     const c = this.city, D = this.drivers, out = [], sim = [], legOf = new Map(), R = this.R;
     const limitAt = (model) => (cls) => { const top = SPEED_MS[cls || "residential"] * (model === "bus" || model === "box_truck" ? 0.8 : 0.95); return model === "bike" ? Math.min(BIKE_TOP_MS, top) : top; };
-    const parkedAt = (base, spot) => Object.assign(base, { x: spot.x, z: spot.z, yaw: spot.yaw ?? 0, moving: false, parked: true, speed: 0, noseIn: Boolean(spot.lot || spot.spot?.lot) });
+    const parkedAt = (base, spot) => Object.assign(base, { x: spot.x, z: spot.z, yaw: spot.yaw ?? 0, moving: false, parked: true, speed: 0, noseIn: Boolean(spot.street || spot.streetStall || spot.spot?.street) });
     let gateLoads = null; this.parkedNow.length = 0;
     for (const e of this.scan.vehicles) {
       const v = e.v, s0 = e.s;
@@ -450,7 +450,7 @@ export class LiveCity {
     const A = outline(base, VEHICLE_DIMS), near = []; this.setAlong.delete(base.id);
     for (const o of [...this.parkedNow, ...this.vehicles]) if (o.id !== base.id && o.parked && Math.abs(o.x - base.x) < 18 && Math.abs(o.z - base.z) < 18) near.push(outline(o, VEHICLE_DIMS));
     const meets = (a) => near.some((b) => intoBoxes(a, b) > 0.1);
-    // (Not one nose in at a stall: along its own heading that is out into the lane, and the street stood behind it.)
+    // (Not one nose in at a stall off a lane: along its own heading that is out into the lane, and the street stood behind it.)
     if (!base.noseIn && meets(A)) for (let k = 1; k <= 32; k += 1) for (const sg of [-1, 1]) {
       const a = { ...A, x: A.x + A.fx * sg * k * 0.25, z: A.z + A.fz * sg * k * 0.25 };
       if (meets(a) || this.city.footprintAt(a.x, a.z)) continue;
