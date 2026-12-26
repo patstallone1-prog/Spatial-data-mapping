@@ -196,7 +196,19 @@ export function crashScenes({ THREE, group, groundAt, streets, traffic, focus, u
       v.out = true;
     }
     const left = ends - v.d, was = v.v;
-    goOn(v, dt, { poseAt, want: Math.max(short ? 0 : 2, Math.min(top, left / 1.5)), near: round(v, list.filter((o) => o.id !== towed), dims), dims, ends, onRoad, accel: 3 });
+    // (Shut in by a street that stands full, where you do not see it: past it, to the next free place on its way that you do not
+    // see either. It stood behind the queue for minutes while somebody lay there: 12-25. In your sight it waits; held up past its
+    // time -- ``through``, 90 s -- the cars let it by, as they did.)
+    v.stuck = v.v < 0.6 && left > 6 ? (v.stuck || 0) + dt : v.v > 2 ? 0 : v.stuck || 0;
+    if (short && v.stuck > 5 && unseenAt?.(v.x, v.z)) {
+      v.stuck = 3;
+      for (let d = v.d + 8; d < ends - 12; d += 4) {
+        const p = poseAt(d); if (!unseenAt(p.x, p.z)) break;
+        const u = { ...v, x: p.x, z: p.z, yaw: p.yaw }; if (deepest(u, p, round(u, list, dims), dims, 1).worst > 0) continue;
+        Object.assign(v, { x: p.x, z: p.z, yaw: p.yaw, d, aside: 0, goAside: 0, slant: 0, planned: 0, backing: 0, backs: 0, stuck: 0 }); break;
+      }
+    }
+    goOn(v, dt, { poseAt, want: Math.max(short ? 0 : 2, Math.min(top, (ends - v.d) / 1.5)), near: v.through ? [] : round(v, list.filter((o) => o.id !== towed), dims), dims, ends, onRoad, accel: 3 });
     // (Shut in for long: on by another way, or from where it stands to the same place.)
     if ((v.backs || 0) > 6) { v.backs = 0; const S = streets(), end = w.route?.ids?.at(-1) ?? w.ids?.at(-1); const n = end >= 0 ? wayFrom(S, v, end, { lane: DRIVE_LANE }) : null; if (n) { if (short) { const by = passes(n.route, v.to?.x ?? v.x, v.to?.z ?? v.z); n.stopAt = by.s - n.lead.at + n.lead.len; } v.route = n; v.d = 0; v.aside = 0; v.goAside = 0; v.planned = 0; } }
     v.speed = v.reversing ? 1.2 : Math.abs(v.v); v.moving = v.speed > 0.2; v.braking = v.v < was - 0.05;
