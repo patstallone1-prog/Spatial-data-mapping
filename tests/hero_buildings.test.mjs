@@ -166,6 +166,10 @@ test("a hero's wall that ends in the air goes on into the hill, in its own colou
   // Not where the model itself goes on below, nor where the ground is as high as the floor.
   assert.equal(feet([{ finish: "brick", at: [...wall(0, 10, 10, 14, 0), ...wall(0, 10, 4, 10, 0)], tint: null }], 10, slope).length, 0);
   assert.equal(feet([{ finish: "brick", at: wall(0, 10, 10, 14, 0), tint: null }], 10, () => 10).length, 0);
+  // Of a model made for a whole hill, the trim of a roof a hand out from its wall is no foot; the wall's own foot is.
+  const trim = [{ finish: "stone", at: wall(0, 10, 10, 10.3, 0.8), tint: null }, { finish: "brick", at: wall(0, 10, 7, 10, 0), tint: null }];
+  assert.deepEqual(feet(trim, 10, slope).map((m) => m.finish), ["stone", "brick"]);
+  assert.deepEqual(feet(trim, 10, slope, 2).map((m) => m.finish), ["brick"]);
 });
 test("the hill is let down under a hero, only down, and only on the grid it was reckoned for", () => {
   const settle = new Function(`${lift(module("00"), "settleHeroGround")}; return settleHeroGround;`)(), frame = { x0: 0, y0: 0, step_m: 2, cols: 3, rows: 2, nodata: -32768 };
@@ -175,10 +179,12 @@ test("the hill is let down under a hero, only down, and only on the grid it was 
   assert.equal(settle(null, places, []), 0);
   const ground = JSON.parse(read("docs/sf-corridor-terrain.json")).frame;
   for (const k of ["x0", "y0", "step_m", "cols", "rows"]) assert.equal(HEROES.ground_frame[k], ground[k], k);
-  assert.ok(HEROES.heroes.find((h) => h.id === "ghirardelli").ground.length > 1000);
+  assert.ok(HEROES.heroes.find((h) => h.id === "ghirardelli").ground.length > 300);   // (2,147 while it stood ten metres too low)
   // And what a landmark leaves open is made even, up or down, after the hill is let down.
   const v = terrain(); settle(v, places, [{ ground: [[1, 0, 50]], even: [[1, 0, 70], [2, 0, 320], [1, 1, 9]] }]); assert.deepEqual([...v.data], [100, 70, 320, 400, -32768, 600]);
   for (const h of HEROES.heroes) if (!h.drape) assert.ok(Number.isFinite(h.floor_y), h.id);
+  // (One on several levels stands at a height told for it, not at its front point's street.)
+  for (const h of HEROES.heroes) if (h.terraced) assert.ok(Number.isFinite(h.level_y) && h.floor_y === h.level_y, h.id);
 });
 
 test("the ground round a landmark: spikes in its yard and lumps outside go, a slope and a street stay", { skip: !existsSync(new URL("../tools/unreal/node_modules/three/build/three.module.js", import.meta.url)) && "the exporter's modules are not here (tools/unreal: npm ci)" }, async () => {

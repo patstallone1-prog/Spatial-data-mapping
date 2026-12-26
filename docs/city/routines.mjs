@@ -207,7 +207,7 @@ function indexOf(places) {
     byId.set(p.id, p);
     for (const k of p.keys || []) { if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(p); }
   }
-  const courts = places.filter((p) => p.court), shops = places.filter((p) => p.shops?.length), tasks = new Map();
+  const courts = places.filter((p) => p.court && !/^basketball/.test(p.court.s)), shops = places.filter((p) => p.shops?.length), tasks = new Map();
   const forTask = (t) => {
     if (!tasks.has(t.id)) {
       const seen = new Set(), list = [];

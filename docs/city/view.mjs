@@ -49,6 +49,7 @@ import { cityLive, syncPlan } from "./live.mjs";
 import { policeSees, seesIt, witnessOf } from "./enforcement.mjs";
 import { createPolice } from "./police.mjs";
 import { createCourtSession } from "./court-session.mjs";
+import { createHoops } from "./hoops/street.mjs";
 import { clipFor, makeBlend, newPose, stepBlend } from "./clips.mjs";
 import { PERSONALITIES, REACT, drivingStyle, personalityOf, reactionFor, reactionTo, stepClear, temperamentOf, wetStyle } from "./temperament.mjs";
 import { deskKit } from "./desk-kit.mjs";
@@ -247,6 +248,8 @@ export function bodyFor(person, cache) {
   const looks = looksOf(person, { grey });
   b = { height, build, female, hair: looks.hair, skin: looks.skin, heritage: looks.heritage, bald: age > 30 && r() < 0.1, phase: r() * 6.28 };
   b.outfit = outfitFor(person, b);
+  // (Somebody at a basketball court: as hoops/crowd.mjs has them, dressed to play.)
+  if (person.hoops) { const { look, ...is } = person.hoops; Object.assign(b, is, { hair: look.hair, skin: look.skin, bald: look.bald, look }); Object.assign(b.outfit, { top: "tee", topColour: look.top, legs: "shorts", bottom: "shorts", bottoms: look.bottom, sleeves: "short", shoes: look.shoes, shoeKind: "sneaker", frock: false, hair: look.cut }); }
   if (cache.size > 20000) cache.clear();
   cache.set(person.id, b);
   return b;
@@ -562,7 +565,8 @@ export async function startCity(ctx) {
       const [x, z] = ctx.fromLonLat(c.c[0], c.c[1]), node = streets.nearest(x, z, "walk", 160);
       if (node === null || node === undefined) continue;
       district.allBuildings.set(id, { id, court: true, i });
-      places.push({ id, x, z, node, use: "park", shops: [], keys: new Set(["use:park", `sport:${c.s}`]), name: `${c.s[0].toUpperCase()}${c.s.slice(1)} court`,
+      const hoop = /^basketball/.test(c.s);   // (a basketball court is nobody's errand: hoops/crowd.mjs has its people)
+      places.push({ id, x, z, node, use: hoop ? "court" : "park", shops: [], keys: new Set(hoop ? [`sport:${c.s}`] : ["use:park", `sport:${c.s}`]), name: `${c.s[0].toUpperCase()}${c.s.slice(1)} court`,
         area: c.l * c.w, floors: 0, door: null, lon: c.c[0], lat: c.c[1], tag: null, inside: null, court: { x, z, a: c.a || 0, l: c.l, w: c.w, s: c.s }, county: data.county });
     }
     const roster = district.roster;
@@ -1511,7 +1515,7 @@ diffuseColor.rgb *= kbCloth;`);
       const mv = crowdMoveFor(p, clip), move = mv && figures.canMove?.(mv.name) ? mv : null;
       return { id: p.id, move: move?.name || null, moveKey: move?.key ?? null, moveAt: move?.at ?? null, x: p.x, y: y + (bike ? 0 : (p.lift || 0) + (p.stepLift || 0)), z: p.z, yaw: p.yaw, height: body.height, build: body.build, female: body.female,
         moving: Boolean(p.moving), speed: p.speed ?? (RUNNING.test(p.activity || "") ? 3.6 : p.person.pace), look,
-        clip, talking, mouth: mouth ?? null, ride: Boolean(bike), crank: bike ? crankTurn(bike.odo || 0) : 0 };
+        live: p.live || null, clip, talking, mouth: mouth ?? null, ride: Boolean(bike), crank: bike ? crankTurn(bike.odo || 0) : 0 };
     }), now, dtFig, ready, want);
     {
       // Each in the form the lock left them: the characters drawn above; then the jointed figures,
@@ -6105,6 +6109,8 @@ diffuseColor.rgb *= kbCloth;`);
   const handsFull = () => Boolean(eatPlay.active || (heldMesh && !heldHidden) || handProduct.mesh);
   function afterPose(dt = 1 / 60) {
     if (!ctx.avatar.visible) return;
+    // Playing basketball: every bone is the game's (hoops/street.mjs).
+    if (hoops.pose()) return;
     // On a wall, on its top, in the air: the climb's own pose (every limb to its hold).
     if (climbPlay.pose()) return;
     // Arrested (police.mjs): hands up to the car, then cuffed behind the back, and sat in the back.
@@ -7229,7 +7235,7 @@ diffuseColor.rgb *= kbCloth;`);
   function drawHints(now) {
     if (!hintBox) return;
     let chips = [];
-    if (court.active || police.locked) { hintBox.replaceChildren?.(); hintBox.hidden = true; return; }
+    if (court.active || police.locked || hoops.active) { hintBox.replaceChildren?.(); hintBox.hidden = true; return; }
     try {
       if (ctx.enabled() && ctx.cityMode?.() !== false && !side) chips = hintChips(affordances(hintState()), { counts: hintCounts, setting: hintSetting, seenKinds: seenLabels });
     } catch (error) { console.warn("hints", error); chips = []; }
@@ -8144,6 +8150,8 @@ diffuseColor.rgb *= kbCloth;`);
       notify("Walk to the door to leave (Enter there).");
       return true;
     }
+    // On a basketball court with people on it: into their game.
+    if (hoops.asked) { hoops.joinHere(); return true; }
     // In a fitted shop, at its door: out by it.
     const inId = ctx.insideFitted?.(), P = inId ? ctx.doorPassage?.(inId, 2.4) : null;
     if (P?.inside && throughDoor(P)) return true;
@@ -9272,9 +9280,11 @@ diffuseColor.rgb *= kbCloth;`);
     startAtHome();
     if (!court.active) police.frame(dt);
     court.frame(dt);
+    if (hoops.active && (police.locked || hurt.locked || !ctx.enabled())) hoops.leave();
+    hoops.frame(dt, now);
     // Free to fidget while standing about (docs/85): nothing else has the body, and nothing is in the
     // hand (a head scratched, a watch looked at, took what was held up to the face with it: docs/149).
-    ctx.walkerCalm?.(!police.pose && !court.active && !car.active && !car.riding && !pose.kind && !pose.mocap && !climbPlay.busy && !handsFull() && !hurt.locked);
+    ctx.walkerCalm?.(!police.pose && !court.active && !hoops.active && !car.active && !car.riding && !pose.kind && !pose.mocap && !climbPlay.busy && !handsFull() && !hurt.locked);
     if (district.city) { district.city.wet = wetNow(); district.city.through = R.density?.through_driven ?? THROUGH_DRIVEN; }
     if (transit.ride) followRide();
     stepWork();
@@ -9335,8 +9345,11 @@ diffuseColor.rgb *= kbCloth;`);
         drawnFolk = outOfWalls([...visible.people, ...police.people(), ...scenes.people(), ...refuse.people()]);
         settleSolid(drawnFolk, dt, focus);
         if (bikes.length) drawnFolk = drawnFolk.concat(outOfWalls(bikeRiders()));
+        hoops.keepOff(drawnFolk);
       }
       lastDrawnFolk = drawnFolk;
+      // (On the basketball courts, their own people: hoops/street.mjs.)
+      if (!court.active) drawnFolk = drawnFolk.concat(hoops.people());
       drawPeople(seatedInCars.length ? drawnFolk.concat(seatedInCars) : drawnFolk, now, focus);
       drawBikes();
       const wheelsNow = court.active ? [] : wheels();
@@ -9446,6 +9459,10 @@ diffuseColor.rgb *= kbCloth;`);
   // heard in Department 12, back where you were after (court-session.mjs, courthouse.mjs).
   const courtGlass = (() => { const m = new THREE.MeshStandardMaterial({ color: 0xbcd0dc, transparent: true, opacity: 0.12, roughness: 0.05, metalness: 0, depthWrite: false, side: THREE.DoubleSide }); globalThis.__kerbsideRealGlass?.(m, { paneUv: false }); return m; })();
   const court = createCourtSession({ THREE, R, ctx, group, send, notify, me, glass: courtGlass, hear: (kind, at) => ears?.hear(kind, at), walkFactor: () => walkFactorNow(), onEnd: () => refresh() });
+  // Basketball on the city's courts, and you in it (hoops/street.mjs, docs/180).
+  const hoops = createHoops({ THREE, group, asset: ctx.asset, ctx, avatar: ctx.avatar, camera: () => ctx.camera?.(), groundAt, notify, places: () => district?.places || [], skeleton: (female) => figures.skeletonOf(female), ready: () => Boolean(figures.ready || figures.failed), rain: () => Number(globalThis.kerbsideWeather?.rain) || 0,
+    clock: () => { const t = fleetAt(Date.now()), day = new Date(t.gameMs ?? Date.now()).getUTCDay(); return { hour: ((t.gameMinute ?? t.minute) / 60) % 24, day: t.day ?? day, weekend: (t.weekday ?? day) === 0 || (t.weekday ?? day) === 6, date: new Date(t.gameMs ?? Date.now()) }; },
+    free: () => Boolean(self()) && !car.active && !car.riding && !cycle.active && !transit.ride && !entry && !shop.place && !court.active && !police.locked && !hurt.locked && !handsFull() && !pose.kind && !climbPlay.busy && ctx.enabled?.() !== false });
   // What there is to hear (sound-scene.mjs, docs/164): the same list Unreal is sent by the sidecar.
   ears = globalThis.__kerbsideSound === false ? null : cityEars({ me, yaw: () => ctx.getYaw?.() || 0, hour: gameHour, car, air,
     ride: () => Boolean(transit.ride || cycle.active || car.riding), swimming: () => Boolean(inWater()), place: () => shop.place, indoors: () => Boolean(ctx.insideFitted?.()), court: () => court.active,
@@ -11633,7 +11650,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || !ctx.enabled()) return;
     // In court the arrows walk and Space moves the hearing on (court-session.mjs); in cuffs, or
     // down where a car left you, nothing.
-    if (court.active || police.locked || hurt.locked) return;
+    if (court.active || police.locked || hurt.locked || hoops.active) return;
     if (e.key === " " && e.target instanceof HTMLButtonElement) return;   // Space on a focused button presses it
     // On the map the walker jumps too (Space); the game's other keys are City mode's.
     if (ctx.cityMode?.() === false) { if (e.key === " ") { e.preventDefault(); jumpKey(); } return; }
@@ -13112,7 +13129,7 @@ ${HOMES_CSS}
       const place=district.placeById?.get(String(id)), kind=place && view?.kitchenKind(place);
       return kind ? restaurantService(R,kind,view.bizAt(id),view.kitchens.get(String(id))) : null;
     },
-    get driving() { return car.active || cycle.active; }, get entering() { return Boolean(entry); }, stepEntry, swim, get cycling() { return cycle.active; }, get riding() { return car.riding || transit.ride; }, get inside() { return Boolean(shop.place) || court.active || police.locked || hurt.locked; }, walkInside: (dt, held) => (court.active ? court.walkIn(dt, held) : police.locked || hurt.locked ? (ctx.animateWalk?.(0), true) : walkInside(dt, held)),
+    get driving() { return car.active || cycle.active; }, get entering() { return Boolean(entry); }, stepEntry, swim, get cycling() { return cycle.active; }, get riding() { return car.riding || transit.ride; }, get inside() { return Boolean(shop.place) || court.active || hoops.active || police.locked || hurt.locked; }, hoops: () => hoops, walkInside: (dt, held) => (hoops.active ? hoops.walk(dt) : court.active ? court.walkIn(dt, held) : police.locked || hurt.locked ? (ctx.animateWalk?.(0), true) : walkInside(dt, held)),
     police: () => ({ units: police.units(), crimes: police.crimes(), locked: police.locked }), court: () => court.state(), goToCourt: (id) => court.enter(id), courtSkip: () => court.skip(), enterBuilding, shellBuilding, autoWalk: (dt) => (doorWalk.on ? doorWalk.step(dt) : stepReach(dt) || stepNav(dt)), cancelAutoWalk: () => { reach.t = null; stopNav(); doorWalk.cancel(); },
     walkOn: (held) => doorWalk.keepsGoing(held), throughDoor, walkedInto, doorWalk, pressDown, pressUp, useDown, useUp, openPanel, closePanel, joinParty, leaveParty,
     atms, enterShop, leaveShop, tryOn: () => tryOn, callTaxi, objects: () => ctx.objects?.(), taskKey, strikeKey, listings: () => listings(), routeBuses: () => routeBuses, busLines: () => district.lines || [], busesAt: (ms, lag = null) => busesAt(district.lines || [], ms, lag), busTrackStats: () => ({ ...busTrackStats }), taxi: () => ({ ...taxi, route: undefined }), stops: () => district.stops || [],

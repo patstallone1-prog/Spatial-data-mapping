@@ -89,6 +89,9 @@ export function mindStep(R, M, dt, { heard = [], seen = 0, you = null, known = 0
   // (Down a step only when well under it: not to and fro on the line.)
   let to = levelOf(R, M.s); if (LEVELS.indexOf(to) < LEVELS.indexOf(was) && levelOf(R, M.s + S.slack) === was) to = was;
   if (to !== was) { M.level = to; M.since = M.t; if (LEVELS.indexOf(to) > LEVELS.indexOf(was)) M.step = to === "calm" ? null : { do: "glance", t: 0 }; else if (to === "calm") { M.step = null; M.at = null; } }
+  // (Whoever they have in view, that is where to look and where to go; out of sight, where that was and which way they went.)
+  // (Whoever is by what was heard, or was running: someone further down the street is nobody to walk up to.)
+  M.sees = seen > 0 && Boolean(you) && (known > 0 || Boolean(M.at && (M.why === "running" || M.sees || dist(you, M.at) < S.by_it_m))); if (M.sees && M.level !== "calm") { M.at = { x: you.x, z: you.z }; M.way = Math.abs(you.speed || 0) > 1 ? you.yaw ?? null : null; }
   return doing(R, M, dt, me);
 }
 function doing(R, M, dt, me) {
@@ -96,17 +99,22 @@ function doing(R, M, dt, me) {
   q.t += dt; const d = dist(me, M.at), face = yawTo(me, M.at);
   if (q.do === "glance") {
     if (q.t < S.react_s) return out;   // (a moment before it sinks in)
-    out.turn = face; out.glance = true;
+    // (Over the shoulder first, at what is behind them; then round to it, head and body: that can be read. In view, at once.)
+    q.round ||= M.sees || q.t >= S.react_s + S.over_s; out.turn = face; out.glance = !q.round;
     if (q.t > S.react_s + (M.level === "suspicious" ? S.quick_s : S.glance_s)) M.step = M.level === "suspicious" ? { do: "go", t: 0 } : null;
     return out;
   }
-  if (q.do === "go") { if (d > S.near_m && q.t < S.go_most_s) { out.go = { x: M.at.x, z: M.at.z }; return out; } M.step = { do: "check", t: 0, yaw: me.yaw || 0 }; }
-  // Stood where it came from: to the one side, the other, behind. Nothing: it was nothing.
-  const k = M.step, i = Math.floor(k.t / S.check_s); out.arrived = true; out.look = true; if (k !== q) return { ...out, turn: k.yaw };
+  if (q.do === "go") { if (d > S.near_m && q.t < S.go_most_s) { out.go = { x: M.at.x, z: M.at.z }; return out; } M.step = { do: "check", t: 0, yaw: M.way ?? (d > 1 ? face : me.yaw || 0) }; }
+  // Stood where it came from: on the way it went, to the one side, the other, behind. Nothing: it was nothing.
+  const k = M.step, i = Math.floor(k.t / S.check_s); out.arrived = true;
+  // (There you are: stood facing you, till that is long enough and nothing comes of it.)
+  if (M.sees && i < LOOKS.length) { k.yaw = face; return { ...out, turn: face }; }
+  out.look = true; if (k !== q) return { ...out, turn: k.yaw };
   if (i >= LOOKS.length) { M.s = Math.min(M.s, S.curious * 0.6); M.level = "calm"; M.step = null; M.at = null; return { ...out, level: "calm", look: false }; }
   out.turn = k.yaw + LOOKS[i]; return out;
 }
-const LOOKS = [Math.PI / 2, -Math.PI / 2, Math.PI];
+//: First the way they were last seen to go (or what was heard), then to the one side, the other, and behind.
+const LOOKS = [0, Math.PI / 2, -Math.PI / 2, Math.PI];
 
 // ---- d) losing you -----------------------------------------------------------------------------
 //: Where somebody could be out of sight within ``reach_m`` of ``last``: the doorways, and what a building or a van hides from there.
@@ -156,10 +164,11 @@ export function sharesOf(R, streets, last, age, units, looked = new Map(), now =
   // (Kept going, you are about so far on; the way you went is likelier than back.)
   const likely = (i, d) => (1 + 0.7 * on(i)) / (1 + Math.abs(d - Math.min(v * age * 0.8, d + 400)) / 70) * (fresh(i) ? 1 : 0.08);
   const take = (u, pick, what) => { let best = null, bs = -Infinity; for (const [i, d] of all) { if (!free(i)) continue; const s = pick(i, d); if (s !== null && s > bs) { bs = s; best = i; } } if (best === null) return false; taken.push(N(best)); out.set(u.id, { x: N(best).x, z: N(best).z, node: best, do: what }); return true; };
-  const edge = v * age, eta = (u, i) => dist(u, N(i)) * 1.3 / (u.foot ? A.foot_ms * 0.6 : A.police_ms);
+  // (After a car they drive as a siren lets them, and a second one is sent to where you are heading, by another street.)
+  const edge = v * age, eta = (u, i) => dist(u, N(i)) * 1.3 / (u.foot ? A.foot_ms * 0.6 : last.driving ? A.siren_ms : A.police_ms), heads = (u) => u.part === "ahead" || (last.driving && u.part === "beside");
   for (const u of units) {
     if (u.part === "behind" && !u.there) { out.set(u.id, { x: last.x, z: last.z, node: null, do: "last place" }); continue; }
-    if (u.part === "ahead" && take(u, (i, d) => (fresh(i) && on(i) > 0.4 && d > edge && eta(u, i) < (d - edge) / v ? 100 - d * 0.1 + on(i) * 20 : null), "head off")) continue;
+    if (heads(u) && take(u, (i, d) => (fresh(i) && on(i) > 0.4 && d > edge && eta(u, i) < (d - edge) / v ? 100 - d * 0.1 + on(i) * 20 : null), "head off")) continue;
     if ((u.part === "beside" || u.part === "closing") && [...out.values()].filter((q) => q.do === "exit").length < 2 && take(u, (i, d) => (d > edge && d < edge + A.ring_m && fresh(i) ? Math.min(200, ...taken.map((q) => dist(q, N(i)))) - dist(u, N(i)) * 0.3 : null), "exit")) continue;
     take(u, (i, d) => (d > edge + A.ring_m ? null : likely(i, d) * 100 - dist(u, N(i)) * 0.12), "sweep");
   }

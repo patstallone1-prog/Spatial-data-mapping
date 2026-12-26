@@ -29,6 +29,7 @@ HUMANOIT = Path(os.environ.get("KERBSIDE_HUMANOIT", "/Volumes/HP P700 1/Kerbside
 #: (metres a metre), where its hem is below the hips' joint, its sleeve (share of the arm) and the arm's ease.
 CUTS = {
     "tee": dict(ease=0.012, draw=0.16, hem=0.075, sleeve=0.40, arm=0.016, neck=0.020),
+    "jersey": dict(ease=0.022, draw=0.05, hem=0.105, sleeve=0.30, arm=0.030, neck=0.020),
     "fitted": dict(ease=0.007, draw=0.34, hem=0.055, sleeve=0.36, arm=0.008, neck=0.028),
     "long": dict(ease=0.012, draw=0.18, hem=0.075, sleeve=0.97, arm=0.012, neck=0.016),
     "shirt": dict(ease=0.015, draw=0.15, hem=0.105, sleeve=0.98, arm=0.017, neck=0.008),
@@ -44,7 +45,7 @@ CUTS = {
 #: Legs: the ease at the thigh, the knee and the hem; how far down the leg (1 is the ankle).
 LEGS = {
     "slim": (0.008, 0.009, 0.010, 1.0), "straight": (0.012, 0.024, 0.030, 1.03), "loose": (0.020, 0.040, 0.046, 1.04),
-    "wide": (0.020, 0.052, 0.082, 1.05), "jogger": (0.018, 0.028, 0.010, 0.96), "shorts": (0.026, 0.030, 0.034, 0.46), "crop": (0.012, 0.022, 0.026, 0.90),
+    "wide": (0.020, 0.052, 0.082, 1.05), "jogger": (0.018, 0.028, 0.010, 0.96), "shorts": (0.026, 0.030, 0.034, 0.46), "ballshorts": (0.036, 0.056, 0.066, 0.53), "crop": (0.012, 0.022, 0.026, 0.90),
 }
 ROUND, ARM_ROUND, LEG_ROUND = 32, 12, 20
 
@@ -561,8 +562,9 @@ def outfit(name: str, base: str, wears: dict) -> dict:
 
 
 if __name__ == "__main__":
-    book = {o["name"]: o for o in json.loads((Path(__file__).parent / "wardrobe.json").read_text())["outfits"]}
-    for who in sys.argv[1:] or sorted(book):
+    # (hoops.json: what the basketball players wear, kept apart so that nobody in the street is dealt it.)
+    book = {o["name"]: o for f in ("wardrobe.json", "hoops.json") for o in json.loads((Path(__file__).parent / f).read_text())["outfits"]}
+    for who in sys.argv[1:] or sorted(k for k in book if not k.endswith("_hoops")):
         o = book[who]
         print(who, json.dumps(outfit(who, o.get("base", o["of"] + "_b"), o)))
     _ = (TOPS, BOTTOMS, PLAIN)
