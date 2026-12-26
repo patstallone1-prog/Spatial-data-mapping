@@ -43,7 +43,7 @@ TYPES = {
 PREFIX = {"talk": "t", "call": "p", "over": "o", "phone": "m", "react": "r", "clerk": "c", "serv": "s", "text": "x", "leave": "l", "say": "y"}
 used = {}
 #: What a choice may really do (docs/city/talk-run.mjs, view.mjs and server/live/play.mjs do them) and when it is there.
-DEEDS = {"chat", "go", "help", "insult", "threaten", "attack", "rob", "checkout", "menu", "browse", "how", "counter_chat", "complain", "giveup", "give_11"}
+DEEDS = {"chat", "go", "help", "insult", "threaten", "attack", "rob", "checkout", "menu", "browse", "how", "counter_chat", "complain", "giveup", "give_11", "give_20"}
 WHEN = {"wronged", "heat"}
 
 

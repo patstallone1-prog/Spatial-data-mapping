@@ -119,6 +119,7 @@ o: Don't hang up. I can hear you thinking about hanging up.
 > 1 Hear out
 y: What.
 y: Go on. Say it.
+y: You're calling me. It must be bad.
 r: Jess called out, Marco's got a thing with his foot, and I'm wearing the apron. Me.
 r: There's eleven people in line and one of them's my mother.
 r: The delivery came early and it's all fish. Nobody ordered fish.
@@ -128,6 +129,7 @@ r: My kid's got a play. She's a tree. I can't miss the tree.
 >> 1 Agree
 y: Fine. I'm coming.
 y: Twenty minutes. Thirty.
+y: Give me twenty. I need pants.
 r: That's the nicest thing you've ever said to me.
 r: Run. Then look like you didn't.
 r: Good. Bring ice.
@@ -136,6 +138,7 @@ r: You're my favorite. Till close.
 >> 3 Ask money
 y: What's it worth?
 y: Double, or I'm asleep.
+y: Say a number, and I'll find my shoes.
 r: It's worth a job.
 r: Time and a half. And lunch. A bad lunch.
 r: Oh, now you do math.
@@ -143,6 +146,7 @@ r: I'll owe you. I owe everybody, get in line.
 >> 3 Refuse
 y: I can't.
 y: Not happening.
+y: I'm off. Look at the sheet. I'm off.
 r: Can't, or you're wearing pajamas?
 r: Okay. I'm writing it down. In pen.
 r: Fine, I'll ask the fish.
@@ -150,6 +154,7 @@ r: Yeah. Worth a shot. I hate you a little.
 > 3 Say busy
 y: Bad time.
 y: I'm in the middle of something.
+y: Can't talk. There's a thing going on here.
 r: So am I, and it's yours.
 r: Of what? No, don't tell me. I'm management.
 r: Call me back in ten, or don't come back at all. Joking. Am I?
@@ -158,6 +163,7 @@ r: Then text me. In words this time.
 > 2 Call sick
 y: I'm sick.
 y: It's my stomach.
+y: You don't want what I've got near the food.
 r: You sound great. You sound like you're outside.
 r: Which end? No. Forget I asked.
 r: Again? What are you eating?
@@ -194,6 +200,7 @@ o: Who's Gary? Why does everybody in this file know Gary?
 > 1 Hear out
 y: Go ahead.
 y: I'm listening.
+y: Give it to me straight.
 r: You show up, you wear a collar, you say eleven words. I'll send you the words.
 r: They've got a witness. She's ninety, and she's fantastic. That's a problem.
 r: Whatever you've posted anywhere, take it down. Then take down the picture of you taking it down.
@@ -202,6 +209,7 @@ r: Don't talk to anyone about this. That includes barbers.
 >> 2 Ask odds
 y: What are my chances?
 y: Just tell me. How bad?
+y: Do I need to buy a toothbrush?
 r: Better than the guy before you. He bit someone.
 r: Ask me again and they go down.
 r: It's a coin. It's a dirty coin.
@@ -209,6 +217,7 @@ r: I've had worse walk out. I've had better go out in a van.
 >> 2 Offer truth
 y: You want to know if I did it?
 y: Should I tell you what happened?
+y: There's a part I didn't tell you.
 r: God, no.
 r: Tell me and I'll have to know it.
 r: Tell your pillow.
@@ -216,6 +225,7 @@ r: I want to know what they can prove. That's a much shorter story.
 > 3 Put off
 y: Not now.
 y: Can this wait?
+y: I'm on the street. Not a good time.
 r: It can. You can't.
 r: After four. Before five. I nap at five.
 r: Sure. The state of California loves to wait.
@@ -223,6 +233,7 @@ r: Fine. Don't leave town. Don't leave the couch.
 > 2 Ask cost
 y: Is this call free?
 y: How much is this costing me?
+y: Is the clock running on this?
 r: It was, till you asked.
 r: You're at nine minutes, forty of it's me breathing.
 r: Less than bail.

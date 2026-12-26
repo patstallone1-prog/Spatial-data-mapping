@@ -274,7 +274,7 @@ y: That was me. I shouldn't have.
 y: I lost it. It won't happen again.
 y: I'm not going to hurt you. I came to say sorry.
 y: I feel sick about it. For what that's worth.
-r: [hothead] Sorry? You're sorry? Get that shit out of my face!
+r: [hothead] Sorry? You're sorry? Shove it!
 r: [hothead] Stay right there and I'll show you sorry.
 r: [hothead] Take that sorry and choke on it.
 r: [joker] Great. I'll tell my fucking ribs.
@@ -554,6 +554,14 @@ r: Oh, you're going to hate the next part, asshole!
 r: I get paid by the hour! Run!
 r: My partner's faster! Look left!
 r: Keep laughing!
+> 3 Stall
+y: Hold on! I've got a cramp!
+y: Give me a second! One second!
+y: Can we just talk about this?
+r: You've got till I get there!
+r: Cramp in the back of the car! Hands!
+r: We'll talk! Get on the ground and we'll talk!
+r: That's your second! It's over!
 @say arrested
 > 1 Cooperate
 y: I'm not fighting you.
@@ -611,3 +619,151 @@ r: And yet here you are. At my door. With your little bag.
 r: I did. She got a fair price.
 r: Funny. Say it again and the number drops.
 r: I've got a long memory and a short temper. Pick your next word.
+@say crash
+> 1 Apologize
+y: That was me. Shit, that was me.
+y: You all right? I didn't see you.
+y: My fault. I looked down for one second.
+r: One second! That's my whole bumper, that second!
+r: At least you said it. Everybody else starts with "you stopped short."
+r: Sorry doesn't pop a door back out.
+r: My coffee's in the dashboard. In it. In the vents.
+r: Yeah? Say that again when I've got my phone recording.
+> 2 Ask damage
+y: How bad is it on your side?
+y: Does it still drive?
+y: What'd I break?
+r: It's making a noise. Hear that? That's new.
+r: The door opens. It didn't use to open from there.
+r: The light's gone. The whole goddamn light.
+r: It rolls. My neck doesn't.
+> 2 Offer cash !give_20
+y: Here's twenty. For the paint.
+y: Take this. Nobody calls anybody.
+y: Twenty bucks, and we never met.
+> 3 Refuse blame
+y: I'm not saying whose fault it was.
+y: Let's not say anything we can't take back.
+y: It takes two cars to do this.
+r: One of them was parked at a light, genius.
+r: Oh, that's how it is. Okay. Smile for the picture.
+r: You just said "shit, my bad." I heard you through the glass!
+> 4 Blame them
+y: You stopped for nothing!
+y: Pick a lane! There's a whole street!
+y: Who brakes there? Who does that?
+r: For nothing? It was red! Red's the big one on top!
+r: I was in my lane! You're in my trunk!
+r: Oh, I hit you? With my back?
+r: Tell it to the guy with the clipboard, dumbass.
+> 5 Threaten !threaten
+y: Call this in and I'll fix the other side to match.
+y: You didn't see my plate. Say it.
+y: Get back in the car before I drag you out of it.
+r: Doors are locked! You hear that? Locked! I'm calling!
+r: I've got your plate, your face, and a bad neck, asshole.
+r: Keep talking. It's still recording.
+r: Okay, tough guy. Say it to the cops.
+@say doctor
+> 1 Thank doctor
+y: Thanks for putting me back together.
+y: You did good work, doc.
+y: I'd be dead. So, thanks.
+r: You were. For about a minute.
+r: Thank the nurse. She did the gross part.
+r: Don't thank me. Look both ways.
+r: Save it. You'll be back. Your kind always comes back.
+> 2 Ask injuries
+y: What did you do to me in there?
+y: Is anything still broken?
+y: Will this scar?
+r: Two pins, eleven stitches, and I missed lunch.
+r: Nothing you'd notice standing still. So stand still.
+r: Yes. Make up a better story than the real one.
+r: The bone's fine. The rest of you is a mess.
+> 2 Ask bill
+y: What's this going to cost me?
+y: Do I pay you now?
+y: How much for the ambulance?
+r: I fix legs. Billing breaks them.
+r: They mail it. Sit down before you open it.
+r: More than the car that hit you.
+> 3 Refuse advice
+y: I'm not taking a week off.
+y: I heal fast. I'm going.
+y: I'll sleep when I get home.
+r: Your ribs get a vote.
+r: Fine. Sign here. It says I told you so.
+r: You won't. But I get paid either way.
+> 4 Complain
+y: I waited three hours in there!
+y: That needle was a goddamn nail!
+y: The guy next to me was screaming the whole time.
+r: You were the guy next to you.
+r: You were unconscious for two of them.
+r: Everybody waits. The dying go first. You weren't good at it.
+r: That was the small one. The big one's for complainers.
+> 5 Insult
+y: You stitch like my uncle, and he does carpets.
+y: Did you find that diploma in a cereal box?
+y: I've been hurt less by the car.
+r: Get off my bed. I need it for somebody nice.
+r: And yet your arm's on the right way around.
+r: Next time I'll leave the glass in, asshole.
+@say medic
+> 1 Offer help
+y: What do you need? I've got two hands.
+y: Can I carry something?
+y: Tell me what to do.
+r: Hold that light. Not on my face. On the leg.
+r: Move those people back. All of them. You, too.
+r: Yeah. Be over there.
+r: Got a strong stomach? No? Then watch the road.
+> 2 Ask condition
+y: Are they going to make it?
+y: How bad is that?
+y: Is that supposed to bend there?
+r: They're yelling. I like yelling. Quiet's bad.
+r: No. It is not supposed to bend there.
+r: Ask me in ten minutes. Not nine.
+r: Bad enough. Don't let them see your face.
+> 3 Deny involvement
+y: I just got here. I didn't see a thing.
+y: Whatever they tell you, it wasn't me.
+y: They were like that when I walked up.
+r: Nobody asked. Interesting, though.
+r: Tell the cops. I just do blood.
+r: Sure. You're standing in it, but sure.
+> 4 Rush them
+y: What are you waiting for? Go!
+y: Get them in the damn truck already!
+y: Move faster! Look at that!
+r: I move them now, they don't walk again. Back up.
+r: You got a license to do this? No? Then shut up.
+r: Fast is how they got here!
+> 5 Insult
+y: My dog could tie that bandage.
+y: They sent the slow ones, huh?
+y: Is this your first day?
+r: You're in my goddamn light!
+r: Twenty hours on shift, and I get you.
+r: One more word, and you ride in the back with a strap on.
+@say kid
+> 1 Cheer on
+y: That's really good.
+y: You've got this.
+y: Nobody does that better than you.
+r: I know.
+r: You didn't even see the good part.
+r: My brother says it's dumb. He's dumb.
+r: Watch this. Watch. You're not watching.
+> 2 Small talk !chat
+> 2 Tell joke
+y: What do you call a pigeon in a suit?
+y: Why did the seagull cross the road?
+y: Knock, knock.
+r: That's not funny. Do another one.
+r: I heard that one when I was four.
+r: Ha! Wait. I don't get it.
+r: My grandpa tells it better. He falls down.
+> 3 Leave !go

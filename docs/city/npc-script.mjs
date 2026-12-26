@@ -169,6 +169,12 @@ const allows = (topic, c, ctx) => {
 };
 //: At most this many at once: they are picked with the keys 1 to 6.
 export const MOST = 6;
+//: More than fit: the first ones of the list, but a kind one, the way out and a hard one are never what is cut.
+export function fewest(list, most = MOST) {
+  if (list.length <= most) return list;
+  const must = [list.find((h) => h.tone === 1), list.find((h) => h.does === "go" || h.id === "leave"), list.find((h) => h.tone >= 4)].filter(Boolean), rest = list.filter((h) => !must.includes(h));
+  return list.filter((h) => must.includes(h) || rest.indexOf(h) < most - must.length);
+}
 //: Politest first, most aggressive last; of one tone, as they were written.
 const WORST = { threaten: 1, rob: 2, attack: 3 };
 export const byTone = (hints) => hints.map((h, i) => [h, i]).sort(([a, i], [b, j]) => (a.tone ?? 3) - (b.tone ?? 3) || (WORST[a.does] || 0) - (WORST[b.does] || 0) || i - j).map(([h]) => h);

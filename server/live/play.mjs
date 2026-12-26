@@ -416,7 +416,7 @@ export class LivePlay {
     if (deed === "rob") return robbery.free() && robbery.armed() && (this.counter.is(w?.id) ? Boolean(robbery.till()) : d <= this.R.crime.robbery.reach_m && this.people.some((q) => q.id === e?.id && !q.down && !q.clerk));
     if (deed === "checkout") return Boolean(this.shopping.now) && this.shopping.bill().lines.length > 0;
     if (deed === "giveup") return Boolean(this.police.chase?.on) && !this.car.active && this.police.units().some((u) => Math.hypot((u.officer || u).x - this.at.x, (u.officer || u).z - this.at.z) < 45);
-    if (deed.startsWith("give_")) { const W = this.world(); return d < 4 && Boolean(W?.purse) && W.purse(p).cash >= this.R.money(Number(deed.slice(5))); }
+    if (deed.startsWith("give_")) { const W = this.world(); return d < (e?.car ? 9 : 4) && Boolean(W?.purse) && W.purse(p).cash >= this.R.money(Number(deed.slice(5))); }
     return false;
   }
   //: Done, as you say it. (``swung``: Unreal throws the arm; the blow is this one, so it does not ask for another.)
@@ -444,11 +444,23 @@ export class LivePlay {
     const at = this.at;
     if (this.moment || this.courtroom.active) return null;
     if (this.riding) { const id = `${this.riding.kind === "taxi" ? "cab" : "bus"}:${this.riding.id}`; return { set: "driver", who: { id, name: "Driver", age: 47, job: this.riding.kind === "taxi" ? "taxi_driver" : "bus_driver" }, at: { id, x: at.x, z: at.z } }; }
-    const near = this.police.units().map((u) => ({ u, o: u.officer || u, d: Math.hypot((u.officer || u).x - at.x, (u.officer || u).z - at.z) })).sort((a, b) => a.d - b.d)[0]; if (!near) return null;
+    const near = this.police.units().map((u) => ({ u, o: u.officer || u, d: Math.hypot((u.officer || u).x - at.x, (u.officer || u).z - at.z) })).sort((a, b) => a.d - b.d)[0]; if (!near || (near.d > 16 && !this.police.locked)) return this.helpSetting();
     const { u, o, d } = near, id = u.officer ? `officer:${u.id}` : u.id, how = (set) => ({ set, who: { id, name: "Officer", age: 38, role: "police" }, at: { id, x: o.x, z: o.z } });
     if (this.police.locked) return d < 5 ? how("arrested") : null;
     if (u.stop) return u.stop.outcome === "cite" && u.stop.step === "talk" ? how("stopped") : null;
-    return this.police.chase?.on && !this.car.active && d < 16 ? how("chased") : null;
+    return this.police.chase?.on ? (!this.car.active && d < 16 ? how("chased") : null) : this.helpSetting();
+  }
+  //: The driver whose car you have just run into, the doctor who has just let you go, a crew at work on somebody at your feet.
+  helpSetting() {
+    const at = this.at, now = this.now(), B = this.bumped, S = this.seenBy;
+    if (B) {
+      const v = this.live.vehicles.find((q) => q.id === B.id) || B, p = this.live.roster.people.get(B.owner), on = this.bar?.midTalk("crash");
+      if (!p || now - B.t > (on ? 45_000 : 15_000) || Math.hypot(v.x - at.x, v.z - at.z) > 9) this.bumped = null;
+      else { if (on && !this.wrecks.has(B.id)) this.live.drivers.stop(B.id, { who: "me", speed: B.speed, x: B.x, z: B.z, yaw: B.yaw, until: Date.now() / 1000 + 4 }); return { set: "crash", who: { ...p, id: B.owner }, at: { id: B.owner, x: v.x, z: v.z, car: true, person: p } }; }
+    }
+    if (S && now - S.t < 14_000) return { set: "doctor", who: S.who, at: { id: S.who.id, x: at.x, z: at.z } };
+    const m = this.car.active ? null : this.scenes.people().find((q) => q.work === "treat" && Math.hypot(q.x - at.x, q.z - at.z) < 4);
+    return m ? { set: "medic", who: { ...m.person, id: m.person?.id || m.id }, at: m } : null;
   }
   witnesses(x, z, but = null) { return Math.min(5, this.people.filter((q) => q.id !== but && !q.down && seesIt(this.R, q, { x, z }, { range_m: this.R.damage.witness_reach_m, blocked: (...a) => this.sight(...a) })).length); }
   //: X, empty-handed: whoever is in front of you, within reach. The blow lands as the fist gets there.
@@ -629,6 +641,7 @@ export class LivePlay {
       this.lastHit = T;
       const other = v.speed || 0, rel = Math.abs(speed - other * Math.cos((v.yaw || 0) - c.yaw)), owner = v.vehicle?.owner || null, who = owner && this.live.roster.people.get(owner);
       if (rel < 1.2) return;
+      if (owner && !v.parked) this.bumped = { id: v.id, owner, t: this.now(), speed: rel, x: v.x, z: v.z, yaw: v.yaw || 0 };
       this.sounds.hear(rel > 6 ? "crash" : "crash_small", v);
       if (rel >= 7) this.wrecks.set(v.id, { x: v.x, z: v.z, yaw: v.yaw || 0 });
       else this.live.drivers.stop(v.id, { who: "me", speed: rel, x: v.x, z: v.z, yaw: v.yaw, until: Date.now() / 1000 + 8 });
@@ -681,7 +694,7 @@ export class LivePlay {
       const h = this.home(); if (h) this.put(h.x, this.at.y, h.z, h.yaw);
       this.car.out = this.now(); this.car.vehicle = null;
       this.card("fatal", "You were rushed to the hospital and revived", [`${String(d.cause || "your injuries").replace(/_/g, " ")}`, `Back on your feet at ${Math.round(d.after?.health ?? 50)} health`, `Owed to the hospital: ${this.R.fmt(d.fee || 0)}`], [{ id: "ok", word: "Continue", run: () => this.send("acknowledge_death", {}) }]);
-      this.wards = (this.wards || 0) + 1; this.overYou("doctor:ward", "doctor", this.wards > 1 && this.wards % 2 === 0 ? "again" : "discharge", 51);
+      this.wards = (this.wards || 0) + 1; this.overYou("doctor:ward", "doctor", this.wards > 1 && this.wards % 2 === 0 ? "again" : "discharge", 51); this.seenBy = { t: this.now(), who: { id: "doctor:ward", name: "Doctor", age: 51, role: "doctor" } };
     }, 2800);
   }
 

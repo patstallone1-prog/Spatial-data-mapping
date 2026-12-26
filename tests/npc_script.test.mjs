@@ -294,15 +294,15 @@ test("an answer belongs to what was asked: two questions under one word have eac
 });
 
 test("what you can do with each kind of person: a tone, no two alike, lines of your own and answers by temper", () => {
-  assert.deepEqual(Object.keys(script.choices).sort(), ["arrested", "banker", "chased", "counter", "driver", "face", "friend", "guard", "hurt", "officer", "stopped", "street"]);
+  assert.deepEqual(Object.keys(script.choices).sort(), ["arrested", "banker", "chased", "counter", "crash", "doctor", "driver", "face", "friend", "guard", "hurt", "kid", "medic", "officer", "stopped", "street"]);
   for (const [set, hints] of Object.entries(script.choices)) {
     assert.equal(new Set(hints.map((h) => h.word)).size, hints.length, set);
-    if (set !== "chased") assert.ok(hints.some((h) => h.tone === 1) && hints.some((h) => [2, 3].includes(h.tone) || set === "face") && hints.some((h) => h.tone >= 4), set);
+    if (set === "kid") assert.ok(hints.every((h) => h.tone <= 3), "nobody is hard on a child"); else assert.ok(hints.some((h) => h.tone === 1) && hints.some((h) => [2, 3].includes(h.tone) || set === "face") && hints.some((h) => h.tone >= 4), set);
     for (const h of hints) {
       assert.ok(named(h), h.id);
       if (["chat", "go", "help", "rob", "checkout", "menu", "browse", "how", "counter_chat"].includes(h.does)) continue;
       assert.ok(h.you.length >= 3, `${h.id}: ${h.you.length} of yours`);
-      if (["attack", "giveup", "complain"].includes(h.does)) continue;
+      if (["attack", "giveup", "complain", "give_20"].includes(h.does)) continue;
       assert.ok(h.replies.length >= 3, `${h.id}: ${h.replies.length} of theirs`);
       if (["street", "hurt"].includes(set) && ["insult", "threaten"].includes(h.does)) for (const t of S.TEMPERS) assert.ok(h.replies.some((l) => l.who?.temper?.includes(t)), `${h.id} ${t}`);
     }

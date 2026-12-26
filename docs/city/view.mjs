@@ -2989,10 +2989,10 @@ diffuseColor.rgb *= kbCloth;`);
   function talkCan(deed, who, e) {
     const p = self(), d = e ? Math.hypot(e.x - me().x, e.z - me().z) : Infinity;
     if (!p) return false;
-    if (deed === "attack") return d <= R.tools.reach_m && !e.down && !pose.kind && !car.active && !transit.ride && swingOf(R, p.hands, p.vitals.strength).ok;
+    if (deed === "attack") return (!e || visible.people.some((q) => q.id === e.id)) && d <= R.tools.reach_m && !e.down && !pose.kind && !car.active && !transit.ride && swingOf(R, p.hands, p.vitals.strength).ok;
     if (deed === "threaten") return d < 6;
     if (deed === "giveup") return Boolean(police.chase?.on) && !car.active && police.units().some((u) => Math.hypot((u.officer || u).x - me().x, (u.officer || u).z - me().z) < 45);
-    if (deed.startsWith("give_")) return d < 4 && Boolean(view?.ledger) && purseOf(view.ledger, p.account).cash >= R.money(Number(deed.slice(5)));
+    if (deed.startsWith("give_")) return d < (e?.car ? 9 : 4) && Boolean(view?.ledger) && purseOf(view.ledger, p.account).cash >= R.money(Number(deed.slice(5)));
     return false;
   }
   //: Done, as you say it: the punch is X's own, thrown at them.
@@ -3010,7 +3010,7 @@ diffuseColor.rgb *= kbCloth;`);
     talking.until = 0;
     if (does === "leave") return;
     const inc = { id: `words:${who.id}:${Math.round(now)}`, kind: "words", x: at.x, z: at.z, t0: now, byYou: true, seen: new Set() }, mind = temperamentOf(e.person || { id: who.id });
-    reacting.set(e.id, { ix: you.x, iz: you.z, at, off: 0, far: REACT.flee_m[0] + (REACT.flee_m[1] - REACT.flee_m[0]) * (1 - mind.nerve), inc, victim: true, kind: { swing: "fight", run: "flee", call: "call" }[does], until: now + { swing: 5000, run: 9000, call: 12_000 }[does] });
+    if (visible.people.some((q) => q.id === e.id)) reacting.set(e.id, { ix: you.x, iz: you.z, at, off: 0, far: REACT.flee_m[0] + (REACT.flee_m[1] - REACT.flee_m[0]) * (1 - mind.nerve), inc, victim: true, kind: { swing: "fight", run: "flee", call: "call" }[does], until: now + { swing: 5000, run: 9000, call: 12_000 }[does] });
     const r = await send("confront", { npc: { id: who.id, name: who.name, x: at.x, z: at.z }, kind, does });
     if (!r.ok) { reacting.delete(e.id); return; }
     const re = reacting.get(e.id);
@@ -3022,11 +3022,25 @@ diffuseColor.rgb *= kbCloth;`);
     const you = me();
     if (transit.ride) { const id = `ride:${transit.ride.vehicle || transit.ride.kind}`; return { set: "driver", who: { id, name: "Driver", age: 47, job: transit.ride.kind === "taxi" ? "taxi_driver" : "bus_driver" }, at: { id, x: you.x, z: you.z } }; }
     const near = police.units().map((u) => ({ u, o: u.officer || u })).map((q) => ({ ...q, d: Math.hypot(q.o.x - you.x, q.o.z - you.z) })).sort((a, b) => a.d - b.d)[0];
-    if (!near) return null;
+    if (!near || (near.d > 16 && !police.locked)) return helpSetting(you);
     const { u, o, d } = near, id = u.officer ? `officer:${u.id}` : u.id, how = (set) => ({ set, who: { id, name: "Officer", age: 38, role: "police" }, at: { id, x: o.x, z: o.z } });
     if (police.locked) return d < 5 ? how("arrested") : null;
     if (u.stop) return u.stop.outcome === "cite" && u.stop.step === "talk" ? how("stopped") : null;
-    return police.chase?.on && !car.active && d < 16 ? how("chased") : null;
+    return police.chase?.on ? (!car.active && d < 16 ? how("chased") : null) : helpSetting(you);
+  }
+  //: The driver whose car you have just run into (they sit there looking at it for as long as you talk), the
+  //: doctor who has just let you go, and a crew at work on somebody at your feet.
+  let bumped = null, seenBy = null;
+  function helpSetting(you) {
+    const now = performance.now();
+    if (bumped) {
+      const v = drawnCars.find((q) => q.id === bumped.id), p = district.roster?.people.get(bumped.owner), on = talkBar?.midTalk("crash");
+      if (!v || !p || now - bumped.t > (on ? 45_000 : 15_000) || Math.hypot(v.x - you.x, v.z - you.z) > 9) bumped = null;
+      else { if (on) district.drivers?.stop(v.id, { ...bumped.stop, x: v.x, z: v.z, yaw: v.yaw, until: Date.now() / 1000 + 4 }); return { set: "crash", who: speakerOf({ id: p.id ?? bumped.owner, person: p }) || { id: bumped.owner, name: p.name }, at: { id: bumped.owner, x: v.x, z: v.z, car: true, person: p } }; }
+    }
+    if (seenBy && now - seenBy.t < 14_000) return { set: "doctor", who: seenBy.who, at: { id: seenBy.who.id, x: you.x, z: you.z } };
+    const m = car.active || moments.busy ? null : scenes.people().find((q) => q.work === "treat" && Math.hypot(q.x - you.x, q.z - you.z) < 4);
+    return m ? { set: "medic", who: { ...m.person, id: m.person?.id || m.id }, at: m } : null;
   }
   async function askFavour(who, kind, { offer = 0 } = {}) {
     const e = (visible.people || []).find((x) => x.id === who.id || x.person?.id === who.id), person = e?.person, tt = fleetAt(Date.now());
@@ -4137,8 +4151,9 @@ diffuseColor.rgb *= kbCloth;`);
         car.kick = { t0: now, w: b.w, vx: b.vx - fx0 * ahead, vz: b.vz - fz0 * ahead }; }
       jolts.set(v.id, { t0: now, speed: rel }); district.drivers?.stop(v.id, { who: "me", speed: rel, x: v.x, z: v.z, yaw: v.yaw, until: Date.now() / 1000 + 8 });
       if (rel >= 5) debrisAt((car.x + v.x) / 2, (car.z + v.z) / 2, car.yaw, rel);
-      noteIncident("crash", (car.x + v.x) / 2, (car.z + v.z) / 2, true);
       const owner = v.vehicle?.owner;
+      if (owner && !v.parked) bumped = { id: v.id, owner, t: now, stop: { who: "me", speed: rel } };
+      noteIncident("crash", (car.x + v.x) / 2, (car.z + v.z) / 2, true);
       // Where each was struck: about the middle of where the two bodies meet.
       const mx = meet.contact.x, mz = meet.contact.z, where = { mine: { ...zoneOn(car, mx, mz), bias: meet.contact.bias }, other: whereOn(meet.contact) };
       // Each crushed by its own stiffness where it was struck, and their glass (bodies.mjs meet).
@@ -12143,7 +12158,7 @@ ${HOMES_CSS}
     if (!yes) return;
     const r = await send("treatment", { fee: quote.fee });
     if (!r.ok) { notify(r.error || "The clinic couldn't treat you."); return; }
-    staff("doctor", "discharge", 52);
+    staff("doctor", "discharge", 52); seenBy = { t: performance.now(), who: { id: `doctor:${place?.id || "clinic"}`, name: "Doctor", age: 52, role: "doctor" } };
     leaveShop();
     if (r.billed) popUp(-r.billed, "hospital treatment (billed)");
     popUp(null, "Treated: back to full health", 3.6);

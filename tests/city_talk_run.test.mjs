@@ -20,7 +20,7 @@ test("every talk is up to six named deeds, politest first, no two alike, and alw
     assert.ok(c.begin().text);
     for (let i = 0; i < 12 && !c.over; i += 1) {
       const o = c.options();
-      assert.ok(o.length >= 2 && o.length <= 6, JSON.stringify(o));
+      assert.ok(o.length >= 3 && o.length <= 6, JSON.stringify(o));
       for (const x of o) assert.ok(x.word.split(" ").length <= 2 && x.word.length < 20, x.word);
       assert.ok(o.some((x) => x.word === "Leave"), JSON.stringify(o.map((x) => x.word)));
       assert.ok(o.every((x, n) => !n || x.tone >= o[n - 1].tone)); assert.equal(new Set(o.map((x) => x.word.toLowerCase())).size, o.length);
@@ -109,5 +109,8 @@ test("an officer, a guard, somebody you hurt, one who has stopped you: each has 
   assert.deepEqual(words({ job: "security_guard" }), ["Sympathize", "Ask job", "Test them", "Leave", "Insult", "Attack"]);
   assert.deepEqual(words({}, { set: "hurt" }), ["Apologize", "Check injuries", "Leave", "Blame them", "Threaten", "Attack"]);
   assert.deepEqual(words({}, { set: "stopped" }), ["Cooperate", "Ask why", "Beg off", "Make excuse", "Argue", "Insult"]);
-  assert.deepEqual(words({}, { set: "chased" }), ["Give up", "Plead innocence", "Taunt"]);
+  assert.deepEqual(words({}, { set: "crash" }), ["Apologize", "Ask damage", "Offer cash", "Refuse blame", "Blame them", "Threaten"]);
+  assert.deepEqual(words({}, { set: "doctor" }), ["Thank doctor", "Ask injuries", "Ask bill", "Refuse advice", "Complain", "Insult"]);
+  assert.deepEqual(words({}, { set: "medic" }), ["Offer help", "Ask condition", "Deny involvement", "Rush them", "Insult"]);
+  assert.deepEqual(words({}, { set: "chased" }), ["Give up", "Plead innocence", "Stall", "Taunt"]);
 });

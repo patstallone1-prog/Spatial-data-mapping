@@ -8,7 +8,7 @@
 // A choice may be a deed (``does``): ``can(does)`` says whether it can really be done here, and it is not
 // offered where it cannot. What a pick gives back: {said, line, ends, deed, fallout, favour}.
 import { FAVOURS, favourLine } from "./npc-favours.mjs";
-import { MOST, answerChoice, answerTalk, byTone, choicesFor, firstOf, openTalk, phoneCall, react, reactKinds, serviceSay, temperOf } from "./npc-script.mjs";
+import { MOST, answerChoice, answerTalk, byTone, choicesFor, fewest, firstOf, openTalk, phoneCall, react, reactKinds, serviceSay, temperOf } from "./npc-script.mjs";
 
 //: Asking a hand: the choice's name, its tone, and what your character says.
 export const ASKS = [["carry", "Carry this", 1, "Grab the other end of this."], ["wait", "Wait here", 2, "Stay here a minute. Don't wander off."], ["come", "Come along", 2, "Come with me. It'll take a minute."],
@@ -25,8 +25,8 @@ const FALLOUT = {
   threaten: { hothead: "swing", joker: "call", nervous: "run", cold: "call", chatty: "call" },
 };
 export function falloutOf(deed, person, set = "street") {
-  if (!FALLOUT[deed] || set === "officer" || set === "driver") return FALLOUT[deed] ? "stand" : null;
-  if (set === "counter") return deed === "threaten" ? "call" : "stand";
+  if (!FALLOUT[deed] || ["officer", "driver", "doctor", "medic"].includes(set)) return FALLOUT[deed] ? "stand" : null;
+  if (set === "counter" || set === "crash") return deed === "threaten" ? "call" : "stand";
   return FALLOUT[deed][temperOf(person)];
 }
 
@@ -94,8 +94,8 @@ export class Conversation {
     } else for (const o of own) add(o);
     if (!out.length) out.push({ id: "chat", word: "Small talk", tone: 2, say: "", does: "chat" });
     // (A child, and whoever has no list of their own: there is always a way to go.)
-    if (!out.some((o) => o.does === "go" || o.id === "leave") && !["chased", "arrested", "stopped", "driver"].includes(this.set)) out.push({ id: "go", word: "Leave", tone: 3, say: "I'm done. Later.", does: "go" });
-    return byTone(out.slice(-MOST));
+    if (!out.some((o) => o.does === "go" || o.id === "leave") && !["chased", "arrested", "stopped", "driver", "crash", "doctor", "medic"].includes(this.set)) out.push({ id: "go", word: "Leave", tone: 3, say: "I'm done. Later.", does: "go" });
+    return byTone(fewest(out));
   }
   //: One picked. Returns {said, line, ends, deed, fallout, favour}: your line, theirs (null: none yet), whether it
   //: is over; what is really done (``deed``) as you say yours; what comes of it (``fallout``) as they say theirs;

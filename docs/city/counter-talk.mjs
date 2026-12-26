@@ -6,7 +6,7 @@
 // ``kind``: clerk.mjs CLERK_KINDS; ``met``: they have greeted you already; ``can(deed)``: whether it can really
 // be done here: "checkout" (there is something to pay for), "menu" or "browse", "rob" (a weapon in your hand,
 // at the till), "attack". No page, no clock. Pure (tests/live_counter.test.mjs).
-import { MOST, answerChoice, byTone, choicesFor, clerkSay } from "./npc-script.mjs";
+import { answerChoice, byTone, choicesFor, clerkSay, fewest } from "./npc-script.mjs";
 import { falloutOf } from "./talk-run.mjs";
 
 const WORDS = { how: "how", counter_chat: "chat", complain: "complain" };
@@ -20,7 +20,7 @@ export class CounterTalk {
     if (this.over) return [];
     const key = `${this.turn}|${this.heat}`;
     if (this.offers?.key !== key) this.offers = { key, all: choicesFor("counter", this.who, this.context(), { can: () => true, flags: { heat: this.heat > 0 } }) };
-    return byTone(this.offers.all.filter((o) => !o.does || WORDS[o.does] || ["go", "insult"].includes(o.does) || this.can(o.does)).slice(0, MOST));
+    return byTone(fewest(this.offers.all.filter((o) => !o.does || WORDS[o.does] || ["go", "insult"].includes(o.does) || this.can(o.does))));
   }
   pick(id) {
     const o = this.options().find((q) => q.id === id);

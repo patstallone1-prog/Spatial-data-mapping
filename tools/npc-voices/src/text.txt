@@ -22,6 +22,12 @@ r: not yet
 r: just show up. thats most of it
 r: i would be. but show up on time and it helps
 r: some. ill tell you when its a lot
+> 4 Doubt them
+y: are you even a real lawyer
+r: theres a diploma. somewhere
+r: real enough. im free on a tuesday arent i
+r: ask the last guy. well you cant, visiting hours
+r: want a different one? takes six weeks
 @text lawyer hello
 m: {name}, {lawyer} here from {firm}. {charge}. were up {when}. {odds} right now, could move
 @text lawyer hello
@@ -59,6 +65,12 @@ r: no. judge wont move it
 r: i tried this morning. denied
 r: we used that up last time
 r: they said no and they werent nice about it
+> 4 Complain
+y: you never tell me shit
+r: im telling you now
+r: i have 90 of you. ninety
+r: ok. here i am. telling you
+r: you want updates or you want me working
 @text lawyer updates
 m: other lawyer sent over discovery, its all blank pages
 @text lawyer updates
@@ -126,6 +138,18 @@ r: upstairs, {court}. gray suit
 r: {court}. follow the signs
 r: im on the bench outside {court}
 r: {court}. ask the guy at the metal detector
+> 3 Warn late
+y: running late. stall them
+r: stall them with what
+r: ill ask about the parking. you have 10 min
+r: run
+r: the judge just looked at her watch
+> 4 Refuse
+y: im not coming
+r: then they send a car. with lights on it
+r: yes you are
+r: thats a second charge. get dressed
+r: ok. so i pack your toothbrush?
 @text lawyer hour_before
 m: im in {court}. theyre starting
 @text lawyer hour_before
@@ -267,6 +291,12 @@ r: lol no
 r: you get a different key
 r: theres half a cake in the fridge. ask whose
 r: nope. back to work
+> 1 Accept
+y: ill take it. thanks
+r: good. dont get weird about it
+r: keys are in the drawer
+r: you earned it. dont tell the others the number
+r: see you early
 @text boss promoted
 m: The raise went through. You're now a {title} at {pay}.
 @text boss promoted
@@ -297,6 +327,12 @@ r: yeah. go home sometimes
 r: tell me about it, i do the schedule
 r: most people quit by then
 r: yeah. you ok?
+> 4 Demand more
+y: thats it? thats the bonus?
+r: thats it
+r: its more than i got
+r: theres also a mug
+r: you want zero? i can do zero
 @text boss milestone
 m: got your pay. {hours} hours. got you {bonus} bonus. solid week.
 @text boss milestone
@@ -327,6 +363,12 @@ r: {pay}. thats it
 r: for now
 r: its what i got when i started
 r: yeah. sucks, i know
+> 3 Hesitate
+y: let me think about it
+r: think till lunch
+r: there wasnt a question in there
+r: ok. the other guy isnt thinking
+r: what is there to think about
 @text boss stepped_up
 m: {name} you're {title} now. they ask you, not me. {pay}
 @text boss stepped_up
@@ -357,6 +399,12 @@ r: a second's fine
 r: ill circle once
 r: i can do a minute
 r: ok but be down there
+> 4 Rush them
+y: you said that ten minutes ago
+r: and its still true
+r: tell the bus that
+r: want to drive? i can throw you the keys
+r: ok i yelled at the light. nothing
 @text driver coming
 m: almost to your place. {minutes} min
 @text driver coming
@@ -387,6 +435,12 @@ r: {seconds} seconds. not a minute
 r: cant. {seconds} sec
 r: im blocking a bus. {seconds} seconds
 r: {seconds} sec is what i got
+> 4 Rush them
+y: other side of the street. move it over
+r: you have legs
+r: theres a truck there. look up
+r: no. im the one with the blinkers
+r: clocks still going
 @text driver here
 m: here. cant stop long, {seconds} sec
 @text driver here
@@ -417,6 +471,12 @@ r: could've said
 r: ok. going
 r: tell me sooner next time
 r: shit. ok
+> 4 Insult
+y: go then, asshole
+r: going
+r: one star back at you
+r: you just paid 5 bucks to say that
+r: gone. enjoy the walk
 @text driver leaving
 m: you coming or not. {seconds} sec
 @text driver leaving
@@ -447,6 +507,12 @@ r: im on the bridge already
 r: no. book another one
 r: got a fare in back now
 r: too late
+> 1 Apologize
+y: my bad. i couldnt find my shoes
+r: happens. theres a fee tho
+r: found them now?
+r: ok. order another one. not me
+r: shoes. ok
 @text driver left
 m: couldnt wait. try another one
 @text driver left
@@ -477,6 +543,12 @@ r: fine by me
 r: ok
 r: great
 r: wasnt going to
+> 1 Say thanks
+y: thanks for waiting
+r: sure. seatbelt
+r: dont thank me yet, theres roadwork
+r: ok. dont eat back there
+r: five stars says it better
 @text driver aboard
 m: belt on
 @text driver aboard
@@ -514,6 +586,12 @@ r: 2b says its yours
 r: well its got to go
 r: somebody carried it up there. by tonight
 r: i dont care whose. move it
+> 4 Insult
+y: fix the ceiling and ill pay for the ceiling
+r: its up isnt it
+r: rent first. ceiling is a feature
+r: im sending someone. for the rent
+r: you want out? theres a line down the block
 @text landlord rent
 m: where is this month's rent
 @text landlord rent
