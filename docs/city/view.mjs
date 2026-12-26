@@ -2755,7 +2755,7 @@ diffuseColor.rgb *= kbCloth;`);
     clerk.el?.remove();
     clerk.el = h("div", { id: "city-clerk", className: "glass", role: "dialog", "aria-label": `${e.person.name}, the ${line.who}` },
       h("b", { textContent: `${e.person.name.split(" ")[0]}, the ${line.who}` }), h("p", { textContent: said.text }),
-      h("div", { style: "display:flex;flex-wrap:wrap;gap:6px" }, ...list.map((o, n) => h("button", { type: "button", className: "say", title: o.say || o.word, onclick: () => clerkPick(n + 1) }, h("kbd", { textContent: String(n + 1), style: "margin-right:6px" }), o.word))));
+      h("div", { style: "display:flex;flex-wrap:wrap;gap:6px" }, ...list.map((o, n) => h("button", { type: "button", className: "say", title: o.say || o.word, onclick: () => clerkPick(n + 1) }, h("kbd", { textContent: String(n + 1) }), o.word))));
     doc.body.append(clerk.el);
     clerk.id = e.id; clerk.at = { x: e.x, z: e.z };
   }
@@ -2775,11 +2775,13 @@ diffuseColor.rgb *= kbCloth;`);
     hideClerk(); clerk.dismissed = e.id; clerk.said = [...clerk.said, r.said?.id, r.line?.id].filter(Boolean).slice(-24);
     const mine = r.said && talkBar?.tell("!you", { id: "!you", name: "You", sex: ctx.avatarSex?.() || null, age: 30 }, r.said, me(), { db: 66 }), wait = mine ? mine.took + 0.2 : 0;
     if (r.deed) talkDo(r.deed, who, e, { place, line });
-    if (r.line) talkBar?.later(e.id, { ...who, role: "shopkeeper" }, r.line, { x: e.x, z: e.z }, wait);
+    // (Their answer is read in the box, if it comes back; else over it.)
+    const back = !r.ends && !["menu", "browse", "checkout"].includes(r.deed);
+    if (r.line) talkBar?.later(e.id, { ...who, role: "shopkeeper" }, r.line, { x: e.x, z: e.z }, wait, { boxed: back });
     if (r.fallout) setTimeout(() => talkFallout(r.fallout, who, e), wait * 1000);
     // (Not over: the box is back with their answer once you have said yours.)
     const visit = clerk.visits;
-    if (!r.ends && !["menu", "browse", "checkout"].includes(r.deed)) setTimeout(() => { if (clerk.visits === visit && !clerk.el && clerk.dismissed === e.id && placeInside()?.id === place.id && Math.hypot(e.x - me().x, e.z - me().z) < 4) { clerk.dismissed = null; drawClerk(place, e, line, r.line, true); } }, wait * 1000);
+    if (back) setTimeout(() => { if (clerk.visits === visit && !clerk.el && clerk.dismissed === e.id && placeInside()?.id === place.id && Math.hypot(e.x - me().x, e.z - me().z) < 4) { clerk.dismissed = null; drawClerk(place, e, line, r.line, true); } }, wait * 1000);
     return true;
   }
   //: Whether someone serving is in front of you (half a second at a time): they greet you once as
@@ -6910,6 +6912,7 @@ diffuseColor.rgb *= kbCloth;`);
       heldHidden = true;
       flying.push({ mesh, path, t0: performance.now(), each: 20, done: async () => {
         heldHidden = false;
+        if (hit) talkBar?.did("punch", { id: hit.id, x: hit.x, z: hit.z, by: "you" });
         const r = await send("throw", { item, to: { x: end[0], z: end[2], y: end[1] }, hit: hit ? { id: hit.id, name: hit.person?.name, role: hit.person?.role, x: hit.x, z: hit.z, yaw: hit.yaw } : null, witnesses: witnessesNear(end[0], end[2], hit?.id ?? null) });
         if (!r.ok) { notify(r.error); return; }
         if (r.dropped) letGo(r.dropped, r.landed, { x: end[0], y: end[1] + 0.03, z: end[2] }, { v: hit ? [fx * 0.5, 0, fz * 0.5] : [fx * vh * 0.6, stopped ? 0 : Math.abs(vy) * 0.2, fz * vh * 0.6], w: [vh * fz, 1, -vh * fx] });
@@ -7406,6 +7409,8 @@ diffuseColor.rgb *= kbCloth;`);
     const fling = () => ({ t0: performance.now(), x: q.x, z: q.z, dx, dz, speed: 2, throw: 0.8 + (re?.capture_m || 0) });
     if (re?.kind === "fall") flings.set(q.id, fling());
     else if (re) staggers.set(q.id, staggerOf(re, re.steps, dx, dz, q));
+    // (They cry out as it lands: this too once waited for the server, up to two seconds.)
+    talkBar?.did("punch", { id: q.id, x: q.x, z: q.z, by: "you" });
     const policeNear = Boolean(patrol.phase) || visible.people.some((e) => e.id !== q.id && ["police", "patrol"].includes(e.person?.role) && Math.hypot(e.x - q.x, e.z - q.z) < 45);
     const phone = carriesPhone(q.person);
     const r = await send("strike_person", { npc: { id: q.id, name: q.person?.name, role: q.person?.role, phone: phone !== false, age: q.person?.age ?? q.person?.base?.age, strength: re?.victim.strength, x: q.x, z: q.z, yaw: q.yaw },
@@ -7413,7 +7418,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (!r.ok) { notify(r.error); return; }
     // Caught or not (law.mjs): an officer struck arrests you; otherwise it waits on who saw it.
     if (r.offence) { if (r.arrest) police.arrestNow(r.offence, { x: q.x, z: q.z }); else police.crime(r.offence, { x: q.x, z: q.z }, { victim: { id: q.id, name: q.person?.name, phone } }); }
-    talkBar?.did(r.down ? "down" : "punch", { id: q.id, x: q.x, z: q.z, by: "you" });
+    if (r.down) talkBar?.did("down", { id: q.id, x: q.x, z: q.z, by: "you" });
     const name = q.person?.name || "them";
     if (r.down) {
       // (Down by their injury, though the blow alone left them standing: they go down from where

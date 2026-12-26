@@ -379,7 +379,7 @@ export function createTalkBar(v) {
       if (!after) hush(id); queue.push({ t: now + wait, who: id, run: () => speak(id, who, line, e || v.me()) });
     },
     //: Said by ``who`` in ``wait`` seconds (their answer, once you have said yours), unless something happens to them first.
-    later(id, who, line, at, wait = 0) { hush(id); heard(line.id); queue.push({ t: now + wait, who: id, run: () => { const e = v.people().find((q) => q.id === id) || at; show(who.name?.split(" ")[0], line.text, speak(id, who, line, e)); } }); },
+    later(id, who, line, at, wait = 0, { boxed = false } = {}) { hush(id); heard(line.id); queue.push({ t: now + wait, who: id, run: () => { const e = v.people().find((q) => q.id === id) || at; const took = speak(id, who, line, e); if (!boxed) show(who.name?.split(" ")[0], line.text, took); } }); },
     says: (id) => { const s = speaking.get(id); return Boolean(s && now < s.until); },
     //: Clicked, or gone up to: they speak now.
     start: (entry, topic) => { if (!S.ready) return false; if (S.conv) end(); return begin(entry, topic); },

@@ -476,6 +476,8 @@ export class LivePlay {
     const q = best, L = Math.max(bd, 0.05), dx = (q.x - at.x) / L, dz = (q.z - at.z) / L;
     await new Promise((r) => setTimeout(r, 260));
     this.sounds.hear("punch", q);
+    // (They cry out as it lands, not once the world has answered.)
+    this.bar.did("punch", { id: q.id, x: q.x, z: q.z, by: "you" });
     const seed = this.random(), zone = seed < 0.6 ? "head" : "chest", hard = this.random() < 0.18;
     const police = this.people.some((e) => e.id !== q.id && ["police", "patrol"].includes(e.person?.role) && Math.hypot(e.x - q.x, e.z - q.z) < 45);
     const r = await this.send("strike_person", { npc: { id: q.id, name: q.person?.name, role: q.person?.role, phone: true, age: q.person?.age, x: q.x, z: q.z, yaw: q.yaw }, witnesses: this.witnesses(q.x, q.z, q.id), reaction: { kind: hard ? "fall" : "flinch", zone, steps: 1, fracture: false }, near: { police } });
@@ -483,7 +485,7 @@ export class LivePlay {
     const name = q.person?.name || "them";
     if (r.down) this.down(q.id, q.x + dx * 0.5, q.z + dz * 0.5, Math.atan2(dx, dz), { carried: (r.injury?.severity || 1) >= 3 });
     else this.reacting.set(q.id, { kind: { flee: "flee", "call police": "call", "call for help": "call", freeze: "freeze", "hit back": "fight" }[r.response] || "freeze", act: zone === "head" ? "HitHead" : "HitChest", until: this.now() + 7000, t: this.now(), x: q.x, z: q.z, yaw: Math.atan2(dx, dz) });
-    this.bar.did(r.down ? "down" : "punch", { id: q.id, x: q.x, z: q.z, by: "you" });
+    if (r.down) this.bar.did("down", { id: q.id, x: q.x, z: q.z, by: "you" });
     if (r.offence) { if (r.arrest) this.police.arrestNow(r.offence, { x: q.x, z: q.z }); else this.police.crime(r.offence, { x: q.x, z: q.z }, { victim: { id: q.id, name: q.person?.name, phone: true } }); }
     if (r.response === "hit back" && !r.down) { await this.send("hit_back", { npc: q.id }); this.sounds.hear("punch"); this.notify(`${name} hits you back: -${r.hurt} health`); }
     else this.notify(r.down ? `${name} goes down: ${r.injury.type}` : `${name}: ${r.injury.type}`);
