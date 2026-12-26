@@ -7,7 +7,7 @@
 // wheel; ``armed``: a pistol in your hand; ``crowd``: how many stand by. ``at(unit)``: where it is said from.
 
 //: Between two things said by the police, and between two of the same (s); how near you hear it (m).
-const GAP_S = 3.2, SAME_S = { chase: 9, chase_car: 11, gun: 5, losing: 12, car_ride: 9, radio_chase: 16, bystander: 14, notice: 40 }, HEAR_M = 30, SPEAKER_M = 45;
+const GAP_S = 3.2, SAME_S = { search: 30, letting_go: 20, chase: 9, chase_car: 11, gun: 5, losing: 12, car_ride: 9, radio_chase: 16, bystander: 14, notice: 40 }, HEAR_M = 30, SPEAKER_M = 45;
 export const at = (u) => u.officer || u;
 
 export function createPoliceWords() {
@@ -25,6 +25,8 @@ export function createPoliceWords() {
       if (u.phase === "check" && b.phase !== "check") say(u, "notice");
       if (u.stop && !b.stop) say(u, u.stop.outcome === "arrest" && !car ? "hands_up" : "stop", { force: true });
       else if (cite && step === "talk" && b.step === "talk" && u.stop.t > 1.4) say(u, "ticket");
+      else if (cite && step === "back" && b.step !== "back") say(u, "letting_go", { force: true });
+      else if (step === "wall" && b.step === "wall" && u.stop.t > 1.2) say(u, "search");
       else if (step === "cuff" && b.step !== "cuff") say(u, "arrest", { force: true });
       else if (step === "escort" && crowd >= 3) say(u, "bystander");
       else if ((step === "around" || step === "drive_in" || step === "away") && b.step !== step) say(u, "car_ride");
@@ -35,6 +37,7 @@ export function createPoliceWords() {
         else if (u.officer.run) say(u, far(u) < 4 ? "corner" : "chase");
         else if (locked === false && by.some((q) => q !== u && q.stop)) say(u, "backup");
       } else if (!u.officer && u.phase === "pursuit" && u.siren && car) say(u, "chase_car");
+      else if (!u.officer && u.phase === "pursuit" && on && !car && by.some((q) => q.officer)) say(u, "radio_chase", { radio: true });
       else if (!u.officer && u.phase === "search" && b.phase !== "search") say(u, "radio_call", { radio: true });
     }
     // (Lost: said by whoever was nearest when they last had you, out loud and then to the radio.)

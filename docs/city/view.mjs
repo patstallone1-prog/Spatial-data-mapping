@@ -9482,7 +9482,7 @@ diffuseColor.rgb *= kbCloth;`);
     return { rain: Boolean(W.rain), dog: animalsUI?.obstacles?.()[0] || null, vehicles: wheel || !onWalk ? visible.vehicles.filter((q) => !q.parked && near(q, 14)) : [], doors: wheel ? [] : (district.places || []).filter((q) => q.door && Math.abs(q.door.x - at.x) < 2.5 && Math.abs(q.door.z - at.z) < 2.5).map((q) => q.door),
       police: { near: V.filter((q) => near(q, 40)).length, chase: V.some((q) => near(q, 45) && (q.speed || 0) > 12), held: Boolean(police.locked) },
       you: { x: at.x, z: at.z, yaw: faceYaw(), speed: car.active ? Math.abs(car.speed || 0) : walkSpeed, on: car.active ? "car" : riding ? "bike" : "foot", onWalk, armed: wheel || typeof hand !== "string" ? null : hand === "pistol" ? "gun" : R.crime?.arms?.weapons?.includes(hand) ? "weapon" : null,
-        wet: Boolean(inWater()), indoors: Boolean(shop.place || ctx.insideFitted?.()), busy: moments.busy || court.active || Boolean(shop.place) } };
+        blood: (self()?.injuries || []).some((j) => !j.treated && !j.healed && j.severity >= 3), wet: Boolean(inWater()), indoors: Boolean(shop.place || ctx.insideFitted?.()), busy: moments.busy || court.active || Boolean(shop.place) } };
   }
   //: The police say what they are doing (police-words.mjs), once a tenth of a second at most.
   const cops = createPoliceWords(), medics = createCrewWords();

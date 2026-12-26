@@ -22,13 +22,13 @@ test("the loudspeaker at a car, and a gun in the hand", () => {
 });
 test("a citation, and an arrest to the back seat", () => {
   const stop = (outcome, step, t = 2) => U({ phase: "stop", officer: { x: 0, z: 1 }, stop: { outcome, step, t } });
-  assert.deepEqual(hear([[0.5, { units: [U()] }], [4, { units: [stop("cite", "out")] }], [4, { units: [stop("cite", "talk")] }]]), ["stop", "ticket"]);
-  assert.deepEqual(hear([[4, { units: [stop("arrest", "hands")] }], [5, { units: [stop("arrest", "cuff")], locked: true }], [5, { units: [stop("arrest", "around")], locked: true }]]), ["hands_up", "arrest", "car_ride"]);
+  assert.deepEqual(hear([[0.5, { units: [U()] }], [4, { units: [stop("cite", "out")] }], [4, { units: [stop("cite", "talk")] }], [2, { units: [stop("cite", "back")] }]]), ["stop", "ticket", "letting_go"]);
+  assert.deepEqual(hear([[4, { units: [stop("arrest", "hands")] }], [3, { units: [stop("arrest", "wall")], locked: true }], [5, { units: [stop("arrest", "cuff")], locked: true }], [5, { units: [stop("arrest", "around")], locked: true }]]), ["hands_up", "search", "arrest", "car_ride"]);
 });
 test("nobody out: nothing said; every moment has words", () => {
   assert.deepEqual(hear([[10, { units: [], chase: { on: false } }]]), []);
   const script = JSON.parse(fs.readFileSync(new URL("../docs/city/npc-script.json", import.meta.url)));
-  for (const [, m] of fs.readFileSync(new URL("../docs/city/police-words.mjs", import.meta.url), "utf8").matchAll(/"(notice|stop|hands_up|ticket|arrest|bystander|car_ride|gun|losing|corner|chase|backup|chase_car|radio_call|lost|radio_lost)"/g)) assert.ok(script.service.police[m]?.length, m);
+  for (const [, m] of fs.readFileSync(new URL("../docs/city/police-words.mjs", import.meta.url), "utf8").matchAll(/"(notice|stop|hands_up|ticket|arrest|bystander|car_ride|gun|losing|corner|chase|backup|chase_car|search|letting_go|radio_chase|radio_call|lost|radio_lost)"/g)) assert.ok(script.service.police[m]?.length, m);
 });
 test("the ambulance's crew speak to who is hurt, now and then to the crowd, and only near you", () => {
   const W = createCrewWords(), out = [], crew = [{ x: 2, z: 0, work: "treat" }, { x: 3, z: 0, work: "treat" }, { x: 1, z: 0, work: "carry" }];
