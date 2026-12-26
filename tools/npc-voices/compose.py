@@ -116,7 +116,7 @@ def main(folder, files):
                     by[(q["section"], q.get("tag", ""))].append(q)
             else:
                 whole[q["section"]].append(q)
-    for name, mark in (("calls-plain.txt", 9.6), ("calls-wry.txt", 6.5)):
+    for name, mark in (("calls-plain.txt", 9.9), ("calls-plain2.txt", 9.6), ("calls-wry.txt", 6.5)):
         for doing, shape, rows in hand_calls(folder / name):
             q = {"id": f"mine.{doing}.{shape}.{mark}", "form": "call", "shape": shape, "card": shape, "mark": mark, "lines": []}
             for row in rows:
@@ -144,7 +144,7 @@ def main(folder, files):
         rows[:] = [q for q in rows if q.get("mark")]
     picked = []
     made, whose = collections.Counter(), collections.Counter()
-    asides = collections.defaultdict(list)
+    asides, lent = collections.defaultdict(list), collections.Counter()
     for row in (folder / "calls-asides.txt").read_text(encoding="utf-8").splitlines() if (folder / "calls-asides.txt").exists() else []:
         k, _, t = row.partition(": ")
         asides[k].append(t)
@@ -219,11 +219,20 @@ def main(folder, files):
                     continue
                 q["used"] = True
                 put = lambda t: edits.get(t, t) if t else t
-                if not fresh([put(t) for t in [*q["lines"], q.get("stare"), q.get("close")]]):
+                if not fresh([put(t) for t in q["lines"]]):
                     continue
-                for k in ("stare", "close"):
-                    if not q.get(k):
-                        q[k] = asides[k].pop(0) if asides[k] else None
+                # (What they say to you, looking on or standing by, is ours for every call: the model's were seldom to anybody.
+                #  A short one may serve three calls. And a call of the model's gets its goodbye.)
+                if not q["id"].startswith("mine."):
+                    for k in ("stare", "close", "end"):
+                        t = asides[k].pop(0) if asides[k] else None
+                        n = lent[t] = lent[t] + 1
+                        if t and n < (5 if k == "end" else 4) and len(words(t)) < 5:
+                            asides[k].append(t)
+                        if k != "end":
+                            q[k] = t
+                        elif t and len(q["lines"]) < 9 and not re.search(r"(?i)\b(bye|call you|hang(ing)? up|gotta go|got to go|later)\b", q["lines"][-1]):
+                            q["lines"] = [*q["lines"], t]
                 if not (q["stare"] and q["close"]):
                     continue
                 whose["calls: ours" if q["id"].startswith("mine.") else "calls: the model's"] += 1
