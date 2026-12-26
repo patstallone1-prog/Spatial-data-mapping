@@ -16,7 +16,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import places as P  # noqa: E402
+import places as P
+import texts_plain as T  # noqa: E402
 from cards import TEMPERS, cards  # noqa: E402
 from sieve import ROUGH, Seen, fault, grams, old_lines, words  # noqa: E402
 
@@ -109,9 +110,14 @@ def main(folder, files):
     # (KERBSIDE_READ=1: nothing of the model's but what has been read and let stand, read.txt.)
     only_read = bool(os.environ.get("KERBSIDE_READ"))
     read = set((folder / "read.txt").read_text(encoding="utf-8").splitlines()) if (folder / "read.txt").exists() else set()
+    typed = collections.defaultdict(list)
     for f in files:
         for line in open(f, encoding="utf-8"):
             q = json.loads(line)
+            if q["section"].startswith("text."):      # (Texts are not guessed at: each was read.)
+                if q["t"] in read and q["t"] not in out:
+                    typed[q["section"][5:]].append(edits.get(q["t"], q["t"]))
+                continue
             if "t" in q:
                 if q["t"] in out:
                     continue
@@ -219,6 +225,27 @@ def main(folder, files):
     write("office.txt", "Hospital, court, bank, boss, landlord, cab", [[f"@serv {r} {m}", *lines(f"serv.{r}.{m}", "official", aim=0 if r in CLEAN else 0.3)] for r, m in P.OFFICIALS if f"serv.{r}.{m}" in have])
     write("faces.txt", "The four known faces", [b for f in P.FACES if f"serv.{f}.greet" in have for b in [[f"@face {f}", ""], *[[f"@serv {f} {m}", *lines(f"serv.{f}.{m}", "face", aim=0 if f in CLEAN else 0.25)] for m in P.FACE_MOMENTS]]])
 
+    # (Texts: eight ways to say each, the first with what you can answer. text-gaps.txt: ours, "place: text", where the model's were too few.)
+    whose_text = collections.Counter({"texts: the model's": sum(map(len, typed.values()))})
+    for row in (folder / "text-gaps.txt").read_text(encoding="utf-8").splitlines() if (folder / "text-gaps.txt").exists() else []:
+        place, _, t = row.partition(": ")
+        if t:
+            typed[place].append(t)
+            whose_text["texts: ours"] += 1
+    if typed:
+        blocks = []
+        for place in T.WHAT:
+            for i, t in enumerate(typed[place][:8]):
+                blocks.append([f"@text {place.replace('.', ' ', 1)}", f"m: {t}"])
+                for back, (you, *_) in T.BACK.items() if not i else ():
+                    if back.split(">")[0] == place:
+                        blocks[-1] += [f"> {back.split('>')[1]}", f"y: {you}", *[f"r: {r}" for r in typed[back][:5]]]
+                        if len(typed[back]) < 3:
+                            short.append(f"text.{back}: {len(typed[back])} of 5")
+            if len(typed[place]) < 8:
+                short.append(f"text.{place}: {len(typed[place])} of 8")
+        write("text.txt", "What is typed to you. A second block of the same kind and event is another way of saying it; the hints and answers of the first go with all of them", blocks)
+
     talks = []
     for t in P.TOPICS:
         if f"talk.{t['id']}.o" not in have:
@@ -287,7 +314,7 @@ def main(folder, files):
     write("overheard.txt", "Two people talking near you", over)
     (folder.parent / "raw" / "picked.jsonl").write_text("".join(json.dumps(q, ensure_ascii=False) + "\n" for q in picked), encoding="utf-8")
     print(dict(made))
-    print("single lines:", dict(whose))
+    print("single lines:", dict(whose + whose_text))
     print(len(short), "short:", "; ".join(short[:60]))
 
 
