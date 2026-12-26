@@ -15,14 +15,16 @@ const R = loadRules(JSON.parse(readFileSync(new URL("../docs/city/rules.json", i
 const VIEW = readFileSync(new URL("../docs/city/view.mjs", import.meta.url), "utf8");
 const N = 6, STEP = 120;
 //: Avenues of two lanes each way (four in all), 120 m blocks.
-function avenues() {
+function avenues(park = null) {
   const ways = [];
   for (let i = 0; i <= N; i += 1) {
     const along = Array.from({ length: N + 1 }, (_, j) => j * STEP);
     ways.push({ kind: "street", pts: along.map((v) => [i * STEP, v]), lanes: 4, oneway: 0, id: `v${i}`, highway: "primary", road_m: 16 });
     ways.push({ kind: "street", pts: along.map((v) => [v, i * STEP]), lanes: 4, oneway: 0, id: `h${i}`, highway: "primary", road_m: 16 });
   }
-  return new Streets(ways);
+  const S = new Streets(ways);
+  if (park !== null) for (const list of S.edges) for (const e of list) e.park = park;   // (streets a car may stand on)
+  return S;
 }
 
 test("the lane: the turn lane on the turn's block; before that a lean to it by lanes away / (blocks + 1); else the least crowded", () => {
@@ -121,7 +123,8 @@ test("a car stuck in a junction is driven out; an unavoidable rear-end impact st
   const stalled = { id: "a", key: "a:1", route: r2, sched: () => 50, unsched: () => 0, limit: 12, cruise: 0, length: 4.6, width: 1.85 };
   const fast = { id: "b", key: "b:1", route: r2, sched: () => 44, unsched: () => 0, limit: 12, cruise: 12, length: 4.6, width: 1.85 };
   const D2 = new Drivers(S);
-  D2.step(dt, 0, [stalled, fast], []);
+  // (Ten seconds in: as the city begins, its cars put down that moment, nobody crashes: docs/172.)
+  D2.step(dt, -10, [stalled, fast], []);
   // (A metre and a half behind at 12 m/s: no braking a car has stops it. With more room it
   // brakes as hard as it takes and does not hit: tests/city_driving.test.mjs.)
   D2.stateOf("a").v = 0; D2.stateOf("b").v = 12;
@@ -135,7 +138,7 @@ test("a car stuck in a junction is driven out; an unavoidable rear-end impact st
 });
 
 test("a round at work is driven one whole way after another, from where the last one ended, back home at the end", () => {
-  const S = avenues(), places = [];
+  const S = avenues(true), places = [];
   for (let k = 0; k < 6; k += 1) {
     const b = { id: `b${k}`, x: 60 + k * STEP, z: 60, archetype: "office", floors: 3, area: 300, shops: [], name: `${k} Test`, tag: "office" };
     const pl = placeFromBuilding(b, S, R);
@@ -152,15 +155,40 @@ test("a round at work is driven one whole way after another, from where the last
     if (L && !legs.some((x) => x.key === L.key)) legs.push(L);
   }
   assert.ok(legs.length >= 5, `${legs.length} legs`);
-  const home = S.nearest(place.x, place.z, "kerb", 200);
-  assert.equal(legs[0].route.ids[0], home, "out from the workplace");
-  assert.equal(legs[legs.length - 1].route.ids.at(-1), home, "back to it at the end");
+  // (From a space at the kerb to a space at the kerb: it used to end at the street corner itself, 2026-12-25.)
+  const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  assert.ok(far(legs[0].route.startSpot, place) < 170, "out from the workplace");
+  assert.ok(far(legs[legs.length - 1].route.endSpot, legs[0].route.startSpot) < 0.01, "back to it at the end");
   for (let k = 0; k + 1 < legs.length; k += 1) {
-    assert.equal(legs[k].route.ids.at(-1), legs[k + 1].route.ids[0], "each from where the last ended");
+    assert.ok(far(legs[k].route.endSpot, legs[k + 1].route.startSpot) < 0.01, "each from where the last ended");
     assert.ok(legs[k].t1 <= legs[k + 1].t0 + 1e-9, "each driven to its end before the next");
   }
   // Never out and back along the same way (the turning round in the street it did before).
-  for (const L of legs) assert.notEqual(L.route.ids[0], L.route.ids.at(-1));
+  for (const L of legs) assert.ok(far(L.route.startSpot, L.route.endSpot) > 5);
+});
+
+test("no space ever holds two: visits, places gone back to, and forty vans on their rounds in the same streets", () => {
+  const S = avenues(true), places = [];
+  for (let k = 0; k < 6; k += 1) { const pl = placeFromBuilding({ id: `b${k}`, x: 60 + k * STEP, z: 60, archetype: "office", floors: 3, area: 300, shops: [], name: `${k} Test`, tag: "office" }, S, R); if (pl) places.push(pl); }
+  const roster = new Roster(R, { seed: "two" }); roster.add(places);
+  const city = new City(R, roster, S, { seed: "two", timeAt: () => ({ day: 1, minute: 0 }) });
+  const stays = [], stay = (v, spot, t0, t1) => { if (spot && !spot.garage && !spot.gateway) stays.push({ v, x: spot.x, z: spot.z, yaw: spot.yaw, t0, t1 }); };
+  const car = (id) => ({ id, model: "suv" });
+  // First looked up with no hours (a walk drawn to it), then for its hours; and the next day's hours again.
+  for (let i = 0; i < 40; i += 1) for (const t0 of [540, 780]) { const v = car(`v${i}`), id = places[i % 6].id; if (i % 2) city.spotOf(v, id); stay(v.id, city.spotOf(v, id, { day: 1, t0, t1: t0 + 90 }), t0, t0 + 90); }
+  let vans = 0;
+  for (let i = 0; i < 40; i += 1) {
+    const p = { id: `van${i}`, role: "courier" }, seg = { place: places[i % 6].id, drive: true, t0: 600, t1: 660, act: { kind: "work", outdoor: "rounds" } };
+    for (let k = 0; k < 14; k += 1) { const L = city.roamDrive(p, seg, { day: 1, minute: 600 + k * 4 + 0.5 }); if (L?.route.endSpot) { vans += 1; stay(p.id, L.route.endSpot, L.t1, 600 + (k + 1) * 4); } }
+  }
+  assert.ok(vans > 300 && stays.length > 360, `${vans} stops of vans, ${stays.length} stays`);
+  const doubled = [];
+  for (let i = 0; i < stays.length; i += 1) for (let j = i + 1; j < stays.length; j += 1) {
+    const a = stays[i], b = stays[j]; if (a.v === b.v || a.t0 >= b.t1 || b.t0 >= a.t1) continue;
+    const dx = b.x - a.x, dz = b.z - a.z, fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw);
+    if (Math.abs(dx * fx + dz * fz) < 4 && Math.abs(dx * fz - dz * fx) < 1.5) doubled.push([a.v, b.v]);
+  }
+  assert.deepEqual(doubled, []);
 });
 
 test("a bus pulls in to the kerb only at its stop, where there is a parking lane, and straight back out", () => {
@@ -235,4 +263,16 @@ test("a lane that ends is left before it ends: signalled, merged into a gap, nev
     if (x && !x.arrived && x.d < turnAt && turnAt - x.d < TRAFFIC.signal_turn_m - 5 && turnAt - x.d > 10) shown = shown ?? st.signal;
   }
   assert.ok(shown === -1 || shown === 1, `a turn is signalled (${shown})`);
+});
+
+test("a dozen cars all in one place when you come there: one is put in at a time, never two in one, and every one drives off", () => {
+  const S = avenues(), route = S.route(S.nearest(0, 0, "drive"), S.nearest(0, 600, "drive"), "drive"), cars = [];
+  for (let k = 0; k < 12; k += 1) cars.push({ id: `c${k}`, key: `c${k}:1`, route, sched: (ts) => Math.min(route.length, 3 + Math.max(0, ts - 10) * 8), unsched: (d) => 10 + (d - 3) / 8, limit: 12, cruise: 10, length: 4.6, width: 1.85 });
+  const D = new Drivers(S), seen = new Set(), arrived = new Set(); let two = 0;
+  for (let t = 10; t < 330; t += 0.1) {
+    const out = D.step(0.1, t, cars.filter((c) => !arrived.has(c.id)), [], []).cars, at = [];
+    for (const x of out) { seen.add(x.id); if (x.arrived) { arrived.add(x.id); continue; } at.push(alongRoute(route, x.d, D.stateOf(x.id)?.side)); }
+    for (let i = 0; i < at.length; i += 1) for (let j = i + 1; j < at.length; j += 1) if (Math.hypot(at[i].x - at[j].x, at[i].z - at[j].z) < 1.2) two += 1;
+  }
+  assert.equal(two, 0, "never two in one place"); assert.equal(arrived.size, 12, `${seen.size} seen, ${arrived.size} there`);
 });

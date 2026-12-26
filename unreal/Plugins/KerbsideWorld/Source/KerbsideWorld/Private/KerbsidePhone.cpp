@@ -109,12 +109,30 @@ namespace
         }
         else if (App == TEXT("shop")) { P.Round(X + 14 * C, Y + 24 * C, 36 * C, 29 * C, 4 * C, White); L(24, 26, 24, 17, 4, White); L(24, 15, 40, 15, 4, White); L(40, 17, 40, 26, 4, White); L(25, 38, 31, 44, 4, Hex(0xf26b1d)); L(31, 44, 41, 33, 4, Hex(0xf26b1d)); }
         else if (App == TEXT("finances")) { L(10, 46, 22, 33, 5, Hex(0x30d158)); L(22, 33, 31, 40, 5, Hex(0x30d158)); L(31, 40, 48, 21, 5, Hex(0x30d158)); L(10, 53, 54, 53, 3, White); }
-        else if (App == TEXT("assets")) { P.Box(X + 16 * C, Y + 29 * C, 32 * C, 23 * C, White); for (int32 I = 0; I < 16; ++I) { const float H = 22.f * I / 16.f; P.Box(X + (32.f - H) * C, Y + (13.f + I) * C, H * 2.f * C, 1.6f * C, White); } P.Box(X + 27 * C, Y + 37 * C, 10 * C, 15 * C, Hex(0x5b3fd6)); }
+        else if (App == TEXT("car") || App == TEXT("cab"))
+        {
+            P.Round(X + 17 * C, Y + 16 * C, 30 * C, 20 * C, 8 * C, White); P.Round(X + 8 * C, Y + 28 * C, 48 * C, 17 * C, 6 * C, White);
+            const FLinearColor Back = Hex(App == TEXT("car") ? 0xc8452f : 0xe0a21c); P.Box(X + 22 * C, Y + 21 * C, 8.5f * C, 8 * C, Back); P.Box(X + 33.5f * C, Y + 21 * C, 8.5f * C, 8 * C, Back);
+            for (const float W : { 19.f, 45.f }) { P.Disc(X + W * C, Y + 46 * C, 6.5f * C, White); P.Disc(X + W * C, Y + 46 * C, 3 * C, Back); }
+            if (App == TEXT("cab")) P.Box(X + 26 * C, Y + 10 * C, 12 * C, 5 * C, White);
+        }
+        else if (App == TEXT("bag")) { L(24, 26, 24, 17, 4, White); L(24, 16, 40, 16, 4, White); L(40, 17, 40, 26, 4, White); P.Round(X + 13 * C, Y + 24 * C, 38 * C, 30 * C, 5 * C, White); }
+        else if (App == TEXT("work")) { L(25, 23, 25, 15, 4, White); L(24, 15, 40, 15, 4, White); L(39, 15, 39, 23, 4, White); P.Round(X + 9 * C, Y + 22 * C, 46 * C, 30 * C, 5 * C, White); L(9, 36, 55, 36, 2.5f, Hex(0x2f7fd0)); }
+        else if (App == TEXT("law")) { L(32, 13, 32, 50, 4, White); L(22, 52, 42, 52, 4, White); L(13, 19, 51, 19, 4, White); for (const float W : { 15.f, 49.f }) { L(W, 19, W - 7, 35, 2.5f, White); L(W, 19, W + 7, 35, 2.5f, White); L(W - 8, 36, W + 8, 36, 5, White); } }
+        else if (App == TEXT("home")) { P.Box(X + 16 * C, Y + 29 * C, 32 * C, 23 * C, White); for (int32 I = 0; I < 16; ++I) { const float H = 22.f * I / 16.f; P.Box(X + (32.f - H) * C, Y + (13.f + I) * C, H * 2.f * C, 1.6f * C, White); } P.Box(X + 28 * C, Y + 39 * C, 8 * C, 13 * C, Hex(0x3f9a5d)); }
+        else if (App.Len() <= 2) P.Middle(App, X + 32 * C, Y + 16 * C, 25 * C, White, true);   // (nobody with a picture of their own: their letters)
         else { for (int32 I = 0; I < 8; ++I) { const float A = I * UE_PI / 4.f; L(32 + FMath::Cos(A) * 12, 32 + FMath::Sin(A) * 12, 32 + FMath::Cos(A) * 23, 32 + FMath::Sin(A) * 23, 7, White); } P.Disc(X + 32 * C, Y + 32 * C, 15 * C, White); P.Disc(X + 32 * C, Y + 32 * C, 7 * C, Hex(0x9aa0a8)); }
     }
     uint32 TintOf(const FString& App)
     {
-        return App == TEXT("messages") ? 0x30c954 : App == TEXT("maps") ? 0x4aa5ec : App == TEXT("shop") ? 0xf88835 : App == TEXT("finances") ? 0x24282e : App == TEXT("assets") ? 0x7a5fe6 : 0x9aa0a8;
+        // (Whose a message is, too: play-talk.mjs iconOf.)
+        if (App == TEXT("car")) return 0xc8452f;
+        if (App == TEXT("bag")) return 0x8a5bc7;
+        if (App == TEXT("work")) return 0x2f7fd0;
+        if (App == TEXT("law")) return 0x3a4a63;
+        if (App == TEXT("cab")) return 0xe0a21c;
+        if (App == TEXT("home")) return 0x3f9a5d;
+        return App == TEXT("messages") ? 0x30c954 : App == TEXT("maps") ? 0x4aa5ec : App == TEXT("shop") ? 0xf88835 : App == TEXT("finances") ? 0x24282e : 0x9aa0a8;
     }
 }
 
@@ -122,11 +140,11 @@ namespace
 
 AKerbsideHUD* AKerbsideHUD::Of(const APlayerController* Player) { return Player ? Cast<AKerbsideHUD>(Player->GetHUD()) : nullptr; }
 
-void AKerbsideHUD::FreeMouse()
+void AKerbsideHUD::FreeMouse(bool bSay)
 {
     APlayerController* Player = GetOwningPlayerController();
     if (!Player) return;
-    bMouseFree = true; FreedAt = GetWorld()->GetRealTimeSeconds();
+    bMouseFree = true; FreedAt = bSay ? GetWorld()->GetRealTimeSeconds() : -100.0;
     Player->SetShowMouseCursor(true);
     FInputModeGameAndUI Mode;
     Mode.SetHideCursorDuringCapture(false);
@@ -239,7 +257,7 @@ void AKerbsidePlay::ReadPhone(const TSharedPtr<FJsonObject>& Told)
     for (const auto& O : Objects(Told, TEXT("chips"))) Next.Chips.Add({ Str(O, TEXT("id")), Str(O, TEXT("word")), Flag(O, TEXT("on")), false });
     for (const auto& O : Objects(Told, TEXT("buttons"))) Next.Buttons.Add({ Str(O, TEXT("id")), Str(O, TEXT("word")), Flag(O, TEXT("primary")), Flag(O, TEXT("off")) });
     for (const auto& O : Objects(Told, TEXT("apps"))) Next.Apps.Add({ Str(O, TEXT("id")), Str(O, TEXT("name")), static_cast<int32>(Num(O, TEXT("badge"))) });
-    for (const auto& O : Objects(Told, TEXT("rows"))) Next.Rows.Add({ Str(O, TEXT("id")), Str(O, TEXT("text")), Str(O, TEXT("sub")), Str(O, TEXT("value")), Str(O, TEXT("tone")), Flag(O, TEXT("strong")), Flag(O, TEXT("me")), Flag(O, TEXT("head")) });
+    for (const auto& O : Objects(Told, TEXT("rows"))) Next.Rows.Add({ Str(O, TEXT("id")), Str(O, TEXT("text")), Str(O, TEXT("sub")), Str(O, TEXT("value")), Str(O, TEXT("tone")), Flag(O, TEXT("strong")), Flag(O, TEXT("me")), Flag(O, TEXT("head")), Str(O, TEXT("icon")) });
     if (const TSharedPtr<FJsonObject> Map = Obj(Told, TEXT("map")))
     {
         Next.bMap = true;
@@ -262,6 +280,31 @@ bool AKerbsidePlay::ScrollPhone(float By)
     if (!IsPhoneOut()) return false;
     PhoneScroll = FMath::Max(0.f, PhoneScroll + By);
     return true;
+}
+
+void AKerbsidePlay::ReadMail(const TSharedPtr<FJsonObject>& Told)
+{
+    if (!Told.IsValid()) { Mail = FMail(); return; }
+    const int32 N = static_cast<int32>(Num(Told, TEXT("n")));
+    if (N == Mail.Number) return;
+    Mail = { N, Str(Told, TEXT("name")), Str(Told, TEXT("icon")), Str(Told, TEXT("text")), Flag(Told, TEXT("answer")), GetWorld()->GetRealTimeSeconds() };
+}
+
+/** Top right, under the clock: it slides in, and the phone (T) is where it is answered. */
+void AKerbsidePlay::DrawMail(UCanvas* Canvas) const
+{
+    if (Mail.Number < 0) return;
+    const float U = FMath::Clamp(Canvas->ClipY / 900.f, .7f, 1.6f), Wide = 372.f, In = FMath::Clamp(static_cast<float>(GetWorld()->GetRealTimeSeconds() - Mail.At) / .25f, 0.f, 1.f);
+    const FPen P{ Canvas, FVector2D(Canvas->ClipX - (Wide + 24.f) * U * In, 78.f), U };
+    const TArray<FString> Lines = P.Fit(Mail.Text, 15.f, Wide - 88.f, 2);
+    const float High = 62.f + Lines.Num() * 20.f;
+    P.Round(0.f, 0.f, Wide, High, 18.f, Hex(0x1c1f26));
+    P.Round(14.f, 14.f, 46.f, 46.f, 13.f, Hex(TintOf(Mail.Icon)));
+    Glyph(P, Mail.Icon, 20.f, 20.f, 34.f);
+    P.Say(Mail.Name, 74.f, 11.f, 16.f, FLinearColor::White, true);
+    float Y = 34.f;
+    for (const FString& Line : Lines) { P.Say(Line, 74.f, Y, 15.f, Hex(0xd4d7de)); Y += 20.f; }
+    P.Say(Mail.bAnswer ? TEXT("T: answer on your phone") : TEXT("T: read it on your phone"), 74.f, Y + 3.f, 12.5f, Hex(0x8fb8ff));
 }
 
 void AKerbsidePlay::DrawPhone(AKerbsideHUD* Hud, UCanvas* Canvas)
@@ -334,7 +377,7 @@ void AKerbsidePlay::DrawPhone(AKerbsideHUD* Hud, UCanvas* Canvas)
         for (const FPhoneRow& Row : Phone.Rows)
         {
             FLaid Q;
-            const float ValueWide = Row.Value.IsEmpty() ? 0.f : FMath::Min(Broad * .5f, P.Wide(Row.Value, 16.f) + 14.f), Most = Phone.bChat ? Broad * .72f : Broad - 28.f - ValueWide;
+            const float ValueWide = Row.Value.IsEmpty() ? 0.f : FMath::Min(Broad * .5f, P.Wide(Row.Value, 16.f) + 14.f), Most = Phone.bChat ? Broad * .72f : Broad - 28.f - ValueWide - (Row.Icon.IsEmpty() ? 0.f : 52.f);
             Q.Text = P.Fit(Row.Text, 16.f, Most, Phone.bChat ? 12 : 2, Row.bStrong); if (!Row.Sub.IsEmpty()) Q.Sub = P.Fit(Row.Sub, 13.5f, Most, 2);
             Q.High = Row.bHead ? 42.f : Phone.bChat ? Q.Text.Num() * 21.f + 26.f : FMath::Max(50.f, 22.f + Q.Text.Num() * 21.f + Q.Sub.Num() * 18.f);
             All += Q.High; Laid.Add(MoveTemp(Q));
@@ -381,8 +424,10 @@ void AKerbsidePlay::DrawPhone(AKerbsideHUD* Hud, UCanvas* Canvas)
             if (!bFirst && At >= Top) P.Box(L + 14.f, At, Broad - 14.f, 1.f, Rule);
             const float Deep = Q.Text.Num() * 21.f + Q.Sub.Num() * 18.f; float Line = At + (Q.High - Deep) * .5f - 1.f;
             const FLinearColor Tone = Row.Tone == TEXT("good") ? Green : Row.Tone == TEXT("bad") ? Red : Grey;
-            for (const FString& T : Q.Text) { if (Seen(Line, 19.f)) P.Say(T, L + 14.f, Line, 16.f, White, Row.bStrong); Line += 21.f; }
-            for (const FString& T : Q.Sub) { if (Seen(Line, 16.f)) P.Say(T, L + 14.f, Line, 13.5f, Grey); Line += 18.f; }
+            const float In = L + 14.f + (Row.Icon.IsEmpty() ? 0.f : 52.f);
+            if (const float Pic = At + (Q.High - 40.f) * .5f; !Row.Icon.IsEmpty() && Seen(Pic, 40.f)) { P.Round(L + 12.f, Pic, 40.f, 40.f, 12.f, Hex(TintOf(Row.Icon))); Glyph(P, Row.Icon, L + 17.f, Pic + 5.f, 30.f); }
+            for (const FString& T : Q.Text) { if (Seen(Line, 19.f)) P.Say(T, In, Line, 16.f, White, Row.bStrong); Line += 21.f; }
+            for (const FString& T : Q.Sub) { if (Seen(Line, 16.f)) P.Say(T, In, Line, 13.5f, Grey); Line += 18.f; }
             if (!Row.Value.IsEmpty() && Seen(At + Q.High * .5f - 11.f, 19.f)) P.Right(Row.Value, R - 14.f, At + Q.High * .5f - 11.f, 16.f, Tone);
             Press(Whole, Row.Id);
         }

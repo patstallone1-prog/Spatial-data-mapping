@@ -19,15 +19,18 @@
 //
 // Environment: KERBSIDE_LIVE_PORT, KERBSIDE_LIVE_HOST (127.0.0.1), KERBSIDE_LIVE_STATE (the economy's
 // directory; default server/live/state), KERBSIDE_LIVE_CACHE (the district's cache file; default
-// server/live/cache/district.json), KERBSIDE_LIVE_ECONOMY=off (no economy), KERBSIDE_LIVE_AREA=marina
+// server/live/cache/district.json), KERBSIDE_VOICES (recorded lines on this machine, read before the
+// store's; default server/live/cache/voices: voices.mjs), KERBSIDE_LIVE_ECONOMY=off (no economy), KERBSIDE_LIVE_AREA=marina
 // (the Marina's box only, not City mode's four neighbourhoods). Run it with
 // ``node --max-old-space-size=1024`` beside Unreal (the plugin does): the heap settles near 450 MB.
+import { filmInUnreal } from "./work-films.mjs";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 
 import { loadCity } from "../city/http.mjs";
 import { DEFAULT_CACHE, frameOf, loadDistrict } from "./district.mjs";
 import { DEFAULT_STATE, LiveEconomy } from "./economy.mjs";
+import { LocalVoices } from "./voices.mjs";
 import { DEFAULT_GROUND, readGround } from "./ground.mjs";
 import { outsideDoor } from "./home.mjs";
 import { LivePlay } from "./play.mjs";
@@ -67,10 +70,32 @@ export function playInUnreal(p) {
   return { ...p, you: { ...p.you, place: p.you.place ? placed(p.you.place) : null }, court: p.court ? at(p.court) : null,
     boxes: p.boxes.map((b) => ({ ...at(b), yaw: r1((-b.yaw * 180) / Math.PI), sx: r1(b.sx * 100), sy: r1(b.sz * 100), sz: r1(b.sy * 100) })),
     ...(p.phone?.map ? { phone: { ...p.phone, map: { route: (p.phone.map.route || []).flatMap(([x, z]) => [Math.round(x * 100), Math.round(z * 100)]), reach: p.phone.map.reach * 100, lines: p.phone.map.lines.flatMap(([a, b, c, d, main]) => [a * 100, b * 100, c * 100, d * 100, main].map(Math.round)), pins: p.phone.map.pins.map(at) } } } : {}),
+    ...(p.crime ? { crime: crimeInUnreal(p.crime) } : {}), ...(p.work ? { work: workInUnreal(p.work) } : {}),
     sounds: { steady: p.sounds.steady.map(at), once: p.sounds.once.map(at) }, say: p.say.map(at) };
 }
+//: The work button in cm (play-work.mjs): a thing with no height of its own lies on the ground (``z`` null), ``up`` over it.
+export function workInUnreal(w) {
+  const cm = (v) => r1(v * 100), at = (q) => (Number.isFinite(q.x) ? { x: cm(q.x), y: cm(q.z), z: Number.isFinite(q.y) ? cm(q.y) : null } : {});
+  return { ...w, load: w.load ? { ...w.load, face: Number.isFinite(w.load.face) ? r1(yawToUe(w.load.face)) : null } : null, on: w.on ? { ...w.on, face: Number.isFinite(w.on.face) ? r1(yawToUe(w.on.face)) : null } : null, shift: w.shift ? { ...w.shift, ...at(w.shift), face: Number.isFinite(w.shift.face) ? r1(yawToUe(w.shift.face)) : null } : null,
+    films: (w.films || []).map(filmInUnreal),
+    things: w.things.map((q) => ({ ...q, ...at(q), up: cm(q.up || 0), yaw: r1((-q.yaw * 180) / Math.PI) })) };
+}
+//: Broken panes, loose things and throws in cm: a pane's ``yaw`` is the way out of it.
+export function crimeInUnreal(c) {
+  const cm = (v) => r1(v * 100), at = (q) => ({ x: cm(q.x), y: cm(q.z), z: Number.isFinite(q.y) ? cm(q.y) : null });
+  return { ...c, glass: (c.glass || []).map(({ nx, nz, hole, ...q }) => ({ ...q, ...at(q), w: cm(q.w), h: cm(q.h), u: cm(q.u), v: cm(q.v), sill: Number.isFinite(q.sill) ? cm(q.sill) : null, floor: Number.isFinite(q.floor) ? cm(q.floor) : null, yaw: r1((Math.atan2(nz, nx) * 180) / Math.PI), hole: hole ? [hole.u0, hole.u1, hole.v0, hole.v1].map(cm) : null })),
+    low: (c.low || []).map(({ nx, nz, ...q }) => ({ ...q, ...at(q), w: cm(q.w), h: cm(q.h), yaw: r1((Math.atan2(nz, nx) * 180) / Math.PI) })),
+    loose: (c.loose || []).map((q) => ({ ...q, ...at(q) })), throws: (c.throws || []).map((q) => ({ ...q, from: at(q.from), v: at(q.v), end: at(q.end) })),
+    ...(c.drawer ? { drawer: at(c.drawer) } : {}), shots: (c.shots || []).map((q) => ({ ...q, from: at(q.from), to: at(q.to) })) };
+}
 //: What the player did, its place in Unreal's cm (``ue``) as the page's metres.
-export const actFrom = (body) => (body.ue && Number.isFinite(body.ue.x) ? { ...body, x: body.ue.x / 100, z: body.ue.y / 100 } : body);
+export const actFrom = (body) => (body.ue && Number.isFinite(body.ue.x) ? { ...body, x: body.ue.x / 100, z: body.ue.y / 100 }
+  : body.doorUe ? { ...body, door: { x: body.doorUe.x / 100, y: body.doorUe.z / 100, z: body.doorUe.y / 100, nx: body.doorUe.nx, nz: body.doorUe.ny, ...(body.lampsUe ? { lamps: body.lampsUe.map(([x, y]) => ({ x: x / 100, z: y / 100 })) } : {}), ...(body.meUe ? { me: { x: body.meUe[0] / 100, z: body.meUe[1] / 100 } } : {}) } } : body);
+//: The shop you are in and its goods (shop-room.mjs told), each [product, x, y, z, yaw] in Unreal's frame.
+export function shopInUnreal(t) {
+  const skus = Object.keys(t.items), at = new Map(skus.map((s, i) => [s, i]));
+  return { id: t.id, n: t.n, name: t.name, items: skus.map((sku) => ({ sku, ...t.items[sku] })), goods: t.goods.flatMap((g) => [at.get(g.sku), r1(g.x * 100), r1(g.z * 100), r1(g.y * 100), r1((-g.yaw * 180) / Math.PI)]) };
+}
 //: Where the player is from a command: the page's metres, or Unreal's cm under ``ue``.
 export function playerFrom(body) {
   if (body?.ue && Number.isFinite(body.ue.x) && Number.isFinite(body.ue.y)) {
@@ -98,11 +123,14 @@ export class LiveSidecar {
     const { R, canon } = loadCity();
     const ground = readGround(DEFAULT_GROUND, frameOf(canon.projection));
     const district = loadDistrict({ R, canon, cachePath: this.cachePath, area: this.area, ground, log: this.log });
+    // (The places that buy stolen goods, and the gun counter, have nobody living or trading in them: rules.json crime.)
+    const empty = new Set([...R.crime.fences.places, R.crime.arms.counter].map((f) => f.building)); for (const p of district.places) if (empty.has(String(p.id))) Object.assign(p, { use: "storage", shops: [], keys: new Set() });
     this.log(ground ? `kerbside: ${ground.kerbs} kerb points and ${ground.stalls.length} stalls as drawn` : "kerbside: no drawn ground for the live city (server/live/ground.mjs); cars park by the streets' widths");
     this.district = { from: district.from, ms: district.ms, places: district.places.length, ways: district.ways.length, area: this.area || "city" };
     this.city = new LiveCity({ R, district, now: this.now, sliced: true, planMs: this.planMs, ground, log: this.log });
     if (this.wantEconomy) this.economy = new LiveEconomy({ R, canon, state: this.state, now: this.now });
-    this.city.play = new LivePlay({ R, live: this.city, log: this.log, self: () => this.record, home: () => this.homeSpot(), cases: () => this.hearings, world: () => this.world, shops: (at) => this.economy?.shopsNear(at.x, at.z, 240, 8) || [],
+    this.voices = new LocalVoices(undefined, this.log);
+    this.city.play = new LivePlay({ R, live: this.city, voices: this.voices, log: this.log, self: () => this.record, home: () => this.homeSpot(), cases: () => this.hearings, world: () => this.world, shops: (at) => this.economy?.shopsNear(at.x, at.z, 240, 8) || [],
       send: async (command, args) => {
         if (!this.economy) return { ok: false, error: "the economy is off" };
         const out = await this.economy.command(command, args), r = out?.result || {};
@@ -119,7 +147,7 @@ export class LiveSidecar {
     const t0 = performance.now();
     const snap = this.city.step(this.now());
     snap.home = this.homeSpot();
-    snap.economy = { wallet: this.wallet, shops: this.shops };
+    snap.economy = { sign: this.city.play.R.currency.symbol, wallet: this.wallet, shops: this.shops };
     snap.sidecar = { step_ms: Math.round(this.stepMs * 10) / 10, rss_mb: Math.round(process.memoryUsage().rss / 1e6), district: this.district };
     this.snap = snap; this.text = null; this.ueText = null;
     const ms = performance.now() - t0;
@@ -177,14 +205,16 @@ export class LiveSidecar {
     } catch (error) { return { status: 500, body: { ok: false, error: error.message } }; }
   }
   //: A recorded line the city is saying (its number in the snapshot's ``say``): eight-bit mu-law,
-  //: 24,000 a second, cut from its voice's pack in the store (tools/npc-voices/ue_packs.py). Kept a while.
+  //: 24,000 a second, cut from its voice's pack on this machine (voices.mjs), else in the store. Kept a while.
   async voice(n) {
     const s = this.city?.play?.says.find((q) => q.n === n), base = this.city?.play?.bar.state.store;
-    if (!s || !base) return null;
+    const here = s && this.voices?.has(s.pack);
+    if (!s || !(base || here)) return null;
     const from = Math.round(s.offset * VOICE_HZ), to = from + Math.round(s.length * VOICE_HZ) - 1, key = `${s.pack}:${from}`;
     this.lines ||= new Map();
     if (!this.lines.has(key)) {
       this.lines.set(key, (async () => {
+        if (here) return this.voices.bytes(s.pack, from, to + 1 - from);
         const r = await fetch(new URL(`${s.pack}.ul`, base), { headers: { range: `bytes=${from}-${to}` } });
         if (!r.ok) throw new Error(`voices ${r.status}`);
         const all = Buffer.from(await r.arrayBuffer());
@@ -210,6 +240,10 @@ export function serve(sidecar, { host = "127.0.0.1" } = {}) {
       const text = sidecar.liveText(url.searchParams.get("frame") === "ue" ? "ue" : "page");
       return text ? send(200, text) : send(503, { ok: false, ready: sidecar.ready, error: sidecar.error || "the city is still loading" });
     }
+    if (req.method === "GET" && url.pathname === "/shop") {
+      const told = sidecar.city?.play?.shopping.told();
+      return told ? send(200, url.searchParams.get("frame") === "ue" ? shopInUnreal(told) : told) : send(404, { ok: false, error: "you are not in a shop" });
+    }
     if (req.method === "GET" && url.pathname === "/voice") {
       const line = await sidecar.voice(Number(url.searchParams.get("n")));
       return line ? res.writeHead(200, { ...HEADERS, "Content-Type": "application/octet-stream", "Content-Length": line.length }).end(line) : send(404, { ok: false, error: "nobody is saying that" });
@@ -222,7 +256,7 @@ export function serve(sidecar, { host = "127.0.0.1" } = {}) {
       const out = await sidecar.command(body);
       return send(out.status, out.body);
     }
-    return send(404, { ok: false, error: "not here: GET /live, GET /health, GET /voice?n=, POST /command" });
+    return send(404, { ok: false, error: "not here: GET /live, GET /health, GET /shop, GET /voice?n=, POST /command" });
   });
   server.host = host;
   return server;
@@ -240,7 +274,7 @@ export function start({ port = DEFAULT_PORT, host = "127.0.0.1", ...opts } = {})
         sidecar.timer = setInterval(() => {
           if (busy || !sidecar.ready) return;
           busy = true;
-          try { sidecar.step(); } catch (error) { sidecar.log(`kerbside live city skipped a step: ${error.message}`); } finally { busy = false; }
+          try { sidecar.step(); } catch (error) { sidecar.log(`kerbside live city skipped a step: ${error.message}${String(error.stack).split("\n")[1]?.replace(/file:.*\/(?=\w)/, "") || ""}`); } finally { busy = false; }
         }, STEP_MS);
       });
       done({ server, sidecar, port: server.address().port, close: () => { clearInterval(sidecar.timer); server.close(); } });

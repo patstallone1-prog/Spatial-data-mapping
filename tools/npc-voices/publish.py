@@ -2,6 +2,10 @@
 """Put the recorded packs in the public store, and say in npc-voices.json where they are (docs/163).
 
     publish.py --packs FOLDER --masters FOLDER s3://bucket
+    publish.py --packs FOLDER --masters FOLDER             (nothing leaves this machine)
+
+Without a store the packs are made ready for the live sidecar here (server/live/voices.mjs), and the
+lines nobody else can hear yet are listed in npc-voices-waiting.json, by voice. Publishing empties it.
 
 Beside each pack the page plays (Opus in WebM, its timing in JSON) goes the same sound as Unreal
 takes it: ``<pack>.ul``, eight-bit mu-law, 24,000 samples a second and nothing else, so a line is a
@@ -23,6 +27,8 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 INDEX = ROOT / "docs/city/npc-voices.json"
+WAITING = ROOT / "docs/city/npc-voices-waiting.json"
+LARGEST = 300_000  # (bytes of one index file)
 RATE = 24_000
 GAP = int(0.15 * RATE)  # (between lines: voice.py pack)
 MIME = {".webm": "audio/webm", ".json": "application/json", ".ul": "application/octet-stream"}
@@ -56,23 +62,57 @@ def ul_pack(pack: dict, masters: Path) -> bytes:
     return b"".join(parts)
 
 
+def packs_of(path: Path) -> list[dict]:
+    """The packs an index names, its split-off parts' too."""
+    index = json.loads(path.read_text())
+    return index.get("packs") or [p for part in index["parts"] for p in json.loads((path.parent / part).read_text())["packs"]]
+
+
+def waiting(recorded: list[dict], published: list[dict]) -> dict[str, list[str]]:
+    """Each line recorded and not published: its id, and the voices it waits in."""
+    out = {(i, p["voice"]) for p in published for i in p["ids"]}
+    left: dict[str, list[str]] = {}
+    for ident, voice in sorted({(i, p["voice"]) for p in recorded for i in p["ids"]} - out):
+        left.setdefault(ident, []).append(voice)
+    return left
+
+
+def write_index(index: dict, path: Path) -> None:
+    """The index as the page takes it: in parts when it is large."""
+    for old in path.parent.glob(f"{path.stem}-[0-9]*.json"):
+        old.unlink()
+    body = json.dumps(index, separators=(",", ":"))
+    if len(body) > LARGEST:
+        cuts = len(body) // 250_000 + 1
+        names = [f"{path.stem}-{i}.json" for i in range(cuts)]
+        for i, name in enumerate(names):
+            (path.parent / name).write_text(json.dumps({"packs": index["packs"][i::cuts]}, separators=(",", ":")) + "\n")
+        body = json.dumps({**{k: v for k, v in index.items() if k != "packs"}, "parts": names}, separators=(",", ":"))
+    path.write_text(body + "\n")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("store")
+    parser.add_argument("store", nargs="?")
     parser.add_argument("--packs", type=Path, required=True)
     parser.add_argument("--masters", type=Path, required=True)
     parser.add_argument("--origin", default="https://djllcgon03ax2.cloudfront.net")
     args = parser.parse_args()
-    sys.path.insert(0, str(ROOT / "src"))
-    from smc.cloud.store import open_store
-
-    index = json.loads(INDEX.read_text())
-    packs = index.get("packs") or [p for part in index["parts"] for p in json.loads((INDEX.parent / part).read_text())["packs"]]
+    index = json.loads((args.packs / INDEX.name).read_text())
+    packs = index["packs"]
     build = hashlib.sha256(json.dumps(packs, sort_keys=True).encode()).hexdigest()[:12]
     for pack in packs:
         target = args.packs / f"{pack['name']}.ul"
         if not target.exists() or target.stat().st_mtime < (args.packs / f"{pack['name']}.webm").stat().st_mtime:
             target.write_bytes(ul_pack(pack, args.masters))
+    if not args.store:
+        left = waiting(packs, packs_of(INDEX))
+        WAITING.write_text("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v)}" for k, v in left.items()) + "\n}\n")
+        print(f"{len(packs)} packs ready on this machine; {len(left)} lines wait to be published")
+        return
+    sys.path.insert(0, str(ROOT / "src"))
+    from smc.cloud.store import open_store
+
     store = open_store(args.store, role="public")
     files = [args.packs / f"{p['name']}{ext}" for p in packs for ext in MIME]
 
@@ -83,7 +123,8 @@ def main() -> None:
     with futures.ThreadPoolExecutor(4) as pool:
         total = sum(pool.map(put, files))
     index["base"] = f"{args.origin}/voices/{build}/"
-    INDEX.write_text(json.dumps(index, separators=(",", ":")) + "\n")
+    write_index(index, INDEX)
+    WAITING.write_text("{}\n")
     print(f"published {len(packs)} packs, {len(files)} files, {total / 1e6:.0f} MB at {index['base']}")
 
 

@@ -112,18 +112,34 @@ public:
     void StandAt(const FVector2D& At, float Yaw, bool bSeeAlong);
     /** Whether to go on waiting for ground, so long after the jump: while tiles are still coming in (two
      *  minutes at most), and a few seconds beyond for its collision. Pure. */
-    static bool KeepWaiting(float Seconds, bool bTilesIn) { return Seconds < (bTilesIn ? 8.f : 120.f); }
+    static bool KeepWaiting(float Seconds, float TilesInFor) { return Seconds < 120.f && TilesInFor < 8.f; }
+    /** Whether the ground is through your body: nobody stands on one ground with another between their knees and their eyes. Pure. */
+    static bool IsSunk(float FeetZ, float GroundZ) { return GroundZ - FeetZ > 60.f && GroundZ - FeetZ < 170.f; }
+    /** The city's ground through the body of whoever stands at ``Feet``: never a car, a table or a floor, which are no ground of the city's. */
+    static bool StreetOver(const UWorld* World, const FVector& Feet, float& OutZ);
     /** Set down at once in a room under the city (a courtroom): it needs no ground of the city's. */
     void StandIn(const FVector& Feet, float Yaw);
     /** In someone's hands (KerbsidePlay.h): walked to ``At`` and turned to ``Yaw`` by them, doing HeldAct. */
     void Hold(const FVector2D& At, float Yaw);
     void LetGo();
+    /** Turned to a way at once (carried over a sill: KerbsideGlass.h). */
+    void FaceNow(float Yaw) { Heading = Yaw; SetActorRotation(FRotator(0.f, Yaw, 0.f)); }
     bool IsHeldFast() const { return bHeldFast; }
+    bool IsFlying() const { return bFlying; }
+    /** The code's next place once ``Pressed`` (0 up, 1 down, 2 left, 3 right) at place ``At``: 8 is the whole of it. Pure. */
+    static int32 CodeNext(int32 At, int32 Pressed)
+    {
+        static constexpr int32 Code[8] = {0, 0, 1, 1, 2, 3, 2, 3};
+        if (At >= 0 && At < 8 && Code[At] == Pressed) return At + 1;
+        return Pressed == 0 ? (At == 2 ? 2 : 1) : 0;   // (a third up is still two ups)
+    }
     FName HeldAct;
     /** Off in a car or a bus, or back. */
     void Away(bool bAway);
     /** One of the body's own clips, once (KerbsideGaitAnim). */
     void PlayAct(FName Act);
+    /** A captured pose kept up till it is let go (None). */
+    void HoldAct(FName Act);
     /** Which entry a player gets: -KerbsideCharacter=<name or index> if given, else at random. */
     static int32 PickCharacter(const TArray<FString>& Names, int32 Count, const FString& Asked, int32 Roll);
     /** F: through the eyes, or behind (the app's F). The walker starts behind, as the app does. */
@@ -168,7 +184,7 @@ private:
     void LookPitch(float Value);
     void SprintOn() { bSprint = true; }
     void SprintOff() { bSprint = false; }
-    void JumpUp() { Jump(); }
+    void JumpUp();
     void ToggleControls() { bShowControls = !bShowControls; ControlsHintSeconds = 0.f; }
     void ZoomIn();
     void ZoomOut();
@@ -181,13 +197,20 @@ private:
     void Steer(float DeltaSeconds);
     void KeepOnGround(float DeltaSeconds);
     void StartAtHome();
+    /** The arrows' code (up up down down left right left right): off the ground to look at the city from above, and down again
+     *  on what is under you. W A S D or the arrows the way you look, Space up, Ctrl down, Shift faster. Nothing is run into. */
+    void ListenForFlight();
+    void Fly(bool bOff);
+    void FlyOn(float DeltaSeconds);
     /** How fast it is turning (degrees a second), for its feet (UKerbsideGaitAnim). */
     float TurningNow = 0.f;
     FVector2D WaitingAt = FVector2D::ZeroVector, SafeAt = FVector2D::ZeroVector, StartedAt = FVector2D::ZeroVector;
-    float WaitingYaw = 0.f, WaitedSeconds = 0.f, SafeZ = 0.f, SinceSafe = 0.f, HomeWait = 30.f;
+    float WaitingYaw = 0.f, WaitedSeconds = 0.f, TilesInFor = 0.f, SafeZ = 0.f, SinceSafe = 0.f, HomeWait = 30.f;
     bool bDark = false, bWaiting = false, bSeeAlongThen = false, bSafe = false, bHomeDone = false;
     int32 Wearing = INDEX_NONE;
-    bool bHeldFast = false, bIndoorsBelow = false;
+    bool bHeldFast = false, bIndoorsBelow = false, bFlying = false, bWasBehind = false;
+    int32 CodeAt = 0;
+    double CodeLast = 0.0;
     FVector2D HeldAt = FVector2D::ZeroVector;
     float HeldYaw = 0.f, HeldZ = 0.f;
     void BeHeld(float DeltaSeconds);
@@ -219,7 +242,7 @@ private:
      * folder and a line in the log: the frame rate there, its worst frame, what the game, render
      * and GPU each took, and the memory left.
      */
-    struct FTourStop { FString Name; FVector2D At = FVector2D::ZeroVector; float Yaw = 0.f, Pitch = -8.f, Arm = 342.f, Seconds = 8.f, Walk = 0.f, Enter = -1.f; bool bEntered = false, bStay = false; TArray<FString> Before; };
+    struct FTourStop { FString Name; FVector2D At = FVector2D::ZeroVector; float Yaw = 0.f, Pitch = -8.f, Arm = 342.f, Seconds = 8.f, Walk = 0.f, Enter = -1.f, Height = 0.f; bool bEntered = false, bStay = false; TArray<FString> Before; };
     void LoadTour();
     void TakeTour(float DeltaSeconds);
     TArray<FTourStop> Tour;
@@ -248,7 +271,7 @@ public:
 
     /** Esc: the pointer out, and in again. A click on a button presses it; a click anywhere else goes
      *  back to looking round with the mouse. */
-    void FreeMouse();
+    void FreeMouse(bool bSay = true);
     void CaptureMouse();
     bool IsMouseFree() const { return bMouseFree; }
     struct FButton { FBox2D At; FString Act, Id; };

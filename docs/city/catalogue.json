@@ -2,10 +2,10 @@
  "schema": "kerbside.city_catalogue/1",
  "basis": "scripts/build_store_catalogue.mjs from docs/city/rules.json and docs/city/objects.json: everything that can be bought in the living city. Aisles, displays and the staples list are the script's own (docs/53-store-catalogue.md).",
  "counts": {
-  "items": 401,
-  "goods": 381,
+  "items": 411,
+  "goods": 391,
   "services": 20,
-  "sold_somewhere": 364,
+  "sold_somewhere": 379,
   "drawn_with_model": 293,
   "imported": 190,
   "store_items_with_aisle": 165,
@@ -13,7 +13,7 @@
   "vehicles": 11,
   "licences": 3,
   "kitchen_ingredients": 142,
-  "fixtures": 3
+  "fixtures": 4
  },
  "aisles": {
   "produce": {
@@ -1258,6 +1258,7 @@
    "kind": "taxable",
    "service": false,
    "sold_at": [
+    "general",
     "hardware"
    ],
    "aisle": null,
@@ -1393,6 +1394,22 @@
     "license": "CC0-1.0",
     "drawn": true,
     "recognisable": true
+   }
+  },
+  {
+   "id": "pistol",
+   "name": "Pistol",
+   "price": 650,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [],
+   "aisle": null,
+   "display": null,
+   "kg": 0.95,
+   "length_m": 0.2,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
    }
   },
   {
@@ -1571,6 +1588,7 @@
    "kind": "taxable",
    "service": false,
    "sold_at": [
+    "general",
     "hardware"
    ],
    "aisle": null,
@@ -1808,7 +1826,9 @@
    "price": 100,
    "kind": "taxable",
    "service": false,
-   "sold_at": [],
+   "sold_at": [
+    "clothing"
+   ],
    "aisle": null,
    "display": null,
    "kg": 0.2,
@@ -1828,7 +1848,9 @@
    "price": 160,
    "kind": "taxable",
    "service": false,
-   "sold_at": [],
+   "sold_at": [
+    "clothing"
+   ],
    "aisle": null,
    "display": null,
    "kg": 0.6,
@@ -4394,6 +4416,7 @@
    "kind": "taxable",
    "service": false,
    "sold_at": [
+    "general",
     "hardware"
    ],
    "aisle": null,
@@ -4650,7 +4673,9 @@
    "price": 180,
    "kind": "taxable",
    "service": false,
-   "sold_at": [],
+   "sold_at": [
+    "clothing"
+   ],
    "aisle": null,
    "display": null,
    "kg": 0.6,
@@ -4670,7 +4695,9 @@
    "price": 220,
    "kind": "taxable",
    "service": false,
-   "sold_at": [],
+   "sold_at": [
+    "clothing"
+   ],
    "aisle": null,
    "display": null,
    "kg": 0.4,
@@ -4685,12 +4712,178 @@
    }
   },
   {
+   "id": "polo_shirt",
+   "name": "Polo shirt",
+   "price": 120,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [
+    "clothing"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.25,
+   "length_m": 0.3,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "camisole",
+   "name": "Camisole",
+   "price": 90,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [
+    "clothing"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.15,
+   "length_m": 0.3,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "tank_top",
+   "name": "Tank top",
+   "price": 80,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [
+    "clothing"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.15,
+   "length_m": 0.3,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "trousers",
+   "name": "Trousers",
+   "price": 190,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [
+    "clothing"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.6,
+   "length_m": 0.4,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "shorts",
+   "name": "Shorts",
+   "price": 110,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [
+    "clothing"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.35,
+   "length_m": 0.3,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "skirt",
+   "name": "Skirt",
+   "price": 140,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [
+    "clothing"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.35,
+   "length_m": 0.4,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "long_skirt",
+   "name": "Long skirt",
+   "price": 180,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [
+    "clothing"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.5,
+   "length_m": 0.5,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "summer_dress",
+   "name": "Summer dress",
+   "price": 260,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [
+    "clothing"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.4,
+   "length_m": 0.5,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
+   "id": "flats",
+   "name": "Flats",
+   "price": 150,
+   "kind": "taxable",
+   "service": false,
+   "sold_at": [
+    "clothing",
+    "shoes"
+   ],
+   "aisle": null,
+   "display": null,
+   "kg": 0.5,
+   "length_m": 0.28,
+   "model": {
+    "status": "none",
+    "note": "not in the object manifest: the page draws it"
+   }
+  },
+  {
    "id": "sneakers",
    "name": "Sneakers",
    "price": 160,
    "kind": "taxable",
    "service": false,
-   "sold_at": [],
+   "sold_at": [
+    "clothing",
+    "shoes"
+   ],
    "aisle": null,
    "display": null,
    "kg": 0.9,
@@ -4710,7 +4903,10 @@
    "price": 280,
    "kind": "taxable",
    "service": false,
-   "sold_at": [],
+   "sold_at": [
+    "clothing",
+    "shoes"
+   ],
    "aisle": null,
    "display": null,
    "kg": 1.4,
@@ -10014,6 +10210,27 @@
   }
  ],
  "fixtures": {
+  "shopping_bag": {
+   "name": "Shopping bag",
+   "kg": 0.2,
+   "material_of": "fabric",
+   "hold": "hand",
+   "length_m": 0.4,
+   "container": {
+    "max_kg": 60,
+    "inner_m": [
+     0.4,
+     0.4,
+     0.2
+    ],
+    "slots": 60,
+    "holds": [
+     "any"
+    ],
+    "seals": false
+   },
+   "model": null
+  },
   "shopping_cart": {
    "name": "Shopping cart",
    "kg": 16,

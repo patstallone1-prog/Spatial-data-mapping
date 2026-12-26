@@ -69,3 +69,21 @@ Tests: `tests/hero_buildings.test.mjs`, `tests/test_hero_buildings.py` (on their
 
 A landmark made over goes into a finished Unreal city with `tools/unreal/patch_tiles.py`: it cuts a small export to the
 landmark's own surfaces and its lawn, and `setup_world.py` puts them in the old ones' place.
+
+## On the hill (25 December)
+
+The models have one floor each and San Francisco's streets are steep. Seen in Unreal: the Swedenborgian Church hung five
+metres over Lyon Street, and the hill, measured with the real buildings on it, came up through Ghirardelli Square and hid
+its lower half (5,700 of 9,200 m2).
+
+- **`tools/spawn-kit/hero_ground.mjs --write`** (after `place_heroes.py`) finds where the ground is higher than the top of the
+  model over it, and writes the grid points to let down there (`ground` in `docs/heroes.json`) and the floor each hero stood at
+  before (`floor_y`). The page lets them down as it loads (`settleHeroGround`, module 00), so the ground, what lies on it, and
+  Unreal all have it. Only points under the model move.
+- **`tools/spawn-kit/hero_terraces.mjs`** (part of the same step, for a landmark marked `terraced`: Ghirardelli Square). The model
+  leaves 1,500 m2 open between its floors, and there stood the old hill, draped with the city's mapped paths and garden walls.
+  Each gap is paved: at the court's level beside it, and else in terraces 1.5 m apart as the hill was measured, a storey under a
+  roof's eaves at the most, with a brick wall under each edge (`fill` in `docs/heroes.json`, drawn by `heroFill`). The city's own
+  paths, steps and walls within its outline are not drawn.
+- **`heroFeet`** (module 25d): a wall that ends near the floor with nothing of the model below goes on down into the ground, in
+  its own finish and colour.

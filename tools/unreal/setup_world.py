@@ -615,6 +615,8 @@ def main() -> None:
             foliage_slots += foliage_setup.dress_component(component, surfaces, foliage)
             # What is left in the tile's own glTF materials: vertex colour x picture x tint.
             dresser.dress(component, surfaces, [str(s.material_slot_name) for s in slots])
+            if not reuse:  # (The importer's notes, 110 KB a model and read in with the city: drop_import_notes.py.)
+                mesh.set_editor_property("asset_import_data", None)
             unreal.EditorAssetLibrary.save_loaded_asset(mesh, only_if_is_dirty=False)
             meshes += 1
             colliders += int(blocking)
@@ -633,7 +635,7 @@ def main() -> None:
         collision_audit.append({"tile": tile["file"], "exported_blocking_triangles": expected_triangles,
                                 "fallback_blocking_triangles": fallback_triangles, "slivers_dropped": lost,
                                 "model_faces_welded": model_welds})
-        room_meshes += import_rooms(tile, path.parent, f"{base}/tile_{tile['ix']}_{tile['iz']}_rooms", manifest, actors, yaw, streaming, dresser)
+        room_meshes += import_rooms(tile, path.parent, f"{base}/tile_{tile['ix']}_{tile['iz']}_rooms{patch_tiles.folder_suffix(tile)}", manifest, actors, yaw, streaming, dresser)
         doors.hang(actors, tile)
         for key, n in street_lines_setup.lay(actors, tile, path.parent, base, ground, streaming).items():
             street_lines[key] = street_lines.get(key, 0) + n

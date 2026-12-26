@@ -101,6 +101,7 @@ import { restaurantService, planRestaurant, canWalkRestaurant } from "./restaura
 import { restaurantLook, restaurantScene } from "./restaurant-scene.mjs";
 import { buildWindowDisplay, tradeSignage, windowDisplayOf } from "./storefronts.mjs";
 import { canWalkStore, fitRoomRect, planStore, storeFixtures } from "./store-room.mjs";
+import { isShell } from "./trade-kit.mjs";
 import { lanePoints } from "./grocery-room.mjs";
 import { facedCounts, itemSize, sectionsFor, stockShelves, stockTriangles } from "./shelf-stock.mjs";
 import { aisleMap } from "./aisles.mjs";
@@ -4953,7 +4954,7 @@ diffuseColor.rgb *= kbCloth;`);
   // ---- work and rest -----------------------------------------------------------------------------
   async function workKey() {
     const p = self();
-    if (!p?.job) { notify("No job: your phone's Assets, under Jobs, has who needs people now. Go to one and start."); return; }
+    if (!p?.job) { notify("No job: your phone's Finances, under Jobs, has who needs people now. Go to one and start."); return; }
     const place = district.placeById?.get(p.job.place.id), was = Boolean(p.clocked);
     if (!was && place && portalJob(p)) { startShift(place); return; }
     const r = await send(was ? "clock_out" : "clock_in", was ? {} : { spots: place ? spotsFor(place) : null });
@@ -5281,8 +5282,14 @@ diffuseColor.rgb *= kbCloth;`);
     if (hrs && !hrs.open && !letIn(place)) { notify(`Closed: ${hrs.text}.`); return true; }
     return intoShop(place);
   }
+  //: An hotel or an office (trade-kit.mjs): its door is shut to all but its own staff, and a night is booked at the door. One with
+  //: a kitchen is gone into for that; a player's own business opens to whom they like.
+  const shellPlace = (place) => Boolean(place) && isShell({ shops: place.shops, use: place.use, name: place.name }) && !view?.kitchenKind?.(place) && !view?.bizAt?.(place.id)?.owner;
+  const shellBuilding = (id) => { const place = district.placeById?.get(id) || district.placeById?.get(String(id)) || district.places?.find((q) => String(q.id) === String(id)); return shellPlace(place) && !isMyWorkplace(place); };
   //: ``walked``: over the sill on foot (walkIn, walkedInto): the room goes up round you where you are.
   function enterShop(place, { asStaff = false, walked = false, own = false } = {}) {
+    // An hotel and an office are seen through their glass, not gone into (docs/178): their own staff at work are.
+    if (!asStaff && !isMyWorkplace(place) && shellPlace(place)) return false;
     if (!walked && !own && walkIn(place, asStaff)) return true;
     cueCamera("door");
     const F = walked && nextRoom?.id === String(place.id) ? nextRoom.F : shopFrame(place);
@@ -9440,7 +9447,6 @@ diffuseColor.rgb *= kbCloth;`);
     dogs: () => (animalsUI?.dogsNear?.() || []), waterAt: (x, z) => Boolean(ctx.waterAt?.(x, z)), groundKind: (x, z) => ctx.groundKind?.(x, z) ?? null,
     unread: () => { try { const u = view?.inbox?.(myId)?.unread; return u ? u.players + u.npc + u.system : 0; } catch { return 0; } } });
   // The people's voices, and the words you answer them with (talk-bar.mjs, docs/163).
-  const callerNames = () => { const t = Object.values(self()?.people || {}).filter((q) => q.talks >= 4); return t.length ? t[Math.floor(Math.random() * t.length)] : null; };
   let onPhoneCall = false;
   talkBar = globalThis.document && globalThis.__kerbsideTalk !== false ? createTalkBar({ h, me, yaw: faceYaw, speed: () => walkSpeed, people: () => visible.people, sound: () => ears, weather: weatherWord, hour: gameHour,
     base: ctx.asset("city/"), personOf: speakerOf, self: () => ({ id: "!you", sex: ctx.avatarSex?.() || null, age: 30 }),
@@ -9448,11 +9454,10 @@ diffuseColor.rgb *= kbCloth;`);
     onPhone: (e) => /^(walk_)?phone$/.test(clipFor(e, hash32(e.id))), onCall: (on) => { onPhoneCall = on; }, ring: (on) => { if (on) ears?.hear("phone_buzz"); },
     // (Nothing else has you: no card up, no car, no court, no arrest, no counter's own words, no messages open.)
     free: () => Boolean(self()) && !moments.busy && !car.active && !court.active && !police.locked && !clerk.el && !entry && !messages().isOpen?.() && !phoneUI?.isOpen?.() && ctx.enabled?.() !== false,
-    callers: () => { const p = self(), out = ["wrong_number", "spam"]; if (!p) return []; if (p.job) out.push("boss", "boss"); if (p.lease) out.push("landlord"); if (p.home) out.push("neighbour"); if (callerNames()) out.push("friend", "friend", "friend"); return out; },
+    callers: () => view?.callersFor?.(myId) || [],
     caller: (kind) => {
-      const p = self(), boss = kind === "boss" && p?.job?.boss ? view?.thread?.(p.job.boss)?.name : null, friend = kind === "friend" ? callerNames() : null;
-      const name = friend?.name || boss || { landlord: "Landlord", neighbour: "Neighbour", boss: "Work", lawyer: "Your lawyer" }[kind] || "Unknown number", full = friend && district.roster?.people?.get?.(friend.id);
-      return { id: friend?.id || `call:${kind}:${p?.id}`, name, sex: full?.sex || null, age: full?.age || 42, tone: full ? toneOfPerson(full) : ["warm", "direct", "expressive"][hash32(kind, String(p?.id)) % 3], role: "resident" };
+      const p = self(), name = (kind === "boss" && p?.job?.boss ? view?.thread?.(p.job.boss)?.name : null) || { boss: "Work", lawyer: "Your lawyer" }[kind];
+      return { id: `call:${kind}:${p?.id}`, name, sex: null, age: 42, tone: ["warm", "direct", "expressive"][hash32(kind, String(p?.id)) % 3], role: "resident" };
     } }) : null;
   //: Someone near what happened says so: the nearest who can be heard, one at a time.
   let lastCry = 0;
@@ -12297,7 +12302,7 @@ ${HOMES_CSS}
       const offered = stores.flatMap((st) => st.items.filter((id) => R.items[id].service));
       const jobs = R.jobs.player_jobs.filter((r) => R.jobs.roles[r].at.some((k) => place.keys.includes(k)));
       if (offered.length || jobs.length) extra.push(h("h4", { textContent: "Services and jobs" }),
-        h("p", { className: "note", textContent: `${offered.length ? `${offered.map((id) => R.items[id].name).join(", ")}: book in the Shop's Services. ` : ""}${jobs.length ? `Hiring ${jobs.map((r) => R.jobs.roles[r].title.toLowerCase()).join(", ")}; the openings are in your phone, under Assets.` : ""}` }),
+        h("p", { className: "note", textContent: `${offered.length ? `${offered.map((id) => R.items[id].name).join(", ")}: book in the Shop's Services. ` : ""}${jobs.length ? `Hiring ${jobs.map((r) => R.jobs.roles[r].title.toLowerCase()).join(", ")}; the openings are in your phone's Finances, under Jobs.` : ""}` }),
         h("div", {}, offered.length ? act("Services", () => { openSide("online"); side.cat = "services"; drawSide(); }) : "", jobs.length ? act("Jobs", () => jobsPhone()) : ""));
       if (deliveryHere(place) && !p.delivery) extra.push(h("h4", { textContent: "Deliveries" }), act(`Take a delivery gig (${R.fmt(R.delivery.base_pay)} + ${R.fmt(R.delivery.pay_per_km)}/km)`, () => takeDelivery(place)));
       extra.push(...enterprise().storeExtra(place));   // buy the business, or manage yours
@@ -13070,7 +13075,7 @@ ${HOMES_CSS}
       return kind ? restaurantService(R,kind,view.bizAt(id),view.kitchens.get(String(id))) : null;
     },
     get driving() { return car.active || cycle.active; }, get entering() { return Boolean(entry); }, stepEntry, swim, get cycling() { return cycle.active; }, get riding() { return car.riding || transit.ride; }, get inside() { return Boolean(shop.place) || court.active || police.locked || hurt.locked; }, walkInside: (dt, held) => (court.active ? court.walkIn(dt, held) : police.locked || hurt.locked ? (ctx.animateWalk?.(0), true) : walkInside(dt, held)),
-    police: () => ({ units: police.units(), crimes: police.crimes(), locked: police.locked }), court: () => court.state(), goToCourt: (id) => court.enter(id), courtSkip: () => court.skip(), enterBuilding, autoWalk: (dt) => (doorWalk.on ? doorWalk.step(dt) : stepReach(dt) || stepNav(dt)), cancelAutoWalk: () => { reach.t = null; stopNav(); doorWalk.cancel(); },
+    police: () => ({ units: police.units(), crimes: police.crimes(), locked: police.locked }), court: () => court.state(), goToCourt: (id) => court.enter(id), courtSkip: () => court.skip(), enterBuilding, shellBuilding, autoWalk: (dt) => (doorWalk.on ? doorWalk.step(dt) : stepReach(dt) || stepNav(dt)), cancelAutoWalk: () => { reach.t = null; stopNav(); doorWalk.cancel(); },
     walkOn: (held) => doorWalk.keepsGoing(held), throughDoor, walkedInto, doorWalk, pressDown, pressUp, useDown, useUp, openPanel, closePanel, joinParty, leaveParty,
     atms, enterShop, leaveShop, tryOn: () => tryOn, callTaxi, objects: () => ctx.objects?.(), taskKey, strikeKey, listings: () => listings(), routeBuses: () => routeBuses, busLines: () => district.lines || [], busesAt: (ms, lag = null) => busesAt(district.lines || [], ms, lag), busTrackStats: () => ({ ...busTrackStats }), taxi: () => ({ ...taxi, route: undefined }), stops: () => district.stops || [],
     //: What is carried and what lies about, for checks: asked for, put down, thrown, and where each came to rest.

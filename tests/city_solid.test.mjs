@@ -172,3 +172,14 @@ test("a car's sideways shift onto the road is not kept into a car that has come 
   S.settle({ people: [], vehicles: [b, beside], dims: DIMS, roadAt });
   assert.ok(!boxesMeet(boxOf(b, DIMS), boxOf(beside, DIMS)), `apart (${b.x.toFixed(2)} and ${beside.x.toFixed(2)})`);
 });
+
+test("one at the very start of its way has no room behind it: it is not made later and later for that", () => {
+  // (Held back twelve metres a round, eight rounds a frame: it stood there for minutes after the way was clear, 2026-12-25.)
+  const solid = createSolid(), way = (d) => ({ x: 0, z: -Math.max(0, d), yaw: 0 }); let calls = 0;
+  const run = (d, there) => { const v = { id: "b", model: "sedan", ...way(d), d, moving: true, speed: 8 }, o = { id: "a", model: "sedan", x: 0, z: -1, yaw: 0, moving: false, speed: 0, fixed: true };
+    solid.settle({ people: [], vehicles: there ? [v, o] : [v], dims: DIMS, dt: 0.1, behind: (q, m) => { calls += 1; return way(q.d - m); } }); return v; };
+  for (let k = 0; k < 100; k += 1) run(0.5, true);
+  assert.ok(calls < 3000, `${calls} looks along its way in a hundred frames`);
+  let v = null; for (let k = 1; k <= 20; k += 1) v = run(0.5 + k * 0.8, false);
+  assert.ok(Math.abs(v.z + 16.5) < 1, `two seconds after the other has gone it is where its day has it: ${v.z.toFixed(1)}`);
+});

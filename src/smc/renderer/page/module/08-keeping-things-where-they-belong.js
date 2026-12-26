@@ -944,6 +944,16 @@ const IMMERSED_MOUTHS = (DATA.ways || []).filter((way) => way.tunnel_design?.kin
 //: walker, and trees and lawns keep off it -- but as a "hero", so nothing builds a house on it.
 const HERO_OUTLINES = HERO_BUILDINGS.flatMap((h) => h.rings.map((ring, i) => ({ kind: "hero", osm_id: `hero:${h.id}:${i}`, name: h.name,
   height_m: h.height_m, points: [...ring, ring[0]] })));
+function indexFootprint(entry) {
+  for (let ix = Math.floor(entry.minX / FOOTPRINT_CELL); ix <= Math.floor(entry.maxX / FOOTPRINT_CELL); ix += 1) {
+    for (let iz = Math.floor(entry.minZ / FOOTPRINT_CELL); iz <= Math.floor(entry.maxZ / FOOTPRINT_CELL); iz += 1) {
+      const key = `${ix}:${iz}`;
+      let bucket = footprintGrid.get(key);
+      if (!bucket) footprintGrid.set(key, bucket = []);
+      bucket.push(entry);
+    }
+  }
+}
 for (const way of [...DATA.ways, ...PARK_STRUCTURES, ...HERO_OUTLINES]) {
   if ((way.kind !== "building" && way.kind !== "hero") || !way.points || way.points.length < 4) continue;
   // The portal is not a house. Its arch is rendered by addTunnel; indexing it
@@ -957,14 +967,104 @@ for (const way of [...DATA.ways, ...PARK_STRUCTURES, ...HERO_OUTLINES]) {
     if (z < minZ) minZ = z;
     if (z > maxZ) maxZ = z;
   }
-  const entry = { way, local, minX, maxX, minZ, maxZ };
-  for (let ix = Math.floor(minX / FOOTPRINT_CELL); ix <= Math.floor(maxX / FOOTPRINT_CELL); ix += 1) {
-    for (let iz = Math.floor(minZ / FOOTPRINT_CELL); iz <= Math.floor(maxZ / FOOTPRINT_CELL); iz += 1) {
-      const key = `${ix}:${iz}`;
-      let bucket = footprintGrid.get(key);
-      if (!bucket) footprintGrid.set(key, bucket = []);
-      bucket.push(entry);
+  indexFootprint({ way, local, minX, maxX, minZ, maxZ });
+}
+//: Houses that stand against each other, drawn with a slot between them. San Francisco's rows are
+//: built wall to wall (the owner, 2026-12-25); their outlines were traced one by one, and where two
+//: run side by side nearer than ``most_m`` the slot is the tracing's, not the street's. It is closed
+//: with wall between the two (module 12 partyGapMesh), as far as they run side by side: neither
+//: outline is changed. Not where a path is mapped through it, nor a third building stands in it.
+const PARTY_GAP = Object.freeze({ least_m: 0.02, most_m: 1.2, run_m: 1, parallel: 0.985, area_m2: 30, height_m: 3 });
+function partyGapsBetween(entries, K = PARTY_GAP) {
+  const loose = new Set(["roof", "carport", "canopy", "garage", "garages", "shed", "service", "kiosk", "parking"]);
+  const sides = [], cells = new Map(), CELL = 4;
+  // (A small whole number: two far cells may share one, and the distances below tell them apart.)
+  const cellAt = (ix, iz) => ((ix & 4095) << 12) | (iz & 4095);
+  for (const entry of entries) {
+    const { way, local } = entry;
+    if (way.kind !== "building" || way.parkFacility || way.shape || loose.has(way.tags?.building) || ["parking", "gas_station", "park", "mini_golf"].includes(way.archetype)
+      || !(Number(way.height_m ?? 10.5) >= K.height_m)) continue;
+    const signed = local.reduce((sum, p, i) => { const q = local[(i + 1) % local.length]; return sum + p[0] * q[1] - q[0] * p[1]; }, 0);
+    if (Math.abs(signed) / 2 < K.area_m2) continue;
+    for (let i = 0; i + 1 < local.length; i += 1) {
+      const a = local[i], b = local[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (L < K.run_m) continue;
+      const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L;
+      const side = { entry, k: sides.length, a, L, ux, uz, nx: signed > 0 ? uz : -uz, nz: signed > 0 ? -ux : ux };
+      sides.push(side);
+      for (let s = 0; ; s = Math.min(L, s + CELL / 2)) {
+        const key = cellAt(Math.floor((a[0] + ux * s) / CELL), Math.floor((a[1] + uz * s) / CELL));
+        let list = cells.get(key); if (!list) cells.set(key, list = []);
+        if (list.at(-1) !== side) list.push(side);
+        if (s >= L) break;
+      }
     }
+  }
+  const out = [];
+  for (const s of sides) for (let d = 0; ; d = Math.min(s.L, d + CELL)) {
+    const cx = Math.floor((s.a[0] + s.ux * d) / CELL), cz = Math.floor((s.a[1] + s.uz * d) / CELL);
+    for (let ix = -1; ix <= 1; ix += 1) for (let iz = -1; iz <= 1; iz += 1) for (const t of cells.get(cellAt(cx + ix, cz + iz)) || []) {
+      if (t.k <= s.k || t.seen === s.k || t.entry === s.entry) continue;
+      t.seen = s.k;
+      if (s.nx * t.nx + s.nz * t.nz > -K.parallel) continue;
+      // The other wall's ends, along this one and out from it.
+      const end = (e) => { const x = t.a[0] + t.ux * e - s.a[0], z = t.a[1] + t.uz * e - s.a[1]; return [x * s.ux + z * s.uz, x * s.nx + z * s.nz]; };
+      const p = end(0), q = end(t.L), from = Math.max(0, Math.min(p[0], q[0])), to = Math.min(s.L, Math.max(p[0], q[0]));
+      if (to - from < K.run_m) continue;
+      const gap = (u) => p[1] + (q[1] - p[1]) * (u - p[0]) / (q[0] - p[0]), g0 = gap(from), g1 = gap(to);
+      if (Math.min(g0, g1) < -0.05 || Math.max(g0, g1) < K.least_m || Math.max(g0, g1) > K.most_m) continue;
+      const at = (u, n) => [s.a[0] + s.ux * u + s.nx * n, s.a[1] + s.uz * u + s.nz * n];
+      if (Math.max(g0, g1) > 0.1 && [0.15, 0.5, 0.85].some((f) => { const u = from + (to - from) * f; return buildingAt(...at(u, gap(u) / 2)); })) continue;
+      out.push({ between: [s.entry.way, t.entry.way], ring: [at(from, 0), at(to, 0), at(to, Math.max(0, g1)), at(from, Math.max(0, g0))] });
+    }
+    if (d >= s.L) break;
+  }
+  return out;
+}
+//: The closed slots by the building that draws each one (the first of its two).
+const PARTY_GAPS = new Map();
+{
+  const entries = new Set(), walked = new Set();
+  for (const bucket of footprintGrid.values()) for (const entry of bucket) entries.add(entry);
+  const gaps = partyGapsBetween(entries);
+  // A path mapped between two houses is a way through.
+  const CELL = 8, near = new Map(), round = new Set();
+  const cellAt = (ix, iz) => ((ix & 4095) << 12) | (iz & 4095), cellOf = (x, z) => cellAt(Math.floor(x / CELL), Math.floor(z / CELL));
+  for (const gap of gaps) {
+    gap.local = gap.ring;
+    gap.minX = Math.min(...gap.ring.map((p) => p[0])); gap.maxX = Math.max(...gap.ring.map((p) => p[0]));
+    gap.minZ = Math.min(...gap.ring.map((p) => p[1])); gap.maxZ = Math.max(...gap.ring.map((p) => p[1]));
+    for (let x = gap.minX; x < gap.maxX + CELL; x += CELL) for (let z = gap.minZ; z < gap.maxZ + CELL; z += CELL) {
+      const key = cellOf(x, z);
+      if (!near.has(key)) near.set(key, []);
+      near.get(key).push(gap);
+      for (const dx of [-CELL, 0, CELL]) for (const dz of [-CELL, 0, CELL]) round.add(cellOf(x + dx, z + dz));
+    }
+  }
+  if (gaps.length) for (const way of DATA.ways) {
+    if ((way.kind !== "path" && way.kind !== "street" && way.kind !== "sidewalk" && way.kind !== "cycleway") || !way.points) continue;
+    let [ax, ay] = xy(...way.points[0]);
+    for (let i = 1; i < way.points.length; i += 1) {
+      const [bx, by] = xy(...way.points[i]), L = Math.hypot(bx - ax, by - ay), ux = L ? (bx - ax) / L : 0, uy = L ? (by - ay) / L : 0;
+      // (By strides of a cell, and by the foot only where a slot is near.)
+      for (let from = 0; from <= L; from += CELL) {
+        if (!round.has(cellOf(ax + ux * from, -(ay + uy * from)))) continue;
+        for (let d = from; d <= Math.min(L, from + CELL); d += 0.4) {
+          const x = ax + ux * d, z = -(ay + uy * d);
+          for (const gap of near.get(cellOf(x, z)) || []) if (!walked.has(gap) && insideFootprint(gap, x, z)) walked.add(gap);
+        }
+      }
+      ax = bx; ay = by;
+    }
+  }
+  for (const gap of gaps) {
+    if (walked.has(gap)) continue;
+    const [own, other] = gap.between, local = [...gap.ring, gap.ring[0]];
+    if (!PARTY_GAPS.has(own)) PARTY_GAPS.set(own, []);
+    PARTY_GAPS.get(own).push(gap);
+    // In the index as a building's outline is: no window, door, tree or walker goes into it.
+    indexFootprint({ way: { kind: "party_gap", osm_id: `gap:${own.osm_id}:${other.osm_id}`, points: [] }, local,
+      minX: gap.minX, maxX: gap.maxX, minZ: gap.minZ, maxZ: gap.maxZ });
   }
 }
 

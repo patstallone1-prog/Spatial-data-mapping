@@ -134,6 +134,21 @@ test("out of a stall down the middle: signal, wait for the lane, back out round 
   assert.ok((D.tally.pull_street || 0) === 1 && (D.tally.left_street_stall || 0) === 1, JSON.stringify(D.tally));
 });
 
+test("a car that stops behind one backing out, and it for that car: neither stands there for good", () => {
+  for (const behind of [6, 7, 8, 9, 10, 12]) for (const half of [0.2, 0.5, 0.8]) {
+    const S = divided(), city = cityOn(S), to = S.nearest(150, 0, "drive");
+    city.spots.set(`${car.id}:P`, { garage: false, gateway: false, lot: true, stall: "s", node: S.nearest(6, 200, "drive", 400), x: STALL.x, z: STALL.z, yaw: STALL.yaw, door: { x: STALL.x, z: STALL.z }, place: "P", street: STALL.street });
+    const route = city.legRoute({ cab: car, vehicle: car.id, from: "P", to }), end = route.startSpot.back.at(-1);
+    const through = city.legRoute({ cab: { id: "veh:test:2", model: "sedan" }, vehicle: "veh:test:2", from: S.nearest(150, 400, "drive"), to: S.nearest(-150, 0, "drive") });
+    let startD = 0, bd = Infinity; for (let d = 0; d < through.length; d += 0.5) { const q = alongRoute(through, d), m = Math.hypot(q.x - 6, q.z - end.z - behind); if (m < bd) { bd = m; startD = d; } }
+    // (Round the corner and up behind it when it is part of the way out: too near to have been waited for.)
+    const D = new Drivers(S), c = { id: "p", key: "p:1", route, sched: () => 0, unsched: () => 1e9, limit: 11, cruise: 11, length: 4.6, width: 1.85 }, o = { id: "o", key: "o:1", route: through, sched: () => startD, unsched: () => 1e9, limit: 11, cruise: 11, length: 4.6, width: 1.85 };
+    let there = false; for (let t = 0; t < 70; t += dt) { there ||= (D.stateOf("p")?.pull?.u || 0) > half; D.step(dt, t, there ? [c, o] : [c], []); }
+    assert.ok(D.stateOf("p").d > 30, `${behind} m behind, ${half} of the way out: it stands at ${D.stateOf("p").d.toFixed(1)}, ${JSON.stringify(D.stateOf("p").pull)}`);
+    assert.ok(D.stateOf("o").d > startD + 30, `${behind} m, ${half}: the one behind stands`);
+  }
+});
+
 test("the lanes keep off the band of stalls down the middle as off an island", () => {
   const S = divided(), route = S.route(S.nearest(6, 400, "drive"), S.nearest(6, 0, "drive"), "drive");
   // The island x -1..1, and the band of stalls along it, x 1..6.2 (z 100..300).
@@ -170,4 +185,10 @@ test("never on past the stall's run-in and back: the way along the lane only goe
       }
     }
   }
+});
+
+test("two given one stall: neither is set along its own heading, out into the lane", async () => {
+  const { LiveCity } = await import("../server/live/sim.mjs"), other = { id: "x", model: "sedan", x: 0, z: 0, yaw: 0.9, parked: true };
+  const at = (noseIn) => LiveCity.prototype.besideOthers.call({ setAlong: new Map(), parkedNow: [other], vehicles: [], city: { footprintAt: () => null } }, { id: "y", model: "sedan", x: 0, z: 0, yaw: 0.9, parked: true, noseIn });
+  const stall = at(true), kerb = at(false); assert.deepEqual([stall.x, stall.z], [0, 0]); assert.ok(Math.hypot(kerb.x, kerb.z) > 4, "at the kerb the later one goes along it");
 });

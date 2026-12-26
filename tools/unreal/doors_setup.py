@@ -78,13 +78,15 @@ class Doors:
         self.export, self.base, self.yaw, self.setup = export, base, yaw, setup
         self.streaming, self.dresser, self.interiors = streaming, dresser, interiors
         self.leaves: dict[str, list] = {}
+        # (A leaf goes by its door's name: one made over by a patch would find the old one lying there.)
+        self.shelf = next((f"_{tile['patch']}" for tile in manifest["tiles"] if tile.get("patch")), "")
         self.counts = {"doors": 0, "opens": 0, "leaf_meshes": 0, "leaves": 0, "lights": 0}
 
     def leaf(self, key: str, entry: dict) -> list:
         """A leaf's meshes, imported once however many tiles hang it."""
         if key in self.leaves:
             return self.leaves[key]
-        folder = f"{self.base}/Doors/{key}"
+        folder = f"{self.base}/Doors{self.shelf}/{key}"
         library = unreal.EditorAssetLibrary
         import surfaces_setup
         source = verified(entry, self.export)
@@ -95,6 +97,14 @@ class Doors:
                 task.set_editor_property(name, value)
             unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
             self.setup["share_pictures"](folder)
+            # (A shut leaf is a copy of one mesh, and its material must say it may be drawn so: unmarked, the editor made
+            # each again at every start, and a packaged game draws it in the grey default.)
+            for path in library.list_assets(folder, recursive=True):
+                material = library.load_asset(path)
+                if isinstance(material, unreal.MaterialInstanceConstant):
+                    unreal.MaterialEditingLibrary.set_material_usage_override(material, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES, True, True)
+                    unreal.MaterialEditingLibrary.update_material_instance(material)
+                    library.save_loaded_asset(material, only_if_is_dirty=False)
         surfaces_setup.learn(source)
         meshes = []
         for path in library.list_assets(folder, recursive=True):

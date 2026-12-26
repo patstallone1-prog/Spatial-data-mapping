@@ -9,6 +9,9 @@ on the finished map) then takes the old ones up and lays these through the same 
 
 The grass fields of those tiles come along (a landmark's lawn grows), and nothing else of theirs:
 rooms, doors, lines, lamps and trees stay as they stand.
+
+``--indoors``: houses made over whole (their windows and doors read off photographs, a measured roof).
+Rooms are cut to the windows and doors hang in the walls, so both come along and the old ones go.
 """
 from __future__ import annotations
 
@@ -81,7 +84,22 @@ def cut_glb(data: bytes, keep: re.Pattern) -> tuple[bytes, dict[str, int]]:
     return struct.pack("<4sII", b"glTF", 2, 20 + len(text) + len(rest)) + struct.pack("<I4s", len(text), b"JSON") + text + rest, held
 
 
-def cut(export: Path, out: Path, name: str, surfaces: str, keys: list[str]) -> dict:
+def indoors_of(export: Path, out: Path, tile: dict) -> dict:
+    """A tile's rooms, doors and door leaves laid in the patch's folder; the two entries for its manifest."""
+    files = []
+    if tile.get("rooms"):
+        files.append(tile["rooms"]["file"])
+    if tile.get("doors"):
+        files.append(tile["doors"]["file"])
+        files += [leaf["file"] for leaf in json.loads((export / tile["doors"]["file"]).read_text())["leaves"].values()]
+    for name in files:
+        (out / name).parent.mkdir(parents=True, exist_ok=True)
+        if not (out / name).exists():                                # (a leaf hung in two tiles is one file)
+            shutil.copy2(export / name, out / name)
+    return {"rooms": tile.get("rooms"), "doors": tile.get("doors"), "patch_indoors": True}
+
+
+def cut(export: Path, out: Path, name: str, surfaces: str, keys: list[str], indoors: bool = False) -> dict:
     keep = re.compile(surfaces)
     manifest = json.loads((export / "manifest.json").read_text())
     tiles = []
@@ -101,7 +119,8 @@ def cut(export: Path, out: Path, name: str, surfaces: str, keys: list[str]) -> d
             (out / "edges").mkdir(parents=True, exist_ok=True)
             shutil.copy2(edges, out / "edges" / edges.name)
         tiles.append({**tile, "edges": edges.exists(), "surfaces": held, "triangles": sum(held.values()), "bytes": len(glb), "sha256": hashlib.sha256(glb).hexdigest(),
-                      "extras": None, "lines": None, "rooms": None, "doors": None, "patch": name, "patch_surfaces": surfaces})
+                      "extras": None, "lines": None, "rooms": None, "doors": None, "patch": name, "patch_surfaces": surfaces,
+                      **(indoors_of(export, out, tile) if indoors else {})})
     if len(tiles) != len(keys):
         raise ValueError(f"{len(tiles)} of {len(keys)} tiles are in {export}")
     (out / "manifest.json").write_text(json.dumps({**manifest, "tiles": tiles}, indent=1) + "\n")
@@ -119,6 +138,8 @@ def is_old(label: str, tile: dict) -> bool:
         return bool(tile.get("grass"))
     if label.startswith(f"Kerbside edge wear {tile['ix']},{tile['iz']} - "):
         return bool(tile.get("edges"))
+    if label.startswith(f"Kerbside rooms {tile['ix']},{tile['iz']} — ") or label == f"Kerbside {tile['ix']},{tile['iz']} — doors":
+        return bool(tile.get("patch_indoors"))
     head = f"Kerbside {tile['ix']},{tile['iz']} — "
     if not label.startswith(head):
         return False
@@ -170,10 +191,11 @@ def main() -> None:
     p.add_argument("out", type=Path)
     p.add_argument("--name", required=True)
     p.add_argument("--surfaces", required=True)
+    p.add_argument("--indoors", action="store_true", help="the tiles' rooms and doors too")
     a, keys = p.parse_known_args()
     if a.out.resolve() == a.export.resolve():
         raise SystemExit("the patch needs a folder of its own")
-    print(json.dumps(cut(a.export, a.out, a.name, a.surfaces, keys)))
+    print(json.dumps(cut(a.export, a.out, a.name, a.surfaces, keys, a.indoors)))
 
 
 if __name__ == "__main__":

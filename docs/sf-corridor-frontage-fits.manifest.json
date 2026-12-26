@@ -1,9 +1,9 @@
 {
  "schema": "kerbside.facade_fit_tiles/1",
- "version": "44b64f3318b4c4c4",
+ "version": "034490f75eb45752",
  "base": "",
  "tile_degrees": 0.01,
- "houses": 4060,
+ "houses": 4955,
  "tiles": [
   {
    "region": "berkeley-downtown",
@@ -1143,6 +1143,91 @@
    "path": "fits/sf-sunset/-12248_3776-adb969a599bd.json",
    "sha256": "adb969a599bddcf8363783ff260b22fff3ac4b0dd52c29944376f29e1efe562b",
    "bytes": 39272
+  },
+  {
+   "region": "sf-photo-fronts",
+   "cell": [
+    -12245,
+    3779
+   ],
+   "bbox": [
+    -122.4460955,
+    37.7992624,
+    -122.440546,
+    37.8002219
+   ],
+   "count": 29,
+   "path": "fits/sf-photo-fronts/-12245_3779-003b77f85c19.json",
+   "sha256": "003b77f85c196512e1c2daee73151e36edbfa2e446ba9c29908da8ca4ba2285d",
+   "bytes": 100806
+  },
+  {
+   "region": "sf-photo-fronts",
+   "cell": [
+    -12245,
+    3780
+   ],
+   "bbox": [
+    -122.4477468,
+    37.8000127,
+    -122.4397374,
+    37.8056228
+   ],
+   "count": 341,
+   "path": "fits/sf-photo-fronts/-12245_3780-2c2ed9ffb73b.json",
+   "sha256": "2c2ed9ffb73bf56ebac0c2f36fe0475119029030ccd5fc6837ef86724fe642d2",
+   "bytes": 1230041
+  },
+  {
+   "region": "sf-photo-fronts",
+   "cell": [
+    -12244,
+    3779
+   ],
+   "bbox": [
+    -122.4399425,
+    37.7997753,
+    -122.4363931,
+    37.8000258
+   ],
+   "count": 4,
+   "path": "fits/sf-photo-fronts/-12244_3779-8d140149cf9a.json",
+   "sha256": "8d140149cf9a9f890fae079d866c0189cb87f26ebca476afba2363f8ee84c98f",
+   "bytes": 10595
+  },
+  {
+   "region": "sf-photo-fronts",
+   "cell": [
+    -12244,
+    3780
+   ],
+   "bbox": [
+    -122.4402516,
+    37.8001118,
+    -122.4300381,
+    37.8063821
+   ],
+   "count": 381,
+   "path": "fits/sf-photo-fronts/-12244_3780-7310abc78314.json",
+   "sha256": "7310abc783145ec0163c6830f63c4bbfbd01608c883cda96be4ac3614ef05df9",
+   "bytes": 1373308
+  },
+  {
+   "region": "sf-photo-fronts",
+   "cell": [
+    -12243,
+    3780
+   ],
+   "bbox": [
+    -122.4302333,
+    37.8007486,
+    -122.425082,
+    37.8044344
+   ],
+   "count": 140,
+   "path": "fits/sf-photo-fronts/-12243_3780-5393e3f963ec.json",
+   "sha256": "5393e3f963ec2ef320d13f5be56caca49f0bda1ced60bc349118c306562d1971",
+   "bytes": 558890
   }
  ]
 }

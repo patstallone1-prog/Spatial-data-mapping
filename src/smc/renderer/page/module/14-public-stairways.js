@@ -130,7 +130,7 @@ function addPublicStairTreads() {
 // which other files are bound to by its hash -- is left as it was.
 fetch(asset("sf-corridor-stairs.json"), { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).then((data) => {
   if (!data?.stairs?.length) return;
-  indexPublicStairs(data.stairs);
+  indexPublicStairs(data.stairs.filter((s) => !DATA.heroOwns?.(s.points)));
   const treads = addPublicStairTreads();
   console.info(`kerbside: ${publicStairs.length} public stairways, ${treads} treads`);
 }).catch(() => {});

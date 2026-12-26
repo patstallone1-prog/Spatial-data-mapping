@@ -11,10 +11,12 @@
 // the trips of the day say how it got there (``history``). Pure, as people.mjs is
 // (tests/city.test.mjs).
 
+import { againIn } from "./robbery.mjs";
 import { placeOpenAt } from "./opening-hours.mjs";
 import { arrivalsAt } from "./transit.mjs";
 import { STEADY_STYLE, personalityOf, socialOuting, timeToMeet } from "./temperament.mjs";
 import { VEHICLE_DIMS } from "./vehicles.mjs";
+import { intoBoxes } from "./way-through.mjs";
 import {
   BIKE_LANE, CLOTHES, COUNTER_ROLES, INDOOR_REACH_M, LONG_VEHICLE_M, SPEED_MS, TRAFFIC_BY_HOUR, alongRoute, turnLead, daySchedule, densityAt, distToSegment, hash32, indoorSpot, rng,
   shopCapacity, shopLanes,
@@ -48,7 +50,7 @@ export const DRIVE_OUT_M = 45;
 //: ``back_straight_m``, then round a ``back_r_m`` turn to face the way out) at ``back_speed``, a
 //: moment stood, across the lot at ``lot_speed``, stood at its edge ``exit_stop_s`` with the
 //: signal for the way it turns, and onto the street when it is clear.
-export const PULL = { signal_s: 1.6, wait_most_s: 25, arc_m: 9, speed: 2.6, back_straight_m: 2.6, back_r_m: 4.6, back_speed: 1.1, back_pause_s: 0.7,
+export const PULL = { signal_s: 1.6, wait_most_s: 25, arc_m: 9, speed: 2.6, back_straight_m: 2.6, back_r_m: 4.6, back_speed: 1.1, back_pause_s: 0.7, shut_s: 2, shut_rest_m: 0.8,
   lot_speed: 3.0, exit_stop_s: 1.2, merge_m: 7, merge_look_m: 30 };
 //: The way a car backs out of a stall it stands nose-in to: from ``spot`` ({x, z, yaw}), straight
 //: back, then back round a quarter turn to face whichever way along the aisle is nearer the way
@@ -312,7 +314,7 @@ function redundant(R, T, m, role, hh) {
 
 //: How far apart along the pavement by a bus stop's pole its riders wait (m), and how many are in
 //: sight there at once: a busy Muni stop at the evening peak has a dozen or so at the pole.
-const STOP_SPREAD_M = 6, STOP_WAIT_MAX = 12;
+const STOP_SPREAD_M = 9, STOP_WAIT_MAX = 6;
 //: Where across the pavement each walker keeps: their own line, this share of the way from the
 //: kerb to the pavement's middle line and past it (by their id). Everyone had walked the one line
 //: PAVE_M out, so they met in single file, and at each corner all of a block's walkers came to
@@ -801,7 +803,7 @@ export class City {
     this.streets = streets;
     streets.setPreferences?.(this.R.traffic);
     for (const pl of this.roster.places.values()) pl.node = streets.nearest(pl.x, pl.z, "walk", 120) ?? pl.node;
-    this.plans = new Map(); this.spots = new Map(); this.taken = new Map(); this.lotTaken = new Map(); this.roams = new Map(); this.walkLags = new Map(); this.breakSpots = new Map(); this._gateways = null; this.homeSlots = null; this.walkedShop = null;
+    this.plans = new Map(); this.spots = new Map(); this.taken = new Map(); this.lotTaken = new Map(); this.roams = new Map(); this._roamStops = new Map(); this.walkLags = new Map(); this.breakSpots = new Map(); this._gateways = null; this.homeSlots = null; this.walkedShop = null;
     this.shopBooks = new Map(); this.admitted = new Map(); this.staffLanes = new Map(); this._footprints = null;
     this._walkOffsets = null;
     this.rackTaken = new Map();
@@ -809,7 +811,7 @@ export class City {
   //: The kerb as the world draws it (the page's): ``kerbAt(x, z)`` -> {x, z, nx, nz, ax, az}
   //: and ``kerbParking(x, z, ax, az, halfLen, kind)`` -> why a car may not stand there, or null.
   //: Set, every spot is found again against it.
-  setKerbside(k) { this.kerbside = k || null; this._walkOffsets = null; this.spots = new Map(); this.taken = new Map(); this.plans = new Map(); this.breakSpots?.clear(); this.shopBooks = new Map(); this.admitted = new Map(); this.rackTaken = new Map(); this.lotTaken = new Map(); }
+  setKerbside(k) { this.kerbside = k || null; this.roams?.clear(); this._roamStops?.clear(); this._walkOffsets = null; this.spots = new Map(); this.taken = new Map(); this.plans = new Map(); this.breakSpots?.clear(); this.shopBooks = new Map(); this.admitted = new Map(); this.rackTaken = new Map(); this.lotTaken = new Map(); }
   //: The drawn kerb at a point along a street (the page's kerbAt), kept: a visitor's parking
   //: search asks the same points of the street for every car that might stand there, and the
   //: kerb, once drawn, does not move -- asked afresh each time it was the largest single cost of
@@ -1092,10 +1094,15 @@ export class City {
       if (held.some((e) => e.v !== vehicle.id && over(e))) { this.spots.delete(key); spot = undefined; }
       else if (!held.some((e) => e.v === vehicle.id && (!e.win || (e.win.day === win.day && e.win.t0 === win.t0)))) { held.push({ v: vehicle.id, win }); this.lotTaken.set(spot.stall, held); }
     }
-    if (spot !== undefined) {
-      if (spot && win && spot.held && !spot.garage) this.take(spot.x, spot.z, 0, 0, spot.halfLen, win);
-      return spot;
+    // A place at the kerb the same: theirs again for these hours only if nobody else has it then, and held
+    // for them from now on (2026-12-25: it was given back unasked, and one first looked up before its hours
+    // were known was held for nobody -- two cars stood in one space, flickering through each other).
+    if (spot && win && spot.halfLen && !spot.garage && placeId !== vehicle.home) {
+      const ax = -Math.sin(spot.yaw), az = -Math.cos(spot.yaw);
+      if (this.clashes(spot.x, spot.z, ax, az, spot.halfLen, win, vehicle.id)) { this.spots.delete(key); spot = undefined; }
+      else { this.take(spot.x, spot.z, ax, az, spot.halfLen, win, vehicle.id); spot.held = true; }
     }
+    if (spot !== undefined) return spot;
     const s = this.streets, place = typeof placeId === "number" ? null : this.roster.places.get(placeId);
     const nodeId = typeof placeId === "number" ? placeId : place ? s.nearest(place.x, place.z, "kerb", 200) : null;
     if (nodeId === null || nodeId === undefined) return null;
@@ -1267,36 +1274,66 @@ export class City {
         x = k.x - k.nx * (width / 2 + P.kerb_gap_m); z = k.z - k.nz * (width / 2 + P.kerb_gap_m);
         if (this.kerbside.kerbParking?.(k.x, k.z, ax, az, halfLen, kind)) continue;
       } else if (this.kerbside && P.need_kerb && this.kerbside.covers?.(px, pz) !== false) continue;   // (past the ground that was drawn, no kerb is known: by the street's width)
-      if (this.clashes(x, z, ax, az, halfLen, hold)) continue;
+      if (this.atGarage(x, z, ax, az, halfLen, rx, rz) || this.atStop(x, z, ax, az, halfLen)) continue;
+      if (this.clashes(x, z, ax, az, halfLen, hold, vehicle.id)) continue;
       if (legal++ < pickOf) continue;
-      if (resident || win) this.take(x, z, ax, az, halfLen, hold);
+      if (resident || win) this.take(x, z, ax, az, halfLen, hold, vehicle.id);
       return { held: resident || Boolean(win), halfLen, garage: false, node: c.a, edge: c.e, along: c.along, cx: c.cx, cz: c.cz, x, z, yaw: Math.atan2(-ax, -az), place: placeId, street: c.e.name || null, kerb: Boolean(k) };
     }
     return null;
+  }
+  //: Whether a car stood here would be where a bus stands at its stop, or in its way in to it (behind) and out of it: a bus
+  //: came in through whoever was parked in its stop, and stood in them (docs/172).
+  atStop(x, z, ax, az, halfLen) {
+    if (!this._stops || this._stopsOf !== this.lines) { this._stopsOf = this.lines; this._stops = []; for (const l of this.lines || []) for (const g of l.timeline || []) if (g.kind === "dwell" && g.at && !this._stops.some((q) => Math.hypot(q.x - g.at.x, q.z - g.at.z) < 0.5)) this._stops.push(g.at); }
+    return this._stops.some((s) => {
+      const dx = x - s.x, dz = z - s.z; if (Math.abs(dx) > 24 || Math.abs(dz) > 24) return false;
+      const fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), along = dx * fx + dz * fz, across = Math.abs(dx * -fz + dz * fx);
+      return across < 2.6 && along < 6 + 5 + halfLen && along > -(6 + 9 + halfLen);
+    });
+  }
+  //: Whether a car stood here would be across a garage that a home's car is driven in and out of (straight from the
+  //: street to the house's front: driveOut). Only the city's own cuts were kept clear, and a home's car went through
+  //: whoever stood before it (docs/172).
+  atGarage(x, z, ax, az, halfLen, rx, rz) {
+    if (this._garagesOf !== this.roster.vehicles.size) {   // (homes come and go with where you are)
+      this._garagesOf = this.roster.vehicles.size; this._garages = new Map();
+      for (const v of this.roster.vehicles.values()) { const f = v.garage && !v.bike && this.roster.places.get(v.home)?.front; if (f) { const k = takenCell(Math.floor(f.x / 12), Math.floor(f.z / 12)); const l = this._garages.get(k); if (!l) this._garages.set(k, [f]); else if (!l.includes(f)) l.push(f); } }
+    }
+    const cx = Math.floor(x / 12), cz = Math.floor(z / 12);
+    for (let i = -1; i <= 1; i += 1) for (let j = -1; j <= 1; j += 1) for (const f of this._garages.get(takenCell(cx + i, cz + j)) || []) {
+      const dx = f.x - x, dz = f.z - z, out = dx * rx + dz * rz;
+      if (out > 0 && out < 12 && Math.abs(dx * ax + dz * az) < halfLen + 1.3) return true;
+    }
+    return false;
   }
   //: Spots already given out: none within a car's length (and a gap) along the same kerb -- a
   //: home's spot all day, a visit's while it is there (``win``; none: any held spot clashes).
   //: Both cars' own half-lengths: the space between two parked cars is offered only to a car
   //: that fits it with the gap kept at each end (kerbRunFor), a hatchback where a pickup is not.
-  clashes(x, z, ax, az, halfLen, win = null) {
+  //: ``mine``: the car asking, whose own holds are no clash.
+  clashes(x, z, ax, az, halfLen, win = null, mine = null) {
     const cx = Math.floor(x / 12), cz = Math.floor(z / 12);
     for (let i = -1; i <= 1; i += 1) for (let j = -1; j <= 1; j += 1) {
       const cell = this.taken.get(takenCell(cx + i, cz + j));
       if (!cell) continue;
       for (const o of cell) {
+        if (mine !== null && o.v === mine) continue;
         const dx = o.x - x, dz = o.z - z, along = Math.abs(dx * ax + dz * az), across = Math.abs(dx * az - dz * ax);
         if (across < 1.6 && along < halfLen + o.halfLen + PARKING.gap_m && overlaps(o.win, win)) return true;
       }
     }
     return false;
   }
-  take(x, z, ax, az, halfLen, win = null) {
+  take(x, z, ax, az, halfLen, win = null, v = null) {
     const key = takenCell(Math.floor(x / 12), Math.floor(z / 12));
     if (!this.taken.has(key)) this.taken.set(key, []);
     const cell = this.taken.get(key);
     // A visiting car's old whiles (other days) let go: the cell keeps today's and the homes'.
     if (win && cell.length > 24) for (let i = cell.length - 1; i >= 0; i -= 1) if (cell[i].win && cell[i].win.day !== win.day) cell.splice(i, 1);
-    cell.push({ x, z, halfLen, win: win ? { day: win.day, t0: win.t0 - PARK_MARGIN_MIN, t1: win.t1 + PARK_MARGIN_MIN } : null });
+    const w = win ? { day: win.day, t0: win.t0 - PARK_MARGIN_MIN, t1: win.t1 + PARK_MARGIN_MIN } : null;
+    if (v !== null && cell.some((o) => o.v === v && o.x === x && o.z === z && (w ? o.win && o.win.day === w.day && o.win.t0 === w.t0 && o.win.t1 === w.t1 : !o.win))) return;
+    cell.push({ x, z, halfLen, win: w, v });
   }
   //: A home's cars on the street one behind another: this one's place in the queue.
   homeSlot(vehicle) {
@@ -1348,7 +1385,7 @@ export class City {
     // (A first route is worked out within the frame's allowance: budgetPlans.)
     if (!this.mayPlan()) return null;
     const s = this.streets, v = leg.cab || this.roster.vehicles.get(leg.vehicle);
-    const a = this.spotOf(v, leg.from), b = this.spotOf(v, leg.to);
+    const a = leg.a || this.spotOf(v, leg.from), b = leg.b || this.spotOf(v, leg.to);   // (a round's stops are its own: roamStop)
     if (!a || !b) { leg.route = null; return null; }
     const pts = [], halves = [], classes = [], ids = [], parks = [], lanes = [], oneways = [], bikes = [], twins = [];
     // (Each point's own street: its width, class, kerb, lanes each way and bike lane -- a trip
@@ -1555,7 +1592,8 @@ export class City {
     // The day is planned in game minutes (a shift 9 to 5 by the game's clock) and travelled in
     // real ones (clock.mjs fleetTime): each stop's start and end carried into the fleet's minutes,
     // the journeys between them as long as they really take.
-    const sched = this.withMeetings(p, t, this.baseDay(p, t))
+    // (Someone robbed goes out to buy again what was taken: robbery.mjs againIn.)
+    const sched = againIn(this.withMeetings(p, t, this.baseDay(p, t)), p.again?.day === t.day ? p.again : null, p.home)
       .map((a) => (t.toFleet ? { ...a, start: t.toFleet(a.start), end: t.toFleet(a.end), gameStart: a.start, gameEnd: a.end } : a));
     // What they go by, further than a walk: their car, or their bicycle.
     const v = p.car ? this.roster.vehicles.get(p.car) : p.bike ? this.roster.vehicles.get(p.bike) : null;
@@ -3094,19 +3132,9 @@ export class City {
     const key = `${p.id}:roam:${t.day}:${Math.round(seg.t0)}:${k}`;
     let leg = this.roams.get(key);
     if (leg === undefined) {
-      const home = this.streets.nearest(place.x, place.z, "kerb", 200);
-      const stop = (j) => {
-        if (j <= 0 || j >= slots) return home;
-        const r = rng(p.id, t.day, Math.round(seg.t0), "roam", j);
-        for (let tries = 0; tries < 5; tries += 1) {
-          const ang = r() * Math.PI * 2, dist = 250 + r() * 300;
-          const n = this.streets.nearest(place.x + Math.cos(ang) * dist, place.z + Math.sin(ang) * dist, "kerb", 120);
-          if (n !== null && n !== undefined && this.netOf(n) === this.netOf(home)) return n;
-        }
-        return home;
-      };
-      const from = stop(k), to = stop(k + 1);
-      const route = from !== null && to !== null && from !== to ? this.streets.route(from, to, "drive") : null;
+      const v = this.roster.vehicles.get(p.car) || { id: `round:${p.id}`, model: "sedan" }, a = this.roamStop(p, seg, t, k, slots, place, v), b = this.roamStop(p, seg, t, k + 1, slots, place, v);
+      const way = { a, b, vehicle: v.id }, route = a && b && a !== b ? this.legRoute(way) : null;
+      if (way.route === undefined && a && b && a !== b) return null;   // (put off to a later frame)
       leg = null;
       if (route && route.length >= 5) {
         const t0 = seg.t0 + k * ROAM_SLOT_MIN, room = (k === slots - 1 ? seg.t1 : t0 + ROAM_SLOT_MIN) - t0;
@@ -3117,6 +3145,33 @@ export class City {
       this.roams.set(key, leg);
     }
     return leg;
+  }
+  //: Where a round's ``j``th stop is: a space at the kerb some way off, its for as long as it stands
+  //: there (the first and the last its own at work), the same whichever leg asks. (Each leg ended at
+  //: a street corner, whoever stood there already: two vans in one place, 2026-12-25.)
+  roamStop(p, seg, t, j, slots, place, v) {
+    this._roamStops ??= new Map();
+    const first = j <= 0 || j >= slots, key = `${p.id}:${t.day}:${Math.round(seg.t0)}:${first ? "home" : j}`;
+    let spot = this._roamStops.get(key);
+    if (spot !== undefined) return spot;
+    spot = null;
+    const S = this.streets, home = S.nearest(place.x, place.z, "kerb", 200);
+    if (v && home !== null && home !== undefined) {
+      if (first) { spot = this.spotOf(v, place.id); if (!spot || spot.gateway) spot = this.kerbSpot(v, home, home, { day: t.day, t0: seg.t0, t1: seg.t1 }); }
+      // (No space at work: it sets out from one some way off, like any stop.)
+      if (!spot) {
+        const r = rng(p.id, t.day, Math.round(seg.t0), "roam", first ? 0 : j), win = { day: t.day, t0: first ? seg.t0 : seg.t0 + (j - 1) * ROAM_SLOT_MIN, t1: first ? seg.t1 : seg.t0 + j * ROAM_SLOT_MIN };
+        for (let tries = 0; tries < 12 && !spot; tries += 1) {
+          const ang = r() * Math.PI * 2, dist = 250 + r() * 300;
+          const n = S.nearest(place.x + Math.cos(ang) * dist, place.z + Math.sin(ang) * dist, "kerb", 120);
+          if (n !== null && n !== undefined && this.netOf(n) === this.netOf(home)) spot = this.kerbSpot(v, n, n, win);
+        }
+        if (!spot && !first) spot = this.roamStop(p, seg, t, 0, slots, place, v);
+      }
+    }
+    if (this._roamStops.size > 8000) this._roamStops.delete(this._roamStops.keys().next().value);
+    this._roamStops.set(key, spot);
+    return spot;
   }
   //: The way of one twelve-minute round (cached).
   //: Whether ``p`` takes today's break out of doors: one in BREAK_OUTSIDE_OF, fewer of a large
@@ -3202,7 +3257,7 @@ export class City {
       if (!L) return null;
       const f = Math.max(0, Math.min(1, (t.minute - L.t0) / Math.max(1e-6, L.t1 - L.t0)));
       const there = f >= 1;
-      const pos = there ? alongRoute(L.route, L.route.length, PARK_LANE) : alongRoute(L.route, f * L.route.length, KERB);
+      const pos = there ? { ...alongRoute(L.route, L.route.length, PARK_LANE), ...(L.route.endSpot ? { x: L.route.endSpot.x, z: L.route.endSpot.z, yaw: L.route.endSpot.yaw } : {}) } : alongRoute(L.route, f * L.route.length, KERB);
       return { ...pos, moving: !there, mode: "drive", speed: there ? 0 : L.route.length / ((L.t1 - L.t0) * 60), walk: null,
         activity: `${this.R.jobs.roles[p.role]?.title.toLowerCase() || "at work"} at work` };
     }
@@ -3338,8 +3393,9 @@ export class City {
         if (seg.mode === "bus") continue;
         if (seg.mode === "wait") {
           if (!near(seg.at[0], seg.at[1])) continue;
-          // No more at one stop than STOP_WAIT_MAX: the rest are not in sight (as most walks are not).
-          const key = seg.route ? `${seg.route}:${Math.round(seg.at[0] / 12)}:${Math.round(seg.at[1] / 12)}` : null;
+          // No more at one stop than STOP_WAIT_MAX, whatever they wait for: the rest are not in sight (as most walks are not).
+          // (Twelve for each line made fourteen to seventeen round one pole, 2026-12-25.)
+          const key = seg.route ? `${Math.round(seg.at[0] / 24)}:${Math.round(seg.at[1] / 24)}` : null;
           if (key) { const k = (S.waits.get(key) || 0) + 1; S.waits.set(key, k); if (k > STOP_WAIT_MAX) continue; }
           people.push({ p, seg });
           continue;
@@ -3464,7 +3520,7 @@ export const TRAFFIC = { approach_m: 55, cross_gap_s: 4, tie_s: 1.0, walk_ahead_
   // No queue stands for good: a car held behind another for ``stuck_queue_s`` with no light or
   // stop sign holding it creeps on. A car at the end of its leg pulls in and is parked at once.
   // (Someone in the road is always waited for.)
-  stuck_queue_s: 8, release_s: 4, deadlock_s: 20,
+  stuck_queue_s: 8, release_s: 4, deadlock_s: 20, back_out_m: 9, back_wait_s: 10, give_up_s: 60,
   // Lanes: a change takes ``lane_change_s``, looked at once a second, never within a junction.
   // A car stood still in a junction's box for ``box_clear_s`` is driven out of it at
   // ``clear_speed`` (through whatever holds it: a jam must not lock the junction). Cars within
@@ -3483,7 +3539,7 @@ export const TRAFFIC = { approach_m: 55, cross_gap_s: 4, tie_s: 1.0, walk_ahead_
   // marked (the solid lane line of the approach: docs/126 laneLineApproach), ``clear_m`` (out of
   // the crosswalk) elsewhere -- a turn the car cannot get into its lane for in time is not made:
   // it goes straight on, and the way is planned again from there.
-  lane_change_s: 3.5, change_min_m: 20, change_max_m: 80, side_ms: 1.2, change_min_v: 1.2, solid_m: 20, clear_m: 6, box_clear_s: 5, clear_speed: 3, predict_r_m: 9, predict_s: [0.5, 1, 1.5], push_s: 1.2, push_speed: 3,
+  lane_change_s: 3.5, change_min_m: 20, change_max_m: 80, side_ms: 1.2, change_min_v: 1.2, solid_m: 20, clear_m: 6, box_clear_s: 5, clear_speed: 3, stood_box_s: 20, stood_clear_m: 2.3, predict_r_m: 9, predict_s: [0.5, 1, 1.5], push_s: 1.2, push_speed: 3,
   // Going round (after the steering behaviours of Godot's and GDQuest's toolkits: arrive, avoid):
   // what stands in the lane -- someone, a crashed car, your car -- for ``dodge_after_s`` is gone
   // round at ``dodge_speed``, ``dodge_clear_m`` clear of it, a metre sideways for every
@@ -3843,6 +3899,8 @@ export class Drivers {
     }
     if (this.stood.size > 600) for (const [id, w] of this.stood) if (tsec - w.pt > 5) this.stood.delete(id);
     for (const [k, until] of this.jams) if (until < tsec) this.jams.delete(k);
+    // (Everyone is put down at once as the city begins: no crash comes of that.)
+    this.t0 ??= tsec;
     for (const c0 of cars) {
       seen.add(c0.id);
       let st = this.cars.get(c0.id);
@@ -3857,15 +3915,18 @@ export class Drivers {
         // been drawn, driven by nobody, for as long as it was looked at ("not driven": two minutes
         // in the lane, the street queued behind it: 2026-12-13). It drives on from there, late.
         let cameAsDrawn = false;
-        if (c.drawn && Number.isFinite(c.drawn.x)) {
-          const p0 = alongRoute(c.route, d);
-          if (Math.hypot(p0.x - c.drawn.x, p0.z - c.drawn.z) > 10) {
+        // (Its trip begun between two looks at the day: still stood at its spot, and pulls out from there. It was some
+        // metres on already, at speed, through the car parked in front: docs/172.)
+        if (c.drawn?.atSpot && d >= 0.5 && d < 40) { d = 0; this.delays.set(c.key, tsec - c.unsched(0)); }
+        else if (c.drawn && Number.isFinite(c.drawn.x)) {
+          const p0 = c.drawn.off_m ? alongRoute(c.route, d, DRIVE_LANE) : alongRoute(c.route, d);
+          if (Math.hypot(p0.x - c.drawn.x, p0.z - c.drawn.z) > (c.drawn.off_m ?? 10)) {
             const at = placeOnRoute(c.route, c.drawn.x, c.drawn.z, c.drawn.yaw ?? null, d - 900, d + 60);
             if (at && at.m < 9) { d = Math.max(0, Math.min(c.route.length, at.d)); cameAsDrawn = true; this.delays.set(c.key, tsec - c.unsched(d)); this.tally.came_as_drawn = (this.tally.came_as_drawn || 0) + 1; }
           }
         }
         const lim = c.limitAt ? c.limitAt(alongRoute(c.route, d).cls) : c.limit;
-        st = { key: c.key, d, v: cameAsDrawn ? 0 : Math.min(lim, c.cruise ?? lim), stopped: new Set(), waitUntil: 0, hit: null, fresh: !cameAsDrawn };
+        st = { key: c.key, d, v: cameAsDrawn ? Math.min(lim, c.drawn.v || 0) : Math.min(lim, c.cruise ?? lim), stopped: new Set(), waitUntil: 0, hit: null, fresh: !cameAsDrawn };
         // In the lane its route has it in to begin with (lanePlan), its own from then on.
         const i0 = segOf(c.route, d), plan = lanePlan(c.route);
         st.lane = st.from = plan ? Math.min(plan.k[i0] || 0, Math.max(0, laneCount(c.route, i0) - 1)) : 0;
@@ -3922,7 +3983,8 @@ export class Drivers {
     const bodies = (p, length, width) => {
       const r = width / 2, n = Math.max(1, Math.ceil((length - width) / width) + 1), k = (length - width) / 2, fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), out = [];
       for (let j = 0; j < n; j += 1) { const t = n === 1 ? 0 : -k + (2 * k * j) / (n - 1); out.push([p.x + fx * t, p.z + fz * t]); }
-      return { r, at: out };
+      // (And its true outline, corners and all, for the last word: ``blocking``.)
+      return { r, at: out, box: { x: p.x, z: p.z, h: length / 2, w: width / 2, fx, fz } };
     };
     const into = (A, B, room = 0.25) => {
       let worst = -Infinity;
@@ -3961,9 +4023,11 @@ export class Drivers {
       // (Behind one going its own way -- the car ahead in a queue -- no nearer than ``queue_gap_m``,
       // whatever let it on: a junction to be cleared, a queue let go, room being made. Those
       // stopped only at a hand's width, 0.25 m: bumper to bumper. 2026-12-12.)
-      const test = (oid, ob, oyaw) => {
+      const test = (oid, ob, oyaw, long = false) => {
         if (who || oid === id) return;
-        const o = ob.at[Math.floor(ob.at.length / 2)];
+        // (Ahead by its middle; a bus by the part of it nearest: turning by its nose its middle was behind already, and cars
+        // drove through the bus stood in the mouth of a junction, docs/172.)
+        let o = ob.at[Math.floor(ob.at.length / 2)]; if (long) { const nx = b.x + fx * reach / 2, nz = b.z + fz * reach / 2; for (const q of ob.at) if (Math.hypot(q[0] - nx, q[1] - nz) < Math.hypot(o[0] - nx, o[1] - nz)) o = q; }
         // (In its own lane: one alongside in the next lane is passed at a hand's width as ever.)
         // (At a queue's pace: a car that cannot stop in time still hits what it hits.)
         const queued = slow && dir > 0 && oyaw !== undefined && Math.cos(oyaw - a.yaw) > 0.7 && Math.abs((o[0] - a.x) * fz - (o[1] - a.z) * fx) < 1.3;
@@ -3973,20 +4037,38 @@ export class Drivers {
         if (queued && vNow > 0) { const ov = this.cars.get(oid)?.v ?? -1; if (ov >= 0.5 && ov >= vNow - 0.15 && into(b.body, ob, 0.05) <= 0) return; }
         const room = queued ? T.queue_gap_m : 0.25;
         const later = into(b.body, ob, room);
-        if (later <= 0) return;
+        // (The rows of circles leave a body's corners out: round a corner they went 0.4 m into who stood there, docs/172.)
+        const corner = later > -0.6 && later <= 0 && ob.box ? intoBoxes(b.body.box, ob.box) : 0;
+        if (later <= 0 && !(corner > 0 && corner > Math.max(0, intoBoxes(a.body.box, ob.box)) + 1e-3)) return;
         if ((o[0] - a.x) * fx + (o[1] - a.z) * fz <= 0) return;
-        if (later > into(a.body, ob, room) + 1e-4) who = oid;
+        if (corner > 0 || later > into(a.body, ob, room) + 1e-4) who = oid;
       };
       near(b.x, b.z, reach + T.queue_gap_m, (oid) => { const o = pos.get(oid); test(oid, o.body, o.yaw); });
       // (A parked car the page told of never stops a car dead: it is seen ahead and gone round, or
       // passed as it is -- ``passTold``; stopped at by this last check it headed 15 stalls a run.)
-      for (let k = 0; k < others.length; k += 1) if (!blockers[k].told) test(others[k].id, others[k].body, blockers[k].yaw);
+      for (let k = 0; k < others.length; k += 1) if (!blockers[k].told) test(others[k].id, others[k].body, blockers[k].yaw, (blockers[k].length || 0) > 7);
       return who;
     };
-    // (Stood in a stall off a lane with its signal on, or backing out of it: where it really is,
-    // for the cars about it -- not in the lane where its trip begins: docs/135c.)
+    //: Of ``c`` and ``who``, each in the other's way: the one with more room behind it is asked to back up, once in ``deadlock_s``.
+    const askPair = (c, st, who, other) => {
+      if (tsec - (st.askedAt ?? -1e9) < T.deadlock_s) return;
+      const roomBehind = (id) => { const a = pos.get(id), ax = -Math.sin(a.yaw), az = -Math.cos(a.yaw); let g = T.back_out_m; near(a.x - ax * 8, a.z - az * 8, 14, (oid) => { const o = pos.get(oid); if (oid === id) return; const dx = o.x - a.x, dz = o.z - a.z, back = -(dx * ax + dz * az); if (back > 0 && Math.abs(dx * az - dz * ax) < 1.9) g = Math.min(g, back - (a.c.length + (Math.abs(Math.cos(o.yaw - a.yaw)) > 0.7 ? o.c.length : 2)) / 2 - 0.5); }); return g; };
+      const mineM = roomBehind(c.id), theirs = roomBehind(who), id = mineM > theirs || (mineM === theirs && String(c.id) < String(who)) ? c.id : who, m = Math.max(mineM, theirs);
+      st.askedAt = other.askedAt = tsec;
+      if (m > 1) { this.giveWay(id, m, tsec + T.back_wait_s); this.cars.get(id).avoidNext = true; this.tally.backs += 1; this.tally.pair_backed = (this.tally.pair_backed || 0) + 1; }
+    };
+    //: Whether a car's move from ``a`` to ``b`` takes it into the side of one whose middle is behind its own.
+    const alongside = (id, a, b, reach) => {
+      let who = null; const fx = -Math.sin(a.yaw), fz = -Math.cos(a.yaw);
+      const test = (oid, ob) => { if (who || oid === id) return; const o = ob.at[Math.floor(ob.at.length / 2)]; if ((o[0] - a.x) * fx + (o[1] - a.z) * fz > 0) return; const later = into(b.body, ob, 0.05); if (later > 0 && later > into(a.body, ob, 0.05) + 1e-4) who = oid; };
+      near(b.x, b.z, reach, (oid) => { const o = pos.get(oid); if (Math.cos(o.yaw - a.yaw) > 0.5) test(oid, o.body); }); for (let k = 0; k < others.length; k += 1) if (!blockers[k].told) test(others[k].id, others[k].body);
+      return who;
+    };
+    // (Stood in a stall with its signal on, or backing out of it: where it really is, for the cars about
+    // it -- not in the lane where its trip begins: docs/135c. Only a stall off a lane was: out of a car
+    // park's, cars drove through it as it stood half out, docs/172.)
     const pullPose = (c, st, p) => {
-      if (!st.pull?.street || (st.pull.phase !== "look" && st.pull.phase !== "back")) return p;
+      if (st.pull?.phase !== "look" && st.pull?.phase !== "back") return p;
       const back = c.route.startSpot?.back;
       if (!back) return p;
       const q = alongBackOut(back, st.pull.phase === "look" ? 0 : st.pull.u || 0), o = withCar({ ...p, x: q.x, z: q.z, yaw: q.yaw }, c);
@@ -3995,10 +4077,11 @@ export class Drivers {
     };
     // (The cars already in the traffic first, then those come into sight, behind them.)
     live.sort((a, b) => (a[1].fresh ? 1 : 0) - (b[1].fresh ? 1 : 0));
+    const noRoom = new Set();
     for (const [c, st] of live) {
       let p = withCar(alongRoute(c.route, st.d, st.side), c);
       p.body = bodies(p, c.length, c.width || 1.9);
-      if (st.pull?.street) p = pullPose(c, st, p);
+      if (st.pull) p = pullPose(c, st, p);
       if (st.fresh) {
         for (let k = 0; k < 40 && st.d > 0 && deepest(c.id, p.body, p.x, p.z, c.length + 8).worst > 0; k += 1) {
           st.d = Math.max(0, st.d - 1.5); p = withCar(alongRoute(c.route, st.d, st.side), c); p.body = bodies(p, c.length, c.width || 1.9);
@@ -4061,8 +4144,14 @@ export class Drivers {
             p = withCar(alongRoute(c.route, st.d, st.side), c); p.body = bodies(p, c.length, c.width || 1.9);
           }
         }
-        // (Still on top of something, with nowhere to be put back to: stood, till that has gone.)
-        if (deepest(c.id, p.body, p.x, p.z, c.length + 8).worst > 0) { st.v = 0; st.spawnAt = tsec; }
+        // (Still on top of something, with nowhere to be put back to: a hand's width, it stands till that has
+        // gone; right in it, it is not put in at all, and tries again as its day goes on. Far cars pass
+        // through each other, and two of them in one place when you came there both stood for good, each
+        // waiting for the other to go: a red car and a white one in one, flickering, 2026-12-25.)
+        const deep = deepest(c.id, p.body, p.x, p.z, c.length + 8).worst;
+        // (And no hand's width of one coming the other way, where its trip begins across it: each stood for the other for good.)
+        if (deep > (st.pull ? 0.5 : 0.1)) { noRoom.add(c.id); continue; }
+        if (deep > 0) { st.v = 0; st.spawnAt = tsec; }
         // And short of a light that is not green, or a stop sign: it came in a few metres from a
         // red at its cruising speed and went through it, braking (16 of 637 lights passed in three
         // minutes of a weekday evening, measured 2026-11-21).
@@ -4082,6 +4171,7 @@ export class Drivers {
       // (Arrived, it is in the parking lane, out of the way.)
       if (!(st.d >= this.endOf(c))) place(c.id, p);
     }
+    if (noRoom.size) { for (const id of noRoom) this.cars.delete(id); for (let i = live.length - 1; i >= 0; i -= 1) if (noRoom.has(live[i][0].id)) live.splice(i, 1); }
     // Arrived: at the end of its leg it pulls into the parking lane, out of the traffic's way.
     // (A leg that ends at a junction ends at its stop line: the car pulls in to its spot from
     // there, not out across the junction to the node.)
@@ -4117,7 +4207,7 @@ export class Drivers {
     };
     // (Not one stood in a stall off a lane or backing out of it: its route begins in the lane, where
     // it is not yet -- it is braked for where it is, docs/135c.)
-    const inStall = (s) => Boolean(s?.pull?.street && (s.pull.phase === "look" || s.pull.phase === "back"));
+    const inStall = (s) => s?.pull?.phase === "look" || s?.pull?.phase === "back";
     for (const [c, st] of live) {
       if (st.hit || arrived(c, st) || inStall(st)) continue;
       const p = pos.get(c.id);
@@ -4231,13 +4321,31 @@ export class Drivers {
           const end = spot?.back?.at(-1);
           if (end && tsec - P.t0 >= Pm.signal_s) {
             const q = { x: end.x, z: end.z, yaw: end.yaw }, there = deepest(c.id, bodies(q, c.length, c.width || 1.9), q.x, q.z, c.length + 8).worst > 0;
-            if ((!there && !coming(q, STREET_STALL.look_m)) || tsec - P.t0 > Pm.wait_most_s) { P.phase = "back"; P.t0 = tsec; }
+            // (Not into a queue that stands there: that is waited for longer.)
+            if ((!there && !coming(q, STREET_STALL.look_m)) || tsec - P.t0 > Pm.wait_most_s * (there ? 4 : 1)) { P.phase = "back"; P.t0 = tsec; P.shut = 0; P.in = false; }
           }
         }
         if (P.phase === "back") {
           // Backing out of the stall (the page draws it along spot.back; its trip waits at d 0).
           const back = spot?.back, need = (back?.length_m || 0) / Pm.back_speed;
-          P.u = need > 0 ? Math.min(1, (tsec - P.t0) / need) : 1;
+          // (And not into whoever is behind it: it went by the clock, through them, docs/172.)
+          const to = need > 0 ? Math.min(1, (P.u || 0) + dt / need) : 1;
+          if (back && to > (P.u || 0)) {
+            const q = alongBackOut(back, to), was = alongBackOut(back, P.u || 0), in_ = (o) => deepest(c.id, bodies(o, c.length, c.width || 1.9), o.x, o.z, c.length + 8).worst, met = in_(q);
+            const deep = in_(was), shut = met > 0 && deep < 0.3 && met > deep + 1e-4;   // (Already in another, given the same place: out of it.)
+            // Shut in by one stood behind it, which stood for it: neither ever moved, with the street filling up behind
+            // (Fillmore, 2026-12-25). All but in its lane it is away from where it is; else back into its stall, to look again.
+            P.shut = shut ? (P.shut || 0) + dt : 0;
+            if (P.in) {
+              const less = Math.max(0, (P.u || 0) - dt / need), n = alongBackOut(back, less), m = in_(n); P.t0 = tsec - less * need;
+              if (!(m > 0 && m > in_(was) + 1e-4)) P.u = less;
+              if (P.u <= 0) { P.in = false; if (P.street) { P.phase = "look"; P.t0 = tsec; } }
+            } else if (!shut) P.u = to;
+            else {
+              P.t0 += dt; const rest = (1 - (P.u || 0)) * back.length_m;
+              if (P.shut > Pm.shut_s) { if (rest <= Pm.shut_rest_m) { P.u = 1; st.d = rest; P.t0 = tsec - need - Pm.back_pause_s; } else P.in = true; P.shut = 0; }
+            }
+          } else P.u = to;
           target = 0; reason = "backing out";
           // (Out of a stall off a lane it is in its lane already: away along it, slowly.)
           if (tsec - P.t0 >= need + Pm.back_pause_s) { P.phase = P.street ? "merge" : "lot"; P.t0 = tsec; P.u = 1; }
@@ -4368,6 +4476,19 @@ export class Drivers {
               const op = pos.get(oid), ost = this.cars.get(oid);
               if (ost && ost.v < 1 && !arrived(op.c, ost) && inTheWay(op.x, op.z, op.yaw, op.c.length)) { jammed = true; st.waitsOn = oid; }
             });
+            // (Room for its whole length, behind those already in the box for the same way out: each saw the one place free,
+            // and the second stood in the box for good, 2026-12-25.)
+            if (!jammed) {
+              let need = c.length + T.gap_m; const e = alongRoute(c.route, J.end, st.side), ahead = [];
+              for (const o of box.values()) if (o.id !== c.id && (o.entered || o.at < (mine?.at ?? tsec)) && o.outU[0] * J.outU[0] + o.outU[1] * J.outU[1] > 0.9) need += (pos.get(o.id)?.c.length || 4.5) + T.gap_m;
+              near(e.x + ox * 14, e.z + oz * 14, 20, (oid) => {
+                const op = pos.get(oid), ost = this.cars.get(oid); if (oid === c.id || !ost || box.has(oid) || arrived(op.c, ost) || Math.cos(op.yaw - out.yaw) < 0.5) return;
+                const dx = op.x - e.x, dz = op.z - e.z, d = dx * ox + dz * oz - op.c.length / 2; if (Math.abs(dx * oz - dz * ox) < 1.5 && d > -2) ahead.push({ d, l: op.c.length, v: ost.v, id: oid });
+              });
+              // (Those still rolling up behind the first that stands take their room too.)
+              ahead.sort((p, q) => p.d - q.d);
+              for (const o of ahead) { if (o.v >= 1) { need += o.l + T.gap_m; continue; } if (o.d < need) { jammed = true; st.waitsOn = o.id; } break; }
+            }
             // (Not a parked car the page has told of -- ``told``: that is gone round on the far
             // side of the junction, not a street stood full; held for it, nobody entered at all.)
             for (const o of blockers) if (!jammed && !o.told && (o.v || 0) < 1 && inTheWay(o.x, o.z, o.yaw || 0, o.length || 4.5)) jammed = true;
@@ -4461,6 +4582,13 @@ export class Drivers {
               // the car it waits behind gives way to this one, was a ring nobody left: 2026-11-13.)
               if (!o.entered && this.cars.get(o.id)?.reason === "the car ahead") continue;
               if (!crosses(claim, o)) continue;
+              // (One that has stood in the box a while, its way out full: in the way of those only whose way its body stands
+              // in. Waited for by its whole way through, most of it behind it, two of those on one block, one at each end,
+              // held both queues between them, and each queue held the other's: a ring for ten minutes, 2026-12-25.)
+              if (o.entered && T.stood_box_s && (this.cars.get(o.id)?.boxStill || 0) > T.stood_box_s) {
+                const q = pos.get(o.id), h = q ? (q.c.length || 4.5) / 2 : 0, qx = -Math.sin(q?.yaw || 0) * h, qz = -Math.cos(q?.yaw || 0) * h;
+                if (q && pathGap(extendPath(J.path, 6), [[q.x - qx, q.z - qz], [q.x + qx, q.z + qz]]) > T.stood_clear_m) continue;
+              }
               const v = Math.sqrt(2 * T.brake * Math.max(0, toLine));
               if (v < target) { target = v; reason = "giving way"; st.waitsOn = o.id; }
               break;
@@ -4514,7 +4642,7 @@ export class Drivers {
           // to drive into either -- stopped for, as hard as it takes, and gone round if it stands.
           if (lat < 1.3 && gap < 28) {
             const v = Math.sqrt(2 * T.brake * Math.max(0, gap - 1));
-            if (v < target) { target = v; reason = "a car in the lane"; }
+            if (v < target) { target = v; reason = "a car in the lane"; st.facing = oid; }
             if (gap < 22) hard = Math.max(hard, st.v * st.v / (2 * Math.max(0.4, gap - 1)));
             if (ost.v < 0.5 && gap < 12) holdIf({ x: op.x, z: op.z, hw: (o.width || 1.9) / 2, hl: o.length / 2, id: oid }, gap);
           }
@@ -4874,6 +5002,8 @@ export class Drivers {
       const inBox = J && st.d > J.s - J.box - c.length / 2 && st.d < J.end + c.length / 2;
       if (!inBox) { st.boxStill = 0; st.clearing = false; }
       else if (st.v < 0.3 && !danger) { st.boxStill = (st.boxStill || 0) + dt; if (st.boxStill > T.box_clear_s) st.clearing = true; }
+      // (Stood in the box for one that faces it, and that one at its line for this one: two in each other's way as much as any.)
+      if (inBox && reason === "a car in the lane" && st.boxStill > T.deadlock_s) { const o = this.cars.get(st.facing); if (o && o.v < 0.3 && o.waitsOn === c.id && pos.has(st.facing)) askPair(c, st, st.facing, o); }
       // (It has the way, whatever its turn: it does not have the road the car ahead of it stands on.)
       if (st.clearing && !danger && !/the car ahead|in its way|in the lane|coming across/.test(reason || "")) { target = Math.max(target, T.clear_speed); reason = "clearing the junction"; }
       // Far behind its day, out of your sight: put where its day has it (the day's milestones
@@ -4924,6 +5054,7 @@ export class Drivers {
         st.dodge = was; st.backUp = 0; st.noBack = tsec + 1; st.rv = 0; st.gearT = 0; st.forwardAt = tsec + T.gear_s;
       }
       if (st.forwardAt > tsec && st.v < 0.15) target = 0;   // (into forward gear)
+      if (st.yieldTill > tsec) target = 0;   // (backed up for a bus: there till it is through)
       if (st.v > target) st.v = Math.max(target, st.v - decel * dt);
       else st.v = Math.min(target, st.v + T.accel * dt);
       // How long it has stood (a jam is cars stood longer than a light holds them), and how long
@@ -4943,11 +5074,20 @@ export class Drivers {
       if (d1 > st.d) {
         const was = st.dodge;
         st.dodge = swing(d1 - st.d);
-        const next = alongRoute(c.route, d1, st.side);
+        let next = alongRoute(c.route, d1, st.side);
         next.body = bodies(next, c.length, c.width || 1.9);
+        // (Coming back over from going round a queue, with one of it still beside: on beside it till it is past. ``blocking``
+        // looks at who is ahead, and it came over into the side of the one it had half passed, docs/172.)
+        if (Math.abs(st.dodge) < Math.abs(was) - 1e-4 && alongside(c.id, here, next, c.length + 6)) { st.dodge = was; next = alongRoute(c.route, d1, st.side); next.body = bodies(next, c.length, c.width || 1.9); }
         // (Held where it is drawn -- holdDrawn: the page's last pass found it up against ``heldBy``
         // as the two are drawn, which the rules' own picture of them did not show.)
-        const who = st.heldDrawn > tsec ? st.heldBy : blocking(c.id, here, next, c.length + 6, 1, st.v <= T.queue_pace_ms, st.v, st.passTold > tsec);
+        let who = st.heldDrawn > tsec ? st.heldBy : blocking(c.id, here, next, c.length + 6, 1, st.v <= T.queue_pace_ms, st.v, st.passTold > tsec);
+        // (Swung in to its spot, or out of it, as it is drawn: that way is not its lane's, and it went through whoever
+        // stood beside it there. ``c.ease``: the sidecar's sim.mjs easeToSpots; docs/172.)
+        if (!who && c.ease && !st.pull) {
+          const a1 = c.ease(c.route, st.d, here, Boolean(st.pulledOut)), b1 = c.ease(c.route, d1, next, Boolean(st.pulledOut));
+          if (b1 !== next) { a1.body = bodies(a1, c.length, c.width || 1.9); b1.body = bodies(b1, c.length, c.width || 1.9); who = blocking(c.id, a1, b1, c.length + 6, 1, st.v <= T.queue_pace_ms, st.v, st.passTold > tsec); }
+        }
         if (who) {
           const op = pos.get(who), ost = this.cars.get(who);
           // Do not disguise an unavoidable physical impact as an instantaneous stop. The
@@ -4956,14 +5096,15 @@ export class Drivers {
           // (A crash is contact at speed. Two of the city's cars touching in a queue or a tight turn
           // stop; counted as crashes they hurt some twenty residents a minute, 2026-11-16.)
           // (Not with one put down on top of it this moment, where its trip begins: it stops.)
-          if (op && into(next.body, op.body) > 0.25 && speed > NPC_STOP_DEAD_MS && st.v > 2 && !(ost?.spawnAt > tsec - 2)) {
+          if (op && into(next.body, op.body) > 0.25 && speed > NPC_STOP_DEAD_MS && st.v > 2 && !(ost?.spawnAt > tsec - 2) && !(this.t0 > tsec - 8)) {
             // (They stand a while -- half a minute after a bump, two after a hard one -- and
             // then drive on: stood for the rest of its leg, every bump was a wall in the lane.)
             const until = tsec + (speed >= 9 ? T.wreck_hard_s : T.wreck_s);
-            st.hit = { id: `${c.key}:${who}:${Math.round(tsec * 1000)}`, kind: "vehicle", who, speed, x: next.x, z: next.z, yaw: next.yaw, until,
+            st.hit = { id: `${c.key}:${who}:${Math.round(tsec * 1000)}`, kind: "vehicle", who, speed, x: here.x, z: here.z, yaw: here.yaw, until,
               target: { x: op.x, z: op.z, yaw: op.yaw }, context: { tsec, dt, route: c.key, segment: segInfo(c.route, st), d: st.d, lane: st.lane, speed: st.v, otherSpeed, reason, junction: J?.key ?? null, signal: J?.kind === "signal" ? signalAt(this.streets, J.node, Math.atan2(J.inU[0], J.inU[1]), tsec, T) : null,
                 other: ost ? { route: ost.key, segment: segInfo(op.c.route, ost), d: ost.d, lane: ost.lane, reason: ost.reason } : null } };
-            st.d = d1; st.v = 0;
+            // (Stood where they met, not a step on in the other: at ten steps a second that was most of a metre.)
+            st.dodge = was; st.v = 0;
             if (ost) { ost.hit = { id: st.hit.id, who: c.id, until }; ost.v = 0; ost.avoidNext = true; const drawn = out.find((o) => o.id === who); if (drawn) { drawn.v = 0; drawn.hit = ost.hit; } }
             this.tally.crashes = (this.tally.crashes || 0) + 1;
             this.crashedOn(c, st, tsec);
@@ -4978,14 +5119,16 @@ export class Drivers {
           const other = this.cars.get(who);
           // Two in each other's way (it should not come to that): the one with the lower id backs
           // off a little and takes another way from the next junction.
-          if (st.blocked > T.deadlock_s && other && (other.blockedBy === c.id || other.leader === c.id) && String(c.id) < String(who) && !st.backed) {
-            st.backUp = 3; st.backed = true; st.avoidNext = true; this.tally.backs += 1;
-          }
+          // (The one with more room behind it, as much as takes it out of the box, and it waits there while the other goes;
+          // asked again if that did not do it. Three metres, once, by whichever had the lower id: two stood in the box at
+          // Fillmore and Chestnut for good, 2026-12-25.)
+          if (st.blocked > T.deadlock_s && other && (other.blockedBy === c.id || other.leader === c.id)) askPair(c, st, who, other);
           // Stood blocked so long (a knot nothing unties): put on beyond what blocks it, where
           // the road is free -- a jump, never a drive through it.
           // (Out of your sight, after a moment: nobody watches a knot nobody sees.)
-          if (st.blocked > (c.unseen ? T.shut_jump_s : T.teleport_s * (c.unseen === false ? T.seen_jump_x : 1))) {
-            const to = this.jumpAhead(c, st, { deepest, bodies, people });
+          if (st.blocked > (this.t0 > tsec - 10 ? 1 : c.unseen ? T.shut_jump_s : T.teleport_s * (c.unseen === false ? T.seen_jump_x : 1))) {
+            // (Nowhere clear ahead for a minute, and nobody sees it: its trip is over, it is where it was going.)
+            const to = this.jumpAhead(c, st, { deepest, bodies, people }) ?? (c.unseen && st.blocked > T.give_up_s ? this.endOf(c) : null); if (to !== null && st.blocked > T.give_up_s) this.tally.gave_up_trip = (this.tally.gave_up_trip || 0) + 1;
             if (to !== null && landable(c, st, to)) {
               { const o = this.cars.get(who), why = `jumps_knot_${c.bike ? "bike" : "car"}_by_${String(who).startsWith("blocker") ? "blocker" : o?.bike ? "bike" : "car"}`; this.tally[why] = (this.tally[why] || 0) + 1;
                 // (The last few knots, for whoever looks into them: where, and how the two stood.)
@@ -5012,10 +5155,10 @@ export class Drivers {
       st.reason = reason;
       if (reason !== "the car ahead") st.leader = null;
       st.d = d1;
-      { let p = withCar(alongRoute(c.route, st.d, st.side), c); p.body = bodies(p, c.length, c.width || 1.9); if (st.pull?.street) p = pullPose(c, st, p); unplace(c.id, here); pos.set(c.id, p); place(c.id, p); }
+      { let p = withCar(alongRoute(c.route, st.d, st.side), c); p.body = bodies(p, c.length, c.width || 1.9); if (st.pull) p = pullPose(c, st, p); unplace(c.id, here); pos.set(c.id, p); place(c.id, p); }
       const delay = tsec - c.unsched(st.d);
       this.delays.set(c.key, delay);
-      out.push({ id: c.id, d: st.d, v: st.v, reason, pull: st.pull ? { phase: st.pull.phase, u: st.pull.u || 0 } : null, pulledOut: Boolean(st.pulledOut), braking: st.v < target - 0.01 || decel > T.brake, route: st.route, behind: delay, held: st.pedT || 0, signal: st.signal || 0 });
+      out.push({ id: c.id, d: st.d, v: st.v, reason, pull: st.pull ? { phase: st.pull.phase, u: st.pull.u || 0, in: Boolean(st.pull.in) } : null, pulledOut: Boolean(st.pulledOut), braking: st.v < target - 0.01 || decel > T.brake, route: st.route, behind: delay, held: st.pedT || 0, signal: st.signal || 0 });
     }
     // Gone from sight: their state goes, their delay is kept (a few thousand at most).
     for (const id of this.cars.keys()) if (!seen.has(id)) this.cars.delete(id);
@@ -5517,6 +5660,9 @@ export class Drivers {
   }
   //: A car stopped where it is (a crash): it goes no further on this leg.
   stop(id, hit) { const st = this.cars.get(id); if (st) { st.hit = hit; st.v = 0; } }
+  //: ``id`` backs up ``m`` metres if there is room behind it, and stands there till ``until`` (s): for a bus it stands nose to nose with (server/live/knots.mjs).
+  giveWay(id, m, until) { const st = this.cars.get(id); if (!st || st.hit) return false; st.yieldTill = until; if (m > 0 && !(st.backUp > 0)) { st.backUp = m; st.dodgeTo = 0; st.hold = null; } return true; }
+  letGo(id) { const st = this.cars.get(id); if (st) { st.yieldTill = 0; st.backUp = 0; } }
   //: A car's distance along its leg and its speed, while it is driven here.
   stateOf(id) { return this.cars.get(id) || null; }
   //: ``id`` is held where it stands a moment (0.12 s, renewed by the page each frame it still holds):

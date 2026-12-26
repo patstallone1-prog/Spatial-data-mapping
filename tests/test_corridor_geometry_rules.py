@@ -963,7 +963,7 @@ def test_a_flat_roof_stands_inside_a_parapet_in_the_house_colours() -> None:
     js = _page_js()
     assert "const PARAPET = {" in js and "function parapetGeometry(" in js
     build = _extract("buildingMesh", js)
-    assert 'if (kind === "building" && !shaped) {' in build
+    assert 'if (kind === "building" && !shaped && (!measured || measured.flat)) {' in build
     assert "parapetGeometry(roofRing(feature), hillLift + height, spec, wallColour, trim)" in build
     # Merged with the roofs, so a house shell opening for the walker never hides it.
     # A house's parapet goes with its walls when its shell is drawn (docs/101): in their plane.
@@ -1878,7 +1878,7 @@ def _run_colour(js_body: str, *names: str) -> dict:
     js = _page_js()
     parts = [THREE_COLOR_SHIM]
     parts += [_extract(name, js) for name in names]
-    for constant in ("SAMPLED_LIGHTNESS_FLOOR", "ROOF_LIGHTNESS_FLOOR"):
+    for constant in ("SAMPLED_LIGHTNESS_FLOOR", "ROOF_LIGHTNESS_FLOOR", "NEAR_BLACK"):
         found = re.search(rf"const {constant} = [0-9.]+;", js)
         assert found, f"{constant} is gone"
         parts.append(found.group(0))
@@ -1922,6 +1922,17 @@ def test_a_sampled_facade_colour_is_lifted_off_the_floor_but_not_repainted() -> 
     for name in ("dark", "mid", "pale"):
         assert abs(result[name]["h1"] - result[name]["h0"]) < 0.01, name
         assert abs(result[name]["s1"] - result[name]["s0"]) < 0.02, name
+
+
+def test_a_near_black_sample_is_not_lifted_into_a_bright_colour() -> None:
+    """A pale tower in its own shade was read #161a2b, and stood bright blue; the clearer sample of the two is taken."""
+    result = _run_colour("""
+      const of = (hex) => { const o = {}; new THREE.Color(hex).getHSL(o, THREE.SRGBColorSpace); return o; };
+      console.log(JSON.stringify({ tower: of(liftSampledColour(0x161a2b)).s, wall: of(0x161a2b).s,
+        clear: clearerSample(0x161a2b, 0x706c6a), kept: clearerSample(0x52625b, 0xe8e0d2), only: clearerSample(undefined, 5) }));
+    """, "clearerSample", "liftSampledColour")
+    assert result["tower"] < 0.15 < 0.3 < result["wall"]
+    assert (result["clear"], result["kept"], result["only"]) == (0x706C6A, 0x52625B, 5)
 
 
 def test_the_lift_is_done_in_srgb_and_says_so() -> None:

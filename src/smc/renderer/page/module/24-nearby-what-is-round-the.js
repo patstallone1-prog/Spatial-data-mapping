@@ -1362,6 +1362,8 @@ function operateNearestDoor(walk = false) {
   // Nothing behind it to walk into, and no shop: it is locked. (It swung open on nothing, and
   // stood open with the wall still across it.)
   if (!door.entry.interior && !entryRoomsPossible(door.entry) && !commercialInterior(door.entry) && !door.open) return { said: "Locked: nobody is in" };
+  // An hotel's or an office's: seen into, not gone into (docs/178-trade-rooms.md); the city says what can be had at the door.
+  if (typeof cityGame === "function" && cityGame() && typeof livingCity !== "undefined" && livingCity?.shellBuilding?.(String(door.entry.way.osm_id))) return { shopIn: String(door.entry.way.osm_id) };
   // A shop's or restaurant's door: no house rooms behind it. In the game the shop is walked
   // into (the living city's room for it: enterOrLeave); elsewhere the door only swings.
   if (!entryRoomsPossible(door.entry) && commercialInterior(door.entry)) {

@@ -136,4 +136,4 @@ def test_the_page_draws_a_shaped_building_from_its_parts() -> None:
     js = _page_js()
     assert 'fetch(asset("sf-corridor-building-shapes.json")' in js
     body = _extract("buildingMesh", js)
-    assert "shapedBuildingGeometry(feature, height)" in body and "if (!shaped) addRoofFurniture" in body
+    assert "shapedBuildingGeometry(feature, height)" in body and "if (!shaped && !measured) addRoofFurniture" in body

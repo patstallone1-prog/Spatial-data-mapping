@@ -17,8 +17,13 @@
 #include "HttpModule.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
+#include "KerbsideArms.h"
+#include "KerbsideCrime.h"
+#include "KerbsideGlass.h"
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
+#include "KerbsideShopFloor.h"
+#include "KerbsideWork.h"
 #include "KerbsideWorldActors.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
@@ -35,7 +40,7 @@ namespace
     const TCHAR* CourtFolder = TEXT("/Game/KerbsideRuntime/Court");
     //: A steady sound comes in and goes out in this long (s); docs/city/sound-levels.mjs.
     constexpr float FadeInS = .9f, FadeOutS = .7f, GlideS = .2f;
-    //: Recorded lines: eight-bit mu-law at this rate (tools/npc-voices/ue_packs.py).
+    //: Recorded lines: eight-bit mu-law at this rate (tools/npc-voices/publish.py).
     constexpr int32 VoiceHz = 24000;
     //: A box (a door, a stretcher, a lamp) follows its next place over this long (s).
     constexpr float BoxGlideS = .12f;
@@ -70,6 +75,7 @@ AKerbsideCar::AKerbsideCar()
     Boom = CreateDefaultSubobject<USpringArmComponent>(TEXT("Boom"));
     Boom->SetupAttachment(Body);
     Boom->TargetArmLength = 680.f;
+    Boom->ProbeChannel = ECC_Visibility;   // (walls, not the car behind you in the traffic)
     Boom->SocketOffset = FVector(0.f, 0.f, 170.f);
     Boom->bEnableCameraRotationLag = true;
     Boom->CameraRotationLagSpeed = 5.f;
@@ -219,18 +225,32 @@ void AKerbsidePlay::Act(const FString& What, const FString& Fields)
     if (City) City->Tell(FString::Printf(TEXT("{\"act\":%s%s%s}"), *Quoted(What), Fields.IsEmpty() ? TEXT("") : TEXT(","), *Fields));
 }
 
+void AKerbsidePlay::Note(const FString& Text)
+{
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    for (TPair<int32, FNote>& N : Notes) if (N.Value.Text == Text) { N.Value.At = Now; return; }
+    Notes.Emplace(-1, FNote{ Text, Now });
+}
+
 void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
 {
     if (!Play.IsValid()) return;
     bCityHeard = true;
     const double Now = GetWorld()->GetRealTimeSeconds();
     Health = HasNum(Play, TEXT("health")) ? Float(Play, TEXT("health")) : -1.f;
+    // (How tired you are: server/live/tiring.mjs, the web game's own rules. Nothing said: as fresh as ever.)
+    const TSharedPtr<FJsonObject> Tired = Obj(Play, TEXT("tired"));
+    Stamina = Float(Tired, TEXT("stamina"), -1.f);
+    bSpent = Flag(Tired, TEXT("spent"));
+    Slow = bSpent ? FMath::Clamp(Float(Tired, TEXT("slow"), 1.f), .3f, 1.f) : 1.f;
     TArray<TPair<int32, FNote>> Told;
     for (const auto& O : Objects(Play, TEXT("notes")))
     {
         const int32 N = static_cast<int32>(Num(O, TEXT("n")));
         const auto* Had = Notes.FindByPredicate([N](const TPair<int32, FNote>& Q) { return Q.Key == N; });
-        Told.Emplace(N, Had ? Had->Value : FNote{ Str(O, TEXT("text")), Now });
+        // (Said again while it is up: it stays as long again, and is not put up twice.)
+        const int32 Again = static_cast<int32>(Num(O, TEXT("again")));
+        Told.Emplace(N, Had && Had->Value.Again == Again ? Had->Value : FNote{ Str(O, TEXT("text")), Now, Again });
     }
     Notes = MoveTemp(Told);
     const TSharedPtr<FJsonObject> Line = Obj(Play, TEXT("line")), Caption = Obj(Play, TEXT("caption")), Moment = Obj(Play, TEXT("moment"));
@@ -243,11 +263,19 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     Hints.Reset();
     for (const auto& O : Objects(Play, TEXT("hints"))) if (Hints.Num() < HintsMost) Hints.Add({ Str(O, TEXT("id")), Str(O, TEXT("word")) });
     ReadPhone(Obj(Play, TEXT("phone")));
+    ReadMail(Obj(Play, TEXT("mail")));
+    for (const TSharedPtr<FJsonValue>& V : *Arr(Play, TEXT("sold"))) if (V.IsValid() && V->Type == EJson::String) Sold.Add(V->AsString());
+    if (UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld())) Shop->Read(Obj(Play, TEXT("shopping")));
     ReadCourt(Obj(Play, TEXT("court")));
     ReadYou(Obj(Play, TEXT("you")));
     ReadSounds(Obj(Play, TEXT("sounds")));
+    TellSelf();
     ReadVoices(Play);
     ReadBoxes(Play);
+    if (UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>()) Crime->Read(Obj(Play, TEXT("crime")));
+    if (UKerbsideGlass* Glass = GetWorld()->GetSubsystem<UKerbsideGlass>()) Glass->Read(Obj(Play, TEXT("crime")));
+    if (UKerbsideArms* Arms = GetWorld()->GetSubsystem<UKerbsideArms>()) Arms->Read(Obj(Play, TEXT("crime")));
+    if (UKerbsideWork* Work = GetWorld()->GetSubsystem<UKerbsideWork>()) Work->Read(Obj(Play, TEXT("work")));
 }
 
 void AKerbsidePlay::ReadYou(const TSharedPtr<FJsonObject>& You)
@@ -363,6 +391,20 @@ void AKerbsidePlay::ReadSounds(const TSharedPtr<FJsonObject>& Sounds)
     Heard = MoveTemp(Now);
 }
 
+void AKerbsidePlay::TellSelf()
+{
+    const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    const AKerbsideWalker* Me = PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr;
+    const USkeletalMesh* Body = Me ? Me->GetMesh()->GetSkeletalMeshAsset() : nullptr;
+    if (!Body) return;
+    const FString Path = Body->GetPathName().ToLower(), Sex = Path.Contains(TEXT("/female_")) ? TEXT("female") : Path.Contains(TEXT("/male_")) ? TEXT("male") : TEXT("");
+    // (Said again now and then: the sidecar may have been started afresh.)
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    if (Sex.IsEmpty() || (Sex == ToldSex && Now - ToldSexAt < 30.0)) return;
+    ToldSex = Sex; ToldSexAt = Now;
+    Act(TEXT("self"), FString::Printf(TEXT("\"sex\":%s"), *Quoted(Sex)));
+}
+
 void AKerbsidePlay::ReadVoices(const TSharedPtr<FJsonObject>& Play)
 {
     TSet<int32> Now;
@@ -403,7 +445,8 @@ void AKerbsidePlay::SayLine(int32 Number, const TArray<uint8>& Ulaw, const FVect
     TArray<uint8> Pcm;
     Pcm.SetNumUninitialized(Ulaw.Num() * 2);
     int16* To = reinterpret_cast<int16*>(Pcm.GetData());
-    for (int32 I = 0; I < Ulaw.Num(); ++I) To[I] = FromUlaw(Ulaw[I]);
+    int32 Loudest = 0;
+    for (int32 I = 0; I < Ulaw.Num(); ++I) { To[I] = FromUlaw(Ulaw[I]); Loudest = FMath::Max(Loudest, FMath::Abs(static_cast<int32>(To[I]))); }
     USoundWaveProcedural* Line = NewObject<USoundWaveProcedural>(this);
     Line->SetSampleRate(VoiceHz);
     Line->NumChannels = 1;
@@ -415,6 +458,7 @@ void AKerbsidePlay::SayLine(int32 Number, const TArray<uint8>& Ulaw, const FVect
     UAudioComponent* Voice = PlayAt(Line, nullptr, Gain, 1.f, true, FVector(At.X, At.Y, (Pawn ? Pawn->GetActorLocation().Z : 0.0) + 65.0));
     if (!Voice) return;
     Voice->Play();
+    UE_LOG(LogTemp, Display, TEXT("Kerbside voice %d: %.2f s, loudest %d of 32767, gain %.2f, %s"), Number, Line->Duration, Loudest, Gain, Voice->IsPlaying() ? TEXT("playing") : TEXT("not playing"));
     // (A made wave has no end of its own: it is put away once it has been said.)
     TWeakObjectPtr<UAudioComponent> Done(Voice);
     FTimerHandle Timer;
@@ -532,10 +576,12 @@ bool AKerbsidePlay::Use(float WithinCm)
     const double Now = GetWorld()->GetRealTimeSeconds();
     if (Now - UsedAt < .3) return true;   // (one press of Enter, read by the car and by the walker)
     if (bHeld || IsInCourt()) { return true; }
+    UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>();
+    if (Crime && Crime->IsBusy()) return true;
     if (Driving.IsValid())
     {
         UsedAt = Now;
-        if (FMath::Abs(Driving->Speed) > 250.f) { Notes.Emplace(-1, FNote{ TEXT("Stop first."), Now }); return true; }
+        if (FMath::Abs(Driving->Speed) > 250.f) { Note(TEXT("Stop first.")); return true; }
         LeaveCar();
         return true;
     }
@@ -543,7 +589,7 @@ bool AKerbsidePlay::Use(float WithinCm)
     {
         UsedAt = Now;
         FVector At; FRotator Facing; float Speed = 0.f;
-        if (City && City->WhereIs(Riding, At, Facing, Speed) && Speed > 60.f) { Notes.Emplace(-1, FNote{ RidingKind == TEXT("taxi") ? TEXT("Wait until it stops.") : TEXT("Wait for the stop."), Now }); return true; }
+        if (City && City->WhereIs(Riding, At, Facing, Speed) && Speed > 60.f) { Note(RidingKind == TEXT("taxi") ? TEXT("Wait until it stops.") : TEXT("Wait for the stop.")); return true; }
         LeaveBus();
         return true;
     }
@@ -556,6 +602,7 @@ bool AKerbsidePlay::Use(float WithinCm)
     {
         AKerbsideCar* Car = Left[I].Get();
         if (!Car) { Left.RemoveAt(I); continue; }
+        if (Sold.Contains(Car->Id)) continue;
         if (Car->Body->Bounds.GetBox().ComputeSquaredDistanceToPoint(Who->GetActorLocation()) > Reach * Reach) continue;
         Left.RemoveAt(I);
         Driving = Car; UsedAt = Now; Walker = Who;
@@ -574,6 +621,8 @@ bool AKerbsidePlay::Use(float WithinCm)
         Act(TEXT("ride"), FString::Printf(TEXT("\"kind\":\"%s\",\"id\":%s"), *RidingKind, *Quoted(Found.Id)));
         return true;
     }
+    // Somebody else's: locked, till the bar is won (KerbsideCrime.h).
+    if (Crime && !Crime->IsOpen(Found.Id)) { Crime->Try(TEXT("car"), Found.Id, FString(), TEXT(""), Found.At); return true; }
     FActorSpawnParameters Params;
     Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     Params.ObjectFlags |= RF_Transient;
@@ -720,6 +769,11 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
     OfferPeople(Hud);
     const bool bPhone = IsPhoneOut() && MomentKind.IsEmpty();
     if (bPhone) DrawPhone(Hud, Canvas);
+    else if (UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld()); Shop && MomentKind.IsEmpty()) Shop->DrawOn(Hud, Canvas);
+    if (const UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>(); Crime && MomentKind.IsEmpty()) Crime->DrawOn(Hud, Canvas);
+    if (const UKerbsideGlass* Glass = GetWorld()->GetSubsystem<UKerbsideGlass>(); Glass && MomentKind.IsEmpty() && !bPhone) Glass->DrawOn(Hud, Canvas);
+    if (const UKerbsideArms* Arms = GetWorld()->GetSubsystem<UKerbsideArms>(); Arms && MomentKind.IsEmpty() && !bPhone) Arms->DrawOn(Hud, Canvas);
+    if (const UKerbsideWork* Work = GetWorld()->GetSubsystem<UKerbsideWork>(); Work && MomentKind.IsEmpty() && !bPhone) Work->DrawOn(Hud, Canvas);
     const auto Boxed = [&](const FString& Text, float Y, float Scale, const FLinearColor& Colour, float Dark)
     {
         float Wide = 0.f, High = 0.f;
@@ -748,6 +802,13 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
         Hud->DrawRect(FLinearColor(0.f, 0.f, 0.f, .45f), X - 6.f, Y - 6.f, Wide + 12.f, 20.f);
         Hud->DrawRect(Health > 35.f ? FLinearColor(.27f, .72f, .36f, .95f) : FLinearColor(.85f, .16f, .14f, .95f), X, Y, Wide * FMath::Clamp(Health / 100.f, 0.f, 1.f), 8.f);
     }
+    // Your stamina over it, as the page has it beside your health: yellow, and red once you are slowed.
+    if (Stamina >= 0.f)
+    {
+        const float X = 28.f, Y = H - 66.f, Wide = 180.f;
+        Hud->DrawRect(FLinearColor(0.f, 0.f, 0.f, .45f), X - 6.f, Y - 6.f, Wide + 12.f, 20.f);
+        Hud->DrawRect(bSpent ? FLinearColor(.85f, .16f, .14f, .95f) : FLinearColor(.93f, .72f, .16f, .95f), X, Y, Wide * FMath::Clamp(Stamina / 100.f, 0.f, 1.f), 8.f);
+    }
     float Y = 92.f;
     for (const TPair<int32, FNote>& N : Notes)
     {
@@ -755,6 +816,7 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
         if (Age > 6.f) continue;
         Y += Boxed(N.Value.Text, Y, 1.05f, FLinearColor(1.f, 1.f, 1.f, FMath::Clamp(6.f - Age, 0.f, 1.f)), .5f);
     }
+    if (!bPhone && MomentKind.IsEmpty()) DrawMail(Canvas);
     const bool bCard = !MomentKind.IsEmpty();
     if (bCard)
     {

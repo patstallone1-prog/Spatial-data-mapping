@@ -5,7 +5,8 @@
 //   phoneOf(screen, {R, world, player, streets, lines, at, home, shops, now, clock, status, volume, chain}) ->
 //     {page, title, time, date, back, card, chips, rows, buttons, apps, map}
 //
-//   rows     [{text, sub, value, tone, strong, me, head, id}]   a row with an ``id`` can be pressed
+//   rows     [{text, sub, value, tone, strong, me, head, id, icon}]   a row with an ``id`` can be pressed; ``icon``: whose
+//            message it is (car, bag, work, law, cab, home, or two letters)
 //   chips    [{id, word, on}];  buttons [{id, word, primary, off}];  apps [{id, name, badge}]
 //   card     {small, big, sub}: the figure an app opens with
 //   map      {reach, lines: [[ax, az, bx, bz, main], ...], pins: [{x, z, name, kind, id}], route: [[x, z], ...]}
@@ -18,8 +19,9 @@ import { assetBook } from "../../docs/city/phone/assets-book.mjs";
 import { billsSummary, dayOf, debtSummary, monthSummary, netWorth } from "../../docs/city/phone/figures.mjs";
 import { minutesText, routeOptions } from "../../docs/city/phone/routes.mjs";
 import { entryOf, payPlan, purseOf } from "../../docs/city/wallet.mjs";
+import { iconOf } from "./play-talk.mjs";
 
-export const APPS = [["messages", "Messages"], ["maps", "Maps"], ["shop", "Shop"], ["finances", "Finances"], ["assets", "Assets"], ["settings", "Settings"]];
+export const APPS = [["messages", "Messages"], ["maps", "Maps"], ["shop", "Shop"], ["finances", "Finances"], ["settings", "Settings"]];
 //: How far the map reaches from you (m): nearer, as it opens, further.
 export const REACHES = [130, 260, 520, 1000];
 export const MAP_REACH_M = REACHES[1];
@@ -64,7 +66,7 @@ export function streetLines(streets, x, z, reach = MAP_REACH_M) {
 }
 
 //: What there is to do, most pressing first: [{text, sub, x, z}].
-export function todoOf({ R, world, player: p, now }) {
+export function todoOf({ R, world, player: p, now, toXZ = () => ({}), resting = false }) {
   const out = [];
   if (!p) return out;
   const when = (at) => { const d = Math.ceil((at - now) / 86_400_000); return d <= 0 ? "today" : d === 1 ? "by tomorrow" : `within ${d} days`; };
@@ -77,13 +79,14 @@ export function todoOf({ R, world, player: p, now }) {
   if (bill?.status === "open") out.push({ text: `Pay the rent: ${R.fmt(bill.owed)}`, sub: l.warned ? `Notice to leave, ${when(l.evict_at)}` : `Due ${when(l.deadline)}` });
   const owed = world?.billing?.owed?.(p.account) || 0;
   if (owed > (bill?.status === "open" ? bill.owed : 0)) out.push({ text: `Pay what you owe: ${R.fmt(owed)}`, sub: "At a bank or a cash machine" });
+  for (const d of world?.tradeTodo?.(p.id) || []) out.push({ text: d.text, sub: d.sub, ...toXZ(d.lon, d.lat) });
   if (p.task) out.push({ text: p.task.title, sub: p.task.steps?.[p.task.stage ?? 0] || "", x: p.task.x, z: p.task.z });
   if (p.delivery) out.push({ text: p.delivery.stage === "pickup" ? `Pick up at ${p.delivery.from?.name || "the shop"}` : `Deliver to ${p.delivery.to?.name || "the address"}`, sub: R.fmt(p.delivery.pay || 0), x: (p.delivery.stage === "pickup" ? p.delivery.from : p.delivery.to)?.x, z: (p.delivery.stage === "pickup" ? p.delivery.from : p.delivery.to)?.z });
   if (p.errand) out.push({ text: `Errand for ${p.errand.to?.who || "a neighbour"}`, sub: p.errand.to?.name || "", x: p.errand.to?.x, z: p.errand.to?.z });
   if (p.job) out.push({ text: p.clocked ? `At work: ${p.job.title}` : `Work: ${p.job.title}`, sub: `${p.job.place?.name || "your workplace"}, ${R.fmt(p.job.pay || 0)} an hour`, x: p.job.place?.x, z: p.job.place?.z });
   else out.push({ text: "Find a job", sub: "Ask at a counter, or look on the web app" });
   if ((p.vitals?.health ?? 100) < 40) out.push({ text: "You are hurt", sub: "Rest, or see a doctor" });
-  if ((p.vitals?.stamina ?? 100) < (R.vitals?.stamina?.low ?? 25)) out.push({ text: "You are tired", sub: "Eat, drink or rest" });
+  if ((p.vitals?.stamina ?? 100) < (R.vitals?.stamina?.low ?? 25)) out.push({ text: "You are tired", sub: resting ? "Lie down here, or eat and drink" : "Eat, drink, or rest at home", ...(resting ? { press: "rest", value: "Lie down" } : {}) });
   return out;
 }
 
@@ -100,7 +103,7 @@ export function messagesOf({ world, player: p }, open = null) {
   const t = open && all.find((q) => q.id === open);
   if (t) return { rows: t.msgs.slice(-14).map((m) => ({ text: clip(m.text, 400), me: m.from === p.id })), buttons: wordsOf(t), thread: t.id, unread, name: t.name || "Message" };
   const waits = (q) => (wordsOf(q).length ? 1 : 0);
-  return { rows: all.sort((a, b) => waits(b) - waits(a) || b.last - a.last).slice(0, 40).map((q) => ({ id: `thread|${q.id}`, text: q.name || "Message", sub: clip(q.preview, 90), strong: q.unread > 0, value: waits(q) ? "Answer" : q.unread ? String(q.unread) : "" })), buttons: [], thread: null, unread, name: null };
+  return { rows: all.sort((a, b) => waits(b) - waits(a) || b.last - a.last).slice(0, 40).map((q) => ({ id: `thread|${q.id}`, icon: iconOf(q), text: q.name || "Message", sub: clip(q.preview, 90), strong: q.unread > 0, value: waits(q) ? "Answer" : q.unread ? String(q.unread) : "" })), buttons: [], thread: null, unread, name: null };
 }
 
 // ---- the shop ------------------------------------------------------------------------------------
@@ -124,13 +127,21 @@ const useLine = (it) => Object.entries(it.use || {}).filter(([k]) => ["health", 
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const when = (at, now) => { const d = Math.ceil((at - now) / 86_400_000); return d < 0 ? "overdue" : d === 0 ? "due today" : d === 1 ? "due tomorrow" : `due in ${d} days`; };
 
+//: What you own that is worth something, and the rest of your bag.
+function bookOf(o) {
+  const st = o.status?.();
+  if (!st || !o.player) return [];
+  try { return assetBook(o.R, st, { chain: o.chain, year: new Date(o.now).getUTCFullYear(), laws: o.world?.laws || {}, now: o.now }); } catch { return []; /* (nothing of value yet) */ }
+}
+const bagOf = (o, book) => Object.entries(o.player?.inventory || {}).filter(([id, n]) => n > 0 && o.R.items[id] && !book.some((a) => a.sku === id)).map(([id, n]) => ({ text: `${n > 1 ? `${n} x ` : ""}${o.R.items[id].name}`, sub: useLine(o.R.items[id]), worth: o.R.items[id].price * n }));
+
 const SCREENS = {
   home(s, o) {
     const m = messagesOf(o), todo = todoOf(o), w = o.world, p = o.player, purse = p && w ? purseOf(w.ledger, p.account) : null;
     return { title: "", big: true, rows: [...(purse ? [{ id: "app|finances", text: o.R.fmt(purse.card), sub: "Kerbcard", value: `${o.R.fmt(purse.cash)} cash` }] : []), ...(todo.length ? [{ id: "todo", text: todo[0].text, sub: todo[0].sub, value: todo.length > 1 ? `${todo.length - 1} more` : "" }] : [])],
       apps: APPS.map(([id, name]) => ({ id: `app|${id}`, name, badge: id === "messages" ? m.unread : 0 })) };
   },
-  todo(s, o) { return { title: "To do", back: true, rows: todoOf(o).map(({ text, sub, x, z }, i) => ({ text, sub, ...(Number.isFinite(x) && Number.isFinite(z) ? { id: `todo|${i}`, value: "Map" } : {}) })) }; },
+  todo(s, o) { return { title: "To do", back: true, rows: todoOf(o).map(({ text, sub, x, z, press: does, value }, i) => ({ text, sub, ...(does ? { id: does, value } : {}), ...(Number.isFinite(x) && Number.isFinite(z) ? { id: `todo|${i}`, value: "Map" } : {}) })) }; },
   messages(s, o) {
     const m = messagesOf(o, s.thread);
     return { title: m.name || "Messages", back: true, thread: m.thread, chat: Boolean(m.thread), rows: m.rows.length ? m.rows : [{ text: "No messages yet" }], buttons: m.buttons };
@@ -166,6 +177,11 @@ const SCREENS = {
     const purse = purseOf(w.ledger, p.account), rep = w.creditReport ? w.creditReport(p.id) : null, st = o.status?.() || {}, worth = netWorth(R, { balance: purse.card, cash: purse.cash, ...st }, p.loans), debt = debtSummary(rep, st.businesses || []), bills = billsSummary(w.billing.open(p.account), now), rows = [];
     rows.push({ text: "Cash on you", value: R.fmt(purse.cash) }, { text: "Net worth", value: R.fmt(worth.net), tone: worth.net < 0 ? "bad" : "good" });
     if (rep) rows.push({ text: "Credit score", sub: rep.band || "", value: String(rep.score), tone: rep.score >= 700 ? "good" : rep.score < 580 ? "bad" : "" });
+    const book = bookOf(o), bag = bagOf(o, book);
+    rows.push({ head: true, text: "Home and work" }, { text: "Home", sub: o.address || "", value: p.lease ? "Rented" : p.home ? "Yours" : "None" }, { text: p.job ? p.job.title : "No job yet", sub: p.job ? p.job.place?.name || "" : "Ask at a counter in any shop", value: p.job ? `${R.fmt(p.job.pay || 0)} an hour` : "" });
+    rows.push({ head: true, text: "What you own" }, ...book.slice(0, 4).map((a) => ({ text: a.name, sub: a.under || "", value: R.fmt(a.value) })));
+    if (bag.length || book.length > 4) rows.push({ id: "own", text: book.length ? "All of it" : "In your bag", sub: `${book.length + bag.length} thing${book.length + bag.length === 1 ? "" : "s"}`, value: R.fmt(book.reduce((t, a) => t + a.value, 0) + bag.reduce((t, b) => t + b.worth, 0)) });
+    else if (!book.length) rows.push({ text: "Nothing of your own yet", sub: "The Shop app brings things to you" });
     rows.push({ head: true, text: "Bills and fines" });
     for (const g of bills.groups) for (const b of g.items) rows.push({ id: `pay|${b.id}`, text: cap(b.what), sub: `${b.due !== null ? cap(when(b.due, now)) : "Due now"}. Press to pay`, value: R.fmt(b.owed), tone: b.overdue ? "bad" : "" });
     if (!bills.groups.length) rows.push({ text: "Nothing to pay" });
@@ -178,24 +194,17 @@ const SCREENS = {
     if (late.length) rows.push({ head: true, text: "Lately" }, ...late);
     return { title: "Finances", back: true, card: { small: "Kerbcard balance", big: R.fmt(purse.card), sub: p.name || "" }, rows };
   },
-  assets(s, o) {
-    const { R, player: p, now } = o, st = o.status?.(), rows = [];
-    if (!p || !st) return { title: "Assets", back: true, rows: [{ text: "Setting up your place in the city" }] };
-    rows.push({ head: true, text: "Home and work" }, { text: "Home", sub: o.address || "", value: p.lease ? "Rented" : p.home ? "Yours" : "None" }, { text: p.job ? p.job.title : "No job yet", sub: p.job ? p.job.place?.name || "" : "Ask at a counter in any shop", value: p.job ? `${R.fmt(p.job.pay || 0)} an hour` : "" });
-    let book = []; try { book = assetBook(R, st, { chain: o.chain, year: new Date(now).getUTCFullYear(), laws: o.world?.laws || {}, now }); } catch { /* (nothing of value yet) */ }
-    rows.push({ head: true, text: "What you own" });
-    for (const a of book) rows.push({ text: a.name, sub: a.under || "", value: R.fmt(a.value) });
-    const bag = Object.entries(p.inventory || {}).filter(([id, n]) => n > 0 && R.items[id]);
-    for (const [id, n] of bag) if (!book.some((a) => a.sku === id)) rows.push({ text: `${n > 1 ? `${n} x ` : ""}${R.items[id].name}`, sub: useLine(R.items[id]), value: R.fmt(R.items[id].price * n) });
-    if (!book.length && !bag.length) rows.push({ text: "Nothing of your own yet", sub: "The Shop app brings things to you" });
-    const v = p.vitals;
-    if (v) rows.push({ head: true, text: "You" }, { text: "Health", value: `${Math.round(v.health)}` }, { text: "Stamina", value: `${Math.round(v.stamina)}` }, { text: "Strength", value: `${Math.round(v.strength)}` });
-    return { title: "Assets", back: true, rows };
+  //: All you own, what it is worth, and what is in your bag: out of Finances.
+  own(s, o) {
+    const book = bookOf(o), bag = bagOf(o, book), rows = [];
+    for (const a of book) rows.push({ text: a.name, sub: a.under || "", value: o.R.fmt(a.value) });
+    if (bag.length) rows.push({ head: true, text: "In your bag" }, ...bag.map(({ text, sub, worth }) => ({ text, sub, value: o.R.fmt(worth) })));
+    return { title: "What you own", back: true, rows: rows.length ? rows : [{ text: "Nothing of your own yet", sub: "The Shop app brings things to you" }] };
   },
   settings(s, o) {
     return { title: "Settings", back: true, rows: [{ head: true, text: "Sound" }, { text: "Volume", value: `${o.volume ?? 8} of 10` }, { id: "volume|1", text: "Louder" }, { id: "volume|-1", text: "Quieter" },
       { head: true, text: "Controls" }, ...[["W A S D", "Walk the way you look"], ["Arrow keys", "Walk and steer"], ["Shift", "Run"], ["Space", "Jump"], ["Esc", "The mouse pointer, and back"], ["T", "This phone"], ["F", "Through your eyes, or from behind"], ["Enter", "Doors, cars and buses"], ["1 to 6", "Say what is offered"], ["X", "Hit"], ["/", "All the controls"]].map(([value, text]) => ({ text, value })),
-      { head: true, text: "You" }, { text: "Name", value: o.player?.name || "" }, { text: "The city's time", value: o.clock?.time || "" }] };
+      { head: true, text: "You" }, { text: "Name", value: o.player?.name || "" }, ...(o.player?.vitals ? ["health", "stamina", "strength"].filter((k) => Number.isFinite(o.player.vitals[k])).map((k) => ({ text: cap(k), value: `${Math.round(o.player.vitals[k])}` })) : []), { text: "The city's time", value: o.clock?.time || "" }] };
   },
 };
 
@@ -228,9 +237,10 @@ export function press(s, id, o) {
   switch (what) {
     case "shut": return { s: null };
     case "home": return s.app === "home" ? { s: null } : { s: { app: "home", zoom: s.zoom, to: s.to } };
-    case "back": return s.thread ? to({ thread: null }) : s.item ? to({ item: null }) : s.app === "maps" && s.to ? to({ to: null }) : { s: { app: "home", zoom: s.zoom, to: s.to } };
+    case "back": return s.thread ? to({ thread: null }) : s.item ? to({ item: null }) : s.app === "maps" && s.to ? to({ to: null }) : s.app === "own" ? to({ app: "finances" }) : { s: { app: "home", zoom: s.zoom, to: s.to } };
     case "app": return APPS.some(([k]) => k === arg) ? { s: { app: arg, zoom: s.zoom, to: s.to } } : null;
     case "todo": { if (!arg) return { s: { app: "todo", zoom: s.zoom, to: s.to } }; const t = todoOf(o)[Number(arg)]; return t && Number.isFinite(t.x) ? { s: { app: "maps", zoom: 2, to: { id: `todo${arg}`, x: t.x, z: t.z, name: clip(t.text, 28), kind: "todo" } } } : null; }
+    case "own": return to({ app: "own" });
     case "thread": return to({ thread: arg });
     case "zoom": return to({ zoom: Math.min(REACHES.length - 1, Math.max(0, (s.zoom ?? 1) + Math.sign(Number(arg)))) });
     case "to": return to({ to: arg ? pinsOf(o).find((p) => p.id === arg) || null : null });
@@ -239,6 +249,8 @@ export function press(s, id, o) {
     case "buy": return { s, send: ["buy_online", { item: arg }], said: `Bought: ${o.R.items[arg]?.name || arg}. It is in your bag.` };
     case "pay": return { s, send: ["pay_bill", { bill: arg }], said: "Paid from your Kerbcard." };
     case "repay": return { s, send: ["repay_loan", { loan: arg }], said: "Paid off." };
+    // (At home only, where your bed is; walking on gets you up: world.mjs cmd_rest, cmd_exert.)
+    case "rest": return o.resting ? { s, send: ["rest", { on: true, bed: { home: true } }], said: "Lying down: stamina comes back. Walk on to get up." } : null;
     case "volume": return { s, volume: Math.sign(Number(arg)) };
     default: return null;
   }

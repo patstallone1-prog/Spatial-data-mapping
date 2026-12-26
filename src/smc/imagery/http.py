@@ -14,6 +14,7 @@ from __future__ import annotations
 import contextlib
 import json
 import random
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -24,6 +25,11 @@ from typing import Any
 from smc.net import fetch
 
 USER_AGENT = "Kerbside/0.1 (street-imagery catalogue; +https://github.com/patstallone1-prog/Spatial-data-mapping)"
+
+
+def without_keys(text: str) -> str:
+    """An address with the caller's key taken out: what failed is written into reports, and reports are published."""
+    return re.sub(r"(?i)\b(access_token|api_key|apikey|token|key|signature)=[^&\s\"')]+", r"\1=...", str(text))
 
 
 class TransientError(RuntimeError):
@@ -76,7 +82,7 @@ class HttpClient:
         try:
             return json.loads(raw)
         except json.JSONDecodeError as exc:
-            raise PermanentError(f"{url}: response was not JSON ({exc})") from exc
+            raise PermanentError(without_keys(f"{url}: response was not JSON ({exc})")) from exc
 
     def fetch(self, url: str, *, data: bytes | None = None) -> bytes:
         """Bytes from a URL, with retries. Raises Transient/PermanentError."""
@@ -96,7 +102,7 @@ class HttpClient:
                 return fetch(request, self.deadline_s, self.timeout_s)
             except urllib.error.HTTPError as exc:
                 if exc.code in (400, 401, 403, 404, 410):
-                    raise PermanentError(f"{url}: HTTP {exc.code}") from exc
+                    raise PermanentError(f"{without_keys(url)}: HTTP {exc.code}") from exc
                 if exc.code == 429:
                     # Obey the server's own number when it gives one; guessing shorter is how a
                     # polite client becomes a rate-limited one.
@@ -108,7 +114,7 @@ class HttpClient:
                 last = exc
 
         self.failures.append(f"{url}: {last}")
-        raise TransientError(f"{url}: {last} (after {self.max_attempts} attempts)")
+        raise TransientError(without_keys(f"{url}: {last} (after {self.max_attempts} attempts)"))
 
     @property
     def stats(self) -> dict[str, int]:

@@ -34,7 +34,7 @@ const HOUR = 3600_000;
 //: The limits of carrier ``kind`` from the rules: {units, max_kg, kg (its own weight)}.
 export function carrierSpec(R, kind) {
   if (!kind || kind === "hands") return { units: HANDS.units, max_kg: HANDS.max_kg, kg: 0 };
-  const f = R.fixtures?.[kind === "cart" ? "shopping_cart" : "shopping_basket"];
+  const f = R.fixtures?.[{ cart: "shopping_cart", bag: "shopping_bag" }[kind] || "shopping_basket"];
   if (!f?.container) return null;
   return { units: f.container.slots, max_kg: f.container.max_kg, kg: f.kg || 0 };
 }
@@ -153,7 +153,7 @@ export function installShopping(CityWorld, CityError) {
     const p = this.player(pid);
     if (!place?.id || !this.storesHere(place).length) fail("this is not a shop");
     if (!near(p, place)) fail("walk into the shop first");
-    if (!["hands", "basket", "cart"].includes(carrier)) fail("a basket or a cart");
+    if (!["hands", "basket", "cart", "bag"].includes(carrier)) fail("a basket or a cart");
     const t = trolleyAt.call(this, p, place), spec = carrierSpec(this.R, carrier), load = trolleyLoad(this.R, t.lines);
     if (!spec) fail("this shop has no baskets");
     if (load.units > spec.units || load.kg > spec.max_kg) fail(`what you have will not go in ${carrier === "hands" ? "your hands" : `a ${carrier}`}`);

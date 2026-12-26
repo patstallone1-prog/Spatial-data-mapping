@@ -1,4 +1,4 @@
-// Assets: what you own and what it is worth (assets-book.mjs: the market value, what you paid,
+// Out of Finances (docs/city/phone.mjs PARTS): what you own and what it is worth (assets-book.mjs: the market value, what you paid,
 // the upkeep and tax a year, and how the value moves in a year), each one's page with where it
 // is; your job (its pay, shifts, the way there, quitting) with the hours you have worked and the
 // next bonus; and Jobs -- who needs people now (careers.mjs jobBoard), the best fits first, each
@@ -31,8 +31,8 @@ export function createApp(phone) {
     st.sig = sig;
     const p = api.player(), w = api.world();
     const body = h("div", { className: "pscroll" });
-    const back = st.open ? () => { st.open = null; draw(true); } : () => phone.home();
-    st.el.replaceChildren(header(st.open ? "Asset" : "Assets", { back }), body);
+    const back = st.open ? () => { st.open = null; draw(true); } : () => phone.show("finances");
+    st.el.replaceChildren(header(st.open ? "What it is" : "Own and work", { back }), body);
     if (!p || !w) { body.append(note("Setting up your place in the city…")); return; }
     if (!st.open) body.append(segments(TABS, st.tab, (k) => { st.tab = k; draw(true); }));
     if (st.tab === "owned") owned(body, p, w);

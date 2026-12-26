@@ -1,0 +1,128 @@
+# 179. Street talk: the plan for rewriting what people say
+
+Status: plan, 25 December 2026. Nothing in the game has changed yet.
+
+## 1. What is wrong now, counted
+
+`docs/city/npc-script.json` holds 1,845 lines.
+
+| Measure | Now | Aim |
+| --- | --- | --- |
+| Lines with any rough word | 0.3% | 25 to 35% of adults' lines (none from children) |
+| Lines with sorry, thanks, please, okay, hon, dear | 9.5% | under 2%, and then meant or sarcastic |
+| Words a line, middle value | 8, with 8% over 20 words | 6, and 2% over 16 |
+| Phone calls | 25, and only by type of person: none knows what its speaker is doing | 260, chosen by what they are doing |
+| Reactions to you | 10 kinds, 7 to 16 lines each | 34 kinds, 40 lines each |
+| Clerk moments with only a shared line for every shop | 7 of 9 | none |
+
+The deeper fault: people explain themselves to you. They tell a stranger a whole small story, kindly, in full sentences. People in a
+street want something, are in the middle of something, and do not owe you a sentence.
+
+## 2. What is taken as an example, and what is not
+
+- **Where to write** comes from the present script: every section, topic and moment in it stays, and is written afresh. Its words are not
+  shown to the model as examples.
+- **The game text the owner named** is public, but it is another studio's script taken out of its files, and nobody has licensed it. It is
+  not downloaded, not quoted and not given to the model. What is kept is the manner, in rules of our own (section 4): short, cut off,
+  self-interested, funny by accident, quick to turn.
+
+## 3. The writer
+
+- An open model on Kaggle's free graphics cards: 30 hours a week, none used. Two T4 cards hold a 24-billion model.
+- Three are tried on the same 40 scenes, their names hidden, and the best one writes: **Dolphin Mistral 24B Venice** (made without the usual
+  politeness and refusals), **Dan's PersonalityEngine 24B 1.3** (made for playing characters) and **Harbinger 24B** (made for gritty
+  stories). All three must carry the Apache 2.0 licence on their own page, or they are out.
+- The "assistant" is taken out three ways: a model that was not trained to be one; no system prompt about helping, only who you are, what you
+  want, where you stand and what just happened; and a list of words and openings the sampler may not produce ("I understand", "I appreciate",
+  "Look, I", "Well, well", "buddy" at the end of everything, "you know what", explaining what one feels).
+- Nothing is spent. If Kaggle refuses, it is asked again later at growing gaps.
+
+## 4. How they talk (the instruction set)
+
+Every scene is asked for from inside one person's head: a card with **who** (job, age, where from, what they are carrying today), **want**
+(the one thing they want this minute), **doing**, **what you just did to them**, **nerve** and **mood**. Then these rules:
+
+1. Say the least that gets what you want. Fragments. Drop the subject. Stop mid-word when interrupted.
+2. Never explain a feeling; do something with it: mock, bargain, threaten, change the subject, walk.
+3. Never answer the question that was asked if a better answer is an insult, a price or another question.
+4. No greeting unless you are selling something.
+5. Everyone is the main character of a worse day than yours.
+6. Swear as that person would, not as decoration: some never do, and are worse for it.
+7. The joke is never told as a joke.
+8. This is San Francisco: hills, fog, rent, parking, dogs with better coats than people, tech money and the people it priced out.
+9. No two lines in a set begin with the same word or make the same move (threat, brush-off, sarcasm, deal, plea, boast, gossip, warning).
+
+Limits: no slurs, nothing sexual, no real people or companies, nothing hateful about a group, no children in anything but childish trouble,
+no instructions for real crimes.
+
+## 5. Everything that is written, and how much
+
+Each "line" below is a different thing to say, not a rewording.
+
+| Where | Situations | Lines each | Lines |
+| --- | --- | --- | --- |
+| **You bump, block, stare, follow, honk, cut in, splash, block a car, stand in a doorway, film them** and the rest of today's reactions | 34 | 40 (8 for each of 5 tempers) | 1,360 |
+| **You are dangerous**: a gun out, a shot, a fist, someone down, a car mounted on the pavement, blood on you, a chase going by, police about | 14 | 30 | 420 |
+| **Robbing somebody or a till**: comply, freeze, run, fight, nothing on them, calls it in, after | 17 | 40 | 680 |
+| **Someone you know by sight**: friend, cool, sore, scared, owes you | 5 | 40 | 200 |
+| **Street conversations** you start (hint words): today's 30 topics and 30 new | 60 | about 55 (openers, 3 or 4 answers each way, a second step) | 3,300 |
+| **Behind a counter**: 22 kinds of shop, 9 moments | 198 | 8 | 1,580 |
+| **Police**: noticing, telling you to stop, ticket, search, chase, losing you, arrest, letting go, radio | 22 | 30 | 660 |
+| **Ambulance, hospital, court, bank, lawyer, boss, landlord, driver** | 28 | 14 | 390 |
+| **The four known faces** (fences and buyers) | 4 people, 17 moments | 8 | 540 |
+| **Two people talking** near you, picked by who and where they are | 150 talks | 6 turns | 900 |
+| **On the phone to a friend**, by what they are doing | 260 calls | 6 to 9 | 1,950 |
+| **Texts** | 40 | 8 | 320 |
+| **Total** | | | **about 12,300** |
+
+### Phone calls, by what the person is doing
+
+Each has at least 8 calls (10 where people do it most), written so the doing is in the words:
+walking to work late; walking home beaten; on a smoke break; waiting at a bus stop; on the bus; waiting to cross; queueing for food;
+eating alone; carrying shopping; looking for the parked car; sitting in a parked car; getting a ticket; walking a dog; running; at the gym
+door; pushing a child; locking a bicycle; standing outside a bar; walking home from one; on a bench; delivering; driving a cab between
+fares; sweeping; on a building site; guarding a door; closing up a shop; watching trouble across the street.
+
+A call has a **shape** (being broken up with, lying about where they are, selling something, a brother who owes, gossip, a landlord, a scam
+that is working, a scam that is not, bragging, a plan going wrong in real time) so no two calls in one place are alike. You hear one side only;
+the gaps are where the other person speaks. A call can be cut off by you: each has two lines for when you stare or come too close.
+
+## 6. How it is made
+
+1. **Scenes** (`tools/npc-voices/scenes.py`): the table above written out as cards, by rule, with a fixed seed. Checked: every section, topic, kind and
+   moment the game can ask for has one.
+2. **Writing** on Kaggle (`tools/npc-voices/write_kaggle.py`): four times as many lines as are needed. Results are saved every few minutes and fetched to the
+   HP drive, so a stop loses nothing.
+3. **Sieve** (`tools/npc-voices/sieve.py`): out go lines that are polite, long, explaining, near copies of each other (or of the old script), with banned
+   words, or that begin like three others. It keeps the count of moves even.
+4. **Second reading**: the model reads each survivor cold ("who said this, to whom, what do they want?") and scores it; what cannot be told apart from
+   an assistant's line goes.
+5. **I read** at least 40 lines from every section, and any section with more than one bad line in ten is written again.
+6. **In the script's own format** (`tools/npc-voices/src/*.txt`), so the builder, the ids, the voices and the tests go on working.
+
+## 7. What changes in the game's code
+
+- `npc-script.mjs`: a call is chosen by `doing`, then job, then type; reactions take a **temper** (hothead, joker, nervous, cold, chatty) that stays with
+  a person; the new reaction kinds; a line is not heard twice within an hour by the same player.
+- `talk-bar.mjs`, `server/live/play-talk.mjs`, `play-robbery.mjs`: say which of the new things happened, and what a person is doing.
+- Clerks use their own shop's lines for every moment.
+- The hint words and the player's own lines stay as short, and get rougher.
+- Nobody speaks to you unasked unless you did something to them: that rule stays.
+
+## 8. Voices
+
+The voices stay as they are (Kokoro, Apache 2.0), recorded on Kaggle's cards in place of this Mac: about 24,000 clips, 15 hours of sound, about 250 MB packed on
+the HP drive. Unreal plays them from there. The web page shows new lines as text until the store's upload key is renewed (only the owner can).
+
+## 9. When it is good
+
+- Every situation the game can ask for has its full number of lines (a test counts them).
+- The measures in section 1 are met (a test measures them, for each section).
+- No line shares five words in a row with the old script or with another line.
+- A 10-minute walk in the live city: no line heard twice, every phone call fits what its speaker is doing.
+
+## 10. Order of work
+
+1. Scenes and rules. 2. Three models on 40 scenes; choose. 3. Reactions, danger, robbing, police (what you hear most). 4. Phone calls and overheard talk.
+5. Clerks. 6. Street conversations. 7. Faces, officials, texts. 8. Code. 9. Voices. 10. Walk and listen.
+Each part is put in the game as it is ready.

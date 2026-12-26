@@ -45,6 +45,10 @@ SIGN = "M_KerbsideSignFace3"
 SIGN_WHITE, SIGN_MIP_BIAS = 0.7, -1.0
 SIGN_SURFACES = ("furniture:sign", "furniture_sign", "storefront_sign", "furniture:road_legend", "furniture_road_legend",
                  "furniture:shelter_ad", "furniture_shelter_ad")
+#: What a shopfront's sign is made of besides its words: awning cloth, canopies, boxes, a blade's body. The page draws
+#: them from both sides (storefront-renderer.mjs), whichever way a front's outline runs; one-sided they were not there at all.
+BOARD = "M_KerbsideSignBoard"
+BOARD_SURFACES = ("storefront_sign",)
 #: Advertising lit from behind, or by its own floodlights, after dark (module 19 nightLitFace): how
 #: much of its own picture it gives as light. A kiosk's or a billboard's body has no picture, and is not.
 LIT_FACES = {"furniture:shelter_ad": 0.6, "furniture:ad_column": 0.6, "furniture:ad_panel": 0.6, "furniture:billboard": 0.45}
@@ -135,6 +139,16 @@ def lit_face(surface: str) -> float:
 
 def is_sign(surface: str) -> bool:
     return surface.startswith(SIGN_SURFACES)
+
+
+def sign_master(surface: str, cut: bool, pictured: bool, lit: float = 0.0) -> str | None:
+    """The master a sign's slot wears; None for what is no sign. Words cut out of nothing are one-sided, so they are never
+    read mirrored; a shopfront's own pieces are seen from both sides: a picture that fills its piece on BOARD, colour on SOLID."""
+    if not is_sign(surface) and not (lit > 0 and pictured):
+        return None
+    if cut or (lit > 0 and pictured) or not surface.startswith(BOARD_SURFACES):
+        return SIGN
+    return BOARD if pictured else SOLID
 
 
 #: How lit a room is by night (0..1) at P (cm): about four rooms in ten, each a warm pool of light
@@ -320,6 +334,7 @@ class Surfaces:
         self.solid = _master(SOLID, False, flat=flat)
         self.cut = _master(CUT, True, flat=flat)
         self.sign = _master(SIGN, True, two_sided=False, flat=flat, white=SIGN_WHITE, mip_bias=SIGN_MIP_BIAS)
+        self.board = _master(BOARD, False, flat=flat, white=SIGN_WHITE, mip_bias=SIGN_MIP_BIAS)
         self.looks: dict = {}
         self.counts = {"slots": 0, "kept": 0, "cut": 0, "skinned": 0}
 
@@ -328,11 +343,10 @@ class Surfaces:
         made = self.skins.get(skin) if skin else None
         return made if made and made["colour"] in self.photos and made["relief"] in self.reliefs else None
 
-    def look(self, material, sign: bool = False, skin: str | None = None, indoors: bool = False, lit: float = 0.0):
+    def look(self, material, surface: str = "", skin: str | None = None, indoors: bool = False, lit: float = 0.0):
         from ground_setup import picture_of
         picture = picture_of(material)
         lit = lit if picture else 0.0
-        sign = sign or lit > 0
         vectors = _values(material, "vector_parameter_values")
         scalars = _values(material, "scalar_parameter_values")
         t = vectors.get(pick(list(vectors), TINT_NAMES)) if vectors else None
@@ -340,8 +354,11 @@ class Surfaces:
         rk, mk = pick(list(scalars), ROUGH_NAMES), pick(list(scalars), METAL_NAMES)
         rough = float(scalars[rk]) if rk else 0.8
         metal = float(scalars[mk]) if mk else 0.0
-        cut = sign or _is_cut(material)
-        master = self.sign if sign else self.cut if cut else self.solid
+        cut = _is_cut(material)
+        wears = sign_master(surface, cut, picture is not None, lit)
+        sign = wears is not None
+        cut = cut or wears == SIGN
+        master = {SIGN: self.sign, BOARD: self.board, SOLID: self.solid}[wears] if sign else self.cut if cut else self.solid
         made = None if sign else self.skin(skin)
         name = look_key(master.get_name(), picture.get_path_name() if picture else None, tint, rough, metal,
                         (repr(sorted(made.items())) if made else "") + ("|indoors" if indoors else "") + (f"|lit{lit}" if lit else "") or None)
@@ -381,7 +398,7 @@ class Surfaces:
                 self.counts["kept"] += 1
                 continue
             skin = skins.split(slots[i])[1] if slots else None
-            mi, cut = self.look(material, sign=is_sign(surface), skin=skin, indoors=indoors, lit=lit_face(surface))
+            mi, cut = self.look(material, surface, skin=skin, indoors=indoors, lit=lit_face(surface))
             self.counts["skinned"] += int(self.skin(skin) is not None)
             component.set_material(i, mi)
             self.counts["cut"] += int(cut)

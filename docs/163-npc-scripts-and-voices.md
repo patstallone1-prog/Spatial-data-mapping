@@ -53,8 +53,28 @@ nice -n 15 $PY tools/npc-voices/voice.py synth            # two voices for every
 nice -n 15 $PY tools/npc-voices/voice.py synth --upto 3   # the main voices for street talk and reactions
 $PY tools/npc-voices/voice.py check
 $PY tools/npc-voices/voice.py pack
+python tools/npc-voices/publish.py --packs "$KERBSIDE_VOICES/packs" --masters "$KERBSIDE_VOICES/wav"      # ready on this machine
 python tools/npc-voices/publish.py s3://<public store> --packs "$KERBSIDE_VOICES/packs" --masters "$KERBSIDE_VOICES/wav"
 ```
+
+### Before they are published
+
+`pack` keeps its index beside the packs and does not touch `docs/city/npc-voices.json`, which always
+names packs that are in the store. `publish.py` without a store uploads nothing: it makes the packs
+Unreal plays and lists in `docs/city/npc-voices-waiting.json` each line that is recorded and not
+published, with its voices. The page shows such a line as text.
+
+The live sidecar reads packs on this machine first and the store's only for what is not here
+(`server/live/voices.mjs`): from `KERBSIDE_VOICES`, or with that unset from `server/live/cache/voices`
+(not in the repository; a folder of packs with their `npc-voices.json`, or a link to one). So Unreal
+says a waiting line aloud.
+
+### To publish
+
+The store's upload key must work (`S3_PUBLIC_*` in `cloud/config/controller.env`; on 2026-12-25 the
+store answered `InvalidAccessKeyId`, and only the owner can renew it). Then run the last command
+above and commit `docs/city/npc-voices.json` and `npc-voices-waiting.json`: it uploads the packs,
+writes the index with its new `base`, and empties the list.
 
 `publish.py` also writes each pack as raw mu-law for Unreal, which has no Opus reader the game can
 use on a file it has just been sent, and sets `base` in `npc-voices.json`.
@@ -68,3 +88,6 @@ Texts are never voiced, and neither is a line with a `{slot}`: those are read.
 
 The clips were checked by numbers (length against word count, peaks, loudness), not by ear.
 Safari's playback of Opus in WebM has not been tried; if it fails there, `pack` can also write m4a.
+
+Robbery's words, the known faces and their sums are in [176](176-words-deeds-known-faces.md). The telephone rings
+only for a boss you are late for or a lawyer with your case open.

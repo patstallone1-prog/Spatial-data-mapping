@@ -28,6 +28,7 @@ test("a door says why it does not open", () => {
   assert.equal(doorState({ atGrade: true, rooms: true, cut: true }), "at_grade");
   assert.equal(doorState({ atGrade: false, rooms: false, cut: true }), "no_rooms");
   assert.equal(doorState({ atGrade: false, rooms: true, cut: false }), "no_way");
+  assert.equal(doorState({ atGrade: false, rooms: true, cut: true, shell: true }), "shell");
 });
 
 test("made doors of a kind and finish share one leaf", () => {

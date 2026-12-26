@@ -681,7 +681,7 @@ const GROUND_URL = asset("sf-corridor-ground.json");
 //: Where the square is, read from the payload's cells before anything is fetched.
 const LIGHT_SPEC = LIGHT_LEVEL ? await fetch(PAYLOAD_URL.replace(/([^/]+)\.json$/, "cells/$1/manifest.json"), { cache: "no-cache" })
   .then((r) => (r.ok ? r.json() : null)).then((m) => windowSpec(m && m.bbox)).catch(() => null) : null;
-const [DATA, OFFICIAL_GEOMETRY, DETAIL_MANIFEST, TERRAIN, PERIMETER, VISUAL_SUPPORT, WORLD_OBJECTS, STORE_NAMES, PARK_EVIDENCE, ELECTRICAL_SPANS, INVENTORY_CROSSINGS, BUILDING_SHAPES, ORTHO_ISLANDS, ORTHO_ROOFS, LIDAR_ROOF_SHAPES, HERO_PLACES] = await Promise.all([
+const [DATA, OFFICIAL_GEOMETRY, DETAIL_MANIFEST, TERRAIN, PERIMETER, VISUAL_SUPPORT, WORLD_OBJECTS, STORE_NAMES, PARK_EVIDENCE, ELECTRICAL_SPANS, INVENTORY_CROSSINGS, BUILDING_SHAPES, ORTHO_ISLANDS, ORTHO_ROOFS, LIDAR_ROOF_SHAPES, HERO_PLACES, MEASURED_ROOFS] = await Promise.all([
   fetchWindowed(PAYLOAD_URL, () => fetch(PAYLOAD_URL, { cache: "no-cache" }).then((r) => {
     if (!r.ok) throw new Error(`payload ${r.status}`);
     return r.json();
@@ -763,6 +763,9 @@ const [DATA, OFFICIAL_GEOMETRY, DETAIL_MANIFEST, TERRAIN, PERIMETER, VISUAL_SUPP
     .then(r => r.ok ? r.json() : null).catch(() => null),
   // Hero buildings and the houses they take the place of (tools/spawn-kit/place_heroes.py).
   fetch(sharedAsset("heroes.json"), { cache: "no-cache" })
+    .then(r => r.ok ? r.json() : null).catch(() => null),
+  // The slopes of pitched roofs as the laser measured them (tools/build_measured_roofs.py).
+  fetch(asset("sf-corridor-measured-roofs.json"), { cache: "no-cache" })
     .then(r => r.ok ? r.json() : null).catch(() => null),
 ]);
 if (INVENTORY_CROSSINGS?.schema === "kerbside.inventory_crossings/1" && Array.isArray(DATA?.ways)) {
@@ -863,10 +866,33 @@ function takeHeroPlaces(data, places) {
   const here = places.heroes.filter((h) => (h.replaces.length ? h.replaces.some((id) => houses.has(id))
     : h.at[0] > b.west && h.at[0] < b.east && h.at[1] > b.south && h.at[1] < b.north));
   const gone = new Set(here.flatMap((h) => h.replaces)), drives = new Set(here.flatMap((h) => h.drives || []));
-  data.ways = data.ways.filter((w) => !(w.kind === "building" && gone.has(String(w.osm_id))) && !(w.kind === "street" && drives.has(String(w.osm_id))));
+  // A terraced landmark brings its own floors, steps and garden walls: the city's mapped ones are not laid over them.
+  const paved = here.filter((h) => h.terraced).flatMap((h) => h.rings);
+  const inside = (ring, [x, y]) => { let is = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) { const [a, b] = ring[i], [p, q] = ring[j]; if ((b > y) !== (q > y) && x < ((p - a) * (y - b)) / (q - b) + a) is = !is; } return is; };
+  data.heroOwns = (points) => paved.some((ring) => points.filter((p) => inside(ring, p)).length * 2 > points.length);
+  data.ways = data.ways.filter((w) => !(w.kind === "building" && gone.has(String(w.osm_id))) && !(w.kind === "street" && drives.has(String(w.osm_id)))
+    && !((w.kind === "path" || w.kind === "wall") && paved.length && data.heroOwns(w.points || [])));
   return here;
 }
 const HERO_BUILDINGS = takeHeroPlaces(DATA, HERO_PLACES);
+//: The hill was measured with the real landmark on it, and came up through the model's yards and walls: let down under it
+//: (tools/spawn-kit/hero_ground.mjs) before anything is laid on the ground. Only on the grid it was reckoned for.
+function settleHeroGround(terrain, places, heroes) {
+  const f = terrain?.meta?.frame, g = places?.ground_frame;
+  if (!f || !g || !["x0", "y0", "step_m", "cols", "rows"].every((k) => f[k] === g[k])) return 0;
+  let moved = 0;
+  for (const hero of heroes) for (const [c, r, cm] of hero.ground || []) {
+    const i = r * f.cols + c;
+    if (terrain.data[i] !== f.nodata && cm < terrain.data[i]) { terrain.data[i] = cm; moved += 1; }
+  }
+  // Then what the landmark leaves in the open: no old hill in spikes between its floors, no lumps round its foot (evenGround).
+  for (const hero of heroes) for (const [c, r, cm] of hero.even || []) {
+    const i = r * f.cols + c;
+    if (terrain.data[i] !== f.nodata) { terrain.data[i] = cm; moved += 1; }
+  }
+  return moved;
+}
+settleHeroGround(TERRAIN, HERO_PLACES, HERO_BUILDINGS);
 //: A roof the lidar says is hipped, on an outline OpenStreetMap gives no shape: drawn on the
 //: smallest rectangle round the outline (the footprints it is read on are within 8% of one).
 //: Tested against roofs labelled from the photographs: right 64-76% of the time, the rest roofs
@@ -1026,6 +1052,26 @@ async function loadStoreExteriorBundle() {
     return null;
   }
 }
+//: A house whose pitched roof was measured: its walls end at the eaves, and the slopes lie on them
+//: (module 12 measuredRoofGeometry). Not one whose front was fitted to a photograph at the height it
+//: has (one read since, for this roof's eaves, is: build_photo_fronts.py), nor one OpenStreetMap draws in parts; a hip read off the laser before gives way to it.
+function applyMeasuredRoofs(data, roofs) {
+  if (roofs?.schema !== "kerbside.measured_roofs/1" || !Array.isArray(data?.ways)
+      || !["west","east","north","south"].every(k=>roofs.bbox?.[k]===data.bbox?.[k])) return 0;
+  let applied = 0;
+  for (const feature of data.ways) {
+    const entry = feature.kind === "building" ? roofs.buildings?.[String(feature.osm_id)] : null;
+    if (!entry || (feature.shape && feature.shape.source !== "lidar") || entry.guard?.n !== feature.points?.length
+        || !entry.guard.first?.every((v, j) => v === feature.points[0][j])
+        || (frontageFitFor(feature) && Math.abs(frontageFitFor(feature).height_m - entry.eave_m) > 0.05)) continue;
+    delete feature.shape;
+    feature.measuredRoof = entry;
+    feature.height_m = entry.eave_m;
+    applied += 1;
+  }
+  return applied;
+}
+{ const pitched = applyMeasuredRoofs(DATA, MEASURED_ROOFS); if (pitched) console.info(`kerbside: ${pitched} pitched roofs as measured`); }
 const STORE_EXTERIOR_RUNTIME = await loadStoreExteriorBundle();
 //: A plan made by rule for a building of shops the bundle has none for: on its street wall, a bay
 //: a named business. Not where a person or a photograph has said what the front is, nor where a

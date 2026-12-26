@@ -1,0 +1,1996 @@
+{
+ "bank-lounge-0": {
+  "size": [
+   2.337,
+   2.545,
+   2.051
+  ],
+  "triangles": 9070,
+  "bytes": 166600
+ },
+ "bank-lounge-1": {
+  "size": [
+   5.772,
+   2.545,
+   2.051
+  ],
+  "triangles": 17880,
+  "bytes": 321988
+ },
+ "bank-lounge-2": {
+  "size": [
+   2.337,
+   2.545,
+   2.051
+  ],
+  "triangles": 9070,
+  "bytes": 174776
+ },
+ "bank-tellers-0": {
+  "size": [
+   8.824,
+   2.778,
+   1.86
+  ],
+  "triangles": 10328,
+  "bytes": 206128,
+  "signs": [
+   {
+    "at": [
+     0,
+     2.575,
+     0.6
+    ],
+    "size": [
+     1.86,
+     0.372
+    ]
+   }
+  ]
+ },
+ "bank-tellers-1": {
+  "size": [
+   6.471,
+   2.778,
+   1.851
+  ],
+  "triangles": 7778,
+  "bytes": 174944,
+  "signs": [
+   {
+    "at": [
+     0,
+     2.575,
+     0.596
+    ],
+    "size": [
+     1.86,
+     0.372
+    ]
+   }
+  ]
+ },
+ "bank-tellers-2": {
+  "size": [
+   5.913,
+   2.778,
+   1.851
+  ],
+  "triangles": 7778,
+  "bytes": 176444,
+  "signs": [
+   {
+    "at": [
+     0,
+     2.575,
+     0.596
+    ],
+    "size": [
+     1.86,
+     0.372
+    ]
+   }
+  ]
+ },
+ "bank-write-0": {
+  "size": [
+   4,
+   2.666,
+   0.714
+  ],
+  "triangles": 1074,
+  "bytes": 98788
+ },
+ "bank-write-1": {
+  "size": [
+   3.41,
+   2.66,
+   0.714
+  ],
+  "triangles": 846,
+  "bytes": 96012
+ },
+ "bank-write-2": {
+  "size": [
+   4,
+   2.666,
+   0.714
+  ],
+  "triangles": 1074,
+  "bytes": 99556
+ },
+ "bar-booth-0": {
+  "size": [
+   4.608,
+   3.12,
+   1.714
+  ],
+  "triangles": 7272,
+  "bytes": 147212
+ },
+ "bar-booth-1": {
+  "size": [
+   3.985,
+   3.12,
+   1.714
+  ],
+  "triangles": 3898,
+  "bytes": 85188
+ },
+ "bar-booth-2": {
+  "size": [
+   4.173,
+   3.12,
+   1.714
+  ],
+  "triangles": 7184,
+  "bytes": 140944
+ },
+ "bar-counter-0": {
+  "size": [
+   5.543,
+   3.12,
+   5.249
+  ],
+  "triangles": 69826,
+  "bytes": 888184,
+  "signs": [
+   {
+    "at": [
+     0,
+     2.748,
+     -1.696
+    ],
+    "size": [
+     3.354,
+     0.572
+    ]
+   }
+  ]
+ },
+ "bar-counter-1": {
+  "size": [
+   6.283,
+   3.12,
+   4.871
+  ],
+  "triangles": 77766,
+  "bytes": 1001204,
+  "signs": [
+   {
+    "at": [
+     0,
+     2.748,
+     -1.507
+    ],
+    "size": [
+     3.835,
+     0.654
+    ]
+   }
+  ]
+ },
+ "bar-counter-2": {
+  "size": [
+   4.383,
+   3.12,
+   4.785
+  ],
+  "triangles": 65762,
+  "bytes": 866124,
+  "signs": [
+   {
+    "at": [
+     0,
+     2.748,
+     -1.464
+    ],
+    "size": [
+     2.6,
+     0.443
+    ]
+   }
+  ]
+ },
+ "bar-counter-short-0": {
+  "size": [
+   4.098,
+   3.12,
+   4.671
+  ],
+  "triangles": 65042,
+  "bytes": 839236,
+  "signs": [
+   {
+    "at": [
+     0,
+     2.748,
+     -1.408
+    ],
+    "size": [
+     2.415,
+     0.412
+    ]
+   }
+  ]
+ },
+ "bar-counter-short-1": {
+  "size": [
+   4.631,
+   3.12,
+   4.884
+  ],
+  "triangles": 66626,
+  "bytes": 870152,
+  "signs": [
+   {
+    "at": [
+     0,
+     2.748,
+     -1.514
+    ],
+    "size": [
+     2.761,
+     0.471
+    ]
+   }
+  ]
+ },
+ "bar-counter-short-2": {
+  "size": [
+   3.263,
+   3.12,
+   4.337
+  ],
+  "triangles": 63570,
+  "bytes": 842768,
+  "signs": [
+   {
+    "at": [
+     0,
+     2.748,
+     -1.24
+    ],
+    "size": [
+     1.872,
+     0.319
+    ]
+   }
+  ]
+ },
+ "bar-pool": {
+  "size": [
+   2.855,
+   3.12,
+   1.55
+  ],
+  "triangles": 4980,
+  "bytes": 88324
+ },
+ "bar-stage": {
+  "size": [
+   5.53,
+   3.119,
+   2.973
+  ],
+  "triangles": 3350,
+  "bytes": 70440
+ },
+ "barber-desk-0": {
+  "size": [
+   4.07,
+   1.524,
+   2.27
+  ],
+  "triangles": 5886,
+  "bytes": 131596
+ },
+ "barber-desk-1": {
+  "size": [
+   4.07,
+   1.524,
+   2.27
+  ],
+  "triangles": 5886,
+  "bytes": 135604
+ },
+ "barber-desk-2": {
+  "size": [
+   4.07,
+   1.524,
+   2.27
+  ],
+  "triangles": 5886,
+  "bytes": 132364
+ },
+ "barber-pole": {
+  "size": [
+   0.566,
+   2.429,
+   0.566
+  ],
+  "triangles": 1408,
+  "bytes": 33684
+ },
+ "barber-retail-0": {
+  "size": [
+   3.848,
+   2.62,
+   0.504
+  ],
+  "triangles": 8478,
+  "bytes": 134300
+ },
+ "barber-station-0": {
+  "size": [
+   2.038,
+   2.506,
+   2.08
+  ],
+  "triangles": 5282,
+  "bytes": 106484
+ },
+ "barber-station-1": {
+  "size": [
+   2.038,
+   2.506,
+   2.08
+  ],
+  "triangles": 5282,
+  "bytes": 107212
+ },
+ "barber-station-2": {
+  "size": [
+   2.038,
+   2.506,
+   2.08
+  ],
+  "triangles": 5282,
+  "bytes": 107256
+ },
+ "barber-wait-0": {
+  "size": [
+   3.77,
+   2.745,
+   2.631
+  ],
+  "triangles": 17962,
+  "bytes": 285604
+ },
+ "barber-wait-1": {
+  "size": [
+   3.77,
+   2.745,
+   2.631
+  ],
+  "triangles": 17962,
+  "bytes": 300228
+ },
+ "barber-wait-2": {
+  "size": [
+   3.77,
+   2.745,
+   2.631
+  ],
+  "triangles": 17962,
+  "bytes": 278964
+ },
+ "barber-wash-0": {
+  "size": [
+   0.822,
+   1.28,
+   1.559
+  ],
+  "triangles": 2056,
+  "bytes": 58904
+ },
+ "barber-wash-1": {
+  "size": [
+   0.822,
+   1.28,
+   1.559
+  ],
+  "triangles": 2056,
+  "bytes": 59656
+ },
+ "bike-0": {
+  "size": [
+   2.073,
+   1.206,
+   0.631
+  ],
+  "triangles": 4644,
+  "bytes": 91744
+ },
+ "bike-1": {
+  "size": [
+   2.073,
+   1.206,
+   0.53
+  ],
+  "triangles": 4676,
+  "bytes": 91860
+ },
+ "bike-2": {
+  "size": [
+   2.073,
+   1.206,
+   0.631
+  ],
+  "triangles": 4644,
+  "bytes": 92288
+ },
+ "bike-3": {
+  "size": [
+   2.073,
+   1.206,
+   0.717
+  ],
+  "triangles": 4548,
+  "bytes": 90548
+ },
+ "bike-4": {
+  "size": [
+   2.073,
+   1.206,
+   0.53
+  ],
+  "triangles": 4676,
+  "bytes": 91352
+ },
+ "bike-hire-0": {
+  "size": [
+   5.76,
+   3.12,
+   2.78
+  ],
+  "triangles": 2348,
+  "bytes": 126828,
+  "signs": [
+   {
+    "at": [
+     0,
+     2.778,
+     -1.183
+    ],
+    "size": [
+     3.5,
+     0.639
+    ]
+   }
+  ]
+ },
+ "bike-hire-1": {
+  "size": [
+   5.918,
+   3.12,
+   2.78
+  ],
+  "triangles": 2360,
+  "bytes": 127824,
+  "signs": [
+   {
+    "at": [
+     0,
+     2.778,
+     -1.183
+    ],
+    "size": [
+     3.5,
+     0.639
+    ]
+   }
+  ]
+ },
+ "bike-hire-2": {
+  "size": [
+   5.271,
+   3.12,
+   2.78
+  ],
+  "triangles": 2276,
+  "bytes": 126008,
+  "signs": [
+   {
+    "at": [
+     0,
+     2.778,
+     -1.183
+    ],
+    "size": [
+     3.5,
+     0.639
+    ]
+   }
+  ]
+ },
+ "bike-kit-0": {
+  "size": [
+   4.415,
+   2.949,
+   0.66
+  ],
+  "triangles": 34454,
+  "bytes": 535416
+ },
+ "bike-kit-1": {
+  "size": [
+   4.415,
+   2.949,
+   0.66
+  ],
+  "triangles": 38998,
+  "bytes": 594468
+ },
+ "bike-shop-0": {
+  "size": [
+   5.603,
+   3.12,
+   3.223
+  ],
+  "triangles": 9332,
+  "bytes": 142988
+ },
+ "bike-shop-1": {
+  "size": [
+   5.535,
+   3.12,
+   3.223
+  ],
+  "triangles": 9332,
+  "bytes": 144408
+ },
+ "bike-shop-2": {
+  "size": [
+   5.242,
+   3.12,
+   3.223
+  ],
+  "triangles": 9308,
+  "bytes": 144520
+ },
+ "car-booth-0": {
+  "size": [
+   4.928,
+   3.12,
+   3.742
+  ],
+  "triangles": 12888,
+  "bytes": 260720
+ },
+ "car-booth-1": {
+  "size": [
+   6.239,
+   3.12,
+   3.742
+  ],
+  "triangles": 12936,
+  "bytes": 278556
+ },
+ "car-booth-2": {
+  "size": [
+   4.784,
+   3.12,
+   3.742
+  ],
+  "triangles": 12888,
+  "bytes": 253888
+ },
+ "car-gallery-0": {
+  "size": [
+   7.622,
+   3.118,
+   0.717
+  ],
+  "triangles": 3708,
+  "bytes": 94008,
+  "signs": [
+   {
+    "at": [
+     0,
+     2.778,
+     -0.152
+    ],
+    "size": [
+     3.5,
+     0.639
+    ]
+   }
+  ]
+ },
+ "car-gallery-1": {
+  "size": [
+   6.225,
+   3.118,
+   0.717
+  ],
+  "triangles": 3660,
+  "bytes": 92084,
+  "signs": [
+   {
+    "at": [
+     0,
+     2.778,
+     -0.152
+    ],
+    "size": [
+     3.5,
+     0.639
+    ]
+   }
+  ]
+ },
+ "car-gallery-2": {
+  "size": [
+   6.85,
+   3.118,
+   0.717
+  ],
+  "triangles": 3684,
+  "bytes": 92380,
+  "signs": [
+   {
+    "at": [
+     0,
+     2.778,
+     -0.152
+    ],
+    "size": [
+     3.5,
+     0.639
+    ]
+   }
+  ]
+ },
+ "car-lift": {
+  "size": [
+   3.235,
+   3.12,
+   4.86
+  ],
+  "triangles": 402,
+  "bytes": 14560
+ },
+ "car-lounge": {
+  "size": [
+   3.91,
+   2.846,
+   1.93
+  ],
+  "triangles": 10398,
+  "bytes": 209648
+ },
+ "car-stage-0": {
+  "size": [
+   2.51,
+   0.181,
+   5.08
+  ],
+  "triangles": 184,
+  "bytes": 30236
+ },
+ "car-stage-1": {
+  "size": [
+   2.51,
+   0.181,
+   5.08
+  ],
+  "triangles": 184,
+  "bytes": 30244
+ },
+ "car-tools": {
+  "size": [
+   4.74,
+   3.118,
+   0.717
+  ],
+  "triangles": 4390,
+  "bytes": 82944
+ },
+ "clean-desk-0": {
+  "size": [
+   4.631,
+   1.494,
+   0.933
+  ],
+  "triangles": 2964,
+  "bytes": 104140,
+  "signs": [
+   {
+    "at": [
+     0,
+     0.59,
+     0.47
+    ],
+    "size": [
+     2.732,
+     0.546
+    ]
+   }
+  ]
+ },
+ "clean-desk-1": {
+  "size": [
+   3.763,
+   1.494,
+   0.933
+  ],
+  "triangles": 2856,
+  "bytes": 102840,
+  "signs": [
+   {
+    "at": [
+     0,
+     0.59,
+     0.47
+    ],
+    "size": [
+     2.22,
+     0.444
+    ]
+   }
+  ]
+ },
+ "clean-desk-2": {
+  "size": [
+   2.497,
+   1.494,
+   0.933
+  ],
+  "triangles": 2700,
+  "bytes": 99136,
+  "signs": [
+   {
+    "at": [
+     0,
+     0.59,
+     0.47
+    ],
+    "size": [
+     1.473,
+     0.295
+    ]
+   }
+  ]
+ },
+ "clean-press": {
+  "size": [
+   1.648,
+   1.903,
+   0.958
+  ],
+  "triangles": 806,
+  "bytes": 17004
+ },
+ "clean-rail-0": {
+  "size": [
+   5.016,
+   2.082,
+   0.783
+  ],
+  "triangles": 4112,
+  "bytes": 98360
+ },
+ "clean-rail-1": {
+  "size": [
+   3.17,
+   2.082,
+   0.783
+  ],
+  "triangles": 2462,
+  "bytes": 69552
+ },
+ "clean-rail-2": {
+  "size": [
+   3.1,
+   2.082,
+   0.783
+  ],
+  "triangles": 2462,
+  "bytes": 69488
+ },
+ "clean-steamer": {
+  "size": [
+   0.572,
+   2.068,
+   0.537
+  ],
+  "triangles": 198,
+  "bytes": 25492
+ },
+ "clean-stock": {
+  "size": [
+   4.301,
+   2.474,
+   0.545
+  ],
+  "triangles": 2852,
+  "bytes": 46864
+ },
+ "clinic-bed": {
+  "size": [
+   1.202,
+   2.244,
+   2.022
+  ],
+  "triangles": 1572,
+  "bytes": 71820
+ },
+ "clinic-cabinet": {
+  "size": [
+   2.397,
+   2.349,
+   0.75
+  ],
+  "triangles": 1712,
+  "bytes": 47948
+ },
+ "clinic-cart": {
+  "size": [
+   0.755,
+   1.446,
+   0.727
+  ],
+  "triangles": 2318,
+  "bytes": 95508
+ },
+ "clinic-chair-0": {
+  "size": [
+   0.653,
+   0.98,
+   0.571
+  ],
+  "triangles": 5856,
+  "bytes": 64124
+ },
+ "clinic-chair-1": {
+  "size": [
+   0.653,
+   0.98,
+   0.572
+  ],
+  "triangles": 5856,
+  "bytes": 63148
+ },
+ "clinic-desk-0": {
+  "size": [
+   4.41,
+   3.12,
+   2.858
+  ],
+  "triangles": 6078,
+  "bytes": 161404,
+  "signs": [
+   {
+    "at": [
+     0,
+     1.948,
+     -1.379
+    ],
+    "size": [
+     3.306,
+     0.573
+    ]
+   }
+  ]
+ },
+ "clinic-desk-1": {
+  "size": [
+   4.41,
+   3.12,
+   2.858
+  ],
+  "triangles": 6078,
+  "bytes": 162176,
+  "signs": [
+   {
+    "at": [
+     0,
+     1.948,
+     -1.379
+    ],
+    "size": [
+     3.306,
+     0.573
+    ]
+   }
+  ]
+ },
+ "clinic-desk-2": {
+  "size": [
+   4.41,
+   3.12,
+   2.858
+  ],
+  "triangles": 6078,
+  "bytes": 162176,
+  "signs": [
+   {
+    "at": [
+     0,
+     1.948,
+     -1.379
+    ],
+    "size": [
+     3.306,
+     0.573
+    ]
+   }
+  ]
+ },
+ "clinic-table": {
+  "size": [
+   1.41,
+   0.938,
+   0.563
+  ],
+  "triangles": 1244,
+  "bytes": 66112
+ },
+ "dryer": {
+  "size": [
+   0.934,
+   1.04,
+   0.9
+  ],
+  "triangles": 3882,
+  "bytes": 54916
+ },
+ "floor-oak": {
+  "size": [
+   2,
+   0,
+   2
+  ],
+  "triangles": 2,
+  "bytes": 20120
+ },
+ "floor-rubber": {
+  "size": [
+   2,
+   0,
+   2
+  ],
+  "triangles": 2,
+  "bytes": 24184
+ },
+ "floor-slate": {
+  "size": [
+   2,
+   0,
+   2
+  ],
+  "triangles": 2,
+  "bytes": 24184
+ },
+ "floor-stone": {
+  "size": [
+   2,
+   0,
+   2
+  ],
+  "triangles": 2,
+  "bytes": 24184
+ },
+ "floor-walnut": {
+  "size": [
+   2,
+   0,
+   2
+  ],
+  "triangles": 2,
+  "bytes": 19352
+ },
+ "gym-bags": {
+  "size": [
+   7.6,
+   3.12,
+   1.519
+  ],
+  "triangles": 6216,
+  "bytes": 81344,
+  "signs": [
+   {
+    "at": [
+     0,
+     2.473,
+     -0.527
+    ],
+    "size": [
+     4.91,
+     0.811
+    ]
+   }
+  ]
+ },
+ "gym-bells-0": {
+  "size": [
+   5.35,
+   3.12,
+   2.9
+  ],
+  "triangles": 6928,
+  "bytes": 101432
+ },
+ "gym-bells-2": {
+  "size": [
+   5,
+   3.12,
+   2.9
+  ],
+  "triangles": 6348,
+  "bytes": 96268
+ },
+ "gym-bench-0": {
+  "size": [
+   0.54,
+   0.471,
+   1.327
+  ],
+  "triangles": 228,
+  "bytes": 6984
+ },
+ "gym-bench-2": {
+  "size": [
+   0.54,
+   0.471,
+   1.327
+  ],
+  "triangles": 228,
+  "bytes": 6984
+ },
+ "gym-boxes": {
+  "size": [
+   2.621,
+   0.664,
+   0.627
+  ],
+  "triangles": 312,
+  "bytes": 26940
+ },
+ "gym-cables": {
+  "size": [
+   2.952,
+   2.309,
+   1.463
+  ],
+  "triangles": 3716,
+  "bytes": 53152,
+  "signs": [
+   {
+    "at": [
+     0,
+     2.252,
+     0.082
+    ],
+    "size": [
+     0.657,
+     0.131
+    ]
+   }
+  ]
+ },
+ "gym-desk-0": {
+  "size": [
+   2.89,
+   1.506,
+   1.482
+  ],
+  "triangles": 1638,
+  "bytes": 89096,
+  "signs": [
+   {
+    "at": [
+     0,
+     0.545,
+     0.745
+    ],
+    "size": [
+     1.56,
+     0.312
+    ]
+   }
+  ]
+ },
+ "gym-desk-1": {
+  "size": [
+   2.39,
+   1.506,
+   1.482
+  ],
+  "triangles": 1638,
+  "bytes": 89924,
+  "signs": [
+   {
+    "at": [
+     0,
+     0.545,
+     0.745
+    ],
+    "size": [
+     1.56,
+     0.312
+    ]
+   }
+  ]
+ },
+ "gym-desk-2": {
+  "size": [
+   3.12,
+   1.506,
+   1.482
+  ],
+  "triangles": 1638,
+  "bytes": 89984,
+  "signs": [
+   {
+    "at": [
+     0,
+     0.545,
+     0.745
+    ],
+    "size": [
+     1.56,
+     0.312
+    ]
+   }
+  ]
+ },
+ "gym-lockers-0": {
+  "size": [
+   2.47,
+   2.44,
+   0.582
+  ],
+  "triangles": 1190,
+  "bytes": 43860
+ },
+ "gym-lockers-1": {
+  "size": [
+   2.47,
+   2.44,
+   0.582
+  ],
+  "triangles": 1190,
+  "bytes": 44632
+ },
+ "gym-lockers-2": {
+  "size": [
+   3.92,
+   2.44,
+   0.582
+  ],
+  "triangles": 1958,
+  "bytes": 55308
+ },
+ "gym-rack-0": {
+  "size": [
+   2.83,
+   2.462,
+   2.93
+  ],
+  "triangles": 4352,
+  "bytes": 68444
+ },
+ "gym-rack-2": {
+  "size": [
+   2.83,
+   2.462,
+   2.93
+  ],
+  "triangles": 4352,
+  "bytes": 72840
+ },
+ "gym-ring": {
+  "size": [
+   4.984,
+   1.886,
+   5.59
+  ],
+  "triangles": 1152,
+  "bytes": 17584,
+  "signs": [
+   {
+    "at": [
+     0,
+     0.215,
+     2.191
+    ],
+    "size": [
+     1.68,
+     0.336
+    ]
+   },
+   {
+    "at": [
+     0,
+     0.215,
+     -2.797
+    ],
+    "size": [
+     1.68,
+     0.336
+    ]
+   }
+  ]
+ },
+ "gym-treadmill": {
+  "size": [
+   0.919,
+   1.406,
+   2.05
+  ],
+  "triangles": 816,
+  "bytes": 35648
+ },
+ "gym-water": {
+  "size": [
+   1.594,
+   2.186,
+   0.841
+  ],
+  "triangles": 1704,
+  "bytes": 51432
+ },
+ "hotel-desk-0": {
+  "size": [
+   6.31,
+   2.92,
+   2.573
+  ],
+  "triangles": 6864,
+  "bytes": 160108,
+  "signs": [
+   {
+    "at": [
+     0,
+     2.31,
+     -1.042
+    ],
+    "size": [
+     3.72,
+     0.744
+    ]
+   }
+  ]
+ },
+ "hotel-desk-1": {
+  "size": [
+   7.3,
+   2.92,
+   2.573
+  ],
+  "triangles": 7138,
+  "bytes": 165744,
+  "signs": [
+   {
+    "at": [
+     0,
+     2.31,
+     -1.042
+    ],
+    "size": [
+     3.72,
+     0.744
+    ]
+   }
+  ]
+ },
+ "hotel-desk-2": {
+  "size": [
+   7.3,
+   2.92,
+   2.573
+  ],
+  "triangles": 7138,
+  "bytes": 165736,
+  "signs": [
+   {
+    "at": [
+     0,
+     2.31,
+     -1.042
+    ],
+    "size": [
+     3.72,
+     0.744
+    ]
+   }
+  ]
+ },
+ "hotel-hearth-0": {
+  "size": [
+   5.54,
+   3.12,
+   0.844
+  ],
+  "triangles": 34388,
+  "bytes": 763168
+ },
+ "hotel-lamp": {
+  "size": [
+   2.28,
+   1.543,
+   2.278
+  ],
+  "triangles": 2384,
+  "bytes": 50464
+ },
+ "hotel-lift": {
+  "size": [
+   4.89,
+   2.93,
+   0.38
+  ],
+  "triangles": 356,
+  "bytes": 56148
+ },
+ "hotel-lounge-0": {
+  "size": [
+   4.73,
+   1.222,
+   4.879
+  ],
+  "triangles": 19078,
+  "bytes": 315940
+ },
+ "hotel-lounge-1": {
+  "size": [
+   5.265,
+   1.222,
+   5.53
+  ],
+  "triangles": 20610,
+  "bytes": 325600
+ },
+ "hotel-lounge-2": {
+  "size": [
+   5.265,
+   1.222,
+   5.552
+  ],
+  "triangles": 17782,
+  "bytes": 300092
+ },
+ "hotel-piano": {
+  "size": [
+   2.19,
+   2.217,
+   1.635
+  ],
+  "triangles": 2518,
+  "bytes": 59320
+ },
+ "motel-breakfast": {
+  "size": [
+   1.103,
+   3.12,
+   2.977
+  ],
+  "triangles": 9294,
+  "bytes": 161076
+ },
+ "motel-desk-0": {
+  "size": [
+   5.169,
+   2.92,
+   2.573
+  ],
+  "triangles": 6264,
+  "bytes": 156272,
+  "signs": [
+   {
+    "at": [
+     0,
+     2.31,
+     -1.042
+    ],
+    "size": [
+     3.72,
+     0.744
+    ]
+   }
+  ]
+ },
+ "motel-desk-1": {
+  "size": [
+   5.169,
+   2.92,
+   2.573
+  ],
+  "triangles": 6264,
+  "bytes": 157040,
+  "signs": [
+   {
+    "at": [
+     0,
+     2.31,
+     -1.042
+    ],
+    "size": [
+     3.72,
+     0.744
+    ]
+   }
+  ]
+ },
+ "motel-desk-2": {
+  "size": [
+   5.481,
+   2.92,
+   2.573
+  ],
+  "triangles": 6496,
+  "bytes": 161456,
+  "signs": [
+   {
+    "at": [
+     0,
+     2.31,
+     -1.042
+    ],
+    "size": [
+     3.72,
+     0.744
+    ]
+   }
+  ]
+ },
+ "motel-lounge-0": {
+  "size": [
+   5.393,
+   1.02,
+   5.04
+  ],
+  "triangles": 18464,
+  "bytes": 306232
+ },
+ "motel-lounge-1": {
+  "size": [
+   4.919,
+   1.02,
+   4.582
+  ],
+  "triangles": 17072,
+  "bytes": 292896
+ },
+ "motel-lounge-2": {
+  "size": [
+   5.13,
+   1.02,
+   5.33
+  ],
+  "triangles": 19924,
+  "bytes": 314252
+ },
+ "office-copier": {
+  "size": [
+   0.862,
+   1.311,
+   0.92
+  ],
+  "triangles": 200,
+  "bytes": 49104
+ },
+ "office-desk-0": {
+  "size": [
+   4.361,
+   2.934,
+   2.658
+  ],
+  "triangles": 4354,
+  "bytes": 108272,
+  "signs": [
+   {
+    "at": [
+     0,
+     2.101,
+     -1.098
+    ],
+    "size": [
+     3.527,
+     0.705
+    ]
+   }
+  ]
+ },
+ "office-desk-1": {
+  "size": [
+   4.247,
+   2.934,
+   2.779
+  ],
+  "triangles": 4330,
+  "bytes": 108420,
+  "signs": [
+   {
+    "at": [
+     0,
+     2.101,
+     -1.159
+    ],
+    "size": [
+     3.434,
+     0.687
+    ]
+   }
+  ]
+ },
+ "office-desk-2": {
+  "size": [
+   4.291,
+   2.934,
+   2.859
+  ],
+  "triangles": 4342,
+  "bytes": 108668,
+  "signs": [
+   {
+    "at": [
+     0,
+     2.101,
+     -1.199
+    ],
+    "size": [
+     3.47,
+     0.694
+    ]
+   }
+  ]
+ },
+ "office-kitchen": {
+  "size": [
+   2.34,
+   2.44,
+   0.704
+  ],
+  "triangles": 970,
+  "bytes": 41596
+ },
+ "office-lounge-0": {
+  "size": [
+   4.517,
+   1.004,
+   6.607
+  ],
+  "triangles": 17956,
+  "bytes": 251368
+ },
+ "office-lounge-1": {
+  "size": [
+   3.09,
+   1.004,
+   5.684
+  ],
+  "triangles": 17956,
+  "bytes": 252420
+ },
+ "office-lounge-2": {
+  "size": [
+   4.22,
+   1.343,
+   5.613
+  ],
+  "triangles": 7808,
+  "bytes": 137400
+ },
+ "office-work": {
+  "size": [
+   4.827,
+   1.343,
+   1.532
+  ],
+  "triangles": 3904,
+  "bytes": 88676
+ },
+ "plant-0": {
+  "size": [
+   0.712,
+   1.515,
+   0.767
+  ],
+  "triangles": 1304,
+  "bytes": 45220
+ },
+ "plant-1": {
+  "size": [
+   0.628,
+   1.241,
+   0.587
+  ],
+  "triangles": 1304,
+  "bytes": 46044
+ },
+ "plant-2": {
+  "size": [
+   0.743,
+   1.744,
+   0.79
+  ],
+  "triangles": 1304,
+  "bytes": 45616
+ },
+ "salon-desk-0": {
+  "size": [
+   4.07,
+   1.524,
+   2.27
+  ],
+  "triangles": 5886,
+  "bytes": 154792
+ },
+ "salon-desk-1": {
+  "size": [
+   4.07,
+   1.524,
+   2.27
+  ],
+  "triangles": 5886,
+  "bytes": 158796
+ },
+ "salon-desk-2": {
+  "size": [
+   4.07,
+   1.524,
+   2.27
+  ],
+  "triangles": 5886,
+  "bytes": 155556
+ },
+ "salon-dryer-0": {
+  "size": [
+   0.747,
+   1.811,
+   1.038
+  ],
+  "triangles": 1344,
+  "bytes": 49308
+ },
+ "salon-dryer-1": {
+  "size": [
+   0.747,
+   1.811,
+   1.038
+  ],
+  "triangles": 1344,
+  "bytes": 48536
+ },
+ "salon-retail-0": {
+  "size": [
+   3.848,
+   2.62,
+   0.504
+  ],
+  "triangles": 8478,
+  "bytes": 157648
+ },
+ "salon-retail-1": {
+  "size": [
+   3.848,
+   2.62,
+   0.504
+  ],
+  "triangles": 8478,
+  "bytes": 158420
+ },
+ "salon-retail-2": {
+  "size": [
+   3.848,
+   2.62,
+   0.504
+  ],
+  "triangles": 8478,
+  "bytes": 158420
+ },
+ "salon-station-0": {
+  "size": [
+   2.038,
+   2.464,
+   2.08
+  ],
+  "triangles": 3730,
+  "bytes": 103464
+ },
+ "salon-station-1": {
+  "size": [
+   2.038,
+   2.506,
+   2.08
+  ],
+  "triangles": 3270,
+  "bytes": 99892
+ },
+ "salon-station-2": {
+  "size": [
+   2.038,
+   2.464,
+   2.08
+  ],
+  "triangles": 3730,
+  "bytes": 104232
+ },
+ "salon-towels-0": {
+  "size": [
+   0.852,
+   2.183,
+   0.553
+  ],
+  "triangles": 854,
+  "bytes": 63576
+ },
+ "salon-towels-1": {
+  "size": [
+   0.852,
+   2.183,
+   0.553
+  ],
+  "triangles": 854,
+  "bytes": 64344
+ },
+ "salon-wait-0": {
+  "size": [
+   3.77,
+   2.745,
+   2.631
+  ],
+  "triangles": 17962,
+  "bytes": 322988
+ },
+ "salon-wait-1": {
+  "size": [
+   3.77,
+   2.745,
+   2.631
+  ],
+  "triangles": 17962,
+  "bytes": 302492
+ },
+ "salon-wait-2": {
+  "size": [
+   3.77,
+   2.745,
+   2.631
+  ],
+  "triangles": 17962,
+  "bytes": 329796
+ },
+ "salon-wash-0": {
+  "size": [
+   0.822,
+   1.28,
+   1.559
+  ],
+  "triangles": 1592,
+  "bytes": 51288
+ },
+ "salon-wash-1": {
+  "size": [
+   0.822,
+   1.28,
+   1.559
+  ],
+  "triangles": 1592,
+  "bytes": 52056
+ },
+ "salon-wash-2": {
+  "size": [
+   0.822,
+   1.28,
+   1.559
+  ],
+  "triangles": 1592,
+  "bytes": 52056
+ },
+ "studio-desk-0": {
+  "size": [
+   2.89,
+   1.506,
+   1.482
+  ],
+  "triangles": 1638,
+  "bytes": 89072,
+  "signs": [
+   {
+    "at": [
+     0,
+     0.545,
+     0.745
+    ],
+    "size": [
+     1.56,
+     0.312
+    ]
+   }
+  ]
+ },
+ "studio-desk-1": {
+  "size": [
+   2.39,
+   1.506,
+   1.482
+  ],
+  "triangles": 1638,
+  "bytes": 89900,
+  "signs": [
+   {
+    "at": [
+     0,
+     0.545,
+     0.745
+    ],
+    "size": [
+     1.56,
+     0.312
+    ]
+   }
+  ]
+ },
+ "studio-desk-2": {
+  "size": [
+   3.12,
+   1.506,
+   1.482
+  ],
+  "triangles": 1638,
+  "bytes": 89964,
+  "signs": [
+   {
+    "at": [
+     0,
+     0.545,
+     0.745
+    ],
+    "size": [
+     1.56,
+     0.312
+    ]
+   }
+  ]
+ },
+ "studio-mat-0": {
+  "size": [
+   0.748,
+   0.344,
+   1.944
+  ],
+  "triangles": 1248,
+  "bytes": 35520
+ },
+ "studio-mat-1": {
+  "size": [
+   0.748,
+   0.344,
+   1.944
+  ],
+  "triangles": 1248,
+  "bytes": 35520
+ },
+ "studio-mat-2": {
+  "size": [
+   0.907,
+   0.344,
+   1.944
+  ],
+  "triangles": 1368,
+  "bytes": 37012
+ },
+ "studio-mirror": {
+  "size": [
+   7.41,
+   3.12,
+   0.367
+  ],
+  "triangles": 660,
+  "bytes": 33796
+ },
+ "studio-props": {
+  "size": [
+   3.342,
+   3.12,
+   0.761
+  ],
+  "triangles": 3810,
+  "bytes": 96688
+ },
+ "studio-reformer-0": {
+  "size": [
+   0.84,
+   0.866,
+   2.422
+  ],
+  "triangles": 1632,
+  "bytes": 44376
+ },
+ "studio-reformer-1": {
+  "size": [
+   0.84,
+   0.866,
+   2.422
+  ],
+  "triangles": 1632,
+  "bytes": 45156
+ },
+ "wash-cart": {
+  "size": [
+   0.623,
+   0.922,
+   0.513
+  ],
+  "triangles": 1480,
+  "bytes": 25464
+ },
+ "wash-table-0": {
+  "size": [
+   3.276,
+   1.389,
+   1.11
+  ],
+  "triangles": 2676,
+  "bytes": 83644
+ },
+ "wash-table-1": {
+  "size": [
+   2.532,
+   1.389,
+   1.11
+  ],
+  "triangles": 2676,
+  "bytes": 84944
+ },
+ "wash-table-2": {
+  "size": [
+   2.69,
+   1.389,
+   1.11
+  ],
+  "triangles": 2676,
+  "bytes": 84788
+ },
+ "wash-vendor-0": {
+  "size": [
+   1.992,
+   1.956,
+   0.901
+  ],
+  "triangles": 1654,
+  "bytes": 57768
+ },
+ "wash-vendor-1": {
+  "size": [
+   1.992,
+   1.956,
+   0.901
+  ],
+  "triangles": 1654,
+  "bytes": 58540
+ },
+ "washer": {
+  "size": [
+   0.865,
+   1.245,
+   0.9
+  ],
+  "triangles": 3902,
+  "bytes": 56508
+ }
+}

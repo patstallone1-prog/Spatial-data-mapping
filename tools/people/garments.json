@@ -1,0 +1,88 @@
+{
+ "about": "The clothes a body can wear a piece at a time (tools/people/garment_bake.py): each shop item or filler, whose back it is taken from (humans.json, bases.json), a part only that garment has, and how many triangles it keeps. All are Humanoit's own clothes, already in the game on the people named.",
+ "pieces": {
+  "t_shirt": {
+   "place": "top",
+   "mark": "front",
+   "triangles": 2200,
+   "from": "female_01"
+  },
+  "sweater": {
+   "place": "top",
+   "mark": "welt",
+   "triangles": 2400,
+   "from": "female_02"
+  },
+  "jeans": {
+   "place": "bottom",
+   "mark": "pockets",
+   "triangles": 2600,
+   "from": "male_02"
+  },
+  "trousers": {
+   "place": "bottom",
+   "mark": "pockets",
+   "triangles": 2600,
+   "from": "female_03"
+  },
+  "shorts": {
+   "place": "bottom",
+   "mark": "fringe",
+   "triangles": 2200,
+   "from": "female_02_b"
+  },
+  "skirt": {
+   "place": "bottom",
+   "mark": "pleats",
+   "triangles": 2400,
+   "from": "female_09",
+   "flat": 0.4
+  },
+  "dress": {
+   "place": "dress",
+   "mark": "lace",
+   "triangles": 2600,
+   "from": "female_05"
+  },
+  "summer_dress": {
+   "place": "dress",
+   "mark": "midriff",
+   "triangles": 2600,
+   "from": "female_04"
+  },
+  "sneakers": {
+   "place": "shoes",
+   "mark": "cap",
+   "triangles": 2600,
+   "from": "female_05"
+  },
+  "boots": {
+   "place": "shoes",
+   "mark": "rubber",
+   "triangles": 2600,
+   "from": "female_04"
+  },
+  "plain_shirt": {
+   "place": "top",
+   "mark": "front",
+   "triangles": 2000,
+   "from": "male_02_b",
+   "tint": [
+    0.62,
+    0.63,
+    0.65
+   ]
+  },
+  "plain_shorts": {
+   "place": "bottom",
+   "mark": "fringe",
+   "triangles": 2200,
+   "from": "female_02_b",
+   "tint": [
+    0.2,
+    0.21,
+    0.24
+   ]
+  }
+ }
+}

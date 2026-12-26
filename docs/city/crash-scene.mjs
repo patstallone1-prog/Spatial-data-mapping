@@ -15,12 +15,15 @@ import { CRASH, clearedUnseen, towAt, workAt } from "./crash.mjs";
 import { AMBULANCE_BODY, CREW, crewAt, crewScript, frameOf } from "./ambulance-crew.mjs";
 import { DRIVE_LANE, alongRoute, hash32 } from "./people.mjs";
 import { AMBULANCE_LAYOUT } from "./vehicles.mjs";
+import { along, deepest, goOn, round, wayFrom } from "./way-through.mjs";
 
 //: How near a scene a wreck or a casualty must be to belong to it, how fast a response drives,
 //: how short of the scene it stops, and how far it drives off before it is gone (m, m/s).
 export const SCENE = { join_m: 32, speed_ms: 13, leave_ms: 9, short_m: 11, crew_reach_m: 30, off_m: 260, leave_most_s: 75, crew: 2, beacon_hz: 1.6 };
 
-export function crashScenes({ THREE, group, groundAt, streets, traffic, focus, unseenAt, notify, clear, mechanicNear, dims, shut }) {
+export function crashScenes({ THREE, group, groundAt, streets, traffic, focus, unseenAt, notify, clear, mechanicNear, dims, shut, street = null, onRoad = null }) {
+  //: ``street()``: every vehicle in the street and who is on foot in it: what comes drives through them as a
+  //: driver does (way-through.mjs). Without it, down its lane behind what is just ahead, as before.
   const scenes = [];
   const root = new THREE.Group(); root.name = "city-crash-scenes"; group.add(root);
   const mat = (color, more = {}) => new THREE.MeshLambertMaterial({ color, ...more });
@@ -128,6 +131,10 @@ export function crashScenes({ THREE, group, groundAt, streets, traffic, focus, u
     if (!S) return null;
     const a = S.nearest(v.x, v.z, "drive", 120);
     if (a === null || a === undefined) return null;
+    if (street) {
+      for (let k = 0; k < 10; k += 1) { const ang = (hash32(v.id, tag, "off", k) % 6283) / 1000, w = wayFrom(S, v, S.nearest(v.x + Math.cos(ang) * 380, v.z + Math.sin(ang) * 380, "drive", 160), { lane: DRIVE_LANE }); if (w && w.length > 150) { Object.assign(v, { aside: 0, goAside: 0, planned: 0, backs: 0 }); return w; } }
+      return null;
+    }
     for (let k = 0; k < 10; k += 1) {
       const ang = (hash32(v.id, tag, "off", k) % 6283) / 1000, b = S.nearest(v.x + Math.cos(ang) * 380, v.z + Math.sin(ang) * 380, "drive", 160);
       if (b === null || b === undefined || b === a) continue;
@@ -139,11 +146,12 @@ export function crashScenes({ THREE, group, groundAt, streets, traffic, focus, u
   function responder(s, model, from, tag, now, face = null) {
     const route = wayIn(s, from, tag, face);
     if (!route) return null;
-    return { id: `${tag}:${s.id}`, model, shade: 0.5, route, d: 0, v: SCENE.speed_ms * 0.6, phase: "coming", x: 0, z: 0, yaw: 0, at: 0, since: now, gear: null, moving: true, speed: 0, response: true };
+    return { id: `${tag}:${s.id}`, model, shade: 0.5, route, d: 0, v: SCENE.speed_ms * 0.6, phase: "coming", x: 0, z: 0, yaw: 0, at: 0, since: now, gear: null, moving: true, speed: 0, response: true, to: { x: s.x, z: s.z } };
   }
   //: A response vehicle driven along its way: at its speed, behind whatever is in its lane, and
   //: stopped ``short`` of the way's end when it is coming. True when it has got there.
   function drive(v, dt, top, short) {
+    if (street) return driveThrough(v, dt, top, short);
     // (Held up behind a queue it pulls out over the middle line and goes by: ``shift``.)
     const lane = (...a) => DRIVE_LANE(...a) - (v.shift || 0);
     const R0 = v.route, here = alongRoute(R0, v.d, lane);
@@ -170,6 +178,41 @@ export function crashScenes({ THREE, group, groundAt, streets, traffic, focus, u
     const p = alongRoute(R0, v.d, lane);
     v.x = p.x; v.z = p.z; v.yaw = p.yaw; v.speed = Math.abs(v.v); v.moving = v.speed > 0.2; v.braking = want < v.v - 0.1;
     return left <= 0.6;
+  }
+
+  function driveThrough(v, dt, top, short) {
+    const w = v.route, poseAt = (d) => (w.lead ? along(w, d, DRIVE_LANE) : alongRoute(w, d, DRIVE_LANE)), ends = short ? Math.max(0, Math.min(w.length, (w.stopAt ?? w.length) - short)) : w.length;
+    const list = street(), towed = v.towing;
+    if (!v.out) {
+      // (In from the corner it comes by, when there is room for it there.)
+      const p = poseAt(v.d); Object.assign(v, { x: p.x, z: p.z, yaw: p.yaw });
+      if (deepest(v, p, round(v, list, dims), dims, 1.5).worst > 0) {
+        // (A queue stood on that corner: a second there, then the next place along its way that you do not see and that
+        // is well short of the scene; round again from the corner. It waited there for good, and nobody came: 12-25.)
+        v.v = 0; v.waitIn = (v.waitIn || 0) + dt;
+        if (v.waitIn > 1) { v.waitIn = 0; const next = v.d + 8, q = next < Math.min(90, ends - 90) ? poseAt(next) : null; v.d = q && (!unseenAt || unseenAt(q.x, q.z)) ? next : 0; }
+        return false;
+      }
+      v.out = true;
+    }
+    const left = ends - v.d, was = v.v;
+    // (Shut in by a street that stands full, where you do not see it: past it, to the next free place on its way that you do not
+    // see either. It stood behind the queue for minutes while somebody lay there: 12-25. In your sight it waits; held up past its
+    // time -- ``through``, 90 s -- the cars let it by, as they did.)
+    v.stuck = v.v < 0.6 && left > 6 ? (v.stuck || 0) + dt : v.v > 2 ? 0 : v.stuck || 0;
+    if (short && v.stuck > 5 && unseenAt?.(v.x, v.z)) {
+      v.stuck = 3;
+      for (let d = v.d + 8; d < ends - 12; d += 4) {
+        const p = poseAt(d); if (!unseenAt(p.x, p.z)) break;
+        const u = { ...v, x: p.x, z: p.z, yaw: p.yaw }; if (deepest(u, p, round(u, list, dims), dims, 1).worst > 0) continue;
+        Object.assign(v, { x: p.x, z: p.z, yaw: p.yaw, d, aside: 0, goAside: 0, slant: 0, planned: 0, backing: 0, backs: 0, stuck: 0 }); break;
+      }
+    }
+    goOn(v, dt, { poseAt, want: Math.max(short ? 0 : 2, Math.min(top, (ends - v.d) / 1.5)), near: v.through ? [] : round(v, list.filter((o) => o.id !== towed), dims), dims, ends, onRoad, accel: 3 });
+    // (Shut in for long: on by another way, or from where it stands to the same place.)
+    if ((v.backs || 0) > 6) { v.backs = 0; const S = streets(), end = w.route?.ids?.at(-1) ?? w.ids?.at(-1); const n = end >= 0 ? wayFrom(S, v, end, { lane: DRIVE_LANE }) : null; if (n) { if (short) { const by = passes(n.route, v.to?.x ?? v.x, v.to?.z ?? v.z); n.stopAt = by.s - n.lead.at + n.lead.len; } v.route = n; v.d = 0; v.aside = 0; v.goAside = 0; v.planned = 0; } }
+    v.speed = v.reversing ? 1.2 : Math.abs(v.v); v.moving = v.speed > 0.2; v.braking = v.v < was - 0.05;
+    return ends - v.d <= 0.6;
   }
 
   // ---- the gear, drawn --------------------------------------------------------------------------
@@ -327,7 +370,10 @@ export function crashScenes({ THREE, group, groundAt, streets, traffic, focus, u
     const G = t.gear, WD = (w && dims[w.model]) || dims.sedan;
     if (t.phase === "coming") {
       // (It stops with its back to the wreck: a little past it, so the cable runs straight.)
-      if (drive(t, dt, SCENE.speed_ms, -(D[2] / 2 + WD[2] / 2 + 2.5)) || now - t.since > 90_000) { t.phase = "working"; t.at = now; t.v = 0; t.moving = false; t.speed = 0; if (s.near) notify("A tow truck has pulled up."); }
+      const there = drive(t, dt, SCENE.speed_ms, -(D[2] / 2 + WD[2] / 2 + (street ? 5 : 2.5)));
+      // (Never hooked from down the street: one that cannot get there goes, and another is sent.)
+      if (street && !there && now - t.since > 240_000 && unseenAt(t.x, t.z)) { t.phase = "gone"; if (w) w.truck = null; }
+      else if (there || (!street && now - t.since > 90_000)) { t.phase = "working"; t.at = now; t.v = 0; t.moving = false; t.speed = 0; if (s.near) notify("A tow truck has pulled up."); }
     } else if (t.phase === "working") {
       const k = workAt((now - t.at) / 1000, 1, CRASH.hook_s);
       t.tow = towAt(k.k);
@@ -422,7 +468,7 @@ export function crashScenes({ THREE, group, groundAt, streets, traffic, focus, u
       return out;
     },
     //: The response vehicles on the street now, for the page to draw and the traffic to see.
-    vehicles() { const out = []; for (const s of scenes) { if (s.cleared) continue; if (s.ambulance && s.ambulance.route && s.ambulance.phase !== "gone") out.push(s.ambulance); for (const t of s.trucks) if (t.phase !== "gone") out.push(t); } return out; },
+    vehicles() { const out = [], shown = (v) => v.phase !== "gone" && (!street || v.out); for (const s of scenes) { if (s.cleared) continue; if (s.ambulance && s.ambulance.route && shown(s.ambulance)) out.push(s.ambulance); for (const t of s.trucks) if (shown(t)) out.push(t); } return out; },
     //: A wreck's place while a truck has it (drawn up behind the truck, its end lifted), or null.
     wreckPose(id) { for (const s of scenes) { const w = s.wrecks.get(id); if (w) { if (w.gone) return { hidden: true }; if (!w.pose) return null; const t = s.trucks.find((x) => x.wreck === id); if (t && t.phase === "leaving") { const D = dims.tow_truck || dims.pickup, WD = dims[w.model] || dims.sedan, to = behind(t, D[2] / 2 + WD[2] / 2 + 0.9); return { x: to.x, z: to.z, yaw: t.yaw + (w.rev ? Math.PI : 0), pitch: (w.rev ? -1 : 1) * 0.16, lift: 0.34 }; } return w.pose; } } return null; },
     //: A casualty's place while the crew has them (on the stretcher; ``hidden`` once inside), or null.

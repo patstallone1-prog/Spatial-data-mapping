@@ -4,6 +4,9 @@
 #include "KerbsideWorldActors.h"
 #include "KerbsideCelestialSky.h"
 #include "KerbsideDaylight.h"
+#include "KerbsideArms.h"
+#include "KerbsideGlass.h"
+#include "KerbsideCrime.h"
 #include "KerbsideDoors.h"
 #include "KerbsideFramePace.h"
 #include "KerbsideLookAhead.h"
@@ -11,6 +14,10 @@
 #include "KerbsideGrass.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
+#include "KerbsideMeshCuts.h"
+#include "KerbsideShopFloor.h"
+#include "KerbsideWork.h"
+#include "KerbsideWorn.h"
 #include "KerbsideStreetLines.h"
 #include "KerbsidePhysicalMaterial.h"
 #include "Camera/CameraComponent.h"
@@ -213,6 +220,22 @@ bool FKerbsideCollisionAcceptance::RunTest(const FString& Parameters)
     TestTrue(TEXT("Walker actually moves toward wall"), Walker->GetActorLocation().X > 200.f);
     AddInfo(FString::Printf(TEXT("Wall contact position %s"), *Walker->GetActorLocation().ToString()));
     TestTrue(TEXT("Capsule cannot pass through wall"), Walker->GetActorLocation().X < 260.f);
+    // Under the street and on what lies beneath it: found, and nothing but the street is.
+    const FName Walked(TEXT("kerbside.traversal:walk_on"));
+    auto Ground = [&](FVector At, FVector Extent) { UBoxComponent* B = Box(At, Extent); B->GetOwner()->Tags.Add(Walked); return B; };
+    const FVector Feet(5000.0, 0.0, 0.0); float Z = 0.f;
+    Ground(Feet - FVector(0.0, 0.0, 10.0), FVector(200, 200, 10));
+    TestFalse(TEXT("On the street, nothing over you"), AKerbsideWalker::StreetOver(World, Feet, Z));
+    UBoxComponent* Over = Box(Feet + FVector(0.0, 0.0, 145.0), FVector(200, 200, 5));
+    TestFalse(TEXT("A car's roof is not climbed onto"), AKerbsideWalker::StreetOver(World, Feet, Z));
+    Over->SetWorldLocation(Feet + FVector(0.0, 0.0, 75.0));
+    TestFalse(TEXT("Nor a table"), AKerbsideWalker::StreetOver(World, Feet, Z));
+    Over->GetOwner()->Tags.Add(TEXT("kerbside.rooms")); Over->SetWorldLocation(Feet + FVector(0.0, 0.0, 165.0));
+    TestFalse(TEXT("Nor the floor of a room"), AKerbsideWalker::StreetOver(World, Feet, Z));
+    UBoxComponent* High = Ground(Feet + FVector(0.0, 0.0, 295.0), FVector(200, 200, 5));
+    TestFalse(TEXT("Nor a road that passes over, or an upper storey"), AKerbsideWalker::StreetOver(World, Feet, Z));
+    High->SetWorldLocation(Feet + FVector(0.0, 0.0, 135.0));
+    TestTrue(TEXT("The street at your chest is"), AKerbsideWalker::StreetOver(World, Feet, Z) && FMath::IsNearlyEqual(Z, 140.f, 1.f));
     World->EndPlay(EEndPlayReason::Quit);
     GEngine->DestroyWorldContext(World);
     World->DestroyWorld(false);
@@ -404,9 +427,16 @@ bool FKerbsideWorldEdgeWalls::RunTest(const FString& Parameters)
     TestTrue(TEXT("Built up to the edge"), Edge->Built({-1990, 500}));
     TestFalse(TEXT("Nothing built past it"), Edge->Built({-2010, 500}));
     // Set down somewhere far: held until its ground is in, however slow the disk, and let go where there is none.
-    TestTrue(TEXT("Held while tiles come in"), AKerbsideWalker::KeepWaiting(45.f, false));
-    TestFalse(TEXT("Not for ever"), AKerbsideWalker::KeepWaiting(130.f, false));
-    TestFalse(TEXT("Nor where nothing more is coming"), AKerbsideWalker::KeepWaiting(9.f, true));
+    TestTrue(TEXT("Held while tiles come in"), AKerbsideWalker::KeepWaiting(45.f, 0.f));
+    TestFalse(TEXT("Not for ever"), AKerbsideWalker::KeepWaiting(130.f, 0.f));
+    TestFalse(TEXT("Nor where nothing more is coming"), AKerbsideWalker::KeepWaiting(9.f, 8.5f));
+    int32 Code = 0;
+    for (const int32 Arrow : {0, 0, 0, 1, 1, 2, 3, 2, 3}) Code = AKerbsideWalker::CodeNext(Code, Arrow);
+    TestEqual(TEXT("The arrows' code, begun with one up too many"), Code, 8);
+    TestEqual(TEXT("A wrong arrow begins it again"), AKerbsideWalker::CodeNext(4, 3), 0);
+    TestTrue(TEXT("The street at your chest is a street you are under"), AKerbsideWalker::IsSunk(457.f, 597.f));
+    TestFalse(TEXT("A kerb is not"), AKerbsideWalker::IsSunk(457.f, 480.f));
+    TestFalse(TEXT("Nor a road that goes over you"), AKerbsideWalker::IsSunk(457.f, 900.f));
     // A car sees it in time to stop: at 50 km/h within the look ahead at a firm brake, and a crawl is near it.
     TestTrue(TEXT("Room to stop at 50 km/h"), AKerbsideWorldEdge::StoppingCm(1390.f) > 1390.f * 1390.f / 1200.f + 400.f);
     TestTrue(TEXT("Near at a crawl"), AKerbsideWorldEdge::StoppingCm(60.f) < 500.f);
@@ -474,10 +504,15 @@ bool FKerbsideDoorsOpen::RunTest(const FString& Parameters)
 
     FKerbsideDoor Home; Home.Kind = TEXT("home"); Home.State = TEXT("opens");
     TestEqual(TEXT("A home"), UKerbsideDoorways::LineFor(Home, false, false, false), FString(TEXT("Enter — go in")));
+    TestEqual(TEXT("A shop that is shut says when it opens"), UKerbsideDoorways::LineFor(Home, false, false, false, TEXT("opens 10:00")), FString(TEXT("Shut: opens 10:00")));
+    TestEqual(TEXT("and lets you out"), UKerbsideDoorways::LineFor(Home, false, true, false, TEXT("opens 10:00")), FString(TEXT("Enter — go out")));
     TestEqual(TEXT("From inside"), UKerbsideDoorways::LineFor(Home, false, true, false), FString(TEXT("Enter — go out")));
     Home.State = TEXT("no_rooms");
     TestFalse(TEXT("Nothing behind it: it stays shut"), Home.Opens());
     TestEqual(TEXT("And says so"), UKerbsideDoorways::LineFor(Home, false, false, false), FString(TEXT("Locked: nobody is in")));
+    Home.State = TEXT("shell");
+    TestFalse(TEXT("A hotel's or an office's door stays shut"), Home.Opens());
+    TestEqual(TEXT("and says who goes in"), UKerbsideDoorways::LineFor(Home, false, false, false), FString(TEXT("Guests and staff only")));
     Home.State = TEXT("at_grade");
     TestEqual(TEXT("Its floor a storey up"), UKerbsideDoorways::LineFor(Home, false, false, false), FString(TEXT("No house interior")));
     return true;
@@ -597,10 +632,123 @@ bool FKerbsideActs::RunTest(const FString& Parameters)
     TestTrue(TEXT("And they stay down"), bHolds);
     TestTrue(TEXT("A blow is had once"), UKerbsideGaitAnim::PlaysOnce(TEXT("PunchCross"), bHolds));
     TestFalse(TEXT("And is over"), bHolds);
+    TestTrue(TEXT("A box is set down from where it is carried"), UKerbsideGaitAnim::StartsAt(TEXT("SetDown")) > 1.f && UKerbsideGaitAnim::StartsAt(TEXT("LiftBox")) == 0.f);
     TestFalse(TEXT("Hands stay up"), UKerbsideGaitAnim::PlaysOnce(TEXT("HandsUp"), bHolds));
     const TArray<FString> Folders = FKerbsideGaitClips::Folders(TEXT("/Game/KerbsideRuntime/People/male_01/looks/male_01_2/male_01_2/SkeletalMeshes/male_01_2"));
     TestTrue(TEXT("An outfit's clips are found with the person whose it is"), Folders.Contains(TEXT("/Game/KerbsideRuntime/People/male_01")));
     TestEqual(TEXT("and its own folder is looked in first"), Folders[0], FString(TEXT("/Game/KerbsideRuntime/People/male_01/looks/male_01_2/male_01_2/SkeletalMeshes")));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideShopPointing, "Kerbside.World.ShopPointing",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideShopPointing::RunTest(const FString& Parameters)
+{
+    // Three on a shelf ahead, one far behind it, one not come in yet (no size).
+    const TArray<FVector> Middles = { FVector(150, -30, 120), FVector(150, 0, 120), FVector(150, 30, 120), FVector(900, 0, 120), FVector(100, 0, 120) };
+    const TArray<float> Radii = { 12.f, 12.f, 12.f, 12.f, 0.f };
+    const FVector Eye(-200, 0, 120), Me(0, 0, 100);
+    const auto At = [&](const FVector& To, const TSet<int32>& Gone) { return UKerbsideShopFloor::Pointed(Middles, Radii, Gone, Eye, (To - Eye).GetSafeNormal(), Me, UKerbsideShopFloor::ReachCm); };
+    TestEqual(TEXT("The one looked at"), At(Middles[1], {}), 1);
+    TestEqual(TEXT("and the one beside it"), At(Middles[2], {}), 2);
+    TestEqual(TEXT("One taken is not there to point at, nor the one out of reach behind it"), At(Middles[1], { 1 }), static_cast<int32>(INDEX_NONE));
+    TestEqual(TEXT("Between things is nothing"), At(FVector(150, 0, 200), {}), static_cast<int32>(INDEX_NONE));
+    TestTrue(TEXT("A full bag is the heavier"), UKerbsideShopFloor::BagKg(1.f) > UKerbsideShopFloor::BagKg(0.f) + 3.f);
+    const FVector Foot = FVector(0, -13, 140) + UKerbsideShopFloor::Hangs() * 60.0;   // (a shoulder, and the middle of the bag on its strap)
+    TestTrue(TEXT("It hangs outside the hip"), Foot.Y < -20.0);
+    TestTrue(TEXT("and behind the arm"), Foot.X < -8.0);
+    TestTrue(TEXT("A sweater lifts the strap"), UKerbsideShopFloor::IsThick(TEXT("female_01"), TEXT("sweater")) && UKerbsideShopFloor::Seat(true).X > UKerbsideShopFloor::Seat(false).X);
+    TestFalse(TEXT("a shirt over one's own sweater does not"), UKerbsideShopFloor::IsThick(TEXT("female_02"), TEXT("t_shirt")));
+    // (A slab on a rail that stands askew: 3 cm thick, half a metre long.)
+    const FVector Slab(1000, 500, 115), Half(1.9, 21.4, 42), Along = FRotator(0.f, 120.f, 0.f).Vector();
+    TestTrue(TEXT("The end of a slab is in its box"), UKerbsideMeshCuts::Holds(Slab, Half, 30.f, Slab + Along * 21.0 + FVector(0, 0, 41)));
+    TestFalse(TEXT("the rail's own end is not"), UKerbsideMeshCuts::Holds(Slab, Half, 30.f, Slab + FRotator(0.f, 30.f, 0.f).Vector() * 60.0 + FVector(0, 0, 40)));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideWornPieces, "Kerbside.World.WornPieces",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideWornPieces::RunTest(const FString& Parameters)
+{
+    TMap<FName, FString> Own = { { TEXT("top"), TEXT("own_top") }, { TEXT("bottom"), TEXT("own_bottom") }, { TEXT("feet"), TEXT("own_shoes") } };
+    TestTrue(TEXT("As they came"), FKerbsideWorn::IsOwn(Own));
+    Own.Add(TEXT("top"), TEXT("sweater"));
+    TestFalse(TEXT("With a sweater on"), FKerbsideWorn::IsOwn(Own));
+    const auto All = [](const FString&) { return true; };
+    const auto CameInADress = [](const FString& P) { return P != TEXT("own_bottom"); };
+    TestEqual(TEXT("A piece a place"), FKerbsideWorn::Pieces(Own, All).Num(), 3);
+    TestTrue(TEXT("Whoever came in a dress is covered once it is off"), FKerbsideWorn::Pieces(Own, CameInADress).Contains(TEXT("plain_shorts")));
+    Own.Add(TEXT("top"), TEXT("own_top"));
+    Own.Add(TEXT("feet"), TEXT("boots"));
+    TestFalse(TEXT("and wears nothing under it that they did not"), FKerbsideWorn::Pieces(Own, CameInADress).Contains(TEXT("plain_shorts")));
+    TestEqual(TEXT("Whose body it is"), FKerbsideWorn::PersonOf(TEXT("/Game/KerbsideRuntime/People/male_01/male_01/SkeletalMeshes/male_01.male_01")), FString(TEXT("male_01")));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideBreakIn, "Kerbside.World.BreakIn",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideBreakIn::RunTest(const FString& Parameters)
+{
+    TestTrue(TEXT("The line waits to be read first"), UKerbsideCrime::LineAt(.5f, 1.f, 4.f) < 0.f);
+    TestEqual(TEXT("and is half way over half way through"), UKerbsideCrime::LineAt(3.f, 1.f, 4.f), .5f);
+    TArray<FVector2D> Holds;
+    UKerbsideCrime::Hold(Holds, .1f, .15f, false); UKerbsideCrime::Hold(Holds, .15f, .2f, true); UKerbsideCrime::Hold(Holds, .6f, 1.4f, false);
+    TestEqual(TEXT("A key kept down is one hold"), Holds.Num(), 2);
+    TestEqual(TEXT("to where it was let go"), Holds[0].Y, .2, .001);
+    TestEqual(TEXT("and none goes past the end"), Holds[1].Y, 1.0, .001);
+    const TArray<FVector4> Pieces = UKerbsideCrime::Pieces({ FVector2D(.1, .3) }, { FVector2D(.2, .4) }, .5f);
+    TestEqual(TEXT("Black, white missed, white held, black held, black"), Pieces.Num(), 5);
+    TestTrue(TEXT("White held is green"), Pieces[2].Z > 0.0 && Pieces[2].W > 0.0 && UKerbsideCrime::ColourOf(true, true).G > .5f);
+    TestTrue(TEXT("Black held is red"), Pieces[3].Z == 0.0 && Pieces[3].W > 0.0 && UKerbsideCrime::ColourOf(false, true).R > .5f);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideBrokenGlassTest, "Kerbside.World.BrokenGlass",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideBrokenGlassTest::RunTest(const FString& Parameters)
+{
+    UKerbsideGlass::FPane Pane;
+    Pane.At = FVector(100.0, 200.0, 300.0); Pane.W = 100.f; Pane.H = 140.f; Pane.Yaw = 0.f; Pane.Ragged = .75f; Pane.bHole = true; Pane.Hole = FVector4(-30.0, 30.0, -40.0, 40.0);
+    TestTrue(TEXT("What is inside the hole falls"), UKerbsideGlass::Falls(FVector2D(0.0, 0.0), Pane));
+    TestFalse(TEXT("and what is by the frame stays"), UKerbsideGlass::Falls(FVector2D(45.0, 60.0), Pane));
+    TestTrue(TEXT("Out of a pane facing east is east"), UKerbsideGlass::On(Pane, 0.f, 0.f, 10.f).Equals(FVector(110.0, 200.0, 300.0), .01));
+    const TArray<float> Rows = UKerbsideGlass::BoardRows(140.f, 17.f);
+    TestTrue(TEXT("Boards cover it, top to bottom"), Rows.Num() >= 6 && FMath::IsNearlyEqual(Rows[0], -Rows.Last(), .01f));
+    TestTrue(TEXT("A throw comes down"), UKerbsideGlass::ArcAt(FVector::ZeroVector, FVector(1000.0, 0.0, 0.0), 1.f).Equals(FVector(1000.0, 0.0, -490.5), .01));
+    const FVector2D Way = UKerbsideArms::WayTo(FVector::ZeroVector, FVector(0.0, -100.0, 100.0));
+    TestTrue(TEXT("North is the page's nought, and up is up"), FMath::IsNearlyZero(Way.X, 1e-4) && FMath::IsNearlyEqual(Way.Y, UE_DOUBLE_PI / 4.0, 1e-4));
+    const FQuat Gun = UKerbsideArms::Turned(FVector::ForwardVector, FVector::RightVector, FVector::UpVector, 0.f);
+    TestTrue(TEXT("The barrel is ahead and the sights are up"), Gun.GetForwardVector().Equals(FVector::ForwardVector, .001) && Gun.GetUpVector().Equals(FVector::UpVector, .001));
+    // A crowbar (its length up the model from its end) in a right hand hanging down, facing east: the palm is to the north.
+    const FVector Wrist(0.0, 20.0, 80.0); const FTransform Bar = UKerbsideGlass::Held(FVector(0.0, 0.0, 30.0), FVector(2.2, 6.9, 30.0), Wrist, FVector::DownVector, FVector(0.0, -1.0, 0.0));
+    const FVector End = Bar.TransformPosition(FVector::ZeroVector), Claw = Bar.TransformPosition(FVector(0.0, 0.0, 60.0)), Fist = Bar.TransformPosition(FVector(0.0, 0.0, 15.0));
+    TestTrue(TEXT("Its claw is ahead and down, its end behind"), Claw.X > 30.0 && Claw.Z < End.Z && End.X < 0.0);
+    TestTrue(TEXT("It is by the palm, and goes past the hip, not through it"), FVector::Dist(Fist, Wrist) < 12.0 && FMath::IsNearlyEqual(End.Y, Claw.Y, .1) && Claw.Y > 12.0);
+    TestEqual(TEXT("Time left"), UKerbsideArms::Clock(245), FString(TEXT("4:05")));
+    TestEqual(TEXT("What a till gave you is seen beside the bank's"), AKerbsideLiveCity::MoneyText(200000, 76305, TEXT("\u20A1")), FString(TEXT("Bank \u20A12,000.00   Cash \u20A1763.05")));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideWorkTest, "Kerbside.Work", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideWorkTest::RunTest(const FString&)
+{
+    TestTrue(TEXT("Just before the beat is early"), FMath::IsNearlyEqual(UKerbsideWork::OffBeat(2.9, 1.0), -.1, 1e-6));
+    TestTrue(TEXT("Just after it is late"), FMath::IsNearlyEqual(UKerbsideWork::OffBeat(3.1, 1.0), .1, 1e-6));
+    const FTransform Broom = UKerbsideWork::InTwoHands(FVector(0.0, 0.0, 120.0), FVector(20.0, 0.0, 80.0), 0.f, 143.f, FVector::ForwardVector, 0.f);
+    TestTrue(TEXT("A broom's foot is on the ground, ahead"), FMath::IsNearlyEqual(Broom.GetLocation().Z, 0.0, .01) && Broom.GetLocation().X > 50.0);
+    TestTrue(TEXT("and its handle goes back up to the hands"), Broom.GetUnitAxis(EAxis::Z).Z > .8 && Broom.GetUnitAxis(EAxis::Z).X < 0.0);
+    // (Two moments of the captured sweep on a person of the city, in cm: the push, and the lift back.)
+    const auto OffIt = [](const FTransform& B, const FVector& Hand) { return FMath::PointDistToLine(Hand, B.GetUnitAxis(EAxis::Z), B.GetLocation()); };
+    const FVector PushR(48.0, -11.0, 127.0), PushL(55.0, 7.0, 99.0), LiftR(49.0, 2.0, 119.0), LiftL(45.0, 47.0, 103.0);
+    const FTransform Push = UKerbsideWork::InTwoHands(PushR, PushL, 0.f, 143.f, FVector::ForwardVector, 0.f), Lift = UKerbsideWork::InTwoHands(LiftR, LiftL, 0.f, 143.f, FVector::ForwardVector, 0.f);
+    TestTrue(TEXT("The captured push has its foot down"), FMath::IsNearlyEqual(Push.GetLocation().Z, 0.0, .01));
+    TestTrue(TEXT("The lift back is a low one"), Lift.GetLocation().Z > 0.0 && Lift.GetLocation().Z < 25.0);
+    TestTrue(TEXT("and the handle stays by both hands"), OffIt(Push, PushR) < 12.1 && OffIt(Push, PushL) < 12.1 && OffIt(Lift, LiftR) < 12.1 && OffIt(Lift, LiftL) < 12.1);
+    FVector2D At;
+    TestTrue(TEXT("What you look at on a wall"), UKerbsideWork::OnSheet(FVector(-100.0, 0.0, 0.0), FVector::ForwardVector, FVector(0.0, -50.0, -50.0), FVector(0.0, 100.0, 0.0), FVector(0.0, 0.0, 200.0), At) && At.Equals(FVector2D(.5, .25), 1e-6));
+    TestFalse(TEXT("and past its edge"), UKerbsideWork::OnSheet(FVector(-100.0, 80.0, 0.0), FVector::ForwardVector, FVector(0.0, -50.0, -50.0), FVector(0.0, 100.0, 0.0), FVector(0.0, 0.0, 200.0), At));
+    const TArray<uint8> Cells = UKerbsideWork::Cells(TEXT("0f8"));
+    TestTrue(TEXT("A film's cells"), Cells.Num() == 3 && Cells[0] == 0 && Cells[1] == 255 && Cells[2] == 136);
     return true;
 }
 

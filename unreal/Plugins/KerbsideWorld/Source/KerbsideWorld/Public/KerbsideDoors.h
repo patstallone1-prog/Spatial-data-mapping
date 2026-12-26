@@ -38,7 +38,7 @@ struct KERBSIDEWORLD_API FKerbsideDoor
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Doors") FName Building;
     /** home, shop or gate. */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Doors") FName Kind;
-    /** opens; or why it does not: no_rooms, at_grade, no_way (tools/unreal/doors.mjs doorState). */
+    /** opens; or why it does not: no_rooms, at_grade, no_way, shell (tools/unreal/doors.mjs doorState). */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Doors") FName State;
     /** The middle of the doorway, at the sill; into the house; the floor behind it. */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Doors") FVector At = FVector::ZeroVector;
@@ -118,9 +118,16 @@ public:
     /** What there is to say just now, or nothing. */
     FString Line() const { return Said; }
     bool IsIndoors() const { return bIndoors; }
+    /** The shops you may be standing in, the nearest door first, with the lamps about it (KerbsideShopFloor.h). */
+    struct FShopDoor { FString Building; FVector At; FVector2D Into; float FloorZ = 0.f; TArray<FVector> Lamps; };
+    void ShopsRound(const FVector& Feet, TArray<FShopDoor>& Out) const;
+    /** Whether a street door is within ``Cm`` of a place on the ground. */
+    bool DoorNear(const FVector2D& At, float Cm) const;
 
     /** What a door says and what Enter does at it. */
-    static FString LineFor(const FKerbsideDoor& Door, bool bOpen, bool bInside, bool bWaiting);
+    static FString LineFor(const FKerbsideDoor& Door, bool bOpen, bool bInside, bool bWaiting, const FString& Shut = FString());
+    /** The shops about you that are shut (building -> "opens 10:00"): their doors say so and stay shut to who is outside. */
+    TMap<FString, FString> ShopsShut;
     /** A leaf's next angle, on its way open or shut (degrees). */
     static float Turn(float Angle, bool bOpen, float Dt, float OpenDegrees, float PerSecond);
     /** How far (cm) ``At`` is from a leaf open ``AngleDegrees``, on the ground. */

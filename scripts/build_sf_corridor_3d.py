@@ -1018,26 +1018,31 @@ def attach_shopfronts(ways: list[dict]) -> int:
 #: the category, first rule wins, so ``pizza_restaurant`` is pizza before it is a restaurant.
 PLACE_TRADE_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("pizza", ("pizza",)),
-    ("cafe", ("cafe", "coffee", "tea", "bubble", "juice", "dessert", "ice_cream")),
+    ("cafe", ("cafe", "cafeteria", "coffee", "tea", "bubble", "juice", "dessert", "ice_cream")),
     ("bakery", ("bakery", "bakeries", "pastry", "donut", "bagel", "chocolate", "candy")),
-    ("bar", ("bar", "pub", "brewery", "night_club", "nightclub", "lounge", "wine_bar",
-             "cocktail")),
+    ("restaurant", ("salad_bar", "tapas_bar")),
+    ("bar", ("bar", "pub", "gastropub", "brewery", "night_club", "nightclub", "nightlife", "lounge",
+             "winery", "cabaret", "cocktail")),
     ("restaurant", ("restaurant", "food", "diner", "grill", "bistro", "noodle", "sushi",
-                    "taqueria", "sandwich", "burger", "steak", "seafood", "dim_sum")),
-    ("grocery", ("grocery", "supermarket", "market", "butcher", "deli", "convenience",
+                    "taqueria", "sandwich", "burger", "steak", "steakhouse", "seafood", "dim_sum")),
+    ("grocery", ("grocery", "supermarket", "market", "butcher", "deli", "delicatessen", "convenience",
                  "liquor")),
     ("clothing", ("clothing", "clothes", "fashion", "shoe", "boutique", "jewelry", "jeweler",
                   "apparel", "tailor", "bag", "lingerie", "bridal")),
-    ("books", ("book", "stationery", "art_gallery", "gallery", "music", "record", "gift")),
+    ("books", ("book", "bookstore", "stationery", "art_gallery", "gallery", "music", "musical_instrument", "newspaper", "record", "gift")),
     ("salon", ("salon", "beauty", "barber", "spa", "nail", "massage", "cosmetic", "tattoo")),
     ("pharmacy", ("pharmacy", "drugstore", "dentist", "dental", "doctor", "clinic",
-                  "optometrist", "optical", "veterinar", "medical", "chiropract",
-                  "acupunctur", "physical_therap")),
-    ("bank", ("bank", "credit_union", "atm", "post_office", "currency", "insurance")),
-    ("laundry", ("laundry", "laundromat", "dry_clean")),
-    ("hardware", ("hardware", "auto", "car_repair", "bicycle", "bike", "locksmith",
-                  "electronics", "phone", "computer", "appliance", "furniture", "paint")),
-    ("florist", ("florist", "flower", "garden")),
+                  "optometrist", "optometry", "optician", "optical", "dentistry", "veterinarian", "veterinary", "medical",
+                  "chiropractic", "chiropractor", "acupuncture", "acupuncturist", "physical_therapy",
+                  "physical_therapist")),
+    ("bank", ("bank", "credit_union", "atm", "currency", "insurance")),
+    ("laundry", ("laundry", "laundromat", "dry_clean", "dry_cleaning")),
+    ("home", ("furniture", "mattress", "home_decor")),
+    ("electronics", ("electronics", "phone", "computer")),
+    ("print_ship", ("shipping_center", "courier")),
+    ("hardware", ("hardware", "auto", "automotive", "car_repair", "bicycle", "bike", "locksmith",
+                  "appliance", "paint")),
+    ("florist", ("florist", "flower", "garden", "gardening")),
     ("hotel", ("hotel", "hostel", "motel", "inn", "lodging", "guest_house")),
 )
 
@@ -1050,7 +1055,19 @@ NOT_A_PLACE_SHOPFRONT = (
     "organization", "nonprofit", "construction", "contractor", "wholesale", "warehouse",
     "storage", "utility", "embassy", "hospital", "fire_station", "police", "courthouse",
     "cemetery", "point_of_interest", "establishment", "premise", "route", "locality",
+    "wholesaler", "preschool", "treatment_center", "marketing", "telemarketing", "advertising", "publisher",
+    "bookkeeper", "law", "theater", "theatre", "performing_arts", "social_club", "community_center",
+    "campus_building", "education", "retirement_home", "assisted_living_facility", "property_management",
 )
+
+
+def _says(category: str, words: str) -> bool:
+    """Whether a snake_case category has ``words`` in it as whole words, one or several (a plural too).
+
+    A piece of a word said nothing true: a barber, a salad_bar and a barre_class were bars, a steak
+    was tea and a dinner an inn (docs/175).
+    """
+    return re.search(rf"(?:^|_){re.escape(words)}(?:s|es)?(?:_|$)", category) is not None
 
 
 def place_trade(category: str) -> str | None:
@@ -1058,10 +1075,10 @@ def place_trade(category: str) -> str | None:
     words = str(category or "").lower().replace("-", "_").replace(" ", "_")
     if not words:
         return None
-    if any(bad in words for bad in NOT_A_PLACE_SHOPFRONT):
+    if any(_says(words, bad) for bad in NOT_A_PLACE_SHOPFRONT):
         return None
     for trade, needles in PLACE_TRADE_RULES:
-        if any(needle in words for needle in needles):
+        if any(_says(words, needle) for needle in needles):
             return trade
     return "shop"
 

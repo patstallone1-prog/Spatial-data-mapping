@@ -94,11 +94,9 @@ l: Closing out? Card's behind the register, give me your name.
 @clerk grocery greet
 l: Hi there. Did you find everything you were looking for okay?
 l: Hey, how's it going? Do you need a bag for this or not?
-l: Morning. Baskets are by the door, if you're doing the armful thing.
 l: {greet}! If you need it, {link} is right here, and the sale stickers are a week behind.
 l: Oh, you're the one with the, no, different person.
 @clerk grocery how
-l: Grab a basket on your way in and bring it up to any lane.
 l: Self-checkout's over there. It'll yell at you, that's normal.
 l: Weigh your produce or I gotta, and then there's a line.
 l: Bags cost extra. Brought your own? Gold star.
@@ -152,7 +150,6 @@ l: Hey. Working on something?
 l: Morning. Just tell me what it's doing and we'll figure out the part.
 l: {greet}. Here's {link}, though half the time the thing you want is in a bucket under it.
 @clerk hardware how
-l: Grab a basket by the door, pay up here.
 l: We cut keys at the back, but I need the actual key, a picture won't do it.
 l: Loose screws go in the little bags. Write the number on it or we're guessing.
 l: Paint mixing takes a few. Go browse the hinges, it's thrilling.
@@ -247,7 +244,6 @@ l: Oh, hi. Sorry, I was counting.
 l: {greet}! Here's {link}. Some of it isn't priced yet, holler and I'll look.
 l: Morning. Watch the box, I haven't unpacked it.
 @clerk shop how
-l: Take a basket if you want one and pay at the till when you're done.
 l: Bring it up whenever. No rush. Little rush.
 l: Cards are fine. Cash is fine. Chickens, no.
 l: If you're bringing it back I need the receipt, I'm sorry, they won't let me.

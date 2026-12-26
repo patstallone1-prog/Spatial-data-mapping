@@ -56,9 +56,10 @@ export function frontLeaves(door, fronts, near = 2.5) {
 //:   opens    there are rooms behind it, and a way cut through the wall
 //:   no_rooms the page has no rooms for the building: "Locked: nobody is in"
 //:   at_grade the door at the pavement of a house whose floor is a storey up: "No house interior"
+//:   shell    an hotel or an office: its room is there to be seen through the glass, and nobody is let in
 //:   no_way   rooms, but the wall is not cut for this door (nothing cuts it on the page either)
-export function doorState({ atGrade, rooms, cut }) {
-  return atGrade ? "at_grade" : !rooms ? "no_rooms" : cut ? "opens" : "no_way";
+export function doorState({ atGrade, rooms, cut, shell = false }) {
+  return atGrade ? "at_grade" : shell ? "shell" : !rooms ? "no_rooms" : cut ? "opens" : "no_way";
 }
 
 const r3 = (v) => Math.round(v * 1000) / 1000;

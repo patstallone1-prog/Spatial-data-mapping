@@ -12,7 +12,7 @@
 // ctx:    {weather: "fog"|"wind"|"rain"|"sun"|"clear", hour (0-23), seed, turn, recent: [line ids],
 //          slots: {name, when, ...}, link}. Everything is decided by seed and the person: the same
 //          call gives the same words. Pass the ids of lines lately heard in ``recent``.
-// A line is {id, text, textOnly?}. textOnly: it has a filled slot, so there is no clip for it.
+// A line is {id, text, textOnly?, beat?}. textOnly: it has a filled slot, so there is no clip for it.
 // A talk is {line, hints: [{id, word, say}], ends, state, said?}: show the hints, call
 // answerTalk(state, hintId) with the one picked. ``said`` is the player's own line, ``say`` what
 // it will be; ``then`` the NPC's line. ``ends``: nothing more to pick.
@@ -20,7 +20,7 @@
 //   openTalk({person, weather, hour, seed, turn, recent, topic?, standing?, mood?}) -> talk
 //       topic: "bumped" after walking into them, "again" if pestered, else one is chosen.
 //   answerTalk(state, hintId) -> talk
-//   phoneCall(kind, ctx) -> talk   kinds: boss lawyer landlord friend neighbour wrong_number spam
+//   phoneCall(kind, ctx) -> talk   kinds: boss lawyer
 //   overheard(a, b, ctx) -> {id, turns: [{speaker: "a"|"b", id, text}]} or null
 //   phoneMonologue(person, ctx) -> {id, lines: [line]} or null
 //   react(kind, person, ctx) -> line   kinds: bump honk shove near_miss crash fight dog light queue
@@ -28,10 +28,12 @@
 //       chat bye soldout notmine closing id. ctx.link: the words of the clerk's link, if any.
 //   serviceSay(role, moment, ctx) -> line
 //   textMessage(kind, ctx) -> {id, event, messages: [line], hints, state, ends} or null
-//       kinds: lawyer boss driver landlord bank courier neighbour friend favour wrong_number heard;
+//       kinds: lawyer boss driver landlord car_buyer goods_buyer (who may write: rules.json who_writes);
 //       ctx.event: which (lawyer: hello updates day_before hour_before; boss: welcome shift_soon
-//       late promoted milestone stepped_up chat; driver: coming here leaving left aboard).
+//       late promoted milestone stepped_up; driver: coming here leaving left aboard).
 //   answerText(state, hintId) -> {said: {id, text}, line, hints: [], ends: true}
+//   amountSay(kind, n, shown) -> line or null   a sum said aloud; beatAt(line, voice, length) -> s: when
+//       the word its deed goes with is said (a line's ``beat``)
 //   voiceFor(person) -> {key, voice, rate} or null   steady for a person id
 //   playerVoice(sex) -> the same shape: the two voices only the player's own lines (a hint's
 //       ``say``, a talk's ``said``) are recorded in. Play clipFor(said.id, playerVoice(sex)).
@@ -128,7 +130,7 @@ function out(line, ctx = {}) {
     if (k === "Link" && link) return `[[${link.charAt(0).toUpperCase()}${link.slice(1)}]]`;
     return slots[k] ?? all;
   });
-  return line.text_only ? { id: line.id, text, textOnly: true } : { id: line.id, text };
+  return { id: line.id, text, ...(line.text_only ? { textOnly: true } : {}), ...(line.beat !== undefined ? { beat: line.beat } : {}) };
 }
 
 // ---- talk and calls ----------------------------------------------------------------------------------
@@ -256,6 +258,23 @@ export function serviceSay(role, moment, ctx = {}) {
   return out(choose(list, who(ctx.person || { id: `${role}:${ctx.place ?? ""}` }, ctx), ctx, role, moment), ctx);
 }
 
+//: Every line a role has (their recordings' word times can be fetched before they speak).
+export const linesOf = (role) => Object.values(script().service[role] || {}).flat();
+//: A sum one of the known faces can say (rules.json contacts.sums), shown as ``shown``: a line, or null.
+export function amountSay(kind, n, shown) {
+  const a = script().amounts?.[kind]?.[String(n)];
+  return a ? { id: a.id, text: shown ?? a.say } : null;
+}
+//: When, in a line that takes ``length`` seconds, the word is said that its deed goes with (``beat``: which
+//: word). By the recording's own word times once they are in; else by how far along the line it is.
+export function beatAt(line, voice, length) {
+  if (line?.beat === undefined) return 0;
+  const words = String(line.text).split(/\s+/), plain = (w) => String(w).toLowerCase().replace(/['’].*$/, "").replace(/[^a-z]/g, "");
+  const share = words.slice(0, line.beat).join(" ").length / Math.max(1, String(line.text).length), clip = clipFor(line.id, voice), want = plain(words[line.beat]);
+  const said = (clip?.words || []).filter(([w]) => plain(w) === want).map(([, t]) => t / (voice?.rate || 1)).sort((a, b) => Math.abs(a - share * length) - Math.abs(b - share * length))[0];
+  return Math.min(length, said ?? share * length);
+}
+
 // ---- texts -------------------------------------------------------------------------------------------
 
 export function textMessage(kind, ctx = {}) {
@@ -264,11 +283,6 @@ export function textMessage(kind, ctx = {}) {
   const slots = ctx.slots || {};
   const have = (t) => t.msgs.every((m) => slotsIn(m.t).every((s) => slots[s] !== undefined));
   let list = all.filter((t) => (!ctx.event || t.event === ctx.event) && have(t));
-  if (kind === "heard") {
-    const g = all.find((t) => t.event === ctx.event) || all.find((t) => t.event === "other");
-    const line = out(choose(g.msgs, who({ id: `text:${kind}` }, ctx), ctx, "heard"), ctx);
-    return { id: g.id, event: g.event, messages: [line], hints: [], ends: true, state: null };
-  }
   if (!list.length) return null;
   const fresh = list.filter((t) => !(ctx.recent || []).includes(t.msgs[0].id));
   const c = who(ctx.person || { id: `text:${kind}` }, ctx);
@@ -294,6 +308,8 @@ export const ageBand = (age) => (age < 25 ? "young" : age >= 60 ? "old" : "adult
 //: faster or slower than it was recorded (``rate``, for the player), so fewer sound alike.
 export function voiceFor(person = {}) {
   if (!VOICES) return null;
+  // (One of the known faces: the voice that is theirs and nobody else's.)
+  if (person.voice && VOICES.voices[person.voice]) return { key: person.voice, voice: VOICES.voices[person.voice], rate: 1 };
   const sex = sexOf(person), band = ageBand(ageOf(person));
   const all = Object.entries(VOICES.voices).filter(([, v]) => v.sex === sex && !v.player);
   const main = all.filter(([, v]) => v.core);

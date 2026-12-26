@@ -44,6 +44,7 @@ export const RAILS = {
   chamfer_m: 0.5,           // a corner of the way is rounded over this much either side
   look_m: 4.2,              // "a few feet ahead": who is seen along the way
   lane_m: 0.6,              // nearer than this across is in the way
+  beside_m: 0.6,            // nearer than this along the way is beside them
   pass_m: 0.82,             // the room left across when passing
   squeeze_m: 0.5,           // ... where there is no more to be had
   behind_m: 0.95,           // the room kept behind someone who cannot be passed
@@ -333,8 +334,16 @@ export function createRails(host, P = RAILS) {
       const most = st.wantFor === "!way" ? P.round_most_m : P.side_most_m, wantSide = clamp(st.want, -most, most);
       const across = (st.wantFor === "!way" ? P.side_rate_round : close ? P.side_rate_close : P.side_rate) * moved;
       const side0 = st.side, bias0 = st.bias;
-      st.side += clamp(wantSide - st.side, -across, across);
-      st.bias += clamp((st.biasWant || 0) - st.bias, -across, across);
+      let ds = clamp(wantSide - st.side, -across, across), db = clamp((st.biasWant || 0) - st.bias, -across, across);
+      // (Never across into whoever is right beside them, level or half a step off: they are no longer
+      // ahead, and a step round the next one along took this body back into the one it was passing.)
+      if (list && ds + db && !here.through) for (const n of list) {
+        if (n.id === id || n.down || n.indoors || n.through) continue;
+        const dx = n.x - st.x, dz = n.z - st.z, lat = dx * rx + dz * rz;
+        if (Math.abs(dx * hx + dz * hz) < P.beside_m && Math.abs(lat) < P.lane_m && lat * (ds + db) > 0) { ds = 0; db = 0; break; }
+      }
+      st.side += ds;
+      st.bias += db;
       // (Back onto the line from where they joined it: closed as they walk, never slid.)
       const om = Math.hypot(st.ox, st.oz);
       if (om > 1e-4) { const k = Math.max(0, 1 - (P.join_rate * moved) / om); st.ox *= k; st.oz *= k; }

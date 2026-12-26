@@ -45,7 +45,7 @@ test("a hero takes the houses and the private drive it stands on out of the page
 });
 test("a hero is solid, and no house: no door, garage or room is ever made for it", () => {
   assert.match(module("08"), /kind: "hero", osm_id: `hero:\$\{h\.id\}:\$\{i\}`/);
-  assert.match(module("23"), /if \(entry\.way\.kind !== "hero"\) footprintById\.set/);
+  assert.match(module("23"), /if \(entry\.way\.kind !== "hero" && entry\.way\.kind !== "party_gap"\) footprintById\.set/);
   const catalogue = JSON.parse(read("docs/object-catalogue.json")).surfaces;
   assert.equal(catalogue.prefix["hero:"], "building.exterior"); assert.equal(catalogue.exact["hero:glass"], "building.window");
 });
@@ -77,7 +77,9 @@ test("a hero stands turned as its row says, on the ground before its front; Lomb
   const [house, beds] = groups.mapped3d.children.map((g) => new THREE.Box3().setFromObject(g));
   // Turned 90, its front (+z) looks west: ten metres long east to west, two north to south.
   assert.ok(Math.abs(house.max.x - 5) < 1e-6 && Math.abs(house.max.z - 1) < 1e-6);
-  assert.ok(Math.abs(house.min.y - 12.5) < 1e-6, `floor at ${house.min.y}`);      // the ground at its front, z = 5
+  const own = new THREE.Box3().setFromObject(groups.mapped3d.children[0].children[0]);
+  assert.ok(Math.abs(own.min.y - 12.5) < 1e-6, `floor at ${own.min.y}`);      // the ground at its front, z = 5
+  assert.ok(Math.abs(house.min.y - 9.2) < 1e-4, `its walls end at ${house.min.y}`);   // and on down into the hill behind, 9.5 there
   assert.ok(beds.min.y < 8 && beds.max.y > 12, "the beds follow the ground");
   assert.equal(groups.mapped3d.children.length, 2, "the plain models are taken away");
 });
@@ -136,4 +138,76 @@ test("a pier shed's windows are steel sash: bars up and across each pane, inside
     const [x, y, z] = by.paint.P.slice(i, i + 3), top = 2.4 + 0.6 * (1 - Math.abs(x - 0.7) / 0.7);
     assert.ok(y >= -0.02 && y <= top + 0.04 && x >= -0.02 && x <= 1.42 && z >= -1e-6 && z <= SASH.proud_m + 1e-6, `${x} ${y} ${z}`);
   }
+});
+
+test("a pane drawn facing in still has its room behind it, not across the building", () => {
+  // Two windows of a 20 m house, back to back; the second is drawn with its face turned inside.
+  const sheet = (z, n) => ({ P: [-1, 1, z, 1, 1, z, 1, 3, z, -1, 1, z, 1, 3, z, -1, 3, z], N: Array.from({ length: 6 }, () => [0, 0, n]).flat() });
+  const wall = (z) => [-9, 0, z, 9, 0, z, 9, 8, z, -9, 0, z, 9, 8, z, -9, 8, z], front = sheet(10, 1), back = sheet(-10, 1);
+  const g = [...front.P, ...back.P], ray = looker([wall(7), wall(-7), [-30, 3.2, -9.99, 30, 3.2, -9.99, 30, 3.2, 9.99, -30, 3.2, -9.99, 30, 3.2, 9.99, -30, 3.2, 9.99]]);   // (and a roof)
+  const windows = windowsOf(panesOf(g, [...front.N, ...back.N], ray));
+  assert.equal(windows.length, 2);
+  const { room } = dressed(windows, false);
+  for (let i = 2; i < room.P.length; i += 3) assert.ok(Math.abs(room.P[i]) > 9 && Math.abs(room.P[i]) <= 10.001, `a room at ${room.P[i]} m`);
+  for (const w of windows) assert.ok(Math.abs(w.out[2] * w.d - (w.tris[0] < 2 ? 10 : -10)) < 0.01, "the pane is where it was drawn");
+});
+test("a hero's wall that ends in the air goes on into the hill, in its own colour, and no other does", () => {
+  const src = module("25d"), feet = new Function(`${src.match(/const HERO_FEET = [\s\S]*?\nconst HERO_FEET_OF = .*/)[0]}\n${lift(src, "heroFeet")}\nreturn heroFeet;`)();
+  const wall = (x0, x1, y, top, z) => [x0, y, z, x1, y, z, x1, top, z, x0, y, z, x1, top, z, x0, top, z], red = (at) => at.map((_, i) => (i % 3 ? 0 : 1));
+  const slope = (x) => 10 - x * 0.5;   // the hill falls to the east: 10 m at x = 0, 5 m at x = 10
+  const at = [...wall(0, 10, 10, 14, 0), ...wall(0, 10, 13, 14, 5)];   // a wall from the floor, and a parapet up at 13 m
+  const [made, ...rest] = feet([{ finish: "brick", at, tint: red(at) }, { finish: "glass", at: wall(0, 10, 10, 12, 8), tint: null }], 10, slope);
+  assert.equal(rest.length, 0);
+  const pts = Array.from({ length: made.at.length / 3 }, (_, i) => made.at.slice(i * 3, i * 3 + 3));
+  assert.ok(pts.every((p) => p[2] === 0), "the parapet and the glass stay as they are");
+  assert.ok(Math.abs(Math.min(...pts.map((p) => p[1])) - 4.7) < 1e-6 && Math.max(...pts.map((p) => p[1])) === 10);
+  for (const [x, y] of pts) if (y < 10) assert.ok(y <= slope(x) - 0.29, `at ${x} it ends ${y}`);
+  assert.deepEqual(made.tint.slice(0, 3), [1, 0, 0]);
+  // Not where the model itself goes on below, nor where the ground is as high as the floor.
+  assert.equal(feet([{ finish: "brick", at: [...wall(0, 10, 10, 14, 0), ...wall(0, 10, 4, 10, 0)], tint: null }], 10, slope).length, 0);
+  assert.equal(feet([{ finish: "brick", at: wall(0, 10, 10, 14, 0), tint: null }], 10, () => 10).length, 0);
+});
+test("the hill is let down under a hero, only down, and only on the grid it was reckoned for", () => {
+  const settle = new Function(`${lift(module("00"), "settleHeroGround")}; return settleHeroGround;`)(), frame = { x0: 0, y0: 0, step_m: 2, cols: 3, rows: 2, nodata: -32768 };
+  const terrain = () => ({ meta: { frame }, data: Int16Array.from([100, 200, 300, 400, -32768, 600]) }), places = { ground_frame: { x0: 0, y0: 0, step_m: 2, cols: 3, rows: 2 } };
+  const t = terrain(); assert.equal(settle(t, places, [{ ground: [[1, 0, 50], [0, 1, 900], [1, 1, 5]] }, {}]), 1); assert.deepEqual([...t.data], [100, 50, 300, 400, -32768, 600]);
+  const u = terrain(); assert.equal(settle(u, { ground_frame: { ...places.ground_frame, x0: 4 } }, [{ ground: [[1, 0, 50]] }]), 0); assert.equal(u.data[1], 200);
+  assert.equal(settle(null, places, []), 0);
+  const ground = JSON.parse(read("docs/sf-corridor-terrain.json")).frame;
+  for (const k of ["x0", "y0", "step_m", "cols", "rows"]) assert.equal(HEROES.ground_frame[k], ground[k], k);
+  assert.ok(HEROES.heroes.find((h) => h.id === "ghirardelli").ground.length > 1000);
+  // And what a landmark leaves open is made even, up or down, after the hill is let down.
+  const v = terrain(); settle(v, places, [{ ground: [[1, 0, 50]], even: [[1, 0, 70], [2, 0, 320], [1, 1, 9]] }]); assert.deepEqual([...v.data], [100, 70, 320, 400, -32768, 600]);
+  for (const h of HEROES.heroes) if (!h.drape) assert.ok(Number.isFinite(h.floor_y), h.id);
+});
+
+test("the ground round a landmark: spikes in its yard and lumps outside go, a slope and a street stay", { skip: !existsSync(new URL("../tools/unreal/node_modules/three/build/three.module.js", import.meta.url)) && "the exporter's modules are not here (tools/unreal: npm ci)" }, async () => {
+  const { evenGround } = await import("../tools/spawn-kit/hero_ground.mjs");
+  const f = { x0: 0, y0: 0, step_m: 2, cols: 40, rows: 40, base_m: 0, nodata: -32768 }, slope = (c) => c * 0.2;
+  const bumps = new Map([["20,11", 0.5], ["20,20", 6]]);   // (a lump outside; the old hill in the yard)
+  const node = (c, r) => (c < 0 || r < 0 || c >= f.cols || r >= f.rows ? NaN : slope(c) + (bumps.get(`${c},${r}`) || 0));
+  const at = (x, z, get = node) => { const c = x / 2, r = -z / 2, i = Math.floor(c), j = Math.floor(r), u = c - i, v = r - j; return (get(i, j) * (1 - u) + get(i + 1, j) * u) * (1 - v) + (get(i, j + 1) * (1 - u) + get(i + 1, j + 1) * u) * v; };
+  // A floor 24 m square, at 6 m, with a hole in it.
+  const top = new Map(); for (let i = 56; i <= 104; i += 1) for (let j = -104; j <= -56; j += 1) if (Math.hypot(i - 80, j + 80) > 3) top.set(`${i},${j}`, 6);
+  const ring = [[[28, -28], [52, -28], [52, -52], [28, -52]]], out = new Map(evenGround({ f, node, at }, top, ring, node).map(([c, r, cm]) => [`${c},${r}`, cm / 100]));
+  assert.ok(out.get("20,20") <= 6 - 0.1, "the spike is under the floor");
+  const lump = out.get("20,12") ?? node(20, 12); assert.ok(Math.abs(lump - slope(20)) < 0.15, "beside the lump, the slope");
+  assert.ok(Math.abs((out.get("20,11") ?? 99) - slope(20)) < 0.25, `the lump goes down: ${out.get("20,11")}`);
+  assert.ok([...out].filter(([k]) => { const [c, r] = k.split(",").map(Number); return Math.hypot(c - 20, r - 11) > 6 && Math.hypot(c - 20, r - 20) > 9; }).length === 0, "a plain slope is left alone");
+  assert.equal(evenGround({ f, node, at }, top, ring, node, () => true).length === 0 || !evenGround({ f, node, at }, top, ring, node, () => true).some(([c, r]) => c === 20 && r === 11), true, "a street keeps its ground");
+});
+
+test("a terraced landmark: what its model leaves open is paved level by level, never over the floors beside it, and the city's paths and walls are not laid there", async () => {
+  const takeHeroPlaces = new Function(`${lift(module("00"), "takeHeroPlaces")}; return takeHeroPlaces;`)();
+  const ring = [[1, 1], [3, 1], [3, 3], [1, 3]], places = { schema: "kerbside.heroes/1", heroes: [{ id: "a", at: [2, 2], replaces: [], rings: [ring], terraced: true }] };
+  const data = { bbox: { west: 0, east: 10, south: 0, north: 10 }, ways: [{ kind: "wall", points: [[1.5, 1.5], [2, 2]] }, { kind: "path", points: [[2, 2], [2.5, 2]] }, { kind: "wall", points: [[5, 5], [6, 6]] }, { kind: "street", points: [[2, 2], [2.5, 2]] }] };
+  takeHeroPlaces(data, places); assert.deepEqual(data.ways.map((w) => w.kind), ["wall", "street"]); assert.ok(data.heroOwns([[2, 2], [2, 2.5], [9, 9]]));
+  // As kept in docs/heroes.json: Ghirardelli Square's.
+  const g = HEROES.heroes.find((h) => h.id === "ghirardelli"), paved = g.fill.pave.reduce((t, [, , w, d]) => t + w * d, 0) * g.fill.cell ** 2;
+  assert.ok(paved > 1000 && paved < 2500, `${Math.round(paved)} m2`);
+  const cells = new Map(); for (const [i, j, w, d, cm] of g.fill.pave) for (let u = 0; u < w; u += 1) for (let v = 0; v < d; v += 1) { const k = `${i + u},${j + v}`; assert.ok(!cells.has(k), "paved once"); cells.set(k, cm); }
+  assert.ok(new Set(cells.values()).size < 12, "a few levels"); assert.ok(g.fill.walls.every(([, , long, , top, foot]) => long > 0 && (foot === null || foot < top)));
+  const heroFill = new Function(`const HERO_FILL_INTO = 0.4; ${lift(module("25d"), "heroFill")}; return heroFill;`)();
+  const [part] = heroFill({ cell: 0.5, looks: [["brick", 1, 0, 0]], pave: [[0, 0, 4, 2, 150, 0]], walls: [[0, 0, 4, 0, 150, null, 0]] }, 10, () => 9);
+  const ys = part.at.filter((_, n) => n % 3 === 1); assert.equal(part.at.length, 4 * 9); assert.equal(Math.max(...ys), 11.5); assert.equal(Math.min(...ys), 8.6); assert.equal(part.tint.length, part.at.length);
 });

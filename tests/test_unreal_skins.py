@@ -82,6 +82,7 @@ def test_the_lines_leave_the_tile_they_are_laid_over():
 
 def test_a_material_a_game_draws_on_people_is_marked_for_it():
     flags = load("material_flags")
+    assert "instanced_static_meshes" in flags.usages_for("/Game/KerbsideRuntime/Tiles/City/Doors_fronts/front_1/leaf/Materials/inferred_storefront1")
     people = flags.usages_for("/Game/KerbsideRuntime/People/Looks/M_KerbsidePerson_cloth")
     assert "skeletal_mesh" in people and "morph_targets" in people
     assert flags.usages_for("/Game/KerbsideRuntime/Live/M_KerbsideLiveCoat") == ("nanite",)

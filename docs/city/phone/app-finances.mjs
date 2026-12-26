@@ -34,7 +34,7 @@ export function createApp(phone) {
   function signature() {
     const p = api.player(), w = api.world();
     if (!p || !w) return "none";
-    return [w.ledger.balance(p.account), w.ledger.balance(cashAccount(p.account)), w.billing.owed(p.account), (p.money_days || []).length, (p.loans || []).length, w.ledger.seq, st.span, st.page].join("|");
+    return [w.ledger.balance(p.account), w.ledger.balance(cashAccount(p.account)), w.billing.owed(p.account), (p.money_days || []).length, (p.loans || []).length, p.job?.title, w.ledger.seq, st.span, st.page].join("|");
   }
   const go = (page, more = {}) => { leave(); Object.assign(st, { page }, more); draw(true); };
   //: The page now up let go: the city's side panel given back, the map's drawing stopped.
@@ -80,8 +80,11 @@ export function createApp(phone) {
 
     // ---- what you own
     const book = assetBook(R, status, { chain: api.chain(), year: api.year(), laws: w.laws || {}, now }).sort((a, b) => b.value - a.value);
-    body.append(group("Significant assets", ...(book.length ? book.slice(0, 5).map((a) => row(a.name, fmt(a.value), { sub: a.under || null, onclick: () => phone.show("assets") })) : [row("No car, home or business of your own yet", null)]),
-      ...(book.length > 5 ? [row(`All ${book.length}`, null, { onclick: () => phone.show("assets") })] : []), ...(worth.tolls ? [row("FasTrak, prepaid", fmt(worth.tolls))] : [])));
+    body.append(group("Significant assets", ...(book.length ? book.slice(0, 5).map((a) => row(a.name, fmt(a.value), { sub: a.under || null, onclick: () => phone.show("assets", { tab: "owned" }) })) : [row("No car, home or business of your own yet", null)]),
+      ...(book.length > 5 ? [row(`All ${book.length}`, null, { onclick: () => phone.show("assets", { tab: "owned" }) })] : []), ...(worth.tolls ? [row("FasTrak, prepaid", fmt(worth.tolls))] : [])));
+
+    const j = p.job;
+    body.append(group("Your work", row(j ? j.title : "No job yet", j ? `${fmt(j.pay)}/h` : null, { sub: j ? api.placeName(j.place) || "your workplace" : "Who needs people now is under Jobs", onclick: () => phone.show("assets", { tab: j ? "job" : "jobs" }) }), row("Jobs", null, { sub: "who needs people now", onclick: () => phone.show("assets", { tab: "jobs" }) })));
 
     // ---- bills and fines, then debts
     const pay = (b) => button(`Pay ${fmt(b.owed)}`, async (e) => {

@@ -372,6 +372,38 @@ function solidRuns(f, y, openings = f.openings) {
   return result;
 }
 
+/** A front's read signs as they can stand on this building: one past the roof comes down under it,
+ *  with whatever rail or board it stands on; one that would come down over glass or a door is made
+ *  as small as the clear wall over them; one past the building's corner slides back onto its wall. */
+export function settledSigns(f, plan, top = f.band_height_m) {
+  const read = f.observed?.extra_signs || [], roof = Math.max(top, plan.height_m) - 0.08;
+  const wallLength = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]);
+  const flat = s => s.kind !== 'blade' && s.kind !== 'window_vinyl';
+  const past = read.map(s => Math.max(0, s.v + s.h - roof));
+  // Letters and the rail under them are one sign: they come down together.
+  for (let pass = 0; pass < read.length; pass += 1) read.forEach((under, i) => read.forEach((s, k) => {
+    if (i === k || !flat(s) || !flat(under) || past[k] <= past[i]) return;
+    const gap = s.v - (under.v + under.h);
+    if (gap > -0.05 && gap < 0.3 && overlap1(s.u, s.u + s.w, under.u, under.u + under.w) > 0) past[i] = past[k];
+  }));
+  return read.map((s, k) => {
+    let next = past[k] > 0 ? {...s, v: +Math.max(0, s.v - past[k]).toFixed(3), lowered_m: +past[k].toFixed(3)} : s;
+    if (past[k] > 0 && flat(s)) {
+      const heads = f.openings.filter(o => overlap1(o.u, o.u + o.w, s.u, s.u + s.w) > 0 && o.v + o.h > next.v).map(o => o.v + o.h);
+      const floor = heads.length ? Math.max(...heads) + 0.06 : 0, clear = roof - floor;
+      if (heads.length && clear >= 0.3 && clear < s.h) {
+        const q = clear / s.h;
+        next = {...next, v: +floor.toFixed(3), h: +clear.toFixed(3), w: +(s.w * q).toFixed(3), u: +(s.u + s.w * (1 - q) / 2).toFixed(3), fitted: +q.toFixed(3)};
+      }
+    }
+    if (next.kind !== 'blade' && next.w <= wallLength) {
+      const u = clampTo(next.u, 0, wallLength - next.w);
+      if (u !== next.u) next = {...next, slid_m: +(u - next.u).toFixed(3), u: +u.toFixed(3)};
+    }
+    return next;
+  });
+}
+
 function composeFront(f, plan, top, street) {
   const B = f.band_height_m, family = frontFamily(f, plan), read = family === 'read';
   const rnd = k => hash01(f.id, k), house = k => hash01(plan.id, k);
@@ -469,9 +501,11 @@ function composeFront(f, plan, top, street) {
     }
   }
 
-  // 5. The cornice over the whole front and the sign band under it.
+  // 5. The cornice over the whole front and the sign band under it, clear of the read signs
+  //    where they end up, not where they were read.
+  const settled = settledSigns(f, plan, top);
   const reads = [
-    ...(f.observed?.extra_signs || []).filter(s => s.kind !== 'window_vinyl').map(s => s.kind === 'blade'
+    ...settled.filter(s => s.kind !== 'window_vinyl').map(s => s.kind === 'blade'
       ? {u0: s.u - 0.1, u1: s.u + 0.1, v0: s.v, v1: s.v + s.h} : rectOf(s)),
     ...(f.observed?.awnings || []).map(a => ({u0: a.u0, u1: a.u1, v0: (a.v ?? B - 0.3) - (a.drop_m ?? 0.3) - (a.valance_h ?? 0.22), v1: (a.v ?? B - 0.3) + 0.05})),
     ...(f.observed?.friezes || []).map(z => ({u0: z.u0, u1: z.u1, v0: z.v, v1: z.v + z.h})),
@@ -583,8 +617,11 @@ function composeFront(f, plan, top, street) {
     } else if (s.kind === 'door_vinyl') {
       placed = onGlass();
     } else if (s.kind === 'plaque' || s.kind === 'entry_letters') {
+      // Over the shop floor's sign band is the next storey, whose windows this plan does not
+      // know: a name read up there goes on the band.
       const rect = rectOf(s);
-      if (free(rect) && rect.v1 <= top - corniceH) {taken.push(rect); body.signs.push({...s, mount: 'wall'}); placed = true;}
+      if (band && rect.v0 >= band.v1 && onBand()) placed = true;
+      else if (free(rect) && rect.v1 <= top - corniceH) {taken.push(rect); body.signs.push({...s, mount: 'wall'}); placed = true;}
       else placed = onBand() || onGlass();
     } else {
       placed = onBand();
@@ -610,19 +647,8 @@ function composeFront(f, plan, top, street) {
     sign.u = +clampTo(sign.u, f.u0, f.u1 - sign.w).toFixed(3);
   }
 
-  // 7. What a reading gave is kept; only a part hanging past the roof is brought down under it.
-  const roof = Math.max(top, plan.height_m) - 0.08;
-  const wallLength = Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]);
-  for (const s of f.observed?.extra_signs || []) {
-    const over = s.v + s.h - roof;
-    let next = over > 0 ? {...s, v: +Math.max(0, s.v - over).toFixed(3), lowered_m: +over.toFixed(3)} : s;
-    // And along the wall: a board read past the building's corner is slid back onto its wall.
-    if (s.kind !== 'blade' && s.w <= wallLength) {
-      const u = clampTo(s.u, 0, wallLength - s.w);
-      if (u !== s.u) next = {...next, u: +u.toFixed(3), slid_m: +(u - s.u).toFixed(3)};
-    }
-    body.extra_signs.push(next);
-  }
+  // 7. What a reading gave is kept, where settledSigns put it.
+  body.extra_signs.push(...settled);
   for (const a of f.observed?.awnings || []) body.awnings.push(a);
   for (const l of f.observed?.lights || []) body.lights.push(l);
 
@@ -677,6 +703,17 @@ export function composePlan(plan, street = null) {
     if (run.length) close();
   }
   for (const f of facades) f.body = composeFront(f, plan, tops.get(f.id), street);
+  // A read awning that runs past its own front stops there if the next front has its sign under it.
+  for (const list of byEdge.values()) for (const f of list) f.body.awnings = f.body.awnings.map(a => {
+    if (a.inferred) return a;
+    const v1 = (a.v ?? f.band_height_m - 0.3) + 0.05, v0 = v1 - 0.05 - (a.drop_m ?? 0.3) - (a.valance_h ?? 0.22);
+    let {u0, u1} = a;
+    for (const g of list) {
+      if (g === f || !g.body.extra_signs.some(s => s.kind !== 'window_vinyl' && s.kind !== 'blade' && overlap1(s.u, s.u + s.w, a.u0, a.u1) > 0 && overlap1(s.v, s.v + s.h, v0, v1) > 0)) continue;
+      if (g.u1 <= f.u0 + 0.05) u0 = Math.max(u0, f.u0); else if (g.u0 >= f.u1 - 0.05) u1 = Math.min(u1, f.u1);
+    }
+    return (u0 === a.u0 && u1 === a.u1) || u1 - u0 < 0.5 ? a : {...a, u0, u1, cut_m: +(a.u1 - a.u0 - (u1 - u0)).toFixed(3)};
+  });
   return {...plan, facades, body_version: BODY_VERSION};
 }
 
@@ -1424,7 +1461,7 @@ export async function createExteriorRenderer(THREE, assetManifest = {}, assetBas
         awnings: body.awnings.map(a => a.inferred ? {...a, colour: a.role === 'frame' ? col.frame : col.tenant,
           stripe: a.striped ? (hsl(col.tenant)[2] > 0.6 ? shade(col.tenant, -0.3) : '#ece7dc') : null, text_colour: inkOn(col.tenant), font: 'Arial, sans-serif'} : a),
         extra_signs: body.extra_signs, lights: body.lights.map(l => l.inferred ? {...l, colour: col.frame === col.tenant ? '#222222' : col.frame} : l),
-        pilasters: f.observed?.pilasters || [], friezes: f.observed?.friezes || [],
+        pilasters: (f.observed?.pilasters || []).map(p => ({...p, v1: Math.min(p.v1 ?? f.band_height_m, Math.max(plan.height_m, f.band_height_m))})), friezes: f.observed?.friezes || [],
       };
       if (Object.values(parts).some(list => list.length)) drawObserved(THREE, {...f, observed: parts, palette: {...f.palette, accent: col.accent}}, matrix, signs, material, observedMaterial);
     }
@@ -1477,6 +1514,13 @@ function letteringMaterial(THREE, text, {ink = '#f6f1e7', font = 'Georgia, serif
   return canvasMaterial(THREE, c);
 }
 
+/** Where a line of lettering is drawn so that no letter runs off its board: where it was read,
+ *  moved along by as much as it stood over an edge. */
+export function insideBoard(x, width, board, align = 'center') {
+  const before = align === 'center' ? width / 2 : align === 'right' || align === 'end' ? width : 0, edge = Math.min(0.03 * board, Math.max(0, (board - width) / 2));
+  return clampTo(x, edge + before, board - edge - (width - before));
+}
+
 /** A read sign's face from its layers -- rect, roundrect, circle, ring, halfdisc, text -- as
  *  fractions of its box (the lab's signArt). Vectors drawn here, no artwork copied. */
 function signArtMaterial(THREE, s, fallback) {
@@ -1497,8 +1541,9 @@ function signArtMaterial(THREE, s, fallback) {
       while (g.measureText(L.text).width > (L.maxw ?? 0.94) * W && size > 5) {size -= 1; g.font = `${it}${weight} ${size}px ${font}`;}
       g.textAlign = L.align || 'center'; g.textBaseline = 'middle';
       if (L.glow) {g.shadowColor = L.glow; g.shadowBlur = size * 0.35;}
-      if (L.line) g.strokeText(L.text, X, Y);
-      g.fillText(L.text, X, Y);
+      const x = insideBoard(X, g.measureText(L.text).width, W, g.textAlign);
+      if (L.line) g.strokeText(L.text, x, Y);
+      g.fillText(L.text, x, Y);
     }
     g.restore();
   }

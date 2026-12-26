@@ -222,6 +222,8 @@ public:
     bool WhereIs(const FString& Id, FVector& At, FRotator& Facing, float& SpeedCm) const;
     /** Those within ``WithinCm`` of a place, by id, and where their feet are. */
     TArray<TPair<FString, FVector>> PeopleNear(const FVector& From, float WithinCm) const;
+    /** The nearest officer on foot, else the nearest patrol car, that is drawn. */
+    bool PoliceNear(const FVector& From, float WithinCm, FVector& Out) const;
     /** One message to the sidecar (JSON), nothing waited for. */
     void Tell(const FString& Body);
 
@@ -229,6 +231,8 @@ public:
     static bool IsGround(const AActor* Actor);
     /** The highest ground under (or a little over) a point: anything else in the way -- a car, a
      *  roof, an awning, a planter -- is looked through. False where there is none (a tile not in yet). */
+    /** The right hand of a body on the app's bones: where it is, the way its fingers go and the way its palm faces. */
+    static bool HandOf(const class USkeletalMeshComponent* Body, FVector& At, FVector& Along, FVector& Palm);
     static bool FindGround(const UWorld* World, const FVector& Top, float Down, float& OutZ);
     /** What a signal lens shows to the traffic it faces: ``Ways`` is the junction's light by the
      *  bearing the traffic travels, sixteen of them (the sidecar's lightsNear). */
@@ -254,6 +258,8 @@ public:
     /** The player's wallet and what they owe, in cents (the city server's books). */
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") bool bJoined = false;
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") int64 WalletCents = 0;
+    /** What is on you: what tips, a sale and a till come to. */
+    UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") int64 CashCents = 0;
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") int64 OwedCents = 0;
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") FString Job;
     UPROPERTY(BlueprintReadOnly, Category="Kerbside|Live") TArray<FKerbsideLiveShop> NearbyShops;
@@ -267,6 +273,10 @@ public:
     /** Buy ``Item`` at a nearby shop (one of NearbyShops). */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Live") void Buy(const FString& ShopId, const FString& Item, int32 Quantity = 1);
     UFUNCTION(BlueprintPure, Category="Kerbside|Live") FString WalletText() const;
+    /** What is in the bank, and beside it what is in your pockets (cents). */
+    static FString MoneyText(int64 Card, int64 Cash, const FString& Sign);
+    /** The city's money sign, as the sidecar has it from the rules (docs/city/rules.json currency): never written here. */
+    FString MoneySign;
 
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -294,9 +304,14 @@ private:
         /** What they are doing (a clip's name), how open their mouth is, how far off the ground they are (on a stretcher). */
         FName Act;
         float Mouth = 0.f, Lift = 0.f;
+        /** How full the bag on their arm is; below 0, none. */
+        float Bag = -1.f;
         /** A vehicle's kind, whether it stands parked, and its paint. */
         FName Kind;
         bool bParked = false;
+        /** Its siren going: its lamps flash, front and back by turns. */
+        bool bSiren = false;
+        int32 Flash = 0;
         FLinearColor Paint = FLinearColor::Gray;
         FString Plate, Route, Bound;
         /** How far its wheels have rolled and are steered (radians). */
@@ -337,7 +352,10 @@ private:
     void Dye(USkeletalMeshComponent* Body, int32 Index, int32 Seed) const;
     /** A phone in the right hand of someone on a call, near enough to see one. */
     void HoldPhone(int32 Slot, bool bOn);
+    /** The pistol of an officer who is aiming (docs/174). */
+    void HoldPistol(int32 Slot, bool bOn);
     UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> NpcPhone;
+    UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> NpcPistol;
     /** "police:f" and so on: which body wears that uniform. */
     TMap<FName, int32> Uniforms;
     TSet<FString> Taken;

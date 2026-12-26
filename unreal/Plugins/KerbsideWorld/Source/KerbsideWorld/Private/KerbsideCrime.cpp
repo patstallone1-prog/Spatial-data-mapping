@@ -1,0 +1,150 @@
+#include "KerbsideCrime.h"
+
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Engine/Font.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "KerbsideDoors.h"
+#include "KerbsideJson.h"
+#include "KerbsidePlay.h"
+#include "KerbsideWorldActors.h"
+
+using namespace KerbsideJson;
+
+void UKerbsideCrime::Hold(TArray<FVector2D>& Holds, float From, float To, bool bWasDown)
+{
+    From = FMath::Clamp(From, 0.f, 1.f); To = FMath::Clamp(To, 0.f, 1.f);
+    if (To <= From) return;
+    if (bWasDown && Holds.Num()) Holds.Last().Y = To; else Holds.Emplace(From, To);
+}
+
+TArray<FVector4> UKerbsideCrime::Pieces(const TArray<FVector2D>& Stripes, const TArray<FVector2D>& Holds, float Upto)
+{
+    TArray<double> Cuts = { 0.0, Upto };
+    for (const TArray<FVector2D>* List : { &Stripes, &Holds }) for (const FVector2D& S : *List) for (const double At : { S.X, S.Y }) if (At > 0.0 && At < Upto) Cuts.Add(At);
+    Cuts.Sort();
+    const auto In = [](const TArray<FVector2D>& List, double At) { return List.ContainsByPredicate([At](const FVector2D& S) { return At > S.X && At < S.Y; }); };
+    TArray<FVector4> Out;
+    for (int32 I = 0; I + 1 < Cuts.Num(); ++I)
+    {
+        if (Cuts[I + 1] - Cuts[I] < 1e-6) continue;
+        const double Mid = (Cuts[I] + Cuts[I + 1]) * .5;
+        Out.Emplace(Cuts[I], Cuts[I + 1], In(Stripes, Mid) ? 1.0 : 0.0, In(Holds, Mid) ? 1.0 : 0.0);
+    }
+    return Out;
+}
+
+FLinearColor UKerbsideCrime::ColourOf(bool bWhite, bool bHeld)
+{
+    if (bWhite) return bHeld ? FLinearColor(.1f, .62f, .2f) : FLinearColor(.75f, .06f, .05f);
+    return bHeld ? FLinearColor(.75f, .06f, .05f) : FLinearColor(.012f, .012f, .014f);
+}
+
+FString UKerbsideCrime::DoorId(const FKerbsideDoor& Door)
+{
+    return FString::Printf(TEXT("door:%s:%d:%d"), *Door.Building.ToString(), FMath::RoundToInt32(Door.At.X / 10.0), FMath::RoundToInt32(Door.At.Y / 10.0));
+}
+
+bool UKerbsideCrime::IsLocked(const FKerbsideDoor& Door, bool bShut) const
+{
+    // (A shop past its hours: its deadbolt, till the bar for it is won.)
+    if (bHeard && bShut && Door.Kind == FName(TEXT("shop")) && Door.Opens()) return !Opened.Contains(DoorId(Door));
+    if (!bHeard || Door.Kind != FName(TEXT("home")) || !Door.Opens()) return false;
+    return Door.Building.ToString() != HomeBuilding && !Opened.Contains(DoorId(Door));
+}
+
+void UKerbsideCrime::Try(const TCHAR* Kind, const FString& Id, const FString& What, const TCHAR* Lock, const FVector& At)
+{
+    if (IsBusy()) return;
+    if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld()))
+        Play->Act(TEXT("break_in"), FString::Printf(TEXT("\"kind\":\"%s\",\"id\":%s,\"name\":%s,\"lock\":\"%s\",\"ue\":{\"x\":%.1f,\"y\":%.1f}"), Kind, *Quoted(Id), *Quoted(What), Lock, At.X, At.Y));
+}
+
+void UKerbsideCrime::Read(const TSharedPtr<FJsonObject>& Crime)
+{
+    if (!Crime.IsValid()) return;
+    bHeard = true;
+    HomeBuilding = Str(Crime, TEXT("home"));
+    const TSharedPtr<FJsonObject> Bar = Obj(Crime, TEXT("bar"));
+    State = Str(Bar, TEXT("state")); Name = Str(Bar, TEXT("name")); Left = static_cast<int32>(Num(Bar, TEXT("left")));
+    if (Bar.IsValid())
+    {
+        if (const int32 N = static_cast<int32>(Num(Bar, TEXT("n"))); N != Number)
+        {
+            Number = N; StartedAt = GetWorld()->GetRealTimeSeconds(); Last = -1.f; bSent = bWasDown = false;
+            CrossS = Float(Bar, TEXT("cross_s"), 3.f); LeadS = Float(Bar, TEXT("lead_s"), 1.f);
+            Holds.Reset(); Stripes.Reset();
+            for (const TSharedPtr<FJsonValue>& V : *Arr(Bar, TEXT("stripes")))
+                if (const TArray<TSharedPtr<FJsonValue>>* S = nullptr; V.IsValid() && V->TryGetArray(S) && S->Num() == 2) Stripes.Emplace((*S)[0]->AsNumber(), (*S)[1]->AsNumber());
+        }
+        const TSharedPtr<FJsonObject> Told = Obj(Bar, TEXT("marks"));
+        Words = Str(Told, TEXT("words")); bWon = Flag(Told, TEXT("ok"));
+        Marks.Reset();
+        for (const TSharedPtr<FJsonValue>& V : *Arr(Told, TEXT("pieces")))
+            if (const TArray<TSharedPtr<FJsonValue>>* S = nullptr; V.IsValid() && V->TryGetArray(S) && S->Num() == 4) Marks.Emplace((*S)[0]->AsNumber(), (*S)[1]->AsNumber(), (*S)[2]->AsNumber(), (*S)[3]->AsNumber());
+    }
+    // Let into: once for each time it is said.
+    const TSharedPtr<FJsonObject> Open = Obj(Crime, TEXT("open"));
+    if (const int32 N = static_cast<int32>(Num(Open, TEXT("n"))); N > 0 && N != OpenNumber)
+    {
+        OpenNumber = N;
+        const FString Id = Str(Open, TEXT("id"));
+        Opened.Add(Id);
+        if (Id.StartsWith(TEXT("door:"))) { if (UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>()) Doorways->Use(); }
+        else if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld())) Play->Use(450.f);
+    }
+}
+
+void UKerbsideCrime::Send()
+{
+    bSent = true;
+    FString List;
+    for (const FVector2D& H : Holds) List += FString::Printf(TEXT("%s[%.4f,%.4f]"), List.IsEmpty() ? TEXT("") : TEXT(","), H.X, H.Y);
+    if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld())) Play->Act(TEXT("bar"), FString::Printf(TEXT("\"n\":%d,\"holds\":[%s]"), Number, *List));
+}
+
+void UKerbsideCrime::Tick(float Dt)
+{
+    Super::Tick(Dt);
+    APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    if (!PC) return;
+    if (bStopped != IsBusy()) { bStopped = IsBusy(); PC->SetIgnoreMoveInput(bStopped); }
+    if (State != TEXT("run") || bSent) return;
+    // Enter: thought better of it.
+    if (Last >= 0.f && PC->WasInputKeyJustPressed(EKeys::Enter)) { bSent = true; if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld())) Play->Act(TEXT("bar_off")); return; }
+    const float At = LineAt(static_cast<float>(GetWorld()->GetRealTimeSeconds() - StartedAt), LeadS, CrossS);
+    const bool bDown = PC->IsInputKeyDown(EKeys::SpaceBar);
+    // (Down before the line set off is not held on anything until it does.)
+    if (bDown && At > 0.f) Hold(Holds, FMath::Max(Last, 0.f), At, bWasDown && Last > 0.f);
+    bWasDown = bDown; Last = At;
+    if (At >= 1.f) Send();
+}
+
+TStatId UKerbsideCrime::GetStatId() const { RETURN_QUICK_DECLARE_CYCLE_STAT(UKerbsideCrime, STATGROUP_Tickables); }
+
+void UKerbsideCrime::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const
+{
+    if (!Hud || !Canvas || !IsBusy()) return;
+    UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
+    const float W = Canvas->ClipX, H = Canvas->ClipY, Wide = FMath::Clamp(W * .46f, 360.f, 900.f), High = 34.f, X = (W - Wide) * .5f, Y = H * .64f;
+    const bool bRun = State == TEXT("run");
+    const float At = bRun ? FMath::Clamp(LineAt(static_cast<float>(GetWorld()->GetRealTimeSeconds() - StartedAt), LeadS, CrossS), 0.f, 1.f) : 1.f;
+    const auto Text = [&](const FString& Say, float Top, float Scale, const FLinearColor& Colour)
+    {
+        float TextW = 0.f, TextH = 0.f;
+        Hud->GetTextSize(Say, TextW, TextH, Font, Scale);
+        Hud->DrawRect(FLinearColor(0.f, 0.f, 0.f, .55f), (W - TextW) * .5f - 12.f, Top - 4.f, TextW + 24.f, TextH + 8.f);
+        Hud->DrawText(Say, Colour, (W - TextW) * .5f, Top, Font, Scale);
+    };
+    Hud->DrawRect(FLinearColor(.5f, .5f, .52f, .9f), X - 3.f, Y - 3.f, Wide + 6.f, High + 6.f);
+    Hud->DrawRect(FLinearColor(.012f, .012f, .014f), X, Y, Wide, High);
+    for (const FVector2D& S : Stripes) Hud->DrawRect(FLinearColor(.93f, .93f, .93f), X + Wide * S.X, Y, Wide * (S.Y - S.X), High);
+    // As it goes, and then as it was marked.
+    for (const FVector4& P : Marks.Num() ? Marks : Pieces(Stripes, Holds, At))
+        if (P.Z > 0.0 || P.W > 0.0) Hud->DrawRect(ColourOf(P.Z > 0.0, P.W > 0.0), X + Wide * P.X, Y, Wide * (P.Y - P.X), High);
+    if (bRun) Hud->DrawRect(FLinearColor(1.f, .72f, .1f), X + Wide * At - 2.f, Y - 9.f, 4.f, High + 18.f);
+    if (!Name.IsEmpty()) Text(FString::Printf(TEXT("Break into %s"), *Name), Y - 44.f, 1.1f, FLinearColor::White);
+    if (!Words.IsEmpty()) Text(Words + (bWon ? TEXT("  ·  You are in") : Left > 0 ? FString::Printf(TEXT("  ·  %d %s left"), Left, Left == 1 ? TEXT("try") : TEXT("tries")) : TEXT("  ·  The alarm goes off")), Y + High + 14.f, 1.1f, bWon ? FLinearColor(.45f, .95f, .5f) : FLinearColor(1.f, .55f, .5f));
+    else if (bRun) Text(TEXT("Hold Space on white, let go on black"), Y + High + 14.f, 1.f, FLinearColor(.92f, .92f, .92f));
+}

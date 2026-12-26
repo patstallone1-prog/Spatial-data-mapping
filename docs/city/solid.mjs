@@ -158,7 +158,9 @@ export function createSolid(opts = {}) {
       // (A car held back last frame is drawn where it was held, let go at a car's pace.)
       const h = held.get(v.id);
       v._held = 0;
-      if (h) { const left = Math.max(0, h - S.release_ms * dt); if (left > 0.01) { held.set(v.id, left); v._held = left; holdBack(v, left, HB); v.x = HB.x; v.z = HB.z; v.yaw = HB.yaw; } else held.delete(v.id); }
+      // (One moved by its own rules now is where they have it: held as it was before, it was looked for metres from where it stood.)
+      if (h && v.fixed) held.delete(v.id);
+      else if (h) { const left = Math.max(0, h - S.release_ms * dt); if (left > 0.01) { held.set(v.id, left); v._held = left; holdBack(v, left, HB); v.x = HB.x; v.z = HB.z; v.yaw = HB.yaw; } else held.delete(v.id); }
       // (A parked car set along its kerb before, and not moved since: where it was set.)
       if (v.parked) { const c = parkedAt.get(v.id); if (c && Math.abs(c.bx - v.x) < 0.01 && Math.abs(c.bz - v.z) < 0.01) { v.x += c.dx; v.z += c.dz; v._cached = true; } else { v._cached = false; if (c) parkedAt.delete(v.id); } }
       boxes.set(v.id, boxOf(v, dims, S.car_gap_m / 2));
@@ -276,18 +278,25 @@ export function createSolid(opts = {}) {
         // (Behind one going its own way, in its own lane, it is left a queue's room, not set at
         // its bumper -- where that is not a hop back of a car's length: 12-12.)
         const inline = M.fx * O.fx + M.fz * O.fz > 0.7 && Math.abs((O.x - M.x) * M.fz - (O.z - M.z) * M.fx) < 1.0;
+        // (``found``: there is room within a car's length or three. At the very start of its way there is none further back.)
+        let found = false;
         const clearAt = (queue) => {
-          TB.hl = M.hl + queue / 2;
-          for (let k = 1; k <= 48; k += 1) {
+          TB.hl = M.hl + queue / 2; found = false;
+          for (let k = 1, lx = NaN, lz = NaN; k <= 48; k += 1) {
             back = k * 0.25; holdBack(mover, was + back, HB);
+            if (HB.x === lx && HB.z === lz) break; lx = HB.x; lz = HB.z;
             TB.fx = -Math.sin(HB.yaw || 0); TB.fz = -Math.cos(HB.yaw || 0);
             TB.x = HB.x + TB.fx * queue / 2; TB.z = HB.z + TB.fz * queue / 2;
-            if (!boxesMeet(TB, O)) break;
+            if (!boxesMeet(TB, O)) { found = true; break; }
           }
           TB.x = HB.x; TB.z = HB.z; TB.hl = M.hl;
         };
         clearAt(inline && !mover.bike && !other.bike ? S.queue_m : 0);
         if (inline && back > S.hop_most_m) clearAt(0);
+        // (No room behind it for one that goes by the timetable: it goes on by that. Set back all the same, twelve metres a
+        // round and eight rounds a frame, it was kilometres late in a minute, stood at the start of its way in the lane, and the
+        // street filled up behind it: docs/172, 2026-12-25.)
+        if (!found && !mover.sim) { holdBack(mover, was, HB); mover.x = HB.x; mover.z = HB.z; mover.yaw = HB.yaw; stats.car_brush += 1; continue; }
         // Held from here on, by the rules, until what it met has gone on (``limits``).
         // (``sim``: driven by the rules this frame, on from where it was -- not one put down here.)
         { const k = other.parked ? "parked" : other.moving ? "moving" : "still"; stats.hold_by[k] = (stats.hold_by[k] || 0) + 1; }

@@ -86,7 +86,9 @@ export function artSpots(len, openings, against = [], A = ART) {
 }
 // ``deskModels``: the manager's desk keeps its top, legs and chair, and what is on it is left to
 // desk-kit.mjs (a laptop, papers, a lamp): its spot is put in ``group.userData.desks``.
-export function restaurantScene(T,plan,{doc,name,finish={},shellEnabled=true,deskModels=false,lineModels=false}) {
+//: ``dining``: the tables, what hangs over them, the ledges and the counter's food come as models (dining-kit.mjs),
+//: and so does a café's counter; the pass's shelf, lamps and screen, which hung on nothing, are left out.
+export function restaurantScene(T,plan,{doc,name,finish={},shellEnabled=true,deskModels=false,lineModels=false,dining=false}) {
   const desks=[];
   // Where the line's modelled appliances go when the caller dresses them (line-kit.mjs): their boxes
   // are left out here.
@@ -393,6 +395,7 @@ export function restaurantScene(T,plan,{doc,name,finish={},shellEnabled=true,des
   if(shellEnabled)shell();
   let panel;
   for(const f of plan.fixtures){
+    if(dining&&["table","booth","banquette","ledge"].includes(f.role))continue;
     const kitchen=["bench","pantry","equipment","stock"].includes(f.role),side=kitchen || f.role==="ledge"?f.side:0;
     frame=new T.Matrix4().makeRotationY(f.yaw ?? (side?side*Math.PI/2:0)).setPosition(f.x,f.y||0,f.z);
     if(f.role==="stock" || f.role==="equipment"){
@@ -432,6 +435,7 @@ export function restaurantScene(T,plan,{doc,name,finish={},shellEnabled=true,des
     }
     if(kitchen){bench(f,side?f.d:f.w);continue;}
     const w=f.w;
+    if(dining==="cafe"&&w>=1.6&&!f.stations?.length)continue;
     // A bakery's or a café's counter as the owner's modelled till (line-kit.mjs), where the caller
     // dresses the room with models; its register and cake stand come with it.
     const tillModel=lineModels&&["bakery","cafe"].includes(finish.look)&&w>=1.6&&!f.stations?.length;
@@ -444,7 +448,7 @@ export function restaurantScene(T,plan,{doc,name,finish={},shellEnabled=true,des
     if(!tillModel)for(let t=1;t<(f.tills||1);t++){const tx=x-t*1.1;if(tx<-w/2+.25)break;box(tx,1.08,.01,.1,.16,.1,dark);box(tx,1.24,0,.34,.22,.06,dark);box(tx,1.24,-.032,.3,.18,.005,screen);box(tx,.9,-.2,.38,.1,.36,edge);}
     // The pass behind the counter: a shelf under heat lamps where plates wait, and the order
     // screen the line reads its tickets from.
-    if(f.pass){
+    if(f.pass&&!dining){
       box(0,1.32,.24,Math.min(w,2.4),.03,.3,steel);
       for(let k=-1;k<=1;k++){round(k*Math.min(w,2.4)/3,1.72,.24,.16,.08,.16,lamp);round(k*Math.min(w,2.4)/3,2.1,.24,.012,.72,.012,steel);}
       box(-w*.3,1.62,.38,.48,.3,.03,dark);box(-w*.3,1.62,.365,.44,.26,.008,screen);
