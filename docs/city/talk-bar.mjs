@@ -10,7 +10,7 @@ import { hash32 } from "./people.mjs";
 import { JAW_FPS, MOST, addPackMeta, beatAt, clipFor, doingOf, linesOf, overheard, phoneMonologue, playerVoice, react, reactLines, setPlayerSex, setScript, setVoices, voiceFor } from "./npc-script.mjs";
 
 const CSS = `
-#city-say{position:fixed;left:50%;bottom:132px;transform:translateX(-50%);max-width:min(620px,92vw);display:none;flex-direction:column;align-items:center;gap:7px;z-index:34;pointer-events:none;font:15px/1.35 -apple-system,system-ui,sans-serif}
+#city-say{position:fixed;left:50%;bottom:180px;transform:translateX(-50%);width:max-content;max-width:min(780px,92vw);display:none;flex-direction:column;align-items:center;gap:7px;z-index:34;pointer-events:none;font:15px/1.35 -apple-system,system-ui,sans-serif}
 #city-say.on{display:flex}
 #city-say .line{background:rgba(16,20,24,.82);color:#f4f5f6;border-radius:12px;padding:8px 14px;max-width:100%;text-wrap:balance;text-align:center}
 #city-say .line b{font-weight:650;margin-right:7px;opacity:.75}
