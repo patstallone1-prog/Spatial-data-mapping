@@ -91,19 +91,27 @@ their beat, and in a patrol car on its round.
 | Sight | Sharp to 35 degrees either side, weak to 95, nothing behind. 60 m by day, 34 under a street lamp, 14 in the dark. Buildings, vans and buses hide you; a crowd, standing still or crouching helps; running does not. Whoever is driving sees 0.6 as well: an eye on the road. |
 | Knowing you | Clothes and build against the report. In other clothes it takes him three times as long. |
 | Suspicion | 0 to 1. From 0.25 he looks (over the shoulder it came from), from 0.55 he goes over and looks about, at 1 he calls it in and is after you. No sound alone makes 1, nor anything at all while nobody has reported you. |
-| Losing you | To where he last had you, on the way you were going, a look to both sides and behind, the two nearest places to hide, then corner by corner. Not behind every wall. A car slows to 7 m/s to look along a street. |
+| Noticed | Whoever has you in view turns head and body to you, walks up facing you and stands before you; only what is behind him gets a look over the shoulder first. Somebody further down the street from what he heard is nobody to walk up to. |
+| Losing you | To where he last had you, on the way you were going, a look the way you went, to both sides and behind, at head height, the two nearest places to hide, then corner by corner. Not behind every wall. A car slows to 7 m/s to look along a street. |
 | Tiring | Officers tire by the numbers you do (`vitals.stamina`): 0.35 a second at a run, off what their shift has left them (43 to 214 s of running). Run out, a slow walk. It does not come back within a chase. |
 | Together | What one sees is on the radio 2.5 s later, and no more than he saw. One goes to the last place, one heads you off, two to the ways out, the rest where nobody has looked for a minute. |
 
-Twenty-five chases of each kind (`scripts/chase_runs.mjs`, seeds 0 to 24, 25 December, with tiring), twenty minutes at most:
+Twenty-five chases of each kind (`scripts/chase_runs.mjs`, seeds 0 to 24, 25 December, the evening, with tiring), ten minutes at most:
 
 | You | Got away | Held | Still going |
 |---|---|---|---|
 | run on foot | 3 | 22 | 0 |
-| run, then hide | 10 | 15 | 0 |
-| drive | 18 | 2 | 5 |
+| run, then hide | 12 | 13 | 0 |
+| drive | 15 | 9 | 1 |
 
-Driving is easier here than in play: the one who drives in the run meets no traffic.
+Over 90 seeds, driving: away 48, held 36, still going 6 (it was 18, 2 and 5 of 25). A third of all drivers are never seen at all: they go off quietly before anybody is there.
+No chance is thrown for it. What makes the difference (`police.mjs`): with one of them on your tail **one** other goes past you and slows in front, and the rest wait in a line;
+shut in front and behind at under 2 m/s for 1.2 s, or stopped by one of them for 2.5 s, is a stop; a plate one of them read (26 m, 1.4 s) is known to every car, for that car only;
+and a second car is sent to where you are heading. Tried and left out, as they did not help: the way you drove off told by the caller, slower guesses of who is where first, ways out by
+who can be there before you.
+**The aim was about half; held is 4 in 10, not half.** And those runs are on the street map with nobody else on it. In the real city (`server/live`, traffic and all) the car that goes past you
+has **not been seen to happen**: in eight short drives there no car ever stood in front with another behind. Three of five longer tries ended with no stop, two with a stop by the one behind.
+Driving is still easier here than in play: the one who drives in the run meets no traffic.
 
 No id and nothing an officer thinks is ever on the screen (`tests/live_robbery.test.mjs`): what he thinks is seen from what he does.
 
@@ -122,12 +130,15 @@ One turn on 25 December, by day, about 17 frames a second (`quality-1225/u3` on 
 the cars and the time left, "The police see you" in red without a clock, the yellow bar falling as you run, "R: Put your hands up".
 
 A second turn that evening, by day (`quality-1225/u4`, 190 pictures), was for six things. **One was seen, the arrest**: the officer kneels over you as you lie in the road, then ARRESTED
-over a blue screen, then the summons on the phone (p107 to p117). It has two faults, both there to see:
-- For about three seconds after you are held you go on running on the spot, with the officer kneeling in the same place (p103, p105).
-- At ARRESTED you stand up at once, while the officer still kneels, through your legs (p113 to p117).
+over a blue screen, then the summons on the phone. It had two faults: you ran on the spot for some three seconds after you were held, and at ARRESTED you stood up through the officer.
+And an officer who had noticed you showed you his back: the look over the shoulder, a captured move that turns the body, went on under his walk.
 
-**Not seen:** a group spreading out, and one heading you off: you were held 16 seconds into the run. **Not clear:** the glance, the walk over and the look round. The rules had one officer
-do all three (p005 to p016), but in the pictures his back is to you throughout: he takes a few steps, then turns aside and looks down. No player would read that as having been noticed.
+**All three put right and seen the same evening, by day** (`quality-1225/u5`):
+- p132 to p143: the officer turns to you, head and body, comes up facing you with his head level, and stands before you.
+- p167 to p172: from the first picture with "has you on the ground" you no longer run; you go down by the captured fall and lie there, the officer on a knee beside you.
+- p173 to p179: under ARRESTED the picture goes quite dark, and comes up again under the next card with you on your feet and no officer there. Nobody is seen getting up.
+
+**Not seen:** a group spreading out, one heading you off, one looking round for you after losing you, and the car that goes past you: those only in the rules' own tests and runs.
 
 ## 6. What is not so yet
 
