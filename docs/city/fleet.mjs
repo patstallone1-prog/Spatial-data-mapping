@@ -1480,7 +1480,7 @@ export class City {
     // Its spots at the kerb at each end: pulled out of and in to (view.mjs eases the car there).
     leg.route = { pts, s: S, halves, classes, parks, ids, lanes, oneways, bikes, twins, length: S[S.length - 1], mode: "drive", bike: Boolean(v?.bike),
       startSpot: backOut ? { x: a.x, z: a.z, yaw: a.yaw, lot: true, back: backOut, ...(a.street ? { streetStall: { side: streetStallFrame(a).side } } : {}) } : (a.edge && !a.garage) || a.lot ? { x: a.x, z: a.z, yaw: a.yaw, kerb: Boolean(a.edge && !a.garage && !a.lot) } : a.locked ? { x: a.x, z: a.z, yaw: a.yaw, lock: a.lock } : null,
-      endSpot: (b.edge && !b.garage) || b.lot ? { x: b.x, z: b.z, yaw: b.yaw, ...(b.street && intoOf ? { streetStall: { side: streetStallFrame(b).side } } : {}) } : b.locked ? { x: b.x, z: b.z, yaw: b.yaw, lock: b.lock } : null };
+      endSpot: (b.edge && !b.garage) || b.lot ? { x: b.x, z: b.z, yaw: b.yaw, ...(b.lot ? { lot: true } : {}), ...(b.street && intoOf ? { streetStall: { side: streetStallFrame(b).side } } : {}) } : b.locked ? { x: b.x, z: b.z, yaw: b.yaw, lock: b.lock } : null };
     return leg.route;
   }
   // -- days --------------------------------------------------------------------------------------
