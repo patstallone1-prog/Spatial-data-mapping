@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from texts_plain import WHAT as TEXTS  # noqa: E402
 
 POLITE = re.compile(r"\b(sorry|thanks|thank you|please|okay|hon|dear|excuse me|pardon|welcome|appreciate|my apologies|sweetheart|darling|honey)\b", re.I)
 ROUGH = re.compile(r"\b(fuck\w*|motherfuck\w*|shit\w*|bullshit|horseshit|asshole\w*|ass|dumbass|jackass|smartass|\w+-ass|goddamn\w*|damn\w*|dammit|hell|bastard\w*|son of a bitch|bitching|prick\w*|dick|dickhead\w*|crap\w*|piss\w*|screw(ed)?|balls|bullcrap|arse)\b", re.I)
@@ -192,7 +193,17 @@ def main(old, out, raws):
             got = parse(row)
             row["form"] = "call" if row["form"] == "whole" else row["form"]
             base = {k: row.get(k) for k in ("id", "section", "tag", "form", "card", "shape", "model") if row.get(k)}
-            if row["form"] == "list":
+            if row["section"].startswith("text."):      # (Typed, not said: as it was typed, with the slots its moment has to have.)
+                _, must, may = TEXTS[row["section"][5:]]
+                for i, t in enumerate(NUM.sub("", r.strip()).strip('" ') for r in row["text"].splitlines() if NUM.match(r.strip())):
+                    total += 1
+                    slots, plain = set(re.findall(r"\{(\w+)\}", t)), re.sub(r"\{\w+\}", "seven", t)
+                    f = "slots" if not set(must.split()) <= slots or slots - set(f"{must} {may}".split()) else fault(plain, 20) or ("copy" if seen.copy(plain, row["section"]) else None)
+                    why[f or "kept"] += 1
+                    if not f:
+                        seen.add(plain, row["section"])
+                        kept.append({**base, "id": f"{row['id']}#{i}", "t": t})
+            elif row["form"] == "list":
                 for i, t in enumerate(got):
                     total += 1
                     f = fault(t, 20 if row["section"].startswith("talk") else 17)

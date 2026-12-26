@@ -15,7 +15,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import calls_plain as C
-import places as P  # noqa: E402  (the situations, by section)
+import places as P
+import texts_plain as T  # noqa: E402  (the situations, by section)
 from cards import MANNER, RULES, SWEARS, TEMPER_SAYS, TEMPERS, cards  # noqa: E402
 
 CARDS = cards()
@@ -224,6 +225,16 @@ def calls_whole():
         n += 1
 
 
+def texts():
+    for place, (why, must, may) in T.WHAT.items():
+        kind = place.split(".")[0]
+        have = "\n".join([*(f"Each one has to have {{{k}}} in it, written just like that: it's filled in with {T.MEANS[k]}." for k in must.split()), *(f"It may have {{{k}}}: {T.MEANS[k]}." for k in may.split())])
+        for i in range(4):
+            r = rng("text", place, i)
+            yield {"id": f"text.{place}.{i}", "section": f"text.{place}", "tag": "", "form": "list", "n": 12, "max": 460, "system": "You write down what people really type to each other. Plain, hurried, ordinary. Not allowed: slurs, anything sexual, real people, real companies.",
+                   "user": T.ASK.format(who=T.WHO[kind], why=why, slots=have + "\n" if have else "", shown="\n".join(r.sample(T.SHOWN, 6)), n=12)}
+
+
 def overheard():
     for i, (key, types, a, b, about) in enumerate(P.PAIRS):
         for k in range(5):
@@ -233,7 +244,7 @@ def overheard():
                    "user": P.OVER_ASK.format(shown=some.replace("a: ", "A: ").replace("b: ", "B: "), a=a, b=b, about=about, twist=r.choice(P.TWISTS), sweary=r.choice(P.OVER_SWEARS))}
 
 
-PARTS = {"whole": calls_whole, "react": reactions, "danger": danger, "rob": robbing, "known": known, "police": police, "clerk": clerks, "official": officials,
+PARTS = {"whole": calls_whole, "text": texts, "react": reactions, "danger": danger, "rob": robbing, "known": known, "police": police, "clerk": clerks, "official": officials,
          "face": faces, "talk": topics, "call": calls, "over": overheard}
 
 
