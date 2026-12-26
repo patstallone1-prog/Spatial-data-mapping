@@ -260,7 +260,7 @@ export class LiveCity {
   frameVehicles(tt, tsec, dt, focus) {
     const c = this.city, D = this.drivers, out = [], sim = [], legOf = new Map(), R = this.R;
     const limitAt = (model) => (cls) => { const top = SPEED_MS[cls || "residential"] * (model === "bus" || model === "box_truck" ? 0.8 : 0.95); return model === "bike" ? Math.min(BIKE_TOP_MS, top) : top; };
-    const parkedAt = (base, spot) => Object.assign(base, { x: spot.x, z: spot.z, yaw: spot.yaw ?? 0, moving: false, parked: true, speed: 0 });
+    const parkedAt = (base, spot) => Object.assign(base, { x: spot.x, z: spot.z, yaw: spot.yaw ?? 0, moving: false, parked: true, speed: 0, noseIn: Boolean(spot.street || spot.streetStall || spot.spot?.street) });
     let gateLoads = null; this.parkedNow.length = 0;
     for (const e of this.scan.vehicles) {
       const v = e.v, s0 = e.s;
@@ -348,7 +348,7 @@ export class LiveCity {
         const looking = r0.pull?.phase === "look", back = (looking || r0.pull?.phase === "back") && route.startSpot?.back, going = back && !looking && r0.pull.u < 1;
         if (back) pos = { ...pos, ...alongBackOut(back, looking ? 0 : r0.pull.u) };
         Object.assign(base, pos, { moving: Math.abs(r0.v) > 0.2 || Boolean(going), speed: going ? PULL.back_speed : Math.abs(r0.v), held: r0.held || 0, braking: Boolean(r0.braking), signal: r0.signal || 0, reversing: Boolean(r0.reversing || (going && !r0.pull.in)),
-          sim: !r0.jump && !back, simX: pos.x, simZ: pos.z, ends: Math.min(r0.d, route.length - r0.d), routeRef: route, routeD: r0.d, routeSide: side });
+          sim: !r0.jump && !back, inStall: Boolean(back), simX: pos.x, simZ: pos.z, ends: Math.min(r0.d, route.length - r0.d), routeRef: route, routeD: r0.d, routeSide: side });
         out.push(base);
       }
     }
@@ -450,7 +450,8 @@ export class LiveCity {
     const A = outline(base, VEHICLE_DIMS), near = []; this.setAlong.delete(base.id);
     for (const o of [...this.parkedNow, ...this.vehicles]) if (o.id !== base.id && o.parked && Math.abs(o.x - base.x) < 18 && Math.abs(o.z - base.z) < 18) near.push(outline(o, VEHICLE_DIMS));
     const meets = (a) => near.some((b) => intoBoxes(a, b) > 0.1);
-    if (meets(A)) for (let k = 1; k <= 32; k += 1) for (const sg of [-1, 1]) {
+    // (Not one nose in at a stall off a lane: along its own heading that is out into the lane, and the street stood behind it.)
+    if (!base.noseIn && meets(A)) for (let k = 1; k <= 32; k += 1) for (const sg of [-1, 1]) {
       const a = { ...A, x: A.x + A.fx * sg * k * 0.25, z: A.z + A.fz * sg * k * 0.25 };
       if (meets(a) || this.city.footprintAt(a.x, a.z)) continue;
       this.setAlong.set(base.id, { x0: base.x, z0: base.z, x: a.x, z: a.z }); base.x = a.x; base.z = a.z; this.parkedNow.push(base); return base;

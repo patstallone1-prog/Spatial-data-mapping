@@ -51,7 +51,7 @@ export async function overlaps({ minutes = 10, seed = 0, how = "quiet", area = [
     const S = live.streets, inCity = (q) => q.x > -1935 && q.x < -1310 && q.z > -590 && q.z < -310,   // (the tiles that are built, 60 m in from their edge, and as far as is told of in from the edge of ``area``, where every car that leaves it stands on one point)
       mid = { x: -1620, z: -450 }, nodes = [...S.reach].filter((i) => inCity(S.nodes[i]) && Math.hypot(S.nodes[i].x - mid.x, S.nodes[i].z - mid.z) < 420);
     let cur = nodes[Math.floor(r() * nodes.length)], nxt = null, from = null; const you = { x: S.nodes[cur].x, z: S.nodes[cur].z, yaw: 0 }, driving = how === "drive";
-    const open = new Map(), pairs = [], stood = new Map(); let dist = 0, time = 0, wait = 0, cars = 0, steps = 0, waits = [], chased = 0;
+    const open = new Map(), pairs = [], stood = new Map(), longest = new Map(); let dist = 0, time = 0, wait = 0, cars = 0, steps = 0, waits = [], chased = 0;
     for (let k = 0; k < minutes * 60 / step_s; k += 1) {
       const t = k * step_s;
       // You: by the streets from corner to corner, at a walk, at a run when they are after you, or in a car.
@@ -77,13 +77,13 @@ export async function overlaps({ minutes = 10, seed = 0, how = "quiet", area = [
           e.s += step_s; e.deep = Math.max(e.deep, deep); if (!(Math.abs(v.speed || 0) > 0.2) && !(Math.abs(q.speed || 0) > 0.2)) e.still += step_s;
         }
         for (const [key, e] of open) if (!now.has(key)) { open.delete(key); pairs.push(e); }
-        for (const v of live.vehicles) if (v.sim) { dist += Math.abs(v.speed || 0) * step_s; time += step_s; const w = (Math.abs(v.speed || 0) < 0.3 ? (stood.get(v.id) || 0) + step_s : 0); stood.set(v.id, w); if (w > wait) wait = w; if (w > 0 && Math.abs(w - 60) < step_s / 2) waits.push(v.id); }
+        for (const v of live.vehicles) if (v.sim) { dist += Math.abs(v.speed || 0) * step_s; time += step_s; const w = (Math.abs(v.speed || 0) < 0.3 ? (stood.get(v.id) || 0) + step_s : 0); stood.set(v.id, w); if (w > wait) wait = w; if (w > 60) { const l = longest.get(v.id) || longest.set(v.id, { id: v.id, s: 0, why: {} }).get(v.id), st = live.drivers.stateOf(v.id), y = st?.reason || "?"; if (w >= l.s) Object.assign(l, { s: w, to: t, x: v.x, z: v.z, model: v.model, on: st?.blockedBy || st?.waitsOn || st?.leader || null }); l.why[y] = (l.why[y] || 0) + step_s; } if (w > 0 && Math.abs(w - 60) < step_s / 2) waits.push(v.id); }
         cars += live.vehicles.filter((v) => v.sim).length; steps += 1;
       }
       at.ms += step_s * 1000;
     }
     for (const e of open.values()) pairs.push(e);
-    return { how, seed, pairs, mean_ms: dist / Math.max(1, time), wait_s: wait, over_a_minute: waits.length, knots: live.knots?.count || null, cars: cars / Math.max(1, steps), chased };
+    return { how, seed, longest: [...longest.values()].sort((a, b) => b.s - a.s).slice(0, 12), pairs, mean_ms: dist / Math.max(1, time), wait_s: wait, over_a_minute: waits.length, knots: live.knots?.count || null, cars: cars / Math.max(1, steps), chased };
   } finally { Object.defineProperty(performance, "now", { value: real, configurable: true, writable: true }); }
 }
 export function told(runs) {
@@ -91,6 +91,8 @@ export function told(runs) {
   const all = runs.flatMap((q) => q.pairs), out = [`${runs[0].how}: ${runs.length} runs, ${all.length} pairs, over half a second ${all.filter((e) => e.s > 0.5).length}, standing ${all.filter((e) => e.still > 0.3).length}; ${runs.reduce((s, q) => s + q.cars, 0) / runs.length | 0} cars driven, mean ${(runs.reduce((s, q) => s + q.mean_ms, 0) / runs.length).toFixed(2)} m/s, longest wait ${Math.max(...runs.map((q) => q.wait_s)).toFixed(0)} s, waits of a minute ${runs.reduce((s, q) => s + q.over_a_minute, 0)}${runs[0].chased ? `, chased ${runs.map((q) => q.chased.toFixed(0)).join("/")} s` : ""}`];
   // (A bus and a car nose to nose: server/live/knots.mjs.)
   { const n = runs.map((q) => q.knots).filter(Boolean), sum = (k) => n.reduce((t, q) => t + q[k], 0); if (n.length) out.push(`  bus and car nose to nose ${sum("knots")}: the car backed up ${sum("backed")}, the bus let through it ${sum("through")}`); }
+  // (Who waited longest, where, and what for: the seconds under each reason since it had stood a minute.)
+  for (const l of runs.flatMap((q) => q.longest || []).sort((a, b) => b.s - a.s).slice(0, 8)) out.push(`  waited ${l.s.toFixed(0)} s to ${l.to.toFixed(0)}: ${l.id} ${l.model} at ${l.x.toFixed(0)},${l.z.toFixed(0)}, ${Object.entries(l.why).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => `${k} ${v.toFixed(0)}`).join(", ")}; for ${l.on}`);
   for (const [k, b] of [...by].sort((x, y) => y[1].s - x[1].s)) out.push(`  ${String(b.n).padStart(5)} ${k.padEnd(52)} over 0.5 s ${String(b.long).padStart(4)}  standing ${String(b.still).padStart(4)}  longest ${b.most.toFixed(1)} s`);
   return out.join("\n");
 }

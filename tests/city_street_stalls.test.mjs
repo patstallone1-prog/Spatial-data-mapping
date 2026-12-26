@@ -186,3 +186,9 @@ test("never on past the stall's run-in and back: the way along the lane only goe
     }
   }
 });
+
+test("two given one stall: neither is set along its own heading, out into the lane", async () => {
+  const { LiveCity } = await import("../server/live/sim.mjs"), other = { id: "x", model: "sedan", x: 0, z: 0, yaw: 0.9, parked: true };
+  const at = (noseIn) => LiveCity.prototype.besideOthers.call({ setAlong: new Map(), parkedNow: [other], vehicles: [], city: { footprintAt: () => null } }, { id: "y", model: "sedan", x: 0, z: 0, yaw: 0.9, parked: true, noseIn });
+  const stall = at(true), kerb = at(false); assert.deepEqual([stall.x, stall.z], [0, 0]); assert.ok(Math.hypot(kerb.x, kerb.z) > 4, "at the kerb the later one goes along it");
+});
