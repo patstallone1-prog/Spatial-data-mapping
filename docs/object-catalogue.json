@@ -206,7 +206,7 @@
       "road": "ground.road", "road_edge_underlay": "ground.road", "tunnel_road": "ground.road", "tunnel_floor": "ground.road", "parking_lot": "ground.road",
       "parking_bays": "ground.road", "parking_aisle": "ground.road", "service_yard": "ground.road", "bridge": "ground.deck",
       "marking": "ground.paint", "crossing": "ground.paint", "crossing_edges": "ground.paint", "tunnel_marking": "ground.paint",
-      "court_line": "ground.paint", "bike": "ground.paint", "furniture:road_legend": "ground.paint", "furniture:curb_zone": "ground.paint",
+      "court_line": "ground.paint", "bike": "ground.paint", "busway": "ground.paint", "furniture:road_legend": "ground.paint", "furniture:curb_zone": "ground.paint",
       "furniture:bus_zone": "ground.paint",
       "walk": "ground.sidewalk", "walk_narrow": "ground.sidewalk", "walk_underlay": "ground.sidewalk", "walk_fill_underlay": "ground.sidewalk", "island_underlay": "ground.sidewalk", "sign_footing": "ground.sidewalk", "front_walk": "ground.sidewalk",
       "plaza": "ground.sidewalk", "tunnel_walk": "ground.sidewalk", "transit_island": "ground.sidewalk", "median": "ground.sidewalk",

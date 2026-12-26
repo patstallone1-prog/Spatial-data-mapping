@@ -223,3 +223,11 @@ def test_the_freeze_walk_walks():
     cpp = (Path(__file__).parents[1] / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideWorldActors.cpp").read_text()
     assert "MoveForward(float Value) { ForwardHeld = Tour.Num() ? TourWalk : Value; }" in cpp
     assert "TourWalk = bHeldUp ? 0.f : Stop.Walk;" in cpp
+
+
+def test_a_busways_red_lanes_are_paint_like_a_bike_lane():
+    """Van Ness's rapid-transit lanes (module 14) are a surface of the export: one the importer did not know stopped a whole area."""
+    from smc.world import catalogue
+
+    found = catalogue.load(ROOT / "docs/object-catalogue.json")
+    assert catalogue.archetype("busway", found) == catalogue.archetype("bike", found) is not None
