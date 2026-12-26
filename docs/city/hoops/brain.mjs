@@ -38,7 +38,7 @@ function withBall(p, g, h) {
   const w = p.want, others = g.against(p).map((o) => o.seen(g)), s = p.seen(g), P = pressureOn(s, others, h), d = rimDist(h, p.x, p.z), held = g.t - (p.caught || 0), M = p.plan2 ||= { t: g.t, what: null };
   if (p.shot || p.act?.kind === "shot") return; if (p.pend) { if (p.pend.kind === "shot" && !p.pend.stop) drive(p, h, others); return; }
   // Won off the other side: out past the arc with it first.
-  if (g.clear) { if (d > g.court.arc + 0.15) { g.clear = false; } else if (p.mode === 3 && p.used) { const m = outlet(p, g, true); if (m) p.pass(g, m); else if (held > 2.5) g.clear = false; return; } else {
+  if (g.clear) { if (d > g.court.arc + 0.15) { g.clear = false; p.mind = 0.5 + g.rng() * 0.8; M.what = "wait"; } else if (p.mode === 3 && p.used) { const m = outlet(p, g, true); if (m) p.pass(g, m); else if (held > 2.5) g.clear = false; return; } else {
       // (Round the court side of the hoop, never along the fence behind it.)
       const off = clamp(Math.atan2(p.z - h.z, -h.dir * (p.x - h.x)), -1.1, 1.1), r = g.court.arc + 0.6; run(p, h.x - h.dir * Math.cos(off) * r, clamp(h.z + Math.sin(off) * r, -g.court.w / 2 + 0.7, g.court.w / 2 - 0.7), 4); if (held > 5) g.clear = false; return; } }
   if (g.alone) return shootAround(p, g, h, d);
@@ -48,12 +48,13 @@ function withBall(p, g, h) {
     const m = outlet(p, g, false), there = m ? worth(m, g, h, others, m.x, m.z) : 0;
     const D = chooseShot(s, h, others), lane = laneOpen(s, others, h, 0.75);
     if (D.act === "layup" || (D.act === "floater" && g.rng() < 0.5) || (D.act === "turnlayup" && d < 1.8)) { p.shoot(g, { slip: p.slip(g) }); return; }
-    if (d < 2.4 && D.act && held > 0.3 && g.rng() < 0.6) { p.shoot(g, { slip: p.slip(g) }); return; }
+    if (d < 2.4 && D.act && held > 0.25 && g.rng() < 0.6) { p.shoot(g, { slip: p.slip(g) }); return; }
     if (m && (there > here + 0.16 - late * 0.1 || P.crowd > 0.75 || p.used) && g.rng() < 0.5 + 0.4 * p.skill.pass) { p.pass(g, m); return; }
-    if (D.act && here > 0.98 - late * 0.62 - 0.25 * (p.used ? 1 : 0) - (P.gap > 2.2 ? 0.22 : 0) && d < g.court.arc + 1.4 && g.rng() < 0.55) { if (P.gap < 1.6 && !p.used && g.rng() < 0.22) p.fake(g); else p.shoot(g, { slip: p.slip(g) }); return; }
+    if (D.act && D.act !== "stepback" && here > 0.9 - late * 0.55 - 0.25 * (p.used ? 1 : 0) - (P.gap > 2 ? 0.3 : 0) - 0.24 * (p.skill.shoot - p.skill.speed) && d < g.court.arc + 1.4 && g.rng() < 0.55) { if (P.gap < 1.6 && !p.used && g.rng() < 0.22) p.fake(g); else p.shoot(g, { slip: p.slip(g) }); return; }
+    if (p.used && held > 2.5 && d > 9) { const q = outlet(p, g, true); if (q) { p.pass(g, q); return; } }
     if (p.used && held > 2 && D.act) { p.shoot(g, { slip: p.slip(g) }); return; }
     if (!p.used) {
-      M.what = lane || g.rng() < 0.32 + 0.3 * p.skill.handle ? "drive" : g.rng() < 0.6 ? "probe" : "wait"; M.side = g.rng() < 0.5 ? 1 : -1;
+      M.what = g.rng() < (lane ? 0.72 : 0.22) + 0.3 * (p.skill.handle - 0.3) ? "drive" : g.rng() < 0.6 ? "probe" : "wait"; M.side = g.rng() < 0.5 ? 1 : -1;
       if (P.gap < 1.5 && p.dribbling && g.rng() < 0.18 + 0.4 * p.skill.handle) p.change(g);
       if (held > 7) M.what = "drive"; p.mind += M.what === "drive" ? 0.35 : 0.3;
     }

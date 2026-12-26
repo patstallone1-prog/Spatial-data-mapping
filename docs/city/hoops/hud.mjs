@@ -6,7 +6,7 @@ const CSS = `
 .hoops-bar.on{opacity:1}
 .hoops-bar i{position:absolute;left:0;right:0;bottom:0;height:100%}
 .hoops-bar b{position:absolute;left:-1px;right:-1px;height:4px;margin-bottom:-2px;background:#fff;box-shadow:0 0 5px #000}
-.hoops-bar u{position:absolute;left:0;right:0;top:0;background:#0b0e14b8}
+.hoops-bar u{position:absolute;left:0;right:0;top:0;background:#0b0e1466}
 .hoops-say{position:absolute;left:50%;top:50%;margin:-150px 0 0 140px;padding:3px 9px;border-radius:8px;background:#0b0e14c0;opacity:0;transition:opacity .25s;white-space:nowrap}
 .hoops-say.on{opacity:1}
 .hoops-score{position:absolute;left:50%;top:14px;transform:translateX(-50%);padding:6px 16px;border-radius:10px;background:#0b0e14b0;font-size:16px;letter-spacing:.02em;font-variant-numeric:tabular-nums}

@@ -141,7 +141,9 @@ export class Player {
       return D;
     }
     const slow = D.act === "pullup" || D.act === "stepback" ? 2.1 : 1.7;
-    this.wait({ kind: "shot", ball: true, stop: true, late: 1.6, lost: () => { this.intent = null; }, ready: () => { this.want.face = Math.atan2(h.x - this.x, h.z - this.z); if (!ball() || hyp(this.vx, this.vz) > slow || !this.turned(h)) return false; this.plan = this.planJumper(g, D, h); return Boolean(this.plan); }, go: () => this.startShot(g, this.plan) });
+    this.wait({ kind: "shot", ball: true, stop: true, late: 2, lost: () => { this.intent = null; }, ready: () => { this.want.face = Math.atan2(h.x - this.x, h.z - this.z);
+      // (Right under the ring there is only the net to hit: a step out from it first.)
+      const d = rimDist(h, this.x, this.z), under = d < 0.7 || (this.x - h.x) * h.dir > 0.1; if (under && this.pend && !(this.used && this.mode === 3)) { this.pend.stop = false; const z = this.z - h.z, a = Math.atan2(-h.dir * 1.1, z); this.want.x = Math.sin(a) * 2.2; this.want.z = Math.cos(a) * 2.2; return false; } if (this.pend) this.pend.stop = true; if (!ball() || hyp(this.vx, this.vz) > slow || !this.turned(h)) return false; this.plan = this.planJumper(g, D, h); return Boolean(this.plan); }, go: () => this.startShot(g, this.plan) });
     return D;
   }
   turned(h, most = 1.25) { return Math.abs(wrap(Math.atan2(h.x - this.x, h.z - this.z) - this.yaw)) < most; }
@@ -218,7 +220,7 @@ export class Player {
   releaseShot(g, at) {
     const S = this.shot, I = this.intent, h = S.h, p = g.ball.b.p; S.gone = true; S.let = at;
     const c = g.contest(this); S.contest = c.jump; S.gap = c.gap;
-    const hard = hardness({ act: S.act, d: S.act === "layup" || S.act === "turnlayup" ? S.d : rimDist(h, this.x, this.z), gap: c.gap, contest: c.jump, tired: this.tired }), odds = oddsOf(S.bar, at, Math.max(hard, S.hard * 0.9), this.skill.shoot) * (Math.abs(S.side) > 0.2 ? 0 : 1 - Math.abs(S.side));
+    const hard = hardness({ act: S.act, d: S.act === "layup" || S.act === "turnlayup" ? S.d : rimDist(h, this.x, this.z), gap: c.gap, contest: c.jump, tired: this.tired }), odds = oddsOf(S.bar, at, Math.max(hard, S.hard * 0.9), this.skill.shoot) * (Math.abs(S.side) > 0.2 ? 0 : 1 - Math.abs(S.side)) * (1 - 0.25 * c.jump);
     S.odds = odds; const make = g.rng() < odds, th = throwFor([...p], h, g.court.hoops.indexOf(h), g.env, { make, early: at - S.bar.mid, side: S.side, act: S.act, rng: g.rng });
     g.release("shot", this, th.v, th.w); S.will = th.will; this.mode = 0; this.intent = null; this.used = false;
     g.shotUp?.(this, S);

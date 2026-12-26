@@ -61,7 +61,10 @@ export class AimLine {
 }
 //: All of it for one game: {group, ball, update(game, dt)}.
 export function gameDraw(THREE, court) {
-  const group = new THREE.Group(), ball = ballMesh(THREE), nets = court.hoops.map((h) => new Net(THREE, h)), aim = new AimLine(THREE); group.add(ball, aim.group, ...nets.map((n) => n.mesh));
+  // (Whose side: a ring on the ground under each team mate, brighter under the one a pass would go to.)
+  const rings = Array.from({ length: 9 }, () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.42, 36), new THREE.MeshBasicMaterial({ color: 0x7fd4ff, transparent: true, opacity: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); m.rotation.x = -Math.PI / 2; m.visible = false; m.renderOrder = 4; return m; });
+  const sides = (g) => { const L = g.me ? g.mates(g.me) : []; rings.forEach((r, i) => { const p = L[i]; r.visible = Boolean(p); if (!p) return; r.position.set(p.B.x, 0.02, p.B.z); r.material.opacity = g.line?.to === p ? 0.95 : 0.4; }); };
+  const group = new THREE.Group(), ball = ballMesh(THREE), nets = court.hoops.map((h) => new Net(THREE, h)), aim = new AimLine(THREE); group.add(ball, aim.group, ...rings, ...nets.map((n) => n.mesh));
   group.position.set(court.x, court.y, court.z); group.rotation.y = court.a || 0;
-  return { group, ball, nets, aim, update(g, dt) { const b = g.ball.b; ball.position.set(b.p[0], b.p[1], b.p[2]); ball.quaternion.set(b.q[0], b.q[1], b.q[2], b.q[3]); for (const n of nets) n.step(dt, b.p); aim.show(g.line, dt); }, dispose() { group.removeFromParent(); for (const n of nets) { n.g.dispose(); n.mesh.geometry.dispose(); n.mesh.material.dispose(); } aim.dots.geometry.dispose(); aim.ring.geometry.dispose(); aim.mat.dispose(); } };
+  return { group, ball, nets, aim, update(g, dt) { const b = g.ball.b; ball.position.set(b.p[0], b.p[1], b.p[2]); ball.quaternion.set(b.q[0], b.q[1], b.q[2], b.q[3]); for (const n of nets) n.step(dt, b.p); aim.show(g.line, dt); sides(g); }, dispose() { group.removeFromParent(); for (const r of rings) { r.geometry.dispose(); r.material.dispose(); } for (const n of nets) { n.g.dispose(); n.mesh.geometry.dispose(); n.mesh.material.dispose(); } aim.dots.geometry.dispose(); aim.ring.geometry.dispose(); aim.mat.dispose(); } };
 }
