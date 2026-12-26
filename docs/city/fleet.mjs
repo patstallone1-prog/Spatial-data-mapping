@@ -3520,7 +3520,7 @@ export const TRAFFIC = { approach_m: 55, cross_gap_s: 4, tie_s: 1.0, walk_ahead_
   // No queue stands for good: a car held behind another for ``stuck_queue_s`` with no light or
   // stop sign holding it creeps on. A car at the end of its leg pulls in and is parked at once.
   // (Someone in the road is always waited for.)
-  stuck_queue_s: 8, release_s: 4, deadlock_s: 20,
+  stuck_queue_s: 8, release_s: 4, deadlock_s: 20, back_out_m: 9, back_wait_s: 10, give_up_s: 60,
   // Lanes: a change takes ``lane_change_s``, looked at once a second, never within a junction.
   // A car stood still in a junction's box for ``box_clear_s`` is driven out of it at
   // ``clear_speed`` (through whatever holds it: a jam must not lock the junction). Cars within
@@ -3539,7 +3539,7 @@ export const TRAFFIC = { approach_m: 55, cross_gap_s: 4, tie_s: 1.0, walk_ahead_
   // marked (the solid lane line of the approach: docs/126 laneLineApproach), ``clear_m`` (out of
   // the crosswalk) elsewhere -- a turn the car cannot get into its lane for in time is not made:
   // it goes straight on, and the way is planned again from there.
-  lane_change_s: 3.5, change_min_m: 20, change_max_m: 80, side_ms: 1.2, change_min_v: 1.2, solid_m: 20, clear_m: 6, box_clear_s: 5, clear_speed: 3, predict_r_m: 9, predict_s: [0.5, 1, 1.5], push_s: 1.2, push_speed: 3,
+  lane_change_s: 3.5, change_min_m: 20, change_max_m: 80, side_ms: 1.2, change_min_v: 1.2, solid_m: 20, clear_m: 6, box_clear_s: 5, clear_speed: 3, stood_box_s: 20, stood_clear_m: 2.3, predict_r_m: 9, predict_s: [0.5, 1, 1.5], push_s: 1.2, push_speed: 3,
   // Going round (after the steering behaviours of Godot's and GDQuest's toolkits: arrive, avoid):
   // what stands in the lane -- someone, a crashed car, your car -- for ``dodge_after_s`` is gone
   // round at ``dodge_speed``, ``dodge_clear_m`` clear of it, a metre sideways for every
@@ -4468,6 +4468,20 @@ export class Drivers {
               const op = pos.get(oid), ost = this.cars.get(oid);
               if (ost && ost.v < 1 && !arrived(op.c, ost) && inTheWay(op.x, op.z, op.yaw, op.c.length)) { jammed = true; st.waitsOn = oid; }
             });
+            // (Room for its whole length, behind those already in the box for the same way out: each saw the one place free,
+            // and the second stood in the box for good, 2026-12-25.)
+            if (!jammed) {
+              let need = c.length + T.gap_m, tail = null, td = Infinity;
+              for (const o of box.values()) if (o.id !== c.id && (o.entered || o.at < (mine?.at ?? tsec)) && o.outU[0] * J.outU[0] + o.outU[1] * J.outU[1] > 0.9) need += (pos.get(o.id)?.c.length || 4.5) + T.gap_m;
+              if (need > c.length + T.gap_m) {
+                const e = alongRoute(c.route, J.end, st.side), ex = -Math.sin(out.yaw), ez = -Math.cos(out.yaw);
+                near(e.x + ex * need / 2, e.z + ez * need / 2, need / 2 + 6, (oid) => {
+                  const op = pos.get(oid), ost = this.cars.get(oid); if (oid === c.id || !ost || ost.v >= 1 || box.has(oid) || arrived(op.c, ost) || Math.cos(op.yaw - out.yaw) < 0.5) return;
+                  const dx = op.x - e.x, dz = op.z - e.z, d = dx * ex + dz * ez - op.c.length / 2; if (Math.abs(dx * ez - dz * ex) < 1.5 && d > -2 && d < td) { td = d; tail = oid; }
+                });
+                if (td < need) { jammed = true; st.waitsOn = tail; }
+              }
+            }
             // (Not a parked car the page has told of -- ``told``: that is gone round on the far
             // side of the junction, not a street stood full; held for it, nobody entered at all.)
             for (const o of blockers) if (!jammed && !o.told && (o.v || 0) < 1 && inTheWay(o.x, o.z, o.yaw || 0, o.length || 4.5)) jammed = true;
@@ -4561,6 +4575,13 @@ export class Drivers {
               // the car it waits behind gives way to this one, was a ring nobody left: 2026-11-13.)
               if (!o.entered && this.cars.get(o.id)?.reason === "the car ahead") continue;
               if (!crosses(claim, o)) continue;
+              // (One that has stood in the box a while, its way out full: in the way of those only whose way its body stands
+              // in. Waited for by its whole way through, most of it behind it, two of those on one block, one at each end,
+              // held both queues between them, and each queue held the other's: a ring for ten minutes, 2026-12-25.)
+              if (o.entered && T.stood_box_s && (this.cars.get(o.id)?.boxStill || 0) > T.stood_box_s) {
+                const q = pos.get(o.id), h = q ? (q.c.length || 4.5) / 2 : 0, qx = -Math.sin(q?.yaw || 0) * h, qz = -Math.cos(q?.yaw || 0) * h;
+                if (q && pathGap(extendPath(J.path, 6), [[q.x - qx, q.z - qz], [q.x + qx, q.z + qz]]) > T.stood_clear_m) continue;
+              }
               const v = Math.sqrt(2 * T.brake * Math.max(0, toLine));
               if (v < target) { target = v; reason = "giving way"; st.waitsOn = o.id; }
               break;
@@ -5089,14 +5110,21 @@ export class Drivers {
           const other = this.cars.get(who);
           // Two in each other's way (it should not come to that): the one with the lower id backs
           // off a little and takes another way from the next junction.
-          if (st.blocked > T.deadlock_s && other && (other.blockedBy === c.id || other.leader === c.id) && String(c.id) < String(who) && !st.backed) {
-            st.backUp = 3; st.backed = true; st.avoidNext = true; this.tally.backs += 1;
+          // (The one with more room behind it, as much as takes it out of the box, and it waits there while the other goes;
+          // asked again if that did not do it. Three metres, once, by whichever had the lower id: two stood in the box at
+          // Fillmore and Chestnut for good, 2026-12-25.)
+          if (st.blocked > T.deadlock_s && other && (other.blockedBy === c.id || other.leader === c.id) && !(tsec - (st.askedAt ?? -1e9) < T.deadlock_s)) {
+            const roomBehind = (id) => { const a = pos.get(id), ax = -Math.sin(a.yaw), az = -Math.cos(a.yaw); let g = T.back_out_m; near(a.x - ax * 8, a.z - az * 8, 14, (oid) => { const o = pos.get(oid); if (oid === id) return; const dx = o.x - a.x, dz = o.z - a.z, back = -(dx * ax + dz * az); if (back > 0 && Math.abs(dx * az - dz * ax) < 1.9) g = Math.min(g, back - (a.c.length + (Math.abs(Math.cos(o.yaw - a.yaw)) > 0.7 ? o.c.length : 2)) / 2 - 0.5); }); return g; };
+            const mineM = roomBehind(c.id), theirs = roomBehind(who), id = mineM > theirs || (mineM === theirs && String(c.id) < String(who)) ? c.id : who, m = Math.max(mineM, theirs);
+            st.askedAt = other.askedAt = tsec;
+            if (m > 1) { this.giveWay(id, m, tsec + T.back_wait_s); const g = this.cars.get(id); g.avoidNext = true; g.yieldTo = id === c.id ? who : c.id; this.tally.backs += 1; this.tally.pair_backed = (this.tally.pair_backed || 0) + 1; }
           }
           // Stood blocked so long (a knot nothing unties): put on beyond what blocks it, where
           // the road is free -- a jump, never a drive through it.
           // (Out of your sight, after a moment: nobody watches a knot nobody sees.)
           if (st.blocked > (this.t0 > tsec - 10 ? 1 : c.unseen ? T.shut_jump_s : T.teleport_s * (c.unseen === false ? T.seen_jump_x : 1))) {
-            const to = this.jumpAhead(c, st, { deepest, bodies, people });
+            // (Nowhere clear ahead for a minute, and nobody sees it: its trip is over, it is where it was going.)
+            const to = this.jumpAhead(c, st, { deepest, bodies, people }) ?? (c.unseen && st.blocked > T.give_up_s ? this.endOf(c) : null); if (to !== null && st.blocked > T.give_up_s) this.tally.gave_up_trip = (this.tally.gave_up_trip || 0) + 1;
             if (to !== null && landable(c, st, to)) {
               { const o = this.cars.get(who), why = `jumps_knot_${c.bike ? "bike" : "car"}_by_${String(who).startsWith("blocker") ? "blocker" : o?.bike ? "bike" : "car"}`; this.tally[why] = (this.tally[why] || 0) + 1;
                 // (The last few knots, for whoever looks into them: where, and how the two stood.)
