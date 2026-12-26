@@ -97,12 +97,18 @@ const SAMPLED_LIGHTNESS_FLOOR = 0.34;
 //: Both are sRGB lightness.
 const ROOF_LIGHTNESS_FLOOR = 0.30;
 
-//: Of a building's two samples, the one to go by: across its frames, unless that is near black and the other is not.
+//: Of a building's two samples, the one to go by: across its frames, unless that is near black and the other is not, or is the
+//: sky's own blue (behind the building, or in its glass) and the other is no blue. Alone, a sky's blue is mostly taken out.
 const NEAR_BLACK = 0.2;
 function clearerSample(first, second) {
-  if (first === undefined || second === undefined) return first ?? second;
-  const light = (c) => { const h = {}; new THREE.Color(c).getHSL(h, THREE.SRGBColorSpace); return h.l; };
-  return light(first) < NEAR_BLACK && light(second) > light(first) + 0.1 ? second : first;
+  const of = (c) => { const h = {}; new THREE.Color(c).getHSL(h, THREE.SRGBColorSpace); return h; };
+  const sky = (h) => h.h > 0.53 && h.h < 0.66 && h.s > 0.35 && h.l > 0.42;
+  if (first === undefined) return second;
+  const a = of(first), b = second === undefined ? null : of(second);
+  if (b && a.l < NEAR_BLACK && b.l > a.l + 0.1) return second;
+  if (!sky(a)) return first;
+  if (b) return sky(b) ? first : second;
+  return a.s > 0.5 ? new THREE.Color().setHSL(a.h, a.s * 0.3, a.l, THREE.SRGBColorSpace).getHex() : first;
 }
 
 function liftSampledColour(hex) {

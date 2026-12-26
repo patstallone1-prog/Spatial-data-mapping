@@ -13,6 +13,8 @@ import { fillLevels, fillPieces, layers } from "./hero_terraces.mjs";
 //: The plan is looked at in cells this wide (m); the ground lies this far under what covers it; and a grid point under a
 //: hero is no higher than the open ground within this reach of it, so that no bank leans out through a wall.
 const CELL = 0.5, UNDER = 0.35, REACH = 6;
+//: The page's ground mesh takes a point of the grid this far apart at the most (module 02 TERRAIN_MESH_STRIDE), corner to corner.
+const STRIDE_M = 5.7;
 //: A surface looked down on (its normal's rise), and finishes that cover nothing: a tree's shade is not a floor.
 const FACES_UP = 0.35, AIRY = /^hero:(leaf|glass|cloth|lamp)$/;
 
@@ -208,11 +210,18 @@ async function main() {
     const before = new Map(cut);
     const even = hero.deck ? [] : evenGround(ground, top, rings, get, (c, r) => kept.has(`${c},${r}`));
     for (const [c, r, cm] of even) cut.set(`${c},${r}`, f.base_m + cm / 100);
-    // Between paved floors nothing of the hill may show: what still comes through goes down, point by point.
-    if (hero.terraced) for (let pass = 0; pass < 4; pass += 1) for (const [k, y] of top) {
-      const [i, j] = k.split(",").map(Number), x = i * CELL, z = j * CELL; if (!(ground.at(x, z, get) > y - 0.03)) continue;
-      const c = Math.floor((x - f.x0) / f.step_m), r = Math.floor((-z - f.y0) / f.step_m);
-      for (const [p, q] of [[c, r], [c + 1, r], [c, r + 1], [c + 1, r + 1]]) if (!kept.has(`${p},${q}`) && get(p, q) > y - 0.15) { cut.set(`${p},${q}`, y - 0.15); const at = even.findIndex((e) => e[0] === p && e[1] === q), row = [p, q, Math.round((y - 0.15 - f.base_m) * 100)]; if (at < 0) even.push(row); else even[at] = row; }
+    // Between paved floors nothing of the hill may show. The page draws the ground on every second point of the grid, so a slope
+    // from one level to another cut across the lower floor: each point under a floor lies below every floor within a stride.
+    if (hero.terraced) {
+      const lowest = new Map(), R = Math.ceil(STRIDE_M / CELL);
+      for (const [k, y] of top) { const [i, j] = k.split(",").map(Number), c = Math.round((i * CELL - f.x0) / f.step_m), r = Math.round((-j * CELL - f.y0) / f.step_m), at = `${c},${r}`; if (!(lowest.get(at) <= y)) lowest.set(at, y); }
+      const n = Math.ceil(R * CELL / f.step_m), at = new Map(even.map((e, q) => [`${e[0]},${e[1]}`, q]));
+      for (const k of lowest.keys()) {
+        if (kept.has(k)) continue; const [c, r] = k.split(",").map(Number); let low = Infinity;
+        for (let u = -n; u <= n; u += 1) for (let v = -n; v <= n; v += 1) if (Math.hypot(u, v) * f.step_m <= STRIDE_M + 1) low = Math.min(low, lowest.get(`${c + u},${r + v}`) ?? Infinity);
+        const y = low - 0.2; if (!(get(c, r) > y)) continue;
+        cut.set(k, y); const row = [c, r, Math.round((y - f.base_m) * 100)]; if (at.has(k)) even[at.get(k)] = row; else { at.set(k, even.length); even.push(row); }
+      }
     }
     const showing = [...top].filter(([k, y]) => { const [i, j] = k.split(",").map(Number); return ground.at(i * CELL, j * CELL, get) > y + 0.05; }).length;
     const moves = even.map(([c, r, cm]) => Math.abs(f.base_m + cm / 100 - (before.get(`${c},${r}`) ?? ground.node(c, r))));

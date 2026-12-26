@@ -13,7 +13,8 @@ export class SolidStreet {
   settle(cars, fixed, focus, dt) {
     const { live, solid } = this, wall = (x, z) => Boolean(live.city.footprintAt(x, z));
     // (Only those by the timetable are held back here. A parked car is never slid along its kerb in sight, and a driven one has its rules.)
-    const own = cars.filter((v) => !v.sim && !v.wrecked && !v.parked), driven = cars.filter((v) => v.sim || v.wrecked || v.parked);
+    // (Nor one in its stall or backing out of it: held back along its way it was put at the way's start, out in the lane, and the queue stood behind it.)
+    const mine = (v) => !v.sim && !v.wrecked && !v.parked && !v.inStall, own = cars.filter(mine), driven = cars.filter((v) => !mine(v));
     const all = [...own, ...[...driven, ...fixed].map((v) => ({ id: v.id, model: v.model, x: v.x, z: v.z, yaw: v.yaw || 0, parked: false, moving: Math.abs(v.speed || 0) > 0.2, speed: Math.abs(v.speed || 0), fixed: true }))];
     // (As far as the nearest cars go that Unreal is told of: a short way where there are many, further where there are few.)
     const far = own.map((v) => Math.hypot(v.x - focus.x, v.z - focus.z)).sort((p, q) => p - q), reach = Math.min(1000, Math.max(120, (far[TOLD - 1] ?? 1000) + 20));

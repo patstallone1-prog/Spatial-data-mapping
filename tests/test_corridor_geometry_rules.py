@@ -1929,10 +1929,13 @@ def test_a_near_black_sample_is_not_lifted_into_a_bright_colour() -> None:
     result = _run_colour("""
       const of = (hex) => { const o = {}; new THREE.Color(hex).getHSL(o, THREE.SRGBColorSpace); return o; };
       console.log(JSON.stringify({ tower: of(liftSampledColour(0x161a2b)).s, wall: of(0x161a2b).s,
-        clear: clearerSample(0x161a2b, 0x706c6a), kept: clearerSample(0x52625b, 0xe8e0d2), only: clearerSample(undefined, 5) }));
+        clear: clearerSample(0x161a2b, 0x706c6a), kept: clearerSample(0x52625b, 0xe8e0d2), only: clearerSample(undefined, 5),
+        sky: clearerSample(0x609ee3, 0x767164), alone: of(clearerSample(0x609ee3)).s, blue: clearerSample(0x4a6178, 0x767164) }));
     """, "clearerSample", "liftSampledColour")
     assert result["tower"] < 0.15 < 0.3 < result["wall"]
     assert (result["clear"], result["kept"], result["only"]) == (0x706C6A, 0x52625B, 5)
+    # A garage was read #609ee3, the sky's blue over it; a house painted a quiet blue keeps it.
+    assert (result["sky"], result["blue"]) == (0x767164, 0x4A6178) and result["alone"] < 0.25
 
 
 def test_the_lift_is_done_in_srgb_and_says_so() -> None:

@@ -35,6 +35,19 @@ Before and after, three seeds of two minutes each a way (25 December, before the
 | crash | 947 → 10 | 43 → 8 | 2.84 → 3.13 | 110 → 109 | 94 → 68 |
 | drive | 1710 → 19 | 26 → 12 | 3.25 → 3.11 | 115 → 115 | 16 → 8 |
 
+Two minutes hid the jams that build up later. Twenty minutes, `quiet`, old code (ca85eaa96) and new (a1c2359fc), one run each a seed:
+
+| | Old, seed 0 | New, seed 0 | Old, seed 1 | New, seed 1 | Old, both | New, both |
+|---|---|---|---|---|---|---|
+| Mean speed, m/s | 2.16 | 2.03 | 1.52 | 2.65 | 1.84 | 2.34 |
+| Longest wait, s | 539 | 646 | 872 | 362 | 706 (mean) | 504 (mean) |
+| Waits of a minute | 713 | 501 | 544 | 298 | 1257 | 799 |
+| Pairs over 0.5 s | 1272 | 83 | 1922 | 276 | 3194 | 359 |
+| Standing in each other | 57 | 106 | 60 | 186 | 117 | **292** |
+
+So traffic flows better over the two together, but on seed 0 alone it is slower. Two seeds are few, and what else the Mac is doing can move a run a little (the day's scan
+is cut by real time). **More pairs stand in each other than before**: 138 of them are timetable cars far off, 125 a bus with a timetable car, most of them short.
+
 **The causes, each put right where a vehicle is given its place or moves:**
 
 | Cause | Where |
@@ -52,11 +65,19 @@ Before and after, three seeds of two minutes each a way (25 December, before the
 | One-way streets of one lane were driven through their parked cars | driven clear of them |
 | Cars put down across each other as the city began blocked the street for good | untied in a second; none crashes in the first eight |
 | A turning bus's middle was behind the car, so the car went through its near end | seen by the part of it nearest (`fleet.mjs blocking`) |
+| A car backing out and the one behind it each waited for the other | after two seconds it goes off from where it is, or back into its stall to look again (`fleet.mjs`) |
+| A timetable car with no room behind it was set back again and again, for ever | left where it is (`solid.mjs`); a step of the sidecar went from 345 to 64 ms |
+| A car still in its stall was put in the lane by the last pass | that pass leaves it alone (`solid-street.mjs`) |
+| A junction's box was entered with no room beyond it | room for its whole length, after those in the box and those rolling up (`tests/city_box_knots.test.mjs`) |
+| Two blocked each other for good | after 20 s the one with more room behind backs out; out of your sight for 60 s, one ends its trip. No test of its own: seen in the runs only |
+| Two given one stall: the second was set forward into the lane | not moved along its heading (`tests/city_street_stalls.test.mjs`) |
+| Cars given one place in a car park stood in each other, each backing out | they get out one by one (`tests/city_pull_out.test.mjs`) |
 
 **A bus and a car nose to nose** (`server/live/knots.mjs`). The 22 turning left at Fillmore and Chestnut met a car waiting at its red light, and both stood for good. The
 junction is two nodes 8 m apart on the map (-1451,-334 and -1453,-342): the car waits rightly at the line of the far one, and so stands on the near one, 44 cm into the bus's way, with a van
 parked opposite. Cars used to drive through the bus there, so it was not seen. For a knot only: after 15 seconds the car backs up as much as 6 m, those behind it first, and
-waits till the bus is through. No room by 40 seconds, and the bus is let through that one car, until the two are apart. KNOTCOUNT
+waits till the bus is through. No room by 40 seconds, and the bus is let through that one car, until the two are apart. In the two 20-minute runs below: three such knots; the car
+backed up in two, and the bus was let through in all three, so backing up alone is not enough yet.
 Better one day: such pairs of nodes as one junction with one line. Tried and taken out: a line set further back (it asked about each node by itself and found no turn there).
 
 ## 3. The police: what they hear, see and make of it
@@ -74,6 +95,18 @@ their beat, and in a patrol car on its round.
 | Tiring | Officers tire by the numbers you do (`vitals.stamina`): 0.35 a second at a run, off what their shift has left them (43 to 214 s of running). Run out, a slow walk. It does not come back within a chase. |
 | Together | What one sees is on the radio 2.5 s later, and no more than he saw. One goes to the last place, one heads you off, two to the ways out, the rest where nobody has looked for a minute. |
 
+Twenty-five chases of each kind (`scripts/chase_runs.mjs`, seeds 0 to 24, 25 December, with tiring), twenty minutes at most:
+
+| You | Got away | Held | Still going |
+|---|---|---|---|
+| run on foot | 3 | 22 | 0 |
+| run, then hide | 10 | 15 | 0 |
+| drive | 18 | 2 | 5 |
+
+Driving is easier here than in play: the one who drives in the run meets no traffic.
+
+No id and nothing an officer thinks is ever on the screen (`tests/live_robbery.test.mjs`): what he thinks is seen from what he does.
+
 `node scripts/officer_senses.mjs` prints one officer's suspicion as you walk past, run past, drop something, run off, and hide.
 
 ## 4. You tire
@@ -83,6 +116,18 @@ New to Unreal, and the web game's own rule and numbers (`server/live/tiring.mjs`
 lie down at home, from the phone's To do; walking on gets you up. Only what you walk and run yourself is counted or slowed: not driving, being held, carried or set down.
 Swimming is not slowed. It is one commit (c3057fa53), so that it can be taken out.
 
-## 5. What is not so yet
+## 5. Looked at in Unreal, and not
+
+One turn on 25 December, by day, about 17 frames a second (`quality-1225/u3` on the drive). Seen there: an officer running after you, the clock "looking for you" with
+the cars and the time left, "The police see you" in red without a clock, the yellow bar falling as you run, "R: Put your hands up".
+
+**Not seen in Unreal**, only in the rules' own tests and runs: an officer glancing at you, walking over, looking round, a group spreading out, one heading you off, and the
+arrest itself. A second turn for those six pictures took none: the Mac had too little room and Unreal was stopped.
+
+## 6. What is not so yet
+
+Traffic: at the junction near -1810,-285 (seed 0) two cars stand nose to nose from minute 9 to the end. The one in the box backs out, but it is still waited for, and comes back.
+Lines for it are written and not in the game: their test passed without them as well. Two parked cars at -1751,-431 stand 1.1 m in each other in both seeds.
 
 The Unreal game has no crouch, so nobody is ever crouched there. The helicopter is words on the screen: it sees nothing.
+Not looked at in this pass: the new things by night, and near and far in one place; the frames a second on the same street before the work.
