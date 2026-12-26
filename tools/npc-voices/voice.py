@@ -7,7 +7,8 @@
 
 Big files live under $KERBSIDE_VOICES (never in the repository): wav/<voice>/<line>.wav is the
 master (mono 24 kHz), with <line>.json (jaw and word times) beside it; packs/ is what is published.
-Run one synth at a time, niced; it waits while the system disk is nearly full.
+Run one synth at a time, niced; it waits while the system disk is nearly full. On a machine with a graphics
+card (voice_kaggle.py) several share the work: KERBSIDE_PART "1/4" takes every fourth clip, KERBSIDE_UNTIL stops it.
 """
 import argparse
 import hashlib
@@ -29,6 +30,7 @@ SCRIPT = REPO / "docs" / "city" / "npc-script.json"
 INDEX = REPO / "docs" / "city" / "npc-voices.json"
 RULES = REPO / "docs" / "city" / "rules.json"
 RATE, JAW_FPS, LUFS, PEAK = 24000, 25, -20.0, 10 ** (-1.5 / 20)
+FFMPEG = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
 PACK_S = 110.0          # about 340 KB at 24 kbit/s
 
 # key: (Kokoro voice, sex, age, pitch ratio, speed, part played)
@@ -60,10 +62,26 @@ TYPE_VOICE = {
 }
 
 
+# What nothing in either game asks for yet (docs/179, "Who can say what"): in the script, not recorded.
+UNASKED = {"clerk": {"closing", "notmine"}, "react": {"film", "known_owes", "honk_long"}, "call": {"parked_car", "on_bus", "pushing_child"},
+           "police": {"clean", "warning"}, "ambulance": {"ride"}, "doctor": {"exam"}, **{r: None for r in ("reception", "judge", "bailiff", "clerk_window", "banker", "lawyer", "boss", "landlord")}}
+
+
+def asked(doc):
+    """The script without them."""
+    doc["clerk"] = {k: {m: v for m, v in moments.items() if m not in UNASKED["clerk"]} for k, moments in doc["clerk"].items()}
+    doc["react"] = {k: v for k, v in doc["react"].items() if k not in UNASKED["react"]}
+    doc["monologues"] = [m for m in doc["monologues"] if m["doing"] not in UNASKED["call"]]
+    doc["service"] = {r: {m: v for m, v in moments.items() if m not in (UNASKED.get(r) or ())} for r, moments in doc["service"].items()
+                      if UNASKED.get("clerk_window" if r == "clerk" else r, ()) is not None}
+    return doc
+
+
 def jobs_for_script():
     """Every clip wanted: (pass, priority, group, voice, line). Pass 1 gives each line two voices;
-    passes 2 and 3 give the street talk and the reactions the rest of the people's own voices."""
-    doc = json.loads(SCRIPT.read_text(encoding="utf-8"))
+    passes 2 and 3 give the street talk and the reactions the rest of the people's own voices.
+    Within a pass: reactions, robbing, police, counters and the known faces, street talk, overheard, calls, officials."""
+    doc = asked(json.loads(SCRIPT.read_text(encoding="utf-8")))
     said, mine, theirs = [], [], []          # (priority, group, line, casting)
 
     def add(rank, group, lines, casting="two"):
@@ -80,12 +98,12 @@ def jobs_for_script():
 
     for kind, moments in doc["clerk"].items():
         for lines in moments.values():
-            add(0, f"clerk.{kind}", lines)
+            add(3, f"clerk.{kind}", lines)
     for kind, lines in doc["react"].items():
-        add(1, f"react.{kind}", lines, "core")
+        add(0, f"react.{kind}", lines, "core")
     for topic in doc["talk"]:
-        tree(2, f"talk.{topic['id']}", topic, "core")
-    add(2, "leave", doc["leave"]["replies"], "core")
+        tree(4, f"talk.{topic['id']}", topic, "core")
+    add(4, "leave", doc["leave"]["replies"], "core")
     mine.extend(("leave", line) for line in doc["leave"]["you"])
     # The player's own at a crime or a sale; a face's lines and the sums they pay, in their voice alone.
     faces = json.loads(RULES.read_text(encoding="utf-8"))["contacts"]["people"]
@@ -95,26 +113,38 @@ def jobs_for_script():
         who = faces[face]
         for line in [l for lines in doc["service"].pop(face).values() for l in lines] + list(doc["amounts"][who["buys"]].values()):
             theirs.append((f"face.{face}", who["voice"], line))
+    # What you can do with each kind of person (choices.txt): a face answers in their own voice alone.
+    for kind, hints in doc.get("choices", {}).items():
+        group = f"choice.{kind}"
+        for hint in hints:
+            mine.extend((group, line) for line in hint["you"] if not line.get("text_only"))
+            if kind == "face":
+                theirs.extend((f"face.{face}", faces[face]["voice"], line) for face in doc["faces"] for line in hint["replies"])
+            else:
+                add(2 if kind in ("stopped", "chased", "arrested", "officer") else 3 if kind == "counter" else 4, group, hint["replies"], "core" if kind in ("street", "friend", "hurt") else "two")
+    for kind, lines in doc.get("first", {}).items():
+        add(4, f"choice.{kind}", lines)
     for role in ("robbed", "witness", "till"):
-        for lines in doc["service"].pop(role).values():
-            add(1, f"serv.{role}", lines, "core")
+        for moment, lines in doc["service"].pop(role).items():
+            add(1, f"serv.{role}.{moment}", lines, "core")
     for role in ("police", "ambulance"):
-        for lines in doc["service"][role].values():
-            add(3, f"serv.{role}", lines)
+        for moment, lines in doc["service"][role].items():
+            add(2, f"serv.{role}.{moment}", lines)
     for role, moments in doc["service"].items():
         if role not in ("police", "ambulance"):
             for lines in moments.values():
-                add(5, f"serv.{role}", lines)
+                add(7, f"serv.{role}", lines)
     for call in doc["calls"]:
         tree(6, f"call.{call['id']}", call, "two")
     for talk in doc["overheard"]:
-        add(7, "overheard." + str(int(hashlib.sha1(talk["id"].encode()).hexdigest(), 16) % 6), talk["turns"], "any")
+        add(5, "overheard." + str(int(hashlib.sha1(talk["id"].encode()).hexdigest(), 16) % 6), talk["turns"], "any")
     for mono in doc["monologues"]:
-        for line in mono["lines"]:
+        whole = [*mono["lines"], mono["stare"], mono["close"]]
+        for line in whole:
             line.setdefault("who", {}).setdefault("types", mono.get("types", ["local"]))
-        add(8, "mono." + str(int(hashlib.sha1(mono["id"].encode()).hexdigest(), 16) % 4), mono["lines"], "any")
+        add(6, f"phone.{mono['doing']}", whole, "any")
 
-    jobs = [(1, 1, group, voice, line) for group, voice, line in theirs]
+    jobs = [(1, 3, group, voice, line) for group, voice, line in theirs]
     for rank, group, line, casting in said:
         who = line.get("who", {})
         ages = {a for t in who.get("types", ["local"]) for a in TYPE_VOICE[t][0]}
@@ -141,6 +171,7 @@ def spoken(line):
     """The words as given to the voice: no shouting letters or quote marks, a breath at a dash."""
     text = line.get("say") or line["t"]
     text = re.sub(r"\b[A-Z]{2,}\b", lambda m: m.group(0) if m.group(0) in ("ID", "OK", "TV", "AC") else m.group(0).lower(), text)
+    text = re.sub(r"\s*—$", ",", text).replace("—", ", ")          # (cut off: the voice stays up)
     text = text.replace('"', "").replace(" -- ", ", ").replace("[[", "").replace("]]", "")
     text = re.sub(r"^K\b", "Kay", text)
     return text if text[-1] in ".?!," else text + "."
@@ -149,10 +180,55 @@ def spoken(line):
 def pitched(audio, ratio):
     if abs(ratio - 1) < 0.005:
         return audio
-    out = subprocess.run(["/opt/homebrew/bin/ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-i", "-",
+    out = subprocess.run([FFMPEG, "-v", "error", "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-i", "-",
                           "-af", f"asetrate={round(RATE * ratio)},aresample={RATE}", "-f", "f32le", "-"],
                          input=audio.astype("<f4").tobytes(), capture_output=True, check=True).stdout
     return np.frombuffer(out, dtype="<f4").copy()
+
+
+SHOUT = float(os.environ.get("KERBSIDE_SHOUT", "1"))          # how far a shout is raised: 0 leaves it as the voice says it
+
+
+def shouted(line):
+    """How much of a line is shouted, 0 to 1: the voice reads "Run!" as evenly as "Run." (measured, docs/163)."""
+    ends = re.findall(r"[.?!]+", line.get("t") or line["say"])
+    return sum("!" in e for e in ends) / len(ends) if ends else 0.0
+
+
+def raised(audio, up=1.18, formant=1.04, bright=7.0, press=2.0):
+    """A line said as a shout: higher, with the mouth's own shape kept (else it is a chipmunk), brighter, pressed. Its length stays."""
+    n, hop = 1024, 256
+    win = np.hanning(n + 1)[:-1]
+    x = np.concatenate([np.zeros(n), audio.astype(np.float64), np.zeros(n)])
+    at = np.arange(0, len(x) - 1, up)                                       # (faster: higher and shorter)
+    y = np.interp(at, np.arange(len(x)), x)
+    # Back to its length: overlapping pieces, each laid where it fits the one before best.
+    out, weight, size = np.zeros(len(x) + n), np.zeros(len(x) + n), len(x)
+    tail = None
+    for o in range(0, size - n, hop):
+        p, seek = int(o / up), 160
+        if tail is not None:
+            lo = max(0, p - seek); part = y[lo:p + seek + n - hop]
+            if len(part) >= len(tail) + 8:
+                score = np.correlate(part, tail, "valid"); e = np.sqrt(np.convolve(part * part, np.ones(len(tail)), "valid") + 1e-9)
+                p = lo + int(np.argmax(score / e))
+        piece = y[p:p + n]
+        if len(piece) < n: piece = np.pad(piece, (0, n - len(piece)))
+        out[o:o + n] += piece * win; weight[o:o + n] += win
+        tail = y[p + hop:p + n]
+        if len(tail) < n - hop: tail = np.pad(tail, (0, n - hop - len(tail)))
+    y = out[:size] / np.maximum(weight[:size], 0.3)
+    # The spectrum's outline put back to where it was (nearly: a shout opens the mouth), and tilted up.
+    f = np.fft.rfftfreq(n, 1 / RATE); tilt = np.interp(f, [0, 300, 900, 2500, 5000, 9000, 12000], [-4, -2, 0, bright, bright * 0.8, 1, 0])
+    out, weight = np.zeros(size + n), np.zeros(size + n); lift = int(RATE * 0.0016)
+    for o in range(0, size - n, hop):
+        S = np.fft.rfft(y[o:o + n] * win); logm = np.log(np.abs(S) + 1e-7)
+        c = np.fft.irfft(logm); c[lift:-lift] = 0; env = np.fft.rfft(c).real
+        want = np.interp(f * up / formant, f, env)                            # (the outline moved down again)
+        g = np.clip(want - env, -2.5, 2.5) + tilt * np.log(10) / 20
+        out[o:o + n] += np.fft.irfft(S * np.exp(g)) * win; weight[o:o + n] += win * win
+    z = out[:size] / np.maximum(weight[:size], 0.1); z = z[n:-n]
+    z = z / (np.abs(z).max() + 1e-9); return (np.tanh(z * press) / np.tanh(press)).astype(np.float32)
 
 
 def loudness(audio):
@@ -225,6 +301,8 @@ def wav_of(voice, line):
 def synth(args):
     jobs = [j for j in jobs_for_script() if j[0] <= args.upto and (not args.only or j[2].startswith(tuple(args.only.split(","))))]
     todo = [j for j in jobs if not wav_of(j[3], j[4]).with_suffix(".json").exists()]
+    part, parts = (int(n) for n in os.environ.get("KERBSIDE_PART", "0/1").split("/"))
+    todo, until = todo[part::parts], float(os.environ.get("KERBSIDE_UNTIL", "inf"))
     if args.limit:
         todo = todo[:: max(1, len(todo) // args.limit)][: args.limit]
     print(f"{len(jobs)} clips wanted, {len(todo)} to record", flush=True)
@@ -234,10 +312,13 @@ def synth(args):
     import torch
     from kokoro import KModel, KPipeline
     torch.set_num_threads(2)
-    model = KModel(repo_id="hexgrad/Kokoro-82M").eval()
+    model = KModel(repo_id="hexgrad/Kokoro-82M").to("cuda" if torch.cuda.is_available() else "cpu").eval()
     pipes = {c: KPipeline(lang_code=c, repo_id="hexgrad/Kokoro-82M", model=model) for c in "ab"}
     start, seconds = time.time(), 0.0
     for n, (_, _, _, voice, line) in enumerate(todo):
+        if time.time() > until:
+            print(f"out of time at {n} of {len(todo)}", flush=True)
+            break
         if n % 50 == 0:
             # A synth that sat waiting would hold its 1.6 GB in swap: it stops instead, and
             # is run again (status 3) when there is room.
@@ -250,13 +331,16 @@ def synth(args):
         speed *= TYPE_VOICE[types[0]][1] if types else 1.0
         chunks, words, at = [], [], 0.0
         for result in pipes[kokoro[0]](spoken(line), voice=kokoro, speed=speed / pitch):
-            audio = result.audio.numpy()
+            audio = result.audio.cpu().numpy()
             for token in result.tokens or []:
                 if token.start_ts is not None and re.search(r"\w", token.text):
                     words.append([token.text, at + token.start_ts])
             chunks.append(audio)
             at += len(audio) / RATE
         audio = pitched(np.concatenate(chunks).astype(np.float32), pitch)
+        much = shouted(line) * SHOUT
+        if much:
+            audio = raised(audio, 1 + 0.18 * much, 1 + 0.04 * much, 7 * much, 1 + much)
         audio, meta = finish(audio, [[w, t / pitch] for w, t in words])
         path = wav_of(voice, line)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -301,7 +385,7 @@ def pack(args):
             if webm.exists() and sidecar.exists() and json.loads(sidecar.read_text()).get("_stamp") == stamp:
                 continue
             wait_for_disk()
-            subprocess.run(["/opt/homebrew/bin/ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-i", "-",
+            subprocess.run([FFMPEG, "-v", "error", "-y", "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-i", "-",
                             "-c:a", "libopus", "-b:a", "24k", "-application", "voip", str(webm)],
                            input=np.concatenate(sound).astype("<f4").tobytes(), check=True)
             sidecar.write_text(json.dumps({"_stamp": stamp, **meta}, separators=(",", ":")))

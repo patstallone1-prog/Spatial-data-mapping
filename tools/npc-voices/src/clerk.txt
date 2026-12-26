@@ -1,319 +1,1750 @@
+# Behind a counter: every kind of shop, every moment, in its own words (made by compose.py: put lines right in its edits, or here for good)
 @clerk fine_dining greet
-l: Good evening. Name for the reservation? No reservation. Alright, let me see what I can do.
-l: Welcome. Watch the step, everybody misses the step.
-l: Is it just yourself this evening? There's a nice spot by the wall for one.
-l: {greet}, welcome to {name}. Here's {link}, and careful, the candle's lit.
+l: Reservation?
+l: Name on the list?
+l: Evening. You alone or waiting?
+l: One moment. Table for one?
+l: Here for dinner?
+l: It's fifteen minutes.
+l: Just one tonight?
+l: Busy tonight.
 @clerk fine_dining how
-l: Wait here a moment and I'll seat you.
-l: Your server comes to you. Flagging them down only makes them nervous.
-l: Order when you're ready. The kitchen takes its time on purpose, or that's what we say.
-l: The specials are marked. Skip the foam one, between us.
-l: Coats go with me. Ask for it back before you leave, people forget.
-l: If there's an allergy, tell me now, not after the first bite.
+l: Pay when you're done. They'll bring the bill.
+l: Dessert's extra. You want it, you ask.
+l: Tip's included. In the price.
+l: They'll bring you wine first. It's what they do.
+l: Your coat. Give it here.
+l: No phones at tables. Not allowed.
+l: Sit down. We bring it.
+l: It's a set menu. You don't choose.
+@clerk fine_dining hurry
+l: Make up your damn minds.
+l: Look. It's not that hard. Red or white.
+l: You guys deciding or just admiring?
+l: Either order or get up and go.
+l: Still undecided?
+l: You want wine or not.
+l: Still deciding? Clock's ticking.
+l: You folks ready to pick?
+@clerk fine_dining chat
+l: Table nine sent it back. Twice. It's a damn salad.
+l: Wind must be bad. Nobody comes in.
+l: That couple never tips. Not even for wine.
+l: He never even asked what it cost.
+l: Feet hurt worse when it's quiet.
+l: Proposal tables take forever anyway.
+l: The kitchen's running slow. I don't blame them.
+l: My shift doesn't end for four hours. Fuck.
+@clerk fine_dining bye
+l: The coat check's by the door. Don't forget it.
+l: You left your credit slip. Take it.
+l: Taxi's waiting outside.
+l: Don't bother with it.
+l: Your driver's outside.
+l: Watch your head on the door.
+l: The valet's outside now.
+l: You didn't sign.
+@clerk fine_dining soldout
+l: Chef dropped the last one. You didn't hear that. Shit.
+l: We're not even taking walk-ins right now.
+l: No vacancies. Not even a two-top.
+l: Nothing available. Not a single one.
+l: Try the bar. That's all.
+l: Not a chance. Totally filled up tonight.
+l: The wait list is closed for the evening.
+l: Those seats? All reserved since January.
+@clerk fine_dining notmine
+l: You want takeout? We don't do that.
+l: We're a little fancier than that.
+l: Nobody here knows how to make that.
+l: The diner across town might have it.
+l: You'll have to look elsewhere.
+l: We don't box up that kind.
+l: We're a fine dining restaurant.
+l: You might check the cafe next door.
+@clerk fine_dining closing
+l: Can do cheese plates. No cooking.
+l: Last call for cocktails. Bar stays.
+l: Kitchen's gone. No more food. Just drinks now.
+l: What part of closing don't you get?
+l: You just made it. For drinks. We're closing.
+l: Too late for real food.
+l: Kitchen's shut. Just bar drinks.
+l: Last call. No seating.
 @clerk table greet
-l: Hey, sit wherever you like, just not that one by the door, it wobbles.
-l: One? Two? Is somebody parking?
-l: Hi, grab a seat anywhere and I'll be over as soon as I drop these.
-l: {greet}! Welcome to {name}. Here's {link}, it's a bit sticky, sorry, I wiped it and made it worse.
-l: Oh, hey, sorry, we're really busy today, is a booth in the back okay?
+l: A table? Shit. Hang on. No, hang on.
+l: Table for one?
+l: Sit down. I'll get to you in a minute.
+l: Menu's there. I'll be right back.
+l: Two-top by the kitchen.
+l: No reservation?
+l: Take a seat. Anywhere.
+l: Back there. By the window.
 @clerk table how
-l: Sit down and I'll come take your order.
-l: You can seat yourself. Bus tub's not a seat.
-l: You order with me, you pay with me, and if it's wrong you tell me.
-l: Water's self serve over by the plant, and the cups are underneath, on the left.
-l: If you're splitting the check, tell me now and not at the end. Please.
-l: Kitchen does substitutions. Kitchen does not like substitutions.
-l: Take your time. Within reason. There's a couple waiting.
+l: You sit, I come over. That's it.
+l: Menu's on the wall. Point.
+l: Sit wherever. No reservations.
+l: Restrooms are through the kitchen. Ask first.
+l: Food's hot when it comes. Don't let it sit.
+l: Order at the counter. Pickup side.
+l: Bus your own. Dishes in bins.
+l: Restroom's past the kitchen. Down the hall, last door.
+@clerk table hurry
+l: Kitchen's on my ass. What're we having?
+l: This is the menu, not a novel.
+l: The special's quick.
+l: We're not closing. Take your time.
+l: You've had the menu five minutes.
+l: What's it gonna be?
+l: Menu's in your hands now.
+l: Maybe the steak? Or the pasta.
+@clerk table chat
+l: This job's a goddamn death sentence.
+l: My knees hurt from all this standing.
+l: The cook keeps cursing at me.
+l: That family left their receipt. Again.
+l: Cook's burnt the steaks. Says they're medium rare.
+l: Nobody tips anymore. It's all cards. No cash.
+l: Man in the corner's been nursing one coffee for two hours.
+l: The tips are shit today.
+@clerk table bye
+l: Hope that hit the spot.
+l: Watch that first step.
+l: Your change is under the plate.
+l: Don't be a stranger.
+l: Anything else today?
+l: Here's your change.
+l: Next time come early, avoid the crowd.
+l: Try the new menu next time. Might like it.
+@clerk table soldout
+l: Cook burned it. The whole damn tray. Get the soup.
+l: Just ran out. Five minutes ago.
+l: Had some. Not now.
+l: Truck's not coming till tomorrow. Not my fault.
+l: Those left the kitchen ten minutes ago.
+l: It's been gone since lunch.
+l: Asked twice today.
+l: Not on the menu.
+@clerk table notmine
+l: We don't do that shit. Never have.
+l: Not our thing.
+l: They closed last week.
+l: Check the street signs, you'll figure it out.
+l: That's a different place.
+l: You're in the wrong spot.
+l: Try the truck by the park. They might have.
+l: We don't do special requests.
+@clerk table closing
+l: Clock says closed.
+l: Clocked out already. What is it?
+l: Pie's all that's left. Still warm.
+l: Chairs are up. Floor's getting swept.
+l: Nobody's cooking anymore.
+l: Register's shut. I was just putting it away.
+l: Fifteen minutes till last bus. Sit if you're buying.
+l: We're literally shutting down.
 @clerk counter greet
-l: Next, please. Yeah, you, go ahead, it's your turn.
-l: Hi, what're we doing.
-l: Go ahead whenever you're ready, I've got you.
-l: Welcome in. Order here, not over there.
-l: {greet}. When you're ready, {link} is right up there, the combo sign's old, ignore that one.
-l: Hey. You ready or do you need a minute? Take a minute.
+l: Who's next? Hey! Who the hell's next?
+l: Next.
+l: Yeah?
+l: What can I getcha?
+l: You got an order? Spit it out.
+l: Ready when you are.
+l: How many?
+l: You orderin'?
 @clerk counter how
-l: Order at the counter, take a number, sit anywhere.
-l: You pay here first, then you sit, then somebody brings it, that's it.
-l: They call your number. Listen for it, we only yell twice.
-l: Sauces and napkins are on that side table, and the forks are in the cup.
-l: To go bags are at the end. Check it before you leave, please, we're not perfect.
-l: One line. It's one line. Behind the guy in the hat.
-l: If you wanna change something, say it before it hits the grill.
+l: You can't order until you've got a number.
+l: Food's ready when you hear your name.
+l: Sit wherever. We bring it to you. Eventually.
+l: Order at the counter. Pick up at the window.
+l: Pay when you get your food.
+l: Line starts here. Wait your turn.
+l: Pick a table. Give them your number when they ask.
+l: You wait over there. Listen for your number.
+@clerk counter hurry
+l: There's nine people behind you, man. Shit. Come on.
+l: You're holding up the whole shop.
+l: Look at the board again.
+l: That's it? Or do you want more?
+l: Back of the line's getting long.
+l: Can't you see there's people waiting.
+l: Spicy or not, cold or hot - make a choice.
+l: Just pick one already, yeah?
+@clerk counter chat
+l: My back's been bothering me. Just like last winter.
+l: People come in here like I owe them something.
+l: Heat's getting to the grease. Can smell it.
+l: I'm roasting. Feels like I'm cooking the customers too.
+l: Heat from that fryer gets in your bones.
+l: Can't stand this quiet. Feels wrong.
+l: Guy wanted a refund. Said it smelled like burnt hair.
+l: Fryer's hot. I'm hot. It's a hundred back here.
+@clerk counter bye
+l: Push hard. It'll open.
+l: Watch the bag, heavy.
+l: Your card's still here.
+l: Don't drop it now.
+l: Hope it's good. Enjoy.
+l: Next time bring the coupons.
+l: Don't leave that.
+l: Watch the door.
+@clerk counter soldout
+l: No fries. I know. I know! The damn fryer's down.
+l: You see that empty spot on the menu?
+l: Truck didn't bring those.
+l: Those ran out an hour ago.
+l: Nobody's getting those today.
+l: Had 'em till yesterday.
+l: Out. Been that way since noon.
+l: Somebody took the last batch.
+@clerk counter notmine
+l: Not selling that. Never sold it.
+l: Go next door for that.
+l: You'll need to walk further. We just sell sandwiches.
+l: No, no, and no again. This ain't a diner.
+l: We don't serve it. They keep asking anyway.
+l: No, we're not a restaurant here.
+l: We don't deliver. That's the app.
+l: No salad. There's lettuce on it.
+@clerk counter closing
+l: Everything's half off if you take it now.
+l: You've got four minutes. Choose something.
+l: We're shutting. You're the last one in.
+l: Can't make nothing fresh at this hour.
+l: Last call. You want something, you want it now.
+l: I need to be gone in four.
+l: Pick something fast.
+l: You see those lights? That means go.
 @clerk cafe greet
-l: Hi there, what can I get going for you this morning?
-l: Morning. Or whatever this is.
-l: Hey, you. Usual? Wait, do you have a usual?
-l: Yep, what'll it be.
-l: {greet}! {Link}'s on the board, if you can't read my writing just ask.
+l: You want something, you're gonna have to say it.
+l: Don't just stand there. State your business.
+l: Sit down anywhere.
+l: Just coffee?
+l: What's your order?
+l: What'll it be today?
+l: You want something?
+l: What size?
 @clerk cafe how
-l: Order here, pick up at the end of the bar.
-l: I'll call your name. I'll probably get it wrong. Just grab it.
-l: Lids and sugar and the little stirrers are all over by the window.
-l: Whatever's in the case is what we've got left, the rest went this morning.
-l: Pay first, then hover awkwardly like everyone else.
-l: Wifi password's on the chalkboard. Please don't move in.
-l: Oat's extra. I don't make the rules, I just apologize for them.
+l: Cash only. Read the damn sign on the door.
+l: Sit wherever. Doesn't matter. Just don't hover.
+l: Order here. They scream your name when it's up.
+l: We don't do refills.
+l: You want sugar? It's in the bowl. Don't ask.
+l: Coffee first. Then find a spot. Don't just stand there.
+l: Pay here. Bags on the far counter by the bathroom.
+l: Sit anywhere. No reservations.
+@clerk cafe hurry
+l: Sugar or cream? Pick one.
+l: Black or with sugar?
+l: Can't decide, huh?
+l: Large or extra-large?
+l: You gonna order or stand there?
+l: Coffee or tea?
+l: Room for cream?
+l: Milk in that?
+@clerk cafe chat
+l: It's the same shit every day. Different cups.
+l: Wind's gotten worse. Can hear it through the walls.
+l: These tiles need mopping again already.
+l: Fifteen years here. Never seen a Friday this slow.
+l: Twenty bucks an hour to smile at idiots.
+l: I haven't seen sunlight since I clocked in.
+l: Can't hear myself think with that damn alarm.
+l: You get tired of hearing that damn alarm.
+@clerk cafe bye
+l: Door's stuck sometimes. Push hard.
+l: There's your coffee.
+l: It's hot. Careful now.
+l: Receipt's yours. Don't need it back.
+l: Coffee's hot. Hope you know.
+l: Take your bag, receipt's inside.
+l: Got your drink, don't spill it.
+l: Lid's loose. Push it down.
+@clerk cafe soldout
+l: Oat's gone. Everybody wants the damn oat.
+l: That's gone.
+l: Those were the last.
+l: Sold out.
+l: Should've got here earlier.
+l: Those went fast. We're completely empty now.
+l: Those ran out about an hour ago.
+l: We ran out at ten.
+@clerk cafe notmine
+l: No food. Just drinks.
+l: Asked that ten times today. Still not here.
+l: Not here. Ask at the other shop.
+l: Other shop up the street. Ask them.
+l: We're a coffee shop. Period.
+l: Coffee's all we serve. Always has been.
+l: Just coffee. No food. No sandwiches.
+l: Across the street. They do sandwiches.
+@clerk cafe closing
+l: I just cleaned that machine. Shit. What do you want?
+l: Five more minutes. Drip coffee's fine.
+l: Machine's still warm. Not quick, but it's coffee.
+l: One last pour. That's all I'm allowed. Take it or walk.
+l: Coffee's bitter. Go home.
+l: Clock's ticking. Get what you came for.
+l: Last cup's on the house. Take it.
+l: You're still here.
 @clerk bakery greet
-l: Morning. It smells good in here, right? I don't even notice anymore.
-l: Hi, what can I box up?
-l: You're here early, which is good, most of it's still warm from the oven.
-l: {greet}! Here's {link}. The trays on the left came out twenty minutes ago, if that matters to you.
+l: These are the last of the day.
+l: The best ones went at seven.
+l: Only day-olds by this hour.
+l: Bread's over there.
+l: You eat here or take out?
+l: Don't point, just tell me.
+l: Try the rye, best of the bunch.
+l: Don't touch the glass.
 @clerk bakery how
-l: Point at what you want, I'll bag it.
-l: Do you want that sliced or left whole? I've got the machine warm.
-l: Pay right here. Day-old's on the rack, no shame in it.
-l: Cakes need ordering ahead. I can't invent one from crumbs.
-l: Take a number off the hook. Yeah, even if it's just you.
-l: If you want it warmed up, say so now, I'm not fishing it back out.
+l: Bread's on the shelves. Cakes in the case.
+l: Take your number. Don't lose it.
+l: Stand there. Wait your turn. Don't crowd the counter.
+l: Coffee's self-serve. Help yourself.
+l: Baked goods are on the left. Pastries on the right.
+l: You can bag your own stuff over there by the register.
+l: Pick up your order at the window when they call your name.
+l: Take a number from the machine by the door.
+@clerk bakery hurry
+l: Take the damn croissant. It's good.
+l: You've been here twenty minutes.
+l: Pick something. There's people waiting.
+l: Decide or step aside.
+l: You got it yet?
+l: Still looking?
+l: Don't keep them waiting.
+l: Last chance to order. Next person's turning green.
+@clerk bakery chat
+l: My hands ache. Kneading dough all goddamn day.
+l: The coffee grinder gets stuck twice a shift.
+l: This place smells like burned sugar. Always.
+l: People think croissants are free samples.
+l: Wind makes the display case rattle all morning.
+l: Bread's gone by seven. Always.
+l: Fourteen hours. For this.
+l: Three o'clock every morning. Same damn thing.
+@clerk bakery bye
+l: Next time bring your own goddamn box.
+l: Don't let it sit.
+l: Carry it careful. Don't drop it.
+l: Tomorrow it's garbage.
+l: Coulda been here at seven.
+l: Enjoy it while it's good.
+l: Don't let it go stale.
+l: Watch that edge. Hot as hell.
+@clerk bakery soldout
+l: Ah, hell. Those went at eight.
+l: Those were first to go. By eight.
+l: We're out. Been out. No use asking.
+l: That's gone. Been gone all day.
+l: Nothing left since breakfast.
+l: That was the last one. Two hours ago.
+l: They're out. Whole batch sold.
+l: Gone by eight. Come earlier.
+@clerk bakery notmine
+l: They asked the wrong guy.
+l: Next block over, maybe.
+l: What? Don't make it. Not a thing here.
+l: You want the shop up the hill.
+l: No, we don't do that.
+l: Can't help you. Never seen it.
+l: Try the health food place.
+l: Nope. We're just a bakery.
+@clerk bakery closing
+l: Bread's stale. Pastries dried out. Help yourself.
+l: No time for special orders.
+l: Just the pastries left.
+l: Oven's cold, case is empty.
+l: Last ones. They'll be stale tomorrow.
+l: Take what's left or get gone.
+l: Just the pastries left. Take what you want.
+l: I'm all swept up. Stay on the mat.
 @clerk ice_cream greet
-l: Hi there, do you want to taste anything before you pick one?
-l: Cone or cup?
-l: Hi, yeah, we're open, people always ask when it's cold.
-l: {greet}. There's {link}, take your time, the freezer fogs up so just ask me what you can't see.
+l: What kind you want?
+l: Vanilla or strawberry.
+l: Just the one, right?
+l: Next?
+l: One scoop?
+l: You decide or I do it?
+l: Wanna sample the salted caramel?
+l: Next. Your turn.
 @clerk ice_cream how
-l: Two samples, then you commit. That's the rule.
-l: Pay at the end. Toppings go on before you pay.
-l: Napkins, you'll want about nine.
-l: Line goes this way, past the freezer, then pay at the end.
-l: Tell me the size first, then the flavors. Otherwise I scoop twice.
-l: Cups get a spoon, cones get a napkin. Sit anywhere outside.
+l: You get two tastes. Not nine. Two, dammit.
+l: Flavors in the case. Take a look.
+l: Ice cream's on this side. Pay at the register.
+l: Take it to go. That table's not free.
+l: Toppings cost extra. All of them.
+l: Point at the board.
+l: Pick. Scoop. Pay. Move.
+l: Tap card. Wait for beep. Don't pull away.
+@clerk ice_cream hurry
+l: Don't need to taste every damn one.
+l: Nobody's got all day here.
+l: It's ice cream, not brain surgery.
+l: That one's popular.
+l: Ice cream's not gonna decide itself.
+l: What flavor you want?
+l: Next customer's getting impatient.
+l: Pick something. Any fucking thing.
+@clerk ice_cream chat
+l: Other guy's probably at the beach. Sick my ass.
+l: Wind's picked up. Hear it in the pipes.
+l: Last guy wanted strawberry with sprinkles.
+l: Alarm's been going four hours. Someone call.
+l: That woman wanted strawberry in a cone.
+l: This job makes your fingers blue.
+l: Fourteen months since I left college. Fifteen in March.
+l: God damn, I hate when it's slow.
+@clerk ice_cream bye
+l: Try the left side first. It's softer.
+l: Enjoy what you've got left.
+l: Watch that step.
+l: You'll want a spoon for that.
+l: Don't drop it.
+l: Watch the drips.
+l: You'll want to get moving.
+l: Don't spill it on the street.
+@clerk ice_cream soldout
+l: Kid sneezed in the mint. The whole damn tub.
+l: That flavor's gone.
+l: Finished the last tub.
+l: That's all gone. Try tomorrow maybe.
+l: They cleaned us out of those.
+l: All sold out. Nothing in the freezer.
+l: We're out. All sold.
+l: That flavor's finished for today.
+@clerk ice_cream notmine
+l: We're just cones and cups.
+l: That's a different shop. Not us. Never us.
+l: We don't do anything warm here.
+l: Next door maybe. They do pastries.
+l: Nope. We're ice cream.
+l: We're just scooping. Nothing fancy.
+l: We sell cold things. That's it.
+l: That's not what this is. Go up the block.
+@clerk ice_cream closing
+l: I just washed the scoops. Dammit. What flavor?
+l: Last call. Scoop or leave.
+l: Bus or ice cream? Your call.
+l: Scoops are clean. Can't dirty them again.
+l: Clock's on the wall. You see it.
+l: Almost done. You'll have to move fast.
+l: Vanilla's quick. Chocolate's quicker.
+l: Can't open what's already closed.
 @clerk bar greet
-l: So what can I get you tonight, are you starting with a drink?
-l: Hey. Stool's yours if it doesn't squeak.
-l: Evening. Rough one?
-l: Be right with you, I'm in the middle of one.
-l: {greet}. Here's {link}. Bottom half's crossed out, we're out, I haven't reprinted it.
+l: Drink?
+l: What are you having?
+l: Whatcha drinking?
+l: What's it gonna be?
+l: You paying or running tabs?
+l: Busy. What is it?
+l: Sit anywhere. I'm busy.
+l: What'll it be?
 @clerk bar how
-l: You order up here at the bar, there's nobody coming round to the tables.
-l: I'll need to see some ID before anything.
-l: Open a tab or pay as you go? Don't say "both."
-l: Last call comes early if you start singing.
-l: Water's free. Drink some.
-l: Food's whatever's in that basket. It's pretzels.
-l: Closing out? Card's behind the register, give me your name.
+l: You want a drink, you yell. I'm deaf as shit in this ear.
+l: Sit where you like. Order when you're ready.
+l: Drink first. Then pay.
+l: Tap's for beer. Machine's for coffee. Easy.
+l: Back's taken. Bar's fine.
+l: Need a refill? Just hold up your glass.
+l: Order at bar. Sit wherever. Don't ask twice.
+l: Sit wherever. Order here. Cash or card.
+@clerk bar hurry
+l: Just point at the damn thing.
+l: One thing at a time, yeah?
+l: Pick one. Any one.
+l: People are waiting.
+l: I don't have all day.
+l: You gonna order or what?
+l: You're holding up the line.
+l: What the hell is it gonna be?
+@clerk bar chat
+l: Some asshole ordered nine shots and left. Nine.
+l: This place is a tomb.
+l: Nobody bought anything. They just wanted to talk.
+l: The street's dead. The whole block.
+l: Wind's still howling outside. Can't you hear it?
+l: My back hurts. Not gonna quit over it.
+l: Last customer left a quarter tip. Didn't even buy anything.
+l: The ones that don't tip? They always come back.
+@clerk bar bye
+l: Take care out there tonight.
+l: Next time use a bag.
+l: Same time next Tuesday. Hope not.
+l: Got the receipt.
+l: Watch that step on your way.
+l: You left your card. Hey! Your card!
+l: Get a cab.
+l: You driving? Give me the keys. No? Okay.
+@clerk bar soldout
+l: Keg's kicked. Shit. Hang on. No, it's kicked.
+l: Somebody grabbed the last one. Minutes ago.
+l: We're dry on those. Management's slacking.
+l: Ran out yesterday.
+l: Had those yesterday. All of them.
+l: Out of those. Try the one next to it.
+l: Nobody's gotten any of those in months. Change your order.
+l: Out. Should've got it when you could.
+@clerk bar notmine
+l: Don't serve that shit here.
+l: We're just a basic bar. No special drinks.
+l: Go to the deli up the block. Maybe.
+l: No special orders. Standard menu only.
+l: Try the cocktail bar two blocks up. They do tricks.
+l: We don't do custom drinks or food here. Plain and basic.
+l: Kitchen? There's peanuts.
+l: No cocktails with fire. No.
+@clerk bar closing
+l: Last call! That means you too, dammit!
+l: Bar's shut, time to head out.
+l: Register's shut. No more orders.
+l: I counted this cash twice. Already.
+l: Drink up. You want another, say now.
+l: I want you gone in five.
+l: Drink fast. That's not a request.
+l: Last one's on the house. Make it count.
+@clerk bar id
+l: I need your license.
+l: What's your birth year?
+l: Twenty-one? Proof.
+l: You got a license?
+l: Driver's license, state ID, show me.
+l: License. Now. Not a picture.
+l: Show me that card.
+l: Let me see it. Tilt it.
 @clerk grocery greet
-l: Hi there. Did you find everything you were looking for okay?
-l: Hey, how's it going? Do you need a bag for this or not?
-l: {greet}! If you need it, {link} is right here, and the sale stickers are a week behind.
-l: Oh, you're the one with the, no, different person.
+l: This lane's closed. Ah, hell. Put it up.
+l: Hey. Carts are outside.
+l: Hi. If it's the bathroom, it's for customers.
+l: You need a hand with that?
+l: Just the usual today?
+l: Is this everything?
+l: That all?
+l: That's all you got?
 @clerk grocery how
-l: Self-checkout's over there. It'll yell at you, that's normal.
-l: Weigh your produce or I gotta, and then there's a line.
-l: Bags cost extra. Brought your own? Gold star.
-l: If it rings up wrong, tell me before you pay.
-l: Restrooms are for customers, code's on your receipt.
-l: Milk's in the back corner. It's always in the back corner. That's on purpose.
-l: Express lane's for a few items. That is not a few items.
+l: Scan it. Bag it. Go.
+l: Produce gets weighed at the front.
+l: You see the scale? Weigh it. Sticker it. Move.
+l: If you don't see it, it ain't here.
+l: Sign says minimum purchase. Ten bucks.
+l: Credit card. Chip in first. Then sign.
+l: Line starts at the freezer section.
+l: Take a ticket. Wait your turn.
+@clerk grocery hurry
+l: That one's cheaper. You're looking at the expensive one.
+l: You want the chips? The chips are over there.
+l: Next customer's waiting, you know.
+l: Still deciding? I'll wait.
+l: That's the limit for this one.
+l: These oranges? Same price, same taste.
+l: It's ten items or less.
+l: You want me to pick for you? I'll do that.
+@clerk grocery chat
+l: Management doesn't give a damn about us.
+l: Wind's picked up. You hear it in the vents.
+l: Last week we had rats in the basement.
+l: The fridge in five is leaking again.
+l: These lights flicker like they're dying.
+l: Eggs? Still three ninety-nine. People don't care.
+l: Saw his pictures. Beach. Drinking. Not sick. Bastard.
+l: I'm not running a goddamn charity here.
+@clerk grocery bye
+l: Should be all there.
+l: Receipt's in there somewhere.
+l: Have a day.
+l: Keep the penny.
+l: Need a bag?
+l: See ya then.
+l: You wanna bag that?
+l: You're good, go ahead.
+@clerk grocery soldout
+l: Eggs? Shit. You and everybody.
+l: We ran out. Couple minutes back.
+l: Nope. Been gone hours.
+l: Somebody took it. Five minutes ago.
+l: Just sold the last. Right before you got here.
+l: That's a no. Been a no all day.
+l: We're empty on those. Next shipment Thursday.
+l: Back's empty too.
+@clerk grocery notmine
+l: Try the liquor store.
+l: They used to, but we don't.
+l: You want the shop on Market.
+l: We stopped that years ago.
+l: Not here. Try the big box place.
+l: That's at the gas station.
+l: We stopped carrying those years ago.
+l: Not our department.
+@clerk grocery closing
+l: They want me to mop yet. Hell. Go on, quick.
+l: You got two minutes.
+l: Hurry up. I got plans.
+l: Door's locked. You're lucky I saw you—
+l: Last call. Hurry up already.
+l: Clock's run out. You want something?
+l: I'm outta here in four. You better know what you want.
+l: Last customer gets coffee.
+@clerk grocery id
+l: Can you hand me the plastic? For the scanner.
+l: I can't ring this up without ID.
+l: ID for the wine.
+l: State ID? Driver's license? I need to see.
+l: For the wine. You got any?
+l: Card. For the wine.
+l: That's 21. Need to see it.
+l: I gotta see some ID for this.
 @clerk pharmacy greet
-l: Hi there, are you picking something up or dropping something off?
-l: {greet}. Name and date of birth, when you're ready.
-l: Hi there, what have we got for you today, is it under your name?
-l: Be right with you, phone's on the other ear.
-l: Need something from behind the counter?
+l: Prescription?
+l: Pickup?
+l: Be right with you—
+l: One moment, just me here.
+l: Last name?
+l: Just a sec, got someone.
+l: Not so fast, I'm working here.
+l: This for you?
 @clerk pharmacy how
-l: Prescriptions are at this counter, anything else you can ring up at the front.
-l: For that one I'm gonna need to see some ID, sorry.
-l: It's not ready yet. Give it twenty, go walk around.
-l: Ask the pharmacist about mixing those. Which is me. Ask me.
-l: Line starts behind the blue tape.
-l: Drop it off now, pick it up later. We'll text.
-l: Vitamins are aisle whatever, under the sign that says vitamins.
-l: Can't refill without the doctor's okay. I've called. They're at lunch.
+l: Take a number. Or don't. I don't give a damn.
+l: Prescription here. Wait over there.
+l: Bring your number when they call.
+l: Pickup here, drop-off over there. Simple enough.
+l: Sign says no returns on that. Can't do nothing.
+l: Ask for refill thirty days ahead. Not two hours.
+l: Counter here. Prescriptions on the side.
+l: Tap, pay, go. That's the whole goddamn system.
+@clerk pharmacy hurry
+l: It's the same pill. That one's got a horse on it. Hell.
+l: You've been at this three minutes.
+l: She's not the only one.
+l: Decide or I'm calling the next person.
+l: People waiting.
+l: If you don't know, step aside.
+l: You know which one you need. Just say it.
+l: Either pick one or walk away.
+@clerk pharmacy chat
+l: Same damn cough every year.
+l: My fingers hurt from pressing these buttons.
+l: Wind's going to take the sign off the roof.
+l: Insurance companies are all the same scam.
+l: Register's acting up. Again. Of course.
+l: The wind's still bad outside.
+l: I think I messed up that last sale.
+l: Nobody's actually sick. Just lazy bastards.
+@clerk pharmacy bye
+l: Watch the door.
+l: Try not to use it all at once.
+l: You're lucky we got it in stock.
+l: Don't forget to take the rest.
+l: Hope it helps. If not, tough.
+l: Keep your receipt.
+l: Let me know if it doesn't help.
+l: Keep those bandages dry.
+@clerk pharmacy soldout
+l: Everybody's got the damn cough. Friday.
+l: Back order. Nobody's got them.
+l: We were out before you walked in.
+l: Not in stock. Won't be till next week.
+l: Nobody's got them. Whole city's out.
+l: Those are gone. Back Monday.
+l: Try another place. We're out.
+l: Back order. Everywhere. Not just us.
+@clerk pharmacy notmine
+l: I don't mix that shit.
+l: You want a clinic, not here.
+l: Try the health food store.
+l: We don't have those machines here.
+l: Pharmacy. Not a clinic.
+l: That's medical stuff. We're just pills and lotion.
+l: You want a doctor's office.
+l: We don't do blood work.
+@clerk pharmacy closing
+l: Pharmacist's gone. I can do you aspirin.
+l: Gate's locked. You're in. Buy. Go.
+l: Already closing. Clock's right there.
+l: What's it be, then? Quick or gone.
+l: Everything's already counted. Twice.
+l: What do you need? Quick.
+l: Almost closed.
+l: Register's shut. I'm not ringing up.
+@clerk pharmacy id
+l: Got to see the ID.
+l: Picture ID for this.
+l: Take your wallet out.
+l: Can't give it without.
+l: No ID, no script. Simple as that.
+l: Can you just show me the real one?
+l: I'm not guessing your age.
+l: Got your card?
 @clerk shoes greet
-l: Hi, hunting for anything? Running, walking, looking cool?
-l: Hey. Let me know if you want to try anything on.
-l: {greet}! Take a look at {link}, and I'll go dig for your size, give me a minute, the back's a mess.
+l: What size are you? No, really.
+l: Hey. Sales rack's in back. It's all fours and thirteens.
+l: You got a size.
+l: What size do you need?
+l: Can't do anything without a size.
+l: Stand on the mat.
+l: What can I do.
+l: You here for shoes?
 @clerk shoes how
-l: Pick out the one you like, tell me your size, and I'll go dig.
-l: Try 'em, walk around. Not outside. You laugh, people do.
-l: Hang on to the box, because I can't take them back without it.
-l: Socks are by the bench if you came in barefoot, somehow.
-l: Sit on the bench and I'll measure you. Feet change, people don't believe me.
-l: Returns are fine if the soles are clean. I check the soles.
+l: Socks on, dammit. There's a box of socks.
+l: Just try it. On. If it fits, it's yours.
+l: Try the left. If it hurts, stop.
+l: Boots are over there. All of them.
+l: Lace-up on the left. Slip-on right.
+l: Sit. Anywhere. We'll come.
+l: You want to pay? Stand in that line.
+l: Size on the box. That's what you need.
+@clerk shoes hurry
+l: Do they hurt? Then no. Hell, it's not hard.
+l: These fit?
+l: Walk in it. Right here.
+l: You like the color better?
+l: They'll stretch. They always do.
+l: How about this pair?
+l: These your size? They look it.
+l: You walk around more. Let me know.
+@clerk shoes chat
+l: Nine pairs. She tried on nine damn pairs. In boots.
+l: Nobody buys shoes here. Just try them on.
+l: This street stinks. Always has.
+l: That alarm's been ringing for hours.
+l: Feet like I ran a marathon. On cement.
+l: Knees gone numb. Feet won't move.
+l: This floor's harder than a concert hall.
+l: I've smelled things today.
+@clerk shoes bye
+l: They'll stretch some.
+l: You got both laces, right?
+l: Take the tags off now.
+l: Not too tight at the heel.
+l: Wear them in the house first.
+l: Try them outside if you want.
+l: Not too far in one day.
+l: You break 'em in slow.
+@clerk shoes soldout
+l: Not a pair left in the whole damn store.
+l: Somebody else just asked about those too.
+l: Those don't come back until Thursday. Maybe.
+l: We're waiting on more. No idea when.
+l: They don't make 'em that size.
+l: Not even one left in the back. All gone.
+l: They sold the last pair about twenty minutes ago.
+l: We're out. Been asking for weeks.
+@clerk shoes notmine
+l: Don't sell repair services.
+l: You'll need a cobbler.
+l: Shoes in, shoes out. That's our whole deal.
+l: We don't stretch leather. Never have, never will.
+l: Soles? You need the cobbler's. Up the block.
+l: Nope. We're just shoes.
+l: I sell 'em. I don't fix 'em. Not my job.
+l: We don't resole or replace heels here. Not our thing.
+@clerk shoes closing
+l: You want to try on boots now? Now?
+l: Back's killing me, can't you see that.
+l: Clock's ticking. What size again?
+l: Register's locked. You want cash, get creative.
+l: Can't even bend. You want these shoes or not?
+l: You should've come an hour ago.
+l: You wanna be last customer, you get last service.
+l: I'm not opening another box.
 @clerk clothing greet
-l: Hi, if you want something in another size just shout, I'll be around.
-l: Hey there. New stuff's up front, marked stuff's hiding in the back.
-l: Are you looking for something in particular or just getting out of the weather?
-l: {greet}! Here's {link}. I like the green one, nobody asked me.
-l: Oh, that color'd be good on you. No, the other one.
+l: Hi. Rack by the door's half off.
+l: Just browse or looking for?
+l: Let me know when you're ready.
+l: Fitting room's down the hall.
+l: You browsing or looking for something?
+l: Racks on this side are men's.
+l: Those in the window? That's the new stock.
+l: Don't mind the mess. Still organizing back here.
 @clerk clothing how
-l: The fitting rooms are in the back, and you have to pull the curtain kind of hard.
-l: Six items max in the room. I count. I'm bad at it, but I count.
-l: Just bring whatever you want up to the register when you're done.
-l: Leave what you don't want on the rail, not the floor. Thank you.
-l: Keep the tags on if you might bring it back.
-l: What size? I'll check, don't hold your breath.
-l: No food in the fitting rooms. Yes, that happened.
+l: Bring it to the counter when you're done.
+l: Try things on, bring them back.
+l: Fitting rooms are that way.
+l: Just grab what fits and pay at the front.
+l: Price tags are under the collar.
+l: Look inside. The price tag's there.
+l: Three in the room at a time.
+l: The tag's inside. No, inside.
+@clerk clothing hurry
+l: Take one in, or we move to the back.
+l: You need to decide or leave.
+l: Either try them both on, or put one back.
+l: One's cut different.
+l: Just pick. No need to analyze it to death.
+l: You've got three in your hand. Pick any one.
+l: Do you need help or not?
+l: Honestly, they're both the same color. Doesn't matter.
+@clerk clothing chat
+l: Somebody took a piss in the fitting room. I'm not kidding.
+l: Last one left the door open again.
+l: They never take the security tags off right.
+l: Someone's always missing a button.
+l: No one ever buys the dresses.
+l: Another day of nobody wanting to try anything on.
+l: This heat makes the polyester stick.
+l: My shoulders hurt from hanging these damn slacks.
+@clerk clothing bye
+l: Cold water only, like I said.
+l: Watch the sleeves on that.
+l: Hope it fits. You looked good in it.
+l: Those jeans need a break-in.
+l: Don't try to return it used.
+l: Careful with the buttons. Those'll pop.
+l: You'll want the receipt.
+l: Hope it fits better at home.
+@clerk clothing soldout
+l: We had a medium. Where the hell's the medium?
+l: Last one sold two hours back.
+l: Only one left. Someone's trying it on.
+l: Those are gone.
+l: Just took the final one.
+l: We're completely out. Not coming back in.
+l: Try the display. If it's still there.
+l: We sold the last one.
+@clerk clothing notmine
+l: Don't do alterations here.
+l: Alterations aren't what we do.
+l: No alterations. No sewing. No fixes.
+l: I fold the clothes. That's what I do.
+l: We sell clothes, not services.
+l: Try next door. That's a tailor's.
+l: This ain't no dry cleaner's. You got that?
+l: That's not from here. I can see the label.
+@clerk clothing closing
+l: I just folded that. Dammit. No, go ahead.
+l: I'm turning the music off. That means good night.
+l: Last chance to decide. Make it fast or leave.
+l: You've been looking for an hour.
+l: What do you even want this late?
+l: You see the lights dimming, right?
+l: I don't do returns after hours.
+l: Fitting rooms are closed.
 @clerk hardware greet
-l: Hey. What do you need?
-l: Hey. Working on something?
-l: Morning. Just tell me what it's doing and we'll figure out the part.
-l: {greet}. Here's {link}, though half the time the thing you want is in a bucket under it.
+l: What are you fixing?
+l: You know what it's called? No? Draw it.
+l: Hey. Paint's in back, plumbing's downstairs.
+l: What are you hanging, and what's the wall?
+l: What's broke?
+l: Show me what's wrong.
+l: Got it broken?
+l: What do you need? Say it slow, I'll know it.
 @clerk hardware how
-l: We cut keys at the back, but I need the actual key, a picture won't do it.
-l: Loose screws go in the little bags. Write the number on it or we're guessing.
-l: Paint mixing takes a few. Go browse the hinges, it's thrilling.
-l: Tell me what you're fixing and I'll walk you to the aisle.
-l: Returns on cut stuff, no. We cut it, it's yours.
+l: Pay here. Bags are where the hell they always are.
+l: Need something small? Back wall, tiny bags.
+l: You break it, you buy it.
+l: Prices on the shelf. Can't see it? Ask.
+l: Screwdriver's broken? Bring both. We'll match it.
+l: Don't touch the paint cans.
+l: The drill bits? Bottom drawer. Left side.
+l: That's a ten-dollar deposit. Bring it back, get it refunded. Lose it, tough shit.
+@clerk hardware hurry
+l: You measure it? No? Well, hell.
+l: That's a three-eighths inch pipe thread. Standard fitting.
+l: How many threads you need.
+l: What's broken on it?
+l: Try this one. Same size.
+l: Got the other piece?
+l: It fits where?
+l: You tried the other aisle?
+@clerk hardware chat
+l: That door guy left a scratch on the floor. Brought his whole damn life.
+l: Nobody's buying hammers today. Just looking. Always looking.
+l: The manager's in a mood today. Something about inventory.
+l: Third day without a lunch break.
+l: Every time I turn around someone's breaking something.
+l: People bring in the strangest things to fix.
+l: This place smells like rust and old wood.
+l: Same faucet, same problem. No one reads instructions anymore.
+@clerk hardware bye
+l: Turn the damn water off first.
+l: You didn't get the right washer.
+l: Don't tighten it all the way yet.
+l: Didn't even try the right size.
+l: It's gonna leak. Push it in hard.
+l: See you in a week. With the return.
+l: Good luck with that mess.
+l: You'll be back tomorrow.
+@clerk hardware soldout
+l: Half-inch? Damn. Took the last box home myself.
+l: Not here. Not in back either.
+l: Customer bought the last one. Two minutes ago.
+l: Try the store on 16th.
+l: Out. Not coming till Thursday at earliest.
+l: You want those, you'll have to order them.
+l: Somebody cleared us out.
+l: Backorder. Two weeks.
+@clerk hardware notmine
+l: Can't help you with that shit.
+l: You're thinking of the place across the street.
+l: You want somebody who actually fixes cars.
+l: It's a fix, not a sale.
+l: This isn't a fix-it shop.
+l: You'd need to try a lock shop.
+l: Don't have that.
+l: We're just a shop, not a fucking service center.
+@clerk hardware closing
+l: What is it, a screw? Take the screw. Go.
+l: Lights are on a timer. You'll be buying a hammer in the dark.
+l: Clock's ticking. What's broke?
+l: You'll be back tomorrow, just like all the rest. Might as well try now.
+l: Cash register's shut. You got six minutes.
+l: You buy now, or you buy never.
+l: I can't ring it up after I count.
+l: Got what you need? Clock's ticking.
 @clerk books greet
-l: Hi, are you after something or just browsing? Either one's completely fine.
-l: Hey. Don't mind the cat.
-l: {greet}! Here's {link}. It's alphabetical up to about M.
+l: Looking for a book?
+l: You looking for anything specific?
+l: New release table over there.
+l: We got a lot. What kind of book?
+l: Help you find something?
+l: You here to browse or buy?
+l: Leave the bag up here.
+l: You're dripping on the table.
 @clerk books how
-l: Sit and read a bit, just don't dog-ear.
-l: If we don't have it, I can order it. Takes a few days.
-l: Bring it up here when you've given up deciding.
-l: Used ones are on the back wall. Prices are penciled inside the cover.
-l: We don't do returns on the used shelf. New ones, with a receipt.
-l: Readings are on Thursdays in the back. There's chairs. Some chairs.
+l: Shelves are alphabetized. Find your own damn way.
+l: Returns need receipts. No exceptions.
+l: Don't touch the staff picks. Just don't.
+l: New ones over there. Used ones up back.
+l: Bathroom's broken. Deal with it.
+l: Returns go in the box. Don't ask me why.
+l: Order here. Pickup over there.
+l: Section signs are above. Not below. Use them.
+@clerk books hurry
+l: Ever read this one before?
+l: Do you need help with something?
+l: I'll box these up while you think. No rush.
+l: You browsing or buying?
+l: Fiction or non? Helps narrow it down.
+l: Which one you leaning toward?
+l: You got a list or you winging it?
+l: You've read the back of that four times.
+@clerk books chat
+l: Whole block's gone to shit since the tech crowd.
+l: Last customer asked for fiction. Picked up a cookbook.
+l: My daughter starts kindergarten next week. Doesn't seem real.
+l: They don't even browse proper. Just scan and go.
+l: Nobody buys anymore. They just sit and read.
+l: They don't even browse. Just stare at phones.
+l: That alarm's driving me up a damn wall.
+l: They think I'm running a library.
+@clerk books bye
+l: Same price, same damn book.
+l: Hope you enjoy it.
+l: Read it. Don't read it. Doesn't matter.
+l: That one's popular. Hope it works.
+l: Book's in a bag if you want it.
+l: Got one of those umbrellas out front.
+l: Rain's gonna hit.
+l: See you next time.
+@clerk books soldout
+l: Somebody walked out with it. I saw his ass go.
+l: That one's gone. Looked this morning.
+l: Had two here. Not there now.
+l: We had two. They walked.
+l: Can order it. Ten days? Yeah.
+l: Somebody took the last one.
+l: I can order it. A week. Maybe two.
+l: We had two. They're somewhere. They're misfiled.
+@clerk books notmine
+l: No returns here. Try where you bought it.
+l: Nope. Ask at the print shop.
+l: Don't sell that. Try the store next door.
+l: We don't do that. Never have.
+l: We're books. No movies. Theater's two blocks west.
+l: No used books. They get sold elsewhere.
+l: Nope. Not a library, not a copier.
+l: It's not a library, sir.
+@clerk books closing
+l: I've got to count this shit yet. Five minutes.
+l: Shutting off the lights. You see that?
+l: Last call for books.
+l: You'll need to hurry if you want.
+l: We're locking up after this.
+l: Register's off. Can't ring anything up.
+l: Still standing here. Need help or what?
+l: Time to read later.
 @clerk beauty greet
-l: Hi! Got an appointment?
-l: Hey, come in, sorry about the hair on the floor.
-l: {greet}. Here's {link}, have a think, I've got color sitting on somebody so I'll be right back.
+l: Who's this for?
+l: Go ahead, sit.
+l: You have an appointment?
+l: What can I do?
+l: What brings you in?
+l: Are you here for hair?
+l: First time here?
+l: Walk-in's fine, what's the service?
 @clerk beauty how
-l: Have a seat, somebody'll grab you.
-l: Walk-ins wait. Appointments don't. Mostly.
-l: Pay at the desk after. Tip goes in the little envelope.
-l: Put your stuff on the hook. Not the floor, it gets hair on it.
-l: If you're running late, call. We can hold it a little, not a lot.
+l: Pay up front. Don't ask me twice.
+l: Tip jar's by the door. Nobody checks.
+l: We take cash and cards. No checks.
+l: Tipping's extra. Not required.
+l: Sit where you like.
+l: Number's on the wall.
+l: We're busy. It'll take time. Deal with it.
+l: She does nails, I do hair, he does nothing.
+@clerk beauty hurry
+l: Pick something. Any damn thing.
+l: Are we doing this or not?
+l: Left or right side? You've gotta pick one.
+l: Can you show me what you're thinking?
+l: You've been staring at that menu for five minutes.
+l: You want a trim or not? Can't do both.
+l: Make a choice already.
+l: So the picture on your phone. That one?
+@clerk beauty chat
+l: Customers don't know shit anymore.
+l: Coffee's cold. Again. Who even cares?
+l: That dryer's been broken for weeks.
+l: Last customer complained the towel was damp. Who has time?
+l: I used to do nails in the city. Better tips.
+l: You see the mess out there? They don't clean it.
+l: Management's got a new system. Bunch of bullshit.
+l: Back in my day we didn't have these damn apps.
+@clerk beauty bye
+l: Six o'clock sharp, like last time.
+l: Hope it holds.
+l: Watch those roots, yeah? They creep.
+l: Take care of it now.
+l: Don't mess it up now.
+l: Six weeks tops. Don't blow it out.
+l: No water on it till tomorrow.
+l: Don't touch anything for ten minutes.
+@clerk beauty soldout
+l: Today? Hell no. Look at that couch.
+l: Everything's booked for the next hour.
+l: Full up. All day.
+l: The schedule's completely full.
+l: Not a chance. Try next week. Maybe.
+l: No slots today. Those are all booked up.
+l: We're booked solid. No openings.
+l: Last one went thirty minutes ago.
+@clerk beauty notmine
+l: We don't do that kind of thing.
+l: Try the barbershop a block over. We don't.
+l: Nope. Wrong place for that.
+l: You want a tattoo shop.
+l: Not here, try the place next door.
+l: You want a barber? Not here. Next block.
+l: Try the place up the block.
+l: I don't do beards.
+@clerk beauty closing
+l: I've still got a head in the sink. Damn. What?
+l: Five minutes. You'll make me late.
+l: Nail appointment's too long. Too late.
+l: Sweep later. What do you need done?
+l: We don't even have towels left.
+l: Just a blowout if you hurry.
+l: If you came for a haircut, you're out of luck.
+l: We don't do walk-ins this late in the day.
 @clerk care greet
-l: Hi there, have you checked in yet, or is this your first time in?
-l: {greet}. Name, please.
-l: Just a moment, I'm fighting the printer.
+l: Walk-in or appointment?
+l: Do you have an appointment?
+l: Which doctor are you seeing today?
+l: Here for an appointment?
+l: What's the name?
+l: You got insurance?
+l: Just fill out these forms.
+l: Dr. Chen is running a little late.
 @clerk care how
-l: Sign your name on the sheet there and have a seat for me.
-l: They'll call your name. It might be a while.
-l: Fill out both sides. Everybody misses the back.
-l: Bring your card up when they call you, not before.
-l: Phones on quiet, please. People are resting.
-l: Checking out, you come back to this desk.
+l: Take a seat.
+l: Fill out the form. Every blank. Or wait longer.
+l: Check in. Wait. Doctor calls when ready.
+l: Payment first. Then the paperwork. That's the way.
+l: X-rays down the hall. Follow the signs.
+l: Insurance up front. Cash or card.
+l: You pay when they're done.
+l: Sign, sit, they'll call you.
+@clerk care hurry
+l: So morning or afternoon? Your choice. Pick.
+l: You want it fixed or not?
+l: Morning's three slots left.
+l: Teeth hurt or back hurt?
+l: Insurance covers one, pays half the other.
+l: There's a wait for both.
+l: You gonna decide today?
+l: Morning's cheaper. Afternoon's quicker.
+@clerk care chat
+l: Last week someone stole the damn hand sanitizer.
+l: Nobody flosses. They all lie.
+l: My back's killing me. Who designed this chair?
+l: That appointment book's a mess. Nobody fills it right.
+l: You think I like sitting here all day?
+l: Feet hurt, back hurts, nothing works right.
+l: The lights in the hall flicker. They've been like that.
+l: I used to love this job. Before the internet made everyone an expert.
+@clerk care bye
+l: Shit. That's it, you're done.
+l: We'll send the X-rays to your doctor.
+l: Next one's in six months. Don't forget.
+l: Insurance doesn't cover that.
+l: You're all set. Go ahead.
+l: You'll be fine. Try not to worry.
+l: Just don't eat anything crunchy.
+l: The anesthetic should wear off by tomorrow.
+@clerk care soldout
+l: Not till March. I know. It's bullshit. I just work here.
+l: That's a two-week wait, minimum. If they cancel.
+l: Nothing until next month. Maybe.
+l: Nobody's available. Not a soul.
+l: They're not in today.
+l: We're booked solid this week.
+l: It's booked solid till next Tuesday.
+l: Those are already taken.
+@clerk care notmine
+l: That's an ear. This is teeth.
+l: We don't have the tools for that.
+l: Nobody comes here for that.
+l: No idea. Ask at the pharmacy.
+l: Check the walk-in clinic. Not us.
+l: We're not a pharmacy.
+l: We don't do prescriptions.
+l: That's not here. That's a hospital thing.
+@clerk care closing
+l: Appointments only tomorrow.
+l: Next time, come with an appointment.
+l: Wait till tomorrow. Come back.
+l: Last patient left ten minutes ago.
+l: Lights go out in three. You see that?
+l: No more walk-ins.
+l: Door locks in two minutes.
+l: Doctor's gone. I'm just locking up.
 @clerk liquor greet
-l: Hey.
-l: Evening. Let me know.
-l: What're you after.
+l: Hey. Hey! Leave the damn dog outside.
+l: Evening. You need a bag, or you got one?
+l: Whiskey or vodka?
+l: Back for more already?
+l: What's your poison?
+l: Let me finish this.
+l: Just the one today?
+l: Don't touch the bottles.
 @clerk liquor how
-l: ID first, then we talk.
-l: Just bring whatever you're getting up to the counter here.
-l: Top shelf stays behind me. Point, and I'll grab it.
-l: No ID, no sale. Don't argue, I've heard the good ones.
-l: Cold ones are in the back cooler. Shut the door after, please.
+l: Beer's in back, hard stuff's behind me. You tell me which.
+l: Cash only. No cards. No checks. No bullshit.
+l: Don't crowd the register. Wait your turn.
+l: No touching without buying. Hands off.
+l: We don't do samples. Don't ask.
+l: Don't touch the bottles. Just point.
+l: No, you can't return it. Ever.
+l: No trying stuff first. We're not a tasting room.
+@clerk liquor hurry
+l: It's all the same shit, man. That one's got a cork.
+l: Red or white? Start there.
+l: The cheap one's fine. Nobody's ever brought it back.
+l: You're killing the line.
+l: You've been staring at them for five minutes.
+l: They're all booze.
+l: Can't decide, grab a six-pack.
+l: You want it or not? People waiting.
+@clerk liquor chat
+l: Who the hell burns a candle first?
+l: These lights buzz like crazy at night.
+l: That light's been flickering for weeks.
+l: Customer tried to pay with pennies last week.
+l: Monday I'll be here at six, like always.
+l: Register's acting up again.
+l: Guy before you wanted to return a bottle he drank.
+l: The goddamn register keeps eating my totals.
+@clerk liquor bye
+l: Don't fuckin' break it now. Out you go.
+l: Watch the glass when you walk.
+l: You're all set. Take it.
+l: You want a receipt? No? Bye.
+l: Bag's too full. Push the fuckin' door.
+l: Don't leave the bottle here.
+l: Watch that bottle. Don't drop it.
+l: Keep the damn receipt.
+@clerk liquor soldout
+l: He bought the case. The whole damn case.
+l: Out of stock. Try Tuesday.
+l: Backorder on those. For weeks.
+l: You just missed them by minutes.
+l: Looked yesterday. Nothing.
+l: We're clean on those.
+l: Those went yesterday.
+l: Out. We had them yesterday.
+@clerk liquor notmine
+l: No food, no snacks, no. This is alcohol only.
+l: We don't even stock that. Ask the market.
+l: Don't sell it here.
+l: That's not what we sell. Go next door.
+l: Not here. Don't have it.
+l: No. Across the street.
+l: That's not even legal.
+l: No, we don't. Next store over probably.
+@clerk liquor closing
+l: Two minutes. I've got a wife. Hell. Go on.
+l: We're closed. Don't even look.
+l: You see the gate? That means closed.
+l: Five minutes tops. Make it count.
+l: Can't sell after hours. Rules.
+l: Too late.
+l: Gate's halfway down, see?
+l: I'm locking up, not shopping.
+@clerk liquor id
+l: Can't even read the year from here.
+l: That photo's no good.
+l: Let me take a look at that license.
+l: Nobody's special. IDs for all. No exceptions.
+l: Driver's license.
+l: You wanna buy? Gotta see that ID.
+l: ID. Come on.
+l: Birth date. Gotta match.
 @clerk electronics greet
-l: Hi, need a hand with anything?
-l: Hey. If it's a cable, I can find it. Probably.
-l: {greet}! Here's {link}. If it says ask staff, that's me, sorry in advance.
+l: You need a cord. Everybody needs a cord.
+l: Looking for something, or just out of the rain?
+l: What's it plug into?
+l: If you need the case open, holler.
+l: Hey. What are you trying to hook up?
+l: Batteries are up here by me. People steal them.
+l: What kind you looking for?
+l: You got a model number?
 @clerk electronics how
-l: Play with the floor models, just don't change the language again.
-l: Bring the tag up and I'll fetch one from the back.
-l: Keep the receipt. Return desk is weirdly strict.
-l: Test it here before you take it. Saves you a trip back.
-l: If you want setup, that's at the counter, and there's a wait.
+l: Case is locked. You point, I open it.
+l: Everything's got a tag. No tag, bring it up.
+l: Take the goddamn ticket.
+l: Pick it up there. Name's on the screen.
+l: Back there, left side. If you see it, take it.
+l: Everything's in the case. You get the key from me.
+l: Pickup's that window. After you pay.
+l: Write your number. I call when it's ready.
+@clerk electronics hurry
+l: They're the same damn thing. That one's blue.
+l: That one's on sale today only.
+l: Most people grab the one with the longer cord.
+l: Which one do you need for your setup?
+l: Both work with the same cables.
+l: You sure you don't need an adapter too?
+l: Either one works with the adapter.
+l: You'll need a USB-C to micro USB. It's extra.
+@clerk electronics chat
+l: Last week they installed those goddamn cameras.
+l: Never enough adapters in stock. Always missing one.
+l: The register freezes up whenever someone uses a coupon.
+l: Customers think we're their personal tech support.
+l: They don't read the instructions. Never even open the box.
+l: I swear, if I see another USB cord today, I'm quitting.
+l: Guy came in, bought a cord. Didn't even plug it in.
+l: God damn it, this job's a joke. Everything's broken, missing pieces.
+@clerk electronics bye
+l: Fucking manual's online.
+l: Don't mix up the plugs.
+l: Screen protector's in the sleeve.
+l: You got everything?
+l: No returns if it breaks.
+l: Hope it charges.
+l: Don't lose that cable.
+l: Shit. Hope it works.
+@clerk electronics soldout
+l: Some asshole bought the last one. Literally just now.
+l: Those were here this morning.
+l: Display's just for looks. Nobody actually stocks it.
+l: You're late. They took the last ones.
+l: Sign's still up from last week.
+l: Try online, maybe.
+l: Somebody took it. Just bought the last one.
+l: That's a display. There's nothing in it.
+@clerk electronics notmine
+l: Not our thing. Across the street, maybe.
+l: No. Try the mall.
+l: Across the street does software.
+l: Try the guy with the little shop.
+l: We just sell the parts.
+l: That's a different store, man. Two blocks north.
+l: We don't do passwords. That's online.
+l: Not our department. There's a guy downtown.
+@clerk electronics closing
+l: I already killed the register. Shit. Is it cash?
+l: What is it, a cord? Go. Run.
+l: Alarm goes on in five. I can't stop it once it's on.
+l: Last call. What's the emergency?
+l: Last sale of the day. Might be yours. Might not.
+l: Five minutes till we shut this place down.
+l: Register's open, but not for long.
+l: You want advice or just the damn charger?
 @clerk phone_store greet
-l: Hey! New phone or a broken one?
-l: Hi, welcome in. What's going on with the phone?
-l: {greet}. Here's {link}, and I can go through plans, but it's not quick, I'll tell you that now.
+l: You breaking up with your phone or your carrier?
+l: New one, or is it the old one?
+l: What are you with now? Oh. Yeah.
+l: Hey. New line, or just looking?
+l: They're chained down. You can pick them up.
+l: Is it the bill? It's always the bill.
+l: What's it doing? Or is it not doing anything?
+l: Let me guess, you dropped it again.
 @clerk phone_store how
-l: Sign in on the tablet, a specialist grabs you.
-l: Please back up your photos before we do anything, people lose them all the time.
-l: Bring an ID if you're switching a number.
-l: Write your passcode down somewhere. You'd be amazed.
-l: Plan stuff takes a while. Sit, honestly, sit.
+l: Pickup's over by the counter.
+l: Back up your photos first.
+l: Don't touch the displays unless you're buying.
+l: Line starts here. Over here.
+l: Bring your old phone if you're upgrading.
+l: Just put your name in.
+l: Take a number. Sit tight.
+l: Payment's at register two.
+@clerk phone_store hurry
+l: It makes calls. They all make damn calls.
+l: This one's got more memory. That one's faster. Choose.
+l: Get the cheapest one. They all break anyway.
+l: You've broken two in a week.
+l: These are the only ones we've got.
+l: That one's fine. Take it. Next customer's waiting.
+l: You get a trade-in on the old one?
+l: Both same price. Better pick one. People waiting.
+@clerk phone_store chat
+l: Shoulda quit two weeks ago. Fuck this place.
+l: Can't wait till they fire me.
+l: That alarm's probably from a dead battery. Still annoying.
+l: Guy before you bought screen protector last month.
+l: Feet like I walked on glass all day.
+l: They never just break. It's always cracked and working fine.
+l: I've seen more tears over screens than I have marriages.
+l: My manager's an asshole. He's not here. Too bad.
+@clerk phone_store bye
+l: Should've bought the insurance.
+l: Keep the box. You'll need it.
+l: Don't drop it now.
+l: The charger's in the box.
+l: You're gonna need a screen protector.
+l: Hope it works this time.
+l: Keep the receipt.
+l: Don't drop it on the toilet. Again.
+@clerk phone_store soldout
+l: They sent us two. Two! For the whole damn store.
+l: You want it? Keep checking back.
+l: Try online. If they have any.
+l: Back order. Two months.
+l: Just sold the last pair.
+l: The sign's wrong again.
+l: We had six this morning.
+l: No more coming till next month.
+@clerk phone_store notmine
+l: We're a store. Not a service center.
+l: Try the service center downtown.
+l: We don't handle TV remotes here.
+l: For repairs, go to the tech shop.
+l: You'll need the computer store for that.
+l: Unlocking's for our phones only.
+l: We don't fix remotes.
+l: We sell new phones, not fix old ones.
+@clerk phone_store closing
+l: System takes ten minutes. Shit. Is it quick?
+l: I can sell you a case. That's what I can do in four minutes.
+l: Can't do it in five minutes. Try again tomorrow.
+l: We're shut. You're looking at it.
+l: Last one. Probably.
+l: Still open technically.
+l: New line's a half hour. Clock's ticking.
+l: Just counting register.
+@clerk phone_store id
+l: Can't access your account without it. Rules.
+l: No ID, no service here.
+l: Picture's not enough.
+l: Picture on the card. Has to match your face.
+l: We need to see who you are.
+l: ID expired. I need current.
+l: Account holder's ID. That's you. Is it?
+l: That's the rule. Not mine.
 @clerk florist greet
-l: Hi. Who are they for?
-l: Hey, what's the occasion?
-l: {greet}! Here's {link}. The peonies are tired today, I wouldn't.
+l: Busy day. What do you need?
+l: You here for a bouquet?
+l: Should've called ahead.
+l: Don't touch those.
+l: How many stems.
+l: These are fresh in. Want to see?
+l: Not for yourself, I know.
+l: Looking to brighten something up?
 @clerk florist how
-l: Pick your stems, I'll wrap 'em.
-l: Deliveries are same day if you catch me early.
-l: Cut the bottoms when you get home, or they sulk.
-l: Tell me who it's for and roughly what you did.
-l: Card's on the little rack. Write it now or it goes blank.
+l: Deliveries cost fifteen. Flat rate.
+l: Take what you want. I'll ring it up.
+l: Delivery's extra. And slow.
+l: Left of the register. That's where you pay. If you must.
+l: Flowers on the left. Pick what you want.
+l: Paper bags over by the register.
+l: Pick your flowers, I'll do the rest.
+l: You want the big vase, it's extra.
+@clerk florist hurry
+l: What'd you do? How bad? Then get the damn big one.
+l: You want something pretty? Pick it.
+l: Do you want flowers or not?
+l: These are all roses.
+l: Pick one. Any one. Doesn't matter.
+l: There's a dozen in that bunch.
+l: Those. Or those. Your call.
+l: What else you looking for?
+@clerk florist chat
+l: Everybody's sorry on a Friday. I sell a shitload of roses.
+l: Wind's worse than the customers today.
+l: That man's been staring at the hydrangeas.
+l: These roses smell like death to me.
+l: My shoulders ache from the weight.
+l: Those lilies smell like funeral parlor.
+l: My knees are shot from all this bending.
+l: The damn cooler's broken again.
+@clerk florist bye
+l: Sun's too hot for them.
+l: Those lilies will stink. Next week.
+l: Take the cellophane off before they rot.
+l: You don't put those in the fridge.
+l: Hope you remembered the vase.
+l: These won't last a week.
+l: Don't let them sit in the sun.
+l: Those'll last three days if you're lucky.
+@clerk florist soldout
+l: Roses? Today? Hell no.
+l: Those? Nope. Been asking for them all day.
+l: Not in till Tuesday at best.
+l: Back order till Friday.
+l: We're out. Just got in and they're already gone.
+l: Some guy bought them all. Cash.
+l: Those sold this morning.
+l: No more roses. It's a holiday.
+@clerk florist notmine
+l: Try the shop down the block.
+l: We don't do custom arrangements.
+l: Balloons aren't sold here.
+l: No phony flowers here. Real or nothing.
+l: Wrong flower shop. Keep moving.
+l: Flowers only. No balloons.
+l: No plastic vases here.
+l: We don't do plastic. That's the shop two blocks over.
+@clerk florist closing
+l: One last thing, then I'm gone.
+l: Got a funeral at seven.
+l: I've already locked up.
+l: Clock's ticking. Choose quick.
+l: Register's closed. Credit cards are dead.
+l: Buy something or get out.
+l: Got five minutes. Clock's still ticking.
+l: Quick. I've got a wedding at six.
 @clerk fuel greet
-l: Hey. Which pump?
-l: Yep.
-l: Morning. Coffee's been on a while, fair warning.
+l: Which pump? The blue car?
+l: You want something with that gas?
+l: Cash or credit?
+l: How much gas.
+l: How you wanna pay.
+l: What do you need this time.
+l: Pump's yours.
+l: Need gas?
 @clerk fuel how
-l: You can pay in here or out at the pump, whichever works.
-l: Grab what you want and bring it up.
-l: Restroom key's on the hubcap. Don't lose the hubcap.
-l: If the pump slows down, squeeze less. It's just old.
-l: Receipts print inside if the outside one jams. It jams.
+l: Pay first. Some shithead drove off on me Monday.
+l: Push the button. Red light comes on.
+l: If it beeps, come inside. I'll do the rest.
+l: Press start. The screen goes blank. That's normal.
+l: Pull trigger. Keep pulling til it clicks.
+l: Watch your shoes. It drips when you're not looking.
+l: Take your receipt. It spits out sideways.
+l: Cash or card. Either way, it's before the pump.
+@clerk fuel hurry
+l: Make it quick. Others waiting.
+l: Choose one. Don't got all night.
+l: I don't got all night for this.
+l: Regular or premium?
+l: You'll have to decide.
+l: What size? You're the one driving.
+l: You buying or just deciding?
+l: Next time try knowing what you want.
+@clerk fuel chat
+l: Some asshole drove off with the hose. The whole hose.
+l: Alarms don't scare nobody round here.
+l: These floors get worse every winter.
+l: Gas prices gone up again. Nobody cares. They fill.
+l: Feet hurt worse after eight hours. They'll never stop.
+l: That bell above the door. Ringing since I was young.
+l: Some nights the wind hits that pipe.
+l: That guy's been sick three times this month. Same shirt.
+@clerk fuel bye
+l: You got the receipt there.
+l: Push the door. It's heavy.
+l: Take care out there.
+l: Watch the pumps. You're good.
+l: Don't leave without your card.
+l: Have a safe drive. Roads are bad.
+l: Don't forget your change. Twenty-three.
+l: Put your cap on! Your gas cap!
+@clerk fuel soldout
+l: Someone took the last one.
+l: They don't deliver until Friday.
+l: Don't have any left. Whole shelf empty.
+l: They're gone. Took the last box yesterday.
+l: Back order. No idea when.
+l: We're dry. Look around, you see any?
+l: No idea when more come.
+l: Diesel's out.
+@clerk fuel notmine
+l: I've got gas and jerky, man. I don't know shit about cars.
+l: We don't do that. Just gas and snacks.
+l: No, I don't do that. I sell gas. Period.
+l: Try the auto shop. I don't fix cars.
+l: You think I'm some kinda mechanic?
+l: Not our department. We just sell snacks and gas.
+l: We're a gas station. No repairs.
+l: Check the convenience store. Across the highway.
+@clerk fuel closing
+l: Pumps stay on. I'm locking the damn door.
+l: You want something? Better be fast.
+l: Last customer. You're it. Hope you're worth it.
+l: We're shut. Five more minutes.
+l: Register's locked.
+l: Already counting registers. Door's locked in two.
+l: You're still here. What's the deal?
+l: We're closing. What do you want?
+@clerk fuel id
+l: I need to see plastic, not a damn photo.
+l: You got plastic in your hand or not?
+l: That's the law. Can't break it.
+l: ID first.
+l: Birthdate and signature. Let's see.
+l: Can't sell without seeing that card.
+l: Year on that expired or you got new one?
+l: You know the drill. Out with it.
 @clerk shop greet
-l: Hi there, have a look around, take as long as you like.
-l: Hey. I'm doing stock in the back corner, so just yell if you need me.
-l: Oh, hi. Sorry, I was counting.
-l: {greet}! Here's {link}. Some of it isn't priced yet, holler and I'll look.
-l: Morning. Watch the box, I haven't unpacked it.
+l: Hey. It's two for ten on the mugs.
+l: Watch the shelf there. It leans.
+l: Everything with a bridge on it's over here.
+l: Something in particular?
+l: Over there. Don't touch the glass.
+l: You want to buy it or just stare at it?
+l: That one's fragile.
+l: Busy today, huh?
 @clerk shop how
-l: Bring it up whenever. No rush. Little rush.
-l: Cards are fine. Cash is fine. Chickens, no.
-l: If you're bringing it back I need the receipt, I'm sorry, they won't let me.
-l: Fragile stuff, you break it, we have a very awkward conversation.
-l: If it's not on the shelf, we don't have it. I'd love to be wrong.
-l: Gift wrap's at the counter. My wrapping isn't great, you've been told.
-@clerk any hurry
-l: Whenever you're ready, I'm just gonna stand here, that's fine.
-l: Sorry, there's people waiting behind you, do you know what you want?
-l: Gonna need an answer before my shift ends.
-l: You've been reading that label a while, is there something I can tell you about it?
-l: I'll help the next person while you think.
-l: Still deciding? Still? Okay.
-l: Line's getting long, just so you know.
-l: Pick one, you can't lose.
-l: No rush. I'm lying, a little rush.
-@clerk any chat
-l: Been on my feet since opening. Can't feel 'em, honestly.
-l: Some guy tried to pay with a button earlier.
-l: Is it still doing that weather out there?
-l: Boss put on the same playlist again. Third time through.
-l: You're the first nice one today. Don't ruin it.
-l: My lunch is in the back getting warm. It's supposed to be cold.
-l: Parking out front is a nightmare, right? I take the bus.
-l: Somebody's dog came in alone this morning. Just browsed. Left.
-l: Ever have a day where the register just hates you?
-l: A lady came in and returned one sock this morning. Just the one.
-l: My feet hurt. I got new insoles, the gel ones, and I think I put them in the wrong feet, is that a thing? They're not labeled. Anyway they hurt.
-l: I was supposed to be off at three. Then Danny didn't come, and Danny never calls, he just doesn't come, and then he's got a story, and I'm still here.
-l: Sorry, what? I was thinking about my car. It's making a noise. Not a loud noise. I turned the radio up, so it's fine for now.
-l: It's been quiet all morning and then everybody comes at once, I don't know where they were, and then it goes quiet again and I eat crackers.
-l: My daughter's got a recital and I'm gonna miss the first part. She's a tree. She doesn't have lines. But still. She's been practicing standing.
-@clerk any bye
-l: Have a good one.
-l: See ya.
-l: Come back soon, or don't, I'm not your mother.
-l: Thanks a lot. The door sticks a little, so give it a shove.
-l: You're all set.
-l: Alright. Bye now.
-l: Enjoy that.
-l: Take your receipt. Or don't, I'll keep it forever.
-l: Mm-hm. Next.
-@clerk any soldout
-l: We're out of that, sorry. The truck was supposed to be here this morning.
-l: Sold the last one like five minutes ago. To a guy who didn't even want it.
-l: No, that's all gone. You could try again tomorrow, maybe.
-l: Out of that. I've got something close-ish.
-l: That one flew off the shelf. Literally nothing left.
-l: Not till next delivery, and don't ask me when.
-@clerk any notmine
-l: That's not my department. I don't have a department.
-l: You'd have to ask the manager, and the manager's hiding.
-l: I'm not sure, honestly, I only started a couple of weeks ago.
-l: That's not something I can do for you from here, sorry.
-l: Somebody else handles that. Somebody who isn't here.
-l: Not my call. Really, really not.
-@clerk any closing
-l: Just so you know, we're gonna be closing up in a few minutes.
-l: Last call on shopping, I wanna go home.
-l: Lights are going off. That's not a mood thing.
-l: The doors are gonna lock soon, so if you're getting that, bring it up.
-l: Finish up, please, I've got a bus to catch.
-l: Register's about to close. Now or never.
-@clerk any id
-l: I've got to see some kind of ID before I can ring that up.
-l: ID? Don't make that face, I ask everybody.
-l: Card with your face on it, please.
+l: Look around. Pay here. That's about it.
+l: Touch it, you buy it.
+l: You want wrapped? That's extra. Always.
+l: Walk to the counter.
+l: Everything's on the shelves. Not under.
+l: I don't give tours.
+l: You're supposed to bag your own.
+l: You pay here.
+@clerk shop hurry
+l: Pick a color. Any color.
+l: No one's got all day here.
+l: Left or right. That's it. Pick.
+l: They're all basically the same price.
+l: What do you actually like?
+l: It's a candle or a toy. Choose.
+l: Do you see what you like or not?
+l: You got a gift card? Use that to decide.
+@clerk shop chat
+l: A bus came in. Sixty people. One damn magnet.
+l: Tourists come in. They never buy anything useful.
+l: Feet hurt? Try standing here forty years.
+l: Rent's eating this place alive. Again.
+l: Bunch of stuff on the floor. Again.
+l: My knees hurt when it's quiet like this.
+l: That bell hasn't stopped since eight. Makes you crazy.
+l: The last guy was in here six times. Six times. Same magnet.
+@clerk shop bye
+l: Two hands. It's a piece of shit, but two hands.
+l: Push it down gentle now.
+l: You're gonna want to hold that box flat.
+l: Mind the corner. That's sharp.
+l: Paper's in the bag. Just in case.
+l: That one's heavy. Got both hands?
+l: Careful getting that through the door.
+l: You got paper on top?
+@clerk shop soldout
+l: Sign's still up because nobody gave a shit to change it.
+l: Those went this morning. Whole batch.
+l: That's gone. Had some yesterday.
+l: Somebody cleared us out.
+l: Last customer took the last one. Three minutes ago.
+l: Got the ugly one in back. You want it? Genuine ass-ugly.
+l: The lady who makes them moved.
+l: I've only got the ugly one left.
+@clerk shop notmine
+l: Not a damn thing we can do.
+l: Across the street. Might have it. Maybe.
+l: That stuff? We don't touch it.
+l: Who told you we did this?
+l: Go ask somebody who cares.
+l: That's not us. Never has been.
+l: This is gifts, not a post office.
+l: Try somewhere that doesn't suck.
+@clerk shop closing
+l: If you're not shopping, get the hell out.
+l: Register's dead. You're late. You're out of luck.
+l: You're buying or just browsing? Make it snappy.
+l: Not open. Not shut. Somewhere in between.
+l: Should've come earlier.
+l: What'll it be? Spit it out.
+l: That light switch? I'm hitting it in thirty seconds.
+l: Just take your damn pick and go.
 @clerk any greet
-l: Hi.
-l: Hey, come on in.
-l: Be with you in a sec.
-l: Yep, what do you need?
-l: Oh, hi. Didn't hear the door.
+l: Hey. Be right with you.
+l: You buying or just looking?
+l: Alright, spit it out. What do you need?
+l: I'm dealing with someone right now.
+l: What's the problem.
+l: Did you find everything?
+l: We got a line here. Try to keep it moving.
+l: I'm still on the phone.
+@clerk any how
+l: Wait in the damn line.
+l: Get in line. Don't ask questions.
+l: No bags. Just carry it out.
+l: Take what you see, leave when you're done.
+l: You order, they bring it.
+l: Tap your card. Don't stare at the screen.
+l: If it's not there, it's out.
+l: Pick a number. Sit your ass down.
+@clerk any hurry
+l: Come on, man. One or the other. Shit.
+l: People waiting. What's it gonna be?
+l: So, what's it gonna be? Yes or no.
+l: Just get something.
+l: You see the people waiting, right?
+l: You're killing the line here.
+l: Nobody got all day for this.
+l: Which one do you want?
+@clerk any chat
+l: Management cuts hours but expects same service. Bullshit.
+l: Feet hurt, back hurts, brain's a little numb.
+l: Shouldn't have to stand here eight hours.
+l: Can't even get decent help anymore.
+l: You see these lights? All buzzing. Been like that months.
+l: This register's been acting up all week. Jams every time.
+l: Can't even remember what I'm standing here for half the time.
+l: The other guy's been posting from a bar. Sick my ass.
+@clerk any bye
+l: Fuck, don't leave your card.
+l: Hope it fits.
+l: There.
+l: Just push the door.
+l: Got the bag?
+l: Don't need the plastic.
+l: That's it.
+l: Hope you found what you needed.
+@clerk any soldout
+l: Shit. No. I had one an hour ago.
+l: We're out of those. Not due till next week.
+l: Somebody bought the last one.
+l: Not on the shelf. Not in back. Not anywhere.
+l: Sign's old. We don't have any.
+l: We're out. Not here today.
+l: We're waiting for a shipment. Not today.
+l: All gone. Sold the last one this morning.
+@clerk any notmine
+l: Try across the street. They might.
+l: That? No. Not this store.
+l: We don't do custom orders here.
+l: Don't sell it.
+l: That's not even something we do.
+l: Wrong place. Across the street.
+l: Nobody does that here. You want the place two blocks over.
+l: We don't have it. Never have.
+@clerk any closing
+l: Locked the front ten minutes ago.
+l: We're closed. Just about.
+l: You've got four minutes.
+l: Just grab what you need.
+l: Quick. What do you need.
+l: I'm closing the register.
+l: Cash is already counted, basically. Almost. Almost.
+l: It's closing time.
+# Complained to (by hand, 26 December).
+@clerk fine_dining complain
+l: The chef cried over that plate. Privately. I'll tell him it wasn't enough.
+l: It's not cold. It's a cold dish. It says so. In French.
+l: I'll take it off the bill, and you'll take it off your face.
+l: You want the manager? He's the one under the table.
+@clerk table complain
+l: I've got nine tables and two arms. Do the math.
+l: You ate all of it. You licked the fork.
+l: I'll tell the cook. He'll laugh. Then I'll come back and say sorry.
+l: It's slow because it's food. The fast stuff's across the street.
+@clerk counter complain
+l: It's a dollar cheaper across the street. So's the meat.
+l: It fell apart because you held it like a phone.
+l: There's a number on the receipt. It rings right here. I don't pick up.
+l: It's sticky because it's Tuesday. Next!
+@clerk cafe complain
+l: It's not burnt, it's roasted. It's burnt a little.
+l: You waited four minutes. I waited nine years for this machine.
+l: That's foam. Foam's free. The rest's the coffee.
+l: Somebody wrote the wrong name. Was it you, Kevin? It was me.
+@clerk bakery complain
+l: It's bread. It's hard on the outside. That's the whole idea.
+l: I've been up since three. Tell me more about your croissant.
+l: You bought it Friday. It's Tuesday. That's a brick now.
+l: Fine. Here's another one. Don't tell the first guy.
+@clerk ice_cream complain
+l: It melted because you talked to it.
+l: You had nine samples. Nine. I counted.
+l: That's two scoops. They're shy.
+l: It's July and I'm in a sweater. Don't tell me about cold.
+@clerk bar complain
+l: It's not watered down. That's ice. It's a whole thing.
+l: You've complained about four of these, and they're all empty.
+l: I'm pouring for thirty, and you're the loudest.
+l: You want strong? Ask the guy on the floor.
+@clerk grocery complain
+l: I don't pick the prices. I pick the bag.
+l: One lane. I know. I've asked. They sent a poster.
+l: The avocado's fine. It just hates you.
+l: Eggs cost what eggs cost. Take it up with a chicken.
+@clerk pharmacy complain
+l: It's your insurance. It's always your insurance.
+l: You can wait here or there. It's the same wait.
+l: I count pills. I can't count them louder.
+l: That's the generic. It's the same thing in an uglier box.
+@clerk shoes complain
+l: They hurt because you said you're a nine. You're not a nine.
+l: You wore those in the rain. I can smell it.
+l: I've been in the back on my knees for you. Twice.
+l: They're not broken in. Neither am I.
+@clerk clothing complain
+l: It shrank? It says wash cold. It says it twice.
+l: That's makeup on the collar. That's your makeup.
+l: The mirror's fine. We've had it checked.
+l: The sale ended Sunday. I wanted it to end sooner.
+@clerk hardware complain
+l: It's not broken. You put it in backward.
+l: You need the other screw. You always need the other screw.
+l: That's a hammer. It's got one part. What's wrong with it?
+l: You bought the cheap one. I said don't. You winked at me.
+@clerk books complain
+l: You finished it. You can't return an ending.
+l: It's not overpriced. It took the man eleven years.
+l: I'm not whispering. This is just my voice now.
+l: There's coffee on page forty. That wasn't us.
+@clerk beauty complain
+l: You showed me a picture. The picture had hair.
+l: It'll grow. That's my whole apology.
+l: I said hold still. You sneezed.
+l: You asked for short. That's what short is.
+@clerk care complain
+l: The appointment was at two. It's ten to four. Whose clock are we using?
+l: I can write that down. I've got a whole drawer of it.
+l: Everybody in that chair says it's taking forever.
+l: I only do the desk. The needles are down the hall.
+@clerk liquor complain
+l: It's the same price as last night. You were happier last night.
+l: It's a screw top. You don't need a sword.
+l: I didn't drink it. You drank it.
+l: Twelve bucks buys twelve bucks of wine.
+@clerk electronics complain
+l: Did you turn it on? No, I have to ask. Did you?
+l: It's not slow. You've got ninety tabs open.
+l: You dropped it. I can see the floor in it.
+l: There's a warranty. It covers everything but you.
+@clerk phone_store complain
+l: The line's this long because the phones broke. Yes, I hear it.
+l: It's not listening to you. Nobody is.
+l: That crack's from Thursday. The plan started Friday.
+l: You signed it. With your finger. I watched the finger.
+@clerk florist complain
+l: They died because they're flowers.
+l: That's what forty bucks looks like. It looks sad.
+l: She didn't like them? That's not a flower problem.
+l: You asked for cheap and sorry. That's cheap and sorry.
+@clerk fuel complain
+l: You think I pick the price? I just change the numbers in the rain.
+l: The pump's not broken. You've got to squeeze it.
+l: The bathroom's a bathroom. It knows what it is.
+l: Air's a dollar now. I know. I know.
+@clerk shop complain
+l: You want the boss? You're looking at the whole company.
+l: It worked when it left here.
+l: Tell the internet. Everybody else does.
+l: I'd fix it, but then you'd come back.
+@clerk any complain
+l: Uh-huh. I'm writing that down. With my mind.
+l: You done? There's a line. Well, there's a guy.
+l: I just work here. Barely.
+l: Noted. Anything else that's my fault?

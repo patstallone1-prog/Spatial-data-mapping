@@ -142,7 +142,7 @@ export function installContacts(CityWorld, CityError) {
   // ---- by message -----------------------------------------------------------------------------------------
   const threadOf = (w, pid, face) => { const q = C(w).people[face]; return w.openThread(`npc:buyer:${pid}:${face}`, () => ({ tab: "npc", kind: q.writes, name: q.name, tag: q.tag, members: [pid], data: { face } })); };
   const say = (id, label, words) => ({ id, label, say: words, act: { cmd: "deal_answer", args: { say: id } } });
-  const YES = say("yes", "Deal", "Deal."), MORE = say("more", "More", "You can do better than that."), NO = say("no", "No", "Not for that.");
+  const YES = say("yes", "Take deal", "Deal."), MORE = say("more", "Ask more", "You can do better than that."), NO = say("no", "Refuse", "Not for that.");
   const HAVE = say("find", "On it", "I'll find you one."), PASS = say("pass", "Not now", "Not now.");
   const waiting = (t, pid) => t.msgs.some((x) => x.choices && !x.expired && !(pid in x.answered));
   const close = (t) => { for (const x of t.msgs) if (x.choices) x.expired = true; };

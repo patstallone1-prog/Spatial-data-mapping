@@ -248,12 +248,13 @@ export class ShopRoom {
         return this.done(r);
       }
       // One button, then Confirm.
-      case "shop_pay": S.asked = this.bill().lines.length > 0; return { ok: S.asked };
+      case "shop_pay": { const lines = this.bill().lines; S.asked = lines.length > 0; P.counter?.paying(lines); return { ok: S.asked }; }
       case "shop_confirm": {
         if (!S.asked) return { ok: false, error: "nothing to pay for" };
         S.asked = false;
         const bill = this.inWords(this.bill()), r = await P.send("bag_pay", { place: at });
         if (r.ok) this.receipt = { until: Date.now() + RECEIPT_MS, shop: S.name, ...bill, by: r.paid?.from === "cash" ? "Cash" : "Kerbcard", left: this.R.fmt(r.balance) };
+        if (r.ok) P.counter?.paid();
         return this.done(r);
       }
       default: return { ok: false, error: "no such act" };

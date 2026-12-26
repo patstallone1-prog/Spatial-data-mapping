@@ -58,7 +58,7 @@ def test_each_plant_stands_on_its_foot_and_is_light_enough_to_plant_a_street():
         assert found["nodes"], path.name
 
 
-@pytest.mark.parametrize("probe", [ROOT / "tools/dev/mesh_census.js", ROOT / "tools/dev/talk_check.js"], ids=lambda p: p.name)
+@pytest.mark.parametrize("probe", [ROOT / "tools/dev/mesh_census.js", ROOT / "tools/dev/talk_check.js", ROOT / "tools/dev/counter_talk_check.js", ROOT / "tools/dev/street_talk_check.js"], ids=lambda p: p.name)
 def test_a_page_probe_is_a_whole_script(probe):
     node = shutil.which("node")
     if not node:

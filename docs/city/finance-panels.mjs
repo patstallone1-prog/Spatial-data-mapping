@@ -207,7 +207,7 @@ export function financePanels(api) {
       if (r.favour) { api.speak?.(who.id, c.decided(r.favour.kind, await api.askFavour(who, r.favour.kind, { offer: r.favour.offer }), (v) => R.fmt(v))); redraw(); }
     };
     setTimeout(() => { log.scrollTop = log.scrollHeight; }, 0);
-    const words = c.over ? [{ id: "again", word: "Chat", say: "" }] : c.options();
+    const words = c.over ? [{ id: "again", word: "Small talk", say: "" }] : c.options();
     return h("div", { className: "talk" }, log, h("div", { className: "asks", role: "group", "aria-label": "What you could say", style: "display:flex;flex-wrap:wrap;gap:6px;margin-top:6px" },
       ...words.map((o) => h("button", { type: "button", textContent: o.word, title: o.say || o.word, onclick: () => (o.id === "again" ? (c.begin(), redraw()) : pick(o.id)) }))));
   }
