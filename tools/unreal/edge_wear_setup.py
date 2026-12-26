@@ -11,6 +11,7 @@ KERBSIDE_TILE_MANIFEST=<export>/manifest.json, on the city's map.
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 try:
@@ -179,6 +180,9 @@ def lay_again(export: Path, level: str, base: str, name: str) -> dict:
     """A finished city's strips all made anew, once its houses are (their walls and roofs are elsewhere now): the map opened,
     every old strip taken up wherever it lies, the export's laid in folders of their own (``name``), the map saved, and only then
     the old ones' files removed."""
+    # (Run by itself, a script's own folder is not where Unreal looks for its neighbours.)
+    if (here := str(Path(__file__).resolve().parent)) not in sys.path:
+        sys.path.insert(0, here)
     import patch_tiles
     import setup_world
     levels, actors = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem), unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
