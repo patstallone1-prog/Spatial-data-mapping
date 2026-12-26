@@ -500,7 +500,7 @@ r: you didnt come down
 r: i said how long
 r: yeah. sat there long enough
 r: cant block the street for you
-> 2 Ask return
+> 2 Ask back
 y: come back
 r: cant. got somebody
 r: im on the bridge already
@@ -536,7 +536,7 @@ r: going as fast as they are
 r: its red. what do you want
 r: ok ill take the side streets
 r: im doing what i can
-> 3 Request quiet
+> 3 Ask quiet
 y: can we not talk
 r: sure
 r: fine by me
