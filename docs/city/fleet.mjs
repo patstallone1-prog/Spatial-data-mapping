@@ -4080,7 +4080,7 @@ export class Drivers {
       return o;
     };
     // (The cars already in the traffic first, then those come into sight, behind them.)
-    live.sort((a, b) => (a[1].fresh ? 1 : 0) - (b[1].fresh ? 1 : 0));
+    live.sort((a, b) => (a[1].fresh ? 2 : a[1].came ? 1 : 0) - (b[1].fresh ? 2 : b[1].came ? 1 : 0));
     const noRoom = new Set();
     for (const [c, st] of live) {
       let p = withCar(alongRoute(c.route, st.d, st.side), c);
@@ -4089,6 +4089,9 @@ export class Drivers {
       // (One come in where it was drawn is not set back, only slowed to what it can stop from: at 28 mph, a few metres behind
       // a queue, it drove into it before it could brake -- both crashes of a three minute run, 2026-12-26.)
       if (st.fresh || st.came) {
+        // (By its timetable it had gone into a queue that stood there: far off it comes in behind it, as one put down anew does.
+        // Left where it was it stood in that car for as long as the queue did.)
+        if (st.came && c.setBack && deepest(c.id, p.body, p.x, p.z, c.length + 8).worst > 0) { st.fresh = true; this.tally.set_back = (this.tally.set_back || 0) + 1; }
         const hardest = st.fresh ? T.brake : T.emergency;
         for (let k = 0; st.fresh && k < 40 && st.d > 0 && deepest(c.id, p.body, p.x, p.z, c.length + 8).worst > 0; k += 1) {
           st.d = Math.max(0, st.d - 1.5); p = withCar(alongRoute(c.route, st.d, st.side), c); p.body = bodies(p, c.length, c.width || 1.9);

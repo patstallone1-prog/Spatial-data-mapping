@@ -68,6 +68,14 @@ export class Watch {
     if (this.far.size > 6000) this.far.clear();
     this.far.set(id, { key, base, at: ms, due: ms + Math.max(W.look_ms[0], Math.min(W.look_ms[1], wait)) });
   }
+  //: How long till a car that is only kept track of is looked at again (ms): soon, where its way brings it to you; as long as it could not
+  //: be here, where it does not. ``share`` (0 to 1): its own part of the wait, so that they are not all looked at in one frame.
+  nextMs(route, d, v, off, share = 0.5) {
+    const W = this.W, you = this.you, most = W.look_ms[1]; if (!you) return 1000;
+    if (route && this.soon(route, d, v, off) !== null) return W.look_ms[0] * (1 + share);
+    const wait = 500 * Math.max(0, off - W.near_m) / (Math.max(v || 0, 4) + Math.hypot(you.vx, you.vz) + 4);
+    return Math.max(700, Math.min(most, wait)) * (0.7 + 0.6 * share);
+  }
   //: Whether a driven car may be thought about less often. ``hidden``: known to be out of your sight (behind a building).
   light(x, z, v, hidden = false) {
     const W = this.W, you = this.you; if (!you || v > W.fast_ms) return false;

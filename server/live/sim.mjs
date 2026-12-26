@@ -54,6 +54,8 @@ export const LIMITS = Object.freeze({ people: 140, people_m: 150, far_margin_m: 
 //: (Till the first pass is in there is nobody in the street to keep up with: more of each step goes to it.)
 const SCAN_STEP_MS = 40, FIRST_SCAN_MS = 90;
 const driven = (v) => ({ id: v.id, x: v.x, z: v.z, yaw: v.yaw || 0, speed: v.speed || 0, length: (VEHICLE_DIMS[v.model] || VEHICLE_DIMS.sedan)[2] });
+//: A car further than this from you may be set back a few metres as it comes into the rules (watch.mjs, fleet.mjs ``setBack``).
+const FAR_ENOUGH_M = 120;
 //: How far ahead a bus looks along the way it will go, and how short of what is in it it stops.
 const BUS_AHEAD = { steps: 5, every_ms: 600, short_m: 1.2 };
 //: How far into a park lane the eased ends of a leg go (view.mjs EASE_M).
@@ -312,7 +314,7 @@ export class LiveCity {
         if (!state && !(seen < LIMITS.reach_m) && !this.laneGate(route, lagged, key, gateLoads ??= this.blockLoads(), off)) continue;
         // (Into the rules where it was last seen: at its spot, or held back behind another by the last pass.)
         let drawn; if (!D.stateOf(v.id)) { const q = this.lastCarAt.get(v.id), w = route.startSpot; if (q && tt.ms - q.ms < 2000) drawn = { x: q.x, z: q.z, yaw: q.yaw, v: q.v || 0, off_m: 1.5, atSpot: Boolean(w) && !(q.v > 0.2) && Math.hypot(q.x - w.x, q.z - w.z) < 1.2 }; }
-        sim.push({ drawn, light: Boolean(last) && watch.light(last.x, last.z, state?.v ?? pace), ease: v.bike ? null : this.ease, id: v.id, key, route, sched, unsched, limitAt: limitAt(v.model), cruise: Math.max(v.bike ? 3 : 4, (route.length / durS) * 1.35), length: l, width: w, unseen: this.unseen(v.id, D.stateOf(v.id), focus), bike: Boolean(v.bike) });
+        sim.push({ drawn, setBack: !(seen < FAR_ENOUGH_M), light: Boolean(last) && watch.light(last.x, last.z, state?.v ?? pace), ease: v.bike ? null : this.ease, id: v.id, key, route, sched, unsched, limitAt: limitAt(v.model), cruise: Math.max(v.bike ? 3 : 4, (route.length / durS) * 1.35), length: l, width: w, unseen: this.unseen(v.id, D.stateOf(v.id), focus), bike: Boolean(v.bike) });
         legOf.set(v.id, { base, route });
       } else if (lagged >= route.length - 0.5) out.push(parkedAt(base, route.endSpot || alongRoute(route, route.length, PARK_LANE)));
       else if (lagged <= 0.05) out.push(parkedAt(base, route.startSpot || alongRoute(route, 0, PARK_LANE)));
