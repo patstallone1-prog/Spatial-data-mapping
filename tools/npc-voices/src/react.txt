@@ -386,7 +386,7 @@ l: [nervous] Just missed me by an inch.
 l: [nervous] Guy almost ran me over on the sidewalk.
 l: [cold] The hell's his problem.
 l: [cold] He took something.
-l: [cold] Walk.
+l: [cold] Quit running.
 l: [cold] Somebody's chasing that.
 l: [cold] Here comes another one.
 l: [cold] Easy.

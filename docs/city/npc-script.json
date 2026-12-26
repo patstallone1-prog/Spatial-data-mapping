@@ -9137,7 +9137,7 @@
    {"id": "r9efc360", "t": "The hell's her problem.", "who": {"you": "f", "temper": ["cold"]}},
    {"id": "r60c5814", "t": "He took something.", "who": {"you": "m", "temper": ["cold"]}},
    {"id": "r9b24839", "t": "She took something.", "who": {"you": "f", "temper": ["cold"]}},
-   {"id": "r308b14d", "t": "Walk.", "who": {"temper": ["cold"]}},
+   {"id": "rc7565a9", "t": "Quit running.", "who": {"temper": ["cold"]}},
    {"id": "rd37be44", "t": "Somebody's chasing that.", "who": {"temper": ["cold"]}},
    {"id": "ra37a36b", "t": "Here comes another one.", "who": {"temper": ["cold"]}},
    {"id": "r924de28", "t": "Easy.", "who": {"temper": ["cold"]}},
