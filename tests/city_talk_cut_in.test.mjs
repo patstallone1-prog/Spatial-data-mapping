@@ -84,3 +84,10 @@ test("stopped by an officer, chased, in handcuffs: what you can say, for as long
 test("the cries of whoever is near are fetched before there is anything to cry about; a cut takes 60 ms at most", async () => {
   const c = await street(); c.run(3); assert.ok(c.warmed.size > 0); assert.ok(CUT_S <= 0.06);
 });
+test("the telephone rings: 1 answers and 2 lets it go, and either is off the screen at once", async () => {
+  for (const n of [1, 2]) {
+    const c = await street({ v: { callers: () => ["boss"], caller: () => ({ id: "call:boss:me", name: "Work", sex: null, age: 42, tone: "direct", role: "resident" }), random: () => 0 } });
+    c.people.length = 0; c.bar.state.nextCall = c.t; c.run(2 * FRAME); assert.ok(c.bar.state.ringing, "it rings"); c.run(FRAME);
+    assert.deepEqual(c.shown.hints.map((q) => q.word), ["Answer", "Ignore"]); assert.ok(c.bar.pickNth(n)); assert.equal(c.shown.hints.length, 0); assert.equal(Boolean(c.bar.state.call), n === 1); assert.ok(!c.bar.state.ringing);
+  }
+});

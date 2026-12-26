@@ -11754,7 +11754,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (e.key === "Shift") { if (!typing(e.target)) body.sprintHeld = true; return; }
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || !ctx.enabled()) return;
     // Something to say or do on the screen: its number does it (talk-bar.mjs), before the bar of what you carry.
-    if (/^[1-6]$/.test(e.key) && !panel && (clerkPick(Number(e.key)) || talkBar?.pickNth(Number(e.key)))) { e.preventDefault(); return; }
+    if (/^[1-6]$/.test(e.key) && !panel && !phoneUI?.isOpen?.() && (clerkPick(Number(e.key)) || talkBar?.pickNth(Number(e.key)))) { e.preventDefault(); return; }
     // In court the arrows walk and Space moves the hearing on (court-session.mjs); in cuffs, or
     // down where a car left you, nothing.
     if (court.active || police.locked || hurt.locked || hoops.active) return;

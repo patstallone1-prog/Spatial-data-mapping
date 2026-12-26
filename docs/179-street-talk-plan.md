@@ -163,8 +163,8 @@ models are being tried on the same 24 lines, a telephone call and an overheard t
 clip carries an inaudible watermark) and Qwen3-TTS (Apache 2.0), which makes a voice and a mood from a description. The people are
 made up by the models; nobody real is copied. Nothing is recorded in full before the choice is made by ear.
 
-Said once each there are 13,286 lines to record (85,900 words): reactions 2,478, robbing 694, police 820, counters and the faces 1,715,
-street talk and your own words 4,420, overheard 1,231, calls 1,788, officials 140. That is their order too, should the free hours run out.
+Said once each there are 14,246 lines to record (92,800 words): reactions 2,478, robbing 694, police 820, counters and the faces 1,810,
+street talk 3,728, answers to what you do 378, your own words 1,159, overheard 1,231, calls 1,808, officials 140. That is their order too, should the free hours run out.
 Until a line is recorded it is shown as text.
 
 ## 9. When it is good
@@ -179,3 +179,52 @@ Until a line is recorded it is shown as text.
 1. Scenes and rules. 2. Three models on 40 scenes; choose. 3. Reactions, danger, robbing, police (what you hear most). 4. Phone calls and overheard talk.
 5. Clerks. 6. Street conversations. 7. Faces, officials, texts. 8. Code. 9. Voices. 10. Walk and listen.
 Each part is put in the game as it is ready.
+
+## 11. What you can say and do
+
+Every choice is something you do, by name, with a tone from 1 (kind) to 5 (violent); the list is put in order of tone in one place (`npc-script.mjs` `byTone`)
+and never shows more than six (keys 1 to 6) or two alike. In all: 318 choices inside talks and calls (812 lines of yours, 3125 answers), 95 by kind of person
+(269 and 370; an insult and a threat in the street are answered by temper), 88 answers to a complaint at a counter, and 52 by text (247 answers).
+
+The table is counted from the lists the game shows, by `node tools/npc-voices/coverage.mjs`. "Choices shown" is how many stand on the screen at once; the five columns
+are how many different choices of each tone can come up; the last is what they really start, besides words.
+
+| Who, and what is going on | Choices shown | 1 kind | 2 friendly | 3 neutral | 4 rude | 5 violent | What it can start |
+|---|---|---|---|---|---|---|---|
+| Somebody in the street (each of the five tempers) | 4–6 | 41 | 84 | 49 | 34 | 2 | attack, insult, threaten, give_11 |
+| ... who asks you for money | 5–6 | 9 | 15 | 10 | 8 | 2 | give_11, attack, insult, threaten |
+| ... whom you bumped into | 5–6 | 10 | 11 | 10 | 8 | 2 | attack, insult, threaten |
+| A child | 4–5 | 2 | 6 | 3 | 0 | 0 | – |
+| A friend | 5–6 | 2 | 4 | 3 | 2 | 1 | attack, insult |
+| Somebody you hit or robbed | 6 | 2 | 0 | 1 | 1 | 2 | threaten, attack |
+| The driver you ran into | 6 | 1 | 2 | 1 | 1 | 1 | give_20, threaten |
+| Bus or cab driver | 5 | 1 | 2 | 1 | 1 | 0 | – |
+| Police on the street | 6 | 1 | 2 | 1 | 1 | 1 | insult, attack |
+| ... who has stopped you (a crash, a light, a call) | 6 | 1 | 2 | 1 | 2 | 0 | – |
+| ... chasing you | 4 | 1 | 1 | 1 | 1 | 0 | giveup |
+| ... with you in handcuffs | 5 | 1 | 2 | 1 | 1 | 0 | – |
+| Guard | 6 | 1 | 1 | 2 | 1 | 1 | insult, attack |
+| Ambulance crew at work | 5 | 1 | 1 | 1 | 1 | 1 | – |
+| Doctor, as you are let go | 6 | 1 | 2 | 1 | 1 | 1 | – |
+| Bank, a loan officer | 6 | 1 | 2 | 2 | 1 | 0 | – |
+| At a counter (each of the 21 kinds of shop) | 6 | 1 | 4 | 2 | 1 | 1 | menu, attack, checkout, browse, insult |
+| A buyer of stolen goods: jack | 5 | 1 | 2 | 1 | 1 | 0 | – |
+| A buyer of stolen goods: valeria | 5 | 1 | 2 | 1 | 1 | 0 | – |
+| A buyer of stolen goods: fiona | 5 | 1 | 2 | 1 | 1 | 0 | – |
+| A buyer of stolen goods: mateo | 5 | 1 | 2 | 1 | 1 | 0 | – |
+| Telephone: your boss | 3–5 | 3 | 1 | 4 | 1 | 1 | – |
+| Telephone: your lawyer | 3–5 | 2 | 3 | 2 | 1 | 1 | – |
+| Text: lawyer | 3–4 | 3 | 5 | 4 | 3 | 0 | – |
+| Text: boss | 3 | 6 | 5 | 3 | 4 | 0 | – |
+| Text: driver | 3 | 5 | 4 | 2 | 4 | 0 | – |
+| Text: landlord | 4 | 1 | 1 | 1 | 1 | 0 | – |
+
+With a weapon in your hand "Rob" is there too in the Unreal city, in the street and at a till; the page has no robbery. "Check out" is there when something is in
+your basket, "Give money" and "Offer cash" when you have the cash.
+
+What an aggressive choice brings: the hothead hits back, the nervous one runs, the cold one walks away or calls the police, the joker and the chatty one
+answer back and call the police at a threat; a clerk calls the police at a threat; an officer's patience ends at the ticket; attack is a real punch, with everything a
+punch brings (they cry out, hit back or go down, witnesses call it in). Somebody you hit or robbed is not over it for half an hour.
+
+Not in the table because nobody is there to be spoken to: someone robbing you (nobody does), the receptions, the court clerk, judge and bailiff (the court asks through its own
+cards; their lines are written and nothing says them), a landlord face to face (he writes). A beggar is whoever asks you for eleven dollars. A guard is a passer-by with that job.
