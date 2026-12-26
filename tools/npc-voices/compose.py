@@ -45,7 +45,7 @@ def read_hand(folder):
                     at = (section, tag[0] if tag else "")
                 else:
                     # (The first, wrier ones: no better placed than the model's.)
-                    mine[at].append((row, (6.5, 0) if f.name == "mine-rest.txt" and at[0] != "react.kid" else (9, 6)))
+                    mine[at].append((row, (6.5, 0) if (f.name == "mine-rest.txt" and at[0] != "react.kid") or at[0].startswith(("clerk.", "talk.")) else (9, 6)))
             elif name == "out.txt":
                 out.add(row)
             else:
@@ -122,7 +122,7 @@ def main(folder, files):
                     by[(q["section"], q.get("tag", ""))].append(q)
             else:
                 whole[q["section"]].append(q)
-    for name, mark in (("calls-plain.txt", 9.9), ("calls-plain2.txt", 9.6), ("calls-wry.txt", 6.5)):
+    for name, mark in (("calls-plain.txt", 7.6), ("calls-plain2.txt", 7.4), ("calls-wry.txt", 6.5)):
         for doing, shape, rows in hand_calls(folder / name):
             q = {"id": f"mine.{doing}.{shape}.{mark}", "form": "call", "shape": shape, "card": shape, "mark": mark, "lines": []}
             for row in rows:
@@ -190,7 +190,22 @@ def main(folder, files):
             rows += [f"l: [{t}] {q['t']}" for q in section(name, kind, tag=t, n=HOW_MANY[kind] // 5, first=first)]
         return rows
 
+    # (KERBSIDE_KEEP=react,rob,police: parts that have passed. Their files stay as they are, and nothing else may repeat them.)
+    keep = [k for k in os.environ.get("KERBSIDE_KEEP", "").split(",") if k]
+    for k in keep:
+        for row in (SRC / f"{k}.txt").read_text(encoding="utf-8").splitlines():
+            if row.startswith("l: "):
+                seen.add(re.sub(r"^l: (\[\w+\] )?", "", row).replace("*", ""), "kept")
+    if "react" in keep:
+        by.update({k: [] for k in list(by) if k[0].startswith("react.")})
+        for k in [k for k in mine if k[0].startswith("react.")]:
+            mine.pop(k)
+    for k in [k for k in [*by, *mine] if (k[0].startswith("serv.police") and "police" in keep) or (k[0].startswith(("serv.robbed", "serv.till", "serv.witness")) and "rob" in keep)]:
+        by.pop(k, None), mine.pop(k, None)
+
     def write(name, about, blocks):
+        if name.split(".")[0] in keep:
+            return
         blocks = [b for b in blocks if len(b) > 1]
         if blocks:
             (SRC / name).write_text(f"# {about} (made by compose.py: put lines right in its edits, or here for good)\n" + "\n".join("\n".join(b) for b in blocks) + "\n", encoding="utf-8")
