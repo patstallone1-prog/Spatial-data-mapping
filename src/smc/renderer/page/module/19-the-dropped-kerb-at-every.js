@@ -572,6 +572,185 @@ function apronsOutOf(o, grid, cell) {
 // down to sea level -- a crater at each garage, eighty metres deep on Nob Hill.
 if (performance.now() - lastYieldAt > sliceBudget()) await yieldFrame();   // between whole steps too (a hop's longest task)
 const kerbVerticesDropped = await runStepsSliced(dropKerbsAtDrivewaysSteps(DATA.ways));
+// ---- each street corner as one piece (docs/183, docs/street-corners.mjs) ----
+//
+// A corner was what nine builders left there: two walks, two kerbs, a square, a closing, strips and
+// ramps, each ended by its own rule. Where they disagreed a wedge of walk stood in the road and the
+// kerb stopped short of the corner. Here, with everything laid and let down and the ground still
+// flat, each corner is planned from its two kerb lines as drawn, what was laid there is cut out
+// along the plan's outline, and one pavement, one kerb round it and the road in front are laid.
+const STREET_CORNERS = HEADSET ? null : await import(sharedAsset("street-corners.mjs")).catch(() => null);
+//: The corners laid, for what is built after (the gutter and the drains, module 21; audits).
+const STREET_CORNER_PLANS = [];
+const streetCornerStats = { wedges: 0, laid: 0, triangles: 0, cut: 0, refused: {}, at: [] };
+window.kerbsideStreetCorners = () => ({ ...streetCornerStats, plans: STREET_CORNER_PLANS });
+//: The two kerb lines of the wedge between a leg and the next round its junction, how deep the walk
+//: is along each and how far along each the corner goes; or a word saying why it is left as laid.
+function streetCornerSides(leg, B, side) {
+  const frame = cornerFrame(leg, B, side);
+  if (!frame) return "no frame";
+  const inA = legInner(leg, side), inB = legInner(B, -side), [tK, uK] = frame.meet(inA, inB);
+  if (!(Math.abs(tK) < 40 && Math.abs(uK) < 40)) return "no meeting";
+  const [kx, ky] = frame.alongA(tK, inA);
+  if (!inBoxNear(kx, -ky)) return "outside";
+  if (surveyedIslandAt(kx, -ky)) return "island";
+  const sideOf = (at, t0, inner, l, n, key) => {
+    const dir = [l.dx, -l.dy], into = [n[0], -n[1]], most = Math.max(2, Math.min(16, (l.length - t0) / 2));
+    const places = [];
+    for (let d = Math.min(3, most / 2); d <= Math.max(most, 5); d += 0.5) {
+      const [x, y] = at(t0 + d, inner), k = nearestKerbAt(x, -y, 2.5, dir[0], dir[1]);
+      places.push(k && k.nx * into[0] + k.nz * into[1] > 0.9 ? [k.x, k.z] : null);
+    }
+    const line = STREET_CORNERS.kerbLine(places, dir);
+    if (!line) return null;
+    // (How deep: the middle one of the depths along it, from the kerb in to where the walk stops.)
+    const inward = line.dir[0] * into[1] - line.dir[1] * into[0] > 0 ? [-line.dir[1], line.dir[0]] : [line.dir[1], -line.dir[0]];
+    const depths = [], tops = [];
+    for (const p of places) {
+      if (!p) continue;
+      let d = 0.4;
+      const paved = (o) => { const x = p[0] + inward[0] * o, z = p[1] + inward[1] * o; return pavementSurfaceAt(x, z) !== null && !buildingAt(x, z); };
+      if (!paved(d)) continue;
+      while (d < 7 && paved(d + 0.1)) d += 0.1;
+      depths.push(d); tops.push(pavementSurfaceAt(p[0] + inward[0] * 0.4, p[1] + inward[1] * 0.4));
+    }
+    if (depths.length < 2) return null;
+    depths.sort((a, b) => a - b); tops.sort((a, b) => a - b);
+    const laid = pavementCornerLaid.get(key);
+    return { at: line.at, dir: line.dir, depth: Math.max(1.2, Math.min(6, depths[depths.length >> 1])), top: tops[tops.length >> 1], most, cut: laid ? laid.cut - t0 : 0 };
+  };
+  const a = sideOf(frame.alongA, tK, inA, leg, frame.na, `${leg.id}:${side}`), b = sideOf(frame.alongB, uK, inB, B, frame.nb, `${B.id}:${-side}`);
+  if (!a || !b) return a || b ? "one kerb" : "no kerbs";
+  return { a, b };
+}
+//: Whether a corner here is this page's to lay (its own ground and a little round it).
+function inBoxNear(x, z) { return typeof detailClipBox === "undefined" || !detailClipBox.value || typeof inBoxSet !== "function" || inBoxSet(detailClipBox.value, x, z); }
+function planStreetCorners() {
+  const C = STREET_CORNERS.CORNER, S = streetCornerStats, refuse = (why, x, z) => { S.refused[why] = (S.refused[why] || 0) + 1; if (S.at.length < 4000) S.at.push([+x.toFixed(1), +z.toFixed(1), why]); };
+  const pads = tactilePadFrames.filter((p) => !p.island), done = new Set();
+  for (const leg of cornerLegs) for (const side of [1, -1]) {
+    if (leg.way._junctionInternal) continue;
+    const B = cornerNeighbourAny(leg, side), pair = B && [`${leg.id}:${side}`, `${B.id}:${-side}`].sort().join("|");
+    if (!B || done.has(pair)) continue;
+    done.add(pair); S.wedges += 1;
+    // (A driveway, an alley with no kerb of its own, a deck or a bore: not a street's corner.)
+    if ([leg.way, B.way].some((w) => isUnmarkedService(w) || isUndergroundWay(w) || isRoadTunnel(w) || w.bridge || Number(w.layer) > 0 || BRIDGE_LIFTS.get(w))) { refuse("service or deck", leg.nx, -leg.ny); continue; }
+    const sides = streetCornerSides(leg, B, side);
+    if (typeof sides === "string") { refuse(sides, leg.nx, -leg.ny); continue; }
+    const { a, b } = sides, K = STREET_CORNERS.meet(a, b);
+    if (!K || Math.hypot(K[0] - leg.nx, K[1] + leg.ny) > 45) { refuse("no meeting", leg.nx, -leg.ny); continue; }
+    const near = pads.filter((p) => Math.hypot(p.corners[0][0] - K[0], p.corners[0][1] - K[1]) < 14);
+    // Out past every ramp that stands on it, and past where the street's own walk begins.
+    for (const l of [a, b]) {
+      const o = l === a ? b : a, along = (p) => (p[0] - K[0]) * l.dir[0] + (p[1] - K[1]) * l.dir[1], off = (p) => Math.abs((p[0] - K[0]) * l.dir[1] - (p[1] - K[1]) * l.dir[0]);
+      l.run = Math.max(0, Math.min(l.cut + 0.1, C.along_most_m));
+      for (const r of KERB_RULES.ramps) {
+        if (Math.hypot(r.kerb[0] - K[0], r.kerb[1] - K[1]) > 14) continue;
+        const here = r.shape.filter((p) => off(p) < 0.4 && along(p) > -0.5);
+        if (here.length && Math.min(...here.map(along)) < Math.max(l.run, o.depth + 1.5)) l.run = Math.max(l.run, Math.max(...r.shape.filter((p) => off(p) < l.depth).map(along)) + C.ramp_past_m);
+      }
+    }
+    const said = {}, plan = STREET_CORNERS.planCorner({ a, b, pads: near.map((p) => p.corners) }, C, said);
+    if (!plan) { refuse(said.why, K[0], K[1]); continue; }
+    // Its pavement stands on no roadway (a third street's, a slip lane's) and is clear of the corners laid.
+    let asked = 0, road = 0;
+    for (const ring of plan.pieces) { const m = ring.reduce((q, p) => [q[0] + p[0] / ring.length, q[1] + p[1] / ring.length], [0, 0]); for (const p of ring) for (const t of [0.35, 0.7, 0.97]) { asked += 1; if (insideCarriageway(m[0] + (p[0] - m[0]) * t, m[1] + (p[1] - m[1]) * t, 0.3)) road += 1; } }
+    if (road > asked * 0.05) { refuse("on a roadway", K[0], K[1]); continue; }
+    if (STREET_CORNER_PLANS.some((q) => Math.hypot(q.K[0] - K[0], q.K[1] - K[1]) < 34 && q.pieces.some((r) => plan.pieces.some((w) => CROSSING_RAMPS.convexMeet(r, w, -0.02))))) { refuse("meets another", K[0], K[1]); continue; }
+    plan.top = Math.max(a.top, b.top); plan.step = Math.abs(a.top - b.top);
+    plan.ramps = KERB_RULES.ramps.filter((r) => plan.pieces.some((ring) => CROSSING_RAMPS.convexMeet(ring, r.shape, 0)));
+    plan.drops = KERB_RULES.drops.filter((d) => Math.hypot(d.x - K[0], d.z - K[1]) < 24);
+    STREET_CORNER_PLANS.push(plan);
+  }
+  return STREET_CORNER_PLANS;
+}
+//: The height of the walk at (x, z) of a planned corner: its top, let down by its ramps and by any
+//: driveway beside it, as dropKerbsAtDrivewaysSteps lets the walk down.
+function streetCornerTop(plan, x, z, gutter = ROAD_TOP_M + 0.002) {
+  let low = plan.top;
+  for (const r of plan.ramps) { const h = CROSSING_RAMPS.rampHeight(r, x, z, plan.top, gutter); if (h !== null && h < low) low = h; }
+  for (const d of plan.drops) {
+    const dx = x - d.x, dz = z - d.z, inward = dx * d.ox + dz * d.oz, across = Math.abs(-dx * d.oz + dz * d.ox);
+    if (inward < -0.35 || inward > d.depth || across > d.half + APRON_FLARE_M) continue;
+    const flare = across <= d.half ? 1 : 1 - (across - d.half) / APRON_FLARE_M;
+    low = Math.min(low, plan.top - (plan.top - (gutter + (plan.top - gutter) * Math.max(0, Math.min(1, inward / d.depth)))) * flare);
+  }
+  return low;
+}
+function* layStreetCornersSteps() {
+  const S = streetCornerStats, t0 = performance.now(), plans = planStreetCorners();
+  yield;
+  if (!plans.length) return S;
+  // What was laid there, cut out along each plan's outline.
+  const cell = 6.0, grid = new Map(), kinds = new Set(["walk", "walk_narrow", "kerb"]), templates = {}, meshes = [];
+  for (const plan of plans) for (const ring of plan.clear) {
+    if (ring.length < 3) continue;
+    const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]), d = { ramp: true, shape: ring, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
+    for (let ix = Math.floor(d.minX / cell); ix <= Math.floor(d.maxX / cell); ix += 1) for (let iz = Math.floor(d.minZ / cell); iz <= Math.floor(d.maxZ / cell); iz += 1) {
+      const key = `${ix}:${iz}`; if (!grid.has(key)) grid.set(key, []); grid.get(key).push(d);
+    }
+  }
+  groups.streets.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !Array.isArray(o.material) && (kinds.has(o.userData.surface) || o.userData.surface === "road")) meshes.push(o); });
+  for (const o of meshes) {
+    const kind = o.userData.crossingRamp ? "ramp" : o.userData.surface === "walk_narrow" ? "walk" : o.userData.surface;
+    const count = o.geometry.getIndex()?.count || 0;
+    if (count > (templates[kind]?.count || 0) && !o.userData.apron) templates[kind] = { o, count };
+    if (kind === "road") continue;
+    const cut = yield* crossingRampCutSteps(o.geometry, grid, cell);
+    if (!cut) continue;
+    o.geometry.dispose(); o.geometry = cut.geometry;
+    S.cut += trianglesOutOfRamps(o, cut.inside);
+    o.geometry.computeVertexNormals(); o.geometry.computeBoundingSphere();
+    if (!o.geometry.getIndex().count) { o.parent?.remove(o); o.geometry.dispose(); }
+    yield;
+  }
+  // One pavement, one kerb and the bit of road the turn leaves: a tile's corners in one mesh a kind.
+  const tiles = new Map(), uvM = typeof WALK_UV_M === "number" ? WALK_UV_M : 0.9144;
+  for (const plan of plans) {
+    const key = `${Math.floor(plan.K[0] / MERGE_TILE_M)}:${Math.floor(plan.K[1] / MERGE_TILE_M)}`;
+    if (!tiles.has(key)) tiles.set(key, {});
+    const tile = tiles.get(key), into = (kind, position, uv, index) => {
+      const t = tile[kind] ||= { position: [], uv: [], index: [] }, base = t.position.length / 3;
+      for (const v of position) t.position.push(v);
+      if (uv) for (const v of uv) t.uv.push(v); else for (let i = 0; i < position.length; i += 3) t.uv.push(position[i] / uvM, position[i + 2] / uvM);
+      if (index) for (const i of index) t.index.push(base + i); else for (let i = 0; i < position.length / 3; i += 1) t.index.push(base + i);
+    };
+    const top = (x, z) => streetCornerTop(plan, x, z), fine = (x0, z0, x1, z1) => plan.ramps.some((r) => r.maxX >= x0 && r.minX <= x1 && r.maxZ >= z0 && r.minZ <= z1) || plan.drops.some((d) => d.maxX >= x0 && d.minX <= x1 && d.maxZ >= z0 && d.minZ <= z1);
+    const walk = STREET_CORNERS.cornerWalk(plan, { top, shapes: plan.ramps, fine });
+    into("walk", walk.walk); if (walk.ramp.length) into("ramp", walk.ramp);
+    const kerb = STREET_CORNERS.cornerKerb(plan, { top, road: ROAD_TOP_M, profile: KERB_PROFILE, uv_m: uvM, fine });
+    into("kerb", kerb.position, kerb.uv, kerb.index);
+    const wedge = [];
+    for (const [p, q, r] of plan.wedge) { const up = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); for (const w of up > 0 ? [p, r, q] : [p, q, r]) wedge.push(w[0], ROAD_TOP_M, w[1]); }
+    into("road", wedge, wedge.flatMap((_, i) => (i % 3 === 0 ? [wedge[i] / 8, wedge[i + 2] / 8] : [])));
+    // (What is built after knows this ground: paved in the kerb, road in the turn.)
+    for (const ring of plan.pieces) stampPavedRing(ring, plan.top);
+    S.laid += 1;
+    if (S.laid % 8 === 0) yield;
+  }
+  for (const tile of tiles.values()) for (const [kind, t] of Object.entries(tile)) {
+    const like = (templates[kind] || templates.walk)?.o;
+    if (!like) continue;
+    const names = Object.keys(like.geometry.attributes), n = t.position.length / 3, geometry = new THREE.BufferGeometry(), src = like.geometry.getAttribute("color");
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(t.position, 3));
+    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(t.uv, 2));
+    if (names.includes("color")) { const c = new Float32Array(n * src.itemSize); for (let i = 0; i < n; i += 1) for (let k = 0; k < src.itemSize; k += 1) c[i * src.itemSize + k] = src.getComponent(0, k); geometry.setAttribute("color", new THREE.BufferAttribute(c, src.itemSize)); }
+    for (const name of names) if (!geometry.getAttribute(name) && name !== "normal") geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(n * like.geometry.getAttribute(name).itemSize), like.geometry.getAttribute(name).itemSize));
+    geometry.setIndex(t.index); geometry.computeVertexNormals(); geometry.computeBoundingSphere();
+    const material = kind === "ramp" && !templates.ramp ? crossingRampMaterial(like.material) : like.material, mesh = new THREE.Mesh(geometry, material);
+    mesh.name = `street-corner:${kind}`;
+    mesh.userData = { surface: kind === "ramp" ? "walk" : kind, streetCorner: true, ...(kind === "ramp" ? { crossingRamp: true } : {}) };
+    mesh.renderOrder = like.renderOrder; mesh.receiveShadow = like.receiveShadow; mesh.castShadow = false; mesh.layers.mask = like.layers.mask;
+    like.parent.add(mesh);
+    S.triangles += t.index.length / 3;
+  }
+  S.ms = Math.round(performance.now() - t0);
+  return S;
+}
+// (globalThis.__kerbsideStreetCorners = false: as laid before, for a comparison.)
+if (STREET_CORNERS && globalThis.__kerbsideStreetCorners !== false) {
+  try { await runStepsSliced(layStreetCornersSteps()); } catch (error) { streetCornerStats.error = String(error?.stack || error).slice(0, 400); console.warn("kerbside: the street corners were left as laid", error); }
+}
 Object.assign(garageStats, { photoKerbCuts: photoDropStats.cut, photoKerbMissing: photoDropStats.noKerb });
 //: Every kerb measured where it is laid, before the lift (docs/103: "some are drawing on the ground
 //: and others not at all"): along each walk's street edge (NEAR_SURFACE.walkGrid's lines of this

@@ -1,4 +1,4 @@
-// One builder for a street corner (docs/182): the block's corner between two streets laid as one
+// One builder for a street corner (docs/183): the block's corner between two streets laid as one
 // piece of pavement, with one kerb running from one street round into the other.
 //
 // A corner used to be what was left of nine things laid there one after another -- two walks, two
@@ -18,7 +18,7 @@ export const CORNER = {
   arc_deg: 9,                           // a side of the turn
   turn_deg: [35, 150],                  // the angle between the streets: less is a fork, more a bend
   lip_m: 0.1524,                        // the kerb's top, six inches
-  cell_m: 0.5, fine_m: 0.25,            // the walk's cells, and where it is let down
+  cell_m: 1.0, fine_m: 0.25,            // the walk's cells, and where it is let down
   station_m: 0.5,                       // along the kerb
   past_m: 0.5,                          // straight kerb laid past the turn, at least
   ramp_past_m: 0.3,                     // ... and past a ramp's flare

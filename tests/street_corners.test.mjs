@@ -1,4 +1,4 @@
-// One corner, one kerb (docs/street-corners.mjs, docs/182).
+// One corner, one kerb (docs/street-corners.mjs, docs/183).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CORNER, cornerKerb, cornerWalk, inCorner, kerbLine, onWedge, planCorner } from "../docs/street-corners.mjs";
