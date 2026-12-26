@@ -94,10 +94,13 @@ export function createPolice(api) {
   }
   //: Whether one of them sees what is done at ``at``, and how well.
   function seeing(eye, at) { const v = sees(R, eye, at, { light: lightAt(at) }); return v > SE.sight.least && line(eye, at) ? v : 0; }
+  const plateNow = () => (car.active ? car.plate || "the car" : null), platedCar = (you) => Boolean(you.driving && chase?.state.on && chase.state.plate && chase.state.plate === plateNow());
   function feel(M, eye, dt, you, noises) {
     const heard = noises.map((n) => (dist(eye, n) < n.reach ? hears(R, eye, n, { walls: blocked(eye.x, eye.z, n.x, n.z), seed: n.n }) : null)).filter(Boolean), v = seeing(eye, you);
-    const did = mindStep(R, M, dt, { heard, seen: v, you: v ? you : null, known: chase?.state.on ? knows(R, chase.state.report || {}, you) : 0, me: eye });
-    return { v, heard, did };
+    // (Your plate read and on the radio: whoever comes near enough to read it knows the car, whatever you have on.)
+    const plated = platedCar(you), read = plated && eye.car && dist(eye, you) < Q.plate_m && line(eye, you), w = read ? 1 : v;
+    const did = mindStep(R, M, dt, { heard, seen: w, you: w ? you : null, known: chase?.state.on ? (plated ? 1 : knows(R, chase.state.report || {}, you)) : 0, me: eye });
+    return { v: w, heard, did };
   }
   //: Those in the chase: each looks for himself. ``u.sees``: has you in sight, and knows it is you; kept while he can see you at all.
   function feelUnit(u, dt, you, noises) {
@@ -107,6 +110,8 @@ export function createPolice(api) {
       // (Heard, and looked for: that is where he goes, or as near as he can tell.)
       else if (M.level === "suspicious" && heard.length) { const h = heard.reduce((a, b) => (b.loud > a.loud ? b : a)); if (!(u.know?.t > S.t - 2)) u.know = { x: h.x, z: h.z, yaw: null, speed: 0, driving: h.kind === "tyres" || h.kind === "engine", t: S.t, heard: true }; } }
     if (u.sees) { u.know = { x: you.x, z: you.z, yaw: you.yaw, speed: you.speed, driving: you.driving, t: S.t }; S.report = { clothes: you.clothes, build: you.build }; }
+    // (The plate, by whoever is behind or beside you long enough: read once, it is everybody's. In another car nobody has it.)
+    if (u.sees && !o && you.driving && you.speed > 1 && dist(u, you) < Q.plate_m) { if ((u.reads = (u.reads || 0) + dt) > Q.plate_s && S.plate !== plateNow()) { S.plate = plateNow(); notify("They have read your plate: every car knows it now."); } } else u.reads = 0;
     if (u.know && u.know.t === S.t && !(S.t < (u.radio || 0))) { u.radio = S.t + SE.radio.every_s; (S.air ||= []).push({ at: S.t + SE.radio.delay_s, know: { ...u.know, by: u.id } }); }
   }
   //: What this one knows of where you are: what he sees, or the last he saw, heard, or was told over the radio.
@@ -611,6 +616,8 @@ export function createPolice(api) {
     if (sees.length && !S.found) notify("They have seen you.");
     const parts = partsFor(all.length), spot = S.net || S.about; [...all].sort((a, b) => (b.part === "behind" ? 1 : 0) - (a.part === "behind" ? 1 : 0) || dist(a, spot) - dist(b, spot)).forEach((u, k) => { u.part = parts[k]; u.place = k; });
     if (all.length < chase.due() && all.length && (S.refill = (S.refill || 0) + dt) > 2) { S.refill = 0; sendOut({ ...all[0].crime, x: S.about.x, z: S.about.z }); }
+    // (Stopped in your car with them by you: shut in, or held up by the street. It is over, sooner with one before and one behind.)
+    { const by = car.active && Math.abs(car.speed) < Q.pull_over_ms ? all.filter((u) => u.sees && !u.officer && dist(u, you) < Q.shut_m).sort((a, b) => dist(a, you) - dist(b, you)) : []; S.shut = by.length ? (S.shut || 0) + dt : 0; if (S.shut >= (by.length > 1 ? Q.boxed_s : Q.pull_over_s)) { S.shut = 0; startStop(by[0]); return; } }
     const armed = Boolean(api.armed?.());
     // (Whoever may fire is an officer out of the car, never the car: one 24 m off with nobody out of it did.)
     const now = { armed, severity: S.severity, attacked: S.attacked }, by = sees.find((u) => u.officer) || null;

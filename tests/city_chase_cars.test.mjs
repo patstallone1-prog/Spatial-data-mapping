@@ -113,3 +113,11 @@ test("a patrol car on its round, nobody reported: walked past, nothing; somethin
   await c.step(20, (t) => { c.you.x = 90 + t; }); assert.equal(c.police.units().length, 0, "you walked by it"); c.you.x = 6; await c.step(2);
   noises.push({ kind: "shot", x: 30, z: 0, n: "a" }); await c.step(1); assert.equal(c.police.units().length, 1); assert.equal(c.police.units()[0].siren, false); const x0 = c.police.units()[0].x; let out = false, looked = false, came = 0; await c.step(90, () => { came = Math.max(came, x0 - (c.police.units()[0]?.x ?? x0)); for (const o of c.police.people()) { out = true; looked ||= o.gesture?.kind === "look"; } }); assert.ok(came > 8, `drove over: ${came}`); assert.ok(out && looked, "out, and looks about"); assert.equal(c.police.chase.on, false); assert.ok(c.police.units().every((u) => u.phase === "leaving")); assert.equal(c.cuts.length, 0);
 });
+
+test("in your car, stopped with them by you: it is over, sooner shut in by two; and a plate one of them read is known to every car, in that car only", async () => {
+  const c = city(); Object.assign(c.car, { active: true, x: 6, z: 4, yaw: 0, speed: 8, plate: "8ABC123" }); await c.report();
+  // (Driven slowly along with them behind: the plate is read, and said once.)
+  const read = await c.step(120, () => { if (c.police.chase.found) c.car.z -= 0.6; Object.assign(c.you, { x: c.car.x, z: c.car.z }); }, () => Boolean(c.police.chase.plate)); assert.ok(read !== null, c.said.join(" | ")); assert.equal(c.police.chase.plate, "8ABC123"); assert.equal(c.said.filter((s) => s.includes("read your plate: every")).length, 1);
+  // (Held up in the street.)
+  c.car.speed = 0; const t = await c.step(60, () => {}, () => c.police.units().some((u) => u.phase === "stop")); assert.ok(t !== null, `stopped where you stood: ${c.said.join(" | ")}`);
+});

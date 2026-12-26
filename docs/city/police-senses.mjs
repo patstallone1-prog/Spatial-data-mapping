@@ -164,10 +164,11 @@ export function sharesOf(R, streets, last, age, units, looked = new Map(), now =
   // (Kept going, you are about so far on; the way you went is likelier than back.)
   const likely = (i, d) => (1 + 0.7 * on(i)) / (1 + Math.abs(d - Math.min(v * age * 0.8, d + 400)) / 70) * (fresh(i) ? 1 : 0.08);
   const take = (u, pick, what) => { let best = null, bs = -Infinity; for (const [i, d] of all) { if (!free(i)) continue; const s = pick(i, d); if (s !== null && s > bs) { bs = s; best = i; } } if (best === null) return false; taken.push(N(best)); out.set(u.id, { x: N(best).x, z: N(best).z, node: best, do: what }); return true; };
-  const edge = v * age, eta = (u, i) => dist(u, N(i)) * 1.3 / (u.foot ? A.foot_ms * 0.6 : A.police_ms);
+  // (After a car they drive as a siren lets them, and a second one is sent to where you are heading, by another street.)
+  const edge = v * age, eta = (u, i) => dist(u, N(i)) * 1.3 / (u.foot ? A.foot_ms * 0.6 : last.driving ? A.siren_ms : A.police_ms), heads = (u) => u.part === "ahead" || (last.driving && u.part === "beside");
   for (const u of units) {
     if (u.part === "behind" && !u.there) { out.set(u.id, { x: last.x, z: last.z, node: null, do: "last place" }); continue; }
-    if (u.part === "ahead" && take(u, (i, d) => (fresh(i) && on(i) > 0.4 && d > edge && eta(u, i) < (d - edge) / v ? 100 - d * 0.1 + on(i) * 20 : null), "head off")) continue;
+    if (heads(u) && take(u, (i, d) => (fresh(i) && on(i) > 0.4 && d > edge && eta(u, i) < (d - edge) / v ? 100 - d * 0.1 + on(i) * 20 : null), "head off")) continue;
     if ((u.part === "beside" || u.part === "closing") && [...out.values()].filter((q) => q.do === "exit").length < 2 && take(u, (i, d) => (d > edge && d < edge + A.ring_m && fresh(i) ? Math.min(200, ...taken.map((q) => dist(q, N(i)))) - dist(u, N(i)) * 0.3 : null), "exit")) continue;
     take(u, (i, d) => (d > edge + A.ring_m ? null : likely(i, d) * 100 - dist(u, N(i)) * 0.12), "sweep");
   }
