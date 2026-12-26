@@ -146,10 +146,36 @@ of dribbling every way (palm to ball, wrist range, balls lost) and your own keys
 | Shots that went as thrown | 212 of 212 (nine games, 2 to 10 playing) |
 | Fastest any joint moved in 315,000 body-frames | 19 m/s (a swinging hand) |
 | Palm to ball when it is touched | 6 cm middle, 13 cm for nine in ten |
+| Players' chests, heads and legs into one another | under 4 frames in 100 of those standing close, and those by a brush |
+| The dribbling palm over or behind the ball as it is sent | 95 in 100 at least, by the test |
 | Dribbles lost, nobody near | 0 of 151 |
 | Ten playing | under 2 per cent of one core |
 
-## 10. Left out
+## 10. How it looks
+
+**The floor** (`docs/court-surface.mjs`, module 17). The paint is worn through to pitted concrete, bleached, stained
+and cracked, and the lines flake with the paint under them. The patterns are Poly Haven scans (CC0:
+`concrete_floor_worn_02`, `concrete_floor_painted`, `cracked_concrete`, `damaged_concrete_floor`), laid by the ground's own
+metres, so no two courts are worn alike. `tools/materials/court_surface.py` makes the pictures.
+
+**The ball and the baskets** (`draw.mjs`, `hardware.mjs`). Neither Poly Haven nor Quixel has a basketball or a hoop, so
+both are built here to the size the physics uses. The ball is scanned leather (`brown_leather`) under a ball's own
+pebbles and eight-panel seams. The basket is a bent post on a bolted foot, a framed steel board, a double ring with
+its bracket, braces and net hooks; its chips and rust are a scan's (`rusty_metal_04`).
+
+**Bodies** (`bodies.mjs`). Each limb is a round bar. Players in one another are moved apart, whoever can best give
+way the most, and their own steps no longer carry them on into each other. A free arm slides off a body. Nobody
+stands in the ball.
+
+**Hands**. The captures' wrists come round the front of the ball as it is let go. `palms()` turns the dribbling palm:
+over the top standing, behind the ball for the way it is sent on the move, to its outside to change hands.
+
+**People**. The web page's players are the same bodies as everyone in its streets, in basketball clothes. Unreal's
+people up close are Humanoit's, which under Epic's terms stay out of the web page (docs/168). Eight of them have
+basketball clothes and high-tops cut (`tools/people/hoops.json`). They are not in a game yet: Unreal has no
+basketball until its live server plays these games and sends it each player's pose.
+
+## 11. Left out
 
 Dunks (asked). Fouls, free throws for fouls, and out of bounds: the pad's fence keeps the ball in, and a street
 game plays on. Two people online in one game.

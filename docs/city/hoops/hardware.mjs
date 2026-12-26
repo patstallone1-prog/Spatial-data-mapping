@@ -1,4 +1,4 @@
-// A playground basket, built to size (docs/180 section 11): a bent steel post on a bolted foot, the arm and its
+// A playground basket, built to size (docs/180 section 10): a bent steel post on a bolted foot, the arm and its
 // braces, a framed steel backboard with its painted square, the ring with its bracket, braces and net hooks.
 // One mesh, one material: the colours are at its vertices, and the paint's chips and rust are a scan's
 // (docs/textures/court/steel.jpg, tools/materials/court_surface.py) laid by the steel's own metres. Its frame: the

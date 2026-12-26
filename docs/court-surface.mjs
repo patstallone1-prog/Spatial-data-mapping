@@ -1,4 +1,4 @@
-// A basketball court's painted concrete, weathered (docs/180 section 11): the paint worn through to the slab where
+// A basketball court's painted concrete, weathered (docs/180 section 10): the paint worn through to the slab where
 // feet have been, bleached where they have not, the slab's own pits and cracks, stains, and the lines
 // flaked away with the paint under them. The patterns are scans (tools/materials/court_surface.py: Poly
 // Haven, CC0), laid by the ground's own metres, so a court and the pour round it are one floor and no two
