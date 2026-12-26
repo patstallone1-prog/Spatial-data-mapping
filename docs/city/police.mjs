@@ -511,7 +511,7 @@ export function createPolice(api) {
     beginPursuit(u); u.onTrail = true; u.d = 0; u.aside = 0; u.goAside = 0; u.planned = 0; return true;
   }
   //: Up your trail, round you, and on to a length and a half ahead, there to slow down. false: not from here, or you have turned off.
-  const PAST = { on_m: 11, near_m: 60, quicker_ms: 6, brake_ms: 5, side_m: 2.9, mirror_m: 25, line_m: 9 };   // (in front of you, he has you in his mirrors)
+  const PAST = R.law.chase.past;   // (in front of you, he has you in his mirrors)
   function pastYou(u, you, dt) {
     // (One of them, with another on your tail: they do not all go by into the one place. The rest in a line behind the tail, ready when you shake that one.)
     const others = [...units.values()].filter((q) => q !== u && q.phase === "pursuit" && (q.onTrail || (!guided && q.sees))), first = !others.some((q) => q.past);
@@ -522,7 +522,7 @@ export function createPolice(api) {
     if (u.d > end + 2 && (on > 0 || Math.cos(u.yaw - yaw) < 0.8)) { u.past = u.inLine = false; u.onTrail = false; u.trail = null; u.route = null; u.d = 0; return false; }
     const pose = (d) => (d <= end ? alongTrail(T.pts, T.s, d) : { x: you.x + f.x * (d - end), z: you.z + f.z * (d - end), yaw });
     const stop = first ? end + PAST.on_m : end - 9 - PAST.line_m * (1 + others.filter((q) => q.inLine && String(q.id) < String(u.id)).length);
-    const gap = stop - u.d, want = first && u.d > end + PAST.on_m - 3 ? (v < Q.shut_ms * 1.5 ? 0 : v - PAST.brake_ms) : Math.max(0, Math.min(cornerPace(u, T), first ? v + PAST.quicker_ms : v + gap * 0.45));
+    const gap = stop - u.d, want = first && u.d > end + PAST.on_m - 3 ? (v < R.law.chase.shut_ms * 1.5 ? 0 : v - PAST.brake_ms) : Math.max(0, Math.min(cornerPace(u, T), first ? v + PAST.quicker_ms : v + gap * 0.45));
     if (guided) { onward(u, dt, want, pose, Math.max(stop, u.d)); return true; }
     u.v += Math.max(-9 * dt, Math.min(5 * dt, want - u.v)); const by = first && Math.abs(u.d - end) < 16 && u.d < end + 7 ? 1 : 0; u.aside = (u.aside || 0) + (by * PAST.side_m - (u.aside || 0)) * Math.min(1, dt * 2.2);
     // (Out beside you before it is level with you.)
@@ -638,7 +638,7 @@ export function createPolice(api) {
     const parts = partsFor(all.length), spot = S.net || S.about; [...all].sort((a, b) => (a.past ? 1 : 0) - (b.past ? 1 : 0) || (b.part === "behind" ? 1 : 0) - (a.part === "behind" ? 1 : 0) || dist(a, spot) - dist(b, spot)).forEach((u, k) => { u.part = parts[k]; u.place = k; });
     if (all.length < chase.due() && all.length && (S.refill = (S.refill || 0) + dt) > 2) { S.refill = 0; sendOut({ ...all[0].crime, x: S.about.x, z: S.about.z }); }
     // (Stopped in your car with them by you: shut in, or held up by the street. It is over, sooner with one before and one behind.)
-    { const v = Math.abs(car.speed), by = car.active && v < Q.shut_ms ? all.filter((u) => u.sees && !u.officer && dist(u, you) < Q.shut_m).sort((a, b) => dist(a, you) - dist(b, you)) : [], on = (u) => -(u.x - you.x) * Math.sin(car.yaw || 0) - (u.z - you.z) * Math.cos(car.yaw || 0), boxed = by.some((u) => on(u) > 0) && by.some((u) => on(u) < 0); S.shut = by.length && (boxed || v < Q.pull_over_ms) ? (S.shut || 0) + dt : 0; if (S.shut >= (boxed ? Q.boxed_s : Q.pull_over_s)) { S.shut = 0; startStop(by[0]); return; } }
+    { const v = Math.abs(car.speed), by = car.active && v < R.law.chase.shut_ms ? all.filter((u) => u.sees && !u.officer && dist(u, you) < R.law.chase.shut_m).sort((a, b) => dist(a, you) - dist(b, you)) : [], on = (u) => -(u.x - you.x) * Math.sin(car.yaw || 0) - (u.z - you.z) * Math.cos(car.yaw || 0), boxed = by.some((u) => on(u) > 0) && by.some((u) => on(u) < 0); S.shut = by.length && (boxed || v < Q.pull_over_ms) ? (S.shut || 0) + dt : 0; if (S.shut >= (boxed ? R.law.chase.boxed_s : Q.pull_over_s)) { S.shut = 0; startStop(by[0]); return; } }
     const armed = Boolean(api.armed?.());
     // (Whoever may fire is an officer out of the car, never the car: one 24 m off with nobody out of it did.)
     const now = { armed, severity: S.severity, attacked: S.attacked }, by = sees.find((u) => u.officer) || null;
