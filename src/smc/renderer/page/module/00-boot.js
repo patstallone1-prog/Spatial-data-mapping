@@ -866,7 +866,12 @@ function takeHeroPlaces(data, places) {
   const here = places.heroes.filter((h) => (h.replaces.length ? h.replaces.some((id) => houses.has(id))
     : h.at[0] > b.west && h.at[0] < b.east && h.at[1] > b.south && h.at[1] < b.north));
   const gone = new Set(here.flatMap((h) => h.replaces)), drives = new Set(here.flatMap((h) => h.drives || []));
-  data.ways = data.ways.filter((w) => !(w.kind === "building" && gone.has(String(w.osm_id))) && !(w.kind === "street" && drives.has(String(w.osm_id))));
+  // A terraced landmark brings its own floors, steps and garden walls: the city's mapped ones are not laid over them.
+  const paved = here.filter((h) => h.terraced).flatMap((h) => h.rings);
+  const inside = (ring, [x, y]) => { let is = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) { const [a, b] = ring[i], [p, q] = ring[j]; if ((b > y) !== (q > y) && x < ((p - a) * (y - b)) / (q - b) + a) is = !is; } return is; };
+  data.heroOwns = (points) => paved.some((ring) => points.filter((p) => inside(ring, p)).length * 2 > points.length);
+  data.ways = data.ways.filter((w) => !(w.kind === "building" && gone.has(String(w.osm_id))) && !(w.kind === "street" && drives.has(String(w.osm_id)))
+    && !((w.kind === "path" || w.kind === "wall") && paved.length && data.heroOwns(w.points || [])));
   return here;
 }
 const HERO_BUILDINGS = takeHeroPlaces(DATA, HERO_PLACES);

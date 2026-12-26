@@ -150,7 +150,7 @@ function heroFootMeshes(hero, group) {
     }
     parts.push({ finish: mesh.userData.finish, at, tint });
   }
-  return heroFeet(parts, heroFloorY(hero), groundLiftAt).map(({ finish, at, tint }) => {
+  return [...(hero.fill ? heroFill(hero.fill, heroFloorY(hero), groundLiftAt) : []), ...heroFeet(parts, heroFloorY(hero), groundLiftAt)].map(({ finish, at, tint }) => {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3));
     if (tint) g.setAttribute("color", new THREE.Float32BufferAttribute(tint, 3));
@@ -160,6 +160,26 @@ function heroFootMeshes(hero, group) {
     mesh.userData = { surface: `hero:${finish}`, hero: hero.id, liftedOntoGround: true, noSolid: true, basis: "modelled", finish };
     return mesh;
   });
+}
+//: What a terraced hero leaves open between its floors, paved, with a wall under each level's edge (``fill``, reckoned by
+//: tools/spawn-kit/hero_terraces.mjs): [{finish, at, tint}], corners in the world as heroFeet has them.
+const HERO_FILL_INTO = 0.4;
+function heroFill(fill, floor, groundAt) {
+  const C = fill.cell, made = new Map(), of = (n) => { const [finish, ...rgb] = fill.looks[n]; return { part: made.get(finish) || made.set(finish, { finish, at: [], tint: [] }).get(finish), rgb }; };
+  const quad = ({ part, rgb }, a, b, c, d) => { part.at.push(...a, ...b, ...c, ...a, ...c, ...d); for (let k = 0; k < 6; k += 1) part.tint.push(...rgb); };
+  for (const [i, j, w, d, cm, n] of fill.pave) {
+    const x0 = (i - 0.5) * C, z0 = (j - 0.5) * C, x1 = x0 + w * C, z1 = z0 + d * C, y = floor + cm / 100;
+    quad(of(n), [x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0]);
+  }
+  for (const [i, j, long, along, top, foot, n] of fill.walls) {
+    const x0 = (i - 0.5) * C, z0 = (j - 0.5) * C, y = floor + top / 100, steps = foot === null ? Math.max(1, Math.ceil(long * C / 2)) : 1;
+    for (let s = 0; s < steps; s += 1) {
+      const a = long * C * s / steps, b = long * C * (s + 1) / steps, p = along ? [x0, z0 + a] : [x0 + a, z0], q = along ? [x0, z0 + b] : [x0 + b, z0];
+      const low = ([x, z]) => (foot === null ? Math.min(y, groundAt(x, z) - HERO_FILL_INTO) : floor + foot / 100);
+      if (y - Math.min(low(p), low(q)) > 0.01) quad(of(n), [p[0], y, p[1]], [p[0], low(p), p[1]], [q[0], low(q), q[1]], [q[0], y, q[1]]);
+    }
+  }
+  return [...made.values()];
 }
 //: One model of a hero, stood where it goes: a group of a mesh a finish, or null.
 function heroGroup(hero, model) {

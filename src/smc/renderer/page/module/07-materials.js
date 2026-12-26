@@ -97,6 +97,14 @@ const SAMPLED_LIGHTNESS_FLOOR = 0.34;
 //: Both are sRGB lightness.
 const ROOF_LIGHTNESS_FLOOR = 0.30;
 
+//: Of a building's two samples, the one to go by: across its frames, unless that is near black and the other is not.
+const NEAR_BLACK = 0.2;
+function clearerSample(first, second) {
+  if (first === undefined || second === undefined) return first ?? second;
+  const light = (c) => { const h = {}; new THREE.Color(c).getHSL(h, THREE.SRGBColorSpace); return h.l; };
+  return light(first) < NEAR_BLACK && light(second) > light(first) + 0.1 ? second : first;
+}
+
 function liftSampledColour(hex) {
   // What a photograph of a facade measures is the facade's colour multiplied by how the camera
   // was exposed, and a street-level frame is exposed for the sky above the street. So the hue
@@ -120,7 +128,11 @@ function liftSampledColour(hex) {
   // because the stand-in Color in the test was an sRGB one.
   colour.getHSL(hsl, THREE.SRGBColorSpace);
   const lifted = Math.max(hsl.l, SAMPLED_LIGHTNESS_FLOOR + 0.30 * hsl.l);
-  colour.setHSL(hsl.h, hsl.s, Math.min(0.94, lifted), THREE.SRGBColorSpace);
+  // The darker the sample the less its hue is worth: a pale tower in its own shade was read #161a2b, and lifted with its
+  // whole saturation stood bright blue over Ghirardelli Square. Near black only the colour there was is kept, not its share.
+  const wide = (l) => 1 - Math.abs(2 * l - 1), sure = Math.min(1, Math.max(0, (hsl.l - 0.12) / 0.18));
+  const s = hsl.s * (sure + (1 - sure) * Math.min(1, wide(hsl.l) / Math.max(0.05, wide(Math.min(0.94, lifted)))));
+  colour.setHSL(hsl.h, s, Math.min(0.94, lifted), THREE.SRGBColorSpace);
   return colour.getHex();
 }
 

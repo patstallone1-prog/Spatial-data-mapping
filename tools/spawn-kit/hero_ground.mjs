@@ -8,6 +8,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ROOT, THREE, modelLoader } from "../dev/raster.mjs";
+import { fillLevels, fillPieces, layers } from "./hero_terraces.mjs";
 
 //: The plan is looked at in cells this wide (m); the ground lies this far under what covers it; and a grid point under a
 //: hero is no higher than the open ground within this reach of it, so that no bank leans out through a wall.
@@ -159,7 +160,10 @@ async function main() {
   const file = resolve(ROOT, "docs/heroes.json"), list = JSON.parse(readFileSync(file)), load = modelLoader();
   const ground = heightsOf(JSON.parse(readFileSync(resolve(ROOT, "docs/sf-corridor-terrain.json"))), readFileSync(resolve(ROOT, "docs/sf-corridor-terrain.bin"))), f = ground.f;
   // A street and its pavement keep the ground they were measured on, and a mapped flight of steps its own.
-  const stairs = JSON.parse(readFileSync(resolve(ROOT, "docs/sf-corridor-stairs.json"))).stairs.map((s) => ({ kind: "stairs", points: s.points }));
+  // (Not those of a terraced landmark: the page takes them out, its model has its own.)
+  const hers = list.heroes.filter((h) => h.terraced).flatMap((h) => h.rings), inRing = (ring, [x, y]) => { let is = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) { const [a, b] = ring[i], [p, q] = ring[j]; if ((b > y) !== (q > y) && x < ((p - a) * (y - b)) / (q - b) + a) is = !is; } return is; };
+  const ofHers = (points) => hers.some((ring) => points.filter((p) => inRing(ring, p)).length * 2 > points.length);
+  const stairs = JSON.parse(readFileSync(resolve(ROOT, "docs/sf-corridor-stairs.json"))).stairs.filter((s) => !ofHers(s.points)).map((s) => ({ kind: "stairs", points: s.points }));
   const kept = new Set(), city = JSON.parse(readFileSync(resolve(ROOT, "docs/sf-corridor-3d.json")));
   for (const way of [...city.ways, ...stairs]) {
     const wide = way.kind === "street" ? (way.road_m || 9) / 2 + 3.5 : way.kind === "sidewalk" || way.kind === "crossing" ? 2 : way.kind === "stairs" ? 3 : 0; if (!wide) continue;
@@ -177,11 +181,24 @@ async function main() {
     for (let c = Math.floor(Math.min(...xs)); c <= Math.ceil(Math.max(...xs)); c += 1) for (let r = Math.floor(Math.min(...ys)); r <= Math.ceil(Math.max(...ys)); r += 1) kept.add(`${c},${r}`);
   }
   for (const hero of list.heroes) {
-    delete hero.ground; delete hero.even; delete hero.floor_y; if (hero.drape) continue;
+    delete hero.ground; delete hero.even; delete hero.floor_y; delete hero.fill; if (hero.drape) continue;
     const [fx, fz] = [(hero.front[0] - f.mid_lon) * f.metres_per_lon, -(hero.front[1] - f.mid_lat) * f.metres_per_lat];
     const floor = Number.isFinite(hero.level_y) ? hero.level_y : ground.at(fx, fz) + (hero.over_m || 0);
     // (A pier's shed stands on its own deck over the bay: no hill there.)
-    const top = cover((await load(`city/models/heroes/${hero.id}.glb`)).scene, placed(hero, f, floor)), down = hero.deck ? [] : letDown(ground, top);
+    const model = (await load(`city/models/heroes/${hero.id}.glb`)).scene, top = cover(model, placed(hero, f, floor));
+    if (hero.terraced) {
+      // The gaps between its floors, paved (hero_terraces.mjs); the ground goes under them as under every floor.
+      const over = layers(model, placed(hero, f, floor)), cells = hero.rings.flat().map(([lon, lat]) => [(lon - f.mid_lon) * f.metres_per_lon / CELL, -(lat - f.mid_lat) * f.metres_per_lat / CELL]), xs = cells.map((p) => p[0]), zs = cells.map((p) => p[1]);
+      const lonlat = (i, j) => [f.mid_lon + i * CELL / f.metres_per_lon, f.mid_lat - j * CELL / f.metres_per_lat], street = (i, j) => kept.has(`${Math.round((i * CELL - f.x0) / f.step_m)},${Math.round((-j * CELL - f.y0) / f.step_m)}`);
+      const level = fillLevels(over, (i, j) => !top.has(`${i},${j}`) && !street(i, j) && hero.rings.some((ring) => inRing(ring, lonlat(i, j))), (x, z) => ground.at(x, z), [Math.floor(Math.min(...xs)), Math.ceil(Math.max(...xs)), Math.floor(Math.min(...zs)), Math.ceil(Math.max(...zs))], floor, top);
+      hero.fill = fillPieces(over, level, floor);
+      for (const [k, l] of level) top.set(k, l[0]);
+      // (An open pavilion's roof hides no hill: the ground goes under the court there.)
+      const court = [...level.values()].find((l) => Math.abs(l[0] - floor) <= 1.2)?.[0];
+      for (const [k, list] of over) { const l = list.find((q) => Math.abs(q[0] - court) < 0.4); if (l && l[0] < top.get(k)) top.set(k, l[0]); }
+      console.log(`${hero.id.padEnd(18)} paved between its floors: ${Math.round(level.size * CELL * CELL)} m2, ${hero.fill.pave.length} pieces, ${hero.fill.walls.length} walls`);
+    }
+    const down = hero.deck ? [] : letDown(ground, top);
     const through = [...top].filter(([k, y]) => { const [i, j] = k.split(",").map(Number); return ground.at(i * CELL, j * CELL) > y + 0.05; }).length;
     const cut = new Map(down.map(([c, r, cm]) => [`${c},${r}`, f.base_m + cm / 100])), get = (c, r) => cut.get(`${c},${r}`) ?? ground.node(c, r);
     const still = [...top].filter(([k, y]) => { const [i, j] = k.split(",").map(Number); return ground.at(i * CELL, j * CELL, get) > y + 0.05; }).length;
@@ -191,6 +208,12 @@ async function main() {
     const before = new Map(cut);
     const even = hero.deck ? [] : evenGround(ground, top, rings, get, (c, r) => kept.has(`${c},${r}`));
     for (const [c, r, cm] of even) cut.set(`${c},${r}`, f.base_m + cm / 100);
+    // Between paved floors nothing of the hill may show: what still comes through goes down, point by point.
+    if (hero.terraced) for (let pass = 0; pass < 4; pass += 1) for (const [k, y] of top) {
+      const [i, j] = k.split(",").map(Number), x = i * CELL, z = j * CELL; if (!(ground.at(x, z, get) > y - 0.03)) continue;
+      const c = Math.floor((x - f.x0) / f.step_m), r = Math.floor((-z - f.y0) / f.step_m);
+      for (const [p, q] of [[c, r], [c + 1, r], [c, r + 1], [c + 1, r + 1]]) if (!kept.has(`${p},${q}`) && get(p, q) > y - 0.15) { cut.set(`${p},${q}`, y - 0.15); const at = even.findIndex((e) => e[0] === p && e[1] === q), row = [p, q, Math.round((y - 0.15 - f.base_m) * 100)]; if (at < 0) even.push(row); else even[at] = row; }
+    }
     const showing = [...top].filter(([k, y]) => { const [i, j] = k.split(",").map(Number); return ground.at(i * CELL, j * CELL, get) > y + 0.05; }).length;
     const moves = even.map(([c, r, cm]) => Math.abs(f.base_m + cm / 100 - (before.get(`${c},${r}`) ?? ground.node(c, r))));
     console.log(`${"".padEnd(18)} made even: ${even.length} points, ${moves.filter((m) => m > 0.25).length} by over 25 cm, at most ${Math.max(0, ...moves).toFixed(1)} m; hill still over a floor on ${Math.round(showing * CELL * CELL)} m2`);
