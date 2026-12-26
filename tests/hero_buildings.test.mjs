@@ -179,6 +179,8 @@ test("the hill is let down under a hero, only down, and only on the grid it was 
   // And what a landmark leaves open is made even, up or down, after the hill is let down.
   const v = terrain(); settle(v, places, [{ ground: [[1, 0, 50]], even: [[1, 0, 70], [2, 0, 320], [1, 1, 9]] }]); assert.deepEqual([...v.data], [100, 70, 320, 400, -32768, 600]);
   for (const h of HEROES.heroes) if (!h.drape) assert.ok(Number.isFinite(h.floor_y), h.id);
+  // (One on several levels stands at a height told for it, not at its front point's street.)
+  for (const h of HEROES.heroes) if (h.terraced) assert.ok(Number.isFinite(h.level_y) && h.floor_y === h.level_y, h.id);
 });
 
 test("the ground round a landmark: spikes in its yard and lumps outside go, a slope and a street stay", { skip: !existsSync(new URL("../tools/unreal/node_modules/three/build/three.module.js", import.meta.url)) && "the exporter's modules are not here (tools/unreal: npm ci)" }, async () => {

@@ -46,6 +46,9 @@ DRAPED = {"lombard"}
 #: Paved from wall to wall on several levels: what its model leaves open is paved too (hero_terraces.mjs), and the city's own
 #: paths, steps and garden walls there are not drawn.
 TERRACED = {"ghirardelli"}
+#: A model made for a whole hill, whose floor 0 is no street's: the height (metres) at which its ground-floor windows stand at the
+#: streets all round it. At Beach Street's height, where its front point is, Ghirardelli Square stood ten metres in the ground.
+LEVELS = {"ghirardelli": 18.2}
 #: A pier shed stands on its own paved deck, which lay a hand under the park the city's map draws over the
 #: whole wharf: lifted onto it (metres), and the deck's outline in the model's frame, where no grass grows.
 DECKS = {"sfmasonp2": {"over_m": 0.2, "deck": [-20.8, -186.1, 20.8, 16.6]}, "sfmasonp3": {"over_m": 0.2, "deck": [-24.2, -185.6, 24.2, 16.6]}}
@@ -197,7 +200,7 @@ def main() -> int:
         print(f"{r['id']:18} takes {len(ids)} moved {move} {'LEVEL' if by_level else 'front'} told {told and round(told, 2)} ground front {g0:.2f} mid {gm:.2f} edge {min(edge):.1f}..{max(edge):.1f} road m2 {in_road:.0f} on neighbours {over[:3]} drives {[streets[i]['osm_id'] for i in drives]} solid {len(solid)}/{len(rings)} box y {report['box'][0][1]}..{report['box'][1][1]}")
         heroes.append({
             "id": r["id"], "name": r["name"], "at": lonlat(*stood), "turn": round(turn, 2), "move": [round(stood[0] - r["x"], 1), round(stood[1] - r["z"], 1)],
-            "front": lonlat(*(front or stood)), "level_y": round(told, 2) if by_level else None,
+            "front": lonlat(*(front or stood)), "level_y": LEVELS.get(r["id"], round(told, 2) if by_level else None),
             "rings": [[lonlat(*p) for p in list(ring.exterior.coords)[:-1]] for ring in solid],
             "drives": sorted(str(streets[i]["osm_id"]) for i in drives), "replaces": sorted(ids), "height_m": round(report["box"][1][1], 2), "neighbourhood": r.get("hood"),
             "triangles": report["triangles"], "far_triangles": report["far_triangles"], "finishes": report["finishes"],
