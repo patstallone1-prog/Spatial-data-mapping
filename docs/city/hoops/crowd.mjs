@@ -41,3 +41,10 @@ export function present(list, hour, { rain = 0, light = { rise: 6.5, set: 19.5, 
   for (const p of list) { for (let i = here.length - 1; i >= 0; i -= 1) if (here[i].out <= p.in) here.splice(i, 1); if (here.length < MOST) here.push(p); if (p.in <= hour && p.out > hour && here.includes(p)) out.push(p); }
   return out.filter((p) => p.in <= hour && p.out > hour).slice(0, MOST);
 }
+//: When it is light in San Francisco on ``date`` (local hours): {rise, set, lit}.
+export function daylight(date, lit = false) {
+  const start = Date.UTC(date.getUTCFullYear(), 0, 0), n = (date.getTime() - start) / 864e5, tilt = -0.4093 * Math.cos((2 * Math.PI * (n + 10)) / 365.25), h = (Math.acos(clamp(-Math.tan(0.6597) * Math.tan(tilt), -1, 1)) * 12) / Math.PI;
+  // (Clocks go on an hour from the second Sunday of March to the first of November.)
+  const first = (m, k) => { const d = new Date(Date.UTC(date.getUTCFullYear(), m, 1)).getUTCDay(); return Date.UTC(date.getUTCFullYear(), m, 1 + ((7 - d) % 7) + 7 * (k - 1)); }, summer = date.getTime() > first(2, 2) && date.getTime() < first(10, 1), noon = 12.17 + (summer ? 1 : 0);
+  return { rise: noon - h, set: noon + h, lit };
+}

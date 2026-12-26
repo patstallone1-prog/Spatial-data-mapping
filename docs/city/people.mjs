@@ -2516,7 +2516,7 @@ export function daySchedule(R, person, day, weekday, places) {
     }
     // A game at one of the parks' courts: the nearest to home of a few (rules.json routine.sport_chance).
     if (r() < Math.min(0.9, (routine.sport_chance || 0) * (person.outgoing || 1)) && clock < 20 * 60 && (person.age || 30) < 70) {
-      const courts = places.filter((p) => p.court);
+      const courts = places.filter((p) => p.court && !/^basketball/.test(p.court.s));   // (basketball has people of its own: hoops/crowd.mjs)
       if (courts.length) {
         const home = places.find((p) => p.id === person.home) || courts[0];
         let court = null, best = Infinity;

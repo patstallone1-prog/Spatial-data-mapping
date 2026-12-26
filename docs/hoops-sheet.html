@@ -39,6 +39,7 @@ const meta = await (await fetch("./city/models/hoops/motion.json")).json(), M = 
 const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
 const base = q.get("crowd"); let figs = null;
 if (base) { figs = npcFigures(THREE, { loadModel: (u) => new Promise((ok, no) => loader.load(u, ok, undefined, no)), asset: (u) => u, parent: scene, base: base.endsWith("/") ? base : base + "/", capacity: 16 }); figs.start(); for (let i = 0; i < 300 && !figs.ready && !figs.failed; i += 1) await new Promise((r) => setTimeout(r, 50)); if (figs.failed) console.error("no crowd", figs.failed); }
+if (q.has("street")) await street(); else {
 const g = new Game(M, C, { seed: num("seed", 1) }), n = Math.max(watch ? 0 : 1, Math.min(10, num("n", 4)));
 for (let i = 0; i < n; i += 1) {
   const p = profile(`hoops:sheet:${num("seed", 1)}:${i}`), human = i === 0 && !watch; if (human) Object.assign(p.skill, { shoot: 0.65, handle: 0.65, pass: 0.75, defend: 0.6, speed: 0.6, jump: 0.6 });
@@ -69,5 +70,20 @@ let last = performance.now(), slow = num("slow", 1);
 window.H = { g, C, M, figs, cam, keys, once, step(s, I) { const k = Math.max(1, Math.round(s * 60)); for (let i = 0; i < k; i += 1) g.step(1 / 60, g.me ? (typeof I === "function" ? I(g) : I || ask()) : null); draw(1 / 60); }, draw, set view(v) { view = v; }, get view() { return view; }, renderer, scene, THREE };
 document.getElementById("go").textContent = watch ? `${n} playing` : "Click to look round"; window.READY = true;
 if (!q.has("fast")) { const loop = (t) => { requestAnimationFrame(loop); const dt = Math.min(0.05, (t - last) / 1000) * slow; last = t; if (dt > 0) { g.step(dt, g.me ? ask() : null); draw(dt); } }; requestAnimationFrame(loop); }
-void isHoops;
+}
+//: &street=1: the city's own controller (hoops/street.mjs) with the walker's real figure (avatar-builder.mjs, from the
+//: store), on this court alone: walk to the ball with the arrows, play, leave. &hour=, &homes=.
+async function street() {
+  const [{ createHoops }, { createAvatarBuilder }] = await Promise.all([import("./city/hoops/street.mjs"), import("./avatar-builder.mjs")]);
+  const avatar = new THREE.Group(), R = 0.32, STAND = num("stand", 0.32); scene.add(avatar); avatar.position.set(num("x", 9), STAND, num("z", 0)); avatar.rotation.y = -Math.PI / 2;
+  let mixer = null; try { const figure = await createAvatarBuilder({ THREE, GLTFLoader, base: "store/avatars" }).build({}, {}), holder = new THREE.Group(); holder.name = "imported-realistic-demo-character"; holder.scale.setScalar(1.75 / 1.7); holder.position.y = -R; holder.add(figure.root); avatar.add(holder); holder.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } }); mixer = new THREE.AnimationMixer(holder); const idle = figure.animations.find((c) => c.name === "Idle") || figure.animations[0]; if (idle) mixer.clipAction(idle).play(); } catch (e) { console.error("no walker", e); }
+  const homes = Array.from({ length: num("homes", 60) }, (_, i) => ({ id: "h" + i, use: "residential", x: Math.cos(i) * 200, z: Math.sin(i) * 200, area: 900, floors: 3 }));
+  const pl = { id: `court:${S}:sheet${num("seed", 1)}`, x: 0, z: 0, court: { x: 0, z: 0, a: C.a || 0, l: C.l, w: C.w, s: S } }, st = { yaw: Math.PI / 2, hour: num("hour", 17.5) };
+  const ctx = { getYaw: () => st.yaw, isFirstPerson: () => false, firstPerson() {}, placeAvatar(x, y, z, yaw = null) { avatar.position.set(x, y + STAND, z); if (yaw !== null) { avatar.rotation.y = yaw; st.yaw = yaw + Math.PI; } } };
+  const hoops = createHoops({ THREE, group: scene, asset: (u) => "./" + u, ctx, avatar, camera: () => cam, groundAt: () => 0, places: () => [pl, ...homes], skeleton: (f) => figs?.skeletonOf(f), clock: () => ({ hour: st.hour, day: num("day", 1), weekend: q.has("weekend"), date: new Date("2026-12-25T20:00:00Z") }) });
+  const held = new Set(); addEventListener("keydown", (e) => { held.add(e.key); if (e.key === "e") hoops.joinHere(); }); addEventListener("keyup", (e) => held.delete(e.key));
+  const tick = (dt) => { if (hoops.active) hoops.walk(dt); else { const f = (held.has("ArrowUp") ? 1 : 0) - (held.has("ArrowDown") ? 1 : 0); avatar.rotation.y += ((held.has("ArrowLeft") ? 1 : 0) - (held.has("ArrowRight") ? 1 : 0)) * dt * 2.4; avatar.position.x += Math.sin(avatar.rotation.y) * f * 3 * dt; avatar.position.z += Math.cos(avatar.rotation.y) * f * 3 * dt; st.yaw = avatar.rotation.y + Math.PI; cam.position.set(avatar.position.x - Math.sin(avatar.rotation.y) * 5, 2.6, avatar.position.z - Math.cos(avatar.rotation.y) * 5); cam.lookAt(avatar.position.x, 1.2, avatar.position.z); } mixer?.update(dt); hoops.pose(); hoops.frame(dt, performance.now()); if (figs) figs.draw(hoops.people().map((p) => ({ id: p.id, x: p.x, y: 0, z: p.z, yaw: p.yaw, height: p.person.hoops.height, build: p.person.hoops.build, female: p.person.hoops.female, look: p.person.hoops.look, moving: p.moving, speed: p.speed, live: p.live })), performance.now(), dt); if (window.H.eye) window.H.eye(cam); renderer.render(scene, cam); };
+  window.H = { hoops, avatar, cam, renderer, scene, THREE, st, tick, step(s) { for (let i = 0; i < Math.max(1, Math.round(s * 60)); i += 1) tick(1 / 60); } };
+  let last = performance.now(); if (!q.has("fast")) { const loop = (t) => { requestAnimationFrame(loop); const dt = Math.min(0.05, (t - last) / 1000); last = t; if (dt > 0) tick(dt); }; requestAnimationFrame(loop); } window.READY = true;
+}
 </script></body></html>
