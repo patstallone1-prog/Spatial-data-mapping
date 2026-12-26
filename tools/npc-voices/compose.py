@@ -299,10 +299,11 @@ def main(folder, files):
                 #  A short one may serve three calls. And a call of the model's gets its goodbye.)
                 if not q["id"].startswith("mine."):
                     for k in ("stare", "close", "end"):
-                        t = asides[k].pop(0) if asides[k] else None
+                        left = asides[f"{k}.shaken"] if doing == "shaken" and f"{k}.shaken" in asides else asides[k]
+                        t = left.pop(0) if left else None
                         n = lent[t] = lent[t] + 1
                         if t and n < (5 if k == "end" else 4) and len(words(t)) < 5:
-                            asides[k].append(t)
+                            left.append(t)
                         if k != "end":
                             q[k] = t
                         elif t and len(q["lines"]) < 9 and not re.search(r"(?i)\b(bye|call you|hang(ing)? up|gotta go|got to go|later)\b", q["lines"][-1]):

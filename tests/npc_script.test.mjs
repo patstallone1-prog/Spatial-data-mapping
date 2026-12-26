@@ -91,9 +91,13 @@ test("the measures of docs/179: rough, short, and not polite", () => {
   for (const l of every) for (const b of NEVER) assert.ok(!b.test(l.t.replace(/son of a bitch/gi, "")), l.t);
 });
 
-test("no two lines share five words in a row", () => {
+test("no two lines share five words in a row, but where somebody says a thing again in one call or one talk", () => {
+  const one = new Map(); for (const m of script.monologues) for (const l of [...m.lines, m.stare, m.close]) one.set(l, m); for (const o of script.overheard) for (const l of o.turns) one.set(l, o);
   const seen = new Map(), twice = [];
-  for (const l of npc.filter((q) => q.who?.you !== "f")) { const w = l.t.toLowerCase().match(/[a-z0-9']+/g) || []; for (let i = 0; i + 5 <= w.length; i += 1) { const g = w.slice(i, i + 5).join(" "); if (seen.has(g) && seen.get(g) !== l) twice.push(`${g}: ${l.t} / ${seen.get(g).t}`); seen.set(g, l); } }
+  for (const l of npc.filter((q) => q.who?.you !== "f")) {
+    const w = l.t.toLowerCase().match(/[a-z0-9']+/g) || [];
+    for (let i = 0; i + 5 <= w.length; i += 1) { const g = w.slice(i, i + 5).join(" "), was = seen.get(g); if (was && was !== l && !(one.has(l) && one.get(l) === one.get(was))) twice.push(`${g}: ${was.t} / ${l.t}`); seen.set(g, l); }
+  }
   assert.ok(twice.length <= npc.length / 400, `${twice.length}\n${twice.slice(0, 20).join("\n")}`);
 });
 

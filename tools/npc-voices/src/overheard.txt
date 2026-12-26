@@ -430,14 +430,12 @@ b: No way. That's just the air freshener.
 a: Air freshener? In the oven?
 b: Shit, I thought you said the oven. Yeah, that's still hot. A little. Maybe.
 @over loan
-a: Four hundred dollars for a pair of shoes. You serious?
-b: They're limited edition. Collectible.
-a: Collectible shit. You could've bought a couch.
-b: I got what I wanted. That's what matters.
-a: What you wanted is to throw money away.
-b: You're the one who lent me the cash, remember?
-a: Yeah, that was before I knew you were buying shoes.
-b: Too late now. Can't return them. Not even if I wanted to—
+a: Nice shoes.
+b: They were on sale.
+a: How much on sale? Four hundred dollars on sale?
+b: You're getting it. You're in the plan.
+a: What plan? Show me the plan.
+b: You're standing on it.
 @over elevator
 a: I didn't confess to anything.
 b: You told her you loved her.
@@ -500,15 +498,6 @@ a: Roaches don't pay rent.
 b: Mold in the bathroom.
 a: Mold's natural. It's earthy.
 b: Earthy's one word for it.
-@over trombone
-a: You're gonna make me do this.
-b: It's for your own good. You're wasting talent.
-a: Talent? I hate it. I'm terrible.
-b: That's bullshit. You're the best I've had.
-a: Then why does it feel like torture?
-b: Music's hard. That's the point. You can't quit.
-a: Fuck. I just want to be done with it.
-b: Not an option. I won't let you give up.
 @over fence
 a: That's eleven inches of drywall, Tom.
 b: It's more than that now.
@@ -694,16 +683,6 @@ a: You looked nervous.
 b: I was just thinking. About the questions.
 a: Which ones were hard? Tell me.
 b: I don't remember. All of them.
-@over smoke_alarm
-a: It's been nine days.
-b: I know.
-a: The whole block knows.
-b: Not my fault.
-a: That buzzing sound. All night.
-b: It's not buzzing. It's beeping.
-a: Nine days of beeping.
-b: I turned it off. You must have.
-a: That's what they all say. Nine days.
 @over reunion
 a: You're gonna go right? You said you'd go.
 b: I said I'd think about it. Not the same.
