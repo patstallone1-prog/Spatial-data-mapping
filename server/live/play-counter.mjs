@@ -40,17 +40,17 @@ export class LiveCounter {
     const id = String(t.place.id), c = P.crime.robbery.clerkOf(t); if (!this.calm(c)) return;
     if (v?.id !== id || v.c.person !== c.person) { this.visit = { id, n: (this.n += 1), c, kind: this.kindOf(t.place), at: now, last: now, turn: 0, hurried: false, greeted: false }; }
     const w = this.visit; w.last = now;
-    if (!w.greeted) { w.greeted = true; w.at = now; this.say("greet"); return; }
+    if (!w.greeted) { w.greeted = Boolean(this.say("greet")); w.at = now; return; }
     // (Talking to you, they do not hurry you.)
     if (P.bar.talkingTo === c.person.id) w.at = now;
-    else if (!w.hurried && now - w.at > WAITS_MS) { w.hurried = true; this.say("hurry"); }
+    else if (!w.hurried && now - w.at > WAITS_MS) w.hurried = Boolean(this.say("hurry"));       // (somebody else talking just then: a moment later)
   }
   //: You ask to pay (shop-room.mjs): what of it you must be of age for; and it is paid.
   paying(lines) { if (this.visit && lines.some((l) => this.R.items[l.id]?.adult)) return this.say("id"); return null; }
   paid() { if (this.visit) { this.visit.hurried = true; return this.say("bye"); } return null; }
 
   //: The clerk as somebody who can be talked to (play.mjs speakTo).
-  entries() { const v = this.visit; return v && this.calm(v.c) && this.quiet() ? [{ id: v.c.person.id, person: v.c.person, x: v.c.x, z: v.c.z, yaw: v.c.yaw, waits: true }] : []; }
+  entries() { const v = this.visit; return v && this.calm(v.c) && this.quiet() ? [{ id: v.c.person.id, person: v.c.person, x: v.c.x, z: v.c.z, yaw: v.c.yaw, asked: true }] : []; }
   //: Talked to: their own few words, or null when it is somebody else.
   converse(who, ctx) { const v = this.visit; return v && this.calm(v.c) && v.c.person.id === who.id ? new CounterTalk({ who, kind: v.kind, ctx, met: v.greeted }) : null; }
 }

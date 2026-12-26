@@ -330,7 +330,7 @@ export function createTalkBar(v) {
         if (e) S.entry = e;
         const gone = e && Math.hypot(e.x - you.x, e.z - you.z) > KEEP_M;
         // (Walked off in the middle of it, with your answer still wanted.)
-        if (gone && S.conv.options().some((o) => !["chat", "help", "go"].includes(o.id)) && !e.waits) manners.did("walk_off", { id: e.id, x: e.x, z: e.z });
+        if (gone && S.conv.options().some((o) => !["chat", "help", "go"].includes(o.id)) && !e.waits && !e.asked) manners.did("walk_off", { id: e.id, x: e.x, z: e.z });
         if (!e || gone || !v.free()) end();
       }
       if (!S.conv && !S.ringing && v.free()) {
@@ -341,7 +341,8 @@ export function createTalkBar(v) {
         // (One of the known faces, there for you, speaks whenever you stand by them: fence-talk.mjs.)
         const goneUp = !S.stop.spoke && now - S.stop.t < GO_UP_S;
         if (v.speed() < 0.35) for (const e of people) {
-          if (!e.waits && (!goneUp || e.moving)) continue;
+          // (``asked``: a clerk at a till has said hello already, and talks when you ask to: live/play-counter.mjs.)
+          if (e.asked || (!e.waits && (!goneUp || e.moving))) continue;
           if (e.ride || e.down || e.fall || e.indoors || !e.person) continue;
           const dx = e.x - you.x, dz = e.z - you.z, d = Math.hypot(dx, dz);
           if (d < bd && (dx * fx + dz * fz) / Math.max(d, 0.01) > 0.55 && !(S.met.has(e.id) && now - S.met.get(e.id).t < AGAIN_S)) { best = e; bd = d; }
