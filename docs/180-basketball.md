@@ -2,7 +2,7 @@
 
 Asked for on 2026-12-25: walk onto a court, play, alone or with whoever is there. Everything about
 the game is in `docs/city/hoops/`. It is engine-neutral JavaScript with no three.js in it (only
-`bodies.mjs` and `view.mjs` there draw), so the page runs it, node tests it, and the Unreal sidecar
+`draw.mjs`, `hud.mjs`, `avatar.mjs` and `street.mjs` there touch the page), so the page runs it, node tests it, and the Unreal sidecar
 can run the same files (docs/146).
 
 ## 1. Rules this is held to
@@ -24,13 +24,13 @@ Fetched by `tools/basketball/fetch_mocap.py` into `.mocap/` (not committed), mad
 | Source | Licence | What is used |
 |---|---|---|
 | CMU Graphics Lab, subjects 06, 102, 124 (basketball), 16, 09, 127 (running) | Free for research and commercial use | Dribbling forward, back and sideways; crossovers, between the legs, spins; drives; pump fakes; defensive stance and slides; pivots; free throw, set shot, jump shot, layup; running, stopping, turning |
-| BallPlay-M (SkillMimic, Apache-2.0) | Commercial use, with the notice | Three jump shots, layup, two turning layups, hook, pass, 12 catches, rebounds, picking the ball up, dribble runs: **with the ball's own tracked path and the fingers** |
-| NVIDIA Kimodo (docs/85) | Outputs may ship | What neither has: bounce and overhead passes, steals, contests, closeouts, fadeaway, step-back, floater, reactions |
+| BallPlay-M (SkillMimic, Apache-2.0) | Commercial use, with the notice | Three jump shots, layup, two turning layups, pass, 12 catches, rebounds, picking the ball up, dribble runs: **with the ball's own tracked path and the fingers** |
+| NVIDIA Kimodo (docs/85) | Outputs may ship | What neither has: steals, contests, bounce and overhead passes, gestures. Its shots were tried and thrown out: the hands were not a shooter's |
 
 The CMU clips have no ball. BallPlay shows the rule: the hand lets go at its fastest downward speed,
 and the ball comes back to the palm where its bounce meets it. The same rule marks release and
 catch in the CMU clips. Everything is stored as turns from one T-pose, so any body wears it, and
-is mirrored on loading, so every move is there with either hand.
+is mirrored on loading, so every move is there with either hand: 186 clips, 505 seconds, 3.3 MB.
 
 ## 3. Moving
 
@@ -39,7 +39,10 @@ frame nearest to: where the feet are and how fast they move, the hips' speed, wh
 and face in 0.33, 0.67 and 1 s, and where in the dribble the ball is. Searches stay inside a tag
 (`dribble right`, `dribble left`, `off the ball`, `defence`, `holding`), so a defender never dribbles
 air. Joins decay by springs (inertialisation), so no pose or speed ever jumps. The body moves by its
-clip's own steps and is eased to where the game has it; a planted foot is locked by leg IK.
+clip's own steps and is eased to where the game has it; a planted foot is locked by leg IK, and one dragged
+too far from where it stood lifts and steps. An elbow or knee keeps the bend it had as its limb is moved, and
+swings round no faster than a joint does (it snapped from one side to the other where the limb pointed
+along its own bend).
 
 ## 4. Choosing the action
 
@@ -71,7 +74,9 @@ A pass, a swipe, a jump and a pick-up have the same kind of gate in the same fil
 - **The ball** is then thrown for real. For a make, a throw is found that goes in when it is simulated
   (swish, or in off the rim or the board); for a miss, one that does not, short if let go early, long if
   late. What happens after the hand is only physics, and the score is read off the ball.
-- **The line** (`aim.mjs`) runs from the player: an arc to the rim when a shot is what the ball would do,
+- **A defender** counts twice: how near they are makes the bar harder, and a jump timed to the release takes
+  up to a quarter off the odds.
+- **The line** (`shot.mjs arcLine`, drawn by `draw.mjs AimLine`) runs from the player: an arc to the rim when a shot is what the ball would do,
   a straight or bounced line to the team mate the mouse points nearest when a pass is.
 
 ## 6. Keys, near WASD
@@ -98,7 +103,8 @@ the player picks the dribble up by themself and holds the ball away.
 nobody. It rises with the people living within 400 m, after school and work and at weekends, and falls to
 nothing overnight, in rain and in the dark. People come one at a time and leave one at a time. They are
 the court's own people: 16 to 45 and mostly under 30, about six in seven men, dressed to play. The
-residents' day no longer sends them to basketball courts, and nobody walks across one.
+residents' day no longer sends them to basketball courts (`people.mjs`, `routines.mjs`; the places are of use
+`court`, not `park`), and anybody whose way crosses one is taken round its edge (`street.mjs keepOff`).
 
 Each has their own shooting, handling, passing, defending, speed and jump, from the same seed.
 
@@ -106,12 +112,44 @@ With 1 they shoot around; with 2, 3 or 4 it is one basket; from 5 the sides are 
 an odd one out makes it 3 on 2. You join the short side. When nobody is playing, the ball lies by the side
 of the court. Walk to it and you pick it up. Walk off and it rolls back toward the middle.
 
-## 8. Testing without the city
+## 8. In the city
 
-`docs/city/hoops-sheet.html` is one court, the people and nothing else: a few tens of megabytes rather than
-the whole world. `?n=0..10`, `&watch=1` (NPCs only), `&clip=` (one clip), `&seed=`.
+`street.mjs` (`createHoops`) is all `view.mjs` knows of it. Within 170 m of you each basketball court has its game;
+within 75 m of the camera its people are posed live (`npc-figures.mjs`, up to 16 of each sex), further off
+they are the crowd's own runners. The courts are drawn as they were, with nets added.
 
-`tests/hoops_*.test.mjs` cover the ball (drop height, bounce, energy, rim), the shots (makes go in, misses
-stay out, odds follow the bar), the choice of action over the whole court, the hands (reach, wrist range,
-gap from palm to ball), the joins (greatest joint speed), the feet (slide when planted) and the numbers on
-the court.
+Your own figure plays: `avatar.mjs` reads the bones of whichever figure you wear, stands them in the captures'
+T-pose once, and puts each one where the game's pose has it after the page's own clip (`afterPose`). While
+you play, `view.mjs inside` is true, so the page's walk, its camera and the City's other keys stand aside.
+
+You are in when you walk within a metre of a ball nobody has, or press E on a court with people on it. Esc, or
+walking on over the edge of the pad, is out. The pointer is taken while you play, so turning never runs out of
+desk; Esc gives it back.
+
+The sounds are made in the page (`sound.mjs`). The game is your own page's: somebody else online near the same
+court sees the same regulars at the same hours, but not your score or your ball.
+
+## 9. Testing without the city
+
+`docs/hoops-sheet.html` is one court, the people and nothing else: a few tens of megabytes rather than the whole
+world. `?n=0..10`, `&watch=1` (NPCs only), `&seed=`, `&s=basketball_half`; `&street=1&homes=&hour=&weekend=1` runs the
+city's own `street.mjs` there with your real figure.
+
+`tests/hoops_rules.test.mjs`: the ball (bounce, rest, rim, net), throws (makes go in, misses stay out), the bar and
+its odds, the choice of action over the whole court at every speed and heading, the numbers on the court, the
+players' ages, daylight, and residents staying away. `tests/hoops_play.test.mjs`: whole games of 1, 3, 4, 7 and 10
+(shots go as thrown, from where that shot belongs; no joint faster than a body's; planted feet stay), a minute
+of dribbling every way (palm to ball, wrist range, balls lost) and your own keys.
+
+| Measured | |
+|---|---|
+| Shots that went as thrown | 212 of 212 (nine games, 2 to 10 playing) |
+| Fastest any joint moved in 315,000 body-frames | 19 m/s (a swinging hand) |
+| Palm to ball when it is touched | 6 cm middle, 13 cm for nine in ten |
+| Dribbles lost, nobody near | 0 of 151 |
+| Ten playing | under 2 per cent of one core |
+
+## 10. Left out
+
+Dunks (asked). Fouls, free throws for fouls, and out of bounds: the pad's fence keeps the ball in, and a street
+game plays on. Two people online in one game.
