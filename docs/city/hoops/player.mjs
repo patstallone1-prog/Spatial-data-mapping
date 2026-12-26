@@ -17,14 +17,14 @@ export const STRETCH = 0.42;
 
 export class Player {
   constructor(M, o = {}) {
-    this.M = M; this.id = o.id ?? 0; this.team = o.team ?? 0; this.human = Boolean(o.human); this.look = o.look || null;
+    this.M = M; this.id = o.id ?? 0; this.n = [...String(this.id)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7); this.team = o.team ?? 0; this.human = Boolean(o.human); this.look = o.look || null;
     this.skill = { shoot: 0.5, handle: 0.5, pass: 0.5, defend: 0.5, speed: 0.5, jump: 0.5, ...(o.skill || {}) }; this.hand = o.hand || 1;
     this.B = new Body(M, { height: o.height || 1.8, offsets: o.offsets || null }); this.k = this.B.k;
     this.x = o.x || 0; this.z = o.z || 0; this.yaw = o.yaw || 0; this.vx = 0; this.vz = 0;
     this.want = { x: 0, z: 0, face: this.yaw, sprint: false, guard: false }; this.turnv = 0;
     this.act = null; this.pend = null; this.shot = null; this.mode = 0; this.used = false; this.off = [0, 0, 0]; this.w = [0, 0, 0]; this.shift = [null, [0, 0, 0], [0, 0, 0]]; this.curl = [0.35, 0.35];
-    this.clock = Math.random() * 0.1; this.tired = 0; this.risk = 0; this.cross = 0; this.swiped = -9; this.say = null; this.base = [0, 0, 0];
-    this.B.x = this.x; this.B.z = this.z; this.B.yaw = this.yaw; this.B.f = M.buckets.get(TAG.FREE)[(this.id * 97) % 400]; this.settle();
+    this.clock = (this.n % 10) * 0.01; this.tired = 0; this.risk = 0; this.cross = 0; this.swiped = -9; this.say = null; this.base = [0, 0, 0];
+    this.B.x = this.x; this.B.z = this.z; this.B.yaw = this.yaw; this.B.f = M.buckets.get(TAG.FREE)[(this.n * 97) % 400]; this.settle();
     this.B.jump(this.find(null, true)); this.B.fresh = true; this.B.advance(0);
   }
   settle() { this.B.advance(0); this.B.toev.fill(0); }
@@ -45,7 +45,7 @@ export class Player {
       const y = g.ball.land[1] / this.B.s;
       return [h === 2 ? TAG.DRIB_L : TAG.DRIB_R, (f) => { if (M.held[f] !== 0 || M.nextHand[f] !== h || Math.abs(M.next[f] / FPS - tl) > 0.05) return false; const e = dribbleOf(M, f); return Boolean(e) && Math.abs(landOf(M, M.clips[M.clipOf[f]], e)[1] - y) < 0.13; }];
     }
-    if (own) { const h = this.mode; return [h === 2 ? TAG.DRIB_L : TAG.DRIB_R, (f) => M.held[f] === h && M.next[f] > 2 && M.next[f] < 40]; }
+    if (own) { const h = this.mode; return [h === 2 ? TAG.DRIB_L : TAG.DRIB_R, (f) => M.held[f] === h && M.next[f] > 2 && M.next[f] < 15]; }
     return [this.want.guard ? TAG.GUARD : TAG.FREE, null];
   }
   //: Where they mean to be, and face, in 1/3, 2/3 and 1 s.
@@ -155,7 +155,7 @@ export class Player {
       for (let e = Math.ceil(c.gather); e <= c.rel - 13; e += 2) {
         if (c.events.length && e < c.gather) continue;
         const f = c.start + e; if (M.held[f] !== 3 && M.held[f] !== this.mode) continue;
-        const v = costOf(M, f, q) + Math.abs((c.rel - e) / FPS - 0.72) * 2.2 + (n === this.liked ? -0.6 : 0) + (this.id * 7 + n.charCodeAt(n.length - 1)) % 3 * 0.25;
+        const v = costOf(M, f, q) + Math.abs((c.rel - e) / FPS - 0.72) * 2.2 + (n === this.liked ? -0.6 : 0) + (this.n + n.charCodeAt(n.length - 1)) % 3 * 0.25;
         if (v < c0) { c0 = v; best = { c, e }; }
       }
     }

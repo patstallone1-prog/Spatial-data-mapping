@@ -1,0 +1,73 @@
+<!doctype html>
+<!-- One basketball court and nothing else (docs/180 section 8): the game as the city runs it, without the city.
+     ?n=1..10 people, &watch=1 nobody at the keys, &seed=, &s=basketball|basketball_half|basketball_hoop, &crowd= the
+     folder of the crowd's bodies (without it, stick figures), &cam=side|top|follow|x,y,z,tx,ty,tz, &fast=1 no drawing loop. -->
+<html><head><meta charset="utf-8"><title>Basketball court</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#9fb6c8}canvas{display:block}#go{position:absolute;left:12px;top:12px;font:500 12px system-ui;color:#fff;background:#0b0e14a0;padding:5px 9px;border-radius:7px;z-index:40}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three-0.160.0/three.module.min.js","three/addons/":"./vendor/three-0.160.0/examples/jsm/"}}</script></head>
+<body><div id="go"></div><script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { npcFigures } from "./city/npc-figures.mjs";
+import { makeCourt, isHoops } from "./city/hoops/court.mjs";
+import { readMotion, PARENT, wrap } from "./city/hoops/motion.mjs";
+import { Game } from "./city/hoops/game.mjs";
+import { gameDraw } from "./city/hoops/draw.mjs";
+import { hoopsHud } from "./city/hoops/hud.mjs";
+import { profile } from "./city/hoops/crowd.mjs";
+
+const q = new URLSearchParams(location.search), num = (k, d) => (q.has(k) ? Number(q.get(k)) : d), S = q.get("s") || "basketball_half", watch = q.has("watch");
+const C = makeCourt({ x: 0, z: 0, a: num("a", 0), l: S === "basketball" ? 26 : S === "basketball_half" ? 14 : 9, w: S === "basketball_hoop" ? 9 : 15, s: S });
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setPixelRatio(Math.min(1.5, devicePixelRatio)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; document.body.append(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9fb6c8); const cam = new THREE.PerspectiveCamera(50, 1, 0.1, 200);
+const size = () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }; addEventListener("resize", size); size();
+scene.add(new THREE.HemisphereLight(0xdfeaff, 0x8a7f70, 1.5)); const sun = new THREE.DirectionalLight(0xfff1dc, 2.6); sun.position.set(9, 16, 7); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 1, far: 50 }); sun.shadow.bias = -0.0005; scene.add(sun);
+const world = new THREE.Group(); world.rotation.y = C.a || 0; scene.add(world);
+const box = (w, h, d, x, y, z, c, rough = 0.9) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: c, roughness: rough })); m.position.set(x, y, z); m.receiveShadow = true; m.castShadow = h > 0.1; world.add(m); return m; };
+box(C.l + 14, 0.1, C.w + 14, 0, -0.06, 0, 0x7d8a70); box(C.box.x1 - C.box.x0, 0.1, C.box.z1 - C.box.z0, 0, -0.051, 0, 0x4f6f63); box(C.l, 0.1, C.w, 0, -0.05, 0, 0x54707f);
+const ln = (w, d, x, z) => box(w, 0.004, d, x, 0.002, z, 0xe8e6de); ln(C.l, 0.05, 0, C.w / 2); ln(C.l, 0.05, 0, -C.w / 2); ln(0.05, C.w, C.l / 2, 0); ln(0.05, C.w, -C.l / 2, 0);
+for (const h of C.hoops) {
+  const pts = []; for (let k = 0; k <= 48; k += 1) { const a = -Math.PI / 2 + (k / 48) * Math.PI; pts.push(new THREE.Vector3(h.x - h.dir * Math.cos(a) * C.arc, 0.004, h.z + Math.sin(a) * C.arc)); }
+  const line = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, 0.022, 4), new THREE.MeshStandardMaterial({ color: 0xe8e6de })); line.scale.y = 0.2; world.add(line); ln(0.05, 4.9, h.ft, 0); ln(Math.abs(h.ft - h.dir * C.l / 2), 0.05, (h.ft + h.dir * C.l / 2) / 2, 2.45); ln(Math.abs(h.ft - h.dir * C.l / 2), 0.05, (h.ft + h.dir * C.l / 2) / 2, -2.45);
+  const B = h.board; box(B.x1 - B.x0, B.y1 - B.y0, B.z1 - B.z0, (B.x0 + B.x1) / 2, (B.y0 + B.y1) / 2, 0, 0xf1f1ee, 0.4); box(0.01, 0.45, 0.6, h.dir > 0 ? B.x0 - 0.004 : B.x1 + 0.004, 3.27, 0, 0xc0392b).scale.set(1, 1, 1);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(h.pole.r, h.pole.r, h.pole.y1, 12), new THREE.MeshStandardMaterial({ color: 0x3b4046 })); pole.position.set(h.pole.x, h.pole.y1 / 2, h.pole.z); pole.castShadow = true; world.add(pole); box(Math.abs(h.pole.x - (B.x0 + B.x1) / 2), 0.09, 0.09, (h.pole.x + (B.x0 + B.x1) / 2) / 2, 3.3, 0, 0x3b4046);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.2286, 0.012, 8, 32), new THREE.MeshStandardMaterial({ color: 0xd3541f, roughness: 0.5 })); ring.rotation.x = Math.PI / 2; ring.position.set(h.x, 3.05, h.z); ring.castShadow = true; world.add(ring);
+  box(0.17, 0.02, 0.1, h.x + h.dir * 0.31, 3.05, 0, 0xd3541f);
+}
+const meta = await (await fetch("./city/models/hoops/motion.json")).json(), M = readMotion(meta, await (await fetch("./city/models/hoops/motion.bin")).arrayBuffer());
+const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+const base = q.get("crowd"); let figs = null;
+if (base) { figs = npcFigures(THREE, { loadModel: (u) => new Promise((ok, no) => loader.load(u, ok, undefined, no)), asset: (u) => u, parent: scene, base: base.endsWith("/") ? base : base + "/", capacity: 16 }); figs.start(); for (let i = 0; i < 300 && !figs.ready && !figs.failed; i += 1) await new Promise((r) => setTimeout(r, 50)); if (figs.failed) console.error("no crowd", figs.failed); }
+const g = new Game(M, C, { seed: num("seed", 1) }), n = Math.max(watch ? 0 : 1, Math.min(10, num("n", 4)));
+for (let i = 0; i < n; i += 1) {
+  const p = profile(`hoops:sheet:${num("seed", 1)}:${i}`), human = i === 0 && !watch; if (human) Object.assign(p.skill, { shoot: 0.65, handle: 0.65, pass: 0.75, defend: 0.6, speed: 0.6, jump: 0.6 });
+  const s = figs?.skeletonOf(p.female), k = s ? p.height / s.height : 1, r = g.rng; const pl = g.add({ ...p, human, offsets: s ? s.offsets.map((o) => o.map((v) => v * k)) : null, x: human ? 2.5 : (r() - 0.5) * 7, z: human ? 0 : (r() - 0.5) * 8 }); pl.profile = p; pl.fig = { id: p.id, female: p.female, look: p.look, build: p.build, height: p.height };
+}
+const D = gameDraw(THREE, C); scene.add(D.group); const hud = hoopsHud(document.body);
+// Stick figures, over or instead of the people (&bones=1).
+const bones = !figs || q.has("bones") ? new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffee33, depthTest: false })) : null; if (bones) { bones.frustumCulled = false; bones.geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(10 * 22 * 6), 3)); world.add(bones); }
+let view = -Math.PI / 2, pitch = 0.2; const keys = new Set(), once = { pass: false, fake: false, change: false };
+addEventListener("keydown", (e) => { if (e.repeat) { if (e.code === "Space") e.preventDefault(); return; } keys.add(e.code); if (e.code === "Space") e.preventDefault(); if (e.code === "KeyE") once.pass = true; if (e.code === "KeyF") once.fake = true; if (e.code === "KeyQ") once.change = true; }); addEventListener("keyup", (e) => keys.delete(e.code));
+renderer.domElement.addEventListener("click", () => { try { renderer.domElement.requestPointerLock()?.catch?.(() => {}); } catch { /* (not in this window) */ } }); addEventListener("mousemove", (e) => { if (document.pointerLockElement) { view = wrap(view - e.movementX * 0.0024); pitch = Math.max(-0.1, Math.min(0.75, pitch + e.movementY * 0.0018)); } });
+//: What the keys ask for, in the court's frame, by the way the view looks.
+const ask = () => { const f = (keys.has("KeyW") ? 1 : 0) - (keys.has("KeyS") ? 1 : 0), s = (keys.has("KeyA") ? 1 : 0) - (keys.has("KeyD") ? 1 : 0), l = Math.hypot(f, s) || 1, x = (Math.sin(view) * f + Math.cos(view) * s) / l, z = (Math.cos(view) * f - Math.sin(view) * s) / l; const I = { x, z, aim: view, sprint: keys.has("ShiftLeft") || keys.has("ShiftRight"), shoot: keys.has("Space"), ...once }; once.pass = once.fake = once.change = false; return I; };
+const camera = q.get("cam") || (watch ? "side" : "follow"), at = new THREE.Vector3(), look = new THREE.Vector3(); let fx = 0, fz = 0;
+function draw(dt) {
+  world.updateMatrixWorld(); D.update(g, dt); hud.update(g, dt);
+  if (figs) { const L = g.players.map((p) => { const B = p.B, f = p.fig; f.x = 0; f.live ||= { body: { wq: null, wp: null, x: 0, z: 0, yaw: 0 }, curl: null }; f.live.body = B; f.live.curl = p.curl; f.x = B.x; f.z = B.z; f.y = 0; f.yaw = B.yaw - Math.PI; return f; }); figs.draw(L, performance.now(), dt); }
+  if (bones) { const A = bones.geometry.attributes.position; let k = 0; for (const p of g.players) for (let j = 1; j < 22; j += 1) { const a = PARENT[j] * 3, b = j * 3, P = p.B.wp; A.setXYZ(k++, P[a], P[a + 1], P[a + 2]); A.setXYZ(k++, P[b], P[b + 1], P[b + 2]); } bones.geometry.setDrawRange(0, k); A.needsUpdate = true; }
+  const m = g.me || g.players[0]; 
+  if (/,/.test(camera)) { const v = camera.split(",").map(Number); cam.position.set(v[0], v[1], v[2]); cam.lookAt(v[3], v[4], v[5]); }
+  else if (camera === "top") { cam.position.set(-1, 17, 0.01); cam.lookAt(-1, 0, 0); }
+  else if (camera === "near") { const b = g.ball.by || m; if (b) { const h = g.hoopOf(b), a = Math.atan2(h.x - b.B.x, h.z - b.B.z) + num("turn", 1.2), e = num("far", 3.4); const k = Math.hypot(b.B.x - fx, b.B.z - fz) > 3 ? 1 : 0.35; fx += (b.B.x - fx) * k; fz += (b.B.z - fz) * k; cam.position.set(fx + Math.sin(a) * e, 1.7, fz + Math.cos(a) * e); cam.lookAt(fx, 1.25, fz); } }
+  else if (camera === "side" || !m) { cam.position.set(1, 4.2, 12.5); cam.lookAt(-2, 1.2, 0); }
+  else { const d = 4.3, c = Math.cos(pitch); at.set(m.B.x - Math.sin(view) * d * c + Math.cos(view) * -0.35, 1.75 + Math.sin(pitch) * d, m.B.z - Math.cos(view) * d * c + Math.sin(view) * 0.35); cam.position.lerp(at, 1 - Math.exp(-dt * 16)); look.set(m.B.x + Math.sin(view) * 3, 1.75, m.B.z + Math.cos(view) * 3); cam.lookAt(look); }
+  renderer.render(scene, cam);
+}
+let last = performance.now(), slow = num("slow", 1); 
+window.H = { g, C, M, figs, cam, keys, once, step(s, I) { const k = Math.max(1, Math.round(s * 60)); for (let i = 0; i < k; i += 1) g.step(1 / 60, g.me ? (typeof I === "function" ? I(g) : I || ask()) : null); draw(1 / 60); }, draw, set view(v) { view = v; }, get view() { return view; }, renderer, scene, THREE };
+document.getElementById("go").textContent = watch ? `${n} playing` : "Click to look round"; window.READY = true;
+if (!q.has("fast")) { const loop = (t) => { requestAnimationFrame(loop); const dt = Math.min(0.05, (t - last) / 1000) * slow; last = t; if (dt > 0) { g.step(dt, g.me ? ask() : null); draw(dt); } }; requestAnimationFrame(loop); }
+void isHoops;
+</script></body></html>

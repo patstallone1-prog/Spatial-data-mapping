@@ -172,7 +172,7 @@ const SHOE_PREFER = { work: /boots/ };
 const SKIRT_SHOES = /flats|t-bar|ankle_boots/;
 //: What is never chosen unless asked for: the suits' special pieces, legs that are not trousers,
 //: boots and flats.
-const ASKED_ONLY = /elegant|work|sport|skirt|shorts|boots|flats|t-bar/;
+const ASKED_ONLY = /elegant|work|sport|skirt|shorts|boots|flats|t-bar|hoops/;
 //: Hairstyles by the wardrobe's cut (dressFor ``hair``), for each body.
 const CUTS = {
   female: { long: ["long01", "long01", "ponytail01", "braid01", "bob02"], collar: ["bob02", "bob02", "short02", "afro01"], short: ["short03", "short04", "short02", "afro01"] },
@@ -223,6 +223,8 @@ export function crowdLook(id, look, slots, { height = 1.75, build = 1, female = 
   const fits = (p, want) => (want instanceof RegExp ? want.test(p.asset) : p.asset.includes(want));
   const pref = (list, want) => { const hit = want ? list.filter((p) => fits(p, want)) : []; return hit.length ? hit : list.filter((p) => !ASKED_ONLY.test(p.asset)); };
   const choose = (slot, want) => { const list = s[slot] || []; if (!list.length) return null; const c = pref(list, want); return pickOf(r, c.length ? c : list); };
+  // (``look.wear``: the very garments, by name, for somebody dressed for something: hoops/crowd.mjs.)
+  const wear = (slot, usual) => (look?.wear?.[slot] && (s[slot] || []).some((p) => fits(p, look.wear[slot])) ? look.wear[slot] : usual);
   const add = (slot, part, colour) => { if (part) parts.push({ slot, index: part.index, colour }); };
   add("body", { index: -1 }, look?.skin || "#c99a7a");
   // The face, finer than the body, and the inside of the mouth behind it.
@@ -235,12 +237,12 @@ export function crowdLook(id, look, slots, { height = 1.75, build = 1, female = 
   // A dress (the wardrobe's skirt that is one: ``frock``), top and bottom in one, in the top's colour.
   const dress = !duty && look?.frock && (s.dress || []).length ? choose("dress") : null;
   if (dress) add("dress", dress, look?.top || "#56606b");
-  else add("top", choose("top", duty ? "worksuit" : TOP_PREFER[look?.garment] || null), look?.top || "#56606b");
+  else add("top", choose("top", duty ? "worksuit" : wear("top", TOP_PREFER[look?.garment] || null)), look?.top || "#56606b");
   // (The women's bodies have no work suit: the long-trousered casual suit, never the shorts --
   // crowd sheet, 2026-11-28.)
   const dutyLegs = duty ? ((s.bottom || []).some((p) => p.asset.includes("worksuit")) ? "worksuit" : "casualsuit01") : null;
-  if (!dress) add("bottom", choose("bottom", dutyLegs || LEGS_PREFER[look?.legs] || null), look?.bottom || "#2f3640");
-  add("shoes", choose("shoes", duty ? SHOE_PREFER.work : look?.legs === "skirt" ? SKIRT_SHOES : SHOE_PREFER[look?.shoe] || null), look?.shoes || "#2a2a2a");
+  if (!dress) add("bottom", choose("bottom", dutyLegs || wear("bottom", LEGS_PREFER[look?.legs] || null)), look?.bottom || "#2f3640");
+  add("shoes", choose("shoes", duty ? SHOE_PREFER.work : look?.legs === "skirt" ? SKIRT_SHOES : wear("shoes", SHOE_PREFER[look?.shoe] || null)), look?.shoes || "#2a2a2a");
   const age = look?.age ?? 35;
   // A hat by how often each is worn (HATS), where the body has it.
   let hat = duty?.cap ? (s.hat || []).find((p) => p.asset === "baseball_cap") || null : null;
@@ -926,6 +928,22 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     return instanced(g, idx.length / 3);
   }
 
+  //: Trousers made into basketball shorts: nothing below the knee, and the cloth standing off the leg, more the
+  //: lower it hangs.
+  function cutShorts(g, m, skeleton) {
+    const B = boneMap(skeleton), inv = new THREE.Matrix4(), at = (b) => new THREE.Vector3().setFromMatrixPosition(inv.copy(skeleton.boneInverses[skeleton.bones.indexOf(b)]).invert()).applyMatrix4(m.bindMatrixInverse), P = g.attributes.position, v = new THREE.Vector3(), I = g.index.array, keep = [];
+    if (!B.leftleg || !B.rightleg || !B.leftupleg || !B.rightupleg) return;
+    const legs = [[at(B.leftupleg), at(B.leftleg)], [at(B.rightupleg), at(B.rightleg)]], down = (q, [a, b]) => { const ax = b.x - a.x, ay = b.y - a.y, az = b.z - a.z; return ((q.x - a.x) * ax + (q.y - a.y) * ay + (q.z - a.z) * az) / (ax * ax + ay * ay + az * az); }, off = (q, [a, b], t) => [q.x - a.x - (b.x - a.x) * t, q.y - a.y - (b.y - a.y) * t, q.z - a.z - (b.z - a.z) * t];
+    const HEM = 0.97, T = new Float32Array(P.count), long = legs[0][0].distanceTo(legs[0][1]);
+    for (let i = 0; i < P.count; i += 1) {
+      v.fromBufferAttribute(P, i); const L = [0, 1].map((k) => { const t = down(v, legs[k]), o = off(v, legs[k], t); return [Math.hypot(...o), t, o, legs[k]]; }).sort((a, b) => a[0] - b[0])[0], t = T[i] = L[1]; if (t < 0.12) continue;
+      const u = Math.min(1, (t - 0.12) / (HEM - 0.12)), l = L[0] || 1e-6, out = long * (0.03 + 0.075 * u), back = Math.max(0, t - HEM), [a, b] = L[3];
+      // (What hangs past the hem is brought up to it, so the edge is clean.)
+      P.setXYZ(i, v.x + (L[2][0] / l) * out - (b.x - a.x) * back, v.y + (L[2][1] / l) * out - (b.y - a.y) * back, v.z + (L[2][2] / l) * out - (b.z - a.z) * back);
+    }
+    for (let i = 0; i < I.length; i += 3) if (T[I[i]] < HEM || T[I[i + 1]] < HEM || T[I[i + 2]] < HEM) keep.push(I[i], I[i + 1], I[i + 2]);
+    g.setIndex(keep); P.needsUpdate = true;
+  }
   async function loadBody(sex, spec, phoneFile) {
     const gltf = await loadModel(url(spec.file));
     gltf.scene.updateMatrixWorld(true);
@@ -951,8 +969,12 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     const skinUvs = [bodyMesh, headMesh].filter(Boolean).map((m) => m.geometry.attributes.uv).filter(Boolean);
     const skinMean = meanAtUvs(young, skinUvs) || meanOf(young), oldMean = meanAtUvs(old, skinUvs) || meanOf(old);
     const parts = [];
+    // Basketball shorts, which no build has: a pair of trousers cut at the knee and let out (cutShorts), over the
+    // skin the short denim ones cover.
+    const denim = spec.parts.find((p) => p.asset === "cortu_jeans_shorts"), long = spec.parts.find((p) => p.slot === "bottom" && p.asset === `${sex}_casualsuit${sex === "male" ? "02" : "01"}`);
+    if (denim && long && !spec.parts.some((p) => p.asset === "hoops_shorts")) spec.parts.push({ ...long, id: "bottom__hoops_shorts", asset: "hoops_shorts", bit: denim.bit, from: long.id });
     const byId = new Map(meshes.map((m) => [nameOf(m).replace(/\./g, ""), m]));
-    const list = [{ id: "body", slot: "body", mesh: bodyMesh }, ...spec.parts.map((p) => ({ ...p, mesh: byId.get(p.id.replace(/\./g, "")) || meshes.find((m) => nameOf(m).includes(p.id)) }))];
+    const list = [{ id: "body", slot: "body", mesh: bodyMesh }, ...spec.parts.map((p) => ({ ...p, mesh: byId.get((p.from || p.id).replace(/\./g, "")) || meshes.find((m) => nameOf(m).includes(p.from || p.id)) }))];
     const bodyPost = new THREE.Matrix4().multiplyMatrices(bodyMesh.matrixWorld, bodyMesh.bindMatrixInverse);
     // (The jaw's hinge, in the head's own space: the manifest's is the file's.)
     const jaw = new THREE.Vector3().fromArray(spec.jaw_pivot || [0, 0, 0]);
@@ -975,7 +997,9 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
         if (t) { kind = p.slot === "eyes" ? "plain" : "tint"; maps = { map: t }; u.kbMean.value.fromArray(meanOf(t)); }
       }
       const { geometry, attrs, triangles } = partGeometry(m, boneIndex, S.manifest.morphs);
+      if (p.from) cutShorts(geometry, m, skeleton);
       const mesh = new THREE.Mesh(geometry, material(kind, u, maps, extra));
+      if (p.from) mesh.material.side = THREE.DoubleSide;
       mesh.name = `city-crowd-${sex}-${p.id}`;
       mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = false; mesh.visible = false;
       mesh.matrixAutoUpdate = false; mesh.raycast = () => {};

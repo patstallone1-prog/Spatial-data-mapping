@@ -82,7 +82,7 @@ export class Game {
   }
   //: Nobody through anybody, a post, or the edge of the pad.
   solid(p, ex, ez, dt) {
-    for (const o of this.players) { if (o === p) continue; const dx = p.x - o.x, dz = p.z - o.z, d = hyp(dx, dz), r = 0.52; if (d < r && d > 1e-4) { const k = Math.min(r - d, 2.4 * dt); ex += (dx / d) * k; ez += (dz / d) * k; } }
+    for (const o of this.players) { if (o === p) continue; const dx = p.x - o.x, dz = p.z - o.z, d = hyp(dx, dz), r = 0.64; if (d < r && d > 1e-4) { const k = Math.min(r - d, 2.6 * dt); ex += (dx / d) * k; ez += (dz / d) * k; } }
     for (const h of this.court.hoops) { const dx = p.x - h.pole.x, dz = p.z - h.pole.z, d = hyp(dx, dz), r = 0.4; if (d < r && d > 1e-4) { ex += (dx / d) * (r - d); ez += (dz / d) * (r - d); } }
     const X = this.env.box, m = p.has(this) ? 0.95 : 0.3; if (p.x + ex < X.x0 + m) ex = X.x0 + m - p.x; if (p.x + ex > X.x1 - m) ex = X.x1 - m - p.x; if (p.z + ez < X.z0 + m) ez = X.z0 + m - p.z; if (p.z + ez > X.z1 - m) ez = X.z1 - m - p.z;
     return [ex, ez];
