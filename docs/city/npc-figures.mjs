@@ -999,6 +999,14 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
         const t = await tex(`${sex}/${p.texture}`).catch(() => null);
         if (t) { kind = p.slot === "eyes" ? "plain" : "tint"; maps = { map: t }; u.kbMean.value.fromArray(meanOf(t)); }
       }
+      // (A hat stands off the head, and a top a few millimetres off the shoulders: cut to one body, they let some
+      // people's hair and skin through.)
+      if ((p.slot === "hat" || p.slot === "top") && !m.geometry.userData.kbEased) {
+        const P = m.geometry.attributes.position, N = m.geometry.attributes.normal, box = new THREE.Box3().setFromBufferAttribute(P), mid = box.getCenter(new THREE.Vector3()), E = 1.09; m.geometry.userData.kbEased = true;
+        const tall = new THREE.Box3().setFromBufferAttribute(bodyMesh.geometry.attributes.position), off = (tall.max.y - tall.min.y) * 0.0028;
+        for (let i = 0; i < P.count; i += 1) if (p.slot === "hat") P.setXYZ(i, mid.x + (P.getX(i) - mid.x) * E, mid.y + (P.getY(i) - mid.y) * E, mid.z + (P.getZ(i) - mid.z) * E); else if (N) P.setXYZ(i, P.getX(i) + N.getX(i) * off, P.getY(i) + N.getY(i) * off, P.getZ(i) + N.getZ(i) * off);
+        P.needsUpdate = true;
+      }
       const { geometry, attrs, triangles } = partGeometry(m, boneIndex, S.manifest.morphs);
       if (p.from) cutShorts(geometry, m, skeleton);
       const mesh = new THREE.Mesh(geometry, material(kind, u, maps, extra));
