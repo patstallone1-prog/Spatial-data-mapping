@@ -98,3 +98,8 @@ test("over the socket: asked, it answers at once", async () => {
   const s = createSocket("udp4"), got = []; await new Promise((done) => { s.on("message", (m) => { got.push(m); if (got.length >= 6) done(); }); s.bind(0, "127.0.0.1", () => { for (let i = 0; i < 3; i += 1) s.send(ask({ x: 30, z: -20 }), port, "127.0.0.1"); }); setTimeout(done, 3000); }); s.close();
   assert.ok(got.length >= 6); assert.equal(site(got.find((m) => m.readUInt32LE(0) === SAY.site)).n, 3); L.stop();
 });
+test("a body told wrongly is refused, and the city goes on", async () => {
+  const L = new LiveHoops({ courts: [], log: () => {} });
+  for (const bones of [[{ name: "Hips" }], [null], [["Hips", -1]], [["Hips", 5, 0, 0, 0, 1, 0, 0, 100]], [["Hips", -1, 0, 0, 0, "x", 0, 0, 100]]]) assert.equal((await L.body({ name: "x", bones })).ok, false);
+  await L.up; L.stop();
+});

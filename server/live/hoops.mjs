@@ -41,7 +41,7 @@ export class LiveHoops {
   }
   body(b) {
     if (!b || typeof b.name !== "string" || !Array.isArray(b.bones) || b.bones.length > 300) return Promise.resolve({ ok: false, error: "send {name, bones}" });
-    const bones = b.bones.map(([name, parent, ...v]) => ({ name: String(name), parent: Number(parent), q: v.slice(0, 4).map(Number), p: v.slice(4, 7).map(Number) })); if (bones.some((o) => ![...o.q, ...o.p, o.parent].every(Number.isFinite))) return Promise.resolve({ ok: false, error: "a bone is not numbers" });
+    const bones = b.bones.map((o) => (Array.isArray(o) ? o : [])).map(([name, parent, ...v]) => ({ name: String(name), parent: Number(parent), q: v.slice(0, 4).map(Number), p: v.slice(4, 7).map(Number) })); if (bones.some((o, i) => o.q.length !== 4 || o.p.length !== 3 || !(o.parent < i) || ![...o.q, ...o.p, o.parent].every(Number.isFinite))) return Promise.resolve({ ok: false, error: "a bone is not numbers" });
     return this.ask({ body: { name: b.name, female: Boolean(b.female), sole: Number(b.sole) || 0, k: Number(b.k) || 1, ways: Math.max(1, Number(b.ways) || 1), shoes: Math.max(1, Number(b.shoes) || 1), bones } });
   }
   stop() { this.worker?.terminate(); this.worker = null; }
