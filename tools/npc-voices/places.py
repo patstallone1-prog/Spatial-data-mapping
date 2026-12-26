@@ -369,6 +369,9 @@ SHAKEN = [
     ("soaked", "A car has just gone through a puddle and soaked you, on your way to something that matters."),
     ("shots", "Somebody has just fired a gun on this street. You were right there. You've got to tell somebody you're alive and they won't stop asking questions."),
 ]
+SHAKEN_WITH = ["your mother", "your husband, or your wife", "your best friend", "your brother", "your sister", "somebody from work, who was waiting for you", "your roommate", "your father"]
+SHAKEN_TURNS = ["they laugh, and then you do, and it's not funny", "your hands start shaking", "they say you should have said something to them, and you wish you had", "they're already putting their shoes on to come and get you",
+                "you notice you've lost something: a shoe, a bag, your keys", "they don't believe you", "you see somebody looking at you and you tell them you're fine"]
 SHAPES = [
     ("dumped", "You're being broken up with, by someone who's got a list."),
     ("dumping", "You're breaking up with somebody and they think you're talking about something else."),

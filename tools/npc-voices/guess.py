@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import calls_plain as C
 import places as P  # noqa: E402
 
 READER = """A line was overheard on a street in San Francisco. Six moments are listed. Say which moment it was said in.
@@ -113,14 +114,16 @@ def asks(rows, everywhere):
     rows = sorted(rows, key=lambda q: q["section"])
     doing = {k: v[0] for k, v in P.DOING.items()}
     shapes = dict([*P.SHAPES, *P.SHAKEN])
+    scenes = {k: f"with {them}. {what}" for k, (them, what, *_) in C.SCENES.items()}
     about = {k: f"{a} and {b}: {what}" for k, _, a, b, what in P.PAIRS}
     table = lambda six, say: "\n".join(f"{'ABCDEF'[i]}: {say(s)}" for i, s in enumerate(six))
     for q in rows:
         r = random.Random("guess" + q["id"])
         if q["form"] == "call":
-            d, s = six(q["section"].split(".")[1], doing, r), six(q["shape"], shapes, r)
+            on = scenes if q["shape"] in scenes else dict(P.SHAKEN) if q["section"] == "call.shaken" else shapes
+            d, s = six(q["section"].split(".")[1], doing, r), six(q["shape"], on, r)
             yield {"id": f"guess.{q['id']}", "section": q["section"], "form": "guess", "max": 10, "system": CALLS, "right": ["ABCDEF"[d.index(q["section"].split(".")[1])], "ABCDEF"[s.index(q["shape"])]],
-                   "user": "The call:\n" + "\n".join(q["lines"]) + f"\n\nWhat the caller is doing:\n{table(d, doing.get)}\n\nWhat it is about:\n{table(s, shapes.get)}"}
+                   "user": "The call:\n" + "\n".join(q["lines"]) + f"\n\nWhat the caller is doing:\n{table(d, doing.get)}\n\nWhat it is about:\n{table(s, on.get)}"}
         elif q["form"] == "over":
             k = six(q["section"].split(".")[1], about, r)
             yield {"id": f"guess.{q['id']}", "section": q["section"], "form": "guess", "max": 8, "system": PAIRS, "right": ["ABCDEF"[k.index(q["section"].split(".")[1])]],

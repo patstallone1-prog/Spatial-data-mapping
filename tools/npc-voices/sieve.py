@@ -155,6 +155,10 @@ def parse(row):
             elif not re.match(r"(?i)(then|me|you|them)\b.*:$", r):
                 out["lines"].append(tidy(r))
         return out
+    if row["form"] == "whole":      # (Both halves were written; one is heard. The other stays in the file, for the reader.)
+        raw = [q for r in raw for q in re.split(r"\s(?=(?:YOU|THEM):\s)", r)]
+        both = [(m.group(1), tidy(m.group(2).strip("*\" "))) for r in raw if (m := re.match(r"\W*(?:\d+\W+)?(YOU|THEM)\W*:\W*(.+)", r))]
+        return {"lines": [t for w, t in both if w == "YOU"], "both": both, "stare": None, "close": None}
     if row["form"] == "over":
         raw = [q for r in raw for q in re.split(r"\s(?=[AB]:\s)", r)]
         return [(m.group(1).lower(), tidy(m.group(2))) for r in raw if (m := re.match(r"\**([AB])\**\s*:\s*(.+)", NUM.sub("", r) if not r[:1] in "AB" else r))]
@@ -186,6 +190,7 @@ def main(old, out, raws):
         for line in open(raw, encoding="utf-8"):
             row = json.loads(line)
             got = parse(row)
+            row["form"] = "call" if row["form"] == "whole" else row["form"]
             base = {k: row.get(k) for k in ("id", "section", "tag", "form", "card", "shape", "model") if row.get(k)}
             if row["form"] == "list":
                 for i, t in enumerate(got):

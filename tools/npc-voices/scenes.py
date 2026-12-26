@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import calls_plain as C
 import places as P  # noqa: E402  (the situations, by section)
 from cards import MANNER, RULES, SWEARS, TEMPER_SAYS, TEMPERS, cards  # noqa: E402
 
@@ -203,6 +204,26 @@ def calls():
         n += 1
 
 
+def calls_whole():
+    """Both halves, from a scene that says who is on the line and what each of the two wants (calls_plain.py)."""
+    n, plain, keys = 0, hand_calls(), sorted(C.SCENES)
+    for doing, (where, words) in P.DOING.items():
+        types = P.DOING_TYPES.get(doing)
+        if doing == "shaken":
+            picks = [(e, (P.SHAKEN_WITH[(i * 3 + j) % len(P.SHAKEN_WITH)], "They ask the wrong things, one after the other. They want you to come home, or to call somebody.", what.replace("You're telling them. ", ""), P.SHAKEN_TURNS[(i + j) % len(P.SHAKEN_TURNS)]))
+                     for i, (e, what) in enumerate(P.SHAKEN) for j in range(14)]
+        else:
+            order = rng("calls", doing).sample(keys, 16)
+            picks = [(k, C.SCENES[k]) for k in order]
+        cards = pick_cards(f"whole.{doing}", len(picks), (lambda c: c["type"] in types) if types else (lambda c: c["age"] >= 18))
+        for i, (shape, (them, they_want, you_want, turn)) in enumerate(picks):
+            key = f"call.{doing}.w{i}"
+            some = "\n\n".join("\n".join(rows[:-2]) for _, _, rows in rng("shown2", key).sample([q for q in plain if q[0] != doing], 2))
+            yield {"id": key, "section": f"call.{doing}", "tag": "", "form": "whole", "n": 9, "max": 560, "card": cards[i]["id"], "shape": shape, "system": head(key) + body(cards[i]),
+                   "user": C.ASK.format(where=where, words=words, them=them, they_want=they_want, you_want=you_want, turn=turn, shown=some, turns=rng(key).choice([6, 7, 7, 8]), sweary=rng("sw", key).choice(C.SWEARS))}
+        n += 1
+
+
 def overheard():
     for i, (key, types, a, b, about) in enumerate(P.PAIRS):
         for k in range(5):
@@ -212,7 +233,7 @@ def overheard():
                    "user": P.OVER_ASK.format(shown=some.replace("a: ", "A: ").replace("b: ", "B: "), a=a, b=b, about=about, twist=r.choice(P.TWISTS), sweary=r.choice(P.OVER_SWEARS))}
 
 
-PARTS = {"react": reactions, "danger": danger, "rob": robbing, "known": known, "police": police, "clerk": clerks, "official": officials,
+PARTS = {"whole": calls_whole, "react": reactions, "danger": danger, "rob": robbing, "known": known, "police": police, "clerk": clerks, "official": officials,
          "face": faces, "talk": topics, "call": calls, "over": overheard}
 
 
