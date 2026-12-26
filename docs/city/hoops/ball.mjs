@@ -94,13 +94,23 @@ export function stepBall(b, env, on = null, dt = STEP) {
     else if (p[2] > X.z1 - BALL_R) knock(b, 0, 0, -1, p[2] - X.z1 + BALL_R, SURFACES.fence, on, "fence");
   }
   if (p[1] < BALL_R) {
-    const hit = knock(b, 0, 1, 0, BALL_R - p[1], SURFACES.ground, on, "ground");
+    const give = b.give; b.give = 0;                                        // (a dribble's own bounce: bouncePush)
+    const hit = knock(b, 0, 1, 0, BALL_R - p[1], give ? { e: give, mu: SURFACES.ground.mu } : SURFACES.ground, on, "ground");
     if (hit < 0.4) {
       v[1] = 0;
       const s = Math.hypot(v[0], v[2]);
       if (s > 0) { const k = Math.max(0, s - ROLL * dt) / s; v[0] *= k; v[2] *= k; w[0] = v[2] / BALL_R; w[2] = -v[0] / BALL_R; w[1] *= 0.995; }
     }
   }
+}
+//: The ball against somebody standing at (x, z) (a post ``r`` round and ``h`` high, moving at (vx, vz)):
+//: true if it met them.
+export function bumpBall(b, x, z, r, h, vx = 0, vz = 0) {
+  const p = b.p, dx = p[0] - x, dz = p[2] - z, d = Math.hypot(dx, dz);
+  if (p[1] > h || d > r + BALL_R || d < 1e-6) return false;
+  const nx = dx / d, nz = dz / d; if ((b.v[0] - vx) * nx + (b.v[2] - vz) * nz >= 0) return false;
+  b.v[0] -= vx; b.v[2] -= vz; knock(b, nx, 0, nz, 0, SURFACES.body, null, "body"); b.v[0] += vx; b.v[2] += vz;
+  return true;
 }
 function turn(b, dt) {
   const [wx, wy, wz] = b.w, s = Math.hypot(wx, wy, wz);

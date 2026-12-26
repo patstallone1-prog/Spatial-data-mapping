@@ -310,15 +310,18 @@ def kimodo(path):
     return c
 
 
-def leaves(c, rel, path):
-    """Which way the ball goes as it leaves, against the way the body faces (radians)."""
-    a, b = max(0, int(rel) - 2), int(rel) + 1
-    if c.get("ball") is not None:
-        a, b, path = int(rel) + 1, min(len(c["ball"]) - 1, int(rel) + 5), c["ball"]
-    d = path[b] - path[a]
-    if np.hypot(d[0], d[2]) < .02:
-        return 0.
-    return float(np.angle(np.exp(1j * (np.arctan2(d[0], d[2]) - c["root"][int(rel), 2]))))
+def leaves(c, rel, kind, hand=1):
+    """Which way the target lies as the ball leaves, against the way the body faces (radians). A layup
+    goes on the way it was going; a shot between the way the shooting arm and the shoulders point (which
+    is where the ball itself went in the captures that have one)."""
+    r, P, I, way = int(rel), c["P"], M.I, lambda v: np.array([v[0], v[2]]) / max(1e-6, np.hypot(v[0], v[2]))
+    if kind == "layup":
+        d = c["root"][r, :2] - c["root"][max(0, r - 12), :2]
+    else:
+        s = "Left" if hand == 2 else "Right"
+        across = P[r, I["LeftArm"]] - P[r, I["RightArm"]]
+        d = .6 * way(P[r, I[s + "Hand"]] - P[r, I[s + "Arm"]]) + .4 * way(np.array([-across[2], 0, across[0]]))
+    return float(np.angle(np.exp(1j * (np.arctan2(d[0], d[1]) - c["root"][r, 2]))))
 
 
 def build(mocap: Path, out: Path, only=None):
@@ -363,7 +366,7 @@ def build(mocap: Path, out: Path, only=None):
             c["phase"][:] = -1
         c["tag"][:] = NONE
         add(name, c, kind=m["kind"], rel=fr(m["rel"]) if m["rel"] else None, gather=max(0., fr(a)), hand=1, air=air(c),
-            aim=leaves(c, fr(m["rel"]), hand_world(c, c["P"], "Right")) if m["rel"] else None)
+            aim=leaves(c, fr(m["rel"]), m["kind"]) if m["rel"] else None)
     root = mocap / "ballplay"
     for name, (src, kind, span) in BP_ACTIONS.items():
         c = tracked(rooted(cut(M.load(root / f"{src}.pt"), *(span or (0, None)))))
@@ -373,7 +376,7 @@ def build(mocap: Path, out: Path, only=None):
         g = last
         while g and c["held"][g - 1]:
             g -= 1
-        add(name, c, kind=kind, rel=last + .5, gather=float(g), hand=hand, air=air(c), aim=leaves(c, last, c["ball"]))
+        add(name, c, kind=kind, rel=last + .5, gather=float(g), hand=hand, air=air(c), aim=leaves(c, last, kind, hand))
     for kind, folder, most in (("catch", "catch", 12), ("rebound", "rebound", 27), ("pick", "pick_40", 38)):
         for p in sorted((root / folder).glob("*.pt"))[:most]:
             c = tracked(rooted(cut(M.load(p), 0, None)))

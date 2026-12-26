@@ -65,6 +65,15 @@ export function readMotion(meta, buffer) {
     M.clips.push(d); M.byName.set(d.name, d);
     for (let f = d.start; f <= d.end; f += 1) M.clipOf[f] = M.clips.length - 1;
   }
+  // How many frames on the ball next leaves the hand (in it) or meets it (in the air), and which hand.
+  M.next = new Float32Array(M.N).fill(999); M.nextHand = new Uint8Array(M.N);
+  for (const c of M.clips) for (let f = c.start; f <= c.end; f += 1) {
+    const at = f - c.start;
+    for (const [tr, tc, h, k] of c.events) {
+      if (at <= tr) { if (tr - at < M.next[f]) { M.next[f] = tr - at; M.nextHand[f] = h; } break; }
+      if (at < tc) { M.next[f] = tc - at; M.nextHand[f] = k; break; }
+    }
+  }
   features(M);
   return M;
 }
@@ -251,10 +260,12 @@ export class Body {
     for (let k = 0; k < 2; k += 1) {
       const L = this.lock[k], toe = k ? 8 : 4, foot = toe - 1, tx = P[toe * 3], ty = P[toe * 3 + 1], tz = P[toe * 3 + 2], low = 0.026 * this.k, plant = Boolean(on & (k + 1)) && this.lift < 0.02;
       const far = L.on ? Math.hypot(tx - L.x, tz - L.z) : 0;
-      if (plant && !L.on) { L.on = true; L.x = tx + L.ox; L.z = tz + L.oz; }
-      else if (L.on && (!plant || far > 0.24 * this.k)) { L.on = false; L.ox = L.x - tx; L.oz = L.z - tz; L.vx = L.vz = 0; }
+      // (Dragged too far from where it stood, it steps: up, and down where it should be.)
+      L.up = Math.max(0, (L.up || 0) - dt);
+      if (plant && !L.on && !L.up) { L.on = true; L.x = tx + L.ox; L.z = tz + L.oz; }
+      else if (L.on && (!plant || far > 0.24 * this.k)) { L.on = false; L.ox = L.x - tx; L.oz = L.z - tz; L.vx = L.vz = 0; if (plant) L.up = 0.2; }
       if (L.on) { const e = Math.exp(-dt * 30); L.ox = L.x - tx; L.oz = L.z - tz; L.oy = (low - ty) + (L.oy - (low - ty)) * e; }
-      else { [L.ox, L.vx] = decay(L.ox, L.vx, 0.09, dt); [L.oz, L.vz] = decay(L.oz, L.vz, 0.09, dt); L.oy *= Math.exp(-dt * 14); if (ty + L.oy < low) L.oy = low - ty; }
+      else { [L.ox, L.vx] = decay(L.ox, L.vx, 0.09, dt); [L.oz, L.vz] = decay(L.oz, L.vz, 0.09, dt); L.oy += ((L.up ? 0.07 * Math.sin((L.up / 0.2) * Math.PI) : 0) - L.oy) * (1 - Math.exp(-dt * 22)); if (ty + L.oy < low) L.oy = low - ty; }
       const px = P[foot * 3], py = P[foot * 3 + 1], pz = P[foot * 3 + 2];
       if (Math.abs(L.ox) + Math.abs(L.oy) + Math.abs(L.oz) > 1e-4) limb(this, foot - 2, foot - 1, foot, px + L.ox, Math.max(this.ankle * 0.75, py + L.oy), pz + L.oz, null, 0.999);
       const i = k * 3, x = P[toe * 3] - this.x, z = P[toe * 3 + 2] - this.z, lx = c * x - s * z, lz = s * x + c * z, was = [this.toes[i], this.toes[i + 1], this.toes[i + 2]];
@@ -303,6 +314,18 @@ export function limb(B, a, b, e, x, y, z, pole = null, most = REACH_MAX) {
 }
 
 // ---- hands -----------------------------------------------------------------------------------------------
+//: Where, from the root, hand ``ev[3]`` has the ball as it meets it in one of clip ``c``'s dribbles (canonical size).
+const LAND = new WeakMap(); let probe = null;
+export function landOf(M, c, ev) {
+  if (LAND.has(ev)) return LAND.get(ev); const h = ev[3], usual = [h === 1 ? -0.33 : 0.33, 0.95, 0.38]; let v = usual;
+  if (ev[1] <= c.n - 1) {
+    probe = probe?.M === M ? probe : new Body(M); const B = probe; B.fresh = true; B.x = B.z = B.yaw = 0; B.f = c.start + ev[1]; B.oh.fill(0); B.ohv.fill(0); B.oq.fill(0); B.oqv.fill(0); B.sample(B.f, B.lq, B.h); B.place(); v = gripOf(B, h).map((x) => x / B.s);
+    if (Math.abs(v[0]) > 1 || Math.abs(v[2]) > 1.1 || v[1] < 0.35) v = usual;
+  }
+  LAND.set(ev, v); return v;
+}
+//: The dribble a frame with the ball in the air is in.
+export function dribbleOf(M, f) { const c = M.clips[M.clipOf[f]], at = f - c.start; for (const e of c.events) if (at < e[1] && at >= e[0] - 2) return e; return null; }
 export const SIDE = { 1: { arm: 19, fore: 20, hand: 21, e: -1 }, 2: { arm: 15, fore: 16, hand: 17, e: 1 } };
 //: Where a ball sits in hand ``h`` (1 right, 2 left) as posed now.
 export function gripOf(B, h, G = GRIP1, out = [0, 0, 0]) { const S = SIDE[h]; qrot(V1, 0, B.wq, S.hand * 4, G[0] * S.e, G[1], G[2]); for (let i = 0; i < 3; i += 1) out[i] = B.wp[S.hand * 3 + i] + V1[i]; return out; }
