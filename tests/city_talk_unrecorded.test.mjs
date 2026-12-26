@@ -27,3 +27,18 @@ test("no recording of a line: the text is shown, no sound is asked for, and the 
   }
   assert.equal(shown.length, Object.keys(script.react).length);
 });
+
+test("a call nobody has recorded is read by whoever stands near enough, and not from across the street", async () => {
+  for (const [x, want] of [[4, true], [11, false]]) {
+    const person = { id: "caller", name: "Lee Park", sex: "female", age: 40, role: "resident" }, read = []; let t = 0;
+    const people = [{ id: "caller", x, z: 0, activity: "waiting for the 30", person }];
+    const bar = createTalkBar({ h: null, base: "http://localhost/city/", load: async (n) => file(n), show: (q) => { if (q.line) read.push(q.line.text); }, me: () => ({ x: 0, z: 0 }), yaw: () => 3.1, speed: () => 0, people: () => people,
+      sound: () => null, weather: () => "clear", hour: () => 12, personOf: () => person, self: () => ({ id: "!you", sex: "male", age: 30 }),
+      talkTo: () => {}, letGo: () => {}, fmt: String, onPhone: () => true, free: () => true, callers: () => [], caller: () => null });
+    await bar.loading;
+    const calls = file("npc-script.json").monologues.filter((m) => m.doing === "bus_stop"), known = new Set(file("npc-voices.json").packs.flatMap((p) => p.ids));
+    for (; t < 60; t += 0.05) bar.frame(t, 0.05);
+    const lines = new Set(calls.flatMap((m) => m.lines).filter((l) => !known.has(l.id)).map((l) => l.t));
+    if (lines.size) assert.equal(read.some((q) => lines.has(q)), want, `${x} m: ${read}`);
+  }
+});

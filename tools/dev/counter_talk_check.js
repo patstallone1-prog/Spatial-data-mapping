@@ -22,8 +22,8 @@ for (const [n, q] of pick.entries()) {
     row.heard.push([`a six-pack: ${r?.ok ? "sold" : r?.error}`, what(said())]);
     if (["restaurant", "cafe", "bakery", "bar"].includes(q.kind)) {
       // (Its own kitchen, with nothing left in the pantry: what is asked for is off its menu.)
-      const w = c.world?.() || c.view?.(), k = w?.kitchenAt?.({ ...q, id: String(q.id) }, true), dish = (k?.menu || []).map((d) => d.item || d.id)[0];
-      if (k?.pantry) for (const i of Object.keys(k.pantry)) k.pantry[i] = 0;
+      const ks = c.kitchensHere(), k = ks[0], dish = ks.flatMap((x) => (x.menu || []).map((d) => d.item || d.id))[0];
+      for (const x of ks) for (const i of Object.keys(x.pantry || {})) x.pantry[i] = 0;
       const r2 = dish ? await c.orderHere([{ item: dish, qty: 1 }]) : null; await kb.sleep(900);
       row.heard.push([`${dish} from ${k ? "an empty" : "no"} kitchen: ${r2?.ok ? "sold" : r2?.error}`, what(said())]);
     }

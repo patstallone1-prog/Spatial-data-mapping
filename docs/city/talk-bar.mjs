@@ -28,7 +28,7 @@ const CALLS_EVERY_S = [1100, 2300];
 //: A line you have heard is not said again for so long (s).
 export const HEARD_S = 3600;
 //: Listening in on a telephone call: stood this near and looking (m, s), or right beside them.
-const LISTEN_M = 3.4, LISTEN_S = 3, BESIDE_M = 1.25;
+const READ_M = 7, LISTEN_M = 3.4, LISTEN_S = 3, BESIDE_M = 1.25;
 
 //: ``v``: h, me() {x, z}, yaw(), speed(), people() (drawn, with x, z, id, person, talking, chat),
 //: sound() (sound-player.mjs), weather(), hour(), personOf(entry) → {id, name, sex, age, tone, role,
@@ -107,6 +107,11 @@ export function createTalkBar(v) {
       S.ringing ? h("div", { className: "hints" }, button("Answer", "Take the call", answerCall), button("Ignore", "Let it ring out", stopRinging, true))
         : opts.length ? h("div", { className: "hints" }, ...opts.map((o) => button(o.word, o.say || o.word, () => pick(o.id), ["leave", "go", "help", "back"].includes(o.id)))) : null,
     ].filter(Boolean));
+  }
+  //: Said near you and not to you, with no recording of it yet: read, if you are near enough to have caught it.
+  function readIt(person, line, at, took) {
+    if (S.conv || S.ringing || (S.voices && clipFor(line.id, voiceFor(person))) || Math.hypot(at.x - v.me().x, at.z - v.me().z) > READ_M) return;
+    show(person.name?.split(" ")[0], line.text, took);
   }
   const lengthOf = (person, line) => { const voice = person.id === "!you" ? playerVoice(person.sex) : voiceFor(person), clip = S.voices && line.id && !line.textOnly ? clipFor(line.id, voice) : null; return clip ? clip.length / (voice?.rate || 1) : LINE_S(line.text); };
   //: A line with what goes with it: its deed on the word it belongs to (``beat``), and a sum said after
@@ -229,7 +234,7 @@ export function createTalkBar(v) {
         const other = people.find((q) => q.id === mate), A = v.personOf(e), B = other && v.personOf(other);
         const o = A && B && overheard(A, B, { seed: key, recent: recent(), hour: v.hour(), weather: v.weather() });
         chats.set(key, now + 60);
-        if (o) { heard(...o.turns.map((q) => q.id)); let t = now + 0.3; for (const turn of o.turns) { const [en, who] = turn.speaker === "a" ? [e, A] : [other, B]; queue.push({ t, run: () => { if (Math.hypot(en.x - v.me().x, en.z - v.me().z) < HEAR_M * 1.6) speak(en.id, who, turn, en, { db: 62 }); } }); t += (S.voices ? clipFor(turn.id, voiceFor(who))?.length : 0) || LINE_S(turn.text) * 0.8; t += 0.35; } return; }
+        if (o) { heard(...o.turns.map((q) => q.id)); let t = now + 0.3; for (const turn of o.turns) { const [en, who] = turn.speaker === "a" ? [e, A] : [other, B]; queue.push({ t, run: () => { if (Math.hypot(en.x - v.me().x, en.z - v.me().z) < HEAR_M * 1.6) readIt(who, turn, en, speak(en.id, who, turn, en, { db: 62 })); } }); t += (S.voices ? clipFor(turn.id, voiceFor(who))?.length : 0) || LINE_S(turn.text) * 0.8; t += 0.35; } return; }
       }
       // One on the telephone: their half of it.
       const up = calling(e);
@@ -239,7 +244,7 @@ export function createTalkBar(v) {
         if (m) {
           heard(...m.lines.map((l) => l.id)); let t = now + 0.2; const tag = `call:${e.id}`, voice = voiceFor(who);
           // (Heard where they are by then: they walk on as they talk.)
-          for (const line of m.lines) { queue.push({ t, tag, run: () => { const q = v.people().find((x) => x.id === e.id); if (q && !speaking.has(q.id)) speak(e.id, who, line, q, { db: 62 }); } }); t += ((S.voices && clipFor(line.id, voice)?.length / (voice?.rate || 1)) || LINE_S(line.text)) + 0.9 + (String(line.id).charCodeAt(1) % 7) * 0.22; }
+          for (const line of m.lines) { queue.push({ t, tag, run: () => { const q = v.people().find((x) => x.id === e.id); if (q && !speaking.has(q.id)) readIt(who, line, q, speak(e.id, who, line, q, { db: 62 })); } }); t += ((S.voices && clipFor(line.id, voice)?.length / (voice?.rate || 1)) || LINE_S(line.text)) + 0.9 + (String(line.id).charCodeAt(1) % 7) * 0.22; }
           if (up) up.until = t;
           if (!call) call = { id: e.id, who, m, tag, near: null, until: t };
           return;
