@@ -291,6 +291,10 @@ void AKerbsidePlay::ReadYou(const TSharedPtr<FJsonObject>& You)
     if (const double Out = Num(You, TEXT("out")); Out > 0.0 && Out != PutOutAt) { PutOutAt = Out; if (Driving.IsValid()) LeaveCar(); if (!Riding.IsEmpty()) LeaveBus(); }
     AKerbsideWalker* Who = Me();
     if (!Who) return;
+    // "Attack", picked: the city has struck the blow already, and this is it being seen.
+    const int32 Blows = static_cast<int32>(Num(You, TEXT("swing")));
+    if (Swung >= 0 && Blows > Swung) Who->PlayAct(TEXT("PunchCross"));
+    Swung = Blows;
     const TSharedPtr<FJsonObject> Place = Obj(You, TEXT("place"));
     const bool bHold = !Str(You, TEXT("hold")).IsEmpty(), bGone = Flag(You, TEXT("hidden"));
     if (Place.IsValid())

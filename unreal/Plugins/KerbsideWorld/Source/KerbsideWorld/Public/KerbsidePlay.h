@@ -157,6 +157,8 @@ private:
 
     bool bHeld = false, bHidden = false;
     int32 Placed = -1;
+    //: Blows the city has struck for you (picked in a talk): each is seen once. -1: not heard yet.
+    int32 Swung = -1;
     double PutOutAt = 0.0;
 
     TMap<FString, FPlaying> Steady;
