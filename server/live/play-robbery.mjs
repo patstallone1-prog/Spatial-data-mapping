@@ -169,7 +169,7 @@ export class LiveRobbery {
     await this.wait(Math.max(this.R.crime.robbery.answer_s, said.took + 0.15) - Math.min(0.5, said.took * 0.4));
     const r = await P.send("rob", { who: { id: q.id, name, role: q.person.role || null, age: q.person.age, x: q.x, z: q.z, temperament: t }, answer });
     if (!r.ok) { P.notify(r.error); return r; }
-    const line = T.tell(q, "robbed", ["comply", "freeze"].includes(r.does) && !r.cash && !r.thing ? "nothing" : r.does);
+    const line = T.tell(q, "robbed", ["comply", "freeze"].includes(r.does) && !r.cash && !r.thing ? "nothing" : r.does); P.bar.wronged?.("punched", q.id);
     if (r.does === "flee") this.react(q, "flee", 12);
     else if (r.does === "fight") { this.react(q, "fight", 3); await this.wait(0.7); const h = await P.send("hit_back", { npc: q.id }); P.sounds.hear("punch"); if (h.ok && h.hurt) P.notify(`${name} hits you: -${h.hurt} health`); this.react(q, "flee", 10); }
     else {

@@ -92,6 +92,7 @@ import { entryOf, payPlan, payText, purseOf } from "./wallet.mjs";
 import { createAtms } from "./atms.mjs";
 import { PROFILE_CSS, profilePanel } from "./profile-panel.mjs";
 import { ANIMALS_CSS, animalsView } from "./animals-view.mjs";
+import { walkedDog } from "./animals.mjs";
 import { createSolid } from "./solid.mjs";
 import { RAILS, STAND as RAIL_STAND, createRails } from "./walk-rails.mjs";
 import { lookaheadGrid } from "./lookahead-grid.mjs";
@@ -9454,7 +9455,7 @@ diffuseColor.rgb *= kbCloth;`);
   talkBar = globalThis.document && globalThis.__kerbsideTalk !== false ? createTalkBar({ h, me, yaw: faceYaw, speed: () => walkSpeed, people: () => visible.people, sound: () => ears, weather: weatherWord, hour: gameHour,
     base: ctx.asset("city/"), personOf: speakerOf, self: () => ({ id: "!you", sex: ctx.avatarSex?.() || null, age: 30 }),
     talkTo: (who) => talkTo(who), letGo: (id) => { if (talking.id === id) talking.until = 0; }, askFavour: (who, kind, o) => askFavour(who, kind, o), fmt: (x) => R.fmt(x),
-    onPhone: (e) => /^(walk_|sit_)?phone$/.test(clipFor(e, hash32(e.id)) || ""), street: () => mannerNow(), kindAt: (e) => placeKindOf(e),
+    onPhone: (e) => /^(walk_|sit_)?phone$/.test(clipFor(e, hash32(e.id)) || ""), street: () => mannerNow(), kindAt: (e) => placeKindOf(e), dogOf: (e) => (e.indoors ? null : walkedDog(e.person?.id, e.activity)),
     driver: (c) => { const id = c.vehicle?.owner, p = id && district.roster?.people.get(id); return p ? { id, person: p, x: c.x, z: c.z, yaw: c.yaw } : null; }, onCall: (on) => { onPhoneCall = on; }, ring: (on) => { if (on) ears?.hear("phone_buzz"); },
     // (Nothing else has you: no card up, no car, no court, no arrest, no counter's own words, no messages open.)
     free: () => Boolean(self()) && !moments.busy && !car.active && !court.active && !police.locked && !clerk.el && !entry && !messages().isOpen?.() && !phoneUI?.isOpen?.() && ctx.enabled?.() !== false,
@@ -9476,7 +9477,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (droveAt && !car.active) { const d = droveAt; talkBar?.did("left_car", { ...d, onWalk: ctx.onRoad ? ctx.onRoad(d.x, d.z) === false : false }); }
     droveAt = car.active ? { x: at.x, z: at.z } : null;
     const V = police.vehicles?.() || [], W = globalThis.kerbsideWeather || {};
-    return { rain: Boolean(W.rain), dog: null, vehicles: wheel || !onWalk ? visible.vehicles.filter((q) => !q.parked && near(q, 14)) : [], doors: wheel ? [] : (district.places || []).filter((q) => q.door && Math.abs(q.door.x - at.x) < 2.5 && Math.abs(q.door.z - at.z) < 2.5).map((q) => q.door),
+    return { rain: Boolean(W.rain), dog: animalsUI?.obstacles?.()[0] || null, vehicles: wheel || !onWalk ? visible.vehicles.filter((q) => !q.parked && near(q, 14)) : [], doors: wheel ? [] : (district.places || []).filter((q) => q.door && Math.abs(q.door.x - at.x) < 2.5 && Math.abs(q.door.z - at.z) < 2.5).map((q) => q.door),
       police: { near: V.filter((q) => near(q, 40)).length, chase: V.some((q) => near(q, 45) && (q.speed || 0) > 12), held: Boolean(police.locked) },
       you: { x: at.x, z: at.z, yaw: faceYaw(), speed: car.active ? Math.abs(car.speed || 0) : walkSpeed, on: car.active ? "car" : riding ? "bike" : "foot", onWalk, armed: wheel || typeof hand !== "string" ? null : hand === "pistol" ? "gun" : R.crime?.arms?.weapons?.includes(hand) ? "weapon" : null,
         wet: Boolean(inWater()), indoors: Boolean(shop.place || ctx.insideFitted?.()), busy: moments.busy || court.active || Boolean(shop.place) } };

@@ -232,7 +232,7 @@ export function createTalkBar(v) {
       }
       // One on the telephone: their half of it.
       if (v.onPhone(e) && !chats.has(`p:${e.id}`)) {
-        const who = v.personOf(e), doing = doingOf(e, { hour: v.hour(), kindAt: v.kindAt }), m = who && doing && phoneMonologue(who, { doing, seed: `${e.id}|${Math.floor(now / 90)}`, recent: recent() });
+        const who = v.personOf(e), doing = doingOf(e, { hour: v.hour(), kindAt: v.kindAt, dogOf: v.dogOf }), m = who && doing && phoneMonologue(who, { doing, seed: `${e.id}|${Math.floor(now / 90)}`, recent: recent() });
         chats.set(`p:${e.id}`, now + 75);
         if (m) {
           heard(...m.lines.map((l) => l.id)); let t = now + 0.2; const tag = `call:${e.id}`, voice = voiceFor(who);
@@ -246,13 +246,35 @@ export function createTalkBar(v) {
     for (const [k, t] of chats) if (now > t) chats.delete(k);
   }
 
+  //: Somebody who knows you, passing near: a word, once in KNOWN_EVERY_S each. What you did to them comes
+  //: before how often you have talked (``v.owes(id)``: they owe you money, where the game keeps it).
+  const known = new Map();      // (id: {kind, t, said})
+  const KNOWN_EVERY_S = 600, KNOWN_M = 6, WRONGED = { shove: "known_sore", bump_again: "known_sore", splash: "known_sore", walk_off: "known_cool", punched: "known_scared", gun_out: "known_scared", ran_over: "known_scared" };
+  const wronged = (kind, e) => { const k = WRONGED[kind]; if (k && e?.id) known.set(e.id, { kind: k, t: now, said: now }); };
+  let knownAt = 0;
+  function recognize(people) {
+    if (S.conv || now - knownAt < 1) return;
+    knownAt = now;
+    const you = v.me();
+    for (const e of people) {
+      if (!e.person || e.down || e.fall || e.ride || e.chat || v.onPhone(e) || speaking.has(e.id) || Math.hypot(e.x - you.x, e.z - you.z) > KNOWN_M) continue;
+      const k = known.get(e.id), who = k?.kind ? null : v.personOf(e);
+      if (k && now - k.said < (k.kind ? 60 : KNOWN_EVERY_S)) continue;
+      const kind = k?.kind || (v.owes?.(e.id) ? "known_owes" : { friend: "known_friend", "familiar face": "known_cool" }[who?.standing]);
+      if (!kind) { known.set(e.id, { kind: null, t: now, said: now }); continue; }
+      known.set(e.id, { kind: null, t: now, said: now });
+      if (exclaim(kind, e)) return;
+    }
+    if (known.size > 600) for (const [id, k] of known) if (now - k.said > KNOWN_EVERY_S) known.delete(id);
+  }
+
   //: What you have done to somebody near, remarked on by them.
   function remark(people) {
     const s = v.street?.();
     if (!s) return;
     const near = people.filter((e) => e.person && !e.ride && !e.fall && Math.abs(e.x - s.you.x) < 32 && Math.abs(e.z - s.you.z) < 32 && Boolean(e.indoors) === Boolean(s.you.indoors))
       .map((e) => ({ id: e.id, x: e.x, z: e.z, yaw: e.yaw, moving: Boolean(e.moving), speed: e.speed || 0, down: Boolean(e.down), activity: e.activity, phone: v.onPhone(e), pair: Boolean(e.chat && e.talking), entry: e }));
-    for (const { kind, who } of manners.step({ ...s, t: now, people: near, you: { ...s.you, busy: Boolean(S.conv) || s.you.busy } })) exclaim(kind, who.car ? v.driver?.(who) : who.entry);
+    for (const { kind, who } of manners.step({ ...s, t: now, people: near, you: { ...s.you, busy: Boolean(S.conv) || s.you.busy } })) { exclaim(kind, who.car ? v.driver?.(who) : who.entry); wronged(kind, who); }
   }
 
   return {
@@ -261,6 +283,8 @@ export function createTalkBar(v) {
     mouthOf, exclaim, ring, end, speak, state: S,
     //: Something you have just done, for whoever is near to remark on (street-manners.mjs ``did``).
     did: (kind, at) => manners.did(kind, at),
+    //: They have something against you from now on ("punched": afraid; "shove": sore).
+    wronged: (kind, id) => wronged(kind, { id }),
     //: Someone about to speak as ``role``: when each word of it is said, fetched beforehand (their deeds go by it).
     warm(person, role) { if (!S.ready || !S.voices || !person) return; const voice = person.id === "!you" ? playerVoice(person.sex) : voiceFor(person); for (const k of new Set(linesOf(role).map((l) => clipFor(l.id, voice)?.pack).filter(Boolean))) packMeta(k); },
     //: Said by anyone, outside a conversation (a robbery's words): {took, beat} s, or null when the script is
@@ -316,7 +340,7 @@ export function createTalkBar(v) {
         if (now > S.nextCall) { S.nextCall = now + CALLS_EVERY_S[0] + Math.random() * (CALLS_EVERY_S[1] - CALLS_EVERY_S[0]); const kinds = v.callers(); if (kinds.length) ring(kinds[Math.floor(Math.random() * kinds.length)]); }
       }
       if (now - S.heardAt > 0.8) { S.heardAt = now; listen(people); }
-      listenIn(people); remark(people);
+      listenIn(people); remark(people); recognize(people);
       draw();
     },
   };

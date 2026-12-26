@@ -26,7 +26,7 @@
 //   phoneMonologue(person, ctx) -> {id, doing, lines: [line], stare, close} or null
 //       their half of a call, by what they are doing (ctx.doing: doingOf), then their type; ``stare``: said
 //       to you for listening; ``close``: into the telephone, with you stood right there.
-//   doingOf(entry, {hour, kindAt}) -> what they are doing, in the calls' words (DOING), or null: no call fits
+//   doingOf(entry, {hour, kindAt, dogOf}) -> what they are doing, in the calls' words (DOING), or null: no call fits
 //   react(kind, person, ctx) -> line   what you did to them (street-manners.mjs); reactKinds(): all there are.
 //       Said in their temper (temperOf: hothead joker nervous cold chatty), which stays with them.
 //   clerkSay(kind, moment, ctx) -> line   kind: clerk.mjs CLERK_KINDS; moment: greet how hurry
@@ -249,7 +249,7 @@ const TRADE = { street_cleaner: "sweeping", construction: "building_site", secur
 const COUNTER = new Set(["clerk", "grocer", "barista", "baker", "stylist", "laundry_attendant", "attendant", "pharmacist", "pharmacy_tech", "bartender", "server"]);
 //: What they are doing, by what their day says of them ({activity, moving, speed, gesture, carrying, person,
 //: dog, child}). ``kindAt(entry)``: the kind of place they are outside or in ("bar", "gym", "food"...), where known.
-export function doingOf(e = {}, { hour = 12, kindAt = () => null } = {}) {
+export function doingOf(e = {}, { hour = 12, kindAt = () => null, dogOf = null } = {}) {
   const a = String(e.activity || "").toLowerCase(), p = e.person || {}, role = p.job?.role || p.job || p.role, late = hour >= 21.5 || hour < 4, at = kindAt(e), share = (n, k) => hash32(String(p.id ?? e.id), k) % n;
   if (e.down || /hurt|running from|fleeing|talking with you/.test(a)) return null;
   if (/watch(ing)? (the|a|what)|crash|fight/.test(a)) return "watching_trouble";
@@ -264,7 +264,7 @@ export function doingOf(e = {}, { hour = 12, kindAt = () => null } = {}) {
   if (/at a table/.test(a)) return "eating_alone";
   if (e.gesture?.kind === "sit" || /bench/.test(a)) return e.indoors ? "eating_alone" : "bench";
   if (e.child) return "pushing_child";
-  if (e.dog) return "dog";
+  if (e.dog || dogOf?.(e)) return "dog";
   if (e.moving && ((e.speed || 0) > 2.2 || /jog|running/.test(a))) return "running";
   if (/back to the car/.test(a)) return share(3, "ticket") ? "lost_car" : "ticket";
   if (/^to (sport|gym)/.test(a) || at === "gym") return "gym";
