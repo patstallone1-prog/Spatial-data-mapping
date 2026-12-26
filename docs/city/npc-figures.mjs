@@ -934,9 +934,12 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     const B = boneMap(skeleton), inv = new THREE.Matrix4(), at = (b) => new THREE.Vector3().setFromMatrixPosition(inv.copy(skeleton.boneInverses[skeleton.bones.indexOf(b)]).invert()).applyMatrix4(m.bindMatrixInverse), P = g.attributes.position, v = new THREE.Vector3(), I = g.index.array, keep = [];
     if (!B.leftleg || !B.rightleg || !B.leftupleg || !B.rightupleg) return;
     const legs = [[at(B.leftupleg), at(B.leftleg)], [at(B.rightupleg), at(B.rightleg)]], down = (q, [a, b]) => { const ax = b.x - a.x, ay = b.y - a.y, az = b.z - a.z; return ((q.x - a.x) * ax + (q.y - a.y) * ay + (q.z - a.z) * az) / (ax * ax + ay * ay + az * az); }, off = (q, [a, b], t) => [q.x - a.x - (b.x - a.x) * t, q.y - a.y - (b.y - a.y) * t, q.z - a.z - (b.z - a.z) * t];
-    const HEM = 0.97, T = new Float32Array(P.count), long = legs[0][0].distanceTo(legs[0][1]);
+    const mid = legs[0][0].clone().add(legs[1][0]).multiplyScalar(0.5), HEM = 0.97, T = new Float32Array(P.count), long = legs[0][0].distanceTo(legs[0][1]);
     for (let i = 0; i < P.count; i += 1) {
-      v.fromBufferAttribute(P, i); const L = [0, 1].map((k) => { const t = down(v, legs[k]), o = off(v, legs[k], t); return [Math.hypot(...o), t, o, legs[k]]; }).sort((a, b) => a[0] - b[0])[0], t = T[i] = L[1]; if (t < 0.12) continue;
+      v.fromBufferAttribute(P, i); const L = [0, 1].map((k) => { const t = down(v, legs[k]), o = off(v, legs[k], t); return [Math.hypot(...o), t, o, legs[k]]; }).sort((a, b) => a[0] - b[0])[0], t = T[i] = L[1], waist = Math.max(0, Math.min(1, (0.1 - t) / 0.2));
+      // (The waistband lies in close, under the shirt's hem.)
+      if (waist) { const y = v.x - mid.x, z = v.z - mid.z, r = Math.hypot(y, z) || 1e-6, inn = Math.min(r * 0.12, long * 0.035) * waist; P.setXYZ(i, v.x - (y / r) * inn, v.y, v.z - (z / r) * inn); }
+      if (t < 0.12) continue;
       const u = Math.min(1, (t - 0.12) / (HEM - 0.12)), l = L[0] || 1e-6, out = long * (0.03 + 0.075 * u), back = Math.max(0, t - HEM), [a, b] = L[3];
       // (What hangs past the hem is brought up to it, so the edge is clean.)
       P.setXYZ(i, v.x + (L[2][0] / l) * out - (b.x - a.x) * back, v.y + (L[2][1] / l) * out - (b.y - a.y) * back, v.z + (L[2][2] / l) * out - (b.z - a.z) * back);
