@@ -1,19 +1,22 @@
 # 179. Street talk: the plan for rewriting what people say
 
-Status, 26 December 2026: reactions, danger, robbing and the police are written, read and in the script; the rest is being written. Nothing is recorded yet.
+Status, 26 December 2026: every part is written, read line by line and in the script, and both games choose from it. None of it is recorded yet: until it is, a line is shown as text.
+What was reached is beside each aim below; what differs from the plan is said where it differs.
 
 ## 1. What is wrong now, counted
 
-`docs/city/npc-script.json` holds 1,845 lines.
+`docs/city/npc-script.json` held 1,845 lines; it holds about 15,000 now.
 
-| Measure | Now | Aim |
-| --- | --- | --- |
-| Lines with any rough word | 0.3% | 25 to 35% of adults' lines (none from children) |
-| Lines with sorry, thanks, please, okay, hon, dear | 9.5% | under 2%, and then meant or sarcastic |
-| Words a line, middle value | 8, with 8% over 20 words | 6, and 2% over 16 |
-| Phone calls | 25, and only by type of person: none knows what its speaker is doing | 260, chosen by what they are doing |
-| Reactions to you | 10 kinds, 7 to 16 lines each | 34 kinds, 40 lines each |
-| Clerk moments with only a shared line for every shop | 7 of 9 | none |
+| Measure | Before | Aim | Reached |
+| --- | --- | --- | --- |
+| Lines with any rough word | 0.3% | 25 to 35% of adults' lines (none from children) | reactions 27%, robbing 25%, street talk 22%, calls 18%, police 16%, overheard 11%, clerks 9%, officials 6%, the faces 3%; children none |
+| Lines with sorry, thanks, please, okay, hon, dear | 9.5% | under 2%, and then meant or sarcastic | 0.1 to 1.7%; robbing and officials 2.2%; the faces 5% (Fiona says please and means none of it) |
+| Words a line, middle value | 8, with 8% over 20 words | 6, and 2% over 16 | 5 to 7; calls and the faces 8. Over 16 words: calls 2.7%, all else under 1% |
+| Phone calls | 25, and only by type of person: none knows what its speaker is doing | 260, chosen by what they are doing | 214, by what they are doing (298 were written; the rest were cut as dull, or as one story too often) |
+| Reactions to you | 10 kinds, 7 to 16 lines each | 34 kinds, 40 lines each | 53 kinds, 40 or more each and 30 a child's |
+| Clerk moments with only a shared line for every shop | 7 of 9 | none | none |
+
+Fewer rough words than was aimed at, on purpose: people swear where that person would, and a clerk, a bank or a mother on the telephone is not that place.
 
 The deeper fault: people explain themselves to you. They tell a stranger a whole small story, kindly, in full sentences. People in a
 street want something, are in the middle of something, and do not owe you a sentence.
@@ -57,23 +60,23 @@ no instructions for real crimes.
 
 ## 5. Everything that is written, and how much
 
-Each "line" below is a different thing to say, not a rewording.
+Each "line" below is a different thing to say, not a rewording. The last column is what is in the script.
 
-| Where | Situations | Lines each | Lines |
-| --- | --- | --- | --- |
-| **You bump, block, stare, follow, honk, cut in, splash, block a car, stand in a doorway, film them** and the rest of today's reactions | 34 | 40 (8 for each of 5 tempers) | 1,360 |
-| **You are dangerous**: a gun out, a shot, a fist, someone down, a car mounted on the pavement, blood on you, a chase going by, police about | 14 | 30 | 420 |
-| **Robbing somebody or a till**: comply, freeze, run, fight, nothing on them, calls it in, after | 17 | 40 | 680 |
-| **Someone you know by sight**: friend, cool, sore, scared, owes you | 5 | 40 | 200 |
-| **Street conversations** you start (hint words): today's 30 topics and 30 new | 60 | about 55 (openers, 3 or 4 answers each way, a second step) | 3,300 |
-| **Behind a counter**: 22 kinds of shop, 9 moments | 198 | 8 | 1,580 |
-| **Police**: noticing, telling you to stop, ticket, search, chase, losing you, arrest, letting go, radio | 22 | 30 | 660 |
-| **Ambulance, hospital, court, bank, lawyer, boss, landlord, driver** | 28 | 14 | 390 |
-| **The four known faces** (fences and buyers) | 4 people, 17 moments | 8 | 540 |
-| **Two people talking** near you, picked by who and where they are | 150 talks | 6 turns | 900 |
-| **On the phone to a friend**, by what they are doing | 260 calls | 6 to 9 | 1,950 |
-| **Texts** | 40 | 8 | 320 |
-| **Total** | | | **about 12,300** |
+| Where | Situations | Lines each | Lines | Written |
+| --- | --- | --- | --- | --- |
+| **You bump, block, stare, follow, honk, cut in, splash, block a car, stand in a doorway, film them** and the rest of today's reactions | 34 | 40 (8 for each of 5 tempers) | 1,360 | 2,444 with the next two |
+| **You are dangerous**: a gun out, a shot, a fist, someone down, a car mounted on the pavement, blood on you, a chase going by, police about | 14 | 30 | 420 | - |
+| **Robbing somebody or a till**: comply, freeze, run, fight, nothing on them, calls it in, after | 17 | 40 | 680 | 629 |
+| **Someone you know by sight**: friend, cool, sore, scared, owes you | 5 | 40 | 200 | - |
+| **Street conversations** you start (hint words): today's 30 topics and 30 new | 60 | about 55 (openers, 3 or 4 answers each way, a second step) | 3,300 | 3,704 |
+| **Behind a counter**: 22 kinds of shop, 9 moments | 198 | 8 | 1,580 | 1,456 |
+| **Police**: noticing, telling you to stop, ticket, search, chase, losing you, arrest, letting go, radio | 22 | 30 | 660 | 741 |
+| **Ambulance, hospital, court, bank, lawyer, boss, landlord, driver** | 28 | 14 | 390 | 668 |
+| **The four known faces** (fences and buyers) | 4 people, 17 moments | 8 | 540 | 539 |
+| **Two people talking** near you, picked by who and where they are | 150 talks | 6 turns | 900 | 149 talks, 1,231 |
+| **On the phone to a friend**, by what they are doing | 260 calls | 6 to 9 | 1,950 | 214 calls, 1,922 |
+| **Texts** | 40 | 8 | 320 | 38 moments, 499 |
+| **Total** | | | **about 12,300** | about 13,800 |
 
 ### How the game picks a call
 
@@ -92,7 +95,7 @@ Each "line" below is a different thing to say, not a rewording.
 
 ### Phone calls, by what the person is doing
 
-Each has at least 8 calls (10 where people do it most), written so the doing is in the words:
+Each has 6 to 8 calls (15 for somebody something has just happened to), written so the doing is in the words, and no story is told in more than two:
 walking to work late; walking home beaten; on a smoke break; waiting at a bus stop; on the bus; waiting to cross; queueing for food;
 eating alone; carrying shopping; looking for the parked car; sitting in a parked car; getting a ticket; walking a dog; running; at the gym
 door; pushing a child; locking a bicycle; standing outside a bar; walking home from one; on a bench; delivering; driving a cab between
@@ -114,6 +117,9 @@ the gaps are where the other person speaks. A call can be cut off by you: each h
    far, and says where it was said. A line that is not put in its own moment goes, and so does one that hands back words of its card or its scene. For a
    telephone call: what is the caller doing, and what is it about and with whom.
 5. **I read** at least 40 lines from every section, and any section with more than one bad line in ten is written again.
+   What came of it: the model wrote whole telephone calls best when it wrote both halves and one was kept; it wrote street talk, counters and overheard talk
+   well after sorting; it was poor at reactions of three words, at officials and at texts, and those are mostly written by hand. Of the single lines about
+   5,600 are the model's and 4,500 ours; of the calls 150 and 64; of the overheard talks 129 and 20; of the texts 41 and 458; the faces are all ours.
 6. **In the script's own format** (`tools/npc-voices/src/*.txt`), so the builder, the ids, the voices and the tests go on working.
 
 ## 7. What changes in the game's code
