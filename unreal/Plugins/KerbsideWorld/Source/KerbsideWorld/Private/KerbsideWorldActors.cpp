@@ -398,6 +398,11 @@ void AKerbsideWalker::Hold(const FVector2D& At, float Yaw)
     HeldAt = At; HeldYaw = Yaw;
 }
 
+void AKerbsideWalker::HoldStill()
+{
+    if (!bHeldFast) Hold(FVector2D(GetActorLocation()), Heading);
+}
+
 void AKerbsideWalker::LetGo()
 {
     if (!bHeldFast) return;

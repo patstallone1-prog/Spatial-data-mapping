@@ -121,6 +121,8 @@ public:
     void StandIn(const FVector& Feet, float Yaw);
     /** In someone's hands (KerbsidePlay.h): walked to ``At`` and turned to ``Yaw`` by them, doing HeldAct. */
     void Hold(const FVector2D& At, float Yaw);
+    /** Caught: held where you are at this moment, your run at an end. */
+    void HoldStill();
     void LetGo();
     /** Turned to a way at once (carried over a sill: KerbsideGlass.h). */
     void FaceNow(float Yaw) { Heading = Yaw; SetActorRotation(FRotator(0.f, Yaw, 0.f)); }
