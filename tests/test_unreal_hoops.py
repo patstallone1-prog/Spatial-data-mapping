@@ -76,3 +76,23 @@ def test_a_courts_sounds_are_made_quiet_at_both_ends(tmp_path: Path) -> None:
         with wave.open(str(path)) as f:
             x = np.frombuffer(f.readframes(f.getnframes()), "<i2") / 32768
         assert abs(x[0]) < 0.01 and abs(x[-1]) < 0.01 and 0.05 < np.abs(x).max() <= 1.0, path.name
+
+
+def test_an_old_basket_is_cleared_and_the_court_under_it_left() -> None:
+    import hoops_old_baskets as old
+    (left, right) = old.baskets([{"x": 1000.0, "y": 500.0, "yaw": 30.0, "l": 2400.0, "ends": [-1, 1]}])
+    import math
+    along = (math.cos(math.radians(30)), math.sin(math.radians(30)))
+    assert math.isclose(right["post"][0], 1000 + along[0] * 1245) and math.isclose(left["board"][1], 500 - along[1] * 1080)
+
+    def holds(box, p):
+        (m, h, turn) = box
+        c, s, dx, dy = math.cos(math.radians(-turn)), math.sin(math.radians(-turn)), p[0] - m[0], p[1] - m[1]
+        return abs(c * dx - s * dy) <= h[0] and abs(s * dx + c * dy) <= h[1] and abs(p[2] - m[2]) <= h[2]
+    found = old.boxes(right, 20.0)
+    at = lambda d, side, z: (1000 + along[0] * d - along[1] * side, 500 + along[1] * d + along[0] * side, 20 + z)  # noqa: E731
+    for p in (at(1245, 0, 0), at(1245, 8, 350), at(1083, 90, 387), at(1083, -90, 282), at(1040 - 24, 0, 305), at(1245, 5, 340)):
+        assert any(holds(b, p) for b in found), p
+    # Its lines, the ground a step from the post, and a fence 60 cm behind it.
+    for p in (at(1200, 0, 1), at(1220, 0, 0), at(1310, 0, 300)):
+        assert not any(holds(b, p) for b in found), p

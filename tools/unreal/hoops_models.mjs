@@ -11,6 +11,9 @@ import { resolve } from "node:path";
 import { Document, NodeIO } from "@gltf-transform/core";
 import * as THREE from "three";
 import { BALL_R } from "../../docs/city/hoops/ball.mjs";
+import { loadCity } from "../../server/city/http.mjs";
+import { frameOf } from "../../server/live/district.mjs";
+import { courtsOf } from "../../server/live/hoops.mjs";
 import { hoopGeometry } from "../../docs/city/hoops/hardware.mjs";
 
 const out = process.argv[2]; if (!out) throw new Error("node tools/unreal/hoops_models.mjs <out dir>");
@@ -27,4 +30,7 @@ for (let i = 0; i < W.length; i += 1) { const c = [C[i * 3], C[i * 3 + 1], C[i *
 await put("SM_Basket", basket, uv);
 const ball = new THREE.SphereGeometry(BALL_R, 64, 40), T = ball.attributes.uv.array; for (let i = 1; i < T.length; i += 2) T[i] = 1 - T[i];
 await put("SM_Ball", ball, T);
+// Where the map's courts are (cm, Unreal's way round): hoops_old_baskets.py takes the baskets of an earlier export out there.
+const courts = courtsOf([], frameOf(loadCity().canon.projection)).map((c) => ({ x: c.x * 100, y: c.z * 100, yaw: (-c.a * 180) / Math.PI, l: c.l * 100, ends: c.s === "basketball" ? [-1, 1] : [-1] }));
+writeFileSync(resolve(out, "courts.json"), JSON.stringify(courts));
 writeFileSync(resolve(out, "models.json"), JSON.stringify({ schema: "kerbside.unreal_hoops/1", palette, triangles: said }, null, 1)); console.log(JSON.stringify({ palette, said }));

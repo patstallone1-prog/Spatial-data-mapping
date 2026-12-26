@@ -2527,6 +2527,7 @@ function buildCourts(ground) {
     baskets.instanceMatrix.needsUpdate = true;
     baskets.castShadow = baskets.receiveShadow = true;
     baskets.name = "court-baskets";
+    baskets.userData.exportSkip = true;   // (Unreal stands its own, with nets: KerbsideHoops.cpp, docs/181)
     groups.ground.add(baskets);
   } else if (hoops.length) {
     const board = new THREE.InstancedMesh(
@@ -2573,6 +2574,7 @@ function buildCourts(ground) {
     });
     for (const mesh of [board, rim, pole, ...(supports ? [supports] : [])]) {
       mesh.instanceMatrix.needsUpdate = true;
+      mesh.userData.exportSkip = true;
       groups.ground.add(mesh);
     }
   }
