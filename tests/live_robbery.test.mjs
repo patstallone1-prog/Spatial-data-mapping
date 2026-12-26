@@ -127,7 +127,7 @@ test("in a chase no id is ever on the screen, nor what an officer thinks of you,
 });
 
 test("caught at a run: held where you really stopped, down by the one captured fall, and lying there till the arrested shot is dark", async () => {
-  const c = city("crowbar"); await c.step(2); const P = c.play, you = c.live.player; you.said = true; P.police.wanted({ offence: "o1", crime: "robbery", severity: 5 }, { x: P.at.x, z: P.at.z, driving: false }); await c.step(5);
+  const c = city("crowbar"); await c.step(2); const P = c.play, you = c.live.player; you.said = true; c.p.hands = null; P.police.wanted({ offence: "o1", crime: "robbery", severity: 5 }, { x: P.at.x, z: P.at.z, driving: false }); await c.step(5);
   for (let k = 0; k < 1500 && !P.hold; k += 1) { const u = P.police.units().find((q) => q.siren); if (k % 40 === 0 && u && !P.police.units().some((q) => q.officer)) c.to(u.x + 4, u.z); await c.step(1); } assert.equal(P.hold, "arrest", "held");
   // (Unreal is a moment ahead: you came to a stop three metres on.)
   const on = { x: you.x + 3, z: you.z }; Object.assign(you, on); await c.step(4);

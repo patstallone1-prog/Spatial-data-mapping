@@ -100,7 +100,7 @@ function doing(R, M, dt, me) {
   if (q.do === "glance") {
     if (q.t < S.react_s) return out;   // (a moment before it sinks in)
     // (Over the shoulder first, at what is behind them; then round to it, head and body: that can be read. In view, at once.)
-    out.turn = face; out.glance = !M.sees && q.t < S.react_s + S.over_s;
+    q.round ||= M.sees || q.t >= S.react_s + S.over_s; out.turn = face; out.glance = !q.round;
     if (q.t > S.react_s + (M.level === "suspicious" ? S.quick_s : S.glance_s)) M.step = M.level === "suspicious" ? { do: "go", t: 0 } : null;
     return out;
   }
