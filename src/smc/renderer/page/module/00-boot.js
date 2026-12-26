@@ -857,6 +857,18 @@ function applyBuildingShapes(data, shapes) {
   return applied;
 }
 applyBuildingShapes(DATA, BUILDING_SHAPES);
+//: A garage at the foot of a tower was given the tower's height (the laser's middle reading over both): the one between the
+//: Fontana towers stood as a third slab, 55 m tall. A garage as tall as a tower that touches it is its podium, two storeys.
+const PODIUM_M = 7, PODIUM_FROM_M = 30;
+function settlePodiums(data) {
+  const near = (a, b) => a.some((p) => b.some((q) => Math.abs(p[0] - q[0]) < 5e-5 && Math.abs(p[1] - q[1]) < 4e-5));
+  const tall = (data?.ways || []).filter((w) => w.kind === "building" && w.height_m > PODIUM_FROM_M && w.points?.length);
+  let n = 0;
+  for (const w of tall) if (w.tags?.building === "parking" && !w.tags["building:levels"]
+    && tall.some((t) => t !== w && t.tags?.building !== "parking" && Math.abs(t.height_m - w.height_m) < 2 && near(t.points, w.points))) { w.height_m = PODIUM_M; w.height_source = "podium_of_its_tower"; n += 1; }
+  return n;
+}
+settlePodiums(DATA);
 //: The hero buildings that stand in this page's world (docs/heroes.json, module 25d), their
 //: generated houses and private drives taken out of it: a hero stands here if one of the houses it
 //: takes the place of does, or, where it takes none (a flight of terraces), if its point is in the box.

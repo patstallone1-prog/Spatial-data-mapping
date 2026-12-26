@@ -211,3 +211,10 @@ test("a terraced landmark: what its model leaves open is paved level by level, n
   const [part] = heroFill({ cell: 0.5, looks: [["brick", 1, 0, 0]], pave: [[0, 0, 4, 2, 150, 0]], walls: [[0, 0, 4, 0, 150, null, 0]] }, 10, () => 9);
   const ys = part.at.filter((_, n) => n % 3 === 1); assert.equal(part.at.length, 4 * 9); assert.equal(Math.max(...ys), 11.5); assert.equal(Math.min(...ys), 8.6); assert.equal(part.tint.length, part.at.length);
 });
+
+test("a garage given the height of the tower on it is its podium; one that stands alone keeps its own", () => {
+  const settle = new Function(`const PODIUM_M = 7, PODIUM_FROM_M = 30; ${lift(module("00"), "settlePodiums")}; return settlePodiums;`)();
+  const at = (x) => [[x, 37], [x + 0.0002, 37], [x + 0.0002, 37.0002]], b = (height_m, building, x) => ({ kind: "building", height_m, tags: { building }, points: at(x) });
+  const data = { ways: [b(54.9, "residential", -122), b(54.9, "parking", -122), b(54.9, "parking", -122.1), b(26, "parking", -122)] };
+  assert.equal(settle(data), 1); assert.deepEqual(data.ways.map((w) => w.height_m), [54.9, 7, 54.9, 26]);
+});
