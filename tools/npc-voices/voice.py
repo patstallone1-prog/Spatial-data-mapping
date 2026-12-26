@@ -62,10 +62,26 @@ TYPE_VOICE = {
 }
 
 
+# What nothing in either game asks for yet (docs/179, "Who can say what"): in the script, not recorded.
+UNASKED = {"clerk": {"closing", "notmine"}, "react": {"film", "known_owes", "honk_long"}, "call": {"parked_car", "on_bus", "pushing_child"},
+           "police": {"clean", "warning"}, "ambulance": {"ride"}, "doctor": {"exam"}, **{r: None for r in ("reception", "judge", "bailiff", "clerk_window", "banker", "lawyer", "boss", "landlord")}}
+
+
+def asked(doc):
+    """The script without them."""
+    doc["clerk"] = {k: {m: v for m, v in moments.items() if m not in UNASKED["clerk"]} for k, moments in doc["clerk"].items()}
+    doc["react"] = {k: v for k, v in doc["react"].items() if k not in UNASKED["react"]}
+    doc["monologues"] = [m for m in doc["monologues"] if m["doing"] not in UNASKED["call"]]
+    doc["service"] = {r: {m: v for m, v in moments.items() if m not in (UNASKED.get(r) or ())} for r, moments in doc["service"].items()
+                      if UNASKED.get("clerk_window" if r == "clerk" else r, ()) is not None}
+    return doc
+
+
 def jobs_for_script():
     """Every clip wanted: (pass, priority, group, voice, line). Pass 1 gives each line two voices;
-    passes 2 and 3 give the street talk and the reactions the rest of the people's own voices."""
-    doc = json.loads(SCRIPT.read_text(encoding="utf-8"))
+    passes 2 and 3 give the street talk and the reactions the rest of the people's own voices.
+    Within a pass: reactions, robbing, police, counters and the known faces, street talk, overheard, calls, officials."""
+    doc = asked(json.loads(SCRIPT.read_text(encoding="utf-8")))
     said, mine, theirs = [], [], []          # (priority, group, line, casting)
 
     def add(rank, group, lines, casting="two"):
@@ -82,12 +98,12 @@ def jobs_for_script():
 
     for kind, moments in doc["clerk"].items():
         for lines in moments.values():
-            add(0, f"clerk.{kind}", lines)
+            add(3, f"clerk.{kind}", lines)
     for kind, lines in doc["react"].items():
-        add(1, f"react.{kind}", lines, "core")
+        add(0, f"react.{kind}", lines, "core")
     for topic in doc["talk"]:
-        tree(2, f"talk.{topic['id']}", topic, "core")
-    add(2, "leave", doc["leave"]["replies"], "core")
+        tree(4, f"talk.{topic['id']}", topic, "core")
+    add(4, "leave", doc["leave"]["replies"], "core")
     mine.extend(("leave", line) for line in doc["leave"]["you"])
     # The player's own at a crime or a sale; a face's lines and the sums they pay, in their voice alone.
     faces = json.loads(RULES.read_text(encoding="utf-8"))["contacts"]["people"]
@@ -102,22 +118,22 @@ def jobs_for_script():
             add(1, f"serv.{role}.{moment}", lines, "core")
     for role in ("police", "ambulance"):
         for moment, lines in doc["service"][role].items():
-            add(3, f"serv.{role}.{moment}", lines)
+            add(2, f"serv.{role}.{moment}", lines)
     for role, moments in doc["service"].items():
         if role not in ("police", "ambulance"):
             for lines in moments.values():
-                add(5, f"serv.{role}", lines)
+                add(7, f"serv.{role}", lines)
     for call in doc["calls"]:
         tree(6, f"call.{call['id']}", call, "two")
     for talk in doc["overheard"]:
-        add(7, "overheard." + str(int(hashlib.sha1(talk["id"].encode()).hexdigest(), 16) % 6), talk["turns"], "any")
+        add(5, "overheard." + str(int(hashlib.sha1(talk["id"].encode()).hexdigest(), 16) % 6), talk["turns"], "any")
     for mono in doc["monologues"]:
         whole = [*mono["lines"], mono["stare"], mono["close"]]
         for line in whole:
             line.setdefault("who", {}).setdefault("types", mono.get("types", ["local"]))
-        add(8, f"phone.{mono['doing']}", whole, "any")
+        add(6, f"phone.{mono['doing']}", whole, "any")
 
-    jobs = [(1, 1, group, voice, line) for group, voice, line in theirs]
+    jobs = [(1, 3, group, voice, line) for group, voice, line in theirs]
     for rank, group, line, casting in said:
         who = line.get("who", {})
         ages = {a for t in who.get("types", ["local"]) for a in TYPE_VOICE[t][0]}
