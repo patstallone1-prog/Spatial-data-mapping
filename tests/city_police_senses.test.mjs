@@ -57,7 +57,7 @@ test("d) out of sight: to where you were, on the way you went, looks to the side
   assert.ok(hides.length >= 2 && hides.length <= W.hunt.hides && hides[0].door && hides.some((p) => p.x > 6), JSON.stringify(hides));
   const H = huntOf(R, last, { hides, corners: [{ x: 0, z: -80 }, { x: 60, z: -80 }] }), me = { x: 0, z: 0, yaw: 0 }, did = [], yaws = new Set(); let t = 0;
   for (; t < 200; t += 0.1) { const q = huntStep(R, H, 0.1, me, { clear }); if (!q) break; if (did.at(-1) !== q.do) did.push(q.do); if (q.do === "look") yaws.add(Math.round(turned(0, q.turn) * 10)); if (q.go) { const L = Math.hypot(q.go.x - me.x, q.go.z - me.z) || 1, v = Math.min(L, (q.run ? 4.7 : 1.6) * 0.1); me.yaw = yawTo(me, q.go); me.x += (q.go.x - me.x) / L * v; me.z += (q.go.z - me.z) / L * v; } }
-  assert.deepEqual(did, ["run", "look", "check", "sweep"]); assert.equal(yaws.size, 3, "left, right and behind"); assert.ok(t > 15 && t < 200, `${t}`);
+  assert.deepEqual(did, ["run", "look", "check", "sweep"]); assert.equal(yaws.size, 4, "on the way you went, left, right and behind"); assert.ok(t > 15 && t < 200, `${t}`);
 });
 
 const W2 = 17, nodes = [], edges = [], id = (i, j) => i * W2 + j; for (let i = 0; i < W2; i += 1) for (let j = 0; j < W2; j += 1) { nodes.push({ x: (i - 8) * 100, z: (j - 8) * 100, drive: true }); edges.push([[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => [i + a, j + b]).filter(([a, b]) => a >= 0 && b >= 0 && a < W2 && b < W2).map(([a, b]) => ({ to: id(a, b), length: 100, drive: true, walk: true }))); }
@@ -80,4 +80,17 @@ test("the paces the rules know are the walker's own", () => {
 
 test("b) whoever is driving sees less than the same one pulled up", () => {
   const you = { x: 4, z: -30, speed: 0 }, car = (v) => sees(R, { ...eye, car: true, v }, you); assert.ok(car(10) > 0 && car(10) < car(0)); assert.equal(car(0), sees(R, eye, you));
+});
+
+test("c) noticed can be read: he turns head and body to you, walks up facing you with no look still going on, and stands facing you", async () => {
+  const { scene, SCENES } = await import("../scripts/officer_senses.mjs"), r = await scene({ ...SCENES["drop something behind him"], seconds: 20 }), me = SCENES["drop something behind him"].start;
+  const off = (q) => { const w = Math.atan2(-(me.x - q.x), -(me.z - q.z)); return Math.abs(Math.atan2(Math.sin(w - q.yaw), Math.cos(w - q.yaw))); };
+  const go = r.rows.filter((q) => q.moving && q.doing === "go"); assert.ok(go.length > 10, "he comes over");
+  for (const q of go) { assert.equal(q.look, "", `walks with a look on at ${q.t.toFixed(1)}`); assert.ok(off(q) < 0.45, `walks up ${off(q).toFixed(2)} rad off you at ${q.t.toFixed(1)}`); }
+  assert.ok(r.rows.some((q) => q.t < go[0].t && off(q) < 0.3), "round to you before the first step");
+  const there = r.rows.filter((q) => q.t > go.at(-1).t + 0.6 && q.doing === "check"); assert.ok(there.length > 20); for (const q of there) assert.ok(off(q) < 0.4 && !q.look, `has you before him and looks elsewhere at ${q.t.toFixed(1)}`);
+});
+test("d) looking round begins with the way you were last seen to go, then the sides and behind", () => {
+  const H = huntOf(R, { x: 0, z: 0, yaw: 0.7, speed: 0 }), turns = []; let q; for (let t = 0; t < 12 && (q = huntStep(R, H, 0.1, { x: 0, z: 0, yaw: 2 })); t += 0.1) if (q.do === "look" && turns.at(-1) !== q.turn) turns.push(q.turn);
+  assert.deepEqual(turns.map((v) => Number((v - 0.7).toFixed(2))), [0, 1.57, -1.57, 3.14]);
 });

@@ -298,6 +298,8 @@ void AKerbsidePlay::ReadYou(const TSharedPtr<FJsonObject>& You)
             if (HasNum(Place, TEXT("z"))) Who->StandIn(FVector(At, Num(Place, TEXT("z"))), Yaw);
             else Who->StandAt(At, Yaw, false);
         }
+        // (Caught: held where you are, there and then. Where the city last heard of you is some metres back, and you ran on the spot to it.)
+        else if (bHold && Flag(Place, TEXT("still"))) Who->HoldStill();
         else if (bHold) Who->Hold(At, Yaw);
         Placed = N;
     }
@@ -823,7 +825,10 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
         // Red for a death, blue for an arrest, as the app has them.
         const bool bFatal = MomentKind == TEXT("fatal");
         const float In = FMath::Clamp(static_cast<float>(Now - MomentAt) / .5f, 0.f, 1.f);
-        Hud->DrawRect(FLinearColor(bFatal ? .3f : .01f, bFatal ? 0.f : .04f, bFatal ? .01f : .28f, .62f * In), 0.f, 0.f, W, H);
+        // An arrest goes on into the dark, stays so while you are put back, and comes up under the next card: nobody is seen getting up through anybody.
+        const float For = static_cast<float>(Now - MomentAt), Dark = bFatal || MomentKind != TEXT("arrested") ? 0.f : MomentLines.Num() ? 1.f - FMath::Clamp((For - 1.2f) / .8f, 0.f, 1.f) : FMath::Clamp((For - .4f) / .8f, 0.f, 1.f);
+        const float Under = bFatal || !MomentLines.Num() || MomentKind != TEXT("arrested") ? In : 1.f;
+        Hud->DrawRect(FMath::Lerp(FLinearColor(bFatal ? .3f : .01f, bFatal ? 0.f : .04f, bFatal ? .01f : .28f, .62f * Under), FLinearColor(0.f, .003f, .02f, 1.f), Dark), 0.f, 0.f, W, H);
         const float Big = MomentLines.Num() ? 1.7f : 4.f;
         float At = MomentLines.Num() ? H * .3f : H * .42f;
         for (const FString& Line : Wrapped(MomentTitle, Big, W * .8f)) At += Boxed(Line, At, Big, FLinearColor(1.f, 1.f, 1.f, In), 0.f);

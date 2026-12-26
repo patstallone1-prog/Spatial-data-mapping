@@ -91,19 +91,45 @@ their beat, and in a patrol car on its round.
 | Sight | Sharp to 35 degrees either side, weak to 95, nothing behind. 60 m by day, 34 under a street lamp, 14 in the dark. Buildings, vans and buses hide you; a crowd, standing still or crouching helps; running does not. Whoever is driving sees 0.6 as well: an eye on the road. |
 | Knowing you | Clothes and build against the report. In other clothes it takes him three times as long. |
 | Suspicion | 0 to 1. From 0.25 he looks (over the shoulder it came from), from 0.55 he goes over and looks about, at 1 he calls it in and is after you. No sound alone makes 1, nor anything at all while nobody has reported you. |
-| Losing you | To where he last had you, on the way you were going, a look to both sides and behind, the two nearest places to hide, then corner by corner. Not behind every wall. A car slows to 7 m/s to look along a street. |
+| Noticed | Whoever has you in view turns head and body to you, walks up facing you and stands before you; only what is behind him gets a look over the shoulder first. Somebody further down the street from what he heard is nobody to walk up to. |
+| Losing you | To where he last had you, on the way you were going, a look the way you went, to both sides and behind, at head height, the two nearest places to hide, then corner by corner. Not behind every wall. A car slows to 7 m/s to look along a street. |
 | Tiring | Officers tire by the numbers you do (`vitals.stamina`): 0.35 a second at a run, off what their shift has left them (43 to 214 s of running). Run out, a slow walk. It does not come back within a chase. |
 | Together | What one sees is on the radio 2.5 s later, and no more than he saw. One goes to the last place, one heads you off, two to the ways out, the rest where nobody has looked for a minute. |
 
-Twenty-five chases of each kind (`scripts/chase_runs.mjs`, seeds 0 to 24, 25 December, with tiring), twenty minutes at most:
+Twenty-five chases of each kind (`scripts/chase_runs.mjs`, seeds 0 to 24, 25 December, the evening, with tiring), ten minutes at most:
 
 | You | Got away | Held | Still going |
 |---|---|---|---|
 | run on foot | 3 | 22 | 0 |
-| run, then hide | 10 | 15 | 0 |
-| drive | 18 | 2 | 5 |
+| run, then hide | 12 | 13 | 0 |
+| drive | 15 | 9 | 1 |
 
-Driving is easier here than in play: the one who drives in the run meets no traffic.
+Over 90 seeds, driving: away 48, held 36, still going 6 (it was 18, 2 and 5 of 25). A third of all drivers are never seen at all: they go off quietly before anybody is there.
+No chance is thrown for it. What makes the difference (`police.mjs`): with one of them on your tail **one** other goes past you and slows in front, and the rest wait in a line;
+shut in front and behind at under 2 m/s for 1.2 s, or stopped by one of them for 2.5 s, is a stop; a plate one of them read (26 m, 1.4 s) is known to every car, for that car only;
+and a second car is sent to where you are heading. Tried and left out, as they did not help: the way you drove off told by the caller, slower guesses of who is where first, ways out by
+who can be there before you.
+**Held is 4 in 10. The owner, 25 December: that is fine, and made harder or easier in small steps later.** Those runs are on the street map with nobody else on it. In the real city (`server/live`, traffic and all) the car that goes past you
+has **not been seen to happen**: in six drives of up to four minutes no car ever stood in front with another behind. Three of the six ended in a stop, three in none.
+In those three the driver looked out for police cars only, and ran into other cars.
+Driving is still easier here than in play: the one who drives in the run meets no traffic.
+
+### How hard a chase is: the numbers to turn
+
+All in `docs/city/rules.json`. Each was turned once, alone, on the street map (`scripts/chase_runs.mjs`; driving 90 seeds, on foot and hiding 25). As it is: driving away 48, held 36,
+going 6; on foot held 22, away 3; hiding away 12, held 13. Chance alone moves the 90 by about 5 either way and the 25 by about 3, so only the first two are sure.
+
+| Number | Now | What turning it does |
+|---|---|---|
+| `law.chase.by_severity.5.cars` | 4 | More cars, harder to drive away: 2 cars held 19, 6 held 41. The first one to turn for driving. (3 to 6 are the other grades of crime.) |
+| `law.chase.run_ms` | 4.7 | Officers' running pace, on foot only: at 4.2 they held 13 of 25, not 22. The first one to turn for running. |
+| `law.chase.by_severity.5.most_s` | 360 | How long they keep at it before you are away: at 240, away 55 and held 33. Probably easier; it is also what makes a chase long. |
+| `law.senses.sight.reach_m.day` | 60 | How far they see by day (`lamp`, `dark` beside it): at 40, hiding got away 15, held 9. Probably easier. |
+| `law.senses.suspicion.sure_s` | 0.9 | How long in view till he is certain: at 1.8, on foot held 19. Within chance; it is felt more in being noticed than in the count. |
+| `law.chase.boxed_s` | 1.2 | How long shut in, before and behind, till it is a stop: at 3, held 34. Within chance. (`shut_m`, `shut_ms`: how near they must be and how slow you.) |
+| `law.chase.past.brake_ms` | 5 | How much slower than you the car in front goes: at 2, held 30, still going 11. Probably easier. Street map only: not seen in the real city. |
+
+Turned and no use for it: `law.senses.radio.fresh_s` 4 to 8 (held 31), `law.senses.area.siren_ms` 18 to 26 (held 31), `law.senses.hunt.hides` 2 to 4 (the same 13).
 
 No id and nothing an officer thinks is ever on the screen (`tests/live_robbery.test.mjs`): what he thinks is seen from what he does.
 
@@ -121,8 +147,16 @@ Swimming is not slowed. It is one commit (c3057fa53), so that it can be taken ou
 One turn on 25 December, by day, about 17 frames a second (`quality-1225/u3` on the drive). Seen there: an officer running after you, the clock "looking for you" with
 the cars and the time left, "The police see you" in red without a clock, the yellow bar falling as you run, "R: Put your hands up".
 
-**Not seen in Unreal**, only in the rules' own tests and runs: an officer glancing at you, walking over, looking round, a group spreading out, one heading you off, and the
-arrest itself. A second turn for those six pictures took none: the Mac had too little room and Unreal was stopped.
+A second turn that evening, by day (`quality-1225/u4`, 190 pictures), was for six things. **One was seen, the arrest**: the officer kneels over you as you lie in the road, then ARRESTED
+over a blue screen, then the summons on the phone. It had two faults: you ran on the spot for some three seconds after you were held, and at ARRESTED you stood up through the officer.
+And an officer who had noticed you showed you his back: the look over the shoulder, a captured move that turns the body, went on under his walk.
+
+**All three put right and seen the same evening, by day** (`quality-1225/u5`):
+- p132 to p143: the officer turns to you, head and body, comes up facing you with his head level, and stands before you.
+- p167 to p172: from the first picture with "has you on the ground" you no longer run; you go down by the captured fall and lie there, the officer on a knee beside you.
+- p173 to p179: under ARRESTED the picture goes quite dark, and comes up again under the next card with you on your feet and no officer there. Nobody is seen getting up.
+
+**Not seen:** a group spreading out, one heading you off, one looking round for you after losing you, and the car that goes past you: those only in the rules' own tests and runs.
 
 ## 6. What is not so yet
 
