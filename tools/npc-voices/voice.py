@@ -175,6 +175,51 @@ def pitched(audio, ratio):
     return np.frombuffer(out, dtype="<f4").copy()
 
 
+SHOUT = float(os.environ.get("KERBSIDE_SHOUT", "1"))          # how far a shout is raised: 0 leaves it as the voice says it
+
+
+def shouted(line):
+    """How much of a line is shouted, 0 to 1: the voice reads "Run!" as evenly as "Run." (measured, docs/163)."""
+    ends = re.findall(r"[.?!]+", line.get("t") or line["say"])
+    return sum("!" in e for e in ends) / len(ends) if ends else 0.0
+
+
+def raised(audio, up=1.18, formant=1.04, bright=7.0, press=2.0):
+    """A line said as a shout: higher, with the mouth's own shape kept (else it is a chipmunk), brighter, pressed. Its length stays."""
+    n, hop = 1024, 256
+    win = np.hanning(n + 1)[:-1]
+    x = np.concatenate([np.zeros(n), audio.astype(np.float64), np.zeros(n)])
+    at = np.arange(0, len(x) - 1, up)                                       # (faster: higher and shorter)
+    y = np.interp(at, np.arange(len(x)), x)
+    # Back to its length: overlapping pieces, each laid where it fits the one before best.
+    out, weight, size = np.zeros(len(x) + n), np.zeros(len(x) + n), len(x)
+    tail = None
+    for o in range(0, size - n, hop):
+        p, seek = int(o / up), 160
+        if tail is not None:
+            lo = max(0, p - seek); part = y[lo:p + seek + n - hop]
+            if len(part) >= len(tail) + 8:
+                score = np.correlate(part, tail, "valid"); e = np.sqrt(np.convolve(part * part, np.ones(len(tail)), "valid") + 1e-9)
+                p = lo + int(np.argmax(score / e))
+        piece = y[p:p + n]
+        if len(piece) < n: piece = np.pad(piece, (0, n - len(piece)))
+        out[o:o + n] += piece * win; weight[o:o + n] += win
+        tail = y[p + hop:p + n]
+        if len(tail) < n - hop: tail = np.pad(tail, (0, n - hop - len(tail)))
+    y = out[:size] / np.maximum(weight[:size], 0.3)
+    # The spectrum's outline put back to where it was (nearly: a shout opens the mouth), and tilted up.
+    f = np.fft.rfftfreq(n, 1 / RATE); tilt = np.interp(f, [0, 300, 900, 2500, 5000, 9000, 12000], [-4, -2, 0, bright, bright * 0.8, 1, 0])
+    out, weight = np.zeros(size + n), np.zeros(size + n); lift = int(RATE * 0.0016)
+    for o in range(0, size - n, hop):
+        S = np.fft.rfft(y[o:o + n] * win); logm = np.log(np.abs(S) + 1e-7)
+        c = np.fft.irfft(logm); c[lift:-lift] = 0; env = np.fft.rfft(c).real
+        want = np.interp(f * up / formant, f, env)                            # (the outline moved down again)
+        g = np.clip(want - env, -2.5, 2.5) + tilt * np.log(10) / 20
+        out[o:o + n] += np.fft.irfft(S * np.exp(g)) * win; weight[o:o + n] += win * win
+    z = out[:size] / np.maximum(weight[:size], 0.1); z = z[n:-n]
+    z = z / (np.abs(z).max() + 1e-9); return (np.tanh(z * press) / np.tanh(press)).astype(np.float32)
+
+
 def loudness(audio):
     """ITU-R BS.1770 gated loudness of a mono clip (K-weighting applied in the spectrum)."""
     n = max(len(audio), RATE // 2)
@@ -282,6 +327,9 @@ def synth(args):
             chunks.append(audio)
             at += len(audio) / RATE
         audio = pitched(np.concatenate(chunks).astype(np.float32), pitch)
+        much = shouted(line) * SHOUT
+        if much:
+            audio = raised(audio, 1 + 0.18 * much, 1 + 0.04 * much, 7 * much, 1 + much)
         audio, meta = finish(audio, [[w, t / pitch] for w, t in words])
         path = wav_of(voice, line)
         path.parent.mkdir(parents=True, exist_ok=True)

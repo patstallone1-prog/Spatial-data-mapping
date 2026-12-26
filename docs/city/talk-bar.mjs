@@ -69,6 +69,7 @@ export function createTalkBar(v) {
   }
   //: Said aloud where there is a recording of it, in the voice that is always theirs. Returns how
   //: long it takes (s): the clip's own length, else the time it takes to read.
+  // (All recordings are of one loudness: a shout is played louder.)
   function speak(id, person, line, at, { db = 67 } = {}) {
     const voice = person.id === "!you" ? playerVoice(person.sex) : voiceFor(person), clip = S.voices && line.id && !line.textOnly ? clipFor(line.id, voice) : null, E = v.sound?.();
     const length = clip ? clip.length / (voice?.rate || 1) : LINE_S(line.text);
@@ -76,7 +77,7 @@ export function createTalkBar(v) {
     speaking.set(id, one);
     if (clip && E?.on) {
       const meta = packMeta(clip.pack);
-      one.handle = E.say({ key: id, url: packUrl(clip.pack, E.ext || "webm"), offset: clip.start, length: clip.length, at, db, onstart: () => { one.t0 = now; one.until = now + length; } });
+      one.handle = E.say({ key: id, url: packUrl(clip.pack, E.ext || "webm"), offset: clip.start, length: clip.length, at, db: db + (/!/.test(line.text) ? 5 : 0), onstart: () => { one.t0 = now; one.until = now + length; } });
       if (one.handle) meta.then(() => { one.jaw = clipFor(line.id, voice)?.jaw || null; });
     }
     return length;
