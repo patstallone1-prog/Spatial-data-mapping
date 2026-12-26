@@ -4,8 +4,11 @@
 Format, one item a line:
   @talk name [adult] [only] [weather=fog] [hour=night]    a street topic
   @call kind                                              a phone call to the player
-  o: opener    > Word    y: player says    r: reply ("r: [2] ..." to the second y alone)    >> Word (a second step, under the last >)
+  o: opener    > 2 Ask price   y: player says    r: reply ("r: [2] ..." to the second y alone)    >> Word (a second step, under the last >)
+               A choice is its tone (1 kind, 2 friendly or plain, 3 cool or pushy, 4 hostile words, 5 violent), then what you DO in one or
+               two words; "!deed" after it: what is really done (offered only where it can be), "?when": only then. No tone: refused.
   @leave       w: hint word    y: / r: lines
+  @say who                                                what you can do in any talk with them (choices.txt): > choices as above; o: what they say first, if anything of their own
   @over name [types=a,b]     a: / b: turns
   @phone doing [types=a,b] [event=x]   m: one half of a call by someone doing that; stare: close: said if you listen in
   @react kind                l: lines
@@ -37,8 +40,36 @@ TYPES = {
     "courier": ["delivery_driver", "mail_carrier"], "parent": [], "oldtimer": [],
     "security": ["security_guard", "night_auditor"], "barista": ["barista", "server", "bartender"], "jogger": [],
 }
-PREFIX = {"talk": "t", "call": "p", "over": "o", "phone": "m", "react": "r", "clerk": "c", "serv": "s", "text": "x", "leave": "l"}
+PREFIX = {"talk": "t", "call": "p", "over": "o", "phone": "m", "react": "r", "clerk": "c", "serv": "s", "text": "x", "leave": "l", "say": "y"}
 used = {}
+#: What a choice may really do (docs/city/talk-run.mjs, view.mjs and server/live/play.mjs do them) and when it is there.
+DEEDS = {"chat", "go", "help", "insult", "threaten", "attack", "rob", "checkout", "menu", "browse", "how", "counter_chat", "complain", "giveup", "give_11"}
+WHEN = {"wronged", "heat"}
+
+
+def choice(raw, where):
+    """"2 Ask price !deed ?when" -> {word, tone, does, if}."""
+    hit = re.fullmatch(r"([1-5]) ([A-Z][a-z]+(?: [a-z]+)?)((?: [!?]\w+)*)", raw)
+    if not hit:
+        sys.exit(f"{where}: a choice is a tone (1 to 5) and one or two plain words, not: {raw}")
+    out = {"word": hit[2], "tone": int(hit[1])}
+    for bit in hit[3].split():
+        key, known = ("does", DEEDS) if bit[0] == "!" else ("if", WHEN)
+        if bit[1:] not in known:
+            sys.exit(f"{where}: nobody knows how to {bit}")
+        out[key] = bit[1:]
+    return out
+
+
+def unlike(hints, where):
+    """No two choices alike in one list."""
+    words = [h["word"].lower() for h in hints]
+    if len(set(words)) < len(words):
+        sys.exit(f"{where}: two choices alike: {', '.join(words)}")
+    for h in hints:
+        unlike(h.get("then", []), f"{where} > {h['word']}")
+
+
 
 
 def line(kind, key, raw, you=None):
@@ -128,7 +159,7 @@ def amounts():
 
 def build():
     doc = {"version": 1, "types": TYPES, "leave": {"words": [], "you": [], "replies": []}, "talk": [], "overheard": [],
-           "monologues": [], "react": {}, "clerk": {}, "text": {}, "calls": [], "service": {}, "faces": [], "amounts": amounts()}
+           "monologues": [], "react": {}, "clerk": {}, "text": {}, "calls": [], "service": {}, "choices": {}, "first": {}, "faces": [], "amounts": amounts()}
     calls = {}
     for src in sorted((HERE / "src").glob("*.txt")):
         kind = key = node = hint = sub = turns = None
@@ -154,6 +185,9 @@ def build():
                     if opts:
                         node["when"] = {k: v.split(",") for k, v in opts.items()}
                     doc["talk" if kind == "talk" else "calls"].append(node)
+                elif kind == "say":
+                    key = rest[0]
+                    node = {"hints": doc["choices"].setdefault(key, []), "open": doc["first"].setdefault(key, [])}
                 elif kind == "over":
                     key, turns = rest[0], []
                     node = {"id": key, "turns": turns}
@@ -187,8 +221,8 @@ def build():
                 continue
             if raw.startswith(">"):
                 deep = raw.startswith(">>")
-                word = raw.lstrip(">").strip()
-                made = {"id": f"{key}.{word.lower().replace(' ', '_')}", "word": word, "you": [], "replies": []}
+                made = choice(raw.lstrip(">").strip(), f"{src.name}:{number}")
+                made = {"id": f"{key}.{made['word'].lower().replace(' ', '_')}", **made, "you": [], "replies": []}
                 if deep:
                     sub = made
                     hint.setdefault("then", []).append(made)
@@ -221,6 +255,11 @@ def build():
                 turns += [line(kind, key, t, you) for t, you in (for_both(section, body) if kind in ("react", "serv") else [(body, None)])]
             else:
                 sys.exit(f"{src.name}:{number}: {raw}")
+    for talk in doc["talk"] + doc["calls"] + [t for all_ in doc["text"].values() for t in all_]:
+        unlike(talk["hints"], talk["id"])
+    doc["first"] = {k: v for k, v in doc["first"].items() if v}
+    for who, hints in doc["choices"].items():
+        unlike(hints, who)
     return doc
 
 

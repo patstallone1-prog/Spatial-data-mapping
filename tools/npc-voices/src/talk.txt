@@ -11,7 +11,7 @@ o: Keep asking, I'll keep saying no.
 o: Goddamn it, what now?
 o: How many times do I need to tell you?
 o: Not interested, move on.
-> Forgot
+> 2 Ask something
 y: Forgot to ask you something.
 y: One more thing.
 r: Fuck off with that.
@@ -23,7 +23,7 @@ r: Didn't we just do this?
 r: Find another ear for that.
 r: Save it for someone who cares.
 r: Shit, what now?
->> Ask
+>> 2 Promise quick
 y: It's a small thing.
 y: Real quick, I swear.
 r: Go bother somebody else.
@@ -35,7 +35,7 @@ r: I said no last time, and I mean it now.
 r: Damn it. Fine. Go.
 r: That's what you said last time.
 r: Small how? No. Forget it. No.
->> Forget
+>> 3 Forget it
 y: Lost it. It's gone.
 y: Nah. Forget it.
 r: [1] Not my problem anymore.
@@ -46,7 +46,7 @@ r: [2] I did. That's the problem.
 r: You came back for that? Hell.
 r: Then why'd you come back?
 r: Good. Great. Bye.
-> Bored
+> 3 Admit boredom
 y: Slow day. You're it.
 y: Nobody else is out here.
 r: Try someone who cares.
@@ -58,7 +58,7 @@ r: You think I care?
 r: Doesn't make it my issue.
 r: Yeah, well, I'm not a damn bench.
 r: So go find somebody else!
-> Company
+> 1 Flatter them
 y: I like talking to you.
 y: You're the best thing on this block.
 r: Block's full of assholes. You're just another one.
@@ -82,7 +82,7 @@ o: Maybe try opening your eyes.
 o: I'm not a goddamn post.
 o: That was my shoulder you just hit.
 o: You didn't even look, did you?
-> Sorry
+> 1 Apologize
 y: My bad.
 y: That one's on me.
 r: Funny way of showing it.
@@ -94,7 +94,7 @@ r: You think that's enough?
 r: That's nice of you to say.
 r: Damn right it is.
 r: You think that helps?
->> Hurt
+>> 1 Check injuries
 y: You hurt?
 y: Anything broken?
 r: You got me in the ribs, asshole.
@@ -106,7 +106,7 @@ r: Could be. Haven't checked everywhere.
 r: No. Just sore. Not my fault you were looking down.
 r: Hurts like hell. I'm fine.
 r: My elbow. It's my elbow.
->> Move
+>> 3 Ask release
 y: So are we done?
 y: Can I go now?
 r: My shoes. My goddamn shoes are ruined.
@@ -117,7 +117,7 @@ r: I don't think so. Not when you just knocked me over.
 r: Not fast enough.
 r: Go. Yeah. Go on.
 r: Did I say that? Fine. Go.
-> Blame
+> 4 Blame them
 y: You walked into me.
 y: Maybe look up next time.
 r: Yeah right. My ass.
@@ -129,7 +129,7 @@ r: What, you don't look where you're going?
 r: You moved first.
 r: Bullshit. Saw you coming.
 r: Fuck you did.
-> Whatever
+> 4 Shrug off
 y: You'll live.
 y: It's a sidewalk. It happens.
 r: You first, asshole.
@@ -153,7 +153,7 @@ o: Can't you see I'm busy?
 o: I've got a meeting across town and I'm not even close.
 o: You got two seconds. Less. Whatever it is, it better be worth my time.
 o: Not stopping for conversation.
-> Quick
+> 2 Ask quickly
 y: Ten seconds.
 y: It's one question.
 r: Ask your damn question already.
@@ -165,7 +165,7 @@ r: Seven. Six. Come on, hurry up.
 r: Don't rush me. I'm rushed.
 r: Shit. Okay. What?
 r: Go. Nine. Eight.
->> Time
+>> 2 Ask time
 y: What time is it?
 y: You got the time?
 r: Ask someone who gives a damn.
@@ -177,7 +177,7 @@ r: Watch says ten-fifteen. Where you rushing to?
 r: Look at your own watch.
 r: No idea. Why?
 r: Late. That's the time. It's late.
->> Lost
+>> 2 Ask directions
 y: Which way's Chestnut?
 y: Where's the water from here?
 r: [1] Fuck. Left at the pizza place. That's it.
@@ -190,7 +190,7 @@ r: [1] Just keep going downhill. Can't be more than ten minutes.
 r: Hell if I know. Down, I think.
 r: Down. That way. Keep going down.
 r: Two blocks. Left. I've gotta go.
-> Walk
+> 1 Offer company
 y: I'll walk with you.
 y: Keep going, I'll keep up.
 r: What for? I'm not buying.
@@ -202,7 +202,7 @@ r: Fine. But you're keeping my pace.
 r: I'm not dragging you there. Just keeping pace.
 r: Damn, you're fast. What?
 r: Fine. Talk. I'm listening, I'm just not stopping.
-> Rude
+> 4 Call out
 y: Jesus, okay.
 y: Who raised you?
 r: I don't need this shit right now.
@@ -226,7 +226,7 @@ o: Should've written down the address.
 o: Everything looks the same in this fucking city.
 o: Been circling the same block for twenty minutes.
 o: My phone's dead. Great.
-> Where
+> 2 Ask destination
 y: Where are you trying to get to?
 y: What's the address?
 r: [1] It's got a neon sign. That's all I remember.
@@ -240,7 +240,7 @@ r: Shit, I had it written down.
 r: [1] It's the only one with a green door on this block.
 r: A hotel. The one with the, there's a door. A green door.
 r: It's 1420. 1420 something. It's on my hand.
->> Down
+>> 2 Point downhill
 y: It's downhill. Keep going.
 y: Down till your feet get wet.
 r: Well, hell. That's not much help.
@@ -251,7 +251,7 @@ r: You sure it's not up and to the left? Sounds familiar.
 r: So I climbed that damn hill for nothing?
 r: Everything's downhill. I just came up it.
 r: Down. Okay. Down which one?
->> Phone
+>> 3 Suggest phone
 y: You have a phone, right?
 y: Ask your phone.
 r: Screen's cracked. Can't see shit.
@@ -263,7 +263,7 @@ r: Phone's got no signal here.
 r: Too many directions. Confuses me.
 r: I don't use those things.
 r: The screen's all fucked up anyway.
-> Guess
+> 3 Guess wildly
 y: No idea. Try left.
 y: I'm making this up, but left.
 r: My goddamn phone's got no signal.
@@ -275,7 +275,7 @@ r: That way's uphill. I remember that.
 r: Left's where I was already.
 r: Left. I tried left. Left's where I was.
 r: You're as lost as I am. Shit.
-> Price
+> 4 Demand money
 y: Five bucks and I'll tell you.
 y: What's it worth?
 r: Shit. I actually don't.
@@ -299,7 +299,7 @@ o: Bus has been late three days now.
 o: Where the hell is that bus?
 o: They know we're here waiting.
 o: I'll be standing here till Tuesday.
-> Walk
+> 3 Suggest walking
 y: You could've walked it by now.
 y: It's nine blocks. Walk.
 r: Fuck. I could've trained them to ride the bus by now.
@@ -311,7 +311,7 @@ r: I've got a bad foot.
 r: My back's been acting up lately.
 r: Bus came twenty minutes early last week. Now this.
 r: Guess I'll end up walking anyway.
->> Hill
+>> 4 Mock laziness
 y: It's not that steep.
 y: Hills are free.
 r: Assholes who built this place.
@@ -323,7 +323,7 @@ r: Not steep enough for that bus.
 r: That sign's a goddamn liar.
 r: What the hell's so steep?
 r: Fuck the hill.
->> Knees
+>> 1 Ask knees
 y: Knees bad?
 y: What's wrong with your legs?
 r: Knee problems? Hell no, I've got time problems.
@@ -335,7 +335,7 @@ r: Last time I waited this long, I got frostbite.
 r: Knee surgery doesn't fix shit.
 r: Both. Since the Army.
 r: They're knees. They're old.
-> Wait
+> 1 Reassure them
 y: It'll come.
 y: Three'll show up at once.
 r: Probably broke down. Again. Goddamn thing.
@@ -347,7 +347,7 @@ r: This city. You wait and wait and nothing.
 r: Twenty-five minutes. I could've walked to Oakland.
 r: Probably broken down again.
 r: Fuckin' buses. Never on time.
-> Cab
+> 2 Suggest cab
 y: Get a cab.
 y: Split a cab?
 r: [1] It's the principle of the damn thing.
@@ -374,7 +374,7 @@ o: Trying to hit quota. Not easy out here.
 o: Been at this since morning, barely anything.
 o: Most people just say no. You can too.
 o: This is the worst job I've ever had.
-> Sign
+> 1 Offer signature
 y: Give me the pen.
 y: Fine. Where do I sign?
 r: Print it legible. Not like some damn doctor.
@@ -386,7 +386,7 @@ r: Don't break it this time.
 r: You don't want to sign, fine. Walk away.
 r: Yeah, right here.
 r: Just the name, no other nonsense.
->> Name
+>> 3 Fake name
 y: I'm not using my real name.
 y: Any name do?
 r: [1] Who am I to judge what you write?
@@ -399,7 +399,7 @@ r: [1] Who cares? It's just a piece of paper.
 r: Put down whatever the hell you want.
 r: Can it look like a name, at least?
 r: Put whatever you want. I'm not checking.
->> What
+>> 2 Ask cause
 y: What did I just sign?
 y: What's it for?
 r: [1] Shit. I don't know what I signed.
@@ -415,7 +415,7 @@ r: [1] It's a petition. Probably trees.
 r: Nothing bad. It's a park thing.
 r: Hell, I don't know. They just gave me the board.
 r: It's for the trees. I think it's the trees.
-> No
+> 3 Refuse
 y: Not signing that.
 y: Put the pen away.
 r: My day's been shit since breakfast.
@@ -427,7 +427,7 @@ r: People say that all the time.
 r: You think this is fun for me?
 r: Damn. That's thirty in a row.
 r: Come on. It's one signature.
-> Pay
+> 2 Ask wage
 y: What do they pay you?
 y: How much a name?
 r: [1] Getting people to sign shit they don't care about.
@@ -450,7 +450,7 @@ o: I'm not sure I could pull that off.
 o: Not everyone can pull that off.
 o: Somebody dress you this morning or what?
 o: Is that supposed to be a jacket or a tent?
-> What
+> 3 Question it
 y: What's that supposed to mean?
 y: Say that again?
 r: [1] It's warm. Might keep you from freezing your ass off.
@@ -463,7 +463,7 @@ r: [2] It's the shoulders mostly.
 r: It means it's a lot of jacket. That's all.
 r: Shit, it was a compliment.
 r: No, it's good. It's good! I'm just saying.
->> Jacket
+>> 2 Explain jacket
 y: It was on sale.
 y: It was my brother's.
 r: [2] You kept his whole damn outfit, huh?
@@ -477,7 +477,7 @@ r: [1] You could've gotten something better.
 r: Hell of a sale.
 r: Did he want it back?
 r: That makes sense.
->> You
+>> 4 Insult looks
 y: You look worse.
 y: And who dressed you?
 r: [2] Fuck if I know. Doesn't matter now.
@@ -490,7 +490,7 @@ r: [2] Like I planned this outfit. Like I had time.
 r: Well, damn. I was being nice.
 r: Hey! I just came from work.
 r: My wife. My wife dresses me.
-> Thanks
+> 1 Say thanks
 y: I'll take that.
 y: Finally, somebody noticed.
 r: [2] That jacket's from a decade ago.
@@ -501,7 +501,7 @@ r: Yeah, well. Don't get used to it.
 r: I said I noticed. I didn't say what.
 r: Don't get a big head about it.
 r: I take it back. The shoes are ruining it.
-> Mean
+> 4 Call out
 y: Harsh.
 y: You kiss people with that mouth?
 r: [1] What part of fuck off didn't you get?
@@ -525,7 +525,7 @@ o: Told you - no one's here.
 o: Somebody's supposed to be here.
 o: Who orders dinner then goes quiet?
 o: You see him around? 4B?
-> Take
+> 4 Claim food
 y: Give it to me, I live there.
 y: I'll take it.
 r: How the hell do I know? Give me a break.
@@ -537,7 +537,7 @@ r: You sure?
 r: App says wait for the person.
 r: What makes you think I trust you with it?
 r: Someone's got to sign for it, I guess.
->> Proof
+>> 2 Ask proof
 y: You need my name?
 y: What, a signature?
 r: [1] Doesn't matter. Just give me one.
@@ -549,7 +549,7 @@ r: [1] Doesn't have to be yours. Just make it up.
 r: Hell, draw a duck. I don't care.
 r: Name, yeah. And a picture. They want a picture.
 r: Just say a name. Anybody.
->> Keep
+>> 2 Ask contents
 y: What's in it?
 y: Smells good.
 r: [1] Probably some asshole's dinner.
@@ -565,7 +565,7 @@ r: [1] Probably not noodles. Feels heavier.
 r: Don't open it.
 r: Noodles. It's leaking. I think it's noodles.
 r: Smells like ass by now. Forty minutes.
-> Dump
+> 3 Suggest dropping
 y: Leave it on the step.
 y: Just dump it.
 r: Shit. That's a problem.
@@ -577,7 +577,7 @@ r: My boss would kill me if I did.
 r: Guess I could risk it.
 r: What if it gets stolen?
 r: It's got fresh veggies in it. Won't last.
-> Call
+> 2 Suggest calling
 y: Call them again.
 y: Try the other buzzer.
 r: [1] I'll call, but I'm not waiting around.
@@ -604,7 +604,7 @@ o: He's decided this is his spot.
 o: He'll move when he's ready.
 o: Can't tell him what to do.
 o: This is his new favorite spot.
-> Name
+> 2 Ask name
 y: What's it called?
 y: Who's this?
 r: [1] Walnut. That goddamn dog's got a mind of his own.
@@ -615,7 +615,7 @@ r: Biscuit. He's an asshole.
 r: Pepper. She won't come, don't bother.
 r: Moose. He's eleven pounds.
 r: Frank. Frank, you piece of crap, up.
->> Pet
+>> 1 Ask petting
 y: Can I touch it?
 y: It bite?
 r: [1] Hell, sure. Just don't get bit.
@@ -630,7 +630,7 @@ r: [2] He's more interested in sniffing than biting.
 r: No. He licks. He licks too much.
 r: He won't bite. He might piss.
 r: Go ahead. He won't move.
->> Dumb
+>> 4 Mock name
 y: That's a dumb name.
 y: Who picked that?
 r: [2] Shit, I should've named it Go.
@@ -643,7 +643,7 @@ r: [2] Dog's name is Fuckin' Stupid.
 r: It was his name when we got him!
 r: My kid picked it. She was four.
 r: My ex named him. I got stuck with the damn dog and the name.
-> Pull
+> 3 Suggest pulling
 y: Just pull it.
 y: Pick it up.
 r: Goddamn thing's heavier than it looks.
@@ -655,7 +655,7 @@ r: I pulled him last block. Sore now.
 r: Maybe you could try, since you're so eager.
 r: I can't even get my arms around him.
 r: I can't lift him alone.
-> Food
+> 1 Suggest treat
 y: Give it something.
 y: Got a treat?
 r: [2] You try walking him. Asshole won't budge.
@@ -684,7 +684,7 @@ o: Not a favor. Just need another hand.
 o: You're walking past anyway. Give a hand?
 o: Hands taken. Need another pair for a quick second.
 o: Four minutes. That's all. Just grab the other end.
-> Sure
+> 1 Agree
 y: Fine. Four minutes.
 y: What do I hold?
 r: [2] Under the edge. Fuck it up, you fix it.
@@ -698,7 +698,7 @@ r: [1] This end's lighter. I'll take it.
 r: Thank God. Shit. Okay, lift.
 r: Great. This end. Don't tip it.
 r: That. No, the bottom. Get under it.
->> Heavy
+>> 2 Ask weight
 y: How heavy is it?
 y: That's more than four minutes.
 r: [2] Who the fuck cares how long? It's not coming out of your time.
@@ -714,7 +714,7 @@ r: [2] I'm asking you for a favor, not your whole fucking life.
 r: It's not bad. It's bad on the stairs.
 r: It's five. It's five minutes. Lift.
 r: It's heavy as shit, I won't lie.
->> Pay
+>> 3 Ask payment
 y: What's in it for me?
 y: I charge by the box.
 r: [1] Hell, you get to stand here looking useful.
@@ -729,7 +729,7 @@ r: [1] It's what you'd do for your own damn brother.
 r: I've got a beer upstairs.
 r: Ten bucks. I've got ten bucks.
 r: Beer. Two beers. Dammit, three.
-> No
+> 3 Refuse
 y: Bad back.
 y: Not a chance.
 r: [2] Nobody's asking you to carry it.
@@ -743,7 +743,7 @@ r: [1] So you'd rather break it?
 r: Everybody's got a bad damn back.
 r: You've got two arms. I can see them.
 r: Fine. I'll drag it. I'll just drag it.
-> Why
+> 4 Question friendship
 y: Why me?
 y: You've got no friends?
 r: [2] Shit happens. Help me or don't.
@@ -769,7 +769,7 @@ o: I'm never coming back to this hellhole.
 o: I've eaten prison food better than this.
 o: You want a tip? Don't walk, run the other way.
 o: My wallet's thirty-one dollars lighter and my colon hates me.
-> What
+> 2 Ask dish
 y: What was it?
 y: What'd they give you?
 r: Coffee smelled like burnt ass.
@@ -781,7 +781,7 @@ r: Tasted like they microwaved a shoe.
 r: I'm not sure what animal.
 r: I bit into something hard.
 r: Manager said it was an experience. Asshole.
->> Sick
+>> 1 Check stomach
 y: You going to be sick?
 y: You're a little green.
 r: [1] Damn, I might. It was that bad.
@@ -796,7 +796,7 @@ r: [2] At least it matches the decor.
 r: I'm fine. Shit. No. I'm fine.
 r: Maybe. Stand over there.
 r: I'm sweating. Am I sweating?
->> Refund
+>> 2 Suggest refund
 y: Get your money back.
 y: Did you pay?
 r: [1] Tipped fifteen. Still shit.
@@ -812,7 +812,7 @@ r: [1] I shoulda just eaten the menu.
 r: Forty bucks! For that shit!
 r: I paid. I even tipped. Why'd I tip?
 r: I said it was good! She asked me and I said it was good!
-> Where
+> 2 Ask where
 y: Where was this?
 y: Which place?
 r: That new spot? Where the hell was that again.
@@ -824,7 +824,7 @@ r: Little Italian joint. Corner of Market.
 r: Right there. Where the couple's just leaving.
 r: That one. The one with the yellow awning.
 r: Little hole in the wall. Should've been a goddamn warning.
-> Snob
+> 4 Mock choice
 y: Learn to cook.
 y: Thirty-one? That's on you.
 r: [2] Thirty-one's still thirty-one.
@@ -849,7 +849,7 @@ o: Can't see past my own hand.
 o: Damn, this fog's got teeth.
 o: I hate San Francisco in summer.
 o: My shoes are completely wrong for this.
-> Coat
+> 2 Ask coat
 y: Where's your coat?
 y: You're new here.
 r: [1] Damn, this is brutal.
@@ -864,7 +864,7 @@ r: [1] Fuck, I know, right?
 r: In the car. The car's across town.
 r: Twelve years I've lived here! I do this every year!
 r: It was sunny! It was sunny as hell!
->> Lend
+>> 3 Refuse coat
 y: You're not having mine.
 y: Twenty bucks for the jacket.
 r: [2] Fine. Take the jacket. Now get the hell out.
@@ -879,7 +879,7 @@ r: [2] This ain't a damn thrift store.
 r: [2] My hands are already frozen.
 r: Just for a minute. I'll give it back.
 r: Twenty? You're a crook. Shit. Okay.
->> Shop
+>> 2 Suggest shop
 y: Buy a sweatshirt.
 y: There's a guy sells hoodies.
 r: [1] Fuck. I don't need one.
@@ -893,7 +893,7 @@ r: [2] I got a jacket in the car.
 r: I'm not wearing a damn cable car on my chest.
 r: Where? Where is he?
 r: I've got four. I've got four of those sweatshirts at home.
-> Nice
+> 1 Praise fog
 y: I like the fog.
 y: It's the best part.
 r: My ass is so cold I think it's dead.
@@ -905,7 +905,7 @@ r: Can't even feel my fingers anymore.
 r: Lucky you.
 r: Must be nice to be a weather optimist.
 r: The wind's picked up. Feels like needles.
-> Wait
+> 1 Reassure them
 y: It'll burn off.
 y: Gone by two.
 r: Should've worn a damn jacket.
@@ -929,7 +929,7 @@ o: You can't fight it. Can't reason with it.
 o: Karl's a bastard. Karl's a fog bastard.
 o: Stupid fog. Stupid Karl. Same thing.
 o: Used to be just fog. Now it's Karl.
-> Name
+> 2 Ask name
 y: Who named it?
 y: It's got a name?
 r: [2] Fuck. They named the fog?
@@ -946,7 +946,7 @@ r: [2] Internet people. Always naming shit.
 r: [1] Some asshole probably.
 r: The internet, I don't know. Some guy.
 r: Karl. It's called Karl.
->> Dumb
+>> 4 Mock name
 y: That's stupid.
 y: Grow up.
 r: [2] Names are for people, not for goddamn weather.
@@ -960,7 +960,7 @@ r: [1] The fog's the same. Just got a label now.
 r: Hell, I just live here.
 r: It's not me! Everybody calls it that!
 r: I didn't do it!
->> Mine
+>> 2 Rename it
 y: I'd call it Steve.
 y: I'd have named it something worse.
 r: [1] Fog's fog. Steve's some asshole you know.
@@ -973,7 +973,7 @@ r: [2] That name don't change it.
 r: [1] Names don't mean shit to fog.
 r: Steve's worse. No. Steve's better.
 r: I call it something. I can't say it, there's kids.
-> View
+> 3 Mock view
 y: Where'd the bridge go?
 y: Paid for a view, huh?
 r: [2] Shit, paid three grand for nothing.
@@ -987,7 +987,7 @@ r: It was right there this morning.
 r: [2] Shit, can't even see the street sign.
 r: Three thousand a month, and I can see my own window.
 r: I can't see my own damn feet.
-> Quiet
+> 1 See upside
 y: At least it's quiet.
 y: It's kind of pretty.
 r: [2] You say pretty. I say pain in the ass.
@@ -1013,7 +1013,7 @@ o: I'll never make it to the top this way.
 o: Can't believe they built these stairs so fucking high.
 o: Hill's got me beat today.
 o: Just need to catch my breath.
-> Rest
+> 2 Suggest rest
 y: You dying?
 y: Sit down a second.
 r: [1] Getting there, slow but sure.
@@ -1028,7 +1028,7 @@ r: [2] Not unless you got something to drink.
 r: Shit. Yeah. Give me a second.
 r: I'm good. I'm just, hoo.
 r: There's nowhere to sit. It's all slanted.
->> Water
+>> 1 Offer gum
 y: Need water?
 y: I've got gum.
 r: [1] Hell no. Just stopped here.
@@ -1043,7 +1043,7 @@ r: [1] Give it here. Don't play games.
 r: Gum? What am I gonna do with gum?
 r: Got a beer? Damn. Okay, water.
 r: You got water? Give me the water.
->> Push
+>> 1 Offer push
 y: Want me to push?
 y: I'll get behind you.
 r: Shit, you serious? Fine, but I ain't holding on.
@@ -1055,7 +1055,7 @@ r: I couldn't make it up the hill myself.
 r: Don't hold my hair.
 r: Let me think about it. Might say yes. Might say no.
 r: I won't last.
-> Top
+> 1 Encourage them
 y: You're nearly there.
 y: Two more blocks.
 r: Asshole. Why'd you let me think it was close?
@@ -1067,7 +1067,7 @@ r: This better be worth it.
 r: It's been twenty minutes.
 r: Fuck you. Two blocks is a goddamn hike.
 r: You just trying to motivate me?
-> Bet
+> 3 Offer bet
 y: Race you.
 y: Ten bucks says you don't make it.
 r: [2] Hell. I might actually take that.
@@ -1094,7 +1094,7 @@ o: You're blocking my path. I'm on a mission.
 o: Don't step there. I put something there.
 o: It's not fair. You took my spot.
 o: My secret base is underneath the bench.
-> What
+> 2 Ask game
 y: What are you doing?
 y: What's that?
 r: [1] I'm making a fort.
@@ -1108,7 +1108,7 @@ r: [1] It's a secret base.
 r: [2] It's my special thing. Leave it be.
 r: Digging. Don't step there.
 r: It's a trap. It's for my brother.
->> Play
+>> 1 Ask playing
 y: Can I play?
 y: What do I do?
 r: [1] It's for me and my sister.
@@ -1122,7 +1122,7 @@ r: [2] My mom said I can't.
 r: [1] It's my thing. Not yours.
 r: You're too big. You can be the monster.
 r: Okay. You hold this. Don't talk.
->> Win
+>> 2 Ask winner
 y: Who's winning?
 y: Did you win?
 r: [1] No one's winning. We're all just playing.
@@ -1137,7 +1137,7 @@ r: [1] I'm gonna win. You'll see.
 r: [1] I'm winning in my head. I always do.
 r: Me. I always win.
 r: Nobody. It's tied. It's a hundred to a hundred.
-> Name
+> 2 Ask name
 y: What's your name?
 y: Who are you?
 r: Why you wanna know?
@@ -1149,7 +1149,7 @@ r: I'm seven and a half.
 r: It's none of your business.
 r: I'm busy. Ask later.
 r: Benny. I'm six and three quarters.
-> Mom
+> 2 Ask parents
 y: Where's your mom?
 y: Is that your dad?
 r: [1] She's not supposed to come until later.
@@ -1176,7 +1176,7 @@ o: You'd think he'd give it back.
 o: He's sitting there, scrolling through my shit, probably. Fuck.
 o: Some random guy I don't know has my whole life.
 o: What kind of person does that? Answer and hang up?
-> Call
+> 2 Suggest calling
 y: Call it again.
 y: Let me talk to him.
 r: [2] I don't think he's gonna answer. Shit.
@@ -1190,7 +1190,7 @@ r: [2] Can you just tell him I'm not a threat?
 r: Pick up, asshole. Pick up!
 r: It's ringing. It's ringing! Hey! Hey, that's my phone!
 r: Here. You talk. He hangs up on me.
->> Threat
+>> 4 Suggest threat
 y: Tell him we're coming.
 y: Tell him it's got a tracker.
 r: [2] Shit, you think he's taking screenshots?
@@ -1207,7 +1207,7 @@ r: [2] That's a real asshole move.
 r: [1] That guy's got some balls.
 r: [2] Shit, that's why he kept picking up. He wanted me to call.
 r: He laughed. He just laughed at that.
->> Pay
+>> 2 Suggest reward
 y: Offer him money.
 y: What does he want?
 r: [2] Fuck, what now? What do I do?
@@ -1224,7 +1224,7 @@ r: [2] Wants money. He's laughing.
 r: [2] What kind of lowlife steals phones?
 r: He wants a hundred! For that piece of shit!
 r: I've only got twelve. Tell him twelve.
-> Last
+> 2 Ask where
 y: Where'd you have it last?
 y: Check your pockets.
 r: [2] Maybe in the car. Shit.
@@ -1239,7 +1239,7 @@ r: [1] I was at the bank.
 r: The bus. I had it on the bus. I think I had it.
 r: [1] I had it when I got off the bus.
 r: I checked. I checked them again. I'm checking.
-> Gone
+> 3 Say goodbye
 y: It's gone.
 y: Say goodbye to it.
 r: [2] Hell. He's answering it.
@@ -1266,7 +1266,7 @@ o: I'm desperate, really. I just need eleven bucks.
 o: I'll tell you straight. It's a dumb reason, but true.
 o: I've got a reason. It's so dumb you'll think I'm lying.
 o: It's not for booze, I swear. Just need eleven.
-> Give
+> 1 Give money !give_11
 y: Here. Eleven.
 y: Fine. Take it.
 r: Holy shit. You serious?
@@ -1278,7 +1278,7 @@ r: Holy shit. You actually gave it.
 r: You're not even gonna ask?
 r: You sure?
 r: No shit? Damn. You're all right.
->> Back
+>> 3 Ask repayment
 y: I want it back.
 y: When do I see it again?
 r: [2] No guarantees.
@@ -1291,7 +1291,7 @@ r: [2] When I'm sober. Probably never.
 r: Friday. I swear on my damn truck.
 r: Tomorrow. I'm here every day.
 r: I'm good for it! What's your name?
->> Real
+>> 4 Doubt story
 y: That's not the real reason.
 y: Come on. What's it for?
 r: [2] My wife. She'll kill me if I don't.
@@ -1305,7 +1305,7 @@ r: [2] My meds ran out. Doctor's orders.
 r: [2] I lost my wallet. Need cash.
 r: It's a cat. Okay? It's for a cat costume.
 r: My kid ate a guy's fish. I owe him for the fish.
-> No
+> 4 Refuse rudely
 y: I've got nothing.
 y: Get a job.
 r: [1] Goddamn it. Just goddamn it.
@@ -1320,7 +1320,7 @@ r: [2] It's not like I enjoy this.
 r: Yeah, well, screw it. Worth a shot.
 r: I've got a job. It pays Friday.
 r: Yeah. Okay. Figured.
-> Why
+> 2 Ask why
 y: Why eleven?
 y: Eleven exactly?
 r: Shit, you think I'm making this up?
@@ -1344,7 +1344,7 @@ o: I can hear the furniture through my pillow.
 o: The ceiling's alive every goddamn night.
 o: At three, always three. No variation.
 o: Nobody flushes at three unless they're crazy.
-> What
+> 2 Ask details
 y: What two things?
 y: Is it furniture?
 r: [2] Feels like a goddamn drill press up there.
@@ -1360,7 +1360,7 @@ r: I think he's bowling. In damn boots.
 r: [2] Could be. Or he's got a jackhammer.
 r: A bowling ball. Or he's falling down.
 r: It's not furniture. Furniture doesn't laugh.
->> Worse
+>> 1 Play down
 y: I'd have guessed worse.
 y: That's not so bad.
 r: [1] Three AM's a hell of a time to be human.
@@ -1373,7 +1373,7 @@ r: [1] I don't know. But it's regular.
 r: [1] I'd settle for sleep at this point.
 r: You're not under it!
 r: Worse how? What's worse?
->> Listen
+>> 4 Accuse snooping
 y: You've been listening.
 y: Write it down, do you?
 r: I tried headphones. It didn't help.
@@ -1385,7 +1385,7 @@ r: The walls shake like they're made of cardboard.
 r: Sometimes I just lie there and take it.
 r: I wake up with my heart racing.
 r: I've got no choice! The walls are paper! They're shit!
-> Knock
+> 3 Suggest confronting
 y: Go up and knock.
 y: Say it to his face.
 r: It's like he's doing it on purpose to piss me off.
@@ -1397,7 +1397,7 @@ r: I'm not knocking on a stranger's door.
 r: Maybe he's got a baby.
 r: He's probably a night owl. Or works nights.
 r: I've tried knocking. He just does it louder after I do.
-> Move
+> 3 Suggest moving
 y: Move out.
 y: So leave.
 r: You think they give a shit where you work?
@@ -1421,7 +1421,7 @@ o: You got someplace better to be?
 o: Guess we're both still standing.
 o: Late for something, or just late?
 o: Might as well be alone out here.
-> You
+> 2 Ask excuse
 y: So what's your excuse?
 y: Couldn't sleep?
 r: [1] My brain. It won't shut the hell up.
@@ -1437,7 +1437,7 @@ r: [2] The streets are quieter than the bed.
 r: I got locked out. My own damn house.
 r: I walk. When I can't sleep, I walk.
 r: I had a fight. So I'm walking.
->> Work
+>> 1 Share yours
 y: Just got off.
 y: Working.
 r: [1] You look like hell. That take long?
@@ -1453,7 +1453,7 @@ r: [2] I used to work nights. Never got used to it.
 r: Yeah? Where at?
 r: Shit, that's late.
 r: Long one? You look it.
->> None
+>> 4 Refuse answer
 y: Haven't got one.
 y: None of your business.
 r: You're not the first asshole to tell me.
@@ -1465,7 +1465,7 @@ r: Fair enough, but you're still an asshole.
 r: What the hell, I'm just trying to talk.
 r: Okay. Just asking.
 r: Fair enough. Then keep your distance.
-> Safe
+> 2 Ask safety
 y: Is it safe out here?
 y: Should I be worried?
 r: I'd say so. But I've got my own shit to deal with, you know?
@@ -1477,7 +1477,7 @@ r: Used to be worse. Now it's just different.
 r: Safer than your bed, probably. Who knows.
 r: It's fine if you don't stop.
 r: From me? No. From him over there, I don't know.
-> Food
+> 2 Ask food
 y: Anything still open?
 y: Where's a guy eat?
 r: Who the fuck knows. Not me.
@@ -1501,7 +1501,7 @@ o: Can't even trust an umbrella here.
 o: Goddamn rain. Can't catch a break today.
 o: My umbrella turned inside out.
 o: Looks like it's not stopping any time soon.
-> Share
+> 2 Ask sharing
 y: Move over.
 y: Room under there?
 r: Move over my ass, I ain't going nowhere.
@@ -1513,7 +1513,7 @@ r: Awning's not mine.
 r: You sure about that?
 r: We're both getting wet.
 r: Not much of an awning.
->> Close
+>> 3 Complain
 y: You're standing on me.
 y: This is cozy.
 r: Move your damn foot.
@@ -1525,7 +1525,7 @@ r: I was here first, I think.
 r: That's my spot.
 r: Cozy's not the word I'd use.
 r: Maybe you should move back.
->> Long
+>> 2 Ask wait
 y: How long have you been here?
 y: You live here now?
 r: [2] Shit, no. Just waiting for a break.
@@ -1541,7 +1541,7 @@ r: Half an hour. My socks are gone.
 r: [2] Shit, you think I chose this?
 r: Since it started. I'm gonna die in this doorway.
 r: Long enough to hate it. Shit.
-> Run
+> 3 Suggest running
 y: Just run.
 y: It's only water.
 r: How far? Is it far? I have bad knees.
@@ -1553,7 +1553,7 @@ r: I tried that once. Got soaked.
 r: It doesn't feel that way when it's cold.
 r: You'll catch a chill standing there.
 r: You don't understand. I'm wearing white jeans.
-> Umbrella
+> 4 Mock umbrella
 y: Nice umbrella.
 y: That thing's dead.
 r: Shitty weather, shitty umbrella.
@@ -1577,7 +1577,7 @@ o: Feels like they're bleeding me dry.
 o: Goddamn landlords. Think we're all made of money.
 o: Bet he's laughing all the way to the bank.
 o: Called it an adjustment. Called us suckers.
-> Price
+> 2 Ask rent
 y: How much?
 y: What's he want?
 r: [1] They don't call it gouging for nothing.
@@ -1592,7 +1592,7 @@ r: [1] Used to be fourteen. Now it's twenty-three. They're generous.
 r: Thirty-one hundred. For a damn closet.
 r: Twenty-nine hundred. For a room with a sink.
 r: Two hundred more. A month!
->> Fight
+>> 3 Suggest fighting
 y: Fight it.
 y: Don't pay it.
 r: That's some bullshit right there.
@@ -1604,7 +1604,7 @@ r: You know how much lawyers cost?
 r: Tenants don't stand a chance here.
 r: Let him evict me. Let him try.
 r: I've been fighting mine for three years.
->> Room
+>> 1 Offer couch
 y: I've got a couch.
 y: You could get a roommate.
 r: [1] You offering? No strings? No bullshit.
@@ -1620,7 +1620,7 @@ r: [1] I don't snore. Much. Honest.
 r: Don't say that unless you mean it.
 r: A roommate? I'm fifty. Hell no.
 r: I had one. He's why there's no TV.
-> Oakland
+> 3 Suggest moving
 y: Oakland's nice.
 y: Move to Fresno.
 r: [2] Adjustment my ass. It's extortion.
@@ -1637,7 +1637,7 @@ r: [2] I like it here. Asshole landlords and all.
 r: Everybody says that. My job's here!
 r: I'm not moving to Fresno.
 r: Screw Fresno.
-> Landlord
+> 4 Threaten landlord
 y: Where's he live?
 y: I'd pay him a visit.
 r: [2] Landlords like that. They eat that shit up.
@@ -1665,7 +1665,7 @@ o: That's a twelve-dollar sandwich in its beak.
 o: Damn thing just waltzes in and takes it.
 o: That thing stole my food.
 o: Twelve bucks for a sandwich that's now bird food.
-> Get
+> 2 Encourage chase
 y: Go get it.
 y: You're bigger than it.
 r: Fuck that, he can eat it.
@@ -1677,7 +1677,7 @@ r: That beak could take a finger off easy.
 r: What, you wanna feed him?
 r: It's not even good food. Why'd I bring a sandwich?
 r: I don't chase birds.
->> Fight
+>> 4 Egg on
 y: Get in there.
 y: Kick it.
 r: [2] Hell. That's gonna cost me.
@@ -1694,7 +1694,7 @@ r: [2] They eat faster than they fly. Assholes.
 r: [2] You see that bird? That's just a little shit on wings.
 r: You can't kick a bird! Can you?
 r: You do it! You go!
->> Scared
+>> 4 Mock fear
 y: You're scared of a bird.
 y: It's a bird.
 r: Bastard got my sandwich right out my hand.
@@ -1706,7 +1706,7 @@ r: Yeah, it's a bird. A goddamn thief, actually.
 r: That's what I'm saying. Look at the bastard.
 r: I'm not scared, I'm pissed.
 r: I saw it happen. Fucking thief.
-> Laugh
+> 4 Laugh
 y: That's the best thing I've seen all day.
 y: It planned that.
 r: [1] That's the fucking San Francisco way.
@@ -1719,7 +1719,7 @@ r: [1] Probably thinks it's his now.
 r: Laugh it up. Shit. I'm starving.
 r: Glad you liked it. That was my lunch.
 r: He did! He was waiting for me!
-> Buy
+> 1 Console them
 y: Get another one.
 y: I'd let it go.
 r: You'd let it go? That's bullshit.
@@ -1743,7 +1743,7 @@ o: They'll fill it when they get around to it.
 o: Probably just waiting for the whole sidewalk to collapse.
 o: You think they'll fill it?
 o: I swear I've seen people drop stuff in there.
-> Theory
+> 1 Hear theory
 y: So what is it?
 y: Go on, then.
 r: Somebody screwed up. That's my theory.
@@ -1755,7 +1755,7 @@ r: Somebody's got a contract for that hole.
 r: They've got the wrong equipment.
 r: They don't want to spend the money.
 r: Nothing! That's it! It's a damn hole!
->> Crazy
+>> 4 Call crazy
 y: You need sleep.
 y: You're out of your mind.
 r: [1] I see it too. Every damn night. Still there.
@@ -1770,7 +1770,7 @@ r: [1] Someone must know, but nobody's talking.
 r: Yeah? Then you tell me what it is.
 r: I sleep fine. It's the damn drill.
 r: I live across from it! I see it all night!
->> More
+>> 1 Believe them
 y: What else?
 y: I believe you.
 r: [1] My dog pisses in that hole every day.
@@ -1784,7 +1784,7 @@ r: [2] They don't fix things anymore.
 r: You do? Nobody does.
 r: The guy who comes? In the truck? He doesn't dig. He just looks.
 r: They put a sign on it. The sign says hole. No shit.
-> Cone
+> 2 Mention cone
 y: The cone moved.
 y: Somebody dressed the cone.
 r: [2] Somebody thinks it's cold out here.
@@ -1798,7 +1798,7 @@ r: [1] Guess they're waiting for the perfect day to fix it.
 r: Son of a bitch. It moved again.
 r: Right? It was over there Monday!
 r: Somebody put a hat on it. That wasn't me.
-> City
+> 3 Blame city
 y: They'll never fix it.
 y: Your taxes at work.
 r: They'll send a crew. When hell freezes over.
@@ -1822,7 +1822,7 @@ o: They're acting like it's a parade.
 o: People losing their damn minds over weather.
 o: Looks like a costume party.
 o: Someone tell them it's Tuesday.
-> Skip
+> 2 Suggest skipping
 y: Call in sick.
 y: Don't go.
 r: Fuck that, I need the money.
@@ -1834,7 +1834,7 @@ r: Not an option. I need this job.
 r: I've got a meeting at ten.
 r: Goddamn, I wish I could.
 r: My boss will fire my ass.
->> Lie
+>> 3 Suggest lying
 y: Say it's food poisoning.
 y: Tell them your car died.
 r: [2] They'll ask why it died though.
@@ -1847,7 +1847,7 @@ r: [2] That's the kind of lie you can get caught in.
 r: I used that. I've used all of them, dammit.
 r: I used food poisoning. I used it twice.
 r: I don't have a car. He knows I don't.
->> Boss
+>> 3 Shrug boss
 y: What's he going to do?
 y: They can't fire everybody.
 r: [1] He'll sit there. Won't do a damn thing.
@@ -1858,7 +1858,7 @@ r: [1] He'll pretend. He always pretends.
 r: He'd do it, too. The bastard.
 r: He can. He fired Kim.
 r: You don't know this guy.
-> Burn
+> 1 Warn sunburn
 y: You're burning.
 y: You're turning pink.
 r: Tick-tock. Goddamn thing's louder than me.
@@ -1870,7 +1870,7 @@ r: My whole life I've been fair. Guess that's staying.
 r: Seriously? I thought the cloud cover was gonna help today.
 r: Well, great. That's just fucking great.
 r: Fuck, I know. Can't even enjoy the weather.
-> Tomorrow
+> 2 Predict fog
 y: It'll be fog by four.
 y: Enjoy it, it's leaving.
 r: Been here twenty years. It always comes back.
@@ -1894,7 +1894,7 @@ o: It's a setup, plain and simple.
 o: Just like that. Poof. Money gone.
 o: One minute. One lousy minute.
 o: They sit there. Watching the clock.
-> Fight
+> 1 Suggest contesting
 y: Contest it.
 y: Take it to court.
 r: Fuck. That's a whole paycheck.
@@ -1906,7 +1906,7 @@ r: I'm not paying extra to argue.
 r: Sometimes it's just easier to pay.
 r: I had a case. Couldn't even make it.
 r: That's how they make their quota.
->> Win
+>> 1 Encourage them
 y: You'd win.
 y: I beat one once.
 r: [1] You'd win if it was a fair fight. Assholes.
@@ -1920,7 +1920,7 @@ r: They've got a picture. He took a picture.
 r: [1] I counted. Shit, I counted twice.
 r: Bullshit. How?
 r: You did? What'd you say?
->> Bribe
+>> 3 Suggest bribe
 y: Did you offer him something?
 y: Cry. It works.
 r: [2] That's some bullshit advice.
@@ -1931,7 +1931,7 @@ r: [1] You think I got a hundred bucks on me?
 r: He's a robot. He's a damn robot in a little car.
 r: You want me arrested?
 r: I did cry. He gave me a tissue. And the ticket.
-> Sign
+> 4 Blame them
 y: There's a sign right there.
 y: It's street cleaning, genius.
 r: Asshole probably clocked me.
@@ -1943,7 +1943,7 @@ r: I parked here last week, no ticket.
 r: Sign? What sign?
 r: Hadn't noticed that. Must be recent.
 r: That's a fucking joke, that sign.
-> Price
+> 2 Ask fine
 y: What's the damage?
 y: How much is that now?
 r: More than the cost of the whole damn trip.
@@ -1967,7 +1967,7 @@ o: Tan shirt, blocking the whole lane.
 o: He's blocking the whole goddamn intersection.
 o: Everyone's waiting on this guy.
 o: Should've turned blocks ago.
-> Who
+> 2 Ask which
 y: Which one?
 y: Where is he?
 r: That bastard. Right there. Eating.
@@ -1979,7 +1979,7 @@ r: By the truck. In the blue jacket. That's him.
 r: Guy in the middle. Not moving.
 r: The one texting. Right there.
 r: Blocking the whole fucking lane with his stupid car.
->> Tell
+>> 3 Suggest confronting
 y: Go tell him.
 y: Knock on his window.
 r: Roll down his goddamn window. See what happens.
@@ -1991,7 +1991,7 @@ r: Shit. What if he's having a heart attack?
 r: Fuck. I will.
 r: Better that than holding up the whole fuckin' street.
 r: Someone did. He rolled the window up.
->> Worse
+>> 4 Defend blocker
 y: I'd have done the same.
 y: That's my cousin.
 r: [2] He's holding up the whole damn street. You're standing here talking.
@@ -2007,7 +2007,7 @@ r: [2] Fuck. That explains it, I guess.
 r: Then you're part of it!
 r: That's your cousin? Go talk to him!
 r: Then your cousin's an asshole.
-> Walk
+> 2 Suggest walking
 y: Leave the car.
 y: Get out and walk.
 r: It's a rental.
@@ -2019,7 +2019,7 @@ r: I tried that already.
 r: He's just sitting there.
 r: I tried. I screamed at him. He just flips me off.
 r: And do what, carry the damn drums?
-> Honk
+> 3 Suggest honking
 y: Everybody honk.
 y: Lean on the horn, that'll fix it.
 r: Guy's enjoying this shit.
@@ -2043,7 +2043,7 @@ o: Funny how the future sneaks up.
 o: Can't believe I let them talk me into it.
 o: This was a mistake from the start, I see that now.
 o: I could've said no, I know I could've.
-> What
+> 2 Ask what
 y: What is it?
 y: What'd you say yes to?
 r: A race. A marathon. Some bullshit.
@@ -2055,7 +2055,7 @@ r: It's a 5K. I'm not a runner.
 r: We're supposed to wear matching shirts.
 r: The guy said it was easy. He lied.
 r: Some beach trip. In the fucking rain. Of course.
->> Sick
+>> 3 Suggest excuse
 y: Be sick.
 y: Break your leg.
 r: [2] Break both then, what the hell.
@@ -2067,7 +2067,7 @@ r: [1] No choice now.
 r: I broke my leg in June. I can't do it twice, dammit.
 r: Which leg?
 r: I can't be sick again.
->> Go
+>> 1 Cheer up
 y: It won't be that bad.
 y: Free food, though.
 r: [1] I'd rather chew glass.
@@ -2079,7 +2079,7 @@ r: [2] Free food's what they sell it on.
 r: It's potato salad. It's always damn potato salad.
 r: It will. You don't know her mother.
 r: Is it free? Nobody said it was free.
-> Swap
+> 1 Offer swap
 y: I'll go for you.
 y: I'd swap with you.
 r: Goddamn. That bad, huh?
@@ -2091,7 +2091,7 @@ r: It's not just a thing. It's a costume.
 r: I owe you one.
 r: Would you? Hell, I don't blame you—
 r: You'd have to be fucking crazy.
-> Refuse
+> 4 Blame them
 y: Learn to say no.
 y: That's your own fault.
 r: Fuck. You too?
@@ -2115,7 +2115,7 @@ o: Wind's got my hat and my dignity.
 o: Asshole wind took my hat.
 o: That hat's gone for good.
 o: Why do I even bother with hats anymore.
-> Chase
+> 1 Encourage chase
 y: Go after it.
 y: It's right there, run.
 r: Fuck. That's a long way to run.
@@ -2127,7 +2127,7 @@ r: Not in these shoes.
 r: Traffic's the least of my worries.
 r: Maybe I shoulda tied it on. Shoulda woulda coulda.
 r: Fuck it. Let it go.
->> Gone
+>> 3 Call lost
 y: It's in the bay.
 y: A gull's wearing it.
 r: [1] Shit, it was my favorite hat.
@@ -2143,7 +2143,7 @@ r: [1] Fuckin' wind, picked the perfect time to blow.
 r: Oh, come on. No. Where?
 r: Give it back! Hey! Give it back!
 r: You're kidding. Ah, hell.
->> Buy
+>> 2 Ask price
 y: How much was it?
 y: Get one with a string.
 r: [1] Don't know, man. Expensive as hell.
@@ -2158,7 +2158,7 @@ r: [1] Don't even know where to get another one like that. Fuck.
 r: [1] Not cheap. Good fucking hat.
 r: It was my dad's.
 r: Strings are for kids.
-> Hair
+> 4 Tease hair
 y: That's why you wore the hat.
 y: Hair's looking good.
 r: That's just mean. No shit, my hair's fine.
@@ -2170,7 +2170,7 @@ r: You think I wear them just for fun?
 r: Yeah, I spent three hours on this hair today.
 r: You can tell I'm not used to this.
 r: I liked that one more than the house.
-> Mine
+> 4 Claim hat
 y: I saw a guy pick it up.
 y: Finders keepers.
 r: Shit. That's my favorite one.
@@ -2194,7 +2194,7 @@ o: He's making me do it again.
 o: Another hour and I'd have been home.
 o: My coffee's cold now too.
 o: Can't even say my name right.
-> Quit
+> 3 Suggest quitting
 y: Quit.
 y: Walk out.
 r: You want my job? Take it.
@@ -2206,7 +2206,7 @@ r: What, I should just leave? And go where?
 r: You think I don't?
 r: What do you know?
 r: Don't think I haven't thought about it. Shit.
->> Rent
+>> 1 Ask savings
 y: And the rent?
 y: Got anything saved?
 r: [2] Hell. That's the whole thing.
@@ -2219,7 +2219,7 @@ r: [2] Talking won't make it any better.
 r: [1] That's how he keeps you broke, keeps you coming back.
 r: Forty bucks and a damn bus pass.
 r: I've got sixty bucks and a bike.
->> Now
+>> 3 Push call
 y: Call him now. I'll wait.
 y: Do it. On speaker.
 r: You want the goddamn phone? Take it.
@@ -2231,7 +2231,7 @@ r: What if he asks why I'm calling?
 r: I don't have his number.
 r: Let's see if this is the time he finally fires me.
 r: Kiss my ass.
-> Money
+> 2 Ask pay
 y: Is it double pay?
 y: What's he paying?
 r: [2] You want his money? Go ask him.
@@ -2245,7 +2245,7 @@ r: Double? Shit. I get a pizza.
 r: [1] You think I do this for fun?
 r: Time and a half. After tax it's a sandwich.
 r: He said we'd talk about it. We never talk about it.
-> Name
+> 2 Ask name
 y: How's he spell it?
 y: What does he call you?
 r: [2] Calls me whatever he damn well pleases.
@@ -2271,7 +2271,7 @@ o: She's never on time. Not once.
 o: I swear if she bails on me now.
 o: You'd think I was standing here for charity.
 o: It's like she's testing my patience on purpose.
-> Ditch
+> 3 Suggest ditching
 y: Go without them.
 y: Ditch them.
 r: Fuck. You're probably right.
@@ -2283,7 +2283,7 @@ r: But she knows I'm waiting.
 r: Nobody's worth this much stress.
 r: They never learn to be on time.
 r: I can't ditch her. She's family.
->> Text
+>> 2 Suggest texting
 y: Tell them you've left.
 y: Say you're already there.
 r: Fuck it. You're probably right.
@@ -2295,7 +2295,7 @@ r: Guess I could walk away.
 r: She'd have my ass for that.
 r: What if they actually do show up? Then what?
 r: You think they'd fall for that twice?
->> Always
+>> 2 Ask history
 y: They always do this?
 y: Why do you still ask them?
 r: They don't give a damn about your time, do they?
@@ -2307,7 +2307,7 @@ r: Could be standing here all day. Might as well.
 r: What can you do.
 r: Ever notice how two minutes means forty?
 r: Always thinking they'll make it on the next one.
-> Wait
+> 1 Wait along
 y: I'll wait with you.
 y: Give it two more minutes.
 r: You know how long two minutes feels?
@@ -2319,7 +2319,7 @@ r: Two minutes is just another lie.
 r: I'll be dead before two minutes.
 r: You sure? I wouldn't blame you for walking.
 r: Two minutes. That's the joke.
-> Lying
+> 3 Doubt friend
 y: They're still in bed.
 y: They're not even dressed.
 r: Asshole's probably snoring. Bet you anything.
@@ -2343,7 +2343,7 @@ o: You're making me lose forty bucks.
 o: Come on, help a guy out here.
 o: I need a tiebreaker. Hot dog, sandwich, or neither?
 o: Bun counts as bread, right?
-> Yes
+> 2 Say yes
 y: It's a sandwich.
 y: Obviously a sandwich.
 r: You serious? That's your take?
@@ -2355,7 +2355,7 @@ r: That quick and final.
 r: Bun's just a fancy name for bread.
 r: It's got all the parts - top, bottom, fillings.
 r: You want to win the bet or not?
->> Cut
+>> 3 Ask cut
 y: I want ten of that.
 y: Where's my share?
 r: [1] That's the offer. Take it or leave.
@@ -2368,7 +2368,7 @@ r: [2] I mean, I did the hard part. You just asked.
 r: Get in line. I'm getting mine first, dammit.
 r: Ten? You said four words!
 r: Get it from him. He lost.
->> Sure
+>> 2 Swear it
 y: Final answer.
 y: I'd swear to it.
 r: Fuck. Hot dog's a dog. Sandwich ain't.
@@ -2380,7 +2380,7 @@ r: Could be either. Never thought about it.
 r: Never even considered that a hot dog wasn't a sandwich.
 r: Fuck it. It's a hot dog. Not a sandwich. Not worse. Just different.
 r: Say it louder. He's across the street.
-> No
+> 2 Say no
 y: Not a sandwich.
 y: In what world?
 r: Not a sandwich. Bun's just a sleeve.
@@ -2392,7 +2392,7 @@ r: Bread on both sides of the meat.
 r: Meat between two pieces of bread, how is that not?
 r: It's a thing. It's got a name.
 r: You're killing me. That's forty bucks.
-> Dumb
+> 4 Mock bet
 y: Forty bucks on that?
 y: You two need help.
 r: Forty bucks? You're both assholes.
@@ -2416,7 +2416,7 @@ o: Locksmith says it's gonna take an hour.
 o: Three hundred bucks. For what? A screw?
 o: Just moved in last week too.
 o: Keys, wallet, shoes - left them all inside.
-> Window
+> 2 Suggest window
 y: Any window open?
 y: Go in the back.
 r: [1] Hell, I can't reach that. You?
@@ -2430,7 +2430,7 @@ r: [1] You got any tools? I mean, screwdrivers. Something like that.
 r: [1] Damn, this is embarrassing. I'm just standing here in my socks.
 r: Third floor. It's open, it's just up there.
 r: It's nailed shut. I nailed it. Shit.
->> Boost
+>> 1 Offer boost
 y: I'll give you a boost.
 y: Climb on my back.
 r: Shit. You're actually doing this.
@@ -2442,7 +2442,7 @@ r: You're insane.
 r: Are you strong enough?
 r: That's the stupidest idea I ever heard.
 r: I'll break your back. I'm heavy.
->> Cops
+>> 3 Warn police
 y: They'll think you're a burglar.
 y: Somebody's going to call the cops.
 r: Damn, and I'm barefoot too. Great timing.
@@ -2454,7 +2454,7 @@ r: Can't believe they charge that much.
 r: At least I'm not standing here in a hospital gown.
 r: I know. That's why I'm freaking out.
 r: You think I'm going to steal my own shit?
-> Spare
+> 2 Ask spare
 y: Who's got the spare?
 y: Under the mat?
 r: [1] No mat, no key. Fuck.
@@ -2471,7 +2471,7 @@ r: [1] No spare key. No way to get in.
 r: [2] Mat's gone. Some ass stole it last week.
 r: My ex. She's got it. No.
 r: I looked. There's no mat. Somebody took the mat.
-> Pay
+> 3 Suggest paying
 y: Pay the man.
 y: Three hundred? I'm in the wrong job.
 r: [2] Bet he's sitting on his ass drinking coffee.
@@ -2499,7 +2499,7 @@ o: They look happy enough.
 o: She looks happy. That's something at least.
 o: I can't watch this. I can't stand here.
 o: Why'd I even stop? What am I doing?
-> Enter
+> 2 Encourage entry
 y: Go in.
 y: Walk right past them.
 r: Fuck. I can't even.
@@ -2511,7 +2511,7 @@ r: It's only across the street, not the whole block.
 r: What if they see me?
 r: My heart's pounding in my chest.
 r: Hell no. Look at me.
->> Escort
+>> 1 Offer escort
 y: Take me. I'll be your date.
 y: I'll hold your arm.
 r: That's a hell of an offer. Why?
@@ -2523,7 +2523,7 @@ r: That's crazy. But maybe that's good.
 r: You'd need to be nuts.
 r: Shit. Would you? Hold my arm like you mean it.
 r: Would you laugh at stuff I say?
->> Say
+>> 2 Ask lines
 y: What would you say?
 y: Practice on me.
 r: [2] Hell, she never laughs like that with me.
@@ -2538,7 +2538,7 @@ r: [1] Fuck. I mean, seriously. Fuck.
 r: I'd say, "Oh, hey." Like that. Was that okay?
 r: I'd ask about the dog. I miss the dog.
 r: I'd say, "You look good." Dammit. No.
-> Who
+> 4 Tease them
 y: Who's that with them?
 y: Better looking than you?
 r: [1] Looks like a damn model. Fuck.
@@ -2554,7 +2554,7 @@ r: I don't know him! I've never seen him!
 r: [1] Who? Some asshole, I guess. Can't see his face.
 r: Taller. Damn it. He's taller.
 r: I don't know, some asshole with a scarf.
-> Home
+> 3 Suggest home
 y: Go home.
 y: Not worth it.
 r: Go home? I'm standing here.
@@ -2578,7 +2578,7 @@ o: Whoever did this is laughing.
 o: Guess I should've checked with the host.
 o: Should've stayed home in my sweats.
 o: Yeah, I'm the life of the party alright.
-> What
+> 2 Ask costume
 y: What are you supposed to be?
 y: I have to ask.
 r: Halloween was last week.
@@ -2590,7 +2590,7 @@ r: You weren't at the party? Nobody told you?
 r: Lobster, crab, whatever. At least I made an effort.
 r: I'm gonna get arrested, aren't I?
 r: A damn shrimp. Go on, laugh.
->> Good
+>> 1 Praise effort
 y: It's a good one, though.
 y: Points for effort.
 r: You try wearing this shit all day. See how you like it.
@@ -2602,7 +2602,7 @@ r: What's good about it? It's just stupid.
 r: At least nobody laughed.
 r: Effort's half the battle.
 r: Looks good, don't it? Took me all damn day.
->> Swap
+>> 1 Offer jacket
 y: I'll swap you my jacket.
 y: Lose the hat, at least.
 r: [2] Damn thing's stuck good.
@@ -2618,7 +2618,7 @@ r: [2] Should've worn something under it.
 r: The zipper's stuck. I've been in this shit since six.
 r: Would that fit? It won't go over the tail.
 r: It's glued. It's glued on!
-> Stay
+> 2 Suggest staying
 y: Go back in. Own it.
 y: They'll remember you.
 r: Fuck it. I'll do it. All of it.
@@ -2630,7 +2630,7 @@ r: Yeah. That's the idea.
 r: The whole night's been a mistake. I don't belong there.
 r: There's a guy in there doing a speech.
 r: My boss is in there. My boss.
-> Who
+> 3 Blame friend
 y: Who told you it was?
 y: Somebody set you up.
 r: This whole thing's fucked.
@@ -2654,7 +2654,7 @@ o: This can't leave your sight. Deal?
 o: I'm getting coffee. Don't peek.
 o: It's not drugs or anything. Just need eyes on it.
 o: I'll be right back. You don't even have to talk to me.
-> What
+> 2 Ask contents
 y: What's in it?
 y: Is it moving?
 r: [2] Not alive. Just need eyes on.
@@ -2669,7 +2669,7 @@ r: What are you, a damn cop? It's socks.
 r: [1] Just need a second.
 r: Don't touch it. It's nothing. It's fine.
 r: It's just clothes.
->> Truth
+>> 4 Call liar
 y: That's a lie.
 y: Try again.
 r: Shit. You don't even know what's in it.
@@ -2681,7 +2681,7 @@ r: Just till I come back.
 r: Not drugs, I promise. Just need to grab a coffee.
 r: C'mon, it's a laptop. Got to make a call real quick.
 r: Fuck. I need two minutes, not a fucking trial.
->> Fine
+>> 1 Agree
 y: Two minutes.
 y: Go on. I'm counting.
 r: Don't worry. It'll be right here.
@@ -2693,7 +2693,7 @@ r: Just two minutes.
 r: One minute! I've gotta piss!
 r: Great. Don't sit on it.
 r: If anybody asks, it's yours.
-> Pay
+> 3 Demand twenty
 y: Twenty bucks.
 y: That's going to cost you.
 r: Hell no. Not worth that much.
@@ -2705,7 +2705,7 @@ r: Twenty? You're joking, right?
 r: That's highway robbery for two minutes.
 r: Two minutes. That's the deal.
 r: Not everything needs a price.
-> No
+> 3 Refuse
 y: Not touching that.
 y: I've seen that movie.
 r: Come on, it's just two minutes.
@@ -2729,7 +2729,7 @@ o: Clockmaker's mark right here. See?
 o: No bullshit, got the papers too.
 o: It keeps perfect time. No need to check.
 o: Heavy in your hand. Solid gold.
-> Look
+> 2 Inspect watch
 y: Let me see it.
 y: Turn it over.
 r: [2] Come on, it's a damn good watch.
@@ -2746,7 +2746,7 @@ r: [2] It's a watch. Front's what matters, right?
 r: Careful, dammit, the hand comes off.
 r: Look, don't hold.
 r: Why do you want to see the back? Nobody looks at the back.
->> Fake
+>> 4 Call fake
 y: It says 'Rolax'.
 y: The hands don't move.
 r: [1] Guaranteed for life. Well, the band.
@@ -2762,7 +2762,7 @@ r: [2] Clockwork. Old style. Needs winding.
 r: Shit. Does it? Huh.
 r: You've gotta wind it. You wind it, it goes.
 r: That's how they spell it over there.
->> Offer
+>> 3 Lowball
 y: Five bucks.
 y: I'll give you a sandwich.
 r: [2] What's your trade, sandwich sales?
@@ -2778,7 +2778,7 @@ r: [1] Not five. You've never seen one like this.
 r: Five? My ass. Fifteen.
 r: What kind of sandwich?
 r: Five? The box cost five!
-> Where
+> 3 Question source
 y: Where'd you get it?
 y: Whose was it?
 r: My ex's. Still have the rest of their shit.
@@ -2790,7 +2790,7 @@ r: Guy I know.
 r: No idea. Why does that matter?
 r: Found it. At the bus stop.
 r: Some dead guy's. Who cares?
-> No
+> 3 Refuse
 y: I've got a phone.
 y: I know what time it is.
 r: Shit, and I thought you might actually buy it.
@@ -2814,7 +2814,7 @@ o: I've never seen them do this. Not like this.
 o: It's not just here. It's everywhere. All the pigeons.
 o: They don't even peck. Just staring.
 o: You been watching? How long they been like that?
-> What
+> 1 Hear out
 y: What about them?
 y: Tell me.
 r: They're not scared, not hungry, not anything. Just waiting.
@@ -2826,7 +2826,7 @@ r: Every one of them. All over the square.
 r: Not a one stirring. All at the same time. Can't explain it.
 r: They're just sitting. All together. Quiet.
 r: Who the hell made them all gray? Ask yourself that.
->> Proof
+>> 3 Demand proof
 y: Prove it.
 y: Have you got photos?
 r: [2] They're in a circle. Won't leave the street.
@@ -2842,7 +2842,7 @@ r: [1] They're not moving. Not one of them. That's wrong.
 r: Look at his damn feet! Those are pink! Why are they pink?
 r: Watch. When I clap, they won't move. Watch.
 r: I had photos. I had a whole phone of them.
->> In
+>> 1 Agree
 y: I knew it.
 y: I've always said so.
 r: Shit, that one almost had my eye.
@@ -2854,7 +2854,7 @@ r: I tried to count them once. Couldn't.
 r: They're not even normal anymore.
 r: You didn't think it was just me, did you?
 r: Finally! Shit! Somebody with eyes!
-> Pills
+> 4 Question sanity
 y: You been sleeping?
 y: When did you last eat?
 r: [2] Shit. I ain't eaten since yesterday.
@@ -2870,7 +2870,7 @@ r: A little. In the day. When they do.
 r: I had a bagel. They watched me have it.
 r: [1] You don't get it yet? This is serious shit.
 r: Sleep? That's when they come, dammit.
-> Pigeons
+> 1 Play along
 y: They're listening.
 y: That one's looking at us.
 r: [2] That one's twitching. See the tail?
@@ -2898,7 +2898,7 @@ o: I'm gonna have to wear a hoodie forever.
 o: It's not even fucking straight.
 o: I just wanted a trim, you know?
 o: Is it as bad as I think it is?
-> Truth
+> 3 Tell truth
 y: It's bad.
 y: Oh, no.
 r: Oh shit, man.
@@ -2910,7 +2910,7 @@ r: No way to fix that.
 r: You want me to lie for you?
 r: Told her to take it up higher, not off.
 r: Ah, shit.
->> Hat
+>> 2 Suggest hat
 y: Buy a hat.
 y: Pull the hood up.
 r: Hell, hats ain't just for cowboys no more.
@@ -2922,7 +2922,7 @@ r: Hood up, nobody'll notice.
 r: Should've seen the before.
 r: My assistant's gonna kill me.
 r: They don't make a hat that big, dammit.
->> Sue
+>> 3 Suggest complaint
 y: You paid for that?
 y: Go back and yell.
 r: [1] Took the whole goddamn hour too.
@@ -2939,7 +2939,7 @@ r: [2] I'm already crying.
 r: [1] Told me it'd frame my face.
 r: Fifty with the damn tip!
 r: Forty bucks. And I said thank you!
-> Lie
+> 1 Lie kindly
 y: It's not that bad.
 y: It's bold.
 r: Bold. That's code for shit the fuck up.
@@ -2951,7 +2951,7 @@ r: I'd call it a disaster, not bold.
 r: Bold. Right. That's the word.
 r: Bold's a polite way of saying it's a mess.
 r: Bold as in fucked up?
-> Who
+> 2 Ask barber
 y: Who did that to you?
 y: Was it dark?
 r: [2] I think he used a fucking lawnmower on it.
@@ -2977,7 +2977,7 @@ o: Man said it'd be right here.
 o: Son of a bitch sold me nothing but air.
 o: Guy said it'd be here. Not here.
 o: Just paid him. For nothing.
-> Where
+> 2 Ask where
 y: So where is it?
 y: Where'd he say it was?
 r: [1] Somewhere else entirely. Bastard's full of shit.
@@ -2993,7 +2993,7 @@ r: [2] Asshole said it was the third dock on the left.
 r: Right here! Forty-one! That's a post!
 r: He said it's blue, you can't miss it.
 r: Slip forty-one! It's a damn duck!
->> Swim
+>> 4 Mock boat
 y: It's under the water, isn't it.
 y: It's a submarine now.
 r: That guy was full of shit.
@@ -3005,7 +3005,7 @@ r: And I paid him good money.
 r: Probably sunk it already.
 r: Hope they didn't sell the periscope.
 r: Not just under. At the bottom.
->> Him
+>> 2 Suggest search
 y: Find him.
 y: What'd he look like?
 r: [1] That's some shitty business.
@@ -3022,7 +3022,7 @@ r: [1] Called him. Voice mail.
 r: [2] Wore a gold chain. Real flashy bastard.
 r: [1] He's a total fucking asshole.
 r: [2] Fuckin' hat with fish on it. Caught me.
-> Paper
+> 2 Ask receipt
 y: Did you get a receipt?
 y: Anything in writing?
 r: Never even saw the damn thing. Just gave him the money.
@@ -3034,7 +3034,7 @@ r: Should've asked for the registration papers.
 r: He said he'd text me the location. Never did.
 r: Shoulda got it in writing. Not a napkin.
 r: Should've made him show me. Should've insisted.
-> Laugh
+> 4 Laugh
 y: You bought a boat.
 y: From a man.
 r: That asshole's got my cash.
@@ -3058,7 +3058,7 @@ o: I've got good seats, near the front.
 o: Good seats, no company.
 o: Starts at eight. Still time to grab a bite.
 o: Been standing here five minutes, trying to unload them.
-> Buy
+> 2 Ask price
 y: How much?
 y: What do you want for them?
 r: Not much. Fifty.
@@ -3070,7 +3070,7 @@ r: Final offer. Fifty each, cash up front.
 r: Fifty bucks. Good seats though.
 r: Give me eighty for the pair. Shit, seventy.
 r: Sixty for both.
->> Low
+>> 3 Lowball
 y: I'll give you ten.
 y: That's robbery.
 r: [2] Forty, and you're lucky I'm even considering it.
@@ -3085,7 +3085,7 @@ r: [1] Ten? You trying to rip me off?
 r: Ten's a damn insult.
 r: Fifteen, and you don't sit next to me.
 r: Ten? They were ninety!
->> Real
+>> 3 Doubt tickets
 y: Are those real?
 y: That's a photocopy.
 r: It's not a damn photocopy.
@@ -3097,7 +3097,7 @@ r: Not fake.
 r: They're real. Now you gonna buy?
 r: Real as any.
 r: It's real. I swear.
-> Go
+> 4 Brush off
 y: Go by yourself.
 y: Who cares, go alone.
 r: Go alone? Fuck that.
@@ -3109,7 +3109,7 @@ r: Might as well wear a sign that says pathetic.
 r: Better than wasting good tickets.
 r: No way I'm sitting there solo.
 r: My own company's not company.
-> Who
+> 2 Ask who
 y: Who dropped out?
 y: Who ditched you?
 r: Someone I used to know.
@@ -3133,7 +3133,7 @@ o: Can't even come up with lies.
 o: This guy's a fucking asshole. Still gotta say nice things.
 o: Trying to think of one thing. One thing.
 o: Four minutes to ruin my own night.
-> Nice
+> 1 Suggest compliment
 y: Say something about the hair.
 y: Say she's punctual.
 r: [1] Not a chance.
@@ -3146,7 +3146,7 @@ r: [1] It's the only thing about her that makes sense.
 r: [1] Hair's the easiest part. Everything else is a nightmare.
 r: She's got one kidney. Can I say that? Shit.
 r: Everybody's gonna say the hair.
->> Funny
+>> 3 Suggest roast
 y: Tell the bad story.
 y: Go for the throat.
 r: He's already an asshole. What's one more thing?
@@ -3158,7 +3158,7 @@ r: Everyone'll love hearing how he lost his job.
 r: Might as well. They'd never know.
 r: His daughter'll be there. That'll make it better.
 r: What's the worst they could do?
->> Short
+>> 2 Suggest short
 y: Say cheers and sit down.
 y: Four words. Done.
 r: That's how you toast an asshole.
@@ -3170,7 +3170,7 @@ r: I'll say what I mean. They won't care.
 r: I can just get up, say cheers, and leave.
 r: You serious? Just say cheers? That's your big idea?
 r: That's all you got? Just cheers and sit? Fuck off.
-> Drink
+> 3 Suggest drinking
 y: Get drunk first.
 y: Drink, then talk.
 r: He's still an asshole even when I'm drunk.
@@ -3182,7 +3182,7 @@ r: My hands are shaking just thinking about it.
 r: Been at it since lunch. Still don't like him.
 r: You think I got this far sober?
 r: Better tipsy than sober.
-> Why
+> 2 Ask why
 y: Why'd they ask you?
 y: Why can't you stand them?
 r: [2] You hear about his charity work? Total bullshit.
@@ -3211,7 +3211,7 @@ o: Bread smells like heaven.
 o: Diet's a fucking prison sentence.
 o: That bakery's killing me slowly.
 o: It's all I can do not to grab one.
-> Eat
+> 2 Suggest eating
 y: Eat something.
 y: One won't kill you.
 r: Shit. It ain't that easy.
@@ -3223,7 +3223,7 @@ r: One leads to ten.
 r: Then what's the point?
 r: I know. I been there.
 r: Fuck that. I'll eat when I'm done with this.
->> Buy
+>> 1 Offer snack
 y: I'll get you one.
 y: Stay there. I'm getting two.
 r: You don't have to do this.
@@ -3235,7 +3235,7 @@ r: Whatever's warm and fresh.
 r: Get a chocolate croissant.
 r: They better be the blueberry ones.
 r: Round or square?
->> Tell
+>> 1 Keep secret
 y: I won't tell.
 y: Who's going to know?
 r: Hell. Nine days?
@@ -3247,7 +3247,7 @@ r: I've been praying for strength.
 r: Whatever floats your boat.
 r: My stomach knows. Always.
 r: Shit. One bite. Look over there.
-> Days
+> 2 Ask days
 y: How long's left?
 y: Nine days?
 r: [1] Fuck. Twenty-one more. Twenty-one.
@@ -3259,7 +3259,7 @@ r: Twelve days. I've been counting, dammit.
 r: [2] Nine days. Nine days is an eternity.
 r: [2] Nine days. Nine days of nothing.
 r: Feels like I was born on it.
-> Why
+> 2 Ask why
 y: What's it for?
 y: Who's making you?
 r: [2] My damn doctor won't let me have anything fun.
@@ -3285,7 +3285,7 @@ o: Still get the cravings?
 o: You blow it my way?
 o: God, that smells nice.
 o: Mind if I take a whiff?
-> Resist
+> 1 Encourage them
 y: Don't do it.
 y: Monday's a long way back.
 r: [2] Fuckin' Monday.
@@ -3299,7 +3299,7 @@ r: [1] Still smells good.
 r: Monday was hell. You weren't there.
 r: I'm not doing anything. I'm standing.
 r: Four days. That's not long. It feels long.
->> Gum
+>> 1 Suggest gum
 y: Chew something.
 y: Try a toothpick.
 r: I'm not chewing anything.
@@ -3311,7 +3311,7 @@ r: What if it gets stuck?
 r: Toothpick sounds worse than cigarettes.
 r: I've got enough splinters in my mouth already.
 r: Toothpicks don't satisfy like this.
->> Slap
+>> 4 Offer slap
 y: Want me to slap you?
 y: I'll hit it out of your hand.
 r: Try it.
@@ -3323,7 +3323,7 @@ r: Not unless you want me to hit back.
 r: Better than what I'm doing to myself.
 r: Bet you can't.
 r: Do you make a habit of it?
-> Cave
+> 3 Tempt them
 y: Just have one.
 y: You look terrible. Have one.
 r: Why the hell do people always say that.
@@ -3335,7 +3335,7 @@ r: Almost got one yesterday.
 r: How many days did it take you?
 r: That bad huh?
 r: Not one goddamn day.
-> Shake
+> 4 Tease shaking
 y: You're shaking.
 y: You're sniffing a man.
 r: [1] My body don't give a shit what I want.
@@ -3364,7 +3364,7 @@ o: She's gonna flip when she sees the dishes.
 o: Goddamn train's probably late.
 o: There's a sock on the floor that isn't mine.
 o: She'll see the mess. I'll never hear the end of it.
-> What
+> 2 Ask list
 y: What things?
 y: Start with the worst.
 r: [1] The light in the bathroom. Flickers like hell.
@@ -3381,7 +3381,7 @@ r: [2] The toilet handle's busted. Has to be jiggled.
 r: [2] The window's stuck halfway. Can't get it closed.
 r: [2] The paint's peeling off. Moisture in the walls.
 r: The lizard. The lizard's the big one.
->> Hide
+>> 2 Suggest hiding
 y: Put it in the closet.
 y: Bathtub. Curtain. Done.
 r: Fuck it, I'll put it under the bed.
@@ -3393,7 +3393,7 @@ r: Goddamn, why can't I just lie?
 r: Shit. Bathroom's a mess.
 r: She'll check the oven for sure.
 r: She'll know something's off.
->> Tell
+>> 2 Suggest honesty
 y: Just tell her.
 y: She already knows.
 r: [2] She sees more than she lets on.
@@ -3405,7 +3405,7 @@ r: [1] She'll say she did see it.
 r: You haven't met my damn mother.
 r: She thinks I'm a dentist.
 r: She'll do the quiet voice.
-> When
+> 2 Ask time
 y: When's she get in?
 y: How long have you got?
 r: Shit. Better start thinking of excuses.
@@ -3416,7 +3416,7 @@ r: She'll be here soon as hell.
 r: Forty minutes. Thirty-five.
 r: She's at Millbrae. She keeps texting me the stops.
 r: She's early. She's always early. Shit.
-> Burn
+> 4 Suggest arson
 y: Burn it down.
 y: Move.
 r: [1] Shit, I know.
@@ -3440,7 +3440,7 @@ o: Can't get it started. Don't know why.
 o: They said it was easy. It isn't.
 o: Every button does something else.
 o: The manual makes no sense.
-> Job
+> 2 Ask job
 y: What's the job?
 y: What'd you tell them?
 r: [1] Fuck, they said forklift. I ain't touched one.
@@ -3453,7 +3453,7 @@ r: I'm a damn sushi chef. Since nine.
 r: [2] I said I had experience. Not that I did.
 r: I'm supposed to run the forklift.
 r: I said two years. I've never even sat in one.
->> Video
+>> 1 Suggest video
 y: Watch a video.
 y: Look it up in the bathroom.
 r: [2] I'll look it up, yeah, after I get my shit together.
@@ -3465,7 +3465,7 @@ r: [1] What video you got in mind.
 r: The bathroom's got no bars. Shit.
 r: There's no signal in there.
 r: I watched one! It was in German!
->> Fake
+>> 2 Suggest faking
 y: Nod a lot.
 y: Carry a clipboard.
 r: [1] Who the hell taught you?
@@ -3480,7 +3480,7 @@ r: [1] You ever count your nods?
 r: [2] They gave me one once. Threw it at a wall.
 r: I've been nodding since eight.
 r: They gave me a clipboard. Now they think I'm in charge.
-> Run
+> 4 Suggest running
 y: Run now.
 y: Don't go back in.
 r: I'm not cut out for this shit.
@@ -3492,7 +3492,7 @@ r: What if I fail?
 r: I'll figure something out.
 r: Just let me try.
 r: What's one more fuckup in a life of them.
-> Truth
+> 2 Suggest honesty
 y: Tell them.
 y: Come clean.
 r: Fuck it. Tell them anyway.
@@ -3516,7 +3516,7 @@ o: That's him. Don't let him see.
 o: He's right there. He's getting closer.
 o: Don't you fucking move a muscle.
 o: He's seen us. Keep talking like you don't care.
-> Who
+> 2 Ask who
 y: Who?
 y: Which one?
 r: Tall guy. Black jeans. Fuck. He's seen us.
@@ -3528,7 +3528,7 @@ r: Over there. By the coffee place.
 r: The one who keeps looking over.
 r: Near the newspaper stand. He's leaning.
 r: He's in a hoodie. Gray. By the bus stop.
->> Owe
+>> 3 Ask debt
 y: How much do you owe him?
 y: What'd you do?
 r: [2] He didn't exactly give me a choice.
@@ -3544,7 +3544,7 @@ r: [1] Don't even ask what I was thinking.
 r: Not that much. Two hundred. Four.
 r: Sixty bucks. In March. He's an animal.
 r: I didn't do anything! I borrowed his van.
->> Left
+>> 3 Warn them
 y: He's coming over.
 y: He's looking right at you.
 r: Shit. He's staring right at you—
@@ -3556,7 +3556,7 @@ r: If he sees me, it's over. All over.
 r: My stomach hurts. My hands. Everything.
 r: You sure he's not just passing?
 r: Well. This'll be fun. Shit.
-> Cover
+> 1 Offer cover
 y: Stay behind me.
 y: Pretend we're talking.
 r: [1] That's bullshit and you know it.
@@ -3572,7 +3572,7 @@ r: Okay. Shit. Ha ha. Like that?
 r: [2] Not hiding, just waiting.
 r: Laugh. Laugh like I said something.
 r: Good. Good. Get bigger.
-> Sell
+> 4 Snitch
 y: I'm telling him.
 y: Hey! Over here!
 r: Go ahead. See if I give a fuck.
@@ -3596,7 +3596,7 @@ o: They're just going to tell me it's the whole engine.
 o: I could pay my rent for a month with that.
 o: Maybe I'm overreacting. Maybe it's just a noise.
 o: Nineteen hundred, he just threw that out?
-> Noise
+> 2 Ask noise
 y: What kind of noise?
 y: Do the noise.
 r: Shit. I know. It's not right. The sound is wrong.
@@ -3608,7 +3608,7 @@ r: Gets louder when I go up hills.
 r: It's getting worse. Not just when I turn.
 r: Tick tick tick. Then a clunk. Left turn.
 r: Something's slipping. Something's slipping bad.
->> Bad
+>> 3 Say bad
 y: That's bad.
 y: That's the expensive one.
 r: Shit. That explains the grinding sound.
@@ -3620,7 +3620,7 @@ r: I knew it would be.
 r: I've heard worse numbers, but not by much.
 r: Guess I better start looking at public transit.
 r: Been there before.
->> Radio
+>> 2 Suggest radio
 y: Turn the radio up.
 y: Then don't listen.
 r: [1] Might as well play the goddamn slots.
@@ -3634,7 +3634,7 @@ r: I turned it up. Now they both suck. Dammit.
 r: [1] You can hear it from here.
 r: I did. Now I can feel it.
 r: It's in my feet!
-> Number
+> 2 Ask cost
 y: What'd he say?
 y: How much?
 r: [1] Fuck. That's half my savings.
@@ -3651,7 +3651,7 @@ r: [2] That's highway robbery.
 r: Nineteen hundred.
 r: [1] That's what they told me.
 r: Two grand. He didn't even open the damn hood.
-> Dump
+> 3 Suggest dumping
 y: Leave it with him.
 y: Push it in the bay.
 r: [2] Bay? You mean the whole car? Shit.
@@ -3677,7 +3677,7 @@ o: And now we're down a drummer.
 o: How do you quit by text?
 o: A show without a drummer. That's new.
 o: We're supposed to play tonight. What do we do?
-> Me
+> 1 Offer drumming
 y: I can drum.
 y: How hard can it be?
 r: What the fuck kind of offer is that?
@@ -3689,7 +3689,7 @@ r: Who's gonna play the fills?
 r: Drum what, exactly?
 r: You serious?
 r: No shit? You've got hands? Come on.
->> Prove
+>> 2 Prove skill
 y: Boom, crash. There.
 y: I've got hands.
 r: [2] What's that mean, you've got hands?
@@ -3702,7 +3702,7 @@ r: [2] You play bass?
 r: Shit. You're worse than Dave.
 r: Can you do that for forty minutes?
 r: That's not bad. That's not good.
->> No
+>> 3 Back out
 y: Forget I said it.
 y: I hit one once.
 r: [2] Guess we've all got our stories.
@@ -3715,7 +3715,7 @@ r: [2] Hit one? Hope you weren't trying to get their attention.
 r: You're all we've got, dammit!
 r: No, wait. You hit one? On purpose?
 r: Come on. It's just us and some guy at the bar.
-> Without
+> 3 Dismiss drummer
 y: Play without him.
 y: Nobody listens to the drums.
 r: Asshole left by text. Nice.
@@ -3727,7 +3727,7 @@ r: Nobody cares about the drums anyway.
 r: No way we're doing that.
 r: We're not a solo act. It's not how it works.
 r: I don't give a fuck. Let him go.
-> Name
+> 2 Ask name
 y: What's the band called?
 y: Would I know you?
 r: [1] We're playing some shithole on 17th. Used to be a good spot.
@@ -3751,7 +3751,7 @@ o: Not a plane. Not a bird.
 o: That light just fucking moved.
 o: Are we both seeing this? Tell me.
 o: What was that? In the sky.
-> Where
+> 2 Ask where
 y: Where?
 y: Show me.
 r: Just, just look where I'm pointing.
@@ -3763,7 +3763,7 @@ r: Over the bay, by the bridge.
 r: See how it's doing that? Weird, right?
 r: Right there. Follow my finger. Don't look at me.
 r: It was low. Lower than planes fly.
->> Plane
+>> 3 Say plane
 y: That's a plane.
 y: That's the airport.
 r: I saw it with my own eyes, damn it. Not a plane.
@@ -3775,7 +3775,7 @@ r: Light moves different.
 r: That's what you think.
 r: You're missing the part where it stopped.
 r: That light wasn't acting right.
->> Saw
+>> 1 Agree
 y: I saw it too.
 y: It's back.
 r: Holy shit, I thought I was losing my mind.
@@ -3787,7 +3787,7 @@ r: It was, wrong. Moving wrong.
 r: That light. It moved wrong. You saw it.
 r: You were looking. You saw. Don't pretend you didn't.
 r: Fuck, I was starting to think I was seeing things.
-> Drunk
+> 4 Question drinking
 y: How many have you had?
 y: Breathe on me.
 r: [1] Not a drop. Not since lunch.
@@ -3800,7 +3800,7 @@ r: Two beers! That's not drunk, dammit!
 r: [2] You breathing on me first.
 r: One! I had one!
 r: I'm not breathing on you.
-> Tell
+> 2 Suggest telling
 y: Who else have you told?
 y: Call somebody.
 r: [2] Hell. Maybe I am drunk.
@@ -3824,7 +3824,7 @@ o: I could have been that lucky. Could still be.
 o: Eleven years chasing something that wasn't real.
 o: Four, nine, seventeen. Don't make me say the rest. I can see the rest on that newsstand.
 o: Eleven years I've played them. My kids' birthdays. I bought gum instead.
-> No
+> 2 Doubt them
 y: No.
 y: You're kidding.
 r: I know. I know. Fuck.
@@ -3836,7 +3836,7 @@ r: Unbelievable timing.
 r: The universe is laughing at you today.
 r: I didn't.
 r: Fuck's sake.
->> Much
+>> 2 Ask amount
 y: How much?
 y: What would it have been?
 r: The whole damn thing.
@@ -3848,7 +3848,7 @@ r: Twenty million.
 r: More than I owe.
 r: New car every year.
 r: Could've been mine.
->> Tell
+>> 2 Ask wife
 y: Does your wife know?
 y: Who've you told?
 r: My hairdresser. She knows.
@@ -3860,7 +3860,7 @@ r: You think she'd be jealous? She stopped caring.
 r: My bartender. He's seen worse.
 r: The bus driver. He just nodded.
 r: Nobody who'd believe it.
-> Dog
+> 1 Console them
 y: So near.
 y: Play them again.
 r: [2] Shit, they were my lucky numbers.
@@ -3877,7 +3877,7 @@ r: [2] Maybe I will.
 r: [2] Six numbers. One fuckin' chance in a million.
 r: [2] They're still my numbers, ticket or not.
 r: Again? They're used up!
-> Laugh
+> 4 Laugh
 y: I'm sorry, that's funny.
 y: That's the worst thing I've ever heard.
 r: Hell of a coincidence.
@@ -3901,7 +3901,7 @@ o: Just a sec. He'll be right there.
 o: He's almost here. I can see him. Maybe.
 o: You'll have to circle around.
 o: I been here ten minutes, waiting.
-> Legal
+> 3 Call illegal
 y: You can't do that.
 y: That's not a thing.
 r: Around the corner means they'll be right here.
@@ -3913,7 +3913,7 @@ r: Ever try waiting for someone? Tough.
 r: Not my problem if you don't like it.
 r: If it wasn't a thing, they'd fill the spot.
 r: Around the corner. Not my problem.
->> Price
+>> 2 Offer twenty
 y: Twenty and it's mine.
 y: What's it worth to you?
 r: Just looking out for a friend, asshole.
@@ -3925,7 +3925,7 @@ r: That space's taken. Not for sale.
 r: Forty's my number. But I'll take thirty. If you're broke.
 r: You offering to help me guard it?
 r: I'll give you ten to go fuck yourself.
->> Stay
+>> 1 Encourage them
 y: Don't let them have it.
 y: Hold the line.
 r: Fuck. I see that.
@@ -3937,7 +3937,7 @@ r: They think it's open. They don't look.
 r: Someone's got to hold the fort.
 r: They'll be here any minute.
 r: Fuckers don't care.
-> Who
+> 2 Ask who
 y: Who's it for?
 y: How long have you been standing there?
 r: [2] Thirty. No. Shit. Almost an hour.
@@ -3952,7 +3952,7 @@ r: [2] My ass is numb. That's how long.
 r: Forty minutes. My phone's dead.
 r: Since two. Shit. My feet.
 r: My wife. She's around the corner. She's been around the corner.
-> Lie
+> 3 Suggest chair
 y: Lie down in it.
 y: Put a chair in it.
 r: [1] Hell, I'll lie down if it makes you feel better.
@@ -3978,7 +3978,7 @@ o: I'm standing here, covered in soup.
 o: God damn it. I knew I should've eaten first.
 o: The whole suit's ruined.
 o: There's a dry cleaner two blocks over.
-> What
+> 2 Ask stain
 y: What is that?
 y: Is that blood?
 r: [1] Hell of a time for this.
@@ -3990,7 +3990,7 @@ r: [2] Not blood. Red sauce.
 r: [2] You want to help? Go get me a napkin.
 r: Soup. It's tomato.
 r: It's not blood. Does it look like blood?
->> Hide
+>> 1 Suggest jacket
 y: Do up the jacket.
 y: Hold something over it.
 r: [1] What, pretend it ain't there? Fuck that.
@@ -4004,7 +4004,7 @@ r: [1] What good would that do?
 r: I look like a damn napkin.
 r: It doesn't button. It hasn't buttoned since June.
 r: What? Hold what? The flowers?
->> Match
+>> 3 Suggest matching
 y: Do the other side.
 y: Now it's a pattern.
 r: [1] Is this a joke to you?
@@ -4020,7 +4020,7 @@ r: Screw it. Give me the soup.
 r: [1] Other side looks fine. You sure you want more there?
 r: I'm not putting more soup on it.
 r: That's stupid. Would that work?
-> Whose
+> 2 Ask whose
 y: Whose wedding?
 y: Not yours, is it?
 r: [1] My cousin's. I'm in the bridal party.
@@ -4032,7 +4032,7 @@ r: No. God. No. My sister's.
 r: [1] My partner's family thing.
 r: My ex-wife's. Don't ask. Shit.
 r: My brother's. I'm the best man.
-> Skip
+> 3 Suggest skipping
 y: Don't go.
 y: Send a card.
 r: Fuck it. Let's do this.
@@ -4056,7 +4056,7 @@ o: Can you spare a vote?
 o: Running for hall monitor.
 o: Any chance you vote here?
 o: This is my race. It's small, but it's mine.
-> What
+> 2 Ask office
 y: Running for what?
 y: Of what?
 r: The damn PTA.
@@ -4068,7 +4068,7 @@ r: Neighborhood watch.
 r: It's not even a real election.
 r: Library board. No library.
 r: School board. Three seats. Nobody cares.
->> Vote
+>> 1 Promise vote
 y: You've got my vote.
 y: Ten. Now you've got ten.
 r: Well, goddamn. That's what I needed.
@@ -4080,7 +4080,7 @@ r: Almost there.
 r: You'll get it.
 r: You think it's funny? You're the only one laughing.
 r: Shit, that's good.
->> Bribe
+>> 3 Ask bribe
 y: What do I get?
 y: I can be bought.
 r: Fuck, you get to vote for me.
@@ -4092,7 +4092,7 @@ r: You'd sell your vote? To me?
 r: Nothing but what you want.
 r: I'll fix the damn hole. How's that?
 r: A cookie. My mom made them.
-> Who
+> 2 Ask rival
 y: Who's the other guy?
 y: Who are you up against?
 r: Same assholes as always.
@@ -4104,7 +4104,7 @@ r: A guy who's never lost.
 r: Nobody worth voting for.
 r: Guy named Rich, owns the liquor store.
 r: My own damn brother-in-law.
-> Why
+> 4 Dismiss them
 y: Why bother?
 y: What for?
 r: Hell. Somebody's got to try.
@@ -4128,7 +4128,7 @@ o: You took my frog. That's a fact.
 o: Concrete frog. Heavy bastard. How'd they even move it?
 o: Who takes concrete frogs?
 o: Somebody grabbed it right from my steps.
-> What
+> 2 Ask gnome
 y: What was it?
 y: How ugly?
 r: [2] Ugly don't do it justice. That shit was obscene.
@@ -4139,7 +4139,7 @@ r: [2] Ugly as sin. Had a personality, though.
 r: A frog. With a banjo. It's this high.
 r: Pretty ugly. One eye was off.
 r: Ugly as hell. I loved that thing.
->> Seen
+>> 1 Offer tip
 y: I might've seen it.
 y: There's one on Greenwich.
 r: [2] It was there yesterday morning.
@@ -4150,7 +4150,7 @@ r: Which house? Which house!
 r: Did it have a chip on the foot?
 r: In one piece? Was he in one piece?
 r: Don't mess with me. Which street?
->> Better
+>> 4 Mock gnome
 y: They did you a favor.
 y: You're better off.
 r: That thing was a goddamn eyesore.
@@ -4162,7 +4162,7 @@ r: Not really looking for consolation here.
 r: Hope they tripped carrying it off.
 r: You think it was just junk?
 r: Maybe it was a mistake. A lucky one.
-> Who
+> 2 Ask suspects
 y: Who'd take it?
 y: You've got a suspect.
 r: [2] That asshole across the street.
@@ -4177,7 +4177,7 @@ r: [2] He's a bastard. Never liked my junk.
 r: The guy at 40. He never liked it.
 r: Kids. Or him. I bet it's him.
 r: Some drunk asshole. It's always some drunk asshole.
-> Camera
+> 2 Suggest camera
 y: Got a camera?
 y: Check the footage.
 r: Who the hell watches that footage anyway?
@@ -4201,7 +4201,7 @@ o: I've tried every way to say it.
 o: The words just won't stick in my head.
 o: Why does one little sentence have to be so hard?
 o: It's just one line, but I can't seem to nail it.
-> Say
+> 1 Ask line
 y: Say it.
 y: Let me hear it.
 r: Fuck. Again.
@@ -4213,7 +4213,7 @@ r: Again. Fuck. My own voice. Don't recognize it.
 r: Duke. Dead. That's the whole damn sentence.
 r: The. That's all. Can't get past it.
 r: Okay. Hang on. "The Duke. Is dead."
->> Bad
+>> 4 Criticize
 y: Again, but mean it.
 y: No.
 r: [2] Damn. I just ain't got it.
@@ -4229,7 +4229,7 @@ r: [1] Just let me think for a second.
 r: I meant it! That was me meaning it!
 r: Dammit! That was the good one!
 r: "The Duke is dead!" Too much?
->> Good
+>> 1 Praise them
 y: That was good.
 y: I'd pay for that.
 r: Bullshit.
@@ -4241,7 +4241,7 @@ r: Can't even get one line right.
 r: My dog's better at this than I am.
 r: It's just one goddamn sentence.
 r: That's the one. That's what it's supposed to be.
-> What
+> 2 Ask play
 y: What's the play?
 y: Who are you in it?
 r: [1] Not much of a role.
@@ -4254,7 +4254,7 @@ r: [1] It's in the forest. They all wear green.
 r: [2] The whole thing falls apart if I get it wrong.
 r: The one with the skull. I'm not the skull. Damn it.
 r: It's old. Everybody's got a sword.
-> Line
+> 4 Mock line
 y: It's one line.
 y: What's to get wrong?
 r: It's one goddamn line.
@@ -4277,7 +4277,7 @@ o: Not even the same color as the other one.
 o: What the hell happened to the laces? They're gone.
 o: Do these look like the same shoe to you?
 o: I've got a stamp on my hand from a place that burned down in May.
-> Remember
+> 2 Ask memory
 y: What do you remember?
 y: Start from the beginning.
 r: [1] I remember a man in a suit.
@@ -4292,7 +4292,7 @@ r: Karaoke. I remember starting.
 r: A boat. There was a boat. No. A big couch.
 r: [2] I stepped on it. In the bar.
 r: [1] I woke up somewhere. Not my place.
->> Worse
+>> 3 Ask worse
 y: It gets worse, doesn't it?
 y: And then what?
 r: [2] Don't know. Just came back like this.
@@ -4304,7 +4304,7 @@ r: [2] Left sole's all scraped up.
 r: [1] Funny thing is, it still fits. Kinda.
 r: There's a damn tattoo. I haven't looked at it.
 r: There's a guy named Keith in my phone.
->> Water
+>> 1 Suggest water
 y: Drink some water.
 y: Eat something fried.
 r: [1] Not my first time.
@@ -4318,7 +4318,7 @@ r: [2] Why, you some kind of nutritionist?
 r: If I swallow anything, I'll die. Shit.
 r: Don't say fried.
 r: I did. It came back.
-> Shoe
+> 2 Ask shoe
 y: What's on the shoe?
 y: That's not your shoe.
 r: [1] Probably dog crap. Has to be.
@@ -4335,7 +4335,7 @@ r: [1] Feels heavier. Something's stuck.
 r: [1] Looks like it's been chewing on asphalt.
 r: [1] Not blood. I think. Hope.
 r: Whose the hell shoe is that?
-> Never
+> 4 Tease them
 y: Never again, right?
 y: See you Friday.
 r: Damn. Like I had a choice.
@@ -4359,7 +4359,7 @@ o: The numbers just came out of my mouth.
 o: Now I'm gonna have to cancel everything.
 o: I told him everything he asked.
 o: My god I'm so stupid, so stupid.
-> Bank
+> 2 Suggest bank
 y: Call the bank.
 y: Freeze the card.
 r: Nothing to do now.
@@ -4371,7 +4371,7 @@ r: Card's gone. Bank's involved.
 r: They said they could help.
 r: I'm on hold. It's been an hour.
 r: They close at five. It's ten after, dammit.
->> Done
+>> 1 Urge now
 y: Did you?
 y: Do it now. I'll wait.
 r: Fuck. That was my last card.
@@ -4383,7 +4383,7 @@ r: You're serious? Now?
 r: Should've just hung up.
 r: Why'd I even pick up?
 r: Goddamn. Should've known better.
->> Son
+>> 2 Ask son
 y: What'd your son say?
 y: He's yelling?
 r: [2] He wants to help me out.
@@ -4399,7 +4399,7 @@ r: [1] He's worried about the money more than me.
 r: He said, "Dad. Dad. Damn it, Dad."
 r: [2] He's going to fix everything.
 r: He's coming over. He's driving over right now.
-> Him
+> 2 Ask caller
 y: What'd he sound like?
 y: Did he have a name?
 r: [1] Young. Smooth. Polite as hell.
@@ -4416,7 +4416,7 @@ r: [2] He asked if I was alone at home.
 r: [2] Sounded like he was reading. Scripted.
 r: Polite as hell. That's how they get you.
 r: Kevin. He said Kevin. He asked about my hip.
-> How
+> 4 Mock them
 y: How'd you fall for that?
 y: Everybody knows that one.
 r: Shit. That's what I thought.
@@ -4440,7 +4440,7 @@ o: At least he had the decency to say good game first.
 o: The board is there. It's right there in front of me and I lost.
 o: He's gonna be a grandmaster someday, that one.
 o: He's nine but he's not stupid. He knows what he's doing.
-> How
+> 2 Ask how
 y: How?
 y: In how many moves?
 r: Nine moves. Fuck me sideways.
@@ -4452,7 +4452,7 @@ r: I kept thinking he'd make a mistake. Still waiting.
 r: Checkmate in six moves. Six. That's not even fair.
 r: It was checkmate in fifteen moves, if you must know.
 r: Goddamn pawns. All over the board.
->> Again
+>> 1 Suggest rematch
 y: Play him again.
 y: Best of three.
 r: Hell no.
@@ -4464,7 +4464,7 @@ r: You wanna see me humiliated again?
 r: He's got me figured out.
 r: I don't want to humiliate myself again.
 r: Best of three? Yeah, right.
->> Cheat
+>> 3 Claim cheating
 y: He cheated.
 y: It was the kid's father.
 r: [1] Fuck, he was just better than me.
@@ -4481,7 +4481,7 @@ r: [1] He was too young to cheat, man.
 r: He's too damn good to cheat.
 r: His dad was on the phone! He wasn't even looking!
 r: He was humming. That's cheating.
-> Nine
+> 4 Mock loss
 y: Nine years old.
 y: Did he need a booster seat?
 r: [1] The little bastard saw right through me.
@@ -4497,7 +4497,7 @@ r: [2] Told me his dad taught him. His dad, can you believe?
 r: He's got a juice box! He beat me with a damn juice box!
 r: He's nine and a half. He told me.
 r: He sat on a book. On a chess book.
-> Quit
+> 3 Suggest quitting
 y: Take up checkers.
 y: Burn the board.
 r: Little prick had me in a corner.
@@ -4521,7 +4521,7 @@ o: Roads are just nails these days.
 o: This goddamn nail again.
 o: Maybe I should buy stock in patches.
 o: That nail's been here since Tuesday.
-> Same
+> 2 Ask nail
 y: The same nail?
 y: How would you know?
 r: [1] Same damn hole. Same tire.
@@ -4536,7 +4536,7 @@ r: [2] Same one, same bend, same pain.
 r: It's got the same damn paint on it.
 r: I've got the other two at home. I know this nail.
 r: It's bent. See? Same bend.
->> Keep
+>> 2 Ask collection
 y: You keep the nails?
 y: Show me.
 r: [2] Fuck, I hate these streets. All nails and glass.
@@ -4550,7 +4550,7 @@ r: [1] One time I counted twelve in a month. Same fucking block.
 r: I keep them. Look. Look at that.
 r: In a jar. Yeah. What?
 r: It's evidence, dammit.
->> Who
+>> 3 Suspect enemy
 y: Somebody's doing it.
 y: You've got an enemy.
 r: Shit's getting old real fast.
@@ -4562,7 +4562,7 @@ r: I'm done riding through here.
 r: Same spot, three times. Not random.
 r: I've had enough.
 r: Fuck, I was hoping I was wrong about this.
-> Fix
+> 1 Offer tape
 y: Got a patch?
 y: I've got tape.
 r: Shit, patches don't work.
@@ -4574,7 +4574,7 @@ r: Patches just fall right off. You know that.
 r: What kind of tape?
 r: You carry that around?
 r: Fuck, tape.
-> Walk
+> 2 Suggest walking
 y: Leave it.
 y: Walk it home.
 r: Shit. Four miles. No way I'm hauling this.
@@ -4598,7 +4598,7 @@ o: My grandkids could do better.
 o: Somebody paid millions for white?
 o: What's the frame worth? Bet it costs more than the 'art'.
 o: They paid for the idea. The idea that it's worth something.
-> White
+> 3 Question art
 y: Just white?
 y: Nothing at all?
 r: One color. One fucking color.
@@ -4610,7 +4610,7 @@ r: Nothing. No texture.
 r: Pure white. Edge to edge.
 r: Could be a test. Could be a scam.
 r: White! Like a damn fridge!
->> Make
+>> 3 Belittle art
 y: I could do that.
 y: Let's make one.
 r: That's bullshit.
@@ -4622,7 +4622,7 @@ r: It's already there. You just have to sign it.
 r: Hope you're better with a brush.
 r: That's not even art.
 r: Shit, we'd be rich. You got a brush?
->> Deep
+>> 2 Defend art
 y: It's about space.
 y: Maybe you didn't get it.
 r: [1] Space is what we fill with our shit ideas.
@@ -4639,7 +4639,7 @@ r: Don't you start with that shit.
 r: [1] Space that costs more than most people's homes. That's the joke.
 r: What space? It's a wall!
 r: I got it. I got it in one second.
-> Who
+> 2 Ask buyer
 y: Who bought it?
 y: Who's got that money?
 r: Some asshole who thinks he's an artist.
@@ -4651,7 +4651,7 @@ r: Could buy my whole life three times over.
 r: Someone with more zeros than sense.
 r: Probably some celebrity trying to look smart.
 r: One of those trust fund assholes who thinks art is about the price.
-> House
+> 4 Mock ambition
 y: You don't have a house.
 y: Nobody's got a house.
 r: No shit.

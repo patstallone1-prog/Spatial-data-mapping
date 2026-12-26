@@ -13,7 +13,7 @@ export const WALL_DB = 16, WALL_HZ = 750, OPEN_HZ = 20000;
 //: The most voices at once, and of each group; the seconds a steady sound takes to come in and go.
 export const VOICES_MAX = 24;
 export const GROUP_MAX = Object.freeze({ engine: 6, pass: 3, steps: 6, voice: 3, siren: 2, life: 4, horn: 2, bed: 6, room: 4, hit: 5, you: 6, other: 5 });
-export const FADE_IN_S = 0.9, FADE_OUT_S = 0.7, GLIDE_S = 0.12;
+export const FADE_IN_S = 0.9, FADE_OUT_S = 0.7, CUT_S = 0.05, GLIDE_S = 0.12;
 //: One that is playing keeps its place until it is this many notches under the line (no flutter
 //: on and off at the edge of hearing).
 const HOLD_NOTCH = 0.35;

@@ -1,6 +1,6 @@
 // The people's script: what they say in the street, to each other, on the phone, behind a counter,
 // in a text, and at the police, hospital, court and bank (docs/163). Nobody types to them: the
-// player picks a one-word hint, their character says a whole line and the other answers.
+// player picks what to do ("Ask price", "Insult"), their character says a whole line and the other answers.
 //
 // Pure: no DOM, no network, no clock. The page fetches the files and hands them over:
 //   setScript(json of npc-script.json)        once, before anything else
@@ -14,13 +14,16 @@
 //          call gives the same words. Pass the ids of lines lately heard, oldest
 //          first, in ``recent`` (talk-bar.mjs keeps an hour of them): said again only when nothing else is left.
 // A line is {id, text, textOnly?, beat?}. textOnly: it has a filled slot, so there is no clip for it.
-// A talk is {line, hints: [{id, word, say}], ends, state, said?}: show the hints, call
+// A talk is {line, hints: [{id, word, tone, say}], ends, state, said?}: show the hints, call
 // answerTalk(state, hintId) with the one picked. ``said`` is the player's own line, ``say`` what
 // it will be; ``then`` the NPC's line. ``ends``: nothing more to pick.
 //
 //   openTalk({person, weather, hour, seed, turn, recent, topic?, standing?, mood?}) -> talk
 //       topic: "bumped" after walking into them, "again" if pestered, else one is chosen.
 //   answerTalk(state, hintId) -> talk
+//   byTone(hints) -> the same, politest first: every list of choices goes through it, on the page and in the sidecar
+//   choicesFor(who, person, ctx, {can, flags}) -> [{id, word, tone, does, say, said}]   what you can do in any talk
+//       with them (tools/npc-voices/src/choices.txt), written first first; answerChoice(who, id, said, person, ctx) -> their line
 //   phoneCall(kind, ctx) -> talk   kinds: boss lawyer
 //   overheard(a, b, ctx) -> {id, turns: [{speaker: "a"|"b", id, text}]} or null
 //   phoneMonologue(person, ctx) -> {id, doing, lines: [line], stare, close} or null
@@ -164,6 +167,27 @@ const allows = (topic, c, ctx) => {
   if (w.hour && !(w.hour.includes("night") && (ctx.hour >= 22 || ctx.hour < 5))) return false;
   return true;
 };
+//: At most this many at once: they are picked with the keys 1 to 6.
+export const MOST = 6;
+//: Politest first, most aggressive last; of one tone, as they were written.
+const WORST = { threaten: 1, rob: 2, attack: 3 };
+export const byTone = (hints) => hints.map((h, i) => [h, i]).sort(([a, i], [b, j]) => (a.tone ?? 3) - (b.tone ?? 3) || (WORST[a.does] || 0) - (WORST[b.does] || 0) || i - j).map(([h]) => h);
+const SAY = (who) => script().choices?.[who] || [];
+//: What can be done with ``who`` (a list of choices.txt). ``can(deed)``: whether it can really be done here; ``flags``: {wronged, heat}.
+export function choicesFor(set, person, ctx = {}, { can = () => false, flags = {} } = {}) {
+  const c = who(person, ctx);
+  return SAY(set).filter((h) => (!h.if || flags[h.if]) && (!h.does || can(h.does))).map((h) => {
+    const said = out(choose(h.you.length ? h.you : h.does === "go" ? script().leave.you : [], c, ctx, h.id), ctx);
+    return { id: h.id, word: h.word, tone: h.tone, does: h.does || null, say: said?.text || "", said };
+  });
+}
+//: What they say first, where who they are has words of its own (an officer, a guard); else null.
+export function firstOf(set, person, ctx = {}) { const l = script().first?.[set]; return l ? out(choose(l, who(person, ctx), ctx, set, "first"), ctx) : null; }
+//: Their answer to it, in their temper; null where there is none (a punch is answered with more than words).
+export function answerChoice(set, id, said, person, ctx = {}) {
+  const h = SAY(set).find((q) => q.id === id), lines = h?.replies.length ? h.replies : h?.does === "go" ? script().leave.replies : [];
+  return lines.length ? out(choose(lines, who(person, ctx), ctx, id), ctx) : null;
+}
 const findTalk = (state) => (state.kind === "call" ? script().calls : script().talk).find((t) => t.id === state.topic);
 
 //: The hints at a node: its own (the player's line already chosen, so it can be shown), and a way to leave.
@@ -174,13 +198,9 @@ function hintsAt(state, topic, c, ctx) {
   // (What each would have you say is settled now, so what is shown is what is said.)
   state.offers = {};
   const offer = (id, line) => { state.offers[id] = out(line, ctx); return state.offers[id].text; };
-  const hints = list.map((h) => ({ id: h.id, word: h.word, say: offer(h.id, choose(h.you, c, ctx, h.id)) }));
-  if (hints.length < 4 && !list.some((h) => /^(bye|later|hang up|leave|stop)$/i.test(h.word))) {
-    const L = script().leave;
-    const word = pickOf(state.kind === "call" ? ["Hang up", "Bye", "Later"] : L.words, ...seedOf(ctx, c, "leave-word", state.path.length));
-    hints.push({ id: "leave", word, say: offer("leave", choose(L.you, c, ctx, "leave-you")) });
-  }
-  return hints;
+  const hints = list.map((h) => ({ id: h.id, word: h.word, tone: h.tone, does: h.does || null, say: offer(h.id, choose(h.you, c, ctx, h.id)) }));
+  hints.push({ id: "leave", word: state.kind === "call" ? "Hang up" : "Leave", tone: 3, say: offer("leave", choose(script().leave.you, c, ctx, "leave-you")) });
+  return byTone(hints);
 }
 
 function start(kind, topic, c, ctx) {
@@ -295,6 +315,8 @@ export function phoneMonologue(person, ctx = {}) {
 
 //: Where a thing done has no words of its own: the nearest that has.
 const LIKE = { bump_again: "bump", honk_long: "honk", bumped: "punched", car_block: "block_car", weapon_out: "gun_out", after_shot: "shot", down_you: "down", ran_over: "crash", chase: "police_about" };
+//: Every line there is for it, for fetching their recordings beforehand.
+export const reactLines = (kind) => script().react[kind] || script().react[LIKE[kind]] || [];
 export const reactKinds = () => Object.keys(script().react).filter((k) => k !== "kid");
 export function react(kind, person, ctx = {}) {
   const c = who(person, ctx), all = script().react;
@@ -353,7 +375,7 @@ export function textMessage(kind, ctx = {}) {
   // (Another way of writing the same thing has the hints of the first.)
   const asks = (t.hints.length ? t : all.find((q) => q.event === t.event && q.hints.length) || t).hints;
   state.offers = Object.fromEntries(asks.map((h) => [h.id, out(choose(h.you, c, state, h.id), state)]));
-  const hints = asks.map((h) => ({ id: h.id, word: h.word, say: state.offers[h.id].text }));
+  const hints = byTone(asks.map((h) => ({ id: h.id, word: h.word, tone: h.tone, say: state.offers[h.id].text })));
   return { id: t.id, event: t.event, messages: t.msgs.map((m) => out(m, ctx)), hints, ends: !hints.length, state };
 }
 

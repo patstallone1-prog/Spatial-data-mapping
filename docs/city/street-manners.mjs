@@ -20,6 +20,8 @@ export const HOLD = { block: 1.3, stare: 5, too_close: 3, follow: 14, doorway: 3
 const HEAR_M = 14, DANGER_M = 11, AFTER_SHOT = [5, 12];
 //: What is said at once over whatever else is going on.
 const LOUD = new Set(["shot", "after_shot", "crash", "gun_out", "punched", "ran_over", "sidewalk_car", "near_miss", "fist", "shove"]);
+//: Done to somebody's own body: they cry out each time, whatever anybody is saying (and not twice for one blow, s).
+const DONE = new Set(["fist", "punched", "shove"]), ONE_BLOW_S = 0.8;
 
 const fwd = (yaw) => ({ x: -Math.sin(yaw), z: -Math.cos(yaw) });
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -49,9 +51,10 @@ export function createManners() {
     const say = (kind, who, force = false) => {
       const no = (reason) => { why.set(kind, { t, reason }); return false; };
       if (!who) return no("nobody near who is free to");
-      if (!force && !LOUD.has(kind) && t - last < AGAIN.any_s) return no("somebody has just spoken");
-      if (LOUD.has(kind) && t - lastLoud < 1.2) return no("somebody is crying out this second");
-      if (lately(kind, who) || t - (kinds.get(kind) ?? -Infinity) < (LOUD.has(kind) ? 3 : AGAIN.kind_s)) return no("they, or this, only just");
+      if (DONE.has(kind)) { if (t - (cried.get(who.id) ?? -Infinity) < ONE_BLOW_S) return no("they are crying out from the same blow"); }
+      else if (!force && !LOUD.has(kind) && t - last < AGAIN.any_s) return no("somebody has just spoken");
+      else if (LOUD.has(kind) && t - lastLoud < 1.2) return no("somebody is crying out this second");
+      else if (lately(kind, who) || t - (kinds.get(kind) ?? -Infinity) < (LOUD.has(kind) ? 3 : AGAIN.kind_s)) return no("they, or this, only just");
       why.set(kind, { t, reason: `said by ${who.id}` });
       out.push({ kind, who }); last = t; said.set(who.id, t); kinds.set(kind, t);
       if (LOUD.has(kind)) { lastLoud = t; cried.set(who.id, t); if (cried.size > 200) cried.delete(cried.keys().next().value); }

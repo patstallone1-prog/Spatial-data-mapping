@@ -5,7 +5,7 @@
 //
 //   greet   once a visit, as you come to the till        hurry   once, stood there so long and nothing paid
 //   id      you ask to pay, and there is something you must be of age for (six kinds of shop have words for it)
-//   bye     you have paid                                 how, chat, bye   asked for: talk to them (CounterTalk)
+//   bye     you have paid                                 the rest: talk to them (CounterTalk, up to six choices)
 //
 // Unreal draws the person and plays the line as it does anybody's: nothing of this is known there.
 import { clerkKind } from "../../docs/city/clerk.mjs";
@@ -52,5 +52,7 @@ export class LiveCounter {
   //: The clerk as somebody who can be talked to (play.mjs speakTo).
   entries() { const v = this.visit; return v && this.calm(v.c) && this.quiet() ? [{ id: v.c.person.id, person: v.c.person, x: v.c.x, z: v.c.z, yaw: v.c.yaw, asked: true }] : []; }
   //: Talked to: their own few words, or null when it is somebody else.
-  converse(who, ctx) { const v = this.visit; return v && this.calm(v.c) && v.c.person.id === who.id ? new CounterTalk({ who, kind: v.kind, ctx, met: v.greeted }) : null; }
+  converse(who, ctx, e = null) { const v = this.visit; return v && this.calm(v.c) && v.c.person.id === who.id ? new CounterTalk({ who, kind: v.kind, ctx, met: v.greeted, can: (deed) => this.play.can(deed, who, e || v.c) }) : null; }
+  //: Whether it is whoever is at the till you are at.
+  is(id) { return Boolean(id && this.visit?.c.person.id === id); }
 }

@@ -68,6 +68,7 @@ import { CAR_STRIKE, carBlow, carGap } from "./car-strike.mjs";
 import { blowOn, victimOf } from "./hit-reaction.mjs";
 import { cityEars } from "./sound-scene.mjs";
 import { createTalkBar } from "./talk-bar.mjs";
+import { CounterTalk } from "./counter-talk.mjs";
 import { standingOf } from "./social.mjs";
 import { clerkSay, scriptReady, serviceSay } from "./npc-script.mjs";
 import { at as spokenAt, createCrewWords, createPoliceWords } from "./police-words.mjs";
@@ -2685,7 +2686,7 @@ diffuseColor.rgb *= kbCloth;`);
     const categories = stores.length > 1 ? stores.map((st) => ({ id: st.kind, name: st.name, items: st.items })) : [];
     return { kind: "shop", title, subtitle: place.name ? address(place.name) : null, items, categories };
   }
-  function hideClerk() { clerk.el?.remove(); clerk.el = null; clerk.id = null; }
+  function hideClerk() { clerk.el?.remove(); clerk.el = null; clerk.id = null; clerk.options = null; }
   //: What a walk-round shop sells that is on none of its shelves (no model to stand there): sold
   //: from behind the counter.
   function counterOnly(place) {
@@ -2740,20 +2741,46 @@ diffuseColor.rgb *= kbCloth;`);
   }
   //: Stood at the counter this long without a word or an order: they ask you to get on with it, once.
   const CLERK_WAITS_MS = 40_000;
-  function drawClerk(place, e, line, said) {
+  //: ``told``: it has been said aloud already.
+  function drawClerk(place, e, line, said, told = false) {
+    if (!said) return;
     if (clerk.with?.e.id !== e.id) clerk.hurried = false;
     clerk.with = { place, e, line }; clerk.spoke = performance.now();
     clerk.said = [...(clerk.said || []), said.id].slice(-24);
-    talkBar?.speak(e.id, { ...(speakerOf(e) || { id: e.person.id, name: e.person.name }), role: "shopkeeper" }, said, { x: e.x, z: e.z });
-    const word = (label, title, run) => h("button", { type: "button", className: "say", textContent: label, title, onclick: run });
-    const more = (moment) => () => { const next = clerkSay(line.kind, moment, clerkContext(place, e)); if (next) drawClerk(place, e, line, next); };
+    if (!told) talkBar?.speak(e.id, { ...(speakerOf(e) || { id: e.person.id, name: e.person.name }), role: "shopkeeper" }, said, { x: e.x, z: e.z });
+    // (What you can do there, politest first and numbered, as with anyone: counter-talk.mjs.)
+    const who = speakerOf(e) || { id: e.person.id, name: e.person.name };
+    if (clerk.talk?.who.id !== who.id) clerk.talk = new CounterTalk({ who, kind: line.kind, met: true, ctx: { ...clerkContext(place, e), seed: `${place.id}|${clerk.visits}` }, can: (deed) => clerkCan(deed, clerk.with) });
+    const list = clerk.options = clerk.talk.options();
     clerk.el?.remove();
     clerk.el = h("div", { id: "city-clerk", className: "glass", role: "dialog", "aria-label": `${e.person.name}, the ${line.who}` },
       h("b", { textContent: `${e.person.name.split(" ")[0]}, the ${line.who}` }), h("p", { textContent: said.text }),
-      h("div", { style: "display:flex;flex-wrap:wrap;gap:6px" }, line.link ? word(line.link.kind === "menu" ? "Menu" : "Shop", line.link.kind === "menu" ? "See the menu" : "See what they have", () => shopWindowUI().open(windowSpec(place, line))) : null,
-        word("How", "Ask how it works here", more("how")), word("Chat", "Pass the time of day", more("chat")), word("Bye", "Not now", () => { const b = clerkSay(line.kind, "bye", clerkContext(place, e)); if (b) talkBar?.speak(e.id, speakerOf(e) || { id: e.person.id }, b, { x: e.x, z: e.z }); clerk.dismissed = e.id; hideClerk(); })));
+      h("div", { style: "display:flex;flex-wrap:wrap;gap:6px" }, ...list.map((o, n) => h("button", { type: "button", className: "say", title: o.say || o.word, onclick: () => clerkPick(n + 1) }, h("kbd", { textContent: String(n + 1), style: "margin-right:6px" }), o.word))));
     doc.body.append(clerk.el);
     clerk.id = e.id; clerk.at = { x: e.x, z: e.z };
+  }
+  //: What a choice at the counter can really do just now.
+  function clerkCan(deed, { e, line }) {
+    if (deed === "checkout") return floor.active() && Object.values(self()?.trolley?.lines || {}).some((n) => n > 0);
+    if (deed === "menu") return line.link?.kind === "menu";
+    if (deed === "browse") return Boolean(line.link) && line.link.kind !== "menu";
+    return deed === "threaten" || (deed === "attack" && visible.people.some((q) => q.id === e.id) && talkCan("attack", null, e));
+  }
+  //: The nth thing on the counter's box, done: gone from the screen at once, your line and then theirs.
+  function clerkPick(n) {
+    const w = clerk.with, o = clerk.el && clerk.options?.[n - 1];
+    if (!w || !o) return false;
+    const r = clerk.talk.pick(o.id), { place, e, line } = w, who = clerk.talk.who;
+    if (!r) return false;
+    hideClerk(); clerk.dismissed = e.id; clerk.said = [...clerk.said, r.said?.id, r.line?.id].filter(Boolean).slice(-24);
+    const mine = r.said && talkBar?.tell("!you", { id: "!you", name: "You", sex: ctx.avatarSex?.() || null, age: 30 }, r.said, me(), { db: 66 }), wait = mine ? mine.took + 0.2 : 0;
+    if (r.deed) talkDo(r.deed, who, e, { place, line });
+    if (r.line) talkBar?.later(e.id, { ...who, role: "shopkeeper" }, r.line, { x: e.x, z: e.z }, wait);
+    if (r.fallout) setTimeout(() => talkFallout(r.fallout, who, e), wait * 1000);
+    // (Not over: the box is back with their answer once you have said yours.)
+    const visit = clerk.visits;
+    if (!r.ends && !["menu", "browse", "checkout"].includes(r.deed)) setTimeout(() => { if (clerk.visits === visit && !clerk.el && clerk.dismissed === e.id && placeInside()?.id === place.id && Math.hypot(e.x - me().x, e.z - me().z) < 4) { clerk.dismissed = null; drawClerk(place, e, line, r.line, true); } }, wait * 1000);
+    return true;
   }
   //: Whether someone serving is in front of you (half a second at a time): they greet you once as
   //: you come up, and the line goes as you walk off.
@@ -2761,7 +2788,7 @@ diffuseColor.rgb *= kbCloth;`);
     fittedFloor();
     const place = placeInside();
     if (!place || !storesAt(R, place.keys).length || isMyWorkplace(place) || view?.bizAt?.(place.id)?.owner === self()?.account) { hideClerk(); clerk.place = null; return; }
-    if (clerk.place?.id !== place.id) { clerk.place = place; clerk.visits += 1; clerk.dismissed = null; hideClerk(); }
+    if (clerk.place?.id !== place.id) { clerk.place = place; clerk.visits += 1; clerk.dismissed = null; clerk.talk = null; hideClerk(); }
     const here = me();
     if (clerk.el && clerk.at && Math.hypot(here.x - clerk.at.x, here.z - clerk.at.z) > 4) { hideClerk(); clerk.dismissed = null; }
     if (clerk.el) { if (clerk.with && !clerk.hurried && performance.now() - clerk.spoke > CLERK_WAITS_MS) { clerk.hurried = true; clerkWord("hurry"); } return; }
@@ -2958,6 +2985,49 @@ diffuseColor.rgb *= kbCloth;`);
   const weatherWord = () => { const W = globalThis.kerbsideWeather || {}; return W.rain ? "rain" : (W.fog || 0) > 0.25 ? "fog" : (figures?.wind?.strength || 0) > 0.52 ? "wind" : (W.cloud || 0) < 0.35 ? "sun" : "clear"; };
   //: Asking someone you are talking with for a hand (npc-favours.mjs): what they are on their way
   //: to, from their day, and the world weighs it; a yes is begun here (favour-run.mjs).
+  //: What a choice in a talk can really do here and now (talk-run.mjs offers no other).
+  function talkCan(deed, who, e) {
+    const p = self(), d = e ? Math.hypot(e.x - me().x, e.z - me().z) : Infinity;
+    if (!p) return false;
+    if (deed === "attack") return d <= R.tools.reach_m && !e.down && !pose.kind && !car.active && !transit.ride && swingOf(R, p.hands, p.vitals.strength).ok;
+    if (deed === "threaten") return d < 6;
+    if (deed === "giveup") return Boolean(police.chase?.on) && !car.active && police.units().some((u) => Math.hypot((u.officer || u).x - me().x, (u.officer || u).z - me().z) < 45);
+    if (deed.startsWith("give_")) return d < 4 && Boolean(view?.ledger) && purseOf(view.ledger, p.account).cash >= R.money(Number(deed.slice(5)));
+    return false;
+  }
+  //: Done, as you say it: the punch is X's own, thrown at them.
+  function talkDo(deed, who, e, more = {}) {
+    if (deed === "attack") { if (e) { ctx.faceTo?.(e.x, e.z); swingKey(e.id); } }
+    else if (deed === "giveup") police.surrender();
+    else if (deed === "checkout") floor.pay({ kind: "staffed", lane: 1 }, gameHour()).then((r) => { if (r?.ok) { const b = clerkSay(more.line.kind, "bye", clerkContext(more.place, e)); if (b) talkBar?.tell(e.id, who, b, { x: e.x, z: e.z }); } });
+    else if (deed === "menu" || deed === "browse") shopWindowUI().open(windowSpec(more.place, more.line));
+    else if (deed.startsWith("give_")) send("give_cash", { npc: { id: who.id, name: who.name, x: e?.x, z: e?.z }, amount: Number(deed.slice(5)) }).then((r) => { notify(r.ok ? `You give ${String(who.name).split(" ")[0]} ${R.fmt(r.given)}.` : r.error); refresh(); });
+  }
+  //: What comes of an insult or a threat: they swing at you, run, or call the police about it.
+  async function talkFallout({ does, kind }, who, e) {
+    const at = e && { x: e.x, z: e.z }, you = me(), now = performance.now();
+    if (!at || does === "stand") return;
+    talking.until = 0;
+    if (does === "leave") return;
+    const inc = { id: `words:${who.id}:${Math.round(now)}`, kind: "words", x: at.x, z: at.z, t0: now, byYou: true, seen: new Set() }, mind = temperamentOf(e.person || { id: who.id });
+    reacting.set(e.id, { ix: you.x, iz: you.z, at, off: 0, far: REACT.flee_m[0] + (REACT.flee_m[1] - REACT.flee_m[0]) * (1 - mind.nerve), inc, victim: true, kind: { swing: "fight", run: "flee", call: "call" }[does], until: now + { swing: 5000, run: 9000, call: 12_000 }[does] });
+    const r = await send("confront", { npc: { id: who.id, name: who.name, x: at.x, z: at.z }, kind, does });
+    if (!r.ok) { reacting.delete(e.id); return; }
+    const re = reacting.get(e.id);
+    if (does === "swing" && re) re.counter = { id: ++counterN, npc: who.id, at_s: ctx.moveReach?.(COUNTER.move)?.at_s || 0.29, hurt: r.hurt, giveUp: performance.now() + COUNTER.give_up_s * 1000 };
+    if (r.offence && does === "call") police.crime(r.offence, at, { victim: { id: who.id, name: who.name, phone: carriesPhone(e.person || {}) } });
+  }
+  //: Whoever has hold of you just now, and how: what you can say to them (talk-bar.mjs ``setting``).
+  function talkSetting() {
+    const you = me();
+    if (transit.ride) { const id = `ride:${transit.ride.vehicle || transit.ride.kind}`; return { set: "driver", who: { id, name: "Driver", age: 47, job: transit.ride.kind === "taxi" ? "taxi_driver" : "bus_driver" }, at: { id, x: you.x, z: you.z } }; }
+    const near = police.units().map((u) => ({ u, o: u.officer || u })).map((q) => ({ ...q, d: Math.hypot(q.o.x - you.x, q.o.z - you.z) })).sort((a, b) => a.d - b.d)[0];
+    if (!near) return null;
+    const { u, o, d } = near, id = u.officer ? `officer:${u.id}` : u.id, how = (set) => ({ set, who: { id, name: "Officer", age: 38, role: "police" }, at: { id, x: o.x, z: o.z } });
+    if (police.locked) return d < 5 ? how("arrested") : null;
+    if (u.stop) return u.stop.outcome === "cite" && u.stop.step === "talk" ? how("stopped") : null;
+    return police.chase?.on && !car.active && d < 16 ? how("chased") : null;
+  }
   async function askFavour(who, kind, { offer = 0 } = {}) {
     const e = (visible.people || []).find((x) => x.id === who.id || x.person?.id === who.id), person = e?.person, tt = fleetAt(Date.now());
     let on = { kind: "idle", spare: 60 };
@@ -6385,13 +6455,15 @@ diffuseColor.rgb *= kbCloth;`);
   //: it, and the blow is aimed at it -- a jab at its height with an empty hand, what you hold
   //: brought down onto it. (It swung the arm up over the head and at whatever was nearest,
   //: facing it or not, so a punch went up into the air.)
-  function swingKey() {
+  //: ``at``: the one it is thrown at (picked in a talk), else whoever or whatever is in front.
+  function swingKey(at = null) {
     const p = self();
     if (!p || pose.kind || car.active || car.riding || transit.ride) return;
     const sw = swingOf(R, p.hands, p.vitals.strength);
     if (!sw.ok) { notify(sw.reason); return; }
     // (A fist reaches a thing at arm's length; something in the hand, as far as it swings.)
-    const aim = nearestHittable(R.tools.reach_m, p.hands ? R.tools.reach_m : FIST_THING_M);
+    const theirs = at && visible.people.find((q) => q.id === at && !q.down);
+    const aim = theirs ? { kind: "person", q: theirs, x: theirs.x, z: theirs.z, d: Math.hypot(theirs.x - me().x, theirs.z - me().z) } : nearestHittable(R.tools.reach_m, p.hands ? R.tools.reach_m : FIST_THING_M);
     if (aim) ctx.faceTo?.(aim.x, aim.z);
     if (aim?.kind === "person") cueCamera("fight", aim.q.id);
     pose.aim = aim ? aimOf(aim) : AIM_AHEAD;
@@ -7070,7 +7142,7 @@ diffuseColor.rgb *= kbCloth;`);
         const kid = /child|kid|student/i.test(who.person?.role || "") || (who.person?.age ?? 30) < 14, old = (who.person?.age ?? 30) >= 75;
         const r = K.shove({ mass_kg: kid ? 40 : 75, frail: old, braced: Boolean(reacting.get(who.id)) }, { strength, ground: "concrete", wet });
         const yaw = faceYaw(), fx = -Math.sin(yaw), fz = -Math.cos(yaw), name = who.person?.name || "they";
-        setTimeout(() => talkBar?.did("shove", { id: who.id, x: who.x, z: who.z }), 300);
+        talkBar?.did("shove", { id: who.id, x: who.x, z: who.z });
         const w = await send("shove", { npc: { id: who.id, name: who.person?.name, role: who.person?.role, x: who.x, z: who.z }, falls: r.outcome === "falls", witnesses: witnessesNear(who.x, who.z) - 1 });
         if (!w.ok) { notify(w.error); return; }
         if (r.outcome === "falls") {
@@ -9416,7 +9488,7 @@ diffuseColor.rgb *= kbCloth;`);
     const now = performance.now();
     if (kind === "crash") ears?.hear(byYou && Math.abs(car.speed || 0) < 4 ? "crash_small" : "crash", { x, z });
     else if (kind === "fight") ears?.hear("punch", { x, z });
-    if (kind === "crash" || kind === "fight") setTimeout(() => talkBar?.did(kind, { x, z }), 700);
+    if (kind === "crash" || kind === "fight") talkBar?.did(kind, { x, z });
     // (A siren is one incident carried along with it: the ones who looked do not look again, the
     // next along the street do; it never pushes a fight or a crash out of the list.)
     if (kind === "siren") {
@@ -9454,7 +9526,7 @@ diffuseColor.rgb *= kbCloth;`);
   // The police: who calls them about what you did, the car that comes, the chase, the stop and
   // the arrest (police.mjs; what is a crime and how it is caught: law.mjs).
   let cityStart = null;
-  const police = createPolice({ THREE, R, group, notify, send, me, car, fmt: (v) => R.fmt(v),
+  const police = createPolice({ THREE, R, group, notify, send, me, car, fmt: (v) => R.fmt(v), arguing: () => Boolean(talkBar?.midTalk("stopped")),
     speedLimitAt, streets: () => district.streets, alongRoute, lane: (...a) => DRIVE_LANE(...a),
     patrolCars: () => { const out = new Map(); for (const v of [...visible.vehicles, ...(scan.vehicles || [])]) if (v && v.model === "patrol" && !v.parked && Number.isFinite(v.x) && !out.has(v.id)) out.set(v.id, { id: v.id, x: v.x, z: v.z, yaw: v.yaw || 0 }); return [...out.values()]; },
     stationAt: () => { const st = R.law.dispatch.station, [sx, sz] = ctx.fromLonLat(st.lon, st.lat), at = me(), d = Math.hypot(sx - at.x, sz - at.z); return d < 450 ? { x: sx, z: sz } : { x: at.x + (sx - at.x) / d * 450, z: at.z + (sz - at.z) / d * 450 }; },
@@ -9491,6 +9563,7 @@ diffuseColor.rgb *= kbCloth;`);
   talkBar = globalThis.document && globalThis.__kerbsideTalk !== false ? createTalkBar({ h, me, yaw: faceYaw, speed: () => walkSpeed, people: () => visible.people, sound: () => ears, weather: weatherWord, hour: gameHour,
     base: ctx.asset("city/"), personOf: speakerOf, self: () => ({ id: "!you", sex: ctx.avatarSex?.() || null, age: 30 }),
     talkTo: (who) => talkTo(who), letGo: (id) => { if (talking.id === id) talking.until = 0; }, askFavour: (who, kind, o) => askFavour(who, kind, o), fmt: (x) => R.fmt(x),
+    can: talkCan, deed: talkDo, fallout: (f, who, e) => talkFallout(f, who, e), setting: talkSetting,
     onPhone: (e) => /^(walk_|sit_)?phone$/.test(clipFor(e, hash32(e.id)) || ""), street: () => mannerNow(), kindAt: (e) => placeKindOf(e), dogOf: (e) => (e.indoors ? null : walkedDog(e.person?.id, e.activity)),
     driver: (c) => { const id = c.vehicle?.owner, p = id && district.roster?.people.get(id); return p ? { id, person: p, x: c.x, z: c.z, yaw: c.yaw } : null; }, onCall: (on) => { onPhoneCall = on; }, ring: (on) => { if (on) ears?.hear("phone_buzz"); },
     // (Nothing else has you: no card up, no car, no court, no arrest, no counter's own words, no messages open.)
@@ -11665,6 +11738,8 @@ diffuseColor.rgb *= kbCloth;`);
   addEventListener("keydown", (e) => {
     if (e.key === "Shift") { if (!typing(e.target)) body.sprintHeld = true; return; }
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || !ctx.enabled()) return;
+    // Something to say or do on the screen: its number does it (talk-bar.mjs), before the bar of what you carry.
+    if (/^[1-6]$/.test(e.key) && !panel && (clerkPick(Number(e.key)) || talkBar?.pickNth(Number(e.key)))) { e.preventDefault(); return; }
     // In court the arrows walk and Space moves the hearing on (court-session.mjs); in cuffs, or
     // down where a car left you, nothing.
     if (court.active || police.locked || hurt.locked || hoops.active) return;

@@ -1,21 +1,21 @@
 # What is typed to you. A second block of the same kind and event is another way of saying it; the hints and answers of the first go with all of them (made by compose.py: put lines right in its edits, or here for good)
 @text lawyer hello
 m: this is {lawyer}, {title}. i have your {charge} case. hearing is {when}. id say {odds}
-> Odds
+> 2 Ask odds
 y: give me the odds again
 r: {odds}. same as before
 r: right now {odds}. ask me after i see the video
 r: i said {odds}. its a guess
 r: {evidence}. so id say {odds}
 r: about {odds}, give or take
-> Cost
+> 3 Ask cost
 y: whats this costing me
 r: depends how long it takes
 r: itll be on the bill
 r: less if you stop texting me
 r: more than you want. well talk after
 r: ask the office. i dont do the bills
-> Worried
+> 1 Share worry
 y: should i be worried
 r: a little yeah
 r: not yet
@@ -38,21 +38,21 @@ m: my names {lawyer}, im representing you on the {charge}. {when}. {odds}, if yo
 m: {charge}, {when}. {lawyer}. {odds}. ill call when i get out of this hearing, might be late
 @text lawyer updates
 m: judge moved hearing to next week, says theyre busy today
-> Good
+> 2 Ask news
 y: good or bad
 r: good i think. dont tell anybody
 r: helps us a little
 r: better than yesterday
 r: probably good. ive been wrong
 r: its not bad
-> Worse
+> 3 Ask worse
 y: what else
 r: not over text
 r: call me after five
 r: ill tell you in person
 r: theres more. not typing it
 r: thats all i can put in writing
-> Delay
+> 2 Ask delay
 y: can we push it back
 r: asked already. no
 r: no. judge wont move it
@@ -75,21 +75,21 @@ m: prosecutor wants plea. dont respond yet
 m: they added a page to the police report. im reading it now
 @text lawyer day_before
 m: {court}. {when}. don't be late.
-> Coming
+> 1 Confirm
 y: ill be there
 r: early. not on time, early
 r: good. clean shirt
 r: ok. phone off when you walk in
 r: good. dont bring your friends
 r: half an hour before. at least
-> Nervous
+> 2 Admit nerves
 y: im nervous
 r: everybody is. i do the talking
 r: thats normal. just dont talk in there
 r: me too some days. let me talk
 r: you just sit there. try to sleep
 r: yeah. dont drink tonight
-> Late
+> 3 Warn late
 y: what if im late
 r: then they put out a warrant
 r: dont be. i cant cover for you
@@ -112,14 +112,14 @@ m: {when}, {court}. wear something with a collar if you have it
 m: dont make plans, its {when}. {court}. bring your id
 @text lawyer hour_before
 m: in {court} waiting. u coming
-> Leaving
+> 1 Confirm
 y: on my way
 r: you shouldve left already. hurry
 r: take a cab
 r: how far
 r: ok. run if you have to
 r: faster. theyre calling names
-> Where
+> 2 Ask where
 y: where exactly
 r: {court}. im by the doors
 r: upstairs, {court}. gray suit
@@ -142,21 +142,21 @@ m: line at security is long today. leave now. {court}
 m: {court}. an hour. tell me youre on the way
 @text boss welcome
 m: {name}? you got the job. {title} at {place}. come to the back door
-> Start
+> 1 Ask start
 y: when do i start
 r: look in the app. first one that's up
 r: hours are in the app
 r: soon as you can. check the app
 r: next shift thats open, take it
 r: today if you want
-> Rules
+> 2 Ask rules
 y: anything i should know
 r: clock in. be on time. no phone
 r: phone stays in your pocket
 r: dont be late, thats the main one
 r: clock in before you do anything or you dont get paid
 r: not really. show up
-> Uniform
+> 2 Ask uniform
 y: is there a uniform
 r: black pants. shoes that close
 r: no. just clean and dark
@@ -179,21 +179,21 @@ m: you start as {title}. {place}. {name} please tell me you can lift boxes
 m: {place} calling you back. well, texting. {name}, {title}, yes. come in
 @text boss shift_soon
 m: youre on soon. dont park in back, truck's there
-> Coming
+> 1 Confirm
 y: on my way
 r: good. its bad in here
 r: ok hurry
 r: great. line's to the door
 r: ok. bring ice if you pass a store
 r: finally somebody answers
-> Late
+> 2 Warn late
 y: might be a bit late
 r: how late
 r: a bit is what
 r: come on. today?
 r: give me a number
 r: jesus. ok how long
-> Swap
+> 3 Ask swap
 y: can i swap
 r: if you find somebody
 r: with who
@@ -216,21 +216,21 @@ m: its slammed already. get moving
 m: you're up soon {name}. use the side door, front's stuck
 @text boss late
 m: still not here. get in
-> Bus
+> 2 Blame bus
 y: the bus never came
 r: again with the bus
 r: then walk
 r: everybody else took the bus too
 r: ok. just get here
 r: not my problem, get here
-> Sorry
+> 1 Apologize
 y: wont happen again
 r: we'll see. you're on bathrooms
 r: same as last time
 r: ok. bathrooms are yours tonight
 r: it better not
 r: fine. start with the toilets
-> Deny
+> 4 Deny it
 y: i was on time
 r: clock says no
 r: im looking at the time sheet
@@ -253,14 +253,14 @@ m: im doing your job and mine. how far are you
 m: are you coming or do i call somebody
 @text boss promoted
 m: You're moving up to {title}. Pay is {pay}. Keep it up.
-> Money
+> 4 Demand more
 y: is that all
 r: thats what there is
 r: yep. {pay}
 r: its what they gave me to give you
 r: ask again in six months
 r: take it or dont
-> Party
+> 2 Ask party
 y: do i get a party
 r: no
 r: lol no
@@ -283,14 +283,14 @@ m: ok you earned it. {title}, {pay}
 m: want to be {title}? {pay}. say yes, i already filled out the form
 @text boss milestone
 m: just put it in. {hours} hours plus {bonus} extra.
-> Money
+> 1 Accept
 y: ill take it
 r: its on friday's check
 r: ok. they take tax out of it
 r: good. dont lose the stub
 r: it's in there already
 r: figured you would
-> Hours
+> 3 Complain
 y: thats a lot of hours
 r: it is. i noticed
 r: yeah. go home sometimes
@@ -313,14 +313,14 @@ m: check your pay, should be {bonus} more. you hit {hours} hours
 m: nobody else here has {hours} hours. {bonus}, dont spend it on me
 @text boss stepped_up
 m: from today youre running the floor. {title}, {pay}
-> Ready
+> 1 Accept
 y: im ready
 r: good because the fryer's down
 r: good. two people just called out
 r: ok. theres a guy at the counter who wants a manager
 r: then come fix the register
 r: we'll see by tonight
-> More
+> 4 Demand more
 y: that all youre paying
 r: yes
 r: {pay}. thats it
@@ -343,14 +343,14 @@ m: its you. {title}. {pay}. i need a day off
 m: ok {title}. {pay}. alarm code's on the paper in the drawer
 @text driver coming
 m: stuck at light. {minutes} min
-> Ready
+> 1 Confirm
 y: im out here
 r: dont see you yet
 r: ok. not there yet
 r: still a few blocks
 r: wave when you see me
 r: stay there
-> Wait
+> 2 Ask minute
 y: give me a second
 r: ok. not long
 r: a second's fine
@@ -373,14 +373,14 @@ m: just dropped somebody. {minutes} min
 m: {minutes} min. stay where i can see you
 @text driver here
 m: im outside. {seconds} seconds
-> Coming
+> 1 Confirm
 y: coming
 r: ok hurry
 r: is that you with the bag
 r: i see you
 r: dont see you
 r: run
-> Minute
+> 2 Ask minute
 y: one minute
 r: dont have one. {seconds} sec
 r: {seconds} seconds. not a minute
@@ -403,14 +403,14 @@ m: downstairs. {seconds} seconds {name}
 m: which door. im at the front. got {seconds} sec
 @text driver leaving
 m: {seconds} more seconds and im gone
-> Coming
+> 1 Confirm
 y: im coming
 r: then run
 r: now
 r: foot's on the brake, come on
 r: i dont see you coming
 r: ok ok. hurry
-> Cancel
+> 3 Decline
 y: go without me
 r: fine
 r: could've said
@@ -433,14 +433,14 @@ m: got another call. {seconds} seconds and i take it
 m: dont see you. {seconds} sec then i go
 @text driver left
 m: had to go
-> Rude
+> 4 Complain
 y: you left me
 r: i waited. told you i would go
 r: you didnt come down
 r: i said how long
 r: yeah. sat there long enough
 r: cant block the street for you
-> Back
+> 2 Ask return
 y: come back
 r: cant. got somebody
 r: im on the bridge already
@@ -463,14 +463,14 @@ m: i left. thats a no show, sorry
 m: no {name}, no ride
 @text driver aboard
 m: got em. going
-> Fast
+> 2 Ask speed
 y: im in a hurry
 r: so's everybody. hold on
 r: going as fast as they are
 r: its red. what do you want
 r: ok ill take the side streets
 r: im doing what i can
-> Quiet
+> 3 Ask quiet
 y: can we not talk
 r: sure
 r: fine by me
@@ -493,21 +493,21 @@ m: that you in back? ok good
 m: rolling
 @text landlord rent
 m: rent due today
-> Pay
+> 1 Promise rent
 y: youll have it
 r: when
 r: you said that last month. what day
 r: today?
 r: give me a day
 r: all of it or some of it
-> Heat
+> 2 Report heat
 y: the heats still broken
 r: guy's coming thursday
 r: i called him. he hasnt called back
 r: i know. still due
 r: hes waiting on a part
 r: sending somebody this week
-> Chair
+> 3 Deny chair
 y: not my chair
 r: then whose is it
 r: 2b says its yours

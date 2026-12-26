@@ -224,7 +224,7 @@ export class LiveWork {
     } finally { this.busy = false; }
   }
   //: Talk is taken leave of as the work begins (LivePlay's bar opens no other till the hands are free).
-  hush() { const P = this.play, B = P.bar; if (!B?.talkingTo) return; this.hushed = P.now(); if (P.talk.hints.some((h) => h.id === "leave")) B.pick("leave"); else B.end(); }
+  hush() { const P = this.play, B = P.bar; if (!B?.talkingTo) return; this.hushed = P.now(); const way = P.talk.hints.find((h) => h.word === "Leave"); if (way) B.pick(way.id); else B.end(); }
   async begin(site) {
     const P = this.play, row = ACT[site.act], lift = row.play === "carry";
     if (!lift || !site.begun) {

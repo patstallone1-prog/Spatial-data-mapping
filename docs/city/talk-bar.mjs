@@ -1,12 +1,13 @@
-// Talking in the street (docs/163): go up to someone and they speak; along the bottom are the words
-// you could answer with, one each, and a click says the whole line. Also what is overheard, what
+// Talking in the street (docs/163, docs/179): go up to someone and they speak; along the bottom are the things
+// you could do, politest first, each with its number: its key (1 to 6) or a click does it, and they are gone from
+// the screen at once. What happens to somebody beats what they are saying: the clip is cut and the next begun. Also what is overheard, what
 // people say when bumped or frightened, and the telephone ringing for you. The words come from
 // npc-script.mjs through talk-run.mjs; the voices from the packs npc-voices.json lists, played by
 // sound-player.mjs, with the mouth following the recording (npc-figures.mjs ``mouth``).
 import { Conversation } from "./talk-run.mjs";
 import { createManners } from "./street-manners.mjs";
 import { hash32 } from "./people.mjs";
-import { JAW_FPS, addPackMeta, beatAt, clipFor, doingOf, linesOf, overheard, phoneMonologue, playerVoice, react, setPlayerSex, setScript, setVoices, voiceFor } from "./npc-script.mjs";
+import { JAW_FPS, MOST, addPackMeta, beatAt, clipFor, doingOf, linesOf, overheard, phoneMonologue, playerVoice, react, reactLines, setPlayerSex, setScript, setVoices, voiceFor } from "./npc-script.mjs";
 
 const CSS = `
 #city-say{position:fixed;left:50%;bottom:132px;transform:translateX(-50%);max-width:min(620px,92vw);display:none;flex-direction:column;align-items:center;gap:7px;z-index:34;pointer-events:none;font:15px/1.35 -apple-system,system-ui,sans-serif}
@@ -17,7 +18,12 @@ const CSS = `
 #city-say .hints{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;pointer-events:auto}
 #city-say button{border:1px solid rgba(255,255,255,.28);background:rgba(16,20,24,.86);color:#fff;border-radius:999px;padding:7px 15px;font:600 14px/1.1 -apple-system,system-ui,sans-serif;cursor:pointer;min-height:34px}
 #city-say button:hover,#city-say button:focus-visible{background:#f4f5f6;color:#15191d;outline:none}
-#city-say button.quiet{opacity:.75;font-weight:500}`;
+#city-say button.quiet{opacity:.75;font-weight:500}
+#city-say kbd{display:inline-block;min-width:17px;margin:0 7px 0 -6px;padding:2px 5px;border-radius:6px;background:#f3f4f6;color:#111;font:650 11.5px/1.2 system-ui,sans-serif;text-align:center}`;
+//: Said this late it is not said at all (s): the moment for it has gone.
+const LATE_S = 1.5;
+//: What somebody near you may cry out: fetched while they are near, so it does not wait for the network when it comes.
+const DANGER = ["punched", "fist", "shove", "shot", "gun_out", "weapon_out", "ran_over", "near_miss", "crash"], WARM_M = 10, WARM_MOST = 4;
 //: How near you go up to someone, how near the talk holds, how long you stand before they speak (s),
 //: and how long before the same one speaks to you again. It is you who go up to them: someone who is
 //: standing there, within GO_UP_S of your stopping by them or turning to them (TURN of a circle), and one
@@ -36,6 +42,9 @@ const READ_M = 7, LISTEN_M = 3.4, LISTEN_S = 3, BESIDE_M = 1.25;
 //: (nothing else is up), callers() (kinds of call that make sense now), ring(on), base (URL);
 //: converse(who, entry, ctx) (a conversation of its own for a known face, or null: fence-talk.mjs);
 //: street() ({you, vehicles, rain, doors, dog, police}: street-manners.mjs), what they may remark on;
+//: can(deed, who, entry), deed(name, who, entry) (what a choice really does: "attack", "checkout", "giveup" ...), fallout({does,
+//: kind}, who, entry) (what comes of an insult or a threat: "swing" "run" "call" "leave"); setting() ({set, who, at} while you are
+//: stopped, chased, arrested or driven by somebody: their choices, talk-run.mjs), or null;
 //: driver(vehicle) (whoever is at its wheel, as an entry); kindAt(entry) (the kind of place they are at).
 export function createTalkBar(v) {
   // (No page of its own: the sidecar's (server/live/play.mjs) gives ``show`` for what the bar says, for
@@ -73,6 +82,7 @@ export function createTalkBar(v) {
   function speak(id, person, line, at, { db = 67 } = {}) {
     const voice = person.id === "!you" ? playerVoice(person.sex) : voiceFor(person), clip = S.voices && line.id && !line.textOnly ? clipFor(line.id, voice) : null, E = v.sound?.();
     const length = clip ? clip.length / (voice?.rate || 1) : LINE_S(line.text);
+    speaking.get(id)?.handle?.stop?.();
     const one = { text: line.text, t0: now, until: now + length, jaw: null, handle: null, rate: voice?.rate || 1 };
     speaking.set(id, one);
     if (clip && E?.on) {
@@ -93,20 +103,25 @@ export function createTalkBar(v) {
     return (a + (b - a) * f) / 9;
   }
 
+  //: Queued speech of theirs is not said after all; what goes with it is still done (money handed over is handed over).
+  function unsay(which) { for (let i = queue.length - 1; i >= 0; i -= 1) if (which(queue[i])) { const [q] = queue.splice(i, 1); q.deed?.(); } }
+  //: Not another word from them: the clip cut, and whatever they had still to say.
+  function hush(id) { speaking.get(id)?.handle?.stop?.(); speaking.delete(id); unsay((q) => q.who === id); }
+
   function draw() {
-    const c = S.conv, opts = c && now >= S.until ? c.options() : [];
+    const c = S.conv, opts = S.list = c && now >= S.until ? c.options().slice(0, MOST) : [];
     const line = S.line && now < S.lineUntil ? S.line : null;
     const sig = JSON.stringify([line, opts.map((o) => o.id), Boolean(S.ringing)]);
     if (sig === S.shown) return;
     S.shown = sig;
-    if (!el) { v.show({ line, ringing: S.ringing?.name || null, hints: S.ringing ? [{ id: "answer", word: "Answer" }, { id: "ignore", word: "Ignore" }] : opts.map((o) => ({ id: o.id, word: o.word })) }); return; }
+    if (!el) { v.show({ line, ringing: S.ringing?.name || null, hints: S.ringing ? [{ id: "answer", word: "Answer" }, { id: "ignore", word: "Ignore" }] : opts.map((o) => ({ id: o.id, word: o.word, tone: o.tone })) }); return; }
     el.classList.toggle("on", Boolean(line || opts.length || S.ringing));
-    const button = (label, title, run, quiet = false) => h("button", { type: "button", className: quiet ? "quiet" : "", textContent: label, title, onclick: (e) => { e.stopPropagation(); run(); e.target.blur?.(); } });
+    const button = (n, label, title, run, quiet = false) => h("button", { type: "button", className: quiet ? "quiet" : "", title, onclick: (e) => { e.stopPropagation(); run(); e.target.blur?.(); } }, h("kbd", { textContent: String(n) }), label);
     el.replaceChildren(...[
       line ? h("div", { className: `line${line.me ? " me" : ""}`, role: "status" }, line.name ? h("b", { textContent: line.name }) : "", line.text) : null,
       S.ringing ? h("div", { className: "line", role: "status" }, h("b", { textContent: "Phone" }), S.ringing.name) : null,
-      S.ringing ? h("div", { className: "hints" }, button("Answer", "Take the call", answerCall), button("Ignore", "Let it ring out", stopRinging, true))
-        : opts.length ? h("div", { className: "hints" }, ...opts.map((o) => button(o.word, o.say || o.word, () => pick(o.id), ["leave", "go", "help", "back"].includes(o.id)))) : null,
+      S.ringing ? h("div", { className: "hints" }, button(1, "Answer", "Take the call", answerCall), button(2, "Ignore", "Let it ring out", stopRinging, true))
+        : opts.length ? h("div", { className: "hints" }, ...opts.map((o, i) => button(i + 1, o.word, o.say || o.word, () => pick(o.id), o.does === "go" || ["leave", "back"].includes(o.id)))) : null,
     ].filter(Boolean));
   }
   //: Said near you and not to you, with no recording of it yet: read, if you are near enough to have caught it.
@@ -121,12 +136,14 @@ export function createTalkBar(v) {
     const took = speak(id, person, line, at, more), beat = beatAt(line, person.id === "!you" ? playerVoice(person.sex) : voiceFor(person), took);
     if (line.deed) queue.push({ t: now + beat, run: line.deed });
     if (!line.then) return { took, beat };
-    queue.push({ t: now + took + 0.1, then: true, run: () => speak(id, person, line.then, at, more) });
+    queue.push({ t: now + took + 0.1, who: id, run: () => speak(id, person, line.then, at, more) });
     return { took: took + 0.1 + lengthOf(person, line.then), beat };
   }
   function show(name, text, seconds, me = false) { S.line = { name, text, me }; S.lineUntil = now + seconds + 0.9; }
   //: Your own line, then theirs once you have said it.
   function play(said, line) {
+    // (Picked, or something new: nobody finishes what they were saying first.)
+    if (S.who) hush(S.call ? "!phone" : S.who.id);
     const mine = said ? null : speaking.get("!you"), you = said ? speak("!you", v.self(), said, v.me(), { db: 66 }) : Math.max(0, (mine?.until || 0) - now);
     if (said) show("You", said.text, you, true);
     S.until = now + you + (line ? 0.35 : 0);
@@ -136,28 +153,37 @@ export function createTalkBar(v) {
         show(S.who.name?.split(" ")[0], line.text, took); S.until = now + (line.then ? took : took * 0.6);   // (a price is heard out)
       };
       const c = S.conv;
-      if (you) queue.push({ t: now + you + 0.3, run: () => { if (S.conv === c && S.who) then(); else line.deed?.(); } }); else then();
+      if (you) queue.push({ t: now + you + 0.3, who: S.call ? "!phone" : S.who.id, deed: line.deed, run: () => { if (S.conv === c && S.who) then(); else line.deed?.(); } }); else then();
     }
   }
   function pick(id) {
-    const c = S.conv;
-    if (!c) return;
-    if (!S.call) v.talkTo(S.who);
+    const c = S.conv, who = S.who, at = S.entry;
+    if (!c) return false;
     const r = c.pick(id);
-    if (!r) return;
-    // (Spoken over: what they had still to say is not said.)
-    for (let i = queue.length - 1; i >= 0; i -= 1) if (queue[i].then) queue.splice(i, 1);
+    if (!r) return false;
+    if (!S.call && !S.setting) v.talkTo(who);
+    S.picked = now;
     heard(r.said?.id, r.line?.id);
-    play(r.said, r.line);
-    if (r.favour) v.askFavour(S.who, r.favour.kind, { offer: r.favour.offer, thing: r.favour.thing }).then((d) => {
+    // (What comes of it comes as they answer; what you do, as you open your mouth.)
+    const line = r.fallout && r.fallout.does !== "stand" && v.fallout ? { ...(r.line || { id: null, text: "" }), deed: () => v.fallout(r.fallout, who, at) } : r.line;
+    if (r.said || line) play(r.said, line);
+    if (r.deed) v.deed?.(r.deed, who, at);
+    if (r.favour) v.askFavour(who, r.favour.kind, { offer: r.favour.offer, thing: r.favour.thing }).then((d) => {
       // (Walked off before the answer: what was done is done all the same.)
-      const line = c.decided(r.favour.kind, d, v.fmt);
-      if (S.conv !== c) { line?.deed?.(); return; }
-      play(null, line); draw();
+      const said = c.decided(r.favour.kind, d, v.fmt);
+      if (S.conv !== c) { said?.deed?.(); return; }
+      play(null, said); draw();
       if (c.over) queue.push({ t: S.until + 2, run: () => { if (S.conv === c) end(); } });
     });
-    if (r.ends) queue.push({ t: S.until + (r.line ? 1.2 : 0.2), run: () => { if (S.conv === c) end(); } });
+    if (r.ends) { if (line) queue.push({ t: S.until + 1.2, run: () => { if (S.conv === c) end(); } }); else end(true); }
     draw();
+    return true;
+  }
+  //: The nth of what is on the screen (the keys 1 to 6): true if there was one.
+  function pickNth(n) {
+    if (S.ringing) { if (n > 2) return false; n === 1 ? answerCall() : stopRinging(); return true; }
+    const o = S.list?.[n - 1];
+    return Boolean(o && pick(o.id));
   }
   function begin(entry, topic = null) {
     const who = v.personOf(entry);
@@ -165,8 +191,10 @@ export function createTalkBar(v) {
     const last = S.met.get(who.id), again = !topic && last && now - last.t < 150;
     S.entry = entry; S.who = who; S.call = null;
     const ctx = { weather: v.weather(), hour: v.hour(), seed: `${who.id}|${Math.floor(now / 30)}`, recent: recent() };
-    S.conv = v.converse?.(who, entry, ctx) || new Conversation({ who, favours: true, ctx });
-    const line = S.conv.begin(topic || (again && last.n > 1 ? "again" : null));
+    // (Somebody you hurt or robbed a while ago: how that stands, and not the weather.)
+    const s0 = sore.get(who.id), hurt = !topic && s0 && now - s0.t < SORE_S ? s0.kind : null, can = (deed) => Boolean(v.can?.(deed, who, S.entry));
+    S.conv = v.converse?.(who, entry, ctx) || new Conversation({ who, favours: !hurt, ctx, can, set: hurt && (who.age ?? 30) >= 18 && !["police", "patrol"].includes(who.job) ? "hurt" : null });
+    const line = S.conv.begin(topic || (again && last.n > 1 && !hurt ? "again" : null), hurt);
     if (!line) { S.conv = null; return false; }
     heard(line.id);
     S.met.set(who.id, { t: now, n: (again ? last.n : 0) + 1 });
@@ -176,10 +204,12 @@ export function createTalkBar(v) {
     play(null, line); draw();
     return true;
   }
-  function end() {
-    if (S.who && !S.call) { v.letGo(S.who.id); const m = S.met.get(S.who.id); if (m) m.t = now; }
+  //: ``still``: what is being said is said to its end.
+  function end(still = false) {
+    if (S.who && !still) unsay((q) => q.who === (S.call ? "!phone" : S.who.id));
+    if (S.who && !S.call && !S.setting) { v.letGo(S.who.id); const m = S.met.get(S.who.id); if (m) m.t = now; }
     if (S.call) v.onCall?.(false);
-    S.conv = null; S.who = null; S.entry = null; S.call = null; draw();
+    S.conv = null; S.who = null; S.entry = null; S.call = null; S.setting = null; draw();
   }
 
   // ---- the telephone, ringing for you ------------------------------------------------------------------
@@ -198,10 +228,10 @@ export function createTalkBar(v) {
   // ---- what others say near you ------------------------------------------------------------------------
   //: Someone says one thing (a bump, a near miss): over their own talk, never over yours with them.
   //: What nobody finishes their sentence for: it breaks off, and with it the call or the talk they were in.
-  const BREAKS_OFF = new Set(["bump", "bump_again", "shove", "fist", "punched", "gun_out", "weapon_out", "shot", "crash", "near_miss", "ran_over", "splash", "sidewalk_car"]);
+  const BREAKS_OFF = new Set(["bump", "bump_again", "shove", "fist", "punched", "gun_out", "weapon_out", "shot", "after_shot", "crash", "near_miss", "ran_over", "splash", "sidewalk_car"]);
   function breakOff(id) {
-    speaking.get(id)?.handle?.stop?.(); speaking.delete(id);
-    drop(`call:${id}`); drop(`talk:${id}`);
+    if (S.who?.id === id && !S.call && !S.setting) end();
+    hush(id); drop(`call:${id}`); drop(`talk:${id}`);
     if (call?.id === id) call = null;
   }
   function exclaim(kind, entry) {
@@ -215,6 +245,19 @@ export function createTalkBar(v) {
     // (With no recording of it, it is read from as far off as it would have been heard.)
     if (Math.hypot(entry.x - v.me().x, entry.z - v.me().z) < (told ? 6 : 14)) show(who.name?.split(" ")[0], line.text, took);
     return true;
+  }
+  //: Whoever is near has their cries fetched before there is anything to cry about.
+  let warmAt = -Infinity; const warmed = new Map();
+  function warmUp(people) {
+    if (!S.voices || now - warmAt < 1) return; warmAt = now;
+    const E = v.sound?.(), you = v.me(); if (!E?.warm) return;
+    const near = people.filter((e) => e.person && Math.hypot(e.x - you.x, e.z - you.z) < WARM_M).sort((a, b) => Math.hypot(a.x - you.x, a.z - you.z) - Math.hypot(b.x - you.x, b.z - you.z)).slice(0, WARM_MOST);
+    for (const e of near) {
+      const who = v.personOf(e), voice = who && voiceFor(who); if (!voice || now - (warmed.get(voice.key) ?? -Infinity) < 60) continue;
+      warmed.set(voice.key, now);
+      for (const pack of new Set(DANGER.flatMap((k) => reactLines(k).map((l) => clipFor(l.id, voice)?.pack)).filter(Boolean))) { E.warm(packUrl(pack, E.ext || "webm")); packMeta(pack); }
+      return;       // (one voice a second)
+    }
   }
   const chats = new Map();
   //: A call going on in your hearing: {id, who, m, near (since when you have stood listening), cut}.
@@ -272,10 +315,12 @@ export function createTalkBar(v) {
   //: "shaken", npc-script.mjs). ``shaken``: id -> {event, from, until}.
   const shaken = new Map(), HAPPENED = { shove: "shoved", bump_again: "shoved", punched: "hit", near_miss: "car", splash: "soaked", shot: "shots" };
   const calling = (e) => { const s = shaken.get(e.id); return s && now > s.from && now < s.until && !e.down && !e.chat && !e.fall && S.who?.id !== e.id ? s : null; };
+  //: What stands between you and them for a good while: gone up to, they begin with that.
+  const sore = new Map(), SORE_S = 1800;
   const wronged = (kind, e) => {
     const k = WRONGED[kind], event = HAPPENED[kind];
     if (event && e?.id && !e.car && ((e.entry || v.people().find((q) => q.id === e.id))?.person?.age ?? 30) >= 18 && hash32(e.id, kind, Math.floor(now / 60)) % 2) shaken.set(e.id, { event, from: now + 9 + hash32(e.id) % 9, until: now + 50 }); 
-    if (k && e?.id) known.set(e.id, { kind: k, t: now, said: now });
+    if (k && e?.id) { known.set(e.id, { kind: k, t: now, said: now }); if (k !== "known_cool" && kind !== "splash") { sore.delete(e.id); sore.set(e.id, { kind: k, t: now }); if (sore.size > 200) sore.delete(sore.keys().next().value); } }
   };
   let knownAt = 0;
   function recognize(people) {
@@ -300,12 +345,12 @@ export function createTalkBar(v) {
     if (!s) return;
     const near = people.filter((e) => e.person && !e.ride && !e.fall && Math.abs(e.x - s.you.x) < 32 && Math.abs(e.z - s.you.z) < 32 && Boolean(e.indoors) === Boolean(s.you.indoors))
       .map((e) => ({ id: e.id, x: e.x, z: e.z, yaw: e.yaw, moving: Boolean(e.moving), speed: e.speed || 0, down: Boolean(e.down), activity: e.activity, phone: v.onPhone(e), speaking: speaking.has(e.id), pair: Boolean(e.chat && e.talking), entry: e }));
-    for (const { kind, who } of manners.step({ ...s, t: now, people: near, you: { ...s.you, busy: Boolean(S.conv) || s.you.busy } })) { const e = who.car ? v.driver?.(who) : who.entry, busy = speaking.has(e?.id); if (!exclaim(kind, e)) manners.why.set(kind, { t: now, reason: `${who.id} was chosen and did not${busy ? ": speaking already" : ""}` }); wronged(kind, who); }
+    for (const { kind, who } of manners.step({ ...s, t: now, people: near, you: { ...s.you, busy: Boolean(S.conv && !S.setting) || s.you.busy } })) { const e = who.car ? v.driver?.(who) : who.entry, busy = speaking.has(e?.id); if (!exclaim(kind, e)) manners.why.set(kind, { t: now, reason: `${who.id} was chosen and did not${busy ? ": speaking already" : ""}` }); wronged(kind, who); }
   }
 
   return {
     get ready() { return S.ready; }, loading: S.loading,
-    get talkingTo() { return S.call ? null : S.who?.id || null; },
+    get talkingTo() { return S.call || S.setting ? null : S.who?.id || null; },
     mouthOf, exclaim, ring, end, speak, state: S,
     //: Something you have just done, for whoever is near to remark on (street-manners.mjs ``did``).
     did: (kind, at) => manners.did(kind, at), why: () => Object.fromEntries(manners.why),
@@ -317,35 +362,49 @@ export function createTalkBar(v) {
     //: not in. ``quiet``: heard, and written on the screen only when nothing else is.
     tell(id, person, line, at, { quiet = false, db = 70 } = {}) {
       if (!S.ready || !line) return null;
+      hush(id);
       const r = utter(id, person, line, at, { db });
       heard(line.id);
       if (!quiet || !S.line || now >= S.lineUntil) show(id === "!you" ? "You" : person.name?.split(" ")[0], line.text, r.took, id === "!you");
       return r;
     },
-    pick: (id) => (S.ringing ? (id === "answer" ? answerCall() : id === "ignore" ? stopRinging() : null) : pick(id)),
+    pick: (id) => (S.ringing ? (id === "answer" ? answerCall() : id === "ignore" ? stopRinging() : null) : pick(id)), pickNth,
+    //: How many there are to pick just now; and whether you are in the middle of it with whoever has stopped you (police.mjs waits for you).
+    get offered() { return S.ringing ? 2 : S.list?.length || 0; },
+    midTalk: (set) => S.setting === set && (now < S.until || now - (S.picked ?? -Infinity) < 4),
     //: A line picked in a side panel: said by them (or by you), after ``after`` (your line) if there is one.
     voice(id, line, after = null) {
       const me = id === "!you", e = me ? null : v.people().find((q) => q.id === id), who = me ? v.self() : e ? v.personOf(e) : { id };
       const wait = after ? (clipFor(after.id, playerVoice(v.self().sex))?.length || LINE_S(after.text)) + 0.3 : 0;
-      queue.push({ t: now + wait, run: () => speak(id, who, line, e || v.me()) });
+      if (!after) hush(id); queue.push({ t: now + wait, who: id, run: () => speak(id, who, line, e || v.me()) });
     },
+    //: Said by ``who`` in ``wait`` seconds (their answer, once you have said yours), unless something happens to them first.
+    later(id, who, line, at, wait = 0) { hush(id); heard(line.id); queue.push({ t: now + wait, who: id, run: () => { const e = v.people().find((q) => q.id === id) || at; show(who.name?.split(" ")[0], line.text, speak(id, who, line, e)); } }); },
     says: (id) => { const s = speaking.get(id); return Boolean(s && now < s.until); },
     //: Clicked, or gone up to: they speak now.
     start: (entry, topic) => { if (!S.ready) return false; if (S.conv) end(); return begin(entry, topic); },
     frame(t, dt) {
       setPlayerSex(v.self()?.sex);
       now = t;
-      for (let i = queue.length - 1; i >= 0; i -= 1) if (queue[i].t <= now) queue.splice(i, 1)[0].run();
+      for (let i = queue.length - 1; i >= 0; i -= 1) if (queue[i]?.t <= now) { const [q] = queue.splice(i, 1); if (q.who !== undefined && now - q.t > LATE_S) q.deed?.(); else q.run(); }
       if (!S.ready) return;
       const you = v.me(), people = v.people();
       for (const [id, s] of speaking) if (s.handle && id !== "!you" && id !== "!phone") { const e = people.find((q) => q.id === id); if (e) s.handle.move(e.x, e.z); }
       if (S.ringing && now > S.ringing.until) stopRinging();
-      if (S.conv && !S.call) {
+      // Stopped, chased, in handcuffs, or in somebody's cab: what you can say to them, for as long as it lasts.
+      const how = v.setting?.() || null;
+      if (S.setting && (how?.set !== S.setting || (S.conv?.over && now > S.until + 3))) end();
+      if (how && !S.setting && !S.ringing) {
+        if (S.conv) end();
+        S.setting = how.set; S.who = how.who; S.entry = how.at; S.until = now;
+        S.conv = new Conversation({ who: how.who, set: how.set, can: (d) => Boolean(v.can?.(d, how.who, how.at)), ctx: { weather: v.weather(), hour: v.hour(), seed: `${how.set}|${Math.floor(now)}`, recent: recent() } });
+      } else if (how) S.entry = how.at;
+      if (S.conv && !S.call && !S.setting) {
         const e = people.find((q) => q.id === S.who.id);
         if (e) S.entry = e;
         const gone = e && Math.hypot(e.x - you.x, e.z - you.z) > KEEP_M;
         // (Walked off in the middle of it, with your answer still wanted.)
-        if (gone && S.conv.options().some((o) => !["chat", "help", "go"].includes(o.id)) && !e.waits && !e.asked) manners.did("walk_off", { id: e.id, x: e.x, z: e.z });
+        if (gone && S.conv.talk && !S.conv.talk.ends && !e.waits && !e.asked) manners.did("walk_off", { id: e.id, x: e.x, z: e.z });
         if (!e || gone || !v.free()) end();
       }
       if (!S.conv && !S.ringing && v.free()) {
@@ -370,7 +429,7 @@ export function createTalkBar(v) {
       if (shaken.size) for (const e of people) if (e.gesture?.key === `${e.id}:shaken`) { if (!calling(e)) e.gesture = null; } else if (calling(e)) e.gesture ||= { kind: "phone", f: 1, key: `${e.id}:shaken` };
       // (Done speaking, whether or not anybody is drawing their mouth: else they would never speak again.)
       if (now - S.heardAt > 0.8) { for (const [id, q] of speaking) if (now > q.until + 0.1) speaking.delete(id); S.heardAt = now; listen(people); }
-      listenIn(people); remark(people); recognize(people);
+      listenIn(people); remark(people); recognize(people); warmUp(people);
       draw();
     },
   };

@@ -1637,3 +1637,114 @@ l: Quick. What do you need.
 l: I'm closing the register.
 l: Cash is already counted, basically. Almost. Almost.
 l: It's closing time.
+# Complained to (by hand, 26 December).
+@clerk fine_dining complain
+l: The chef cried over that plate. Privately. I'll tell him it wasn't enough.
+l: It's not cold. It's a cold dish. It says so. In French.
+l: I'll take it off the bill, and you'll take it off your face.
+l: You want the manager? He's the one under the table.
+@clerk table complain
+l: I've got nine tables and two arms. Do the math.
+l: You ate all of it. You licked the fork.
+l: I'll tell the cook. He'll laugh. Then I'll come back and say sorry.
+l: It's slow because it's food. The fast stuff's across the street.
+@clerk counter complain
+l: It's a dollar cheaper across the street. So's the meat.
+l: It fell apart because you held it like a phone.
+l: There's a number on the receipt. It rings right here. I don't pick up.
+l: It's sticky because it's Tuesday. Next!
+@clerk cafe complain
+l: It's not burnt, it's roasted. It's burnt a little.
+l: You waited four minutes. I waited nine years for this machine.
+l: That's foam. Foam's free. The rest's the coffee.
+l: Somebody wrote the wrong name. Was it you, Kevin? It was me.
+@clerk bakery complain
+l: It's bread. It's hard on the outside. That's the whole idea.
+l: I've been up since three. Tell me more about your croissant.
+l: You bought it Friday. It's Tuesday. That's a brick now.
+l: Fine. Here's another one. Don't tell the first guy.
+@clerk ice_cream complain
+l: It melted because you talked to it.
+l: You had nine samples. Nine. I counted.
+l: That's two scoops. They're shy.
+l: It's July and I'm in a sweater. Don't tell me about cold.
+@clerk bar complain
+l: It's not watered down. That's ice. It's a whole thing.
+l: You've complained about four of these, and they're all empty.
+l: I'm pouring for thirty, and you're the loudest.
+l: You want strong? Ask the guy on the floor.
+@clerk grocery complain
+l: I don't pick the prices. I pick the bag.
+l: One lane. I know. I've asked. They sent a poster.
+l: The avocado's fine. It just hates you.
+l: Eggs cost what eggs cost. Take it up with a chicken.
+@clerk pharmacy complain
+l: It's your insurance. It's always your insurance.
+l: You can wait here or there. It's the same wait.
+l: I count pills. I can't count them louder.
+l: That's the generic. It's the same thing in an uglier box.
+@clerk shoes complain
+l: They hurt because you said you're a nine. You're not a nine.
+l: You wore those in the rain. I can smell it.
+l: I've been in the back on my knees for you. Twice.
+l: They're not broken in. Neither am I.
+@clerk clothing complain
+l: It shrank? It says wash cold. It says it twice.
+l: That's makeup on the collar. That's your makeup.
+l: The mirror's fine. We've had it checked.
+l: The sale ended Sunday. I wanted it to end sooner.
+@clerk hardware complain
+l: It's not broken. You put it in backward.
+l: You need the other screw. You always need the other screw.
+l: That's a hammer. It's got one part. What's wrong with it?
+l: You bought the cheap one. I said don't. You winked at me.
+@clerk books complain
+l: You finished it. You can't return an ending.
+l: It's not overpriced. It took the man eleven years.
+l: I'm not whispering. This is just my voice now.
+l: There's coffee on page forty. That wasn't us.
+@clerk beauty complain
+l: You showed me a picture. The picture had hair.
+l: It'll grow. That's my whole apology.
+l: I said hold still. You sneezed.
+l: You asked for short. That's what short is.
+@clerk care complain
+l: The appointment was at two. It's ten to four. Whose clock are we using?
+l: I can write that down. I've got a whole drawer of it.
+l: Everybody in that chair says it's taking forever.
+l: I only do the desk. The needles are down the hall.
+@clerk liquor complain
+l: It's the same price as last night. You were happier last night.
+l: It's a screw top. You don't need a sword.
+l: I didn't drink it. You drank it.
+l: Twelve bucks buys twelve bucks of wine.
+@clerk electronics complain
+l: Did you turn it on? No, I have to ask. Did you?
+l: It's not slow. You've got ninety tabs open.
+l: You dropped it. I can see the floor in it.
+l: There's a warranty. It covers everything but you.
+@clerk phone_store complain
+l: The line's this long because the phones broke. Yes, I hear it.
+l: It's not listening to you. Nobody is.
+l: That crack's from Thursday. The plan started Friday.
+l: You signed it. With your finger. I watched the finger.
+@clerk florist complain
+l: They died because they're flowers.
+l: That's what forty bucks looks like. It looks sad.
+l: She didn't like them? That's not a flower problem.
+l: You asked for cheap and sorry. That's cheap and sorry.
+@clerk fuel complain
+l: You think I pick the price? I just change the numbers in the rain.
+l: The pump's not broken. You've got to squeeze it.
+l: The bathroom's a bathroom. It knows what it is.
+l: Air's a dollar now. I know. I know.
+@clerk shop complain
+l: You want the boss? You're looking at the whole company.
+l: It worked when it left here.
+l: Tell the internet. Everybody else does.
+l: I'd fix it, but then you'd come back.
+@clerk any complain
+l: Uh-huh. I'm writing that down. With my mind.
+l: You done? There's a line. Well, there's a guy.
+l: I just work here. Barely.
+l: Noted. Anything else that's my fault?

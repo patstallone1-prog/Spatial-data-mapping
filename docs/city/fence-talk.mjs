@@ -1,4 +1,4 @@
-// Talking to one of the known faces (docs/176): the same few one-word hints as anyone in the street
+// Talking to one of the known faces (docs/176): up to six choices, as with anyone in the street
 // (talk-run.mjs has the same shape: begin, options, pick, decided), but what they answer is what the
 // world has decided (contacts.mjs), and what they do is done as they say it: the money is in your hand
 // on the word "here" (a line's ``beat``, npc-script.mjs beatAt).
@@ -6,7 +6,7 @@
 // ``who``: {id, name, sex, age, tone, voice, face, met}; ``goods()``: what you have that somebody buys
 // (contacts.mjs tradeables); ``kind``: "cars" | "goods", what is being sold here now; ``paid(r)``: does
 // the deed. No page, no clock. Pure (tests/city_fence_talk.test.mjs).
-import { amountSay, serviceSay } from "./npc-script.mjs";
+import { amountSay, answerChoice, byTone, choicesFor, serviceSay } from "./npc-script.mjs";
 
 //: What each command's answer is called when asked for by a pick (talk-bar.mjs ``askFavour``).
 export const DEALS = new Set(["fence_quote", "fence_more", "fence_sell"]);
@@ -29,13 +29,24 @@ export class FaceTalk {
   }
   options() {
     if (this.over || this.busy) return [];
-    const you = (id, word, moment) => ({ id, word, say: moment });
-    if (this.offer) return [you("deal", "Deal", "deal"), ...(this.offer.done ? [] : [you("more", "More", "more")]), you("no", "No", "no")];
-    return [...(this.goods().length ? [you("sell", "Sell", "sell")] : []), you("who", "Buying", "who"), you("go", "Bye", "bye")];
+    const you = (id, word, tone, moment) => ({ id, word, tone, say: moment });
+    if (this.offer) return byTone([you("deal", "Take deal", 1, "deal"), ...(this.offer.done ? [] : [you("more", "Ask more", 3, "more")]), you("no", "Refuse", 3, "no"), ...this.own(4)]);
+    return byTone([...(this.goods().length ? [you("sell", this.goods()[0].kind === "cars" ? "Sell car" : "Sell goods", 2, "sell")] : []), you("who", "Ask business", 2, "who"), you("go", "Leave", 3, "bye"), ...this.own(1), ...this.own(4)]);
+  }
+  //: A kind word or a hard one, whatever the business (choices.txt "face").
+  own(tone) {
+    const key = `${this.turn}|${this.log.length}`;
+    if (this.words?.key !== key) this.words = { key, all: choicesFor("face", this.who, { ...this.ctx, turn: this.turn + this.log.length, recent: this.recent }) };
+    return this.words.all.filter((o) => o.tone === tone);
   }
   pick(id) {
     const opt = this.options().find((o) => o.id === id);
     if (!opt) return null;
+    if (opt.said) {
+      const line = answerChoice("face", id, opt.said, this.who, { ...this.ctx, turn: this.turn + this.log.length, recent: this.recent });
+      this.log.push({ from: "me", id: opt.said.id, text: opt.said.text }); this.recent.push(opt.said.id, line?.id);
+      return { said: opt.said, line: this.hear(line), ends: false };
+    }
     const q = this.goods()[0], said = this.line("you", id === "sell" && q?.kind === "cars" ? "sell_car" : opt.say);
     this.log.push({ from: "me", id: said?.id || null, text: said?.text || opt.word });
     const ask = (kind) => { this.busy = true; return { said, line: null, ends: false, favour: { kind, offer: 0, thing: this.offer || q } }; };

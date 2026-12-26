@@ -1,0 +1,86 @@
+// What just happened beats what is being said (docs/179 section 10): the clip that is running is cut and the
+// next begins within a tenth of a second, whether it is a blow, a choice of yours, a crime or the police; the
+// choices are off the screen in the same frame; and a line whose moment has gone is not said late.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { test } from "node:test";
+import { createTalkBar } from "../docs/city/talk-bar.mjs";
+import { CUT_S } from "../docs/city/sound-levels.mjs";
+import { serviceSay } from "../docs/city/npc-script.mjs";
+
+const file = (n) => JSON.parse(fs.readFileSync(new URL(`../docs/city/${n}`, import.meta.url), "utf8"));
+const script = file("npc-script.json"), voices = file("npc-voices.json"), FRAME = 0.05, SOON = 0.1;
+//: Every line recorded, four seconds each, by one voice of each sex: so there is always a clip to cut.
+const ids = []; (function walk(v) { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === "object") { if (typeof v.t === "string") ids.push(v.id); else Object.values(v).forEach(walk); } })(script);
+const all = { ...voices, packs: ["f_heart", "m_puck", ...Object.keys(voices.voices).filter((k) => voices.voices[k].player)].map((voice) => ({ name: `all.${voice}`, voice, ids, at: ids.flatMap((_, i) => [i * 4, 4]) })) };
+
+async function street(over = {}) {
+  const c = { t: 0, said: [], done: [], shown: null, you: { x: 0, z: 0 }, warmed: new Set(), frames: [] };
+  const person = { id: "lee", name: "Lee Park", sex: "female", age: 40, role: "resident", temper: over.temper || "joker" };
+  c.people = [{ id: "lee", x: 0, z: -1.4, yaw: 0, person }, ...(over.more || [])];
+  c.bar = createTalkBar({ h: null, base: "http://localhost/city/", load: async (n) => (n === "npc-voices.json" ? all : file(n)), meta: async () => null, show: (q) => { c.shown = q; }, me: () => c.you, yaw: () => 0, speed: () => 0, people: () => c.people,
+    sound: () => ({ on: true, warm: (url) => c.warmed.add(url), say: (q) => { const one = { key: q.key, t: c.t, id: ids[Math.round(q.offset / 4)], cut: null }; c.said.push(one); return { time: () => c.t - one.t, move() {}, stop: () => { one.cut ??= c.t; } }; } }),
+    weather: () => "clear", hour: () => 12, personOf: (e) => e.person, self: () => ({ id: "!you", sex: "male", age: 30 }), talkTo: () => {}, letGo: () => {}, fmt: String, onPhone: () => false, free: () => true, callers: () => [], caller: () => null,
+    street: () => ({ you: { x: 0, z: 0, yaw: 0, speed: 0, on: "foot", onWalk: true }, vehicles: [] }), can: () => true, deed: (d) => c.done.push([d, c.t]), fallout: (f) => c.done.push([f.does, c.t]), setting: () => c.how || null, ...over.v });
+  await c.bar.loading;
+  c.run = (s) => { for (const end = c.t + s - 1e-6; c.t < end;) { c.t = Math.round((c.t + FRAME) * 1000) / 1000; c.bar.frame(c.t, FRAME); } };
+  c.by = (key) => c.said.filter((q) => q.key === key);
+  c.word = (w) => c.shown.hints.findIndex((q) => q.word === w) + 1;
+  c.run(FRAME); return c;
+}
+//: The last thing they were saying was cut, and the next begun, within a tenth of a second of ``at``.
+function cutIn(c, key, at, what) {
+  const [old, next] = c.by(key).slice(-2);
+  assert.ok(old?.cut !== null && old.cut - at <= SOON + 1e-9, `${what}: the old clip was cut ${old?.cut === null ? "never" : `${old.cut - at} s after`}`);
+  assert.ok(next.t - at <= SOON + 1e-9, `${what}: the new one began ${next.t - at} s after`); assert.equal(next.cut, null, what);
+  return next;
+}
+
+test("a blow, a swing, a shove, a car, a shot, a crash: cut and cried out within a tenth of a second", async () => {
+  for (const [kind, want] of [["punch", "punched"], ["swing", "fist"], ["shove", "shove"], ["shot", "shot"], ["crash", "crash"]]) {
+    const c = await street(); assert.ok(c.bar.start(c.people[0], "work")); c.run(0.6);
+    const at = c.t; c.bar.did(kind, { id: kind === "crash" ? null : "lee", x: 0, z: -1.4 }); c.run(0.1);
+    const next = cutIn(c, "lee", at, kind); assert.ok(script.react[want].some((l) => l.id === next.id), `${kind}: ${next.id}`);
+    assert.equal(c.bar.talkingTo, null, "and that is the end of the talk"); assert.equal(c.shown.hints.length, 0);
+  }
+});
+test("hit twice in a row, they cry out twice: nobody waits for a turn", async () => {
+  const c = await street(); c.bar.did("punch", { id: "lee", x: 0, z: -1.4 }); c.run(1.2);
+  const at = c.t; c.bar.did("punch", { id: "lee", x: 0, z: -1.4 }); c.run(0.1); cutIn(c, "lee", at, "the second blow");
+});
+test("a choice by its number: off the screen in the same frame, not back till they answer, and nobody finishes first", async () => {
+  const c = await street(); c.bar.start(c.people[0], "work"); c.run(2.8); assert.ok(c.shown.hints.length >= 3);
+  const at = c.t, theirs = c.by("lee").at(-1); assert.equal(c.bar.pickNth(1), true);
+  assert.equal(c.shown.hints.length, 0, "gone at once, before the next frame"); assert.equal(theirs.cut, at); assert.equal(c.by("!you").at(-1).t, at, "you speak at once");
+  for (const until = at + 4.2; c.t < until;) { c.run(FRAME); assert.equal(c.shown.hints.length, 0, `back at ${c.t - at}`); }
+  c.run(4); assert.ok(c.shown.hints.length, "and there are more once they have answered");
+  // (Over your own line, too: picked again before it is done.)
+  c.bar.pickNth(1); c.run(0.5); const mine = c.by("!you").at(-1); c.bar.state.until = 0; c.run(FRAME); const n = c.t; if (c.bar.pickNth(2)) { assert.equal(mine.cut, n); assert.equal(c.by("!you").at(-1).t, n); }
+  assert.equal(c.bar.pickNth(6 + 3), false);
+});
+test("Attack is done as you say it, an insult's answer comes with what it costs you", async () => {
+  const a = await street(); a.bar.start(a.people[0], "ticket"); a.run(2.8); const at = a.t; a.bar.pickNth(a.word("Attack")); assert.deepEqual(a.done, [["attack", at]]); assert.equal(a.shown.hints.length, 0);
+  const b = await street({ temper: "hothead" }); b.bar.start(b.people[0], "ticket"); b.bar.state.conv.talk = null; b.run(2.8); b.bar.pickNth(b.word("Insult")); assert.deepEqual(b.done, []); b.run(4.6);
+  assert.deepEqual(b.done.map((q) => q[0]), ["swing"]); const answer = b.by("lee").at(-1); assert.ok(b.done[0][1] - answer.t <= SOON);
+});
+test("a robbery's words and an officer's cut in on whatever they were saying", async () => {
+  const c = await street(); c.bar.start(c.people[0], "work"); c.run(0.6); const at = c.t;
+  c.bar.tell("lee", c.people[0].person, serviceSay("robbed", "comply", { person: c.people[0].person }), c.people[0]); assert.equal(c.by("lee").at(-2).cut, at); assert.equal(c.by("lee").at(-1).t, at);
+  const cop = { id: "officer:1", name: "Officer", age: 38, role: "police" }, say = (m) => c.bar.tell(cop.id, cop, serviceSay("police", m, { person: cop }), { x: 3, z: 0 }, { quiet: true });
+  say("chase"); c.run(0.5); const now = c.t; say("arrest"); assert.equal(c.by(cop.id).at(-2).cut, now); assert.equal(c.by(cop.id).at(-1).t, now);
+});
+test("a line whose moment has gone is dropped, not said late; what goes with it is still done", async () => {
+  const c = await street(); let given = 0; c.bar.later("lee", c.people[0].person, { id: ids[3], text: "Late." }, c.people[0], 0.2);
+  const n = c.said.length; c.t += 5; c.bar.frame(c.t, FRAME); assert.equal(c.said.length, n, "nobody says it five seconds on");
+  const d = await street({ v: { converse: () => ({ over: false, options: () => [{ id: "sell", word: "Sell goods", tone: 2 }], begin: () => ({ id: ids[0], text: "Yeah?" }), pick: () => ({ said: { id: ids[1], text: "Here." }, line: { id: ids[2], text: "Here's your money.", deed: () => { given += 1; } }, ends: false }) }) } });
+  d.bar.start(d.people[0]); d.run(3); d.bar.pickNth(1); d.t += 30; d.bar.frame(d.t, FRAME); assert.equal(given, 1, "the money is in your hand all the same");
+});
+test("stopped by an officer, chased, in handcuffs: what you can say, for as long as it lasts", async () => {
+  const c = await street(), cop = { id: "officer:1", name: "Officer", age: 38, role: "police" };
+  c.how = { set: "stopped", who: cop, at: { id: cop.id, x: 1, z: 0 } }; c.run(0.1); assert.deepEqual(c.shown.hints.map((q) => q.word), ["Cooperate", "Ask why", "Beg off", "Make excuse", "Argue", "Insult"]);
+  c.bar.pickNth(5); assert.ok(c.bar.midTalk("stopped")); c.run(6); assert.ok(script.choices.stopped.find((h) => h.word === "Argue").replies.some((l) => l.id === c.by(cop.id).at(-1).id));
+  c.how = { ...c.how, set: "arrested" }; c.run(0.1); assert.equal(c.shown.hints[0].word, "Cooperate"); assert.equal(c.shown.hints.at(-1).word, "Insult"); c.how = null; c.run(0.1); assert.equal(c.shown.hints.length, 0); assert.ok(!c.bar.midTalk("arrested"));
+});
+test("the cries of whoever is near are fetched before there is anything to cry about; a cut takes 60 ms at most", async () => {
+  const c = await street(); c.run(3); assert.ok(c.warmed.size > 0); assert.ok(CUT_S <= 0.06);
+});

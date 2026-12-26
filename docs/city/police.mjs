@@ -746,6 +746,8 @@ export function createPolice(api) {
   }
 
   // ---- stopped: a citation, or the arrest ---------------------------------------------------
+  //: How long an officer writing you up will stand there and be talked to (s).
+  const TALK_MOST_S = 30;
   function startStop(u, onFoot = false) {
     u.phase = "stop"; u.v = 0; u.t = 0;
     const outcome = stopOutcome(R, [...u.offences].map((id) => ({ crime: u.kinds.get(id) || "speeding" })), { resisting: u.plateRead || u.resisting });
@@ -787,7 +789,8 @@ export function createPolice(api) {
           notify(r.ok ? `Officer ${u.name} writes you up: ${r.fines.map((f) => `${f.kind.replace(/_/g, " ")} ${fmt(f.amount)}`).join(", ")}.` : r.error);
         });
       }
-      if (S.t > 5) { S.step = "back"; S.t = 0; }
+      // (You are still at it with them: they hear you out, up to a point.)
+      if (S.t > 5 && !(api.arguing?.() && S.t < TALK_MOST_S)) { S.step = "back"; S.t = 0; }
       return;
     }
     if (S.step === "back") { if (walkTo(o, { x: u.x, z: u.z }, Q.officer_walk_ms, dt)) { u.officer = null; leave(u); } return; }

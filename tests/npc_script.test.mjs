@@ -1,6 +1,6 @@
 // The people's script (docs/163, docs/179): every place the game asks for words has its full number of
 // them, people are short, rude about as often as people are, and never polite by habit; every talk ends,
-// hints are a word, and the same seed says the same.
+// every choice is a deed with a tone, politest first, and the same seed says the same.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
@@ -18,8 +18,9 @@ const npc = [], every = [];
   for (const [k, x] of Object.entries(v)) walk(x, k);
 })(script, "");
 
-const TWO_WORDS = new Set(["Wrong number", "Hang up"]);
-const oneWord = (w) => TWO_WORDS.has(w) || /^[A-Za-z']+$/.test(w);
+//: A choice's name: what you DO, in one or two plain words, and how it is done (1 kind .. 5 violent).
+const named = (h) => /^[A-Z][a-z]+( [a-z]+)?$/.test(h.word) && [1, 2, 3, 4, 5].includes(h.tone);
+const NOT_A_DEED = /^(what|who|where|why|how|him|her|me|you|mine|when|yes|no|sure|this|that|it)$/i;
 const SLOTS = new Set(["name", "greet", "link", "Link", "lawyer", "title", "firm", "charge", "when", "odds", "evidence", "court", "outcome",
   "place", "pay", "hours", "bonus", "minutes", "seconds", "amount", "car", "thing", "price", "spot", "state"]);
 const BANNED = [/how can i help/i, /absolutely(?! not)/i, /of course!/i, /certainly/i, /happy to/i, /great question/i, /have a wonderful/i, /as an ai/i, /i understand/i, /i appreciate/i,
@@ -35,7 +36,7 @@ const measure = (lines) => { const n = lines.length, w = lines.map((l) => count(
 const { kid, ...toYou } = script.react, { you: mine, ...parts } = script.service;
 const PARTS = {
   reactions: toYou, robbery: { a: parts.robbed, b: parts.witness, c: parts.till }, police: parts.police, clerks: script.clerk, talk: script.talk.filter((t) => t.id !== "kid"), calls: script.monologues, overheard: script.overheard,
-  officials: Object.fromEntries(Object.entries(parts).filter(([r]) => !["robbed", "witness", "till", "police", "favour", "serv", ...script.faces].includes(r))), faces: Object.fromEntries(script.faces.map((f) => [f, parts[f]])),
+  officials: Object.fromEntries(Object.entries(parts).filter(([r]) => !["robbed", "witness", "till", "police", "favour", "serv", ...script.faces].includes(r))), faces: Object.fromEntries(script.faces.map((f) => [f, parts[f]])), choices: { all: script.choices, first: script.first },
 };
 const person = (i, more = {}) => ({ id: `npc:${i}`, sex: i % 2 ? "f" : "m", age: 10 + (i * 7) % 75, tone: S.TONE_FAMILIES[i % 4], ...more });
 
@@ -102,27 +103,26 @@ test("no two lines share five words in a row, but where somebody says a thing ag
   assert.ok(twice.length <= npc.length / 400, `${twice.length}\n${twice.slice(0, 20).join("\n")}`);
 });
 
-test("every exchange offers one-word hints and three replies, and ends", () => {
+test("every exchange offers named deeds and three replies, and ends", () => {
   const walk = (hints, at) => {
-    assert.ok(hints.length >= 1 && hints.length <= 3, at);
+    assert.ok(hints.length >= 1 && hints.length <= 4, at);
     for (const h of hints) {
-      assert.ok(oneWord(h.word), `${at}: ${h.word}`);
+      assert.ok(named(h) && !NOT_A_DEED.test(h.word), `${at}: ${h.word}`);
       assert.ok(h.you.length >= 1 && h.replies.length >= 3, `${at}.${h.word}`);
       if (h.then) walk(h.then, `${at}.${h.word}`);
     }
   };
   assert.ok(script.talk.filter((t) => !t.only).length >= 25);
   for (const t of [...script.talk, ...script.calls]) { assert.ok(t.open.length >= 3, t.id); walk(t.hints, t.id); }
-  for (const w of script.leave.words) assert.ok(oneWord(w));
-  for (const group of Object.values(script.text)) for (const t of group) for (const h of t.hints) assert.ok(oneWord(h.word), h.word);
+  for (const group of Object.values(script.text)) for (const t of group) for (const h of t.hints) assert.ok(named(h), h.word);
 });
 
 test("talks and calls run to an end, with a way to leave", () => {
   const drain = (first) => {
     let at = first, steps = 0;
     while (!at.ends) {
-      assert.ok(at.hints.length >= 2 && at.hints.length <= 4);
-      assert.ok(at.hints.every((h) => oneWord(h.word) && h.say));
+      assert.ok(at.hints.length >= 2 && at.hints.length <= 6);
+      assert.ok(at.hints.every((h) => named(h) && h.say) && at.hints.every((h, i) => !i || h.tone >= at.hints[i - 1].tone));
       const h = at.hints[steps % at.hints.length];
       const next = S.answerTalk(at.state, h.id);
       assert.equal(next.said.text, h.say);
@@ -281,14 +281,35 @@ test("identification is asked for at six kinds of counter and nowhere else", () 
 });
 
 test("an answer belongs to what was asked: two questions under one word have each their own", () => {
-  const kid = script.talk.find((t) => t.id === "kid"), mom = kid.hints.find((h) => h.id === "kid.mom");
+  const kid = script.talk.find((t) => t.id === "kid"), mom = kid.hints.find((h) => h.id === "kid.ask_parents");
   assert.ok(mom.replies.some((l) => l.to === 1) && mom.replies.some((l) => l.to === 2));
   const asked = new Set();
   for (let seed = 0; seed < 60; seed++) {
-    const at = S.openTalk({ person: person(seed, { age: 9 }), seed }), next = S.answerTalk(at.state, "kid.mom");
+    const at = S.openTalk({ person: person(seed, { age: 9 }), seed }), next = S.answerTalk(at.state, "kid.ask_parents");
     const n = mom.you.findIndex((l) => l.id === next.said.id) + 1, line = mom.replies.find((l) => l.id === next.line.id);
     asked.add(n);
     assert.ok(!line.to || line.to === n, `${next.said.text} -- ${next.line.text}`);
   }
   assert.equal(asked.size, 2);
+});
+
+test("what you can do with each kind of person: a tone, no two alike, lines of your own and answers by temper", () => {
+  assert.deepEqual(Object.keys(script.choices).sort(), ["arrested", "banker", "chased", "counter", "driver", "face", "friend", "guard", "hurt", "officer", "stopped", "street"]);
+  for (const [set, hints] of Object.entries(script.choices)) {
+    assert.equal(new Set(hints.map((h) => h.word)).size, hints.length, set);
+    if (set !== "chased") assert.ok(hints.some((h) => h.tone === 1) && hints.some((h) => [2, 3].includes(h.tone) || set === "face") && hints.some((h) => h.tone >= 4), set);
+    for (const h of hints) {
+      assert.ok(named(h), h.id);
+      if (["chat", "go", "help", "rob", "checkout", "menu", "browse", "how", "counter_chat"].includes(h.does)) continue;
+      assert.ok(h.you.length >= 3, `${h.id}: ${h.you.length} of yours`);
+      if (["attack", "giveup", "complain"].includes(h.does)) continue;
+      assert.ok(h.replies.length >= 3, `${h.id}: ${h.replies.length} of theirs`);
+      if (["street", "hurt"].includes(set) && ["insult", "threaten"].includes(h.does)) for (const t of S.TEMPERS) assert.ok(h.replies.some((l) => l.who?.temper?.includes(t)), `${h.id} ${t}`);
+    }
+  }
+  for (const k of [...Object.keys(CLERK_KINDS), "any"]) assert.ok(script.clerk[k].complain.length >= 4, k);
+});
+test("politest first, in the one place they are put in order", () => {
+  const order = S.byTone([{ word: "Attack", tone: 5, does: "attack" }, { word: "Threaten", tone: 5, does: "threaten" }, { word: "B", tone: 2 }, { word: "A", tone: 1 }, { word: "C", tone: 2 }]);
+  assert.deepEqual(order.map((h) => h.word), ["A", "B", "C", "Threaten", "Attack"]);
 });

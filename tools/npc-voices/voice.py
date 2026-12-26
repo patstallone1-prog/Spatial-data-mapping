@@ -113,6 +113,17 @@ def jobs_for_script():
         who = faces[face]
         for line in [l for lines in doc["service"].pop(face).values() for l in lines] + list(doc["amounts"][who["buys"]].values()):
             theirs.append((f"face.{face}", who["voice"], line))
+    # What you can do with each kind of person (choices.txt): a face answers in their own voice alone.
+    for kind, hints in doc.get("choices", {}).items():
+        group = f"choice.{kind}"
+        for hint in hints:
+            mine.extend((group, line) for line in hint["you"] if not line.get("text_only"))
+            if kind == "face":
+                theirs.extend((f"face.{face}", faces[face]["voice"], line) for face in doc["faces"] for line in hint["replies"])
+            else:
+                add(2 if kind in ("stopped", "chased", "arrested", "officer") else 3 if kind == "counter" else 4, group, hint["replies"], "core" if kind in ("street", "friend", "hurt") else "two")
+    for kind, lines in doc.get("first", {}).items():
+        add(4, f"choice.{kind}", lines)
     for role in ("robbed", "witness", "till"):
         for moment, lines in doc["service"].pop(role).items():
             add(1, f"serv.{role}.{moment}", lines, "core")

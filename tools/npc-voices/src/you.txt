@@ -80,11 +80,6 @@ l: I'm gone.
 l: Don't wait up.
 
 @leave
-w: Go
-w: Later
-w: Bye
-w: Leave
-w: Enough
 y: I'm done here.
 y: Yeah, no. Later.
 y: Got places to be.
@@ -121,7 +116,7 @@ o: I'm looking at your name on the schedule and I'm not looking at you.
 o: Quick one. Do you still work here?
 o: Hey. There's a fire. It's a small fire. Can you come in?
 o: Don't hang up. I can hear you thinking about hanging up.
-> Listening
+> 1 Hear out
 y: What.
 y: Go on. Say it.
 r: Jess called out, Marco's got a thing with his foot, and I'm wearing the apron. Me.
@@ -130,7 +125,7 @@ r: The delivery came early and it's all fish. Nobody ordered fish.
 r: I've moved you around on the schedule till it ripped.
 r: The health guy's here and he's smiling. I need bodies.
 r: My kid's got a play. She's a tree. I can't miss the tree.
->> Fine
+>> 1 Agree
 y: Fine. I'm coming.
 y: Twenty minutes. Thirty.
 r: That's the nicest thing you've ever said to me.
@@ -138,21 +133,21 @@ r: Run. Then look like you didn't.
 r: Good. Bring ice.
 r: I'm hanging up before you change your mind.
 r: You're my favorite. Till close.
->> Money
+>> 3 Ask money
 y: What's it worth?
 y: Double, or I'm asleep.
 r: It's worth a job.
 r: Time and a half. And lunch. A bad lunch.
 r: Oh, now you do math.
 r: I'll owe you. I owe everybody, get in line.
->> No
+>> 3 Refuse
 y: I can't.
 y: Not happening.
 r: Can't, or you're wearing pajamas?
 r: Okay. I'm writing it down. In pen.
 r: Fine, I'll ask the fish.
 r: Yeah. Worth a shot. I hate you a little.
-> Busy
+> 3 Say busy
 y: Bad time.
 y: I'm in the middle of something.
 r: So am I, and it's yours.
@@ -160,13 +155,33 @@ r: Of what? No, don't tell me. I'm management.
 r: Call me back in ten, or don't come back at all. Joking. Am I?
 r: Everybody's in the middle of something. That's why there's a schedule.
 r: Then text me. In words this time.
-> Sick
+> 2 Call sick
 y: I'm sick.
 y: It's my stomach.
 r: You sound great. You sound like you're outside.
 r: Which end? No. Forget I asked.
 r: Again? What are you eating?
 r: Cough. That's not a cough. That's a door.
+> 4 Insult
+y: You run that place like a yard sale.
+y: No wonder everybody quits on you.
+y: You couldn't schedule a sunrise.
+r: And yet I'm the one with the keys.
+r: Everybody quits. You keep coming back. Think about that.
+r: I'm writing that down, right under your hours. Look, fewer hours.
+r: Say it to my face. Here. In an apron. In twenty minutes.
+>> 1 Apologize
+y: Sorry. I just woke up.
+y: Forget I said that.
+r: Forgotten. Twenty minutes.
+r: I don't forget. But I'm short two people, so.
+r: You're lucky you can cook.
+>> 5 Threaten quitting
+y: One more word and I quit.
+y: I'll walk. You think I won't walk?
+r: Then walk here first. Shoes. Door. Work.
+r: You've quit four times. I've got a jar.
+r: Fine. Who's going to pay your rent, the seagulls?
 
 @call lawyer
 o: It's me. Don't say anything. You've started already.
@@ -176,7 +191,7 @@ o: Good, you're not in jail. I had a bet on.
 o: Two minutes. I'm billing you for three.
 o: I need you to answer one question and I need you to answer it badly.
 o: Who's Gary? Why does everybody in this file know Gary?
-> Listening
+> 1 Hear out
 y: Go ahead.
 y: I'm listening.
 r: You show up, you wear a collar, you say eleven words. I'll send you the words.
@@ -184,34 +199,54 @@ r: They've got a witness. She's ninety, and she's fantastic. That's a problem.
 r: Whatever you've posted anywhere, take it down. Then take down the picture of you taking it down.
 r: I got the judge I didn't want. Eat a good breakfast.
 r: Don't talk to anyone about this. That includes barbers.
->> Odds
+>> 2 Ask odds
 y: What are my chances?
 y: Just tell me. How bad?
 r: Better than the guy before you. He bit someone.
 r: Ask me again and they go down.
 r: It's a coin. It's a dirty coin.
 r: I've had worse walk out. I've had better go out in a van.
->> Truth
+>> 2 Offer truth
 y: You want to know if I did it?
 y: Should I tell you what happened?
 r: God, no.
 r: Tell me and I'll have to know it.
 r: Tell your pillow.
 r: I want to know what they can prove. That's a much shorter story.
-> Later
+> 3 Put off
 y: Not now.
 y: Can this wait?
 r: It can. You can't.
 r: After four. Before five. I nap at five.
 r: Sure. The state of California loves to wait.
 r: Fine. Don't leave town. Don't leave the couch.
-> Money
+> 2 Ask cost
 y: Is this call free?
 y: How much is this costing me?
 r: It was, till you asked.
 r: You're at nine minutes, forty of it's me breathing.
 r: Less than bail.
 r: Hang up faster next time.
+> 4 Insult
+y: Did you even go to law school?
+y: The other guy's lawyer returns calls.
+y: I've had better advice from a cab driver.
+r: Twice. The first one burned down.
+r: Then the cab driver can stand next to you on Thursday.
+r: That's hurtful, and it's billable.
+r: He returns calls because he's got no clients.
+>> 1 Apologize
+y: Sorry. I'm scared.
+y: That was the coffee talking.
+r: Everybody's scared. That's the business.
+r: Good. Scared people wear a tie.
+r: Forget it. My ex-wife's worse, and she's a judge.
+>> 5 Threaten firing
+y: You're fired.
+y: We're done. I'll get somebody else.
+r: You can't afford to fire me. There's a form.
+r: You fired me Monday. See you Thursday.
+r: Okay. Who else has your file and a car that starts?
 
 # Asked a hand (npc-favours.mjs decides; these say so).
 @serv favour help
