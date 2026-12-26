@@ -259,7 +259,7 @@ export function createTalkBar(v) {
   const calling = (e) => { const s = shaken.get(e.id); return s && now > s.from && now < s.until && !e.down && !e.chat && !e.fall && S.who?.id !== e.id ? s : null; };
   const wronged = (kind, e) => {
     const k = WRONGED[kind], event = HAPPENED[kind];
-    if (event && e?.id && !e.car && (e.entry?.person?.age ?? 30) >= 18 && hash32(e.id, kind, Math.floor(now / 60)) % 2) shaken.set(e.id, { event, from: now + 9 + hash32(e.id) % 9, until: now + 50 }); 
+    if (event && e?.id && !e.car && ((e.entry || v.people().find((q) => q.id === e.id))?.person?.age ?? 30) >= 18 && hash32(e.id, kind, Math.floor(now / 60)) % 2) shaken.set(e.id, { event, from: now + 9 + hash32(e.id) % 9, until: now + 50 }); 
     if (k && e?.id) known.set(e.id, { kind: k, t: now, said: now });
   };
   let knownAt = 0;
