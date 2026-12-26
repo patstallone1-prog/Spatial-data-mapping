@@ -11,6 +11,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
 #include "HttpModule.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
@@ -39,6 +40,11 @@ namespace
     const TCHAR* Folder = TEXT("/Game/KerbsideRuntime/Hoops");
     // hoops-host.mjs KINDS.
     const TCHAR* Kinds[] = { TEXT("ground"), TEXT("board"), TEXT("rim"), TEXT("net"), TEXT("pole"), TEXT("fence"), TEXT("catch"), TEXT("steal"), TEXT("block"), TEXT("body") };
+
+#if !UE_BUILD_SHIPPING
+    // "Kerbside.HoopsKeys wa_": keys held for the picture tour, which has nobody at them: w a s d, > to sprint, _ to shoot; e q f pressed once.
+    TAutoConsoleVariable<FString> HoopsKeys(TEXT("Kerbside.HoopsKeys"), TEXT(""), TEXT("keys held in a game of basketball (pictures only)"));
+#endif
 
     template <class T> T* Asset(const TCHAR* Name)
     {
@@ -221,6 +227,7 @@ void AKerbsideHoops::StandUp(FCourt& Court)
         float Z = 0.f;
         if (AKerbsideLiveCity::FindGround(GetWorld(), FVector(Court.At, 40000.f), 80000.f, Z))
         {
+            if (!Court.bGround) UE_LOG(LogTemp, Display, TEXT("Kerbside basketball: a court at %.0f %.0f, its ground at %.1f"), Court.At.X, Court.At.Y, Z);
             Court.Z = Z + FloorCm; Court.bGround = true;
             if (Court.Root.IsValid()) Court.Root->SetWorldLocation(FVector(Court.At, Court.Z));
         }
@@ -383,6 +390,16 @@ void AKerbsideHoops::Send(float Dt)
         if (PC->WasInputKeyJustPressed(EKeys::E)) ++Ask.Pass;
         if (PC->WasInputKeyJustPressed(EKeys::Q)) ++Ask.Change;
         if (PC->WasInputKeyJustPressed(EKeys::F)) ++Ask.Fake;
+#if !UE_BUILD_SHIPPING
+        static FString Was;
+        const FString Led = HoopsKeys.GetValueOnGameThread();
+        const auto Has = [](const FString& In, TCHAR K) { int32 At; return In.FindChar(K, At); };
+        Ask.Ahead += Has(Led, TEXT('w')) - Has(Led, TEXT('s')); Ask.Right += Has(Led, TEXT('d')) - Has(Led, TEXT('a'));
+        Ask.bSprint |= Has(Led, TEXT('>')); Ask.bShoot |= Has(Led, TEXT('_'));
+        const auto Tapped = [&](TCHAR K) { return static_cast<uint8>(Has(Led, K) && !Has(Was, K)); };
+        Ask.Pass += Tapped(TEXT('e')); Ask.Change += Tapped(TEXT('q')); Ask.Fake += Tapped(TEXT('f'));
+        Was = Led;
+#endif
     }
     uint8 Out[AskBytes]; Pack(Ask, Out);
     if (!Socket)
@@ -433,6 +450,7 @@ void AKerbsideHoops::PlayOn()
     AKerbsideWalker* Who = PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr;
     if (!Who || !MyBones.IsValid()) { Mine = INDEX_NONE; bLeave = true; return; }
     Walker = Who;
+    UE_LOG(LogTemp, Display, TEXT("Kerbside basketball: you are playing"));
     Who->PlayBall(true, UKerbsideHoopsAnim::StaticClass());
     // (The body is put in its place first, then its bones: one before the other was a frame's slide of the feet.)
     Who->GetMesh()->AddTickPrerequisiteActor(this);
