@@ -24,7 +24,7 @@ An answer has every bone already turned. The game measures each body once (its b
 meets the palm of a tall player and a short one alike. `tests/live_hoops.test.mjs` puts a body together
 from its packet as Unreal does and finds every joint within 6 mm.
 
-Times: ten players take about 2 ms of the thread's frame. A full court is under 9,000 bytes.
+Times: ten players take about 1 ms of the thread's frame. A full court is under 9,000 bytes.
 
 ## 2. Playing
 
@@ -63,8 +63,13 @@ a ribbed sock of the height the outfit asks for.
 
 ## 5. The courts
 
-* **Floor.** One sheet over the old pad, 1.4 cm up: the page's worn paint (docs/180 section 10) and its
-  lines, worked out in the material (`COURT_HLSL`), so a line is as sharp at your feet as across the court.
+* **Floor.** The page's worn paint (docs/180 section 10) and its lines, worked out in the material
+  (`COURT_HLSL`), so a line is as sharp at your feet as across the court. It is painted on the pad that is
+  there by a decal: laid over it as a flat sheet, half of Moscone's went under the ground.
+* **Slope.** A real pad drains to one side. `Lie` measures the ground at 35 places and finds the plane
+  nearest to it; the game is played flat, and everything of it is drawn that much higher or lower.
+* **Old baskets.** A city imported before this has the export's plain ones: `hoops_old_baskets.py` takes
+  them out once. An export made since leaves them out.
 * **Baskets, ball.** The page's meshes (`hoops_models.mjs`), chipped steel and scanned leather.
 * **Nets.** 144 cords a net that swing as the ball goes by, and rest when nothing has touched them for 2 s.
 * **Sounds.** The page's, written to files (`hoops_sounds.py`).
@@ -80,4 +85,5 @@ A court stands within 260 m of you and is taken down past 300 m. The players' bo
     KERBSIDE_HOOPS=<folder> UnrealEditor-Cmd Kerbside.uproject -run=pythonscript -script=hoops_setup.py
 
 `setup_world.py` calls it too. What is not in the folder is said and left out. `KERBSIDE_HOOPS_CROWD=6`
-puts six on every court whatever the hour, for pictures.
+puts six on every court whatever the hour, for pictures. For pictures with
+nobody at the keys, `Kerbside.HoopsKeys w_` holds W and Space (not in a shipped build).
