@@ -112,7 +112,8 @@ the gaps are where the other person speaks. A call can be cut off by you: each h
 ## 8. Voices
 
 The voices stay as they are (Kokoro, Apache 2.0), recorded on Kaggle's cards in place of this Mac: about 24,000 clips, 15 hours of sound, about 250 MB packed on
-the HP drive. Unreal plays them from there. The web page shows new lines as text until the store's upload key is renewed (only the owner can).
+the HP drive. Unreal plays them from there. The web page shows new lines as text until the recordings
+are put in the store (`publish.py`).
 
 ## 9. When it is good
 

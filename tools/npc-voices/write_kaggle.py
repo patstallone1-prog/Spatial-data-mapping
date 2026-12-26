@@ -3,6 +3,7 @@
 
     python3 tools/npc-voices/write_kaggle.py start  <folder> <name> <requests.jsonl> <model[,model]> [hours]
     python3 tools/npc-voices/write_kaggle.py status <folder>
+    python3 tools/npc-voices/write_kaggle.py peek   <folder> <name>        what it has written so far
     python3 tools/npc-voices/write_kaggle.py fetch  <folder>
 
 ``requests.jsonl``: scenes.py's. A session (private; our own words and nothing else go up: no key, no name) takes
@@ -72,6 +73,8 @@ for k, (name, repo, file) in enumerate(MODELS):
         if text is None: say("lost", q["id"]); return
         with lock:
             out.write(json.dumps({"id": q["id"], "section": q["section"], "tag": q.get("tag", ""), "form": q["form"], "card": q.get("card"), "shape": q.get("shape"), "model": name, "text": text}, ensure_ascii=False) + "\n"); out.flush()
+            # (In the log as well: that can be read while the session runs, its files only when it ends.)
+            print("@@" + json.dumps({"id": q["id"], "text": text}, ensure_ascii=False), flush=True)
             n[0] += 1; toks[0] += c
             if n[0] % 100 == 0: say(name, n[0], "of", len(ASKS), round(toks[0] / (time.time() - t1), 1), "tokens a second")
     with ThreadPoolExecutor(SLOTS) as ex: list(ex.map(one, ASKS))
@@ -125,6 +128,16 @@ def status(folder):
     return out
 
 
+def peek(folder, name, seconds=25):
+    """What a running session has written so far, off its log: <folder>/<name>/so-far.jsonl."""
+    p = subprocess.Popen([str(KAGGLE), "kernels", "logs", f"{user()}/{name}", "-f"], stdout=open(folder / name / "so-far.log", "w"), stderr=subprocess.STDOUT)
+    time.sleep(seconds)
+    p.kill()
+    rows = [r[2:] for r in (folder / name / "so-far.log").read_text(encoding="utf-8", errors="replace").splitlines() if r.startswith("@@") and r.endswith("}")]
+    (folder / name / "so-far.jsonl").write_text("\n".join(rows) + "\n", encoding="utf-8")
+    print(name, len(rows), "so far")
+
+
 def fetch(folder):
     for name, state in status(folder).items():
         if state not in ("COMPLETE", "ERROR", "CANCEL_ACKNOWLEDGED"):
@@ -146,5 +159,7 @@ if __name__ == "__main__":
         start(where, rest[0], Path(rest[1]), rest[2], float(rest[3]) if len(rest) > 3 else 2.0)
     elif do == "status":
         status(where)
+    elif do == "peek":
+        peek(where, rest[0])
     else:
         fetch(where)

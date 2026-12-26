@@ -54,7 +54,7 @@ def shown(section, key, tag=""):
     if bits[0] == "talk":
         own = OURS.get("talk.x.reply", []) if bits[-1] != "o" else OURS.get(section, []) if section in PLAIN else [t for k in sorted(PLAIN) if k.startswith("talk.") and k.endswith(".o") and k != "talk.kid.o" for t in OURS[k]]
     elif bits[0] == "clerk":
-        own = OURS.get(f"clerk.any.{bits[2]}", [])
+        own = OURS.get(section, []) + r.sample(OURS.get(f"clerk.any.{bits[2]}", []), 5)
     else:
         own = list(OURS.get(f"{section} {tag}" if tag else section, []))
     if tag:          # (Their own temper's first, then a few of the others', never a joker's.)

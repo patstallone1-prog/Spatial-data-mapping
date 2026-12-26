@@ -1,6 +1,6 @@
 # 163. What the people say, and how they sound
 
-Status: built (script, module, tools); wired into the game separately.
+Status: built and in the game (web page and Unreal's sidecar). Everything said was written afresh on 25 December 2026: [179](179-street-talk-plan.md).
 
 Nobody types to a person in the city. The player is shown one-word hints, their own character says a
 whole line, and the other answers aloud.
@@ -12,8 +12,13 @@ whole line, and the other answers aloud.
 | `tools/npc-voices/src/*.txt` | The writing. Edit here. |
 | `tools/npc-voices/build_script.py` | Builds `docs/city/npc-script.json` from the writing. |
 | `docs/city/npc-script.mjs` | Pure module: picks what is said, the hints, the voice, the clip. Its head comment is the interface. |
+| `docs/city/talk-bar.mjs` | Speaks the lines and listens in on calls; runs in the page and in the sidecar (`server/live/play.mjs`). |
+| `docs/city/street-manners.mjs` | Pure: what you just did that people near you would remark on (34 kinds and the dangers). |
+| `docs/city/police-words.mjs` | Pure: what the police and an ambulance's crew say as they do it. |
+| `tools/npc-voices/scenes.py`, `places.py`, `cards.py`, `topics.py`, `pairs.py` | Every place the game asks for words, as requests for a writing model. |
+| `tools/npc-voices/write_kaggle.py`, `sieve.py`, `second.py`, `compose.py` | The model's session, the sieve, the second reading, and the choice that writes `src/*.txt`. |
 | `tools/npc-voices/voice.py` | Records, packs and checks the clips; writes `docs/city/npc-voices.json`. |
-| `tests/npc_script.test.mjs` | Every talk ends, hints are one word, no assistant talk, length spread, voices. |
+| `tests/npc_script.test.mjs` | Every talk ends, hints are one word; every place has its full number of lines; how rough, how long and how polite each part is; no five words in a row said twice; voices. |
 
 Audio is not in the repository. Masters (24 kHz wav) and packs (`<group>.<voice>.<n>.webm`, Opus at
 24 kbit/s, with a `.json` of jaw and word times beside each) are built under `$KERBSIDE_VOICES` and
@@ -29,6 +34,16 @@ small pitch shift and speed; each sort of person has a pace of their own (`TYPE_
 
 Jaw: one digit 0-9 at 25 a second from the clip's loudness, closed where a word starts with m, b or
 p. Word start times are Kokoro's own token times. Loudness is -20 LUFS a clip, silence trimmed.
+
+## Who says what
+
+- **Temper.** Each person is a hothead, a joker, nervous, cold or chatty (`temperOf`), always the same one. A reaction is said in it.
+- **Calls** go by what the speaker is doing (`doingOf`): late for work, at a bus stop, with the shopping. Stand and listen and they
+  tell you so (`stare`); step right up and they say it to the telephone (`close`). Either way the call is over.
+- **Heard within the hour is not said again** while there is anything else to say.
+- **"He" said of you** is "she" when you are a woman: such lines are made twice by the builder (`who.you`).
+- **Nobody speaks to you unasked** unless you did something. A friend speaks as one when you go up to them; someone you
+  hit or robbed says so when you next pass.
 
 ## Adding lines and recording again
 
@@ -57,6 +72,13 @@ python tools/npc-voices/publish.py --packs "$KERBSIDE_VOICES/packs" --masters "$
 python tools/npc-voices/publish.py s3://<public store> --packs "$KERBSIDE_VOICES/packs" --masters "$KERBSIDE_VOICES/wav"
 ```
 
+On Kaggle's free cards in place of this computer (the same voices, levels and packs):
+
+```sh
+python3 tools/npc-voices/voice_kaggle.py start <folder> talk-voices 3
+python3 tools/npc-voices/voice_kaggle.py fetch <folder> "$KERBSIDE_VOICES"     # into packs-talk-voices/, beside the old packs
+```
+
 ### Before they are published
 
 `pack` keeps its index beside the packs and does not touch `docs/city/npc-voices.json`, which always
@@ -71,8 +93,8 @@ says a waiting line aloud.
 
 ### To publish
 
-The store's upload key must work (`S3_PUBLIC_*` in `cloud/config/controller.env`; on 2026-12-25 the
-store answered `InvalidAccessKeyId`, and only the owner can renew it). Then run the last command
+The store's upload key (`S3_PUBLIC_*` in `cloud/config/controller.env`) works: tried on the evening of 25 December 2026,
+after it had been refused that morning. Then run the last command
 above and commit `docs/city/npc-voices.json` and `npc-voices-waiting.json`: it uploads the packs,
 writes the index with its new `base`, and empties the list.
 
