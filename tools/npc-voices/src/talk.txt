@@ -1,16 +1,16 @@
 # Conversations in the street (made by compose.py: put lines right in its edits, or here for good)
 @talk again only
-o: Goddamn it, what now?
-o: I am not explaining again.
-o: You don't listen very well.
-o: What part of leave me alone don't you get?
-o: Fuck's sake. Not again.
-o: Not happening. Not now.
-o: I told you once. That shoulda been enough.
-o: Seriously, fuck off. I'm working.
-o: Did I leave a light on? Why do you keep coming back?
-o: You. Again. I'd only just got the taste out.
 o: What? What now?
+o: You again. What do you want?
+o: I already told you. I already said.
+o: Seriously? Come on, man.
+o: Fuck's sake. Not again.
+o: Told you already, now fuck off.
+o: You're still here. What, you lost your mind?
+o: Keep asking, I'll keep saying no.
+o: Goddamn it, what now?
+o: How many times do I need to tell you?
+o: Not interested, move on.
 > Forgot
 y: Forgot to ask you something.
 y: One more thing.
@@ -72,17 +72,17 @@ r: Talk's cheap.
 r: You like talking? I don't.
 r: That's sad as hell, man.
 @talk bumped only
+o: So? You gonna say something?
+o: That hurt! That really hurt!
 o: Are you trying to be an asshole?
-o: That's my body you just hit.
-o: Come on man, seriously?
-o: You're not even saying anything?
+o: You couldn't have gone around me?
 o: Fuck's sake, that's not cool.
-o: Can't you see?
-o: That was my shoulder you just hit.
-o: You don't get to walk through people.
+o: Come on man, seriously?
+o: That's my body you just hit.
+o: Maybe try opening your eyes.
 o: I'm not a goddamn post.
-o: My heart's racing now.
-o: Go on. I'm waiting. This'll be good.
+o: That was my shoulder you just hit.
+o: You didn't even look, did you?
 > Sorry
 y: My bad.
 y: That one's on me.
@@ -143,17 +143,17 @@ r: My feet were planted, asshole. You moved.
 r: Well fuck you then.
 r: Shit, you just ran me over.
 @talk busy
-o: Can you believe this goddamn city?
-o: Just need to finish this part.
-o: Not in the mood to talk.
-o: Just trying to get through this.
-o: I'm standing here. I'm listening. I'm not buying. Not a goddamn thing.
-o: Not looking for company.
-o: Don't got time for this shit.
-o: Talk while I walk or don't talk.
 o: What? Quick. I'm late.
 o: I can't. I can't right now. What is it?
 o: Walk with me if you're gonna talk.
+o: Don't got time for this shit.
+o: Can you believe this goddamn city?
+o: Not looking for company.
+o: Just need to finish this part.
+o: Got a job to get to—
+o: Can't you see I'm busy?
+o: I'm standing here. I'm listening. I'm not buying. Not a goddamn thing.
+o: I've got a meeting across town and I'm not even close.
 > Quick
 y: Ten seconds.
 y: It's one question.
@@ -215,17 +215,17 @@ r: My aunts, mostly.
 r: Someone who had better things to do.
 r: Wolves. I've gotta go, dammit.
 @talk directions
-o: I've been looking at the same damn buildings for ten minutes.
-o: I think I remember seeing a sign.
-o: Pretty sure it's this way.
-o: Been circling the same block for twenty minutes.
-o: Must've turned down the wrong damn street again.
-o: Should've written down the address.
-o: Just need to double-check the street.
-o: I was just here. Somewhere.
-o: This whole damn street looks different now.
-o: Don't help me. Which way's the water?
+o: Where the hell am I?
 o: I'm not lost. I'm looking for something.
+o: I've walked past that bank twice. I think it's twice.
+o: I know where I'm going.
+o: Must've turned down the wrong damn street again.
+o: Just need to double-check the street.
+o: Pretty sure it's this way.
+o: Should've written down the address.
+o: Everything looks the same in this fucking city.
+o: Been circling the same block for twenty minutes.
+o: My phone's dead. Great.
 > Where
 y: Where are you trying to get to?
 y: What's the address?
@@ -286,17 +286,17 @@ r: What kind of game is this?
 r: Five bucks to get back there?
 r: That's highway robbery for directions.
 @talk bus
-o: Should've just walked this damn route.
-o: How long has it been? An hour?
-o: This is ridiculous. I've got a meeting.
-o: They're lying to us with that sign.
-o: My feet are numb. My ass is numb. My whole body's numb.
-o: I should've walked. I should be walking.
-o: They never show up when you need them.
-o: My whole day's shot.
-o: Where the hell is that bus?
-o: This is how I spend my life.
+o: I'm gonna lose my job over this damn bus.
 o: Four minutes. It said four minutes at noon!
+o: Is it coming? Do you see it?
+o: The sign's lying to us. We all know it.
+o: Should've just walked this damn route.
+o: This is ridiculous. I've got a meeting.
+o: How long has it been? An hour?
+o: Bus has been late three days now.
+o: Where the hell is that bus?
+o: They know we're here waiting.
+o: I'll be standing here till Tuesday.
 > Walk
 y: You could've walked it by now.
 y: It's nine blocks. Walk.
@@ -358,17 +358,17 @@ r: Why not.
 r: It's a lot of money. Not worth it.
 r: You want to share?
 @talk clipboard
-o: Trying to hit quota. Not easy out here.
-o: I need five more signatures before I quit.
-o: This is the worst job I've ever had.
-o: Two all day. One of them didn't mean it.
-o: Ten seconds. Just a signature. No big deal.
-o: My boss says I should be grateful for this.
 o: You got a second? Ten seconds. It's a signature.
-o: Hey! Hey, can you sign this? Do you live here?
 o: Two. I've had two all day.
-o: You look like you can write your own name. Come here.
-o: Two signatures since nine. One of them signed as the mayor's dentist.
+o: Hey! Hey, can you sign this? Do you live here?
+o: It's just a signature. Nothing more.
+o: Ten seconds of your time. That's it.
+o: Signatures are my pay. That's the deal.
+o: Clipboard here. Need one more, maybe two.
+o: Trying to hit quota. Not easy out here.
+o: Been at this since morning, barely anything.
+o: Most people just say no. You can too.
+o: This is the worst job I've ever had.
 > Sign
 y: Give me the pen.
 y: Fine. Where do I sign?
@@ -429,17 +429,17 @@ r: Two bucks a name. So four. Four dollars.
 r: Not enough. My feet hurt.
 r: Not a damn thing if you don't sign.
 @talk compliment
-o: That jacket's too damn small.
-o: You trying to blind people today?
-o: That's quite the look you've got going there.
-o: Not my style but it works.
-o: Is that supposed to be a jacket or a tent?
-o: That thing's older than I am.
-o: You wearing that to impress someone or what?
-o: That's a lot of fabric.
-o: You must have a story behind that.
 o: Where'd you get that jacket?
 o: Wow. Look at you. No, I mean it. Wow.
+o: I couldn't wear that. You can wear that.
+o: That jacket's too damn small.
+o: Who let you out dressed like that?
+o: That's not a real color, is it?
+o: You trying to blind people today?
+o: I'm not sure I could pull that off.
+o: Not everyone can pull that off.
+o: Somebody dress you this morning or what?
+o: Is that supposed to be a jacket or a tent?
 > What
 y: What's that supposed to mean?
 y: Say that again?
@@ -499,17 +499,17 @@ r: You got me all wrong.
 r: That was me being nice.
 r: Shit, you should hear me when I don't like it.
 @talk delivery
+o: You're not in 4B, are you?
+o: He won't pick up! His lunch is getting cold!
+o: I've got four minutes on this thing. Three.
 o: He's probably inside pissing himself laughing.
-o: Somebody's got to be home by now.
-o: This app is killing me right now.
-o: You seen anyone come in lately?
 o: It's just a goddamn lunch.
-o: Can't just leave it outside.
-o: His wife said he'd be here. Not answering.
-o: Lunch gets cold fast.
-o: Why won't they fucking answer.
-o: Either he's dead or he doesn't want it.
 o: Guess he's not home.
+o: Three minutes. Running out of time.
+o: Told you - no one's here.
+o: This app's a goddamn joke.
+o: Somebody's supposed to be here.
+o: Who orders dinner then goes quiet?
 > Take
 y: Give it to me, I live there.
 y: I'll take it.
@@ -571,17 +571,17 @@ r: There's six of them. All say Baker or Smith.
 r: You think I didn't? I been pressing them all.
 r: It's a waste of time. They know.
 @talk dog
-o: Damn dog won't budge. Third time today.
-o: He's playing king of the sidewalk.
-o: He'll move when he's ready.
-o: Another one of his stops.
-o: He thinks he owns the street.
-o: This is his new favorite spot.
-o: Dog's not moving, I'm not moving.
-o: Should've left him home today.
-o: No point in rushing him.
-o: Why won't you just walk?
 o: Come on. Come on, get up. Up!
+o: Is he sick? He's not sick. He does this.
+o: He won't move. He just stops. He just sits down!
+o: Damn dog won't budge. Third time today.
+o: Dog's not moving, I'm not moving.
+o: Get up. Move. No, not yet? Again?
+o: Why won't you just walk?
+o: He's decided this is his spot.
+o: He'll move when he's ready.
+o: Can't tell him what to do.
+o: This is his new favorite spot.
 > Name
 y: What's it called?
 y: Who's this?
@@ -643,17 +643,17 @@ r: Wants attention, not food.
 r: Not hungry enough to move.
 r: Got a damn bone in his head. Thinks he's king.
 @talk favour_hand adult
-o: I'm about to drop this shit. Help.
-o: Help me hold this. For a second.
-o: Quick job. Just need another set.
-o: Stuck. Can't do it alone. Just for a second.
-o: Hands taken. Need another pair for a quick second.
-o: Two hands aren't cutting it. Can you?
-o: You're walking past anyway. Give a hand?
-o: Would you mind. For less than a minute. I swear.
-o: I got these cups. Can you just. For a second.
 o: You busy? Grab this for me. Just this end.
+o: I need another hand. It's four minutes.
 o: Can you hold something? Don't let go of it.
+o: I'm about to drop this shit. Help.
+o: This is awkward. Got a free hand?
+o: Help me hold this. For a second.
+o: Two hands aren't cutting it. Can you?
+o: Not a favor. Just need another hand.
+o: You're walking past anyway. Give a hand?
+o: Hands taken. Need another pair for a quick second.
+o: Four minutes. That's all. Just grab the other end.
 > Sure
 y: Fine. Four minutes.
 y: What do I hold?
@@ -715,17 +715,17 @@ r: You think I asked?
 r: Nobody else is volunteering. That's life.
 r: They saw the couch and ran. Assholes.
 @talk food
-o: Thirty-one bucks for that shit? You're kidding.
-o: That food belongs in a dumpster.
-o: I'm paying for this. I'm actually paying for this.
-o: I've had better meals from a vending machine.
-o: This is a goddamn rip-off.
-o: My wallet's thirty-one dollars lighter and my colon hates me.
-o: I'm telling you, they stole thirty-one dollars.
-o: That food don't deserve to be called food.
-o: You think I'm gonna eat that crap again?
-o: That place should be shut down for fraud.
 o: Don't eat there. Don't. I just ate there.
+o: Thirty-one dollars! For that!
+o: This is a goddamn rip-off.
+o: That was thirty-one dollars of pure regret.
+o: I'd rather eat out of a fucking dumpster.
+o: They should be arrested for serving that garbage.
+o: Who approved this garbage?
+o: I'm never coming back to this hellhole.
+o: I've eaten prison food better than this.
+o: You want a tip? Don't walk, run the other way.
+o: My wallet's thirty-one dollars lighter and my colon hates me.
 > What
 y: What was it?
 y: What'd they give you?
@@ -787,17 +787,17 @@ r: Not the point of paying thirty-one.
 r: I could've bought a whole dinner for that.
 r: It didn't say! It said market price!
 @talk fog weather=fog
-o: The weather app said clear skies. Bastards.
-o: Should've checked the weather.
-o: My shirt's no good.
-o: I can't feel my fingers anymore from the cold.
-o: July doesn't mean shit.
-o: This fog's making me paranoid about missing the street.
-o: I should've worn a jacket.
-o: My jacket's in the car. Figured I'd be fine.
-o: Damn, this fog's got teeth.
-o: Whose idea was this? I packed for California.
 o: It's July! Isn't it July?
+o: I'm freezing. It was hot over there. I'm freezing.
+o: I wore a shirt! Who wears a shirt out here?
+o: The weather app said clear skies. Bastards.
+o: July doesn't mean shit.
+o: My shirt's no good.
+o: Wish I had a jacket.
+o: Can't see past my own hand.
+o: Damn, this fog's got teeth.
+o: I hate San Francisco in summer.
+o: My shoes are completely wrong for this.
 > Coat
 y: Where's your coat?
 y: You're new here.
@@ -859,17 +859,17 @@ r: Two hours. That's what I got.
 r: Burn off? In this city? You've been here how long?
 r: When the fuck did that ever happen?
 @talk fog_karl weather=fog
-o: Look at that shit. Thick as a wall.
-o: They say it's romantic. Try living in it.
-o: Karl's got my morning, you know that?
-o: It rolls in like money rolls out. Same way.
-o: Fog's a bastard. Always has been.
-o: Stupid name. Stupid fog.
-o: Used to see the bridge. Not anymore.
-o: They act like we're all supposed to like it.
-o: Here every damn morning. Still here.
+o: Here it comes. Look. Every day, look at it.
 o: Go away! Go on! Not you. That.
 o: It's got a name now. Who named it?
+o: Look at that shit. Thick as a wall.
+o: Fog's a bastard. Always has been.
+o: They call it Karl. Like it matters.
+o: Another day the fog won't let go.
+o: You can't fight it. Can't reason with it.
+o: Karl's a bastard. Karl's a fog bastard.
+o: Stupid fog. Stupid Karl. Same thing.
+o: Used to be just fog. Now it's Karl.
 > Name
 y: Who named it?
 y: It's got a name?
@@ -931,17 +931,17 @@ r: Oh, come on. Pretty's a joke.
 r: Pretty is a word. Sure. For some.
 r: Quiet? There's a horn! All night!
 @talk hills
+o: I'm just, I'm looking at the view.
+o: How much more is there? Is that the top?
+o: Go ahead. Go around. I'm good here.
 o: Fuck, my knees are killing me.
-o: There's always more, isn't there?
-o: This hill is trying to kill me.
-o: My back's killing me. Again.
 o: This hill's a goddamn nightmare.
-o: Not even the view's worth it.
-o: Hill's got me beat today.
-o: Feet like lead. That's the truth of it.
-o: Couldn't make it another step.
 o: My knees are making noises I don't like.
-o: This is where I always stop.
+o: Feet like lead. That's the truth of it.
+o: I'll never make it to the top this way.
+o: Can't believe they built these stairs so fucking high.
+o: Hill's got me beat today.
+o: Just need to catch my breath.
 > Rest
 y: You dying?
 y: Sit down a second.
@@ -1003,17 +1003,17 @@ r: Better watch that wallet.
 r: Not worth the climb.
 r: Shit. That's a lot of cash.
 @talk kid only
-o: My dad said I could use the whole sidewalk.
-o: I'm gathering stuff. It has to be just right.
-o: You ruined it. I was building that.
+o: Shh! It's sleeping.
+o: You can't stand there. That's lava.
+o: I found a bug. You wanna see? It's dead.
+o: I'm counting steps. Fifty-three to the fire hydrant.
+o: Look at that cloud. It's a dragon breathing fire.
 o: There's a secret door. Behind that tree over there.
+o: The pigeons are having a meeting. Talking in pigeon.
+o: You're blocking my path. I'm on a mission.
 o: Don't step there. I put something there.
-o: I need this piece. It's for my fort.
-o: The volcano's gonna blow.
-o: I'm measuring how far it is to the tree.
-o: You stepped in my lava.
-o: I'm making a map of the whole block.
-o: Shh. I'm being a bus.
+o: It's not fair. You took my spot.
+o: My secret base is underneath the bench.
 > What
 y: What are you doing?
 y: What's that?
@@ -1075,17 +1075,17 @@ r: I don't need her. This is important.
 r: She's busy right now.
 r: She's working, I think.
 @talk lost_phone
+o: A guy's got my phone. He keeps picking up!
+o: He won't tell me where he is. He just laughs.
+o: Can you call it? Can you just call it for me?
 o: Fuck, what kind of asshole takes someone's phone?
-o: Can you call it again? Maybe he'll slip up.
-o: I've been at this for ten minutes.
-o: Should've known. Should've kept my mouth shut.
 o: Keeps answering. Every damn time.
-o: Do you hear that? That's a stranger laughing at me.
-o: My whole damn life is in that phone. Photos. Texts.
-o: You hear it? That's him. Picking up my own damn phone.
-o: Is there any way to track it? Shit, I should've done that.
+o: Guy keeps answering, won't say where he is—
+o: I can hear traffic. He's outside somewhere.
+o: You'd think he'd give it back.
 o: He's sitting there, scrolling through my shit, probably. Fuck.
-o: Wants to be a fucking comedian.
+o: Some random guy I don't know has my whole life.
+o: What kind of person does that? Answer and hang up?
 > Call
 y: Call it again.
 y: Let me talk to him.
@@ -1147,17 +1147,17 @@ r: I've been trying for hours.
 r: Fuck. What if he's reading my texts?
 r: Shit. You really think so?
 @talk money adult
-o: Promised to buy groceries, now I'm short.
-o: Need bus fare.
-o: Gas tank's empty. Can't get home.
-o: Ate lunch. Forgot wallet.
-o: Lost my phone, need to call work.
-o: Parking meter's about to expire.
-o: My wallet's in the car.
-o: The laundromat won't start without quarters.
-o: Need to pay the meter. Parking tickets stack up.
-o: Eleven dollars. I'm not going to dress it up.
 o: You got eleven dollars?
+o: It's not for drugs. It's a really stupid reason.
+o: Eleven bucks. That's all. I'll tell you why, it's bad.
+o: I lost my wallet. No way to get back.
+o: Guy like me don't usually ask for nothing.
+o: Bus fare home, that's all. Running low.
+o: Bad reason, yeah, but I'm desperate.
+o: I'm desperate, really. I just need eleven bucks.
+o: I'll tell you straight. It's a dumb reason, but true.
+o: I've got a reason. It's so dumb you'll think I'm lying.
+o: It's not for booze, I swear. Just need eleven.
 > Give
 y: Here. Eleven.
 y: Fine. Take it.
@@ -1219,17 +1219,17 @@ r: Because I need it. That simple.
 r: Guy at the store, he insisted. Can't be ten.
 r: Shit. Never mind. You win.
 @talk neighbors
+o: Three in the morning. Every night! Three!
+o: Something rolls. It rolls, and then it stops.
+o: You ever live under somebody?
 o: Who the hell has that much crap to move?
-o: Someone's got a treadmill up there. Heavy steps.
-o: I swear I can feel it in my bedframe.
-o: Three AM and, shuffling. What kind of job?
-o: Then you start waiting for it. Like a damn clock.
-o: Something big gets pushed, then dropped.
-o: My bedframe hits the wall when I turn over.
-o: I've been counting the seconds between thunks.
-o: Three AM. Every night. Like a goddamn metronome.
-o: Tried headphones. Tried a pillow. Tried praying.
+o: Sounds like a heavy-ass dresser sliding across floors.
+o: Someone's always moving something up there.
 o: It's like they're rearranging the whole apartment.
+o: I can hear the furniture through my pillow.
+o: Then you start waiting for it. Like a damn clock.
+o: At three, always three. No variation.
+o: Nobody flushes at three unless they're crazy.
 > What
 y: What two things?
 y: Is it furniture?
@@ -1291,17 +1291,17 @@ r: Sleep's already a luxury. Moving's a joke.
 r: You don't understand. This is home.
 r: If I move, he wins. Can't have that.
 @talk night hour=night
-o: Roads empty. No point rushing.
-o: I thought I was the only one.
-o: The city's too quiet for this hour.
-o: Not much left to do.
-o: Weird to see someone else awake too.
-o: You're still here.
 o: Don't come up behind me like that. Shit.
-o: Nobody good's out at this hour. I'm including me.
-o: What are you doing out here? I know what I'm doing.
-o: If you're going to mug me, there's a line, and he's drunk.
 o: You're out late.
+o: What are you doing out here? I know what I'm doing.
+o: You've been standing there a while.
+o: The city's too quiet for this hour.
+o: I thought I was the only one.
+o: There's no one else around for blocks.
+o: You got someplace better to be?
+o: Guess we're both still standing.
+o: Late for something, or just late?
+o: Might as well be alone out here.
 > You
 y: So what's your excuse?
 y: Couldn't sleep?
@@ -1363,17 +1363,17 @@ r: Try the diner on Mission.
 r: Open's a relative term past midnight.
 r: Nah, not a damn thing.
 @talk rain weather=rain
+o: It just broke. It just turned inside out.
+o: Get under here. You're getting soaked.
+o: They said cloudy! Cloudy!
 o: What the hell. Who even has time.
-o: It never stops. It's always something.
+o: You'd think they'd warn us about this shit.
+o: At least it's not hail.
 o: Should've checked the forecast. Again.
-o: Well. Guess I'll be late now too.
-o: Goddamn rain. Can't catch a break today.
-o: You got somewhere you need to be?
-o: Looks like it's not stopping any time soon.
-o: Stuck here like everyone else.
+o: Can't even trust an umbrella here.
 o: Shit. Of course it's raining. Perfect.
-o: Should've brought a coat. Or a boat.
-o: Typical fucking Friday.
+o: My umbrella turned inside out.
+o: Looks like it's not stopping any time soon.
 > Share
 y: Move over.
 y: Room under there?
@@ -1435,17 +1435,17 @@ r: Eight bucks, one block, dead umbrella - what a week.
 r: Dead as my grandma's cat.
 r: Fuck. Should've got the cheap one.
 @talk rent adult
+o: He put it up again. Again!
+o: Two hundred more. For what? The shower doesn't even work!
+o: I can't do it. I don't know how I'm gonna do it.
 o: I'm not paying that. No way in hell.
-o: Twenty years I've lived here.
-o: Shower leaks and they're raising rent.
-o: Putting it up like we're made of money.
 o: Can't make ends meet with this shit.
-o: Two hundred bucks for broken pipes?
+o: Landlord's got another adjustment.
+o: Feels like they're bleeding me dry.
 o: Bet he's laughing all the way to the bank.
 o: Adjustment my ass. That's just a fancy word.
-o: Two hundred more? Are they serious?
-o: Smiley face. What a fucking dick.
-o: Fuck. Another adjustment.
+o: Called it an adjustment. Called us suckers.
+o: My rent's gone up more times than I've had hot dinners.
 > Price
 y: How much?
 y: What's he want?
@@ -1507,17 +1507,17 @@ r: I'd key his car.
 r: Probably never sets foot in the building.
 r: You think he cares? He's just a dick.
 @talk seagull
+o: That's my sandwich! That bird's got my sandwich!
+o: Twelve bucks. That was twelve bucks.
 o: That little bastard just stole my lunch.
-o: I was one bite away, too.
-o: Twelve bucks gone. Just like that.
-o: Can you believe that bird just did that.
+o: I was eating that, you know.
 o: Right out of my goddamn hands.
-o: Can't even have lunch in peace.
-o: Watching me the whole time, then boom.
+o: Can you believe that bird just did that.
+o: Looking right at me like 'what are you gonna do?'.
+o: That's a twelve-dollar sandwich in its beak.
 o: This is my goddamn lunch.
-o: That beak. Right through the bread.
-o: That's my ham and cheese, asshole.
-o: What a fucking bold move.
+o: That thing stole my food.
+o: Twelve bucks for a sandwich that's now bird food.
 > Get
 y: Go get it.
 y: You're bigger than it.
@@ -1579,17 +1579,17 @@ r: Another thing gone I won't get back.
 r: Great. Just fucking great.
 r: No. It's the principle.
 @talk smalltalk
-o: Could swallow a whole damn car.
-o: Like the city just gave up.
-o: Somebody should do something.
-o: Guess we'll all be tripping over it forever.
-o: Nine months of staring at a damn crater.
-o: Probably just waiting for the whole sidewalk to collapse.
-o: We should drop a phone down there just to see.
-o: Nine months of looking at that thing every day.
-o: Probably costs more to fix than they're willing to pay.
-o: Nine months and they can't even fill a hole? Shit.
 o: See that hole? Nine months, that hole.
+o: What do you think's down there?
+o: Nobody's working on it. I've never seen anybody working on it.
+o: Nine months of staring at a damn crater.
+o: Could swallow a whole damn car.
+o: Somebody's making money off this hole.
+o: Bet it's six feet deep at least by now.
+o: They'll fill it when they get around to it.
+o: Probably just waiting for the whole sidewalk to collapse.
+o: You think they'll fill it?
+o: I swear I've seen people drop stuff in there.
 > Theory
 y: So what is it?
 y: Go on, then.
@@ -1651,17 +1651,17 @@ r: That's San Francisco.
 r: About this big. Bigger.
 r: I called. I've got a number. It's a long number.
 @talk sun weather=sun
+o: Look at everybody! It's Tuesday! Doesn't anybody work?
+o: That guy's got no shirt on.
+o: And I've gotta go to work. Look at this. I've gotta go inside.
 o: Some asshole's got his bare chest out.
-o: You can't play all day.
-o: Shirtless morons everywhere I look.
-o: Not the time for this.
-o: Look at all these assholes.
-o: Someone tell them it's Tuesday.
-o: Where did all these bodies come from, anyway?
-o: I've got a living to make here.
 o: I've got actual shit to do today.
-o: No respect for anyone who's trying to get somewhere.
-o: What is this shit.
+o: Shirtless morons everywhere I look.
+o: Work's calling me through this crazy scene.
+o: They're acting like it's a parade.
+o: People losing their damn minds over weather.
+o: Looks like a costume party.
+o: Someone tell them it's Tuesday.
 > Skip
 y: Call in sick.
 y: Don't go.
@@ -1723,17 +1723,17 @@ r: Don't bet on it.
 r: Every damn time I get a day off.
 r: Don't need to be a meteorologist. It's San Francisco.
 @talk ticket adult
-o: They don't even bother hiding it.
-o: Took me ten steps to get a coffee.
-o: I could have bought a sandwich for this.
-o: Not even ten minutes.
-o: A hundred dollars for standing here.
-o: They pretend it's for the city.
-o: I watched the whole meter. Still got it.
-o: They don't even pretend to care.
-o: I swear I was just buying cigarettes.
+o: A minute! I was gone a minute!
 o: You see this? A hundred bucks!
-o: Ninety seconds. I had the engine running and one foot in the damn car.
+o: I was right there! I was right across the street!
+o: Took me ten steps to get a coffee.
+o: Can you even see how long I was gone?
+o: That's a new kind of theft, right?
+o: Not even ten minutes.
+o: It's a setup, plain and simple.
+o: Just like that. Poof. Money gone.
+o: One minute. One lousy minute.
+o: They sit there. Watching the clock.
 > Fight
 y: Contest it.
 y: Take it to court.
@@ -1795,17 +1795,17 @@ r: More than what I made that hour, probably.
 r: Fucking city.
 r: Hundred and change, give or take a shitload.
 @talk traffic
+o: It's him. It's the tan one. He's blocking everybody!
+o: Just turn! Turn, you idiot! He's not turning.
+o: Half an hour. We haven't moved in half an hour.
 o: You believe this shit?
-o: Traffic's backed up for blocks.
-o: It's like he's waiting for something. We're not.
-o: All he has to do is pull over.
 o: That guy's the whole damn problem.
 o: Look at that guy. Won't even move an inch.
+o: What's he waiting for? The second coming?
 o: Tan shirt, blocking the whole lane.
+o: Turn your wheel, you asshole. We all see you—
+o: Everyone's waiting on this guy.
 o: Should've turned blocks ago.
-o: He's blocking the whole goddamn intersection.
-o: Can't anyone else see what's happening here?
-o: Never seen him before but I hate him already.
 > Who
 y: Which one?
 y: Where is he?
@@ -1867,17 +1867,17 @@ r: Won't change his mind.
 r: They've been at it for twenty minutes.
 r: You think he gives a damn?
 @talk weekend
+o: I said yes. Why'd I say yes?
+o: You ever say yes to something and then it comes?
+o: It's this Saturday. I thought it was, I don't know. Never.
 o: Damn, it's here already.
-o: Didn't think it'd be here yet.
-o: Why do I do this to myself?
-o: Could've sworn I had more time.
-o: How did I let this happen?
-o: Guess I'm doing this.
-o: Can't remember who asked.
-o: Thought I had more time.
-o: Months ago. Feels like yesterday.
-o: What was I thinking?
-o: Don't ever say "sounds fun." That's a contract.
+o: Should've said no, should've just fucking said no.
+o: Why'd I commit to this?
+o: Shoulda said no when I had the chance.
+o: Funny how the future sneaks up.
+o: Goddamn. Should've just said no.
+o: Can't believe I let them talk me into it.
+o: This was a mistake from the start, I see that now.
 > What
 y: What is it?
 y: What'd you say yes to?
@@ -1939,17 +1939,17 @@ r: Should've said no. You knew better.
 r: Told myself it was far away. Fool me.
 r: I'm fucked. I'm really fucked.
 @talk wind weather=wind
+o: Damn it. I liked that hat.
+o: My hat! That's my hat!
+o: Did you see it? Which way'd it go?
+o: Can't even keep my hat on my head.
 o: Fuck. My hat's heading to Oakland.
-o: My daughter gave me that hat.
+o: I should've pinned it.
 o: Twenty years in that hat.
-o: There it goes. Straight into the wind.
+o: Wind's got my hat and my dignity.
 o: This whole damn street's trying to kill me.
-o: Can you believe that? Hat's halfway to Oakland.
-o: It's like losing a friend.
-o: Goddamn wind. Taking my hat.
-o: Asshole wind took my hat.
-o: Hope it lands on some rich asshole's head.
-o: My hat's gone, just like that.
+o: That hat's gone for good.
+o: Why do I even bother with hats anymore.
 > Chase
 y: Go after it.
 y: It's right there, run.
@@ -2011,17 +2011,17 @@ r: It had my name stitched inside.
 r: Seriously? Just take it?
 r: Finders keepers? That's bullshit.
 @talk work adult
+o: Nine hours. My back's gone. Nine hours.
+o: He calls me Darren. I'm not Darren.
+o: Fuck me, I'm not his damn dog.
+o: He just called me back in. I just got out!
 o: This guy. This goddamn guy.
-o: He's making me do it again.
-o: My coffee's cold now too.
-o: Another hour and I'd have been home.
-o: Nine hours of this bullshit and now he's got me talking to strangers.
-o: I don't even get lunch.
-o: He thinks he owns my time.
-o: Another day down the drain.
-o: Back in the shit already.
+o: You know how long I've been on my feet?
 o: I didn't even get to the bus.
-o: This is not my life. This is not my day.
+o: He's making me do it again.
+o: Another hour and I'd have been home.
+o: My coffee's cold now too.
+o: Can't even say my name right.
 > Quit
 y: Quit.
 y: Walk out.
@@ -2083,17 +2083,17 @@ r: Same as the last time.
 r: Intern, even though I'm twenty-four. Been here two years.
 r: Any damn way he wants.
 @talk late_friend
-o: This is bullshit.
+o: You see a tall girl? Red bag?
+o: I'm still here. I'm standing here like an idiot.
+o: Two minutes, she says. That was half an hour ago.
+o: Forty minutes. That's like a whole shift waiting.
 o: She probably thinks I forgot. Or died.
-o: I'm not some kind of statue.
-o: I could be dead and they'd still say coming.
-o: Another ten minutes I'm leaving.
-o: She's late. Again.
-o: I've watched three clouds go by. And a dog.
-o: You know how long I been standing here?
-o: Maybe they fell and can't get up.
-o: This is how you learn to hate a number.
-o: You're not Paula. Everybody keeps not being Paula.
+o: What kind of two minutes takes this long anyway?
+o: Why am I still here waiting?
+o: She's never on time. Not once.
+o: I swear if she bails on me now.
+o: You'd think I was standing here for charity.
+o: It's like she's testing my patience on purpose.
 > Ditch
 y: Go without them.
 y: Ditch them.
@@ -2155,17 +2155,17 @@ r: Must be some bed.
 r: Last time this happened I left after forty-five.
 r: The shower's probably cold by now.
 @talk bet_settle
-o: You don't need a knife and fork for a goddamn hot dog.
-o: I say sandwich. But he says otherwise.
-o: Bun counts as bread, right?
-o: Hot dog, sandwich, what's the difference?
-o: It's a fucking debate. That's all.
+o: Quick question. Hot dog. Is it a sandwich?
+o: There's forty bucks on this. Say yes.
+o: You tell him. You tell him, he won't listen to me.
+o: Is a hot dog a sandwich, man?
+o: Forty bucks riding on this.
+o: Say it's a sandwich, come on.
+o: Hot dog's got bread, right?
+o: You're making me lose forty bucks.
 o: Come on, help a guy out here.
-o: You're killing me here.
-o: Quick: hot dog. Sandwich. Yes or no.
 o: I need a tiebreaker. Hot dog, sandwich, or neither?
-o: You think hot dogs are sandwiches?
-o: Hot dog or not? Tell me straight.
+o: Bun counts as bread, right?
 > Yes
 y: It's a sandwich.
 y: Obviously a sandwich.
@@ -2227,17 +2227,17 @@ r: Forty bucks on a debate that never ends. Classic.
 r: You think I'm the type to bet forty on a sandwich?
 r: Hot dog's a fucking sandwich.
 @talk locked_out
+o: You got a phone? I'm locked out.
+o: Don't look at my socks. I'm locked out.
+o: I just took the trash out! I just went out for one second!
 o: That locksmith's probably laughing his ass off right now.
-o: This is my house. I live here.
-o: I was just inside. Literally.
-o: Was trying to make some dinner.
 o: Can you even believe this shit?
-o: Locked out, of all things.
 o: My roommate won't answer.
+o: Why do locks even exist?
+o: Can't believe I'm standing out here.
+o: Three hundred bucks. For what? A screw?
+o: Locksmith says it's gonna take an hour.
 o: Just moved in last week too.
-o: Can't believe I forgot my damn key.
-o: I left my keys inside. Stupid.
-o: This is the worst day ever.
 > Window
 y: Any window open?
 y: Go in the back.
@@ -2299,17 +2299,17 @@ r: They got the market cornered.
 r: Three hundred bucks to open a door?
 r: Guy's got the balls to charge that much?
 @talk ex_inside adult
+o: Who is that? Who the hell is that guy?
+o: That's her. That's her in the window. Don't look!
+o: I'm fine. I'm not going in. I'm fine.
+o: She's doing just fine without me.
 o: That used to be my whole damn life in there.
-o: This is how I end up here.
-o: Not watching. Not looking. Still here.
-o: I don't go in. I don't.
-o: They look happy enough.
 o: Doesn't even know I'm standing here.
-o: Who cares who she's with? Not my concern.
-o: Why'd I even stop? What am I doing?
+o: Could've been me in there.
+o: They look happy enough.
 o: She looks happy. That's something at least.
-o: Shouldn't have come. Should've known I would.
-o: No reason to run. No reason.
+o: I can't watch this. I can't stand here.
+o: Why'd I even stop? What am I doing?
 > Enter
 y: Go in.
 y: Walk right past them.
@@ -2371,17 +2371,17 @@ r: Don't need to see.
 r: I live upstairs.
 r: It's my bar! I was here first, dammit!
 @talk wrong_dress
+o: Don't say anything.
+o: Is there another way out of this street?
+o: They said costume. She told me it was a costume party!
 o: This whole damn thing is a joke.
-o: Should've stayed home in my sweats.
-o: Guess I should've checked with the host.
+o: I could've stayed home in my slippers. Instead, I'm wearing this shit.
+o: Not even trying to hide how stupid I look.
 o: At least I'm not the only idiot here.
-o: Just perfect.
-o: Can't even make it through the front door right.
-o: What did I do to deserve this?
-o: I was told to dress up. Nobody mentioned costume.
+o: Everyone else got the memo but me.
 o: Whoever did this is laughing.
-o: How much worse can it get?
-o: You see this getup? Someone's going to pay for this.
+o: Guess I should've checked with the host.
+o: Should've stayed home in my sweats.
 > What
 y: What are you supposed to be?
 y: I have to ask.
@@ -2443,17 +2443,17 @@ r: I looked it up. No costume mentioned.
 r: Fucking text messages.
 r: Nobody tells me shit.
 @talk watch_bag
-o: It's my damn medication. Don't judge.
-o: Can I leave it with you? Won't take long.
+o: Just stand here. Stand by the bag.
+o: You're not a cop, right?
+o: Can you watch this? Two minutes. Don't look in it.
+o: Stand here. Look at it. Like it's yours.
+o: You got a minute? Just stand here.
 o: Keep an eye on this bag?
-o: You look trustworthy. Don't prove me wrong.
-o: Just don't let it walk off.
-o: Don't even need to look. Just be here.
-o: I'm not gonna ask what's inside.
-o: You look trustworthy. Can you?
-o: Just here. Right here. Don't move.
-o: It's heavy. Don't try to carry it.
-o: You seem nice. Quick favor?
+o: Need a bag-sitter for a minute.
+o: This can't leave your sight. Deal?
+o: I'm getting coffee. Don't peek.
+o: It's not drugs or anything. Just need eyes on it.
+o: I'll be right back. You don't even have to talk to me.
 > What
 y: What's in it?
 y: Is it moving?
@@ -2515,17 +2515,17 @@ r: Just need a pair of eyes. No hands required.
 r: You want me to leave it in the gutter? That's safer?
 r: Not asking you to hold it. Just stand by.
 @talk sell_watch adult
+o: It's real. It's real! Feel how heavy.
+o: You need a watch? Look at that. Look at it.
+o: Hey. Hey, you. What time is it? See? You need a watch.
 o: Real gold, real leather. No bullshit.
-o: Works when it wants. Like life, right?
-o: No games. No tricks. Just a fine watch.
-o: Runs smooth. Not a tick too fast.
 o: Best damn timepiece you'll find.
-o: Heavy, see? Solid. Not some fake.
-o: All original parts. Nothing fake here.
-o: Watch is watch. This one works right.
-o: The second hand moves like water. Smooth.
-o: You're late. You'll be right on time with this.
-o: No scratches on the face. Never dropped.
+o: Look at that sweep second. Smooth as silk.
+o: Check the weight, man. Solid gold.
+o: Clockmaker's mark right here. See?
+o: No bullshit, got the papers too.
+o: It keeps perfect time. No need to check.
+o: Heavy in your hand. Solid gold.
 > Look
 y: Let me see it.
 y: Turn it over.
@@ -2587,17 +2587,17 @@ r: Eighty bucks and it's yours.
 r: You'd rather be on the phone than on time?
 r: Phone's nice. Watch lasts.
 @talk street_preach
+o: You see the pigeons? Look at them. Count them.
+o: Nobody listens. Nobody looks up!
+o: They're all facing the same way. Why are they facing the same way?
 o: The whole damn city's pigeons. All of them.
-o: There's way too many. Look at that number.
-o: They're all looking north. Why north?
+o: Something's up with those birds. Got to be.
+o: Ever seen birds do this? Ever in your life?
+o: You've seen them? Look closer. There's something wrong.
+o: I've never seen them do this. Not like this.
+o: It's not just here. It's everywhere. All the pigeons.
 o: They don't even peck. Just staring.
 o: You been watching? How long they been like that?
-o: Ever seen birds do this? Ever in your life?
-o: Something's got their attention.
-o: They're not supposed to act like this.
-o: You see how still they're being?
-o: Something's going to happen. They can feel it.
-o: You ever seen this before?
 > What
 y: What about them?
 y: Tell me.
@@ -2659,17 +2659,17 @@ r: He knows we're talking.
 r: They're acting weird. All of them. Not normal.
 r: Shit. Don't point. Walk normal.
 @talk haircut_bad
+o: Is it bad? It's bad. Don't tell me.
+o: Look what he did to me!
+o: I said a little! A little off the sides!
 o: My boss is gonna lose his shit.
-o: I can't go anywhere looking like this.
-o: I'm gonna have to wear a hoodie forever.
-o: This is a disaster.
-o: They took half my goddamn head.
-o: I just paid fifty bucks for this.
-o: This is not a haircut. This is a mistake.
-o: It's supposed to be shorter, not a fucking mess.
 o: What the fuck happened to my hair?
-o: I have a meeting with clients in twenty minutes.
-o: Be honest. No. Be quick, and then lie.
+o: The sides are all uneven now.
+o: They charged me sixty bucks for this.
+o: I'm gonna have to wear a hoodie forever.
+o: It's not even fucking straight.
+o: I just wanted a trim, you know?
+o: Is it as bad as I think it is?
 > Truth
 y: It's bad.
 y: Oh, no.
@@ -2731,17 +2731,17 @@ r: Charged me a hundred bucks.
 r: Didn't even check a mirror.
 r: I think he used a fucking lawnmower on it.
 @talk boat_buy adult
+o: There's no boat. There's supposed to be a boat.
+o: I gave him cash. I gave the guy cash!
+o: Is this forty-one? Is there another forty-one?
 o: This guy, this asshole, sold me a boat.
-o: Boat's nowhere. Just like he isn't.
-o: Selling air and calling it a deal.
-o: Should've known better. Should've checked first.
 o: Where the hell is this boat supposed to be?
-o: Guy said it'd be here. Not here.
+o: The boat ain't there. Nowhere. Just dirt.
 o: I'm standing here with a receipt for nothing.
-o: Nobody home. No boat. No guy.
+o: Man said it'd be right here.
 o: That lying bastard. Gave me the wrong number.
-o: What kind of idiot buys a boat like this?
-o: Son of a bitch sold me nothing but air.
+o: Guy said it'd be here. Not here.
+o: Just paid him. For nothing.
 > Where
 y: So where is it?
 y: Where'd he say it was?
@@ -2803,17 +2803,17 @@ r: Guy didn't even own the thing.
 r: A man's word, you know?
 r: Titles don't mean a damn thing.
 @talk spare_ticket
-o: It's some musical. Don't ask which one.
-o: Show starts at eight, looking for a buyer.
-o: You want them? They're good seats.
-o: I've got good seats, near the front.
-o: Show's at eight. You in?
-o: Figured I'd try the street. Better than the trash.
-o: Not asking much, just cash.
-o: Nobody wants to see me out there.
-o: Just got these from a friend who couldn't make it.
+o: You doing anything tonight? I've got tickets.
 o: Two. I've got two and there's one of me.
 o: Sixty for both. Fifty. It starts at eight.
+o: It's some musical. Don't ask which one.
+o: Fifty bucks gets you in. That's the deal.
+o: Got two extra seats, nobody to bring.
+o: Show's at eight. You in?
+o: I've got good seats, near the front.
+o: Good seats, no company.
+o: Starts at eight. Still time to grab a bite.
+o: Been standing here five minutes, trying to unload them.
 > Buy
 y: How much?
 y: What do you want for them?
@@ -2875,16 +2875,16 @@ r: They bailed on me. Said they had better offers.
 r: He'll text me when he's done lying.
 r: Not ditched. Cancelled. Text.
 @talk speech_help
+o: I've got nothing. I've got four minutes and nothing.
+o: You ever do a toast?
 o: Four minutes of bullshit I gotta get through.
-o: He don't deserve the words.
-o: Shouldn't have come. Shouldn't be here.
-o: Used to be easier. Just drink through it.
+o: I've gotta say something nice about him. In front of people.
 o: Guy's an asshole. Need to say something else.
-o: I've run out of ways to lie.
-o: Now they want feelings. Real feelings.
 o: Got to say something. Don't know what.
+o: Nobody wants to hear this. Least of all me.
+o: Can't even come up with lies.
 o: This whole damn thing's a joke.
-o: I hate this. Hate him. Hate all of this.
+o: Trying to think of one thing. One thing.
 o: Four minutes to ruin my own night.
 > Nice
 y: Say something about the hair.
@@ -2947,17 +2947,17 @@ r: What choice did I have?
 r: Screws everybody. Then acts like it's normal.
 r: Because I was there.
 @talk diet
+o: You smell that? That's bread. Oh my God.
+o: Nine days. I've had celery.
+o: Are you eating that? Are you gonna finish that?
 o: I'd kill for a goddamn croissant.
-o: Nine days and I smell that.
-o: Don't even start.
-o: That bakery's killing me slowly.
-o: Bread smells better than I look.
-o: Smell's got me worse than hunger.
-o: My stomach's trying to eat itself.
+o: Bread's a goddamn miracle.
 o: That's real bread in there.
-o: Smell that? Yeah.
-o: Nine days in this shit.
-o: Nine days of hell food.
+o: My stomach's trying to eat itself.
+o: Bread smells like heaven.
+o: Diet's a fucking prison sentence.
+o: That bakery's killing me slowly.
+o: It's all I can do not to grab one.
 > Eat
 y: Eat something.
 y: One won't kill you.
@@ -3019,17 +3019,17 @@ r: My insurance.
 r: It's a test. See if I can do it.
 r: My cholesterol.
 @talk quit_smoke
+o: Don't put it out. Just stand there.
+o: I quit. Monday. I'm fine. Blow it this way.
+o: Is that menthol?
 o: Fuck, I want one so bad.
-o: Mind if I take a whiff?
+o: This is torture. You know that.
+o: Three days without. You think I don't feel it?
+o: Can you hear my brain screaming at me?
+o: Still get the cravings?
 o: You blow it my way?
 o: God, that smells nice.
-o: Smell that shit? Right through my head.
-o: You're not helping me.
-o: At least you're not trying to hide.
-o: Bet you can taste it. The nicotine.
-o: You reek, but it's good to smell.
-o: Since Monday. I've eaten eleven pencils.
-o: Don't put it out. Just stand there.
+o: Mind if I take a whiff?
 > Resist
 y: Don't do it.
 y: Monday's a long way back.
@@ -3091,17 +3091,17 @@ r: It's just nerves. My whole body's a nerve.
 r: Trying to breathe through it.
 r: Been a week, goddamn.
 @talk phone_mom
+o: I've got forty minutes. The place is a disaster.
+o: She can't see the lizard. She doesn't know about the lizard.
+o: My mom's coming. She's on the train. She's on the train right now!
 o: The lighter fluid's in plain view. Fuck.
-o: Mom's train's due. I haven't vacuumed once.
-o: She'll never get it.
-o: I didn't put the guest towels out.
+o: Mom's coming. I can't find the damn key.
+o: I haven't vacuumed in three weeks. She'll flip.
+o: She's gonna flip when she sees the dishes.
+o: Forty minutes to hide the liquor. Not enough time.
 o: Damn, I need to hide the vape. She'll kill me.
-o: She's gonna see the paint's peeling off the walls.
-o: She doesn't know I broke the TV.
 o: There's a sock on the floor that isn't mine.
-o: Goddamn train's probably late.
-o: Hope she doesn't ask about the bills.
-o: The kitchen sink is clogged. Again.
+o: She'll see the mess. I'll never hear the end of it.
 > What
 y: What things?
 y: Start with the worst.
@@ -3163,17 +3163,17 @@ r: She's got radar for this. For me.
 r: Train's still twenty minutes out.
 r: I've never even held a lighter properly.
 @talk job_first
-o: I don't know what the fuck I'm doing.
-o: My boss said it's easy. She's lying.
-o: This thing's got too many buttons.
-o: Why did I say I could do this job?
-o: Should have stayed in the parking lot.
-o: It's not working. I can't figure it.
-o: There's a part missing that I need.
-o: I'm supposed to know this, aren't I?
-o: My fingers are shaking too much.
-o: I said I knew how. I don't.
+o: It's my first day. Don't tell anybody.
+o: You know how to work one of these?
+o: I said I could drive it. I can't drive it.
+o: My hands are shaking. Don't tell anyone.
 o: This machine is way more complicated than they said.
+o: Why did I say I could do this job?
+o: I've never seen so many blinking lights before.
+o: Can't get it started. Don't know why.
+o: They said it was easy. It isn't.
+o: Every button does something else.
+o: The manual makes no sense.
 > Job
 y: What's the job?
 y: What'd you tell them?
@@ -3235,17 +3235,17 @@ r: Asshole. Like I needed this shit.
 r: Shit. Don't you think I tried?
 r: He's so nice. He bought me a coffee.
 @talk hiding adult
-o: Shit. I thought we were clear. Not good enough.
-o: Don't turn your head. Don't even twitch.
-o: He's close. Can you feel his eyes?
-o: This is not my problem. You don't see me.
-o: Fuck. He's getting closer. Don't turn.
-o: Can't let him catch me here.
-o: Just a few more seconds. Just hold.
-o: He's too close. Don't breathe.
-o: He's moving. Keep your damn mouth going.
-o: Don't want him to see this old face.
+o: Don't move. Stay there. Is he looking?
 o: Red jacket. Is there a red jacket? Don't look!
+o: Don't turn around!
+o: Shit. I thought we were clear. Not good enough.
+o: He's moving. Keep your damn mouth going.
+o: If he's looking, don't let him see you look.
+o: Can't let him catch me here.
+o: That's him. Don't let him see.
+o: Fuck. He's getting closer. Don't turn.
+o: He's right there. He's getting closer.
+o: This is not my problem. You don't see me.
 > Who
 y: Who?
 y: Which one?
@@ -3307,17 +3307,17 @@ r: Tell him. Tell everyone. Doesn't matter.
 r: You really think this is necessary?
 r: Maybe if we move slow he won't notice.
 @talk car_noise
-o: Shit. Nineteen hundred. That's a new car.
-o: Nineteen hundred, he just threw that out?
-o: Don't they always fix it, then it breaks again?
-o: Maybe it's just a loose something in there.
-o: Guess that's how much it costs to get screwed.
-o: This is too much.
-o: You ever just walk away from a car?
-o: They're just going to tell me it's the whole engine.
-o: Nineteen hundred dollars. That's a vacation, right there.
-o: Maybe it's just a belt. Could be a belt.
+o: Nineteen hundred. He said nineteen hundred dollars.
 o: It goes tick tick tick. Is that bad?
+o: You hear that? It's not doing it now. It was doing it.
+o: Maybe it's just a belt. Could be a belt.
+o: Car's been fine. What's wrong with it now?
+o: That's almost as much as the car's worth.
+o: It's gonna be more, isn't it? Just say so—
+o: They're just going to tell me it's the whole engine.
+o: I could pay my rent for a month with that.
+o: Shit. Nineteen hundred. That's a new car.
+o: Guess that's how much it costs to get screwed.
 > Noise
 y: What kind of noise?
 y: Do the noise.
@@ -3379,17 +3379,17 @@ r: Push it in, that's your idea?
 r: Push it where?
 r: Let the bastard take it apart.
 @talk band
+o: You play drums? Anybody you know play drums?
+o: We go on at nine. We've got no drummer.
+o: He quit. He texted me. We've got a show tonight!
 o: Fuck. He just texted me. Tonight's show.
-o: And now we're down a drummer.
-o: Now what? No time to find someone.
-o: Can't believe this.
-o: We're screwed.
+o: Text came in. Midday. Fucking quit.
 o: I've got half a band here now.
-o: We've got a show.
-o: Didn't even say why.
-o: Fucking text. Fucking drums. Fucking show.
-o: No way we can do it now.
 o: Can't do it. Just bass and guitar.
+o: And now we're down a drummer.
+o: How do you quit by text?
+o: A show without a drummer. That's new.
+o: We're supposed to play tonight. What do we do?
 > Me
 y: I can drum.
 y: How hard can it be?
@@ -3451,17 +3451,17 @@ r: No. No. I don't get it either.
 r: Guy was supposed to be the best one.
 r: Fucking text. Just a text.
 @talk ufo hour=night
+o: Look. Wait. No. It's gone.
+o: Did you see that? Up there! It was right there!
+o: I'm not drunk. I had one beer. It moved sideways!
 o: Fuck me. That was weird as hell.
-o: What was that? In the sky.
-o: Not normal.
-o: Never seen that before. Never.
-o: Holy shit that was not a trick of the eye.
-o: Was that just me? No way.
-o: I swear on my life it did.
-o: Are we both seeing this? Tell me.
 o: What in the ever loving fuck was that.
-o: That was not natural.
-o: You saw that too? Holy shit.
+o: I swear on my life it did.
+o: It went sideways. Like this.
+o: You saw that thing up there? That wasn't right.
+o: Holy shit that was not a trick of the eye.
+o: Not a plane. Not a bird.
+o: That light just bent like rubber.
 > Where
 y: Where?
 y: Show me.
@@ -3523,17 +3523,17 @@ r: What do you mean, call? Call who?
 r: I don't do that anymore.
 r: Weird shit happens.
 @talk lotto adult
+o: Those are my numbers. Those are my numbers!
+o: I didn't play. This one week, I didn't play.
+o: Eleven years! Eleven years, every week!
+o: What if I had played? What if I had won?
+o: I could have been that lucky. Could still be.
+o: Eleven years chasing something that wasn't real.
 o: Almost mine.
 o: One number off.
 o: My own fault.
-o: Eleven years chasing something that wasn't real.
 o: Maybe next time. Maybe always next time.
 o: Could've been.
-o: Not this time.
-o: What if I had?
-o: What if I had played? What if I had won?
-o: Those are my numbers. Those are my numbers!
-o: I didn't play. This one week, I didn't play.
 > No
 y: No.
 y: You're kidding.
@@ -3595,17 +3595,17 @@ r: Talk about bad timing.
 r: That's life.
 r: Go to hell. It is, though. Shit.
 @talk parking_spot
+o: It's taken. Sorry. It's taken!
+o: No, no, no. Somebody's coming. He's around the corner.
+o: I'm holding it. I'm allowed. I think I'm allowed.
 o: They'll be pissed if I lose it.
-o: It's mine. I'm waiting. He's coming.
-o: Some of us still do favors for our neighbors.
-o: It'll be quick, they'll be here soon.
-o: I'm just trying to help them out.
-o: What part of holding this don't you get?
-o: I can see them from here.
-o: They're supposed to meet me here.
+o: This space is reserved.
 o: My friend's on their way.
-o: Park somewhere else. That's the idea.
-o: I'm allowed. I'm just holding it.
+o: Been here five minutes, no more.
+o: Just a sec. He'll be right there.
+o: He's almost here. I can see him. Maybe.
+o: You'll have to circle around.
+o: I been here ten minutes, waiting.
 > Legal
 y: You can't do that.
 y: That's not a thing.
@@ -3667,17 +3667,17 @@ r: That's your idea of helping out here?
 r: That's a fine way to get run over.
 r: In this shirt? Hell no.
 @talk wedding_guest
-o: What kind of goddamn day is this?
-o: Nobody warned me about soup disasters.
-o: It's soup, but it's my wedding.
-o: This isn't happening.
-o: My shirt's fucked, isn't it?
-o: I'm getting married in an hour.
-o: I've got tomato sauce all over my dress.
-o: Someone up there hates me today.
+o: It's soup. It won't come out. It's soup!
+o: Can you see it? You can see it, can't you?
+o: I've got the rings. I've got to stand up there!
 o: How the hell did I get soup?
-o: I'm supposed to be walking down the aisle.
-o: Fuck, this is a disaster.
+o: My shirt's fucked, isn't it?
+o: Tuxedo rental, of course.
+o: Nobody warned me about soup disasters.
+o: I'm standing here, covered in soup.
+o: What kind of goddamn day is this?
+o: The whole suit's ruined.
+o: There's a dry cleaner two blocks over.
 > What
 y: What is that?
 y: Is that blood?
@@ -3739,17 +3739,17 @@ r: I can't just pretend it didn't spill.
 r: I'm driving the damn cake.
 r: I don't even care anymore. Let's do it.
 @talk vote
-o: I'm running. I'm really running.
-o: You vote? That's the whole campaign.
-o: My daughter won't vote.
-o: Just need a few more votes.
-o: Hall's important. To me. To the people.
-o: Nine votes, that's all. Can't let them slip.
-o: Need eleven more.
-o: Got to win. Need every single one.
-o: You look local. You vote local?
-o: I'm down to the wire here.
 o: Hi. You live around here? You vote?
+o: I've got nine votes. I need, like, a lot more.
+o: It's a small job. It's just the hall. I want to run the hall.
+o: You look local. You vote local?
+o: I need votes. You got votes to give?
+o: Hall's mine if I win.
+o: Just need a few more votes.
+o: Can you spare a vote?
+o: Running for hall monitor.
+o: Any chance you vote here?
+o: This is my race. It's small, but it's mine.
 > What
 y: Running for what?
 y: Of what?
@@ -3811,17 +3811,17 @@ r: You don't get it, do you?
 r: What else should I be doing?
 r: At least I'm not sitting around.
 @talk yard_gnome
+o: Somebody took my frog.
+o: Who steals a frog? It's concrete!
+o: It was right there on the step. This morning it was right there!
 o: Asshole probably thought it was trash.
-o: Was right there. Now gone.
-o: Who takes concrete frogs?
-o: That frog was the ugliest thing I owned.
-o: Someone's got my goddamn frog.
-o: Concrete frog. Heavy as sin.
+o: Some asshole took it.
+o: That frog's been there three years.
 o: My concrete frog, someone actually took it.
-o: Wanna get it back.
-o: Goddamn thief took it. Can you believe?
-o: Who the hell steals a frog?
-o: Fuck, I had that thing since college.
+o: You took my frog. That's a fact.
+o: Shit. Some asshole took my frog.
+o: Who takes concrete frogs?
+o: Somebody grabbed it right from my steps.
 > What
 y: What was it?
 y: How ugly?
@@ -3882,17 +3882,17 @@ r: Whatever. Not my problem anymore.
 r: I don't know if the cameras caught it.
 r: Damn. Cameras. Never even thought.
 @talk audition
-o: I don't know what I'm doing wrong, exactly.
-o: It should be easy.
-o: I'm sweating over one stupid line of dialogue.
-o: My mouth keeps messing it up.
+o: I've got one line. I can't get it right.
+o: How'd that sound? Did that sound real?
+o: "The Duke is dead." No. "The Duke is dead!" No.
+o: I can't remember what comes next.
 o: Why can't I say this one thing right?
-o: Every time it comes out wrong.
+o: I'm sweating over one stupid line of dialogue.
+o: It's not coming out right, no matter how many times.
 o: I've tried every way to say it.
-o: But it won't come out clean.
-o: It won't come right.
-o: I can't seem to make it flow right.
+o: The words just won't stick in my head.
 o: Why does one little sentence have to be so hard?
+o: It should be easy.
 > Say
 y: Say it.
 y: Let me hear it.
@@ -3954,17 +3954,17 @@ r: You ever try saying something simple?
 r: Three times. Three fucking times I messed it up.
 r: Fuck, I'm overthinking this.
 @talk hangover adult
-o: What the hell happened to the laces? They're gone.
+o: Don't talk loud. Don't, please. Quiet.
+o: Is this my shoe? This isn't my shoe.
+o: What day is it? Is it still Saturday?
+o: I can't feel my foot in this shoe.
 o: My eyes are closing, my mouth is talking.
+o: It's not even mine. Found it in the street.
+o: Not even the same color as the other one.
+o: What the hell happened to the laces? They're gone.
 o: Must've stepped in something. Feels wet inside.
 o: Somebody left their phone in my back seat.
 o: The toe's all scuffed up. Looks like it's been kicked.
-o: I've been here before. Or maybe it's just the same spot.
-o: My car smells like someone else's life.
-o: My brain is in someone else's body.
-o: Do these look like the same shoe to you?
-o: Don't talk loud. Don't, please. Quiet.
-o: Is this my shoe? This isn't my shoe.
 > Remember
 y: What do you remember?
 y: Start from the beginning.
@@ -4026,17 +4026,17 @@ r: Shit happens.
 r: Never. I mean it.
 r: Friday's my cousin's thing.
 @talk landline_scam
+o: My son's not talking to me.
+o: He was so nice. He said he was from the computer.
+o: I gave him the number. I read it to him. The whole card.
 o: This whole damn day's turning to crap.
-o: He sounded so official.
-o: I don't know how I'll explain.
-o: The computer's been acting weird lately.
 o: Fuck, what was I thinking giving him that?
-o: Now he knows where I live.
+o: Shouldn't have given that number.
+o: The numbers just came out of my mouth.
+o: Now I'm gonna have to cancel everything.
+o: Fucking computer people, all con artists.
+o: I told him everything he asked.
 o: My god I'm so stupid, so stupid.
-o: I'm in trouble. I know I'm in trouble.
-o: What the fuck have I done.
-o: I didn't catch the name of the company.
-o: He knew I wouldn't know better.
 > Bank
 y: Call the bank.
 y: Freeze the card.
@@ -4098,17 +4098,17 @@ r: I was stressed. I wasn't thinking straight.
 r: Goddamn phone calls.
 r: He sounded so fucking sure.
 @talk chess_man
-o: Damn. That little guy's smart.
-o: That last move came outta nowhere.
-o: I used to be good at this. Not anymore.
-o: What's the point? They learn so fast.
-o: He didn't even gloat. Just smiled.
-o: My own daughter could've won that game.
-o: Not even a real horse, just a plastic one.
-o: I had a king. I had a whole fucking army.
-o: I saw the last move. I saw it happen.
 o: He's nine. He's nine years old!
 o: In front of everybody. He said "good game."
+o: I had him. I had him till the horse.
+o: My own daughter could've won that game.
+o: He didn't even gloat. Just smiled.
+o: Nine years old and I'm the one who looks stupid.
+o: This is what it comes to. Losing to a child.
+o: At least he had the decency to say good game first.
+o: Damn. That little guy's smart.
+o: The board is there. It's right there in front of me and I lost.
+o: He's gonna be a grandmaster someday, that one.
 > How
 y: How?
 y: In how many moves?
@@ -4170,17 +4170,17 @@ r: At least I tried something real.
 r: Maybe I'll stick with chess anyway.
 r: It's not my fault he's good.
 @talk flat_tire
+o: Again. It's flat again!
+o: Same nail. I swear it's the same nail.
+o: You got a pump? No. Who has a pump.
 o: Fuck this.
-o: Can't be the same one though.
-o: Just when I thought it couldn't get worse.
-o: Third time today. I'm cursed.
-o: This goddamn nail again.
-o: That nail's haunting me.
-o: Not again. Not this stretch of road.
-o: Third time this week, can you believe it?
-o: Should've just got a car. Would've saved myself a ton of shit.
-o: That nail's been here since Tuesday.
 o: Fuckin' tires can't take a hit.
+o: Can't even ride a block without hitting one.
+o: Third time this week, can you believe it?
+o: Roads are just nails these days.
+o: Should just ride a damn unicycle.
+o: Maybe I should buy stock in patches.
+o: That nail's been here since Tuesday.
 > Same
 y: The same nail?
 y: How would you know?
@@ -4242,17 +4242,17 @@ r: You offering a lift?
 r: Can't. No money. No time.
 r: My bike's a piece of crap.
 @talk art_buy
+o: It was white! That's it! It was just white!
+o: You know what it sold for? Guess. Guess.
+o: I could do that. I've got paint. I could do that right now.
 o: White canvas. That's art now? Hell.
-o: I could've bought that canvas years ago.
-o: That's more than my retirement. More than my life.
-o: They're laughing at us. We're the joke.
-o: They pay for nothing.
-o: Could buy a house with that.
-o: Just white. Just empty.
-o: My house. My whole house. For that.
-o: I'd rather have a house. At least it's useful.
+o: All that's in there's nothing. That's the whole point.
+o: Paint and a blank sheet.
+o: That's just paint on a rectangle.
+o: My grandkids could do better.
+o: Somebody paid millions for white?
 o: What's the frame worth? Bet it costs more than the 'art'.
-o: White. Blank. Empty. Worth a fortune. Makes no sense.
+o: They paid for the idea. The idea that it's worth something.
 > White
 y: Just white?
 y: Nothing at all?

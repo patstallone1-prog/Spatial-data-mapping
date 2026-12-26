@@ -46,7 +46,7 @@ def read_hand(folder):
                     at = (section, tag[0] if tag else "")
                 else:
                     # (The first, wrier ones: no better placed than the model's.)
-                    mine[at].append((row, (6.5, 0) if (f.name == "mine-rest.txt" and at[0] != "react.kid") or (at[0].startswith(("clerk.", "talk.")) and f.name not in ("mine-clerks3.txt", "mine-clerks4.txt")) else (9, 6)))
+                    mine[at].append((row, (6.5, 0) if (f.name == "mine-rest.txt" and at[0] != "react.kid") or (at[0].startswith(("clerk.", "talk.")) and f.name not in ("mine-clerks3.txt", "mine-clerks4.txt", "mine-openers.txt")) else (9, 6)))
             elif name == "out.txt":
                 out.add(row)
             else:

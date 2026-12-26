@@ -1249,15 +1249,6 @@ a: They're ready though.
 b: I need forty. By tomorrow.
 a: I can bake more today.
 b: You can? I thought you were busy.
-@over hamster types=parent
-a: That's not even the same color.
-b: The color fades.
-a: That one's bigger.
-b: He grew.
-a: They're not the same.
-b: Maybe it's a different one.
-a: Same cage.
-b: Shit. Damn hamster.
 @over dog_name types=dogwalker
 a: You named yours Duke too?
 b: Yeah, why? That bad?
