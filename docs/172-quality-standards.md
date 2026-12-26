@@ -110,7 +110,8 @@ shut in front and behind at under 2 m/s for 1.2 s, or stopped by one of them for
 and a second car is sent to where you are heading. Tried and left out, as they did not help: the way you drove off told by the caller, slower guesses of who is where first, ways out by
 who can be there before you.
 **The aim was about half; held is 4 in 10, not half.** And those runs are on the street map with nobody else on it. In the real city (`server/live`, traffic and all) the car that goes past you
-has **not been seen to happen**: in eight short drives there no car ever stood in front with another behind. Three of five longer tries ended with no stop, two with a stop by the one behind.
+has **not been seen to happen**: in six drives of up to four minutes no car ever stood in front with another behind. Three of the six ended in a stop, three in none.
+In those three the driver looked out for police cars only, and ran into other cars.
 Driving is still easier here than in play: the one who drives in the run meets no traffic.
 
 No id and nothing an officer thinks is ever on the screen (`tests/live_robbery.test.mjs`): what he thinks is seen from what he does.
