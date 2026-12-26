@@ -10,6 +10,9 @@ with what is under the finish showing.
 | 2 | `tools/unreal/edge_wear.mjs <export>` | Finds a finished export's bare corners and writes thin strips along them, 2 mm off each face: `edges/<tile>.glb`. About ten seconds a tile. |
 | 3 | `tools/unreal/edge_wear_setup.py` | Brings them in and stands them, when `setup_world.py` finishes a city. |
 
+When a finished city's houses are laid anew (a patch cut from an export made elsewhere has no strips), step 2 is run on each export
+and `lay_again` (`KERBSIDE_EDGE_LEVEL`, `KERBSIDE_EDGE_EXPORT`, `KERBSIDE_EDGE_NAME`) takes up every old strip and lays the new ones in one run.
+
 **Only bare corners.** Nothing may stand within 4.5 cm of it (a corner board, a moulding, a gutter, a cornice), the
 sky must be seen from it (no room's corner, no gap between two houses), and the wall must stop there. A strip
 is as wide as the face lets it be, up to 20 cm.
