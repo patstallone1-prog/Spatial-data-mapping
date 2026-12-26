@@ -46,6 +46,7 @@ import { shoreRuns, waterBodies } from "./water_outlines.mjs";
 import { archetypeOf } from "./ground_layers.mjs";
 import { closeSeams, seamAttributes } from "./pavement_seams.mjs";
 import { pavePits } from "./pavement_pits.mjs";
+import { writeGroundShapes } from "./ground_shapes.mjs";
 import { liftCrown } from "./tree_crowns.mjs";
 import { windowAudit, windowSources } from "./window_audit.mjs";
 import { cutDoorway, WALL, doorRow, doorState, frontLeaves, holdsYou, intoLeaf, splitLeaf, woodKey } from "./doors.mjs";
@@ -388,6 +389,31 @@ globalThis.__kerbsideCityGround = {
       islands: [...H.laid, ...(typeof CENTRE_PARKING_STRIPS !== "undefined" ? [...CENTRE_PARKING_STRIPS.values()].flatMap((c) => c.bands) : [])],
       walkAt: (x, z) => pavementTopAt(x, z) !== undefined, junctionAt: (x, z) => Boolean(H.insideJunctionBox(x, z) || H.insideIntersection(x, z)) };
   },
+  // (Every street corner, for --ground-shapes: the two legs that meet at it, the kerb as drawn along
+  // each from where their kerb lines meet, and what stands there.)
+  corners: () => {
+    const r2 = (v) => Math.round(v * 1000) / 1000, out = [], done = new Set();
+    for (const leg of cornerLegs) for (const side of [1, -1]) {
+      if (leg.way._junctionInternal) continue;
+      const B = cornerNeighbourAny(leg, side), pair = B && [leg.id + ":" + side, B.id + ":" + -side].sort().join("|");
+      if (!B || done.has(pair)) continue;
+      done.add(pair);
+      const frame = cornerFrame(leg, B, side); if (!frame) continue;
+      const inA = legInner(leg, side), inB = legInner(B, -side), [tK, uK] = frame.meet(inA, inB);
+      if (!(Math.abs(tK) < 60 && Math.abs(uK) < 60)) continue;
+      const line = (at, inner, l) => { const list = []; for (let d = 0; d <= 16; d += 0.5) { const [x, y] = at(d, inner), k = nearestKerbAt(x, -y, 2.5, l.dx, -l.dy); list.push(k ? [r2(k.x), r2(k.z), r2(k.nx), r2(k.nz)] : null); } return list; };
+      const [kx, ky] = frame.alongA(tK, inA), leaf = (l, s, inner, t) => ({ id: l.id, name: l.way.name || null, cls: l.way.highway || l.way.cls || null, dx: r2(l.dx), dz: r2(-l.dy), inner: r2(inner), walk: r2(l.walk), length: r2(l.length), at: r2(t),
+        laid: (() => { const p = pavementCornerLaid.get(l.id + ":" + s); return p ? { cut: r2(p.cut || 0), width: r2(p.width || 0) } : null; })() });
+      out.push({ x: r2(kx), z: r2(-ky), turn: r2(Math.acos(Math.max(-1, Math.min(1, leg.dx * B.dx + leg.dy * B.dy))) * 180 / Math.PI), side, a: leaf(leg, side, inA, tK), b: leaf(B, -side, inB, uK),
+        kerbA: line((d, i) => frame.alongA(tK + d, i), inA, leg), kerbB: line((d, i) => frame.alongB(uK + d, i), inB, B),
+        square: pavementCornerPieces.has(leg.id + ":" + side), island: typeof surveyedIslandAt === "function" && Boolean(surveyedIslandAt(kx, -ky)), road: insideStreetCarriageway(kx, -ky, 0.3) });
+    }
+    const ring = (l) => l.map((p) => p.map(r2)), crossings = window.kerbsideIslandHooks().crossings;
+    return { schema: "kerbside.corners/1", corners: out, ramps: KERB_RULES.ramps.map((r) => ({ shape: ring(r.shape), level: ring(r.level), kerb: r.kerb.map(r2), out: r.out.map(r2), pads: r.pads.length, corner: Boolean(r.corner) })),
+      pads: tactilePadFrames.map((p) => ({ corners: ring(p.corners), island: Boolean(p.island) })), drops: KERB_RULES.drops.map((d) => [d.x, d.z, d.ox, d.oz, d.half, d.depth].map(r2)),
+      crossings: crossings.map((p) => ({ x: r2(p.x), z: r2(p.z), bearing: r2(p.bearing), length: r2(p.length), width: r2(p.width || 3.7) })),
+      drains: (window.kerbsideDrainsNear?.(0, 0, 1e5) || []).filter((d) => d.kind === "drain").map((d) => ({ id: d.id, x: r2(d.x), z: r2(d.z), form: d.form })) };
+  },
 };
 `;
   mkdirSync(OUT, { recursive: true });
@@ -684,6 +710,17 @@ async function main() {
     const V = g.drawn;
     console.log(`as painted: ${V.ways.length} streets (${V.streets.filter((q) => q.halves).length} with their widths), ${V.lines.length} lines, ${V.bars.length} stop bars, ${V.crossings.length} crossings, ${V.bikeBands.length} bike-lane bands, ${V.islands.length} islands`);
     console.log(`city ground: ${(g.road.reduce((n, v) => n + v, 0) / 4 / 1e4).toFixed(1)} ha of road, ${g.kerbs.length} kerb points (${JSON.stringify(no)}), ${g.stalls.length} stalls in ${Math.round((performance.now() - from) / 1000)} s; wrote ${DEFAULT_GROUND}`);
+    return;
+  }
+  // --ground-shapes <dir>: the ground's own shapes, for counting faults in it (ground_shapes.mjs).
+  const shapesInto = flag("--ground-shapes", null);
+  if (shapesInto) {
+    await settleFurniture(k);
+    const at = [...GROUPS.map((name) => k.groups[name]).filter(Boolean)];
+    k.scene.traverse((o) => { if (o.userData?.surface === "terrain") at.push(o); });
+    const got = writeGroundShapes({ THREE, roots: at, dir: resolve(ROOT, shapesInto), tileM: TILE_M, only: ONLY ? new Set(ONLY.split(";")) : null, corners: globalThis.__kerbsideCityGround.corners,
+      surfaceOf: (o) => (o.userData?.exportSkip ? null : o.userData?.surface || o.parent?.userData?.surface) });
+    console.log(`ground shapes: ${JSON.stringify(got)} in ${((performance.now() - t0) / 1000).toFixed(0)} s`);
     return;
   }
   // The hero buildings (module 25d) stand near only round a walker: all of them, near, here.
