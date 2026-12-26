@@ -241,6 +241,12 @@ void AKerbsidePlay::Pressed(const FString& What, const FString& Id)
         if (AKerbsideHUD* Hud = AKerbsideHUD::Of(GetWorld()->GetFirstPlayerController())) Hud->CaptureMouse();
         return;
     }
+    if (What == TEXT("pick"))
+    {
+        // Picked: off the screen now, not when the city has answered.
+        PickedFrom.Reset(); for (const FHint& H : Hints) PickedFrom.Add(H.Id);
+        PickedAt = PressedAt; Hints.Reset();
+    }
     Act(What, FString::Printf(TEXT("\"id\":%s"), *Quoted(Id)));
 }
 
