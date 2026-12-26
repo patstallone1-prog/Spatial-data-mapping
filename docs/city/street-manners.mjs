@@ -19,7 +19,7 @@ export const AGAIN = { person_s: 40, any_s: 4.5, kind_s: 14 };
 export const HOLD = { block: 1.3, stare: 5, too_close: 3, follow: 14, doorway: 3.5, block_car: 2.2, car_block: 6, eavesdrop: 4.5, queue: 9, light: 8, yard: 6, film: 1.5, arrest: 1 };
 const HEAR_M = 14, DANGER_M = 11, AFTER_SHOT = [5, 12];
 //: What is said at once over whatever else is going on.
-const LOUD = new Set(["shot", "gun_out", "punched", "ran_over", "sidewalk_car", "near_miss", "fist"]);
+const LOUD = new Set(["shot", "after_shot", "crash", "gun_out", "punched", "ran_over", "sidewalk_car", "near_miss", "fist"]);
 
 const fwd = (yaw) => ({ x: -Math.sin(yaw), z: -Math.cos(yaw) });
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);

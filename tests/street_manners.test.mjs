@@ -71,3 +71,16 @@ test("everything that can be noticed has words, or is like something that has", 
   const script = JSON.parse(fs.readFileSync(new URL("../docs/city/npc-script.json", import.meta.url)));
   for (const [, kind] of src.matchAll(/say\((?:[^"()]*\? )?"([a-z_]+)"/g)) assert.ok(script.react[kind], kind);
 });
+
+test("nobody stands mute at a crash or a shot, however lately somebody spoke", () => {
+  const people = ["a", "b", "c", "d"].map((id, i) => someone({ id, x: 2 + i, z: -2 }));
+  for (const danger of ["crash", "shot"]) {
+    const M = createManners(), out = [];
+    for (let t = 0; t < 6; t += 0.1) {
+      if (Math.abs(t - 1) < 0.05) M.did("drop", { x: 0, z: 0 });
+      if (Math.abs(t - 3) < 0.05) M.did(danger, { x: 0, z: 0 });
+      out.push(...M.step({ you: you(), people, vehicles: [], t }).map((e) => e.kind));
+    }
+    assert.deepEqual(out.slice(0, 2), ["litter", danger]);
+  }
+});
