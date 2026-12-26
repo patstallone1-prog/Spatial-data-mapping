@@ -89,6 +89,11 @@ def test_an_old_basket_is_cleared_and_the_court_under_it_left() -> None:
         (m, h, turn) = box
         c, s, dx, dy = math.cos(math.radians(-turn)), math.sin(math.radians(-turn)), p[0] - m[0], p[1] - m[1]
         return abs(c * dx - s * dy) <= h[0] and abs(s * dx + c * dy) <= h[1] and abs(p[2] - m[2]) <= h[2]
+    # Its post known among a tile's cylinders, whatever else is there.
+    ring = lambda x, y: [(x + 8 * math.cos(a), y + 8 * math.sin(a), z) for a in range(6) for z in (20.0, 370.0)]  # noqa: E731
+    solids = [ring(1000, 500), ring(right["post"][0] + 3, right["post"][1] - 2), ring(4000, 0)]
+    assert old.posts([p for r in solids for p in r], [len(r) for r in solids], [left, right]) == [(right, 20.0)]
+    assert all(n.startswith(old.NAMES) for n in ("ground_cylinder_ab", "ground_torus", "ground_box", "detail_-17_-6"))
     found = old.boxes(right, 20.0)
     at = lambda d, side, z: (1000 + along[0] * d - along[1] * side, 500 + along[1] * d + along[0] * side, 20 + z)  # noqa: E731
     for p in (at(1245, 0, 0), at(1245, 8, 350), at(1083, 90, 387), at(1083, -90, 282), at(1040 - 24, 0, 305), at(1245, 5, 340)):
