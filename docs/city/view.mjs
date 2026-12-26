@@ -69,7 +69,7 @@ import { cityEars } from "./sound-scene.mjs";
 import { createTalkBar } from "./talk-bar.mjs";
 import { standingOf } from "./social.mjs";
 import { clerkSay, scriptReady, serviceSay } from "./npc-script.mjs";
-import { at as spokenAt, createPoliceWords } from "./police-words.mjs";
+import { at as spokenAt, createCrewWords, createPoliceWords } from "./police-words.mjs";
 import { HITS, personVolumes, pointDistance, restJoints, sweepFirst } from "./hit-volumes.mjs";
 import { WORK, createWork } from "./mechanics-work.mjs";
 import { createCollisions } from "./mechanics-collide.mjs";
@@ -4615,6 +4615,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (!r.ok) { notify(r.error); return; }
     transit.ride = { kind: v.model, vehicle: v.id, seen: performance.now(), km: 0, x: v.x, z: v.z, route: String(v.id).startsWith("bus:") ? v.route : null, from: v.stop ?? null, stop: false };
     if (v.id === taxi.id) taxiToDestination();
+    if (v.model === "taxi" && !taxi.lift) partSay("driver", "greet", { id: `cab:${v.id}`, name: "Driver", age: 47, role: "taxi_driver" }, v, { db: 64 });
     // Up the bus's step (Kimodo's BusBoard, docs/85), then out of sight inside; a taxi at once.
     const step = String(v.id).startsWith("bus:") || v.model === "bus" ? ctx.hasMove?.("BusBoard") && ctx.playMove("BusBoard", { fade: 0.1, out: 0.15 }) : null;
     if (step) setTimeout(() => { if (transit.ride) ctx.avatarVisible(false); }, Math.min(1600, (step.duration || 1) * 850));
@@ -4650,6 +4651,7 @@ diffuseColor.rgb *= kbCloth;`);
     const offTo = (x, z) => { ctx.moveAvatarTo(at.x, at.z); if (ctx.moveWalker) ctx.moveWalker(x - at.x, z - at.z); else ctx.moveAvatarTo(x, z); };
     if (v?.pole && Math.hypot(v.pole.x - at.x, v.pole.z - at.z) < 30 && besideOf(at, v.pole).right > 0.5) offTo(v.pole.x, v.pole.z);
     else offTo(at.x + Math.cos(yaw) * out, at.z - Math.sin(yaw) * out);
+    if (r.ok && r.kind === "taxi") partSay("driver", "drop", { id: `cab:${ride.vehicle}`, name: "Driver", age: 47, role: "taxi_driver" }, at, { db: 64 });
     if (ride.vehicle === taxi.id) taxiGoesBack();
     notify(why && r.ok ? (r.kind === "taxi" ? `Taxi: ${r.km.toFixed(1)} km, ${R.fmt(r.fare)}. ${why}` : why) : r.ok ? (r.kind === "taxi" ? `Taxi: ${r.km.toFixed(1)} km, ${R.fmt(r.fare)}.` : `Off the bus${v?.stopName ? ` at ${v.stopName}` : ""}.`) : r.error);
     refresh();
@@ -9483,16 +9485,22 @@ diffuseColor.rgb *= kbCloth;`);
         wet: Boolean(inWater()), indoors: Boolean(shop.place || ctx.insideFitted?.()), busy: moments.busy || court.active || Boolean(shop.place) } };
   }
   //: The police say what they are doing (police-words.mjs), once a tenth of a second at most.
-  const cops = createPoliceWords();
+  const cops = createPoliceWords(), medics = createCrewWords();
   let copsAt = 0;
+  //: Said by someone in their part (npc-script.json service), at ``at``.
+  function partSay(role, moment, person, at, o = {}) {
+    if (talkBar?.ready) talkBar.tell(person.id, person, serviceSay(role, moment, { person, seed: `${person.id}|${Math.floor(performance.now() / 1000)}`, recent: talkBar.state.recent }), at, { quiet: true, ...o });
+  }
   function policeSay() {
     const now = performance.now();
     if (!talkBar?.ready || now - copsAt < 100) return;
     copsAt = now;
-    const you = me(), units = police.units();
-    for (const { unit, moment } of cops.step({ t: now / 1000, units, chase: police.chase, locked: police.locked, car: car.active, armed: self()?.hands === "pistol", you, crowd: visible.people.filter((q) => !q.down && Math.hypot(q.x - you.x, q.z - you.z) < 9).length })) {
+    const you = me(), units = police.units(), crowd = visible.people.filter((q) => !q.down && Math.hypot(q.x - you.x, q.z - you.z) < 9).length;
+    const m = medics.step({ t: now / 1000, crew: scenes.people(), you, crowd });
+    if (m) partSay("ambulance", m.moment, m.entry.person, m.entry);
+    for (const { unit, moment } of cops.step({ t: now / 1000, units, chase: police.chase, locked: police.locked, car: car.active, armed: self()?.hands === "pistol", you, crowd })) {
       const where = spokenAt(unit), id = unit.officer ? `officer:${unit.id}` : unit.id, person = { id, name: "Officer", age: 38, role: "police" };
-      talkBar.tell(id, person, serviceSay("police", moment, { person, seed: `${id}|${Math.floor(now / 1000)}`, recent: talkBar.state.recent }), where, { quiet: true, db: unit.officer ? 74 : 84 });
+      partSay("police", moment, person, where, { db: unit.officer ? 74 : 84 });
     }
   }
   function sendPatrol(inc) {

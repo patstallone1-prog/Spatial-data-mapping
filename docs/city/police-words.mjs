@@ -46,3 +46,16 @@ export function createPoliceWords() {
   }
   return { step };
 }
+
+//: The ambulance's crew over somebody hurt: to them, and now and then to whoever crowds round. ``crew``:
+//: crash-scene.mjs people(). -> {entry, moment} or null.
+export function createCrewWords() {
+  let last = -Infinity, n = 0;
+  return { step({ t, crew = [], you, crowd = 0 }) {
+    if (t - last < 7) return null;
+    const near = crew.filter((q) => q.work === "treat" && Math.hypot(q.x - you.x, q.z - you.z) < 18);
+    if (!near.length) return null;
+    last = t; n += 1;
+    return { entry: near[n % near.length], moment: crowd >= 3 && n % 3 === 0 ? "bystander" : "patient" };
+  } };
+}

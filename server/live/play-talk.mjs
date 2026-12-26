@@ -8,7 +8,7 @@
 import { DEALS, FaceTalk } from "../../docs/city/fence-talk.mjs";
 import { inWords } from "../../docs/city/contacts.mjs";
 import { serviceSay } from "../../docs/city/npc-script.mjs";
-import { at as spokenAt, createPoliceWords } from "../../docs/city/police-words.mjs";
+import { at as spokenAt, createCrewWords, createPoliceWords } from "../../docs/city/police-words.mjs";
 
 const MAIL_MS = 8000, LOOK_MS = 1000, TALK_M = 4.4, FACE_M = 7, WALK_MS = 1.5, WINDOW_M = 0.75, ARMED_M = 7, LEAVE_MS = 9000;
 //: How far a car may stand from his door for him to walk out to it.
@@ -18,7 +18,7 @@ const ICONS = { car_buyer: "car", goods_buyer: "bag", boss: "work", lawyer: "law
 export const iconOf = (t) => ICONS[t.kind] || String(t.name || "?").split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 
 export class LiveTalk {
-  constructor(play) { Object.assign(this, { play, R: play.R, n: 0, turn: 0, people: new Map(), sold: new Set(), called: new Set(), mail: null, seen: null, lookAt: -Infinity, heat: false, cops: createPoliceWords() }); }
+  constructor(play) { Object.assign(this, { play, R: play.R, n: 0, turn: 0, people: new Map(), sold: new Set(), called: new Set(), mail: null, seen: null, lookAt: -Infinity, heat: false, cops: createPoliceWords(), medics: createCrewWords() }); }
   get keeper() { return this.play.crime.robbery.keeper; }
   get bar() { return this.play.bar; }
 
@@ -42,8 +42,10 @@ export class LiveTalk {
 
   //: The police say what they are doing (police-words.mjs).
   policeSay() {
-    const P = this.play, you = P.focus(), units = P.police.units(); if (!units.length && !P.police.chase?.on && !this.copsOn) return; this.copsOn = units.length > 0;
-    const crowd = P.people.filter((q) => !q.down && Math.hypot(q.x - you.x, q.z - you.z) < 9).length;
+    const P = this.play, you = P.focus(), units = P.police.units(), round = (m) => P.people.filter((q) => !q.down && Math.hypot(q.x - you.x, q.z - you.z) < m).length;
+    const m = this.medics.step({ t: P.now() / 1000, crew: P.scenes.people(), you, crowd: round(9) }); if (m) this.tell(m.entry, "ambulance", m.moment, { quiet: true });
+    if (!units.length && !P.police.chase?.on && !this.copsOn) return; this.copsOn = units.length > 0;
+    const crowd = round(9);
     for (const { unit, moment } of this.cops.step({ t: P.now() / 1000, units, chase: P.police.chase, locked: P.police.locked, car: P.car.active, armed: P.crime.robbery.hand() === "pistol", you, crowd })) {
       const where = spokenAt(unit), id = unit.officer ? `officer:${unit.id}` : unit.id;
       this.tell({ id, person: { id, name: "Officer", age: 38, role: "police" }, x: where.x, z: where.z }, "police", moment, { quiet: true });

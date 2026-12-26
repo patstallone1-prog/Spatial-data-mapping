@@ -30,8 +30,8 @@ TYPE_OF = {c["id"]: c["type"] for c in cards()}
 
 def read_hand(folder):
     mine, out, edits, at = collections.defaultdict(list), set(), {}, None        # (mine: [(line, how it is marked)])
-    for f in [*sorted(folder.glob("mine*.txt")), folder / "out.txt", folder / "edits.txt"]:
-        name = "mine.txt" if f.name.startswith("mine") else f.name
+    for f in [*sorted(folder.glob("mine*.txt")), *sorted(folder.glob("examples*.txt")), folder / "out.txt", folder / "edits.txt"]:
+        name = "mine.txt" if f.name.startswith(("mine", "examples")) else f.name
         if not f.exists():
             continue
         for row in f.read_text(encoding="utf-8").splitlines():
