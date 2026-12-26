@@ -107,6 +107,10 @@ def six(right, others, r):
 
 
 def asks(rows, everywhere):
+    # (One set of six for some forty lines of a moment, asked together: the reader keeps the long part of the question in mind and reads
+    # four times as fast.)
+    part = collections.Counter()
+    rows = sorted(rows, key=lambda q: q["section"])
     doing = {k: v[0] for k, v in P.DOING.items()}
     shapes = dict(P.SHAPES)
     about = {k: f"{a} and {b}: {what}" for k, _, a, b, what in P.PAIRS}
@@ -122,7 +126,8 @@ def asks(rows, everywhere):
             yield {"id": f"guess.{q['id']}", "section": q["section"], "form": "guess", "max": 8, "system": PAIRS, "right": ["ABCDEF"[k.index(q["section"].split(".")[1])]],
                    "user": "\n".join(f"{a.upper()}: {t}" for a, t in q["turns"]) + f"\n\nWhat they are on about:\n{table(k, about.get)}"}
         else:
-            k = choices(q["section"], everywhere, r)
+            k = choices(q["section"], everywhere, random.Random(f"six{q['section']}{part[q['section']] // 40}"))
+            part[q["section"]] += 1
             yield {"id": f"guess.{q['id']}", "section": q["section"], "form": "guess", "max": 8, "system": READER, "right": ["ABCDEF"[k.index(q["section"])]],
                    "user": f"{table(k, short)}\n\nThe line: {q['t']}"}
 

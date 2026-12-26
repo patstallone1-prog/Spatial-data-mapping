@@ -45,6 +45,9 @@ def tidy(t):
     t = re.sub(r"\.\.\.+$", "—", t)
     t = re.sub(r"\bO\.?K\.?(?=\W|$)", "okay", t, flags=re.I)
     t = re.sub(r"\s+", " ", t).replace(" ,", ",").replace(",,", ",").replace("?.", "?").replace("!!", "!")
+    # (No holy names: the line without its "Jesus, ..." says as much.)
+    t = re.sub(r"^(jesus|christ)( fucking)?( christ)?[,.!]\s+(?=\S)", "", t, flags=re.I)
+    t = re.sub(r"(?<=[.!?,])\s+(jesus|christ)( fucking)?( christ)?(?=[.!?]|$)[.!]?", "", t, flags=re.I)
     if t and t[-1] not in ".?!—":
         t += "."
     return t[:1].upper() + t[1:]
@@ -151,6 +154,7 @@ def parse(row):
                 out["lines"].append(tidy(r))
         return out
     if row["form"] == "over":
+        raw = [q for r in raw for q in re.split(r"\s(?=[AB]:\s)", r)]
         return [(m.group(1).lower(), tidy(m.group(2))) for r in raw if (m := re.match(r"\**([AB])\**\s*:\s*(.+)", NUM.sub("", r) if not r[:1] in "AB" else r))]
     return [tidy(re.sub(r"^\((.*?)\)\s*", "", NUM.sub("", r))) for r in raw if NUM.match(r)]
 
@@ -201,7 +205,7 @@ def main(old, out, raws):
                 total += 1
                 turns = got["lines"] if row["form"] == "call" else [t for _, t in got]
                 bad = [f for t in turns if (f := fault(t, 22, polite=False))]
-                f = bad[0] if bad else "short" if len(turns) < (5 if row["form"] == "call" else 5) else "long" if len(turns) > 9 else None
+                f = bad[0] if bad else "short" if len(turns) < (5 if row["form"] == "call" else 5) else "long" if len(turns) > (10 if row["form"] == "call" else 11) else None
                 if not f and row["form"] == "call" and not (got["stare"] and got["close"] and not fault(got["stare"]) and not fault(got["close"])):
                     f = "no stare or close"
                 if not f and sum(seen.copy(t, row["section"], 0.75) for t in turns if len(words(t)) > 4):

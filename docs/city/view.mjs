@@ -12013,6 +12013,8 @@ ${HOMES_CSS}
   //: walked out of the door with the fee shown.
   async function treatmentMoment(place) {
     if (moments.busy) return;
+    const staff = (role, moment, age) => partSay(role, moment, { id: `${role}:${place?.id || "clinic"}`, name: role === "doctor" ? "Doctor" : "Front desk", age, role }, me(), { db: 62 });
+    staff("reception", "checkin", 41);
     const q = await send("treatment_quote", {});
     if (!q.ok) { notify(q.error || "The clinic can't see you now."); return; }
     const quote = q.quote;
@@ -12032,6 +12034,7 @@ ${HOMES_CSS}
     if (!yes) return;
     const r = await send("treatment", { fee: quote.fee });
     if (!r.ok) { notify(r.error || "The clinic couldn't treat you."); return; }
+    staff("doctor", "discharge", 52);
     leaveShop();
     if (r.billed) popUp(-r.billed, "hospital treatment (billed)");
     popUp(null, "Treated: back to full health", 3.6);

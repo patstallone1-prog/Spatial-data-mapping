@@ -135,6 +135,8 @@ def peek(folder, name, seconds=25):
     time.sleep(seconds)
     p.kill()
     rows = [r[2:] for r in (folder / name / "so-far.log").read_text(encoding="utf-8", errors="replace").splitlines() if r.startswith("@@") and r.endswith("}")]
+    asked = {(q := json.loads(line))["id"]: q for line in open(json.loads((folder / "jobs.json").read_text()).get(name, {}).get("requests", folder / name / "requests.jsonl"), encoding="utf-8")}
+    rows = [json.dumps({**{k: v for k, v in asked[a["id"]].items() if k not in ("system", "user", "max")}, **a}, ensure_ascii=False) for a in map(json.loads, rows)]
     (folder / name / "so-far.jsonl").write_text("\n".join(rows) + "\n", encoding="utf-8")
     print(name, len(rows), "so far")
 
