@@ -300,7 +300,7 @@ export function createTalkBar(v) {
     if (!s) return;
     const near = people.filter((e) => e.person && !e.ride && !e.fall && Math.abs(e.x - s.you.x) < 32 && Math.abs(e.z - s.you.z) < 32 && Boolean(e.indoors) === Boolean(s.you.indoors))
       .map((e) => ({ id: e.id, x: e.x, z: e.z, yaw: e.yaw, moving: Boolean(e.moving), speed: e.speed || 0, down: Boolean(e.down), activity: e.activity, phone: v.onPhone(e), speaking: speaking.has(e.id), pair: Boolean(e.chat && e.talking), entry: e }));
-    for (const { kind, who } of manners.step({ ...s, t: now, people: near, you: { ...s.you, busy: Boolean(S.conv) || s.you.busy } })) { exclaim(kind, who.car ? v.driver?.(who) : who.entry); wronged(kind, who); }
+    for (const { kind, who } of manners.step({ ...s, t: now, people: near, you: { ...s.you, busy: Boolean(S.conv) || s.you.busy } })) { const e = who.car ? v.driver?.(who) : who.entry, busy = speaking.has(e?.id); if (!exclaim(kind, e)) manners.why.set(kind, { t: now, reason: `${who.id} was chosen and did not${busy ? ": speaking already" : ""}` }); wronged(kind, who); }
   }
 
   return {
@@ -308,7 +308,7 @@ export function createTalkBar(v) {
     get talkingTo() { return S.call ? null : S.who?.id || null; },
     mouthOf, exclaim, ring, end, speak, state: S,
     //: Something you have just done, for whoever is near to remark on (street-manners.mjs ``did``).
-    did: (kind, at) => manners.did(kind, at),
+    did: (kind, at) => manners.did(kind, at), why: () => Object.fromEntries(manners.why),
     //: They have something against you from now on ("punched": afraid; "shove": sore).
     wronged: (kind, id) => wronged(kind, { id }),
     //: Someone about to speak as ``role``: when each word of it is said, fetched beforehand (their deeds go by it).

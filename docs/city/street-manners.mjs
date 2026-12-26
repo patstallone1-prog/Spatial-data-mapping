@@ -37,15 +37,19 @@ export function createManners() {
     if (!h || t - h.seen > 0.6) { held.set(key, { from: t, seen: t }); return 0; }
     h.seen = t; return t - h.from;
   }
+  //: The last answer for each kind: who says it, or why nobody does (for checks).
+  const why = new Map();
   function did(kind, at = {}) { queue.push({ kind, at }); if (queue.length > 12) queue.shift(); }
 
   function step(s) {
     const { t, you } = s, people = (s.people || []).filter((q) => !q.down), out = [];
     const say = (kind, who, force = false) => {
-      if (!who) return false;
-      if (!force && !LOUD.has(kind) && t - last < AGAIN.any_s) return false;
-      if (LOUD.has(kind) && t - last < 1.2) return false;
-      if (t - (said.get(who.id) ?? -Infinity) < (LOUD.has(kind) ? 6 : AGAIN.person_s) || t - (kinds.get(kind) ?? -Infinity) < (LOUD.has(kind) ? 3 : AGAIN.kind_s)) return false;
+      const no = (reason) => { why.set(kind, { t, reason }); return false; };
+      if (!who) return no("nobody near who is free to");
+      if (!force && !LOUD.has(kind) && t - last < AGAIN.any_s) return no("somebody has just spoken");
+      if (LOUD.has(kind) && t - last < 1.2) return no("somebody is speaking this second");
+      if (t - (said.get(who.id) ?? -Infinity) < (LOUD.has(kind) ? 6 : AGAIN.person_s) || t - (kinds.get(kind) ?? -Infinity) < (LOUD.has(kind) ? 3 : AGAIN.kind_s)) return no("they, or this, only just");
+      why.set(kind, { t, reason: `said by ${who.id}` });
       out.push({ kind, who }); last = t; said.set(who.id, t); kinds.set(kind, t);
       if (said.size > 200) said.delete(said.keys().next().value);
       return true;
@@ -139,5 +143,5 @@ export function createManners() {
     if (held.size > 400) for (const [k, h] of held) if (t - h.seen > 2) held.delete(k);
     return out;
   }
-  return { step, did, get last() { return was; } };
+  return { why, step, did, get last() { return was; } };
 }
