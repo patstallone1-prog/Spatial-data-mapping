@@ -16,6 +16,7 @@ class UStaticMeshComponent;
 class USkeletalMesh;
 class UAnimInstance;
 class AKerbsidePlay;
+class AKerbsideHoops;
 
 /** A wheel of a car (tools/unreal/car_wheels.mjs): the part it is, the point it turns about and its
  *  radius (cm, in the model's frame: its front is -Y), and whether it is steered. */
@@ -190,6 +191,8 @@ public:
 
     /** What the doors, stretchers and light bars of play.mjs are drawn in (KerbsidePlay.h). */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") TSoftObjectPtr<class UMaterialInterface> PlayMaterial;
+    /** The basketball on its courts. */
+    UPROPERTY(Transient) TObjectPtr<AKerbsideHoops> Hoops = nullptr;
     /** A car or a bus there is to get into. */
     struct FTaken
     {

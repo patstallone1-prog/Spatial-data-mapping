@@ -12,6 +12,8 @@ public class KerbsideWorld : ModuleRules
         // request types), its snapshots read as JSON.
         PublicDependencyModuleNames.Add("HTTP");
         PrivateDependencyModuleNames.Add("Json");
+        // The basketball games, asked on every frame (KerbsideHoops.cpp).
+        PrivateDependencyModuleNames.AddRange(new[] { "Sockets", "Networking" });
         // The phone's words, in letters of any size (KerbsidePhone.cpp).
         PrivateDependencyModuleNames.AddRange(new[] { "Slate", "SlateCore" });
         // The tour's frame times (AKerbsideWalker::TakeTour).

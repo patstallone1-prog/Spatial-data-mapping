@@ -58,3 +58,7 @@ Nobody in the city wore an outfit: a body's clips were looked for in the four fo
 up, and every one was turned down as having none (the line-up the outfits were judged in stands them up by itself, and
 did not ask). `FKerbsideGaitClips::Folders` looks far enough, a test holds it, and the live city says at the start how
 many outfits are worn: "80 of 80".
+
+## Players for the courts, 26 December
+
+Six more bodies were made for basketball, and eight of the city's got a player's outfit and shoes: docs/181.

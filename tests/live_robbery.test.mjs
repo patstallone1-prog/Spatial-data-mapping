@@ -1,6 +1,6 @@
 // Robbery, tills and the pistol as the sidecar runs them (server/live/play-robbery.mjs).
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -10,6 +10,9 @@ import { loadDistrict } from "../server/live/district.mjs";
 import { LivePlay } from "../server/live/play.mjs";
 import { crimeInUnreal } from "../server/live/serve.mjs";
 import { LiveCity } from "../server/live/sim.mjs";
+
+//: What you may say to somebody you rob.
+const YOURS = Object.entries(JSON.parse(readFileSync(new URL("../docs/city/npc-script.json", import.meta.url))).service.you).filter(([k]) => k.startsWith("rob")).flatMap(([, v]) => v);
 
 const { R, canon } = loadCity(), CACHE = join(mkdtempSync(join(tmpdir(), "kerbside-robbery-")), "district.json"), BLOCKS = [37.7990, -122.4392, 37.8026, -122.4334], T0 = Date.UTC(2026, 11, 17, 21, 0);
 //: A real world behind it, so what is said is what is booked.
@@ -26,7 +29,7 @@ const beside = async (c) => { await c.step(3); const q = c.play.people.find((e) 
 
 test("a weapon in hand by someone: Rob them, and the one event says it, does it and books it", async () => {
   const c = city(), heard = []; c.play.on("robbery", (e) => heard.push(e.stage)); const q = await beside(c); assert.equal(c.play.snapshot().crime.prompt?.word, "Rob them");
-  const r = await c.play.act({ act: "r" }); assert.ok(r.ok, r.error); assert.equal(heard[0], "threat"); assert.ok(heard.length >= 2); assert.match(c.lines(), /You: (Give me what you have|Your money|Empty your pockets)/); assert.ok(c.spoken().length >= 2, "and is answered aloud"); assert.equal(c.p.offences.at(-1).crime, "robbery"); assert.ok(c.play.reacting.has(q.id), "they do not carry on as before");
+  const r = await c.play.act({ act: "r" }); assert.ok(r.ok, r.error); assert.equal(heard[0], "threat"); assert.ok(heard.length >= 2); assert.ok(YOURS.some((l) => c.lines().includes(`You: ${l.t}`)), c.lines()); assert.ok(c.spoken().length >= 2, "and is answered aloud"); assert.equal(c.p.offences.at(-1).crime, "robbery"); assert.ok(c.play.reacting.has(q.id), "they do not carry on as before");
   c.p.hands = null; await c.step(150); assert.equal(c.play.snapshot().crime.prompt, null, "empty hands: nothing to say");
 });
 test("at a till: whoever works there is at it, and the drawer opens with the words", async () => {

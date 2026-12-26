@@ -444,7 +444,7 @@ def strands_of(o):
         if len(ids) < 4: continue
         p = q[ids]; m = p.mean(0); ax = np.linalg.svd(p - m, full_matrices=False)[2][0]; t = (p - m) @ ax; got.append((p[t <= t.min() + 1e-4].mean(0), p[np.abs(t) <= np.quantile(np.abs(t), 0.25) + 1e-5].mean(0), p[t >= t.max() - 1e-4].mean(0)))
     return got
-look = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "humans.json"))); look = next(p["look"] for p in look if p["name"] == NAME.removesuffix("_b"))
+look = [p for f in ("humans.json", "hoops_players.json") for p in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), f)))]; look = next(p["look"] for p in look if p["name"].removesuffix("_b") == NAME.removesuffix("_b"))
 tint = lambda h: [((int(h[i:i + 2], 16) / 255 + 0.055) / 1.055) ** 2.4 for i in (1, 3, 5)]
 hide = tree([skin])
 for o in fuzz:

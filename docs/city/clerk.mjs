@@ -41,7 +41,7 @@ const KIND_OF = {
   cafe: "cafe", bakery: "bakery", ice_cream: "ice_cream", bar: "bar", grocery: "grocery", convenience: "grocery", liquor: "liquor", wine_shop: "liquor",
   smoke_shop: "liquor", pharmacy: "pharmacy", clinic: "care", dentist: "care", optician: "care", vet: "care", gym: "care", hardware: "hardware", auto_parts: "hardware",
   clothing: "clothing", shoes: "shoes", books: "books", florist: "florist", salon: "beauty", barber: "beauty", nail_salon: "beauty", spa: "beauty", beauty: "beauty",
-  laundry: "shop", dry_cleaner: "shop", hotel: "care", fuel: "fuel", pet: "shop", pet_grooming: "beauty", electronics: "electronics", phone_store: "electronics", gifts: "shop", gallery: "shop",
+  laundry: "shop", dry_cleaner: "shop", hotel: "care", fuel: "fuel", pet: "shop", pet_grooming: "beauty", electronics: "electronics", phone_store: "phone_store", gifts: "shop", gallery: "shop",
   jewelry: "clothing", toys: "shop", bike: "hardware", home: "shop", print_ship: "shop", general: "shop",
 };
 

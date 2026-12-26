@@ -20,6 +20,7 @@
 #include "KerbsideArms.h"
 #include "KerbsideCrime.h"
 #include "KerbsideGlass.h"
+#include "KerbsideHoops.h"
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsideShopFloor.h"
@@ -213,6 +214,13 @@ AKerbsidePlay* AKerbsidePlay::In(const UWorld* World)
     return It ? *It : nullptr;
 }
 
+bool AKerbsidePlay::IsHeld() const
+{
+    // (In a game of basketball every key is the court's: KerbsideHoops.)
+    const AKerbsideHoops* Hoops = City ? City->Hoops.Get() : nullptr;
+    return bHeld || (Hoops && Hoops->IsPlaying());
+}
+
 AKerbsideWalker* AKerbsidePlay::Me() const
 {
     if (Walker.IsValid() && IsAway()) return Walker.Get();
@@ -262,6 +270,12 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     for (const TSharedPtr<FJsonValue>& V : *Arr(Moment, TEXT("lines"))) if (V.IsValid() && V->Type == EJson::String) MomentLines.Add(V->AsString());
     Hints.Reset();
     for (const auto& O : Objects(Play, TEXT("hints"))) if (Hints.Num() < HintsMost) Hints.Add({ Str(O, TEXT("id")), Str(O, TEXT("word")) });
+    if (Now - PickedAt < 1.0 && Hints.Num() == PickedFrom.Num())
+    {
+        bool bOld = true;
+        for (int32 I = 0; I < Hints.Num(); ++I) bOld &= Hints[I].Id == PickedFrom[I];
+        if (bOld) Hints.Reset();
+    }
     ReadPhone(Obj(Play, TEXT("phone")));
     ReadMail(Obj(Play, TEXT("mail")));
     for (const TSharedPtr<FJsonValue>& V : *Arr(Play, TEXT("sold"))) if (V.IsValid() && V->Type == EJson::String) Sold.Add(V->AsString());
@@ -285,6 +299,10 @@ void AKerbsidePlay::ReadYou(const TSharedPtr<FJsonObject>& You)
     if (const double Out = Num(You, TEXT("out")); Out > 0.0 && Out != PutOutAt) { PutOutAt = Out; if (Driving.IsValid()) LeaveCar(); if (!Riding.IsEmpty()) LeaveBus(); }
     AKerbsideWalker* Who = Me();
     if (!Who) return;
+    // "Attack", picked: the city has struck the blow already, and this is it being seen.
+    const int32 Blows = static_cast<int32>(Num(You, TEXT("swing")));
+    if (Swung >= 0 && Blows > Swung) Who->PlayAct(TEXT("PunchCross"));
+    Swung = Blows;
     const TSharedPtr<FJsonObject> Place = Obj(You, TEXT("place"));
     const bool bHold = !Str(You, TEXT("hold")).IsEmpty(), bGone = Flag(You, TEXT("hidden"));
     if (Place.IsValid())
@@ -416,16 +434,24 @@ void AKerbsidePlay::ReadVoices(const TSharedPtr<FJsonObject>& Play)
         Now.Add(N);
         const FVector At(Num(O, TEXT("x")), Num(O, TEXT("y")), 0.0);
         const float Gain = Float(O, TEXT("gain"));
+        const bool bStop = Flag(O, TEXT("stop"));
+        if (bStop) Hushed.Add(N);
+        // Somebody's next line cuts off the one before it: nobody says two things at once.
+        if (const FString Speaker = Str(O, TEXT("key")); !Speaker.IsEmpty() && !Said.Contains(N))
+        {
+            int32& Last = LastOf.FindOrAdd(Speaker, N);
+            if (Last < N) { Hush(Last, .18f); Last = N; }   // (as long as one snapshot may be late: a line said to its end keeps its end)
+        }
         if (Said.Contains(N))
         {
             if (const TWeakObjectPtr<UAudioComponent>* Playing = Voices.Find(N); Playing && Playing->IsValid())
             {
-                if (Flag(O, TEXT("stop"))) (*Playing)->FadeOut(.08f, 0.f);
+                if (bStop) Hush(N);
                 else (*Playing)->SetWorldLocation(FVector(At.X, At.Y, (*Playing)->GetComponentLocation().Z));
             }
             continue;
         }
-        if (!City || Flag(O, TEXT("stop")) || Gain <= 0.f) continue;
+        if (!City || bStop || Gain <= 0.f) continue;
         TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
         Request->SetURL(FString::Printf(TEXT("%s/voice?n=%d"), *City->SidecarUrl, N));
         Request->SetVerb(TEXT("GET"));
@@ -439,11 +465,19 @@ void AKerbsidePlay::ReadVoices(const TSharedPtr<FJsonObject>& Play)
     }
     Said = MoveTemp(Now);
     for (auto It = Voices.CreateIterator(); It; ++It) if (!It.Value().IsValid()) It.RemoveCurrent();
+    if (LastOf.Num() > 200) LastOf.Reset();
+    if (Hushed.Num() > 200) for (auto It = Hushed.CreateIterator(); It; ++It) if (!Said.Contains(*It)) It.RemoveCurrent();
+}
+
+void AKerbsidePlay::Hush(int32 Number, float Seconds)
+{
+    Hushed.Add(Number);
+    if (const TWeakObjectPtr<UAudioComponent>* Playing = Voices.Find(Number); Playing && Playing->IsValid()) (*Playing)->FadeOut(Seconds, 0.f);
 }
 
 void AKerbsidePlay::SayLine(int32 Number, const TArray<uint8>& Ulaw, const FVector& At, float Gain)
 {
-    if (Ulaw.Num() < 200 || Ulaw.Num() > VoiceHz * 40) return;
+    if (Hushed.Contains(Number) || Ulaw.Num() < 200 || Ulaw.Num() > VoiceHz * 40) return;
     TArray<uint8> Pcm;
     Pcm.SetNumUninitialized(Ulaw.Num() * 2);
     int16* To = reinterpret_cast<int16*>(Pcm.GetData());
@@ -687,10 +721,10 @@ void AKerbsidePlay::Keys()
     // A pick, while there is one to make: its number (the words are on the screen).
     static const FKey Numbers[HintsMost] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six };
     for (int32 I = 0; I < Hints.Num() && I < HintsMost; ++I)
-        if (PC->WasInputKeyJustPressed(Numbers[I])) { Act(TEXT("pick"), FString::Printf(TEXT("\"id\":%s"), *Quoted(Hints[I].Id))); return; }
+        if (PC->WasInputKeyJustPressed(Numbers[I])) { const FString Id = Hints[I].Id; Pressed(TEXT("pick"), Id); return; }
     if (IsAway() && PC->WasInputKeyJustPressed(EKeys::Enter)) { Use(0.f); return; }
     // T: the phone out, to its home screen, and away (the app's T).
-    if (PC->WasInputKeyJustPressed(EKeys::T) && (IsPhoneOut() || (!bHeld && !IsInCourt())))
+    if (PC->WasInputKeyJustPressed(EKeys::T) && (IsPhoneOut() || (!IsHeld() && !IsInCourt())))
     {
         const bool bOut = !IsPhoneOut();
         PutPhone(bOut);
@@ -698,7 +732,7 @@ void AKerbsidePlay::Keys()
         return;
     }
     // X: a punch (the app's X, empty-handed).
-    if (AKerbsideWalker* Who = Cast<AKerbsideWalker>(PC->GetPawn()); Who && !bHeld && PC->WasInputKeyJustPressed(EKeys::X))
+    if (AKerbsideWalker* Who = Cast<AKerbsideWalker>(PC->GetPawn()); Who && !IsHeld() && PC->WasInputKeyJustPressed(EKeys::X))
     {
         Who->PlayAct(TEXT("PunchCross"));
         Act(TEXT("punch"));
@@ -776,6 +810,7 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
     if (const UKerbsideGlass* Glass = GetWorld()->GetSubsystem<UKerbsideGlass>(); Glass && MomentKind.IsEmpty() && !bPhone) Glass->DrawOn(Hud, Canvas);
     if (const UKerbsideArms* Arms = GetWorld()->GetSubsystem<UKerbsideArms>(); Arms && MomentKind.IsEmpty() && !bPhone) Arms->DrawOn(Hud, Canvas);
     if (const UKerbsideWork* Work = GetWorld()->GetSubsystem<UKerbsideWork>(); Work && MomentKind.IsEmpty() && !bPhone) Work->DrawOn(Hud, Canvas);
+    if (City && City->Hoops && MomentKind.IsEmpty()) City->Hoops->DrawOn(Hud, Canvas);
     const auto Boxed = [&](const FString& Text, float Y, float Scale, const FLinearColor& Colour, float Dark)
     {
         float Wide = 0.f, High = 0.f;

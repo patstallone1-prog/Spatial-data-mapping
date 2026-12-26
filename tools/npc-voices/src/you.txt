@@ -1,0 +1,327 @@
+# The player's own lines, and the two calls that ring for them. Short, and no nicer than anybody else's.
+@serv you rob
+l: Wallet. Phone. Go.
+l: Empty your pockets. Slow.
+l: Whatever you've got. Now.
+l: Give it up. All of it.
+l: Don't talk. Pockets.
+l: You know what this is. Hand it over.
+l: Money. I'm not asking again.
+l: Turn out your pockets. The deep one too.
+@serv you rob_gun
+l: See it? Good. Money.
+l: Hands up. Now one down, slow, and the wallet.
+l: Don't look at my face. Look at this. Wallet.
+l: Everything you've got, or I start counting.
+l: Easy. Nobody's dying over forty bucks. Give it here.
+l: Shut up and pay.
+@serv you till
+l: Hands up. Open the register.
+l: Get your hands up. Open it.
+l: Drawer. Open. Hands where I can see them.
+l: Hands up, and don't touch anything but that drawer.
+l: You're closing early. Hands up, open the drawer.
+l: Up. Hands up. Now open it, slow.
+@serv you till_gun
+l: Hands up! Nobody move. Open the drawer.
+l: Hands. Up. Then the drawer.
+l: Hands in the air, all of you. You, open that.
+l: Hands up, God damn it. The register.
+l: Up! Get them up! Now get it open.
+l: Hands up. It's insured. Open it.
+@serv you sell
+l: What'll you give me for this?
+l: Got something. Don't ask where.
+l: You buying? I'm selling.
+l: Look at this and lie to me.
+l: Fell off a wrist. What's it worth?
+l: Make me an offer. Not a stupid one.
+@serv you sell_car
+l: Brought you one. Engine's still warm.
+l: She's all yours. How much?
+l: What's it worth, no questions?
+l: I got tired of it. Make me an offer.
+l: Runs great. Ask the last guy.
+l: Give me a number before somebody misses it.
+@serv you more
+l: Come on. You're robbing me.
+l: Higher.
+l: That's not a number, that's an insult.
+l: Say it again, but more.
+l: I took a risk for that. Pay for the risk.
+l: Try harder.
+@serv you deal
+l: Done.
+l: Fine. Take it before I think about it.
+l: Yeah, all right. Hand it over.
+l: Deal. Don't spend it all in one lie.
+l: Good enough.
+l: Sold.
+@serv you no
+l: Screw that. I'm keeping it.
+l: Not for that.
+l: I'd rather throw it in the bay.
+l: No. Keep your lunch money.
+l: I've had better offers from a parking meter.
+l: Nope.
+@serv you who
+l: What do you buy?
+l: So what is it you do here?
+l: What are you in the market for?
+l: What's this place supposed to be?
+l: And what do people bring you?
+l: You deal in what, exactly?
+@serv you bye
+l: I was never here.
+l: You didn't see me.
+l: Later.
+l: We never met.
+l: I'm gone.
+l: Don't wait up.
+
+@leave
+y: I'm done here.
+y: Yeah, no. Later.
+y: Got places to be.
+y: That's enough of that.
+y: Great talk. Terrible, actually.
+y: I'm walking away now.
+y: Good luck with all that.
+y: I didn't ask for any of this.
+y: Yeah. I'm gonna go be somewhere else.
+y: Anyway.
+y: I've got to run.
+y: See you around.
+y: Okay. I'm off.
+y: Take it easy.
+y: That's all I had.
+y: I'm late for something. Anything.
+r: Go on, then.
+r: Wow. Fine.
+r: That's what everybody does.
+r: I wasn't finished.
+r: Bye, I guess. Jesus.
+r: I'll tell it to somebody better.
+r: Your loss. The ending's the best part.
+r: Go. I've got a wall I can talk to.
+r: Sure. Leave. Join the club.
+r: Yeah, you've got that walking away kind of face.
+r: Mind the hill.
+r: And don't come back with a question.
+r: Take your time. Oh, you're gone.
+r: See if I care. I don't. See?
+r: Typical.
+r: I liked you better a minute ago.
+
+@call boss
+o: Where are you. Don't say home.
+o: It's me. Guess who didn't show up.
+o: Pick up quicker. I aged.
+o: You're awake. Good. That's step one.
+o: I'm looking at your name on the schedule and I'm not looking at you.
+o: Quick one. Do you still work here?
+o: Hey. There's a fire. It's a small fire. Can you come in?
+o: Don't hang up. I can hear you thinking about hanging up.
+> 1 Listen
+y: What.
+y: Go on. Say it.
+y: You're calling me. It must be bad.
+r: Jess called out, Marco's got a thing with his foot, and I'm wearing the apron. Me.
+r: There's eleven people in line and one of them's my mother.
+r: The delivery came early and it's all fish. Nobody ordered fish.
+r: I've moved you around on the schedule till it ripped.
+r: The health guy's here and he's smiling. I need bodies.
+r: My kid's got a play. She's a tree. I can't miss the tree.
+>> 1 Agree
+y: Fine. I'm coming.
+y: Twenty minutes. Thirty.
+y: Give me twenty. I need pants.
+r: That's the nicest thing you've ever said to me.
+r: Run. Then look like you didn't.
+r: Good. Bring ice.
+r: I'm hanging up before you change your mind.
+r: You're my favorite. Till close.
+>> 3 Ask money
+y: What's it worth?
+y: Double, or I'm asleep.
+y: Say a number, and I'll find my shoes.
+r: It's worth a job.
+r: Time and a half. And lunch. A bad lunch.
+r: Oh, now you do math.
+r: I'll owe you. I owe everybody, get in line.
+>> 3 Refuse
+y: I can't.
+y: Not happening.
+y: I'm off. Look at the sheet. I'm off.
+r: Can't, or you're wearing pajamas?
+r: Okay. I'm writing it down. In pen.
+r: Fine, I'll ask the fish.
+r: Yeah. Worth a shot. I hate you a little.
+> 3 Make excuse
+y: Bad time.
+y: I'm in the middle of something.
+y: Can't talk. There's a thing going on here.
+r: So am I, and it's yours.
+r: Of what? No, don't tell me. I'm management.
+r: Call me back in ten, or don't come back at all. Joking. Am I?
+r: Everybody's in the middle of something. That's why there's a schedule.
+r: Then text me. In words this time.
+> 2 Call sick
+y: I'm sick.
+y: It's my stomach.
+y: You don't want what I've got near the food.
+r: You sound great. You sound like you're outside.
+r: Which end? No. Forget I asked.
+r: Again? What are you eating?
+r: Cough. That's not a cough. That's a door.
+> 4 Insult
+y: You run that place like a yard sale.
+y: No wonder everybody quits on you.
+y: You couldn't schedule a sunrise.
+r: And yet I'm the one with the keys.
+r: Everybody quits. You keep coming back. Think about that.
+r: I'm writing that down, right under your hours. Look, fewer hours.
+r: Say it to my face. Here. In an apron. In twenty minutes.
+>> 1 Apologize
+y: Sorry. I just woke up.
+y: Forget I said that.
+y: That came out wrong. I'm sorry.
+r: Forgotten. Twenty minutes.
+r: I don't forget. But I'm short two people, so.
+r: You're lucky you can cook.
+>> 5 Threaten quitting
+y: One more word and I quit.
+y: I'll walk. You think I won't walk?
+r: Then walk here first. Shoes. Door. Work.
+r: You've quit four times. I've got a jar.
+r: Fine. Who's going to pay your rent, the seagulls?
+
+@call lawyer
+o: It's me. Don't say anything. You've started already.
+o: Your lawyer. Are you alone? Get alone.
+o: I've got your file open on the hood of my car. The wind has a page.
+o: Good, you're not in jail. I had a bet on.
+o: Two minutes. I'm billing you for three.
+o: I need you to answer one question and I need you to answer it badly.
+o: Who's Gary? Why does everybody in this file know Gary?
+> 1 Listen
+y: Go ahead.
+y: I'm listening.
+y: Give it to me straight.
+r: You show up, you wear a collar, you say eleven words. I'll send you the words.
+r: They've got a witness. She's ninety, and she's fantastic. That's a problem.
+r: Whatever you've posted anywhere, take it down. Then take down the picture of you taking it down.
+r: I got the judge I didn't want. Eat a good breakfast.
+r: Don't talk to anyone about this. That includes barbers.
+>> 2 Ask odds
+y: What are my chances?
+y: Just tell me. How bad?
+y: Do I need to buy a toothbrush?
+r: Better than the guy before you. He bit someone.
+r: Ask me again and they go down.
+r: It's a coin. It's a dirty coin.
+r: I've had worse walk out. I've had better go out in a van.
+>> 2 Offer confession
+y: You want to know if I did it?
+y: Should I tell you what happened?
+y: There's a part I didn't tell you.
+r: God, no.
+r: Tell me and I'll have to know it.
+r: Tell your pillow.
+r: I want to know what they can prove. That's a much shorter story.
+> 3 Postpone
+y: Not now.
+y: Can this wait?
+y: I'm on the street. Not a good time.
+r: It can. You can't.
+r: After four. Before five. I nap at five.
+r: Sure. The state of California loves to wait.
+r: Fine. Don't leave town. Don't leave the couch.
+> 2 Ask cost
+y: Is this call free?
+y: How much is this costing me?
+y: Is the clock running on this?
+r: It was, till you asked.
+r: You're at nine minutes, forty of it's me breathing.
+r: Less than bail.
+r: Hang up faster next time.
+> 4 Insult
+y: Did you even go to law school?
+y: The other guy's lawyer returns calls.
+y: I've had better advice from a cab driver.
+r: Twice. The first one burned down.
+r: Then the cab driver can stand next to you on Thursday.
+r: That's hurtful, and it's billable.
+r: He returns calls because he's got no clients.
+>> 1 Apologize
+y: Sorry. I'm scared.
+y: That was the coffee talking.
+y: I take it back. Don't hang up.
+r: Everybody's scared. That's the business.
+r: Good. Scared people wear a tie.
+r: Forget it. My ex-wife's worse, and she's a judge.
+>> 5 Threaten firing
+y: You're fired.
+y: We're done. I'll get somebody else.
+r: You can't afford to fire me. There's a form.
+r: You fired me Monday. See you Thursday.
+r: Okay. Who else has your file and a car that starts?
+
+# Asked a hand (npc-favours.mjs decides; these say so).
+@serv favour help
+l: Fine. Before I think about it.
+l: All right. You've got me till I get bored.
+l: Yeah, go on. I was only going home.
+l: Quick. And we never talk about it.
+l: Okay. But you're telling people I was nice.
+l: Sure. My back's already ruined.
+l: Go. Lead. I'm right behind you, I hate it here.
+l: This better come with a story.
+l: Damn it. Fine. You've got that face.
+l: One time. This is the one time.
+l: You're lucky. I had a sandwich, I'm in a good mood.
+l: Yeah. All right. What's the worst that could happen, don't answer that.
+@serv favour argue
+l: Depends. How long, and who's watching?
+l: That's a lot, from somebody whose name I don't know.
+l: Ask me again, but worry more.
+l: And I get what? Say it out loud, so we both hear it.
+l: Half. I'll do half of that.
+l: I did somebody a favor once. He's got my drill.
+l: Make it sound shorter.
+l: Is it legal? Don't tell me. Is it far?
+l: Maybe. Talk me into it, you've got till the light changes.
+l: You're going to have to want it more than that.
+@serv favour argue_pay
+l: Not for free. What am I, a charity?
+l: For money. I'd do it for money.
+l: I've got a price. It's not a mean one.
+l: Put something in my hand and ask me again.
+l: My time's cheap. It's not nothing.
+l: Everybody wants a hand. Nobody wants to rent one.
+l: Sure. That'll cost you.
+l: I'll do it. There's a fee. There's always been a fee.
+l: Cash. Then I'll care.
+l: Now you're asking me to work. Work's got a number on it.
+@serv favour refuse
+l: No. God, no.
+l: Nope. I just got these shoes.
+l: I'd love to. That's a lie. No.
+l: Ask him. He looks strong and stupid.
+l: I don't even do that for my brother.
+l: Can't. I've got a thing. It's called my life.
+l: Hell no.
+l: Try somebody with a soft heart. She's usually on the corner.
+l: I helped a guy once. Never again. He's in my will now.
+l: Not with this knee.
+l: You want that done? So does everybody. No.
+l: Funny. No.
+@serv favour ignore
+l: Hm? No.
+l: I don't speak that.
+l: Not you.
+l: He's talking to somebody. It isn't me.
+l: Whatever it is, I gave last week.
+l: Nah.
+l: I'm not here.
+l: Keep it moving, I've got nothing.

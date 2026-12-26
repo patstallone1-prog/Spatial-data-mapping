@@ -714,6 +714,9 @@ def main() -> None:
         # What the player hears, the courthouse, and the look of what play.mjs stands in the street.
         import play_setup
         play_setup.install()
+        # The basketball courts, and who plays on them (docs/181).
+        import hoops_setup
+        hoops_setup.install()
         live = live_city_setup.place_live_city(world_now, import_yaw=yaw, signals=live_city_setup.signal_lenses(extras_by_tile))
     globe = cesium_setup.place(actors, manifest)
     # The bay with waves, ponds, the view under water and swimming (water.json; water_setup.py).

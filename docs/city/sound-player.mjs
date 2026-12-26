@@ -7,7 +7,7 @@
 // * The files are fetched when first wanted and kept decoded up to KEEP_BYTES, the least lately
 //   heard let go first: the page's own memory governor counts them like anything else.
 // * Volumes are in the browser's own storage: {volume, street, people, you}, each 0 to 10.
-import { FADE_IN_S, FADE_OUT_S, GLIDE_S, NOTCHES, choose } from "./sound-levels.mjs";
+import { CUT_S, FADE_IN_S, FADE_OUT_S, GLIDE_S, NOTCHES, choose } from "./sound-levels.mjs";
 import { Soundscape } from "./soundscape.mjs";
 
 const RATE = 32000, KEEP_BYTES = 36e6, STORE = "kerbside.sound", EVERY_S = 0.1, LATE_S = 1.2;
@@ -107,13 +107,14 @@ export function createSound({ base = new URL("./", import.meta.url), storage = g
     if (v.low) v.low.frequency.setTargetAtTime(m.hz, now, 0.2);
     if (v.node && v.loop && v.s.rate) v.node.playbackRate.setTargetAtTime(v.s.rate, now, 0.25);
   }
-  function fade(v) {
+  //: (Speech is cut within CUT_S: what comes next does not wait for it.)
+  function fade(v, secs = v.speech ? CUT_S : FADE_OUT_S) {
     if (v.going) return;
     v.going = true; voices.delete(v.key);
     if (!v.node) { drop(v); return; }
     const now = ac.currentTime;
-    v.gain.gain.cancelScheduledValues(now); v.gain.gain.setTargetAtTime(0, now, FADE_OUT_S / 3.5);
-    setTimeout(() => drop(v), FADE_OUT_S * 1000 + 80);
+    v.gain.gain.cancelScheduledValues(now); v.gain.gain.setTargetAtTime(0, now, secs / 3.5);
+    setTimeout(() => drop(v), secs * 1000 + (v.speech ? 10 : 80));
   }
   const once = new Map();       // the ones played through that are still going: key -> their source, moved with what they follow
 
@@ -123,6 +124,8 @@ export function createSound({ base = new URL("./", import.meta.url), storage = g
     get level() { return ac?.state || "none"; },
     set(k, v) { if (!(k in volumes)) return; volumes[k] = Math.max(0, Math.min(NOTCHES, Math.round(v))); try { storage?.setItem(STORE, JSON.stringify(volumes)); } catch { /* not kept */ } },
     hear: (kind, at, o) => (ac && volumes.volume > 0 ? scape.hear(kind, at, o) : false),
+    //: Fetched before it is wanted (what somebody may cry out: talk-bar.mjs).
+    warm(url) { if (ac && volumes.volume > 0) { const b = bufferOf(url); b.at = ac.currentTime; } },
     //: Someone speaking: a stretch of a recorded pack (docs/163), at them, followed as they move.
     //: ``onstart(t)`` as it begins; returns {time()} -- seconds into it, null once done.
     say({ key, url, offset, length, at, db = 66, onstart = null }) {

@@ -239,3 +239,10 @@ test("the click's aim is said before the click, in full every time, over the pla
   // Never at the wheel.
   assert.ok(!affordances(at({ mode: "drive", aim: { label: "x", ok: true } })).some((a) => a.id === "aim"));
 });
+
+test("somebody in front goes by their name, a thing by what it is", async () => {
+  const { CONTROLS } = await import("../docs/city/affordances.mjs");
+  const swing = CONTROLS.find((c) => c.id === "swing"), said = (thing) => swing.label({ mode: "walk", front: { thing } });
+  assert.equal(said({ name: "Marco Rivera", person: true }), "Punch Marco Rivera");
+  assert.equal(said({ name: "Bench" }), "Punch the bench");
+});
