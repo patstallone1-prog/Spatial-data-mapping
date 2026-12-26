@@ -52,7 +52,7 @@ def shown(section, key, tag=""):
     """The lines of ours that a request is shown: its own moment's, or the manner's."""
     r, bits = rng("shown", key), section.split(".")
     if bits[0] == "talk":
-        own = OURS.get("talk.x.reply", []) if bits[-1] != "o" else OURS.get(section, []) if section in PLAIN else [t for k in sorted(PLAIN) if k.startswith("talk.") and k.endswith(".o") and k != "talk.kid.o" for t in OURS[k]]
+        own = OURS.get(section, []) + r.sample(OURS.get("talk.x.reply", []), 4) if bits[-1] != "o" else OURS.get(section, []) if section in PLAIN else [t for k in sorted(PLAIN) if k.startswith("talk.") and k.endswith(".o") and k != "talk.kid.o" for t in OURS[k]]
     elif bits[0] == "clerk":
         own = OURS.get(section, []) + r.sample(OURS.get(f"clerk.any.{bits[2]}", []), 5)
     else:
