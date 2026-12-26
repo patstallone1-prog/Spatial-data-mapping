@@ -22,8 +22,9 @@ for (const [n, q] of pick.entries()) {
     row.heard.push([`a six-pack: ${r?.ok ? "sold" : r?.error}`, what(said())]);
     if (c.kitchensHere().length) {
       // (Its own kitchen, with nothing left in the pantry: what is asked for is off its menu.)
-      const ks = c.kitchensHere(), k = ks[0], dish = ks.flatMap((x) => (x.menu || []).map((d) => d.item || d.id))[0];
-      for (const x of ks) for (const i of Object.keys(x.pantry || {})) x.pantry[i] = 0;
+      const ks = c.kitchensHere();
+      for (const x of ks) { x.pantry = {}; x.incoming = []; }
+      const dish = { american: "burger_fries", pizza: "pizza_slice", mexican: "burrito", diner: "pancakes", italian: "pasta_dish", cafe: "sandwich" }[q.kind] || "salad";
       const r2 = dish ? await c.orderHere([{ item: dish, qty: 1 }]) : null; await kb.sleep(900);
       row.heard.push([`${dish} from ${k ? "an empty" : "no"} kitchen: ${r2?.ok ? "sold" : r2?.error}`, what(said())]);
     }

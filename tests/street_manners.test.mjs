@@ -84,3 +84,15 @@ test("nobody stands mute at a crash or a shot, however lately somebody spoke", (
     assert.deepEqual(out.slice(0, 2), ["litter", danger]);
   }
 });
+
+test("run past them and then swing, shove or hit: they cry out, though they spoke a moment ago", () => {
+  for (const [done, want] of [["swing", "fist"], ["shove", "shove"], ["punch", "punched"], ["crash", "crash"]]) {
+    const M = createManners(), out = [];
+    for (let t = 0; t < 6; t += 0.05) {
+      const by = t > 1 && t < 1.2;
+      if (Math.abs(t - 1.6) < 0.026) M.did(done, { id: done === "crash" ? null : "a", x: 0, z: 0 });
+      out.push(...M.step({ t, you: you({ x: t < 1 ? 60 : 0.9, speed: by ? 6 : 0 }), people: [someone({ x: 0, z: 0, yaw: 0 })], vehicles: [] }).map((e) => e.kind));
+    }
+    assert.deepEqual(out.slice(0, 2), ["run_past", want]);
+  }
+});

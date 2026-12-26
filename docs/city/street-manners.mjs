@@ -19,7 +19,7 @@ export const AGAIN = { person_s: 40, any_s: 4.5, kind_s: 14 };
 export const HOLD = { block: 1.3, stare: 5, too_close: 3, follow: 14, doorway: 3.5, block_car: 2.2, car_block: 6, eavesdrop: 4.5, queue: 9, light: 8, yard: 6, film: 1.5, arrest: 1 };
 const HEAR_M = 14, DANGER_M = 11, AFTER_SHOT = [5, 12];
 //: What is said at once over whatever else is going on.
-const LOUD = new Set(["shot", "after_shot", "crash", "gun_out", "punched", "ran_over", "sidewalk_car", "near_miss", "fist"]);
+const LOUD = new Set(["shot", "after_shot", "crash", "gun_out", "punched", "ran_over", "sidewalk_car", "near_miss", "fist", "shove"]);
 
 const fwd = (yaw) => ({ x: -Math.sin(yaw), z: -Math.cos(yaw) });
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -38,26 +38,30 @@ export function createManners() {
     h.seen = t; return t - h.from;
   }
   //: The last answer for each kind: who says it, or why nobody does (for checks).
-  const why = new Map();
+  const why = new Map(), cried = new Map();
+  let lastLoud = -Infinity;
   function did(kind, at = {}) { queue.push({ kind, at }); if (queue.length > 12) queue.shift(); }
 
   function step(s) {
     const { t, you } = s, people = (s.people || []).filter((q) => !q.down), out = [];
+    // (Danger waits for nothing but other danger: a word about your running past does not use up the cry when you swing.)
+    const lately = (kind, q) => (LOUD.has(kind) ? t - (cried.get(q.id) ?? -Infinity) < 6 : t - (said.get(q.id) ?? -Infinity) < AGAIN.person_s);
     const say = (kind, who, force = false) => {
       const no = (reason) => { why.set(kind, { t, reason }); return false; };
       if (!who) return no("nobody near who is free to");
       if (!force && !LOUD.has(kind) && t - last < AGAIN.any_s) return no("somebody has just spoken");
-      if (LOUD.has(kind) && t - last < 1.2) return no("somebody is speaking this second");
-      if (t - (said.get(who.id) ?? -Infinity) < (LOUD.has(kind) ? 6 : AGAIN.person_s) || t - (kinds.get(kind) ?? -Infinity) < (LOUD.has(kind) ? 3 : AGAIN.kind_s)) return no("they, or this, only just");
+      if (LOUD.has(kind) && t - lastLoud < 1.2) return no("somebody is crying out this second");
+      if (lately(kind, who) || t - (kinds.get(kind) ?? -Infinity) < (LOUD.has(kind) ? 3 : AGAIN.kind_s)) return no("they, or this, only just");
       why.set(kind, { t, reason: `said by ${who.id}` });
       out.push({ kind, who }); last = t; said.set(who.id, t); kinds.set(kind, t);
+      if (LOUD.has(kind)) { lastLoud = t; cried.set(who.id, t); if (cried.size > 200) cried.delete(cried.keys().next().value); }
       if (said.size > 200) said.delete(said.keys().next().value);
       return true;
     };
     const nearest = (at, reach, but = null, want = () => true) => { let best = null, bd = reach; for (const q of people) { if (q.id === but || !want(q)) continue; const d = far(q, at); if (d < bd) { bd = d; best = q; } } return best; };
     const here = you.at || you;
     //: Whoever is nearest of those who have not only just spoken: one who has does not keep the rest quiet.
-    const ready = (kind) => (q) => (LOUD.has(kind) || !q.speaking) && t - (said.get(q.id) ?? -Infinity) >= (LOUD.has(kind) ? 6 : AGAIN.person_s);
+    const ready = (kind) => (q) => (LOUD.has(kind) || !q.speaking) && !lately(kind, q);
     const bystander = (kind, at, reach, but = null) => say(kind, nearest(at, reach, but, ready(kind)));
 
     // ---- what was done at once ------------------------------------------------------------------------
