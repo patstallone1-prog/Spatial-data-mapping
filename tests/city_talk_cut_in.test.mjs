@@ -91,3 +91,14 @@ test("the telephone rings: 1 answers and 2 lets it go, and either is off the scr
     assert.deepEqual(c.shown.hints.map((q) => q.word), ["Answer", "Ignore"]); assert.ok(c.bar.pickNth(n)); assert.equal(c.shown.hints.length, 0); assert.equal(Boolean(c.bar.state.call), n === 1); assert.ok(!c.bar.state.ringing);
   }
 });
+test("a number picks a choice and leaves the hand as it was: no slot is taken by 1 to 8 while there are choices, nor by a second press just after", () => {
+  const src = fs.readFileSync(new URL("../docs/city/view.mjs", import.meta.url), "utf8"), from = src.indexOf("    if (/^[1-8]$/.test(e.key) && !panel"), end = src.indexOf("    // In court the arrows walk", from), at = { t: 0, up: 3, box: null, picked: [], slots: [] };
+  assert.ok(from > 0 && end > from);
+  const key = new Function("e", "at", `const panel = null, phoneUI = null, CHOSE_MS = 600, performance = { now: () => at.t }, clerk = { el: at.box, options: at.box }, clerkPick = (n) => { if (!at.box?.[n - 1]) return false; at.picked.push("box" + n); at.box = null; return true; }, talkBar = { get offered() { return at.up; }, pickNth: (n) => { if (n > at.up) return false; at.picked.push(n); at.up = 0; return true; } };
+    let choseAt = at.chose ?? -Infinity; try {\n${src.slice(from, end)}\n } finally { at.chose = choseAt; } at.slots.push(Number(e.key));`), press = (k) => key({ key: String(k), preventDefault() {} }, at);
+  press(7); press(5); assert.deepEqual([at.picked, at.slots], [[], []], "a number with no choice does nothing");
+  press(2); assert.deepEqual([at.picked, at.slots], [[2], []]); at.t = 300; press(2); assert.deepEqual(at.slots, [], "pressed twice");
+  at.t = 1200; press(2); assert.deepEqual(at.slots, [2], "and then the bar has its numbers back");
+  at.box = ["a", "b"]; press(1); assert.deepEqual([at.picked, at.slots], [[2, "box1"], [2]]);
+  assert.match(src, /body:has\(#city-say \.hints\) #city-bar \.slot:not\(\.hands\) em,body:has\(#city-clerk \.say\)[^{]*\{visibility:hidden\}/);
+});

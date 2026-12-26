@@ -11755,11 +11755,20 @@ diffuseColor.rgb *= kbCloth;`);
     r: () => toolWorkKey(true), y: () => answerKey(true), n: () => answerKey(false),
   };
   for (let i = 0; i < BAR; i += 1) KEYS[String(i + 1)] = () => selectSlot(i);
+  //: When a choice was last picked by its number, and how long after it the numbers stay off the bar.
+  const CHOSE_MS = 600;
+  let choseAt = -Infinity;
   addEventListener("keydown", (e) => {
     if (e.key === "Shift") { if (!typing(e.target)) body.sprintHeld = true; return; }
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || !ctx.enabled()) return;
     // Something to say or do on the screen: its number does it (talk-bar.mjs), before the bar of what you carry.
-    if (/^[1-6]$/.test(e.key) && !panel && !phoneUI?.isOpen?.() && (clerkPick(Number(e.key)) || talkBar?.pickNth(Number(e.key)))) { e.preventDefault(); return; }
+    // One number means one thing: while there are choices (and for a moment after one, should the key be
+    // pressed twice) no number takes anything into your hand, and the bar's own numbers are not shown.
+    if (/^[1-8]$/.test(e.key) && !panel && !phoneUI?.isOpen?.()) {
+      const n = Number(e.key), up = clerk.el ? clerk.options?.length || 0 : talkBar?.offered || 0;
+      if (up && (clerkPick(n) || talkBar?.pickNth(n))) choseAt = performance.now();
+      if (up || performance.now() - choseAt < CHOSE_MS) { e.preventDefault(); return; }
+    }
     // In court the arrows walk and Space moves the hearing on (court-session.mjs); in cuffs, or
     // down where a car left you, nothing.
     if (court.active || police.locked || hurt.locked || hoops.active) return;
@@ -11925,6 +11934,7 @@ ${HOMES_CSS}
 #city-bar .slot{position:relative;width:54px;height:54px;border:2px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);border-radius:7px;padding:3px;color:#fff;cursor:pointer;font:9px/1.05 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;overflow:hidden}
 #city-bar .slot.on{border-color:#ffd166;background:rgba(255,209,102,.18)}#city-bar .slot.hands{width:62px;margin-right:8px;border-style:dashed}#city-bar .slot.hands.on{border-style:solid}#city-bar.carrying .slot:not(.hands){opacity:.55}#city-bar.carrying .slot.on:not(.hands){border-color:rgba(255,255,255,.18);background:rgba(255,255,255,.06)}
 #city-bar .slot em{position:absolute;left:3px;top:2px;font:600 9px/1 ui-monospace,monospace;opacity:.8;font-style:normal}
+body:has(#city-say .hints) #city-bar .slot:not(.hands) em,body:has(#city-clerk .say) #city-bar .slot:not(.hands) em{visibility:hidden}
 #city-bar .slot i,#city-side .grid .slot i{display:block;width:20px;height:16px;border-radius:3px;margin-bottom:2px}#city-bar .slot i.empty{background:none}
 #city-bar .slot span{max-height:2.1em;overflow:hidden;text-align:center}#city-bar .slot b{position:absolute;right:3px;top:2px;font-size:10px}
 #city-bar .inv{align-self:stretch;border:0;border-radius:7px;background:#1f6feb;color:#fff;font:12px system-ui,sans-serif;padding:0 10px;cursor:pointer}
