@@ -81,3 +81,19 @@ test("a line at another rate is that much shorter, and at its own is left alone"
   const b = Buffer.from(Array.from({ length: 2400 }, (_, i) => (i * 7) % 256));
   assert.equal(atRate(b, 1), b); assert.ok(Math.abs(atRate(b, 1.05).length - 2400 / 1.05) < 3); assert.ok(atRate(b, 0.94).length > 2500);
 });
+
+test("the bar plays a line by its speaker's sliders and the moment, cuts it for the next, and is silent with the words shown where nobody recorded it", async () => {
+  const { createTalkBar } = await import("../docs/city/talk-bar.mjs"), asked = [], shown = []; let t = 0, stopped = 0;
+  const person = { id: "npc:walt", name: "Walt Hume", sex: "m", age: 44, role: "resident", temper: "hothead" }, people = [{ id: person.id, x: 1.2, z: 0, person }];
+  const first = jobs.filter((j) => j.pass === 1 && !j.group.startsWith("react.honk"));
+  const bar = createTalkBar({ h: null, base: "http://localhost/city/", load: async (n) => (n === "npc-voices.json" ? { ...index([]), parts: ["a.json"] } : n === "a.json" ? { packs: packsOf(first) } : read(n)), meta: async () => null, show: (q) => { if (q.line) shown.push(q.line.text); }, me: () => ({ x: 0, z: 0 }), yaw: () => 3.1, speed: () => 1, people: () => people,
+    sound: () => ({ on: true, say: (q) => { asked.push(q); return { time: () => 0, stop: () => { stopped += 1; }, move() {} }; } }), weather: () => "clear", hour: () => 12, personOf: () => person, self: () => ({ id: "!you", sex: "m", age: 30 }),
+    talkTo: () => {}, letGo: () => {}, fmt: String, onPhone: () => false, free: () => true, callers: () => [], caller: () => null });
+  await bar.loading; bar.frame(t += 0.1, 0.1);
+  assert.equal(S.voiceFor(person).key, "m_walt");
+  bar.exclaim("bump", people[0]); const a = asked.at(-1); assert.match(a.url, /p\.m_walt/);
+  bar.frame(t += 0.1, 0.1); bar.exclaim("near_miss", people[0]); const b = asked.at(-1);
+  assert.equal(stopped, 1, "the first is cut at once"); assert.ok(b.db > a.db, "nearly run over, he is louder than when bumped"); assert.ok(b.rate >= 0.92 && b.rate <= 1.09);
+  bar.frame(t += 9, 0.1); const n = asked.length; bar.exclaim("honk", people[0]); bar.frame(t += 0.1, 0.1);
+  assert.equal(asked.length, n, "nobody else's voice for it"); assert.ok(script.react.honk.some((l) => l.t === shown.at(-1)), "but its words are shown");
+});

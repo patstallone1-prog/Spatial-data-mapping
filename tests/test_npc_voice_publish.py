@@ -58,3 +58,15 @@ def test_a_large_index_is_split_and_the_waiting_list_is_left_alone(tmp_path: Pat
     assert json.loads(path.read_text())["parts"] == ["npc-voices-0.json"]
     assert publish.packs_of(path) == packs
     assert waits.exists() and not (tmp_path / "npc-voices-7.json").exists()
+
+
+def test_without_masters_the_samples_come_out_of_the_pages_own_file(tmp_path: Path) -> None:
+    if not publish.shutil.which("ffmpeg"):
+        pytest.skip("no ffmpeg here")
+    sound = (np.sin(np.arange(24_000) / 9) * 9000).astype("<i2").tobytes()
+    publish.subprocess.run(["ffmpeg", "-v", "error", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "-", "-c:a", "libopus", str(tmp_path / "p.webm")], input=sound, check=True)
+    code = publish.ul_of(tmp_path / "p.webm", {"name": "p", "at": [0, 0.85]})
+    assert abs(len(code) - 24_000) < 700
+    assert np.abs(back(np.frombuffer(code[4000:20000], dtype=np.uint8).astype(np.int32))).max() > 6000
+    with pytest.raises(ValueError, match="of sound"):
+        publish.ul_of(tmp_path / "p.webm", {"name": "p", "at": [1.5, 0.85]})
