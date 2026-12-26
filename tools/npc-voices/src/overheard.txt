@@ -919,15 +919,6 @@ a: Bullshit. That was you—
 b: Don't be a dick. I remember.
 a: Fine. I'll buy this time.
 b: No you won't. You never do.
-@over standup types=tech
-a: Still waiting on that merge.
-b: You know how it goes.
-a: Three weeks now, Mike.
-b: Fuck, don't start that.
-a: Don't start what, telling the truth?
-b: It's not my fault the team's slow.
-a: Not your fault you promised it done.
-b: You can't rush good code. Shit.
 @over pivot types=tech
 a: We can't keep doing this.
 b: It's working for now.
@@ -1249,14 +1240,6 @@ a: He's four.
 b: So what, I don't care.
 a: It wasn't on purpose.
 b: Fucking hell, look at it.
-@over nits types=parent
-a: Did yours come home with a letter?
-b: What letter? Oh, no. No.
-a: The whole class. Check behind the ears.
-b: Yours slept at our house Saturday!
-a: I know. That's why I'm calling. Well, I'm not calling. I'm standing here.
-b: They shared a hat! They had one hat!
-a: Don't scratch. Now I'm scratching.
 @over bake_sale types=parent
 a: You need forty by tomorrow?
 b: Yeah, that's what I ordered.

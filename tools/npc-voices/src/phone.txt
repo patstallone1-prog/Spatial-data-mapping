@@ -260,16 +260,6 @@ m: Well, that's not nothing. Is that nothing?
 m: Oh, crap. Crap, that was me. That was my stop.
 stare: It's a knee. Relax.
 close: Somebody's listening. I'll tell you when I'm off.
-@phone on_bus
-m: I can't say it, I'm on the bus.
-m: Because there's forty people on it, Diane.
-m: Fine. It rhymes with pregnant.
-m: No, not me! The other one. The one with the horse.
-m: Everybody's looking at me now. A man's taken his earphones out.
-m: It's not his. It's not even the other one's.
-m: That was my stop. That was my goddamn stop.
-stare: It's not even about you. Look out the window like a person.
-close: There's one right next to me now. Yeah. He wants to know about the horse too.
 @phone crossing
 m: I can't believe they took the wheel.
 m: That's how they do it? Just pop off a wheel?
@@ -312,16 +302,6 @@ m: Did he hang up? He hung up.
 stare: Wait, wait. What? What is it?
 close: You want the phone? You talk to her.
 @phone crossing
-m: I don't need to see them.
-m: It's been twenty years. What could we talk about?
-m: I was there last time. That was enough.
-m: You really think I should go?
-m: They're not my people anymore.
-m: I don't have to prove anything.
-m: Let me call you from the house.
-stare: Is that your car? Then what?
-close: Closer. Go on. Get in my coat.
-@phone crossing
 m: It was everything. I mean, the whole setup.
 m: She kept talking about the menu. The wine list.
 m: Like, I'm supposed to care about that shit.
@@ -329,8 +309,8 @@ m: No, it wasn't the food. It was the way she talked.
 m: Like she was reading from a script. Some goddamn play.
 m: I didn't even finish the appetizer. Walked out.
 m: Yeah, I'm still standing here. Green light. Got to go.
-stare: Oh my God, there's a guy right next to me.
-close: Back the hell up.
+stare: Is that your car? Then what?
+close: Closer. Go on. Get in my coat.
 @phone crossing
 m: I told you, it's in the drain. The whole fucking thing.
 m: Yeah, I know. I can see it from here. Goddamn plumbing.
@@ -339,26 +319,26 @@ m: It's been there since this morning. Won't budge.
 m: I tried the plunger. No luck. Had to stop twice to cough.
 m: I'm just standing here. Light's red. Can't move.
 m: I swear it's still moving. Little pieces coming off.
-m: Right. Right. Tomorrow, then.
-stare: Move along, man. Come on.
-close: Fuck off, I'm on the phone.
+m: Okay, I'm here. I've gotta go.
+stare: Oh my God, there's a guy right next to me.
+close: Back the hell up.
 @phone crossing
 m: The whole family's here? Shit, okay. I can't even.
 m: She won't eat the sandwiches? Fuck's sake, seriously?
 m: Ma's freaking out about the goddamn napkins. Can you believe it?
 m: I told you, I'll be there in twenty. Unless some asshole, oh wait, there's one.
 m: Just get the fucking soup. We're not doing this again.
-m: Just think about it. Okay? Bye.
-stare: You got a problem?
-close: What are you, my shadow?
+m: Right. Right. Tomorrow, then.
+stare: Move along, man. Come on.
+close: Fuck off, I'm on the phone.
 @phone crossing
 m: I'm not saying I want to get rid of it forever. Just until things are, you know.
 m: The light's red, hold on. Shit, car's honking. I told you, I've got to cross.
 m: It's not like I'm selling my firstborn, okay? It's just an old jacket.
 m: You think I'd pawn something important? Come on, it's a leather jacket from 2005.
 m: Fine. You win. I'll keep the damn thing. Happy now? The light's green. Gotta go.
-stare: Hold on a sec. No, I don't have a cigarette.
-close: No, nobody. Just some guy, right up in my ear.
+stare: You got a problem?
+close: What are you, my shadow?
 @phone crossing
 m: I'm at the light. I'm at the light, I'm coming.
 m: Is she crying? Why's she crying?
@@ -376,27 +356,27 @@ m: I'm in line now. Some place downtown. You know the one. The vegan joint.
 m: What do you mean I can't back out? We had a fucking bet, dude.
 m: Fine. Fine. I'll order it. The whole bowl. One big ass soup.
 m: But you better be there. You better be there to watch me choke this down.
-m: Tell her I called.
-stare: Not now.
-close: Hey, hey, hey. Arm's length.
+m: Go. Go, you're gonna be late.
+stare: Hold on a sec. No, I don't have a cigarette.
+close: No, nobody. Just some guy, right up in my ear.
 @phone line_food
 m: No, not again. They keep telling me to hold.
 m: I'm serious, I'm not buying another one.
 m: What do you mean investigation? I want my damn refund.
 m: You don't understand, I'm in line for lunch.
 m: My god, the smell in here is killing me.
-m: I'm not talking about this in the street. Bye.
-stare: I'm gonna move. This guy's all ears.
-close: Can you move over? I'm losing the signal.
+m: Tell her I called.
+stare: Not now.
+close: Hey, hey, hey. Arm's length.
 @phone line_food
 m: That's the thing. I mean, I don't even.
 m: Yeah, I know. I'm in line, can you believe it? Right in the middle of.
 m: No, I'm serious. I'm standing here, ordering for like ten people.
 m: I mean, it's not even for me. It's for her surprise thing.
 m: The whole fucking point was supposed to be secret. Can you believe this?
-m: Okay, stop crying. I'll come over.
-stare: Lady, I'm on the phone. Sir. Whatever. I'm on the phone.
-close: Hang on, I think I'm being mugged. No. He's just standing.
+m: I'm not talking about this in the street. Bye.
+stare: I'm gonna move. This guy's all ears.
+close: Can you move over? I'm losing the signal.
 @phone line_food
 m: I'm here. I'm at the deli. Sandwiches. The family's arguing.
 m: They want turkey. The uncle says it's disrespectful.
@@ -404,9 +384,9 @@ m: Disrespectful? It's a funeral sandwich!
 m: I'm ordering anyway. They'll deal with it.
 m: I don't care. I'm getting pastrami. Who's supposed to pay?
 m: I'll get it. Just get the sandwiches.
-m: You're breaking up. I said you're breaking up! Forget it.
-stare: Hold on. Did you drop something?
-close: Hello. Yes. Phone call. Mine.
+m: Okay, stop crying. I'll come over.
+stare: Lady, I'm on the phone. Sir. Whatever. I'm on the phone.
+close: Hang on, I think I'm being mugged. No. He's just standing.
 @phone line_food
 m: I just want the blender. She can have the couch.
 m: Because it's my blender! It was my grandmother's blender!
@@ -427,8 +407,8 @@ m: What spot?
 m: That tree. The one with the broken branch.
 m: Yes there is! The little one. The crooked one.
 m: Ma, there's no crooked tree by the gym.
-stare: He's still there. No, the guy. He's still there.
-close: You're standing on my bag.
+stare: Hold on. Did you drop something?
+close: Hello. Yes. Phone call. Mine.
 @phone eating_alone
 m: I'm eating, I'm eating, yes. Just a salad.
 m: No no, I'm at the deli.
@@ -436,9 +416,9 @@ m: Well I'm just having a bite.
 m: I'm alone, it's quiet. You know.
 m: Yes, it's good. Crunchy.
 m: No, I'm not hiding.
-m: Bye. Bye. No, bye!
-stare: Get your own phone.
-close: Do you know me? Then why are you here?
+m: That's all I've got. Talk to you Sunday.
+stare: He's still there. No, the guy. He's still there.
+close: You're standing on my bag.
 @phone eating_alone
 m: I'm eating. No, by myself. It's fine.
 m: She took the dog. Yeah. No, she can have him, he likes her.
@@ -467,27 +447,27 @@ m: It's leaking. Yeah. Probably the eggs again. Great.
 m: No, I'm not coming in. I told you, I'm sick.
 m: And I'm hungry. That's why I got all this shit.
 m: What? Yeah. I'll call when I get in. If I get in.
-m: Listen, I've got to hang up. My hands are full.
-stare: Yes? No? Okay, bye.
-close: I'll call you back if he does anything.
+m: Bye. Bye. No, bye!
+stare: Get your own phone.
+close: Do you know me? Then why are you here?
 @phone carrying
 m: No, it's not ruined. It's just - the handle broke off.
 m: It was in the bag with the cans. They, they knocked it around.
 m: It's fine. It's still good. It still works.
 m: I can fix it. I'll fix it. I'll get some glue or something.
 m: I promise I'll replace it. I'll get you a new one.
-m: Ask your brother. Bye.
-stare: Hang on. You want to stand somewhere else?
-close: You're blocking my light.
+m: Listen, I've got to hang up. My hands are full.
+stare: Yes? No? Okay, bye.
+close: I'll call you back if he does anything.
 @phone carrying
 m: Yeah I'm almost there. Just got groceries.
 m: I got a fucking leak in one of these bags.
 m: Okay, okay, I'm listening. I just I don't understand.
 m: Shit, this tomato's rolling out the top.
 m: Well, when you put it like that, I guess I get it.
-m: Okay, okay, okay. I'll do it. Bye.
-stare: Wait, let me walk. Somebody's right on top of me.
-close: Okay, now he's really close.
+m: Ask your brother. Bye.
+stare: Hang on. You want to stand somewhere else?
+close: You're blocking my light.
 @phone carrying
 m: I was just gonna say I think I'm being catfished. No, wait.
 m: Texting this guy for a week. Guy I met at the flea.
@@ -496,9 +476,9 @@ m: No, no, I saw the hands. I swear. Well, I thought.
 m: I mean, who writes like that? I like to watch the sunrise.
 m: I know, right? Like who says that? I like the smell of rain.
 m: No, I'm serious. What if I've been flirting with a granny?
-m: Unbelievable. He just hung up on me.
-stare: Are you recording this?
-close: Step back. Thank you. More.
+m: Okay, okay, okay. I'll do it. Bye.
+stare: Wait, let me walk. Somebody's right on top of me.
+close: Okay, now he's really close.
 @phone carrying
 m: Where are you? You said ten! It's ten!
 m: I've got it. I've got it by myself. It's heavy as shit.
@@ -525,18 +505,18 @@ m: Yeah, I'm checking all the side streets now.
 m: No, I'm not panicking. Just, I swear it was here.
 m: I'm gonna call the tow company again. Maybe they found it.
 m: No, I don't need you to come down. I'll, I'll find it.
-m: Somebody's calling me. I'll call you right back.
-stare: Turn around. Thank you.
-close: Man, you've got no sense of space.
+m: Unbelievable. He just hung up on me.
+stare: Are you recording this?
+close: Step back. Thank you. More.
 @phone lost_car
 m: It's not the red one, I'm looking at the red one.
 m: No, I swear, it was on Polk.
 m: Polk and Geary, the street corner, right by the.
 m: I've walked the whole goddamn block twice.
 m: I'm telling you, it's gone, someone must've towed it.
-m: I love you too. Even though you're wrong. Bye.
-stare: One sec. This isn't for you.
-close: It's none of your damn business.
+m: Somebody's calling me. I'll call you right back.
+stare: Turn around. Thank you.
+close: Man, you've got no sense of space.
 @phone lost_car
 m: I swear I was. Right where that blue truck is now.
 m: I had my keys in my hand. I had the remote.
@@ -544,9 +524,9 @@ m: It's not here. I walked the whole block twice.
 m: Maybe I'm going crazy. Maybe I'm the crazy one.
 m: No, I didn't move it. Who would move my car?
 m: It's gone. It's just gone, that's all.
-m: Okay. Love you. Bye.
-stare: Yeah?
-close: What the hell, man? Room!
+m: I love you too. Even though you're wrong. Bye.
+stare: One sec. This isn't for you.
+close: It's none of your damn business.
 @phone lost_car
 m: It's not here. I'm telling you, it's not here.
 m: I parked it. I was with you! You were in the car!
@@ -582,9 +562,9 @@ m: No, you don't understand.
 m: They put me at a table with the fucking ring bearer.
 m: Can't you just come get me?
 m: What do you mean you're in traffic? I've been here for an hour.
-m: I'm hanging up now.
-stare: What's up, man?
-close: Are you hearing this okay? Should I speak up?
+m: Okay. Love you. Bye.
+stare: Yeah?
+close: What the hell, man? Room!
 @phone parked_car
 m: I'm looking at it. The whole thing.
 m: Hell. Yeah. Right there. By the hip.
@@ -593,9 +573,9 @@ m: It's not a tattoo, man. It's a misspelling.
 m: She said it was art. I said it was stupid.
 m: You should've seen it. Pink and wavy.
 m: Shit, yeah. It said 'peace' with an 'a'.
-m: Yeah. Yeah. Okay. Tonight.
-stare: You lost?
-close: Is there something on my back?
+m: I'm hanging up now.
+stare: What's up, man?
+close: Are you hearing this okay? Should I speak up?
 @phone parked_car
 m: That's what she said, six months ago.
 m: Yeah well I ain't moving in with her sister.
@@ -603,9 +583,9 @@ m: I been married forty years. Thirty-two of em to the same broad.
 m: Hell, she ain't even my wife no more. Not since Reno.
 m: Course she's got a list. Women always got a list.
 m: Well hell, if that's what she wants, let her have it.
-m: Whatever. Fine. Bye.
-stare: Something on my face?
-close: I'm gonna walk. If he follows me, I'm hanging up on you and calling the cops.
+m: Yeah. Yeah. Okay. Tonight.
+stare: You lost?
+close: Is there something on my back?
 @phone parked_car
 m: Well, not a scratch. More like a dent. But a small one.
 m: I mean, the whole side. You said I could borrow it.
@@ -615,9 +595,9 @@ m: But it wasn't my fault, I swear.
 m: I didn't mean to. You know how tight those spots are.
 m: I mean, the dent. The dent is the problem.
 m: It's not that bad though, right? You can hardly see it.
-m: Don't call me back.
-stare: This guy's staring at me. No, I don't owe him anything.
-close: Shoo.
+m: Whatever. Fine. Bye.
+stare: Something on my face?
+close: I'm gonna walk. If he follows me, I'm hanging up on you and calling the cops.
 @phone parked_car
 m: I'm in the car. I just came out.
 m: I don't know. Bad. I think it was bad.
@@ -636,9 +616,9 @@ m: I'm just standing here, trying to read.
 m: This fucking ticket.
 m: And you're telling me you got new shoes.
 m: No, I'm not yelling.
-m: Right. Right. Tomorrow, then.
-stare: I'm not talking about you.
-close: Hey. No. Over there.
+m: Don't call me back.
+stare: This guy's staring at me. No, I don't owe him anything.
+close: Shoo.
 @phone ticket
 m: Yeah, I got one too. From that meter, right there.
 m: I told you I was coming down. Didn't I tell you I was coming down?
@@ -647,9 +627,9 @@ m: It's a hundred dollars. A hundred bucks for being two minutes late.
 m: I'm reading it now. It's on the windshield.
 m: I swear, I swear I had the time wrong. I thought I had till four fifteen.
 m: No, no, I'm not joking. It's right here. Expired parking violation.
-m: Tell her I called.
-stare: You waiting for the phone? It's mine.
-close: You want in on this? He owes me two hundred bucks.
+m: Right. Right. Tomorrow, then.
+stare: I'm not talking about you.
+close: Hey. No. Over there.
 @phone ticket
 m: I'm looking at it again. No, I don't have the time.
 m: The meter's broken. That's what I'm telling you—
@@ -658,9 +638,9 @@ m: They're saying it's a hundred bucks.
 m: I'm not paying it. This is bullshit.
 m: I've got clients coming. I can't just leave it.
 m: You think I wanted to park here? There was nowhere else.
-m: Bye. Bye. No, bye!
-stare: What are you looking at?
-close: Can I finish? Can I just finish?
+m: Tell her I called.
+stare: You waiting for the phone? It's mine.
+close: You want in on this? He owes me two hundred bucks.
 @phone ticket
 m: I can't even, mom. Can you even believe.
 m: What do you mean I'm always late? I'm here!
@@ -668,18 +648,18 @@ m: Well fuck, I'll pay it. Don't start.
 m: I told you, I'm standing right by it.
 m: It's a parking ticket. Some asshole gave me a ticket.
 m: Mom, will you just look at this?
-m: Ask your brother. Bye.
-stare: He's just looking. Like a cow.
-close: Damn, are you cold or something?
+m: Bye. Bye. No, bye!
+stare: What are you looking at?
+close: Can I finish? Can I just finish?
 @phone ticket
 m: I can't fucking believe it. This one's for expired.
 m: No, no, I'm serious. $75 for ten minutes. Ten!
 m: The meter was right there, I swear. Must've been broken.
 m: It's not even in a good spot. Look at this curb.
 m: Yeah, yeah, I know. I'll pay it. It's just, fuck.
-m: Okay. Love you. Bye.
-stare: Hey. Over there. Look over there.
-close: Listen to that. That's him. He's a mouth breather.
+m: Ask your brother. Bye.
+stare: He's just looking. Like a cow.
+close: Damn, are you cold or something?
 @phone ticket
 m: Well, it's not just the ticket. It's the way he wrote it.
 m: You should see how many lines he wrote. Little fucking essay.
@@ -687,18 +667,18 @@ m: Repeat offender. Like he knows me. Like he's keeping a file.
 m: Well, he probably is. Probably sits in his little booth all day.
 m: I know, right? Judging everyone who drives by.
 m: Improperly displayed permit. Like it's a crime or something.
-m: I'm hanging up now.
-stare: There's a weird guy. Don't worry about it.
-close: Don't touch the phone.
+m: Okay. Love you. Bye.
+stare: Hey. Over there. Look over there.
+close: Listen to that. That's him. He's a mouth breather.
 @phone ticket
 m: God, where do I even begin?
 m: I mean, he showed up wearing a sweater vest. A sweater vest.
 m: And then he kept calling me sweetheart.
 m: I swear, I almost threw my drink in his face.
 m: I just left early. Couldn't take it anymore.
-m: Yeah. Yeah. Okay. Tonight.
-stare: Can you not?
-close: Move, or I'll put you on with her.
+m: I'm hanging up now.
+stare: There's a weird guy. Don't worry about it.
+close: Don't touch the phone.
 @phone ticket
 m: Ninety-six dollars. For a curb.
 m: No, listen, I'll pay you, I was coming to pay you, I've just had a setback.
@@ -716,27 +696,27 @@ m: I told you I'm sorry. You don't have to—
 m: I said I'm walking her, not that I'm coming over.
 m: No, I said I was walking her, not you—
 m: She's not yours, she's mine. I'm walking her—
-m: Whatever. Fine. Bye.
-stare: Hang on. Hi. Bye.
-close: Oh, hi. We're standing together now.
+m: Yeah. Yeah. Okay. Tonight.
+stare: Can you not?
+close: Move, or I'll put you on with her.
 @phone dog
 m: No, I said turkey and cheese. The cranberry mustard was their idea.
 m: Yes, but the family's fighting over it now. Again. It's like they don't remember the man.
 m: I'm walking Bess right now. She's got a squirrel skull in her mouth.
 m: No, not again. Last time they argued for hours over the flowers.
 m: Bess just dropped it. Perfect little crater in the sidewalk now.
-m: Don't call me back.
-stare: You want a picture?
-close: Easy, easy. I bruise.
+m: Whatever. Fine. Bye.
+stare: Hang on. Hi. Bye.
+close: Oh, hi. We're standing together now.
 @phone dog
 m: She's got a bone in her mouth. Her favorite kind.
 m: No, I'm serious, mom. Big as my whole hand.
 m: You know Bessie. Wouldn't let go if you tried.
 m: I think she's been digging in the dumpster again.
 m: Well, it's not like she can eat it all at once.
-m: Right. Right. Tomorrow, then.
-stare: Shh. Hold on. He's listening.
-close: I swear this guy wants to hear the end.
+m: Don't call me back.
+stare: You want a picture?
+close: Easy, easy. I bruise.
 @phone dog
 m: No, I'm sure it's today.
 m: She's bringing her whole bedroom.
@@ -744,18 +724,18 @@ m: That's why I'm walking Rex.
 m: He keeps sniffing at the stairs. Smells her stuff.
 m: Probably the dog food. She bought that.
 m: That's what I'm saying. She's moving in.
-m: Tell her I called.
-stare: Mind your own.
-close: What do you think? You heard it all.
+m: Right. Right. Tomorrow, then.
+stare: Shh. Hold on. He's listening.
+close: I swear this guy wants to hear the end.
 @phone running
 m: They're really arguing about the fucking bread? Again?
 m: No, no, I get it, but they're fighting over the fucking butter too?
 m: I mean, it's a funeral, not a goddamn potluck.
 m: Yeah, I'm running. It's fine. Just, try to keep them from killing each other?
 m: They're arguing about the goddamn pickle relish now.
-m: Bye. Bye. No, bye!
-stare: Excuse me, I'm having a fight here.
-close: Give me some air, will you?
+m: Tell her I called.
+stare: Mind your own.
+close: What do you think? You heard it all.
 @phone running
 m: He bought a TV.
 m: No, I'm not kidding. A 65-inch.
@@ -765,9 +745,9 @@ m: Friday was yesterday.
 m: I've been calling all day. No answer.
 m: Probably in the damn store, picking out another one.
 m: I mean, I'm happy for the guy. Just, where's my cut?
-m: Ask your brother. Bye.
-stare: Is it my hair?
-close: He's leaning in. He's actually leaning in.
+m: Bye. Bye. No, bye!
+stare: Excuse me, I'm having a fight here.
+close: Give me some air, will you?
 @phone running
 m: I mean, not even, not even trying to hide it. Right there at the table.
 m: Yeah, and then she, she leaned over to get the salt.
@@ -775,9 +755,9 @@ m: Fucking disgusting. I couldn't, I couldn't take it.
 m: So I just, I just got up and left. Middle of dinner.
 m: I mean, come on. Who does that? What kind of asshole?
 m: She didn't even, she didn't even try to stop me. Fuck her—
-m: Okay. Love you. Bye.
-stare: What? Spit it out.
-close: This is a private conversation. On a public street. I know. Go away.
+m: Ask your brother. Bye.
+stare: Is it my hair?
+close: He's leaning in. He's actually leaning in.
 @phone running
 m: Found a wallet.
 m: By the park. Yeah.
@@ -788,8 +768,8 @@ m: Shit.
 m: No, not gonna leave it.
 m: I'll turn it in.
 m: At the station.
-stare: Wait, I think I know this guy. No. I don't.
-close: Get your ear out of it.
+stare: What? Spit it out.
+close: This is a private conversation. On a public street. I know. Go away.
 @phone running
 m: You're sure? Fuck. Okay. Yeah, I'm running.
 m: I mean, what difference does it make now?
@@ -798,9 +778,9 @@ m: Well, he's gonna flip when he sees everyone.
 m: I mean, he can't flip twice, right?
 m: Fuck, fuck, fuck. I guess we just go with it now.
 m: No, I'm not mad. It's just, shit. This sucks.
-m: Yeah. Yeah. Okay. Tonight.
-stare: Hey, I'm not done. Keep going.
-close: Whoa. Back up.
+m: I'm hanging up now.
+stare: Wait, I think I know this guy. No. I don't.
+close: Get your ear out of it.
 @phone running
 m: Come on, I'm trying to work out.
 m: No, I'm serious. The new lease.
@@ -809,9 +789,9 @@ m: I can't afford that. That's what I'm saying.
 m: So that means either you move.
 m: Or I do. That's the math.
 m: I'm just saying, let's look at the numbers.
-m: Whatever. Fine. Bye.
-stare: Who are you?
-close: Hey! Personal space!
+m: Yeah. Yeah. Okay. Tonight.
+stare: Hey, I'm not done. Keep going.
+close: Whoa. Back up.
 @phone running
 m: Yeah. No. No, I'm home. I'm at home.
 m: I'm out of breath because, because of the stairs.
@@ -837,27 +817,27 @@ m: No, I'm not lying. It's not just dripping, it's goddamn gushing.
 m: I mean, how long's this been going on? I can't sleep with that shit.
 m: What do you mean, you'll send someone? I'm out here right now with the bike.
 m: No, no, I'm not cursing at you. I'm cursing at the ceiling. Or the roof. Or whatever the fuck.
-m: Don't call me back.
-stare: No, I'm still here. There's a guy. He's fine. He's odd, but he's fine.
-close: Get off my shoulder.
+m: Whatever. Fine. Bye.
+stare: Who are you?
+close: Hey! Personal space!
 @phone gym
 m: You bought something? With my money?
 m: A goddamn TV? Come on.
 m: It's a plasma, I bet. It's one of those big fucking plasmas.
 m: You better not be sitting on your ass watching it.
 m: No, no, don't give me that bullshit about needing it. For what?
-m: Right. Right. Tomorrow, then.
-stare: Don't look at me like that.
-close: That's my foot.
+m: Don't call me back.
+stare: No, I'm still here. There's a guy. He's fine. He's odd, but he's fine.
+close: Get off my shoulder.
 @phone gym
 m: There's something in the tub. I told you that.
 m: I know I'm supposed to be at the gym. But this is bigger.
 m: The water's running. I didn't turn it on. That's how I knew.
 m: No, I'm not overreacting. Something's definitely in there.
 m: Fine. Just, get here as soon as you can.
-m: Tell her I called.
-stare: You from the city?
-close: Shit, you scared me.
+m: Right. Right. Tomorrow, then.
+stare: Don't look at me like that.
+close: That's my foot.
 @phone gym
 m: He took me to some place on Valencia.
 m: I'm standing right here, at the gym door.
@@ -865,9 +845,9 @@ m: You know the kind. Dim lighting. One of those.
 m: I'm not even dressed to work out.
 m: He kept talking about his ex-wife.
 m: It's cold out here. My shoulders are killing me.
-m: Bye. Bye. No, bye!
-stare: I see you, you know.
-close: Back the hell up.
+m: Tell her I called.
+stare: You from the city?
+close: Shit, you scared me.
 @phone gym
 m: I'm at the gym. Well, I'm outside it.
 m: Leave him. I said it in June. Leave him.
@@ -885,18 +865,18 @@ m: I didn't have cash, okay? It's not like I—
 m: The whole thing was just weird. I mean, what kind of date is that?
 m: The check came. I reached for it.
 m: She grabbed it first.
-m: Ask your brother. Bye.
-stare: Fuck are you looking at?
-close: You're blocking my light.
+m: Bye. Bye. No, bye!
+stare: I see you, you know.
+close: Back the hell up.
 @phone pushing_child
 m: No, no, I hear you. I just can't believe it.
 m: It's the shoes again? Mother of pearl, the shoes?
 m: Tommy's asleep in the stroller. Don't wake him.
 m: You're listing all my faults? Since when did you keep score?
 m: I'm walking. I'm walking down the same street we used to. Remember?
-m: Okay. Love you. Bye.
-stare: Go stare at the bridge.
-close: Shoo.
+m: Ask your brother. Bye.
+stare: Fuck are you looking at?
+close: You're blocking my light.
 @phone pushing_child
 m: No, she's asleep. She finally went down. Shh.
 m: You can't cancel. You can't cancel on me, it's tonight!
@@ -931,9 +911,9 @@ m: No, it's fine. The kid's asleep. Well, she was—
 m: You want it? It's a glove. A catcher's mitt, actually.
 m: Hell no, I'm not gonna throw it out. It's vintage.
 m: Yeah, the leather's cracked. Little league, baby.
-m: I'm hanging up now.
-stare: Shit, hang on. What, man?
-close: Hey. No. Over there.
+m: Okay. Love you. Bye.
+stare: Go stare at the bridge.
+close: Shoo.
 @phone bike_lock
 m: You're kidding me, that's not fair.
 m: The lock's on the rack, it's just taking forever.
@@ -942,18 +922,18 @@ m: I know, but if I don't get there they'll fire my ass.
 m: I can't even remember what day it is anymore.
 m: Come on, I've covered for you three times this week.
 m: No, I'm not ditching you, I just need more time.
-m: Yeah. Yeah. Okay. Tonight.
-stare: I'll talk quieter. There's some asshole.
-close: Don't touch the phone.
+m: I'm hanging up now.
+stare: Shit, hang on. What, man?
+close: Hey. No. Over there.
 @phone bike_lock
 m: Yes, the whole thing. Lock, wheel, everything. Just gone.
 m: I'm not paranoid! I use the heavy-duty U-lock now. You know that.
 m: The police? Ha. They told me to buy a GPS tracker next time.
 m: I'm serious. This city is getting worse. Every day something new.
 m: No, I'm not exaggerating. You weren't here when the bike was gone.
-m: Whatever. Fine. Bye.
-stare: What the hell do you want?
-close: Easy, easy. I bruise.
+m: Yeah. Yeah. Okay. Tonight.
+stare: I'll talk quieter. There's some asshole.
+close: Don't touch the phone.
 @phone bike_lock
 m: God, he actually bought it. Can you fucking believe it?
 m: I mean, you're supposed to pay me back first.
@@ -961,18 +941,18 @@ m: He's got a new phone? A new phone?
 m: Oh please, don't start with that crap. You know you owe me.
 m: Yeah, I'm locking up. Same spot as always.
 m: Right, like I'm supposed to just forget about it.
-m: Don't call me back.
-stare: Damn, take a seat, why don't you.
-close: Whoa. Back up.
+m: Whatever. Fine. Bye.
+stare: What the hell do you want?
+close: Easy, easy. I bruise.
 @phone bike_lock
 m: It's the bathroom. I told you, it's dripping.
 m: Yeah, I know it's dripping. I can hear it.
 m: No, I didn't call a plumber. You said you'd handle it.
 m: I'm not mad, I'm just, fuck.
 m: It's not the ceiling yet. But it's getting there.
-m: Right. Right. Tomorrow, then.
-stare: Hold on. You need the time? It's late.
-close: Hey! Personal space!
+m: Don't call me back.
+stare: Damn, take a seat, why don't you.
+close: Whoa. Back up.
 @phone bike_lock
 m: Who told her? Who told her?
 m: I've got forty people hiding in a garage on Saturday, Kev!
@@ -1000,9 +980,9 @@ m: I told you, it's fine. I'm out here, having a drink.
 m: The bar? Yeah, the one on Market. Don't worry about it.
 m: No, I'm not drinking too much. Just one.
 m: Mom, I said I'm fine. It's not like I'm doing shots or anything.
-m: Tell her I called.
-stare: Is he with you? Then who's he with?
-close: Get off my shoulder.
+m: Right. Right. Tomorrow, then.
+stare: Hold on. You need the time? It's late.
+close: Hey! Personal space!
 @phone outside_bar
 m: No I'm not crying. It's the cold. I just stepped out.
 m: I swear I didn't mean to be late.
@@ -1010,9 +990,9 @@ m: I know I said I'd be there at eight.
 m: The line was long. The bartender's slow.
 m: I'm having a whiskey. Neat. Yeah it burns.
 m: I know. I know it doesn't help.
-m: Bye. Bye. No, bye!
-stare: Yes, I'm yelling. It's my phone.
-close: That's my foot.
+m: Tell her I called.
+stare: Is he with you? Then who's he with?
+close: Get off my shoulder.
 @phone outside_bar
 m: No shit. I told you that.
 m: It's a fucking leak. In the kitchen.
@@ -1020,9 +1000,9 @@ m: I know it's six. That's why I'm calling.
 m: Yeah, Friday's fine. But you're paying for it.
 m: She's not there? Where'd she go?
 m: Goddamn it. You knew she was taking the dog.
-m: Ask your brother. Bye.
-stare: This is why I don't call from the street.
-close: Shit, you scared me.
+m: Bye. Bye. No, bye!
+stare: Yes, I'm yelling. It's my phone.
+close: That's my foot.
 @phone outside_bar
 m: Well he bought a fucking guitar.
 m: No, I'm not shitting you. It's a goddamn Gibson.
@@ -1030,16 +1010,17 @@ m: Like, who even does that? What, is he twelve?
 m: No, I haven't seen it. He's got it in his room.
 m: I know he's broke. That's why it's hilarious.
 m: Yeah, well, that's why I need that money now.
-stare: Get lost, will you?
-close: Back the hell up.
+m: Ask your brother. Bye.
+stare: This is why I don't call from the street.
+close: Shit, you scared me.
 @phone outside_bar
 m: What time's the wedding?
 m: No, I'm still outside. It's fucking freezing.
 m: Yeah, I know. I'm wearing this dress. It's pink. Pink.
 m: I hate pink. You know I hate pink.
 m: I can see them through the window. All laughing. All dressed up.
-stare: You're creeping me out, man.
-close: You're blocking my light.
+stare: Get lost, will you?
+close: Back the hell up.
 @phone outside_bar
 m: I don't, I don't know how many. It's in the kitchen.
 m: The chair's not broken.
@@ -1047,8 +1028,8 @@ m: Well, it's not like it matters. He's not even using it.
 m: The lamp was hers anyway. I just want the books back.
 m: I'm not asking for anything valuable.
 m: And I paid for the fucking table. I assembled it.
-stare: Whatever you're selling, no.
-close: Shoo.
+stare: You're creeping me out, man.
+close: You're blocking my light.
 @phone outside_bar
 m: I'm outside. I came outside. I can't hear in there.
 m: No, I've had two. Two! Three.
@@ -1075,8 +1056,8 @@ m: Mother of pearl. That's not true. I'm not drunk.
 m: The keys? Yeah. They're in my pocket.
 m: I'm looking at the deli. They have those pickles you like.
 m: No, no, I'm not eating them. I'm just standing here.
-stare: Keep it moving.
-close: Hey. No. Over there.
+stare: Whatever you're selling, no.
+close: Shoo.
 @phone drunk_home
 m: I told you. I fucking knew it. That asshole couldn't keep his mouth shut.
 m: Surprise my ass. There goes the whole damn thing.
@@ -1084,16 +1065,16 @@ m: No, I'm not pissed. I'm, fuck, I'm, just walking.
 m: Yeah, yeah. I'm still on the way home. Shit. My keys are digging into my palm.
 m: She said it was a secret. Goddamn it. I swear I did.
 m: I'll be there soon. Don't worry. We'll, fuck, I don't know. We'll figure something out.
-stare: Can I help you?
-close: Don't touch the phone.
+stare: Keep it moving.
+close: Hey. No. Over there.
 @phone drunk_home
 m: I know, right? Who gives a shit about the sandwiches? It's a funeral.
 m: Exactly. My uncle's dead and they're arguing about roast beef or ham.
 m: I mean, who cares? Nobody's even gonna eat them, they'll just sit there.
 m: They'll be cold and dry by the time anyone gets to them anyway.
 m: I told them, just get the fucking potato chips, who eats sandwiches at a funeral?
-stare: Hang on. Yeah? What?
-close: Easy, easy. I bruise.
+stare: Can I help you?
+close: Don't touch the phone.
 @phone drunk_home
 m: Fuck. Again. He brought her there, to our place.
 m: It's not even been a month. And he's already—
@@ -1101,16 +1082,16 @@ m: She's young. Too young. God, he looks ridiculous.
 m: I should just hang up and go in there. Just, just confront him.
 m: Yeah, maybe I'm drunk. So what? It's not like I, fuck, okay, maybe I am.
 m: No, don't come. Don't. I can do this. I've got the keys. I can—
-stare: You need something?
-close: Whoa. Back up.
+stare: Hang on. Yeah? What?
+close: Easy, easy. I bruise.
 @phone drunk_home
 m: You don't understand. You never did.
 m: It's been over for a while now. You know that.
 m: I'm not saying it to be cruel. It's just true.
 m: What are you still doing here? I mean, come on.
 m: I'm walking home. Yeah, alone. Finally alone.
-stare: Do you mind?
-close: Hey! Personal space!
+stare: You need something?
+close: Whoa. Back up.
 @phone drunk_home
 m: I'm right here, I swear. By the big tree.
 m: The dress is killing me. Literally.
@@ -1118,8 +1099,8 @@ m: I told you I hate tulle. Who wears tulle?
 m: The shoes are worse. These things are weapons.
 m: My feet are bleeding. Not even kidding.
 m: Just come find me. I'll be the drunk bridezilla.
-stare: Is this interesting?
-close: Get off my shoulder.
+stare: Do you mind?
+close: Hey! Personal space!
 @phone drunk_home
 m: I'm calling to say it. Okay? I'm saying it.
 m: I shouldn't have said that about your mother.
@@ -1147,16 +1128,16 @@ m: No, I'm not in a car. I'm outside. God, I hate lying.
 m: It's cold. Yeah, I'm wearing a coat. I'm not trying to freeze my balls off.
 m: Fuck, I'm late, aren't I? For what? For everything.
 m: Hold on. Someone just sat down. Some asshole on the end.
-stare: Quit listening.
-close: That's my foot.
+stare: Is this interesting?
+close: Get off my shoulder.
 @phone bench
 m: You bought a what with my money?
 m: No, I don't remember any sale. You're saying it was a TV?
 m: I didn't authorize any large purchases.
 m: Yeah, yeah I see. So you're telling me I'm on the hook for this?
 m: Find out how much it was. Now. I'll hold.
-stare: Yeah, hi. I'm busy.
-close: Shit, you scared me.
+stare: Quit listening.
+close: That's my foot.
 @phone bench
 m: No, you didn't. I know you didn't.
 m: That was a mistake. That was such a goddamn mistake.
@@ -1165,24 +1146,34 @@ m: I'm sitting on a bench. By the bay. There's a seagull.
 m: Don't start with the list again. We're not doing the list.
 m: You didn't even let me finish. You just hung up.
 m: The wind's picking up. It's getting cold out here.
-stare: You got a problem?
-close: Back the hell up.
+stare: Yeah, hi. I'm busy.
+close: Shit, you scared me.
 @phone bench
 m: I've been calling the wrong number for a week. Like, the whole week.
 m: No, I'm not joking. I've been texting some poor guy.
 m: His name's Keith. He must think I'm insane.
 m: I've told him about my cats, my daughter's wedding.
 m: No, I haven't called the police. I've been too busy calling him!
-stare: Not now.
-close: You're blocking my light.
+stare: You got a problem?
+close: Back the hell up.
 @phone bench
 m: It's been an hour! I'm not waiting all day for some kid to tell me my order number is wrong again!
 m: I know you're looking at it right there! The receipt says six hundred dollars!
 m: Well tell her to look again. Tell her I'm not leaving this bench until she does.
 m: That's right, I'm 70 and I'm not afraid to say I earned my damn money.
 m: You tell her if she doesn't give me my money back I'm coming down there tomorrow!
-stare: Get your own phone.
-close: Shoo.
+stare: Not now.
+close: You're blocking my light.
+@phone bench
+m: Did they call? No. No, not yet.
+m: I've got the phone in my hand. I've got it right here.
+m: They said by two. It's what, ten after?
+m: I know. I know. I'm sitting. I'm sitting down.
+m: What if it's bad? No, but what if it is?
+m: Hang on, that's it buzzing. No. No, it's the pharmacy.
+m: Talk to me about something. Anything. How's the cat?
+stare: I'm waiting on a call. Sit somewhere else.
+close: Just a guy. No. No, they still haven't called.
 @phone bench
 m: No, not the egg. Nobody wants egg.
 m: Because Uncle Ray's allergic. He's coming. I know he's dying, he's still coming.
@@ -1208,8 +1199,8 @@ m: She's still there? At the goddamn bar? With her phone?
 m: I'm parked out front. I can see the sign. It says Pulled Pork.
 m: No, I'm not getting out. I'm not paying fourteen bucks for a sandwich.
 m: Fuck it. I'm just gonna call another app. I'll make the money on the way back.
-stare: Yes? No? Okay, bye.
-close: Hey. No. Over there.
+stare: Get your own phone.
+close: Shoo.
 @phone delivering types=courier
 m: I'm at 220. There's no B. There's no B on it.
 m: I rang it. I rang it twice. An old lady yelled at me.
@@ -1247,14 +1238,23 @@ m: Who picked the caterer? The cousin? He picked the mustard.
 m: No, the cousin's vegetarian. It's his brother.
 m: They want everything on rye. Everything.
 m: I'm in the cab, meter's still running. 28 bucks.
-stare: Are you recording this?
-close: Don't touch the phone.
+stare: Yes? No? Okay, bye.
+close: Hey. No. Over there.
 @phone cab types=busdriver
 m: I got this wallet in the back seat, man. Just sitting there.
 m: Black leather, real nice. Had a driver's license in it. John somebody.
 m: I been driving all night, I ain't even looked at it yet.
 m: I mean, I could turn it in. Or just keep it, right?
 m: Fuck, man, I'm just sitting here thinking about it.
+stare: Are you recording this?
+close: Don't touch the phone.
+@phone cab types=busdriver
+m: I told you, something's in the bath.
+m: Not the sink. The bath.
+m: I know I know. Don't ask me what.
+m: Could be a cat. Could be, I don't know.
+m: Yeah, it's breathing. I hear it.
+m: No, not a baby. Too big for that.
 stare: Turn around. Thank you.
 close: Easy, easy. I bruise.
 @phone cab types=busdriver
