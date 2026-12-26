@@ -24,6 +24,10 @@ USAGES = ("skeletal_mesh", "morph_targets", "nanite", "instanced_static_meshes",
 FLAGS = (
     ("/People/", ("skeletal_mesh", "morph_targets")),
     ("/Characters/", ("skeletal_mesh", "morph_targets")),
+    ("/Hoops/M_HoopsShoe", ("skeletal_mesh",)),
+    ("/Hoops/M_HoopsRing", ()),
+    ("/Hoops/M_HoopsAim", ("instanced_static_meshes",)),
+    ("/Hoops/M_HoopsCord", ("instanced_static_meshes",)),
     # (See-through: Nanite draws no translucent material; its meshes are kept off Nanite.)
     ("Glass", ()),
     ("/Water/M_KerbsideSeawall", ("nanite", "instanced_static_meshes")),

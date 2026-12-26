@@ -14,6 +14,6 @@
   {"name": "hoops_03_hoops", "of": "hoops_03", "top": ["tee", "tee", "rib"], "legs": ["ballshorts", "jogger"], "shoes": ["flight_mid", "crew"], "ways": [["#c65a2a", "#26282f", "#eceae4"], ["#d8a13a", "#26272c", "#1d1e22"], ["#f1ede4", "#1f3a68", "#eceae4"], ["#5b3c88", "#1f2024", "#1d1e22"]]},
   {"name": "hoops_04_hoops", "of": "hoops_04", "top": ["jersey", "tee", "rib"], "legs": ["ballshorts", "jogger"], "shoes": ["knit_low", "crew"], "ways": [["#1d1e22", "#1d1e22", "#eceae4"], ["#2f5a44", "#e6e2d8", "#1d1e22"], ["#9fc3dc", "#1f3a68", "#eceae4"], ["#8a2230", "#e6e2d8", "#1d1e22"]]},
   {"name": "hoops_05_hoops", "of": "hoops_05", "top": ["tee", "tee", "rib"], "legs": ["ballshorts", "jogger"], "shoes": ["court_high", "calf"], "ways": [["#2f5a44", "#e6e2d8", "#eceae4"], ["#1d1e22", "#1d1e22", "#1d1e22"], ["#c65a2a", "#26282f", "#eceae4"], ["#d8a13a", "#26272c", "#1d1e22"]]},
-  {"name": "hoops_06_hoops", "of": "hoops_06", "top": ["jersey", "tee", "rib"], "legs": ["ballshorts", "jogger"], "shoes": ["strap_high", "crew"], "ways": [["#9fc3dc", "#1f3a68", "#eceae4"], ["#8a2230", "#e6e2d8", "#1d1e22"], ["#5b3c88", "#1f2024", "#eceae4"], ["#f1ede4", "#1f3a68", "#1d1e22"]]}
+  {"name": "hoops_06_hoops", "of": "hoops_06", "female": true, "top": ["jersey", "tee", "rib"], "legs": ["ballshorts", "jogger"], "shoes": ["strap_high", "crew"], "ways": [["#9fc3dc", "#1f3a68", "#eceae4"], ["#8a2230", "#e6e2d8", "#1d1e22"], ["#5b3c88", "#1f2024", "#eceae4"], ["#f1ede4", "#1f3a68", "#1d1e22"]]}
  ]
 }
