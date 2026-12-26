@@ -3570,8 +3570,9 @@ export const TRAFFIC = { approach_m: 55, cross_gap_s: 4, tie_s: 1.0, walk_ahead_
   // Two cars that have hit stand ``wreck_s`` (a bump) or ``wreck_hard_s`` (20 mph and over), then drive on.
   wreck_s: 30, wreck_hard_s: 120,
   // (docs/182) One you cannot see and that is not fast (``c.light``: watch.mjs) is thought about every ``light_s``; between, it
-  // goes on as it was going, never into anyone. And the room a car wants clear in front of it as it looks along its way is
-  // longer than its body by ``long_s`` of its speed, and so is one coming across.
+  // goes on as it was going, never into anyone. And to one coming across its way a car is longer than its body by
+  // ``long_s`` of its speed, and that one to it. (For whoever stands or goes ahead as well it only made longer queues: a tenth
+  // slower, and no crash fewer.)
   light_s: 0.25, long_s: 0.25 };
 //: Which segment of ``route`` distance ``d`` is on.
 //: How far back along its way a car drawn short of where the rules have it is looked for (m).
@@ -4728,7 +4729,8 @@ export class Drivers {
         for (let far = c.length * 0.7; far <= need && st.d + far < c.route.length && !met; far += 2.4) {
           // (Changing lanes, it will be further over by then.)
           if (lt0 < 1) st.lt = Math.min(1, lt0 + far / (st.changeLen || T.change_min_m));
-          const q = alongRoute(c.route, st.d + far, st.side), mine = longer > 0.1 ? bodies({ x: q.x - Math.sin(q.yaw) * longer / 2, z: q.z - Math.cos(q.yaw) * longer / 2, yaw: q.yaw }, c.length + longer, w) : bodies(q, c.length, w);
+          const q = alongRoute(c.route, st.d + far, st.side), mine = bodies(q, c.length, w);
+          let long = null;   // (its body as one coming across is to see it: longer to the front)
           st.lt = lt0;
           const t = far / Math.max(2, st.v);
           for (let k = 0; k < moving.length && !met; k += 2) {
@@ -4737,7 +4739,11 @@ export class Drivers {
             const reachD = ost.d + ost.v * t;
             if (Math.abs(op.x - q.x) + Math.abs(op.z - q.z) > ost.v * t + c.length + op.c.length + 3) continue;
             const then = alongRoute(op.c.route, Math.min(op.c.route.length, reachD), ost.side);
-            if (into(mine, bodies(then, op.c.length + (same ? 0 : ost.v * (T.long_s || 0)), op.c.width || 1.9)) <= 0.12) continue;
+            if (into(mine, bodies(then, op.c.length, op.c.width || 1.9)) <= 0.12) {
+              if (same || !(longer > 0.1)) continue;
+              long ||= bodies({ x: q.x - Math.sin(q.yaw) * longer / 2, z: q.z - Math.cos(q.yaw) * longer / 2, yaw: q.yaw }, c.length + longer, w);
+              if (into(long, bodies(then, op.c.length + ost.v * T.long_s, op.c.width || 1.9)) <= 0.12) continue;
+            }
             const lead = (op.x - here.x) * fx + (op.z - here.z) * fz;
             if (same) {
               // The one in front goes first; abreast, the one whose name comes first.
@@ -5208,6 +5214,8 @@ export class Drivers {
   coast(c, st, here, dt, tsec, { pos, pgrid, cellKey, PCELL, people, bodies, blocking, withCar, place, unplace, out }) {
     const was = st.comes !== undefined && this.comingWas.get(st.comes)?.get(c.id), keep = () => { if (!was) return; let m = this.coming.get(st.comes); if (!m) this.coming.set(st.comes, m = new Map()); m.set(c.id, was); };
     if (st.v < 0.05 && st.aim === 0) {
+      // (The one ahead moves off: so does this one, now.)
+      if (st.reason === "the car ahead" && (this.cars.get(st.leader)?.v || 0) > 0.05) return false;
       st.stood = (st.stood || 0) + dt; if (st.reason === "the car ahead") st.still = (st.still || 0) + dt;
       if (/someone|you/.test(st.reason || "")) st.pedT = (st.pedT || 0) + dt;
       keep(); out.push({ ...st.said, v: 0, braking: false }); return true;

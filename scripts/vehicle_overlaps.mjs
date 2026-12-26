@@ -53,7 +53,7 @@ export async function overlaps({ minutes = 10, seed = 0, how = "quiet", area = [
     const live = new LiveCity({ R, district: loadDistrict({ R, canon, area, ground, ...(cachePath ? { cachePath } : {}) }), now: () => at.ms, ground });
     const play = (live.play = new LivePlay({ R, live, now: () => at.ms, random: r, self: () => null, home: () => ({ x: live.player.x, z: live.player.z, yaw: 0 }), send: async () => ({ ok: true, fines: [], named: [], dispatch: true }) }));
     if (!people) { live.framePeople = () => []; const begin = live.city.scanBegin; live.city.scanBegin = function (...a) { begin.apply(this, a); this._scan.P = []; }; }
-    const cost = [], law = [], hits = [], moved = new Map(), flow = [0, 0, 0];
+    const cost = [], law = [], hits = [], moved = new Map(), flow = [0, 0, 0, 0, 0];
     { const D = live.drivers, was = D.step; D.step = function (...a) { const t0 = process.hrtime.bigint(), o = was.apply(this, a); law.push(Number(process.hrtime.bigint() - t0) / 1e6); for (const h of o.hits || []) if (!h.player) { hits.push({ t: at.ms - T0, ...h }); } return o; }; }
     const S = live.streets, inCity = (q) => q.x > -1935 && q.x < -1310 && q.z > -590 && q.z < -310,   // (the tiles that are built, 60 m in from their edge, and as far as is told of in from the edge of ``area``, where every car that leaves it stands on one point)
       mid = { x: -1620, z: -450 }, nodes = [...S.reach].filter((i) => inCity(S.nodes[i]) && Math.hypot(S.nodes[i].x - mid.x, S.nodes[i].z - mid.z) < 420);
@@ -88,12 +88,12 @@ export async function overlaps({ minutes = 10, seed = 0, how = "quiet", area = [
         cars += live.vehicles.filter((v) => v.sim).length; steps += 1;
         // (The pace of all there is to be seen under way within 240 m, driven or by the timetable, by the ground each covered: with the
         // driven alone, a change that lets the rules have those that stand looks like slower traffic.)
-        for (const v of live.vehicles) { const q = moved.get(v.id); if (!v.parked && !v.wrecked && v.model !== "bike" && Math.hypot(v.x - focus.x, v.z - focus.z) < 240) { if (q && q.k === k - 1) { const m = Math.hypot(v.x - q.x, v.z - q.z); if (m < 3) { flow[0] += m; flow[1] += step_s; } else flow[2] += 1; } moved.set(v.id, { x: v.x, z: v.z, k }); } }
+        for (const v of live.vehicles) { const q = moved.get(v.id); if (!v.parked && !v.wrecked && v.model !== "bike" && Math.hypot(v.x - focus.x, v.z - focus.z) < 240) { if (q && q.k === k - 1) { const m = Math.hypot(v.x - q.x, v.z - q.z); if (m < 3) { flow[0] += m; flow[1] += step_s; if (Math.hypot(v.x - focus.x, v.z - focus.z) < 150) { flow[3] += m; flow[4] += step_s; } } else flow[2] += 1; } moved.set(v.id, { x: v.x, z: v.z, k }); } }
       }
       at.ms += step_s * 1000;
     }
     for (const e of open.values()) pairs.push(e);
-    return { how, seed, longest: [...longest.values()].sort((a, b) => b.s - a.s).slice(0, 12), pairs, mean_ms: dist / Math.max(1, time), wait_s: wait, over_a_minute: waits.length, seen_ms: flow[0] / Math.max(1, flow[1]), hops: flow[2], step_ms: middle(cost), step_95: middle(cost, 0.95), drive_ms: middle(law), drive_95: middle(law, 0.95), heap_mb: process.memoryUsage().heapUsed / 1e6, hits, knots: live.knots?.count || null, cars: cars / Math.max(1, steps), chased };
+    return { how, seed, longest: [...longest.values()].sort((a, b) => b.s - a.s).slice(0, 12), pairs, mean_ms: dist / Math.max(1, time), wait_s: wait, over_a_minute: waits.length, seen_ms: flow[0] / Math.max(1, flow[1]), hops: flow[2], near_ms: flow[3] / Math.max(1, flow[4]), near_cars: flow[4] / Math.max(1, steps * step_s), step_ms: middle(cost), step_95: middle(cost, 0.95), drive_ms: middle(law), drive_95: middle(law, 0.95), heap_mb: process.memoryUsage().heapUsed / 1e6, hits, knots: live.knots?.count || null, cars: cars / Math.max(1, steps), chased };
   } finally { Object.defineProperty(performance, "now", { value: real, configurable: true, writable: true }); }
 }
 export function told(runs) {
