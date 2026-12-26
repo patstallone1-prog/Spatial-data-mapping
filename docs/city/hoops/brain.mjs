@@ -52,6 +52,8 @@ function withBall(p, g, h) {
     if (m && (there > here + 0.16 - late * 0.1 || P.crowd > 0.75 || p.used) && g.rng() < 0.5 + 0.4 * p.skill.pass) { p.pass(g, m); return; }
     if (D.act && D.act !== "stepback" && here > 0.9 - late * 0.55 - 0.25 * (p.used ? 1 : 0) - (P.gap > 2 ? 0.3 : 0) - 0.24 * (p.skill.shoot - p.skill.speed) && d < g.court.arc + 1.4 && g.rng() < 0.55) { if (P.gap < 1.6 && !p.used && g.rng() < 0.22) p.fake(g); else p.shoot(g, { slip: p.slip(g) }); return; }
     if (p.used && held > 2.5 && d > 9) { const q = outlet(p, g, true); if (q) { p.pass(g, q); return; } }
+    // (Picked up too far out to shoot, and nobody to give it to: a street game lets them start again.)
+    if (p.used && d > FAR) { if (held > 4) p.used = false; return; }
     if (p.used && held > 2 && D.act) { p.shoot(g, { slip: p.slip(g) }); return; }
     if (!p.used) {
       M.what = g.rng() < (lane ? 0.72 : 0.22) + 0.3 * (p.skill.handle - 0.3) ? "drive" : g.rng() < 0.6 ? "probe" : "wait"; M.side = g.rng() < 0.5 ? 1 : -1;
@@ -65,6 +67,8 @@ function withBall(p, g, h) {
   if (d > g.court.arc + 1.6) { run(p, h.x - h.dir * (g.court.arc + 0.4), h.z + clamp(p.z, -3, 3), 3.4); return; }
   w.x = w.z = 0; w.face = to(p, h.x, h.z); w.sprint = false;
 }
+//: Nobody at the courts throws one up from further than this (m).
+const FAR = 9.4;
 //: At the rim, round whoever is in the way.
 function drive(p, h, others) {
   const dx = h.x - p.x, dz = h.z - p.z, d = hyp(dx, dz) || 1; let a = Math.atan2(dx, dz);
@@ -74,7 +78,7 @@ function drive(p, h, others) {
 function outlet(p, g, any) {
   let best = null, c = any ? -9 : 0.15; const foes = g.against(p);
   for (const m of g.mates(p)) {
-    if (m.act && m.act.kind !== "gesture") continue; const dx = m.x - p.x, dz = m.z - p.z, d = hyp(dx, dz); if (d < 1.8 || d > 12) continue; let line = 9, gap = 9;
+    if (m.act && m.act.kind !== "gesture") continue; const dx = m.x - p.x, dz = m.z - p.z, d = hyp(dx, dz); if (d < 1.8 || d > (any ? 17 : 12)) continue; let line = 9, gap = 9;
     for (const o of foes) { const a = ((o.x - p.x) * dx + (o.z - p.z) * dz) / d, q = Math.abs((o.x - p.x) * dz - (o.z - p.z) * dx) / d; if (a > 0.3 && a < d) line = Math.min(line, q + (a < 1 ? 0.5 : 0)); gap = Math.min(gap, hyp(o.x - m.x, o.z - m.z)); }
     const v = Math.min(1, line / 1.2) * 0.6 + Math.min(1, gap / 2.5) * 0.6 - d * 0.03 + (m.calls > g.t - 1.5 ? 0.6 : 0) - (line < 0.5 ? 1 : 0) - 0.35; if (v > c) { c = v; best = m; }
   }

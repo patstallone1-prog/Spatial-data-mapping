@@ -109,8 +109,9 @@ export function createHoops(api) {
   // ---- each frame -----------------------------------------------------------------------------------------
   function frame(dt, now) {
     const me = avatar.position; let near = false;
-    for (const pl of places()) {
-      if (!pl.court || !isHoops(pl.court.s)) continue; const d = hyp(pl.x - me.x, pl.z - me.z), site = S.sites.get(pl.id);
+    const P = places(); if (S.of !== P || S.count !== P.length) { S.of = P; S.count = P.length; S.courts = P.filter((p) => p.court && isHoops(p.court.s)); }
+    for (const pl of S.courts) {
+      const d = hyp(pl.x - me.x, pl.z - me.z), site = S.sites.get(pl.id);
       if (d < NEAR_M) { near = true; if (!S.M) continue; const s = site || (api.ready?.() === false ? null : open(pl)); if (s) s.d = d; } else if (site && d > NEAR_M + 30 && S.on !== site) shut(site);
     }
     if (near) load(); joinAsk = null;

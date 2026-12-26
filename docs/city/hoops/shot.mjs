@@ -16,7 +16,7 @@ export function hardness({ act, d, speed = 0, gap = 9, contest = 0, tired = 0 })
 //: middle of the green, half the green and half the yellow (in bar lengths; the bar is 0..1, the green
 //: about ``mid``).
 export function barFor(hard, skill = 0.5) {
-  return { secs: 0.92 - 0.44 * hard, mid: 0.78, green: 0.052 - 0.032 * hard + 0.018 * (skill - 0.5), yellow: 0.17 - 0.06 * hard };
+  return { secs: 0.92 - 0.44 * hard, mid: 0.78, green: 0.052 - 0.032 * hard + 0.018 * (skill - 0.5), yellow: 0.14 - 0.035 * hard };
 }
 //: Where the bar is ``t`` seconds after it began.
 export const barAt = (B, t) => (t / B.secs) * B.mid;

@@ -168,7 +168,7 @@ export class Body {
     this.ankle = 0.09 * this.k; this.legs = Math.abs(this.O[1][1]) + Math.abs(this.O[2][1]) + Math.abs(this.O[3][1]) + this.ankle;
     this.s = this.legs / 1.0;           // (how much bigger than the captured body it steps)
     this.x = 0; this.z = 0; this.yaw = 0; this.f = 0; this.rate = 1; this.vx = 0; this.vz = 0;
-    this.lq = new Float64Array(NJ * 4); this.wq = new Float64Array(NJ * 4); this.wp = new Float64Array(NJ * 3); this.h = new Float64Array(3);
+    this.lq = new Float64Array(NJ * 4); this.wq = new Float64Array(NJ * 4); this.wp = new Float64Array(NJ * 3); this.was = new Float64Array(NJ * 3); this.dt = 0; this.h = new Float64Array(3);
     this.oq = new Float64Array(NJ * 3); this.oqv = new Float64Array(NJ * 3); this.oh = new Float64Array(3); this.ohv = new Float64Array(3);
     this.prevL = new Float64Array(NJ * 4); this.velL = new Float64Array(NJ * 3); this.prevH = new Float64Array(3); this.velH = new Float64Array(3); this.fresh = true;
     this.lock = [0, 1].map(() => ({ on: false, x: 0, z: 0, ox: 0, oy: 0, oz: 0, vx: 0, vy: 0, vz: 0 }));
@@ -240,7 +240,7 @@ export class Body {
       for (let j = 0; j < NJ; j += 1) { qdiff(V1, 0, this.lq, j * 4, this.prevL, j * 4); for (let i = 0; i < 3; i += 1) this.velL[j * 3 + i] = V1[i] / dt; }
       for (let i = 0; i < 3; i += 1) this.velH[i] = (this.h[i] - this.prevH[i]) / dt;
     }
-    this.place(); this.feet(dt); this.fresh = false;
+    this.was.set(this.wp); this.dt = this.fresh ? 0 : dt; this.place(); this.feet(dt); this.fresh = false;
   }
   //: Every joint's turn and place in the court from the local pose.
   place(from = 0) {
@@ -288,6 +288,8 @@ function turnJoint(B, j, upto) {
 }
 const HANGS = Array.from({ length: NJ }, (_, k) => { const s = new Set(); for (let p = k; p >= 0; p = PARENT[p]) s.add(p); return s; });
 const hangs = (k, j) => HANGS[k].has(j);
+//: How fast an elbow or a knee may swing round its limb (radians a second).
+const BEND = 22;
 //: Two bones to a point: upper ``a``, lower ``b``, end ``e`` to (x, y, z), the middle joint kept on its own
 //: side; the end's own turn kept unless ``keep`` is false. As far as ``most`` of the limb.
 export function limb(B, a, b, e, x, y, z, pole = null, most = REACH_MAX) {
@@ -296,13 +298,30 @@ export function limb(B, a, b, e, x, y, z, pole = null, most = REACH_MAX) {
   const l1 = Math.hypot(bx - ax, by - ay, bz - az), l2 = Math.hypot(ex - bx, ey - by, ez - bz);
   let dx = x - ax, dy = y - ay, dz = z - az, d = Math.hypot(dx, dy, dz) || 1e-6;
   const D = clamp(d, Math.abs(l1 - l2) * 1.05 + 0.02, (l1 + l2) * most); dx /= d; dy /= d; dz /= d;
-  // Which way the elbow or knee points: as it does now, square to the line to the target.
-  // (Nearly straight, that is no guide: the joint's own hinge says -- a knee ahead, an elbow behind.)
+  // Which way the elbow or knee points: as it does now off the line to its own end, carried round with
+  // that line as it swings to the target. (Squared straight to the new line it is lost where the two run
+  // together, and the joint snapped from one side to the other.) Nearly straight, that is no guide: the
+  // joint's own hinge says -- a knee ahead, an elbow behind.
   qrot(V1, 0, Q, a * 4, 0, 0, a < 9 ? 0.07 : -0.05);
-  let px = pole ? pole[0] : bx - (ax + ex) / 2 + V1[0], py = pole ? pole[1] : by - (ay + ey) / 2 + V1[1], pz = pole ? pole[2] : bz - (az + ez) / 2 + V1[2], t = px * dx + py * dy + pz * dz;
-  px -= dx * t; py -= dy * t; pz -= dz * t; let pl = Math.hypot(px, py, pz);
+  let px, py, pz, t;
+  if (pole) { px = pole[0]; py = pole[1]; pz = pole[2]; }
+  else {
+    px = bx - (ax + ex) / 2 + V1[0]; py = by - (ay + ey) / 2 + V1[1]; pz = bz - (az + ez) / 2 + V1[2];
+    const ux = ex - ax, uy = ey - ay, uz = ez - az, uu = ux * ux + uy * uy + uz * uz || 1; t = (px * ux + py * uy + pz * uz) / uu; px -= ux * t; py -= uy * t; pz -= uz * t;
+    qbetween(T1, 0, ux, uy, uz, dx, dy, dz); qrot(V1, 0, T1, 0, px, py, pz); px = V1[0]; py = V1[1]; pz = V1[2];
+  }
+  t = px * dx + py * dy + pz * dz; px -= dx * t; py -= dy * t; pz -= dz * t; let pl = Math.hypot(px, py, pz);
   if (pl < 1e-4) { px = -dy * dx; py = 1 - dy * dy; pz = -dy * dz; pl = Math.hypot(px, py, pz) || 1; }
   px /= pl; py /= pl; pz /= pl;
+  // And not round further in a frame than a joint goes: from where it was a frame ago (where it was bent).
+  const w = B.was;
+  if (B.dt > 0 && !pole) {
+    let qx = w[b * 3] - (w[a * 3] + w[e * 3]) / 2, qy = w[b * 3 + 1] - (w[a * 3 + 1] + w[e * 3 + 1]) / 2, qz = w[b * 3 + 2] - (w[a * 3 + 2] + w[e * 3 + 2]) / 2; t = qx * dx + qy * dy + qz * dz; qx -= dx * t; qy -= dy * t; qz -= dz * t; const ql = Math.hypot(qx, qy, qz);
+    if (ql > 0.04) {
+      qx /= ql; qy /= ql; qz /= ql; const most_ = BEND * B.dt, an = Math.atan2(dx * (qy * pz - qz * py) + dy * (qz * px - qx * pz) + dz * (qx * py - qy * px), qx * px + qy * py + qz * pz);
+      if (Math.abs(an) > most_) { const g = Math.sign(an) * most_, cg = Math.cos(g), sg = Math.sin(g); px = qx * cg + (dy * qz - dz * qy) * sg; py = qy * cg + (dz * qx - dx * qz) * sg; pz = qz * cg + (dx * qy - dy * qx) * sg; }
+    }
+  }
   const ca = clamp((l1 * l1 + D * D - l2 * l2) / (2 * l1 * D), -1, 1), sa = Math.sqrt(1 - ca * ca), mx = ax + (dx * ca + px * sa) * l1, my = ay + (dy * ca + py * sa) * l1, mz = az + (dz * ca + pz * sa) * l1;
   const k0 = Q[e * 4], k1 = Q[e * 4 + 1], k2 = Q[e * 4 + 2], k3 = Q[e * 4 + 3];
   let t0, t1, t2, t3; if (last !== e) { t0 = Q[last * 4]; t1 = Q[last * 4 + 1]; t2 = Q[last * 4 + 2]; t3 = Q[last * 4 + 3]; }
