@@ -217,6 +217,18 @@ def test_everyone_has_outfits_that_can_be_cut():
                 assert 0.008 < sum(people_setup.linear(colour)) / 3 < 0.9, (o["name"], colour)
 
 
+def test_the_basketball_players_clothes_can_be_cut_and_are_dealt_to_nobody_else():
+    tailor, fabrics = pytest.importorskip("tailor"), pytest.importorskip("fabrics")
+    hoops = json.loads((ROOT / "tools/people/hoops.json").read_text())["outfits"]
+    bases = {b["name"]: b for b in json.loads(BASES.read_text())}
+    assert not {o["name"] for o in hoops} & {o["name"] for o in json.loads(WARDROBE.read_text())["outfits"]}
+    assert sum(o["of"].startswith("male") for o in hoops) > len(hoops) / 2
+    for o in hoops:
+        assert o["name"].endswith("_hoops") and o["top"][0] in tailor.CUTS and o["legs"][0] in tailor.LEGS
+        assert o["top"][1] in fabrics.TOPS and o["legs"][1] in fabrics.BOTTOMS
+        assert "highTops" in [w[0] for w in bases[o["of"] + "_b"]["wears"]], "nobody plays in boots"
+
+
 def test_every_cloth_has_its_own_place_on_the_sheet():
     fabrics = pytest.importorskip("fabrics")
     boxes = [fabrics.box_of(c, p) for c in fabrics.TOPS for p in fabrics.PARTS] + [fabrics.box_of(c, "leg") for c in fabrics.BOTTOMS]

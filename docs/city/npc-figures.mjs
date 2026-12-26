@@ -18,6 +18,7 @@
 // required: until the files load -- or where they are not published -- the page draws the people
 // as it always did.
 
+import { Wear } from "./hoops/wear.mjs";
 import { BIKE, pedalAt } from "./vehicles.mjs";
 import { STRUCK_CLIPS } from "./crash.mjs";
 import { DUTY, GARMENT_CLOTH } from "./wardrobe.mjs";
@@ -171,7 +172,7 @@ const SHOE_PREFER = { work: /boots/ };
 const SKIRT_SHOES = /flats|t-bar|ankle_boots/;
 //: What is never chosen unless asked for: the suits' special pieces, legs that are not trousers,
 //: boots and flats.
-const ASKED_ONLY = /elegant|work|sport|skirt|shorts|boots|flats|t-bar/;
+const ASKED_ONLY = /elegant|work|sport|skirt|shorts|boots|flats|t-bar|hoops/;
 //: Hairstyles by the wardrobe's cut (dressFor ``hair``), for each body.
 const CUTS = {
   female: { long: ["long01", "long01", "ponytail01", "braid01", "bob02"], collar: ["bob02", "bob02", "short02", "afro01"], short: ["short03", "short04", "short02", "afro01"] },
@@ -222,6 +223,8 @@ export function crowdLook(id, look, slots, { height = 1.75, build = 1, female = 
   const fits = (p, want) => (want instanceof RegExp ? want.test(p.asset) : p.asset.includes(want));
   const pref = (list, want) => { const hit = want ? list.filter((p) => fits(p, want)) : []; return hit.length ? hit : list.filter((p) => !ASKED_ONLY.test(p.asset)); };
   const choose = (slot, want) => { const list = s[slot] || []; if (!list.length) return null; const c = pref(list, want); return pickOf(r, c.length ? c : list); };
+  // (``look.wear``: the very garments, by name, for somebody dressed for something: hoops/crowd.mjs.)
+  const wear = (slot, usual) => (look?.wear?.[slot] && (s[slot] || []).some((p) => fits(p, look.wear[slot])) ? look.wear[slot] : usual);
   const add = (slot, part, colour) => { if (part) parts.push({ slot, index: part.index, colour }); };
   add("body", { index: -1 }, look?.skin || "#c99a7a");
   // The face, finer than the body, and the inside of the mouth behind it.
@@ -234,12 +237,12 @@ export function crowdLook(id, look, slots, { height = 1.75, build = 1, female = 
   // A dress (the wardrobe's skirt that is one: ``frock``), top and bottom in one, in the top's colour.
   const dress = !duty && look?.frock && (s.dress || []).length ? choose("dress") : null;
   if (dress) add("dress", dress, look?.top || "#56606b");
-  else add("top", choose("top", duty ? "worksuit" : TOP_PREFER[look?.garment] || null), look?.top || "#56606b");
+  else add("top", choose("top", duty ? "worksuit" : wear("top", TOP_PREFER[look?.garment] || null)), look?.top || "#56606b");
   // (The women's bodies have no work suit: the long-trousered casual suit, never the shorts --
   // crowd sheet, 2026-11-28.)
   const dutyLegs = duty ? ((s.bottom || []).some((p) => p.asset.includes("worksuit")) ? "worksuit" : "casualsuit01") : null;
-  if (!dress) add("bottom", choose("bottom", dutyLegs || LEGS_PREFER[look?.legs] || null), look?.bottom || "#2f3640");
-  add("shoes", choose("shoes", duty ? SHOE_PREFER.work : look?.legs === "skirt" ? SKIRT_SHOES : SHOE_PREFER[look?.shoe] || null), look?.shoes || "#2a2a2a");
+  if (!dress) add("bottom", choose("bottom", dutyLegs || wear("bottom", LEGS_PREFER[look?.legs] || null)), look?.bottom || "#2f3640");
+  add("shoes", choose("shoes", duty ? SHOE_PREFER.work : look?.legs === "skirt" ? SKIRT_SHOES : wear("shoes", SHOE_PREFER[look?.shoe] || null)), look?.shoes || "#2a2a2a");
   const age = look?.age ?? 35;
   // A hat by how often each is worn (HATS), where the body has it.
   let hat = duty?.cap ? (s.hat || []).find((p) => p.asset === "baseball_cap") || null : null;
@@ -283,6 +286,9 @@ export function crowdLook(id, look, slots, { height = 1.75, build = 1, female = 
 //: ``work``: also bake the kitchen's clips (WORK_CLIPS: carrying, reaching to a counter, chopping,
 //: stirring, pouring) and where the hands are in every frame (handsOf), for a cook whose hands hold
 //: what they carry; ``only``: load just that body ("male" or "female").
+//: People whose pose is made each frame rather than baked (a basketball player's: hoops/motion.mjs, a
+//: person's ``live``): how many of a sex at once, and the number their rows start from.
+export const LIVE_MAX = 16, LIVE_ROW = 100000;
 export function npcFigures(THREE, { loadModel, asset, parent, base = "city/models/crowd/", store = null, capacity = NEAR_FIGURES_MAX, work = false, only = null }) {
   //: The breeze the clothes move in: its way (x, z, in the world), how strong (0..1), and the time
   //: (s) its gusts go by. Set by the city (``wind``); a light westerly off the bay until then.
@@ -922,6 +928,25 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     return instanced(g, idx.length / 3);
   }
 
+  //: Trousers made into basketball shorts: nothing below the knee, and the cloth standing off the leg, more the
+  //: lower it hangs.
+  function cutShorts(g, m, skeleton) {
+    const B = boneMap(skeleton), inv = new THREE.Matrix4(), at = (b) => new THREE.Vector3().setFromMatrixPosition(inv.copy(skeleton.boneInverses[skeleton.bones.indexOf(b)]).invert()).applyMatrix4(m.bindMatrixInverse), P = g.attributes.position, v = new THREE.Vector3(), I = g.index.array, keep = [];
+    if (!B.leftleg || !B.rightleg || !B.leftupleg || !B.rightupleg) return;
+    const legs = [[at(B.leftupleg), at(B.leftleg)], [at(B.rightupleg), at(B.rightleg)]], down = (q, [a, b]) => { const ax = b.x - a.x, ay = b.y - a.y, az = b.z - a.z; return ((q.x - a.x) * ax + (q.y - a.y) * ay + (q.z - a.z) * az) / (ax * ax + ay * ay + az * az); }, off = (q, [a, b], t) => [q.x - a.x - (b.x - a.x) * t, q.y - a.y - (b.y - a.y) * t, q.z - a.z - (b.z - a.z) * t];
+    const mid = legs[0][0].clone().add(legs[1][0]).multiplyScalar(0.5), HEM = 0.97, T = new Float32Array(P.count), long = legs[0][0].distanceTo(legs[0][1]);
+    for (let i = 0; i < P.count; i += 1) {
+      v.fromBufferAttribute(P, i); const L = [0, 1].map((k) => { const t = down(v, legs[k]), o = off(v, legs[k], t); return [Math.hypot(...o), t, o, legs[k]]; }).sort((a, b) => a[0] - b[0])[0], t = T[i] = L[1], waist = Math.max(0, Math.min(1, (0.1 - t) / 0.2));
+      // (The waistband lies in close, under the shirt's hem.)
+      if (waist) { const y = v.x - mid.x, z = v.z - mid.z, r = Math.hypot(y, z) || 1e-6, inn = Math.min(r * 0.12, long * 0.035) * waist; P.setXYZ(i, v.x - (y / r) * inn, v.y, v.z - (z / r) * inn); }
+      if (t < 0.12) continue;
+      const u = Math.min(1, (t - 0.12) / (HEM - 0.12)), l = L[0] || 1e-6, out = long * (0.03 + 0.075 * u), back = Math.max(0, t - HEM), [a, b] = L[3];
+      // (What hangs past the hem is brought up to it, so the edge is clean.)
+      P.setXYZ(i, v.x + (L[2][0] / l) * out - (b.x - a.x) * back, v.y + (L[2][1] / l) * out - (b.y - a.y) * back, v.z + (L[2][2] / l) * out - (b.z - a.z) * back);
+    }
+    for (let i = 0; i < I.length; i += 3) if (T[I[i]] < HEM || T[I[i + 1]] < HEM || T[I[i + 2]] < HEM) keep.push(I[i], I[i + 1], I[i + 2]);
+    g.setIndex(keep); P.needsUpdate = true;
+  }
   async function loadBody(sex, spec, phoneFile) {
     const gltf = await loadModel(url(spec.file));
     gltf.scene.updateMatrixWorld(true);
@@ -938,6 +963,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       // (The crowd's own file: only the takes it bakes, CROWD_VARIANT_MOVES up to CROWD_TAKES.)
       loadModel(asset(`city/models/moves/variants/crowd-${sex}.glb`)).catch(() => null)]);
     const { texture, table, hands } = bake(gltf, skeleton, hand, moves, variants);
+    const live = liveRows(skeleton);
     const [young, old] = await Promise.all(spec.skins.map((f) => tex(f)));
     // (Each skin's average where the body and the head take it from -- not over the whole sheet,
     // which is mostly a beige fill: the old photograph's body is paler than its fill, and its
@@ -946,8 +972,12 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     const skinUvs = [bodyMesh, headMesh].filter(Boolean).map((m) => m.geometry.attributes.uv).filter(Boolean);
     const skinMean = meanAtUvs(young, skinUvs) || meanOf(young), oldMean = meanAtUvs(old, skinUvs) || meanOf(old);
     const parts = [];
+    // Basketball shorts, which no build has: a pair of trousers cut at the knee and let out (cutShorts), over the
+    // skin the short denim ones cover.
+    const denim = spec.parts.find((p) => p.asset === "cortu_jeans_shorts"), long = spec.parts.find((p) => p.slot === "bottom" && p.asset === `${sex}_casualsuit${sex === "male" ? "02" : "01"}`);
+    if (denim && long && !spec.parts.some((p) => p.asset === "hoops_shorts")) spec.parts.push({ ...long, id: "bottom__hoops_shorts", asset: "hoops_shorts", bit: denim.bit, from: long.id });
     const byId = new Map(meshes.map((m) => [nameOf(m).replace(/\./g, ""), m]));
-    const list = [{ id: "body", slot: "body", mesh: bodyMesh }, ...spec.parts.map((p) => ({ ...p, mesh: byId.get(p.id.replace(/\./g, "")) || meshes.find((m) => nameOf(m).includes(p.id)) }))];
+    const list = [{ id: "body", slot: "body", mesh: bodyMesh }, ...spec.parts.map((p) => ({ ...p, mesh: byId.get((p.from || p.id).replace(/\./g, "")) || meshes.find((m) => nameOf(m).includes(p.from || p.id)) }))];
     const bodyPost = new THREE.Matrix4().multiplyMatrices(bodyMesh.matrixWorld, bodyMesh.bindMatrixInverse);
     // (The jaw's hinge, in the head's own space: the manifest's is the file's.)
     const jaw = new THREE.Vector3().fromArray(spec.jaw_pivot || [0, 0, 0]);
@@ -956,7 +986,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       const m = p.mesh;
       const boneIndex = m.skeleton.bones.map((b) => boneAt.get(b.name) ?? 0);
       const post = new THREE.Matrix4().multiplyMatrices(m.matrixWorld, m.bindMatrixInverse);
-      const u = { kbBones: { value: texture }, kbBind: { value: m.bindMatrix.clone() }, kbPost: { value: post }, kbOldMap: { value: old }, kbMean: { value: new THREE.Vector3(0.5, 0.5, 0.5) },
+      const u = { kbBones: { value: texture }, kbLive: { value: live.texture }, kbBind: { value: m.bindMatrix.clone() }, kbPost: { value: post }, kbOldMap: { value: old }, kbMean: { value: new THREE.Vector3(0.5, 0.5, 0.5) },
         // (The breeze, shared; where this garment hangs free: below the hips for the legs, about the
         // hem for a top -- nothing else sways.)
         kbWind: WIND, kbHang: { value: p.slot === "bottom" || p.slot === "dress" ? new THREE.Vector2(0.4, 0.95) : p.slot === "top" ? new THREE.Vector2(0.9, 1.15) : new THREE.Vector2(-1, -0.5) },
@@ -969,8 +999,18 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
         const t = await tex(`${sex}/${p.texture}`).catch(() => null);
         if (t) { kind = p.slot === "eyes" ? "plain" : "tint"; maps = { map: t }; u.kbMean.value.fromArray(meanOf(t)); }
       }
+      // (A hat stands off the head, and a top a few millimetres off the shoulders: cut to one body, they let some
+      // people's hair and skin through.)
+      if ((p.slot === "hat" || p.slot === "top") && !m.geometry.userData.kbEased) {
+        const P = m.geometry.attributes.position, N = m.geometry.attributes.normal, box = new THREE.Box3().setFromBufferAttribute(P), mid = box.getCenter(new THREE.Vector3()), E = 1.09; m.geometry.userData.kbEased = true;
+        const tall = new THREE.Box3().setFromBufferAttribute(bodyMesh.geometry.attributes.position), off = (tall.max.y - tall.min.y) * 0.0028;
+        for (let i = 0; i < P.count; i += 1) if (p.slot === "hat") P.setXYZ(i, mid.x + (P.getX(i) - mid.x) * E, mid.y + (P.getY(i) - mid.y) * E, mid.z + (P.getZ(i) - mid.z) * E); else if (N) P.setXYZ(i, P.getX(i) + N.getX(i) * off, P.getY(i) + N.getY(i) * off, P.getZ(i) + N.getZ(i) * off);
+        P.needsUpdate = true;
+      }
       const { geometry, attrs, triangles } = partGeometry(m, boneIndex, S.manifest.morphs);
+      if (p.from) cutShorts(geometry, m, skeleton);
       const mesh = new THREE.Mesh(geometry, material(kind, u, maps, extra));
+      if (p.from) mesh.material.side = THREE.DoubleSide;
       mesh.name = `city-crowd-${sex}-${p.id}`;
       mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = false; mesh.visible = false;
       mesh.matrixAutoUpdate = false; mesh.raycast = () => {};
@@ -987,7 +1027,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     if (phoneFile) {
       const g = phoneGeometry(phoneFile, hand);
       if (g) {
-        const u = { kbBones: { value: texture }, kbBind: { value: new THREE.Matrix4() }, kbPost: { value: bodyPost }, kbOldMap: { value: old }, kbMean: { value: new THREE.Vector3(0.5, 0.5, 0.5) }, kbWind: WIND, kbHang: { value: new THREE.Vector2(-1, -0.5) }, kbJawPivot: { value: new THREE.Vector3() } };
+        const u = { kbBones: { value: texture }, kbLive: { value: live.texture }, kbBind: { value: new THREE.Matrix4() }, kbPost: { value: bodyPost }, kbOldMap: { value: old }, kbMean: { value: new THREE.Vector3(0.5, 0.5, 0.5) }, kbWind: WIND, kbHang: { value: new THREE.Vector2(-1, -0.5) }, kbJawPivot: { value: new THREE.Vector3() } };
         const mesh = new THREE.Mesh(g.geometry, material("phone", u, {}));
         // (Both sides: the imported model's faces wind both ways, and one-sided the case seen from
         // behind the caller was its outline only -- 2253 triangles, nothing to save.)
@@ -1024,7 +1064,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
         for (let m = 0; m < 4; m += 1) g.setAttribute(`kbM${m}`, new THREE.BufferAttribute(new Float32Array(n * 3), 3));
         g.setAttribute("kbAux", new THREE.BufferAttribute(auxWide(kit.aux), COVER_WORDS));
         const inst = instanced(g, kit.triangles);
-        const u = { kbBones: { value: texture }, kbBind: { value: new THREE.Matrix4() }, kbPost: { value: bodyPost }, kbOldMap: { value: old }, kbMean: { value: new THREE.Vector3(0.5, 0.5, 0.5) }, kbWind: WIND, kbHang: { value: new THREE.Vector2(-1, -0.5) }, kbJawPivot: { value: new THREE.Vector3() } };
+        const u = { kbBones: { value: texture }, kbLive: { value: live.texture }, kbBind: { value: new THREE.Matrix4() }, kbPost: { value: bodyPost }, kbOldMap: { value: old }, kbMean: { value: new THREE.Vector3(0.5, 0.5, 0.5) }, kbWind: WIND, kbHang: { value: new THREE.Vector2(-1, -0.5) }, kbJawPivot: { value: new THREE.Vector3() } };
         const mesh = new THREE.Mesh(inst.geometry, material("phone", u, {}));
         mesh.material.side = THREE.DoubleSide;
         mesh.name = `city-crowd-${sex}-duty-gear`;
@@ -1047,8 +1087,19 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       const at = new THREE.Vector3().setFromMatrixPosition(inv.copy(skeleton.boneInverses[i]).invert());
       bind[name] = [i, at.x, at.y, at.z];
     }
-    const pose = { data: texture.image.data, width: texture.image.width, bind, post: bodyPost.clone() };
-    return { sex, parts, phone, gear, table, hands, height, slots: slotsOf(spec.parts), skinMean, pose };
+    const pose = { data: texture.image.data, width: texture.image.width, bind, post: bodyPost.clone(), live: live.data };
+    return { sex, parts, phone, gear, table, hands, height, slots: slotsOf(spec.parts), skinMean, pose, live };
+  }
+  //: The rows posed live: a small texture of their own, laid out as the baked one, and the skeleton as
+  //: hoops/wear.mjs poses it (from its bind pose, as bake left it).
+  function liveRows(skeleton) {
+    skeleton.pose(); skeleton.bones[0].parent?.updateMatrixWorld(true);
+    for (const b of skeleton.bones) b.updateMatrixWorld(true);
+    const width = skeleton.bones.length * 3, data = new Float32Array(width * LIVE_MAX * 4);
+    const wear = new Wear(skeleton.bones.map((b) => ({ name: b.name, parent: skeleton.bones.indexOf(b.parent), m: [...b.matrixWorld.elements] })));
+    const texture = new THREE.DataTexture(data, width, LIVE_MAX, THREE.RGBAFormat, THREE.FloatType);
+    texture.magFilter = texture.minFilter = THREE.NearestFilter; texture.generateMipmaps = false; texture.needsUpdate = true;
+    return { data, width, texture, wear, inverses: skeleton.boneInverses.map((m) => [...m.elements]), used: 0 };
   }
 
   async function load() {
@@ -1250,6 +1301,17 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     a.mouth += (mouth - a.mouth) * Math.min(1, dt * (q.mouth === null || q.mouth === undefined ? 18 : 30));
     return a;
   }
+  //: Someone posed live: their row filled (hoops/wear.mjs), and what ``draw`` and ``jointsOf`` read.
+  function liveAnim(q, L, live, now) {
+    let a = S.anim.get(q.id);
+    if (!a) { a = { clip: "Idle", t: 0, prev: null, pt: 0, fade: 1, seen: now, phone: null, pull: 1, mouth: 0, talk: 0, rng: seeded(`${q.id}|takes`), idleTake: "Idle" }; S.anim.set(q.id, a); }
+    a.seen = now; a.clip = a.idleTake; a.prev = null; a.phone = null; a.mouth += ((q.mouth || 0) - a.mouth) * 0.3;
+    const row = live.used; live.used += 1;
+    live.wear.pose(q.live.body, { x: q.live.body.x, z: q.live.body.z, yaw: q.live.body.yaw, k: L.pick.height, curl: q.live.curl });
+    live.wear.rows(live.inverses, live.data, row * live.width * 4);
+    (a.frame ||= { a: 0, b: 0, w: 0 }).a = a.frame.b = LIVE_ROW + row;
+    return a;
+  }
   const FA = { a: 0, b: 0, w: 0 }, FB = { a: 0, b: 0, w: 0 };
   const frameOf = (table, clip, t, out, once = false) => {
     const c = table[clip] || table.Idle;
@@ -1272,7 +1334,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
   function draw(list, now, dt) {
     if (!S.ready) { start(); return 0; }
     const bodies = S.bodyList ||= Object.values(S.bodies);
-    for (const b of bodies) { for (const p of b.parts) if (p) p.n = 0; if (b.phone) b.phone.n = 0; if (b.gear) b.gear.n = 0; }
+    for (const b of bodies) { b.live.used = 0; for (const p of b.parts) if (p) p.n = 0; if (b.phone) b.phone.n = 0; if (b.gear) b.gear.n = 0; }
     const was = S.drawnPrev; S.drawnPrev = S.drawn; S.drawn = was;
     S.drawn.clear();
     let n = 0, triangles = 0;
@@ -1286,9 +1348,11 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     for (const q of list) {
       if (n >= capacity) break;
       const L = lookFor(q), body = L.body, pick = L.pick;
-      const a = animate(q, L, dt, now);
+      // A pose made this frame (a basketball player's): its own row, drawn at its own size.
+      const live = q.live && body.live.used < LIVE_MAX ? body.live : null;
+      const a = live ? liveAnim(q, L, live, now) : animate(q, L, dt, now);
       const once = a.clip.includes(":pull-") || ONCE.test(a.clip);
-      const f = a.clip === "Cycle" && body.table.Cycle ? cycleFrame(body.table, q.crank || 0, FA) : frameOf(body.table, a.clip, a.t, FA, once);
+      const f = live ? a.frame : a.clip === "Cycle" && body.table.Cycle ? cycleFrame(body.table, q.crank || 0, FA) : frameOf(body.table, a.clip, a.t, FA, once);
       // (Fading from the last clip: this clip's frame, and the last's in the fade's share.)
       let fb = f.b, fw = f.w;
       if (a.prev) { const g = a.prev === "Cycle" ? cycleFrame(body.table, q.crank || 0, FB) : frameOf(body.table, a.prev, a.pt, FB, a.prev.includes(":pull-") || ONCE.test(a.prev)); fb = g.a; fw = 1 - a.fade; }
@@ -1296,7 +1360,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       const yaw = (q.yaw || 0) + FACING_OFFSET;
       // (Where they were put, as the shader is told it: jointsOf poses their bones the same way.)
       const at = a.at ||= new Float64Array(6);
-      at[0] = q.x; at[1] = q.y; at[2] = q.z; at[3] = yaw; at[4] = q.ride ? 1 : pick.height; at[5] = pick.width;
+      at[0] = q.x; at[1] = q.y; at[2] = q.z; at[3] = yaw; at[4] = q.ride ? 1 : pick.height; at[5] = live ? 1 : pick.width;
       const stride = a.clip.startsWith("Walk") || a.clip === "Run" ? ((a.t / (body.table[a.clip]?.duration || 1)) % 1) * Math.PI * 2 : 0;
       // (On a bicycle, as tall as the model: the saddle, bars and pedals are where the bake put them.)
       const height = q.ride ? 1 : pick.height;
@@ -1309,7 +1373,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
         // (Their clothes: how freely each hangs and how it creases, the pace they go at and where
         // in the stride -- the shader's wind and walk sway, denim's creases: GARMENT_CLOTH.)
         const G = part.slot === "bottom" || part.slot === "dress" ? L.cloth.bottom : part.slot === "top" ? L.cloth.top : null;
-        put(part, q.x, q.y, q.z, yaw, f.a, fb, fw, w, pick.weight, pick.muscle, pick.old, height, c[0], c[1], c[2], pick.width, L.mask,
+        put(part, q.x, q.y, q.z, yaw, f.a, fb, fw, w, pick.weight, pick.muscle, pick.old, height, c[0], c[1], c[2], at[5], L.mask,
           G ? G.sway : 0, G ? G.crease : 0, q.moving ? Math.min(3, q.speed || 0) : 0, stride);
         triangles += part.triangles;
       }
@@ -1327,6 +1391,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
       S.drawn.add(q.id);
       n += 1;
     }
+    for (const b of bodies) if (b.live.used) b.live.texture.needsUpdate = true;
     let draws = 0;
     for (const b of bodies) for (const p of (b.drawList ||= [...b.parts, b.phone, b.gear])) {
       if (!p) continue;
@@ -1354,6 +1419,8 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     draw, start,
     has: (id) => S.drawn.has(id) || S.drawnPrev.has(id),
     //: Whether every body can show move ``name`` (CROWD_MOVES, baked when the moves loaded).
+    //: The skeleton of a person of this sex, for whatever poses it live: {offsets, ankle, height} (its own size).
+    skeletonOf: (female) => { const b = S.bodies[female ? "female" : "male"] || Object.values(S.bodies)[0]; return b ? { offsets: b.live.wear.offsets, ankle: b.live.wear.ankle, height: b.height } : null; },
     canMove: (name) => { const b = Object.values(S.bodies); return b.length > 0 && b.every((x) => takesOf(x.table, name).length > 0 || (MOVE_STAND_IN[name] && takesOf(x.table, MOVE_STAND_IN[name]).length > 0)); },
     //: Night (more yawning): set by the city each frame.
     set night(v) { S.night = Boolean(v); },
@@ -1377,8 +1444,9 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
     jointsOf(id, out = {}) {
       const a = S.anim.get(id), P = a?.body?.pose, at = a?.at;
       if (!P || !at || !Number.isFinite(a.fa) || !(S.drawn.has(id) || S.drawnPrev.has(id))) return null;
-      const D = P.data, e = P.post.elements, c = Math.cos(at[3]), s = Math.sin(at[3]);
+      const e = P.post.elements, c = Math.cos(at[3]), s = Math.sin(at[3]);
       const h = at[4], sx = h * at[5], sz = h * (0.92 + at[5] * 0.08);
+      const live = a.fa >= LIVE_ROW ? P.live : null, base = live ? LIVE_ROW : 0;
       const rowA = Math.round(a.fa), rowB = Math.round(Number.isFinite(a.fb) ? a.fb : a.fa), wb = Number.isFinite(a.fw) ? a.fw : 0;
       for (const name in P.bind) {
         const [b, bx, by, bz] = P.bind[name];
@@ -1386,7 +1454,7 @@ export function npcFigures(THREE, { loadModel, asset, parent, base = "city/model
         for (let k = 0; k < 2; k += 1) {
           const w = k ? wb : 1 - wb;
           if (!(w > 0)) continue;
-          const o = ((k ? rowB : rowA) * P.width + b * 3) * 4;
+          const o = (((k ? rowB : rowA) - base) * P.width + b * 3) * 4, D = live || P.data;
           px += w * (D[o] * bx + D[o + 1] * by + D[o + 2] * bz + D[o + 3]);
           py += w * (D[o + 4] * bx + D[o + 5] * by + D[o + 6] * bz + D[o + 7]);
           pz += w * (D[o + 8] * bx + D[o + 9] * by + D[o + 10] * bz + D[o + 11]);
@@ -1415,10 +1483,12 @@ uniform vec4 kbWind; uniform vec2 kbHang;
 #ifdef KB_CLOTH
   varying vec3 vKbBind; varying vec4 vKbCloth;
 #endif
-uniform highp sampler2D kbBones; uniform mat4 kbBind; uniform mat4 kbPost; uniform vec3 kbJawPivot;
+uniform highp sampler2D kbBones; uniform highp sampler2D kbLive; uniform mat4 kbBind; uniform mat4 kbPost; uniform vec3 kbJawPivot;
 varying vec3 vKbColor; varying float vKbAux; varying float vKbOld; varying float vKbHide; varying float vKbCut;
 mat4 kbBone(float j, float frame) {
   int x = int(j + 0.5) * 3, y = int(frame + 0.5);
+  // (A pose made this frame: its row in the live texture.)
+  if (y >= 100000) { y -= 100000; vec4 la = texelFetch(kbLive, ivec2(x, y), 0), lb = texelFetch(kbLive, ivec2(x + 1, y), 0), lc = texelFetch(kbLive, ivec2(x + 2, y), 0); return transpose(mat4(la, lb, lc, vec4(0.0, 0.0, 0.0, 1.0))); }
   vec4 a = texelFetch(kbBones, ivec2(x, y), 0), b = texelFetch(kbBones, ivec2(x + 1, y), 0), c = texelFetch(kbBones, ivec2(x + 2, y), 0);
   return transpose(mat4(a, b, c, vec4(0.0, 0.0, 0.0, 1.0)));
 }
