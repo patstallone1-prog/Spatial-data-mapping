@@ -109,10 +109,27 @@ No chance is thrown for it. What makes the difference (`police.mjs`): with one o
 shut in front and behind at under 2 m/s for 1.2 s, or stopped by one of them for 2.5 s, is a stop; a plate one of them read (26 m, 1.4 s) is known to every car, for that car only;
 and a second car is sent to where you are heading. Tried and left out, as they did not help: the way you drove off told by the caller, slower guesses of who is where first, ways out by
 who can be there before you.
-**The aim was about half; held is 4 in 10, not half.** And those runs are on the street map with nobody else on it. In the real city (`server/live`, traffic and all) the car that goes past you
+**Held is 4 in 10. The owner, 25 December: that is fine, and made harder or easier in small steps later.** Those runs are on the street map with nobody else on it. In the real city (`server/live`, traffic and all) the car that goes past you
 has **not been seen to happen**: in six drives of up to four minutes no car ever stood in front with another behind. Three of the six ended in a stop, three in none.
 In those three the driver looked out for police cars only, and ran into other cars.
 Driving is still easier here than in play: the one who drives in the run meets no traffic.
+
+### How hard a chase is: the numbers to turn
+
+All in `docs/city/rules.json`. Each was turned once, alone, on the street map (`scripts/chase_runs.mjs`; driving 90 seeds, on foot and hiding 25). As it is: driving away 48, held 36,
+going 6; on foot held 22, away 3; hiding away 12, held 13. Chance alone moves the 90 by about 5 either way and the 25 by about 3, so only the first two are sure.
+
+| Number | Now | What turning it does |
+|---|---|---|
+| `law.chase.by_severity.5.cars` | 4 | More cars, harder to drive away: 2 cars held 19, 6 held 41. The first one to turn for driving. (3 to 6 are the other grades of crime.) |
+| `law.chase.run_ms` | 4.7 | Officers' running pace, on foot only: at 4.2 they held 13 of 25, not 22. The first one to turn for running. |
+| `law.chase.by_severity.5.most_s` | 360 | How long they keep at it before you are away: at 240, away 55 and held 33. Probably easier; it is also what makes a chase long. |
+| `law.senses.sight.reach_m.day` | 60 | How far they see by day (`lamp`, `dark` beside it): at 40, hiding got away 15, held 9. Probably easier. |
+| `law.senses.suspicion.sure_s` | 0.9 | How long in view till he is certain: at 1.8, on foot held 19. Within chance; it is felt more in being noticed than in the count. |
+| `law.chase.boxed_s` | 1.2 | How long shut in, before and behind, till it is a stop: at 3, held 34. Within chance. (`shut_m`, `shut_ms`: how near they must be and how slow you.) |
+| `law.chase.past.brake_ms` | 5 | How much slower than you the car in front goes: at 2, held 30, still going 11. Probably easier. Street map only: not seen in the real city. |
+
+Turned and no use for it: `law.senses.radio.fresh_s` 4 to 8 (held 31), `law.senses.area.siren_ms` 18 to 26 (held 31), `law.senses.hunt.hides` 2 to 4 (the same 13).
 
 No id and nothing an officer thinks is ever on the screen (`tests/live_robbery.test.mjs`): what he thinks is seen from what he does.
 
