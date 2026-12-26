@@ -163,6 +163,19 @@ models are being tried on the same 24 lines, a telephone call and an overheard t
 clip carries an inaudible watermark) and Qwen3-TTS (Apache 2.0), which makes a voice and a mood from a description. The people are
 made up by the models; nobody real is copied. Nothing is recorded in full before the choice is made by ear.
 
+What the trial gave (26 December, one T4 card a model; measured, not yet heard). "Hours" is the making alone for the whole script on
+two T4 cards, reckoned from 24 lines of the script's own average length; checking each clip with a recogniser comes on top.
+
+| Model | right first time | card seconds a line, retries included | hours, one voice a line (14,333) | hours, two voices (28,141) |
+|---|---|---|---|---|
+| Dia 1.6B | 16 of 24 | 10.8 | 21.5 | 42 |
+| Chatterbox | 21 of 24 | about 3.7 | about 7.5 | about 14.5 |
+| Qwen3-TTS, a new voice for each line | 22 of 24 | 1.8 | 3.5 | 7 |
+| Qwen3-TTS, one kept voice a person | 23 of 24 | 7.8 (one at a time) | 15.5 | 30.5 |
+
+After retries every line was within the limit (at most 15% of its words wrong). Dia hurries: 7 of 24 lines ran above 4.5 words a second, and one clip carries
+eight seconds of noise the word check does not see, so a check of length against words is needed too.
+
 Said once each there are 14,333 lines to record (93,200 words): reactions 2,478, robbing 694, police 820, counters and the faces 1,810,
 street talk 3,728, answers to what you do 378, your own words 1,246, overheard 1,231, calls 1,808, officials 140. That is their order too, should the free hours run out.
 Until a line is recorded it is shown as text.
