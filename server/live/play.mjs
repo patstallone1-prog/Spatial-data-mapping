@@ -260,6 +260,7 @@ export class LivePlay {
     if (c) lines.push(`Health ${Math.round(c.after.health)}, stamina ${Math.round(c.after.stamina)}, strength ${Math.round(c.after.strength)}`);
     lines.push(`Fines owed: ${F(booked.total || 0)}`);
     this.card("arrested", c ? `Released after ${c.days} day${c.days === 1 ? "" : "s"} in custody` : "Released from Northern Station", lines, [{ id: "ok", word: "Continue", run: () => this.send("acknowledge_custody", {}) }]);
+    this.overYou("officer:desk", "police", "letting_go", 44);
   }
 
   // ---- the ambulance and the tow truck -------------------------------------------------------------
@@ -306,7 +307,7 @@ export class LivePlay {
     return { rain: Boolean(this.weather?.rain), dog: null, doors: car ? [] : this.doorsNear(at), vehicles: this.live.vehicles.filter((v) => !v.parked && !v.hidden && v.id !== c.vehicle && near(v, 14)),
       police: { near: V.filter((v) => near(v, 40)).length + this.police.people().filter((q) => near(q, 25)).length, chase: Boolean(this.police.chase?.on) && V.some((v) => near(v, 45)), held: Boolean(this.police.locked) },
       you: { x: at.x, z: at.z, yaw: at.yaw, speed: car ? c.speed : this.live.player.speed || 0, on: car ? "car" : "foot", onWalk: K ? K(at.x, at.z) === false : false, armed: !hand ? null : hand === "pistol" ? "gun" : this.crime.robbery.armed() ? "weapon" : null,
-        jumping: (this.fell?.v || 0) > 1.6, indoors: Boolean(this.room), busy: Boolean(this.hold || this.moment || this.courtroom.active || this.riding || this.crime?.robbery.busy) } };
+        carrying: Boolean(this.crime?.work.load), blood: (this.self()?.injuries || []).some((j) => !j.treated && !j.healed && j.severity >= 3), jumping: (this.fell?.v || 0) > 1.6, indoors: Boolean(this.room), busy: Boolean(this.hold || this.moment || this.courtroom.active || this.riding || this.crime?.robbery.busy) } };
   }
   doorsNear(at) { const out = []; for (const p of this.live.roster.places.values()) { const d = p.door || p.front; if (d && Math.abs(d.x - at.x) < 2.5 && Math.abs(d.z - at.z) < 2.5) out.push({ x: d.x, z: d.z }); } return out; }
   //: Something heard that people have words for. (A city car's horn, now and then: you have none of your own yet.)
@@ -424,7 +425,7 @@ export class LivePlay {
     const name = q.person?.name || "them";
     if (r.down) this.down(q.id, q.x + dx * 0.5, q.z + dz * 0.5, Math.atan2(dx, dz), { carried: (r.injury?.severity || 1) >= 3 });
     else this.reacting.set(q.id, { kind: { flee: "flee", "call police": "call", "call for help": "call", freeze: "freeze", "hit back": "fight" }[r.response] || "freeze", act: zone === "head" ? "HitHead" : "HitChest", until: this.now() + 7000, t: this.now(), x: q.x, z: q.z, yaw: Math.atan2(dx, dz) });
-    this.bar.did("punch", q);
+    this.bar.did(r.down ? "down" : "punch", { id: q.id, x: q.x, z: q.z, by: "you" });
     if (r.offence) { if (r.arrest) this.police.arrestNow(r.offence, { x: q.x, z: q.z }); else this.police.crime(r.offence, { x: q.x, z: q.z }, { victim: { id: q.id, name: q.person?.name, phone: true } }); }
     if (r.response === "hit back" && !r.down) { await this.send("hit_back", { npc: q.id }); this.sounds.hear("punch"); this.notify(`${name} hits you back: -${r.hurt} health`); }
     else this.notify(r.down ? `${name} goes down: ${r.injury.type}` : `${name}: ${r.injury.type}`);
@@ -623,6 +624,8 @@ export class LivePlay {
     const S = this.summons = quiet ? this.cases().find((q) => { const t = ms - (this.offered.get(q.id) ?? -Infinity); return t < SUMMONS_MS || t > 15 * 60_000; }) || null : null;
     if (S && !(ms - this.offered.get(S.id) < SUMMONS_MS)) this.offered.set(S.id, ms);
   }
+  //: Said over you while a card is up, by somebody who is not drawn: the desk that lets you out, the doctor who does.
+  overYou(id, role, moment, age) { this.talks.tell({ id, person: { id, name: role === "doctor" ? "Doctor" : "Officer", age, role }, x: this.at.x, z: this.at.z }, role, moment, { quiet: true }); }
   //: Health at nothing (the books say so, injury.mjs W.die): the moment, then the hospital's own account.
   fate() {
     const d = this.self()?.died;
@@ -632,6 +635,7 @@ export class LivePlay {
       const h = this.home(); if (h) this.put(h.x, this.at.y, h.z, h.yaw);
       this.car.out = this.now(); this.car.vehicle = null;
       this.card("fatal", "You were rushed to the hospital and revived", [`${String(d.cause || "your injuries").replace(/_/g, " ")}`, `Back on your feet at ${Math.round(d.after?.health ?? 50)} health`, `Owed to the hospital: ${this.R.fmt(d.fee || 0)}`], [{ id: "ok", word: "Continue", run: () => this.send("acknowledge_death", {}) }]);
+      this.wards = (this.wards || 0) + 1; this.overYou("doctor:ward", "doctor", this.wards > 1 && this.wards % 2 === 0 ? "again" : "discharge", 51);
     }, 2800);
   }
 

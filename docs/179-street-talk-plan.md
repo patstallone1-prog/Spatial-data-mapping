@@ -125,6 +125,31 @@ the gaps are where the other person speaks. A call can be cut off by you: each h
 - The hint words and the player's own lines stay as short, and get rougher.
 - Nobody speaks to you unasked unless you did something to them: that rule stays.
 
+### Who can say what: the page, the Unreal city, nobody
+
+Checked 26 December 2026 by reading what each game tells the talk (`street-manners.mjs`, `talk-bar.mjs`,
+`police-words.mjs`, `view.mjs`, `server/live/`). In Unreal everything here is decided in the sidecar; Unreal
+draws the person and plays the line, and knows nothing of the words.
+
+| Part | Both | Only the page | Only Unreal | Nobody asks for it yet |
+|---|---|---|---|---|
+| Said to you in the street | all the rest of the 45 | dog, wet, bike_walk (Unreal has no dog of yours, does not say you are in the water, and has no bicycle); down when it is not your doing | fist, fall | film (no camera is told of), the page's `carry`, known_owes, honk_long |
+| Your own horn | - | - | - | honk is said of a city car's horn only: neither game has a horn for you |
+| Counters | greet, how, chat, bye, hurry, id | soldout (nobody orders at a counter in Unreal) | - | closing (the shops never shut: `HOURS.roundTheClock`), notmine |
+| Robbery, tills, witnesses | - | - | all (the page has no robbery) | - |
+| The four faces | - | - | all | - |
+| Police | all that `police-words.mjs` picks; found (new: walked to the car with something stolen on you) | - | letting_go as you are let out of custody (new) | clean, warning (no stop ends that way in the rules) |
+| Ambulance | patient, bystander | - | - | ride |
+| Doctor | - | - | discharge, again (new: heard as you come round) | exam, and reception |
+| Cab | greet, drop | - | - | - |
+| Judge, bailiff, court window, lawyer | - | - | - | all: the trial has its own written captions (`trial.mjs`) and no voice |
+| Bank, boss, landlord | - | - | - | all: these talk by text message or in a panel |
+| Phone calls, overheard talk | all | - | - | doings the game never puts anybody in: parked_car, on_bus, pushing_child |
+| Texts | all | - | - | - |
+| Talk in the street | all | - | - | - |
+
+What nobody asks for stays in the script and is left out of the recording until something asks for it.
+
 ## 8. Voices
 
 The voices stay as they are (Kokoro, Apache 2.0), recorded on Kaggle's cards in place of this Mac: about 24,000 clips, 15 hours of sound, about 250 MB packed on

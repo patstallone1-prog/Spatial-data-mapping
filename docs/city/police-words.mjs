@@ -13,7 +13,7 @@ export const at = (u) => u.officer || u;
 export function createPoliceWords() {
   const was = new Map(), said = new Map();
   let last = -Infinity, chased = false, near = null;
-  function step({ t, units = [], chase = null, locked = false, car = false, armed = false, you, crowd = 0 }) {
+  function step({ t, units = [], chase = null, locked = false, car = false, armed = false, hot = false, you, crowd = 0 }) {
     const out = [], far = (u) => Math.hypot(at(u).x - you.x, at(u).z - you.z);
     const say = (u, moment, { force = false, radio = false } = {}) => {
       if (out.length || (!force && t - last < GAP_S) || t - (said.get(moment) ?? -Infinity) < (SAME_S[moment] || 6)) return false;
@@ -28,6 +28,8 @@ export function createPoliceWords() {
       else if (cite && step === "back" && b.step !== "back") say(u, "letting_go", { force: true });
       else if (step === "wall" && b.step === "wall" && u.stop.t > 1.2) say(u, "search");
       else if (step === "cuff" && b.step !== "cuff") say(u, "arrest", { force: true });
+      // (``hot``: there is something on you that is not yours, and they have just been through your pockets.)
+      else if (step === "escort" && b.step !== "escort" && hot) say(u, "found", { force: true });
       else if (step === "escort" && crowd >= 3) say(u, "bystander");
       else if ((step === "around" || step === "drive_in" || step === "away") && b.step !== step) say(u, "car_ride");
       else if (!u.stop && u.officer && u.phase === "pursuit") {

@@ -40,13 +40,15 @@ export class LiveTalk {
     }
   }
 
+  //: Whether you have something on you that was somebody else's (contacts.mjs tradeables).
+  hot() { const w = this.play.world(), p = this.play.self(); return Boolean(p && w?.tradeables?.(p).some((q) => q.kind === "goods")); }
   //: The police say what they are doing (police-words.mjs).
   policeSay() {
     const P = this.play, you = P.focus(), units = P.police.units(), round = (m) => P.people.filter((q) => !q.down && Math.hypot(q.x - you.x, q.z - you.z) < m).length;
     const m = this.medics.step({ t: P.now() / 1000, crew: P.scenes.people(), you, crowd: round(9) }); if (m) this.tell(m.entry, "ambulance", m.moment, { quiet: true });
     if (!units.length && !P.police.chase?.on && !this.copsOn) return; this.copsOn = units.length > 0;
     const crowd = round(9);
-    for (const { unit, moment } of this.cops.step({ t: P.now() / 1000, units, chase: P.police.chase, locked: P.police.locked, car: P.car.active, armed: P.crime.robbery.hand() === "pistol", you, crowd })) {
+    for (const { unit, moment } of this.cops.step({ t: P.now() / 1000, units, chase: P.police.chase, locked: P.police.locked, car: P.car.active, armed: P.crime.robbery.hand() === "pistol", hot: this.hot(), you, crowd })) {
       const where = spokenAt(unit), id = unit.officer ? `officer:${unit.id}` : unit.id;
       this.tell({ id, person: { id, name: "Officer", age: 38, role: "police" }, x: where.x, z: where.z }, "police", moment, { quiet: true });
     }

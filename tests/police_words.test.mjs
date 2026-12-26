@@ -25,6 +25,10 @@ test("a citation, and an arrest to the back seat", () => {
   assert.deepEqual(hear([[0.5, { units: [U()] }], [4, { units: [stop("cite", "out")] }], [4, { units: [stop("cite", "talk")] }], [2, { units: [stop("cite", "back")] }]]), ["stop", "ticket", "letting_go"]);
   assert.deepEqual(hear([[4, { units: [stop("arrest", "hands")] }], [3, { units: [stop("arrest", "wall")], locked: true }], [5, { units: [stop("arrest", "cuff")], locked: true }], [5, { units: [stop("arrest", "around")], locked: true }]]), ["hands_up", "search", "arrest", "car_ride"]);
 });
+test("walked to the car with somebody else's thing in your pocket: they have found it", () => {
+  const u = (step) => U({ phase: "stop", officer: { x: 0, z: 1 }, stop: { outcome: "arrest", step, t: 2 } }), told = (hot) => hear([[4, { units: [u("cuff")], locked: true, hot }], [3, { units: [u("escort")], locked: true, hot }]]);
+  assert.ok(told(true).includes("found")); assert.ok(!told(false).includes("found"));
+});
 test("nobody out: nothing said; every moment has words", () => {
   assert.deepEqual(hear([[10, { units: [], chase: { on: false } }]]), []);
   const script = JSON.parse(fs.readFileSync(new URL("../docs/city/npc-script.json", import.meta.url)));

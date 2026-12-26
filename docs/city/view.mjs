@@ -9532,7 +9532,7 @@ diffuseColor.rgb *= kbCloth;`);
     const you = me(), units = police.units(), crowd = visible.people.filter((q) => !q.down && Math.hypot(q.x - you.x, q.z - you.z) < 9).length;
     const m = medics.step({ t: now / 1000, crew: scenes.people(), you, crowd });
     if (m) partSay("ambulance", m.moment, m.entry.person, m.entry);
-    for (const { unit, moment } of cops.step({ t: now / 1000, units, chase: police.chase, locked: police.locked, car: car.active, armed: self()?.hands === "pistol", you, crowd })) {
+    for (const { unit, moment } of cops.step({ t: now / 1000, units, chase: police.chase, locked: police.locked, car: car.active, armed: self()?.hands === "pistol", hot: Boolean(self() && view?.tradeables?.(self()).some((q) => q.kind === "goods")), you, crowd })) {
       const where = spokenAt(unit), id = unit.officer ? `officer:${unit.id}` : unit.id, person = { id, name: "Officer", age: 38, role: "police" };
       partSay("police", moment, person, where, { db: unit.officer ? 74 : 84 });
     }
