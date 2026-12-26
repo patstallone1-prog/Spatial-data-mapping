@@ -36,3 +36,19 @@ test("turned to someone else who stands there, they speak; one there for you spe
   assert.deepEqual(await stood(20, two, (t) => ({ x: 0, z: 0, yaw: t < 10 ? 0 : Math.PI, speed: 0 })), ["ahead", "behind"]);
   assert.deepEqual(await stood(14, (t) => (t > 8 ? [by("buyer", 0, -1.3, { waits: true, moving: false })] : [])), ["buyer"]);
 });
+
+test("nobody you pass speaks unasked, a friend neither; one you hit has it against you, and says so once", async () => {
+  let t = 0; const heard = [], shown = [];
+  const people = [by("friend", 2, -2), by("other", -2, -2)];
+  const bar = createTalkBar({ h: null, base: "http://localhost/city/", load: async (n) => file(n), show: () => {}, me: () => ({ x: 0, z: 0 }), yaw: () => 3.1, speed: () => 1.2, people: () => people,
+    sound: () => null, weather: () => "clear", hour: () => 12, personOf: (e) => ({ id: e.id, name: "Lee", sex: "female", age: 40, role: "resident", standing: e.id === "friend" ? "friend" : "stranger" }),
+    self: () => ({ id: "!you", sex: "male", age: 30 }), talkTo: () => {}, letGo: () => {}, fmt: String, onPhone: () => false, free: () => true, callers: () => [], caller: () => null });
+  await bar.loading;
+  const script = file("npc-script.json"), kindOf = (id) => Object.keys(script.react).find((k) => script.react[k].some((l) => l.id === id));
+  const run = (s) => { for (const end = t + s; t < end; t += 0.05) { bar.frame(t, 0.05); for (const id of bar.state.recent) if (!shown.includes(id)) { shown.push(id); heard.push(kindOf(id)); } } };
+  run(30);
+  assert.deepEqual(heard, []);
+  // (Half of them tell somebody of it on the telephone first: what is not a reaction here is that call.)
+  bar.wronged("punched", "other"); run(120);
+  assert.deepEqual(heard.filter(Boolean), ["known_scared"]);
+});

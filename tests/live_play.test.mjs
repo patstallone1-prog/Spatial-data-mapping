@@ -124,3 +124,12 @@ test("a notice that is on screen is not put under itself: it stays, once", async
   assert.deepEqual(p.notes.map((q) => q.text), ["Someone else", "You are not carrying that"]); assert.equal(p.notes[1].t, at.ms);
   at.ms += 20000; p.notify("You are not carrying that"); assert.equal(p.notes.at(-1).n, 3, "gone and said again: a new one");
 });
+test("Attack picked in a talk is your punch, thrown at them; an insult to a hothead is swung at; one stands a pace off", async () => {
+  const c = city({ self: { id: "me", hands: null, inventory: {}, account: "a", vitals: { strength: 50, health: 100 } }, answer: (k) => (k === "confront" ? { does: "swing", hurt: 6 } : k === "hit_back" ? { hurt: 6 } : { injury: { type: "bruise", severity: 1 } }) }), q = face(c), P = c.live.play;
+  P.people = [{ ...q }]; Object.assign(P.at, { x: q.x, z: q.z + 1.9 }); const w = { id: q.person?.id || q.id, name: "Ana" };
+  assert.equal(P.can("attack", w, q), true); assert.equal(P.can("rob", w, q), false, "nothing in your hand to rob with"); assert.equal(P.can("giveup", w, q), false); assert.equal(P.can("checkout", w, q), false);
+  const before = P.swung, r = await P.deed("attack", w, q); assert.ok(r.ok && !r.missed, JSON.stringify(r)); assert.equal(c.sent.at(-1)[0], "strike_person"); assert.equal(P.swung, before + 1); assert.equal(c.step().play.you.swing, before + 1);
+  Object.assign(P.at, { x: q.x, z: q.z + 3 }); assert.equal(P.can("attack", w, q), false, "out of reach"); Object.assign(P.at, { x: q.x, z: q.z + 1 });
+  await P.fallout({ does: "stand", kind: "insult" }, w, q); assert.ok(!c.sent.some(([k]) => k === "confront"));
+  await P.fallout({ does: "swing", kind: "insult" }, w, q); assert.deepEqual(c.sent.filter(([k]) => ["confront", "hit_back"].includes(k)).map(([k]) => k), ["confront", "hit_back"]);
+});

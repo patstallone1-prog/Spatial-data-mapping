@@ -169,7 +169,7 @@ export class LiveRobbery {
     await this.wait(Math.max(this.R.crime.robbery.answer_s, said.took + 0.15) - Math.min(0.5, said.took * 0.4));
     const r = await P.send("rob", { who: { id: q.id, name, role: q.person.role || null, age: q.person.age, x: q.x, z: q.z, temperament: t }, answer });
     if (!r.ok) { P.notify(r.error); return r; }
-    const line = T.tell(q, "robbed", ["comply", "freeze"].includes(r.does) && !r.cash && !r.thing ? "nothing" : r.does);
+    const line = T.tell(q, "robbed", ["comply", "freeze"].includes(r.does) && !r.cash && !r.thing ? "nothing" : r.does); P.bar.wronged?.("punched", q.id);
     if (r.does === "flee") this.react(q, "flee", 12);
     else if (r.does === "fight") { this.react(q, "fight", 3); await this.wait(0.7); const h = await P.send("hit_back", { npc: q.id }); P.sounds.hear("punch"); if (h.ok && h.hurt) P.notify(`${name} hits you: -${h.hurt} health`); this.react(q, "flee", 10); }
     else {
@@ -270,7 +270,7 @@ export class LiveRobbery {
     this.shots = this.shots.filter((s) => now - s.t < KEEP_MS);
   }
   //: (Held up, a clerk turns to you: the page's way of facing, as play.mjs turns whoever you talk to.)
-  people() { const out = [], at = this.play.at, held = (c) => ["HandsUp", "HandOver", "PunchGuard"].includes(c.act) && Math.hypot(c.x - at.x, c.z - at.z) > 0.3; for (const c of this.clerks.values()) if (c && !this.play.downs.has(c.person.id)) out.push({ id: c.person.id, person: c.person, x: c.x, z: c.z, yaw: held(c) ? Math.atan2(c.x - at.x, c.z - at.z) : c.yaw, moving: false, speed: 0, act: c.act || null, activity: "at the till", clerk: true, e: { p: c.person } });
+  people() { const out = [], at = this.play.at, held = (c) => ["HandsUp", "HandOver", "PunchGuard"].includes(c.act) && Math.hypot(c.x - at.x, c.z - at.z) > 0.3; for (const c of this.clerks.values()) if (c && !this.play.downs.has(c.person.id)) out.push({ id: c.person.id, person: c.person, x: c.x, z: c.z, yaw: held(c) ? Math.atan2(c.x - at.x, c.z - at.z) : c.yaw, moving: false, speed: 0, act: c.act || (this.play.bar.says(c.person.id) ? "Talk" : null), activity: "at the till", clerk: true, e: { p: c.person } });
     const k = this.keeper; if (k && !this.play.downs.has(k.person.id)) out.push({ id: k.person.id, person: k.person, x: k.x, z: k.z, yaw: k.yaw, moving: Boolean(k.moving), speed: k.moving ? 1.5 : 0, act: this.play.now() < k.until ? k.act : !k.moving && this.play.bar.says(k.person.id) ? "Talk" : null, activity: "waiting", clerk: true, e: { p: k.person } });
     return out; }
   //: At a shop with a weapon out: whoever is on shift is at the till before you ask.

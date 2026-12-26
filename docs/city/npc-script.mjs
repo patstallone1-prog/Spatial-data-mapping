@@ -1,6 +1,6 @@
 // The people's script: what they say in the street, to each other, on the phone, behind a counter,
 // in a text, and at the police, hospital, court and bank (docs/163). Nobody types to them: the
-// player picks a one-word hint, their character says a whole line and the other answers.
+// player picks what to do ("Ask price", "Insult"), their character says a whole line and the other answers.
 //
 // Pure: no DOM, no network, no clock. The page fetches the files and hands them over:
 //   setScript(json of npc-script.json)        once, before anything else
@@ -8,24 +8,33 @@
 //   addClips(pack)                            for each pack of each file named in its ``parts``
 //   addPackMeta(packName, json of the pack's .json)   jaw and word times, fetched with its audio
 //
-// person: {id, sex ("m"/"f"/"male"/"female") or female, age, tone, role, job, type, mood, standing}
+// person: {id, sex ("m"/"f"/"male"/"female") or female, age, tone, role, job, type, temper, mood, standing}
 // ctx:    {weather: "fog"|"wind"|"rain"|"sun"|"clear", hour (0-23), seed, turn, recent: [line ids],
 //          slots: {name, when, ...}, link}. Everything is decided by seed and the person: the same
-//          call gives the same words. Pass the ids of lines lately heard in ``recent``.
+//          call gives the same words. Pass the ids of lines lately heard, oldest
+//          first, in ``recent`` (talk-bar.mjs keeps an hour of them): said again only when nothing else is left.
 // A line is {id, text, textOnly?, beat?}. textOnly: it has a filled slot, so there is no clip for it.
-// A talk is {line, hints: [{id, word, say}], ends, state, said?}: show the hints, call
+// A talk is {line, hints: [{id, word, tone, say}], ends, state, said?}: show the hints, call
 // answerTalk(state, hintId) with the one picked. ``said`` is the player's own line, ``say`` what
 // it will be; ``then`` the NPC's line. ``ends``: nothing more to pick.
 //
 //   openTalk({person, weather, hour, seed, turn, recent, topic?, standing?, mood?}) -> talk
 //       topic: "bumped" after walking into them, "again" if pestered, else one is chosen.
 //   answerTalk(state, hintId) -> talk
+//   byTone(hints) -> the same, politest first: every list of choices goes through it, on the page and in the sidecar
+//   choicesFor(who, person, ctx, {can, flags}) -> [{id, word, tone, does, say, said}]   what you can do in any talk
+//       with them (tools/npc-voices/src/choices.txt), written first first; answerChoice(who, id, said, person, ctx) -> their line
 //   phoneCall(kind, ctx) -> talk   kinds: boss lawyer
 //   overheard(a, b, ctx) -> {id, turns: [{speaker: "a"|"b", id, text}]} or null
-//   phoneMonologue(person, ctx) -> {id, lines: [line]} or null
-//   react(kind, person, ctx) -> line   kinds: bump honk shove near_miss crash fight dog light queue
+//   phoneMonologue(person, ctx) -> {id, doing, lines: [line], stare, close} or null
+//       their half of a call, by what they are doing (ctx.doing: doingOf), then their type; ``stare``: said
+//       to you for listening; ``close``: into the telephone, with you stood right there.
+//   doingOf(entry, {hour, kindAt, dogOf}) -> what they are doing, in the calls' words (DOING), or null: no call fits
+//   react(kind, person, ctx) -> line   what you did to them (street-manners.mjs); reactKinds(): all there are.
+//       Said in their temper (temperOf: hothead joker nervous cold chatty), which stays with them.
 //   clerkSay(kind, moment, ctx) -> line   kind: clerk.mjs CLERK_KINDS; moment: greet how hurry
-//       chat bye soldout notmine closing id. ctx.link: the words of the clerk's link, if any.
+//       chat bye soldout notmine closing id: the shop's own words for each (id: only where a clerk would
+//       ask who you are -- ASK_ID in tools/npc-voices/places.py; null anywhere else). ctx.link: the words of the clerk's link, if any.
 //   serviceSay(role, moment, ctx) -> line
 //   textMessage(kind, ctx) -> {id, event, messages: [line], hints, state, ends} or null
 //       kinds: lawyer boss driver landlord car_buyer goods_buyer (who may write: rules.json who_writes);
@@ -80,6 +89,15 @@ export function sexOf(p = {}) {
 const ageOf = (p = {}) => p.age ?? 35;
 export function toneOf(p = {}) { return TONE_FAMILIES.includes(p.tone) ? p.tone : pickOf(TONE_FAMILIES, String(p.id), "tone"); }
 
+export const TEMPERS = ["hothead", "joker", "nervous", "cold", "chatty"];
+//: How somebody takes things, the same every time. Someone cross is a hothead more often than not.
+export function temperOf(p = {}) {
+  if (TEMPERS.includes(p.temper)) return p.temper;
+  if (p.mood === "cross" && hash32(String(p.id), "cross") % 5 < 3) return "hothead";
+  if (p.mood === "chatty" && hash32(String(p.id), "chatty") % 5 < 2) return "chatty";
+  return pickOf(TEMPERS, String(p.id), "temper");
+}
+
 //: Which of the written characters someone is: by their job, else by who they are.
 export function typeFor(p = {}) {
   const types = SCRIPT?.types || {};
@@ -97,13 +115,17 @@ export function typeFor(p = {}) {
   return pickOf(any, String(p.id), "type");
 }
 
+//: Whom they are talking about when they say "he" or "she" of you ("m" or "f"): set by the page and the sidecar.
+let YOU = "m";
+export function setPlayerSex(sex) { YOU = String(sex || "").toLowerCase().startsWith("f") ? "f" : "m"; }
+
 function fits(line, c) {
   const w = line.who;
   if (!w) return true;
-  return (!w.sex || w.sex === c.sex) && (!w.types || w.types.includes(c.type)) && (!w.tone || w.tone.includes(c.tone))
+  return (!w.you || w.you === YOU) && (!w.sex || w.sex === c.sex) && (!w.types || w.types.includes(c.type)) && (!w.tone || w.tone.includes(c.tone)) && (!w.temper || w.temper.includes(c.temper))
     && (!w.mood || w.mood.includes(c.mood)) && (!w.standing || w.standing.includes(c.standing));
 }
-const who = (p = {}, ctx = {}) => ({ id: String(p.id ?? ""), sex: sexOf(p), age: ageOf(p), type: typeFor(p), tone: toneOf(p), mood: ctx.mood || p.mood || null, standing: ctx.standing || p.standing || null });
+const who = (p = {}, ctx = {}) => ({ id: String(p.id ?? ""), sex: sexOf(p), age: ageOf(p), type: typeFor(p), tone: toneOf(p), temper: temperOf(p), mood: ctx.mood || p.mood || null, standing: ctx.standing || p.standing || null });
 const seedOf = (ctx, c, ...more) => [String(ctx.seed ?? 0), String(ctx.turn ?? 0), c.id, ...more];
 const slotsIn = (text) => [...String(text).matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
 
@@ -113,13 +135,15 @@ function choose(lines, c, ctx, ...seed) {
   if (!lines?.length) return null;
   const slots = ctx.slots || {};
   let pool = lines.filter((l) => fits(l, c) && slotsIn(l.t).every((s) => s === "link" || s === "Link" || slots[s] !== undefined));
-  if (!pool.length) pool = lines.filter((l) => !l.who);
+  if (!pool.length) pool = lines.filter((l) => !l.who || Object.keys(l.who).every((k) => k === "you" && l.who.you === YOU));
   if (!pool.length) pool = lines;
-  const recent = ctx.recent || [];
-  const fresh = pool.filter((l) => !recent.includes(l.id));
+  const recent = ctx.recent || [], heard = recent.length > 40 ? new Set(recent) : { has: (id) => recent.includes(id) };
+  let fresh = pool.filter((l) => !heard.has(l.id));
+  // (All of their temper's heard lately: another temper's, if they could say it otherwise.)
+  if (!fresh.length) fresh = lines.filter((l) => l.who?.temper && !heard.has(l.id) && fits({ who: { ...l.who, temper: null } }, c));
   // (All heard: the one heard longest ago.)
   if (!fresh.length) return pool.reduce((a, b) => (recent.lastIndexOf(b.id) < recent.lastIndexOf(a.id) ? b : a));
-  const weighted = fresh.flatMap((l) => (l.who ? [l, l, l] : [l]));
+  const weighted = fresh.flatMap((l) => (l.who && Object.keys(l.who).some((k) => k !== "you") ? [l, l, l] : [l]));
   return pickOf(weighted, ...seedOf(ctx, c, ...seed));
 }
 function out(line, ctx = {}) {
@@ -143,6 +167,33 @@ const allows = (topic, c, ctx) => {
   if (w.hour && !(w.hour.includes("night") && (ctx.hour >= 22 || ctx.hour < 5))) return false;
   return true;
 };
+//: At most this many at once: they are picked with the keys 1 to 6.
+export const MOST = 6;
+//: More than fit: the first ones of the list, but a kind one, the way out and a hard one are never what is cut.
+export function fewest(list, most = MOST) {
+  if (list.length <= most) return list;
+  const must = [list.find((h) => h.tone === 1), list.find((h) => h.does === "go" || h.id === "leave"), list.find((h) => h.tone >= 4)].filter(Boolean), rest = list.filter((h) => !must.includes(h));
+  return list.filter((h) => must.includes(h) || rest.indexOf(h) < most - must.length);
+}
+//: Politest first, most aggressive last; of one tone, as they were written.
+const WORST = { threaten: 1, rob: 2, attack: 3 };
+export const byTone = (hints) => hints.map((h, i) => [h, i]).sort(([a, i], [b, j]) => (a.tone ?? 3) - (b.tone ?? 3) || (WORST[a.does] || 0) - (WORST[b.does] || 0) || i - j).map(([h]) => h);
+const SAY = (who) => script().choices?.[who] || [];
+//: What can be done with ``who`` (a list of choices.txt). ``can(deed)``: whether it can really be done here; ``flags``: {wronged, heat}.
+export function choicesFor(set, person, ctx = {}, { can = () => false, flags = {} } = {}) {
+  const c = who(person, ctx);
+  return SAY(set).filter((h) => (!h.if || flags[h.if]) && (!h.does || can(h.does))).map((h) => {
+    const said = out(choose(h.you.length ? h.you : h.does === "go" ? script().leave.you : [], c, ctx, h.id), ctx);
+    return { id: h.id, word: h.word, tone: h.tone, does: h.does || null, say: said?.text || "", said };
+  });
+}
+//: What they say first, where who they are has words of its own (an officer, a guard); else null.
+export function firstOf(set, person, ctx = {}) { const l = script().first?.[set]; return l ? out(choose(l, who(person, ctx), ctx, set, "first"), ctx) : null; }
+//: Their answer to it, in their temper; null where there is none (a punch is answered with more than words).
+export function answerChoice(set, id, said, person, ctx = {}) {
+  const h = SAY(set).find((q) => q.id === id), lines = h?.replies.length ? h.replies : h?.does === "go" ? script().leave.replies : [];
+  return lines.length ? out(choose(lines, who(person, ctx), ctx, id), ctx) : null;
+}
 const findTalk = (state) => (state.kind === "call" ? script().calls : script().talk).find((t) => t.id === state.topic);
 
 //: The hints at a node: its own (the player's line already chosen, so it can be shown), and a way to leave.
@@ -153,13 +204,9 @@ function hintsAt(state, topic, c, ctx) {
   // (What each would have you say is settled now, so what is shown is what is said.)
   state.offers = {};
   const offer = (id, line) => { state.offers[id] = out(line, ctx); return state.offers[id].text; };
-  const hints = list.map((h) => ({ id: h.id, word: h.word, say: offer(h.id, choose(h.you, c, ctx, h.id)) }));
-  if (hints.length < 4 && !list.some((h) => /^(bye|later|hang up|leave|stop)$/i.test(h.word))) {
-    const L = script().leave;
-    const word = pickOf(state.kind === "call" ? ["Hang up", "Bye", "Later"] : L.words, ...seedOf(ctx, c, "leave-word", state.path.length));
-    hints.push({ id: "leave", word, say: offer("leave", choose(L.you, c, ctx, "leave-you")) });
-  }
-  return hints;
+  const hints = list.map((h) => ({ id: h.id, word: h.word, tone: h.tone, does: h.does || null, say: offer(h.id, choose(h.you, c, ctx, h.id)) }));
+  hints.push({ id: "leave", word: state.kind === "call" ? "Hang up" : "Leave", tone: 3, say: offer("leave", choose(script().leave.you, c, ctx, "leave-you")) });
+  return byTone(hints);
 }
 
 function start(kind, topic, c, ctx) {
@@ -205,7 +252,9 @@ export function answerTalk(state, hintId) {
   if (!hint && hintId !== "leave") throw new Error(`npc-script: no hint ${hintId} here`);
   const L = script().leave;
   const said = state.offers[hintId] || out(choose(hint ? hint.you : L.you, c, ctx, hintId), ctx);
-  const line = out(choose(hint ? hint.replies : L.replies, c, ctx, hintId), ctx);
+  // (Two different questions under one word, "Where's your mom?" and "Is that your dad?": each has its answers, ``to``.)
+  const nth = hint ? hint.you.findIndex((l) => l.id === said.id) + 1 : 0, meant = hint?.replies.filter((l) => !l.to || l.to === nth);
+  const line = out(choose(meant?.length ? meant : hint ? hint.replies : L.replies, c, ctx, hintId), ctx);
   const next = { ...state, path: hint?.then ? [...state.path, i] : state.path, turn: state.turn, recent: [...state.recent, said.id, line.id] };
   const hints = hint?.then ? hintsAt(next, topic, c, next) : [];
   return { said, line, hints, ends: !hints.length, state: next };
@@ -222,28 +271,69 @@ export function overheard(a, b, ctx = {}) {
   return { id: e.id, turns: e.turns.map((t) => ({ speaker: t.s, ...out(t, ctx) })) };
 }
 
-export function phoneMonologue(person, ctx = {}) {
-  const c = who(person, ctx);
-  if (c.age < 18) return null;
-  const list = script().monologues.filter((m) => !m.types || m.types.includes(c.type));
-  const fresh = list.filter((m) => !(ctx.recent || []).includes(m.lines[0].id));
-  const pool = (fresh.length ? fresh : list).flatMap((m) => (m.types ? [m, m, m] : [m]));
-  const m = pickOf(pool, ...seedOf(ctx, c, "mono"));
-  return { id: m.id, lines: m.lines.map((l) => out(l, ctx)) };
+//: What the calls are written for: what somebody is doing while they are on the telephone.
+export const DOING = ["late_work", "home_beaten", "smoke", "bus_stop", "on_bus", "crossing", "line_food", "eating_alone", "carrying", "lost_car", "parked_car", "ticket", "dog", "running", "gym",
+  "pushing_child", "bike_lock", "outside_bar", "drunk_home", "bench", "delivering", "cab", "sweeping", "building_site", "guard", "closing_shop", "walking", "waiting", "watching_trouble", "shaken"];
+//: What can have just happened to somebody who is "shaken": the calls say which (``event``).
+export const SHAKEN = ["shoved", "hit", "car", "soaked", "shots"];
+const TRADE = { street_cleaner: "sweeping", construction: "building_site", security_guard: "guard", night_auditor: "guard", parking_attendant: "guard", delivery_driver: "delivering", mail_carrier: "delivering", taxi_driver: "cab" };
+const COUNTER = new Set(["clerk", "grocer", "barista", "baker", "stylist", "laundry_attendant", "attendant", "pharmacist", "pharmacy_tech", "bartender", "server"]);
+//: What they are doing, by what their day says of them ({activity, moving, speed, gesture, carrying, person,
+//: dog, child}). ``kindAt(entry)``: the kind of place they are outside or in ("bar", "gym", "food"...), where known.
+export function doingOf(e = {}, { hour = 12, kindAt = () => null, dogOf = null } = {}) {
+  const a = String(e.activity || "").toLowerCase(), p = e.person || {}, role = p.job?.role || p.job || p.role, late = hour >= 21.5 || hour < 4, at = kindAt(e), share = (n, k) => hash32(String(p.id ?? e.id), k) % n;
+  if (e.down || /hurt|running from|fleeing|talking with you/.test(a)) return null;
+  if (/watch(ing)? (the|a|what)|crash|fight/.test(a)) return "watching_trouble";
+  if (/locking the bicycle/.test(a)) return "bike_lock";
+  if (/ at work$/.test(a)) return TRADE[role] || null;
+  if (/on a break/.test(a)) return at === "bar" ? "outside_bar" : "smoke";
+  if (/behind the counter/.test(a)) return (hour >= 20 || hour < 2) && COUNTER.has(role) ? "closing_shop" : null;
+  if (/waiting to cross|legal crossing/.test(a)) return "crossing";
+  if (/waiting to get into/.test(a)) return !at || at === "food" || at === "bar" ? "line_food" : "waiting";
+  if (/waiting for a taxi/.test(a)) return late ? "outside_bar" : "waiting";
+  if (/^waiting for the /.test(a)) return "bus_stop";
+  if (/at a table/.test(a)) return "eating_alone";
+  if (e.gesture?.kind === "sit" || /bench/.test(a)) return e.indoors ? "eating_alone" : "bench";
+  if (e.child) return "pushing_child";
+  if (e.dog || dogOf?.(e)) return "dog";
+  if (e.moving && ((e.speed || 0) > 2.2 || /jog|running/.test(a))) return "running";
+  if (/back to the car/.test(a)) return share(3, "ticket") ? "lost_car" : "ticket";
+  if (/^to (sport|gym)/.test(a) || at === "gym") return "gym";
+  if (e.carrying) return "carrying";
+  if (/^to work/.test(a)) return "late_work";
+  if (/^to home|heading home/.test(a)) return late && share(3, "drink") ? "drunk_home" : "home_beaten";
+  if (e.moving) return "walking";
+  if (at === "bar" && (hour >= 18 || hour < 3)) return "outside_bar";
+  return /^waiting|^$|looking|passing/.test(a) ? "waiting" : null;
 }
 
+export function phoneMonologue(person, ctx = {}) {
+  const c = who(person, ctx), all = script().monologues, heard = new Set(ctx.recent || []);
+  if (c.age < 18) return null;
+  const by = (want) => all.filter((m) => m.doing === want && (!m.event || m.event === ctx.event) && (!m.types || m.types.includes(c.type)));
+  const list = ctx.doing ? by(ctx.doing) : [...by("walking"), ...by("waiting")];
+  // (All of them heard this hour: nobody makes the same call twice in your hearing.)
+  const fresh = list.filter((m) => !heard.has(m.lines[0].id));
+  if (!fresh.length) return null;
+  const m = pickOf(fresh.flatMap((q) => (q.types ? [q, q, q] : [q])), ...seedOf(ctx, c, "mono"));
+  return { id: m.id, doing: m.doing, lines: m.lines.map((l) => out(l, ctx)), stare: out(m.stare, ctx), close: out(m.close, ctx) };
+}
+
+//: Where a thing done has no words of its own: the nearest that has.
+const LIKE = { bump_again: "bump", honk_long: "honk", bumped: "punched", car_block: "block_car", weapon_out: "gun_out", after_shot: "shot", down_you: "down", ran_over: "crash", chase: "police_about" };
+//: Every line there is for it, for fetching their recordings beforehand.
+export const reactLines = (kind) => script().react[kind] || script().react[LIKE[kind]] || [];
+export const reactKinds = () => Object.keys(script().react).filter((k) => k !== "kid");
 export function react(kind, person, ctx = {}) {
-  const c = who(person, ctx);
-  const list = script().react[c.age < 13 ? "kid" : kind];
-  return out(choose(list, c, ctx, kind), ctx);
+  const c = who(person, ctx), all = script().react;
+  return out(choose(all[c.age < 13 ? "kid" : kind] || all[LIKE[kind]], c, ctx, kind), ctx);
 }
 
 // ---- counters and officials --------------------------------------------------------------------------
 
 export function clerkSay(kind, moment, ctx = {}) {
   const all = script().clerk;
-  const own = all[kind]?.[moment] || [], shared = all.any[moment] || [];
-  let list = [...own, ...shared];
+  let list = all[kind]?.[moment]?.length ? all[kind][moment] : all.any[moment] || [];
   if (!list.length) return null;
   if (!ctx.link) list = list.filter((l) => !/\{link\}/i.test(l.t));
   const hour = ctx.hour ?? 12;
@@ -288,14 +378,15 @@ export function textMessage(kind, ctx = {}) {
   const c = who(ctx.person || { id: `text:${kind}` }, ctx);
   const t = pickOf(fresh.length ? fresh : list, ...seedOf(ctx, c, kind, "text"));
   const state = { kind, thread: t.id, event: t.event, seed: ctx.seed ?? 0, turn: ctx.turn ?? 0, c, slots, recent: [...(ctx.recent || [])] };
-  state.offers = Object.fromEntries(t.hints.map((h) => [h.id, out(choose(h.you, c, state, h.id), state)]));
-  const hints = t.hints.map((h) => ({ id: h.id, word: h.word, say: state.offers[h.id].text }));
+  // (Another way of writing the same thing has the hints of the first.)
+  const asks = (t.hints.length ? t : all.find((q) => q.event === t.event && q.hints.length) || t).hints;
+  state.offers = Object.fromEntries(asks.map((h) => [h.id, out(choose(h.you, c, state, h.id), state)]));
+  const hints = byTone(asks.map((h) => ({ id: h.id, word: h.word, tone: h.tone, say: state.offers[h.id].text })));
   return { id: t.id, event: t.event, messages: t.msgs.map((m) => out(m, ctx)), hints, ends: !hints.length, state };
 }
 
 export function answerText(state, hintId) {
-  const t = script().text[state.kind].find((x) => x.id === state.thread);
-  const h = t.hints.find((x) => x.id === hintId);
+  const h = script().text[state.kind].filter((x) => x.event === state.event).flatMap((x) => x.hints).find((x) => x.id === hintId);
   if (!h) throw new Error(`npc-script: no hint ${hintId} here`);
   return { said: state.offers[hintId], line: out(choose(h.replies, state.c, state, h.id), state), hints: [], ends: true };
 }

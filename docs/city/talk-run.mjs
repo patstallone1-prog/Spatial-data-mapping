@@ -1,71 +1,141 @@
-// A conversation with one of the city's people, picked and not typed (docs/163): the player has a
-// few one-word hints, their character says a whole line, the other answers from the people's script
-// (npc-script.mjs). No model is asked, on any path. Pure (tests/city_talk_run.test.mjs).
+// A conversation with one of the city's people, picked and not typed (docs/163, docs/179 section 10): the
+// player has up to six choices, each named by what they DO ("Ask price", "Insult", "Attack"), politest first
+// (npc-script.mjs byTone, the one place they are put in order). Their character says a whole line, the other
+// answers from the people's script. No model is asked, on any path. Pure (tests/city_talk_run.test.mjs).
 //
-// When what they were talking of runs out there is still "Chat" (something else), "Favour" (asking a
-// hand: what they do is the world's decision, npc-favours.mjs) and a way to go.
+// What they are talking of has its own choices; whatever the talk, there are those of who they are
+// (tools/npc-voices/src/choices.txt: street friend officer guard hurt driver banker stopped chased arrested).
+// A choice may be a deed (``does``): ``can(does)`` says whether it can really be done here, and it is not
+// offered where it cannot. What a pick gives back: {said, line, ends, deed, fallout, favour}.
 import { FAVOURS, favourLine } from "./npc-favours.mjs";
-import { answerTalk, openTalk, phoneCall, serviceSay } from "./npc-script.mjs";
+import { MOST, answerChoice, answerTalk, byTone, choicesFor, fewest, firstOf, openTalk, phoneCall, react, reactKinds, serviceSay, temperOf } from "./npc-script.mjs";
 
-//: Asking a hand: the hint's word and what your character says.
-export const ASKS = [["carry", "Carry", "Could you give me a hand carrying this?"], ["wait", "Wait", "Could you wait here a moment?"], ["make_way", "Aside", "Excuse me, could I get by?"],
-  ["come", "Come", "Could you come with me a minute?"], ["ride", "Lift", "Any chance of a lift?"], ["move_house", "Move", "I'm moving some furniture. Could you help?"]];
+//: Asking a hand: the choice's name, its tone, and what your character says.
+export const ASKS = [["carry", "Carry this", 1, "Grab the other end of this."], ["wait", "Wait here", 2, "Stay here a minute. Don't wander off."], ["come", "Come along", 2, "Come with me. It'll take a minute."],
+  ["ride", "Ask ride", 2, "Give me a ride."], ["make_way", "Step aside", 3, "Coming through. Move over."]];
 //: How someone in a role speaks first, where the part has its own words: [who, what].
 const FIRST = { banker: ["banker", "greet"], doctor: ["doctor", "exam"], reception: ["reception", "checkin"], police: ["police", "stop"], clerk: ["clerk", "window"] };
+//: Always there for the asking, whoever draws it: words only, or the conversation's own.
+const OWN = new Set(["go", "chat"]);
+
+//: What an insult or a threat does to them, by their temper. "swing": they hit you; "run"; "call": the police;
+//: "leave": they turn their back on you and go; "stand": they give it back. (An officer has thicker skin; a guard calls it in.)
+const FALLOUT = {
+  insult: { hothead: "swing", joker: "stand", nervous: "leave", cold: "leave", chatty: "stand" },
+  threaten: { hothead: "swing", joker: "call", nervous: "run", cold: "call", chatty: "call" },
+};
+export function falloutOf(deed, person, set = "street") {
+  if (!FALLOUT[deed] || ["officer", "driver", "doctor", "medic"].includes(set)) return FALLOUT[deed] ? "stand" : null;
+  if (set === "counter" || set === "crash") return deed === "threaten" ? "call" : "stand";
+  return FALLOUT[deed][temperOf(person)];
+}
+
+//: Which list of choices.txt somebody has.
+export function setOf(p = {}) {
+  const job = p.job?.role || p.job || p.role;
+  if ((p.age ?? 30) < 18) return "kid";
+  if (["police", "patrol"].includes(job)) return "officer";
+  if (p.role === "banker") return "banker";
+  if (p.standing === "friend") return "friend";
+  return job === "security_guard" ? "guard" : "street";
+}
 
 export class Conversation {
   //: ``who``: {id, name, sex, age, tone, role, job, mood, standing}; ``ctx``: {weather, hour, seed,
-  //: recent: [line ids]}; ``favours``: hands can be asked for here; ``call``: a telephone call's kind.
-  constructor({ who, ctx = {}, favours = false, call = null, opening = null }) {
-    Object.assign(this, { who, ctx, favours, call, log: [], talk: null, turn: 0, menu: null, terms: null, over: false, busy: false, recent: [...(ctx.recent || [])] });
+  //: recent: [line ids]}; ``favours``: hands can be asked for here; ``call``: a telephone call's kind;
+  //: ``set``: which choices they have, where it is not who they are but how it stands ("hurt", "stopped");
+  //: ``can(deed)``: whether it can really be done just now.
+  constructor({ who, ctx = {}, favours = false, call = null, opening = null, set = null, can = () => false }) {
+    Object.assign(this, { who, ctx, favours, call, set: set || setOf(who), can, log: [], talk: null, turn: 0, menu: null, terms: null, over: false, busy: false, heat: 0, offers: null, recent: [...(ctx.recent || [])] });
     if (opening) this.hear({ id: null, text: opening });
   }
   context(more = {}) { return { person: this.who, weather: this.ctx.weather, hour: this.ctx.hour, seed: this.ctx.seed ?? 0, turn: this.turn, recent: this.recent, slots: this.ctx.slots, ...more }; }
-  hear(line) { this.log.push({ from: "npc", id: line.id, text: line.text, textOnly: Boolean(line.textOnly) }); if (line.id) this.recent.push(line.id); this.trim(); return line; }
-  say(line) { this.log.push({ from: "me", id: line.id || null, text: line.text }); if (line.id) this.recent.push(line.id); this.trim(); return line; }
-  trim() { if (this.log.length > 40) this.log.splice(0, this.log.length - 40); if (this.recent.length > 60) this.recent.splice(0, this.recent.length - 60); }
+  hear(line) { if (!line) return null; this.log.push({ from: "npc", id: line.id, text: line.text, textOnly: Boolean(line.textOnly) }); if (line.id) this.recent.push(line.id); this.trim(); return line; }
+  say(line) { if (!line) return null; this.log.push({ from: "me", id: line.id || null, text: line.text }); if (line.id) this.recent.push(line.id); this.trim(); return line; }
+  trim() { if (this.log.length > 40) this.log.splice(0, this.log.length - 40); if (this.recent.length > 4000) this.recent.splice(0, this.recent.length - 4000); }
   //: They speak: what is on their mind (``topic``: "bumped", "again", ...), or their part's first words.
-  begin(topic = null) {
-    this.turn += 1; this.menu = null; this.over = false;
+  //: ``kind``: something they say of what you did to them (npc-script.mjs react) in place of it.
+  begin(topic = null, kind = null) {
+    this.turn += 1; this.menu = null; this.over = false; this.offers = null;
+    if (kind && reactKinds().includes(kind)) { this.talk = null; return this.hear(react(kind, this.who, this.context())); }
     const own = !topic && this.turn === 1 && FIRST[this.who.role];
     if (own) { const line = serviceSay(own[0], own[1], this.context()); if (line) { this.talk = null; return this.hear(line); } }
+    // (An officer or a guard on duty has their own way of asking what you want, and no stories.)
+    const first = !this.call && !topic && firstOf(this.set, this.who, this.context());
+    if (first) { this.talk = null; return this.hear(first); }
+    // (Someone who knows you says so first.)
+    const knows = !topic && !this.call && this.turn === 1 && { friend: "known_friend", "familiar face": "known_cool" }[this.who.standing];
+    if (knows && reactKinds().includes(knows)) { this.talk = null; return this.hear(react(knows, this.who, this.context())); }
     this.talk = this.call ? phoneCall(this.call, this.context()) : openTalk(this.context({ topic: topic || undefined }));
     return this.talk ? this.hear(this.talk.line) : null;
   }
-  //: What you can say now: [{id, word, say}], one word each.
+  //: What can be done with whoever they are, settled once and kept till something is picked.
+  own() {
+    const flags = { heat: this.heat > 0, wronged: this.heat > 0 }, key = `${this.turn}|${this.log.length}|${this.heat}`;
+    if (this.offers?.key !== key) this.offers = { key, all: choicesFor(this.set, this.who, this.context({ turn: this.turn + this.log.length }), { can: () => true, flags }) };
+    return this.offers.all.filter((o) => !o.does || OWN.has(o.does) || (o.does === "help" ? this.favours : ["insult"].includes(o.does) || this.can(o.does)));
+  }
+  //: What you can do now: [{id, word, tone, say}], politest first, six at the most.
   options() {
     if (this.over || this.busy) return [];
-    if (this.menu === "help") return [...ASKS.map(([kind, word, say]) => ({ id: `ask:${kind}`, word, say })), { id: "back", word: "Back", say: "" }];
-    if (this.terms) return [{ id: "pay", word: "Pay", say: `I'll give you ${this.terms.label} for it.` }, { id: "nevermind", word: "Forget", say: "Forget it, then." }];
-    const out = (this.talk && !this.talk.ends ? this.talk.hints : []).slice(0, 4);
-    if (this.call) return out;
-    if (!out.length) out.push({ id: "chat", word: "Chat", say: "" });
-    if (this.favours) out.push({ id: "help", word: "Favour", say: "" });
-    if (!out.some((o) => /^(leave|bye|later)$/i.test(o.word) || o.id === "leave")) out.push({ id: "go", word: "Bye", say: "Anyway. See you around." });
-    return out;
+    if (this.menu === "help") return byTone([...ASKS.map(([kind, word, tone, say]) => ({ id: `ask:${kind}`, word, tone, say })), { id: "back", word: "Never mind", tone: 3, say: "" }]);
+    if (this.terms) return byTone([{ id: "pay", word: `Pay ${this.terms.label}`, tone: 1, say: `${this.terms.label}. Take it or leave it.` }, { id: "nevermind", word: "Refuse", tone: 3, say: "Forget it. I'll do it myself." }]);
+    const mine = this.talk && !this.talk.ends ? this.talk.hints.filter((h) => !h.does || this.can(h.does)) : [];
+    if (this.call) return mine.slice(0, MOST);
+    const talking = mine.length > 0, words = new Set(mine.map((h) => h.word.toLowerCase())), out = [...mine], has = (t) => out.some((o) => o.tone === t);
+    const add = (o) => { if (out.length < MOST && !words.has(o.word.toLowerCase())) { words.add(o.word.toLowerCase()); out.push(o); } };
+    const own = this.own();
+    if (talking) {
+      // (In the middle of something: its own choices, and with them a way to be kind and a way not to be.)
+      for (const o of own.filter((q) => q.tone === 5).sort((a, b) => (a.does === "attack" ? 1 : 0) - (b.does === "attack" ? 1 : 0)).slice(-1)) add(o);
+      if (!has(1)) for (const o of own.filter((q) => q.tone === 1).slice(0, 1)) add(o);
+      if (this.heat) for (const o of own.filter((q) => q.does === "threaten")) add(o);
+      if (!has(4)) for (const o of own.filter((q) => q.tone === 4).slice(0, 1)) add(o);
+    } else for (const o of own) add(o);
+    if (!out.length) out.push({ id: "chat", word: "Small talk", tone: 2, say: "", does: "chat" });
+    // (A child, and whoever has no list of their own: there is always a way to go.)
+    if (!out.some((o) => o.does === "go" || o.id === "leave") && !["chased", "arrested", "stopped", "driver", "crash", "doctor", "medic"].includes(this.set)) out.push({ id: "go", word: "Leave", tone: 3, say: "I'm done. Later.", does: "go" });
+    return byTone(fewest(out));
   }
-  //: One picked. Returns {said, line, ends, favour}: your line, theirs (null: none yet), whether it
-  //: is over, and a hand asked for ({kind, offer}) that the world decides: then ``decided``.
+  //: One picked. Returns {said, line, ends, deed, fallout, favour}: your line, theirs (null: none yet), whether it
+  //: is over; what is really done (``deed``) as you say yours; what comes of it (``fallout``) as they say theirs;
+  //: and a hand asked for ({kind, offer}) that the world decides: then ``decided``.
   pick(id) {
     const opt = this.options().find((o) => o.id === id);
     if (!opt) return null;
-    if (id === "help") { this.menu = "help"; return { said: null, line: null, ends: false }; }
-    if (id === "back") { this.menu = null; return { said: null, line: null, ends: false }; }
-    if (id === "chat") return { said: null, line: this.begin(), ends: false };
-    if (id === "go" || id === "nevermind") { const said = this.say({ text: opt.say }); this.terms = null; if (id === "go") this.over = true; return { said, line: null, ends: this.over }; }
+    const none = { said: null, line: null, ends: false };
+    if (id === "back") { this.menu = null; return none; }
+    if (id === "nevermind") { const said = this.say({ text: opt.say }); this.terms = null; return { said, line: null, ends: false }; }
     if (id === "pay") { const { kind, pay } = this.terms; this.terms = null; this.busy = true; return { said: this.say({ text: opt.say }), line: null, ends: false, favour: { kind, offer: pay } }; }
     if (id.startsWith("ask:")) { this.menu = null; this.busy = true; return { said: this.say({ text: opt.say }), line: null, ends: false, favour: { kind: id.slice(4), offer: 0 } }; }
+    if (id !== "leave" && !this.talk?.hints?.some((h) => h.id === id)) return this.does(opt);
     const next = answerTalk(this.talk.state, id);
-    this.talk = next;
+    this.talk = next; if (opt.tone >= 4) this.heat += 1;
     const said = this.say(next.said), line = this.hear(next.line);
     if (next.ends && (id === "leave" || this.call)) this.over = true;
-    return { said, line, ends: this.over };
+    return { said, line, ends: this.over, ...(opt.does ? { deed: opt.does } : {}) };
+  }
+  //: One of the choices that are there whatever you talk of.
+  does(opt) {
+    const none = { said: null, line: null, ends: false };
+    if (opt.does === "help") { this.menu = "help"; return none; }
+    if (opt.does === "chat") { const said = opt.say ? this.say(opt.said || { text: opt.say }) : null; return { ...none, said, line: this.begin() }; }
+    if (opt.does === "go" && !opt.said) { this.over = true; return { ...none, said: this.say({ text: opt.say || "I'm done. Later." }), ends: true }; }
+    const said = this.say(opt.said), line = this.hear(answerChoice(this.set, opt.id, opt.said, this.who, this.context({ turn: this.turn + this.log.length })));
+    const fallout = falloutOf(opt.does, this.who, this.set);
+    if (opt.tone >= 4) this.heat += 1; else if (opt.tone === 1) this.heat = 0;
+    // (The deed is done and there is no more to say; or they have hit you, run, or gone.)
+    if (opt.does === "go") { this.over = true; return { said, line, ends: true }; }
+    if ((opt.does && !fallout) || (fallout && fallout !== "stand")) this.over = true;
+    return { said, line, ends: this.over, ...(opt.does && !fallout ? { deed: opt.does } : {}), ...(fallout ? { fallout: { does: fallout, kind: opt.does } } : {}) };
   }
   //: What the world decided of a hand asked for ({ok, verdict, terms, error}): they say so.
   decided(kind, r, fmt = String) {
     this.busy = false;
     if (!r?.ok) return this.hear({ id: null, text: r?.error || "Not right now.", textOnly: true });
     if (r.verdict === "argue" && r.terms?.pay) this.terms = { kind, pay: r.terms.pay, label: fmt(r.terms.pay) };
+    const own = serviceSay("favour", r.verdict === "argue" && r.terms?.pay ? "argue_pay" : r.verdict, this.context({ turn: this.turn + this.log.length }));
+    if (own) return this.hear(own);
     return this.hear({ id: null, text: favourLine(r.verdict, { kind, terms: r.terms, tone: this.who.tone, seed: `${this.who.id}|${this.turn}|${this.log.length}` }), textOnly: true });
   }
 }

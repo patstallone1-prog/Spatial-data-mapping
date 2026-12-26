@@ -157,6 +157,8 @@ private:
 
     bool bHeld = false, bHidden = false;
     int32 Placed = -1;
+    //: Blows the city has struck for you (picked in a talk): each is seen once. -1: not heard yet.
+    int32 Swung = -1;
     double PutOutAt = 0.0;
 
     TMap<FString, FPlaying> Steady;
@@ -164,6 +166,12 @@ private:
     UPROPERTY() TMap<FString, TObjectPtr<USoundWave>> Waves;
     TSet<FString> Fetching, Missing;
     TMap<int32, TWeakObjectPtr<UAudioComponent>> Voices;
+    //: Broken off before their recording came: never played late. And the last line of each speaker.
+    TSet<int32> Hushed;
+    TMap<FString, int32> LastOf;
+    //: What there was to pick when you picked: gone at once, and not put up again by a snapshot from before it.
+    TArray<FString> PickedFrom;
+    double PickedAt = -10.0;
     UPROPERTY() TObjectPtr<USoundAttenuation> Placement;
     FStreamableManager Streamable;
 
@@ -195,6 +203,8 @@ private:
     void OfferPeople(AKerbsideHUD* Hud) const;
     USoundWave* Wave(const FString& File);
     UAudioComponent* PlayAt(USoundWave* Sound, const TSharedPtr<FJsonObject>& O, float Gain, float Rate, bool bPlaced, const FVector& At);
+    /** One line broken off, whether it is being heard or still on its way. */
+    void Hush(int32 Number, float Seconds = .05f);
     void SayLine(int32 Number, const TArray<uint8>& Ulaw, const FVector& At, float Gain);
     void Keys();
     void LeaveCar();

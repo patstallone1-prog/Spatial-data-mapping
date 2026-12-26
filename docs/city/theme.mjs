@@ -12,7 +12,11 @@ export const THEME_CSS = `
 #city-clerk b{display:block;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#a9b6c4;margin-bottom:4px}
 #city-clerk p{margin:0}
 #city-clerk a{color:#7cc4ff;font-weight:600;text-decoration:underline;cursor:pointer}
-#city-clerk button{position:absolute;top:8px;right:8px;width:24px;height:24px;border-radius:12px;border:0;background:rgba(255,255,255,.1);color:inherit;cursor:pointer}
+#city-clerk button:not(.say){position:absolute;top:8px;right:8px;width:24px;height:24px;border-radius:12px;border:0;background:rgba(255,255,255,.1);color:inherit;cursor:pointer}
+#city-clerk p+div{margin-top:10px}
+#city-clerk .say{border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.08);color:inherit;border-radius:999px;padding:7px 14px;font:600 14px/1.1 system-ui,sans-serif;min-height:34px;cursor:pointer}
+#city-clerk .say:hover,#city-clerk .say:focus-visible{background:#f4f5f6;color:#15191d;outline:none}
+#city-clerk kbd{display:inline-block;min-width:17px;margin:0 7px 0 -5px;padding:2px 5px;border-radius:6px;background:#f3f4f6;color:#111;font:650 11.5px/1.2 system-ui,sans-serif;text-align:center}
 #city-side.wide{width:min(460px,calc(100vw - 24px))}
 #city-side select{max-width:100%}
 #city-side button,#city button{border-color:rgba(255,255,255,.16);background:rgba(255,255,255,.09);color:inherit}

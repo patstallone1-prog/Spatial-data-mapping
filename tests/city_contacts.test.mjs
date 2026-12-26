@@ -10,7 +10,9 @@ import { CityWorld, PLAYER_COMMANDS } from "../docs/city/world.mjs";
 
 const json = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url)));
 const R = loadRules(json("../docs/city/rules.json")), C = R.contacts, F = R.crime.fences, T0 = Date.UTC(2026, 11, 17, 21, 0), MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
-setScript(json("../docs/city/npc-script.json"));
+const script = json("../docs/city/npc-script.json"); setScript(script);
+//: One of the ways he writes that (``event``), whatever the words are this time.
+const wrote = (event, text) => assert.ok(script.text.car_buyer.filter((x) => x.event === event).some((x) => x.msgs.every((m) => new RegExp(m.t.split(/\{\w+\}/).map((q) => q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".+"), "i").test(text))), `${event}: ${text}`);
 const spot = (id) => { const f = F.places.find((q) => q.id === id); return { x: 0, z: 0, lon: f.lon, lat: f.lat, county: "county:san-francisco" }; };
 function world() {
   const w = new CityWorld(R, { now: T0, seed: "contacts" }); w.submit("me", "join", { name: "Sam Lee", at: { ...spot("fence:park"), lon: -122.4346, lat: 37.8003 } }); w.step(T0 + 1000);
@@ -66,11 +68,11 @@ test("crashed on the way: he looks it over and it is worth less", () => {
 });
 test("not turned up: told once, and nothing more from him for a day; caught with it: called off", () => {
   const k = world(); k.car(); k.run(40 * MIN); k.pick("car_buyer", "yes"); k.run(5 * HOUR); assert.equal(k.p.trade.deal, null); assert.equal(k.p.trade.known.mateo.missed, 1); const n = k.box("car_buyer").msgs.length; k.car(9000, "v2"); k.run(10 * HOUR); assert.equal(k.box("car_buyer").msgs.length, n);
-  const b = world(); b.car(); b.run(40 * MIN); b.pick("car_buyer", "yes"); b.p.hotcars = []; b.run(10 * MIN); assert.equal(b.p.trade.deal, null); assert.match(b.box("car_buyer").msgs.at(-1).text, /forget it/);
+  const b = world(); b.car(); b.run(40 * MIN); b.pick("car_buyer", "yes"); b.p.hotcars = []; b.run(10 * MIN); assert.equal(b.p.trade.deal, null); wrote("lost", b.box("car_buyer").msgs.at(-1).text);
 });
 test("the police after you: nobody writes with an offer, and he waits till you have lost them", () => {
   const k = world(); k.car(); k.go("heat", { on: true }); k.run(3 * HOUR); assert.equal(k.box("car_buyer"), undefined); k.go("heat", { on: false }); k.run(20 * MIN); assert.ok(k.box("car_buyer"));
-  k.pick("car_buyer", "yes"); const d = k.p.trade.deal; k.run(d.at - k.w.now + MIN); k.go("heat", { on: true }); const before = d.until; k.run(4 * HOUR); assert.ok(k.p.trade.deal && k.p.trade.deal.until > before); assert.match(k.box("car_buyer").msgs.map((m) => m.text).join(" "), /lose them first/);
+  k.pick("car_buyer", "yes"); const d = k.p.trade.deal; k.run(d.at - k.w.now + MIN); k.go("heat", { on: true }); const before = d.until; k.run(4 * HOUR); assert.ok(k.p.trade.deal && k.p.trade.deal.until > before); wrote("heat", k.box("car_buyer").msgs.map((m) => m.text).join(" "));
 });
 test("something stolen on you: Fiona writes; and once dealt with, she asks for things, one a day at most", () => {
   const k = world(), th = k.thing(); k.run(40 * MIN); assert.equal(k.box("goods_buyer").name, "Fiona Kim"); assert.ok(k.pick("goods_buyer", "yes").ok); assert.equal(k.p.trade.deal.fence, "fence:park"); k.to("fence:park"); assert.ok(k.go("fence_sell", { fence: "fence:park", thing: th.id }).ok);
