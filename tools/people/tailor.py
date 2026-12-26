@@ -48,6 +48,8 @@ LEGS = {
     "wide": (0.020, 0.052, 0.082, 1.05), "jogger": (0.018, 0.028, 0.010, 0.96), "shorts": (0.026, 0.030, 0.034, 0.46), "ballshorts": (0.036, 0.056, 0.066, 0.53), "crop": (0.012, 0.022, 0.026, 0.90),
 }
 ROUND, ARM_ROUND, LEG_ROUND = 32, 12, 20
+#: Basketball players (hoops_players.json) with a woman's shoulders.
+SLIGHT = ("hoops_06_b",)
 
 
 class Body:
@@ -68,7 +70,7 @@ class Body:
         self.arm = {s: self.share(*(j for j in self.joints if j.startswith(s) and ("Arm" in j or "Hand" in j))) for s in ("Left", "Right")}
         self.leg = {s: self.share(*(j for j in self.joints if j.startswith(s) and any(k in j for k in ("Leg", "Foot", "Toe")))) for s in ("Left", "Right")}
         self.head = self.share("Head", *(j for j in self.joints if "Jaw" in j or "Eye" in j))
-        self.tree, self.wide = cKDTree(self.p), name.startswith("male")
+        self.tree, self.wide = cKDTree(self.p), name.startswith(("male", "hoops")) and name not in SLIGHT
         shoes = [n for n in nodes if any(k in n.get("name", "").lower() for k in ("boot", "high-top", "shoe")) and "mesh" in n]
         self.shoes = np.concatenate([g.read(q["attributes"]["POSITION"]).astype(float) for n in shoes for q in g.j["meshes"][n["mesh"]]["primitives"][:1]]) if shoes else np.zeros((0, 3))
 
@@ -508,6 +510,10 @@ def outfit(name: str, base: str, wears: dict) -> dict:
         ring = c.p[was].reshape(-1, ROUND + 1, 3)
         top["left_edge"], top["right_edge"] = ring[:, 0], ring[:, -1]
     lay_collar(c, top, neck, cloth, 0)
+    shod = None
+    if "shoes" in wears:                                    # (basketball shoes, and the socks in them)
+        import hoops_fit
+        shod = hoops_fit.lay_shoes(c, b, *wears["shoes"][:2])
     made = sew(c, b)
     # The body the new clothes go on: its shoes, and only the skin they leave out.
     g = W.Glb(HUMANOIT / f"slim/{base}.glb")
@@ -522,6 +528,10 @@ def outfit(name: str, base: str, wears: dict) -> dict:
         j["accessors"].append({"bufferView": len(j["bufferViews"]) - 1, "componentType": component, "count": len(a), "type": kind,
                                **({"min": a.min(0).tolist(), "max": a.max(0).tolist()} if bounds else {})})
         return len(j["accessors"]) - 1
+
+    def sewn(m: dict) -> dict:
+        return {"POSITION": put(m["p"].astype("<f4"), "VEC3", 5126, True), "NORMAL": put(m["n"].astype("<f4"), "VEC3", 5126), "TEXCOORD_0": put(m["uv"].astype("<f4"), "VEC2", 5126),
+                "JOINTS_0": put(turn[m["j"]].astype("<u2"), "VEC4", 5123), "WEIGHTS_0": put(m["w"].astype("<f4"), "VEC4", 5126)}
     near = cKDTree(made["p"])
     kept = {}
     for m in j["meshes"]:
@@ -533,13 +543,16 @@ def outfit(name: str, base: str, wears: dict) -> dict:
             if what == "human_cloth":
                 of = pieces(p, tri)
                 low = np.array([p[tri[of == k]][:, :, 1].mean() if (of == k).any() else 9 for k in range(of.max() + 1)])
-                keep = low[of] < 0.19
+                keep = (low[of] < 0.19) & (shod is None)
             else:
                 d, i = near.query(p)
                 under_it = (d < 0.075) & (made["edge"][i] > 0.030)
                 under_it &= ~((p[:, 1] > b.at["Neck"][1] + 0.01) | (np.abs(p[:, 0]) > np.abs(b.at["LeftHand"][0]) - 0.012))
                 keep = ~under_it[tri].all(1)
             kept[what] = [int(keep.sum()), len(keep)]
+            if not keep.any():
+                m["primitives"].remove(q)
+                continue
             used, tri = np.unique(tri[keep].ravel(), return_inverse=True)
             for key, index in list(a.items()):
                 rows, old = g.read(index)[used], g.j["accessors"][index]
@@ -549,8 +562,10 @@ def outfit(name: str, base: str, wears: dict) -> dict:
             q["indices"] = put(tri.ravel().astype("<u4")[:, None], "SCALAR", 5125)
     j["materials"].append({"name": "human_wear", "doubleSided": True, "pbrMetallicRoughness": {"metallicFactor": 0, "roughnessFactor": 0.85}})
     j["meshes"][0]["primitives"].append({"material": len(j["materials"]) - 1, "indices": put(made["tri"].ravel().astype("<u4")[:, None], "SCALAR", 5125), "attributes": {
-        "POSITION": put(made["p"].astype("<f4"), "VEC3", 5126, True), "NORMAL": put(made["n"].astype("<f4"), "VEC3", 5126), "TEXCOORD_0": put(made["uv"].astype("<f4"), "VEC2", 5126),
-        "COLOR_0": put(np.c_[made["flag"], np.ones(len(made["p"]))].astype("<f4"), "VEC4", 5126), "JOINTS_0": put(turn[made["j"]].astype("<u2"), "VEC4", 5123), "WEIGHTS_0": put(made["w"].astype("<f4"), "VEC4", 5126)}})
+        "COLOR_0": put(np.c_[made["flag"], np.ones(len(made["p"]))].astype("<f4"), "VEC4", 5126), **sewn(made)}})
+    if shod:
+        j["materials"].append({"name": f"hoops_shoe__{wears['shoes'][0]}", "doubleSided": True, "pbrMetallicRoughness": {"metallicFactor": 0, "roughnessFactor": 0.6}})
+        j["meshes"][0]["primitives"].append({"material": len(j["materials"]) - 1, "indices": put(shod["tri"].ravel().astype("<u4")[:, None], "SCALAR", 5125), "attributes": sewn(shod)})
     j["buffers"][0]["byteLength"] = len(blob)
     text = json.dumps(j, separators=(",", ":")).encode()
     text += b" " * (-len(text) % 4)

@@ -148,8 +148,8 @@ def spots(turn, high, head, eye, light: float, much: float, rng) -> tuple[np.nda
 
 def person(name: str) -> str:
     """Who wears an outfit: female_03_2 and female_03_b are female_03."""
-    parts = name.split("_")
-    return "_".join(parts[:-1]) if len(parts[-1]) == 1 else name
+    parts = name.removesuffix("_hoops").split("_")
+    return "_".join(parts[:-1]) if len(parts[-1]) == 1 else "_".join(parts)
 
 
 def lively(name: str, look: dict, folder: Path = SLIM) -> dict:
