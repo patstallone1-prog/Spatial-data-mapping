@@ -20,8 +20,13 @@ for (const [n, q] of pick.entries()) {
     row.heard.push(["walked up", what(said())]);
     const r = await c.orderHere([{ item: "six_pack", qty: 1 }]); await kb.sleep(900);
     row.heard.push([`a six-pack: ${r?.ok ? "sold" : r?.error}`, what(said())]);
-    const w = c.world?.(), id = String(q.id), kitchen = w?.kitchens?.get?.(id) || w?.kitchens?.[id];
-    if (kitchen?.pantry) { for (const k of Object.keys(kitchen.pantry)) kitchen.pantry[k] = 0; const dish = kitchen.menu?.[0]?.item || kitchen.menu?.[0]?.id || "burger"; const r2 = await c.orderHere([{ item: dish, qty: 1 }]); await kb.sleep(900); row.heard.push([`${dish} from an empty kitchen: ${r2?.ok ? "sold" : r2?.error}`, what(said())]); }
+    if (["restaurant", "cafe", "bakery", "bar"].includes(q.kind)) {
+      // (Its own kitchen, with nothing left in the pantry: what is asked for is off its menu.)
+      const w = c.world?.() || c.view?.(), k = w?.kitchenAt?.({ ...q, id: String(q.id) }, true), dish = (k?.menu || []).map((d) => d.item || d.id)[0];
+      if (k?.pantry) for (const i of Object.keys(k.pantry)) k.pantry[i] = 0;
+      const r2 = dish ? await c.orderHere([{ item: dish, qty: 1 }]) : null; await kb.sleep(900);
+      row.heard.push([`${dish} from ${k ? "an empty" : "no"} kitchen: ${r2?.ok ? "sold" : r2?.error}`, what(said())]);
+    }
     if (n < 2) { await kb.sleep(42000); row.heard.push(["40 seconds on", what(said())]); }
   } catch (e) { out.errors.push(`${q.name}: ${e.message}`); }
   c.leaveShop?.(); await kb.sleep(1500);

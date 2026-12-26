@@ -226,7 +226,7 @@ r: not my problem, get here
 > Sorry
 y: wont happen again
 r: we'll see. you're on bathrooms
-r: you said that last time
+r: same as last time
 r: ok. bathrooms are yours tonight
 r: it better not
 r: fine. start with the toilets
@@ -259,7 +259,7 @@ r: thats what there is
 r: yep. {pay}
 r: its what they gave me to give you
 r: ask again in six months
-r: you want it or not
+r: take it or dont
 > Party
 y: do i get a party
 r: no
@@ -633,7 +633,7 @@ m: keep it clean and dont smoke in it
 @text car_buyer wanted
 m: ok good. it has to start
 @text car_buyer wanted
-m: text me when you have it. not before
+m: text me once you got it. not before
 @text car_buyer wanted
 m: good. dont drive it around
 @text car_buyer wanted
@@ -857,7 +857,7 @@ m: Then there's nothing to buy.
 @text goods_buyer lost
 m: They've got it back, I'm told. Don't come here.
 @text goods_buyer lost
-m: You let them take it. Pity.
+m: You gave it up. Pity.
 @text goods_buyer lost
 m: No. Not now the police have had it.
 @text goods_buyer lost

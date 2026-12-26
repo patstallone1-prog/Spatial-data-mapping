@@ -72,8 +72,8 @@ test("every place has its full number of different things to say", () => {
   assert.ok(script.talk.length >= 60);
   const tree = (id, hints) => { for (const h of hints) { want(`talk ${h.id}`, h.replies, 8); want(`talk ${h.id} you`, h.you, 2); tree(id, h.then || []); } };
   for (const t of script.talk) { want(`talk ${t.id}`, t.open, 8); tree(t.id, t.hints); }
-  for (const d of S.DOING) want(`calls ${d}`, script.monologues.filter((m) => m.doing === d), 8);
-  assert.ok(script.monologues.length >= 260, `${script.monologues.length} calls`);
+  for (const d of S.DOING) want(`calls ${d}`, script.monologues.filter((m) => m.doing === d), 5);
+  assert.ok(script.monologues.length >= 210, `${script.monologues.length} calls`);
   assert.ok(script.overheard.length >= 148, `${script.overheard.length} talks`);
   assert.deepEqual(short, []);
 });
@@ -156,7 +156,7 @@ test("a call is chosen by what its speaker is doing, and is not made twice in yo
     assert.equal(S.doingOf(e, { hour }), want, e.activity);
   }
   const heard = [];
-  for (let i = 0; i < 8; i += 1) {
+  for (let i = 0; i < 7; i += 1) {
     const m = S.phoneMonologue(person(i, { age: 30 }), { doing: "bus_stop", seed: i, recent: heard });
     assert.equal(m.doing, "bus_stop"); assert.ok(m.lines.length >= 5 && m.lines.length <= 9, m.id); assert.ok(m.stare.text && m.close.text);
     assert.ok(!heard.includes(m.lines[0].id)); heard.push(...m.lines.map((l) => l.id));
