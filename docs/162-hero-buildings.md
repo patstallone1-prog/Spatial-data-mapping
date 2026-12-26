@@ -85,5 +85,9 @@ its lower half (5,700 of 9,200 m2).
   Each gap is paved: at the court's level beside it, and else in terraces 1.5 m apart as the hill was measured, a storey under a
   roof's eaves at the most, with a brick wall under each edge (`fill` in `docs/heroes.json`, drawn by `heroFill`). The city's own
   paths, steps and walls within its outline are not drawn.
+  Ghirardelli's model was made for the whole hill: `LEVELS` in `place_heroes.py` gives its court's height (18.2 m), read from its
+  ground-floor windows against the streets on all four sides. Before, it stood at Beach Street's height, ten metres in the ground.
+  Two points of the grid beside a street stay as measured, so that a drop at a wall does not bend the pavement.
+  The steps to sit on west of the Maritime Museum (`STEPPED`) get the same: a third of them lay under the lawn.
 - **`heroFeet`** (module 25d): a wall that ends near the floor with nothing of the model below goes on down into the ground, in
   its own finish and colour.

@@ -175,10 +175,12 @@ test("the hill is let down under a hero, only down, and only on the grid it was 
   assert.equal(settle(null, places, []), 0);
   const ground = JSON.parse(read("docs/sf-corridor-terrain.json")).frame;
   for (const k of ["x0", "y0", "step_m", "cols", "rows"]) assert.equal(HEROES.ground_frame[k], ground[k], k);
-  assert.ok(HEROES.heroes.find((h) => h.id === "ghirardelli").ground.length > 1000);
+  assert.ok(HEROES.heroes.find((h) => h.id === "ghirardelli").ground.length > 300);   // (2,147 while it stood ten metres too low)
   // And what a landmark leaves open is made even, up or down, after the hill is let down.
   const v = terrain(); settle(v, places, [{ ground: [[1, 0, 50]], even: [[1, 0, 70], [2, 0, 320], [1, 1, 9]] }]); assert.deepEqual([...v.data], [100, 70, 320, 400, -32768, 600]);
   for (const h of HEROES.heroes) if (!h.drape) assert.ok(Number.isFinite(h.floor_y), h.id);
+  // (One on several levels stands at a height told for it, not at its front point's street.)
+  for (const h of HEROES.heroes) if (h.terraced) assert.ok(Number.isFinite(h.level_y) && h.floor_y === h.level_y, h.id);
 });
 
 test("the ground round a landmark: spikes in its yard and lumps outside go, a slope and a street stay", { skip: !existsSync(new URL("../tools/unreal/node_modules/three/build/three.module.js", import.meta.url)) && "the exporter's modules are not here (tools/unreal: npm ci)" }, async () => {
@@ -210,4 +212,11 @@ test("a terraced landmark: what its model leaves open is paved level by level, n
   const heroFill = new Function(`const HERO_FILL_INTO = 0.4; ${lift(module("25d"), "heroFill")}; return heroFill;`)();
   const [part] = heroFill({ cell: 0.5, looks: [["brick", 1, 0, 0]], pave: [[0, 0, 4, 2, 150, 0]], walls: [[0, 0, 4, 0, 150, null, 0]] }, 10, () => 9);
   const ys = part.at.filter((_, n) => n % 3 === 1); assert.equal(part.at.length, 4 * 9); assert.equal(Math.max(...ys), 11.5); assert.equal(Math.min(...ys), 8.6); assert.equal(part.tint.length, part.at.length);
+});
+
+test("a garage given the height of the tower on it is its podium; one that stands alone keeps its own", () => {
+  const settle = new Function(`const PODIUM_M = 7, PODIUM_FROM_M = 30; ${lift(module("00"), "settlePodiums")}; return settlePodiums;`)();
+  const at = (x) => [[x, 37], [x + 0.0002, 37], [x + 0.0002, 37.0002]], b = (height_m, building, x) => ({ kind: "building", height_m, tags: { building }, points: at(x) });
+  const data = { ways: [b(54.9, "residential", -122), b(54.9, "parking", -122), b(54.9, "parking", -122.1), b(26, "parking", -122)] };
+  assert.equal(settle(data), 1); assert.deepEqual(data.ways.map((w) => w.height_m), [54.9, 7, 54.9, 26]);
 });
