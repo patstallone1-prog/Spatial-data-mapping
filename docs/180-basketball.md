@@ -122,7 +122,7 @@ Your own figure plays: `avatar.mjs` reads the bones of whichever figure you wear
 T-pose once, and puts each one where the game's pose has it after the page's own clip (`afterPose`). While
 you play, `view.mjs inside` is true, so the page's walk, its camera and the City's other keys stand aside.
 
-You are in when you walk within a metre of a ball nobody has, or press E on a court with people on it. Esc, or
+You are in when you walk within a metre of a ball nobody has, or press Enter on a court with people on it. Esc, or
 walking on over the edge of the pad, is out. The pointer is taken while you play, so turning never runs out of
 desk; Esc gives it back.
 

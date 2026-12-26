@@ -8144,6 +8144,8 @@ diffuseColor.rgb *= kbCloth;`);
       notify("Walk to the door to leave (Enter there).");
       return true;
     }
+    // On a basketball court with people on it: into their game.
+    if (hoops.asked) { hoops.joinHere(); return true; }
     // In a fitted shop, at its door: out by it.
     const inId = ctx.insideFitted?.(), P = inId ? ctx.doorPassage?.(inId, 2.4) : null;
     if (P?.inside && throughDoor(P)) return true;
@@ -11605,7 +11607,7 @@ diffuseColor.rgb *= kbCloth;`);
     i: () => openSide("bag"),
     x: () => swingKey(), "shift+x": () => thrustKey(), q: () => throwKey(), " ": () => jumpKey(), z: () => restKey(),
     "?": () => openSide("help"), "/": () => openSide("help"), l: () => animals().leashKey(),
-    e: () => hoops.joinHere(), r: () => toolWorkKey(true), y: () => answerKey(true), n: () => answerKey(false),
+    r: () => toolWorkKey(true), y: () => answerKey(true), n: () => answerKey(false),
   };
   for (let i = 0; i < BAR; i += 1) KEYS[String(i + 1)] = () => selectSlot(i);
   addEventListener("keydown", (e) => {

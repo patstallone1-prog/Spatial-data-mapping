@@ -33,7 +33,7 @@ export function createHoops(api) {
     S.pop.set(pl.id, { n: places().length, v }); return v;
   }
   function open(pl) {
-    const c = pl.court, y = groundAt(c.x, c.z), C = makeCourt({ ...c, y }), seed = [...pl.id].reduce((a, k) => (Math.imul(a, 31) + k.charCodeAt(0)) >>> 0, 7), g = new Game(S.M, C, { seed, on: (e) => heard(site, e) }), D = gameDraw(THREE, C); group.add(D.group);
+    const c = pl.court, y = groundAt(c.x, c.z), C = makeCourt({ ...c, y }), seed = [...pl.id].reduce((a, k) => (Math.imul(a, 31) + k.charCodeAt(0)) >>> 0, 7), g = new Game(S.M, C, { seed, on: (e) => heard(site, e) }), D = gameDraw(THREE, C, asset); group.add(D.group);
     const site = { id: pl.id, pl, C, g, D, seed, list: null, day: null, who: new Map(), check: 0, d: 0 }; S.sites.set(pl.id, site); fill(site, true); return site;
   }
   function shut(site) { site.D.dispose(); S.sites.delete(site.id); }
@@ -128,7 +128,7 @@ export function createHoops(api) {
     if (doc) hint(S.on ? null : joinAsk);
   }
   let hintEl = null, hintWas = null;
-  function hint(site) { const text = site ? (site.g.players.length ? "Press E to play" : "Walk to the ball to play") : null; if (text === hintWas) return; hintWas = text; if (!text) { hintEl?.remove(); hintEl = null; return; } hintEl ||= Object.assign(doc.createElement("div"), { className: "hoops-hint" }); Object.assign(hintEl.style, { position: "fixed", left: "50%", bottom: "150px", transform: "translateX(-50%)", padding: "7px 14px", borderRadius: "9px", background: "#0b0e14b8", color: "#fff", font: "600 14px system-ui,sans-serif", zIndex: "28", pointerEvents: "none" }); hintEl.textContent = text; doc.body.append(hintEl); }
+  function hint(site) { const text = site ? (site.g.players.length ? "Press Enter to play" : "Walk to the ball to play") : null; if (text === hintWas) return; hintWas = text; if (!text) { hintEl?.remove(); hintEl = null; return; } hintEl ||= Object.assign(doc.createElement("div"), { className: "hoops-hint" }); Object.assign(hintEl.style, { position: "fixed", left: "50%", bottom: "150px", transform: "translateX(-50%)", padding: "7px 14px", borderRadius: "9px", background: "#0b0e14b8", color: "#fff", font: "600 14px system-ui,sans-serif", zIndex: "28", pointerEvents: "none" }); hintEl.textContent = text; doc.body.append(hintEl); }
   //: The people on the courts near, as the city draws people (view.mjs drawPeople): posed live where near enough.
   function people() {
     const out_ = [], cam = camera()?.position || avatar.position;

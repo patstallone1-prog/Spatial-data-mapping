@@ -62,6 +62,34 @@
    "maps": {
     "Diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/damaged_concrete_floor/damaged_concrete_floor_diff_1k.jpg"
    }
+  },
+  "leather": {
+   "source": "Poly Haven",
+   "asset": "brown_leather",
+   "name": "Brown Leather",
+   "page": "https://polyhaven.com/a/brown_leather",
+   "authors": {
+    "Rob Tuytel": "All"
+   },
+   "license": "CC0-1.0",
+   "tile_m": 0.4,
+   "maps": {
+    "Diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/brown_leather/brown_leather_albedo_1k.jpg"
+   }
+  },
+  "steel": {
+   "source": "Poly Haven",
+   "asset": "rusty_metal_04",
+   "name": "Rusty Metal 04",
+   "page": "https://polyhaven.com/a/rusty_metal_04",
+   "authors": {
+    "Amal Kumar": "All"
+   },
+   "license": "CC0-1.0",
+   "tile_m": 2.0,
+   "maps": {
+    "Diffuse": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal_04/rusty_metal_04_diff_1k.jpg"
+   }
   }
  },
  "tool": "tools/materials/court_surface.py"

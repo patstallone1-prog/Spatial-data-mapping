@@ -4,20 +4,17 @@
 
 import { BALL_R, NET_LEN, RIM_R, RIM_Y } from "./ball.mjs";
 
-//: A basketball's own picture: orange, pebbled, eight black seams.
-function skin(THREE) {
-  const c = document.createElement("canvas"); c.width = 512; c.height = 256; const x = c.getContext("2d");
-  x.fillStyle = "#c2642c"; x.fillRect(0, 0, 512, 256);
-  for (let i = 0; i < 9000; i += 1) { const a = (i * 73.13) % 512, b = (i * 41.77 + (i % 7) * 3) % 256; x.fillStyle = i % 2 ? "rgba(70,26,8,.17)" : "rgba(255,190,130,.10)"; x.fillRect(a, b, 1.6, 1.6); }
-  x.strokeStyle = "#17120f"; x.lineWidth = 4.2;
-  // Round the middle, over the poles, and a curve either side.
-  x.beginPath(); x.moveTo(0, 128); x.lineTo(512, 128); x.stroke();
-  for (const u of [0, 256]) { x.beginPath(); x.moveTo(u + 1, 0); x.lineTo(u + 1, 256); x.stroke(); }
-  for (const s of [1, -1]) for (const o of [128, 384]) { x.beginPath(); for (let k = 0; k <= 60; k += 1) { const t = (k / 60) * 2 - 1, px = o + s * (24 + 62 * t * t), py = 128 + t * 128; k ? x.lineTo(px, py) : x.moveTo(px, py); } x.stroke(); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
-}
 let BALL = null;
-export function ballMesh(THREE) { BALL ||= { g: new THREE.SphereGeometry(BALL_R, 28, 20), m: new THREE.MeshStandardMaterial({ map: skin(THREE), roughness: 0.78, metalness: 0 }) }; const m = new THREE.Mesh(BALL.g, BALL.m); m.castShadow = true; return m; }
+//: The ball: scanned leather under a ball's own pebbles and seams (tools/materials/court_surface.py). ``url``: where
+//: the pictures are.
+export function ballMesh(THREE, url = (p) => p) {
+  if (!BALL) {
+    const L = new THREE.TextureLoader(), get = (f, srgb, on) => L.load(url(`textures/court/${f}.jpg`), (t) => { t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; on(t); BALL.m.needsUpdate = true; }, undefined, () => console.warn("kerbside: the ball's skin did not load"));
+    BALL = { g: new THREE.SphereGeometry(BALL_R, 40, 28), m: new THREE.MeshStandardMaterial({ color: 0xc2642c, roughness: 0.74, metalness: 0 }) };
+    if (typeof document !== "undefined") { get("ball-color", true, (t) => { BALL.m.map = t; BALL.m.color.set(0xffffff); }); get("ball-normal", false, (t) => { BALL.m.normalMap = t; BALL.m.normalScale.set(0.8, 0.8); }); }
+  }
+  const m = new THREE.Mesh(BALL.g, BALL.m); m.castShadow = true; return m;
+}
 
 //: A net: twelve cords down from the ring, crossing, that swing as the ball goes by.
 export class Net {
@@ -60,11 +57,11 @@ export class AimLine {
   }
 }
 //: All of it for one game: {group, ball, update(game, dt)}.
-export function gameDraw(THREE, court) {
+export function gameDraw(THREE, court, url = undefined) {
   // (Whose side: a ring on the ground under each team mate, brighter under the one a pass would go to.)
   const rings = Array.from({ length: 9 }, () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.42, 36), new THREE.MeshBasicMaterial({ color: 0x7fd4ff, transparent: true, opacity: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })); m.rotation.x = -Math.PI / 2; m.visible = false; m.renderOrder = 4; return m; });
   const sides = (g) => { const L = g.me ? g.mates(g.me) : []; rings.forEach((r, i) => { const p = L[i]; r.visible = Boolean(p); if (!p) return; r.position.set(p.B.x, 0.02, p.B.z); r.material.opacity = g.line?.to === p ? 0.95 : 0.4; }); };
-  const group = new THREE.Group(), ball = ballMesh(THREE), nets = court.hoops.map((h) => new Net(THREE, h)), aim = new AimLine(THREE); group.add(ball, aim.group, ...rings, ...nets.map((n) => n.mesh));
+  const group = new THREE.Group(), ball = ballMesh(THREE, url), nets = court.hoops.map((h) => new Net(THREE, h)), aim = new AimLine(THREE); group.add(ball, aim.group, ...rings, ...nets.map((n) => n.mesh));
   group.position.set(court.x, court.y, court.z); group.rotation.y = court.a || 0;
   return { group, ball, nets, aim, update(g, dt) { const b = g.ball.b; ball.position.set(b.p[0], b.p[1], b.p[2]); ball.quaternion.set(b.q[0], b.q[1], b.q[2], b.q[3]); for (const n of nets) n.step(dt, b.p); aim.show(g.line, dt); sides(g); }, dispose() { group.removeFromParent(); for (const r of rings) { r.geometry.dispose(); r.material.dispose(); } for (const n of nets) { n.g.dispose(); n.mesh.geometry.dispose(); n.mesh.material.dispose(); } aim.dots.geometry.dispose(); aim.ring.geometry.dispose(); aim.mat.dispose(); } };
 }

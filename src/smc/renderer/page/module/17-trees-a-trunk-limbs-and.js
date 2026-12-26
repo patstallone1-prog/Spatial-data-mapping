@@ -1032,6 +1032,8 @@ function fenceMaterial(style) {
 const FENCE_LOOKS_LIB = await import(sharedAsset("fence-looks.mjs")).catch(() => null);
 //: The basketball courts' painted concrete, weathered (docs/court-surface.mjs, docs/180).
 const COURT_SURFACE_LIB = await import(sharedAsset("court-surface.mjs")).catch(() => null);
+//: The baskets as they are built (docs/city/hoops/hardware.mjs).
+const COURT_HOOP_LIB = await import(sharedAsset("city/hoops/hardware.mjs")).catch(() => null);
 const courtWorn = (material, line = false) => (COURT_SURFACE_LIB && !HEADSET && globalThis.__kerbsideCourtWeather !== false
   ? patchMaterial(material, line ? "kbCourtLineWear" : "kbCourtWear", COURT_SURFACE_LIB.courtWeather(THREE, { url: sharedAsset, line })) : material);
 //: Each pattern's tile (m across, m up: up is the fence's own height unless given) and whether its
@@ -2510,7 +2512,23 @@ function buildCourts(ground) {
 
   // Backboards and rims. A hoop is 3.05 up and the board is 1.80 by 1.05, which is the one
   // dimension on a basketball court a bystander could check by eye.
-  if (hoops.length) {
+  if (hoops.length && COURT_HOOP_LIB && !HEADSET) {
+    // One basket, built to size, stood at each: the ring's middle over the origin, its board toward +x.
+    const baskets = new THREE.InstancedMesh(COURT_HOOP_LIB.hoopGeometry(THREE),
+      patchMaterial(COURT_HOOP_LIB.hoopMaterial(THREE), "kbSteelWear", COURT_HOOP_LIB.steelWear(THREE, sharedAsset)), hoops.length);
+    const stand = new THREE.Object3D();
+    hoops.forEach((hoop, i) => {
+      const [x, z] = hoop.at, ux = hoop.face[0] - x, uz = hoop.face[1] - z, l = Math.hypot(ux, uz) || 1;
+      stand.position.set(x - (ux / l) * 0.4, COURT_Y, z - (uz / l) * 0.4);
+      stand.rotation.set(0, Math.atan2(-uz, ux), 0);
+      stand.updateMatrix();
+      baskets.setMatrixAt(i, stand.matrix);
+    });
+    baskets.instanceMatrix.needsUpdate = true;
+    baskets.castShadow = baskets.receiveShadow = true;
+    baskets.name = "court-baskets";
+    groups.ground.add(baskets);
+  } else if (hoops.length) {
     const board = new THREE.InstancedMesh(
       new THREE.BoxGeometry(1.80, 1.05, 0.06),
       new THREE.MeshStandardMaterial({ color: 0xdfe4e2, roughness: 0.35, metalness: 0.1 }),

@@ -16,6 +16,7 @@ import { Game } from "./city/hoops/game.mjs";
 import { gameDraw } from "./city/hoops/draw.mjs";
 import { hoopsHud } from "./city/hoops/hud.mjs";
 import { profile } from "./city/hoops/crowd.mjs";
+import { hoopGeometry, hoopMaterial, steelWear } from "./city/hoops/hardware.mjs";
 import { weatherCourt } from "./court-surface.mjs";
 
 const q = new URLSearchParams(location.search), num = (k, d) => (q.has(k) ? Number(q.get(k)) : d), S = q.get("s") || "basketball_half", watch = q.has("watch");
@@ -30,13 +31,11 @@ const worn = (m, line = false) => { weatherCourt(THREE, m.material, { url: (u) =
 // (The city's own colours, module 17 COURT_STYLE: the pour round the court is the court's.)
 box(C.l + 14, 0.1, C.w + 14, 0, -0.06, 0, 0x7d8a70); worn(box(C.box.x1 - C.box.x0, 0.1, C.box.z1 - C.box.z0, 0, -0.051, 0, 0x213e4c)); worn(box(C.l, 0.1, C.w, 0, -0.05, 0, 0x213e4c, 0.72));
 const ln = (w, d, x, z) => worn(box(w, 0.004, d, x, 0.002, z, 0xf1f3ef), true); ln(C.l, 0.05, 0, C.w / 2); ln(C.l, 0.05, 0, -C.w / 2); ln(0.05, C.w, C.l / 2, 0); ln(0.05, C.w, -C.l / 2, 0);
+const steel = hoopMaterial(THREE), rusted = steelWear(THREE, (u) => "./" + u); steel.onBeforeCompile = (sh) => rusted(sh);
 for (const h of C.hoops) {
   const pts = []; for (let k = 0; k <= 48; k += 1) { const a = -Math.PI / 2 + (k / 48) * Math.PI; pts.push(new THREE.Vector3(h.x - h.dir * Math.cos(a) * C.arc, 0.004, h.z + Math.sin(a) * C.arc)); }
   const line = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, 0.022, 4), weatherCourt(THREE, new THREE.MeshStandardMaterial({ color: 0xf1f3ef }), { url: (u) => "./" + u, line: true })); line.scale.y = 0.2; world.add(line); ln(0.05, 4.9, h.ft, 0); ln(Math.abs(h.ft - h.dir * C.l / 2), 0.05, (h.ft + h.dir * C.l / 2) / 2, 2.45); ln(Math.abs(h.ft - h.dir * C.l / 2), 0.05, (h.ft + h.dir * C.l / 2) / 2, -2.45);
-  const B = h.board; box(B.x1 - B.x0, B.y1 - B.y0, B.z1 - B.z0, (B.x0 + B.x1) / 2, (B.y0 + B.y1) / 2, 0, 0xf1f1ee, 0.4); box(0.01, 0.45, 0.6, h.dir > 0 ? B.x0 - 0.004 : B.x1 + 0.004, 3.27, 0, 0xc0392b).scale.set(1, 1, 1);
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(h.pole.r, h.pole.r, h.pole.y1, 12), new THREE.MeshStandardMaterial({ color: 0x3b4046 })); pole.position.set(h.pole.x, h.pole.y1 / 2, h.pole.z); pole.castShadow = true; world.add(pole); box(Math.abs(h.pole.x - (B.x0 + B.x1) / 2), 0.09, 0.09, (h.pole.x + (B.x0 + B.x1) / 2) / 2, 3.3, 0, 0x3b4046);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.2286, 0.012, 8, 32), new THREE.MeshStandardMaterial({ color: 0xd3541f, roughness: 0.5 })); ring.rotation.x = Math.PI / 2; ring.position.set(h.x, 3.05, h.z); ring.castShadow = true; world.add(ring);
-  box(0.17, 0.02, 0.1, h.x + h.dir * 0.31, 3.05, 0, 0xd3541f);
+  const basket = new THREE.Mesh(hoopGeometry(THREE), steel); basket.position.set(h.x, 0, h.z); basket.rotation.y = h.dir > 0 ? 0 : Math.PI; basket.castShadow = basket.receiveShadow = true; world.add(basket);
 }
 const meta = await (await fetch("./city/models/hoops/motion.json")).json(), M = readMotion(meta, await (await fetch("./city/models/hoops/motion.bin")).arrayBuffer());
 const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
