@@ -99,3 +99,16 @@ test("the city's residents play tennis at the courts and leave the basketball co
   }
   assert.equal(went.basketball, 0); assert.ok(went.tennis > 0, "somebody plays tennis");
 });
+
+test("the baskets as drawn are where the ball meets them, and the court's pictures are there with whose they are", async () => {
+  const THREE = await import("../docs/vendor/three-0.160.0/three.module.min.js").catch(() => import("three")), { hoopGeometry } = await import("../docs/city/hoops/hardware.mjs"), fs_ = await import("node:fs");
+  const g = hoopGeometry(THREE), P = g.attributes.position, C = makeCourt({ x: 0, z: 0, a: 0, l: 26, w: 15, s: "basketball" }), h = C.hoops[1]; let ring = 9, out = 0, front = 9, wide = 0, top = 0, post = 0;
+  for (let i = 0; i < P.count; i += 1) {
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i), r = Math.hypot(x, z); if (Math.abs(y - h.y) < 0.012 && r < 0.3) { ring = Math.min(ring, r); out = Math.max(out, r); }
+    if (y > h.y + 0.5 && Math.abs(z) > 0.6) { front = Math.min(front, x); wide = Math.max(wide, Math.abs(z)); top = Math.max(top, y); } if (y < 1.5) post = Math.max(post, x);
+  }
+  assert.ok(Math.abs(ring - 0.2286) < 0.004, `ring ${ring}`); assert.ok(out < 0.26); assert.ok(Math.abs(h.x + front - h.board.x0) < 0.03, `board ${front}`); assert.ok(Math.abs(wide - 0.9) < 0.01 && Math.abs(top - h.board.y1) < 0.02); assert.ok(Math.abs(h.x + post - h.pole.x) < 0.35);
+  assert.ok(g.index.count / 3 < 9000, `${g.index.count / 3} triangles`);
+  const at = new URL("../docs/textures/court/", import.meta.url), S = JSON.parse(fs_.readFileSync(new URL("sources.json", at))); for (const s of Object.values(S.scans)) assert.ok(s.license === "CC0-1.0" && s.authors && s.page.includes("polyhaven"));
+  for (const f of ["ground-color", "ground-normal", "wear", "ball-color", "ball-normal", "steel"]) assert.ok(fs_.existsSync(new URL(`${f}.jpg`, at)), f);
+});

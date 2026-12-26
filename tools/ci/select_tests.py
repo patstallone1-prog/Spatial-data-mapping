@@ -128,7 +128,7 @@ RULES = [
     (["tools/avatars/kimodo_*.py", "tools/avatars/build_kimodo_moves.py", "tools/avatars/add_crowd_takes.py", "tools/avatars/soma77_tpose.json", "docs/city/models/moves/variants/**"], ["tests/test_kimodo_variants.py"]),
     # Basketball (docs/180): the captures are fetched and cut by hand; the games the tests play read
     # what is written. The sheet is a page of its own.
-    (["tools/basketball/*.py", "docs/city/models/hoops/**", "docs/hoops-sheet.html"], ["tests/hoops_play.test.mjs", "tests/hoops_rules.test.mjs"]),
+    (["tools/basketball/*.py", "docs/city/models/hoops/**", "docs/hoops-sheet.html", "docs/textures/court/**", "tools/materials/court_surface.py"], ["tests/hoops_play.test.mjs", "tests/hoops_rules.test.mjs"]),
     # Poly Haven's near photographs and park models (docs/86): the Blender scripts cannot be imported
     # by a test (bpy); what they write is checked.
     (["tools/materials/*.py", "docs/textures/near/**", "docs/city/models/street/**"], ["tests/test_polyhaven_surfaces.py"]),

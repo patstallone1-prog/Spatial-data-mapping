@@ -5,11 +5,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { test } from "node:test";
 
+import { ARMS, TRUNK, barGap } from "../docs/city/hoops/bodies.mjs";
 import { makeCourt, rimDist } from "../docs/city/hoops/court.mjs";
 import { profile } from "../docs/city/hoops/crowd.mjs";
 import { LAYUP, POOL } from "../docs/city/hoops/decide.mjs";
 import { Game } from "../docs/city/hoops/game.mjs";
-import { GRIP1, WRIST, gripOf, readMotion, wristOf } from "../docs/city/hoops/motion.mjs";
+import { GRIP1, WRIST, gripOf, palmOf, readMotion, wristOf } from "../docs/city/hoops/motion.mjs";
 import { Player } from "../docs/city/hoops/player.mjs";
 
 const at = new URL("../docs/city/models/hoops/", import.meta.url), meta = JSON.parse(fs.readFileSync(new URL("motion.json", at))), bin = fs.readFileSync(new URL("motion.bin", at));
@@ -60,4 +61,32 @@ test("your keys: running at the rim and shooting is a lay-up; standing out by th
     assert.ok(S && want.test(S.act), `${drive ? "driving" : "standing"}: ${S?.act}`); if (drive) assert.ok(S.d < 1, `let go ${S.d.toFixed(2)} m from the rim`);
   }
   const g = new Game(M, makeCourt(FULL), { seed: 3 }), p = g.add({ human: true, x: 8, z: 5 }); p.own(g, 3); g.step(1 / 60, { x: 0, z: 0, aim: 0 }); g.remove(p); const from = Math.hypot(g.ball.b.p[0], g.ball.b.p[2]); for (let i = 0; i < 240; i += 1) g.step(1 / 60, null); const to = Math.hypot(g.ball.b.p[0], g.ball.b.p[2]); assert.ok(!g.ball.by && to < from - 0.8 && g.ball.b.p[1] < 1, `${from.toFixed(1)} to ${to.toFixed(1)} m from the middle`);
+});
+
+test("nobody goes through anybody: chests, heads and legs keep out of each other all game, arms all but brush, and nobody stands in the ball", () => {
+  for (const [n, kind, seed] of [[4, HALF, 2], [7, FULL, 5]]) {
+    const g = new Game(M, makeCourt(kind), { seed }), worst = { trunk: 0, chest: 0 }; let near = 0, bad = 0, arms = 0, ball = 0; for (let i = 0; i < n; i += 1) g.add({ ...profile(`t${seed}:${i}`), x: (g.rng() - 0.5) * 8, z: (g.rng() - 0.5) * 8 });
+    for (let s = 0; s < 60 * 60; s += 1) {
+      g.step(1 / 60); if (s < 60) continue;
+      for (let i = 0; i < n; i += 1) for (let j = i + 1; j < n; j += 1) {
+        const p = g.players[i], q = g.players[j]; if (Math.hypot(p.B.x - q.B.x, p.B.z - q.B.z) > 1.3) continue; near += 1; let t = 0, a = 0; const deep = (A, B, u, v) => A[2] + B[2] - barGap(u.B.wp, A[0], A[1], v.B.wp, B[0], B[1]).d;
+        for (const A of TRUNK) for (const B of TRUNK) { const d = deep(A, B, p, q); t = Math.max(t, d); if (A === TRUNK[0] && B === TRUNK[0]) worst.chest = Math.max(worst.chest, d); } for (const A of ARMS) for (const B of TRUNK) a = Math.max(a, deep(A, B, p, q), deep(A, B, q, p)); worst.trunk = Math.max(worst.trunk, t); if (t > 0.05) bad += 1; if (a > 0.08) arms += 1;
+      }
+      const b = g.ball; if (b.by && b.how === "hand") for (const q of g.players) { if (q === b.by) continue; const P = q.B.wp, x = (P[0] + P[36]) / 2, z = (P[2] + P[38]) / 2; if (b.b.p[1] < P[37] && b.b.p[1] > P[1] && Math.hypot(b.b.p[0] - x, b.b.p[2] - z) < 0.14) ball += 1; }
+    }
+    const say = `${n}: of ${near} close, ${bad} into each other, ${arms} by an arm, ball ${ball}, worst ${JSON.stringify(worst)}`;
+    assert.ok(near > 300, say); assert.ok(bad < near * 0.04, say); assert.ok(worst.chest < 0.2, say); assert.ok(arms < near * 0.1, say); assert.ok(ball < 40, say);
+  }
+});
+
+test("the dribbling hand is over the ball, and behind it for the way it is sent, not in front", () => {
+  let sent = 0, wrong = 0, under = 0;
+  for (const [n, kind, seed] of [[4, HALF, 2], [6, FULL, 3]]) {
+    const g = new Game(M, makeCourt(kind), { seed }); for (let i = 0; i < n; i += 1) g.add({ ...profile(`t${seed}:${i}`), x: (g.rng() - 0.5) * 8, z: (g.rng() - 0.5) * 8 });
+    for (let s = 0; s < 60 * 60; s += 1) {
+      const by = g.ball.by, m = by?.mode, how = g.ball.how; g.step(1 / 60); if (how !== "hand" || g.ball.how !== "bounce" || g.ball.by !== by || (m !== 1 && m !== 2)) continue;
+      const o = palmOf(by.B, m), b = g.ball.b, x = b.v[0] - by.vx * 0.6, z = b.v[2] - by.vz * 0.6, v = Math.hypot(x, z); sent += 1; if (o[1] < b.p[1]) under += 1; if (v > 0.6 && ((b.p[0] - o[0]) * x + (b.p[2] - o[2]) * z) / v < -0.06) wrong += 1;
+    }
+  }
+  assert.ok(sent > 60, `${sent}`); assert.ok(under <= sent * 0.03, `${under} of ${sent} from under`); assert.ok(wrong <= sent * 0.05, `${wrong} of ${sent} from in front`);
 });

@@ -1,0 +1,13 @@
+{
+ "about": "What the basketball players wear (docs/180), cut by tailor.py as wardrobe.json is: young, mostly men, in high-tops. Unreal only.",
+ "outfits": [
+  {"name": "male_02_hoops", "of": "male_02", "top": ["tee", "tee", "rib"], "legs": ["ballshorts", "jogger"], "ways": [["#f1ede4", "#1f2024"], ["#8a2230", "#1f2024"], ["#2f5a44", "#1f2024"], ["#d8a13a", "#1f3a68"]]},
+  {"name": "male_03_hoops", "of": "male_03", "top": ["jersey", "tee", "rib"], "legs": ["ballshorts", "jogger"], "ways": [["#26282f", "#26282f"], ["#1f3a68", "#e6e2d8"], ["#6f7681", "#26272c"], ["#f1ede4", "#1f2024"]]},
+  {"name": "male_05_hoops", "of": "male_05", "top": ["jersey", "tee", "rib"], "legs": ["ballshorts", "jogger"], "ways": [["#8a2230", "#1f2024"], ["#2f5a44", "#1f2024"], ["#d8a13a", "#1f3a68"], ["#26282f", "#26282f"]]},
+  {"name": "male_08_hoops", "of": "male_08", "top": ["tee", "tee", "rib"], "legs": ["ballshorts", "jogger"], "ways": [["#1f3a68", "#e6e2d8"], ["#6f7681", "#26272c"], ["#f1ede4", "#1f2024"], ["#8a2230", "#1f2024"]]},
+  {"name": "male_11_hoops", "of": "male_11", "top": ["jersey", "tee", "rib"], "legs": ["ballshorts", "jogger"], "ways": [["#2f5a44", "#1f2024"], ["#d8a13a", "#1f3a68"], ["#26282f", "#26282f"], ["#1f3a68", "#e6e2d8"]]},
+  {"name": "female_04_hoops", "of": "female_04", "top": ["jersey", "tee", "rib"], "legs": ["ballshorts", "jogger"], "ways": [["#6f7681", "#26272c"], ["#f1ede4", "#1f2024"], ["#8a2230", "#1f2024"], ["#2f5a44", "#1f2024"]]},
+  {"name": "female_06_hoops", "of": "female_06", "top": ["tee", "tee", "rib"], "legs": ["ballshorts", "jogger"], "ways": [["#d8a13a", "#1f3a68"], ["#26282f", "#26282f"], ["#1f3a68", "#e6e2d8"], ["#6f7681", "#26272c"]]},
+  {"name": "female_10_hoops", "of": "female_10", "top": ["jersey", "tee", "rib"], "legs": ["ballshorts", "jogger"], "ways": [["#f1ede4", "#1f2024"], ["#8a2230", "#1f2024"], ["#2f5a44", "#1f2024"], ["#d8a13a", "#1f3a68"]]}
+ ]
+}
