@@ -35,6 +35,7 @@ import { choose, gainOf, levelAt, notchesOf } from "../../docs/city/sound-levels
 import { COMMAND_SOUND, Soundscape } from "../../docs/city/soundscape.mjs";
 import { clipFor } from "../../docs/city/clips.mjs";
 import { createTalkBar } from "../../docs/city/talk-bar.mjs";
+import { LiveCounter } from "./play-counter.mjs";
 import { LiveTalk } from "./play-talk.mjs";
 import { onTheirWay } from "../../docs/city/npc-favours.mjs";
 import { temperamentOf } from "../../docs/city/temperament.mjs";
@@ -112,7 +113,7 @@ export class LivePlay {
       return r;
     };
     this.tiring = new Tiring(R, { send: (...a) => this.send(...a), self: () => this.self() });
-    this.makePolice(); this.makeScenes(); this.makeCourt(); this.makeTalk(); this.crime = new LiveCrime(this); this.talks = new LiveTalk(this);
+    this.makePolice(); this.makeScenes(); this.makeCourt(); this.makeTalk(); this.crime = new LiveCrime(this); this.talks = new LiveTalk(this); this.counter = new LiveCounter(this);
     //: The shop you are in, the bag on your arm and what you have on (shop-room.mjs).
     const pieces = modelled();
     this.shopping = new ShopRoom({ R, play: this, place: (id) => live.roster.places.get(id) || null, near: () => [...live.roster.places.values()].filter((q) => Math.hypot(q.x - this.at.x, q.z - this.at.z) < 60), wears: (id) => pieces.has(id), log });
@@ -320,7 +321,7 @@ export class LivePlay {
     const wet = () => (this.weather?.rain ? "rain" : (this.weather?.fog || 0) > 0.25 ? "fog" : "clear");
     const who = (e) => { const q = e?.person; if (!q) return null; const t = temperamentOf(q); return { id: q.id ?? e.id, name: q.name || "Someone", sex: q.sex || null, age: q.age, role: "resident", job: q.role || null, tone: ["reserved", "warm", "direct", "expressive"][hash32(String(q.id), "tone-family") % 4], mood: t.temper > 0.72 ? "cross" : t.temper < 0.3 ? "chatty" : "calm", standing: "stranger" }; };
     this.whoOf = (e) => { const w = who(e); return w && { ...w, ...this.talks.who(e) }; };
-    this.bar = createTalkBar({ h: null, base: "http://localhost/city/", load, meta: (pack) => voices?.meta(pack), show: (s) => { this.talk = s; }, me: () => this.focus(), yaw: () => this.at.yaw, speed: () => (this.car.active ? 9 : live.player.speed || 0), people: () => [...this.people, ...this.talks.entries()], converse: (w, e, c) => this.talks.converse(w, c),
+    this.bar = createTalkBar({ h: null, base: "http://localhost/city/", load, meta: (pack) => voices?.meta(pack), show: (s) => { this.talk = s; }, me: () => this.focus(), yaw: () => this.at.yaw, speed: () => (this.car.active ? 9 : live.player.speed || 0), people: () => [...this.people, ...this.talks.entries(), ...this.counter.entries()], converse: (w, e, c) => this.talks.converse(w, c) || this.counter.converse(w, c),
       sound: () => ({ on: true, say: (o) => this.sayClip(o) }), weather: wet, hour: () => this.hour ?? 12, personOf: (e) => this.whoOf(e), self: () => ({ id: "!you", sex: this.sex || "male", age: 30 }),
       talkTo: (w) => { this.talking = { id: w.id, until: this.now() + 60_000 }; }, letGo: (id) => { if (this.talking?.id === id) this.talking = null; },
       askFavour: async (w, kind, { offer = 0, thing = null } = {}) => {
@@ -368,7 +369,7 @@ export class LivePlay {
   }
   //: Clicked on, in the street: they speak now, if they are near enough to hear you.
   speakTo(id) {
-    const e = this.people.find((q) => q.id === id) || this.talks.entries().find((q) => q.id === id);
+    const e = this.people.find((q) => q.id === id) || [...this.talks.entries(), ...this.counter.entries()].find((q) => q.id === id);
     if (!e || e.down || e.extra || !e.person) return { ok: false, error: "nobody there to talk to" };
     if (this.crime.work.busyHands()) return { ok: false, error: "your hands are busy" };
     if (Math.hypot(e.x - this.at.x, e.z - this.at.z) > 4.4) { this.notify("Go a little nearer to talk."); return { ok: false, error: "too far" }; }
@@ -498,7 +499,7 @@ export class LivePlay {
     const pose = this.police.pose;
     this.hold = this.police.locked ? "arrest" : null; this.pose = pose ? GESTURE[pose.kind] || null : null;
     if (this.police.locked && !this.place) this.put(this.at.x, this.at.y, this.at.z, this.at.yaw);
-    this.law(ms); this.fate(); this.crime.step(); this.talks.step(Math.min(dt, 0.2)); this.crime.sound();
+    this.law(ms); this.fate(); this.crime.step(); this.talks.step(Math.min(dt, 0.2)); this.counter.step(); this.crime.sound();
     if (this.talking && this.now() > this.talking.until) this.talking = null;
     this.bar.frame(T / 1000, dt);
     if (this.courtroom.active) { this.people = this.courtroom.people(); }

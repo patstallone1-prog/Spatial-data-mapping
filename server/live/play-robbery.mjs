@@ -270,7 +270,7 @@ export class LiveRobbery {
     this.shots = this.shots.filter((s) => now - s.t < KEEP_MS);
   }
   //: (Held up, a clerk turns to you: the page's way of facing, as play.mjs turns whoever you talk to.)
-  people() { const out = [], at = this.play.at, held = (c) => ["HandsUp", "HandOver", "PunchGuard"].includes(c.act) && Math.hypot(c.x - at.x, c.z - at.z) > 0.3; for (const c of this.clerks.values()) if (c && !this.play.downs.has(c.person.id)) out.push({ id: c.person.id, person: c.person, x: c.x, z: c.z, yaw: held(c) ? Math.atan2(c.x - at.x, c.z - at.z) : c.yaw, moving: false, speed: 0, act: c.act || null, activity: "at the till", clerk: true, e: { p: c.person } });
+  people() { const out = [], at = this.play.at, held = (c) => ["HandsUp", "HandOver", "PunchGuard"].includes(c.act) && Math.hypot(c.x - at.x, c.z - at.z) > 0.3; for (const c of this.clerks.values()) if (c && !this.play.downs.has(c.person.id)) out.push({ id: c.person.id, person: c.person, x: c.x, z: c.z, yaw: held(c) ? Math.atan2(c.x - at.x, c.z - at.z) : c.yaw, moving: false, speed: 0, act: c.act || (this.play.bar.says(c.person.id) ? "Talk" : null), activity: "at the till", clerk: true, e: { p: c.person } });
     const k = this.keeper; if (k && !this.play.downs.has(k.person.id)) out.push({ id: k.person.id, person: k.person, x: k.x, z: k.z, yaw: k.yaw, moving: Boolean(k.moving), speed: k.moving ? 1.5 : 0, act: this.play.now() < k.until ? k.act : !k.moving && this.play.bar.says(k.person.id) ? "Talk" : null, activity: "waiting", clerk: true, e: { p: k.person } });
     return out; }
   //: At a shop with a weapon out: whoever is on shift is at the till before you ask.
