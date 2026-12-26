@@ -69,7 +69,7 @@ export class Player {
       // The wanted speed, kept to what a person can do carrying, guarding or running.
       const kind = own ? "drib" : w.guard ? "guard" : "free", [walk, run] = PACE[kind], top = (w.sprint ? run : walk) * (0.88 + 0.24 * this.skill.speed) * (1 - 0.15 * this.tired) * (own && this.mode === 3 ? 0 : 1);
       this.top = top; let vx = w.x, vz = w.z; const s = hyp(vx, vz); if (s > top) { vx *= top / s; vz *= top / s; }
-      if (this.pend?.stop) { vx *= 0; vz *= 0; }
+      if (this.pend?.stop) { vx *= 0; vz *= 0; } else if (this.pend?.out) [vx, vz] = this.pend.out;
       const go = own ? 3.8 : hyp(vx, vz) > hyp(this.vx, this.vz) ? 4.6 : 6.4, k = 1 - Math.exp(-dt * go), down = own && b.how === "bounce", m = (down ? 4.2 : own ? 9 : 9.5) * dt; let ax = (vx - this.vx) * k, az = (vz - this.vz) * k; const al = hyp(ax, az); if (al > m) { ax *= m / al; az *= m / al; }
       this.vx += ax; this.vz += az; this.x += this.vx * dt; this.z += this.vz * dt; const turn = down ? 2.6 : own ? 5.5 : 7;      // (a dribbler changes direction off the hand, not with the ball down)
       this.yaw = wrap(this.yaw + clamp(wrap(w.face - this.yaw) * (1 - Math.exp(-dt * (own ? 5 : 6.5))), -turn * dt, turn * dt));
@@ -135,6 +135,8 @@ export class Player {
     if (B.at >= A.until || (A.soon && B.at >= A.soon && (moving || this.pend) && !this.air)) this.end(g);
   }
   end(g) {
+    // (A shot whose move ran out with the ball still in hand goes now; one with it on the floor was no shot.)
+    if (this.shot && !this.shot.gone && this.has(g)) { if (g.ball.how === "hand" && this.intent) this.releaseShot(g, this.intent.let ?? barAt(this.shot.bar, g.t - this.shot.t0)); else this.intent = null; }
     this.act = null; this.shot = null; this.clock = 0; this.x = this.B.x; this.z = this.B.z; this.yaw = this.B.yaw;
     const f = this.find(g, true); if (f >= 0) this.B.jump(f, 0.13);
   }
@@ -161,9 +163,12 @@ export class Player {
     const slow = D.act === "pullup" || D.act === "stepback" ? 2.1 : 1.7;
     this.wait({ kind: "shot", ball: true, stop: true, late: 2, lost: () => { this.intent = null; }, ready: () => { this.want.face = Math.atan2(h.x - this.x, h.z - this.z);
       // (Right under the ring there is only the net to hit: a step out from it first.)
-      const d = rimDist(h, this.x, this.z), under = d < 0.7 || (this.x - h.x) * h.dir > 0.1; if (under && this.pend && !(this.used && this.mode === 3)) { this.pend.stop = false; const z = this.z - h.z, a = Math.atan2(-h.dir * 1.1, z); this.want.x = Math.sin(a) * 2.2; this.want.z = Math.cos(a) * 2.2; return false; } if (this.pend) this.pend.stop = true; if (!ball() || hyp(this.vx, this.vz) > slow || !this.turned(h)) return false; this.plan = this.planJumper(g, D, h); return Boolean(this.plan); }, go: () => this.startShot(g, this.plan) });
+      const under = this.under(h), P = this.pend; if (under && P && this.mode !== 3 && P.t < 0.8) { const a = Math.atan2(-h.dir * 1.1, this.z - h.z); P.stop = false; P.out = [Math.sin(a) * 2.2, Math.cos(a) * 2.2]; return false; } if (P) { P.stop = true; P.out = null; }
+      // (With the ball already held there, the step out is in the shot: startShot.)
+      if (!ball() || hyp(this.vx, this.vz) > slow || (!under && !this.turned(h))) return false; this.plan = this.planJumper(g, D, h); return Boolean(this.plan); }, go: () => this.startShot(g, this.plan) });
     return D;
   }
+  under(h) { return rimDist(h, this.x, this.z) < 0.7 || ((this.x - h.x) * h.dir > 0.1 && Math.abs(this.z - h.z) < 1.2); }
   turned(h, most = 1.25) { return Math.abs(wrap(Math.atan2(h.x - this.x, h.z - this.z) - this.yaw)) < most; }
   letGo(g) { if (this.intent && this.intent.let === null) this.intent.let = this.shot ? barAt(this.shot.bar, g.t - this.shot.t0) : 0; }
   //: Which jump shot, from which of its frames: the pose nearest this one, in the shooting hand.
@@ -224,7 +229,8 @@ export class Player {
     const lay = Boolean(P.F), rate = lay ? clamp(hyp(this.vx, this.vz) / Math.max(0.5, P.need / P.T), 0.9, 1.25) : clamp(T / bar.secs, 0.82, 1.4); bar.secs = T / rate;
     const F = P.F || null, away = D.act === "fade" ? 1 : 0, b = Math.atan2(I.h.x - this.x, I.h.z - this.z);
     this.start("shot", c, e, c.rel, { F, rate, until: c.air ? Math.max(c.air[1] + 5, c.rel + 7) : c.rel + 14, soon: c.air ? c.air[1] + 2 : c.rel + 9, back: away ? [-Math.sin(b) * 1.05, -Math.cos(b) * 1.05] : null });
-    if (!F) { const v = P.drift, st = this.B.rootAhead(c.rel - e); this.act.F = { x: st.x + this.vx * v, z: st.z + this.vz * v, yaw: P.yaw }; this.act.pull = 1.6; }
+    if (!F) { const v = P.drift, st = this.B.rootAhead(c.rel - e); this.act.F = { x: st.x + this.vx * v, z: st.z + this.vz * v, yaw: P.yaw }; this.act.pull = 1.6;
+      if (this.under(I.h)) { const a = Math.atan2(-I.h.dir * 1.1, clamp(this.z - I.h.z, -0.9, 0.9)), x = I.h.x + Math.sin(a) * 0.95, z = I.h.z + Math.cos(a) * 0.95; this.act.F = { x, z, yaw: Math.atan2(I.h.x - x, I.h.z - z) + I.side - c.aim }; this.act.pull = 2.6; } }
     this.shot = { act: D.act, hard, bar, t0: g.t, h: I.h, side: I.side, gone: false, from: [this.x, this.z], d };
     if (I.slip !== null) I.let = bar.mid + (typeof I.slip === "function" ? I.slip(bar, hard) : I.slip);
     this.used = true; g.heard?.("gather", this);

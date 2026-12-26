@@ -90,3 +90,17 @@ test("the dribbling hand is over the ball, and behind it for the way it is sent,
   }
   assert.ok(sent > 60, `${sent}`); assert.ok(under <= sent * 0.03, `${under} of ${sent} from under`); assert.ok(wrong <= sent * 0.05, `${wrong} of ${sent} from in front`);
 });
+
+test("Space held is never thrown away: in the middle of a catch, against a defender, right under the ring, the shot goes and goes as thrown", () => {
+  let shots = 0, held = 0, asThrown = 0, sideways = 0;
+  for (let k = 0; k < 24; k += 1) {
+    const C = makeCourt({ x: 0, z: 0, a: 0, l: 11.49, w: 11.49, s: "basketball_half" }), H = C.hoops[0], got = []; const g = new Game(M, C, { seed: k + 1, on: (e) => { if (e.kind === "score") got.push(g.t); } });
+    if (k % 2) g.add({ ...profile(`q${k}`), x: 0, z: 2 }); const p = g.add({ human: true, x: Math.cos(k) * 5, z: Math.sin(k * 2) * 5 }); if (!(k % 2)) p.own(g, 3); let t0 = -1, S = null, lost = false; const up = g.shotUp.bind(g); g.shotUp = (q, s) => { up(q, s); if (q === p) S = { will: s.will, t: g.t }; };
+    for (let s = 0; s < 60 * 20; s += 1) {
+      const has = g.ball.by === p, b = g.ball.b.p, a = has ? Math.atan2(H.x - p.x, H.z - p.z) : Math.atan2(b[0] - p.x, b[2] - p.z); if (t0 < 0 && has && Math.hypot(H.x - p.x, H.z - p.z) < 4.4) t0 = g.t; if (t0 >= 0 && !S && !has) lost = true;
+      g.step(1 / 60, { x: Math.sin(a), z: Math.cos(a), aim: a, shoot: t0 >= 0 && !S }); if (lost || (S && g.t > S.t + 2.5) || (t0 >= 0 && !S && g.t - t0 > 4)) break;
+    }
+    if (t0 < 0 || lost) continue; held += 1; if (!S) continue; shots += 1; if ((S.will === "in" || S.will === true || S.will?.make === true) === got.some((t) => t > S.t && t < S.t + 2.5)) asThrown += 1; else sideways += 1;
+  }
+  assert.ok(held >= 14, `${held} holds`); assert.equal(shots, held, `${shots} shots of ${held} holds`); assert.ok(sideways <= 1, `${sideways} of ${shots} not as thrown`); void asThrown;
+});

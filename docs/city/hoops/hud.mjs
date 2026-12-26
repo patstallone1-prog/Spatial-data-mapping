@@ -10,7 +10,7 @@ const CSS = `
 .hoops-say{position:absolute;left:50%;top:50%;margin:-150px 0 0 140px;padding:3px 9px;border-radius:8px;background:#0b0e14c0;opacity:0;transition:opacity .25s;white-space:nowrap}
 .hoops-say.on{opacity:1}
 .hoops-score{position:absolute;left:50%;top:14px;transform:translateX(-50%);padding:6px 16px;border-radius:10px;background:#0b0e14b0;font-size:16px;letter-spacing:.02em;font-variant-numeric:tabular-nums}
-.hoops-keys{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);padding:6px 12px;border-radius:9px;background:#0b0e14a0;font-weight:500;font-size:12px;white-space:nowrap}
+.hoops-keys{position:absolute;left:50%;bottom:96px;transform:translateX(-50%);padding:6px 12px;border-radius:9px;background:#0b0e14a0;font-weight:500;font-size:12px;white-space:nowrap}
 .hoops-keys kbd{display:inline-block;min-width:15px;text-align:center;padding:1px 5px;margin:0 4px 0 11px;border-radius:4px;background:#fff2;font:600 11px system-ui}
 .hoops-keys kbd:first-child{margin-left:0}`;
 const KEYS = { ball: [["Space", "hold, let go in the green"], ["E", "pass"], ["Q", "change hands"], ["F", "pump fake"], ["Shift", "sprint"], ["Esc", "leave"]], none: [["Space", "jump, block, rebound"], ["Q", "swipe"], ["E", "call for it"], ["Shift", "sprint"], ["Esc", "leave"]] };

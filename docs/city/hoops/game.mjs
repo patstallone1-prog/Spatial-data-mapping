@@ -113,12 +113,14 @@ export class Game {
     const off = Math.abs(wrap(go - I.aim)); if (!p.pend?.stop && !(p.pend?.kind === "pass")) w.face = w.guard ? Math.atan2(foe.x - p.x, foe.z - p.z) : s > 0.3 && (off < 1.25 || !own) ? go : I.aim;
     const b = Math.atan2(h.x - p.x, h.z - p.z), a = wrap(I.aim - b), side = assist(a);
     if (own) {
-      if (I.shoot && !this.was.shoot) { const D = p.shoot(this, { side: Math.abs(a) < 1 && rimDist(h, p.x, p.z) < 5.2 && s > 0.3 ? 0 : side }); this.why = D.act ? null : D.why; }
+      // (Space is kept while it is held: pressed in the middle of a catch, or from behind the board, the shot goes as soon as it can.)
+      if (I.shoot && !this.was.shoot) this.wants = true; if (!I.shoot || p.shot?.gone) this.wants = false;
+      if (this.wants && !p.busy) { const D = p.shoot(this, { side: Math.abs(a) < 1 && rimDist(h, p.x, p.z) < 5.2 && s > 0.3 ? 0 : side }); this.why = D.act ? null : D.why; }
       if (I.pass && p.pend?.kind !== "shot") { const m = this.target(p, I.aim); if (m) p.pass(this, m); }
       if (I.fake) p.fake(this);
       if (I.change) p.change(this);
     } else {
-      if (I.shoot && !this.was.shoot) p.jump(this);
+      this.wants = false; if (I.shoot && !this.was.shoot) p.jump(this);
       if (I.change) p.swipe(this);
       if (I.pass) { p.calls = this.t; p.gesture("call_a"); }
       this.fetch(p, false);
