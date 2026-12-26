@@ -128,7 +128,7 @@ def main(folder, files):
                     by[(q["section"], q.get("tag", ""))].append(q)
             else:
                 whole[q["section"]].append(q)
-    # (clerk-out.txt: "clerk.kind.moment: line", what is a good line at another moment and wrong at this one.)
+    # (clerk-out.txt: "clerk.kind.moment: line" or "talk.topic.o: line", what is a good line at another moment and wrong at this one.)
     wrong = set((folder / "clerk-out.txt").read_text(encoding="utf-8").splitlines()) if (folder / "clerk-out.txt").exists() else set()
     said_in = collections.defaultdict(set)      # (Thursday's truck, and "been out since": three shops each, no more.)
     for name, mark in (("calls-plain.txt", 7.6), ("calls-plain2.txt", 7.4), ("calls-wry.txt", 6.5)):
@@ -182,6 +182,7 @@ def main(folder, files):
         if name == "react.weapon_out":      # (It may be any of them.)
             pool = [q for q in pool if not re.search(r"(?i)\b(brick|bat|knife)\b", q["t"])]
         pool = [q for q in pool if beat(name, q["t"]) and not (name.startswith(("react.", "clerk.", "talk.")) and re.search(r"(?i)\b(lady|ma'am|miss|girl|son(?! of)|kid|sis|bro|boy)\b", q["t"]))]
+        ours, pool = ([q for q in qs if f"{name}: {q['t']}" not in wrong] for qs in (ours, pool))
         if name.startswith("clerk."):
             ours, pool = ([q for q in qs if f"{name}: {q['t']}" not in wrong and all(len(said_in[k] | {name}) <= 3 for k in ("thursday", "since", "truck") if (k in q["t"].lower() if k != "since" else re.search(r"(?i)\b(been|out|not)\b.*\bsince\b", q["t"])))] for qs in (ours, pool))
         got = choose(ours + pool, n, seen, aim, first, name)

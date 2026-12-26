@@ -133,7 +133,7 @@ draws the person and plays the line, and knows nothing of the words.
 
 | Part | Both | Only the page | Only Unreal | Nobody asks for it yet |
 |---|---|---|---|---|
-| Said to you in the street | all the rest of the 45 | dog, wet, bike_walk (Unreal has no dog of yours, does not say you are in the water, and has no bicycle); down when it is not your doing | fist, fall | film (no camera is told of), the page's `carry`, known_owes, honk_long |
+| Said to you in the street | all the rest of the 45 | dog, wet, bike_walk (Unreal has no dog of yours, does not say you are in the water, and has no bicycle); fight | shot, after_shot, window, fist, fall, ran_over | film (no camera is told of), the page's `carry`, known_owes, honk_long |
 | Your own horn | - | - | - | honk is said of a city car's horn only: neither game has a horn for you |
 | Counters | greet, how, chat, bye, hurry, id | soldout (nobody orders at a counter in Unreal) | - | closing (the shops never shut: `HOURS.roundTheClock`), notmine |
 | Robbery, tills, witnesses | - | - | all (the page has no robbery) | - |

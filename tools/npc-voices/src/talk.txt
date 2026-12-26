@@ -147,13 +147,13 @@ o: What? Quick. I'm late.
 o: I can't. I can't right now. What is it?
 o: Walk with me if you're gonna talk.
 o: Don't got time for this shit.
-o: Can you believe this goddamn city?
 o: Not looking for company.
 o: Just need to finish this part.
 o: Got a job to get to—
 o: Can't you see I'm busy?
-o: I'm standing here. I'm listening. I'm not buying. Not a goddamn thing.
 o: I've got a meeting across town and I'm not even close.
+o: You got two seconds. Less. Whatever it is, it better be worth my time.
+o: Not stopping for conversation.
 > Quick
 y: Ten seconds.
 y: It's one question.
@@ -502,14 +502,14 @@ r: Shit, you should hear me when I don't like it.
 o: You're not in 4B, are you?
 o: He won't pick up! His lunch is getting cold!
 o: I've got four minutes on this thing. Three.
-o: He's probably inside pissing himself laughing.
-o: It's just a goddamn lunch.
+o: This app's a goddamn joke.
+o: Why won't they fucking answer.
 o: Guess he's not home.
 o: Three minutes. Running out of time.
 o: Told you - no one's here.
-o: This app's a goddamn joke.
 o: Somebody's supposed to be here.
 o: Who orders dinner then goes quiet?
+o: You see him around? 4B?
 > Take
 y: Give it to me, I live there.
 y: I'll take it.
@@ -717,9 +717,9 @@ r: They saw the couch and ran. Assholes.
 @talk food
 o: Don't eat there. Don't. I just ate there.
 o: Thirty-one dollars! For that!
-o: This is a goddamn rip-off.
-o: That was thirty-one dollars of pure regret.
 o: I'd rather eat out of a fucking dumpster.
+o: That was thirty-one dollars of pure regret.
+o: This is a goddamn ripoff.
 o: They should be arrested for serving that garbage.
 o: Who approved this garbage?
 o: I'm never coming back to this hellhole.
@@ -1227,7 +1227,7 @@ o: Sounds like a heavy-ass dresser sliding across floors.
 o: Someone's always moving something up there.
 o: It's like they're rearranging the whole apartment.
 o: I can hear the furniture through my pillow.
-o: Then you start waiting for it. Like a damn clock.
+o: The ceiling's alive every goddamn night.
 o: At three, always three. No variation.
 o: Nobody flushes at three unless they're crazy.
 > What
@@ -1366,12 +1366,12 @@ r: Nah, not a damn thing.
 o: It just broke. It just turned inside out.
 o: Get under here. You're getting soaked.
 o: They said cloudy! Cloudy!
-o: What the hell. Who even has time.
 o: You'd think they'd warn us about this shit.
+o: Shit. Of course it's raining. Perfect.
 o: At least it's not hail.
 o: Should've checked the forecast. Again.
 o: Can't even trust an umbrella here.
-o: Shit. Of course it's raining. Perfect.
+o: Goddamn rain. Can't catch a break today.
 o: My umbrella turned inside out.
 o: Looks like it's not stopping any time soon.
 > Share
@@ -1439,13 +1439,13 @@ o: He put it up again. Again!
 o: Two hundred more. For what? The shower doesn't even work!
 o: I can't do it. I don't know how I'm gonna do it.
 o: I'm not paying that. No way in hell.
-o: Can't make ends meet with this shit.
+o: Adjustment my ass, that's a joke.
+o: Can't he just say he's robbing me blind?
 o: Landlord's got another adjustment.
 o: Feels like they're bleeding me dry.
+o: Goddamn landlords. Think we're all made of money.
 o: Bet he's laughing all the way to the bank.
-o: Adjustment my ass. That's just a fancy word.
 o: Called it an adjustment. Called us suckers.
-o: My rent's gone up more times than I've had hot dinners.
 > Price
 y: How much?
 y: What's he want?
@@ -1515,7 +1515,7 @@ o: Right out of my goddamn hands.
 o: Can you believe that bird just did that.
 o: Looking right at me like 'what are you gonna do?'.
 o: That's a twelve-dollar sandwich in its beak.
-o: This is my goddamn lunch.
+o: Damn thing just waltzes in and takes it.
 o: That thing stole my food.
 o: Twelve bucks for a sandwich that's now bird food.
 > Get
@@ -1798,12 +1798,12 @@ r: Hundred and change, give or take a shitload.
 o: It's him. It's the tan one. He's blocking everybody!
 o: Just turn! Turn, you idiot! He's not turning.
 o: Half an hour. We haven't moved in half an hour.
-o: You believe this shit?
 o: That guy's the whole damn problem.
+o: Turn your wheel, you asshole. We all see you—
 o: Look at that guy. Won't even move an inch.
 o: What's he waiting for? The second coming?
 o: Tan shirt, blocking the whole lane.
-o: Turn your wheel, you asshole. We all see you—
+o: He's blocking the whole goddamn intersection.
 o: Everyone's waiting on this guy.
 o: Should've turned blocks ago.
 > Who
@@ -1870,14 +1870,14 @@ r: You think he gives a damn?
 o: I said yes. Why'd I say yes?
 o: You ever say yes to something and then it comes?
 o: It's this Saturday. I thought it was, I don't know. Never.
-o: Damn, it's here already.
 o: Should've said no, should've just fucking said no.
+o: Goddamn. Should've just said no.
 o: Why'd I commit to this?
 o: Shoulda said no when I had the chance.
 o: Funny how the future sneaks up.
-o: Goddamn. Should've just said no.
 o: Can't believe I let them talk me into it.
 o: This was a mistake from the start, I see that now.
+o: I could've said no, I know I could've.
 > What
 y: What is it?
 y: What'd you say yes to?
@@ -1947,7 +1947,7 @@ o: Fuck. My hat's heading to Oakland.
 o: I should've pinned it.
 o: Twenty years in that hat.
 o: Wind's got my hat and my dignity.
-o: This whole damn street's trying to kill me.
+o: Asshole wind took my hat.
 o: That hat's gone for good.
 o: Why do I even bother with hats anymore.
 > Chase
@@ -2231,13 +2231,13 @@ o: You got a phone? I'm locked out.
 o: Don't look at my socks. I'm locked out.
 o: I just took the trash out! I just went out for one second!
 o: That locksmith's probably laughing his ass off right now.
-o: Can you even believe this shit?
+o: Can't believe I forgot my damn key.
 o: My roommate won't answer.
 o: Why do locks even exist?
-o: Can't believe I'm standing out here.
-o: Three hundred bucks. For what? A screw?
 o: Locksmith says it's gonna take an hour.
+o: Three hundred bucks. For what? A screw?
 o: Just moved in last week too.
+o: Keys, wallet, shoes - left them all inside.
 > Window
 y: Any window open?
 y: Go in the back.
@@ -2374,7 +2374,6 @@ r: It's my bar! I was here first, dammit!
 o: Don't say anything.
 o: Is there another way out of this street?
 o: They said costume. She told me it was a costume party!
-o: This whole damn thing is a joke.
 o: I could've stayed home in my slippers. Instead, I'm wearing this shit.
 o: Not even trying to hide how stupid I look.
 o: At least I'm not the only idiot here.
@@ -2382,6 +2381,7 @@ o: Everyone else got the memo but me.
 o: Whoever did this is laughing.
 o: Guess I should've checked with the host.
 o: Should've stayed home in my sweats.
+o: Yeah, I'm the life of the party alright.
 > What
 y: What are you supposed to be?
 y: I have to ask.
@@ -2739,7 +2739,7 @@ o: Where the hell is this boat supposed to be?
 o: The boat ain't there. Nowhere. Just dirt.
 o: I'm standing here with a receipt for nothing.
 o: Man said it'd be right here.
-o: That lying bastard. Gave me the wrong number.
+o: Son of a bitch sold me nothing but air.
 o: Guy said it'd be here. Not here.
 o: Just paid him. For nothing.
 > Where
@@ -2883,7 +2883,7 @@ o: Guy's an asshole. Need to say something else.
 o: Got to say something. Don't know what.
 o: Nobody wants to hear this. Least of all me.
 o: Can't even come up with lies.
-o: This whole damn thing's a joke.
+o: This guy's a fucking asshole. Still gotta say nice things.
 o: Trying to think of one thing. One thing.
 o: Four minutes to ruin my own night.
 > Nice
@@ -3094,12 +3094,12 @@ r: Been a week, goddamn.
 o: I've got forty minutes. The place is a disaster.
 o: She can't see the lizard. She doesn't know about the lizard.
 o: My mom's coming. She's on the train. She's on the train right now!
-o: The lighter fluid's in plain view. Fuck.
 o: Mom's coming. I can't find the damn key.
+o: Forty-three minutes. I'm totally screwed.
 o: I haven't vacuumed in three weeks. She'll flip.
+o: The lizard's in the closet. Hope she doesn't check.
 o: She's gonna flip when she sees the dishes.
-o: Forty minutes to hide the liquor. Not enough time.
-o: Damn, I need to hide the vape. She'll kill me.
+o: Goddamn train's probably late.
 o: There's a sock on the floor that isn't mine.
 o: She'll see the mess. I'll never hear the end of it.
 > What
@@ -3238,14 +3238,14 @@ r: He's so nice. He bought me a coffee.
 o: Don't move. Stay there. Is he looking?
 o: Red jacket. Is there a red jacket? Don't look!
 o: Don't turn around!
-o: Shit. I thought we were clear. Not good enough.
 o: He's moving. Keep your damn mouth going.
+o: Fuck. He's getting closer. Don't turn.
 o: If he's looking, don't let him see you look.
 o: Can't let him catch me here.
 o: That's him. Don't let him see.
-o: Fuck. He's getting closer. Don't turn.
 o: He's right there. He's getting closer.
-o: This is not my problem. You don't see me.
+o: Don't you fucking move a muscle.
+o: He's seen us. Keep talking like you don't care.
 > Who
 y: Who?
 y: Which one?
@@ -3316,8 +3316,8 @@ o: That's almost as much as the car's worth.
 o: It's gonna be more, isn't it? Just say so—
 o: They're just going to tell me it's the whole engine.
 o: I could pay my rent for a month with that.
-o: Shit. Nineteen hundred. That's a new car.
-o: Guess that's how much it costs to get screwed.
+o: Maybe I'm overreacting. Maybe it's just a noise.
+o: Nineteen hundred, he just threw that out?
 > Noise
 y: What kind of noise?
 y: Do the noise.
@@ -3455,13 +3455,13 @@ o: Look. Wait. No. It's gone.
 o: Did you see that? Up there! It was right there!
 o: I'm not drunk. I had one beer. It moved sideways!
 o: Fuck me. That was weird as hell.
-o: What in the ever loving fuck was that.
+o: You saw that too? Holy shit.
 o: I swear on my life it did.
 o: It went sideways. Like this.
-o: You saw that thing up there? That wasn't right.
-o: Holy shit that was not a trick of the eye.
 o: Not a plane. Not a bird.
-o: That light just bent like rubber.
+o: That light just fucking moved.
+o: Are we both seeing this? Tell me.
+o: What was that? In the sky.
 > Where
 y: Where?
 y: Show me.
@@ -3529,11 +3529,8 @@ o: Eleven years! Eleven years, every week!
 o: What if I had played? What if I had won?
 o: I could have been that lucky. Could still be.
 o: Eleven years chasing something that wasn't real.
-o: Almost mine.
-o: One number off.
-o: My own fault.
-o: Maybe next time. Maybe always next time.
-o: Could've been.
+o: Four, nine, seventeen. Don't make me say the rest. I can see the rest on that newsstand.
+o: Eleven years I've played them. My kids' birthdays. I bought gum instead.
 > No
 y: No.
 y: You're kidding.
@@ -3675,7 +3672,7 @@ o: My shirt's fucked, isn't it?
 o: Tuxedo rental, of course.
 o: Nobody warned me about soup disasters.
 o: I'm standing here, covered in soup.
-o: What kind of goddamn day is this?
+o: God damn it. I knew I should've eaten first.
 o: The whole suit's ruined.
 o: There's a dry cleaner two blocks over.
 > What
@@ -3814,12 +3811,12 @@ r: At least I'm not sitting around.
 o: Somebody took my frog.
 o: Who steals a frog? It's concrete!
 o: It was right there on the step. This morning it was right there!
-o: Asshole probably thought it was trash.
 o: Some asshole took it.
+o: Shit. Some asshole took my frog.
 o: That frog's been there three years.
 o: My concrete frog, someone actually took it.
 o: You took my frog. That's a fact.
-o: Shit. Some asshole took my frog.
+o: Concrete frog. Heavy bastard. How'd they even move it?
 o: Who takes concrete frogs?
 o: Somebody grabbed it right from my steps.
 > What
@@ -3892,7 +3889,7 @@ o: It's not coming out right, no matter how many times.
 o: I've tried every way to say it.
 o: The words just won't stick in my head.
 o: Why does one little sentence have to be so hard?
-o: It should be easy.
+o: It's just one line, but I can't seem to nail it.
 > Say
 y: Say it.
 y: Let me hear it.
@@ -3962,9 +3959,8 @@ o: My eyes are closing, my mouth is talking.
 o: It's not even mine. Found it in the street.
 o: Not even the same color as the other one.
 o: What the hell happened to the laces? They're gone.
-o: Must've stepped in something. Feels wet inside.
-o: Somebody left their phone in my back seat.
-o: The toe's all scuffed up. Looks like it's been kicked.
+o: Do these look like the same shoe to you?
+o: I've got a stamp on my hand from a place that burned down in May.
 > Remember
 y: What do you remember?
 y: Start from the beginning.
@@ -4029,12 +4025,12 @@ r: Friday's my cousin's thing.
 o: My son's not talking to me.
 o: He was so nice. He said he was from the computer.
 o: I gave him the number. I read it to him. The whole card.
-o: This whole damn day's turning to crap.
 o: Fuck, what was I thinking giving him that?
+o: Fucking computer people, all con artists.
 o: Shouldn't have given that number.
+o: This is how they get you, isn't it?
 o: The numbers just came out of my mouth.
 o: Now I'm gonna have to cancel everything.
-o: Fucking computer people, all con artists.
 o: I told him everything he asked.
 o: My god I'm so stupid, so stupid.
 > Bank
@@ -4106,9 +4102,9 @@ o: He didn't even gloat. Just smiled.
 o: Nine years old and I'm the one who looks stupid.
 o: This is what it comes to. Losing to a child.
 o: At least he had the decency to say good game first.
-o: Damn. That little guy's smart.
 o: The board is there. It's right there in front of me and I lost.
 o: He's gonna be a grandmaster someday, that one.
+o: He's nine but he's not stupid. He knows what he's doing.
 > How
 y: How?
 y: In how many moves?
@@ -4173,12 +4169,12 @@ r: It's not my fault he's good.
 o: Again. It's flat again!
 o: Same nail. I swear it's the same nail.
 o: You got a pump? No. Who has a pump.
-o: Fuck this.
 o: Fuckin' tires can't take a hit.
+o: Should just ride a damn unicycle.
 o: Can't even ride a block without hitting one.
 o: Third time this week, can you believe it?
 o: Roads are just nails these days.
-o: Should just ride a damn unicycle.
+o: This goddamn nail again.
 o: Maybe I should buy stock in patches.
 o: That nail's been here since Tuesday.
 > Same
