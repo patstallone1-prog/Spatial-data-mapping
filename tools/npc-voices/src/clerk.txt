@@ -907,7 +907,6 @@ l: No premium. Truck's stuck somewhere.
 @clerk fuel notmine
 l: Air's a quarter and it's broken.
 l: I don't do tires. There's air, it's a dollar.
-l: I'm a cashier. I don't know what that light means.
 l: I don't do tires. I don't do anything. I'm in a box.
 @clerk fuel closing
 l: Pumps are going off. If you're pumping, pump.

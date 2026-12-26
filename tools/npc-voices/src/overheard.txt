@@ -607,15 +607,6 @@ b: I saw the start.
 a: Fuck, you saw it happen.
 b: It wasn't much of anything.
 a: It was enough. I know what I saw.
-@over vegan
-a: What's in this bun.
-b: I don't know I didn't check.
-a: You should always check.
-b: Maybe I don't care what's in it.
-a: You care, you care a lot.
-b: It's probably fine, right? It's a bun.
-a: You don't know that.
-b: It's mostly bread anyway right?
 @over clown
 a: That was your idea. That whole costume.
 b: You looked fine. It was the hat.

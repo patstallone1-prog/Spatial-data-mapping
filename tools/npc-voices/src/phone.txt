@@ -10,7 +10,7 @@ m: Yeah. No. Yeah, I overslept.
 stare: What? I'm late. What?
 close: Hang on, some guy's right on top of me. What do you want?
 @phone late_work
-m: Hey. You know Excel, right? You know it a little?
+m: Hey. You know spreadsheets, right? A little?
 m: Because I start in ten minutes, that's why.
 m: I told them I knew it. I said I taught it.
 m: No, I didn't think they'd check! Who checks?
@@ -191,7 +191,7 @@ m: No, not stolen. I put it somewhere. It's on a hill, that's all I know.
 m: It's her car. That's the thing. It's her car.
 m: I'm pressing the button. Nothing. Do you hear a beep? I don't hear a beep.
 m: Six thirty, then. Say we saw a movie.
-stare: You seen a green Honda? No. Forget it.
+stare: You seen a green hatchback? No. Forget it.
 close: Shh. Listen. Was that a beep?
 @phone lost_car
 m: It's on Webster. I know it's on Webster.
@@ -508,7 +508,7 @@ m: I'm somewhere. It's a boat thing.
 m: Is Karen going? Then I'm on two boats.
 m: I haven't done anything! Twenty years, and I haven't done a thing! What am I gonna say?
 m: You told them I'm a surgeon? Why would you tell them that?
-stare: You didn't go to Lowell, did you? Good.
+stare: You weren't in my class, were you? Good.
 close: I'm walking here. You're walking on me.
 @phone walking
 m: I'm just out. I'm walking it off. You should see my arm.

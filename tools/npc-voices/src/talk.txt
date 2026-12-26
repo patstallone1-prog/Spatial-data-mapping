@@ -664,7 +664,6 @@ r: From me? No. From him over there, I don't know.
 y: Anything still open?
 y: Where's a guy eat?
 r: The donut place. That's it.
-r: Nothing. Not a damn thing. This city goes to bed at nine.
 @talk rain weather=rain
 o: It just broke. It just turned inside out.
 o: Get under here. You're getting soaked.
@@ -1235,6 +1234,7 @@ r: It's a bag! It's just a bag!
 r: Then just stand near it. You don't have to touch it.
 @talk sell_watch adult
 o: It's real. It's real! Feel how heavy.
+o: You need a watch? Look at that. Look at it.
 o: Hey. Hey, you. What time is it? See? You need a watch.
 o: Swiss. Well. It's been to Switzerland. I assume.
 o: What time have you got? Wrong. You need one of these.

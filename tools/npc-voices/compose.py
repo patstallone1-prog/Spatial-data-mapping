@@ -10,6 +10,7 @@ the best marked that keep it varied: no first word twice while there is another,
 """
 import collections
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -20,7 +21,7 @@ from cards import TEMPERS, cards  # noqa: E402
 from sieve import ROUGH, Seen, fault, grams, old_lines, words  # noqa: E402
 
 SRC = Path(__file__).resolve().parent / "src"
-HOW_MANY = {"danger": 40, "known": 40, "react": 50, "rob": 40, "police": 40, "clerk": 8, "official": 14, "face": 8, "talk.o": 8, "talk": 8}
+HOW_MANY = {"danger": 40, "known": 40, "react": 50, "rob": 38, "police": 34, "clerk": 8, "official": 14, "face": 8, "talk.o": 8, "talk": 8}
 #: Sections where a word of the line is the moment something is done (docs/176).
 BEAT = {("till", m): r"^(open|there|take)" for m in ("comply", "freeze", "flee", "empty")} | {("robbed", m): r"^(here|there|take)" for m in ("comply", "freeze")} | {(f, "pay"): r"^(here|there|take)" for f in P.FACES}
 CLEAN = {"judge", "bailiff", "doctor", "banker", "reception", "clerk", "fiona"}      # (who seldom or never swear)
@@ -105,6 +106,9 @@ def main(folder, files):
     for t in old_lines(folder.parent / "raw" / "old-script.json"):
         for g in grams(t):
             seen.grams[g] = True
+    # (KERBSIDE_READ=1: nothing of the model's but what has been read and let stand, read.txt.)
+    only_read = bool(os.environ.get("KERBSIDE_READ"))
+    read = set((folder / "read.txt").read_text(encoding="utf-8").splitlines()) if (folder / "read.txt").exists() else set()
     for f in files:
         for line in open(f, encoding="utf-8"):
             q = json.loads(line)
@@ -112,7 +116,9 @@ def main(folder, files):
                 if q["t"] in out:
                     continue
                 q["t"] = edits.get(q["t"], q["t"])
-                if q["t"]:
+                if only_read and q["t"] not in read:
+                    continue
+                if q["t"] and q.get("first") and (q.get("mark") or 0) >= 8:      # (Better a line short than a poor one.)
                     by[(q["section"], q.get("tag", ""))].append(q)
             else:
                 whole[q["section"]].append(q)
@@ -161,9 +167,11 @@ def main(folder, files):
     def section(name, kind, tag="", n=None, aim=ROUGH_AIM, first=None):
         n = n or HOW_MANY[kind]
         ours = [{"t": t, "mark": m, "bonus": b, "ours": True} for t, (m, b) in mine.get((name, tag), []) + (mine.get((name, ""), []) if not tag else [])]
-        ours = [q for q in ours if fault(q["t"], 24) != "never" and not re.search(r"(?i)\b(buddy|pal)\b|do i look like|piece of work|swear to god|^look, i|i understand|i appreciate|of course!|okay, okay", q["t"])]
+        ours = [q for q in ours if beat(name, q["t"]) and fault(q["t"], 24) != "never" and not re.search(r"(?i)\b(buddy|pal)\b|do i look like|piece of work|swear to god|^look, i|i understand|i appreciate|of course!|okay, okay", q["t"])]
         pool = by[(name, tag)] if tag else [q for (s, _), rows in by.items() if s == name for q in rows]
         # (The player may be anybody: nothing that says which.)
+        if name == "react.weapon_out":      # (It may be any of them.)
+            pool = [q for q in pool if not re.search(r"(?i)\b(brick|bat|knife)\b", q["t"])]
         pool = [q for q in pool if beat(name, q["t"]) and not (name.startswith(("react.", "clerk.", "talk.")) and re.search(r"(?i)\b(lady|ma'am|miss|girl|son(?! of)|kid|sis|bro|boy)\b", q["t"]))]
         got = choose(ours + pool, n, seen, aim, first, name)
         made[kind] += len(got)

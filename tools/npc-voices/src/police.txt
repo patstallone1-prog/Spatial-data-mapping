@@ -21,7 +21,18 @@ l: You waiting for somebody?
 l: Hey. You drop something?
 l: What's in the bag?
 l: You been drinking?
+l: That jacket. Off. Now.
+l: Are you carrying anything I should know about?
+l: That's close enough. Don't move.
+l: This isn't a request. Step away from the wall.
+l: Eyes on me. No sudden moves.
+l: Where you running off to?
+l: You're not shopping, are you?
+l: Why the hurry?
+l: You've been loitering outside this store.
+l: Been watching you for two blocks now.
 l: You got a problem over there?
+l: Let me get a look at you.
 @serv police stop
 l: Stop, dammit!
 l: Sir. Sir. I'm not asking.
@@ -51,6 +62,12 @@ l: Stay in the car. In the car!
 l: Put that down. Down. On the ground.
 l: Turn around. Look at me.
 l: Hey! Stay where you are.
+l: Empty your pockets. Now.
+l: One more step, you're under arrest.
+l: Spread 'em. Both hands on the hood.
+l: Hands on your head, move.
+l: Don't even think about reaching for anything.
+l: You're not walking anywhere.
 @serv police ticket
 l: Yeah, it's a lot. Slow the hell down.
 l: Here. That's yours. Court date's on the back.
@@ -75,8 +92,17 @@ l: That's the bad one. This one's just the other thing.
 l: I clocked you. It's on there.
 l: You can pay it online. If it works.
 l: You want my badge number? It's right there.
-l: You don't have to like it. You have to sign it.
-l: You can pay it or you can fight it. It's all on the back.
+l: Everything's on the ticket.
+l: Just sign it. Don't have to like it.
+l: The fine's not my call. I write the ticket.
+l: Here's your ticket.
+l: Fine's on the left. Date's on the right.
+l: Court date's printed. That's the law.
+l: Signature goes there. Where the X is.
+l: Pay the fine, case dismissed. Simple as that.
+l: This one's for parking.
+l: Date and time are printed.
+l: You'll get a notice in the mail.
 @serv police warning
 l: Don't be an ass about it. Go.
 l: I'm letting you go. Don't make me look dumb.
@@ -101,6 +127,17 @@ l: Slow it down. That's all.
 l: Don't thank me. Go.
 l: You're making me do paperwork. Don't make me do paperwork.
 l: I didn't see that. Do it again and I saw it.
+l: No ticket today.
+l: Consider yourself warned. That's all.
+l: Walk away. No questions.
+l: Take the warning. It's more than most get.
+l: You got lucky today. Next time won't be me.
+l: My patience's thin. Don't test it.
+l: This time, no ticket.
+l: Go home. You're done here.
+l: Walk away. Seriously. Just walk.
+l: You got a free pass. Use it to leave.
+l: Take the warning and run.
 @serv police search
 l: What the hell is this? Gum?
 l: Anything in there that's gonna stick me? Needles? Knife?
@@ -128,6 +165,14 @@ l: Anything sharp? Anything that's gonna stick me?
 l: Arms up. Higher. Stay like that.
 l: Hold still. Hold still!
 l: What's this? Is this a key? Okay.
+l: Right pocket. What's in there?
+l: Any weapons in there? Anything metal?
+l: Left ankle. You got something strapped there?
+l: Got anything metal? Keys? Knives?
+l: Whatcha got in there?
+l: Nothing in there? Let's see.
+l: Last pocket. Now.
+l: That's enough. Stand still.
 @serv police found
 l: The hell is this?
 l: What's this?
@@ -139,8 +184,9 @@ l: Got something. Right pocket.
 l: That's not yours either, huh?
 l: Damn. You carry this around?
 l: Turn around. Turn around right now.
+l: What do you call this, then?
+l: Huh. This yours, too?
 l: How many of these have you got?
-l: Huh. That's not a phone.
 l: Bag it. That too.
 l: Let me guess. You're holding it for a friend.
 l: Where'd you get this?
@@ -149,9 +195,19 @@ l: There it is.
 l: Well, look at that.
 l: Whose is this? It's in your pocket.
 l: You said there was nothing in there.
+l: Huh. That's not a phone.
 l: Got one. Got two.
 l: Yeah, I've got something here.
 l: That's not yours, is it.
+l: You forgot about that one, didn't you?
+l: Thought you said empty pockets?
+l: It's in your coat, huh?
+l: Did you forget this?
+l: Going to need an explanation.
+l: Thought you said you didn't have anything.
+l: That's not a knife.
+l: You were lying about that pocket.
+l: You gonna try and play dumb?
 @serv police clean
 l: Nothing. Shit. All right.
 l: You're good. Go on.
@@ -177,6 +233,14 @@ l: Okay. You're good.
 l: Nothing. Not even gum.
 l: You're clean. Put your shoes on.
 l: Nothing. All right. Turn around.
+l: That can't be all you're carrying.
+l: No weapons, no drugs.
+l: Where'd you stash it?
+l: Not buying it. Try again.
+l: You got nothing? Right.
+l: No weapon. No drugs. Just go.
+l: Nothing on you. Head out.
+l: Nothing there. You're done.
 @serv police chase
 l: Come back here, you little shit!
 l: Stop! Police!
@@ -201,7 +265,17 @@ l: You're making it worse!
 l: Hey! Hey! Stop!
 l: Stop! I said stop!
 l: Stop! I'm not kidding!
-l: Stop running! I've got a bad knee!
+l: What the fuck? Just stop!
+l: Fuck you! Get the hell back here!
+l: Damn it, stop right now.
+l: Your ass is mine.
+l: Police! Freeze!
+l: You! Stop where you are!
+l: Drop and stay the hell down!
+l: Hands up! Hands up!
+l: This is stupid, both of us.
+l: Just freeze, don't move!
+l: Fuck's sake, I'm calling for backup!
 @serv police chase_car
 l: Stop the damn car!
 l: Pull over! Pull the vehicle over!
@@ -223,7 +297,20 @@ l: Stop your vehicle! This is the police!
 l: Driver! Brake! Brake!
 l: Pull over to the right. The right!
 l: Driver, pull to the right and stop.
+l: Fucking pull over! Now! I'm not playing.
+l: Vehicle ahead, come to a stop.
+l: Out of the vehicle. Now. Hands on the roof.
+l: Keep going like that, you're under arrest.
+l: One way street, pull over right now.
+l: Not a suggestion. Get the car stopped.
+l: Wrong way traffic. Stop.
+l: This isn't a suggestion. Stop the vehicle.
+l: Car, right side, curb. Now.
 l: Pull over now! Right side!
+l: You're under arrest. Shut the damn car off.
+l: Get the hell to the side of the road.
+l: You are being followed by police, stop.
+l: Right lane. Right now. Not a request.
 @serv police losing
 l: Shit. Shit. Which way?
 l: Where'd he go?
@@ -248,6 +335,17 @@ l: Shit. He was right there.
 l: You take that street. I'll take this one.
 l: He can't have gone far.
 l: Hey, lady! Which way?
+l: That bastard just disappeared.
+l: Where the hell does he think he's running to?
+l: My legs. My goddamn legs.
+l: Can't. Can't keep up.
+l: Asshole's fast. Fucking fast.
+l: Could've sworn I had him.
+l: Fuck. I had him. I really did.
+l: Damn. Missed him.
+l: Lost him.
+l: Keep looking. Keep moving.
+l: Almost had him. So damn close.
 @serv police lost
 l: I'm too old for this shit.
 l: I lost him.
@@ -269,15 +367,33 @@ l: Dammit! I had him!
 l: He's gone.
 l: I'm not climbing that.
 l: The hell with it. He'll turn up.
+l: Can't see him anywhere.
+l: Could've gone in any direction.
+l: No sign of him. At all.
+l: We lost him clean. Totally.
+l: This is how it always goes.
+l: God. Where'd he go?
+l: Fuck. I lost a fight with a kid.
+l: There's no way I can explain this.
+l: Lost track. Couldn't keep up.
+l: Where'd that bastard go?
+l: We're too late. He bolted.
+l: Where the hell'd he go?
+l: Might as well head back to the station.
+l: I was right there. Then he wasn't.
 @serv police corner
-l: End of the road, asshole.
+l: There you are. Shit. Hands.
 l: Nowhere to go. Come on. Give it up.
 l: That's it. You're done. Get down.
 l: Down! On your stomach!
-l: Get your ass down here.
+l: End of the road, asshole.
 l: There's no door there. Get on the ground.
 l: Don't do it. Don't jump that. Don't.
 l: You done? You done running?
+l: Get your ass down here.
+l: That fence is ten feet, man. Come on.
+l: Look around. Where's there to go?
+l: Hey. Hey. Easy. It's done.
 l: You've got no way out. Come on.
 l: Sit down. Sit down right where you are.
 l: Stay there. Don't even breathe.
@@ -285,11 +401,21 @@ l: Give me your hands. Come here.
 l: Come out of there. Slow.
 l: You're tired, I'm tired. Come on.
 l: Don't do anything stupid. Shit. Stay there.
+l: You done running? Good. So am I.
 l: That's a wall, man. That's just a wall.
 l: End of the line. Get down.
 l: Nowhere to go, man.
+l: Don't make this stupid. Down.
 l: Don't make me come over there.
+l: It's over. No way out.
+l: No back door, no window. You know it.
 l: Don't jump. Hey. Don't jump.
+l: Get the fuck down.
+l: You're trapped. You know it.
+l: There's no way out. Get down.
+l: You done? Get your ass down.
+l: That's right. Nice and slow. Get on your knees.
+l: You're trapped.
 @serv police hands_up
 l: Get your damn hands up!
 l: Hands! Hands! Let me see them!
@@ -312,7 +438,19 @@ l: Hands up! Higher!
 l: Both hands. I need to see both.
 l: Don't move. Not an inch.
 l: Hands on your head. Lock your fingers.
-l: Hands! Goddammit, hands!
+l: Fuck. Just do it.
+l: Kneel. Fucking kneel or I'll put you there.
+l: Eyes front, hands up.
+l: Easy there. Just do what I say.
+l: Spread those fingers wide.
+l: Place both hands flat on the hood.
+l: Just hold them there.
+l: Palms flat. Both of them.
+l: Back up, against the wall.
+l: Good, now keep them up, don't you move.
+l: I said hands. Not pockets.
+l: Fingers spread. Keep them there.
+l: One wrong step and we start over.
 @serv police gun
 l: Put it down! Put it down, dammit!
 l: Gun! Gun!
@@ -330,7 +468,23 @@ l: Don't point that! Don't you point that!
 l: Finger off! Take your finger off!
 l: Drop the weapon! Drop it! Drop it!
 l: Drop it! Drop it! Drop it!
+l: I swear I'll shoot. Put it down.
+l: Hands off the weapon.
+l: Release the gun. Now.
+l: That's far enough, drop the weapon.
+l: That gun. On the ground. Now.
+l: You don't want this, man. Drop it.
+l: One wrong move, you're dead.
+l: Show me your hands.
+l: Get that gun down right now.
+l: Firearm. Drop it.
+l: No. Let go of the gun. Now.
 l: Drop it, or I swear, I will shoot!
+l: Put it down or I fire. Your call.
+l: I will shoot if you don't drop that gun.
+l: Hands up.
+l: Gun down. Now.
+l: Let go of that weapon, now.
 @serv police arrest
 l: Stop squirming, dammit.
 l: Hands behind your back. Behind. Other one.
@@ -359,6 +513,13 @@ l: Stop fighting me. Stop it.
 l: You're under arrest. Watch your head.
 l: Quit it. Quit it! Stand still.
 l: Stop pulling. It's just gonna hurt.
+l: Hold still for the cuffs.
+l: Get those wrists back here.
+l: There. All done. Behave.
+l: One hand. Then the other. Easy.
+l: Handcuffs go tight. It's policy.
+l: Other cuff. Now.
+l: You got any outstanding warrants?
 @serv police car_ride
 l: Shut the hell up back there.
 l: Watch your head.
@@ -386,6 +547,14 @@ l: Don't lean on that. It locks.
 l: I'm hungry too.
 l: No radio. I've got a headache.
 l: You gonna throw up? Tell me if you're gonna throw up.
+l: Shit. You reek of smoke back here.
+l: Goddamn traffic, can't we move?
+l: This light's long as hell. Might be time for a little chat.
+l: Deep breath. We're almost there.
+l: Try not to make a mess back there.
+l: Next light we're there.
+l: Almost there. Just hang on a minute.
+l: Not my first time driving a cage.
 @serv police letting_go
 l: Go on, before I change my damn mind.
 l: You're done here. Take your stuff.
@@ -394,8 +563,11 @@ l: Here's your keys. Here's your belt.
 l: Don't let me see your ass again tonight.
 l: That's it. Door's there.
 l: Sign for your shoes.
-l: Charges didn't stick. Go home.
+l: Beat it.
 l: Shit. Fine. Go.
+l: I never saw you. Go.
+l: Okay, we're good here. Walk.
+l: Charges didn't stick. Go home.
 l: Your wallet, your belt, one shoelace. Sign.
 l: There's a bus out front. It's slow.
 l: You've got a court date. Write it down.
@@ -403,13 +575,21 @@ l: Take that bandage off outside.
 l: You can go.
 l: Go on. You're free to go.
 l: Don't come back.
+l: You're not worth the paperwork.
 l: It's five in the morning. You need a ride?
-l: You're out. Somebody paid it.
 l: That's it. We're done. Have a night.
 l: Go on. Before somebody finds something.
+l: You're out. Somebody paid it.
 l: Don't leave town. They always want me to say that.
 l: Go on. Get out of here.
+l: Handcuffs are off. You can breathe.
+l: Can't prove it anyway.
 l: Go home. Straight home.
+l: Your stuff. Pick it up.
+l: You're not under arrest. Go home.
+l: You're free. Don't waste it.
+l: You're free to go. Don't come back.
+l: You're not my problem anymore.
 @serv police radio_call
 l: Yeah, I heard you. Hell, we're going.
 l: Copy. On my way.
@@ -435,6 +615,16 @@ l: Copy that. Two minutes.
 l: Dispatch, go ahead.
 l: What am I looking for?
 l: Yeah, we're here. There's nobody here.
+l: Or maybe it's just his coat. Damn.
+l: Fuck. I'm at the corner. No one's here.
+l: Goddamn it. Empty street.
+l: No signs of trouble. All quiet.
+l: Maybe a gun. Could be a phone.
+l: Request backup. One minute out.
+l: Guy's down. Not moving. Can't tell who he is.
+l: Calling it in. No witnesses on scene.
+l: Nobody in sight. Checking alley behind store.
+l: Can't hear you. Say that again, dispatch.
 @serv police radio_chase
 l: He's running! Shit, he's running!
 l: Dark jacket! He's going down the hill!
@@ -454,12 +644,22 @@ l: I need another car down here. Now, please.
 l: He's running! Eastbound! Eastbound!
 l: He hit a car! He just hit a parked car!
 l: He's not stopping. Speed's sixty. Sixty-five.
+l: Fuck. He's fast.
 l: He went over a fence! I can't follow in the car!
-l: He's on foot! He's on foot now!
-l: He's getting out! He's bailing!
-l: He's in the alley behind the stores!
-l: He's running. Northbound. On foot.
-l: He's over the fence. I'm going around.
+l: Get off the radio. Get off the fucking radio.
+l: Hit the siren. Hit the fucking siren.
+l: Where's the goddamn backup?
+l: Suspect heading south. Southbound.
+l: I've got eyes on. Still moving fast.
+l: Suspect's still running. Eastbound.
+l: Don't lose him. He's cutting through yards.
+l: Heading northbound on Fillmore.
+l: Passed Sacramento, still going.
+l: Right at 7th. Don't lose him.
+l: Almost hit a truck. Didn't stop.
+l: Sixty-five miles an hour, won't slow.
+l: Car abandoned, continuing pursuit.
+l: Black hoodie. White sneakers.
 @serv police radio_lost
 l: We lost him, dammit.
 l: Lost him. Last seen going west.
@@ -483,6 +683,18 @@ l: Nothing here. We'll drive around some more.
 l: I'm out of gas. He's gone and I'm out of gas.
 l: Negative. He's gone.
 l: Last seen on foot, going toward the water.
+l: Goddamn it. Lost them.
+l: Westbound Market Street. Lost visual.
+l: Suspect disappeared near Market.
+l: Can't find him. Moving to next block.
+l: Request K-9 unit. Tracking assistance needed.
+l: We lost visual on the subject.
+l: Lost contact, circling back.
+l: Suspect's gone. Last seen heading west on Market.
+l: No visual at the corner of Howard and 2nd.
+l: Last seen near the park. Lost visual.
+l: Lost visual. Keep eyes open.
+l: No update. Still looking. He's fast.
 @serv police backup
 l: The hell took you so long?
 l: I got him, I got him. Get his legs.
@@ -493,20 +705,31 @@ l: Took you long enough.
 l: Cover me. I'm going in.
 l: He's yours. I ran enough.
 l: Shit, you look worse than me.
-l: Hey! Hey, over here!
-l: Where is he? Where'd he go?
+l: Where do you want me?
+l: Is that him? That little guy?
 l: He bit me. Son of a bitch bit me.
+l: Nice of you to show up.
+l: I've got the front. Get the back.
+l: Wait for the other car. Hey. Wait!
+l: Did you call it in, or did I?
+l: Hey! Hey, over here!
 l: I'm here, I'm here. What have we got?
-l: Is he armed? Is he armed or not?
 l: Block that end off!
 l: Hold him! I'm coming!
 l: Get the other cuff.
 l: Don't let him up!
 l: What've we got?
+l: Who's got the cuffs? I left mine in the car.
 l: Two of us. That's it. It's just the two of us.
 l: You good? You hit?
 l: Watch his hands!
+l: Go left. I'll go right.
+l: He's quick. Don't let him talk.
+l: Where is he? Where'd he go?
+l: Is he armed? Is he armed or not?
+l: You all right? You're bleeding.
 l: Is he alone? Is there anybody else?
+l: You already cuffed him?
 @serv police bystander
 l: Back the hell up.
 l: Nothing to see. Go home.
@@ -532,3 +755,10 @@ l: Nothing to see. Keep walking.
 l: Sir, get your dog out of here.
 l: You can't park there. No. You can't.
 l: You with him? Then stand over there.
+l: This isn't a fucking tourist attraction.
+l: Goddamn rubberneckers.
+l: Keep the sidewalk clear.
+l: Can't you see we're working?
+l: Too many people here.
+l: Don't need an audience here.
+l: Get that fucking camera outta my face.
