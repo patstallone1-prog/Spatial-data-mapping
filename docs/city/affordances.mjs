@@ -23,7 +23,8 @@ export const KEY_CAP = { " ": "Space", arrows: "↑↓←→", Enter: "Enter", c
 export const capOf = (key) => KEY_CAP[key] || key.toUpperCase();
 
 const lower = (s) => String(s || "").toLowerCase();
-const the = (t) => `the ${lower(t?.name || "thing")}`;
+//: (Somebody goes by their name: "Punch Marco Rivera", not "the marco rivera".)
+const the = (t) => (t?.person ? t.name || "them" : `the ${lower(t?.name || "thing")}`);
 //: What a held thing is for: its strike kind (rules.json items' strike) by name.
 export const TOOLS = {
   axe: { swing: "Chop", work: null, thrust: null },
