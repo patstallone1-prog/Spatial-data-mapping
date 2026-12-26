@@ -214,7 +214,7 @@ async function main() {
     // Between paved floors nothing of the hill may show. The page draws the ground on every second point of the grid, so a slope
     // from one level to another cut across the lower floor: each point under a floor lies below every floor within a stride.
     // (And as far from a street or its pavement the ground stays as measured: a drop at the wall bent the pavement down with it.)
-    if (hero.terraced) {
+    if (hero.terraced || hero.stepped) {
       const hem = new Set(); for (const k of kept) { const [c, r] = k.split(",").map(Number); for (let u = -HEM; u <= HEM; u += 1) for (let v = -HEM; v <= HEM; v += 1) hem.add(`${c + u},${r + v}`); }
       for (const list of [down, even]) for (let q = list.length - 1; q >= 0; q -= 1) { const k = `${list[q][0]},${list[q][1]}`; if (hem.has(k)) { list.splice(q, 1); cut.delete(k); } }
       const lowest = new Map(), R = Math.ceil(STRIDE_M / CELL);

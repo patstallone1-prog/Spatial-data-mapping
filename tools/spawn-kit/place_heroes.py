@@ -46,6 +46,8 @@ DRAPED = {"lombard"}
 #: Paved from wall to wall on several levels: what its model leaves open is paved too (hero_terraces.mjs), and the city's own
 #: paths, steps and garden walls there are not drawn.
 TERRACED = {"ghirardelli"}
+#: Open steps to sit on: no lawn over them, though the page draws the ground more coarsely than they are stepped.
+STEPPED = {"sfterracewest"}
 #: A model made for a whole hill, whose floor 0 is no street's: the height (metres) at which its ground-floor windows stand at the
 #: streets all round it. At Beach Street's height, where its front point is, Ghirardelli Square stood ten metres in the ground.
 LEVELS = {"ghirardelli": 18.2}
@@ -204,7 +206,7 @@ def main() -> int:
             "rings": [[lonlat(*p) for p in list(ring.exterior.coords)[:-1]] for ring in solid],
             "drives": sorted(str(streets[i]["osm_id"]) for i in drives), "replaces": sorted(ids), "height_m": round(report["box"][1][1], 2), "neighbourhood": r.get("hood"),
             "triangles": report["triangles"], "far_triangles": report["far_triangles"], "finishes": report["finishes"],
-            **({"drape": True} if r["id"] in DRAPED else {}), **DECKS.get(r["id"], {}), **({"terraced": True} if r["id"] in TERRACED else {}),
+            **({"drape": True} if r["id"] in DRAPED else {}), **DECKS.get(r["id"], {}), **({"terraced": True} if r["id"] in TERRACED else {}), **({"stepped": True} if r["id"] in STEPPED else {}),
         })
     if args.write:
         out = {"schema": "kerbside.heroes/1", "about": "Hero buildings modelled in the owner's own Spawn world, stood on Kerbside's streets in place of the houses generated there (tools/spawn-kit/landmark.mjs, place_heroes.py; docs/162-hero-buildings.md).",
