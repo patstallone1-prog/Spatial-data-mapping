@@ -166,6 +166,10 @@ test("a hero's wall that ends in the air goes on into the hill, in its own colou
   // Not where the model itself goes on below, nor where the ground is as high as the floor.
   assert.equal(feet([{ finish: "brick", at: [...wall(0, 10, 10, 14, 0), ...wall(0, 10, 4, 10, 0)], tint: null }], 10, slope).length, 0);
   assert.equal(feet([{ finish: "brick", at: wall(0, 10, 10, 14, 0), tint: null }], 10, () => 10).length, 0);
+  // Of a model made for a whole hill, the trim of a roof a hand out from its wall is no foot; the wall's own foot is.
+  const trim = [{ finish: "stone", at: wall(0, 10, 10, 10.3, 0.8), tint: null }, { finish: "brick", at: wall(0, 10, 7, 10, 0), tint: null }];
+  assert.deepEqual(feet(trim, 10, slope).map((m) => m.finish), ["stone", "brick"]);
+  assert.deepEqual(feet(trim, 10, slope, 2).map((m) => m.finish), ["brick"]);
 });
 test("the hill is let down under a hero, only down, and only on the grid it was reckoned for", () => {
   const settle = new Function(`${lift(module("00"), "settleHeroGround")}; return settleHeroGround;`)(), frame = { x0: 0, y0: 0, step_m: 2, cols: 3, rows: 2, nodata: -32768 };
