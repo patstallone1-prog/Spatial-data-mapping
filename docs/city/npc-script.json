@@ -6027,6 +6027,22 @@
    "types": ["busdriver"]
   },
   {
+   "id": "signal",
+   "turns": [
+    {"s": "a", "id": "oea88b97", "t": "You hear that?"},
+    {"s": "b", "id": "odb85155", "t": "Hear what?"},
+    {"s": "a", "id": "o506e801", "t": "That fucking noise."},
+    {"s": "b", "id": "o74ba16d", "t": "What noise?"},
+    {"s": "a", "id": "od6860d7", "t": "That rattling, it's constant."},
+    {"s": "b", "id": "obb4a7be", "t": "You want me to check it?"},
+    {"s": "a", "id": "occ5bda8", "t": "I want you to fix it."},
+    {"s": "b", "id": "o5dd5ff5", "t": "I'll take a look, probably nothing."},
+    {"s": "a", "id": "ob58020e", "t": "It's not nothing. It's driving me crazy."},
+    {"s": "b", "id": "o5f69178", "t": "Okay, okay, I'll check it out. Shit, that's loud."}
+   ],
+   "types": ["busdriver"]
+  },
+  {
    "id": "wrong_parcel",
    "turns": [
     {"s": "a", "id": "o8b3fa89", "t": "It's your fault. Dog couldn't sign."},
@@ -11438,24 +11454,24 @@
  "clerk": {
   "fine_dining": {
    "greet": [
+    {"id": "cf87bff2", "t": "Reservation?"},
+    {"id": "c430b10a", "t": "Name on the list?"},
+    {"id": "c4fbf8ad", "t": "Evening. You alone or waiting?"},
+    {"id": "c6453877", "t": "One moment. Table for one?"},
     {"id": "cfb20a3f", "t": "Here for dinner?"},
     {"id": "cf44e9f5", "t": "It's fifteen minutes."},
-    {"id": "c4c1bdb9", "t": "Not sure what the wait is yet."},
     {"id": "c5bdfa38", "t": "Just one tonight?"},
-    {"id": "c4ee2ddb", "t": "No, the bar's full."},
-    {"id": "c29d9496", "t": "Busy tonight."},
-    {"id": "c4e0bee7", "t": "Wait. You have a reservation?"},
-    {"id": "cd7e0ec1", "t": "The hostess will be right there. She's on break."}
+    {"id": "c29d9496", "t": "Busy tonight."}
    ],
    "how": [
     {"id": "cdf95297", "t": "Pay when you're done. They'll bring the bill."},
     {"id": "ca780442", "t": "Dessert's extra. You want it, you ask."},
     {"id": "c3e1aa0e", "t": "Tip's included. In the price."},
-    {"id": "cbbfac0f", "t": "No menu. Sit first."},
     {"id": "cf0a87dd", "t": "They'll bring you wine first. It's what they do."},
     {"id": "cfd88e6d", "t": "Your coat. Give it here."},
+    {"id": "c209b349", "t": "No phones at tables. Not allowed."},
     {"id": "ca28935d", "t": "Sit down. We bring it."},
-    {"id": "c209b349", "t": "No phones at tables. Not allowed."}
+    {"id": "ca679032", "t": "It's a set menu. You don't choose."}
    ],
    "hurry": [
     {"id": "c48540ed", "t": "Make up your damn minds."},
@@ -11508,46 +11524,36 @@
     {"id": "cd108105", "t": "You might check the cafe next door."}
    ],
    "closing": [
-    {"id": "c5ad6824", "t": "Kitchen's shut. Just bar drinks."},
-    {"id": "ca3822a3", "t": "Last call. No seating."},
+    {"id": "c64c6cb8", "t": "Can do cheese plates. No cooking."},
+    {"id": "c0b04971", "t": "Last call for cocktails. Bar stays."},
+    {"id": "c10615d7", "t": "Kitchen's gone. No more food. Just drinks now."},
     {"id": "cb062bd6", "t": "What part of closing don't you get?"},
     {"id": "c7a1133d", "t": "You just made it. For drinks. We're closing."},
     {"id": "ce3d3618", "t": "Too late for real food."},
-    {"id": "cd356087", "t": "Sit wherever. I'll be right there. For drinks."},
-    {"id": "c8f1b67b", "t": "We don't take orders. You can stay, get drinks."},
-    {"id": "c1811889", "t": "Kitchen's dark. Small plates only."}
-   ],
-   "id": [
-    {"id": "cc7a977f", "t": "Under 25, need to see it."},
-    {"id": "c4651ba7", "t": "ID check before we pour that glass."},
-    {"id": "c028e01d", "t": "Wine service requires proof."},
-    {"id": "c857c872", "t": "Out of your wallet, if you would."},
-    {"id": "cdb14546", "t": "Can I see your ID?"},
-    {"id": "cc9512cc", "t": "We check everyone here."},
-    {"id": "c084d247", "t": "No card, no wine. That's the deal."},
-    {"id": "c3ab7963", "t": "Can I get a look at that?"}
+    {"id": "c5ad6824", "t": "Kitchen's shut. Just bar drinks."},
+    {"id": "ca3822a3", "t": "Last call. No seating."}
    ]
   },
   "table": {
    "greet": [
     {"id": "c15a9b9f", "t": "Four? Shit. Hang on. No, hang on."},
+    {"id": "c414b1f5", "t": "Table for one?"},
+    {"id": "c37650ff", "t": "Sit down. I'll get to you in a minute."},
+    {"id": "c38b36fb", "t": "Menu's there. I'll be right back."},
+    {"id": "cae3d735", "t": "Two-top by the kitchen."},
+    {"id": "c7d3202d", "t": "No reservation?"},
     {"id": "c28d8c3a", "t": "Take a seat. Anywhere."},
-    {"id": "c6c9321f", "t": "Big round table works. If you're eating alone."},
-    {"id": "ca9096eb", "t": "Back there. By the window."},
-    {"id": "c4815b05", "t": "Anywhere's fine."},
-    {"id": "ce5d3fb9", "t": "Coffee's in the pot."},
-    {"id": "cfb68b0b", "t": "How many total?"},
-    {"id": "cfe7639d", "t": "No menu changes today."}
+    {"id": "ca9096eb", "t": "Back there. By the window."}
    ],
    "how": [
-    {"id": "cd79de3e", "t": "Bring your own damn number."},
+    {"id": "c9b59adb", "t": "You sit, I come over. That's it."},
+    {"id": "c56fedcc", "t": "Menu's on the wall. Point."},
+    {"id": "c8f10d10", "t": "Sit wherever. No reservations."},
+    {"id": "c05e08cc", "t": "Restrooms are through the kitchen. Ask first."},
+    {"id": "c52fdace", "t": "Food's hot when it comes. Don't let it sit."},
     {"id": "c4c6b5c9", "t": "Order at the counter. Pickup side."},
     {"id": "c32b9a49", "t": "Bus your own. Dishes in bins."},
-    {"id": "cdd33170", "t": "Restroom's past the kitchen. Down the hall, last door."},
-    {"id": "c07500f0", "t": "We seat ourselves. Take a ticket."},
-    {"id": "ce6b7426", "t": "Pay before you leave. Cash or card, up front."},
-    {"id": "c55e416f", "t": "Tip jar's optional. Not mandatory."},
-    {"id": "c42efba5", "t": "Order at counter. They bring it when it's ready."}
+    {"id": "cdd33170", "t": "Restroom's past the kitchen. Down the hall, last door."}
    ],
    "hurry": [
     {"id": "ce4742c3", "t": "Kitchen's on my ass. What're we having?"},
@@ -11608,28 +11614,18 @@
     {"id": "c212367f", "t": "Register's shut. I was just putting it away."},
     {"id": "c0d85134", "t": "Fifteen minutes till last bus. Sit if you're buying."},
     {"id": "c34ef8ef", "t": "We're literally shutting down."}
-   ],
-   "id": [
-    {"id": "c71ed499", "t": "Under twenty-one? Still need it."},
-    {"id": "cd1d7d8e", "t": "You drinking?"},
-    {"id": "c5a88d45", "t": "C'mon, just the ID. Don't make this harder."},
-    {"id": "cfef655a", "t": "That's for the beer, yeah?"},
-    {"id": "c6eed180", "t": "No photo, no sale."},
-    {"id": "c0914cdf", "t": "Still need ID for that."},
-    {"id": "c19567ef", "t": "Got to card you—"},
-    {"id": "cd220252", "t": "You look close."}
    ]
   },
   "counter": {
    "greet": [
     {"id": "c6bd763c", "t": "Who's next? Hey! Who the hell's next?"},
-    {"id": "c7bc611b", "t": "Just the one."},
+    {"id": "c34ab5a9", "t": "Next."},
+    {"id": "caa1f856", "t": "Yeah?"},
+    {"id": "c582035a", "t": "What can I getcha?"},
     {"id": "c1604345", "t": "You got an order? Spit it out."},
     {"id": "c62f0a92", "t": "Ready when you are."},
-    {"id": "c91b15a7", "t": "Next in line, whatcha got?"},
-    {"id": "cc8ccbee", "t": "For here."},
-    {"id": "c7d84a65", "t": "What are you getting."},
-    {"id": "c762e568", "t": "How many?"}
+    {"id": "c762e568", "t": "How many?"},
+    {"id": "c1807ab7", "t": "You orderin'?"}
    ],
    "how": [
     {"id": "c3178a86", "t": "You can't order until you've got a number."},
@@ -11700,28 +11696,18 @@
     {"id": "c1a51fb4", "t": "I need to be gone in four."},
     {"id": "cf2c15c2", "t": "Pick something fast."},
     {"id": "ca1f5e51", "t": "You see those lights? That means go."}
-   ],
-   "id": [
-    {"id": "c4b1c064", "t": "State ID or driver's license?"},
-    {"id": "c864290f", "t": "You buying alcohol?"},
-    {"id": "caecc0df", "t": "ID for the drink."},
-    {"id": "c40305eb", "t": "Gotta card you for this one."},
-    {"id": "c8dd4b17", "t": "Show me that plastic."},
-    {"id": "cc65946c", "t": "ID before you drink here."},
-    {"id": "cf3fd04c", "t": "You drinking or not? ID."},
-    {"id": "c96da138", "t": "ID first. For the beer."}
    ]
   },
   "cafe": {
    "greet": [
-    {"id": "c6bdc44d", "t": "You got cash?"},
+    {"id": "cce8c7a2", "t": "You want something, you're gonna have to say it."},
+    {"id": "ca74d937", "t": "Don't just stand there. State your business."},
+    {"id": "cddfdbe3", "t": "Sit down anywhere."},
     {"id": "c4bda504", "t": "Just coffee?"},
     {"id": "ce3d9df4", "t": "What's your order?"},
     {"id": "c48f86e8", "t": "What'll it be today?"},
-    {"id": "cc81d7e3", "t": "Large black?"},
     {"id": "ced6f2d9", "t": "You want something?"},
-    {"id": "ce241b1b", "t": "What size?"},
-    {"id": "c6d81f11", "t": "For here or to go?"}
+    {"id": "ce241b1b", "t": "What size?"}
    ],
    "how": [
     {"id": "c853046e", "t": "Cash only. Read the damn sign on the door."},
@@ -11747,11 +11733,11 @@
     {"id": "c925c999", "t": "It's the same shit every day. Different cups."},
     {"id": "c73bdd4d", "t": "Wind's gotten worse. Can hear it through the walls."},
     {"id": "c628c8aa", "t": "These tiles need mopping again already."},
-    {"id": "c84b9929", "t": "That street's been dead since they closed the bank."},
     {"id": "c58b19f4", "t": "Fifteen years here. Never seen a Friday this slow."},
     {"id": "cd11c95e", "t": "Twenty bucks an hour to smile at idiots."},
     {"id": "c4caec88", "t": "I haven't seen sunlight since I clocked in."},
-    {"id": "c27142cc", "t": "Can't hear myself think with that damn alarm."}
+    {"id": "c27142cc", "t": "Can't hear myself think with that damn alarm."},
+    {"id": "cefbf4c5", "t": "You get tired of hearing that damn alarm."}
    ],
    "bye": [
     {"id": "cea4caf2", "t": "Door's stuck sometimes. Push hard."},
@@ -11768,10 +11754,10 @@
     {"id": "c711b4b2", "t": "That's gone."},
     {"id": "c6ed36e3", "t": "Those were the last."},
     {"id": "cb8d9ee7", "t": "Sold out."},
-    {"id": "c835fda6", "t": "Out since this morning."},
     {"id": "c173fe19", "t": "Should've got here earlier."},
     {"id": "c7e8f7fa", "t": "Those went fast. We're completely empty now."},
-    {"id": "c6c34772", "t": "Those ran out about an hour ago."}
+    {"id": "c6c34772", "t": "Those ran out about an hour ago."},
+    {"id": "ccfdbf24", "t": "We ran out at ten."}
    ],
    "notmine": [
     {"id": "c5d3d4b2", "t": "No food. Just drinks."},
@@ -11785,23 +11771,13 @@
    ],
    "closing": [
     {"id": "c1a58319", "t": "I just cleaned that machine. Shit. What do you want?"},
+    {"id": "c47ea410", "t": "Five more minutes. Drip coffee's fine."},
+    {"id": "c4ab4323", "t": "Machine's still warm. Not quick, but it's coffee."},
+    {"id": "c8011571", "t": "One last pour. That's all I'm allowed. Take it or walk."},
     {"id": "ce46a4e7", "t": "Coffee's bitter. Go home."},
     {"id": "c385386a", "t": "Clock's ticking. Get what you came for."},
     {"id": "c9e91bc0", "t": "Last cup's on the house. Take it."},
-    {"id": "c6e55b56", "t": "You're still here."},
-    {"id": "ca552fd0", "t": "You see the sign?"},
-    {"id": "cbc21217", "t": "Black's faster. Less mess."},
-    {"id": "cc8a6277", "t": "Not supposed to. But I can't leave you standing."}
-   ],
-   "id": [
-    {"id": "cb9749ca", "t": "They wrote it down with a name."},
-    {"id": "cb0e0bc8", "t": "That coffee's got someone's name on it."},
-    {"id": "ce82a364", "t": "Who's picking up that drink?"},
-    {"id": "c596e490", "t": "Is that your name there?"},
-    {"id": "cfb368de", "t": "Can I see some ID for that?"},
-    {"id": "c0ff9fd1", "t": "Show me some photo ID."},
-    {"id": "c9923bbc", "t": "What name's it under? Can you show me?"},
-    {"id": "cf6a5809", "t": "You picking up for Dana? Are you Dana?"}
+    {"id": "c6e55b56", "t": "You're still here."}
    ]
   },
   "bakery": {
@@ -11813,17 +11789,17 @@
     {"id": "c64f7c37", "t": "You eat here or take out?"},
     {"id": "cb57d0c7", "t": "Don't point, just tell me."},
     {"id": "c2e2bf96", "t": "Try the rye, best of the bunch."},
-    {"id": "c4537f46", "t": "The good ones are always first to go. Always."}
+    {"id": "c384c271", "t": "Don't touch the glass."}
    ],
    "how": [
     {"id": "ca78b2a0", "t": "Bread's on the shelves. Cakes in the case."},
     {"id": "cea016af", "t": "Take your number. Don't lose it."},
-    {"id": "c4d58232", "t": "Don't crowd the case. Reach in, grab one."},
     {"id": "c0752502", "t": "Stand there. Wait your turn. Don't crowd the counter."},
     {"id": "c336087b", "t": "Coffee's self-serve. Help yourself."},
     {"id": "ca59162e", "t": "Baked goods are on the left. Pastries on the right."},
     {"id": "cf4d7a29", "t": "You can bag your own stuff over there by the register."},
-    {"id": "c70aaedf", "t": "Pick up your order at the window when they call your name."}
+    {"id": "c70aaedf", "t": "Pick up your order at the window when they call your name."},
+    {"id": "ce08652a", "t": "Take a number from the machine by the door."}
    ],
    "hurry": [
     {"id": "c6060eb5", "t": "Take the damn croissant. It's good."},
@@ -11860,10 +11836,10 @@
     {"id": "c448923f", "t": "Those were first to go. By eight."},
     {"id": "c1ba4b93", "t": "We're out. Been out. No use asking."},
     {"id": "c82411e3", "t": "That's gone. Been gone all day."},
-    {"id": "c27d023c", "t": "Nope. Not since breakfast."},
-    {"id": "c615e103", "t": "Not since seven. Don't bother looking."},
     {"id": "cb627cb6", "t": "Nothing left since breakfast."},
-    {"id": "c82e3daf", "t": "That was the last one. Two hours ago."}
+    {"id": "c82e3daf", "t": "That was the last one. Two hours ago."},
+    {"id": "c5c13877", "t": "They're out. Whole batch sold."},
+    {"id": "c82abd77", "t": "Gone by eight. Come earlier."}
    ],
    "notmine": [
     {"id": "cfeaf8b9", "t": "They asked the wrong guy."},
@@ -11876,36 +11852,26 @@
     {"id": "c2a08a87", "t": "Nope. We're just a bakery."}
    ],
    "closing": [
-    {"id": "c5d62ef3", "t": "I've been up since three. Grab something. Damn."},
     {"id": "cd83deb9", "t": "Bread's stale. Pastries dried out. Help yourself."},
     {"id": "c22334e6", "t": "No time for special orders."},
     {"id": "ca0b5377", "t": "Just the pastries left."},
     {"id": "c54b7105", "t": "Oven's cold, case is empty."},
     {"id": "cb79f0f7", "t": "Last ones. They'll be stale tomorrow."},
     {"id": "cd3f919a", "t": "Take what's left or get gone."},
-    {"id": "cbeadc25", "t": "Clock says it's five after."}
-   ],
-   "id": [
-    {"id": "c620df5f", "t": "Birthdate matches the order?"},
-    {"id": "c6b43efd", "t": "Who's picking this up today?"},
-    {"id": "c8bed6bb", "t": "You got anything with your name?"},
-    {"id": "ca0b9c69", "t": "Let me see something with your name."},
-    {"id": "cd63ffbb", "t": "How you picking this up?"},
-    {"id": "c8a97ee5", "t": "That's your name right there?"},
-    {"id": "cd0c1433", "t": "Who ordered this?"},
-    {"id": "ced8996e", "t": "You got proof of that?"}
+    {"id": "ceb11afe", "t": "Just the pastries left. Take what you want."},
+    {"id": "c2960e30", "t": "I'm all swept up. Stay on the mat."}
    ]
   },
   "ice_cream": {
    "greet": [
-    {"id": "ccbb3a0b", "t": "Take your damn time."},
-    {"id": "c842d010", "t": "Vanilla's not real vanilla."},
+    {"id": "c67e5f98", "t": "What kind you want?"},
+    {"id": "c5205ccc", "t": "Vanilla or strawberry."},
+    {"id": "c4cb57cc", "t": "Just the one, right?"},
+    {"id": "c70e7086", "t": "Next?"},
     {"id": "ce07e41e", "t": "One scoop?"},
-    {"id": "c729671e", "t": "Next. Your turn."},
-    {"id": "c4eab151", "t": "That's it. One."},
-    {"id": "cc2cdeb1", "t": "What kind."},
     {"id": "cc0428d4", "t": "You decide or I do it?"},
-    {"id": "c88ecdff", "t": "Wanna sample the salted caramel?"}
+    {"id": "c88ecdff", "t": "Wanna sample the salted caramel?"},
+    {"id": "c729671e", "t": "Next. Your turn."}
    ],
    "how": [
     {"id": "c8202f1b", "t": "You get two tastes. Not nine. Two, dammit."},
@@ -11915,7 +11881,7 @@
     {"id": "c4e7855b", "t": "Toppings cost extra. All of them."},
     {"id": "c3285cf0", "t": "Point at the board."},
     {"id": "c67811f4", "t": "Pick. Scoop. Pay. Move."},
-    {"id": "ce360f1f", "t": "Scoop size matters. Ask before you order."}
+    {"id": "ce5e87ae", "t": "Tap card. Wait for beep. Don't pull away."}
    ],
    "hurry": [
     {"id": "c8a927fd", "t": "Don't need to taste every damn one."},
@@ -11975,39 +11941,29 @@
     {"id": "c2d88072", "t": "Clock's on the wall. You see it."},
     {"id": "ca9c6bf3", "t": "Almost done. You'll have to move fast."},
     {"id": "c2c26c8c", "t": "Vanilla's quick. Chocolate's quicker."},
-    {"id": "c752d375", "t": "Strawberry's frozen solid. Better take soft serve."}
-   ],
-   "id": [
-    {"id": "c38e1616", "t": "That one's got rum. Legal age?"},
-    {"id": "c0cb6dcc", "t": "Got your license there?"},
-    {"id": "c6cedc36", "t": "State ID will do."},
-    {"id": "c1b25b8f", "t": "It's got alcohol in it."},
-    {"id": "c2f130e7", "t": "You're twenty-one, right?"},
-    {"id": "cba04dc7", "t": "Just need to check the date."},
-    {"id": "c6590799", "t": "ID check for the rum flavor."},
-    {"id": "c339e1ef", "t": "You're buying the rum one, right?"}
+    {"id": "c0898ddd", "t": "Can't open what's already closed."}
    ]
   },
   "bar": {
    "greet": [
-    {"id": "ca6d004c", "t": "Coffee or booze?"},
+    {"id": "ceeea575", "t": "Drink?"},
+    {"id": "c8cfb8de", "t": "What are you having?"},
     {"id": "c44008db", "t": "Whatcha drinking?"},
     {"id": "cc708fd9", "t": "What's it gonna be?"},
     {"id": "c95f04ba", "t": "You paying or running tabs?"},
     {"id": "c8784e97", "t": "Busy. What is it?"},
     {"id": "c9612123", "t": "Sit anywhere. I'm busy."},
-    {"id": "c6b826e7", "t": "Straight up or on the rocks?"},
     {"id": "c51efbfa", "t": "What'll it be?"}
    ],
    "how": [
     {"id": "cb9f1507", "t": "You want a drink, you yell. I'm deaf as shit in this ear."},
     {"id": "c7d35c0a", "t": "Sit where you like. Order when you're ready."},
     {"id": "c8a3c516", "t": "Drink first. Then pay."},
-    {"id": "c88c8cce", "t": "No tabs. Cash only. Now or later."},
     {"id": "cfb09fdd", "t": "Tap's for beer. Machine's for coffee. Easy."},
     {"id": "cfd545e5", "t": "Back's taken. Bar's fine."},
     {"id": "c9152c89", "t": "Need a refill? Just hold up your glass."},
-    {"id": "cf40dcf3", "t": "Order at bar. Sit wherever. Don't ask twice."}
+    {"id": "cf40dcf3", "t": "Order at bar. Sit wherever. Don't ask twice."},
+    {"id": "ca5361a9", "t": "Sit wherever. Order here. Cash or card."}
    ],
    "hurry": [
     {"id": "c5b97075", "t": "Just point at the damn thing."},
@@ -12023,11 +11979,11 @@
     {"id": "ca7208fc", "t": "Some asshole ordered nine shots and left. Nine."},
     {"id": "c8c874ef", "t": "This place is a tomb."},
     {"id": "c664b5a3", "t": "Nobody bought anything. They just wanted to talk."},
-    {"id": "c47aae70", "t": "That alarm's been blaring since morning."},
     {"id": "c99bbe20", "t": "The street's dead. The whole block."},
     {"id": "c2ab70c7", "t": "Wind's still howling outside. Can't you hear it?"},
     {"id": "cbf7f26b", "t": "My back hurts. Not gonna quit over it."},
-    {"id": "c2e07b7c", "t": "Last customer left a quarter tip. Didn't even buy anything."}
+    {"id": "c2e07b7c", "t": "Last customer left a quarter tip. Didn't even buy anything."},
+    {"id": "c89e7b95", "t": "The ones that don't tip? They always come back."}
    ],
    "bye": [
     {"id": "cd78ae81", "t": "Take care out there tonight."},
@@ -12041,13 +11997,13 @@
    ],
    "soldout": [
     {"id": "c750427c", "t": "Keg's kicked. Shit. Hang on. No, it's kicked."},
-    {"id": "cc6449e7", "t": "No more of those. Truck's late."},
     {"id": "caee3d5b", "t": "Somebody grabbed the last one. Minutes ago."},
     {"id": "c1909377", "t": "We're dry on those. Management's slacking."},
-    {"id": "c5fc4225", "t": "Truck didn't come. Truck won't come till Thursday."},
     {"id": "cfc663c6", "t": "Ran out yesterday."},
-    {"id": "cb340200", "t": "Those? Been gone since Tuesday."},
-    {"id": "c8fb93c4", "t": "Had those yesterday. All of them."}
+    {"id": "c8fb93c4", "t": "Had those yesterday. All of them."},
+    {"id": "cdc58497", "t": "Out of those. Try the one next to it."},
+    {"id": "c2824c0c", "t": "Nobody's gotten any of those in months. Change your order."},
+    {"id": "cbcf30a0", "t": "Out. Should've got it when you could."}
    ],
    "notmine": [
     {"id": "c4fb3492", "t": "Don't serve that shit here."},
@@ -12083,23 +12039,23 @@
   "grocery": {
    "greet": [
     {"id": "cdac3a29", "t": "This lane's closed. Ah, hell. Put it up."},
-    {"id": "ca7911ce", "t": "Debit or credit?"},
-    {"id": "c8ff19da", "t": "You want me to check?"},
+    {"id": "ca702aca", "t": "Hey. Carts are outside."},
+    {"id": "cf888a64", "t": "Hi. If it's the bathroom, it's for customers."},
+    {"id": "c65926d8", "t": "You need a hand with that?"},
+    {"id": "ca836170", "t": "Just the usual today?"},
     {"id": "c2986896", "t": "Is this everything?"},
     {"id": "c73f50b0", "t": "That all?"},
-    {"id": "c9b91d63", "t": "That's all you got?"},
-    {"id": "c6376593", "t": "Did you want paper or plastic?"},
-    {"id": "c9811e71", "t": "What's first for you?"}
+    {"id": "c9b91d63", "t": "That's all you got?"}
    ],
    "how": [
-    {"id": "ccaee753", "t": "Don't ask twice. Don't be an asshole."},
+    {"id": "c7563ed8", "t": "Scan it. Bag it. Go."},
+    {"id": "c33a94e8", "t": "Produce gets weighed at the front."},
+    {"id": "c31fed9f", "t": "You see the scale? Weigh it. Sticker it. Move."},
+    {"id": "c241a762", "t": "If you don't see it, it ain't here."},
     {"id": "c62ebc26", "t": "Sign says minimum purchase. Ten bucks."},
     {"id": "ceeea03a", "t": "Credit card. Chip in first. Then sign."},
     {"id": "c070cf96", "t": "Line starts at the freezer section."},
-    {"id": "cdec42f5", "t": "It's cash only. Always has been."},
-    {"id": "c19233b7", "t": "That one's broken. Try the next."},
-    {"id": "cf82d61f", "t": "Take a ticket. Wait your turn."},
-    {"id": "c8772c48", "t": "Put it on the belt. Don't stop."}
+    {"id": "cf82d61f", "t": "Take a ticket. Wait your turn."}
    ],
    "hurry": [
     {"id": "c4b85f93", "t": "That one's cheaper. You're looking at the expensive one."},
@@ -12138,8 +12094,8 @@
     {"id": "c885b0a5", "t": "Somebody took it. Five minutes ago."},
     {"id": "c97c0c5a", "t": "Just sold the last. Right before you got here."},
     {"id": "c8ff638d", "t": "That's a no. Been a no all day."},
-    {"id": "cd96dc98", "t": "Sign's outdated. Been out since Tuesday."},
-    {"id": "c3429a9f", "t": "We're empty on those. Next shipment Thursday."}
+    {"id": "c3429a9f", "t": "We're empty on those. Next shipment Thursday."},
+    {"id": "cc85032a", "t": "Back's empty too."}
    ],
    "notmine": [
     {"id": "ce266e01", "t": "Try the liquor store."},
@@ -12153,13 +12109,13 @@
    ],
    "closing": [
     {"id": "ccd54770", "t": "They want me to mop yet. Hell. Go on, quick."},
+    {"id": "c206c0c2", "t": "You got two minutes."},
+    {"id": "c3810fe0", "t": "Hurry up. I got plans."},
+    {"id": "c1eba7fb", "t": "Door's locked. You're lucky I saw you—"},
     {"id": "c673130e", "t": "Last call. Hurry up already."},
-    {"id": "c1f6b2c6", "t": "No more bags. Just the goods."},
-    {"id": "c76a23a5", "t": "Cigarettes or beer? Pick one. That's your limit."},
-    {"id": "c1e6f1db", "t": "You got ten minutes. Clock's ticking."},
     {"id": "cbc813c3", "t": "Clock's run out. You want something?"},
-    {"id": "c9a6233d", "t": "Just swipe your card. Don't need to hear your life story."},
-    {"id": "c620c851", "t": "I'm outta here in four. You better know what you want."}
+    {"id": "c620c851", "t": "I'm outta here in four. You better know what you want."},
+    {"id": "c8df4d62", "t": "Last customer gets coffee."}
    ],
    "id": [
     {"id": "c4f06b51", "t": "Can you hand me the plastic? For the scanner."},
@@ -12174,24 +12130,24 @@
   },
   "pharmacy": {
    "greet": [
-    {"id": "c132ef8f", "t": "Doctor's note?"},
+    {"id": "c2f1f0b4", "t": "Prescription?"},
+    {"id": "cb74e800", "t": "Pickup?"},
+    {"id": "c7f398b9", "t": "Be right with you—"},
     {"id": "cb8732dd", "t": "One moment, just me here."},
     {"id": "c1000a89", "t": "Last name?"},
     {"id": "ccf10e39", "t": "Just a sec, got someone."},
     {"id": "c4d1a794", "t": "Not so fast, I'm working here."},
-    {"id": "c40b2719", "t": "This for you?"},
-    {"id": "cf4cd7a5", "t": "Wait your turn."},
-    {"id": "c632dc38", "t": "You want the generic or the brand?"}
+    {"id": "c40b2719", "t": "This for you?"}
    ],
    "how": [
-    {"id": "c2790ad2", "t": "Pick up your shit. We don't wrap it."},
+    {"id": "cff9583c", "t": "Take a number. Or don't. I don't give a damn."},
     {"id": "c80f1d8e", "t": "Prescription here. Wait over there."},
     {"id": "c8b67fd3", "t": "Bring your number when they call."},
     {"id": "c34c50c6", "t": "Pickup here, drop-off over there. Simple enough."},
     {"id": "c1cc5480", "t": "Sign says no returns on that. Can't do nothing."},
     {"id": "caff51e8", "t": "Ask for refill thirty days ahead. Not two hours."},
     {"id": "c72bec73", "t": "Counter here. Prescriptions on the side."},
-    {"id": "cff9583c", "t": "Take a number. Or don't. I don't give a damn."}
+    {"id": "c7885ca2", "t": "Tap, pay, go. That's the whole goddamn system."}
    ],
    "hurry": [
     {"id": "c974632c", "t": "It's the same pill. That one's got a horse on it. Hell."},
@@ -12244,14 +12200,14 @@
     {"id": "ce23b40b", "t": "We don't do blood work."}
    ],
    "closing": [
+    {"id": "ca683278", "t": "Pharmacist's gone. I can do you aspirin."},
+    {"id": "c1d0bfeb", "t": "Gate's locked. You're in. Buy. Go."},
+    {"id": "cbcac35e", "t": "Already closing. Clock's right there."},
     {"id": "ca4bc353", "t": "What's it be, then? Quick or gone."},
-    {"id": "cf74d23c", "t": "Back door's locked. Can't even stay late."},
     {"id": "c1b3f80a", "t": "Everything's already counted. Twice."},
-    {"id": "cdb97a17", "t": "Just one customer."},
     {"id": "c3f85e07", "t": "What do you need? Quick."},
     {"id": "c3f565b2", "t": "Almost closed."},
-    {"id": "ca7600c0", "t": "Register's shut. I'm not ringing up."},
-    {"id": "ce989832", "t": "Prescription? Not my department. Talk to the pharmacist."}
+    {"id": "ca7600c0", "t": "Register's shut. I'm not ringing up."}
    ],
    "id": [
     {"id": "c68314f2", "t": "Got to see the ID."},
@@ -12266,24 +12222,24 @@
   },
   "shoes": {
    "greet": [
-    {"id": "c38e7caa", "t": "How many you trying?"},
+    {"id": "c978b87b", "t": "What size are you? No, really."},
+    {"id": "c2c465fa", "t": "Hey. Sales rack's in back. It's all fours and thirteens."},
+    {"id": "cf908b90", "t": "You got a size."},
+    {"id": "cb1f547d", "t": "What size do you need?"},
     {"id": "c882e90a", "t": "Can't do anything without a size."},
-    {"id": "c8e4a327", "t": "These fit different than the others."},
-    {"id": "cd7ca4dc", "t": "Try these on."},
-    {"id": "c6970f1b", "t": "What you looking for?"},
-    {"id": "ccdb5053", "t": "You here for shoes?"},
     {"id": "c8026f7e", "t": "Stand on the mat."},
-    {"id": "cdc56837", "t": "I've been here since ten."}
+    {"id": "c56240c3", "t": "What can I do."},
+    {"id": "ccdb5053", "t": "You here for shoes?"}
    ],
    "how": [
     {"id": "c0afc158", "t": "Socks on, dammit. There's a box of socks."},
+    {"id": "c42f1f3a", "t": "Just try it. On. If it fits, it's yours."},
+    {"id": "c45026cb", "t": "Try the left. If it hurts, stop."},
+    {"id": "ced3691f", "t": "Boots are over there. All of them."},
     {"id": "c48f0687", "t": "Lace-up on the left. Slip-on right."},
     {"id": "c299fe54", "t": "Sit. Anywhere. We'll come."},
-    {"id": "cb0c6765", "t": "Take off. Both. Let me see."},
     {"id": "c88eab79", "t": "You want to pay? Stand in that line."},
-    {"id": "c92a9458", "t": "Leave the box, take the shoes."},
-    {"id": "c3a0c432", "t": "Size on the box. That's what you need."},
-    {"id": "c7246b40", "t": "Ask if you don't see. We might have."}
+    {"id": "c3a0c432", "t": "Size on the box. That's what you need."}
    ],
    "hurry": [
     {"id": "c8d6113d", "t": "Do they hurt? Then no. Hell, it's not hard."},
@@ -12303,7 +12259,7 @@
     {"id": "c9cfcf5d", "t": "Feet like I ran a marathon. On cement."},
     {"id": "cf390fe8", "t": "Knees gone numb. Feet won't move."},
     {"id": "ce62a552", "t": "This floor's harder than a concert hall."},
-    {"id": "c3967eb7", "t": "That alarm's been going since before lunch."}
+    {"id": "c3f8085f", "t": "I've smelled things today."}
    ],
    "bye": [
     {"id": "cb35ab9e", "t": "They'll stretch some."},
@@ -12321,9 +12277,9 @@
     {"id": "c071d3da", "t": "Those don't come back until Thursday. Maybe."},
     {"id": "cbb57078", "t": "We're waiting on more. No idea when."},
     {"id": "cd00cc27", "t": "They don't make 'em that size."},
-    {"id": "cf001658", "t": "Been sold out since morning."},
     {"id": "cd951840", "t": "Not even one left in the back. All gone."},
-    {"id": "c3022fb4", "t": "Truck's late again. Same old shit."}
+    {"id": "c1d07fbd", "t": "They sold the last pair about twenty minutes ago."},
+    {"id": "c6e460ea", "t": "We're out. Been asking for weeks."}
    ],
    "notmine": [
     {"id": "c2d4e624", "t": "Don't sell repair services."},
@@ -12336,36 +12292,26 @@
     {"id": "cf743e3b", "t": "We don't resole or replace heels here. Not our thing."}
    ],
    "closing": [
-    {"id": "c9fdbf9b", "t": "Last pair's already gone."},
+    {"id": "c4223b7d", "t": "You want to try on boots now? Now?"},
+    {"id": "c9fa4edf", "t": "Back's killing me, can't you see that."},
+    {"id": "caac4c2f", "t": "Clock's ticking. What size again?"},
     {"id": "cac7b983", "t": "Register's locked. You want cash, get creative."},
     {"id": "c4eb91f8", "t": "Can't even bend. You want these shoes or not?"},
-    {"id": "c664593f", "t": "One pair left. Size 10.5. Your luck."},
-    {"id": "c18ff7a5", "t": "Clock says five twenty-eight."},
-    {"id": "ca06bceb", "t": "Box's stuck. Back hurts too much to wrestle it."},
     {"id": "c5fa96a9", "t": "You should've come an hour ago."},
-    {"id": "cd280f22", "t": "Should've been here at four thirty."}
-   ],
-   "id": [
-    {"id": "c1622808", "t": "Don't need your life story."},
-    {"id": "c4245244", "t": "Pull it out where I can see it."},
-    {"id": "c407cfd3", "t": "Can't take your word."},
-    {"id": "cb3ff0f4", "t": "State ID'll do it too."},
-    {"id": "c393456e", "t": "This isn't a library card, is it?"},
-    {"id": "cf56348d", "t": "No card, no shoes. Simple as that."},
-    {"id": "c41a6eb2", "t": "Take it out or walk."},
-    {"id": "c4a190a5", "t": "Just the license part."}
+    {"id": "c90df905", "t": "You wanna be last customer, you get last service."},
+    {"id": "c03cae4f", "t": "I'm not opening another box."}
    ]
   },
   "clothing": {
    "greet": [
+    {"id": "cad7d6c8", "t": "Hi. Rack by the door's half off."},
+    {"id": "c9ffa728", "t": "Just browse or looking for?"},
+    {"id": "c57060d6", "t": "Let me know when you're ready."},
+    {"id": "c9db61f1", "t": "Fitting room's down the hall."},
+    {"id": "ce74f9ca", "t": "You browsing or looking for something?"},
     {"id": "cb7128cb", "t": "Racks on this side are men's."},
     {"id": "c9e5b073", "t": "Those in the window? That's the new stock."},
-    {"id": "c09fc2d2", "t": "Don't mind the mess. Still organizing back here."},
-    {"id": "c3199b1d", "t": "Trying stuff on?"},
-    {"id": "c296515f", "t": "Check the tags for prices."},
-    {"id": "c691dd4c", "t": "Need a different size? Let me know."},
-    {"id": "c52a2d5f", "t": "That's the last one."},
-    {"id": "c764a6c9", "t": "Try it on."}
+    {"id": "c09fc2d2", "t": "Don't mind the mess. Still organizing back here."}
    ],
    "how": [
     {"id": "ce241792", "t": "Bring it to the counter when you're done."},
@@ -12391,10 +12337,10 @@
     {"id": "cdd74867", "t": "Somebody took a piss in the fitting room. I'm not kidding."},
     {"id": "ca1f22b8", "t": "Last one left the door open again."},
     {"id": "ca604f3c", "t": "They never take the security tags off right."},
-    {"id": "c8a36697", "t": "That mirror's been cracked since they opened this place."},
     {"id": "c2d1ef29", "t": "Someone's always missing a button."},
     {"id": "c37fd977", "t": "No one ever buys the dresses."},
     {"id": "c100d23c", "t": "Another day of nobody wanting to try anything on."},
+    {"id": "cd00b0c9", "t": "This heat makes the polyester stick."},
     {"id": "c7a23b18", "t": "My shoulders hurt from hanging these damn slacks."}
    ],
    "bye": [
@@ -12429,44 +12375,34 @@
    ],
    "closing": [
     {"id": "c3c1d480", "t": "I just folded that. Dammit. No, go ahead."},
-    {"id": "c50dc44a", "t": "Just the cash register now."},
+    {"id": "ca9de606", "t": "I'm turning the music off. That means good night."},
     {"id": "c68e6329", "t": "Last chance to decide. Make it fast or leave."},
     {"id": "c8b3dd4a", "t": "You've been looking for an hour."},
     {"id": "c8e0e609", "t": "What do you even want this late?"},
     {"id": "cab45020", "t": "You see the lights dimming, right?"},
     {"id": "c0aac6ef", "t": "I don't do returns after hours."},
     {"id": "c455d2e0", "t": "Fitting rooms are closed."}
-   ],
-   "id": [
-    {"id": "c87fc6ae", "t": "Pull out your identification."},
-    {"id": "cc0b0068", "t": "Can I see some photo ID?"},
-    {"id": "c627f483", "t": "Show me something official."},
-    {"id": "c95036cb", "t": "For the return, yeah."},
-    {"id": "c202936f", "t": "Got your ID?"},
-    {"id": "c7c0e5ee", "t": "Can I get your driver's license?"},
-    {"id": "c7b240e5", "t": "Show me something real."},
-    {"id": "c1baa5cb", "t": "No receipt? Then what's your name and what day?"}
    ]
   },
   "hardware": {
    "greet": [
-    {"id": "c36ad197", "t": "Oh, shit. What'd you do to that?"},
-    {"id": "c3053883", "t": "Put it down here."},
-    {"id": "c8d512a4", "t": "You tried to fix it yourself first, right?"},
-    {"id": "ce86c2ec", "t": "That the broken part?"},
-    {"id": "c28d713f", "t": "This time you remembered the receipt?"},
-    {"id": "c6bce6f6", "t": "Bring it over here."},
-    {"id": "c0337349", "t": "Old one too?"},
-    {"id": "cf72203e", "t": "Where's the break."}
+    {"id": "c9e04474", "t": "What are you fixing?"},
+    {"id": "c01e4af0", "t": "You know what it's called? No? Draw it."},
+    {"id": "c641f6f3", "t": "Hey. Paint's in back, plumbing's downstairs."},
+    {"id": "cf131182", "t": "What are you hanging, and what's the wall?"},
+    {"id": "c4409905", "t": "What's broke?"},
+    {"id": "c7328a44", "t": "Show me what's wrong."},
+    {"id": "c67442f6", "t": "Got it broken?"},
+    {"id": "cc212afe", "t": "What do you need? Say it slow, I'll know it."}
    ],
    "how": [
     {"id": "c7473b46", "t": "Pay here. Bags are where the hell they always are."},
     {"id": "c850a747", "t": "Need something small? Back wall, tiny bags."},
     {"id": "c0dbe4bc", "t": "You break it, you buy it."},
-    {"id": "c74be54b", "t": "Bins are heavy. No, heavier than you think."},
     {"id": "cd9937d9", "t": "Prices on the shelf. Can't see it? Ask."},
     {"id": "c06c29c2", "t": "Screwdriver's broken? Bring both. We'll match it."},
     {"id": "c0543b3c", "t": "Don't touch the paint cans."},
+    {"id": "cd86514a", "t": "The drill bits? Bottom drawer. Left side."},
     {"id": "c141fbe5", "t": "That's a ten-dollar deposit. Bring it back, get it refunded. Lose it, tough shit."}
    ],
    "hurry": [
@@ -12503,11 +12439,11 @@
     {"id": "c84a39da", "t": "Half-inch? Damn. Took the last box home myself."},
     {"id": "c6fa3056", "t": "Not here. Not in back either."},
     {"id": "c6b08183", "t": "Customer bought the last one. Two minutes ago."},
-    {"id": "c50d78ac", "t": "Truck's late. No idea when's coming."},
     {"id": "c61e6860", "t": "Try the store on 16th."},
     {"id": "c06e62ba", "t": "Out. Not coming till Thursday at earliest."},
     {"id": "cd527d38", "t": "You want those, you'll have to order them."},
-    {"id": "c099f025", "t": "Somebody cleared us out."}
+    {"id": "c099f025", "t": "Somebody cleared us out."},
+    {"id": "c67bdebc", "t": "Backorder. Two weeks."}
    ],
    "notmine": [
     {"id": "c6351c81", "t": "Can't help you with that shit."},
@@ -12520,46 +12456,36 @@
     {"id": "c1262a7c", "t": "We're just a shop, not a fucking service center."}
    ],
    "closing": [
-    {"id": "cffc5750", "t": "You want to fix it, buy the whole damn thing."},
+    {"id": "c68c01b5", "t": "What is it, a screw? Take the screw. Go."},
+    {"id": "c0fe1f9d", "t": "Lights are on a timer. You'll be buying a hammer in the dark."},
+    {"id": "ca72d5c7", "t": "Clock's ticking. What's broke?"},
+    {"id": "cc551e92", "t": "You'll be back tomorrow, just like all the rest. Might as well try now."},
     {"id": "cd3499eb", "t": "Cash register's shut. You got six minutes."},
+    {"id": "c413861f", "t": "You buy now, or you buy never."},
     {"id": "c35abd7f", "t": "I can't ring it up after I count."},
-    {"id": "c15f56cb", "t": "Find it in aisle three. Then leave."},
-    {"id": "cbc61c71", "t": "Nobody wants to hear it. Just show."},
-    {"id": "c4301735", "t": "Door's locked tomorrow."},
-    {"id": "c9dea077", "t": "Got what you need? Clock's ticking."},
-    {"id": "c6d3d20a", "t": "It's your funeral. Where's the leak?"}
-   ],
-   "id": [
-    {"id": "c0c3681f", "t": "Driver's license. Not a copy."},
-    {"id": "c93b9e2c", "t": "Show me something official."},
-    {"id": "c088f09d", "t": "You got one? Let me see."},
-    {"id": "c4cfe3c2", "t": "Got a picture of you on there?"},
-    {"id": "c657ea28", "t": "No card, no sale. Simple."},
-    {"id": "cd1a47c0", "t": "Spray paint requires ID. Law."},
-    {"id": "ce1fc60b", "t": "That expired last year, huh?"},
-    {"id": "c818167d", "t": "Expiration's a problem."}
+    {"id": "c9dea077", "t": "Got what you need? Clock's ticking."}
    ]
   },
   "books": {
    "greet": [
-    {"id": "c162debb", "t": "Not returning anything?"},
     {"id": "cfbf9005", "t": "Looking for a book?"},
     {"id": "cbd8dc2e", "t": "You looking for anything specific?"},
     {"id": "c05c892b", "t": "New release table over there."},
     {"id": "c5e7c663", "t": "We got a lot. What kind of book?"},
     {"id": "c8acd0b8", "t": "Help you find something?"},
     {"id": "ca683fbd", "t": "You here to browse or buy?"},
-    {"id": "c37e50ed", "t": "Leave the bag up here."}
+    {"id": "c37e50ed", "t": "Leave the bag up here."},
+    {"id": "c521ff6c", "t": "You're dripping on the table."}
    ],
    "how": [
     {"id": "c36d7dfc", "t": "Shelves are alphabetized. Find your own damn way."},
+    {"id": "c7657b62", "t": "Returns need receipts. No exceptions."},
+    {"id": "c6ba614a", "t": "Don't touch the staff picks. Just don't."},
+    {"id": "cb98ed80", "t": "New ones over there. Used ones up back."},
+    {"id": "cd3f8acf", "t": "Bathroom's broken. Deal with it."},
+    {"id": "cbd77b67", "t": "Returns go in the box. Don't ask me why."},
     {"id": "cf637b8b", "t": "Order here. Pickup over there."},
-    {"id": "c7f33914", "t": "Aisle three. Middle shelf. If we have it."},
-    {"id": "c6c0d6f0", "t": "Nobody steals here. We know who you are."},
-    {"id": "c0cf3144", "t": "Section signs are above. Not below. Use them."},
-    {"id": "c31c6365", "t": "Used books? Up the stairs. Cash only. No exceptions."},
-    {"id": "c6390e9b", "t": "New ones in front. Old ones behind."},
-    {"id": "cd98170b", "t": "Take a number. Don't skip ahead, asshole."}
+    {"id": "c0cf3144", "t": "Section signs are above. Not below. Use them."}
    ],
    "hurry": [
     {"id": "c743a1ef", "t": "Ever read this one before?"},
@@ -12596,10 +12522,10 @@
     {"id": "c7f25ea3", "t": "That one's gone. Looked this morning."},
     {"id": "cf643ca9", "t": "Had two here. Not there now."},
     {"id": "c545c5bb", "t": "We had two. They walked."},
-    {"id": "c3cc9fb2", "t": "Truck comes Thursday. Maybe then."},
     {"id": "c11d2ee9", "t": "Can order it. Ten days? Yeah."},
     {"id": "c8b97062", "t": "Somebody took the last one."},
-    {"id": "c2761228", "t": "I can order it. A week. Maybe two."}
+    {"id": "c2761228", "t": "I can order it. A week. Maybe two."},
+    {"id": "cf7b8611", "t": "We had two. They're somewhere. They're misfiled."}
    ],
    "notmine": [
     {"id": "c5fe4a3a", "t": "No returns here. Try where you bought it."},
@@ -12614,44 +12540,34 @@
    "closing": [
     {"id": "c6e1a1d7", "t": "I've got to count this shit yet. Five minutes."},
     {"id": "c6f8f848", "t": "Shutting off the lights. You see that?"},
-    {"id": "c83babf0", "t": "Register's cold. You got something?"},
     {"id": "c9a6e6e9", "t": "Last call for books."},
     {"id": "ccbb1d54", "t": "You'll need to hurry if you want."},
     {"id": "cc5d1204", "t": "We're locking up after this."},
+    {"id": "cfb74db1", "t": "Register's off. Can't ring anything up."},
     {"id": "c46c0969", "t": "Still standing here. Need help or what?"},
     {"id": "cdf2ad42", "t": "Time to read later."}
-   ],
-   "id": [
-    {"id": "cea4561d", "t": "That expired? Gotta see a current one."},
-    {"id": "cab03798", "t": "That's a card. Need the card itself."},
-    {"id": "cfb7f705", "t": "Can you pull that out for me?"},
-    {"id": "cb735fee", "t": "Gotta see the plastic, not the screen."},
-    {"id": "c7fc5fc9", "t": "Can't verify a phone photo, no."},
-    {"id": "ce544944", "t": "It's store policy."},
-    {"id": "c44fdb30", "t": "You know the drill."},
-    {"id": "cf6a359e", "t": "That's not a license, is it?"}
    ]
   },
   "beauty": {
    "greet": [
-    {"id": "c9409661", "t": "What service are you looking for?"},
+    {"id": "ce7a977c", "t": "Who's this for?"},
+    {"id": "ce0b3aba", "t": "Go ahead, sit."},
+    {"id": "c88d3eeb", "t": "You have an appointment?"},
+    {"id": "c7e28463", "t": "What can I do?"},
+    {"id": "ce28876d", "t": "What brings you in?"},
     {"id": "c037a61d", "t": "Are you here for hair?"},
-    {"id": "c4e165a1", "t": "Fifteen minutes tops."},
     {"id": "c5a3b9c7", "t": "First time here?"},
-    {"id": "ca54a304", "t": "Walk-in's fine, what's the service?"},
-    {"id": "c10b34fb", "t": "Who's your stylist today?"},
-    {"id": "cf1ec2d0", "t": "We're running behind."},
-    {"id": "ceaab5e2", "t": "You booked?"}
+    {"id": "ca54a304", "t": "Walk-in's fine, what's the service?"}
    ],
    "how": [
     {"id": "c68425f6", "t": "Pay up front. Don't ask me twice."},
     {"id": "c63ff728", "t": "Tip jar's by the door. Nobody checks."},
     {"id": "c4e7afa7", "t": "We take cash and cards. No checks."},
     {"id": "c1ffbf45", "t": "Tipping's extra. Not required."},
-    {"id": "c515d0a1", "t": "Cash only. No cash, no service. Period."},
     {"id": "c45fd754", "t": "Sit where you like."},
     {"id": "c08bcc8b", "t": "Number's on the wall."},
-    {"id": "c6df141b", "t": "We're busy. It'll take time. Deal with it."}
+    {"id": "c6df141b", "t": "We're busy. It'll take time. Deal with it."},
+    {"id": "ccb5ff71", "t": "She does nails, I do hair, he does nothing."}
    ],
    "hurry": [
     {"id": "c3fee0c9", "t": "Pick something. Any damn thing."},
@@ -12679,9 +12595,9 @@
     {"id": "cf3864e3", "t": "Watch those roots, yeah? They creep."},
     {"id": "c9ce00ed", "t": "Take care of it now."},
     {"id": "c7ab1fb2", "t": "Don't mess it up now."},
-    {"id": "c244b09e", "t": "Try not to ruin it before Thursday."},
     {"id": "cf98181f", "t": "Six weeks tops. Don't blow it out."},
-    {"id": "c3caa82b", "t": "No water on it till tomorrow."}
+    {"id": "c3caa82b", "t": "No water on it till tomorrow."},
+    {"id": "c7036eeb", "t": "Don't touch anything for ten minutes."}
    ],
    "soldout": [
     {"id": "c7cbe1b1", "t": "Today? Hell no. Look at that couch."},
@@ -12705,35 +12621,25 @@
    ],
    "closing": [
     {"id": "c72990bc", "t": "I've still got a head in the sink. Damn. What?"},
-    {"id": "c6d87af1", "t": "Can't do full service now."},
     {"id": "c8561b91", "t": "Five minutes. You'll make me late."},
     {"id": "c01225ab", "t": "Nail appointment's too long. Too late."},
     {"id": "cef15cac", "t": "Sweep later. What do you need done?"},
     {"id": "c88c6a4c", "t": "We don't even have towels left."},
     {"id": "c17545e6", "t": "Just a blowout if you hurry."},
-    {"id": "cd20719c", "t": "If you came for a haircut, you're out of luck."}
-   ],
-   "id": [
-    {"id": "cfb19763", "t": "ID check before we start."},
-    {"id": "c9230f52", "t": "Let me see some proof of age."},
-    {"id": "cad2ad93", "t": "You got any form of ID?"},
-    {"id": "c2ce02e8", "t": "Gotta verify who you are."},
-    {"id": "c67c2475", "t": "Pull out your ID card for me."},
-    {"id": "c76bc4d1", "t": "This one's age restricted."},
-    {"id": "cbf85e00", "t": "I need to see some photo ID."},
-    {"id": "cc08056e", "t": "For the color, are you over eighteen? Show me."}
+    {"id": "cd20719c", "t": "If you came for a haircut, you're out of luck."},
+    {"id": "c294c0c2", "t": "We don't do walk-ins this late in the day."}
    ]
   },
   "care": {
    "greet": [
+    {"id": "c9d6b5c3", "t": "Walk-in or appointment?"},
+    {"id": "cde556c6", "t": "Do you have an appointment?"},
+    {"id": "cf3c422d", "t": "Which doctor are you seeing today?"},
+    {"id": "c6f78623", "t": "Here for an appointment?"},
     {"id": "c34bdb37", "t": "What's the name?"},
-    {"id": "c610140a", "t": "Got a card?"},
     {"id": "c3634c08", "t": "You got insurance?"},
-    {"id": "c87c1ac1", "t": "Can you spell that for me?"},
-    {"id": "c0aa8ac2", "t": "Here for a checkup?"},
     {"id": "c3bdb703", "t": "Just fill out these forms."},
-    {"id": "c2ad7f60", "t": "Dr. Chen is running a little late."},
-    {"id": "cde6711c", "t": "First time?"}
+    {"id": "c2ad7f60", "t": "Dr. Chen is running a little late."}
    ],
    "how": [
     {"id": "c2f954ac", "t": "Take a seat."},
@@ -12741,19 +12647,19 @@
     {"id": "c0d345e1", "t": "Check in. Wait. Doctor calls when ready."},
     {"id": "c345eda9", "t": "Payment first. Then the paperwork. That's the way."},
     {"id": "c8e00a31", "t": "X-rays down the hall. Follow the signs."},
-    {"id": "c5b8f7db", "t": "Just sign here."},
     {"id": "cddf8c3e", "t": "Insurance up front. Cash or card."},
-    {"id": "c8bab6c3", "t": "You pay when they're done."}
+    {"id": "c8bab6c3", "t": "You pay when they're done."},
+    {"id": "c193b646", "t": "Sign, sit, they'll call you."}
    ],
    "hurry": [
-    {"id": "c68f0f73", "t": "Tuesday or Thursday. That's all I've damn well got."},
     {"id": "c3da8ef6", "t": "So morning or afternoon? Your choice. Pick."},
     {"id": "c78d382e", "t": "You want it fixed or not?"},
     {"id": "c44e983e", "t": "Morning's three slots left."},
     {"id": "c1fcc710", "t": "Teeth hurt or back hurt?"},
     {"id": "c475999a", "t": "Insurance covers one, pays half the other."},
     {"id": "c5dcce33", "t": "There's a wait for both."},
-    {"id": "c0725651", "t": "You gonna decide today?"}
+    {"id": "c0725651", "t": "You gonna decide today?"},
+    {"id": "ca1846d4", "t": "Morning's cheaper. Afternoon's quicker."}
    ],
    "chat": [
     {"id": "c770ea38", "t": "Last week someone stole the damn hand sanitizer."},
@@ -12762,7 +12668,7 @@
     {"id": "c65e8410", "t": "That appointment book's a mess. Nobody fills it right."},
     {"id": "c7afe7b2", "t": "You think I like sitting here all day?"},
     {"id": "ce930fd6", "t": "Feet hurt, back hurts, nothing works right."},
-    {"id": "cb2c9f1a", "t": "The sink's been leaking since the day we opened."},
+    {"id": "c1c81371", "t": "The lights in the hall flicker. They've been like that."},
     {"id": "c52d195c", "t": "I used to love this job. Before the internet made everyone an expert."}
    ],
    "bye": [
@@ -12801,51 +12707,41 @@
     {"id": "c3a58601", "t": "Wait till tomorrow. Come back."},
     {"id": "c97771c1", "t": "Last patient left ten minutes ago."},
     {"id": "cca94471", "t": "Lights go out in three. You see that?"},
-    {"id": "c5a7be10", "t": "Already shut. Clock's past five."},
     {"id": "c9c58a2b", "t": "No more walk-ins."},
-    {"id": "ce2e1de8", "t": "Door locks in two minutes."}
-   ],
-   "id": [
-    {"id": "cd9e925b", "t": "Insurance card and picture ID."},
-    {"id": "cc4fa349", "t": "That's a copy."},
-    {"id": "ce844388", "t": "Where's the plastic?"},
-    {"id": "ccc4f702", "t": "Can't work with just a name."},
-    {"id": "ce3b72db", "t": "Let me see your driver's license."},
-    {"id": "ce4c1c4b", "t": "This one expired."},
-    {"id": "c6b03720", "t": "You got anything with a picture?"},
-    {"id": "c9f73e18", "t": "Need to check the photo."}
+    {"id": "ce2e1de8", "t": "Door locks in two minutes."},
+    {"id": "cddc23c6", "t": "Doctor's gone. I'm just locking up."}
    ]
   },
   "liquor": {
    "greet": [
     {"id": "c6a5406b", "t": "Hey. Hey! Leave the damn dog outside."},
+    {"id": "c68c27aa", "t": "Evening. You need a bag, or you got one?"},
+    {"id": "cde71f6c", "t": "Whiskey or vodka?"},
+    {"id": "cb7e05a3", "t": "Back for more already?"},
     {"id": "c0571346", "t": "What's your poison?"},
     {"id": "cf5e0682", "t": "Let me finish this."},
     {"id": "c9f28f06", "t": "Just the one today?"},
-    {"id": "c71f762f", "t": "You got the right store?"},
-    {"id": "ce67ffb1", "t": "Don't touch the bottles."},
-    {"id": "c30406b1", "t": "How many are you looking for?"},
-    {"id": "c46cae8c", "t": "What do you need from me? I'm busy."}
+    {"id": "ce67ffb1", "t": "Don't touch the bottles."}
    ],
    "how": [
+    {"id": "c9268f56", "t": "Beer's in back, hard stuff's behind me. You tell me which."},
     {"id": "c62ce183", "t": "Cash only. No cards. No checks. No bullshit."},
     {"id": "c236313c", "t": "Don't crowd the register. Wait your turn."},
     {"id": "c966ce05", "t": "No touching without buying. Hands off."},
     {"id": "c8a14278", "t": "We don't do samples. Don't ask."},
     {"id": "cf23ffaa", "t": "Don't touch the bottles. Just point."},
     {"id": "c1af3251", "t": "No, you can't return it. Ever."},
-    {"id": "cac4fafb", "t": "We don't hold, don't store. Take it now."},
     {"id": "c0fc6352", "t": "No trying stuff first. We're not a tasting room."}
    ],
    "hurry": [
     {"id": "c37daebf", "t": "It's all the same shit, man. That one's got a cork."},
+    {"id": "ca41ef08", "t": "Red or white? Start there."},
+    {"id": "cd16c205", "t": "The cheap one's fine. Nobody's ever brought it back."},
     {"id": "c8b03911", "t": "You're killing the line."},
     {"id": "c72bcf79", "t": "You've been staring at them for five minutes."},
     {"id": "c310b818", "t": "They're all booze."},
     {"id": "c4aef110", "t": "Can't decide, grab a six-pack."},
-    {"id": "cdbc6dac", "t": "You want it or not? People waiting."},
-    {"id": "c81d7342", "t": "Do you need help picking out a bottle?"},
-    {"id": "cc5d0059", "t": "That one's popular. Works for most."}
+    {"id": "cdbc6dac", "t": "You want it or not? People waiting."}
    ],
    "chat": [
     {"id": "c76a3d23", "t": "Who the hell burns a candle first?"},
@@ -12872,10 +12768,10 @@
     {"id": "cac1985a", "t": "Out of stock. Try Tuesday."},
     {"id": "cb47e5f2", "t": "Backorder on those. For weeks."},
     {"id": "ca0b1af3", "t": "You just missed them by minutes."},
-    {"id": "c0ac1461", "t": "Delivery's supposed to be Thursday. Maybe Friday. Not sure."},
     {"id": "cc334e1b", "t": "Looked yesterday. Nothing."},
     {"id": "c8fdc1ce", "t": "We're clean on those."},
-    {"id": "c44758a2", "t": "Those went yesterday."}
+    {"id": "c44758a2", "t": "Those went yesterday."},
+    {"id": "c57b2cc7", "t": "Out. We had them yesterday."}
    ],
    "notmine": [
     {"id": "cf374865", "t": "No food, no snacks, no. This is alcohol only."},
@@ -12910,24 +12806,24 @@
   },
   "electronics": {
    "greet": [
-    {"id": "c2b2a0fe", "t": "What'd you do to it? Damn."},
-    {"id": "c430d4c4", "t": "You sure that's not in the box?"},
+    {"id": "c3f5e3ab", "t": "You need a cord. Everybody needs a cord."},
+    {"id": "cf232ffb", "t": "Looking for something, or just out of the rain?"},
+    {"id": "cd026808", "t": "What's it plug into?"},
+    {"id": "c1f4e192", "t": "If you need the case open, holler."},
+    {"id": "c015fe6c", "t": "Hey. What are you trying to hook up?"},
+    {"id": "c9f30824", "t": "Batteries are up here by me. People steal them."},
     {"id": "c51e6f40", "t": "What kind you looking for?"},
-    {"id": "c0ccfcb8", "t": "USB-C or Lightning?"},
-    {"id": "c3d7759e", "t": "Try holding the button down."},
-    {"id": "ccac2140", "t": "Got the box or no?"},
-    {"id": "cf9fea73", "t": "I'll have to look it up. Give me a second."},
     {"id": "ce1b60bd", "t": "You got a model number?"}
    ],
    "how": [
-    {"id": "c9a30de0", "t": "Nobody's explaining shit twice."},
+    {"id": "c15d3b6d", "t": "Case is locked. You point, I open it."},
+    {"id": "c85da76c", "t": "Everything's got a tag. No tag, bring it up."},
+    {"id": "c057f72c", "t": "Take the goddamn ticket."},
+    {"id": "c711a220", "t": "Pick it up there. Name's on the screen."},
+    {"id": "c1f498a5", "t": "Back there, left side. If you see it, take it."},
+    {"id": "c0ad6d6f", "t": "Everything's in the case. You get the key from me."},
     {"id": "cbe27aec", "t": "Pickup's that window. After you pay."},
-    {"id": "c18b9136", "t": "Write your number. I call when it's ready."},
-    {"id": "c330b707", "t": "Scanner's broke. Use the other one."},
-    {"id": "cac94874", "t": "You want a charger?"},
-    {"id": "c09a223f", "t": "Return? Bring the box. All of it."},
-    {"id": "cc6e0e49", "t": "Cash only. That's how it goes."},
-    {"id": "c6785ebe", "t": "If you tap twice, it's wrong."}
+    {"id": "c18b9136", "t": "Write your number. I call when it's ready."}
    ],
    "hurry": [
     {"id": "c1d2960a", "t": "They're the same damn thing. That one's blue."},
@@ -12943,10 +12839,10 @@
     {"id": "cfd29264", "t": "Last week they installed those goddamn cameras."},
     {"id": "cc378c0f", "t": "Never enough adapters in stock. Always missing one."},
     {"id": "c96b77b7", "t": "The register freezes up whenever someone uses a coupon."},
-    {"id": "c2c9250d", "t": "Been standing here since noon. Nobody cares."},
     {"id": "ce6953b5", "t": "Customers think we're their personal tech support."},
     {"id": "c304a1bc", "t": "They don't read the instructions. Never even open the box."},
     {"id": "cf82069c", "t": "I swear, if I see another USB cord today, I'm quitting."},
+    {"id": "cbfefbf5", "t": "Guy came in, bought a cord. Didn't even plug it in."},
     {"id": "cb2858de", "t": "God damn it, this job's a joke. Everything's broken, missing pieces."}
    ],
    "bye": [
@@ -12961,13 +12857,13 @@
    ],
    "soldout": [
     {"id": "c66c3bfd", "t": "Some asshole bought the last one. Literally just now."},
-    {"id": "cc9f708c", "t": "We get them on Thursdays. That's the rule."},
     {"id": "c3ae5045", "t": "Those were here this morning."},
     {"id": "c78ffd99", "t": "Display's just for looks. Nobody actually stocks it."},
     {"id": "c75cbd20", "t": "You're late. They took the last ones."},
     {"id": "ca6b567b", "t": "Sign's still up from last week."},
     {"id": "c1a9f04f", "t": "Try online, maybe."},
-    {"id": "c5e8febd", "t": "Truck's not coming till Thursday, like always."}
+    {"id": "cf0d55cc", "t": "Somebody took it. Just bought the last one."},
+    {"id": "c3b3a981", "t": "That's a display. There's nothing in it."}
    ],
    "notmine": [
     {"id": "c5b78b8f", "t": "Not our thing. Across the street, maybe."},
@@ -12981,35 +12877,25 @@
    ],
    "closing": [
     {"id": "ca327aef", "t": "I already killed the register. Shit. Is it cash?"},
-    {"id": "c6e9c711", "t": "You need a cable? We got cables."},
-    {"id": "c9e53d59", "t": "Clock's hitting five, what's the emergency?"},
+    {"id": "c8095946", "t": "What is it, a cord? Go. Run."},
+    {"id": "c7aeb304", "t": "Alarm goes on in five. I can't stop it once it's on."},
+    {"id": "c6f9d4db", "t": "Last call. What's the emergency?"},
+    {"id": "ce35f9a7", "t": "Last sale of the day. Might be yours. Might not."},
     {"id": "c42d18e0", "t": "Five minutes till we shut this place down."},
-    {"id": "cbc26f37", "t": "What kind of cable do you need?"},
     {"id": "c25e2d80", "t": "Register's open, but not for long."},
-    {"id": "cc73cc9f", "t": "I'm counting it, you're breathing."},
-    {"id": "c4f281b5", "t": "Whatever you need, make it snappy."}
-   ],
-   "id": [
-    {"id": "cba2689b", "t": "Can't do the sale without identification."},
-    {"id": "c1a61f73", "t": "Need to see your ID first."},
-    {"id": "c5741a49", "t": "Can you pull it out? The ID."},
-    {"id": "ccd76e42", "t": "Just a quick glance at yours."},
-    {"id": "ce64afca", "t": "Company policy. ID required."},
-    {"id": "c7e08b15", "t": "For insurance purposes, need your actual ID."},
-    {"id": "c27cd912", "t": "New policy. Gotta check IDs."},
-    {"id": "c01d82a2", "t": "Birth date. On the ID. Gotta verify."}
+    {"id": "c3dbaff2", "t": "You want advice or just the damn charger?"}
    ]
   },
   "phone_store": {
    "greet": [
-    {"id": "c8de1faf", "t": "Don't hold the damn thing."},
-    {"id": "c71de525", "t": "You'll need a whole new screen assembly."},
-    {"id": "c44f305d", "t": "Insurance cover this time or what."},
-    {"id": "c06171a0", "t": "Let me see the damage. Careful with that."},
-    {"id": "c51f8ceb", "t": "Looks like it's bent. Bring it over."},
-    {"id": "c4e1a3fd", "t": "Cracked again. Of course."},
-    {"id": "c0da7b16", "t": "Drop it on the sidewalk?"},
-    {"id": "ca4d7fcb", "t": "Same spot on the screen? Yeah, I bet."}
+    {"id": "c7b55783", "t": "You breaking up with your phone or your carrier?"},
+    {"id": "c70a1ccb", "t": "New one, or is it the old one?"},
+    {"id": "c17b7653", "t": "What are you with now? Oh. Yeah."},
+    {"id": "c229a5e6", "t": "Hey. New line, or just looking?"},
+    {"id": "cc0d7b90", "t": "They're chained down. You can pick them up."},
+    {"id": "c8a96b53", "t": "Is it the bill? It's always the bill."},
+    {"id": "c054f7f6", "t": "What's it doing? Or is it not doing anything?"},
+    {"id": "c73a5b1b", "t": "Let me guess, you dropped it again."}
    ],
    "how": [
     {"id": "c0b80fb6", "t": "Pickup's over by the counter."},
@@ -13073,13 +12959,13 @@
    ],
    "closing": [
     {"id": "c405eef9", "t": "System takes ten minutes. Shit. Is it quick?"},
-    {"id": "c0b8646f", "t": "Can't leave a customer."},
+    {"id": "cb54face", "t": "I can sell you a case. That's what I can do in four minutes."},
+    {"id": "ca264329", "t": "Can't do it in five minutes. Try again tomorrow."},
+    {"id": "c75b211f", "t": "We're shut. You're looking at it."},
     {"id": "c53fa361", "t": "Last one. Probably."},
     {"id": "c01047c9", "t": "Still open technically."},
     {"id": "cc3b430a", "t": "New line's a half hour. Clock's ticking."},
-    {"id": "c61cbbe8", "t": "Just counting register."},
-    {"id": "c9c1c264", "t": "No more lines."},
-    {"id": "c2371e9f", "t": "Phone's fine. Screen's not. Not my problem."}
+    {"id": "c61cbbe8", "t": "Just counting register."}
    ],
    "id": [
     {"id": "ccf2ca51", "t": "Can't access your account without it. Rules."},
@@ -13094,24 +12980,24 @@
   },
   "florist": {
    "greet": [
+    {"id": "c5da7152", "t": "Busy day. What do you need?"},
+    {"id": "ce6518a0", "t": "You here for a bouquet?"},
+    {"id": "c226856e", "t": "Should've called ahead."},
     {"id": "c1e5b300", "t": "Don't touch those."},
     {"id": "c02f5157", "t": "How many stems."},
     {"id": "c1de2820", "t": "These are fresh in. Want to see?"},
-    {"id": "c0550760", "t": "Need one? That's twelve dollars."},
     {"id": "c5bbc17b", "t": "Not for yourself, I know."},
-    {"id": "c3ee0332", "t": "You want something local? Or from the truck?"},
-    {"id": "c93b3d58", "t": "Those lilies last about a week."},
     {"id": "c639b5da", "t": "Looking to brighten something up?"}
    ],
    "how": [
-    {"id": "cea1e849", "t": "This isn't a goddamn buffet."},
+    {"id": "cd7fd785", "t": "Deliveries cost fifteen. Flat rate."},
+    {"id": "ce415b5b", "t": "Take what you want. I'll ring it up."},
+    {"id": "cc83443f", "t": "Delivery's extra. And slow."},
+    {"id": "cac29a19", "t": "Left of the register. That's where you pay. If you must."},
     {"id": "cf3b2909", "t": "Flowers on the left. Pick what you want."},
     {"id": "c51f9859", "t": "Paper bags over by the register."},
     {"id": "c58306bf", "t": "Pick your flowers, I'll do the rest."},
-    {"id": "c70d1e21", "t": "You want the big vase, it's extra."},
-    {"id": "c2d57bf3", "t": "Credit's dead. Cash or check."},
-    {"id": "cc8bebe9", "t": "Pay before you grab, not after you drop."},
-    {"id": "c9262348", "t": "Bring your own vase, get ten percent off."}
+    {"id": "c70d1e21", "t": "You want the big vase, it's extra."}
    ],
    "hurry": [
     {"id": "c54d36f8", "t": "What'd you do? How bad? Then get the damn big one."},
@@ -13147,11 +13033,11 @@
     {"id": "ccab28ee", "t": "Roses? Today? Hell no."},
     {"id": "cd364506", "t": "Those? Nope. Been asking for them all day."},
     {"id": "c72a8c0a", "t": "Not in till Tuesday at best."},
-    {"id": "cf736c4d", "t": "Out since noon. Should've came earlier."},
     {"id": "cfdfd7c4", "t": "Back order till Friday."},
     {"id": "c6c53bd1", "t": "We're out. Just got in and they're already gone."},
     {"id": "c5580116", "t": "Some guy bought them all. Cash."},
-    {"id": "c2c30388", "t": "Truck didn't come. Holidays, fuckers."}
+    {"id": "c3cb85ff", "t": "Those sold this morning."},
+    {"id": "c468f1be", "t": "No more roses. It's a holiday."}
    ],
    "notmine": [
     {"id": "cb61a638", "t": "Try the shop down the block."},
@@ -13164,36 +13050,26 @@
     {"id": "c3898048", "t": "We don't do plastic. That's the shop two blocks over."}
    ],
    "closing": [
-    {"id": "ca06d3d3", "t": "These were supposed to go out."},
-    {"id": "cd0c26ed", "t": "Got five minutes. Clock's still ticking."},
+    {"id": "cc9a75f9", "t": "One last thing, then I'm gone."},
+    {"id": "c69b19a5", "t": "Got a funeral at seven."},
     {"id": "cce4ab59", "t": "I've already locked up."},
-    {"id": "cd0072b0", "t": "Just one thing. That's all I need."},
     {"id": "cb055eff", "t": "Clock's ticking. Choose quick."},
     {"id": "c10a469a", "t": "Register's closed. Credit cards are dead."},
     {"id": "c01e38a1", "t": "Buy something or get out."},
+    {"id": "cd0c26ed", "t": "Got five minutes. Clock's still ticking."},
     {"id": "c6c18ed7", "t": "Quick. I've got a wedding at six."}
-   ],
-   "id": [
-    {"id": "cf06b59b", "t": "No card, no flowers, simple as that."},
-    {"id": "cac7bb58", "t": "Driver's license or state ID."},
-    {"id": "cca49623", "t": "Paid doesn't mean I give it to anyone."},
-    {"id": "c890aa42", "t": "Can't give it without seeing your ID."},
-    {"id": "ca49a165", "t": "That's expired. Need current."},
-    {"id": "c2a2496c", "t": "Whose name is on the order?"},
-    {"id": "c0d3705a", "t": "You got anything that shows who you really are?"},
-    {"id": "c1686756", "t": "What's your full name?"}
    ]
   },
   "fuel": {
    "greet": [
+    {"id": "c5109e9a", "t": "Which pump? The blue car?"},
+    {"id": "c3f3a07e", "t": "You want something with that gas?"},
+    {"id": "ca6ba23e", "t": "Cash or credit?"},
+    {"id": "c20210dc", "t": "How much gas."},
+    {"id": "c27f33be", "t": "How you wanna pay."},
     {"id": "cc1c9aba", "t": "What do you need this time."},
-    {"id": "c886de87", "t": "Inside the van?"},
     {"id": "c3c80da2", "t": "Pump's yours."},
-    {"id": "c8560d4e", "t": "Twenty bucks on six."},
-    {"id": "ce1322e3", "t": "Need gas?"},
-    {"id": "cdf65fce", "t": "What's your number?"},
-    {"id": "c805ea50", "t": "You gonna get gas or what."},
-    {"id": "c46c3ad0", "t": "Regular or premium?"}
+    {"id": "ce1322e3", "t": "Need gas?"}
    ],
    "how": [
     {"id": "cc5632d3", "t": "Pay first. Some shithead drove off on me Monday."},
@@ -13217,13 +13093,13 @@
    ],
    "chat": [
     {"id": "c7e93538", "t": "Some asshole drove off with the hose. The whole hose."},
-    {"id": "c04a83cb", "t": "Wind's been howling since the first customer this morning."},
     {"id": "c8cc4831", "t": "Alarms don't scare nobody round here."},
     {"id": "cf8eb841", "t": "These floors get worse every winter."},
     {"id": "c0a22d84", "t": "Gas prices gone up again. Nobody cares. They fill."},
     {"id": "c397c066", "t": "Feet hurt worse after eight hours. They'll never stop."},
     {"id": "c24bc51f", "t": "That bell above the door. Ringing since I was young."},
-    {"id": "c7a06f5b", "t": "Some nights the wind hits that pipe."}
+    {"id": "c7a06f5b", "t": "Some nights the wind hits that pipe."},
+    {"id": "cb342447", "t": "That guy's been sick three times this month. Same shirt."}
    ],
    "bye": [
     {"id": "c7ea7f51", "t": "You got the receipt there."},
@@ -13236,14 +13112,14 @@
     {"id": "cafbfdb3", "t": "Put your cap on! Your gas cap!"}
    ],
    "soldout": [
-    {"id": "cc8c2c90", "t": "Ice? Hell no. Not since Saturday."},
     {"id": "c51b17e6", "t": "Someone took the last one."},
     {"id": "cc60023f", "t": "They don't deliver until Friday."},
     {"id": "c6c9f758", "t": "Don't have any left. Whole shelf empty."},
     {"id": "cdd3ad86", "t": "They're gone. Took the last box yesterday."},
     {"id": "ccf13afa", "t": "Back order. No idea when."},
     {"id": "c05a8bda", "t": "We're dry. Look around, you see any?"},
-    {"id": "c3f18207", "t": "No idea when more come."}
+    {"id": "c3f18207", "t": "No idea when more come."},
+    {"id": "c2f00bb6", "t": "Diesel's out."}
    ],
    "notmine": [
     {"id": "c4e06281", "t": "I've got gas and jerky, man. I don't know shit about cars."},
@@ -13257,13 +13133,13 @@
    ],
    "closing": [
     {"id": "caeb7ad2", "t": "Pumps stay on. I'm locking the damn door."},
+    {"id": "cf8f9368", "t": "You want something? Better be fast."},
+    {"id": "c7cc751b", "t": "Last customer. You're it. Hope you're worth it."},
     {"id": "c3196608", "t": "We're shut. Five more minutes."},
-    {"id": "ce56cbb3", "t": "Pumps'll shut off. No refills after five o'clock."},
     {"id": "ca736a09", "t": "Register's locked."},
-    {"id": "c8c04bae", "t": "Last call for gas. Hatch closes at five."},
     {"id": "cd07e360", "t": "Already counting registers. Door's locked in two."},
     {"id": "c3f54050", "t": "You're still here. What's the deal?"},
-    {"id": "ca3a6895", "t": "You want something, make it fast. Don't got all night."}
+    {"id": "c928c570", "t": "We're closing. What do you want?"}
    ],
    "id": [
     {"id": "cfcd5fcf", "t": "I need to see plastic, not a damn photo."},
@@ -13278,24 +13154,24 @@
   },
   "shop": {
    "greet": [
-    {"id": "c19a3f76", "t": "Looking for the dog leashes? Aisle two."},
-    {"id": "cd5f9af9", "t": "Yeah, those are the ones that break easy."},
-    {"id": "cd3348d1", "t": "Those go by the window. Over there."},
-    {"id": "cd1010c8", "t": "No, just restocked last night."},
+    {"id": "c2c9ba10", "t": "Hey. It's two for ten on the mugs."},
+    {"id": "c2719821", "t": "Watch the shelf there. It leans."},
+    {"id": "cc3b9117", "t": "Everything with a bridge on it's over here."},
+    {"id": "c6c45d39", "t": "Something in particular?"},
+    {"id": "cd0295ae", "t": "Over there. Don't touch the glass."},
+    {"id": "c0751367", "t": "You want to buy it or just stare at it?"},
     {"id": "c57c77ed", "t": "That one's fragile."},
-    {"id": "ca6a761f", "t": "Busy today, huh?"},
-    {"id": "c34390c7", "t": "Try not to touch everything."},
-    {"id": "c6b48074", "t": "Just a minute. Clock's watching me."}
+    {"id": "ca6a761f", "t": "Busy today, huh?"}
    ],
    "how": [
-    {"id": "c08edfec", "t": "You pay here."},
+    {"id": "c6154e67", "t": "Look around. Pay here. That's about it."},
+    {"id": "ce96b1c5", "t": "Touch it, you buy it."},
+    {"id": "c29c8cc8", "t": "You want wrapped? That's extra. Always."},
     {"id": "c493eb6a", "t": "Walk to the counter."},
-    {"id": "c26c32a1", "t": "Sign here. Then initial."},
     {"id": "ccdb90e1", "t": "Everything's on the shelves. Not under."},
     {"id": "cdc10ff5", "t": "I don't give tours."},
-    {"id": "c7cb9e11", "t": "Go to the counter first."},
     {"id": "cbca37b5", "t": "You're supposed to bag your own."},
-    {"id": "c4503b17", "t": "Look at it. If you like it, take it. Simple."}
+    {"id": "c08edfec", "t": "You pay here."}
    ],
    "hurry": [
     {"id": "c06182c5", "t": "Pick a color. Any color."},
@@ -13315,7 +13191,7 @@
     {"id": "cceae900", "t": "Bunch of stuff on the floor. Again."},
     {"id": "c3851a01", "t": "My knees hurt when it's quiet like this."},
     {"id": "c514f567", "t": "That bell hasn't stopped since eight. Makes you crazy."},
-    {"id": "cfc8d124", "t": "Wind's been howling since they put up that tower."}
+    {"id": "ccb11d4b", "t": "The last guy was in here six times. Six times. Same magnet."}
    ],
    "bye": [
     {"id": "cde85093", "t": "Two hands. It's a piece of shit, but two hands."},
@@ -13331,11 +13207,11 @@
     {"id": "cd7daa10", "t": "Sign's still up because nobody gave a shit to change it."},
     {"id": "ca803936", "t": "Those went this morning. Whole batch."},
     {"id": "c8ca9cc3", "t": "That's gone. Had some yesterday."},
-    {"id": "c56c3434", "t": "Outta here. Been out since Tuesday."},
-    {"id": "c93c5f32", "t": "Truck's not here. Truck's never here."},
     {"id": "c8547248", "t": "Somebody cleared us out."},
     {"id": "c9241433", "t": "Last customer took the last one. Three minutes ago."},
-    {"id": "c539fb28", "t": "Got the ugly one in back. You want it? Genuine ass-ugly."}
+    {"id": "c539fb28", "t": "Got the ugly one in back. You want it? Genuine ass-ugly."},
+    {"id": "c1e029b7", "t": "The lady who makes them moved."},
+    {"id": "c922273c", "t": "I've only got the ugly one left."}
    ],
    "notmine": [
     {"id": "cb6035bf", "t": "Not a damn thing we can do."},
@@ -13356,38 +13232,28 @@
     {"id": "cc206a0a", "t": "What'll it be? Spit it out."},
     {"id": "ca0fb465", "t": "That light switch? I'm hitting it in thirty seconds."},
     {"id": "c319e31c", "t": "Just take your damn pick and go."}
-   ],
-   "id": [
-    {"id": "ccd22d5f", "t": "Last name. Same as here."},
-    {"id": "ca69a6d2", "t": "Expired since Tuesday. Need current."},
-    {"id": "c70a9747", "t": "Driver's license. Front side."},
-    {"id": "cfc23a59", "t": "Got something with your name?"},
-    {"id": "cdcc5bff", "t": "What's your birthdate say?"},
-    {"id": "c71726a9", "t": "ID. Right now."},
-    {"id": "c056b65b", "t": "Can't take your word for it."},
-    {"id": "c6685daa", "t": "Photo on there. Need to see that."}
    ]
   },
   "any": {
    "greet": [
-    {"id": "cc12ff58", "t": "Did you want cash back?"},
+    {"id": "cab34d49", "t": "Hey. Be right with you."},
+    {"id": "cc047e52", "t": "You buying or just looking?"},
+    {"id": "c6a8319a", "t": "Alright, spit it out. What do you need?"},
     {"id": "c7c06b0a", "t": "I'm dealing with someone right now."},
-    {"id": "c8ea4ae2", "t": "How many of those?"},
-    {"id": "c6671a50", "t": "Tap or swipe?"},
     {"id": "c2c1753b", "t": "What's the problem."},
-    {"id": "c51c06c7", "t": "Should I bag that?"},
-    {"id": "c25d35e5", "t": "You buying or browsing?"},
-    {"id": "c616ccae", "t": "We got a line here. Try to keep it moving."}
+    {"id": "cbe6da6c", "t": "Did you find everything?"},
+    {"id": "c616ccae", "t": "We got a line here. Try to keep it moving."},
+    {"id": "ca0f05a9", "t": "I'm still on the phone."}
    ],
    "how": [
-    {"id": "cf909ed0", "t": "You pick up your own shit."},
+    {"id": "c449d3c9", "t": "Wait in the damn line."},
+    {"id": "cf5cfaaa", "t": "Get in line. Don't ask questions."},
+    {"id": "cf934d9d", "t": "No bags. Just carry it out."},
     {"id": "c6f287be", "t": "Take what you see, leave when you're done."},
-    {"id": "c3b9dea5", "t": "It's cash only. No cards."},
-    {"id": "c0fd6382", "t": "Order first. Then find a seat. If you can."},
+    {"id": "cf6dfc0f", "t": "You order, they bring it."},
     {"id": "c0746a84", "t": "Tap your card. Don't stare at the screen."},
-    {"id": "c0cd3647", "t": "Pay when you grab it."},
     {"id": "c6de2e50", "t": "If it's not there, it's out."},
-    {"id": "c449d3c9", "t": "Wait in the damn line."}
+    {"id": "c889bc89", "t": "Pick a number. Sit your ass down."}
    ],
    "hurry": [
     {"id": "c97065dc", "t": "Come on, man. One or the other. Shit."},
@@ -13423,11 +13289,11 @@
     {"id": "c6d9b710", "t": "Shit. No. I had one an hour ago."},
     {"id": "c2bf17d3", "t": "We're out of those. Not due till next week."},
     {"id": "c3bed538", "t": "Somebody bought the last one."},
-    {"id": "c57e57fe", "t": "Not here. Not since yesterday."},
+    {"id": "c66ace6f", "t": "Not on the shelf. Not in back. Not anywhere."},
     {"id": "cc31b62f", "t": "Sign's old. We don't have any."},
-    {"id": "cd2d2dbc", "t": "Truck came empty. Boss says maybe Thursday."},
     {"id": "c639a67b", "t": "We're out. Not here today."},
-    {"id": "c66ace6f", "t": "Not on the shelf. Not in back. Not anywhere."}
+    {"id": "c1c5052d", "t": "We're waiting for a shipment. Not today."},
+    {"id": "c1beefb8", "t": "All gone. Sold the last one this morning."}
    ],
    "notmine": [
     {"id": "cb88d28a", "t": "Try across the street. They might."},
@@ -13448,16 +13314,6 @@
     {"id": "c5624598", "t": "I'm closing the register."},
     {"id": "cb3491d1", "t": "Cash is already counted, basically. Almost. Almost."},
     {"id": "c02406bc", "t": "It's closing time."}
-   ],
-   "id": [
-    {"id": "c4953ce4", "t": "You got a card?"},
-    {"id": "cd273be7", "t": "Need to see the ID."},
-    {"id": "cc313bf1", "t": "Show me yours."},
-    {"id": "cd95a892", "t": "Got a license on you?"},
-    {"id": "c3f20476", "t": "Can't sell without."},
-    {"id": "cdda3099", "t": "See it, I need it."},
-    {"id": "c318f3e8", "t": "Got a photo ID in that wallet?"},
-    {"id": "c2c07821", "t": "ID? You got ID?"}
    ]
   }
  },

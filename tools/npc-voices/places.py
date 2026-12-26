@@ -204,6 +204,8 @@ SHOPS = {
     "shop": "You're behind the counter in a small shop that sells a bit of everything: gifts, toys, string.",
     "any": "You're behind the counter in a shop. Never say what kind.",
 }
+#: Where somebody would really ask who you are, and nowhere else.
+ASK_ID = ("liquor", "bar", "grocery", "fuel", "pharmacy", "phone_store")
 COUNTER = {
     "greet": ("Somebody has just walked in and up to you.", " The first thing you say to them."),
     "how": ("Somebody's asked how it works here: where to go, when to pay, what to do.", " You do tell them one true, useful thing about how this place works, in your own way."),

@@ -1061,6 +1061,17 @@ b: That's before gas.
 a: And after?
 b: I don't want to talk about after.
 a: You had a medallion, man. You had a hat.
+@over signal types=busdriver
+a: You hear that?
+b: Hear what?
+a: That fucking noise.
+b: What noise?
+a: That rattling, it's constant.
+b: You want me to check it?
+a: I want you to fix it.
+b: I'll take a look, probably nothing.
+a: It's not nothing. It's driving me crazy.
+b: Okay, okay, I'll check it out. Shit, that's loud.
 @over wrong_parcel types=courier
 a: It's your fault. Dog couldn't sign.
 b: Dog was there. You left it.

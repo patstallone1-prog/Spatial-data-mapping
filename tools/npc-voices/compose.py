@@ -46,7 +46,7 @@ def read_hand(folder):
                     at = (section, tag[0] if tag else "")
                 else:
                     # (The first, wrier ones: no better placed than the model's.)
-                    mine[at].append((row, (6.5, 0) if (f.name == "mine-rest.txt" and at[0] != "react.kid") or (at[0].startswith(("clerk.", "talk.")) and f.name != "mine-clerks3.txt") else (9, 6)))
+                    mine[at].append((row, (6.5, 0) if (f.name == "mine-rest.txt" and at[0] != "react.kid") or (at[0].startswith(("clerk.", "talk.")) and f.name not in ("mine-clerks3.txt", "mine-clerks4.txt")) else (9, 6)))
             elif name == "out.txt":
                 out.add(row)
             else:
@@ -128,6 +128,9 @@ def main(folder, files):
                     by[(q["section"], q.get("tag", ""))].append(q)
             else:
                 whole[q["section"]].append(q)
+    # (clerk-out.txt: "clerk.kind.moment: line", what is a good line at another moment and wrong at this one.)
+    wrong = set((folder / "clerk-out.txt").read_text(encoding="utf-8").splitlines()) if (folder / "clerk-out.txt").exists() else set()
+    said_in = collections.defaultdict(set)      # (Thursday's truck, and "been out since": three shops each, no more.)
     for name, mark in (("calls-plain.txt", 7.6), ("calls-plain2.txt", 7.4), ("calls-wry.txt", 6.5)):
         for doing, shape, rows in hand_calls(folder / name):
             q = {"id": f"mine.{doing}.{shape}.{mark}", "form": "call", "shape": shape, "card": shape, "mark": mark, "lines": []}
@@ -179,7 +182,13 @@ def main(folder, files):
         if name == "react.weapon_out":      # (It may be any of them.)
             pool = [q for q in pool if not re.search(r"(?i)\b(brick|bat|knife)\b", q["t"])]
         pool = [q for q in pool if beat(name, q["t"]) and not (name.startswith(("react.", "clerk.", "talk.")) and re.search(r"(?i)\b(lady|ma'am|miss|girl|son(?! of)|kid|sis|bro|boy)\b", q["t"]))]
+        if name.startswith("clerk."):
+            ours, pool = ([q for q in qs if f"{name}: {q['t']}" not in wrong and all(len(said_in[k] | {name}) <= 3 for k in ("thursday", "since", "truck") if (k in q["t"].lower() if k != "since" else re.search(r"(?i)\b(been|out|not)\b.*\bsince\b", q["t"])))] for qs in (ours, pool))
         got = choose(ours + pool, n, seen, aim, first, name)
+        for q in got if name.startswith("clerk.") else ():
+            for k in ("thursday", "since", "truck"):
+                if k in q["t"].lower():
+                    said_in[k].add(name)
         made[kind] += len(got)
         for q in got:
             whose["ours" if q.get("ours") else "the model's"] += 1
@@ -221,7 +230,7 @@ def main(folder, files):
           + [["@react kid", *lines("react.kid", "react", n=30, aim=0)]] * ("react.kid" in have))
     write("rob.txt", "A robbery's words", [[f"@serv {r} {m}", *lines(f"serv.{r}.{m}", "rob")] for r, m in P.ROB if f"serv.{r}.{m}" in have])
     write("police.txt", "The police", [[f"@serv police {m}", *lines(f"serv.police.{m}", "police")] for m in P.POLICE if f"serv.police.{m}" in have])
-    write("clerk.txt", "Behind a counter: every kind of shop, every moment, in its own words", [[f"@clerk {k} {m}", *lines(f"clerk.{k}.{m}", "clerk", aim=0.16)] for k in P.SHOPS for m in P.COUNTER if f"clerk.{k}.{m}" in have])
+    write("clerk.txt", "Behind a counter: every kind of shop, every moment, in its own words", [[f"@clerk {k} {m}", *lines(f"clerk.{k}.{m}", "clerk", aim=0.16)] for k in P.SHOPS for m in P.COUNTER if f"clerk.{k}.{m}" in have and (m != "id" or k in P.ASK_ID)])
     write("office.txt", "Hospital, court, bank, boss, landlord, cab", [[f"@serv {r} {m}", *lines(f"serv.{r}.{m}", "official", aim=0 if r in CLEAN else 0.3)] for r, m in P.OFFICIALS if f"serv.{r}.{m}" in have])
     write("faces.txt", "The four known faces", [b for f in P.FACES if f"serv.{f}.greet" in have for b in [[f"@face {f}", ""], *[[f"@serv {f} {m}", *lines(f"serv.{f}.{m}", "face", aim=0 if f in CLEAN else 0.25)] for m in P.FACE_MOMENTS]]])
 
