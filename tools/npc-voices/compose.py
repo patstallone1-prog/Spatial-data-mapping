@@ -100,6 +100,13 @@ def choose(lines, n, seen, aim, first=None, where=""):
     return took
 
 
+def less_okay(t):
+    """The model says "okay" on the telephone as a tick. It goes where nothing is lost by it."""
+    t = re.sub(r"\bOkay[.,] okay\b[.,]?(?: okay[.,]?)?", "All right.", re.sub(r"\bOkay\. Okay\b", "All right", t))
+    t = re.sub(r"(^|[.?!] )Okay, (so |well, |but )?(\w)", lambda m: m.group(1) + (m.group(2) or "").capitalize() + (m.group(3) if m.group(2) else m.group(3).upper()), t)
+    return re.sub(r"(?<=[.?!] )Okay\. (?=\w)", "", re.sub(r"\bI'm okay\b", "I'm all right", t))
+
+
 def main(folder, files):
     folder = Path(folder)
     mine, out, edits = read_hand(folder)
@@ -174,6 +181,8 @@ def main(folder, files):
         return True
 
     def section(name, kind, tag="", n=None, aim=ROUGH_AIM, first=None):
+        if {"clerk": "clerk", "official": "office", "face": "faces"}.get(kind, kind.split(".")[0]) in keep:
+            return []
         n = n or HOW_MANY[kind]
         ours = [{"t": t, "mark": m, "bonus": b, "ours": True} for t, (m, b) in mine.get((name, tag), []) + (mine.get((name, ""), []) if not tag else [])]
         ours = [q for q in ours if beat(name, q["t"]) and fault(q["t"], 24) != "never" and not re.search(r"(?i)\b(buddy|pal)\b|do i look like|piece of work|swear to god|^look, i|i understand|i appreciate|of course!|okay, okay", q["t"])]
@@ -210,8 +219,8 @@ def main(folder, files):
     keep = [k for k in os.environ.get("KERBSIDE_KEEP", "").split(",") if k]
     for k in keep:
         for row in (SRC / f"{k}.txt").read_text(encoding="utf-8").splitlines():
-            if row.startswith("l: "):
-                seen.add(re.sub(r"^l: (\[\w+\] )?", "", row).replace("*", ""), "kept")
+            if row[:3] in ("l: ", "o: ", "r: ", "a: ", "b: ", "m: "):
+                seen.add(re.sub(r"^\w: (\[\w+\] )?", "", row).replace("*", ""), "kept")
     if "react" in keep:
         by.update({k: [] for k in list(by) if k[0].startswith("react.")})
         for k in [k for k in mine if k[0].startswith("react.")]:
@@ -292,7 +301,7 @@ def main(folder, files):
                 if (len(shapes) >= P.CALLS_EACH and doing != "shaken") or q.get("used") or (not loose and (q["shape"] in shapes or q["card"] in who)) or q["shape"] in shapes:
                     continue
                 q["used"] = True
-                put = lambda t: edits.get(t, t) if t else t
+                put = lambda t: less_okay(edits.get(t, t)) if t else t
                 if not fresh([put(t) for t in q["lines"]]):
                     continue
                 # (What they say to you, looking on or standing by, is ours for every call: the model's were seldom to anybody.
@@ -320,6 +329,8 @@ def main(folder, files):
         if rows and len(shapes) < P.CALLS_EACH:
             short.append(f"call.{doing}: {len(shapes)} of {P.CALLS_EACH}")
     write("phone.txt", "On the telephone, by what they are doing", phone)
+    if "overheard" in keep:
+        plain_talks, whole = [], {}
     over = [[f"@over said_{n}", *[f"{a}: {t}" for a, t in turns]] for n, turns in enumerate(plain_talks, 1)]
     for key, types, *_ in P.PAIRS:
         rows = [q for q in whole.get(f"over.{key}", []) if q["id"] not in out]

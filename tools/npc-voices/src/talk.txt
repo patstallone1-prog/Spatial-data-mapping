@@ -437,6 +437,7 @@ r: [2] Last guy paid ten. You're getting a discount.
 r: Not a damn thing if you don't sign.
 r: Two bucks a name. So four. Four dollars.
 r: Not enough. My feet hurt.
+r: By the name. I've got four names.
 @talk compliment
 o: Where'd you get that jacket?
 o: Wow. Look at you. No, I mean it. Wow.
@@ -498,6 +499,8 @@ r: [1] Doesn't look like you get told that much.
 r: [2] That shirt's fighting the pants.
 r: Yeah, well. Don't get used to it.
 r: I said I noticed. I didn't say what.
+r: Don't get a big head about it.
+r: I take it back. The shoes are ruining it.
 > Mean
 y: Harsh.
 y: You kiss people with that mouth?
@@ -609,6 +612,9 @@ r: [1] It's called Cooper. Cooper, get your ass up.
 r: That's Gus. He's done. He's just done.
 r: Walnut. Walnut, get up.
 r: Biscuit. He's an asshole.
+r: Pepper. She won't come, don't bother.
+r: Moose. He's eleven pounds.
+r: Frank. Frank, you piece of crap, up.
 >> Pet
 y: Can I touch it?
 y: It bite?
@@ -4142,6 +4148,8 @@ r: [2] My neighbor's got one just like it.
 r: You saw him? Where, dammit?
 r: Which house? Which house!
 r: Did it have a chip on the foot?
+r: In one piece? Was he in one piece?
+r: Don't mess with me. Which street?
 >> Better
 y: They did you a favor.
 y: You're better off.

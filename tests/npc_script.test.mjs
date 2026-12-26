@@ -65,7 +65,7 @@ test("every place has its full number of different things to say", () => {
   want("react kid", script.react.kid, 25);
   for (const [r, ms] of [["robbed", ["comply", "freeze", "flee", "fight", "nothing", "call", "after"]], ["witness", ["run", "freeze", "call"]], ["till", ["comply", "freeze", "flee", "fight", "empty", "taken", "call"]]]) for (const m of ms) want(`${r} ${m}`, parts[r][m], 34);
   for (const m of ["notice", "stop", "ticket", "warning", "search", "found", "clean", "chase", "chase_car", "losing", "lost", "corner", "hands_up", "gun", "arrest", "car_ride", "letting_go", "radio_call", "radio_chase", "radio_lost", "backup", "bystander"]) want(`police ${m}`, parts.police[m], 30);
-  for (const kind of [...Object.keys(CLERK_KINDS), "any"]) for (const m of ["greet", "how", "hurry", "chat", "bye", "soldout", "notmine", "closing", "id"]) want(`clerk ${kind} ${m}`, script.clerk[kind]?.[m], 8);
+  for (const kind of [...Object.keys(CLERK_KINDS), "any"]) for (const m of ["greet", "how", "hurry", "chat", "bye", "soldout", "notmine", "closing", "id"]) if (m !== "id" || ASKS_ID.includes(kind)) want(`clerk ${kind} ${m}`, script.clerk[kind]?.[m], 8);
   assert.equal(Object.values(PARTS.officials).flatMap((r) => Object.values(r)).length, 28);
   for (const [r, ms] of Object.entries(PARTS.officials)) for (const [m, list] of Object.entries(ms)) want(`${r} ${m}`, list, 14);
   for (const f of script.faces) for (const [m, list] of Object.entries(parts[f])) want(`${f} ${m}`, list, 6);
@@ -81,7 +81,8 @@ test("every place has its full number of different things to say", () => {
 test("the measures of docs/179: rough, short, and not polite", () => {
   for (const [part, of] of Object.entries(PARTS)) {
     const m = measure(linesIn(of)), at = `${part}: ${JSON.stringify(m)}`;
-    assert.ok(m.polite < 0.03, at); assert.ok(m.median <= 8, at); assert.ok(m.long <= (part === "faces" || part === "calls" ? 0.05 : 0.03), at);
+    assert.ok(m.polite < (part === "faces" ? 0.06 : 0.03), at);       // (Fiona says please, and means none of it.)
+    assert.ok(m.median <= 8, at); assert.ok(m.long <= (part === "faces" || part === "calls" ? 0.05 : 0.03), at);
   }
   // (Everybody but the ones who may not: a judge, a bank, a clerk behind a counter, a child, Fiona.)
   for (const part of ["reactions", "robbery", "police", "talk"]) { const m = measure(linesIn(PARTS[part])); assert.ok(m.rough >= (part === "police" ? 0.13 : 0.22) && m.rough <= 0.37, `${part}: ${m.rough}`); }
