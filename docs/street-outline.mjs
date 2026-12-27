@@ -101,10 +101,12 @@ export function outlineLines(rings) {
   return out;
 }
 //: The line without the slits a hand or two wide that the road runs into the walk, or the walk into the road.
-function noSlits(pts, C) {
+function noSlits(pts, C, paved = () => true) {
   for (let i = 0; i + 2 < pts.length; i += 1) for (let j = Math.min(pts.length - 1, i + 6); j > i + 1; j -= 1) {
     const L = Math.hypot(...sub(pts[j], pts[i])), way = pts.slice(i + 1, j + 1).reduce((d, p, k) => d + Math.hypot(...sub(p, pts[i + k])), 0);
-    if (L > C.slit_m || way < L * 1.6 + 0.2 || way > 8) continue;
+    if (L > C.slit_m || way < L * 1.6 + 0.2 || way > 18) continue;
+    // (A long one is a needle left between two roads that meet end to end, unless there is a walk on it.)
+    if (way > 8 && pts.slice(i + 1, j).some((p) => { const m = add(p, sub(add(pts[i], sub(pts[j], pts[i]), 0.5), p), 0.5); return paved(...m); })) continue;
     pts = [...pts.slice(0, i + 1), ...pts.slice(j)]; break;
   }
   return pts;
@@ -173,7 +175,7 @@ export function plainLine(line, C = OUTLINE) {
  */
 export function planLine(line, closed, world, C = OUTLINE, said = {}) {
   let pts = plainLine(line, C);
-  pts = noLoops(noSlits(pts, C), C);
+  pts = noLoops(noSlits(pts, C, world.paved), C);
   if (!closed) pts = noThorns(pts, world, C);
   let all = null;
   if (closed) {
@@ -443,6 +445,12 @@ export function clearOf(plan, triangulate) {
   const convex = (l) => l.map(hull).filter((t) => t.length > 2), lip = OUTLINE.lip_m;
   plan.pieces = convex(plan.walk.flatMap(([outer, ...holes]) => triangulate(outer, holes)));
   plan.clear = [...plan.pieces, ...convex(plan.wedge), ...convex(plan.outs.map((out, i) => { const a = plan.path[i], b = plan.path[i + 1]; return [add(a.p, a.n, lip), add(b.p, b.n, lip), add(b.p, b.n, -out), add(a.p, a.n, -out)]; }))];
+  // (And a hand past each end, on the road's side: what stuck out there is not cut off flush and left as a splinter.)
+  const n = plan.path.length;
+  if (!plan.closed) for (const [q, r, out] of [[plan.path[0], plan.path[1], plan.outs[0]], [plan.path[n - 1], plan.path[n - 2], plan.outs[n - 2]]]) {
+    const t = unit(sub(q.p, r.p)), e = add(q.p, t, 0.3);
+    if (out > 0.5) plan.clear.push(...convex([[add(q.p, q.n, -0.1), add(e, q.n, -0.1), add(e, q.n, -out), add(q.p, q.n, -out)]]));
+  }
   return plan;
 }
 

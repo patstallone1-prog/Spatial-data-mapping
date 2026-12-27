@@ -594,13 +594,35 @@ const STREET_OUTLINE = HEADSET ? null : await import(sharedAsset("street-outline
 const STREET_PLANS = HEADSET ? null : await import(sharedAsset("street-plans.mjs")).catch(() => null);
 const POLYGON_CLIPPING = HEADSET ? null : await import(sharedAsset("vendor/polygon-clipping-0.15.7/index.mjs")).then((m) => m.default, () => null);
 //: Every road as drawn, [[x, z, half width]...], and where two of them end at one place, [x, z, half].
+//: The mapped footways, by 8 m: how far the nearest is from (x, z), up to ``most``.
+function streetFootways() {
+  const cells = new Map();
+  for (const way of DATA.ways) if (/^(sidewalk|path)$/.test(way.kind) && way.points) for (let i = 1; i < way.points.length; i += 1) {
+    const [a, b] = [way.points[i - 1], way.points[i]].map((q) => { const [px, py] = xy(...q); return [px, -py]; });
+    for (let u = Math.floor(Math.min(a[0], b[0]) / 8); u <= Math.floor(Math.max(a[0], b[0]) / 8); u += 1) for (let v = Math.floor(Math.min(a[1], b[1]) / 8); v <= Math.floor(Math.max(a[1], b[1]) / 8); v += 1) { const k = u * 1048576 + v; if (!cells.has(k)) cells.set(k, []); cells.get(k).push([a, b]); }
+  }
+  return (x, z, most) => {
+    let best = most;
+    for (let u = Math.floor((x - most) / 8); u <= Math.floor((x + most) / 8); u += 1) for (let v = Math.floor((z - most) / 8); v <= Math.floor((z + most) / 8); v += 1) for (const [a, b] of cells.get(u * 1048576 + v) || []) {
+      const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+      best = Math.min(best, Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t));
+    }
+    return best;
+  };
+}
 function streetRoads() {
-  const roads = [], ends = new Map();
+  const roads = [], ends = new Map(), footway = streetFootways();
   for (const way of DATA.ways) {
     if (way.kind !== "street" || !way.points || way.points.length < 2 || isUnmarkedService(way) || isUndergroundWay(way) || isRoadTunnel(way) || way.bridge || Number(way.layer) > 0
         || CENTRAL_FREEWAY_WAYS.includes(way) || BRIDGE_LIFTS.get(way)) continue;
     const along = way._spans ? alongDistances(way.points) : null, whole = renderedRoadWidth(way) / 2;
     const pts = way.points.map(([lon, lat], k) => { const [x, y] = xy(lon, lat); return [x, -y, along ? halfWidthAt(way, along[k]) : whole]; });
+    // (A turning lane -- one lane, one way, no name -- has the boulevard's whole width in the data, 10 to 28 m of it: its
+    // kerb is where the footway mapped beside it leaves room for a walk.)
+    if (!way.name && !way.service && Number(way.lanes) === 1 && way.osm_oneway === "yes" && whole > 3.3) {
+      const gaps = pts.map(([x, z]) => footway(x, z, whole + 3)).sort((a, b) => a - b), gap = gaps[gaps.length >> 1];
+      if (gap < whole + 3) { const h = Math.min(whole, Math.max(2.5, gap - (way.walk_m || 3) / 2)); for (const p of pts) p[2] = Math.min(p[2], h); }
+    }
     roads.push(pts);
     for (const [x, z, h] of [pts[0], pts[pts.length - 1]]) { const key = `${Math.round(x * 2)}:${Math.round(z * 2)}`, e = ends.get(key); if (e) { e[2] = Math.min(e[2], h); e.n += 1; } else ends.set(key, Object.assign([x, z, h], { n: 1 })); }
   }
@@ -731,6 +753,7 @@ function* planStreetCornersSteps(spots = streetSpots(), known = new Map()) {
   for (const pts of roads) { const at = new Set(); for (const [x, z, h] of pts) for (const c of cellsOf(x - h, z - h, x + h, z + h)) at.add(c); for (const c of at) { if (!cells.has(c)) cells.set(c, []); cells.get(c).push(pts); } }
   const spotCells = new Map(); for (const p of spots) { const k = `${Math.floor(p.x / 60)}:${Math.floor(p.z / 60)}`; if (!spotCells.has(k)) spotCells.set(k, []); spotCells.get(k).push(p); }
   const nearestSpot = (x, z) => { let best = null, d = Infinity; for (let i = -1; i <= 1; i += 1) for (let j = -1; j <= 1; j += 1) for (const p of spotCells.get(`${Math.floor(x / 60) + i}:${Math.floor(z / 60) + j}`) || []) { const e = Math.hypot(p.x - x, p.z - z); if (e < d) { d = e; best = p; } } return best; };
+  const footway = streetFootways();       // (old walk that a mapped footway runs on is real, and stays)
   const pads = tactilePadFrames.filter((p) => !p.island), padsAt = (p, r) => pads.filter((q) => Math.hypot(q.corners[0][0] - p.x, q.corners[0][1] - p.z) < r).map((q) => q.corners);
   let kerbAt = null;     // (looked up only where a junction is worked out here)
   //: How deep the walk is from the kerb at (x, z): across a gap to more of it, or to a house, of up to 1.5 m.
@@ -743,12 +766,6 @@ function* planStreetCornersSteps(spots = streetSpots(), known = new Map()) {
     }
     return last;
   };
-  // The mapped footways, by 8 m: old walk that one runs on is real, and stays.
-  const footCells = new Map(), footway = (x, z) => (footCells.get(Math.floor(x / 8) * 1048576 + Math.floor(z / 8)) || []).some(([a, b]) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < 0.6; });
-  for (const way of DATA.ways) if (/^(sidewalk|path)$/.test(way.kind) && way.points) for (let i = 1; i < way.points.length; i += 1) {
-    const [a, b] = [way.points[i - 1], way.points[i]].map((q) => { const [x, y] = xy(...q); return [x, -y]; });
-    for (let u = Math.floor((Math.min(a[0], b[0]) - 0.6) / 8); u <= Math.floor((Math.max(a[0], b[0]) + 0.6) / 8); u += 1) for (let v = Math.floor((Math.min(a[1], b[1]) - 0.6) / 8); v <= Math.floor((Math.max(a[1], b[1]) + 0.6) / 8); v += 1) { const k = u * 1048576 + v; if (!footCells.has(k)) footCells.set(k, []); footCells.get(k).push([a, b]); }
-  }
   // Where a piece's kerb lies already, by tenths of a metre.
   const lines = new Set(), tenth = (x, z) => Math.round(x * 10) * 4194304 + Math.round(z * 10), laid = (x, z) => [-0.1, 0, 0.1].some((a) => [-0.1, 0, 0.1].some((b) => lines.has(tenth(x + a, z + b))));
   const mark = (path) => { for (let i = 1; i < path.length; i += 1) { const [a, b] = [path[i - 1].p, path[i].p], k = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.1) || 1; for (let j = 0; j <= k; j += 1) lines.add(tenth(a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k)); } };
@@ -789,7 +806,7 @@ function* planStreetCornersSteps(spots = streetSpots(), known = new Map()) {
     try { edges = STREET_OUTLINE.roadwayRings(POLYGON_CLIPPING, here, nodes.filter((n) => Math.hypot(n[0] - spot.x, n[1] - spot.z) < R * 1.5), [spot.x, spot.z], O, rings, bulbs); edgeLines = STREET_OUTLINE.outlineLines(edges); }
     catch (error) { S.refused["no outline"] = (S.refused["no outline"] || 0) + 1; continue; }
     const world = { pads: padsAt(spot, R), ramps: KERB_RULES.ramps.filter((r) => Math.hypot(r.kerb[0] - spot.x, r.kerb[1] - spot.z) < R),
-      road: edges.road || [], clip: POLYGON_CLIPPING, walkDepth, onKerb: kerbAt, paved: (x, z) => pavementSurfaceAt(x, z) !== null, strips: STREET_STRAYS, thorns: STREET_THORNS, opening: (x, z) => insideCarriageway(x, z, 0), lane: (x, z) => insideCarriageway(x, z, 0) || insideJunctionBox(x, z), footway, laid, island: (x, z) => Boolean(surveyedIslandAt(x, z)), mine: (x, z) => nearestSpot(x, z) === spot };
+      road: edges.road || [], clip: POLYGON_CLIPPING, walkDepth, onKerb: kerbAt, paved: (x, z) => pavementSurfaceAt(x, z) !== null, strips: STREET_STRAYS, thorns: STREET_THORNS, opening: (x, z) => insideCarriageway(x, z, 0), lane: (x, z) => insideCarriageway(x, z, 0) || insideJunctionBox(x, z), footway: (x, z) => footway(x, z, 0.6) < 0.6, laid, island: (x, z) => Boolean(surveyedIslandAt(x, z)), mine: (x, z) => nearestSpot(x, z) === spot };
     for (const { line, closed } of edgeLines) for (const plan of STREET_OUTLINE.planLine(line, closed, world, O, said)) {
       STREET_OUTLINE.finishPlan(plan, triangulate, { island: surveyedIslandAt, road: edges.road || [] });
       if (!plan.pieces.length) { (said.left ||= []).push([...plan.K, "no shape"]); continue; }
