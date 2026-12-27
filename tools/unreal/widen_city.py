@@ -1,12 +1,17 @@
 """More tiles added to a finished city (setup_world.py, its ``tiles`` phase): what spans the city is let out to them.
 
-The unseen wall at the end of the map and the wet film reach round the tiles there were when the city was finished; a
+The ground's virtual textures (every painted line: ground_setup.fit_volumes), the unseen wall at the end of the map and the wet film reach round the tiles there were when the city was finished; a
 tile added after stood behind the wall. Run in the editor on the map: KERBSIDE_CITY_TILES="ix:iz;..." is every tile now.
 """
 
 import os
+import sys
+from pathlib import Path
 
 import unreal
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ground_setup  # noqa: E402
 
 LEVEL = f"/Game/KerbsideRuntime/Maps/City_{os.environ['KERBSIDE_WORLD_REVISION']}"
 TILES = sorted({tuple(int(n) for n in k.split(":")) for k in os.environ["KERBSIDE_CITY_TILES"].split(";") if k.strip()})
@@ -15,7 +20,9 @@ TILE_CM = 25_000.0
 levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 if not levels.load_level(LEVEL):
     raise RuntimeError(f"could not open {LEVEL}")
-actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors()
+subsystem = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+actors = subsystem.get_all_level_actors()
+fitted = ground_setup.fit_volumes(subsystem, TILES)
 edges = [a for a in actors if isinstance(a, unreal.KerbsideWorldEdge)]
 if len(edges) != 1:
     raise RuntimeError(f"{len(edges)} walls at the end of the map, not one")
@@ -33,4 +40,4 @@ for film in films:
     film.decal.set_editor_property("decal_size", unreal.Vector(max(size.x, 20_000.0), max(size.y, (hi[1] - lo[1]) / 2 + 500), max(size.z, (hi[0] - lo[0]) / 2 + 500)))
 if not levels.save_current_level():
     raise RuntimeError("could not save")
-unreal.log_warning(f"KERBSIDE WIDENED to {len(TILES)} tiles, {len(films)} wet films")
+unreal.log_warning(f"KERBSIDE WIDENED to {len(TILES)} tiles, {len(films)} wet films, the paint {fitted}")

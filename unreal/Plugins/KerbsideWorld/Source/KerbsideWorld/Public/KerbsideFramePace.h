@@ -77,6 +77,11 @@ private:
     int32 TooSlow = INDEX_NONE;
     int32 Hitches = 0;
 
+    /** No clearing of memory while a mesh's light shape is being built (the editor's own work): clearing would wait for it. */
+    void ClearWhenQuiet(float DeltaTime);
+    float BuildingFor = 0.f;
+    bool bClearingHeld = false;
+
     void NoteFrame(float Seconds);
     struct FCauseCount { int32 Times = 0; float Ms = 0.f, Worst = 0.f; };
     TMap<FString, FCauseCount> Stops;

@@ -2,10 +2,12 @@
 // squares of park and yard ground, each cut in sixteen so that a path, a walk, a court, a kerb or a
 // tree pit over the lawn keeps its edge. Written packed, 16 bytes a sod; AKerbsideGrassField reads
 // them and stands blades on the ones round the eye. Inferred ground cover, not surveyed plants.
-import { SOD_M, SOD_CUTS, SOD_LEVELS, SWARD, GRASS_RANGE_M, bladesAt, sodBlades, fescueHlsl, woodsFrom } from "../../docs/grass-strands.mjs";
+import { SOD_M, SOD_CUTS, SOD_LEVELS, SWARD, GRASS_RANGE_M, TUFT_SHEET, THATCH_REACH, bladesAt, sodBlades, sodThatch, fescueHlsl, woodsFrom } from "../../docs/grass-strands.mjs";
 
 export const SOD_BYTES = 16, CUT_M = SOD_M / SOD_CUTS;
 export const LAWN = new Set(["park", "yard"]);
+//: The kind of sward (SWARD's kind) goes in the byte AKerbsideGrassField hands on as a hundredth.
+export const KIND_STEP = 30;
 //: What lies or stands over a lawn without stopping the grass under it.
 export const SOFT = (s) => LAWN.has(s) || s === "terrain" || /^(tree|foliage|understorey|litter|deadwood):/.test(s)
   || s.startsWith("building") || s === "roof" || s.startsWith("fence") || s === "wall" || s === "mapped_wall";
@@ -43,10 +45,10 @@ export function lawnSods(meshes, trees = []) {
   const i0 = Math.floor(x0 / SOD_M), j0 = Math.floor(z0 / SOD_M), wide = Math.floor(x1 / SOD_M) - i0 + 1, deep = Math.floor(z1 / SOD_M) - j0 + 1;
   const W = wide * SOD_CUTS, H = deep * SOD_CUTS;
   if (W * H > 1.2e8) throw new Error(`a tile's lawns span ${wide * SOD_M} by ${deep * SOD_M} m`);
-  const ground = new Float32Array(W * H).fill(NaN), shut = new Uint8Array(W * H);
+  const ground = new Float32Array(W * H).fill(NaN), shut = new Uint8Array(W * H), park = new Uint8Array(W * H);
   const at = (i, j) => { const u = i - i0 * SOD_CUTS, v = j - j0 * SOD_CUTS; return u < 0 || v < 0 || u >= W || v >= H ? -1 : v * W + u; };
-  for (const { positions: p } of lawns) for (let k = 0; k + 8 < p.length; k += 9) if (flatEnough(p, k))
-    cover(p, k, (i, j, y) => { const o = at(i, j); if (o >= 0 && !(ground[o] >= y)) ground[o] = y; });
+  for (const { surface, positions: p } of lawns) for (let k = 0; k + 8 < p.length; k += 9) if (flatEnough(p, k))
+    cover(p, k, (i, j, y) => { const o = at(i, j); if (o >= 0 && !(ground[o] >= y)) { ground[o] = y; park[o] = surface === "park" ? 1 : 0; } });
   for (const { positions: p } of hard) for (let k = 0; k + 8 < p.length; k += 9) {
     const far = Math.max(p[k], p[k + 3], p[k + 6]) < x0 || Math.min(p[k], p[k + 3], p[k + 6]) > x1
       || Math.max(p[k + 2], p[k + 5], p[k + 8]) < z0 || Math.min(p[k + 2], p[k + 5], p[k + 8]) > z1;
@@ -54,30 +56,31 @@ export function lawnSods(meshes, trees = []) {
   }
   const woods = woodsFrom(trees), rows = [], byte = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
   for (let b = 0; b < deep; b += 1) for (let a = 0; a < wide; a += 1) {
-    let mask = 0, n = 0, y = 0, dx = 0, dz = 0;
+    let mask = 0, n = 0, y = 0, dx = 0, dz = 0, parks = 0;
     for (let q = 0; q < 16; q += 1) {
       const u = q % 4, v = q >> 2, o = (b * SOD_CUTS + v) * W + a * SOD_CUTS + u;
       if (shut[o] || !(ground[o] === ground[o])) continue;
-      mask |= 1 << q; n += 1; y += ground[o]; dx += ground[o] * (u - 1.5); dz += ground[o] * (v - 1.5);
+      mask |= 1 << q; n += 1; parks += park[o]; y += ground[o]; dx += ground[o] * (u - 1.5); dz += ground[o] * (v - 1.5);
     }
     if (!mask) continue;
-    const i = i0 + a, j = j0 + b, sward = woods((i + .5) * SOD_M, (j + .5) * SOD_M) ? SWARD.forest : SWARD.lawn, whole = n === 16;
+    const i = i0 + a, j = j0 + b, sward = woods((i + .5) * SOD_M, (j + .5) * SOD_M) ? SWARD.forest : parks * 2 > n ? SWARD.park : SWARD.lawn, whole = n === 16;
     const row = Buffer.alloc(SOD_BYTES);
     row.writeInt16LE(i, 0); row.writeInt16LE(j, 2); row.writeFloatLE(y / n, 4); row.writeUInt16LE(mask, 8);
     row.writeInt8(whole ? byte(dx / (20 * CUT_M) * 64, -127, 127) : 0, 10); row.writeInt8(whole ? byte(dz / (20 * CUT_M) * 64, -127, 127) : 0, 11);
     row.writeUInt8(byte(sward.cover * 255, 0, 255), 12); row.writeUInt8(byte(sward.len * 100, 0, 255), 13);
+    row.writeInt8(sward.kind * KIND_STEP, 14);
     rows.push(row);
   }
   return { count: rows.length, data: Buffer.concat(rows) };
 }
 
-//: The blades, the levels and the shader's words, for grass_setup.py (tools/unreal/grass_shape.json;
+//: The tufts, the thatch, the levels and the shader's words, for grass_setup.py (tools/unreal/grass_shape.json;
 //: ``node tools/unreal/grass_sods.mjs`` writes it, and a test holds it to docs/grass-strands.mjs).
 export function grassShape() {
   const short = (v) => +v.toFixed(5);
-  return { schema: "kerbside.grass_shape/1", sod_m: SOD_M, cuts: SOD_CUTS, range_m: GRASS_RANGE_M, ...fescueHlsl(),
+  return { schema: "kerbside.grass_shape/2", sheet: TUFT_SHEET.size, kind_step: KIND_STEP / 100, thatch_reach: THATCH_REACH, sod_m: SOD_M, cuts: SOD_CUTS, range_m: GRASS_RANGE_M, ...fescueHlsl(),
     levels: SOD_LEVELS.map((l) => ({ ...l, dense: short(bladesAt(l.to)) })),
-    blades: sodBlades().map((b) => [b.x, b.z, ...b.s, ...b.o].map(short)) };
+    blades: sodBlades().map((b) => [b.x, b.z, ...b.s, ...b.o].map(short)), squares: sodThatch().map((b) => [b.x, b.z].map(short)) };
 }
 if (process.argv[1]?.endsWith("grass_sods.mjs")) {
   const { writeFileSync } = await import("node:fs");

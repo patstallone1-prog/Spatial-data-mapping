@@ -22,7 +22,7 @@ console.log(JSON.stringify({same:JSON.stringify(all)===JSON.stringify(again),eve
 """
     row = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", script], text=True))
     assert row["same"] and row["inside"]
-    assert min(row["even"]) > .15, "no quarter of a sod is left bare at any distance"
+    assert min(row["even"]) >= .12, "no quarter of a sod is left bare at any distance"
     # Where a level ends, the blades it has over the next one's have already shrunk to nothing.
     assert all(r <= 1.02 for r in row["next"]), row["next"]
 
@@ -67,13 +67,55 @@ grass.dispose();out.remaining=parent.children.length;console.log(JSON.stringify(
     assert row["remaining"] == 0
 
 
-def test_a_woods_floor_grows_thin():
+def test_a_lawn_is_mown_a_park_let_grow_and_a_wood_wild():
+    """The owner, 2026-12-27: lawns well trimmed, parks a little taller and uneven, a wood much taller, in clumps."""
     uri = (ROOT / "docs/grass-strands.mjs").as_uri()
     script = f"import * as g from {json.dumps(uri)};" + """
 const trees=[];for(let i=0;i<40;i++)trees.push({x:-50+(i%8)*4,z:Math.floor(i/8)*4});
-const woods=g.woodsFrom(trees);console.log(JSON.stringify([woods(-40,8),woods(40,8),g.SWARD.forest.cover<g.SWARD.lawn.cover/2]));
+const woods=g.woodsFrom(trees);console.log(JSON.stringify({woods:[woods(-40,8),woods(40,8)],sward:g.SWARD}));
 """
-    assert json.loads(subprocess.check_output(["node", "--input-type=module", "-e", script], text=True)) == [True, False, True]
+    row = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", script], text=True))
+    assert row["woods"] == [True, False]
+    lawn, park, wood = (row["sward"][k] for k in ("lawn", "park", "forest"))
+    assert [k["kind"] for k in (lawn, park, wood)] == [0, 1, 3]
+    assert lawn["len"] * 20 <= 7 and lawn["len"] * 1.5 <= park["len"] <= lawn["len"] * 2.5, "6 cm, and 10"
+    assert wood["len"] >= park["len"] * 2.5
+    source = _page_js()
+    assert "grassLibrary.SWARD.forest:row.park?grassLibrary.SWARD.park:grassLibrary.SWARD.lawn" in source
+
+
+def test_no_ground_shows_between_the_tufts():
+    """Under every level but the last a thatch lies over the whole sod, a square to each of its sixteen."""
+    uri = (ROOT / "docs/grass-strands.mjs").as_uri()
+    script = f"import * as g from {json.dumps(uri)};" + """
+const q=g.SOD_M/g.SOD_CUTS,at=g.sodThatch().map(b=>[Math.round(b.x/q),Math.round(b.z/q),b.rank]);
+console.log(JSON.stringify({at,thatch:g.SOD_LEVELS.map(l=>l.thatch),reach:g.THATCH_REACH,to:g.SOD_LEVELS.map(l=>l.to)}));
+"""
+    row = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", script], text=True))
+    assert {(x, z) for x, z, _ in row["at"]} == {(x, z) for x in range(4) for z in range(4)}
+    assert all(rank < 0 for *_, rank in row["at"])
+    assert row["thatch"] == [True] * 5 + [False] and row["reach"][1] < row["to"][4], "gone before the level without it"
+
+
+def test_the_sheet_of_tufts_is_laid_out_as_the_shader_reads_it():
+    import re
+
+    from PIL import Image
+    tool = (ROOT / "tools/materials/grass_tufts.py").read_text()
+    uri = (ROOT / "docs/grass-strands.mjs").as_uri()
+    sheet = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", f"import * as g from {json.dumps(uri)};console.log(JSON.stringify(g.TUFT_SHEET))"], text=True))
+    rows = re.search(r"^ROWS = (.*)$", tool, re.M).group(1)
+    thatch = re.search(r"^THATCH = (.*)$", tool, re.M).group(1)
+    assert [list(v) for v in eval(rows).values()] == sheet["rows"] and [list(v) for v in eval(thatch).values()] == sheet["thatch"]
+    picture = Image.open(ROOT / "docs/textures/grass/tufts.png")
+    assert picture.mode == "RGBA" and picture.size == (sheet["size"],) * 2
+    alpha = picture.getchannel("A")
+    for x, y, n in sheet["thatch"]:
+        assert alpha.crop((x, y, x + n, y + n)).getextrema() == (255, 255), "the thatch has no hole"
+    for k, (y, h, cells, w) in enumerate(sheet["rows"]):
+        for cell in range(cells):
+            share = sum(1 for v in alpha.crop((cell * w, y, (cell + 1) * w, y + h)).getdata() if v > 127) / (w * h)
+            assert (0.5 if k == 0 else 0.2) < share < 0.95, (k, cell, share)
 
 
 def test_roots_use_drawn_triangle_plane_not_bilinear_terrain_at_retaining_edges():

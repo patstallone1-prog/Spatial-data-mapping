@@ -58,6 +58,9 @@ def slim(way: dict) -> dict | None:
         return out
     if kind == "street":
         out = {k: way[k] for k in STREET_FIELDS if way.get(k) not in (None, [], "")}
+        # (A turning lane's own width is worked out from the walk beside it: docs/turning-lanes.mjs.)
+        if way.get("lanes") == 1 and way.get("osm_oneway") == "yes" and not way.get("name") and not way.get("service"):
+            out.update({k: way[k] for k in ("walk_m", "road_source") if way.get(k)})
         out["points"] = _round(way["points"])
         return out
     if kind in WALKS:

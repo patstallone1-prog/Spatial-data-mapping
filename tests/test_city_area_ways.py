@@ -22,7 +22,7 @@ def test_the_file_holds_the_area_and_only_what_is_read():
     kinds = {}
     for way in WAYS["ways"]:
         kinds[way["kind"]] = kinds.get(way["kind"], 0) + 1
-        allowed = set(BUILDING_FIELDS) if way["kind"] == "building" else set(STREET_FIELDS) | {"kind", "points"}
+        allowed = set(BUILDING_FIELDS) if way["kind"] == "building" else set(STREET_FIELDS) | {"kind", "points"} | ({"walk_m", "road_source"} if way.get("lanes") == 1 and not way.get("name") else set())
         assert set(way) <= allowed | {"kind", "points"}, sorted(set(way) - allowed)
     assert kinds["building"] > 5000 and kinds["street"] > 500
 
