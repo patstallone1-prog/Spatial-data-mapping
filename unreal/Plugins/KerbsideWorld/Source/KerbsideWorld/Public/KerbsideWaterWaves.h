@@ -22,4 +22,9 @@ public:
                          float MinAmplitude, float MaxAmplitude, float AmplitudeFalloff,
                          float WindAngleDeg, float DirectionAngularSpreadDeg,
                          float SmallWaveSteepness, float LargeWaveSteepness, float SteepnessFalloff);
+
+    /** An ocean body drawn over Size (cm), about where it stands, everywhere but inside its spline:
+     *  in Unreal an ocean's spline is an island. (Left alone it is 512 m about the zone's middle.) */
+    UFUNCTION(BlueprintCallable, Category="Kerbside|Water")
+    static bool SpreadBay(AWaterBody* Body, FVector2D Size);
 };

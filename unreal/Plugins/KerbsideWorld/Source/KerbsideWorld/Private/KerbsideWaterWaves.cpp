@@ -2,6 +2,7 @@
 
 #include "GerstnerWaterWaves.h"
 #include "WaterBodyActor.h"
+#include "WaterBodyOceanComponent.h"
 
 float UKerbsideWaterWaves::SetChop(AWaterBody* Body, int32 NumWaves, int32 Seed, float Randomness,
                                    float MinWavelength, float MaxWavelength, float WavelengthFalloff,
@@ -31,4 +32,19 @@ float UKerbsideWaterWaves::SetChop(AWaterBody* Body, int32 NumWaves, int32 Seed,
     Body->Modify();
     Body->SetWaterWaves(Waves);
     return Waves->GetMaxWaveHeight();
+}
+
+bool UKerbsideWaterWaves::SpreadBay(AWaterBody* Body, FVector2D Size)
+{
+#if WITH_EDITOR
+    UWaterBodyOceanComponent* Ocean = Body ? Cast<UWaterBodyOceanComponent>(Body->GetWaterBodyComponent()) : nullptr;
+    if (!Ocean || Size.X <= 0. || Size.Y <= 0.) return false;
+    Ocean->Modify();
+    Ocean->SetCollisionExtents(FVector(Size.X / 2., Size.Y / 2., Ocean->GetCollisionExtents().Z));
+    Ocean->SetOceanExtent(Size);
+    Body->MarkPackageDirty();
+    return true;
+#else
+    return false;
+#endif
 }
