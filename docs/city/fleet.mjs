@@ -5194,8 +5194,9 @@ export class Drivers {
       const said = { id: c.id, d: st.d, v: st.v, reason, pull: st.pull ? { phase: st.pull.phase, u: st.pull.u || 0, in: Boolean(st.pull.in) } : null, pulledOut: Boolean(st.pulledOut), braking: st.v < target - 0.01 || decel > T.brake, route: st.route, behind: delay, held: st.pedT || 0, signal: st.signal || 0 };
       out.push(said);
       if (c.light && T.light_s) {
-        // (Nothing about to happen that wants thinking about: no junction, spot, lane change or way round at hand.)
-        const calm = !st.pull && !st.startHold && !(st.lt < 1) && !st.dodge && !st.dodgeTo && !(st.backUp > 0) && !(st.mergeEnd ?? null) && !(st.letIn > tsec) && !st.yielding && !(st.yieldTill > tsec) && c.route.length - st.d > 25
+        // (Nothing about to happen that wants thinking about: no junction, spot, lane change or way round at hand, and nobody it goes behind.
+        // In a line that rolls each thinks every step: a quarter of a second late, car after car, it was a tenth slower.)
+        const calm = !reason && !st.pull && !st.startHold && !(st.lt < 1) && !st.dodge && !st.dodgeTo && !(st.backUp > 0) && !(st.mergeEnd ?? null) && !(st.letIn > tsec) && !st.yielding && !(st.yieldTill > tsec) && c.route.length - st.d > 25
           && (!J || J.s - J.box - st.d > c.length + 4 + st.v * 1.5);
         if ((calm && !danger) || (st.v < 0.05 && target === 0 && !st.pull && !st.startHold)) { st.think = tsec + T.light_s * (0.7 + 0.6 * ((this._turn = ((this._turn || 0) + 0.618) % 1))); st.aim = target; st.aimBy = decel; st.said = said; st.comes = J?.key; }
       }

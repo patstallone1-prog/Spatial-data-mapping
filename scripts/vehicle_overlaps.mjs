@@ -53,7 +53,7 @@ export async function overlaps({ minutes = 10, seed = 0, how = "quiet", area = [
     const live = new LiveCity({ R, district: loadDistrict({ R, canon, area, ground, ...(cachePath ? { cachePath } : {}) }), now: () => at.ms, ground });
     const play = (live.play = new LivePlay({ R, live, now: () => at.ms, random: r, self: () => null, home: () => ({ x: live.player.x, z: live.player.z, yaw: 0 }), send: async () => ({ ok: true, fines: [], named: [], dispatch: true }) }));
     if (!people) { live.framePeople = () => []; const begin = live.city.scanBegin; live.city.scanBegin = function (...a) { begin.apply(this, a); this._scan.P = []; }; }
-    const cost = [], law = [], hits = [], moved = new Map(), flow = [0, 0, 0, 0, 0];
+    const cost = [], law = [], hits = [], moved = new Map(), flow = [0, 0, 0, 0, 0, 0, 0];
     { const D = live.drivers, was = D.step; D.step = function (...a) { const t0 = process.hrtime.bigint(), o = was.apply(this, a); law.push(Number(process.hrtime.bigint() - t0) / 1e6); for (const h of o.hits || []) if (!h.player) { hits.push({ t: at.ms - T0, ...h }); } return o; }; }
     const S = live.streets, inCity = (q) => q.x > -1935 && q.x < -1310 && q.z > -590 && q.z < -310,   // (the tiles that are built, 60 m in from their edge, and as far as is told of in from the edge of ``area``, where every car that leaves it stands on one point)
       mid = { x: -1620, z: -450 }, nodes = [...S.reach].filter((i) => inCity(S.nodes[i]) && Math.hypot(S.nodes[i].x - mid.x, S.nodes[i].z - mid.z) < 420);
@@ -84,7 +84,7 @@ export async function overlaps({ minutes = 10, seed = 0, how = "quiet", area = [
           e.s += step_s; e.deep = Math.max(e.deep, deep); if (!(Math.abs(v.speed || 0) > 0.2) && !(Math.abs(q.speed || 0) > 0.2)) e.still += step_s;
         }
         for (const [key, e] of open) if (!now.has(key)) { open.delete(key); pairs.push(e); }
-        for (const v of live.vehicles) if (v.sim) { dist += Math.abs(v.speed || 0) * step_s; time += step_s; const w = (Math.abs(v.speed || 0) < 0.3 ? (stood.get(v.id) || 0) + step_s : 0); stood.set(v.id, w); if (w > wait) wait = w; if (w > 60) { const l = longest.get(v.id) || longest.set(v.id, { id: v.id, s: 0, why: {} }).get(v.id), st = live.drivers.stateOf(v.id), y = st?.reason || "?"; if (w >= l.s) Object.assign(l, { s: w, to: t, x: v.x, z: v.z, model: v.model, on: st?.blockedBy || st?.waitsOn || st?.leader || null }); l.why[y] = (l.why[y] || 0) + step_s; } if (w > 0 && Math.abs(w - 60) < step_s / 2) waits.push(v.id); }
+        for (const v of live.vehicles) if (v.sim) { if (Math.hypot(v.x - focus.x, v.z - focus.z) < 150) { flow[5] += Math.abs(v.speed || 0) * step_s; flow[6] += step_s; } dist += Math.abs(v.speed || 0) * step_s; time += step_s; const w = (Math.abs(v.speed || 0) < 0.3 ? (stood.get(v.id) || 0) + step_s : 0); stood.set(v.id, w); if (w > wait) wait = w; if (w > 60) { const l = longest.get(v.id) || longest.set(v.id, { id: v.id, s: 0, why: {} }).get(v.id), st = live.drivers.stateOf(v.id), y = st?.reason || "?"; if (w >= l.s) Object.assign(l, { s: w, to: t, x: v.x, z: v.z, model: v.model, on: st?.blockedBy || st?.waitsOn || st?.leader || null }); l.why[y] = (l.why[y] || 0) + step_s; } if (w > 0 && Math.abs(w - 60) < step_s / 2) waits.push(v.id); }
         cars += live.vehicles.filter((v) => v.sim).length; steps += 1;
         // (The pace of all there is to be seen under way within 240 m, driven or by the timetable, by the ground each covered: with the
         // driven alone, a change that lets the rules have those that stand looks like slower traffic.)
@@ -93,7 +93,7 @@ export async function overlaps({ minutes = 10, seed = 0, how = "quiet", area = [
       at.ms += step_s * 1000;
     }
     for (const e of open.values()) pairs.push(e);
-    return { how, seed, longest: [...longest.values()].sort((a, b) => b.s - a.s).slice(0, 12), pairs, mean_ms: dist / Math.max(1, time), wait_s: wait, over_a_minute: waits.length, seen_ms: flow[0] / Math.max(1, flow[1]), hops: flow[2], near_ms: flow[3] / Math.max(1, flow[4]), near_cars: flow[4] / Math.max(1, steps * step_s), step_ms: middle(cost), step_95: middle(cost, 0.95), drive_ms: middle(law), drive_95: middle(law, 0.95), heap_mb: process.memoryUsage().heapUsed / 1e6, hits, knots: live.knots?.count || null, cars: cars / Math.max(1, steps), chased };
+    return { how, seed, longest: [...longest.values()].sort((a, b) => b.s - a.s).slice(0, 12), pairs, mean_ms: dist / Math.max(1, time), wait_s: wait, over_a_minute: waits.length, seen_ms: flow[0] / Math.max(1, flow[1]), hops: flow[2], near_ms: flow[5] / Math.max(1, flow[6]), near_cars: flow[6] / Math.max(1, steps * step_s), step_ms: middle(cost), step_95: middle(cost, 0.95), drive_ms: middle(law), drive_95: middle(law, 0.95), heap_mb: process.memoryUsage().heapUsed / 1e6, hits, knots: live.knots?.count || null, cars: cars / Math.max(1, steps), chased };
   } finally { Object.defineProperty(performance, "now", { value: real, configurable: true, writable: true }); }
 }
 export function told(runs) {

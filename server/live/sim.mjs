@@ -56,6 +56,9 @@ const SCAN_STEP_MS = 40, FIRST_SCAN_MS = 90;
 const driven = (v) => ({ id: v.id, x: v.x, z: v.z, yaw: v.yaw || 0, speed: v.speed || 0, length: (VEHICLE_DIMS[v.model] || VEHICLE_DIMS.sedan)[2] });
 //: A car further than this from you may be set back a few metres as it comes into the rules (watch.mjs, fleet.mjs ``setBack``).
 const FAR_ENOUGH_M = 120;
+//: One seen from nearer than this is never kept out for the street being full: past it a car more is a dot at the street's end. (Let in
+//: from anywhere in sight, those that had gone by the timetable through the queues were a quarter more cars in the same streets.)
+const GATE_SEEN_M = 200;
 //: How far ahead a bus looks along the way it will go, and how short of what is in it it stops.
 const BUS_AHEAD = { steps: 5, every_ms: 600, short_m: 1.2 };
 //: How far into a park lane the eased ends of a leg go (view.mjs EASE_M).
@@ -311,8 +314,8 @@ export class LiveCity {
       // away down the street, it was driven by nobody and went through whoever it met.)
       const seen = last && last.on && tt.ms - last.ms < 2000 && lagged < route.length - 0.5 ? Math.hypot(last.x - focus.x, last.z - focus.z) : Infinity, off = Math.min(day, seen), pace = route.length / durS;
       if (watch.wants(v.id, route, mine ? state.d : lagged, mine ? Math.max(state.v, pace * 0.5) : pace, off, mine)) {
-        // (Not onto a block already full each way: view.mjs laneGate. One in sight is there already.)
-        if (!state && !(seen < LIMITS.reach_m) && !this.laneGate(route, lagged, key, gateLoads ??= this.blockLoads(), off)) { this.turnedAway.set(v.id, key); continue; }
+        // (Not onto a block already full each way: view.mjs laneGate. One you can make out is there already.)
+        if (!state && !(seen < GATE_SEEN_M) && !this.laneGate(route, lagged, key, gateLoads ??= this.blockLoads(), off)) { this.turnedAway.set(v.id, key); continue; }
         this.turnedAway.delete(v.id);
         // (Into the rules where it was last seen: at its spot, or held back behind another by the last pass.)
         let drawn; if (!D.stateOf(v.id)) { const q = this.lastCarAt.get(v.id), w = route.startSpot; if (q && tt.ms - q.ms < 2000) drawn = { x: q.x, z: q.z, yaw: q.yaw, v: q.v || 0, off_m: 1.5, atSpot: Boolean(w) && !(q.v > 0.2) && Math.hypot(q.x - w.x, q.z - w.z) < 1.2 }; }
