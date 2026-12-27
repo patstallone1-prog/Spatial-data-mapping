@@ -87,6 +87,17 @@ test("a lane's mouth stays open: no piece goes across it, nor out over a junctio
   assert.ok(nose.plans.every((p) => p.path.every(({ p: q }) => Math.abs(q[1]) > 1.5 || q[0] < -15)));
 });
 
+test("walk that a mapped footway runs on stays, though the road's width says road", () => {
+  // The street as its width has it is 2 m wider than it is on one side, and people walk there.
+  const street = [[[-60, 0, 5], [60, 0, 5]]], paved = (x, z) => z > 3 && z < 8, at = (footway) => {
+    const edges = roadwayRings(clip, street, [], [0, 0]), world = { pads: [], ramps: [], road: edges.road, clip, strips: [], thorns: [], paved, footway, walkDepth: () => 3, onKerb: () => false, opening: () => false, island: () => false };
+    return { plans: outlineLines(edges).flatMap(({ line, closed }) => planLine(line, closed, world, OUTLINE, {})), strips: world.strips };
+  };
+  assert.ok(at(() => false).plans.length > 0);
+  const kept = at((x, z) => Math.abs(z - 4) < 0.6);
+  assert.equal(kept.plans.length, 0); assert.equal(kept.strips.length, 0);
+});
+
 test("a small island people cross to is paved whole, its kerb closed", () => {
   const ring = [[-20, -10, 4], [20, -10, 4], [0, 18, 4], [-20, -10, 4]], pad = [[-1, -5.8], [1, -5.8], [1, -5.2], [-1, -5.2]];
   const { plans } = junction([ring], { nodes: [], paved: (x, z) => Math.abs(x) < 2 && z > -6 && z < -4, pads: [pad], kerb: false });

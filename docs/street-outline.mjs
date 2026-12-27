@@ -166,6 +166,7 @@ export function plainLine(line, C = OUTLINE) {
  *   paved(x, z) whether walk is laid there; strips: list to put what is to be cleared between the pieces;
  *   onKerb(x, z) whether the old kerb lies there within ``same_m``; opening(x, z) whether a lane or a lot's way in crosses the walk there;
  *   lane(x, z) whether that was roadway before, lanes and junctions' middles too;
+ *   footway(x, z) whether a mapped footway runs there;
  *   laid(x, z) whether another piece's kerb lies there already;
  *   island(x, z) whether a median or an island stands there.
  * Returns plans for street-corners.mjs: { path: [{ p, n, turn }], pieces, wedge, clear, turns, K, ... }.
@@ -270,11 +271,13 @@ export function planLine(line, closed, world, C = OUTLINE, said = {}) {
   pieces = pieces.reduce((l, q) => { const p = l[l.length - 1]; if (p && q.from < p.to + 0.8) { p.to = Math.max(p.to, q.to); p.spans.push(...q.spans); } else l.push(q); return l; }, []);
   // No piece takes roadway beyond a turn's own round (a lane's mouth, a junction's middle): there the old edge stays.
   const own = turns.filter((t) => t && !t.soft), byTurn = (p) => own.some((t) => Math.hypot(...sub(p, t.V)) < C.radius_m + 0.5), lane = world.lane || (() => false), wasRoad = (p) => lane(...p) && !world.paved(...p) && !byTurn(p);
+  // (Nor walk that is really walked on: a mapped footway out in front of the kerb as the road's width would have it.)
+  const inFront = (q) => Boolean(world.footway) && !byTurn(q.p) && [0.9, 1.5, 2.1, 2.7].some((o) => { const p = add(q.p, q.n, -o); return world.paved(...p) && world.footway(...p); });
   if (!all) pieces = pieces.flatMap((piece) => {
     const out = []; let run = null, last = null;
     for (const q of path) {
       if (q.s < piece.from - 1e-6 || q.s > piece.to + 1e-6) continue;
-      if ([0.5, 0.9].every((d) => wasRoad(add(q.p, q.n, d)))) { run = null; last = null; continue; }
+      if ([0.5, 0.9].every((d) => wasRoad(add(q.p, q.n, d))) || inFront(q)) { run = null; last = null; continue; }
       // (Nor where a piece from the junction next to it lies already: the two meet.)
       if (world.laid?.(...q.p)) { if (run) run.to = q.s; run = null; last = q.s; continue; }
       if (!run) out.push(run = { from: last ?? (out.length || q.s > piece.from + 0.6 ? q.s : piece.from), to: q.s, spans: [] });
@@ -293,6 +296,8 @@ export function planLine(line, closed, world, C = OUTLINE, said = {}) {
     if (pieces.some((q) => a.s > q.from - 1e-6 && b.s < q.to + 1e-6) || b.s - a.s < 0.05 || !world.onKerb(...a.p) || !world.onKerb(...b.p)) continue;
     let out = 0;
     for (let o = 0.25; o <= C.stray_m; o += 0.25) { const p = add(a.p, a.n, -o), q = add(b.p, b.n, -o); if ([p, q].some((v) => !inShapes(...v, world.road) || world.island(...v) || (o > 0.3 && world.onKerb(...v)))) { if (o > 0.3 && [p, q].some((v) => world.onKerb(...v))) out = 0; break; } out = o; }
+    // (Walk that a mapped footway runs on is real, whatever the road's width says.)
+    if (out && world.footway && [0.3, 0.6, 0.9].some((t) => { const m = add(a.p, sub(b.p, a.p), 0.5), w = add(m, a.n, -out * t); return world.paved(...w) && world.footway(...w); })) out = 0;
     // (Steps in a row that are cleared as far, on one straight line, are one strip.)
     const was = clears[clears.length - 1];
     if (out && was && was.b === a && was.out === out && dot(was.a.n, b.n) > 0.99999 && Math.abs(cross(sub(a.p, was.a.p), unit(sub(b.p, was.a.p)))) < 0.002) was.b = b;

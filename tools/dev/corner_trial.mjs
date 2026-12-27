@@ -78,7 +78,10 @@ for (const s of WAYS.lanes || []) { const h = Math.max(s[4], s[5], s[6]); put8(M
 for (const box of WAYS.boxes || []) put8(Math.min(...box.map((p) => p[0])), Math.max(...box.map((p) => p[0])), Math.min(...box.map((p) => p[1])), Math.max(...box.map((p) => p[1])), { box });
 const at8 = (x, z) => laneCells.get(`${Math.floor(x / 8)}:${Math.floor(z / 8)}`) || [];
 const onLane = (x, z) => at8(x, z).some(({ s }) => { if (!s) return false; const dx = s[2] - s[0], dz = s[3] - s[1], L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / L)); return Math.hypot(x - s[0] - dx * t, z - s[1] - dz * t) < s[5] + (s[6] - s[5]) * t; });
+// (The mapped footways, from the map itself.)
+const MAP = JSON.parse(readFileSync(resolve(ROOT, "docs/sf-corridor-3d.json"))), midLat = (MAP.bbox.south + MAP.bbox.north) / 2, midLon = (MAP.bbox.west + MAP.bbox.east) / 2;
 const page = {
+  DATA: { ways: MAP.ways.filter((w) => /^(sidewalk|path)$/.test(w.kind)) }, xy: (lon, lat) => [(lon - midLon) * 111320 * Math.cos(midLat * Math.PI / 180), (lat - midLat) * 111320],
   THREE, STREET_CORNERS, STREET_OUTLINE, STREET_PLANS, POLYGON_CLIPPING, CROSSING_RAMPS, CROSSING_PAD_ABOVE_M: 0.004,
   // (The streets as tools/dev/trial_roads.mjs wrote them: their lines and widths, or the road as drawn.)
   streetRoads: () => WAYS, groups, HEADSET: false, ROAD_TOP_M: ROAD, APRON_FLARE_M: 0.6, MERGE_TILE_M: 400, WALK_UV_M: 1.8288,

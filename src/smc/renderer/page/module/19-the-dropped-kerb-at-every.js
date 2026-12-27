@@ -736,6 +736,12 @@ function* planStreetCornersSteps(spots = streetSpots(), known = new Map()) {
     }
     return last;
   };
+  // The mapped footways, by 8 m: old walk that one runs on is real, and stays.
+  const footCells = new Map(), footway = (x, z) => (footCells.get(Math.floor(x / 8) * 1048576 + Math.floor(z / 8)) || []).some(([a, b]) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) < 0.6; });
+  for (const way of DATA.ways) if (/^(sidewalk|path)$/.test(way.kind) && way.points) for (let i = 1; i < way.points.length; i += 1) {
+    const [a, b] = [way.points[i - 1], way.points[i]].map((q) => { const [x, y] = xy(...q); return [x, -y]; });
+    for (let u = Math.floor((Math.min(a[0], b[0]) - 0.6) / 8); u <= Math.floor((Math.max(a[0], b[0]) + 0.6) / 8); u += 1) for (let v = Math.floor((Math.min(a[1], b[1]) - 0.6) / 8); v <= Math.floor((Math.max(a[1], b[1]) + 0.6) / 8); v += 1) { const k = u * 1048576 + v; if (!footCells.has(k)) footCells.set(k, []); footCells.get(k).push([a, b]); }
+  }
   // Where a piece's kerb lies already, by tenths of a metre.
   const lines = new Set(), tenth = (x, z) => Math.round(x * 10) * 4194304 + Math.round(z * 10), laid = (x, z) => [-0.1, 0, 0.1].some((a) => [-0.1, 0, 0.1].some((b) => lines.has(tenth(x + a, z + b))));
   const mark = (path) => { for (let i = 1; i < path.length; i += 1) { const [a, b] = [path[i - 1].p, path[i].p], k = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.1) || 1; for (let j = 0; j <= k; j += 1) lines.add(tenth(a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k)); } };
@@ -776,7 +782,7 @@ function* planStreetCornersSteps(spots = streetSpots(), known = new Map()) {
     try { edges = STREET_OUTLINE.roadwayRings(POLYGON_CLIPPING, here, nodes.filter((n) => Math.hypot(n[0] - spot.x, n[1] - spot.z) < R * 1.5), [spot.x, spot.z], O, rings, bulbs); edgeLines = STREET_OUTLINE.outlineLines(edges); }
     catch (error) { S.refused["no outline"] = (S.refused["no outline"] || 0) + 1; continue; }
     const world = { pads: padsAt(spot, R), ramps: KERB_RULES.ramps.filter((r) => Math.hypot(r.kerb[0] - spot.x, r.kerb[1] - spot.z) < R),
-      road: edges.road || [], clip: POLYGON_CLIPPING, walkDepth, onKerb: kerbAt, paved: (x, z) => pavementSurfaceAt(x, z) !== null, strips: STREET_STRAYS, thorns: STREET_THORNS, opening: (x, z) => insideCarriageway(x, z, 0), lane: (x, z) => insideCarriageway(x, z, 0) || insideJunctionBox(x, z), laid, island: (x, z) => Boolean(surveyedIslandAt(x, z)), mine: (x, z) => nearestSpot(x, z) === spot };
+      road: edges.road || [], clip: POLYGON_CLIPPING, walkDepth, onKerb: kerbAt, paved: (x, z) => pavementSurfaceAt(x, z) !== null, strips: STREET_STRAYS, thorns: STREET_THORNS, opening: (x, z) => insideCarriageway(x, z, 0), lane: (x, z) => insideCarriageway(x, z, 0) || insideJunctionBox(x, z), footway, laid, island: (x, z) => Boolean(surveyedIslandAt(x, z)), mine: (x, z) => nearestSpot(x, z) === spot };
     for (const { line, closed } of edgeLines) for (const plan of STREET_OUTLINE.planLine(line, closed, world, O, said)) {
       STREET_OUTLINE.finishPlan(plan, triangulate, { island: surveyedIslandAt, road: edges.road || [] });
       if (!plan.pieces.length) { (said.left ||= []).push([...plan.K, "no shape"]); continue; }
