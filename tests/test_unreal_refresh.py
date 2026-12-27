@@ -1,6 +1,5 @@
 """A finished Unreal city's looks and grass squares, brought up to docs/183 where they stand."""
 
-import json
 import re
 import struct
 import sys
