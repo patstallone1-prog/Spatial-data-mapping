@@ -48,14 +48,19 @@ class Ears:
         from transformers import AutoProcessor, WhisperForConditionalGeneration
         import torchaudio
         self.card, name = card, "distil-whisper/distil-large-v3"
+        self.kind = torch.float16 if "cuda" in card else torch.float32
         self.proc = AutoProcessor.from_pretrained(name)
-        self.model = WhisperForConditionalGeneration.from_pretrained(name, torch_dtype=torch.float16, attn_implementation="sdpa").to(card).eval()
+        self.model = WhisperForConditionalGeneration.from_pretrained(name, torch_dtype=self.kind, attn_implementation="sdpa").to(card).eval()
         bundle = torchaudio.pipelines.WAV2VEC2_ASR_BASE_960H
         self.ctc, self.labels, self.F = bundle.get_model().to(card).eval(), bundle.get_labels(), torchaudio.functional
         self.voice = None
         if speaker:
-            from speechbrain.inference.speaker import EncoderClassifier
-            self.voice = EncoderClassifier.from_hparams("speechbrain/spkr-ecapa-voxceleb", run_opts={"device": card}, savedir=f"/tmp/ecapa{str(card)[-1]}")
+            # (WeSpeaker's ResNet34, CC-BY 4.0: it only measures, nothing of it is in what is recorded.)
+            import onnxruntime
+            from huggingface_hub import hf_hub_download
+            asked = onnxruntime.SessionOptions()
+            asked.intra_op_num_threads = 1
+            self.voice = onnxruntime.InferenceSession(hf_hub_download("Wespeaker/wespeaker-voxceleb-resnet34-LM", "voxceleb_resnet34_LM.onnx"), asked, providers=["CPUExecutionProvider"])
 
     @staticmethod
     def low(clips):
@@ -65,7 +70,7 @@ class Ears:
     def text(self, low, size=48):
         out = []
         for i in range(0, len(low), size):
-            x = self.proc(low[i:i + size], sampling_rate=16000, return_tensors="pt").input_features.to(self.card, torch.float16)
+            x = self.proc(low[i:i + size], sampling_rate=16000, return_tensors="pt").input_features.to(self.card, self.kind)
             ids = self.model.generate(x, max_new_tokens=100, language="en", task="transcribe", num_beams=1)
             out += [t.strip() for t in self.proc.batch_decode(ids, skip_special_tokens=True)]
         return out
@@ -94,13 +99,14 @@ class Ears:
         except Exception:
             return []
 
-    @torch.inference_mode()
     def who(self, low):
         """One unit vector a clip: the same person's lie close together."""
-        out = []
+        from torchaudio.compliance import kaldi
+        out, name = [], self.voice.get_inputs()[0].name
         for a in low:
             x = np.concatenate([a] * max(1, int(np.ceil(16000 * 1.5 / max(1, len(a))))))           # (a word is too short to know anybody by)
-            v = self.voice.encode_batch(torch.from_numpy(x)[None].to(self.card))[0, 0].float().cpu().numpy()
+            f = kaldi.fbank(torch.from_numpy(np.asarray(x, np.float32))[None] * 32768, num_mel_bins=80, frame_length=25, frame_shift=10, sample_frequency=16000, window_type="hamming", dither=0.0)
+            v = np.asarray(self.voice.run(None, {name: (f - f.mean(0)).numpy()[None]})[0]).reshape(-1)
             out.append(v / np.linalg.norm(v))
         return out
 
@@ -183,6 +189,9 @@ class Maker:
         return p
 
     def say(self, texts, prompts, instruct=None, seconds=12):
+        return self.halved(lambda x, p, i: self._say(x, p, i if instruct else None, seconds), texts, prompts, instruct or [None] * len(texts))
+
+    def _say(self, texts, prompts, instruct=None, seconds=12):
         kw = {}
         if instruct:
             kw["instruct_ids"] = [self.m._tokenize_texts([self.m._build_instruct_text(i)])[0] for i in instruct]
