@@ -23,6 +23,8 @@ import voice as VO  # noqa: E402
 AT = Path(sys.argv[1])
 WINDOW, KIN = 480, .22          # (KIN: less like the person than this, and it is somebody else)
 FULL = int(os.environ.get("KERBSIDE_BATCH", "48"))
+#: How a voice is kept and a moment acted: "mood", said from the moment's own clip; "told", from the anchor, with the moment in words.
+WAY = os.environ.get("KERBSIDE_WAY", "mood")
 
 
 def finished(raw, words, table, job):
@@ -54,8 +56,10 @@ def main():
         if voice not in prompts:
             prompts[voice] = maker.prompt(sf.read(AT / "refs" / f"{voice}.flac", dtype="float32")[0], Q.ANCHOR)
         key = f"{voice}.{moment}"
+        if WAY == "told":
+            return prompts[voice]
         if key not in prompts:
-            prompts[key] = maker.prompt(sf.read(AT / "refs" / f"{key}.flac", dtype="float32")[0], refs["moments"][key]["text"], prompts[voice] if refs.get("anchored", True) else None)
+            prompts[key] = maker.prompt(sf.read(AT / "refs" / f"{key}.flac", dtype="float32")[0], refs["moments"][key]["text"])
         return prompts[key]
 
     made = bad = again = 0
@@ -66,7 +70,7 @@ def main():
         """A batch said and heard; what will not do is returned."""
         nonlocal made, bad, speech, heard_s
         text = [VO.spoken({"t": j["text"]}) for j in part]
-        w = maker.say(text, [prompt(j["voice"], j["moment"]) for j in part], None, 2.5 + max(len(t.split()) for t in text) * .62)
+        w = maker.say(text, [prompt(j["voice"], j["moment"]) for j in part], [S.told(table, j["voice"], j["moment"]) for j in part] if WAY == "told" else None, 2.5 + max(len(t.split()) for t in text) * .62)
         t = time.time()
         low = Q.Ears.low(w)
         said = ears.text(low)
