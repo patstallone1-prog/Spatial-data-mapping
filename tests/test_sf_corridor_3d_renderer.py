@@ -272,7 +272,7 @@ def test_renderer_clamps_wide_right_of_way_fallbacks() -> None:
     assert 'const measured = way._spans !== undefined || MEASURED_ROAD_SOURCES.has(way.road_source);' in source
     # A width read from the city's kerb profile or the lidar's along the way is measured too.
     assert ('const MEASURED_ROAD_SOURCES = new Set(["curb_geometry", "official_curbs", '
-            '"divided_half", "tunnel_cut", "curb_profile", "lidar_profile"]);') in source
+            '"divided_half", "tunnel_cut", "curb_profile", "lidar_profile", "footway_gap"]);') in source
     assert "const sourceCap = measured ? MAX_RENDER_ROAD_M : MAX_INFERRED_ROAD_M;" in source
     # The lane cap is for inferred widths; a width measured between the kerbs keeps it.
     assert "const laneCap = lanes && !measured" in source
