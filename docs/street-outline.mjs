@@ -17,6 +17,8 @@ export const OUTLINE = {
   bare_m: 0.6,                          // walk without a kerb, this much of it, gets one
   chunk_m: 11,                          // a hole in the street's walk no longer than this is closed
   thorn_m: 9,                           // ground without a walk between two road lines, no longer than this, is roadway
+  swell_m: 16, swell_deep_m: 5,         // walk left out in the road where two roads of one street join, no longer and no deeper: roadway
+  pocket_m: 3.2,                        // road let into the walk there with a mouth no wider than this: walk
   walked: 0.3,                          // a piece is laid where a walk was, along this share of it at least
  
   hole_m2: 14,                          // ground wholly inside the roadway smaller than this is roadway
@@ -88,7 +90,7 @@ export function roadwayRings(clip, roads, nodes, at, C = OUTLINE, rings = [], bu
     found.push((area(open) > 0) === (k === 0) ? open : open.reverse());
   });
   const onBox = (p, q) => [0, 1].some((a) => [box[0][a], box[2][a]].some((v) => Math.abs(p[a] - v) < 0.01 && Math.abs(q[a] - v) < 0.01));
-  return Object.assign(found.map((ring) => ({ ring, edge: ring.map((p, i) => onBox(p, ring[(i + 1) % ring.length])) })), { road: got });
+  return Object.assign(found.map((ring) => ({ ring, edge: ring.map((p, i) => onBox(p, ring[(i + 1) % ring.length])) })), { road: got, bulbs: taken });
 }
 //: The roadway's edges as open lines (a whole ring where it never meets the square), each { line, closed }.
 export function outlineLines(rings) {
@@ -145,6 +147,37 @@ function noThorns(pts, world, C) {
   }
   return pts;
 }
+//: The line without the swellings where two roads of one street join: the end of a wide road is cut square, and beside a
+//: narrower or a bent one a wedge of walk was left standing in the street, or a pocket of road in the walk. The kerb goes
+//: straight across. A mapped extension, a footway or a crossing's landing is none, nor what one road's own width does.
+function noSwells(pts, world, C) {
+  const { roads } = world; if (!roads) return pts;     // (whose width it is cannot be told)
+  const along = (p) => roads.filter((l) => l.some((b, i) => { if (!i) return false; const a = l[i - 1], w = sub(b, a), L2 = dot(w, w) || 1, t = Math.max(0, Math.min(1, dot(sub(p, a), w) / L2)); return Math.abs(Math.hypot(...sub(p, add(a, w, t))) - a[2] - (b[2] - a[2]) * t) < 0.15; }));
+  for (let i = 1; i + 2 < pts.length; i += 1) for (let j = Math.min(pts.length - 2, i + 9); j > i + 1; j -= 1) {
+    const a = pts[i], b = pts[j], w = sub(b, a), L = Math.hypot(...w);
+    if (L > C.swell_m || L < 0.5) continue;
+    const u = unit(w), from = sub(a, pts[i - 1]), to = sub(pts[j + 1], b);
+    if (Math.hypot(...from) < 2 || Math.hypot(...to) < 2 || dot(unit(from), u) < 0.9 || dot(unit(to), u) < 0.9) continue;
+    const ring = pts.slice(i, j + 1), off = ring.slice(1, -1).map((p) => cross(u, sub(p, a))), out = Math.min(...off) > -0.05 && Math.max(...off) > 0.3 && Math.max(...off) < C.swell_deep_m, pocket = Math.max(...off) < 0.05 && Math.min(...off) < -0.5 && Math.min(...off) > -C.swell_deep_m && L < C.pocket_m;
+    if (!out && !pocket) continue;
+    if (out) {
+      // (The street's own bow has no sharp point; one road's own width is the city's.)
+      if (!ring.slice(1, -1).some((p, k) => dot(unit(sub(p, ring[k])), unit(sub(ring[k + 2], p))) < 0.6)) continue;
+      const [m, n] = [add(a, unit(from), -1), add(b, unit(to), 1)].map(along);
+      if (m.some((l) => n.includes(l))) continue;
+      if ((world.bulbs || []).some((poly) => poly.some((r) => ring.some((p) => inRing(...p, r)) || r.some((p) => inRing(...p, ring))))) continue;
+      if (world.pads.some((pad) => pad.some((p) => inRing(...p, ring)))) continue;
+      const mid = ring.reduce((c, p) => add(c, p, 1 / ring.length), [0, 0]);
+      if (world.footway?.(...mid) && world.paved(...mid)) continue;
+      world.thorns?.push(ring); world.strips?.push(hull(ring)); world.road.push([ring]);
+    } else {
+      (world.filled ||= []).push(ring);
+      try { world.road = world.clip.difference(world.road, [ring]); } catch { continue; }
+    }
+    pts = [...pts.slice(0, i + 1), ...pts.slice(j)]; break;
+  }
+  return pts;
+}
 //: A line with its small wrinkles gone: points nearly on the way between their neighbours, and steps in the street's
 //: width drawn out to a taper.
 export function plainLine(line, C = OUTLINE) {
@@ -171,6 +204,8 @@ export function plainLine(line, C = OUTLINE) {
  *   paved(x, z) whether walk is laid there; strips: list to put what is to be cleared between the pieces;
  *   onKerb(x, z) whether the old kerb lies there within ``same_m``; opening(x, z) whether a lane or a lot's way in crosses the walk there;
  *   lane(x, z) whether that was roadway before, lanes and junctions' middles too;
+ *   roads: the roads about it, as roadwayRings takes them; bulbs: the extensions' ground (roadwayRings' ``bulbs``), walk
+ *   though the street's width runs over it;
  *   footway(x, z) whether a mapped footway runs there;
  *   laid(x, z) whether another piece's kerb lies there already;
  *   island(x, z) whether a median or an island stands there.
@@ -181,7 +216,7 @@ export function planLine(...given) { const steps = planLineSteps(...given); for 
 export function* planLineSteps(line, closed, world, C = OUTLINE, said = {}) {
   let pts = plainLine(line, C);
   pts = noLoops(noSlits(pts, C, world.paved), C);
-  if (!closed) pts = noThorns(pts, world, C);
+  if (!closed) pts = noThorns(noSwells(pts, world, C), world, C);
   let all = null;
   if (closed) {
     // (A ring is opened half way along its longest side, so that no turn is at its seam.)
@@ -223,6 +258,7 @@ export function* planLineSteps(line, closed, world, C = OUTLINE, said = {}) {
     return best || least;
   });
   // The whole edge as a path: straight, round, straight, a station every half metre; where along it each turn is.
+  const deepAt = (p, nn) => { let k = 0; if (world.bulbs?.length) while (k < C.depth_most_m && inShapes(...add(p, nn, k + 0.3), world.bulbs)) k += 0.3; return k ? Math.max(k + 0.2, k + world.walkDepth(...add(p, nn, k), ...nn)) : world.walkDepth(...p, ...nn); };
   const path = [], spans = [];
   let run = 0;
   const lay = (p, nn, side, turn) => { const q = path[path.length - 1]; if (q) { const d = Math.hypot(...sub(p, q.p)); if (d < 1e-3) return; run += d; } path.push({ p, n: nn, side, turn, s: run }); };
@@ -235,7 +271,9 @@ export function* planLineSteps(line, closed, world, C = OUTLINE, said = {}) {
   const straight = (i, from, to) => { const k = Math.max(1, Math.ceil((to - from) / C.station_m)); for (let j = 0; j <= k; j += 1) lay(add(at(i), u[i], from + (to - from) * j / k), into[i], i, false); };
   for (let i = 0; i < sides; i += 1) { straight(i, turns[i % n]?.T || 0, L[i] - (turns[(i + 1) % n]?.T || 0)); if (i + 1 < sides || closed) round(turns[(i + 1) % n]); }
   // Where the street has a walk and no kerb to be seen, or a chunk of its walk is missing, though it does not turn.
-  const behind = (q) => world.paved(...add(q.p, q.n, 0.4)) || world.paved(...add(q.p, q.n, 1)), walks = path.map(behind);
+  // (A mapped extension's ground is walk, laid or not; the walk behind it goes on from it.)
+  const mapped = (q, d) => (world.bulbs?.length ? inShapes(...add(q.p, q.n, d), world.bulbs) : false);
+  const behind = (q) => world.paved(...add(q.p, q.n, 0.4)) || world.paved(...add(q.p, q.n, 1)) || mapped(q, 0.4), walks = path.map(behind);
   const faults = path.map((q, i) => (walks[i] ? !(world.onKerb(...q.p) && !world.paved(...add(q.p, q.n, 0.06))) : null));
   for (let i = 0; i < path.length; i += 1) {
     if (faults[i] !== null) continue;
@@ -283,7 +321,7 @@ export function* planLineSteps(line, closed, world, C = OUTLINE, said = {}) {
   // (Every turn a piece goes round is its own, whoever asked for it: the road in front of the round is its to lay.)
   for (const p of pieces) for (const q of spans) if (q.t && q.from > p.from && q.to < p.to && !p.spans.includes(q)) p.spans.push(q);
   // No piece takes roadway beyond a turn's own round (a lane's mouth, a junction's middle): there the old edge stays.
-  const own = turns.filter((t) => t && !t.soft), byTurn = (p) => own.some((t) => Math.hypot(...sub(p, t.V)) < C.radius_m + 0.5), lane = world.lane || (() => false), wasRoad = (p) => lane(...p) && !world.paved(...p) && !byTurn(p);
+  const own = turns.filter((t) => t && !t.soft), byTurn = (p) => own.some((t) => Math.hypot(...sub(p, t.V)) < C.radius_m + 0.5), given = [...(world.bulbs || []), ...(world.filled || []).map((q) => [q])], lane = (x, z) => Boolean(world.lane?.(x, z)) && !inShapes(x, z, given), wasRoad = (p) => lane(...p) && !world.paved(...p) && !byTurn(p);
   // (Nor walk that is really walked on: a mapped footway out in front of the kerb as the road's width would have it.)
   // (Nor walk that stands further out than may be taken: a strip of it would be left in the road by itself.)
   const standsOut = (q) => (Boolean(world.footway) && !byTurn(q.p) && [0.9, 1.5, 2.1, 2.7].some((o) => { const p = add(q.p, q.n, -o); return world.paved(...p) && world.footway(...p); })) || [0.9, 1.8, 2.7, C.stray_m + 0.3].every((o) => world.paved(...add(q.p, q.n, -o)));
@@ -364,7 +402,7 @@ export function* planLineSteps(line, closed, world, C = OUTLINE, said = {}) {
     // Each side's depth: the middle one of the walk's depths along it.
     const order = [...new Set(mine.map((q) => q.side))], depth = new Map();
     for (const side of order) {
-      const got = mine.filter((q) => q.side === side && !q.turn).filter((q, i, l) => l.length < 7 || i % 3 === 1).map((q) => world.walkDepth(...q.p, ...into[side])).filter((d) => d > 0.4).sort((a, b) => a - b);
+      const got = mine.filter((q) => q.side === side && !q.turn).filter((q, i, l) => l.length < 7 || i % 3 === 1).map((q) => deepAt(q.p, into[side])).filter((d) => d > 0.4).sort((a, b) => a - b);
       depth.set(side, got.length ? Math.max(C.depth_least_m, Math.min(C.depth_most_m, got[got.length >> 1])) : null);
     }
     const known = [...depth.values()].filter(Boolean), has = mine.filter(behind).length;

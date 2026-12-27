@@ -202,3 +202,26 @@ test("a street is looked at in short parts, and only where it is the page's own 
   assert.deepEqual(stretches(road, (x) => x < 95).flat().filter((p) => p[0] > 101), []);
   assert.deepEqual(stretches([[-100, 0, 5], [100, 0, 5]], (x) => Math.abs(x) < 10).length, 1, "a long segment that crosses it");
 });
+
+test("where two roads of one street join the kerb runs straight across: no wedge of walk, no pocket of road", () => {
+  // As at (-1541, -928): the square end of a wide road beside a narrower one that bends in to it.
+  const wide = [[-14, 0, 12], [-16, -40, 12]], bent = [[-7, 45, 6.9], [-7.4, 9, 6.9], [-8, 7.5, 6.9], [-14, 0, 6.9]];
+  const depth = (roads, bulbs = []) => {
+    const edges = roadwayRings(clip, roads, [], [-6, 4], OUTLINE, [], bulbs), world = { pads: [], ramps: [], road: edges.road, roads, bulbs: edges.bulbs, clip, strips: [], thorns: [], paved: (x, z) => !inShapes(x, z, edges.road) && x > -4 && x < 5, walkDepth: () => 3, onKerb: () => false, opening: () => false, lane: () => false, island: () => false };
+    const plans = outlineLines(edges).filter(({ line }) => line.some((p) => p[0] > -4 && Math.abs(p[1]) < 12)).flatMap(({ line, closed }) => planLine(line, closed, world, OUTLINE, {}));
+    return { world, xs: plans.flatMap((p) => p.path.map((q) => q.p)).filter((p) => p[1] > -8 && p[1] < 14).sort((a, b) => a[1] - b[1]).map((p) => p[0]) };
+  };
+  const { xs } = depth([wide, bent]);
+  assert.ok(xs.length > 10 && Math.max(...xs) - Math.min(...xs) < 3.2, `from ${Math.min(...xs)} to ${Math.max(...xs)}`);
+  // (One curve: it never turns back by more than a hand.)
+  let far = xs[0]; for (const x of xs) { far = Math.max(far, x); assert.ok(far - x < 0.15, `back by ${far - x}`); }
+  // As at (-344, 179): an extension begins two metres past the end of a road that is as narrow, and the full width shows between.
+  const south = [[0, 0, 6], [0, 40, 6]], north = [[3, 0.5, 6.2], [3, -40, 6.2]], bulb = [{ K: [-6, 2], sides: [{ dir: [0, 1], into: [-1, 0], bulb: 0, run: 10 }, { dir: [0, 1], into: [1, 0], bulb: 3, run: 22 }] }];
+  const edges = roadwayRings(clip, [south, north], [], [0, 0], OUTLINE, [], bulb), world = { pads: [], ramps: [], road: edges.road, roads: [south, north], bulbs: edges.bulbs, clip, strips: [], thorns: [], paved: (x) => x < -6, walkDepth: () => 3, onKerb: () => false, opening: () => false, lane: (x, z) => Math.abs(x) < 6, island: () => false };
+  const plans = outlineLines(edges).flatMap(({ line, closed }) => planLine(line, closed, world, OUTLINE, {}));
+  // (The extension has a kerb of its own all along, though no walk was laid on it, and a walk as deep as it stands out.)
+  const kerb = plans.flatMap((p) => p.path.map((q) => q.p)).filter((p) => p[0] < 0 && p[1] > 3 && p[1] < 24);
+  assert.ok(edges.bulbs.length && kerb.length > 30 && kerb.every((p) => Math.abs(p[0] + 2.7) < 0.2), `${kerb.length} steps of kerb along the extension`);
+  assert.ok(plans.some((p) => p.walk.some((rings) => inShapes(-5.8, 12, [rings]))));
+  assert.ok(plans.every((p) => p.path.every((q) => q.p[0] > 0 || q.p[0] > -4 || q.p[1] > 20)), "the kerb goes round the pocket");
+});

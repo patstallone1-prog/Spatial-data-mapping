@@ -822,12 +822,12 @@ function* planStreetCornersSteps(spots = streetSpots(), known = new Map()) {
     try { edges = STREET_OUTLINE.roadwayRings(POLYGON_CLIPPING, here, nodes.filter((n) => Math.hypot(n[0] - spot.x, n[1] - spot.z) < R * 1.5), [spot.x, spot.z], O, rings, bulbs); edgeLines = STREET_OUTLINE.outlineLines(edges); }
     catch (error) { S.refused["no outline"] = (S.refused["no outline"] || 0) + 1; continue; }
     const world = { pads: padsAt(spot, R), ramps: KERB_RULES.ramps.filter((r) => Math.hypot(r.kerb[0] - spot.x, r.kerb[1] - spot.z) < R),
-      road: edges.road || [], clip: POLYGON_CLIPPING, walkDepth, onKerb: kerbAt, paved: (x, z) => pavementSurfaceAt(x, z) !== null, strips: STREET_STRAYS, thorns: STREET_THORNS, opening: (x, z) => insideCarriageway(x, z, 0), lane: (x, z) => insideCarriageway(x, z, 0) || insideJunctionBox(x, z), footway: (x, z) => footway(x, z, 0.6) < 0.6, laid, island: (x, z) => Boolean(surveyedIslandAt(x, z)), mine: (x, z) => nearestSpot(x, z) === spot };
+      road: edges.road || [], roads: [...here], bulbs: edges.bulbs || [], clip: POLYGON_CLIPPING, walkDepth, onKerb: kerbAt, paved: (x, z) => pavementSurfaceAt(x, z) !== null, strips: STREET_STRAYS, thorns: STREET_THORNS, opening: (x, z) => insideCarriageway(x, z, 0), lane: (x, z) => insideCarriageway(x, z, 0) || insideJunctionBox(x, z), footway: (x, z) => footway(x, z, 0.6) < 0.6, laid, island: (x, z) => Boolean(surveyedIslandAt(x, z)), mine: (x, z) => nearestSpot(x, z) === spot };
     yield;
     for (const { line, closed } of edgeLines) {
       for (const plan of yield* STREET_OUTLINE.planLineSteps(line, closed, world, O, said)) {
         yield;
-        STREET_OUTLINE.finishPlan(plan, triangulate, { island: surveyedIslandAt, road: edges.road || [] });
+        STREET_OUTLINE.finishPlan(plan, triangulate, { island: surveyedIslandAt, road: world.road });
         if (!plan.pieces.length) { (said.left ||= []).push([...plan.K, "no shape"]); continue; }
         take(plan);
       }

@@ -145,11 +145,32 @@ def test_warning_panel_stands_clear_of_the_carriageway_at_a_skew_kerb_and_keeps_
         # The frame the ramp under it is built from (docs/103, module 19 crossingRampDrops).
         assert abs(pad["outX"] ** 2 + pad["outZ"] ** 2 - 1) < 1e-9
         assert abs(pad["outX"] * pad["acrossX"] + pad["outZ"] * pad["acrossZ"]) < 1e-9
-    body = _extract("addTactileWarningPad", js)
+    body = _extract("placeTactilePad", js) + _extract("addTactileWarningPad", js)
     # No concrete decal laid over the squares round the pad: the ramp under it is the walk itself.
     assert "addCrossingLandingPad" not in body and "crossingLandingCorners" not in js
     # A pad that would lie on another crossing's slides along its kerb; it is never shared.
     assert "tactilePadStats.slid += 1" in body and "tactilePadFrames.push(pad)" in body
+
+
+def test_an_island_has_a_pad_at_every_crossing_that_ends_on_it_or_none():
+    js = _page_js()
+    start = js.index("const padBareIslands = (() => {")
+    code = js[start:js.index("for (const pad of deferredTactilePads) {", start)]
+    # Three crossings meet in the middle of an island: ``fit`` of their pads have room there (docs/183).
+    def bare(fit):
+        return run("\n".join([
+            "const ISLAND_LANDING_AHEAD_M=6,tactilePadStats={slid:0,unplaced:0,steppedOn:0};",
+            "const isle={name:'refuge'};function xy(x,y){return [x,y];}",
+            "function crossingEndOnDivider(){return null;}function crossingEndInRoad(){return false;}",
+            "function padOnSurveyedIsland(x,z){return Math.hypot(x,z)<3;}",
+            "function kbNearestIsland(x,z,r){return Math.hypot(x,z)<2+r?{s:{island:isle}}:null;}",
+            f"function placeTactilePad(e,b,w,taken){{return taken.length<{fit}?{{corners:[e]}}:null;}}",
+            "const deferredTactilePads=[[10,0],[0,10],[-10,0]].map(p=>({points:[p,[0,0]],width:3}));",
+            code, "console.log(JSON.stringify([padBareIslands.size,tactilePadStats.bareIslands]));",
+        ]))
+    assert bare(3) == [0, 0]
+    assert bare(1) == [1, 1]
+    assert "padBareIslands.has(padIslandOf(end, before))" in js
 
 
 def test_lane_offsets_outside_the_drawn_carriageway_are_not_painted():
