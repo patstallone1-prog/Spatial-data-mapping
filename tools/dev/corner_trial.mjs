@@ -12,6 +12,8 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import * as THREE from "../unreal/node_modules/three/build/three.module.js";
 import * as STREET_CORNERS from "../../docs/street-corners.mjs";
 import * as CROSSING_RAMPS from "../../docs/crossing-ramps.mjs";
+import * as STREET_OUTLINE from "../../docs/street-outline.mjs";
+import POLYGON_CLIPPING from "../../docs/vendor/polygon-clipping-0.15.7/index.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../.."), [from, into, list] = process.argv.slice(2), keys = list.split(";");
 const D = JSON.parse(gunzipSync(readFileSync(resolve(from, "corners.json.gz")))), ROAD = 0.06, WALK = 0.186;
@@ -59,14 +61,16 @@ for (const key of wanted) {
       const q = p.slice(t, t + 9);
       if (/^walk(_narrow)?$/.test(surface)) fill(raster.walk, q); else if (surface === "road") fill(raster.road, q);
     }
-    if (["walk", "walk_narrow", "kerb", "road"].includes(surface)) meshOf(surface, p); else rest.push([surface, p]);
+    if (["walk", "walk_narrow", "kerb", "road", "tactile_warning"].includes(surface)) meshOf(surface, p); else rest.push([surface, p]);
   }
 }
 // ---- what the page gives module 19 ----
 const kerbs = new Map(), kc = (x, z) => `${Math.floor(x / 4)}:${Math.floor(z / 4)}`;
 for (const c of D.corners) for (const [k, l] of [["kerbA", c.a], ["kerbB", c.b]]) for (const p of c[k]) if (p) { const q = { x: p[0], z: p[1], nx: p[2], nz: p[3], dx: l.dx, dz: l.dz }; if (!kerbs.has(kc(q.x, q.z))) kerbs.set(kc(q.x, q.z), []); kerbs.get(kc(q.x, q.z)).push(q); }
 const page = {
-  THREE, STREET_CORNERS, CROSSING_RAMPS, groups, HEADSET: false, ROAD_TOP_M: ROAD, APRON_FLARE_M: 0.6, MERGE_TILE_M: 400, WALK_UV_M: 1.8288,
+  THREE, STREET_CORNERS, STREET_OUTLINE, POLYGON_CLIPPING, CROSSING_RAMPS, CROSSING_PAD_ABOVE_M: 0.004,
+  // (The streets as tools/dev/trial_roads.mjs wrote them: their lines and widths, or the road as drawn.)
+  streetRoads: () => JSON.parse(readFileSync(resolve(from, "roads.json"))), groups, HEADSET: false, ROAD_TOP_M: ROAD, APRON_FLARE_M: 0.6, MERGE_TILE_M: 400, WALK_UV_M: 1.8288,
   KERB_PROFILE: { nose: 0.025, noseSteps: 4, batter: 0.25, face: 0.15 }, window: {}, performance,
   KERB_RULES: { ramps: RAMPS,
     drops: D.drops.map(([x, z, ox, oz, half, depth]) => { const w = half + depth + 0.6; return { x, z, ox, oz, half, depth, minX: x - w, maxX: x + w, minZ: z - w, maxZ: z + w }; }) },
@@ -90,12 +94,10 @@ Object.assign(page, { cornerLegs, cornerNeighbourAny: (leg, side) => (side === 1
 const source = readFileSync(resolve(ROOT, "src/smc/renderer/page/module/19-the-dropped-kerb-at-every.js"), "utf8");
 const cut = (a, b) => { const i = source.indexOf(a), j = source.indexOf(b, i); if (i < 0 || j < 0) throw new Error(`module 19 has no ${a}`); return source.slice(i, j); };
 const code = `const crossingRampStats = { cut: 0 };\n${cut("function* crossingRampCutSteps", "//: A ramp's walk in its own mesh")}\n${cut("const rampMaterials = new Map();", "//: How far under a drop")}\n${cut("function trianglesOutOfRamps", "//: A ramp is its own surface")}\n`
-  + `${cut("const STREET_CORNER_PLANS = [];", "// (globalThis.__kerbsideStreetCorners")}\nconst steps = layStreetCornersSteps(); let r = steps.next(); while (!r.done) r = steps.next();\nconst ends = STREET_CORNER_PLANS.map((p) => [0, 1].map((k) => [0.3, 1, 2].map((o) => +(p.top - streetCornerTop(p, p.K[0] + p.out[k][0] * p.run[k] + p.into[k][0] * o, p.K[1] + p.out[k][1] * p.run[k] + p.into[k][1] * o)).toFixed(3))));\nreturn { stats: streetCornerStats, plans: STREET_CORNER_PLANS, ends };`;
+  + `${cut("const STREET_CORNER_PLANS = [];", "// (globalThis.__kerbsideStreetCorners")}\nconst steps = layStreetCornersSteps(); let r = steps.next(); while (!r.done) r = steps.next();\nreturn { stats: streetCornerStats, plans: STREET_CORNER_PLANS };`;
 if (process.env.BEFORE) cornerLegs.length = 0;      // (as laid before, in the same flat world)
-const { stats, plans, ends } = new Function(...Object.keys(page), code)(...Object.values(page));
+const { stats, plans } = new Function(...Object.keys(page), code)(...Object.values(page));
 console.log(JSON.stringify({ ...stats, at: undefined })); for (const [x, z, why] of stats.at.slice(0, 40)) console.log(" left as laid", x, z, why);
-// (An end let down by a driveway is let down on the page's old walk too, and is a step only here, where the old walk is flat.)
-let lowEnds = 0; ends.forEach((e, i) => e.forEach((v, k) => { if (Math.max(...v) > 0.02) { lowEnds += 1; if (lowEnds < 9) console.log(" an end let down", plans[i].K.map((q) => +q.toFixed(1)), k, v, "driveway", plans[i].drops.some((d) => Math.hypot(d.x - plans[i].K[0] - plans[i].out[k][0] * plans[i].run[k], d.z - plans[i].K[1] - plans[i].out[k][1] * plans[i].run[k]) < d.half + 1.2)); } }));
 // ---- and out again, as ground-shapes tiles ----
 mkdirSync(into, { recursive: true });
 const tiles = new Map(keys.map((k) => [k, new Map()])), put = (surface, P, at) => { for (let t = 0; t < at.length; t += 3) { const v = [0, 1, 2].map((k) => at[t + k] * 3), cx = v.reduce((s, i) => s + P[i], 0) / 3, cz = v.reduce((s, i) => s + P[i + 2], 0) / 3, key = `${Math.floor(cx / 250)}:${Math.floor(cz / 250)}`, tile = tiles.get(key); if (!tile) continue; if (!tile.has(surface)) tile.set(surface, []); const [ix, iz] = key.split(":").map(Number), l = tile.get(surface); for (const i of v) l.push(Math.round((P[i] - ix * 250) * 1000), Math.round(P[i + 1] * 1000), Math.round((P[i + 2] - iz * 250) * 1000)); } };
@@ -103,4 +105,4 @@ groups.streets.traverse((o) => { if (o.isMesh) put(o.userData.surface, o.geometr
 for (const rest of others.values()) for (const [surface, p] of rest) put(surface, p, [...Array(p.length / 3).keys()]);
 for (const [key, parts] of tiles) { const rows = [...parts]; writeFileSync(resolve(into, `ground_${key.replace(":", "_")}.bin.gz`), gzipSync(Buffer.concat([Buffer.from(`${JSON.stringify({ tile: key.split(":").map(Number), tile_m: 250, parts: rows.map(([surface, l]) => ({ surface, triangles: l.length / 9 })) })}\n`), ...rows.map(([, l]) => Buffer.from(Int32Array.from(l).buffer))]))); }
 writeFileSync(resolve(into, "corners.json.gz"), gzipSync(JSON.stringify(D)));
-writeFileSync(resolve(into, "plans.json"), JSON.stringify(plans.map((p) => ({ K: p.K, radius: p.radius, run: p.run, turn: p.turn }))));
+writeFileSync(resolve(into, "plans.json"), JSON.stringify(plans.map((p) => ({ K: p.K, radius: p.radius, length: p.length, turns: p.turns, path: p.path.map((q) => q.p.map((v) => Math.round(v * 1000) / 1000)) }))));

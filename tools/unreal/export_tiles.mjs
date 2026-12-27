@@ -418,7 +418,7 @@ globalThis.__kerbsideCityGround = {
       pads: tactilePadFrames.map((p) => ({ corners: ring(p.corners), island: Boolean(p.island) })), drops: KERB_RULES.drops.map((d) => [d.x, d.z, d.ox, d.oz, d.half, d.depth].map(r2)),
       crossings: crossings.map((p) => ({ x: r2(p.x), z: r2(p.z), bearing: r2(p.bearing), length: r2(p.length), width: r2(p.width || 3.7) })),
       drains: (window.kerbsideDrainsNear?.(0, 0, 1e5) || []).filter((d) => d.kind === "drain").map((d) => ({ id: d.id, x: r2(d.x), z: r2(d.z), form: d.form, from: d.from?.map(r2) ?? null, kerb: d.kerb?.map(r2) ?? null })),
-      laid: ((p) => (p ? { laid: p.laid, wedges: p.wedges, refused: p.refused, at: p.at, ms: p.ms, triangles: p.triangles, error: p.error,
+      laid: ((p) => (p ? { laid: p.laid, junctions: p.junctions, refused: p.refused, at: p.at, ms: p.ms, triangles: p.triangles, error: p.error,
         plans: p.plans.map((q) => ({ K: q.K.map(r2), radius: r2(q.radius), tangent: r2(q.tangent), run: q.run.map(r2), step: r2(q.step), path: q.path.map((w) => w.p.map(r2)) })) } : null))(window.kerbsideStreetCorners?.()),
       waterworks: window.kerbsideWaterworks?.() ?? null };
   },
@@ -706,7 +706,7 @@ async function main() {
   if (GROUND_ONLY || flag("--ground-shapes", null)) {
     const c = globalThis.kerbsideStreetCorners?.() || globalThis.window?.kerbsideStreetCorners?.();
     console.log(`street corners: ${JSON.stringify(c && { ...c, at: undefined, plans: c.plans.length })}`);
-    if (!c || c.error || !(c.laid > c.wedges * 0.2)) { console.error("the street corners were not laid"); process.exit(3); }
+    if (!c || c.error || !(c.laid > c.junctions * 0.5)) { console.error("the street corners were not laid"); process.exit(3); }
   }
   // The ground layer and the furniture load after the first frame; give them a moment.
   for (let i = 0; i < 100 && !(k.groups.ground.children.length > 3); i += 1) await new Promise((r) => setTimeout(r, 100));
