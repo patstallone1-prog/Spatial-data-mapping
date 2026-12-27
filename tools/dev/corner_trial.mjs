@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
-import * as THREE from "../unreal/node_modules/three/build/three.module.js";
+import * as THREE from "../../docs/vendor/three-0.160.0/three.module.min.js";
 import * as STREET_CORNERS from "../../docs/street-corners.mjs";
 import * as CROSSING_RAMPS from "../../docs/crossing-ramps.mjs";
 import * as STREET_OUTLINE from "../../docs/street-outline.mjs";

@@ -1,7 +1,7 @@
 // The street's one outline: the kerb, the walk and the road from one line (docs/street-outline.mjs, docs/184).
 import test from "node:test";
 import assert from "node:assert/strict";
-import * as THREE from "../tools/unreal/node_modules/three/build/three.module.js";
+import * as THREE from "../docs/vendor/three-0.160.0/three.module.min.js";
 import clip from "../docs/vendor/polygon-clipping-0.15.7/index.mjs";
 import { OUTLINE, bulbRings, finishPlan, inShapes, lotStrips, mouthStrips, outlineLines, planLine, roadwayRings } from "../docs/street-outline.mjs";
 import { cornerKerb, cornerWalk } from "../docs/street-corners.mjs";
