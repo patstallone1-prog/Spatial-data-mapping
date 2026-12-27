@@ -27,3 +27,13 @@ def test_right_however_it_is_spelt(want, heard):
 ])
 def test_other_words_are_wrong(want, heard):
     assert not passes(want, heard)
+
+
+def test_the_last_sound_of_a_word_is_not_cut():
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("soundfile")
+    from voice import rings_out
+    word = [.5] * 20 + [.01] * 9 + [.3] * 8 + [.01] * 40
+    assert rings_out(np.array(word), .05, 18) == 37, "a t: silence, then its sound"
+    assert rings_out(np.array([.5] * 20 + [.01] * 40 + [.4] * 20), .05, 18) == 20, "what comes long after is not of the word"
+    assert rings_out(np.array([.5] * 300), .05, 18) == 108, "nor does it ring for ever"

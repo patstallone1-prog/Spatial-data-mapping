@@ -14,6 +14,7 @@ import librosa
 import numpy as np
 import torch
 
+import voice as VO
 from heard import allowed, wrong
 
 RATE = 24000
@@ -124,9 +125,7 @@ def tidy(a, words):
     hop = RATE // 100
     rms = np.array([np.sqrt(np.mean(a[i:i + hop] ** 2)) for i in range(0, len(a), hop)])
     floor, end = max(.006, rms.max() * .05), words[-1][2]
-    k = int(end * 100)
-    while k < len(rms) and rms[k] > floor and k < (end + .9) * 100:       # (the word's own tail rings out)
-        k += 1
+    k = VO.rings_out(rms, floor, int(end * 100))
     head, tail = max(0, int((words[0][1] - .12) * RATE)), min(len(a), int((k + 6) * hop))
     cut = head / RATE + (len(a) - tail) / RATE
     return a[head:tail], [[w, round(p - head / RATE, 2), round(q - head / RATE, 2)] for w, p, q in words], round(cut, 2)

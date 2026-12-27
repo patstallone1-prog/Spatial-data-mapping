@@ -254,6 +254,20 @@ def loudness(audio):
     return float(-0.691 + 10 * np.log10(power.mean()))
 
 
+def rings_out(rms, floor, k):
+    """Where the last word is over (hundredths of a second), from where it was heard to end: it rings out for up to 0.9 s,
+    and a t, k or x at its end is a short silence and then a sound ("asked", "six", "look")."""
+    end = k
+    while k < len(rms) and k < end + 90:
+        if rms[k] <= floor:
+            ahead = [i for i in range(k, min(len(rms), k + 14)) if rms[i] > floor * 1.6] if k < end + 35 else []
+            if not ahead:
+                break
+            k = ahead[0]
+        k += 1
+    return k
+
+
 def levelled(audio, lufs):
     """At ``lufs``, no peak above the ceiling: turned down for the few thousandths of a second around it, not bent over."""
     from numpy.lib.stride_tricks import sliding_window_view as windows

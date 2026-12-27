@@ -145,8 +145,11 @@ def index(folder):
     """Every part's packs under one roof, each line once in a voice."""
     out, packs, seen = folder / "packs", [], set()
     out.mkdir(exist_ok=True)
-    for part in sorted(folder.glob("*/packs/packs.json")):
+    parts = sorted(folder.glob("*/packs/packs.json"), key=lambda p: (p.parents[1] / "taken").stat().st_mtime)
+    for n, part in enumerate(parts):
+        later = {f"{p['voice']}|{i}" for q in parts[n + 1:] for p in json.loads(q.read_text()) for i in p["ids"]}
         not_good = set(json.loads((part.parents[1] / "again.json").read_text())) if (part.parents[1] / "again.json").exists() else set()
+        not_good &= later          # (a clip that ends a little short is better than none)
         for p in json.loads(part.read_text()):
             keep = [k for k, i in enumerate(p["ids"]) if (p["voice"], i) not in seen and f"{p['voice']}|{i}" not in not_good]
             if not keep:
