@@ -650,20 +650,31 @@ function streetBulbs() {
 //: with a face down to the lot. Called where the ground cover is laid (module 18): ``ground`` its rings.
 async function layLotStrips(ground) {
   const O = HEADSET ? null : await import(sharedAsset("street-outline.mjs")).catch(() => null);
-  if (!O?.lotStrips) return null;
-  const t0 = performance.now(), cell = 16, cells = new Map(), stats = { quads: 0, m2: 0, ms: 0 };
+  if (!O?.lotStrips || !STREET_CORNERS) return null;
+  const stats = { quads: 0, m2: 0, ms: 0 };
+  await runStepsSliced(timedSteps(lotStripSteps(ground, O, stats), stats));
+  return stats;
+}
+function* lotStripSteps(ground, O, stats) {
+  stats.doing = "the lots";
+  const t0 = performance.now(), cell = 16, cells = new Map();
+  let filed = 0;
   for (const list of ["yards", "lawns", "backyards", "front_walks", "plazas", "service_yards", "inferred"]) for (const { p } of ground[list] || []) {
     const ring = p.map((q) => { const [x, y] = xy(...q); return [x, -y]; }), xs = ring.map((q) => q[0]), zs = ring.map((q) => q[1]);
     for (let i = Math.floor(Math.min(...xs) / cell); i <= Math.floor(Math.max(...xs) / cell); i += 1) for (let j = Math.floor(Math.min(...zs) / cell); j <= Math.floor(Math.max(...zs) / cell); j += 1) { const k = i * 1048576 + j; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(ring); }
+    if ((filed += 1) % 256 === 0) yield;
   }
+  yield;
   const lot = (x, z) => Boolean(buildingAt(x, z)) || (cells.get(Math.floor(x / cell) * 1048576 + Math.floor(z / cell)) || []).some((r) => pointInRing(x, z, r));
   const world = { lot, paved: (x, z) => pavementSurfaceAt(x, z) !== null, refused: (x, z) => insideCarriageway(x, z, 0) || insideJunctionBox(x, z) || Boolean(surveyedIslandAt(x, z)) };
   const position = [], uv = [], index = [];
-  let at = 0;
-  for (const road of streetRoads().roads) {
-    if (road.every(([x, z]) => !inBoxNear(x, z) || globalThis.__kerbsideStreetCornersAt?.(x, z) === false)) continue;
-    if ((at += 1) % 8 === 0 && performance.now() - lastYieldAt > sliceBudget()) await yieldFrame();
-    for (const quad of O.lotStrips([road], world)) {
+  const { roads } = streetRoads(), mine = (x, z) => inBoxNear(x, z) && globalThis.__kerbsideStreetCornersAt?.(x, z) !== false;
+  stats.doing = "a street";
+  yield;
+  // (Only the stretches in this page's own ground, 40 m of street a step.)
+  for (const road of roads) for (const part of STREET_CORNERS.stretches(road, mine)) {
+    yield;
+    for (const quad of O.lotStrips([part], world)) {
       const [a, b, c, d] = quad, tops = [a, b].map((p, k) => { const o = k ? c : d; return pavementSurfaceAt(p[0] - (o[0] - p[0]) * 0.1, p[1] - (o[1] - p[1]) * 0.1) ?? pavementSurfaceAt(p[0], p[1]); }).filter((v) => v !== null);
       if (!tops.length) continue;
       const top = Math.max(...tops), low = ROAD_TOP_M - 0.05, base = position.length / 3, up = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0;
@@ -674,6 +685,8 @@ async function layLotStrips(ground) {
       stats.quads += 1; stats.m2 += Math.abs((c[0] - a[0]) * (d[1] - b[1]) - (c[1] - a[1]) * (d[0] - b[0])) / 2;
     }
   }
+  stats.doing = "the strips' mesh";
+  yield;
   if (index.length) {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(position, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index); g.computeVertexNormals();
@@ -682,7 +695,6 @@ async function layLotStrips(ground) {
     addGround(mesh, "walk");
   }
   stats.m2 = Math.round(stats.m2); stats.ms = Math.round(performance.now() - t0);
-  return stats;
 }
 //: The corners laid, for what is built after (the gutter and the drains, module 21; audits).
 const STREET_CORNER_PLANS = [];

@@ -268,3 +268,16 @@ export function joinBlocks(blocks) {
   }
   return out;
 }
+
+/** A street's line ([[x, z, half]...]) in parts of about ``most`` metres, without the segments ``mine(x, z)`` holds neither end of. */
+export function stretches(road, mine = () => true, most = 40) {
+  const out = []; let part = null, long = 0;
+  for (let i = 1; i < road.length; i += 1) {
+    const a = road[i - 1], b = road[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    // (A long segment crosses the ground though neither end stands in it.)
+    if (![0, 0.25, 0.5, 0.75, 1].some((t) => mine(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))) { part = null; continue; }
+    if (!part || long >= most) { out.push(part = [a]); long = 0; }
+    part.push(b); long += L;
+  }
+  return out;
+}

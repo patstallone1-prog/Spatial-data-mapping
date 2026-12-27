@@ -192,3 +192,13 @@ test("no round takes more off a corner than the corner's radius, however sharp t
     assert.ok(cut <= OUTLINE.radius_m + 0.05, `${deg} degrees: ${cut.toFixed(2)} m off the nose`);
   }
 });
+
+test("a street is looked at in short parts, and only where it is the page's own ground", async () => {
+  const { stretches } = await import("../docs/street-corners.mjs"), road = Array.from({ length: 31 }, (_, i) => [i * 10, 0, 5]);
+  const parts = stretches(road);
+  assert.equal(parts.reduce((s, p) => s + p.length - 1, 0), 30, "every segment once");
+  assert.ok(parts.every((p) => p.length <= 6));
+  for (let i = 1; i < parts.length; i += 1) assert.deepEqual(parts[i][0], parts[i - 1].at(-1));
+  assert.deepEqual(stretches(road, (x) => x < 95).flat().filter((p) => p[0] > 101), []);
+  assert.deepEqual(stretches([[-100, 0, 5], [100, 0, 5]], (x) => Math.abs(x) < 10).length, 1, "a long segment that crosses it");
+});
