@@ -6,6 +6,8 @@
 #if !UE_BUILD_SHIPPING
 #include "Animation/AnimSequence.h"
 #include "Components/RuntimeVirtualTextureComponent.h"
+#include "Containers/Ticker.h"
+#include "Engine/Engine.h"
 #include "Engine/Level.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
@@ -82,9 +84,9 @@ FAutoConsoleCommandWithWorldAndArgs KeptCommand(TEXT("KerbsideKept"), TEXT("Kerb
         if (!World) return;
         Kept(World, TEXT("as it is"));
         if (!Args.Num()) return;
-        CollectGarbage(GARBAGE_COLLECTION_KEEPFLAGS, true);
-        FlushRenderingCommands();
-        Kept(World, TEXT("cleared"));
+        // (Between two frames: a level may not be cleared while the world is at work. And told a little later.)
+        if (GEngine) GEngine->ForceGarbageCollection(true);
+        FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Weak = TWeakObjectPtr<UWorld>(World)](float) { if (Weak.IsValid()) Kept(Weak.Get(), TEXT("cleared")); return false; }), 4.f);
     }));
 
 FAutoConsoleCommandWithWorldAndArgs PaintCommand(TEXT("KerbsidePaint"), TEXT("KerbsidePaint <0|1>: the ground's paint textures out of the city, or back."),

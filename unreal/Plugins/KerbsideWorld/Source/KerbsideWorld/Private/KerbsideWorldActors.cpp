@@ -565,7 +565,13 @@ void AKerbsideWalker::KeepOnGround(float Dt)
         }
         if (bDark && Player && Player->PlayerCameraManager) Player->PlayerCameraManager->StartCameraFade(1.f, 0.f, .4f, FLinearColor::Black, false, false);
         bWaiting = false; bDark = false;
-        if (bFound) SetActorLocation(FVector(WaitingAt, Z + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.f), false, nullptr, ETeleportType::TeleportPhysics);
+        if (bFound)
+        {
+            // (Safe ground from now on is this: measured against the hill one came from, the first moment in the air
+            // here was a fall of thirty metres, and one was put back up there.)
+            SafeAt = WaitingAt; SafeZ = Z + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.f; bSafe = true; SinceSafe = 0.f;
+            SetActorLocation(FVector(SafeAt, SafeZ), false, nullptr, ETeleportType::TeleportPhysics);
+        }
         else if (bSafe) SetActorLocation(FVector(SafeAt, SafeZ), false, nullptr, ETeleportType::TeleportPhysics);
         Move->SetMovementMode(MOVE_Walking);
         Heading = WaitingYaw;
