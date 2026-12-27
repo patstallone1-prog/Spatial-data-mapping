@@ -3,7 +3,8 @@
 <!-- The grass (grass-strands.mjs) by eye, away from the city: four swards side by side, as they grow.
      ?kinds=lawn,park,meadow,forest  &cam=x,y,z,tx,ty,tz  &bare=1 (the ground under it in magenta: any
      seen is ground the grass does not hide)  &sun=azimuth,elevation  &lib=./grass-strands.mjs (another
-     version of the module)  &picture=./textures/grass/tufts.png. window.__grass: what was drawn. -->
+     version of the module)  &ground=page (the city's own flat lawns under and past the grass, one
+     of its dozen a strip, read out of the built app-model.html; &variants=0,3,7,8: which)  &picture=./textures/grass/tufts.png. window.__grass: what was drawn. -->
 <style>html,body{margin:0;height:100%;background:#aeb7c0}canvas{display:block}#t{position:fixed;left:8px;top:6px;font:12px/1.3 system-ui;color:#fff;text-shadow:0 0 3px #000;white-space:pre}</style>
 <script type="importmap">{"imports":{"three":"./vendor/three-0.160.0/three.module.min.js"}}</script>
 </head><body><div id="t"></div>
@@ -19,6 +20,16 @@ const sun = new THREE.DirectionalLight(0xfff1dc, 2.6); sun.position.set(Math.sin
 const bare = q.get("bare") === "1";
 const W = kinds.length * WIDE, ground = new THREE.Mesh(new THREE.PlaneGeometry(W, DEEP).rotateX(-Math.PI / 2), bare ? new THREE.MeshBasicMaterial({ color: 0xff00ff, toneMapped: false }) : new THREE.MeshStandardMaterial({ color: 0x4b5f2c, roughness: 1 }));
 ground.position.y = -0.002; scene.add(ground);
+if (q.get("ground") === "page") {
+  const page = await (await fetch("./app-model.html", { cache: "no-cache" })).text(), from = page.indexOf("const GRASS_TEXTURES = new Map();"), to = page.indexOf("function grassVariantForRing", from);
+  const random = page.slice(page.indexOf("function random(seed) {")), lawn = new Function("THREE", "NEAR_SURFACE", `${random.slice(0, random.indexOf("\n}") + 2)}\n${page.slice(from, to)}\nreturn grassTexture;`)(THREE, { mark: (t) => t });
+  const picked = (q.get("variants") || "0,3,7,8").split(",").map(Number);
+  ground.visible = false;
+  kinds.forEach((kind, k) => {
+    const g = new THREE.PlaneGeometry(WIDE, DEEP).rotateX(-Math.PI / 2), uv = g.attributes.uv; for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) * WIDE / 8, uv.getY(i) * DEEP / 8);
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: lawn(kind === "lawn" ? "yard" : "park", picked[k % picked.length]), roughness: 0.97 })); m.position.set(-W / 2 + (k + 0.5) * WIDE, -0.002, 0); scene.add(m);
+  });
+}
 const motion = createFoliageMotion(THREE);
 const started = performance.now();
 const grass = lib.createGrassStrands(THREE, { parent: scene, motion, picture: q.get("picture") || "./textures/grass/tufts.png",
