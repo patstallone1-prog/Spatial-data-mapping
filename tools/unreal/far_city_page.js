@@ -17,7 +17,7 @@ for (let pass = 0; pass < 3 && wanted.some((t) => !t.group); pass += 1) {
   for (const [n, t] of wanted.entries()) {
     if (t.group) continue;
     const r = rectOf(t), x = (r[0] + r[2]) / 2, z = (r[1] + r[3]) / 2;
-    eye.position.set(x, 3000, z); eye.up.set(0, 0, -1); eye.lookAt(x, 0, z); eye.updateMatrixWorld(true); eye.updateProjectionMatrix();
+    eye.position.set(x, 1500, z); eye.up.set(0, 0, -1); eye.lookAt(x, 0, z); eye.updateMatrixWorld(true); eye.updateProjectionMatrix();
     for (let i = 0; i < 25 && !t.group; i += 1) { K.updateTileTree(performance.now(), eye); await kb.sleep(100); }
     if (n % 10 === 0) await tell({ at: took(), pass, asked: n + 1, built: wanted.filter((q) => q.group).length });
     if (n === 8 && !wanted.some((q) => q.group)) throw new Error("not one tile was built: the page is not asked as it wants to be");
