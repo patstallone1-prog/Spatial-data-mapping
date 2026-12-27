@@ -176,7 +176,9 @@ export function plainLine(line, C = OUTLINE) {
  *   island(x, z) whether a median or an island stands there.
  * Returns plans for street-corners.mjs: { path: [{ p, n, turn }], pieces, wedge, clear, turns, K, ... }.
  */
-export function planLine(line, closed, world, C = OUTLINE, said = {}) {
+export function planLine(...given) { const steps = planLineSteps(...given); for (;;) { const r = steps.next(); if (r.done) return r.value; } }
+/** The same in steps, for a page with a player in it. */
+export function* planLineSteps(line, closed, world, C = OUTLINE, said = {}) {
   let pts = plainLine(line, C);
   pts = noLoops(noSlits(pts, C, world.paved), C);
   if (!closed) pts = noThorns(pts, world, C);
@@ -306,6 +308,7 @@ export function planLine(line, closed, world, C = OUTLINE, said = {}) {
     i = e;
   }
   const inFront = (q) => kept.has(q);
+  yield;
   const onRoad = (q) => [0.5, 0.9].every((d) => { const p = add(q.p, q.n, d); return lane(...p) && !world.paved(...p); });
   if (!all) pieces = pieces.flatMap((piece) => {
     const out = []; let run = null, last = null;
@@ -433,7 +436,8 @@ export function planLine(line, closed, world, C = OUTLINE, said = {}) {
     const mineRamps = made.filter((r) => r.s > piece.from && r.s < piece.to);
     return { ramps: mineRamps, K: mid.p, path: mine.map(({ p, n: nn, turn }) => ({ p, n: nn, turn })), walk, wedge, turns: corners, radius: Math.min(...piece.spans.filter((q) => q.t).map((q) => q.t.r), 99), length: piece.to - piece.from, closed: Boolean(all) };
   };
-  const plans = pieces.map(layPiece);
+  const plans = [];
+  for (const piece of pieces) { yield; plans.push(layPiece(piece)); }
   // A piece that ran on to meet another, which is not laid or is the next junction's, would stand open in the road there:
   // it goes back to where there was a walk.
   if (!all) for (const [i, piece] of pieces.entries()) {
@@ -444,6 +448,7 @@ export function planLine(line, closed, world, C = OUTLINE, said = {}) {
     if (alone(from)) while (on.length && onRoad(on[0])) from = on.shift().s;
     if (from === piece.from && to === piece.to) continue;
     const spans = piece.spans.filter((q) => q.from < to - 0.1 && q.to > from + 0.1);
+    yield;
     plans[i] = to - from > 1.2 && spans.length ? layPiece({ ...piece, from, to, spans }) : null;
   }
   return plans.filter(Boolean);

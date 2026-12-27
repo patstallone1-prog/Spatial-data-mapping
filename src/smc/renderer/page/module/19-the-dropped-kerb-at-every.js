@@ -790,9 +790,10 @@ function* planStreetCornersSteps(spots = streetSpots(), known = new Map()) {
     if (S.junctions % 4 === 0) yield;
     const R = O.reach_m, here = new Set(cellsOf(spot.x - R, spot.z - R, spot.x + R, spot.z + R).flatMap((c) => cells.get(c) || [])), said = {};
     // Worked out ahead, from the same ground: read, not made again.
-    const key = STREET_PLANS && STREET_PLANS.keyOf([spot.x, spot.z], { roads: here, nodes, bulbs, pads: padsAt(spot, R * 1.6) }), row = known.get(`${spot.x.toFixed(1)}:${spot.z.toFixed(1)}`);
-    if (row && (row.key === key || insideBox(spot.x, spot.z) < STREET_WINDOW_EDGE_M)) {
-      if (row.key !== key) S.at_edge = (S.at_edge || 0) + 1;
+    const ground = STREET_PLANS && STREET_PLANS.groundOf([spot.x, spot.z], { roads: here, nodes, bulbs, pads: padsAt(spot, R * 1.6) }), row = known.get(`${spot.x.toFixed(1)}:${spot.z.toFixed(1)}`);
+    const fits = row && STREET_PLANS.sameGround(ground, row.ground);
+    if (fits || (row && insideBox(spot.x, spot.z) < STREET_WINDOW_EDGE_M)) {
+      if (!fits) S.at_edge = (S.at_edge || 0) + 1;
       const got = STREET_PLANS.unpackSpot(row, triangulate);
       STREET_STRAYS.push(...got.strays); STREET_THORNS.push(...got.thorns);
       for (const plan of got.plans) take(plan);
@@ -800,7 +801,7 @@ function* planStreetCornersSteps(spots = streetSpots(), known = new Map()) {
       continue;
     }
     S.made = (S.made || 0) + 1; (S.made_at ||= []).push([+spot.x.toFixed(1), +spot.z.toFixed(1), Math.round(Math.min(insideBox(spot.x, spot.z), 9999)), Boolean(row)]);
-    if (globalThis.__kerbsideStreetWhy) (S.made_from ||= []).push({ at: [spot.x, spot.z], roads: [...here], nodes: nodes.filter((n) => Math.hypot(n[0] - spot.x, n[1] - spot.z) < 60), bulbs: bulbs.filter((b) => Math.hypot(b.K[0] - spot.x, b.K[1] - spot.z) < 60), pads: padsAt(spot, R * 1.6), key, row: row?.key });
+    if (globalThis.__kerbsideStreetWhy) (S.made_from ||= []).push({ at: [spot.x, spot.z], ground, row: row?.ground });
     yield;
     if (!kerbAt) { S.doing = "the drawn kerbs"; kerbAt = yield* drawnKerbNearSteps(spots.map((p) => [p.x, p.z]), O.reach_m); yield; footway = streetFootways(); yield; }
     const from = [STREET_CORNER_PLANS.length, STREET_STRAYS.length, STREET_THORNS.length];
@@ -811,7 +812,8 @@ function* planStreetCornersSteps(spots = streetSpots(), known = new Map()) {
       road: edges.road || [], clip: POLYGON_CLIPPING, walkDepth, onKerb: kerbAt, paved: (x, z) => pavementSurfaceAt(x, z) !== null, strips: STREET_STRAYS, thorns: STREET_THORNS, opening: (x, z) => insideCarriageway(x, z, 0), lane: (x, z) => insideCarriageway(x, z, 0) || insideJunctionBox(x, z), footway: (x, z) => footway(x, z, 0.6) < 0.6, laid, island: (x, z) => Boolean(surveyedIslandAt(x, z)), mine: (x, z) => nearestSpot(x, z) === spot };
     yield;
     for (const { line, closed } of edgeLines) {
-      for (const plan of STREET_OUTLINE.planLine(line, closed, world, O, said)) {
+      for (const plan of yield* STREET_OUTLINE.planLineSteps(line, closed, world, O, said)) {
+        yield;
         STREET_OUTLINE.finishPlan(plan, triangulate, { island: surveyedIslandAt, road: edges.road || [] });
         if (!plan.pieces.length) { (said.left ||= []).push([...plan.K, "no shape"]); continue; }
         take(plan);
@@ -819,7 +821,7 @@ function* planStreetCornersSteps(spots = streetSpots(), known = new Map()) {
       yield;
     }
     refuse(said.left || []);
-    globalThis.__kerbsideStreetPlans?.([spot.x, spot.z], STREET_PLANS.packSpot([spot.x, spot.z], key, { plans: STREET_CORNER_PLANS.slice(from[0]), strays: STREET_STRAYS.slice(from[1]), thorns: STREET_THORNS.slice(from[2]), left: said.left || [] }));
+    globalThis.__kerbsideStreetPlans?.([spot.x, spot.z], STREET_PLANS.packSpot([spot.x, spot.z], ground, { plans: STREET_CORNER_PLANS.slice(from[0]), strays: STREET_STRAYS.slice(from[1]), thorns: STREET_THORNS.slice(from[2]), left: said.left || [] }));
   }
   globalThis.__kerbsideStreetPlans?.(null);
   return STREET_CORNER_PLANS;
@@ -828,8 +830,12 @@ function* planStreetCornersSteps(spots = streetSpots(), known = new Map()) {
 //: driveway beside it, as dropKerbsAtDrivewaysSteps lets the walk down.
 function streetCornerTop(plan, x, z, gutter = ROAD_TOP_M + 0.002) {
   let low = plan.top;
-  for (const r of plan.ramps) { const h = CROSSING_RAMPS.rampHeight(r, x, z, plan.top, gutter); if (h !== null && h < low) low = h; }
-  for (const d of plan.drops) {
+  // (Its ramps and driveways by 2 m squares: this is asked for every corner of the walk.)
+  if (!plan.lets) { plan.lets = new Map(); for (const [k, list] of [["r", plan.ramps], ["d", plan.drops]]) for (const q of list) for (let i = Math.floor(q.minX / 2); i <= Math.floor(q.maxX / 2); i += 1) for (let j = Math.floor(q.minZ / 2); j <= Math.floor(q.maxZ / 2); j += 1) { const c = i * 1048576 + j; let l = plan.lets.get(c); if (!l) plan.lets.set(c, l = { r: [], d: [] }); l[k].push(q); } }
+  const here = plan.lets.get(Math.floor(x / 2) * 1048576 + Math.floor(z / 2));
+  if (!here) return low;
+  for (const r of here.r) { const h = CROSSING_RAMPS.rampHeight(r, x, z, plan.top, gutter); if (h !== null && h < low) low = h; }
+  for (const d of here.d) {
     const dx = x - d.x, dz = z - d.z, inward = dx * d.ox + dz * d.oz, across = Math.abs(-dx * d.oz + dz * d.ox);
     if (inward < -0.35 || inward > d.depth || across > d.half + APRON_FLARE_M) continue;
     const flare = across <= d.half ? 1 : 1 - (across - d.half) / APRON_FLARE_M;
@@ -925,7 +931,7 @@ function* layStreetCornersSteps(spots, known) {
     for (const [p, q, r] of plan.wedge) { const up = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); for (const w of up > 0 ? [p, r, q] : [p, q, r]) wedge.push(w[0], ROAD_TOP_M, w[1]); }
     into("road", wedge, wedge.flatMap((_, i) => (i % 3 === 0 ? [wedge[i] / 8, wedge[i + 2] / 8] : [])));
     // (What is built after knows this ground: paved in the kerb, road in the turn.)
-    for (const ring of plan.pieces) stampPavedRing(ring, plan.top);
+    for (const ring of plan.joined) stampPavedRing(ring, plan.top);
     S.laid += 1;
     yield;
   }
