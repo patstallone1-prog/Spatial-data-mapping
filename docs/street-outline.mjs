@@ -113,6 +113,8 @@ function noSlits(pts, C, paved = () => true) {
 }
 //: The line without its loops: where it comes back to where it was round no more than a sliver of ground, it never went.
 function noLoops(pts, C) {
+  // (Out and straight back again, too.)
+  for (let i = 1; i + 1 < pts.length;) { if (dot(unit(sub(pts[i], pts[i - 1])), unit(sub(pts[i + 1], pts[i]))) < -0.985) { pts = [...pts.slice(0, i), ...pts.slice(i + 1)]; i = Math.max(1, i - 1); } else i += 1; }
   for (let i = 0; i + 1 < pts.length; i += 1) for (let j = Math.min(pts.length - 1, i + 8); j > i; j -= 1) {
     if (i === 0 && j === pts.length - 1) continue;      // (a whole ring)
     if (Math.hypot(...sub(pts[j], pts[i])) > C.loop_m || (j > i + 1 && Math.abs(area(pts.slice(i, j))) > C.loop_m2)) continue;
@@ -255,7 +257,11 @@ export function planLine(line, closed, world, C = OUTLINE, said = {}) {
   const end = (s, dir) => {
     // (Half way to the next turn at the most, where that one is another piece's.)
     const next = spans.filter((q) => (dir > 0 ? q.from > s + 1e-6 : q.to < s - 1e-6)).map((q) => (dir > 0 ? q.from : q.to)), most = next.length ? Math.abs((dir > 0 ? Math.min(...next) : Math.max(...next)) - s) / 2 : Infinity;
-    const held = (v) => Math.max(0, Math.min(whole, dir > 0 ? Math.min(v, s + most) : Math.max(v, s - most)));
+    // (... and not in the middle of a ramp: at its nearer edge, the same one seen from either side. Where one ramp lies
+    // under both turns there is no such edge: the piece carries the whole of it, and the other's stops there.)
+    let mid = s + dir * most;
+    for (const [a, b] of ramps) if (mid > a && mid < b) mid = [a, b].filter((v) => (v - s) * dir > 0 && (v - s) * dir < 2 * most).sort((p, q) => Math.abs(p - mid) - Math.abs(q - mid))[0] ?? (dir > 0 ? b : a);
+    const held = (v) => Math.max(0, Math.min(whole, dir > 0 ? Math.min(v, mid) : Math.max(v, mid)));
     let e = s + dir * C.along_least_m;
     for (let pass = 0; pass < 4; pass += 1) for (const [a, b] of ramps) if (e > a && e < b) e = dir > 0 ? b : a;
     let on = 0, walked = e;
@@ -271,6 +277,8 @@ export function planLine(line, closed, world, C = OUTLINE, said = {}) {
   };
   let pieces = spans.filter(({ t, V }) => !world.mine || world.mine(...(t ? t.V : V))).map((q) => ({ from: end(q.from, -1), to: end(q.to, 1), spans: [q] })).sort((a, b) => a.from - b.from);
   pieces = pieces.reduce((l, q) => { const p = l[l.length - 1]; if (p && q.from < p.to + 0.8) { p.to = Math.max(p.to, q.to); p.spans.push(...q.spans); } else l.push(q); return l; }, []);
+  // (Every turn a piece goes round is its own, whoever asked for it: the road in front of the round is its to lay.)
+  for (const p of pieces) for (const q of spans) if (q.t && q.from > p.from && q.to < p.to && !p.spans.includes(q)) p.spans.push(q);
   // No piece takes roadway beyond a turn's own round (a lane's mouth, a junction's middle): there the old edge stays.
   const own = turns.filter((t) => t && !t.soft), byTurn = (p) => own.some((t) => Math.hypot(...sub(p, t.V)) < C.radius_m + 0.5), lane = world.lane || (() => false), wasRoad = (p) => lane(...p) && !world.paved(...p) && !byTurn(p);
   // (Nor walk that is really walked on: a mapped footway out in front of the kerb as the road's width would have it.)
@@ -330,10 +338,13 @@ export function planLine(line, closed, world, C = OUTLINE, said = {}) {
     for (const side of order) if (!depth.get(side)) depth.set(side, hole ? Math.min(...known) : Math.min(...known, 2.4));
     // The walk: a band behind each step of the kerb, joined, and none of it where the road is. Laid so it cannot cross
     // itself and cannot stand in the road, however sharp the corner and however deep its walks.
+    // (A round's points are those of its own stretch: another's may lie inside its circle.)
+    const arcOf = (span) => mine.filter((q) => q.turn && q.s > span.from - 0.02 && q.s < span.to + 0.02);
     const bands = [], fills = [], kerbs = [], deep = (q) => depth.get(q.side), corner = new Set();
-    for (const { t } of piece.spans) {
+    for (const span of piece.spans) {
+      const { t } = span;
       if (!t) continue;
-      const arc = mine.filter((q) => q.turn && Math.hypot(...sub(q.p, t.centre)) < t.r + 0.01);
+      const arc = arcOf(span);
       if (t.out < 0 && arc.length > 1) {
         // (The inside of the corner: each side's band goes on to the point, and the round is cut off both.)
         for (const q of arc) corner.add(q);
@@ -346,6 +357,9 @@ export function planLine(line, closed, world, C = OUTLINE, said = {}) {
     }
     for (let i = 1; i < mine.length; i += 1) {
       const [q, w] = [mine[i - 1], mine[i]];
+      // (Where a step in the street's width was drawn out to a taper the kerb runs over what the roads' shape calls road.)
+      const over = [q, w].map(({ p, n: nn }) => { let k = 0; while (k < C.jog_m + 0.4 && inShapes(...add(p, nn, k + 0.2), world.road)) k += 0.2; return k; });
+      if (Math.max(...over) > 0 && Math.max(...over) < C.jog_m + 0.4) fills.push([hull([add(q.p, q.n, C.lip_m), add(w.p, w.n, C.lip_m), add(w.p, w.n, over[1] + 0.3), add(q.p, q.n, over[0] + 0.3)])]);
       if (!(corner.has(q) && corner.has(w))) bands.push([hull([q.p, w.p, add(w.p, w.n, deep(w)), add(q.p, q.n, deep(q))])]);
       kerbs.push([hull([add(q.p, q.n, -0.35), add(w.p, w.n, -0.35), add(w.p, w.n, C.lip_m), add(q.p, q.n, C.lip_m)])]);
     }
@@ -370,9 +384,10 @@ export function planLine(line, closed, world, C = OUTLINE, said = {}) {
       if (m2 > C.road_kept_m2) { no("the road stays", mine[mine.length >> 1].p); continue; }
     }
     const wedge = [], corners = [], mid = mine[mine.length >> 1];
-    for (const { t } of piece.spans) {
+    for (const span of piece.spans) {
+      const { t } = span;
       if (!t) continue;
-      const arc = mine.filter((q) => q.turn && Math.hypot(...sub(q.p, t.centre)) < t.r + 0.01);
+      const arc = arcOf(span);
       if (!arc.length) continue;
       const reach = (q) => (t.out < 0 ? add(q.p, q.n, 0.04) : add(q.p, q.n, 0.04)), tip = t.out < 0 ? add(t.V, t.m, -0.06 / Math.cos(t.bend / 2)) : null;
       // (Only a corner of the walk leaves road outside its round; round the outside of a bend the walk fills in.)

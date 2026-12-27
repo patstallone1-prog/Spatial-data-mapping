@@ -27,6 +27,8 @@ def patches(before: np.ndarray, after: np.ndarray, cell: float = 0.05) -> list[t
     out = []
     masks = ((before == A.ROAD) & np.isin(after, WALK), np.isin(before, WALK) & (after == A.ROAD), (before != A.NONE) & (after == A.NONE))
     for kind, mask in zip(KINDS, masks):
+        if mask.sum() * cell * cell < MIN_M2:
+            continue
         parts, n = ndimage.label(ndimage.binary_opening(mask, iterations=SLIVER))
         for i, count in enumerate(np.atleast_1d(ndimage.sum(mask, parts, range(1, n + 1))) if n else []):
             if count * cell * cell >= MIN_M2:
@@ -35,15 +37,24 @@ def patches(before: np.ndarray, after: np.ndarray, cell: float = 0.05) -> list[t
     return out
 
 
+def changed(was: tuple, now: tuple) -> np.ndarray:
+    """Where the triangles differ between two readings of a tile: their middles (x, z)."""
+    rows = [np.column_stack([np.round(t.reshape(len(t), 9) * 1000).astype(np.int64), k]) for t, k, *_ in (was, now)]
+    packed = [np.ascontiguousarray(r).view(np.dtype((np.void, r.dtype.itemsize * r.shape[1]))).ravel() for r in rows]
+    return np.concatenate([t[~np.isin(a, b)][:, :, [0, 2]].mean(1) for (t, *_), a, b in ((was, packed[0], packed[1]), (now, packed[1], packed[0]))])
+
+
 def tile_rows(before: Path, after: Path, tile: tuple[int, int]) -> list[dict]:
-    was, now, rows = A.Tiles(before), A.Tiles(after), []
-    for x in np.arange(tile[0] * 250 + REACH_M, tile[0] * 250 + 250, STEP_M):
-        for z in np.arange(tile[1] * 250 + REACH_M, tile[1] * 250 + 250, STEP_M):
-            g, h = was.near(x, z, REACH_M), now.near(x, z, REACH_M)
-            if g is None or h is None:
-                continue
-            for kind, m2, dx, dz in patches(A.picture(*g, x, z)[1], A.picture(*h, x, z)[1]):
-                rows.append({"kind": kind, "m2": m2, "x": round(x - REACH_M + dx, 1), "z": round(z - REACH_M + dz, 1)})
+    was, now, rows = A.Tiles(before, 12), A.Tiles(after, 12), []
+    moved = changed(was.tile(*tile), now.tile(*tile))
+    squares = {tuple(s) for s in np.unique(np.floor(moved / STEP_M).astype(int), axis=0)} if len(moved) else set()
+    for i, j in sorted(squares):
+        x, z = (i + 0.5) * STEP_M, (j + 0.5) * STEP_M
+        g, h = was.near(x, z, REACH_M), now.near(x, z, REACH_M)
+        if g is None or h is None:
+            continue
+        for kind, m2, dx, dz in patches(A.picture(*g, x, z)[1], A.picture(*h, x, z)[1]):
+            rows.append({"kind": kind, "m2": m2, "x": round(float(x - REACH_M + dx), 1), "z": round(float(z - REACH_M + dz), 1)})
     return rows
 
 

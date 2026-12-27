@@ -98,6 +98,34 @@ test("walk that a mapped footway runs on stays, though the road's width says roa
   assert.equal(kept.plans.length, 0); assert.equal(kept.strips.length, 0);
 });
 
+test("two turns under one ramp: whichever piece lays it lays all of it", () => {
+  // A cut corner, a pad on each side of it, joined to one ramp; each turn asked for by another junction.
+  const line = [[30, 0], [1.6, 0], [0, 1.6], [0, 30]], block = [[1.6, 0], [30, 0], [30, 30], [0, 30], [0, 1.6]], road = clip.difference([[[-30, -30], [30, -30], [30, 30], [-30, 30]]], [block]);
+  const pads = [[[2.2, 0.5], [3.6, 0.5], [3.6, 1.2], [2.2, 1.2]], [[0.5, 2.2], [1.2, 2.2], [1.2, 3.6], [0.5, 3.6]]], paved = (x, z) => x > 0 && z > 0 && x + z > 1.6 && (x < 4 || z < 4);
+  for (const first of [true, false]) {
+    const world = { pads, ramps: [], road, clip, paved, walkDepth: () => 3, onKerb: () => false, opening: () => false, island: () => false, mine: (x, z) => (x > z) === first };
+    const plans = planLine(line, false, { ...world, strips: [], thorns: [] }, OUTLINE, {}).filter((p) => p.ramps.length);
+    assert.ok(plans.some((p) => p.ramps.some((r) => r.corner)), "the two pads are one ramp");
+    for (const p of plans) for (const r of p.ramps) for (const [x, z] of r.shape) if (Math.min(x, z) < 0.3 && Math.max(x, z) > 1) assert.ok(p.path.some(({ p: q }) => Math.hypot(q[0] - x, q[1] - z) < 0.8), `the ramp's end at ${x}, ${z} is past the piece's`);
+  }
+});
+
+test("two rounds close together do not cut into each other's walk", () => {
+  // The corner of a kerb extension as it is at (-206, -856): a right angle, and a slight one two metres on.
+  const line = [[-4.5, 28.5], [-5.39, 4.46], [-5.67, 0.76], [-5.94, 0.01], [-8.3, 0.85], [-11.59, 2.44], [-36, 6.3]], block = [...line, [-36, 28.5]], road = clip.difference([[[-60, -30], [30, -30], [30, 40], [-60, 40]]], [block]);
+  const world = { pads: [], ramps: [], road, clip, strips: [], thorns: [], paved: (x, z) => z > 0.9 && z < 12 && x > -14 && x < -5.8, walkDepth: (x) => (x > -6 ? 3.3 : 7), onKerb: () => false, opening: () => false, island: () => false };
+  const plans = planLine(line, false, world, OUTLINE, {}).map((p) => finishPlan(p, triangulate, { road }));
+  assert.ok(plans.some((p) => p.turns.length > 1), "one piece goes round both");
+  for (const p of plans) for (const { p: q, n } of p.path.slice(1, -1)) assert.ok(p.pieces.some((r) => inConvex(q[0] + n[0] * 0.4, q[1] + n[1] * 0.4, r, 0.02)), `no walk behind the kerb at ${q}`);
+});
+
+test("where a step in the width is drawn out to a taper the walk goes out to the new kerb", () => {
+  // The kerb stands 1.4 m further out from x = 0 on.
+  const roads = [[[-60, 0, 6.4], [0, 0, 6.4]], [[0, 0, 5], [60, 0, 5]]], { plans } = junction(roads, { nodes: [], kerb: false, paved: (x, z) => z > (x < 0 ? 6.4 : 5) && z < 10 });
+  assert.ok(plans.some((p) => p.path.some(({ p: q }) => q[1] > 4 && Math.abs(q[0]) < 1)), 'a piece goes over the step');
+  for (const p of plans.filter((q) => q.K[1] > 0)) for (const { p: q, n } of p.path.slice(1, -1)) if (Math.abs(q[0]) < 5) assert.ok(p.pieces.some((r) => inConvex(q[0] + n[0] * 0.3, q[1] + n[1] * 0.3, r, 0.01)), `no walk behind the kerb at ${q}`);
+});
+
 test("a small island people cross to is paved whole, its kerb closed", () => {
   const ring = [[-20, -10, 4], [20, -10, 4], [0, 18, 4], [-20, -10, 4]], pad = [[-1, -5.8], [1, -5.8], [1, -5.2], [-1, -5.2]];
   const { plans } = junction([ring], { nodes: [], paved: (x, z) => Math.abs(x) < 2 && z > -6 && z < -4, pads: [pad], kerb: false });
