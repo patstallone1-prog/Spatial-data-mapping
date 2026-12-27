@@ -35,8 +35,8 @@ except ImportError:  # (tests import the plain parts)
 FOLDER = "/Game/KerbsideRuntime/Surfaces"
 # (Skin: with the photographs and relief -- names of their own, so a project's older masters are
 # not reused.)
-SOLID = "M_KerbsideSkin2"
-CUT = "M_KerbsideSkinCut2"
+SOLID = "M_KerbsideSkin3"
+CUT = "M_KerbsideSkinCut3"
 #: A sign's face: cut out like the page's (alphaTest 0.5) and one-sided, as the page draws it, so
 #: its back is the sign's back, not its words mirrored.
 #: White sheeting gives back about seven tenths of the light: at all of it the sun washed the words
@@ -185,7 +185,7 @@ def night_input(material, x: int, y: int):
     return night
 
 
-def _master(name: str, cut: bool, two_sided: bool = True, flat=None, white: float = 1.0, mip_bias: float = 0.0):
+def _master(name: str, cut: bool, two_sided: bool = True, flat=None, weather=None, white: float = 1.0, mip_bias: float = 0.0):
     """``flat``: any linear texture, the relief's stand-in until an instance gives its own."""
     path = f"{FOLDER}/{name}"
     found = _load(path)
@@ -229,14 +229,15 @@ def _master(name: str, cut: bool, two_sided: bool = True, flat=None, white: floa
     mel.connect_material_expressions(a, "", b, "A")
     mel.connect_material_expressions(lit, "", b, "B")
     ports = {"Base": b, "Rough": rough, **skins.world_inputs(mat, -900, 560)}
-    for i, (key, default) in enumerate((("K", (1, 1, 0, 0)), ("Mean", (0.5, 0.5, 0.5, 0.6)), ("S", (1, 1, 0.4, 1)))):
-        ports[key] = X(unreal.MaterialExpressionVectorParameter, -900, 900 + i * 110)
+    for i, (key, default) in enumerate((("K", (1, 1, 0, 0)), ("Mean", (0.5, 0.5, 0.5, 0.6)), ("S", (1, 1, 0.4, 1)),
+                                          ("Fin", (0, 0, 0, 0)), ("Bare", (0.3, 0.3, 0.3, 1)))):
+        ports[key] = X(unreal.MaterialExpressionVectorParameter, -1150, 900 + i * 110)
         _set(ports[key], "parameter_name", f"Skin{key}")
         _set(ports[key], "default_value", unreal.LinearColor(*default))
     ports["Walk"] = X(unreal.MaterialExpressionScalarParameter, -900, 1240)
     _set(ports["Walk"], "parameter_name", "ReliefWalk")
     _set(ports["Walk"], "default_value", 1.0)
-    for key, texture, sampler, y in (("Photo", blank, "COLOR", 1320), ("Relief", flat, "LINEAR_COLOR", 1420)):
+    for key, texture, sampler, y in (("Photo", blank, "COLOR", 1320), ("Relief", flat, "LINEAR_COLOR", 1420), ("Weather", weather or flat, "LINEAR_COLOR", 1520)):
         ports[key] = X(unreal.MaterialExpressionTextureObjectParameter, -900, y)
         _set(ports[key], "parameter_name", f"Skin{key}")
         if texture:
@@ -246,7 +247,7 @@ def _master(name: str, cut: bool, two_sided: bool = True, flat=None, white: floa
                         at=(-200, 0), description="Kerbside skin: photograph and relief")
     for key, source in ports.items():
         # (A vector parameter's first pin is its colour alone; the shaders read all four.)
-        pin = "RGBA" if key in ("K", "Mean", "S") else ""
+        pin = "RGBA" if key in ("K", "Mean", "S", "Fin", "Bare") else ""
         if not mel.connect_material_expressions(source, pin, skin, key):
             raise RuntimeError(f"{name}: {key} did not connect")
     mel.connect_material_property(skin, "", unreal.MaterialProperty.MP_BASE_COLOR)
@@ -331,10 +332,11 @@ class Surfaces:
         self.photos = skins.ensure_pictures([m["colour"] for m in self.skins.values()], flat=False)
         self.reliefs = skins.ensure_pictures([m["relief"] for m in self.skins.values()] or [("near", "metal-normal.jpg")], flat=True)
         flat = next(iter(self.reliefs.values()), None)
-        self.solid = _master(SOLID, False, flat=flat)
-        self.cut = _master(CUT, True, flat=flat)
-        self.sign = _master(SIGN, True, two_sided=False, flat=flat, white=SIGN_WHITE, mip_bias=SIGN_MIP_BIAS)
-        self.board = _master(BOARD, False, flat=flat, white=SIGN_WHITE, mip_bias=SIGN_MIP_BIAS)
+        weather = skins.ensure_pictures([skins.WEATHER], flat=True).get(skins.WEATHER)
+        self.solid = _master(SOLID, False, flat=flat, weather=weather)
+        self.cut = _master(CUT, True, flat=flat, weather=weather)
+        self.sign = _master(SIGN, True, two_sided=False, flat=flat, weather=weather, white=SIGN_WHITE, mip_bias=SIGN_MIP_BIAS)
+        self.board = _master(BOARD, False, flat=flat, weather=weather, white=SIGN_WHITE, mip_bias=SIGN_MIP_BIAS)
         self.looks: dict = {}
         self.counts = {"slots": 0, "kept": 0, "cut": 0, "skinned": 0}
 
@@ -382,7 +384,7 @@ class Surfaces:
             if made:
                 mel.set_material_instance_texture_parameter_value(mi, "SkinPhoto", self.photos[made["colour"]])
                 mel.set_material_instance_texture_parameter_value(mi, "SkinRelief", self.reliefs[made["relief"]])
-                for key in ("K", "Mean", "S"):
+                for key in ("K", "Mean", "S", "Fin", "Bare"):
                     mel.set_material_instance_vector_parameter_value(mi, f"Skin{key}", unreal.LinearColor(*made[key]))
             unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
         self.looks[name] = mi

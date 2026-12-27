@@ -29,6 +29,10 @@ MARK = re.compile(r"^(?P<surface>.*?)__kb(?P<skin>[0-9a-f]{8})x")
 NONE, NEAR, RELIEF = 0, 1, 2
 #: The metres of relief worth walking the eye into (deeper than a stucco's grain).
 WALKED_M = 0.007
+#: A wall whose export said nothing of its finish (made before docs/183): matt, clean, whole.
+PLAIN = {"rough": 0.0, "vary": 0.0, "wear": 0.0, "grime": 0.0, "bare": (0.3, 0.3, 0.3), "field": 1}
+#: The one picture of weather every wall wears (tools/materials/wall_weather.py).
+WEATHER = ("walls", "weather.jpg")
 
 
 def split(slot: str) -> tuple[str, str | None]:
@@ -41,7 +45,7 @@ def folders() -> dict[str, Path]:
     """Where the pictures are: this repository's, or beside the script in the packaged plugin."""
     docs = HERE.parents[1] / "docs/textures"
     root = docs if docs.exists() else HERE / "textures"
-    return {"near": root / "near", "relief": root / "relief", "patterns": HERE / "textures"}
+    return {"near": root / "near", "relief": root / "relief", "walls": root / "walls", "patterns": HERE / "textures"}
 
 
 def patterns() -> dict:
@@ -66,8 +70,10 @@ def parameters(spec: dict | None, photos: dict | None = None, made: dict | None 
 
     colour, relief: (folder, file) of its two pictures; K: repeats a metre along and up, depth in
     metres, kind (NEAR or RELIEF); Mean: its colour picture's mean (linear) and mean height; S:
-    how much of its shade, its facing and its hollows are laid on, and the slow unevenness; None
-    where the page lays nothing over the surface.
+    how much of its shade, its facing and its hollows are laid on, and the slow unevenness; Fin: how
+    rough it is, how unevenly, the share of its paint gone, how much dirt shows; Bare: what is under
+    the paint (linear), and in one number whose shapes it goes in (1 render's chips), whether the
+    boards stand (2) and whether it is a roof (4); None where the page lays nothing over the surface.
     """
     if not spec:
         return None
@@ -81,15 +87,17 @@ def parameters(spec: dict | None, photos: dict | None = None, made: dict | None 
             entry = (patterns() if made is None else made).get(pattern)
             source, suffix, mean = "patterns", "png", [0.5] * 3
         if entry:
-            tile = entry["tile_m"]
+            tile, finish = entry["tile_m"], {**PLAIN, **(relief.get("finish") or {})}
             return {"colour": (source, f"{pattern}-color.{suffix}"), "relief": (source, f"{pattern}-nh.{suffix}"),
                     "K": (1 / tile[0], 1 / tile[1], entry["depth_m"], RELIEF), "Mean": (*mean, entry["mean_height"]),
-                    "S": (relief.get("shade", 1), relief.get("normal", 1), relief.get("ao", 0.4), relief.get("breakup", 1))}
+                    "S": (relief.get("shade", 1), relief.get("normal", 1), relief.get("ao", 0.4), relief.get("breakup", 1)),
+                    "Fin": (finish["rough"], finish["vary"], finish["wear"], finish["grime"]),
+                    "Bare": (*finish["bare"], (1 if finish["field"] else 0) + (2 if relief.get("up") else 0) + (4 if relief.get("roof") else 0))}
     if near:
         photo = near.get("photo") or near["kind"]
         return {"colour": ("near", f"{photo}-color.jpg"), "relief": ("near", f"{photo}-normal.jpg"),
                 "K": (1 / near["tile_m"], 1 / near["tile_m"], 0.0, NEAR), "Mean": (*[linear(c) for c in near["mean"]], 1.0),
-                "S": (near.get("detail", 1), near.get("relief", 0.5), 0.0, 0.5)}
+                "S": (near.get("detail", 1), near.get("relief", 0.5), 0.0, 0.5), "Fin": (0.0, 0.0, 0.0, 0.0), "Bare": (0.3, 0.3, 0.3, 1)}
     return None
 
 
@@ -104,7 +112,8 @@ if (K.w < 0.5) return Base;
 float3 P = W * 0.01, dx = ddx(Rel) * 0.01, dy = ddy(Rel) * 0.01;
 float dist = length(Rel) * 0.01;
 bool wall = K.w > 1.5;
-if (wall && abs(n.z) > 0.93) return Base;
+bool roof = Bare.w > 3.5, stands = fmod(Bare.w, 4.0) > 1.5, chips = fmod(Bare.w, 2.0) > 0.5;
+if (wall && abs(n.z) > (roof ? 0.9995 : 0.93)) return Base;
 float3 f = n;
 if (!wall) f = abs(n.z) > 0.6 ? float3(0, 0, sign(n.z)) : abs(n.x) > abs(n.y) ? float3(sign(n.x), 0, 0) : float3(0, sign(n.y), 0);
 float run = length(f.xy);
@@ -155,6 +164,35 @@ float2 lean = (r.rg * 2.0 - 1.0) * S.y;
 NormalOut = normalize(T * lean.x + B * lean.y + n * sqrt(max(1.0 - dot(lean, lean), 0.04)));
 // Hollows are rougher than the faces the weather has smoothed.
 RoughOut = saturate(Rough + (Mean.w - r.b) * 0.22);
+if (Fin.x < 0.01) return C;
+// The weather, as the page's own shader has it (module 02, docs/183): one picture for every wall. Red is
+// the order wood loses its paint in, green render's; blue is dirt.
+const float WX = 1.0 / 2.2;
+float2 wu = float2(m.x, m.y) * WX, wx = gx / k * WX, wy = gy / k * WX;
+if (stands) { wu = wu.yx; wx = wx.yx; wy = wy.yx; }
+float3 a4 = Texture2DSampleGrad(Weather, WeatherSampler, wu, wx, wy).rgb;
+float2 mx = gx / k, my = gy / k;
+float dirt = Texture2DSampleGrad(Weather, WeatherSampler, m * float2(0.17, 0.11) + 0.37, mx * 0.17, my * 0.17).b;
+float rain = Texture2DSampleGrad(Weather, WeatherSampler, m * float2(0.83, 0.045) + 0.71, mx * float2(0.83, 0.045), my * float2(0.83, 0.045)).b;
+// Which places are worst: metres across, most of a wall none at all; the south and west sides more.
+float2 z4 = m / 4.0 + 5.0, z1 = m / 1.5;
+float4 zi = floor(float4(z4, z1)), zf = frac(float4(z4, z1)); zf = zf * zf * (3.0 - 2.0 * zf);
+#define KB_HASH(p) frac(sin(dot(fmod(p, 256.0), float2(127.1, 311.7))) * 43758.5453)
+#define KB_NOISE(i, f) lerp(lerp(KB_HASH(i), KB_HASH(i + float2(1, 0)), f.x), lerp(KB_HASH(i + float2(0, 1)), KB_HASH(i + float2(1, 1)), f.x), f.y)
+float zone = smoothstep(0.45, 0.95, KB_NOISE(zi.xy, zf.xy) * 0.7 + KB_NOISE(zi.zw, zf.zw) * 0.3);
+#undef KB_NOISE
+#undef KB_HASH
+float side = 0.7 + 0.6 * saturate(dot(n.xy, float2(-0.6, 0.8)));
+// (A channel keeps its paint: it is the faces and their edges that go.)
+float lost = Fin.z * side * (0.12 + 3.4 * zone * zone) * smoothstep(0.35, 0.7, r.b);
+float order = chips ? a4.g : a4.r, soft = 0.012 + min(0.2, px * 4.0);
+float gone = lost > 0.0005 ? smoothstep(1.0 - lost - soft, 1.0 - lost + soft, order) : 0.0;
+float rim = lost > 0.0 ? smoothstep(1.0 - lost * 2.6 - 0.02, 1.0 - lost, order) * (1.0 - gone) * smoothstep(0.0, 0.01, lost) : 0.0;
+C *= 1.0 - 0.3 * rim;
+C = lerp(C, Bare.rgb * (0.72 + 0.56 * a4.b), gone);
+float grime = Fin.w * (0.75 * smoothstep(0.35, 1.0, dirt) + 0.6 * smoothstep(0.62, 1.0, rain) + 0.7 * (1.0 - smoothstep(0.1, 0.55, r.b)));
+C *= lerp(float3(1, 1, 1), float3(0.62, 0.58, 0.51), clamp(grime, 0.0, 0.5));
+RoughOut = clamp(Fin.x + Fin.y * (a4.b - 0.5) + 0.5 * grime + 0.42 * gone + 0.12 * rim, 0.06, 1.0);
 return C;
 """
 

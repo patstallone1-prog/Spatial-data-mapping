@@ -184,9 +184,11 @@ function roofSurfaceTextureFor(surface, seed) {
   const key = `${surface}-${Math.floor(random(seed + 13) * 3)}`;
   if (!ROOF_CACHE.has(key)) {
     const texture = roofSurfaceTexture(surface, Number(key.slice(-1)));
-    // A flat roof's tar or gravel: near, Poly Haven's tarred gravel over it (docs/86). A shingle,
-    // a tile, a membrane or a slab keeps its own painted courses and seams.
+    // A flat roof's tar or gravel: near, Poly Haven's tarred gravel over it (docs/86). A membrane
+    // or a slab keeps its own painted seams.
     if (surface === "tar" || surface === "gravel") NEAR_SURFACE.mark(texture, "roof-gravel");
+    // A pitched roof's shingles, tiles and seams stand up off it, near (module 02 WALL_RELIEF, docs/183).
+    if (typeof WALL_RELIEF !== "undefined") WALL_RELIEF.mark(texture, WALL_RELIEF.roofFor(surface, Number(key.slice(-1))));
     ROOF_CACHE.set(key, texture);
   }
   return ROOF_CACHE.get(key);

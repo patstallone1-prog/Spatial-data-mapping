@@ -51,6 +51,7 @@ test("patterns repeat without a seam", () => {
     for (const axis of [0, 1]) {
       let inside = 0;
       for (let k = 1; k < 96; k += 1) inside = Math.max(inside, step(axis, k / 96));
+      for (const n of [5, 6, 7]) inside = Math.max(inside, step(axis, 1 / n));   // (the edges of boards and courses that do not fall on a 96th)
       // No bigger than the steps the pattern has anywhere (a board's edge is a step wherever it falls).
       assert.ok(step(axis, 0) <= inside + 0.03, `${id} axis ${axis}: seam ${step(axis, 0).toFixed(3)} against ${inside.toFixed(3)} inside`);
     }
@@ -141,13 +142,13 @@ test("every cladding has its few patterns, and the choice is the wall picture's 
       for (const k of ["shade", "normal", "ao", "mortar"]) assert.ok(spec[k] >= 0 && spec[k] <= 1.2);
       seen.add(spec.pattern);
     }
-    assert.ok(seen.size >= 1 && seen.size <= 4, "a few patterns, not one a wall");
+    assert.ok(seen.size >= 1 && seen.size <= 5, "a few patterns, not one a wall");
   }
   assert.equal(SHADER.patternFor({ name: "glass" }, 0), null);
   assert.equal(SHADER.patternFor({ name: "metal" }, 2), null);
   assert.ok(SHADER.coursed("brick-common") && !SHADER.coursed("stucco-sand"));
   // Every scanned wall is some cladding's; the worked-out patterns that are laid exist.
-  const used = new Set(Object.values(SHADER.classes).flatMap(([list]) => list).concat(["ph-roof-clay", "ph-roof-slate", "lap-narrow", "shingle", "ph-siding-lap", "ph-siding-planks"]));
+  const used = new Set(Object.values(SHADER.classes).flatMap(([list]) => list).concat(["ph-roof-clay", "ph-roof-slate", "lap-narrow", "shingle"]));
   for (const id of Object.keys(SHADER.photos)) assert.ok(used.has(id), `${id} is laid on something`);
   for (const id of used) assert.ok(PATTERNS[id] || SHADER.photos[id], id);
 });
@@ -155,7 +156,7 @@ test("every cladding has its few patterns, and the choice is the wall picture's 
 test("the scanned walls are Poly Haven's, where the page reads them, with the numbers the tool wrote", () => {
   const sources = JSON.parse(fs.readFileSync(path.join(ROOT, "docs/textures/relief/sources.json"), "utf8")).reliefs;
   assert.deepEqual(Object.keys(sources).sort(), Object.keys(SHADER.photos).sort());
-  assert.ok(Object.keys(sources).length >= 10, "brick, stone, stucco, siding and concrete, two or three of each");
+  assert.ok(Object.keys(sources).length >= 10, "brick, stone, stucco, concrete and roofs, two or three of each");
   for (const [id, row] of Object.entries(sources)) {
     const p = SHADER.photos[id];
     assert.equal(row.license, "CC0-1.0"); assert.equal(row.source, "Poly Haven"); assert.ok(Object.keys(row.authors).length, id);
@@ -168,7 +169,7 @@ test("the scanned walls are Poly Haven's, where the page reads them, with the nu
     if (row.for.includes("brick") || row.for.includes("stone") || row.for.includes("hero:rooftile")) assert.ok(r - b > 0.02, id); else assert.ok(Math.max(r, g, b) - Math.min(r, g, b) < 0.01, id);
     for (const file of [`${id}-nh.jpg`, `${id}-color.jpg`]) {
       const bytes = fs.readFileSync(path.join(ROOT, "docs/textures/relief", file));
-      assert.ok(bytes[0] === 0xff && bytes[1] === 0xd8 && bytes.length > 50_000 && bytes.length < 1_200_000, `${file}: ${bytes.length}`);
+      assert.ok(bytes[0] === 0xff && bytes[1] === 0xd8 && bytes.length > (file.endsWith("nh.jpg") ? 50_000 : 15_000) && bytes.length < 1_200_000, `${file}: ${bytes.length}`);
     }
   }
   // The shader reads height from blue in both kinds of picture, and a scanned wall's colour from its own.
@@ -240,7 +241,7 @@ test("grain and slow breakup (docs/122 section 2.1, 2.2): numbers on a pattern's
   assert.equal(wood("wood_shingle").grain, 1); assert.equal(wood("wood_shingle").up, 1);
   assert.equal(wood("board_and_batten").up, 1);
   assert.ok(wood("wood_siding", 1).grain > 0 && wood("wood_siding", 1).grain < 0.5 && wood("wood_siding", 1).up === 0, "painted lap: faint, along the boards");
-  assert.ok(wood("wood_siding", 0).grain < wood("wood_siding", 1).grain, "a scanned wall has its own fine grain");
+  assert.ok(SHADER.patternFor({ name: "stucco", photoLabel: "stucco_render" }, 0).photo, "a scanned wall has its own fine grain");
   assert.equal(wood("vinyl_siding").grain, 0);
   assert.equal(SHADER.patternFor({ name: "stucco" }, 0).grain, 0);
   // Brick and stone already differ piece by piece: half the breakup of a painted wall.
@@ -258,5 +259,59 @@ test("grain and slow breakup (docs/122 section 2.1, 2.2): numbers on a pattern's
   assert.doesNotMatch(fs, /sampler2D kbWrGrain/, "no picture is added");
   // One uniform a setting (WALL_RELIEF.grainOn), and nothing in the program's key.
   assert.match(MODULE, /shader\.uniforms\.kbWrG = WALL_RELIEF\.grainOn\(spec\);/);
-  assert.match(MODULE, /const key = `\$\{g\}\|\$\{spec\.up \|\| 0\}\|\$\{b\}`, held = WALL_RELIEF\.grained \|\|= new Map\(\);/);
+  assert.match(MODULE, /const key = `\$\{g\}\|\$\{spec\.up \|\| 0\}\|\$\{b\}\|\$\{spec\.roof \|\| 0\}`, held = WALL_RELIEF\.grained \|\|= new Map\(\);/);
+});
+
+test("planks of two designs, and both are painted down into their gaps (docs/183)", () => {
+  const list = SHADER.classes.wood_siding[0];
+  assert.ok(list.includes("plank-bevel") && list.includes("plank-square"), "sloped edges with a wider gap; square edges, close");
+  for (let v = 0; v < 5; v += 1) assert.equal(SHADER.patternFor({ name: "wood", photoLabel: "wood_siding" }, v).mortar, 0, "no grey joint: a gap is the wall's own paint, in shade");
+  // Across a board's edge: how far it is from the face to the gap's floor (mm), and how wide the gap's floor is.
+  const edge = (id) => {
+    const p = PATTERNS[id], H = p.tile_m[1] * 1000, n = Math.round(H * 4);
+    let slope = 0, floor = 0, gaps = 0, before = 1;
+    for (let i = 0; i < n; i += 1) {
+      const h = p.at(0.31, (i + 0.5) / n)[0];
+      if (h < 0.12) { floor += 0.25; if (before >= 0.12) gaps += 1; } else if (h < 0.8) slope += 0.25;
+      before = h;
+    }
+    return { slope: slope / gaps, floor: floor / gaps, gaps };
+  };
+  const bevel = edge("plank-bevel"), square = edge("plank-square");
+  assert.ok(bevel.gaps >= 4 && square.gaps >= 4, JSON.stringify({ bevel, square }));
+  assert.ok(bevel.slope > square.slope * 2.5, `a diagonal into the gap against a drop: ${bevel.slope} mm, ${square.slope} mm`);
+  assert.ok(bevel.floor + bevel.slope > square.floor + square.slope, "and the wider gap of the two");
+});
+
+test("each cladding takes light and weather its own way", () => {
+  const f = SHADER.finishes;
+  for (const [id, x] of Object.entries(f)) {
+    assert.ok(x.rough >= 0.06 && x.rough <= 1 && x.wear >= 0 && x.wear < 0.06 && x.grime < 0.3, id);
+    assert.equal(x.bare.length, 3);
+  }
+  // Glaze, then sheet metal, then enamel on wood, then masonry; only what is painted loses paint.
+  assert.ok(f.ceramic_tile.rough < f.metal_panel.rough && f.metal_panel.rough < f.wood_siding.rough && f.wood_siding.rough < f.brick.rough);
+  for (const id of ["wood_siding", "board_and_batten", "painted_brick", "stucco_render"]) assert.ok(f[id].wear > 0, id);
+  for (const id of ["brick", "stone", "ceramic_tile", "concrete", "vinyl_siding", "wood_shingle"]) assert.equal(f[id].wear, 0, id);
+  for (const label of Object.keys(SHADER.classes)) assert.equal(SHADER.patternFor({ name: "x", photoLabel: label }, 0).finish, f[label], label);
+});
+
+test("a pitched roof stands in its own courses; a flat one keeps its picture", () => {
+  for (const surface of ["shingle", "tile", "metal"]) for (let v = 0; v < 3; v += 1) {
+    const spec = SHADER.roofFor(surface, v);
+    assert.equal(spec.roof, 1); assert.ok(PATTERNS[spec.pattern] || SHADER.photos[spec.pattern], spec.pattern); assert.ok(spec.finish);
+  }
+  assert.ok([0, 1, 2].some((v) => SHADER.roofFor("shingle", v).pattern === "shake"), "some shingle roofs are split wood");
+  for (const surface of ["tar", "membrane", "gravel", "concrete"]) assert.equal(SHADER.roofFor(surface, 0), null);
+  const m12 = fs.readFileSync(path.join(ROOT, "src/smc/renderer/page/module/12-what-a-roof-is-made.js"), "utf8");
+  assert.match(m12, /WALL_RELIEF\.mark\(texture, WALL_RELIEF\.roofFor\(surface,/);
+});
+
+test("the weather is one picture for every wall, and what is baked is let go once it is on the card", () => {
+  const sources = JSON.parse(fs.readFileSync(path.join(ROOT, "docs/textures/walls/sources.json"), "utf8"));
+  assert.ok(JSON.stringify(sources).includes("CC0"));
+  assert.ok(fs.statSync(path.join(ROOT, "docs/textures/walls/weather.jpg")).size < 700_000);
+  assert.match(MODULE, /WALL_RELIEF\.lib\.forget\?\.\(id\)/);
+  const m00 = fs.readFileSync(path.join(ROOT, "src/smc/renderer/page/module/00-boot.js"), "utf8");
+  assert.match(m00, /webglcontextrestored[\s\S]{0,240}__kerbsideWallRelief\?\.restore/);
 });

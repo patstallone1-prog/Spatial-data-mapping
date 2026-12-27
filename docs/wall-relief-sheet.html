@@ -33,9 +33,8 @@ const LOOK = { "brick-running": [0x9c5540, "brick"], "brick-common": [0x8a4a38, 
   shake: [0x8a7660, "roof:shingle"], "roof-asphalt": [0x5a5854, "roof:shingle"], "roof-seam": [0x5f7a6d, "roof:metal"] };
 // The scanned walls (docs/textures/relief) beside the worked-out ones.
 const PHOTO_LOOK = { "ph-brick-red": 0x9c5540, "ph-brick-orange": 0xa9614a, "ph-stone-ashlar": 0xb4aa96, "ph-stone-rough": 0x878b89, "ph-stucco-float": 0xe4d9c2, "ph-stucco-fine": 0xe8dfd0,
-  "ph-stucco-dash": 0xcdbfa4, "ph-siding-lap": 0x4a6b5a, "ph-siding-planks": 0x3f5670, "ph-concrete-panel": 0xc6cac6, "ph-concrete-cast": 0xaab0ae };
-const FINISH_OF = { "ph-brick-red": "brick", "ph-brick-orange": "brick", "ph-stone-ashlar": "stone", "ph-stone-rough": "stone", "ph-stucco-float": "stucco_render", "ph-stucco-fine": "stucco_render", "ph-stucco-dash": "stucco_render",
-  "ph-siding-lap": "wood_siding", "ph-siding-planks": "wood_siding", "ph-roof-clay": "roof_tile", "ph-roof-slate": "roof_shingle" };
+  "ph-stucco-dash": 0xcdbfa4,   "ph-concrete-panel": 0xc6cac6, "ph-concrete-cast": 0xaab0ae };
+const FINISH_OF = { "ph-brick-red": "brick", "ph-brick-orange": "brick", "ph-stone-ashlar": "stone", "ph-stone-rough": "stone", "ph-stucco-float": "stucco_render", "ph-stucco-fine": "stucco_render", "ph-stucco-dash": "stucco_render",   "ph-roof-clay": "roof_tile", "ph-roof-slate": "roof_shingle" };
 const only = q.get("only"), set = q.get("set") || "all";
 const ids = [...(set === "worked" ? [] : Object.keys(SHADER.photos)), ...(set === "scanned" ? [] : Object.keys(PATTERNS))].filter((id) => !only || id === only);
 const W = only ? 6 : 3, H = only ? 4 : 2.6, COLS = only ? 1 : Math.ceil(ids.length / 3), turn = (Number(q.get("turn")) || 0) * Math.PI / 180;

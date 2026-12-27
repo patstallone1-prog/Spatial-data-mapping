@@ -2427,8 +2427,6 @@ const WALL_RELIEF_SHADER = (() => {
     "ph-stucco-float": { tile_m: [2.0, 2.0], depth_m: 0.004, mean: [0.665, 0.665, 0.665], mean_height: 0.651, shade: 0.7, ao: 0.3, source: "polyhaven:plastered_wall" },
     "ph-stucco-fine": { tile_m: [1.998, 1.998], depth_m: 0.003, mean: [0.824, 0.824, 0.824], mean_height: 0.37, shade: 0.7, ao: 0.3, source: "polyhaven:white_stucco" },
     "ph-stucco-dash": { tile_m: [2.0, 2.0], depth_m: 0.006, mean: [0.283, 0.283, 0.283], mean_height: 0.509, shade: 0.7, ao: 0.35, source: "polyhaven:plastered_wall_05" },
-    "ph-siding-lap": { tile_m: [1.57, 1.57], depth_m: 0.016, mean: [0.247, 0.247, 0.247], mean_height: 0.552, shade: 0.55, ao: 0.45, source: "polyhaven:weathered_plank_siding" },
-    "ph-siding-planks": { tile_m: [1.0, 1.0], depth_m: 0.008, mean: [0.377, 0.377, 0.377], mean_height: 0.632, shade: 0.55, ao: 0.4, source: "polyhaven:blue_painted_planks" },
     "ph-concrete-panel": { tile_m: [2.0, 2.0], depth_m: 0.008, mean: [0.448, 0.448, 0.448], mean_height: 0.786, shade: 0.8, ao: 0.4, source: "polyhaven:concrete_wall_004" },
     "ph-concrete-cast": { tile_m: [2.16, 2.16], depth_m: 0.005, mean: [0.511, 0.511, 0.511], mean_height: 0.628, shade: 0.8, ao: 0.4, source: "polyhaven:concrete_wall_007" },
     // The landmarks' roofs (module 25d).
@@ -2448,7 +2446,7 @@ const WALL_RELIEF_SHADER = (() => {
     stucco_render: { rough: 0.9, vary: 0.08, wear: 0.012, grime: 0.15, bare: [0.33, 0.29, 0.24], field: 1 },
     wood_siding: { rough: 0.46, vary: 0.2, wear: 0.026, grime: 0.1, bare: [0.23, 0.165, 0.11], field: 0 },
     vinyl_siding: { rough: 0.5, vary: 0.08, wear: 0, grime: 0.11, bare: [0.5, 0.5, 0.48], field: 0 },
-    wood_shingle: { rough: 0.86, vary: 0.12, wear: 0.02, grime: 0.17, bare: [0.27, 0.235, 0.2], field: 0 },
+    wood_shingle: { rough: 0.86, vary: 0.12, wear: 0, grime: 0.17, bare: [0.27, 0.235, 0.2], field: 0 },
     board_and_batten: { rough: 0.52, vary: 0.18, wear: 0.026, grime: 0.12, bare: [0.23, 0.165, 0.11], field: 0 },
     concrete: { rough: 0.84, vary: 0.14, wear: 0, grime: 0.2, bare: [0.3, 0.29, 0.27], field: 1 },
     metal_panel: { rough: 0.38, vary: 0.12, wear: 0, grime: 0.1, bare: [0.3, 0.2, 0.13], field: 1 },
@@ -2540,6 +2538,11 @@ vec3 kbWrShift = vec3(0.0); vec3 kbWrBent = vec3(0.0, 1.0, 0.0); float kbWrSun =
   kbWrF *= step(0.9, sampledDiffuseColor.a);
 #endif
   if (kbWrF > 0.0) {
+#ifdef USE_MAP
+    // A roof's own picture has its courses painted in it, for far off: near, only its mean is
+    // kept, and the courses are the relief's (the two would not line up).
+    if (kbWrG.w > 0.5) diffuseColor.rgb *= mix(vec3(1.0), clamp(textureLod(map, vMapUv, 7.0).rgb / max(sampledDiffuseColor.rgb, vec3(0.02)), 0.0, 4.0), kbWrF);
+#endif
     vec2 kbWrUv = kbWrU0;
     vec3 kbWrV = normalize(cameraPosition - kbWrW);
     float kbWrVz = max(dot(kbWrV, kbWrN), 0.0);
@@ -2787,6 +2790,11 @@ WALL_RELIEF.pump ||= function () {
     }
     WALL_RELIEF.pump();
   }, 0);
+};
+//: A lost context took the pictures with it, and their bytes had been let go: they are worked out again.
+WALL_RELIEF.restore ||= function () {
+  for (const id of WALL_RELIEF.made || []) { WALL_RELIEF.uniforms.get(id)?.k.value.setW(0); if (!WALL_RELIEF.wanted.includes(id)) WALL_RELIEF.wanted.push(id); }
+  WALL_RELIEF.pump();
 };
 WALL_RELIEF.patch ||= function (shader, material) {
   const spec = WALL_RELIEF.of(material);

@@ -49,8 +49,6 @@ RELIEFS: dict[str, dict] = {
     "ph-stucco-float": {"asset": "plastered_wall", "for": ["stucco_render"], "depth_m": 0.004, "neutral": 1.0, "contrast": 0.8, "shade": 0.7, "ao": 0.3},
     "ph-stucco-fine": {"asset": "white_stucco", "for": ["stucco_render"], "depth_m": 0.003, "neutral": 1.0, "contrast": 0.8, "shade": 0.7, "ao": 0.3},
     "ph-stucco-dash": {"asset": "plastered_wall_05", "for": ["stucco_render"], "depth_m": 0.006, "neutral": 1.0, "contrast": 0.8, "shade": 0.7, "ao": 0.35},
-    "ph-siding-lap": {"asset": "weathered_plank_siding", "for": ["wood_siding"], "depth_m": 0.016, "neutral": 1.0, "contrast": 0.7, "shade": 0.55, "ao": 0.45},
-    "ph-siding-planks": {"asset": "blue_painted_planks", "for": ["wood_siding"], "depth_m": 0.008, "neutral": 1.0, "contrast": 0.7, "shade": 0.55, "ao": 0.4},
     "ph-concrete-panel": {"asset": "concrete_wall_004", "for": ["concrete"], "depth_m": 0.008, "neutral": 1.0, "contrast": 0.8, "shade": 0.8, "ao": 0.4},
     "ph-concrete-cast": {"asset": "concrete_wall_007", "for": ["concrete"], "depth_m": 0.005, "neutral": 1.0, "contrast": 0.8, "shade": 0.8, "ao": 0.4},
     # The landmarks' roofs (module 25d): mission tile, and slates or sawn shingles in their courses.
@@ -105,9 +103,11 @@ def build(rid: str, raw: Path) -> dict:
     height = np.clip((disp - lo) / max(hi - lo, 1e-4), 0, 1)
     nh = np.dstack([nor[:, :, 0], nor[:, :, 1], height])
     colour, mean = tuned_colour(Image.open(got["maps"]["diff"]["path"]), spec["neutral"], spec["contrast"])
+    # A greyed picture is slow light and dark, no more: a quarter of the texels hold it.
+    side = SIZE // 2 if spec["neutral"] >= 1 else SIZE
     OUT.mkdir(parents=True, exist_ok=True)
     Image.fromarray((nh * 255 + 0.5).astype("uint8")).save(OUT / f"{rid}-nh.jpg", quality=90, subsampling=0)
-    Image.fromarray((colour * 255 + 0.5).astype("uint8")).save(OUT / f"{rid}-color.jpg", quality=86)
+    Image.fromarray((colour * 255 + 0.5).astype("uint8")).resize((side, side), Image.LANCZOS).save(OUT / f"{rid}-color.jpg", quality=86)
     return {"source": "Poly Haven", "asset": spec["asset"], "name": got["name"], "page": f"https://polyhaven.com/a/{spec['asset']}",
             "authors": got["authors"], "license": "CC0-1.0", "for": spec["for"], "tile_m": got["tile_m"], "depth_m": spec["depth_m"],
             "mean": mean, "mean_height": round(float(height.mean()), 3), "laid": {"shade": spec["shade"], "ao": spec["ao"]},

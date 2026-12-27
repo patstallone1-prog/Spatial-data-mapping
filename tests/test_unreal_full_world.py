@@ -134,7 +134,7 @@ def test_the_exporter_draws_and_keeps_the_pages_pictures():
     assert 'from "@napi-rs/canvas"' in source
     assert 'createElement: (tag) => (tag === "canvas" ? pictureCanvas()' in source
     # A material's picture: its own bucket, its transform in the uvs, a name by its pixels.
-    for text in ("const map = pictureOf(material);", "bakePictureUv(g, map);", "t.name = `kx_${pictureHash(map.image)}`;",
+    for text in ("let map = pictureOf(material);", "bakePictureUv(g, map);", "t.name = `kx_${pictureHash(map.image)}`;",
                  "maxTextureSize: DRAWN_MAX_PX", "alphaTest: bucket.material?.alphaTest || (!glass && bucket.map && cutsPicture(bucket.material, bucket.map) ? 0.5 : 0)",
                  "await Promise.all(pictureLoads)"):
         assert text in source
@@ -300,7 +300,7 @@ def test_signs_are_cut_out_and_one_sided():
     s = _surfaces()
     assert s.is_sign("furniture:sign_plate") and s.is_sign("storefront_sign") and not s.is_sign("fence:board")
     text = (ROOT / "tools/unreal/surfaces_setup.py").read_text()
-    assert "_master(SIGN, True, two_sided=False, flat=flat, white=SIGN_WHITE" in text and "material.get_blend_mode()" in text
+    assert "_master(SIGN, True, two_sided=False, flat=flat, weather=weather, white=SIGN_WHITE" in text and "material.get_blend_mode()" in text
 
 
 def test_an_awnings_cloth_is_seen_whichever_way_its_front_runs():
@@ -315,7 +315,7 @@ def test_an_awnings_cloth_is_seen_whichever_way_its_front_runs():
     assert s.sign_master("furniture:billboard", cut=False, pictured=False, lit=0.0) is None
     assert s.sign_master("fence:board", cut=True, pictured=True) is None
     text = (ROOT / "tools/unreal/surfaces_setup.py").read_text()
-    assert "self.board = _master(BOARD, False, flat=flat, white=SIGN_WHITE" in text
+    assert "self.board = _master(BOARD, False, flat=flat, weather=weather, white=SIGN_WHITE" in text
 
 
 def test_people_stand_on_the_ground_not_roofs():

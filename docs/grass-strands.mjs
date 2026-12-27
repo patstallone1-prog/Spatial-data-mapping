@@ -117,7 +117,7 @@ export const THATCH_REACH=[11,18.5];
 //: are one shade; and far off it goes to a lawn's own mean, which its picture has.
 export const STRAND=`float lit=look.z<0.?.74:mix(.55,1.3,smoothstep(0.,.8,look.z));
 dye=ink.rgb*(.84+.32*look.x)*lit;
-dye*=mix(vec3(1.),vec3(1.16,1.,.78),clamp(.4*look.x+look.y*.9-.25,0.,.5));
+dye*=mix(vec3(1.,1.,1.),vec3(1.16,1.,.78),clamp(.4*look.x+look.y*.9-.25,0.,.5));
 dye=mix(dye,vec3(.078,.118,.032)*(look.z<0.?.85:.8+.36*look.z),.6*smoothstep(7.,25.,d));
 `;
 //: The same for Unreal's Custom nodes, whose bodies cannot hold functions: they go in a struct.
