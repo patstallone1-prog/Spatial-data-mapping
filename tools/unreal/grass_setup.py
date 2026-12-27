@@ -101,7 +101,8 @@ Seen = look.z < 0.0 ? step(smoothstep(%(near)s, %(far)s, d), frac(dot(floor(Para
   : ink.a * (1.0 + 0.3 * max(0.0, log2(max(max(px.x, px.y), 1.0))));
 float3 dye;
 """ % {"size": float(SHAPE["sheet"]), "near": float(SHAPE["thatch_reach"][0]), "far": float(SHAPE["thatch_reach"][1])} + SHAPE["strand"] + r"""
-Through = dye * float3(1.0, 1.0, 0.5) * 0.45 * saturate(look.z);
+// (Little of it: at more, a low sun turned a whole lawn lime.)
+Through = dye * float3(0.8, 1.0, 0.5) * 0.2 * saturate(look.z);
 return dye;
 """
 

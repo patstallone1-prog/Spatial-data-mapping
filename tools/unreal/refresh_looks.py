@@ -118,6 +118,16 @@ def flags() -> dict:
     import material_flags
     import surfaces_setup as surfaces
     paths = [f"{surfaces.FOLDER}/{name}" for name in (surfaces.SOLID, surfaces.CUT)]
+    # (And the grass's colour as grass_setup.py has it now, in the material already made.)
+    import grass_setup
+    grass_ = unreal.EditorAssetLibrary.load_asset(f"{grass_setup.FOLDER}/{grass_setup.MATERIAL}")
+    node = unreal.MaterialEditingLibrary.get_material_property_input_node(grass_, unreal.MaterialProperty.MP_BASE_COLOR)
+    if not isinstance(node, unreal.MaterialExpressionCustom):
+        raise RuntimeError("the grass's colour is not where it was put")
+    if str(node.get_editor_property("code")) != grass_setup.GRASS_COLOUR:
+        node.set_editor_property("code", grass_setup.GRASS_COLOUR)
+        unreal.MaterialEditingLibrary.recompile_material(grass_)
+        unreal.EditorAssetLibrary.save_loaded_asset(grass_, only_if_is_dirty=False)
     return {p.rsplit("/", 1)[1]: material_flags.mark(unreal.EditorAssetLibrary.load_asset(p), material_flags.usages_for(p)) for p in paths}
 
 
