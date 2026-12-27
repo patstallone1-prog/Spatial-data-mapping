@@ -10,7 +10,8 @@ const kerb = (x, z, reach) => {
   const far = (k) => Math.hypot(k.x - x, k.z - z), k = far(a) <= far(b) ? a : b;
   return far(k) <= reach ? k : null;
 };
-const corner = { K: [0, 0], out: [[1, 0], [0, 1]], into: [[0, 1], [1, 0]], tangent: 3 };
+// (As docs/street-outline.mjs plans it: its kerb as a path, in along one street and out along the other, and its turn.)
+const corner = { path: [...Array.from({ length: 19 }, (_, i) => ({ p: [9 - i / 2, 0], n: [0, 1] })), ...Array.from({ length: 18 }, (_, i) => ({ p: [0, (i + 1) / 2], n: [1, 0] }))], turns: [{ x: 0.9, z: 0.9, r: 3 }] };
 const onRoad = (x, z) => x < 0 || z < 0;
 const place = (drains, more = {}) => placeDrains(drains, { kerb, onRoad, corners: [corner], ...more });
 
