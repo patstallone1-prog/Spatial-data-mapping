@@ -7,6 +7,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
+import { bulbRings } from "../../docs/street-outline.mjs";
 import clip from "../../docs/vendor/polygon-clipping-0.15.7/index.mjs";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../.."), from = process.argv[2], R = 44, D = JSON.parse(gunzipSync(readFileSync(resolve(from, "corners.json.gz"))));
 const ground = JSON.parse(gunzipSync(readFileSync(resolve(ROOT, "server/live/ground/marina.json.gz")))), [gx0, gz0, gx1, gz1] = ground.box;
@@ -69,5 +70,24 @@ for (const c of sure) for (const leg of legsOf(c)) { roads.push(leg); ends.set(l
 const clean = rings.flatMap((poly, i) => { const mine = sure.filter((c) => boxes[i][0] < c.x + 11 && boxes[i][2] > c.x - 11 && boxes[i][1] < c.z + 11 && boxes[i][3] > c.z - 11); if (!mine.length) return [poly]; try { return clip.difference(poly, ...mine.map((c) => disc(c.x, c.z, 11))).map((q) => q.map((r) => r.slice(0, -1))); } catch { return [poly]; } });
 console.log(JSON.stringify({ corners: list.length, straight: sure.length }));
 rings.splice(0, rings.length, ...clean);
-writeFileSync(resolve(from, "roads.json"), JSON.stringify({ roads, nodes: [...ends.values()].filter((e) => e.n > 1).map((e) => [...e]), rings }));
+// The kerb extensions: where a corner's own kerb line stands out over the road as drawn, and a walk was laid there.
+const covers = (surface) => { const held = new Map(); return (x, z) => { const i = Math.floor(x / 250), j = Math.floor(z / 250), key = `${i}:${j}`; if (!held.has(key)) held.set(key, laid(i, j, surface)); const g = held.get(key); return (g.get(`${Math.floor(x / 2)}:${Math.floor(z / 2)}`) || []).some(([a, b, c]) => { const s = (p, q) => (q[0] - p[0]) * (z - p[1]) - (q[1] - p[1]) * (x - p[0]), u = s(a, b), v = s(b, c), w = s(c, a); return (u >= 0 && v >= 0 && w >= 0) || (u <= 0 && v <= 0 && w <= 0); }); }; };
+function laid(i, j, surface) {
+  const f = resolve(from, `ground_${i}_${j}.bin.gz`), grid = new Map(); if (!existsSync(f)) return grid;
+  const raw = gunzipSync(readFileSync(f)), e = raw.indexOf(10), head = JSON.parse(raw.subarray(0, e)), b = raw.subarray(e + 1), A = new Int32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); let at = 0;
+  for (const p of head.parts) { if (surface.test(p.surface)) for (let t = at; t < at + p.triangles * 9; t += 9) { const q = [0, 3, 6].map((k) => [A[t + k] / 1000 + i * 250, A[t + k + 2] / 1000 + j * 250]), xs = q.map((w) => w[0]), zs = q.map((w) => w[1]); for (let u = Math.floor(Math.min(...xs) / 2); u <= Math.floor(Math.max(...xs) / 2); u += 1) for (let v = Math.floor(Math.min(...zs) / 2); v <= Math.floor(Math.max(...zs) / 2); v += 1) { const k = `${u}:${v}`; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(q); } } at += p.triangles * 9; }
+  return grid;
+}
+const onRoad = covers(/^road$/), onWalk = covers(/^walk(_narrow)?$/), bulbs = [];
+for (const c of [...D.corners].sort((a, b) => Math.floor(a.x / 250) - Math.floor(b.x / 250) || a.z - b.z)) {
+  if (c.island || !existsSync(resolve(from, `ground_${Math.floor(c.x / 250)}_${Math.floor(c.z / 250)}.bin.gz`))) continue;
+  const sides = [[c.a, c.b], [c.b, c.a]].map(([l, o]) => {
+    const dir = [l.dx, l.dz], s = Math.sign(-l.dz * o.dx + l.dx * o.dz) || 1, into = [-l.dz * s, l.dx * s];
+    const depth = [1.5, 2.5, 3.5].map((t) => { let d = 0; for (let k = 0.2; k < 4.5; k += 0.1) { const p = [c.x + dir[0] * t + into[0] * k, c.z + dir[1] * t + into[1] * k]; if (!onWalk(...p)) return 0; if (onRoad(...p)) d = k; else break; } return d; }).sort((a, b) => a - b)[1];
+    return { dir, into, bulb: depth > 0.8 ? depth : 0, run: Math.max(4, Math.min(12, (l.laid?.cut || 0) - l.at)) };
+  });
+  bulbs.push(...bulbRings([c.x, c.z], sides));
+}
+console.log(JSON.stringify({ bulbs: bulbs.length }));
+writeFileSync(resolve(from, "roads.json"), JSON.stringify({ bulbs, roads, nodes: [...ends.values()].filter((e) => e.n > 1).map((e) => [...e]), rings }));
 console.log(JSON.stringify({ roads: roads.length, places: places.length, rings: rings.length, failed: bad }));

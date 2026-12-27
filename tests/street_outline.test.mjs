@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "../tools/unreal/node_modules/three/build/three.module.js";
 import clip from "../docs/vendor/polygon-clipping-0.15.7/index.mjs";
-import { OUTLINE, finishPlan, inShapes, lotStrips, outlineLines, planLine, roadwayRings } from "../docs/street-outline.mjs";
+import { OUTLINE, bulbRings, finishPlan, inShapes, lotStrips, outlineLines, planLine, roadwayRings } from "../docs/street-outline.mjs";
 import { cornerKerb, cornerWalk } from "../docs/street-corners.mjs";
 import { inConvex } from "../docs/crossing-ramps.mjs";
 
@@ -91,4 +91,11 @@ test("the walk is carried back to the lot behind it, over a strip and not over a
   assert.ok(Math.abs(sum - 36 * 1.1) < 5, `${sum}`);
   assert.equal(strips(10.2).length, 0);
   assert.equal(strips(8.05).length, 0);
+});
+
+test("a kerb extension stays: the walk stands out into the road by its bulb, the kerb round it", () => {
+  const K = [3, 5], bulbs = bulbRings(K, [{ dir: [0, 1], into: [1, 0], bulb: 2, run: 5 }, { dir: [1, 0], into: [0, 1], bulb: 0, run: 5 }]);
+  assert.equal(bulbs.length, 1);
+  const rings = roadwayRings(clip, [0, 90, 180, 270].map((d) => arm(d)), [], [0, 0], OUTLINE, [], bulbs);
+  assert.ok(!inShapes(3.5, 7, rings.road) && inShapes(2.5, 7, rings.road) && inShapes(3.5, 14, rings.road) && !inShapes(5.5, 14, rings.road));
 });

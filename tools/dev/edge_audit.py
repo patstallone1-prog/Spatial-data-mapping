@@ -8,6 +8,7 @@ every corner the page knows it counts, 5 cm a picture point:
   out    walk or kerb standing in the road, more than 20 cm from its edge (m2); medians and refuges are not counted
   pit    bare ground or low fill within 1.7 m behind the edge (m2), where there is a walk
   gap    walk meeting the road at a drop of more than 4 cm with no kerb between (m)
+  pads   warning pads standing in the road, more than 40 cm from its edge (m2)
   step   jumps of 4.5 to 40 cm in 5 inside the walk (m)
 """
 from __future__ import annotations
@@ -23,7 +24,7 @@ from scipy import ndimage
 
 from tools.dev import corner_audit as A
 
-LIMITS = {"out": 0.15, "pit": 0.2, "gap": 0.4, "step": 0.6}
+LIMITS = {"pads": 0.1, "out": 0.15, "pit": 0.2, "gap": 0.4, "step": 0.6}
 PX, HALF, REACH = A.PX, A.HALF, 8.0
 
 
@@ -35,6 +36,7 @@ class Roads:
         self.lines = [np.array(r, float) for r in d["roads"] if len(r) > 1]
         self.nodes = [n for n in d["nodes"]]
         self.rings = [[np.array(r, float) for r in poly] for poly in d["rings"]]
+        self.bulbs = [np.array(r, float) for r in d.get("bulbs", [])]
         self.boxes = [(l[:, 0].min() - l[:, 2].max(), l[:, 1].min() - l[:, 2].max(), l[:, 0].max() + l[:, 2].max(), l[:, 1].max() + l[:, 2].max()) for l in self.lines]
         self.ring_boxes = [(p[0][:, 0].min(), p[0][:, 1].min(), p[0][:, 0].max(), p[0][:, 1].max()) for p in self.rings]
 
@@ -63,6 +65,9 @@ class Roads:
         for nx, nz, r, *_ in self.nodes:
             if abs(nx - x) < HALF + r and abs(nz - z) < HALF + r:
                 d.ellipse([*at([(nx - r, nz - r)])[0], *at([(nx + r, nz + r)])[0]], fill=1)
+        for r in self.bulbs:                                               # (a kerb extension is no road)
+            if abs(r[0, 0] - x) < HALF + 14 and abs(r[0, 1] - z) < HALF + 14:
+                d.polygon(at(r), fill=0)
         return np.array(im)
 
 
@@ -104,7 +109,8 @@ def measure(x: float, z: float, tiles: A.Tiles, roads: Roads):
         flat = (what == A.WALK) & here & (behind > 0.35)
         both = np.take(flat, range(1, n), axis) & np.take(flat, range(0, n - 1), axis)
         d = np.abs(np.diff(h, axis=axis)); step += int((both & (d > 0.045) & (d < 0.4)).sum())
-    row = {"out": out.sum() * PX * PX, "pit": pit.sum() * PX * PX, "gap": gap * PX / 1.27, "step": step * PX}
+    pads = here & (what == A.PAD) & (in_road > 0.4)
+    row = {"pads": pads.sum() * PX * PX, "out": out.sum() * PX * PX, "pit": pit.sum() * PX * PX, "gap": gap * PX / 1.27, "step": step * PX}
     return {**{k: round(float(v), 3) for k, v in row.items()}, "x": x, "z": z}
 
 
