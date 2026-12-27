@@ -692,6 +692,8 @@ function drawnKerbNear(spots, reach = 17) {
 }
 function* planStreetCornersSteps() {
   const S = streetCornerStats, O = STREET_OUTLINE.OUTLINE, { roads, nodes, rings = [], bulbs = [] } = streetRoads(), big = 40, cells = new Map();
+  // (An export may ask for the roads themselves, for the flat test ground: tools/dev/corner_trial.mjs.)
+  globalThis.__kerbsideStreetRoads?.({ roads, nodes, bulbs });
   const cellsOf = (x0, z0, x1, z1) => { const out = []; for (let i = Math.floor(x0 / big); i <= Math.floor(x1 / big); i += 1) for (let j = Math.floor(z0 / big); j <= Math.floor(z1 / big); j += 1) out.push(i * 1048576 + j); return out; };
   for (const pts of roads) { const at = new Set(); for (const [x, z, h] of pts) for (const c of cellsOf(x - h, z - h, x + h, z + h)) at.add(c); for (const c of at) { if (!cells.has(c)) cells.set(c, []); cells.get(c).push(pts); } }
   // The places: every junction, those a few steps apart as one.

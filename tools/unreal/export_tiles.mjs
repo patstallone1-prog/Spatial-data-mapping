@@ -275,6 +275,9 @@ globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }
 globalThis.requestAnimationFrame = () => 0; globalThis.cancelAnimationFrame = () => {};
 // Nothing is drawn here: no timer is to stand in for the frames withheld above (requestFrame).
 globalThis.__kerbsideNoFrames = true;
+// --street-roads <file>: the page's own roads as the corners are planned from, written, and nothing else (eleven minutes in):
+// the flat test ground's roads.json, true all over the city (tools/dev/trial_roads.mjs --page <file>).
+if (flag("--street-roads", null)) globalThis.__kerbsideStreetRoads = (got) => { writeFileSync(resolve(ROOT, flag("--street-roads")), JSON.stringify(got)); console.log(`street roads: ${got.roads.length} roads, ${got.nodes.length} nodes, ${got.bulbs.length} kerb extensions`); process.exit(0); };
 // The kerb corners and the strips to the lots (module 19) only for the tiles asked for and 60 m about them: made for every
 // junction of the region they took half an hour and more memory than there was (2026-12-26).
 if (ONLY) {
