@@ -72,3 +72,35 @@ def test_a_strip_ends_short_of_the_next_kinds_corner():
     assert ((gone[k - 1] + gone[k]) / 2 < 0.9).mean(1).min() > 0.05, "the line is really there"
     assert "smoothstep(0.80, 0.94, across)" in edge_wear_setup.MASK_HLSL and "frac(UV.y * 4.0)" in edge_wear_setup.MASK_HLSL
     assert len(chips.STRIPS) == 4
+
+
+def test_a_strip_is_told_by_the_folder_it_lies_in():
+    base = "/Game/KerbsideRuntime/Tiles/City_r1223d"
+    assert edge_wear_setup.strips_tile(f"{base}/tile_-6_-2_edges_1226/tile_-6_-2/StaticMeshes/edge_wear_-12_-4.edge_wear_-12_-4") == (-6, -2)
+    assert edge_wear_setup.strips_tile(f"{base}/tile_10_3_edges/a.a") == (10, 3)
+    for other in ("tile_-6_-2/a.a", "tile_-6_-2_rooms/a.a", "Doors/edges/a.a"):
+        assert edge_wear_setup.strips_tile(f"{base}/{other}") is None
+
+
+def test_a_strip_has_no_light_shape_and_is_only_saved_when_that_is_news(monkeypatch):
+    """(Unreal played by a few plain things: what is asked of it, and in what order.)"""
+    import types
+
+    class Settings(dict):
+        get_editor_property = dict.__getitem__
+        set_editor_property = dict.__setitem__
+
+    class Mesh:
+        def __init__(self, scale): self.settings = Settings(distance_field_resolution_scale=scale, other=7)
+
+    base, saved = "/Game/T", []
+    meshes = {f"{base}/tile_-6_-2_edges_1226/a.a": Mesh(1.0), f"{base}/tile_-6_-2_edges_1226/b.b": Mesh(0.0),
+              f"{base}/tile_-7_-3_edges_1226/c.c": Mesh(1.0), f"{base}/tile_-6_-2/wall.wall": Mesh(1.0)}
+    editor = types.SimpleNamespace(get_lod_build_settings=lambda m, lod: Settings(m.settings), set_lod_build_settings=lambda m, lod, s: setattr(m, "settings", s))
+    lib = types.SimpleNamespace(list_assets=lambda b, recursive: list(meshes), load_asset=meshes.__getitem__, save_loaded_asset=lambda m, only_if_is_dirty: saved.append(m) or True)
+    monkeypatch.setattr(edge_wear_setup, "unreal", types.SimpleNamespace(StaticMesh=Mesh, StaticMeshEditorSubsystem="s", EditorAssetLibrary=lib, get_editor_subsystem=lambda which: editor))
+    assert edge_wear_setup.without_light_shapes(base, {(-6, -2)}) == {"strips": 2, "changed": 1}
+    first, _, third, wall = meshes.values()
+    assert saved == [first] and first.settings == {"distance_field_resolution_scale": 0.0, "other": 7}
+    assert third.settings["distance_field_resolution_scale"] == wall.settings["distance_field_resolution_scale"] == 1.0
+    assert edge_wear_setup.without_light_shapes(base) == {"strips": 3, "changed": 1}
