@@ -5,7 +5,7 @@ an actor's. The model is Qwen3-TTS (Apache 2.0), run on Kaggle's free cards. The
 
 ## The table
 
-`docs/city/voice-sliders.json` holds 35 voices and 14 moments.
+`docs/city/voice-sliders.json` holds 34 voices and 14 moments.
 
 - **A voice** has six sliders that are always the same for that person: speed (1 is as anybody), clarity, pitch (in semitones), energy, roughness
   and breath, and one sentence of who they are.
@@ -18,7 +18,8 @@ To change how somebody talks, change their row. The next recording uses it; the 
 The sliders work in three places:
 
 1. **In words, to the model** (`sliders.py` `told`): "talks very fast, hoarse and gravelly ... just nearly run over by a car". So it is acted.
-2. **On the recording** (`sliders.py` `shaped`): tempo with the pitch kept, a small shift of pitch, presence, compression, grit.
+2. **On the recording** (`sliders.py` `shaped`): tempo with the pitch kept, a small shift of pitch, presence, compression, grit. Every clip is
+   then brought to -16 LUFS (`after.lufs`).
 3. **As it is played** (`voice-sliders.mjs` `played`): the level, always; and a little rate and brightness when a line is said in another
    moment than it was recorded for. A man who is afraid of you says his ordinary lines faster, higher and quieter from the same recording.
    The page does it with the sound itself, the live sidecar with the samples it hands to Unreal.
@@ -38,10 +39,13 @@ was well acted by somebody else. So:
    age talks, and which is least like all the other voices. That clip is the person's *anchor*.
 2. The Base model says a few words in each mood from the anchor, several times over. The one that is both like the anchor, by a
    speaker-recognition model, and moved in pitch as the mood should be, is kept as the mood's *reference*.
-3. The Base model says every line from the anchor or the mood's reference, many at a time.
+3. The Base model says every line from the anchor or the mood's reference, many at a time. For some moods it is steadier from the anchor with the
+   mood told in words; `remake` tries both and keeps the better one for that voice and mood.
 
 Before anything is recorded, a session says three lines in every voice and mood and prints how often a clip is recognised as its own person
 among all of them. It also makes a sample to be listened to.
+On 27 December 87 of 100 clips were named as their own person among 35 (100 in ordinary talk, 81 to 87 in most moods, 74 angry). One voice that
+stayed under half was taken out, and its people have the other old woman's voice.
 
 ## Making them
 

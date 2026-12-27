@@ -89,7 +89,7 @@ def tests(list_, skip=0):
 
 
 #: By the measuring session of 27 December: voices, and moods, taken for somebody else too often.
-WEAK, WANDER = ("f_bea", "f_edie", "f_wren", "m_arlo"), ("robbed", "scared", "hurt", "clipped")
+WEAK, WANDER = ("f_edie", "f_wren", "m_arlo"), ("robbed", "scared", "hurt", "clipped")
 
 
 def push(folder, name, kind, files, seconds, sources=()):
