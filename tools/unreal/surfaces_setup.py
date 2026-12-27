@@ -197,6 +197,7 @@ def _master(name: str, cut: bool, two_sided: bool = True, flat=None, weather=Non
     _set(mat, "tangent_space_normal", False)
     _set(mat, "used_with_nanite", True)
     _set(mat, "used_with_static_lighting", True)
+    _set(mat, "used_with_instanced_static_meshes", True)
     if cut:
         _set(mat, "blend_mode", unreal.BlendMode.BLEND_MASKED)
         _set(mat, "opacity_mask_clip_value", 0.5)

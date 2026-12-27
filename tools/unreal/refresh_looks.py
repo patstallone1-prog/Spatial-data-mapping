@@ -9,6 +9,7 @@ picture, gets its relief over that picture's mean. The grass fields keep their s
 
 In the editor, headless, with KERBSIDE_REFRESH one of:
     looks   the instances named in KERBSIDE_LOOKS (a JSON list), else every one of the old masters'
+    flags   the masters marked for instanced meshes (a refresh made before this was in surfaces_setup.py)
     grass   the fields of KERBSIDE_LEVEL, from KERBSIDE_SODS (rekind_sods.py's folder), and its plain walls (``plain``)
 """
 
@@ -112,6 +113,14 @@ def looks() -> dict:
     return counts
 
 
+def flags() -> dict:
+    """The new masters marked for every kind of mesh they are drawn on (a game draws an unmarked one grey)."""
+    import material_flags
+    import surfaces_setup as surfaces
+    paths = [f"{surfaces.FOLDER}/{name}" for name in (surfaces.SOLID, surfaces.CUT)]
+    return {p.rsplit("/", 1)[1]: material_flags.mark(unreal.EditorAssetLibrary.load_asset(p), material_flags.usages_for(p)) for p in paths}
+
+
 def plain(actors) -> dict:
     """Walls with nothing on them (a roof's parapet, a plain shopfront: the page's module 12 and storefront-renderer.mjs)
     given smooth render: their old look tells them from nothing else, their slot's name does. Loaded a few hundred at a time."""
@@ -191,4 +200,4 @@ def grass() -> dict:
 
 if __name__ == "__main__" and unreal is not None:
     what = os.environ["KERBSIDE_REFRESH"]
-    unreal.log_warning(f"KERBSIDE REFRESHED {what} {json.dumps({'looks': looks, 'grass': grass}[what]())}")
+    unreal.log_warning(f"KERBSIDE REFRESHED {what} {json.dumps({'looks': looks, 'grass': grass, 'flags': flags}[what]())}")
