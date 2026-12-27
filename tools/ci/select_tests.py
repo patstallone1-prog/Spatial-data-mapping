@@ -104,6 +104,7 @@ RULES = [
         ["tests/test_unreal_full_world.py", "tests/test_unreal_live_city.py", "tests/test_unreal_package_app.py",
          "tests/unreal_water.test.mjs"],
     ),
+    (["tools/dev/wall_audit/**"], ["tests/wall_audit.test.mjs"]),
     (
         ["tools/ci/**", ".github/workflows/**"],
         ["tests/test_ci_selection.py", "tests/test_ci_workflows.py"],
