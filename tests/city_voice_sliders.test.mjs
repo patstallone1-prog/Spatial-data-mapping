@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { test } from "node:test";
 import * as S from "../docs/city/npc-script.mjs";
-import { KEYS, momentOf, nowOf, played, settings } from "../docs/city/voice-sliders.mjs";
+import { KEYS, momentOf, nowOf, played, settings, sits } from "../docs/city/voice-sliders.mjs";
 import { atRate } from "../server/live/voices.mjs";
 import { cast } from "../tools/npc-voices/cast.mjs";
 
@@ -38,9 +38,11 @@ test("the recorder does the same sums as the game", () => {
 test("one recording serves several moments, changed only a little", () => {
   for (const v of voices) for (const a of Object.keys(table.moments)) for (const b of Object.keys(table.moments)) {
     const h = played(table, v, a, b);
-    assert.ok(h.rate >= table.live.rate[0] && h.rate <= table.live.rate[1] && h.db >= table.live.db[0] && h.db <= table.live.db[1] && Math.abs(h.presence) <= 5, `${v} ${a} ${b}`);
+    assert.ok(h.rate >= table.live.rate[0] && h.rate <= table.live.rate[1] && h.db - sits(table) >= table.live.db[0] - 1e-9 && h.db - sits(table) <= table.live.db[1] + 1e-9 && Math.abs(h.presence) <= 5, `${v} ${a} ${b}`);
     if (a === b) assert.equal(h.rate, 1);
   }
+  // (The files are fuller than what the game's sounds are mixed for: turned down as they play, not over everything else.)
+  assert.equal(sits(table), table.live.lufs - table.after.lufs); assert.ok(sits(table) < 0); assert.equal(played(table, "nobody").db, sits(table));
   assert.ok(played(table, "m_walt", "calm", "street").db > played(table, "m_walt", "calm").db);
   assert.equal(nowOf("calm", { afraid: true }), "scared"); assert.equal(nowOf("robbed", { cross: true }), "robbed"); assert.equal(nowOf("friendly"), "friendly");
   assert.equal(momentOf(table, "react.near_miss"), "clipped"); assert.equal(momentOf(table, "clerk.bar.bye"), "friendly"); assert.equal(momentOf(table, "talk.dog", 5), "angry");

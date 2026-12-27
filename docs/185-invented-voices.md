@@ -19,7 +19,7 @@ The sliders work in three places:
 
 1. **In words, to the model** (`sliders.py` `told`): "talks very fast, hoarse and gravelly ... just nearly run over by a car". So it is acted.
 2. **On the recording** (`sliders.py` `shaped`): tempo with the pitch kept, a small shift of pitch, presence, compression, grit. Every clip is
-   then brought to -16 LUFS (`after.lufs`).
+   then brought to -16 LUFS (`after.lufs`). The game's sounds are mixed for speech of -20 (`live.lufs`), so it is turned down by the difference as it plays.
 3. **As it is played** (`voice-sliders.mjs` `played`): the level, always; and a little rate and brightness when a line is said in another
    moment than it was recorded for. A man who is afraid of you says his ordinary lines faster, higher and quieter from the same recording.
    The page does it with the sound itself, the live sidecar with the samples it hands to Unreal.

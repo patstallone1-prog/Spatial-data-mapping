@@ -51,16 +51,10 @@ def finished(raw, words, table, job):
 
 
 def first(jobs):
-    """Three lines of some length for every voice in every mood, and the sample."""
+    """The lines sent (three or more of some length for every voice in a mood), and the sample."""
     if os.environ.get("KERBSIDE_WAY"):
         return jobs
-    some, out = {}, []
-    for j in jobs:
-        k = (j["voice"], j["moment"])
-        if 5 <= len(j["text"].split()) <= 14 and some.get(k, 0) < 3:
-            some[k] = some.get(k, 0) + 1
-            out.append(j)
-    return [{"voice": v, "id": f"sample.{m}", "text": x, "moment": m, "pack": "sample"} for v in HEARD for m, x in SAMPLE.items()] + out
+    return [{"voice": v, "id": f"sample.{m}", "text": x, "moment": m, "pack": "sample"} for v in HEARD for m, x in SAMPLE.items()] + jobs
 
 
 def main(what):
@@ -71,6 +65,7 @@ def main(what):
     jobs = first(jobs) if what == "first" else [j for j in jobs if not (AT / "done" / j["voice"] / f"{j['id']}.json").exists()]
     torch.manual_seed(int(time.time()) + card)
     ears, maker, prompts, kin = Q.Ears(), Q.Maker("Base"), {}, {k: np.array(v["e"]) for k, v in refs["anchors"].items()}
+    names, everybody = list(kin), np.array(list(kin.values()))
     log, lock, prints = open(AT / f"log-{card}.jsonl", "a"), threading.Lock(), {}
 
     def prompt(voice, moment):
@@ -95,7 +90,7 @@ def main(what):
             why, like = Q.fault(x, raw, words, h), float(who[i] @ kin[j["voice"]]) if i in who else None
             if not why and like is not None and like < (KIN if table["moments"][j["moment"]].get("ref", j["moment"]) == "calm" else KIN_MOOD):
                 why = "another voice"
-            log.write(json.dumps({"v": j["voice"], "id": j["id"], "m": j["moment"], "why": why, "last": last, **({"way": os.environ["KERBSIDE_WAY"]} if os.environ.get("KERBSIDE_WAY") else {}), "s": round(len(raw) / VO.RATE, 2), "cut": cut, "words": len(x.split()), **({"like": round(like, 3)} if like is not None else {}), **({"heard": h, "text": x} if why else {})}) + "\n")
+            log.write(json.dumps({"v": j["voice"], "id": j["id"], "m": j["moment"], "why": why, "last": last, **({"way": os.environ["KERBSIDE_WAY"]} if os.environ.get("KERBSIDE_WAY") else {}), "s": round(len(raw) / VO.RATE, 2), "cut": cut, "words": len(x.split()), **({"like": round(like, 3), "as": names[int((everybody @ who[i]).argmax())]} if like is not None else {}), **({"heard": h, "text": x} if why else {})}) + "\n")
             if what == "first" and i in who:
                 prints[f"{j['voice']}|{j['moment']}|{j['id']}"] = np.append(who[i], Q.pitch(raw))
             if why and not last:

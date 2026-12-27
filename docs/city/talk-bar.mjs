@@ -8,7 +8,7 @@ import { Conversation } from "./talk-run.mjs";
 import { createManners } from "./street-manners.mjs";
 import { hash32 } from "./people.mjs";
 import { JAW_FPS, MOST, addClips, addPackMeta, beatAt, clipFor, doingOf, linesOf, overheard, phoneMonologue, playerVoice, react, reactLines, setPlayerSex, setScript, setVoices, slidersOf, voiceFor } from "./npc-script.mjs";
-import { nowOf, played } from "./voice-sliders.mjs";
+import { nowOf, played, sits } from "./voice-sliders.mjs";
 
 const CSS = `
 #city-say{position:fixed;left:50%;bottom:180px;transform:translateX(-50%);width:max-content;max-width:min(780px,92vw);display:none;flex-direction:column;align-items:center;gap:7px;z-index:34;pointer-events:none;font:15px/1.35 -apple-system,system-ui,sans-serif}
@@ -84,7 +84,7 @@ export function createTalkBar(v) {
   //: {rate, db, presence}: how a recording of theirs is played now.
   function manner(id, person, voice, clip, at) {
     const table = slidersOf(), own = voice?.rate || 1;
-    if (!table || !clip.moment) return { rate: own, db: 0, presence: 0 };
+    if (!table || !clip.moment) return { rate: own, db: table ? sits(table) : 0, presence: 0 };
     const k = sore.get(person.id)?.kind, you = v.me(), mine = id === "!you" || id === "!phone";
     const far = !mine && at && S.who?.id === person.id && Math.hypot(at.x - you.x, at.z - you.z) > 3.5;
     const how = played(table, voice.key, clip.moment, mine ? clip.moment : nowOf(clip.moment, { afraid: k === "known_scared", sore: k === "known_sore", cross: person.mood === "cross", far }));
