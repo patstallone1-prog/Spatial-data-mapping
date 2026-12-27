@@ -18,7 +18,7 @@ export function auditDrains(d, keep = () => true) {
     if (q.kerb === null) say("no_kerb");
     if (d.ramps.some((r) => Math.hypot(r.kerb[0] - q.x, r.kerb[1] - q.z) < 9 && (inConvex(q.x, q.z, r.shape) || edgeDist(q.x, q.z, r.shape) < HALF))) say("ramp");
     if (d.drops.some(([x, z, ox, oz, half]) => { const a = q.x - x, b = q.z - z; return Math.abs(-a * oz + b * ox) < half + HALF && Math.abs(a * ox + b * oz) < 1.2; })) say("driveway");
-    if (d.crossings.some((c) => { const t = c.bearing * Math.PI / 180, a = q.x - c.x, b = q.z - c.z, along = Math.abs(a * Math.sin(t) - b * Math.cos(t)), across = Math.abs(a * Math.cos(t) + b * Math.sin(t)); return across < c.width / 2 + HALF && along < c.length / 2 + 0.6; })) say("crossing");
+    if (d.crossings.some((c) => { const cb = Math.cos(c.bearing), sb = Math.sin(c.bearing), a = q.x - c.x, b = q.z - c.z, along = Math.abs(a * cb + b * sb), across = Math.abs(-a * sb + b * cb); return across < c.width / 2 + HALF && along < c.length / 2 + 0.6; })) say("crossing");
     if (d.corners.some((c) => c.turn < 150 && !c.island && Math.hypot(c.x - q.x, c.z - q.z) < TURN_M)) say("turn");
     if (seen.some((s) => Math.hypot(s.x - q.x, s.z - q.z) < 3)) say("pair");
     seen.push(q);
