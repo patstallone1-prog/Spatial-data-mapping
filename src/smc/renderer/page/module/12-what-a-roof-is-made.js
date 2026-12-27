@@ -313,7 +313,12 @@ const PARAPET = {
   tower: { rise: 1.1, thick: 0.3, cornice: 0, proud: 0 },
 };
 function parapetMaterial() {
-  return (parapetMaterial._cache ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.02 }));
+  if (!parapetMaterial._cache) {
+    parapetMaterial._cache = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.02 });
+    // (Painted render, as plain as a wall gets: its paint's own bumps, rain and a few chips, docs/183.)
+    if (typeof WALL_RELIEF !== "undefined") parapetMaterial._cache.userData.wallRelief = WALL_RELIEF.patternFor({ name: "stucco" }, 4);
+  }
+  return parapetMaterial._cache;
 }
 //: ``ring`` is the roof outline in world x, z; the parapet's foot is at ``y``. Mitred corners
 //: (a corner sharper than about 40 degrees is held to two and a half times the offset).

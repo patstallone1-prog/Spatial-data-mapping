@@ -9,7 +9,7 @@ picture, gets its relief over that picture's mean. The grass fields keep their s
 
 In the editor, headless, with KERBSIDE_REFRESH one of:
     looks   the instances named in KERBSIDE_LOOKS (a JSON list), else every one of the old masters'
-    grass   the fields of KERBSIDE_LEVEL, from KERBSIDE_SODS (rekind_sods.py's folder)
+    grass   the fields of KERBSIDE_LEVEL, from KERBSIDE_SODS (rekind_sods.py's folder), and its plain walls (``plain``)
 """
 
 from __future__ import annotations
@@ -33,6 +33,9 @@ except ImportError:          # (what each look becomes is worked out, and tested
     unreal = None
 
 OLD = {"M_KerbsideSkin2": "solid", "M_KerbsideSkinCut2": "cut"}
+#: Surfaces that can be a plain painted wall, and the actors that hold them (setup_world.py's labels).
+PLAIN = {"building", "inferred_storefront"}
+PLAIN_LABEL = re.compile(r"^Kerbside -?\d+,-?\d+ — .*(building|inferred_storefront)")
 LOOK = re.compile(r"^MI_KerbsideSkin(Cut)?2_[0-9a-f]{12}$")
 
 
@@ -41,11 +44,12 @@ def table() -> dict:
 
 
 def becomes(name: str, relief: str | None, picture: str | None, shade: float, made: dict) -> dict | None:
-    """What an old look is made of now: {spec, mean (a roof's), roof}; None where it stays as it was.
+    """What an old look is made of now: {spec, mean (a roof's), same: the pattern it had, so how strongly it is
+    laid on (a landmark's own) is kept}; None where it stays as it was.
     ``relief``: its relief picture's name (T_..._nh); ``picture``: its own; ``shade``: SkinS's first number."""
     roof = made["roofs"].get(picture or "")
     if roof and not relief:
-        return {"spec": made["specs"][roof["spec"]], "mean": roof["mean"]}
+        return {"spec": made["specs"][roof["spec"]], "mean": roof["mean"], "same": False}
     pattern = next((p for p in made["of"] if relief == skins.asset_name(f"{p}-nh.png")), None)
     label = made["of"].get(pattern)
     if relief == "T_brick_running_nh" or (label == "brick" and shade < 0.6):
@@ -56,7 +60,7 @@ def becomes(name: str, relief: str | None, picture: str | None, shade: float, ma
     spec = next((s for s in mine.values() if s["pattern"] == pattern), None)
     if spec is None:         # (a pattern that has gone: one of its class's, always the same one for the same look)
         spec = mine[f"{label}/{int(hashlib.sha1(name.encode()).hexdigest(), 16) % len(mine)}"]
-    return {"spec": spec, "mean": None}
+    return {"spec": spec, "mean": None, "same": spec["pattern"] == pattern}
 
 
 # ---- in the editor ------------------------------------------------------------------------
@@ -93,7 +97,7 @@ def looks() -> dict:
         if numbers and numbers["colour"] in s.photos and numbers["relief"] in s.reliefs:
             mel.set_material_instance_texture_parameter_value(mi, "SkinPhoto", s.photos[numbers["colour"]])
             mel.set_material_instance_texture_parameter_value(mi, "SkinRelief", s.reliefs[numbers["relief"]])
-            for key in ("K", "Mean", "S", "Fin", "Bare"):
+            for key in ("K", "Mean", "Fin", "Bare") if new["same"] else ("K", "Mean", "S", "Fin", "Bare"):
                 mel.set_material_instance_vector_parameter_value(mi, f"Skin{key}", unreal.LinearColor(*numbers[key]))
             counts["skinned"] += 1
             if new["mean"]:
@@ -106,6 +110,47 @@ def looks() -> dict:
             unreal.log_warning(f"KERBSIDE LOOKS {n + 1} of {len(names)}")
             unreal.SystemLibrary.collect_garbage()
     return counts
+
+
+def plain(actors) -> dict:
+    """Walls with nothing on them (a roof's parapet, a plain shopfront: the page's module 12 and storefront-renderer.mjs)
+    given smooth render: their old look tells them from nothing else, their slot's name does. Loaded a few hundred at a time."""
+    import surfaces_setup as surfaces
+    mel, lib, made = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, table()
+    spec = made["specs"]["stucco_render/4"]
+    s = surfaces.Surfaces({"skins": {"plain": {"relief": spec}}})
+    numbers, given, looks_made = s.skins["plain"], 0, {}
+    world = unreal.WorldPartitionBlueprintLibrary
+    known = world.get_actor_descs()
+    mine = [d.get_editor_property("guid") for d in (known[1] if isinstance(known, tuple) else known)
+            if PLAIN_LABEL.match(str(d.get_editor_property("label")))]
+    for at in range(0, len(mine), 200):
+        world.load_actors(mine[at:at + 200])
+        for actor in actors.get_all_level_actors():
+            component = actor.get_component_by_class(unreal.StaticMeshComponent) if PLAIN_LABEL.match(str(actor.get_actor_label())) else None
+            mesh = component.get_editor_property("static_mesh") if component else None
+            for i, slot in enumerate(mesh.get_editor_property("static_materials") if mesh else []):
+                surface, skin = skins.split(str(slot.material_slot_name).split("|")[0])
+                look = component.get_material(i)
+                if surface not in PLAIN or skin or not look or not LOOK.match(look.get_name()):
+                    continue
+                textures = surfaces._values(look, "texture_parameter_values")
+                if textures.get("SkinRelief") or textures.get("Picture"):
+                    continue
+                name = f"{look.get_name()}_render"
+                if name not in looks_made:
+                    path = f"{surfaces.FOLDER}/Looks/{name}"
+                    mi = lib.load_asset(path) if lib.does_asset_exist(path) else lib.duplicate_asset(look.get_path_name().split(".")[0], path)
+                    mel.set_material_instance_texture_parameter_value(mi, "SkinPhoto", s.photos[numbers["colour"]])
+                    mel.set_material_instance_texture_parameter_value(mi, "SkinRelief", s.reliefs[numbers["relief"]])
+                    for key in ("K", "Mean", "S", "Fin", "Bare"):
+                        mel.set_material_instance_vector_parameter_value(mi, f"Skin{key}", unreal.LinearColor(*numbers[key]))
+                    lib.save_loaded_asset(mi, only_if_is_dirty=False)
+                    looks_made[name] = mi
+                actor.modify()
+                component.set_material(i, looks_made[name])
+                given += 1
+    return {"plain_actors": len(mine), "plain_walls": given, "plain_looks": len(looks_made)}
 
 
 def grass() -> dict:
@@ -137,6 +182,7 @@ def grass() -> dict:
         done["sods"] += entry["count"]
     if done["planted"] != len(mine) or done["planted"] != len(sods):
         raise RuntimeError(f"{done} of {len(sods)} fields")
+    done.update(plain(actors))
     if not levels.save_current_level():
         raise RuntimeError(f"saving {level} failed")
     unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)

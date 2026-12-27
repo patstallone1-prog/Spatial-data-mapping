@@ -50,6 +50,11 @@ def test_a_pitched_roof_is_known_by_its_picture_and_a_flat_one_left_alone():
     assert refresh_looks.becomes("x", "T_metal_normal", None, 1, TABLE) is None
 
 
+def test_a_landmarks_roof_is_weathered_and_laid_on_as_it_was():
+    slate = refresh_looks.becomes("x", "T_ph_roof_slate_nh", None, 0.75, TABLE)
+    assert slate["same"] and slate["spec"]["pattern"] == "ph-roof-slate" and slate["spec"]["finish"]["wear"] == 0
+
+
 def test_swards_are_the_pages():
     words = (ROOT / "docs/grass-strands.mjs").read_text()
     for name, (cover, length, kind) in rekind_sods.SWARD.items():

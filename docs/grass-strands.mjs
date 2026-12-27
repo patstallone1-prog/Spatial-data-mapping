@@ -207,7 +207,9 @@ export function createGrassStrands(THREE,{sample,parent,onMesh=()=>{},motion=nul
   const tryPlace=k=>new THREE.TextureLoader().load(places[k],()=>{ready=true;},undefined,()=>{
     if(k+1<places.length){ink.value?.dispose?.();ink.value=setInk(tryPlace(k+1));}else console.warn('kerbside: the grass picture did not load; lawns are drawn flat');});
   if(!ready)ink.value=setInk(tryPlace(0));
-  material.onBeforeCompile=shader=>{ globalThis.__kerbsideProxyLight?.patch?.(shader);
+  // (A hook of its own has to ask for the plain light itself, or the sky's dome lights the grass a second
+  // time: sunlit parks stood pale and minty, 2026-12-27.)
+  material.onBeforeCompile=shader=>{ globalThis.__kerbsidePlainLight?.patch?.(shader,material);globalThis.__kerbsideProxyLight?.patch?.(shader,material);
     shader.uniforms.fesInk=ink;
     shader.vertexShader=shader.vertexShader
       .replace('#include <common>',`#include <common>
@@ -244,7 +246,7 @@ vec3 dye;
 ${STRAND}diffuseColor.rgb=dye;}`)
       // Lit as a sward is, from above, whichever side of a tuft is seen.
       .replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal=normalize(vNormal);');
-  };material.customProgramCacheKey=()=>'tufts-v1';
+  };material.customProgramCacheKey=()=>`tufts-v1${globalThis.__kerbsidePlainLight?.on?.(material)?'|plain-light':''}`;
   // Wind and a walker's feet bend the blades (foliage-motion.mjs); bladeT is root 0 to tip 1.
   motion?.apply(material,'grass');
 

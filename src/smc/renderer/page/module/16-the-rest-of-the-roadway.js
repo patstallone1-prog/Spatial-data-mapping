@@ -1476,7 +1476,9 @@ function maskedGrassMaterial(map, hardMask, roughness, park = false) {
     map, color: 0xffffff, roughness, metalness: 0.0, side: THREE.DoubleSide, depthTest: false,
   });
   material.onBeforeCompile = (shader) => {
-    globalThis.__kerbsideProxyLight?.patch?.(shader);
+    // (The plain light first, or the sky's dome lights the lawn a second time: docs/183.)
+    globalThis.__kerbsidePlainLight?.patch?.(shader, material);
+    globalThis.__kerbsideProxyLight?.patch?.(shader, material);
     // (Its own hook, so the near photographs are laid here: the lawn's, docs/86.)
     const near = globalThis.__kerbsideNearSurface, kind = near?.kindOf(material);
     if (kind) near.patch(shader, kind);
@@ -1493,7 +1495,7 @@ function maskedGrassMaterial(map, hardMask, roughness, park = false) {
   };
   // These extents are baked into the shader above. A shared key reused the
   // previous window/city's UV transform with the new mask, exposing random patches.
-  material.customProgramCacheKey = () => `ground-hard-mask-v4-${park ? "park" : "yard"}-${globalThis.__kerbsideNearSurface?.kindOf(material) || ""}-`
+  material.customProgramCacheKey = () => `ground-hard-mask-v5-${globalThis.__kerbsidePlainLight?.on?.(material) ? "plain-" : ""}${park ? "park" : "yard"}-${globalThis.__kerbsideNearSurface?.kindOf(material) || ""}-`
     + [hardMask.west,hardMask.east,hardMask.south,hardMask.north].map(glslFloat).join(":");
   return material;
 }

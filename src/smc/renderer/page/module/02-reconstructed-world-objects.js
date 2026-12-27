@@ -2483,6 +2483,12 @@ const WALL_RELIEF_SHADER = (() => {
   };
   const BY_NAME = { metal: "metal_panel", stucco: "stucco_render", painted: "wood_siding", wood: "wood_siding", concrete: "concrete", brick: "brick", stone: "stone" };
   const COURSED = new Set(["brick-running", "brick-common", "stone-ashlar", "stone-rubble", "tile", "shingle", "ph-brick-red", "ph-brick-orange", "ph-stone-ashlar", "ph-stone-rough", "roof-asphalt", "shake", "roof-seam", "ph-roof-clay"]);
+  //: The finish of a surface that names only its pattern (a landmark's walls and roofs, a mapped wall):
+  //: its material's, bare: nobody painted it, so nothing is lost, but it is weathered and never smooth.
+  const finishFor = (id) => {
+    const label = { "ph-roof-clay": "roof_tile", "ph-roof-slate": "roof_shingle" }[id] || Object.keys(BY_CLASS).find((k) => k !== "painted_brick" && BY_CLASS[k][0].includes(id));
+    return label ? { ...FINISH[label], wear: 0 } : null;
+  };
   function roofFor(surface, variant = 0) {
     const row = BY_ROOF[surface];
     if (!row) return null;
@@ -2708,7 +2714,7 @@ kbWrW = (modelMatrix * kbWrP).xyz; kbWrNv = normalize(mat3(modelMatrix) * kbWrO)
     shader.fragmentShader = out;
     return true;
   }
-  return { patternFor, roofFor, patch, finishes: FINISH, coursed: (id) => COURSED.has(id), classes: BY_CLASS, photos: PHOTOS };
+  return { patternFor, roofFor, finishFor, patch, finishes: FINISH, coursed: (id) => COURSED.has(id), classes: BY_CLASS, photos: PHOTOS };
 })();
 // wall-relief-shader-end
 const WALL_RELIEF = globalThis.__kerbsideWallRelief ||= {
@@ -2747,6 +2753,7 @@ WALL_RELIEF.mark ||= function (texture, spec) { if (texture && spec) WALL_RELIEF
 WALL_RELIEF.of ||= function (material) {
   if (!WALL_RELIEF.enabled || !material || !material.isMeshStandardMaterial) return null;
   const own = material.userData?.wallRelief;
+  if (own && !own.finish) return (material.userData.wallRelief = { ...own, finish: WALL_RELIEF_SHADER.finishFor(own.pattern) || undefined });
   if (own !== undefined) return own || null;
   return (material.map && WALL_RELIEF.byMap.get(material.map)) || null;
 };

@@ -810,6 +810,54 @@
     ],
     "field": 1
    }
+  },
+  "hero/clay": {
+   "pattern": "ph-roof-clay",
+   "photo": true,
+   "shade": 0.8,
+   "normal": 1,
+   "ao": 0.6,
+   "mortar": 0,
+   "grain": 0,
+   "up": 0,
+   "breakup": 1,
+   "roof": 1,
+   "finish": {
+    "rough": 0.72,
+    "vary": 0.16,
+    "wear": 0,
+    "grime": 0.22,
+    "bare": [
+     0.3,
+     0.2,
+     0.15
+    ],
+    "field": 1
+   }
+  },
+  "hero/slate": {
+   "pattern": "ph-roof-slate",
+   "photo": true,
+   "shade": 0.8,
+   "normal": 1,
+   "ao": 0.6,
+   "mortar": 0,
+   "grain": 0,
+   "up": 0,
+   "breakup": 1,
+   "roof": 1,
+   "finish": {
+    "rough": 0.95,
+    "vary": 0.05,
+    "wear": 0,
+    "grime": 0.18,
+    "bare": [
+     0.2,
+     0.2,
+     0.2
+    ],
+    "field": 1
+   }
   }
  },
  "of": {
@@ -836,7 +884,9 @@
   "ph-concrete-panel": "concrete",
   "ph-concrete-cast": "concrete",
   "concrete-board": "concrete",
-  "metal-panel": "metal_panel"
+  "metal-panel": "metal_panel",
+  "ph-roof-slate": "hero",
+  "ph-roof-clay": "hero"
  },
  "roofs": {
   "kx_b41ad338194eb2e4": {

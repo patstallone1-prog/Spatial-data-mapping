@@ -31,6 +31,9 @@ public, so neither the scans nor the sheet cut from them is in it. The page asks
 sheet (`QUIXEL_SHEET`) and, where the store has none, takes the repository's own `tufts.png`, cut the
 same way from Poly Haven's open scans. In Unreal, `KERBSIDE_GRASS_SHEET` names the file.
 
+**The sky lit the lawns twice.** A material with a hook of its own must ask for the plain light
+(`__kerbsidePlainLight.patch`); the lawns' and the grass's did not, and stood pale and minty in the sun.
+
 The flat lawns further off take the scans' greens (they were a mint green, and the near grass ended in
 a line).
 
@@ -64,7 +67,9 @@ nothing; its worst patches, and its south and west sides, lose most.
 **Plain walls.** Smooth render, bare or painted concrete and sheet metal have nothing else on them, so
 near (to 17 m) their paint has a roller's little bumps, 4 and 11 mm across (`bump`, worked out in the
 shader: no picture, no memory), with the weather's rain streaks, dirt and a few chips over it. A plain
-metal building and a shed's render or boards are in the scheme too; before they had no relief at all.
+metal building and a shed's render or boards are in the scheme too; before they had no relief at all. So
+are the parapets round flat roofs (28,900 square metres within 300 m of one Marina corner, the largest
+plain surface there was), plain shopfronts, and the bare finishes of landmarks and mapped walls.
 
 **Roofs.** Laminated asphalt, split shakes, clay tile and standing seam stand up off a pitched roof
 (`roofFor`). The painted courses of the old roof picture remain for far away, and near are taken to

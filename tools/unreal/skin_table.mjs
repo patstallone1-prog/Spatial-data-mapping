@@ -28,6 +28,10 @@ export function table() {
     if (label !== "painted_brick") of[spec.pattern] ||= label;
   }
   for (const surface of ["shingle", "tile", "metal"]) for (let v = 0; v < 3; v += 1) specs[`roof ${surface}/${v}`] = S.roofFor(surface, v);
+  // (A landmark's own roofs and slates, by their pattern.)
+  specs["hero/clay"] = { ...S.roofFor("tile", 0), finish: S.finishFor("ph-roof-clay") };
+  specs["hero/slate"] = { ...S.roofFor("tile", 0), pattern: "ph-roof-slate", finish: S.finishFor("ph-roof-slate") };
+  of["ph-roof-clay"] = of["ph-roof-slate"] = "hero";
   return { specs, of };
 }
 

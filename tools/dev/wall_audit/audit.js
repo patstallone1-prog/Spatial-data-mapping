@@ -21,8 +21,8 @@ K.scene.traverse((o) => {
     const up = Math.abs(N[1] / L), area = L / 2 * (step / 3), at = [0, 1, 2].map((k) => (a[k] + b[k] + c[k]) / 3), d = Math.hypot(at[0] - A.x, at[2] - A.z);
     if (spec?.roof ? up < 0.4 || up > 0.98 : up > 0.1) continue;
     const key = spec ? (spec.roof ? "roof " : "") + spec.pattern : `${name(o, o.material)}${NS?.kindOf?.(o.material) ? ` near:${NS.kindOf(o.material)}` : ""}`;
-    const s = (spec ? seen : bare)[key] ||= { m2: 0, best: null, score: -1e9 }; s.m2 += area;
-    const score = Math.min(area, 60) - d * 0.25 - Math.abs(at[1] - A.y - 3) * 2; if (score > s.score) { s.score = score; s.best = { at, no: N.map((q) => q / L) }; }
+    const s = (spec ? seen : bare)[key] ||= { m2: 0, some: [], score: -1e9 }; s.m2 += area;
+    const score = Math.min(area, 60) - d * 0.25 - Math.abs(at[1] - A.y - 3) * 2; if (s.some.length < 24 || score > s.score) { s.some.push({ at, no: N.map((q) => q / L), score }); if (s.some.length > 24) { s.some.sort((p, q) => q.score - p.score); s.some.length = 24; s.score = s.some[23].score; } }
   }
 });
 window.__walls = { ...bare, ...seen };
