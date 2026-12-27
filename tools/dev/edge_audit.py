@@ -7,7 +7,7 @@ asks nothing of the kerbs: ``roads.json`` (tools/dev/trial_roads.mjs) says where
 every corner the page knows it counts, 5 cm a picture point:
   out    walk or kerb standing in the road, more than 20 cm from its edge (m2); medians and refuges are not counted
   pit    bare ground or low fill within 1.7 m behind the edge (m2), where there is a walk
-  gap    walk meeting the road at a drop of more than 4 cm with no kerb between (m)
+  gap    along that edge, walk meeting the road at a drop of more than 4 cm with no kerb between (m)
   pads   warning pads standing in the road, more than 40 cm from its edge (m2)
   step   jumps of 4.5 to 40 cm in 5 inside the walk (m)"""
 from __future__ import annotations
@@ -100,11 +100,12 @@ def measure(x: float, z: float, tiles: A.Tiles, roads: Roads):
     gap = 0
     step = 0
     w, r = (what == A.WALK) | (what == A.PAD), what == A.ROAD
+    edge = (behind < 0.8) & (in_road < 3)                                 # (not a car park's tarmac inside the block)
     h = np.where(np.isfinite(top), top, 0)
     for axis in (0, 1):
         for a, b in ((range(0, n - 1), range(1, n)), (range(1, n), range(0, n - 1))):
             drop = np.take(h, a, axis) - np.take(h, b, axis)
-            gap += int((np.take(w & here, a, axis) & np.take(r, b, axis) & (drop > 0.04)).sum())
+            gap += int((np.take(w & here & edge, a, axis) & np.take(r, b, axis) & (drop > 0.04)).sum())
         flat = (what == A.WALK) & here & (behind > 0.35)
         both = np.take(flat, range(1, n), axis) & np.take(flat, range(0, n - 1), axis)
         d = np.abs(np.diff(h, axis=axis)); step += int((both & (d > 0.045) & (d < 0.4)).sum())
