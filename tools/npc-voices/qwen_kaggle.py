@@ -40,7 +40,7 @@ os.environ.update(HF_HOME="/tmp/hf", UV_CACHE_DIR="/tmp/uv", PYTHONUNBUFFERED="1
 sh("nvidia-smi -L; pip install -q uv; (apt-get install -y -q sox libsox-fmt-all >/dev/null 2>&1; which sox ffmpeg)")
 sh("uv venv -q --python 3.11 /tmp/v && uv pip install -q --python /tmp/v/bin/python torch==2.8.0 torchaudio==2.8.0 qwen-tts==0.1.1 librosa soundfile soxr onnxruntime 'huggingface_hub<1'")
 n = int(subprocess.run("nvidia-smi -L | wc -l", shell=True, capture_output=True, text=True).stdout or 1)
-if KIND in ("record", "remake"):          # (the newest people; those before them, where a remake brings both)
+if KIND in ("record", "remake", "better"):          # (the newest people; those before them, where a remake brings both)
     found = sorted(glob.glob("/kaggle/input/**/refs.tar", recursive=True), key=lambda p: b'"before"' in subprocess.run(["tar", "xOf", p, "refs/refs.json"], capture_output=True).stdout)
     sh(f"tar xf {found[-1]} -C {AT} && ls {AT}/refs | wc -l")
     if len(found) > 1: sh(f"mkdir -p {AT}/old && tar xf {found[0]} -C {AT}/old && echo [] > {AT}/old/jobs.json")
@@ -65,7 +65,7 @@ if KIND == "remake":
         os.environ.pop("KERBSIDE_JOBS"); both("record", "first", at=f"{AT}/old"); sh(f"{py} {R}/tools/npc-voices/record.py {AT}/old steady; cp {AT}/old/sample.mp3 {W}/sample-before.mp3; cp {AT}/old/sample.txt {W}/sample-before.txt; tar cf {W}/sample-flac.tar -C {AT} sample old/sample")
     go = False
 if go:
-    both("record", "rest")
+    both("record", "better" if KIND == "better" else "rest")
     sh(f"{py} {R}/tools/npc-voices/record.py {AT} pack"); sh(f"tar cf {W}/packs.tar -C {AT} packs; tar cf {W}/raw.tar -C {AT} raw")
 sh(f"cat {AT}/log-*.jsonl > {W}/made.jsonl")
 sh(f"ls -la {W}"); print("done", round(time.time() - T0))
@@ -141,6 +141,26 @@ def fetch(folder, only=None):
         (got / "taken").write_text(str(time.time()))
 
 
+def strangers(folder, tries=4, under=.5):
+    """The lines whose clip is nearer to somebody else, to be said ``tries`` times; and every line of a voice's mood that is mostly somebody else's (told how, from the calm clip)."""
+    table, last, by = json.loads((CITY / "voice-sliders.json").read_text())["moments"], {}, {}
+    for part in sorted(folder.glob("*/taken"), key=lambda p: p.stat().st_mtime):
+        if (part.parent / "packs").exists() and (part.parent / "made.jsonl").exists():
+            last |= {(q["v"], q["id"]): q for q in map(json.loads, open(part.parent / "made.jsonl")) if q.get("use")}
+    ref = lambda q: table[q["m"]].get("ref", q["m"])          # noqa: E731
+    for q in last.values():
+        if "as" in q:
+            by.setdefault((q["v"], ref(q)), []).append(q["as"] == q["v"])
+    lost = {k for k, l in by.items() if len(l) > 3 and sum(l) / len(l) < under}
+    print("told how from now on:", ", ".join(".".join(k) for k in sorted(lost)))
+    out = []
+    for j in jobs(folder)[0]:
+        q = last.get((j["voice"], j["id"]))
+        if q and (q.get("as", j["voice"]) != j["voice"] or (j["voice"], ref(q)) in lost and q.get("as") != j["voice"]):
+            out.append({**j, "tries": tries, "told": (j["voice"], ref(q)) in lost, "like": q.get("like", 0)})
+    return out
+
+
 def index(folder):
     """Every part's packs under one roof, each line once in a voice."""
     out, packs, seen = folder / "packs", [], set()
@@ -150,6 +170,7 @@ def index(folder):
         later = {f"{p['voice']}|{i}" for q in parts[n + 1:] for p in json.loads(q.read_text()) for i in p["ids"]}
         not_good = set(json.loads((part.parents[1] / "again.json").read_text())) if (part.parents[1] / "again.json").exists() else set()
         not_good &= later          # (a clip that ends a little short is better than none)
+        not_good |= {f"{p['voice']}|{i}" for q in parts[n + 1:] if (q.parents[1] / "better").exists() for p in json.loads(q.read_text()) for i in p["ids"]}
         for p in json.loads(part.read_text()):
             keep = [k for k, i in enumerate(p["ids"]) if (p["voice"], i) not in seen and f"{p['voice']}|{i}" not in not_good]
             if not keep:
@@ -197,6 +218,11 @@ if __name__ == "__main__":
         push(where, rest[0], "record", {"AT/jobs.json": json.dumps(left, ensure_ascii=False)}, int(hours * 3600), rest[1].split(","))
         (where / rest[0] / "given.json").write_text(json.dumps([f"{j['voice']}|{j['id']}" for j in left]))
         print(len(left), "clips given;", len(away), "with parts still away")
+    elif do == "better":
+        few = strangers(where)
+        print(len(few), "lines came out as somebody else")
+        push(where, rest[0], "better", {"AT/jobs.json": json.dumps(few, ensure_ascii=False)}, int(float(rest[2]) * 3600), rest[1].split(","))
+        (where / rest[0] / "better").touch()          # (what it holds counts, not the clip before)
     elif do == "fetch":
         fetch(where, *rest)
     elif do == "index":

@@ -3,6 +3,7 @@
     CARD=0 record.py <folder> first     a few lines of every voice in every mood, and the sample to be listened to
     record.py <folder> steady           how steady the voices are by those, and sample.mp3; ends with 1 where they are not
     CARD=0 record.py <folder> rest      jobs.json from the top; raw/<voice>/<id>.flac, done/<voice>/<id>.{flac,json}, log-0.jsonl
+    CARD=0 record.py <folder> better    lines that came out as somebody else, each said ``tries`` times; the try most surely theirs, where it is better than before
     record.py <folder> pack             the packs (``.webm`` with its ``.json``) and their index, of what is done
 
 Every clip is saved as it is made; it stops by itself at KERBSIDE_UNTIL, and what is not made is made by the next run.
@@ -62,20 +63,21 @@ def main(what):
     import qwen_voice as Q
     card, cards, until, t0 = int(os.environ["CARD"]), int(os.environ.get("CARDS", "2")), float(os.environ["KERBSIDE_UNTIL"]), time.time()
     table, jobs, refs = S.table(), json.loads((AT / os.environ.get("KERBSIDE_JOBS", "jobs.json")).read_text()), json.loads((AT / "refs" / "refs.json").read_text())
-    jobs = first(jobs) if what == "first" else [j for j in jobs if not (AT / "done" / j["voice"] / f"{j['id']}.json").exists()]
+    jobs = first(jobs) if what == "first" else [{**j, "told": j.get("told") or k % 2 == 0} for j in jobs for k in range(j["tries"])] if what == "better" else [j for j in jobs if not (AT / "done" / j["voice"] / f"{j['id']}.json").exists()]
     torch.manual_seed(int(time.time()) + card)
     ears, maker, prompts, kin = Q.Ears(), Q.Maker("Base"), {}, {k: np.array(v["e"]) for k, v in refs["anchors"].items()}
     names, everybody = list(kin), np.array(list(kin.values()))
     log, lock, prints = open(AT / f"log-{card}.jsonl", "a"), threading.Lock(), {}
 
-    def prompt(voice, moment):
+    def prompt(voice, moment, told=False):
         """What it is said from, and what is said of it in words (only where the mood has no clip of its own)."""
         m = table["moments"][moment].get("ref", moment)
-        key = voice if m == "calm" or os.environ.get("KERBSIDE_WAY") == "told" or refs["moments"].get(f"{voice}.{m}", {"how": "told"})["how"] == "told" else f"{voice}.{m}"
+        key = voice if m == "calm" or told or os.environ.get("KERBSIDE_WAY") == "told" or refs["moments"].get(f"{voice}.{m}", {"how": "told"})["how"] == "told" else f"{voice}.{m}"
         if key not in prompts:
             prompts[key] = maker.prompt(sf.read(AT / "refs" / f"{key}.flac", dtype="float32")[0], Q.ANCHOR if key == voice else refs["moments"][key]["text"])
         return prompts[key], S.told(table, voice, moment) if key == voice and m != "calm" else None
 
+    best = {}          # (better: the best try so far of each line)
     n = {"made": 0, "bad": 0, "again": 0, "speech": 0.0, "heard": 0.0, "size": FULL}
     ear, pool, waits, kept = futures.ThreadPoolExecutor(1), futures.ThreadPoolExecutor(2), [], set()
 
@@ -91,6 +93,13 @@ def main(what):
             if not why and like is not None and like < (KIN if table["moments"][j["moment"]].get("ref", j["moment"]) == "calm" else KIN_MOOD):
                 why = "another voice"
             nearest = names[int((everybody @ who[i]).argmax())] if i in who else None
+            if what == "better":
+                log.write(json.dumps({"v": j["voice"], "id": j["id"], "m": j["moment"], "why": why, "try": True, "told": j["told"], "s": round(len(raw) / VO.RATE, 2), **({"like": round(like, 3), "as": nearest} if like is not None else {})}) + "\n")
+                to = everybody @ who[i] if i in who else None
+                sure = 0.0 if to is None else float(like - np.delete(to, names.index(j["voice"])).max())
+                if not why and (nearest in (None, j["voice"]) or like > j.get("like", 0) + .05) and sure > best.get((j["voice"], j["id"]), (-9,))[0]:
+                    best[j["voice"], j["id"]] = (sure, raw, words, cut, j, like, nearest)
+                continue
             # (Good, but nearer to somebody else: said once more, and the first is kept unless the second is better.)
             key, other = (j["voice"], j["id"]), what == "rest" and not why and nearest not in (None, j["voice"])
             use = not why and not (key in kept and other)
@@ -124,7 +133,7 @@ def main(what):
             part = list_[i:i + n["size"]]
             i += len(part)
             text = [VO.spoken({"t": j["text"]}) for j in part]
-            ps, full = [prompt(j["voice"], j["moment"]) for j in part], maker.full
+            ps, full = [prompt(j["voice"], j["moment"], j.get("told", False)) for j in part], maker.full
             w = maker.say(text, [p for p, _ in ps], [q for _, q in ps] if any(q for _, q in ps) else None, 2.5 + max(len(t.split()) for t in text) * .62)
             if maker.full > full and n["size"] > 8:
                 n["size"] = n["size"] * 3 // 4
@@ -142,6 +151,12 @@ def main(what):
         left = go(window, False)
         n["again"] += len(left)
         go(left, True)
+        for _, raw, words, cut, j, like, nearest in best.values():
+            n["made"] += 1
+            n["speech"] += len(raw) / VO.RATE
+            log.write(json.dumps({"v": j["voice"], "id": j["id"], "m": j["moment"], "why": None, "last": True, "use": True, "told": j["told"], "s": round(len(raw) / VO.RATE, 2), "cut": cut, "words": len(j["text"].split()), **({"like": round(like, 3), "as": nearest} if like is not None else {})}) + "\n")
+            waits.append(pool.submit(finished, raw, words, table, j))
+        log.flush()
         for f in waits:
             f.result()
         waits.clear()
