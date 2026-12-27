@@ -13,7 +13,7 @@
 import { clipByShape, hull, inConvex, convexMeet } from "./crossing-ramps.mjs";
 
 export const CORNER = {
-  radius_m: 3.0, radius_least_m: 0.6,   // how a kerb is turned: as wide as the pads leave room for
+  radius_m: 3.0, radius_least_m: 0.3,   // how a kerb is turned: as wide as the pads leave room for
   pad_clear_m: 0.25,                    // ... walk kept between the turn and a crossing's pad
   arc_deg: 9,                           // a side of the turn
   turn_deg: [35, 150],                  // the angle between the streets: less is a fork, more a bend

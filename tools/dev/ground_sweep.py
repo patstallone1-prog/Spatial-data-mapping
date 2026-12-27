@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 from scipy import ndimage
 
-from tools.dev.corner_audit import KERB, LOW, NONE, ROAD, WALK, read_tile
+from tools.dev.corner_audit import KERB, LOW, NONE, PAD, ROAD, WALK, read_tile
 
 PX, TILE = 0.1, 250.0
 CLOSE_M, HOLE_M2, LEAST_M2 = 0.006, 60.0, 0.12
@@ -69,7 +69,7 @@ def sweep(path: Path) -> dict:
     tris, kinds, _, _ = read_tile(path)
     x0, z0 = ix * TILE, iz * TILE
     top, what, nxt, under = layers(tris, kinds, x0, z0)
-    street = np.isin(what, (ROAD, WALK, KERB))
+    street = np.isin(what, (ROAD, WALK, KERB, PAD))
     # A hole: ground that is not the street's, wholly inside it.
     closed = ndimage.binary_closing(street, iterations=6, border_value=0) & ~street
     out = {"tile": [ix, iz], "street_m2": round(float(street.sum() * PX * PX)),

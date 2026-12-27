@@ -8,7 +8,8 @@ picture point, from its two kerb lines alone, so the same test holds however the
   pit    bare ground or the low fill showing where the pavement should be (m2)
   gap    kerb line without a kerb where the walk stands over the road (m)
   step   jumps of 3 to 40 cm inside the pavement (m)
-A corner is bad when any is past LIMITS.
+A corner is bad when any is past LIMITS, and messy when it is bad by more than its kerb: a square corner's slab has a
+face of its own but no kerb strip, which is plain, not broken. A warning pad's own edge is no step.
 """
 from __future__ import annotations
 
@@ -21,13 +22,15 @@ import numpy as np
 
 PX, HALF = 0.05, 9.0
 LIMITS = {"out": 0.08, "pit": 0.15, "gap": 0.4, "step": 0.6}
-NONE, ROAD, WALK, KERB, LOW, OTHER = range(6)
+NONE, ROAD, WALK, KERB, LOW, OTHER, PAD = range(7)
 
 
 def kind(surface: str) -> int | None:
     if surface.endswith("_underlay") or surface in ("terrain",):
         return LOW
-    if surface.startswith(("walk", "tactile", "front_walk", "plaza", "tree_pit", "driveway", "median", "island")):
+    if surface.startswith("tactile"):
+        return PAD
+    if surface.startswith(("walk", "front_walk", "plaza", "tree_pit", "driveway", "median", "island")):
         return WALK
     if surface.startswith(("kerb", "curb")):
         return KERB
@@ -157,7 +160,7 @@ def measure(corner: dict, tiles: Tiles):
     ia, ib = gx * a[2][0] + gz * a[2][1], gx * b[2][0] + gz * b[2][1]      # into the walk from each kerb line
     ta, tb = gx * a[1][0] + gz * a[1][1], gx * b[1][0] + gz * b[1][1]      # out along each street
     r = np.hypot(gx, gz)
-    walkish = (what == WALK) | (what == KERB)
+    walkish = (what == WALK) | (what == KERB) | (what == PAD)
     if (walkish & (ia > 0.3) & (ib > 0.3) & (r < 6)).sum() < 0.2 * ((ia > 0.3) & (ib > 0.3) & (r < 6)).sum():
         return "no pavement there"
     # Out in the road: over either line by 15 cm, on the corner's own two mouths.
@@ -177,7 +180,7 @@ def measure(corner: dict, tiles: Tiles):
         q = eye + (p - eye) * s
         i = np.clip(((q + HALF) / PX).astype(int), 0, n - 1)
         k, h = what[i[:, 1], i[:, 0]], top[i[:, 1], i[:, 0]]
-        w = np.flatnonzero(k == WALK)
+        w = np.flatnonzero((k == WALK) | (k == PAD))
         if not len(w):
             last = None
             continue
@@ -221,7 +224,7 @@ def audit(folder: Path, jobs: int = 3) -> dict:
     rows = [r for r in got if isinstance(r, dict)]
     for r in rows:
         r["bad"] = [k for k, most in LIMITS.items() if r[k] > most]
-    return {"corners": len(rows), "bad": sum(bool(r["bad"]) for r in rows), "by": dict(Counter(k for r in rows for k in r["bad"])),
+    return {"corners": len(rows), "bad": sum(bool(r["bad"]) for r in rows), "messy": sum(bool(set(r["bad"]) - {"gap"}) for r in rows), "by": dict(Counter(k for r in rows for k in r["bad"])),
             "not_measured": dict(Counter(r for r in got if isinstance(r, str))), "rows": rows}
 
 
