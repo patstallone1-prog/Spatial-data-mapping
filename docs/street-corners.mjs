@@ -11,6 +11,7 @@ import { clipByShape, convexMeet, hull } from "./crossing-ramps.mjs";
 export const CORNER = {
   lip_m: 0.1524,                        // the kerb's top, six inches
   cell_m: 1.0, fine_m: 0.25,            // the walk's cells, and where it is let down
+  bend_m: 0.003,                        // ... unless its height there is a plane's to this much
 };
 const add = (p, u, s) => [p[0] + u[0] * s, p[1] + u[1] * s];
 const mixed = (p, q, t) => ({ p: [p.p[0] + (q.p[0] - p.p[0]) * t, p.p[1] + (q.p[1] - p.p[1]) * t] });
@@ -30,8 +31,14 @@ export function cornerWalk(plan, { top, shapes = [], fine = () => false }, C = C
   };
   for (const ring of plan.joined || joinConvex(plan.pieces)) {
     const near = shapes.filter((r) => convexMeet(ring, r.shape, 0)), xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]);
+    //: Whether the walk bends within a cell: its height at the middle and the sides against the plane of three corners.
+    const bends = (x, z, size) => {
+      const a = top(x, z), ux = (top(x + size, z) - a) / 4, uz = (top(x, z + size) - a) / 4;
+      for (let i = 0; i <= 4; i += 1) for (let j = 0; j <= 4; j += 1) if (Math.abs(top(x + size * i / 4, z + size * j / 4) - a - ux * i - uz * j) > C.bend_m) return true;
+      return false;
+    };
     const cell = (x, z, size) => {
-      if (size > C.fine_m + 1e-9 && fine(x, z, x + size, z + size)) { const h = size / 2; cell(x, z, h); cell(x + h, z, h); cell(x, z + h, h); cell(x + h, z + h, h); return; }
+      if (size > C.fine_m + 1e-9 && fine(x, z, x + size, z + size) && bends(x, z, size)) { const h = size / 2; cell(x, z, h); cell(x + h, z, h); cell(x, z + h, h); cell(x + h, z + h, h); return; }
       const { inside } = clipByShape([[x, z], [x + size, z], [x + size, z + size], [x, z + size]].map((p) => ({ p })), ring, mixed);
       if (!inside) return;
       let rest = [inside];
@@ -68,8 +75,10 @@ export function cornerKerb(plan, { top, road, profile, uv_m = 0.9144, fine = () 
     const next = plan.path[i + 1];
     stations.push(q);
     if (next && fine(Math.min(q.p[0], next.p[0]) - 0.1, Math.min(q.p[1], next.p[1]) - 0.1, Math.max(q.p[0], next.p[0]) + 0.1, Math.max(q.p[1], next.p[1]) + 0.1)) {
-      const L = Math.hypot(next.p[0] - q.p[0], next.p[1] - q.p[1]), k = Math.ceil(L / 0.13);
-      for (let j = 1; j < k; j += 1) stations.push({ p: [q.p[0] + (next.p[0] - q.p[0]) * j / k, q.p[1] + (next.p[1] - q.p[1]) * j / k], n: q.n });
+      const L = Math.hypot(next.p[0] - q.p[0], next.p[1] - q.p[1]), k = Math.ceil(L / 0.13), at = (j) => { const c = add([q.p[0] + (next.p[0] - q.p[0]) * j / k, q.p[1] + (next.p[1] - q.p[1]) * j / k], q.n, 0.01); return top(...c); }, h0 = at(0), h1 = at(k);
+      // (Level or in one slope there: no more of them.)
+      let even = true; for (let j = 1; j < k && even; j += 1) even = Math.abs(at(j) - h0 - (h1 - h0) * j / k) < C.bend_m;
+      if (!even) for (let j = 1; j < k; j += 1) stations.push({ p: [q.p[0] + (next.p[0] - q.p[0]) * j / k, q.p[1] + (next.p[1] - q.p[1]) * j / k], n: q.n });
     }
   });
   for (const { p, n } of stations) {

@@ -51,3 +51,10 @@ test("blocks joined are one mesh with their own normals", () => {
   assert.deepEqual([...all.normal.slice(9, 12)].map(Math.abs), [0, 0, 1]);
   assert.equal(all.uv.length, 14);
 });
+
+test("a corner's walk is cut fine only where it bends", async () => {
+  const { cornerWalk } = await import("../docs/street-corners.mjs"), plan = { pieces: [box(0, 0, 8, 4)] }, count = (top) => cornerWalk(plan, { top, fine: () => true }).walk.length / 9;
+  assert.equal(count(() => 0.186), 64, "a level walk in its 1 m cells, whatever lies near");
+  assert.equal(count((x) => 0.1 + x * 0.05), 64, "nor on one slope");
+  assert.ok(count((x) => (x < 3.3 ? 0.186 : 0.1)) > 64);
+});
