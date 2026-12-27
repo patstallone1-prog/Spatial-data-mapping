@@ -317,15 +317,21 @@ function random(seed) {
 //: how far they are drawn, near, far and in what is exported. Two windows are of one shape when
 //: neither is more than ``near`` wider or taller than the other: what the eye takes for the same window
 //: (one side of a house has them 1.2 m wide and the next 1.4; a photograph measures a row a hand apart).
+//: Alike goes on from one to the next: 1.0, 1.3 and 1.7 m wide in one house are one shape, whichever comes first.
 function dressWindows(house, windows, near = 1.4) {
   const alike = (a, b) => Math.max(a, b) <= Math.min(a, b) * near;
   const shapes = [], id = [...String(house)].reduce((n, c) => (Math.imul(n, 31) + c.charCodeAt(0)) | 0, 7);
-  for (const o of windows) {
-    const arched = Boolean(o.arched || o.design?.shape === "arched");
-    let k = shapes.findIndex((s) => s.arched === arched && alike(s.w, o.w) && alike(s.h, o.h));
-    if (k < 0) k = shapes.push({ w: o.w, h: o.h, arched }) - 1;
-    o.pick = Math.floor(random(id + k * 7919) * 1024) / 1024;
-  }
+  const root = (k) => { while (shapes[k].of !== k) k = shapes[k].of; return k; };
+  // (The sizes there are, to 5 cm: a tower has thousands of windows of a few.)
+  const sizes = new Map(), own = windows.map((o) => {
+    const arched = Boolean(o.arched || o.design?.shape === "arched"), w = Math.round(o.w * 20) / 20, h = Math.round(o.h * 20) / 20, key = `${arched}|${w}|${h}`;
+    if (!sizes.has(key)) {
+      const k = shapes.push({ w, h, arched, of: shapes.length }) - 1; sizes.set(key, k);
+      for (let i = 0; i < k; i += 1) if (shapes[i].arched === arched && alike(shapes[i].w, w) && alike(shapes[i].h, h)) { const a = root(i), b = root(k); shapes[Math.max(a, b)].of = Math.min(a, b); }
+    }
+    return sizes.get(key);
+  });
+  windows.forEach((o, i) => { o.pick = Math.floor(random(id + root(own[i]) * 7919) * 1024) / 1024; });
   return windows;
 }
 

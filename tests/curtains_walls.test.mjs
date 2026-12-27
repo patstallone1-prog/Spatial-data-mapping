@@ -30,6 +30,9 @@ test("a house hangs one design in every window of a shape, and houses differ", (
     assert.equal(new Set(row.map(back)).size, 1);
   }
   assert.deepEqual([...kinds].sort(), ["blinds", "curtains", "none"]);
+  // (Alike goes on from one to the next, whichever comes first; one with nothing between stays its own.)
+  for (const order of [[1.0, 1.3, 1.7], [1.7, 1.0, 1.3], [1.0, 1.7, 1.3]]) { const row = dressWindows("chain", order.map((w, i) => win(i * 3, w, 1.6))); assert.equal(new Set(row.map((o) => o.pick)).size, 1); }
+  assert.equal(new Set(dressWindows("chain", [win(0, 1.0, 1.6), win(3, 1.7, 1.6)]).map((o) => o.pick)).size, 2);
 });
 
 test("the same choice near, far and on what is exported", () => {
