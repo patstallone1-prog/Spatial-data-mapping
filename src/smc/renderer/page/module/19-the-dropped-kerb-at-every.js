@@ -650,7 +650,7 @@ function streetBulbs() {
 //: with a face down to the lot. Called where the ground cover is laid (module 18): ``ground`` its rings.
 async function layLotStrips(ground) {
   // (Both by themselves: this runs before the constants further down are there.)
-  const [O, C] = HEADSET ? [] : await Promise.all(["street-outline.mjs", "street-corners.mjs"].map((f) => import(sharedAsset(f)).catch(() => null)));
+  const [O, C] = HEADSET || globalThis.__kerbsideStreetCorners === false ? [] : await Promise.all(["street-outline.mjs", "street-corners.mjs"].map((f) => import(sharedAsset(f)).catch(() => null)));
   if (!O?.lotStrips || !C?.stretches) return null;
   const stats = { quads: 0, m2: 0, ms: 0 };
   await runStepsSliced(timedSteps(lotStripSteps(ground, O, C, stats), stats));
@@ -899,12 +899,8 @@ function* layStreetCornersSteps(spots, known) {
     const cut = yield* STREET_CORNERS.cutAwaySteps(attrs, names.indexOf("position"), was.getIndex()?.array || null, attrs[0].count, paints.has(kind) ? paintGrid : kind === "kerb" ? grid : walkGrid);
     if (!cut) continue;
     yield;
-    const now = new THREE.BufferGeometry();
-    names.forEach((n, k) => {
-      const src = attrs[k], arr = new src.array.constructor(src.array.length + cut.extra[k].length);
-      arr.set(src.array); arr.set(cut.extra[k], src.array.length);
-      now.setAttribute(n, new THREE.BufferAttribute(arr, src.itemSize, src.normalized));
-    });
+    const now = new THREE.BufferGeometry(), arrays = yield* STREET_CORNERS.tidySteps(attrs, cut.extra, attrs[0].count, cut.index);
+    names.forEach((n, k) => now.setAttribute(n, new THREE.BufferAttribute(arrays[k], attrs[k].itemSize, attrs[k].normalized)));
     now.setIndex(new THREE.BufferAttribute(cut.index, 1));
     // (No larger than it was, and its normals were mixed with the rest.)
     if (was.boundingBox) now.boundingBox = was.boundingBox.clone();
@@ -945,6 +941,8 @@ function* layStreetCornersSteps(spots, known) {
     into("road", wedge, wedge.flatMap((_, i) => (i % 3 === 0 ? [wedge[i] / 8, wedge[i + 2] / 8] : [])));
     // (What is built after knows this ground: paved in the kerb, road in the turn.)
     for (const ring of plan.joined) stampPavedRing(ring, plan.top);
+    // (Its line and its turns are all that is asked of it from here on.)
+    for (const k of ["pieces", "clear", "walk", "wedge", "outs", "joined", "lets", "drops"]) delete plan[k];
     S.laid += 1;
     yield;
   }
@@ -977,6 +975,7 @@ function* layStreetCornersSteps(spots, known) {
   }
   yield;
   }
+  STREET_STRAYS.length = STREET_THORNS.length = 0;
   S.ms = Math.round(performance.now() - t0);
   console.log(`kerbside: ${S.laid} kerb corners laid as one outline at ${S.junctions} junctions in ${S.ms} ms`);
   return S;

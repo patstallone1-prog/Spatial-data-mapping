@@ -241,13 +241,52 @@ export function* cutAwaySteps(attrs, pi, I, count, grid) {
   return out ? { extra, index: out.slice(0, used), cut } : null;
 }
 
+/**
+ * A mesh's attributes ([{ array, itemSize }]) and what a cut added to them (``extra``, cutAwaySteps) as new arrays, without
+ * the corners no triangle uses any more. ``index`` is renumbered in place.
+ */
+export function* tidySteps(attrs, extra, count, index) {
+  const all = count + extra[0].length / attrs[0].itemSize, to = new Int32Array(all).fill(-1); let n = 0;
+  for (let i = 0; i < index.length; i += 1) { if (to[index[i]] < 0) { to[index[i]] = n; n += 1; } index[i] = to[index[i]]; }
+  yield;
+  const out = [];
+  for (const [k, { array, itemSize: m }] of attrs.entries()) {
+    const got = new array.constructor(n * m), add = extra[k];
+    for (let v = 0; v < all; v += 1) { const w = to[v]; if (w >= 0) for (let c = 0; c < m; c += 1) got[w * m + c] = v < count ? array[v * m + c] : add[(v - count) * m + c]; }
+    out.push(got);
+    yield;
+  }
+  return out;
+}
+
 // ---- meshes put together a piece at a time ----
 
+//: Triangles that bring each corner of theirs by itself (nine numbers each), with the corners they share stored once: the
+//: same place to a millimetre and the same slope. A walk's squares meet six to a corner, and every one was kept.
+function shared(position) {
+  const n = position.length / 3; let size = 16; while (size < n * 2) size *= 2;
+  const slots = new Int32Array(size).fill(-1), index = new Uint32Array(n), from = new Uint32Array(n), code = new Int32Array(n); let used = 0;
+  const mm = (v) => Math.round(v * 1000);
+  for (let t = 0; t < n; t += 3) {
+    const a = t * 3, ux = position[a + 6] - position[a + 3], uy = position[a + 7] - position[a + 4], uz = position[a + 8] - position[a + 5], vx = position[a] - position[a + 3], vy = position[a + 1] - position[a + 4], vz = position[a + 2] - position[a + 5];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, L = Math.hypot(nx, ny, nz) || 1, face = (Math.round(nx / L * 32) + 32) * 128 + Math.round(nz / L * 32) + 32;
+    for (let k = t; k < t + 3; k += 1) {
+      const x = mm(position[k * 3]), y = mm(position[k * 3 + 1]), z = mm(position[k * 3 + 2]); let h = (Math.imul(x, 73856093) ^ Math.imul(z, 19349663) ^ Math.imul(y, 83492791) ^ Math.imul(face, 2654435)) & (size - 1);
+      for (;;) {
+        const v = slots[h];
+        if (v < 0) { slots[h] = used; from[used] = k; code[used] = face; index[k] = used; used += 1; break; }
+        const o = from[v] * 3; if (code[v] === face && mm(position[o]) === x && mm(position[o + 2]) === z && mm(position[o + 1]) === y) { index[k] = v; break; }
+        h = (h + 1) & (size - 1);
+      }
+    }
+  }
+  const p = new Float32Array(used * 3); for (let v = 0; v < used; v += 1) for (let k = 0; k < 3; k += 1) p[v * 3 + k] = position[from[v] * 3 + k];
+  return { p, index };
+}
 /** A piece's triangles ready for a mesh: { position, uv, normal, index } as typed arrays, ``uv`` the ground's own (metres / uv_m) unless given. */
 export function meshBlock(position, { uv = null, index = null, uv_m = 0.9144 } = {}) {
-  const n = position.length / 3, p = Float32Array.from(position), t = uv ? Float32Array.from(uv) : new Float32Array(n * 2), normal = new Float32Array(n * 3), ix = index ? Uint32Array.from(index) : new Uint32Array(n);
+  const once = index ? null : shared(position), p = once ? once.p : Float32Array.from(position), ix = once ? once.index : Uint32Array.from(index), n = p.length / 3, t = uv ? Float32Array.from(uv) : new Float32Array(n * 2), normal = new Float32Array(n * 3);
   if (!uv) for (let i = 0; i < n; i += 1) { t[i * 2] = p[i * 3] / uv_m; t[i * 2 + 1] = p[i * 3 + 2] / uv_m; }
-  if (!index) for (let i = 0; i < n; i += 1) ix[i] = i;
   for (let i = 0; i < ix.length; i += 3) {
     const a = ix[i] * 3, b = ix[i + 1] * 3, c = ix[i + 2] * 3;
     const ux = p[c] - p[b], uy = p[c + 1] - p[b + 1], uz = p[c + 2] - p[b + 2], vx = p[a] - p[b], vy = p[a + 1] - p[b + 1], vz = p[a + 2] - p[b + 2];

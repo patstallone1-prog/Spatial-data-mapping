@@ -58,3 +58,14 @@ test("a corner's walk is cut fine only where it bends", async () => {
   assert.equal(count((x) => 0.1 + x * 0.05), 64, "nor on one slope");
   assert.ok(count((x) => (x < 3.3 ? 0.186 : 0.1)) > 64);
 });
+
+test("corners are kept once: a walk's squares share theirs, and a cut leaves none behind", async () => {
+  const { cornerWalk, tidySteps } = await import("../docs/street-corners.mjs"), b = meshBlock(cornerWalk({ pieces: [box(0, 0, 8, 4)] }, { top: () => 0.186 }).walk);
+  assert.equal(b.index.length / 3, 64); assert.equal(b.position.length / 3, 45); assert.equal(b.uv.length, 90);
+  for (let i = 1; i < b.normal.length; i += 3) assert.ok(Math.abs(b.normal[i] - 1) < 1e-6);
+  // (A fold keeps its two slopes apart.)
+  assert.equal(meshBlock([0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1]).position.length / 3, 6);
+  const m = sheet(12), cut = run(cutAwaySteps(m.attrs, 0, m.I, m.count, grid(box(2.5, 3.25, 7.5, 6.75)))), want = area(after(m, cut), cut.index), arrays = run(tidySteps(m.attrs, cut.extra, m.count, cut.index));
+  assert.ok(Math.abs(area([...arrays[0]], cut.index) - want) < 1e-4);
+  assert.equal(new Set(cut.index).size, arrays[0].length / 3); assert.equal(arrays[1].length, arrays[0].length);
+});
