@@ -649,13 +649,14 @@ function streetBulbs() {
 //: The strip between a street's walk and the lots behind it (docs/street-outline.mjs lotStrips), at the walk's height,
 //: with a face down to the lot. Called where the ground cover is laid (module 18): ``ground`` its rings.
 async function layLotStrips(ground) {
-  const O = HEADSET ? null : await import(sharedAsset("street-outline.mjs")).catch(() => null);
-  if (!O?.lotStrips || !STREET_CORNERS) return null;
+  // (Both by themselves: this runs before the constants further down are there.)
+  const [O, C] = HEADSET ? [] : await Promise.all(["street-outline.mjs", "street-corners.mjs"].map((f) => import(sharedAsset(f)).catch(() => null)));
+  if (!O?.lotStrips || !C?.stretches) return null;
   const stats = { quads: 0, m2: 0, ms: 0 };
-  await runStepsSliced(timedSteps(lotStripSteps(ground, O, stats), stats));
+  await runStepsSliced(timedSteps(lotStripSteps(ground, O, C, stats), stats));
   return stats;
 }
-function* lotStripSteps(ground, O, stats) {
+function* lotStripSteps(ground, O, C, stats) {
   stats.doing = "the lots";
   const t0 = performance.now(), cell = 16, cells = new Map();
   let filed = 0;
@@ -672,7 +673,7 @@ function* lotStripSteps(ground, O, stats) {
   stats.doing = "a street";
   yield;
   // (Only the stretches in this page's own ground, 40 m of street a step.)
-  for (const road of roads) for (const part of STREET_CORNERS.stretches(road, mine)) {
+  for (const road of roads) for (const part of C.stretches(road, mine)) {
     yield;
     for (const quad of O.lotStrips([part], world)) {
       const [a, b, c, d] = quad, tops = [a, b].map((p, k) => { const o = k ? c : d; return pavementSurfaceAt(p[0] - (o[0] - p[0]) * 0.1, p[1] - (o[1] - p[1]) * 0.1) ?? pavementSurfaceAt(p[0], p[1]); }).filter((v) => v !== null);
