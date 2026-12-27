@@ -18,6 +18,9 @@ area, while the volume that holds them stayed that of the first area: 1,500 m sq
 Now the textures are sized once for the whole city (`ground_setup.fit_volumes`), the height's point is under half the
 5 cm read, and a batch of tiles leaves them alone (`tests/test_unreal_ground_layers.py`).
 
+Both textures cost nothing that could be told apart from noise: taken out and put back in one run, the graphics took
+58.3 ms without and 59.6 ms with them in one place, 86.3 and 84.3 ms in another (`KerbsidePaint 0|1`).
+
 ## 2. One outline for the street (the page, so the website and Unreal)
 
 *Module 19, `docs/street-outline.mjs`. Counted on a flat test ground; the real page and Unreal are still to be seen.*
@@ -103,3 +106,23 @@ is not checked against it.
 
 `tools/unreal/export_tiles.mjs --ground-shapes <dir>` writes the ground's shapes alone, small enough for the whole city.
 `tools/dev/ground_sweep.py` looks for holes, surfaces that flicker and ground that sticks up.
+
+## 5. Memory (Unreal)
+
+*Growth stopped, measured once. The stops that clearing makes are not yet gone: the change for them is not yet run.*
+
+The city grew from 20.5 to 30.4 GB over a round of its areas. The engine clears no memory while files are being read,
+and here something is nearly always being read, so 70 areas stood in memory with 17 in the city. Now
+`gc.PerformGCWhileAsyncLoading=1` lets it, and `install_runtime.py` sets the two settings beside it. Over five jumps the
+memory went from 21.2 to 21.9 GB. What is freed stays with the program and is used again: it stops growing, it does not
+shrink.
+
+The cost: an area left for good is read again when one comes back. The last jump of that run, back to the start, took
+longer than the ten minutes the walker waits for its ground, and so it was not measured there.
+
+Clearing runs in slices of a few milliseconds. But the editor builds a light shape for each mesh it sees for the first
+time, up to half a minute long, and five times a frame of clearing stood still (0.5 to 6.7 s) until one was done. That
+it waits for the shape is inferred from those five. `UKerbsideFramePace::ClearWhenQuiet` holds clearing while any is
+being built, for three minutes at most. A packaged game builds none.
+
+`KerbsideKept [gc]` in the console tells what is held, by kind and by how far off it is.
