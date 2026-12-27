@@ -491,13 +491,15 @@ export function buildWaterworks(THREE, tiles, {
     const pos = [], idx = [], uv = [], sink = [];
     //: Whether a place on a kerb is a corner's own (its strip is laid with it).
     const cornerCells = new Map();
-    for (const c of corners) for (const { p } of c.path || []) for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) {
+    for (const c of corners) for (const { p } of c.path || []) for (const i of [-2, -1, 0, 1, 2]) for (const j of [-2, -1, 0, 1, 2]) {
       const key = `${Math.floor(p[0]) + i}:${Math.floor(p[1]) + j}`; if (!cornerCells.has(key)) cornerCells.set(key, new Set()); cornerCells.get(key).add(c);
     }
-    const onCorner = (x, z) => {
+    //: (A hand or two beside its line as well: the street's own middle line of a block runs through a walk that stands
+    //: out there, or lies in the road before one that stands back.)
+    const onCorner = (x, z, nx, nz) => {
       for (const c of cornerCells.get(`${Math.floor(x)}:${Math.floor(z)}`) || []) for (let i = 1; i < c.path.length; i += 1) {
         const [a, b] = [c.path[i - 1].p, c.path[i].p], ux = b[0] - a[0], uz = b[1] - a[1], L = Math.hypot(ux, uz) || 1, s = ((x - a[0]) * ux + (z - a[1]) * uz) / L;
-        if (s > -0.05 && s < L + 0.05 && Math.abs(((x - a[0]) * uz - (z - a[1]) * ux) / L) < 0.5) return true;
+        if (s > -0.05 && s < L + 0.05 && Math.abs(((x - a[0]) * uz - (z - a[1]) * ux) / L) < 1.5 && c.path[i].n[0] * nx + c.path[i].n[1] * nz > 0.7) return true;
       }
       return false;
     };
@@ -606,7 +608,7 @@ export function buildWaterworks(THREE, tiles, {
         for (const s of samples) if (s.kerbed && !gutterSeen(s.ex, s.ez)) s.narrow = true;
         const keep = gutterRuns(samples.map((s) => s.kerbed));
         // (Round a corner laid as one piece the pan goes with its kerb, below.)
-        layStrip(samples, (s, i) => keep[i] && (!snapped || s.onKerb) && !onCorner(s.ex, s.ez));
+        layStrip(samples, (s, i) => keep[i] && (!snapped || s.onKerb) && !onCorner(s.ex, s.ez, s.nx, s.nz));
       }
     }
     for (const c of corners) {

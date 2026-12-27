@@ -64,7 +64,7 @@ for (const key of wanted) {
       const q = p.slice(t, t + 9);
       if (/^walk(_narrow)?$/.test(surface)) fill(raster.walk, q); else if (surface === "road") fill(raster.road, q); else if (/^(plaza|parking_lot|yard|lawn|backyard|front_walk|service_yard|neutral_ground|inferred:)/.test(surface)) fill(raster.lot, q);
     }
-    if (["walk", "walk_narrow", "kerb", "road", "tactile_warning"].includes(surface)) meshOf(surface, p); else rest.push([surface, p]);
+    if (["walk", "walk_narrow", "kerb", "road", "tactile_warning", "crossing", "crossing_edges", "marking"].includes(surface)) meshOf(surface, p); else rest.push([surface, p]);
   }
 }
 // ---- what the page gives module 19 ----

@@ -719,18 +719,21 @@ function* planStreetCornersSteps() {
     }
     return last;
   };
+  // Where a piece's kerb lies already, by tenths of a metre.
+  const lines = new Set(), tenth = (x, z) => Math.round(x * 10) * 4194304 + Math.round(z * 10), laid = (x, z) => [-0.1, 0, 0.1].some((a) => [-0.1, 0, 0.1].some((b) => lines.has(tenth(x + a, z + b))));
+  const mark = (path) => { for (let i = 1; i < path.length; i += 1) { const [a, b] = [path[i - 1].p, path[i].p], k = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.1) || 1; for (let j = 0; j <= k; j += 1) lines.add(tenth(a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k)); } };
   const flat = (ring) => ring.map((p) => new THREE.Vector2(p[0], p[1]));
   const triangulate = (ring, holes) => { const all = [ring, ...holes].flat(); return THREE.ShapeUtils.triangulateShape(flat(ring), holes.map(flat)).map((t) => t.map((i) => all[i])); };
   for (const spot of spots) {
     S.junctions = (S.junctions || 0) + 1;
     if (S.junctions % 4 === 0) yield;
     const R = O.reach_m, here = new Set(cellsOf(spot.x - R, spot.z - R, spot.x + R, spot.z + R).flatMap((c) => cells.get(c) || [])), said = {};
-    let lines, edges;
-    try { edges = STREET_OUTLINE.roadwayRings(POLYGON_CLIPPING, here, nodes.filter((n) => Math.hypot(n[0] - spot.x, n[1] - spot.z) < R * 1.5), [spot.x, spot.z], O, rings, bulbs); lines = STREET_OUTLINE.outlineLines(edges); }
+    let edgeLines, edges;
+    try { edges = STREET_OUTLINE.roadwayRings(POLYGON_CLIPPING, here, nodes.filter((n) => Math.hypot(n[0] - spot.x, n[1] - spot.z) < R * 1.5), [spot.x, spot.z], O, rings, bulbs); edgeLines = STREET_OUTLINE.outlineLines(edges); }
     catch (error) { S.refused["no outline"] = (S.refused["no outline"] || 0) + 1; continue; }
     const world = { pads: pads.filter((p) => Math.hypot(p.corners[0][0] - spot.x, p.corners[0][1] - spot.z) < R).map((p) => p.corners), ramps: KERB_RULES.ramps.filter((r) => Math.hypot(r.kerb[0] - spot.x, r.kerb[1] - spot.z) < R),
-      road: edges.road || [], clip: POLYGON_CLIPPING, walkDepth, onKerb: kerbAt, paved: (x, z) => pavementSurfaceAt(x, z) !== null, strips: STREET_STRAYS, thorns: STREET_THORNS, opening: (x, z) => insideCarriageway(x, z, 0), lane: (x, z) => insideCarriageway(x, z, 0) || insideJunctionBox(x, z), island: (x, z) => Boolean(surveyedIslandAt(x, z)), mine: (x, z) => nearestSpot(x, z) === spot };
-    for (const { line, closed } of lines) for (const plan of STREET_OUTLINE.planLine(line, closed, world, O, said)) {
+      road: edges.road || [], clip: POLYGON_CLIPPING, walkDepth, onKerb: kerbAt, paved: (x, z) => pavementSurfaceAt(x, z) !== null, strips: STREET_STRAYS, thorns: STREET_THORNS, opening: (x, z) => insideCarriageway(x, z, 0), lane: (x, z) => insideCarriageway(x, z, 0) || insideJunctionBox(x, z), laid, island: (x, z) => Boolean(surveyedIslandAt(x, z)), mine: (x, z) => nearestSpot(x, z) === spot };
+    for (const { line, closed } of edgeLines) for (const plan of STREET_OUTLINE.planLine(line, closed, world, O, said)) {
       STREET_OUTLINE.finishPlan(plan, triangulate, { island: surveyedIslandAt, road: edges.road || [] });
       if (!plan.pieces.length) { (said.left ||= []).push([...plan.K, "no shape"]); continue; }
       const tops = plan.path.map(({ p, n }) => pavementSurfaceAt(p[0] + n[0] * 0.5, p[1] + n[1] * 0.5)).filter((v) => v !== null).sort((x, y) => x - y);
@@ -740,7 +743,7 @@ function* planStreetCornersSteps() {
       for (let i = KERB_RULES.ramps.length - 1; i >= 0; i -= 1) if (Math.hypot(KERB_RULES.ramps[i].kerb[0] - plan.K[0], KERB_RULES.ramps[i].kerb[1] - plan.K[1]) < r + 6 && STREET_OUTLINE.rampReplaced(KERB_RULES.ramps[i], plan)) { KERB_RULES.ramps.splice(i, 1); S.ramps_gone = (S.ramps_gone || 0) + 1; }
       KERB_RULES.ramps.push(...plan.ramps); S.ramps_made = (S.ramps_made || 0) + plan.ramps.length;
       plan.drops = KERB_RULES.drops.filter((d) => Math.hypot(d.x - plan.K[0], d.z - plan.K[1]) < r + d.half + d.depth + 1);
-      STREET_CORNER_PLANS.push(plan); STREET_CORNER_TURNS.push(...plan.turns);
+      mark(plan.path); STREET_CORNER_PLANS.push(plan); STREET_CORNER_TURNS.push(...plan.turns);
     }
     for (const [x, z, why] of said.left || []) { S.refused[why] = (S.refused[why] || 0) + 1; S.at.push([+x.toFixed(1), +z.toFixed(1), why]); STREET_CORNER_TURNS.push({ x, z, r: 3 }); }
   }
@@ -775,13 +778,13 @@ function* layStreetCornersSteps() {
   yield;
   if (!plans.length) return S;
   // What was laid there, cut out along each plan's outline.
-  const cell = 6.0, grid = new Map(), walkGrid = new Map(), kinds = new Set(["walk", "walk_narrow", "kerb"]), templates = {}, meshes = [];
-  for (const rings of [...plans.map((p) => p.clear), STREET_STRAYS, STREET_THORNS.flatMap((ring) => triangles(ring).map(CROSSING_RAMPS.hull))]) for (const ring of rings) {
+  const cell = 6.0, grid = new Map(), walkGrid = new Map(), paintGrid = new Map(), paints = new Set(["crossing", "crossing_edges", "marking"]), kinds = new Set(["walk", "walk_narrow", "kerb", ...paints]), templates = {}, meshes = [];
+  for (const rings of [...plans.map((p) => p.clear), ...plans.map((p) => Object.assign([...p.pieces], { paint: true })), STREET_STRAYS, STREET_THORNS.flatMap((ring) => triangles(ring).map(CROSSING_RAMPS.hull))]) for (const ring of rings) {
     if (ring.length < 3) continue;
     const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]), d = { ramp: true, shape: ring, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
     for (let ix = Math.floor(d.minX / cell); ix <= Math.floor(d.maxX / cell); ix += 1) for (let iz = Math.floor(d.minZ / cell); iz <= Math.floor(d.maxZ / cell); iz += 1) {
-      // (What strays in front of a street's own kerb is walk: the kerb itself is left.)
-      const key = `${ix}:${iz}`; for (const g of rings === STREET_STRAYS ? [walkGrid] : [grid, walkGrid]) { if (!g.has(key)) g.set(key, []); g.get(key).push(d); }
+      // (What strays in front of a street's own kerb is walk: the kerb itself is left. The road's paint ends at the new kerb.)
+      const key = `${ix}:${iz}`; for (const g of rings.paint ? [paintGrid] : rings === STREET_STRAYS ? [walkGrid] : [grid, walkGrid]) { if (!g.has(key)) g.set(key, []); g.get(key).push(d); }
     }
   }
   groups.streets.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !Array.isArray(o.material) && (kinds.has(o.userData.surface) || o.userData.surface === "road")) meshes.push(o); });
@@ -790,7 +793,7 @@ function* layStreetCornersSteps() {
     const count = o.geometry.getIndex()?.count || 0;
     if (count > (templates[kind]?.count || 0) && !o.userData.apron) templates[kind] = { o, count };
     if (kind === "road") continue;
-    const cut = yield* crossingRampCutSteps(o.geometry, kind === "kerb" ? grid : walkGrid, cell);
+    const cut = yield* crossingRampCutSteps(o.geometry, paints.has(kind) ? paintGrid : kind === "kerb" ? grid : walkGrid, cell);
     if (!cut) continue;
     o.geometry.dispose(); o.geometry = cut.geometry;
     S.cut += trianglesOutOfRamps(o, cut.inside);

@@ -166,6 +166,7 @@ export function plainLine(line, C = OUTLINE) {
  *   paved(x, z) whether walk is laid there; strips: list to put what is to be cleared between the pieces;
  *   onKerb(x, z) whether the old kerb lies there within ``same_m``; opening(x, z) whether a lane or a lot's way in crosses the walk there;
  *   lane(x, z) whether that was roadway before, lanes and junctions' middles too;
+ *   laid(x, z) whether another piece's kerb lies there already;
  *   island(x, z) whether a median or an island stands there.
  * Returns plans for street-corners.mjs: { path: [{ p, n, turn }], pieces, wedge, clear, turns, K, ... }.
  */
@@ -270,12 +271,14 @@ export function planLine(line, closed, world, C = OUTLINE, said = {}) {
   // No piece takes roadway beyond a turn's own round (a lane's mouth, a junction's middle): there the old edge stays.
   const own = turns.filter((t) => t && !t.soft), byTurn = (p) => own.some((t) => Math.hypot(...sub(p, t.V)) < C.radius_m + 0.5), lane = world.lane || (() => false), wasRoad = (p) => lane(...p) && !world.paved(...p) && !byTurn(p);
   if (!all) pieces = pieces.flatMap((piece) => {
-    const out = []; let run = null;
+    const out = []; let run = null, last = null;
     for (const q of path) {
       if (q.s < piece.from - 1e-6 || q.s > piece.to + 1e-6) continue;
-      if ([0.5, 0.9].every((d) => wasRoad(add(q.p, q.n, d)))) { run = null; continue; }
-      if (!run) out.push(run = { from: out.length ? q.s : piece.from, to: q.s, spans: [] });
-      run.to = q.s;
+      if ([0.5, 0.9].every((d) => wasRoad(add(q.p, q.n, d)))) { run = null; last = null; continue; }
+      // (Nor where a piece from the junction next to it lies already: the two meet.)
+      if (world.laid?.(...q.p)) { if (run) run.to = q.s; run = null; last = q.s; continue; }
+      if (!run) out.push(run = { from: last ?? (out.length || q.s > piece.from + 0.6 ? q.s : piece.from), to: q.s, spans: [] });
+      last = null; run.to = q.s;
     }
     if (run) run.to = piece.to;
     if (out.length === 1 && out[0].from === piece.from && out[0].to === piece.to) return [piece];
