@@ -235,11 +235,15 @@ async function run(options) {
     on("Network.requestWillBeSent", (p) => urls.set(p.requestId, p.request.url));
     on("Network.responseReceived", (p) => { if (p.response.status >= 400 && out.failedRequests.length < 40) out.failedRequests.push(`${p.response.status} ${p.response.url.replace(`http://127.0.0.1:${port}`, "")}`); });
     on("Network.loadingFailed", (p) => { if (!p.canceled && out.failedRequests.length < 40) out.failedRequests.push(`${p.errorText} ${(urls.get(p.requestId) || "").replace(`http://127.0.0.1:${port}`, "")}`); });
+    // (Always: with the Log alone neither an exception nor a console line reached this check.)
+    await send("Runtime.enable");
     if (options.console) {
-      await send("Runtime.enable");
       on("Runtime.consoleAPICalled", (p) => console.error(`[page ${p.type}]`, p.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 400)));
-    } else await send("Log.enable");
+    }
+    await send("Log.enable");
     on("Runtime.exceptionThrown", (p) => { const text = p.exceptionDetails.exception?.description || p.exceptionDetails.text; if (out.exceptions.length < 20) out.exceptions.push(String(text).slice(0, 400)); });
+    // (A shader the card refuses throws nothing: three.js says so on the console and the thing is not drawn.)
+    on("Runtime.consoleAPICalled", (p) => { const text = (p.args || []).map((x) => x.value ?? x.description ?? "").join(" "); if (p.type === "error" && /THREE\.WebGLProgram|Shader Error/.test(text) && out.exceptions.length < 20) out.exceptions.push(text.slice(0, 1500)); });
     on("Log.entryAdded", (p) => { if (p.entry.level === "error" && p.entry.source === "javascript" && out.exceptions.length < 20) out.exceptions.push(String(p.entry.text).slice(0, 400)); });
     await send("Emulation.setDeviceMetricsOverride", { width: options.width, height: options.height, deviceScaleFactor: 1, mobile: false });
     // A headless tab nobody is looking at stops drawing frames, and the Marina never finishes.

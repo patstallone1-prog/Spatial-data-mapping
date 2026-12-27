@@ -839,6 +839,8 @@ const WINDOW_ROOM = Object.freeze({
   blinds: ["#f1ede4", "#e4dccb", "#c7a77f", "#d9d7d0"],
   //: Shares of what hangs in a window, in order: nothing, venetian, roller, roman, curtains, cafe.
   dress: [0.3, 0.24, 0.1, 0.07, 0.24, 0.05],
+  //: Where a building's pick (dressWindows) ends blinds and begins curtains, and where it ends them.
+  near: [0.42, 0.82],
   slat_m: 0.034, open_share: 0.35, sheer_share: 0.3,
   //: The light in a room by day (steady: the front's own light is dithered, by its shadows, and a
   //: room lit from it sparkled), how much of it is left at night, and the lamp's.
@@ -994,17 +996,17 @@ function windowRoom(material, { frame = "pane" } = {}) {
     const W = WINDOW_ROOM;
     sh.uniforms.kbNight = NIGHT.night; sh.uniforms.kbLit = NIGHT.lit; sh.uniforms.kbWarm = NIGHT.warm;
     sh.uniforms.kbGlassCube ||= { value: glassCube() };
-    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 kbRmW; varying vec3 kbRmC; varying vec3 kbRmX; varying vec3 kbRmY; varying float kbRmInst;")
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 kbRmW; varying vec3 kbRmC; varying vec3 kbRmX; varying vec3 kbRmY; varying float kbRmInst; varying float kbRmPick;")
       .replace("#include <project_vertex>", `#include <project_vertex>
-{ mat4 kbIM = modelMatrix; kbRmInst = 0.0;
+{ mat4 kbIM = modelMatrix; kbRmInst = 0.0; kbRmPick = 0.0;
 #ifdef USE_INSTANCING
-  kbIM = modelMatrix * instanceMatrix; kbRmInst = 1.0;
+  kbIM = modelMatrix * instanceMatrix; kbRmInst = 1.0; kbRmPick = length(instanceMatrix[2].xyz) * 2.0 - 1.0;
 #endif
   kbRmW = (kbIM * vec4(transformed, 1.0)).xyz; kbRmC = kbIM[3].xyz; kbRmX = kbIM[0].xyz; kbRmY = kbIM[1].xyz; }`);
     const decl = (re, text) => (re.test(sh.fragmentShader) ? "" : text);
     const uniforms = decl(/uniform\s+float\s+kbNight\s*;/, "uniform float kbNight; ") + decl(/uniform\s+float\s+kbLit\s*;/, "uniform float kbLit; ")
       + decl(/uniform\s+vec3\s+kbWarm\s*;/, "uniform vec3 kbWarm; ") + decl(/uniform\s+samplerCube\s+kbGlassCube\s*;/, "uniform samplerCube kbGlassCube; ");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 kbRmW; varying vec3 kbRmC; varying vec3 kbRmX; varying vec3 kbRmY; varying float kbRmInst;\n${uniforms}\n${windowRoomGlsl()}`)
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 kbRmW; varying vec3 kbRmC; varying vec3 kbRmX; varying vec3 kbRmY; varying float kbRmInst; varying float kbRmPick;\n${uniforms}\n${windowRoomGlsl()}`)
       // (The glass is drawn opaque: its picture's alpha, a third, was tested and hashed away
       // before the room was drawn into it, and the pane sparkled with the wall behind.)
       .replace("#include <alphatest_fragment>", `#ifdef USE_MAP
@@ -1059,9 +1061,15 @@ function windowRoom(material, { frame = "pane" } = {}) {
     // The window's own hashes: the first is nightWindows' (its lit ones lit here too).
     float kbH0 = fract(sin(dot(floor(kbC / vec3(1.1, 1.4, 1.1)), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
     vec4 kbHs = vec4(fract(kbH0 * 91.37 + 0.13), fract(kbH0 * 517.3 + 0.71), fract(kbH0 * 33.7 + 0.29), fract(kbH0 * 7.13 + 0.57));
-    // (A floor of a house hangs the same in most of its windows.)
-    float kbHg = fract(sin(dot(floor(vec2(kbC.x + kbC.z, kbC.y) / vec2(9.0, 2.8)), vec2(41.3, 17.9))) * 43758.5453);
-    float kbK = fract(kbHs.z * 13.1) < 0.62 ? kbHg : fract(kbH0 * 3.71);
+    // What hangs in it: one design for each shape of window a building has (module 07 dressWindows;
+    // a house's far windows carry it in their matrices). Glass marked in a wall's picture knows no
+    // building: one design for nine metres of wall, up all its floors.
+    float kbHg = floor((kbRmInst > 0.5 ? kbRmPick : fract(sin(floor((kbC.x + kbC.z) / 9.0) * 41.3) * 43758.5453)) * 1024.0 + 0.5) / 1024.0;
+    // (Blinds, curtains or nothing by the same shares as the house built near you: house-detail.mjs
+    // windowDressing.)
+    float kbK = kbHg < ${f(WINDOW_ROOM.near[0])} ? mix(${f(W.dress[0])}, ${f(W.dress[0] + W.dress[1] + W.dress[2] + W.dress[3])}, kbHg / ${f(WINDOW_ROOM.near[0])} * 0.999)
+      : kbHg < ${f(WINDOW_ROOM.near[1])} ? mix(${f(W.dress[0] + W.dress[1] + W.dress[2] + W.dress[3])}, ${f(1 - W.dress[5])}, (kbHg - ${f(WINDOW_ROOM.near[0])}) / ${f(WINDOW_ROOM.near[1] - WINDOW_ROOM.near[0])} * 0.999) : 0.0;
+    vec4 kbDs = vec4(fract(kbHg * 91.37 + 0.13), fract(kbHg * 517.3 + 0.71), fract(kbHg * 33.7 + 0.29), fract(kbHg * 7.13 + 0.57));
     float kbOn = kbNight * step(kbH0, kbLit);
     vec3 kbDay = vec3(${W.indoor.day.map(f).join(", ")}) * mix(1.0, ${f(W.indoor.night)}, kbNight);
     vec3 kbSky = kbDay * 1.15, kbSun = kbDay * 0.5;
@@ -1074,18 +1082,18 @@ function windowRoom(material, { frame = "pane" } = {}) {
     // (In a wall's picture the pane's edges are found in it: whether the picture is still glass a
     // blind's drop above, or a curtain's width to either side.)
     vec2 kbUv = vec2(1.0 / max(length(kbT), 1e-3), 1.0 / max(length(kbUp), 1e-3));   // the picture's u and v a metre
-    float kbDrop = 0.25 + 0.8 * kbHs.w, kbCw = 0.1 + 0.22 * kbHs.w;
+    float kbDrop = 0.25 + 0.8 * kbDs.w, kbCw = 0.1 + 0.22 * kbDs.w;
     float kbUpA = texture2D(map, kbU + vec2(0.0, kbDrop * kbUv.y)).a;
     float kbSideA = max(texture2D(map, kbU - vec2(kbCw * kbUv.x, 0.0)).a, texture2D(map, kbU + vec2(kbCw * kbUv.x, 0.0)).a);
     // (As the pane's: a blind from the head down, curtains in from the sides; given as the
     // pane's own measures, a pane the dressing just reaches.)
     float kbBlind = step(0.9, kbUpA), kbCurt = step(0.9, kbSideA);
     float kbGy = kbBlind > 0.5 ? mod(kbRmW.y, 0.5) : 9.0, kbGx = kbCurt > 0.5 ? 0.0 : 9.0;
-    kbW = 18.0; kbHh = kbBlind > 0.5 ? 1.0 / (0.18 + 0.72 * kbHs.w) : 0.0;
+    kbW = 18.0; kbHh = kbBlind > 0.5 ? 1.0 / (0.18 + 0.72 * kbDs.w) : 0.0;
     kbGx = kbCurt > 0.5 ? mod(dot(kbRmW, kbTn), 0.5) : 9.0;
-    kbW = kbCurt > 0.5 ? 1.0 / (0.1 + 0.26 * kbHs.w) + 1.0 : 18.0;
+    kbW = kbCurt > 0.5 ? 1.0 / (0.1 + 0.26 * kbDs.w) + 1.0 : 18.0;
     kbK = min(kbK, ${(W.dress.slice(0,5).reduce((a,b)=>a+b,0) - 0.001).toFixed(4)});   // (no cafe curtain: its half is not found here)`}
-    vec4 kbDr = kbRmDress(kbGx, kbGy, kbW, max(kbHh, 0.01), kbK, kbHs);
+    vec4 kbDr = kbRmDress(kbGx, kbGy, kbW, max(kbHh, 0.01), kbK, kbDs);
     vec3 kbDrLit = kbDr.rgb * (kbSky * 0.62 + kbSun * 0.32) + kbDr.rgb * kbLamp * 0.55;
     vec3 kbSee = mix(kbRoom, kbDrLit, kbDr.a);
     ${frame === "pane" ? `
@@ -1494,9 +1502,9 @@ const NEAR_SURFACE = globalThis.__kerbsideNearSurface ||= {
     "roof-gravel": { tile_m: 2.2, mean: [0.215, 0.214, 0.212], relief: 0.6, detail: 0.8, source: "polyhaven:tarred_gravel" },
     // Poured rubber under a playground and on a court.
     court: { tile_m: 2.0, mean: [0.281, 0.261, 0.258], relief: 0.4, detail: 0.7, source: "polyhaven:rubberized_track" },
-    // Rubble stone: the walls of the public stairways and the Presidio's retaining walls. The photograph is the wall (stoneWallTexture is its mean colour, flat).
+    // Rubble stone: the walls of the public stairways and the Presidio's retaining walls. The photograph is the wall.
     stone: { tile_m: 2.0, mean: [0.538, 0.499, 0.443], relief: 1.0, detail: 1.0, source: "polyhaven:stone_wall" },
-    // A brick garden or retaining wall: the photograph is the wall (brickWallTexture is its mean colour, flat).
+    // A brick garden or retaining wall: the photograph is the wall.
     brick: { tile_m: 1.4, mean: [0.525, 0.378, 0.295], relief: 0.8, detail: 1.0, source: "polyhaven:red_brick" },
     // A park trail's decomposed granite and loose gravel (nature-runtime.mjs).
     trail: { tile_m: 3.0, mean: [0.461, 0.456, 0.447], relief: 0.7, detail: 0.85, source: "polyhaven:gravel_ground_01" },

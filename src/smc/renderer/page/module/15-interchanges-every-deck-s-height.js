@@ -3061,7 +3061,7 @@ for (const way of DRAW_ORDER) {
     // across the cut, its foot on the road and its head on the hill.
     if (insideCutBand(way)) continue;
     const wall = addWall(way);
-    if (wall) addMerged(`wall:${/brick/i.test(way.material || "") ? "brick" : "stone"}`, wall, "wall");
+    if (wall) addMerged(`wall:${wallFinishOf(way)}`, wall, "mapped_wall");
     continue;
   }
   if (way.kind === "parking_lot") {

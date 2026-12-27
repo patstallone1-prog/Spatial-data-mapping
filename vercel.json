@@ -4,6 +4,12 @@
   "installCommand": "",
   "buildCommand": "python3 tools/build_deploy_pages.py",
   "ignoreCommand": "node tools/vercel/gate.mjs",
+  "git": {
+    "deploymentEnabled": {
+      "claude/**": false,
+      "codex/**": false
+    }
+  },
   "outputDirectory": "docs",
   "cleanUrls": false,
   "trailingSlash": false,
