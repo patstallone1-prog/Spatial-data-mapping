@@ -82,25 +82,32 @@ def test_a_strip_is_told_by_the_folder_it_lies_in():
         assert edge_wear_setup.strips_tile(f"{base}/{other}") is None
 
 
-def test_a_strip_has_no_light_shape_and_is_only_saved_when_that_is_news(monkeypatch):
-    """(Unreal played by a few plain things: what is asked of it, and in what order.)"""
+def test_only_the_strips_asked_for_lose_their_light_shape(monkeypatch):
+    """(Unreal played by a few plain things: what is asked of it. In a commandlet it has no mesh editor to ask.)"""
     import types
 
-    class Settings(dict):
-        get_editor_property = dict.__getitem__
-        set_editor_property = dict.__setitem__
+    import pytest
 
     class Mesh:
-        def __init__(self, scale): self.settings = Settings(distance_field_resolution_scale=scale, other=7)
+        shape = True
+        def get_name(self): return "strip"
+
+    def leave_out(mesh, build_now):
+        assert build_now
+        mesh.shape = False
+        return not getattr(mesh, "refuses", False)
 
     base, saved = "/Game/T", []
-    meshes = {f"{base}/tile_-6_-2_edges_1226/a.a": Mesh(1.0), f"{base}/tile_-6_-2_edges_1226/b.b": Mesh(0.0),
-              f"{base}/tile_-7_-3_edges_1226/c.c": Mesh(1.0), f"{base}/tile_-6_-2/wall.wall": Mesh(1.0)}
-    editor = types.SimpleNamespace(get_lod_build_settings=lambda m, lod: Settings(m.settings), set_lod_build_settings=lambda m, lod, s: setattr(m, "settings", s))
-    lib = types.SimpleNamespace(list_assets=lambda b, recursive: list(meshes), load_asset=meshes.__getitem__, save_loaded_asset=lambda m, only_if_is_dirty: saved.append(m) or True)
-    monkeypatch.setattr(edge_wear_setup, "unreal", types.SimpleNamespace(StaticMesh=Mesh, StaticMeshEditorSubsystem="s", EditorAssetLibrary=lib, get_editor_subsystem=lambda which: editor))
-    assert edge_wear_setup.without_light_shapes(base, {(-6, -2)}) == {"strips": 2, "changed": 1}
-    first, _, third, wall = meshes.values()
-    assert saved == [first] and first.settings == {"distance_field_resolution_scale": 0.0, "other": 7}
-    assert third.settings["distance_field_resolution_scale"] == wall.settings["distance_field_resolution_scale"] == 1.0
-    assert edge_wear_setup.without_light_shapes(base) == {"strips": 3, "changed": 1}
+    a, b, other, wall = meshes = [Mesh() for _ in range(4)]
+    paths = dict(zip((f"{base}/tile_-6_-2_edges_1226/a.a", f"{base}/tile_-6_-2_edges_1226/b.b", f"{base}/tile_-7_-3_edges_1226/c.c", f"{base}/tile_-6_-2/wall.wall"), meshes))
+    lib = types.SimpleNamespace(list_assets=lambda b, recursive: list(paths), load_asset=paths.__getitem__, save_loaded_asset=lambda m, only_if_is_dirty: saved.append(m) or True)
+    monkeypatch.setattr(edge_wear_setup, "unreal", types.SimpleNamespace(StaticMesh=Mesh, EditorAssetLibrary=lib,
+                        KerbsideWorldLibrary=types.SimpleNamespace(leave_out_light_shape=leave_out), get_editor_subsystem=lambda which: None))
+    assert edge_wear_setup.without_light_shapes(base, {(-6, -2)}) == {"strips": 2}
+    assert saved == [a, b] and not a.shape and not b.shape and other.shape and wall.shape
+    other.refuses = True
+    with pytest.raises(RuntimeError, match="keeps a light shape"):
+        edge_wear_setup.without_light_shapes(base, {(-7, -3)})
+    with pytest.raises(RuntimeError, match="no strips"):
+        edge_wear_setup.without_light_shapes(base, {(5, 5)})
+    assert saved == [a, b], "one that was refused is not saved"

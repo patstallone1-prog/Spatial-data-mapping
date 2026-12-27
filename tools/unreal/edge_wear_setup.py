@@ -135,24 +135,20 @@ def as_drawn(mesh) -> None:
     no_light_shape(mesh)
 
 
-def no_light_shape(mesh) -> bool:
-    """No light shape (distance field) for a strip; whether it had one to lose.
+def no_light_shape(mesh) -> None:
+    """No light shape (distance field) for a strip.
 
     The strips are kept out of that lighting where they stand (``lay``), and the wall each lies on has a shape of its own. Unreal
     built one for every strip all the same, the first time it came near: 1 to 20 s each in the background, over half of all it built
-    on a walk through the city, and clearing memory stood still meanwhile (docs/184)."""
-    editor = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
-    settings = editor.get_lod_build_settings(mesh, 0)
-    if settings.get_editor_property("distance_field_resolution_scale") <= 0:
-        return False
-    settings.set_editor_property("distance_field_resolution_scale", 0.0)
-    editor.set_lod_build_settings(mesh, 0, settings)
-    return True
+    on a walk through the city, and clearing memory stood still meanwhile (docs/184). Asked of the plugin: the mesh editor's own
+    way (StaticMeshEditorSubsystem) is None in a commandlet, which is how these scripts are run."""
+    if not unreal.KerbsideWorldLibrary.leave_out_light_shape(mesh, True):
+        raise RuntimeError(f"Kerbside edge wear: {mesh.get_name()} keeps a light shape")
 
 
 def without_light_shapes(base: str, tiles: set[tuple[int, int]] | None = None) -> dict:
     """The strips a city already has, their light shapes switched off where they lie (``tiles``: only those squares')."""
-    lib, seen, changed = unreal.EditorAssetLibrary, 0, 0
+    lib, done = unreal.EditorAssetLibrary, 0
     for path in lib.list_assets(base, recursive=True):
         at = strips_tile(str(path))
         if at is None or (tiles and at not in tiles):
@@ -160,12 +156,13 @@ def without_light_shapes(base: str, tiles: set[tuple[int, int]] | None = None) -
         mesh = lib.load_asset(path)
         if not isinstance(mesh, unreal.StaticMesh):
             continue
-        seen += 1
-        if no_light_shape(mesh):
-            if not lib.save_loaded_asset(mesh, only_if_is_dirty=False):
-                raise RuntimeError(f"{path} was not saved")
-            changed += 1
-    return {"strips": seen, "changed": changed}
+        no_light_shape(mesh)
+        if not lib.save_loaded_asset(mesh, only_if_is_dirty=False):
+            raise RuntimeError(f"{path} was not saved")
+        done += 1
+    if not done:
+        raise RuntimeError(f"no strips under {base}")
+    return {"strips": done}
 
 
 def lay(export: Path, base: str, yaw: float, actors=None, patch: str | None = None) -> dict:
