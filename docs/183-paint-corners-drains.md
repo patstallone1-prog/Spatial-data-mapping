@@ -113,6 +113,9 @@ Known and left, all older than this work:
   go by. The rule it needs: lay one where a walk meets it at both ends. That is not tried, and wants a new count.
 - (-967, -948), Fort Mason: a planted median lies 18 cm above the car park round it, and a walker stands in it to the
   ankles. Seen in one picture of the page.
+- (-1060, -835) looking north-east, Fort Mason: the car park's asphalt and the grass run up the foot of the hill in
+  spikes, two sheets at different heights with a zigzag edge. To be looked at first.
+- The same place: grass blades grow through a paved strip beside the retaining wall.
 - (-1872, -768), Prado at Avila: a slit about 30 cm wide between two old walks that lie side by side.
 
 ## 3. Drains
