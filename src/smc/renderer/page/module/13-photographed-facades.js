@@ -748,86 +748,93 @@ function groundTopAt(x, z) {
   return top === undefined ? 0.0 : top;
 }
 
-//: A stone or brick wall (a public stairway's, a retaining wall, a garden wall) is Poly Haven's
-//: photograph of one, laid in the wall's own metres by NEAR_SURFACE ("stone": rubble stone_wall,
-//: "brick": red_brick; docs/86). Its map is that photograph's mean colour, flat -- what the wall
-//: is before the picture is in, and past where it reaches. These were painted: coursed blocks and
-//: running bond on a 256 px canvas, a pattern the photographs now draw for real (mortar, faces,
-//: the light in the joints).
-function flatWallTexture(kind) {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 4;
-  const ctx = canvas.getContext("2d");
-  const [r, g, b] = NEAR_SURFACE.kinds[kind].mean.map((c) => Math.round(c * 255));
-  ctx.fillStyle = `rgb(${r},${g},${b})`;
-  ctx.fillRect(0, 0, 4, 4);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return NEAR_SURFACE.mark(texture, kind);
-}
-function stoneWallTexture() { return flatWallTexture("stone"); }
-function brickWallTexture() { return flatWallTexture("brick"); }
-
-const WALL_TEXTURES = { stone: null, brick: null };
+//: What a mapped wall is made of. Stone and brick where the map says so; anything else -- "concrete",
+//: or nothing said, as for most of the city's retaining walls -- is poured concrete (the owner,
+//: 2026-12-26). Its colour stands on the material itself, with the photograph and the cast's relief
+//: named on it, so an export keeps all three: as a picture's mean alone it reached Unreal blank, white.
+const WALL_FINISHES = Object.freeze({
+  concrete: { color: 0x9c978c, near: "concrete", rough: 0.92, relief: { pattern: "ph-concrete-cast", photo: true, shade: 0.7, normal: 1, ao: 0.4, mortar: 0, grain: 0, up: 0, breakup: 0.6 } },
+  stone: { color: 0x897f71, near: "stone", rough: 0.94 }, brick: { color: 0x86604b, near: "brick", rough: 0.94 } });
+const wallFinishOf = (way) => (/brick/i.test(way.material || "") ? "brick" : /stone|rock|rubble|masonry/i.test(way.material || "") ? "stone" : "concrete");
+const WALL_MATERIALS = new Map();
 function wallMaterialFor(way) {
-  const brick = /brick/i.test(way.material || "");
-  const key = brick ? "brick" : "stone";
-  if (!WALL_TEXTURES[key]) WALL_TEXTURES[key] = brick ? brickWallTexture() : stoneWallTexture();
-  return new THREE.MeshStandardMaterial({
-    map: WALL_TEXTURES[key], color: 0xffffff, roughness: 0.94, metalness: 0.0,
-    side: THREE.DoubleSide,
-  });
+  const finish = wallFinishOf(way);
+  if (!WALL_MATERIALS.has(finish)) {
+    const f = WALL_FINISHES[finish], material = new THREE.MeshStandardMaterial({ color: f.color, roughness: f.rough, metalness: 0.0, side: THREE.DoubleSide });
+    material.userData.nearSurface = f.near;
+    if (f.relief) material.userData.wallRelief = f.relief;
+    WALL_MATERIALS.set(finish, material);
+  }
+  return WALL_MATERIALS.get(finish);
 }
 
 //: How thick a wall is drawn. A retaining wall in the Presidio is a good deal thicker than
 //: this at its base, but the map sees only its face.
 const WALL_THICKNESS_M = 0.36;
 
+//: How far a wall goes into the ground under it (m): no light under its foot on a slope.
+const WALL_FOOT_M = 0.25;
+//: A wall's line with its survey's jogs out of it: points nearer than ``near`` to the last are dropped,
+//: and one that turns the line back on itself. (A mapped wall wandered 2 m back and forth within
+//: 4 m of itself: drawn, it was a row of loose plates.)
+function wallLine(points, near = 0.6) {
+  const out = [points[0]];
+  for (let i = 1; i < points.length; i += 1) {
+    const last = i === points.length - 1, p = points[i];
+    if (Math.hypot(p[0] - out.at(-1)[0], p[1] - out.at(-1)[1]) < near) { if (last && out.length > 1) out[out.length - 1] = p; continue; }
+    out.push(p);
+  }
+  for (let i = 1; i < out.length - 1;) {
+    const [a, b, c] = [out[i - 1], out[i], out[i + 1]], ux = b[0] - a[0], uz = b[1] - a[1], vx = c[0] - b[0], vz = c[1] - b[1];
+    const lu = Math.hypot(ux, uz), lv = Math.hypot(vx, vz);
+    if ((ux * vx + uz * vz) / (lu * lv) < -0.5 && Math.min(lu, lv) < 3) { out.splice(i, 1); i = Math.max(1, i - 1); } else i += 1;
+  }
+  return out;
+}
+//: The two sides of a wall ``half`` to each side of its line, met at every corner (a mitre, no longer
+//: than twice the half width): [[left x, left z], [right x, right z]] a point.
+function wallSides(line, half) {
+  const closed = line.length > 3 && Math.hypot(line[0][0] - line.at(-1)[0], line[0][1] - line.at(-1)[1]) < 0.05, n = line.length;
+  const normal = (i) => { const [a, b] = [line[i], line[i + 1]], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
+  return line.map((p, i) => {
+    const before = i > 0 ? normal(i - 1) : closed ? normal(n - 2) : normal(0), after = i < n - 1 ? normal(i) : closed ? normal(0) : normal(n - 2);
+    let mx = before[0] + after[0], mz = before[1] + after[1]; const m = Math.hypot(mx, mz);
+    if (m < 1e-6) { [mx, mz] = after; } else { mx /= m; mz /= m; }
+    const long = half * Math.min(2, 1 / Math.max(0.5, mx * after[0] + mz * after[1]));
+    return [[p[0] + mx * long, p[1] + mz * long], [p[0] - mx * long, p[1] - mz * long]];
+  });
+}
 function addWall(way) {
-  // A wall is a vertical strip that follows the ground, with a face on each side and a coping
-  // along the top. Each vertex takes the ground under it, so a wall that runs from a footway
-  // onto grass steps with the surface rather than floating over one or sinking into the other.
-  const dense=densifyWay(way.points,.75);
-  const pts = dense.map((p) => { const [x, y] = xy(p[0], p[1]); return [x, -y]; });
-  if (pts.length < 2) return null;
-  const h = way.height_m || 1.2;
-  const positions = [];
-  const uvs = [];
-  const index = [];
-  let along = 0;
-  const push = (x, y, z, u, v) => { positions.push(x, y, z); uvs.push(u, v); };
+  // One solid thing that follows the ground: a face each side, a top, and an end at each end, its
+  // corners closed. (A kerb or a walk's edge under it is evened out of its top along five points; the
+  // lift onto the terrain comes later, as every merged thing's does.)
+  const line = wallLine(way.points.map((p) => { const [x, y] = xy(p[0], p[1]); return [x, -y]; }));
+  if (line.length < 2) return null;
+  const h = way.height_m || 1.2, pts = [];
+  for (let i = 0; i < line.length; i += 1) {
+    if (i) { const [a, b] = [line[i - 1], line[i]], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.75); for (let k = 1; k < n; k += 1) pts.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
+    pts.push(line[i]);
+  }
+  const ground = pts.map(([x, z]) => groundTopAt(x, z)), sides = wallSides(pts, WALL_THICKNESS_M / 2);
+  const top = ground.map((g, i) => { let s = 0, w = 0; for (let k = -2; k <= 2; k += 1) { const v = ground[i + k]; if (v !== undefined) { s += v * (3 - Math.abs(k)); w += 3 - Math.abs(k); } } return Math.max(s / w, g - 0.1) + h; });
+  const positions = [], uvs = [], index = [];
+  const quad = (...c) => { const base = positions.length / 3; for (const [x, y, z, u, v] of c) { positions.push(x, y, z); uvs.push(u, v); } index.push(base, base + 1, base + 2, base, base + 2, base + 3); };
+  let along = 0, drawn = false;
+  const end = (i, u) => { const [l, r] = sides[i], y0 = ground[i] - WALL_FOOT_M; quad([l[0], y0, l[1], u, 0], [r[0], y0, r[1], u + WALL_THICKNESS_M, 0], [r[0], top[i], r[1], u + WALL_THICKNESS_M, h], [l[0], top[i], l[1], u, h]); };
   for (let i = 1; i < pts.length; i += 1) {
+    const span = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
     // A long wall can leave the cut. Replace only its covered pieces with the
     // dedicated retaining wall, rather than accepting/rejecting the whole way.
-    if(insideCutBand({points:[dense[i-1],dense[i]]}))continue;
-    const [ax, az] = pts[i - 1];
-    const [bx, bz] = pts[i];
-    const span = Math.hypot(bx - ax, bz - az);
-    if (span < 0.05) continue;
-    const nx = -(bz - az) / span * WALL_THICKNESS_M / 2;
-    const nz = (bx - ax) / span * WALL_THICKNESS_M / 2;
-    const ga = groundTopAt(ax, az);
-    const gb = groundTopAt(bx, bz);
-    const u0 = along / 1.0;
-    const u1 = (along + span) / 1.0;
-    // Two faces and the top, as quads; the metres along the wall are the texture's u.
-    for (const sgn of [1, -1]) {
-      const base = positions.length / 3;
-      push(ax + nx * sgn, ga, az + nz * sgn, u0, 0);
-      push(bx + nx * sgn, gb, bz + nz * sgn, u1, 0);
-      push(bx + nx * sgn, gb + h, bz + nz * sgn, u1, h);
-      push(ax + nx * sgn, ga + h, az + nz * sgn, u0, h);
-      index.push(base, base + 1, base + 2, base, base + 2, base + 3);
-    }
-    const base = positions.length / 3;
-    push(ax + nx, ga + h, az + nz, u0, 0);
-    push(bx + nx, gb + h, bz + nz, u1, 0);
-    push(bx - nx, gb + h, bz - nz, u1, 0.4);
-    push(ax - nx, ga + h, az - nz, u0, 0.4);
-    index.push(base, base + 1, base + 2, base, base + 2, base + 3);
-    along += span;
+    if (span < 1e-3 || insideCutBand({ points: [lonLatFromXZ(...pts[i - 1]), lonLatFromXZ(...pts[i])] })) { if (drawn) end(i - 1, along); drawn = false; along += span; continue; }
+    if (!drawn) end(i - 1, along);
+    drawn = true;
+    const [al, ar] = sides[i - 1], [bl, br] = sides[i], u0 = along, u1 = along + span, fa = ground[i - 1] - WALL_FOOT_M, fb = ground[i] - WALL_FOOT_M;
+    quad([al[0], fa, al[1], u0, 0], [bl[0], fb, bl[1], u1, 0], [bl[0], top[i], bl[1], u1, h], [al[0], top[i - 1], al[1], u0, h]);
+    quad([br[0], fb, br[1], u1, 0], [ar[0], fa, ar[1], u0, 0], [ar[0], top[i - 1], ar[1], u0, h], [br[0], top[i], br[1], u1, h]);
+    quad([al[0], top[i - 1], al[1], u0, 0], [bl[0], top[i], bl[1], u1, 0], [br[0], top[i], br[1], u1, 0.4], [ar[0], top[i - 1], ar[1], u0, 0.4]);
+    along = u1;
   }
+  if (drawn) end(pts.length - 1, along);
   if (!index.length) return null;
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));

@@ -720,6 +720,7 @@ function homeWindowLayout(entry, spec) {
       .map((o) => (typeof windowInItsStorey === "function" ? windowInItsStorey(o, floor, storeyM, top) : o)).filter(Boolean);
     edges.push({ edge, a, b, length, ux, uz, nx, nz, windows });
   }
+  if (typeof dressWindows === "function") dressWindows(id, edges.flatMap((e) => e.windows));   // (one design a window shape)
   return { bottom, top, floor, edges };
 }
 
@@ -1132,7 +1133,6 @@ function buildHomeShell(entry) {
   if (D) { giveWallSurface(material, spec.material, BAY_M, storeyM); for (let i = 0; i < bands.length; i += 1) if (bandMaterials[i] !== material) giveWallSurface(bandMaterials[i], bands[i].material, BAY_M, storeyM); }
   const seed = Math.abs(Number(entry.way.osm_id) || 0), trimKind = D ? D.trimKind(spec.material?.name) : "full";
   const tags = spec.feature?.tags || entry.way.tags || {};
-  let windowIndex = 0;
   const trimMaterials=new Map();
   // The house's own way with its trim (house-detail.mjs houseStyle): its trim's tone where the
   // reading gave none -- white, cream, a dark accent or a shade of the wall.
@@ -1311,14 +1311,14 @@ function buildHomeShell(entry) {
           group.add(casing);
         }
         // Blinds or curtains inside, just behind the lining (seen from the street and the room).
-        const dress = D.windowDressing(o, seed, windowIndex++);
+        const pick = o.pick ?? random(seed), dress = D.windowDressing(o, pick);
         if (dress) {
           const n = depth + 0.035;
           if (dress.kind === "blinds") {
             group.add(wallBox(a, ux, uz, nx, nz, { ...dress.head, n, d: 0.05 }, HOUSE_FIXTURE_MATERIALS.blind));
             group.add(wallBox(a, ux, uz, nx, nz, { ...dress.slats, n: n + 0.005, d: 0.012 }, HOUSE_FIXTURE_MATERIALS.blind));
           } else {
-            const cm = curtainMaterial(CURTAIN_COLOURS[Math.floor(random(seed * 7 + windowIndex) * CURTAIN_COLOURS.length) % CURTAIN_COLOURS.length]);
+            const cm = curtainMaterial(CURTAIN_COLOURS[Math.floor(((pick * 7.7) % 1) * CURTAIN_COLOURS.length) % CURTAIN_COLOURS.length]);
             group.add(wallBox(a, ux, uz, nx, nz, { ...dress.rod, n: n + 0.03, d: 0.025 }, HOUSE_FIXTURE_MATERIALS.rod));
             for (const pnl of dress.panels) group.add(wallBox(a, ux, uz, nx, nz, { ...pnl, n: n + 0.05, d: 0.02 }, cm));
           }
@@ -1655,7 +1655,8 @@ function pumpHomeDecals() {
         cell.colours.push(o.design ? homeDesignTrim(o.design) : null);
         p.set(a[0] + ux * (o.u + o.w / 2) - nx * HOME_DECAL_OUT_M, o.v + o.h / 2,
           a[1] + uz * (o.u + o.w / 2) - nz * HOME_DECAL_OUT_M);
-        sc.set(o.w, o.h, 1);
+        // (Its plane has no depth, so the third scale carries what hangs in it to the shader: windowRoom.)
+        sc.set(o.w, o.h, 0.5 + 0.5 * (o.pick ?? 0));
         cell.owners.push(id);
         cell.matrices.push(m.compose(p, q, sc).clone());
         job.windows += 1;

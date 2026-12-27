@@ -8,7 +8,7 @@ export const SOD_BYTES = 16, CUT_M = SOD_M / SOD_CUTS;
 export const LAWN = new Set(["park", "yard"]);
 //: What lies or stands over a lawn without stopping the grass under it.
 export const SOFT = (s) => LAWN.has(s) || s === "terrain" || /^(tree|foliage|understorey|litter|deadwood):/.test(s)
-  || s.startsWith("building") || s === "roof" || s.startsWith("fence") || s === "wall";
+  || s.startsWith("building") || s === "roof" || s.startsWith("fence") || s === "wall" || s === "mapped_wall";
 
 //: What lies this far under a lawn is buried, and stops nothing (a wharf's old slab under its park).
 export const BURIED_M = 0.08;

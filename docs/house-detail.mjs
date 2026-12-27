@@ -355,10 +355,10 @@ export function weathering(panels, windows, { bottom = 0, seed = 1 } = {}) {
 
 //: What hangs inside a window, seen from the street and from the room: blinds (a head rail and the
 //: slats let down to ``down``), curtains (two panels drawn to the sides) or nothing, by the
-//: house's seed and the window's place. In the window's own u, v (n is the page's: just inside
-//: the glass).
-export function windowDressing(o, seed = 1, index = 0) {
-  const x = Math.sin((seed + 3) * 7.13 + index * 3.71) * 43758.5453, r = x - Math.floor(x);
+//: ``pick`` (0 to 1) its building gives every window of this shape: one design a shape (the page's
+//: dressWindows). In the window's own u, v (n is the page's: just inside the glass).
+export function windowDressing(o, pick = 0) {
+  const r = pick;
   if (o.h < 0.5 || o.w < 0.35) return null;
   if (r < 0.42) {
     const down = 0.15 + 0.55 * ((r * 7.3) % 1);

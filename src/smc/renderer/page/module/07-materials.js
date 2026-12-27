@@ -310,6 +310,23 @@ function random(seed) {
   return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
 }
 
+//: What hangs in a building's windows: one design for each shape of window it has, the same in every
+//: window of that shape (the owner, 2026-12-26: "each house can only have one curtain design per
+//: window shape"). Every window of the building is given its shape's ``pick`` (0 to 1, in 1024ths: the
+//: far windows carry it in their matrices), which says blinds, curtains or nothing, their colour and
+//: how far they are drawn, near, far and in what is exported. Two windows are of one shape within
+//: ``near_m`` each way: photographs measure a row of equal windows a hand apart.
+function dressWindows(house, windows, near_m = 0.25) {
+  const shapes = [], id = [...String(house)].reduce((n, c) => (Math.imul(n, 31) + c.charCodeAt(0)) | 0, 7);
+  for (const o of windows) {
+    const arched = Boolean(o.arched || o.design?.shape === "arched");
+    let k = shapes.findIndex((s) => s.arched === arched && Math.abs(s.w - o.w) <= near_m && Math.abs(s.h - o.h) <= near_m);
+    if (k < 0) k = shapes.push({ w: o.w, h: o.h, arched }) - 1;
+    o.pick = Math.floor(random(id + k * 7919) * 1024) / 1024;
+  }
+  return windows;
+}
+
 function facadeTexture() {
   // One storey tall and one bay wide, tiled. Windows are lit at random so a street of identical
   // extrusions stops reading as identical.

@@ -1,0 +1,83 @@
+// The owner, 2026-12-26: "each house can only have one curtain design per window shape", and a mapped
+// wall "should be done in concrete as a wall not white shapes".
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import * as THREE from "../docs/vendor/three-0.160.0/three.module.min.js";
+import { windowDressing } from "../docs/house-detail.mjs";
+
+const page = (n) => readFileSync(new URL(`../src/smc/renderer/page/module/${n}`, import.meta.url), "utf8");
+const cut = (s, from, to) => { const i = s.indexOf(from), j = s.indexOf(to, i + from.length); assert.ok(i >= 0 && j > i, from); return s.slice(i, j); };
+const M2 = page("02-reconstructed-world-objects.js"), M7 = page("07-materials.js"), M13 = page("13-photographed-facades.js"), M25 = page("25-one-physical-visual-shell-shared.js"), M25b = page("25b-painted-window-frames.js");
+
+const { dressWindows, builtWindowFaces } = vm.runInNewContext(`${cut(M7, "function random(seed) {", "function facadeTexture")}
+${cut(M25b, "const PAINTED_FRAMES", "//: What is built round one")} ({ dressWindows, builtWindowFaces })`);
+const win = (u, w, h, more = {}) => ({ u, v: 1, w, h, bars: [], ...more });
+
+test("a house hangs one design in every window of a shape, and houses differ", () => {
+  const kinds = new Set();
+  for (let id = 1; id <= 60; id += 1) {
+    // (A photograph measures a row of equal windows a hand apart.)
+    const row = [win(0, 1.1, 1.6), win(2, 1.18, 1.52), win(4, 1.02, 1.68)], big = [win(6, 2.4, 1.6), win(9, 2.4, 1.6)], arch = [win(12, 1.1, 1.6, { design: { shape: "arched" } })];
+    dressWindows(String(id * 7919), [...row, ...big, ...arch]);
+    assert.equal(new Set(row.map((o) => o.pick)).size, 1); assert.equal(big[0].pick, big[1].pick);
+    assert.ok(row[0].pick !== big[0].pick || big[0].pick !== arch[0].pick, "each shape has its own");
+    for (const o of row) assert.deepEqual(windowDressing({ ...o, w: 1.1, h: 1.6, u: 0 }, o.pick), windowDressing({ ...row[0], u: 0 }, row[0].pick));
+    kinds.add(windowDressing(row[0], row[0].pick)?.kind || "none");
+    // The same on a larger building's windows, built flat.
+    const back = (o) => JSON.stringify(builtWindowFaces({ ...o, u: 0, w: 1.1, h: 1.6 }, o.pick).filter((f) => f.kind === "back"));
+    assert.equal(new Set(row.map(back)).size, 1);
+  }
+  assert.deepEqual([...kinds].sort(), ["blinds", "curtains", "none"]);
+});
+
+test("the same choice near, far and on what is exported", () => {
+  assert.match(M25, /dressWindows\(id, edges\.flatMap\(\(e\) => e\.windows\)\)/);
+  assert.match(M25, /const pick = o\.pick \?\? random\(seed\), dress = D\.windowDressing\(o, pick\);/);
+  assert.match(M25, /sc\.set\(o\.w, o\.h, 0\.5 \+ 0\.5 \* \(o\.pick \?\? 0\)\);/);
+  assert.match(M2, /kbRmPick = length\(instanceMatrix\[2\]\.xyz\) \* 2\.0 - 1\.0;/);
+  assert.match(M25b, /dressWindows\(record\.id, walls\.flatMap\(\(w\) => w\.windows\)\)/);
+  // The matrix gives back the pick to well within its step of a 1024th, however the wall is turned.
+  for (const pick of [0, 1 / 1024, 429 / 1024, 1023 / 1024]) {
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(4000, 3, -3000), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.7), new THREE.Vector3(1.1, 1.6, 0.5 + 0.5 * pick));
+    const f = new Float32Array(m.elements), got = Math.hypot(f[8], f[9], f[10]) * 2 - 1;
+    assert.equal(Math.floor(got * 1024 + 0.5) / 1024, pick);
+  }
+  // The far shader's shares are the near house's: blinds to 0.42, curtains to 0.82.
+  const near = /near: \[([\d.]+), ([\d.]+)\]/.exec(M2).slice(1).map(Number), kind = (p) => windowDressing(win(0, 1, 1.5), p)?.kind;
+  assert.equal(kind(near[0] - 1e-6), "blinds"); assert.equal(kind(near[0] + 1e-6), "curtains"); assert.equal(kind(near[1] - 1e-6), "curtains"); assert.equal(kind(near[1] + 1e-6), undefined);
+});
+
+const wallLib = (ground = () => 0, cutBand = () => false) => vm.runInNewContext(`${cut(M13, "//: What a mapped wall is made of.", "//: A tunnel bore")} ({ addWall, wallLine, wallSides, wallFinishOf, WALL_FINISHES })`,
+  { THREE, Map, Object, Math, groundTopAt: ground, insideCutBand: cutBand, xy: (a, b) => [a, b], lonLatFromXZ: (x, z) => [x, -z] });
+
+test("a mapped wall is concrete unless the map says stone or brick, with a colour of its own", () => {
+  const { addWall, wallFinishOf } = wallLib();
+  for (const [m, want] of [["concrete", "concrete"], [undefined, "concrete"], ["brick", "brick"], ["stone", "stone"]]) assert.equal(wallFinishOf({ material: m }), want);
+  const mesh = addWall({ points: [[0, 0], [10, 0]], height_m: 1.6 }), c = mesh.material.color, lum = 0.21 * c.r + 0.72 * c.g + 0.07 * c.b;
+  assert.ok(lum > 0.2 && lum < 0.45, `concrete, not white: ${lum}`);
+  assert.equal(mesh.material.map, null, "nothing an export can lose"); assert.equal(mesh.material.userData.nearSurface, "concrete"); assert.ok(mesh.material.userData.wallRelief.pattern);
+});
+
+test("a wall is one closed thing: its corners met, no loose plates, its foot in the ground", () => {
+  // The Fort Mason wall's own jogs, 2 m back and forth.
+  const { addWall, wallLine } = wallLib((x) => 0.02 * Math.sin(x)), pts = [[-920, 968], [-927, 963], [-932, 959], [-929, 959], [-932, 957], [-933, 958], [-940, 953], [-939, 952], [-941, 951], [-941.2, 951], [-944, 950], [-945, 951], [-1025, 899]];
+  const line = wallLine(pts.map(([x, y]) => [x, -y]));
+  assert.ok(line.length >= 5 && line.length < pts.length);
+  assert.deepEqual([...line[0]], [-920, -968]); assert.deepEqual([...line.at(-1)], [-1025, -899]);
+  for (const way of [{ points: pts, height_m: 1.6 }, { points: [[0, 0], [8, 0], [8, 6], [2, 9]], height_m: 1.2 }]) {
+    const g = addWall(way).geometry, p = g.getAttribute("position"), ix = g.getIndex().array, edges = new Map(), key = (i) => [p.getX(i), p.getY(i), p.getZ(i)].map((v) => v.toFixed(3)).join();
+    for (let t = 0; t < ix.length; t += 3) for (let k = 0; k < 3; k += 1) { const e = [key(ix[t + k]), key(ix[t + (k + 1) % 3])].sort().join("|"); edges.set(e, (edges.get(e) || 0) + 1); }
+    let low = Infinity; for (let i = 0; i < p.count; i += 1) { low = Math.min(low, p.getY(i)); assert.ok(Number.isFinite(p.getX(i) + p.getY(i) + p.getZ(i))); }
+    // Every edge joins two faces, but those of the open foot, which is under the ground.
+    for (const [e, n] of edges) if (n < 2) for (const q of e.split("|")) assert.ok(Number(q.split(",")[1]) < -0.1, `open at ${e}`);
+    assert.ok(low < -0.2);
+  }
+});
+
+test("a wall still leaves a tunnel's cut to the cut's own wall", () => {
+  const { addWall } = wallLib(() => 0, ({ points }) => points.every((p) => p[0] > 4 && p[0] < 8)), p = addWall({ points: [[0, 0], [12, 0]] }).geometry.getAttribute("position");
+  let inside = 0; for (let i = 0; i < p.count; i += 1) if (p.getX(i) > 4.8 && p.getX(i) < 7.2) inside += 1;
+  assert.equal(inside, 0); assert.equal(addWall.call(null, { points: [[5, 0], [7, 0]] }), null);
+});
