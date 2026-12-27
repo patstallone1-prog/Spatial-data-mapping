@@ -16,8 +16,10 @@ import { DEFAULT_GROUND, readGround } from "../server/live/ground.mjs";
 import { LivePlay } from "../server/live/play.mjs";
 import { LiveCity } from "../server/live/sim.mjs";
 import { TRAFFIC } from "../docs/city/fleet.mjs";
+import { WATCH } from "../docs/city/watch.mjs";
 // KERBSIDE_TRAFFIC='{"long_s":0}': a run with other numbers of the traffic rules, to see what one of them does.
 if (process.env.KERBSIDE_TRAFFIC) Object.assign(TRAFFIC, JSON.parse(process.env.KERBSIDE_TRAFFIC));
+if (process.env.KERBSIDE_WATCH) Object.assign(WATCH, JSON.parse(process.env.KERBSIDE_WATCH));
 
 export const DEEP_M = 0.3;
 //: How far two outlines go into each other (m; <= 0: apart), by the least way out of the other.

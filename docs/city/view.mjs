@@ -56,7 +56,7 @@ import { deskKit } from "./desk-kit.mjs";
 import { lineKit } from "./line-kit.mjs";
 import { BIKE, BIKE_PAINT_MIX, BUS_LIVERY, PATROL_LIVERY, TAXI_LIVERY, TAXI_SIGN, BUS_SIGN, FLEET_FOR, RIDER, VEHICLE_DIMS, bikeParts, crankTurn, drawBusSign, fleetFile, fleetMaterial, fleetParts, liveryOf, paintOf, pedalAt, riderPose, vehicleLampAnchors, wheelTurn, bodyOf, bodyFile, bodyDims, carSurface, CAR_MODELS, CAR_SHADE, seatFromGlass, BLINKER, PLATE, carMotion, lampShellMaterial, plateAtlas, plateCell, plateMaterial, swayMatrix, wheelMotionAttributes, withMotion } from "./vehicles.mjs";
 import { BIKE_DIMS, BIKE_TOP_MS, City, Drivers, PARK_LANE, PULL, Roster, TRAFFIC, alongBackOut, edgeKey, harmNow, junctionAt, segOf, signalAt } from "./fleet.mjs";
-import { Watch } from "./watch.mjs";
+import { WATCH, Watch } from "./watch.mjs";
 import { DrawnNav } from "./drawn-nav.mjs";
 import { jumpOf, liftKg, physOf, sizeOf, swingOf, throwOf, weightClass } from "./handling.mjs";
 import { createClimbPlay } from "./climb-play.mjs";
@@ -8082,8 +8082,8 @@ diffuseColor.rgb *= kbCloth;`);
     if (gatedLegs.has(key)) return false;
     if (off < (R.density?.lane_gate_near_m ?? 110)) return true;
     // The block it comes in on and those it drives into over the next ``lane_gate_ahead_m``: a car
-    // let in behind a full block only lengthens its queue.
-    const B = blocksOf(district.streets), ahead = R.density?.lane_gate_ahead_m ?? 250, first = segOf(route, d);
+    // let in behind a full block only lengthens its queue. (Taken on further out, by as much further: watch.mjs.)
+    const B = blocksOf(district.streets), ahead = (R.density?.lane_gate_ahead_m ?? 250) + Math.max(0, off - WATCH.near_m), first = segOf(route, d);
     let k0 = null;
     for (let i = first; i < route.pts.length - 1 && route.s[i] < d + ahead; i += 1) {
       const ek = edgeKey(route, i), id = B.of.get(ek);

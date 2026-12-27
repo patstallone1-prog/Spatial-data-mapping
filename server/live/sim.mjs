@@ -98,7 +98,7 @@ export class LiveCity {
     this.R = R; this.district = district; this.now = now; this.log = log; this.sliced = sliced; this.scanning = false; this.planMs = planMs;
     this.lastCarAt = new Map();
     //: Who was last seen well past everyone with a body, and when (framePeople).
-    this.farSeen = new Map(); this.watch = new Watch(); this.turnedAway = new Map(); this.focusWas = null; this.jumped = false; this.tracked = null;
+    this.farSeen = new Map(); this.watch = new Watch(); this.focusWas = null; this.jumped = false; this.tracked = null;
     this.gatedLegs = new Map(); this.blocks = null; this.gate = { turned: 0 };
     this.F = district.frame;
     this.CLOCK = clockOf(R);
@@ -231,7 +231,6 @@ export class LiveCity {
     const mine = this.player.said && this.player.driving ? [{ id: "!you", model: this.play?.car.model || "sedan", x: this.player.x, z: this.player.z, yaw: this.player.yaw, speed: this.player.speed }] : [];
     this.solid.settle(this.vehicles.filter((v) => !v.hidden && !this.play?.elsewhere(v.id)), [...(this.play?.units || []), ...this.buses.map((b) => ({ id: b.id, model: "bus", x: b.x, z: b.z, yaw: b.yaw, speed: b.dwelling ? 0 : b.speed || 0 })), ...mine], focus, dt);
     for (const v of this.vehicles) { const q = this.lastCarAt.get(v.id); if (q) { q.x = v.x; q.z = v.z; q.yaw = v.yaw || 0; q.ms = ms; q.v = v.speed || 0; q.on = Boolean(v.routeRef); } else this.lastCarAt.set(v.id, { x: v.x, z: v.z, yaw: v.yaw || 0, ms, v: v.speed || 0, on: Boolean(v.routeRef) }); }
-    if (this.turnedAway.size > 3000) this.turnedAway.clear();
     if (this.lastCarAt.size > 2000) for (const [id, q] of this.lastCarAt) if (ms - q.ms > 5000) this.lastCarAt.delete(id);
     return this.snapshot(ms, tt);
   }
@@ -315,13 +314,12 @@ export class LiveCity {
       const seen = last && last.on && tt.ms - last.ms < 2000 && lagged < route.length - 0.5 ? Math.hypot(last.x - focus.x, last.z - focus.z) : Infinity, off = Math.min(day, seen), pace = route.length / durS;
       if (watch.wants(v.id, route, mine ? state.d : lagged, mine ? Math.max(state.v, pace * 0.5) : pace, off, mine)) {
         // (Not onto a block already full each way: view.mjs laneGate. One you can make out is there already.)
-        if (!state && !(seen < GATE_SEEN_M) && !this.laneGate(route, lagged, key, gateLoads ??= this.blockLoads(), off)) { this.turnedAway.set(v.id, key); continue; }
-        this.turnedAway.delete(v.id);
+        if (!state && !(seen < GATE_SEEN_M) && !this.laneGate(route, lagged, key, gateLoads ??= this.blockLoads(), off)) continue;
         // (Into the rules where it was last seen: at its spot, or held back behind another by the last pass.)
         let drawn; if (!D.stateOf(v.id)) { const q = this.lastCarAt.get(v.id), w = route.startSpot; if (q && tt.ms - q.ms < 2000) drawn = { x: q.x, z: q.z, yaw: q.yaw, v: q.v || 0, off_m: 1.5, atSpot: Boolean(w) && !(q.v > 0.2) && Math.hypot(q.x - w.x, q.z - w.z) < 1.2 }; }
         sim.push({ drawn, setBack: !(seen < FAR_ENOUGH_M), light: Boolean(last) && watch.light(last.x, last.z, state?.v ?? pace), ease: v.bike ? null : this.ease, id: v.id, key, route, sched, unsched, limitAt: limitAt(v.model), cruise: Math.max(v.bike ? 3 : 4, (route.length / durS) * 1.35), length: l, width: w, unseen: this.unseen(v.id, D.stateOf(v.id), focus), bike: Boolean(v.bike) });
         legOf.set(v.id, { base, route });
-      } else if (this.turnedAway.get(v.id) === key && off < keep && lagged > 0.05 && lagged < route.length - 0.5) {
+      } else if (this.gatedLegs.has(key) && off < keep && lagged > 0.05 && lagged < route.length - 0.5) {
         // (Kept out of sight on this trip, the street being full: out of sight till it is well away. Let out at the line it was set
         // back behind those it had gone through, and stood for a moment in a queue 80 m nearer to you.)
         continue;
@@ -420,12 +418,13 @@ export class LiveCity {
   //: Whether a car not yet driven near you may come in on ``route`` at ``d``: not onto a block whose
   //: lanes that way already hold ``lane_block_cap`` cars each (view.mjs laneGate). One turned away
   //: keeps that leg out of sight; none is turned away within ``lane_gate_near_m`` of you.
+  //: (One taken on further out than SIM_M has as much further to look: watch.mjs.)
   laneGate(route, d, key, loads, off) {
     const R = this.R, cap = R.density?.lane_block_cap;
     if (!cap || !route?.ids) return true;
     if (this.gatedLegs.has(key)) return false;
     if (off < (R.density?.lane_gate_near_m ?? 110)) return true;
-    const B = this.blocksOf(), ahead = R.density?.lane_gate_ahead_m ?? 250, first = segOf(route, d);
+    const B = this.blocksOf(), ahead = (R.density?.lane_gate_ahead_m ?? 250) + Math.max(0, off - SIM_M), first = segOf(route, d);
     let k0 = null;
     for (let i = first; i < route.pts.length - 1 && route.s[i] < d + ahead; i += 1) {
       const ek = edgeKey(route, i), id = B.of.get(ek);
