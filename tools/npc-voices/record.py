@@ -63,7 +63,7 @@ def main(what):
     import qwen_voice as Q
     card, cards, until, t0 = int(os.environ["CARD"]), int(os.environ.get("CARDS", "2")), float(os.environ["KERBSIDE_UNTIL"]), time.time()
     table, jobs, refs = S.table(), json.loads((AT / os.environ.get("KERBSIDE_JOBS", "jobs.json")).read_text()), json.loads((AT / "refs" / "refs.json").read_text())
-    jobs = first(jobs) if what == "first" else [{**j, "told": j.get("told") or k % 2 == 0} for j in jobs for k in range(j["tries"])] if what == "better" else [j for j in jobs if not (AT / "done" / j["voice"] / f"{j['id']}.json").exists()]
+    jobs = first(jobs) if what == "first" else [{**j, "told": j.get("told") or k % 2 == 0} for j in jobs[card::cards] for k in range(j["tries"])] if what == "better" else [j for j in jobs if not (AT / "done" / j["voice"] / f"{j['id']}.json").exists()]
     torch.manual_seed(int(time.time()) + card)
     ears, maker, prompts, kin = Q.Ears(), Q.Maker("Base"), {}, {k: np.array(v["e"]) for k, v in refs["anchors"].items()}
     names, everybody = list(kin), np.array(list(kin.values()))
@@ -144,7 +144,7 @@ def main(what):
             left += f.result()
         return left
 
-    windows = [jobs[i:i + WINDOW] for i in range(0, len(jobs), WINDOW)][card::cards] if what == "rest" else [jobs[card::cards]]
+    windows = [jobs[i:i + WINDOW] for i in range(0, len(jobs), WINDOW)][card::cards] if what == "rest" else [jobs] if what == "better" else [jobs[card::cards]]          # (better: all tries of a line on one card, which keeps the best)
     for k, window in enumerate(windows):
         if time.time() > until:
             break

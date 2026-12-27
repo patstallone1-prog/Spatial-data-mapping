@@ -141,7 +141,7 @@ def fetch(folder, only=None):
         (got / "taken").write_text(str(time.time()))
 
 
-def strangers(folder, tries=4, under=.5):
+def strangers(folder, tries=6, under=.5):
     """The lines whose clip is nearer to somebody else, to be said ``tries`` times; and every line of a voice's mood that is mostly somebody else's (told how, from the calm clip)."""
     table, last, by = json.loads((CITY / "voice-sliders.json").read_text())["moments"], {}, {}
     for part in sorted(folder.glob("*/taken"), key=lambda p: p.stat().st_mtime):
