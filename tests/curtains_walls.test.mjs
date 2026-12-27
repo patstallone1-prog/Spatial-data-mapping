@@ -23,7 +23,7 @@ test("a house hangs one design in every window of a shape, and houses differ", (
     dressWindows(String(id * 7919), [...row, ...big, ...arch]);
     assert.equal(new Set(row.map((o) => o.pick)).size, 1); assert.equal(big[0].pick, big[1].pick);
     assert.ok(row[0].pick !== big[0].pick || big[0].pick !== arch[0].pick, "each shape has its own");
-    for (const o of row) assert.deepEqual(windowDressing({ ...o, w: 1.1, h: 1.6, u: 0 }, o.pick), windowDressing({ ...row[0], u: 0 }, row[0].pick));
+    for (const o of row) assert.deepEqual(windowDressing({ ...o, w: 1.1, h: 1.6, u: 0 }, o.pick), windowDressing({ ...row[0], w: 1.1, h: 1.6, u: 0 }, row[0].pick));
     kinds.add(windowDressing(row[0], row[0].pick)?.kind || "none");
     // The same on a larger building's windows, built flat.
     const back = (o) => JSON.stringify(builtWindowFaces({ ...o, u: 0, w: 1.1, h: 1.6 }, o.pick).filter((f) => f.kind === "back"));
