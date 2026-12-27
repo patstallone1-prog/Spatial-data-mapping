@@ -16,13 +16,16 @@ const triangulate = (ring, holes) => { const all = [ring, ...holes].flat(); retu
 const at = [812.4, -331.7], arm = (deg, half = 5) => [[...at, half], [at[0] + Math.cos(deg * Math.PI / 180) * 60, at[1] + Math.sin(deg * Math.PI / 180) * 60, half]];
 const roads = [0, 90, 180, 270].map((d) => arm(d)), nodes = [[...at, 5]], pads = [[[5.5, 6], [6.1, 6], [6.1, 7.2], [5.5, 7.2]].map((p) => [p[0] + at[0], p[1] + at[1]])];
 function made() {
-  const edges = roadwayRings(clip, roads, nodes, at), world = { pads, ramps: [], road: edges.road, clip, strips: [], thorns: [], paved: () => true, walkDepth: () => 3, onKerb: () => false, opening: () => false, island: () => false };
+  const edges = roadwayRings(clip, roads, nodes, at), world = { pads, ramps: [], road: edges.road, clip, strips: [], thorns: [], paved: offRoad, walkDepth: () => 3, onKerb: () => false, opening: () => false, island: () => false };
   return outlineLines(edges).flatMap(({ line, closed }) => planLine(line, closed, world, OUTLINE, {})).map((p) => finishPlan(p, triangulate, { road: edges.road }));
 }
+//: Walk everywhere but on the two streets (10 m wide, crossing at ``at``).
+const offRoad = (x, z) => Math.abs(x - at[0]) > 5 && Math.abs(z - at[1]) > 5;
 const m2 = (rings) => rings.reduce((s, r) => s + Math.abs(r.reduce((a, p, i) => { const q = r[(i + 1) % r.length]; return a + p[0] * q[1] - p[1] * q[0]; }, 0)) / 2, 0);
 
 test("a corner read from its file is the corner that was worked out", () => {
   const plans = made(), row = JSON.parse(JSON.stringify(packSpot(at, "k", { plans, strays: [[[812, -331], [813, -331], [813, -330]]], left: [[810, -330, "no walk"]] }))), got = unpackSpot(row, triangulate);
+  assert.equal(plans.length, 4, "a piece at each corner");
   assert.equal(got.plans.length, plans.length);
   assert.ok(plans.some((p) => p.ramps.length), "one has a ramp");
   plans.forEach((p, i) => {
