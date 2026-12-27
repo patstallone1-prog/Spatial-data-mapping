@@ -45,14 +45,36 @@ Now one rule makes them all. With everything laid and let down and the ground st
 No walk is made where there was none: a piece needs walk along 30% of it. A place left alone is counted with its reason
 (`window.kerbsideStreetCorners()`).
 
+**What it may not take.** Outside its turns the outline is a guess from the streets' widths, so the old ground has a say:
+
+- New walk stands on old roadway only within 3.5 m of a turn's corner. A lane's mouth and the middle of a junction are
+  roadway too, though no street's width says so: a piece stops there and the old edge stays. A piece that would still
+  lay more than 1 m2 on old roadway is not laid at all.
+- Old walk goes only where the outline says road, and at most 3 m out from the new kerb. Where a mapped footway runs on
+  it, or an island or a kerb extension is recorded, it stays. (No parklets are recorded in the data.)
+- A turning lane (one lane, one way, no name) has the whole boulevard's width in the data, 10 to 28 m. Its kerb is taken
+  from the footway mapped beside it, less half a walk. That is inferred.
+- The road's paint and the old gutter strip end at the new kerb.
+
 **The strip before the lots** (`lotStrips`). The walk often ended about a metre short of the paved lot behind it, with
 only the low ground 15 cm down between. A gap of 0.25 to 1.5 m is paved up to the lot; a wider one is a yard and stays.
+
+**Worked out ahead.** Working a junction out takes about a tenth of a second, too long for a page with a player in it.
+So `docs/street-plans/` holds every junction's plan, one file for each 500 m, and a page loads only those about it. Each
+plan has a key made of the roads, their joins, the kerb extensions and the pads about the junction. Where the page's key
+differs, it works that junction out for itself. `tools/build_street_plans.mjs` makes the files (its head says how), and
+`tests/street_plans.test.mjs` fails when the streets or the rules changed and it was not run again. The page still cuts
+the old ground and makes the meshes, in steps with pauses between them; `kerbsideStreetCorners()` tells the longest step.
 
 **Order.** The page is one long script, and a step that reads a constant declared further down stops there. That cost a
 whole export once. `tools/dev/page_order.mjs` finds such reads (`tests/page_order.test.mjs`).
 
 **Counting.** `tools/dev/edge_audit.py` measures every place where the road's edge turns, along that edge: walk in the
-road, pads in the road, kerb missing, low ground behind the kerb, steps. Old and new are held to the same edge.
+road, pads in the road, kerb missing, low ground behind the kerb, steps. Old and new are held to the same edge, the
+page's own (`export_tiles.mjs --street-roads`).
+`tools/dev/ground_moved.py` lays the old ground beside the new and lists every patch where walk and road changed hands.
+The counts say how clean a corner is; only this says whether it stands where it should. It found an alley's mouth walled
+up to a third of its width, which every count had called good.
 `tools/dev/corner_audit.py` is the first measure, from two straight kerb lines, and knows only plain corners.
 
 ## 3. Drains
