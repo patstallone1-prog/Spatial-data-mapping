@@ -1,6 +1,6 @@
-"""What else is wrong with the city's ground (docs/183): each tile looked at straight down, 10 cm a point.
+"""What else is wrong with the city's ground (docs/184): each tile looked at straight down, 10 cm a point.
 
-    ground_sweep.py <shapes folder> [--out rows.json] [--jobs 2]
+    ground_sweep.py <shapes folder> [--out rows.json] [--jobs 1]
 
   bare     nothing at all under a place that has street ground all round it (a missing chunk)
   low      the hill or the low fill showing in a hole of the street's ground
@@ -88,7 +88,7 @@ def sweep(path: Path) -> dict:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("folder", type=Path); ap.add_argument("--out", type=Path); ap.add_argument("--jobs", type=int, default=2)
+    ap.add_argument("folder", type=Path); ap.add_argument("--out", type=Path); ap.add_argument("--jobs", type=int, default=1)
     o = ap.parse_args()
     with Pool(o.jobs) as pool:
         rows = pool.map(sweep, sorted(o.folder.glob("ground_*.bin.gz")), chunksize=1)

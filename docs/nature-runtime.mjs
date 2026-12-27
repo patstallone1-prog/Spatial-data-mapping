@@ -445,7 +445,7 @@ export function createNatureWorld({THREE,root,atlas,toPage,fromPage,heightAt,wat
   function terrainMaterial(coarse,morph={value:1}){
     const m=material.clone();
     if(coarse)m.vertexColors=false;
-    m.onBeforeCompile=shader=>{ globalThis.__kerbsideProxyLight?.patch?.(shader);
+    m.onBeforeCompile=shader=>{ globalThis.__kerbsidePlainLight?.patch?.(shader,m);globalThis.__kerbsideProxyLight?.patch?.(shader,m);
       shader.uniforms.uNatureActive=activeUniform;
       shader.uniforms.uNatureMorph=morph;
       shader.uniforms.uNatureCover={value:coverTexture};
@@ -547,7 +547,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,canopyAverage,unresolved*crownCover*(1.-na
         // same flat normal/BRDF as the city water, independent of region bounds.
         .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=normalize(mix(normal,normalize(mat3(viewMatrix)*vec3(0.,1.,0.)),natureWet));');
     };
-    m.userData.ownedNature=!coarse;m.customProgramCacheKey=()=>`nature-ground-ecology-v9-${coarse}`;return m;
+    m.userData.ownedNature=!coarse;m.customProgramCacheKey=()=>`nature-ground-ecology-v10-${coarse}${globalThis.__kerbsidePlainLight?.on?.(m)?'|plain-light':''}`;return m;
   }
   const coarseMaterial=terrainMaterial(true);
   const geoAt=(x,y)=>{const [lon,lat]=atlas.geographic(x,y);return toPage(lon,lat);};

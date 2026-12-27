@@ -459,7 +459,7 @@ FLUSH_ARCHETYPES = {"ground.tactile"}
 #: Texels of the colour RVT, cm (a dome of a crossing pad is 2.3 cm, a road's stone 1.2). The height
 #: RVT's are half the step the ground reads it by (BESIDE_CM): a texel at a line's edge is empty, so
 #: a height is known only a texel inside the paint, and a reading has to reach past that or it eats
-#: the edge in steps (docs/183).
+#: the edge in steps (docs/184).
 COLOUR_TEXEL_CM = 0.55
 HEIGHT_TEXEL_CM = 3.0
 BESIDE_CM = 5.0

@@ -1,9 +1,9 @@
-// The street's one outline: the kerb, the walk and the road from one line (docs/street-outline.mjs, docs/183).
+// The street's one outline: the kerb, the walk and the road from one line (docs/street-outline.mjs, docs/184).
 import test from "node:test";
 import assert from "node:assert/strict";
-import * as THREE from "../tools/unreal/node_modules/three/build/three.module.js";
+import * as THREE from "../docs/vendor/three-0.160.0/three.module.min.js";
 import clip from "../docs/vendor/polygon-clipping-0.15.7/index.mjs";
-import { OUTLINE, bulbRings, finishPlan, inShapes, lotStrips, outlineLines, planLine, roadwayRings } from "../docs/street-outline.mjs";
+import { OUTLINE, bulbRings, finishPlan, inShapes, lotStrips, mouthStrips, outlineLines, planLine, roadwayRings } from "../docs/street-outline.mjs";
 import { cornerKerb, cornerWalk } from "../docs/street-corners.mjs";
 import { inConvex } from "../docs/crossing-ramps.mjs";
 
@@ -124,7 +124,7 @@ test("a piece whose neighbour is not laid does not stand open in the road", () =
   // As at (-1457, -967): the kerb steps 3 m out into what was roadway, and the turn beyond is the next junction's.
   const edge = [[30, 0], [3, 0], [3, -3], [-2, -3], [-2, 0], [-30, 0]], block = [...edge, [-30, 20], [30, 20]], road = clip.difference([[[-60, -40], [60, -40], [60, 40], [-60, 40]]], [block]);
   const paved = (x, z) => z > (x < -1 ? -3 : 0) && z < 9;
-  const world = { pads: [], ramps: [], road, clip, strips: [], thorns: [], paved, lane: (x, z) => z < 0 && !paved(x, z), walkDepth: () => 3, onKerb: (x, z) => Math.abs(z) < 0.1 && x > 6, opening: () => false, island: () => false, mine: (x) => x > 0 };
+  const world = { pads: [], ramps: [], road, clip, strips: [], thorns: [], paved, lane: (x, z) => z < 0 && !paved(x, z), walkDepth: () => 3, onKerb: (x, z) => Math.abs(z) < 0.1 && x > 6, opening: (x, z) => z < 0 && !paved(x, z), island: () => false, mine: (x) => x > 0 };
   const plans = planLine(edge, false, world, OUTLINE, {});
   assert.equal(plans.length, 1);
   for (const p of plans) for (const q of [p.path[0], p.path.at(-1)]) assert.ok(q.p[1] > -1, `an end out on the road at ${q.p}`);
@@ -224,4 +224,55 @@ test("where two roads of one street join the kerb runs straight across: no wedge
   assert.ok(edges.bulbs.length && kerb.length > 30 && kerb.every((p) => Math.abs(p[0] + 2.7) < 0.2), `${kerb.length} steps of kerb along the extension`);
   assert.ok(plans.some((p) => p.walk.some((rings) => inShapes(-5.8, 12, [rings]))));
   assert.ok(plans.every((p) => p.path.every((q) => q.p[0] > 0 || q.p[0] > -4 || q.p[1] > 20)), "the kerb goes round the pocket");
+});
+
+test("a corner that was never laid between two walks that end at it is laid; a lane's mouth stays open", () => {
+  // As at (-425, 560): both streets' walks stop some metres short, with low ground between, and the junction's box over it.
+  const far = (x, z) => (x > 5 && z > 5 && (x > 13 || z > 11) && Math.min(x - 5, z - 5) < 3);
+  const world = (opening) => { const edges = roadwayRings(clip, [[[-60, 0, 5], [60, 0, 5]], [[0, -60, 5], [0, 60, 5]]], [[0, 0, 5]], [0, 0]);
+    const w = { pads: [], ramps: [], road: edges.road, clip, strips: [], thorns: [], paved: far, lane: (x, z) => (Math.abs(x) < 9 && Math.abs(z) < 9) || opening(x, z), opening, island: () => false, onKerb: () => false, walkDepth: (x, z, nx, nz) => (far(x + nx * 0.5, z + nz * 0.5) ? 3 : 0) };
+    return outlineLines(edges).flatMap(({ line, closed }) => planLine(line, closed, w, OUTLINE, {})).filter((p) => p.K[0] > 0 && p.K[1] > 0); };
+  assert.ok(world(() => false).some((p) => p.turns.length === 1 && p.walk.some((rings) => inShapes(7, 7, [rings]) && inShapes(5.6, 9, [rings]))));
+  assert.ok(!world((x, z) => x > 5 && z > 7 && z < 10).some((p) => p.walk.some((rings) => inShapes(6, 8.5, [rings]))));
+});
+
+test("old walk straight across a street's mouth goes whole, once both corners are laid; a scrap at one side does not count", () => {
+  // As at (-1941, -669): the side street is 12 m wide, the old walk 4 m deep along the main street.
+  const road = [[[[-60, -40], [60, -40], [60, 0], [-60, 0]]], [[[-6, -1], [6, -1], [6, 40], [-6, 40]]]], corner = (x) => ({ turns: [{ x, z: 1, r: 3 }] });
+  const world = (paved) => ({ road, paved, island: () => false }), across = (x, z) => z > 0.2 && z < 4.2;
+  const [strip, ...more] = mouthStrips([corner(-6.8)], [corner(6.8)], world(across));
+  assert.ok(strip && !more.length);
+  for (const [x, z] of [[-5.5, 0.4], [5.5, 0.4], [0, 2], [-5.5, 4], [5.5, 4]]) assert.ok(inShapes(x, z, [[strip]]), `left at ${x}, ${z}`);
+  assert.ok(strip.every((p) => Math.abs(p[0]) < 7.1 && p[1] > -0.6 && p[1] < 5));
+  assert.equal(mouthStrips([corner(-6.8), corner(6.8)], [], world((x, z) => across(x, z) && x < -2)).length, 0);
+});
+
+test("the round past a street's end is no lane, and low ground between the new walk and the old behind it is closed", () => {
+  // As at (-345, 175): two streets of one line, the southern a metre further out and its end rounded over the northern's walk;
+  // a hole 9 m long in the walk there.
+  const south = [[1.4, 0, 5.8], [1.4, 40, 5.8]], north = [[0, 0, 5.8], [0, -40, 5.8]], edges = roadwayRings(clip, [south, north], [], [0, 0]), round = (x, z) => Math.hypot(x - 1.4, z) < 5.8;
+  const make = (shut) => { const world = { pads: [], ramps: [], road: edges.road, roads: [south, north], bulbs: [], clip, strips: [], thorns: [], island: () => false, shut, walkDepth: () => 3, onKerb: (x, z) => z > 2 || z < -7, opening: round, lane: round,
+      paved: (x, z) => (z > 1.5 && x > 7.4 && x < 10.4) || (z < -7 && x > 6 && x < 9) || (x > 10.4 && x < 12) };
+    return outlineLines(edges).flatMap(({ line, closed }) => planLine(line, closed, world, OUTLINE, {})).filter((p) => p.K[0] > 0); };
+  const at = (plans, x, z) => plans.some((p) => p.walk.some((rings) => inShapes(x, z, [rings])));
+  assert.ok(round(6.4, -1) && at(make(() => false), 7.5, -2), "the hole is closed");
+  assert.ok(at(make(() => false), 9.8, -4) && !at(make((x) => x > 9), 9.8, -4), "on to the walk behind, but not over a lawn");
+});
+
+test("a corner between two walks is laid only where one is missing: a wide old walk in front of the kerb stays whole", () => {
+  // As at (-312, 199): the walk stands 4.5 m out into what the street's width calls road, and is walked on.
+  const roads = [[[-60, 0, 5], [60, 0, 5]], [[0, -60, 5], [0, 60, 5]]], edges = roadwayRings(clip, roads, [[0, 0, 5]], [0, 0]);
+  const paved = (x, z) => x > 0.5 && z > 5.1 && z < 40 && x < 10, world = { pads: [], ramps: [], road: edges.road, roads, bulbs: [], clip, strips: [], thorns: [], paved, island: () => false, onKerb: () => false, opening: () => false, lane: () => false, walkDepth: () => 3 };
+  const plans = outlineLines(edges).flatMap(({ line, closed }) => planLine(line, closed, world, OUTLINE, {})).map((p) => finishPlan(p, triangulate, { road: edges.road }));
+  for (const ring of [...world.strips, ...plans.flatMap((p) => p.clear)]) for (const z of [12, 20, 30]) assert.ok(!inConvex(2, z, ring), `the old walk is cut at ${z}`);
+});
+
+test("a refuge between a street's two roadways stays, though the wedge of ground it stands in is road", () => {
+  // As at (-350, 21), Van Ness: 3.4 m between the roadways, 30 m long; only the first 4 m, between the crossing's halves, are paved.
+  const roads = [[[-5.7, 0, 4], [-5.7, 60, 4]], [[5.7, 0, 4], [5.7, 60, 4]], [[-40, -3, 5], [40, -3, 5]]], edges = roadwayRings(clip, roads, [], [0, 0]);
+  const run = (paved, island = () => false) => { const world = { pads: [], ramps: [], road: edges.road, roads, bulbs: [], clip, strips: [], thorns: [], paved, island, onKerb: () => false, opening: () => false, lane: () => false, walkDepth: () => 3 };
+    for (const { line, closed } of outlineLines(edges)) planLine(line, closed, world, OUTLINE, {}); return world.thorns.some((ring) => inShapes(0, 4, [[ring]])); };
+  assert.ok(run(() => false), "bare ground there is road");
+  assert.ok(!run((x, z) => Math.abs(x) < 1.7 && z > 2 && z < 6.5), "the refuge is not");
+  assert.ok(run((x, z) => Math.abs(x) < 1.7 && z > 2 && z < 6.5, (x) => Math.abs(x) < 1.7), "a path over an island is no refuge");
 });

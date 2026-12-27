@@ -195,7 +195,7 @@ export function joinRamps(ramps, R = RAMP, room = null) {
   const small = { ...R, slope_m: R.slope_min_m, walk_keep_m: 0, flare_m: R.side_m };
   const smaller = (r) => (r.remake ? r.remake(small) || r : r);
   // The largest of a ramp's smaller makes that ``fits``, else its smallest: the short slope first, its flares
-  // narrowed only as far as they must be (at their narrowest a flare is a step, docs/183).
+  // narrowed only as far as they must be (at their narrowest a flare is a step, docs/184).
   const FLARES = [R.flare_m, (R.flare_m + R.side_m) / 2, R.side_m];
   const apart = (r, fits) => {
     if (r.remake) for (const flare_m of FLARES) { const made = r.remake({ ...small, flare_m }); if (made && fits(made)) return made; }
@@ -209,7 +209,7 @@ export function joinRamps(ramps, R = RAMP, room = null) {
       if (used.has(j) || !convexMeet(mine.shape, ramps[j].shape, R.join_gap_m)) continue;
       let joined = joinTwo(mine, ramps[j], R, room);
       // (Shorter slopes first, the flares kept as wide as they fit: at once at their narrowest they
-      // were a step of a kerb's height in a hand's width beside the pad, docs/183.)
+      // were a step of a kerb's height in a hand's width beside the pad, docs/184.)
       for (const flare_m of FLARES) {
         if ((joined && !takesIn(joined)) || mine.pads.length !== 1) break;
         const less = { ...small, flare_m }, made = (r) => (r.remake ? r.remake(less) || r : r);

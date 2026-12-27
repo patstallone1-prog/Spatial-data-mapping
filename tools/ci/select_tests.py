@@ -58,6 +58,9 @@ def lint_owned(path: str) -> bool:
 RULES = [
     # The people's script and its voices: built from tools/npc-voices into docs/city.
     (["tools/npc-voices/**"], ["tests/npc_script.test.mjs"]),
+    # The near grass's sheet and the walls' weather and scans, and the sheets that show them.
+    (["tools/materials/grass_tufts.py", "docs/textures/grass/**", "docs/grass-sheet.html"], ["tests/test_connector_grass_locomotion.py", "tests/test_unreal_grass.py"]),
+    (["tools/materials/wall_weather.py", "docs/textures/walls/**", "docs/building-sandbox.html"], ["tests/wall_relief.test.mjs"]),
     # Tools run by hand, which their tests run as programs: no import names them.
     (["tools/spawn-kit/trade*.mjs", "tools/city/name_kinds.mjs", "tools/dev/build_store_pieces.mjs", "tools/dev/draw_store.mjs",
       "tools/dev/store_*.mjs", "scripts/officer_senses.mjs"], ["tests/test_offline_tools.py"]),
@@ -87,11 +90,11 @@ RULES = [
     ),
     # What the surfaces are made of in Unreal, and the streets' lines laid as splines.
     (
-        ["tools/unreal/skins.py", "tools/unreal/material_flags.py", "tools/unreal/relief_pictures.mjs", "tools/unreal/textures/**",
+        ["tools/unreal/skins.py", "tools/unreal/skin_table.*", "tools/unreal/refresh_looks.py", "tools/unreal/rekind_sods.py", "tools/unreal/check_shaders.py", "docs/textures/walls/**", "tools/unreal/material_flags.py", "tools/unreal/relief_pictures.mjs", "tools/unreal/textures/**",
          "tools/unreal/surfaces_setup.py", "tools/unreal/ground_setup.py", "tools/unreal/street_lines*", "tools/unreal/export_tiles.mjs",
          "tools/unreal/pavement_seams.mjs", "tools/unreal/unpack_models.mjs",
          "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/*/KerbsideStreetLines.*"],
-        ["tests/test_unreal_skins.py", "tests/test_unreal_full_world.py", "tests/unreal_street_lines.test.mjs",
+        ["tests/test_unreal_skins.py", "tests/test_unreal_refresh.py", "tests/test_unreal_full_world.py", "tests/unreal_street_lines.test.mjs",
          "tests/unreal_pavement_seams.test.mjs", "tests/test_unreal_live_city.py"],
     ),
     # Unreal's water and shore, its people, and the app it is packed into.
@@ -101,6 +104,7 @@ RULES = [
         ["tests/test_unreal_full_world.py", "tests/test_unreal_live_city.py", "tests/test_unreal_package_app.py",
          "tests/unreal_water.test.mjs"],
     ),
+    (["tools/dev/wall_audit/**"], ["tests/wall_audit.test.mjs"]),
     (
         ["tools/ci/**", ".github/workflows/**"],
         ["tests/test_ci_selection.py", "tests/test_ci_workflows.py"],
@@ -146,6 +150,8 @@ RULES = [
     (["tools/dev/island_audit/*"], ["tests/island_transfer.test.mjs"]),
     (["tools/dev/sidewalk_audit/*"], ["tests/sidewalk_gaps.test.mjs", "tests/sidewalk_corners.test.mjs", "tests/clean_sidewalks.test.mjs"]),
     (["tools/dev/lane_audit/*"], ["tests/lanes_islands.test.mjs"]),
+    # The street corners' tools (docs/184): the page's corner code on flat ground, its roads, and what is counted on it.
+    (["tools/dev/corner_trial.mjs", "tools/dev/trial_roads.mjs", "tools/dev/edge_audit.py"], ["tests/test_corner_trial.py"]),
     (["tools/dev/drawn_nav/*"], ["tests/city_drawn_nav.test.mjs"]),
     # The grip engine's stored wraps (docs/130): the tool writes docs/city/grips.json, the tests read it.
     (["tools/build_grip_data.mjs"], ["tests/city_grip_solve.test.mjs", "tests/city_grip.test.mjs"]),
@@ -154,6 +160,8 @@ RULES = [
      ["tests/test_street_data_tools.py"]),
     # The home stills (docs/home-shots) and the tool that retakes them.
     (["tools/dev/home_shots/*"], ["tests/test_home_lobby.py"]),
+    # The intro film Enter world plays (INTRO in docs/home-lobby.mjs).
+    (["docs/intro/*"], ["tests/test_home_lobby.py"]),
     # The traffic audit (docs/117): the record it wrote, docs/traffic-audits, read back.
     (["tools/dev/traffic/*", "docs/traffic-audits/*"], ["tests/city_solid.test.mjs"]),
     # The owner's Spawn home furniture: the exporter and its glue piece, and the kit they write.

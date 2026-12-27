@@ -1279,6 +1279,7 @@ if (!ATTACH) {
   canvas.addEventListener("webglcontextrestored", () => {
     clearTimeout(contextLostTimer);
     window.kerbsideBoot.contextLost = false;
+    globalThis.__kerbsideWallRelief?.restore?.();
     if (window.kerbsideBoot.errorKind === "graphics") {
       window.kerbsideBoot.error = null; window.kerbsideBoot.errorKind = null;
     }

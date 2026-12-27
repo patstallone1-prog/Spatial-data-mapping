@@ -1,5 +1,5 @@
 """What changed hands between two sets of ground shapes: walk laid on what was road, road laid on what was walk, ground
-left bare. The counts of a new corner say how clean it is; only this says whether it stands where it should (docs/183).
+left bare. The counts of a new corner say how clean it is; only this says whether it stands where it should (docs/184).
 
     python -m tools.dev.ground_moved <shapes before> <shapes after> [--out moved.json] [--roads roads.json]
 
@@ -79,7 +79,7 @@ def lane_test(roads: dict):
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("before", type=Path); ap.add_argument("after", type=Path); ap.add_argument("--out", type=Path)
-    ap.add_argument("--roads", type=Path); ap.add_argument("--jobs", type=int, default=2)
+    ap.add_argument("--roads", type=Path); ap.add_argument("--jobs", type=int, default=1)
     a = ap.parse_args()
     tiles = sorted(tuple(map(int, f.name[7:-7].split("_"))) for f in a.after.glob("ground_*.bin.gz") if (a.before / f.name).exists())
     with ProcessPoolExecutor(a.jobs) as pool:

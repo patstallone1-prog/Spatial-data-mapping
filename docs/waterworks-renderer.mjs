@@ -43,7 +43,7 @@ export function seatDrain(form, x, z, kerb) {
 
 //: How far a kerb's face leans out to its foot, a metre down (the page's KERB_PROFILE).
 const KERB_BATTER = 0.25;
-//: Where a storm drain is built (docs/183). The data's point is a hint, good to a few metres: a
+//: Where a storm drain is built (docs/184). The data's point is a hint, good to a few metres: a
 //: drain stands in the gutter, against the kerb, on the way the water runs, just upstream of the
 //: crossing or the turn of the corner that it keeps dry.
 export const DRAIN_PLACE = {
@@ -363,6 +363,7 @@ export function buildWaterworks(THREE, tiles, {
   place, ground, roadTop = 0.06, kerbH = 0.126, kerb = () => null, onRoad: roadway = null, postNear = () => false,
   wet = () => false, kerbSegments = () => [], inArea = () => true, document: doc = globalThis.document,
   headset = false, gutterSeen = () => true, kerbLow = () => false, corners = [], walkAt = () => true,
+  cleared = () => false,
 } = {}) {
   const group = new THREE.Group(), onRoad = roadway || (() => false);
   group.name = "waterworks";
@@ -607,8 +608,9 @@ export function buildWaterworks(THREE, tiles, {
         // owner, 2026-12-20), so the road always meets the walk on a strip and never raw.
         for (const s of samples) if (s.kerbed && !gutterSeen(s.ex, s.ez)) s.narrow = true;
         const keep = gutterRuns(samples.map((s) => s.kerbed));
-        // (Round a corner laid as one piece the pan goes with its kerb, below.)
-        layStrip(samples, (s, i) => keep[i] && (!snapped || s.onKerb) && !onCorner(s.ex, s.ez, s.nx, s.nz));
+        // (Round a corner laid as one piece the pan goes with its kerb, below. Where the walk behind this line was
+        // taken back to that kerb, ``cleared``, the line's own pan lay alone in the road: seen at (-1240, -818), 2026-12-27.)
+        layStrip(samples, (s, i) => keep[i] && (!snapped || s.onKerb) && !onCorner(s.ex, s.ez, s.nx, s.nz) && !cleared(s.ex + s.nx * 0.3, s.ez + s.nz * 0.3));
       }
     }
     for (const c of corners) {
@@ -671,7 +673,7 @@ export function buildWaterworks(THREE, tiles, {
     if (seat.atKerb && (d.f === "curb_grate" || d.f === "curb_opening")) {
       // The opening in the kerb face, and the angle iron over it.
       // It lies on the kerb's battered face, a centimetre proud of it, leaning with it: a box
-      // stood across the kerb line showed as a black block 14 cm out in the gutter (docs/183).
+      // stood across the kerb line showed as a black block 14 cm out in the gutter (docs/184).
       // (On a pan the mouth reaches down to the dished flow line under the road's top.)
       const down = onPan ? flowLine : 0, tall = SIZE.openingH + down, mid = (SIZE.openingH - down) / 2;
       const face = (h) => -KERB_BATTER * Math.max(0, kerbH - 0.025 - h);

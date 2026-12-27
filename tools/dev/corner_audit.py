@@ -1,6 +1,6 @@
-"""Every street corner of the city measured (docs/183): how many are messy, and how.
+"""Every street corner of the city measured (docs/184): how many are messy, and how.
 
-    corner_audit.py <shapes folder> [--out rows.json] [--jobs 3]
+    corner_audit.py <shapes folder> [--out rows.json] [--jobs 1]
 
 <shapes folder>: what `export_tiles.mjs --ground-shapes` wrote. Each corner is looked at straight down, 5 cm a
 picture point, from its two kerb lines alone, so the same test holds however the corner is built:
@@ -212,7 +212,7 @@ def _some(job):
     return [measure(c, tiles) for c in corners]
 
 
-def audit(folder: Path, jobs: int = 3) -> dict:
+def audit(folder: Path, jobs: int = 1) -> dict:
     have = {tuple(map(int, f.name[7:-7].split("_"))) for f in folder.glob("ground_*.bin.gz")}
     found = json.loads(gzip.decompress((folder / "corners.json.gz").read_bytes()))["corners"]
     here = sorted((c for c in found if (int(c["x"] // 250), int(c["z"] // 250)) in have), key=lambda c: (c["x"] // 250, c["z"] // 250))
@@ -231,7 +231,7 @@ def audit(folder: Path, jobs: int = 3) -> dict:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("folder", type=Path); ap.add_argument("--out", type=Path); ap.add_argument("--jobs", type=int, default=3)
+    ap.add_argument("folder", type=Path); ap.add_argument("--out", type=Path); ap.add_argument("--jobs", type=int, default=1)
     o = ap.parse_args()
     got = audit(o.folder, o.jobs)
     if o.out:

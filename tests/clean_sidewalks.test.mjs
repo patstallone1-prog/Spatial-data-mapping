@@ -139,3 +139,16 @@ test("a corner square's kerb edge over the street it runs beside is moved to tha
   assert.equal(deep[0], 3, "deep in the road: left to the roadway check");
   assert.ok(M09.includes('walks1218Off("squares")'), "behind the switch");
 });
+
+test("no post stands on a crossing's warning pad: it steps to the walk beside it, and stays where there is none", () => {
+  // A pad 1.2 m by 0.9 m on the walk at (10, 6), turned a little; one more that fills the walk from kerb to building line.
+  const make = (pads) => new Function(`${world}; const tactilePadFrames = ${JSON.stringify(pads)}; ${line(M19, "WARNING_PAD_CLEAR_M")} ${fn(M19, "onWarningPad")} ${fn(M19, "offWarningPad")}; return { on: onWarningPad, off: offWarningPad };`)();
+  const c = Math.cos(0.3), s = Math.sin(0.3), at = (u, v) => [10 + c * u - s * v, 6 + s * u + c * v], pad = { corners: [at(-0.6, -0.45), at(0.6, -0.45), at(0.6, 0.45), at(-0.6, 0.45)] };
+  const { on, off } = make([pad]);
+  assert.ok(on(10, 6) && on(...at(0.7, 0)) && !on(...at(0.9, 0)) && !on(20, 6), "on it and a hand beside it");
+  const to = off(10, 6);
+  assert.ok(!on(...to) && to[1] >= 5.3 && to[1] <= 8 && Math.hypot(to[0] - 10, to[1] - 6) < 1.0, `beside the pad, on the walk: ${to}`);
+  assert.deepEqual(off(12, 6), [12, 6]);
+  const full = make([{ corners: [[8, 4], [12, 4], [12, 9], [8, 9]] }]);
+  assert.deepEqual(full.off(10, 6.5), [10, 6.5], "nowhere to go within a metre and a half");
+});

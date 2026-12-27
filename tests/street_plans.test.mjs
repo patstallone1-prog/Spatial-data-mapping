@@ -1,11 +1,11 @@
-// The kerb corners worked out ahead (docs/street-plans.mjs, tools/build_street_plans.mjs, docs/183).
+// The kerb corners worked out ahead (docs/street-plans.mjs, tools/build_street_plans.mjs, docs/184).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import * as THREE from "../tools/unreal/node_modules/three/build/three.module.js";
+import * as THREE from "../docs/vendor/three-0.160.0/three.module.min.js";
 import clip from "../docs/vendor/polygon-clipping-0.15.7/index.mjs";
 import { OUTLINE, finishPlan, outlineLines, planLine, roadwayRings } from "../docs/street-outline.mjs";
 import { PLANS, groundOf, packSpot, sameGround, tileOf, unpackSpot } from "../docs/street-plans.mjs";

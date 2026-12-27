@@ -1186,7 +1186,7 @@ const groundReady = (async () => {
     grassSampleAt=(x,z)=>{
         // (A landmark's own lawn, module 25d.)
         const heroY=typeof heroLawnAt==="function"?heroLawnAt(x,z):null;
-        if(heroY!==null)return {y:heroY+.002,park:false,cover:grassLibrary.SWARD.lawn.cover,len:grassLibrary.SWARD.lawn.len};
+        if(heroY!==null)return {y:heroY+.002,park:false,...grassLibrary.SWARD.lawn};
         if(typeof onHeroDeck==="function"&&onHeroDeck(x,z))return null;
         if(excludeGrassAt(x,z)||insideCarriageway(x,z,.15)||parkPavementAt(x,z)||buildingAt(x,z)||mappedWaterAt(x,z))return null;
         // Nor on a mapped path drawn over the lawn (the streets layer draws it, not the park's mask).
@@ -1200,12 +1200,12 @@ const groundReady = (async () => {
         const row=(grid.get(`${Math.floor(x/16)}:${Math.floor(z/16)}`)||[]).find(r=>pointInRing(x,z,r.local));
         if(!row)return null;
         const y=grassSurfaceAt?.(x,z);if(y===null||y===undefined)return null;
-        // (Under a wood it is thin, among the leaves and the plants of its floor: docs/159.)
-        const sward=grassWoods?.(x,z)?grassLibrary.SWARD.forest:grassLibrary.SWARD.lawn;
-        return {y:y+.002,park:row.park,cover:sward.cover,len:sward.len};
+        // (A yard's lawn is mown; a park's is let grow a little, uneven; under a wood it stands tall, in clumps: docs/183.)
+        const sward=grassWoods?.(x,z)?grassLibrary.SWARD.forest:row.park?grassLibrary.SWARD.park:grassLibrary.SWARD.lawn;
+        return {y:y+.002,park:row.park,cover:sward.cover,len:sward.len,kind:sward.kind};
       };
     if(!HEADSET)grassStrands=grassLibrary.createGrassStrands(THREE,{parent:groups.ground,motion:foliageMotion,
-      onMesh:mesh=>{if(BUILD_WINDOW)applyBoxClip(mesh,detailClipBox);},sample:grassSampleAt,fullness:PHONE_GRASS});
+      onMesh:mesh=>{if(BUILD_WINDOW)applyBoxClip(mesh,detailClipBox);},sample:grassSampleAt,fullness:PHONE_GRASS,picture:[new URL(grassLibrary.QUIXEL_SHEET,storeInteriorBase()||new URL("/store/",location.href)).href,sharedAsset("textures/grass/tufts.png")]});
   }
   const parkVariants = GRASS_VARIANTS;
   for (let variant = 0; variant < parkVariants; variant += 1) {
@@ -1809,8 +1809,8 @@ const groundReady = (async () => {
   // And the paving off the far side of every fence (module 17).
   try { window.kerbsideFenceBites = cutPavingAtFences((x, z) => lawnDrawnAt(x, z) && pavementSurfaceAt(x, z) === null && !buildingAt(x, z)); } catch (error) { console.warn("kerbside: the paving was left under the fences", error); }
   window.kerbsideFenceLayers = fenceLayStats;
-  // The walk carried back to the lots behind it, where it stopped a step short of them (docs/183).
-  try { window.kerbsideLotStrips = await layLotStrips(ground); } catch (error) { console.warn("kerbside: the walks were left short of the lots", error); }
+  // The walk carried back to the lots behind it, where it stopped a step short of them (docs/184).
+  try { window.kerbsideLotStrips = await layLotStrips(ground, lawnDrawnAt); } catch (error) { console.warn("kerbside: the walks were left short of the lots", error); }
   // (Concrete under the tree islands and setbacks laid above: module 16b, docs/111.)
   try { if (typeof layLateWalkFill === "function") layLateWalkFill(true); } catch (error) { console.warn("kerbside: the late walk fill was left", error); }
   tileGroup(groups.ground);

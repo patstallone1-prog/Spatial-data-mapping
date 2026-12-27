@@ -579,7 +579,7 @@ function apronsOutOf(o, grid, cell) {
 // down to sea level -- a crater at each garage, eighty metres deep on Nob Hill.
 if (performance.now() - lastYieldAt > sliceBudget()) await yieldFrame();   // between whole steps too (a hop's longest task)
 const kerbVerticesDropped = await runStepsSliced(dropKerbsAtDrivewaysSteps(DATA.ways));
-// ---- the street's corners from its one outline (docs/183, docs/street-outline.mjs, docs/street-corners.mjs) ----
+// ---- the street's corners from its one outline (docs/184, docs/street-outline.mjs, docs/street-corners.mjs) ----
 //
 // A corner was what nine builders left there: two walks, two kerbs, a square, a closing, strips and
 // ramps, each ended by its own rule. Where they disagreed a wedge of walk stood in the road and the
@@ -648,7 +648,9 @@ function streetBulbs() {
 }
 //: The strip between a street's walk and the lots behind it (docs/street-outline.mjs lotStrips), at the walk's height,
 //: with a face down to the lot. Called where the ground cover is laid (module 18): ``ground`` its rings.
-async function layLotStrips(ground) {
+var streetLawnAt;      // (set before this line is reached)
+async function layLotStrips(ground, lawnAt = null) {
+  streetLawnAt = lawnAt;
   // (Both by themselves: this runs before the constants further down are there.)
   const [O, C] = HEADSET || globalThis.__kerbsideStreetCorners === false ? [] : await Promise.all(["street-outline.mjs", "street-corners.mjs"].map((f) => import(sharedAsset(f)).catch(() => null)));
   if (!O?.lotStrips || !C?.stretches) return null;
@@ -707,6 +709,8 @@ const STREET_STRAYS = [];
 const STREET_THORNS = [];
 //: As far in from the window's edge the page's own streets are not all there (street-plans.mjs near_m, and a street's width).
 const STREET_WINDOW_EDGE_M = 50;
+//: Where walk was taken back and road lies now: a street's own line still says kerb there, and the gutter (module 21) asks.
+let streetGroundCleared = () => false;
 const streetCornerStats = { junctions: 0, laid: 0, triangles: 0, cut: 0, refused: {}, at: [] };
 window.kerbsideStreetCorners = () => ({ ...streetCornerStats, plans: STREET_CORNER_PLANS });
 //: Whether a corner here is this page's to lay (its own ground and a little round it).
@@ -822,7 +826,7 @@ function* planStreetCornersSteps(spots = streetSpots(), known = new Map()) {
     try { edges = STREET_OUTLINE.roadwayRings(POLYGON_CLIPPING, here, nodes.filter((n) => Math.hypot(n[0] - spot.x, n[1] - spot.z) < R * 1.5), [spot.x, spot.z], O, rings, bulbs); edgeLines = STREET_OUTLINE.outlineLines(edges); }
     catch (error) { S.refused["no outline"] = (S.refused["no outline"] || 0) + 1; continue; }
     const world = { pads: padsAt(spot, R), ramps: KERB_RULES.ramps.filter((r) => Math.hypot(r.kerb[0] - spot.x, r.kerb[1] - spot.z) < R),
-      road: edges.road || [], roads: [...here], bulbs: edges.bulbs || [], clip: POLYGON_CLIPPING, walkDepth, onKerb: kerbAt, paved: (x, z) => pavementSurfaceAt(x, z) !== null, strips: STREET_STRAYS, thorns: STREET_THORNS, opening: (x, z) => insideCarriageway(x, z, 0), lane: (x, z) => insideCarriageway(x, z, 0) || insideJunctionBox(x, z), footway: (x, z) => footway(x, z, 0.6) < 0.6, laid, island: (x, z) => Boolean(surveyedIslandAt(x, z)), mine: (x, z) => nearestSpot(x, z) === spot };
+      road: edges.road || [], roads: [...here], bulbs: edges.bulbs || [], clip: POLYGON_CLIPPING, walkDepth, onKerb: kerbAt, paved: (x, z) => pavementSurfaceAt(x, z) !== null, strips: STREET_STRAYS, thorns: STREET_THORNS, opening: (x, z) => insideCarriageway(x, z, 0), shut: (x, z) => Boolean(buildingAt(x, z)) || Boolean(streetLawnAt?.(x, z)), lane: (x, z) => insideCarriageway(x, z, 0) || insideJunctionBox(x, z), footway: (x, z) => footway(x, z, 0.6) < 0.6, laid, island: (x, z) => Boolean(surveyedIslandAt(x, z)), mine: (x, z) => nearestSpot(x, z) === spot };
     yield;
     for (const { line, closed } of edgeLines) {
       for (const plan of yield* STREET_OUTLINE.planLineSteps(line, closed, world, O, said)) {
@@ -833,6 +837,7 @@ function* planStreetCornersSteps(spots = streetSpots(), known = new Map()) {
       }
       yield;
     }
+    STREET_STRAYS.push(...STREET_OUTLINE.mouthStrips(STREET_CORNER_PLANS.slice(from[0]), STREET_CORNER_PLANS.slice(0, from[0]).filter((p) => Math.hypot(p.K[0] - spot.x, p.K[1] - spot.z) < O.reach_m * 1.5), world));
     refuse(said.left || []);
     globalThis.__kerbsideStreetPlans?.([spot.x, spot.z], STREET_PLANS.packSpot([spot.x, spot.z], ground, { plans: STREET_CORNER_PLANS.slice(from[0]), strays: STREET_STRAYS.slice(from[1]), thorns: STREET_THORNS.slice(from[2]), left: said.left || [] }));
   }
@@ -886,6 +891,7 @@ function* layStreetCornersSteps(spots, known) {
   }
   for (const ring of STREET_STRAYS) walkGrid.add(ring);
   for (const ring of STREET_THORNS.flatMap((q) => triangles(q).map(CROSSING_RAMPS.hull))) { grid.add(ring); walkGrid.add(ring); }
+  streetGroundCleared = (x, z) => STREET_CORNERS.inGrid(walkGrid, x, z) && !STREET_CORNERS.inGrid(paintGrid, x, z);
   yield;
   groups.streets.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !Array.isArray(o.material) && (kinds.has(o.userData.surface) || o.userData.surface === "road")) meshes.push(o); });
   for (const o of meshes) {
@@ -896,7 +902,13 @@ function* layStreetCornersSteps(spots, known) {
     if (kind === "road") continue;
     const names = Object.keys(was.attributes), attrs = names.map((n) => was.getAttribute(n));
     if (attrs.some((a) => a.isInterleavedBufferAttribute)) continue;
-    const cut = yield* STREET_CORNERS.cutAwaySteps(attrs, names.indexOf("position"), was.getIndex()?.array || null, attrs[0].count, paints.has(kind) ? paintGrid : kind === "kerb" ? grid : walkGrid);
+    let within = paints.has(kind) ? paintGrid : kind === "kerb" ? grid : walkGrid;
+    if (kind === "crossing" && was.getAttribute("uv")) {
+      // (A stripe the new corner covers a good part of goes whole.)
+      const stripes = yield* STREET_CORNERS.coveredStripes(was.getAttribute("position").array, was.getAttribute("uv").array, was.getIndex()?.array || null, attrs[0].count, paintGrid);
+      if (stripes.length) { within = new STREET_CORNERS.CutGrid(); for (const plan of plans) for (const ring of plan.joined) within.add(ring); for (const ring of stripes) within.add(ring); S.stripes = (S.stripes || 0) + stripes.length; }
+    }
+    const cut = yield* STREET_CORNERS.cutAwaySteps(attrs, names.indexOf("position"), was.getIndex()?.array || null, attrs[0].count, within);
     if (!cut) continue;
     yield;
     const now = new THREE.BufferGeometry(), arrays = yield* STREET_CORNERS.tidySteps(attrs, cut.extra, attrs[0].count, cut.index);
@@ -1531,11 +1543,35 @@ function furnitureAnchor(item, reach = FURNITURE_SNAP_REACH_M) {
     if (spot === null) return null;
     x = spot[0]; z = spot[1];
   }
+  if (typeof offWarningPad === "function") [x, z] = offWarningPad(x, z);
   const top = pavementTopAt(x, z);
   // On the hill over a tunnel mouth, on the hill: a sign post at ground level there stood
   // in the middle of the bore.
   const lift = groundLiftAt(x, z);
   return { x, z, y: (top === undefined ? ROAD_TOP_M + KERB_FALLBACK : top) + lift };
+}
+//: No post stands on a crossing's yellow warning pad (docs/184): it steps to the nearest walk beside the pad, a metre and a
+//: half at most, and stays where it is when there is none. A lamp stood in the middle of one at (-1619, -543).
+const WARNING_PAD_CLEAR_M = 0.2, warningPads = { n: -1, cells: new Map(), moved: 0 };
+function onWarningPad(x, z) {
+  if (typeof tactilePadFrames === "undefined") return false;
+  if (warningPads.n !== tactilePadFrames.length) {
+    warningPads.n = tactilePadFrames.length; warningPads.cells.clear();
+    for (const pad of tactilePadFrames) for (const key of new Set(pad.corners.flatMap(([px, pz]) => [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => `${Math.floor(px / 2) + i}:${Math.floor(pz / 2) + j}`))))) { if (!warningPads.cells.has(key)) warningPads.cells.set(key, []); warningPads.cells.get(key).push(pad.corners); }
+  }
+  return (warningPads.cells.get(`${Math.floor(x / 2)}:${Math.floor(z / 2)}`) || []).some((c) => {
+    // (Between both pairs of its sides, or within a hand of them.)
+    const [o, a, , b] = c, side = (q) => { const L = Math.hypot(q[0] - o[0], q[1] - o[1]) || 1, t = ((x - o[0]) * (q[0] - o[0]) + (z - o[1]) * (q[1] - o[1])) / L; return t > -WARNING_PAD_CLEAR_M && t < L + WARNING_PAD_CLEAR_M; };
+    return side(a) && side(b);
+  });
+}
+function offWarningPad(x, z) {
+  if (!onWarningPad(x, z)) return [x, z];
+  for (let r = 0.2; r <= 1.5; r += 0.1) for (let k = 0; k < 24; k += 1) {
+    const px = x + Math.cos(k * Math.PI / 12) * r, pz = z + Math.sin(k * Math.PI / 12) * r;
+    if (!onWarningPad(px, pz) && furnitureOnWalkAt(px, pz)) { warningPads.moved += 1; return [px, pz]; }
+  }
+  return [x, z];
 }
 //: Docs/137b: every post, pole, meter, bench or box beside the street stands on a piece of walk
 //: (or an island). One whose foot is on the roadway -- a carriageway, a junction's box, the road
