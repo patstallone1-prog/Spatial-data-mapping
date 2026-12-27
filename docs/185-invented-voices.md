@@ -44,7 +44,7 @@ was well acted by somebody else. So:
 
 Before anything is recorded, a session says three lines in every voice and mood and prints how often a clip is recognised as its own person
 among all of them. It also makes a sample to be listened to.
-On 27 December 87 of 100 clips were named as their own person among 35 (100 in ordinary talk, 81 to 87 in most moods, 74 angry). One voice that
+On 27 December 87 of 100 clips were named as their own person among 35 (100 in ordinary talk, 81 to 87 in most moods; angry was 74, and 93 after it was tried both ways as well). One voice that
 stayed under half was taken out, and its people have the other old woman's voice.
 
 ## Making them
