@@ -13,7 +13,7 @@ export const OUTLINE = {
   bend_deg: 12,                         // less than this is the street's own curve: left as it is
   flat_m: 0.12,                         // the outline's points nearer a straight line than this go
   jog_m: 1.6, taper_m: 3,               // a step in a street's width no wider than this is drawn out to a taper
-  slit_m: 1.2,
+  slit_m: 1.2, loop_m: 0.3, loop_m2: 6,
   bare_m: 0.6,                          // walk without a kerb, this much of it, gets one
   chunk_m: 11,                          // a hole in the street's walk no longer than this is closed
   thorn_m: 9,                           // ground without a walk between two road lines, no longer than this, is roadway
@@ -30,6 +30,7 @@ export const OUTLINE = {
   pad_reach_m: 3.6,                     // a pad this near the kerb is let down to it
   station_m: 0.5,
   lip_m: 0.1524,                        // the kerb's flat top: the walk begins behind it
+  road_kept_m2: 1,                      // a piece that lays more walk than this on old roadway, away from its turns, is not laid
 };
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1]], dot = (a, b) => a[0] * b[0] + a[1] * b[1], cross = (a, b) => a[0] * b[1] - a[1] * b[0];
 const add = (p, u, s) => [p[0] + u[0] * s, p[1] + u[1] * s], unit = (a) => { const L = Math.hypot(a[0], a[1]) || 1; return [a[0] / L, a[1] / L]; };
@@ -108,6 +109,15 @@ function noSlits(pts, C) {
   }
   return pts;
 }
+//: The line without its loops: where it comes back to where it was round no more than a sliver of ground, it never went.
+function noLoops(pts, C) {
+  for (let i = 0; i + 1 < pts.length; i += 1) for (let j = Math.min(pts.length - 1, i + 8); j > i; j -= 1) {
+    if (i === 0 && j === pts.length - 1) continue;      // (a whole ring)
+    if (Math.hypot(...sub(pts[j], pts[i])) > C.loop_m || (j > i + 1 && Math.abs(area(pts.slice(i, j))) > C.loop_m2)) continue;
+    pts = [...pts.slice(0, i + 1), ...pts.slice(j + 1)]; break;
+  }
+  return pts;
+}
 //: The line without its thorns: ground between two road lines, no longer than ``thorn_m`` along the street, where no walk
 //: was ever laid, is roadway.
 function noThorns(pts, world, C) {
@@ -155,12 +165,13 @@ export function plainLine(line, C = OUTLINE) {
  *   road: the roadway's shapes ([[ring, hole...]...]); clip: polygon-clipping;
  *   paved(x, z) whether walk is laid there; strips: list to put what is to be cleared between the pieces;
  *   onKerb(x, z) whether the old kerb lies there within ``same_m``; opening(x, z) whether a lane or a lot's way in crosses the walk there;
+ *   lane(x, z) whether that was roadway before, lanes and junctions' middles too;
  *   island(x, z) whether a median or an island stands there.
  * Returns plans for street-corners.mjs: { path: [{ p, n, turn }], pieces, wedge, clear, turns, K, ... }.
  */
 export function planLine(line, closed, world, C = OUTLINE, said = {}) {
   let pts = plainLine(line, C);
-  pts = noSlits(pts, C);
+  pts = noLoops(noSlits(pts, C), C);
   if (!closed) pts = noThorns(pts, world, C);
   let all = null;
   if (closed) {
@@ -256,6 +267,21 @@ export function planLine(line, closed, world, C = OUTLINE, said = {}) {
   };
   let pieces = spans.filter(({ t, V }) => !world.mine || world.mine(...(t ? t.V : V))).map((q) => ({ from: end(q.from, -1), to: end(q.to, 1), spans: [q] })).sort((a, b) => a.from - b.from);
   pieces = pieces.reduce((l, q) => { const p = l[l.length - 1]; if (p && q.from < p.to + 0.8) { p.to = Math.max(p.to, q.to); p.spans.push(...q.spans); } else l.push(q); return l; }, []);
+  // No piece takes roadway beyond a turn's own round (a lane's mouth, a junction's middle): there the old edge stays.
+  const own = turns.filter((t) => t && !t.soft), byTurn = (p) => own.some((t) => Math.hypot(...sub(p, t.V)) < C.radius_m + 0.5), lane = world.lane || (() => false), wasRoad = (p) => lane(...p) && !world.paved(...p) && !byTurn(p);
+  if (!all) pieces = pieces.flatMap((piece) => {
+    const out = []; let run = null;
+    for (const q of path) {
+      if (q.s < piece.from - 1e-6 || q.s > piece.to + 1e-6) continue;
+      if ([0.5, 0.9].every((d) => wasRoad(add(q.p, q.n, d)))) { run = null; continue; }
+      if (!run) out.push(run = { from: out.length ? q.s : piece.from, to: q.s, spans: [] });
+      run.to = q.s;
+    }
+    if (run) run.to = piece.to;
+    if (out.length === 1 && out[0].from === piece.from && out[0].to === piece.to) return [piece];
+    for (const r of out) r.spans = piece.spans.filter((q) => q.from < r.to - 0.1 && q.to > r.from + 0.1);
+    return out.filter((r) => r.to - r.from > 1.2 && r.spans.length);
+  });
   // Between the pieces the street keeps its own kerb: what walk stands out in the road in front of it is cleared.
   const strips = [];
   if (all) pieces = pieces.length ? [{ from: 0, to: whole, spans }] : [];
@@ -324,6 +350,11 @@ export function planLine(line, closed, world, C = OUTLINE, said = {}) {
     // (Its scraps go, and holes no wider than a hand are closed.)
     walk = walk.filter((p) => Math.abs(area(p[0])) > 0.4).map((p) => p.filter((r, k) => !k || Math.abs(area(r)) > 0.3).map((r) => r.slice(0, -1)));
     if (!walk.length) { no("no room for a walk", mine[mine.length >> 1].p); continue; }
+    if (world.lane) {
+      let m2 = 0;
+      for (const [ring, ...holes] of walk) { const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]); for (let x = Math.min(...xs) + 0.15; x < Math.max(...xs); x += 0.3) for (let z = Math.min(...zs) + 0.15; z < Math.max(...zs); z += 0.3) if (wasRoad([x, z]) && inRing(x, z, ring) && !holes.some((h) => inRing(x, z, h))) m2 += 0.09; }
+      if (m2 > C.road_kept_m2) { no("the road stays", mine[mine.length >> 1].p); continue; }
+    }
     const wedge = [], corners = [], mid = mine[mine.length >> 1];
     for (const { t } of piece.spans) {
       if (!t) continue;

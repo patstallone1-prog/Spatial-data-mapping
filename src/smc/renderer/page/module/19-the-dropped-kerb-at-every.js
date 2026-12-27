@@ -693,7 +693,9 @@ function drawnKerbNear(spots, reach = 17) {
 function* planStreetCornersSteps() {
   const S = streetCornerStats, O = STREET_OUTLINE.OUTLINE, { roads, nodes, rings = [], bulbs = [] } = streetRoads(), big = 40, cells = new Map();
   // (An export may ask for the roads themselves, for the flat test ground: tools/dev/corner_trial.mjs.)
-  globalThis.__kerbsideStreetRoads?.({ roads, nodes, bulbs });
+  // (With every carriageway, lanes and all, and the junctions' boxes: what is roadway though it has no kerb line here.)
+  globalThis.__kerbsideStreetRoads?.({ roads, nodes, bulbs, lanes: [...new Set([...carriagewayGrid.values()].flat())].map((s) => [0, 1, 2, 3, 4, 7, 8].map((k) => +s[k].toFixed(2))),
+    boxes: [...new Set([...junctionBoxGrid.values()].flat())].map((h) => h.map(([x, y]) => [+x.toFixed(2), +(-y).toFixed(2)])), pads: tactilePadFrames.filter((p) => !p.island).map((p) => p.corners), spots: cornerLegs.filter((l) => !l.way._junctionInternal).map((l) => [+l.nx.toFixed(2), +(-l.ny).toFixed(2)]) });
   const cellsOf = (x0, z0, x1, z1) => { const out = []; for (let i = Math.floor(x0 / big); i <= Math.floor(x1 / big); i += 1) for (let j = Math.floor(z0 / big); j <= Math.floor(z1 / big); j += 1) out.push(i * 1048576 + j); return out; };
   for (const pts of roads) { const at = new Set(); for (const [x, z, h] of pts) for (const c of cellsOf(x - h, z - h, x + h, z + h)) at.add(c); for (const c of at) { if (!cells.has(c)) cells.set(c, []); cells.get(c).push(pts); } }
   // The places: every junction, those a few steps apart as one.
@@ -727,7 +729,7 @@ function* planStreetCornersSteps() {
     try { edges = STREET_OUTLINE.roadwayRings(POLYGON_CLIPPING, here, nodes.filter((n) => Math.hypot(n[0] - spot.x, n[1] - spot.z) < R * 1.5), [spot.x, spot.z], O, rings, bulbs); lines = STREET_OUTLINE.outlineLines(edges); }
     catch (error) { S.refused["no outline"] = (S.refused["no outline"] || 0) + 1; continue; }
     const world = { pads: pads.filter((p) => Math.hypot(p.corners[0][0] - spot.x, p.corners[0][1] - spot.z) < R).map((p) => p.corners), ramps: KERB_RULES.ramps.filter((r) => Math.hypot(r.kerb[0] - spot.x, r.kerb[1] - spot.z) < R),
-      road: edges.road || [], clip: POLYGON_CLIPPING, walkDepth, onKerb: kerbAt, paved: (x, z) => pavementSurfaceAt(x, z) !== null, strips: STREET_STRAYS, thorns: STREET_THORNS, opening: (x, z) => insideCarriageway(x, z, 0), island: (x, z) => Boolean(surveyedIslandAt(x, z)), mine: (x, z) => nearestSpot(x, z) === spot };
+      road: edges.road || [], clip: POLYGON_CLIPPING, walkDepth, onKerb: kerbAt, paved: (x, z) => pavementSurfaceAt(x, z) !== null, strips: STREET_STRAYS, thorns: STREET_THORNS, opening: (x, z) => insideCarriageway(x, z, 0), lane: (x, z) => insideCarriageway(x, z, 0) || insideJunctionBox(x, z), island: (x, z) => Boolean(surveyedIslandAt(x, z)), mine: (x, z) => nearestSpot(x, z) === spot };
     for (const { line, closed } of lines) for (const plan of STREET_OUTLINE.planLine(line, closed, world, O, said)) {
       STREET_OUTLINE.finishPlan(plan, triangulate, { island: surveyedIslandAt, road: edges.road || [] });
       if (!plan.pieces.length) { (said.left ||= []).push([...plan.K, "no shape"]); continue; }

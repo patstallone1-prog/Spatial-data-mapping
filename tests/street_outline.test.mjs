@@ -11,11 +11,11 @@ const flat = (ring) => ring.map((p) => new THREE.Vector2(p[0], p[1]));
 const triangulate = (ring, holes) => { const all = [ring, ...holes].flat(); return THREE.ShapeUtils.triangulateShape(flat(ring), holes.map(flat)).map((t) => t.map((i) => all[i])); };
 const arm = (deg, half = 5, far = 60) => [[0, 0, half], [Math.cos(deg * Math.PI / 180) * far, Math.sin(deg * Math.PI / 180) * far, half]];
 //: A junction of ``arms``: a walk ``deep`` m wide beside every road, the streets' own kerb from 9 m past each corner.
-function junction(arms, { deep = 3, pads = [], paved = null, kerb = true, nodes = [[0, 0, 5]] } = {}) {
+function junction(arms, { deep = 3, pads = [], paved = null, kerb = true, lane = null, nodes = [[0, 0, 5]] } = {}) {
   const edges = roadwayRings(clip, arms, nodes, [0, 0]), road = edges.road, segs = edges.flatMap(({ ring, edge }) => ring.map((p, i) => [p, ring[(i + 1) % ring.length], edge[i]])).filter((s) => !s[2]);
   const far = (x, z) => Math.min(...segs.map(([a, b]) => { const u = [b[0] - a[0], b[1] - a[1]], L = u[0] ** 2 + u[1] ** 2 || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * u[0] + (z - a[1]) * u[1]) / L)); return Math.hypot(x - a[0] - u[0] * t, z - a[1] - u[1] * t); }));
   const laid = paved || ((x, z) => !inShapes(x, z, road) && far(x, z) < deep && far(x, z) > (Math.hypot(x, z) > 14 ? 0.15 : 0));
-  const world = { pads, ramps: [], road, clip, strips: [], thorns: [], paved: laid, island: () => false, opening: () => false, onKerb: (x, z) => kerb && Math.hypot(x, z) > 14 && far(x, z) < 0.1,
+  const world = { pads, ramps: [], road, clip, strips: [], thorns: [], paved: laid, island: () => false, opening: lane || (() => false), lane, onKerb: (x, z) => kerb && Math.hypot(x, z) > 14 && far(x, z) < 0.1,
     walkDepth: (x, z, nx, nz) => { let last = 0; for (let d = 0.3; d < 7 && d - last < 1.5; d += 0.1) if (laid(x + nx * d, z + nz * d)) last = d; return last; } };
   const said = {}, plans = outlineLines(edges).flatMap(({ line, closed }) => planLine(line, closed, world, OUTLINE, said)).map((p) => finishPlan(p, triangulate, { road }));
   return { plans, road, world, said };
@@ -72,6 +72,19 @@ test("a stretch with no kerb gets one, and a chunk missing from a walk is closed
   const { plans } = junction(street, { nodes: [], paved: walk });
   assert.equal(plans.filter((p) => p.K[1] > 0 && p.path.some((q) => hole(q.p[0]))).length, 1);
   assert.ok(plans.every((p) => p.turns.length === 0));
+});
+
+test("a lane's mouth stays open: no piece goes across it, nor out over a junction's middle", () => {
+  // A lane 5 m wide joins the street 12 m from its corner; the walks stop either side of it.
+  const lane = (x, z) => x > 12 && x < 17 && z > 4, walk = (x, z) => ((z > 5 && x > 5 && z < 8) || (x > 5 && x < 8 && z > 5)) && !lane(x, z), roads = [[[-60, 0, 5], [60, 0, 5]], [[0, 0, 5], [0, 60, 5]]];
+  const { plans } = junction(roads, { paved: walk, kerb: false, lane });
+  assert.ok(plans.some((p) => p.turns.length), "the corner beside it is laid");
+  for (const p of plans) for (const [x, z] of [...p.pieces.flat(), ...p.path.map((q) => q.p)]) if (z > 4) assert.ok(x <= 12.6 || x >= 16.4, `walk in the lane's mouth at ${x}, ${z}`);
+  const across = junction(roads, { paved: walk, kerb: false });
+  assert.ok(across.plans.some((p) => p.path.some(({ p: [x, z] }) => z > 4 && x > 13 && x < 16)), "(which it did, not knowing the lane)");
+  // Ground between two roads that was roadway all over: nothing is laid on it.
+  const nose = junction([[[-60, -6, 5], [0, -6, 5]], [[-60, 6, 5], [0, 6, 5]], [[0, -60, 5], [0, 60, 5]]], { nodes: [], paved: (x, z) => Math.abs(z) < 1 && x < -20, kerb: false, lane: (x) => x > -20 });
+  assert.ok(nose.plans.every((p) => p.path.every(({ p: q }) => Math.abs(q[1]) > 1.5 || q[0] < -15)));
 });
 
 test("a small island people cross to is paved whole, its kerb closed", () => {
