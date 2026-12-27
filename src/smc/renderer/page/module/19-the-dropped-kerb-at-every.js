@@ -636,7 +636,7 @@ async function layLotStrips(ground) {
   const position = [], uv = [], index = [];
   let at = 0;
   for (const road of streetRoads().roads) {
-    if (road.every(([x, z]) => !inBoxNear(x, z))) continue;
+    if (road.every(([x, z]) => !inBoxNear(x, z) || globalThis.__kerbsideStreetCornersAt?.(x, z) === false)) continue;
     if ((at += 1) % 8 === 0 && performance.now() - lastYieldAt > sliceBudget()) await yieldFrame();
     for (const quad of O.lotStrips([road], world)) {
       const [a, b, c, d] = quad, tops = [a, b].map((p, k) => { const o = k ? c : d; return pavementSurfaceAt(p[0] - (o[0] - p[0]) * 0.1, p[1] - (o[1] - p[1]) * 0.1) ?? pavementSurfaceAt(p[0], p[1]); }).filter((v) => v !== null);
@@ -673,7 +673,10 @@ window.kerbsideStreetCorners = () => ({ ...streetCornerStats, plans: STREET_CORN
 function inBoxNear(x, z) { return typeof detailClipBox === "undefined" || !detailClipBox.value || typeof inBoxSet !== "function" || inBoxSet(detailClipBox.value, x, z); }
 //: Where kerbs are drawn near the corners, by tenths of a metre: asked before a corner is planned.
 function drawnKerbNear(spots, reach = 17) {
-  const near = new Set(), cells = new Set(), big = 8, q = 0.1;
+  // (A bit for each ten centimetres, 8 m square by square: one set of every point was more than a set can hold, a city over.)
+  const near = new Set(), squares = new Map(), big = 8, side = 80, q = big / side;
+  const mark = (i, j) => { const k = Math.floor(i / side) * 1048576 + Math.floor(j / side), at = (i - Math.floor(i / side) * side) * side + j - Math.floor(j / side) * side; let b = squares.get(k); if (!b) squares.set(k, b = new Uint8Array(side * side / 8)); b[at >> 3] |= 1 << (at & 7); };
+  const has = (i, j) => { const b = squares.get(Math.floor(i / side) * 1048576 + Math.floor(j / side)); if (!b) return false; const at = (i - Math.floor(i / side) * side) * side + j - Math.floor(j / side) * side; return (b[at >> 3] >> (at & 7) & 1) === 1; };
   for (const [x, z] of spots) for (let i = Math.floor((x - reach) / big); i <= Math.floor((x + reach) / big); i += 1) for (let j = Math.floor((z - reach) / big); j <= Math.floor((z + reach) / big); j += 1) near.add(i * 1048576 + j);
   groups.streets.traverse((o) => {
     if (!o.isMesh || o.isInstancedMesh || o.userData.surface !== "kerb") return;
@@ -682,10 +685,10 @@ function drawnKerbNear(spots, reach = 17) {
       const a = I ? I.getX(t + k) : t + k, b = I ? I.getX(t + k + 1) : t + k + 1, ax = P.getX(a), az = P.getZ(a), dx = P.getX(b) - ax, dz = P.getZ(b) - az;
       if (!near.has(Math.floor(ax / big) * 1048576 + Math.floor(az / big)) && !near.has(Math.floor((ax + dx) / big) * 1048576 + Math.floor((az + dz) / big))) continue;
       const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.09));
-      for (let i = 0; i <= steps; i += 1) cells.add(Math.floor((ax + dx * i / steps) / q) * 1048576 + Math.floor((az + dz * i / steps) / q));
+      for (let i = 0; i <= steps; i += 1) mark(Math.floor((ax + dx * i / steps) / q), Math.floor((az + dz * i / steps) / q));
     }
   });
-  return (x, z) => { const i = Math.floor(x / q), j = Math.floor(z / q); for (let u = -1; u <= 1; u += 1) for (let v = -1; v <= 1; v += 1) if (cells.has((i + u) * 1048576 + j + v)) return true; return false; };
+  return (x, z) => { const i = Math.floor(x / q), j = Math.floor(z / q); for (let u = -1; u <= 1; u += 1) for (let v = -1; v <= 1; v += 1) if (has(i + u, j + v)) return true; return false; };
 }
 function* planStreetCornersSteps() {
   const S = streetCornerStats, O = STREET_OUTLINE.OUTLINE, { roads, nodes, rings = [], bulbs = [] } = streetRoads(), big = 40, cells = new Map();
@@ -695,7 +698,8 @@ function* planStreetCornersSteps() {
   const spots = [];
   for (const leg of cornerLegs) {
     const x = leg.nx, z = -leg.ny;
-    if (leg.way._junctionInternal || !inBoxNear(x, z)) continue;
+    // (An export of a few tiles asks for the corners about those alone.)
+    if (leg.way._junctionInternal || !inBoxNear(x, z) || globalThis.__kerbsideStreetCornersAt?.(x, z) === false) continue;
     const q = spots.find((p) => Math.hypot(p.x - x, p.z - z) < 14); if (!q) spots.push({ x, z });
   }
   const spotCells = new Map(); for (const p of spots) { const k = `${Math.floor(p.x / 60)}:${Math.floor(p.z / 60)}`; if (!spotCells.has(k)) spotCells.set(k, []); spotCells.get(k).push(p); }
@@ -834,6 +838,7 @@ function* layStreetCornersSteps() {
     S.triangles += t.index.length / 3;
   }
   S.ms = Math.round(performance.now() - t0);
+  console.log(`kerbside: ${S.laid} kerb corners laid as one outline at ${S.junctions} junctions in ${S.ms} ms`);
   return S;
 }
 // (globalThis.__kerbsideStreetCorners = false: as laid before, for a comparison.)

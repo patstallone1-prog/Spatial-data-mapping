@@ -274,6 +274,12 @@ globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }
 globalThis.requestAnimationFrame = () => 0; globalThis.cancelAnimationFrame = () => {};
 // Nothing is drawn here: no timer is to stand in for the frames withheld above (requestFrame).
 globalThis.__kerbsideNoFrames = true;
+// The kerb corners and the strips to the lots (module 19) only for the tiles asked for and 60 m about them: made for every
+// junction of the region they took half an hour and more memory than there was (2026-12-26).
+if (ONLY) {
+  const wanted = ONLY.split(";").map((t) => t.split(/[:,]/).map(Number));
+  globalThis.__kerbsideStreetCornersAt = (x, z) => wanted.some(([i, j]) => x > i * TILE_M - 60 && x < (i + 1) * TILE_M + 60 && z > j * TILE_M - 60 && z < (j + 1) * TILE_M + 60);
+}
 //: The owner's Spawn furniture in its far form (docs/inferred-interiors/home-kit-swap.mjs): the
 //: near beds are 2 MB each, and a tile's houses of them took the heap past 8 GB (2026-12-21).
 globalThis.__kerbsideRoomFarModels = true;
