@@ -85,6 +85,8 @@ export function createSound({ base = new URL("./", import.meta.url), storage = g
       if (!b.buffer || v.going || voices.get(s.key) !== v) return b.buffer ? null : voices.delete(s.key);
       // (A short sound whose file came too late says nothing: a door heard two seconds after it shut.)
       if (!loop && ac.currentTime - asked > LATE_S && !v.speech) { stat.late += 1; voices.delete(s.key); return null; }
+      // (Nor is a line said once its words are gone.)
+      if (v.speech && v.wanted && !v.wanted()) { stat.late += 1; voices.delete(s.key); return null; }
       const node = v.node = ac.createBufferSource(), now = ac.currentTime;
       node.buffer = b.buffer; node.loop = loop; node.playbackRate.value = s.rate || 1;
       node.connect(v.gain);
@@ -133,14 +135,14 @@ export function createSound({ base = new URL("./", import.meta.url), storage = g
     warm(url) { if (ac && volumes.volume > 0) { const b = bufferOf(url); b.at = ac.currentTime; } },
     //: Someone speaking: a stretch of a recorded pack (docs/163), at them, followed as they move.
     //: ``onstart(t)`` as it begins; returns {time()} -- seconds into it, null once done.
-    say({ key, url, offset, length, at, db = 66, rate = 1, presence = 0, onstart = null }) {
+    say({ key, url, offset, length, at, db = 66, rate = 1, presence = 0, onstart = null, wanted = null }) {
       if (!ac || volumes.volume <= 0) return null;
       const s = { key: `say:${key}`, group: "voice", mix: "people", db, x: at.x, z: at.z, rate, presence };
       const m = choose([s], { you: this.you || { x: at.x, z: at.z, yaw: 0 }, volume: volumes.volume, mixes: volumes }).get(s.key);
       if (!m) return null;
       const old = voices.get(s.key); if (old) fade(old);
       const v = start(s, m, url, false, { offset, length });
-      v.speech = true; v.onstart = onstart; once.set(s.key, s);
+      v.speech = true; v.onstart = onstart; v.wanted = wanted; once.set(s.key, s);
       return { move: (x, z) => { s.x = x; s.z = z; }, stop: () => fade(v), time: () => (v.began === undefined ? 0 : voices.get(s.key) === v ? ac.currentTime - v.began : null) };
     },
     //: Every frame; the work is done ten times a second. ``state``: a function giving soundscape's state.

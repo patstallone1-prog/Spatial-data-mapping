@@ -32,6 +32,8 @@ const DANGER = ["punched", "fist", "shove", "shot", "gun_out", "weapon_out", "ra
 const NEAR_M = 1.9, KEEP_M = 4.5, STAND_S = 0.55, AGAIN_S = 45, GO_UP_S = 3, MOVED_M = 0.6, TURN = 0.45;
 const HEAR_M = 9, LINE_S = (text) => 1.4 + text.length * 0.052;
 const CALLS_EVERY_S = [1100, 2300];
+//: How long a line's words stay after it is said (s).
+const WORDS_STAY_S = 0.9;
 //: A line you have heard is not said again for so long (s).
 export const HEARD_S = 3600;
 //: Listening in on a telephone call: stood this near and looking (m, s), or right beside them.
@@ -101,8 +103,10 @@ export function createTalkBar(v) {
     const one = { text: line.text, t0: now, until: now + length, jaw: null, handle: null, rate: how.rate };
     speaking.set(id, one);
     if (clip && E?.on) {
-      const meta = packMeta(clip.pack);
-      one.handle = E.say({ key: id, url: packUrl(clip.pack, E.ext || "webm"), offset: clip.start, length: clip.length, at, rate: how.rate, presence: how.presence, db: db + (slidersOf() ? how.db : /!/.test(line.text) ? 5 : 0), onstart: () => { one.t0 = now; one.until = now + length; } });
+      // (Its file may come late: it is said while its words are still up, and they stay until it is said; else it is not.)
+      const meta = packMeta(clip.pack), gone = now + length + WORDS_STAY_S;
+      one.handle = E.say({ key: id, url: packUrl(clip.pack, E.ext || "webm"), offset: clip.start, length: clip.length, at, rate: how.rate, presence: how.presence, db: db + (slidersOf() ? how.db : /!/.test(line.text) ? 5 : 0), wanted: () => (speaking.get(id) || one) === one && now < gone,
+        onstart: () => { one.t0 = now; one.until = now + length; speaking.set(id, one); if (S.line?.text === line.text) S.lineUntil = Math.max(S.lineUntil, one.until + WORDS_STAY_S); } });
       if (one.handle) meta.then(() => { one.jaw = clipFor(line.id, voice)?.jaw || null; });
     }
     return length;
@@ -154,7 +158,7 @@ export function createTalkBar(v) {
     queue.push({ t: now + took + 0.1, who: id, run: () => speak(id, person, line.then, at, more) });
     return { took: took + 0.1 + lengthOf(person, line.then), beat };
   }
-  function show(name, text, seconds, me = false) { S.line = { name, text, me }; S.lineUntil = now + seconds + 0.9; }
+  function show(name, text, seconds, me = false) { S.line = { name, text, me }; S.lineUntil = now + seconds + WORDS_STAY_S; }
   //: Your own line, then theirs once you have said it.
   function play(said, line) {
     // (Picked, or something new: nobody finishes what they were saying first.)
