@@ -8,7 +8,7 @@ bay marked ``ocean``. Here:
 * every body goes into one ``AKerbsideWaterLevels``: where the walker swims (UKerbsideMovement,
   KerbsideWater.h), which needs no plugin;
 * with Unreal's Water plugin (enabled by install_runtime / the Kerbside plugin), a ``WaterZone``
-  over the city and a ``WaterBodyOcean`` along the bay's shore with Gerstner waves -- short and
+  over the city and one ``WaterBodyOcean`` over the whole bay (BAY) with Gerstner waves -- short and
   steep, the bay's afternoon chop from the west-north-west -- and a still ``WaterBodyLake`` for
   each pond and lagoon. Water bodies carry their own underwater view (fog, colour, light
   falling off with depth) once the camera is under; the water reflects the sky and the buildings
@@ -54,6 +54,18 @@ float wet = 1.0 - smoothstep(SeaZ + 20.0, SeaZ + 60.0, W.z);
 float3 weed = c * float3(0.42, 0.50, 0.40);
 return lerp(c * 0.95, weed, wet * 0.85);
 """
+
+
+#: The bay as drawn, in metres (x0, z0, x1, z1): from under the Marina's shore out past where the far
+#: sea's sheet begins (far_city.mjs BAY_TILES). Unreal's ocean is drawn everywhere in its extent but
+#: inside its spline, which is an ISLAND: given the bay's own outline it left out the bay. So the
+#: spline is ten metres of dry land well inside the city, and the shore is where the ground rises.
+BAY = (-3550.0, -3300.0, 550.0, -650.0)
+ISLAND = (-1000.0, -680.0, 10.0)
+
+
+def in_bay(x: float, z: float) -> bool:
+    return BAY[0] <= x <= BAY[2] and BAY[1] <= z <= BAY[3]
 
 
 def seawall_material():
@@ -186,7 +198,7 @@ def _inner_waves(waves):
 
 
 def _body(actors, cls, body: dict, label: str):
-    x, y = ue_xy(*body["outline"][0])
+    x, y = ue_xy(*body.get("at", body["outline"][0]))
     z = body["surface_y"] * 100.0
     actor = actors.spawn_actor_from_class(cls, unreal.Vector(x, y, z))
     actor.set_actor_label(label)
@@ -228,28 +240,49 @@ class Water:
             self.counts["reason"] = "Unreal's Water plugin is off: swimming only, no water drawn"
             return
         x0, z0, x1, z1 = self.data["bounds"]
-        cx, cy = ue_xy((x0 + x1) / 2, (z0 + z1) / 2)
-        zone = actors.spawn_actor_from_class(unreal.WaterZone, unreal.Vector(cx, cy, self.data["sea_y"] * 100.0))
-        zone.set_actor_label("Kerbside water zone")
-        zone.set_folder_path("Kerbside/Water")
-        # A little past the city on every side, so the bay's far edge is not seen ending.
-        zone.set_editor_property("zone_extent", unreal.Vector2D((x1 - x0) * 100.0 + 40000.0, (z1 - z0) * 100.0 + 40000.0))
-        waves = None
+        if any(b["kind"] == "ocean" for b in bodies):
+            x0, z0, x1, z1 = min(x0, BAY[0]), min(z0, BAY[1]), max(x1, BAY[2]), max(z1, BAY[3])
+        self.lay_zone(actors, (x0, z0, x1, z1), self.data["sea_y"])
         for n, body in enumerate(bodies):
-            if body["kind"] == "ocean":
-                actor = _body(actors, unreal.WaterBodyOcean, body, f"Kerbside bay {n}")
-                if not self._chop(actor):
-                    # (an older plugin, without UKerbsideWaterWaves: the asset route, which UE 5.8's
-                    # Python cannot fill -- the bay is flat then, and the report says so)
-                    waves = waves or _waves()
-                    self.counts["waves"] = waves[1] if waves[0] and _set_waves(actor, waves[0]) else "flat"
-                self.counts["oceans"] += 1
+            if body["kind"] == "ocean" or self.is_bay(body):
+                if not self.counts["oceans"]:
+                    self.lay_bay(actors, self.data["sea_y"])
             else:
                 name = body.get("name") or f"pond {n}"
                 _body(actors, unreal.WaterBodyLake, body, f"Kerbside {name}")
                 self.counts["lakes"] += 1
             self.counts["bodies"] += 1
         self.build_shore(actors)
+
+    def is_bay(self, body: dict) -> bool:
+        """A stretch of the bay an export closed off as a pond: at the sea's height, by the shore."""
+        xs, zs = [p[0] for p in body["outline"]], [p[1] for p in body["outline"]]
+        return abs(body["surface_y"] - self.data["sea_y"]) < 0.05 and in_bay((min(xs) + max(xs)) / 2, (min(zs) + max(zs)) / 2)
+
+    def lay_zone(self, actors, bounds, sea_y: float):
+        """One zone over all the water (each body is drawn by the zone it lies in)."""
+        x0, z0, x1, z1 = bounds
+        cx, cy = ue_xy((x0 + x1) / 2, (z0 + z1) / 2)
+        zone = actors.spawn_actor_from_class(unreal.WaterZone, unreal.Vector(cx, cy, sea_y * 100.0))
+        zone.set_actor_label("Kerbside water zone")
+        zone.set_folder_path("Kerbside/Water")
+        zone.set_editor_property("zone_extent", unreal.Vector2D((x1 - x0) * 100.0 + 10000.0, (z1 - z0) * 100.0 + 10000.0))
+        return zone
+
+    def lay_bay(self, actors, sea_y: float):
+        """The bay, one ocean over BAY, with the chop on it."""
+        ix, iz, half = ISLAND[0], ISLAND[1], ISLAND[2] / 2
+        ring = [[ix - half, iz - half], [ix + half, iz - half], [ix + half, iz + half], [ix - half, iz + half]]
+        cx, cy = (BAY[0] + BAY[2]) / 2, (BAY[1] + BAY[3]) / 2
+        actor = _body(actors, unreal.WaterBodyOcean, {"outline": ring, "surface_y": sea_y, "at": (cx, cy)}, "Kerbside bay")
+        lib = getattr(unreal, "KerbsideWaterWaves", None)
+        size = unreal.Vector2D((BAY[2] - BAY[0]) * 100.0, (BAY[3] - BAY[1]) * 100.0)
+        if lib is None or not lib.spread_bay(actor, size):
+            raise RuntimeError("Kerbside water: the bay could not be spread (is the plugin built?)")
+        if not self._chop(actor):
+            raise RuntimeError("Kerbside water: the bay has no waves")
+        self.counts["oceans"] += 1
+        return actor
 
     def build_shore(self, actors) -> None:
         """The seawalls (water.json "shore", walls; sand is the beach's own ground)."""

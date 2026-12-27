@@ -131,6 +131,14 @@ export function sea() {
   return out;
 }
 
+//: Where the bay itself is drawn, with waves (water_setup.BAY, fifty metres more on every side): the sheet has a hole there.
+export const BAY_TILES = { x: [-14, 1], z: [-13, -4] };
+export function bayTiles() {
+  const out = [];
+  for (let i = BAY_TILES.x[0]; i <= BAY_TILES.x[1]; i += 1) for (let j = BAY_TILES.z[0]; j <= BAY_TILES.z[1]; j += 1) out.push(`${i}:${j}`);
+  return out;
+}
+
 //: One mesh as the page sent it.
 export function readMesh(b) {
   const headLen = b.readUInt32LE(0), pad = b.readUInt32LE(4), head = JSON.parse(b.subarray(8, 8 + headLen).toString());
@@ -173,7 +181,8 @@ function pack(raw, out, tiles, waterFiles = []) {
     }
   }
   const water = { piece: new Piece(), size: 8000, material: "far_sea" };
-  for (const tri of sea()) for (const t of outsideBuilt(tri, built)) water.piece.add(t);
+  const wet = new Set([...built, ...bayTiles()]);
+  for (const tri of sea()) for (const t of outsideBuilt(tri, wet)) water.piece.add(t);
   pieces.set("far_sea_8000_0_0", water);
   if (fs.existsSync(path.join(raw, "facade.png"))) fs.copyFileSync(path.join(raw, "facade.png"), path.join(out, "facade.png"));
   const rows = [];

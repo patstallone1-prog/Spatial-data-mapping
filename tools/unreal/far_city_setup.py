@@ -95,21 +95,25 @@ def ensure_material(kind: str, folder: Path):
     return mat
 
 
-def take_up(actors) -> int:
-    lib = unreal.WorldPartitionBlueprintLibrary
+def take_up(actors, only: str = "") -> int:
+    lib, mark = unreal.WorldPartitionBlueprintLibrary, f"{LABEL} - {only}" if only else LABEL
     known = lib.get_actor_descs()
-    old = [d for d in (known[1] if isinstance(known, tuple) else known) if str(d.get_editor_property("label")).startswith(LABEL)]
+    old = [d for d in (known[1] if isinstance(known, tuple) else known) if str(d.get_editor_property("label")).startswith(mark)]
     lib.load_actors([d.get_editor_property("guid") for d in old])
-    return sum(int(actors.destroy_actor(a)) for a in actors.get_all_level_actors() if str(a.get_actor_label()).startswith(LABEL))
+    return sum(int(actors.destroy_actor(a)) for a in actors.get_all_level_actors() if str(a.get_actor_label()).startswith(mark))
 
 
-def lay(folder: Path, yaw: float, actors) -> dict:
-    rows = plan(json.loads((folder / "far_city.json").read_text()), folder)
+def lay(folder: Path, yaw: float, actors, only: str = "") -> dict:
+    rows = [r for r in plan(json.loads((folder / "far_city.json").read_text()), folder) if r["name"].startswith(only)]
+    if not rows:
+        raise ValueError(f"no piece is called {only}")
     lib, triangles = unreal.EditorAssetLibrary, 0
-    if lib.does_directory_exist(f"{FOLDER}/Pieces"):
+    if not only and lib.does_directory_exist(f"{FOLDER}/Pieces"):
         lib.delete_directory(f"{FOLDER}/Pieces")
     for row in rows:
         into = f"{FOLDER}/Pieces/{row['name']}"
+        if only and lib.does_directory_exist(into):
+            lib.delete_directory(into)
         _import(row["path"], into)
         meshes = [m for m in (lib.load_asset(p) for p in lib.list_assets(into, recursive=True)) if isinstance(m, unreal.StaticMesh)]
         if len(meshes) != 1:
@@ -146,14 +150,14 @@ def main() -> None:
     if (here := str(Path(__file__).resolve().parent)) not in sys.path:
         sys.path.insert(0, here)
     import setup_world
-    level, given = os.environ["KERBSIDE_FAR_LEVEL"], os.environ["KERBSIDE_FAR_CITY"]
+    level, given, only = os.environ["KERBSIDE_FAR_LEVEL"], os.environ["KERBSIDE_FAR_CITY"], os.environ.get("KERBSIDE_FAR_ONLY", "")
     levels, actors = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem), unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     if given != "0":
         plan(json.loads((Path(given) / "far_city.json").read_text()), Path(given))   # (before anything is taken up)
     if not levels.load_level(level):
         raise RuntimeError(f"{level} did not open")
-    gone = take_up(actors)
-    done = lay(Path(given), setup_world.import_probe(), actors) if given != "0" else {}
+    gone = take_up(actors, only)
+    done = lay(Path(given), setup_world.import_probe(), actors, only) if given != "0" else {}
     if not levels.save_current_level():
         raise RuntimeError(f"saving {level} failed")
     unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
