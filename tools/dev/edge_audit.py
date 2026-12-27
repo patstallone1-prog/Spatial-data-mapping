@@ -1,6 +1,6 @@
 """Every place a street turns, measured along the road's own edge (docs/184).
 
-    edge_audit.py <shapes folder> <roads.json> [--out rows.json] [--jobs 3]
+    edge_audit.py <shapes folder> <roads.json> [--out rows.json] [--jobs 1]
 
 corner_audit.py measures from a corner's two old kerb lines and so skips a bend, a fork or a corner without them. This one
 asks nothing of the kerbs: ``roads.json`` (tools/dev/trial_roads.mjs) says where the road is, and in a circle of 8 m about
@@ -120,7 +120,7 @@ def _some(job):
     return [measure(*p, tiles, r) for p in places]
 
 
-def audit(folder: Path, roads: Path, jobs: int = 3) -> dict:
+def audit(folder: Path, roads: Path, jobs: int = 1) -> dict:
     have = {tuple(map(int, f.name[7:-7].split("_"))) for f in folder.glob("ground_*.bin.gz")}
     found = json.loads(gzip.decompress((folder / "corners.json.gz").read_bytes()))["corners"]
     here = sorted((c["x"], c["z"]) for c in found if (int(c["x"] // 250), int(c["z"] // 250)) in have)
@@ -145,7 +145,7 @@ def audit(folder: Path, roads: Path, jobs: int = 3) -> dict:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("folder", type=Path); ap.add_argument("roads", type=Path); ap.add_argument("--out", type=Path); ap.add_argument("--jobs", type=int, default=3)
+    ap.add_argument("folder", type=Path); ap.add_argument("roads", type=Path); ap.add_argument("--out", type=Path); ap.add_argument("--jobs", type=int, default=1)
     o = ap.parse_args()
     got = audit(o.folder, o.roads, o.jobs)
     if o.out:

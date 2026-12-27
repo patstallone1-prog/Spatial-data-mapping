@@ -79,7 +79,7 @@ def lane_test(roads: dict):
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("before", type=Path); ap.add_argument("after", type=Path); ap.add_argument("--out", type=Path)
-    ap.add_argument("--roads", type=Path); ap.add_argument("--jobs", type=int, default=2)
+    ap.add_argument("--roads", type=Path); ap.add_argument("--jobs", type=int, default=1)
     a = ap.parse_args()
     tiles = sorted(tuple(map(int, f.name[7:-7].split("_"))) for f in a.after.glob("ground_*.bin.gz") if (a.before / f.name).exists())
     with ProcessPoolExecutor(a.jobs) as pool:
