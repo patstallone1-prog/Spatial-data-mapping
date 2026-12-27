@@ -246,3 +246,15 @@ test("old walk straight across a street's mouth goes whole, once both corners ar
   assert.ok(strip.every((p) => Math.abs(p[0]) < 7.1 && p[1] > -0.6 && p[1] < 5));
   assert.equal(mouthStrips([corner(-6.8), corner(6.8)], [], world((x, z) => across(x, z) && x < -2)).length, 0);
 });
+
+test("the round past a street's end is no lane, and low ground between the new walk and the old behind it is closed", () => {
+  // As at (-345, 175): two streets of one line, the southern a metre further out and its end rounded over the northern's walk;
+  // a hole 9 m long in the walk there.
+  const south = [[1.4, 0, 5.8], [1.4, 40, 5.8]], north = [[0, 0, 5.8], [0, -40, 5.8]], edges = roadwayRings(clip, [south, north], [], [0, 0]), round = (x, z) => Math.hypot(x - 1.4, z) < 5.8;
+  const make = (shut) => { const world = { pads: [], ramps: [], road: edges.road, roads: [south, north], bulbs: [], clip, strips: [], thorns: [], island: () => false, shut, walkDepth: () => 3, onKerb: (x, z) => z > 2 || z < -7, opening: round, lane: round,
+      paved: (x, z) => (z > 1.5 && x > 7.4 && x < 10.4) || (z < -7 && x > 6 && x < 9) || (x > 10.4 && x < 12) };
+    return outlineLines(edges).flatMap(({ line, closed }) => planLine(line, closed, world, OUTLINE, {})).filter((p) => p.K[0] > 0); };
+  const at = (plans, x, z) => plans.some((p) => p.walk.some((rings) => inShapes(x, z, [rings])));
+  assert.ok(round(6.4, -1) && at(make(() => false), 7.5, -2), "the hole is closed");
+  assert.ok(at(make(() => false), 9.8, -4) && !at(make((x) => x > 9), 9.8, -4), "on to the walk behind, but not over a lawn");
+});

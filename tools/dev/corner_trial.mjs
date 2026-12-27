@@ -89,7 +89,7 @@ const page = {
   KERB_RULES: { ramps: RAMPS,
     drops: D.drops.map(([x, z, ox, oz, half, depth]) => { const w = half + depth + 0.6; return { x, z, ox, oz, half, depth, minX: x - w, maxX: x + w, minZ: z - w, maxZ: z + w }; }) },
   tactilePadFrames: D.pads, pavementCornerLaid: new Map(), BRIDGE_LIFTS: new Map(),
-  legInner: () => 0, surveyedIslandAt: (x, z) => ISLANDS.some((c) => Math.hypot(c.x - x, c.z - z) < 0.01),
+  legInner: () => 0, streetLawnAt: (x, z) => raster.lot.has(x, z), surveyedIslandAt: (x, z) => ISLANDS.some((c) => Math.hypot(c.x - x, c.z - z) < 0.01),
   isUnmarkedService: () => false, isUndergroundWay: () => false, isRoadTunnel: () => false, buildingAt: () => false,
   pavementSurfaceAt: (x, z) => (raster.walk.has(x, z) ? WALK : null), stampPavedRing: () => {},
   insideCarriageway: WAYS.lanes ? onLane : (x, z) => raster.road.has(x, z) && !raster.walk.has(x, z),

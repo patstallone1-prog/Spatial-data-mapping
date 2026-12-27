@@ -648,7 +648,9 @@ function streetBulbs() {
 }
 //: The strip between a street's walk and the lots behind it (docs/street-outline.mjs lotStrips), at the walk's height,
 //: with a face down to the lot. Called where the ground cover is laid (module 18): ``ground`` its rings.
-async function layLotStrips(ground) {
+var streetLawnAt;      // (set before this line is reached)
+async function layLotStrips(ground, lawnAt = null) {
+  streetLawnAt = lawnAt;
   // (Both by themselves: this runs before the constants further down are there.)
   const [O, C] = HEADSET || globalThis.__kerbsideStreetCorners === false ? [] : await Promise.all(["street-outline.mjs", "street-corners.mjs"].map((f) => import(sharedAsset(f)).catch(() => null)));
   if (!O?.lotStrips || !C?.stretches) return null;
@@ -822,7 +824,7 @@ function* planStreetCornersSteps(spots = streetSpots(), known = new Map()) {
     try { edges = STREET_OUTLINE.roadwayRings(POLYGON_CLIPPING, here, nodes.filter((n) => Math.hypot(n[0] - spot.x, n[1] - spot.z) < R * 1.5), [spot.x, spot.z], O, rings, bulbs); edgeLines = STREET_OUTLINE.outlineLines(edges); }
     catch (error) { S.refused["no outline"] = (S.refused["no outline"] || 0) + 1; continue; }
     const world = { pads: padsAt(spot, R), ramps: KERB_RULES.ramps.filter((r) => Math.hypot(r.kerb[0] - spot.x, r.kerb[1] - spot.z) < R),
-      road: edges.road || [], roads: [...here], bulbs: edges.bulbs || [], clip: POLYGON_CLIPPING, walkDepth, onKerb: kerbAt, paved: (x, z) => pavementSurfaceAt(x, z) !== null, strips: STREET_STRAYS, thorns: STREET_THORNS, opening: (x, z) => insideCarriageway(x, z, 0), lane: (x, z) => insideCarriageway(x, z, 0) || insideJunctionBox(x, z), footway: (x, z) => footway(x, z, 0.6) < 0.6, laid, island: (x, z) => Boolean(surveyedIslandAt(x, z)), mine: (x, z) => nearestSpot(x, z) === spot };
+      road: edges.road || [], roads: [...here], bulbs: edges.bulbs || [], clip: POLYGON_CLIPPING, walkDepth, onKerb: kerbAt, paved: (x, z) => pavementSurfaceAt(x, z) !== null, strips: STREET_STRAYS, thorns: STREET_THORNS, opening: (x, z) => insideCarriageway(x, z, 0), shut: (x, z) => Boolean(buildingAt(x, z)) || Boolean(streetLawnAt?.(x, z)), lane: (x, z) => insideCarriageway(x, z, 0) || insideJunctionBox(x, z), footway: (x, z) => footway(x, z, 0.6) < 0.6, laid, island: (x, z) => Boolean(surveyedIslandAt(x, z)), mine: (x, z) => nearestSpot(x, z) === spot };
     yield;
     for (const { line, closed } of edgeLines) {
       for (const plan of yield* STREET_OUTLINE.planLineSteps(line, closed, world, O, said)) {
