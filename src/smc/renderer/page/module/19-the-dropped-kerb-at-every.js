@@ -163,10 +163,16 @@ function* crossingRampCutSteps(geometry, grid, cell) {
   const I = index ? index.array : null;
   const triangles = I ? index.count / 3 : count / 3;
   const vertexOf = (t, k) => (I ? I[t * 3 + k] : t * 3 + k);
+  // (By number, not by text: this is asked for every triangle of the streets. Nothing near the whole mesh: nothing asked.)
+  const cells = new Map();
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  const box = geometry.boundingBox;
+  for (const [key, list] of grid) { const [ix, iz] = key.split(":").map(Number); if ((ix + 1) * cell >= box.min.x && ix * cell <= box.max.x && (iz + 1) * cell >= box.min.z && iz * cell <= box.max.z) cells.set(ix * 1048576 + iz, list); }
+  if (!cells.size) return null;
   const rampsAt = (minX, maxX, minZ, maxZ) => {
     let found = null;
     for (let ix = Math.floor(minX / cell); ix <= Math.floor(maxX / cell); ix += 1) for (let iz = Math.floor(minZ / cell); iz <= Math.floor(maxZ / cell); iz += 1) {
-      for (const d of grid.get(`${ix}:${iz}`) || []) if (d.ramp && d.maxX >= minX && d.minX <= maxX && d.maxZ >= minZ && d.minZ <= maxZ) (found ||= new Set()).add(d);
+      const list = cells.get(ix * 1048576 + iz); if (list) for (const d of list) if (d.ramp && d.maxX >= minX && d.minX <= maxX && d.maxZ >= minZ && d.minZ <= maxZ) (found ||= new Set()).add(d);
     }
     return found;
   };
@@ -179,12 +185,13 @@ function* crossingRampCutSteps(geometry, grid, cell) {
     const ids = poly.map((q) => { if (q.v >= 0) return q.v; q.rows.forEach((r, k) => extra[k].push(...r)); return (q.v = next++); });
     for (let k = 1; k + 1 < ids.length; k += 1) { outIndex.push(ids[0], ids[k], ids[k + 1]); inside.push(flag); }
   };
-  for (let t = 0; t < triangles; t += 1) {
-    if ((t & 8191) === 8191) yield;
+  for (let t = 0, worked = 0; t < triangles; t += 1) {
+    if ((t & 8191) === 8191 || worked >= 128) { worked = 0; yield; }
     const a = vertexOf(t, 0), b = vertexOf(t, 1), c = vertexOf(t, 2);
-    const xs = [P[a * 3], P[b * 3], P[c * 3]], zs = [P[a * 3 + 2], P[b * 3 + 2], P[c * 3 + 2]];
-    const ramps = rampsAt(Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs));
+    const xa = P[a * 3], xb = P[b * 3], xc = P[c * 3], za = P[a * 3 + 2], zb = P[b * 3 + 2], zc = P[c * 3 + 2];
+    const ramps = rampsAt(Math.min(xa, xb, xc), Math.max(xa, xb, xc), Math.min(za, zb, zc), Math.max(za, zb, zc));
     if (!ramps) { outIndex.push(a, b, c); inside.push(0); continue; }
+    worked += 1;
     let pieces = [[a, b, c].map((v) => ({ v, rows: rowOf(v), p: [P[v * 3], P[v * 3 + 2]] }))];
     const kept = [];
     for (const r of ramps) {
@@ -762,7 +769,7 @@ function* planStreetCornersSteps(spots = streetSpots(), known = new Map()) {
     for (const [x, z, why] of left) { S.refused[why] = (S.refused[why] || 0) + 1; S.at.push([+x.toFixed(1), +z.toFixed(1), why]); STREET_CORNER_TURNS.push({ x, z, r: 3 }); }
   };
   for (const spot of spots) {
-    S.junctions = (S.junctions || 0) + 1;
+    S.junctions = (S.junctions || 0) + 1; S.doing = "a junction";
     if (S.junctions % 4 === 0) yield;
     const R = O.reach_m, here = new Set(cellsOf(spot.x - R, spot.z - R, spot.x + R, spot.z + R).flatMap((c) => cells.get(c) || [])), said = {};
     // Worked out ahead, from the same ground: read, not made again.
@@ -776,7 +783,7 @@ function* planStreetCornersSteps(spots = streetSpots(), known = new Map()) {
     }
     S.made = (S.made || 0) + 1;
     yield;
-    if (!kerbAt) { kerbAt = drawnKerbNear(spots.map((p) => [p.x, p.z]), O.reach_m); yield; }
+    if (!kerbAt) { S.doing = "the drawn kerbs"; kerbAt = drawnKerbNear(spots.map((p) => [p.x, p.z]), O.reach_m); yield; }
     const from = [STREET_CORNER_PLANS.length, STREET_STRAYS.length, STREET_THORNS.length];
     let edgeLines, edges;
     try { edges = STREET_OUTLINE.roadwayRings(POLYGON_CLIPPING, here, nodes.filter((n) => Math.hypot(n[0] - spot.x, n[1] - spot.z) < R * 1.5), [spot.x, spot.z], O, rings, bulbs); edgeLines = STREET_OUTLINE.outlineLines(edges); }
@@ -807,12 +814,14 @@ function streetCornerTop(plan, x, z, gutter = ROAD_TOP_M + 0.002) {
   }
   return low;
 }
-//: Steps as they are, their own work told: ``work_ms`` in all and ``longest_ms`` without a pause.
+//: Steps as they are, their own work told: ``work_ms`` in all, ``longest_ms`` without a pause and what that was at;
+//: ``long`` every one over 50 ms.
 function* timedSteps(steps, into) {
   into.work_ms = into.longest_ms = 0;
   for (;;) {
     const t = performance.now(), r = steps.next(), ms = performance.now() - t;
-    into.work_ms += ms; into.longest_ms = Math.max(into.longest_ms, ms);
+    into.work_ms += ms; if (ms > into.longest_ms) { into.longest_ms = ms; into.longest_in = into.doing; }
+    if (ms > 50) (into.long ||= []).push(`${into.doing} ${Math.round(ms)}`);
     if (r.done) return r.value;
     yield r.value;
   }
@@ -820,6 +829,7 @@ function* timedSteps(steps, into) {
 function* layStreetCornersSteps(spots, known) {
   const triangles = (ring) => THREE.ShapeUtils.triangulateShape(ring.map((p) => new THREE.Vector2(p[0], p[1])), []).map((t) => t.map((i) => ring[i]));
   const S = streetCornerStats, t0 = performance.now(), plans = yield* planStreetCornersSteps(spots, known);
+  S.doing = "the grid";
   yield;
   if (!plans.length) return S;
   // What was laid there, cut out along each plan's outline.
@@ -834,19 +844,23 @@ function* layStreetCornersSteps(spots, known) {
   }
   groups.streets.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !Array.isArray(o.material) && (kinds.has(o.userData.surface) || o.userData.surface === "road")) meshes.push(o); });
   for (const o of meshes) {
+    S.doing = `cutting ${o.userData.surface}`;
     const kind = o.userData.crossingRamp ? "ramp" : o.userData.surface === "walk_narrow" ? "walk" : o.userData.surface;
     const count = o.geometry.getIndex()?.count || 0;
     if (count > (templates[kind]?.count || 0) && !o.userData.apron) templates[kind] = { o, count };
     if (kind === "road") continue;
     const cut = yield* crossingRampCutSteps(o.geometry, paints.has(kind) ? paintGrid : kind === "kerb" ? grid : walkGrid, cell);
     if (!cut) continue;
+    yield;
     o.geometry.dispose(); o.geometry = cut.geometry;
     S.cut += trianglesOutOfRamps(o, cut.inside);
+    yield;
     o.geometry.computeVertexNormals(); o.geometry.computeBoundingSphere();
     if (!o.geometry.getIndex().count) { o.parent?.remove(o); o.geometry.dispose(); }
     yield;
   }
   // (The warning pads lie on the walk as it now is.)
+  S.doing = "the pads";
   const padCells = new Map(); for (const plan of plans) for (const ring of plan.pieces) for (let i = Math.floor(Math.min(...ring.map((p) => p[0])) / 4); i <= Math.floor(Math.max(...ring.map((p) => p[0])) / 4); i += 1) for (let j = Math.floor(Math.min(...ring.map((p) => p[1])) / 4); j <= Math.floor(Math.max(...ring.map((p) => p[1])) / 4); j += 1) { const k = `${i}:${j}`; if (!padCells.has(k)) padCells.set(k, []); padCells.get(k).push([ring, plan]); }
   groups.streets.traverse((o) => {
     if (!o.isMesh || o.isInstancedMesh || o.userData.surface !== "tactile_warning") return;
@@ -855,6 +869,7 @@ function* layStreetCornersSteps(spots, known) {
     if (moved) { P.needsUpdate = true; o.geometry.computeVertexNormals(); o.geometry.computeBoundingSphere(); }
   });
   // One pavement, one kerb and the bit of road the turn leaves: a tile's corners in one mesh a kind.
+  yield; S.doing = "a corner's meshes";
   const tiles = new Map(), uvM = typeof WALK_UV_M === "number" ? WALK_UV_M : 0.9144;
   for (const plan of plans) {
     const key = `${Math.floor(plan.K[0] / MERGE_TILE_M)}:${Math.floor(plan.K[1] / MERGE_TILE_M)}`;
@@ -876,14 +891,16 @@ function* layStreetCornersSteps(spots, known) {
     // (What is built after knows this ground: paved in the kerb, road in the turn.)
     for (const ring of plan.pieces) stampPavedRing(ring, plan.top);
     S.laid += 1;
-    if (S.laid % 8 === 0) yield;
+    yield;
   }
   for (const ring of STREET_THORNS) {
     const key = `${Math.floor(ring[0][0] / MERGE_TILE_M)}:${Math.floor(ring[0][1] / MERGE_TILE_M)}`; if (!tiles.has(key)) tiles.set(key, {});
     const t = tiles.get(key).road ||= { position: [], uv: [], index: [] };
     for (const [p, q, r] of triangles(ring)) { const up = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); for (const w of up > 0 ? [p, r, q] : [p, q, r]) { t.index.push(t.position.length / 3); t.position.push(w[0], ROAD_TOP_M, w[1]); t.uv.push(w[0] / 8, w[1] / 8); } }
   }
+  S.doing = "a tile's mesh";
   for (const tile of tiles.values()) for (const [kind, t] of Object.entries(tile)) {
+    yield;
     const like = (templates[kind] || templates.walk)?.o;
     if (!like) continue;
     const names = Object.keys(like.geometry.attributes), n = t.position.length / 3, geometry = new THREE.BufferGeometry(), src = like.geometry.getAttribute("color");
