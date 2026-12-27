@@ -34,7 +34,8 @@ Now one rule makes them all. With everything laid and let down and the ground st
 
 1. **The outline.** The roads there, each as wide as its street is drawn along its length, are made one shape. Kerb
    extensions are taken out of it. The shape's edge is the outline. Steps in a street's width up to 1.6 m become a 3 m
-   taper, and wrinkles under 12 cm go. A thorn of ground between two roads, with no walk on it, is roadway.
+   taper, and wrinkles under 12 cm go. A thorn of ground between two roads, with no walk on it, is roadway. (More than
+   4 m2 of walk on it is a refuge between a crossing's halves, and stays.)
    Where two roads of one street join, the end of the wider is cut square, and beside a bent or narrower one a wedge of
    walk stood out in the street, or a pocket of road in the walk. The kerb goes straight across (`noSwells`). A mapped
    extension, a footway, a crossing's landing and what one road's own width does are left.
@@ -47,6 +48,10 @@ Now one rule makes them all. With everything laid and let down and the ground st
 5. **The joints.** A piece runs on until the street's own kerb is seen within 10 cm of the outline with walk behind it.
 6. **What is missing** along the outline is closed too: a walk with no kerb gets one, and a hole of up to 11 m in a walk
    is filled, unless a lane or a driveway goes in there.
+   A missing corner of up to 22 m between two walks that both end at it is laid from those two, to the depth each has.
+   Only where walk is missing: where a wide old walk stands in front of the kerb, that walk stays whole.
+   Up to 2 m of low ground left between a new walk and the old one behind it is paved too, but never over a lawn.
+   The round the data gives a street's end, past where the next street of the same line begins, is no lane.
 7. A small island people cross to is paved whole. A larger one is a block like any other.
 
 No walk is made where there was none: a piece needs walk along 30% of it. A place left alone is counted with its reason
@@ -66,6 +71,8 @@ No walk is made where there was none: a piece needs walk along 30% of it. A plac
   from the footway mapped beside it, less half a walk. That is inferred. `docs/turning-lanes.mjs` puts the width right
   once, before anything takes it: what is drawn, the City's cars (its list of the whole area too) and the live server's.
   Five of the thirteen have no measured width and were already drawn one lane wide; there the cars now get that.
+- An old walk that ran across a side street's mouth goes whole once both corners there are laid (`mouthStrips`). Before,
+  each corner cut its own end off and a slab was left standing in the mouth.
 - The road's paint and the old gutter strip end at the new kerb.
 
 **The strip before the lots** (`lotStrips`). The walk often ended about a metre short of the paved lot behind it, with
@@ -101,27 +108,36 @@ The counts say how clean a corner is; only this says whether it stands where it 
 up to a third of its width, which every count had called good.
 `tools/dev/corner_audit.py` is the first measure, from two straight kerb lines, and knows only plain corners.
 
-Counted over all 38 areas, on flat test ground (2026-12-27; heights and drains are not in it):
+Counted over 44 areas, on flat test ground (2026-12-27; heights and drains are not in it). Not every place can be
+measured, and a few more can be with the new corners:
 
-| 295 places measured | before | after |
+| | before | after |
 |---|---|---|
-| faulty places | 254 | 50 |
-| missing kerb | 1,812 m | 47 m |
-| low bare ground behind the kerb | 157 m2 | 36 m2 |
-| walk standing on road | 75 m2 | 59 m2 |
-| steps | 77 m | 34 m |
+| places measured | 360 | 367 |
+| faulty places | 318 | 66 |
+| missing kerb | 2,276 m | 85 m |
+| low bare ground behind the kerb | 179 m2 | 32 m2 |
+| walk standing on road | 96 m2 | 84 m2 |
+| steps | 136 m | 82 m |
 
-Most of the walk on road is the long old strips that stay whole on purpose. Road became walk in 47 places (178 m2) and
-walk became road in 81 (157 m2); nothing was left bare.
+Most of the walk on road is the wide old walks that stay whole on purpose, and the count calls those places faulty. An
+earlier rule had cut them back: that gave 57 faulty places, and left three slabs of walk standing alone in the road.
+Road became walk in 75 places (377 m2) and walk became road in 97 (246 m2). The fourteen largest were looked at from above,
+that is how the refuge at (-350, 21) was found gone, and put back. Slabs standing alone in the road: 4 before, and now
+only that refuge.
 
 Known and left, all older than this work:
 
-- (-425, 560), Washington at Franklin: no walk between the two streets' walks. No piece is laid, for want of walk to
-  go by. The rule it needs: lay one where a walk meets it at both ends. That is not tried, and wants a new count.
+- (-1294, -244) and (-353, 850): no corner is laid, because it would stand on more than 1 m2 of old roadway. The old
+  corners stay as they were, with 7 to 10 m of kerb missing at each.
+- (-1976, -871): a surveyed island with scraps of old walk and kerb on it. A surveyed island is left as it is.
+- (-350, 21): the refuge has its kerb and a round nose, but its south end is open: walk 12 cm high with no kerb.
+- (-653, -1152): a kerb extension recorded in the data is laid as recorded, though it looks odd there.
 - (-967, -948), Fort Mason: a planted median lies 18 cm above the car park round it, and a walker stands in it to the
   ankles. Seen in one picture of the page.
 - (-1060, -835) looking north-east, Fort Mason: the car park's asphalt and the grass run up the foot of the hill in
-  spikes, two sheets at different heights with a zigzag edge. To be looked at first.
+  spikes, two sheets at different heights with a zigzag edge. Likely cause: a lot that fills 80% of its rectangle is drawn as the whole rectangle
+  (`addParkingLot`), and this one's corner lies on the hill, 3 m above the lot.
 - The same place: grass blades grow through a paved strip beside the retaining wall.
 - (-1872, -768), Prado at Avila: a slit about 30 cm wide between two old walks that lie side by side.
 
