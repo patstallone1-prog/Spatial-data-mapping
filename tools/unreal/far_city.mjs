@@ -3,7 +3,8 @@
 // walked on.
 //
 //   node tools/unreal/far_city.mjs receive <raw folder> <port>
-//   node tools/unreal/far_city.mjs pack <raw folder> <out folder> "<ix:iz;...>"
+//   node tools/unreal/far_city.mjs pack <raw folder> <out folder> "<ix:iz;...>" [water.json ...]
+//        (the built city's own water: the landscape's rough shore gives way to it)
 
 import fs from "node:fs";
 import http from "node:http";
@@ -101,6 +102,28 @@ export function shore(tri) {
   const dry = tri.find((_, i) => !wet[i]);
   return tri.map((v, i) => (wet[i] && dry && v[1] < 0.6 ? [v[0], v[1] - SEA.under_m, v[2], dry[3], dry[4], dry[5], v[6], v[7]] : v));
 }
+//: Whether (x, z) is in a ring of [x, z].
+export function within(x, z, ring) {
+  let is = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) { const a = ring[i], b = ring[j]; if ((a[1] > z) !== (b[1] > z) && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) is = !is; }
+  return is;
+}
+//: The landscape's ground is laid 160 m at a step, and by the Marina it ran 150 m out over the bay: where the
+//: built city knows the water, a triangle is cut small (`step` m) and what lies on the water left out.
+export function offWater(tri, waters, step = 10) {
+  const box = [0, 2].flatMap((a) => [Math.min(tri[0][a], tri[1][a], tri[2][a]), Math.max(tri[0][a], tri[1][a], tri[2][a])]);
+  const near = waters.filter((w) => box[0] < w.box[1] && box[1] > w.box[0] && box[2] < w.box[3] && box[3] > w.box[2]);
+  if (!near.length) return [tri];
+  const n = Math.max(1, Math.ceil(Math.max(box[1] - box[0], box[3] - box[2]) / step)), at = (i, j) => tri[0].map((v, k) => v + ((tri[1][k] - v) * i + (tri[2][k] - v) * j) / n), small = [];
+  let wet = 0;
+  for (let i = 0; i < n; i += 1) for (let j = 0; j < n - i; j += 1) for (const t of j < n - i - 1 ? [[at(i, j), at(i + 1, j), at(i, j + 1)], [at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)]] : [[at(i, j), at(i + 1, j), at(i, j + 1)]]) {
+    const x = (t[0][0] + t[1][0] + t[2][0]) / 3, z = (t[0][2] + t[1][2] + t[2][2]) / 3;
+    if (near.some((w) => x > w.box[0] && x < w.box[1] && z > w.box[2] && z < w.box[3] && within(x, z, w.ring))) wet += 1; else small.push(t);
+  }
+  return wet ? small : [tri];
+}
+export const watersOf = (files) => files.flatMap((f) => JSON.parse(fs.readFileSync(f, "utf8")).bodies.map((b) => ({ ring: b.outline, box: [0, 1].flatMap((a) => [Math.min(...b.outline.map((p) => p[a])), Math.max(...b.outline.map((p) => p[a]))]) })));
+
 //: The sea past what is built, a flat sheet out to the horizon, a little under the bay's own waves.
 export function sea() {
   const out = [], at = (x, z) => [x, SEA.y, z, 1, 1, 1, x / 100, z / 100], s = SEA.step_m;
@@ -131,7 +154,9 @@ function receive(folder, port) {
   }).listen(port, "127.0.0.1");
 }
 
-function pack(raw, out, tiles) {
+function pack(raw, out, tiles, waterFiles = []) {
+  const waters = watersOf(waterFiles);
+  fs.rmSync(out, { recursive: true, force: true });
   const list = tiles.split(";").filter(Boolean).map((t) => t.split(":").map(Number)), built = new Set(list.map((t) => t.join(":"))), pieces = new Map(), counts = {};
   fs.mkdirSync(out, { recursive: true });
   for (const f of fs.readdirSync(raw).filter((n) => n.endsWith(".mesh")).sort()) {
@@ -144,7 +169,7 @@ function pack(raw, out, tiles) {
       const x = (tri[0][0] + tri[1][0] + tri[2][0]) / 3, z = (tri[0][2] + tri[1][2] + tri[2][2]) / 3, away = awayFrom(x, z, list);
       if (away > KEEP_M[m.kind]) continue;
       const size = m.kind === "land" ? 8000 : m.kind === "bridge" ? 16000 : pieceM(away), key = `${material}_${size}_${Math.floor(x / size)}_${Math.floor(z / size)}`;
-      for (const t of outsideBuilt(tri, built)) { if (!pieces.has(key)) pieces.set(key, { piece: new Piece(), size, material }); pieces.get(key).piece.add(t); counts[m.kind] = (counts[m.kind] || 0) + 1; }
+      for (const t of outsideBuilt(tri, built).flatMap((p) => (m.kind === "land" ? offWater(p, waters) : [p]))) { if (!pieces.has(key)) pieces.set(key, { piece: new Piece(), size, material }); pieces.get(key).piece.add(t); counts[m.kind] = (counts[m.kind] || 0) + 1; }
     }
   }
   const water = { piece: new Piece(), size: 8000, material: "far_sea" };
@@ -163,6 +188,6 @@ function pack(raw, out, tiles) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [what, a, b, c] = process.argv.slice(2);
-  if (what === "receive") receive(a, Number(b)); else if (what === "pack") pack(a, b, c); else { console.error("receive <raw> <port> | pack <raw> <out> <tiles>"); process.exit(2); }
+  const [what, a, b, c, ...waters] = process.argv.slice(2);
+  if (what === "receive") receive(a, Number(b)); else if (what === "pack") pack(a, b, c, waters); else { console.error("receive <raw> <port> | pack <raw> <out> <tiles>"); process.exit(2); }
 }

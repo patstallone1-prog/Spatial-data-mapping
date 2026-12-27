@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Piece, awayFrom, glb, outsideBuilt, readMesh, sea, shore, split } from "../tools/unreal/far_city.mjs";
+import { Piece, awayFrom, glb, offWater, outsideBuilt, readMesh, sea, shore, split, within } from "../tools/unreal/far_city.mjs";
 
 const v = (x, z, y = 1) => [x, y, z, 0.5, 0.5, 0.5, 0, 0];
 const area = (ts) => ts.reduce((s, [a, b, c]) => s + Math.abs((b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2])) / 2, 0);
@@ -49,3 +49,11 @@ test("open water is left to the sea's sheet, and a shore runs under it", () => {
 });
 
 test("the sea faces up", () => { for (const [a, b, c] of sea().slice(0, 2)) assert.ok((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 0); });
+
+test("the rough shore gives way where the built city knows the water", () => {
+  const ring = [[0, 0], [100, 0], [100, 100], [0, 100]], w = [{ ring, box: [0, 100, 0, 100] }];
+  assert.ok(within(50, 50, ring) && !within(150, 50, ring));
+  const t = [v(-100, 0), v(100, 0), v(-100, 200)], kept = offWater(t, w), wet = area([t]) - area(kept);
+  assert.ok(Math.abs(wet - 5000) < 300, String(wet));                         // half the square lies under it
+  assert.deepEqual(offWater([v(300, 300), v(310, 300), v(300, 310)], w).length, 1);
+});
