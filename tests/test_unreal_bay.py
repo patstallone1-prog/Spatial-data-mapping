@@ -33,3 +33,10 @@ def test_the_island_is_inside_and_the_marinas_water_is_not(monkeypatch):
     pond = {"surface_y": 3.1, "outline": [[-908, -1250], [-750, -1250], [-750, -1120]]}
     assert water.is_bay(aquatic) and not water.is_bay(pond)
     assert not (abs(ix + 829) < 100 and abs(iz + 1185) < 100)
+
+
+def test_only_the_shores_ground_goes_down(monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "tools/unreal"))
+    from seabed_setup import shore_piece
+    assert shore_piece("terrain_-8_-10") and shore_piece("terrain_1_-7")
+    assert not shore_piece("terrain_-8_-6") and not shore_piece("terrain_-8_2") and not shore_piece("terrain")

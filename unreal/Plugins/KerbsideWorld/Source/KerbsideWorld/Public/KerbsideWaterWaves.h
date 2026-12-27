@@ -27,4 +27,10 @@ public:
      *  in Unreal an ocean's spline is an island. (Left alone it is 512 m about the zone's middle.) */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Water")
     static bool SpreadBay(AWaterBody* Body, FVector2D Size);
+
+    /** A tile's ground, painted blue where the map has water and lying two centimetres under the sea,
+     *  let down there by DownCm to a sea bed the colour of wet sand (tools/unreal/seabed.mjs does the
+     *  same to a new export). Returns the corners let down; 0: no water in it, or done before. */
+    UFUNCTION(BlueprintCallable, Category="Kerbside|Water")
+    static int32 SinkWaterGround(class UStaticMesh* Mesh, float DownCm = 300.f, float ShoreCm = 60.f);
 };

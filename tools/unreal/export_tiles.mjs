@@ -43,6 +43,7 @@ import { DEFAULT_GROUND, REASONS, packGround, sampleGround } from "../../server/
 import { strokesFrom, linesFrom } from "./street_lines.mjs";
 import { spotFor, treeRecord, lanesFromWays, LAMP_LUMENS } from "./world_points.mjs";
 import { shoreRuns, waterBodies } from "./water_outlines.mjs";
+import { seabed } from "./seabed.mjs";
 import { archetypeOf } from "./ground_layers.mjs";
 import { closeSeams, seamAttributes } from "./pavement_seams.mjs";
 import { pavePits } from "./pavement_pits.mjs";
@@ -1028,7 +1029,9 @@ async function main() {
         if (flat !== o.geometry) flat.dispose();
         return;
       }
-      add(o.geometry, o.matrixWorld, material_of(o), named, o.renderOrder, into, indoors);
+      const ground = named === "terrain" ? seabed(o.geometry, o.matrixWorld.elements[13]) : o.geometry;
+      add(ground, o.matrixWorld, material_of(o), named, o.renderOrder, into, indoors);
+      if (ground !== o.geometry) ground.dispose();
     });
   };
   for (const root of roots) if (!roomGroups.includes(root)) cutRoot(root);
