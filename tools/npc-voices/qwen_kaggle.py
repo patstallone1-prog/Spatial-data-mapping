@@ -25,7 +25,7 @@ from voice_kaggle import cli, user  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 CITY = HERE.parents[1] / "docs" / "city"
-PROGRAMS = ("sliders.py", "qwen_voice.py", "voice.py", "refs.py", "record.py")
+PROGRAMS = ("sliders.py", "heard.py", "qwen_voice.py", "voice.py", "refs.py", "record.py")
 
 RUN = r'''
 import base64, glob, json, os, subprocess, sys, time, zlib
@@ -81,6 +81,9 @@ def coarse(group):
 def jobs(folder, passes=3):
     subprocess.run(["node", str(HERE / "cast.mjs"), str(folder / "jobs.json")], check=True, stdout=subprocess.DEVNULL)
     have = set(json.loads((folder / "have.json").read_text())) if (folder / "have.json").exists() else set()
+    for p in folder.glob("*/again.json"):          # (check_part.py: heard here and not good enough; the later take counts)
+        good = {f"{q['voice']}|{i}" for f in folder.glob("*/packs/packs.json") if (f.parents[1] / "taken").exists() and f.parents[1].name != p.parent.name and (f.parents[1] / "taken").stat().st_mtime > (p.parent / "taken").stat().st_mtime for q in json.loads(f.read_text()) for i in q["ids"]}
+        have -= set(json.loads(p.read_text())) - good
     all_ = [{**{k: j[k] for k in ("voice", "id", "text", "moment")}, "pack": coarse(j["group"]), "pass": j["pass"]} for j in json.loads((folder / "jobs.json").read_text()) if j["pass"] <= passes]
     # (Heard most, whoever plays: ordinary talk, counters, the telephone, orders of the police, and answers to what you choose.)
     table = json.loads((CITY / "voice-sliders.json").read_text())["moments"]
@@ -143,9 +146,14 @@ def index(folder):
     out, packs, seen = folder / "packs", [], set()
     out.mkdir(exist_ok=True)
     for part in sorted(folder.glob("*/packs/packs.json")):
+        not_good = set(json.loads((part.parents[1] / "again.json").read_text())) if (part.parents[1] / "again.json").exists() else set()
         for p in json.loads(part.read_text()):
-            if all((p["voice"], i) in seen for i in p["ids"]):
+            keep = [k for k, i in enumerate(p["ids"]) if (p["voice"], i) not in seen and f"{p['voice']}|{i}" not in not_good]
+            if not keep:
                 continue
+            if len(keep) < len(p["ids"]):
+                m = p["moments"]
+                p = {**p, "ids": [p["ids"][k] for k in keep], "at": [x for k in keep for x in p["at"][2 * k:2 * k + 2]], "moments": m if isinstance(m, str) else [m[k] for k in keep]}
             seen |= {(p["voice"], i) for i in p["ids"]}
             for ext in ("webm", "json"):
                 if (part.parent / f"{p['name']}.{ext}").exists():
@@ -181,7 +189,7 @@ if __name__ == "__main__":
         for name in json.loads((where / "jobs-sent.json").read_text()):
             if (where / name / "given.json").exists() and not (where / name / "taken").exists():
                 away |= set(json.loads((where / name / "given.json").read_text()))
-        left = [j for j in jobs(where, passes)[1] if f"{j['voice']}|{j['id']}" not in away][:int(hours * 5700)]          # (what an hour makes)
+        left = [j for j in jobs(where, passes)[1] if f"{j['voice']}|{j['id']}" not in away][:int(hours * 8000)]          # (what an hour makes)
         (where / rest[0]).mkdir(exist_ok=True)
         push(where, rest[0], "record", {"AT/jobs.json": json.dumps(left, ensure_ascii=False)}, int(hours * 3600), rest[1].split(","))
         (where / rest[0] / "given.json").write_text(json.dumps([f"{j['voice']}|{j['id']}" for j in left]))

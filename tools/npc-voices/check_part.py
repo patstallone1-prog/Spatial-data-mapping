@@ -1,7 +1,7 @@
 """What came back of a recording, looked at on this machine (docs/185): python check_part.py <folder> <name> [every]
 
-Every pack is opened and every n-th clip measured: loudness, silence at either end or inside, cut off, as long as the
-index says, with its jaw and words. Who it is and whether the words are right was judged where it was made (made.jsonl)."""
+Every clip is looked at: silence inside, cut off, clipping, its jaw and words, as long as the index says; the loudness of
+every n-th. What will not do goes in again.json, and a later part says it again. Who it is and whether the words are right was judged where it was made (made.jsonl)."""
 import collections
 import json
 import subprocess
@@ -36,11 +36,11 @@ for q in judged:
     by[q["v"]].append(q["as"] == q["v"])
 print("  lowest:", ", ".join(f"{v} {np.mean(l):.2f} of {len(l)}" for v, l in sorted(by.items(), key=lambda q: np.mean(q[1]))[:6]))
 print("  left out for:", dict(collections.Counter(seen[k][-1]["why"] for k in set(seen) - have)))
-n, levels, bad, seconds = 0, [], [], 0.0
+n, levels, bad, again, seconds = 0, [], [], [], 0.0
 for p in packs:
     web, meta = at / "packs" / f"{p['name']}.webm", json.loads((at / "packs" / f"{p['name']}.json").read_text())
     seconds += sum(p["at"][1::2])
-    mine = [i for i in range(len(p["ids"])) if (n + i) % every == 0]
+    mine = range(len(p["ids"]))
     n += len(p["ids"])
     for i in p["ids"]:
         if not meta.get(i, {}).get("jaw") or not meta[i].get("words"):
@@ -52,17 +52,21 @@ for p in packs:
         bad.append((p["name"], "", "pack shorter than its index"))
     for i in mine:
         x = a[int(p["at"][2 * i] * VO.RATE):int((p["at"][2 * i] + p["at"][2 * i + 1]) * VO.RATE)]
-        level = VO.loudness(x)
-        levels.append(level)
+        level = VO.loudness(x) if (n + i) % every == 0 else -16
+        if (n + i) % every == 0:
+            levels.append(level)
         r = np.array([np.sqrt(np.mean(x[k:k + 240] ** 2)) for k in range(0, len(x) - 240, 240)])
         quiet, run, most = r < r.max() * .03, 0, 0
         for q in quiet:
             run = run + 1 if q else 0
             most = max(most, run)
-        why = [w for w, yes in (("loudness", abs(level + 16) > 1.5 and len(x) > .6 * VO.RATE), ("silence", most > 120), ("cut off", r[-3:].min() > r.max() * .2), ("clipping", np.abs(x).max() > .999)) if yes]
+        why = [w for w, yes in (("loudness", abs(level + 16) > 1.5 and len(x) > .6 * VO.RATE), ("silence", most > 120), ("cut off", r[-3:].min() > r.max() * .2), ("clipping", (np.abs(x) > 1).sum() > 24)) if yes]
         if why:
+            if set(why) & {"cut off", "silence", "clipping"}:
+                again.append(f"{p['voice']}|{p['ids'][i]}")
             bad.append((p["name"], p["ids"][i], f"{', '.join(why)} ({level:.1f} LUFS, {most / 100:.1f} s still)"))
+(at / "again.json").write_text(json.dumps(again))          # (not counted as done: said again by a later part)
 size = sum(f.stat().st_size for f in (at / "packs").iterdir())
-print(f"{len(packs)} packs, {seconds / 3600:.2f} h, {size / 1e6:.0f} MB; {len(levels)} clips measured: {np.median(levels):.1f} LUFS (from {np.quantile(levels, .02):.1f} to {np.quantile(levels, .98):.1f}); {len(bad)} to look at")
+print(f"{len(packs)} packs, {seconds / 3600:.2f} h, {size / 1e6:.0f} MB; {len(levels)} clips measured: {np.median(levels):.1f} LUFS (from {np.quantile(levels, .02):.1f} to {np.quantile(levels, .98):.1f}); {len(bad)} to look at, {len(again)} to be said again")
 for b in bad[:12]:
     print("  ", *b)

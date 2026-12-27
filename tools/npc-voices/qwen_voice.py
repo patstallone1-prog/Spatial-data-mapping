@@ -7,7 +7,6 @@
 3. The Base model says every line from the anchor or a reference, their features worked out once, many lines at a time.
 4. Each clip is heard again by a recogniser: right words, no noise after them, no long silence; done again once if not.
 """
-import difflib
 import re
 import time
 
@@ -15,31 +14,10 @@ import librosa
 import numpy as np
 import torch
 
+from heard import allowed, wrong
+
 RATE = 24000
 ANCHOR = "I come through here most days. It's not a bad walk, if you don't mind the hill."
-SWAPS = (("god damn", "goddamn"), ("all right", "alright"), ("okay", "ok"), ("\u2019", "'"), ("gonna", "going to"), ("wanna", "want to"), ("gotta", "got to"), ("'em", "them"), ("mister", "mr"), ("yeah", "yeah"))
-NUM = {w: str(i) for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve".split())}
-
-
-def norm(s):
-    s = s.lower()
-    for a, b in SWAPS:
-        s = s.replace(a, b)
-    return [NUM.get(w, w) for w in re.sub(r"[^a-z0-9 ]", " ", s.replace("'", "")).split()]
-
-
-def wrong(want, heard):
-    """Share of the words that did not come through; a word joined, split or spelt otherwise is not wrong."""
-    a, b = norm(want), norm(heard)
-    if "".join(a) == "".join(b):
-        return 0.0
-    d = list(range(len(b) + 1))
-    for i, x in enumerate(a, 1):
-        p, d[0] = d[0], i
-        for j, y in enumerate(b, 1):
-            same = x == y or difflib.SequenceMatcher(None, x, y).ratio() >= .8
-            p, d[j] = d[j], min(d[j] + 1, d[j - 1] + 1, p + (not same))
-    return round(d[-1] / max(1, len(a)), 3)
 
 
 class Ears:
@@ -147,7 +125,7 @@ def tidy(a, words):
     rms = np.array([np.sqrt(np.mean(a[i:i + hop] ** 2)) for i in range(0, len(a), hop)])
     floor, end = max(.006, rms.max() * .05), words[-1][2]
     k = int(end * 100)
-    while k < len(rms) and rms[k] > floor and k < (end + .45) * 100:       # (the word's own tail rings out)
+    while k < len(rms) and rms[k] > floor and k < (end + .9) * 100:       # (the word's own tail rings out)
         k += 1
     head, tail = max(0, int((words[0][1] - .12) * RATE)), min(len(a), int((k + 6) * hop))
     cut = head / RATE + (len(a) - tail) / RATE
@@ -157,7 +135,7 @@ def tidy(a, words):
 def fault(text, a, words, heard, lead=0.0):
     """Why a clip will not do, or None: wrong words, too long or short for them, a hole in it, noise left at the end."""
     n, length = len(text.split()), len(a) / RATE
-    if wrong(text, heard) > (.12 if n > 4 else .0 if n < 3 else .26):
+    if wrong(text, heard) > allowed(n):
         return "words"
     if not words:
         return "not aligned"
@@ -167,6 +145,9 @@ def fault(text, a, words, heard, lead=0.0):
         return "silence"
     if np.abs(a).max() < .01 or not np.isfinite(a).all():
         return "no sound"
+    last = [np.sqrt(np.mean(a[len(a) - k * 240:len(a) - (k - 1) * 240 or None] ** 2)) for k in (1, 2, 3)]
+    if min(last) > .2 * max(np.sqrt(np.mean(a[i:i + 240] ** 2)) for i in range(0, len(a) - 240, 240)):
+        return "cut off"
     return None
 
 
