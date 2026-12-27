@@ -343,7 +343,15 @@ bool AKerbsideTraffic::StopAtEdge(APlayerController* Player, AWheeledVehiclePawn
     const float Speed = Going.Size();
     const bool bBack = Player->IsInputKeyDown(EKeys::S) || Player->IsInputKeyDown(EKeys::Down);
     const FVector2D Way = Speed > 60.f ? Going.GetSafeNormal() : bBack ? -Nose : Nose;
-    if (Edge->Holds(At + Way * AKerbsideWorldEdge::StoppingCm(Speed))) return false;
+    if (Edge->Holds(At + Way * AKerbsideWorldEdge::StoppingCm(Speed)))
+    {
+        // Ground that is still being read ahead: braked and held, you stay in, and it goes on when that is in.
+        if (!AKerbsideWalker::IsComingAhead(GetWorld(), Car->GetActorLocation(), Way, AKerbsideWorldEdge::StoppingCm(Speed))) return false;
+        Move->SetThrottleInput(0.f);
+        Move->SetHandbrakeInput(true);
+        Move->SetBrakeInput(Move->GetForwardSpeed() > 100.f ? 1.f : 0.f);
+        return true;
+    }
     // (Parked facing it: got into again, it may stand there till a pedal is pressed, and back away.)
     const bool bPedal = bBack || Player->IsInputKeyDown(EKeys::W) || Player->IsInputKeyDown(EKeys::Up);
     if (Speed < 60.f && !bPedal && !bStoppingAtEdge) return false;

@@ -1,6 +1,6 @@
 """Every place a street turns, measured along the road's own edge (docs/183).
 
-    edge_audit.py <shapes folder> <roads.json> [--out rows.json] [--jobs 3]
+    edge_audit.py <shapes folder> <roads.json> [--out rows.json] [--jobs 3] [--drawn <shapes folder>]
 
 corner_audit.py measures from a corner's two old kerb lines and so skips a bend, a fork or a corner without them. This one
 asks nothing of the kerbs: ``roads.json`` (tools/dev/trial_roads.mjs) says where the road is, and in a circle of 8 m about
@@ -10,6 +10,10 @@ every corner the page knows it counts, 5 cm a picture point:
   gap    walk meeting the road at a drop of more than 4 cm with no kerb between (m)
   pads   warning pads standing in the road, more than 40 cm from its edge (m2)
   step   jumps of 4.5 to 40 cm in 5 inside the walk (m)
+
+``--drawn``: the ground as the page drew it before. Where roads.json is a copy taken off that drawing it may be wrong, and
+a fault found there the copy's own: ``copy`` is how much of the road as drawn lies outside it, or of it where no road is
+drawn, within 8 m (m2). A faulty place over COPY_M2 is counted apart, as one to be looked at on the page itself.
 """
 from __future__ import annotations
 
@@ -26,6 +30,7 @@ from tools.dev import corner_audit as A
 
 LIMITS = {"pads": 0.1, "out": 0.15, "pit": 0.2, "gap": 0.4, "step": 0.6}
 PX, HALF, REACH = A.PX, A.HALF, 8.0
+COPY_M2 = 0.75
 
 
 class Roads:
@@ -114,13 +119,30 @@ def measure(x: float, z: float, tiles: A.Tiles, roads: Roads):
     return {**{k: round(float(v), 3) for k, v in row.items()}, "x": x, "z": z}
 
 
+def copy_wrong(x: float, z: float, drawn: A.Tiles, roads: Roads) -> float:
+    """How far the road's copy is from the road as drawn at this place (m2), slivers under 30 cm across left out."""
+    got = drawn.near(x, z, HALF)
+    if got is None:
+        return 0.0
+    _, what = A.picture(*got, x, z); road = roads.mask(x, z); n = len(road)
+    gz, gx = np.meshgrid((np.arange(n) + 0.5) * PX - HALF, (np.arange(n) + 0.5) * PX - HALF, indexing="ij")
+    # (A walk laid over the road says nothing about the road under it.)
+    differs = ((what == A.ROAD) & ~road) | (np.isin(what, (A.NONE, A.LOW, A.OTHER)) & road)
+    return float((ndimage.binary_opening(differs, iterations=3) & (np.hypot(gx, gz) < REACH)).sum() * PX * PX)
+
+
 def _some(job):
-    folder, roads, places = job
-    tiles, r = A.Tiles(folder), Roads(roads)
-    return [measure(*p, tiles, r) for p in places]
+    folder, roads, places, drawn = job
+    tiles, r, d = A.Tiles(folder), Roads(roads), A.Tiles(drawn) if drawn else None
+    rows = [measure(*p, tiles, r) for p in places]
+    if d:
+        for p, row in zip(places, rows):
+            if isinstance(row, dict) and any(row[k] > most for k, most in LIMITS.items()):
+                row["copy"] = round(copy_wrong(*p, d, r), 2)
+    return rows
 
 
-def audit(folder: Path, roads: Path, jobs: int = 3) -> dict:
+def audit(folder: Path, roads: Path, jobs: int = 3, drawn: Path | None = None) -> dict:
     have = {tuple(map(int, f.name[7:-7].split("_"))) for f in folder.glob("ground_*.bin.gz")}
     found = json.loads(gzip.decompress((folder / "corners.json.gz").read_bytes()))["corners"]
     here = sorted((c["x"], c["z"]) for c in found if (int(c["x"] // 250), int(c["z"] // 250)) in have)
@@ -129,7 +151,7 @@ def audit(folder: Path, roads: Path, jobs: int = 3) -> dict:
         if not any(math.hypot(p[0] - q[0], p[1] - q[1]) < 3 for q in places[-60:]):
             places.append(p)
     places.sort(key=lambda p: (p[0] // 250, p[1] // 250))
-    sets = [(folder, roads, places[i:i + 30]) for i in range(0, len(places), 30)]
+    sets = [(folder, roads, places[i:i + 30], drawn) for i in range(0, len(places), 30)]
     if jobs > 1:
         with Pool(jobs) as pool:
             got = [r for rows in pool.imap(_some, sets) for r in rows]
@@ -138,16 +160,17 @@ def audit(folder: Path, roads: Path, jobs: int = 3) -> dict:
     rows = [r for r in got if isinstance(r, dict)]
     for r in rows:
         r["bad"] = [k for k, most in LIMITS.items() if r[k] > most]
-    return {"places": len(places), "measured": len(rows), "bad": sum(bool(r["bad"]) for r in rows), "messy": sum(bool(set(r["bad"]) - {"gap"}) for r in rows),
+    real = {} if drawn is None else {"real": sum(bool(r["bad"]) and r["copy"] <= COPY_M2 for r in rows), "copy": sum(bool(r["bad"]) and r["copy"] > COPY_M2 for r in rows)}
+    return {**real, "places": len(places), "measured": len(rows), "bad": sum(bool(r["bad"]) for r in rows), "messy": sum(bool(set(r["bad"]) - {"gap"}) for r in rows),
             "by": dict(Counter(k for r in rows for k in r["bad"])), "sum": {k: round(sum(r[k] for r in rows), 1) for k in LIMITS},
             "not_measured": dict(Counter(r for r in got if isinstance(r, str))), "rows": rows}
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("folder", type=Path); ap.add_argument("roads", type=Path); ap.add_argument("--out", type=Path); ap.add_argument("--jobs", type=int, default=3)
+    ap.add_argument("folder", type=Path); ap.add_argument("roads", type=Path); ap.add_argument("--out", type=Path); ap.add_argument("--jobs", type=int, default=3); ap.add_argument("--drawn", type=Path)
     o = ap.parse_args()
-    got = audit(o.folder, o.roads, o.jobs)
+    got = audit(o.folder, o.roads, o.jobs, o.drawn)
     if o.out:
         o.out.write_text(json.dumps(got))
     print(json.dumps({k: v for k, v in got.items() if k != "rows"}))

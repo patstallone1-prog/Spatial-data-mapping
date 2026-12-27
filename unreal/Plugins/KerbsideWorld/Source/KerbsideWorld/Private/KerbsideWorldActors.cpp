@@ -512,6 +512,26 @@ bool AKerbsideWalker::StreetOver(const UWorld* World, const FVector& Feet, float
     return AKerbsideLiveCity::FindGround(World, Feet + FVector(0.0, 0.0, 180.0), 180.f, OutZ) && IsSunk(Feet.Z, OutZ);
 }
 
+bool AKerbsideWalker::IsComing(const UWorld* World, const FVector& At)
+{
+    float Z = 0.f;
+    if (!World || AKerbsideLiveCity::FindGround(World, At + FVector(0.0, 0.0, 300.0), 1500.f, Z) || AKerbsideLiveCity::FindGround(World, FVector(At.X, At.Y, 40000.0), 80000.f, Z)) return false;
+    const UWorldPartitionSubsystem* Tiles = World->GetSubsystem<UWorldPartitionSubsystem>();
+    if (!Tiles) return false;
+    FWorldPartitionStreamingQuerySource Here(At);
+    Here.Radius = 100.f; Here.bUseGridLoadingRange = false;
+    return !Tiles->IsStreamingCompleted(EWorldPartitionRuntimeCellState::Activated, { Here }, false);
+}
+
+bool AKerbsideWalker::IsComingAhead(const UWorld* World, const FVector& From, const FVector2D& Way, float FarCm)
+{
+    for (float Far = FMath::Min(80.f, FarCm); ; Far = FMath::Min(Far + 250.f, FarCm))
+    {
+        if (IsComing(World, From + FVector(Way * Far, 0.0))) return true;
+        if (Far >= FarCm) return false;
+    }
+}
+
 void AKerbsideWalker::KeepOnGround(float Dt)
 {
     UCharacterMovementComponent* Move = GetCharacterMovement();
@@ -569,7 +589,8 @@ void AKerbsideWalker::KeepOnGround(float Dt)
             SafeAt = FVector2D(Here); SafeZ = Here.Z; bSafe = true;
         }
     }
-    else if (bSafe && !bIndoorsBelow && Move->IsFalling() && Here.Z < SafeZ - 2500.f)
+    // (Off ground that is not in yet: at once, not after twenty-five metres of falling.)
+    else if (bSafe && !bIndoorsBelow && Move->IsFalling() && (Here.Z < SafeZ - 2500.f || (Here.Z < SafeZ - 150.f && IsComing(GetWorld(), Here))))
     {
         UE_LOG(LogTemp, Display, TEXT("Kerbside walker: fell off the city at %s, put back"), *Here.ToCompactString());
         StandAt(SafeAt, Heading, false);
@@ -856,6 +877,9 @@ void AKerbsideWalker::Steer(float Dt)
     const float Fresh = Play && Play->IsSpent() ? WalkCmPerSecond * Play->SlowShare() : Pace;
     Move->MaxWalkSpeed = Fresh * FMath::Max(Share, .06f);
     Move->MaxSwimSpeed = Pace * .5f;
+    // Ground that is still being read is not walked on to: you stop short of it as if the key were let go, and go on when it is in.
+    if (Share > 0.f && !bIndoorsBelow && Move->IsMovingOnGround()
+        && IsComingAhead(GetWorld(), GetActorLocation(), FVector2D(FMath::Cos(FMath::DegreesToRadians(Going)), FMath::Sin(FMath::DegreesToRadians(Going))), LookAheadCm(GetVelocity().Size2D()))) Share = 0.f;
     if (Share > 0.f)
     {
         // Swimming, the way is where you look: down dives, up comes back to the surface.

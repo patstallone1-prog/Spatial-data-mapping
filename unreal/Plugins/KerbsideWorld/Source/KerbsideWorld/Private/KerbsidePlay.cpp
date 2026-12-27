@@ -154,6 +154,10 @@ void AKerbsideCar::Tick(float DeltaSeconds)
                 if (FMath::Abs(Speed) < 60.f) Edge->Say();
             }
         }
+        // Nor on to ground that is still being read: it stands and goes on when that is in.
+        const float Way = FMath::Abs(Speed) > 30.f ? FMath::Sign(Speed) : Brake > 0.f ? -1.f : 1.f;
+        if ((Throttle > 0.f || Brake > 0.f || FMath::Abs(Speed) > 30.f)
+            && AKerbsideWalker::IsComingAhead(GetWorld(), GetActorLocation(), FVector2D(GetActorForwardVector()) * Way, AKerbsideWorldEdge::StoppingCm(FMath::Abs(Speed)))) bHand = true;
     }
     else if (bStood && Speed == 0.f) return;
     Steering = FMath::FInterpTo(Steering, Steer, Dt, 6.f);

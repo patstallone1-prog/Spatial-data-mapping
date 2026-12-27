@@ -117,6 +117,13 @@ public:
     static bool IsSunk(float FeetZ, float GroundZ) { return GroundZ - FeetZ > 60.f && GroundZ - FeetZ < 170.f; }
     /** The city's ground through the body of whoever stands at ``Feet``: never a car, a table or a floor, which are no ground of the city's. */
     static bool StreetOver(const UWorld* World, const FVector& Feet, float& OutZ);
+    /** Whether there is no ground at a place yet, and its part of the city is still being read: nobody goes on to it till
+        it is in. False the moment it is, and where nothing more is coming. */
+    static bool IsComing(const UWorld* World, const FVector& At);
+    /** The same anywhere on the way ahead, as far as ``FarCm``. */
+    static bool IsComingAhead(const UWorld* World, const FVector& From, const FVector2D& Way, float FarCm);
+    /** How far ahead whoever goes so fast (cm/s) looks for it: a jump's length, and room to stop as when the key is let go. Pure. */
+    static float LookAheadCm(float Speed) { return 80.f + Speed * .8f; }
     /** Set down at once in a room under the city (a courtroom): it needs no ground of the city's. */
     void StandIn(const FVector& Feet, float Yaw);
     /** In someone's hands (KerbsidePlay.h): walked to ``At`` and turned to ``Yaw`` by them, doing HeldAct. */

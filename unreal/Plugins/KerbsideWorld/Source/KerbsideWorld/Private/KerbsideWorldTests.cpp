@@ -431,6 +431,8 @@ bool FKerbsideWorldEdgeWalls::RunTest(const FString& Parameters)
     TestTrue(TEXT("Held while tiles come in"), AKerbsideWalker::KeepWaiting(45.f, 0.f));
     TestFalse(TEXT("Not for ever"), AKerbsideWalker::KeepWaiting(130.f, 0.f));
     TestFalse(TEXT("Nor where nothing more is coming"), AKerbsideWalker::KeepWaiting(9.f, 8.5f));
+    TestTrue(TEXT("A running jump's length is looked over"), AKerbsideWalker::LookAheadCm(AKerbsideWalker::SprintCmPerSecond) > AKerbsideWalker::SprintCmPerSecond * 2.f * 315.f / 980.f + 60.f);
+    TestFalse(TEXT("No city being read: nothing holds you"), AKerbsideWalker::IsComingAhead(nullptr, FVector::ZeroVector, FVector2D(1.0, 0.0), 500.f));
     int32 Code = 0;
     for (const int32 Arrow : {0, 0, 0, 1, 1, 2, 3, 2, 3}) Code = AKerbsideWalker::CodeNext(Code, Arrow);
     TestEqual(TEXT("The arrows' code, begun with one up too many"), Code, 8);
