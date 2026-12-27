@@ -2,7 +2,9 @@
 """The script recorded by invented people on Kaggle's free cards, an hour at a time (docs/185).
 
     qwen_kaggle.py people <folder> <name> [hours]             the people themselves, measured, and a sample to be listened to
-    qwen_kaggle.py record <folder> <name> <refs name> [hours] [passes]   what is not in <folder>/have.json yet, most heard first
+    qwen_kaggle.py ways <folder> <name> <refs name> <hours> <mood,mood>      these moods from their clip and told in words: the better kept
+    qwen_kaggle.py record <folder> <name> <refs name> [hours] [passes]   what is not in <folder>/have.json yet, most heard first; two may
+                                                              wait at once. <refs name>,<older refs name>: robbed and clipped from the older
     qwen_kaggle.py status <folder>
     qwen_kaggle.py fetch <folder> [name]                      packs and logs brought here, have.json made longer
     qwen_kaggle.py index <folder>                             packs/npc-voices.json: every part's packs in one index
@@ -34,7 +36,7 @@ for name, text in json.loads(zlib.decompress(base64.b64decode(DATA))).items():
     os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w").write(text)
 def sh(c):
     r = subprocess.run(c, shell=True, capture_output=True, text=True); print(f"[{time.time() - T0:.0f}s] {c[:120]} -> {r.returncode} {(r.stdout + r.stderr)[-6000:].strip()}", flush=True); return r.returncode
-os.environ.update(HF_HOME="/tmp/hf", UV_CACHE_DIR="/tmp/uv", PYTHONUNBUFFERED="1", TOKENIZERS_PARALLELISM="false", OMP_NUM_THREADS="2", KERBSIDE_VOICES=AT, KERBSIDE_UNTIL=str(T0 + LIMIT - 420), KERBSIDE_TAG=TAG)
+os.environ.update(HF_HOME="/tmp/hf", UV_CACHE_DIR="/tmp/uv", PYTHONUNBUFFERED="1", TOKENIZERS_PARALLELISM="false", OMP_NUM_THREADS="2", KERBSIDE_VOICES=AT, KERBSIDE_UNTIL=str(T0 + LIMIT - (150 if KIND == "remake" else 420)), KERBSIDE_TAG=TAG)
 sh("nvidia-smi -L; pip install -q uv; (apt-get install -y -q sox libsox-fmt-all >/dev/null 2>&1; which sox ffmpeg)")
 sh("uv venv -q --python 3.11 /tmp/v && uv pip install -q --python /tmp/v/bin/python torch==2.8.0 torchaudio==2.8.0 qwen-tts==0.1.1 librosa soundfile soxr onnxruntime 'huggingface_hub<1'")
 n = int(subprocess.run("nvidia-smi -L | wc -l", shell=True, capture_output=True, text=True).stdout or 1)
@@ -42,6 +44,7 @@ if KIND in ("record", "remake"):          # (the newest people; those before the
     found = sorted(glob.glob("/kaggle/input/**/refs.tar", recursive=True), key=lambda p: b'"before"' in subprocess.run(["tar", "xOf", p, "refs/refs.json"], capture_output=True).stdout)
     sh(f"tar xf {found[-1]} -C {AT} && ls {AT}/refs | wc -l")
     if len(found) > 1: sh(f"mkdir -p {AT}/old && tar xf {found[0]} -C {AT}/old && echo [] > {AT}/old/jobs.json")
+    if len(found) > 1 and KIND == "record": sh(f"{py} {R}/tools/npc-voices/refs.py {AT} stronger")
 def both(*a, at=AT):
     ps = []
     for i in range(n):
@@ -53,7 +56,7 @@ if KIND == "people":
     both("record", "first"); print("STEADY" if sh(f"{py} {R}/tools/npc-voices/record.py {AT} steady") == 0 else "NOT STEADY", flush=True); sh(f"cp {AT}/sample.* {W}/"); sh(f"{py} {R}/tools/npc-voices/record.py {AT} pack"); sh(f"tar cf {W}/packs.tar -C {AT} packs")
     go = False          # (the sample is listened to before anything is recorded)
 if KIND == "remake":
-    both("refs", "moods"); sh(f"{py} {R}/tools/npc-voices/refs.py {AT} join")
+    if len(json.load(open(f"{AT}/redo.json"))): both("refs", "moods"); sh(f"{py} {R}/tools/npc-voices/refs.py {AT} join")
     for way in ("mood", "told"): os.environ["KERBSIDE_WAY"] = way; both("record", "first")
     os.environ.pop("KERBSIDE_WAY"); sh(f"{py} {R}/tools/npc-voices/refs.py {AT} settle"); sh(f"tar cf {W}/refs.tar -C {AT} refs")
     # (Chosen by those lines: so it is measured on others.)
@@ -93,9 +96,8 @@ def tests(list_, skip=0, n=3):
     return few
 
 
-#: What is remade now: voices in all their moods, and moods in all voices. SETTLED: tried both ways before. OTHERS: who
-#: might speak for the player instead, measured on the same lines.
-WEAK, WANDER, SETTLED, OTHERS = ("player_m",), ("angry",), ("f_edie", "f_wren", "m_arlo"), ("m_grant", "m_cal", "m_sam")
+#: What was tried both ways before (all their moods): not tried again.
+SETTLED = ("f_edie", "f_wren", "m_arlo", "player_m")
 
 
 def push(folder, name, kind, files, seconds, sources=()):
@@ -163,21 +165,24 @@ if __name__ == "__main__":
         need = sorted({(j["voice"], j["moment"]) for j in all_})
         few = tests(left)
         push(where, rest[0], "people", {"AT/need.json": json.dumps(need), "AT/jobs.json": json.dumps(few, ensure_ascii=False)}, int(float(rest[1] if len(rest) > 1 else 1.5) * 3600))
-    elif do == "remake":          # (the moods that are taken for somebody else: every one of WEAK, and WANDER in everybody)
-        all_, _ = jobs(where)
-        table = json.loads((CITY / "voice-sliders.json").read_text())["moments"]
-        redo = sorted({(j["voice"], table[j["moment"]].get("ref", j["moment"])) for j in all_ if table[j["moment"]].get("ref", j["moment"]) != "calm" and (j["voice"] in WEAK or j["moment"] in WANDER and j["voice"] not in SETTLED)})
-        few = [j for j in tests(all_) if (j["voice"], table[j["moment"]].get("ref", j["moment"])) in set(redo) and j["voice"] not in WEAK]
-        few += [j for j in tests(all_, 0, 8) if j["voice"] in WEAK]
-        # (Measured on lines nothing was chosen by, and a voice much heard on many: for the others who might have it, its own lines.)
-        many = [j for j in tests(all_, 8, 12) if j["voice"] in WEAK]
-        check = [j for j in tests(all_, 6) if j["moment"] in WANDER and j["voice"] not in WEAK] + many + [{**j, "voice": v, "id": f"{j['id']}~{v}"} for v in OTHERS for j in many]
-        print(len(redo), "moods,", len(few), "lines, twice, then", len(check))
-        push(where, rest[0], "remake", {"AT/need.json": json.dumps(sorted({(j["voice"], j["moment"]) for j in all_})), "AT/redo.json": json.dumps(redo), "AT/jobs.json": json.dumps(few, ensure_ascii=False), "AT/check.json": json.dumps(check, ensure_ascii=False)}, int(float(rest[2] if len(rest) > 2 else 1) * 3600), rest[1].split(","))
+    elif do == "ways":          # (these moods both ways for everybody, the better one kept, and measured on other lines)
+        all_, moods = jobs(where)[0], rest[3].split(",")
+        few = [j for j in tests(all_) if j["moment"] in moods and j["voice"] not in SETTLED]
+        check = [j for j in tests(all_, 6) if j["moment"] in moods]
+        print(len(few), "lines, twice, then", len(check))
+        push(where, rest[0], "remake", {"AT/need.json": "[]", "AT/redo.json": "[]", "AT/jobs.json": json.dumps(few, ensure_ascii=False), "AT/check.json": json.dumps(check, ensure_ascii=False)}, int(float(rest[2]) * 3600), rest[1].split(","))
     elif do == "record":
         hours, passes = float(rest[2]) if len(rest) > 2 else 1.0, int(rest[3]) if len(rest) > 3 else 3
-        left = jobs(where, passes)[1][:int(hours * 22000)]          # (more than an hour can make)
-        push(where, rest[0], "record", {"AT/jobs.json": json.dumps(left, ensure_ascii=False)}, int(hours * 3600), [rest[1]])
+        # (What a part still away was given is left to it, so two may wait at once; what it does not make comes back here.)
+        away = set()
+        for name in json.loads((where / "jobs-sent.json").read_text()):
+            if (where / name / "given.json").exists() and not (where / name / "taken").exists():
+                away |= set(json.loads((where / name / "given.json").read_text()))
+        left = [j for j in jobs(where, passes)[1] if f"{j['voice']}|{j['id']}" not in away][:int(hours * 5700)]          # (what an hour makes)
+        (where / rest[0]).mkdir(exist_ok=True)
+        push(where, rest[0], "record", {"AT/jobs.json": json.dumps(left, ensure_ascii=False)}, int(hours * 3600), rest[1].split(","))
+        (where / rest[0] / "given.json").write_text(json.dumps([f"{j['voice']}|{j['id']}" for j in left]))
+        print(len(left), "clips given;", len(away), "with parts still away")
     elif do == "fetch":
         fetch(where, *rest)
     elif do == "index":

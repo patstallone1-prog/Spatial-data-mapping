@@ -40,7 +40,7 @@ was well acted by somebody else. So:
 2. The Base model says a few words in each mood from the anchor, several times over. The one that is both like the anchor, by a
    speaker-recognition model, and moved in pitch as the mood should be, is kept as the mood's *reference*.
 3. The Base model says every line from the anchor or the mood's reference, many at a time. For some moods it is steadier from the anchor with the
-   mood told in words; `remake` tries both and keeps the better one for that voice and mood.
+   mood told in words; `ways` tries both and keeps the better one for that voice and mood.
 
 Before anything is recorded, a session says three lines in every voice and mood and prints how often a clip is recognised as its own person
 among all of them. It also makes a sample to be listened to.

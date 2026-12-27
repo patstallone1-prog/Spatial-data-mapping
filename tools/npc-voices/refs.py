@@ -4,6 +4,7 @@
     refs.py <folder> choose             one of them each: pitched as somebody of that sex and age, and unlike all the others
     CARD=0 refs.py <folder> moods       that person in each mood they are needed in, several times over; the best kept
     refs.py <folder> join               refs/refs.json
+    refs.py <folder> stronger           "robbed" and "clipped" from the clips of the people before the remake (old/): more acted, less steady
     refs.py <folder> settle             after a remake (redo.json) said both ways: from the mood's clip, or from the calm one told how
 """
 import json
@@ -192,5 +193,22 @@ def settle():
     print(f"remade: named right {np.mean([q[1] > 0 for q in whole]):.2f} of {len(whole)}; told how in", sum(q["how"] == "told" for q in refs["moments"].values()), "of", len(refs["moments"]))
 
 
+STRONGER = ("robbed", "clipped")
+
+
+def stronger():
+    """The other choice: these moods from their first clips."""
+    refs, old, n = json.loads((AT / "refs" / "refs.json").read_text()), json.loads((AT / "old" / "refs" / "refs.json").read_text())["moments"], 0
+    for key, q in old.items():
+        voice, m = key.split(".")
+        clip = AT / "old" / "refs" / f"{key}.flac"
+        if m in STRONGER and voice in S.table()["voices"] and q["how"] != "told" and clip.exists():
+            (AT / "refs" / clip.name).write_bytes(clip.read_bytes())
+            refs["moments"][key] = q
+            n += 1
+    (AT / "refs" / "refs.json").write_text(json.dumps(refs))
+    print(f"stronger: {n} clips of {', '.join(STRONGER)} from before the remake")
+
+
 if __name__ == "__main__":
-    {"anchors": anchors, "choose": choose, "moods": moods, "join": join, "settle": settle}[sys.argv[2]]()
+    {"anchors": anchors, "choose": choose, "moods": moods, "join": join, "settle": settle, "stronger": stronger}[sys.argv[2]]()
