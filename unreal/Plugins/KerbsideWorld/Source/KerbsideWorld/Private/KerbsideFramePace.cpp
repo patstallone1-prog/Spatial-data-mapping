@@ -1,5 +1,6 @@
 #include "KerbsideFramePace.h"
 
+#include "DistanceFieldAtlas.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/App.h"
@@ -174,9 +175,26 @@ FString UKerbsideFramePace::StopsSoFar() const
     return Out;
 }
 
+void UKerbsideFramePace::ClearWhenQuiet(float DeltaTime)
+{
+    // Memory is cleared of what was left behind while files are read (install_runtime.py turns that on). But in the
+    // editor a mesh seen for the first time has its light shape built in the background, up to half a minute long, and
+    // clearing waits for one it is to throw away: stops of 0.5 to 6.7 s (docs/183). So not while any is being built,
+    // for three minutes at most: then memory matters more.
+    static IConsoleVariable* Clearing = IConsoleManager::Get().FindConsoleVariable(TEXT("gc.PerformGCWhileAsyncLoading"));
+    if (!Clearing || (!bClearingHeld && Clearing->GetInt() == 0)) return;
+    const bool bBuilding = GDistanceFieldAsyncQueue && GDistanceFieldAsyncQueue->GetNumOutstandingTasks() > 0;
+    BuildingFor = bBuilding ? BuildingFor + DeltaTime : 0.f;
+    const bool bHold = bBuilding && BuildingFor < 180.f;
+    if (bHold == bClearingHeld) return;
+    bClearingHeld = bHold;
+    Clearing->SetWithCurrentPriority(bHold ? 0 : 1);
+}
+
 void UKerbsideFramePace::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
+    ClearWhenQuiet(DeltaTime);
     // (The world's own delta is capped and scaled: the time a frame really took.)
     const float Took = static_cast<float>(FApp::GetDeltaTime());
     SinceChange += Took;

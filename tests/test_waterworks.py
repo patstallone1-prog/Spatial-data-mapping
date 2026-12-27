@@ -146,7 +146,7 @@ const tile = {schema: "kerbside.waterworks/1", routes: [{to: "Southeast Treatmen
   basins: [{id: "b", p: [0.004, 0.0015], c: [[0.004, 0.001], [0.0045, 0.001], [0.0045, 0.002], [0.004, 0.002]]}],
   plants: [{id: "p", name: "Southeast Treatment Plant", kind: "wastewater"}], underground: [{id: "r", kind: "reservoir"}]};
 const place = (lon, lat) => ({x: lon * 88000, z: -lat * 111000});
-const kerb = (x, z) => ({x: x, z: z + 0.2, nx: 0, nz: 1, ax: 1, az: 0});
+const kerb = (x, z) => ({x: x, z: 0.2, nx: 0, nz: 1, ax: 1, az: 0});
 const g = W.buildWaterworks(THREE, [tile], {place, ground: () => 0, kerb, document: null,
   kerbSegments: () => [[0, 0, 40, 0, 5]]});
 const near = g.userData.near(8.8, 0, 3);
@@ -260,8 +260,10 @@ const kerbGap = Math.max(...all.map(([x, outer]) => Math.abs(Math.abs(outer) - (
 const inBulb = all.filter(([x]) => x > 16 && x < 24).map(([, outer]) => Math.abs(outer));
 const inDeep = all.filter(([x]) => x > 31 && x < 35).length;
 const seen = panOf(build((x) => x >= 20));
+const back = at(panOf(W.buildWaterworks(THREE, [{schema: "kerbside.waterworks/1"}], {place, ground: () => 0, kerb, onRoad, document: null,
+  kerbSegments: () => [[0, 0, 40, 0, 6]], cleared: (x, z) => x > 3 && x < 11 && z > 6.7 && z < 9})));
 const widthAt = (pan, test) => at(pan).filter(([x]) => test(x)).map(([, o, i]) => Math.abs(o - i));
-process.stdout.write(JSON.stringify({kerbGap, inDeep, inBulb: [Math.min(...inBulb), Math.max(...inBulb)],
+process.stdout.write(JSON.stringify({kerbGap, inDeep, back: [1, -1].map((s) => back.filter(([x, z]) => x > 4 && x < 10 && Math.sign(z) === s).length), inBulb: [Math.min(...inBulb), Math.max(...inBulb)],
   width: Math.max(...all.map(([, o, i]) => Math.abs(o - i))), sides: new Set(all.map(([, o]) => Math.sign(o))).size,
   unseen: widthAt(seen, (x) => x > 2 && x < 14), pan: widthAt(seen, (x) => x > 21 && x < 29),
   colour: panOf(build()).material.color.getHex()}));
@@ -270,6 +272,8 @@ process.stdout.write(JSON.stringify({kerbGap, inDeep, inBulb: [Math.min(...inBul
     assert 5.5 < r["inBulb"][0] and r["inBulb"][1] < 5.6, "round the bulb, not straight across it"
     assert r["inDeep"] == 0, "no pan out in the road where no drawn kerb is near"
     assert abs(r["width"] - 0.45) < 0.02 and r["sides"] == 2
+    # (Walk taken back from this line, docs/184: its pan does not stay alone in the road. The other side keeps its own.)
+    assert r["back"][0] == 0 and r["back"][1] > 3, r["back"]
     # Where the photograph shows no pan, an 8 inch strip up to the kerb (the owner, 2026-12-20);
     # the 18 inch pan where it shows one.
     assert r["unseen"] and all(abs(w - 0.2) < 0.02 for w in r["unseen"]), r["unseen"]
@@ -286,18 +290,25 @@ def test_the_page_asks_the_photograph_before_it_lays_a_pan():
     assert "loadImageryTruth(),\n  ]);" in page
 
 
-def test_a_drain_where_the_kerb_is_let_down_is_a_grate_alone():
+def test_a_drain_is_moved_off_a_kerb_that_is_let_down_and_its_mouth_lies_on_the_kerb():
     # A mouth in the kerb's face, drawn where a crossing's ramp has none, was a black box
-    # standing 11 cm out of the ramp in front of its pad.
+    # standing 11 cm out of the ramp in front of its pad. No drain is built on a ramp now
+    # (docs/184): it goes along the kerb to where the kerb is whole, or is left out.
     r = _node("""
 const place = (lon, lat) => ({x: lon * 88000, z: -lat * 111000});
 const kerb = (x, z) => ({x: x, z: 5, nx: 0, nz: 1, ax: 1, az: 0});
-const names = (form, low) => W.buildWaterworks(THREE, [{schema: "kerbside.waterworks/1",
+const built = (form, low) => { const g = W.buildWaterworks(THREE, [{schema: "kerbside.waterworks/1",
   drains: [{id: "d1", p: [20 / 88000, -4 / 111000], f: form, s: "storm"}]}],
-  {place, ground: () => 0, kerb, document: null, roadTop: 0.06, kerbSegments: () => [[0, 0, 40, 0, 5]], ...(low ? {kerbLow: () => true} : {})})
-  .children.map((c) => c.name).filter((n) => /grates|curb-/.test(n)).sort();
-process.stdout.write(JSON.stringify({kerb: names("curb_grate"), ramp: names("curb_grate", true), opening: names("curb_opening"), openingAtRamp: names("curb_opening", true)}));
+  {place, ground: () => 0, kerb, document: null, roadTop: 0.06, kerbSegments: () => [[0, 0, 40, 0, 5]], kerbLow: low}), m = new THREE.Matrix4();
+  const slot = g.children.find((c) => c.name === "waterworks-curb-openings"); let out = null;
+  if (slot) { slot.getMatrixAt(0, m); const b = new THREE.Box3(new THREE.Vector3(-0.5, -0.5, -0.5), new THREE.Vector3(0.5, 0.5, 0.5)).applyMatrix4(m); out = { x: m.elements[12], front: 5 - b.min.z }; }
+  return { names: g.children.map((c) => c.name).filter((n) => /grates|curb-/.test(n)).sort(), slot: out }; };
+process.stdout.write(JSON.stringify({kerb: built("curb_grate", () => false), opening: built("curb_opening", () => false),
+  ramp: built("curb_grate", (x) => Math.abs(x - 20) < 2), nowhere: built("curb_grate", () => true)}));
 """)
-    assert r["kerb"] == ["waterworks-curb-lips", "waterworks-curb-openings", "waterworks-grates-in-gutter"]
-    assert r["ramp"] == ["waterworks-grates-in-gutter"] == r["openingAtRamp"]
-    assert r["opening"] == ["waterworks-curb-lips", "waterworks-curb-openings"]
+    assert r["kerb"]["names"] == ["waterworks-curb-lips", "waterworks-curb-openings", "waterworks-grates-in-gutter"] == r["ramp"]["names"]
+    assert r["opening"]["names"] == ["waterworks-curb-lips", "waterworks-curb-openings"]
+    assert r["nowhere"]["names"] == []
+    assert abs(r["kerb"]["slot"]["x"] - 20) < 0.3 and 2.7 < abs(r["ramp"]["slot"]["x"] - 20) < 4
+    # The kerb's face leans out 3 cm to its foot: the mouth is on it, not 14 cm out in the gutter.
+    assert 0 < r["kerb"]["slot"]["front"] < 0.07

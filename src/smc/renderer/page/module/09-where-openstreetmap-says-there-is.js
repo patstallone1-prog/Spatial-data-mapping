@@ -2850,14 +2850,15 @@ const TACTILE_SLIDE_STEP_M = 0.1;
 const TACTILE_SLIDE_IN_M = 1.5;
 //: A pad's grid, so it can follow its ramp and the hill (m).
 const TACTILE_PAD_GRID_M = 0.3;
-function addTactileWarningPad(endpoint, intoCrossing, crossingWidth, y) {
-  let pad = tactilePadCorners(endpoint, intoCrossing, crossingWidth);
-  if (!pad) return false;
+//: Where a crossing's pad goes at one of its ends, clear of the pads ``taken`` already; null where there is no place.
+function placeTactilePad(endpoint, intoCrossing, crossingWidth, taken) {
+  const pad = tactilePadCorners(endpoint, intoCrossing, crossingWidth);
+  if (!pad) return null;
   // Every crossing has its own pad: two crossings ending at one corner never share one, and two
   // pads never overlap (the owner, 2026-12-04). Where this crossing's pad would lie on another's,
   // it slides along the kerb within its own crossing's band, narrowed to the least width if it
   // must; only where no place in the band is clear is it left out.
-  if (tactileWarningPads.some((corners) => tactilePadsOverlap(corners, pad.corners))) {
+  if (taken.some((corners) => tactilePadsOverlap(corners, pad.corners))) {
     const shifted = (p, by, width, inBy = 0) => {
       const cx = p.cx + p.acrossX * by + p.outX * inBy, cz = p.cz + p.acrossZ * by + p.outZ * inBy, w = width / 2, d = p.depth / 2;
       const corners = [
@@ -2879,15 +2880,20 @@ function addTactileWarningPad(endpoint, intoCrossing, crossingWidth, y) {
           const q = shifted(pad, sign * k * TACTILE_SLIDE_STEP_M, width, inBy);
           const onGround = q.island ? q.corners.every(([x, z]) => onSurveyedIsland(x, z, 0.2))
             : !q.corners.some(([x, z]) => insideCarriageway(x, z, -0.05)) && padOnLaidPavement(q.corners, q.cx, q.cz);
-          if (onGround && !tactileWarningPads.some((corners) => tactilePadsOverlap(corners, q.corners))) { found = q; break; }
+          if (onGround && !taken.some((corners) => tactilePadsOverlap(corners, q.corners))) { found = q; break; }
         }
       }
       if (found) break;
     }
-    if (!found) { tactilePadStats.unplaced += 1; return false; }
+    if (!found) { tactilePadStats.unplaced += 1; return null; }
     tactilePadStats.slid += 1;
-    pad = found;
+    return found;
   }
+  return pad;
+}
+function addTactileWarningPad(endpoint, intoCrossing, crossingWidth, y) {
+  const pad = placeTactilePad(endpoint, intoCrossing, crossingWidth, tactileWarningPads);
+  if (!pad) return false;
   tactileWarningPads.push(pad.corners);
   tactilePadFrames.push(pad);
   // A grid, not one quad: laid on its ramp (module 19) each vertex takes the ramp's height under

@@ -45,6 +45,8 @@
 #include "Engine/Font.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
+#include "WorldPartition/WorldPartitionRuntimeCell.h"
+#include "WorldPartition/WorldPartitionStreamingSource.h"
 #include "WorldPartition/WorldPartitionSubsystem.h"
 #include "Components/PrimitiveComponent.h"
 #include "VT/RuntimeVirtualTexture.h"
@@ -512,6 +514,26 @@ bool AKerbsideWalker::StreetOver(const UWorld* World, const FVector& Feet, float
     return AKerbsideLiveCity::FindGround(World, Feet + FVector(0.0, 0.0, 180.0), 180.f, OutZ) && IsSunk(Feet.Z, OutZ);
 }
 
+bool AKerbsideWalker::IsComing(const UWorld* World, const FVector& At)
+{
+    float Z = 0.f;
+    if (!World || AKerbsideLiveCity::FindGround(World, At + FVector(0.0, 0.0, 300.0), 1500.f, Z) || AKerbsideLiveCity::FindGround(World, FVector(At.X, At.Y, 40000.0), 80000.f, Z)) return false;
+    const UWorldPartitionSubsystem* Tiles = World->GetSubsystem<UWorldPartitionSubsystem>();
+    if (!Tiles) return false;
+    FWorldPartitionStreamingQuerySource Here(At);
+    Here.Radius = 100.f; Here.bUseGridLoadingRange = false;
+    return !Tiles->IsStreamingCompleted(EWorldPartitionRuntimeCellState::Activated, { Here }, false);
+}
+
+bool AKerbsideWalker::IsComingAhead(const UWorld* World, const FVector& From, const FVector2D& Way, float FarCm)
+{
+    for (float Far = FMath::Min(80.f, FarCm); ; Far = FMath::Min(Far + 250.f, FarCm))
+    {
+        if (IsComing(World, From + FVector(Way * Far, 0.0))) return true;
+        if (Far >= FarCm) return false;
+    }
+}
+
 void AKerbsideWalker::KeepOnGround(float Dt)
 {
     UCharacterMovementComponent* Move = GetCharacterMovement();
@@ -525,11 +547,10 @@ void AKerbsideWalker::KeepOnGround(float Dt)
         const bool bFound = AKerbsideLiveCity::FindGround(GetWorld(), FVector(WaitingAt, 40000.f), 80000.f, Z);
         // Held over the place, and nothing shown of the city from underneath, until its ground is in: a
         // machine short of memory takes longer. Let go sooner than that, one falls through where it will be.
-        const UWorldPartitionSubsystem* Tiles = GetWorld()->GetSubsystem<UWorldPartitionSubsystem>();
         APlayerController* Player = Cast<APlayerController>(Controller);
         // (A long frame counts as a short one: eight seconds of a machine standing still are no eight seconds of loading.)
-        TilesInFor = !Tiles || const_cast<UWorldPartitionSubsystem*>(Tiles)->IsAllStreamingCompleted() ? TilesInFor + FMath::Min(Dt, .1f) : 0.f;
-        if (!bFound && KeepWaiting(Tour.Num() ? WaitedSeconds / 5.f : WaitedSeconds, TilesInFor))   // (a tour may be the first to see a tile, whose meshes are made then)
+        TilesInFor = bFound || IsComing(GetWorld(), FVector(WaitingAt, 0.0)) ? 0.f : TilesInFor + FMath::Min(Dt, .1f);
+        if (!bFound && KeepWaiting(TilesInFor))
         {
             if (!bDark && WaitedSeconds > .3f && Player && Player->PlayerCameraManager) { bDark = true; Player->PlayerCameraManager->SetManualCameraFade(1.f, FLinearColor::Black, false); }
             return;
@@ -543,7 +564,13 @@ void AKerbsideWalker::KeepOnGround(float Dt)
         }
         if (bDark && Player && Player->PlayerCameraManager) Player->PlayerCameraManager->StartCameraFade(1.f, 0.f, .4f, FLinearColor::Black, false, false);
         bWaiting = false; bDark = false;
-        if (bFound) SetActorLocation(FVector(WaitingAt, Z + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.f), false, nullptr, ETeleportType::TeleportPhysics);
+        if (bFound)
+        {
+            // (Safe ground from now on is this: measured against the hill one came from, the first moment in the air
+            // here was a fall of thirty metres, and one was put back up there.)
+            SafeAt = WaitingAt; SafeZ = Z + GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.f; bSafe = true; SinceSafe = 0.f;
+            SetActorLocation(FVector(SafeAt, SafeZ), false, nullptr, ETeleportType::TeleportPhysics);
+        }
         else if (bSafe) SetActorLocation(FVector(SafeAt, SafeZ), false, nullptr, ETeleportType::TeleportPhysics);
         Move->SetMovementMode(MOVE_Walking);
         Heading = WaitingYaw;
@@ -569,7 +596,8 @@ void AKerbsideWalker::KeepOnGround(float Dt)
             SafeAt = FVector2D(Here); SafeZ = Here.Z; bSafe = true;
         }
     }
-    else if (bSafe && !bIndoorsBelow && Move->IsFalling() && Here.Z < SafeZ - 2500.f)
+    // (Off ground that is not in yet: at once, not after twenty-five metres of falling.)
+    else if (bSafe && !bIndoorsBelow && Move->IsFalling() && (Here.Z < SafeZ - 2500.f || (Here.Z < SafeZ - 150.f && IsComing(GetWorld(), Here))))
     {
         UE_LOG(LogTemp, Display, TEXT("Kerbside walker: fell off the city at %s, put back"), *Here.ToCompactString());
         StandAt(SafeAt, Heading, false);
@@ -638,7 +666,7 @@ void AKerbsideWalker::TakeTour(float DeltaSeconds)
     }
     // (A jump of half a kilometre: the stop's time runs once the tiles there have come in. Stood where you were, it is for what happens there, and does not wait.)
     bool bHeldUp = false;
-    if (TourFrames == 0 && TourWaited < 610.f)
+    if (TourFrames == 0)
     {
         UWorldPartitionSubsystem* Tiles = GetWorld()->GetSubsystem<UWorldPartitionSubsystem>();
         if (bWaiting || (!Stop.bStay && TourWaited < (Stop.Height > 0.f ? 240.f : 15.f) && Tiles && !Tiles->IsAllStreamingCompleted()))
@@ -856,6 +884,9 @@ void AKerbsideWalker::Steer(float Dt)
     const float Fresh = Play && Play->IsSpent() ? WalkCmPerSecond * Play->SlowShare() : Pace;
     Move->MaxWalkSpeed = Fresh * FMath::Max(Share, .06f);
     Move->MaxSwimSpeed = Pace * .5f;
+    // Ground that is still being read is not walked on to: you stop short of it as if the key were let go, and go on when it is in.
+    if (Share > 0.f && !bIndoorsBelow && Move->IsMovingOnGround()
+        && IsComingAhead(GetWorld(), GetActorLocation(), FVector2D(FMath::Cos(FMath::DegreesToRadians(Going)), FMath::Sin(FMath::DegreesToRadians(Going))), LookAheadCm(GetVelocity().Size2D()))) Share = 0.f;
     if (Share > 0.f)
     {
         // Swimming, the way is where you look: down dives, up comes back to the surface.

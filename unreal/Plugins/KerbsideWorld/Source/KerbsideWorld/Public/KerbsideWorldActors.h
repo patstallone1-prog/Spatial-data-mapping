@@ -110,13 +110,21 @@ public:
      *  waits, out of the fall, while the tile comes in. Outside their home at first, and back on
      *  the last ground they stood on if they ever get off the city. */
     void StandAt(const FVector2D& At, float Yaw, bool bSeeAlong);
-    /** Whether to go on waiting for ground, so long after the jump: while tiles are still coming in (two
-     *  minutes at most), and a few seconds beyond for its collision. Pure. */
-    static bool KeepWaiting(float Seconds, float TilesInFor) { return Seconds < 120.f && TilesInFor < 8.f; }
+    /** Whether to go on waiting for ground: for as long as the place's tile is still coming in, however slow the
+     *  machine (ten minutes were not enough once, and one was put back where one had not asked to be), and a few
+     *  seconds beyond for its collision. TileInFor: seconds since nothing more was coming there. Pure. */
+    static bool KeepWaiting(float TileInFor) { return TileInFor < 8.f; }
     /** Whether the ground is through your body: nobody stands on one ground with another between their knees and their eyes. Pure. */
     static bool IsSunk(float FeetZ, float GroundZ) { return GroundZ - FeetZ > 60.f && GroundZ - FeetZ < 170.f; }
     /** The city's ground through the body of whoever stands at ``Feet``: never a car, a table or a floor, which are no ground of the city's. */
     static bool StreetOver(const UWorld* World, const FVector& Feet, float& OutZ);
+    /** Whether there is no ground at a place yet, and its part of the city is still being read: nobody goes on to it till
+        it is in. False the moment it is, and where nothing more is coming. */
+    static bool IsComing(const UWorld* World, const FVector& At);
+    /** The same anywhere on the way ahead, as far as ``FarCm``. */
+    static bool IsComingAhead(const UWorld* World, const FVector& From, const FVector2D& Way, float FarCm);
+    /** How far ahead whoever goes so fast (cm/s) looks for it: a jump's length, and room to stop as when the key is let go. Pure. */
+    static float LookAheadCm(float Speed) { return 80.f + Speed * .8f; }
     /** Set down at once in a room under the city (a courtroom): it needs no ground of the city's. */
     void StandIn(const FVector& Feet, float Yaw);
     /** In someone's hands (KerbsidePlay.h): walked to ``At`` and turned to ``Yaw`` by them, doing HeldAct. */
