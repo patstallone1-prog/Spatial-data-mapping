@@ -1,5 +1,5 @@
 """What changed hands between two sets of ground shapes: walk laid on what was road, road laid on what was walk, ground
-left bare. The counts of a new corner say how clean it is; only this says whether it stands where it should (docs/183).
+left bare. The counts of a new corner say how clean it is; only this says whether it stands where it should (docs/184).
 
     python -m tools.dev.ground_moved <shapes before> <shapes after> [--out moved.json] [--roads roads.json]
 

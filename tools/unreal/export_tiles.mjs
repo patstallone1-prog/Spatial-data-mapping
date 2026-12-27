@@ -275,7 +275,7 @@ globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }
 globalThis.requestAnimationFrame = () => 0; globalThis.cancelAnimationFrame = () => {};
 // Nothing is drawn here: no timer is to stand in for the frames withheld above (requestFrame).
 globalThis.__kerbsideNoFrames = true;
-// --old-corners: the ground as it was before the kerb corners were laid as one outline (docs/183), to count against.
+// --old-corners: the ground as it was before the kerb corners were laid as one outline (docs/184), to count against.
 const OLD_CORNERS = process.argv.includes("--old-corners");
 if (OLD_CORNERS) globalThis.__kerbsideStreetCorners = false;
 // --street-roads <file>: the page's own roads as the corners are planned from, written, and nothing else (eleven minutes in):

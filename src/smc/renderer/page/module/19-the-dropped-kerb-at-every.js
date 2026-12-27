@@ -579,7 +579,7 @@ function apronsOutOf(o, grid, cell) {
 // down to sea level -- a crater at each garage, eighty metres deep on Nob Hill.
 if (performance.now() - lastYieldAt > sliceBudget()) await yieldFrame();   // between whole steps too (a hop's longest task)
 const kerbVerticesDropped = await runStepsSliced(dropKerbsAtDrivewaysSteps(DATA.ways));
-// ---- the street's corners from its one outline (docs/183, docs/street-outline.mjs, docs/street-corners.mjs) ----
+// ---- the street's corners from its one outline (docs/184, docs/street-outline.mjs, docs/street-corners.mjs) ----
 //
 // A corner was what nine builders left there: two walks, two kerbs, a square, a closing, strips and
 // ramps, each ended by its own rule. Where they disagreed a wedge of walk stood in the road and the

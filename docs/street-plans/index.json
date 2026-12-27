@@ -2,7 +2,7 @@
  "schema": "kerbside.street_plans/2",
  "made_from": {
   "streets": "fdf5c27fa979a6e4",
-  "rules": "24f1fb605e2746bb"
+  "rules": "afb71851998ece62"
  },
  "junctions": 1713,
  "tiles": {

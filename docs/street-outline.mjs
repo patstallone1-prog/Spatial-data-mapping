@@ -1,4 +1,4 @@
-// The street's one outline about a junction (docs/183): the union of the roads there, its corners rounded, and that
+// The street's one outline about a junction (docs/184): the union of the roads there, its corners rounded, and that
 // one curve for everything that lies along it -- the gutter inside it, the kerb on it, the walk outside it.
 //
 // Pure: page metres (x, z). ``clip`` is polygon-clipping (docs/vendor). Module 19 gives the roads as drawn, the walk's

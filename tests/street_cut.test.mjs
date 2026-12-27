@@ -1,4 +1,4 @@
-// What lay at a corner before, taken away, and the corner's meshes put together (docs/street-corners.mjs, docs/183).
+// What lay at a corner before, taken away, and the corner's meshes put together (docs/street-corners.mjs, docs/184).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CutGrid, cutAwaySteps, joinBlocks, joinConvex, meshBlock } from "../docs/street-corners.mjs";

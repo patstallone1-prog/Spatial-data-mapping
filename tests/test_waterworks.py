@@ -289,7 +289,7 @@ def test_the_page_asks_the_photograph_before_it_lays_a_pan():
 def test_a_drain_is_moved_off_a_kerb_that_is_let_down_and_its_mouth_lies_on_the_kerb():
     # A mouth in the kerb's face, drawn where a crossing's ramp has none, was a black box
     # standing 11 cm out of the ramp in front of its pad. No drain is built on a ramp now
-    # (docs/183): it goes along the kerb to where the kerb is whole, or is left out.
+    # (docs/184): it goes along the kerb to where the kerb is whole, or is left out.
     r = _node("""
 const place = (lon, lat) => ({x: lon * 88000, z: -lat * 111000});
 const kerb = (x, z) => ({x: x, z: 5, nx: 0, nz: 1, ax: 1, az: 0});

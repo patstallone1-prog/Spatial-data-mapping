@@ -371,7 +371,7 @@ function loadCityAreaWays() {
   fetch(sharedAsset("city/area-ways.json?rev=__CITY_HASH__")).then((r) => (r.ok ? r.json() : null)).then(async (json) => {
     if (!Array.isArray(json?.ways)) { cityAreaWaysState = "failed"; return; }
     for (const w of json.ways) w._area = true;
-    // (Its turning lanes as wide as the page draws them, too: docs/183. These never pass module 08.)
+    // (Its turning lanes as wide as the page draws them, too: docs/184. These never pass module 08.)
     narrowAreaTurningLanes(json.ways, await TURNING_LANES);
     cityAreaWays = json.ways; cityAreaWaysState = "ready";
   }).catch(() => { cityAreaWaysState = "failed"; });

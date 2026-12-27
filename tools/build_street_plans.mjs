@@ -1,4 +1,4 @@
-// docs/street-plans/: the kerb corners worked out ahead for every junction of the page (docs/183), so that a player's
+// docs/street-plans/: the kerb corners worked out ahead for every junction of the page (docs/184), so that a player's
 // page reads them. From an export that stops once they are planned, some twenty minutes, in two steps:
 //
 //   node --max-old-space-size=8000 tools/unreal/export_tiles.mjs --out <scratch> --only "-7:-3" --no-store --no-rooms --ground-only --street-plans <rows.json>
@@ -14,11 +14,13 @@ import { PLANS, tileOf } from "../docs/street-plans.mjs";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const sha = (...parts) => { const h = createHash("sha256"); for (const p of parts) h.update(p); return h.digest("hex").slice(0, 16); };
 const between = (text, a, b) => { const i = text.indexOf(a), j = text.indexOf(b, i); if (i < 0 || j < 0) throw new Error(`no ${a}`); return text.slice(i, j); };
+//: The code without its whole lines of comment: a rule told otherwise is the same rule, and twenty minutes to make again.
+export const codeOf = (text) => text.split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
 /** What the plans hang on, told apart: the streets of the map, and the rules they are worked out by. */
 export function madeFrom(root = ROOT) {
   const text = (f) => readFileSync(resolve(root, f), "utf8"), ways = JSON.parse(text("docs/sf-corridor-3d.json")).ways.filter((w) => w.kind === "street");
   const module19 = text("src/smc/renderer/page/module/19-the-dropped-kerb-at-every.js");
-  return { streets: sha(...ways.map((w) => JSON.stringify(w))), rules: sha(text("docs/street-outline.mjs"), text("docs/crossing-ramps.mjs"), text("docs/turning-lanes.mjs"), between(module19, "function streetRoads()", "//: The strip between a street's walk"), between(module19, "function* planStreetCornersSteps", "//: The height of the walk at (x, z)")) };
+  return { streets: sha(...ways.map((w) => JSON.stringify(w))), rules: sha(...[text("docs/street-outline.mjs"), text("docs/crossing-ramps.mjs"), text("docs/turning-lanes.mjs"), between(module19, "function streetRoads()", "//: The strip between a street's walk"), between(module19, "function* planStreetCornersSteps", "//: The height of the walk at (x, z)")].map(codeOf)) };
 }
 /** Rows ([packSpot]) as files under ``into``, the old ones gone. Returns the index. */
 export function writePlans(rows, into, made) {

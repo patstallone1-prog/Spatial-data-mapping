@@ -79,7 +79,7 @@ const xyOf = (F, pts) => pts.map(([lon, lat]) => { const [x, z] = F.fromLonLat(l
 //: The ways and buildings of the area in the page's frame, as view.mjs buildDistrict reads them.
 export function readArea(area, F, { R, storeyM = 3.2 } = {}) {
   const ways = [], buildings = [], widths = new Map();
-  // (A turning lane's width as the page puts it right: docs/183.)
+  // (A turning lane's width as the page puts it right: docs/184.)
   narrowTurningLanes(Object.values(area.ways || {}).filter((w) => w.kind !== "building"), { at: (w) => xyOf(F, w.points), half: (w) => mapHalf(w), set: (w, width) => widths.set(w, width) });
   for (const way of Object.values(area.ways || {})) {
     const pts = way.points;

@@ -1,6 +1,6 @@
 {
  "schema": "kerbside.waterworks_tiles/1",
- "renderer_sha256": "1d446a70cb23c63c",
+ "renderer_sha256": "39495705d7c0d3a2",
  "sources": [
   "OpenStreetMap contributors (ODbL): waterways, storage tanks, water towers, covered reservoirs, treatment plants, manholes, street junctions",
   "Catch Basins (SD) (palo-alto; City of Palo Alto open GIS (public feature service))",

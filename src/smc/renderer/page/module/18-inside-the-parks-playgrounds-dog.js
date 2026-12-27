@@ -1809,7 +1809,7 @@ const groundReady = (async () => {
   // And the paving off the far side of every fence (module 17).
   try { window.kerbsideFenceBites = cutPavingAtFences((x, z) => lawnDrawnAt(x, z) && pavementSurfaceAt(x, z) === null && !buildingAt(x, z)); } catch (error) { console.warn("kerbside: the paving was left under the fences", error); }
   window.kerbsideFenceLayers = fenceLayStats;
-  // The walk carried back to the lots behind it, where it stopped a step short of them (docs/183).
+  // The walk carried back to the lots behind it, where it stopped a step short of them (docs/184).
   try { window.kerbsideLotStrips = await layLotStrips(ground, lawnDrawnAt); } catch (error) { console.warn("kerbside: the walks were left short of the lots", error); }
   // (Concrete under the tree islands and setbacks laid above: module 16b, docs/111.)
   try { if (typeof layLateWalkFill === "function") layLateWalkFill(true); } catch (error) { console.warn("kerbside: the late walk fill was left", error); }

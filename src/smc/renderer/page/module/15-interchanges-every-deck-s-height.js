@@ -3822,7 +3822,7 @@ function crossingEndInRoad(end, before) {
   return true;
 }
 //: An island has a pad at every crossing that ends on it, or none: a refuge too small for all of them had one, on one side
-//: (docs/183). Tried first, each island by itself.
+//: (docs/184). Tried first, each island by itself.
 const padBareIslands = (() => {
   const bare = new Set(), taken = new Map();
   for (const { points, width } of deferredTactilePads) for (const [end, before] of points?.length > 1 ? [[points[0], points[1]], [points[points.length - 1], points[points.length - 2]]] : []) {

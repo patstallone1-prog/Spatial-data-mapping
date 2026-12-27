@@ -1,4 +1,4 @@
-// The meshes of a street corner (docs/183): its pavement and its kerb, from a plan of docs/street-outline.mjs.
+// The meshes of a street corner (docs/184): its pavement and its kerb, from a plan of docs/street-outline.mjs.
 //
 // A corner used to be what was left of nine things laid there one after another, each ending where its own rule said:
 // where they did not agree a wedge of walk stood out in the road and the kerb stopped a metre or two short. Now the

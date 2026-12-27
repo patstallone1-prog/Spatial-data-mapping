@@ -156,7 +156,7 @@ def test_an_island_has_a_pad_at_every_crossing_that_ends_on_it_or_none():
     js = _page_js()
     start = js.index("const padBareIslands = (() => {")
     code = js[start:js.index("for (const pad of deferredTactilePads) {", start)]
-    # Three crossings meet in the middle of an island: ``fit`` of their pads have room there (docs/183).
+    # Three crossings meet in the middle of an island: ``fit`` of their pads have room there (docs/184).
     def bare(fit):
         return run("\n".join([
             "const ISLAND_LANDING_AHEAD_M=6,tactilePadStats={slid:0,unplaced:0,steppedOn:0};",
