@@ -38,7 +38,7 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { createCanvas, loadImage, Image as CanvasImage, ImageData as CanvasImageData } from "@napi-rs/canvas";
 import { triangleRange, usableTriangle, exactIndex, deduplicateFaces, alignAttributes } from "./geometry.mjs";
 import { SurfaceStats, baseName, depthOrder, surfaceRoles, groundGrid, trianglesWhere, coveredAt, otherLevelAt, facesUp,
-         bakedColours, GEOMETRY_SUFFIX, NON_WRITER_SHARE } from "./ground_layers.mjs";
+         bakedColours, GEOMETRY_SUFFIX, NON_WRITER_SHARE, GROUND_ARCHETYPES, FLUSH_ARCHETYPES, PAINT_ARCHETYPE } from "./ground_layers.mjs";
 import { DEFAULT_GROUND, REASONS, packGround, sampleGround } from "../../server/live/ground.mjs";
 import { strokesFrom, linesFrom } from "./street_lines.mjs";
 import { spotFor, treeRecord, lanesFromWays, LAMP_LUMENS } from "./world_points.mjs";
@@ -76,6 +76,11 @@ const RESUME = process.argv.includes("--resume");
 // needs nothing but the directory they live in -- it was hard-wired to docs/ and so only the
 // corridor could ever be exported, which is why seven of the eight built worlds had no tiles.
 const REGION = flag("--region", null);
+const GROUND_ONLY = process.argv.includes("--ground-only");
+//: What --ground-only writes besides the catalogue's ground and paint, and what it only reads.
+const GROUND_TOO = /^waterworks:(storm_drain|sewer_lid)/, GROUND_READS = /^(building|house_shell|hero:|garage)/;
+//: --until <minutes>: no tile is begun after that long, and at most --most-mb of them are written.
+const UNTIL_MIN = Number(flag("--until", 1e9)), MOST_MB = Number(flag("--most-mb", 1e9));
 const WORLD = REGION ? `docs/app-regions/${REGION}` : "docs";
 const PAGE = process.env.KERBSIDE_PAGE || "app-model.html";
 const GROUPS = ["streets", "mapped3d", "ground", "furniture"];
@@ -695,6 +700,14 @@ async function main() {
     console.log(`wrote ${resolve(dir, "water.json")}`);
     return;
   }
+  // --ground-only: the ground, its paint, its drains and lids alone, as tiles patch_tiles.py takes; the
+  // houses are read (no pit is paved under one) and not written. With --ground-shapes, both.
+  // (Told at once, before the hour the rest takes, when the street corners were not laid: exit 3, and no second try.)
+  if (GROUND_ONLY || flag("--ground-shapes", null)) {
+    const c = globalThis.kerbsideStreetCorners?.() || globalThis.window?.kerbsideStreetCorners?.();
+    console.log(`street corners: ${JSON.stringify(c && { ...c, at: undefined, plans: c.plans.length })}`);
+    if (!c || c.error || !(c.laid > c.wedges * 0.2)) { console.error("the street corners were not laid"); process.exit(3); }
+  }
   // The ground layer and the furniture load after the first frame; give them a moment.
   for (let i = 0; i < 100 && !(k.groups.ground.children.length > 3); i += 1) await new Promise((r) => setTimeout(r, 100));
   // --city-ground <x:z;...>: the roadway, kerbs and stalls over those tiles for the live city
@@ -724,7 +737,7 @@ async function main() {
     const got = writeGroundShapes({ THREE, roots: at, dir: resolve(ROOT, shapesInto), tileM: TILE_M, only: ONLY ? new Set(ONLY.split(";")) : null, corners: globalThis.__kerbsideCityGround.corners,
       surfaceOf: (o) => (o.userData?.exportSkip ? null : o.userData?.surface || o.parent?.userData?.surface) });
     console.log(`ground shapes: ${JSON.stringify(got)} in ${((performance.now() - t0) / 1000).toFixed(0)} s`);
-    return;
+    if (!GROUND_ONLY) return;
   }
   // The hero buildings (module 25d) stand near only round a walker: all of them, near, here.
   // (Not waited for for ever: a model this loader does not know never answers, and an export stood
@@ -738,14 +751,14 @@ async function main() {
   // walker (--no-rooms: the massing only, as before 2026-12-19).
   // (The shells first, so the blocks they stand in for are hidden before anything is cut; each
   // tile's rooms after, one tile at a time: roomsByTile.)
-  const roomPlan = process.argv.includes("--no-rooms") ? null : await buildShells(k, ROOMS_AT ? new Set(ROOMS_AT.split(";")) : null);
-  let roomStats = roomPlan ? roomPlan.stats : { skipped: "--no-rooms" };
+  const roomPlan = GROUND_ONLY || process.argv.includes("--no-rooms") ? null : await buildShells(k, ROOMS_AT ? new Set(ROOMS_AT.split(";")) : null);
+  let roomStats = roomPlan ? roomPlan.stats : { skipped: GROUND_ONLY ? "--ground-only" : "--no-rooms" };
   try { const b = globalThis.kerbsideIslandBuild?.(); if (b) console.log(`islands: ${b.islands.length}, abreast ${JSON.stringify(b.abreast)}`); } catch { /* (an older page) */ }
   try { const c = globalThis.kerbsideLitterCans?.(); if (c) console.log(`litter cans: ${JSON.stringify(c)}`); } catch { /* (an older page) */ }
   // The windows of every building that is not a house (the page's module 25b): built now, their
   // doors known, with their frames, casings, heads and sills in the round -- the page has those only
   // near the walker. --windows-only: where each building's windows come from, and nothing cut.
-  const wallWindows = globalThis.kerbsideWallWindows;
+  const wallWindows = GROUND_ONLY ? null : globalThis.kerbsideWallWindows;
   const windowsWanted = ONLY ? new Set(ONLY.split(";")) : null;
   const nearWanted = windowsWanted && ((x, z) => [-1, 0, 1].some((i) => [-1, 0, 1].some((j) => windowsWanted.has(`${Math.floor((x + i * 60) / TILE_M)}:${Math.floor((z + j * 60) / TILE_M)}`))));
   if (wallWindows) console.log(`windows built: ${JSON.stringify(wallWindows.build(nearWanted))}`);
@@ -800,6 +813,7 @@ async function main() {
   //: ``inside``: a room's interior, written to the tile's rooms file (rooms/), which the app loads
   //: only near you; a house's shell stays in the tile, so the street stands at any distance.
   function add(geometry, matrixWorld, material, surface, renderOrder = 0, into = null, inside = false) {
+    if (GROUND_ONLY && !wantedGround(surface)) return;
     const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
     // Plain floats first: a model packed with meshopt keeps its positions and UVs as normalised
     // integers, and their raw values (0..65535) were copied as they stood -- every imported
@@ -961,6 +975,11 @@ async function main() {
     return e;
   };
   const point = new THREE.Vector3();
+  const groundKinds = new Map(), wantedGround = (surface) => {
+    let w = groundKinds.get(surface);
+    if (w === undefined) { const a = archetypeOf(surface, catalogue); groundKinds.set(surface, w = GROUND_ARCHETYPES.has(a) || FLUSH_ARCHETYPES.has(a) || a === PAINT_ARCHETYPE || GROUND_TOO.test(surface) || GROUND_READS.test(surface)); }
+    return w;
+  };
   const roots = GROUPS.map((name) => k.groups[name]).filter(Boolean);
   // The houses' doors, stoops, stairs and gates (buildShells drew them all).
   const doorRoot = globalThis.kerbsideDoors?.group;
@@ -1043,6 +1062,7 @@ async function main() {
             const e = world.elements, yaw = Math.atan2(-e[2], e[0]) * 180 / Math.PI;
             extra(at.x, at.z)?.spots.push([+at.x.toFixed(2), +at.y.toFixed(2), +at.z.toFixed(2), +yaw.toFixed(1), spot.archetype, spot.uses.join("+")]);
           }
+          if (GROUND_ONLY && !wantedGround(named)) continue;
           const kind = plantMotion(named);
           // Each instance's own colour (a tree's green, a car's paint) into its vertex colours:
           // flattened without it, every tree's leaves were white.
@@ -1287,6 +1307,7 @@ async function main() {
     const grass = tileSods(key, buckets);
     pavePavementPits(key, buckets, roles, groundLayers);
     closePavementSeams(key, buckets, roles, groundLayers);
+    if (GROUND_ONLY) for (const [matKey, bucket] of [...buckets]) if (GROUND_READS.test(bucket.surface)) { for (const g of bucket.geometries) g.dispose(); buckets.delete(matKey); }
     const rvtNonWriters = layerTile(buckets, roles, groundLayers);
     const lines = takeLines(buckets);
     const surfaces = {};
@@ -1373,7 +1394,16 @@ async function main() {
   manifest.skins = Object.fromEntries(Object.entries(skins).sort().map(([id, spec]) => [id, { ...spec, triangles: skinTriangles.get(id) || 0 }]));
   console.log(`skins: ${Object.keys(skins).length}; colours the page does not read: ${coloursUnread} meshes`);
   console.log(`rooms: ${JSON.stringify(roomStats)}; store files ${JSON.stringify(storeStats)}`);
-  for (const key of [...tiles.keys()].sort()) await writeTile(key);
+  let mb = 0, tried = 0;
+  for (const key of [...tiles.keys()].sort()) {
+    const min = (performance.now() - t0) / 60000;
+    if (min > UNTIL_MIN || mb > MOST_MB) { console.log(`stopped at ${min.toFixed(0)} minutes and ${mb.toFixed(0)} MB: ${tiles.size} tiles not written`); break; }
+    await writeTile(key);
+    const t = manifest.tiles.find((q) => `${q.ix}:${q.iz}` === key);
+    mb += (t?.bytes || 0) / 1e6; tried += 1;
+    // (The first two are the check of the rest: a tile with no road, walk or kerb is no tile of ground.)
+    if (GROUND_ONLY && tried === 2 && manifest.tiles.some((q) => !["road", "walk", "kerb"].every((n) => q.surfaces[n] > 100))) { console.error(`the first two tiles are not whole: ${JSON.stringify(manifest.tiles.map((q) => q.surfaces))}`); process.exit(3); }
+  }
   // Where the sea and ponds are, for Unreal's water bodies (the page's own water is left out).
   writeWater(OUT, manifest.tiles, manifest);
   manifest.tiles.sort((a, b) => a.file.localeCompare(b.file));
@@ -1846,4 +1876,5 @@ function pick(g, mask, want) {
 }
 
 // The page leaves its streaming and sky timers running; the tiles are written, so stop here.
-main().then(() => process.exit(0), (e) => { console.error(e); process.exit(1); });
+// (--ground-only: an error is an answer, not a run cut short: 3, so that nothing builds the page again for the same.)
+main().then(() => process.exit(0), (e) => { console.error(e); process.exit(GROUND_ONLY ? 3 : 1); });

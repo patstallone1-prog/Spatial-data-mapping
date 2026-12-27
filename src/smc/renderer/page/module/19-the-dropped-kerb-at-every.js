@@ -601,7 +601,9 @@ function streetCornerSides(leg, B, side) {
       const [x, y] = at(t0 + d, inner), k = nearestKerbAt(x, -y, 2.5, dir[0], dir[1]);
       places.push(k && k.nx * into[0] + k.nz * into[1] > 0.9 ? [k.x, k.z] : null);
     }
-    const line = STREET_CORNERS.kerbLine(places, dir);
+    // (A kerb that bends further on: straight for the few metres nearest the corner is enough.)
+    let line = null;
+    for (const reach of [places.length, 11, 7]) { line = STREET_CORNERS.kerbLine(places.slice(0, reach), dir); if (line) break; }
     if (!line) return null;
     // (How deep: the middle one of the depths along it, from the kerb in to where the walk stops.)
     const inward = line.dir[0] * into[1] - line.dir[1] * into[0] > 0 ? [-line.dir[1], line.dir[0]] : [line.dir[1], -line.dir[0]];
@@ -625,9 +627,25 @@ function streetCornerSides(leg, B, side) {
 }
 //: Whether a corner here is this page's to lay (its own ground and a little round it).
 function inBoxNear(x, z) { return typeof detailClipBox === "undefined" || !detailClipBox.value || typeof inBoxSet !== "function" || inBoxSet(detailClipBox.value, x, z); }
+//: Where kerbs are drawn near the corners, by quarter metre: asked before a corner is planned.
+function drawnKerbNear(spots, reach = 17) {
+  const near = new Set(), cells = new Set(), big = 8, q = 0.25;
+  for (const [x, z] of spots) for (let i = Math.floor((x - reach) / big); i <= Math.floor((x + reach) / big); i += 1) for (let j = Math.floor((z - reach) / big); j <= Math.floor((z + reach) / big); j += 1) near.add(i * 1048576 + j);
+  groups.streets.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || o.userData.surface !== "kerb") return;
+    const P = o.geometry.getAttribute("position"), I = o.geometry.getIndex(), n = I ? I.count : P.count;
+    for (let t = 0; t < n; t += 3) for (let k = 0; k < 2; k += 1) {
+      const a = I ? I.getX(t + k) : t + k, b = I ? I.getX(t + k + 1) : t + k + 1, ax = P.getX(a), az = P.getZ(a), dx = P.getX(b) - ax, dz = P.getZ(b) - az;
+      if (!near.has(Math.floor(ax / big) * 1048576 + Math.floor(az / big)) && !near.has(Math.floor((ax + dx) / big) * 1048576 + Math.floor((az + dz) / big))) continue;
+      const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 0.2));
+      for (let i = 0; i <= steps; i += 1) cells.add(Math.floor((ax + dx * i / steps) / q) * 1048576 + Math.floor((az + dz * i / steps) / q));
+    }
+  });
+  return (x, z) => { const i = Math.floor(x / q), j = Math.floor(z / q); for (let u = -1; u <= 1; u += 1) for (let v = -1; v <= 1; v += 1) if (cells.has((i + u) * 1048576 + j + v)) return true; return false; };
+}
 function planStreetCorners() {
   const C = STREET_CORNERS.CORNER, S = streetCornerStats, refuse = (why, x, z) => { S.refused[why] = (S.refused[why] || 0) + 1; if (S.at.length < 4000) S.at.push([+x.toFixed(1), +z.toFixed(1), why]); };
-  const pads = tactilePadFrames.filter((p) => !p.island), done = new Set();
+  const pads = tactilePadFrames.filter((p) => !p.island), done = new Set(), kerbAt = drawnKerbNear(cornerLegs.map((l) => [l.nx, -l.ny]));
   for (const leg of cornerLegs) for (const side of [1, -1]) {
     if (leg.way._junctionInternal) continue;
     const B = cornerNeighbourAny(leg, side), pair = B && [`${leg.id}:${side}`, `${B.id}:${-side}`].sort().join("|");
@@ -650,12 +668,27 @@ function planStreetCorners() {
         if (here.length && Math.min(...here.map(along)) < Math.max(l.run, o.depth + 1.5)) l.run = Math.max(l.run, Math.max(...r.shape.filter((p) => off(p) < l.depth).map(along)) + C.ramp_past_m);
       }
     }
-    const said = {}, plan = STREET_CORNERS.planCorner({ a, b, pads: near.map((p) => p.corners) }, C, said);
+    // Out to where the street's own kerb is drawn: ended short of it, a stretch of walk stood with none.
+    for (const l of [a, b]) {
+      const from = Math.max(l.run, 1), most = Math.min(C.along_most_m, l.most);
+      let on = 0, d = from;
+      for (; d < most && on < 4; d += 0.25) on = kerbAt(K[0] + l.dir[0] * d, K[1] + l.dir[1] * d) ? on + 1 : 0;
+      if (on >= 4) l.run = d - 0.4;
+    }
+    // Its pavement stands on no roadway (a third street's, a slip lane's): made shallower where it would.
+    const said = {}, deep = [a.depth, b.depth];
+    let plan = null, clear = false;
+    for (const share of [1, 0.75, 0.5, 0.35]) {
+      a.depth = Math.max(1.2, deep[0] * share); b.depth = Math.max(1.2, deep[1] * share);
+      plan = STREET_CORNERS.planCorner({ a, b, pads: near.map((p) => p.corners) }, C, said);
+      if (!plan) continue;
+      let asked = 0, road = 0;
+      for (const ring of plan.pieces) { const m = ring.reduce((q, p) => [q[0] + p[0] / ring.length, q[1] + p[1] / ring.length], [0, 0]); for (const p of ring) for (const t of [0.35, 0.7, 0.97]) { asked += 1; if (insideCarriageway(m[0] + (p[0] - m[0]) * t, m[1] + (p[1] - m[1]) * t, 0.3)) road += 1; } }
+      clear = road <= asked * 0.05;
+      if (clear) break;
+    }
     if (!plan) { refuse(said.why, K[0], K[1]); continue; }
-    // Its pavement stands on no roadway (a third street's, a slip lane's) and is clear of the corners laid.
-    let asked = 0, road = 0;
-    for (const ring of plan.pieces) { const m = ring.reduce((q, p) => [q[0] + p[0] / ring.length, q[1] + p[1] / ring.length], [0, 0]); for (const p of ring) for (const t of [0.35, 0.7, 0.97]) { asked += 1; if (insideCarriageway(m[0] + (p[0] - m[0]) * t, m[1] + (p[1] - m[1]) * t, 0.3)) road += 1; } }
-    if (road > asked * 0.05) { refuse("on a roadway", K[0], K[1]); continue; }
+    if (!clear) { refuse("on a roadway", K[0], K[1]); continue; }
     if (STREET_CORNER_PLANS.some((q) => Math.hypot(q.K[0] - K[0], q.K[1] - K[1]) < 34 && q.pieces.some((r) => plan.pieces.some((w) => CROSSING_RAMPS.convexMeet(r, w, -0.02))))) { refuse("meets another", K[0], K[1]); continue; }
     plan.top = Math.max(a.top, b.top); plan.step = Math.abs(a.top - b.top);
     plan.ramps = KERB_RULES.ramps.filter((r) => plan.pieces.some((ring) => CROSSING_RAMPS.convexMeet(ring, r.shape, 0)));

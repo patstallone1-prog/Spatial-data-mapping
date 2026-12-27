@@ -7,7 +7,7 @@ picture point, from its two kerb lines alone, so the same test holds however the
   out    pavement or kerb standing out in the road, more than 15 cm over a kerb line (m2)
   pit    bare ground or the low fill showing where the pavement should be (m2)
   gap    kerb line without a kerb where the walk stands over the road (m)
-  step   jumps of 3 to 40 cm inside the pavement (m)
+  step   jumps of 4.5 to 40 cm in 5 inside the pavement (m); a ramp's flare is less
 A corner is bad when any is past LIMITS, and messy when it is bad by more than its kerb: a square corner's slab has a
 face of its own but no kerb strip, which is plain, not broken. A warning pad's own edge is no step.
 """
@@ -56,15 +56,13 @@ class Tiles:
         return self.held[key]
 
     def near(self, x: float, z: float, r: float):
-        """(triangles [n, 3, 3], kinds [n]) that touch the square r round (x, z); None where its own tile is missing."""
-        if self.tile(int(x // 250), int(z // 250)) is None:
-            return None
+        """(triangles [n, 3, 3], kinds [n]) that touch the square r round (x, z); None where a tile of it is missing."""
         tris, kinds = [], []
         for ix in range(int((x - r) // 250), int((x + r) // 250) + 1):
             for iz in range(int((z - r) // 250), int((z + r) // 250) + 1):
                 got = self.tile(ix, iz)
                 if got is None:
-                    continue
+                    return None
                 t, k, lo, hi = got
                 at = (lo[:, 0] < x + r) & (hi[:, 0] > x - r) & (lo[:, 1] < z + r) & (hi[:, 1] > z - r)
                 tris.append(t[at]); kinds.append(k[at])
@@ -199,7 +197,7 @@ def measure(corner: dict, tiles: Tiles):
     for axis in (0, 1):
         both = np.logical_and(np.take(flat, range(1, n), axis), np.take(flat, range(0, n - 1), axis))
         d = np.abs(np.diff(np.where(np.isfinite(top), top, 0), axis=axis))
-        step += int((both & (d > 0.03) & (d < 0.4)).sum())
+        step += int((both & (d > 0.045) & (d < 0.4)).sum())
     row = {"out": out.sum() * PX * PX, "pit": pit.sum() * PX * PX, "gap": gap, "step": step * PX}
     return {**{k: round(float(v), 3) for k, v in row.items()}, "x": round(float(K[0]), 2), "z": round(float(K[1]), 2),
             "turn": corner["turn"], "names": [corner["a"]["name"], corner["b"]["name"]]}

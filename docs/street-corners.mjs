@@ -16,7 +16,7 @@ export const CORNER = {
   radius_m: 3.0, radius_least_m: 0.3,   // how a kerb is turned: as wide as the pads leave room for
   pad_clear_m: 0.25,                    // ... walk kept between the turn and a crossing's pad
   arc_deg: 9,                           // a side of the turn
-  turn_deg: [35, 150],                  // the angle between the streets: less is a fork, more a bend
+  turn_deg: [35, 168],                  // the angle between the streets: less is a fork, more a bend
   lip_m: 0.1524,                        // the kerb's top, six inches
   cell_m: 1.0, fine_m: 0.25,            // the walk's cells, and where it is let down
   station_m: 0.5,                       // along the kerb
@@ -76,10 +76,10 @@ export function planCorner({ a, b, pads = [] }, C = CORNER, said = {}) {
   if (!(oa > -2 && ob > -2)) return no("shape");
   const turned = (r) => ({ r, T: r / tan, centre: add(K, mid, r / Math.sin(half)) });
   // (A pad's corner in the tip the turn takes off: past the turn's circle, before its two ends.)
-  const free = (t) => pads.every((pad) => pad.every((p) => {
+  const free = (t, clear = C.pad_clear_m) => pads.every((pad) => pad.every((p) => {
     const w = [p[0] - K[0], p[1] - K[1]];
     if (dot(w, na) < -0.5 || dot(w, nb) < -0.5 || dot(w, u) > t.T || dot(w, v) > t.T) return true;
-    return Math.hypot(p[0] - t.centre[0], p[1] - t.centre[1]) <= t.r - C.pad_clear_m;
+    return Math.hypot(p[0] - t.centre[0], p[1] - t.centre[1]) <= t.r - clear;
   }));
   let t = null;
   for (let r = C.radius_m; r >= C.radius_least_m - 1e-9 && !t; r -= 0.3) {
@@ -87,6 +87,8 @@ export function planCorner({ a, b, pads = [] }, C = CORNER, said = {}) {
     // (No further along a street than its walk's corner behind it: the turn stays the walk's own.)
     if (q.T <= Math.min(a.most ?? 99, b.most ?? 99) - C.past_m && r <= Math.min(a.depth, b.depth) * 1.6 && free(q)) t = q;
   }
+  // (A pad in the very corner: the tightest turn, so long as the pad is still whole on the walk.)
+  if (!t && free(turned(C.radius_least_m), 0.02)) t = turned(C.radius_least_m);
   if (!t) return no("no room to turn");
   const runs = [[a, oa], [b, ob]].map(([l, o]) => Math.max(t.T + C.past_m, o + 0.1, l.run || 0));
   if (runs[0] > Math.min(C.along_most_m, a.most ?? 99) || runs[1] > Math.min(C.along_most_m, b.most ?? 99)) return no("too long");
