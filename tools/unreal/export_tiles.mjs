@@ -894,7 +894,13 @@ async function main() {
       surface = inside === "holds" ? "room_structure" : "interior";
     }
     // Its picture goes with it (a bucket a picture), its repeat and offset baked into the uvs.
-    const map = pictureOf(material);
+    let map = pictureOf(material);
+    // (A pitched roof's has its courses painted in it, for the page's far view; near, page and Unreal
+    // both draw them from the relief, over the picture's mean: docs/183.)
+    if (map && globalThis.__kerbsideWallRelief?.of?.(material)?.roof && map === material.map) {
+      colour = new THREE.Color(colour).multiply(pictureMean(map)).getHex();
+      map = null;
+    }
     if (map) bakePictureUv(g, map);
     // A sidewalk's squares (the page's shader cuts them, module 02 scoredColor): its uvs become
     // where each point is in the squares' grid, for Unreal's material to cut the same squares.
@@ -1703,6 +1709,21 @@ function pictureOf(material) {
   if (!image || !(image.width > 1) || !(image.height > 1)) return null;
   if (typeof image.getContext !== "function" && !(image instanceof CanvasImage) && !image.data) return null;
   return map;
+}
+//: A picture's one average colour (linear), as a THREE.Color.
+const pictureMeans = new Map();
+export function pictureMean(map) {
+  if (!pictureMeans.has(map.uuid)) {
+    const image = map.image, out = new THREE_REAL.Color(1, 1, 1);
+    const data = typeof image.getContext === "function" ? image.getContext("2d").getImageData(0, 0, image.width, image.height).data : image.data;
+    if (data?.length) {
+      const sum = [0, 0, 0], n = data.length / 4, linear = Array.from({ length: 256 }, (_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+      for (let i = 0; i < data.length; i += 4) for (let c = 0; c < 3; c += 1) sum[c] += map.colorSpace === THREE_REAL.SRGBColorSpace ? linear[data[i + c]] : data[i + c] / 255;
+      out.setRGB(sum[0] / n, sum[1] / n, sum[2] / n, THREE_REAL.LinearSRGBColorSpace);
+    }
+    pictureMeans.set(map.uuid, out);
+  }
+  return pictureMeans.get(map.uuid);
 }
 //: The side of the squares a tile's rooms are cut into (m): four to a tile's side.
 const ROOM_CELL_M = 62.5;

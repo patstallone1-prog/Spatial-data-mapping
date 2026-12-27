@@ -4,7 +4,7 @@ The owner, 2026-12-23: the Spawn world's 3D grass round the character, in back y
 thinner on forest floors; the bushes and small plants stay; the flat grass texture where the 3D is out
 of view. And the inside walls of a set-back entry carry the house's own cladding, painted light.
 
-## Grass
+## Grass (its blades since replaced: docs/183)
 
 `docs/grass-strands.mjs`, rewritten from the owner's Spawn world's own fescue (its idea and its
 numbers; no code pasted).
