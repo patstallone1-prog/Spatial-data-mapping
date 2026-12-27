@@ -1068,7 +1068,7 @@ function windowRoom(material, { frame = "pane" } = {}) {
     // (Blinds, curtains or nothing by the same shares as the house built near you: house-detail.mjs
     // windowDressing.)
     float kbK = kbHg < ${f(WINDOW_ROOM.near[0])} ? mix(${f(W.dress[0])}, ${f(W.dress[0] + W.dress[1] + W.dress[2] + W.dress[3])}, kbHg / ${f(WINDOW_ROOM.near[0])} * 0.999)
-      : kbHg < ${f(WINDOW_ROOM.near[1])} ? mix(${f(W.dress[0] + W.dress[1] + W.dress[2] + W.dress[3])}, 1.0, (kbHg - ${f(WINDOW_ROOM.near[0])}) / ${f(WINDOW_ROOM.near[1] - WINDOW_ROOM.near[0])} * 0.999) : 0.0;
+      : kbHg < ${f(WINDOW_ROOM.near[1])} ? mix(${f(W.dress[0] + W.dress[1] + W.dress[2] + W.dress[3])}, ${f(1 - W.dress[5])}, (kbHg - ${f(WINDOW_ROOM.near[0])}) / ${f(WINDOW_ROOM.near[1] - WINDOW_ROOM.near[0])} * 0.999) : 0.0;
     vec4 kbDs = vec4(fract(kbHg * 91.37 + 0.13), fract(kbHg * 517.3 + 0.71), fract(kbHg * 33.7 + 0.29), fract(kbHg * 7.13 + 0.57));
     float kbOn = kbNight * step(kbH0, kbLit);
     vec3 kbDay = vec3(${W.indoor.day.map(f).join(", ")}) * mix(1.0, ${f(W.indoor.night)}, kbNight);

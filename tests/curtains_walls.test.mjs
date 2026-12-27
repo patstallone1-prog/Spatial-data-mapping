@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import * as THREE from "../docs/vendor/three-0.160.0/three.module.min.js";
-import { windowDressing } from "../docs/house-detail.mjs";
+import { DRESS_COLOURS, dressingOf, windowDressing } from "../docs/house-detail.mjs";
 
 const page = (n) => readFileSync(new URL(`../src/smc/renderer/page/module/${n}`, import.meta.url), "utf8");
 const cut = (s, from, to) => { const i = s.indexOf(from), j = s.indexOf(to, i + from.length); assert.ok(i >= 0 && j > i, from); return s.slice(i, j); };
@@ -34,7 +34,7 @@ test("a house hangs one design in every window of a shape, and houses differ", (
 
 test("the same choice near, far and on what is exported", () => {
   assert.match(M25, /dressWindows\(id, edges\.flatMap\(\(e\) => e\.windows\)\)/);
-  assert.match(M25, /const pick = o\.pick \?\? random\(seed\), dress = D\.windowDressing\(o, pick\);/);
+  assert.match(M25, /const dress = D\.windowDressing\(o, o\.pick \?\? random\(seed\)\);/);
   assert.match(M25, /sc\.set\(o\.w, o\.h, 0\.5 \+ 0\.5 \* \(o\.pick \?\? 0\)\);/);
   assert.match(M2, /kbRmPick = length\(instanceMatrix\[2\]\.xyz\) \* 2\.0 - 1\.0;/);
   assert.match(M25b, /dressWindows\(record\.id, walls\.flatMap\(\(w\) => w\.windows\)\)/);
@@ -47,6 +47,18 @@ test("the same choice near, far and on what is exported", () => {
   // The far shader's shares are the near house's: blinds to 0.42, curtains to 0.82.
   const near = /near: \[([\d.]+), ([\d.]+)\]/.exec(M2).slice(1).map(Number), kind = (p) => windowDressing(win(0, 1, 1.5), p)?.kind;
   assert.equal(kind(near[0] - 1e-6), "blinds"); assert.equal(kind(near[0] + 1e-6), "curtains"); assert.equal(kind(near[1] - 1e-6), "curtains"); assert.equal(kind(near[1] + 1e-6), undefined);
+});
+
+test("a house's blinds and curtains keep their colour and their place as you come up to it", () => {
+  const from = M2.indexOf("const WINDOW_ROOM = Object.freeze({"), to = M2.indexOf("//: Draws the room behind a window's glass");
+  const { WINDOW_ROOM: W, windowRoomGlsl } = Function("THREE", `${M2.slice(from, to)}\nreturn { WINDOW_ROOM, windowRoomGlsl };`)(THREE), hex = (l) => l.map((h) => parseInt(h.slice(1), 16)), g = windowRoomGlsl();
+  assert.deepEqual([...DRESS_COLOURS.blinds], hex(W.blinds)); assert.deepEqual([...DRESS_COLOURS.curtains], hex(W.curtains));
+  // The shader's own workings, which dressingOf repeats.
+  for (const text of ["float lower = 0.18 + 0.72 * hs.w;", "KB_RM_BLINDS[int(fract(hs.x * 4.7) * 3.99)]", "KB_RM_BLINDS[int(fract(hs.y * 4.3) * 3.99)]", "KB_RM_CURTAINS[int(fract(hs.x * 7.7) * 7.99)]", "bool across = fract(hs.z * 4.9) < 0.14;", "w * (0.1 + 0.26 * hs.w)"]) assert.ok(g.includes(text), text);
+  assert.match(M2, /vec4 kbDs = vec4\(fract\(kbHg \* 91\.37 \+ 0\.13\), fract\(kbHg \* 517\.3 \+ 0\.71\), fract\(kbHg \* 33\.7 \+ 0\.29\), fract\(kbHg \* 7\.13 \+ 0\.57\)\);/);
+  const colours = new Set();
+  for (let k = 0; k < 1024; k += 1) { const d = dressingOf(k / 1024), s = windowDressing(win(0, 1.2, 1.6), k / 1024); assert.equal(s?.kind, d?.kind); if (d) { colours.add(d.colour); assert.equal(s.colour, d.colour); } if (d?.kind === "blinds") { assert.ok(d.down >= 0.18 && d.down <= 0.9); assert.ok(Math.abs(s.slats.h - d.down * 1.6) < 1e-9); } }
+  assert.ok(colours.size >= 10, "all the colours are worn somewhere");
 });
 
 const wallLib = (ground = () => 0, cutBand = () => false) => vm.runInNewContext(`${cut(M13, "//: What a mapped wall is made of.", "//: A tunnel bore")} ({ addWall, wallLine, wallSides, wallFinishOf, WALL_FINISHES })`,
