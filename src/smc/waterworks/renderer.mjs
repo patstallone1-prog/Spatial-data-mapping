@@ -51,6 +51,7 @@ export const DRAIN_PLACE = {
   slide_m: 12,       // how far along the kerb it may be moved
   step_m: 0.5,
   half_m: 0.75,      // the drain's half length and a hand's width: this much kerb, whole and straight
+  turn_m: 2.5,       // a corner's turn, for a drain, is never shorter than this along each kerb
   corner_m: 7,       // nearer than this to a corner's turn, both its streets' gutters are asked
   fall_worth_m: 8,   // metres of move that a metre of fall is worth, so the low side is chosen
   fall_most_m: 6,    // ... and no more than this many metres either way
@@ -77,7 +78,8 @@ export function placeDrains(drains, { kerb, clear = () => true, onRoad = null, h
     const key = at(c.K[0] + i * 20, c.K[1] + j * 20); if (!cells.has(key)) cells.set(key, []); cells.get(key).push(c);
   }
   const near = (x, z) => cells.get(at(x, z)) || [];
-  const inTurn = (x, z, slack) => near(x, z).some((c) => { const w = [x - c.K[0], z - c.K[1]]; return [0, 1].every((k) => w[0] * c.out[k][0] + w[1] * c.out[k][1] <= c.tangent + slack) && [0, 1].some((k) => Math.abs(w[0] * c.into[k][0] + w[1] * c.into[k][1]) < 1) && Math.hypot(...w) < c.tangent + slack + 1; });
+  const turnOf = (c) => Math.max(c.tangent, P.turn_m);
+  const inTurn = (x, z, slack) => near(x, z).some((c) => { const w = [x - c.K[0], z - c.K[1]], turn = turnOf(c); return [0, 1].every((k) => w[0] * c.out[k][0] + w[1] * c.out[k][1] <= turn + slack) && [0, 1].some((k) => Math.abs(w[0] * c.into[k][0] + w[1] * c.into[k][1]) < 1) && Math.hypot(...w) < turn + slack + 1; });
   const same = (a, b) => a.nx * b.nx + a.nz * b.nz > 0.97;
   // The kerb whole and straight for a drain's length about a place on it.
   const stands = (k) => {
@@ -107,8 +109,8 @@ export function placeDrains(drains, { kerb, clear = () => true, onRoad = null, h
     const places = [];
     along(k0, places);
     for (const c of near(d.x, d.z)) {
-      if (Math.hypot(c.K[0] - d.x, c.K[1] - d.z) > c.tangent + P.corner_m) continue;
-      for (const k of [0, 1]) { const s = kerb(c.K[0] + c.out[k][0] * (c.tangent + 1), c.K[1] + c.out[k][1] * (c.tangent + 1), 0.8); if (s) along(s, places); }
+      if (Math.hypot(c.K[0] - d.x, c.K[1] - d.z) > turnOf(c) + P.corner_m) continue;
+      for (const k of [0, 1]) { const s = kerb(c.K[0] + c.out[k][0] * (turnOf(c) + 1), c.K[1] + c.out[k][1] * (turnOf(c) + 1), 0.8); if (s) along(s, places); }
     }
     let best = null, least = Infinity;
     const from = height(k0.x, k0.z);

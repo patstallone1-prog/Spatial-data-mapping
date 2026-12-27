@@ -2489,7 +2489,7 @@ registerLazyLayer("waterworks", async () => {
     gutterSeen:gutterInPhotograph, kerbLow:(x,z)=>window.kerbsideKerbLowAt(x,z)!==null,
     // (The corners laid as one piece, module 19: their gutter goes round with the kerb, and no
     // drain stands in the turn. ``walkAt``: a walk there to take a kerb inlet's box. docs/183.)
-    corners:typeof STREET_CORNER_PLANS!=="undefined"?STREET_CORNER_PLANS:[], walkAt:(x,z)=>pavementSurfaceAt(x,z)!==null});
+    corners:typeof STREET_CORNER_PLANS!=="undefined"?[...STREET_CORNER_PLANS,...STREET_CORNER_TURNS]:[], walkAt:(x,z)=>pavementSurfaceAt(x,z)!==null});
   // (Its gutter round an island that is not there, cut: docs/134, module 18.)
   try{ if(typeof cutStaleIslandScraps==="function") cutStaleIslandScraps(group); if(typeof cutLooseGround==="function") cutLooseGround([group]); }catch(error){ console.warn("kerbside: island scraps in the gutters",error); }
   groups.furniture.add(group);

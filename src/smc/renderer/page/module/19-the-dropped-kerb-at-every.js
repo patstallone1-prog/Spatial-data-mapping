@@ -582,6 +582,8 @@ const kerbVerticesDropped = await runStepsSliced(dropKerbsAtDrivewaysSteps(DATA.
 const STREET_CORNERS = HEADSET ? null : await import(sharedAsset("street-corners.mjs")).catch(() => null);
 //: The corners laid, for what is built after (the gutter and the drains, module 21; audits).
 const STREET_CORNER_PLANS = [];
+//: The corners left as laid, for what only asks where a street turns (the drains): the same shape, with no path.
+const STREET_CORNER_TURNS = [];
 const streetCornerStats = { wedges: 0, laid: 0, triangles: 0, cut: 0, refused: {}, at: [] };
 window.kerbsideStreetCorners = () => ({ ...streetCornerStats, plans: STREET_CORNER_PLANS });
 //: The two kerb lines of the wedge between a leg and the next round its junction, how deep the walk
@@ -653,6 +655,9 @@ function planStreetCorners() {
     done.add(pair); S.wedges += 1;
     // (A driveway, an alley with no kerb of its own, a deck or a bore: not a street's corner.)
     if ([leg.way, B.way].some((w) => isUnmarkedService(w) || isUndergroundWay(w) || isRoadTunnel(w) || w.bridge || Number(w.layer) > 0 || BRIDGE_LIFTS.get(w))) { refuse("service or deck", leg.nx, -leg.ny); continue; }
+    const bend = Math.acos(Math.max(-1, Math.min(1, leg.dx * B.dx + leg.dy * B.dy))) * 180 / Math.PI;
+    const frame = bend < 155 ? cornerFrame(leg, B, side) : null, at = frame && frame.meet(legInner(leg, side), legInner(B, -side));
+    if (at && Math.abs(at[0]) < 40 && Math.abs(at[1]) < 40) { const [x, y] = frame.alongA(at[0], legInner(leg, side)); STREET_CORNER_TURNS.push({ K: [x, -y], out: [[leg.dx, -leg.dy], [B.dx, -B.dy]], into: [[frame.na[0], -frame.na[1]], [frame.nb[0], -frame.nb[1]]], run: [0, 0], tangent: 0, path: [] }); }
     const sides = streetCornerSides(leg, B, side);
     if (typeof sides === "string") { refuse(sides, leg.nx, -leg.ny); continue; }
     const { a, b } = sides, K = STREET_CORNERS.meet(a, b);
@@ -695,6 +700,9 @@ function planStreetCorners() {
     plan.drops = KERB_RULES.drops.filter((d) => Math.hypot(d.x - K[0], d.z - K[1]) < 24);
     STREET_CORNER_PLANS.push(plan);
   }
+  // (Not those that were laid after all.)
+  const near = (t) => STREET_CORNER_PLANS.some((p) => Math.hypot(p.K[0] - t.K[0], p.K[1] - t.K[1]) < 1);
+  STREET_CORNER_TURNS.splice(0, STREET_CORNER_TURNS.length, ...STREET_CORNER_TURNS.filter((t) => !near(t)));
   return STREET_CORNER_PLANS;
 }
 //: The height of the walk at (x, z) of a planned corner: its top, let down by its ramps and by any
