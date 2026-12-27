@@ -1,0 +1,53 @@
+// What lay at a corner before, taken away, and the corner's meshes put together (docs/street-corners.mjs, docs/183).
+import test from "node:test";
+import assert from "node:assert/strict";
+import { CutGrid, cutAwaySteps, joinBlocks, joinConvex, meshBlock } from "../docs/street-corners.mjs";
+
+const run = (steps) => { let r; while (!(r = steps.next()).done); return r.value; };
+const grid = (...rings) => { const g = new CutGrid(); rings.forEach((r) => g.add(r)); return g; };
+const box = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+//: A sheet of 1 m squares, n x n, at height y, its normals up.
+function sheet(n, y = 0.1) {
+  const p = [], up = [], I = [];
+  for (let i = 0; i <= n; i += 1) for (let j = 0; j <= n; j += 1) { p.push(i, y, j); up.push(0, 1, 0); }
+  for (let i = 0; i < n; i += 1) for (let j = 0; j < n; j += 1) { const a = i * (n + 1) + j; I.push(a, a + 1, a + n + 2, a, a + n + 2, a + n + 1); }
+  return { attrs: [{ array: Float32Array.from(p), itemSize: 3 }, { array: Float32Array.from(up), itemSize: 3 }], I: Uint16Array.from(I), count: p.length / 3 };
+}
+const area = (P, I) => { let s = 0; for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [0, 1, 2].map((k) => P.slice(I[t + k] * 3, I[t + k] * 3 + 3)), u = b.map((v, k) => v - a[k]), v = c.map((w, k) => w - a[k]); s += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2; } return s; };
+const after = (m, cut, k = 0) => [...m.attrs[k].array, ...cut.extra[k]];
+
+test("what lies in a ring goes, to the ring's edge and no further", () => {
+  const m = sheet(12), cut = run(cutAwaySteps(m.attrs, 0, m.I, m.count, grid(box(2.5, 3.25, 7.5, 6.75)))), P = after(m, cut);
+  assert.ok(Math.abs(area(P, cut.index) - (144 - 5 * 3.5)) < 1e-3, `${area(P, cut.index)}`);
+  assert.equal(after(m, cut, 1).length, P.length);
+  for (const i of cut.index) assert.ok(Math.abs(after(m, cut, 1)[i * 3 + 1] - 1) < 1e-6);
+});
+
+test("rings that overlap or touch take nothing twice, and a ring beside the sheet takes nothing", () => {
+  const m = sheet(8), cut = run(cutAwaySteps(m.attrs, 0, m.I, m.count, grid(box(1, 1, 4, 4), box(3, 3, 6.5, 6.5), box(4, 1, 5, 3))));
+  assert.ok(Math.abs(area(after(m, cut), cut.index) - (64 - 9 - 12.25 + 1 - 2)) < 1e-3);
+  assert.equal(run(cutAwaySteps(m.attrs, 0, m.I, m.count, grid(box(8, 0, 12, 8), box(20, 20, 30, 30)))), null);
+});
+
+test("a kerb's upright face is cut where the ring ends, not thrown away whole", () => {
+  // (5 m long, 0.15 m high, along x at z = 1.)
+  const attrs = [{ array: Float32Array.from([0, 0, 1, 5, 0, 1, 5, 0.15, 1, 0, 0.15, 1]), itemSize: 3 }], I = Uint32Array.from([0, 1, 2, 0, 2, 3]);
+  const cut = run(cutAwaySteps(attrs, 0, I, 4, grid(box(3, 0, 9, 2)))), P = [...attrs[0].array, ...cut.extra[0]];
+  assert.ok(Math.abs(area(P, cut.index) - 3 * 0.15) < 1e-4, `${area(P, cut.index)}`);
+  assert.ok([...cut.index].every((i) => P[i * 3] < 3.001));
+});
+
+test("rings with a side in common become one where that is convex", () => {
+  const steps = Array.from({ length: 10 }, (_, i) => box(i / 2, 0, i / 2 + 0.5, 3));
+  assert.deepEqual(joinConvex(steps).map((r) => r.length), [4]);
+  assert.equal(joinConvex([box(0, 0, 2, 2), box(2, 0, 4, 3)]).length, 2, "an L stays two");
+  assert.equal(joinConvex([box(0, 0, 2, 2), box(1, 0, 3, 2)]).length, 2, "nor what only overlaps");
+});
+
+test("blocks joined are one mesh with their own normals", () => {
+  const flat = meshBlock([0, 1, 0, 0, 1, 1, 1, 1, 0]), wall = meshBlock([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0], { uv: [0, 0, 1, 0, 1, 1, 0, 1], index: [0, 1, 2, 0, 2, 3] }), all = joinBlocks([flat, wall]);
+  assert.deepEqual([...all.index], [0, 1, 2, 3, 4, 5, 3, 5, 6]);
+  assert.deepEqual([...all.normal.slice(0, 3)].map(Math.abs), [0, 1, 0]); assert.ok(all.normal[1] > 0, "the ground faces up");
+  assert.deepEqual([...all.normal.slice(9, 12)].map(Math.abs), [0, 0, 1]);
+  assert.equal(all.uv.length, 14);
+});

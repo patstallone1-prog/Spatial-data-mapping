@@ -6,7 +6,7 @@
 //
 // Pure: page metres (x, z) and heights over the flat model's ground; module 19 gives the ramps and the driveways, cuts
 // the old pieces and makes the meshes.
-import { clipByShape, convexMeet } from "./crossing-ramps.mjs";
+import { clipByShape, convexMeet, hull } from "./crossing-ramps.mjs";
 
 export const CORNER = {
   lip_m: 0.1524,                        // the kerb's top, six inches
@@ -28,7 +28,7 @@ export function cornerWalk(plan, { top, shapes = [], fine = () => false }, C = C
       for (const w of up > 0 ? [p, r, q] : [p, q, r]) list.push(w[0], top(w[0], w[1]), w[1]);
     }
   };
-  for (const ring of plan.pieces) {
+  for (const ring of plan.joined || joinConvex(plan.pieces)) {
     const near = shapes.filter((r) => convexMeet(ring, r.shape, 0)), xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]);
     const cell = (x, z, size) => {
       if (size > C.fine_m + 1e-9 && fine(x, z, x + size, z + size)) { const h = size / 2; cell(x, z, h); cell(x + h, z, h); cell(x, z + h, h); cell(x + h, z + h, h); return; }
@@ -92,4 +92,160 @@ export function cornerKerb(plan, { top, road, profile, uv_m = 0.9144, fine = () 
     index.push(...(hand ? [a, b, c, a, c, d] : [a, c, b, a, d, c]));
   }
   return { position, uv, index };
+}
+
+// ---- what lay there before, taken away ----
+
+const areaOf = (r) => { let s = 0; for (let i = 0; i < r.length; i += 1) { const a = r[i], b = r[(i + 1) % r.length]; s += a[0] * b[1] - b[0] * a[1]; } return Math.abs(s) / 2; };
+//: Rings that share a side and are convex together, as one (to 2 mm along the way): a piece's walk comes as triangles and
+//: its kerb as half-metre steps, and every side of them would be a cut in what lies there.
+export function joinConvex(rings) {
+  const out = [], same = (p, q) => Math.abs(p[0] - q[0]) < 0.0015 && Math.abs(p[1] - q[1]) < 0.0015;
+  for (const ring of rings) {
+    if (ring.length < 3) continue;
+    let r = { ring, m2: areaOf(ring) };
+    for (let i = 0; i < out.length; i += 1) {
+      const o = out[i]; let shared = 0;
+      for (const p of r.ring) for (const q of o.ring) if (same(p, q)) { shared += 1; break; }
+      if (shared < 2) continue;
+      const both = hull([...o.ring, ...r.ring]), m2 = areaOf(both); let round = 0; both.forEach((p, k) => { const q = both[(k + 1) % both.length]; round += Math.hypot(p[0] - q[0], p[1] - q[1]); });
+      if (m2 > o.m2 + r.m2 + 0.001 * round) continue;
+      r = { ring: both, m2 }; out.splice(i, 1); i = -1;
+    }
+    out.push(r);
+  }
+  return out.map((o) => o.ring);
+}
+/** Convex rings by the cells of ``cell`` metres they stand in, each with its edges as half planes: for cutAwaySteps. */
+export class CutGrid {
+  constructor(cell = 6) { this.cell = cell; this.cells = new Map(); }
+  add(ring) {
+    if (ring.length < 3) return;
+    const planes = new Float64Array(ring.length * 3), s = { ring, planes, x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity, seen: null };
+    ring.forEach(([x, z], i) => {
+      const b = ring[(i + 1) % ring.length], L = Math.hypot(b[0] - x, b[1] - z) || 1, nx = -(b[1] - z) / L, nz = (b[0] - x) / L;
+      planes.set([nx, nz, nx * x + nz * z], i * 3);
+      s.x0 = Math.min(s.x0, x); s.x1 = Math.max(s.x1, x); s.z0 = Math.min(s.z0, z); s.z1 = Math.max(s.z1, z);
+    });
+    for (let i = Math.floor(s.x0 / this.cell); i <= Math.floor(s.x1 / this.cell); i += 1) for (let j = Math.floor(s.z0 / this.cell); j <= Math.floor(s.z1 / this.cell); j += 1) {
+      const k = i * 1048576 + j, list = this.cells.get(k); if (list) list.push(s); else this.cells.set(k, [s]);
+    }
+  }
+}
+const NEAR = 1e-6;
+const apart = (ring, xa, za, xb, zb, xc, zc) => {
+  const hand = (xb - xa) * (zc - za) - (zb - za) * (xc - xa) > 0 ? 1 : -1;
+  const past = (x, z, dx, dz) => { const L = Math.hypot(dx, dz), e = NEAR * L; if (L < 1e-6) return false; for (const p of ring) if (hand * (dx * (p[1] - z) - dz * (p[0] - x)) > e) return false; return true; };
+  return past(xa, za, xb - xa, zb - za) || past(xb, zb, xc - xb, zc - zb) || past(xc, zc, xa - xc, za - zc);
+};
+/**
+ * A mesh without what lies in the rings of ``grid``. ``attrs`` its attributes ([{ array, itemSize }]), ``pi`` which of
+ * them is the position, ``I`` its index or null, ``count`` its corners. Returns null where nothing was touched, else
+ * { extra: [[...] an attribute, for the new corners], index: Uint32Array, cut: triangles gone }. A triangle wholly in a
+ * ring goes as it is; only those on a ring's edge are cut, and what they carry (normals too) is mixed along the edge.
+ */
+export function* cutAwaySteps(attrs, pi, I, count, grid) {
+  const P = attrs[pi].array, n = (I ? I.length : count) / 3, { cells, cell } = grid;
+  if (!cells.size) return null;
+  let out = null, used = 0, next = count, cut = 0, worked = 0;
+  const extra = attrs.map(() => []), stamp = {}, near = [];
+  const push = (a, b, c) => {
+    if (used + 3 > out.length) { const more = new Uint32Array(Math.ceil(out.length * 1.3) + 3072); more.set(out); out = more; }
+    out[used] = a; out[used + 1] = b; out[used + 2] = c; used += 3;
+  };
+  const begin = (t) => { out = new Uint32Array(n * 3 + 3072); if (I) out.set(I.subarray(0, t * 3)); else for (let i = 0; i < t * 3; i += 1) out[i] = i; used = t * 3; };
+  const rowOf = (v) => { const rows = []; for (const { array, itemSize: n } of attrs) { const r = new Array(n); for (let c = 0; c < n; c += 1) r[c] = array[v * n + c]; rows.push(r); } return rows; };
+  const lerp = (a, b, t) => { const rows = a.rows.map((r, k) => r.map((x, c) => x + (b.rows[k][c] - x) * t)); return { v: -1, rows, p: [rows[pi][0], rows[pi][2]] }; };
+  // (Real area, not seen from above: a kerb's face stands upright.)
+  const real = (l) => { let sx = 0, sy = 0, sz = 0; const o = l[0].rows[pi]; for (let k = 1; k + 1 < l.length; k += 1) { const p = l[k].rows[pi], q = l[k + 1].rows[pi], ux = p[0] - o[0], uy = p[1] - o[1], uz = p[2] - o[2], vx = q[0] - o[0], vy = q[1] - o[1], vz = q[2] - o[2]; sx += uy * vz - uz * vy; sy += uz * vx - ux * vz; sz += ux * vy - uy * vx; } return Math.hypot(sx, sy, sz) > 2e-6; };
+  //: What of a polygon is outside a ring, in convex parts; null where none of it is inside.
+  const without = (poly, L) => {
+    const outside = []; let cur = poly;
+    for (let k = 0; k < L.length; k += 3) {
+      const side = (q) => L[k] * q.p[0] + L[k + 1] * q.p[1] - L[k + 2], inn = [], off = [];
+      for (let i = 0; i < cur.length; i += 1) {
+        const p = cur[i], q = cur[(i + 1) % cur.length], sp = side(p), sq = side(q);
+        if (sp >= -NEAR) inn.push(p); if (sp <= NEAR) off.push(p);
+        if ((sp > NEAR && sq < -NEAR) || (sp < -NEAR && sq > NEAR)) { const m = lerp(p, q, sp / (sp - sq)); inn.push(m); off.push(m); }
+      }
+      if (inn.length < 3 || !real(inn)) return null;
+      if (off.length > 2 && real(off)) outside.push(off);
+      cur = inn;
+    }
+    return outside;
+  };
+  const idOf = (q) => { if (q.v < 0) { q.rows.forEach((r, k) => { for (const v of r) extra[k].push(v); }); q.v = next; next += 1; } return q.v; };
+  for (let t = 0; t < n; t += 1) {
+    if ((t & 16383) === 16383 || worked >= 96) { worked = 0; yield; }
+    const a = I ? I[t * 3] : t * 3, b = I ? I[t * 3 + 1] : t * 3 + 1, c = I ? I[t * 3 + 2] : t * 3 + 2;
+    const xa = P[a * 3], za = P[a * 3 + 2], xb = P[b * 3], zb = P[b * 3 + 2], xc = P[c * 3], zc = P[c * 3 + 2];
+    const x0 = Math.min(xa, xb, xc), x1 = Math.max(xa, xb, xc), z0 = Math.min(za, zb, zc), z1 = Math.max(za, zb, zc);
+    let inside = false; near.length = 0;
+    const mark = t;
+    for (let i = Math.floor(x0 / cell), i1 = Math.floor(x1 / cell); i <= i1 && !inside; i += 1) for (let j = Math.floor(z0 / cell), j1 = Math.floor(z1 / cell); j <= j1 && !inside; j += 1) {
+      const list = cells.get(i * 1048576 + j);
+      if (list) for (const s of list) {
+        if ((s.seen === stamp && s.at === mark) || s.x1 < x0 || s.x0 > x1 || s.z1 < z0 || s.z0 > z1) continue;
+        s.seen = stamp; s.at = mark;
+        const L = s.planes; let off = false, all = true;
+        for (let k = 0; k < L.length; k += 3) {
+          const da = L[k] * xa + L[k + 1] * za - L[k + 2], db = L[k] * xb + L[k + 1] * zb - L[k + 2], dc = L[k] * xc + L[k + 1] * zc - L[k + 2];
+          if (da <= NEAR && db <= NEAR && dc <= NEAR) { off = true; break; }
+          if (da < -NEAR || db < -NEAR || dc < -NEAR) all = false;
+        }
+        if (off) continue;
+        if (all) { inside = true; break; }
+        near.push(s);
+      }
+    }
+    if (inside) { if (!out) begin(t); cut += 1; continue; }
+    if (!near.length) { if (out) push(a, b, c); continue; }
+    // (Apart along a side of the triangle's own?)
+    for (let k = near.length - 1; k >= 0; k -= 1) if (apart(near[k].ring, xa, za, xb, zb, xc, zc)) near.splice(k, 1);
+    if (!near.length) { if (out) push(a, b, c); continue; }
+    worked += 1;
+    let pieces = [[a, b, c].map((v) => ({ v, rows: rowOf(v), p: [P[v * 3], P[v * 3 + 2]] }))], touched = false;
+    for (const s of near) {
+      const rest = [];
+      for (const poly of pieces) {
+        const left = without(poly, s.planes);
+        if (!left) { rest.push(poly); continue; }
+        touched = true; rest.push(...left);
+      }
+      pieces = rest;
+    }
+    if (!touched) { if (out) push(a, b, c); continue; }
+    if (!out) begin(t);
+    cut += 1;
+    for (const poly of pieces) { const ids = poly.map(idOf); for (let k = 1; k + 1 < ids.length; k += 1) push(ids[0], ids[k], ids[k + 1]); }
+  }
+  return out ? { extra, index: out.slice(0, used), cut } : null;
+}
+
+// ---- meshes put together a piece at a time ----
+
+/** A piece's triangles ready for a mesh: { position, uv, normal, index } as typed arrays, ``uv`` the ground's own (metres / uv_m) unless given. */
+export function meshBlock(position, { uv = null, index = null, uv_m = 0.9144 } = {}) {
+  const n = position.length / 3, p = Float32Array.from(position), t = uv ? Float32Array.from(uv) : new Float32Array(n * 2), normal = new Float32Array(n * 3), ix = index ? Uint32Array.from(index) : new Uint32Array(n);
+  if (!uv) for (let i = 0; i < n; i += 1) { t[i * 2] = p[i * 3] / uv_m; t[i * 2 + 1] = p[i * 3 + 2] / uv_m; }
+  if (!index) for (let i = 0; i < n; i += 1) ix[i] = i;
+  for (let i = 0; i < ix.length; i += 3) {
+    const a = ix[i] * 3, b = ix[i + 1] * 3, c = ix[i + 2] * 3;
+    const ux = p[c] - p[b], uy = p[c + 1] - p[b + 1], uz = p[c + 2] - p[b + 2], vx = p[a] - p[b], vy = p[a + 1] - p[b + 1], vz = p[a + 2] - p[b + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    for (const k of [a, b, c]) { normal[k] += nx; normal[k + 1] += ny; normal[k + 2] += nz; }
+  }
+  for (let i = 0; i < normal.length; i += 3) { const L = Math.hypot(normal[i], normal[i + 1], normal[i + 2]) || 1; normal[i] /= L; normal[i + 1] /= L; normal[i + 2] /= L; }
+  return { position: p, uv: t, normal, index: ix };
+}
+/** Blocks as one. */
+export function joinBlocks(blocks) {
+  const sum = (k) => blocks.reduce((s, b) => s + b[k].length, 0), out = { position: new Float32Array(sum("position")), uv: new Float32Array(sum("uv")), normal: new Float32Array(sum("normal")), index: new Uint32Array(sum("index")) };
+  let v = 0, i = 0;
+  for (const b of blocks) {
+    out.position.set(b.position, v * 3); out.normal.set(b.normal, v * 3); out.uv.set(b.uv, v * 2);
+    for (let k = 0; k < b.index.length; k += 1) out.index[i + k] = b.index[k] + v;
+    v += b.position.length / 3; i += b.index.length;
+  }
+  return out;
 }
