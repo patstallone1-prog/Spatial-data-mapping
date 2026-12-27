@@ -55,6 +55,9 @@ No walk is made where there was none: a piece needs walk along 30% of it. A plac
   lay more than 1 m2 on old roadway is not laid at all.
 - Old walk goes only where the outline says road, and at most 3 m out from the new kerb. Where a mapped footway runs on
   it, or an island or a kerb extension is recorded, it stays. (No parklets are recorded in the data.)
+- A strip of old walk in front of the outline that is 6 m long or more, runs on past the junction, or is too deep to be
+  taken, is a wider walk than the street's width says, and stays whole. Only short scraps about a corner go.
+- A piece that would end open in the road, because the next one is not laid, goes back to where there was a walk.
 - A turning lane (one lane, one way, no name) has the whole boulevard's width in the data, 10 to 28 m. Its kerb is taken
   from the footway mapped beside it, less half a walk. That is inferred.
 - The road's paint and the old gutter strip end at the new kerb.

@@ -20,6 +20,8 @@ function junction(arms, { deep = 3, pads = [], paved = null, kerb = true, lane =
   const said = {}, plans = outlineLines(edges).flatMap(({ line, closed }) => planLine(line, closed, world, OUTLINE, said)).map((p) => finishPlan(p, triangulate, { road }));
   return { plans, road, world, said };
 }
+//: Whether a piece or a strip to be cleared lies across the street's north side at x.
+const over = (plans, world, x) => [...plans.map((p) => p.path.map((q) => q.p)), ...world.strips].some((l) => l.some((p, i) => i && p[1] > 0 && Math.min(p[0], l[i - 1][0]) <= x && Math.max(p[0], l[i - 1][0]) >= x));
 const area = (r) => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - p[1] * q[0]; }, 0)) / 2;
 const profile = { nose: 0.025, noseSteps: 4, batter: 0.25, face: 0.15 };
 
@@ -88,14 +90,13 @@ test("a lane's mouth stays open: no piece goes across it, nor out over a junctio
 });
 
 test("walk that a mapped footway runs on stays, though the road's width says road", () => {
-  // The street as its width has it is 2 m wider than it is on one side, and people walk there.
-  const street = [[[-60, 0, 5], [60, 0, 5]]], paved = (x, z) => z > 3 && z < 8, at = (footway) => {
-    const edges = roadwayRings(clip, street, [], [0, 0]), world = { pads: [], ramps: [], road: edges.road, clip, strips: [], thorns: [], paved, footway, walkDepth: () => 3, onKerb: () => false, opening: () => false, island: () => false };
-    return { plans: outlineLines(edges).flatMap(({ line, closed }) => planLine(line, closed, world, OUTLINE, {})), strips: world.strips };
+  // A piece of walk 4 m long stands 2 m out in the street as its width has it, and people walk there.
+  const street = [[[-60, 0, 5], [60, 0, 5]]], paved = (x, z) => z > (Math.abs(x) < 2 ? 3 : 5) && z < 8, at = (footway) => {
+    const edges = roadwayRings(clip, street, [], [0, 0]), world = { pads: [], ramps: [], road: edges.road, clip, strips: [], thorns: [], paved, footway, walkDepth: () => 3, onKerb: (x, z) => Math.abs(z - 5) < 0.1, opening: () => false, island: () => false };
+    return over(outlineLines(edges).flatMap(({ line, closed }) => planLine(line, closed, world, OUTLINE, {})), world, 0);
   };
-  assert.ok(at(() => false).plans.length > 0);
-  const kept = at((x, z) => Math.abs(z - 4) < 0.6);
-  assert.equal(kept.plans.length, 0); assert.equal(kept.strips.length, 0);
+  assert.ok(at(() => false));
+  assert.ok(!at((x, z) => Math.abs(z - 4) < 0.6));
 });
 
 test("two turns under one ramp: whichever piece lays it lays all of it", () => {
@@ -120,10 +121,21 @@ test("old walk further out than may be taken stays whole, and no cut end sticks 
 });
 
 test("a piece whose neighbour is not laid does not stand open in the road", () => {
-  // The kerb steps out 2.4 m into what was roadway, and the turn beyond it is another junction's.
-  const line = [[-30, 0], [0, 0], [0, -2.4], [6, -2.4], [6, -9], [30, -9]], block = [...line, [30, 20], [-30, 20]], road = clip.difference([[[-60, -40], [60, -40], [60, 40], [-60, 40]]], [block]);
-  const world = { pads: [], ramps: [], road, clip, strips: [], thorns: [], paved: (x, z) => z > 0 && z < 8, lane: (x, z) => z < 0, walkDepth: () => 3, onKerb: (x, z) => x < -5 && Math.abs(z) < 0.1, opening: () => false, island: () => false, mine: (x) => x < 3 };
-  for (const p of planLine(line, false, world, OUTLINE, {})) for (const q of [p.path[0], p.path.at(-1)]) assert.ok(q.p[1] > -0.6, `an end out on the road at ${q.p}`);
+  // As at (-1457, -967): the kerb steps 3 m out into what was roadway, and the turn beyond is the next junction's.
+  const edge = [[30, 0], [3, 0], [3, -3], [-2, -3], [-2, 0], [-30, 0]], block = [...edge, [-30, 20], [30, 20]], road = clip.difference([[[-60, -40], [60, -40], [60, 40], [-60, 40]]], [block]);
+  const paved = (x, z) => z > (x < -1 ? -3 : 0) && z < 9;
+  const world = { pads: [], ramps: [], road, clip, strips: [], thorns: [], paved, lane: (x, z) => z < 0 && !paved(x, z), walkDepth: () => 3, onKerb: (x, z) => Math.abs(z) < 0.1 && x > 6, opening: () => false, island: () => false, mine: (x) => x > 0 };
+  const plans = planLine(edge, false, world, OUTLINE, {});
+  assert.equal(plans.length, 1);
+  for (const p of plans) for (const q of [p.path[0], p.path.at(-1)]) assert.ok(q.p[1] > -1, `an end out on the road at ${q.p}`);
+});
+
+test("a long strip of old walk is a wider walk and stays whole; a scrap goes", () => {
+  const taken = (paved, x) => { const { world, plans } = junction([[[-60, 0, 5], [60, 0, 5]]], { nodes: [[0, 0]], paved: (px, z) => z < 9 && paved(px, z) }); return over(plans, world, x); };
+  // 12 m of it, 1.6 m out; the same for 3 m; and one that is 4 m out at one end, too deep to be taken, and then narrow.
+  assert.ok(!taken((x, z) => z > (x > -6 && x < 6 ? 3.4 : 5), 1));
+  assert.ok(taken((x, z) => z > (x > 0 && x < 3 ? 3.4 : 5), 1));
+  assert.ok(!taken((x, z) => z > (x > -4 && x < 0 ? 1 : x >= 0 && x < 2 ? 3.4 : 5), 1));
 });
 
 test("two rounds close together do not cut into each other's walk", () => {

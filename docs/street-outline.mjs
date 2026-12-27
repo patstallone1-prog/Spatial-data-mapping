@@ -26,6 +26,7 @@ export const OUTLINE = {
   along_most_m: 15, along_least_m: 0.6, // how far past a turn its piece may go, and goes at least
   same_m: 0.1,                          // the old kerb lies on the outline within this: the piece may end there
   depth_least_m: 1.2, depth_most_m: 7,
+  slant_m: 6,                           // where old walk stays, it runs in to the new kerb over this far, with no step
   stray_m: 3,                           // walk standing in the road this far in front of a street's own kerb goes
   pad_reach_m: 3.6,                     // a pad this near the kerb is let down to it
   station_m: 0.5,
@@ -283,7 +284,28 @@ export function planLine(line, closed, world, C = OUTLINE, said = {}) {
   const own = turns.filter((t) => t && !t.soft), byTurn = (p) => own.some((t) => Math.hypot(...sub(p, t.V)) < C.radius_m + 0.5), lane = world.lane || (() => false), wasRoad = (p) => lane(...p) && !world.paved(...p) && !byTurn(p);
   // (Nor walk that is really walked on: a mapped footway out in front of the kerb as the road's width would have it.)
   // (Nor walk that stands further out than may be taken: a strip of it would be left in the road by itself.)
-  const inFront = (q) => (Boolean(world.footway) && !byTurn(q.p) && [0.9, 1.5, 2.1, 2.7].some((o) => { const p = add(q.p, q.n, -o); return world.paved(...p) && world.footway(...p); })) || [0.9, 1.8, 2.7, C.stray_m + 0.3].every((o) => world.paved(...add(q.p, q.n, -o)));
+  const standsOut = (q) => (Boolean(world.footway) && !byTurn(q.p) && [0.9, 1.5, 2.1, 2.7].some((o) => { const p = add(q.p, q.n, -o); return world.paved(...p) && world.footway(...p); })) || [0.9, 1.8, 2.7, C.stray_m + 0.3].every((o) => world.paved(...add(q.p, q.n, -o)));
+  // (A strip of old walk in front of the kerb that is long, or runs on past what is looked at here, is a wider walk than
+  // the street's width says, and stays whole: only scraps about a corner go. Where it stays it does not end in a step:
+  // into a corner's own piece it runs in to the new kerb. ``slant``: how far out it reaches there; what is further out goes.)
+  const front = (q) => { let o = 0; while (o < 6 && world.paved(...add(q.p, q.n, -o - 0.3))) o += 0.3; return o; }, fronts = all ? [] : path.map(front);
+  const kept = new Set(), slant = new Map();
+  for (let i = 0; i < fronts.length; i += 1) {
+    const wide = (k) => k >= 0 && k < path.length && ((fronts[k] >= 0.6 && !byTurn(path[k].p)) || standsOut(path[k]));
+    if (!wide(i)) continue;
+    let e = i; while (wide(e + 1)) e += 1;
+    const l = path.slice(i, e + 1);
+    if (i === 0 || e === path.length - 1 || path[e].s - path[i].s >= C.slant_m || l.some(standsOut)) {
+      for (const q of l) kept.add(q);
+      for (const [from, dir] of [[i, -1], [e, 1]]) for (let k = from + dir; k >= 0 && k < path.length && !path[k].turn && fronts[k] >= 0.6; k += dir) {
+        const reach = fronts[from] * (1 - Math.abs(path[k].s - path[from].s) / C.slant_m);
+        if (reach < 0.3) break;
+        kept.add(path[k]); slant.set(path[k], Math.max(reach, slant.get(path[k]) || 0));
+      }
+    }
+    i = e;
+  }
+  const inFront = (q) => kept.has(q);
   const onRoad = (q) => [0.5, 0.9].every((d) => { const p = add(q.p, q.n, d); return lane(...p) && !world.paved(...p); });
   if (!all) pieces = pieces.flatMap((piece) => {
     const out = []; let run = null, last = null;
@@ -309,8 +331,14 @@ export function planLine(line, closed, world, C = OUTLINE, said = {}) {
   const strips = [], clears = [];
   if (all) pieces = pieces.length ? [{ from: 0, to: whole, spans }] : [];
   if (world.strips) for (let i = 1; i < path.length; i += 1) {
+    const [a, b] = [path[i - 1], path[i]], ins = [a, b].map((q) => slant.get(q) ?? (kept.has(q) ? front(q) : 0));
+    if (!(slant.has(a) || slant.has(b)) || b.s - a.s < 0.05) continue;
+    const far = Math.max(front(a), front(b)) + 0.3;
+    if (far > Math.min(...ins) + 0.1 && ![a, b].some((q) => { for (let o = 0.3; o <= far; o += 0.3) { const p = add(q.p, q.n, -o); if (world.island(...p) || (world.footway && world.footway(...p) && o > ins[0])) return true; } return false; })) strips.push(hull([add(a.p, a.n, -ins[0]), add(b.p, b.n, -ins[1]), add(b.p, b.n, -Math.max(far, ins[1])), add(a.p, a.n, -Math.max(far, ins[0]))]));
+  }
+  if (world.strips) for (let i = 1; i < path.length; i += 1) {
     const [a, b] = [path[i - 1], path[i]];
-    if (pieces.some((q) => a.s > q.from - 1e-6 && b.s < q.to + 1e-6) || b.s - a.s < 0.05 || !world.onKerb(...a.p) || !world.onKerb(...b.p)) continue;
+    if (pieces.some((q) => a.s > q.from - 1e-6 && b.s < q.to + 1e-6) || b.s - a.s < 0.05 || kept.has(a) || kept.has(b) || !world.onKerb(...a.p) || !world.onKerb(...b.p)) continue;
     let out = 0;
     for (let o = 0.25; o <= C.stray_m; o += 0.25) { const p = add(a.p, a.n, -o), q = add(b.p, b.n, -o); if ([p, q].some((v) => !inShapes(...v, world.road) || world.island(...v) || (o > 0.3 && world.onKerb(...v)))) { if (o > 0.3 && [p, q].some((v) => world.onKerb(...v))) out = 0; break; } out = o; }
     // (Walk that a mapped footway runs on is real, whatever the road's width says.)
