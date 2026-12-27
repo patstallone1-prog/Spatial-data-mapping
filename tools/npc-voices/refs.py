@@ -21,7 +21,8 @@ AT = Path(sys.argv[1])
 TRIES, SAID, MADE = 12, 8, 3          # (anchors; a mood said from the anchor; made up again from the description)
 WRONG, NEAREST, FLOOR = 2.0, .035, .45          # (a semitone from where the mood should be costs this much likeness)
 #: The pitch of people's ordinary talk (Hz), by sex and age.
-RANGE = {("m", "young"): (100, 170), ("m", "adult"): (85, 150), ("m", "old"): (88, 160), ("f", "young"): (175, 260), ("f", "adult"): (160, 235), ("f", "old"): (145, 235), ("f", "child"): (230, 340), ("m", "child"): (220, 330)}
+RANGE = {("m", "young"): (95, 155), ("m", "adult"): (85, 150), ("m", "old"): (85, 155), ("f", "young"): (175, 255), ("f", "adult"): (165, 240), ("f", "old"): (165, 240), ("f", "child"): (230, 340), ("m", "child"): (220, 330)}
+ENOUGH, ROUNDS = 4, 4          # (tries in range to choose among; how often it is asked again for them)
 card, cards = int(os.environ.get("CARD", "0")), int(os.environ.get("CARDS", "2"))
 
 
@@ -55,8 +56,15 @@ def anchors():
     t0, heard, d, out = time.time(), hearing(Q.Ears(), Q), Q.Maker("VoiceDesign"), AT / "tries"
     out.mkdir(exist_ok=True)
     for voice in sorted(need)[card::cards]:
-        got, e = heard(d.design([Q.ANCHOR] * TRIES, [S.told(table, voice, "calm")] * TRIES), [Q.ANCHOR] * TRIES)
-        np.savez(out / f"{voice}.npz", e=e, wrong=[w for _, w, _ in got], hz=[h for _, _, h in got], n=[len(a) for a, _, _ in got], sound=np.concatenate([a for a, _, _ in got]))
+        lo, hi = RANGE[table["voices"][voice]["sex"], table["voices"][voice]["age"]]
+        got, e, more = [], [], ""
+        for _ in range(ROUNDS):
+            g, x = heard(d.design([Q.ANCHOR] * TRIES, [S.told(table, voice, "calm") + more] * TRIES), [Q.ANCHOR] * TRIES)
+            got, e = got + g, [*e, *x]
+            if sum(lo <= h <= hi and w <= .1 for _, w, h in got) >= min(ENOUGH, TRIES):
+                break
+            more = " The voice is low and relaxed." if np.median([h for _, _, h in got]) > hi else " The voice is light."
+        np.savez(out / f"{voice}.npz", e=np.array(e), wrong=[w for _, w, _ in got], hz=[h for _, _, h in got], n=[len(a) for a, _, _ in got], sound=np.concatenate([a for a, _, _ in got]))
         print(f"[{time.time() - t0:.0f}s {card}] {voice}: {[round(h) for _, _, h in got]} Hz, {sum(w > .1 for _, w, _ in got)} wrong, {np.median([len(a) for a, _, _ in got]) / Q.RATE:.1f} s", flush=True)
 
 
@@ -83,8 +91,11 @@ def choose():
         end = np.cumsum(q["n"])
         sf.write(out / f"{v}.flac", q["sound"][end[k] - q["n"][k]:end[k]], S.RATE)
         refs[v] = {"e": [round(float(x), 5) for x in e[i]], "hz": round(float(q["hz"][k])), "wrong": round(float(q["wrong"][k]), 2)}
-        print(v, refs[v]["hz"], "Hz, wrong", refs[v]["wrong"], "nearest to", names[int(near[i].argmax())], round(float(near[i].max()), 2))
+        lo, hi = RANGE[table["voices"][v]["sex"], table["voices"][v]["age"]]
+        refs[v]["fits"] = bool(lo <= q["hz"][k] <= hi)
+        print("ok " if refs[v]["fits"] else "OUT", v, refs[v]["hz"], f"Hz (meant {lo} to {hi}), wrong", refs[v]["wrong"], "nearest to", names[int(near[i].argmax())], round(float(near[i].max()), 2))
     (out / "refs.json").write_text(json.dumps({"anchors": refs, "moments": {}}))
+    print(f"pitch: {sum(q['fits'] for q in refs.values())} of {len(refs)} voices where they are meant to be")
 
 
 def moods():

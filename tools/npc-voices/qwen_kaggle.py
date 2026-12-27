@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The script recorded by invented people on Kaggle's free cards, an hour at a time (docs/182).
 
-    qwen_kaggle.py people <folder> <name> [hours]             the people themselves and a sample; if they are steady, on with the lines
+    qwen_kaggle.py people <folder> <name> [hours]             the people themselves, measured, and a sample to be listened to
     qwen_kaggle.py record <folder> <name> <refs name> [hours] [passes]   what is not in <folder>/have.json yet, most heard first
     qwen_kaggle.py status <folder>
     qwen_kaggle.py fetch <folder> [name]                      packs and logs brought here, have.json made longer
@@ -47,8 +47,8 @@ def both(*a):
 go = True
 if KIND == "people":
     both("refs", "anchors"); sh(f"{py} {R}/tools/npc-voices/refs.py {AT} choose"); both("refs", "moods"); sh(f"{py} {R}/tools/npc-voices/refs.py {AT} join"); sh(f"tar cf {W}/refs.tar -C {AT} refs")
-    both("record", "first"); go = sh(f"{py} {R}/tools/npc-voices/record.py {AT} steady") == 0; sh(f"cp {AT}/sample.* {W}/")
-    print("STEADY: going on" if go else "NOT STEADY: stopped here", flush=True)
+    both("record", "first"); print("STEADY" if sh(f"{py} {R}/tools/npc-voices/record.py {AT} steady") == 0 else "NOT STEADY", flush=True); sh(f"cp {AT}/sample.* {W}/; tar cf {W}/first.tar -C {AT} done sample raw")
+    go = False          # (the sample is listened to before anything is recorded)
 if go:
     both("record", "rest")
     sh(f"{py} {R}/tools/npc-voices/record.py {AT} pack"); sh(f"tar cf {W}/packs.tar -C {AT} packs; tar cf {W}/raw.tar -C {AT} raw")
