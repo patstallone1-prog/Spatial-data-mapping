@@ -365,7 +365,8 @@ export function* planLineSteps(line, closed, world, C = OUTLINE, said = {}) {
   // one to the other, where no lane or lot's way in crosses. (The junction's box lies over it, but no car drives there.)
   const joinedAt = (piece) => {
     const l = path.filter((q) => q.s >= piece.from - 1 && q.s <= piece.to + 1), on = l.map(behind), a = on.indexOf(true), b = on.lastIndexOf(true);
-    if (all || a < 0 || !piece.spans.some((q) => q.t)) return false;
+    // (Only where one is missing, and no wide old walk stands out in front: that one stays.)
+    if (all || a < 0 || !piece.spans.some((q) => q.t) || !on.slice(a, b).includes(false) || l.some(inFront)) return false;
     for (let i = a; i < b; i += 1) { if (on[i]) continue; let j = i; while (!on[j]) j += 1; if (l[j].s - l[i].s > C.join_m || l.slice(i, j).some((q) => opening(...add(q.p, q.n, 0.8)))) return false; i = j; }
     return l[a].s - piece.from < 0.8 && piece.to - l[b].s < 0.8;
   };

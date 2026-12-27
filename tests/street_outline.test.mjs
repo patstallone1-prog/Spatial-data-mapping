@@ -258,3 +258,11 @@ test("the round past a street's end is no lane, and low ground between the new w
   assert.ok(round(6.4, -1) && at(make(() => false), 7.5, -2), "the hole is closed");
   assert.ok(at(make(() => false), 9.8, -4) && !at(make((x) => x > 9), 9.8, -4), "on to the walk behind, but not over a lawn");
 });
+
+test("a corner between two walks is laid only where one is missing: a wide old walk in front of the kerb stays whole", () => {
+  // As at (-312, 199): the walk stands 4.5 m out into what the street's width calls road, and is walked on.
+  const roads = [[[-60, 0, 5], [60, 0, 5]], [[0, -60, 5], [0, 60, 5]]], edges = roadwayRings(clip, roads, [[0, 0, 5]], [0, 0]);
+  const paved = (x, z) => x > 0.5 && z > 5.1 && z < 40 && x < 10, world = { pads: [], ramps: [], road: edges.road, roads, bulbs: [], clip, strips: [], thorns: [], paved, island: () => false, onKerb: () => false, opening: () => false, lane: () => false, walkDepth: () => 3 };
+  const plans = outlineLines(edges).flatMap(({ line, closed }) => planLine(line, closed, world, OUTLINE, {})).map((p) => finishPlan(p, triangulate, { road: edges.road }));
+  for (const ring of [...world.strips, ...plans.flatMap((p) => p.clear)]) for (const z of [12, 20, 30]) assert.ok(!inConvex(2, z, ring), `the old walk is cut at ${z}`);
+});
