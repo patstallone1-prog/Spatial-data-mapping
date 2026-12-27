@@ -45,6 +45,8 @@
 #include "Engine/Font.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
+#include "WorldPartition/WorldPartitionRuntimeCell.h"
+#include "WorldPartition/WorldPartitionStreamingSource.h"
 #include "WorldPartition/WorldPartitionSubsystem.h"
 #include "Components/PrimitiveComponent.h"
 #include "VT/RuntimeVirtualTexture.h"
