@@ -2,7 +2,7 @@
  "version": 1,
  "about": "How each invented voice talks (docs/185). Speed 1 is as anybody; pitch in semitones; the rest 0 to 1, .5 in the middle. A moment adds to the voice's own, and the sum is held within limits.",
  "limits": {"speed": [0.8, 1.28], "clarity": [0.2, 1], "pitch": [-2.4, 2.6], "energy": [0.12, 1], "rough": [0, 0.9], "breath": [0, 0.75]},
- "after": {"speed": 0.5, "pitch": 0.4, "presence_db": 8, "level_db": 10, "about": "The model acts the setting; this much of it is laid on the recording as well, or changed as it plays."},
+ "after": {"lufs": -16, "speed": 0.5, "pitch": 0.4, "presence_db": 8, "level_db": 10, "about": "The model acts the setting; this much of it is laid on the recording as well, or changed as it plays."},
  "live": {"rate": [0.94, 1.07], "db": [-6, 7], "presence_db": [-5, 5]},
  "lines": [
   ["react.near_miss", "clipped"],

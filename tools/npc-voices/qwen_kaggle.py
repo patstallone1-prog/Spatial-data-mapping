@@ -38,7 +38,7 @@ os.environ.update(HF_HOME="/tmp/hf", UV_CACHE_DIR="/tmp/uv", PYTHONUNBUFFERED="1
 sh("nvidia-smi -L; pip install -q uv; (apt-get install -y -q sox libsox-fmt-all >/dev/null 2>&1; which sox ffmpeg)")
 sh("uv venv -q --python 3.11 /tmp/v && uv pip install -q --python /tmp/v/bin/python torch==2.8.0 torchaudio==2.8.0 qwen-tts==0.1.1 librosa soundfile soxr onnxruntime 'huggingface_hub<1'")
 n = int(subprocess.run("nvidia-smi -L | wc -l", shell=True, capture_output=True, text=True).stdout or 1)
-if KIND == "record": sh(f"tar xf $(find /kaggle/input -name refs.tar | head -1) -C {AT} && ls {AT}/refs | wc -l")
+if KIND in ("record", "remake"): sh(f"tar xf $(find /kaggle/input -name refs.tar | head -1) -C {AT} && ls {AT}/refs | wc -l")
 def both(*a):
     ps = []
     for i in range(n):
@@ -49,6 +49,13 @@ if KIND == "people":
     both("refs", "anchors"); sh(f"{py} {R}/tools/npc-voices/refs.py {AT} choose"); both("refs", "moods"); sh(f"{py} {R}/tools/npc-voices/refs.py {AT} join"); sh(f"tar cf {W}/refs.tar -C {AT} refs")
     both("record", "first"); print("STEADY" if sh(f"{py} {R}/tools/npc-voices/record.py {AT} steady") == 0 else "NOT STEADY", flush=True); sh(f"cp {AT}/sample.* {W}/"); sh(f"{py} {R}/tools/npc-voices/record.py {AT} pack"); sh(f"tar cf {W}/packs.tar -C {AT} packs")
     go = False          # (the sample is listened to before anything is recorded)
+if KIND == "remake":
+    both("refs", "moods"); sh(f"{py} {R}/tools/npc-voices/refs.py {AT} join")
+    for way in ("mood", "told"): os.environ["KERBSIDE_WAY"] = way; both("record", "first")
+    os.environ.pop("KERBSIDE_WAY"); sh(f"{py} {R}/tools/npc-voices/refs.py {AT} settle"); sh(f"tar cf {W}/refs.tar -C {AT} refs")
+    # (Chosen by those lines: so it is measured on others.)
+    os.environ["KERBSIDE_JOBS"] = "check.json"; both("record", "first"); print("STEADY" if sh(f"{py} {R}/tools/npc-voices/record.py {AT} steady") == 0 else "NOT STEADY", flush=True); sh(f"cp {AT}/sample.* {W}/")
+    go = False
 if go:
     both("record", "rest")
     sh(f"{py} {R}/tools/npc-voices/record.py {AT} pack"); sh(f"tar cf {W}/packs.tar -C {AT} packs; tar cf {W}/raw.tar -C {AT} raw")
@@ -68,6 +75,21 @@ def jobs(folder, passes=3):
     have = set(json.loads((folder / "have.json").read_text())) if (folder / "have.json").exists() else set()
     all_ = [{**{k: j[k] for k in ("voice", "id", "text", "moment")}, "pack": coarse(j["group"]), "pass": j["pass"]} for j in json.loads((folder / "jobs.json").read_text()) if j["pass"] <= passes]
     return all_, [j for j in all_ if f"{j['voice']}|{j['id']}" not in have]
+
+
+def tests(list_, skip=0):
+    """Three lines of some length for every voice in every mood (``skip``: not the first so many)."""
+    some, few = {}, []
+    for j in list_:
+        k = (j["voice"], j["moment"])
+        if 5 <= len(j["text"].split()) <= 14 and some.get(k, 0) < skip + 3:
+            some[k] = some.get(k, 0) + 1
+            few += [j] * (some[k] > skip)
+    return few
+
+
+#: By the measuring session of 27 December: voices, and moods, taken for somebody else too often.
+WEAK, WANDER = ("f_bea", "f_edie", "f_wren", "m_arlo"), ("robbed", "scared", "hurt", "clipped")
 
 
 def push(folder, name, kind, files, seconds, sources=()):
@@ -133,13 +155,16 @@ if __name__ == "__main__":
     if do == "people":
         all_, left = jobs(where)
         need = sorted({(j["voice"], j["moment"]) for j in all_})
-        some, few = {}, []          # (three lines of some length for every voice in every mood)
-        for j in left:
-            k = (j["voice"], j["moment"])
-            if 5 <= len(j["text"].split()) <= 14 and some.get(k, 0) < 3:
-                some[k] = some.get(k, 0) + 1
-                few.append(j)
+        few = tests(left)
         push(where, rest[0], "people", {"AT/need.json": json.dumps(need), "AT/jobs.json": json.dumps(few, ensure_ascii=False)}, int(float(rest[1] if len(rest) > 1 else 1.5) * 3600))
+    elif do == "remake":          # (the moods that are taken for somebody else: every one of WEAK, and WANDER in everybody)
+        all_, _ = jobs(where)
+        table = json.loads((CITY / "voice-sliders.json").read_text())["moments"]
+        redo = sorted({(j["voice"], table[j["moment"]].get("ref", j["moment"])) for j in all_ if table[j["moment"]].get("ref", j["moment"]) != "calm" and (j["voice"] in WEAK or j["moment"] in WANDER)})
+        mine = lambda j: j["voice"] in WEAK or (j["voice"], table[j["moment"]].get("ref", j["moment"])) in set(redo)          # noqa: E731
+        few, check = [j for j in tests(all_) if mine(j)], tests(all_, 3)
+        print(len(redo), "moods,", len(few), "lines, twice, then", len(check))
+        push(where, rest[0], "remake", {"AT/need.json": json.dumps(sorted({(j["voice"], j["moment"]) for j in all_})), "AT/redo.json": json.dumps(redo), "AT/jobs.json": json.dumps(few, ensure_ascii=False), "AT/check.json": json.dumps(check, ensure_ascii=False)}, int(float(rest[2] if len(rest) > 2 else 1) * 3600), [rest[1]])
     elif do == "record":
         hours, passes = float(rest[2]) if len(rest) > 2 else 1.0, int(rest[3]) if len(rest) > 3 else 3
         left = jobs(where, passes)[1][:int(hours * 22000)]          # (more than an hour can make)
