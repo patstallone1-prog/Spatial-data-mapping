@@ -184,9 +184,11 @@ function roofSurfaceTextureFor(surface, seed) {
   const key = `${surface}-${Math.floor(random(seed + 13) * 3)}`;
   if (!ROOF_CACHE.has(key)) {
     const texture = roofSurfaceTexture(surface, Number(key.slice(-1)));
-    // A flat roof's tar or gravel: near, Poly Haven's tarred gravel over it (docs/86). A shingle,
-    // a tile, a membrane or a slab keeps its own painted courses and seams.
+    // A flat roof's tar or gravel: near, Poly Haven's tarred gravel over it (docs/86). A membrane
+    // or a slab keeps its own painted seams.
     if (surface === "tar" || surface === "gravel") NEAR_SURFACE.mark(texture, "roof-gravel");
+    // A pitched roof's shingles, tiles and seams stand up off it, near (module 02 WALL_RELIEF, docs/183).
+    if (typeof WALL_RELIEF !== "undefined") WALL_RELIEF.mark(texture, WALL_RELIEF.roofFor(surface, Number(key.slice(-1))));
     ROOF_CACHE.set(key, texture);
   }
   return ROOF_CACHE.get(key);
@@ -311,7 +313,12 @@ const PARAPET = {
   tower: { rise: 1.1, thick: 0.3, cornice: 0, proud: 0 },
 };
 function parapetMaterial() {
-  return (parapetMaterial._cache ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.02 }));
+  if (!parapetMaterial._cache) {
+    parapetMaterial._cache = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.02 });
+    // (Painted render, as plain as a wall gets: its paint's own bumps, rain and a few chips, docs/183.)
+    if (typeof WALL_RELIEF !== "undefined") parapetMaterial._cache.userData.wallRelief = WALL_RELIEF.patternFor({ name: "stucco" }, 4);
+  }
+  return parapetMaterial._cache;
 }
 //: ``ring`` is the roof outline in world x, z; the parapet's foot is at ``y``. Mitred corners
 //: (a corner sharper than about 40 degrees is held to two and a half times the offset).
@@ -583,7 +590,7 @@ function outbuildingTexture(seed) {
   if (variant === 0) {                          // vertical boards with battens
     ctx.fillStyle = "#4a4238";
     ctx.fillRect(0, 0, size, size);
-    for (let x = 0; x < size; x += 11) {
+    for (let x = 0; x < size && !outbuildingRelief(variant); x += 11) {
       ctx.fillStyle = random(x * 7) < 0.5 ? "rgba(0,0,0,0.16)" : "rgba(255,255,255,0.07)";
       ctx.fillRect(x, 0, 10, size);
       ctx.fillStyle = "rgba(0,0,0,0.34)";
@@ -612,8 +619,15 @@ function outbuildingTexture(seed) {
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.colorSpace = THREE.SRGBColorSpace;
+  if (outbuildingRelief(variant)) WALL_RELIEF.mark(texture, outbuildingRelief(variant));
   OUTBUILDING_CACHE.set(key, texture);
   return texture;
+}
+//: A shed's boards and battens, or its plain painted render, stand and weather as a house's do
+//: (docs/183); corrugated sheet keeps its picture.
+function outbuildingRelief(variant) {
+  if (typeof WALL_RELIEF === "undefined" || !WALL_RELIEF.enabled) return null;
+  return variant === 0 ? WALL_RELIEF.patternFor({ name: "wood", photoLabel: "board_and_batten" }, 0) : variant === 2 ? WALL_RELIEF.patternFor({ name: "stucco" }, 4) : null;
 }
 
 function outbuildingRoofTexture(seed) {

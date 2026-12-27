@@ -28,19 +28,24 @@ const sunDir = { value: sun.position.clone().normalize() };
 const LOOK = { "brick-running": [0x9c5540, "brick"], "brick-common": [0x8a4a38, "brick"], "lap-narrow": [0x4a6b5a, "wood_siding"], "lap-wide": [0xd9d2c0, "vinyl_siding"],
   shingle: [0x7a6a55, "wood_shingle"], "board-batten": [0x3f5670, "board_and_batten"], "stucco-sand": [0xe4d9c2, "stucco_render"], "stucco-dash": [0xcdbfa4, "stucco_render"],
   "stucco-smooth": [0xe8dfd0, "stucco_render"], "concrete-board": [0xaab0ae, "concrete"], "concrete-panel": [0xc6cac6, "concrete"], "stone-ashlar": [0xa59d8e, "stone"],
-  "stone-rubble": [0x9a9080, "stone"], tile: [0x9fb7b0, "ceramic_tile"] };
+  "stone-rubble": [0x9a9080, "stone"], tile: [0x9fb7b0, "ceramic_tile"],
+  "plank-bevel": [0x6d8a96, "wood_siding"], "plank-square": [0xe9e2d0, "wood_siding"], "plank-cove": [0xb9a26a, "wood_siding"], "metal-panel": [0x8b9298, "metal_panel"],
+  shake: [0x8a7660, "roof:shingle"], "roof-asphalt": [0x5a5854, "roof:shingle"], "roof-seam": [0x5f7a6d, "roof:metal"] };
 // The scanned walls (docs/textures/relief) beside the worked-out ones.
 const PHOTO_LOOK = { "ph-brick-red": 0x9c5540, "ph-brick-orange": 0xa9614a, "ph-stone-ashlar": 0xb4aa96, "ph-stone-rough": 0x878b89, "ph-stucco-float": 0xe4d9c2, "ph-stucco-fine": 0xe8dfd0,
-  "ph-stucco-dash": 0xcdbfa4, "ph-siding-lap": 0x4a6b5a, "ph-siding-planks": 0x3f5670, "ph-concrete-panel": 0xc6cac6, "ph-concrete-cast": 0xaab0ae };
+  "ph-stucco-dash": 0xcdbfa4,   "ph-concrete-panel": 0xc6cac6, "ph-concrete-cast": 0xaab0ae };
+const FINISH_OF = { "ph-brick-red": "brick", "ph-brick-orange": "brick", "ph-stone-ashlar": "stone", "ph-stone-rough": "stone", "ph-stucco-float": "stucco_render", "ph-stucco-fine": "stucco_render", "ph-stucco-dash": "stucco_render",   "ph-roof-clay": "roof_tile", "ph-roof-slate": "roof_shingle" };
 const only = q.get("only"), set = q.get("set") || "all";
 const ids = [...(set === "worked" ? [] : Object.keys(SHADER.photos)), ...(set === "scanned" ? [] : Object.keys(PATTERNS))].filter((id) => !only || id === only);
 const W = only ? 6 : 3, H = only ? 4 : 2.6, COLS = only ? 1 : Math.ceil(ids.length / 3), turn = (Number(q.get("turn")) || 0) * Math.PI / 180;
 const out = { patterns: [], programs: 0, errors: [] };
 const loader = new THREE.TextureLoader(), white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); white.needsUpdate = true;
 const tex = async (file, srgb) => { const t = await loader.loadAsync(file); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+// (?wear=8: every finish's lost paint that many times over, to see its shapes.)
+const wear = Number(q.get("wear")) || 1, wx = await tex("./textures/walls/weather.jpg", false);
 for (const [i, id] of ids.entries()) {
   const photo = SHADER.photos[id];
-  let t, col = white, k, m, cm = new THREE.Vector3(1, 1, 1), laid, colour, info;
+  let t, col = white, k, m, cm = new THREE.Vector3(1, 1, 1), laid, colour, info, finish = SHADER.finishes[FINISH_OF[id]] || SHADER.finishes.concrete;
   if (photo) {
     t = await tex(`./textures/relief/${id}-nh.jpg`, false); col = await tex(`./textures/relief/${id}-color.jpg`, true);
     k = new THREE.Vector4(1 / photo.tile_m[0], 1 / photo.tile_m[1], photo.depth_m, 1); m = new THREE.Vector2(photo.mean_height, 1);
@@ -49,7 +54,8 @@ for (const [i, id] of ids.entries()) {
     info = { id, scanned: true, tile_m: photo.tile_m, depth_mm: photo.depth_m * 1000, triangles: 2 };
   } else {
     const baked = bake(id), cls = LOOK[id][1];
-    colour = LOOK[id][0]; laid = SHADER.classes[cls][1];
+    colour = LOOK[id][0]; laid = cls.startsWith("roof:") ? { ...SHADER.roofFor(cls.slice(5), id === "shake" ? 2 : 0) } : SHADER.classes[cls][1];
+    finish = laid.finish || SHADER.finishes[cls];
     t = new THREE.DataTexture(baked.data, baked.size, baked.size, THREE.RGBAFormat, THREE.UnsignedByteType);
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
     k = new THREE.Vector4(1 / baked.tile_m[0], 1 / baked.tile_m[1], baked.depth_m, 1); m = new THREE.Vector2(baked.mean, 0);
@@ -62,6 +68,8 @@ for (const [i, id] of ids.entries()) {
     if (!SHADER.patch(shader)) { out.errors.push(`${id}: not patched`); return; }
     shader.uniforms.kbWrMap = { value: t }; shader.uniforms.kbWrCol = { value: col }; shader.uniforms.kbWrCm = { value: cm }; shader.uniforms.kbWrK = { value: k };
     shader.uniforms.kbWrM = { value: m }; shader.uniforms.kbWrS = { value: new THREE.Vector4(laid.shade, laid.normal, laid.ao, laid.mortar) };
+    shader.uniforms.kbWrG = { value: new THREE.Vector4(laid.grain || 0, laid.up || 0, laid.breakup ?? 1, 0) };
+    shader.uniforms.kbWrWx = { value: wx }; shader.uniforms.kbWrFin = { value: new THREE.Vector4(finish.rough, finish.vary, Math.min(0.5, finish.wear * wear), finish.grime) }; shader.uniforms.kbWrBare = { value: new THREE.Vector4(...finish.bare, finish.field) }; shader.uniforms.kbWrBump = { value: finish.bump || 0 };
     shader.uniforms.kbWrOn = on; shader.uniforms.kbWrSunDir = sunDir;
   };
   material.customProgramCacheKey = () => "relief";
