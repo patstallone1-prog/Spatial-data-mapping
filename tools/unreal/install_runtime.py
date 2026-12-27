@@ -59,6 +59,9 @@ s.LevelStreamingComponentsRegistrationGranularity=4
 s.LevelStreamingComponentsUnregistrationGranularity=4
 s.UnregisterComponentsTimeLimit=1.0
 s.UseBackgroundLevelStreaming=True
+; Squares left behind are cleared from memory four at a time, not one by one (docs/157).
+s.ForceGCAfterLevelStreamedOut=False
+s.ContinuouslyIncrementalGCWhileLevelsPendingPurge=4
 
 [/Script/Engine.GarbageCollectionSettings]
 gc.IncrementalBeginDestroyEnabled=True
@@ -69,6 +72,9 @@ gc.AllowIncrementalReachability=1
 gc.AllowIncrementalGather=1
 gc.IncrementalReachabilityTimeLimit=0.002
 gc.IncrementalGatherTimeLimit=0.002
+; Cleared though files are being read: in a city something always is, and the engine waited for that to end. Seventy
+; squares stood in memory where seventeen were in the city (2026-12-27).
+gc.PerformGCWhileAsyncLoading=1
 wp.Runtime.BlockOnSlowStreaming=0
 wp.Runtime.MaxLoadingStreamingCells=2
 r.PSOPrecaching=1

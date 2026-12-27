@@ -15,11 +15,12 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { Streets, placeFromBuilding } from "../../docs/city/people.mjs";
+import { mapHalf, narrowTurningLanes } from "../../docs/turning-lanes.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const ROOT = resolve(HERE, "../..");
 //: The cache's schema: a change to what is kept, or how a place is made, is a new number.
-export const CACHE_SCHEMA = "kerbside.live_district/1";
+export const CACHE_SCHEMA = "kerbside.live_district/2";
 export const DEFAULT_CACHE = resolve(HERE, "cache/district.json");
 export const AREA_WAYS = resolve(ROOT, "docs/city/area-ways.json");
 //: Nothing under 8 m2 is a place to go into (view.mjs MIN_PLACE_M2).
@@ -77,7 +78,9 @@ const xyOf = (F, pts) => pts.map(([lon, lat]) => { const [x, z] = F.fromLonLat(l
 
 //: The ways and buildings of the area in the page's frame, as view.mjs buildDistrict reads them.
 export function readArea(area, F, { R, storeyM = 3.2 } = {}) {
-  const ways = [], buildings = [];
+  const ways = [], buildings = [], widths = new Map();
+  // (A turning lane's width as the page puts it right: docs/184.)
+  narrowTurningLanes(Object.values(area.ways || {}).filter((w) => w.kind !== "building"), { at: (w) => xyOf(F, w.points), half: (w) => mapHalf(w), set: (w, width) => widths.set(w, width) });
   for (const way of Object.values(area.ways || {})) {
     const pts = way.points;
     if (way.kind === "building" && way.centroid) {
@@ -96,7 +99,7 @@ export function readArea(area, F, { R, storeyM = 3.2 } = {}) {
     if (!Array.isArray(pts) || pts.length < 2) continue;
     if (way.kind === "street" && way.tunnel_kind !== "underground") {
       ways.push({ kind: "street", pts: xyOf(F, pts), lanes: way.lanes_fit || way.lanes || 2, name: way.name || null,
-        oneway: way.osm_oneway === "yes" ? 1 : way.osm_oneway === "-1" ? -1 : 0, road_m: way.road_m, service: way.service, busway: way.busway, id: way.osm_id,
+        oneway: way.osm_oneway === "yes" ? 1 : way.osm_oneway === "-1" ? -1 : 0, road_m: widths.get(way) ?? way.road_m, service: way.service, busway: way.busway, id: way.osm_id,
         parking_sides: way.parking_sides, bike: bikeSides(way), lane_blocks: null, halves: null });
     } else if (["sidewalk", "path", "crossing", "footway"].includes(way.kind)) {
       ways.push({ kind: "path", pts: xyOf(F, pts) });

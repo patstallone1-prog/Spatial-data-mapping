@@ -46,7 +46,7 @@ for n in range(12):
     if time.time() - T0 > LIMIT: break
     code = sh(f"cd {W} && node --max-old-space-size=22000 tools/unreal/export_tiles.mjs --out {OUT} --only='{TILES}' --resume {EXTRA} 2>&1 | tee -a /kaggle/working/export.log | grep --line-buffered -E 'page built|tile_|rooms |tiles this run|wrote|Error|error:' | cut -c1-200; exit ${{PIPESTATUS[0]}}", executable="/bin/bash")
     print(f"[{time.time() - T0:.0f}s] exit {code}; tiles:", sorted(os.listdir(OUT + "/tiles")) if os.path.isdir(OUT + "/tiles") else [], flush=True)
-    if code == 0: break
+    if code in (0, 3): break      # (3: what it was run for is not there; a second try would be the same)
 json.dump({"sha": SHA, "tiles": TILES, "exit": code, "seconds": round(time.time() - T0)}, open("/kaggle/working/done.json", "w"))
 sh("tail -40 /kaggle/working/export.log")
 sys.exit(0 if code == 0 else 1)

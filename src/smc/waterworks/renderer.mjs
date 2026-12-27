@@ -41,6 +41,93 @@ export function seatDrain(form, x, z, kerb) {
     ax: kerb.ax, az: kerb.az, nx: kerb.nx, nz: kerb.nz, atKerb: true };
 }
 
+//: How far a kerb's face leans out to its foot, a metre down (the page's KERB_PROFILE).
+const KERB_BATTER = 0.25;
+//: Where a storm drain is built (docs/184). The data's point is a hint, good to a few metres: a
+//: drain stands in the gutter, against the kerb, on the way the water runs, just upstream of the
+//: crossing or the turn of the corner that it keeps dry.
+export const DRAIN_PLACE = {
+  reach_m: 8,        // the kerb a data point may belong to
+  slide_m: 12,       // how far along the kerb it may be moved
+  step_m: 0.5,
+  half_m: 0.75,      // the drain's half length and a hand's width: this much kerb, whole and straight
+  turn_m: 2.5,       // a corner's turn, for a drain, is never shorter than this along each kerb
+  corner_m: 7,       // nearer than this to a corner's turn, both its streets' gutters are asked
+  fall_worth_m: 8,   // metres of move that a metre of fall is worth, so the low side is chosen
+  fall_most_m: 6,    // ... and no more than this many metres either way
+  merge_m: 3,        // two on one kerb nearer than this are one
+  box_m: 0.9,        // the walk a kerb inlet's box needs behind the kerb
+  steep: 0.05,       // a gutter steeper than this runs past an opening with no grate
+};
+//: The type, by the kerb there: no opening in a kerb with no walk behind it for its box (one that is
+//: let down never holds a drain, placeDrains); and on a steep gutter an opening has a grate in front of it.
+export function drainForm(form, { box = true, grade = 0 } = {}, P = DRAIN_PLACE) {
+  if (form === "round_grate" || form === "trench") return form;
+  if (!box) return "grate";
+  return form === "curb_opening" && grade > P.steep ? "curb_grate" : form;
+}
+/**
+ * Where each drain stands. ``drains``: [{ x, z, form }]; ``kerb(x, z, reach)`` the kerb as drawn, null past it;
+ * ``clear(x, z)`` whether the kerb at a point is whole there (no ramp, driveway, crossing, tree pit or post);
+ * ``onRoad`` whether a point is roadway (null: the page does not say); ``height`` the ground; ``corners`` the corner pieces ([{ path: [{ p, n }], turns: [{ x, z, r }] }], or a turn by itself { x, z, r }). Returns a row for each drain:
+ * { x, z, kerb, form, moved } or { out: why } where none is built ("merged", "no kerb", "no room").
+ */
+export function placeDrains(drains, { kerb, clear = () => true, onRoad = null, height = () => 0, corners = [], walkAt = () => true }, P = DRAIN_PLACE) {
+  const cells = new Map(), at = (x, z) => `${Math.floor(x / 20)}:${Math.floor(z / 20)}`;
+  // Each turn of each corner piece ([{ x, z, r }]), and where the street's kerb lies past it, for a drain to go to.
+  const turns = corners.flatMap((c) => (c.turns || [c]).map((t) => ({ x: t.x, z: t.z, r: Math.max(t.r || 0, P.turn_m), ends: (c.path || []).filter(({ p }) => { const d = Math.hypot(p[0] - t.x, p[1] - t.z), r = Math.max(t.r || 0, P.turn_m) + 1; return d > r && d < r + 1.5; }).map(({ p }) => p) })));
+  for (const c of turns) for (const [i, j] of [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 0], [0, 1], [1, -1], [1, 0], [1, 1]]) {
+    const key = at(c.x + i * 20, c.z + j * 20); if (!cells.has(key)) cells.set(key, []); cells.get(key).push(c);
+  }
+  const near = (x, z) => cells.get(at(x, z)) || [];
+  const inTurn = (x, z, slack) => near(x, z).some((t) => Math.hypot(x - t.x, z - t.z) < t.r + slack);
+  const same = (a, b) => a.nx * b.nx + a.nz * b.nz > 0.97;
+  // The kerb whole and straight for a drain's length about a place on it.
+  const stands = (k) => {
+    for (const d of [-P.half_m, -P.half_m / 2, 0, P.half_m / 2, P.half_m]) {
+      const x = k.x + k.ax * d, z = k.z + k.az * d, q = kerb(x, z, 0.3);
+      if (!q || !same(q, k) || Math.hypot(q.x - x, q.z - z) > 0.12 || !clear(q.x, q.z)) return false;
+    }
+    if (onRoad && (!onRoad(k.x - k.nx * 0.5, k.z - k.nz * 0.5) || onRoad(k.x + k.nx * 0.35, k.z + k.nz * 0.35))) return false;
+    return !inTurn(k.x, k.z, P.half_m);
+  };
+  const along = (k, into) => {
+    for (const s of [1, -1]) {
+      let q = k;
+      for (let d = 0; d <= P.slide_m; d += P.step_m) {
+        if (d || s > 0) into.push(q);
+        const n = kerb(q.x + q.ax * P.step_m * s, q.z + q.az * P.step_m * s, 0.6);
+        if (!n || !same(n, q)) break;
+        q = n.ax * q.ax + n.az * q.az < 0 ? { ...n, ax: -n.ax, az: -n.az } : n;
+      }
+    }
+  };
+  const taken = [];
+  return drains.map((d) => {
+    const k0 = kerb(d.x, d.z, P.reach_m), kerbed = d.form !== "round_grate" && d.form !== "trench";
+    if (!kerbed && !onRoad?.(d.x, d.z)) return { x: d.x, z: d.z, kerb: null, form: d.form, moved: 0 };
+    if (!k0) return onRoad?.(d.x, d.z) ? { out: "no kerb" } : { x: d.x, z: d.z, kerb: null, form: kerbed ? "grate" : d.form, moved: 0 };
+    const places = [];
+    along(k0, places);
+    for (const c of near(d.x, d.z)) {
+      if (Math.hypot(c.x - d.x, c.z - d.z) > c.r + P.corner_m) continue;
+      for (const p of c.ends) { const s = kerb(p[0], p[1], 0.8); if (s) along(s, places); }
+    }
+    let best = null, least = Infinity;
+    const from = height(k0.x, k0.z);
+    places.forEach((q) => {
+      const cost = Math.hypot(q.x - k0.x, q.z - k0.z) + Math.max(-P.fall_most_m, Math.min(P.fall_most_m, (height(q.x, q.z) - from) * P.fall_worth_m));
+      if (cost < least - 1e-6 && stands(q)) { least = cost; best = q; }
+    });
+    if (!best) return { out: "no room" };
+    if (taken.some((t) => Math.hypot(t.x - best.x, t.z - best.z) < P.merge_m && same(t, best))) return { out: "merged" };
+    taken.push(best);
+    const grade = Math.abs(height(best.x + best.ax * 2, best.z + best.az * 2) - height(best.x - best.ax * 2, best.z - best.az * 2)) / 4;
+    const form = drainForm(kerbed ? d.form : "curb_grate", { box: walkAt(best.x + best.nx * P.box_m, best.z + best.nz * P.box_m), grade }, P);
+    return { x: best.x, z: best.z, kerb: best, form, moved: Math.hypot(best.x - d.x, best.z - d.z) };
+  });
+}
+
 //: Which ways along the kerb water runs down to a drain: a side whose gutter rises away from it
 //: drains into it. ``height(x, z)`` is the ground. Both when the street is flat (crowned and
 //: pitched to it), neither only when the drain stands on a crest.
@@ -273,14 +360,15 @@ export function gutterRuns(kerbed, { fill = 9, least = 5 } = {}) {
 // -- the drawing ------------------------------------------------------------------------------------------
 
 export function buildWaterworks(THREE, tiles, {
-  place, ground, roadTop = 0.06, kerbH = 0.126, kerb = () => null, onRoad = () => false, postNear = () => false,
+  place, ground, roadTop = 0.06, kerbH = 0.126, kerb = () => null, onRoad: roadway = null, postNear = () => false,
   wet = () => false, kerbSegments = () => [], inArea = () => true, document: doc = globalThis.document,
-  headset = false, gutterSeen = () => true, kerbLow = () => false,
+  headset = false, gutterSeen = () => true, kerbLow = () => false, corners = [], walkAt = () => true,
+  cleared = () => false,
 } = {}) {
-  const group = new THREE.Group();
+  const group = new THREE.Group(), onRoad = roadway || (() => false);
   group.name = "waterworks";
   const routesOf = new Map();
-  const counts = { gutter_dishes: 0, drains_in_gutter: 0, drains_at_ramps: 0, streams: 0, drains: 0, lids: 0, lids_inferred: 0, gutters_m: 0, tanks: 0, towers: 0,
+  const counts = { gutter_dishes: 0, drains_in_gutter: 0, streams: 0, drains: 0, lids: 0, lids_inferred: 0, gutters_m: 0, tanks: 0, towers: 0,
     clarifiers: 0, digesters: 0, basins: 0, plants: 0, underground: 0 };
   const forms = {};
   const near = [];
@@ -368,27 +456,17 @@ export function buildWaterworks(THREE, tiles, {
   }
 
   // ---- where each drain stands (first: a gutter is dished to its drain) -----------------------------------
-  const seats = [];
-  for (const [d, tile] of all("drains")) {
-    const p = place(d.p[0], d.p[1]);
-    if (!inArea(p.x, p.z)) continue;
-    const k = kerb(p.x, p.z, 8);
-    let seat = seatDrain(d.f, p.x, p.z, k);
-    // A sign post standing on the kerb over it (the drain is mapped to a metre or so, the post
-    // where the city's sign inventory puts it): the opening a step along the kerb, clear of it.
-    if (seat.atKerb && postNear(seat.kx, seat.kz, POST_CLEAR_M)) {
-      for (const d0 of [0.6, -0.6, 1.2, -1.2, 1.8, -1.8]) {
-        const kx = seat.kx + seat.ax * d0, kz = seat.kz + seat.az * d0;
-        if (postNear(kx, kz, POST_CLEAR_M)) continue;
-        const k2 = kerb(kx, kz, 2);
-        if (!k2) continue;
-        seat = seatDrain(d.f, kx, kz, k2);
-        counts.moved_off_posts = (counts.moved_off_posts || 0) + 1;
-        break;
-      }
-    }
-    seats.push({ d, tile, seat });
-  }
+  const seats = [], mapped = [];
+  for (const [d, tile] of all("drains")) { const p = place(d.p[0], d.p[1]); if (inArea(p.x, p.z)) mapped.push({ x: p.x, z: p.z, form: d.f, d, tile }); }
+  const stood = placeDrains(mapped, { kerb, onRoad: roadway && ((x, z) => roadway(x, z, 0)), height: level, corners, walkAt,
+    clear: (x, z) => !kerbLow(x, z) && !postNear(x, z, POST_CLEAR_M) });
+  counts.left_out = {};
+  stood.forEach((s, i) => {
+    const { d, tile, x, z } = mapped[i];
+    if (s.out) { counts.left_out[s.out] = (counts.left_out[s.out] || 0) + 1; return; }
+    if (s.moved > 1) counts.moved = (counts.moved || 0) + 1;
+    seats.push({ d: { ...d, f: s.form }, tile, from: [x, z], seat: seatDrain(s.form, s.x, s.z, s.kerb) });
+  });
   const dishCells = new Map();
   for (const { d, seat } of seats) {
     if (!seat.atKerb || d.f === "round_grate" || d.f === "trench") continue;
@@ -412,6 +490,50 @@ export function buildWaterworks(THREE, tiles, {
   // ---- gutters: a concrete pan along every kerb, falling to the kerb ---------------------------------------
   if (!headset) {
     const pos = [], idx = [], uv = [], sink = [];
+    //: Whether a place on a kerb is a corner's own (its strip is laid with it).
+    const cornerCells = new Map();
+    for (const c of corners) for (const { p } of c.path || []) for (const i of [-2, -1, 0, 1, 2]) for (const j of [-2, -1, 0, 1, 2]) {
+      const key = `${Math.floor(p[0]) + i}:${Math.floor(p[1]) + j}`; if (!cornerCells.has(key)) cornerCells.set(key, new Set()); cornerCells.get(key).add(c);
+    }
+    //: (A hand or two beside its line as well: the street's own middle line of a block runs through a walk that stands
+    //: out there, or lies in the road before one that stands back.)
+    const onCorner = (x, z, nx, nz) => {
+      for (const c of cornerCells.get(`${Math.floor(x)}:${Math.floor(z)}`) || []) for (let i = 1; i < c.path.length; i += 1) {
+        const [a, b] = [c.path[i - 1].p, c.path[i].p], ux = b[0] - a[0], uz = b[1] - a[1], L = Math.hypot(ux, uz) || 1, s = ((x - a[0]) * ux + (z - a[1]) * uz) / L;
+        if (s > -0.05 && s < L + 0.05 && Math.abs(((x - a[0]) * uz - (z - a[1]) * ux) / L) < 1.5 && c.path[i].n[0] * nx + c.path[i].n[1] * nz > 0.7) return true;
+      }
+      return false;
+    };
+    //: A pan along ``samples`` ([{ ex, ez, nx, nz, narrow or wide }]), broken where ``laid`` says no.
+    const layStrip = (samples, laid) => {
+      let open = false, along = 0;
+      for (let i = 0; i < samples.length; i += 1) {
+        const s = samples[i];
+        // (A break closed over samples that found no drawn kerb is still left open: they lie
+        // where the line was, not on a kerb, out in the road round a bulb.)
+        if (!laid(s, i)) { open = false; continue; }
+        const gone = i ? Math.hypot(s.ex - samples[i - 1].ex, s.ez - samples[i - 1].ez) : 0;
+        // (Two samples at one place, where one piece of the block ends and the next begins.)
+        if (open && gone < 0.05) continue;
+        const y = level(s.ex, s.ez) + roadTop, base = pos.length / 3;
+        along = open ? along + gone : 0;
+        // Three corners a sample: the kerb's face at the road's top, the flow line at its
+        // foot (the pan's fall under the road's top, and a drain's dish), the asphalt's edge.
+        const wide = s.wide ?? (s.narrow ? SIZE.strip : SIZE.gutter);
+        const deep = gutterDepth(0, dishAt(s.ex, s.ez)) * wide / SIZE.gutter;
+        pos.push(s.ex, y, s.ez,
+          s.ex - s.nx * 0.01, y - deep, s.ez - s.nz * 0.01,
+          s.ex - s.nx * wide, y + 0.002, s.ez - s.nz * wide);
+        sink.push(0, deep, 0);
+        uv.push(along / GUTTER_JOINT_M, 0, along / GUTTER_JOINT_M, 0.06, along / GUTTER_JOINT_M, 1);
+        // (The face below the kerb, then the pan.)
+        if (open) idx.push(base - 3, base - 2, base, base - 2, base + 1, base, base - 2, base - 1, base + 1, base - 1, base + 2, base + 1);
+        panCells.add(`${Math.floor(s.ex / 2)}:${Math.floor(s.ez / 2)}`);
+        counts.gutters_m += open ? gone : 0;
+        if (open && wide < (SIZE.strip + SIZE.gutter) / 2) counts.strips_m = (counts.strips_m || 0) + gone;
+        open = true;
+      }
+    };
     // A metre a vertex, half the terrain grid's step, and a hand's width over the ground. The
     // road under it is cut on the terrain grid and runs straight between its nodes; the pan,
     // sampled every two metres at a few millimetres over the ground, ran straight between points
@@ -486,34 +608,21 @@ export function buildWaterworks(THREE, tiles, {
         // owner, 2026-12-20), so the road always meets the walk on a strip and never raw.
         for (const s of samples) if (s.kerbed && !gutterSeen(s.ex, s.ez)) s.narrow = true;
         const keep = gutterRuns(samples.map((s) => s.kerbed));
-        let open = false, along = 0;
-        for (let i = 0; i < samples.length; i += 1) {
-          const s = samples[i];
-          // (A break closed over samples that found no drawn kerb is still left open: they lie
-          // where the line was, not on a kerb, out in the road round a bulb.)
-          if (!keep[i] || (snapped && !s.onKerb)) { open = false; continue; }
-          // (Two samples at one place, where one piece of the block ends and the next begins.)
-          if (open && i && Math.hypot(s.ex - samples[i - 1].ex, s.ez - samples[i - 1].ez) < 0.05) continue;
-          const y = level(s.ex, s.ez) + roadTop;
-          const base = pos.length / 3;
-          along = open ? along + Math.hypot(s.ex - samples[i - 1].ex, s.ez - samples[i - 1].ez) : 0;
-          // Three corners a sample: the kerb's face at the road's top, the flow line at its
-          // foot (the pan's fall under the road's top, and a drain's dish), the asphalt's edge.
-          const wide = s.narrow ? SIZE.strip : SIZE.gutter;
-          const deep = gutterDepth(0, dishAt(s.ex, s.ez)) * (s.narrow ? SIZE.strip / SIZE.gutter : 1);
-          pos.push(s.ex, y, s.ez,
-            s.ex - s.nx * 0.01, y - deep, s.ez - s.nz * 0.01,
-            s.ex - s.nx * wide, y + 0.002, s.ez - s.nz * wide);
-          sink.push(0, deep, 0);
-          uv.push(along / GUTTER_JOINT_M, 0, along / GUTTER_JOINT_M, 0.06, along / GUTTER_JOINT_M, 1);
-          // (The face below the kerb, then the pan.)
-          if (open) idx.push(base - 3, base - 2, base, base - 2, base + 1, base, base - 2, base - 1, base + 1, base - 1, base + 2, base + 1);
-          panCells.add(`${Math.floor(s.ex / 2)}:${Math.floor(s.ez / 2)}`);
-          counts.gutters_m += open ? step : 0;
-          if (open && s.narrow) counts.strips_m = (counts.strips_m || 0) + step;
-          open = true;
-        }
+        // (Round a corner laid as one piece the pan goes with its kerb, below. Where the walk behind this line was
+        // taken back to that kerb, ``cleared``, the line's own pan lay alone in the road: seen at (-1240, -818), 2026-12-27.)
+        layStrip(samples, (s, i) => keep[i] && (!snapped || s.onKerb) && !onCorner(s.ex, s.ez, s.nx, s.nz) && !cleared(s.ex + s.nx * 0.3, s.ez + s.nz * 0.3));
       }
+    }
+    for (const c of corners) {
+      // One strip round the corner, from the width of one street's pan to the other's along it.
+      const list = (c.path || []).map(({ p, n }) => ({ ex: p[0], ez: p[1], nx: n[0], nz: n[1] })), first = list[0], last = list[list.length - 1];
+      if (!first || !(inArea(first.ex, first.ez) || inArea(last.ex, last.ez))) continue;
+      const wide = [first, last].map((s) => (gutterSeen(s.ex, s.ez) ? SIZE.gutter : SIZE.strip));
+      let way = 0;
+      const far = list.map((s, i) => (way += i ? Math.hypot(s.ex - list[i - 1].ex, s.ez - list[i - 1].ez) : 0));
+      list.forEach((s, i) => { s.wide = wide[0] + (wide[1] - wide[0]) * far[i] / (way || 1); });
+      layStrip(list, () => true);
+      counts.corner_gutters = (counts.corner_gutters || 0) + 1;
     }
     if (idx.length) {
       const g = new THREE.BufferGeometry();
@@ -538,9 +647,9 @@ export function buildWaterworks(THREE, tiles, {
   // ---- drains and lids --------------------------------------------------------------------------------------
   const placed = { grate: [], sunkGrate: [], round: [], trench: [], slot: [], lip: [], apron: [], lid: {} };
   const wetPos = [], wetIdx = [], wetSink = [];
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s3 = new THREE.Vector3(), v3 = new THREE.Vector3();
-  const pose = (x, y, z, yaw, sx, sy, sz) => {
-    e.set(0, yaw, 0); q.setFromEuler(e);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, "YXZ"), s3 = new THREE.Vector3(), v3 = new THREE.Vector3();
+  const pose = (x, y, z, yaw, sx, sy, sz, lean = 0) => {
+    e.set(lean, yaw, 0, "YXZ"); q.setFromEuler(e);
     return m4.compose(v3.set(x, y, z), q, s3.set(sx, sy, sz)).clone();
   };
   const routeText = (row, tile) => {
@@ -551,13 +660,7 @@ export function buildWaterworks(THREE, tiles, {
   const basisText = (row, route) => [row.inferred ? "inferred (a lid at the junction; not published)" : "mapped",
     route?.to && `drains to ${route.to}`].filter(Boolean).join(" · ");
   const tag = (matrix, text) => Object.assign(matrix, { basis: text });
-  for (const { d, tile, seat } of seats) {
-    // Where the kerb is let down -- a crossing's ramp, a driveway -- it has no face to open: the
-    // city sets a grate alone there. (Drawn with its mouth, it was a black box across the ramp.)
-    const low = Boolean(seat.atKerb && kerbLow(seat.kx + seat.nx * 0.1, seat.kz + seat.nz * 0.1));
-    if (low) counts.drains_at_ramps += 1;
-    // (One that was all mouth sat on the kerb's line: its grate goes in the gutter.)
-    if (low && d.f === "curb_opening") Object.assign(seat, seatDrain("curb_grate", seat.kx, seat.kz, { ...seat, x: seat.kx, z: seat.kz }));
+  for (const { d, tile, seat, from } of seats) {
     const yaw = Math.atan2(-seat.az, seat.ax);
     const road = level(seat.x, seat.z) + roadTop;
     // On a gutter that was laid, the drain is in the channel: its flow line dished to it.
@@ -566,18 +669,18 @@ export function buildWaterworks(THREE, tiles, {
     forms[d.f] = (forms[d.f] || 0) + 1;
     counts.drains += 1;
     const route = routeText(d, tile), basis = basisText(d, route);
-    near.push({ x: seat.x, z: seat.z, kind: "drain", form: d.f, id: d.id, system: d.s, route });
-    if (!low && seat.atKerb && (d.f === "curb_grate" || d.f === "curb_opening")) {
+    near.push({ x: seat.x, z: seat.z, kind: "drain", form: d.f, id: d.id, system: d.s, route, from, kerb: seat.atKerb ? [seat.kx, seat.kz, seat.nx, seat.nz] : null });
+    if (seat.atKerb && (d.f === "curb_grate" || d.f === "curb_opening")) {
       // The opening in the kerb face, and the angle iron over it.
-      // The kerb the page drew may stand a little either side of its kerb line, so the dark
-      // opening runs from behind the face to just in front of it: it reads as the mouth in
-      // the kerb face whichever way the face sits.
+      // It lies on the kerb's battered face, a centimetre proud of it, leaning with it: a box
+      // stood across the kerb line showed as a black block 14 cm out in the gutter (docs/184).
       // (On a pan the mouth reaches down to the dished flow line under the road's top.)
-      const deep = SIZE.openingDeep + 0.14, down = onPan ? flowLine : 0;
-      const fx = seat.kx + seat.nx * (SIZE.openingDeep - deep / 2), fz = seat.kz + seat.nz * (SIZE.openingDeep - deep / 2);
-      placed.slot.push(tag(pose(fx, road + (SIZE.openingH - down) / 2 + 0.004, fz, yaw, SIZE.curbOpening, SIZE.openingH + down, deep), basis));
-      placed.lip.push(pose(seat.kx - seat.nx * 0.14, road + SIZE.openingH + 0.012, seat.kz - seat.nz * 0.14, yaw,
-        SIZE.curbOpening + 0.06, 0.02, 0.025));
+      const down = onPan ? flowLine : 0, tall = SIZE.openingH + down, mid = (SIZE.openingH - down) / 2;
+      const face = (h) => -KERB_BATTER * Math.max(0, kerbH - 0.025 - h);
+      const lean = Math.atan(KERB_BATTER) * Math.sign(-seat.az * seat.nx + seat.ax * seat.nz || 1);
+      placed.slot.push(tag(pose(seat.kx + seat.nx * face(mid), road + mid + 0.004, seat.kz + seat.nz * face(mid), yaw, SIZE.curbOpening, tall, 0.02, lean), basis));
+      const over = SIZE.openingH + 0.012, lip = face(over) - 0.008;
+      placed.lip.push(pose(seat.kx + seat.nx * lip, road + over, seat.kz + seat.nz * lip, yaw, SIZE.curbOpening + 0.06, 0.02, 0.02, lean));
       // The dished apron the gutter falls into, round the inlet.
       const ax = seat.kx - seat.nx * SIZE.apronAcross / 2, az = seat.kz - seat.nz * SIZE.apronAcross / 2;
       // (Where the pan is laid it is the apron itself, dished: no flat sheet over it.)
@@ -605,7 +708,7 @@ export function buildWaterworks(THREE, tiles, {
         }
       }
     }
-    if (d.f === "curb_opening" && !low) continue;
+    if (d.f === "curb_opening") continue;
     // A grate in a laid gutter lies in the dish, at the pan's depth under its middle.
     const grateDeep = gutterDepth((SIZE.grateAcross / 2 + 0.02) / SIZE.gutter, GUTTER.dip_m);
     const sunk = onPan && d.f !== "round_grate" && d.f !== "trench";

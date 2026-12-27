@@ -1,0 +1,325 @@
+{
+ "schema": "kerbside.street_plans/2",
+ "made_from": {
+  "streets": "fdf5c27fa979a6e4",
+  "rules": "afb71851998ece62"
+ },
+ "junctions": 1713,
+ "tiles": {
+  "-1_-1": {
+   "junctions": 37,
+   "bytes": 177259,
+   "sha": "642baee4ca559717"
+  },
+  "-1_-2": {
+   "junctions": 40,
+   "bytes": 175711,
+   "sha": "e6247a1fcbdc6074"
+  },
+  "-1_-3": {
+   "junctions": 6,
+   "bytes": 15372,
+   "sha": "1b8c6b494e232fad"
+  },
+  "-1_0": {
+   "junctions": 28,
+   "bytes": 147515,
+   "sha": "e17c03af3bc8994a"
+  },
+  "-1_1": {
+   "junctions": 28,
+   "bytes": 127912,
+   "sha": "9aeb822045e9e39b"
+  },
+  "-1_2": {
+   "junctions": 35,
+   "bytes": 151413,
+   "sha": "b8efbb3634dfd8a1"
+  },
+  "-2_-1": {
+   "junctions": 22,
+   "bytes": 87810,
+   "sha": "512d7f53eb94292f"
+  },
+  "-2_-2": {
+   "junctions": 26,
+   "bytes": 147009,
+   "sha": "f71252f71d6f707f"
+  },
+  "-2_-3": {
+   "junctions": 11,
+   "bytes": 43696,
+   "sha": "ed84432a375af3c4"
+  },
+  "-2_0": {
+   "junctions": 13,
+   "bytes": 71877,
+   "sha": "fb4e4a7571b5b1b9"
+  },
+  "-2_1": {
+   "junctions": 16,
+   "bytes": 63955,
+   "sha": "b95d6b4cc71ecf93"
+  },
+  "-2_2": {
+   "junctions": 12,
+   "bytes": 39053,
+   "sha": "0dd920586017b211"
+  },
+  "-3_-1": {
+   "junctions": 23,
+   "bytes": 112048,
+   "sha": "37336e6ad90c6118"
+  },
+  "-3_-2": {
+   "junctions": 24,
+   "bytes": 109908,
+   "sha": "c1053944cbbdc557"
+  },
+  "-3_0": {
+   "junctions": 20,
+   "bytes": 85861,
+   "sha": "ba23d206e501400f"
+  },
+  "-3_1": {
+   "junctions": 29,
+   "bytes": 115570,
+   "sha": "09675e75f883e875"
+  },
+  "-3_2": {
+   "junctions": 24,
+   "bytes": 82969,
+   "sha": "a6a48742a7ae30aa"
+  },
+  "-4_-1": {
+   "junctions": 18,
+   "bytes": 75918,
+   "sha": "a430c376ac5c3994"
+  },
+  "-4_-2": {
+   "junctions": 37,
+   "bytes": 186430,
+   "sha": "e5104f084f2f3647"
+  },
+  "-4_0": {
+   "junctions": 10,
+   "bytes": 52769,
+   "sha": "eb20e78965cfe4d3"
+  },
+  "-4_1": {
+   "junctions": 7,
+   "bytes": 33526,
+   "sha": "72284500426cf238"
+  },
+  "-4_2": {
+   "junctions": 8,
+   "bytes": 34160,
+   "sha": "fdee7cc09dbdf662"
+  },
+  "-5_-1": {
+   "junctions": 39,
+   "bytes": 178621,
+   "sha": "76992a42f7d0d90f"
+  },
+  "-5_-2": {
+   "junctions": 10,
+   "bytes": 45399,
+   "sha": "00c6f402640f6d72"
+  },
+  "-5_-3": {
+   "junctions": 2,
+   "bytes": 2930,
+   "sha": "15c9f42381691b82"
+  },
+  "-5_0": {
+   "junctions": 19,
+   "bytes": 87824,
+   "sha": "f00f3f4385efaa2c"
+  },
+  "-5_1": {
+   "junctions": 8,
+   "bytes": 26531,
+   "sha": "da499cbd8ec38227"
+  },
+  "-5_2": {
+   "junctions": 14,
+   "bytes": 68729,
+   "sha": "40cf0777384a7791"
+  },
+  "-5_3": {
+   "junctions": 1,
+   "bytes": 636,
+   "sha": "10f1a18ee724b09c"
+  },
+  "-6_-1": {
+   "junctions": 1,
+   "bytes": 2204,
+   "sha": "4a7882e8044dd6aa"
+  },
+  "-6_0": {
+   "junctions": 2,
+   "bytes": 1643,
+   "sha": "23575a5847989184"
+  },
+  "-6_2": {
+   "junctions": 1,
+   "bytes": 611,
+   "sha": "0385e4cfb49fefd3"
+  },
+  "-7_2": {
+   "junctions": 2,
+   "bytes": 1684,
+   "sha": "b7d19de14495dd63"
+  },
+  "0_-1": {
+   "junctions": 51,
+   "bytes": 233020,
+   "sha": "844479db9236755b"
+  },
+  "0_-2": {
+   "junctions": 36,
+   "bytes": 177194,
+   "sha": "6a89dc06659358d0"
+  },
+  "0_-3": {
+   "junctions": 21,
+   "bytes": 82087,
+   "sha": "c1f71ecb00dd274f"
+  },
+  "0_0": {
+   "junctions": 44,
+   "bytes": 187480,
+   "sha": "6daafeb623aa8cfa"
+  },
+  "0_1": {
+   "junctions": 31,
+   "bytes": 123012,
+   "sha": "05d6f8c9d3c1a4d8"
+  },
+  "0_2": {
+   "junctions": 25,
+   "bytes": 87038,
+   "sha": "53718ca7dd5fdd74"
+  },
+  "0_3": {
+   "junctions": 1,
+   "bytes": 630,
+   "sha": "f8e566d9068bd149"
+  },
+  "1_-1": {
+   "junctions": 56,
+   "bytes": 259298,
+   "sha": "ff9146d660288679"
+  },
+  "1_-2": {
+   "junctions": 31,
+   "bytes": 138111,
+   "sha": "c7e45742c7e6835b"
+  },
+  "1_-3": {
+   "junctions": 17,
+   "bytes": 61961,
+   "sha": "5654456e77120ac7"
+  },
+  "1_0": {
+   "junctions": 71,
+   "bytes": 320510,
+   "sha": "aa4b5bd9a8d894d4"
+  },
+  "1_1": {
+   "junctions": 40,
+   "bytes": 169333,
+   "sha": "d36c4019d358b504"
+  },
+  "1_2": {
+   "junctions": 44,
+   "bytes": 174602,
+   "sha": "f412bda3736c67bd"
+  },
+  "2_-1": {
+   "junctions": 84,
+   "bytes": 386455,
+   "sha": "d8577fa9a11ea7dd"
+  },
+  "2_-2": {
+   "junctions": 54,
+   "bytes": 245420,
+   "sha": "c6e50d0a16ef6f14"
+  },
+  "2_-3": {
+   "junctions": 12,
+   "bytes": 51537,
+   "sha": "3f406d68a02df86b"
+  },
+  "2_0": {
+   "junctions": 73,
+   "bytes": 329452,
+   "sha": "1ec135cdef6b2904"
+  },
+  "2_1": {
+   "junctions": 72,
+   "bytes": 293233,
+   "sha": "4a9ad86491b38160"
+  },
+  "2_2": {
+   "junctions": 37,
+   "bytes": 141274,
+   "sha": "e3302d7f0a9f4a12"
+  },
+  "3_-1": {
+   "junctions": 34,
+   "bytes": 148547,
+   "sha": "908315b207eb8aa2"
+  },
+  "3_-2": {
+   "junctions": 10,
+   "bytes": 68360,
+   "sha": "3c31d47ec54144b8"
+  },
+  "3_0": {
+   "junctions": 45,
+   "bytes": 199645,
+   "sha": "86e37b335ac16952"
+  },
+  "3_1": {
+   "junctions": 66,
+   "bytes": 286974,
+   "sha": "97215d1e553284ce"
+  },
+  "3_2": {
+   "junctions": 37,
+   "bytes": 157434,
+   "sha": "ebc63be803355462"
+  },
+  "4_-1": {
+   "junctions": 3,
+   "bytes": 8232,
+   "sha": "c76ebf8325d77e10"
+  },
+  "4_0": {
+   "junctions": 46,
+   "bytes": 206032,
+   "sha": "a70330bd9ec93bd4"
+  },
+  "4_1": {
+   "junctions": 52,
+   "bytes": 190568,
+   "sha": "0de6bf4de6da0a76"
+  },
+  "4_2": {
+   "junctions": 44,
+   "bytes": 166358,
+   "sha": "552e7098190e0fa7"
+  },
+  "5_1": {
+   "junctions": 2,
+   "bytes": 1908,
+   "sha": "e83275c355c82bb8"
+  },
+  "5_2": {
+   "junctions": 1,
+   "bytes": 1959,
+   "sha": "5e2c3c2585267341"
+  }
+ }
+}

@@ -38,7 +38,7 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { createCanvas, loadImage, Image as CanvasImage, ImageData as CanvasImageData } from "@napi-rs/canvas";
 import { triangleRange, usableTriangle, exactIndex, deduplicateFaces, alignAttributes } from "./geometry.mjs";
 import { SurfaceStats, baseName, depthOrder, surfaceRoles, groundGrid, trianglesWhere, coveredAt, otherLevelAt, facesUp,
-         bakedColours, GEOMETRY_SUFFIX, NON_WRITER_SHARE } from "./ground_layers.mjs";
+         bakedColours, GEOMETRY_SUFFIX, NON_WRITER_SHARE, GROUND_ARCHETYPES, FLUSH_ARCHETYPES, PAINT_ARCHETYPE } from "./ground_layers.mjs";
 import { DEFAULT_GROUND, REASONS, packGround, sampleGround } from "../../server/live/ground.mjs";
 import { strokesFrom, linesFrom } from "./street_lines.mjs";
 import { spotFor, treeRecord, lanesFromWays, LAMP_LUMENS } from "./world_points.mjs";
@@ -46,6 +46,7 @@ import { shoreRuns, waterBodies } from "./water_outlines.mjs";
 import { archetypeOf } from "./ground_layers.mjs";
 import { closeSeams, seamAttributes } from "./pavement_seams.mjs";
 import { pavePits } from "./pavement_pits.mjs";
+import { writeGroundShapes } from "./ground_shapes.mjs";
 import { liftCrown } from "./tree_crowns.mjs";
 import { windowAudit, windowSources } from "./window_audit.mjs";
 import { cutDoorway, WALL, doorRow, doorState, frontLeaves, holdsYou, intoLeaf, splitLeaf, woodKey } from "./doors.mjs";
@@ -55,6 +56,7 @@ import { checkDoors, settle } from "./check_doors.mjs";
 import { loadRules } from "../../docs/city/core.mjs";
 import { roomKit, shopRoom, tradeOf } from "./shop_rooms.mjs";
 import { roomBudget } from "./room_budget.mjs";
+import { sayWhere } from "./where.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../..");
@@ -75,6 +77,11 @@ const RESUME = process.argv.includes("--resume");
 // needs nothing but the directory they live in -- it was hard-wired to docs/ and so only the
 // corridor could ever be exported, which is why seven of the eight built worlds had no tiles.
 const REGION = flag("--region", null);
+const GROUND_ONLY = process.argv.includes("--ground-only");
+//: What --ground-only writes besides the catalogue's ground and paint, and what it only reads.
+const GROUND_TOO = /^waterworks:(storm_drain|sewer_lid)/, GROUND_READS = /^(building|house_shell|hero:|garage)/;
+//: --until <minutes>: no tile is begun after that long, and at most --most-mb of them are written.
+const UNTIL_MIN = Number(flag("--until", 1e9)), MOST_MB = Number(flag("--most-mb", 1e9));
 const WORLD = REGION ? `docs/app-regions/${REGION}` : "docs";
 const PAGE = process.env.KERBSIDE_PAGE || "app-model.html";
 const GROUPS = ["streets", "mapped3d", "ground", "furniture"];
@@ -268,6 +275,20 @@ globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }
 globalThis.requestAnimationFrame = () => 0; globalThis.cancelAnimationFrame = () => {};
 // Nothing is drawn here: no timer is to stand in for the frames withheld above (requestFrame).
 globalThis.__kerbsideNoFrames = true;
+// --old-corners: the ground as it was before the kerb corners were laid as one outline (docs/184), to count against.
+const OLD_CORNERS = process.argv.includes("--old-corners");
+if (OLD_CORNERS) globalThis.__kerbsideStreetCorners = false;
+// --street-roads <file>: the page's own roads as the corners are planned from, written, and nothing else (eleven minutes in):
+// the flat test ground's roads.json, true all over the city (tools/dev/trial_roads.mjs --page <file>).
+if (flag("--street-roads", null)) globalThis.__kerbsideStreetRoads = (got) => { writeFileSync(resolve(ROOT, flag("--street-roads")), JSON.stringify(got)); console.log(`street roads: ${got.roads.length} roads, ${got.nodes.length} nodes, ${got.bulbs.length} kerb extensions`); process.exit(0); };
+// --street-plans <file>: every junction's corners worked out and written, and nothing else (tools/build_street_plans.mjs).
+if (flag("--street-plans", null)) { const rows = []; globalThis.__kerbsideStreetPlans = (at, row) => { if (at) { rows.push(row); if (rows.length % 200 === 0) console.log(`${rows.length} junctions`); return; } writeFileSync(resolve(ROOT, flag("--street-plans")), JSON.stringify(rows)); console.log(`street plans: ${rows.length} junctions, ${rows.reduce((n, r) => n + r.plans.length, 0)} pieces`); process.exit(0); }; }
+// The kerb corners and the strips to the lots (module 19) only for the tiles asked for and 60 m about them: made for every
+// junction of the region they took half an hour and more memory than there was (2026-12-26).
+if (ONLY) {
+  const wanted = ONLY.split(";").map((t) => t.split(/[:,]/).map(Number));
+  if (!flag("--street-plans", null)) globalThis.__kerbsideStreetCornersAt = (x, z) => wanted.some(([i, j]) => x > i * TILE_M - 60 && x < (i + 1) * TILE_M + 60 && z > j * TILE_M - 60 && z < (j + 1) * TILE_M + 60);
+}
 //: The owner's Spawn furniture in its far form (docs/inferred-interiors/home-kit-swap.mjs): the
 //: near beds are 2 MB each, and a tile's houses of them took the heap past 8 GB (2026-12-21).
 globalThis.__kerbsideRoomFarModels = true;
@@ -387,6 +408,34 @@ globalThis.__kerbsideCityGround = {
       crossings: H.crossings.map((p) => ({ x: p.x, z: p.z, ux: Math.cos(p.bearing), uz: Math.sin(p.bearing), length: p.length, width: p.width || 3.7 })),
       islands: [...H.laid, ...(typeof CENTRE_PARKING_STRIPS !== "undefined" ? [...CENTRE_PARKING_STRIPS.values()].flatMap((c) => c.bands) : [])],
       walkAt: (x, z) => pavementTopAt(x, z) !== undefined, junctionAt: (x, z) => Boolean(H.insideJunctionBox(x, z) || H.insideIntersection(x, z)) };
+  },
+  // (Every street corner, for --ground-shapes: the two legs that meet at it, the kerb as drawn along
+  // each from where their kerb lines meet, and what stands there.)
+  corners: () => {
+    const r2 = (v) => Math.round(v * 1000) / 1000, out = [], done = new Set();
+    for (const leg of cornerLegs) for (const side of [1, -1]) {
+      if (leg.way._junctionInternal) continue;
+      const B = cornerNeighbourAny(leg, side), pair = B && [leg.id + ":" + side, B.id + ":" + -side].sort().join("|");
+      if (!B || done.has(pair)) continue;
+      done.add(pair);
+      const frame = cornerFrame(leg, B, side); if (!frame) continue;
+      const inA = legInner(leg, side), inB = legInner(B, -side), [tK, uK] = frame.meet(inA, inB);
+      if (!(Math.abs(tK) < 60 && Math.abs(uK) < 60)) continue;
+      const line = (at, inner, l) => { const list = []; for (let d = 0; d <= 16; d += 0.5) { const [x, y] = at(d, inner), k = nearestKerbAt(x, -y, 2.5, l.dx, -l.dy); list.push(k ? [r2(k.x), r2(k.z), r2(k.nx), r2(k.nz)] : null); } return list; };
+      const [kx, ky] = frame.alongA(tK, inA), leaf = (l, s, inner, t) => ({ id: l.id, name: l.way.name || null, cls: l.way.highway || l.way.cls || null, dx: r2(l.dx), dz: r2(-l.dy), inner: r2(inner), walk: r2(l.walk), length: r2(l.length), at: r2(t),
+        laid: (() => { const p = pavementCornerLaid.get(l.id + ":" + s); return p ? { cut: r2(p.cut || 0), width: r2(p.width || 0) } : null; })() });
+      out.push({ x: r2(kx), z: r2(-ky), turn: r2(Math.acos(Math.max(-1, Math.min(1, leg.dx * B.dx + leg.dy * B.dy))) * 180 / Math.PI), side, a: leaf(leg, side, inA, tK), b: leaf(B, -side, inB, uK),
+        kerbA: line((d, i) => frame.alongA(tK + d, i), inA, leg), kerbB: line((d, i) => frame.alongB(uK + d, i), inB, B),
+        square: pavementCornerPieces.has(leg.id + ":" + side), island: typeof surveyedIslandAt === "function" && Boolean(surveyedIslandAt(kx, -ky)), road: insideStreetCarriageway(kx, -ky, 0.3) });
+    }
+    const ring = (l) => l.map((p) => p.map(r2)), crossings = window.kerbsideIslandHooks().crossings;
+    return { schema: "kerbside.corners/1", corners: out, ramps: KERB_RULES.ramps.map((r) => ({ shape: ring(r.shape), level: ring(r.level), kerb: r.kerb.map(r2), out: r.out.map(r2), pads: r.pads.length, corner: Boolean(r.corner) })),
+      pads: tactilePadFrames.map((p) => ({ corners: ring(p.corners), island: Boolean(p.island) })), drops: KERB_RULES.drops.map((d) => [d.x, d.z, d.ox, d.oz, d.half, d.depth].map(r2)),
+      crossings: crossings.map((p) => ({ x: r2(p.x), z: r2(p.z), bearing: r2(p.bearing), length: r2(p.length), width: r2(p.width || 3.7) })),
+      drains: (window.kerbsideDrainsNear?.(0, 0, 1e5) || []).filter((d) => d.kind === "drain").map((d) => ({ id: d.id, x: r2(d.x), z: r2(d.z), form: d.form, from: d.from?.map(r2) ?? null, kerb: d.kerb?.map(r2) ?? null })),
+      laid: ((p) => (p ? { laid: p.laid, junctions: p.junctions, refused: p.refused, at: p.at, ms: p.ms, triangles: p.triangles, error: p.error,
+        plans: p.plans.map((q) => ({ K: q.K.map(r2), radius: r2(q.radius), length: r2(q.length), turns: q.turns.map((t) => [t.x, t.z, t.r].map(r2)), path: q.path.map((w) => w.p.map(r2)) })) } : null))(window.kerbsideStreetCorners?.()),
+      waterworks: window.kerbsideWaterworks?.() ?? null };
   },
 };
 `;
@@ -666,6 +715,14 @@ async function main() {
     console.log(`wrote ${resolve(dir, "water.json")}`);
     return;
   }
+  // --ground-only: the ground, its paint, its drains and lids alone, as tiles patch_tiles.py takes; the
+  // houses are read (no pit is paved under one) and not written. With --ground-shapes, both.
+  // (Told at once, before the hour the rest takes, when the street corners were not laid: exit 3, and no second try.)
+  if (!OLD_CORNERS && (GROUND_ONLY || flag("--ground-shapes", null))) {
+    const c = globalThis.kerbsideStreetCorners?.() || globalThis.window?.kerbsideStreetCorners?.();
+    console.log(`street corners: ${JSON.stringify(c && { ...c, at: undefined, plans: c.plans.length })}`);
+    if (!c || c.error || !(c.laid > c.junctions * 0.5)) { console.error("the street corners were not laid"); process.exit(3); }
+  }
   // The ground layer and the furniture load after the first frame; give them a moment.
   for (let i = 0; i < 100 && !(k.groups.ground.children.length > 3); i += 1) await new Promise((r) => setTimeout(r, 100));
   // --city-ground <x:z;...>: the roadway, kerbs and stalls over those tiles for the live city
@@ -686,6 +743,17 @@ async function main() {
     console.log(`city ground: ${(g.road.reduce((n, v) => n + v, 0) / 4 / 1e4).toFixed(1)} ha of road, ${g.kerbs.length} kerb points (${JSON.stringify(no)}), ${g.stalls.length} stalls in ${Math.round((performance.now() - from) / 1000)} s; wrote ${DEFAULT_GROUND}`);
     return;
   }
+  // --ground-shapes <dir>: the ground's own shapes, for counting faults in it (ground_shapes.mjs).
+  const shapesInto = flag("--ground-shapes", null);
+  if (shapesInto) {
+    await settleFurniture(k);
+    const at = [...GROUPS.map((name) => k.groups[name]).filter(Boolean)];
+    k.scene.traverse((o) => { if (o.userData?.surface === "terrain") at.push(o); });
+    const got = writeGroundShapes({ THREE, roots: at, dir: resolve(ROOT, shapesInto), tileM: TILE_M, only: ONLY ? new Set(ONLY.split(";")) : null, corners: globalThis.__kerbsideCityGround.corners,
+      surfaceOf: (o) => (o.userData?.exportSkip ? null : o.userData?.surface || o.parent?.userData?.surface) });
+    console.log(`ground shapes: ${JSON.stringify(got)} in ${((performance.now() - t0) / 1000).toFixed(0)} s`);
+    if (!GROUND_ONLY) return;
+  }
   // The hero buildings (module 25d) stand near only round a walker: all of them, near, here.
   // (Not waited for for ever: a model this loader does not know never answers, and an export stood
   // still on that for forty minutes.)
@@ -698,14 +766,14 @@ async function main() {
   // walker (--no-rooms: the massing only, as before 2026-12-19).
   // (The shells first, so the blocks they stand in for are hidden before anything is cut; each
   // tile's rooms after, one tile at a time: roomsByTile.)
-  const roomPlan = process.argv.includes("--no-rooms") ? null : await buildShells(k, ROOMS_AT ? new Set(ROOMS_AT.split(";")) : null);
-  let roomStats = roomPlan ? roomPlan.stats : { skipped: "--no-rooms" };
+  const roomPlan = GROUND_ONLY || process.argv.includes("--no-rooms") ? null : await buildShells(k, ROOMS_AT ? new Set(ROOMS_AT.split(";")) : null);
+  let roomStats = roomPlan ? roomPlan.stats : { skipped: GROUND_ONLY ? "--ground-only" : "--no-rooms" };
   try { const b = globalThis.kerbsideIslandBuild?.(); if (b) console.log(`islands: ${b.islands.length}, abreast ${JSON.stringify(b.abreast)}`); } catch { /* (an older page) */ }
   try { const c = globalThis.kerbsideLitterCans?.(); if (c) console.log(`litter cans: ${JSON.stringify(c)}`); } catch { /* (an older page) */ }
   // The windows of every building that is not a house (the page's module 25b): built now, their
   // doors known, with their frames, casings, heads and sills in the round -- the page has those only
   // near the walker. --windows-only: where each building's windows come from, and nothing cut.
-  const wallWindows = globalThis.kerbsideWallWindows;
+  const wallWindows = GROUND_ONLY ? null : globalThis.kerbsideWallWindows;
   const windowsWanted = ONLY ? new Set(ONLY.split(";")) : null;
   const nearWanted = windowsWanted && ((x, z) => [-1, 0, 1].some((i) => [-1, 0, 1].some((j) => windowsWanted.has(`${Math.floor((x + i * 60) / TILE_M)}:${Math.floor((z + j * 60) / TILE_M)}`))));
   if (wallWindows) console.log(`windows built: ${JSON.stringify(wallWindows.build(nearWanted))}`);
@@ -760,6 +828,7 @@ async function main() {
   //: ``inside``: a room's interior, written to the tile's rooms file (rooms/), which the app loads
   //: only near you; a house's shell stays in the tile, so the street stands at any distance.
   function add(geometry, matrixWorld, material, surface, renderOrder = 0, into = null, inside = false) {
+    if (GROUND_ONLY && !wantedGround(surface)) return;
     const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
     // Plain floats first: a model packed with meshopt keeps its positions and UVs as normalised
     // integers, and their raw values (0..65535) were copied as they stood -- every imported
@@ -927,6 +996,11 @@ async function main() {
     return e;
   };
   const point = new THREE.Vector3();
+  const groundKinds = new Map(), wantedGround = (surface) => {
+    let w = groundKinds.get(surface);
+    if (w === undefined) { const a = archetypeOf(surface, catalogue); groundKinds.set(surface, w = GROUND_ARCHETYPES.has(a) || FLUSH_ARCHETYPES.has(a) || a === PAINT_ARCHETYPE || GROUND_TOO.test(surface) || GROUND_READS.test(surface)); }
+    return w;
+  };
   const roots = GROUPS.map((name) => k.groups[name]).filter(Boolean);
   // The houses' doors, stoops, stairs and gates (buildShells drew them all).
   const doorRoot = globalThis.kerbsideDoors?.group;
@@ -1009,6 +1083,7 @@ async function main() {
             const e = world.elements, yaw = Math.atan2(-e[2], e[0]) * 180 / Math.PI;
             extra(at.x, at.z)?.spots.push([+at.x.toFixed(2), +at.y.toFixed(2), +at.z.toFixed(2), +yaw.toFixed(1), spot.archetype, spot.uses.join("+")]);
           }
+          if (GROUND_ONLY && !wantedGround(named)) continue;
           const kind = plantMotion(named);
           // Each instance's own colour (a tree's green, a car's paint) into its vertex colours:
           // flattened without it, every tree's leaves were white.
@@ -1253,6 +1328,7 @@ async function main() {
     const grass = tileSods(key, buckets);
     pavePavementPits(key, buckets, roles, groundLayers);
     closePavementSeams(key, buckets, roles, groundLayers);
+    if (GROUND_ONLY) for (const [matKey, bucket] of [...buckets]) if (GROUND_READS.test(bucket.surface)) { for (const g of bucket.geometries) g.dispose(); buckets.delete(matKey); }
     const rvtNonWriters = layerTile(buckets, roles, groundLayers);
     const lines = takeLines(buckets);
     const surfaces = {};
@@ -1339,7 +1415,16 @@ async function main() {
   manifest.skins = Object.fromEntries(Object.entries(skins).sort().map(([id, spec]) => [id, { ...spec, triangles: skinTriangles.get(id) || 0 }]));
   console.log(`skins: ${Object.keys(skins).length}; colours the page does not read: ${coloursUnread} meshes`);
   console.log(`rooms: ${JSON.stringify(roomStats)}; store files ${JSON.stringify(storeStats)}`);
-  for (const key of [...tiles.keys()].sort()) await writeTile(key);
+  let mb = 0, tried = 0;
+  for (const key of [...tiles.keys()].sort()) {
+    const min = (performance.now() - t0) / 60000;
+    if (min > UNTIL_MIN || mb > MOST_MB) { console.log(`stopped at ${min.toFixed(0)} minutes and ${mb.toFixed(0)} MB: ${tiles.size} tiles not written`); break; }
+    await writeTile(key);
+    const t = manifest.tiles.find((q) => `${q.ix}:${q.iz}` === key);
+    mb += (t?.bytes || 0) / 1e6; tried += 1;
+    // (The first two are the check of the rest: a tile with no road, walk or kerb is no tile of ground.)
+    if (GROUND_ONLY && tried === 2 && manifest.tiles.some((q) => !["road", "walk", "kerb"].every((n) => q.surfaces[n] > 100))) { console.error(`the first two tiles are not whole: ${JSON.stringify(manifest.tiles.map((q) => q.surfaces))}`); process.exit(3); }
+  }
   // Where the sea and ponds are, for Unreal's water bodies (the page's own water is left out).
   writeWater(OUT, manifest.tiles, manifest);
   manifest.tiles.sort((a, b) => a.file.localeCompare(b.file));
@@ -1827,4 +1912,6 @@ function pick(g, mask, want) {
 }
 
 // The page leaves its streaming and sky timers running; the tiles are written, so stop here.
-main().then(() => process.exit(0), (e) => { console.error(e); process.exit(1); });
+// (--ground-only: an error is an answer, not a run cut short: 3, so that nothing builds the page again for the same.)
+sayWhere(60);
+main().then(() => process.exit(0), (e) => { console.error(e); process.exit(GROUND_ONLY ? 3 : 1); });

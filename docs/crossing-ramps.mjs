@@ -194,6 +194,13 @@ export function joinRamps(ramps, R = RAMP, room = null) {
   const used = new Set();
   const small = { ...R, slope_m: R.slope_min_m, walk_keep_m: 0, flare_m: R.side_m };
   const smaller = (r) => (r.remake ? r.remake(small) || r : r);
+  // The largest of a ramp's smaller makes that ``fits``, else its smallest: the short slope first, its flares
+  // narrowed only as far as they must be (at their narrowest a flare is a step, docs/184).
+  const FLARES = [R.flare_m, (R.flare_m + R.side_m) / 2, R.side_m];
+  const apart = (r, fits) => {
+    if (r.remake) for (const flare_m of FLARES) { const made = r.remake({ ...small, flare_m }); if (made && fits(made)) return made; }
+    return smaller(r);
+  };
   const takesIn = (joined) => allPads.some((p) => !joined.pads.includes(p) && p.corners.some(([x, z]) => inConvex(x, z, joined.shape, 1e-6)));
   for (let i = 0; i < ramps.length; i += 1) {
     if (used.has(i)) continue;
@@ -201,18 +208,25 @@ export function joinRamps(ramps, R = RAMP, room = null) {
     for (let j = i + 1; j < ramps.length && mine.pads.length < R.most_pads; j += 1) {
       if (used.has(j) || !convexMeet(mine.shape, ramps[j].shape, R.join_gap_m)) continue;
       let joined = joinTwo(mine, ramps[j], R, room);
-      if (!joined || takesIn(joined)) joined = mine.pads.length === 1 ? joinTwo(smaller(mine), smaller(ramps[j]), small, room) : null;
+      // (Shorter slopes first, the flares kept as wide as they fit: at once at their narrowest they
+      // were a step of a kerb's height in a hand's width beside the pad, docs/184.)
+      for (const flare_m of FLARES) {
+        if ((joined && !takesIn(joined)) || mine.pads.length !== 1) break;
+        const less = { ...small, flare_m }, made = (r) => (r.remake ? r.remake(less) || r : r);
+        joined = joinTwo(made(mine), made(ramps[j]), less, room);
+      }
       if (!joined || takesIn(joined)) continue;
       mine = joined;
       used.add(j);
     }
     used.add(i);
-    if (out.some((o) => convexMeet(o.shape, mine.shape, 0))) mine = smaller(mine);
-    if (out.some((o) => convexMeet(o.shape, mine.shape, 0))) {
+    const meets = (r, k = -1) => out.some((o, n) => n !== k && convexMeet(o.shape, r.shape, 0));
+    if (meets(mine)) mine = apart(mine, (r) => !meets(r));
+    if (meets(mine)) {
       // The earlier one made smaller too, where that parts them.
-      const k = out.findIndex((o) => convexMeet(o.shape, mine.shape, 0));
-      const other = smaller(out[k]);
-      if (!out.some((o, n) => n !== k && convexMeet(o.shape, mine.shape, 0)) && !convexMeet(other.shape, mine.shape, 0)) out[k] = other;
+      const k = out.findIndex((o) => convexMeet(o.shape, mine.shape, 0)), fits = (r) => !meets(r, k) && !convexMeet(r.shape, mine.shape, 0);
+      const other = apart(out[k], fits);
+      if (!meets(mine, k) && fits(other)) out[k] = other;
       else { mine.dropped = true; continue; }
     }
     out.push(mine);

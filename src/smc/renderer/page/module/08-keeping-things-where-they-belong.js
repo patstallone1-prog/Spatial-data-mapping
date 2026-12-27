@@ -79,7 +79,7 @@ function laneCountForWay(way) {
 }
 
 //: Road widths that came from the city's kerb lines, one way or another.
-const MEASURED_ROAD_SOURCES = new Set(["curb_geometry", "official_curbs", "divided_half", "tunnel_cut", "curb_profile", "lidar_profile"]);
+const MEASURED_ROAD_SOURCES = new Set(["curb_geometry", "official_curbs", "divided_half", "tunnel_cut", "curb_profile", "lidar_profile", "footway_gap"]);
 
 function nominalRoadWidth(way) {
   // Keep official width metadata intact, but render one OSM way as one carriageway.
@@ -1275,6 +1275,13 @@ function filletStreetBends(ways) {
 const bendsFilleted = filletStreetBends(DATA.ways);
 
 clampRoadWidthsToNeighbours(DATA.ways);
+
+// A turning lane has the whole boulevard's width in the data: put right here, once, before the carriageway is laid out
+// and before the City's cars are given it (drawnHalvesOf, road_m). docs/184.
+const turningLanesNarrowed = (await TURNING_LANES)?.narrowTurningLanes(DATA.ways.filter((way) => way.kind !== "street" || (!way.bridge && !(Number(way.layer) > 0) && !isUndergroundWay(way) && !isRoadTunnel(way))), {
+  at: (way) => way.points.map(([lon, lat]) => { const [x, y] = xy(lon, lat); return [x, -y]; }), half: (way) => renderedRoadWidth(way) / 2,
+  set: (way, width) => { way.road_given_m = way.road_m; way.road_m = way._renderRoadM = width; way.road_source = "footway_gap"; delete way._spans; delete way._kerbProfile; },
+}) || [];
 
 for (const way of DATA.ways) {
   if (way.kind !== "street" || !way.points || way.points.length < 2) continue;
