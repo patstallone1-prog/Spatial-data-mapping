@@ -585,7 +585,8 @@ const STREET_CORNERS = HEADSET ? null : await import(sharedAsset("street-corners
 const STREET_OUTLINE = HEADSET ? null : await import(sharedAsset("street-outline.mjs")).catch(() => null);
 const POLYGON_CLIPPING = HEADSET ? null : await import(sharedAsset("vendor/polygon-clipping-0.15.7/index.mjs")).then((m) => m.default, () => null);
 //: Every road as drawn, [[x, z, half width]...], and where two of them end at one place, [x, z, half].
-function streetRoads() {
+//: ``outline``: docs/street-outline.mjs, for the kerb extensions too (not there yet when the ground cover is laid).
+function streetRoads(outline = null) {
   const roads = [], ends = new Map();
   for (const way of DATA.ways) {
     if (way.kind !== "street" || !way.points || way.points.length < 2 || isUnmarkedService(way) || isUndergroundWay(way) || isRoadTunnel(way) || way.bridge || Number(way.layer) > 0
@@ -595,12 +596,11 @@ function streetRoads() {
     roads.push(pts);
     for (const [x, z, h] of [pts[0], pts[pts.length - 1]]) { const key = `${Math.round(x * 2)}:${Math.round(z * 2)}`, e = ends.get(key); if (e) { e[2] = Math.min(e[2], h); e.n += 1; } else ends.set(key, Object.assign([x, z, h], { n: 1 })); }
   }
-  return { roads, nodes: [...ends.values()].filter((e) => e.n > 1), bulbs: streetBulbs() };
+  return { roads, nodes: [...ends.values()].filter((e) => e.n > 1), bulbs: outline ? streetBulbs(outline) : [] };
 }
 //: The kerb extensions at the corners (cornerLegs' ``bulb``: how far a street's kerb stands out there), as ground.
-function streetBulbs() {
+function streetBulbs(outline) {
   const out = [], done = new Set();
-  if (!STREET_OUTLINE) return out;
   for (const leg of cornerLegs) for (const side of [1, -1]) {
     if (leg.way._junctionInternal) continue;
     const B = cornerNeighbourAny(leg, side), key = B && [leg.id + ":" + side, B.id + ":" + -side].sort().join("|");
@@ -612,7 +612,7 @@ function streetBulbs() {
     const inner = [legInner(leg, side), legInner(B, -side)], at = frame.meet(...inner);
     if (!at.every((t) => Math.abs(t) < 40)) continue;
     const [kx, ky] = frame.alongA(at[0], inner[0]), run = (l, s, t) => Math.max(4, Math.min(12, (pavementCornerLaid.get(l.id + ":" + s)?.cut || 0) - t));
-    out.push(...STREET_OUTLINE.bulbRings([kx, -ky], [{ dir: [leg.dx, -leg.dy], into: [frame.na[0], -frame.na[1]], bulb: bulb[0], run: run(leg, side, at[0]) }, { dir: [B.dx, -B.dy], into: [frame.nb[0], -frame.nb[1]], bulb: bulb[1], run: run(B, -side, at[1]) }]));
+    out.push(...outline.bulbRings([kx, -ky], [{ dir: [leg.dx, -leg.dy], into: [frame.na[0], -frame.na[1]], bulb: bulb[0], run: run(leg, side, at[0]) }, { dir: [B.dx, -B.dy], into: [frame.nb[0], -frame.nb[1]], bulb: bulb[1], run: run(B, -side, at[1]) }]));
   }
   return out;
 }
@@ -683,7 +683,7 @@ function drawnKerbNear(spots, reach = 17) {
   return (x, z) => { const i = Math.floor(x / q), j = Math.floor(z / q); for (let u = -1; u <= 1; u += 1) for (let v = -1; v <= 1; v += 1) if (cells.has((i + u) * 1048576 + j + v)) return true; return false; };
 }
 function* planStreetCornersSteps() {
-  const S = streetCornerStats, O = STREET_OUTLINE.OUTLINE, { roads, nodes, rings = [], bulbs = [] } = streetRoads(), big = 40, cells = new Map();
+  const S = streetCornerStats, O = STREET_OUTLINE.OUTLINE, { roads, nodes, rings = [], bulbs = [] } = streetRoads(STREET_OUTLINE), big = 40, cells = new Map();
   const cellsOf = (x0, z0, x1, z1) => { const out = []; for (let i = Math.floor(x0 / big); i <= Math.floor(x1 / big); i += 1) for (let j = Math.floor(z0 / big); j <= Math.floor(z1 / big); j += 1) out.push(i * 1048576 + j); return out; };
   for (const pts of roads) { const at = new Set(); for (const [x, z, h] of pts) for (const c of cellsOf(x - h, z - h, x + h, z + h)) at.add(c); for (const c of at) { if (!cells.has(c)) cells.set(c, []); cells.get(c).push(pts); } }
   // The places: every junction, those a few steps apart as one.
