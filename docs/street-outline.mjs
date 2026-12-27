@@ -504,6 +504,24 @@ export function* planLineSteps(line, closed, world, C = OUTLINE, said = {}) {
   return plans.filter(Boolean);
 }
 /**
+ * Old walk that ran straight across a street's mouth, between two corners that are laid now: each takes its own side of
+ * it, and the middle stood alone in the road. The strips ([[x, z]...]) to clear; ``plans`` those just laid, ``others`` those
+ * laid before (the other side may be the next junction's).
+ */
+export function mouthStrips(plans, others, world) {
+  const of = (l) => l.flatMap((p) => p.turns.map((t) => [t.x, t.z])), own = of(plans), turns = [...own, ...of(others)], out = [], road = (p) => inShapes(...p, world.road) && !world.island(...p);
+  for (let i = 0; i < own.length; i += 1) for (let j = i + 1; j < turns.length; j += 1) {
+    const [a, b] = [turns[i], turns[j]], w = sub(b, a), L = Math.hypot(...w); if (L < 5 || L > 20) continue;
+    const u = unit(w), n = [-u[1], u[0]], ts = Array.from({ length: Math.floor(L / 0.5) + 1 }, (_, k) => k * 0.5), old = (o) => { const l = ts.map((t) => add(add(a, u, t), n, o)).filter(road); return l.length * 0.5 > L * 0.6 && l.filter((p) => world.paved(...p)).length > l.length * 0.9; };
+    // (The two corners need not face each other to a hair: the walk is looked for a few steps to either side.)
+    const at = [0, 1, -1, 2, -2, 3, -3].find(old); if (at === undefined) continue;
+    let lo = at, hi = at; while (lo > at - 8 && old(lo - 0.25)) lo -= 0.25; while (hi < at + 8 && old(hi + 0.25)) hi += 0.25;
+    const on = ts.filter((t) => road(add(add(a, u, t), n, (lo + hi) / 2))), [t0, t1] = [on[0], on[on.length - 1]];
+    out.push(hull([[t0, lo - 0.3], [t1, lo - 0.3], [t1, hi + 0.3], [t0, hi + 0.3]].map(([t, o]) => add(add(a, u, t), n, o))));
+  }
+  return out;
+}
+/**
  * The ramp under each pad that lies along a path, made on that path: let down square to the kerb as it now runs, not to
  * the one the pad was first laid by. ``world.pads``: rings of four corners; two close together share one (joinRamps).
  */

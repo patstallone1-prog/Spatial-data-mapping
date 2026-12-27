@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "../tools/unreal/node_modules/three/build/three.module.js";
 import clip from "../docs/vendor/polygon-clipping-0.15.7/index.mjs";
-import { OUTLINE, bulbRings, finishPlan, inShapes, lotStrips, outlineLines, planLine, roadwayRings } from "../docs/street-outline.mjs";
+import { OUTLINE, bulbRings, finishPlan, inShapes, lotStrips, mouthStrips, outlineLines, planLine, roadwayRings } from "../docs/street-outline.mjs";
 import { cornerKerb, cornerWalk } from "../docs/street-corners.mjs";
 import { inConvex } from "../docs/crossing-ramps.mjs";
 
@@ -234,4 +234,15 @@ test("a corner that was never laid between two walks that end at it is laid; a l
     return outlineLines(edges).flatMap(({ line, closed }) => planLine(line, closed, w, OUTLINE, {})).filter((p) => p.K[0] > 0 && p.K[1] > 0); };
   assert.ok(world(() => false).some((p) => p.turns.length === 1 && p.walk.some((rings) => inShapes(7, 7, [rings]) && inShapes(5.6, 9, [rings]))));
   assert.ok(!world((x, z) => x > 5 && z > 7 && z < 10).some((p) => p.walk.some((rings) => inShapes(6, 8.5, [rings]))));
+});
+
+test("old walk straight across a street's mouth goes whole, once both corners are laid; a scrap at one side does not count", () => {
+  // As at (-1941, -669): the side street is 12 m wide, the old walk 4 m deep along the main street.
+  const road = [[[[-60, -40], [60, -40], [60, 0], [-60, 0]]], [[[-6, -1], [6, -1], [6, 40], [-6, 40]]]], corner = (x) => ({ turns: [{ x, z: 1, r: 3 }] });
+  const world = (paved) => ({ road, paved, island: () => false }), across = (x, z) => z > 0.2 && z < 4.2;
+  const [strip, ...more] = mouthStrips([corner(-6.8)], [corner(6.8)], world(across));
+  assert.ok(strip && !more.length);
+  for (const [x, z] of [[-5.5, 0.4], [5.5, 0.4], [0, 2], [-5.5, 4], [5.5, 4]]) assert.ok(inShapes(x, z, [[strip]]), `left at ${x}, ${z}`);
+  assert.ok(strip.every((p) => Math.abs(p[0]) < 7.1 && p[1] > -0.6 && p[1] < 5));
+  assert.equal(mouthStrips([corner(-6.8), corner(6.8)], [], world((x, z) => across(x, z) && x < -2)).length, 0);
 });

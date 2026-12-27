@@ -833,6 +833,7 @@ function* planStreetCornersSteps(spots = streetSpots(), known = new Map()) {
       }
       yield;
     }
+    STREET_STRAYS.push(...STREET_OUTLINE.mouthStrips(STREET_CORNER_PLANS.slice(from[0]), STREET_CORNER_PLANS.slice(0, from[0]).filter((p) => Math.hypot(p.K[0] - spot.x, p.K[1] - spot.z) < O.reach_m * 1.5), world));
     refuse(said.left || []);
     globalThis.__kerbsideStreetPlans?.([spot.x, spot.z], STREET_PLANS.packSpot([spot.x, spot.z], ground, { plans: STREET_CORNER_PLANS.slice(from[0]), strays: STREET_STRAYS.slice(from[1]), thorns: STREET_THORNS.slice(from[2]), left: said.left || [] }));
   }
