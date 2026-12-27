@@ -28,7 +28,9 @@ def node(tool, *args):
 
 def page_roads(path, bulbs=()):
     """Two streets 10 m wide that cross at (100, 100)."""
-    line = lambda f: [[*f(t), 5.0] for t in range(40, 161, 4)]
+    def line(f):
+        return [[*f(t), 5.0] for t in range(40, 161, 4)]
+
     ew, ns = line(lambda t: (t, 100.0)), line(lambda t: (100.0, t))
     path.write_text(json.dumps({"roads": [ew, ns], "nodes": [[100, 100, 5.0]], "bulbs": list(bulbs), "pads": [], "spots": [],
                                 "lanes": [[*r[0][:2], *r[-1][:2], 5.0, 5.0, 5.0] for r in (ew, ns)],
@@ -46,7 +48,9 @@ def ground(folder, corner_from):
     head = {"tile": [0, 0], "tile_m": 250, "parts": [{"surface": k, "triangles": len(v)} for k, v in parts.items()]}
     data = np.array([t for v in parts.values() for t in v]) * 1000
     (folder / "ground_0_0.bin.gz").write_bytes(gzip.compress(json.dumps(head).encode() + b"\n" + data.round().astype("<i4").tobytes()))
-    leg = lambda i, dx, dz: {"id": i, "name": f"street {i}", "cls": "residential", "dx": dx, "dz": dz, "inner": 5.0, "walk": 4.0, "length": 60.0, "at": 5.0, "laid": None}
+    def leg(i, dx, dz):
+        return {"id": i, "name": f"street {i}", "cls": "residential", "dx": dx, "dz": dz, "inner": 5.0, "walk": 4.0, "length": 60.0, "at": 5.0, "laid": None}
+
     corner = {"x": 105, "z": 105, "turn": 90, "side": 1, "island": False, "a": leg(1, 1, 0), "b": leg(2, 0, 1),
               "kerbA": [[105 + d / 2, 105, 0, 1] for d in range(33)], "kerbB": [[105, 105 + d / 2, 1, 0] for d in range(33)]}
     (folder / "corners.json.gz").write_bytes(gzip.compress(json.dumps(
@@ -86,12 +90,16 @@ def test_the_edge_audit_leaves_a_whole_corner_alone_and_measures_walk_in_the_roa
 
 
 def test_a_kerb_extension_is_written_as_ground_and_is_no_road(tmp_path):
-    side = lambda d, into: {"dir": d, "into": into, "bulb": 2.0, "run": 6.0}
+    def side(d, into):
+        return {"dir": d, "into": into, "bulb": 2.0, "run": 6.0}
+
     page_roads(tmp_path / "page.json", [{"K": [103, 103], "sides": [side([1, 0], [0, 1]), side([0, 1], [1, 0])]}])
     said = json.loads(node("trial_roads.mjs", tmp_path / "page.json", tmp_path))
     assert said["extensions"] == 1 and said["rings"] >= 1, said
     page = json.loads((tmp_path / "page.json").read_text())
     (tmp_path / "plain.json").write_text(json.dumps({**page, "rings": []}))
-    at = lambda name: E.Roads(tmp_path / name).mask(105, 105)
+    def at(name):
+        return E.Roads(tmp_path / name).mask(105, 105)
+
     taken = at("plain.json") & ~at("roads.json")
     assert 5 < taken.sum() * E.PX ** 2 < 40, "the extension's own ground, and no more"

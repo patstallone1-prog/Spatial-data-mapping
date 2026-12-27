@@ -23,7 +23,9 @@ def city(folder, extra=(), kerb_from=0.0, walk_from=0.0):
     head = {"tile": [0, 0], "tile_m": 250, "parts": [{"surface": k, "triangles": len(v)} for k, v in parts.items()]}
     data = np.array([t for v in parts.values() for t in v]) * 1000
     (folder / "ground_0_0.bin.gz").write_bytes(gzip.compress(json.dumps(head).encode() + b"\n" + data.round().astype("<i4").tobytes()))
-    leg = lambda dx, dz: {"dx": dx, "dz": dz, "name": "x"}
+    def leg(dx, dz):
+        return {"dx": dx, "dz": dz, "name": "x"}
+
     corner = {"x": 100, "z": 100, "turn": 90, "island": False, "a": leg(1, 0), "b": leg(0, 1),
               "kerbA": [[100 + d / 2, 100, 0, 1] for d in range(33)], "kerbB": [[100, 100 + d / 2, 1, 0] for d in range(33)]}
     (folder / "corners.json.gz").write_bytes(gzip.compress(json.dumps({"corners": [corner]}).encode()))
