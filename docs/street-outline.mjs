@@ -194,8 +194,10 @@ export function planLine(line, closed, world, C = OUTLINE, said = {}) {
     const make = (r) => ({ V, a, b, r, T: r * tan, bend, out, centre: add(V, m, -out * r / cos), m });
     const free = (t, clear) => out > 0 || world.pads.every((pad) => pad.every((p) => { const w = sub(p, V), s = dot(w, u[b]), q = -dot(w, u[a]); if (s > t.T || q > t.T || dot(w, into[a]) < -0.6 || dot(w, into[b]) < -0.6) return true; return Math.hypot(...sub(p, t.centre)) <= t.r - clear; }));
     let best = null;
-    for (let r = Math.min(C.radius_m, room / tan); r >= C.radius_least_m && !best; r -= 0.3) { const t = make(r); if (free(t, C.pad_clear_m)) best = t; }
-    const least = make(Math.min(C.radius_least_m, room / tan));
+    // (Never more taken off a nose than the corner's radius: the sharper it is, the tighter it is turned.)
+    const nose = C.radius_m / Math.max(1e-6, 1 / cos - 1);
+    for (let r = Math.min(C.radius_m, nose, room / tan); r >= C.radius_least_m && !best; r -= 0.3) { const t = make(r); if (free(t, C.pad_clear_m)) best = t; }
+    const least = make(Math.min(C.radius_least_m, nose, room / tan));
     return best || least;
   });
   // The whole edge as a path: straight, round, straight, a station every half metre; where along it each turn is.

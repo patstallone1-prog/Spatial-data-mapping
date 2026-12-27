@@ -99,3 +99,13 @@ test("a kerb extension stays: the walk stands out into the road by its bulb, the
   const rings = roadwayRings(clip, [0, 90, 180, 270].map((d) => arm(d)), [], [0, 0], OUTLINE, [], bulbs);
   assert.ok(!inShapes(3.5, 7, rings.road) && inShapes(2.5, 7, rings.road) && inShapes(3.5, 14, rings.road) && !inShapes(5.5, 14, rings.road));
 });
+
+test("no round takes more off a corner than the corner's radius, however sharp the nose", () => {
+  for (const deg of [20, 30, 45, 60, 90, 120]) {
+    const { plans } = junction([arm(-deg / 2), arm(deg / 2), arm(180)]);
+    const tip = 5 / Math.sin(deg * Math.PI / 360), nose = plans.flatMap((p) => p.path).filter((q) => Math.abs(q.p[1]) < 2 && q.p[0] > 0);
+    if (!nose.length) continue;                                          // (a tip with no walk to it is roadway)
+    const cut = Math.min(...nose.map((q) => q.p[0])) - tip;
+    assert.ok(cut <= OUTLINE.radius_m + 0.05, `${deg} degrees: ${cut.toFixed(2)} m off the nose`);
+  }
+});
