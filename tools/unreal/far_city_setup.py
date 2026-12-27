@@ -115,6 +115,11 @@ def lay(folder: Path, yaw: float, actors) -> dict:
         if len(meshes) != 1:
             raise RuntimeError(f"Kerbside far city: {len(meshes)} meshes came in from {row['file']}, not one")
         mesh, sea = meshes[0], row["material"] == "far_sea"
+        # (No light shape: the pieces are kept out of that lighting, and each would be built, seconds long, at its first loading.)
+        editor = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+        settings = editor.get_lod_build_settings(mesh, 0)
+        settings.set_editor_property("distance_field_resolution_scale", 0.0)
+        editor.set_lod_build_settings(mesh, 0, settings)
         if not unreal.KerbsideWorldLibrary.configure_surface_nanite(mesh, not sea, 0, False, False):
             raise RuntimeError(f"Kerbside far city: {row['file']} could not be set up")
         mesh.set_material(0, ensure_material(row["material"], folder))
