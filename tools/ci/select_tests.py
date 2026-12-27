@@ -158,6 +158,8 @@ RULES = [
      ["tests/test_street_data_tools.py"]),
     # The home stills (docs/home-shots) and the tool that retakes them.
     (["tools/dev/home_shots/*"], ["tests/test_home_lobby.py"]),
+    # The intro film Enter world plays (INTRO in docs/home-lobby.mjs).
+    (["docs/intro/*"], ["tests/test_home_lobby.py"]),
     # The traffic audit (docs/117): the record it wrote, docs/traffic-audits, read back.
     (["tools/dev/traffic/*", "docs/traffic-audits/*"], ["tests/city_solid.test.mjs"]),
     # The owner's Spawn home furniture: the exporter and its glue piece, and the kit they write.
