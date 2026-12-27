@@ -278,11 +278,13 @@ globalThis.__kerbsideNoFrames = true;
 // --street-roads <file>: the page's own roads as the corners are planned from, written, and nothing else (eleven minutes in):
 // the flat test ground's roads.json, true all over the city (tools/dev/trial_roads.mjs --page <file>).
 if (flag("--street-roads", null)) globalThis.__kerbsideStreetRoads = (got) => { writeFileSync(resolve(ROOT, flag("--street-roads")), JSON.stringify(got)); console.log(`street roads: ${got.roads.length} roads, ${got.nodes.length} nodes, ${got.bulbs.length} kerb extensions`); process.exit(0); };
+// --street-plans <file>: every junction's corners worked out and written, and nothing else (tools/build_street_plans.mjs).
+if (flag("--street-plans", null)) { const rows = []; globalThis.__kerbsideStreetPlans = (at, row) => { if (at) { rows.push(row); if (rows.length % 200 === 0) console.log(`${rows.length} junctions`); return; } writeFileSync(resolve(ROOT, flag("--street-plans")), JSON.stringify(rows)); console.log(`street plans: ${rows.length} junctions, ${rows.reduce((n, r) => n + r.plans.length, 0)} pieces`); process.exit(0); }; }
 // The kerb corners and the strips to the lots (module 19) only for the tiles asked for and 60 m about them: made for every
 // junction of the region they took half an hour and more memory than there was (2026-12-26).
 if (ONLY) {
   const wanted = ONLY.split(";").map((t) => t.split(/[:,]/).map(Number));
-  globalThis.__kerbsideStreetCornersAt = (x, z) => wanted.some(([i, j]) => x > i * TILE_M - 60 && x < (i + 1) * TILE_M + 60 && z > j * TILE_M - 60 && z < (j + 1) * TILE_M + 60);
+  if (!flag("--street-plans", null)) globalThis.__kerbsideStreetCornersAt = (x, z) => wanted.some(([i, j]) => x > i * TILE_M - 60 && x < (i + 1) * TILE_M + 60 && z > j * TILE_M - 60 && z < (j + 1) * TILE_M + 60);
 }
 //: The owner's Spawn furniture in its far form (docs/inferred-interiors/home-kit-swap.mjs): the
 //: near beds are 2 MB each, and a tile's houses of them took the heap past 8 GB (2026-12-21).

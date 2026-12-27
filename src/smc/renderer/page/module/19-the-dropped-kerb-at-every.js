@@ -583,6 +583,8 @@ const kerbVerticesDropped = await runStepsSliced(dropKerbsAtDrivewaysSteps(DATA.
 // of streets: a bend, a fork and a square corner are all turns of one line.
 const STREET_CORNERS = HEADSET ? null : await import(sharedAsset("street-corners.mjs")).catch(() => null);
 const STREET_OUTLINE = HEADSET ? null : await import(sharedAsset("street-outline.mjs")).catch(() => null);
+//: ... and those worked out ahead (docs/street-plans/).
+const STREET_PLANS = HEADSET ? null : await import(sharedAsset("street-plans.mjs")).catch(() => null);
 const POLYGON_CLIPPING = HEADSET ? null : await import(sharedAsset("vendor/polygon-clipping-0.15.7/index.mjs")).then((m) => m.default, () => null);
 //: Every road as drawn, [[x, z, half width]...], and where two of them end at one place, [x, z, half].
 function streetRoads() {
@@ -690,15 +692,8 @@ function drawnKerbNear(spots, reach = 17) {
   });
   return (x, z) => { const i = Math.floor(x / q), j = Math.floor(z / q); for (let u = -1; u <= 1; u += 1) for (let v = -1; v <= 1; v += 1) if (has(i + u, j + v)) return true; return false; };
 }
-function* planStreetCornersSteps() {
-  const S = streetCornerStats, O = STREET_OUTLINE.OUTLINE, { roads, nodes, rings = [], bulbs = [] } = streetRoads(), big = 40, cells = new Map();
-  // (An export may ask for the roads themselves, for the flat test ground: tools/dev/corner_trial.mjs.)
-  // (With every carriageway, lanes and all, and the junctions' boxes: what is roadway though it has no kerb line here.)
-  globalThis.__kerbsideStreetRoads?.({ roads, nodes, bulbs, lanes: [...new Set([...carriagewayGrid.values()].flat())].map((s) => [0, 1, 2, 3, 4, 7, 8].map((k) => +s[k].toFixed(2))),
-    boxes: [...new Set([...junctionBoxGrid.values()].flat())].map((h) => h.map(([x, y]) => [+x.toFixed(2), +(-y).toFixed(2)])), pads: tactilePadFrames.filter((p) => !p.island).map((p) => p.corners), spots: cornerLegs.filter((l) => !l.way._junctionInternal).map((l) => [+l.nx.toFixed(2), +(-l.ny).toFixed(2)]) });
-  const cellsOf = (x0, z0, x1, z1) => { const out = []; for (let i = Math.floor(x0 / big); i <= Math.floor(x1 / big); i += 1) for (let j = Math.floor(z0 / big); j <= Math.floor(z1 / big); j += 1) out.push(i * 1048576 + j); return out; };
-  for (const pts of roads) { const at = new Set(); for (const [x, z, h] of pts) for (const c of cellsOf(x - h, z - h, x + h, z + h)) at.add(c); for (const c of at) { if (!cells.has(c)) cells.set(c, []); cells.get(c).push(pts); } }
-  // The places: every junction, those a few steps apart as one.
+//: The junctions whose corners are laid here: { x, z } each, those a few steps apart as one.
+function streetSpots() {
   const spots = [];
   for (const leg of cornerLegs) {
     const x = leg.nx, z = -leg.ny;
@@ -706,9 +701,31 @@ function* planStreetCornersSteps() {
     if (leg.way._junctionInternal || !inBoxNear(x, z) || globalThis.__kerbsideStreetCornersAt?.(x, z) === false) continue;
     const q = spots.find((p) => Math.hypot(p.x - x, p.z - z) < 14); if (!q) spots.push({ x, z });
   }
+  return spots;
+}
+//: What was worked out ahead about ``spots`` (docs/street-plans.mjs): rows by their place, only the files they stand in.
+//: None in the run that makes the files.
+async function streetPlanRows(spots) {
+  const rows = new Map();
+  if (!STREET_PLANS || globalThis.__kerbsideStreetPlans) return rows;
+  const tiles = [...new Set(spots.map((p) => STREET_PLANS.tileOf(p.x, p.z)))];
+  const index = await fetch(sharedAsset("street-plans/index.json"), { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (index?.schema !== STREET_PLANS.PLANS.schema) return rows;
+  await Promise.all(tiles.filter((t) => index.tiles[t]).map((t) => fetch(sharedAsset(`street-plans/${t}.json?v=${index.tiles[t].sha}`)).then((r) => (r.ok ? r.json() : null)).catch(() => null).then((file) => { for (const row of file?.rows || []) rows.set(row.at.map((v) => v.toFixed(1)).join(":"), row); })));
+  return rows;
+}
+function* planStreetCornersSteps(spots = streetSpots(), known = new Map()) {
+  const S = streetCornerStats, O = STREET_OUTLINE.OUTLINE, { roads, nodes, rings = [], bulbs = [] } = streetRoads(), big = 40, cells = new Map();
+  // (An export may ask for the roads themselves, for the flat test ground: tools/dev/corner_trial.mjs.)
+  // (With every carriageway, lanes and all, and the junctions' boxes: what is roadway though it has no kerb line here.)
+  globalThis.__kerbsideStreetRoads?.({ roads, nodes, bulbs, lanes: [...new Set([...carriagewayGrid.values()].flat())].map((s) => [0, 1, 2, 3, 4, 7, 8].map((k) => +s[k].toFixed(2))),
+    boxes: [...new Set([...junctionBoxGrid.values()].flat())].map((h) => h.map(([x, y]) => [+x.toFixed(2), +(-y).toFixed(2)])), pads: tactilePadFrames.filter((p) => !p.island).map((p) => p.corners), spots: cornerLegs.filter((l) => !l.way._junctionInternal).map((l) => [+l.nx.toFixed(2), +(-l.ny).toFixed(2)]) });
+  const cellsOf = (x0, z0, x1, z1) => { const out = []; for (let i = Math.floor(x0 / big); i <= Math.floor(x1 / big); i += 1) for (let j = Math.floor(z0 / big); j <= Math.floor(z1 / big); j += 1) out.push(i * 1048576 + j); return out; };
+  for (const pts of roads) { const at = new Set(); for (const [x, z, h] of pts) for (const c of cellsOf(x - h, z - h, x + h, z + h)) at.add(c); for (const c of at) { if (!cells.has(c)) cells.set(c, []); cells.get(c).push(pts); } }
   const spotCells = new Map(); for (const p of spots) { const k = `${Math.floor(p.x / 60)}:${Math.floor(p.z / 60)}`; if (!spotCells.has(k)) spotCells.set(k, []); spotCells.get(k).push(p); }
   const nearestSpot = (x, z) => { let best = null, d = Infinity; for (let i = -1; i <= 1; i += 1) for (let j = -1; j <= 1; j += 1) for (const p of spotCells.get(`${Math.floor(x / 60) + i}:${Math.floor(z / 60) + j}`) || []) { const e = Math.hypot(p.x - x, p.z - z); if (e < d) { d = e; best = p; } } return best; };
-  const pads = tactilePadFrames.filter((p) => !p.island), kerbAt = drawnKerbNear(spots.map((p) => [p.x, p.z]), O.reach_m);
+  const pads = tactilePadFrames.filter((p) => !p.island), padsAt = (p, r) => pads.filter((q) => Math.hypot(q.corners[0][0] - p.x, q.corners[0][1] - p.z) < r).map((q) => q.corners);
+  let kerbAt = null;     // (looked up only where a junction is worked out here)
   //: How deep the walk is from the kerb at (x, z): across a gap to more of it, or to a house, of up to 1.5 m.
   const walkDepth = (x, z, nx, nz) => {
     let last = 0;
@@ -724,29 +741,51 @@ function* planStreetCornersSteps() {
   const mark = (path) => { for (let i = 1; i < path.length; i += 1) { const [a, b] = [path[i - 1].p, path[i].p], k = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.1) || 1; for (let j = 0; j <= k; j += 1) lines.add(tenth(a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k)); } };
   const flat = (ring) => ring.map((p) => new THREE.Vector2(p[0], p[1]));
   const triangulate = (ring, holes) => { const all = [ring, ...holes].flat(); return THREE.ShapeUtils.triangulateShape(flat(ring), holes.map(flat)).map((t) => t.map((i) => all[i])); };
+  //: A plan taken in: its height, its ramps for the ones laid by the old kerb.
+  const take = (plan) => {
+    const tops = plan.path.map(({ p, n }) => pavementSurfaceAt(p[0] + n[0] * 0.5, p[1] + n[1] * 0.5)).filter((v) => v !== null).sort((x, y) => x - y);
+    plan.top = tops.length ? tops[tops.length >> 1] : ROAD_TOP_M + 0.126;
+    const r = plan.length / 2 + 8;
+    // (Its own ramps for the ones laid by the old kerb.)
+    for (let i = KERB_RULES.ramps.length - 1; i >= 0; i -= 1) if (Math.hypot(KERB_RULES.ramps[i].kerb[0] - plan.K[0], KERB_RULES.ramps[i].kerb[1] - plan.K[1]) < r + 6 && STREET_OUTLINE.rampReplaced(KERB_RULES.ramps[i], plan)) { KERB_RULES.ramps.splice(i, 1); S.ramps_gone = (S.ramps_gone || 0) + 1; }
+    KERB_RULES.ramps.push(...plan.ramps); S.ramps_made = (S.ramps_made || 0) + plan.ramps.length;
+    plan.drops = KERB_RULES.drops.filter((d) => Math.hypot(d.x - plan.K[0], d.z - plan.K[1]) < r + d.half + d.depth + 1);
+    mark(plan.path); STREET_CORNER_PLANS.push(plan); STREET_CORNER_TURNS.push(...plan.turns);
+  };
+  const refuse = (left) => {
+    for (const [x, z, why] of left) { S.refused[why] = (S.refused[why] || 0) + 1; S.at.push([+x.toFixed(1), +z.toFixed(1), why]); STREET_CORNER_TURNS.push({ x, z, r: 3 }); }
+  };
   for (const spot of spots) {
     S.junctions = (S.junctions || 0) + 1;
     if (S.junctions % 4 === 0) yield;
     const R = O.reach_m, here = new Set(cellsOf(spot.x - R, spot.z - R, spot.x + R, spot.z + R).flatMap((c) => cells.get(c) || [])), said = {};
+    // Worked out ahead, from the same ground: read, not made again.
+    const key = STREET_PLANS && STREET_PLANS.keyOf([spot.x, spot.z], { roads: here, nodes, bulbs, pads: padsAt(spot, R * 1.6) }), row = known.get(`${spot.x.toFixed(1)}:${spot.z.toFixed(1)}`);
+    if (row && row.key === key) {
+      const got = STREET_PLANS.unpackSpot(row, triangulate);
+      STREET_STRAYS.push(...got.strays); STREET_THORNS.push(...got.thorns);
+      for (const plan of got.plans) take(plan);
+      refuse(got.left); S.read = (S.read || 0) + 1;
+      continue;
+    }
+    S.made = (S.made || 0) + 1;
+    yield;
+    if (!kerbAt) { kerbAt = drawnKerbNear(spots.map((p) => [p.x, p.z]), O.reach_m); yield; }
+    const from = [STREET_CORNER_PLANS.length, STREET_STRAYS.length, STREET_THORNS.length];
     let edgeLines, edges;
     try { edges = STREET_OUTLINE.roadwayRings(POLYGON_CLIPPING, here, nodes.filter((n) => Math.hypot(n[0] - spot.x, n[1] - spot.z) < R * 1.5), [spot.x, spot.z], O, rings, bulbs); edgeLines = STREET_OUTLINE.outlineLines(edges); }
     catch (error) { S.refused["no outline"] = (S.refused["no outline"] || 0) + 1; continue; }
-    const world = { pads: pads.filter((p) => Math.hypot(p.corners[0][0] - spot.x, p.corners[0][1] - spot.z) < R).map((p) => p.corners), ramps: KERB_RULES.ramps.filter((r) => Math.hypot(r.kerb[0] - spot.x, r.kerb[1] - spot.z) < R),
+    const world = { pads: padsAt(spot, R), ramps: KERB_RULES.ramps.filter((r) => Math.hypot(r.kerb[0] - spot.x, r.kerb[1] - spot.z) < R),
       road: edges.road || [], clip: POLYGON_CLIPPING, walkDepth, onKerb: kerbAt, paved: (x, z) => pavementSurfaceAt(x, z) !== null, strips: STREET_STRAYS, thorns: STREET_THORNS, opening: (x, z) => insideCarriageway(x, z, 0), lane: (x, z) => insideCarriageway(x, z, 0) || insideJunctionBox(x, z), laid, island: (x, z) => Boolean(surveyedIslandAt(x, z)), mine: (x, z) => nearestSpot(x, z) === spot };
     for (const { line, closed } of edgeLines) for (const plan of STREET_OUTLINE.planLine(line, closed, world, O, said)) {
       STREET_OUTLINE.finishPlan(plan, triangulate, { island: surveyedIslandAt, road: edges.road || [] });
       if (!plan.pieces.length) { (said.left ||= []).push([...plan.K, "no shape"]); continue; }
-      const tops = plan.path.map(({ p, n }) => pavementSurfaceAt(p[0] + n[0] * 0.5, p[1] + n[1] * 0.5)).filter((v) => v !== null).sort((x, y) => x - y);
-      plan.top = tops.length ? tops[tops.length >> 1] : ROAD_TOP_M + 0.126;
-      const r = plan.length / 2 + 8;
-      // (Its own ramps for the ones laid by the old kerb.)
-      for (let i = KERB_RULES.ramps.length - 1; i >= 0; i -= 1) if (Math.hypot(KERB_RULES.ramps[i].kerb[0] - plan.K[0], KERB_RULES.ramps[i].kerb[1] - plan.K[1]) < r + 6 && STREET_OUTLINE.rampReplaced(KERB_RULES.ramps[i], plan)) { KERB_RULES.ramps.splice(i, 1); S.ramps_gone = (S.ramps_gone || 0) + 1; }
-      KERB_RULES.ramps.push(...plan.ramps); S.ramps_made = (S.ramps_made || 0) + plan.ramps.length;
-      plan.drops = KERB_RULES.drops.filter((d) => Math.hypot(d.x - plan.K[0], d.z - plan.K[1]) < r + d.half + d.depth + 1);
-      mark(plan.path); STREET_CORNER_PLANS.push(plan); STREET_CORNER_TURNS.push(...plan.turns);
+      take(plan);
     }
-    for (const [x, z, why] of said.left || []) { S.refused[why] = (S.refused[why] || 0) + 1; S.at.push([+x.toFixed(1), +z.toFixed(1), why]); STREET_CORNER_TURNS.push({ x, z, r: 3 }); }
+    refuse(said.left || []);
+    globalThis.__kerbsideStreetPlans?.([spot.x, spot.z], STREET_PLANS.packSpot([spot.x, spot.z], key, { plans: STREET_CORNER_PLANS.slice(from[0]), strays: STREET_STRAYS.slice(from[1]), thorns: STREET_THORNS.slice(from[2]), left: said.left || [] }));
   }
+  globalThis.__kerbsideStreetPlans?.(null);
   return STREET_CORNER_PLANS;
 }
 //: The height of the walk at (x, z) of a planned corner: its top, let down by its ramps and by any
@@ -772,9 +811,9 @@ function* timedSteps(steps, into) {
     yield r.value;
   }
 }
-function* layStreetCornersSteps() {
+function* layStreetCornersSteps(spots, known) {
   const triangles = (ring) => THREE.ShapeUtils.triangulateShape(ring.map((p) => new THREE.Vector2(p[0], p[1])), []).map((t) => t.map((i) => ring[i]));
-  const S = streetCornerStats, t0 = performance.now(), plans = yield* planStreetCornersSteps();
+  const S = streetCornerStats, t0 = performance.now(), plans = yield* planStreetCornersSteps(spots, known);
   yield;
   if (!plans.length) return S;
   // What was laid there, cut out along each plan's outline.
@@ -860,7 +899,7 @@ function* layStreetCornersSteps() {
 }
 // (globalThis.__kerbsideStreetCorners = false: as laid before, for a comparison.)
 if (STREET_CORNERS && STREET_OUTLINE && POLYGON_CLIPPING && globalThis.__kerbsideStreetCorners !== false) {
-  try { await runStepsSliced(timedSteps(layStreetCornersSteps(), streetCornerStats)); } catch (error) { streetCornerStats.error = String(error?.stack || error).slice(0, 400); console.warn("kerbside: the street corners were left as laid", error); }
+  try { const spots = streetSpots(); await runStepsSliced(timedSteps(layStreetCornersSteps(spots, await streetPlanRows(spots)), streetCornerStats)); } catch (error) { streetCornerStats.error = String(error?.stack || error).slice(0, 400); console.warn("kerbside: the street corners were left as laid", error); }
 }
 Object.assign(garageStats, { photoKerbCuts: photoDropStats.cut, photoKerbMissing: photoDropStats.noKerb });
 //: Every kerb measured where it is laid, before the lift (docs/103: "some are drawing on the ground

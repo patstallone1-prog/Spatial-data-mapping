@@ -286,15 +286,19 @@ export function planLine(line, closed, world, C = OUTLINE, said = {}) {
     return out.filter((r) => r.to - r.from > 1.2 && r.spans.length);
   });
   // Between the pieces the street keeps its own kerb: what walk stands out in the road in front of it is cleared.
-  const strips = [];
+  const strips = [], clears = [];
   if (all) pieces = pieces.length ? [{ from: 0, to: whole, spans }] : [];
   if (world.strips) for (let i = 1; i < path.length; i += 1) {
     const [a, b] = [path[i - 1], path[i]];
     if (pieces.some((q) => a.s > q.from - 1e-6 && b.s < q.to + 1e-6) || b.s - a.s < 0.05 || !world.onKerb(...a.p) || !world.onKerb(...b.p)) continue;
     let out = 0;
     for (let o = 0.25; o <= C.stray_m; o += 0.25) { const p = add(a.p, a.n, -o), q = add(b.p, b.n, -o); if ([p, q].some((v) => !inShapes(...v, world.road) || world.island(...v) || (o > 0.3 && world.onKerb(...v)))) { if (o > 0.3 && [p, q].some((v) => world.onKerb(...v))) out = 0; break; } out = o; }
-    if (out) strips.push(hull([add(a.p, a.n, -0.06), add(b.p, b.n, -0.06), add(b.p, b.n, -out), add(a.p, a.n, -out)]));
+    // (Steps in a row that are cleared as far, on one straight line, are one strip.)
+    const was = clears[clears.length - 1];
+    if (out && was && was.b === a && was.out === out && dot(was.a.n, b.n) > 0.99999 && Math.abs(cross(sub(a.p, was.a.p), unit(sub(b.p, was.a.p)))) < 0.002) was.b = b;
+    else if (out) clears.push({ a, b, out });
   }
+  for (const { a, b, out } of clears) strips.push(hull([add(a.p, a.n, -0.06), add(b.p, b.n, -0.06), add(b.p, b.n, -out), add(a.p, a.n, -out)]));
   world.strips?.push(...strips);
   const plans = [];
   for (const piece of pieces) {
@@ -414,12 +418,10 @@ export const inShapes = (x, z, shapes) => shapes.some(([outer, ...holes]) => inR
  * A plan's ground as convex pieces: ``triangulate(ring, holes)`` -> triangles of points. ``street_m`` how far out in the
  * road the scraps of the old walk are cleared, never past the roadway's other edge nor onto an island.
  */
-export function finishPlan(plan, triangulate, { street_m = 5, island = () => false, road = [] } = {}) {
-  const convex = (l) => l.map(hull).filter((t) => t.length > 2);
-  plan.pieces = convex(plan.walk.flatMap(([outer, ...holes]) => triangulate(outer, holes)));
-  plan.clear = [...plan.pieces, ...convex(plan.wedge)];
-  for (let i = 1; i < plan.path.length; i += 1) {
-    const [a, b] = [plan.path[i - 1], plan.path[i]], lip = OUTLINE.lip_m;
+export function finishPlan(plan, triangulate, { street_m = OUTLINE.radius_m, island = () => false, road = [] } = {}) {
+  // How far out into the road what lay there is cleared, for each step of the kerb.
+  plan.outs = plan.path.slice(1).map((b, i) => {
+    const a = plan.path[i];
     // (In front of a round the old corner's point comes first, which was no road.)
     let out = 0.3, met = !(a.turn && b.turn);
     for (; out < street_m; out += 0.3) {
@@ -427,8 +429,15 @@ export function finishPlan(plan, triangulate, { street_m = 5, island = () => fal
       if (ps.some((p) => island(...p)) || (!on && (met || out > 2.5))) break;
       met = met || on;
     }
-    plan.clear.push(...convex([[add(a.p, a.n, lip), add(b.p, b.n, lip), add(b.p, b.n, -out), add(a.p, a.n, -out)]]));
-  }
+    return out;
+  });
+  return clearOf(plan, triangulate);
+}
+//: A plan with its walk as convex pieces, and all the ground that is cut free for it.
+export function clearOf(plan, triangulate) {
+  const convex = (l) => l.map(hull).filter((t) => t.length > 2), lip = OUTLINE.lip_m;
+  plan.pieces = convex(plan.walk.flatMap(([outer, ...holes]) => triangulate(outer, holes)));
+  plan.clear = [...plan.pieces, ...convex(plan.wedge), ...convex(plan.outs.map((out, i) => { const a = plan.path[i], b = plan.path[i + 1]; return [add(a.p, a.n, lip), add(b.p, b.n, lip), add(b.p, b.n, -out), add(a.p, a.n, -out)]; }))];
   return plan;
 }
 

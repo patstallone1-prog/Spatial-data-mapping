@@ -13,6 +13,7 @@ import * as THREE from "../unreal/node_modules/three/build/three.module.js";
 import * as STREET_CORNERS from "../../docs/street-corners.mjs";
 import * as CROSSING_RAMPS from "../../docs/crossing-ramps.mjs";
 import * as STREET_OUTLINE from "../../docs/street-outline.mjs";
+import * as STREET_PLANS from "../../docs/street-plans.mjs";
 import POLYGON_CLIPPING from "../../docs/vendor/polygon-clipping-0.15.7/index.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../.."), [from, into, list] = process.argv.slice(2), keys = list.split(";");
@@ -71,10 +72,16 @@ for (const key of wanted) {
 const kerbs = new Map(), kc = (x, z) => `${Math.floor(x / 4)}:${Math.floor(z / 4)}`;
 for (const c of D.corners) for (const [k, l] of [["kerbA", c.a], ["kerbB", c.b]]) for (const p of c[k]) if (p) { const q = { x: p[0], z: p[1], nx: p[2], nz: p[3], dx: l.dx, dz: l.dz }; if (!kerbs.has(kc(q.x, q.z))) kerbs.set(kc(q.x, q.z), []); kerbs.get(kc(q.x, q.z)).push(q); }
 const ISLANDS = D.corners.filter((c) => c.island);
+// (The page's lanes and its junctions' boxes, where roads.json has them; else the road as drawn.)
+const WAYS = JSON.parse(readFileSync(resolve(from, "roads.json"))), laneCells = new Map(), put8 = (x0, x1, z0, z1, v) => { for (let i = Math.floor(x0 / 8); i <= Math.floor(x1 / 8); i += 1) for (let j = Math.floor(z0 / 8); j <= Math.floor(z1 / 8); j += 1) { const k = `${i}:${j}`; if (!laneCells.has(k)) laneCells.set(k, []); laneCells.get(k).push(v); } };
+for (const s of WAYS.lanes || []) { const h = Math.max(s[4], s[5], s[6]); put8(Math.min(s[0], s[2]) - h, Math.max(s[0], s[2]) + h, Math.min(s[1], s[3]) - h, Math.max(s[1], s[3]) + h, { s }); }
+for (const box of WAYS.boxes || []) put8(Math.min(...box.map((p) => p[0])), Math.max(...box.map((p) => p[0])), Math.min(...box.map((p) => p[1])), Math.max(...box.map((p) => p[1])), { box });
+const at8 = (x, z) => laneCells.get(`${Math.floor(x / 8)}:${Math.floor(z / 8)}`) || [];
+const onLane = (x, z) => at8(x, z).some(({ s }) => { if (!s) return false; const dx = s[2] - s[0], dz = s[3] - s[1], L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / L)); return Math.hypot(x - s[0] - dx * t, z - s[1] - dz * t) < s[5] + (s[6] - s[5]) * t; });
 const page = {
-  THREE, STREET_CORNERS, STREET_OUTLINE, POLYGON_CLIPPING, CROSSING_RAMPS, CROSSING_PAD_ABOVE_M: 0.004,
+  THREE, STREET_CORNERS, STREET_OUTLINE, STREET_PLANS, POLYGON_CLIPPING, CROSSING_RAMPS, CROSSING_PAD_ABOVE_M: 0.004,
   // (The streets as tools/dev/trial_roads.mjs wrote them: their lines and widths, or the road as drawn.)
-  streetRoads: () => JSON.parse(readFileSync(resolve(from, "roads.json"))), groups, HEADSET: false, ROAD_TOP_M: ROAD, APRON_FLARE_M: 0.6, MERGE_TILE_M: 400, WALK_UV_M: 1.8288,
+  streetRoads: () => WAYS, groups, HEADSET: false, ROAD_TOP_M: ROAD, APRON_FLARE_M: 0.6, MERGE_TILE_M: 400, WALK_UV_M: 1.8288,
   KERB_PROFILE: { nose: 0.025, noseSteps: 4, batter: 0.25, face: 0.15 }, window: {}, performance,
   KERB_RULES: { ramps: RAMPS,
     drops: D.drops.map(([x, z, ox, oz, half, depth]) => { const w = half + depth + 0.6; return { x, z, ox, oz, half, depth, minX: x - w, maxX: x + w, minZ: z - w, maxZ: z + w }; }) },
@@ -82,7 +89,8 @@ const page = {
   legInner: () => 0, surveyedIslandAt: (x, z) => ISLANDS.some((c) => Math.hypot(c.x - x, c.z - z) < 0.01),
   isUnmarkedService: () => false, isUndergroundWay: () => false, isRoadTunnel: () => false, buildingAt: () => false,
   pavementSurfaceAt: (x, z) => (raster.walk.has(x, z) ? WALK : null), stampPavedRing: () => {},
-  insideCarriageway: (x, z) => raster.road.has(x, z) && !raster.walk.has(x, z),
+  insideCarriageway: WAYS.lanes ? onLane : (x, z) => raster.road.has(x, z) && !raster.walk.has(x, z),
+  insideJunctionBox: (x, z) => at8(x, z).some(({ box }) => box && STREET_OUTLINE.inRing(x, z, box)),
   nearestKerbAt: (x, z, reach, dx, dz) => { let best = null, gap = reach; for (let i = -1; i <= 1; i += 1) for (let j = -1; j <= 1; j += 1) for (const q of kerbs.get(kc(x + i * 4, z + j * 4)) || []) { const d = Math.hypot(q.x - x, q.z - z); if (d < gap && Math.abs(q.dx * dx + q.dz * dz) > 0.8) { gap = d; best = q; } } return best; },
 };
 const here = new Set(keys), cornerLegs = [], other = new Map();
@@ -98,9 +106,13 @@ Object.assign(page, { cornerLegs, cornerNeighbourAny: (leg, side) => (side === 1
 const source = readFileSync(resolve(ROOT, "src/smc/renderer/page/module/19-the-dropped-kerb-at-every.js"), "utf8");
 const cut = (a, b) => { const i = source.indexOf(a), j = source.indexOf(b, i); if (i < 0 || j < 0) throw new Error(`module 19 has no ${a}`); return source.slice(i, j); };
 const code = `const crossingRampStats = { cut: 0 };\n${cut("function* crossingRampCutSteps", "//: A ramp's walk in its own mesh")}\n${cut("const rampMaterials = new Map();", "//: How far under a drop")}\n${cut("function trianglesOutOfRamps", "//: A ramp is its own surface")}\n`
-  + `${cut("const STREET_CORNER_PLANS = [];", "// (globalThis.__kerbsideStreetCorners")}\nconst steps = layStreetCornersSteps(); let r = steps.next(); while (!r.done) r = steps.next();\nreturn { stats: streetCornerStats, plans: STREET_CORNER_PLANS };`;
+  + `const known = new Map(knownRows.map((r) => [r.at.map((v) => v.toFixed(1)).join(":"), r]));\n${cut("const STREET_CORNER_PLANS = [];", "// (globalThis.__kerbsideStreetCorners")}\nconst steps = layStreetCornersSteps(undefined, known); let r = steps.next(); while (!r.done) r = steps.next();\nreturn { stats: streetCornerStats, plans: STREET_CORNER_PLANS };`;
 if (process.env.BEFORE) cornerLegs.length = 0;      // (as laid before, in the same flat world)
 if (!process.env.BEFORE) for (const [a, b, c, d] of STREET_OUTLINE.lotStrips(page.streetRoads().roads.filter((r) => r.some(([x, z]) => nearOwn(x, z))), { paved: (x, z) => raster.walk.has(x, z), lot: (x, z) => raster.lot.has(x, z) && !raster.walk.has(x, z), refused: (x, z) => raster.road.has(x, z) })) { const up = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0; meshOf("walk", (up ? [a, c, b, a, d, c] : [a, b, c, a, c, d]).flatMap(([x, z]) => [x, WALK, z])); }
+// (PLANS=<file>: the plans as rows of docs/street-plans, written; or read, where the file is there.)
+const planFile = process.env.PLANS, rowsMade = [];
+page.knownRows = planFile && existsSync(planFile) ? JSON.parse(readFileSync(planFile)) : [];
+if (planFile && !page.knownRows.length) globalThis.__kerbsideStreetPlans = (at, row) => { if (at) rowsMade.push(row); else writeFileSync(planFile, JSON.stringify(rowsMade)); };
 const { stats, plans } = new Function(...Object.keys(page), code)(...Object.values(page));
 console.log(JSON.stringify({ ...stats, at: undefined })); for (const [x, z, why] of stats.at.slice(0, 40)) console.log(" left as laid", x, z, why);
 // ---- and out again, as ground-shapes tiles ----
