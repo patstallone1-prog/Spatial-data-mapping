@@ -39,7 +39,15 @@ export function cornerWalk(plan, { top, shapes = [], fine = () => false }, C = C
     };
     const cell = (x, z, size) => {
       if (size > C.fine_m + 1e-9 && fine(x, z, x + size, z + size) && bends(x, z, size)) { const h = size / 2; cell(x, z, h); cell(x + h, z, h); cell(x, z + h, h); cell(x + h, z + h, h); return; }
-      const { inside } = clipByShape([[x, z], [x + size, z], [x + size, z + size], [x, z + size]].map((p) => ({ p })), ring, mixed);
+      // (Wholly in the ring, or beside it: seen from its edges alone.)
+      let inside = [[x, z], [x + size, z], [x + size, z + size], [x, z + size]].map((p) => ({ p })), whole = true;
+      for (let i = 0; i < ring.length; i += 1) {
+        const a = ring[i], b = ring[(i + 1) % ring.length]; let out = 0;
+        for (const { p } of inside) if ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) < 0) out += 1;
+        if (out === 4) return;
+        if (out) whole = false;
+      }
+      if (!whole) ({ inside } = clipByShape(inside, ring, mixed));
       if (!inside) return;
       let rest = [inside];
       for (const r of near) {
@@ -105,6 +113,7 @@ export function cornerKerb(plan, { top, road, profile, uv_m = 0.9144, fine = () 
 
 // ---- what lay there before, taken away ----
 
+const boxOf = (r) => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const [x, z] of r) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; } return [x0 - 0.002, x1 + 0.002, z0 - 0.002, z1 + 0.002]; };
 const areaOf = (r) => { let s = 0; for (let i = 0; i < r.length; i += 1) { const a = r[i], b = r[(i + 1) % r.length]; s += a[0] * b[1] - b[0] * a[1]; } return Math.abs(s) / 2; };
 //: Rings that share a side and are convex together, as one (to 2 mm along the way): a piece's walk comes as triangles and
 //: its kerb as half-metre steps, and every side of them would be a cut in what lies there.
@@ -112,14 +121,15 @@ export function joinConvex(rings) {
   const out = [], same = (p, q) => Math.abs(p[0] - q[0]) < 0.0015 && Math.abs(p[1] - q[1]) < 0.0015;
   for (const ring of rings) {
     if (ring.length < 3) continue;
-    let r = { ring, m2: areaOf(ring) };
+    let r = { ring, m2: areaOf(ring), box: boxOf(ring) };
     for (let i = 0; i < out.length; i += 1) {
       const o = out[i]; let shared = 0;
+      if (o.box[0] > r.box[1] || o.box[1] < r.box[0] || o.box[2] > r.box[3] || o.box[3] < r.box[2]) continue;
       for (const p of r.ring) for (const q of o.ring) if (same(p, q)) { shared += 1; break; }
       if (shared < 2) continue;
       const both = hull([...o.ring, ...r.ring]), m2 = areaOf(both); let round = 0; both.forEach((p, k) => { const q = both[(k + 1) % both.length]; round += Math.hypot(p[0] - q[0], p[1] - q[1]); });
       if (m2 > o.m2 + r.m2 + 0.001 * round) continue;
-      r = { ring: both, m2 }; out.splice(i, 1); i = -1;
+      r = { ring: both, m2, box: boxOf(both) }; out.splice(i, 1); i = -1;
     }
     out.push(r);
   }

@@ -800,6 +800,7 @@ function* planStreetCornersSteps(spots = streetSpots(), known = new Map()) {
       continue;
     }
     S.made = (S.made || 0) + 1; (S.made_at ||= []).push([+spot.x.toFixed(1), +spot.z.toFixed(1), Math.round(Math.min(insideBox(spot.x, spot.z), 9999)), Boolean(row)]);
+    if (globalThis.__kerbsideStreetWhy) (S.made_from ||= []).push({ at: [spot.x, spot.z], roads: [...here], nodes: nodes.filter((n) => Math.hypot(n[0] - spot.x, n[1] - spot.z) < 60), bulbs: bulbs.filter((b) => Math.hypot(b.K[0] - spot.x, b.K[1] - spot.z) < 60), pads: padsAt(spot, R * 1.6), key, row: row?.key });
     yield;
     if (!kerbAt) { S.doing = "the drawn kerbs"; kerbAt = yield* drawnKerbNearSteps(spots.map((p) => [p.x, p.z]), O.reach_m); yield; footway = streetFootways(); yield; }
     const from = [STREET_CORNER_PLANS.length, STREET_STRAYS.length, STREET_THORNS.length];
