@@ -1,0 +1,164 @@
+"""What is seen past the edge of the built city: the web's simple city, landscape, bridges and the sea.
+
+``far_city.mjs`` packs them (``far_city.json`` and its .glb pieces); this brings them in and stands them
+round the city. Seen and never walked on: no collision, no light shapes, never streamed away. The
+unseen wall (AKerbsideWorldEdge) still stops you where the built city ends.
+
+On a finished city, in a commandlet: KERBSIDE_FAR_CITY=<folder of far_city.json>
+KERBSIDE_FAR_LEVEL=/Game/KerbsideRuntime/Maps/City_x. Run again, it replaces what it laid before.
+KERBSIDE_FAR_CITY=0 takes it up.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+
+try:
+    import unreal
+except ImportError:  # (the plain parts are tested outside Unreal)
+    unreal = None
+
+FOLDER = "/Game/KerbsideRuntime/FarCity"
+LABEL = "Kerbside far city"
+#: The Water plugin's own sea for far off.
+SEA_MATERIAL = "/Water/Materials/WaterSurface/Water_FarMesh"
+MADE, MADE_TAG = "1", "KerbsideMade"
+
+
+def plan(manifest: dict, folder: Path) -> list[dict]:
+    """The pieces to bring in, checked: every file there, and none outside its folder."""
+    if manifest.get("schema") != "kerbside.far_city/1":
+        raise ValueError("not a far city")
+    rows = []
+    for piece in manifest["pieces"]:
+        path = (folder / piece["file"]).resolve()
+        if not path.is_relative_to(folder.resolve()):
+            raise ValueError(f"{piece['file']} is outside the folder")
+        if not path.is_file() or path.stat().st_size != piece["bytes"]:
+            raise ValueError(f"{piece['file']} is missing or cut short")
+        rows.append({**piece, "path": path, "name": path.stem})
+    return rows
+
+
+def _load(path: str):
+    return unreal.EditorAssetLibrary.load_asset(path) if unreal.EditorAssetLibrary.does_asset_exist(path) else None
+
+
+def _import(source: Path, folder: str, name: str | None = None) -> None:
+    task = unreal.AssetImportTask()
+    for key, value in (("filename", str(source)), ("destination_path", folder), ("automated", True), ("replace_existing", True), ("save", True)):
+        task.set_editor_property(key, value)
+    if name:
+        task.set_editor_property("destination_name", name)
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+
+
+def ensure_material(kind: str, folder: Path):
+    """The vertex's own colour, times the page's window picture on the houses."""
+    if kind == "far_sea":
+        found = _load(SEA_MATERIAL)
+        if found is None:
+            raise RuntimeError("Kerbside far city: the Water plugin's far sea is not there")
+        return found
+    path = f"{FOLDER}/M_{kind}"
+    found = _load(path)
+    if found and unreal.EditorAssetLibrary.get_metadata_tag(found, MADE_TAG) == MADE:
+        return found
+    mel = unreal.MaterialEditingLibrary
+    if found:
+        mel.delete_all_material_expressions(found)
+    mat = found or unreal.AssetToolsHelpers.get_asset_tools().create_asset(f"M_{kind}", FOLDER, unreal.Material, unreal.MaterialFactoryNew())
+    mat.set_editor_property("two_sided", kind != "far_land")
+    colour, joined = mel.create_material_expression(mat, unreal.MaterialExpressionVertexColor, -700, 0), []
+    source, pin = colour, ""
+    if kind == "far_house":
+        if not _load(f"{FOLDER}/T_far_facade"):
+            _import(folder / "facade.png", FOLDER, "T_far_facade")
+        texture = _load(f"{FOLDER}/T_far_facade")
+        if texture is None:
+            raise RuntimeError("Kerbside far city: the houses' picture did not come in")
+        picture = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -700, 250)
+        picture.set_editor_property("texture", texture)
+        source = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -350, 100)
+        joined += [mel.connect_material_expressions(colour, "", source, "A"), mel.connect_material_expressions(picture, "RGB", source, "B")]
+    rough = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -350, 350)
+    rough.set_editor_property("r", 0.92)
+    joined += [mel.connect_material_property(source, pin, unreal.MaterialProperty.MP_BASE_COLOR), mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)]
+    if not all(joined):
+        raise RuntimeError(f"Kerbside far city: a pin of {kind} did not connect")
+    mel.set_material_usage(mat, unreal.MaterialUsage.MATUSAGE_NANITE)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.set_metadata_tag(mat, MADE_TAG, MADE)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat, only_if_is_dirty=False)
+    return mat
+
+
+def take_up(actors) -> int:
+    lib = unreal.WorldPartitionBlueprintLibrary
+    known = lib.get_actor_descs()
+    old = [d for d in (known[1] if isinstance(known, tuple) else known) if str(d.get_editor_property("label")).startswith(LABEL)]
+    lib.load_actors([d.get_editor_property("guid") for d in old])
+    return sum(int(actors.destroy_actor(a)) for a in actors.get_all_level_actors() if str(a.get_actor_label()).startswith(LABEL))
+
+
+def lay(folder: Path, yaw: float, actors) -> dict:
+    rows = plan(json.loads((folder / "far_city.json").read_text()), folder)
+    lib, triangles = unreal.EditorAssetLibrary, 0
+    if lib.does_directory_exist(f"{FOLDER}/Pieces"):
+        lib.delete_directory(f"{FOLDER}/Pieces")
+    for row in rows:
+        into = f"{FOLDER}/Pieces/{row['name']}"
+        _import(row["path"], into)
+        meshes = [m for m in (lib.load_asset(p) for p in lib.list_assets(into, recursive=True)) if isinstance(m, unreal.StaticMesh)]
+        if len(meshes) != 1:
+            raise RuntimeError(f"Kerbside far city: {len(meshes)} meshes came in from {row['file']}, not one")
+        mesh, sea = meshes[0], row["material"] == "far_sea"
+        # (No light shape: the pieces are kept out of that lighting, and each would be built, seconds long, at its first loading.)
+        if not unreal.KerbsideWorldLibrary.leave_out_light_shape(mesh, sea):
+            raise RuntimeError(f"Kerbside far city: {row['file']} keeps a light shape")
+        if not unreal.KerbsideWorldLibrary.configure_surface_nanite(mesh, not sea, 0, False, False):
+            raise RuntimeError(f"Kerbside far city: {row['file']} could not be set up")
+        mesh.set_material(0, ensure_material(row["material"], folder))
+        actor = actors.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0, 0, 0))
+        actor.set_actor_rotation(unreal.Rotator(pitch=0, yaw=yaw, roll=0), False)
+        actor.set_actor_label(f"{LABEL} - {row['name']}")
+        actor.set_folder_path("Kerbside/Far city")
+        part = actor.get_component_by_class(unreal.StaticMeshComponent)
+        part.set_static_mesh(mesh)
+        part.set_collision_profile_name("NoCollision")
+        part.set_cast_shadow(not sea and row["size"] <= 500)
+        for name in ("receives_decals", "affect_distance_field_lighting", "affect_dynamic_indirect_lighting", "can_ever_affect_navigation"):
+            part.set_editor_property(name, False)
+        actor.set_editor_property("tags", [unreal.Name("kerbside.far_city")])
+        actor.set_editor_property("is_spatially_loaded", False)
+        actor.set_editor_property("hlod_layer", None)
+        actor.set_editor_property("enable_auto_lod_generation", False)
+        lib.save_loaded_asset(mesh, only_if_is_dirty=False)
+        box = actor.get_actor_bounds(False)
+        unreal.log(f"Kerbside far city: {row['name']} at {box[0]} half {box[1]}")
+        triangles += row["triangles"]
+    return {"pieces": len(rows), "triangles": triangles}
+
+
+def main() -> None:
+    if (here := str(Path(__file__).resolve().parent)) not in sys.path:
+        sys.path.insert(0, here)
+    import setup_world
+    level, given = os.environ["KERBSIDE_FAR_LEVEL"], os.environ["KERBSIDE_FAR_CITY"]
+    levels, actors = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem), unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    if given != "0":
+        plan(json.loads((Path(given) / "far_city.json").read_text()), Path(given))   # (before anything is taken up)
+    if not levels.load_level(level):
+        raise RuntimeError(f"{level} did not open")
+    gone = take_up(actors)
+    done = lay(Path(given), setup_world.import_probe(), actors) if given != "0" else {}
+    if not levels.save_current_level():
+        raise RuntimeError(f"saving {level} failed")
+    unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
+    unreal.log_warning(f"KERBSIDE FAR CITY {done} (taken up {gone})")
+
+
+if __name__ == "__main__" and unreal is not None:
+    main()
