@@ -123,6 +123,7 @@ function receive(folder, port) {
     const got = [];
     q.on("data", (d) => got.push(d)); q.on("end", () => {
       if (q.url === "/mesh") { fs.writeFileSync(path.join(folder, `${String(k).padStart(5, "0")}.mesh`), Buffer.concat(got)); k += 1; }
+      if (q.url === "/log") fs.appendFileSync(path.join(folder, "progress.txt"), `${Buffer.concat(got)}\n`);
       if (q.url === "/facade") fs.writeFileSync(path.join(folder, "facade.png"), Buffer.from(Buffer.concat(got).toString().split(",")[1], "base64"));
       if (q.url === "/done") { fs.writeFileSync(path.join(folder, "done.json"), Buffer.concat(got)); setTimeout(() => process.exit(0), 200); }
       r.end();

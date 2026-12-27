@@ -8,15 +8,20 @@ const away = (r) => Math.min(...tiles.map(([i, j]) => Math.hypot(Math.max(0, i *
 const FINER = [Infinity, Infinity, Infinity, 9000, 9000, 4000, 1600, 450];
 const wanted = [];
 (function go(id) { const t = K.TILES.get(id); if (!t) return; if (t.children.length && away(rectOf(t)) < FINER[t.depth]) t.children.forEach(go); else if (Object.keys(t.assets).length) wanted.push(t); })("0/0/0");
-// Asked for as the page asks: an eye over each, looking down, until the page has built it.
-const eye = new T.PerspectiveCamera(60, 1, 1, 60000);
-for (let pass = 0; pass < 4 && wanted.some((t) => !t.group); pass += 1) for (const t of wanted) {
-  if (t.group) continue;
-  const r = rectOf(t), x = (r[0] + r[2]) / 2, z = (r[1] + r[3]) / 2, side = Math.max(r[2] - r[0], r[3] - r[1]);
-  for (const up of [side * 0.9, side * 0.45, side * 0.2, 60]) {
-    if (t.group) break;
-    eye.position.set(x, 60 + up, z); eye.up.set(0, 0, -1); eye.lookAt(x, 0, z); eye.updateMatrixWorld(true); eye.updateProjectionMatrix();
-    for (let i = 0; i < 10 && !t.group; i += 1) { K.updateTileTree(performance.now(), eye); await kb.sleep(120); }
+// Asked for as the page asks: an eye over each, looking down, until the page has built it. (From high up and through a long
+// lens: near the ground the page takes nothing finer than plain shapes, far_city run of 2026-12-27.)
+const eye = new T.PerspectiveCamera(3, 1, 1, 60000), began = performance.now(), took = () => Math.round((performance.now() - began) / 1000);
+const tell = (o) => fetch(`http://127.0.0.1:${port}/log`, { method: "POST", mode: "no-cors", body: JSON.stringify(o) }).catch(() => {});
+await tell({ wanted: wanted.length });
+for (let pass = 0; pass < 3 && wanted.some((t) => !t.group); pass += 1) {
+  for (const [n, t] of wanted.entries()) {
+    if (t.group) continue;
+    const r = rectOf(t), x = (r[0] + r[2]) / 2, z = (r[1] + r[3]) / 2;
+    eye.position.set(x, 3000, z); eye.up.set(0, 0, -1); eye.lookAt(x, 0, z); eye.updateMatrixWorld(true); eye.updateProjectionMatrix();
+    for (let i = 0; i < 25 && !t.group; i += 1) { K.updateTileTree(performance.now(), eye); await kb.sleep(100); }
+    if (n % 10 === 0) await tell({ at: took(), pass, asked: n + 1, built: wanted.filter((q) => q.group).length });
+    if (n === 8 && !wanted.some((q) => q.group)) throw new Error("not one tile was built: the page is not asked as it wants to be");
+    if (took() > 1200) throw new Error("the tiles took too long");
   }
 }
 //: One texture's mean colour, linear: what it is from far off.
