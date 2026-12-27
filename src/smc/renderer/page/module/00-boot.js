@@ -601,7 +601,7 @@ function windowSpec(bbox) {
     else if (arrival && arrival.path === location.pathname && Number.isFinite(arrival.lon)) [lon, lat] = [arrival.lon, arrival.lat];
   } catch (error) { /* the middle of the region */ }
   if (ATTACH?.detailWindow) ({lon, lat} = ATTACH.detailWindow);
-  const radius = ATTACH?.detailWindow?.radius || (META ? STREAM.radius : cityStartsSmall() ? CITY_START_RADIUS_M : LIGHT_RADII_M[LIGHT_LEVEL]);
+  const radius = ATTACH?.detailWindow?.radius || (META ? STREAM.radius : cityStartsSmall() ? (Number(globalThis.__kerbsideCityStartRadius) || CITY_START_RADIUS_M) : LIGHT_RADII_M[LIGHT_LEVEL]);
   const kLon = 111320 * Math.cos(lat * Math.PI / 180), kLat = 111320;
   const clip = (b) => [Math.max(bbox.west, b[0]), Math.max(bbox.south, b[1]), Math.min(bbox.east, b[2]), Math.min(bbox.north, b[3])];
   const core = clip([lon - radius / kLon, lat - radius / kLat, lon + radius / kLon, lat + radius / kLat]);
