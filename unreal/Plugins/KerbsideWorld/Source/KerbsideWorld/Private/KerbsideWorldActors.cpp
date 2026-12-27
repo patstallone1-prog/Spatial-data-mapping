@@ -1295,6 +1295,27 @@ bool UKerbsideWorldLibrary::ConfigureGroundLayer(UPrimitiveComponent* Component,
     return true;
 }
 
+bool UKerbsideWorldLibrary::LeaveOutLightShape(UStaticMesh* Mesh, bool bBuildNow)
+{
+#if WITH_EDITOR
+    if (!Mesh || Mesh->GetNumSourceModels() < 1) return false;
+    FMeshBuildSettings& Settings = Mesh->GetSourceModel(0).BuildSettings;
+    if (Settings.DistanceFieldResolutionScale == 0.f) return true;
+    Mesh->Modify();
+    Settings.DistanceFieldResolutionScale = 0.f;
+    if (bBuildNow)
+    {
+        Mesh->PostEditChange();
+        TArray<UStaticMesh*> PendingMeshes = {Mesh};
+        FStaticMeshCompilingManager::Get().FinishCompilation(PendingMeshes);
+    }
+    Mesh->MarkPackageDirty();
+    return true;
+#else
+    return false;
+#endif
+}
+
 bool UKerbsideWorldLibrary::ConfigureSurfaceNanite(UStaticMesh* Mesh, bool bEnabled, int32 PositionPrecision, bool bPreserveArea, bool bFullFallback)
 {
     if (!Mesh) return false;
