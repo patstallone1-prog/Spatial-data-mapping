@@ -1,22 +1,30 @@
-// Render-only grass, as it grows in the owner's Spawn world (fescue.js there, 2026-12-23), rewritten
-// for Kerbside: curved blades with a rib, each its own height, lean and green, thick at your feet and
-// thinning with distance while they widen, until past GRASS_RANGE_M the lawn's own picture -- which is
-// always under them -- is all there is. A blade out of view, behind something or far off costs nothing.
+// Render-only grass, set from scanned blades (docs/183): the sheet of a scanned grass is cut into its
+// single strands and set again as tufts (tools/materials/grass_tufts.py), and here some hundreds of
+// tufts stand to every square metre near you, each two quads, over a thatch of the same strands lying
+// flat, so neither the soil nor the lawn's own picture shows between them. Every strand has a colour
+// of its own: dark healthy green, a lighter one, yellow, brown. How long the grass is, how even and
+// how much it stands in clumps comes from where it grows (SWARD): a mown lawn, a park, a wood.
 //
 // Everything is asked of a *sod*, half a metre square: whether grass grows there (sixteen squares of
 // 12.5 cm, so a path's edge is kept), how high the ground is, how long the grass is and how much of it.
-// The blades are one pattern, the same in the page and in Unreal (tools/unreal/foliage_setup.py takes
+// The tufts are one pattern, the same in the page and in Unreal (tools/unreal/grass_setup.py takes
 // sodBlades and FESCUE from here), moved round in each sod and never seen to repeat, because their
 // height, lay and colour come from where they stand in the world. No change to land-cover truth.
 function hash(x,z,s){let h=Math.imul(x^s,374761393)^Math.imul(z,668265263);h=Math.imul(h^h>>>13,1274126177);return ((h^h>>>16)>>>0)/4294967296;}
 export const SOD_M=.5,SOD_CUTS=4,GRASS_RANGE_M=28;
-//: How many of a sod's blades stand at each distance. A level holds the first so many of the same
-//: ranked blades, and its last ones have shrunk to nothing by where the next level takes over
-//: (bladesAt there is the next level's count), so no swap is ever seen.
-export const SOD_LEVELS=[{blades:1024,to:2.8},{blades:448,to:4.5},{blades:192,to:7.15},{blades:80,to:11.4},{blades:32,to:18.7},{blades:12,to:GRASS_RANGE_M}];
-export const bladesAt=d=>Math.min(1024,4200/(d*d+1.6));
-//: How much of the full sward grows on each kind of ground, and how long it is (1 = a rough meadow).
-export const SWARD={lawn:{cover:1,len:.6},meadow:{cover:.8,len:1.25},forest:{cover:.28,len:.95}};
+//: How many of a sod's tufts stand at each distance. A level holds the first so many of the same
+//: ranked tufts, and its last ones have shrunk to nothing by where the next level takes over
+//: (bladesAt there is no more than the next level's count), so no swap is ever seen. The thatch lies
+//: under all but the furthest, where the lawn's own picture is as good.
+export const SOD_LEVELS=[{blades:160,to:3.2,thatch:true},{blades:104,to:5,thatch:true},{blades:60,to:8,thatch:true},{blades:32,to:12.5,thatch:true},{blades:16,to:19,thatch:true},{blades:8,to:GRASS_RANGE_M,thatch:false}];
+export const bladesAt=d=>Math.min(160,2095/(d*d+9.9));
+//: What grows on each kind of ground. cover: how much of it; len: how long, 1 = 20 cm; kind: how it
+//: stands (the shader's own words for it): 0 mown and even, 1 a park's, let grow a little and uneven,
+//: 2 long, 3 a wood's -- tall, in clumps, and falling about.
+export const SWARD={lawn:{cover:1,len:.3,kind:0},park:{cover:1,len:.52,kind:1},meadow:{cover:1,len:1.05,kind:2},forest:{cover:.86,len:1.5,kind:3}};
+//: The sheet the tufts are drawn from, in its pixels (grass_tufts.py ROWS and THATCH): a row a sward
+//: [y, height, cells, cell width], and the two thatches [x, y, size], green and dry.
+export const TUFT_SHEET={size:1024,gap:3,rows:[[0,128,4,256],[128,192,8,128],[320,320,8,128]],thatch:[[0,640,384],[384,640,384]]};
 //: Whether a place is under a wood: WOODS_TREES or more of ``trees`` ({x, z}) in the 24 m round it.
 export const WOODS_TREES=6;
 export function woodsFrom(trees){
@@ -34,64 +42,89 @@ export function eyeOnGrass(camera){
   const up=Math.tan(camera.fov*Math.PI/360),half=flat<.75?Math.PI:Math.atan(up*Math.hypot(1,camera.aspect||1));
   return {x:camera.position.x,y:camera.position.y,z:camera.position.z,dx:dx/flat,dz:dz/flat,half};
 }
-//: The sod's blades in rank order: any first so many of them are spread evenly over the square
-//: (a low-discrepancy sequence, jittered; about one in three beside the blade before it, as tillers
-//: share a root). ``s`` and ``o`` are eight numbers of its own.
+//: The sod's tufts in rank order: any first so many of them are spread evenly over the square
+//: (a low-discrepancy sequence, jittered). ``s`` and ``o`` are eight numbers of its own.
 export function sodBlades(count=SOD_LEVELS[0].blades){
   const blades=[];
   for(let k=0;k<count;k++){
     const r=n=>hash(k,n,733);
-    let x=(k*.7548776662466927+.31+.06*(r(1)-.5))%1,z=(k*.5698402909980532+.17+.06*(r(2)-.5))%1;
-    if(k>12&&r(3)<.34){const near=blades[k-1-Math.floor(r(4)*3)];x=near.x/SOD_M+.05*(r(5)-.5);z=near.z/SOD_M+.05*(r(6)-.5);}
-    blades.push({x:Math.min(.999,Math.max(0,x))*SOD_M,z:Math.min(.999,Math.max(0,z))*SOD_M,rank:k,
-      s:[r(11),r(12),r(13),r(14)],o:[r(15),r(16),r(17),r(18)]});
+    const x=(k*.7548776662466927+.31+.09*(r(1)-.5)+1)%1,z=(k*.5698402909980532+.17+.09*(r(2)-.5)+1)%1;
+    blades.push({x:Math.min(.999,x)*SOD_M,z:Math.min(.999,z)*SOD_M,rank:k,s:[r(11),r(12),r(13),r(14)],o:[r(15),r(16),r(17),r(18)]});
   }
   return blades;
 }
-//: A blade's five points: which side, how far up.
-export const BLADE_POINTS=[[-1,0],[1,0],[-1,.5],[1,.5],[0,1]],BLADE_FACES=[0,1,2,1,3,2,2,3,4];
-//: The blade's shape and colour, once, in words GLSL and HLSL share (fescueHlsl turns them): from
-//: P (where it is rooted, world metres), side, t, rank, s, o, d (metres from the eye), len, cover, hue.
-//: Gives rise and foot (m), face (its normal, y up), green (linear), canopy (0 in the shade of the
-//: sward, 1 in the sun).
+//: A tuft's six points: which side, how far up; and its four faces (it bends at the middle).
+export const BLADE_POINTS=[[-1,0],[1,0],[-1,.5],[1,.5],[-1,1],[1,1]],BLADE_FACES=[0,1,2,1,3,2,2,3,4,3,5,4];
+//: The thatch: a square to each of a sod's sixteen, at the end of a level's list with a rank under 0.
+export const THATCH_POINTS=[[0,0],[1,0],[0,1],[1,1]],THATCH_FACES=[0,2,1,1,2,3];
+export function sodThatch(){
+  const q=SOD_M/SOD_CUTS;
+  return Array.from({length:SOD_CUTS*SOD_CUTS},(_,k)=>({x:(k%SOD_CUTS)*q,z:Math.floor(k/SOD_CUTS)*q,rank:-1,s:[0,0,0,0],o:[0,0,0,0]}));
+}
+//: The tuft's shape, once, in words GLSL and HLSL share (fescueHlsl turns them): from P (where it is
+//: rooted, world metres), side, t, rank, s, o, d (metres from the eye), len, cover, kind.
+//: Gives rise and foot (m), face (its normal, y up), sheet (where in the picture), look (a number of
+//: its own; how dry the place is; how far up into the light, 0..1; the kind of sward).
 export const FESCUE_HELPERS=`float fesHash(vec2 p){vec3 q=fract(vec3(p.x,p.y,p.x)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float fesNoise(vec2 p){vec2 i=floor(p);vec2 f=p-i;f=f*f*(3.-2.*f);
 return mix(mix(fesHash(i),fesHash(i+vec2(1.,0.)),f.x),mix(fesHash(i+vec2(0.,1.)),fesHash(i+vec2(1.,1.)),f.x),f.y);}
 `;
-export const FESCUE=`float D=min(1024.,4200./(d*d+1.6))*cover;
-float weight=smoothstep(0.,max(1.,.46*D),D-rank)*(1.-smoothstep(${(GRASS_RANGE_M*.62).toFixed(2)},${GRASS_RANGE_M.toFixed(1)},d));
+const n=v=>Number(v).toFixed(5),row=k=>{const [y,h,cells,w]=TUFT_SHEET.rows[k],S=TUFT_SHEET.size,g=TUFT_SHEET.gap;
+  return `vec4(${n(y/S)},${n(h/S)},${n(w/S)},${n(g/S)})`;};
+export const FESCUE=`float D=min(160.,2095./(d*d+9.9))*cover;
+float weight=smoothstep(0.,max(1.,.34*D),D-rank)*(1.-smoothstep(${(GRASS_RANGE_M*.62).toFixed(2)},${GRASS_RANGE_M.toFixed(1)},d));
 float colony=fesNoise(P*.23)-.5;
 float shoots=fesNoise(vec2(.673*P.x-.74*P.y,.74*P.x+.673*P.y)*1.13+9.)-.5;
 float fine=fesNoise(P*3.1+17.)-.5;
-float life=clamp(colony*.93+shoots*.74,-.53,.65);
+float hump=smoothstep(.34,.76,fesNoise(P*1.65+23.));
 float straw=clamp((fesNoise(P*.41+71.)-.5)*1.23+fine*.84,-.65,.74);
+float mown=1.-smoothstep(.2,.8,kind);
+float wild=smoothstep(1.2,1.9,kind);
+float even=1.+.10*shoots+.16*(s.z-.5);
+float rough=1.+.5*shoots+.3*colony+.6*(s.z-.5);
+float clumped=mix(.55,1.38,hump)*(1.+.42*colony+.8*(s.z-.5));
+float tall=len*.2*max(.25,mix(mix(rough,even,mown),clumped,wild))*mix(.35,1.,weight)*step(.002,weight);
+float low=step(s.w,wild*(.12+.34*(1.-hump)));
+float seedy=step(s.w,.08)*(1.-mown)*(1.-wild);
+vec4 band=mown>.5?${row(0)}:(wild>.5?(low>.5?${row(1)}:${row(2)}):(seedy>.5?${row(2)}:${row(1)}));
 float turnA=6.2832*o.x;
-vec2 lay=normalize(vec2(cos(turnA),sin(turnA))+vec2(shoots*1.52+fine*1.19+.12,fine*1.36-colony*1.19));
-float bend=t*t;
-float twist=.87*(s.x-.5)+.56*t*(s.w-.5);
-vec2 across=vec2(-lay.y,lay.x)*cos(twist)-lay*sin(twist);
-float bent=1.-smoothstep(.1,.36,o.z);
-float tall=(.092+.162*s.z+.048*o.w)*len*weight*(1.02+.73*life);
-vec2 lean=lay*(.36+.55*o.y+.29*bent);
-rise=tall*(t+.16*t*(1.-t)-bend*(.13*o.y+.32*bent));
-float wide=(.0022+.0025*s.y+.0014*bent)*(1.03-.24*life+.26*fine)*min(9.,1.+.42*max(0.,d-.8))*(1.+.39*t-1.28*t*t)*weight;
-foot=tall*lean*(.36*t+.64*bend)+across*side*wide;
-float key=clamp(.5+hue+.48*(o.z-.5)+.16*(o.w-.5)+.61*straw-.19*life,0.,1.);
-vec3 dye=mix(vec3(.015,.062,.018),vec3(.166,.304,.046),key*key);
-dye=mix(dye,vec3(.032,.149,.037),.35*s.y);
-dye=mix(dye,vec3(.171,.154,.038),.42*smoothstep(.14,.68,straw));
-float dry=s.w+.11*straw-.07*life;
-dye=mix(dye,mix(vec3(.12,.074,.026),vec3(.31,.232,.075),smoothstep(.931,.997,dry)),step(.931,dry));
-float far=smoothstep(5.,20.,d);
-face=normalize(vec3(across.y*(1.-.63*far),.85+.56*t,-across.x*(1.-.63*far)));
-canopy=clamp(rise/max(.055,.188*len),0.,1.);
-float vitality=(.77+.46*s.x)*(.68+.61*t)*(1.-.21*bent);
-green=mix(dye*vitality,vec3(.056,.123,.028)*(.74+.42*t),.55*far)*mix(.3,1.3,smoothstep(.045,.88,canopy));
+vec2 lay=normalize(vec2(cos(turnA),sin(turnA))+vec2(shoots*1.1+fine*.8+.1,fine*.9-colony*.9));
+float turnB=turnA*7.+2.4*s.x;
+vec2 across=vec2(cos(turnB),sin(turnB));
+float tilt=mix(.5,.42,1.-mown)*(.25+1.1*o.y);
+float droop=mix(.05,.34,1.-mown)*o.z*(1.+.5*wild);
+float wide=.5*tall*(band.z/band.y)*mix(1.12,.92,wild)*(.85+.4*s.y)*min(3.6,1.+.13*max(0.,d-2.5))*weight;
+rise=tall*(t*(1.-.18*tilt)-t*t*droop*.35);
+foot=tall*lay*(tilt*t+droop*t*t)+across*side*wide;
+face=normalize(vec3(lay.x*.34*(1.-smoothstep(5.,18.,d)),1.,lay.y*.34*(1.-smoothstep(5.,18.,d))));
+float cells=mown>.5?4.:8.;
+float cell=floor(clamp(o.w+.42*straw,0.,.999)*cells);
+float flip=s.y>.5?1.:-1.;
+sheet=vec2(cell*band.z+band.w+(band.z-2.*band.w)*(.5+.5*side*flip),band.x+band.w+(band.y-2.*band.w)*(1.-t));
+look=vec4(fract(s.x*3.7+o.x*5.3),straw,clamp(.55*t+.5*rise/max(.03,len*.2),0.,1.),kind);
 `;
-//: The same for Unreal's Custom node, whose body cannot hold functions: they go in a struct.
+//: The thatch under them: from corner (0 or 1, 0 or 1) and at (its square's corner in the sod, m).
+export const THATCH=`vec2 lies=(at+corner*${n(SOD_M/SOD_CUTS)})/${n(SOD_M)};
+vec4 pad=kind>1.5?vec4(${TUFT_SHEET.thatch[1].map(v=>n(v/TUFT_SHEET.size)).join(',')},0.):vec4(${TUFT_SHEET.thatch[0].map(v=>n(v/TUFT_SHEET.size)).join(',')},0.);
+sheet=pad.xy+pad.z*(.004+.992*lies);
+look=vec4(.37,clamp((fesNoise(P*.41+71.)-.5)*1.23,-.65,.74),-1.,kind);
+rise=.014+.03*len;
+`;
+//: How thick the thatch lies ``d`` metres off, 1 to 0 (it goes over into the lawn's own picture).
+export const THATCH_REACH=[11,18.5];
+//: The colour there, in the same shared words: from ink (the sheet, its strands already coloured),
+//: look and d. Gives dye. Down among the stems it is dark, up in the light it is not; no two tufts
+//: are one shade; and far off it goes to a lawn's own mean, which its picture has.
+export const STRAND=`float lit=look.z<0.?.74:mix(.55,1.3,smoothstep(0.,.8,look.z));
+dye=ink.rgb*(.84+.32*look.x)*lit;
+dye*=mix(vec3(1.),vec3(1.16,1.,.78),clamp(.4*look.x+look.y*.9-.25,0.,.5));
+dye=mix(dye,vec3(.078,.118,.032)*(look.z<0.?.85:.8+.36*look.z),.6*smoothstep(7.,25.,d));
+`;
+//: The same for Unreal's Custom nodes, whose bodies cannot hold functions: they go in a struct.
 export function fescueHlsl(){
-  const turn=code=>code.replace(/\bvec([234])\b/g,'float$1').replace(/\bfract\b/g,'frac').replace(/\bmix\b/g,'lerp');
-  return {helpers:`struct FesNoise{${turn(FESCUE_HELPERS)}} fes;\n`,body:turn(FESCUE).replace(/\bfesNoise\(/g,'fes.fesNoise(')};
+  const turn=code=>code.replace(/\bvec([234])\b/g,'float$1').replace(/\bfract\b/g,'frac').replace(/\bmix\b/g,'lerp').replace(/\bfesNoise\(/g,'fes.fesNoise(');
+  const helpers=FESCUE_HELPERS.replace(/\bvec([234])\b/g,'float$1').replace(/\bfract\b/g,'frac').replace(/\bmix\b/g,'lerp');
+  return {helpers:`struct FesNoise{${helpers}} fes;\n`,body:turn(FESCUE),thatch:turn(THATCH),strand:turn(STRAND)};
 }
 // Match the triangles actually drawn, not a differently interpolated height field.
 export function triangleGroundSampler(meshes,cell=4){
@@ -157,42 +190,54 @@ function sodRing(){
   all.sort((a,b)=>a[0]*a[0]+a[1]*a[1]-b[0]*b[0]-b[1]*b[1]);
   return ringSteps=Int16Array.from(all.flat());
 }
-//: ``sample(x,z)`` is the ground there, or null where no grass grows: {y, cover, len, hue}, the last
-//: three a lawn's where it does not say. ``fullness`` thins every sward (a phone's).
-export function createGrassStrands(THREE,{sample,parent,onMesh=()=>{},motion=null,fullness=1}={}){
+//: ``sample(x,z)`` is the ground there, or null where no grass grows: {y, cover, len, kind}, the last
+//: three a lawn's where it does not say. ``fullness`` thins every sward (a phone's). ``picture``: where
+//: the sheet of tufts is; until it is in, the lawn's own picture is all there is.
+export function createGrassStrands(THREE,{sample,parent,onMesh=()=>{},motion=null,fullness=1,picture=null}={}){
   const group=new THREE.Group();group.name='inferred-grass-strands';parent.add(group);
   const stats={sampled:0,grassy:0,fills:0,invalidations:0,blades:0};
   const material=new THREE.MeshStandardMaterial({color:0xffffff,side:THREE.DoubleSide,roughness:.96,metalness:0});
+  const ink={value:null};let ready=!picture||!THREE.TextureLoader;
+  if(!ready)ink.value=new THREE.TextureLoader().load(picture,()=>{ready=true;},undefined,()=>console.warn('kerbside: the grass picture did not load; lawns are drawn flat'));
+  if(ink.value){ink.value.colorSpace=THREE.SRGBColorSpace;ink.value.flipY=false;ink.value.anisotropy=4;ink.value.wrapS=ink.value.wrapT=THREE.ClampToEdgeWrapping;}
   material.onBeforeCompile=shader=>{ globalThis.__kerbsideProxyLight?.patch?.(shader);
+    shader.uniforms.fesInk=ink;
     shader.vertexShader=shader.vertexShader
       .replace('#include <common>',`#include <common>
 attribute vec4 bladeA;attribute vec4 bladeS;attribute vec4 bladeO;attribute vec3 sodA;attribute vec4 sodB;attribute vec2 sodC;
-varying vec3 vFesGreen;varying vec3 vFesBlade;
+varying vec3 vFesSheet;varying vec4 vFesLook;
 ${FESCUE_HELPERS}
-void fescue(vec2 P,float side,float t,float rank,vec4 s,vec4 o,float d,float len,float cover,float hue,out float rise,out vec2 foot,out vec3 face,out vec3 green,out float canopy){
-${FESCUE}}`)
+void fescue(vec2 P,float side,float t,float rank,vec4 s,vec4 o,float d,float len,float cover,float kind,out float rise,out vec2 foot,out vec3 face,out vec2 sheet,out vec4 look){
+${FESCUE}}
+void thatch(vec2 P,vec2 corner,vec2 at,float len,float kind,out float rise,out vec2 sheet,out vec4 look){
+${THATCH}}`)
       .replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
+bool fesLies=bladeS.w<0.;
 // (Each sod's pattern is moved round within it by its own amount, or thin grass stood in rows.)
-vec2 fesU=fract(bladeA.zw/${SOD_M.toFixed(2)}+vec2(fesHash(sodA.xz),fesHash(sodA.zx+31.7))),fesR=(fesU-.5)*${SOD_M.toFixed(2)};
+vec2 fesU=fesLies?(bladeA.zw+${(SOD_M/SOD_CUTS/2).toFixed(4)})/${SOD_M.toFixed(2)}:fract(bladeA.zw/${SOD_M.toFixed(2)}+vec2(fesHash(sodA.xz),fesHash(sodA.zx+31.7))),fesR=(fesU-.5)*${SOD_M.toFixed(2)};
 ivec2 fesQ=ivec2(clamp(floor(fesU*${SOD_CUTS.toFixed(1)}),0.,${(SOD_CUTS-1).toFixed(1)}));
 bool fesGrows=((int(sodB.z)>>(fesQ.x+${SOD_CUTS}*fesQ.y))&1)==1;
-vec3 fesRoot=vec3(sodA.x+fesR.x,sodA.y+dot(fesR,sodB.xy)-.012,sodA.z+fesR.y),fesFace,fesGreen;
-float fesRise,fesCanopy;vec2 fesFoot;
-fescue(fesRoot.xz,bladeA.x,bladeA.y,bladeS.w,vec4(bladeS.xyz,bladeO.w),vec4(bladeO.xyz,fract(bladeS.x*7.31+bladeO.y)),
-  length((modelViewMatrix*vec4(fesRoot,1.)).xyz),sodB.w,sodC.x,sodC.y,fesRise,fesFoot,fesFace,fesGreen,fesCanopy);
-// (A blade on a path has all its points in one place, so it is no triangle.)
+vec3 fesRoot=vec3(sodA.x+fesR.x,sodA.y+dot(fesR,sodB.xy)-.012,sodA.z+fesR.y),fesFace=vec3(0.,1.,0.);
+float fesRise=0.,fesD=length((modelViewMatrix*vec4(fesRoot,1.)).xyz);vec2 fesFoot=vec2(0.),fesSheet=vec2(0.);vec4 fesLook=vec4(0.);
+if(fesLies){thatch(fesRoot.xz,bladeA.xy,bladeA.zw,sodB.w,sodC.y,fesRise,fesSheet,fesLook);fesFoot=(bladeA.xy-.5)*${(SOD_M/SOD_CUTS).toFixed(4)};}
+else fescue(fesRoot.xz,bladeA.x,bladeA.y,bladeS.w,vec4(bladeS.xyz,bladeO.w),vec4(bladeO.xyz,fract(bladeS.x*7.31+bladeO.y)),
+  fesD,sodB.w,sodC.x,sodC.y,fesRise,fesFoot,fesFace,fesSheet,fesLook);
+// (A tuft on a path has all its points in one place, so it is no triangle.)
 vec3 fesAt=fesGrows?fesRoot+vec3(fesFoot.x,fesRise+dot(fesFoot,sodB.xy),fesFoot.y):fesRoot;
-objectNormal=fesFace;vFesGreen=fesGreen;vFesBlade=vec3(bladeA.x,bladeA.y,fesCanopy);
+objectNormal=fesFace;vFesSheet=vec3(fesSheet,fesD);vFesLook=fesLook;
 #define position fesAt`);
     shader.fragmentShader=shader.fragmentShader
-      .replace('#include <common>','#include <common>\nvarying vec3 vFesGreen;varying vec3 vFesBlade;')
+      .replace('#include <common>','#include <common>\nuniform sampler2D fesInk;varying vec3 vFesSheet;varying vec4 vFesLook;')
       .replace('#include <color_fragment>',`#include <color_fragment>
-{float fesU=abs(vFesBlade.x),fesW=min(2.,fwidth(vFesBlade.x));
-float fesRib=1.+.26*(1.-smoothstep(.013,.14+fesW*.21,fesU))+.147*vFesBlade.x+.13*smoothstep(.76,.98,fesU);
-diffuseColor.rgb=vFesGreen*mix(1.05,fesRib,1.-smoothstep(.46,1.67,fesW))*vec3(1.+.15*vFesBlade.y,1.,1.-.15*vFesBlade.y);}`)
-      // Lit as a sward is, from above, whichever side of a blade is seen.
+{vec4 ink=texture2D(fesInk,vFesSheet.xy);vec4 look=vFesLook;float d=vFesSheet.z;
+if(look.z<0.){if(fract(dot(floor(gl_FragCoord.xy),vec2(.7548777,.5698403)))<smoothstep(${THATCH_REACH.map(v=>v.toFixed(1)).join(',')},d))discard;}
+// (A small picture of a tuft is mostly gaps: what counts as grass is let out as it shrinks.)
+else{vec2 px=fwidth(vFesSheet.xy)*${TUFT_SHEET.size.toFixed(1)};if(ink.a*(1.+.3*max(0.,log2(max(max(px.x,px.y),1.))))<.5)discard;}
+vec3 dye;
+${STRAND}diffuseColor.rgb=dye;}`)
+      // Lit as a sward is, from above, whichever side of a tuft is seen.
       .replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal=normalize(vNormal);');
-  };material.customProgramCacheKey=()=>'fescue-v1';
+  };material.customProgramCacheKey=()=>'tufts-v1';
   // Wind and a walker's feet bend the blades (foliage-motion.mjs); bladeT is root 0 to tip 1.
   motion?.apply(material,'grass');
 
@@ -201,28 +246,30 @@ diffuseColor.rgb=vFesGreen*mix(1.05,fesRib,1.-smoothstep(.46,1.67,fesW))*vec3(1.
   const wrap=v=>((v%N)+N)%N;
   function look(i,j,k){
     atI[k]=i;atJ[k]=j;stats.sampled++;
-    let bits=0,n=0,y=0,dx=0,dz=0,cover=1,len=SWARD.lawn.len,hue=0;const q=SOD_M/SOD_CUTS,x0=i*SOD_M,z0=j*SOD_M;
+    let bits=0,n=0,y=0,dx=0,dz=0,cover=1,len=SWARD.lawn.len,kind=0;const q=SOD_M/SOD_CUTS,x0=i*SOD_M,z0=j*SOD_M;
     // Four of the sixteen first: most ground has no grass at all, and is settled by those.
     for(let pass=0;pass<2;pass++){
       for(let b=0;b<16;b++){
         const u=b%4,v=b>>2,first=(u===0||u===2)&&(v===1||v===3);if(first===(pass===1))continue;
         const at=sample(x0+(u+.5)*q,z0+(v+.5)*q);if(!at||!Number.isFinite(at.y))continue;
-        bits|=1<<b;n++;y+=at.y;dx+=at.y*(u-1.5);dz+=at.y*(v-1.5);cover=at.cover??1;len=at.len??SWARD.lawn.len;hue=at.hue??0;
+        bits|=1<<b;n++;y+=at.y;dx+=at.y*(u-1.5);dz+=at.y*(v-1.5);cover=at.cover??1;len=at.len??SWARD.lawn.len;kind=at.kind??0;
       }
       if(!n)break;
     }
     mask[k]=bits;if(!bits)return;
     stats.grassy++;const o=k*6,whole=n===16;
     // (The slope from a whole sod only: a cut one's heights lean to the side that is there.)
-    land[o]=y/n;land[o+1]=whole?dx/(20*q):0;land[o+2]=whole?dz/(20*q):0;land[o+3]=len;land[o+4]=cover*fullness;land[o+5]=hue;
+    land[o]=y/n;land[o+1]=whole?dx/(20*q):0;land[o+2]=whole?dz/(20*q):0;land[o+3]=len;land[o+4]=cover*fullness;land[o+5]=kind;
   }
   const levels=SOD_LEVELS.map((level,index)=>{
     const inner=index?SOD_LEVELS[index-1].to:0,room=Math.ceil(Math.PI*((level.to+1.5)**2-Math.max(0,inner-1.5)**2)/(SOD_M*SOD_M));
     const g=new THREE.InstancedBufferGeometry(),A=[],S=[],O=[],T=[],I=[];
-    sodBlades(level.blades).forEach((b,k)=>{
-      for(const [side,t] of BLADE_POINTS){A.push(side,t,b.x,b.z);S.push(b.s[0],b.s[1],b.s[2],b.rank);O.push(b.o[0],b.o[1],b.o[2],b.s[3]);T.push(t);}
-      for(const f of BLADE_FACES)I.push(k*BLADE_POINTS.length+f);
-    });
+    const stand=(b,points,faces,sways)=>{const from=T.length;
+      for(const [side,t] of points){A.push(side,t,b.x,b.z);S.push(b.s[0],b.s[1],b.s[2],b.rank);O.push(b.o[0],b.o[1],b.o[2],b.s[3]);T.push(sways?t:0);}
+      for(const f of faces)I.push(from+f);};
+    // (The tufts first, nearest to be seen: what they cover of the thatch is not drawn twice.)
+    for(const b of sodBlades(level.blades))stand(b,BLADE_POINTS,BLADE_FACES,true);
+    if(level.thatch)for(const b of sodThatch())stand(b,THATCH_POINTS,THATCH_FACES,false);
     g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(T.length*3),3));
     g.setAttribute('normal',new THREE.BufferAttribute(Float32Array.from({length:T.length*3},(_,k)=>k%3===1?1:0),3));
     for(const [name,list,size] of [['bladeA',A,4],['bladeS',S,4],['bladeO',O,4],['bladeT',T,1]])g.setAttribute(name,new THREE.BufferAttribute(new Float32Array(list),size));
@@ -269,13 +316,13 @@ diffuseColor.rgb=vFesGreen*mix(1.05,fesRib,1.-smoothstep(.46,1.67,fesW))*vec3(1.
   //: has it in these coordinates -- the eye itself: {x, y, z, dx, dz (the way it looks, on the flat),
   //: half (half the angle it sees)}. Without it the grass is all round the walker.
   return {group,update(x,z,eyeHeight=0,view=null){
-    const show=eyeHeight<GRASS_RANGE_M;if(group.visible!==show){group.visible=show;last=null;}if(!show)return;
+    const show=ready&&eyeHeight<GRASS_RANGE_M;if(group.visible!==show){group.visible=show;last=null;}if(!show)return;
     const now=performance.now(),px=view?view.x:x,pz=view?view.z:z,py=view?view.y:(sample(x,z)?.y??NaN)+eyeHeight;
     const moved=!last||Math.hypot(px-last.x,pz-last.z)>=.5||Math.abs(py-last.y)>.5||(view&&view.dx*last.dx+view.dz*last.dz<.995);
     if(!moved&&!pending||now-lastFill<33)return;
     last={x:px,y:py,z:pz,dx:view?.dx??0,dz:view?.dz??0};lastFill=now;
     fill(px,Number.isFinite(py)?py:eyeHeight,pz,view,now+1.5);
   },invalidate(){stats.invalidations++;atI.fill(0x7fffffff);last=null;pending=true;for(const l of levels){l.n=0;l.mesh.visible=false;}},
-  dispose(){for(const l of levels)l.mesh.geometry.dispose();material.dispose();parent.remove(group);
+  dispose(){for(const l of levels)l.mesh.geometry.dispose();ink.value?.dispose?.();material.dispose();parent.remove(group);
     const at=grassLayers.findIndex(l=>l.group===group);if(at>=0)grassLayers.splice(at,1);}};
 }

@@ -1,0 +1,132 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Building sandbox</title>
+<!-- One building of each cladding, each under a different roof, away from the city: the page's own wall
+     shader (module 02 WALL_RELIEF_SHADER, read out of the built app-model.html: run
+     tools/build_deploy_pages.py first), its patterns, its weather and its plain light.
+     ?only=3 (one of them, by number)  &cam=x,y,z,tx,ty,tz  &sun=azimuth,elevation  &wear=1 (times each
+     finish's own lost paint)  &before=1 (as it was: no weather, one gloss, the old patterns).
+     window.__sandbox: what was drawn; window.__cam("x,y,z,tx,ty,tz"): look again. -->
+<style>html,body{margin:0;height:100%;background:#aeb7c0}canvas{display:block}#t{position:fixed;left:8px;top:6px;font:12px/1.35 system-ui;color:#111;white-space:pre}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three-0.160.0/three.module.min.js"}}</script>
+</head><body><div id="t"></div>
+<script type="module">
+import * as THREE from "three";
+import { bake } from "./wall-relief.mjs";
+const q = new URLSearchParams(location.search), before = q.get("before") === "1", wear = Number(q.get("wear")) || 1;
+const page = await (await fetch("./app-model.html", { cache: "no-cache" })).text();
+const part = (a, b) => page.slice(page.indexOf(a), page.indexOf(b, page.indexOf(a)));
+const SHADER = new Function(`${part("// wall-relief-shader-begin", "// wall-relief-shader-end")}\nreturn WALL_RELIEF_SHADER;`)();
+const PLAIN = new Function("THREE", `${part("const PLAIN_LIGHT = ", "if (!ATTACH && !THREE.Material")}\nreturn PLAIN_LIGHT;`)(THREE);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xb4c3d3);
+scene.add(new THREE.HemisphereLight(0xdfe9f5, 0x6a6258, 1.25));
+const [az, el] = (q.get("sun") || "205,42").split(",").map(Number), A = az * Math.PI / 180, E = el * Math.PI / 180;
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.6); sun.position.set(Math.sin(A) * Math.cos(E), Math.sin(E), -Math.cos(A) * Math.cos(E)).multiplyScalar(90);
+sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096); Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 40, bottom: -40, near: 1, far: 220 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+scene.add(sun, sun.target);
+const street = new THREE.Mesh(new THREE.PlaneGeometry(400, 200).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x77756f })); street.receiveShadow = true; scene.add(street);
+const loader = new THREE.TextureLoader(), errors = [], pictures = new Map();
+const tex = async (file, srgb) => { const t = await loader.loadAsync(file); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); white.needsUpdate = true;
+const none = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); none.needsUpdate = true;
+const weather = before ? none : await tex("./textures/walls/weather.jpg", false);
+const sunDir = { value: sun.position.clone().normalize() }, on = { value: new THREE.Vector4(1, 12, 22, 140) };
+let bytes = before ? 0 : 1024 * 1024 * 4 * 4 / 3;
+async function pictureOf(id) {
+  if (pictures.has(id)) return pictures.get(id);
+  const photo = SHADER.photos[id]; let p;
+  if (photo) {
+    p = { map: await tex(`./textures/relief/${id}-nh.jpg`, false), col: await tex(`./textures/relief/${id}-color.jpg`, true), cm: new THREE.Vector3(...photo.mean.map((c) => c ** 2.2)), k: new THREE.Vector4(1 / photo.tile_m[0], 1 / photo.tile_m[1], photo.depth_m, 1), m: new THREE.Vector2(photo.mean_height, 1) };
+    for (const t of [p.map, p.col]) bytes += t.image.width * t.image.height * 4 * 4 / 3;
+  } else {
+    const b = bake(id), t = new THREE.DataTexture(b.data, b.size, b.size); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+    p = { map: t, col: white, cm: new THREE.Vector3(1, 1, 1), k: new THREE.Vector4(1 / b.tile_m[0], 1 / b.tile_m[1], b.depth_m, 1), m: new THREE.Vector2(b.mean, 0) }; bytes += b.size * b.size * 4 * 4 / 3;
+  }
+  pictures.set(id, p); return p;
+}
+async function skin(colour, spec) {
+  const f = spec?.finish || { rough: 0.9, vary: 0, wear: 0, grime: 0, bare: [0.3, 0.3, 0.3], field: 0 };
+  const material = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.9, metalness: 0, side: THREE.DoubleSide });
+  if (!spec) return material;
+  const p = await pictureOf(spec.pattern), v = (x) => ({ value: x });
+  material.onBeforeCompile = (shader) => {
+    PLAIN.patch(shader, material);
+    // (The page's stand-in for the street's light: here the open sky, the sun's own shadow map, and its one glint.)
+    shader.fragmentShader = shader.fragmentShader.replace("#include <lights_fragment_begin>", `float kbLit = 1.0, kbSky = 1.0;\n${THREE.ShaderChunk.lights_fragment_begin.replace("getDirectionalLightInfo( directionalLight, directLight );", "getDirectionalLightInfo( directionalLight, directLight );\n directLight.color *= kbLit;")}`)
+      .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+{ float kbSR = 0.9;
+  #ifdef KB_SW_ROUGH
+  #endif
+  vec3 V = normalize(vViewPosition), L = directionalLights[0].direction, H = normalize(L + V); float nl = max(dot(normal, L), 0.0), nh = max(dot(normal, H), 0.0), a = kbSR * kbSR, a2 = a * a, dn = nh * nh * (a2 - 1.0) + 1.0;
+  reflectedLight.directSpecular += directionalLights[0].color * nl * min(a2 / (3.14159 * dn * dn) * (0.04 + 0.96 * pow(1.0 - max(dot(V, H), 0.0), 5.0)) * 0.25 / max(0.05, nl * max(dot(normal, V), 0.05)), 8.0) * kbWrSun; }`);
+    if (!SHADER.patch(shader)) { errors.push(`${spec.pattern}: not patched`); return; }
+    Object.assign(shader.uniforms, { kbWrMap: v(p.map), kbWrCol: v(p.col), kbWrCm: v(p.cm), kbWrK: v(p.k), kbWrM: v(p.m), kbWrS: v(new THREE.Vector4(spec.shade, spec.normal, spec.ao, spec.mortar)),
+      kbWrG: v(new THREE.Vector4(spec.grain || 0, spec.up || 0, spec.breakup ?? 1, spec.roof || 0)), kbWrOn: on, kbWrSunDir: sunDir, kbWrWx: v(weather),
+      kbWrFin: v(before ? new THREE.Vector4(0.9, 0, 0, 0) : new THREE.Vector4(f.rough, f.vary, Math.min(0.5, f.wear * wear), f.grime)), kbWrBare: v(new THREE.Vector4(...f.bare, f.field)) });
+  };
+  material.customProgramCacheKey = () => "sandbox-relief";
+  return material;
+}
+// name, wall colour, cladding (or a pattern by name), trim, roof: shape, surface, colour, w, h
+const WAS = { "plank-cove": "lap-narrow", "plank-bevel": "ph-siding-planks", "plank-square": "ph-siding-lap" };
+const HOUSES = [
+  ["Victorian, cove rustic", 0xc9b06c, ["wood_siding", "plank-cove"], 0xf1ead8, "gable", "shingle", 0, 0x6a6660, 7.6, 8.6],
+  ["Edwardian, planed-edge planks", 0x6f8f9c, ["wood_siding", "plank-bevel"], 0xf3efe4, "gable", "shingle", 2, 0x8b7a66, 7.6, 7.6],
+  ["Modern, close square planks", 0xe6dfcf, ["wood_siding", "plank-square"], 0x35393c, "shed", "metal", 0, 0x5d6b66, 8.4, 6.4],
+  ["Clapboard cottage", 0x7d9a7b, ["wood_siding", "lap-narrow"], 0xf5f1e6, "gable", "shingle", 1, 0x55524d, 7, 5.2],
+  ["Marina stucco", 0xe8d6b8, ["stucco_render", "ph-stucco-float"], 0xf7f0e0, "hip", "tile", 0, 0xb5694a, 8, 7.4],
+  ["Brown shingle", 0x7d6248, ["wood_shingle", "shingle"], 0x3f5a48, "gable", "shingle", 2, 0x77695a, 7.6, 7.6],
+  ["Brick flats", 0x9a5a45, ["brick", "ph-brick-red"], 0xcfc6b4, "flat", null, 0, 0x77736b, 9, 9.6],
+  ["Painted brick shop", 0xdfe3df, ["painted_brick", "ph-brick-red"], 0x24455c, "flat", null, 0, 0xb9bab5, 8, 5.2],
+  ["Glazed tile shop", 0x8fb3a4, ["ceramic_tile", "tile"], 0x2c2f33, "flat", null, 0, 0xb9bab5, 7, 4.8],
+  ["Board and batten", 0x47607a, ["board_and_batten", "board-batten"], 0xf0eee6, "gable", "metal", 0, 0x7c8286, 7, 5.6],
+  ["Metal panel works", 0x8b949a, ["metal_panel", "metal-panel"], 0x3b4145, "shed", "metal", 0, 0x8c9296, 9, 6.2],
+  ["Concrete garage", 0xb9b9b2, ["concrete", "ph-concrete-panel"], 0x6f7470, "flat", null, 0, 0x9a988f, 9, 5.6],
+];
+const only = q.get("only") === null ? null : Number(q.get("only")), places = [];
+const quad = (a, b, c, d) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d], 3)); g.computeVertexNormals(); return g; };
+const tri = (a, b, c) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([...a, ...b, ...c], 3)); g.computeVertexNormals(); return g; };
+let x = 0;
+const glass = new THREE.MeshStandardMaterial({ color: 0x27323b, roughness: 0.15, metalness: 0.1 });
+for (const [n, [name, colour, [label, pattern], trim, shape, surface, variant, roofColour, w, h]] of HOUSES.entries()) {
+  if (only !== null && only !== n) continue;
+  const base = SHADER.classes[label][1], photo = SHADER.photos[pattern], id = before ? WAS[pattern] || pattern : pattern, p2 = SHADER.photos[id];
+  const spec = { pattern: id, shade: p2 ? p2.shade * (base.photoShade ?? 1) : base.shade, normal: 1, ao: p2 ? p2.ao : base.ao, mortar: p2 ? 0 : base.mortar, grain: base.grain, up: base.up, breakup: base.mortar ? 0.5 : 1, finish: SHADER.finishes[label] };
+  const wall = await skin(colour, spec), trimmed = new THREE.MeshStandardMaterial({ color: trim, roughness: 0.55 });
+  const roof = await skin(roofColour, before || !surface ? null : SHADER.roofFor(surface, variant));
+  const g = new THREE.Group(), D = 9, x0 = x, x1 = x + w, z0 = 0, z1 = -D;
+  const put = (geometry, material) => { const m = new THREE.Mesh(geometry, material); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+  const box = (cx, cy, cz, sx, sy, sz, m) => put(new THREE.BoxGeometry(sx, sy, sz).translate(cx, cy, cz), m);
+  put(quad([x0, 0, z0], [x1, 0, z0], [x1, h, z0], [x0, h, z0]), wall); put(quad([x1, 0, z0], [x1, 0, z1], [x1, h, z1], [x1, h, z0]), wall);
+  put(quad([x0, 0, z1], [x0, 0, z0], [x0, h, z0], [x0, h, z1]), wall); put(quad([x1, 0, z1], [x0, 0, z1], [x0, h, z1], [x1, h, z1]), wall);
+  const e = 0.35, mid = (x0 + x1) / 2;
+  if (shape === "gable") {
+    const top = h + w * 0.36, low = h - e * 0.72;
+    put(tri([x0, h, z0], [x1, h, z0], [mid, top, z0]), wall); put(tri([x1, h, z1], [x0, h, z1], [mid, top, z1]), wall);
+    put(quad([x1 + e, low, z0 + e], [x1 + e, low, z1 - e], [mid, top + 0.06, z1 - e], [mid, top + 0.06, z0 + e]), roof); put(quad([x0 - e, low, z1 - e], [x0 - e, low, z0 + e], [mid, top + 0.06, z0 + e], [mid, top + 0.06, z1 - e]), roof);
+  } else if (shape === "shed") { put(quad([x0 - e, h + 0.05, z0 + e], [x1 + e, h + 0.05, z0 + e], [x1 + e, h + 2.6, z1 - e], [x0 - e, h + 2.6, z1 - e]), roof); put(tri([x1, h, z0], [x1, h, z1], [x1, h + 2.5, z1]), wall); put(tri([x0, h, z1], [x0, h, z0], [x0, h + 2.5, z1]), wall); }
+  else if (shape === "hip") { const t = h + 2.1, a = [mid, t, z0 - w / 2], b = [mid, t, z1 + w / 2]; put(tri([x0 - e, h, z0 + e], [x1 + e, h, z0 + e], a), roof); put(quad([x1 + e, h, z0 + e], [x1 + e, h, z1 - e], b, a), roof); put(quad([x0 - e, h, z1 - e], [x0 - e, h, z0 + e], a, b), roof); put(tri([x1 + e, h, z1 - e], [x0 - e, h, z1 - e], b), roof); }
+  else { put(quad([x0, h - 0.5, z0], [x1, h - 0.5, z0], [x1, h - 0.5, z1], [x0, h - 0.5, z1]), roof); box(mid, h + 0.06, z0 + 0.06, w + 0.3, 0.28, 0.34, trimmed); }
+  // Corner boards, a water table, windows and a door: what a wall is seen beside.
+  if (label !== "brick" && label !== "stucco_render" && label !== "concrete") for (const cx of [x0, x1]) box(cx, h / 2, z0 + 0.012, 0.16, h, 0.05, trimmed);
+  for (let y = 1.5; y + 1.3 < h; y += 2.9) for (const fx of [0.24, 0.72]) { if (y < 2 && fx > 0.5) continue; const cx = x0 + w * fx; box(cx, y + 0.6, z0 + 0.02, 1.3, 1.75, 0.09, trimmed); box(cx, y + 0.6, z0 + 0.04, 1.06, 1.5, 0.08, glass); box(cx, y - 0.32, z0 + 0.09, 1.46, 0.09, 0.2, trimmed); }
+  box(x0 + w * 0.72, 1.15, z0 + 0.02, 1.25, 2.3, 0.1, trimmed); box(x0 + w * 0.72, 1.08, z0 + 0.05, 0.95, 2.1, 0.09, new THREE.MeshStandardMaterial({ color: 0x5b2f27, roughness: 0.4 }));
+  scene.add(g); places.push({ n, name, x: x0, w, h }); x += w + (only === null ? 1.6 : 0);
+}
+scene.position.x = 0; const W = x; sun.target.position.set(W / 2, 0, -4); sun.position.add(sun.target.position);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.debug.onShaderError = (gl, p, vs, fs) => errors.push((gl.getShaderInfoLog(fs) || gl.getShaderInfoLog(vs) || "shader error").slice(0, 900));
+document.body.appendChild(renderer.domElement);
+const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.05, 600);
+window.__cam = (list) => { const c = list.split(",").map(Number); camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); renderer.render(scene, camera); };
+//: One of the buildings by number, from ``back`` metres in front of its wall and to the side.
+window.__near = (n, back = 3.2, side = 1.6, at = 0.45, up = 1.7) => { const p = places.find((o) => o.n === n), cx = p.x + p.w * at; window.__cam([cx - side, up, back, cx, up + 0.1, 0].join()); };
+// Down on to a roof from the street.
+window.__over = (n, up = 4.5, back = 6) => { const p = places.find((o) => o.n === n), cx = p.x + p.w / 2; window.__cam([cx + p.w * 0.75, p.h + up, back - 1, cx + 0.5, p.h + 0.8, -4].join()); };
+window.__cam(q.get("cam") || (only === null ? `${W / 2},9,${W * 0.62},${W / 2},4,-4` : `${W / 2 - 5},3.2,12,${W / 2},4,0`));
+window.__time = (n = 60) => { const gl = renderer.getContext(), t0 = performance.now(); for (let i = 0; i < n; i += 1) renderer.render(scene, camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return (performance.now() - t0) / n; };
+window.__sandbox = () => ({ places: places.map((p) => `${p.n} ${p.name}`), pictures: [...pictures.keys()], pictureMB: +(bytes / 1e6).toFixed(1), programs: renderer.info.programs.length, errors });
+document.getElementById("t").textContent = `${before ? "before" : "after"}${errors.length ? "  SHADER ERRORS" : ""}`;
+window.sheetReady = true;
+</script></body></html>

@@ -1,0 +1,51 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Grass sheet</title>
+<!-- The grass (grass-strands.mjs) by eye, away from the city: four swards side by side, as they grow.
+     ?kinds=lawn,park,meadow,forest  &cam=x,y,z,tx,ty,tz  &bare=1 (the ground under it in magenta: any
+     seen is ground the grass does not hide)  &sun=azimuth,elevation  &lib=./grass-strands.mjs (another
+     version of the module)  &picture=./textures/grass/tufts.png. window.__grass: what was drawn. -->
+<style>html,body{margin:0;height:100%;background:#aeb7c0}canvas{display:block}#t{position:fixed;left:8px;top:6px;font:12px/1.3 system-ui;color:#fff;text-shadow:0 0 3px #000;white-space:pre}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three-0.160.0/three.module.min.js"}}</script>
+</head><body><div id="t"></div>
+<script type="module">
+import * as THREE from "three";
+import { createFoliageMotion } from "./foliage-motion.mjs";
+const q = new URLSearchParams(location.search), lib = await import(q.get("lib") || "./grass-strands.mjs");
+const kinds = (q.get("kinds") || "lawn,park,meadow,forest").split(","), WIDE = Number(q.get("wide")) || 6, DEEP = 60;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xb9c6d2);
+scene.add(new THREE.HemisphereLight(0xdfe9f5, 0x6a6258, 1.1));
+const [az, el] = (q.get("sun") || "215,48").split(",").map(Number), A = az * Math.PI / 180, E = el * Math.PI / 180;
+const sun = new THREE.DirectionalLight(0xfff1dc, 2.6); sun.position.set(Math.sin(A) * Math.cos(E), Math.sin(E), -Math.cos(A) * Math.cos(E)).multiplyScalar(50); scene.add(sun, sun.target);
+const bare = q.get("bare") === "1";
+const W = kinds.length * WIDE, ground = new THREE.Mesh(new THREE.PlaneGeometry(W, DEEP).rotateX(-Math.PI / 2), bare ? new THREE.MeshBasicMaterial({ color: 0xff00ff, toneMapped: false }) : new THREE.MeshStandardMaterial({ color: 0x4b5f2c, roughness: 1 }));
+ground.position.y = -0.002; scene.add(ground);
+const motion = createFoliageMotion(THREE);
+const started = performance.now();
+const grass = lib.createGrassStrands(THREE, { parent: scene, motion, picture: q.get("picture") || "./textures/grass/tufts.png",
+  sample: (x, z) => { const k = Math.floor((x + W / 2) / WIDE); if (k < 0 || k >= kinds.length || Math.abs(z) > DEEP / 2) return null; const s = lib.SWARD[kinds[k]] || lib.SWARD.lawn; return { y: 0, cover: s.cover, len: s.len, kind: s.kind }; } });
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }), errors = [];
+renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.debug.onShaderError = (gl, p, vs, fs) => errors.push((gl.getShaderInfoLog(vs) || gl.getShaderInfoLog(fs) || "shader error").slice(0, 900));
+document.body.appendChild(renderer.domElement);
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.05, 300);
+window.__view = (list) => {
+  const c = list.split(",").map(Number); camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); camera.updateMatrixWorld();
+  grass.update(c[0], c[2], c[1], lib.eyeOnGrass(camera));
+};
+const settle = async (list) => { for (let i = 0; i < 45; i += 1) { window.__view(list); await new Promise((r) => setTimeout(r, 34)); } renderer.render(scene, camera); };
+await new Promise((r) => setTimeout(r, 700));
+const first = q.get("cam") || `0,1.7,9,0,0.2,0`;
+await settle(first);
+window.__settle = settle;
+//: The share of the pixels below the horizon line that show the ground under the grass (bare=1).
+window.__through = () => {
+  const gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  let seen = 0; for (let i = 0; i < px.length; i += 4) if (px[i] > 200 && px[i + 1] < 60 && px[i + 2] > 200) seen += 1; return seen / (w * h);
+};
+window.__time = async (n = 60) => { const gl = renderer.getContext(), t0 = performance.now(); for (let i = 0; i < n; i += 1) renderer.render(scene, camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); return (performance.now() - t0) / n; };
+const heap = () => { let bytes = 0; for (const m of grass.group.children) for (const a of [...Object.values(m.geometry.attributes), m.geometry.index].filter(Boolean)) bytes += a.array.byteLength; return bytes; };
+window.__grass = () => ({ stats: lib.grassStats(), triangles: renderer.info.render.triangles, calls: renderer.info.render.calls, geometryBytes: heap(), errors });
+document.getElementById("t").textContent = kinds.join("   |   ") + (errors.length ? "   SHADER ERRORS" : "");
+window.sheetReady = true;
+</script></body></html>

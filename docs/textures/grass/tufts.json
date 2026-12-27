@@ -1,0 +1,19 @@
+{
+ "schema": "kerbside.grass_tufts/1",
+ "tool": "tools/materials/grass_tufts.py",
+ "size": 1024,
+ "strands_cut": 18,
+ "covered": {
+  "lawn": 0.695,
+  "park": 0.327,
+  "wild": 0.373
+ },
+ "sources": [
+  {
+   "asset": "grass_bermuda_01"
+  },
+  {
+   "asset": "grass_medium_02"
+  }
+ ]
+}

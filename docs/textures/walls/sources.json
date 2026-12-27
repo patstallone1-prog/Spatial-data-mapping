@@ -1,0 +1,53 @@
+{
+ "schema": "kerbside.wall_weather/1",
+ "tool": "tools/materials/wall_weather.py",
+ "tile_m": 2.2,
+ "channels": {
+  "red": "wood",
+  "green": "render, cracks",
+  "blue": "grime"
+ },
+ "scans": {
+  "wood": {
+   "asset": "wood_peeling_paint_weathered",
+   "name": "Wood Peeling Paint Weathered",
+   "page": "https://polyhaven.com/a/wood_peeling_paint_weathered",
+   "authors": {
+    "Rob Tuytel": "Processing",
+    "Dimitrios Savva": "Photography"
+   },
+   "license": "CC0-1.0",
+   "map": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/wood_peeling_paint_weathered/wood_peeling_paint_weathered_diff_1k.jpg"
+  },
+  "render": {
+   "asset": "white_rough_plaster",
+   "name": "White Rough Plaster",
+   "page": "https://polyhaven.com/a/white_rough_plaster",
+   "authors": {
+    "Rob Tuytel": "All"
+   },
+   "license": "CC0-1.0",
+   "map": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_rough_plaster/white_rough_plaster_diff_1k.jpg"
+  },
+  "cracks": {
+   "asset": "peeling_painted_wall",
+   "name": "Peeling Painted Wall",
+   "page": "https://polyhaven.com/a/peeling_painted_wall",
+   "authors": {
+    "Dimitrios Savva": "All"
+   },
+   "license": "CC0-1.0",
+   "map": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/peeling_painted_wall/peeling_painted_wall_diff_1k.jpg"
+  },
+  "grime": {
+   "asset": "grey_plaster",
+   "name": "Grey Plaster",
+   "page": "https://polyhaven.com/a/grey_plaster",
+   "authors": {
+    "Rob Tuytel": "All"
+   },
+   "license": "CC0-1.0",
+   "map": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/grey_plaster/grey_plaster_diff_1k.jpg"
+  }
+ }
+}
