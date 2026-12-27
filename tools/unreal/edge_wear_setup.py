@@ -140,7 +140,7 @@ def no_light_shape(mesh) -> bool:
 
     The strips are kept out of that lighting where they stand (``lay``), and the wall each lies on has a shape of its own. Unreal
     built one for every strip all the same, the first time it came near: 1 to 20 s each in the background, over half of all it built
-    on a walk through the city, and clearing memory stood still meanwhile (docs/183)."""
+    on a walk through the city, and clearing memory stood still meanwhile (docs/184)."""
     editor = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
     settings = editor.get_lod_build_settings(mesh, 0)
     if settings.get_editor_property("distance_field_resolution_scale") <= 0:
