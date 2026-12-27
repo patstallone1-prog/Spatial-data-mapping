@@ -1,7 +1,9 @@
 """One card's share of the recording, on Kaggle (docs/182): run by qwen_kaggle.py, never on this Mac.
 
-    CARD=0 record.py <folder>      reads refs/, jobs.json; writes raw/<voice>/<id>.flac, done/<voice>/<id>.{flac,json}, log-0.jsonl
-    record.py <folder> pack        the packs (``.webm`` with its ``.json``) and their index, of what is done
+    CARD=0 record.py <folder> first     a few lines of every voice in every mood, and the sample to be listened to
+    record.py <folder> steady           how steady the voices are by those, and sample.mp3; ends with 1 where they are not
+    CARD=0 record.py <folder> rest      jobs.json from the top; raw/<voice>/<id>.flac, done/<voice>/<id>.{flac,json}, log-0.jsonl
+    record.py <folder> pack             the packs (``.webm`` with its ``.json``) and their index, of what is done
 
 Every clip is saved as it is made; it stops by itself at KERBSIDE_UNTIL, and what is not made is made by the next run.
 """
@@ -10,6 +12,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -21,108 +24,162 @@ import sliders as S  # noqa: E402
 import voice as VO  # noqa: E402
 
 AT = Path(sys.argv[1])
-WINDOW, KIN = 480, .22          # (KIN: less like the person than this, and it is somebody else)
-FULL = int(os.environ.get("KERBSIDE_BATCH", "48"))
-#: How a voice is kept and a moment acted: "mood", said from the moment's own clip; "told", from the anchor, with the moment in words.
-WAY = os.environ.get("KERBSIDE_WAY", "mood")
+WINDOW = 480
+#: Less like the person's own clip than this, and it is somebody else (in their ordinary voice; in a mood).
+KIN, KIN_MOOD = .42, .3
+FULL = int(os.environ.get("KERBSIDE_BATCH", "40"))
+#: The sample: six voices, one line for each of four moments.
+SAMPLE = {"calm": "You want the 22. It stops right there on the corner.", "annoyed": "I was in line. You see me standing here? I was in line.",
+          "robbed": "My wallet's in the bag. Take the bag. Just go. Please.", "clipped": "Are you blind? That was a red light! You almost took my legs off!"}
+HEARD = ("m_walt", "f_wren", "m_ray", "f_maya", "m_sam", "f_rosa")
+#: Steady enough to go on by itself: their own person named among all of them, and faults.
+NAMED, FAULTS = .8, .12
 
 
 def finished(raw, words, table, job):
     """What is kept of a clip: the sliders laid on it, one loudness, the jaw off the sound and the words' times."""
     speed = 1 + (S.settings(table, job["voice"], job["moment"])["speed"] - 1) * table["after"]["speed"]
     audio, meta = VO.finish(S.shaped(raw, table, job["voice"], job["moment"]), [[w, p / speed] for w, p, _ in words])
-    out = AT / "done" / job["voice"]
+    out, keep = AT / ("sample" if job["id"].startswith("sample") else "done") / job["voice"], AT / "raw" / job["voice"]
     out.mkdir(parents=True, exist_ok=True)
-    sf.write(out / f"{job['id']}.flac", audio, VO.RATE, subtype="PCM_16")
-    keep = AT / "raw" / job["voice"]
     keep.mkdir(parents=True, exist_ok=True)
+    sf.write(out / f"{job['id']}.flac", audio, VO.RATE, subtype="PCM_16")
     sf.write(keep / f"{job['id']}.flac", np.clip(raw, -1, 1), VO.RATE, subtype="PCM_16")
     meta["m"], meta["g"] = job["moment"], job["pack"]
     (out / f"{job['id']}.json").write_text(json.dumps(meta, separators=(",", ":")))
     return len(audio) / VO.RATE
 
 
-def main():
+def first(jobs):
+    """Three lines of some length for every voice in every mood, and the sample."""
+    some, out = {}, []
+    for j in jobs:
+        k = (j["voice"], j["moment"])
+        if 5 <= len(j["text"].split()) <= 14 and some.get(k, 0) < 3:
+            some[k] = some.get(k, 0) + 1
+            out.append(j)
+    return [{"voice": v, "id": f"sample.{m}", "text": x, "moment": m, "pack": "sample"} for v in HEARD for m, x in SAMPLE.items()] + out
+
+
+def main(what):
     import torch
     import qwen_voice as Q
     card, cards, until, t0 = int(os.environ["CARD"]), int(os.environ.get("CARDS", "2")), float(os.environ["KERBSIDE_UNTIL"]), time.time()
-    table, jobs = S.table(), json.loads((AT / "jobs.json").read_text())
-    refs = json.loads((AT / "refs" / "refs.json").read_text())
-    torch.manual_seed(int(time.time()))
+    table, jobs, refs = S.table(), json.loads((AT / "jobs.json").read_text()), json.loads((AT / "refs" / "refs.json").read_text())
+    jobs = first(jobs) if what == "first" else [j for j in jobs if not (AT / "done" / j["voice"] / f"{j['id']}.json").exists()]
+    torch.manual_seed(int(time.time()) + card)
     ears, maker, prompts, kin = Q.Ears(), Q.Maker("Base"), {}, {k: np.array(v["e"]) for k, v in refs["anchors"].items()}
-    log = open(AT / f"log-{card}.jsonl", "a")
+    log, lock, prints = open(AT / f"log-{card}.jsonl", "a"), threading.Lock(), {}
 
     def prompt(voice, moment):
-        if voice not in prompts:
-            prompts[voice] = maker.prompt(sf.read(AT / "refs" / f"{voice}.flac", dtype="float32")[0], Q.ANCHOR)
-        key = f"{voice}.{moment}"
-        if WAY == "told":
-            return prompts[voice]
+        """What it is said from, and what is said of it in words (only where the mood has no clip of its own)."""
+        m = table["moments"][moment].get("ref", moment)
+        key = voice if m == "calm" or refs["moments"].get(f"{voice}.{m}", {"how": "told"})["how"] == "told" else f"{voice}.{m}"
         if key not in prompts:
-            prompts[key] = maker.prompt(sf.read(AT / "refs" / f"{key}.flac", dtype="float32")[0], refs["moments"][key]["text"])
-        return prompts[key]
+            prompts[key] = maker.prompt(sf.read(AT / "refs" / f"{key}.flac", dtype="float32")[0], Q.ANCHOR if key == voice else refs["moments"][key]["text"])
+        return prompts[key], S.told(table, voice, moment) if key == voice and m != "calm" else None
 
-    made = bad = again = 0
-    speech = heard_s = 0.0
-    pool, waits = futures.ThreadPoolExecutor(3), []
+    n = {"made": 0, "bad": 0, "again": 0, "speech": 0.0, "heard": 0.0, "size": FULL}
+    ear, pool, waits = futures.ThreadPoolExecutor(1), futures.ThreadPoolExecutor(2), []
 
-    def go(part, last):
-        """A batch said and heard; what will not do is returned."""
-        nonlocal made, bad, speech, heard_s
-        text = [VO.spoken({"t": j["text"]}) for j in part]
-        w = maker.say(text, [prompt(j["voice"], j["moment"]) for j in part], [S.told(table, j["voice"], j["moment"]) for j in part] if WAY == "told" else None, 2.5 + max(len(t.split()) for t in text) * .62)
-        t = time.time()
-        low = Q.Ears.low(w)
-        said = ears.text(low)
-        left = []
-        for j, x, a, l, h in zip(part, text, w, low, said):
-            raw, words, cut = Q.tidy(a, ears.words(l, x))
-            why = Q.fault(x, raw, words, h)
-            like = None
-            if not why and len(raw) > 1.3 * VO.RATE:
-                like = float(ears.who(Q.Ears.low([raw]))[0] @ kin[j["voice"]])
-                why = "another voice" if like < KIN else None
-            log.write(json.dumps({"v": j["voice"], "id": j["id"], "m": j["moment"], "why": why, "last": last, "s": round(len(raw) / VO.RATE, 2), "cut": cut, **({"like": round(like, 3)} if like is not None else {}), **({"heard": h, "text": x} if why else {})}) + "\n")
+    def hear(part, text, w, last):
+        """Heard while the next batch is being said; what will not do is returned."""
+        t, low, left = time.time(), Q.Ears.low(w), []
+        said = ears.text(low, text)
+        laid = [Q.tidy(a, ears.words(l, x)) for a, l, x in zip(w, low, text)]
+        long = [i for i, (a, _, _) in enumerate(laid) if len(a) > 1.3 * VO.RATE]
+        who = dict(zip(long, ears.who(Q.Ears.low([laid[i][0] for i in long]))))
+        for i, (j, x, h, (raw, words, cut)) in enumerate(zip(part, text, said, laid)):
+            why, like = Q.fault(x, raw, words, h), float(who[i] @ kin[j["voice"]]) if i in who else None
+            if not why and like is not None and like < (KIN if table["moments"][j["moment"]].get("ref", j["moment"]) == "calm" else KIN_MOOD):
+                why = "another voice"
+            log.write(json.dumps({"v": j["voice"], "id": j["id"], "m": j["moment"], "why": why, "last": last, "s": round(len(raw) / VO.RATE, 2), "cut": cut, "words": len(x.split()), **({"like": round(like, 3)} if like is not None else {}), **({"heard": h, "text": x} if why else {})}) + "\n")
+            if what == "first" and i in who:
+                prints[f"{j['voice']}|{j['moment']}|{j['id']}"] = np.append(who[i], Q.pitch(raw))
             if why and not last:
                 left.append(j)
             elif why:
-                bad += 1
+                n["bad"] += 1
             else:
-                made += 1
-                speech += len(raw) / VO.RATE
+                n["made"] += 1
+                n["speech"] += len(raw) / VO.RATE
                 waits.append(pool.submit(finished, raw, words, table, j))
         log.flush()
-        heard_s += time.time() - t
+        n["heard"] += time.time() - t
         return left
 
-    def batches(list_):
-        """Lines of about one length together: a batch lasts as long as its longest."""
-        list_ = sorted(list_, key=lambda j: len(j["text"]))
-        return [list_[i:i + FULL] for i in range(0, len(list_), FULL)]
+    def go(list_, last):
+        """Lines of about one length together (a batch lasts as long as its longest): said, and heard behind it."""
+        list_, i, ears_on, left = sorted(list_, key=lambda j: len(j["text"])), 0, [], []
+        while i < len(list_) and time.time() < until + (90 if last else 0):
+            part = list_[i:i + n["size"]]
+            i += len(part)
+            text = [VO.spoken({"t": j["text"]}) for j in part]
+            ps, full = [prompt(j["voice"], j["moment"]) for j in part], maker.full
+            w = maker.say(text, [p for p, _ in ps], [q for _, q in ps] if any(q for _, q in ps) else None, 2.5 + max(len(t.split()) for t in text) * .62)
+            if maker.full > full and n["size"] > 8:
+                n["size"] = n["size"] * 3 // 4
+            ears_on.append(ear.submit(hear, part, text, w, last))
+            if len(ears_on) > 2:
+                left += ears_on.pop(0).result()
+        for f in ears_on:
+            left += f.result()
+        return left
 
-    windows = [jobs[i:i + WINDOW] for i in range(0, len(jobs), WINDOW)][card::cards]
-    for n, window in enumerate(windows):
+    windows = [jobs[i:i + WINDOW] for i in range(0, len(jobs), WINDOW)][card::cards] if what == "rest" else [jobs[card::cards]]
+    for k, window in enumerate(windows):
         if time.time() > until:
             break
-        left = []
-        for part in batches(window):
-            if time.time() > until:
-                break
-            try:
-                left += go(part, False)
-            except torch.cuda.OutOfMemoryError:
-                torch.cuda.empty_cache()
-                for half in (part[::2], part[1::2]):
-                    left += go(half, False)
-        again += len(left)
-        for part in batches(left):
-            if time.time() < until + 60:
-                go(part, True)
+        left = go(window, False)
+        n["again"] += len(left)
+        go(left, True)
         for f in waits:
             f.result()
         waits.clear()
-        spent = time.time() - t0
-        print(f"[{spent:.0f}s {card}] window {n + 1}/{len(windows)}: {made} kept, {again} said again, {bad} left out, {speech / 60:.0f} min of speech; {spent / max(1, made):.2f} s a clip (making {maker.spent / max(1, made):.2f}, hearing {heard_s / max(1, made):.2f})", flush=True)
+        spent, made = time.time() - t0, max(1, n["made"])
+        with lock:
+            print(f"[{spent:.0f}s {card}] {what} {k + 1}/{len(windows)}: {n['made']} kept, {n['again']} said again, {n['bad']} left out, {n['speech'] / 60:.0f} min of speech; {spent / made:.2f} s a clip (saying {maker.spent / made:.2f}, hearing {n['heard'] / made:.2f}), {n['size']} at once", flush=True)
+    if what == "first":
+        np.savez(AT / f"prints-{card}.npz", **prints)
+
+
+def steady():
+    refs = json.loads((AT / "refs" / "refs.json").read_text())["anchors"]
+    names = list(refs)
+    M = np.array([refs[v]["e"] for v in names])
+    rows = [(*k.split("|"), q[:-1], q[-1]) for p in sorted(AT.glob("prints-*.npz")) for z in [np.load(p)] for k, q in z.items()]
+    log = [json.loads(line) for p in AT.glob("log-*.jsonl") for line in open(p)]
+    E = np.array([e for *_, e, _ in rows])
+    who, mood = np.array([r[0] for r in rows]), np.array([r[1] for r in rows])
+    G, low = E @ E.T, np.tril(np.ones((len(E), len(E)), bool), -1)
+    same, other = G[(who[:, None] == who) & low], G[(who[:, None] != who) & low]
+    to = E @ M.T
+    own = to[np.arange(len(E)), [names.index(v) for v in who]]
+    named = np.array(names)[to.argmax(1)] == who
+    cut = min(np.linspace(0, .9, 181), key=lambda c: abs((same < c).mean() - (other >= c).mean()))
+    print(f"{len(E)} clips of {len(names)} voices: the same person {same.mean():.3f} (lowest tenth {np.quantile(same, .1):.2f}), two people {other.mean():.3f} (highest tenth {np.quantile(other, .9):.2f}); taken for one another {((same < cut).mean() + (other >= cut).mean()) / 2:.3f}; like their own clip {own.mean():.3f}; named right among all {named.mean():.2f}")
+    hz = np.array([r[4] for r in rows])
+    for m in sorted(set(mood)):
+        k = mood == m
+        up = [12 * np.log2(h / b) for h, v in zip(hz[k], who[k]) for b in [np.median(hz[(who == v) & (mood == "calm") & (hz > 0)]) if ((who == v) & (mood == "calm") & (hz > 0)).any() else refs[v]["hz"]] if h > 0 and b > 0]
+        done = [q for q in log if q["m"] == m]
+        print(f"  {m:9s} {k.sum():4d} clips, like their own clip {own[k].mean():.2f}, named right {named[k].mean():.2f}, up {np.mean(up):+.1f} semitones, {np.mean([q['words'] / q['s'] for q in done if q['s'] > 0]):.2f} words a second, first tries that would not do {np.mean([bool(q['why']) for q in done if not q['last']]):.2f}")
+    print("  worst voices:", ", ".join(f"{v} {own[who == v].mean():.2f}/{named[who == v].mean():.2f}" for v in sorted(set(who), key=lambda v: own[who == v].mean())[:8]))
+    faults = np.mean([bool(q["why"]) for q in log if q["last"]] or [0]) * np.mean([bool(q["why"]) for q in log if not q["last"]])
+    gap, sound, at, told = np.zeros(int(.55 * VO.RATE), np.float32), [], 0.0, []
+    table = S.table()
+    for v in HEARD:
+        for m, x in SAMPLE.items():
+            p = AT / "sample" / v / f"sample.{m}.flac"
+            if p.exists():
+                a = sf.read(p, dtype="float32")[0] * 10 ** (np.clip((S.settings(table, v, m)["energy"] - .5) * table["after"]["level_db"], *table["live"]["db"]) / 20 - .35)
+                told.append(f"{int(at // 60)}:{int(at % 60):02d}  {v}, {m}: {x}")
+                sound += [a, gap]
+                at += (len(a) + len(gap)) / VO.RATE
+    subprocess.run([S.FFMPEG, "-v", "error", "-y", "-f", "f32le", "-ar", str(VO.RATE), "-ac", "1", "-i", "-", "-b:a", "128k", str(AT / "sample.mp3")], input=np.clip(np.concatenate(sound), -.98, .98).astype("<f4").tobytes(), check=True)
+    (AT / "sample.txt").write_text("\n".join(told) + "\n")
+    print(f"sample.mp3: {at:.0f} s, {len(told)} lines; left out in the end {faults:.3f}", flush=True)
+    sys.exit(0 if named.mean() >= NAMED and faults <= FAULTS else 1)
 
 
 def pack():
@@ -144,8 +201,8 @@ def pack():
                 size = 0.0
             parts[-1].append(clip)
             size += length
-        for n, part in enumerate(parts):
-            name, at, sound, now = f"{group}.{voice}.{tag}{n}", [], [], 0
+        for i, part in enumerate(parts):
+            name, at, sound, now = f"{group}.{voice}.{tag}{i}", [], [], 0
             for _, path, _ in part:
                 a = sf.read(path, dtype="float32")[0]
                 at += [round(now / VO.RATE, 3), round(len(a) / VO.RATE, 3)]
@@ -165,4 +222,4 @@ def pack():
 
 
 if __name__ == "__main__":
-    pack() if sys.argv[2:] == ["pack"] else main()
+    {"pack": pack, "steady": steady}.get(sys.argv[2], lambda: main(sys.argv[2]))()

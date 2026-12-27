@@ -1,9 +1,10 @@
 """The invented people made to speak with Qwen3-TTS (docs/182); runs on Kaggle's cards (qwen_kaggle.py).
 
-1. VoiceDesign makes a voice from words alone, several times over; the most typical of them is that person's *anchor*.
-2. For each moment it makes the same person several times again, in that mood, and the one nearest the anchor (by a
-   speaker-recognition model, not by ear) is kept as the moment's *reference*.
-3. The Base model says every line from that reference, the features of which are worked out once, many lines at a time.
+1. VoiceDesign makes a voice from words alone, several times over; one of them, pitched as somebody of that sex and age
+   is and unlike everybody else, is that person's *anchor* (refs.py).
+2. The Base model says a few words in each mood from the anchor, several times; the one that is both like the anchor (by
+   a speaker-recognition model, not by ear) and acted is kept as the mood's *reference*.
+3. The Base model says every line from the anchor or a reference, their features worked out once, many lines at a time.
 4. Each clip is heard again by a recogniser: right words, no noise after them, no long silence; done again once if not.
 """
 import difflib
@@ -15,7 +16,7 @@ import numpy as np
 import torch
 
 RATE = 24000
-ANCHOR = "No, I told you, I was standing right there by the bus stop. He walks up, he looks at me, and he goes, is that yours? And I said, yeah, it's mine. Who's asking?"
+ANCHOR = "I come through here most days, around this time. It's not a bad walk, if you don't mind the hill. You get used to it."
 SWAPS = (("god damn", "goddamn"), ("all right", "alright"), ("okay", "ok"), ("\u2019", "'"), ("gonna", "going to"), ("wanna", "want to"), ("gotta", "got to"), ("'em", "them"), ("mister", "mr"), ("yeah", "yeah"))
 NUM = {w: str(i) for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve".split())}
 
@@ -47,10 +48,11 @@ class Ears:
     def __init__(self, card="cuda", speaker=True):
         from transformers import AutoProcessor, WhisperForConditionalGeneration
         import torchaudio
-        self.card, name = card, "distil-whisper/distil-large-v3"
+        self.card = card
         self.kind = torch.float16 if "cuda" in card else torch.float32
-        self.proc = AutoProcessor.from_pretrained(name)
-        self.model = WhisperForConditionalGeneration.from_pretrained(name, torch_dtype=self.kind, attn_implementation="sdpa").to(card).eval()
+        # (A small one hears them all; the large one what the small one did not catch.)
+        self.hearers = [(AutoProcessor.from_pretrained(name), WhisperForConditionalGeneration.from_pretrained(name, torch_dtype=self.kind, attn_implementation="sdpa").to(card).eval())
+                        for name in ("distil-whisper/distil-small.en", "distil-whisper/distil-large-v3")]
         bundle = torchaudio.pipelines.WAV2VEC2_ASR_BASE_960H
         self.ctc, self.labels, self.F = bundle.get_model().to(card).eval(), bundle.get_labels(), torchaudio.functional
         self.voice = None
@@ -67,12 +69,20 @@ class Ears:
         return [librosa.resample(np.asarray(a, np.float32), orig_sr=RATE, target_sr=16000, res_type="soxr_hq") for a in clips]
 
     @torch.inference_mode()
-    def text(self, low, size=48):
-        out = []
+    def text(self, low, want):
+        """What is heard in each, against ``want``."""
+        out = self._text(0, low)
+        again = [i for i, (w, h) in enumerate(zip(want, out)) if wrong(w, h)]
+        for i, h in zip(again, self._text(1, [low[i] for i in again])):
+            out[i] = h if wrong(want[i], h) <= wrong(want[i], out[i]) else out[i]
+        return out
+
+    def _text(self, which, low, size=32):
+        (proc, model), out = self.hearers[which], []
         for i in range(0, len(low), size):
-            x = self.proc(low[i:i + size], sampling_rate=16000, return_tensors="pt").input_features.to(self.card, self.kind)
-            ids = self.model.generate(x, max_new_tokens=100, language="en", task="transcribe", num_beams=1)
-            out += [t.strip() for t in self.proc.batch_decode(ids, skip_special_tokens=True)]
+            x = proc(low[i:i + size], sampling_rate=16000, return_tensors="pt").input_features.to(self.card, self.kind)
+            ids = model.generate(x, max_new_tokens=100, num_beams=1, **({"language": "en", "task": "transcribe"} if which else {}))
+            out += [t.strip() for t in proc.batch_decode(ids, skip_special_tokens=True)]
         return out
 
     @torch.inference_mode()
@@ -112,9 +122,21 @@ class Ears:
 
 
 def pitch(a, sr=RATE):
-    f, on, _ = librosa.pyin(np.asarray(a, np.float32), sr=sr, fmin=60, fmax=500, frame_length=1024, hop_length=480)
-    f = f[on]
-    return float(np.median(f)) if len(f) > 4 else 0.0
+    """The middle pitch of a clip (Hz), by how far each piece of it repeats itself; 0 where nothing does."""
+    n, h, top, out = int(sr * .05), int(sr * .02), float(np.sqrt((a * a).mean())), []
+    lo, hi, win = sr // 450, sr // 65, np.hanning(n)
+    for i in range(0, len(a) - n, h):
+        x = a[i:i + n]
+        if np.sqrt((x * x).mean()) < top * .5:
+            continue
+        r = np.fft.irfft(np.abs(np.fft.rfft((x - x.mean()) * win, 2 * n)) ** 2)[:n]
+        r = r / (r[0] + 1e-9) / (1 - np.arange(n) / n + 1e-3)
+        k = lo + int(np.argmax(r[lo:hi]))
+        # (The shortest that is nearly as good: twice as long repeats as well.)
+        near = [m for m in range(lo + 1, k) if r[m] > .9 * r[k] and r[m] >= r[m - 1] and r[m] >= r[m + 1]]
+        if r[k] > .5:
+            out.append(sr / (near[0] if near else k))
+    return float(np.median(out)) if len(out) > 5 else 0.0
 
 
 def tidy(a, words):
@@ -152,7 +174,21 @@ class Maker:
     def __init__(self, kind, card="cuda", dtype=torch.float16):
         from qwen_tts import Qwen3TTSModel
         self.m = Qwen3TTSModel.from_pretrained(f"Qwen/Qwen3-TTS-12Hz-1.7B-{kind}", device_map=card, dtype=dtype, attn_implementation="sdpa")
-        self.card, self.spent, self.made = card, 0.0, 0.0
+        self.card, self.spent, self.made, self.full = card, 0.0, 0.0, 0
+        # (The sound is made of the codes a few at a time: all at once is what the card had no room for.)
+        codec = self.m.model.speech_tokenizer
+        whole = codec.decode
+
+        def by_parts(codes, *more, **kw):
+            if not isinstance(codes, list) or len(codes) <= 6:
+                return whole(codes, *more, **kw)
+            sounds, rate = [], None
+            for i in range(0, len(codes), 6):
+                w, rate = whole(codes[i:i + 6], *more, **kw)
+                sounds += list(w)
+            return sounds, rate
+
+        codec.decode = by_parts
 
     def _done(self, t, w, sr):
         out = []
@@ -162,17 +198,17 @@ class Maker:
         self.spent += time.time() - t; self.made += sum(len(q) for q in out) / RATE
         return out
 
-    @staticmethod
-    def halved(f, *lists):
+    def halved(self, f, *lists):
         """``f`` of the lists, by halves where the card has no room for all of them at once."""
         try:
             return f(*lists)
         except torch.cuda.OutOfMemoryError:
             torch.cuda.empty_cache()
+            self.full += 1
             n = len(lists[0]) // 2
             if not n:
                 raise
-        return Maker.halved(f, *[q[:n] for q in lists]) + Maker.halved(f, *[q[n:] for q in lists])
+        return self.halved(f, *[q[:n] for q in lists]) + self.halved(f, *[q[n:] for q in lists])
 
     def design(self, texts, how):
         return self.halved(self._design, texts, how)
@@ -181,19 +217,16 @@ class Maker:
         t = time.time(); w, sr = self.m.generate_voice_design(text=texts, language=["English"] * len(texts), instruct=how, max_new_tokens=300)
         return self._done(t, w, sr)
 
-    def prompt(self, a, text, who=None):
-        """A reference worked out once. ``who``: another reference whose voice it is said in (the acting of the one, the person of the other)."""
-        p = self.m.create_voice_clone_prompt(ref_audio=(np.asarray(a, np.float32), RATE), ref_text=text, x_vector_only_mode=False)[0]
-        if who is not None:
-            p.ref_spk_embedding = who.ref_spk_embedding
-        return p
+    def prompt(self, a, text):
+        """A reference worked out once."""
+        return self.m.create_voice_clone_prompt(ref_audio=(np.asarray(a, np.float32), RATE), ref_text=text, x_vector_only_mode=False)[0]
 
-    def say(self, texts, prompts, instruct=None, seconds=12):
-        return self.halved(lambda x, p, i: self._say(x, p, i if instruct else None, seconds), texts, prompts, instruct or [None] * len(texts))
+    def say(self, texts, prompts, instruct=None, seconds=12, heat=.9):
+        return self.halved(lambda x, p, i: self._say(x, p, i if instruct else None, seconds, heat), texts, prompts, instruct or [None] * len(texts))
 
-    def _say(self, texts, prompts, instruct=None, seconds=12):
-        kw = {}
+    def _say(self, texts, prompts, instruct=None, seconds=12, heat=.9):
+        kw = {"temperature": heat}
         if instruct:
-            kw["instruct_ids"] = [self.m._tokenize_texts([self.m._build_instruct_text(i)])[0] for i in instruct]
+            kw["instruct_ids"] = [self.m._tokenize_texts([self.m._build_instruct_text(i)])[0] if i else None for i in instruct]
         t = time.time(); w, sr = self.m.generate_voice_clone(text=texts, language=["English"] * len(texts), voice_clone_prompt=prompts, max_new_tokens=int(12.5 * seconds), **kw)
         return self._done(t, w, sr)

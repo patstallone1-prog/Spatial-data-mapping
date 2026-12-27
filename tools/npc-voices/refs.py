@@ -1,7 +1,9 @@
-"""One card's share of the invented people themselves (docs/182), on Kaggle: run by qwen_kaggle.py.
+"""The invented people themselves (docs/182), on Kaggle's two cards: run by qwen_kaggle.py, in this order.
 
-    CARD=0 refs.py <folder>     for each voice of jobs.json: its anchor, and a reference for every moment it is needed in
-    refs.py <folder> join       refs/refs.json out of the cards' shares, with how alike they are
+    CARD=0 refs.py <folder> anchors     every voice of need.json made up several times over, saying something calm
+    refs.py <folder> choose             one of them each: pitched as somebody of that sex and age, and unlike all the others
+    CARD=0 refs.py <folder> moods       that person in each mood they are needed in, several times over; the best kept
+    refs.py <folder> join               refs/refs.json
 """
 import json
 import os
@@ -16,67 +18,125 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sliders as S  # noqa: E402
 
 AT = Path(sys.argv[1])
-TRIES, MOODS = int(os.environ.get("KERBSIDE_TRIES", "8")), int(os.environ.get("KERBSIDE_MOODS", "6"))
-#: What speaks against a candidate, beside being unlike the anchor: wrong words; not said in the mood it is for.
-WRONG, HIGHER = 2.0, .25
+TRIES, SAID, MADE = 12, 8, 3          # (anchors; a mood said from the anchor; made up again from the description)
+WRONG, NEAREST, FLOOR = 2.0, .035, .45          # (a semitone from where the mood should be costs this much likeness)
+#: The pitch of people's ordinary talk (Hz), by sex and age.
+RANGE = {("m", "young"): (100, 170), ("m", "adult"): (85, 150), ("m", "old"): (88, 160), ("f", "young"): (175, 260), ("f", "adult"): (160, 235), ("f", "old"): (145, 235), ("f", "child"): (230, 340), ("m", "child"): (220, 330)}
+card, cards = int(os.environ.get("CARD", "0")), int(os.environ.get("CARDS", "2"))
 
 
-def main():
-    import torch
-    import qwen_voice as Q
-    card, cards, t0 = int(os.environ["CARD"]), int(os.environ.get("CARDS", "2")), time.time()
+def needed():
+    """{voice: [moods with a reference of their own]}"""
     table, need = S.table(), {}
     for voice, moment in json.loads((AT / "need.json").read_text()):
-        need.setdefault(voice, []).append(moment)
-    out = AT / "refs"
-    out.mkdir(exist_ok=True)
-    torch.manual_seed(1226 + card)
-    ears, d, share = Q.Ears(), Q.Maker("VoiceDesign"), {"anchors": {}, "moments": {}}
+        m = table["moments"][moment].get("ref", moment)
+        need.setdefault(voice, set())
+        if m != "calm":
+            need[voice].add(m)
+    return table, {v: sorted(q) for v, q in need.items()}
 
-    def heard(clips, text):
+
+def hearing(ears, Q):
+    def heard(clips, texts):
         low = Q.Ears.low(clips)
-        said, got = ears.text(low), []
-        for a, l, h in zip(clips, low, said):
-            b, words, _ = Q.tidy(a, ears.words(l, text))
-            got.append((b, Q.wrong(text, h) + (.5 if Q.fault(text, b, words, h) else 0), Q.pitch(b)))
+        said, got = ears.text(low, texts), []
+        for a, l, h, x in zip(clips, low, said, texts):
+            b, words, _ = Q.tidy(a, ears.words(l, x))
+            got.append((b, Q.wrong(x, h) + (.5 if Q.fault(x, b, words, h) else 0), Q.pitch(b)))
         return got, np.array(ears.who(Q.Ears.low([b for b, _, _ in got])))
+    return heard
 
+
+def anchors():
+    import torch
+    import qwen_voice as Q
+    table, need = needed()
+    torch.manual_seed(1226 + card)
+    t0, heard, d, out = time.time(), hearing(Q.Ears(), Q), Q.Maker("VoiceDesign"), AT / "tries"
+    out.mkdir(exist_ok=True)
     for voice in sorted(need)[card::cards]:
-        got, e = heard(d.design([Q.ANCHOR] * TRIES, [S.told(table, voice)] * TRIES), Q.ANCHOR)
-        k = int(np.argmax((e @ e.T).mean(1) - WRONG * np.array([w for _, w, _ in got])))
-        sf.write(out / f"{voice}.flac", got[k][0], Q.RATE)
-        anchor, hz = e[k], got[k][2]
-        share["anchors"][voice] = {"e": [round(float(x), 5) for x in anchor], "hz": round(hz), "wrong": got[k][1], "s": round(len(got[k][0]) / Q.RATE, 1)}
-        for i in range(0, len(need[voice]), 8 * 6 // MOODS):
-            some = need[voice][i:i + 8 * 6 // MOODS]
-            todo = [(m, table["moments"][m]["run"]) for m in some for _ in range(MOODS)]
-            clips = d.design([r for _, r in todo], [S.told(table, voice, m) for m, _ in todo])
-            for n, m in enumerate(some):
-                got, e = heard(clips[n * MOODS:(n + 1) * MOODS], table["moments"][m]["run"])
-                # (Pitched the way the moment goes, or near it: a fright said evenly is no fright.)
-                lift = table["moments"][m].get("pitch", 0)
-                off = [abs(np.log2(max(60, h) / max(60, hz)) * 12 / 6 - np.clip(lift, -1, 1.5)) for _, _, h in got]
-                k = int(np.argmax(e @ anchor - WRONG * np.array([w for _, w, _ in got]) - .05 * np.minimum(off, HIGHER * 8)))
-                sf.write(out / f"{voice}.{m}.flac", got[k][0], Q.RATE)
-                share["moments"][f"{voice}.{m}"] = {"text": table["moments"][m]["run"], "like": round(float(e[k] @ anchor), 3), "hz": round(got[k][2]), "wrong": got[k][1], "s": round(len(got[k][0]) / Q.RATE, 1)}
-        (out / f"share-{card}.json").write_text(json.dumps(share))
-        mine = [share["moments"][f"{voice}.{m}"] for m in need[voice]]
-        print(f"[{time.time() - t0:.0f}s {card}] {voice} {round(hz)} Hz; alike {np.mean([q['like'] for q in mine]):.2f} ({min(q['like'] for q in mine):.2f} at worst), wrong {sum(q['wrong'] > .1 for q in mine)} of {len(mine)}", flush=True)
+        got, e = heard(d.design([Q.ANCHOR] * TRIES, [S.told(table, voice, "calm")] * TRIES), [Q.ANCHOR] * TRIES)
+        np.savez(out / f"{voice}.npz", e=e, wrong=[w for _, w, _ in got], hz=[h for _, _, h in got], n=[len(a) for a, _, _ in got], sound=np.concatenate([a for a, _, _ in got]))
+        print(f"[{time.time() - t0:.0f}s {card}] {voice}: {[round(h) for _, _, h in got]} Hz, {sum(w > .1 for _, w, _ in got)} wrong, {np.median([len(a) for a, _, _ in got]) / Q.RATE:.1f} s", flush=True)
+
+
+def choose():
+    table, _ = needed()
+    all_ = {p.stem: np.load(p) for p in sorted((AT / "tries").glob("*.npz"))}
+    names, cost = list(all_), {}
+    for v, q in all_.items():
+        lo, hi = RANGE[table["voices"][v]["sex"], table["voices"][v]["age"]]
+        off = [max(0, np.log2(lo / max(40, h)), np.log2(max(40, h) / hi)) * 12 for h in q["hz"]]
+        cost[v] = WRONG * q["wrong"] + .08 * np.array(off)
+    pick = {v: int(np.argmin(cost[v])) for v in names}
+    for _ in range(12):
+        for v in names:
+            others = np.array([all_[u]["e"][pick[u]] for u in names if u != v])
+            near = all_[v]["e"] @ others.T
+            pick[v] = int(np.argmin(cost[v] + near.max(1) + .3 * near.mean(1)))
+    out, refs = AT / "refs", {}
+    out.mkdir(exist_ok=True)
+    e = np.array([all_[v]["e"][pick[v]] for v in names])
+    near = e @ e.T - 9 * np.eye(len(e))
+    for i, v in enumerate(names):
+        q, k = all_[v], pick[v]
+        end = np.cumsum(q["n"])
+        sf.write(out / f"{v}.flac", q["sound"][end[k] - q["n"][k]:end[k]], S.RATE)
+        refs[v] = {"e": [round(float(x), 5) for x in e[i]], "hz": round(float(q["hz"][k])), "wrong": round(float(q["wrong"][k]), 2)}
+        print(v, refs[v]["hz"], "Hz, wrong", refs[v]["wrong"], "nearest to", names[int(near[i].argmax())], round(float(near[i].max()), 2))
+    (out / "refs.json").write_text(json.dumps({"anchors": refs, "moments": {}}))
+
+
+def moods():
+    import torch
+    import qwen_voice as Q
+    table, need = needed()
+    refs = json.loads((AT / "refs" / "refs.json").read_text())["anchors"]
+    torch.manual_seed(2612 + card)
+    t0, heard, out, tries, share = time.time(), hearing(Q.Ears(), Q), AT / "refs", {}, {}
+    todo = [(v, m) for v in sorted(need)[card::cards] for m in need[v]]
+    run = lambda m: table["moments"][m]["run"]          # noqa: E731
+
+    def add(how, list_, make):
+        for i in range(0, len(list_), 24):
+            part = list_[i:i + 24]
+            got, e = heard(make(part), [run(m) for _, m in part])
+            for (v, m), (a, w, h), x in zip(part, got, e):
+                up = np.log2(max(60, h) / max(60, refs[v]["hz"])) * 12
+                like = float(x @ np.array(refs[v]["e"]))
+                tries.setdefault((v, m), []).append((like - WRONG * w - NEAREST * min(6, abs(up - table["moments"][m].get("lift", 0))), like, up, w, how, a))
+
+    d = Q.Maker("VoiceDesign")
+    add("made", [q for q in todo for _ in range(MADE)], lambda part: d.design([run(m) for _, m in part], [S.told(table, v, m) for v, m in part]))
+    del d
+    torch.cuda.empty_cache()
+    b = Q.Maker("Base")
+    p = {v: b.prompt(sf.read(out / f"{v}.flac", dtype="float32")[0], Q.ANCHOR) for v in {v for v, _ in todo}}
+    for heat in (.9, 1.1):
+        add("said", [q for q in todo for _ in range(SAID // 2)], lambda part: b.say([run(m) for _, m in part], [p[v] for v, _ in part], [S.told(table, v, m) for v, m in part], 13, heat))
+    for (v, m), all_ in tries.items():
+        score, like, up, w, how, a = max(all_, key=lambda q: q[0] - (1 if q[1] < FLOOR else 0))
+        ok = like >= FLOOR and w < .3
+        if ok:          # (else the mood is told in words from the anchor)
+            sf.write(out / f"{v}.{m}.flac", a, S.RATE)
+        share[f"{v}.{m}"] = {"text": run(m), "like": round(like, 3), "up": round(float(up), 1), "how": how if ok else "told", "of": {k: round(float(np.mean([q[1] for q in all_ if q[4] == k])), 2) for k in ("made", "said")}}
+    (out / f"share-{card}.json").write_text(json.dumps(share))
+    print(f"[{time.time() - t0:.0f}s {card}] {len(todo)} moods; {b.spent:.0f} s for {b.made:.0f} s of sound; too big {b.full} times", flush=True)
 
 
 def join():
-    out, all_ = AT / "refs", {"anchored": True, "anchors": {}, "moments": {}}
+    out = AT / "refs"
+    refs = json.loads((out / "refs.json").read_text())
     for path in sorted(out.glob("share-*.json")):
-        for k, v in json.loads(path.read_text()).items():
-            all_[k].update(v)
+        refs["moments"].update(json.loads(path.read_text()))
         path.unlink()
-    (out / "refs.json").write_text(json.dumps(all_))
-    names = list(all_["anchors"])
-    e = np.array([all_["anchors"][n]["e"] for n in names])
-    near = e @ e.T - 9 * np.eye(len(e))
-    for i, n in enumerate(names):
-        print(n, all_["anchors"][n]["hz"], "Hz, nearest to", names[int(near[i].argmax())], round(float(near[i].max()), 2))
+    (out / "refs.json").write_text(json.dumps(refs))
+    by = {}
+    for k, q in refs["moments"].items():
+        by.setdefault(k.split(".")[1], []).append(q)
+    for m, l in by.items():
+        print(f"{m:9s} like {np.mean([q['like'] for q in l]):.2f} (lowest {min(q['like'] for q in l):.2f}), up {np.mean([q['up'] for q in l]):+.1f} semitones, " + ", ".join(f"{h} {sum(q['how'] == h for q in l)}" for h in ("said", "made", "told")), "| all tries:", {h: round(float(np.mean([q["of"][h] for q in l])), 2) for h in ("made", "said")})
 
 
 if __name__ == "__main__":
-    join() if sys.argv[2:] == ["join"] else main()
+    {"anchors": anchors, "choose": choose, "moods": moods, "join": join}[sys.argv[2]]()
