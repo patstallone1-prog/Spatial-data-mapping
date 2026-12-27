@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "../tools/unreal/node_modules/three/build/three.module.js";
 import clip from "../docs/vendor/polygon-clipping-0.15.7/index.mjs";
-import { OUTLINE, finishPlan, inShapes, outlineLines, planLine, roadwayRings } from "../docs/street-outline.mjs";
+import { OUTLINE, finishPlan, inShapes, lotStrips, outlineLines, planLine, roadwayRings } from "../docs/street-outline.mjs";
 import { cornerKerb, cornerWalk } from "../docs/street-corners.mjs";
 import { inConvex } from "../docs/crossing-ramps.mjs";
 
@@ -15,7 +15,7 @@ function junction(arms, { deep = 3, pads = [], paved = null, kerb = true, nodes 
   const edges = roadwayRings(clip, arms, nodes, [0, 0]), road = edges.road, segs = edges.flatMap(({ ring, edge }) => ring.map((p, i) => [p, ring[(i + 1) % ring.length], edge[i]])).filter((s) => !s[2]);
   const far = (x, z) => Math.min(...segs.map(([a, b]) => { const u = [b[0] - a[0], b[1] - a[1]], L = u[0] ** 2 + u[1] ** 2 || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * u[0] + (z - a[1]) * u[1]) / L)); return Math.hypot(x - a[0] - u[0] * t, z - a[1] - u[1] * t); }));
   const laid = paved || ((x, z) => !inShapes(x, z, road) && far(x, z) < deep && far(x, z) > (Math.hypot(x, z) > 14 ? 0.15 : 0));
-  const world = { pads, ramps: [], road, clip, strips: [], thorns: [], paved: laid, island: () => false, onKerb: (x, z) => kerb && Math.hypot(x, z) > 14 && far(x, z) < 0.1,
+  const world = { pads, ramps: [], road, clip, strips: [], thorns: [], paved: laid, island: () => false, opening: () => false, onKerb: (x, z) => kerb && Math.hypot(x, z) > 14 && far(x, z) < 0.1,
     walkDepth: (x, z, nx, nz) => { let last = 0; for (let d = 0.3; d < 7 && d - last < 1.5; d += 0.1) if (laid(x + nx * d, z + nz * d)) last = d; return last; } };
   const said = {}, plans = outlineLines(edges).flatMap(({ line, closed }) => planLine(line, closed, world, OUTLINE, said)).map((p) => finishPlan(p, triangulate, { road }));
   return { plans, road, world, said };
@@ -67,6 +67,13 @@ test("no walk is made where none was, nor on a thorn between two roads", () => {
   assert.ok(junction(roads, { nodes: [] }).plans.every((p) => p.path.every(({ p: q }) => Math.abs(q[1]) > 1.4)));
 });
 
+test("a stretch with no kerb gets one, and a chunk missing from a walk is closed", () => {
+  const street = [[[-60, 0, 5], [60, 0, 5]]], hole = (x) => x > -3 && x < 3, walk = (x, z) => Math.abs(z) > 5.15 && Math.abs(z) < 8 && !(z > 0 && hole(x));
+  const { plans } = junction(street, { nodes: [], paved: walk });
+  assert.equal(plans.filter((p) => p.K[1] > 0 && p.path.some((q) => hole(q.p[0]))).length, 1);
+  assert.ok(plans.every((p) => p.turns.length === 0));
+});
+
 test("a small island people cross to is paved whole, its kerb closed", () => {
   const ring = [[-20, -10, 4], [20, -10, 4], [0, 18, 4], [-20, -10, 4]], pad = [[-1, -5.8], [1, -5.8], [1, -5.2], [-1, -5.2]];
   const { plans } = junction([ring], { nodes: [], paved: (x, z) => Math.abs(x) < 2 && z > -6 && z < -4, pads: [pad], kerb: false });
@@ -74,4 +81,14 @@ test("a small island people cross to is paved whole, its kerb closed", () => {
   assert.ok(whole, "laid whole");
   const [a, b] = [whole.path[0].p, whole.path.at(-1).p];
   assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.02, "the kerb closes");
+});
+
+test("the walk is carried back to the lot behind it, over a strip and not over a yard's width", () => {
+  const road = [[[-20, 0, 5], [20, 0, 5]]], z0 = (d) => (x, z) => z > 5.15 && z < 5 + d;
+  const strips = (lotFrom) => lotStrips(road, { paved: z0(3), lot: (x, z) => z > lotFrom && x > -15, refused: () => false });
+  const got = strips(9), sum = got.reduce((s, q) => s + area(q), 0);
+  assert.ok(got.every((q) => q.every(([, z]) => z > 7.8 && z < 9.2)));
+  assert.ok(Math.abs(sum - 36 * 1.1) < 5, `${sum}`);
+  assert.equal(strips(10.2).length, 0);
+  assert.equal(strips(8.05).length, 0);
 });

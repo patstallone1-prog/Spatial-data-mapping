@@ -14,6 +14,8 @@ export const OUTLINE = {
   flat_m: 0.12,                         // the outline's points nearer a straight line than this go
   jog_m: 1.6, taper_m: 3,               // a step in a street's width no wider than this is drawn out to a taper
   slit_m: 1.2,
+  bare_m: 0.6,                          // walk without a kerb, this much of it, gets one
+  chunk_m: 11,                          // a hole in the street's walk no longer than this is closed
   thorn_m: 9,                           // ground without a walk between two road lines, no longer than this, is roadway
   walked: 0.3,                          // a piece is laid where a walk was, along this share of it at least
  
@@ -138,7 +140,8 @@ export function plainLine(line, C = OUTLINE) {
  *   pads: [[x, z] x 4]; ramps: [{ shape }]; walkDepth(x, z, nx, nz) how deep the walk is there (0: none);
  *   road: the roadway's shapes ([[ring, hole...]...]); clip: polygon-clipping;
  *   paved(x, z) whether walk is laid there; strips: list to put what is to be cleared between the pieces;
- *   onKerb(x, z) whether the old kerb lies there within ``same_m``; island(x, z) whether a median or an island stands there.
+ *   onKerb(x, z) whether the old kerb lies there within ``same_m``; opening(x, z) whether a lane or a lot's way in crosses the walk there;
+ *   island(x, z) whether a median or an island stands there.
  * Returns plans for street-corners.mjs: { path: [{ p, n, turn }], pieces, wedge, clear, turns, K, ... }.
  */
 export function planLine(line, closed, world, C = OUTLINE, said = {}) {
@@ -195,6 +198,23 @@ export function planLine(line, closed, world, C = OUTLINE, said = {}) {
   };
   const straight = (i, from, to) => { const k = Math.max(1, Math.ceil((to - from) / C.station_m)); for (let j = 0; j <= k; j += 1) lay(add(at(i), u[i], from + (to - from) * j / k), into[i], i, false); };
   for (let i = 0; i < sides; i += 1) { straight(i, turns[i % n]?.T || 0, L[i] - (turns[(i + 1) % n]?.T || 0)); if (i + 1 < sides || closed) round(turns[(i + 1) % n]); }
+  // Where the street has a walk and no kerb to be seen, or a chunk of its walk is missing, though it does not turn.
+  const behind = (q) => world.paved(...add(q.p, q.n, 0.4)) || world.paved(...add(q.p, q.n, 1)), walks = path.map(behind);
+  const faults = path.map((q, i) => (walks[i] ? !(world.onKerb(...q.p) && !world.paved(...add(q.p, q.n, 0.06))) : null));
+  for (let i = 0; i < path.length; i += 1) {
+    if (faults[i] !== null) continue;
+    let j = i; while (j < path.length && faults[j] === null) j += 1;
+    // (A chunk: walk on both sides of it, and no lane or lot's way in.)
+    const chunk = i > 0 && j < path.length && path[j].s - path[i - 1].s <= C.chunk_m && !path.slice(i, j).some((q) => world.opening(...add(q.p, q.n, 0.8)));
+    for (let k = i; k < j; k += 1) faults[k] = chunk;
+    i = j;
+  }
+  for (let i = 0; i < path.length; i += 1) {
+    if (!faults[i]) continue;
+    let j = i; while (j + 1 < path.length && faults[j + 1]) j += 1;
+    if (path[j].s - path[i].s >= C.bare_m) spans.push({ t: null, hole: !walks[(i + j) >> 1], from: path[i].s, to: path[j].s, V: path[(i + j) >> 1].p });
+    i = j;
+  }
   if (!spans.length) return [];
   // How far each turn's piece goes: past every ramp that stands on it, then on to where the old kerb lies on this line.
   const whole = path[path.length - 1].s, near = (p) => { let best = null, d = 1.2; for (const q of path) { const e = Math.hypot(...sub(p, q.p)); if (e < d) { d = e; best = q; } } return best; };
@@ -213,12 +233,12 @@ export function planLine(line, closed, world, C = OUTLINE, said = {}) {
       // (The kerb seen, not one the old walk was laid over.)
       on = world.onKerb(...p) && !world.paved(...add(p, nn, 0.06)) && [0.35, 0.9].every((d) => world.paved(...add(p, nn, d))) && !ramps.some(([a, b]) => e > a && e < b) ? on + 1 : 0;
       if (on >= 4) return held(e - dir * 0.35);
-      if (world.walkDepth(...p, ...nn) > 0.4) walked = e;
+      if (behind({ p, n: nn })) walked = e;
     }
     // (No kerb of the street's own on this line: the piece brings it, as far as there is a walk or a piece goes.)
     return held(walked);
   };
-  let pieces = spans.filter(({ t }) => !world.mine || world.mine(...t.V)).map((q) => ({ from: end(q.from, -1), to: end(q.to, 1), spans: [q] })).sort((a, b) => a.from - b.from);
+  let pieces = spans.filter(({ t, V }) => !world.mine || world.mine(...(t ? t.V : V))).map((q) => ({ from: end(q.from, -1), to: end(q.to, 1), spans: [q] })).sort((a, b) => a.from - b.from);
   pieces = pieces.reduce((l, q) => { const p = l[l.length - 1]; if (p && q.from < p.to + 0.8) { p.to = Math.max(p.to, q.to); p.spans.push(...q.spans); } else l.push(q); return l; }, []);
   // Between the pieces the street keeps its own kerb: what walk stands out in the road in front of it is cleared.
   const strips = [];
@@ -237,22 +257,26 @@ export function planLine(line, closed, world, C = OUTLINE, said = {}) {
     const mine = [cut(piece.from), ...path.filter((q) => q.s > piece.from + 0.03 && q.s < piece.to - 0.03), cut(piece.to)];
     if (mine.length < 3) continue;
     // (Road again a few steps behind the kerb: a median or an island, which has its own builder.)
-    const behind = mine.filter((q) => [1, 2, 3].some((d) => inShapes(...add(q.p, q.n, d), world.road)) || world.island(...add(q.p, q.n, 1))).length;
-    if (!all && behind > mine.length * 0.5) { no("island", mine[mine.length >> 1].p); continue; }
+    const across = mine.filter((q) => [1, 2, 3].some((d) => inShapes(...add(q.p, q.n, d), world.road)) || world.island(...add(q.p, q.n, 1))).length;
+    if (!all && across > mine.length * 0.5) { no("island", mine[mine.length >> 1].p); continue; }
     // Each side's depth: the middle one of the walk's depths along it.
     const order = [...new Set(mine.map((q) => q.side))], depth = new Map();
     for (const side of order) {
-      const got = mine.filter((q) => q.side === side && !q.turn).map((q) => world.walkDepth(...q.p, ...into[side])).filter((d) => d > 0.4).sort((a, b) => a - b);
+      const got = mine.filter((q) => q.side === side && !q.turn).filter((q, i, l) => l.length < 7 || i % 3 === 1).map((q) => world.walkDepth(...q.p, ...into[side])).filter((d) => d > 0.4).sort((a, b) => a - b);
       depth.set(side, got.length ? Math.max(C.depth_least_m, Math.min(C.depth_most_m, got[got.length >> 1])) : null);
     }
-    const known = [...depth.values()].filter(Boolean), has = mine.filter((q) => world.walkDepth(...q.p, ...q.n) > 0.4).length;
+    const known = [...depth.values()].filter(Boolean), has = mine.filter(behind).length;
     if (all && !known.length) known.push(2);
-    if (!known.length || (!all && has < mine.length * C.walked)) { no("no walk", mine[mine.length >> 1].p); continue; }
-    for (const side of order) if (!depth.get(side)) depth.set(side, Math.min(...known, 2.4));
+    // (A hole in the walk is as deep as the walk on either side of it.)
+    const hole = piece.spans.every((q) => q.hole);
+    if (hole && !known.length) for (const e of [piece.from - 0.8, piece.to + 0.8]) if (e > 0 && e < whole) { const { p, n: nn } = placeAt(e), d = world.walkDepth(...p, ...nn); if (d > 0.4) known.push(Math.max(C.depth_least_m, Math.min(C.depth_most_m, d))); }
+    if (!known.length || (!all && !hole && has < mine.length * C.walked)) { no("no walk", mine[mine.length >> 1].p); continue; }
+    for (const side of order) if (!depth.get(side)) depth.set(side, hole ? Math.min(...known) : Math.min(...known, 2.4));
     // The walk: a band behind each step of the kerb, joined, and none of it where the road is. Laid so it cannot cross
     // itself and cannot stand in the road, however sharp the corner and however deep its walks.
     const bands = [], fills = [], kerbs = [], deep = (q) => depth.get(q.side), corner = new Set();
     for (const { t } of piece.spans) {
+      if (!t) continue;
       const arc = mine.filter((q) => q.turn && Math.hypot(...sub(q.p, t.centre)) < t.r + 0.01);
       if (t.out < 0 && arc.length > 1) {
         // (The inside of the corner: each side's band goes on to the point, and the round is cut off both.)
@@ -286,6 +310,7 @@ export function planLine(line, closed, world, C = OUTLINE, said = {}) {
     if (!walk.length) { no("no room for a walk", mine[mine.length >> 1].p); continue; }
     const wedge = [], corners = [], mid = mine[mine.length >> 1];
     for (const { t } of piece.spans) {
+      if (!t) continue;
       const arc = mine.filter((q) => q.turn && Math.hypot(...sub(q.p, t.centre)) < t.r + 0.01);
       if (!arc.length) continue;
       const reach = (q) => (t.out < 0 ? add(q.p, q.n, 0.04) : add(q.p, q.n, 0.04)), tip = t.out < 0 ? add(t.V, t.m, -0.06 / Math.cos(t.bend / 2)) : null;
@@ -295,7 +320,7 @@ export function planLine(line, closed, world, C = OUTLINE, said = {}) {
     }
     // (Its ramps are the ones made on this kerb.)
     const mineRamps = made.filter((r) => r.s > piece.from && r.s < piece.to);
-    plans.push({ ramps: mineRamps, K: mid.p, path: mine.map(({ p, n: nn, turn }) => ({ p, n: nn, turn })), walk, wedge, turns: corners, radius: Math.min(...piece.spans.map((q) => q.t.r)), length: piece.to - piece.from, closed: Boolean(all) });
+    plans.push({ ramps: mineRamps, K: mid.p, path: mine.map(({ p, n: nn, turn }) => ({ p, n: nn, turn })), walk, wedge, turns: corners, radius: Math.min(...piece.spans.filter((q) => q.t).map((q) => q.t.r), 99), length: piece.to - piece.from, closed: Boolean(all) });
   }
   return plans;
 }
@@ -355,4 +380,53 @@ export function finishPlan(plan, triangulate, { street_m = 5, island = () => fal
     plan.clear.push(...convex([[add(a.p, a.n, lip), add(b.p, b.n, lip), add(b.p, b.n, -out), add(a.p, a.n, -out)]]));
   }
   return plan;
+}
+
+export const LOT = {
+  step_m: 1, walk_most_m: 8, probe_m: 0.1,
+  gap_m: 1.5, gap_least_m: 0.25,        // the walk is carried back to the lot over a strip this wide
+  bend_m: 0.5,                          // two steps whose edges lie further apart than this are two strips
+  lap_m: 0.03,
+};
+/**
+ * The strip between a street's walk and the lots behind it: the walk stopped short of the property line and only low
+ * concrete lay there, a ditch a step deep and a metre wide. ``roads``: [[x, z, half]...] each; ``world``: paved(x, z) the
+ * walk, lot(x, z) a lot's ground or a building, refused(x, z) roadway or an island. Returns quads, the walk's side first.
+ */
+export function lotStrips(roads, world, L = LOT) {
+  const quads = [];
+  for (const pts of roads) for (const side of [1, -1]) for (let i = 1; i < pts.length; i += 1) {
+    const [ax, az, ha] = pts[i - 1], [bx, bz, hb] = pts[i], span = Math.hypot(bx - ax, bz - az);
+    if (span < 0.2) continue;
+    const u = [(bx - ax) / span, (bz - az) / span], n = [-u[1] * side, u[0] * side], steps = Math.max(1, Math.round(span / L.step_m));
+    const at = (t, d) => { const h = ha + (hb - ha) * t / span + d; return [ax + u[0] * t + n[0] * h, az + u[1] * t + n[1] * h]; };
+    const probe = (t) => {
+      let walk = 0;
+      for (let d = 0.3; d <= L.walk_most_m; d += L.probe_m) {
+        const p = at(t, d);
+        if (world.paved(...p)) { walk = d; continue; }
+        if (!walk) { if (d > 1.5) return null; continue; }
+        if (world.refused(...p) || d - walk > L.gap_m) return null;
+        if (world.lot(...p)) return d - walk > L.gap_least_m ? [walk, d] : null;
+      }
+      return null;
+    };
+    const got = Array.from({ length: steps }, (_, k) => probe((k + 0.5) * span / steps));
+    for (let k = 0; k < steps; k += 1) {
+      if (!got[k]) continue;
+      let m = k; while (m + 1 < steps && got[m + 1] && Math.abs(got[m + 1][0] - got[m][0]) < L.bend_m && Math.abs(got[m + 1][1] - got[m][1]) < L.bend_m) m += 1;
+      // (On past its ends by its own width, over ground nothing is laid on: the square behind a corner.)
+      let from = k * span / steps, to = (m + 1) * span / steps;
+      const w0 = got[k][1] - got[k][0], w1 = got[m][1] - got[m][0], open = (t, g) => { const p = at(t, (g[0] + g[1]) / 2); return !world.paved(...p) && !world.lot(...p) && !world.refused(...p); };
+      if (k === 0 || !got[k - 1]) { let e = 0; while (e < w0 && open(from - e - 0.1, got[k])) e += 0.1; from -= e; }
+      if (m === steps - 1 || !got[m + 1]) { let e = 0; while (e < w1 && open(to + e + 0.1, got[m])) e += 0.1; to += e; }
+      for (let q = k; q <= m; q += 1) {
+        const t0 = q === k ? from : q * span / steps, t1 = q === m ? to : (q + 1) * span / steps, mean = (a, b, j) => (a && b && Math.abs(a[j] - b[j]) < L.bend_m ? (a[j] + b[j]) / 2 : null);
+        const near = (j, e) => (e ? mean(got[q], q < m ? got[q + 1] : null, j) : mean(got[q], q > k ? got[q - 1] : null, j)) ?? got[q][j];
+        quads.push([at(t0, near(0, 0) - L.lap_m), at(t1, near(0, 1) - L.lap_m), at(t1, near(1, 1) + L.lap_m), at(t0, near(1, 0) + L.lap_m)]);
+      }
+      k = m;
+    }
+  }
+  return quads;
 }

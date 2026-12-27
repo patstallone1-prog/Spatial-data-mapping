@@ -31,7 +31,7 @@ const letDown = (x, z, y) => { let low = y; for (const d of lows.get(lk(x, z)) |
 //: Where a surface is, by 5 cm: a bit a cell, a sheet a tile.
 const C = 0.05, SHEET = 5000, sheet = () => { const m = new Map(), at = (i, j) => `${Math.floor(i / SHEET)}:${Math.floor(j / SHEET)}`, bit = (i, j) => (i - Math.floor(i / SHEET) * SHEET) * SHEET + j - Math.floor(j / SHEET) * SHEET;
   return { add: (i, j) => { const k = at(i, j); let b = m.get(k); if (!b) m.set(k, b = new Uint8Array(SHEET * SHEET / 8)); const n = bit(i, j); b[n >> 3] |= 1 << (n & 7); }, has: (x, z) => { const i = Math.floor(x / C), j = Math.floor(z / C), b = m.get(at(i, j)); if (!b) return false; const n = bit(i, j); return Boolean(b[n >> 3] & (1 << (n & 7))); } }; };
-const raster = { walk: sheet(), road: sheet() };
+const raster = { walk: sheet(), road: sheet(), lot: sheet() };
 const fill = (set, p) => {
   const [ax, , az, bx, , bz, cx, , cz] = p, den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(den) < 1e-9) return;
   for (let i = Math.floor(Math.min(ax, bx, cx) / C); i <= Math.floor(Math.max(ax, bx, cx) / C); i += 1) for (let j = Math.floor(Math.min(az, bz, cz) / C); j <= Math.floor(Math.max(az, bz, cz) / C); j += 1) {
@@ -62,7 +62,7 @@ for (const key of wanted) {
       for (const k of [1, 4, 7]) p[t + k] = surface === "kerb" && Math.max(p[t + 1], p[t + 4], p[t + 7]) - low > 0.02 ? ROAD + Math.min(0.126, p[t + k] - low) : flat(surface, p[t + k]);
       if (/^(walk|walk_narrow|kerb|tactile_warning)$/.test(surface)) for (const k of [0, 3, 6]) if (p[t + k + 1] > ROAD + 0.03) p[t + k + 1] = letDown(p[t + k], p[t + k + 2], p[t + k + 1]);
       const q = p.slice(t, t + 9);
-      if (/^walk(_narrow)?$/.test(surface)) fill(raster.walk, q); else if (surface === "road") fill(raster.road, q);
+      if (/^walk(_narrow)?$/.test(surface)) fill(raster.walk, q); else if (surface === "road") fill(raster.road, q); else if (/^(plaza|parking_lot|yard|lawn|backyard|front_walk|service_yard|neutral_ground|inferred:)/.test(surface)) fill(raster.lot, q);
     }
     if (["walk", "walk_narrow", "kerb", "road", "tactile_warning"].includes(surface)) meshOf(surface, p); else rest.push([surface, p]);
   }
@@ -100,6 +100,7 @@ const cut = (a, b) => { const i = source.indexOf(a), j = source.indexOf(b, i); i
 const code = `const crossingRampStats = { cut: 0 };\n${cut("function* crossingRampCutSteps", "//: A ramp's walk in its own mesh")}\n${cut("const rampMaterials = new Map();", "//: How far under a drop")}\n${cut("function trianglesOutOfRamps", "//: A ramp is its own surface")}\n`
   + `${cut("const STREET_CORNER_PLANS = [];", "// (globalThis.__kerbsideStreetCorners")}\nconst steps = layStreetCornersSteps(); let r = steps.next(); while (!r.done) r = steps.next();\nreturn { stats: streetCornerStats, plans: STREET_CORNER_PLANS };`;
 if (process.env.BEFORE) cornerLegs.length = 0;      // (as laid before, in the same flat world)
+if (!process.env.BEFORE) for (const [a, b, c, d] of STREET_OUTLINE.lotStrips(page.streetRoads().roads.filter((r) => r.some(([x, z]) => nearOwn(x, z))), { paved: (x, z) => raster.walk.has(x, z), lot: (x, z) => raster.lot.has(x, z) && !raster.walk.has(x, z), refused: (x, z) => raster.road.has(x, z) })) { const up = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) > 0; meshOf("walk", (up ? [a, c, b, a, d, c] : [a, b, c, a, c, d]).flatMap(([x, z]) => [x, WALK, z])); }
 const { stats, plans } = new Function(...Object.keys(page), code)(...Object.values(page));
 console.log(JSON.stringify({ ...stats, at: undefined })); for (const [x, z, why] of stats.at.slice(0, 40)) console.log(" left as laid", x, z, why);
 // ---- and out again, as ground-shapes tiles ----

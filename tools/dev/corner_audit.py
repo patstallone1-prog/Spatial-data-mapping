@@ -22,7 +22,7 @@ import numpy as np
 
 PX, HALF = 0.05, 9.0
 LIMITS = {"out": 0.08, "pit": 0.15, "gap": 0.4, "step": 0.6}
-NONE, ROAD, WALK, KERB, LOW, OTHER, PAD = range(7)
+NONE, ROAD, WALK, KERB, LOW, OTHER, PAD, ISLE = range(8)      # (ISLE: a median or a refuge, its own builder's)
 
 
 def kind(surface: str) -> int | None:
@@ -30,7 +30,9 @@ def kind(surface: str) -> int | None:
         return LOW
     if surface.startswith("tactile"):
         return PAD
-    if surface.startswith(("walk", "front_walk", "plaza", "tree_pit", "driveway", "median", "island")):
+    if surface.startswith(("median", "island")):
+        return ISLE
+    if surface.startswith(("walk", "front_walk", "plaza", "tree_pit", "driveway")):
         return WALK
     if surface.startswith(("kerb", "curb")):
         return KERB
@@ -153,6 +155,7 @@ def measure(corner: dict, tiles: Tiles):
     if got is None:
         return "outside"
     top, what = picture(*got, *K)
+    what[what == ISLE] = WALK
     n = len(top)
     gz, gx = np.meshgrid((np.arange(n) + 0.5) * PX - HALF, (np.arange(n) + 0.5) * PX - HALF, indexing="ij")
     ia, ib = gx * a[2][0] + gz * a[2][1], gx * b[2][0] + gz * b[2][1]      # into the walk from each kerb line

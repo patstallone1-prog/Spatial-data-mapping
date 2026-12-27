@@ -47,19 +47,27 @@ for (const { x, z } of places) {
 }
 // Within a few steps of a corner the streets are their own legs, straight from the junction's middle: the drawn road there
 // has the old corner's patches in it.
-const near = (x, z) => x > gx0 + R && x < gx1 - R && z > gz0 + R && z < gz1 - R, legs = new Map(), middles = [];
-for (const c of D.corners) {
-  if (near(c.x, c.z) || c.island) continue;
-  for (const [l, o] of [[c.a, c.b], [c.b, c.a]]) {
-    // (The road is on the other street's side of neither: it lies away from the block, against both ways out.)
-    const side = Math.sign(-l.dz * o.dx + l.dx * o.dz) || 1, n = [l.dz * side, -l.dx * side], m = [c.x - l.dx * l.at + n[0] * l.inner, c.z - l.dz * l.at + n[1] * l.inner], key = `${l.id}:${m.map((v) => Math.round(v)).join(":")}`;
-    if (!legs.has(key)) { const far = Math.min(24, l.length); legs.set(key, [[m[0], m[1], l.inner], [m[0] + l.dx * far, m[1] + l.dz * far, l.inner]]); }
-    if (!middles.some((q) => Math.hypot(q[0] - m[0], q[1] - m[1]) < 1)) middles.push([m[0], m[1], l.inner]);
-  }
+// A corner whose legs do not cover the ground the drawn road does (a bend, a leg that is no straight line) keeps the drawn.
+const inside = (x, z) => x > gx0 + R && x < gx1 - R && z > gz0 + R && z < gz1 - R, round = (r) => r.map((p) => p.map((v) => Math.round(v * 1000) / 1000));
+const disc = (x, z, r) => [round(Array.from({ length: 16 }, (_, i) => [x + Math.cos(i * Math.PI / 8) * r, z + Math.sin(i * Math.PI / 8) * r]))];
+const ringArea = (r) => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - p[1] * q[0]; }, 0)) / 2, size = (m) => m.reduce((s, [o, ...h]) => s + ringArea(o) - h.reduce((t, r) => t + ringArea(r), 0), 0);
+const box = (p) => p[0].reduce((b, [x, z]) => [Math.min(b[0], x), Math.min(b[1], z), Math.max(b[2], x), Math.max(b[3], z)], [1e9, 1e9, -1e9, -1e9]), boxes = rings.map(box);
+const legsOf = (c) => [[c.a, c.b], [c.b, c.a]].map(([l, o]) => {
+  const side = Math.sign(-l.dz * o.dx + l.dx * o.dz) || 1, n = [l.dz * side, -l.dx * side], m = [c.x - l.dx * l.at + n[0] * l.inner, c.z - l.dz * l.at + n[1] * l.inner], far = Math.min(24, l.length);
+  return [[m[0], m[1], l.inner], [m[0] + l.dx * far, m[1] + l.dz * far, l.inner]];
+});
+const quad = ([a, b]) => { const u = [b[0] - a[0], b[1] - a[1]], L = Math.hypot(...u) || 1, n = [-u[1] / L * a[2], u[0] / L * a[2]]; return [round([[a[0] + n[0], a[1] + n[1]], [b[0] + n[0], b[1] + n[1]], [b[0] - n[0], b[1] - n[1]], [a[0] - n[0], a[1] - n[1]]])]; };
+const list = D.corners.filter((c) => !inside(c.x, c.z) && !c.island && Math.min(c.a.length, c.b.length) > 1), sure = [];
+for (const c of list) {
+  const about = disc(c.x, c.z, 11), mine = rings.filter((_, i) => boxes[i][0] < c.x + 11 && boxes[i][2] > c.x - 11 && boxes[i][1] < c.z + 11 && boxes[i][3] > c.z - 11), by = list.filter((d) => Math.hypot(d.x - c.x, d.z - c.z) < 40);
+  try {
+    const drawnHere = clip.intersection(clip.union(...mine), about), legs = by.flatMap(legsOf), made = clip.intersection(clip.union(...legs.map(quad), ...legs.map(([m]) => disc(m[0], m[1], m[2]))), about);
+    if (size(clip.xor(drawnHere, made)) < 9) sure.push(c);
+  } catch { /* kept as drawn */ }
 }
-const disc = (x, z, r) => [Array.from({ length: 16 }, (_, i) => [x + Math.cos(i * Math.PI / 8) * r, z + Math.sin(i * Math.PI / 8) * r])], corners = D.corners.filter((c) => !near(c.x, c.z) && !c.island);
-const clean = rings.flatMap((poly) => { const at = poly[0].reduce((m, p) => [m[0] + p[0] / poly[0].length, m[1] + p[1] / poly[0].length], [0, 0]), mine = corners.filter((c) => Math.hypot(c.x - at[0], c.z - at[1]) < R * 2); try { return clip.difference(poly, ...mine.map((c) => disc(c.x, c.z, 11))).map((q) => q.map((r) => r.slice(0, -1))); } catch { return [poly]; } });
-roads.push(...legs.values()); for (const m of middles) ends.set(`${m[0]}:${m[1]}`, Object.assign(m, { n: 2 }));
+for (const c of sure) for (const leg of legsOf(c)) { roads.push(leg); ends.set(leg[0].join(":"), Object.assign([...leg[0]], { n: 2 })); }
+const clean = rings.flatMap((poly, i) => { const mine = sure.filter((c) => boxes[i][0] < c.x + 11 && boxes[i][2] > c.x - 11 && boxes[i][1] < c.z + 11 && boxes[i][3] > c.z - 11); if (!mine.length) return [poly]; try { return clip.difference(poly, ...mine.map((c) => disc(c.x, c.z, 11))).map((q) => q.map((r) => r.slice(0, -1))); } catch { return [poly]; } });
+console.log(JSON.stringify({ corners: list.length, straight: sure.length }));
 rings.splice(0, rings.length, ...clean);
 writeFileSync(resolve(from, "roads.json"), JSON.stringify({ roads, nodes: [...ends.values()].filter((e) => e.n > 1).map((e) => [...e]), rings }));
 console.log(JSON.stringify({ roads: roads.length, places: places.length, rings: rings.length, failed: bad }));
