@@ -1,7 +1,7 @@
 // What lay at a corner before, taken away, and the corner's meshes put together (docs/street-corners.mjs, docs/184).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CutGrid, cutAwaySteps, inGrid, joinBlocks, joinConvex, meshBlock } from "../docs/street-corners.mjs";
+import { CutGrid, coveredStripes, cutAwaySteps, inGrid, joinBlocks, joinConvex, meshBlock } from "../docs/street-corners.mjs";
 
 const run = (steps) => { let r; while (!(r = steps.next()).done); return r.value; };
 const grid = (...rings) => { const g = new CutGrid(); rings.forEach((r) => g.add(r)); return g; };
@@ -73,4 +73,17 @@ test("corners are kept once: a walk's squares share theirs, and a cut leaves non
 test("a point is in a ring of the grid whichever way round the ring runs, and in none beside it", () => {
   const g = grid(box(0, 0, 10, 4), box(20, 0, 24, 4).reverse());
   for (const [x, z, is] of [[5, 2, true], [9.9, 3.9, true], [22, 2, true], [15, 2, false], [5, 4.1, false], [-0.1, 2, false], [500, 500, false]]) assert.equal(inGrid(g, x, z), is, `${x}, ${z}`);
+});
+
+test("a crosswalk's stripe that a corner covers a good part of goes whole, one it only touches is cut", () => {
+  // A crosswalk 3 m wide, 10 m long to the north-east; its stripes 0.86 m apart. The corner lies over most of the first, half of the second and a tip of the third.
+  const c = Math.SQRT1_2, at = (s, w) => [c * s - c * w, c * s + c * w], P = [], U = [], I = [];
+  for (let i = 0; i <= 10; i += 1) for (const w of [0, 3]) { const [x, z] = at(i, w); P.push(x, 0, z); U.push(i / 0.86 + 4, w / 3); }
+  for (let i = 0; i < 10; i += 1) { const a = i * 2; I.push(a, a + 1, a + 3, a, a + 3, a + 2); }
+  for (const turned of [false, true]) {
+    const ring = [at(-1, -0.5), at(2.0, -0.5), at(1.2, 1.6), at(0.2, 2.8), at(-1, 2.8)];
+    const got = run(coveredStripes(P, U, I, P.length / 3, grid(turned ? ring.reverse() : ring))), whole = (k) => got.some((r) => [0.2, 1.5, 2.8].every((w) => inGrid(grid(r), ...at((k + 0.25) * 0.86, w))));
+    assert.deepEqual([0, 1, 2, 3].map(whole), [true, true, false, false]);
+    for (const r of got) assert.ok(![2, 3, 4].some((k) => [0.05, 0.45].some((f) => inGrid(grid(r), ...at((k + f) * 0.86, 1.5)))), "no other stripe is touched");
+  }
 });

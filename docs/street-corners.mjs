@@ -160,6 +160,30 @@ export function inGrid(grid, x, z) {
   }
   return false;
 }
+//: A crosswalk's stripes that the new walk covers a good part of, whole: what was left of one stuck out beside the corner
+//: as a white stub. A crosswalk is one ribbon with its stripes in the picture, one to each whole step of ``u`` and across
+//: all of ``v`` (0 to 1), so a stripe's outline follows from any triangle on it. ``bar``: where in the step the paint is.
+export function* coveredStripes(P, U, I, count, grid, { share = 0.25, bar = [0, 0.5] } = {}) {
+  const rings = [], asked = new Set(), n = (I ? I.length : count) / 3;
+  if (!grid.cells.size) return rings;
+  for (let t = 0; t < n; t += 1) {
+    if (t % 4096 === 4095) yield;
+    const v = [0, 1, 2].map((k) => (I ? I[t * 3 + k] : t * 3 + k)), p = v.map((i) => [P[i * 3], P[i * 3 + 2]]), q = v.map((i) => [U[i * 2], U[i * 2 + 1]]);
+    if (![...p, [(p[0][0] + p[1][0] + p[2][0]) / 3, (p[0][1] + p[1][1] + p[2][1]) / 3]].some(([x, z]) => inGrid(grid, x, z))) continue;
+    const [a, b, c, d] = [q[1][0] - q[0][0], q[2][0] - q[0][0], q[1][1] - q[0][1], q[2][1] - q[0][1]], det = a * d - b * c;
+    if (Math.abs(det) < 1e-5) continue;       // (a sliver says nothing of the way the ribbon runs)
+    const at = (u, w) => { const du = u - q[0][0], dw = w - q[0][1], s = (d * du - b * dw) / det, r = (a * dw - c * du) / det; return [0, 1].map((k) => p[0][k] + (p[1][k] - p[0][k]) * s + (p[2][k] - p[0][k]) * r); };
+    for (let k = Math.floor(Math.min(...q.map((s) => s[0]))); k <= Math.floor(Math.max(...q.map((s) => s[0]))); k += 1) {
+      const mid = at(k + (bar[0] + bar[1]) / 2, 0.5), name = mid.map((s) => Math.round(s * 4)).join(":");
+      if (asked.has(name)) continue;
+      asked.add(name);
+      let on = 0;
+      for (let i = 0; i < 4; i += 1) for (let j = 0; j < 16; j += 1) if (inGrid(grid, ...at(k + bar[0] + (bar[1] - bar[0]) * (i + 0.5) / 4, (j + 0.5) / 16))) on += 1;
+      if (on >= share * 64) { const e = 0.02; rings.push([at(k - 0.2, -e), at(k + bar[1] + 0.2, -e), at(k + bar[1] + 0.2, 1 + e), at(k - 0.2, 1 + e)]); }
+    }
+  }
+  return rings;
+}
 const NEAR = 1e-6;
 const apart = (ring, xa, za, xb, zb, xc, zc) => {
   const hand = (xb - xa) * (zc - za) - (zb - za) * (xc - xa) > 0 ? 1 : -1;

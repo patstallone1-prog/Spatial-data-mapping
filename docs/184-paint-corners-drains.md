@@ -73,7 +73,10 @@ No walk is made where there was none: a piece needs walk along 30% of it. A plac
   Five of the thirteen have no measured width and were already drawn one lane wide; there the cars now get that.
 - An old walk that ran across a side street's mouth goes whole once both corners there are laid (`mouthStrips`). Before,
   each corner cut its own end off and a slab was left standing in the mouth.
-- The road's paint and the old gutter strip end at the new kerb.
+- The road's paint and the old gutter strip end at the new kerb. A crosswalk's stripe that the new walk covers a quarter of
+  or more goes whole (`coveredStripes`), so no white stub sticks out beside a corner. Where walk was taken back, the
+  gutter that ran along it goes too (`streetGroundCleared`).
+- A post that would stand on a yellow warning pad steps to the walk beside it (`offWarningPad`, module 19).
 
 **The strip before the lots** (`lotStrips`). The walk often ended about a metre short of the paved lot behind it, with
 only the low ground 15 cm down between. A gap of 0.25 to 1.5 m is paved up to the lot; a wider one is a yard and stays.
@@ -99,6 +102,10 @@ that is laid keeps only its line and its turns.
 
 **Order.** The page is one long script, and a step that reads a constant declared further down stops there. That cost a
 whole export once. `tools/dev/page_order.mjs` finds such reads (`tests/page_order.test.mjs`).
+
+**Loading.** One page, City mode, the switch off and then on, one run each (2026-12-27): ready after 168 s without the
+corners and 163 s with them, heap 3,404 and 3,238 MB. The corners took 0.95 s of work, the longest step 17 ms; the strips
+0.22 s and 5 ms.
 
 **Counting.** `tools/dev/edge_audit.py` measures every place where the road's edge turns, along that edge: walk in the
 road, pads in the road, kerb missing, low ground behind the kerb, steps. Old and new are held to the same edge, the
@@ -131,7 +138,10 @@ Known and left, all older than this work:
 - (-1294, -244) and (-353, 850): no corner is laid, because it would stand on more than 1 m2 of old roadway. The old
   corners stay as they were, with 7 to 10 m of kerb missing at each.
 - (-1976, -871): a surveyed island with scraps of old walk and kerb on it. A surveyed island is left as it is.
-- (-350, 21): the refuge has its kerb and a round nose, but its south end is open: walk 12 cm high with no kerb.
+- (-350, 21): the refuge has its kerb and a round nose, but its south end is open: walk 12 cm high with no kerb, its edge
+  in steps, and a small white sliver of old walk beside it. The outline runs on there between the two roadways. To close
+  it, the rule for thorns has to cut the wedge where the walk ends, which wants every plan and the count made again.
+- (-1941, -669): beside the two ramps of the crosswalk about a hand of kerb is missing at each side.
 - (-653, -1152): a kerb extension recorded in the data is laid as recorded, though it looks odd there.
 - (-967, -948), Fort Mason: a planted median lies 18 cm above the car park round it, and a walker stands in it to the
   ankles. Seen in one picture of the page.

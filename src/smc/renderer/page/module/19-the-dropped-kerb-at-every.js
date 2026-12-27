@@ -902,7 +902,13 @@ function* layStreetCornersSteps(spots, known) {
     if (kind === "road") continue;
     const names = Object.keys(was.attributes), attrs = names.map((n) => was.getAttribute(n));
     if (attrs.some((a) => a.isInterleavedBufferAttribute)) continue;
-    const cut = yield* STREET_CORNERS.cutAwaySteps(attrs, names.indexOf("position"), was.getIndex()?.array || null, attrs[0].count, paints.has(kind) ? paintGrid : kind === "kerb" ? grid : walkGrid);
+    let within = paints.has(kind) ? paintGrid : kind === "kerb" ? grid : walkGrid;
+    if (kind === "crossing" && was.getAttribute("uv")) {
+      // (A stripe the new corner covers a good part of goes whole.)
+      const stripes = yield* STREET_CORNERS.coveredStripes(was.getAttribute("position").array, was.getAttribute("uv").array, was.getIndex()?.array || null, attrs[0].count, paintGrid);
+      if (stripes.length) { within = new STREET_CORNERS.CutGrid(); for (const plan of plans) for (const ring of plan.joined) within.add(ring); for (const ring of stripes) within.add(ring); S.stripes = (S.stripes || 0) + stripes.length; }
+    }
+    const cut = yield* STREET_CORNERS.cutAwaySteps(attrs, names.indexOf("position"), was.getIndex()?.array || null, attrs[0].count, within);
     if (!cut) continue;
     yield;
     const now = new THREE.BufferGeometry(), arrays = yield* STREET_CORNERS.tidySteps(attrs, cut.extra, attrs[0].count, cut.index);
@@ -1537,11 +1543,35 @@ function furnitureAnchor(item, reach = FURNITURE_SNAP_REACH_M) {
     if (spot === null) return null;
     x = spot[0]; z = spot[1];
   }
+  if (typeof offWarningPad === "function") [x, z] = offWarningPad(x, z);
   const top = pavementTopAt(x, z);
   // On the hill over a tunnel mouth, on the hill: a sign post at ground level there stood
   // in the middle of the bore.
   const lift = groundLiftAt(x, z);
   return { x, z, y: (top === undefined ? ROAD_TOP_M + KERB_FALLBACK : top) + lift };
+}
+//: No post stands on a crossing's yellow warning pad (docs/184): it steps to the nearest walk beside the pad, a metre and a
+//: half at most, and stays where it is when there is none. A lamp stood in the middle of one at (-1619, -543).
+const WARNING_PAD_CLEAR_M = 0.2, warningPads = { n: -1, cells: new Map(), moved: 0 };
+function onWarningPad(x, z) {
+  if (typeof tactilePadFrames === "undefined") return false;
+  if (warningPads.n !== tactilePadFrames.length) {
+    warningPads.n = tactilePadFrames.length; warningPads.cells.clear();
+    for (const pad of tactilePadFrames) for (const key of new Set(pad.corners.flatMap(([px, pz]) => [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => `${Math.floor(px / 2) + i}:${Math.floor(pz / 2) + j}`))))) { if (!warningPads.cells.has(key)) warningPads.cells.set(key, []); warningPads.cells.get(key).push(pad.corners); }
+  }
+  return (warningPads.cells.get(`${Math.floor(x / 2)}:${Math.floor(z / 2)}`) || []).some((c) => {
+    // (Between both pairs of its sides, or within a hand of them.)
+    const [o, a, , b] = c, side = (q) => { const L = Math.hypot(q[0] - o[0], q[1] - o[1]) || 1, t = ((x - o[0]) * (q[0] - o[0]) + (z - o[1]) * (q[1] - o[1])) / L; return t > -WARNING_PAD_CLEAR_M && t < L + WARNING_PAD_CLEAR_M; };
+    return side(a) && side(b);
+  });
+}
+function offWarningPad(x, z) {
+  if (!onWarningPad(x, z)) return [x, z];
+  for (let r = 0.2; r <= 1.5; r += 0.1) for (let k = 0; k < 24; k += 1) {
+    const px = x + Math.cos(k * Math.PI / 12) * r, pz = z + Math.sin(k * Math.PI / 12) * r;
+    if (!onWarningPad(px, pz) && furnitureOnWalkAt(px, pz)) { warningPads.moved += 1; return [px, pz]; }
+  }
+  return [x, z];
 }
 //: Docs/137b: every post, pole, meter, bench or box beside the street stands on a piece of walk
 //: (or an island). One whose foot is on the roadway -- a carriageway, a junction's box, the road
