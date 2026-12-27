@@ -11,6 +11,9 @@ import { CUT_S, FADE_IN_S, FADE_OUT_S, GLIDE_S, NOTCHES, choose } from "./sound-
 import { Soundscape } from "./soundscape.mjs";
 
 const RATE = 32000, KEEP_BYTES = 36e6, STORE = "kerbside.sound", EVERY_S = 0.1, LATE_S = 1.2;
+//: The sound is made ready in an idle moment after the first key or click, and at the latest after so long: a page that
+//: draws a whole city may have no idle moment at all.
+const SOON_MS = 1000;
 export const VOLUMES = Object.freeze({ volume: 7, street: 10, people: 10, you: 10 });
 
 export function readVolumes(storage = globalThis.localStorage) {
@@ -37,7 +40,7 @@ export function createSound({ base = new URL("./", import.meta.url), storage = g
     return true;
   }
   if (globalThis.addEventListener && AudioCtx) {
-    const early = () => { for (const e of ["keydown", "pointerdown"]) globalThis.removeEventListener(e, early, true); (globalThis.requestIdleCallback || ((f) => setTimeout(f, 200)))(ready); };
+    const early = () => { for (const e of ["keydown", "pointerdown"]) globalThis.removeEventListener(e, early, true); globalThis.requestIdleCallback ? globalThis.requestIdleCallback(ready, { timeout: SOON_MS }) : setTimeout(ready, 200); };
     for (const e of ["keydown", "pointerdown"]) globalThis.addEventListener(e, early, true);
     globalThis.document?.addEventListener?.("visibilitychange", () => { if (!ac) return; (document.hidden ? ac.suspend() : ac.resume()).catch?.(() => {}); });
   }
