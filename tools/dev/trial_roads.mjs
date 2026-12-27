@@ -45,5 +45,21 @@ for (const { x, z } of places) {
   const snap = (p) => { for (let pass = 0; pass < 6; pass += 1) for (const { c, l } of lines) { const w = [p[0] - c.x, p[1] - c.z], along = w[0] * l.dx + w[1] * l.dz, off = -w[0] * l.dz + w[1] * l.dx; if (along > -1.2 && along < Math.min(16, l.length) && Math.abs(off) < 1.1) p = [p[0] + l.dz * off, p[1] - l.dx * off]; } return p.map((v) => Math.round(v * 1000) / 1000); };
   for (const poly of got) rings.push(poly.filter((r, k) => !k || r.length > 4).map((r) => r.slice(0, -1).map((p) => (Math.abs(p[0] - x) > R - 0.5 || Math.abs(p[1] - z) > R - 0.5 ? p : snap(p)))));
 }
+// Within a few steps of a corner the streets are their own legs, straight from the junction's middle: the drawn road there
+// has the old corner's patches in it.
+const near = (x, z) => x > gx0 + R && x < gx1 - R && z > gz0 + R && z < gz1 - R, legs = new Map(), middles = [];
+for (const c of D.corners) {
+  if (near(c.x, c.z) || c.island) continue;
+  for (const [l, o] of [[c.a, c.b], [c.b, c.a]]) {
+    // (The road is on the other street's side of neither: it lies away from the block, against both ways out.)
+    const side = Math.sign(-l.dz * o.dx + l.dx * o.dz) || 1, n = [l.dz * side, -l.dx * side], m = [c.x - l.dx * l.at + n[0] * l.inner, c.z - l.dz * l.at + n[1] * l.inner], key = `${l.id}:${m.map((v) => Math.round(v)).join(":")}`;
+    if (!legs.has(key)) { const far = Math.min(24, l.length); legs.set(key, [[m[0], m[1], l.inner], [m[0] + l.dx * far, m[1] + l.dz * far, l.inner]]); }
+    if (!middles.some((q) => Math.hypot(q[0] - m[0], q[1] - m[1]) < 1)) middles.push([m[0], m[1], l.inner]);
+  }
+}
+const disc = (x, z, r) => [Array.from({ length: 16 }, (_, i) => [x + Math.cos(i * Math.PI / 8) * r, z + Math.sin(i * Math.PI / 8) * r])], corners = D.corners.filter((c) => !near(c.x, c.z) && !c.island);
+const clean = rings.flatMap((poly) => { const at = poly[0].reduce((m, p) => [m[0] + p[0] / poly[0].length, m[1] + p[1] / poly[0].length], [0, 0]), mine = corners.filter((c) => Math.hypot(c.x - at[0], c.z - at[1]) < R * 2); try { return clip.difference(poly, ...mine.map((c) => disc(c.x, c.z, 11))).map((q) => q.map((r) => r.slice(0, -1))); } catch { return [poly]; } });
+roads.push(...legs.values()); for (const m of middles) ends.set(`${m[0]}:${m[1]}`, Object.assign(m, { n: 2 }));
+rings.splice(0, rings.length, ...clean);
 writeFileSync(resolve(from, "roads.json"), JSON.stringify({ roads, nodes: [...ends.values()].filter((e) => e.n > 1).map((e) => [...e]), rings }));
 console.log(JSON.stringify({ roads: roads.length, places: places.length, rings: rings.length, failed: bad }));

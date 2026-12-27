@@ -14,7 +14,7 @@ const arm = (deg, half = 5, far = 60) => [[0, 0, half], [Math.cos(deg * Math.PI 
 function junction(arms, { deep = 3, pads = [], paved = null, kerb = true, nodes = [[0, 0, 5]] } = {}) {
   const edges = roadwayRings(clip, arms, nodes, [0, 0]), road = edges.road, segs = edges.flatMap(({ ring, edge }) => ring.map((p, i) => [p, ring[(i + 1) % ring.length], edge[i]])).filter((s) => !s[2]);
   const far = (x, z) => Math.min(...segs.map(([a, b]) => { const u = [b[0] - a[0], b[1] - a[1]], L = u[0] ** 2 + u[1] ** 2 || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * u[0] + (z - a[1]) * u[1]) / L)); return Math.hypot(x - a[0] - u[0] * t, z - a[1] - u[1] * t); }));
-  const laid = paved || ((x, z) => !inShapes(x, z, road) && far(x, z) < deep);
+  const laid = paved || ((x, z) => !inShapes(x, z, road) && far(x, z) < deep && far(x, z) > (Math.hypot(x, z) > 14 ? 0.15 : 0));
   const world = { pads, ramps: [], road, clip, strips: [], thorns: [], paved: laid, island: () => false, onKerb: (x, z) => kerb && Math.hypot(x, z) > 14 && far(x, z) < 0.1,
     walkDepth: (x, z, nx, nz) => { let last = 0; for (let d = 0.3; d < 7 && d - last < 1.5; d += 0.1) if (laid(x + nx * d, z + nz * d)) last = d; return last; } };
   const said = {}, plans = outlineLines(edges).flatMap(({ line, closed }) => planLine(line, closed, world, OUTLINE, said)).map((p) => finishPlan(p, triangulate, { road }));

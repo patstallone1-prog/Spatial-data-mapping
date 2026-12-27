@@ -210,7 +210,8 @@ export function planLine(line, closed, world, C = OUTLINE, said = {}) {
     let on = 0, walked = e;
     for (; Math.abs(e - s) < C.along_most_m && e > 0 && e < whole; e += dir * 0.25) {
       const { p, n: nn } = placeAt(e);
-      on = world.onKerb(...p) && [0.35, 0.9].every((d) => world.paved(...add(p, nn, d))) && !ramps.some(([a, b]) => e > a && e < b) ? on + 1 : 0;
+      // (The kerb seen, not one the old walk was laid over.)
+      on = world.onKerb(...p) && !world.paved(...add(p, nn, 0.06)) && [0.35, 0.9].every((d) => world.paved(...add(p, nn, d))) && !ramps.some(([a, b]) => e > a && e < b) ? on + 1 : 0;
       if (on >= 4) return held(e - dir * 0.35);
       if (world.walkDepth(...p, ...nn) > 0.4) walked = e;
     }
@@ -267,6 +268,11 @@ export function planLine(line, closed, world, C = OUTLINE, said = {}) {
       const [q, w] = [mine[i - 1], mine[i]];
       if (!(corner.has(q) && corner.has(w))) bands.push([hull([q.p, w.p, add(w.p, w.n, deep(w)), add(q.p, q.n, deep(q))])]);
       kerbs.push([hull([add(q.p, q.n, -0.35), add(w.p, w.n, -0.35), add(w.p, w.n, C.lip_m), add(q.p, q.n, C.lip_m)])]);
+    }
+    // (Past its ends the ground is the street's own: a deep walk's band does not go on over the other street's kerb.)
+    if (!all) for (const [q, dir] of [[mine[0], -1], [mine[mine.length - 1], 1]]) {
+      const t = [-q.n[1] * dir, q.n[0] * dir], far = C.depth_most_m + 2, d = deep(q) + 0.05;
+      kerbs.push([hull([add(q.p, q.n, -1), add(q.p, q.n, d), add(add(q.p, q.n, d), t, far), add(add(q.p, q.n, -1), t, far)])]);
     }
     const solid = (l) => l.map((p) => p.map((r) => r.map((v) => [Math.round(v[0] * 1000) / 1000, Math.round(v[1] * 1000) / 1000]))).filter((p) => Math.abs(area(p[0])) > 0.004);
     let walk = [];
@@ -339,8 +345,13 @@ export function finishPlan(plan, triangulate, { street_m = 5, island = () => fal
   plan.clear = [...plan.pieces, ...convex(plan.wedge)];
   for (let i = 1; i < plan.path.length; i += 1) {
     const [a, b] = [plan.path[i - 1], plan.path[i]], lip = OUTLINE.lip_m;
-    let out = 0.3;
-    for (; out < street_m; out += 0.3) if ([a, b].some((q) => { const p = add(q.p, q.n, -out - 0.3); return island(...p) || !inShapes(...p, road); })) break;
+    // (In front of a round the old corner's point comes first, which was no road.)
+    let out = 0.3, met = !(a.turn && b.turn);
+    for (; out < street_m; out += 0.3) {
+      const ps = [a, b].map((q) => add(q.p, q.n, -out - 0.3)), on = ps.every((p) => inShapes(...p, road));
+      if (ps.some((p) => island(...p)) || (!on && (met || out > 2.5))) break;
+      met = met || on;
+    }
     plan.clear.push(...convex([[add(a.p, a.n, lip), add(b.p, b.n, lip), add(b.p, b.n, -out), add(a.p, a.n, -out)]]));
   }
   return plan;

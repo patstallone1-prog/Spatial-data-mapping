@@ -695,12 +695,13 @@ function* layStreetCornersSteps() {
   yield;
   if (!plans.length) return S;
   // What was laid there, cut out along each plan's outline.
-  const cell = 6.0, grid = new Map(), kinds = new Set(["walk", "walk_narrow", "kerb"]), templates = {}, meshes = [];
+  const cell = 6.0, grid = new Map(), walkGrid = new Map(), kinds = new Set(["walk", "walk_narrow", "kerb"]), templates = {}, meshes = [];
   for (const rings of [...plans.map((p) => p.clear), STREET_STRAYS, STREET_THORNS.flatMap((ring) => triangles(ring).map(CROSSING_RAMPS.hull))]) for (const ring of rings) {
     if (ring.length < 3) continue;
     const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]), d = { ramp: true, shape: ring, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
     for (let ix = Math.floor(d.minX / cell); ix <= Math.floor(d.maxX / cell); ix += 1) for (let iz = Math.floor(d.minZ / cell); iz <= Math.floor(d.maxZ / cell); iz += 1) {
-      const key = `${ix}:${iz}`; if (!grid.has(key)) grid.set(key, []); grid.get(key).push(d);
+      // (What strays in front of a street's own kerb is walk: the kerb itself is left.)
+      const key = `${ix}:${iz}`; for (const g of rings === STREET_STRAYS ? [walkGrid] : [grid, walkGrid]) { if (!g.has(key)) g.set(key, []); g.get(key).push(d); }
     }
   }
   groups.streets.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !Array.isArray(o.material) && (kinds.has(o.userData.surface) || o.userData.surface === "road")) meshes.push(o); });
@@ -709,7 +710,7 @@ function* layStreetCornersSteps() {
     const count = o.geometry.getIndex()?.count || 0;
     if (count > (templates[kind]?.count || 0) && !o.userData.apron) templates[kind] = { o, count };
     if (kind === "road") continue;
-    const cut = yield* crossingRampCutSteps(o.geometry, grid, cell);
+    const cut = yield* crossingRampCutSteps(o.geometry, kind === "kerb" ? grid : walkGrid, cell);
     if (!cut) continue;
     o.geometry.dispose(); o.geometry = cut.geometry;
     S.cut += trianglesOutOfRamps(o, cut.inside);

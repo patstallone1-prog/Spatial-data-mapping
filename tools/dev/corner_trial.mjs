@@ -28,12 +28,15 @@ for (const [x, z, ox, oz, half, depth] of D.drops) lay({ x, z, ox, oz, half, dep
 const letDown = (x, z, y) => { let low = y; for (const d of lows.get(lk(x, z)) || []) { if (d.r) { const h = CROSSING_RAMPS.rampHeight(d.r, x, z, y, ROAD + 0.002); if (h !== null) low = Math.min(low, h); continue; }
   const a = x - d.x, b = z - d.z, inward = a * d.ox + b * d.oz, across = Math.abs(-a * d.oz + b * d.ox); if (inward < -0.35 || inward > d.depth || across > d.half + 0.6) continue;
   const flare = across <= d.half ? 1 : 1 - (across - d.half) / 0.6; low = Math.min(low, y - (y - (ROAD + 0.002 + (y - ROAD - 0.002) * Math.max(0, Math.min(1, inward / d.depth)))) * flare); } return low; };
-const raster = { walk: new Set(), road: new Set() }, C = 0.1, cellOf = (x, z) => Math.floor(x / C) * 4194304 + Math.floor(z / C);
+//: Where a surface is, by 5 cm: a bit a cell, a sheet a tile.
+const C = 0.05, SHEET = 5000, sheet = () => { const m = new Map(), at = (i, j) => `${Math.floor(i / SHEET)}:${Math.floor(j / SHEET)}`, bit = (i, j) => (i - Math.floor(i / SHEET) * SHEET) * SHEET + j - Math.floor(j / SHEET) * SHEET;
+  return { add: (i, j) => { const k = at(i, j); let b = m.get(k); if (!b) m.set(k, b = new Uint8Array(SHEET * SHEET / 8)); const n = bit(i, j); b[n >> 3] |= 1 << (n & 7); }, has: (x, z) => { const i = Math.floor(x / C), j = Math.floor(z / C), b = m.get(at(i, j)); if (!b) return false; const n = bit(i, j); return Boolean(b[n >> 3] & (1 << (n & 7))); } }; };
+const raster = { walk: sheet(), road: sheet() };
 const fill = (set, p) => {
   const [ax, , az, bx, , bz, cx, , cz] = p, den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(den) < 1e-9) return;
   for (let i = Math.floor(Math.min(ax, bx, cx) / C); i <= Math.floor(Math.max(ax, bx, cx) / C); i += 1) for (let j = Math.floor(Math.min(az, bz, cz) / C); j <= Math.floor(Math.max(az, bz, cz) / C); j += 1) {
     const x = (i + 0.5) * C, z = (j + 0.5) * C, u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / den, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / den;
-    if (u >= 0 && v >= 0 && u + v <= 1) set.add(i * 4194304 + j);
+    if (u >= 0 && v >= 0 && u + v <= 1) set.add(i, j);
   }
 };
 const groups = { streets: new THREE.Group() }, others = new Map();
@@ -78,8 +81,8 @@ const page = {
   tactilePadFrames: D.pads, pavementCornerLaid: new Map(), BRIDGE_LIFTS: new Map(),
   legInner: () => 0, surveyedIslandAt: (x, z) => ISLANDS.some((c) => Math.hypot(c.x - x, c.z - z) < 0.01),
   isUnmarkedService: () => false, isUndergroundWay: () => false, isRoadTunnel: () => false, buildingAt: () => false,
-  pavementSurfaceAt: (x, z) => (raster.walk.has(cellOf(x, z)) ? WALK : null), stampPavedRing: () => {},
-  insideCarriageway: (x, z) => raster.road.has(cellOf(x, z)) && !raster.walk.has(cellOf(x, z)),
+  pavementSurfaceAt: (x, z) => (raster.walk.has(x, z) ? WALK : null), stampPavedRing: () => {},
+  insideCarriageway: (x, z) => raster.road.has(x, z) && !raster.walk.has(x, z),
   nearestKerbAt: (x, z, reach, dx, dz) => { let best = null, gap = reach; for (let i = -1; i <= 1; i += 1) for (let j = -1; j <= 1; j += 1) for (const q of kerbs.get(kc(x + i * 4, z + j * 4)) || []) { const d = Math.hypot(q.x - x, q.z - z); if (d < gap && Math.abs(q.dx * dx + q.dz * dz) > 0.8) { gap = d; best = q; } } return best; },
 };
 const here = new Set(keys), cornerLegs = [], other = new Map();
@@ -105,5 +108,9 @@ const tiles = new Map(keys.map((k) => [k, new Map()])), put = (surface, P, at) =
 groups.streets.traverse((o) => { if (o.isMesh) put(o.userData.surface, o.geometry.getAttribute("position").array, o.geometry.getIndex().array); });
 for (const rest of others.values()) for (const [surface, p] of rest) put(surface, p, [...Array(p.length / 3).keys()]);
 for (const [key, parts] of tiles) { const rows = [...parts]; writeFileSync(resolve(into, `ground_${key.replace(":", "_")}.bin.gz`), gzipSync(Buffer.concat([Buffer.from(`${JSON.stringify({ tile: key.split(":").map(Number), tile_m: 250, parts: rows.map(([surface, l]) => ({ surface, triangles: l.length / 9 })) })}\n`), ...rows.map(([, l]) => Buffer.from(Int32Array.from(l).buffer))]))); }
-writeFileSync(resolve(into, "corners.json.gz"), gzipSync(JSON.stringify(D)));
+// (With the ramps as they are now. ACC: the file as a run over other tiles left it, to go on from.)
+const keyOf = (r) => r.kerb.map((v) => v.toFixed(2)).join(":") + ":" + r.shape.length, now = new Set(page.KERB_RULES.ramps.map(keyOf)), gone = new Set(D.ramps.map(keyOf).filter((k) => !now.has(k))), was = new Set(D.ramps.map(keyOf));
+const so = process.env.ACC && existsSync(process.env.ACC) ? JSON.parse(gunzipSync(readFileSync(process.env.ACC))) : D;
+const ramps = [...so.ramps.filter((r) => !gone.has(keyOf(r))), ...page.KERB_RULES.ramps.filter((r) => !was.has(keyOf(r))).map((r) => ({ shape: r.shape, level: r.level, kerb: r.kerb, out: r.out, pads: r.pads.length, corner: Boolean(r.corner) }))];
+writeFileSync(resolve(into, "corners.json.gz"), gzipSync(JSON.stringify({ ...so, ramps })));
 writeFileSync(resolve(into, "plans.json"), JSON.stringify(plans.map((p) => ({ K: p.K, radius: p.radius, length: p.length, turns: p.turns, path: p.path.map((q) => q.p.map((v) => Math.round(v * 1000) / 1000)) }))));
