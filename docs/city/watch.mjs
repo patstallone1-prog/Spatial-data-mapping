@@ -8,8 +8,8 @@
 // held back in sight, its timetable already away down the street, was driven by nobody.
 //
 //   Watch.wants   whether a car is to be driven by the rules now: by how far off it is, whether its own way brings it to
-//                 you (and yours to it), and how soon. One that comes is taken on early, out of sight, with room to
-//                 brake in; one that goes is let go of soon. The next look at a far one waits as long as it could not
+//                 you (and yours to it), and how soon. One that comes is kept, and
+//                 looked at often; one that goes is let go of soon. The next look at a far one waits as long as it could not
 //                 possibly be here (dueMs).
 //   lightCar      whether a driven car may be thought about less often: you cannot see it, and it is not fast. (It still
 //                 moves every step, and still never into anyone: Drivers.step ``coast``.)
@@ -17,7 +17,10 @@ import { alongRoute } from "./people.mjs";
 
 export const WATCH = {
   near_m: 240,            // driven by the rules, always
-  early_m: 100,           // one on its way to you: from this much further out
+  // One on its way to you may be taken on this much further out. Nought: at 100 m eight runs had as few crashes (one in eight), but
+  // the cars about you were slower (2.4 m/s for 2.65) and twice as many stood a minute. What stops the crashes is how they come in
+  // (fleet.mjs ``setBack``, ``cameIn``); that one is coming decides how soon it is looked at again, and that it is not let go of.
+  early_m: 0,
   ahead_s: [3, 6, 9, 12], // where it will be, and where you will
   gone_m: 60,             // one going away: let go of this far past near_m
   most_m: 432,            // and past this, whatever it does

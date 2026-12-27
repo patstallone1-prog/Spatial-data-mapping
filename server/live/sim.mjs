@@ -98,7 +98,7 @@ export class LiveCity {
     this.R = R; this.district = district; this.now = now; this.log = log; this.sliced = sliced; this.scanning = false; this.planMs = planMs;
     this.lastCarAt = new Map();
     //: Who was last seen well past everyone with a body, and when (framePeople).
-    this.farSeen = new Map(); this.watch = new Watch(); this.focusWas = null; this.jumped = false; this.tracked = null;
+    this.farSeen = new Map(); this.watch = new Watch(); this.toldTo = Infinity; this.focusWas = null; this.jumped = false; this.tracked = null;
     this.gatedLegs = new Map(); this.blocks = null; this.gate = { turned: 0 };
     this.F = district.frame;
     this.CLOCK = clockOf(R);
@@ -264,7 +264,7 @@ export class LiveCity {
   }
 
   frameVehicles(tt, tsec, dt, focus) {
-    const c = this.city, D = this.drivers, out = [], sim = [], legOf = new Map(), R = this.R, watch = this.watch, keep = LIMITS.reach_m + 15;
+    const c = this.city, D = this.drivers, out = [], sim = [], legOf = new Map(), R = this.R, watch = this.watch, keep = Math.max(LIMITS.reach_m + 15, this.toldTo + 60);
     watch.setYou(focus.x, focus.z, tt.ms, this.player.yaw);
     const limitAt = (model) => (cls) => { const top = SPEED_MS[cls || "residential"] * (model === "bus" || model === "box_truck" ? 0.8 : 0.95); return model === "bike" ? Math.min(BIKE_TOP_MS, top) : top; };
     const parkedAt = (base, spot) => Object.assign(base, { x: spot.x, z: spot.z, yaw: spot.yaw ?? 0, moving: false, parked: true, speed: 0, noseIn: Boolean(spot.street || spot.streetStall || spot.spot?.street) });
@@ -611,6 +611,9 @@ export class LiveCity {
     // The ones beside you come first all the same: on a busy afternoon the traffic alone filled it, and there was no parked car to look at or get into.
     const later = (v) => Number(v.parked && d2(v) > PARKED_BY_YOU_M ** 2);
     vehicles.sort((a, b) => later(a) - later(b) || d2(a) - d2(b) || (a.id < b.id ? -1 : 1));
+    // (How far off the furthest is that is told of: nobody nearer than that is left to rest -- watch.mjs. At night, with few cars out,
+    // it is a kilometre and more.)
+    this.toldTo = vehicles.length <= LIMITS.vehicles ? Infinity : Math.sqrt(d2(vehicles[LIMITS.vehicles - 1]));
     return { schema: "kerbside.live/1", t: ms, clock, frame: { units: "m", x: "east", z: "south", mid_lon: this.F.mid_lon, mid_lat: this.F.mid_lat },
       player: { x: round(P.x), z: round(P.z), said: P.said }, lights: this.lightsNear(ms / 1000), ...(this.play ? { play: this.play.snapshot() } : {}), warming: !this.warm, people, vehicles: vehicles.slice(0, LIMITS.vehicles),
       counts: { people_near: this.people.length, people_far: this.tracked?.left ?? 0, vehicles_near: this.vehicles.length + this.buses.length, residents: this.roster.people.size, vehicles_known: this.roster.vehicles.size, buses: this.buses.length } };

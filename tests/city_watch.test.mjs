@@ -5,7 +5,8 @@ import { WATCH, Watch } from "../docs/city/watch.mjs";
 
 //: A straight way from (x0, 0) along x.
 const way = (x0, x1, z = 0) => { const n = 20, pts = Array.from({ length: n + 1 }, (_, i) => [x0 + ((x1 - x0) * i) / n, z]), s = pts.map(([x]) => Math.abs(x - x0)); return { pts, s, length: Math.abs(x1 - x0) }; };
-const stood = (yaw = 0) => { const w = new Watch(); w.setYou(0, 0, 0, yaw); w.setYou(0, 0, 100, yaw); return w; };
+// (With the ring let out by 100 m for those that come: early_m.)
+const EARLY = { ...WATCH, early_m: 100 }, stood = (yaw = 0) => { const w = new Watch(EARLY); w.setYou(0, 0, 0, yaw); w.setYou(0, 0, 100, yaw); return w; };
 
 test("one whose way brings it to you is driven before it is here; one that goes by far off is not", () => {
   const w = stood();
@@ -18,11 +19,11 @@ test("one whose way brings it to you is driven before it is here; one that goes 
 test("a fast one is taken on further out than a slow one", () => {
   const w = stood(), at = (v) => { let far = 0; for (let x = 245; x < 420; x += 5) if (w.wants("a", way(x, -x), 0, v, x)) far = x; return far; };
   assert.ok(at(14) > at(5), `${at(14)} and ${at(5)}`);
-  assert.ok(at(14) <= WATCH.near_m + WATCH.early_m);
+  assert.ok(at(14) <= EARLY.near_m + EARLY.early_m);
 });
 
 test("you coming to it counts as it coming to you", () => {
-  const w = new Watch(); for (let t = 0; t <= 2000; t += 100) w.setYou((14 * t) / 1000, 0, t);
+  const w = new Watch(EARLY); for (let t = 0; t <= 2000; t += 100) w.setYou((14 * t) / 1000, 0, t);
   assert.equal(w.wants("a", way(28 + 330, 28 + 340), 0, 0.1, 330), true);
   assert.equal(stood().wants("a", way(330, 340), 0, 0.1, 330), false);
 });
@@ -32,6 +33,13 @@ test("one going away is let go of soon after it has left, one that turns back is
   assert.equal(w.wants("a", way(200, 900), 90, 10, 290, true), true, "not at the line itself: it would go in and out");
   assert.equal(w.wants("a", way(200, 900), 110, 10, 310, true), false);
   assert.equal(w.wants("a", way(310, -310), 0, 10, 310, true), true);
+});
+
+test("as it is set, the ring is the ring for whoever is not driven yet; one that is and comes back is kept past it", () => {
+  const w = new Watch(); w.setYou(0, 0, 0); w.setYou(0, 0, 100);
+  assert.equal(w.wants("a", way(260, -260), 0, 12, 260), false);
+  assert.equal(w.wants("a", way(239, -239), 0, 12, 239), true);
+  assert.equal(w.wants("a", way(310, -310), 0, 12, 310, true), true);
 });
 
 test("a far one rests as long as it could not be here, one near the edge is looked at soon", () => {
