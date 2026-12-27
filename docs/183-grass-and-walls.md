@@ -35,7 +35,7 @@ same way from Poly Haven's open scans. In Unreal, `KERBSIDE_GRASS_SHEET` names t
 (`__kerbsidePlainLight.patch`); the lawns' and the grass's did not, and stood pale and minty in the sun.
 
 The flat lawns further off take the scans' greens (they were a mint green, and the near grass ended in
-a line).
+a line), and the green strands are lifted to theirs, red to green 0.47 against 0.50; straw and brown are left.
 
 ## Walls
 
