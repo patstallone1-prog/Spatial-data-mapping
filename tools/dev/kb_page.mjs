@@ -226,6 +226,20 @@ async function run(options) {
       if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
       return result.result.value;
     };
+    // (A tab that ran out of memory, or a page going round in one loop, answers nothing: said, not waited for.)
+    let crashed = null;
+    on("Inspector.targetCrashed", () => { crashed = "the tab crashed (out of memory, as a rule)"; });
+    on("Debugger.paused", (p) => { console.error("kb_page: the page was at", p.callFrames.slice(0, 8).map((f) => `${f.functionName || "?"} ${String(f.url).split("/").pop().slice(0, 40)}:${f.location.lineNumber + 1}`).join(" < ")); });
+    const answers = async (asked, ms) => {
+      const none = Symbol("none"); let tick;
+      // (Counted in its own ticks: a Mac asleep with its lid shut is not a page that hangs. 2026-12-27.)
+      const wait = new Promise((done) => { let left = ms; tick = setInterval(() => { left -= 500; if (crashed || left < 0) done(none); }, 500); });
+      const got = await Promise.race([asked, wait]).finally(() => clearInterval(tick));
+      if (got !== none) return got;
+      if (!crashed) { send("Debugger.enable").catch(() => {}); send("Debugger.pause").catch(() => {}); await sleep(4000); }
+      throw Object.assign(new Error(crashed || `the page has not answered for ${Math.round(ms / 1000)} s`), { gone: true });
+    };
+    await send("Inspector.enable");
     await send("Page.enable");
     await send("Network.enable");
     await send("Performance.enable");
@@ -257,18 +271,22 @@ async function run(options) {
     const started = Date.now();
     await send("Page.navigate", { url: `http://127.0.0.1:${port}/${options.page}?${query}` });
     let state = null, said = "";
-    while (Date.now() - started < options.timeout * 1000) {
+    let spent = 0, last = Date.now(), slept = 0;
+    while (spent < options.timeout * 1000) {
       await sleep(2000);
+      // (Only time awake counts; a gap far longer than the wait is the Mac asleep.)
+      { const now = Date.now(), gap = now - last; last = now; if (gap > 60000) slept += gap; else spent += gap; }
       if (options.ready) {
         try { if (await evaluate(`Boolean(${options.ready})`)) { out.ready = true; break; } } catch { /* not there yet */ }
         continue;
       }
-      try { state = JSON.parse(await evaluate(STATE)); } catch { continue; }
+      try { state = JSON.parse(await answers(evaluate(STATE), 150000)); } catch (error) { if (!error.gone) continue; out.exceptions.push(error.message); console.error(`kb_page: ${error.message}`); break; }
       const line = state.loaded ? (state.guest?.ready ? "loaded" : "loaded; waiting for the City area") : state.step;
       if (line && line !== said) { said = line; console.error(`[${Math.round((Date.now() - started) / 1000)}s] ${line}`); }
       if (state.loaded && (options.mode !== "city" || (state.city && state.guest?.ready))) { out.ready = true; break; }
     }
-    out.loadS = Math.round((Date.now() - started) / 1000);
+    out.loadS = Math.round((Date.now() - started - slept) / 1000);
+    if (slept) { out.sleptS = Math.round(slept / 1000); console.error(`kb_page: the Mac slept ${out.sleptS} s of this`); }
     out.state = state;
     if (out.ready) await sleep(options.settle * 1000);
     for (const step of options.steps) {
