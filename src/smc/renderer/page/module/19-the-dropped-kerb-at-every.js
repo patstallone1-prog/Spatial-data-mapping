@@ -881,11 +881,16 @@ function* layStreetCornersSteps(spots, known) {
   });
   // One pavement, one kerb and the bit of road the turn leaves: a tile's corners in one mesh a kind.
   yield; S.doing = "a corner's meshes";
+  // (A tile is built and done with before the next: the triangles of every corner, held as lists, took gigabytes.)
   const tiles = new Map(), uvM = typeof WALK_UV_M === "number" ? WALK_UV_M : 0.9144;
-  for (const plan of plans) {
-    const key = `${Math.floor(plan.K[0] / MERGE_TILE_M)}:${Math.floor(plan.K[1] / MERGE_TILE_M)}`;
-    if (!tiles.has(key)) tiles.set(key, {});
-    const tile = tiles.get(key), into = (kind, position, uv, index) => {
+  const tileAt = ([x, z]) => { const key = `${Math.floor(x / MERGE_TILE_M)}:${Math.floor(z / MERGE_TILE_M)}`; if (!tiles.has(key)) tiles.set(key, { plans: [], thorns: [] }); return tiles.get(key); };
+  for (const plan of plans) tileAt(plan.K).plans.push(plan);
+  for (const ring of STREET_THORNS) tileAt(ring[0]).thorns.push(ring);
+  for (const held of tiles.values()) {
+  const tile = {};
+  S.doing = "a corner's meshes";
+  for (const plan of held.plans) {
+    const into = (kind, position, uv, index) => {
       const t = tile[kind] ||= { position: [], uv: [], index: [] }, base = t.position.length / 3;
       for (const v of position) t.position.push(v);
       if (uv) for (const v of uv) t.uv.push(v); else for (let i = 0; i < position.length; i += 3) t.uv.push(position[i] / uvM, position[i + 2] / uvM);
@@ -904,13 +909,12 @@ function* layStreetCornersSteps(spots, known) {
     S.laid += 1;
     yield;
   }
-  for (const ring of STREET_THORNS) {
-    const key = `${Math.floor(ring[0][0] / MERGE_TILE_M)}:${Math.floor(ring[0][1] / MERGE_TILE_M)}`; if (!tiles.has(key)) tiles.set(key, {});
-    const t = tiles.get(key).road ||= { position: [], uv: [], index: [] };
+  for (const ring of held.thorns) {
+    const t = tile.road ||= { position: [], uv: [], index: [] };
     for (const [p, q, r] of triangles(ring)) { const up = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); for (const w of up > 0 ? [p, r, q] : [p, q, r]) { t.index.push(t.position.length / 3); t.position.push(w[0], ROAD_TOP_M, w[1]); t.uv.push(w[0] / 8, w[1] / 8); } }
   }
   S.doing = "a tile's mesh";
-  for (const tile of tiles.values()) for (const [kind, t] of Object.entries(tile)) {
+  for (const [kind, t] of Object.entries(tile)) {
     yield;
     const like = (templates[kind] || templates.walk)?.o;
     if (!like) continue;
@@ -926,6 +930,7 @@ function* layStreetCornersSteps(spots, known) {
     mesh.renderOrder = like.renderOrder; mesh.receiveShadow = like.receiveShadow; mesh.castShadow = false; mesh.layers.mask = like.layers.mask;
     like.parent.add(mesh);
     S.triangles += t.index.length / 3;
+  }
   }
   S.ms = Math.round(performance.now() - t0);
   console.log(`kerbside: ${S.laid} kerb corners laid as one outline at ${S.junctions} junctions in ${S.ms} ms`);
