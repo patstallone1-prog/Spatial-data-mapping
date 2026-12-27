@@ -110,6 +110,15 @@ test("two turns under one ramp: whichever piece lays it lays all of it", () => {
   }
 });
 
+test("old walk further out than may be taken stays whole, and no cut end sticks out into a junction", () => {
+  // A slab of walk 6 m deep in the road: taking three of it would leave a strip on its own.
+  const slab = (x, z) => z > -1 && z < 8 && x > -10 && x < 10, { plans, world } = junction([[[-60, 0, 5], [60, 0, 5]]], { nodes: [], kerb: false, paved: slab });
+  assert.equal(plans.filter((p) => p.K[1] > 0).length, 0); assert.equal(world.strips.length, 0);
+  // A corner whose one side was a junction's middle: the piece ends where the walk did.
+  const walk = (x, z) => x > 5 && x < 8 && z > 7, cut = junction([[[-60, 0, 5], [60, 0, 5]], [[0, 0, 5], [0, 60, 5]]], { kerb: false, paved: walk, lane: (x, z) => z < 7 });
+  for (const p of cut.plans) for (const { p: q } of p.path) assert.ok(q[0] < 0 || q[1] > 5.9, `out on the junction at ${q}`);
+});
+
 test("two rounds close together do not cut into each other's walk", () => {
   // The corner of a kerb extension as it is at (-206, -856): a right angle, and a slight one two metres on.
   const line = [[-4.5, 28.5], [-5.39, 4.46], [-5.67, 0.76], [-5.94, 0.01], [-8.3, 0.85], [-11.59, 2.44], [-36, 6.3]], block = [...line, [-36, 28.5]], road = clip.difference([[[-60, -30], [30, -30], [30, 40], [-60, 40]]], [block]);
