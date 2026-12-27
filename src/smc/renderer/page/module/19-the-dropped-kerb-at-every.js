@@ -755,6 +755,16 @@ function streetCornerTop(plan, x, z, gutter = ROAD_TOP_M + 0.002) {
   }
   return low;
 }
+//: Steps as they are, their own work told: ``work_ms`` in all and ``longest_ms`` without a pause.
+function* timedSteps(steps, into) {
+  into.work_ms = into.longest_ms = 0;
+  for (;;) {
+    const t = performance.now(), r = steps.next(), ms = performance.now() - t;
+    into.work_ms += ms; into.longest_ms = Math.max(into.longest_ms, ms);
+    if (r.done) return r.value;
+    yield r.value;
+  }
+}
 function* layStreetCornersSteps() {
   const triangles = (ring) => THREE.ShapeUtils.triangulateShape(ring.map((p) => new THREE.Vector2(p[0], p[1])), []).map((t) => t.map((i) => ring[i]));
   const S = streetCornerStats, t0 = performance.now(), plans = yield* planStreetCornersSteps();
@@ -843,7 +853,7 @@ function* layStreetCornersSteps() {
 }
 // (globalThis.__kerbsideStreetCorners = false: as laid before, for a comparison.)
 if (STREET_CORNERS && STREET_OUTLINE && POLYGON_CLIPPING && globalThis.__kerbsideStreetCorners !== false) {
-  try { await runStepsSliced(layStreetCornersSteps()); } catch (error) { streetCornerStats.error = String(error?.stack || error).slice(0, 400); console.warn("kerbside: the street corners were left as laid", error); }
+  try { await runStepsSliced(timedSteps(layStreetCornersSteps(), streetCornerStats)); } catch (error) { streetCornerStats.error = String(error?.stack || error).slice(0, 400); console.warn("kerbside: the street corners were left as laid", error); }
 }
 Object.assign(garageStats, { photoKerbCuts: photoDropStats.cut, photoKerbMissing: photoDropStats.noKerb });
 //: Every kerb measured where it is laid, before the lift (docs/103: "some are drawing on the ground

@@ -56,6 +56,7 @@ import { checkDoors, settle } from "./check_doors.mjs";
 import { loadRules } from "../../docs/city/core.mjs";
 import { roomKit, shopRoom, tradeOf } from "./shop_rooms.mjs";
 import { roomBudget } from "./room_budget.mjs";
+import { sayWhere } from "./where.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "../..");
@@ -1883,4 +1884,5 @@ function pick(g, mask, want) {
 
 // The page leaves its streaming and sky timers running; the tiles are written, so stop here.
 // (--ground-only: an error is an answer, not a run cut short: 3, so that nothing builds the page again for the same.)
+sayWhere(60);
 main().then(() => process.exit(0), (e) => { console.error(e); process.exit(GROUND_ONLY ? 3 : 1); });
