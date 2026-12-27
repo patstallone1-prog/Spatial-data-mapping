@@ -145,7 +145,7 @@ test("every cladding has its few patterns, and the choice is the wall picture's 
     assert.ok(seen.size >= 1 && seen.size <= 5, "a few patterns, not one a wall");
   }
   assert.equal(SHADER.patternFor({ name: "glass" }, 0), null);
-  assert.equal(SHADER.patternFor({ name: "metal" }, 2), null);
+  assert.equal(SHADER.patternFor({ name: "metal" }, 2).pattern, "metal-panel");
   assert.ok(SHADER.coursed("brick-common") && !SHADER.coursed("stucco-sand"));
   // Every scanned wall is some cladding's; the worked-out patterns that are laid exist.
   const used = new Set(Object.values(SHADER.classes).flatMap(([list]) => list).concat(["ph-roof-clay", "ph-roof-slate", "lap-narrow", "shingle"]));
@@ -291,8 +291,12 @@ test("each cladding takes light and weather its own way", () => {
   }
   // Glaze, then sheet metal, then enamel on wood, then masonry; only what is painted loses paint.
   assert.ok(f.ceramic_tile.rough < f.metal_panel.rough && f.metal_panel.rough < f.wood_siding.rough && f.wood_siding.rough < f.brick.rough);
-  for (const id of ["wood_siding", "board_and_batten", "painted_brick", "stucco_render"]) assert.ok(f[id].wear > 0, id);
-  for (const id of ["brick", "stone", "ceramic_tile", "concrete", "vinyl_siding", "wood_shingle"]) assert.equal(f[id].wear, 0, id);
+  for (const id of ["wood_siding", "board_and_batten", "painted_brick", "stucco_render", "concrete"]) assert.ok(f[id].wear > 0, id);
+  // A plain smooth wall has only its paint to show: a roller's bumps, more than on wood; brick, stone and glaze none.
+  for (const id of ["concrete", "stucco_render"]) assert.ok(f[id].bump >= 0.6 && f[id].grime >= 0.18, id);
+  for (const id of ["brick", "stone", "ceramic_tile", "vinyl_siding", "wood_shingle"]) assert.ok(!f[id].bump, id);
+  assert.match(MODULE, /uniform float kbWrBump;/); assert.match(MODULE, /shader\.uniforms\.kbWrBump = finish\.bump;/);
+  for (const id of ["brick", "stone", "ceramic_tile", "vinyl_siding", "wood_shingle"]) assert.equal(f[id].wear, 0, id);
   for (const label of Object.keys(SHADER.classes)) assert.equal(SHADER.patternFor({ name: "x", photoLabel: label }, 0).finish, f[label], label);
 });
 
@@ -314,4 +318,10 @@ test("the weather is one picture for every wall, and what is baked is let go onc
   assert.match(MODULE, /WALL_RELIEF\.lib\.forget\?\.\(id\)/);
   const m00 = fs.readFileSync(path.join(ROOT, "src/smc/renderer/page/module/00-boot.js"), "utf8");
   assert.match(m00, /webglcontextrestored[\s\S]{0,240}__kerbsideWallRelief\?\.restore/);
+});
+
+test("Unreal's table of what each pattern is made of is the page's (node tools/unreal/skin_table.mjs)", async () => {
+  const { table } = await import("../tools/unreal/skin_table.mjs");
+  const kept = JSON.parse(readFileSync(new URL("../tools/unreal/skin_table.json", import.meta.url), "utf8"));
+  assert.deepEqual({ specs: kept.specs, of: kept.of }, JSON.parse(JSON.stringify(table())));
 });

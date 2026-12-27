@@ -1,0 +1,148 @@
+"""A finished city's walls, roofs and grass brought up to docs/183 where they stand, with no new export.
+
+A wall in Unreal wears an instance of the one skin master (surfaces_setup.py), and the instance says
+which pattern it is laid in; how the pattern takes light, dirt and lost paint is in the master and a
+few numbers. So the instances are given the new master and the new numbers, board patterns that have
+gone become the planks that replaced them, and a pitched roof, known by the page's own painted
+picture, gets its relief over that picture's mean. The grass fields keep their squares
+(rekind_sods.py) and get the tufts.
+
+In the editor, headless, with KERBSIDE_REFRESH one of:
+    looks   the instances named in KERBSIDE_LOOKS (a JSON list), else every one of the old masters'
+    grass   the fields of KERBSIDE_LEVEL, from KERBSIDE_SODS (rekind_sods.py's folder)
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+import skins  # noqa: E402
+
+try:
+    import unreal
+except ImportError:          # (what each look becomes is worked out, and tested, outside)
+    unreal = None
+
+OLD = {"M_KerbsideSkin2": "solid", "M_KerbsideSkinCut2": "cut"}
+LOOK = re.compile(r"^MI_KerbsideSkin(Cut)?2_[0-9a-f]{12}$")
+
+
+def table() -> dict:
+    return json.loads((HERE / "skin_table.json").read_text())
+
+
+def becomes(name: str, relief: str | None, picture: str | None, shade: float, made: dict) -> dict | None:
+    """What an old look is made of now: {spec, mean (a roof's), roof}; None where it stays as it was.
+    ``relief``: its relief picture's name (T_..._nh); ``picture``: its own; ``shade``: SkinS's first number."""
+    roof = made["roofs"].get(picture or "")
+    if roof and not relief:
+        return {"spec": made["specs"][roof["spec"]], "mean": roof["mean"]}
+    pattern = next((p for p in made["of"] if relief == skins.asset_name(f"{p}-nh.png")), None)
+    label = made["of"].get(pattern)
+    if relief == "T_brick_running_nh" or (label == "brick" and shade < 0.6):
+        pattern, label = pattern or "brick-running", "painted_brick"
+    if not label:
+        return None
+    mine = {k: s for k, s in made["specs"].items() if k.startswith(f"{label}/")}
+    spec = next((s for s in mine.values() if s["pattern"] == pattern), None)
+    if spec is None:         # (a pattern that has gone: one of its class's, always the same one for the same look)
+        spec = mine[f"{label}/{int(hashlib.sha1(name.encode()).hexdigest(), 16) % len(mine)}"]
+    return {"spec": spec, "mean": None}
+
+
+# ---- in the editor ------------------------------------------------------------------------
+
+
+def looks() -> dict:
+    import surfaces_setup as surfaces
+    mel, lib, made = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, table()
+    named = os.environ.get("KERBSIDE_LOOKS")
+    folder = f"{surfaces.FOLDER}/Looks"
+    names = json.loads(Path(named).read_text()) if named else [p.rsplit("/", 1)[1].split(".")[0] for p in lib.list_assets(folder, recursive=False)]
+    names = [n for n in names if LOOK.match(n)]
+    s = surfaces.Surfaces({"skins": {k: {"relief": spec} for k, spec in made["specs"].items()}})
+    masters = {"M_KerbsideSkin2": s.solid, "M_KerbsideSkinCut2": s.cut}
+    white = mel.get_material_default_texture_parameter_value(s.solid, "Picture")
+    counts = {"looks": len(names), "given": 0, "skinned": 0, "roofs": 0, "kept": 0, "missing": 0}
+    for n, name in enumerate(names):
+        mi = lib.load_asset(f"{folder}/{name}")
+        parent = mi.get_editor_property("parent") if mi else None
+        if not mi or not parent:
+            counts["missing"] += 1
+            continue
+        master = masters.get(parent.get_name())
+        if master is None:   # (done by an earlier run)
+            counts["kept"] += 1
+            continue
+        textures, vectors = surfaces._values(mi, "texture_parameter_values"), surfaces._values(mi, "vector_parameter_values")
+        name_of = lambda key: textures[key].get_name() if textures.get(key) else None  # noqa: E731
+        shade = vectors["SkinS"].r if "SkinS" in vectors else 1.0
+        new = becomes(name, name_of("SkinRelief"), name_of("Picture"), shade, made)
+        mel.set_material_instance_parent(mi, master)
+        counts["given"] += 1
+        numbers = skins.parameters({"relief": new["spec"]}) if new else None
+        if numbers and numbers["colour"] in s.photos and numbers["relief"] in s.reliefs:
+            mel.set_material_instance_texture_parameter_value(mi, "SkinPhoto", s.photos[numbers["colour"]])
+            mel.set_material_instance_texture_parameter_value(mi, "SkinRelief", s.reliefs[numbers["relief"]])
+            for key in ("K", "Mean", "S", "Fin", "Bare"):
+                mel.set_material_instance_vector_parameter_value(mi, f"Skin{key}", unreal.LinearColor(*numbers[key]))
+            counts["skinned"] += 1
+            if new["mean"]:
+                tint = vectors.get("Tint") or unreal.LinearColor(1, 1, 1, 1)
+                mel.set_material_instance_texture_parameter_value(mi, "Picture", white)
+                mel.set_material_instance_vector_parameter_value(mi, "Tint", unreal.LinearColor(tint.r * new["mean"][0], tint.g * new["mean"][1], tint.b * new["mean"][2], 1.0))
+                counts["roofs"] += 1
+        lib.save_loaded_asset(mi, only_if_is_dirty=False)
+        if n % 500 == 499:
+            unreal.log_warning(f"KERBSIDE LOOKS {n + 1} of {len(names)}")
+            unreal.SystemLibrary.collect_garbage()
+    return counts
+
+
+def grass() -> dict:
+    import foliage_setup
+    import grass_setup
+    level, sods = os.environ["KERBSIDE_LEVEL"], json.loads((Path(os.environ["KERBSIDE_SODS"]) / "fields.json").read_text())
+    levels, actors = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem), unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    if not levels.load_level(level):
+        raise RuntimeError(f"{level} did not open")
+    lib = unreal.WorldPartitionBlueprintLibrary
+    known = lib.get_actor_descs()
+    mine = [d for d in (known[1] if isinstance(known, tuple) else known) if str(d.get_editor_property("label")).startswith("Kerbside grass ")]
+    lib.load_actors([d.get_editor_property("guid") for d in mine])
+    work = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir())) / "KerbsideGrass"
+    work.mkdir(parents=True, exist_ok=True)
+    meshes, material = grass_setup.ensure_grass(work, foliage_setup.ensure_collection())
+    reach = [level_["to"] * 100.0 for level_ in grass_setup.SHAPE["levels"]]
+    done = {"fields": len(mine), "planted": 0, "sods": 0}
+    for actor in actors.get_all_level_actors():
+        if not isinstance(actor, unreal.KerbsideGrassField):
+            continue
+        entry = sods.get(actor.get_package().get_name().rsplit("/", 1)[1])
+        if not entry or entry["count"] != actor.held():
+            raise RuntimeError(f"{actor.get_actor_label()} holds {actor.held()} squares, not {entry and entry['count']}")
+        actor.modify()
+        if actor.plant_sods(meshes, reach, material, entry["file"]) != entry["count"]:
+            raise RuntimeError(f"{actor.get_actor_label()} did not take its squares")
+        done["planted"] += 1
+        done["sods"] += entry["count"]
+    if done["planted"] != len(mine) or done["planted"] != len(sods):
+        raise RuntimeError(f"{done} of {len(sods)} fields")
+    if not levels.save_current_level():
+        raise RuntimeError(f"saving {level} failed")
+    unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
+    return done
+
+
+if __name__ == "__main__" and unreal is not None:
+    what = os.environ["KERBSIDE_REFRESH"]
+    unreal.log_warning(f"KERBSIDE REFRESHED {what} {json.dumps({'looks': looks, 'grass': grass}[what]())}")

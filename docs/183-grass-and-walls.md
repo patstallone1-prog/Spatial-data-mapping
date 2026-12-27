@@ -23,11 +23,16 @@ tufts underfoot, 8 at 28 m, where the flat picture takes over; to 18.5 m a floor
 the tufts. **Checked with the ground painted magenta:** standing over a lawn, a park, a meadow and a
 wood, no magenta pixel; the old blades showed 23.5% of the ground on the same lawn.
 
-**The scans are Poly Haven's (CC0), not yet Quixel's.** Epic gives the Megascans grass sheets on Fab
-only to someone signed in who has accepted its licence. The tool takes a Megascans folder as it
-takes these. Their licence allows them inside a game and forbids handing out the files, and this
-repository is public: raw Quixel files, and the sheet made from them, stay out of git (the bucket,
-`/store`).
+**The scans are Quixel's Megascans** (Grass Clumps `rbojr`; Wild Grass `vlkhcbxia` and `vczndjqja`; Fab
+Standard License): lawns from the clumps, woods from the wild grass, parks from both, their greens,
+straws and browns mixed strand by strand. Repeated with this sheet: no magenta pixel on any of the
+four. The licence allows them inside a game and forbids handing out the files, and this repository is
+public, so neither the scans nor the sheet cut from them is in it. The page asks the store for the
+sheet (`QUIXEL_SHEET`) and, where the store has none, takes the repository's own `tufts.png`, cut the
+same way from Poly Haven's open scans. In Unreal, `KERBSIDE_GRASS_SHEET` names the file.
+
+The flat lawns further off take the scans' greens (they were a mint green, and the near grass ended in
+a line).
 
 ## Walls
 
@@ -56,6 +61,11 @@ paint in shade, never a grey joint.
 scans): the order paint is lost on wood, the same on render, and where dirt lies. Most of a wall loses
 nothing; its worst patches, and its south and west sides, lose most.
 
+**Plain walls.** Smooth render, bare or painted concrete and sheet metal have nothing else on them, so
+near (to 17 m) their paint has a roller's little bumps, 4 and 11 mm across (`bump`, worked out in the
+shader: no picture, no memory), with the weather's rain streaks, dirt and a few chips over it. A plain
+metal building and a shed's render or boards are in the scheme too; before they had no relief at all.
+
 **Roofs.** Laminated asphalt, split shakes, clay tile and standing seam stand up off a pitched roof
 (`roofFor`). The painted courses of the old roof picture remain for far away, and near are taken to
 their mean, so the two never cross. Flat roofs are as they were.
@@ -72,11 +82,16 @@ scans' colour pictures are a quarter the size. The copies the page kept of worke
 The same numbers, patterns, weather and roofs are in `skins.py`, `surfaces_setup.py` and
 `grass_setup.py`. `python tools/unreal/check_shaders.py` compiles the materials' text with the
 engine's own compiler in seconds, without the editor; it found one mistake the editor would have.
-**Not done:** a world exported and imported with it, or a look at it there. Walls need a new export
-to get their finish; an old one draws as before.
+
+A finished city needs no new export (`refresh_looks.py`). Its walls are some 5,200 instances of one
+master, each naming its pattern: they are given the new master and numbers where they are; boards whose
+pattern has gone become planks; a pitched roof is known by the hash of the page's painted picture
+(`skin_table.mjs` draws the same pictures) and gets its relief. The grass squares are read out of the
+map's own files, told which are a park's (`rekind_sods.py`: 1.2 million lawn, 745,000 park, 140,000
+wood), and planted back. UNREAL_RESULT
 
 ## Seeing it
 
 - `docs/grass-sheet.html` (`?bare=1`: magenta ground).
-- `docs/building-sandbox.html`: twelve buildings, one a cladding, under different roofs. `?before=1`.
+- `docs/building-sandbox.html`: fourteen buildings, one a cladding, under different roofs. `?before=1`.
 - `docs/wall-relief-sheet.html?set=worked`: each pattern on a panel.

@@ -30,7 +30,7 @@ NONE, NEAR, RELIEF = 0, 1, 2
 #: The metres of relief worth walking the eye into (deeper than a stucco's grain).
 WALKED_M = 0.007
 #: A wall whose export said nothing of its finish (made before docs/183): matt, clean, whole.
-PLAIN = {"rough": 0.0, "vary": 0.0, "wear": 0.0, "grime": 0.0, "bare": (0.3, 0.3, 0.3), "field": 1}
+PLAIN = {"rough": 0.0, "vary": 0.0, "wear": 0.0, "grime": 0.0, "bump": 0.0, "bare": (0.3, 0.3, 0.3), "field": 1}
 #: The one picture of weather every wall wears (tools/materials/wall_weather.py).
 WEATHER = ("walls", "weather.jpg")
 
@@ -73,7 +73,8 @@ def parameters(spec: dict | None, photos: dict | None = None, made: dict | None 
     how much of its shade, its facing and its hollows are laid on, and the slow unevenness; Fin: how
     rough it is, how unevenly, the share of its paint gone, how much dirt shows; Bare: what is under
     the paint (linear), and in one number whose shapes it goes in (1 render's chips), whether the
-    boards stand (2) and whether it is a roof (4); None where the page lays nothing over the surface.
+    boards stand (2) and whether it is a roof (4), and after the point how far the paint's own bumps show;
+    None where the page lays nothing over the surface.
     """
     if not spec:
         return None
@@ -92,7 +93,7 @@ def parameters(spec: dict | None, photos: dict | None = None, made: dict | None 
                     "K": (1 / tile[0], 1 / tile[1], entry["depth_m"], RELIEF), "Mean": (*mean, entry["mean_height"]),
                     "S": (relief.get("shade", 1), relief.get("normal", 1), relief.get("ao", 0.4), relief.get("breakup", 1)),
                     "Fin": (finish["rough"], finish["vary"], finish["wear"], finish["grime"]),
-                    "Bare": (*finish["bare"], (1 if finish["field"] else 0) + (2 if relief.get("up") else 0) + (4 if relief.get("roof") else 0))}
+                    "Bare": (*finish["bare"], (1 if finish["field"] else 0) + (2 if relief.get("up") else 0) + (4 if relief.get("roof") else 0) + 0.9 * finish["bump"])}
     if near:
         photo = near.get("photo") or near["kind"]
         return {"colour": ("near", f"{photo}-color.jpg"), "relief": ("near", f"{photo}-normal.jpg"),
@@ -112,8 +113,9 @@ if (K.w < 0.5) return Base;
 float3 P = W * 0.01, dx = ddx(Rel) * 0.01, dy = ddy(Rel) * 0.01;
 float dist = length(Rel) * 0.01;
 bool wall = K.w > 1.5;
-bool roof = Bare.w > 3.5, stands = fmod(Bare.w, 4.0) > 1.5, chips = fmod(Bare.w, 2.0) > 0.5;
-if (wall && abs(n.z) > (roof ? 0.9995 : 0.93)) return Base;
+float flags = floor(Bare.w + 0.001), bump = saturate((Bare.w - flags) / 0.9);
+bool roof = flags > 3.5, stands = fmod(flags, 4.0) > 1.5, chips = fmod(flags, 2.0) > 0.5;
+if (wall && !roof && abs(n.z) > 0.93) return Base;
 float3 f = n;
 if (!wall) f = abs(n.z) > 0.6 ? float3(0, 0, sign(n.z)) : abs(n.x) > abs(n.y) ? float3(sign(n.x), 0, 0) : float3(0, sign(n.y), 0);
 float run = length(f.xy);
@@ -174,11 +176,25 @@ float3 a4 = Texture2DSampleGrad(Weather, WeatherSampler, wu, wx, wy).rgb;
 float2 mx = gx / k, my = gy / k;
 float dirt = Texture2DSampleGrad(Weather, WeatherSampler, m * float2(0.17, 0.11) + 0.37, mx * 0.17, my * 0.17).b;
 float rain = Texture2DSampleGrad(Weather, WeatherSampler, m * float2(0.83, 0.045) + 0.71, mx * float2(0.83, 0.045), my * float2(0.83, 0.045)).b;
+// (The paint's own bumps, 4 and 11 mm, near: a roller's nap.)
+bump *= (1.0 - smoothstep(8.0, 17.0, dist)) * (1.0 - smoothstep(0.0015, 0.005, px));
+#define KB_HASH(p) frac(sin(dot(fmod(p, 256.0), float2(127.1, 311.7))) * 43758.5453)
+#define KB_NOISE(i, f) lerp(lerp(KB_HASH(i), KB_HASH(i + float2(1, 0)), f.x), lerp(KB_HASH(i + float2(0, 1)), KB_HASH(i + float2(1, 1)), f.x), f.y)
+[branch] if (bump > 0.01) {
+  float3 h = 0.0;
+  [unroll] for (int b = 0; b < 3; b++) {
+    float2 step = float2(b == 1, b == 2), p1 = m * 240.0 + step * 0.5, p2 = m * 90.0 + step * 0.4;
+    float2 i1 = floor(p1), f1 = frac(p1), i2 = floor(p2), f2 = frac(p2);
+    f1 = f1 * f1 * (3.0 - 2.0 * f1); f2 = f2 * f2 * (3.0 - 2.0 * f2);
+    h[b] = KB_NOISE(i1, f1) * 0.55 + KB_NOISE(i2, f2) * 0.45;
+  }
+  C *= 1.0 + (h.x - 0.5) * 0.1 * bump;
+  lean -= (h.yz - h.x) * 0.55 * bump;
+  NormalOut = normalize(T * lean.x + B * lean.y + n * sqrt(max(1.0 - dot(lean, lean), 0.04)));
+}
 // Which places are worst: metres across, most of a wall none at all; the south and west sides more.
 float2 z4 = m / 4.0 + 5.0, z1 = m / 1.5;
 float4 zi = floor(float4(z4, z1)), zf = frac(float4(z4, z1)); zf = zf * zf * (3.0 - 2.0 * zf);
-#define KB_HASH(p) frac(sin(dot(fmod(p, 256.0), float2(127.1, 311.7))) * 43758.5453)
-#define KB_NOISE(i, f) lerp(lerp(KB_HASH(i), KB_HASH(i + float2(1, 0)), f.x), lerp(KB_HASH(i + float2(0, 1)), KB_HASH(i + float2(1, 1)), f.x), f.y)
 float zone = smoothstep(0.45, 0.95, KB_NOISE(zi.xy, zf.xy) * 0.7 + KB_NOISE(zi.zw, zf.zw) * 0.3);
 #undef KB_NOISE
 #undef KB_HASH

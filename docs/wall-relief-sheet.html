@@ -69,7 +69,7 @@ for (const [i, id] of ids.entries()) {
     shader.uniforms.kbWrMap = { value: t }; shader.uniforms.kbWrCol = { value: col }; shader.uniforms.kbWrCm = { value: cm }; shader.uniforms.kbWrK = { value: k };
     shader.uniforms.kbWrM = { value: m }; shader.uniforms.kbWrS = { value: new THREE.Vector4(laid.shade, laid.normal, laid.ao, laid.mortar) };
     shader.uniforms.kbWrG = { value: new THREE.Vector4(laid.grain || 0, laid.up || 0, laid.breakup ?? 1, 0) };
-    shader.uniforms.kbWrWx = { value: wx }; shader.uniforms.kbWrFin = { value: new THREE.Vector4(finish.rough, finish.vary, Math.min(0.5, finish.wear * wear), finish.grime) }; shader.uniforms.kbWrBare = { value: new THREE.Vector4(...finish.bare, finish.field) };
+    shader.uniforms.kbWrWx = { value: wx }; shader.uniforms.kbWrFin = { value: new THREE.Vector4(finish.rough, finish.vary, Math.min(0.5, finish.wear * wear), finish.grime) }; shader.uniforms.kbWrBare = { value: new THREE.Vector4(...finish.bare, finish.field) }; shader.uniforms.kbWrBump = { value: finish.bump || 0 };
     shader.uniforms.kbWrOn = on; shader.uniforms.kbWrSunDir = sunDir;
   };
   material.customProgramCacheKey = () => "relief";

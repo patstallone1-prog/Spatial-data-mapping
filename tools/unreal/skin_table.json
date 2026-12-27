@@ -1,0 +1,875 @@
+{
+ "schema": "kerbside.skin_table/1",
+ "specs": {
+  "brick/0": {
+   "pattern": "ph-brick-red",
+   "photo": true,
+   "finish": {
+    "rough": 0.88,
+    "vary": 0.1,
+    "wear": 0,
+    "grime": 0.16,
+    "bare": [
+     0.3,
+     0.2,
+     0.15
+    ],
+    "field": 1
+   },
+   "shade": 1,
+   "normal": 1,
+   "ao": 0.5,
+   "mortar": 0,
+   "grain": 0,
+   "up": 0,
+   "breakup": 0.5
+  },
+  "brick/1": {
+   "pattern": "ph-brick-orange",
+   "photo": true,
+   "finish": {
+    "rough": 0.88,
+    "vary": 0.1,
+    "wear": 0,
+    "grime": 0.16,
+    "bare": [
+     0.3,
+     0.2,
+     0.15
+    ],
+    "field": 1
+   },
+   "shade": 1,
+   "normal": 1,
+   "ao": 0.5,
+   "mortar": 0,
+   "grain": 0,
+   "up": 0,
+   "breakup": 0.5
+  },
+  "brick/2": {
+   "pattern": "brick-common",
+   "finish": {
+    "rough": 0.88,
+    "vary": 0.1,
+    "wear": 0,
+    "grime": 0.16,
+    "bare": [
+     0.3,
+     0.2,
+     0.15
+    ],
+    "field": 1
+   },
+   "shade": 1,
+   "normal": 1,
+   "ao": 0.55,
+   "mortar": 0.8,
+   "grain": 0,
+   "up": 0,
+   "breakup": 0.5
+  },
+  "painted_brick/0": {
+   "pattern": "ph-brick-red",
+   "photo": true,
+   "finish": {
+    "rough": 0.58,
+    "vary": 0.16,
+    "wear": 0.03,
+    "grime": 0.12,
+    "bump": 0.45,
+    "bare": [
+     0.27,
+     0.105,
+     0.065
+    ],
+    "field": 1
+   },
+   "shade": 0.25,
+   "normal": 1,
+   "ao": 0.5,
+   "mortar": 0,
+   "grain": 0,
+   "up": 0,
+   "breakup": 1
+  },
+  "painted_brick/1": {
+   "pattern": "brick-running",
+   "finish": {
+    "rough": 0.58,
+    "vary": 0.16,
+    "wear": 0.03,
+    "grime": 0.12,
+    "bump": 0.45,
+    "bare": [
+     0.27,
+     0.105,
+     0.065
+    ],
+    "field": 1
+   },
+   "shade": 0.18,
+   "normal": 1,
+   "ao": 0.5,
+   "mortar": 0,
+   "grain": 0,
+   "up": 0,
+   "breakup": 1
+  },
+  "stone/0": {
+   "pattern": "ph-stone-ashlar",
+   "photo": true,
+   "finish": {
+    "rough": 0.8,
+    "vary": 0.16,
+    "wear": 0,
+    "grime": 0.18,
+    "bare": [
+     0.3,
+     0.28,
+     0.25
+    ],
+    "field": 1
+   },
+   "shade": 1,
+   "normal": 1,
+   "ao": 0.55,
+   "mortar": 0,
+   "grain": 0,
+   "up": 0,
+   "breakup": 0.5
+  },
+  "stone/1": {
+   "pattern": "ph-stone-rough",
+   "photo": true,
+   "finish": {
+    "rough": 0.8,
+    "vary": 0.16,
+    "wear": 0,
+    "grime": 0.18,
+    "bare": [
+     0.3,
+     0.28,
+     0.25
+    ],
+    "field": 1
+   },
+   "shade": 1,
+   "normal": 1,
+   "ao": 0.6,
+   "mortar": 0,
+   "grain": 0,
+   "up": 0,
+   "breakup": 0.5
+  },
+  "stone/2": {
+   "pattern": "stone-ashlar",
+   "finish": {
+    "rough": 0.8,
+    "vary": 0.16,
+    "wear": 0,
+    "grime": 0.18,
+    "bare": [
+     0.3,
+     0.28,
+     0.25
+    ],
+    "field": 1
+   },
+   "shade": 1,
+   "normal": 1,
+   "ao": 0.6,
+   "mortar": 0.6,
+   "grain": 0,
+   "up": 0,
+   "breakup": 0.5
+  },
+  "ceramic_tile/0": {
+   "pattern": "tile",
+   "finish": {
+    "rough": 0.13,
+    "vary": 0.05,
+    "wear": 0,
+    "grime": 0.05,
+    "bare": [
+     0.4,
+     0.38,
+     0.35
+    ],
+    "field": 1
+   },
+   "shade": 1,
+   "normal": 0.8,
+   "ao": 0.4,
+   "mortar": 0.7,
+   "grain": 0,
+   "up": 0,
+   "breakup": 0.5
+  },
+  "stucco_render/0": {
+   "pattern": "ph-stucco-float",
+   "photo": true,
+   "finish": {
+    "rough": 0.88,
+    "vary": 0.1,
+    "wear": 0.014,
+    "grime": 0.19,
+    "bump": 0.7,
+    "bare": [
+     0.33,
+     0.29,
+     0.24
+    ],
+    "field": 1
+   },
+   "shade": 0.7,
+   "normal": 1,
+   "ao": 0.3,
+   "mortar": 0,
+   "grain": 0,
+   "up": 0,
+   "breakup": 1
+  },
+  "stucco_render/1": {
+   "pattern": "ph-stucco-fine",
+   "photo": true,
+   "finish": {
+    "rough": 0.88,
+    "vary": 0.1,
+    "wear": 0.014,
+    "grime": 0.19,
+    "bump": 0.7,
+    "bare": [
+     0.33,
+     0.29,
+     0.24
+    ],
+    "field": 1
+   },
+   "shade": 0.7,
+   "normal": 1,
+   "ao": 0.3,
+   "mortar": 0,
+   "grain": 0,
+   "up": 0,
+   "breakup": 1
+  },
+  "stucco_render/2": {
+   "pattern": "ph-stucco-dash",
+   "photo": true,
+   "finish": {
+    "rough": 0.88,
+    "vary": 0.1,
+    "wear": 0.014,
+    "grime": 0.19,
+    "bump": 0.7,
+    "bare": [
+     0.33,
+     0.29,
+     0.24
+    ],
+    "field": 1
+   },
+   "shade": 0.7,
+   "normal": 1,
+   "ao": 0.35,
+   "mortar": 0,
+   "grain": 0,
+   "up": 0,
+   "breakup": 1
+  },
+  "stucco_render/3": {
+   "pattern": "ph-stucco-float",
+   "photo": true,
+   "finish": {
+    "rough": 0.88,
+    "vary": 0.1,
+    "wear": 0.014,
+    "grime": 0.19,
+    "bump": 0.7,
+    "bare": [
+     0.33,
+     0.29,
+     0.24
+    ],
+    "field": 1
+   },
+   "shade": 0.7,
+   "normal": 1,
+   "ao": 0.3,
+   "mortar": 0,
+   "grain": 0,
+   "up": 0,
+   "breakup": 1
+  },
+  "stucco_render/4": {
+   "pattern": "stucco-smooth",
+   "finish": {
+    "rough": 0.88,
+    "vary": 0.1,
+    "wear": 0.014,
+    "grime": 0.19,
+    "bump": 0.7,
+    "bare": [
+     0.33,
+     0.29,
+     0.24
+    ],
+    "field": 1
+   },
+   "shade": 1,
+   "normal": 1,
+   "ao": 0.35,
+   "mortar": 0,
+   "grain": 0,
+   "up": 0,
+   "breakup": 1
+  },
+  "wood_siding/0": {
+   "pattern": "plank-cove",
+   "finish": {
+    "rough": 0.46,
+    "vary": 0.2,
+    "wear": 0.026,
+    "grime": 0.1,
+    "bump": 0.12,
+    "bare": [
+     0.23,
+     0.165,
+     0.11
+    ],
+    "field": 0
+   },
+   "shade": 0.6,
+   "normal": 1,
+   "ao": 0.6,
+   "mortar": 0,
+   "grain": 0.35,
+   "up": 0,
+   "breakup": 1
+  },
+  "wood_siding/1": {
+   "pattern": "plank-bevel",
+   "finish": {
+    "rough": 0.46,
+    "vary": 0.2,
+    "wear": 0.026,
+    "grime": 0.1,
+    "bump": 0.12,
+    "bare": [
+     0.23,
+     0.165,
+     0.11
+    ],
+    "field": 0
+   },
+   "shade": 0.6,
+   "normal": 1,
+   "ao": 0.6,
+   "mortar": 0,
+   "grain": 0.35,
+   "up": 0,
+   "breakup": 1
+  },
+  "wood_siding/2": {
+   "pattern": "lap-narrow",
+   "finish": {
+    "rough": 0.46,
+    "vary": 0.2,
+    "wear": 0.026,
+    "grime": 0.1,
+    "bump": 0.12,
+    "bare": [
+     0.23,
+     0.165,
+     0.11
+    ],
+    "field": 0
+   },
+   "shade": 0.6,
+   "normal": 1,
+   "ao": 0.6,
+   "mortar": 0,
+   "grain": 0.35,
+   "up": 0,
+   "breakup": 1
+  },
+  "wood_siding/3": {
+   "pattern": "plank-square",
+   "finish": {
+    "rough": 0.46,
+    "vary": 0.2,
+    "wear": 0.026,
+    "grime": 0.1,
+    "bump": 0.12,
+    "bare": [
+     0.23,
+     0.165,
+     0.11
+    ],
+    "field": 0
+   },
+   "shade": 0.6,
+   "normal": 1,
+   "ao": 0.6,
+   "mortar": 0,
+   "grain": 0.35,
+   "up": 0,
+   "breakup": 1
+  },
+  "wood_siding/4": {
+   "pattern": "plank-cove",
+   "finish": {
+    "rough": 0.46,
+    "vary": 0.2,
+    "wear": 0.026,
+    "grime": 0.1,
+    "bump": 0.12,
+    "bare": [
+     0.23,
+     0.165,
+     0.11
+    ],
+    "field": 0
+   },
+   "shade": 0.6,
+   "normal": 1,
+   "ao": 0.6,
+   "mortar": 0,
+   "grain": 0.35,
+   "up": 0,
+   "breakup": 1
+  },
+  "vinyl_siding/0": {
+   "pattern": "lap-wide",
+   "finish": {
+    "rough": 0.5,
+    "vary": 0.08,
+    "wear": 0,
+    "grime": 0.11,
+    "bare": [
+     0.5,
+     0.5,
+     0.48
+    ],
+    "field": 0
+   },
+   "shade": 0.3,
+   "normal": 1,
+   "ao": 0.4,
+   "mortar": 0,
+   "grain": 0,
+   "up": 0,
+   "breakup": 1
+  },
+  "wood_shingle/0": {
+   "pattern": "shingle",
+   "finish": {
+    "rough": 0.86,
+    "vary": 0.12,
+    "wear": 0,
+    "grime": 0.17,
+    "bare": [
+     0.27,
+     0.235,
+     0.2
+    ],
+    "field": 0
+   },
+   "shade": 1,
+   "normal": 1,
+   "ao": 0.5,
+   "mortar": 0,
+   "grain": 1,
+   "up": 1,
+   "breakup": 1
+  },
+  "board_and_batten/0": {
+   "pattern": "board-batten",
+   "finish": {
+    "rough": 0.52,
+    "vary": 0.18,
+    "wear": 0.026,
+    "grime": 0.12,
+    "bump": 0.12,
+    "bare": [
+     0.23,
+     0.165,
+     0.11
+    ],
+    "field": 0
+   },
+   "shade": 0.6,
+   "normal": 1,
+   "ao": 0.45,
+   "mortar": 0,
+   "grain": 0.6,
+   "up": 1,
+   "breakup": 1
+  },
+  "concrete/0": {
+   "pattern": "ph-concrete-panel",
+   "photo": true,
+   "finish": {
+    "rough": 0.8,
+    "vary": 0.16,
+    "wear": 0.014,
+    "grime": 0.25,
+    "bump": 0.9,
+    "bare": [
+     0.3,
+     0.29,
+     0.27
+    ],
+    "field": 1
+   },
+   "shade": 0.8,
+   "normal": 1,
+   "ao": 0.4,
+   "mortar": 0,
+   "grain": 0,
+   "up": 0,
+   "breakup": 1
+  },
+  "concrete/1": {
+   "pattern": "ph-concrete-cast",
+   "photo": true,
+   "finish": {
+    "rough": 0.8,
+    "vary": 0.16,
+    "wear": 0.014,
+    "grime": 0.25,
+    "bump": 0.9,
+    "bare": [
+     0.3,
+     0.29,
+     0.27
+    ],
+    "field": 1
+   },
+   "shade": 0.8,
+   "normal": 1,
+   "ao": 0.4,
+   "mortar": 0,
+   "grain": 0,
+   "up": 0,
+   "breakup": 1
+  },
+  "concrete/2": {
+   "pattern": "concrete-board",
+   "finish": {
+    "rough": 0.8,
+    "vary": 0.16,
+    "wear": 0.014,
+    "grime": 0.25,
+    "bump": 0.9,
+    "bare": [
+     0.3,
+     0.29,
+     0.27
+    ],
+    "field": 1
+   },
+   "shade": 1,
+   "normal": 1,
+   "ao": 0.45,
+   "mortar": 0,
+   "grain": 0,
+   "up": 0,
+   "breakup": 1
+  },
+  "metal_panel/0": {
+   "pattern": "metal-panel",
+   "finish": {
+    "rough": 0.38,
+    "vary": 0.12,
+    "wear": 0,
+    "grime": 0.1,
+    "bump": 0.16,
+    "bare": [
+     0.3,
+     0.2,
+     0.13
+    ],
+    "field": 1
+   },
+   "shade": 1,
+   "normal": 1,
+   "ao": 0.5,
+   "mortar": 0,
+   "grain": 0,
+   "up": 0,
+   "breakup": 1
+  },
+  "roof shingle/0": {
+   "pattern": "roof-asphalt",
+   "shade": 1,
+   "normal": 1,
+   "ao": 0.4,
+   "mortar": 0,
+   "grain": 0,
+   "up": 0,
+   "breakup": 1,
+   "roof": 1,
+   "finish": {
+    "rough": 0.95,
+    "vary": 0.05,
+    "wear": 0,
+    "grime": 0.18,
+    "bare": [
+     0.2,
+     0.2,
+     0.2
+    ],
+    "field": 1
+   }
+  },
+  "roof shingle/1": {
+   "pattern": "roof-asphalt",
+   "shade": 1,
+   "normal": 1,
+   "ao": 0.4,
+   "mortar": 0,
+   "grain": 0,
+   "up": 0,
+   "breakup": 1,
+   "roof": 1,
+   "finish": {
+    "rough": 0.95,
+    "vary": 0.05,
+    "wear": 0,
+    "grime": 0.18,
+    "bare": [
+     0.2,
+     0.2,
+     0.2
+    ],
+    "field": 1
+   }
+  },
+  "roof shingle/2": {
+   "pattern": "shake",
+   "shade": 1,
+   "normal": 1,
+   "ao": 0.4,
+   "mortar": 0,
+   "grain": 0.8,
+   "up": 1,
+   "breakup": 1,
+   "roof": 1,
+   "finish": {
+    "rough": 0.9,
+    "vary": 0.1,
+    "wear": 0,
+    "grime": 0.24,
+    "bare": [
+     0.27,
+     0.235,
+     0.2
+    ],
+    "field": 0
+   }
+  },
+  "roof tile/0": {
+   "pattern": "ph-roof-clay",
+   "photo": true,
+   "shade": 0.8,
+   "normal": 1,
+   "ao": 0.6,
+   "mortar": 0,
+   "grain": 0,
+   "up": 0,
+   "breakup": 1,
+   "roof": 1,
+   "finish": {
+    "rough": 0.72,
+    "vary": 0.16,
+    "wear": 0,
+    "grime": 0.22,
+    "bare": [
+     0.3,
+     0.2,
+     0.15
+    ],
+    "field": 1
+   }
+  },
+  "roof tile/1": {
+   "pattern": "ph-roof-clay",
+   "photo": true,
+   "shade": 0.8,
+   "normal": 1,
+   "ao": 0.6,
+   "mortar": 0,
+   "grain": 0,
+   "up": 0,
+   "breakup": 1,
+   "roof": 1,
+   "finish": {
+    "rough": 0.72,
+    "vary": 0.16,
+    "wear": 0,
+    "grime": 0.22,
+    "bare": [
+     0.3,
+     0.2,
+     0.15
+    ],
+    "field": 1
+   }
+  },
+  "roof tile/2": {
+   "pattern": "ph-roof-clay",
+   "photo": true,
+   "shade": 0.8,
+   "normal": 1,
+   "ao": 0.6,
+   "mortar": 0,
+   "grain": 0,
+   "up": 0,
+   "breakup": 1,
+   "roof": 1,
+   "finish": {
+    "rough": 0.72,
+    "vary": 0.16,
+    "wear": 0,
+    "grime": 0.22,
+    "bare": [
+     0.3,
+     0.2,
+     0.15
+    ],
+    "field": 1
+   }
+  },
+  "roof metal/0": {
+   "pattern": "roof-seam",
+   "shade": 1,
+   "normal": 1,
+   "ao": 0.4,
+   "mortar": 0,
+   "grain": 0,
+   "up": 0,
+   "breakup": 1,
+   "roof": 1,
+   "finish": {
+    "rough": 0.4,
+    "vary": 0.14,
+    "wear": 0.012,
+    "grime": 0.12,
+    "bare": [
+     0.3,
+     0.2,
+     0.13
+    ],
+    "field": 1
+   }
+  },
+  "roof metal/1": {
+   "pattern": "roof-seam",
+   "shade": 1,
+   "normal": 1,
+   "ao": 0.4,
+   "mortar": 0,
+   "grain": 0,
+   "up": 0,
+   "breakup": 1,
+   "roof": 1,
+   "finish": {
+    "rough": 0.4,
+    "vary": 0.14,
+    "wear": 0.012,
+    "grime": 0.12,
+    "bare": [
+     0.3,
+     0.2,
+     0.13
+    ],
+    "field": 1
+   }
+  },
+  "roof metal/2": {
+   "pattern": "roof-seam",
+   "shade": 1,
+   "normal": 1,
+   "ao": 0.4,
+   "mortar": 0,
+   "grain": 0,
+   "up": 0,
+   "breakup": 1,
+   "roof": 1,
+   "finish": {
+    "rough": 0.4,
+    "vary": 0.14,
+    "wear": 0.012,
+    "grime": 0.12,
+    "bare": [
+     0.3,
+     0.2,
+     0.13
+    ],
+    "field": 1
+   }
+  }
+ },
+ "of": {
+  "ph-siding-lap": "wood_siding",
+  "ph-siding-planks": "wood_siding",
+  "lap-narrow": "wood_siding",
+  "ph-brick-red": "brick",
+  "ph-brick-orange": "brick",
+  "brick-common": "brick",
+  "ph-stone-ashlar": "stone",
+  "ph-stone-rough": "stone",
+  "stone-ashlar": "stone",
+  "tile": "ceramic_tile",
+  "ph-stucco-float": "stucco_render",
+  "ph-stucco-fine": "stucco_render",
+  "ph-stucco-dash": "stucco_render",
+  "stucco-smooth": "stucco_render",
+  "plank-cove": "wood_siding",
+  "plank-bevel": "wood_siding",
+  "plank-square": "wood_siding",
+  "lap-wide": "vinyl_siding",
+  "shingle": "wood_shingle",
+  "board-batten": "board_and_batten",
+  "ph-concrete-panel": "concrete",
+  "ph-concrete-cast": "concrete",
+  "concrete-board": "concrete",
+  "metal-panel": "metal_panel"
+ },
+ "roofs": {
+  "kx_b41ad338194eb2e4": {
+   "spec": "roof shingle/0",
+   "mean": [
+    0.4515,
+    0.4515,
+    0.4515
+   ]
+  },
+  "kx_6a4de487c3545233": {
+   "spec": "roof shingle/1",
+   "mean": [
+    0.4518,
+    0.4518,
+    0.4518
+   ]
+  },
+  "kx_26444cdf2c288838": {
+   "spec": "roof shingle/2",
+   "mean": [
+    0.4518,
+    0.4518,
+    0.4518
+   ]
+  },
+  "kx_4d5d6e793cf08949": {
+   "spec": "roof tile/2",
+   "mean": [
+    0.5523,
+    0.5235,
+    0.4955
+   ]
+  }
+ }
+}

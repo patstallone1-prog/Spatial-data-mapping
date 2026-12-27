@@ -61,7 +61,7 @@ async function skin(colour, spec) {
     if (!SHADER.patch(shader)) { errors.push(`${spec.pattern}: not patched`); return; }
     Object.assign(shader.uniforms, { kbWrMap: v(p.map), kbWrCol: v(p.col), kbWrCm: v(p.cm), kbWrK: v(p.k), kbWrM: v(p.m), kbWrS: v(new THREE.Vector4(spec.shade, spec.normal, spec.ao, spec.mortar)),
       kbWrG: v(new THREE.Vector4(spec.grain || 0, spec.up || 0, spec.breakup ?? 1, spec.roof || 0)), kbWrOn: on, kbWrSunDir: sunDir, kbWrWx: v(weather),
-      kbWrFin: v(before ? new THREE.Vector4(0.9, 0, 0, 0) : new THREE.Vector4(f.rough, f.vary, Math.min(0.5, f.wear * wear), f.grime)), kbWrBare: v(new THREE.Vector4(...f.bare, f.field)) });
+      kbWrFin: v(before ? new THREE.Vector4(0.9, 0, 0, 0) : new THREE.Vector4(f.rough, f.vary, Math.min(0.5, f.wear * wear), f.grime)), kbWrBare: v(new THREE.Vector4(...f.bare, f.field)), kbWrBump: v(before ? 0 : f.bump || 0) });
   };
   material.customProgramCacheKey = () => "sandbox-relief";
   return material;
@@ -80,6 +80,8 @@ const HOUSES = [
   ["Glazed tile shop", 0x8fb3a4, ["ceramic_tile", "tile"], 0x2c2f33, "flat", null, 0, 0xb9bab5, 7, 4.8],
   ["Board and batten", 0x47607a, ["board_and_batten", "board-batten"], 0xf0eee6, "gable", "metal", 0, 0x7c8286, 7, 5.6],
   ["Metal panel works", 0x8b949a, ["metal_panel", "metal-panel"], 0x3b4145, "shed", "metal", 0, 0x8c9296, 9, 6.2],
+  ["Plain painted concrete", 0xc9c3b4, ["concrete", "ph-concrete-cast"], 0x4a4d4e, "flat", null, 0, 0x9a988f, 9, 6.4],
+  ["Smooth render flats", 0xb7c3c9, ["stucco_render", "stucco-smooth"], 0xe9e6dc, "flat", null, 0, 0xb9bab5, 9, 8.6],
   ["Concrete garage", 0xb9b9b2, ["concrete", "ph-concrete-panel"], 0x6f7470, "flat", null, 0, 0x9a988f, 9, 5.6],
 ];
 const only = q.get("only") === null ? null : Number(q.get("only")), places = [];

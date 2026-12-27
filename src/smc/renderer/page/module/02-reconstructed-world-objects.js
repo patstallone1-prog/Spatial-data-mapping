@@ -2437,19 +2437,20 @@ const WALL_RELIEF_SHADER = (() => {
   //: vary: how uneven its gloss is; wear: the share of its paint gone from a house in ordinary repair
   //: (the shader spreads it: most of a wall has lost none, the weather side and its worst patches
   //: several times as much); grime: how much dirt shows; bare: what is under the paint, linear;
-  //: field: whose shapes it goes in, 0 wood's flakes, 1 render's chips.)
+  //: field: whose shapes it goes in, 0 wood's flakes, 1 render's chips; bump: how much a roller's or a
+  //: sprayer's little bumps show in the paint, near: a plain smooth wall has nothing else on it.)
   const FINISH = {
     brick: { rough: 0.88, vary: 0.1, wear: 0, grime: 0.16, bare: [0.3, 0.2, 0.15], field: 1 },
-    painted_brick: { rough: 0.58, vary: 0.16, wear: 0.03, grime: 0.12, bare: [0.27, 0.105, 0.065], field: 1 },
+    painted_brick: { rough: 0.58, vary: 0.16, wear: 0.03, grime: 0.12, bump: 0.45, bare: [0.27, 0.105, 0.065], field: 1 },
     stone: { rough: 0.8, vary: 0.16, wear: 0, grime: 0.18, bare: [0.3, 0.28, 0.25], field: 1 },
     ceramic_tile: { rough: 0.13, vary: 0.05, wear: 0, grime: 0.05, bare: [0.4, 0.38, 0.35], field: 1 },
-    stucco_render: { rough: 0.9, vary: 0.08, wear: 0.012, grime: 0.15, bare: [0.33, 0.29, 0.24], field: 1 },
-    wood_siding: { rough: 0.46, vary: 0.2, wear: 0.026, grime: 0.1, bare: [0.23, 0.165, 0.11], field: 0 },
+    stucco_render: { rough: 0.88, vary: 0.1, wear: 0.014, grime: 0.19, bump: 0.7, bare: [0.33, 0.29, 0.24], field: 1 },
+    wood_siding: { rough: 0.46, vary: 0.2, wear: 0.026, grime: 0.1, bump: 0.12, bare: [0.23, 0.165, 0.11], field: 0 },
     vinyl_siding: { rough: 0.5, vary: 0.08, wear: 0, grime: 0.11, bare: [0.5, 0.5, 0.48], field: 0 },
     wood_shingle: { rough: 0.86, vary: 0.12, wear: 0, grime: 0.17, bare: [0.27, 0.235, 0.2], field: 0 },
-    board_and_batten: { rough: 0.52, vary: 0.18, wear: 0.026, grime: 0.12, bare: [0.23, 0.165, 0.11], field: 0 },
-    concrete: { rough: 0.84, vary: 0.14, wear: 0, grime: 0.2, bare: [0.3, 0.29, 0.27], field: 1 },
-    metal_panel: { rough: 0.38, vary: 0.12, wear: 0, grime: 0.1, bare: [0.3, 0.2, 0.13], field: 1 },
+    board_and_batten: { rough: 0.52, vary: 0.18, wear: 0.026, grime: 0.12, bump: 0.12, bare: [0.23, 0.165, 0.11], field: 0 },
+    concrete: { rough: 0.8, vary: 0.16, wear: 0.014, grime: 0.25, bump: 0.9, bare: [0.3, 0.29, 0.27], field: 1 },
+    metal_panel: { rough: 0.38, vary: 0.12, wear: 0, grime: 0.1, bump: 0.16, bare: [0.3, 0.2, 0.13], field: 1 },
     roof_shingle: { rough: 0.95, vary: 0.05, wear: 0, grime: 0.18, bare: [0.2, 0.2, 0.2], field: 1 },
     roof_shake: { rough: 0.9, vary: 0.1, wear: 0, grime: 0.24, bare: [0.27, 0.235, 0.2], field: 0 },
     roof_tile: { rough: 0.72, vary: 0.16, wear: 0, grime: 0.22, bare: [0.3, 0.2, 0.15], field: 1 },
@@ -2480,7 +2481,7 @@ const WALL_RELIEF_SHADER = (() => {
     tile: ["roof_tile", ["ph-roof-clay"], { shade: 1, normal: 1, ao: 0.6, mortar: 0 }],
     metal: ["roof_metal", ["roof-seam"], { shade: 1, normal: 1, ao: 0.4, mortar: 0 }],
   };
-  const BY_NAME = { stucco: "stucco_render", painted: "wood_siding", wood: "wood_siding", concrete: "concrete", brick: "brick", stone: "stone" };
+  const BY_NAME = { metal: "metal_panel", stucco: "stucco_render", painted: "wood_siding", wood: "wood_siding", concrete: "concrete", brick: "brick", stone: "stone" };
   const COURSED = new Set(["brick-running", "brick-common", "stone-ashlar", "stone-rubble", "tile", "shingle", "ph-brick-red", "ph-brick-orange", "ph-stone-ashlar", "ph-stone-rough", "roof-asphalt", "shake", "roof-seam", "ph-roof-clay"]);
   function roofFor(surface, variant = 0) {
     const row = BY_ROOF[surface];
@@ -2491,7 +2492,7 @@ const WALL_RELIEF_SHADER = (() => {
       grain: id === "shake" ? 0.8 : 0, up: id === "shake" ? 1 : 0, breakup: 1, roof: 1, finish };
   }
   function patternFor(material, variant = 0) {
-    if (!material || material.name === "glass" || (material.name === "metal" && material.photoLabel !== "metal_panel")) return null;
+    if (!material || material.name === "glass") return null;
     const row = BY_CLASS[material.photoLabel] || BY_CLASS[BY_NAME[material.name]];
     if (!row) return null;
     // (A wooden wall nobody photographed: one in five is shingled.)
@@ -2509,7 +2510,7 @@ const WALL_RELIEF_SHADER = (() => {
   }
   const PARS = `
 uniform sampler2D kbWrMap; uniform sampler2D kbWrCol; uniform vec3 kbWrCm; uniform vec4 kbWrK; uniform vec4 kbWrS; uniform vec4 kbWrG; uniform vec2 kbWrM; uniform vec4 kbWrOn; uniform vec3 kbWrSunDir;
-uniform sampler2D kbWrWx; uniform vec4 kbWrFin; uniform vec4 kbWrBare;
+uniform sampler2D kbWrWx; uniform vec4 kbWrFin; uniform vec4 kbWrBare; uniform float kbWrBump;
 // Value noise that repeats every per cells, so the wall's metres can be wrapped before they are
 // scaled (a float holds a wall's place in the city to a tenth of a millimetre, no finer).
 float kbWrHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y); }
@@ -2532,7 +2533,7 @@ vec3 kbWrShift = vec3(0.0); vec3 kbWrBent = vec3(0.0, 1.0, 0.0); float kbWrSun =
   vec2 kbWrGx = dFdx(kbWrU0), kbWrGy = dFdy(kbWrU0);
   float kbWrDist = distance(kbWrW, cameraPosition);
   kbWrBent = kbWrN;
-  kbWrF = kbWrOn.x * kbWrK.w * (1.0 - smoothstep(kbWrOn.w * 0.55, kbWrOn.w, kbWrDist)) * (kbWrG.w > 0.5 ? 1.0 - smoothstep(0.9985, 0.9998, abs(kbWrN.y)) : 1.0 - smoothstep(0.88, 0.97, abs(kbWrN.y)));
+  kbWrF = kbWrOn.x * kbWrK.w * (1.0 - smoothstep(kbWrOn.w * 0.55, kbWrOn.w, kbWrDist)) * (kbWrG.w > 0.5 ? 1.0 : 1.0 - smoothstep(0.88, 0.97, abs(kbWrN.y)));
 #ifdef USE_MAP
   // A window painted in the wall's picture (its glass marked in the alpha) is not the wall.
   kbWrF *= step(0.9, sampledDiffuseColor.a);
@@ -2610,6 +2611,17 @@ vec3 kbWrShift = vec3(0.0); vec3 kbWrBent = vec3(0.0, 1.0, 0.0); float kbWrSun =
       kbWrGr *= kbWrGf;
     }
     vec2 kbWrLean = (kbWrTex.rg * 2.0 - 1.0) * kbWrS.y;
+    // The paint's own surface: a roller's nap and a sprayer's orange peel, bumps of 4 and 11 mm, no two
+    // alike and no picture of them; gone where a pixel is as wide as they are.
+    float kbWrBf2 = kbWrBump * (1.0 - smoothstep(8.0, 17.0, kbWrDist)) * (1.0 - smoothstep(0.0015, 0.005, kbWrPx));
+    if (kbWrBf2 > 0.01) {
+      vec2 kbWrBp = kbWrMt * 240.0, kbWrBq = kbWrMt * 90.0;
+      float kbWrB0 = kbWrVn(kbWrBp, vec2(11520.0)) * 0.55 + kbWrVn(kbWrBq, vec2(4320.0)) * 0.45;
+      vec2 kbWrBs = vec2(kbWrVn(kbWrBp + vec2(0.5, 0.0), vec2(11520.0)) * 0.55 + kbWrVn(kbWrBq + vec2(0.4, 0.0), vec2(4320.0)) * 0.45,
+        kbWrVn(kbWrBp + vec2(0.0, 0.5), vec2(11520.0)) * 0.55 + kbWrVn(kbWrBq + vec2(0.0, 0.4), vec2(4320.0)) * 0.45) - kbWrB0;
+      kbWrLean -= kbWrBs * 0.55 * kbWrBf2;
+      kbWrC *= 1.0 + (kbWrB0 - 0.5) * 0.1 * kbWrBf2;
+    }
     // The weather (docs/183), from one picture every wall shares: the order its paint goes in (red
     // wood's, green render's: the share still painted when that point goes) and where dirt lies.
     kbWrRo = kbWrFin.x;
@@ -2727,7 +2739,7 @@ WALL_RELIEF.weatherOn ||= function () {
 //: How a cladding takes light and weather (WALL_RELIEF_SHADER.finishes), one pair of uniforms a finish.
 WALL_RELIEF.finishOn ||= function (spec) {
   const f = spec.finish || WALL_RELIEF_SHADER.finishes.concrete, held = WALL_RELIEF.finished ||= new Map();
-  if (!held.has(f)) held.set(f, { fin: { value: new THREE.Vector4(f.rough, f.vary, f.wear, f.grime) }, bare: { value: new THREE.Vector4(...f.bare, f.field) } });
+  if (!held.has(f)) held.set(f, { fin: { value: new THREE.Vector4(f.rough, f.vary, f.wear, f.grime) }, bare: { value: new THREE.Vector4(...f.bare, f.field) }, bump: { value: f.bump || 0 } });
   return held.get(f);
 };
 //: A wall's picture says which pattern its wall is built in (as NEAR_SURFACE.mark says its kind).
@@ -2805,7 +2817,7 @@ WALL_RELIEF.patch ||= function (shader, material) {
   shader.uniforms.kbWrMap = u.map; shader.uniforms.kbWrCol = u.col; shader.uniforms.kbWrCm = u.cm; shader.uniforms.kbWrK = u.k; shader.uniforms.kbWrM = u.m;
   shader.uniforms.kbWrS = WALL_RELIEF.laidOn(spec);
   shader.uniforms.kbWrG = WALL_RELIEF.grainOn(spec);
-  shader.uniforms.kbWrWx = WALL_RELIEF.weatherOn(); const finish = WALL_RELIEF.finishOn(spec); shader.uniforms.kbWrFin = finish.fin; shader.uniforms.kbWrBare = finish.bare;
+  shader.uniforms.kbWrWx = WALL_RELIEF.weatherOn(); const finish = WALL_RELIEF.finishOn(spec); shader.uniforms.kbWrFin = finish.fin; shader.uniforms.kbWrBare = finish.bare; shader.uniforms.kbWrBump = finish.bump;
   shader.uniforms.kbWrOn = WALL_RELIEF.on; shader.uniforms.kbWrSunDir = WALL_RELIEF.sun;
 };
 //: How a pattern is laid on (its shade, facing, hollows and joints), one uniform a setting.

@@ -1205,7 +1205,7 @@ const groundReady = (async () => {
         return {y:y+.002,park:row.park,cover:sward.cover,len:sward.len,kind:sward.kind};
       };
     if(!HEADSET)grassStrands=grassLibrary.createGrassStrands(THREE,{parent:groups.ground,motion:foliageMotion,
-      onMesh:mesh=>{if(BUILD_WINDOW)applyBoxClip(mesh,detailClipBox);},sample:grassSampleAt,fullness:PHONE_GRASS,picture:sharedAsset("textures/grass/tufts.png")});
+      onMesh:mesh=>{if(BUILD_WINDOW)applyBoxClip(mesh,detailClipBox);},sample:grassSampleAt,fullness:PHONE_GRASS,picture:[new URL(grassLibrary.QUIXEL_SHEET,storeInteriorBase()||new URL("/store/",location.href)).href,sharedAsset("textures/grass/tufts.png")]});
   }
   const parkVariants = GRASS_VARIANTS;
   for (let variant = 0; variant < parkVariants; variant += 1) {

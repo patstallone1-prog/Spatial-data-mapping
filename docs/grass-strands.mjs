@@ -24,6 +24,8 @@ export const bladesAt=d=>Math.min(160,2095/(d*d+9.9));
 export const SWARD={lawn:{cover:1,len:.3,kind:0},park:{cover:1,len:.52,kind:1},meadow:{cover:1,len:1.05,kind:2},forest:{cover:.86,len:1.5,kind:3}};
 //: The sheet the tufts are drawn from, in its pixels (grass_tufts.py ROWS and THATCH): a row a sward
 //: [y, height, cells, cell width], and the two thatches [x, y, size], green and dry.
+//: The sheet cut from Quixel's Megascans, in the store (tools/materials/grass_tufts.py; its layout is TUFT_SHEET's).
+export const QUIXEL_SHEET='textures/grass/8c6de6cd03a6/tufts.png';
 export const TUFT_SHEET={size:1024,gap:3,rows:[[0,128,4,256],[128,192,8,128],[320,320,8,128]],thatch:[[0,640,384],[384,640,384]]};
 //: Whether a place is under a wood: WOODS_TREES or more of ``trees`` ({x, z}) in the 24 m round it.
 export const WOODS_TREES=6;
@@ -198,8 +200,13 @@ export function createGrassStrands(THREE,{sample,parent,onMesh=()=>{},motion=nul
   const stats={sampled:0,grassy:0,fills:0,invalidations:0,blades:0};
   const material=new THREE.MeshStandardMaterial({color:0xffffff,side:THREE.DoubleSide,roughness:.96,metalness:0});
   const ink={value:null};let ready=!picture||!THREE.TextureLoader;
-  if(!ready)ink.value=new THREE.TextureLoader().load(picture,()=>{ready=true;},undefined,()=>console.warn('kerbside: the grass picture did not load; lawns are drawn flat'));
-  if(ink.value){ink.value.colorSpace=THREE.SRGBColorSpace;ink.value.flipY=false;ink.value.anisotropy=4;ink.value.wrapS=ink.value.wrapT=THREE.ClampToEdgeWrapping;}
+  // (Several places: the first that answers. The store's sheet is cut from Quixel's scans, which may be
+  // played but not handed out, so the repository's own is of open ones: docs/183.)
+  const places=[].concat(picture||[]);
+  const setInk=t=>{t.colorSpace=THREE.SRGBColorSpace;t.flipY=false;t.anisotropy=4;t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;return t;};
+  const tryPlace=k=>new THREE.TextureLoader().load(places[k],()=>{ready=true;},undefined,()=>{
+    if(k+1<places.length){ink.value?.dispose?.();ink.value=setInk(tryPlace(k+1));}else console.warn('kerbside: the grass picture did not load; lawns are drawn flat');});
+  if(!ready)ink.value=setInk(tryPlace(0));
   material.onBeforeCompile=shader=>{ globalThis.__kerbsideProxyLight?.patch?.(shader);
     shader.uniforms.fesInk=ink;
     shader.vertexShader=shader.vertexShader

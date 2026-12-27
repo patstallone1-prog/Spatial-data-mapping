@@ -585,7 +585,7 @@ function outbuildingTexture(seed) {
   if (variant === 0) {                          // vertical boards with battens
     ctx.fillStyle = "#4a4238";
     ctx.fillRect(0, 0, size, size);
-    for (let x = 0; x < size; x += 11) {
+    for (let x = 0; x < size && !outbuildingRelief(variant); x += 11) {
       ctx.fillStyle = random(x * 7) < 0.5 ? "rgba(0,0,0,0.16)" : "rgba(255,255,255,0.07)";
       ctx.fillRect(x, 0, 10, size);
       ctx.fillStyle = "rgba(0,0,0,0.34)";
@@ -614,8 +614,15 @@ function outbuildingTexture(seed) {
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   texture.colorSpace = THREE.SRGBColorSpace;
+  if (outbuildingRelief(variant)) WALL_RELIEF.mark(texture, outbuildingRelief(variant));
   OUTBUILDING_CACHE.set(key, texture);
   return texture;
+}
+//: A shed's boards and battens, or its plain painted render, stand and weather as a house's do
+//: (docs/183); corrugated sheet keeps its picture.
+function outbuildingRelief(variant) {
+  if (typeof WALL_RELIEF === "undefined" || !WALL_RELIEF.enabled) return null;
+  return variant === 0 ? WALL_RELIEF.patternFor({ name: "wood", photoLabel: "board_and_batten" }, 0) : variant === 2 ? WALL_RELIEF.patternFor({ name: "stucco" }, 4) : null;
 }
 
 function outbuildingRoofTexture(seed) {

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import struct
 from pathlib import Path
 
@@ -40,10 +41,13 @@ BAKED_HALF_M, BAKED_TALL_M = .003, .2
 SOD_DATA = ("Mask", "Cover", "Len", "SlopeX", "SlopeY", "Kind")
 
 def picture_file() -> Path:
-    """The page's sheet of tufts: this repository's, or beside the script in the packaged plugin."""
+    """The sheet of tufts: the one cut from Quixel's Megascans where this machine has it (it may be played
+    but not handed out, so it is never in the repository: docs/183), else the repository's, of open scans."""
+    own = os.environ.get("KERBSIDE_GRASS_SHEET", "")
     here = Path(__file__).resolve().parent
-    own = here.parents[1] / "docs/textures/grass/tufts.png"
-    return own if own.exists() else here / "textures/grass/tufts.png"
+    places = [Path(own)] if own else []
+    places += [here.parents[1] / "docs/textures/grass/tufts.png", here / "textures/grass/tufts.png"]
+    return next((p for p in places if p.exists()), places[-1])
 
 
 #: One tuft, in the vertex shader: where its point goes, and what the pixels need of it.

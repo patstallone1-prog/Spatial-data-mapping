@@ -90,11 +90,11 @@ RULES = [
     ),
     # What the surfaces are made of in Unreal, and the streets' lines laid as splines.
     (
-        ["tools/unreal/skins.py", "tools/unreal/check_shaders.py", "docs/textures/walls/**", "tools/unreal/material_flags.py", "tools/unreal/relief_pictures.mjs", "tools/unreal/textures/**",
+        ["tools/unreal/skins.py", "tools/unreal/skin_table.*", "tools/unreal/refresh_looks.py", "tools/unreal/rekind_sods.py", "tools/unreal/check_shaders.py", "docs/textures/walls/**", "tools/unreal/material_flags.py", "tools/unreal/relief_pictures.mjs", "tools/unreal/textures/**",
          "tools/unreal/surfaces_setup.py", "tools/unreal/ground_setup.py", "tools/unreal/street_lines*", "tools/unreal/export_tiles.mjs",
          "tools/unreal/pavement_seams.mjs", "tools/unreal/unpack_models.mjs",
          "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/*/KerbsideStreetLines.*"],
-        ["tests/test_unreal_skins.py", "tests/test_unreal_full_world.py", "tests/unreal_street_lines.test.mjs",
+        ["tests/test_unreal_skins.py", "tests/test_unreal_refresh.py", "tests/test_unreal_full_world.py", "tests/unreal_street_lines.test.mjs",
          "tests/unreal_pavement_seams.test.mjs", "tests/test_unreal_live_city.py"],
     ),
     # Unreal's water and shore, its people, and the app it is packed into.

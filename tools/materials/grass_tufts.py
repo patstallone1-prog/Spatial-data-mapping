@@ -45,11 +45,11 @@ SHARES = {"lawn": ([0.40, 0.36, 0.22, 0.015, 0.005], [0.28, 0.34, 0.24, 0.09, 0.
 THATCH = {"green": (0, 640, 384), "dry": (384, 640, 384)}
 
 
-def pictures(folder: Path) -> tuple[Path, Path] | None:
-    """The colour and the opacity picture of one sheet."""
+def pictures(folder: Path, whole: bool = False) -> tuple[Path, Path] | None:
+    """The colour and the opacity picture of one sheet; ``whole``: of the far stand-ins beside it, each a
+    plant photographed standing (a Megascans pack's Billboard pictures)."""
     files = [p for p in sorted(folder.rglob("*")) if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".tga")]
-    # (A plant's far stand-in has pictures of its own beside the sheet's.)
-    files = [p for p in files if "billboard" not in str(p).lower() and "preview" not in p.name.lower()]
+    files = [p for p in files if ("billboard" in p.name.lower()) == whole and "preview" not in p.name.lower()]
 
     def find(*words):
         return next((p for w in words for p in files if w in p.name.lower()), None)
@@ -65,13 +65,49 @@ def colour_of(rng, sward: str, dry: float) -> np.ndarray:
     return np.clip(c * rng.uniform(0.86, 1.14) + rng.uniform(-0.02, 0.02, 3), 0, 1).astype(np.float32)
 
 
+def stand_ins(folder: Path, size: int = 2048) -> list[dict]:
+    """The whole tufts of a pack that has them, as cut() gives its pieces."""
+    found = pictures(folder, whole=True)
+    if not found:
+        return []
+    colour = np.asarray(Image.open(found[0]).convert("RGB").resize((size, size), Image.LANCZOS), dtype=np.float32) / 255
+    mask = np.asarray(Image.open(found[1]).convert("L").resize((size, size), Image.LANCZOS), dtype=np.float32)
+    mask = mask / max(mask.max(), 1)
+    # A tuft's outer strands stand apart from it: joined to find the tuft, not to draw it.
+    labels, _ = ndimage.label(ndimage.binary_dilation(mask > 0.3, iterations=3))
+    out = []
+    for k, box in enumerate(ndimage.find_objects(labels), 1):
+        a = mask[box] * (labels[box] == k)
+        ys, xs = np.nonzero(a > 0.4)
+        if len(ys) < 1500:
+            continue
+        crop = (slice(ys.min(), ys.max() + 1), slice(xs.min(), xs.max() + 1))
+        a, rgb = a[crop], colour[box][crop]
+        # A row of clumps is cut into pieces about as wide as they are high, side by side.
+        h, w = a.shape
+        parts = max(1, round(w / (h * 1.6)))
+        for n in range(parts):
+            at = slice(n * w // parts, (n + 1) * w // parts)
+            m, c = a[:, at], rgb[:, at]
+            foot = np.nonzero((m > 0.4).sum(axis=1) > m.shape[1] * 0.12)[0]
+            if not len(foot) or foot[-1] < h * 0.8:
+                continue          # (it does not stand on the row's ground)
+            m, c = m[:foot[-1] + 1], c[:foot[-1] + 1]
+            lum = (c * np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)).sum(axis=2)
+            mean = float((lum * m).sum() / max(m.sum(), 1))
+            dry = np.clip((c[:, :, 0] - c[:, :, 1]) / np.maximum(c[:, :, 1], 0.02) * 2.2 + 0.62, 0, 1)
+            out.append({"lum": np.clip(lum / max(mean, 0.01), 0, 2), "dry": dry, "mask": m, "blade": False, "whole": True, "sheet": folder.name})
+    return out
+
+
 def cut(folder: Path, size: int = 2048) -> list[dict]:
     """The separate pieces of a sheet, each stood on its root: {lum, dry, mask, blade (one strand, not a tuft)}."""
     found = pictures(folder)
     if not found:
         return []
     colour = np.asarray(Image.open(found[0]).convert("RGB").resize((size, size), Image.LANCZOS), dtype=np.float32) / 255
-    mask = np.asarray(Image.open(found[1]).convert("L").resize((size, size), Image.LANCZOS), dtype=np.float32) / 255
+    mask = np.asarray(Image.open(found[1]).convert("L").resize((size, size), Image.LANCZOS), dtype=np.float32)
+    mask = mask / max(float(np.percentile(mask, 99.5)), 1)
     labels, count = ndimage.label(mask > 0.5)
     out = []
     for k, box in enumerate(ndimage.find_objects(labels), 1):
@@ -118,6 +154,8 @@ class Sheet:
         """One piece stood with its root at (x, y), ``tall`` pixels high, leant by ``lean`` degrees."""
         k = tall / piece["mask"].shape[0]
         w = max(2, int(round(piece["mask"].shape[1] * k * wide)))
+        if not piece.get("whole") and piece["mask"].shape[0] > 4 * piece["mask"].shape[1]:
+            w = min(w, 7 + int(tall / 45))     # (a strand, never a leaf across half the tuft)
         h = max(3, int(round(tall)))
 
         def fit(v, scale):
@@ -156,7 +194,18 @@ class Sheet:
         under[:, :, :3] *= 1 - 0.42 * near
         s = np.clip(a * 1.35 - 0.12, 0, 1)[:, :, None]
         dry = np.clip(dry + dryer - 0.35, 0, 1)[:, :, None] * 0.55
-        own = strand[None, None] * (1 - dry) + COLOURS[3] * 0.9 * dry
+        if strand.ndim == 2:
+            # A whole tuft's strands fan out from its foot: a colour for each of the fan's ribs.
+            fan = (tx[None, :] - x) / np.maximum((y - ty[:, None]) * 0.9 + w * 0.3, 1)
+            rib = (np.arctan(fan * 1.4) / np.pi + 0.5) * len(strand) * 1.3 + 0.5 * np.sin(ty[:, None] * 0.05 + fan * 9)
+            rib = np.clip(rib if self.wrap else rib[ky][:, kx], 0, 1e4)
+            # (Each runs into the next, over the tuft's own one colour, or a leaf across two was cut in two.)
+            k, f = np.floor(rib).astype(int), (rib % 1)[:, :, None]
+            f = f * f * (3 - 2 * f)
+            strand = 0.45 * strand[:2].mean(axis=0) + 0.55 * (strand[k % len(strand)] * (1 - f) + strand[(k + 1) % len(strand)] * f)
+        else:
+            strand = strand[None, None]
+        own = strand * (1 - dry) + COLOURS[3] * 0.9 * dry
         own = np.clip(own * (np.clip(lum, 0.35, 1.8)[:, :, None] ** 0.8) * shade, 0, 1)
         self.px[iy, ix] = np.dstack([under[:, :, :3] * (1 - s) + own * s, np.maximum(under[:, :, 3], s[:, :, 0])])
 
@@ -175,7 +224,12 @@ def dilate(px: np.ndarray, rounds: int = 12) -> np.ndarray:
 def tufts(pieces: list[dict], rng: np.random.Generator) -> np.ndarray:
     sheet = np.zeros((SIZE, SIZE, 4), dtype=np.float32)
     blades = [p for p in pieces if p["blade"]]
-    clumps = [p for p in pieces if not p["blade"]] or blades
+    whole = [p for p in pieces if p.get("whole")]
+    clumps = whole or [p for p in pieces if not p["blade"]] or blades
+    # Whole tufts, where a pack has them: a lawn's from the mown-looking pack, the rest from the wild ones.
+    low = [p for p in whole if "clump" in p["sheet"].lower()] or whole
+    tall = [p for p in whole if "wild" in p["sheet"].lower()] or whole
+    kept = {"lawn": low, "park": tall + low, "wild": tall}
     # A lawn is mown: its strands run out of the top of the cell, cut; a park's are let grow, each
     # its own height; the wild ones stand tall among short, and fall about.
     plan = {"lawn": dict(blades=78, clumps=12, tall=(1.0, 1.55), lean=15, wide=(0.42, 0.74), spread=1.0),
@@ -192,13 +246,16 @@ def tufts(pieces: list[dict], rng: np.random.Generator) -> np.ndarray:
                 deep = n / len(order)
                 x = W / 2 + (rng.random() - 0.5) * W * p["spread"]
                 away = (x - W / 2) / (W / 2)
-                pool = blades if which == "b" and blades else clumps
+                pool = blades if which == "b" and blades else (kept[name] or clumps)
                 piece = pool[int(rng.integers(len(pool)))]
                 share = rng.uniform(*p["tall"])
-                if which == "c":
+                if which == "c" and piece.get("whole"):
+                    share *= 0.8 if name != "lawn" else 0.6     # (as they stood, a little under the tallest strands)
+                elif which == "c":
                     share *= 0.5 if name != "lawn" else 0.62
                 lean = np.clip(rng.normal(away * p["lean"] * 1.1, p["lean"] * 0.55), -42, 42)
-                s.lay(piece, x, H + 1, share * H, lean, colour_of(rng, name, cell / (cells - 1)), 0.66 + 0.44 * deep, rng.random() < 0.5, rng.uniform(*p["wide"]) if which == "b" else 1.0)
+                s.lay(piece, x, H + 1, share * H, lean,
+                      np.stack([colour_of(rng, name, cell / (cells - 1)) for _ in range(38)]) if piece.get("whole") else colour_of(rng, name, cell / (cells - 1)), 0.66 + 0.44 * deep, rng.random() < 0.5, rng.uniform(*p["wide"]) if which == "b" else 1.0)
             sheet[y0 + GAP:y0 + h - GAP, cell * w + GAP:(cell + 1) * w - GAP] = dilate(s.px)
     # The thatch: strands lying every way over one another, the lower the darker, and no gap.
     for name, (x0, y0, n) in THATCH.items():
@@ -223,12 +280,12 @@ def main(argv=None) -> int:
     ap.add_argument("--credit", type=Path, help="a JSON list of {asset, name, page, authors, license}, one a sheet used")
     a = ap.parse_args(argv)
     folders = [p for p in sorted(a.raw.iterdir()) if p.is_dir()] or [a.raw]
-    pieces = [piece for f in folders for piece in cut(f)]
+    pieces = [piece for f in folders for piece in cut(f) + stand_ins(f)]
     if len(pieces) < 6:
         raise SystemExit(f"only {len(pieces)} strands found under {a.raw}")
     for f in folders:
         mine = [p for p in pieces if p["sheet"] == f.name]
-        print(f.name, len(mine), "pieces,", sum(p["blade"] for p in mine), "of them single strands")
+        print(f.name, len(mine), "pieces,", sum(p["blade"] for p in mine), "of them single strands,", sum(bool(p.get("whole")) for p in mine), "whole tufts")
     sheet = tufts(pieces, np.random.default_rng(SEED))
     a.out.mkdir(parents=True, exist_ok=True)
     file = a.out / f"{a.name}.png"
