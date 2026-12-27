@@ -3320,7 +3320,9 @@ const indoorCut = {
   guestBox: { value: boxSet([]) },
 };
 TERRAIN_MATERIAL.onBeforeCompile = (shader) => {
-  globalThis.__kerbsideProxyLight?.patch?.(shader);
+  // (Plain light, as every ground beside it: with the sky's dome on it as well the bare hill stood mint, docs/183.)
+  globalThis.__kerbsidePlainLight?.patch?.(shader, TERRAIN_MATERIAL);
+  globalThis.__kerbsideProxyLight?.patch?.(shader, TERRAIN_MATERIAL);
   shader.uniforms.uCutRing = indoorCut.ring;
   shader.uniforms.uCutCount = indoorCut.count;
   shader.uniforms.uCutFloor = indoorCut.floor;
@@ -3361,7 +3363,7 @@ uniform vec4 uGuestBox[${BOX_SET_MAX}];`)
     .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, .04, terrainWet);")
     .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize(mat3(viewMatrix) * vec3(0., 1., 0.)), terrainWet));");
 };
-TERRAIN_MATERIAL.customProgramCacheKey = () => "terrain-indoor-cut-unified-ocean-v2";
+TERRAIN_MATERIAL.customProgramCacheKey = () => `terrain-indoor-cut-unified-ocean-v3${globalThis.__kerbsidePlainLight?.on?.(TERRAIN_MATERIAL) ? "|plain-light" : ""}`;
 //: What else is laid on the hill and can stand up through a lowered house's floor: the pavement
 //: underlay, which reaches to the property line and under the front of a house; the yards and
 //: lawns, whose rings overlap the footprints they were traced beside; a front path or a lot. The

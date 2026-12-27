@@ -1495,7 +1495,7 @@ function maskedGrassMaterial(map, hardMask, roughness, park = false) {
   };
   // These extents are baked into the shader above. A shared key reused the
   // previous window/city's UV transform with the new mask, exposing random patches.
-  material.customProgramCacheKey = () => `ground-hard-mask-v5-${globalThis.__kerbsidePlainLight?.on?.(material) ? "plain-" : ""}${park ? "park" : "yard"}-${globalThis.__kerbsideNearSurface?.kindOf(material) || ""}-`
+  material.customProgramCacheKey = () => `ground-hard-mask-v5${globalThis.__kerbsidePlainLight?.on?.(material) ? "|plain-light" : ""}-${park ? "park" : "yard"}-${globalThis.__kerbsideNearSurface?.kindOf(material) || ""}-`
     + [hardMask.west,hardMask.east,hardMask.south,hardMask.north].map(glslFloat).join(":");
   return material;
 }
