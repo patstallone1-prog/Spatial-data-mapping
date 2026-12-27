@@ -2,6 +2,8 @@
 // it go ahead. Nothing deploys unless every required check has passed on the code being
 // deployed:
 //   - a branch other than main never deploys (no preview of untested work);
+//     (vercel.json git.deploymentEnabled: the work branches are not even asked about. Each push to
+//     one counted as a deployment, skipped or not, and on 2026-12-27 used up the day's);
 //   - a commit on main deploys only when it came from a merged pull request whose head commit
 //     passed ruff, pytest and the render audit (main is protected, strict and enforced for
 //     admins, so the merge is that tested tree);

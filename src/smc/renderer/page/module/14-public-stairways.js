@@ -167,10 +167,7 @@ function retainingTopEnvelope(samples,maxGrade=.12) {
 }
 function addCutWalls() {
   if (!APPROACH_CUTS.length) return 0;
-  const material = new THREE.MeshStandardMaterial({
-    map: WALL_TEXTURES.stone || (WALL_TEXTURES.stone = stoneWallTexture()),
-    color: 0xd2cec6, roughness: 0.95, metalness: 0.0, side: THREE.DoubleSide,
-  });
+  const material = wallMaterialFor({ material: "concrete" });
   const positions = [], uvs = [], indices = [];
   const quad = (a, b, c, d, uLen, vLen) => {
     const base = positions.length / 3;
@@ -412,10 +409,7 @@ function addTunnel(way, renderPoints, roadWidth, roadTop) {
       face.holes.push(new THREE.Path(arch));
     }
     const slab = new THREE.ExtrudeGeometry(face, { depth: TUNNEL_PORTAL_DEPTH_M, bevelEnabled: false });
-    const portal = new THREE.Mesh(slab, new THREE.MeshStandardMaterial({
-      map: WALL_TEXTURES.stone || (WALL_TEXTURES.stone = stoneWallTexture()),
-      color: 0xd8d4cc, roughness: 0.95, metalness: 0.0, side: THREE.DoubleSide,
-    }));
+    const portal = new THREE.Mesh(slab, wallMaterialFor({ material: "concrete" }));
     portal.position.set(here.x, base + roadTop, here.z);
     portal.rotation.y = yaw;
     portal.userData.surface = "tunnel_portal";

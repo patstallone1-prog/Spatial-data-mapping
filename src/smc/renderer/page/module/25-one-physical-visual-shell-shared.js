@@ -720,6 +720,7 @@ function homeWindowLayout(entry, spec) {
       .map((o) => (typeof windowInItsStorey === "function" ? windowInItsStorey(o, floor, storeyM, top) : o)).filter(Boolean);
     edges.push({ edge, a, b, length, ux, uz, nx, nz, windows });
   }
+  if (typeof dressWindows === "function") dressWindows(id, edges.flatMap((e) => e.windows));   // (one design a window shape)
   return { bottom, top, floor, edges };
 }
 
@@ -802,18 +803,16 @@ const HOUSE_FIXTURE_MATERIALS = {
   dark: new THREE.MeshStandardMaterial({ color: 0x1d1e1f, roughness: 0.6, metalness: 0.3 }),
   vent: new THREE.MeshStandardMaterial({ color: 0x2e2c29, roughness: 0.9, metalness: 0.2 }),
   rod: new THREE.MeshStandardMaterial({ color: 0x3b3a38, roughness: 0.4, metalness: 0.7 }),
-  blind: new THREE.MeshStandardMaterial({ color: 0xe9e3d6, roughness: 0.75, metalness: 0 }),
   inside: new THREE.MeshStandardMaterial({ color: 0xf0ece2, roughness: 0.6, metalness: 0 }),   // a window's trim in the room
   camera: new THREE.MeshStandardMaterial({ color: 0xe8e8e4, roughness: 0.45, metalness: 0.1 }),
   brass: new THREE.MeshStandardMaterial({ color: 0x9a7b42, roughness: 0.45, metalness: 0.6 }),
   mailGreen: new THREE.MeshStandardMaterial({ color: 0x2f4034, roughness: 0.55, metalness: 0.2 }),
   lens: new THREE.MeshStandardMaterial({ color: 0x0b0d10, roughness: 0.08, metalness: 0.4 }),
 };
-HOUSE_FIXTURE_MATERIALS.blind.userData.kbIndoor = HOUSE_FIXTURE_MATERIALS.inside.userData.kbIndoor = HOUSE_FIXTURE_MATERIALS.rod.userData.kbIndoor = true;
+HOUSE_FIXTURE_MATERIALS.inside.userData.kbIndoor = HOUSE_FIXTURE_MATERIALS.rod.userData.kbIndoor = true;
 // (In the house's own woodwork once its rooms are laid out: room-trim.mjs dressWindows, docs/154.)
 HOUSE_FIXTURE_MATERIALS.inside.userData.windowTrim = true;
 const HOUSE_LAMP_GLOW = new THREE.MeshStandardMaterial({ color: 0xf2e6c8, roughness: 0.3, metalness: 0, emissive: 0xffd9a0, emissiveIntensity: 0 });
-const CURTAIN_COLOURS = [0xe8e0d0, 0xcfc4b0, 0x8a3b3b, 0x3d4f6b, 0x6b7a5a, 0xd8cfc2, 0x5a4a6b, 0xb8a27a];
 const curtainMaterials = new Map();
 function curtainMaterial(colour) {
   if (!curtainMaterials.has(colour)) { const m = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.92, metalness: 0, side: THREE.DoubleSide }); m.userData.kbIndoor = true; curtainMaterials.set(colour, m); }
@@ -1132,7 +1131,6 @@ function buildHomeShell(entry) {
   if (D) { giveWallSurface(material, spec.material, BAY_M, storeyM); for (let i = 0; i < bands.length; i += 1) if (bandMaterials[i] !== material) giveWallSurface(bandMaterials[i], bands[i].material, BAY_M, storeyM); }
   const seed = Math.abs(Number(entry.way.osm_id) || 0), trimKind = D ? D.trimKind(spec.material?.name) : "full";
   const tags = spec.feature?.tags || entry.way.tags || {};
-  let windowIndex = 0;
   const trimMaterials=new Map();
   // The house's own way with its trim (house-detail.mjs houseStyle): its trim's tone where the
   // reading gave none -- white, cream, a dark accent or a shade of the wall.
@@ -1311,14 +1309,14 @@ function buildHomeShell(entry) {
           group.add(casing);
         }
         // Blinds or curtains inside, just behind the lining (seen from the street and the room).
-        const dress = D.windowDressing(o, seed, windowIndex++);
+        const dress = D.windowDressing(o, o.pick ?? random(seed));
         if (dress) {
           const n = depth + 0.035;
           if (dress.kind === "blinds") {
-            group.add(wallBox(a, ux, uz, nx, nz, { ...dress.head, n, d: 0.05 }, HOUSE_FIXTURE_MATERIALS.blind));
-            group.add(wallBox(a, ux, uz, nx, nz, { ...dress.slats, n: n + 0.005, d: 0.012 }, HOUSE_FIXTURE_MATERIALS.blind));
+            group.add(wallBox(a, ux, uz, nx, nz, { ...dress.head, n, d: 0.05 }, curtainMaterial(dress.colour)));
+            group.add(wallBox(a, ux, uz, nx, nz, { ...dress.slats, n: n + 0.005, d: 0.012 }, curtainMaterial(dress.colour)));
           } else {
-            const cm = curtainMaterial(CURTAIN_COLOURS[Math.floor(random(seed * 7 + windowIndex) * CURTAIN_COLOURS.length) % CURTAIN_COLOURS.length]);
+            const cm = curtainMaterial(dress.colour);
             group.add(wallBox(a, ux, uz, nx, nz, { ...dress.rod, n: n + 0.03, d: 0.025 }, HOUSE_FIXTURE_MATERIALS.rod));
             for (const pnl of dress.panels) group.add(wallBox(a, ux, uz, nx, nz, { ...pnl, n: n + 0.05, d: 0.02 }, cm));
           }
@@ -1655,7 +1653,8 @@ function pumpHomeDecals() {
         cell.colours.push(o.design ? homeDesignTrim(o.design) : null);
         p.set(a[0] + ux * (o.u + o.w / 2) - nx * HOME_DECAL_OUT_M, o.v + o.h / 2,
           a[1] + uz * (o.u + o.w / 2) - nz * HOME_DECAL_OUT_M);
-        sc.set(o.w, o.h, 1);
+        // (Its plane has no depth, so the third scale carries what hangs in it to the shader: windowRoom.)
+        sc.set(o.w, o.h, 0.5 + 0.5 * (o.pick ?? 0));
         cell.owners.push(id);
         cell.matrices.push(m.compose(p, q, sc).clone());
         job.windows += 1;
