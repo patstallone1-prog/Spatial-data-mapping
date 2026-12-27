@@ -85,6 +85,25 @@ The counts say how clean a corner is; only this says whether it stands where it 
 up to a third of its width, which every count had called good.
 `tools/dev/corner_audit.py` is the first measure, from two straight kerb lines, and knows only plain corners.
 
+Counted over all 38 areas, on flat test ground (2026-12-27; heights and drains are not in it):
+
+| 295 places measured | before | after |
+|---|---|---|
+| faulty places | 254 | 50 |
+| missing kerb | 1,812 m | 47 m |
+| low bare ground behind the kerb | 157 m2 | 36 m2 |
+| walk standing on road | 75 m2 | 59 m2 |
+| steps | 77 m | 34 m |
+
+Most of the walk on road is the long old strips that stay whole on purpose. Road became walk in 47 places (178 m2) and
+walk became road in 81 (157 m2); nothing was left bare.
+
+Known and left, both older than this work:
+
+- (-425, 560), Washington at Franklin: no walk between the two streets' walks. No piece is laid, for want of walk to
+  go by. The rule it needs: lay one where a walk meets it at both ends. That is not tried, and wants a new count.
+- (-1872, -768), Prado at Avila: a slit about 30 cm wide between two old walks that lie side by side.
+
 ## 3. Drains
 
 *`placeDrains` and `drainForm` in `src/smc/waterworks/renderer.mjs`.*
