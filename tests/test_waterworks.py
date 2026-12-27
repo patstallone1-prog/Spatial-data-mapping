@@ -260,8 +260,10 @@ const kerbGap = Math.max(...all.map(([x, outer]) => Math.abs(Math.abs(outer) - (
 const inBulb = all.filter(([x]) => x > 16 && x < 24).map(([, outer]) => Math.abs(outer));
 const inDeep = all.filter(([x]) => x > 31 && x < 35).length;
 const seen = panOf(build((x) => x >= 20));
+const back = at(panOf(W.buildWaterworks(THREE, [{schema: "kerbside.waterworks/1"}], {place, ground: () => 0, kerb, onRoad, document: null,
+  kerbSegments: () => [[0, 0, 40, 0, 6]], cleared: (x, z) => x > 3 && x < 11 && z > 6.7 && z < 9})));
 const widthAt = (pan, test) => at(pan).filter(([x]) => test(x)).map(([, o, i]) => Math.abs(o - i));
-process.stdout.write(JSON.stringify({kerbGap, inDeep, inBulb: [Math.min(...inBulb), Math.max(...inBulb)],
+process.stdout.write(JSON.stringify({kerbGap, inDeep, back: [1, -1].map((s) => back.filter(([x, z]) => x > 4 && x < 10 && Math.sign(z) === s).length), inBulb: [Math.min(...inBulb), Math.max(...inBulb)],
   width: Math.max(...all.map(([, o, i]) => Math.abs(o - i))), sides: new Set(all.map(([, o]) => Math.sign(o))).size,
   unseen: widthAt(seen, (x) => x > 2 && x < 14), pan: widthAt(seen, (x) => x > 21 && x < 29),
   colour: panOf(build()).material.color.getHex()}));
@@ -270,6 +272,8 @@ process.stdout.write(JSON.stringify({kerbGap, inDeep, inBulb: [Math.min(...inBul
     assert 5.5 < r["inBulb"][0] and r["inBulb"][1] < 5.6, "round the bulb, not straight across it"
     assert r["inDeep"] == 0, "no pan out in the road where no drawn kerb is near"
     assert abs(r["width"] - 0.45) < 0.02 and r["sides"] == 2
+    # (Walk taken back from this line, docs/184: its pan does not stay alone in the road. The other side keeps its own.)
+    assert r["back"][0] == 0 and r["back"][1] > 3, r["back"]
     # Where the photograph shows no pan, an 8 inch strip up to the kerb (the owner, 2026-12-20);
     # the 18 inch pan where it shows one.
     assert r["unseen"] and all(abs(w - 0.2) < 0.02 for w in r["unseen"]), r["unseen"]

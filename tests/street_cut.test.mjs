@@ -1,7 +1,7 @@
 // What lay at a corner before, taken away, and the corner's meshes put together (docs/street-corners.mjs, docs/184).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CutGrid, cutAwaySteps, joinBlocks, joinConvex, meshBlock } from "../docs/street-corners.mjs";
+import { CutGrid, cutAwaySteps, inGrid, joinBlocks, joinConvex, meshBlock } from "../docs/street-corners.mjs";
 
 const run = (steps) => { let r; while (!(r = steps.next()).done); return r.value; };
 const grid = (...rings) => { const g = new CutGrid(); rings.forEach((r) => g.add(r)); return g; };
@@ -68,4 +68,9 @@ test("corners are kept once: a walk's squares share theirs, and a cut leaves non
   const m = sheet(12), cut = run(cutAwaySteps(m.attrs, 0, m.I, m.count, grid(box(2.5, 3.25, 7.5, 6.75)))), want = area(after(m, cut), cut.index), arrays = run(tidySteps(m.attrs, cut.extra, m.count, cut.index));
   assert.ok(Math.abs(area([...arrays[0]], cut.index) - want) < 1e-4);
   assert.equal(new Set(cut.index).size, arrays[0].length / 3); assert.equal(arrays[1].length, arrays[0].length);
+});
+
+test("a point is in a ring of the grid whichever way round the ring runs, and in none beside it", () => {
+  const g = grid(box(0, 0, 10, 4), box(20, 0, 24, 4).reverse());
+  for (const [x, z, is] of [[5, 2, true], [9.9, 3.9, true], [22, 2, true], [15, 2, false], [5, 4.1, false], [-0.1, 2, false], [500, 500, false]]) assert.equal(inGrid(g, x, z), is, `${x}, ${z}`);
 });

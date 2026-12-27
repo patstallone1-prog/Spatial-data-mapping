@@ -151,6 +151,15 @@ export class CutGrid {
     }
   }
 }
+//: Whether a point lies in a ring of ``grid``, whichever way round the ring runs.
+export function inGrid(grid, x, z) {
+  for (const { planes } of grid.cells.get(Math.floor(x / grid.cell) * 1048576 + Math.floor(z / grid.cell)) || []) {
+    let left = true, right = true;
+    for (let i = 0; i < planes.length && (left || right); i += 3) { const d = planes[i] * x + planes[i + 1] * z - planes[i + 2]; if (d < 0) left = false; if (d > 0) right = false; }
+    if (left || right) return true;
+  }
+  return false;
+}
 const NEAR = 1e-6;
 const apart = (ring, xa, za, xb, zb, xc, zc) => {
   const hand = (xb - xa) * (zc - za) - (zb - za) * (xc - xa) > 0 ? 1 : -1;

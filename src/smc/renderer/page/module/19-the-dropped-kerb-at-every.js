@@ -709,6 +709,8 @@ const STREET_STRAYS = [];
 const STREET_THORNS = [];
 //: As far in from the window's edge the page's own streets are not all there (street-plans.mjs near_m, and a street's width).
 const STREET_WINDOW_EDGE_M = 50;
+//: Where walk was taken back and road lies now: a street's own line still says kerb there, and the gutter (module 21) asks.
+let streetGroundCleared = () => false;
 const streetCornerStats = { junctions: 0, laid: 0, triangles: 0, cut: 0, refused: {}, at: [] };
 window.kerbsideStreetCorners = () => ({ ...streetCornerStats, plans: STREET_CORNER_PLANS });
 //: Whether a corner here is this page's to lay (its own ground and a little round it).
@@ -889,6 +891,7 @@ function* layStreetCornersSteps(spots, known) {
   }
   for (const ring of STREET_STRAYS) walkGrid.add(ring);
   for (const ring of STREET_THORNS.flatMap((q) => triangles(q).map(CROSSING_RAMPS.hull))) { grid.add(ring); walkGrid.add(ring); }
+  streetGroundCleared = (x, z) => STREET_CORNERS.inGrid(walkGrid, x, z) && !STREET_CORNERS.inGrid(paintGrid, x, z);
   yield;
   groups.streets.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !Array.isArray(o.material) && (kinds.has(o.userData.surface) || o.userData.surface === "road")) meshes.push(o); });
   for (const o of meshes) {

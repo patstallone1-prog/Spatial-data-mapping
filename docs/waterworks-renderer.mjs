@@ -363,6 +363,7 @@ export function buildWaterworks(THREE, tiles, {
   place, ground, roadTop = 0.06, kerbH = 0.126, kerb = () => null, onRoad: roadway = null, postNear = () => false,
   wet = () => false, kerbSegments = () => [], inArea = () => true, document: doc = globalThis.document,
   headset = false, gutterSeen = () => true, kerbLow = () => false, corners = [], walkAt = () => true,
+  cleared = () => false,
 } = {}) {
   const group = new THREE.Group(), onRoad = roadway || (() => false);
   group.name = "waterworks";
@@ -607,8 +608,9 @@ export function buildWaterworks(THREE, tiles, {
         // owner, 2026-12-20), so the road always meets the walk on a strip and never raw.
         for (const s of samples) if (s.kerbed && !gutterSeen(s.ex, s.ez)) s.narrow = true;
         const keep = gutterRuns(samples.map((s) => s.kerbed));
-        // (Round a corner laid as one piece the pan goes with its kerb, below.)
-        layStrip(samples, (s, i) => keep[i] && (!snapped || s.onKerb) && !onCorner(s.ex, s.ez, s.nx, s.nz));
+        // (Round a corner laid as one piece the pan goes with its kerb, below. Where the walk behind this line was
+        // taken back to that kerb, ``cleared``, the line's own pan lay alone in the road: seen at (-1240, -818), 2026-12-27.)
+        layStrip(samples, (s, i) => keep[i] && (!snapped || s.onKerb) && !onCorner(s.ex, s.ez, s.nx, s.nz) && !cleared(s.ex + s.nx * 0.3, s.ez + s.nz * 0.3));
       }
     }
     for (const c of corners) {
