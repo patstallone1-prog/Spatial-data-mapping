@@ -363,12 +363,16 @@ let cityDistrictKey = null;
 //: trip from the Marina to Polk is one trip -- and never built again under the people in it
 //: (docs/127). A later window only measures its streets' widths from its drawn kerbs.
 let cityAreaWays = null, cityAreaWaysState = "none";
+const narrowAreaTurningLanes = (ways, lib) => lib?.narrowTurningLanes(ways.filter((w) => w.kind !== "building"), {
+  at: (w) => w.points.map(([lon, lat]) => { const [x, y] = xy(lon, lat); return [x, -y]; }), half: lib.mapHalf, set: (w, width) => { w.road_m = width; } }) || [];
 function loadCityAreaWays() {
   if (cityAreaWaysState === "loading" || cityAreaWaysState === "ready") return;
   cityAreaWaysState = "loading";
-  fetch(sharedAsset("city/area-ways.json?rev=__CITY_HASH__")).then((r) => (r.ok ? r.json() : null)).then((json) => {
+  fetch(sharedAsset("city/area-ways.json?rev=__CITY_HASH__")).then((r) => (r.ok ? r.json() : null)).then(async (json) => {
     if (!Array.isArray(json?.ways)) { cityAreaWaysState = "failed"; return; }
     for (const w of json.ways) w._area = true;
+    // (Its turning lanes as wide as the page draws them, too: docs/183. These never pass module 08.)
+    narrowAreaTurningLanes(json.ways, await TURNING_LANES);
     cityAreaWays = json.ways; cityAreaWaysState = "ready";
   }).catch(() => { cityAreaWaysState = "failed"; });
 }

@@ -59,7 +59,9 @@ No walk is made where there was none: a piece needs walk along 30% of it. A plac
   taken, is a wider walk than the street's width says, and stays whole. Only short scraps about a corner go.
 - A piece that would end open in the road, because the next one is not laid, goes back to where there was a walk.
 - A turning lane (one lane, one way, no name) has the whole boulevard's width in the data, 10 to 28 m. Its kerb is taken
-  from the footway mapped beside it, less half a walk. That is inferred.
+  from the footway mapped beside it, less half a walk. That is inferred. `docs/turning-lanes.mjs` puts the width right
+  once, before anything takes it: what is drawn, the City's cars (its list of the whole area too) and the live server's.
+  Five of the thirteen have no measured width and were already drawn one lane wide; there the cars now get that.
 - The road's paint and the old gutter strip end at the new kerb.
 
 **The strip before the lots** (`lotStrips`). The walk often ended about a metre short of the paved lot behind it, with

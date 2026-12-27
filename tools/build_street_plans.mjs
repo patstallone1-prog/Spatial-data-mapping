@@ -18,7 +18,7 @@ const between = (text, a, b) => { const i = text.indexOf(a), j = text.indexOf(b,
 export function madeFrom(root = ROOT) {
   const text = (f) => readFileSync(resolve(root, f), "utf8"), ways = JSON.parse(text("docs/sf-corridor-3d.json")).ways.filter((w) => w.kind === "street");
   const module19 = text("src/smc/renderer/page/module/19-the-dropped-kerb-at-every.js");
-  return { streets: sha(...ways.map((w) => JSON.stringify(w))), rules: sha(text("docs/street-outline.mjs"), text("docs/crossing-ramps.mjs"), between(module19, "function streetRoads()", "//: The strip between a street's walk"), between(module19, "function* planStreetCornersSteps", "//: The height of the walk at (x, z)")) };
+  return { streets: sha(...ways.map((w) => JSON.stringify(w))), rules: sha(text("docs/street-outline.mjs"), text("docs/crossing-ramps.mjs"), text("docs/turning-lanes.mjs"), between(module19, "function streetRoads()", "//: The strip between a street's walk"), between(module19, "function* planStreetCornersSteps", "//: The height of the walk at (x, z)")) };
 }
 /** Rows ([packSpot]) as files under ``into``, the old ones gone. Returns the index. */
 export function writePlans(rows, into, made) {

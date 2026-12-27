@@ -611,18 +611,12 @@ function streetFootways() {
   };
 }
 function streetRoads() {
-  const roads = [], ends = new Map(), footway = streetFootways();
+  const roads = [], ends = new Map();
   for (const way of DATA.ways) {
     if (way.kind !== "street" || !way.points || way.points.length < 2 || isUnmarkedService(way) || isUndergroundWay(way) || isRoadTunnel(way) || way.bridge || Number(way.layer) > 0
         || CENTRAL_FREEWAY_WAYS.includes(way) || BRIDGE_LIFTS.get(way)) continue;
     const along = way._spans ? alongDistances(way.points) : null, whole = renderedRoadWidth(way) / 2;
     const pts = way.points.map(([lon, lat], k) => { const [x, y] = xy(lon, lat); return [x, -y, along ? halfWidthAt(way, along[k]) : whole]; });
-    // (A turning lane -- one lane, one way, no name -- has the boulevard's whole width in the data, 10 to 28 m of it: its
-    // kerb is where the footway mapped beside it leaves room for a walk.)
-    if (!way.name && !way.service && Number(way.lanes) === 1 && way.osm_oneway === "yes" && whole > 3.3) {
-      const gaps = pts.map(([x, z]) => footway(x, z, whole + 3)).sort((a, b) => a - b), gap = gaps[gaps.length >> 1];
-      if (gap < whole + 3) { const h = Math.min(whole, Math.max(2.5, gap - (way.walk_m || 3) / 2)); for (const p of pts) p[2] = Math.min(p[2], h); }
-    }
     roads.push(pts);
     for (const [x, z, h] of [pts[0], pts[pts.length - 1]]) { const key = `${Math.round(x * 2)}:${Math.round(z * 2)}`, e = ends.get(key); if (e) { e[2] = Math.min(e[2], h); e.n += 1; } else ends.set(key, Object.assign([x, z, h], { n: 1 })); }
   }

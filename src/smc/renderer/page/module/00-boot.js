@@ -389,6 +389,8 @@ const worldStreaming = await import(sharedAsset("world-streaming.mjs?rev=__WORLD
 //: Planter boxes and garden beds at house fronts (module 25c, docs/165).
 const planterKit = await import(sharedAsset("city/planter-kit.mjs?rev=__CITY_HASH__")).catch(() => null);
 const FRAME_JOBS = (await import(sharedAsset("frame-work.mjs"))).createFrameWork();
+//: How wide a turning lane is (docs/turning-lanes.mjs): on its way while the page goes on, wanted in module 08.
+const TURNING_LANES = import(sharedAsset("turning-lanes.mjs")).catch(() => null);
 //: A furniture model's parts joined by how they look (docs/joined-model.mjs); as it came, without it.
 const joinedModel = (await import(sharedAsset("joined-model.mjs")).catch(() => null))?.joinedModel || ((_, root) => root);
 // What the buildings hide from the camera (docs/sight.mjs, docs/158): the page's alone, since the
