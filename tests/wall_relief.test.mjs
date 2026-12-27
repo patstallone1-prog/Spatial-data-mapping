@@ -322,6 +322,6 @@ test("the weather is one picture for every wall, and what is baked is let go onc
 
 test("Unreal's table of what each pattern is made of is the page's (node tools/unreal/skin_table.mjs)", async () => {
   const { table } = await import("../tools/unreal/skin_table.mjs");
-  const kept = JSON.parse(readFileSync(new URL("../tools/unreal/skin_table.json", import.meta.url), "utf8"));
+  const kept = JSON.parse((await import("node:fs")).readFileSync(new URL("../tools/unreal/skin_table.json", import.meta.url), "utf8"));
   assert.deepEqual({ specs: kept.specs, of: kept.of }, JSON.parse(JSON.stringify(table())));
 });
