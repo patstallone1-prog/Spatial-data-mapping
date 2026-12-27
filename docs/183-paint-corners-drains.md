@@ -35,6 +35,10 @@ Now one rule makes them all. With everything laid and let down and the ground st
 1. **The outline.** The roads there, each as wide as its street is drawn along its length, are made one shape. Kerb
    extensions are taken out of it. The shape's edge is the outline. Steps in a street's width up to 1.6 m become a 3 m
    taper, and wrinkles under 12 cm go. A thorn of ground between two roads, with no walk on it, is roadway.
+   Where two roads of one street join, the end of the wider is cut square, and beside a bent or narrower one a wedge of
+   walk stood out in the street, or a pocket of road in the walk. The kerb goes straight across (`noSwells`). A mapped
+   extension, a footway, a crossing's landing and what one road's own width does are left.
+   An extension's ground is walk and has its kerb all round, even where only the street's old kerb was drawn behind it.
 2. **The turns.** Every corner of the outline is rounded to 3 m, or tighter where a crossing's pads or a short side
    leave less room. A round never takes more than 3 m off a corner, so a sharp nose is turned tightly, not cut off.
 3. **One curve for all.** The gutter is a band inside the outline, the kerb stands on it, the walk is a band behind it as
@@ -69,19 +73,22 @@ only the low ground 15 cm down between. A gap of 0.25 to 1.5 m is paved up to th
 
 **Worked out ahead.** Working a junction out takes about a tenth of a second, too long for a page with a player in it.
 So `docs/street-plans/` holds every junction's plan, one file for each 500 m, and a page loads only those about it. Each
-plan has a key made of the roads, their joins, the kerb extensions and the pads about the junction. Where the page's key
-differs, it works that junction out for itself. `tools/build_street_plans.mjs` makes the files (its head says how), and
+plan keeps the ground it was made from: the roads, their joins, the kerb extensions and the pads about the junction.
+Where the page's own lies more than 8 cm from that, it works the junction out for itself. `tools/build_street_plans.mjs` makes the files (its head says how), and
 `tests/street_plans.test.mjs` fails when the streets or the rules changed and it was not run again. The page still cuts
 the old ground and makes the meshes, in steps with pauses between them; `kerbsideStreetCorners()` tells the longest step
 and the time by part (`by`).
 
-A page that builds only a window of the city lacks the streets beyond its edge, so there the key cannot fit. Within 50 m
+A page that builds only a window of the city lacks the streets beyond its edge, so there the ground cannot match. Within 50 m
 of the edge the file's plan is taken as it is: it was made from the whole city.
 
 **What the cut costs** (`cutAwaySteps`, `joinConvex` in `docs/street-corners.mjs`). Only triangles on the edge of what is
 cleared are cut; one wholly inside goes as it is, and the rest is not touched. A plan's many small rings are joined first
 where they stay convex. New walk and kerb are cut fine only where their height bends by more than 3 mm. The meshes are
 made a tile at a time: held for the whole city at once they took more memory than an export has.
+
+New corners share their points where place and slope are the same, points the cut leaves unused are dropped, and a plan
+that is laid keeps only its line and its turns.
 
 **Order.** The page is one long script, and a step that reads a constant declared further down stops there. That cost a
 whole export once. `tools/dev/page_order.mjs` finds such reads (`tests/page_order.test.mjs`).
@@ -117,6 +124,9 @@ Known and left, all older than this work:
   spikes, two sheets at different heights with a zigzag edge. To be looked at first.
 - The same place: grass blades grow through a paved strip beside the retaining wall.
 - (-1872, -768), Prado at Avila: a slit about 30 cm wide between two old walks that lie side by side.
+
+**An island's pads** (`padBareIslands`, module 15). A refuge where three crossings met had one pad, on one side: the
+first took the only room. An island has a pad at every crossing that ends on it, or none.
 
 ## 3. Drains
 

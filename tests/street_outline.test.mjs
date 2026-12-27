@@ -124,7 +124,7 @@ test("a piece whose neighbour is not laid does not stand open in the road", () =
   // As at (-1457, -967): the kerb steps 3 m out into what was roadway, and the turn beyond is the next junction's.
   const edge = [[30, 0], [3, 0], [3, -3], [-2, -3], [-2, 0], [-30, 0]], block = [...edge, [-30, 20], [30, 20]], road = clip.difference([[[-60, -40], [60, -40], [60, 40], [-60, 40]]], [block]);
   const paved = (x, z) => z > (x < -1 ? -3 : 0) && z < 9;
-  const world = { pads: [], ramps: [], road, clip, strips: [], thorns: [], paved, lane: (x, z) => z < 0 && !paved(x, z), walkDepth: () => 3, onKerb: (x, z) => Math.abs(z) < 0.1 && x > 6, opening: () => false, island: () => false, mine: (x) => x > 0 };
+  const world = { pads: [], ramps: [], road, clip, strips: [], thorns: [], paved, lane: (x, z) => z < 0 && !paved(x, z), walkDepth: () => 3, onKerb: (x, z) => Math.abs(z) < 0.1 && x > 6, opening: (x, z) => z < 0 && !paved(x, z), island: () => false, mine: (x) => x > 0 };
   const plans = planLine(edge, false, world, OUTLINE, {});
   assert.equal(plans.length, 1);
   for (const p of plans) for (const q of [p.path[0], p.path.at(-1)]) assert.ok(q.p[1] > -1, `an end out on the road at ${q.p}`);
@@ -224,4 +224,14 @@ test("where two roads of one street join the kerb runs straight across: no wedge
   assert.ok(edges.bulbs.length && kerb.length > 30 && kerb.every((p) => Math.abs(p[0] + 2.7) < 0.2), `${kerb.length} steps of kerb along the extension`);
   assert.ok(plans.some((p) => p.walk.some((rings) => inShapes(-5.8, 12, [rings]))));
   assert.ok(plans.every((p) => p.path.every((q) => q.p[0] > 0 || q.p[0] > -4 || q.p[1] > 20)), "the kerb goes round the pocket");
+});
+
+test("a corner that was never laid between two walks that end at it is laid; a lane's mouth stays open", () => {
+  // As at (-425, 560): both streets' walks stop some metres short, with low ground between, and the junction's box over it.
+  const far = (x, z) => (x > 5 && z > 5 && (x > 13 || z > 11) && Math.min(x - 5, z - 5) < 3);
+  const world = (opening) => { const edges = roadwayRings(clip, [[[-60, 0, 5], [60, 0, 5]], [[0, -60, 5], [0, 60, 5]]], [[0, 0, 5]], [0, 0]);
+    const w = { pads: [], ramps: [], road: edges.road, clip, strips: [], thorns: [], paved: far, lane: (x, z) => (Math.abs(x) < 9 && Math.abs(z) < 9) || opening(x, z), opening, island: () => false, onKerb: () => false, walkDepth: (x, z, nx, nz) => (far(x + nx * 0.5, z + nz * 0.5) ? 3 : 0) };
+    return outlineLines(edges).flatMap(({ line, closed }) => planLine(line, closed, w, OUTLINE, {})).filter((p) => p.K[0] > 0 && p.K[1] > 0); };
+  assert.ok(world(() => false).some((p) => p.turns.length === 1 && p.walk.some((rings) => inShapes(7, 7, [rings]) && inShapes(5.6, 9, [rings]))));
+  assert.ok(!world((x, z) => x > 5 && z > 7 && z < 10).some((p) => p.walk.some((rings) => inShapes(6, 8.5, [rings]))));
 });

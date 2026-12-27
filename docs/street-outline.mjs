@@ -16,6 +16,7 @@ export const OUTLINE = {
   slit_m: 1.2, loop_m: 0.3, loop_m2: 6,
   bare_m: 0.6,                          // walk without a kerb, this much of it, gets one
   chunk_m: 11,                          // a hole in the street's walk no longer than this is closed
+  join_m: 22,                           // a corner without a walk, no longer than this between two walks that end at it, gets one
   thorn_m: 9,                           // ground without a walk between two road lines, no longer than this, is roadway
   swell_m: 16, swell_deep_m: 5,         // walk left out in the road where two roads of one street join, no longer and no deeper: roadway
   pocket_m: 3.2,                        // road let into the walk there with a mouth no wider than this: walk
@@ -348,7 +349,17 @@ export function* planLineSteps(line, closed, world, C = OUTLINE, said = {}) {
   const inFront = (q) => kept.has(q);
   yield;
   const onRoad = (q) => [0.5, 0.9].every((d) => { const p = add(q.p, q.n, d); return lane(...p) && !world.paved(...p); });
+  // A corner without a walk between two walks that end at it is one that was never laid: the kerb goes on round from the
+  // one to the other, where no lane or lot's way in crosses. (The junction's box lies over it, but no car drives there.)
+  const joinedAt = (piece) => {
+    const l = path.filter((q) => q.s >= piece.from - 1 && q.s <= piece.to + 1), on = l.map(behind), a = on.indexOf(true), b = on.lastIndexOf(true);
+    if (all || a < 0 || !piece.spans.some((q) => q.t)) return false;
+    for (let i = a; i < b; i += 1) { if (on[i]) continue; let j = i; while (!on[j]) j += 1; if (l[j].s - l[i].s > C.join_m || l.slice(i, j).some((q) => world.opening(...add(q.p, q.n, 0.8)))) return false; i = j; }
+    return l[a].s - piece.from < 0.8 && piece.to - l[b].s < 0.8;
+  };
+  for (const piece of pieces) piece.joined = joinedAt(piece);
   if (!all) pieces = pieces.flatMap((piece) => {
+    if (piece.joined) return [piece];
     const out = []; let run = null, last = null;
     // (An end cut off at the road goes back to where there was a walk, though a turn is near: else it sticks out alone.)
     const close = () => { while (run && run.at.length && onRoad(run.at[run.at.length - 1])) { run.at.pop(); run.to = run.at.length ? run.at[run.at.length - 1].s : run.from; } run = null; };
@@ -410,7 +421,8 @@ export function* planLineSteps(line, closed, world, C = OUTLINE, said = {}) {
     // (A hole in the walk is as deep as the walk on either side of it.)
     const hole = piece.spans.every((q) => q.hole);
     if (hole && !known.length) for (const e of [piece.from - 0.8, piece.to + 0.8]) if (e > 0 && e < whole) { const { p, n: nn } = placeAt(e), d = world.walkDepth(...p, ...nn); if (d > 0.4) known.push(Math.max(C.depth_least_m, Math.min(C.depth_most_m, d))); }
-    if (!known.length || (!all && !hole && has < mine.length * C.walked)) { no("no walk", mine[mine.length >> 1].p); return null; }
+    if (piece.joined && !known.length) for (const q of [mine[0], mine[mine.length - 1]]) { const d = Math.max(...[-1, -0.4, 0, 0.4, 1].map((t) => deepAt(add(q.p, [-q.n[1], q.n[0]], t), q.n))); if (d > 0.4) known.push(Math.max(C.depth_least_m, Math.min(C.depth_most_m, d))); }
+    if (!known.length || (!all && !hole && !piece.joined && has < mine.length * C.walked)) { no("no walk", mine[mine.length >> 1].p); return null; }
     for (const side of order) if (!depth.get(side)) depth.set(side, hole ? Math.min(...known) : Math.min(...known, 2.4));
     // The walk: a band behind each step of the kerb, joined, and none of it where the road is. Laid so it cannot cross
     // itself and cannot stand in the road, however sharp the corner and however deep its walks.
@@ -454,7 +466,7 @@ export function* planLineSteps(line, closed, world, C = OUTLINE, said = {}) {
     // (Its scraps go, and holes no wider than a hand are closed.)
     walk = walk.filter((p) => Math.abs(area(p[0])) > 0.4).map((p) => p.filter((r, k) => !k || Math.abs(area(r)) > 0.3).map((r) => r.slice(0, -1)));
     if (!walk.length) { no("no room for a walk", mine[mine.length >> 1].p); return null; }
-    if (world.lane) {
+    if (world.lane && !piece.joined) {
       let m2 = 0;
       for (const [ring, ...holes] of walk) { const xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]); for (let x = Math.min(...xs) + 0.15; x < Math.max(...xs); x += 0.3) for (let z = Math.min(...zs) + 0.15; z < Math.max(...zs); z += 0.3) if (wasRoad([x, z]) && inRing(x, z, ring) && !holes.some((h) => inRing(x, z, h))) m2 += 0.09; }
       if (m2 > C.road_kept_m2) { no("the road stays", mine[mine.length >> 1].p); return null; }
@@ -479,7 +491,7 @@ export function* planLineSteps(line, closed, world, C = OUTLINE, said = {}) {
   // A piece that ran on to meet another, which is not laid or is the next junction's, would stand open in the road there:
   // it goes back to where there was a walk.
   if (!all) for (const [i, piece] of pieces.entries()) {
-    if (!plans[i]) continue;
+    if (!plans[i] || piece.joined) continue;
     const meets = (e) => pieces.some((q, k) => k !== i && plans[k] && q.from < e + 0.8 && q.to > e - 0.8) || world.laid?.(...placeAt(Math.max(0, Math.min(whole, e))).p), alone = (e) => e > 0.1 && e < whole - 0.1 && !meets(e), on = path.filter((q) => q.s >= piece.from - 1e-6 && q.s <= piece.to + 1e-6);
     let { from, to } = piece;
     if (alone(to)) while (on.length && onRoad(on[on.length - 1])) to = on.pop().s;
