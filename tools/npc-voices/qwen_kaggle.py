@@ -82,6 +82,9 @@ def jobs(folder, passes=3):
     subprocess.run(["node", str(HERE / "cast.mjs"), str(folder / "jobs.json")], check=True, stdout=subprocess.DEVNULL)
     have = set(json.loads((folder / "have.json").read_text())) if (folder / "have.json").exists() else set()
     all_ = [{**{k: j[k] for k in ("voice", "id", "text", "moment")}, "pack": coarse(j["group"]), "pass": j["pass"]} for j in json.loads((folder / "jobs.json").read_text()) if j["pass"] <= passes]
+    # (Heard most, whoever plays: ordinary talk, counters, the telephone, orders of the police, and answers to what you choose.)
+    table = json.loads((CITY / "voice-sliders.json").read_text())["moments"]
+    all_.sort(key=lambda j: (j["pass"], not (table[j["moment"]].get("ref", j["moment"]) == "calm" or j["moment"] == "police" or j["pack"].startswith("choice"))))
     return all_, [j for j in all_ if f"{j['voice']}|{j['id']}" not in have]
 
 

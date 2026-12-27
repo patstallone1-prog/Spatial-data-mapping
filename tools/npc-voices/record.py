@@ -77,7 +77,7 @@ def main(what):
         return prompts[key], S.told(table, voice, moment) if key == voice and m != "calm" else None
 
     n = {"made": 0, "bad": 0, "again": 0, "speech": 0.0, "heard": 0.0, "size": FULL}
-    ear, pool, waits = futures.ThreadPoolExecutor(1), futures.ThreadPoolExecutor(2), []
+    ear, pool, waits, kept = futures.ThreadPoolExecutor(1), futures.ThreadPoolExecutor(2), [], set()
 
     def hear(part, text, w, last):
         """Heard while the next batch is being said; what will not do is returned."""
@@ -90,10 +90,17 @@ def main(what):
             why, like = Q.fault(x, raw, words, h), float(who[i] @ kin[j["voice"]]) if i in who else None
             if not why and like is not None and like < (KIN if table["moments"][j["moment"]].get("ref", j["moment"]) == "calm" else KIN_MOOD):
                 why = "another voice"
-            log.write(json.dumps({"v": j["voice"], "id": j["id"], "m": j["moment"], "why": why, "last": last, **({"way": os.environ["KERBSIDE_WAY"]} if os.environ.get("KERBSIDE_WAY") else {}), "s": round(len(raw) / VO.RATE, 2), "cut": cut, "words": len(x.split()), **({"like": round(like, 3), "as": names[int((everybody @ who[i]).argmax())]} if like is not None else {}), **({"heard": h, "text": x} if why else {})}) + "\n")
+            nearest = names[int((everybody @ who[i]).argmax())] if i in who else None
+            # (Good, but nearer to somebody else: said once more, and the first is kept unless the second is better.)
+            key, other = (j["voice"], j["id"]), what == "rest" and not why and nearest not in (None, j["voice"])
+            use = not why and not (key in kept and other)
+            log.write(json.dumps({"v": j["voice"], "id": j["id"], "m": j["moment"], "why": why, "last": last, "use": use, **({"way": os.environ["KERBSIDE_WAY"]} if os.environ.get("KERBSIDE_WAY") else {}), "s": round(len(raw) / VO.RATE, 2), "cut": cut, "words": len(x.split()), **({"like": round(like, 3), "as": nearest} if like is not None else {}), **({"heard": h, "text": x} if why else {})}) + "\n")
             if what == "first" and i in who:
                 prints[f"{j['voice']}|{j['moment']}|{j['id']}"] = np.append(who[i], Q.pitch(raw))
-            if why and not last:
+            if key in kept:
+                if use:
+                    waits.append(pool.submit(finished, raw, words, table, j))
+            elif why and not last:
                 left.append(j)
             elif why:
                 n["bad"] += 1
@@ -103,6 +110,9 @@ def main(what):
                 n["made"] += 1
                 n["speech"] += len(raw) / VO.RATE
                 waits.append(pool.submit(finished, raw, words, table, j))
+                if other and not last:
+                    kept.add(key)
+                    left.append(j)
         log.flush()
         n["heard"] += time.time() - t
         return left
