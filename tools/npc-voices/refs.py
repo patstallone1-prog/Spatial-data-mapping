@@ -75,7 +75,7 @@ def choose():
     for v, q in all_.items():
         lo, hi = RANGE[table["voices"][v]["sex"], table["voices"][v]["age"]]
         off = [max(0, np.log2(lo / max(40, h)), np.log2(max(40, h) / hi)) * 12 for h in q["hz"]]
-        cost[v] = WRONG * q["wrong"] + .08 * np.array(off)
+        cost[v] = WRONG * q["wrong"] + .08 * np.array(off) + .5 * (np.array(off) > 0)
     pick = {v: int(np.argmin(cost[v])) for v in names}
     for _ in range(12):
         for v in names:

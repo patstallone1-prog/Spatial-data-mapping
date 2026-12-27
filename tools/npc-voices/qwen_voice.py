@@ -16,7 +16,7 @@ import numpy as np
 import torch
 
 RATE = 24000
-ANCHOR = "I come through here most days, around this time. It's not a bad walk, if you don't mind the hill. You get used to it."
+ANCHOR = "I come through here most days. It's not a bad walk, if you don't mind the hill."
 SWAPS = (("god damn", "goddamn"), ("all right", "alright"), ("okay", "ok"), ("\u2019", "'"), ("gonna", "going to"), ("wanna", "want to"), ("gotta", "got to"), ("'em", "them"), ("mister", "mr"), ("yeah", "yeah"))
 NUM = {w: str(i) for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve".split())}
 

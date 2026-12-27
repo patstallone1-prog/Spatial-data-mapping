@@ -47,7 +47,7 @@ def both(*a):
 go = True
 if KIND == "people":
     both("refs", "anchors"); sh(f"{py} {R}/tools/npc-voices/refs.py {AT} choose"); both("refs", "moods"); sh(f"{py} {R}/tools/npc-voices/refs.py {AT} join"); sh(f"tar cf {W}/refs.tar -C {AT} refs")
-    both("record", "first"); print("STEADY" if sh(f"{py} {R}/tools/npc-voices/record.py {AT} steady") == 0 else "NOT STEADY", flush=True); sh(f"cp {AT}/sample.* {W}/; tar cf {W}/first.tar -C {AT} done sample raw")
+    both("record", "first"); print("STEADY" if sh(f"{py} {R}/tools/npc-voices/record.py {AT} steady") == 0 else "NOT STEADY", flush=True); sh(f"cp {AT}/sample.* {W}/"); sh(f"{py} {R}/tools/npc-voices/record.py {AT} pack"); sh(f"tar cf {W}/packs.tar -C {AT} packs")
     go = False          # (the sample is listened to before anything is recorded)
 if go:
     both("record", "rest")
@@ -133,7 +133,13 @@ if __name__ == "__main__":
     if do == "people":
         all_, left = jobs(where)
         need = sorted({(j["voice"], j["moment"]) for j in all_})
-        push(where, rest[0], "people", {"AT/need.json": json.dumps(need), "AT/jobs.json": json.dumps(left[:12000], ensure_ascii=False)}, int(float(rest[1] if len(rest) > 1 else 1.5) * 3600))
+        some, few = {}, []          # (three lines of some length for every voice in every mood)
+        for j in left:
+            k = (j["voice"], j["moment"])
+            if 5 <= len(j["text"].split()) <= 14 and some.get(k, 0) < 3:
+                some[k] = some.get(k, 0) + 1
+                few.append(j)
+        push(where, rest[0], "people", {"AT/need.json": json.dumps(need), "AT/jobs.json": json.dumps(few, ensure_ascii=False)}, int(float(rest[1] if len(rest) > 1 else 1.5) * 3600))
     elif do == "record":
         hours, passes = float(rest[2]) if len(rest) > 2 else 1.0, int(rest[3]) if len(rest) > 3 else 3
         left = jobs(where, passes)[1][:int(hours * 22000)]          # (more than an hour can make)
