@@ -223,7 +223,7 @@ test("voices match the person and stay theirs", () => {
 });
 
 const INDEX = new URL("../docs/city/npc-voices.json", import.meta.url);
-test("the recorded clips: each line that is voiced by two voices (the invented people's by whoever it is given to, docs/182), the player's by their own two", { skip: !fs.existsSync(INDEX) }, (t) => {
+test("the recorded clips: each line that is voiced by two voices (the invented people's by whoever it is given to, docs/185), the player's by their own two", { skip: !fs.existsSync(INDEX) }, (t) => {
   const index = JSON.parse(fs.readFileSync(INDEX));
   const packs = index.parts ? index.parts.flatMap((f) => JSON.parse(fs.readFileSync(new URL(f, INDEX))).packs) : index.packs;
   const by = new Map();

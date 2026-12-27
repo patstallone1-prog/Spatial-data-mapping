@@ -1,4 +1,4 @@
-# 182. Invented voices with sliders
+# 185. Invented voices with sliders
 
 Everybody in the city who speaks has the voice of an invented person: a voice a model made up from a description, never a real person's or
 an actor's. The model is Qwen3-TTS (Apache 2.0), run on Kaggle's free cards. These voices replace the reading voices of docs/163.
@@ -31,15 +31,23 @@ their own, doctors and ambulance crews two, children two, each known face one, y
 
 ## How a voice is kept the same
 
-VoiceDesign makes a new person each time it is asked, even from the same words. So for each voice it is asked several times, and the most
-typical answer is kept as that person's *anchor*. For each moment it is asked again, and the answer nearest the anchor, by a
-speaker-recognition model, is kept as the moment's *reference*. The Base model then says every line from that reference, many at a time.
+VoiceDesign makes a new person each time it is asked, even from the same words, and more so the stronger the mood: a mood asked for that way
+was well acted by somebody else. So:
+
+1. For each voice it is asked a dozen times or more for one calm sentence. Kept is one whose measured pitch is where a person of that sex and
+   age talks, and which is least like all the other voices. That clip is the person's *anchor*.
+2. The Base model says a few words in each mood from the anchor, several times over. The one that is both like the anchor, by a
+   speaker-recognition model, and moved in pitch as the mood should be, is kept as the mood's *reference*.
+3. The Base model says every line from the anchor or the mood's reference, many at a time.
+
+Before anything is recorded, a session says three lines in every voice and mood and prints how often a clip is recognised as its own person
+among all of them. It also makes a sample to be listened to.
 
 ## Making them
 
 ```
 node tools/npc-voices/cast.mjs                                   # who says what, counted
-python3 tools/npc-voices/qwen_kaggle.py refs <folder> <name>     # the people
+python3 tools/npc-voices/qwen_kaggle.py people <folder> <name>   # the people, measured, and a sample
 python3 tools/npc-voices/qwen_kaggle.py record <folder> <name> <refs name> 1     # an hour of lines, most heard first
 python3 tools/npc-voices/qwen_kaggle.py fetch <folder>           # packs here, and what is done is remembered
 python3 tools/npc-voices/qwen_kaggle.py index <folder>           # one index of all parts

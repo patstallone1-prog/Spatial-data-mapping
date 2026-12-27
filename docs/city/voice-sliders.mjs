@@ -1,4 +1,4 @@
-// The sliders of a voice (docs/182): speed, clarity, pitch, energy, roughness, breath. Each invented voice has its
+// The sliders of a voice (docs/185): speed, clarity, pitch, energy, roughness, breath. Each invented voice has its
 // own, always the same; a moment (calm, annoyed, robbed, nearly run over ...) adds to them, and the sum is held within
 // limits so that it stays a person. voice-sliders.json is the table, npc-voices.json carries it to the page and the
 // sidecar. The recorder (tools/npc-voices/sliders.py) does the same sums: it tells the model in words and lays the

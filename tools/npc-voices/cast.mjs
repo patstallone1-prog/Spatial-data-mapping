@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Who says what (docs/182): every line of the people's script given to the invented voices that may say it, in the
+// Who says what (docs/185): every line of the people's script given to the invented voices that may say it, in the
 // order it is worth recording. The game's own rules decide who may (npc-script.mjs), so nobody is given a line that
 // nobody with that voice would ever be handed.
 //

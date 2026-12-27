@@ -1,4 +1,4 @@
-"""One card's share of the recording, on Kaggle (docs/182): run by qwen_kaggle.py, never on this Mac.
+"""One card's share of the recording, on Kaggle (docs/185): run by qwen_kaggle.py, never on this Mac.
 
     CARD=0 record.py <folder> first     a few lines of every voice in every mood, and the sample to be listened to
     record.py <folder> steady           how steady the voices are by those, and sample.mp3; ends with 1 where they are not

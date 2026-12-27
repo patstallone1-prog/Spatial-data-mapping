@@ -1,4 +1,4 @@
-"""The invented people made to speak with Qwen3-TTS (docs/182); runs on Kaggle's cards (qwen_kaggle.py).
+"""The invented people made to speak with Qwen3-TTS (docs/185); runs on Kaggle's cards (qwen_kaggle.py).
 
 1. VoiceDesign makes a voice from words alone, several times over; one of them, pitched as somebody of that sex and age
    is and unlike everybody else, is that person's *anchor* (refs.py).

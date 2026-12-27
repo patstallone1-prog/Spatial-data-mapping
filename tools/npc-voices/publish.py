@@ -3,7 +3,7 @@
 
     publish.py --packs FOLDER --masters FOLDER s3://bucket
     publish.py --packs FOLDER --masters FOLDER             (nothing leaves this machine)
-    publish.py --packs FOLDER s3://bucket                  (the invented voices, docs/182: no masters are kept here)
+    publish.py --packs FOLDER s3://bucket                  (the invented voices, docs/185: no masters are kept here)
 
 Without a store the packs are made ready for the live sidecar here (server/live/voices.mjs), and the
 lines nobody else can hear yet are listed in npc-voices-waiting.json, by voice. Publishing empties it.

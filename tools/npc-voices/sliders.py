@@ -1,4 +1,4 @@
-"""How each invented voice talks, and what a moment does to it (docs/182): docs/city/voice-sliders.json.
+"""How each invented voice talks, and what a moment does to it (docs/185): docs/city/voice-sliders.json.
 
 The same sums as docs/city/voice-sliders.mjs, for the recorder: a voice's own settings plus the moment's, held within
 limits; told to the model in words, so that it is acted, and the rest laid on the recording as plain sound settings.

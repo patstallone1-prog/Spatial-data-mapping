@@ -1,4 +1,4 @@
-"""The invented people themselves (docs/182), on Kaggle's two cards: run by qwen_kaggle.py, in this order.
+"""The invented people themselves (docs/185), on Kaggle's two cards: run by qwen_kaggle.py, in this order.
 
     CARD=0 refs.py <folder> anchors     every voice of need.json made up several times over, saying something calm
     refs.py <folder> choose             one of them each: pitched as somebody of that sex and age, and unlike all the others

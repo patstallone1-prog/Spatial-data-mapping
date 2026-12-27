@@ -38,7 +38,7 @@ export class LocalVoices {
   //: The published index with the packs that are here laid over it.
   over(published) {
     if (!this.index) return published;
-    // (The invented people replace the old reading voices, and are never mixed with them: docs/182.)
+    // (The invented people replace the old reading voices, and are never mixed with them: docs/185.)
     if (this.index.own && !published?.own) published = null;
     return { ...this.index, ...published, voices: { ...this.index.voices, ...published?.voices }, packs: [...(published?.packs || []), ...this.packs.map((p) => ({ ...p, name: HERE + p.name }))] };
   }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The script recorded by invented people on Kaggle's free cards, an hour at a time (docs/182).
+"""The script recorded by invented people on Kaggle's free cards, an hour at a time (docs/185).
 
     qwen_kaggle.py people <folder> <name> [hours]             the people themselves, measured, and a sample to be listened to
     qwen_kaggle.py record <folder> <name> <refs name> [hours] [passes]   what is not in <folder>/have.json yet, most heard first
