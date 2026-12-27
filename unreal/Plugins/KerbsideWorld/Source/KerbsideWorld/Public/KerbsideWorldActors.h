@@ -110,9 +110,10 @@ public:
      *  waits, out of the fall, while the tile comes in. Outside their home at first, and back on
      *  the last ground they stood on if they ever get off the city. */
     void StandAt(const FVector2D& At, float Yaw, bool bSeeAlong);
-    /** Whether to go on waiting for ground, so long after the jump: while tiles are still coming in (two
-     *  minutes at most), and a few seconds beyond for its collision. Pure. */
-    static bool KeepWaiting(float Seconds, float TilesInFor) { return Seconds < 120.f && TilesInFor < 8.f; }
+    /** Whether to go on waiting for ground: for as long as the place's tile is still coming in, however slow the
+     *  machine (ten minutes were not enough once, and one was put back where one had not asked to be), and a few
+     *  seconds beyond for its collision. TileInFor: seconds since nothing more was coming there. Pure. */
+    static bool KeepWaiting(float TileInFor) { return TileInFor < 8.f; }
     /** Whether the ground is through your body: nobody stands on one ground with another between their knees and their eyes. Pure. */
     static bool IsSunk(float FeetZ, float GroundZ) { return GroundZ - FeetZ > 60.f && GroundZ - FeetZ < 170.f; }
     /** The city's ground through the body of whoever stands at ``Feet``: never a car, a table or a floor, which are no ground of the city's. */

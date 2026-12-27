@@ -547,11 +547,10 @@ void AKerbsideWalker::KeepOnGround(float Dt)
         const bool bFound = AKerbsideLiveCity::FindGround(GetWorld(), FVector(WaitingAt, 40000.f), 80000.f, Z);
         // Held over the place, and nothing shown of the city from underneath, until its ground is in: a
         // machine short of memory takes longer. Let go sooner than that, one falls through where it will be.
-        const UWorldPartitionSubsystem* Tiles = GetWorld()->GetSubsystem<UWorldPartitionSubsystem>();
         APlayerController* Player = Cast<APlayerController>(Controller);
         // (A long frame counts as a short one: eight seconds of a machine standing still are no eight seconds of loading.)
-        TilesInFor = !Tiles || const_cast<UWorldPartitionSubsystem*>(Tiles)->IsAllStreamingCompleted() ? TilesInFor + FMath::Min(Dt, .1f) : 0.f;
-        if (!bFound && KeepWaiting(Tour.Num() ? WaitedSeconds / 5.f : WaitedSeconds, TilesInFor))   // (a tour may be the first to see a tile, whose meshes are made then)
+        TilesInFor = bFound || IsComing(GetWorld(), FVector(WaitingAt, 0.0)) ? 0.f : TilesInFor + FMath::Min(Dt, .1f);
+        if (!bFound && KeepWaiting(TilesInFor))
         {
             if (!bDark && WaitedSeconds > .3f && Player && Player->PlayerCameraManager) { bDark = true; Player->PlayerCameraManager->SetManualCameraFade(1.f, FLinearColor::Black, false); }
             return;
@@ -667,7 +666,7 @@ void AKerbsideWalker::TakeTour(float DeltaSeconds)
     }
     // (A jump of half a kilometre: the stop's time runs once the tiles there have come in. Stood where you were, it is for what happens there, and does not wait.)
     bool bHeldUp = false;
-    if (TourFrames == 0 && TourWaited < 610.f)
+    if (TourFrames == 0)
     {
         UWorldPartitionSubsystem* Tiles = GetWorld()->GetSubsystem<UWorldPartitionSubsystem>();
         if (bWaiting || (!Stop.bStay && TourWaited < (Stop.Height > 0.f ? 240.f : 15.f) && Tiles && !Tiles->IsAllStreamingCompleted()))

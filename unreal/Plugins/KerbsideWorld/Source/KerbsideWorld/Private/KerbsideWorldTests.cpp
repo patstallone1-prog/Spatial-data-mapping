@@ -427,10 +427,22 @@ bool FKerbsideWorldEdgeWalls::RunTest(const FString& Parameters)
     // The live city's cars are drawn on the last street up to its very end, and not past it.
     TestTrue(TEXT("Built up to the edge"), Edge->Built({-1990, 500}));
     TestFalse(TEXT("Nothing built past it"), Edge->Built({-2010, 500}));
-    // Set down somewhere far: held until its ground is in, however slow the disk, and let go where there is none.
-    TestTrue(TEXT("Held while tiles come in"), AKerbsideWalker::KeepWaiting(45.f, 0.f));
-    TestFalse(TEXT("Not for ever"), AKerbsideWalker::KeepWaiting(130.f, 0.f));
-    TestFalse(TEXT("Nor where nothing more is coming"), AKerbsideWalker::KeepWaiting(9.f, 8.5f));
+    // Set down somewhere far: held until its ground is in, however slow the disk, and let go only where none is coming.
+    TestTrue(TEXT("Held while its tile comes in"), AKerbsideWalker::KeepWaiting(0.f));
+    TestFalse(TEXT("Not where nothing more is coming"), AKerbsideWalker::KeepWaiting(8.5f));
+    // Kept in memory: where one began and the last two places one was at, not every step of a walk between them.
+    TArray<FVector> Areas; FVector From(0, 0, 0);
+    UKerbsideLookAhead::KeepAreas(Areas, From, FVector(0, 0, 0), FVector(100000, 0, 0));
+    UKerbsideLookAhead::KeepAreas(Areas, From, FVector(100100, 0, 0), FVector(200000, 0, 0));
+    UKerbsideLookAhead::KeepAreas(Areas, From, FVector(200100, 0, 0), FVector(300000, 0, 0));
+    TestEqual(TEXT("The start and the last two"), Areas.Num(), 3);
+    TestEqual(TEXT("The start stays"), Areas[0].X, 0.0);
+    TestEqual(TEXT("The last place left comes next"), Areas[1].X, 200100.0);
+    UKerbsideLookAhead::KeepAreas(Areas, From, FVector(300000, 0, 0), FVector(300100, 0, 0));
+    TestEqual(TEXT("A step is no new place"), Areas[1].X, 200100.0);
+    UKerbsideLookAhead::KeepAreas(Areas, From, FVector(300100, 0, 0), FVector(500, 0, 0));
+    UKerbsideLookAhead::KeepAreas(Areas, From, FVector(500, 0, 0), FVector(90000, 0, 0));
+    TestEqual(TEXT("Back at the start is the start, not a second of it"), Areas[1].X, 300100.0);
     TestTrue(TEXT("A running jump's length is looked over"), AKerbsideWalker::LookAheadCm(AKerbsideWalker::SprintCmPerSecond) > AKerbsideWalker::SprintCmPerSecond * 2.f * 315.f / 980.f + 60.f);
     TestFalse(TEXT("No city being read: nothing holds you"), AKerbsideWalker::IsComingAhead(nullptr, FVector::ZeroVector, FVector2D(1.0, 0.0), 500.f));
     int32 Code = 0;
