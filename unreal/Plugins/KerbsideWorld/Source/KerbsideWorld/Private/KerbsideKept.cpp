@@ -28,6 +28,7 @@ const TCHAR* KindOf(const FString& Path)
 {
     const auto Has = [&Path](const TCHAR* Part) { return Path.Contains(Part); };
     if (Has(TEXT("_HL_")) || Has(TEXT("HLOD"))) return TEXT("far copies");
+    if (Has(TEXT("/FarCity/"))) return TEXT("far city");
     if (Has(TEXT("_rooms/")) || Has(TEXT("_rooms_"))) return TEXT("rooms");
     if (Has(TEXT("/Doors"))) return TEXT("doors");
     if (Has(TEXT("/Tiles/"))) return TEXT("tiles");
