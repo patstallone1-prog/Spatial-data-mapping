@@ -65,7 +65,7 @@ test("a house's blinds and curtains keep their colour and their place as you com
 });
 
 const wallLib = (ground = () => 0, cutBand = () => false) => vm.runInNewContext(`${cut(M13, "//: What a mapped wall is made of.", "//: A tunnel bore")} ({ addWall, wallLine, wallSides, wallFinishOf, WALL_FINISHES })`,
-  { THREE, Map, Object, Math, groundTopAt: ground, insideCutBand: cutBand, xy: (a, b) => [a, b], lonLatFromXZ: (x, z) => [x, -z] });
+  { THREE, Map, Object, Math, WAY_LIFT: null, groundLiftAt: ground, groundTopAt: () => 0, insideCutBand: cutBand, xy: (a, b) => [a, b], lonLatFromXZ: (x, z) => [x, -z] });
 
 test("a mapped wall is concrete unless the map says stone or brick, with a colour of its own", () => {
   const { addWall, wallFinishOf } = wallLib();
@@ -89,6 +89,24 @@ test("a wall is one closed thing: its corners met, no loose plates, its foot in 
     for (const [e, n] of edges) if (n < 2) for (const q of e.split("|")) assert.ok(Number(q.split(",")[1]) < -0.1, `open at ${e}`);
     assert.ok(low < -0.2);
   }
+});
+
+test("a wall's top runs in long slopes over a rough bank, and the bank never stands over it", () => {
+  // A bank 4 m high beside the line, with a survey's bumps and one bush in it.
+  const ground = (x, z) => 0.05 * x + (z > 0.4 ? 4 : z > -0.4 ? 2 + 2.5 * z : 1) + 0.5 * Math.sin(x * 2.1) * Math.cos(z * 3) + (Math.abs(x - 20) < 0.8 ? 1.2 : 0);
+  for (const wall of ["retaining_wall", "wall"]) {
+    const p = wallLib(ground).addWall({ points: [[0, 0], [40, 0]], height_m: 1.6, wall }).geometry.getAttribute("position"), cols = new Map();
+    for (let i = 0; i < p.count; i += 1) { const k = p.getX(i).toFixed(2); cols.set(k, Math.max(cols.get(k) ?? -Infinity, p.getY(i))); }
+    const top = [...cols].map(([x, y]) => [Number(x), y]).sort((m, n) => m[0] - n[0]);
+    for (let i = 1; i < top.length - 1; i += 1) {
+      const [m, q, n] = [top[i - 1], top[i], top[i + 1]];
+      assert.ok(Math.abs((n[1] - q[1]) / (n[0] - q[0]) - (q[1] - m[1]) / (q[0] - m[0])) < 0.45, `a spike at ${q[0]}`);
+      assert.ok(q[1] > Math.max(ground(q[0], 1), ground(q[0], 0), ground(q[0], -1)), `under the bank at ${q[0]}`);
+    }
+  }
+  // Built at its real height: the merge and the lift leave it so.
+  const M5 = readFileSync(new URL("../src/smc/renderer/page/module/05-near-the-walker-whole-blocks.js", import.meta.url), "utf8");
+  assert.match(M5, /const placed=surface==="mapped_wall";/); assert.match(M5, /if\(bucket\.surface==="mapped_wall"\)mesh\.userData\.liftedOntoGround=true;/); assert.match(M5, /if \(WAY_LIFT && !deferredLift && !placed\)/);
 });
 
 test("a wall still leaves a tunnel's cut to the cut's own wall", () => {

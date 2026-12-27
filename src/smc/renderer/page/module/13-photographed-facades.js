@@ -804,10 +804,24 @@ function wallSides(line, half) {
     return [[p[0] + mx * long, p[1] + mz * long], [p[0] - mx * long, p[1] - mz * long]];
   });
 }
+//: How near a wall the ground is looked at on each side (m), how far along it the highest of that
+//: ground is taken and then evened out (m), and how far its top stands over it at the least (m).
+const WALL_BESIDE_M = 1.2, WALL_EVEN_M = 3, WALL_OVER_M = 0.3;
+//: A wall's top at each of its points: the ground beside it, the highest within WALL_EVEN_M along the
+//: wall, evened out over as much again (so never under any of it), and the wall's height over that
+//: ground's line, or WALL_OVER_M over the higher side. A retaining wall holds the higher ground: its
+//: height is from the lower side. Poured in long slopes, as a wall is: following the measured ground
+//: point by point, a bump or a bush in the survey made it a row of spikes, or put it under the grass.
+function wallTops(along, low, mid, high, h, holds) {
+  const n = along.length, want = mid.map((m, i) => Math.max(high[i] + WALL_OVER_M, (holds ? low[i] : m) + h)), most = [], top = [];
+  const over = (i, of) => { let a = i, b = i; while (a > 0 && along[i] - along[a - 1] <= WALL_EVEN_M) a -= 1; while (b < n - 1 && along[b + 1] - along[i] <= WALL_EVEN_M) b += 1; return of(a, b); };
+  for (let i = 0; i < n; i += 1) most.push(over(i, (a, b) => { let v = -Infinity; for (let k = a; k <= b; k += 1) v = Math.max(v, want[k]); return v; }));
+  for (let i = 0; i < n; i += 1) top.push(over(i, (a, b) => { let s = 0, w = 0; for (let k = a; k <= b; k += 1) { const by = WALL_EVEN_M + 0.5 - Math.abs(along[k] - along[i]); s += most[k] * by; w += by; } return s / w; }));
+  return top;
+}
 function addWall(way) {
-  // One solid thing that follows the ground: a face each side, a top, and an end at each end, its
-  // corners closed. (A kerb or a walk's edge under it is evened out of its top along five points; the
-  // lift onto the terrain comes later, as every merged thing's does.)
+  // One solid thing: a face each side, a top, and an end at each end, its corners closed. It is built
+  // at its real height on the ground there is (addMerged and the lift leave "mapped_wall" as it is).
   const line = wallLine(way.points.map((p) => { const [x, y] = xy(p[0], p[1]); return [x, -y]; }));
   if (line.length < 2) return null;
   const h = way.height_m || 1.2, pts = [];
@@ -815,12 +829,16 @@ function addWall(way) {
     if (i) { const [a, b] = [line[i - 1], line[i]], n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.75); for (let k = 1; k < n; k += 1) pts.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); }
     pts.push(line[i]);
   }
-  const ground = pts.map(([x, z]) => groundTopAt(x, z)), sides = wallSides(pts, WALL_THICKNESS_M / 2);
-  const top = ground.map((g, i) => { let s = 0, w = 0; for (let k = -2; k <= 2; k += 1) { const v = ground[i + k]; if (v !== undefined) { s += v * (3 - Math.abs(k)); w += 3 - Math.abs(k); } } return Math.max(s / w, g - 0.1) + h; });
+  const lift = WAY_LIFT || groundLiftAt, at = (x, z) => groundTopAt(x, z) + lift(x, z), sides = wallSides(pts, WALL_THICKNESS_M / 2), beside = wallSides(pts, WALL_BESIDE_M);
+  const run = [0]; for (let i = 1; i < pts.length; i += 1) run.push(run[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const near = pts.map(([x, z], i) => [at(x, z), ...[...sides[i], ...beside[i]].map(([a, b]) => at(a, b))]), low = near.map((v) => Math.min(...v)), high = near.map((v) => Math.max(...v));
+  const top = wallTops(run, low, near.map((v) => v[0]), high, h, way.wall === "retaining_wall");
+  // (Its foot is under the lowest ground beside it, there and a step to either side.)
+  const foot = low.map((g, i) => Math.min(g, low[i - 1] ?? g, low[i + 1] ?? g) - WALL_FOOT_M);
   const positions = [], uvs = [], index = [];
   const quad = (...c) => { const base = positions.length / 3; for (const [x, y, z, u, v] of c) { positions.push(x, y, z); uvs.push(u, v); } index.push(base, base + 1, base + 2, base, base + 2, base + 3); };
   let along = 0, drawn = false;
-  const end = (i, u) => { const [l, r] = sides[i], y0 = ground[i] - WALL_FOOT_M; quad([l[0], y0, l[1], u, 0], [r[0], y0, r[1], u + WALL_THICKNESS_M, 0], [r[0], top[i], r[1], u + WALL_THICKNESS_M, h], [l[0], top[i], l[1], u, h]); };
+  const end = (i, u) => { const [l, r] = sides[i], y0 = foot[i]; quad([l[0], y0, l[1], u, 0], [r[0], y0, r[1], u + WALL_THICKNESS_M, 0], [r[0], top[i], r[1], u + WALL_THICKNESS_M, h], [l[0], top[i], l[1], u, h]); };
   for (let i = 1; i < pts.length; i += 1) {
     const span = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
     // A long wall can leave the cut. Replace only its covered pieces with the
@@ -828,7 +846,7 @@ function addWall(way) {
     if (span < 1e-3 || insideCutBand({ points: [lonLatFromXZ(...pts[i - 1]), lonLatFromXZ(...pts[i])] })) { if (drawn) end(i - 1, along); drawn = false; along += span; continue; }
     if (!drawn) end(i - 1, along);
     drawn = true;
-    const [al, ar] = sides[i - 1], [bl, br] = sides[i], u0 = along, u1 = along + span, fa = ground[i - 1] - WALL_FOOT_M, fb = ground[i] - WALL_FOOT_M;
+    const [al, ar] = sides[i - 1], [bl, br] = sides[i], u0 = along, u1 = along + span, fa = foot[i - 1], fb = foot[i];
     quad([al[0], fa, al[1], u0, 0], [bl[0], fb, bl[1], u1, 0], [bl[0], top[i], bl[1], u1, h], [al[0], top[i - 1], al[1], u0, h]);
     quad([br[0], fb, br[1], u1, 0], [ar[0], fa, ar[1], u0, 0], [ar[0], top[i - 1], ar[1], u0, h], [br[0], top[i], br[1], u1, h]);
     quad([al[0], top[i - 1], al[1], u0, 0], [bl[0], top[i], bl[1], u1, 0], [br[0], top[i], br[1], u1, 0.4], [ar[0], top[i - 1], ar[1], u0, 0.4]);
