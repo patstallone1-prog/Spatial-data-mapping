@@ -93,7 +93,9 @@ master, each naming its pattern: they are given the new master and numbers where
 pattern has gone become planks; a pitched roof is known by the hash of the page's painted picture
 (`skin_table.mjs` draws the same pictures) and gets its relief. The grass squares are read out of the
 map's own files, told which are a park's (`rekind_sods.py`: 1.2 million lawn, 745,000 park, 140,000
-wood), and planted back. UNREAL_RESULT
+wood), and planted back. Done to City_r1223d on 27 December: 5,257
+looks, 37 grass fields, 199 parapets and plain fronts, four minutes in all. The far copies (HLODs) are
+as they were: baked pictures, drawn too far off for any of this to show.
 
 ## Seeing it
 
