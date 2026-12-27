@@ -17,6 +17,7 @@ export const OUTLINE = {
   bare_m: 0.6,                          // walk without a kerb, this much of it, gets one
   chunk_m: 11,                          // a hole in the street's walk no longer than this is closed
   join_m: 22,                           // a corner without a walk, no longer than this between two walks that end at it, gets one
+  thorn_walk_m2: 4,                     // and with more walk on it than this it is a refuge
   thorn_m: 9,                           // ground without a walk between two road lines, no longer than this, is roadway
   swell_m: 16, swell_deep_m: 5,         // walk left out in the road where two roads of one street join, no longer and no deeper: roadway
   pocket_m: 3.2,                        // road let into the walk there with a mouth no wider than this: walk
@@ -141,7 +142,8 @@ function noThorns(pts, world, C) {
     if (world.pads.some((pad) => pad.some((p) => inRing(...p, ring)))) continue;       // (a crossing lands on it)
     let asked = 0, paved = 0;
     for (let x = Math.min(...xs) + 0.1; x < Math.max(...xs); x += 0.3) for (let z = Math.min(...zs) + 0.1; z < Math.max(...zs); z += 0.3) if (inRing(x, z, ring)) { asked += 1; if (world.paved(x, z)) paved += 1; }
-    if (asked < 3 || paved > asked * 0.3) continue;
+    // (A refuge in it, between the halves of a crossing, is walk all the same: only scraps go.)
+    if (asked < 3 || paved > asked * 0.3 || paved * 0.09 > C.thorn_walk_m2) continue;
     world.thorns?.push(ring); world.road.push([ring]);
     pts = [...pts.slice(0, i + 1), ...pts.slice(j)];
     i = Math.max(-1, i - 3);
