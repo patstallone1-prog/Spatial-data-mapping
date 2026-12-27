@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { acquireHeavyLock, freeDiskGiB, lockOwner } from "../tools/dev/heavy_lock.mjs";
-import { keyStep, parseArgs, staticServer } from "../tools/dev/kb_page.mjs";
+import { keyStep, parseArgs, staticServer, storeCacheFile } from "../tools/dev/kb_page.mjs";
 
 test("steps keep the order they were given in", () => {
   const options = parseArgs(["--mode", "explore", "--js", "a.js", "--shot", "a.png", "--key", "Shift+ArrowUp:900", "--measure", "--size", "800x600", "--no-store"]);
@@ -88,4 +88,13 @@ test("waiters who find no lock clear nothing away from the one taking it", async
   fs.rmSync(older);
   (await waiting)();
   assert.equal(lockOwner(dir), null);
+});
+
+test("a store answer is kept by its whole address, a query's apart from another's", () => {
+  const a = storeCacheFile("/keep", "/store/crowd/current.json"), b = storeCacheFile("/keep", "/store/crowd/current.json?v=2");
+  assert.notEqual(a, b);
+  assert.match(a, /^\/keep\/[0-9a-f]{2}\/[0-9a-f]{64}$/);
+  assert.equal(a, storeCacheFile("/keep", "/store/crowd/current.json"));
+  const o = parseArgs(["--timeline", "t.json", "--profile-load", "p.cpuprofile", "--heap-sample", "h.json"]);
+  assert.deepEqual([o.timeline, o["profile-load"], o["heap-sample"]], ["t.json", "p.cpuprofile", "h.json"]);
 });

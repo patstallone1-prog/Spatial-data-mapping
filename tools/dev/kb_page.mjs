@@ -22,6 +22,7 @@
 //   (env KB_STORE_CACHE=<dir>: every /store/ answer is kept there and given from there the next
 //   time, so that two runs compared are not two moods of the network. Kept for good, pointers such
 //   as current.json too: for measuring, not for seeing what is live. Empty the folder to renew.)
+//   (env KB_LOCK_WAIT_S=<s>: how long to wait for the machine; an hour otherwise, and then its place in the line is lost)
 //   --timeline <file>       write when each phase, request and long task of the load was (JSON)
 //   --profile-load <file>   CPU profile of the whole load (4 ms samples), first byte to ready
 //   --heap-sample <file>    what the script heap still holds at the end, by the function that made it
@@ -203,7 +204,7 @@ const MEASURE = `(async () => {
 
 async function run(options) {
   requireDisk(3);
-  const release = await acquireHeavyLock({ what: `kb_page ${options.mode} (${path.basename(path.dirname(path.resolve(options.docs)))})` });
+  const release = await acquireHeavyLock({ what: `kb_page ${options.mode} (${path.basename(path.dirname(path.resolve(options.docs)))})`, waitS: Number(process.env.KB_LOCK_WAIT_S) || 3600 });
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "kb-page-"));
   const { server, port } = await staticServer(options.docs, { store: options.store });
   const chromePath = process.env.KERBSIDE_CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
