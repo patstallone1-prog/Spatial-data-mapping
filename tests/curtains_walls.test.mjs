@@ -18,8 +18,8 @@ const win = (u, w, h, more = {}) => ({ u, v: 1, w, h, bars: [], ...more });
 test("a house hangs one design in every window of a shape, and houses differ", () => {
   const kinds = new Set();
   for (let id = 1; id <= 60; id += 1) {
-    // (A photograph measures a row of equal windows a hand apart.)
-    const row = [win(0, 1.1, 1.6), win(2, 1.18, 1.52), win(4, 1.02, 1.68)], big = [win(6, 2.4, 1.6), win(9, 2.4, 1.6)], arch = [win(12, 1.1, 1.6, { design: { shape: "arched" } })];
+    // (One side of a house has them a hand wider than the next; so has a photograph's measure.)
+    const row = [win(0, 1.2, 1.6), win(2, 1.4, 1.52), win(4, 1.05, 1.75)], big = [win(6, 2.4, 1.6), win(9, 2.4, 1.6)], arch = [win(12, 1.1, 1.6, { design: { shape: "arched" } })];
     dressWindows(String(id * 7919), [...row, ...big, ...arch]);
     assert.equal(new Set(row.map((o) => o.pick)).size, 1); assert.equal(big[0].pick, big[1].pick);
     assert.ok(row[0].pick !== big[0].pick || big[0].pick !== arch[0].pick, "each shape has its own");

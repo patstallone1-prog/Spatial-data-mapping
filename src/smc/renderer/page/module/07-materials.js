@@ -314,13 +314,15 @@ function random(seed) {
 //: window of that shape (the owner, 2026-12-26: "each house can only have one curtain design per
 //: window shape"). Every window of the building is given its shape's ``pick`` (0 to 1, in 1024ths: the
 //: far windows carry it in their matrices), which says blinds, curtains or nothing, their colour and
-//: how far they are drawn, near, far and in what is exported. Two windows are of one shape within
-//: ``near_m`` each way: photographs measure a row of equal windows a hand apart.
-function dressWindows(house, windows, near_m = 0.25) {
+//: how far they are drawn, near, far and in what is exported. Two windows are of one shape when
+//: neither is more than ``near`` wider or taller than the other: what the eye takes for the same window
+//: (one side of a house has them 1.2 m wide and the next 1.4; a photograph measures a row a hand apart).
+function dressWindows(house, windows, near = 1.4) {
+  const alike = (a, b) => Math.max(a, b) <= Math.min(a, b) * near;
   const shapes = [], id = [...String(house)].reduce((n, c) => (Math.imul(n, 31) + c.charCodeAt(0)) | 0, 7);
   for (const o of windows) {
     const arched = Boolean(o.arched || o.design?.shape === "arched");
-    let k = shapes.findIndex((s) => s.arched === arched && Math.abs(s.w - o.w) <= near_m && Math.abs(s.h - o.h) <= near_m);
+    let k = shapes.findIndex((s) => s.arched === arched && alike(s.w, o.w) && alike(s.h, o.h));
     if (k < 0) k = shapes.push({ w: o.w, h: o.h, arched }) - 1;
     o.pick = Math.floor(random(id + k * 7919) * 1024) / 1024;
   }
