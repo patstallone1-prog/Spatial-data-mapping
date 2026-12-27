@@ -1,0 +1,77 @@
+// The street's one outline: the kerb, the walk and the road from one line (docs/street-outline.mjs, docs/183).
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as THREE from "../tools/unreal/node_modules/three/build/three.module.js";
+import clip from "../docs/vendor/polygon-clipping-0.15.7/index.mjs";
+import { OUTLINE, finishPlan, inShapes, outlineLines, planLine, roadwayRings } from "../docs/street-outline.mjs";
+import { cornerKerb, cornerWalk } from "../docs/street-corners.mjs";
+import { inConvex } from "../docs/crossing-ramps.mjs";
+
+const flat = (ring) => ring.map((p) => new THREE.Vector2(p[0], p[1]));
+const triangulate = (ring, holes) => { const all = [ring, ...holes].flat(); return THREE.ShapeUtils.triangulateShape(flat(ring), holes.map(flat)).map((t) => t.map((i) => all[i])); };
+const arm = (deg, half = 5, far = 60) => [[0, 0, half], [Math.cos(deg * Math.PI / 180) * far, Math.sin(deg * Math.PI / 180) * far, half]];
+//: A junction of ``arms``: a walk ``deep`` m wide beside every road, the streets' own kerb from 9 m past each corner.
+function junction(arms, { deep = 3, pads = [], paved = null, kerb = true, nodes = [[0, 0, 5]] } = {}) {
+  const edges = roadwayRings(clip, arms, nodes, [0, 0]), road = edges.road, segs = edges.flatMap(({ ring, edge }) => ring.map((p, i) => [p, ring[(i + 1) % ring.length], edge[i]])).filter((s) => !s[2]);
+  const far = (x, z) => Math.min(...segs.map(([a, b]) => { const u = [b[0] - a[0], b[1] - a[1]], L = u[0] ** 2 + u[1] ** 2 || 1, t = Math.max(0, Math.min(1, ((x - a[0]) * u[0] + (z - a[1]) * u[1]) / L)); return Math.hypot(x - a[0] - u[0] * t, z - a[1] - u[1] * t); }));
+  const laid = paved || ((x, z) => !inShapes(x, z, road) && far(x, z) < deep);
+  const world = { pads, ramps: [], road, clip, strips: [], thorns: [], paved: laid, island: () => false, onKerb: (x, z) => kerb && Math.hypot(x, z) > 14 && far(x, z) < 0.1,
+    walkDepth: (x, z, nx, nz) => { let last = 0; for (let d = 0.3; d < 7 && d - last < 1.5; d += 0.1) if (laid(x + nx * d, z + nz * d)) last = d; return last; } };
+  const said = {}, plans = outlineLines(edges).flatMap(({ line, closed }) => planLine(line, closed, world, OUTLINE, said)).map((p) => finishPlan(p, triangulate, { road }));
+  return { plans, road, world, said };
+}
+const area = (r) => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - p[1] * q[0]; }, 0)) / 2;
+const profile = { nose: 0.025, noseSteps: 4, batter: 0.25, face: 0.15 };
+
+// (The outside of a bend is round already: three small turns of it.)
+const places = { "a crossing": [[0, 90, 180, 270], 4], "a slanting crossing": [[0, 60, 180, 240], 4], "a T": [[0, 180, 90], 2], "a fork": [[0, 160, 200], 3], "a bend": [[0, 120], 4], "five ways": [[0, 70, 140, 210, 290], 5] };
+for (const [name, [arms, corners]] of Object.entries(places)) test(`${name}: every corner is one kerb, one walk, and none of it in the road`, () => {
+  const { plans, road } = junction(arms.map((d) => arm(d)));
+  assert.equal(plans.reduce((n, p) => n + p.turns.length, 0), corners);
+  for (const plan of plans) {
+    for (let i = 1; i < plan.path.length; i += 1) {
+      const [a, b] = [plan.path[i - 1], plan.path[i]], d = Math.hypot(b.p[0] - a.p[0], b.p[1] - a.p[1]);
+      assert.ok(d > 1e-3 && d < 0.9, `a step of ${d}`);
+      assert.ok(a.n[0] * b.n[0] + a.n[1] * b.n[1] > Math.cos(14 * Math.PI / 180), "the kerb turns no more than a side of the round at once");
+    }
+    const { walk } = cornerWalk(plan, { top: () => 0.186 });
+    let sum = 0;
+    for (let i = 0; i < walk.length; i += 9) {
+      const [ax, , az, bx, , bz, cx, , cz] = walk.slice(i, i + 9), up = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+      assert.ok(up > 0, "faces up"); sum += up / 2;
+      if (up > 0.01) assert.ok(!inShapes((ax + bx + cx) / 3, (az + bz + cz) / 3, road) || plan.turns.some((t) => Math.hypot(t.x - ax, t.z - az) < 6), "walk in the road");
+    }
+    assert.ok(Math.abs(sum - plan.walk.reduce((s, [r, ...h]) => s + area(r) - h.reduce((q, w) => q + area(w), 0), 0)) < 0.05, "the walk is its ground, once");
+    // The walk begins at the kerb's inner edge all along: no gap between the two.
+    for (const { p, n } of plan.path.slice(1, -1)) assert.ok(plan.pieces.some((r) => inConvex(p[0] + n[0] * (OUTLINE.lip_m + 0.03), p[1] + n[1] * (OUTLINE.lip_m + 0.03), r, 0.01)), `a gap behind the kerb at ${p}`);
+    const kerb = cornerKerb(plan, { top: () => 0.186, road: 0.06, profile });
+    assert.equal(kerb.position.length / 3 % plan.path.length, 0);
+  }
+});
+
+test("a piece ends where the street's own kerb takes over on the same line", () => {
+  for (const plan of junction([0, 90, 180, 270].map((d) => arm(d))).plans) for (const q of [plan.path[0], plan.path.at(-1)]) assert.ok(Math.hypot(...q.p) > 13.5 && Math.hypot(...q.p) < 16.5, `ends ${Math.hypot(...q.p)} m out`);
+});
+
+test("a pad gets its ramp square to the kerb, and the round makes way for it", () => {
+  const pad = [[5.3, 6], [5.9, 6], [5.9, 7.2], [5.3, 7.2]], { plans } = junction([0, 90, 180, 270].map((d) => arm(d)), { pads: [pad] });
+  const plan = plans.find((p) => p.ramps.length);
+  assert.ok(plan && plan.ramps.length === 1 && plan.radius < 3);
+  assert.ok(Math.abs(plan.ramps[0].out[0]) > 0.99 || plan.radius > 1, "square to the kerb it lies on");
+});
+
+test("no walk is made where none was, nor on a thorn between two roads", () => {
+  assert.equal(junction([0, 120].map((d) => arm(d)), { paved: () => false }).plans.length, 0);
+  // Two roads side by side part company 0.6 m: the sliver between them is road.
+  const roads = [[[-60, 0, 5], [0, 0, 5]], [[0, 1.5, 3], [60, 1.5, 3]]];
+  assert.ok(junction(roads, { nodes: [] }).plans.every((p) => p.path.every(({ p: q }) => Math.abs(q[1]) > 1.4)));
+});
+
+test("a small island people cross to is paved whole, its kerb closed", () => {
+  const ring = [[-20, -10, 4], [20, -10, 4], [0, 18, 4], [-20, -10, 4]], pad = [[-1, -5.8], [1, -5.8], [1, -5.2], [-1, -5.2]];
+  const { plans } = junction([ring], { nodes: [], paved: (x, z) => Math.abs(x) < 2 && z > -6 && z < -4, pads: [pad], kerb: false });
+  const whole = plans.find((p) => p.closed);
+  assert.ok(whole, "laid whole");
+  const [a, b] = [whole.path[0].p, whole.path.at(-1).p];
+  assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.02, "the kerb closes");
+});

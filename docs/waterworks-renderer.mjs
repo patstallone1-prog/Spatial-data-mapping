@@ -69,17 +69,18 @@ export function drainForm(form, { box = true, grade = 0 } = {}, P = DRAIN_PLACE)
 /**
  * Where each drain stands. ``drains``: [{ x, z, form }]; ``kerb(x, z, reach)`` the kerb as drawn, null past it;
  * ``clear(x, z)`` whether the kerb at a point is whole there (no ramp, driveway, crossing, tree pit or post);
- * ``onRoad`` whether a point is roadway (null: the page does not say); ``height`` the ground; ``corners`` the turns ([{ path: [{ p, n }] }]). Returns a row for each drain:
+ * ``onRoad`` whether a point is roadway (null: the page does not say); ``height`` the ground; ``corners`` the corner pieces ([{ path: [{ p, n }], turns: [{ x, z, r }] }], or a turn by itself { x, z, r }). Returns a row for each drain:
  * { x, z, kerb, form, moved } or { out: why } where none is built ("merged", "no kerb", "no room").
  */
 export function placeDrains(drains, { kerb, clear = () => true, onRoad = null, height = () => 0, corners = [], walkAt = () => true }, P = DRAIN_PLACE) {
   const cells = new Map(), at = (x, z) => `${Math.floor(x / 20)}:${Math.floor(z / 20)}`;
-  for (const c of corners) for (const [i, j] of [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 0], [0, 1], [1, -1], [1, 0], [1, 1]]) {
-    const key = at(c.K[0] + i * 20, c.K[1] + j * 20); if (!cells.has(key)) cells.set(key, []); cells.get(key).push(c);
+  // Each turn of each corner piece ([{ x, z, r }]), and where the street's kerb lies past it, for a drain to go to.
+  const turns = corners.flatMap((c) => (c.turns || [c]).map((t) => ({ x: t.x, z: t.z, r: Math.max(t.r || 0, P.turn_m), ends: (c.path || []).filter(({ p }) => { const d = Math.hypot(p[0] - t.x, p[1] - t.z), r = Math.max(t.r || 0, P.turn_m) + 1; return d > r && d < r + 1.5; }).map(({ p }) => p) })));
+  for (const c of turns) for (const [i, j] of [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 0], [0, 1], [1, -1], [1, 0], [1, 1]]) {
+    const key = at(c.x + i * 20, c.z + j * 20); if (!cells.has(key)) cells.set(key, []); cells.get(key).push(c);
   }
   const near = (x, z) => cells.get(at(x, z)) || [];
-  const turnOf = (c) => Math.max(c.tangent, P.turn_m);
-  const inTurn = (x, z, slack) => near(x, z).some((c) => { const w = [x - c.K[0], z - c.K[1]], turn = turnOf(c); return [0, 1].every((k) => w[0] * c.out[k][0] + w[1] * c.out[k][1] <= turn + slack) && [0, 1].some((k) => Math.abs(w[0] * c.into[k][0] + w[1] * c.into[k][1]) < 1) && Math.hypot(...w) < turn + slack + 1; });
+  const inTurn = (x, z, slack) => near(x, z).some((t) => Math.hypot(x - t.x, z - t.z) < t.r + slack);
   const same = (a, b) => a.nx * b.nx + a.nz * b.nz > 0.97;
   // The kerb whole and straight for a drain's length about a place on it.
   const stands = (k) => {
@@ -109,8 +110,8 @@ export function placeDrains(drains, { kerb, clear = () => true, onRoad = null, h
     const places = [];
     along(k0, places);
     for (const c of near(d.x, d.z)) {
-      if (Math.hypot(c.K[0] - d.x, c.K[1] - d.z) > turnOf(c) + P.corner_m) continue;
-      for (const k of [0, 1]) { const s = kerb(c.K[0] + c.out[k][0] * (turnOf(c) + 1), c.K[1] + c.out[k][1] * (turnOf(c) + 1), 0.8); if (s) along(s, places); }
+      if (Math.hypot(c.x - d.x, c.z - d.z) > c.r + P.corner_m) continue;
+      for (const p of c.ends) { const s = kerb(p[0], p[1], 0.8); if (s) along(s, places); }
     }
     let best = null, least = Infinity;
     const from = height(k0.x, k0.z);
@@ -490,13 +491,13 @@ export function buildWaterworks(THREE, tiles, {
     const pos = [], idx = [], uv = [], sink = [];
     //: Whether a place on a kerb is a corner's own (its strip is laid with it).
     const cornerCells = new Map();
-    for (const c of corners) for (const { p } of c.path) for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) {
+    for (const c of corners) for (const { p } of c.path || []) for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) {
       const key = `${Math.floor(p[0]) + i}:${Math.floor(p[1]) + j}`; if (!cornerCells.has(key)) cornerCells.set(key, new Set()); cornerCells.get(key).add(c);
     }
     const onCorner = (x, z) => {
-      for (const c of cornerCells.get(`${Math.floor(x)}:${Math.floor(z)}`) || []) {
-        const w = [x - c.K[0], z - c.K[1]];
-        if ([0, 1].some((k) => { const o = w[0] * c.out[k][0] + w[1] * c.out[k][1]; return o > -1 && o < c.run[k] - 0.02 && Math.abs(w[0] * c.into[k][0] + w[1] * c.into[k][1]) < 0.5; })) return true;
+      for (const c of cornerCells.get(`${Math.floor(x)}:${Math.floor(z)}`) || []) for (let i = 1; i < c.path.length; i += 1) {
+        const [a, b] = [c.path[i - 1].p, c.path[i].p], ux = b[0] - a[0], uz = b[1] - a[1], L = Math.hypot(ux, uz) || 1, s = ((x - a[0]) * ux + (z - a[1]) * uz) / L;
+        if (s > -0.05 && s < L + 0.05 && Math.abs(((x - a[0]) * uz - (z - a[1]) * ux) / L) < 0.5) return true;
       }
       return false;
     };
@@ -609,12 +610,13 @@ export function buildWaterworks(THREE, tiles, {
       }
     }
     for (const c of corners) {
-      // One strip round the corner, from the width of one street's pan to the other's in the turn.
-      const list = c.path.map(({ p, n }) => ({ ex: p[0], ez: p[1], nx: n[0], nz: n[1] })), first = list[0], last = list[list.length - 1];
+      // One strip round the corner, from the width of one street's pan to the other's along it.
+      const list = (c.path || []).map(({ p, n }) => ({ ex: p[0], ez: p[1], nx: n[0], nz: n[1] })), first = list[0], last = list[list.length - 1];
       if (!first || !(inArea(first.ex, first.ez) || inArea(last.ex, last.ez))) continue;
       const wide = [first, last].map((s) => (gutterSeen(s.ex, s.ez) ? SIZE.gutter : SIZE.strip));
-      const turn = list.map((s) => Math.acos(Math.max(-1, Math.min(1, s.nx * first.nx + s.nz * first.nz)))), whole = turn[turn.length - 1] || 1;
-      list.forEach((s, i) => { s.wide = wide[0] + (wide[1] - wide[0]) * turn[i] / whole; });
+      let way = 0;
+      const far = list.map((s, i) => (way += i ? Math.hypot(s.ex - list[i - 1].ex, s.ez - list[i - 1].ez) : 0));
+      list.forEach((s, i) => { s.wide = wide[0] + (wide[1] - wide[0]) * far[i] / (way || 1); });
       layStrip(list, () => true);
       counts.corner_gutters = (counts.corner_gutters || 0) + 1;
     }

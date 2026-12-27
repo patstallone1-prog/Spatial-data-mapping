@@ -419,7 +419,7 @@ globalThis.__kerbsideCityGround = {
       crossings: crossings.map((p) => ({ x: r2(p.x), z: r2(p.z), bearing: r2(p.bearing), length: r2(p.length), width: r2(p.width || 3.7) })),
       drains: (window.kerbsideDrainsNear?.(0, 0, 1e5) || []).filter((d) => d.kind === "drain").map((d) => ({ id: d.id, x: r2(d.x), z: r2(d.z), form: d.form, from: d.from?.map(r2) ?? null, kerb: d.kerb?.map(r2) ?? null })),
       laid: ((p) => (p ? { laid: p.laid, junctions: p.junctions, refused: p.refused, at: p.at, ms: p.ms, triangles: p.triangles, error: p.error,
-        plans: p.plans.map((q) => ({ K: q.K.map(r2), radius: r2(q.radius), tangent: r2(q.tangent), run: q.run.map(r2), step: r2(q.step), path: q.path.map((w) => w.p.map(r2)) })) } : null))(window.kerbsideStreetCorners?.()),
+        plans: p.plans.map((q) => ({ K: q.K.map(r2), radius: r2(q.radius), length: r2(q.length), turns: q.turns.map((t) => [t.x, t.z, t.r].map(r2)), path: q.path.map((w) => w.p.map(r2)) })) } : null))(window.kerbsideStreetCorners?.()),
       waterworks: window.kerbsideWaterworks?.() ?? null };
   },
 };

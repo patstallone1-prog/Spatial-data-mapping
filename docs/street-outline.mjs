@@ -13,6 +13,7 @@ export const OUTLINE = {
   bend_deg: 12,                         // less than this is the street's own curve: left as it is
   flat_m: 0.12,                         // the outline's points nearer a straight line than this go
   jog_m: 1.6, taper_m: 3,               // a step in a street's width no wider than this is drawn out to a taper
+  slit_m: 1.2,
   thorn_m: 9,                           // ground without a walk between two road lines, no longer than this, is roadway
   walked: 0.3,                          // a piece is laid where a walk was, along this share of it at least
  
@@ -82,6 +83,15 @@ export function outlineLines(rings) {
   }
   return out;
 }
+//: The line without the slits a hand or two wide that the road runs into the walk, or the walk into the road.
+function noSlits(pts, C) {
+  for (let i = 0; i + 2 < pts.length; i += 1) for (let j = Math.min(pts.length - 1, i + 6); j > i + 1; j -= 1) {
+    const L = Math.hypot(...sub(pts[j], pts[i])), way = pts.slice(i + 1, j + 1).reduce((d, p, k) => d + Math.hypot(...sub(p, pts[i + k])), 0);
+    if (L > C.slit_m || way < L * 1.6 + 0.2 || way > 8) continue;
+    pts = [...pts.slice(0, i + 1), ...pts.slice(j)]; break;
+  }
+  return pts;
+}
 //: The line without its thorns: ground between two road lines, no longer than ``thorn_m`` along the street, where no walk
 //: was ever laid, is roadway.
 function noThorns(pts, world, C) {
@@ -133,6 +143,7 @@ export function plainLine(line, C = OUTLINE) {
  */
 export function planLine(line, closed, world, C = OUTLINE, said = {}) {
   let pts = plainLine(line, C);
+  pts = noSlits(pts, C);
   if (!closed) pts = noThorns(pts, world, C);
   let all = null;
   if (closed) {

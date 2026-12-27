@@ -67,6 +67,7 @@ for (const key of wanted) {
 // ---- what the page gives module 19 ----
 const kerbs = new Map(), kc = (x, z) => `${Math.floor(x / 4)}:${Math.floor(z / 4)}`;
 for (const c of D.corners) for (const [k, l] of [["kerbA", c.a], ["kerbB", c.b]]) for (const p of c[k]) if (p) { const q = { x: p[0], z: p[1], nx: p[2], nz: p[3], dx: l.dx, dz: l.dz }; if (!kerbs.has(kc(q.x, q.z))) kerbs.set(kc(q.x, q.z), []); kerbs.get(kc(q.x, q.z)).push(q); }
+const ISLANDS = D.corners.filter((c) => c.island);
 const page = {
   THREE, STREET_CORNERS, STREET_OUTLINE, POLYGON_CLIPPING, CROSSING_RAMPS, CROSSING_PAD_ABOVE_M: 0.004,
   // (The streets as tools/dev/trial_roads.mjs wrote them: their lines and widths, or the road as drawn.)
@@ -75,7 +76,7 @@ const page = {
   KERB_RULES: { ramps: RAMPS,
     drops: D.drops.map(([x, z, ox, oz, half, depth]) => { const w = half + depth + 0.6; return { x, z, ox, oz, half, depth, minX: x - w, maxX: x + w, minZ: z - w, maxZ: z + w }; }) },
   tactilePadFrames: D.pads, pavementCornerLaid: new Map(), BRIDGE_LIFTS: new Map(),
-  legInner: () => 0, surveyedIslandAt: (x, z) => D.corners.some((c) => c.island && Math.hypot(c.x - x, c.z - z) < 0.01),
+  legInner: () => 0, surveyedIslandAt: (x, z) => ISLANDS.some((c) => Math.hypot(c.x - x, c.z - z) < 0.01),
   isUnmarkedService: () => false, isUndergroundWay: () => false, isRoadTunnel: () => false, buildingAt: () => false,
   pavementSurfaceAt: (x, z) => (raster.walk.has(cellOf(x, z)) ? WALK : null), stampPavedRing: () => {},
   insideCarriageway: (x, z) => raster.road.has(cellOf(x, z)) && !raster.walk.has(cellOf(x, z)),
