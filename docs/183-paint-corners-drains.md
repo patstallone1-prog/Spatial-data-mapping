@@ -72,7 +72,16 @@ So `docs/street-plans/` holds every junction's plan, one file for each 500 m, an
 plan has a key made of the roads, their joins, the kerb extensions and the pads about the junction. Where the page's key
 differs, it works that junction out for itself. `tools/build_street_plans.mjs` makes the files (its head says how), and
 `tests/street_plans.test.mjs` fails when the streets or the rules changed and it was not run again. The page still cuts
-the old ground and makes the meshes, in steps with pauses between them; `kerbsideStreetCorners()` tells the longest step.
+the old ground and makes the meshes, in steps with pauses between them; `kerbsideStreetCorners()` tells the longest step
+and the time by part (`by`).
+
+A page that builds only a window of the city lacks the streets beyond its edge, so there the key cannot fit. Within 50 m
+of the edge the file's plan is taken as it is: it was made from the whole city.
+
+**What the cut costs** (`cutAwaySteps`, `joinConvex` in `docs/street-corners.mjs`). Only triangles on the edge of what is
+cleared are cut; one wholly inside goes as it is, and the rest is not touched. A plan's many small rings are joined first
+where they stay convex. New walk and kerb are cut fine only where their height bends by more than 3 mm. The meshes are
+made a tile at a time: held for the whole city at once they took more memory than an export has.
 
 **Order.** The page is one long script, and a step that reads a constant declared further down stops there. That cost a
 whole export once. `tools/dev/page_order.mjs` finds such reads (`tests/page_order.test.mjs`).
@@ -98,10 +107,12 @@ Counted over all 38 areas, on flat test ground (2026-12-27; heights and drains a
 Most of the walk on road is the long old strips that stay whole on purpose. Road became walk in 47 places (178 m2) and
 walk became road in 81 (157 m2); nothing was left bare.
 
-Known and left, both older than this work:
+Known and left, all older than this work:
 
 - (-425, 560), Washington at Franklin: no walk between the two streets' walks. No piece is laid, for want of walk to
   go by. The rule it needs: lay one where a walk meets it at both ends. That is not tried, and wants a new count.
+- (-967, -948), Fort Mason: a planted median lies 18 cm above the car park round it, and a walker stands in it to the
+  ankles. Seen in one picture of the page.
 - (-1872, -768), Prado at Avila: a slit about 30 cm wide between two old walks that lie side by side.
 
 ## 3. Drains
