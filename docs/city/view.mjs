@@ -56,6 +56,7 @@ import { deskKit } from "./desk-kit.mjs";
 import { lineKit } from "./line-kit.mjs";
 import { BIKE, BIKE_PAINT_MIX, BUS_LIVERY, PATROL_LIVERY, TAXI_LIVERY, TAXI_SIGN, BUS_SIGN, FLEET_FOR, RIDER, VEHICLE_DIMS, bikeParts, crankTurn, drawBusSign, fleetFile, fleetMaterial, fleetParts, liveryOf, paintOf, pedalAt, riderPose, vehicleLampAnchors, wheelTurn, bodyOf, bodyFile, bodyDims, carSurface, CAR_MODELS, CAR_SHADE, seatFromGlass, BLINKER, PLATE, carMotion, lampShellMaterial, plateAtlas, plateCell, plateMaterial, swayMatrix, wheelMotionAttributes, withMotion } from "./vehicles.mjs";
 import { BIKE_DIMS, BIKE_TOP_MS, City, Drivers, PARK_LANE, PULL, Roster, TRAFFIC, alongBackOut, edgeKey, harmNow, junctionAt, segOf, signalAt } from "./fleet.mjs";
+import { WATCH, Watch } from "./watch.mjs";
 import { DrawnNav } from "./drawn-nav.mjs";
 import { jumpOf, liftKg, physOf, sizeOf, swingOf, throwOf, weightClass } from "./handling.mjs";
 import { createClimbPlay } from "./climb-play.mjs";
@@ -8081,8 +8082,8 @@ diffuseColor.rgb *= kbCloth;`);
     if (gatedLegs.has(key)) return false;
     if (off < (R.density?.lane_gate_near_m ?? 110)) return true;
     // The block it comes in on and those it drives into over the next ``lane_gate_ahead_m``: a car
-    // let in behind a full block only lengthens its queue.
-    const B = blocksOf(district.streets), ahead = R.density?.lane_gate_ahead_m ?? 250, first = segOf(route, d);
+    // let in behind a full block only lengthens its queue. (Taken on further out, by as much further: watch.mjs.)
+    const B = blocksOf(district.streets), ahead = (R.density?.lane_gate_ahead_m ?? 250) + Math.max(0, off - WATCH.near_m), first = segOf(route, d);
     let k0 = null;
     for (let i = first; i < route.pts.length - 1 && route.s[i] < d + ahead; i += 1) {
       const ek = edgeKey(route, i), id = B.of.get(ek);
@@ -9489,6 +9490,7 @@ diffuseColor.rgb *= kbCloth;`);
     return Boolean(visible.people.length || visible.vehicles.length || car.active || transit.ride || routeBuses.length || taxi.at || shop.place || working || pose.kind || air.up || air.crouch || air.land || flying.length);
   }
   // ---- the city in motion: each frame ------------------------------------------------------------
+  const watch = new Watch();  // which cars, further off, are on their way to you (watch.mjs)
   const SIM_M = 240;          // cars nearer than this are driven by the rules (fleet.mjs Drivers)
   const flings = new Map();   // someone knocked down: id -> {t0, x, z, dx, dz, speed}
   const jolts = new Map();    // a car in a crash: id -> {t0, speed}
@@ -11180,6 +11182,7 @@ diffuseColor.rgb *= kbCloth;`);
     if (globalThis.__kerbsideFixes1210 !== false && globalThis.__kerbsideCarPlan1210 !== false) c.budgetPlans?.(PLAN_MS_A_FRAME);
     let carPlanForced = 0;
     if (carPlanWait.size > 2000) carPlanWait.clear();
+    watch.setYou(focus.x, focus.z, now);
     for (const e of scan.vehicles) {
       // Far off and not being driven by the rules: left until its next look (it is only tracked).
       const wasCar = carTiers.get(e.v.id);
@@ -11262,12 +11265,14 @@ diffuseColor.rgb *= kbCloth;`);
       // out of reach, and stood where it was drawn, driven by nobody. It comes into the rules
       // there -- Drivers ``drawn`` -- and is put on to its day only where it cannot be seen.)
       const gd = railsOn() && !v.bike ? glided.get(v.id) : null, drawn = gd && now - gd.t < 600 && Math.abs(gd.x - focus.x) < SIM_M && Math.abs(gd.z - focus.z) < SIM_M ? gd : null;
-      if (off < SIM_M || drawn || (off < SIM_M * 1.8 && D.stateOf(v.id)?.key === key)) {
+      // (One further off whose way brings it to you is taken on before it is here; one going away is let go of sooner: watch.mjs.)
+      const state = D.stateOf(v.id), mine = state?.key === key, pace = route.length / durS;
+      if (drawn || watch.wants(v.id, route, mine ? state.d : lagged, mine ? Math.max(state.v, pace * 0.5) : pace, off, mine)) {
         // (Not onto a block already full each way: laneGate.)
         if (!D.stateOf(v.id) && !drawn && !lockedClose(carsLock, "cars", v.id) && !laneGate(route, lagged, key, gateLoads ??= blockLoads(), off)) continue;
         // (Nor one whose body has not loaded: it would be driven, and hit, unseen.)
         if (!D.stateOf(v.id) && !drawn && !bodyLoaded(v)) continue;
-        sim.push({ id: v.id, key, route, sched, unsched, limitAt: limitAt(v.model), style: styleOf(v), cruise: Math.max(v.bike ? 3 : 4, (route.length / durS) * 1.35), length: l, width: w, unseen: drawn ? unseenAt(probe.x, probe.z) && hiddenCar(drawn.x, drawn.z, l / 2) : unseenAt(probe.x, probe.z), bike: Boolean(v.bike), drawn });
+        sim.push({ id: v.id, key, route, sched, unsched, limitAt: limitAt(v.model), style: styleOf(v), cruise: Math.max(v.bike ? 3 : 4, (route.length / durS) * 1.35), length: l, width: w, unseen: drawn ? unseenAt(probe.x, probe.z) && hiddenCar(drawn.x, drawn.z, l / 2) : unseenAt(probe.x, probe.z), bike: Boolean(v.bike), drawn, light: !(Math.hypot((drawn || probe).x - focus.x, (drawn || probe).z - focus.z) < watch.W.seen_m) && !((state?.v ?? pace) > watch.W.fast_ms) && unseenAt((drawn || probe).x, (drawn || probe).z) });
         legOf.set(v.id, { base, route });
       } else {
         // At the end of its leg it is parked there, in the parking lane (and from the next pass,
@@ -11423,7 +11428,7 @@ diffuseColor.rgb *= kbCloth;`);
       if (tier !== want) carHeld += 1;
       if (was && inSight && was.tier !== tier && now - was.seen < 600) { lockStats.carChanges += 1; if (dist < LOCK.cars.swap_m[Math.min(tier, was.tier)]) lockStats.carChangesNear += 1; }
       v.detail = tier;
-      carTiers.set(v.id, { tier, next: tier === TRACKED ? nextAt(v.id, now, TRACK_EVERY_MS) : 0, seen: now });
+      carTiers.set(v.id, { tier, next: tier !== TRACKED ? 0 : v.moving ? now + watch.nextMs(v.routeRef, v.routeD, v.speed || 0, Math.hypot(v.x - focus.x, v.z - focus.z), (hash32(v.id) % 97) / 97) : nextAt(v.id, now, TRACK_EVERY_MS), seen: now });
       if (tier === TRACKED) trackedCars += 1;
     }
     drawnTiers.tracked.cars = trackedCars; lockStats.carHeld = carHeld;

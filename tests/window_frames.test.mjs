@@ -143,6 +143,7 @@ async function building({ photo = null, read = null, door = null, shop = null, n
     INTERIORS_SETTLED: true, HOME_OPENINGS_SETTLED: true, WINDOW_GLASS: { tint: 0x5c6468, opacity: 0.4, roughness: 0.1, envMapIntensity: 0.7 }, paneGlassTexture: () => null, realGlass: (m) => m, nightWindows: (m) => m,
     BUILDING_VISUAL_RANGES: new Map(), BATCH_HIDDEN: new Set(), HOME_RENDER: new Map(), footprintGrid: new Map(), FOOTPRINT_CELL: 16, entryDistance: () => 0, frontageFitFor: () => null, MATERIAL_ASSIGNMENTS: {}, homeWindowLayout: () => null };
   return vm.runInNewContext(`(() => { ${cut(M5, "const PAINTED_WALLS", "const HOME_RENDER")}
+${cut(M7, "//: What hangs in a building's windows", "function facadeTexture")}
 ${cut(M7, "let PANE_SINK", "function trimCourse")}
 ${cut(M7, "const WINDOW_STYLES", "//: The photographed materials")}
 ${cut(M11, "const STOREFRONT_LIGHTS", "function addStorefronts")}

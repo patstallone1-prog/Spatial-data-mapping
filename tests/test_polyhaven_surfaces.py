@@ -92,7 +92,7 @@ def test_every_kind_is_laid_on_a_surface():
     text = "".join(p.read_text() for p in MODULES.glob("*.js")) + (ROOT / "docs/nature-runtime.mjs").read_text()
     marks = {"stucco": '? "stucco"', "lawn": 'return NEAR_SURFACE.mark(texture, "lawn")', "soil": 'NEAR_SURFACE.mark(texture, "soil")',
              "sand": 'NEAR_SURFACE.mark(sandTexture(), "sand")', "roof-gravel": 'NEAR_SURFACE.mark(texture, "roof-gravel")',
-             "court": 'NEAR_SURFACE.mark(texture, "court")', "stone": 'flatWallTexture("stone")', "brick": 'flatWallTexture("brick")',
+             "court": 'NEAR_SURFACE.mark(texture, "court")', "stone": 'near: "stone"', "brick": 'near: "brick"',
              "trail": 'nearSurface:"trail"', "metal": 'nearSurface: "metal"'}
     assert set(marks) == set(polyhaven_near.KINDS)
     for kind, mark in marks.items():
@@ -100,8 +100,7 @@ def test_every_kind_is_laid_on_a_surface():
     m07 = module("07")
     assert 'material?.name === "stucco" ? "stucco"' in m07
     m13 = module("13")
-    assert 'function stoneWallTexture() { return flatWallTexture("stone"); }' in m13
-    assert 'function brickWallTexture() { return flatWallTexture("brick"); }' in m13
+    assert "material.userData.nearSurface = f.near;" in m13
     # The masked park grass has its own hook: it lays the near photographs itself.
     m16 = module("16")
     assert "near.patch(shader, kind)" in m16 and "kindOf(material)" in m16

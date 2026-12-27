@@ -34,6 +34,30 @@
    "depth_m": 0.014,
    "mean_height": 0.6155
   },
+  "plank-bevel": {
+   "tile_m": [
+    2.6,
+    0.852
+   ],
+   "depth_m": 0.012,
+   "mean_height": 0.7883
+  },
+  "plank-square": {
+   "tile_m": [
+    2.6,
+    0.896
+   ],
+   "depth_m": 0.01,
+   "mean_height": 0.8613
+  },
+  "plank-cove": {
+   "tile_m": [
+    2.8,
+    0.89
+   ],
+   "depth_m": 0.013,
+   "mean_height": 0.7704
+  },
   "shingle": {
    "tile_m": [
     1.6,
@@ -41,6 +65,38 @@
    ],
    "depth_m": 0.012,
    "mean_height": 0.578
+  },
+  "shake": {
+   "tile_m": [
+    2,
+    1.1400000000000001
+   ],
+   "depth_m": 0.022,
+   "mean_height": 0.5029
+  },
+  "roof-asphalt": {
+   "tile_m": [
+    2,
+    1.144
+   ],
+   "depth_m": 0.007,
+   "mean_height": 0.5402
+  },
+  "roof-seam": {
+   "tile_m": [
+    2,
+    2.4
+   ],
+   "depth_m": 0.024,
+   "mean_height": 0.2297
+  },
+  "metal-panel": {
+   "tile_m": [
+    2.4,
+    2.4
+   ],
+   "depth_m": 0.014,
+   "mean_height": 0.8605
   },
   "board-batten": {
    "tile_m": [

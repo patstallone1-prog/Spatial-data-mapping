@@ -839,6 +839,8 @@ const WINDOW_ROOM = Object.freeze({
   blinds: ["#f1ede4", "#e4dccb", "#c7a77f", "#d9d7d0"],
   //: Shares of what hangs in a window, in order: nothing, venetian, roller, roman, curtains, cafe.
   dress: [0.3, 0.24, 0.1, 0.07, 0.24, 0.05],
+  //: Where a building's pick (dressWindows) ends blinds and begins curtains, and where it ends them.
+  near: [0.42, 0.82],
   slat_m: 0.034, open_share: 0.35, sheer_share: 0.3,
   //: The light in a room by day (steady: the front's own light is dithered, by its shadows, and a
   //: room lit from it sparkled), how much of it is left at night, and the lamp's.
@@ -994,17 +996,17 @@ function windowRoom(material, { frame = "pane" } = {}) {
     const W = WINDOW_ROOM;
     sh.uniforms.kbNight = NIGHT.night; sh.uniforms.kbLit = NIGHT.lit; sh.uniforms.kbWarm = NIGHT.warm;
     sh.uniforms.kbGlassCube ||= { value: glassCube() };
-    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 kbRmW; varying vec3 kbRmC; varying vec3 kbRmX; varying vec3 kbRmY; varying float kbRmInst;")
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 kbRmW; varying vec3 kbRmC; varying vec3 kbRmX; varying vec3 kbRmY; varying float kbRmInst; varying float kbRmPick;")
       .replace("#include <project_vertex>", `#include <project_vertex>
-{ mat4 kbIM = modelMatrix; kbRmInst = 0.0;
+{ mat4 kbIM = modelMatrix; kbRmInst = 0.0; kbRmPick = 0.0;
 #ifdef USE_INSTANCING
-  kbIM = modelMatrix * instanceMatrix; kbRmInst = 1.0;
+  kbIM = modelMatrix * instanceMatrix; kbRmInst = 1.0; kbRmPick = length(instanceMatrix[2].xyz) * 2.0 - 1.0;
 #endif
   kbRmW = (kbIM * vec4(transformed, 1.0)).xyz; kbRmC = kbIM[3].xyz; kbRmX = kbIM[0].xyz; kbRmY = kbIM[1].xyz; }`);
     const decl = (re, text) => (re.test(sh.fragmentShader) ? "" : text);
     const uniforms = decl(/uniform\s+float\s+kbNight\s*;/, "uniform float kbNight; ") + decl(/uniform\s+float\s+kbLit\s*;/, "uniform float kbLit; ")
       + decl(/uniform\s+vec3\s+kbWarm\s*;/, "uniform vec3 kbWarm; ") + decl(/uniform\s+samplerCube\s+kbGlassCube\s*;/, "uniform samplerCube kbGlassCube; ");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 kbRmW; varying vec3 kbRmC; varying vec3 kbRmX; varying vec3 kbRmY; varying float kbRmInst;\n${uniforms}\n${windowRoomGlsl()}`)
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 kbRmW; varying vec3 kbRmC; varying vec3 kbRmX; varying vec3 kbRmY; varying float kbRmInst; varying float kbRmPick;\n${uniforms}\n${windowRoomGlsl()}`)
       // (The glass is drawn opaque: its picture's alpha, a third, was tested and hashed away
       // before the room was drawn into it, and the pane sparkled with the wall behind.)
       .replace("#include <alphatest_fragment>", `#ifdef USE_MAP
@@ -1059,9 +1061,15 @@ function windowRoom(material, { frame = "pane" } = {}) {
     // The window's own hashes: the first is nightWindows' (its lit ones lit here too).
     float kbH0 = fract(sin(dot(floor(kbC / vec3(1.1, 1.4, 1.1)), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
     vec4 kbHs = vec4(fract(kbH0 * 91.37 + 0.13), fract(kbH0 * 517.3 + 0.71), fract(kbH0 * 33.7 + 0.29), fract(kbH0 * 7.13 + 0.57));
-    // (A floor of a house hangs the same in most of its windows.)
-    float kbHg = fract(sin(dot(floor(vec2(kbC.x + kbC.z, kbC.y) / vec2(9.0, 2.8)), vec2(41.3, 17.9))) * 43758.5453);
-    float kbK = fract(kbHs.z * 13.1) < 0.62 ? kbHg : fract(kbH0 * 3.71);
+    // What hangs in it: one design for each shape of window a building has (module 07 dressWindows;
+    // a house's far windows carry it in their matrices). Glass marked in a wall's picture knows no
+    // building: one design for nine metres of wall, up all its floors.
+    float kbHg = floor((kbRmInst > 0.5 ? kbRmPick : fract(sin(floor((kbC.x + kbC.z) / 9.0) * 41.3) * 43758.5453)) * 1024.0 + 0.5) / 1024.0;
+    // (Blinds, curtains or nothing by the same shares as the house built near you: house-detail.mjs
+    // windowDressing.)
+    float kbK = kbHg < ${f(WINDOW_ROOM.near[0])} ? mix(${f(W.dress[0])}, ${f(W.dress[0] + W.dress[1] + W.dress[2] + W.dress[3])}, kbHg / ${f(WINDOW_ROOM.near[0])} * 0.999)
+      : kbHg < ${f(WINDOW_ROOM.near[1])} ? mix(${f(W.dress[0] + W.dress[1] + W.dress[2] + W.dress[3])}, ${f(1 - W.dress[5])}, (kbHg - ${f(WINDOW_ROOM.near[0])}) / ${f(WINDOW_ROOM.near[1] - WINDOW_ROOM.near[0])} * 0.999) : 0.0;
+    vec4 kbDs = vec4(fract(kbHg * 91.37 + 0.13), fract(kbHg * 517.3 + 0.71), fract(kbHg * 33.7 + 0.29), fract(kbHg * 7.13 + 0.57));
     float kbOn = kbNight * step(kbH0, kbLit);
     vec3 kbDay = vec3(${W.indoor.day.map(f).join(", ")}) * mix(1.0, ${f(W.indoor.night)}, kbNight);
     vec3 kbSky = kbDay * 1.15, kbSun = kbDay * 0.5;
@@ -1074,18 +1082,18 @@ function windowRoom(material, { frame = "pane" } = {}) {
     // (In a wall's picture the pane's edges are found in it: whether the picture is still glass a
     // blind's drop above, or a curtain's width to either side.)
     vec2 kbUv = vec2(1.0 / max(length(kbT), 1e-3), 1.0 / max(length(kbUp), 1e-3));   // the picture's u and v a metre
-    float kbDrop = 0.25 + 0.8 * kbHs.w, kbCw = 0.1 + 0.22 * kbHs.w;
+    float kbDrop = 0.25 + 0.8 * kbDs.w, kbCw = 0.1 + 0.22 * kbDs.w;
     float kbUpA = texture2D(map, kbU + vec2(0.0, kbDrop * kbUv.y)).a;
     float kbSideA = max(texture2D(map, kbU - vec2(kbCw * kbUv.x, 0.0)).a, texture2D(map, kbU + vec2(kbCw * kbUv.x, 0.0)).a);
     // (As the pane's: a blind from the head down, curtains in from the sides; given as the
     // pane's own measures, a pane the dressing just reaches.)
     float kbBlind = step(0.9, kbUpA), kbCurt = step(0.9, kbSideA);
     float kbGy = kbBlind > 0.5 ? mod(kbRmW.y, 0.5) : 9.0, kbGx = kbCurt > 0.5 ? 0.0 : 9.0;
-    kbW = 18.0; kbHh = kbBlind > 0.5 ? 1.0 / (0.18 + 0.72 * kbHs.w) : 0.0;
+    kbW = 18.0; kbHh = kbBlind > 0.5 ? 1.0 / (0.18 + 0.72 * kbDs.w) : 0.0;
     kbGx = kbCurt > 0.5 ? mod(dot(kbRmW, kbTn), 0.5) : 9.0;
-    kbW = kbCurt > 0.5 ? 1.0 / (0.1 + 0.26 * kbHs.w) + 1.0 : 18.0;
+    kbW = kbCurt > 0.5 ? 1.0 / (0.1 + 0.26 * kbDs.w) + 1.0 : 18.0;
     kbK = min(kbK, ${(W.dress.slice(0,5).reduce((a,b)=>a+b,0) - 0.001).toFixed(4)});   // (no cafe curtain: its half is not found here)`}
-    vec4 kbDr = kbRmDress(kbGx, kbGy, kbW, max(kbHh, 0.01), kbK, kbHs);
+    vec4 kbDr = kbRmDress(kbGx, kbGy, kbW, max(kbHh, 0.01), kbK, kbDs);
     vec3 kbDrLit = kbDr.rgb * (kbSky * 0.62 + kbSun * 0.32) + kbDr.rgb * kbLamp * 0.55;
     vec3 kbSee = mix(kbRoom, kbDrLit, kbDr.a);
     ${frame === "pane" ? `
@@ -1494,9 +1502,9 @@ const NEAR_SURFACE = globalThis.__kerbsideNearSurface ||= {
     "roof-gravel": { tile_m: 2.2, mean: [0.215, 0.214, 0.212], relief: 0.6, detail: 0.8, source: "polyhaven:tarred_gravel" },
     // Poured rubber under a playground and on a court.
     court: { tile_m: 2.0, mean: [0.281, 0.261, 0.258], relief: 0.4, detail: 0.7, source: "polyhaven:rubberized_track" },
-    // Rubble stone: the walls of the public stairways and the Presidio's retaining walls. The photograph is the wall (stoneWallTexture is its mean colour, flat).
+    // Rubble stone: the walls of the public stairways and the Presidio's retaining walls. The photograph is the wall.
     stone: { tile_m: 2.0, mean: [0.538, 0.499, 0.443], relief: 1.0, detail: 1.0, source: "polyhaven:stone_wall" },
-    // A brick garden or retaining wall: the photograph is the wall (brickWallTexture is its mean colour, flat).
+    // A brick garden or retaining wall: the photograph is the wall.
     brick: { tile_m: 1.4, mean: [0.525, 0.378, 0.295], relief: 0.8, detail: 1.0, source: "polyhaven:red_brick" },
     // A park trail's decomposed granite and loose gravel (nature-runtime.mjs).
     trail: { tile_m: 3.0, mean: [0.461, 0.456, 0.447], relief: 0.7, detail: 0.85, source: "polyhaven:gravel_ground_01" },
@@ -2402,6 +2410,8 @@ ${NEAR_SURFACE.scoredNormal(NEAR_SURFACE.kinds[kind].scored)}`);
 //: was. Quality Low and the headset: none of it. Medium: facing and shade, no walk.
 // wall-relief-shader-begin
 const WALL_RELIEF_SHADER = (() => {
+  //: The metres one repeat of the weather's picture spans (tools/materials/wall_weather.py TILE_M).
+  const WEATHER_TILE_M = 2.2;
   //: Which pattern a cladding is built in, of the few its material has (``variant``: the wall
   //: picture's own, 0..4), and how it is laid on: shade (how far a piece's own colour differs),
   //: normal (how hard its facing bends the light), ao (how dark its hollows are), mortar (how
@@ -2417,13 +2427,34 @@ const WALL_RELIEF_SHADER = (() => {
     "ph-stucco-float": { tile_m: [2.0, 2.0], depth_m: 0.004, mean: [0.665, 0.665, 0.665], mean_height: 0.651, shade: 0.7, ao: 0.3, source: "polyhaven:plastered_wall" },
     "ph-stucco-fine": { tile_m: [1.998, 1.998], depth_m: 0.003, mean: [0.824, 0.824, 0.824], mean_height: 0.37, shade: 0.7, ao: 0.3, source: "polyhaven:white_stucco" },
     "ph-stucco-dash": { tile_m: [2.0, 2.0], depth_m: 0.006, mean: [0.283, 0.283, 0.283], mean_height: 0.509, shade: 0.7, ao: 0.35, source: "polyhaven:plastered_wall_05" },
-    "ph-siding-lap": { tile_m: [1.57, 1.57], depth_m: 0.016, mean: [0.247, 0.247, 0.247], mean_height: 0.552, shade: 0.55, ao: 0.45, source: "polyhaven:weathered_plank_siding" },
-    "ph-siding-planks": { tile_m: [1.0, 1.0], depth_m: 0.008, mean: [0.377, 0.377, 0.377], mean_height: 0.632, shade: 0.55, ao: 0.4, source: "polyhaven:blue_painted_planks" },
     "ph-concrete-panel": { tile_m: [2.0, 2.0], depth_m: 0.008, mean: [0.448, 0.448, 0.448], mean_height: 0.786, shade: 0.8, ao: 0.4, source: "polyhaven:concrete_wall_004" },
     "ph-concrete-cast": { tile_m: [2.16, 2.16], depth_m: 0.005, mean: [0.511, 0.511, 0.511], mean_height: 0.628, shade: 0.8, ao: 0.4, source: "polyhaven:concrete_wall_007" },
     // The landmarks' roofs (module 25d).
     "ph-roof-clay": { tile_m: [2.5, 2.5], depth_m: 0.04, mean: [0.566, 0.31, 0.166], mean_height: 0.663, shade: 0.8, ao: 0.6, source: "polyhaven:clay_roof_tiles_02" },
     "ph-roof-slate": { tile_m: [3.0, 3.0], depth_m: 0.012, mean: [0.526, 0.526, 0.526], mean_height: 0.512, shade: 0.8, ao: 0.5, source: "polyhaven:roof_slates_02" },
+  };
+  //: (finish: how the surface takes the light and the weather, docs/183. rough: 1 matt .. 0 a mirror;
+  //: vary: how uneven its gloss is; wear: the share of its paint gone from a house in ordinary repair
+  //: (the shader spreads it: most of a wall has lost none, the weather side and its worst patches
+  //: several times as much); grime: how much dirt shows; bare: what is under the paint, linear;
+  //: field: whose shapes it goes in, 0 wood's flakes, 1 render's chips; bump: how much a roller's or a
+  //: sprayer's little bumps show in the paint, near: a plain smooth wall has nothing else on it.)
+  const FINISH = {
+    brick: { rough: 0.88, vary: 0.1, wear: 0, grime: 0.16, bare: [0.3, 0.2, 0.15], field: 1 },
+    painted_brick: { rough: 0.58, vary: 0.16, wear: 0.03, grime: 0.12, bump: 0.45, bare: [0.27, 0.105, 0.065], field: 1 },
+    stone: { rough: 0.8, vary: 0.16, wear: 0, grime: 0.18, bare: [0.3, 0.28, 0.25], field: 1 },
+    ceramic_tile: { rough: 0.13, vary: 0.05, wear: 0, grime: 0.05, bare: [0.4, 0.38, 0.35], field: 1 },
+    stucco_render: { rough: 0.88, vary: 0.1, wear: 0.014, grime: 0.19, bump: 0.7, bare: [0.33, 0.29, 0.24], field: 1 },
+    wood_siding: { rough: 0.46, vary: 0.2, wear: 0.026, grime: 0.1, bump: 0.12, bare: [0.23, 0.165, 0.11], field: 0 },
+    vinyl_siding: { rough: 0.5, vary: 0.08, wear: 0, grime: 0.11, bare: [0.5, 0.5, 0.48], field: 0 },
+    wood_shingle: { rough: 0.86, vary: 0.12, wear: 0, grime: 0.17, bare: [0.27, 0.235, 0.2], field: 0 },
+    board_and_batten: { rough: 0.52, vary: 0.18, wear: 0.026, grime: 0.12, bump: 0.12, bare: [0.23, 0.165, 0.11], field: 0 },
+    concrete: { rough: 0.8, vary: 0.16, wear: 0.014, grime: 0.25, bump: 0.9, bare: [0.3, 0.29, 0.27], field: 1 },
+    metal_panel: { rough: 0.38, vary: 0.12, wear: 0, grime: 0.1, bump: 0.16, bare: [0.3, 0.2, 0.13], field: 1 },
+    roof_shingle: { rough: 0.95, vary: 0.05, wear: 0, grime: 0.18, bare: [0.2, 0.2, 0.2], field: 1 },
+    roof_shake: { rough: 0.9, vary: 0.1, wear: 0, grime: 0.24, bare: [0.27, 0.235, 0.2], field: 0 },
+    roof_tile: { rough: 0.72, vary: 0.16, wear: 0, grime: 0.22, bare: [0.3, 0.2, 0.15], field: 1 },
+    roof_metal: { rough: 0.4, vary: 0.14, wear: 0.012, grime: 0.12, bare: [0.3, 0.2, 0.13], field: 1 },
   };
   const BY_CLASS = {
     brick: [["ph-brick-red", "ph-brick-orange", "brick-common"], { shade: 1, normal: 1, ao: 0.55, mortar: 0.8 }],
@@ -2432,33 +2463,60 @@ const WALL_RELIEF_SHADER = (() => {
     stone: [["ph-stone-ashlar", "ph-stone-rough", "stone-ashlar"], { shade: 1, normal: 1, ao: 0.6, mortar: 0.6 }],
     ceramic_tile: [["tile"], { shade: 1, normal: 0.8, ao: 0.4, mortar: 0.7 }],
     stucco_render: [["ph-stucco-float", "ph-stucco-fine", "ph-stucco-dash", "ph-stucco-float", "stucco-smooth"], { shade: 1, normal: 1, ao: 0.35, mortar: 0 }],
+    // (Planks: the city's own rustic first, planed-edge boards, close square ones, lapped clapboard.
+    // The paint goes down into every channel: mortar 0, so a channel is the wall's colour in shade.)
     // (grain: how much of the wood's grain shows -- bare and stained wood 1, paint fills most of
     // it; up: the boards stand, the grain runs up the wall. docs/122 section 2.1.)
-    wood_siding: [["ph-siding-lap", "lap-narrow", "ph-siding-planks"], { shade: 0.6, normal: 1, ao: 0.45, mortar: 0, grain: 0.35 }],
+    wood_siding: [["plank-cove", "plank-bevel", "lap-narrow", "plank-square", "plank-cove"], { shade: 0.6, normal: 1, ao: 0.6, mortar: 0, grain: 0.35 }],
     vinyl_siding: [["lap-wide"], { shade: 0.3, normal: 1, ao: 0.4, mortar: 0 }],
     wood_shingle: [["shingle"], { shade: 1, normal: 1, ao: 0.5, mortar: 0, grain: 1, up: 1 }],
     board_and_batten: [["board-batten"], { shade: 0.6, normal: 1, ao: 0.45, mortar: 0, grain: 0.6, up: 1 }],
     concrete: [["ph-concrete-panel", "ph-concrete-cast", "concrete-board"], { shade: 1, normal: 1, ao: 0.45, mortar: 0 }],
+    metal_panel: [["metal-panel"], { shade: 1, normal: 1, ao: 0.5, mortar: 0 }],
   };
-  const BY_NAME = { stucco: "stucco_render", painted: "wood_siding", wood: "wood_siding", concrete: "concrete", brick: "brick", stone: "stone" };
-  const COURSED = new Set(["brick-running", "brick-common", "stone-ashlar", "stone-rubble", "tile", "shingle", "ph-brick-red", "ph-brick-orange", "ph-stone-ashlar", "ph-stone-rough"]);
+  //: A roof's, by what it is made of (module 12 ROOF_SURFACES); a flat roof's tar, membrane, gravel
+  //: and slab keep their own pictures.
+  const BY_ROOF = {
+    shingle: ["roof_shingle", ["roof-asphalt", "roof-asphalt", "shake"], { shade: 1, normal: 1, ao: 0.4, mortar: 0 }],
+    tile: ["roof_tile", ["ph-roof-clay"], { shade: 1, normal: 1, ao: 0.6, mortar: 0 }],
+    metal: ["roof_metal", ["roof-seam"], { shade: 1, normal: 1, ao: 0.4, mortar: 0 }],
+  };
+  const BY_NAME = { metal: "metal_panel", stucco: "stucco_render", painted: "wood_siding", wood: "wood_siding", concrete: "concrete", brick: "brick", stone: "stone" };
+  const COURSED = new Set(["brick-running", "brick-common", "stone-ashlar", "stone-rubble", "tile", "shingle", "ph-brick-red", "ph-brick-orange", "ph-stone-ashlar", "ph-stone-rough", "roof-asphalt", "shake", "roof-seam", "ph-roof-clay"]);
+  //: The finish of a surface that names only its pattern (a landmark's walls and roofs, a mapped wall):
+  //: its material's, bare: nobody painted it, so nothing is lost, but it is weathered and never smooth.
+  const finishFor = (id) => {
+    const label = { "ph-roof-clay": "roof_tile", "ph-roof-slate": "roof_shingle" }[id] || Object.keys(BY_CLASS).find((k) => k !== "painted_brick" && BY_CLASS[k][0].includes(id));
+    return label ? { ...FINISH[label], wear: 0 } : null;
+  };
+  function roofFor(surface, variant = 0) {
+    const row = BY_ROOF[surface];
+    if (!row) return null;
+    const id = row[1][Math.abs(Math.floor(Number(variant) || 0)) % row[1].length], photo = PHOTOS[id], on = row[2];
+    const finish = FINISH[id === "shake" ? "roof_shake" : row[0]];
+    return { pattern: id, photo: photo ? true : undefined, shade: photo ? photo.shade : on.shade, normal: on.normal, ao: photo ? photo.ao : on.ao, mortar: 0,
+      grain: id === "shake" ? 0.8 : 0, up: id === "shake" ? 1 : 0, breakup: 1, roof: 1, finish };
+  }
   function patternFor(material, variant = 0) {
-    if (!material || material.name === "glass" || material.name === "metal") return null;
+    if (!material || material.name === "glass") return null;
     const row = BY_CLASS[material.photoLabel] || BY_CLASS[BY_NAME[material.name]];
     if (!row) return null;
     // (A wooden wall nobody photographed: one in five is shingled.)
-    const list = !BY_CLASS[material.photoLabel] && material.name === "wood" ? ["ph-siding-lap", "lap-narrow", "ph-siding-planks", "shingle", "lap-narrow"] : row[0];
+    const list = !BY_CLASS[material.photoLabel] && material.name === "wood" ? ["plank-cove", "lap-narrow", "plank-bevel", "shingle", "plank-square"] : row[0];
+    const label = BY_CLASS[material.photoLabel] ? material.photoLabel : BY_NAME[material.name];
     const v = Math.abs(Math.floor(Number(variant) || 0)), id = list[v % list.length], photo = PHOTOS[id];
     // A scanned wall is laid with its own colour picture (its light and dark about its mean), and
     // has its joints in that picture; a worked-out one with its shade and a grey for its joints.
     // (breakup: the slow unevenness of a painted or rendered wall about its measured colour;
     // less where the pieces already differ, brick and stone. A scan has its own fine grain.)
     const breakup = row[1].mortar > 0 ? 0.5 : 1;
-    if (photo) return { pattern: id, photo: true, shade: photo.shade * (row[1].photoShade ?? 1), normal: row[1].normal, ao: photo.ao, mortar: 0, grain: (row[1].grain || 0) * 0.5, up: 0, breakup };
-    return { pattern: id, shade: row[1].shade, normal: row[1].normal, ao: row[1].ao, mortar: row[1].mortar, grain: row[1].grain || 0, up: id === "shingle" || id === "board-batten" ? 1 : 0, breakup };
+    const finish = FINISH[id === "shingle" ? "wood_shingle" : label];
+    if (photo) return { pattern: id, photo: true, finish, shade: photo.shade * (row[1].photoShade ?? 1), normal: row[1].normal, ao: photo.ao, mortar: 0, grain: (row[1].grain || 0) * 0.5, up: 0, breakup };
+    return { pattern: id, finish, shade: row[1].shade, normal: row[1].normal, ao: row[1].ao, mortar: row[1].mortar, grain: row[1].grain || 0, up: id === "shingle" || id === "board-batten" ? 1 : 0, breakup };
   }
   const PARS = `
 uniform sampler2D kbWrMap; uniform sampler2D kbWrCol; uniform vec3 kbWrCm; uniform vec4 kbWrK; uniform vec4 kbWrS; uniform vec4 kbWrG; uniform vec2 kbWrM; uniform vec4 kbWrOn; uniform vec3 kbWrSunDir;
+uniform sampler2D kbWrWx; uniform vec4 kbWrFin; uniform vec4 kbWrBare; uniform float kbWrBump;
 // Value noise that repeats every per cells, so the wall's metres can be wrapped before they are
 // scaled (a float holds a wall's place in the city to a tenth of a millimetre, no finer).
 float kbWrHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.y); }
@@ -2469,7 +2527,7 @@ float kbWrVn(vec2 p, vec2 per) {
 }
 // What the walk finds, for what is drawn after it: how far the surface seen lies from the wall's
 // plane along the wall (metres, in the world), its facing, how much of the sun reaches it.
-vec3 kbWrShift = vec3(0.0); vec3 kbWrBent = vec3(0.0, 1.0, 0.0); float kbWrSun = 1.0; float kbWrF = 0.0;`;
+vec3 kbWrShift = vec3(0.0); vec3 kbWrBent = vec3(0.0, 1.0, 0.0); float kbWrSun = 1.0; float kbWrF = 0.0; float kbWrRo = 0.9;`;
   const COLOR = `
 {
   vec3 kbWrN = normalize(kbWrNv) * (gl_FrontFacing ? 1.0 : -1.0);
@@ -2481,12 +2539,17 @@ vec3 kbWrShift = vec3(0.0); vec3 kbWrBent = vec3(0.0, 1.0, 0.0); float kbWrSun =
   vec2 kbWrGx = dFdx(kbWrU0), kbWrGy = dFdy(kbWrU0);
   float kbWrDist = distance(kbWrW, cameraPosition);
   kbWrBent = kbWrN;
-  kbWrF = kbWrOn.x * kbWrK.w * (1.0 - smoothstep(kbWrOn.w * 0.55, kbWrOn.w, kbWrDist)) * (1.0 - smoothstep(0.88, 0.97, abs(kbWrN.y)));
+  kbWrF = kbWrOn.x * kbWrK.w * (1.0 - smoothstep(kbWrOn.w * 0.55, kbWrOn.w, kbWrDist)) * (kbWrG.w > 0.5 ? 1.0 : 1.0 - smoothstep(0.88, 0.97, abs(kbWrN.y)));
 #ifdef USE_MAP
   // A window painted in the wall's picture (its glass marked in the alpha) is not the wall.
   kbWrF *= step(0.9, sampledDiffuseColor.a);
 #endif
   if (kbWrF > 0.0) {
+#ifdef USE_MAP
+    // A roof's own picture has its courses painted in it, for far off: near, only its mean is
+    // kept, and the courses are the relief's (the two would not line up).
+    if (kbWrG.w > 0.5) diffuseColor.rgb *= mix(vec3(1.0), clamp(textureLod(map, vMapUv, 7.0).rgb / max(sampledDiffuseColor.rgb, vec3(0.02)), 0.0, 4.0), kbWrF);
+#endif
     vec2 kbWrUv = kbWrU0;
     vec3 kbWrV = normalize(cameraPosition - kbWrW);
     float kbWrVz = max(dot(kbWrV, kbWrN), 0.0);
@@ -2553,8 +2616,55 @@ vec3 kbWrShift = vec3(0.0); vec3 kbWrBent = vec3(0.0, 1.0, 0.0); float kbWrSun =
       kbWrC *= 1.0 + kbWrGr * 0.14 * kbWrGf;
       kbWrGr *= kbWrGf;
     }
-    diffuseColor.rgb = mix(diffuseColor.rgb, kbWrC, kbWrF);
     vec2 kbWrLean = (kbWrTex.rg * 2.0 - 1.0) * kbWrS.y;
+    // The paint's own surface: a roller's nap and a sprayer's orange peel, bumps of 4 and 11 mm, no two
+    // alike and no picture of them; gone where a pixel is as wide as they are.
+    float kbWrBf2 = kbWrBump * (1.0 - smoothstep(8.0, 17.0, kbWrDist)) * (1.0 - smoothstep(0.0015, 0.005, kbWrPx));
+    if (kbWrBf2 > 0.01) {
+      vec2 kbWrBp = kbWrMt * 240.0, kbWrBq = kbWrMt * 90.0;
+      float kbWrB0 = kbWrVn(kbWrBp, vec2(11520.0)) * 0.55 + kbWrVn(kbWrBq, vec2(4320.0)) * 0.45;
+      vec2 kbWrBs = vec2(kbWrVn(kbWrBp + vec2(0.5, 0.0), vec2(11520.0)) * 0.55 + kbWrVn(kbWrBq + vec2(0.4, 0.0), vec2(4320.0)) * 0.45,
+        kbWrVn(kbWrBp + vec2(0.0, 0.5), vec2(11520.0)) * 0.55 + kbWrVn(kbWrBq + vec2(0.0, 0.4), vec2(4320.0)) * 0.45) - kbWrB0;
+      kbWrLean -= kbWrBs * 0.55 * kbWrBf2;
+      kbWrC *= 1.0 + (kbWrB0 - 0.5) * 0.1 * kbWrBf2;
+    }
+    // The weather (docs/183), from one picture every wall shares: the order its paint goes in (red
+    // wood's, green render's: the share still painted when that point goes) and where dirt lies.
+    kbWrRo = kbWrFin.x;
+    {
+      vec2 kbWrWu = kbWrMt / ${WEATHER_TILE_M.toFixed(2)}, kbWrWgx = kbWrGx / kbWrK.xy / ${WEATHER_TILE_M.toFixed(2)}, kbWrWgy = kbWrGy / kbWrK.xy / ${WEATHER_TILE_M.toFixed(2)};
+      if (kbWrG.y > 0.5) { kbWrWu = kbWrWu.yx; kbWrWgx = kbWrWgx.yx; kbWrWgy = kbWrWgy.yx; }
+      vec4 kbWrA4 = textureGrad(kbWrWx, kbWrWu, kbWrWgx, kbWrWgy);
+      // (Laid again at another size: the dirt's own patches, and rain's runs down the wall.)
+      float kbWrDirt = texture2D(kbWrWx, kbWrMt * vec2(0.17, 0.11) + 0.37).b;
+      float kbWrRun = texture2D(kbWrWx, kbWrMt * vec2(0.83, 0.045) + 0.71).b;
+      // Which places are worst: metres across, most of a wall none at all; the south and west
+      // sides, where the sun and the sea wind come from, more than the north.
+      float kbWrZone = smoothstep(0.45, 0.95, kbWrVn(kbWrMt / 4.0 + 5.0, vec2(12.0)) * 0.7 + kbWrVn(kbWrMt / 1.5, vec2(32.0)) * 0.3);
+      float kbWrSide = 0.7 + 0.6 * clamp(dot(kbWrN.xz, vec2(-0.6, 0.8)), 0.0, 1.0);
+      // (A channel keeps its paint: it is the faces and their edges that go.)
+      float kbWrLost = kbWrFin.z * kbWrSide * (0.12 + 3.4 * kbWrZone * kbWrZone) * smoothstep(0.35, 0.7, kbWrTex.b);
+      float kbWrOrder = kbWrBare.w > 0.5 ? kbWrA4.g : kbWrA4.r;
+      float kbWrSoft = 0.012 + min(0.2, kbWrPx * 4.0);
+      float kbWrGone = kbWrFin.z > 0.0 ? smoothstep(1.0 - kbWrLost - kbWrSoft, 1.0 - kbWrLost + kbWrSoft, kbWrOrder) * step(0.0005, kbWrLost) : 0.0;
+      // Round a bare place the paint that is left is cracked and stained darker.
+      float kbWrRim = kbWrFin.z > 0.0 ? smoothstep(1.0 - kbWrLost * 2.6 - 0.02, 1.0 - kbWrLost, kbWrOrder) * (1.0 - kbWrGone) * smoothstep(0.0, 0.01, kbWrLost) : 0.0;
+      kbWrC *= 1.0 - 0.3 * kbWrRim;
+      kbWrC = mix(kbWrC, kbWrBare.rgb * (0.72 + 0.56 * kbWrA4.b) * (1.0 + kbWrGr), kbWrGone);
+      // Its edge stands up off the bare place, and catches the light.
+      if (kbWrGone + kbWrRim > 0.01 && kbWrPx < 0.006) {
+        float kbWrE = 0.0022;
+        vec2 kbWrEu = kbWrG.y > 0.5 ? vec2(0.0, kbWrE) : vec2(kbWrE, 0.0), kbWrEv = kbWrEu.yx;
+        vec4 kbWrAu = textureGrad(kbWrWx, kbWrWu + kbWrEu, kbWrWgx, kbWrWgy), kbWrAv = textureGrad(kbWrWx, kbWrWu + kbWrEv, kbWrWgx, kbWrWgy);
+        vec2 kbWrSl = (kbWrBare.w > 0.5 ? vec2(kbWrAu.g, kbWrAv.g) : vec2(kbWrAu.r, kbWrAv.r)) - kbWrOrder;
+        kbWrLean += clamp(kbWrSl * 5.0, -0.35, 0.35) * (kbWrGone * (1.0 - kbWrGone) * 3.0 + 0.6 * kbWrRim);
+      }
+      // Dirt: in the hollows, in broad patches, and in runs where rain comes down the wall.
+      float kbWrGrime = kbWrFin.w * (0.75 * smoothstep(0.35, 1.0, kbWrDirt) + 0.6 * smoothstep(0.62, 1.0, kbWrRun) + 0.7 * (1.0 - smoothstep(0.1, 0.55, kbWrTex.b)));
+      kbWrC *= mix(vec3(1.0), vec3(0.62, 0.58, 0.51), clamp(kbWrGrime, 0.0, 0.5));
+      kbWrRo = clamp(kbWrRo + kbWrFin.y * (kbWrA4.b - 0.5) + 0.5 * kbWrGrime + 0.42 * kbWrGone + 0.12 * kbWrRim, 0.06, 1.0);
+    }
+    diffuseColor.rgb = mix(diffuseColor.rgb, kbWrC, kbWrF);
     // (The grain's ridges catch the light across the board.)
     kbWrLean += (kbWrG.y > 0.5 ? vec2(kbWrGr, 0.0) : vec2(0.0, kbWrGr)) * 0.22;
     kbWrBent = normalize(kbWrT * kbWrLean.x + kbWrB * kbWrLean.y + kbWrN * sqrt(max(1.0 - dot(kbWrLean, kbWrLean), 0.04)));
@@ -2562,6 +2672,17 @@ vec3 kbWrShift = vec3(0.0); vec3 kbWrBent = vec3(0.0, 1.0, 0.0); float kbWrSun =
 }`;
   const NORMAL = `
 if (kbWrF > 0.0) normal = normalize(mix(normal, normalize((viewMatrix * vec4(kbWrBent, 0.0)).xyz), kbWrF));`;
+  //: Gloss (docs/183): enamel, glaze and sheet metal mirror a little of the sky, most of it seen along
+  //: the wall; lime and rough brick none. (The sun's own glint is PROXY_LIGHT's one lobe, which is
+  //: given this roughness.) The standard material's mirrored sky is already its own.
+  const GLOSS = `#if defined( KB_PLAIN ) && NUM_HEMI_LIGHTS > 0
+if (kbWrF > 0.0 && kbWrRo < 0.8) {
+  vec3 kbWrVv = normalize(vViewPosition), kbWrRf = inverseTransformDirection(reflect(-kbWrVv, normal), viewMatrix);
+  float kbWrGl = 1.0 - kbWrRo, kbWrFr = 0.04 + (max(kbWrGl, 0.04) - 0.04) * pow(1.0 - max(dot(normal, kbWrVv), 0.0), 5.0);
+  reflectedLight.indirectSpecular += mix(hemisphereLights[0].groundColor, hemisphereLights[0].skyColor, smoothstep(-0.15, 0.35, kbWrRf.y)) * (RECIPROCAL_PI * kbWrFr * smoothstep(0.2, 0.7, kbWrGl) * kbWrF * kbSky);
+}
+#endif
+`;
   //: Into a material's shader (as onBeforeCompile is given it). After the stand-in's light and
   //: the near photographs are in: what it finds moves the photograph with the surface and takes
   //: the sun off what the pattern shades. True if it went in.
@@ -2584,13 +2705,16 @@ kbWrW = (modelMatrix * kbWrP).xyz; kbWrNv = normalize(mat3(modelMatrix) * kbWrO)
       .replace("#include <color_fragment>", `#include <color_fragment>${COLOR}`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>${NORMAL}`)
       // The stand-in's shadow on the sun (PROXY_LIGHT): the pattern's own with it.
-      .replace("directLight.color *= kbLit;", "directLight.color *= kbLit * kbWrSun;");
+      .replace("directLight.color *= kbLit;", "directLight.color *= kbLit * kbWrSun;")
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, kbWrRo, kbWrF);")
+      .replace("  #ifdef KB_SW_ROUGH", "  kbSR = mix(kbSR, clamp(kbWrRo, 0.08, 1.0), kbWrF);\n  #ifdef KB_SW_ROUGH")
+      .replace("#include <aomap_fragment>", `${GLOSS}#include <aomap_fragment>`);
     if (near) out = out.replace("kbNsUv(kbNsW, KB_NS_N, kbNsT, kbNsB)", "kbNsUv(kbNsW + kbWrShift, KB_NS_N, kbNsT, kbNsB)")
       .replace("vec3 kbNsWN = KB_NS_N;", "vec3 kbNsWN = kbWrF > 0.0 ? kbWrBent : KB_NS_N;");
     shader.fragmentShader = out;
     return true;
   }
-  return { patternFor, patch, coursed: (id) => COURSED.has(id), classes: BY_CLASS, photos: PHOTOS };
+  return { patternFor, roofFor, finishFor, patch, finishes: FINISH, coursed: (id) => COURSED.has(id), classes: BY_CLASS, photos: PHOTOS };
 })();
 // wall-relief-shader-end
 const WALL_RELIEF = globalThis.__kerbsideWallRelief ||= {
@@ -2605,12 +2729,31 @@ const WALL_RELIEF = globalThis.__kerbsideWallRelief ||= {
   byMap: new WeakMap(), uniforms: new Map(), wanted: [], lib: null, baked: 0,
 };
 WALL_RELIEF.patternFor ||= (material, variant) => (WALL_RELIEF.enabled ? WALL_RELIEF_SHADER.patternFor(material, variant) : null);
+WALL_RELIEF.roofFor ||= (surface, variant) => (WALL_RELIEF.enabled ? WALL_RELIEF_SHADER.roofFor(surface, variant) : null);
 WALL_RELIEF.coursed ||= WALL_RELIEF_SHADER.coursed;
+//: The one picture of weather every wall wears (docs/textures/walls): asked for with the first wall,
+//: and until it is in, nothing is worn.
+WALL_RELIEF.weather ||= { value: null };
+WALL_RELIEF.weatherOn ||= function () {
+  if (this.weather.value) return this.weather;
+  const none = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType); none.needsUpdate = true;
+  this.weather.value = none;
+  new THREE.TextureLoader().load(sharedAsset("textures/walls/weather.jpg"), (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; this.weather.value = t; none.dispose(); },
+    undefined, () => console.warn("kerbside: the walls' weather did not load"));
+  return this.weather;
+};
+//: How a cladding takes light and weather (WALL_RELIEF_SHADER.finishes), one pair of uniforms a finish.
+WALL_RELIEF.finishOn ||= function (spec) {
+  const f = spec.finish || WALL_RELIEF_SHADER.finishes.concrete, held = WALL_RELIEF.finished ||= new Map();
+  if (!held.has(f)) held.set(f, { fin: { value: new THREE.Vector4(f.rough, f.vary, f.wear, f.grime) }, bare: { value: new THREE.Vector4(...f.bare, f.field) }, bump: { value: f.bump || 0 } });
+  return held.get(f);
+};
 //: A wall's picture says which pattern its wall is built in (as NEAR_SURFACE.mark says its kind).
 WALL_RELIEF.mark ||= function (texture, spec) { if (texture && spec) WALL_RELIEF.byMap.set(texture, spec); return texture; };
 WALL_RELIEF.of ||= function (material) {
   if (!WALL_RELIEF.enabled || !material || !material.isMeshStandardMaterial) return null;
   const own = material.userData?.wallRelief;
+  if (own && !own.finish) return (material.userData.wallRelief = { ...own, finish: WALL_RELIEF_SHADER.finishFor(own.pattern) || undefined });
   if (own !== undefined) return own || null;
   return (material.map && WALL_RELIEF.byMap.get(material.map)) || null;
 };
@@ -2656,13 +2799,21 @@ WALL_RELIEF.pump ||= function () {
       const t = new THREE.DataTexture(baked.data, baked.size, baked.size, THREE.RGBAFormat, THREE.UnsignedByteType);
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
       t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
-      u.map.value = t;
+      // (On the card, the bytes are let go -- a megabyte a pattern, twice over. A lost context works them out again.)
+      t.onUpdate = () => { t.onUpdate = null; t.image = { data: null, width: baked.size, height: baked.size }; WALL_RELIEF.lib.forget?.(id); };
+      WALL_RELIEF.made ||= new Set(); WALL_RELIEF.made.add(id);
+      u.map.value?.dispose?.(); u.map.value = t;
       u.k.value.set(1 / baked.tile_m[0], 1 / baked.tile_m[1], baked.depth_m, 1);
       u.m.value.set(baked.mean, 0);
       WALL_RELIEF.baked += 1;
     }
     WALL_RELIEF.pump();
   }, 0);
+};
+//: A lost context took the pictures with it, and their bytes had been let go: they are worked out again.
+WALL_RELIEF.restore ||= function () {
+  for (const id of WALL_RELIEF.made || []) { WALL_RELIEF.uniforms.get(id)?.k.value.setW(0); if (!WALL_RELIEF.wanted.includes(id)) WALL_RELIEF.wanted.push(id); }
+  WALL_RELIEF.pump();
 };
 WALL_RELIEF.patch ||= function (shader, material) {
   const spec = WALL_RELIEF.of(material);
@@ -2673,6 +2824,7 @@ WALL_RELIEF.patch ||= function (shader, material) {
   shader.uniforms.kbWrMap = u.map; shader.uniforms.kbWrCol = u.col; shader.uniforms.kbWrCm = u.cm; shader.uniforms.kbWrK = u.k; shader.uniforms.kbWrM = u.m;
   shader.uniforms.kbWrS = WALL_RELIEF.laidOn(spec);
   shader.uniforms.kbWrG = WALL_RELIEF.grainOn(spec);
+  shader.uniforms.kbWrWx = WALL_RELIEF.weatherOn(); const finish = WALL_RELIEF.finishOn(spec); shader.uniforms.kbWrFin = finish.fin; shader.uniforms.kbWrBare = finish.bare; shader.uniforms.kbWrBump = finish.bump;
   shader.uniforms.kbWrOn = WALL_RELIEF.on; shader.uniforms.kbWrSunDir = WALL_RELIEF.sun;
 };
 //: How a pattern is laid on (its shade, facing, hollows and joints), one uniform a setting.
@@ -2685,8 +2837,8 @@ WALL_RELIEF.laidOn ||= function (spec) {
 //: breakup): one uniform a setting, never a program (docs/122 section 2.1, 2.2).
 WALL_RELIEF.grainOn ||= function (spec) {
   const g = WALL_RELIEF.surface === false ? 0 : spec.grain || 0, b = WALL_RELIEF.surface === false ? 0 : spec.breakup ?? 1;
-  const key = `${g}|${spec.up || 0}|${b}`, held = WALL_RELIEF.grained ||= new Map();
-  if (!held.has(key)) held.set(key, { value: new THREE.Vector4(g, spec.up || 0, b, 0) });
+  const key = `${g}|${spec.up || 0}|${b}|${spec.roof || 0}`, held = WALL_RELIEF.grained ||= new Map();
+  if (!held.has(key)) held.set(key, { value: new THREE.Vector4(g, spec.up || 0, b, spec.roof || 0) });
   return held.get(key);
 };
 //: Each frame (NEAR_SURFACE.follow): the ranges for the quality chosen, and where the sun is.
@@ -3168,7 +3320,9 @@ const indoorCut = {
   guestBox: { value: boxSet([]) },
 };
 TERRAIN_MATERIAL.onBeforeCompile = (shader) => {
-  globalThis.__kerbsideProxyLight?.patch?.(shader);
+  // (Plain light, as every ground beside it: with the sky's dome on it as well the bare hill stood mint, docs/183.)
+  globalThis.__kerbsidePlainLight?.patch?.(shader, TERRAIN_MATERIAL);
+  globalThis.__kerbsideProxyLight?.patch?.(shader, TERRAIN_MATERIAL);
   shader.uniforms.uCutRing = indoorCut.ring;
   shader.uniforms.uCutCount = indoorCut.count;
   shader.uniforms.uCutFloor = indoorCut.floor;
@@ -3209,7 +3363,7 @@ uniform vec4 uGuestBox[${BOX_SET_MAX}];`)
     .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, .04, terrainWet);")
     .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(mix(normal, normalize(mat3(viewMatrix) * vec3(0., 1., 0.)), terrainWet));");
 };
-TERRAIN_MATERIAL.customProgramCacheKey = () => "terrain-indoor-cut-unified-ocean-v2";
+TERRAIN_MATERIAL.customProgramCacheKey = () => `terrain-indoor-cut-unified-ocean-v3${globalThis.__kerbsidePlainLight?.on?.(TERRAIN_MATERIAL) ? "|plain-light" : ""}`;
 //: What else is laid on the hill and can stand up through a lowered house's floor: the pavement
 //: underlay, which reaches to the property line and under the front of a house; the yards and
 //: lawns, whose rings overlap the footprints they were traced beside; a front path or a lot. The

@@ -44,6 +44,34 @@ def test_every_look_has_its_pictures_in_the_repository():
         assert all(k > 0 for k in look["K"][:2]) and all(0 < m <= 1 for m in look["Mean"])
 
 
+def test_a_wall_takes_its_finish_and_an_old_export_none():
+    """docs/183: gloss, weather and what is under the paint, as the page's own numbers."""
+    skins = load("skins")
+    finish = {"rough": 0.46, "vary": 0.2, "wear": 0.026, "grime": 0.1, "bare": [0.23, 0.165, 0.11], "field": 0, "bump": 0.5}
+    base = {"pattern": "plank-bevel", "shade": 0.6, "normal": 1, "ao": 0.6, "breakup": 1}
+    look = skins.parameters({"near": None, "relief": {**base, "finish": finish}})
+    assert look["Fin"] == (0.46, 0.2, 0.026, 0.1) and look["Bare"] == (0.23, 0.165, 0.11, 0.45)
+    shake = skins.parameters({"near": None, "relief": {**base, "pattern": "shake", "up": 1, "roof": 1, "finish": {**finish, "field": 1}}})
+    assert shake["Bare"][3] == 7.45
+    # Exported before there were finishes: Fin.x 0, at which the shader lays no weather.
+    assert skins.parameters({"near": None, "relief": base})["Fin"] == (0, 0, 0, 0) and "if (Fin.x < 0.01) return C;" in skins.SKIN_HLSL
+    folder, file = skins.WEATHER
+    assert (skins.folders()[folder] / file).is_file()
+    assert "docs/textures/walls" in (UNREAL / "package_plugin.py").read_text()
+    surfaces = (UNREAL / "surfaces_setup.py").read_text()
+    assert '("K", "Mean", "S", "Fin", "Bare")' in surfaces and '"Weather"' in surfaces
+
+
+def test_the_shaders_are_shaders():
+    """Compiled by the engine's own compiler, where the engine is (never the editor)."""
+    check = load("check_shaders")
+    root = check.engine()
+    if not root:
+        pytest.skip("no Unreal engine on this machine")
+    good, said = check.check(root)
+    assert good, said
+
+
 def test_near_photographs_have_relief_to_match():
     ground = load("ground_setup")
     for kind, (photo, *_rest) in ground.NEAR_KINDS.items():

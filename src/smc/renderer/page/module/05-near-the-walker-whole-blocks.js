@@ -842,7 +842,9 @@ function addMerged(key, mesh, surface) {
   if (BUILDING_VISUAL_ID !== null && (key === "wall" || key === "plane" || mesh.userData?.withHomeWalls))
     mesh.geometry.userData = { ...mesh.geometry.userData, homeId: BUILDING_VISUAL_ID };
   const fingerprint = materialKey(mesh.material);
-  const liftKey=typeof cutLiftAt === "function" && WAY_LIFT===cutLiftAt ? 'cut-road' : WAY_LIFT?.groundLiftKey;
+  // (A mapped wall comes at its real height: addWall, module 13.)
+  const placed=surface==="mapped_wall";
+  const liftKey=placed ? null : typeof cutLiftAt === "function" && WAY_LIFT===cutLiftAt ? 'cut-road' : WAY_LIFT?.groundLiftKey;
   const deferredLift=Boolean(liftKey);
   const full = `${key}|${fingerprint}${deferredLift ? ':'+liftKey : ''}`;
   let bucket = MERGED.get(full);
@@ -855,7 +857,7 @@ function addMerged(key, mesh, surface) {
   // and every one of these was positioned rather than built where it stands.
   mesh.updateMatrix();
   if (!mesh.matrix.equals(IDENTITY)) mesh.geometry.applyMatrix4(mesh.matrix);
-  if (WAY_LIFT && !deferredLift) {
+  if (WAY_LIFT && !deferredLift && !placed) {
     // Pre-lifted by what this way's ground differs from the grid by, so that the one lift
     // onto the grid that every merged mesh gets later lands these vertices on the way's own
     // ground -- the road in the cut, not the deck over it.
@@ -922,6 +924,7 @@ function flushMerged(group, match = () => true) {
       // The class survives the merge, so the probe and the audit can still say what is underfoot.
       mesh.userData.surface = bucket.surface;
       mesh.userData.mergeKey = key;
+      if(bucket.surface==="mapped_wall")mesh.userData.liftedOntoGround=true;
       if(bucket.groundLift)mesh.userData.groundLiftFunction=bucket.groundLift;
       // A tile is culled when it is off screen. A bucket small enough to stay one mesh spans the
       // corridor and is always on screen; culling it would only cost the test.

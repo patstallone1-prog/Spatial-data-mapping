@@ -353,20 +353,34 @@ export function weathering(panels, windows, { bottom = 0, seed = 1 } = {}) {
   return out;
 }
 
+//: The blinds' and curtains' colours, as the far windows' shader has them (module 02 WINDOW_ROOM).
+export const DRESS_COLOURS = Object.freeze({ blinds: [0xf1ede4, 0xe4dccb, 0xc7a77f, 0xd9d7d0], curtains: [0xe8e0d0, 0xcfc4b0, 0x8a3b3b, 0x3d4f6b, 0x6b7a5a, 0xd8cfc2, 0x5a4a6b, 0xb8a27a] });
+//: What a pick (0 to 1) hangs: blinds (how far ``down`` they are, a share of the window), curtains (how
+//: much of the window each side takes) or nothing, and the colour. The far windows' shader works out the
+//: same from the same pick, so a house's windows do not change as you come up to it.
+export function dressingOf(pick = 0) {
+  const fract = (v) => v - Math.floor(v), x = fract(pick * 91.37 + 0.13), y = fract(pick * 517.3 + 0.71), z = fract(pick * 33.7 + 0.29), w = fract(pick * 7.13 + 0.57);
+  if (pick < 0.42) {
+    const venetian = 0.3 + 0.41 * (pick / 0.42) * 0.999 < 0.54;
+    return { kind: "blinds", down: 0.18 + 0.72 * w, colour: DRESS_COLOURS.blinds[Math.floor(fract(venetian ? x * 4.7 : y * 4.3) * 3.99)] };
+  }
+  if (pick < 0.82) return { kind: "curtains", side: fract(z * 4.9) < 0.14 ? 0.49 : 0.1 + 0.26 * w, colour: DRESS_COLOURS.curtains[Math.floor(fract(x * 7.7) * 7.99)] };
+  return null;
+}
+
 //: What hangs inside a window, seen from the street and from the room: blinds (a head rail and the
 //: slats let down to ``down``), curtains (two panels drawn to the sides) or nothing, by the
-//: house's seed and the window's place. In the window's own u, v (n is the page's: just inside
-//: the glass).
-export function windowDressing(o, seed = 1, index = 0) {
-  const x = Math.sin((seed + 3) * 7.13 + index * 3.71) * 43758.5453, r = x - Math.floor(x);
+//: ``pick`` (0 to 1) its building gives every window of this shape: one design a shape (the page's
+//: dressWindows). In the window's own u, v (n is the page's: just inside the glass).
+export function windowDressing(o, pick = 0) {
   if (o.h < 0.5 || o.w < 0.35) return null;
-  if (r < 0.42) {
-    const down = 0.15 + 0.55 * ((r * 7.3) % 1);
-    return { kind: "blinds", head: { u: o.u + o.w / 2, v: o.v + o.h - 0.03, w: o.w, h: 0.05 }, slats: { u: o.u + o.w / 2, v: o.v + o.h - down * o.h / 2, w: o.w - 0.02, h: down * o.h } };
+  const D = dressingOf(pick), down = D?.down;
+  if (D?.kind === "blinds") {
+    return { kind: "blinds", colour: D.colour, head: { u: o.u + o.w / 2, v: o.v + o.h - 0.03, w: o.w, h: 0.05 }, slats: { u: o.u + o.w / 2, v: o.v + o.h - down * o.h / 2, w: o.w - 0.02, h: down * o.h } };
   }
-  if (r < 0.82) {
-    const open = 0.18 + 0.15 * ((r * 11.1) % 1), pw = Math.max(0.12, o.w * open);
-    return { kind: "curtains", rod: { u: o.u + o.w / 2, v: o.v + o.h + 0.06, w: o.w + 0.2, h: 0.025 },
+  if (D) {
+    const pw = Math.max(0.1, o.w * D.side);
+    return { kind: "curtains", colour: D.colour, rod: { u: o.u + o.w / 2, v: o.v + o.h + 0.06, w: o.w + 0.2, h: 0.025 },
       panels: [{ u: o.u + pw / 2 - 0.08, v: o.v + o.h / 2 - 0.02, w: pw, h: o.h + 0.12 }, { u: o.u + o.w - pw / 2 + 0.08, v: o.v + o.h / 2 - 0.02, w: pw, h: o.h + 0.12 }] };
   }
   return null;

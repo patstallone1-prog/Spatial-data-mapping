@@ -60,7 +60,7 @@ test("a car comes into the rules where it is drawn, not where its day has gone o
   assert.deepEqual(Object.keys(placeOnRoute(route, drawnAt.x, drawnAt.z, drawnAt.yaw, 0, route.length)).sort(), ["d", "m"]);
   // The page says where each is drawn, drives whatever is drawn near you, and has one put on to
   // its day only where it cannot be seen as drawn.
-  assert.match(view, /if \(off < SIM_M \|\| drawn \|\| \(off < SIM_M \* 1\.8/);
+  assert.match(view, /if \(drawn \|\| watch\.wants\(v\.id, route,/);
   assert.match(view, /unseen: drawn \? unseenAt\(probe\.x, probe\.z\) && hiddenCar\(drawn\.x, drawn\.z, l \/ 2\)/);
 });
 

@@ -23,6 +23,7 @@ import { BIKE_LANE, DRIVE_LANE, SPEED_MS, alongRoute, hash32, setDrawnNav, setLa
 import { SERVICE, lagFor, letOn, paceFor, wayAhead } from "../../docs/city/service-traffic.mjs";
 import { buildLines, busesAt, prepareBusTracks } from "../../docs/city/transit.mjs";
 import { VEHICLE_DIMS, bodyOf, paintOf } from "../../docs/city/vehicles.mjs";
+import { Watch } from "../../docs/city/watch.mjs";
 import { REGION, ROOT } from "./district.mjs";
 import { SolidStreet } from "./solid-street.mjs";
 import { Knots } from "./knots.mjs";
@@ -53,6 +54,11 @@ export const LIMITS = Object.freeze({ people: 140, people_m: 150, far_margin_m: 
 //: (Till the first pass is in there is nobody in the street to keep up with: more of each step goes to it.)
 const SCAN_STEP_MS = 40, FIRST_SCAN_MS = 90;
 const driven = (v) => ({ id: v.id, x: v.x, z: v.z, yaw: v.yaw || 0, speed: v.speed || 0, length: (VEHICLE_DIMS[v.model] || VEHICLE_DIMS.sedan)[2] });
+//: A car further than this from you may be set back a few metres as it comes into the rules (watch.mjs, fleet.mjs ``setBack``).
+const FAR_ENOUGH_M = 120;
+//: One seen from nearer than this is never kept out for the street being full: past it a car more is a dot at the street's end. (Let in
+//: from anywhere in sight, those that had gone by the timetable through the queues were a quarter more cars in the same streets.)
+const GATE_SEEN_M = 200;
 //: How far ahead a bus looks along the way it will go, and how short of what is in it it stops.
 const BUS_AHEAD = { steps: 5, every_ms: 600, short_m: 1.2 };
 //: How far into a park lane the eased ends of a leg go (view.mjs EASE_M).
@@ -92,7 +98,7 @@ export class LiveCity {
     this.R = R; this.district = district; this.now = now; this.log = log; this.sliced = sliced; this.scanning = false; this.planMs = planMs;
     this.lastCarAt = new Map();
     //: Who was last seen well past everyone with a body, and when (framePeople).
-    this.farSeen = new Map(); this.focusWas = null; this.jumped = false; this.tracked = null;
+    this.farSeen = new Map(); this.watch = new Watch(); this.toldTo = Infinity; this.focusWas = null; this.jumped = false; this.tracked = null;
     this.gatedLegs = new Map(); this.blocks = null; this.gate = { turned: 0 };
     this.F = district.frame;
     this.CLOCK = clockOf(R);
@@ -224,7 +230,7 @@ export class LiveCity {
     // Then nothing in another's place, whoever put it there (solid-street.mjs), and where each was seen.
     const mine = this.player.said && this.player.driving ? [{ id: "!you", model: this.play?.car.model || "sedan", x: this.player.x, z: this.player.z, yaw: this.player.yaw, speed: this.player.speed }] : [];
     this.solid.settle(this.vehicles.filter((v) => !v.hidden && !this.play?.elsewhere(v.id)), [...(this.play?.units || []), ...this.buses.map((b) => ({ id: b.id, model: "bus", x: b.x, z: b.z, yaw: b.yaw, speed: b.dwelling ? 0 : b.speed || 0 })), ...mine], focus, dt);
-    for (const v of this.vehicles) { const q = this.lastCarAt.get(v.id); if (q) { q.x = v.x; q.z = v.z; q.yaw = v.yaw || 0; q.ms = ms; q.v = v.speed || 0; } else this.lastCarAt.set(v.id, { x: v.x, z: v.z, yaw: v.yaw || 0, ms, v: v.speed || 0 }); }
+    for (const v of this.vehicles) { const q = this.lastCarAt.get(v.id); if (q) { q.x = v.x; q.z = v.z; q.yaw = v.yaw || 0; q.ms = ms; q.v = v.speed || 0; q.on = Boolean(v.routeRef); } else this.lastCarAt.set(v.id, { x: v.x, z: v.z, yaw: v.yaw || 0, ms, v: v.speed || 0, on: Boolean(v.routeRef) }); }
     if (this.lastCarAt.size > 2000) for (const [id, q] of this.lastCarAt) if (ms - q.ms > 5000) this.lastCarAt.delete(id);
     return this.snapshot(ms, tt);
   }
@@ -258,7 +264,8 @@ export class LiveCity {
   }
 
   frameVehicles(tt, tsec, dt, focus) {
-    const c = this.city, D = this.drivers, out = [], sim = [], legOf = new Map(), R = this.R;
+    const c = this.city, D = this.drivers, out = [], sim = [], legOf = new Map(), R = this.R, watch = this.watch, keep = Math.max(LIMITS.reach_m + 15, this.toldTo + 60);
+    watch.setYou(focus.x, focus.z, tt.ms, this.player.yaw);
     const limitAt = (model) => (cls) => { const top = SPEED_MS[cls || "residential"] * (model === "bus" || model === "box_truck" ? 0.8 : 0.95); return model === "bike" ? Math.min(BIKE_TOP_MS, top) : top; };
     const parkedAt = (base, spot) => Object.assign(base, { x: spot.x, z: spot.z, yaw: spot.yaw ?? 0, moving: false, parked: true, speed: 0, noseIn: Boolean(spot.street || spot.streetStall || spot.spot?.street) });
     let gateLoads = null; this.parkedNow.length = 0;
@@ -281,8 +288,10 @@ export class LiveCity {
         leg = round0; route = round0.route; key = `${v.id}:${round0.key}`;
       } else {
         c._planDeferred = false;
-        try { route = c.legRoute(leg); } catch { route = null; }
         key = City.legKey(v, leg, tt.day);
+        // (Far off and not on its way to you: where it was a moment ago will do -- watch.mjs.)
+        const rest = D.stateOf(v.id) ? null : watch.rest(v.id, key, tt.ms); if (rest) { out.push(rest); continue; }
+        try { route = c.legRoute(leg); } catch { route = null; }
         if (route) { if (this.legRoutes.size > 4000) this.legRoutes.clear(); this.legRoutes.set(v.id, { key, route }); }
         else { const kept = this.legRoutes.get(v.id); if (kept?.key === key) route = kept.route; }
       }
@@ -299,19 +308,27 @@ export class LiveCity {
       const [w, , l] = v.bike ? BIKE_DIMS : VEHICLE_DIMS[v.model] || VEHICLE_DIMS.sedan;
       const lagged = sched(tsec - D.delayOf(key));
       const probe = alongRoute(route, lagged);
-      const off = Math.hypot(probe.x - focus.x, probe.z - focus.z);
-      if (off < SIM_M || (off < SIM_M * 1.8 && D.stateOf(v.id)?.key === key)) {
-        // (Not onto a block already full each way: view.mjs laneGate.)
-        if (!D.stateOf(v.id) && !this.laneGate(route, lagged, key, gateLoads ??= this.blockLoads(), off)) continue;
+      const day = Math.hypot(probe.x - focus.x, probe.z - focus.z), state = D.stateOf(v.id), mine = state?.key === key, last = this.lastCarAt.get(v.id);
+      // (Where it was last SEEN counts as well as where its day has it: held back in sight behind others, its day already
+      // away down the street, it was driven by nobody and went through whoever it met.)
+      const seen = last && last.on && tt.ms - last.ms < 2000 && lagged < route.length - 0.5 ? Math.hypot(last.x - focus.x, last.z - focus.z) : Infinity, off = Math.min(day, seen), pace = route.length / durS;
+      if (watch.wants(v.id, route, mine ? state.d : lagged, mine ? Math.max(state.v, pace * 0.5) : pace, off, mine)) {
+        // (Not onto a block already full each way: view.mjs laneGate. One you can make out is there already.)
+        if (!state && !(seen < GATE_SEEN_M) && !this.laneGate(route, lagged, key, gateLoads ??= this.blockLoads(), off)) continue;
         // (Into the rules where it was last seen: at its spot, or held back behind another by the last pass.)
         let drawn; if (!D.stateOf(v.id)) { const q = this.lastCarAt.get(v.id), w = route.startSpot; if (q && tt.ms - q.ms < 2000) drawn = { x: q.x, z: q.z, yaw: q.yaw, v: q.v || 0, off_m: 1.5, atSpot: Boolean(w) && !(q.v > 0.2) && Math.hypot(q.x - w.x, q.z - w.z) < 1.2 }; }
-        sim.push({ drawn, ease: v.bike ? null : this.ease, id: v.id, key, route, sched, unsched, limitAt: limitAt(v.model), cruise: Math.max(v.bike ? 3 : 4, (route.length / durS) * 1.35), length: l, width: w, unseen: this.unseen(v.id, D.stateOf(v.id), focus), bike: Boolean(v.bike) });
+        sim.push({ drawn, setBack: !(seen < FAR_ENOUGH_M), light: Boolean(last) && watch.light(last.x, last.z, state?.v ?? pace), ease: v.bike ? null : this.ease, id: v.id, key, route, sched, unsched, limitAt: limitAt(v.model), cruise: Math.max(v.bike ? 3 : 4, (route.length / durS) * 1.35), length: l, width: w, unseen: this.unseen(v.id, D.stateOf(v.id), focus), bike: Boolean(v.bike) });
         legOf.set(v.id, { base, route });
+      } else if (this.gatedLegs.has(key) && off < keep && lagged > 0.05 && lagged < route.length - 0.5) {
+        // (Kept out of sight on this trip, the street being full: out of sight till it is well away. Let out at the line it was set
+        // back behind those it had gone through, and stood for a moment in a queue 80 m nearer to you.)
+        continue;
       } else if (lagged >= route.length - 0.5) out.push(parkedAt(base, route.endSpot || alongRoute(route, route.length, PARK_LANE)));
       else if (lagged <= 0.05) out.push(parkedAt(base, route.startSpot || alongRoute(route, 0, PARK_LANE)));
       else {
         const pos = this.easeToSpots(route, lagged, alongRoute(route, lagged, v.bike ? BIKE_LANE : DRIVE_LANE));
         Object.assign(base, pos, { moving: true, speed: route.length / durS, ends: Math.min(lagged, route.length - lagged), routeRef: route, routeD: lagged, routeSide: v.bike ? BIKE_LANE : DRIVE_LANE });
+        if (!s0.roam) watch.setRest(v.id, key, base, pace, off, tt.ms, keep);
         out.push(base);
       }
     }
@@ -401,12 +418,13 @@ export class LiveCity {
   //: Whether a car not yet driven near you may come in on ``route`` at ``d``: not onto a block whose
   //: lanes that way already hold ``lane_block_cap`` cars each (view.mjs laneGate). One turned away
   //: keeps that leg out of sight; none is turned away within ``lane_gate_near_m`` of you.
+  //: (One taken on further out than SIM_M has as much further to look: watch.mjs.)
   laneGate(route, d, key, loads, off) {
     const R = this.R, cap = R.density?.lane_block_cap;
     if (!cap || !route?.ids) return true;
     if (this.gatedLegs.has(key)) return false;
     if (off < (R.density?.lane_gate_near_m ?? 110)) return true;
-    const B = this.blocksOf(), ahead = R.density?.lane_gate_ahead_m ?? 250, first = segOf(route, d);
+    const B = this.blocksOf(), ahead = (R.density?.lane_gate_ahead_m ?? 250) + Math.max(0, off - SIM_M), first = segOf(route, d);
     let k0 = null;
     for (let i = first; i < route.pts.length - 1 && route.s[i] < d + ahead; i += 1) {
       const ek = edgeKey(route, i), id = B.of.get(ek);
@@ -593,6 +611,9 @@ export class LiveCity {
     // The ones beside you come first all the same: on a busy afternoon the traffic alone filled it, and there was no parked car to look at or get into.
     const later = (v) => Number(v.parked && d2(v) > PARKED_BY_YOU_M ** 2);
     vehicles.sort((a, b) => later(a) - later(b) || d2(a) - d2(b) || (a.id < b.id ? -1 : 1));
+    // (How far off the furthest is that is told of: nobody nearer than that is left to rest -- watch.mjs. At night, with few cars out,
+    // it is a kilometre and more.)
+    this.toldTo = vehicles.length <= LIMITS.vehicles ? Infinity : Math.sqrt(d2(vehicles[LIMITS.vehicles - 1]));
     return { schema: "kerbside.live/1", t: ms, clock, frame: { units: "m", x: "east", z: "south", mid_lon: this.F.mid_lon, mid_lat: this.F.mid_lat },
       player: { x: round(P.x), z: round(P.z), said: P.said }, lights: this.lightsNear(ms / 1000), ...(this.play ? { play: this.play.snapshot() } : {}), warming: !this.warm, people, vehicles: vehicles.slice(0, LIMITS.vehicles),
       counts: { people_near: this.people.length, people_far: this.tracked?.left ?? 0, vehicles_near: this.vehicles.length + this.buses.length, residents: this.roster.people.size, vehicles_known: this.roster.vehicles.size, buses: this.buses.length } };

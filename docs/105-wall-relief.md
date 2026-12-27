@@ -1,5 +1,7 @@
 # 105. Wall relief: depth on a flat wall
 
+(What each material is, how it wears and shines, and the roofs: docs/183.)
+
 2026-12-05. The owner's ask:
 
 > Triplanar mapping with parallax occlusion mapping, for all building walls visible to people (so any

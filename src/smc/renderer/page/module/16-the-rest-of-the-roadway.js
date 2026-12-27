@@ -1156,19 +1156,21 @@ const SHARED_GRASS = globalThis.__kerbsideGrass ??= new Map();
 //: how long the blades are, how many, how thick, how green, and how much of the ground shows
 //: through as straw and soil. Every lawn polygon draws one of these, chosen by a hash of its
 //: own ring, so neighbouring yards differ and the same yard is the same on every load.
+//: (Their greens are the scanned grass's, about a hue of 85: it stands on them and ends on them 28 m
+//: off. At a hue of 112 the walker stood in a disc of olive grass on a mint-green park, docs/183.)
 const GRASS_KINDS = [
-  { name: "mown fine",     hue: 112, sat: 0.42, light: 0.28, blades: 9000, len: 1.6, width: 1.0, brown: 0.02 },
-  { name: "mown coarse",   hue: 106, sat: 0.40, light: 0.29, blades: 7000, len: 2.2, width: 1.2, brown: 0.03 },
-  { name: "medium",        hue: 110, sat: 0.38, light: 0.27, blades: 6500, len: 3.2, width: 1.1, brown: 0.03 },
-  { name: "medium dense",  hue: 116, sat: 0.45, light: 0.25, blades: 9500, len: 3.0, width: 1.0, brown: 0.015 },
-  { name: "long wispy",    hue: 100, sat: 0.32, light: 0.30, blades: 4200, len: 6.5, width: 0.9, brown: 0.03 },
-  { name: "long thick",    hue: 108, sat: 0.40, light: 0.24, blades: 5200, len: 5.5, width: 1.5, brown: 0.02 },
-  { name: "tufted",        hue: 104, sat: 0.36, light: 0.28, blades: 3600, len: 4.5, width: 1.3, brown: 0.03, tufts: 160 },
-  { name: "dry",           hue: 86,  sat: 0.28, light: 0.32, blades: 5000, len: 3.4, width: 1.0, brown: 0.06 },
-  { name: "lush dark",     hue: 120, sat: 0.48, light: 0.22, blades: 8800, len: 2.8, width: 1.1, brown: 0.01 },
-  { name: "lush light",    hue: 114, sat: 0.45, light: 0.33, blades: 8000, len: 2.6, width: 1.0, brown: 0.01 },
-  { name: "worn",          hue: 98,  sat: 0.26, light: 0.28, blades: 3000, len: 2.4, width: 1.0, brown: 0.05 },
-  { name: "clover",        hue: 118, sat: 0.40, light: 0.27, blades: 2400, len: 1.8, width: 1.0, brown: 0.02, leaves: 5000 },
+  { name: "mown fine",     hue: 88, sat: 0.38, light: 0.27, blades: 9000, len: 1.6, width: 1.0, brown: 0.02 },
+  { name: "mown coarse",   hue: 85, sat: 0.36, light: 0.28, blades: 7000, len: 2.2, width: 1.2, brown: 0.03 },
+  { name: "medium",        hue: 86, sat: 0.35, light: 0.27, blades: 6500, len: 3.2, width: 1.1, brown: 0.03 },
+  { name: "medium dense",  hue: 91, sat: 0.38, light: 0.25, blades: 9500, len: 3.0, width: 1.0, brown: 0.015 },
+  { name: "long wispy",    hue: 79, sat: 0.31, light: 0.29, blades: 4200, len: 6.5, width: 0.9, brown: 0.03 },
+  { name: "long thick",    hue: 87, sat: 0.36, light: 0.25, blades: 5200, len: 5.5, width: 1.5, brown: 0.02 },
+  { name: "tufted",        hue: 82, sat: 0.33, light: 0.27, blades: 3600, len: 4.5, width: 1.3, brown: 0.03, tufts: 160 },
+  { name: "dry",           hue: 74,  sat: 0.27, light: 0.31, blades: 5000, len: 3.4, width: 1.0, brown: 0.06 },
+  { name: "lush dark",     hue: 95, sat: 0.40, light: 0.235, blades: 8800, len: 2.8, width: 1.1, brown: 0.01 },
+  { name: "lush light",    hue: 90, sat: 0.39, light: 0.3, blades: 8000, len: 2.6, width: 1.0, brown: 0.01 },
+  { name: "worn",          hue: 77,  sat: 0.26, light: 0.29, blades: 3000, len: 2.4, width: 1.0, brown: 0.05 },
+  { name: "clover",        hue: 94, sat: 0.36, light: 0.26, blades: 2400, len: 1.8, width: 1.0, brown: 0.02, leaves: 5000 },
 ];
 const GRASS_VARIANTS = GRASS_KINDS.length;
 
@@ -1269,7 +1271,7 @@ function grassTexture(kind = "yard", variant = 0) {
       n += 1;
       const angle = random(seed + n * 7.7) * Math.PI * 2;
       const l = spec.len * (1.2 + random(seed + n * 9.1));
-      ctx.strokeStyle = `rgba(40,110,38,0.75)`;
+      ctx.strokeStyle = `rgba(76,102,42,0.75)`;
       ctx.lineWidth = spec.width;
       ctx.beginPath();
       ctx.moveTo(x, y);
@@ -1280,7 +1282,7 @@ function grassTexture(kind = "yard", variant = 0) {
   // Leaves, where the kind has them: clover's round ones.
   for (let t = 0; t < (spec.leaves || 0); t += 1) {
     n += 1;
-    ctx.fillStyle = random(seed + n * 2.9) < 0.5 ? "rgba(70,150,60,0.55)" : "rgba(110,180,80,0.45)";
+    ctx.fillStyle = random(seed + n * 2.9) < 0.5 ? "rgba(84,122,56,0.55)" : "rgba(118,150,78,0.45)";
     ctx.beginPath();
     ctx.arc(random(seed + n * 3.7) * size, random(seed + n * 5.3) * size, 0.9 + random(seed + n * 7.9) * 0.9, 0, Math.PI * 2);
     ctx.fill();
@@ -1474,7 +1476,9 @@ function maskedGrassMaterial(map, hardMask, roughness, park = false) {
     map, color: 0xffffff, roughness, metalness: 0.0, side: THREE.DoubleSide, depthTest: false,
   });
   material.onBeforeCompile = (shader) => {
-    globalThis.__kerbsideProxyLight?.patch?.(shader);
+    // (The plain light first, or the sky's dome lights the lawn a second time: docs/183.)
+    globalThis.__kerbsidePlainLight?.patch?.(shader, material);
+    globalThis.__kerbsideProxyLight?.patch?.(shader, material);
     // (Its own hook, so the near photographs are laid here: the lawn's, docs/86.)
     const near = globalThis.__kerbsideNearSurface, kind = near?.kindOf(material);
     if (kind) near.patch(shader, kind);
@@ -1491,7 +1495,7 @@ function maskedGrassMaterial(map, hardMask, roughness, park = false) {
   };
   // These extents are baked into the shader above. A shared key reused the
   // previous window/city's UV transform with the new mask, exposing random patches.
-  material.customProgramCacheKey = () => `ground-hard-mask-v4-${park ? "park" : "yard"}-${globalThis.__kerbsideNearSurface?.kindOf(material) || ""}-`
+  material.customProgramCacheKey = () => `ground-hard-mask-v5${globalThis.__kerbsidePlainLight?.on?.(material) ? "|plain-light" : ""}-${park ? "park" : "yard"}-${globalThis.__kerbsideNearSurface?.kindOf(material) || ""}-`
     + [hardMask.west,hardMask.east,hardMask.south,hardMask.north].map(glslFloat).join(":");
   return material;
 }

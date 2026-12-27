@@ -3568,7 +3568,12 @@ export const TRAFFIC = { approach_m: 55, cross_gap_s: 4, tie_s: 1.0, walk_ahead_
   // A cyclist ahead is passed at ``pass_over`` m/s more than they go, with room for the whole pass.
   pass_over: 3.5, turn_speed: 4.5, turn_long: 0.7, miss_turn_m: 14,
   // Two cars that have hit stand ``wreck_s`` (a bump) or ``wreck_hard_s`` (20 mph and over), then drive on.
-  wreck_s: 30, wreck_hard_s: 120 };
+  wreck_s: 30, wreck_hard_s: 120,
+  // (docs/182) One you cannot see and that is not fast (``c.light``: watch.mjs) is thought about every ``light_s``; between, it
+  // goes on as it was going, never into anyone. And to one coming across its way a car is longer than its body by
+  // ``long_s`` of its speed, and that one to it. (For whoever stands or goes ahead as well it only made longer queues: a tenth
+  // slower, and no crash fewer.)
+  light_s: 0.25, long_s: 0.25 };
 //: Which segment of ``route`` distance ``d`` is on.
 //: How far back along its way a car drawn short of where the rules have it is looked for (m).
 export const SYNC_BACK_M = 14;
@@ -3926,7 +3931,7 @@ export class Drivers {
           }
         }
         const lim = c.limitAt ? c.limitAt(alongRoute(c.route, d).cls) : c.limit;
-        st = { key: c.key, d, v: cameAsDrawn ? Math.min(lim, c.drawn.v || 0) : Math.min(lim, c.cruise ?? lim), stopped: new Set(), waitUntil: 0, hit: null, fresh: !cameAsDrawn };
+        st = { key: c.key, d, v: cameAsDrawn ? Math.min(lim, c.drawn.v || 0) : Math.min(lim, c.cruise ?? lim), stopped: new Set(), waitUntil: 0, hit: null, fresh: !cameAsDrawn, came: cameAsDrawn };
         // In the lane its route has it in to begin with (lanePlan), its own from then on.
         const i0 = segOf(c.route, d), plan = lanePlan(c.route);
         st.lane = st.from = plan ? Math.min(plan.k[i0] || 0, Math.max(0, laneCount(c.route, i0) - 1)) : 0;
@@ -4076,14 +4081,48 @@ export class Drivers {
       return o;
     };
     // (The cars already in the traffic first, then those come into sight, behind them.)
-    live.sort((a, b) => (a[1].fresh ? 1 : 0) - (b[1].fresh ? 1 : 0));
-    const noRoom = new Set();
+    live.sort((a, b) => (a[1].fresh ? 2 : a[1].came ? 1 : 0) - (b[1].fresh ? 2 : b[1].came ? 1 : 0));
+    //: What room ``c`` has in front of it at ``p``, to whom or what stands or goes there, and how fast that goes.
+    const roomAhead = (c, st, p) => {
+      const efx = -Math.sin(p.yaw), efz = -Math.cos(p.yaw);
+      let room = Infinity, lead = 0;
+      const ahead = (ox, oz, ol, ov, oyaw) => {
+        const dx = ox - p.x, dz = oz - p.z, fwd = dx * efx + dz * efz;
+        if (fwd <= 0 || fwd > T.look_m + 15 || Math.abs(dx * efz - dz * efx) > 2.4) return;
+        const gap = fwd - (c.length + ol) / 2 - T.gap_m, same = Math.cos(oyaw - p.yaw) > 0.4;
+        if (gap < room) { room = gap; lead = same ? Math.max(0, ov) : 0; }
+      };
+      near(p.x + efx * T.look_m / 2, p.z + efz * T.look_m / 2, T.look_m / 2 + 20, (oid) => { if (oid === c.id) return; const o = pos.get(oid), ost = this.cars.get(oid); ahead(o.x, o.z, o.c.length, ost?.hit ? 0 : ost?.v || 0, o.yaw); });
+      for (const o of blockers) ahead(o.x, o.z, o.length || 4.5, o.v || 0, o.yaw);
+      // (And for anyone on foot in front of it.)
+      for (const q of people) { const dx = q.x - p.x, dz = q.z - p.z, fwd = dx * efx + dz * efz; if (fwd > 0 && fwd < T.look_m && Math.abs(dx * efz - dz * efx) < 2.2 && fwd - c.length / 2 - 1.5 < room) { room = fwd - c.length / 2 - 1.5; lead = 0; } }
+      // (And along its way as it bends: straight ahead misses whatever stands round the corner
+      // or in the junction it is about to turn through -- 3 of 13 crashes, 2026-11-21.)
+      for (let far = 4; far <= T.look_m && far - c.length / 2 - T.gap_m < room && st.d + far < c.route.length; far += 3) {
+        const q = alongRoute(c.route, st.d + far, st.side);
+        near(q.x, q.z, 3, (oid) => {
+          if (oid === c.id) return;
+          const o = pos.get(oid) || null, ost = this.cars.get(oid);
+          if (!o || Math.hypot(o.x - q.x, o.z - q.z) > 2.6) return;
+          const gap = far - (c.length + o.c.length) / 2 - T.gap_m;
+          if (gap < room) { room = gap; lead = Math.cos(o.yaw - q.yaw) > 0.4 && !ost?.hit ? Math.max(0, ost?.v || 0) : 0; }
+        });
+      }
+      return { room, lead };
+    };
+    const noRoom = new Set(), cameIn = [];
     for (const [c, st] of live) {
       let p = withCar(alongRoute(c.route, st.d, st.side), c);
       p.body = bodies(p, c.length, c.width || 1.9);
       if (st.pull) p = pullPose(c, st, p);
-      if (st.fresh) {
-        for (let k = 0; k < 40 && st.d > 0 && deepest(c.id, p.body, p.x, p.z, c.length + 8).worst > 0; k += 1) {
+      // (One come in where it was drawn is not set back, only slowed to what it can stop from: at 28 mph, a few metres behind
+      // a queue, it drove into it before it could brake -- both crashes of a three minute run, 2026-12-26.)
+      if (st.fresh || st.came) {
+        // (By its timetable it had gone into a queue that stood there: far off it comes in behind it, as one put down anew does.
+        // Left where it was it stood in that car for as long as the queue did.)
+        if (st.came && c.setBack && deepest(c.id, p.body, p.x, p.z, c.length + 8).worst > 0) { st.fresh = true; this.tally.set_back = (this.tally.set_back || 0) + 1; }
+        const hardest = st.fresh ? T.brake : T.emergency;
+        for (let k = 0; st.fresh && k < 40 && st.d > 0 && deepest(c.id, p.body, p.x, p.z, c.length + 8).worst > 0; k += 1) {
           st.d = Math.max(0, st.d - 1.5); p = withCar(alongRoute(c.route, st.d, st.side), c); p.body = bodies(p, c.length, c.width || 1.9);
         }
         // And at a speed it can stop from in the room it has: it came in at its cruising speed
@@ -4091,35 +4130,12 @@ export class Drivers {
         // at 12 m/s -- a crash, a wreck stood in the lane, and the next car in did the same
         // (87 crashes in six minutes of a weekday morning on the real Marina, 85 of them this:
         // measured 2026-11-19).
-        const efx = -Math.sin(p.yaw), efz = -Math.cos(p.yaw);
-        let room = Infinity, lead = 0;
-        const ahead = (ox, oz, ol, ov, oyaw) => {
-          const dx = ox - p.x, dz = oz - p.z, fwd = dx * efx + dz * efz;
-          if (fwd <= 0 || fwd > T.look_m + 15 || Math.abs(dx * efz - dz * efx) > 2.4) return;
-          const gap = fwd - (c.length + ol) / 2 - T.gap_m, same = Math.cos(oyaw - p.yaw) > 0.4;
-          if (gap < room) { room = gap; lead = same ? Math.max(0, ov) : 0; }
-        };
-        near(p.x + efx * T.look_m / 2, p.z + efz * T.look_m / 2, T.look_m / 2 + 20, (oid) => { if (oid === c.id) return; const o = pos.get(oid), ost = this.cars.get(oid); ahead(o.x, o.z, o.c.length, ost?.hit ? 0 : ost?.v || 0, o.yaw); });
-        for (const o of blockers) ahead(o.x, o.z, o.length || 4.5, o.v || 0, o.yaw);
-        // (And for anyone on foot in front of it.)
-        for (const q of people) { const dx = q.x - p.x, dz = q.z - p.z, fwd = dx * efx + dz * efz; if (fwd > 0 && fwd < T.look_m && Math.abs(dx * efz - dz * efx) < 2.2 && fwd - c.length / 2 - 1.5 < room) { room = fwd - c.length / 2 - 1.5; lead = 0; } }
-        // (And along its way as it bends: straight ahead misses whatever stands round the corner
-        // or in the junction it is about to turn through -- 3 of 13 crashes, 2026-11-21.)
-        for (let far = 4; far <= T.look_m && far - c.length / 2 - T.gap_m < room && st.d + far < c.route.length; far += 3) {
-          const q = alongRoute(c.route, st.d + far, st.side);
-          near(q.x, q.z, 3, (oid) => {
-            if (oid === c.id) return;
-            const o = pos.get(oid) || null, ost = this.cars.get(oid);
-            if (!o || Math.hypot(o.x - q.x, o.z - q.z) > 2.6) return;
-            const gap = far - (c.length + o.c.length) / 2 - T.gap_m;
-            if (gap < room) { room = gap; lead = Math.cos(o.yaw - q.yaw) > 0.4 && !ost?.hit ? Math.max(0, ost?.v || 0) : 0; }
-          });
-        }
-        if (room < Infinity) st.v = Math.min(st.v, lead + Math.sqrt(2 * T.brake * 0.8 * Math.max(0, room)));
+        const efx = -Math.sin(p.yaw), efz = -Math.cos(p.yaw), { room, lead } = roomAhead(c, st, p);
+        if (room < Infinity) st.v = Math.min(st.v, lead + Math.sqrt(2 * hardest * 0.8 * Math.max(0, room)));
         // And not slower than one coming up close behind it can slow to: put down in front of a
         // car at speed, a length or two ahead, it was driven into before that car could brake.
         let pushed = 0;
-        {
+        if (st.fresh) {
           let push = 0;
           near(p.x - efx * 14, p.z - efz * 14, 22, (oid) => {
             if (oid === c.id) return;
@@ -4136,7 +4152,7 @@ export class Drivers {
         // At the very start of its trip, with something in its lane there or bearing down on it:
         // it starts from the kerb, stood, and pulls out when the lane is clear -- not put down
         // in the lane at its cruising speed on top of a car turning in (as its trips began).
-        if (st.d < 6 && !c.bike && !st.pull && c.route.halves && !(c.route.ids?.[0] >= 0 && this.streets.junctionOf(c.route.ids[0])) && (pushed > 0 || deepest(c.id, p.body, p.x, p.z, c.length + 8).worst > 0)) {
+        if (st.fresh && st.d < 6 && !c.bike && !st.pull && c.route.halves && !(c.route.ids?.[0] >= 0 && this.streets.junctionOf(c.route.ids[0])) && (pushed > 0 || deepest(c.id, p.body, p.x, p.z, c.length + 8).worst > 0)) {
           const i0 = segOf(c.route, st.d), half = c.route.halves[i0] ?? 0, cls = c.route.classes?.[i0];
           const out = PARK_LANE(half, cls, c.route.parks?.[i0] ?? null, i0, c.route) - laneOffset(half, cls, c.route.parks?.[i0] ?? null, i0, c.route, st.lane ?? 0);
           if (out > 0.8) {
@@ -4150,8 +4166,8 @@ export class Drivers {
         // waiting for the other to go: a red car and a white one in one, flickering, 2026-12-25.)
         const deep = deepest(c.id, p.body, p.x, p.z, c.length + 8).worst;
         // (And no hand's width of one coming the other way, where its trip begins across it: each stood for the other for good.)
-        if (deep > (st.pull ? 0.5 : 0.1)) { noRoom.add(c.id); continue; }
-        if (deep > 0) { st.v = 0; st.spawnAt = tsec; }
+        if (st.fresh && deep > (st.pull ? 0.5 : 0.1)) { noRoom.add(c.id); continue; }
+        if (st.fresh && deep > 0) { st.v = 0; st.spawnAt = tsec; }
         // And short of a light that is not green, or a stop sign: it came in a few metres from a
         // red at its cruising speed and went through it, braking (16 of 637 lights passed in three
         // minutes of a weekday evening, measured 2026-11-21).
@@ -4162,16 +4178,26 @@ export class Drivers {
           if (toLine > st.v * st.v / (2 * T.brake * 0.8)) break;
           if (toLine < -0.5) continue;
           const [ax, az] = c.route.pts[P.i0 - 1], [bx, bz] = c.route.pts[P.i0];
-          if (P.kind === "stop" || signalAt(this.streets, node, Math.atan2(bx - ax, bz - az), tsec, T) !== "green") st.v = Math.min(st.v, Math.sqrt(2 * T.brake * 0.8 * Math.max(0, toLine)));
+          if (P.kind === "stop" || signalAt(this.streets, node, Math.atan2(bx - ax, bz - az), tsec, T) !== "green") st.v = Math.min(st.v, Math.sqrt(2 * hardest * 0.8 * Math.max(0, toLine)));
           break;
         }
-        st.fresh = false;
+        st.fresh = false; st.came = false; cameIn.push(p);
       }
       pos.set(c.id, p);
       // (Arrived, it is in the parking lane, out of the way.)
       if (!(st.d >= this.endOf(c))) place(c.id, p);
     }
     if (noRoom.size) { for (const id of noRoom) this.cars.delete(id); for (let i = live.length - 1; i >= 0; i -= 1) if (noRoom.has(live[i][0].id)) live.splice(i, 1); }
+    // (Several come in at once, each before the one in front of it was there to be seen; and those driven already had never seen the
+    // ones that went by the timetable. Far from you, whoever is near one that came in goes no faster than it can stop from.)
+    if (cameIn.length) for (const [c, st] of live) {
+      if (!(st.v > 2) || st.hit || !(c.setBack || c.light)) continue;
+      const p = pos.get(c.id); let by = false;
+      for (let k = 0; k < cameIn.length && !by; k += 1) by = cameIn[k] === p || (Math.abs(cameIn[k].x - p.x) < 40 && Math.abs(cameIn[k].z - p.z) < 40);
+      if (!by) continue;
+      const { room, lead } = roomAhead(c, st, p);
+      if (room < Infinity) st.v = Math.min(st.v, lead + Math.sqrt(2 * T.emergency * 0.8 * Math.max(0, room)));
+    }
     // Arrived: at the end of its leg it pulls into the parking lane, out of the traffic's way.
     // (A leg that ends at a junction ends at its stop line: the car pulls in to its spot from
     // there, not out across the junction to the node.)
@@ -4237,6 +4263,8 @@ export class Drivers {
       }
       if (st.hit) st.hit = null;
       const here = pos.get(c.id), fx = -Math.sin(here.yaw), fz = -Math.cos(here.yaw);
+      if (c.light && tsec < st.think && !pushes.has(c.id) && this.coast(c, st, here, dt, tsec, { near, pos, pgrid, cellKey, PCELL, people, bodies, blocking, withCar, place, unplace, out })) continue;
+      st.think = 0;
       const limit = c.limitAt ? c.limitAt(here.cls) : c.limit;
       // Behind its day (its milestones): at the limit, to catch up; else at its own pace.
       const behind = tsec - c.unsched(st.d), late = behind > T.late_s;
@@ -4682,7 +4710,7 @@ export class Drivers {
       // speed on the real Marina, 2026-11-21). Its own body is tried along the way it will drive,
       // as far as it needs to stop in; the first thing it would touch is braked for.
       if (st.v > 1.5 && !c.bike) {
-        const need = Math.min(T.look_m + 15, (st.v * st.v) / (2 * T.brake) + st.v * 0.8 + c.length + 4), w = c.width || 1.9;
+        const need = Math.min(T.look_m + 15, (st.v * st.v) / (2 * T.brake) + st.v * 0.8 + c.length + 4), w = c.width || 1.9, longer = c.light ? 0 : st.v * (T.long_s || 0);
         // Those moving close by, who will not be where they are now: each is tried where it will
         // be when this car gets there -- going its way (two lanes run into one), or across it
         // (turning through a junction this car's own junction does not know of).
@@ -4702,6 +4730,7 @@ export class Drivers {
           // (Changing lanes, it will be further over by then.)
           if (lt0 < 1) st.lt = Math.min(1, lt0 + far / (st.changeLen || T.change_min_m));
           const q = alongRoute(c.route, st.d + far, st.side), mine = bodies(q, c.length, w);
+          let long = null;   // (its body as one coming across is to see it: longer to the front)
           st.lt = lt0;
           const t = far / Math.max(2, st.v);
           for (let k = 0; k < moving.length && !met; k += 2) {
@@ -4710,7 +4739,11 @@ export class Drivers {
             const reachD = ost.d + ost.v * t;
             if (Math.abs(op.x - q.x) + Math.abs(op.z - q.z) > ost.v * t + c.length + op.c.length + 3) continue;
             const then = alongRoute(op.c.route, Math.min(op.c.route.length, reachD), ost.side);
-            if (into(mine, bodies(then, op.c.length, op.c.width || 1.9)) <= 0.12) continue;
+            if (into(mine, bodies(then, op.c.length, op.c.width || 1.9)) <= 0.12) {
+              if (same || !(longer > 0.1)) continue;
+              long ||= bodies({ x: q.x - Math.sin(q.yaw) * longer / 2, z: q.z - Math.cos(q.yaw) * longer / 2, yaw: q.yaw }, c.length + longer, w);
+              if (into(long, bodies(then, op.c.length + ost.v * T.long_s, op.c.width || 1.9)) <= 0.12) continue;
+            }
             const lead = (op.x - here.x) * fx + (op.z - here.z) * fz;
             if (same) {
               // The one in front goes first; abreast, the one whose name comes first.
@@ -5158,7 +5191,15 @@ export class Drivers {
       { let p = withCar(alongRoute(c.route, st.d, st.side), c); p.body = bodies(p, c.length, c.width || 1.9); if (st.pull) p = pullPose(c, st, p); unplace(c.id, here); pos.set(c.id, p); place(c.id, p); }
       const delay = tsec - c.unsched(st.d);
       this.delays.set(c.key, delay);
-      out.push({ id: c.id, d: st.d, v: st.v, reason, pull: st.pull ? { phase: st.pull.phase, u: st.pull.u || 0, in: Boolean(st.pull.in) } : null, pulledOut: Boolean(st.pulledOut), braking: st.v < target - 0.01 || decel > T.brake, route: st.route, behind: delay, held: st.pedT || 0, signal: st.signal || 0 });
+      const said = { id: c.id, d: st.d, v: st.v, reason, pull: st.pull ? { phase: st.pull.phase, u: st.pull.u || 0, in: Boolean(st.pull.in) } : null, pulledOut: Boolean(st.pulledOut), braking: st.v < target - 0.01 || decel > T.brake, route: st.route, behind: delay, held: st.pedT || 0, signal: st.signal || 0 };
+      out.push(said);
+      if (c.light && T.light_s) {
+        // (Nothing about to happen that wants thinking about: no junction, spot, lane change or way round at hand, and nobody it goes behind.
+        // In a line that rolls each thinks every step: a quarter of a second late, car after car, it was a tenth slower.)
+        const calm = !reason && !st.pull && !st.startHold && !(st.lt < 1) && !st.dodge && !st.dodgeTo && !(st.backUp > 0) && !(st.mergeEnd ?? null) && !(st.letIn > tsec) && !st.yielding && !(st.yieldTill > tsec) && c.route.length - st.d > 25
+          && (!J || J.s - J.box - st.d > c.length + 4 + st.v * 1.5);
+        if ((calm && !danger) || (st.v < 0.05 && target === 0 && !st.pull && !st.startHold)) { st.think = tsec + T.light_s * (0.7 + 0.6 * ((this._turn = ((this._turn || 0) + 0.618) % 1))); st.aim = target; st.aimBy = decel; st.said = said; st.comes = J?.key; }
+      }
     }
     // Gone from sight: their state goes, their delay is kept (a few thousand at most).
     for (const id of this.cars.keys()) if (!seen.has(id)) this.cars.delete(id);
@@ -5169,6 +5210,27 @@ export class Drivers {
     }
     if (this.delays.size > 5000) this.delays.delete(this.delays.keys().next().value);
     return { cars: out, hits };
+  }
+  //: Between two thoughts (``light_s``): on as it was going, at the pace it had settled on; stood, it stands. False: it has to think.
+  coast(c, st, here, dt, tsec, { pos, pgrid, cellKey, PCELL, people, bodies, blocking, withCar, place, unplace, out }) {
+    const was = st.comes !== undefined && this.comingWas.get(st.comes)?.get(c.id), keep = () => { if (!was) return; let m = this.coming.get(st.comes); if (!m) this.coming.set(st.comes, m = new Map()); m.set(c.id, was); };
+    if (st.v < 0.05 && st.aim === 0) {
+      // (The one ahead moves off: so does this one, now.)
+      if (st.reason === "the car ahead" && (this.cars.get(st.leader)?.v || 0) > 0.05) return false;
+      st.stood = (st.stood || 0) + dt; if (st.reason === "the car ahead") st.still = (st.still || 0) + dt;
+      if (/someone|you/.test(st.reason || "")) st.pedT = (st.pedT || 0) + dt;
+      keep(); out.push({ ...st.said, v: 0, braking: false }); return true;
+    }
+    // (Someone on foot near its way: thought about.)
+    const fx = -Math.sin(here.yaw), fz = -Math.cos(here.yaw), pi = Math.floor((here.x + fx * 8) / PCELL), pj = Math.floor((here.z + fz * 8) / PCELL);
+    for (let i = pi - 1; i <= pi + 1; i += 1) for (let j = pj - 1; j <= pj + 1; j += 1) { const g = pgrid.get(cellKey(i, j)); if (g) for (let k = 0; k < g.length; k += 1) { const q = people[g[k]], dx = q.x - here.x, dz = q.z - here.z, f = dx * fx + dz * fz; if (f > -2 && f < 16 && Math.abs(dx * fz - dz * fx) < 4) return false; } }
+    const v = st.v > st.aim ? Math.max(st.aim, st.v - st.aimBy * dt) : Math.min(st.aim, st.v + this.T.accel * dt), d1 = Math.min(c.route.length, st.d + v * dt);
+    const next = withCar(alongRoute(c.route, d1, st.side), c); next.body = bodies(next, c.length, c.width || 1.9);
+    if (blocking(c.id, here, next, c.length + 6, 1, v <= this.T.queue_pace_ms, v, st.passTold > tsec)) return false;
+    st.v = v; st.d = d1; if (v < 0.5) st.stood = (st.stood || 0) + dt; else if (v > 1.5) st.stood = 0;
+    unplace(c.id, here); pos.set(c.id, next); place(c.id, next); keep(); this.tally.coasted = (this.tally.coasted || 0) + 1;
+    const delay = tsec - c.unsched(st.d); this.delays.set(c.key, delay);
+    out.push({ ...st.said, d: st.d, v, behind: delay, braking: v < st.aim - 0.01 }); return true;
   }
   //: The lane a car takes on the block it is on (people.mjs chooseLane): for the turn to come,
   //: and the least crowded; one lane over at a time, and only into a gap there.

@@ -1267,6 +1267,9 @@ export async function createExteriorRenderer(THREE, assetManifest = {}, assetBas
   // The body's own three: every solid part is painted on its vertices and drawn with one of these.
   const painted = (roughness, metalness = 0) => new THREE.MeshStandardMaterial({vertexColors: true, roughness, metalness, side: THREE.DoubleSide});
   const mat = {matte: painted(0.84), satin: painted(0.5), metal: painted(0.32, 0.7)};
+  // (A plain shopfront is painted render too: bumps, rain and dirt, module 02 WALL_RELIEF.)
+  const render = globalThis.__kerbsideWallRelief?.patternFor?.({name: 'stucco'}, 4);
+  if (render) mat.matte.userData.wallRelief = render;
   // (A room behind the glass before the real one is there: unlit, in its own indoor tones.)
   const backdropMaterial = new THREE.MeshBasicMaterial({vertexColors: true, side: THREE.DoubleSide});
   materialCache.set('body|backdrop', backdropMaterial);

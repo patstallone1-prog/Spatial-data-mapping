@@ -25,14 +25,14 @@ const BUILT_WINDOW = Object.freeze({ back: 0.012, glass: 0.024, bar: 0.034, trim
   dark: 0x1d2225, blinds: [0xd8d2c4, 0xc9c6bd, 0xb9b3a4], cloth: [0xcfc6b4, 0xb7b0a6, 0xd9d5cc], frame: "#eeede8" });
 
 //: A window's flat faces, not one over another: [{ kind: back | glass | bar | trim, d, c, pts: 4 x [u, v] }].
-//: ``pick`` (0 to 1, the window's own) says what is behind it; ``c`` is a colour, or null for the trim's.
+//: ``pick`` (0 to 1, the building's for this shape of window: dressWindows) says what is behind it; ``c`` is a colour, or null for the trim's.
 function builtWindowFaces(o, pick = 0, P = PAINTED_FRAMES, B = BUILT_WINDOW) {
   const f = Math.min(P.frame_w, o.w / 6), c = P.casing_w, out = [], mid = o.u + o.w / 2;
   const rect = (kind, d, colour, u0, v0, u1, v1) => { if (u1 - u0 > 1e-4 && v1 - v0 > 1e-4) out.push({ kind, d, c: colour, pts: [[u0, v0], [u1, v0], [u1, v1], [u0, v1]] }); };
   const x0 = o.u + f, x1 = o.u + o.w - f, y0 = o.v + f, r = o.w / 2, spring = o.arched ? o.v + o.h - r : o.v + o.h - f;
   // Behind the glass. (High on a tower, ``o.high``: a blind or not, and no bars.)
   const tone = Math.floor(pick * 997) % 3;
-  if (o.high) rect("back", B.back, pick < 0.3 ? B.blinds[tone] : B.dark, x0, y0, x1, spring);
+  if (o.high) rect("back", B.back, (o.down ?? pick < 0.3) ? B.blinds[tone] : B.dark, x0, y0, x1, spring);
   else if (o.shop || pick >= 0.62) rect("back", B.back, B.dark, x0, y0, x1, spring);
   else if (pick < 0.34) {
     const drop = spring - (spring - y0) * (0.3 + 0.7 * ((pick * 31) % 1));
@@ -216,7 +216,8 @@ const newWindowSink = () => ({ pos: [], nor: [], uv: [], col: [], ix: [], of: []
 //: One window's flat faces into its cell's two sinks.
 function buildWindowFaces(cell, wall, o) {
   const x = wall.x + wall.ux * o.u, z = wall.z + wall.uz * o.u, y = wall.y + o.v, trim = trimColour(o.frame || wall.frame), glassU = [o.u, o.u + o.w], glassV = [o.v, o.v + o.h];
-  const pick = random(Math.round(x * 10) * 1.7 + Math.round(z * 10) * 3.1 + Math.round(y * 10) * 7.3);
+  const own = random(Math.round(x * 10) * 1.7 + Math.round(z * 10) * 3.1 + Math.round(y * 10) * 7.3), pick = o.pick ?? own;
+  if (o.high) o.down = own < 0.3;   // (high on a tower: one blind for all of a shape, down in some)
   // (Wound to face out, whichever way along the wall runs.)
   const right = wall.uz * wall.nx - wall.ux * wall.nz < 0;
   for (const q of builtWindowFaces(o, pick)) {
@@ -250,6 +251,7 @@ function* buildAllWindows(want = null) {
     const walls = windowWallsBuilt(record);
     if (++n % 8 === 0) yield;
     if (!walls.length || !entry) continue;
+    dressWindows(record.id, walls.flatMap((w) => w.windows));   // (one design a window shape, all round the building)
     const C = BUILT_WINDOW.cell_m, key = `${Math.floor((entry.minX + entry.maxX) / 2 / C)}:${Math.floor((entry.minZ + entry.maxZ) / 2 / C)}`;
     if (!cells.has(key)) cells.set(key, { trim: newWindowSink(), glass: newWindowSink() });
     const cell = cells.get(key), from = [cell.trim.ix.length, cell.glass.ix.length];
