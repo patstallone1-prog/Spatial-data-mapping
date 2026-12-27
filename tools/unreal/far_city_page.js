@@ -48,6 +48,8 @@ for (const t of wanted) {
   const kindOf = new Map(["massing", "building", "road", "walk", "lawn", "paint", "yellow", "tactile"].map((k, i) => [t.materials[i], k]));
   for (const o of t.group.children) { const kind = kindOf.get(o.material) || "other"; if (["paint", "yellow", "tactile"].includes(kind) && near > 250) continue; await send(o, kind, t.id); }
 }
+const facade = wanted.find((t) => t.group && t.materials[1].map)?.materials[1].map?.image;   // (the houses' windows, the page's own picture)
+if (facade?.toDataURL) await fetch(`http://127.0.0.1:${port}/facade`, { method: "POST", mode: "no-cors", body: facade.toDataURL("image/png") });
 const land = [], bridges = [];
 K.scene.traverse((o) => { if (o.isMesh && o.userData?.surface === "nature_terrain" && o.userData.natureCoarse) land.push(o); if (o.name === "bridges") o.traverse((b) => { if (b.isMesh) bridges.push(b); }); });
 for (const o of land) await send(o, "land", "land"); for (const o of bridges) await send(o, "bridge", "bridges");

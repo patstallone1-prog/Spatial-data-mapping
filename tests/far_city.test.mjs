@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Piece, awayFrom, glb, outsideBuilt, readMesh, split } from "../tools/unreal/far_city.mjs";
+import { Piece, awayFrom, glb, outsideBuilt, readMesh, sea, shore, split } from "../tools/unreal/far_city.mjs";
 
 const v = (x, z, y = 1) => [x, y, z, 0.5, 0.5, 0.5, 0, 0];
 const area = (ts) => ts.reduce((s, [a, b, c]) => s + Math.abs((b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2])) / 2, 0);
@@ -39,3 +39,13 @@ test("a mesh from the page is read back", () => {
   const m = readMesh(Buffer.concat([Buffer.from(new Uint32Array([head.length, pad]).buffer), head, Buffer.alloc(pad), Buffer.from(f.buffer), Buffer.from(I.buffer)]));
   assert.equal(m.P[4], 4); assert.equal(m.C[0], 9); assert.deepEqual([...m.I], [0, 1, 2]);
 });
+
+test("open water is left to the sea's sheet, and a shore runs under it", () => {
+  const wet = (x, z) => [x, 0, z, 0.05, 0.1, 0.2, 0, 0], dry = (x, z) => [x, 2, z, 0.3, 0.4, 0.2, 0, 0];
+  assert.equal(shore([wet(0, 0), wet(1, 0), wet(0, 1)]), null);
+  const t = shore([wet(0, 0), dry(1, 0), dry(0, 1)]);
+  assert.equal(t[0][1], -3); assert.deepEqual(t[0].slice(3, 6), [0.3, 0.4, 0.2]); assert.equal(t[1][1], 2);
+  assert.equal(sea()[0][0][1], -0.6);
+});
+
+test("the sea faces up", () => { for (const [a, b, c] of sea().slice(0, 2)) assert.ok((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) > 0); });

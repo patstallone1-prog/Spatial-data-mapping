@@ -91,6 +91,23 @@ export function glb(piece, origin, name, material) {
   return Buffer.concat([out, ...parts]);
 }
 
+//: The land's own blue is where the map has water: a triangle all of it is left out (the sea is its
+//: own sheet, `sea`), and at a shore the wet corner goes under, so the land runs into the water.
+export const isWater = (v) => v[5] > v[3] * 1.25 && v[5] >= v[4] * 0.98;
+export const SEA = { y: -0.6, under_m: 3, reach_m: 60000, step_m: 4000 };
+export function shore(tri) {
+  const wet = tri.map(isWater);
+  if (wet.every(Boolean) && tri.every((v) => v[1] < 0.6)) return null;
+  const dry = tri.find((_, i) => !wet[i]);
+  return tri.map((v, i) => (wet[i] && dry && v[1] < 0.6 ? [v[0], v[1] - SEA.under_m, v[2], dry[3], dry[4], dry[5], v[6], v[7]] : v));
+}
+//: The sea past what is built, a flat sheet out to the horizon, a little under the bay's own waves.
+export function sea() {
+  const out = [], at = (x, z) => [x, SEA.y, z, 1, 1, 1, x / 100, z / 100], s = SEA.step_m;
+  for (let x = -SEA.reach_m; x < SEA.reach_m; x += s) for (let z = -SEA.reach_m; z < SEA.reach_m; z += s) out.push([at(x, z), at(x, z + s), at(x + s, z)], [at(x + s, z), at(x, z + s), at(x + s, z + s)]);
+  return out;
+}
+
 //: One mesh as the page sent it.
 export function readMesh(b) {
   const headLen = b.readUInt32LE(0), pad = b.readUInt32LE(4), head = JSON.parse(b.subarray(8, 8 + headLen).toString());
@@ -106,6 +123,7 @@ function receive(folder, port) {
     const got = [];
     q.on("data", (d) => got.push(d)); q.on("end", () => {
       if (q.url === "/mesh") { fs.writeFileSync(path.join(folder, `${String(k).padStart(5, "0")}.mesh`), Buffer.concat(got)); k += 1; }
+      if (q.url === "/facade") fs.writeFileSync(path.join(folder, "facade.png"), Buffer.from(Buffer.concat(got).toString().split(",")[1], "base64"));
       if (q.url === "/done") { fs.writeFileSync(path.join(folder, "done.json"), Buffer.concat(got)); setTimeout(() => process.exit(0), 200); }
       r.end();
     });
@@ -120,13 +138,18 @@ function pack(raw, out, tiles) {
     // (The road's paint and the footway's pads lie on the street's own colour: one material carries all but the houses, whose windows are a picture.)
     const material = m.kind === "building" ? "far_house" : m.kind === "land" ? "far_land" : "far_plain";
     for (let i = 0; i < m.I.length; i += 3) {
-      const tri = [0, 1, 2].map((q) => { const v = m.I[i + q]; return [m.P[v * 3], m.P[v * 3 + 1], m.P[v * 3 + 2], m.C[v * 3], m.C[v * 3 + 1], m.C[v * 3 + 2], m.U ? m.U[v * 2] : 0, m.U ? m.U[v * 2 + 1] : 0]; });
+      let tri = [0, 1, 2].map((q) => { const v = m.I[i + q]; return [m.P[v * 3], m.P[v * 3 + 1], m.P[v * 3 + 2], m.C[v * 3], m.C[v * 3 + 1], m.C[v * 3 + 2], m.U ? m.U[v * 2] : 0, m.U ? m.U[v * 2 + 1] : 0]; });
+      if (m.kind === "land" && !(tri = shore(tri))) continue;
       const x = (tri[0][0] + tri[1][0] + tri[2][0]) / 3, z = (tri[0][2] + tri[1][2] + tri[2][2]) / 3, away = awayFrom(x, z, list);
       if (away > KEEP_M[m.kind]) continue;
       const size = m.kind === "land" ? 8000 : m.kind === "bridge" ? 16000 : pieceM(away), key = `${material}_${size}_${Math.floor(x / size)}_${Math.floor(z / size)}`;
       for (const t of outsideBuilt(tri, built)) { if (!pieces.has(key)) pieces.set(key, { piece: new Piece(), size, material }); pieces.get(key).piece.add(t); counts[m.kind] = (counts[m.kind] || 0) + 1; }
     }
   }
+  const water = { piece: new Piece(), size: 8000, material: "far_sea" };
+  for (const tri of sea()) for (const t of outsideBuilt(tri, built)) water.piece.add(t);
+  pieces.set("far_sea_8000_0_0", water);
+  if (fs.existsSync(path.join(raw, "facade.png"))) fs.copyFileSync(path.join(raw, "facade.png"), path.join(out, "facade.png"));
   const rows = [];
   for (const [key, { piece, size, material }] of [...pieces].sort()) {
     if (!piece.I.length) continue;
