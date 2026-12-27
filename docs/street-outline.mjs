@@ -140,10 +140,10 @@ function noThorns(pts, world, C) {
     if (!pts.slice(i + 1, j).some((p, k) => dot(unit(sub(p, pts[i + k])), unit(sub(pts[i + k + 2], p))) < 0.6)) continue;
     const ring = pts.slice(i, j + 1), xs = ring.map((p) => p[0]), zs = ring.map((p) => p[1]);
     if (world.pads.some((pad) => pad.some((p) => inRing(...p, ring)))) continue;       // (a crossing lands on it)
-    let asked = 0, paved = 0;
-    for (let x = Math.min(...xs) + 0.1; x < Math.max(...xs); x += 0.3) for (let z = Math.min(...zs) + 0.1; z < Math.max(...zs); z += 0.3) if (inRing(x, z, ring)) { asked += 1; if (world.paved(x, z)) paved += 1; }
-    // (A refuge in it, between the halves of a crossing, is walk all the same: only scraps go.)
-    if (asked < 3 || paved > asked * 0.3 || paved * 0.09 > C.thorn_walk_m2) continue;
+    let asked = 0, paved = 0, own = 0;
+    for (let x = Math.min(...xs) + 0.1; x < Math.max(...xs); x += 0.3) for (let z = Math.min(...zs) + 0.1; z < Math.max(...zs); z += 0.3) if (inRing(x, z, ring)) { asked += 1; if (world.paved(x, z)) { paved += 1; if (!world.island(x, z)) own += 1; } }
+    // (A refuge in it, between the halves of a crossing, is walk all the same: only scraps go. A path over an island is no refuge.)
+    if (asked < 3 || paved > asked * 0.3 || own * 0.09 > C.thorn_walk_m2) continue;
     world.thorns?.push(ring); world.road.push([ring]);
     pts = [...pts.slice(0, i + 1), ...pts.slice(j)];
     i = Math.max(-1, i - 3);

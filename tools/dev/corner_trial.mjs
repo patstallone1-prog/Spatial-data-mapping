@@ -32,7 +32,7 @@ const letDown = (x, z, y) => { let low = y; for (const d of lows.get(lk(x, z)) |
 //: Where a surface is, by 5 cm: a bit a cell, a sheet a tile.
 const C = 0.05, SHEET = 5000, sheet = () => { const m = new Map(), at = (i, j) => `${Math.floor(i / SHEET)}:${Math.floor(j / SHEET)}`, bit = (i, j) => (i - Math.floor(i / SHEET) * SHEET) * SHEET + j - Math.floor(j / SHEET) * SHEET;
   return { add: (i, j) => { const k = at(i, j); let b = m.get(k); if (!b) m.set(k, b = new Uint8Array(SHEET * SHEET / 8)); const n = bit(i, j); b[n >> 3] |= 1 << (n & 7); }, has: (x, z) => { const i = Math.floor(x / C), j = Math.floor(z / C), b = m.get(at(i, j)); if (!b) return false; const n = bit(i, j); return Boolean(b[n >> 3] & (1 << (n & 7))); } }; };
-const raster = { walk: sheet(), road: sheet(), lot: sheet() };
+const raster = { walk: sheet(), road: sheet(), lot: sheet(), island: sheet() };
 const fill = (set, p) => {
   const [ax, , az, bx, , bz, cx, , cz] = p, den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(den) < 1e-9) return;
   for (let i = Math.floor(Math.min(ax, bx, cx) / C); i <= Math.floor(Math.max(ax, bx, cx) / C); i += 1) for (let j = Math.floor(Math.min(az, bz, cz) / C); j <= Math.floor(Math.max(az, bz, cz) / C); j += 1) {
@@ -63,7 +63,7 @@ for (const key of wanted) {
       for (const k of [1, 4, 7]) p[t + k] = surface === "kerb" && Math.max(p[t + 1], p[t + 4], p[t + 7]) - low > 0.02 ? ROAD + Math.min(0.126, p[t + k] - low) : flat(surface, p[t + k]);
       if (/^(walk|walk_narrow|kerb|tactile_warning)$/.test(surface)) for (const k of [0, 3, 6]) if (p[t + k + 1] > ROAD + 0.03) p[t + k + 1] = letDown(p[t + k], p[t + k + 2], p[t + k + 1]);
       const q = p.slice(t, t + 9);
-      if (/^walk(_narrow)?$/.test(surface)) fill(raster.walk, q); else if (surface === "road") fill(raster.road, q); else if (/^(plaza|parking_lot|yard|lawn|backyard|front_walk|service_yard|neutral_ground|inferred:)/.test(surface)) fill(raster.lot, q);
+      if (/^walk(_narrow)?$/.test(surface)) fill(raster.walk, q); else if (surface === "median") fill(raster.island, q); else if (surface === "road") fill(raster.road, q); else if (/^(plaza|parking_lot|yard|lawn|backyard|front_walk|service_yard|neutral_ground|inferred:)/.test(surface)) fill(raster.lot, q);
     }
     if (["walk", "walk_narrow", "kerb", "road", "tactile_warning", "crossing", "crossing_edges", "marking"].includes(surface)) meshOf(surface, p); else rest.push([surface, p]);
   }
@@ -89,7 +89,7 @@ const page = {
   KERB_RULES: { ramps: RAMPS,
     drops: D.drops.map(([x, z, ox, oz, half, depth]) => { const w = half + depth + 0.6; return { x, z, ox, oz, half, depth, minX: x - w, maxX: x + w, minZ: z - w, maxZ: z + w }; }) },
   tactilePadFrames: D.pads, pavementCornerLaid: new Map(), BRIDGE_LIFTS: new Map(),
-  legInner: () => 0, streetLawnAt: (x, z) => raster.lot.has(x, z), surveyedIslandAt: (x, z) => ISLANDS.some((c) => Math.hypot(c.x - x, c.z - z) < 0.01),
+  legInner: () => 0, streetLawnAt: (x, z) => raster.lot.has(x, z), surveyedIslandAt: (x, z) => raster.island.has(x, z) || ISLANDS.some((c) => Math.hypot(c.x - x, c.z - z) < 0.01),
   isUnmarkedService: () => false, isUndergroundWay: () => false, isRoadTunnel: () => false, buildingAt: () => false,
   pavementSurfaceAt: (x, z) => (raster.walk.has(x, z) ? WALK : null), stampPavedRing: () => {},
   insideCarriageway: WAYS.lanes ? onLane : (x, z) => raster.road.has(x, z) && !raster.walk.has(x, z),

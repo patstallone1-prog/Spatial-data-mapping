@@ -270,8 +270,9 @@ test("a corner between two walks is laid only where one is missing: a wide old w
 test("a refuge between a street's two roadways stays, though the wedge of ground it stands in is road", () => {
   // As at (-350, 21), Van Ness: 3.4 m between the roadways, 30 m long; only the first 4 m, between the crossing's halves, are paved.
   const roads = [[[-5.7, 0, 4], [-5.7, 60, 4]], [[5.7, 0, 4], [5.7, 60, 4]], [[-40, -3, 5], [40, -3, 5]]], edges = roadwayRings(clip, roads, [], [0, 0]);
-  const run = (paved) => { const world = { pads: [], ramps: [], road: edges.road, roads, bulbs: [], clip, strips: [], thorns: [], paved, island: () => false, onKerb: () => false, opening: () => false, lane: () => false, walkDepth: () => 3 };
+  const run = (paved, island = () => false) => { const world = { pads: [], ramps: [], road: edges.road, roads, bulbs: [], clip, strips: [], thorns: [], paved, island, onKerb: () => false, opening: () => false, lane: () => false, walkDepth: () => 3 };
     for (const { line, closed } of outlineLines(edges)) planLine(line, closed, world, OUTLINE, {}); return world.thorns.some((ring) => inShapes(0, 4, [[ring]])); };
   assert.ok(run(() => false), "bare ground there is road");
   assert.ok(!run((x, z) => Math.abs(x) < 1.7 && z > 2 && z < 6.5), "the refuge is not");
+  assert.ok(run((x, z) => Math.abs(x) < 1.7 && z > 2 && z < 6.5, (x) => Math.abs(x) < 1.7), "a path over an island is no refuge");
 });
