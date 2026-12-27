@@ -18,27 +18,42 @@ area, while the volume that holds them stayed that of the first area: 1,500 m sq
 Now the textures are sized once for the whole city (`ground_setup.fit_volumes`), the height's point is under half the
 5 cm read, and a batch of tiles leaves them alone (`tests/test_unreal_ground_layers.py`).
 
-## 2. Corners (the page, so the website and Unreal)
+## 2. One outline for the street (the page, so the website and Unreal)
 
-*Module 19, `docs/street-corners.mjs`.*
+*Module 19, `docs/street-outline.mjs`. Counted on a flat test ground; the real page and Unreal are still to be seen.*
 
 A corner was what nine builders left: two walks, two kerbs, a square, a closing, strips, and two ramps with their
 flares, each ended by its own rule. Where the rules disagreed a wedge of walk stood in the road, the kerb ended a metre
-or more short, and the ramps showed their sides.
+or more short, and the ramps showed their sides. A first try planned each corner from two straight kerb lines. It could
+not do a bend, a fork, an island or the waterfront, and left almost half the places as they were; it is gone.
 
-Now, with all of it laid and let down and the ground still flat, each corner is planned from its two kerb lines as
-drawn. What was laid there is cut out along the plan's outline, and one piece is laid:
+Now one rule makes them all. With everything laid and let down and the ground still flat, about each junction:
 
-- one pavement, as deep as each street's walk, going out along each street past the last ramp;
-- one kerb from one street round into the other, turned as widely as the crossings' pads leave room for, up to 3 m,
-  and pressed down flush where a ramp or a driveway lets it down;
-- the road in the tip the turn leaves, and one gutter strip round with the kerb.
+1. **The outline.** The roads there, each as wide as its street is drawn along its length, are made one shape. Kerb
+   extensions are taken out of it. The shape's edge is the outline. Steps in a street's width up to 1.6 m become a 3 m
+   taper, and wrinkles under 12 cm go. A thorn of ground between two roads, with no walk on it, is roadway.
+2. **The turns.** Every corner of the outline is rounded to 3 m, or tighter where a crossing's pads or a short side
+   leave less room. A round never takes more than 3 m off a corner, so a sharp nose is turned tightly, not cut off.
+3. **One curve for all.** The gutter is a band inside the outline, the kerb stands on it, the walk is a band behind it as
+   deep as the street's walk. So there is no gap between them, whatever the angle.
+4. **Ramps** are made anew under each pad, square to the new kerb, and the kerb is pressed down flush there.
+5. **The joints.** A piece runs on until the street's own kerb is seen within 10 cm of the outline with walk behind it.
+6. **What is missing** along the outline is closed too: a walk with no kerb gets one, and a hole of up to 11 m in a walk
+   is filled, unless a lane or a driveway goes in there.
+7. A small island people cross to is paved whole. A larger one is a block like any other.
 
-A corner is left as it was laid, and counted with the reason, when its kerbs are not two straight lines, it is an
-island's, a deck's or a driveway's, a third street crosses it, or it would meet a corner already laid
+No walk is made where there was none: a piece needs walk along 30% of it. A place left alone is counted with its reason
 (`window.kerbsideStreetCorners()`).
 
-`tools/dev/corner_audit.py` measures every corner from its kerb lines alone, so old and new are held to one test.
+**The strip before the lots** (`lotStrips`). The walk often ended about a metre short of the paved lot behind it, with
+only the low ground 15 cm down between. A gap of 0.25 to 1.5 m is paved up to the lot; a wider one is a yard and stays.
+
+**Order.** The page is one long script, and a step that reads a constant declared further down stops there. That cost a
+whole export once. `tools/dev/page_order.mjs` finds such reads (`tests/page_order.test.mjs`).
+
+**Counting.** `tools/dev/edge_audit.py` measures every place where the road's edge turns, along that edge: walk in the
+road, pads in the road, kerb missing, low ground behind the kerb, steps. Old and new are held to the same edge.
+`tools/dev/corner_audit.py` is the first measure, from two straight kerb lines, and knows only plain corners.
 
 ## 3. Drains
 
@@ -49,7 +64,7 @@ The data's point is a hint, good to a few metres. The rule:
 1. A drain belongs to the nearest kerb within 8 m. One in the road with no kerb is not built. A yard's or a lot's drain
    stays where it is mapped.
 2. It stands in the gutter against the kerb, where 1.5 m of kerb is whole and straight: no ramp, driveway, crossing,
-   tree pit's edge or sign post, and never in the turn of a corner.
+   tree pit's edge or sign post, and never in a turn of the outline.
 3. It may be moved up to 12 m along its kerb. Near a corner both streets' gutters are asked. The nearest place wins,
    with the lower gutter preferred: a metre of fall is worth 8 m of move, 6 m at most.
 4. Two on one kerb within 3 m are one.
