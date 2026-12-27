@@ -94,10 +94,13 @@ test("the walk is carried back to the lot behind it, over a strip and not over a
 });
 
 test("a kerb extension stays: the walk stands out into the road by its bulb, the kerb round it", () => {
-  const K = [3, 5], bulbs = bulbRings(K, [{ dir: [0, 1], into: [1, 0], bulb: 2, run: 5 }, { dir: [1, 0], into: [0, 1], bulb: 0, run: 5 }]);
-  assert.equal(bulbs.length, 1);
-  const rings = roadwayRings(clip, [0, 90, 180, 270].map((d) => arm(d)), [], [0, 0], OUTLINE, [], bulbs);
+  const K = [3, 5], sides = [{ dir: [0, 1], into: [1, 0], bulb: 2, run: 5 }, { dir: [1, 0], into: [0, 1], bulb: 0, run: 5 }];
+  assert.equal(bulbRings(K, sides).length, 1);
+  const rings = roadwayRings(clip, [0, 90, 180, 270].map((d) => arm(d)), [], [0, 0], OUTLINE, [], [{ K, sides }]);
   assert.ok(!inShapes(3.5, 7, rings.road) && inShapes(2.5, 7, rings.road) && inShapes(3.5, 14, rings.road) && !inShapes(5.5, 14, rings.road));
+  // The road drawn wider than the extension was measured: no slot of it is left between the two.
+  const wide = roadwayRings(clip, [0, 90, 180, 270].map((d) => arm(d, d === 90 ? 6.5 : 5)), [], [0, 0], OUTLINE, [], [{ K, sides }]);
+  assert.ok(![3.5, 4.5, 5.2, 5.8, 6.3].some((x) => inShapes(x, 7, wide.road)) && inShapes(6, 14, wide.road));
 });
 
 test("no round takes more off a corner than the corner's radius, however sharp the nose", () => {

@@ -50,15 +50,17 @@ export function roadRing(points) {
 /**
  * A corner's kerb extension as the ground it takes from the road: ``K`` where the two kerb lines meet as they stand at
  * the corner, ``sides`` [{ dir: along the street, into: into the block, bulb: how far its kerb stands out there, run: how
- * far along }] each. Convex rings; none where neither side stands out.
+ * far along }] each. Convex rings; none where neither side stands out. Each reaches in to where the road ends
+ * (``onRoad``), or a slot of road is left between the extension and its block; not where no end is near.
  */
-export function bulbRings(K, sides) {
-  return sides.filter((s) => s.bulb > 0.3).map(({ dir, into: n, bulb, run }) => { const d = bulb + 0.3; return hull([K, add(K, dir, run), add(add(K, dir, run + d), n, d), add(K, n, d)]); });
+export function bulbRings(K, sides, onRoad = () => false) {
+  const deep = (dir, n, run) => Math.max(0, ...[0.35, 0.6, 0.85].map((t) => { let d = 0; for (let k = 0.3; k < 9; k += 0.1) { if (onRoad(...add(add(K, dir, run * t), n, k))) d = k; else if (d) return d; } return 0; }));
+  return sides.filter((s) => s.bulb > 0.3).map(({ dir, into: n, bulb, run }) => { const d = Math.max(bulb, deep(dir, n, run)) + 0.3; return hull([K, add(K, dir, run), add(add(K, dir, run + d), n, d), add(K, n, d)]); });
 }
 //: The union of the roads within ``reach`` of ``at``: rings of the roadway's edge, the road on their left hand, clipped to
 //: a square (``edge``: whether a side of a ring is the square's own).
 //: ``rings``: road already joined into shapes, [ring, hole...] each (tools/dev/corner_trial.mjs).
-//: ``bulbs``: kerb extensions, taken out of it.
+//: ``bulbs``: kerb extensions [{ K, sides }], taken out of it.
 export function roadwayRings(clip, roads, nodes, at, C = OUTLINE, rings = [], bulbs = []) {
   const R = C.reach_m, box = [[at[0] - R, at[1] - R], [at[0] + R, at[1] - R], [at[0] + R, at[1] + R], [at[0] - R, at[1] + R]], parts = [];
   const near = (p, q, h) => Math.max(p[0], q[0]) + h > box[0][0] && Math.min(p[0], q[0]) - h < box[1][0] && Math.max(p[1], q[1]) + h > box[0][1] && Math.min(p[1], q[1]) - h < box[2][1];
@@ -74,8 +76,8 @@ export function roadwayRings(clip, roads, nodes, at, C = OUTLINE, rings = [], bu
   for (const poly of rings) if (poly[0].some((p) => Math.hypot(p[0] - at[0], p[1] - at[1]) < R * 2.5)) parts.push(poly);
   if (!parts.length) return [];
   const snap = (r) => r.map((p) => [Math.round(p[0] * 1000) / 1000, Math.round(p[1] * 1000) / 1000]);
-  const taken = bulbs.filter((r) => Math.hypot(r[0][0] - at[0], r[0][1] - at[1]) < R * 1.5).map((r) => [snap(r)]);
   let got = clip.intersection(clip.union(...parts.map((p) => p.map(snap))), [snap(box)]);
+  const whole = got, taken = bulbs.filter(({ K }) => Math.hypot(K[0] - at[0], K[1] - at[1]) < R * 1.5).flatMap(({ K, sides }) => bulbRings(K, sides, (x, z) => inShapes(x, z, whole))).map((r) => [snap(r)]);
   if (taken.length) got = clip.difference(got, ...taken);
   const found = [];
   for (const poly of got) poly.forEach((ring, k) => {

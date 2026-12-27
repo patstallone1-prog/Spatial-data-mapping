@@ -78,16 +78,19 @@ function laid(i, j, surface) {
   for (const p of head.parts) { if (surface.test(p.surface)) for (let t = at; t < at + p.triangles * 9; t += 9) { const q = [0, 3, 6].map((k) => [A[t + k] / 1000 + i * 250, A[t + k + 2] / 1000 + j * 250]), xs = q.map((w) => w[0]), zs = q.map((w) => w[1]); for (let u = Math.floor(Math.min(...xs) / 2); u <= Math.floor(Math.max(...xs) / 2); u += 1) for (let v = Math.floor(Math.min(...zs) / 2); v <= Math.floor(Math.max(...zs) / 2); v += 1) { const k = `${u}:${v}`; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(q); } } at += p.triangles * 9; }
   return grid;
 }
-const onRoad = covers(/^road$/), onWalk = covers(/^walk(_narrow)?$/), bulbs = [];
+// (As far along as a walk still lies over the road half a metre and a metre in.)
+const runs = (dir, into, e) => { const [c, over] = [spot.c, (d) => [0.5, 1].every((k) => { const p = [c.x + dir[0] * d + into[0] * k, c.z + dir[1] * d + into[1] * k]; return onWalk(...p) && onRoad(...p); })]; while (e < 25 && over(e)) e += 0.25; return e; }, spot = {};
+const onRoad = covers(/^road$/), onWalk = covers(/^walk(_narrow)?$/), bulbs = Object.assign([], { rings: [] });
 for (const c of [...D.corners].sort((a, b) => Math.floor(a.x / 250) - Math.floor(b.x / 250) || a.z - b.z)) {
   if (c.island || !existsSync(resolve(from, `ground_${Math.floor(c.x / 250)}_${Math.floor(c.z / 250)}.bin.gz`))) continue;
+  spot.c = c;
   const sides = [[c.a, c.b], [c.b, c.a]].map(([l, o]) => {
     const dir = [l.dx, l.dz], s = Math.sign(-l.dz * o.dx + l.dx * o.dz) || 1, into = [-l.dz * s, l.dx * s];
     const depth = [1.5, 2.5, 3.5].map((t) => { let d = 0; for (let k = 0.2; k < 4.5; k += 0.1) { const p = [c.x + dir[0] * t + into[0] * k, c.z + dir[1] * t + into[1] * k]; if (!onWalk(...p)) return 0; if (onRoad(...p)) d = k; else break; } return d; }).sort((a, b) => a - b)[1];
-    return { dir, into, bulb: depth > 0.8 ? depth : 0, run: Math.max(4, Math.min(12, (l.laid?.cut || 0) - l.at)) };
+    return { dir, into, bulb: depth > 0.8 ? depth : 0, run: runs(dir, into, Math.max(4, Math.min(12, (l.laid?.cut || 0) - l.at))) };
   });
-  bulbs.push(...bulbRings([c.x, c.z], sides));
+  if (sides.some((s) => s.bulb)) { bulbs.push({ K: [c.x, c.z], sides }); bulbs.rings.push(...bulbRings([c.x, c.z], sides, onRoad)); }
 }
 console.log(JSON.stringify({ bulbs: bulbs.length }));
-writeFileSync(resolve(from, "roads.json"), JSON.stringify({ bulbs, roads, nodes: [...ends.values()].filter((e) => e.n > 1).map((e) => [...e]), rings }));
+writeFileSync(resolve(from, "roads.json"), JSON.stringify({ bulbs, bulb_rings: bulbs.rings, roads, nodes: [...ends.values()].filter((e) => e.n > 1).map((e) => [...e]), rings }));
 console.log(JSON.stringify({ roads: roads.length, places: places.length, rings: rings.length, failed: bad }));

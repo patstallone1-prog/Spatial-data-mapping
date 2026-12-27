@@ -36,7 +36,7 @@ class Roads:
         self.lines = [np.array(r, float) for r in d["roads"] if len(r) > 1]
         self.nodes = [n for n in d["nodes"]]
         self.rings = [[np.array(r, float) for r in poly] for poly in d["rings"]]
-        self.bulbs = [np.array(r, float) for r in d.get("bulbs", [])]
+        self.bulbs = [np.array(r, float) for r in d.get("bulb_rings", [])]
         self.boxes = [(l[:, 0].min() - l[:, 2].max(), l[:, 1].min() - l[:, 2].max(), l[:, 0].max() + l[:, 2].max(), l[:, 1].max() + l[:, 2].max()) for l in self.lines]
         self.ring_boxes = [(p[0][:, 0].min(), p[0][:, 1].min(), p[0][:, 0].max(), p[0][:, 1].max()) for p in self.rings]
 
