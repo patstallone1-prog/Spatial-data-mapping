@@ -10,10 +10,24 @@
  },
  "sources": [
   {
-   "asset": "grass_bermuda_01"
+   "source": "Poly Haven",
+   "asset": "grass_bermuda_01",
+   "name": "Grass Bermuda 01",
+   "page": "https://polyhaven.com/a/grass_bermuda_01",
+   "authors": {
+    "Rico Cilliers": "All"
+   },
+   "license": "CC0-1.0"
   },
   {
-   "asset": "grass_medium_02"
+   "source": "Poly Haven",
+   "asset": "grass_medium_02",
+   "name": "Grass Medium 02",
+   "page": "https://polyhaven.com/a/grass_medium_02",
+   "authors": {
+    "Rico Cilliers": "All"
+   },
+   "license": "CC0-1.0"
   }
  ]
 }

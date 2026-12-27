@@ -58,6 +58,9 @@ def lint_owned(path: str) -> bool:
 RULES = [
     # The people's script and its voices: built from tools/npc-voices into docs/city.
     (["tools/npc-voices/**"], ["tests/npc_script.test.mjs"]),
+    # The near grass's sheet and the walls' weather and scans, and the sheets that show them.
+    (["tools/materials/grass_tufts.py", "docs/textures/grass/**", "docs/grass-sheet.html"], ["tests/test_connector_grass_locomotion.py", "tests/test_unreal_grass.py"]),
+    (["tools/materials/wall_weather.py", "docs/textures/walls/**", "docs/building-sandbox.html"], ["tests/wall_relief.test.mjs"]),
     # Tools run by hand, which their tests run as programs: no import names them.
     (["tools/spawn-kit/trade*.mjs", "tools/city/name_kinds.mjs", "tools/dev/build_store_pieces.mjs", "tools/dev/draw_store.mjs",
       "tools/dev/store_*.mjs", "scripts/officer_senses.mjs"], ["tests/test_offline_tools.py"]),
@@ -87,7 +90,7 @@ RULES = [
     ),
     # What the surfaces are made of in Unreal, and the streets' lines laid as splines.
     (
-        ["tools/unreal/skins.py", "tools/unreal/material_flags.py", "tools/unreal/relief_pictures.mjs", "tools/unreal/textures/**",
+        ["tools/unreal/skins.py", "tools/unreal/check_shaders.py", "docs/textures/walls/**", "tools/unreal/material_flags.py", "tools/unreal/relief_pictures.mjs", "tools/unreal/textures/**",
          "tools/unreal/surfaces_setup.py", "tools/unreal/ground_setup.py", "tools/unreal/street_lines*", "tools/unreal/export_tiles.mjs",
          "tools/unreal/pavement_seams.mjs", "tools/unreal/unpack_models.mjs",
          "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/*/KerbsideStreetLines.*"],
