@@ -18,6 +18,8 @@ export const TURN = {
   scrap_m: 1.6,     // shorter pieces between two runs belong to the turn
   reach_m: 7,       // how far from the line across the walk a turn says whose squares are whose
   corner_m: 7,      // two streets' walks meet at a corner: their ends no further apart than this
+  butt_m: 6,        // one street's walk drawn as two, end to end: the ends no further apart than this
+  butt_off_m: 1.6,  // ... and their kerbs no further out of line
   stretch: 0.18,    // squares between two turns are drawn out or in by up to this, so that whole ones fit
   most: 4095,
 };
@@ -158,6 +160,12 @@ export function layWalks(lines, grids, T = TURN) {
   const pairs = [];
   for (const e of ends) for (let i = -1; i <= 1; i += 1) for (let j = -1; j <= 1; j += 1) for (const f of cells.get(key(e.back[0] + i * cell, e.back[1] + j * cell)) || []) {
     if (f.line <= e.line) continue;
+    // End to end: the one walk goes on in the other (each in its own frame, their squares cut into one another).
+    if (dot(e.out, f.out) < -0.8) {
+      const g = [f.kerb[0] - e.kerb[0], f.kerb[1] - e.kerb[1]], away = Math.hypot(f.p[0] - e.p[0], f.p[1] - e.p[1]), side = (q) => cross(q.out, [q.kerb[0] - q.back[0], q.kerb[1] - q.back[1]]) > 0;
+      if (away <= T.butt_m + Math.abs(e.w - f.w) / 2 && Math.abs(cross(e.out, g)) <= T.butt_off_m && side(e) !== side(f)) pairs.push({ e, f, butt: true, far: away });
+      continue;
+    }
     const K = meet(e.back, e.out, f.back, f.out);
     if (!K) continue;
     // (Out of each end's way: how far on the corner lies, and that both kerbs are on its outside.)
@@ -167,14 +175,16 @@ export function layWalks(lines, grids, T = TURN) {
   }
   pairs.sort((p, q) => p.far - q.far);
   const taken = new Set();
-  for (const p of pairs) { if (taken.has(p.e) || taken.has(p.f)) continue; taken.add(p.e); taken.add(p.f); links.push({ a: p.e.r, b: p.f.r, corner: p }); }
+  for (const p of pairs) { if (taken.has(p.e) || taken.has(p.f)) continue; taken.add(p.e); taken.add(p.f); links.push(p.butt ? { a: p.e.r, b: p.f.r, butt: p } : { a: p.e.r, b: p.f.r, corner: p }); }
   // Each link seen from the walk that starts at it.
   const seen = (l, r) => {
     if (l.corner) {
       const g = l.corner.e.r === r ? l.corner.e : l.corner.f, n = [g.kerb[0] - g.back[0], g.kerb[1] - g.back[1]], u = [-g.out[0], -g.out[1]], a = dot(n, u), x = [n[0] - u[0] * a, n[1] - u[1] * a], w = Math.hypot(...x) || 1;
       return { u, inner: l.corner.K, n: [x[0] / w, x[1] / w], w };
     }
-    const s = l.b === r ? 1 : -1, u = [r.u[0] * s, r.u[1] * s], o = l.b === r ? l.a.u : l.b.u.map((v) => -v), L = l.line.left[l.at], R = l.line.right[l.at];
+    const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], ends = l.butt && (l.butt.f.r === r ? [l.butt.e, l.butt.f] : [l.butt.f, l.butt.e]);
+    const s = l.b === r ? 1 : -1, u = ends ? ends[1].out.map((v) => -v) : [r.u[0] * s, r.u[1] * s], o = ends ? ends[0].out : l.b === r ? l.a.u : l.b.u.map((v) => -v);
+    const L = ends ? mid(ends[0].kerb, ends[1].kerb) : l.line.left[l.at], R = ends ? mid(ends[0].back, ends[1].back) : l.line.right[l.at];
     // (The inside of the turn is the side the walk turns to.)
     const to = cross(o, u) > 0 ? [-u[1], u[0]] : [u[1], -u[0]], inner = dot(L, to) > dot(R, to) ? L : R;
     return { u, inner, n: [-to[0], -to[1]], w: Math.max(0.6, Math.abs(dot([L[0] - R[0], L[1] - R[1]], to))) };

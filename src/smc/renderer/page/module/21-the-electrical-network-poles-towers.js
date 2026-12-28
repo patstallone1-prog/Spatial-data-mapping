@@ -2439,7 +2439,7 @@ function kerbPostNear(x, z, r) {
 //: drawn as before.
 const GUTTER_TRUTH_REACH_M = 1.5;
 //: How much darker than the walk the strip along the kerb is (its material's tint over the walk's concrete).
-const GUTTER_TINT = 0xb8b6b2;
+const GUTTER_TINT = 0x918d87;
 function gutterInPhotograph(x, z) {
   const rows = IMAGERY_TRUTH?.gutters;
   if (!Array.isArray(rows)) return true;

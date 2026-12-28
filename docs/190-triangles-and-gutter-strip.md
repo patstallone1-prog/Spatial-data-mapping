@@ -29,6 +29,11 @@ A walk had one frame for its whole length, so past a bend its squares ran askew 
 - Two streets' walks at a block's corner get one the same way (`layWalks`). Streets square to one another
   need none. The point is on the house side or the kerb side, whichever makes the triangle open away from
   the walk it starts.
+- One street's walk mapped as two, end to end (`butt_m`), is one walk: the next goes on in the last one's
+  frame, or from a triangle where it bends. Each used to keep its own lines, and by a drain on Marina's
+  west side they cut into one another in steps (seen in game, 2026-12-28). On the real walks (76 km) the
+  places where a walk's squares change frame with no joint fell from 313 to 238; those left are mostly
+  small cut-off corners and walks mapped twice over.
 - Between two triangles the squares are drawn out or in by up to 18% so that whole ones fit.
 
 It is done in the walk's shader (`turnPars`), so there is no new geometry and every surface laid there (a

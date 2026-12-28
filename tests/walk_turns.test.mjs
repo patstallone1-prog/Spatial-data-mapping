@@ -79,3 +79,18 @@ test("the shader is handed what the module works out: four texels a turn, one or
   assert.match(glsl, /mod\(turns, 4096\.0\)/); assert.match(glsl, /kbSwRow\(k \* 4 \+ \(first \? 2 : 3\)\)/); assert.match(glsl, /if \(off <= KB_SW_REACH\)/);
   assert.match(M02, new RegExp(`#define KB_SW_REACH ${TURN.reach_m.toFixed(1).replace(".", "\\.")}`));
 });
+
+test("one street's walk drawn as two: their squares meet, straight or at a bend", () => {
+  // (Fillmore end of the Marina, 2026-12-28: two walks 4.3 degrees apart, end to end, each on its own lines.)
+  const line = (x0, z0, deg, L, w = 5) => { const u = [Math.cos(deg * Math.PI / 180), Math.sin(deg * Math.PI / 180)], n = [-u[1], u[0]], at = (s, k) => [x0 + u[0] * s + n[0] * k, z0 + u[1] * s + n[1] * k];
+    return { c: [at(0, 0), at(L, 0)], left: [at(0, w / 2), at(L, w / 2)], right: [at(0, -w / 2), at(L, -w / 2)], street: 1, under: false }; };
+  const bend = layWalks([line(0, 0, 0, 20), line(23, 0.3, 6, 20)], []);
+  assert.equal(bend.turns.length, 1);
+  assert.ok(bend.turns[0].P[0] > 18 && bend.turns[0].P[0] < 25);
+  // Nearly in line: the one frame goes on, with no triangle.
+  const on = layWalks([line(0, 0, 0, 20), line(23, 0.3, 2, 20)], []);
+  assert.equal(on.turns.length, 0); assert.equal(on.runs[0].F, on.runs[1].F);
+  // The other side of the street, or too far on: not the same walk.
+  assert.equal(layWalks([line(0, 0, 0, 20), line(40, 0, 6, 20)], []).turns.length, 0);
+  assert.equal(layWalks([line(0, 0, 0, 20), line(23, 4, 6, 20)], []).turns.length, 0);
+});

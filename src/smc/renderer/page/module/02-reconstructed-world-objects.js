@@ -1945,7 +1945,7 @@ NEAR_SURFACE.concreteWeather ||= {
   pebble: { cell_m: 0.017, r_m: [0.0022, 0.006], share: [0.32, 0.58], light: 0.17, dark: 0.22 }, sand: 0.09,
   // The gutter strip's mix: its stones and sand so many times as marked as the walk's, and a grain of its own a
   // centimetre across (``grain``), with dark grit in it (``grit``), which still shows from standing height.
-  coarse: { stones: 1.9, sand: 2.2, grain: 0.3, grit: 0.4 },
+  coarse: { stones: 2.3, sand: 2.7, grain: 0.42, grit: 0.5 },
   // (A curb or an apron: one pour, a shade darker than the walk; its faces streaked.)
   lip_tone: 0.93, face_streak: 0.2,
   // By place: under a tree's crown, by a wall, along the walk's middle where feet go (less
