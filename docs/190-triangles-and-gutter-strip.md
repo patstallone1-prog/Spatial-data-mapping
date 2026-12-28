@@ -82,3 +82,8 @@ that comes to another walk on it, now takes theirs: the squares run straight thr
   real walks (76 km) that leaves 39 places where the squares change without a joint, against 238 in the browser.
 - **The strip**: `ground_setup.py` gives it the kerb's pour in a coarser mix, darker (`COARSE_SHARE`), as the page does. `COARSE_TINT` is the colour the strip has in an export, not `GUTTER_TINT`:
   worked out from the wrong one it came out paler than the walk.
+- **Holes** (`tools/unreal/pavement_holes.py`): where two walks go round a corner by different rules a piece between them may be laid by
+  neither, and the bare base shows a foot down. Looked for from above in the finished tiles; closed level with the pavement round it.
+  Soil with nothing over it is a bed and stays. The browser's city still has them.
+- **Without a new export** (`tools/unreal/recut_squares.mjs`): a finished export's squares cut again when only the rule has changed, from
+  the page's walks saved as JSON, with those holes closed. Give the patch a new `--name`: the importer keeps the models it has under an old one.

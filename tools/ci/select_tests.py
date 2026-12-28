@@ -113,6 +113,8 @@ RULES = [
     ),
     # The street trees and the pavement's squares, on their way to Unreal (docs/189, docs/190).
     (["tools/unreal/quixel_*", "tools/unreal/world_points.mjs", "docs/megascans-trees.mjs", "tools/unreal/check_shaders.py"], ["tests/test_unreal_quixel_trees.py", "tests/unreal_quixel_trees.test.mjs"]),
+    (["tools/unreal/pavement_holes.py", "tools/unreal/recut_squares.mjs", "tools/unreal/pavement_squares.mjs", "docs/walk-turns.mjs",
+      "src/smc/renderer/page/module/02-reconstructed-world-objects.js"], ["tests/test_unreal_pavement_holes.py"]),
     (["tools/unreal/pavement_squares.mjs", "docs/walk-turns.mjs", "tools/unreal/export_tiles.mjs"], ["tests/unreal_pavement_squares.test.mjs", "tests/concrete_cracks.test.mjs"]),
     (
         ["tools/unreal/**", "unreal/**"],
