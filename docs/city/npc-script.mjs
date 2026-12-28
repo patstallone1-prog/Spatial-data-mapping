@@ -52,7 +52,7 @@
 
 import { hash32 } from "./people.mjs";
 
-let SCRIPT = null, VOICES = null, CLIPS = new Map();
+let SCRIPT = null, VOICES = null, CLIPS = new Map(), PLAYERS = [];
 const PACK_META = new Map();
 export const JAW_FPS = 25;
 export const TONE_FAMILIES = ["reserved", "warm", "direct", "expressive"];
@@ -61,16 +61,17 @@ export function setScript(script) { SCRIPT = script; }
 //: Whether the script has been handed over (the world's texts keep to the rules' words until it is).
 export const scriptReady = () => Boolean(SCRIPT);
 export function setVoices(index) {
-  VOICES = index;
+  VOICES = index; PLAYERS = Object.keys(index?.voices || {}).filter((k) => index.voices[k].player);
   CLIPS = new Map();
   for (const pack of index?.packs || []) addClips(pack);
 }
 //: A pack of the index, or of a split-off part of it: {name, voice, ids: [], at: [start, length, ...]}.
 export function addClips(pack) {
+  const moments = pack.moments;          // (one for all of them, or one each)
   pack.ids.forEach((id, i) => {
     let by = CLIPS.get(id);
     if (!by) CLIPS.set(id, (by = {}));
-    by[pack.voice] = { pack: pack.name, start: pack.at[2 * i], length: pack.at[2 * i + 1] };
+    by[pack.voice] = { pack: pack.name, start: pack.at[2 * i], length: pack.at[2 * i + 1], ...(moments ? { moment: Array.isArray(moments) ? moments[i] : moments } : {}) };
   });
 }
 export function addPackMeta(name, meta) { PACK_META.set(name, meta); }
@@ -97,6 +98,9 @@ export function temperOf(p = {}) {
   if (p.mood === "chatty" && hash32(String(p.id), "chatty") % 5 < 2) return "chatty";
   return pickOf(TEMPERS, String(p.id), "temper");
 }
+
+//: The same whatever they are doing: in a hurry nobody turns into somebody else, and their voice goes by it.
+const steadyTemper = (p) => temperOf(p.mood && p.mood !== "cross" ? { ...p, mood: null } : p);
 
 //: Which of the written characters someone is: by their job, else by who they are.
 export function typeFor(p = {}) {
@@ -125,7 +129,7 @@ function fits(line, c) {
   return (!w.you || w.you === YOU) && (!w.sex || w.sex === c.sex) && (!w.types || w.types.includes(c.type)) && (!w.tone || w.tone.includes(c.tone)) && (!w.temper || w.temper.includes(c.temper))
     && (!w.mood || w.mood.includes(c.mood)) && (!w.standing || w.standing.includes(c.standing));
 }
-const who = (p = {}, ctx = {}) => ({ id: String(p.id ?? ""), sex: sexOf(p), age: ageOf(p), type: typeFor(p), tone: toneOf(p), temper: temperOf(p), mood: ctx.mood || p.mood || null, standing: ctx.standing || p.standing || null });
+const who = (p = {}, ctx = {}) => ({ voice: VOICES?.own ? voiceFor(p, ctx.part)?.key : null, id: String(p.id ?? ""), sex: sexOf(p), age: ageOf(p), type: typeFor(p), tone: toneOf(p), temper: VOICES?.own ? steadyTemper(p) : temperOf(p), mood: ctx.mood || p.mood || null, standing: ctx.standing || p.standing || null });
 const seedOf = (ctx, c, ...more) => [String(ctx.seed ?? 0), String(ctx.turn ?? 0), c.id, ...more];
 const slotsIn = (text) => [...String(text).matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
 
@@ -139,6 +143,16 @@ function choose(lines, c, ctx, ...seed) {
   if (!pool.length) pool = lines;
   const recent = ctx.recent || [], heard = recent.length > 40 ? new Set(recent) : { has: (id) => recent.includes(id) };
   let fresh = pool.filter((l) => !heard.has(l.id));
+  // (Where every voice has lines of its own (npc-voices.json ``own``), one of theirs: what they have no recording of is
+  // for somebody else to say. All of theirs heard lately: the one heard longest ago; none recorded yet: any, to be read.)
+  if (VOICES?.own) {
+    const mine = pool.filter((l) => voiced(l, c)), left = mine.filter((l) => !heard.has(l.id));
+    if (left.length) { pool = mine; fresh = left; } else if (mine.length) {
+      const other = lines.filter((l) => l.who?.temper && !heard.has(l.id) && voiced(l, c) && fits({ who: { ...l.who, temper: null } }, c));
+      if (!other.length) return mine.reduce((a, b) => (recent.lastIndexOf(b.id) < recent.lastIndexOf(a.id) ? b : a));
+      fresh = other;
+    }
+  }
   // (All of their temper's heard lately: another temper's, if they could say it otherwise.)
   if (!fresh.length) fresh = lines.filter((l) => l.who?.temper && !heard.has(l.id) && fits({ who: { ...l.who, temper: null } }, c));
   // (All heard: the one heard longest ago.)
@@ -146,6 +160,10 @@ function choose(lines, c, ctx, ...seed) {
   const weighted = fresh.flatMap((l) => (l.who && Object.keys(l.who).some((k) => k !== "you") ? [l, l, l] : [l]));
   return pickOf(weighted, ...seedOf(ctx, c, ...seed));
 }
+//: Whether they (or you, for a line of yours) are the one recorded saying it.
+const voiced = (line, c) => { const by = CLIPS.get(line.id); return Boolean(by && (by[c.voice] || PLAYERS.some((k) => by[k]))); };
+//: Of several talks, those this voice has; all of them where it has none.
+const theirs = (list, has) => { const mine = VOICES?.own ? list.filter(has) : list; return mine.length ? mine : list; };
 function out(line, ctx = {}) {
   if (!line) return null;
   const slots = ctx.slots || {}, link = ctx.link;
@@ -154,7 +172,7 @@ function out(line, ctx = {}) {
     if (k === "Link" && link) return `[[${link.charAt(0).toUpperCase()}${link.slice(1)}]]`;
     return slots[k] ?? all;
   });
-  return { id: line.id, text, ...(line.text_only ? { textOnly: true } : {}), ...(line.beat !== undefined ? { beat: line.beat } : {}) };
+  return { id: line.id, text, ...(line.text_only ? { textOnly: true } : {}), ...(line.beat !== undefined ? { beat: line.beat } : {}), ...(ctx.part ? { part: ctx.part } : {}) };
 }
 
 // ---- talk and calls ----------------------------------------------------------------------------------
@@ -231,7 +249,7 @@ export function openTalk({ person = {}, ...ctx } = {}) {
       const recent = ctx.recent || [];
       const fresh = open.filter((t) => !t.open.some((l) => recent.includes(l.id)));
       // (The weather's topics come up more while it is that weather.)
-      const pool = (fresh.length ? fresh : open).flatMap((t) => (t.when ? [t, t, t] : [t]));
+      const pool = theirs(fresh.length ? fresh : open, (t) => t.open.some((l) => voiced(l, c))).flatMap((t) => (t.when ? [t, t, t] : [t]));
       topic = pickOf(pool, ...seedOf(ctx, c, "topic"));
     }
   }
@@ -267,7 +285,7 @@ export function overheard(a, b, ctx = {}) {
   if (A.age < 13 || B.age < 13) return null;
   const list = script().overheard.filter((e) => !e.types || e.types.includes(A.type));
   const fresh = list.filter((e) => !(ctx.recent || []).includes(e.turns[0].id));
-  const e = pickOf(fresh.length ? fresh : list, ...seedOf(ctx, A, B.id, "over"));
+  const e = pickOf(theirs(fresh.length ? fresh : list, (q) => q.turns.every((t) => voiced(t, t.s === "a" ? A : B))), ...seedOf(ctx, A, B.id, "over"));
   return { id: e.id, turns: e.turns.map((t) => ({ speaker: t.s, ...out(t, ctx) })) };
 }
 
@@ -315,7 +333,7 @@ export function phoneMonologue(person, ctx = {}) {
   // (All of them heard this hour: nobody makes the same call twice in your hearing.)
   const fresh = list.filter((m) => !heard.has(m.lines[0].id));
   if (!fresh.length) return null;
-  const m = pickOf(fresh.flatMap((q) => (q.types ? [q, q, q] : [q])), ...seedOf(ctx, c, "mono"));
+  const m = pickOf(theirs(fresh, (q) => q.lines.every((l) => voiced(l, c))).flatMap((q) => (q.types ? [q, q, q] : [q])), ...seedOf(ctx, c, "mono"));
   return { id: m.id, doing: m.doing, lines: m.lines.map((l) => out(l, ctx)), stare: out(m.stare, ctx), close: out(m.close, ctx) };
 }
 
@@ -342,9 +360,12 @@ export function clerkSay(kind, moment, ctx = {}) {
   return out(choose(list, who(ctx.person || { id: `clerk:${ctx.place ?? kind}` }, ctx), c2, kind, moment), c2);
 }
 
+//: Whoever speaks in one of these parts has the voice of the trade, whatever else is known of them (a line's ``part``).
+const PARTS = { police: "police", ambulance: "medical", doctor: "medical" }, TRADES = { ...PARTS, patrol: "police", officer: "police", medic: "medical", paramedic: "medical", banker: "medical" };
 export function serviceSay(role, moment, ctx = {}) {
   const list = script().service[role]?.[moment];
   if (!list) return null;
+  if (PARTS[role]) ctx = { ...ctx, part: PARTS[role] };
   return out(choose(list, who(ctx.person || { id: `${role}:${ctx.place ?? ""}` }, ctx), ctx, role, moment), ctx);
 }
 
@@ -397,22 +418,28 @@ export const ageBand = (age) => (age < 25 ? "young" : age >= 60 ? "old" : "adult
 
 //: The voice a person always has: of their sex, of their age band where one is, and a little
 //: faster or slower than it was recorded (``rate``, for the player), so fewer sound alike.
-export function voiceFor(person = {}) {
+export function voiceFor(person = {}, part = null) {
   if (!VOICES) return null;
+  if (person.id === "!you") return playerVoice(person.sex);
+  if (person.face && VOICES.voices[person.face]) return { key: person.face, voice: VOICES.voices[person.face], rate: 1 };
   // (One of the known faces: the voice that is theirs and nobody else's.)
   if (person.voice && VOICES.voices[person.voice]) return { key: person.voice, voice: VOICES.voices[person.voice], rate: 1 };
   const sex = sexOf(person), band = ageBand(ageOf(person));
   const all = Object.entries(VOICES.voices).filter(([, v]) => v.sex === sex && !v.player);
-  const main = all.filter(([, v]) => v.core);
-  const near = main.filter(([, v]) => v.age === band);
-  const pool = near.length ? near : main.length ? main : all;
+  const trade = part || TRADES[person.job?.role || person.job] || TRADES[person.role], cast = VOICES.own ? all.filter(([, v]) => !v.face) : all;
+  const main = cast.filter(([, v]) => v.core || v.tempers);
+  const near = main.filter(([, v]) => v.age === band), temper = VOICES.own ? steadyTemper(person) : null;
+  const want = trade ? cast.filter(([, v]) => v.trades?.includes(trade)) : ageOf(person) < 13 ? cast.filter(([, v]) => v.age === "child") : near.filter(([, v]) => v.tempers?.includes(temper));
+  const pool = want.length ? want : near.length ? near : main.length ? main : all;
   if (!pool.length) return null;
   const [key] = pickOf(pool, String(person.id), "voice");
-  const kid = ageOf(person) < 13 ? 1.1 : 1;
+  const kid = ageOf(person) < 13 && !VOICES.own ? 1.1 : 1;
   const rate = Math.round(kid * (0.965 + (hash32(String(person.id), "rate") % 8) / 100) * 1000) / 1000;
   return { key, voice: VOICES.voices[key], rate };
 }
 
+//: The sliders that came with the voices (voice-sliders.mjs), or null.
+export const slidersOf = () => (VOICES?.own && VOICES.moments ? VOICES : null);
 export function playerVoice(sex) {
   if (!VOICES) return null;
   const want = sexOf({ sex, id: "player" });
@@ -424,6 +451,7 @@ export function clipFor(lineId, voice) {
   const by = CLIPS.get(lineId);
   if (!by || !VOICES) return null;
   let key = typeof voice === "string" ? voice : voice?.key;
+  if (!by[key] && VOICES.own) return null;          // (said by them or by nobody)
   if (!by[key]) {
     // Not recorded by them: the nearest that was, of their sex first, then of their age.
     const want = VOICES.voices[key] || {};
@@ -432,5 +460,5 @@ export function clipFor(lineId, voice) {
     key = made[0];
   }
   const clip = by[key], meta = PACK_META.get(clip.pack)?.[lineId];
-  return { ...clip, jaw: meta?.jaw ?? null, words: meta?.words ?? null, voice: key };
+  return { ...clip, jaw: meta?.jaw ?? null, words: meta?.words ?? null, moment: clip.moment ?? null, voice: key };
 }

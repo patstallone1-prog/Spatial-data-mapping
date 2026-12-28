@@ -319,7 +319,8 @@ export class LivePlay {
   }
   makeTalk() {
     const { live, R, voices } = this;
-    const load = async (name) => { let d = null; try { d = JSON.parse(this.read(name)); } catch { /* none */ } return name === "npc-voices.json" && voices ? voices.over(d) : d; };
+    const file = (name) => { try { return JSON.parse(this.read(name)); } catch { return null; } };
+    const load = async (name) => (name === "npc-voices.json" && voices ? voices.over(file(name), file) : file(name));
     const wet = () => (this.weather?.rain ? "rain" : (this.weather?.fog || 0) > 0.25 ? "fog" : "clear");
     const who = (e) => { const q = e?.person; if (!q) return null; const t = temperamentOf(q); return { id: q.id ?? e.id, name: q.name || "Someone", sex: q.sex || null, age: q.age, role: "resident", job: q.role || null, tone: ["reserved", "warm", "direct", "expressive"][hash32(String(q.id), "tone-family") % 4], mood: t.temper > 0.72 ? "cross" : t.temper < 0.3 ? "chatty" : "calm", standing: "stranger" }; };
     this.whoOf = (e) => { const w = who(e); return w && { ...w, ...this.talks.who(e) }; };
@@ -341,9 +342,9 @@ export class LivePlay {
       caller: (kind) => { const name = { boss: "Work", lawyer: "Your lawyer" }[kind] || "Unknown number"; return { id: `call:${kind}`, name, sex: hash32(kind) % 2 ? "female" : "male", age: 42, tone: ["warm", "direct", "expressive"][hash32(kind) % 3], role: "resident" }; } });
   }
   //: A recorded line to be played: Unreal asks for it by its line and voice (serve.mjs /voice).
-  sayClip({ key, url, offset, length, at, db = 67, onstart }) {
+  sayClip({ key, url, offset, length, at, db = 67, rate = 1, onstart }) {
     this.n += 1; const t0 = performance.now(), pack = String(url).split("/").pop().replace(/\.[a-z0-9]+$/, "");
-    const one = { n: this.n, key: String(key), pack, offset: round(offset, 1000), length: round(length, 1000), x: at?.x ?? this.at.x, z: at?.z ?? this.at.z, db, t: this.now() };
+    const one = { n: this.n, key: String(key), pack, offset: round(offset, 1000), length: round(length, 1000), x: at?.x ?? this.at.x, z: at?.z ?? this.at.z, db, rate, t: this.now() };
     this.says.push(one); if (this.says.length > 12) this.says.shift();
     onstart?.();
     return { time: () => (performance.now() - t0) / 1000, move: (x, z) => { one.x = x; one.z = z; }, stop: () => { one.stop = true; } };
@@ -755,7 +756,7 @@ export class LivePlay {
       health: this.self()?.vitals ? Math.round(this.self().vitals.health) : null, tired: this.tiring.shown(), notes: this.notes.filter((q) => now - q.t < NOTE_MS).map(({ n, text, again }) => ({ n, text, ...(again ? { again } : {}) })), line, hints,
       caption: this.caption ? { ...this.caption, ...(this.exhibit ? { exhibit: this.exhibit.title } : {}) } : null, moment: m ? { n: m.n, kind: m.kind, title: m.title, lines: m.lines } : null,
       // (What each officer makes of you, for the script that leads a picture tour. Never on the screen.)
-      ...(process.env.KERBSIDE_SENSES_SHOW ? { senses: this.police.minds() } : {}), crime: this.crime.snapshot(), work: this.crime.work.snapshot(), boxes: this.boxes || [], court: this.court, sounds: this.heard, say: this.says.filter((s) => now - s.t < KEEP_MS).map((s) => ({ n: s.n, key: s.key, pack: s.pack, offset: s.offset, length: s.length, x: round(s.x), z: round(s.z), gain: round(gainOf(notchesOf(levelAt(s.db, Math.hypot(s.x - this.at.x, s.z - this.at.z)), this.volume)), 1000), stop: Boolean(s.stop) })) };
+      ...(process.env.KERBSIDE_SENSES_SHOW ? { senses: this.police.minds() } : {}), crime: this.crime.snapshot(), work: this.crime.work.snapshot(), boxes: this.boxes || [], court: this.court, sounds: this.heard, say: this.says.filter((s) => now - s.t < KEEP_MS).map((s) => ({ n: s.n, key: s.key, pack: s.pack, offset: s.offset, length: round(s.length / (s.rate || 1), 1000), x: round(s.x), z: round(s.z), gain: round(gainOf(notchesOf(levelAt(s.db, Math.hypot(s.x - this.at.x, s.z - this.at.z)), this.volume)), 1000), stop: Boolean(s.stop) })) };
   }
 }
 //: Whether two cars' bodies meet (each a box {x, z, yaw}, its length and width): by the axes of both.

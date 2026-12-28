@@ -254,7 +254,36 @@ def loudness(audio):
     return float(-0.691 + 10 * np.log10(power.mean()))
 
 
-def finish(audio, words):
+def rings_out(rms, floor, k):
+    """Where the last word is over (hundredths of a second), from where it was heard to end: it rings out for up to 0.9 s,
+    and a t, k or x at its end is a short silence and then a sound ("asked", "six", "look")."""
+    end = k
+    while k < len(rms) and k < end + 90:
+        if rms[k] <= floor:
+            ahead = [i for i in range(k, min(len(rms), k + 14)) if rms[i] > floor * 1.6] if k < end + 35 else []
+            if not ahead:
+                break
+            k = ahead[0]
+        k += 1
+    return k
+
+
+def levelled(audio, lufs):
+    """At ``lufs``, no peak above the ceiling: turned down for the few thousandths of a second around it, not bent over."""
+    from numpy.lib.stride_tricks import sliding_window_view as windows
+    n, up, raw = int(.004 * RATE) | 1, 0.0, audio
+    for _ in range(6):
+        up += lufs - loudness(audio)
+        audio = raw * 10 ** (up / 20)
+        need = np.minimum(1, PEAK / np.maximum(np.abs(audio), 1e-6))
+        low = windows(np.pad(need, n - 1, constant_values=1), n).min(1)          # (the least within reach, then smoothed over the same reach)
+        audio = audio * windows(low, n).mean(1)[:len(raw)]
+        if abs(loudness(audio) - lufs) < .1:
+            break
+    return audio
+
+
+def finish(audio, words, lufs=None):
     """Trim the silence, level it, and read the jaw off what is left."""
     hop = RATE // 100
     rms = np.array([np.sqrt(np.mean(audio[i:i + hop] ** 2)) for i in range(0, len(audio), hop)])
@@ -264,11 +293,14 @@ def finish(audio, words):
     head, tail = max(0, loud[0] * hop - int(0.03 * RATE)), min(len(audio), (loud[-1] + 1) * hop + int(0.08 * RATE))
     audio = audio[head:tail].copy()
     words = [[w, round(max(0.0, t - head / RATE), 2)] for w, t in words]
-    audio *= 10 ** ((LUFS - loudness(audio)) / 20)
-    # (A peak above the ceiling is bent over, not the whole clip turned down.)
-    knee = 0.7
-    over = np.abs(audio) > knee
-    audio[over] = np.sign(audio[over]) * (knee + (PEAK - knee) * np.tanh((np.abs(audio[over]) - knee) / (PEAK - knee)))
+    if lufs is not None:
+        audio = levelled(audio, lufs)
+    else:
+        audio *= 10 ** ((LUFS - loudness(audio)) / 20)
+        # (A peak above the ceiling is bent over, not the whole clip turned down.)
+        knee = 0.7
+        over = np.abs(audio) > knee
+        audio[over] = np.sign(audio[over]) * (knee + (PEAK - knee) * np.tanh((np.abs(audio[over]) - knee) / (PEAK - knee)))
     fade = int(0.008 * RATE)
     audio[:fade] *= np.linspace(0, 1, fade)
     audio[-fade:] *= np.linspace(1, 0, fade)

@@ -76,13 +76,17 @@ export function createSound({ base = new URL("./", import.meta.url), storage = g
     voices.set(s.key, v);
     v.gain.gain.value = 0;
     if (m.hz < 15000) { v.low = ac.createBiquadFilter(); v.low.type = "lowpass"; v.low.frequency.value = m.hz; }
-    const chain = [v.gain, v.low, v.pan, out].filter(Boolean);
+    // (How clear a voice is: the part of it that carries, up or down a little.)
+    if (s.presence) { v.shelf = ac.createBiquadFilter(); v.shelf.type = "highshelf"; v.shelf.frequency.value = 2400; v.shelf.gain.value = s.presence; }
+    const chain = [v.gain, v.shelf, v.low, v.pan, out].filter(Boolean);
     for (let i = 0; i + 1 < chain.length; i += 1) chain[i].connect(chain[i + 1]);
     if (v.pan) v.pan.pan.value = m.pan;
     const go = () => {
       if (!b.buffer || v.going || voices.get(s.key) !== v) return b.buffer ? null : voices.delete(s.key);
       // (A short sound whose file came too late says nothing: a door heard two seconds after it shut.)
       if (!loop && ac.currentTime - asked > LATE_S && !v.speech) { stat.late += 1; voices.delete(s.key); return null; }
+      // (Nor is a line said once its words are gone.)
+      if (v.speech && v.wanted && !v.wanted()) { stat.late += 1; voices.delete(s.key); return null; }
       const node = v.node = ac.createBufferSource(), now = ac.currentTime;
       node.buffer = b.buffer; node.loop = loop; node.playbackRate.value = s.rate || 1;
       node.connect(v.gain);
@@ -100,7 +104,7 @@ export function createSound({ base = new URL("./", import.meta.url), storage = g
   function drop(v) {
     if (voices.get(v.key) === v) voices.delete(v.key);
     try { v.node?.stop(); } catch { /* it had stopped */ }
-    for (const x of [v.node, v.gain, v.low, v.pan]) try { x?.disconnect(); } catch { /* it was not joined */ }
+    for (const x of [v.node, v.gain, v.shelf, v.low, v.pan]) try { x?.disconnect(); } catch { /* it was not joined */ }
   }
   function glide(v, m) {
     const now = ac.currentTime;
@@ -131,14 +135,15 @@ export function createSound({ base = new URL("./", import.meta.url), storage = g
     warm(url) { if (ac && volumes.volume > 0) { const b = bufferOf(url); b.at = ac.currentTime; } },
     //: Someone speaking: a stretch of a recorded pack (docs/163), at them, followed as they move.
     //: ``onstart(t)`` as it begins; returns {time()} -- seconds into it, null once done.
-    say({ key, url, offset, length, at, db = 66, onstart = null }) {
+    say({ key, url, offset, length, at, db = 66, rate = 1, presence = 0, onstart = null, wanted = null, onfail = null }) {
       if (!ac || volumes.volume <= 0) return null;
-      const s = { key: `say:${key}`, group: "voice", mix: "people", db, x: at.x, z: at.z, rate: 1 };
+      const s = { key: `say:${key}`, group: "voice", mix: "people", db, x: at.x, z: at.z, rate, presence };
       const m = choose([s], { you: this.you || { x: at.x, z: at.z, yaw: 0 }, volume: volumes.volume, mixes: volumes }).get(s.key);
       if (!m) return null;
       const old = voices.get(s.key); if (old) fade(old);
       const v = start(s, m, url, false, { offset, length });
-      v.speech = true; v.onstart = onstart; once.set(s.key, s);
+      if (onfail) bufferOf(url).ready.then((b) => { if (b.bad && (!wanted || wanted())) onfail(); });          // (its file cannot be had: talk-bar.mjs shows the words)
+      v.speech = true; v.onstart = onstart; v.wanted = wanted; once.set(s.key, s);
       return { move: (x, z) => { s.x = x; s.z = z; }, stop: () => fade(v), time: () => (v.began === undefined ? 0 : voices.get(s.key) === v ? ac.currentTime - v.began : null) };
     },
     //: Every frame; the work is done ten times a second. ``state``: a function giving soundscape's state.
