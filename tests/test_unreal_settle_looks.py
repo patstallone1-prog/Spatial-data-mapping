@@ -7,6 +7,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/unreal"))
 
+import install_runtime  # noqa: E402
 import launch_macos  # noqa: E402
 import settle_looks  # noqa: E402
 import streaming_setup  # noqa: E402
@@ -44,11 +45,19 @@ def test_a_file_is_kept_once_as_it_first_was(tmp_path):
         settle_looks.file_of("/Engine/x", content)
 
 
-def test_the_game_alone_leaves_the_tiles_out_of_its_list():
-    asked = launch_macos.listing_arguments()
-    assert asked == ["-ini:Engine:[AssetRegistry]:+BlacklistPackagePathScanFilters=/Game/KerbsideRuntime/Tiles"]
-    others = [p.name for p in (ROOT / "tools/unreal").glob("*.py") if "BlacklistPackagePathScanFilters" in p.read_text()]
-    assert others == ["launch_macos.py"], "an editor script finds the tiles by that list"
+def test_the_game_alone_reads_no_list_of_every_file(tmp_path):
+    project = tmp_path / "Kerbside.uproject"
+    assert launch_macos.play_arguments(project) == [], "a project without the settings is started as before"
+    for name, block in install_runtime.PLAY_CONFIG.items():
+        file = tmp_path / "Config/Custom" / install_runtime.PLAY / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(block)
+    assert launch_macos.play_arguments(project) == ["-CustomConfig=KerbsidePlay"]
+    assert "EditorGameScansAR=False" in install_runtime.PLAY_CONFIG["DefaultEngine.ini"]
+    assert "!PrimaryAssetTypesToScan=ClearArray" in install_runtime.PLAY_CONFIG["DefaultGame.ini"], "or the asset manager reads all of /Game"
+    assert "EditorGameScansAR" not in install_runtime.ENGINE_CONFIG, "an editor script finds the tiles by that list"
+    for script in (ROOT / "tools/unreal").glob("*.py"):
+        assert "CustomConfig=" not in script.read_text() or script.name in {"launch_macos.py", "install_runtime.py"}, script.name
 
 
 def test_rooms_are_there_before_they_are_drawn():
