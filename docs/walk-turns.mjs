@@ -1,0 +1,236 @@
+// How a sidewalk's three-foot squares run, and what is laid where their way turns (docs/190).
+//
+// A walk is cut into its straight runs, and each run's squares lie square to its own stretch of
+// road. Where two runs meet at an angle a paver lays a triangle: its point on one edge of the walk,
+// its two long sides straight across the walk, one square to each run, and its own cuts every three
+// feet meeting the long joints on both sides. The next run's squares start from its far side.
+//
+// Pure geometry in metres on the ground (x east, z south): the page hands in its walks
+// (NEAR_SURFACE.walkGrid, module 02) and gives what comes back to the walk's shader.
+
+export const TURN = {
+  square_m: 0.9144,
+  grid_deg: 4,      // a run this near one of the city's street grids is laid on that grid, from the world's origin
+  turn_deg: 4,      // squares turned less than this have no triangle: the one frame goes on
+  kink_deg: 12,     // a corner in the walk's line
+  bend_deg: 9,      // a curve is a new run once it has gone this far off the last one's way
+  run_m: 4,         // ... and no run round a curve is shorter than this
+  scrap_m: 1.6,     // shorter pieces between two runs belong to the turn
+  reach_m: 7,       // how far from the line across the walk a turn says whose squares are whose
+  corner_m: 7,      // two streets' walks meet at a corner: their ends no further apart than this
+  stretch: 0.18,    // squares between two turns are drawn out or in by up to this, so that whole ones fit
+  most: 4095,
+};
+const DEG = Math.PI / 180;
+//: An angle between two ways of a square grid (rad), in (-45, 45] degrees.
+export const quarter = (a) => { const q = Math.PI / 2; let d = a - q * Math.round(a / q); if (d <= -Math.PI / 4) d += q; return d; };
+const between = (a, b) => Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1]);
+
+//: A walk's line ([[x, z]...]) as straight runs: [{ i0, i1, u, L }], the points it goes from and to and its way.
+export function runsOf(c, T = TURN) {
+  const runs = [];
+  let cur = null, last = null;
+  for (let i = 0; i + 1 < c.length; i += 1) {
+    const dx = c[i + 1][0] - c[i][0], dz = c[i + 1][1] - c[i][1], L = Math.hypot(dx, dz);
+    if (!(L > 1e-6)) { if (cur) cur.i1 = i + 1; continue; }
+    const u = [dx / L, dz / L];
+    if (cur) {
+      const mean = Math.hypot(cur.x, cur.z) || 1, off = Math.abs(between([cur.x / mean, cur.z / mean], u));
+      if (Math.abs(between(last, u)) >= T.kink_deg * DEG || (cur.L >= T.run_m && off > T.bend_deg * DEG)) cur = null;
+    }
+    if (!cur) runs.push(cur = { i0: i, i1: i, x: 0, z: 0, L: 0 });
+    cur.i1 = i + 1; cur.x += dx; cur.z += dz; cur.L += L; last = u;
+  }
+  // The scraps in a turn go to it; what is left on one way is one run.
+  const way = (r) => { const l = Math.hypot(r.x, r.z) || 1; return [r.x / l, r.z / l]; };
+  for (;;) {
+    let k = -1;
+    runs.forEach((r, i) => { if (runs.length > 1 && r.L < T.scrap_m && (k < 0 || r.L < runs[k].L)) k = i; });
+    if (k < 0) break;
+    const gone = runs[k], before = runs[k - 1], after = runs[k + 1], mid = Math.round((gone.i0 + gone.i1) / 2);
+    if (before && after) { before.to = mid; after.from = mid; before.i1 = mid; after.i0 = mid; } else if (before) before.i1 = gone.i1; else after.i0 = gone.i0;
+    runs.splice(k, 1);
+  }
+  for (let i = 1; i < runs.length;) {
+    if (Math.abs(between(way(runs[i - 1]), way(runs[i]))) < T.turn_deg * DEG) { const [a, b] = [runs[i - 1], runs[i]]; a.i1 = b.i1; a.x += b.x; a.z += b.z; a.L += b.L; runs.splice(i, 1); } else i += 1;
+  }
+  return runs.map((r) => ({ i0: r.i0, i1: r.i1, u: way(r), L: r.L }));
+}
+
+//: The frame of a run: { way (rad), ox, oz, a, set }: a point's squares are counted from (ox, oz) along ``way``
+//: (drawn out by ``a``) and across it. ``set``: whether it is laid yet; a grid's is, from the world's origin.
+function frameOf(u, grids, T) {
+  const way = Math.atan2(u[1], u[0]);
+  let best = null, off = T.grid_deg * DEG;
+  for (const p of grids) { const d = Math.abs(quarter(way - p * DEG)); if (d <= off) { off = d; best = p * DEG; } }
+  return best === null ? { way, ox: 0, oz: 0, a: 0, set: false, grid: false } : { way: best, ox: 0, oz: 0, a: 0, set: true, grid: true };
+}
+//: Where (x, z) lies in a frame, in squares.
+export function inFrame(F, x, z, M = TURN.square_m) {
+  const dx = x - F.ox, dz = z - F.oz, c = Math.cos(F.way), s = Math.sin(F.way);
+  return [(dx * c + dz * s) / (M * (1 + F.a)), (dz * c - dx * s) / M];
+}
+const cross = (a, b) => a[0] * b[1] - a[1] * b[0], dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+const part = (v) => v - Math.floor(v);
+
+/**
+ * The turn between ``A``, whose squares are laid, and ``B``, which starts from it. ``u``: B's way, away from the turn;
+ * ``inner``: the corner of the walk's inside edge there; ``n``: across B's walk from the inside edge to the other; ``w`` its width.
+ * Lays B's frame if it is not laid. Returns { P, la, lb, bis, s, phase, w, A, B }: the triangle's point, its side along A's joints
+ * and its side straight across B, which way round it goes, and where its own cuts fall.
+ */
+export function turnOf(A, B, u, inner, n, w, T = TURN) {
+  const M = T.square_m;
+  // A's own direction nearest straight across B, seen from either edge; from one of them it leans back, away from B.
+  const axis = (v) => { const a = Math.atan2(v[1], v[0]), t = quarter(A.way - a); return [Math.cos(a + t), Math.sin(a + t)]; };
+  let v = n, la = axis(v), P = [inner[0], inner[1]];
+  const turned = Math.abs(cross(v, la));
+  if (dot(la, u) > 1e-6) {
+    v = [-n[0], -n[1]]; la = axis(v);
+    const s = w * turned / Math.sqrt(Math.max(1e-6, 1 - turned * turned));
+    P = [inner[0] + n[0] * w + u[0] * s, inner[1] + n[1] * w + u[1] * s];
+  }
+  // On along B's edge to A's next joint, so that A ends in whole squares.
+  const at = inFrame(A, P[0], P[1], M), more = inFrame(A, P[0] + u[0], P[1] + u[1], M);
+  const along = Math.abs(la[0] * Math.cos(A.way) + la[1] * Math.sin(A.way)) > 0.7 ? 1 : 0, rate = more[along] - at[along];
+  if (Math.abs(rate) > 0.3) {
+    const next = rate > 0 ? Math.ceil(at[along] - 0.02) : Math.floor(at[along] + 0.02), t = Math.max(0, (next - at[along]) / rate);
+    P = [P[0] + u[0] * t, P[1] + u[1] * t];
+  }
+  // How A's other joints fall along that side, from the point outward: B's and the triangle's own fall in with them.
+  const p0 = inFrame(A, P[0], P[1], M), p1 = inFrame(A, P[0] + la[0], P[1] + la[1], M), o = 1 - along;
+  const phase = part(p1[o] > p0[o] ? p0[o] : -p0[o]);
+  if (!B.set) {
+    const c = Math.cos(B.way), s = Math.sin(B.way), acrossB = [-s, c], y = dot(acrossB, v) > 0 ? phase : -phase;
+    B.ox = P[0] - acrossB[0] * y * M; B.oz = P[1] - acrossB[1] * y * M; B.set = true; B.from = P;
+  } else if (B.from && !B.a && !B.grid) {
+    // Laid from its other end: whole squares between the two.
+    const L = Math.abs((P[0] - B.from[0]) * Math.cos(B.way) + (P[1] - B.from[1]) * Math.sin(B.way)), k = Math.max(1, Math.round(L / M)), a = L / (k * M) - 1;
+    if (Math.abs(a) <= T.stretch) B.a = a;
+  }
+  const bl = Math.hypot(la[0] + v[0], la[1] + v[1]) || 1, bis = [(la[0] + v[0]) / bl, (la[1] + v[1]) / bl];
+  // (Which side of the line across is A's: the side B does not go to.)
+  return { P, la, lb: v, bis, s: cross(v, u) > 0 ? 1 : -1, phase, w, A, B };
+}
+
+//: Whose the point (x, z) is by a turn: "A", "B", "turn", or null past its reach; with where it lies in the triangle's own
+//: cuts ({ x: metres from its nearer long side, y: in squares outward }). The walk's shader (module 02) does the same.
+export function sideOf(t, x, z, T = TURN) {
+  const d = [x - t.P[0], z - t.P[1]], q = dot(d, t.bis), k = Math.max(0, Math.min(t.w, q));
+  if (Math.hypot(d[0] - t.bis[0] * k, d[1] - t.bis[1] * k) > T.reach_m) return null;
+  const a = t.s * cross(t.la, d), b = -t.s * cross(t.lb, d);
+  if (a > 0 && b > 0) return { who: "turn", x: Math.min(a, b), y: t.phase + q / (dot(t.bis, t.lb) * T.square_m) };
+  if (a <= 0 && b <= 0) return { who: t.s * cross(t.bis, d) <= 0 ? "A" : "B" };
+  return { who: a <= 0 ? "A" : "B" };
+}
+
+const sameFrame = (F, G, M) => {
+  if (Math.abs(quarter(F.way - G.way)) > 1e-4) return false;
+  // (The one lattice: the other's origin on its joints.)
+  const p = inFrame({ ...F, a: 0 }, G.ox, G.oz, M);
+  return !F.a && !G.a && p.every((v) => Math.abs(v - Math.round(v)) < 0.02);
+};
+//: Where two lines (a point and a way each) cross, or null.
+function meet(p, u, q, v) { const d = cross(u, v); if (Math.abs(d) < 0.17) return null; const t = cross([q[0] - p[0], q[1] - p[1]], v) / d; return [p[0] + u[0] * t, p[1] + u[1] * t]; }
+
+/**
+ * Every walk's runs, the frame each is laid in, and the turns between them. ``lines``: [{ c, left, right, street, under }]
+ * (street: 1 the left edge is the kerb, -1 the right, 0 not known); ``grids``: the street grids' ways (degrees).
+ * Returns { runs: [{ line, i0, i1, u, L, F }], turns }.
+ */
+export function layWalks(lines, grids, T = TURN) {
+  const M = T.square_m, runs = [], links = [], ends = [];
+  lines.forEach((line, k) => {
+    const c = line.c, mine = (line.under ? [whole(c)] : runsOf(c, T)).filter(Boolean).map((r) => ({ ...r, line: k, F: frameOf(r.u, grids, T) }));
+    if (!mine.length) return;
+    runs.push(...mine);
+    if (line.under || !line.left || !line.right) return;
+    for (let i = 1; i < mine.length; i += 1) links.push({ a: mine[i - 1], b: mine[i], at: mine[i].i0, line });
+    // Its two ends, for the corner it comes to: which edge is the kerb's has to be known.
+    if (line.street) for (const [r, i, s] of [[mine[0], 0, -1], [mine[mine.length - 1], c.length - 1, 1]]) {
+      const kerb = line.street > 0 ? line.left[i] : line.right[i], back = line.street > 0 ? line.right[i] : line.left[i];
+      if (kerb && back) ends.push({ r, line: k, p: c[i], out: [r.u[0] * s, r.u[1] * s], kerb, back, w: Math.hypot(kerb[0] - back[0], kerb[1] - back[1]) });
+    }
+  });
+  // The corners: one walk's end and another's, each heading for the other's inside corner.
+  const cell = 12, cells = new Map(), key = (x, z) => `${Math.floor(x / cell)}:${Math.floor(z / cell)}`;
+  for (const e of ends) { const k = key(...e.back); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(e); }
+  const pairs = [];
+  for (const e of ends) for (let i = -1; i <= 1; i += 1) for (let j = -1; j <= 1; j += 1) for (const f of cells.get(key(e.back[0] + i * cell, e.back[1] + j * cell)) || []) {
+    if (f.line <= e.line) continue;
+    const K = meet(e.back, e.out, f.back, f.out);
+    if (!K) continue;
+    // (Out of each end's way: how far on the corner lies, and that both kerbs are on its outside.)
+    const on = [e, f].map((g) => dot([K[0] - g.back[0], K[1] - g.back[1]], g.out)), out = (g, h) => dot([g.kerb[0] - g.back[0], g.kerb[1] - g.back[1]], h.out) > 0;
+    if (on.some((v) => v > T.corner_m || v < -T.corner_m) || !out(e, f) || !out(f, e)) continue;
+    pairs.push({ e, f, K, far: Math.abs(on[0]) + Math.abs(on[1]) });
+  }
+  pairs.sort((p, q) => p.far - q.far);
+  const taken = new Set();
+  for (const p of pairs) { if (taken.has(p.e) || taken.has(p.f)) continue; taken.add(p.e); taken.add(p.f); links.push({ a: p.e.r, b: p.f.r, corner: p }); }
+  // Each link seen from the walk that starts at it.
+  const seen = (l, r) => {
+    if (l.corner) {
+      const g = l.corner.e.r === r ? l.corner.e : l.corner.f, n = [g.kerb[0] - g.back[0], g.kerb[1] - g.back[1]], u = [-g.out[0], -g.out[1]], a = dot(n, u), x = [n[0] - u[0] * a, n[1] - u[1] * a], w = Math.hypot(...x) || 1;
+      return { u, inner: l.corner.K, n: [x[0] / w, x[1] / w], w };
+    }
+    const s = l.b === r ? 1 : -1, u = [r.u[0] * s, r.u[1] * s], o = l.b === r ? l.a.u : l.b.u.map((v) => -v), L = l.line.left[l.at], R = l.line.right[l.at];
+    // (The inside of the turn is the side the walk turns to.)
+    const to = cross(o, u) > 0 ? [-u[1], u[0]] : [u[1], -u[0]], inner = dot(L, to) > dot(R, to) ? L : R;
+    return { u, inner, n: [-to[0], -to[1]], w: Math.max(0.6, Math.abs(dot([L[0] - R[0], L[1] - R[1]], to))) };
+  };
+  const turns = [], lay = (l, A, B) => { const { u, inner, n, w } = seen(l, B); turns.push(turnOf(A.F, B.F, u, inner, n, w, T)); l.done = true; };
+  const angle = (l) => Math.abs(quarter(l.a.F.way - l.b.F.way));
+  // Two grids that meet: the shorter walk is laid from the turn, not from the world's origin.
+  for (const l of links) if (l.a.F.grid && l.b.F.grid && angle(l) >= T.turn_deg * DEG) { const r = l.a.L < l.b.L ? l.a : l.b; r.F = { ...r.F, set: false, grid: false }; }
+  for (;;) {
+    let moved = false;
+    for (const l of links) {
+      if (l.done || l.a.F.set === l.b.F.set) continue;
+      const [A, B] = l.a.F.set ? [l.a, l.b] : [l.b, l.a];
+      if (angle(l) < T.turn_deg * DEG) { B.F = A.F; l.done = true; } else lay(l, A, B);
+      moved = true;
+    }
+    if (moved) continue;
+    // Nothing laid to go on from: the longest walk of what is left, from its own start.
+    const left = links.filter((l) => !l.done && !l.a.F.set).flatMap((l) => [l.a, l.b]).sort((a, b) => b.L - a.L)[0];
+    if (!left) break;
+    setOwn(left, lines[left.line]);
+  }
+  for (const r of runs) if (!r.F.set) setOwn(r, lines[r.line]);
+  // Both laid already, from elsewhere: a turn between them, or, square to one another, one straight joint where they meet.
+  for (const l of links) if (!l.done && !sameFrame(l.a.F, l.b.F, M)) { const free = l.a.F.grid && !l.b.F.grid ? l.b : l.b.F.grid && !l.a.F.grid ? l.a : l.a.L < l.b.L ? l.a : l.b; lay(l, free === l.a ? l.b : l.a, free); }
+  if (turns.length > T.most) turns.length = T.most;
+  return { runs, turns };
+}
+function whole(c) {
+  let best = null;
+  for (let i = 0; i + 1 < c.length; i += 1) { const x = c[i + 1][0] - c[i][0], z = c[i + 1][1] - c[i][1], L = Math.hypot(x, z); if (L > 1e-6 && (!best || L > best.L)) best = { u: [x / L, z / L], L }; }
+  return best && { i0: 0, i1: c.length - 1, ...best };
+}
+//: A walk by itself: from its start, its kerb edge (or, not known, its left one).
+function setOwn(r, line) { const e = (line.street < 0 ? line.right : line.left)?.[r.i0] || line.c[r.i0]; Object.assign(r.F, { ox: e[0], oz: e[1], set: true, from: null }); }
+
+//: The turns as numbers for the shader, four texels each (RGBA): the point and its two sides' ways; where its cuts fall, its
+//: width, which way round; A's frame; B's frame.
+export function packTurns(turns) {
+  const out = new Float32Array(turns.length * 16);
+  turns.forEach((t, i) => out.set([t.P[0], t.P[1], Math.atan2(t.la[1], t.la[0]), Math.atan2(t.lb[1], t.lb[0]), t.phase, t.w, t.s, 0, t.A.way, t.A.ox, t.A.oz, t.A.a, t.B.way, t.B.ox, t.B.oz, t.B.a], i * 16));
+  return out;
+}
+//: The one or two turns nearest each cell of an ``n`` by ``n`` grid (cell k: j * n + i) whose reach comes into it, as one
+//: number: the first plus 4096 times the second, counted from 1; 0 for none.
+export function turnCells(turns, { x0, z0, cell, n }, T = TURN) {
+  const out = new Float32Array(n * n), far = new Map(), slack = T.reach_m + cell * Math.SQRT1_2;
+  turns.forEach((t, k) => {
+    const Q = [t.P[0] + t.bis[0] * t.w, t.P[1] + t.bis[1] * t.w], span = (a, b, o) => [Math.max(0, Math.floor((Math.min(a, b) - slack - o) / cell)), Math.min(n - 1, Math.floor((Math.max(a, b) + slack - o) / cell))];
+    const [i0, i1] = span(t.P[0], Q[0], x0), [j0, j1] = span(t.P[1], Q[1], z0);
+    for (let j = j0; j <= j1; j += 1) for (let i = i0; i <= i1; i += 1) {
+      const d = [x0 + (i + 0.5) * cell - t.P[0], z0 + (j + 0.5) * cell - t.P[1]], q = Math.max(0, Math.min(t.w, dot(d, t.bis))), r = Math.hypot(d[0] - t.bis[0] * q, d[1] - t.bis[1] * q);
+      if (r > slack) continue;
+      const c = j * n + i; if (!far.has(c)) far.set(c, []); far.get(c).push([r, k + 1]);
+    }
+  });
+  for (const [c, list] of far) { list.sort((a, b) => a[0] - b[0]); out[c] = list[0][1] + (list[1] ? 4096 * list[1][1] : 0); }
+  return out;
+}

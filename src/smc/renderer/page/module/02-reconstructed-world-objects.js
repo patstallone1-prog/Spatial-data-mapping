@@ -1481,6 +1481,9 @@ const NEAR_SURFACE = globalThis.__kerbsideNearSurface ||= {
     // driveway's, module 19, keeps the walk's own squares.)
     curb: { tile_m: 2.4, mean: [0.566, 0.532, 0.451], relief: 0.6, photo: "concrete", scored: "lip", slabs: 4, slab_m: 0.9144, edge: true },
     apron: { tile_m: 2.4, mean: [0.566, 0.532, 0.451], relief: 0.6, photo: "concrete", scored: "lip", slabs: 4, slab_m: 0.9144 },
+    // The strip in the street along the kerb (waterworks, docs/190): the walk's concrete in a coarser
+    // mix, one pour, darkened by its material (module 21 gutterLook).
+    gutter: { tile_m: 2.4, mean: [0.566, 0.532, 0.451], relief: 0.9, photo: "concrete", scored: "gutter", slabs: 4, slab_m: 0.9144 },
     // A kerb island's top (module 16): one pour down its length, jointed across it every six
     // feet and nowhere along it, so its sides are each one edge; its slabs a shade apart at most
     // (its UVs are metres along and across the island).
@@ -1737,19 +1740,17 @@ NEAR_SURFACE.walkSquares ||= {
   // The curb's six-inch top (Standard Plan 87,185; module 08 KERB_LIP_M): no squares on it.
   lip_m: 0.1524,
 };
-//: The way the squares run over the ground, and where they are counted from. Every walk ribbon
-//: (module 05 ``ribbon``) hands in its spine, its two edges and which edge is the kerb. Each 6 m
-//: cell holds the frame of the walk segment nearest it within 30 m: its way (rad), an origin and
-//: the length along the walk at that origin (``map``: RGBA float, x y z w = way, origin x, z,
-//: length), and the walk's kerb line there (``kerb``: a point on it and the way into the walk).
-//: A walk that runs straight on one of the city's few street grids (within 2.5 degrees: OSM's
-//: spines wander a degree from block to block) is laid on that grid from the world's origin, so
-//: every walk along the grid cuts the same lines; a walk that bends (Cervantes Boulevard) is laid
-//: along itself, from its kerb out, its length carried round the bend. (Turned to each cell's way
-//: about the world's origin, a bending walk's grid jumped metres from one cell to the next: its
-//: joints zig-zagged across the walk like a crease or a false kerb, 2026-12-03.)
+//: The way the squares run over the ground, and where they are counted from (docs/walk-turns.mjs, docs/190).
+//: Every walk ribbon (module 05 ``ribbon``) hands in its spine, its two edges and which edge is the kerb. Each
+//: straight run of it has one frame: a street grid's (within a few degrees: OSM's spines wander a degree from block
+//: to block), from the world's origin, so every walk along the grid cuts the same lines; or its own, square to its
+//: road, from the turn it starts at. Each 6 m cell holds the frame of the run nearest it within 30 m (``map``: RGBA
+//: float: way, origin x, z, how far its squares are drawn out), and that walk's kerb line (``kerb``: a point on it,
+//: the way into the walk (rad; -100 for none), and the turns whose reach comes here, turnCells). Where two runs meet
+//: at an angle a triangle is laid between them; the turns follow the cells in ``map``, four texels each (packTurns).
+//: (One frame for a whole bending walk, as it was from 2026-12-03, ran its squares askew to the road past the bend.)
 NEAR_SURFACE.walkGrid ||= (() => {
-  const blankOf = () => { const t = new THREE.DataTexture(new Float32Array([-100, 0, 0, 0]), 1, 1, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; };
+  const blankOf = () => { const t = new THREE.DataTexture(new Float32Array([-100, 0, -100, 0]), 1, 1, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; };
   const blank = blankOf(), blankKerb = blankOf();
   const g = { segs: [], lines: [], map: { value: blank }, kerb: { value: blankKerb }, box: { value: new THREE.Vector4(0, 0, 1, 0) }, timer: 0, cell: 6, reach: 30 };
   //: ``points``: the walk's spine (m); ``edges``: {left, right, street, paved} -- its edges as the
@@ -1775,7 +1776,8 @@ NEAR_SURFACE.walkGrid ||= (() => {
   const REST = 12;
   g.soon = () => {
     if (g.timer) return;
-    g.timer = setTimeout(() => {
+    g.timer = setTimeout(async () => {
+      try { g.lib ||= await import(sharedAsset("walk-turns.mjs")); } catch (error) { g.timer = 0; console.warn("kerbside: the walks' squares were left as they lie", error); return; }
       const from = performance.now();
       g.timer = 0; g.build(); g.build_ms = performance.now() - from;
     }, Math.min(8000, Math.max(400, (g.build_ms || 0) * REST)));
@@ -1813,69 +1815,31 @@ NEAR_SURFACE.walkGrid ||= (() => {
     }
     return peaks;
   };
-  //: Each segment of each walk as the frame its cells take: [ax, az, bx, bz, way, ox, oz, s0,
-  //: kx, kz, knx, knz, half] -- ``half``: how far from the spine the walk reaches (its kerb line
-  //: is kept only for cells about that near).
+  //: Each segment of each walk with the frame its cells take: [ax, az, bx, bz, frame, kx, kz, into, half, under] --
+  //: ``into``: the way from its kerb into the walk (rad; -100 where the kerb is not known); ``half``: how far from
+  //: the spine the walk reaches (its kerb line is kept only for cells about that near).
   // (The property-line underlay a walk is laid over gives its frame only where no walk is near:
   // two frames of one pavement taking turns cell by cell were seams across it every few metres.)
   const UNDER_PENALTY_M = 12;
-  g.frames = (grids, lines = g.lines) => {
+  g.segments = (runs, lines) => {
     const out = [];
-    for (const line of lines) {
-      const c = line.c, n = c.length;
-      const seg = [];
-      for (let i = 1; i < n; i += 1) { const dx = c[i][0] - c[i - 1][0], dz = c[i][1] - c[i - 1][1], L = Math.hypot(dx, dz); seg.push(L > 1e-6 ? [dx / L, dz / L, L] : null); }
-      // On one street grid the whole way: that grid's, from the world's origin.
-      let grid = null;
-      for (const p of grids) {
-        if (seg.every((q) => { if (!q) return true; let d = ((Math.atan2(q[1], q[0]) * 180 / Math.PI) % 90 + 90) % 90 - p; d -= 90 * Math.round(d / 90); return Math.abs(d) <= 2.5; })) { grid = p * Math.PI / 180; break; }
-      }
-      // Not on a grid the whole way (a walk round a bend, a kerb's return at a corner, a street at
-      // its own angle): still one frame for the whole walk, never one a segment. A frame a
-      // segment turned the squares with every segment, and round a bend they all curled in to
-      // one point. Squares laid straight are cut by the walk's edge instead, into the smaller
-      // rectangles and triangles a paver cuts there. The frame is the street grid most of the
-      // walk's length runs nearest to, or with none within 20 degrees its longest segment's own.
-      let fixed = null;
-      if (grid === null) {
-        let best = null, bestOff = Infinity, total = 0, longest = null;
-        for (const q of seg) { if (q) { total += q[2]; if (!longest || q[2] > longest[2]) longest = q; } }
-        for (const p of grids) {
-          let off = 0;
-          for (const q of seg) { if (!q) continue; let d = ((Math.atan2(q[1], q[0]) * 180 / Math.PI) % 90 + 90) % 90 - p; d -= 90 * Math.round(d / 90); off += Math.abs(d) * q[2]; }
-          if (total > 0 && off / total < bestOff) { bestOff = off / total; best = p; }
-        }
-        if (best !== null && bestOff <= 20) fixed = { way: best * Math.PI / 180, ox: 0, oz: 0 };
-        else if (longest) fixed = { way: Math.atan2(longest[1], longest[0]), ox: c[0][0], oz: c[0][1] };
-      }
-      let s0 = 0;
-      for (let i = 0; i + 1 < n; i += 1) {
-        const q = seg[i];
-        if (!q) continue;
-        const [ux, uz, L] = q, [cx, cz] = c[i];
+    for (const { line: k, i0, i1, F } of runs) {
+      const line = lines[k], c = line.c;
+      for (let i = i0; i < i1; i += 1) {
+        const [cx, cz] = c[i], dx = c[i + 1][0] - cx, dz = c[i + 1][1] - cz, L = Math.hypot(dx, dz);
+        if (!(L > 1e-6)) continue;
         // The kerb edge (or, not known, the left one) and the way across into the walk.
-        const E = line.street < 0 ? line.right?.[i] : line.left?.[i];
-        let nx = -uz, nz = ux, h = 0;
-        if (E) { const into = (cx - E[0]) * nx + (cz - E[1]) * nz; if (into < 0) { nx = -nx; nz = -nz; } h = Math.abs(into); }
-        let way, ox, oz, s;
-        if (grid !== null) { way = grid; ox = 0; oz = 0; s = 0; }
-        else if (fixed) { way = fixed.way; ox = fixed.ox; oz = fixed.oz; s = 0; }
-        else {
-          // (The flip is carried on the way: +10 when "across" is the other side of the walk's left.)
-          way = Math.atan2(uz, ux) + ((nx * -uz + nz * ux) < 0 ? 10 : 0);
-          ox = cx - h * nx; oz = cz - h * nz; s = s0;
-        }
+        const E = line.street < 0 ? line.right?.[i] : line.left?.[i], other = line.street < 0 ? line.left?.[i] : line.right?.[i];
+        let nx = -dz / L, nz = dx / L;
+        if (E && (cx - E[0]) * nx + (cz - E[1]) * nz < 0) { nx = -nx; nz = -nz; }
         // The kerb's face: the walk's own edge, or -- a curb laid as its own strip outside the walk
         // (module 09) -- its six inches further out, so the lip is that strip and not the walk too.
-        let K = [0, 0, 0, 0];
+        let K = [0, 0, -100];
         if (line.street && E) {
           const lip = NEAR_SURFACE.walkSquares.lip_m, strip = typeof line.paved === "function" && line.paved(E[0] - nx * lip * 0.5, E[1] - nz * lip * 0.5);
-          K = strip ? [E[0] - nx * lip, E[1] - nz * lip, nx, nz] : [E[0], E[1], nx, nz];
+          K = strip ? [E[0] - nx * lip, E[1] - nz * lip, Math.atan2(nz, nx)] : [E[0], E[1], Math.atan2(nz, nx)];
         }
-        const other = line.street < 0 ? line.left?.[i] : line.right?.[i];
-        const half = E && other ? Math.hypot(other[0] - E[0], other[1] - E[1]) / 2 : 2;
-        out.push([cx, cz, c[i + 1][0], c[i + 1][1], way, ox, oz, s, ...K, half, line.under ? UNDER_PENALTY_M : 0]);
-        s0 += L;
+        out.push([cx, cz, c[i + 1][0], c[i + 1][1], F, ...K, E && other ? Math.hypot(other[0] - E[0], other[1] - E[1]) / 2 : 2, line.under ? UNDER_PENALTY_M : 0]);
       }
     }
     return out;
@@ -1890,7 +1854,7 @@ NEAR_SURFACE.walkGrid ||= (() => {
     }
     g.segs = S;
     if (!S.length) return;
-    const grids = g.grids(), F = g.frames(grids, lines);
+    const grids = g.grids(), { runs, turns } = g.lib.layWalks(lines, grids), F = g.segments(runs, lines);
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < S.length; i += 6) {
       x0 = Math.min(x0, S[i], S[i + 2]); x1 = Math.max(x1, S[i], S[i + 2]);
@@ -1899,15 +1863,17 @@ NEAR_SURFACE.walkGrid ||= (() => {
     x0 -= g.reach; z0 -= g.reach; x1 += g.reach; z1 += g.reach;
     const cell = Math.max(g.cell, Math.max(x1 - x0, z1 - z0) / 2048), n = Math.ceil(Math.max(x1 - x0, z1 - z0) / cell);
     const dist = new Float32Array(n * n).fill(Infinity);
-    const frame = new Float32Array(n * n * 4), kerb = new Float32Array(n * n * 4);
-    for (let k = 0; k < n * n; k += 1) frame[k * 4] = -100;
+    // (The turns lie in rows of their own below the cells.)
+    const rows = Math.ceil(turns.length * 4 / n), frame = new Float32Array(n * (n + rows) * 4), kerb = new Float32Array(n * n * 4);
+    for (let k = 0; k < n * n; k += 1) frame[k * 4] = kerb[k * 4 + 2] = -100;
+    frame.set(g.lib.packTurns(turns), n * n * 4);
     const R = g.reach, r = Math.ceil(R / cell);
     for (const f of F) {
       const [ax, az, bx, bz] = f;
       const dx = bx - ax, dz = bz - az, ll = dx * dx + dz * dz || 1e-9;
       const ci0 = Math.max(0, Math.floor((Math.min(ax, bx) - x0) / cell) - r), ci1 = Math.min(n - 1, Math.floor((Math.max(ax, bx) - x0) / cell) + r);
       const cj0 = Math.max(0, Math.floor((Math.min(az, bz) - z0) / cell) - r), cj1 = Math.min(n - 1, Math.floor((Math.max(az, bz) - z0) / cell) + r);
-      const RR = R * R, half = f[12], under = f[13];
+      const RR = R * R, half = f[8], under = f[9], A = f[4];
       for (let cj = cj0; cj <= cj1; cj += 1) for (let ci = ci0; ci <= ci1; ci += 1) {
         const px = x0 + (ci + 0.5) * cell, pz = z0 + (cj + 0.5) * cell;
         let t = ((px - ax) * dx + (pz - az) * dz) / ll;
@@ -1919,22 +1885,24 @@ NEAR_SURFACE.walkGrid ||= (() => {
         const d0 = Math.sqrt(dd), d = (d0 > half ? d0 - half : 0) + under, k = cj * n + ci;
         if (d >= dist[k]) continue;
         dist[k] = d;
-        frame[k * 4] = f[4]; frame[k * 4 + 1] = f[5]; frame[k * 4 + 2] = f[6]; frame[k * 4 + 3] = f[7];
+        frame[k * 4] = A.way; frame[k * 4 + 1] = A.ox; frame[k * 4 + 2] = A.oz; frame[k * 4 + 3] = A.a;
         // (A kerb line only near its walk: carried on into a plaza or a corner beyond, it was a lip
         // drawn across the middle of it.)
         const near = d0 <= half + cell * 0.75;
-        kerb[k * 4] = near ? f[8] : 0; kerb[k * 4 + 1] = near ? f[9] : 0; kerb[k * 4 + 2] = near ? f[10] : 0; kerb[k * 4 + 3] = near ? f[11] : 0;
+        kerb[k * 4] = near ? f[5] : 0; kerb[k * 4 + 1] = near ? f[6] : 0; kerb[k * 4 + 2] = near ? f[7] : -100;
       }
     }
-    const tex = (data) => { const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.FloatType); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; };
+    g.lib.turnCells(turns, { x0, z0, cell, n }).forEach((v, k) => { kerb[k * 4 + 3] = v; });
+    const tex = (data) => { const t = new THREE.DataTexture(data, n, data.length / n / 4, THREE.RGBAFormat, THREE.FloatType); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; };
     const oldMap = g.map.value, oldKerb = g.kerb.value;
     g.map.value = tex(frame); g.kerb.value = tex(kerb); g.box.value.set(x0, z0, 1 / cell, n);
     if (oldMap && oldMap !== blank) oldMap.dispose();
     if (oldKerb && oldKerb !== blankKerb) oldKerb.dispose();
     g.grid_ways = grids;
     g.frames_n = F.length;
-    g.stats = { lines: g.lines.length, kerbed: g.lines.filter((l) => l.street).length, under: g.lines.filter((l) => l.under).length,
-      bent: F.filter((f) => f[5] !== 0 || f[6] !== 0).length, realms: new Set(g.lines.map((l) => l.realm?.id ?? 0)).size, kerb_frames: F.filter((f) => f[10] || f[11]).length };
+    g.turns = turns;
+    g.stats = { lines: g.lines.length, kerbed: g.lines.filter((l) => l.street).length, under: g.lines.filter((l) => l.under).length, runs: runs.length, turns: turns.length,
+      own: runs.filter((r) => !r.F.grid).length, realms: new Set(g.lines.map((l) => l.realm?.id ?? 0)).size, kerb_frames: F.filter((f) => f[7] > -50).length };
   };
   return g;
 })();
@@ -1973,6 +1941,9 @@ NEAR_SURFACE.concreteWeather ||= {
   // The stones of the mix showing at the top, close to: pale and dark, a few millimetres across,
   // and the sand between them.
   pebble: { cell_m: 0.017, r_m: [0.0022, 0.006], share: [0.32, 0.58], light: 0.17, dark: 0.22 }, sand: 0.09,
+  // The gutter strip's mix: its stones and sand so many times as marked as the walk's, and a grain of its own a
+  // centimetre across (``grain``), with dark grit in it (``grit``), which still shows from standing height.
+  coarse: { stones: 1.9, sand: 2.2, grain: 0.3, grit: 0.4 },
   // (A curb or an apron: one pour, a shade darker than the walk; its faces streaked.)
   lip_tone: 0.93, face_streak: 0.2,
   // By place: under a tree's crown, by a wall, along the walk's middle where feet go (less
@@ -2067,11 +2038,36 @@ vec2 kbCracks(vec2 id, vec2 at, vec2 ground, vec2 px, float slab, float hurt) {
   return vec2(mark, (1.0 - smoothstep(0.0, ${f(C.stain_m)}, near)) * (0.35 + 0.65 * kbCkN(ground * 13.0 + 29.0))) * seen;
 }`;
 })();
+//: A place in its walk's squares (along, across), and the way they run there (``dir``): in the frame ``F`` of
+//: walkGrid's cell, or, by a turn (``turns``: one or two, turnCells), in the frame of the run on this side of it or in
+//: the triangle laid between the two -- its long sides the nearer one's distance, its own cuts across it. The same as
+//: sideOf and inFrame in docs/walk-turns.mjs.
+NEAR_SURFACE.turnPars ||= `
+vec4 kbSwRow(int i) { int n = int(kbSwGridBox.w); return texelFetch(kbSwGrid, ivec2(i % n, n + i / n), 0); }
+vec2 kbSwAlongIn(vec2 p, vec4 F, float m, out vec2 dir) { dir = vec2(cos(F.x), sin(F.x)); vec2 d = p - F.yz;
+  return vec2(dot(d, dir) / (1.0 + F.w), dot(d, vec2(-dir.y, dir.x))) / m; }
+float kbSwOff(vec2 d, vec4 T, float w) { vec2 b = normalize(vec2(cos(T.z) + cos(T.w), sin(T.z) + sin(T.w))); return length(d - b * clamp(dot(d, b), 0.0, w)); }
+vec2 kbSwFrame(vec2 p, vec4 F, float turns, float m, out vec2 dir) {
+  if (turns > 0.5) {
+    int k = int(mod(turns, 4096.0)) - 1, k2 = int(floor(turns / 4096.0)) - 1;
+    vec4 T = kbSwRow(k * 4), U = kbSwRow(k * 4 + 1);
+    float off = kbSwOff(p - T.xy, T, U.y);
+    if (k2 >= 0) { vec4 T2 = kbSwRow(k2 * 4), U2 = kbSwRow(k2 * 4 + 1); float off2 = kbSwOff(p - T2.xy, T2, U2.y); if (off2 < off) { k = k2; T = T2; U = U2; off = off2; } }
+    if (off <= KB_SW_REACH) {
+      vec2 d = p - T.xy, la = vec2(cos(T.z), sin(T.z)), lb = vec2(cos(T.w), sin(T.w)), b = normalize(la + lb);
+      float a = U.z * (la.x * d.y - la.y * d.x), c = -U.z * (lb.x * d.y - lb.y * d.x);
+      if (a > 0.0 && c > 0.0) { dir = vec2(b.y, -b.x); return vec2(float(3001 + k * 7) + min(min(a, c) / m, 0.5), U.x + dot(d, b) / (dot(b, lb) * m)); }
+      bool first = a <= 0.0 && c <= 0.0 ? U.z * (b.x * d.y - b.y * d.x) <= 0.0 : a <= 0.0;
+      F = kbSwRow(k * 4 + (first ? 2 : 3));
+    }
+  }
+  return kbSwAlongIn(p, F, m, dir);
+}`;
 //: The weather's layers for a scored kind, inside scoredColor's block (its squares, its joints
 //: and its kerb line are there to read).
 NEAR_SURFACE.weatherColor ||= function (mode, slabM = 0.9144) {
   const X = NEAR_SURFACE.concreteWeather, M = Number(slabM).toFixed(5), f = (x) => Number(x).toFixed(4), v3 = (a) => `vec3(${a.map(f).join(", ")})`;
-  const walk = mode === "walk" || mode === "median", median = mode === "median";
+  const walk = mode === "walk" || mode === "median", median = mode === "median", coarse = mode === "gutter" ? X.coarse : null;
   return `{
   // (The marks are placed by the world's metres, taken round every 256 m so the hash keeps its digits.)
   vec2 kbWxP = mod(kbNsW.xz, 256.0);
@@ -2117,6 +2113,9 @@ NEAR_SURFACE.weatherColor ||= function (mode, slabM = 0.9144) {
   float kbWxSand = (kbWxH(floor(kbWxP * 640.0) + 5.0) - 0.5) * (1.0 - smoothstep(0.0005, 0.0018, kbSwPx));
   float kbWxPebL = kbSwUp * kbWxSpot(kbWxP + 3.3, ${f(X.pebble.cell_m)}, ${f(X.pebble.r_m[0])}, ${f(X.pebble.r_m[1])}, mix(${f(X.pebble.share[0])}, ${f(X.pebble.share[1])}, kbWxAge), kbSwPx);
   float kbWxPebD = kbSwUp * kbWxSpot(kbWxP + 7.9, ${f(X.pebble.cell_m * 1.35)}, ${f(X.pebble.r_m[0])}, ${f(X.pebble.r_m[1] * 0.85)}, mix(${f(X.pebble.share[0])}, ${f(X.pebble.share[1])}, kbWxAge) * 0.7, kbSwPx);
+  ${coarse ? `kbWxAgg *= ${f(coarse.sand)}; kbWxSand *= ${f(coarse.sand)}; kbWxPebL *= ${f(coarse.stones)}; kbWxPebD *= ${f(coarse.stones)};
+  float kbWxCoarse = ((kbWxN(kbWxP * 88.0) + kbWxN(kbWxP * 41.0 + 9.0)) - 1.0) * (1.0 - smoothstep(0.006, 0.03, kbSwPx));
+  float kbWxGrit = kbWxSpot(kbWxP + 21.1, 0.034, 0.003, 0.0085, 0.75, kbSwPx);` : ""}
   // Each square a shade of its own, and some grimier than the ones round them.
   float kbWxSq = ${walk ? "kbWxH(kbSwId + 63.1)" : "0.5"};
   float kbWxGrime = ${walk ? `smoothstep(${f(X.grime[0])}, 1.0, kbWxH(kbSwId + 71.3)) * (0.45 + 0.55 * kbWxB) * kbSwUp` : "0.0"};
@@ -2138,6 +2137,7 @@ NEAR_SURFACE.weatherColor ||= function (mode, slabM = 0.9144) {
   kbWxC *= (1.0 - kbWxDirt) * mix(vec3(1.0), ${v3(X.spill_tint)}, kbWxSpill) * (1.0 + ${f(X.pale)} * kbWxPale);
   kbWxC *= (1.0 - min(kbWxSpots, 0.75)) * (1.0 - ${f(X.crack.dark)} * kbWxCrack.x) * (1.0 - ${f(X.crack.stain)} * kbWxCrack.y) * (1.0 + ${f(X.aggregate)} * kbWxAgg);
   kbWxC *= (1.0 + ${f(X.square)} * (kbWxSq - 0.5) * 2.0) * (1.0 + ${f(X.pebble.light)} * kbWxPebL - ${f(X.pebble.dark)} * kbWxPebD + ${f(X.sand)} * kbWxSand) * ${v3(X.warm)};
+  ${coarse ? `kbWxC *= (1.0 + ${f(coarse.grain)} * kbWxCoarse) * (1.0 - ${f(coarse.grit)} * kbWxGrit);` : ""}
   kbWxC *= mix(vec3(1.0), ${v3(X.moss_joint.colour)}, min(kbWxMoss, 0.85));
   // Moss in the joints under a tree, a faint green; the walk's worn middle a touch paler.
   kbWxC *= mix(vec3(1.0), ${v3(X.moss)}, ${walk ? "kbSwGroove" : "0.0"} * kbWxTree) * (1.0 + ${f(X.feet_pale)} * kbWxFeet);
@@ -2151,21 +2151,6 @@ NEAR_SURFACE.scoredColor ||= function (mode, slabs = 4, slabM = 0.9144, edge = f
   const M = Number(slabM).toFixed(5);   // metres a square
   const walk = mode === "walk" || mode === "median" ? 1 : 0, median = mode === "median";
   const Q = NEAR_SURFACE.walkSquares, f = (x) => Number(x).toFixed(4), v3 = (a) => `vec3(${a.map(f).join(", ")})`;
-  // The frame one cell of walkGrid gives a point: (along, across) in metres.
-  const frameAt = (F, g) => `float ${g}w = ${F}.r - 10.0 * step(5.0, ${F}.r), ${g}s = 1.0 - 2.0 * step(5.0, ${F}.r);
-      vec2 ${g}d = vec2(cos(${g}w), sin(${g}w)), ${g}r = kbNsW.xz - ${F}.gb;
-      vec2 ${g} = vec2(dot(${g}r, ${g}d) + ${F}.a, dot(${g}r, vec2(-${g}d.y, ${g}d.x)) * ${g}s);`;
-  const neighbour = ([ox, oz], k) => `{
-      vec2 kbSwC = kbSwB0 + vec2(${ox}.0, ${oz}.0);
-      float kbSwWt = ${ox ? "kbSwBf.x" : "1.0 - kbSwBf.x"} * ${oz ? "kbSwBf.y" : "1.0 - kbSwBf.y"};
-      if (kbSwC.x >= 0.0 && kbSwC.y >= 0.0 && kbSwC.x < kbSwGridBox.w && kbSwC.y < kbSwGridBox.w) {
-        vec4 kbSwF = texture2D(kbSwGrid, (kbSwC + 0.5) / kbSwGridBox.w);
-        if (kbSwF.r > -50.0) {
-          ${frameAt("kbSwF", `kbSwN${k}`)}
-          if (abs(kbSwN${k}.x - kbSwG0.x) < 0.6 && abs(kbSwN${k}.y - kbSwG0.y) < 0.6) { kbSwAcc += kbSwN${k} * kbSwWt; kbSwWs += kbSwWt; }
-        }
-      }
-    }`;
   // A value noise over the ground, period ``m`` metres (the weather's patches).
   const noise = (name, m) => `float ${name};
   { vec2 kbSwQp = kbNsW.xz / ${f(m)}, kbSwQi = floor(kbSwQp), kbSwQf = kbSwQp - kbSwQi; kbSwQf = kbSwQf * kbSwQf * (3.0 - 2.0 * kbSwQf);
@@ -2176,27 +2161,20 @@ NEAR_SURFACE.scoredColor ||= function (mode, slabs = 4, slabM = 0.9144, edge = f
 vec2 kbSwDir = vec2(1.0, 0.0);
 #ifdef USE_MAP
 {
-  // The squares' frame here (walkGrid: the nearest walk's, a grid's from the world's origin or a
-  // bending walk's own along it), eased between the cells round this point where they are the one
-  // walk's, so a bend's squares carry on round it without a step; and how far in from the kerb.
-  // Where no walk is near, this mesh's own u, from how its place and UVs change across the pixel.
+  // The squares' frame here (walkGrid: the nearest walk's run; by a turn, the run's this side of it
+  // or the triangle's own: kbSwFrame), and how far in from the kerb. Where no walk is near, this
+  // mesh's own u, from how its place and UVs change across the pixel.
   vec2 kbSwG = vec2(0.0);
   float kbSwLipD = 9.0;
   bool kbSwHave = false;
   vec2 kbSwGc = (kbNsW.xz - kbSwGridBox.xy) * kbSwGridBox.z;
   if (kbSwGc.x >= 0.0 && kbSwGc.y >= 0.0 && kbSwGc.x < kbSwGridBox.w && kbSwGc.y < kbSwGridBox.w) {
-    vec2 kbSwCell = (floor(kbSwGc) + 0.5) / kbSwGridBox.w;
-    vec4 kbSwF0 = texture2D(kbSwGrid, kbSwCell);
+    vec4 kbSwF0 = texelFetch(kbSwGrid, ivec2(kbSwGc), 0);
     if (kbSwF0.r > -50.0) {
       kbSwHave = true;
-      ${frameAt("kbSwF0", "kbSwG0")}
-      kbSwDir = kbSwG0d;
-      vec2 kbSwB = kbSwGc - 0.5, kbSwB0 = floor(kbSwB), kbSwBf = kbSwB - kbSwB0;
-      vec2 kbSwAcc = vec2(0.0); float kbSwWs = 0.0;
-      ${[[0, 0], [1, 0], [0, 1], [1, 1]].map(neighbour).join("\n      ")}
-      kbSwG = (kbSwWs > 1e-4 ? kbSwAcc / kbSwWs : kbSwG0) / ${M};
-      vec4 kbSwK = texture2D(kbSwKerb, kbSwCell);
-      if (dot(kbSwK.ba, kbSwK.ba) > 0.5) kbSwLipD = dot(kbNsW.xz - kbSwK.rg, kbSwK.ba);
+      vec4 kbSwK = texelFetch(kbSwKerb, ivec2(kbSwGc), 0);
+      kbSwG = kbSwFrame(kbNsW.xz, kbSwF0, kbSwK.a, ${M}, kbSwDir);
+      if (kbSwK.b > -50.0) kbSwLipD = dot(kbNsW.xz - kbSwK.rg, vec2(cos(kbSwK.b), sin(kbSwK.b)));
     }
   }
   if (!kbSwHave) {
@@ -2264,12 +2242,15 @@ vec2 kbSwDir = vec2(1.0, 0.0);
   // one between the lip and the squares behind it.
   float kbSwJ = ${walk}.0 > 0.5 && kbSwUp > 0.5 && kbSwLip < 0.5 ? ${median ? "kbSwD.x" : "min(kbSwD.x, kbSwD.y)"} : 9.0;
   // A tooled joint, some 3/8 inch across, its shadow darker. Each way of joint is measured by the
-  // ground a pixel covers ACROSS that joint (fwidth of the grid's own coordinate), not by the
+  // ground a pixel covers ACROSS that joint, not by the
   // pixel's longest side: at a low angle that was the depth-wise footprint, and a joint running
   // away from you grew into a wedge. So the same width in the world near to (an edge over a few
   // pixels, never thinner than one) and at least a pixel and a half further off, fading only where
   // the squares themselves shrink under a few pixels.
-  vec2 kbSwPxG = max(fwidth(kbSwG) * ${M}, vec2(1e-5));
+  // (From the ground itself and the squares' way here: the grid's own numbers jump where one run's
+  // squares end and a triangle begins, and the joint between them went missing.)
+  vec2 kbSwPx1 = dFdx(kbNsW.xz), kbSwPx2 = dFdy(kbNsW.xz), kbSwAc = vec2(-kbSwDir.y, kbSwDir.x);
+  vec2 kbSwPxG = max(vec2(abs(dot(kbSwPx1, kbSwDir)) + abs(dot(kbSwPx2, kbSwDir)), abs(dot(kbSwPx1, kbSwAc)) + abs(dot(kbSwPx2, kbSwAc))), vec2(1e-5));
   vec2 kbSwHalfG = max(vec2(0.0055), kbSwPxG * 0.75);
   vec2 kbSwGrG = clamp((kbSwHalfG - kbSwD) / kbSwPxG + 0.5, 0.0, 1.0) * (1.0 - smoothstep(${M} / 10.0, ${M} / 4.0, kbSwPxG));
   float kbSwGroove = kbSwJ > 8.0 ? 0.0 : ${median ? "kbSwGrG.x" : "max(kbSwGrG.x, kbSwGrG.y)"};
@@ -2341,6 +2322,7 @@ varying vec3 kbNsW; varying vec3 kbNsN;
 #define KB_NS_N (normalize(kbNsN) * (gl_FrontFacing ? 1.0 : -1.0))
 uniform sampler2D kbNsMap; uniform sampler2D kbNsRelief; uniform vec4 kbNsTile; uniform vec3 kbNsMean; uniform vec3 kbNsNear;
 ${scored ? "uniform highp sampler2D kbSwGrid; uniform highp sampler2D kbSwKerb; uniform vec4 kbSwGridBox; uniform vec3 kbNsWalkCanvas;" : ""}
+${scored ? `#define KB_SW_REACH 7.0${NEAR_SURFACE.turnPars}` : ""}
 ${scored ? NEAR_SURFACE.weatherPars : ""}
 ${scored === "walk" ? NEAR_SURFACE.concreteCracks : ""}
 ${NEAR_SURFACE.grainPars(kind)}

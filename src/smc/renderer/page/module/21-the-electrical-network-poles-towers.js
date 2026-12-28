@@ -2438,6 +2438,8 @@ function kerbPostNear(x, z, r) {
 //: Street, 2026-11-22). Where no run was judged, or the photograph could not see it, the pan is
 //: drawn as before.
 const GUTTER_TRUTH_REACH_M = 1.5;
+//: How much darker than the walk the strip along the kerb is (its material's tint over the walk's concrete).
+const GUTTER_TINT = 0xb8b6b2;
 function gutterInPhotograph(x, z) {
   const rows = IMAGERY_TRUTH?.gutters;
   if (!Array.isArray(rows)) return true;
@@ -2490,7 +2492,9 @@ registerLazyLayer("waterworks", async () => {
     // (The corners laid as one piece, module 19: their gutter goes round with the kerb, and no
     // drain stands in the turn. ``walkAt``: a walk there to take a kerb inlet's box. docs/184.)
     corners:typeof STREET_CORNER_PLANS!=="undefined"?[...STREET_CORNER_PLANS,...STREET_CORNER_TURNS]:[], walkAt:(x,z)=>pavementSurfaceAt(x,z)!==null,
-    cleared:(x,z)=>typeof streetGroundCleared==="function"&&streetGroundCleared(x,z)});
+    cleared:(x,z)=>typeof streetGroundCleared==="function"&&streetGroundCleared(x,z),
+    // (The walk's own concrete, darker and in a coarser mix: NEAR_SURFACE.kinds.gutter, docs/190.)
+    gutterLook:{map:surfaceBase("walk"), uv_m:WALK_UV_M, color:GUTTER_TINT, near:"gutter"}});
   // (Its gutter round an island that is not there, cut: docs/134, module 18.)
   try{ if(typeof cutStaleIslandScraps==="function") cutStaleIslandScraps(group); if(typeof cutLooseGround==="function") cutLooseGround([group]); }catch(error){ console.warn("kerbside: island scraps in the gutters",error); }
   groups.furniture.add(group);
