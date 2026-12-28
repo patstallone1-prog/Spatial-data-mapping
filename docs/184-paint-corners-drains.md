@@ -149,6 +149,8 @@ Known and left, all older than this work:
   spikes, two sheets at different heights with a zigzag edge. The survey grid is 2 m wide, so the 8 m drop at the retaining
   wall is a steep ramp in it, and the lot's asphalt climbs that ramp. It is not the squaring of the lot (`addParkingLot`),
   as was first written here: that adds under 2 m2 on the hill.
+  A rule that leaves out car park steeper than 60% was tried on the exported ground and dropped: at (-410, -890) a bluff
+  runs through the middle of a mapped lot, and the rule would cut a ragged band across it (260 of the 430 m2 it takes).
 - The same place: grass blades grow through a paved strip beside the retaining wall.
 - (-1872, -768), Prado at Avila: a slit about 30 cm wide between two old walks that lie side by side.
 
