@@ -46,6 +46,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const LIVE = "https://spatial-data-mapping.vercel.app";
 // A /store/ request to the live site: how long one try may take (ms), and how many tries.
 const STORE_TRY_MS = 90000, STORE_TRIES = 3;
+// How long one step may go without an answer (ms).
+const STEP_MOST_MS = 900000;
 const STEP_FLAGS = new Set(["js", "eval", "shot", "key", "click", "wait", "measure", "profile-stop"]);
 const VALUE_FLAGS = new Set(["mode", "page", "query", "docs", "size", "settle", "timeout", "max", "ready", "init"]);
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -294,7 +296,8 @@ async function run(options) {
       try {
         if (step.js || step.eval) {
           const body = step.js ? fs.readFileSync(step.js, "utf8") : `return (${step.eval});`;
-          result.value = await evaluate(`(async () => { ${body}\n})()`);
+          // (A tab that dies in a step answers nothing, ever: it held the lock for the whole of --max. 2026-12-27.)
+          result.value = await answers(evaluate(`(async () => { ${body}\n})()`), STEP_MOST_MS);
         } else if (step.shot) {
           const { data } = await send("Page.captureScreenshot", { format: "png" });
           fs.mkdirSync(path.dirname(path.resolve(step.shot)), { recursive: true });
@@ -322,12 +325,13 @@ async function run(options) {
         }
         else if (step.measure) {
           await send("HeapProfiler.collectGarbage");
-          result.value = JSON.parse(await evaluate(MEASURE));
+          result.value = JSON.parse(await answers(evaluate(MEASURE), STEP_MOST_MS));
           const metrics = (await send("Performance.getMetrics")).metrics;
           result.value.v8HeapMB = Math.round((metrics.find((m) => m.name === "JSHeapUsedSize")?.value || 0) / 1048576);
         }
       } catch (error) { result.error = String(error.message || error).slice(0, 600); }
       out.steps.push(result);
+      if (crashed) break;
     }
   } finally {
     clearTimeout(watchdog);
