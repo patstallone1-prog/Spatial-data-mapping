@@ -86,6 +86,17 @@ def test_a_hole_closed_in_by_pavement_is_filled_level_with_it(tmp_path):
     assert (np.cross(b - a, c - a)[:, 1] > 0).all()
 
 
+def test_the_rim_of_the_layer_under_the_walk_is_part_of_the_hole(tmp_path):
+    # It reaches 20 cm out from under the walk, dark and lower: a fill as far as its edge left it showing all round.
+    holes = _holes()
+    pavement = _pavement("walk_underlay")
+    pavement["walk_fill_underlay"] = _slab(17, 12, 18.2, 13, 0.95) + _slab(19.8, 12, 21, 13, 0.95)
+    tile = _export(tmp_path / "a", pavement)
+    [hole] = holes.fills(tile, tmp_path / "a/tiles/t.glb")
+    assert hole["m2"] == pytest.approx(2, abs=0.35)
+    assert holes.fills(tile, tmp_path / "a/tiles/t.glb", [hole]) == []
+
+
 def test_a_bed_of_soil_and_the_open_road_are_no_holes(tmp_path):
     holes = _holes()
     bed = _pavement("walk_underlay")

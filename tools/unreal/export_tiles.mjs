@@ -1056,6 +1056,8 @@ async function main() {
       if (skipUp(o, root)) return;
       // (A door's dark opening and its portal are hidden until it is opened: not the door.)
       if (root === doorRoot && !isShown(o, root)) return;
+      // (The damp line to a storm drain: a third of a shade over the strip in the page, a hard black band in it here.)
+      if (o.name === "waterworks-gutter-flow") return;
       // A stand-in a street model has replaced is not the object (09b modelInstead), and a street
       // model's far version is the same object again, for distance: the near model is the one.
       if (o.userData?.modelInstead) return;

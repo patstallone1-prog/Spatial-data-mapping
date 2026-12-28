@@ -99,3 +99,9 @@ test("the exporter cuts before it chooses a triangle's tile, and the paved pits 
   assert.ok(text.indexOf("if (squares) cutSquares(") < text.indexOf("// Cut by triangle centroid into tiles;") && text.includes("if (squares) cutSquares("));
   assert.match(text, /cutSquares\(g, \[0, count\], squaresOf\(into\.material\)\);\n\s*g\.computeVertexNormals\(\);\n\s*squaresUv/);
 });
+
+test("the damp line to a drain stays out of Unreal's strip", () => {
+  const text = readFileSync(new URL("../tools/unreal/export_tiles.mjs", import.meta.url), "utf8"), drawn = readFileSync(new URL("../docs/waterworks-renderer.mjs", import.meta.url), "utf8");
+  const [, name] = /o\.name === "(waterworks-[a-z-]+)"\) return;/.exec(text);
+  assert.ok(drawn.includes(`mesh.name = "${name}"`));
+});
