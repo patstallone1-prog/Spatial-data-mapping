@@ -4,6 +4,8 @@
     publish.py --packs FOLDER --masters FOLDER s3://bucket
     publish.py --packs FOLDER --masters FOLDER             (nothing leaves this machine)
     publish.py --packs FOLDER s3://bucket                  (the invented voices, docs/185: no masters are kept here)
+    publish.py --packs FOLDER --page-only s3://bucket      (without Unreal's samples: the index says so, ``ul: false``)
+    publish.py --packs FOLDER --first 1 s3://bucket        (a pack to try the store with; the index is left alone)
 
 Without a store the packs are made ready for the live sidecar here (server/live/voices.mjs), and the
 lines nobody else can hear yet are listed in npc-voices-waiting.json, by voice. Publishing empties it.
@@ -109,6 +111,8 @@ def main() -> None:
     parser.add_argument("store", nargs="?")
     parser.add_argument("--packs", type=Path, required=True)
     parser.add_argument("--masters", type=Path)
+    parser.add_argument("--page-only", action="store_true")
+    parser.add_argument("--first", type=int, default=0, metavar="N")
     parser.add_argument("--origin", default="https://djllcgon03ax2.cloudfront.net")
     args = parser.parse_args()
     index = json.loads((args.packs / INDEX.name).read_text())
@@ -130,7 +134,8 @@ def main() -> None:
     from smc.cloud.store import open_store
 
     store = open_store(args.store, role="public")
-    files = [args.packs / f"{p['name']}{ext}" for p in packs for ext in MIME]
+    kinds = [ext for ext in MIME if ext != ".ul" or not args.page_only]
+    files = [args.packs / f"{p['name']}{ext}" for p in packs[: args.first or None] for ext in kinds]
     named = {p["name"]: p for p in packs}
     # (Gigabytes over a home line: what has gone is written down, and a second go sends only the rest.)
     note = args.packs / f"sent-{build}.txt"
@@ -150,6 +155,11 @@ def main() -> None:
     with futures.ThreadPoolExecutor(4) as pool:
         total = sum(pool.map(put, files))
     index["base"] = f"{args.origin}/voices/{build}/"
+    if args.first:
+        print("\n".join(f"{index['base']}{f.name}" for f in files))
+        return
+    if args.page_only:
+        index["ul"] = False          # (nobody asks for them: server/live/voices.mjs)
     write_index(index, INDEX)
     WAITING.write_text("{}\n")
     print(f"published {len(packs)} packs, {len(files)} files, {total / 1e6:.0f} MB at {index['base']}")

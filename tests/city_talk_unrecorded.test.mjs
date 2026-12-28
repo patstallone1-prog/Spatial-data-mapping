@@ -45,6 +45,20 @@ test("a call nobody has recorded is read by whoever stands near enough, and not 
   }
 });
 
+test("a call whose file cannot be had is read as well, and only then", async () => {
+  for (const bad of [true, false]) {
+    const person = { id: "caller", name: "Lee Park", sex: "female", age: 40, role: "resident" }, read = [], calls = file("npc-script.json").monologues.filter((m) => m.doing === "bus_stop"), ids = calls.flatMap((m) => m.lines).map((l) => l.id); let t = 0, asked = 0;
+    const people = [{ id: "caller", x: 3, z: 0, activity: "waiting for the 30", person }], index = recorded(), all = { ...index, parts: undefined, own: false, packs: [Object.keys(index.voices).find((k) => index.voices[k].sex === "f")].map((voice) => ({ name: "p", voice, ids, at: ids.flatMap((_, i) => [i * 3, 3]) })) };
+    const bar = createTalkBar({ h: null, base: "http://localhost/city/", load: async (n) => (n === "npc-voices.json" ? all : file(n)), meta: async () => null, show: (q) => { if (q.line) read.push(q.line.text); }, me: () => ({ x: 0, z: 0 }), yaw: () => 3.1, speed: () => 0, people: () => people,
+      sound: () => ({ on: true, warm() {}, say: (q) => { asked += 1; if (bad) Promise.resolve().then(q.onfail); return { time: () => 0, stop() {}, move() {} }; } }), weather: () => "clear", hour: () => 12, personOf: () => person, self: () => ({ id: "!you", sex: "male", age: 30 }),
+      talkTo: () => {}, letGo: () => {}, fmt: String, onPhone: () => true, free: () => true, callers: () => [], caller: () => null });
+    await bar.loading;
+    for (; t < 40; t += 0.05) { bar.frame(t, 0.05); await null; }
+    const lines = new Set(calls.flatMap((m) => m.lines).map((l) => l.t)); assert.ok(asked > 0, "it is recorded");
+    assert.equal(read.some((q) => lines.has(q)), bad, `${bad}: ${read}`);
+  }
+});
+
 test("hit in the middle of a call, they say so and the call is over", async () => {
   const person = { id: "caller", name: "Lee Park", sex: "female", age: 40, role: "resident" }; let t = 0, stopped = 0;
   const people = [{ id: "caller", x: 1.5, z: 0, activity: "waiting for the 30", person }];

@@ -29,14 +29,23 @@ export function atRate(bytes, rate = 1) {
 
 export class LocalVoices {
   constructor(folder = process.env.KERBSIDE_VOICES || DEFAULT_VOICES, log = () => {}) {
+    this.log = log;
     this.root = [join(folder, "packs"), folder].find((f) => existsSync(join(f, INDEX))) || null; this.index = null;
     if (!this.root) return;
     try { this.index = JSON.parse(readFileSync(join(this.root, INDEX), "utf8")); } catch (error) { log(`kerbside voices: ${error.message}`); return; }
     this.packs = this.index.packs.filter((p) => ["ul", "webm"].some((ext) => existsSync(join(this.root, `${p.name}.${ext}`))));
     log(`kerbside voices: ${this.packs.length} packs on this machine`);
   }
-  //: The published index with the packs that are here laid over it.
-  over(published) {
+  //: The published index with the packs that are here laid over it. ``part`` reads a part of a long one: they are
+  //: joined here, or the bar would lay them over ours when they come.
+  over(published, part = null) {
+    if (published?.parts && part) { const { parts, ...whole } = published; published = { ...whole, packs: parts.flatMap((name) => part(name)?.packs || []) }; }
+    // (Put in the store for the page alone, tools/npc-voices/publish.py --page-only: what is not on this machine is as if it
+    // were not recorded, so its words are shown, and nobody asks the store for a sound it has not got.)
+    if (published?.ul === false) {
+      if (!this.told) this.log(`kerbside voices: the store has no sound for Unreal yet; ${this.index ? "the packs on this machine are heard" : "words are shown and nobody is heard"}`);
+      this.told = true; published = { ...published, packs: [] };
+    }
     if (!this.index) return published;
     // (The invented people replace the old reading voices, and are never mixed with them: docs/185.)
     if (this.index.own && !published?.own) published = null;

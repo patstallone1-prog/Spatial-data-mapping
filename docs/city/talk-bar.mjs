@@ -105,7 +105,7 @@ export function createTalkBar(v) {
     if (clip && E?.on) {
       // (Its file may come late: it is said while its words are still up, and they stay until it is said; else it is not.)
       const meta = packMeta(clip.pack), gone = now + length + WORDS_STAY_S;
-      one.handle = E.say({ key: id, url: packUrl(clip.pack, E.ext || "webm"), offset: clip.start, length: clip.length, at, rate: how.rate, presence: how.presence, db: db + (slidersOf() ? how.db : /!/.test(line.text) ? 5 : 0), wanted: () => (speaking.get(id) || one) === one && now < gone,
+      one.handle = E.say({ key: id, url: packUrl(clip.pack, E.ext || "webm"), offset: clip.start, length: clip.length, at, rate: how.rate, presence: how.presence, db: db + (slidersOf() ? how.db : /!/.test(line.text) ? 5 : 0), wanted: () => (speaking.get(id) || one) === one && now < gone, onfail: () => one.unheard?.(),
         onstart: () => { one.t0 = now; one.until = now + length; speaking.set(id, one); if (S.line?.text === line.text) S.lineUntil = Math.max(S.lineUntil, one.until + WORDS_STAY_S); } });
       if (one.handle) meta.then(() => { one.jaw = clipFor(line.id, voice)?.jaw || null; });
     }
@@ -145,8 +145,10 @@ export function createTalkBar(v) {
   }
   //: Said near you and not to you, with no recording of it yet: read, if you are near enough to have caught it.
   function readIt(person, line, at, took) {
-    if (S.conv || S.ringing || (S.voices && clipFor(line.id, voiceOf(person, line))) || Math.hypot(at.x - v.me().x, at.z - v.me().z) > READ_M) return;
-    show(person.name?.split(" ")[0], line.text, took);
+    if (Math.hypot(at.x - v.me().x, at.z - v.me().z) > READ_M) return;
+    const read = () => { if (!S.conv && !S.ringing) show(person.name?.split(" ")[0], line.text, took); }, one = speaking.get(at.id);
+    if (!(S.voices && clipFor(line.id, voiceOf(person, line)))) read();
+    else if (one) one.unheard = read;          // (recorded, and its file does not come)
   }
   const lengthOf = (person, line) => { const voice = voiceOf(person, line), clip = S.voices && line.id && !line.textOnly ? clipFor(line.id, voice) : null; return clip ? clip.length / (voice?.rate || 1) : LINE_S(line.text); };
   //: A line with what goes with it: its deed on the word it belongs to (``beat``), and a sum said after

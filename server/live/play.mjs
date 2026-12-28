@@ -319,7 +319,8 @@ export class LivePlay {
   }
   makeTalk() {
     const { live, R, voices } = this;
-    const load = async (name) => { let d = null; try { d = JSON.parse(this.read(name)); } catch { /* none */ } return name === "npc-voices.json" && voices ? voices.over(d) : d; };
+    const file = (name) => { try { return JSON.parse(this.read(name)); } catch { return null; } };
+    const load = async (name) => (name === "npc-voices.json" && voices ? voices.over(file(name), file) : file(name));
     const wet = () => (this.weather?.rain ? "rain" : (this.weather?.fog || 0) > 0.25 ? "fog" : "clear");
     const who = (e) => { const q = e?.person; if (!q) return null; const t = temperamentOf(q); return { id: q.id ?? e.id, name: q.name || "Someone", sex: q.sex || null, age: q.age, role: "resident", job: q.role || null, tone: ["reserved", "warm", "direct", "expressive"][hash32(String(q.id), "tone-family") % 4], mood: t.temper > 0.72 ? "cross" : t.temper < 0.3 ? "chatty" : "calm", standing: "stranger" }; };
     this.whoOf = (e) => { const w = who(e); return w && { ...w, ...this.talks.who(e) }; };

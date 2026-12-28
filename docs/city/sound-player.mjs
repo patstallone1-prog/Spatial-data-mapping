@@ -135,13 +135,14 @@ export function createSound({ base = new URL("./", import.meta.url), storage = g
     warm(url) { if (ac && volumes.volume > 0) { const b = bufferOf(url); b.at = ac.currentTime; } },
     //: Someone speaking: a stretch of a recorded pack (docs/163), at them, followed as they move.
     //: ``onstart(t)`` as it begins; returns {time()} -- seconds into it, null once done.
-    say({ key, url, offset, length, at, db = 66, rate = 1, presence = 0, onstart = null, wanted = null }) {
+    say({ key, url, offset, length, at, db = 66, rate = 1, presence = 0, onstart = null, wanted = null, onfail = null }) {
       if (!ac || volumes.volume <= 0) return null;
       const s = { key: `say:${key}`, group: "voice", mix: "people", db, x: at.x, z: at.z, rate, presence };
       const m = choose([s], { you: this.you || { x: at.x, z: at.z, yaw: 0 }, volume: volumes.volume, mixes: volumes }).get(s.key);
       if (!m) return null;
       const old = voices.get(s.key); if (old) fade(old);
       const v = start(s, m, url, false, { offset, length });
+      if (onfail) bufferOf(url).ready.then((b) => { if (b.bad && (!wanted || wanted())) onfail(); });          // (its file cannot be had: talk-bar.mjs shows the words)
       v.speech = true; v.onstart = onstart; v.wanted = wanted; once.set(s.key, s);
       return { move: (x, z) => { s.x = x; s.z = z; }, stop: () => fade(v), time: () => (v.began === undefined ? 0 : voices.get(s.key) === v ? ac.currentTime - v.began : null) };
     },

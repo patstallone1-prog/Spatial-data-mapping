@@ -21,5 +21,9 @@ test("late, it is said while it is wanted, and never after", async () => {
     say("b", "http://v.test/2.webm"); up = false; await come("http://v.test/2.webm");
     assert.equal(started.length, 1, "its words had gone"); assert.equal(E.stat.late, 1); assert.equal(E.playing().some((p) => p.key === "say:b"), false);
     up = true; say("c", "http://v.test/2.webm"); assert.equal(started.length, 2, "the file is here now: at once");
+    // (A file that cannot be had: told so while the words are wanted, each time, and asked for once.)
+    let lost = 0, asks = 0; globalThis.fetch = async () => { asks += 1; return { ok: false, status: 403 }; };
+    const sorry = (key) => { E.say({ key, url: "http://v.test/3.webm", offset: 0, length: 2, at: { x: 0, z: 1 }, wanted: () => up, onfail: () => { lost += 1; } }); return new Promise((r) => setTimeout(r, 5)); };
+    await sorry("d"); await sorry("e"); up = false; await sorry("f"); assert.deepEqual([lost, asks, started.length], [2, 1, 2]);
   } finally { globalThis.addEventListener = was.add; globalThis.requestIdleCallback = was.idle; globalThis.fetch = was.fetch; }
 });

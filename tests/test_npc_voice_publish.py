@@ -70,3 +70,40 @@ def test_without_masters_the_samples_come_out_of_the_pages_own_file(tmp_path: Pa
     assert np.abs(back(np.frombuffer(code[4000:20000], dtype=np.uint8).astype(np.int32))).max() > 6000
     with pytest.raises(ValueError, match="of sound"):
         publish.ul_of(tmp_path / "p.webm", {"name": "p", "at": [1.5, 0.85]})
+
+
+def test_the_pages_part_alone_a_pack_to_try_with_and_the_rest_after_a_break(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from smc.cloud import store as stores
+
+    docs, packs, store = tmp_path / "docs", tmp_path / "packs", tmp_path / "store"
+    docs.mkdir()
+    packs.mkdir()
+    names = ["p.0", "p.1", "p.2"]
+    index = {"version": 2, "own": True, "voices": {}, "packs": [{"name": n, "voice": "v", "ids": [n], "at": [0, 1]} for n in names]}
+    (packs / "npc-voices.json").write_text(json.dumps(index))
+    for name in names:
+        (packs / f"{name}.webm").write_bytes(name.encode())
+        (packs / f"{name}.json").write_text("{}")
+    monkeypatch.setattr(publish, "INDEX", docs / "npc-voices.json")
+    monkeypatch.setattr(publish, "WAITING", docs / "npc-voices-waiting.json")
+    sent: list[str] = []
+    real = stores.open_store
+
+    def counted(url: str, **kw: str) -> stores.ObjectStore:
+        out = real(url, **kw)
+        put = out.put
+        out.put = lambda key, body, **k: (sent.append(key.split("/")[-1]), put(key, body, **k))[1]  # type: ignore[method-assign]
+        return out
+
+    monkeypatch.setattr(stores, "open_store", counted)
+
+    def run(*more: str) -> None:
+        monkeypatch.setattr("sys.argv", ["publish.py", "--packs", str(packs), "--page-only", *more, str(store)])
+        publish.main()
+
+    run("--first", "1")
+    assert sorted(sent) == ["p.0.json", "p.0.webm"] and not (docs / "npc-voices.json").exists()
+    run()
+    assert sorted(sent) == sorted(f"{n}.{e}" for n in names for e in ("json", "webm")), "what went before is not sent again"
+    out = json.loads((docs / "npc-voices.json").read_text())
+    assert out["ul"] is False and "/voices/" in out["base"]
