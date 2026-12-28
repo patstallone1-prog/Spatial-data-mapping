@@ -507,8 +507,10 @@ def main() -> None:
     import crowd_setup
     import interiors_setup
     import lighting_setup
+    import quixel_trees
     import street_lines_setup
     import vegetation_setup
+    groves = 0
     lighting = lighting_setup.Lighting()
     vegetation = vegetation_setup.Vegetation()
     interiors = interiors_setup.Interiors(manifest, lighting.mpc or lighting_setup.ensure_collection())
@@ -646,13 +648,16 @@ def main() -> None:
         extras = lighting_setup.tile_extras(tile, path.parent)
         extras_by_tile[(tile["ix"], tile["iz"])] = extras
         lighting.place(actors, tile, extras)
-        vegetation.plant(actors, tile, extras, tile_actors)
+        if (stood := quixel_trees.stand(actors, streaming, tile, path.parent, tile_actors)) is None:
+            vegetation.plant(actors, tile, extras, tile_actors)
+        else:
+            groves += stood
         if spawn is None and tile.get("spawn_gltf_m"):
             spawn = tile["spawn_gltf_m"]
     part = {"meshes": meshes, "static_colliders": colliders, "room_meshes": room_meshes,
             "foliage_material_slots": foliage_slots, "grass_sods": grass_sods, "meshes_kept_dry": kept_dry,
             "collision_triangle_audit": collision_audit, "lo": lo, "hi": hi, "spawn_gltf_m": spawn,
-            "sections": {"ground_rvt": ground.report(), "surfaces": dresser.report(), "night_lighting": lighting.report(), "vegetation": vegetation.report(),
+            "sections": {"ground_rvt": ground.report(), "surfaces": dresser.report(), "night_lighting": lighting.report(), "vegetation": {**vegetation.report(), "quixel_trees": groves},
                          "interiors": interiors.report(), "doors": doors.report(), "pictures": pictures, "street_lines": street_lines}}
     if phase in ("start", "tiles"):
         name_of_patch = next((tile["patch"] for tile in tiles if tile.get("patch")), None)

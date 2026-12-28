@@ -114,7 +114,7 @@ def test_pictures_are_shared_and_ground_wears_them():
     ground = (UNREAL / "ground_setup.py").read_text()
     assert 'GROUND_MASTER = "M_KerbsideGround7"' in ground and 'PICTURE_PARAMETER = "Picture"' in ground
     assert "MaterialExpressionTextureSampleParameter2D" in ground
-    assert "self.pictured_material(master, picture_of(component.get_material(i)), near_kind(surface), scored == \"walk\", scored in POURED)" in ground
+    assert "self.pictured_material(master, picture_of(component.get_material(i)), near_kind(surface), scored == \"walk\", scored in POURED, scored == COARSE)" in ground
 
 
 def test_base_colour_parameter_is_found_by_name():

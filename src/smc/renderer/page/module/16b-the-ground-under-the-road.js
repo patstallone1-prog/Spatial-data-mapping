@@ -440,6 +440,95 @@ function layKerbToWalkStrips(K = KERB_STRIP) {
 }
 try { if (typeof layKerbToWalkStrips === "function") layKerbToWalkStrips(); } catch (error) { kerbStripStats.error = String(error?.stack || error).slice(0, 400); console.warn("kerbside: the walk was not carried to its kerb", error); }
 window.kerbsideKerbStrips = () => ({ ...kerbStripStats });
+//: ---- a walk carried on to the pavement past its end (docs/190) ----
+//: Walks, corner pieces and the closings between them are laid by different rules, each to where it takes the next to
+//: begin, and many stop a hand to half a metre short: a dark bar right across the pavement (the walker's own test of the
+//: pavement reaches a little past each end, so no earlier pass saw it). From every walk's end, straight on at five places
+//: across it: where pavement of about its height starts again within ``reach_m`` and the ground between is bare -- no
+//: carriageway, junction, building or island -- it is laid from the one to the other, with the kerb's face on the street side.
+const WALK_JOIN = { reach_m: 4.5, step_m: 0.03, least_m: 0.06, level_m: 0.09, lap_m: 0.04, under_m: 0.003, inset_m: 0.03, across: 4, skew_m: 1.2 };
+const walkJoinStats = { ends: 0, joined: 0, m2: 0, refused: 0, list: [] };
+//: The strips to lay at one end (pure). ``L``, ``R``: the corners of its end edge, ``o``: the way on, ``topAt(x, z)``: the pavement's
+//: top there or null, ``refused(x, z)``. Returns [{ ring: [[x, z] x 4], top, first, last }] from L to R (``first``: along L's side).
+function walkJoinStrips(L, R, o, topAt, refused, J = WALK_JOIN) {
+  const at = (k) => [L[0] + (R[0] - L[0]) * k / J.across, L[1] + (R[1] - L[1]) * k / J.across], w = Math.hypot(R[0] - L[0], R[1] - L[1]);
+  if (!(w > 0.3)) return [];
+  const own = topAt((L[0] + R[0]) / 2 - o[0] * 0.1, (L[1] + R[1]) / 2 - o[1] * 0.1);
+  if (own === null) return [];
+  const found = [];
+  for (let k = 0; k <= J.across; k += 1) {
+    const s = (k === 0 ? J.inset_m : k === J.across ? -J.inset_m : 0) / w, p = at(k), x0 = p[0] + (R[0] - L[0]) * s, z0 = p[1] + (R[1] - L[1]) * s;
+    let hit = null;
+    for (let d = J.step_m / 2; d <= J.reach_m; d += J.step_m) {
+      const x = x0 + o[0] * d, z = z0 + o[1] * d, top = topAt(x, z);
+      if (top !== null) { if (Math.abs(top - own) <= J.level_m) hit = { d, top }; break; }
+      if (refused(x, z)) { found.refused = true; break; }
+    }
+    found.push(hit);
+  }
+  const out = [];
+  for (let k = 0; k < J.across; k += 1) {
+    const a = found[k], b = found[k + 1];
+    if (!a || !b || Math.max(a.d, b.d) < J.least_m) continue;
+    // (Where one side comes to a narrower piece and the other goes on past it: square, on under that piece.)
+    const square = Math.abs(a.d - b.d) > J.skew_m, da = square ? Math.max(a.d, b.d) : a.d, db = square ? da : b.d;
+    const p = at(k), q = at(k + 1), on = (v, d) => [v[0] + o[0] * d, v[1] + o[1] * d];
+    out.push({ ring: [on(p, -J.lap_m), on(q, -J.lap_m), on(q, db + J.lap_m), on(p, da + J.lap_m)], top: Math.min(own, a.top, b.top) - J.under_m, first: k === 0, last: k === J.across - 1, m2: w / J.across * (a.d + b.d) / 2 });
+  }
+  if (found.refused && !out.length) out.refused = true;
+  return out;
+}
+function layWalkJoins(J = WALK_JOIN) {
+  const grid = NEAR_SURFACE.walkGrid;
+  if (typeof MERGED === "undefined" || HEADSET || UNDER_ROAD_OFF || !grid) return null;
+  // (Exactly as drawn: with nothing past a run's own ends.)
+  const topAt = (x, z) => {
+    let best = null;
+    for (const r of pavedSegmentGrid.get(Math.floor(x / PAVED_SEGMENT_CELL_M) * 1048576 + Math.floor(z / PAVED_SEGMENT_CELL_M)) || []) {
+      if (r.island || (best !== null && r.top <= best)) continue;
+      if (!r.ring) { const ex = r.bx - r.ax, ez = r.bz - r.az, ll = ex * ex + ez * ez, t = ((x - r.ax) * ex + (z - r.az) * ez) / (ll || 1e-9); if (t < -1e-4 || t > 1 + 1e-4) continue; }
+      if (r.ring ? nearRing(r.ring, x, z, 0) : onPavedSegment(r, x, z)) best = r.top;
+    }
+    return best;
+  };
+  const refused = (x, z) => buildingAt(x, z) || insideCarriageway(x, z, 0) || insideJunctionBox(x, z)
+    || (typeof surveyedIslandAt === "function" && surveyedIslandAt(x, z)) || (typeof kbStaleIslandAt === "function" && Boolean(kbStaleIslandAt(x, z)));
+  const from = performance.now(), pieces = [];
+  for (const line of grid.lines) {
+    if (line.under || line.realm !== KB_WALK_REALM || !line.left || !line.right || line.c.length < 2) continue;
+    const n = line.c.length;
+    for (const [i, j] of [[0, 1], [n - 1, n - 2]]) {
+      let L = line.left[i], R = line.right[i];
+      const x = line.c[i][0] - line.c[j][0], z = line.c[i][1] - line.c[j][1], l = Math.hypot(x, z);
+      if (!L || !R || !(l > 0.05)) continue;
+      walkJoinStats.ends += 1;
+      const o = [x / l, z / l], w = Math.hypot(R[0] - L[0], R[1] - L[1]) || 1, lip = [(R[0] - L[0]) / w * KERB_LIP_M, (R[1] - L[1]) / w * KERB_LIP_M];
+      // (Its kerb is a strip of its own beside it: out to that one's edge.)
+      if (line.street > 0 && topAt(L[0] - lip[0] / 2 - o[0] * 0.1, L[1] - lip[1] / 2 - o[1] * 0.1) !== null) L = [L[0] - lip[0], L[1] - lip[1]];
+      if (line.street < 0 && topAt(R[0] + lip[0] / 2 - o[0] * 0.1, R[1] + lip[1] / 2 - o[1] * 0.1) !== null) R = [R[0] + lip[0], R[1] + lip[1]];
+      const strips = walkJoinStrips(L, R, o, topAt, refused, J);
+      if (strips.refused) walkJoinStats.refused += 1;
+      if (!strips.length) continue;
+      walkJoinStats.joined += 1;
+      if (walkJoinStats.list.length < 400) walkJoinStats.list.push([+line.c[i][0].toFixed(1), +line.c[i][1].toFixed(1), +strips[0].m2.toFixed(2)]);
+      for (const s of strips) {
+        walkJoinStats.m2 += s.m2;
+        pieces.push({ ...s, kerb: line.street > 0 && s.first ? [[3, 0]] : line.street < 0 && s.last ? [[1, 2]] : [] });
+        stampPavedRing(s.ring, s.top);
+      }
+    }
+  }
+  for (const { ring, top, kerb } of pieces) {
+    const mesh = squarePavementMesh(ring.map(([x, z]) => [x, -z]), kerb, () => top, ROAD_TOP_M - 0.02, (q) => q[0] / WALK_UV_M, (q) => q[1] / WALK_UV_M, 0xffffff, 1.0);
+    if (!mesh) continue;
+    mesh.userData.basis = "inferred";
+    addMerged("walk:join", mesh, "walk");
+  }
+  walkJoinStats.m2 = Math.round(walkJoinStats.m2); walkJoinStats.ms = Math.round(performance.now() - from);
+  return walkJoinStats;
+}
+try { layWalkJoins(); } catch (error) { walkJoinStats.error = String(error?.stack || error).slice(0, 400); console.warn("kerbside: the walks were not joined up", error); }
+window.kerbsideWalkJoins = () => ({ ...walkJoinStats, list: walkJoinStats.list.slice() });
 //: The pavement laid after this module, drawn under it: before the merge is flushed (module 18),
 //: and again in module 18's ground pass (``ground``: tree islands and frontage setbacks are laid
 //: there, after the flush, and go straight into the ground group as they do).

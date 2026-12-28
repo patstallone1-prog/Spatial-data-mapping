@@ -47,6 +47,8 @@ def shaders() -> dict[str, str]:
     """Each Custom node's code as a whole pixel shader."""
     sys.path.insert(0, str(HERE))
     import grass_setup as grass
+    import ground_setup as ground
+    import quixel_trees as quixel
     import skins
 
     def whole(body, inputs, outputs, uses_parameters=False):
@@ -75,7 +77,13 @@ def shaders() -> dict[str, str]:
     look = {"Base": 3, "Rough": "", "W": 3, "Rel": 3, "N": 3, "Side": "", "K": 4, "Mean": 4, "S": 4, "Fin": 4, "Bare": 4, "Walk": "",
             "Photo": "texture", "Relief": "texture", "Weather": "texture"}
     tuft = {**{f"U{k}": 2 for k in range(6)}, **{n: "" for n in grass.SOD_DATA}, "Wind": 4, "Walker": 4, "Time": "", "WorldPos": 3, "Eye": 3}
+    ground_look = {"Base": 3, "Rough": "", "W": 3, "N": 3, "Side": "", "TileCm": "", "Detail": "", "Relief": "", "Finish": "", "Gain": 3, "Lift": 3, "Mean": 3, "Photo": "texture", "Bump": "texture"}
+    tree = {"Base": 3, "Bump": 3, "Shade": 3, "N": 3, "T": 3}
     return {
+        "ground": whole(ground.GRAIN_HLSL, ground_look, {"NormalOut": 3, "RoughOut": ""}),
+        "tree_leaf": whole(quixel.LEAF_HLSL, {**tree, "Tint": 3}, {"NormalOut": 3, "Through": 3}),
+        "tree_bark": whole(quixel.BARK_HLSL, {**tree, "Side": ""}, {"NormalOut": 3}),
+        "tree_sway": whole(quixel.WPO_HLSL, {"Sway": 2, "Wind": 4, "Leaf": "", "Own": "", "Time": "", "WorldPos": 3}, {}),
         "skin": whole(skins.SKIN_HLSL, look, {"NormalOut": 3, "RoughOut": ""}),
         "grass_tuft": whole(grass.GRASS_WPO, tuft, {"Face": 3, "Sheet": 3, "Look": 4}),
         "grass_colour": whole(grass.GRASS_COLOUR, {"Sheet": 3, "Look": 4, "Ink": "texture"}, {"Through": 3, "Seen": ""}, uses_parameters=True),
