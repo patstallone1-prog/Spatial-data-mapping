@@ -94,3 +94,17 @@ test("one street's walk drawn as two: their squares meet, straight or at a bend"
   assert.equal(layWalks([line(0, 0, 0, 20), line(40, 0, 6, 20)], []).turns.length, 0);
   assert.equal(layWalks([line(0, 0, 0, 20), line(23, 4, 6, 20)], []).turns.length, 0);
 });
+
+test("a square corner its walk's middle cuts across has no turn: the one lattice goes on through it", () => {
+  // In one line: 20 m east, 5 m aslant, 20 m south.
+  const aslant = strip([[0, 0], [20, 0], [23.5, 3.5], [23.5, 23.5]]), one = layWalks([aslant], [0]);
+  assert.equal(one.runs.length, 3); assert.equal(one.turns.length, 0);
+  assert.ok(one.runs.every((r) => r.F === one.runs[0].F || Math.abs(quarter(r.F.way - one.runs[0].F.way)) < 1e-9));
+  // At its end, where it comes to another street's walk; and by itself, where there is none, it keeps its own way.
+  const stub = strip([[23.5, 23.5], [23.5, 3.5], [20, 0]]), other = strip([[0, 0], [20.5, 0]]);
+  assert.equal(layWalks([stub, other], [0]).turns.length, 0);
+  assert.equal(layWalks([stub], [0]).turns.length, 1);
+  // A longer way aslant is a walk of its own, and so is a short one between two that are not on one lattice.
+  assert.equal(layWalks([strip([[0, 0], [20, 0], [30, 10], [30, 30]])], [0]).turns.length, 2);
+  assert.equal(layWalks([strip([[0, 0], [20, 0], [24, 2], [36, 16]])], [0]).turns.length, 2);
+});

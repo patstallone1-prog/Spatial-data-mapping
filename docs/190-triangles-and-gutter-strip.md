@@ -68,10 +68,17 @@ straight on from every walk's end; where pavement at its height starts again wit
 that ground is laid too, kerb and all. Never across a carriageway, a junction, a building or an island.
 `kerbsideWalkJoins()` says how many and where.
 
+## A square corner cut across
+
+A walk's middle goes round a square corner aslant, and those few metres were a run of their own: the squares turned 45 degrees and
+straight back, though both streets lie on one lattice. A piece of at most `cut_m` between two runs on one lattice, or at an end
+that comes to another walk on it, now takes theirs: the squares run straight through. By the Marina's walks 74 of 405 turns were such.
+
 ## In Unreal
 
 - **Squares** (`tools/unreal/pavement_squares.mjs`): Unreal is given a square's place at a triangle's corners, so the pavement is
   cut where the frame changes and each piece keeps one frame. Whose the ground is, is told exactly (`ownersOf`: the run a
   triangle was laid as, and only that run's own turns), where the page's shader knows it a 6 m cell at a time. By the Marina's
   real walks (76 km) that leaves 39 places where the squares change without a joint, against 238 in the browser.
-- **The strip**: `ground_setup.py` gives it the kerb's pour in a coarser mix, darker (`COARSE_SHARE`), as the page does.
+- **The strip**: `ground_setup.py` gives it the kerb's pour in a coarser mix, darker (`COARSE_SHARE`), as the page does. `COARSE_TINT` is the colour the strip has in an export, not `GUTTER_TINT`:
+  worked out from the wrong one it came out paler than the walk.

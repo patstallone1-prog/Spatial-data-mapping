@@ -273,10 +273,10 @@ ALBEDO = {"asphalt": (1.0, (0.050, 0.049, 0.047)), "road-paint": (0.76, (0.0, 0.
 POURED = ("lip", "median")
 POUR_GAIN = (2.58, 2.04, 1.68)
 #: The strip in the street along every kerb (the page's module 02 "gutter", docs/190): the same pour in a coarser mix,
-#: darker. Its corners carry the page's own dark tint over the canvas (module 21 GUTTER_TINT), which here came out as
-#: dark as the asphalt it lies in; COARSE_SHARE is how light it is beside the kerb's pour.
+#: darker. COARSE_TINT is what its corners carry in an export (the page's GUTTER_TINT, made
+#: lighter by its daylight: module 02 drawnAlbedo); COARSE_SHARE is how light the strip is beside the kerb's pour.
 COARSE = "gutter"
-COARSE_TINT = (0x72, 0x6E, 0x68)
+COARSE_TINT = (0xCA, 0xC3, 0xB9)
 COARSE_SHARE = 0.42
 COARSE_GAIN = tuple(round(g * COARSE_SHARE / (c / 255) ** 2.2, 2) for g, c in zip(POUR_GAIN, COARSE_TINT, strict=True))
 #: Which kind a surface the exporter names is (first match of a prefix wins; none: no photo).
@@ -1084,6 +1084,12 @@ class Ground:
                     mel.set_material_instance_vector_parameter_value(mi, "Mean", unreal.LinearColor(*[c ** 2.2 for c in mean], 1))
                     mel.set_material_instance_scalar_parameter_value(mi, "Detail", detail)
                 unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
+            elif coarse and photo:     # (made by an earlier import: its lightness as it is now)
+                mel = unreal.MaterialEditingLibrary
+                had = mel.get_material_instance_vector_parameter_value(mi, "Gain")
+                if max(abs(a - b) for a, b in zip((had.r, had.g, had.b), COARSE_GAIN, strict=True)) > 0.005:
+                    mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(*COARSE_GAIN, 1))
+                    unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
             self.pictured[key] = mi
             self.counts["pictured_materials"] = len(self.pictured)
         return self.pictured[key]

@@ -74,7 +74,10 @@ def test_a_whole_import_plants_the_same_way():
 def test_the_gutter_strip_is_the_pour_coarser_and_darker():
     ground = _module("ground_setup")
     page = (ROOT / "src/smc/renderer/page/module/21-the-electrical-network-poles-towers.js").read_text()
-    assert "GUTTER_TINT = 0x" + "".join(f"{c:02x}" for c in ground.COARSE_TINT) + ";" in page
+    # What an export carries is the page's tint made lighter by its daylight (module 02 drawnAlbedo), one share for all three.
+    tint = re.search(r"GUTTER_TINT = 0x([0-9a-f]{6});", page)[1]
+    lifted = [(c / int(tint[i * 2:i * 2 + 2], 16)) ** 2.2 for i, c in enumerate(ground.COARSE_TINT)]
+    assert min(lifted) > 3 and max(lifted) / min(lifted) < 1.02
     canvas = [(c / 255) ** 2.2 for c in (100, 103, 96)]
     pour = [g * c for g, c in zip(ground.POUR_GAIN, canvas, strict=True)]
     strip = [g * (t / 255) ** 2.2 * c for g, t, c in zip(ground.COARSE_GAIN, ground.COARSE_TINT, canvas, strict=True)]
