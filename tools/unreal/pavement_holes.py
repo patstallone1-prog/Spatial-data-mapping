@@ -21,16 +21,16 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
 
-CELL_M = 0.1
+CELL_M = 0.05
 LEAST_M2, MOST_M2 = 0.08, 25.0
 #: How much of a hole's edge has to be pavement.
 ROUND_IT = 0.85
-WALK = {"walk", "walk_narrow", "walk_fill_underlay", "kerb", "tactile_warning", "plaza"}
+WALK = {"walk", "walk_narrow", "kerb", "tactile_warning", "plaza"}
 #: What shows through a hole: laid under something, never meant to be seen between two walks.
-BASE = {"road", "road_edge_underlay", "parking_lot", "inferred:asphalt", "walk_underlay", "island_underlay"}
+BASE = {"road", "road_edge_underlay", "parking_lot", "inferred:asphalt", "walk_underlay", "walk_fill_underlay", "island_underlay"}
 #: Lies on the ground or stands in it: says nothing of what the ground is.
 LOOSE = ("marking", "crossing", "bike", "furniture", "waterworks:storm", "waterworks:sewer", "bus", "terrain")
-QUAD, UNDER_EDGE_M, SINK_M = 2, 0.2, 0.004
+QUAD, UNDER_EDGE_M, SINK_M = 4, 0.25, 0.004
 
 
 def surfaces(path: Path):
@@ -76,20 +76,21 @@ def near(triangles: np.ndarray, x0, z0, x1, z1) -> np.ndarray:
     return triangles[(lo[:, 0] < x1) & (hi[:, 0] > x0) & (lo[:, 2] < z1) & (hi[:, 2] > z0)]
 
 
-def fills(tile: dict, path: Path) -> list[dict]:
-    """[{ at, m2, triangles }] for each hole of a tile."""
+def fills(tile: dict, path: Path, closed: list[dict] | None = None) -> list[dict]:
+    """[{ at, m2, triangles }] for each hole of a tile; ``closed``: what was found before, taken as laid."""
     x0, z0, n = tile["x0"], tile["z0"], round((tile["x1"] - tile["x0"]) / CELL_M)
     pictures = {True: Image.new("1", (n, n)), False: Image.new("1", (n, n))}
     pens = {k: ImageDraw.Draw(v) for k, v in pictures.items()}
     tops, bases, soil = [], [], []
-    for name, triangles in surfaces(path):
+    laid = [("walk", np.array(h["triangles"], float)) for h in closed or []]
+    for name, triangles in [*surfaces(path), *laid]:
         if name == "terrain":
             soil.append(triangles)
         if name in BASE:
             bases.append(triangles)
         if name in BASE or name.startswith(LOOSE):
             continue
-        if name in WALK and name != "walk_fill_underlay":
+        if name in WALK:
             tops.append(triangles)
         flat = ((triangles[:, :, [0, 2]] - [x0, z0]) / CELL_M).reshape(-1, 6)
         area = (flat[:, 2] - flat[:, 0]) * (flat[:, 5] - flat[:, 1]) - (flat[:, 4] - flat[:, 0]) * (flat[:, 3] - flat[:, 1])
@@ -107,7 +108,7 @@ def fills(tile: dict, path: Path) -> list[dict]:
         m2 = float((parts[box] == i).sum()) * CELL_M ** 2
         if not LEAST_M2 <= m2 <= MOST_M2:
             continue
-        rim = 6
+        rim = round(0.6 / CELL_M)
         box = tuple(slice(max(0, s.start - rim), min(n, s.stop + rim)) for s in box)
         hole = parts[box] == i
         edge = ndimage.binary_dilation(hole, iterations=2) & ~hole
@@ -121,7 +122,7 @@ def fills(tile: dict, path: Path) -> list[dict]:
         if np.mean(np.nan_to_num(base, nan=-1e9) > np.nan_to_num(ground, nan=-1e8)) < 0.5:
             continue        # soil: a bed
         # The pavement's own height round it, each point of the fill by the nearest of those.
-        ring = np.argwhere(ndimage.binary_dilation(hole, iterations=4) & ~ndimage.binary_dilation(hole, iterations=1) & walk[box])
+        ring = np.argwhere(ndimage.binary_dilation(hole, iterations=round(0.4 / CELL_M)) & ~ndimage.binary_dilation(hole, iterations=round(0.1 / CELL_M)) & walk[box])
         places = np.column_stack([left + (ring[:, 1] + 0.5) * CELL_M, top + (ring[:, 0] + 0.5) * CELL_M])
         rise = heights(near(tops, *reach), places)
         places, rise = places[~np.isnan(rise)], rise[~np.isnan(rise)]
@@ -155,6 +156,9 @@ def main() -> None:
     said = {}
     for tile in json.loads((export / "manifest.json").read_text())["tiles"]:
         got = fills(tile, export / tile["file"])
+        left = fills(tile, export / tile["file"], got) if got else []
+        if left:
+            print(f"{tile['ix']}:{tile['iz']} still open", [(h["at"], h["m2"]) for h in left])
         if got:
             said[f"{tile['ix']}:{tile['iz']}"] = got
             print(f"{tile['ix']}:{tile['iz']}", len(got), "holes", round(sum(h["m2"] for h in got), 1), "m2", [h["at"] for h in got][:6])
