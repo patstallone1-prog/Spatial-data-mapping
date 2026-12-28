@@ -190,7 +190,7 @@ function leafSeeThroughStep(eye, focus, now, rootInv = null) {
     for (let i = Math.floor((mx - reach) / c); i <= Math.floor((mx + reach) / c) && !want; i += 1)
       for (let j = Math.floor((mz - reach) / c); j <= Math.floor((mz + reach) / c) && !want; j += 1)
         for (const t of T.grid.get(`${i}:${j}`) || []) {
-          const h = Math.max(4, t.tree?.h || t.up || 8), r = Math.max(1.6, Math.min(8, (t.across || 5) / 2)) + 0.6;
+          const h = Math.max(4, t.tree?.h || t.up || 8), r = Math.max(1.6, Math.min(8, (t.width || t.across || 5) / 2)) + 0.6;
           const hv = Math.max(1.5, h * 0.3), cy = (t.y ?? focus.y) + h - hv;
           // The nearest point of the eye's line to the crown's middle, the line's ends included.
           const k = Math.max(0, Math.min(1, ((t.x - E.x) * abx + (cy - E.y) * aby + (t.z - E.z) * abz) / L2));
@@ -204,6 +204,48 @@ function leafSeeThroughStep(eye, focus, now, rootInv = null) {
   LEAF_SEE.stats.frames += 1; if (LEAF_SEE.fade.value > 0) LEAF_SEE.stats.faded += 1; LEAF_SEE.stats.crowns = crowns;
 }
 window.kerbsideLeafSee = () => ({ fade: LEAF_SEE.fade.value, want: LEAF_SEE.want, ...LEAF_SEE.stats });
+
+//: The Megascans street trees (docs/megascans-trees.mjs), where the store has them: every surveyed
+//: tree as the nearest Quixel has to its species, in the form that fits its height and its sidewalk.
+//: ``set`` is what open() gives; the materials are this page's own (its walls cut them), the shapes
+//: and pictures shared. Where the store has none, the three imported trees below.
+var megascansTrees = null;
+const MEGASCANS_LOOKS = new Map();
+function megascansLook(kit) {
+  if (MEGASCANS_LOOKS.has(kit)) return MEGASCANS_LOOKS.get(kit);
+  const { lib, set } = megascansTrees, P = set.pictures(kit);
+  const leaves = new THREE.MeshStandardMaterial({ map: P.leaf, normalMap: P.leafNormal, normalScale: new THREE.Vector2(0.8, 0.8), vertexColors: true,
+    alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.62, metalness: 0 });
+  leaves.color.setScalar(1.15);   // (the cards' shading is stored a little under full)
+  vegetationLibrary?.keepLeavesAtDistance?.(leaves, 1024);
+  lib.crownLit(THREE, leaves);
+  foliageMotion?.apply(leaves, "leaves");
+  leafSeeThrough(leaves);
+  const bark = new THREE.MeshStandardMaterial({ map: P.bark, normalMap: P.barkNormal, normalScale: new THREE.Vector2(1.1, 1.1), vertexColors: true, roughness: 0.92, metalness: 0 });
+  bark.color.setScalar(1.15);
+  // From afar the bark is its own mean colour: no picture of it is read.
+  const farBark = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
+  farBark.color.setRGB(...set.index.kits[kit].bark_colour.map((v) => v / 255), THREE.SRGBColorSpace).multiplyScalar(1.15);
+  for (const m of [bark, farBark]) foliageMotion?.apply(m, "bark");
+  const look = { leaves, bark, farBark };
+  MEGASCANS_LOOKS.set(kit, look);
+  return look;
+}
+//: A Megascans tree as treeVariant gives one: [bark, leaves]. Near: null while its file is coming.
+function megascansGroup(kind, detail) {
+  const { lib, set } = megascansTrees, near = detail === "near", shapes = near ? set.near(kind) : set.far(kind);
+  if (!shapes) return shapes;
+  const look = megascansLook(lib.partsOf(kind).kit), group = new THREE.Group();
+  group.add(new THREE.Mesh(shapes.bark, near ? look.bark : look.farBark), new THREE.Mesh(shapes.leaves, look.leaves));
+  group.children.forEach((m, i) => { m.name = `tree:${kind}:${detail}:${i ? "leaves" : "bark"}`; });
+  return group;
+}
+const megascansReady = HEADSET || !vegetationLibrary || globalThis.__kerbsideMegascansTrees === false ? Promise.resolve(null) : (async () => {
+  const [lib, shapes] = await Promise.all([import(sharedAsset("megascans-trees.mjs")), import(sharedAsset("street-trees.mjs"))]);
+  const set = await lib.open(THREE, { base: storeInteriorBase() || new URL("/store/", location.href),
+    loader: new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), floatCopy: shapes.floatCopy, small: PHONE_GRASS < 1 });
+  return set ? (megascansTrees = { lib, set }) : null;
+})().catch((error) => { console.warn("kerbside: the Megascans trees did not load; the plainer ones are drawn", error); return null; });
 
 //: The three imported street trees (docs/street-trees.mjs, docs/nature/trees: Poly Haven CC0),
 //: drawn in place of the code-built street, broad and columnar kinds: loaded beside the survey,
@@ -223,6 +265,7 @@ function streetTreeLeafMaterial() {
   return streetTreeLeaves;
 }
 var streetTreesReady = HEADSET || !vegetationLibrary ? Promise.resolve(null) : (async () => {
+  if (await megascansReady) return null;
   const lib = await import(sharedAsset("street-trees.mjs"));
   const index = await fetch(sharedAsset("nature/trees/trees.json")).then((r) => (r.ok ? r.json() : null));
   if (!index?.trees) return null;
@@ -241,6 +284,7 @@ const HEADSET_TREE_KIND = "street";
 //: big limbs and its leaf cards, two in three of them a little larger, so the crown reads the
 //: same with a third fewer polygons; "near" is every card, for the trees round you (treeNear).
 function treeVariant(kind, detail = "far") {
+  if (kind.startsWith("quixel:") && megascansTrees) return megascansGroup(kind, detail);
   // An imported street tree (docs/street-trees.mjs): its own tier; the code-built street tree
   // while the models have not come.
   if (kind.startsWith("model:")) {
@@ -548,13 +592,22 @@ function treeNearIndex(spec, survey) {
   return { CELL, grid, instances, rel, survey, protos: new Map(), envelopes: new Map(),
     shown: new Map(), keys: new Set(), cache: new Map(), at: -1e9, built: 0 };
 }
-var TREE_NEAR_ZERO = null, TREE_NEAR_UP = null;
+var TREE_NEAR_ZERO = null, TREE_NEAR_UP = null, TREE_NEAR_TINT = new THREE.Color();
+//: The houses' map the near Megascans trees are cut by (module 18's; the others take the far one's).
+var treeNearWalls = null;
 //: One tree in full, in the ground's frame: a group of its parts, or null.
 function treeNearBuild(t) {
   const T = treeNear, far = treeNearProtos.get(t.kind), at = T.instances.get(t.key);
   if (!far || !at) return null;
+  const quixel = t.kind.startsWith("quixel:");
   let near = T.protos.get(t.kind);
-  if (!near) T.protos.set(t.kind, near = treeVariant(t.kind, "near"));
+  if (!near) {
+    near = treeVariant(t.kind, "near");
+    // (A Megascans tree's file is fetched the first time one is near: its far drawing until then.)
+    if (!near) return near === null && quixel ? undefined : null;
+    T.protos.set(t.kind, near);
+    if (quixel && treeNearWalls) for (const part of near.children) cutTreeAtWalls(part, treeNearWalls);
+  }
   if (!TREE_NEAR_UP) TREE_NEAR_UP = new THREE.Vector3(0, 1, 0);
   // Where its instance stands on the hill.
   const m = new THREE.Matrix4();
@@ -570,6 +623,21 @@ function treeNearBuild(t) {
   near.children.forEach((part, n) => {
     const farPart = far.children[n];
     if (!farPart) return;
+    if (quixel) {
+      // The one shape, stood here: an instance of it alone (it sways and is cut at the walls as
+      // the far one is, and is left out when it is behind you).
+      const mesh = new THREE.InstancedMesh(part.geometry, part.material, 1);
+      mesh.setMatrixAt(0, place);
+      if (n === 1) mesh.setColorAt(0, TREE_NEAR_TINT.setRGB(...t.tint));
+      mesh.computeBoundingSphere();
+      if (part.userData.treeDepth) mesh.customDepthMaterial = part.userData.treeDepth;
+      mesh.castShadow = at[0].castShadow; mesh.receiveShadow = at[0].receiveShadow;
+      mesh.userData = { surface: "tree_near", liftedOntoGround: true, treeId: t.tree.id || null, label: megascansTrees.lib.labelOf(t.tree, t.kind, megascansTrees.set),
+        basis: t.tree.h > 0 ? "measured top height (USGS 3DEP 2023 lidar); species: city tree survey" : "mapped (city tree inventory)" };
+      mesh.matrixAutoUpdate = false;
+      group.add(mesh);
+      return;
+    }
     const geometry = part.geometry.clone();
     const position = geometry.getAttribute("position");
     if (part.position.y) geometry.translate(0, part.position.y, 0);
@@ -590,7 +658,8 @@ function treeNearBuild(t) {
   return group;
 }
 function treeNearDispose(group) {
-  group.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+  // (An instance's shape is every tree's of its form: only its own place is let go.)
+  group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); else if (o.isMesh) o.geometry.dispose(); });
 }
 //: Each frame (it looks again every TREE_NEAR_EVERY_MS): the trees round ``focus`` drawn in
 //: full, a few more each time, and those left behind given back to their instances.
@@ -612,7 +681,7 @@ function leafTrees(x, z, reach) {
     for (let j = Math.floor((z - reach) / c); j <= Math.floor((z + reach) / c); j += 1)
       for (const t of T.grid.get(`${i}:${j}`) || []) {
         if (Math.hypot(t.x - x, t.z - z) > reach) continue;
-        out.push({ x: t.x, z: t.z, key: t.key, kind: t.kind, crown: Math.max(1.6, Math.min(7, (t.across || 5) / 2)), seed: (Math.round(t.x * 4) * 73856093) ^ (Math.round(t.z * 4) * 19349663) });
+        out.push({ x: t.x, z: t.z, key: t.key, kind: t.litter || t.kind, crown: Math.max(1.6, Math.min(7, (t.width || t.across || 5) / 2)), seed: (Math.round(t.x * 4) * 73856093) ^ (Math.round(t.z * 4) * 19349663) });
       }
   return out;
 }
@@ -676,6 +745,7 @@ function treeNearStep(focus, now, viewHeight = 0) {
       if (builds >= TREE_NEAR_BUILDS) continue;
       builds += 1;
       try { group = treeNearBuild(t); } catch (error) { console.warn("kerbside: a near tree could not be drawn", error); group = null; }
+      if (group === undefined) continue;   // (its file is on its way: asked again)
       if (!group) {
         // Not tried again: it stays its instance.
         const list = T.grid.get(`${Math.floor(t.x / T.CELL)}:${Math.floor(t.z / T.CELL)}`);
