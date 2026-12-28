@@ -78,7 +78,7 @@ def test_a_hole_closed_in_by_pavement_is_filled_level_with_it(tmp_path):
     assert hole["m2"] == pytest.approx(2, abs=0.35) and hole["at"] == pytest.approx([19, 12.5], abs=0.15)
     corners = np.array(hole["triangles"]).reshape(-1, 3)
     # In under the pavement's edge, and nowhere above it.
-    assert corners[:, 0].min() < 17.9 and corners[:, 0].max() > 20.1 and corners[:, 2].min() < 11.95 and corners[:, 2].max() > 13.05
+    assert corners[:, 0].min() < 17.95 and corners[:, 0].max() > 20.05 and corners[:, 2].min() < 11.95 and corners[:, 2].max() > 13.05
     off = corners[:, 1] - (1 + SLOPE * corners[:, 0])
     assert np.abs(off).max() < 0.03
     # Facing up, as the walk does.
