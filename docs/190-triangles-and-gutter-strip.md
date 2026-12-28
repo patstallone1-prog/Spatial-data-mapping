@@ -60,5 +60,17 @@ missed the kerb. Now:
 
 `kerbsideWaterworks()` says how many chains, closed loops and joins there are, and where a chain is open.
 
-Unreal takes the new frames and the strip when tiles are next exported; its own ground material has no
-triangles yet.
+## Where two walks meet end to end
+
+A corner's closing piece was laid to where each walk was meant to stop. A street that carries on is given no cut, and its first
+two metres can be refused, so the piece stood half a metre short of both: a dark bar across the pavement on either side. Each
+walk now says where its concrete really stops (`pavementRealEnds`); a closing is laid to that, and where a corner's square piece
+ends before its walk begins, the ground between is laid too (`addWalkEndBridges`).
+
+## In Unreal
+
+- **Squares** (`tools/unreal/pavement_squares.mjs`): Unreal is given a square's place at a triangle's corners, so the pavement is
+  cut where the frame changes and each piece keeps one frame. Whose the ground is, is told exactly (`ownersOf`: the run a
+  triangle was laid as, and only that run's own turns), where the page's shader knows it a 6 m cell at a time. By the Marina's
+  real walks (76 km) that leaves 39 places where the squares change without a joint, against 238 in the browser.
+- **The strip**: `ground_setup.py` gives it the kerb's pour in a coarser mix, darker (`COARSE_SHARE`), as the page does.

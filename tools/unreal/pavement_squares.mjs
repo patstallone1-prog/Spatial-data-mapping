@@ -12,12 +12,47 @@ export const CUT = {
   reach_m: 7,       // walk-turns.mjs TURN.reach_m, the shader's KB_SW_REACH
   least_m: 0.3,     // where the frame changes along a curve (two turns' reach), pieces no longer than this
   speck_m2: 1e-7,
+  cell_m: 6,        // ownersOf: its own cells, and how far past a walk's edge it still says whose the ground is
+  near_m: 3,
 };
 
 //: The page's grid as numbers: { frame, kerb, x0, z0, inv, n } from NEAR_SURFACE.walkGrid; null before it is built.
 export function gridOf(walkGrid) {
   const frame = walkGrid?.map?.value?.image?.data, box = walkGrid?.box?.value, n = box?.w | 0;
   return frame && n > 1 ? { frame, kerb: walkGrid.kerb?.value?.image?.data || null, x0: box.x, z0: box.y, inv: box.z, n } : null;
+}
+/**
+ * Whose each point of the pavement is, told exactly: the page's shader knows it a 6 m cell at a time, and the two turns nearest
+ * the cell, so by a corner the squares of one walk ran on into the next one's. Here a triangle is asked by its middle for the
+ * run it was laid as (its own spine is the nearest), and only the turns that run comes to are asked about it.
+ * ``walkGrid``: the page's (its lines, its grids, its library); null where its turns are not the ones on the grid.
+ */
+export function ownersOf(walkGrid, grid, C = CUT) {
+  if (!grid?.kerb || !walkGrid?.lib?.layWalks || !walkGrid.grid_ways || !walkGrid.segments || walkGrid.lines.some((l) => l.realm && (l.realm.ox || l.realm.oz || (l.realm.sx ?? 1) !== 1))) return null;
+  const { runs, turns } = walkGrid.lib.layWalks(walkGrid.lines, walkGrid.grid_ways), packed = walkGrid.lib.packTurns(turns), base = grid.n * grid.n * 4;
+  if (packed.length > grid.frame.length - base || packed.some((v, i) => v !== grid.frame[base + i])) return null;
+  const cells = new Map(), frames = new Map(), key = (i, j) => i * 65536 + j, at = (v) => Math.floor(v / C.cell_m) + 32768;
+  const answer = (F) => {
+    if (!frames.has(F)) frames.set(F, { F: { F: [F.way, F.ox, F.oz, F.a].map(Math.fround) }, turns: turns.flatMap((t, k) => (t.A === F || t.B === F ? [turnAt(grid, k)] : [])) });
+    return frames.get(F);
+  };
+  for (const [ax, az, bx, bz, F, , , , half, under] of walkGrid.segments(runs, walkGrid.lines)) {
+    const seg = { ax, az, dx: bx - ax, dz: bz - az, F, half, under }, g = half + C.near_m;
+    for (let i = at(Math.min(ax, bx) - g); i <= at(Math.max(ax, bx) + g); i += 1) for (let j = at(Math.min(az, bz) - g); j <= at(Math.max(az, bz) + g); j += 1) {
+      const k = key(i, j); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(seg);
+    }
+  }
+  return (x, z) => {
+    let best = null, least = Infinity;
+    for (const s of cells.get(key(at(x), at(z))) || []) {
+      const t = Math.max(0, Math.min(1, ((x - s.ax) * s.dx + (z - s.az) * s.dz) / (s.dx * s.dx + s.dz * s.dz || 1e-9))), o = Math.hypot(x - s.ax - s.dx * t, z - s.az - s.dz * t);
+      if (o > s.half + C.near_m) continue;
+      // (Of two walks over one another, the one whose spine is nearer.)
+      const d = Math.max(0, o - s.half) + s.under + o * 1e-3;
+      if (d < least) { least = d; best = s.F; }
+    }
+    return best && answer(best);
+  };
 }
 const row = (g, i) => { const k = (g.n * g.n + i) * 4; return [g.frame[k], g.frame[k + 1], g.frame[k + 2], g.frame[k + 3]]; };
 //: A turn as packTurns wrote it.
@@ -101,9 +136,9 @@ function byTurn(poly, F, turns, slab, C, out) {
 /**
  * The triangles ``attributes`` ({ name: { array, itemSize } }, non-indexed, "position" among them) cut by the squares' frames.
  * Returns { attributes, count, frames: [one a triangle], cut: how many triangles were cut }; every other attribute carried
- * evenly over each triangle.
+ * evenly over each triangle. ``owner``: ownersOf's, asked first; the grid's cells say where it does not know.
  */
-export function cutByFrames(attributes, grid, slab, C = CUT) {
+export function cutByFrames(attributes, grid, slab, C = CUT, owner = null) {
   const P = attributes.position.array, names = Object.keys(attributes), out = Object.fromEntries(names.map((n) => [n, []])), frames = [];
   const held = new Map(), turns = new Map(), turn = (k) => { if (!turns.has(k)) turns.set(k, turnAt(grid, k)); return turns.get(k); };
   const cellAt = (i, j) => {
@@ -136,8 +171,10 @@ export function cutByFrames(attributes, grid, slab, C = CUT) {
         if (low) byCells(low, i0, j0, wide ? m - 1 : i1, wide ? j1 : m - 1);
         if (high) byCells(high, wide ? m : i0, wide ? j0 : m, i1, j1);
       };
+      const whole = [[X[0], Z[0], 1, 0, 0], [X[1], Z[1], 0, 1, 0], [X[2], Z[2], 0, 0, 1]], own = owner?.((X[0] + X[1] + X[2]) / 3, (Z[0] + Z[1] + Z[2]) / 3);
       const [i0, j0] = cell(Math.min(...X), Math.min(...Z)), [i1, j1] = cell(Math.max(...X), Math.max(...Z));
-      byCells([[X[0], Z[0], 1, 0, 0], [X[1], Z[1], 0, 1, 0], [X[2], Z[2], 0, 0, 1]], i0, j0, i1, j1);
+      if (own) byTurn(whole, own.F, own.turns, slab, C, (q, f) => pieces.push([q, f]));
+      else byCells(whole, i0, j0, i1, j1);
     }
     if (pieces.length > 1) cut += 1;
     if (pieces.length === 1) {       // (whole: its corners as they came)

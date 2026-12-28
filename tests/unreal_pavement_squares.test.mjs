@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { layWalks, packTurns, sideOf, turnCells, TURN } from "../docs/walk-turns.mjs";
-import { cutByFrames, CUT, gridOf, placeIn } from "../tools/unreal/pavement_squares.mjs";
+import { cutByFrames, CUT, gridOf, ownersOf, placeIn } from "../tools/unreal/pavement_squares.mjs";
 
 const D = Math.PI / 180, M = TURN.square_m, W = 3.2;
 const strip = (c, w = W) => {
@@ -68,6 +68,21 @@ test("the squares Unreal is given are the page's, right up to a turn's sides", (
   }
   assert.ok(inTurn > 8, "the triangles themselves are there");
   assert.ok(wrong <= seen * 0.01, `${wrong} of ${seen} points`);
+});
+
+test("a turn's squares stay on the walks it joins: the walk beside it keeps its own", () => {
+  // A walk that bends by 30 degrees, and another that runs past its corner four metres off.
+  const bent = strip([[-20, 0], [0, 0], [15 * Math.cos(30 * D), 15 * Math.sin(30 * D)]]), past = strip([[-20, -4.4], [25, -5.2]]), lines = [bent, past], { turns, grid } = gridFor(lines);
+  assert.equal(turns.length, 1);
+  const segments = (runs, all) => runs.flatMap(({ line, i0, i1, F }) => all[line].c.slice(i0, i1).map((a, k) => [...a, ...all[line].c[i0 + k + 1], F, 0, 0, -100, W / 2, 0]));
+  const walkGrid = { lib: { layWalks, packTurns }, lines, grid_ways: [0], segments }, owner = ownersOf(walkGrid, grid);
+  const P = [], quad = (a, b, c, d) => { for (const [x, z] of [a, b, c, a, c, d]) P.push(x, 0.1, z); }, n = 20;
+  for (let i = 0; i < n; i += 1) { const at = (l, t) => l[0].map((v, k) => v + (l[1][k] - v) * t); quad(at(past.left, i / n), at(past.right, i / n), at(past.right, (i + 1) / n), at(past.left, (i + 1) / n)); }
+  const kinds = (o) => new Set(cutByFrames({ position: { array: P, itemSize: 3 } }, grid, M, CUT, o).frames.map((f) => (f?.turn ? "turn" : String(f?.F)))).size;
+  assert.ok(kinds(null) > 1, "by the cells alone the turn reaches over it"); assert.equal(kinds(owner), 1);
+  assert.equal(owner(300, 300), null);
+  // Not the walks the grid was made of: the cells are asked, as before.
+  assert.equal(ownersOf({ ...walkGrid, lines: [strip([[-20, 0], [0, 0], [10, 10]])] }, grid), null);
 });
 
 test("far from any walk the pavement is not cut, and an upright face is left whole", () => {

@@ -70,8 +70,19 @@ most branches kept a tenth to a half of their volume: they went flat and stood u
 black blades (seen in game, 2026-12-27). A limb is measured instead, its middle line and thickness,
 forks and all, and drawn again as tubes. Only a trunk with 300 faces or more keeps its scan's shape.
 
-**Unreal still has its earlier trees.** The exporter is told not to take these (it cannot decode their
-pictures). The way in is `vegetation_setup.py`: a tree asset a kind, `SM_Tree_quixel_<kit>_<form>`.
+## In Unreal
+
+The same 84 shapes, each tree chosen by the page's own code from what the export says of it (`TREE_FIELDS`):
+
+    node tools/unreal/quixel_forms.mjs …                      # the kits as forms.glb and forms.json, once
+    KERBSIDE_TREES=shapes KERBSIDE_FORMS=<folder> … -script=tools/unreal/quixel_trees.py
+    node tools/unreal/quixel_plan.mjs <trees.json> <exports…>  # which shape stands where: trees/tile_<ix>_<iz>.json
+    KERBSIDE_TREES=plant KERBSIDE_LEVEL=… KERBSIDE_TILES=… KERBSIDE_GROVES=<exports> … -script=tools/unreal/quixel_trees.py
+
+One actor holds a 125 m square's trees (`AKerbsideGrove`), one instanced component a shape, so a tree costs its place and its
+tint and no model of its own; the distant copies are instances too. A trunk stops a walker (one capsule), a crown nobody.
+`NameNear` gives a tree's real species and the Quixel tree it is drawn as. `setup_world.py` plants them the same way in a whole
+import where the export has a plan. The baked trees are taken out; the pits and grates stay.
 
 ## The files are not in this repository
 

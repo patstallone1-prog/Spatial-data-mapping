@@ -49,7 +49,7 @@ import { closeSeams, seamAttributes } from "./pavement_seams.mjs";
 import { pavePits } from "./pavement_pits.mjs";
 import { writeGroundShapes } from "./ground_shapes.mjs";
 import { liftCrown } from "./tree_crowns.mjs";
-import { cutByFrames, gridOf, placeIn } from "./pavement_squares.mjs";
+import { cutByFrames, CUT, gridOf, ownersOf, placeIn } from "./pavement_squares.mjs";
 import { windowAudit, windowSources } from "./window_audit.mjs";
 import { cutDoorway, WALL, doorRow, doorState, frontLeaves, holdsYou, intoLeaf, splitLeaf, woodKey } from "./doors.mjs";
 import { cutGround, footprint, garageSlot } from "./house_ground.mjs";
@@ -1831,16 +1831,20 @@ function squaresUv(g, { slab_m }) {
 }
 //: A pavement's geometry cut by its squares' frames, in place: only triangles ``start`` to ``end``, and of
 //: those the ones ``near`` a tile being cut.
-const squaresCut = { triangles: 0, cut: 0, made: 0 };
+const squaresCut = { triangles: 0, cut: 0, made: 0, of: null, owner: null };
 function cutSquares(g, [start, end], { slab_m }, near = null) {
-  const pos = g.getAttribute("position"), keep = [], names = Object.keys(g.attributes), grid = gridOf(globalThis.__kerbsideNearSurface?.walkGrid);
+  const pos = g.getAttribute("position"), keep = [], names = Object.keys(g.attributes), walkGrid = globalThis.__kerbsideNearSurface?.walkGrid, grid = gridOf(walkGrid);
+  if (grid && squaresCut.of !== grid.frame) {
+    squaresCut.of = grid.frame; squaresCut.owner = ownersOf(walkGrid, grid);
+    console.log(squaresCut.owner ? "squares: each walk's own, told exactly" : "squares: whose they are told by the page's cells only");
+  }
   for (let t = start; t < end; t += 3) if (!near || !Number.isFinite(pos.getX(t)) || near(pos.getX(t), pos.getZ(t))) keep.push(t);
   const kept = Object.fromEntries(names.map((name) => {
     const { array, itemSize } = g.getAttribute(name), out = new Float32Array(keep.length * 3 * itemSize);
     keep.forEach((t, k) => out.set(array.subarray(t * itemSize, (t + 3) * itemSize), k * 3 * itemSize));
     return [name, { array: out, itemSize }];
   }));
-  const got = grid ? cutByFrames(kept, grid, slab_m) : { attributes: Object.fromEntries(names.map((n) => [n, kept[n].array])), frames: [], cut: 0, count: keep.length * 3 };
+  const got = grid ? cutByFrames(kept, grid, slab_m, CUT, squaresCut.owner) : { attributes: Object.fromEntries(names.map((n) => [n, kept[n].array])), frames: [], cut: 0, count: keep.length * 3 };
   for (const name of names) g.setAttribute(name, new THREE_REAL.BufferAttribute(Float32Array.from(got.attributes[name]), kept[name].itemSize));
   g.userData = { ...g.userData, frames: got.frames };
   squaresCut.triangles += keep.length; squaresCut.cut += got.cut; squaresCut.made += got.count / 3;
