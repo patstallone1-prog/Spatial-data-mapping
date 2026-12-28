@@ -9,6 +9,7 @@ sys.path.insert(0, str(ROOT / "tools/unreal"))
 
 import launch_macos  # noqa: E402
 import settle_looks  # noqa: E402
+import streaming_setup  # noqa: E402
 
 
 @pytest.mark.parametrize(("label", "square"), [
@@ -48,3 +49,9 @@ def test_the_game_alone_leaves_the_tiles_out_of_its_list():
     assert asked == ["-ini:Engine:[AssetRegistry]:+BlacklistPackagePathScanFilters=/Game/KerbsideRuntime/Tiles"]
     others = [p.name for p in (ROOT / "tools/unreal").glob("*.py") if "BlacklistPackagePathScanFilters" in p.read_text()]
     assert others == ["launch_macos.py"], "an editor script finds the tiles by that list"
+
+
+def test_rooms_are_there_before_they_are_drawn():
+    drawn = float(next(line.split("=")[1] for line in (ROOT / "tools/unreal/setup_world.py").read_text().splitlines() if line.startswith("ROOMS_DRAWN_CM")))
+    assert drawn < streaming_setup.ROOMS_NEAR_CM < streaming_setup.NEAR_CM
+    assert streaming_setup.CELL_CM % streaming_setup.ROOMS_CELL_CM == 0

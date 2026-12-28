@@ -42,6 +42,11 @@ LAYERS = {"ground": ("HL_KerbsideGround", "KerbsideFarGroundBuilder"),
 #: NEAR_CM of the player. Past it a pixel of the app's window is a quarter of a metre and more.
 CELL_CM = 12500
 NEAR_CM = 20000
+#: Rooms behind windows are drawn to 130 m (setup_world.ROOMS_DRAWN_CM) and were half of all the models read in: a ring of
+#: their own, in squares half as wide, read in just before they are drawn (KerbsideStreaming.cpp SetUpRing).
+ROOMS_RING = "Rooms"
+ROOMS_CELL_CM = 6250
+ROOMS_NEAR_CM = 14000
 #: The far buildings' material (KerbsideFar.cpp MaterialPath): the corners' colours, and by night the
 #: panes -- corners with no alpha -- lit in some rooms and not in others.
 FAR_MATERIAL = "M_KerbsideFar"
@@ -115,7 +120,7 @@ def ensure_layers() -> dict:
             if own:
                 # (By its path: Python is given no name for a class no blueprint can use.)
                 layer.set_editor_property("hlod_builder_class", unreal.load_class(None, f"/Script/KerbsideWorld.{builder}"))
-        except Exception as error:  # noqa: BLE001 -- name the engine API this needs
+        except Exception as error:
             raise RuntimeError(f"HLODLayer.layer_type {builder} could not be set ({error}); "
                                "import with KERBSIDE_WORLD_PARTITION=0") from error
         layer.set_editor_property("is_spatially_loaded", False)
@@ -168,13 +173,17 @@ class Streaming:
         library = unreal.KerbsideStreamingLibrary
         if not library.set_up_city(world, CELL_CM, NEAR_CM, list(self.layers.values())):
             raise RuntimeError("The new map's streaming could not be set up")
+        if not library.set_up_ring(world, ROOMS_RING, ROOMS_CELL_CM, ROOMS_NEAR_CM):
+            raise RuntimeError("The new map's ring of rooms could not be set up")
         self.said = library.describe_city(world)
         unreal.log(f"Kerbside streaming: {self.said}")
 
-    def assign(self, actor, archetype_ids: list[str], layer: str | None, near_only: bool = False) -> None:
-        """``near_only``: never in a far stand-in (a house's rooms are not part of its outside)."""
+    def assign(self, actor, archetype_ids: list[str], layer: str | None, near_only: bool = False, ring: str | None = None) -> None:
+        """``near_only``: never in a far stand-in (a house's rooms are not part of its outside). ``ring``: one of its own."""
         if not self.on:
             return
+        if ring:
+            actor.set_editor_property("runtime_grid", ring)
         kind = None if near_only else hlod_kind(archetype_ids, layer)
         # (Said of the near-only ones too: an actor told nothing is given the map's own stand-in.)
         actor.set_editor_property("hlod_layer", self.layers[kind] if kind else None)

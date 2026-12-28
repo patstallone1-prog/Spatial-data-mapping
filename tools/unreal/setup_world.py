@@ -271,6 +271,7 @@ def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, 
     task.save = True
     import doors_setup
     import settle_looks
+    import streaming_setup
     import surfaces_setup
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
     share_pictures(folder)
@@ -312,7 +313,7 @@ def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, 
         # (The model itself wears it too, with no notes and no light shape: settle_looks.py.)
         settle_looks.settle(mesh, [component.get_material(i) for i in range(len(slots))], room=True)
         actor.set_editor_property("tags", [unreal.Name(f"kerbside.archetype:{k['id']}") for k in kinds] + [unreal.Name("kerbside.rooms")])
-        streaming.assign(actor, [k["id"] for k in kinds], None, near_only=True)
+        streaming.assign(actor, [k["id"] for k in kinds], None, near_only=True, ring=streaming_setup.ROOMS_RING)
         unreal.EditorAssetLibrary.save_loaded_asset(mesh, only_if_is_dirty=False)
         placed += 1
     return placed
