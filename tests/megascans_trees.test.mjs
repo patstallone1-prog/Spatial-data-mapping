@@ -118,7 +118,7 @@ test("a leaf card is lit as its crown from either side", () => {
   m.onBeforeCompile(shader, null);
   assert.ok(shader.fragmentShader.includes("vec3 normal = normalize( vNormal )"));
   assert.ok(!/normal\s*\*=\s*faceDirection/.test(shader.fragmentShader));
-  assert.match(m.customProgramCacheKey(), /crown-lit$/);
+  assert.match(m.customProgramCacheKey(), /crown-lit-2$/);
 });
 
 test("the page: Megascans first, the plainer trees where the store has none, not in the headset", () => {
