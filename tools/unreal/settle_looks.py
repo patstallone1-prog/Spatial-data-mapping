@@ -23,7 +23,13 @@ import json
 import os
 import re
 import shutil
+import sys
 from pathlib import Path
+
+# (Unreal's own Python does not look beside the script it runs: found here, before any work, not after it.)
+if (here := str(Path(__file__).resolve().parent)) not in sys.path:
+    sys.path.insert(0, here)
+import streaming_setup as streaming
 
 try:
     import unreal
@@ -102,7 +108,6 @@ def settle(mesh, worn: list, room: bool = False) -> dict:
 
 def ring_rooms(world_, actors_: list) -> int:
     """These rooms read in by the ring of their own, saved; the map given that ring first, if need be."""
-    import streaming_setup as streaming
     library = unreal.KerbsideStreamingLibrary
     wanted = f" ring {streaming.ROOMS_RING} {streaming.ROOMS_CELL_CM} {streaming.ROOMS_NEAR_CM}"
     if wanted not in library.describe_city(world_):
@@ -188,7 +193,8 @@ def main() -> dict:
             raise RuntimeError(f"{path} would look different: {before} -> {after}")
         done["slots_given"] += told["given"]
         done["notes_off"] += told["noted"]
-        write(mesh)
+        if told["given"] or told["noted"]:       # (neither: done by an earlier run, and saved by it)
+            write(mesh)
     for _, material in sorted(own.items()):
         done["own_worn"] += 1
         if material.get_editor_property("asset_import_data") is None:
