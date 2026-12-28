@@ -152,3 +152,21 @@ test("no post stands on a crossing's warning pad: it steps to the walk beside it
   const full = make([{ corners: [[8, 4], [12, 4], [12, 9], [8, 9]] }]);
   assert.deepEqual(full.off(10, 6.5), [10, 6.5], "nowhere to go within a metre and a half");
 });
+
+test("a walk that stops short is carried on to the pavement past its end, never over a road (docs/190)", () => {
+  const strips = new Function(`${line(M16b, "WALK_JOIN")}; ${fn(M16b, "walkJoinStrips")}; return walkJoinStrips;`)();
+  // A walk 3 m wide that ends at x = 0, and pavement again from x = 0.48.
+  const paved = (from, top = 0.15) => (x, z) => (z < 0 || z > 3 ? null : x <= 0 ? 0.15 : x >= from ? top : null), clear = () => false;
+  const got = strips([0, 0], [0, 3], [1, 0], paved(0.48), clear);
+  assert.equal(got.length, 4); assert.ok(got[0].first && got[3].last);
+  assert.ok(Math.abs(got.reduce((m, s) => m + s.m2, 0) - 3 * 0.48) < 0.12);
+  for (const { ring, top } of got) { assert.ok(Math.min(...ring.map((q) => q[0])) < 0 && Math.max(...ring.map((q) => q[0])) > 0.48, "laps both"); assert.ok(top < 0.15 && top > 0.14); }
+  assert.equal(strips([0, 0], [0, 3], [1, 0], paved(0.02), clear).length, 0, "they meet");
+  assert.equal(strips([0, 0], [0, 3], [1, 0], paved(9), clear).length, 0, "nothing near");
+  assert.equal(strips([0, 0], [0, 3], [1, 0], paved(0.48, 0.4), clear).length, 0, "a step up is not a gap");
+  assert.equal(strips([0, 0], [0, 3], [1, 0], paved(3), (x) => x > 1 && x < 2).length, 0, "a road between");
+  // A narrower piece between two walks: behind it the ground is laid from the one walk to the other.
+  const narrow = strips([0, 0], [0, 3], [1, 0], (x, z) => (z < 0 || z > 3 ? null : x <= 0 || x >= 4 || (x >= 0.5 && x <= 3.5 && z < 2.4) ? 0.15 : null), clear), back = narrow.at(-1).ring.map((q) => q[0]);
+  assert.equal(narrow.length, 4); assert.ok(back.filter((x) => x > 4).length === 2, `${back}`);
+  assert.match(fn(M16b, "layWalkJoins"), /insideCarriageway\(x, z, 0\) \|\| insideJunctionBox/);
+});

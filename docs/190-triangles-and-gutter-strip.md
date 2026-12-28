@@ -62,10 +62,11 @@ missed the kerb. Now:
 
 ## Where two walks meet end to end
 
-A corner's closing piece was laid to where each walk was meant to stop. A street that carries on is given no cut, and its first
-two metres can be refused, so the piece stood half a metre short of both: a dark bar across the pavement on either side. Each
-walk now says where its concrete really stops (`pavementRealEnds`); a closing is laid to that, and where a corner's square piece
-ends before its walk begins, the ground between is laid too (`addWalkEndBridges`).
+Walks, corner pieces and the closings between them are laid by different rules, each to where it takes the next to begin, and
+many stopped up to half a metre short: a dark bar right across the pavement. Once all are laid, `layWalkJoins` (module 16b) looks
+straight on from every walk's end; where pavement at its height starts again within 4.5 m and nothing but bare ground is between,
+that ground is laid too, kerb and all. Never across a carriageway, a junction, a building or an island.
+`kerbsideWalkJoins()` says how many and where.
 
 ## In Unreal
 
