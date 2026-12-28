@@ -223,9 +223,11 @@ test("voices match the person and stay theirs", () => {
 });
 
 const INDEX = new URL("../docs/city/npc-voices.json", import.meta.url);
-test("the recorded clips: each line that is voiced by two voices, the player's by their own two", { skip: !fs.existsSync(INDEX) }, (t) => {
+test("the recorded clips: each line that is voiced by two voices (the invented people's by whoever it is given to, docs/185), the player's by their own two", { skip: !fs.existsSync(INDEX) }, (t) => {
   const index = JSON.parse(fs.readFileSync(INDEX));
   const packs = index.parts ? index.parts.flatMap((f) => JSON.parse(fs.readFileSync(new URL(f, INDEX))).packs) : index.packs;
+  // (From the store's own address Chrome gets no cross-origin header, and nobody is heard: src/smc/cloud/site.py.)
+  assert.match(index.base, /^\/store\//, "asked for by the site's own address");
   const by = new Map();
   for (const p of packs) {
     assert.ok(index.voices[p.voice], p.voice);
@@ -253,6 +255,7 @@ test("the recorded clips: each line that is voiced by two voices, the player's b
     // (Written and not recorded yet: read as text until it is. What is recorded at all is recorded in full.)
     if (!voices.length) { due += 1; continue; }
     // (One of the known faces speaks in their own voice and no other.)
+    if (index.own) { for (const v of voices) assert.equal(Boolean(index.voices[v].player), mine, l.t); if (face) assert.deepEqual(voices, [script.faces.find((f) => people[f].voice === face)]); continue; }
     if (face) { assert.deepEqual(voices, [face], `${l.id} ${l.t}`); continue; }
     assert.ok(voices.length >= 2, `${l.id} ${l.t}`);
     for (const v of voices) {

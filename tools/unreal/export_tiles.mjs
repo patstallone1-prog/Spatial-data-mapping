@@ -293,6 +293,9 @@ if (ONLY) {
 //: The owner's Spawn furniture in its far form (docs/inferred-interiors/home-kit-swap.mjs): the
 //: near beds are 2 MB each, and a tile's houses of them took the heap past 8 GB (2026-12-21).
 globalThis.__kerbsideRoomFarModels = true;
+//: The page's Megascans trees (docs/189-megascans-trees.md) are pictures only a browser decodes; Unreal
+//: keeps the trees it has until it is given Quixel's own.
+globalThis.__kerbsideMegascansTrees = false;
 globalThis.addEventListener = () => {}; globalThis.removeEventListener = () => {};
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.Image = PageImage;
@@ -383,6 +386,8 @@ function pageModule() {
   js = js.replace(/(?<![\w.$])import\((?!["'])/g, "globalThis.__kerbsideImport(");
   // (The page's own tests of its ground, for --city-ground: it hands them to a region's page only.)
   js += `
+// (Whether a layer that loads by itself is in, or given up on: settleFurniture.)
+globalThis.__kerbsideLayerIn = (layer) => lazyLayersSettled.has(layer);
 globalThis.__kerbsideCityGround = {
   onRoad: (x, z) => insideCarriageway(x, z, 0),
   kerbAt: (x, z, reach) => nearestKerbAt(x, z, reach),
@@ -654,15 +659,17 @@ async function roomsByTile(R, plan, cut, written = async () => {}, { WAIT_S = 24
 }
 
 //: Wait for the page's furniture layer: until the ground is ready and the furniture group has not
-//: changed for QUIET_MS (it builds in pieces), or LIMIT_MS. Logs what it found.
-async function settleFurniture(k, { QUIET_MS = 20000, LIMIT_MS = 600000, STEP_MS = 1000, wait } = {}) {
+//: changed for QUIET_MS (it builds in pieces) and the page says the layer is in, or LIMIT_MS. Logs what
+//: it found. (Quiet alone was not enough: with a file slow to come the group stood still at 4,548 of its
+//: 10,294 objects, and twelve tiles of ground were cut with no stop bars, lane words or bus zones.)
+async function settleFurniture(k, { QUIET_MS = 20000, LIMIT_MS = 1200000, STEP_MS = 1000, wait } = {}) {
   const sleep = wait || ((ms) => new Promise((r) => setTimeout(r, ms)));
   const count = () => { let n = 0; k.groups.furniture?.traverse(() => { n += 1; }); return n; };
   if (!k.groups.furniture?.visible) { console.log("street furniture: layer off, not waited for"); return 0; }
   let last = -1, quiet = 0, need = QUIET_MS;
   for (let t = 0; t < LIMIT_MS; t += STEP_MS) {
     const now = count();
-    const ready = globalThis.kerbsideReady?.ground;
+    const ready = globalThis.kerbsideReady?.ground && globalThis.__kerbsideLayerIn?.("furniture") !== false;
     // An empty group may only not have started yet: give it longer before calling it settled.
     need = now > 1 ? QUIET_MS : QUIET_MS * 6;
     if (ready && now === last) { quiet += STEP_MS; if (quiet >= need) break; } else quiet = 0;
@@ -670,6 +677,7 @@ async function settleFurniture(k, { QUIET_MS = 20000, LIMIT_MS = 600000, STEP_MS
     await sleep(STEP_MS);
   }
   console.log(`street furniture: ${last} objects${quiet >= need ? "" : " (still changing at the limit)"}`);
+  if (quiet < need && GROUND_ONLY) throw new Error("the street furniture, and the road paint that comes with it, never came in");
   return last;
 }
 
@@ -1425,8 +1433,9 @@ async function main() {
     await writeTile(key);
     const t = manifest.tiles.find((q) => `${q.ix}:${q.iz}` === key);
     mb += (t?.bytes || 0) / 1e6; tried += 1;
-    // (The first two are the check of the rest: a tile with no road, walk or kerb is no tile of ground.)
-    if (GROUND_ONLY && tried === 2 && manifest.tiles.some((q) => !["road", "walk", "kerb"].every((n) => q.surfaces[n] > 100))) { console.error(`the first two tiles are not whole: ${JSON.stringify(manifest.tiles.map((q) => q.surfaces))}`); process.exit(3); }
+    // (The first two are the check of the rest: when neither has a road, walk and kerb the ground is not in.
+    // One alone may be a piece of shore.)
+    if (GROUND_ONLY && tried === 2 && manifest.tiles.every((q) => !["road", "walk", "kerb"].every((n) => q.surfaces[n] > 100))) { console.error(`the first two tiles are not whole: ${JSON.stringify(manifest.tiles.map((q) => q.surfaces))}`); process.exit(3); }
   }
   // Where the sea and ponds are, for Unreal's water bodies (the page's own water is left out).
   writeWater(OUT, manifest.tiles, manifest);
@@ -1813,7 +1822,7 @@ function squaresUv(g, { slab_m }) {
         if (r > -50) {
           const flip = r >= 5, way = flip ? r - 10 : r, s = flip ? -1 : 1;
           const dx = Math.cos(way), dz = Math.sin(way), rx = x - data[k + 1], rz = z - data[k + 2];
-          gx = (rx * dx + rz * dz + data[k + 3]) / slab_m;
+          gx = (rx * dx + rz * dz) / (slab_m * (1 + data[k + 3]));
           gz = ((rx * -dz + rz * dx) * s) / slab_m;
         }
       }

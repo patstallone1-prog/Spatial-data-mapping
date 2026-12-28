@@ -40,3 +40,31 @@ def test_only_the_shores_ground_goes_down(monkeypatch):
     from seabed_setup import shore_piece
     assert shore_piece("terrain_-8_-10") and shore_piece("terrain_1_-7")
     assert not shore_piece("terrain_-8_-6") and not shore_piece("terrain_-8_2") and not shore_piece("terrain")
+
+
+def test_the_bay_is_drawn_by_the_zone_laid_for_it(monkeypatch):
+    """A bay tied to another zone (the one just taken up) is never drawn: the script must not call that done."""
+    import pytest
+    w = _setup(monkeypatch)
+    said = {"zone": None, "takes": True, "covers": True}
+
+    class Lib:
+        spread_bay = staticmethod(lambda actor, size: said["zone"] is not None and said["covers"])
+
+        @staticmethod
+        def draw_in(actor, zone):
+            said["zone"] = zone
+            return said["takes"]
+
+    w.unreal.WaterBodyOcean, w.unreal.KerbsideWaterWaves, w.unreal.Vector2D = object, Lib, lambda x, y: (x, y)
+    monkeypatch.setattr(w, "_body", lambda *a: "bay")
+    monkeypatch.setattr(w.Water, "_chop", lambda self, actor: True)
+    water = w.Water.__new__(w.Water)
+    water.counts = {"oceans": 0}
+    assert water.lay_bay(None, -0.022, "the new zone") == "bay" and said["zone"] == "the new zone"
+    said["takes"] = False
+    with pytest.raises(RuntimeError, match="not drawn by the zone"):
+        water.lay_bay(None, -0.022, "the new zone")
+    said.update(takes=True, covers=False)
+    with pytest.raises(RuntimeError, match="does not lie over"):
+        water.lay_bay(None, -0.022, "the new zone")

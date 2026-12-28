@@ -42,7 +42,8 @@ def main() -> None:
         gone.append(label)
         actors.destroy_actor(actor)
     water = water_setup.Water({}, Path("."))
-    zone, bay = water.lay_zone(actors, water_setup.BAY, SEA_Y), water.lay_bay(actors, SEA_Y)
+    zone = water.lay_zone(actors, water_setup.BAY, SEA_Y)
+    bay = water.lay_bay(actors, SEA_Y, zone)
     for actor in (zone, bay):
         actor.set_editor_property("is_spatially_loaded", False)
     at, half = bay.get_actor_bounds(False)
@@ -50,7 +51,7 @@ def main() -> None:
     if not levels.save_current_level():
         raise RuntimeError(f"saving {level} failed")
     unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True)
-    unreal.log_warning(f"KERBSIDE BAY laid; taken up {gone}; ponds kept {kept}; waves at most {water.counts.get('max_wave_cm')} cm")
+    unreal.log_warning(f"KERBSIDE BAY laid; taken up {gone}; ponds kept {kept}; waves at most {water.counts.get('max_wave_cm')} cm; drawn by {zone.get_name()}")
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@
 #include "KerbsideWaterWaves.generated.h"
 
 class AWaterBody;
+class AWaterZone;
 
 /** The bay's waves, set from the import script (water_setup.py): the engine keeps a wave set's
  *  generator out of reach of Python, so the chop is made here, on the body itself. */
@@ -24,9 +25,15 @@ public:
                          float SmallWaveSteepness, float LargeWaveSteepness, float SteepnessFalloff);
 
     /** An ocean body drawn over Size (cm), about where it stands, everywhere but inside its spline:
-     *  in Unreal an ocean's spline is an island. (Left alone it is 512 m about the zone's middle.) */
+     *  in Unreal an ocean's spline is an island. (Left alone it is 512 m about the zone's middle.)
+     *  After DrawIn; false if the water does not lie over its zone. */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Water")
     static bool SpreadBay(AWaterBody* Body, FVector2D Size);
+
+    /** The zone that draws a water body, set by name; false if the body is not in it afterwards. (Left to look, a body
+     *  laid where a zone was just taken up stays tied to that one, and nothing draws it.) */
+    UFUNCTION(BlueprintCallable, Category="Kerbside|Water")
+    static bool DrawIn(AWaterBody* Body, AWaterZone* Zone);
 
     /** A tile's ground, painted blue where the map has water and lying two centimetres under the sea,
      *  let down there by DownCm to a sea bed the colour of wet sand (tools/unreal/seabed.mjs does the

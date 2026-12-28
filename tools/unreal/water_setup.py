@@ -32,10 +32,11 @@ EPIC_WAVES = "/Water/Waves/GerstnerWaves_Ocean.GerstnerWaves_Ocean"
 #: The bay's chop in centimetres: wavelengths 1.5-18 m, heights 4-45 cm, from the west-north-west
 #: (the afternoon sea breeze through the Golden Gate), spread wide, the short waves steep.
 #: (Sixteen waves to 22 cm: summed at their worst a metre and a half, a chop in fact of 20-40 cm
-#: -- twenty-four to 45 cm stacked to 4.4 m, over the Marina's seawall.)
+#: -- twenty-four to 45 cm stacked to 4.4 m, over the Marina's seawall. Seen at last on 27 December, 22 cm
+#: still broke over Fort Mason's pier and a wader's head: 9 cm now, two thirds of a metre at worst.)
 CHOP = {"num_waves": 16, "seed": 11, "randomness": 0.4,
         "min_wavelength": 150.0, "max_wavelength": 1500.0, "wavelength_falloff": 2.0,
-        "min_amplitude": 3.0, "max_amplitude": 22.0, "amplitude_falloff": 2.0,
+        "min_amplitude": 1.5, "max_amplitude": 9.0, "amplitude_falloff": 2.0,
         "wind_angle_deg": 20.0, "direction_angular_spread_deg": 60.0,
         "small_wave_steepness": 0.45, "large_wave_steepness": 0.2, "steepness_falloff": 1.0}
 
@@ -242,11 +243,11 @@ class Water:
         x0, z0, x1, z1 = self.data["bounds"]
         if any(b["kind"] == "ocean" for b in bodies):
             x0, z0, x1, z1 = min(x0, BAY[0]), min(z0, BAY[1]), max(x1, BAY[2]), max(z1, BAY[3])
-        self.lay_zone(actors, (x0, z0, x1, z1), self.data["sea_y"])
+        zone = self.lay_zone(actors, (x0, z0, x1, z1), self.data["sea_y"])
         for n, body in enumerate(bodies):
             if body["kind"] == "ocean" or self.is_bay(body):
                 if not self.counts["oceans"]:
-                    self.lay_bay(actors, self.data["sea_y"])
+                    self.lay_bay(actors, self.data["sea_y"], zone)
             else:
                 name = body.get("name") or f"pond {n}"
                 _body(actors, unreal.WaterBodyLake, body, f"Kerbside {name}")
@@ -269,16 +270,21 @@ class Water:
         zone.set_editor_property("zone_extent", unreal.Vector2D((x1 - x0) * 100.0 + 10000.0, (z1 - z0) * 100.0 + 10000.0))
         return zone
 
-    def lay_bay(self, actors, sea_y: float):
-        """The bay, one ocean over BAY, with the chop on it."""
+    def lay_bay(self, actors, sea_y: float, zone):
+        """The bay, one ocean over BAY, with the chop on it, drawn by ``zone``.
+
+        (Left to look for its zone, the ocean of a map laid again found the one just taken up -- the map's
+        own list still held it -- and stayed tied to it: a zone with no water in it, and a dry bay.)"""
         ix, iz, half = ISLAND[0], ISLAND[1], ISLAND[2] / 2
         ring = [[ix - half, iz - half], [ix + half, iz - half], [ix + half, iz + half], [ix - half, iz + half]]
         cx, cy = (BAY[0] + BAY[2]) / 2, (BAY[1] + BAY[3]) / 2
         actor = _body(actors, unreal.WaterBodyOcean, {"outline": ring, "surface_y": sea_y, "at": (cx, cy)}, "Kerbside bay")
         lib = getattr(unreal, "KerbsideWaterWaves", None)
         size = unreal.Vector2D((BAY[2] - BAY[0]) * 100.0, (BAY[3] - BAY[1]) * 100.0)
-        if lib is None or not lib.spread_bay(actor, size):
-            raise RuntimeError("Kerbside water: the bay could not be spread (is the plugin built?)")
+        if lib is None or not lib.draw_in(actor, zone):
+            raise RuntimeError("Kerbside water: the bay is not drawn by the zone laid for it (is the plugin built?)")
+        if not lib.spread_bay(actor, size):
+            raise RuntimeError("Kerbside water: the bay does not lie over its zone")
         if not self._chop(actor):
             raise RuntimeError("Kerbside water: the bay has no waves")
         self.counts["oceans"] += 1

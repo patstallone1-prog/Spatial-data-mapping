@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CutGrid, coveredStripes, cutAwaySteps, inGrid, joinBlocks, joinConvex, meshBlock } from "../docs/street-corners.mjs";
+import * as C from "../docs/street-corners.mjs";
 
 const run = (steps) => { let r; while (!(r = steps.next()).done); return r.value; };
 const grid = (...rings) => { const g = new CutGrid(); rings.forEach((r) => g.add(r)); return g; };
@@ -86,4 +87,28 @@ test("a crosswalk's stripe that a corner covers a good part of goes whole, one i
     assert.deepEqual([0, 1, 2, 3].map(whole), [true, true, false, false]);
     for (const r of got) assert.ok(![2, 3, 4].some((k) => [0.05, 0.45].some((f) => inGrid(grid(r), ...at((k + f) * 0.86, 1.5)))), "no other stripe is touched");
   }
+});
+
+test("a piece round an island's end is closed straight across where the walk stops, and left open where it goes on", () => {
+  // An island 4 m wide, its round nose to the north; the walk runs to z = 6 on the one side and 7 on the other.
+  const make = () => { const path = [{ p: [0, 7], n: [1, 0] }, { p: [0, 5], n: [1, 0] }, { p: [0, 2], n: [1, 0] }]; for (let k = 1; k < 12; k += 1) { const t = k * Math.PI / 12; path.push({ p: [2 - 2 * Math.cos(t), 2 - 2 * Math.sin(t)], n: [Math.cos(t), Math.sin(t)] }); } path.push({ p: [4, 2], n: [-1, 0] }, { p: [4, 4], n: [-1, 0] }, { p: [4, 6], n: [-1, 0] });
+    const pieces = [[[0.15, 1], [3.85, 1], [3.85, 6], [0.15, 7]]]; return { path, pieces, clear: [...pieces, [[-1, 2], [0, 2], [0, 7], [-1, 7]]] }; };
+  const stops = (x, z) => x > 0 && x < 4 && z > 0 && z < 6.2, open = make();
+  assert.equal(C.closeNose(open, (x, z) => x > 0 && x < 4 && z > 0), false, "the walk goes on");
+  assert.ok(!open.closed && open.path.length === make().path.length);
+  const plan = make();
+  assert.ok(C.closeNose(plan, stops) && plan.closed);
+  assert.ok(!C.closeNose(plan, stops), "once");
+  const [a, b, last] = [plan.path[0], plan.path.at(-2), plan.path.at(-1)], near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1e-6;
+  assert.ok(near(a.p, [0, 6]) && near(b.p, [4, 6]) && near(last.p, a.p), `square across, where the shorter side stops: ${a.p} ${b.p}`);
+  // The walk behind the kerb's lip is whole to the hand, and nothing of it lies past the kerb.
+  const grid = new C.CutGrid(); for (const r of plan.pieces) grid.add(r);
+  for (let x = 0.2; x < 3.85; x += 0.1) for (let z = 1.05; z < 5.84; z += 0.1) assert.ok(C.inGrid(grid, x, z), `walk at ${x}, ${z}`);
+  assert.ok(plan.pieces.every((r) => r.every((p) => p[1] < 5.86)));
+  const gone = new C.CutGrid(); for (const r of plan.clear) gone.add(r);
+  assert.ok(C.inGrid(gone, 3.5, 7.8) && !C.inGrid(gone, 3.5, 8.8), "scraps in front of it go");
+  // The kerb runs all round: every step of the way across has its face, at the walk's height.
+  const kerb = C.cornerKerb(plan, { top: () => 0.186, road: 0.06, profile: { nose: 0.025, noseSteps: 4, batter: 0.25, face: 0.15 } }), at = [];
+  for (let i = 0; i < kerb.position.length; i += 3) if (Math.abs(kerb.position[i + 2] - 6) < 0.05 && kerb.position[i + 1] > 0.15) at.push(kerb.position[i]);
+  assert.ok(Math.min(...at) < 0.05 && Math.max(...at) > 3.95);
 });

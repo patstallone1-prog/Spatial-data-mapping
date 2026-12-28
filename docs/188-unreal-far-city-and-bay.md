@@ -13,9 +13,12 @@ The walker is still stopped by the unseen wall at the edge of the built tiles.
 
 ## The bay
 
-Two faults made it a flat blue floor:
+Three faults hid the water:
 
 - **The ocean's outline.** In Unreal an ocean's spline is an island: water is drawn everywhere but inside it, over 512 m unless told otherwise. It had been given the bay's own outline. Now one ocean covers the whole bay (`water_setup.BAY`), and its island is ten metres of dry land inside the city.
 - **The painted ground.** The page paints its ground blue where the map has water, two centimetres under the sea. In Unreal one stood on it. `seabed.mjs` lets it down three metres in every new export, in the colour of wet sand; `seabed_setup.py` does the same to the tiles of a finished map.
+- **The zone.** A `WaterZone` draws only the bodies tied to it. Laid again in a finished map, the ocean found the zone just taken up, which the map's own list still held, and the new zone stood empty. `lay_bay` now names the zone (`UKerbsideWaterWaves::DrawIn`) and stops if the ocean is not in it. To check in the game: `getall WaterBodyOceanComponent OwningWaterZone` must name the zone that `getall WaterZone ZoneExtent` lists.
+
+The ocean's shape is laid about its zone's place *as saved the last time*, so `SpreadBay` lays it twice, after `DrawIn`, and compares what came out with the bay. The chop's largest wave is 9 cm: at 22 cm it broke over Fort Mason's pier.
 
 `bay_setup.py` lays the ocean anew in a finished map. The far stand-ins (HLOD) of the shore tiles are built again after `seabed_setup.py`.

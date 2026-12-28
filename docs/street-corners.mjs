@@ -135,6 +135,38 @@ export function joinConvex(rings) {
   }
   return out.map((o) => o.ring);
 }
+/**
+ * A piece round the end of a narrow island, whose two ends face each other where the walk stops, stood open there: walk a
+ * step high with no kerb. The kerb goes straight across, the walk up to it, and scraps of old walk in front of it go.
+ * ``plan.front`` is the ground in front of it, road from now on.
+ * Where walk goes on past the ends (``paved(x, z)``) the piece stays open. True where it was closed.
+ */
+export function closeNose(plan, paved, { most_m = 7, least_m = 1.2, back_m = 1.2, front_m = 2.5 } = {}, C = CORNER) {
+  const n = plan.path.length, path = [...plan.path];
+  if (plan.closed || n < 4) return false;
+  let a = path[0], b = path[n - 1], w = [b.p[0] - a.p[0], b.p[1] - a.p[1]], L = Math.hypot(...w);
+  const by = (p, q) => p[0] * q[0] + p[1] * q[1];
+  if (L > most_m || L < least_m || by(a.n, b.n) > -0.8 || by(w, a.n) < 0.8 * L) return false;
+  const mid = plan.path.reduce((m, q) => [m[0] + q.p[0] / n, m[1] + q.p[1] / n], [0, 0]);
+  let u = [-w[1] / L, w[0] / L]; if (by(u, [mid[0] - a.p[0], mid[1] - a.p[1]]) > 0) u = [-u[0], -u[1]];
+  // (Square to the island: the side that runs on further is cut back to where the other stops.)
+  const side = [a.n[0] - b.n[0], a.n[1] - b.n[1]], S = Math.hypot(...side), t0 = [-side[1] / S, side[0] / S]; u = by(t0, u) < 0 ? [-t0[0], -t0[1]] : t0;
+  const past = (q, o) => by([q.p[0] - o.p[0], q.p[1] - o.p[1]], u), trim = (list, o) => { while (list.length > 3 && past(list[1], o) > 0) list.shift(); const [q, r] = list, d = past(q, o), e = past(r, o); if (d > 0 && e < 0) list[0] = { ...q, p: [q.p[0] + (r.p[0] - q.p[0]) * d / (d - e), q.p[1] + (r.p[1] - q.p[1]) * d / (d - e)] }; };
+  if (past(a, b) > 0) trim(path, b); else { path.reverse(); trim(path, a); path.reverse(); }
+  a = path[0]; b = path[path.length - 1]; w = [b.p[0] - a.p[0], b.p[1] - a.p[1]]; L = Math.hypot(...w);
+  const at = (t, o) => [a.p[0] + w[0] * t + u[0] * o, a.p[1] + w[1] * t + u[1] * o], ts = [0.2, 0.35, 0.5, 0.65, 0.8], walked = (os) => os.flatMap((o) => ts.map((t) => paved(...at(t, o)))).filter(Boolean).length / (os.length * ts.length);
+  if (walked([0.5, 0.9, 1.4]) > 0.2 || walked([-0.9, -1.4]) < 0.6) return false;
+  const back = [-u[0], -u[1]], mitre = (q) => { const k = 1 + by(q, back); return [(q[0] + back[0]) / k, (q[1] + back[1]) / k]; }, na = mitre(a.n), nb = mitre(b.n);
+  // (What lies further back than ``back_m`` stays; from there to the kerb is one sheet.)
+  const depth = (p) => by([p[0] - a.p[0], p[1] - a.p[1]], back) - back_m, kept = plan.pieces.map((ring) => ring.flatMap((p, i) => { const q = ring[(i + 1) % ring.length], d = depth(p), e = depth(q); return [...(d >= 0 ? [p] : []), ...(d * e < 0 ? [[p[0] + (q[0] - p[0]) * d / (d - e), p[1] + (q[1] - p[1]) * d / (d - e)]] : [])]; })).filter((ring) => ring.length > 2);
+  const sheet = [add(a.p, na, C.lip_m), add(b.p, nb, C.lip_m), add(add(b.p, b.n, C.lip_m), back, back_m), add(add(a.p, a.n, C.lip_m), back, back_m)], pieces = [...kept, sheet];
+  plan.clear = [...pieces, ...plan.clear.slice(plan.pieces.length), [add(a.p, back, C.lip_m), add(b.p, back, C.lip_m), ...[0.4, front_m].map((o) => add(add(b.p, b.n, -0.4), u, o)), ...[front_m, 0.4].map((o) => add(add(a.p, a.n, -0.4), u, o))]];
+  plan.front = plan.clear[plan.clear.length - 1];
+  plan.pieces = pieces;
+  plan.path = [{ ...a, n: na }, ...path.slice(1, -1), { ...b, n: nb }, { ...a, n: na }];
+  plan.closed = true;
+  return true;
+}
 /** Convex rings by the cells of ``cell`` metres they stand in, each with its edges as half planes: for cutAwaySteps. */
 export class CutGrid {
   constructor(cell = 6) { this.cell = cell; this.cells = new Map(); }
