@@ -165,13 +165,60 @@ def test_volume_covers_every_tile_square_with_fine_texels(monkeypatch):
     g = module("ground_setup", monkeypatch)
     manifest = {"tiles": [{"x0": -250, "x1": 0, "z0": 0, "z1": 250}, {"x0": 0, "x1": 2750, "z0": 250, "z1": 500}]}
     corner, size = g.volume_box(manifest, {"height_m": [-3.0, 120.0]})
-    assert corner == (-25000, 0, -500) and size[0] == size[1] == 300000 and size[2] == 12700
+    # (Any height San Francisco has, whatever the first areas': a hill's street added later has paint.)
+    assert corner == (-25000, 0, -1200) and size[0] == size[1] == 300000 and size[2] == 30400
     log2 = g.tile_count_log2(size[0], g.COLOUR_TEXEL_CM)
     assert size[0] / (g.TILE_PX << log2) <= 1.2                  # 3 km: ~1 cm texels
     assert g.tile_count_log2(10_000_000, 1.2) == 12               # never past the engine's limit
     assert g.layers({}) is None                                   # an older export imports as before
     with pytest.raises(ValueError, match="contract"):
         g.layers({"ground_layers": {"contract": "rvt-v0"}})
+
+
+CITY = [(ix, iz) for ix, iz in ((-10, 3), (-9, -4), (-6, 2), (-5, -6), (-3, 3), (0, -2))]
+
+
+def test_the_textures_are_the_whole_citys_and_a_batch_of_tiles_leaves_them(monkeypatch):
+    """Every batch used to size them for itself: fit for 500 m and laid over 1,500, the paint had teeth."""
+    g = module("ground_setup", monkeypatch)
+    source = (UNREAL / "ground_setup.py").read_text()
+    assert "ensure_textures(size[0] if place else None)" in source
+    boxed = {"tiles": [{"x0": x * 250, "x1": (x + 1) * 250, "z0": z * 250, "z1": (z + 1) * 250} for x, z in CITY]}
+    corner, size = g.volume_box(boxed, {"height_m": g.GROUND_HEIGHTS_M})
+    assert corner[:2] == (-250000, -150000) and size[0] == 275000
+    fine = g.texels(corner, size)
+    assert fine["colour_texel_cm"] < 0.55 and fine["height_texel_cm"] < 2.2
+    assert g.tile_count_log2(size[0], g.COLOUR_TEXEL_CM) == 11      # (2048 tiles a side, not 4096: its table is four times that)
+    assert "ground_setup.fit_volumes(subsystem, TILES)" in (UNREAL / "widen_city.py").read_text()
+
+
+def eaten(texel, height_texel, step, degrees, width):
+    """How far (cm) inside a painted bar's true edge GROUND_HLSL begins to draw it, place by place along it."""
+    import numpy as np
+    c, s = np.cos(np.radians(degrees)), np.sin(np.radians(degrees))
+    at = 160
+
+    def held(size, x, y):           # the texture: one sample a texel at its middle, read back between four
+        u, v = (x - 1.3) / size - 0.5, (y - 0.7) / size - 0.5
+        i, j = np.floor(u), np.floor(v)
+        on = lambda i, j: (np.abs(-(1.3 + (i + 0.5) * size) * s + (0.7 + (j + 0.5) * size) * c) <= width / 2).astype(float)  # noqa: E731
+        a, b = u - i, v - j
+        return (on(i, j) * (1 - a) + on(i + 1, j) * a) * (1 - b) + (on(i, j + 1) * (1 - a) + on(i + 1, j + 1) * a) * b
+
+    along, out = np.meshgrid(np.arange(-at / 2, at / 2, 0.5), np.arange(0, width / 2, 0.05))
+    x, y = along * c - out * s, along * s + out * c
+    off = np.min([(1 - held(height_texel, x + dx * step, y + dy * step)) * 800 for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))], axis=0)
+    seen = (1 - np.clip((off - 6) / 3, 0, 1)) * held(texel, x, y) > 0.5
+    return np.array([width / 2 - out[:, k][seen[:, k]].max(initial=0) for k in range(along.shape[1])])
+
+
+def test_a_painted_edge_is_straight(monkeypatch):
+    g = module("ground_setup", monkeypatch)
+    for degrees in (0, 9.5, 30, 45):
+        for width in (37.0, 10.2):       # a crossing's bar, a lane line
+            assert eaten(0.5245, 2.098, g.BESIDE_CM, degrees, width).max() < 0.5, (degrees, width)
+    # (As the city had it: texels of 2.3 and 9.2 cm.)
+    assert eaten(2.289, 9.155, g.BESIDE_CM, 9.5, 37.0).max() > 2.5
 
 
 def test_nanite_is_off_for_paint_on_for_ground_and_solids_else_as_imported(monkeypatch):

@@ -73,13 +73,38 @@ def test_enter_world_goes_in_or_to_the_loading_screen():
     assert '"Enter world"' in lobby and '"Explore world"' not in lobby
     go = next(line for line in lobby.splitlines() if '"Enter world"' in line)
     assert "aria-disabled" not in go and "needs-world" not in go and "enter()" in go
-    enter = lobby[lobby.index("function enter()"):]
+    enter = lobby[lobby.index("function enter("):]
     enter = enter[:enter.index("\n  }\n")]
     assert "if (loaded) { closeHome(true); return; }" in enter and "loadscreen" in enter
     assert "if (loading) setTimeout(() => closeHome(true)" in lobby
     # The bar is drawn every frame toward the world's fraction, and says how far it is.
     assert "loading.frame = requestAnimationFrame(drawBar)" in lobby and "loading.pct.textContent" in lobby
     assert "fraction: loadFraction" in RENDERER
+
+
+def test_the_intro_film_plays_on_the_way_in_while_much_is_still_to_load():
+    lobby = (ROOT / "docs/home-lobby.mjs").read_text()
+    out = subprocess.run(["node", "--input-type=module", "-e", f"""
+      import {{ INTRO, introWanted }} from {json.dumps((ROOT / "docs/home-lobby.mjs").as_uri())};
+      console.log(JSON.stringify({{ files: INTRO.files, wanted: [0, 0.5, 0.79, 0.8, 1].map((f) => introWanted(f, false)), still: introWanted(0, true) }}));"""],
+        capture_output=True, text=True, check=True)
+    seen = json.loads(out.stdout)
+    assert seen["wanted"] == [True, True, True, False, False]      # below 80% only
+    assert seen["still"] is False                                  # not for someone who asked for less motion
+    # The two files are there, silent, small, and begin with their index so that they start at once.
+    sizes = []
+    for file, kind in seen["files"]:
+        data = (ROOT / "docs" / file).read_bytes()
+        assert data.index(b"moov") < data.index(b"mdat"), file
+        assert b"soun" not in data[:data.index(b"mdat")], file
+        assert re.fullmatch(r'video/mp4; codecs="(av01|avc1)\..+"', kind)[1].encode() in data[:data.index(b"mdat")], file
+        sizes.append(len(data))
+    assert sizes == sorted(sizes) and sizes[-1] < 8_000_000
+    # Over, skipped, refused or stuck, it goes on in: at once if the world is ready, else to the loading screen.
+    film = lobby[lobby.index("function playFilm()"):lobby.index("//: Enter world: in at once when the world is ready; otherwise the film")]
+    assert "enter(true);" in film and '"ended", () => film?.end()' in film and "video.play().catch(() => film?.end())" in film
+    enter = lobby[lobby.index("function enter("):]
+    assert enter.index("if (loaded)") < enter.index("playFilm()") < enter.index("loadscreen")
 
 
 def _load_fraction(script, mode="explore"):

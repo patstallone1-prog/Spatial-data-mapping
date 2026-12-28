@@ -11,7 +11,9 @@
 //
 // Behind it is a still of the world (one of HOME_SHOTS, the next each time the app opens), never
 // the world itself loading: Enter world goes straight in when the world is ready, or to a loading
-// screen that goes in by itself once it is.
+// screen that goes in by itself once it is. Entered with less than INTRO.below of the world
+// loaded, the intro film (docs/intro/, 20 s, silent; docs/187) plays first; when it ends (or is skipped) you
+// go straight in if the world is ready by then, else to that same loading screen.
 //
 // The avatar is made in Customize avatar: a MakeHuman figure from docs/avatar-builder.mjs (body,
 // height and build, face shape, skin, eyes, hair and its colour, facial hair, outfit, shoes, hat),
@@ -44,6 +46,18 @@ export function nextShot(storage = globalThis.localStorage) {
   return index;
 }
 let shotThisOpening = null;
+
+//: The intro film, smallest first: the browser takes the first it can play. No sound in either.
+export const INTRO = {
+  below: 0.8,           // of the world's load: any further along and the loading screen is quicker
+  startWithin: 3000,    // ms to begin, and ms it may stand still, before it is given up on
+  files: [["intro/kerbside-intro.av1.mp4", 'video/mp4; codecs="av01.0.09M.10"'],
+          ["intro/kerbside-intro.mp4", 'video/mp4; codecs="avc1.640029"']],
+};
+//: Whether Enter world plays the film: not once most of the world is there, nor for someone who
+//: has asked their device for less motion (the film turns right over once).
+export const introWanted = (fraction, lessMotion = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false) =>
+  !lessMotion && !(fraction >= INTRO.below);
 
 export function loadLook(storage = globalThis.localStorage) {
   try {
@@ -80,6 +94,11 @@ const CSS = `
 #home .loadscreen .pct{font-size:44px;font-weight:700;letter-spacing:.06em;text-align:center;font-variant-numeric:tabular-nums;color:#fff;text-shadow:0 0 18px rgba(255,122,26,.6)}
 #home .loadscreen .line{min-height:1.3em;font-size:14px;letter-spacing:.16em;text-transform:uppercase;color:#9fb0c2;text-align:center}
 #home .loadscreen button{justify-self:center}
+#home .intro{position:absolute;inset:0;z-index:6;background:#000;transition:opacity .35s}
+#home .intro.over{opacity:0;pointer-events:none}
+#home .intro video{display:block;width:100%;height:100%;object-fit:contain;background:#000}
+#home .intro button.hb{position:absolute;right:max(20px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));opacity:.6}
+#home .intro button.hb:hover,#home .intro button.hb:focus-visible{opacity:1}
 #home::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.22;
   background:repeating-linear-gradient(0deg,rgba(255,255,255,.05) 0 1px,transparent 1px 4px),
              linear-gradient(90deg,rgba(255,255,255,.06) 1px,transparent 1px) 0 0/80px 80px,
@@ -753,6 +772,7 @@ export function openHome(ctx) {
   drawParty();
   const keys = (e) => {
     if (e.target instanceof HTMLInputElement) return;
+    if (film) { if (e.key === "Escape") { e.preventDefault(); film.end(); } return; }
     if (e.key === "Enter" && !sheetHost.firstChild) { e.preventDefault(); enter(); }
     else if (e.key === "Escape") { if (sheetHost.firstChild) sheetHost.replaceChildren(); }
   };
@@ -790,13 +810,54 @@ export function openHome(ctx) {
   });
   go.focus();
 
-  //: Enter world: in at once when the world is ready; otherwise the loading screen, which goes in
-  //: by itself when it is (Back returns to the home screen and leaves the world loading).
+  // The film is fetched while the lobby is up, so that it starts on the press.
+  let film = null, reel = introWanted(ctx.fraction?.() ?? 0) && !navigator.connection?.saveData ? introReel() : null;
+  function introReel() {
+    const video = el("video", { preload: "auto", tabindex: "-1", "aria-label": "Kerbside: building the world brick by brick" },
+      INTRO.files.map(([file, type]) => el("source", { src: new URL(file, import.meta.url).href, type })));
+    video.muted = video.defaultMuted = video.playsInline = true;
+    video.setAttribute("playsinline", ""); video.disableRemotePlayback = true;
+    return video;
+  }
+  //: Plays the film over the home screen, then goes on in: enter(true). It never holds anyone up:
+  //: skipped, refused, missing or stuck, it is over.
+  function playFilm() {
+    const video = reel || introReel();
+    reel = null;
+    const skip = el("button", { class: "hb", type: "button", on: { click: () => film?.end() } }, "Skip");
+    const node = el("section", { class: "intro", "aria-label": "Intro film" }, video, skip);
+    let at = -1, moved = performance.now();
+    const watch = setInterval(() => {
+      if (video.currentTime !== at) { at = video.currentTime; moved = performance.now(); }
+      else if (!document.hidden && performance.now() - moved > INTRO.startWithin) film?.end();
+      else if (document.hidden) moved = performance.now();
+    }, 250);
+    const stop = () => { clearInterval(watch); video.pause(); video.replaceChildren(); video.removeAttribute("src"); video.load(); };
+    film = { stop, end: () => {
+      if (!film) return;
+      film = null;
+      enter(true);
+      node.classList.add("over");
+      setTimeout(() => { stop(); node.remove(); }, 380);
+    } };
+    video.addEventListener("ended", () => film?.end());
+    video.lastElementChild.addEventListener("error", () => film?.end());
+    video.addEventListener("error", () => film?.end());
+    root.append(node);
+    if (video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) { film.end(); return; }
+    video.play().catch(() => film?.end());
+    skip.focus({ preventScroll: true });
+  }
+
+  //: Enter world: in at once when the world is ready; otherwise the film if much is still to load,
+  //: then the loading screen, which goes in by itself when it is ready (Back returns to the home
+  //: screen and leaves the world loading). ``watched``: the film is over.
   let loading = null;
-  function enter() {
+  function enter(watched = false) {
     if (loaded) { closeHome(true); return; }
-    if (loading) return;
+    if (loading || film) return;
     sheetHost.replaceChildren();
+    if (!watched && introWanted(ctx.fraction?.() ?? 0)) { playFilm(); return; }
     const bar = el("i"), line = el("div", { class: "line" }, ctx.progress?.() || "Loading the world");
     const pct = el("div", { class: "pct", "aria-hidden": "true" }, "0%");
     const back = el("button", { class: "hb", type: "button", on: { click: () => { cancelAnimationFrame(loading.frame); loading.node.remove(); loading = null; go.focus(); } } }, "Back");
@@ -816,6 +877,7 @@ export function openHome(ctx) {
     open = null;
     if (loading) cancelAnimationFrame(loading.frame);
     loading = null;
+    film?.stop(); film = null;
     removeEventListener("keydown", keys, true);
     clearInterval(progress);
     unsubscribe?.(); offParty?.();

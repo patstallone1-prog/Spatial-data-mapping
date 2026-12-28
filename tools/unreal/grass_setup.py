@@ -161,7 +161,7 @@ def ensure_picture():
     import foliage_setup as foliage  # noqa: PLC0415
     texture = foliage._load(f"{FOLDER}/{PICTURE}")
     if texture:
-        return texture
+        return kept_whole(texture)
     task = unreal.AssetImportTask()
     for key, value in (("filename", str(picture_file())), ("destination_path", FOLDER), ("destination_name", PICTURE),
                        ("automated", True), ("replace_existing", True), ("save", True)):
@@ -172,6 +172,15 @@ def ensure_picture():
         raise RuntimeError(f"the grass picture did not import: {picture_file()}")
     texture.set_editor_property("srgb", True)
     unreal.EditorAssetLibrary.save_loaded_asset(texture, only_if_is_dirty=False)
+    return kept_whole(texture)
+
+
+def kept_whole(texture):
+    """The sheet always in memory at its full size (1.3 MB). Streamed, its small copies were drawn
+    under the feet of whoever began on grass, and blades came out as broad leaves (2026-12-27)."""
+    if not texture.get_editor_property("never_stream"):
+        texture.set_editor_property("never_stream", True)
+        unreal.EditorAssetLibrary.save_loaded_asset(texture, only_if_is_dirty=False)
     return texture
 
 

@@ -150,6 +150,8 @@ RULES = [
     (["tools/dev/island_audit/*"], ["tests/island_transfer.test.mjs"]),
     (["tools/dev/sidewalk_audit/*"], ["tests/sidewalk_gaps.test.mjs", "tests/sidewalk_corners.test.mjs", "tests/clean_sidewalks.test.mjs"]),
     (["tools/dev/lane_audit/*"], ["tests/lanes_islands.test.mjs"]),
+    # The street corners' tools (docs/184): the page's corner code on flat ground, its roads, and what is counted on it.
+    (["tools/dev/corner_trial.mjs", "tools/dev/trial_roads.mjs", "tools/dev/edge_audit.py"], ["tests/test_corner_trial.py"]),
     (["tools/dev/drawn_nav/*"], ["tests/city_drawn_nav.test.mjs"]),
     # The grip engine's stored wraps (docs/130): the tool writes docs/city/grips.json, the tests read it.
     (["tools/build_grip_data.mjs"], ["tests/city_grip_solve.test.mjs", "tests/city_grip.test.mjs"]),
@@ -158,6 +160,8 @@ RULES = [
      ["tests/test_street_data_tools.py"]),
     # The home stills (docs/home-shots) and the tool that retakes them.
     (["tools/dev/home_shots/*"], ["tests/test_home_lobby.py"]),
+    # The intro film Enter world plays (INTRO in docs/home-lobby.mjs).
+    (["docs/intro/*"], ["tests/test_home_lobby.py"]),
     # The traffic audit (docs/117): the record it wrote, docs/traffic-audits, read back.
     (["tools/dev/traffic/*", "docs/traffic-audits/*"], ["tests/city_solid.test.mjs"]),
     # The owner's Spawn home furniture: the exporter and its glue piece, and the kit they write.

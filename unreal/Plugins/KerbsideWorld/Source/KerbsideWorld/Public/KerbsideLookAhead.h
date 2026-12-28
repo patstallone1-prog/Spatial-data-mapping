@@ -15,8 +15,11 @@
  * - in view: a wedge the way the camera looks, further than the ring round the player reaches;
  * - behind: the last places stood at, kept in memory a while, so turning back is not a load.
  *
- * All three are only held ready (Loaded): what is drawn is still the player's own range, with the
- * far stand-ins beyond, so nothing has to be waited for. Short of memory, the last two are let go.
+ * - left: the square one began in and those of the last two places one was at, whatever memory is short of: a square
+ *   left behind is cleared (docs/183), and reading one again took longer than ten minutes on a machine short of memory.
+ *
+ * All of them are only held ready (Loaded): what is drawn is still the player's own range, with the
+ * far stand-ins beyond, so nothing has to be waited for. Short of memory, the view and the places behind are let go.
  */
 UCLASS(Config=Game)
 class KERBSIDEWORLD_API UKerbsideLookAhead : public UTickableWorldSubsystem, public IWorldPartitionStreamingSourceProvider
@@ -45,6 +48,10 @@ public:
     /** Where a player at At going Velocity (cm/s) will be: never further than Furthest. Pure. */
     static FVector Ahead(const FVector& At, const FVector& Velocity, float Seconds, float Furthest);
 
+    /** The areas kept: Areas[0] is where one began, then the last two left. From: where the last one was entered. A jump
+     *  (over 50 m in a frame) leaves the place it is made from; a way on foot or by car one every 250 m. Pure. */
+    static void KeepAreas(TArray<FVector>& Areas, FVector& From, const FVector& Was, const FVector& Here);
+
     /** Is there room to hold more than the way ahead? bHad: was there, a moment ago. Pure. */
     static bool HasSpare(float FreeMB, float UsedMB, float TotalMB, float NeedMB, float MostUsed, bool bHad);
 
@@ -59,6 +66,9 @@ public:
 
 private:
     TArray<FPlace> Places;
+    TArray<FVector> Areas;
+    FVector EnteredAt = FVector::ZeroVector;
+    float Begun = 0.f;
     FVector At = FVector::ZeroVector, Velocity = FVector::ZeroVector;
     float Yaw = 0.f, SinceMemory = 10.f;
     bool bHasPlayer = false, bSpare = true;

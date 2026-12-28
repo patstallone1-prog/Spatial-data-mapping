@@ -3821,6 +3821,27 @@ function crossingEndInRoad(end, before) {
   }
   return true;
 }
+//: An island has a pad at every crossing that ends on it, or none: a refuge too small for all of them had one, on one side
+//: (docs/184). Tried first, each island by itself.
+const padBareIslands = (() => {
+  const bare = new Set(), taken = new Map();
+  for (const { points, width } of deferredTactilePads) for (const [end, before] of points?.length > 1 ? [[points[0], points[1]], [points[points.length - 1], points[points.length - 2]]] : []) {
+    if (crossingEndOnDivider(end, before) !== null || crossingEndInRoad(end, before)) continue;
+    const island = padIslandOf(end, before); if (!island) continue;
+    if (!taken.has(island)) taken.set(island, []);
+    const pad = placeTactilePad(end, before, width, taken.get(island));
+    if (pad) taken.get(island).push(pad.corners); else bare.add(island);
+  }
+  tactilePadStats.bareIslands = bare.size; tactilePadStats.slid = tactilePadStats.unplaced = tactilePadStats.steppedOn = 0;
+  return bare;
+})();
+//: The island a crossing's end lands on (padOnSurveyedIsland), or null.
+function padIslandOf(end, before) {
+  const [ex, ey] = xy(end[0], end[1]), [ix, iy] = xy(before[0], before[1]), len = Math.hypot(ex - ix, ey - iy) || 1, ox = (ex - ix) / len, oz = -(ey - iy) / len;
+  if (!padOnSurveyedIsland(ex, -ey, ox, oz)) return null;
+  for (let d = 0; d <= ISLAND_LANDING_AHEAD_M; d += 0.5) { const near = kbNearestIsland(ex + ox * d, -ey + oz * d, d ? 0.3 : 2); if (near) return near.s.island; }
+  return null;
+}
 for (const pad of deferredTactilePads) {
   tactilePadsLaid += addCrossingTactilePads(pad.points, pad.width, (endpoint, into) => {
     const [ex, ey] = xy(endpoint[0], endpoint[1]);
@@ -3837,7 +3858,7 @@ for (const pad of deferredTactilePads) {
       }
     }
     return top === undefined ? pad.fallbackY : top + 0.018;
-  }, (end, before) => crossingEndOnDivider(end, before) !== null || crossingEndInRoad(end, before));
+  }, (end, before) => crossingEndOnDivider(end, before) !== null || crossingEndInRoad(end, before) || padBareIslands.has(padIslandOf(end, before)));
 }
 deferredTactilePads.length = 0;
 const junctionBoxes = addJunctionBoxes();
