@@ -82,7 +82,7 @@ def test_the_gutter_strip_is_the_pour_coarser_and_darker():
     pour = [g * c for g, c in zip(ground.POUR_GAIN, canvas, strict=True)]
     strip = [g * (t / 255) ** 2.2 * c for g, t, c in zip(ground.COARSE_GAIN, ground.COARSE_TINT, canvas, strict=True)]
     for a, b in zip(strip, pour, strict=True):
-        assert 0.35 < a / b < 0.5
+        assert 0.27 < a / b < 0.4
     assert "Finish > 2.5" in ground.GRAIN_HLSL and ground.COARSE_FINISH > 2.5
     source = (TOOLS / "ground_setup.py").read_text()
     assert "scored == COARSE" in source and "return renewed(found, {GRAIN_NOTE: GRAIN_HLSL, PAINT_NOTE: PAINT_HLSL, SQUARES_NOTE: SQUARES_HLSL})" in source

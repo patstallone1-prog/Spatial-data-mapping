@@ -80,7 +80,8 @@ that comes to another walk on it, now takes theirs: the squares run straight thr
   cut where the frame changes and each piece keeps one frame. Whose the ground is, is told exactly (`ownersOf`: the run a
   triangle was laid as, and only that run's own turns), where the page's shader knows it a 6 m cell at a time. By the Marina's
   real walks (76 km) that leaves 39 places where the squares change without a joint, against 238 in the browser.
-- **The strip**: `ground_setup.py` gives it the kerb's pour in a coarser mix, darker (`COARSE_SHARE`), as the page does. `COARSE_TINT` is the colour the strip has in an export, not `GUTTER_TINT`:
+- **The strip**: `ground_setup.py` gives it the kerb's pour in a coarser mix, darker (`COARSE_SHARE`), as the page does. When the walk's own look changes, set it again: in the noon sun the strip gives
+  back about 0.4 to 0.55 of the walk's light. `COARSE_TINT` is the colour the strip has in an export, not `GUTTER_TINT`:
   worked out from the wrong one it came out paler than the walk.
 - The damp line to a drain stays out of the export: three tenths dark over the strip in the browser, it was a hard black band in Unreal.
 - **Holes** (`tools/unreal/pavement_holes.py`): where two walks go round a corner by different rules a piece between them may be laid by

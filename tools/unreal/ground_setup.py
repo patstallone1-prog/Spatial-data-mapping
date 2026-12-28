@@ -283,10 +283,11 @@ POURED = ("lip", "median")
 POUR_GAIN = (2.58, 2.04, 1.68)
 #: The strip in the street along every kerb (the page's module 02 "gutter", docs/190): the same pour in a coarser mix,
 #: darker. COARSE_TINT is what its corners carry in an export (the page's GUTTER_TINT, made
-#: lighter by its daylight: module 02 drawnAlbedo); COARSE_SHARE is how light the strip is beside the kerb's pour.
+#: lighter by its daylight: module 02 drawnAlbedo); COARSE_SHARE is how light the strip is beside the kerb's pour
+#: (0.42 until the walk itself was made about a quarter darker: docs/190).
 COARSE = "gutter"
 COARSE_TINT = (0xCA, 0xC3, 0xB9)
-COARSE_SHARE = 0.42
+COARSE_SHARE = 0.33
 COARSE_GAIN = tuple(round(g * COARSE_SHARE / (c / 255) ** 2.2, 2) for g, c in zip(POUR_GAIN, COARSE_TINT, strict=True))
 #: Which kind a surface the exporter names is (first match of a prefix wins; none: no photo).
 NEAR_OF = (
