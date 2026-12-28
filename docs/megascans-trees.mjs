@@ -17,7 +17,7 @@
 // gives null and the page draws the trees of street-trees.mjs.
 
 //: The build the page reads: a folder of the store, named by a hash of what is in it.
-export const MEGASCANS_TREES = "trees/5d4a9df9339d";
+export const MEGASCANS_TREES = "trees/33d6b8b838bf";
 //: What a kind of tree drawn this way is called: "quixel:<kit>:<form>".
 export const PREFIX = "quixel:";
 
@@ -42,8 +42,8 @@ const ROWS = [
 ];
 //: Species drawn otherwise than their genus: [name as the survey has it, what changes].
 const SPECIES = [
-  [/^Prunus (cerasifera|blireiana)/i, { tint: [1.35, 0.5, 0.72], why: "the same genus, in its purple leaf" }],
-  [/^Agonis flexuosa 'After Dark'/i, { tint: [1.05, 0.55, 0.62] }],
+  [/^Prunus (cerasifera|blireiana)/i, { tint: [1.95, 0.62, 1.35], why: "the same genus, in its purple leaf" }],
+  [/^Agonis flexuosa 'After Dark'/i, { tint: [1.5, 0.66, 1.0] }],
   [/^Pyrus calleryana/i, { slim: true }],
   [/^Magnolia grandiflora 'Little Gem'/i, { slim: true }],
   [/^Olea/i, { tint: [1.05, 1.06, 1.14] }],

@@ -218,6 +218,11 @@ def build(kid, near_cards=1500, far_cards=260, near_bark=2600, far_bark=230):
                 kk = rng.random(len(cc)) < min(1, need / area / more) + 0
                 kk[::more] = True
                 cc, g, n, hh = cc[kk], g[kk], n[kk], hh[kk]
+            # a tuft on its own, away from the crown, is left out
+            reach = 0.16 * (cc[:, 1].max() - cc[:, 1].min()) + 1e-6
+            company = np.array([len(q) for q in cKDTree(cc).query_ball_point(cc, reach)])
+            ok = company >= 0.22 * np.median(company)
+            cc, g, n, hh = cc[ok], g[ok], n[ok], hh[ok]
             mid = np.array([*axis(np.array([cc[:, 1].mean()]))[0]])
             top = cc[:, 1].max()
             bot = cc[:, 1].min()

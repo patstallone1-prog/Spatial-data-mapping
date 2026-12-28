@@ -2,13 +2,14 @@
 // drawn as, what they cost to draw, and pictures of them near and far. The pictures come back as
 // data URLs under ``shots``. window.__treeSpots ([[name, x, z, yaw, pitch, distance]...]) looks elsewhere.
 const K = window.kerbside, S = K.state, held = typeof K.activeGuest === "function" ? K.activeGuest() : K.activeGuest, W = held?.window || window;
-const sx = held?.sx ?? 1, ox = held?.ox ?? 0, oz = held?.oz ?? 0, out = { shots: {}, at: {}, errors: [] }, T0 = performance.now(), left = () => 420 - (performance.now() - T0) / 1000;
+const sx = held?.sx ?? 1, ox = held?.ox ?? 0, oz = held?.oz ?? 0, out = { shots: {}, at: {}, spots: [], errors: [] }, T0 = performance.now(), left = () => 420 - (performance.now() - T0) / 1000;
 const labels = (W.kerbsideTreeLabels?.() || window.kerbsideTreeLabels?.() || []).map((t) => ({ ...t, x: ox + t.x * sx, z: oz + t.z }));
 const tally = (f) => Object.fromEntries([...labels.reduce((m, t) => m.set(f(t), (m.get(f(t)) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1]));
 out.trees = labels.length; out.by_quixel = tally((t) => t.quixel); out.by_form = tally((t) => `${t.quixel} ${t.form}`); out.slim = labels.filter((t) => /-slim$/.test(t.form)).length;
 const cost = () => { const r = { near: [0, 0], far: [0, 0] }; K.scene.traverseVisible((o) => { const s = String(o.userData?.surface || ""), k = s === "tree_near" ? "near" : s.startsWith("tree:") ? "far" : null; if (!k || !o.isMesh) return; const g = o.geometry; r[k][0] += 1; r[k][1] += (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); }); return r; };
 const aim = (x, z, yaw, pitch, dist, up) => { S.yaw = yaw; S.pitch = pitch; S.dist = dist; S.target.set(x, (K.walkerGroundAt?.(x, z) ?? 3) + up, z); K.placeCamera(); };
 const shot = async (name, x, z, yaw, pitch, dist, up = 2.4) => {
+  out.spots.push([name, +x.toFixed(1), +z.toFixed(1), +yaw.toFixed(2), pitch, dist, up]);
   if (left() < 25) { out.errors.push(`${name}: no time left`); return; }
   try {
     // (A tree changes to its full drawing only out of sight: look the other way first.)
@@ -30,8 +31,10 @@ else {
     if (!best) { out.errors.push(`no ${name} near`); continue; }
     if (left() < 40) break;
     await go(best.x + 2, best.z + 2);
-    await shot(`${name} street`, best.x, best.z, 0.8, 0.12, 11);
-    if (["fig", "plane", "palm"].includes(name)) await shot(`${name} close`, best.x, best.z, 2.4, 0.05, 5, 2.6);
+    // From over the kerb: the road side is open, the other is a wall.
+    const kerb = K.nearestKerbAt?.(best.x, best.z, 12), yaw = kerb ? Math.atan2(kerb.x - best.x, kerb.z - best.z) + 0.6 : 0.8;
+    await shot(`${name} street`, best.x, best.z, yaw, 0.1, 13);
+    if (["fig", "plane", "olive"].includes(name)) await shot(`${name} close`, best.x, best.z, yaw, 0.05, 5, 2.4);
   }
   if (left() > 40) await shot("from above", A.x, A.z, 0.6, 0.5, 170);
 }
