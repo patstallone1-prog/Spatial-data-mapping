@@ -24,6 +24,14 @@ def launch_command(project: Path, engine: Path, log: Path, extra: list[str]) -> 
             "-abslog=" + str(log.resolve()), *extra]
 
 
+def listing_arguments(folder: str = "/Game/KerbsideRuntime/Tiles") -> list[str]:
+    """The city's own tiles left out of the engine's list of files, for the game alone.
+
+    The list took 1.5 GB, most of it for 280,000 tile files the game never asks it about: the map names the ones it wants.
+    Never for an editor script: those find the tiles by that list."""
+    return [f"-ini:Engine:[AssetRegistry]:+BlacklistPackagePathScanFilters={folder}"]
+
+
 def cache_arguments(cache: Path) -> list[str]:
     cache = cache.resolve()
     if cache.is_relative_to("/Volumes") and (
@@ -89,7 +97,7 @@ def main() -> int:
     # Explicit command-line overrides also cover installed-editor launches where
     # macOS drops hyphenated UE environment variables. Zen has a separate override.
     cache = args.cache_dir.resolve()
-    command += cache_arguments(cache)
+    command += cache_arguments(cache) + listing_arguments()
     env = dict(os.environ, DEVELOPER_DIR=str(developer_dir(args.xcode)))
     # Xcode alone is not sufficient: the separately installed Metal toolchain must
     # resolve too. Refuse a launch that would simply repeat the shader stall.

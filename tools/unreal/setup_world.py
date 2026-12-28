@@ -270,6 +270,7 @@ def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, 
     task.replace_existing = False
     task.save = True
     import doors_setup
+    import settle_looks
     import surfaces_setup
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
     share_pictures(folder)
@@ -308,6 +309,8 @@ def import_rooms(tile: dict, export: Path, folder: str, manifest: dict, actors, 
         component.set_editor_property("affect_dynamic_indirect_lighting", False)
         component.set_cull_distance(ROOMS_DRAWN_CM)
         dresser.dress(component, surfaces, [str(s.material_slot_name) for s in slots], indoors=True)
+        # (The model itself wears it too, with no notes and no light shape: settle_looks.py.)
+        settle_looks.settle(mesh, [component.get_material(i) for i in range(len(slots))], room=True)
         actor.set_editor_property("tags", [unreal.Name(f"kerbside.archetype:{k['id']}") for k in kinds] + [unreal.Name("kerbside.rooms")])
         streaming.assign(actor, [k["id"] for k in kinds], None, near_only=True)
         unreal.EditorAssetLibrary.save_loaded_asset(mesh, only_if_is_dirty=False)
@@ -516,6 +519,7 @@ def main() -> None:
     doors = doors_setup.Doors(manifest, path.parent, f"/Game/KerbsideRuntime/Tiles/City_{reuse}" if reuse else CONTENT, yaw,
                               {"canonical_surface": canonical_surface, "share_pictures": share_pictures}, streaming, dresser, interiors)
     import patch_tiles
+    import settle_looks
     taken_up: list[str] = []
     extras_by_tile = {}
     street_lines: dict = {}
@@ -615,8 +619,8 @@ def main() -> None:
             foliage_slots += foliage_setup.dress_component(component, surfaces, foliage)
             # What is left in the tile's own glTF materials: vertex colour x picture x tint.
             dresser.dress(component, surfaces, [str(s.material_slot_name) for s in slots])
-            if not reuse:  # (The importer's notes, 110 KB a model and read in with the city: drop_import_notes.py.)
-                mesh.set_editor_property("asset_import_data", None)
+            if not reuse:  # (The importer's notes, 110 KB a model and read in with the city, and the material nobody sees: settle_looks.py.)
+                settle_looks.settle(mesh, [component.get_material(i) for i in range(len(slots))])
             unreal.EditorAssetLibrary.save_loaded_asset(mesh, only_if_is_dirty=False)
             meshes += 1
             colliders += int(blocking)
