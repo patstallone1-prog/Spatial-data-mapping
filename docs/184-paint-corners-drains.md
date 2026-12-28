@@ -76,6 +76,9 @@ No walk is made where there was none: a piece needs walk along 30% of it. A plac
 - The road's paint and the old gutter strip end at the new kerb. A crosswalk's stripe that the new walk covers a quarter of
   or more goes whole (`coveredStripes`), so no white stub sticks out beside a corner. Where walk was taken back, the
   gutter that ran along it goes too (`streetGroundCleared`).
+- A piece round the end of a narrow island, whose walk stops there, is closed: kerb straight across, square to the island,
+  and road in front of it (`closeNose`, docs/street-corners.mjs). Where walk goes on it stays open. This is done as the
+  corner is laid, so the plan files stay as they are.
 - A post that would stand on a yellow warning pad steps to the walk beside it (`offWarningPad`, module 19).
 
 **The strip before the lots** (`lotStrips`). The walk often ended about a metre short of the paved lot behind it, with
@@ -138,16 +141,18 @@ Known and left, all older than this work:
 - (-1294, -244) and (-353, 850): no corner is laid, because it would stand on more than 1 m2 of old roadway. The old
   corners stay as they were, with 7 to 10 m of kerb missing at each.
 - (-1976, -871): a surveyed island with scraps of old walk and kerb on it. A surveyed island is left as it is.
-- (-350, 21): the refuge has its kerb and a round nose, but its south end is open: walk 12 cm high with no kerb, its edge
-  in steps, and a small white sliver of old walk beside it. The outline runs on there between the two roadways. To close
-  it, the rule for thorns has to cut the wedge where the walk ends, which wants every plan and the count made again.
 - (-1941, -669): beside the two ramps of the crosswalk about a hand of kerb is missing at each side.
 - (-653, -1152): a kerb extension recorded in the data is laid as recorded, though it looks odd there.
-- (-967, -948), Fort Mason: a planted median lies 18 cm above the car park round it, and a walker stands in it to the
-  ankles. Seen in one picture of the page.
+- (-967, -948), Fort Mason: a ragged pale rim sticks out under the kerb of the median in the car park. (In a picture of
+  2026-12-27 a walker stands on top of it; in an earlier one a walker stood in it to the ankles.)
 - (-1060, -835) looking north-east, Fort Mason: the car park's asphalt and the grass run up the foot of the hill in
-  spikes, two sheets at different heights with a zigzag edge. Likely cause: a lot that fills 80% of its rectangle is drawn as the whole rectangle
-  (`addParkingLot`), and this one's corner lies on the hill, 3 m above the lot.
+  spikes, two sheets at different heights with a zigzag edge. The survey grid is 2 m wide, so the 8 m drop at the retaining
+  wall is a steep ramp in it, and the lot's asphalt climbs that ramp. It is not the squaring of the lot (`addParkingLot`),
+  as was first written here: that adds under 2 m2 on the hill.
+  A rule that leaves out car park steeper than 60% was tried on the exported ground and dropped: at (-410, -890) a bluff
+  runs through the middle of a mapped lot, and the rule would cut a ragged band across it (260 of the 430 m2 it takes).
+- The same place, the hill's foot: pale grey peaks stand between the grass and the car park, where the grass leaves the
+  ground bare. They are there with the steep asphalt and without it. Which surface they are is not known yet.
 - The same place: grass blades grow through a paved strip beside the retaining wall.
 - (-1872, -768), Prado at Avila: a slit about 30 cm wide between two old walks that lie side by side.
 
