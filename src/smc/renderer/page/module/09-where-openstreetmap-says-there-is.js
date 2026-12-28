@@ -419,6 +419,9 @@ const pavementCornerCuts = new Map();
 //: What was actually laid at each cut, recorded by addKerbsidePavement so the corner piece is
 //: only put down between two pavements that exist.
 const pavementCornerLaid = new Map();
+//: Where each pavement's concrete really stops at each end of its street, as metres along the leg from its node (by leg
+//: and side, as above): a street that carries on is given no cut, yet its first station can be refused, two metres of it.
+const pavementRealEnds = new Map();
 
 function cornerLegAt(x, y, dx, dy) {
   // The indexed leg leaving this point in this direction, if any. The grid is keyed by the
@@ -734,6 +737,7 @@ function indexPavementCorners(ways) {
   cornerLegs.length = 0;
   pavementCornerCuts.clear();
   pavementCornerLaid.clear();
+  pavementRealEnds.clear();
   for (const way of ways) {
     if (way.kind !== "street" || !way.points || way.points.length < 2) continue;
     // A driveway has no pavement of its own; the street's runs across its mouth as an apron.
@@ -1452,7 +1456,7 @@ const pavementCornerPieces = new Set();
 //: front of both ends, one straight kerb from end to end; the back the same. Laid as the walk
 //: is, with its kerb faces. ``kerbsidePavementCorners()`` reports what was closed and what is
 //: still open.
-const CORNER_CLOSING = { cut_max_m: 45, area_max_m2: 420, over_m: 0.5, past_m: 0.75, turn_deg: [15, 205], paved_most: 0.45, road_most: 0.2 };
+const CORNER_CLOSING = { cut_max_m: 45, area_max_m2: 420, over_m: 0.5, past_m: 0.75, turn_deg: [15, 205], paved_most: 0.45, road_most: 0.2, real_max_m: 6, lap_m: 0.03 };
 const cornerClosingStats = { closed: 0, onRoad: 0, island: 0, shape: 0, open: [], list: [] };
 function cornerClosingRings(frame, innerA, innerB, A, B, C = CORNER_CLOSING, straight = false) {
   const a0 = frame.alongA(A.cut, innerA), a1 = frame.alongA(A.cut, innerA + A.width);
@@ -1522,6 +1526,32 @@ function underlayOffRoad(mesh) {
 //: How far under the road's top an underlay's corner on the roadway is put.
 const UNDERLAY_SUNK_M = 0.6;
 underlayOffRoad.cut = 0; underlayOffRoad.sunk = 0;
+//: A corner's square piece ends at its cut, and the pavement beside it can begin later (its first station, two metres,
+//: was refused at the box's edge): what lies between is laid from the one to the other, as the walk is, with its kerb.
+function addWalkEndBridges(C = CORNER_CLOSING) {
+  const S = cornerClosingStats;
+  for (const [key, corner] of pavementCornerCuts) {
+    const real = pavementRealEnds.get(key);
+    if (!corner.valid || !pavementCornerPieces.has(key) || !real) continue;
+    const from = corner.cut - C.lap_m, to = real.cut + C.lap_m;
+    if (!(real.cut - corner.cut > 0.04) || real.cut - corner.cut > C.real_max_m) continue;
+    const [id, side] = key.split(":").map(Number), leg = cornerLegs[id];
+    if (!leg) continue;
+    const inner = legInner(leg, side), at = (t, off) => [leg.x + leg.dx * t - side * leg.dy * off, leg.y + leg.dy * t + side * leg.dx * off];
+    const ring = [at(from, inner), at(to, inner), at(to, inner + real.width), at(from, inner + real.width)];
+    const mid = at((from + to) / 2, inner + real.width / 2), inside = [mid, ...ring.map((q) => [q[0] + (mid[0] - q[0]) * 0.2, q[1] + (mid[1] - q[1]) * 0.2])];
+    if (inside.some(([x, y]) => onAnotherCarriageway(x, -y, 0.15, [leg.way]) || (typeof buildingAt === "function" && Boolean(buildingAt(x, -y))))
+        || (typeof cornerPieceOnRoadway === "function" && cornerPieceOnRoadway(inside.map(([x, y]) => [x, -y]))) || cornerOnSurveyedIsland(inside.map(([x, y]) => [x, -y]))) { S.bridge_refused = (S.bridge_refused || 0) + 1; continue; }
+    const top = real.y + real.thickness / 2, mesh = squarePavementMesh(ring, [[0, 1]], () => top, ROAD_TOP_M - 0.02, (q) => q[0] / WALK_UV_M, (q) => q[1] / WALK_UV_M, real.color, real.opacity);
+    if (!mesh) continue;
+    mesh.userData.basis = "inferred";
+    mesh.userData.from = "walk_end_bridge";
+    addMerged(`walk:walk:${(Math.round(real.thickness / 0.05) * 0.05).toFixed(2)}`, mesh, "walk");
+    stampPavedRing(ring.map(([east, north]) => [east, -north]), top);
+    S.bridged = (S.bridged || 0) + 1;
+  }
+  return S.bridged || 0;
+}
 function addPavementCornerClosings() {
   const S = cornerClosingStats, C = CORNER_CLOSING;
   const seen = new Set();
@@ -1545,9 +1575,13 @@ function addPavementCornerClosings() {
       const innerA = legInner(leg, side), innerB = legInner(B, -side);
       const [tK, uK] = frame.meet(innerA, innerB);
       const laidA = pavementCornerLaid.get(key), laidB = pavementCornerLaid.get(`${B.id}:${-side}`);
-      const endOf = (laid, l, along) => (laid && laid.cut > 0 && laid.width > 0 ? { cut: laid.cut, width: laid.width }
+      // (Where its concrete really stops, where that is known: a closing laid to the end a walk was only supposed to have
+      // stood half a metre short of it, a dark bar right across the pavement.)
+      const realA = pavementRealEnds.get(key), realB = pavementRealEnds.get(`${B.id}:${-side}`);
+      const endOf = (laid, real, l, along) => (real && real.cut > 0 && real.cut < C.real_max_m + Math.max(laid?.cut || 0, l.boxExit || 0) ? { cut: real.cut + C.lap_m, width: real.width }
+        : laid && laid.cut > 0 && laid.width > 0 ? { cut: laid.cut, width: laid.width }
         : { cut: Math.min(C.cut_max_m, Math.max(l.boxExit || 0, along > 0 && along < C.cut_max_m ? along : 0) + C.past_m), width: Math.max(1.2, Math.min(l.walk || 2.4, 4.5)), nominal: true });
-      const mine = endOf(laidA, leg, tK), theirs = endOf(laidB, B, uK);
+      const mine = endOf(laidA, realA, leg, tK), theirs = endOf(laidB, realB, B, uK);
       if (mine.cut > C.cut_max_m || theirs.cut > C.cut_max_m) { note(at, "shape"); continue; }
       // On the road after all, in a building, or on a surveyed island: asked of each ring's
       // middle and of its corners pulled a little way in; none may be. Tried first with the kerb
@@ -1584,7 +1618,7 @@ function addPavementCornerClosings() {
       if (cornerOnSurveyedIsland(samples.map(([sx, sy]) => [sx, -sy]))) { S.island += 1; continue; }
       const paved = samples.filter(([sx, sy]) => pavementTopAt(sx, -sy) !== undefined).length;
       if (paved > samples.length * C.paved_most) { S.paved = (S.paved || 0) + 1; continue; }
-      const like = laidA || laidB || { y: ROAD_TOP_M + KERB_FALLBACK / 2 - KERBSIDE_BELOW_MAPPED_M, thickness: KERB_FALLBACK, color: 0xffffff, opacity: 1.0 };
+      const like = realA || realB || laidA || laidB || { y: ROAD_TOP_M + KERB_FALLBACK / 2 - KERBSIDE_BELOW_MAPPED_M, thickness: KERB_FALLBACK, color: 0xffffff, opacity: 1.0 };
       const top = like.y + like.thickness / 2;
       let made = false;
       for (const { ring, kerb } of rings) {
@@ -2077,6 +2111,17 @@ function addKerbsidePavement(renderPoints, side, inner, walk, color, opacity, st
                              { width: laidWidth, y: streetY, thickness: streetThickness, color, opacity, cut });
     }
   };
+  // (``run``: a stretch of the walk's middle line as laid, ``wide`` with its kerb: what is nearest each end is kept.)
+  const recordRealEnds = (run, wide, y, thickness) => {
+    if (typeof pavementRealEnds === "undefined") return;
+    for (const [end, next, awaySide, at] of [[0, 1, side, run[0]], [n - 1, n - 2, -side, run[run.length - 1]]]) {
+      const [ex, ey] = xy(renderPoints[end][0], renderPoints[end][1]), [fx, fy] = xy(renderPoints[next][0], renderPoints[next][1]);
+      const leg = cornerLegAt(ex, ey, fx - ex, fy - ey);
+      if (!leg) continue;
+      const [px, py] = xy(at[0], at[1]), along = (px - leg.x) * leg.dx + (py - leg.y) * leg.dy, key = `${leg.id}:${awaySide}`, had = pavementRealEnds.get(key);
+      if (along < CORNER_CLOSING.cut_max_m && !(had && had.cut <= along)) pavementRealEnds.set(key, { cut: along, width: wide, y, thickness, color, opacity });
+    }
+  };
   const spine = densifyWay(trimWayEnds(renderPoints, cutStart, cutEnd), 2.0);
   // The kerb line at each station: the half road width, less the bulb-out where the city's
   // kerb steps in on the approach to a junction.
@@ -2266,6 +2311,7 @@ function addKerbsidePavement(renderPoints, side, inner, walk, color, opacity, st
         addMerged(`walk:${surface}:${(Math.round(thickness / 0.05) * 0.05).toFixed(2)}`,
                   ribbon(side < 0 ? run.slice().reverse() : run, inset, color, opacity, y, thickness, surface), surface);
         laid += wayLength(run);
+        recordRealEnds(run, width, y, thickness);
         const kerb = offsetWay(run, -side * (inset / 2 + KERB_LIP_M / 2));
         stampPaved(kerb, KERB_LIP_M, y + thickness / 2);
         for (const lip of unclaimedKerbRuns(kerb)) {

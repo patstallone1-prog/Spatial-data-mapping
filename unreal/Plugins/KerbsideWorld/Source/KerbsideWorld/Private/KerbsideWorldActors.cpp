@@ -1347,6 +1347,31 @@ bool UKerbsideWorldLibrary::LeaveOutLightShape(UStaticMesh* Mesh, bool bBuildNow
 #endif
 }
 
+bool UKerbsideWorldLibrary::TrunkCollision(UStaticMesh* Mesh, const FVector& Foot, float RadiusCm, float TopCm)
+{
+    if (!Mesh || RadiusCm <= 0.f || TopCm <= 0.f) return false;
+    Mesh->MarkAsNotHavingNavigationData();
+    Mesh->CreateBodySetup();
+    UBodySetup* Body = Mesh->GetBodySetup();
+    if (!Body) return false;
+    // (Reaching a radius into the ground, so that its round end is under it.)
+    FKSphylElem Trunk;
+    Trunk.Center = Foot + FVector(0, 0, .5f * (TopCm - RadiusCm));
+    Trunk.Radius = RadiusCm;
+    Trunk.Length = TopCm - RadiusCm;
+    Body->AggGeom.EmptyElements();
+    Body->AggGeom.SphylElems.Add(Trunk);
+    Body->CollisionTraceFlag = CTF_UseSimpleAsComplex;
+
+    Body->DefaultInstance.SetCollisionProfileName(TEXT("BlockAll"));
+#if WITH_EDITOR
+    Body->InvalidatePhysicsData();
+    Body->CreatePhysicsMeshes();
+    Mesh->MarkPackageDirty();
+#endif
+    return true;
+}
+
 bool UKerbsideWorldLibrary::ConfigureSurfaceNanite(UStaticMesh* Mesh, bool bEnabled, int32 PositionPrecision, bool bPreserveArea, bool bFullFallback)
 {
     if (!Mesh) return false;

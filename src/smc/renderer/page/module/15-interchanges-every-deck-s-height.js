@@ -3780,6 +3780,7 @@ function addDividedMedians() {
 const cornersLaid = addPavementCorners();
 // (And the corners no square piece fits: closed with their two kerb lines. docs/110.)
 const cornersClosed = addPavementCornerClosings();
+addWalkEndBridges();
 // (And round every junction, what is left bare is concrete, low: the junction's floor.)
 const junctionFloorCells = addJunctionFloors();
 const squaresLaid = addJunctionSquares();

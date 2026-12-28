@@ -2113,6 +2113,7 @@ const CORNER_CELL_M = 4.0;
 const cornerLegGrid = new Map();
 const pavementCornerCuts = new Map();
 const pavementCornerLaid = new Map();
+const pavementRealEnds = new Map();
 // The ribbon is not built; what it was asked to build is recorded instead.
 const LAID = [];
 function addPavementRibbon(points, width) {

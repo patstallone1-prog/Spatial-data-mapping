@@ -259,6 +259,8 @@ NEAR_KINDS = {
 #: What a kind draws finer than its photograph (the masters' ``Finish``): asphalt its stones; on
 #: the paint master, a line its flakes, a crossing pad its domes.
 FINISH = {"asphalt": 1.0, "road-paint": 1.0, "tactile": 2.0}
+#: ... and the gutter strip's coarse concrete (GRAIN_HLSL).
+COARSE_FINISH = 3.0
 #: What the page's colour is times, and what is added, to be as light as the thing is: the page's
 #: asphalt gives back 0.2% of the light and its paint 85%, right under its own lamps; under a real
 #: sky the road was a black hole beside a white walk. (Street asphalt about 6%, worn paint 65%.)
@@ -270,6 +272,13 @@ ALBEDO = {"asphalt": (1.0, (0.050, 0.049, 0.047)), "road-paint": (0.76, (0.0, 0.
 #: a kerb's paint is in the corners' colours, over it.
 POURED = ("lip", "median")
 POUR_GAIN = (2.58, 2.04, 1.68)
+#: The strip in the street along every kerb (the page's module 02 "gutter", docs/190): the same pour in a coarser mix,
+#: darker. Its corners carry the page's own dark tint over the canvas (module 21 GUTTER_TINT), which here came out as
+#: dark as the asphalt it lies in; COARSE_SHARE is how light it is beside the kerb's pour.
+COARSE = "gutter"
+COARSE_TINT = (0x72, 0x6E, 0x68)
+COARSE_SHARE = 0.42
+COARSE_GAIN = tuple(round(g * COARSE_SHARE / (c / 255) ** 2.2, 2) for g, c in zip(POUR_GAIN, COARSE_TINT, strict=True))
 #: Which kind a surface the exporter names is (first match of a prefix wins; none: no photo).
 NEAR_OF = (
     ("tactile", "tactile"), ("crossing", "road-paint"), ("marking", "road-paint"), ("bus_zone", "road-paint"),
@@ -331,7 +340,18 @@ float3 D = lerp(C, C * (C2 / M), 0.35) / M;
 float3 Out = Base * lerp(float3(1, 1, 1), clamp(D, 0.0, 2.5), Detail);
 float3 r = Texture2DSample(Bump, BumpSampler, uv).rgb * 2.0 - 1.0;
 float2 lean = r.rg * Relief;
-if (level && Finish > 0.5) {
+if (level && Finish > 2.5) {
+  float2 p = W.xy * 0.01; p -= floor(p / 64.0) * 64.0;
+  float fine = 1.0 - smoothstep(0.004, 0.014, px), mid = 1.0 - smoothstep(0.02, 0.07, px);
+  Out *= 1.0 + 0.34 * (kb.N(p * 2.9) - 0.5) + 0.24 * (kb.N(p * 0.7 + 8.0) - 0.5);
+  Out *= 1.0 + 0.55 * mid * (kb.N(p * 88.0) + kb.N(p * 41.0 + 9.0) - 1.0);
+  if (fine > 0.0) {
+    float3 s = kb.Stones(p * 62.0), g = kb.Stones(p * 23.0 + 11.3);
+    float t = s.z < 0.34 ? 0.68 : s.z < 0.74 ? 1.0 : 1.34, pit = step(0.62, g.z) * (1.0 - smoothstep(0.10, 0.24, g.x));
+    Out *= lerp(1.0, lerp(0.62, t, smoothstep(0.03, 0.14, s.y)) / 0.94, fine * 0.85) * (1.0 - 0.5 * pit * fine);
+    RoughOut = lerp(RoughOut, RoughOut + 0.05, fine);
+  }
+} else if (level && Finish > 0.5) {
   float2 p = W.xy * 0.01; p -= floor(p / 64.0) * 64.0;
   float fine = 1.0 - smoothstep(0.004, 0.014, px), mid = 1.0 - smoothstep(0.02, 0.07, px);
   if (fine > 0.0) {
@@ -651,13 +671,39 @@ def ensure_textures(side_cm: float | None) -> dict:
             "height": ensure_texture(RVT_HEIGHT, kinds.WORLD_HEIGHT, tile_count_log2(side_cm, HEIGHT_TEXEL_CM))}
 
 
+GRAIN_NOTE, PAINT_NOTE = "Kerbside near photograph and relief", "Kerbside paint and pads"
+
+
+def renewed(mat, wanted: dict[str, str]):
+    """A master made before, its Custom nodes ({description: code}) brought up to this file's where they are older:
+    every look made of it changes with it, where a new master beside it would leave the old looks as they were."""
+    mel, seen, changed = unreal.MaterialEditingLibrary, set(), False
+    left = [n for p in ("MP_BASE_COLOR", "MP_NORMAL", "MP_ROUGHNESS") if (n := mel.get_material_property_input_node(mat, getattr(unreal.MaterialProperty, p)))]
+    while left:
+        node = left.pop()
+        if not node or node.get_path_name() in seen:
+            continue
+        seen.add(node.get_path_name())
+        if isinstance(node, unreal.MaterialExpressionCustom):
+            code = wanted.get(str(node.get_editor_property("description")))
+            if code and str(node.get_editor_property("code")) != code:
+                node.set_editor_property("code", code)
+                changed = True
+        left += list(mel.get_inputs_for_material_expression(mat, node))
+    if changed:
+        mel.recompile_material(mat)
+        unreal.EditorAssetLibrary.save_loaded_asset(mat, only_if_is_dirty=False)
+        unreal.log_warning(f"Kerbside ground: {mat.get_name()} brought up to date")
+    return mat
+
+
 def _graph(name: str, textures: dict, paint: bool, bump=None):
     """GROUND_MASTER / PAINT_MASTER: the vertex colour (the exporter bakes it, RGBA)
     times the page's picture of the surface (``Picture``, its uvs), as the page draws it."""
     path = f"{FOLDER}/{name}"
     found = _load(path)
     if found:
-        return found
+        return renewed(found, {GRAIN_NOTE: GRAIN_HLSL, PAINT_NOTE: PAINT_HLSL})
     mel = unreal.MaterialEditingLibrary
     mat = _tools().create_asset(name, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
     _set(mat, "two_sided", True)
@@ -732,7 +778,7 @@ def _graph(name: str, textures: dict, paint: bool, bump=None):
         ports["Alpha"] = cut
         outputs["AlphaOut"] = "1"
     grain = skins.custom(mat, PAINT_HLSL if paint else GRAIN_HLSL, list(ports), returns="3", outputs=outputs, at=(-950, -560),
-                         description="Kerbside paint and pads" if paint else "Kerbside near photograph and relief")
+                         description=PAINT_NOTE if paint else GRAIN_NOTE)
     for key, source in ports.items():
         source, pin = source if isinstance(source, tuple) else (source, "")
         if not mel.connect_material_expressions(source, pin, grain, key):
@@ -987,7 +1033,7 @@ class Ground:
         slots = component.get_editor_property("static_mesh").get_editor_property("static_materials") if layer == "ground" else []
         for i, surface in enumerate(surfaces):
             scored = self.scored(str(slots[i].get_editor_property("material_slot_name"))) if i < len(slots) else None
-            component.set_material(i, self.pictured_material(master, picture_of(component.get_material(i)), near_kind(surface), scored == "walk", scored in POURED))
+            component.set_material(i, self.pictured_material(master, picture_of(component.get_material(i)), near_kind(surface), scored == "walk", scored in POURED, scored == COARSE))
         if layer == "paint":
             component.set_cast_shadow(False)
             component.set_default_custom_primitive_data_float(FLOAT_DATA, FLOATS_CM.get(surfaces[0].split("|")[0], FLOAT_CM))
@@ -1000,7 +1046,7 @@ class Ground:
         spec = self.made_of.get(skins.split(slot)[1] or "") or {}
         return (spec.get("near") or {}).get("scored")
 
-    def pictured_material(self, master, picture, kind: str | None = None, squares: bool = False, poured: bool = False):
+    def pictured_material(self, master, picture, kind: str | None = None, squares: bool = False, poured: bool = False, coarse: bool = False):
         """The master with the surface's picture and the page's photograph for its kind (one
         instance a master, picture and kind, shared by every tile); the master itself where the
         surface has neither."""
@@ -1009,9 +1055,9 @@ class Ground:
         if picture is None and photo is None and not squares:
             return master
         poured = poured and photo is not None
-        key = (master.get_name(), picture.get_path_name() if picture else "", kind if photo else "", squares, poured)
+        key = (master.get_name(), picture.get_path_name() if picture else "", kind if photo else "", squares, poured, coarse)
         if key not in self.pictured:
-            tag = (picture.get_name() if picture else "plain") + (f"_{kind}" if photo else "") + ("_squares" if squares else "") + ("_pour" if poured else "")
+            tag = (picture.get_name() if picture else "plain") + (f"_{kind}" if photo else "") + ("_squares" if squares else "") + ("_pour" if poured else "") + ("_coarse" if coarse else "")
             name = f"MI_{master.get_name()}_{tag}".replace("-", "_")[:120]
             path = f"{FOLDER}/Pictured/{name}"
             mi = _load(path)
@@ -1029,9 +1075,9 @@ class Ground:
                     if near[0] in self.bumps:
                         mel.set_material_instance_texture_parameter_value(mi, "Bump", self.bumps[near[0]])
                         mel.set_material_instance_scalar_parameter_value(mi, "Relief", relief)
-                    mel.set_material_instance_scalar_parameter_value(mi, "Finish", FINISH.get(kind, 0.0))
+                    mel.set_material_instance_scalar_parameter_value(mi, "Finish", COARSE_FINISH if coarse else FINISH.get(kind, 0.0))
                     gain, lift = ALBEDO.get(kind, (1.0, (0.0, 0.0, 0.0)))
-                    mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(*(POUR_GAIN if poured else (gain, gain, gain)), 1))
+                    mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(*(COARSE_GAIN if coarse else POUR_GAIN if poured else (gain, gain, gain)), 1))
                     mel.set_material_instance_vector_parameter_value(mi, "Lift", unreal.LinearColor(*lift, 1))
                     mel.set_material_instance_texture_parameter_value(mi, "Photo", photo)
                     mel.set_material_instance_scalar_parameter_value(mi, "TileCm", tile_m * 100.0)

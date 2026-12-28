@@ -385,6 +385,10 @@ public:
     UFUNCTION(BlueprintCallable, Category="Kerbside")
     static bool ConfigureSurfaceNanite(class UStaticMesh* Mesh, bool bEnabled, int32 PositionPrecision, bool bPreserveArea = false, bool bFullFallback = true);
 
+    /** A tree's trunk to walk into: one upright capsule at its foot (cm), and nothing for its crown. */
+    UFUNCTION(BlueprintCallable, Category="Kerbside")
+    static bool TrunkCollision(class UStaticMesh* Mesh, const FVector& Foot, float RadiusCm, float TopCm);
+
     /**
      * No light shape (distance field) for a mesh that is kept out of that lighting: Unreal builds one
      * for it all the same, 1 to 20 s each, when the mesh is first loaded. bBuildNow false where

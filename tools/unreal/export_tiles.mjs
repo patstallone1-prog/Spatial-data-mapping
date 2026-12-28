@@ -1095,7 +1095,7 @@ async function main() {
           }
           if (trunk || spot) at.setFromMatrixPosition(world);
           if (lens !== undefined) { const row = signalRecord(world.elements, Number(lens)); extra(world.elements[12], world.elements[14])?.signals.push(row); }
-          if (trunk) extra(at.x, at.z)?.trees.push([...treeRecord(world.elements, o.geometry.boundingBox, String(named).slice(5)), TREE_PLAN.get(placeKey(at.x, at.z)) || null]);
+          if (trunk) extra(at.x, at.z)?.trees.push([...treeRecord(world.elements, o.geometry.boundingBox, String(named).slice(5)), TREE_PLAN.has(placeKey(at.x, at.z)) ? { ...TREE_PLAN.get(placeKey(at.x, at.z)), ground_y: +at.y.toFixed(3) } : null]);
           if (spot) {
             const e = world.elements, yaw = Math.atan2(-e[2], e[0]) * 180 / Math.PI;
             extra(at.x, at.z)?.spots.push([+at.x.toFixed(2), +at.y.toFixed(2), +at.z.toFixed(2), +yaw.toFixed(1), spot.archetype, spot.uses.join("+")]);

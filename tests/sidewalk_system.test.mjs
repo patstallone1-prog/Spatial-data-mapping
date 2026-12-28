@@ -164,6 +164,24 @@ test("a corner with no square piece is closed by its two kerb lines meeting, or 
   assert.match(M09, /mesh\.userData\.basis = "inferred";\n        mesh\.userData\.from = "corner_closing";/, "tagged, and laid as the walk is");
 });
 
+test("a pavement that begins later than its corner's cut is carried back to the corner piece", () => {
+  const laid = [], run = (cut, real, { road = false } = {}) => {
+    laid.length = 0;
+    return new Function("squarePavementMesh", "addMerged", "stampPavedRing", "onAnotherCarriageway", "cornerOnSurveyedIsland", `
+      const pavementCornerCuts = new Map([["0:1", { valid: true, cut: ${cut} }]]), pavementCornerPieces = new Set(["0:1"]), pavementRealEnds = new Map([["0:1", { cut: ${real}, width: 3, y: 4, thickness: 0.2 }]]);
+      const cornerLegs = [{ id: 0, x: 0, y: 0, dx: 1, dy: 0, way: {} }], legInner = () => 5, ROAD_TOP_M = 3.9, WALK_UV_M = 1.8;
+      ${lift(M09, "const CORNER_CLOSING", "function addPavementCornerClosings()")}
+      return addWalkEndBridges();`)((ring, kerb) => (laid.push({ ring, kerb }), { userData: {} }), () => {}, () => {}, () => road, () => false);
+  };
+  assert.equal(run(9, 11), 1);
+  assert.deepEqual(laid[0].ring.map((q) => q.map((v) => +v.toFixed(2))), [[8.97, 5], [11.03, 5], [11.03, 8], [8.97, 8]], "from the piece to the walk, lapping both, out from the kerb line");
+  assert.deepEqual(laid[0].kerb, [[0, 1]]);
+  assert.equal(run(9, 9.02), 0, "they meet"); assert.equal(run(9, 30), 0, "no walk near"); assert.equal(run(9, 11, { road: true }), 0, "not across a road");
+  // And a closing is laid to where the concrete stops, not to where a walk was only meant to.
+  assert.match(M09, /real && real\.cut > 0 [^\n]*cut: real\.cut \+ C\.lap_m/);
+  assert.match(M15, /addPavementCornerClosings\(\);\naddWalkEndBridges\(\);/);
+});
+
 test("inferred pavement and the coarse tile's pavement are the walk's own concrete", () => {
   const M18 = mod("18-inside-the-parks-playgrounds-dog.js");
   assert.match(M18, /\["paving", \{ map: SIDEWALK, color: 0xffffff, roughness: 0\.94 \}\]/);
