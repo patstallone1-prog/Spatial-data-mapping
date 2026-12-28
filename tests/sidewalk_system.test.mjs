@@ -227,9 +227,10 @@ test("a strip of fill follows a slanted front in one piece and steps only at a r
   assert.match(M16, /for \(const \[ring, top\] of stamps\) stampPavedRing\(ring, top\);/);
 });
 
-test("a walk off the street grid takes one frame for its whole length: squares are cut, not curled", () => {
-  assert.match(M02, /else if \(fixed\) \{ way = fixed\.way; ox = fixed\.ox; oz = fixed\.oz; s = 0; \}/);
-  assert.match(M02, /if \(best !== null && bestOff <= 20\) fixed = \{ way: best \* Math\.PI \/ 180, ox: 0, oz: 0 \};/);
+test("a walk's squares run square to its own road, one frame a straight run, a triangle at the turn (docs/190)", () => {
+  assert.match(M02, /\{ runs, turns \} = g\.lib\.layWalks\(lines, grids\), F = g\.segments\(runs, lines\);/);
+  assert.match(M02, /frame\.set\(g\.lib\.packTurns\(turns\), n \* n \* 4\);/);
+  assert.match(M02, /#define KB_SW_REACH 7\.0/);
   // A driveway's drop begins at the edge the walk is drawn to.
   assert.match(M19, /while \(out < 1\.5 && pavementTopAt\(drop\.x - drop\.ox \* \(out \+ 0\.1\), drop\.z - drop\.oz \* \(out \+ 0\.1\)\) !== undefined\) out \+= 0\.1;/);
 });

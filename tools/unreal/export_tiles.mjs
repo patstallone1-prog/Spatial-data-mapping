@@ -1816,7 +1816,7 @@ function squaresUv(g, { slab_m }) {
         if (r > -50) {
           const flip = r >= 5, way = flip ? r - 10 : r, s = flip ? -1 : 1;
           const dx = Math.cos(way), dz = Math.sin(way), rx = x - data[k + 1], rz = z - data[k + 2];
-          gx = (rx * dx + rz * dz + data[k + 3]) / slab_m;
+          gx = (rx * dx + rz * dz) / (slab_m * (1 + data[k + 3]));
           gz = ((rx * -dz + rz * dx) * s) / slab_m;
         }
       }

@@ -109,18 +109,17 @@ test("the scored finish thins to what a pixel can show as the ring reaches furth
   // The joints stay crisp lines at every distance: their own width close to, edged to the pixel,
   // and never thinner than a pixel further off (they blended out up close).
   // Each joint measured by the pixel's footprint across it (a constant width, not a wedge at an angle).
-  assert.match(src, /vec2 kbSwPxG = max\(fwidth\(kbSwG\) \* \$\{M\}, vec2\(1e-5\)\);/);
+  // (From the ground, not from the grid's own numbers: those jump where one run's squares end.)
+  assert.match(src, /vec2 kbSwPxG = max\(vec2\(abs\(dot\(kbSwPx1, kbSwDir\)\) \+ abs\(dot\(kbSwPx2, kbSwDir\)\), abs\(dot\(kbSwPx1, kbSwAc\)\) \+ abs\(dot\(kbSwPx2, kbSwAc\)\)\), vec2\(1e-5\)\);/);
+  assert.doesNotMatch(src, /fwidth\(kbSwG\)/);
   assert.match(src, /vec2 kbSwHalfG = max\(vec2\(0\.0055\), kbSwPxG \* 0\.75\);/);
   assert.match(src, /vec2 kbSwGrG = clamp\(\(kbSwHalfG - kbSwD\) \/ kbSwPxG \+ 0\.5, 0\.0, 1\.0\)/);
   assert.match(src, /float kbSwGroove = kbSwJ > 8\.0 \? 0\.0 : \$\{median \? "kbSwGrG\.x" : "max\(kbSwGrG\.x, kbSwGrG\.y\)"\};/);
   assert.doesNotMatch(src, /kbSwHalf - kbSwJ\) \/ kbSwPx/);
   assert.match(src, /kbSwBroom = .*\(1\.0 - smoothstep\(0\.002, 0\.01, kbSwPx\)\)/);
-  // The squares' frame from walkGrid: a street grid's from the world's origin (walks on it cut the
-  // same lines), a bending walk's own along it from its kerb -- eased between the cells of the one
-  // walk round the point, so a bend's squares carry on without the zig-zag (2026-12-03).
-  assert.match(src, /vec2 \$\{g\} = vec2\(dot\(\$\{g\}r, \$\{g\}d\) \+ \$\{F\}\.a, dot\(\$\{g\}r, vec2\(-\$\{g\}d\.y, \$\{g\}d\.x\)\) \* \$\{g\}s\);/);
-  assert.match(src, /vec2 kbSwCell = \(floor\(kbSwGc\) \+ 0\.5\) \/ kbSwGridBox\.w;/);
-  assert.match(src, /if \(abs\(kbSwN\$\{k\}\.x - kbSwG0\.x\) < 0\.6 && abs\(kbSwN\$\{k\}\.y - kbSwG0\.y\) < 0\.6\)/, "only the one walk's cells eased together");
+  // The squares' frame from walkGrid, by a turn the triangle's own (docs/walk-turns.mjs, tests/walk_turns.test.mjs).
+  assert.match(src, /vec4 kbSwF0 = texelFetch\(kbSwGrid, ivec2\(kbSwGc\), 0\);/);
+  assert.match(src, /kbSwG = kbSwFrame\(kbNsW\.xz, kbSwF0, kbSwK\.a, \$\{M\}, kbSwDir\);/);
   // Where no walk is near: the mesh's own way, from the world's origin.
   assert.match(src, /kbSwG = vec2\(dot\(kbNsW\.xz, kbSwDir\), dot\(kbNsW\.xz, vec2\(-kbSwDir\.y, kbSwDir\.x\)\)\) \/ \$\{M\};/);
   assert.doesNotMatch(src, /vMapUv \* \$\{Number\(slabs\)/, "no walk's own UV grid");

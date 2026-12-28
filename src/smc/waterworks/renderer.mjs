@@ -7,10 +7,10 @@
 // THREE and its own ground, kerbs and roads, so nothing here knows the page.
 
 //: Sizes, metres. A San Francisco catch basin's curb opening is about 3 ft long; its grate 36 x
-//: 18 in; a gutter pan 18 in; a sewer lid 26 in across (SFPUC standard plans).
+//: 18 in (drawn 14 in: the pan's lip falls beside it); a gutter pan 18 in; a sewer lid 26 in across (SFPUC standard plans).
 export const SIZE = {
   curbOpening: 0.95, openingH: 0.085, openingDeep: 0.12,
-  grateAlong: 0.9, grateAcross: 0.46, apronAlong: 1.9, apronAcross: 0.75,
+  grateAlong: 0.9, grateAcross: 0.36, apronAlong: 1.9, apronAcross: 0.75,
   roundGrate: 0.33, trenchAlong: 3.0, trenchAcross: 0.22, lid: 0.33,
   gutter: 0.46, strip: 0.2, wetRun: 9.0, kerbReach: 3.5,
 };
@@ -231,29 +231,135 @@ function lidTexture(THREE, doc, word) {
 //: How far over the road the gutter pan is laid: clear of where the road's chords and its own
 //: part on a hill (see the gutters, below).
 export const GUTTER_LIFT_M = 0.03;
-//: The gutter as a channel (docs/112). San Francisco's curb and gutter: an 18 inch pan that falls
-//: an inch and a half from the asphalt's edge to the flow line at the kerb's face (``fall_m``); at
-//: a catch basin the pan is dished a further inch and a half over about a metre and a half either
-//: side (``dip_m`` within ``dip_reach_m``, full within ``dip_flat_m``), so water runs along the
-//: flow line and down into the inlet. The pan is real geometry at those heights, under the
-//: road's top. It is seen through the asphalt drawn over it by its depth, not by cutting the
-//: road: each vertex is given the depth of the road's surface along the eye's own ray
-//: (``sunkenMaterial``), so it lies in the picture where a dip would and still goes behind a
-//: wheel, a kerb or a wall exactly as paint on the road does. ``margin_m``: taken as that much
-//: deeper again, to clear the road's own chords between its nodes (what the old lift was for).
-export const GUTTER = { fall_m: 0.038, dip_m: 0.04, dip_reach_m: 1.6, dip_flat_m: 0.45, margin_m: 0.035 };
-//: How far under the road's top the pan is, ``across`` of the way from the kerb (0) to the
-//: asphalt (1), where a drain's dish adds ``dip``.
-export function gutterDepth(across, dip = 0, G = GUTTER) {
-  const t = Math.min(1, Math.max(0, across));
-  return (G.fall_m + dip) * (1 - t);
+//: The gutter (docs/190, the owner, 2026-12-27): a strip of the walk's own concrete, darker and grainier, that goes
+//: round each block without a break, level with the street. Only at a catch basin does it fall: the ground there is
+//: let down ``deep_m`` in front of the grate, over a lip ``lip_m`` wide, and beside it the lip comes round in a quarter
+//: circle to the kerb (``dishDepth``). The dish is real geometry under the road's top. It is seen through the asphalt
+//: drawn over it by its depth, not by cutting the road: each vertex is given the depth of the road's surface along the
+//: eye's own ray (``sunkenMaterial``), so it lies in the picture where a dip would and still goes behind a wheel, a
+//: kerb or a wall exactly as paint on the road does. ``margin_m``: taken as that much deeper again, to clear the
+//: road's own chords between its nodes. (docs/112 had it a channel 3.8 cm deep all along, broken at corners and crossings.)
+export const GUTTER = { deep_m: 0.055, lip_m: 0.09, margin_m: 0.035, step_m: 0.08, columns: 9 };
+//: How far under the road's top the strip is, ``along`` metres from a drain and ``across`` from the kerb.
+export function dishDepth(along, across, G = GUTTER) {
+  const in_m = SIZE.gutter - Math.hypot(Math.max(0, Math.abs(along) - SIZE.grateAlong / 2), Math.max(0, across));
+  const t = Math.min(1, Math.max(0, in_m / G.lip_m));
+  return G.deep_m * t * t * (3 - 2 * t);
 }
-//: A drain's dish at ``dist`` metres from it along the gutter.
-export function drainDip(dist, G = GUTTER) {
-  if (dist <= G.dip_flat_m) return G.dip_m;
-  if (dist >= G.dip_reach_m) return 0;
-  const t = (dist - G.dip_flat_m) / (G.dip_reach_m - G.dip_flat_m);
-  return G.dip_m * (1 - t * t * (3 - 2 * t));
+//: How far out from the kerb a drain's dish comes, ``along`` metres from it: its quarter circles' edge.
+export function dishEdge(along) {
+  const d = Math.max(0, Math.abs(along) - SIZE.grateAlong / 2);
+  return d < SIZE.gutter ? Math.sqrt(SIZE.gutter * SIZE.gutter - d * d) : 0;
+}
+//: How the runs of a gutter are joined round a block (``joinStrips``): the furthest two ends may be apart; how far
+//: from the curve between them the road's edge is looked for; a vertex this often; how much of the way it must be found.
+export const GUTTER_JOIN = { reach_m: 20, edge_m: 3, step_m: 0.4, found: 0.7, near_m: 1.5, round: 0.3 };
+/**
+ * Runs of the strip along streets and round corners ([[{ ex, ez, nx, nz, wide }...]...], n out of the road) as chains,
+ * each going on round its block: an end and the next run's start are joined by a curve that lies on the road's edge.
+ * ``edge(x, z, nx, nz)``: how far along (nx, nz) from there the road stops, or null.
+ * Returns [{ samples, closed }]; a joined sample carries ``join``.
+ */
+export function joinStrips(runs, edge, J = GUTTER_JOIN) {
+  // All one way round, with the walk on the one hand.
+  const list = runs.filter((r) => r.length > 1).map((r) => {
+    let way = 0;
+    for (let i = 1; i < r.length; i += 1) way += (r[i].ex - r[i - 1].ex) * r[i].nz - (r[i].ez - r[i - 1].ez) * r[i].nx;
+    return way < 0 ? [...r].reverse() : r;
+  });
+  const tangent = (r, end) => {
+    // (Over a metre or so: the last step of a run may be a few centimetres.)
+    const n = r.length, a = end ? r[n - 1] : r[0];
+    for (let k = 1; k < n; k += 1) { const b = end ? r[n - 1 - k] : r[k], d = Math.hypot(a.ex - b.ex, a.ez - b.ez); if (d > 0.8 || k === n - 1) { const s = end ? 1 / d : -1 / d; return d ? [(a.ex - b.ex) * s, (a.ez - b.ez) * s] : [a.nz, -a.nx]; } }
+    return [a.nz, -a.nx];
+  };
+  const starts = new Map(), cell = J.reach_m, key = (x, z) => `${Math.floor(x / cell)}:${Math.floor(z / cell)}`;
+  list.forEach((r, i) => { const k = key(r[0].ex, r[0].ez); if (!starts.has(k)) starts.set(k, []); starts.get(k).push(i); });
+  const curve = (a, ta, b, tb, d) => {
+    const n = Math.max(1, Math.ceil(d * 1.2 / J.step_m)), out = [];
+    let found = 0;
+    for (let k = 1; k < n; k += 1) {
+      const t = k / n, t2 = t * t, t3 = t2 * t, h = [2 * t3 - 3 * t2 + 1, t3 - 2 * t2 + t, -2 * t3 + 3 * t2, t3 - t2], g = [6 * t2 - 6 * t, 3 * t2 - 4 * t + 1, 6 * t - 6 * t2, 3 * t2 - 2 * t];
+      const at = (p, u, q, v, w) => p * w[0] + u * d * w[1] + q * w[2] + v * d * w[3];
+      const x = at(a.ex, ta[0], b.ex, tb[0], h), z = at(a.ez, ta[1], b.ez, tb[1], h), dx = at(a.ex, ta[0], b.ex, tb[0], g), dz = at(a.ez, ta[1], b.ez, tb[1], g), l = Math.hypot(dx, dz) || 1;
+      const nx = -dz / l, nz = dx / l, off = edge(x, z, nx, nz);
+      if (off !== null) found += 1;
+      out.push({ ex: x, ez: z, nx, nz, off, wide: a.wide + (b.wide - a.wide) * t, join: true });
+    }
+    if (out.length && d > J.near_m && found < out.length * J.found) return null;
+    // On the road's edge, eased from one to the next, and onto the two runs at its ends.
+    let last = 0;
+    for (const s of out) if (s.off === null) s.off = last; else last = s.off;
+    for (let pass = 0; pass < 4; pass += 1) { const was = [0, ...out.map((s) => s.off), 0]; out.forEach((s, i) => { s.off = (was[i] + 2 * was[i + 1] + was[i + 2]) / 4; }); }
+    for (const s of out) { s.ex += s.nx * s.off; s.ez += s.nz * s.off; delete s.off; }
+    return out;
+  };
+  const wanted = [];
+  list.forEach((r, i) => {
+    const a = r[r.length - 1], ta = tangent(r, true), cx = Math.floor(a.ex / cell), cz = Math.floor(a.ez / cell);
+    for (let u = -1; u <= 1; u += 1) for (let v = -1; v <= 1; v += 1) for (const j of starts.get(`${cx + u}:${cz + v}`) || []) {
+      const b = list[j][0], tb = tangent(list[j], false), dx = b.ex - a.ex, dz = b.ez - a.ez, d = Math.hypot(dx, dz);
+      if (d > J.reach_m || (i === j && r.length < 8)) continue;
+      // (Ahead of the one and behind the other, unless they all but touch.)
+      if (d > J.near_m && (dx * ta[0] + dz * ta[1] < -0.2 * d || dx * tb[0] + dz * tb[1] < -0.2 * d)) continue;
+      wanted.push({ i, j, d, cost: d * (1.6 - 0.6 * (ta[0] * tb[0] + ta[1] * tb[1])), a, b, ta, tb });
+    }
+  });
+  wanted.sort((p, q) => p.cost - q.cost);
+  const next = new Map(), before = new Map();
+  for (const w of wanted) {
+    if (next.has(w.i) || before.has(w.j)) continue;
+    const path = w.d < 0.05 ? [] : curve(w.a, w.ta, w.b, w.tb, w.d);
+    if (!path) continue;
+    next.set(w.i, { j: w.j, path }); before.set(w.j, w.i);
+  }
+  const chains = [], done = new Set();
+  const walk = (from) => {
+    const samples = [];
+    let i = from, closed = false;
+    for (;;) {
+      done.add(i); samples.push(...list[i].map((s) => ({ ...s })));
+      const n = next.get(i);
+      if (!n) break;
+      samples.push(...n.path);
+      if (n.j === from) { closed = true; break; }
+      if (done.has(n.j)) break;
+      i = n.j;
+    }
+    chains.push({ samples: smoothed(samples, closed, J), closed });
+  };
+  list.forEach((_, i) => { if (!before.has(i)) walk(i); });
+  list.forEach((_, i) => { if (!done.has(i)) walk(i); });
+  return chains;
+}
+//: A chain with no hard corner in it: points on one place dropped, and round each turn sharper than ``round`` (rad) a
+//: curve through the points about it.
+function smoothed(samples, closed, J) {
+  let s = samples.filter((p, i) => !i || Math.hypot(p.ex - samples[i - 1].ex, p.ez - samples[i - 1].ez) > 0.05);
+  if (closed && s.length > 2 && Math.hypot(s[0].ex - s[s.length - 1].ex, s[0].ez - s[s.length - 1].ez) <= 0.05) s.pop();
+  for (let pass = 0; pass < 12; pass += 1) {
+    const n = s.length, hard = new Set();
+    for (let i = closed ? 0 : 1; i < (closed ? n : n - 1); i += 1) {
+      const a = s[(i + n - 1) % n], b = s[i], c = s[(i + 1) % n], ux = b.ex - a.ex, uz = b.ez - a.ez, vx = c.ex - b.ex, vz = c.ez - b.ez;
+      if (Math.abs(Math.atan2(ux * vz - uz * vx, ux * vx + uz * vz)) > J.round) hard.add(i);
+    }
+    if (!hard.size) break;
+    // (Cut across, as a paver's string would be: each hard corner becomes two half as hard.)
+    const out = [];
+    s.forEach((b, i) => {
+      if (!hard.has(i)) { out.push(b); return; }
+      const a = s[(i + n - 1) % n], c = s[(i + 1) % n], ka = Math.min(0.5, 0.6 / (Math.hypot(b.ex - a.ex, b.ez - a.ez) || 1)) * 0.5, kc = Math.min(0.5, 0.6 / (Math.hypot(b.ex - c.ex, b.ez - c.ez) || 1)) * 0.5;
+      const mix = (q, k) => ({ ...b, ex: b.ex + (q.ex - b.ex) * k, ez: b.ez + (q.ez - b.ez) * k, wide: b.wide + (q.wide - b.wide) * k });
+      out.push(mix(a, ka), mix(c, kc));
+    });
+    s = out;
+  }
+  // The way out of the road at each point, from the line itself.
+  const n = s.length;
+  return s.map((p, i) => {
+    const a = s[closed ? (i + n - 1) % n : Math.max(0, i - 1)], b = s[closed ? (i + 1) % n : Math.min(n - 1, i + 1)], dx = b.ex - a.ex, dz = b.ez - a.ez, l = Math.hypot(dx, dz);
+    return l > 1e-6 ? { ...p, nx: -dz / l, nz: dx / l } : p;
+  });
 }
 //: A material whose surface lies under the road's top and is seen through it: a vertex
 //: ``kbSink`` metres down (an attribute, with ``sink`` more for every vertex) is drawn where it
@@ -281,7 +387,9 @@ export function sunkenMaterial(material, sink = 0, G = GUTTER) {
   #endif
 }`);
   };
-  material.customProgramCacheKey = () => "kbSunken";
+  // (With the material's own key: the strip is concrete by the page's near finish and a grate is not, and one key was one program.)
+  const key = material.customProgramCacheKey;
+  material.customProgramCacheKey = function () { return `${key.call(this)}|kbSunken`; };
   material.userData = { ...material.userData, sunken: true, sink };
   return material;
 }
@@ -297,8 +405,7 @@ export function islandKerb(onRoad, x, z, nx, nz, reach = ISLAND_REACH_M) {
   for (let d = 1; d <= reach + 1e-9; d += 0.75) if (onRoad(x + nx * d, z + nz * d, 0)) return true;
   return false;
 }
-//: The pan's concrete, a tile JOINT_M long: a weathered grey with its grain and the scored joint
-//: across it, not one flat colour (a flat olive band read as paint, or a hole, beside the walk).
+//: The strip's picture where the page gives it none (a test, another page), a tile this long (m).
 export const GUTTER_JOINT_M = 3;
 //: How far the wet line leading to a drain may be from the kerb the page drew and still go on (m).
 export const WET_KERB_M = 0.6;
@@ -363,7 +470,7 @@ export function buildWaterworks(THREE, tiles, {
   place, ground, roadTop = 0.06, kerbH = 0.126, kerb = () => null, onRoad: roadway = null, postNear = () => false,
   wet = () => false, kerbSegments = () => [], inArea = () => true, document: doc = globalThis.document,
   headset = false, gutterSeen = () => true, kerbLow = () => false, corners = [], walkAt = () => true,
-  cleared = () => false,
+  cleared = () => false, gutterLook = null,
 } = {}) {
   const group = new THREE.Group(), onRoad = roadway || (() => false);
   group.name = "waterworks";
@@ -475,18 +582,6 @@ export function buildWaterworks(THREE, tiles, {
     dishCells.get(key).push(seat);
   }
   counts.gutter_dishes = [...dishCells.values()].reduce((n, list) => n + list.length, 0);
-  //: A drain's dish in the gutter at a point on the kerb's line.
-  const dishAt = (x, z) => {
-    let dip = 0;
-    const cx = Math.floor(x / 4), cz = Math.floor(z / 4);
-    for (let ix = cx - 1; ix <= cx + 1; ix += 1) for (let iz = cz - 1; iz <= cz + 1; iz += 1) {
-      for (const seat of dishCells.get(`${ix}:${iz}`) || []) dip = Math.max(dip, drainDip(Math.hypot(seat.kx - x, seat.kz - z)));
-    }
-    return dip;
-  };
-  //: Where a pan was laid (its samples, by 2 m cell): a drain on one has the pan for its apron.
-  const panCells = new Set();
-
   // ---- gutters: a concrete pan along every kerb, falling to the kerb ---------------------------------------
   if (!headset) {
     const pos = [], idx = [], uv = [], sink = [];
@@ -504,35 +599,85 @@ export function buildWaterworks(THREE, tiles, {
       }
       return false;
     };
-    //: A pan along ``samples`` ([{ ex, ez, nx, nz, narrow or wide }]), broken where ``laid`` says no.
+    //: The runs of strip found, to be joined round their blocks: ``samples`` ([{ ex, ez, nx, nz, narrow or wide }]), broken where ``laid`` says no.
+    const strips = [];
     const layStrip = (samples, laid) => {
-      let open = false, along = 0;
-      for (let i = 0; i < samples.length; i += 1) {
-        const s = samples[i];
-        // (A break closed over samples that found no drawn kerb is still left open: they lie
-        // where the line was, not on a kerb, out in the road round a bulb.)
-        if (!laid(s, i)) { open = false; continue; }
-        const gone = i ? Math.hypot(s.ex - samples[i - 1].ex, s.ez - samples[i - 1].ez) : 0;
+      let run = [];
+      const done = () => {
+        // (The width most of the samples about it have, eased: a verdict of the photograph's for a few metres was a notch.)
+        if (run.length > 1) {
+          const mean = (list, i, r) => { let sum = 0, n = 0; for (let k = Math.max(0, i - r); k <= Math.min(list.length - 1, i + r); k += 1) { sum += list[k]; n += 1; } return sum / n; };
+          const most = run.map((s) => (s.narrow ? 0 : 1)).map((_, i, all) => (mean(all, i, 8) >= 0.5 ? SIZE.gutter : SIZE.strip));
+          strips.push(run.map((s, i) => ({ ex: s.ex, ez: s.ez, nx: s.nx, nz: s.nz, wide: s.wide ?? mean(most, i, 2) })));
+        }
+        run = [];
+      };
+      // (A break closed over samples that found no drawn kerb is still left open here: they lie
+      // where the line was, not on a kerb, out in the road round a bulb.)
+      samples.forEach((s, i) => {
+        if (!laid(s, i)) { done(); return; }
+        const last = run[run.length - 1];
         // (Two samples at one place, where one piece of the block ends and the next begins.)
-        if (open && gone < 0.05) continue;
-        const y = level(s.ex, s.ez) + roadTop, base = pos.length / 3;
-        along = open ? along + gone : 0;
-        // Three corners a sample: the kerb's face at the road's top, the flow line at its
-        // foot (the pan's fall under the road's top, and a drain's dish), the asphalt's edge.
-        const wide = s.wide ?? (s.narrow ? SIZE.strip : SIZE.gutter);
-        const deep = gutterDepth(0, dishAt(s.ex, s.ez)) * wide / SIZE.gutter;
-        pos.push(s.ex, y, s.ez,
-          s.ex - s.nx * 0.01, y - deep, s.ez - s.nz * 0.01,
-          s.ex - s.nx * wide, y + 0.002, s.ez - s.nz * wide);
-        sink.push(0, deep, 0);
-        uv.push(along / GUTTER_JOINT_M, 0, along / GUTTER_JOINT_M, 0.06, along / GUTTER_JOINT_M, 1);
-        // (The face below the kerb, then the pan.)
-        if (open) idx.push(base - 3, base - 2, base, base - 2, base + 1, base, base - 2, base - 1, base + 1, base - 1, base + 2, base + 1);
-        panCells.add(`${Math.floor(s.ex / 2)}:${Math.floor(s.ez / 2)}`);
-        counts.gutters_m += open ? gone : 0;
-        if (open && wide < (SIZE.strip + SIZE.gutter) / 2) counts.strips_m = (counts.strips_m || 0) + gone;
-        open = true;
+        if (!last || Math.hypot(s.ex - last.ex, s.ez - last.ez) >= 0.05) run.push(s);
+      });
+      done();
+    };
+    //: How far from (x, z) along (nx, nz) the roadway stops: road on the near side, none on the far; the nearest such place.
+    //: (Ground a corner's old walk was taken back from is road, though the street's own line says kerb there.)
+    const isRoad = (x, z) => onRoad(x, z, 0) || cleared(x, z);
+    const roadEdge = (x, z, nx, nz) => {
+      let best = null, was = isRoad(x - nx * GUTTER_JOIN.edge_m, z - nz * GUTTER_JOIN.edge_m);
+      for (let o = 0.25 - GUTTER_JOIN.edge_m; o <= GUTTER_JOIN.edge_m; o += 0.25) {
+        const is = isRoad(x + nx * o, z + nz * o);
+        if (was && !is) { let lo = o - 0.25, hi = o; while (hi - lo > 0.03) { const mid = (lo + hi) / 2; if (isRoad(x + nx * mid, z + nz * mid)) lo = mid; else hi = mid; } if (best === null || Math.abs(lo) < Math.abs(best)) best = lo; }
+        was = is;
       }
+      return best;
+    };
+    //: A chain of the strip, level with the road, and let down at each drain that stands on it.
+    const layChain = ({ samples, closed }) => {
+      if (samples.length < 2) return;
+      const pts = closed ? [...samples, samples[0]] : samples, at = [0];
+      for (let i = 1; i < pts.length; i += 1) at.push(at[i - 1] + Math.hypot(pts[i].ex - pts[i - 1].ex, pts[i].ez - pts[i - 1].ez));
+      const total = at[at.length - 1];
+      // The drains on it: each at its place along the chain.
+      const dishes = [], half = SIZE.grateAlong / 2 + SIZE.gutter + 0.04;
+      for (let i = 1; i < pts.length; i += 1) {
+        const a = pts[i - 1], b = pts[i], L = at[i] - at[i - 1], near = new Set();
+        for (const p of [a, b]) for (let u = -1; u <= 1; u += 1) for (let v = -1; v <= 1; v += 1) for (const seat of dishCells.get(`${Math.floor(p.ex / 4) + u}:${Math.floor(p.ez / 4) + v}`) || []) near.add(seat);
+        for (const seat of near) {
+          const t = ((seat.kx - a.ex) * (b.ex - a.ex) + (seat.kz - a.ez) * (b.ez - a.ez)) / (L * L || 1);
+          if (t < 0 || t >= 1 || Math.hypot(a.ex + (b.ex - a.ex) * t - seat.kx, a.ez + (b.ez - a.ez) * t - seat.kz) > 0.5 || a.nx * seat.nx + a.nz * seat.nz < 0.7) continue;
+          dishes.push(at[i - 1] + L * t); seat.pan = a.wide + (b.wide - a.wide) * t;
+        }
+      }
+      const stations = at.map((d, i) => ({ d, i }));
+      for (const c of dishes) for (let d = Math.max(0, c - half); d <= Math.min(total, c + half); d += GUTTER.step_m) stations.push({ d, fine: true });
+      stations.sort((p, q) => p.d - q.d);
+      let row = null, k = 0;
+      for (const { d } of stations) {
+        if (row && d - row.d < 0.02 && d < total) continue;
+        while (k < pts.length - 2 && at[k + 1] < d) k += 1;
+        const a = pts[k], b = pts[k + 1], t = Math.min(1, Math.max(0, (d - at[k]) / (at[k + 1] - at[k] || 1))), mix = (key) => a[key] + (b[key] - a[key]) * t;
+        const x = mix("ex"), z = mix("ez"), nl = Math.hypot(mix("nx"), mix("nz")) || 1, nx = mix("nx") / nl, nz = mix("nz") / nl;
+        const here = dishes.filter((c) => Math.abs(d - c) <= half + 1e-6), wide = Math.max(mix("wide"), ...here.map((c) => dishEdge(d - c)));
+        const first = pos.length / 3, cols = here.length ? GUTTER.columns : 1, y0 = level(x, z) + roadTop + 0.002, y1 = level(x - nx * wide, z - nz * wide) + roadTop + 0.002;
+        // (From a finger's width under the kerb's foot, so no line of road shows between the two.)
+        const put = (o, deep) => { const px = x - nx * o, pz = z - nz * o; pos.push(px, y0 + (y1 - y0) * Math.max(0, o / wide) - deep, pz); sink.push(deep); const m = gutterLook?.uv_m || GUTTER_JOINT_M; uv.push(px / m, pz / m); };
+        const deepAt = (o) => here.reduce((m, c) => Math.max(m, dishDepth(d - c, o)), 0);
+        put(-0.03, 0);
+        if (here.length) for (let c = 0; c <= cols; c += 1) put(wide * c / cols, deepAt(wide * c / cols)); else put(wide, 0);
+        const now = { d, first, last: pos.length / 3 - 1, fine: here.length > 0 };
+        if (row) {
+          if (row.fine && now.fine) for (let c = 0; c < now.last - now.first; c += 1) { const p = row.first + c, q = now.first + c; idx.push(p, p + 1, q, q, p + 1, q + 1); }
+          else idx.push(row.first, row.last, now.first, now.first, row.last, now.last);
+          counts.gutters_m += d - row.d;
+          if (wide < (SIZE.strip + SIZE.gutter) / 2) counts.strips_m = (counts.strips_m || 0) + d - row.d;
+        }
+        row = now;
+      }
+      counts.gutter_chains = (counts.gutter_chains || 0) + 1;
+      if (closed) counts.gutter_loops = (counts.gutter_loops || 0) + 1;
     };
     // A metre a vertex, half the terrain grid's step, and a hand's width over the ground. The
     // road under it is cut on the terrain grid and runs straight between its nodes; the pan,
@@ -624,6 +769,11 @@ export function buildWaterworks(THREE, tiles, {
       layStrip(list, () => true);
       counts.corner_gutters = (counts.corner_gutters || 0) + 1;
     }
+    // Round each block in one piece: past a crossing's ramp, a corner left as the streets draw it, a scrap of kerb missed.
+    const chains = joinStrips(strips, roadway ? roadEdge : () => null);
+    for (const c of chains) layChain(c);
+    counts.gutter_joins = strips.length - chains.filter((c) => !c.closed).length;
+    counts.gutter_open = chains.filter((c) => !c.closed).slice(0, 200).map(({ samples: [a], samples }) => { const b = samples[samples.length - 1]; return [a.ex, a.ez, b.ex, b.ez].map((v) => +v.toFixed(1)); });
     if (idx.length) {
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
@@ -633,9 +783,12 @@ export function buildWaterworks(THREE, tiles, {
       g.computeVertexNormals();
       // Drawn over the road without writing depth, before the drains: a grate or a lid always
       // lies on the pan, never under it, whatever a few millimetres of interpolation say.
-      const panMap = keep(gutterTexture(THREE, doc));
-      const mesh = new THREE.Mesh(g, sunkenMaterial(std(panMap ? 0xffffff : COLOUR.gutter,
-        { map: panMap, polygonOffset: true, polygonOffsetFactor: -1, depthWrite: false, side: THREE.DoubleSide })));
+      // (``gutterLook``: the page's own walk concrete, darker and coarser -- its picture, tint and near finish.)
+      const panMap = gutterLook ? gutterLook.map : keep(gutterTexture(THREE, doc));
+      const material = std(gutterLook ? gutterLook.color : panMap ? 0xffffff : COLOUR.gutter,
+        { map: panMap, polygonOffset: true, polygonOffsetFactor: -1, depthWrite: false, side: THREE.DoubleSide });
+      if (gutterLook) { material.roughness = 0.95; material.userData.nearSurface = gutterLook.near; }
+      const mesh = new THREE.Mesh(g, sunkenMaterial(material));
       mesh.renderOrder = 1;
       mesh.name = "waterworks-gutters";
       mesh.userData = { surface: "waterworks:gutter" };
@@ -663,9 +816,8 @@ export function buildWaterworks(THREE, tiles, {
   for (const { d, tile, seat, from } of seats) {
     const yaw = Math.atan2(-seat.az, seat.ax);
     const road = level(seat.x, seat.z) + roadTop;
-    // On a gutter that was laid, the drain is in the channel: its flow line dished to it.
-    const onPan = seat.atKerb && panCells.has(`${Math.floor(seat.kx / 2)}:${Math.floor(seat.kz / 2)}`);
-    const flowLine = gutterDepth(0, GUTTER.dip_m);
+    // On a strip that was laid, the drain is in its dish.
+    const onPan = Boolean(seat.pan), flowLine = GUTTER.deep_m;
     forms[d.f] = (forms[d.f] || 0) + 1;
     counts.drains += 1;
     const route = routeText(d, tile), basis = basisText(d, route);
@@ -690,8 +842,11 @@ export function buildWaterworks(THREE, tiles, {
       // a drain near a corner it ran out across the road, or over the walk round the curve, a
       // glossy stripe that mirrored the sky blue (Marina Boulevard, Avila Street, 2026-11-22).
       for (const { side } of uphillSides(seat, level)) {
-        for (let i = 0; i <= 6; i += 1) {
-          const t = 0.5 + (SIZE.wetRun - 0.5) * (i / 6), w = 0.24 * (1 - i / 7) + 0.04;
+        // (Close together over the dish's lip, so that it lies in the dish and comes up out of it with it.)
+        const steps = [0.3, 0.5, 0.6, 0.68, 0.76, 0.84, 0.92, 1.2, 2, 3.4, 5, 7, SIZE.wetRun];
+        for (let i = 0; i < steps.length; i += 1) {
+          // (Inside the strip, or the dish where that is wider: past its edge it was a dark band down the road.)
+          const t = steps[i], room = onPan ? Math.max(seat.pan, dishEdge(t)) - 0.13 : 0.22, w = Math.max(0.01, Math.min(0.22, room)) * (1 - t / SIZE.wetRun) + 0.004;
           const lx = seat.kx + seat.ax * t * side, lz = seat.kz + seat.az * t * side;
           const k = kerb(lx, lz, WET_KERB_M);
           const along = k && Number.isFinite(k.x) && Number.isFinite(k.nx) && k.nx * seat.nx + k.nz * seat.nz > 0.8
@@ -699,7 +854,7 @@ export function buildWaterworks(THREE, tiles, {
           if (!along) break;
           const cx = k.x - k.nx * 0.1, cz = k.z - k.nz * 0.1;
           // On the pan, not under it: down in the channel where the pan is laid, its flow line.
-          const wetDeep = onPan ? gutterDepth(0.1 / SIZE.gutter, dishAt(k.x, k.z)) : 0, wetOut = onPan ? gutterDepth((0.1 + w) / SIZE.gutter, dishAt(k.x, k.z)) : 0;
+          const wetDeep = onPan ? dishDepth(t, 0.1) : 0, wetOut = onPan ? dishDepth(t, 0.1 + w) : 0;
           const y = level(cx, cz) + roadTop + (onPan ? 0.004 : GUTTER_LIFT_M + 0.008);
           const base = wetPos.length / 3;
           wetPos.push(cx, y - wetDeep, cz, cx - k.nx * w, y - wetOut, cz - k.nz * w);
@@ -709,8 +864,8 @@ export function buildWaterworks(THREE, tiles, {
       }
     }
     if (d.f === "curb_opening") continue;
-    // A grate in a laid gutter lies in the dish, at the pan's depth under its middle.
-    const grateDeep = gutterDepth((SIZE.grateAcross / 2 + 0.02) / SIZE.gutter, GUTTER.dip_m);
+    // A grate in a laid gutter lies on the floor of its dish.
+    const grateDeep = GUTTER.deep_m;
     const sunk = onPan && d.f !== "round_grate" && d.f !== "trench";
     const y = sunk ? road - grateDeep + 0.006 : seat.atKerb ? road + GUTTER_LIFT_M + 0.017 : surfaceAt(seat.x, seat.z) + 0.02;
     if (onPan) counts.drains_in_gutter += 1;
@@ -749,7 +904,7 @@ export function buildWaterworks(THREE, tiles, {
   instanced(flat, apronMat, placed.apron, "waterworks-drain-aprons", "waterworks:gutter", false, 2);
   instanced(flat, grateMat, placed.grate, "waterworks-grates", "waterworks:storm_drain");
   // (Grates down in a dished gutter: seen through the road's top as the pan is.)
-  if (placed.sunkGrate.length) instanced(flat, sunkenMaterial(grateMat.clone(), gutterDepth((SIZE.grateAcross / 2 + 0.02) / SIZE.gutter, GUTTER.dip_m)), placed.sunkGrate, "waterworks-grates-in-gutter", "waterworks:storm_drain");
+  if (placed.sunkGrate.length) instanced(flat, sunkenMaterial(grateMat.clone(), GUTTER.deep_m), placed.sunkGrate, "waterworks-grates-in-gutter", "waterworks:storm_drain");
   instanced(flat, grateMat, placed.trench, "waterworks-trench-drains", "waterworks:storm_drain");
   instanced(disc, grateMat, placed.round, "waterworks-round-grates", "waterworks:storm_drain");
   instanced(box, slotMat, placed.slot, "waterworks-curb-openings", "waterworks:storm_drain");
@@ -767,7 +922,7 @@ export function buildWaterworks(THREE, tiles, {
     g.computeVertexNormals();
     // Damp concrete darkens; it does not shine: at a roughness of 0.3 the line mirrored the sky,
     // a blue stripe along the kerb.
-    const mesh = new THREE.Mesh(g, sunkenMaterial(std(COLOUR.wet, { roughness: 0.9, transparent: true, opacity: 0.45,
+    const mesh = new THREE.Mesh(g, sunkenMaterial(std(COLOUR.wet, { roughness: 0.9, transparent: true, opacity: 0.3,
       depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), 0.004));
     mesh.renderOrder = 3;
     mesh.name = "waterworks-gutter-flow";
