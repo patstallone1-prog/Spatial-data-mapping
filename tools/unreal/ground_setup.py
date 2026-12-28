@@ -101,7 +101,7 @@ float2 kbCracks(float2 id, float2 at, float2 ground, float2 px, float slab, floa
   float4 h = float4(kbCkH(s0), kbCkH(s1), kbCkH(s2), kbCkH(s3));
   float4 on = step(1.0 - lerp(0.0120, 0.1650, hurt), h);
   float n = dot(on, float4(1.0, 1.0, 1.0, 1.0)), odd = kbCkH(id + 411.0);
-  float broken = step(1.0 - 0.0240 * hurt, odd);
+  float broken = step(1.0 - 0.0320 * hurt, odd);
   if (n + broken < 0.5) return float2(0.0, 0.0);
   float way = kbCkH(id + 97.0), dies = 0.0;
   float4 rest = h * (1.0 - on);
@@ -121,10 +121,10 @@ float2 kbCracks(float2 id, float2 at, float2 ground, float2 px, float slab, floa
   // Bent: a hand's breadth, a finger's, a grain's. (The widest bend eases off by a joint, so both
   // squares' lines come to it at the same place.)
   float inside = min(min(at.x, slab - at.x), min(at.y, slab - at.y));
-  float2 q = at + 0.13 * smoothstep(0.0, 0.16, inside) * (float2(kbCkN(ground * 4.7), kbCkN(ground * 4.7 + 19.7)) - 0.5)
-    + 0.03 * (float2(kbCkN(ground * 19.0 + 3.3), kbCkN(ground * 19.0 + 41.9)) - 0.5)
-    + 0.009 * (float2(kbCkN(ground * 83.0 + 7.1), kbCkN(ground * 83.0 + 57.3)) - 0.5);
-  float half_ = lerp(0.0008, 0.0030, max(kbCkH(id + 307.0), broken)) * (0.45 + 1.1 * kbCkN(ground * 7.0 + 11.0));
+  float2 q = at + 0.169 * smoothstep(0.0, 0.16, inside) * (float2(kbCkN(ground * 4.7), kbCkN(ground * 4.7 + 19.7)) - 0.5)
+    + 0.039 * (float2(kbCkN(ground * 19.0 + 3.3), kbCkN(ground * 19.0 + 41.9)) - 0.5)
+    + 0.0117 * (float2(kbCkN(ground * 83.0 + 7.1), kbCkN(ground * 83.0 + 57.3)) - 0.5);
+  float half_ = lerp(0.00084, 0.00315, max(kbCkH(id + 307.0), broken)) * (0.45 + 1.1 * kbCkN(ground * 7.0 + 11.0));
   float mark = 0.0, near = 9.0;
   for (int k = 0; k < 4; k++) {
     float have = k == 0 ? on.x : k == 1 ? on.y : k == 2 ? on.z : on.w;
@@ -161,6 +161,9 @@ float2 kbCracks(float2 id, float2 at, float2 ground, float2 px, float slab, floa
 #: 14 bits of a uv: one number up to a thousand squares was out by a hand's breadth. A material says
 #: by ``Squares`` whether its uvs are those. (An export made before then has u past SQUARES_FLAG.)
 #: Its walk's upright faces are the kerb's plain pour.
+#: The numbers are the owner's own, set by eye with the sidewalk editor (tools/dev/sidewalk_tuner,
+#: 2026-12-28): older, greyer and a shade darker, few tan squares and those no lighter than the rest.
+SQUARES_NOTE = "Kerbside sidewalk squares, weather and cracks"
 SQUARES_FLAG = 2048
 SQUARES_BLOCK = 32
 SQUARES_HLSL = CRACK_HLSL + r"""
@@ -201,33 +204,33 @@ float N10 = frac(sin(dot(Ki + float2(1.0, 0.0), float2(12.99, 78.23))) * 43758.5
 float N01 = frac(sin(dot(Ki + float2(0.0, 1.0), float2(12.99, 78.23))) * 43758.5453);
 float N11 = frac(sin(dot(Ki + float2(1.0, 1.0), float2(12.99, 78.23))) * 43758.5453);
 float Kin = lerp(lerp(N00, N10, Kf.x), lerp(N01, N11, Kf.x), Kf.y);
-float T = lerp((H1 + H2 + H3) / 3.0, Kin, 0.55);
-float Buff = step(0.73, lerp(H4, Kin, 0.33));
-float L = lerp(lerp(0.6, 0.73, T), lerp(0.72, 0.82, T), Buff);
-float3 Tn = lerp(float3(1.035, 1.0, 0.94), float3(1.07, 1.0, 0.86), Buff);
-float Warm = (H5 - 0.5) * 0.06;
+float T = lerp((H1 + H2 + H3) / 3.0, Kin, 0.54);
+float Buff = step(0.81, lerp(H4, Kin, 0.324));
+float L = lerp(lerp(0.57725, 0.75275, T), lerp(0.6025, 0.7375, T), Buff);
+float3 Tn = lerp(float3(1.05746, 1.0049, 0.89723), float3(1.09143, 1.0049, 0.82469), Buff);
+float Warm = (H5 - 0.5) * 0.02;
 Tn *= float3(1.0 + Warm, 1.0, 1.0 - Warm);
-float3 C = pow(saturate(L * Tn), 2.2) * 0.74;
+float3 C = pow(saturate(L * Tn), 2.2) * 0.6808;
 float2 HalfG = max(float2(0.0055, 0.0055), PxG * 0.75);
-float2 GrG = saturate((HalfG - D) / PxG + 0.5) * (1.0 - smoothstep(M / 10.0, M / 4.0, PxG));
+float2 GrG = saturate((HalfG - D) / (PxG + 0.001) + 0.5) * (1.0 - smoothstep(M / 10.0, M / 4.0, PxG));
 float Groove = max(GrG.x, GrG.y);
-C *= 1.0 - (0.48 + 0.14 * (D.x <= D.y ? Jhx : Jhy)) * Groove;
+C *= 1.0 - (0.43 + 0.14 * (D.x <= D.y ? Jhx : Jhy)) * Groove;
 // The weather (weatherColor), in the world's metres.
 float2 P = W.xy * 0.01; P -= floor(P / 256.0) * 256.0;
 float px = max(max(PxG.x, PxG.y), 1e-5), J = min(D.x, D.y);
-float Age = saturate(lerp(wx.H(floor(Id / float2(6.0, 4.0)) + 17.0), Kin, 0.3) * 1.3 - 0.15), Old = smoothstep(0.45, 0.95, Age);
-float B = wx.F(P * 2.9) * 0.55 + wx.N(P * 0.93 + 31.7) * 0.45;
+float Age = saturate(lerp(wx.H(floor(Id / float2(6.0, 4.0)) + 17.0), Kin, 0.3) * 1.3 + 0.34), Old = smoothstep(0.45, 0.95, Age);
+float B = wx.F(P * 2.762) * 0.55 + wx.N(P * 0.8857 + 31.7) * 0.45;
 float Blotch = smoothstep(0.5, 0.78, B) * (0.35 + 0.65 * Age), Spill = smoothstep(0.66, 0.86, wx.F(P * 0.27 + 5.2));
 float Pale = smoothstep(0.7, 0.9, wx.N(P * 0.71 + 91.3)) * (1.0 - 0.6 * Age);
 float Joint = (1.0 - smoothstep(0.004, 0.06, J)) * (0.25 + 0.75 * B) * (0.4 + 0.6 * Age);
 float Grime = smoothstep(0.6, 1.0, wx.H(Id + 71.3)) * (0.45 + 0.55 * B);
-float Dirt = min(0.17 * Blotch + 0.12 * Spill + 0.2 * Joint + 0.19 * Grime, 0.62);
-C *= lerp(1.1, 0.8, smoothstep(0.12, 0.95, Age));
-C = lerp(C, dot(C, float3(0.2126, 0.7152, 0.0722)).xxx, 0.3 * Old);
-C *= (1.0 - Dirt) * lerp(float3(1, 1, 1), float3(0.95, 0.9, 0.82), Spill) * (1.0 + 0.05 * Pale);
-C *= (1.0 + 0.19 * (wx.H(Id + 63.1) - 0.5)) * float3(1.025, 1.0, 0.955);
+float Dirt = min(0.14 * Blotch + 0.13 * Spill + 0.23 * Joint + 0.22 * Grime, 0.6565);
+C *= lerp(1.1675, 0.7325, smoothstep(0.12, 0.95, Age));
+C = lerp(C, dot(C, float3(0.2126, 0.7152, 0.0722)).xxx, 0.33 * Old);
+C *= (1.0 - Dirt) * lerp(float3(1, 1, 1), float3(0.9458, 0.8917, 0.805), Spill) * (1.0 + 0.05 * Pale);
+C *= (1.0 + 0.08 * (wx.H(Id + 63.1) - 0.5)) * float3(1.025, 1.0, 0.955);
 float Spots = 0.0, Moss = 0.0;
-[branch] if (px < 0.06) Spots = 0.6 * wx.Spot(P, 0.42, 0.012, 0.034, lerp(0.08, 0.45, Age), px) + 0.32 * wx.Spot(P + 13.7, 0.17, 0.004, 0.01, lerp(0.1, 0.5, Age), px);
+[branch] if (px < 0.06) Spots = 0.6 * wx.Spot(P, 0.42, 0.012, 0.034, lerp(0.084, 0.4725, Age), px) + 0.32 * wx.Spot(P + 13.7, 0.17, 0.004, 0.01, lerp(0.105, 0.525, Age), px);
 [branch] if (J < 0.045) {
   float Zone = smoothstep(0.56, 0.8, wx.N(P * 0.45 + 19.0) * 0.7 + wx.N(P * 3.1 + 2.0) * 0.3);
   float Wide = 1.0 - smoothstep(0.003, 0.006 + 0.032 * wx.N(P * 14.0 + 4.0), J);
@@ -236,8 +239,11 @@ float Spots = 0.0, Moss = 0.0;
 C *= (1.0 - min(Spots, 0.75)) * lerp(float3(1, 1, 1), float3(0.7, 0.84, 0.5), min(Moss, 0.85));
 float Hurt = saturate(0.7 * Old + smoothstep(0.52, 0.82, ck.kbCkN(Id / 9.0 + 3.0)) * 0.75);
 float2 Crack = ck.kbCracks(Id, Fr * M, P, PxG, M, Hurt);
-C *= (1.0 - 0.8 * Crack.x) * (1.0 - 0.22 * Crack.y);
+C *= (1.0 - 0.8 * Crack.x) * (1.0 - 0.32 * Crack.y);
 RoughOut = clamp(Rough + 0.1 * Dirt + 0.04 * Old - 0.1 * min(Spots, 1.0) + 0.05 * Moss + 0.1 * Crack.x, 0.6, 0.97);
+// Its sand, close to; and its colour a little held back.
+C *= 1.0 + 0.05 * (wx.H(floor(P * 260.0)) - 0.5) * (1.0 - smoothstep(0.003, 0.014, px));
+C = lerp(dot(C, float3(0.2126, 0.7152, 0.0722)).xxx, C, 0.86);
 return C;
 """
 #: The page's near-surface photographs (module 02 NEAR_SURFACE: Poly Haven CC0, docs/textures/near)
@@ -256,9 +262,14 @@ NEAR_KINDS = {
     "trail": ("trail", 3.0, (0.461, 0.456, 0.447), 0.85, 0.7),
     "tactile": ("concrete", 2.4, (0.566, 0.532, 0.451), 0.25, 0.0),
 }
+#: ... and under a sidewalk's squares, by the owner's sliders (SQUARES_HLSL's; a drive and a kerb keep "concrete").
+SQUARES_NEAR = ("concrete", 2.45, (0.566, 0.532, 0.451), 1.15, 0.65)
+SQUARES_ROUGHNESS = 0.87
 #: What a kind draws finer than its photograph (the masters' ``Finish``): asphalt its stones; on
 #: the paint master, a line its flakes, a crossing pad its domes.
 FINISH = {"asphalt": 1.0, "road-paint": 1.0, "tactile": 2.0}
+#: ... and the gutter strip's coarse concrete (GRAIN_HLSL).
+COARSE_FINISH = 3.0
 #: What the page's colour is times, and what is added, to be as light as the thing is: the page's
 #: asphalt gives back 0.2% of the light and its paint 85%, right under its own lamps; under a real
 #: sky the road was a black hole beside a white walk. (Street asphalt about 6%, worn paint 65%.)
@@ -270,6 +281,14 @@ ALBEDO = {"asphalt": (1.0, (0.050, 0.049, 0.047)), "road-paint": (0.76, (0.0, 0.
 #: a kerb's paint is in the corners' colours, over it.
 POURED = ("lip", "median")
 POUR_GAIN = (2.58, 2.04, 1.68)
+#: The strip in the street along every kerb (the page's module 02 "gutter", docs/190): the same pour in a coarser mix,
+#: darker. COARSE_TINT is what its corners carry in an export (the page's GUTTER_TINT, made
+#: lighter by its daylight: module 02 drawnAlbedo); COARSE_SHARE is how light the strip is beside the kerb's pour
+#: (0.42 until the walk itself was made about a quarter darker: docs/190).
+COARSE = "gutter"
+COARSE_TINT = (0xCA, 0xC3, 0xB9)
+COARSE_SHARE = 0.33
+COARSE_GAIN = tuple(round(g * COARSE_SHARE / (c / 255) ** 2.2, 2) for g, c in zip(POUR_GAIN, COARSE_TINT, strict=True))
 #: Which kind a surface the exporter names is (first match of a prefix wins; none: no photo).
 NEAR_OF = (
     ("tactile", "tactile"), ("crossing", "road-paint"), ("marking", "road-paint"), ("bus_zone", "road-paint"),
@@ -331,7 +350,18 @@ float3 D = lerp(C, C * (C2 / M), 0.35) / M;
 float3 Out = Base * lerp(float3(1, 1, 1), clamp(D, 0.0, 2.5), Detail);
 float3 r = Texture2DSample(Bump, BumpSampler, uv).rgb * 2.0 - 1.0;
 float2 lean = r.rg * Relief;
-if (level && Finish > 0.5) {
+if (level && Finish > 2.5) {
+  float2 p = W.xy * 0.01; p -= floor(p / 64.0) * 64.0;
+  float fine = 1.0 - smoothstep(0.004, 0.014, px), mid = 1.0 - smoothstep(0.02, 0.07, px);
+  Out *= 1.0 + 0.34 * (kb.N(p * 2.9) - 0.5) + 0.24 * (kb.N(p * 0.7 + 8.0) - 0.5);
+  Out *= 1.0 + 0.55 * mid * (kb.N(p * 88.0) + kb.N(p * 41.0 + 9.0) - 1.0);
+  if (fine > 0.0) {
+    float3 s = kb.Stones(p * 62.0), g = kb.Stones(p * 23.0 + 11.3);
+    float t = s.z < 0.34 ? 0.68 : s.z < 0.74 ? 1.0 : 1.34, pit = step(0.62, g.z) * (1.0 - smoothstep(0.10, 0.24, g.x));
+    Out *= lerp(1.0, lerp(0.62, t, smoothstep(0.03, 0.14, s.y)) / 0.94, fine * 0.85) * (1.0 - 0.5 * pit * fine);
+    RoughOut = lerp(RoughOut, RoughOut + 0.05, fine);
+  }
+} else if (level && Finish > 0.5) {
   float2 p = W.xy * 0.01; p -= floor(p / 64.0) * 64.0;
   float fine = 1.0 - smoothstep(0.004, 0.014, px), mid = 1.0 - smoothstep(0.02, 0.07, px);
   if (fine > 0.0) {
@@ -651,13 +681,53 @@ def ensure_textures(side_cm: float | None) -> dict:
             "height": ensure_texture(RVT_HEIGHT, kinds.WORLD_HEIGHT, tile_count_log2(side_cm, HEIGHT_TEXEL_CM))}
 
 
+GRAIN_NOTE, PAINT_NOTE = "Kerbside near photograph and relief", "Kerbside paint and pads"
+
+
+def renewed(mat, wanted: dict[str, str]):
+    """A master made before, its Custom nodes ({description: code}) brought up to this file's where they are older:
+    every look made of it changes with it, where a new master beside it would leave the old looks as they were."""
+    mel, seen, changed = unreal.MaterialEditingLibrary, set(), False
+    left = [n for p in ("MP_BASE_COLOR", "MP_NORMAL", "MP_ROUGHNESS") if (n := mel.get_material_property_input_node(mat, getattr(unreal.MaterialProperty, p)))]
+    while left:
+        node = left.pop()
+        if not node or node.get_path_name() in seen:
+            continue
+        seen.add(node.get_path_name())
+        if isinstance(node, unreal.MaterialExpressionCustom):
+            code = wanted.get(str(node.get_editor_property("description")))
+            if code and str(node.get_editor_property("code")) != code:
+                node.set_editor_property("code", code)
+                changed = True
+        left += list(mel.get_inputs_for_material_expression(mat, node))
+    if changed:
+        mel.recompile_material(mat)
+        unreal.EditorAssetLibrary.save_loaded_asset(mat, only_if_is_dirty=False)
+        unreal.log_warning(f"Kerbside ground: {mat.get_name()} brought up to date")
+    return mat
+
+
+def squares_renewed(mi) -> bool:
+    """A sidewalk's look made before, its grain and roughness brought up to SQUARES_NEAR. True where it was older."""
+    mel = unreal.MaterialEditingLibrary
+    _, tile_m, _, detail, relief = SQUARES_NEAR
+    wanted = {"TileCm": tile_m * 100.0, "Detail": detail, "Relief": relief, "Roughness": SQUARES_ROUGHNESS}
+    old = {k: v for k, v in wanted.items() if abs(mel.get_material_instance_scalar_parameter_value(mi, k) - v) > 0.0005}
+    for key, value in old.items():
+        mel.set_material_instance_scalar_parameter_value(mi, key, value)
+    if old:
+        mel.update_material_instance(mi)
+        unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
+    return bool(old)
+
+
 def _graph(name: str, textures: dict, paint: bool, bump=None):
     """GROUND_MASTER / PAINT_MASTER: the vertex colour (the exporter bakes it, RGBA)
     times the page's picture of the surface (``Picture``, its uvs), as the page draws it."""
     path = f"{FOLDER}/{name}"
     found = _load(path)
     if found:
-        return found
+        return renewed(found, {GRAIN_NOTE: GRAIN_HLSL, PAINT_NOTE: PAINT_HLSL, SQUARES_NOTE: SQUARES_HLSL})
     mel = unreal.MaterialEditingLibrary
     mat = _tools().create_asset(name, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
     _set(mat, "two_sided", True)
@@ -702,7 +772,7 @@ def _graph(name: str, textures: dict, paint: bool, bump=None):
         _set(squares, "default_value", 0.0)
         wires = {"UV": coords, "Block": block, "Tint": tint, "Rough": rough, "W": world["W"], "N": world["N"], "Squares": squares}
         shade = skins.custom(mat, SQUARES_HLSL, list(wires), returns="3", outputs={"RoughOut": "1"}, at=(-1150, -620),
-                             description="Kerbside sidewalk squares, weather and cracks")
+                             description=SQUARES_NOTE)
         for key, source in wires.items():
             if not mel.connect_material_expressions(source, "", shade, key):
                 raise RuntimeError(f"{name}: {key} did not connect")
@@ -732,7 +802,7 @@ def _graph(name: str, textures: dict, paint: bool, bump=None):
         ports["Alpha"] = cut
         outputs["AlphaOut"] = "1"
     grain = skins.custom(mat, PAINT_HLSL if paint else GRAIN_HLSL, list(ports), returns="3", outputs=outputs, at=(-950, -560),
-                         description="Kerbside paint and pads" if paint else "Kerbside near photograph and relief")
+                         description=PAINT_NOTE if paint else GRAIN_NOTE)
     for key, source in ports.items():
         source, pin = source if isinstance(source, tuple) else (source, "")
         if not mel.connect_material_expressions(source, pin, grain, key):
@@ -987,7 +1057,7 @@ class Ground:
         slots = component.get_editor_property("static_mesh").get_editor_property("static_materials") if layer == "ground" else []
         for i, surface in enumerate(surfaces):
             scored = self.scored(str(slots[i].get_editor_property("material_slot_name"))) if i < len(slots) else None
-            component.set_material(i, self.pictured_material(master, picture_of(component.get_material(i)), near_kind(surface), scored == "walk", scored in POURED))
+            component.set_material(i, self.pictured_material(master, picture_of(component.get_material(i)), near_kind(surface), scored == "walk", scored in POURED, scored == COARSE))
         if layer == "paint":
             component.set_cast_shadow(False)
             component.set_default_custom_primitive_data_float(FLOAT_DATA, FLOATS_CM.get(surfaces[0].split("|")[0], FLOAT_CM))
@@ -1000,18 +1070,19 @@ class Ground:
         spec = self.made_of.get(skins.split(slot)[1] or "") or {}
         return (spec.get("near") or {}).get("scored")
 
-    def pictured_material(self, master, picture, kind: str | None = None, squares: bool = False, poured: bool = False):
+    def pictured_material(self, master, picture, kind: str | None = None, squares: bool = False, poured: bool = False, coarse: bool = False):
         """The master with the surface's picture and the page's photograph for its kind (one
         instance a master, picture and kind, shared by every tile); the master itself where the
         surface has neither."""
-        near = NEAR_KINDS.get(kind) if kind else None
+        walk = squares and kind == "concrete"     # (squares on a court keep the court's rubber)
+        near = (SQUARES_NEAR if walk else NEAR_KINDS.get(kind)) if kind else None
         photo = self.photos.get(near[0]) if near else None
         if picture is None and photo is None and not squares:
             return master
         poured = poured and photo is not None
-        key = (master.get_name(), picture.get_path_name() if picture else "", kind if photo else "", squares, poured)
+        key = (master.get_name(), picture.get_path_name() if picture else "", kind if photo else "", squares, poured, coarse)
         if key not in self.pictured:
-            tag = (picture.get_name() if picture else "plain") + (f"_{kind}" if photo else "") + ("_squares" if squares else "") + ("_pour" if poured else "")
+            tag = (picture.get_name() if picture else "plain") + (f"_{kind}" if photo else "") + ("_squares" if squares else "") + ("_pour" if poured else "") + ("_coarse" if coarse else "")
             name = f"MI_{master.get_name()}_{tag}".replace("-", "_")[:120]
             path = f"{FOLDER}/Pictured/{name}"
             mi = _load(path)
@@ -1029,15 +1100,25 @@ class Ground:
                     if near[0] in self.bumps:
                         mel.set_material_instance_texture_parameter_value(mi, "Bump", self.bumps[near[0]])
                         mel.set_material_instance_scalar_parameter_value(mi, "Relief", relief)
-                    mel.set_material_instance_scalar_parameter_value(mi, "Finish", FINISH.get(kind, 0.0))
+                    mel.set_material_instance_scalar_parameter_value(mi, "Finish", COARSE_FINISH if coarse else FINISH.get(kind, 0.0))
                     gain, lift = ALBEDO.get(kind, (1.0, (0.0, 0.0, 0.0)))
-                    mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(*(POUR_GAIN if poured else (gain, gain, gain)), 1))
+                    mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(*(COARSE_GAIN if coarse else POUR_GAIN if poured else (gain, gain, gain)), 1))
                     mel.set_material_instance_vector_parameter_value(mi, "Lift", unreal.LinearColor(*lift, 1))
                     mel.set_material_instance_texture_parameter_value(mi, "Photo", photo)
                     mel.set_material_instance_scalar_parameter_value(mi, "TileCm", tile_m * 100.0)
                     mel.set_material_instance_vector_parameter_value(mi, "Mean", unreal.LinearColor(*[c ** 2.2 for c in mean], 1))
                     mel.set_material_instance_scalar_parameter_value(mi, "Detail", detail)
+                    if walk:
+                        mel.set_material_instance_scalar_parameter_value(mi, "Roughness", SQUARES_ROUGHNESS)
                 unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
+            elif walk and photo:    # (made by an earlier import: its grain as it is now)
+                squares_renewed(mi)
+            elif coarse and photo:     # (made by an earlier import: its lightness as it is now)
+                mel = unreal.MaterialEditingLibrary
+                had = mel.get_material_instance_vector_parameter_value(mi, "Gain")
+                if max(abs(a - b) for a, b in zip((had.r, had.g, had.b), COARSE_GAIN, strict=True)) > 0.005:
+                    mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(*COARSE_GAIN, 1))
+                    unreal.EditorAssetLibrary.save_loaded_asset(mi, only_if_is_dirty=False)
             self.pictured[key] = mi
             self.counts["pictured_materials"] = len(self.pictured)
         return self.pictured[key]

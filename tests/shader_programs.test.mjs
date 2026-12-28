@@ -201,7 +201,7 @@ test("a road is worked out at the pixel close to, and its paint flakes; nothing 
   assert.ok(paint.includes("vec3 kbRdFlake = kbRdStones(kbRdQ);") && paint.includes("float kbRdLeft = ") && paint.includes("float kbRdCraze = "));
   assert.ok(!paint.includes("kbRdStones(kbRdP"), "paint is not gravel: its flakes are a warped net, not the road's stones");
   // A pavement is as it was: no grain, the whole of its photograph.
-  assert.ok(!walk.includes("kbRd") && !walk.includes("kbNsGrain") && walk.includes("clamp(kbNsD, 0.0, 2.5), 1.000)"));
+  assert.ok(!walk.includes("kbRd") && !walk.includes("kbNsGrain") && walk.includes("clamp(kbNsD, 0.0, 2.5), 1.150)"));
   assert.equal(patched(wall(), "asphalt").uniforms.kbNsGrain, HOOKS.NEAR_SURFACE.grain);
   assert.equal(patched(wall(), "sidewalk").uniforms.kbNsGrain, undefined);
 });

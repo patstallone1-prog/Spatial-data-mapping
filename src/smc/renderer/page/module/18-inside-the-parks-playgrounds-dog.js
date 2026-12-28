@@ -1707,6 +1707,9 @@ const groundReady = (async () => {
         if (wallMask.top[j * wallMask.w + i] > TREE_WALL_NONE) return true;
     return false;
   }
+  // (Asked by the Unreal export, which draws Quixel's trees from its own files: every tree as the survey has
+  // it, where it stands, and whether a crown of a radius there stands clear of the houses.)
+  globalThis.__kerbsideTreePlan?.(trees, (tree) => { const [x, y] = xy(...tree.p); return [x, -y]; }, wallMask ? (x, z, r) => !treeWallTouches(x, z, r) : null);
   const byVariant = new Map();
   // (The imported street trees, where they have loaded: docs/street-trees.mjs kindFor.)
   const treeModels = await streetTreesReady, quixelTrees = HEADSET ? null : await megascansReady;

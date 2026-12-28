@@ -60,5 +60,32 @@ missed the kerb. Now:
 
 `kerbsideWaterworks()` says how many chains, closed loops and joins there are, and where a chain is open.
 
-Unreal takes the new frames and the strip when tiles are next exported; its own ground material has no
-triangles yet.
+## Where two walks meet end to end
+
+Walks, corner pieces and the closings between them are laid by different rules, each to where it takes the next to begin, and
+many stopped up to half a metre short: a dark bar right across the pavement. Once all are laid, `layWalkJoins` (module 16b) looks
+straight on from every walk's end; where pavement at its height starts again within 4.5 m and nothing but bare ground is between,
+that ground is laid too, kerb and all. Never across a carriageway, a junction, a building or an island.
+`kerbsideWalkJoins()` says how many and where.
+
+## A square corner cut across
+
+A walk's middle goes round a square corner aslant, and those few metres were a run of their own: the squares turned 45 degrees and
+straight back, though both streets lie on one lattice. A piece of at most `cut_m` between two runs on one lattice, or at an end
+that comes to another walk on it, now takes theirs: the squares run straight through. By the Marina's walks 74 of 405 turns were such.
+
+## In Unreal
+
+- **Squares** (`tools/unreal/pavement_squares.mjs`): Unreal is given a square's place at a triangle's corners, so the pavement is
+  cut where the frame changes and each piece keeps one frame. Whose the ground is, is told exactly (`ownersOf`: the run a
+  triangle was laid as, and only that run's own turns), where the page's shader knows it a 6 m cell at a time. By the Marina's
+  real walks (76 km) that leaves 39 places where the squares change without a joint, against 238 in the browser.
+- **The strip**: `ground_setup.py` gives it the kerb's pour in a coarser mix, darker (`COARSE_SHARE`), as the page does. When the walk's own look changes, set it again: in the noon sun the strip gives
+  back about 0.4 to 0.55 of the walk's light. `COARSE_TINT` is the colour the strip has in an export, not `GUTTER_TINT`:
+  worked out from the wrong one it came out paler than the walk.
+- The damp line to a drain stays out of the export: three tenths dark over the strip in the browser, it was a hard black band in Unreal.
+- **Holes** (`tools/unreal/pavement_holes.py`): where two walks go round a corner by different rules a piece between them may be laid by
+  neither, and the bare base shows a foot down. Looked for from above in the finished tiles; closed level with the pavement round it.
+  Soil with nothing over it is a bed and stays. The browser's city still has them.
+- **Without a new export** (`tools/unreal/recut_squares.mjs`): a finished export's squares cut again when only the rule has changed, from
+  the page's walks saved as JSON, with those holes closed. Give the patch a new `--name`: the importer keeps the models it has under an old one.

@@ -113,7 +113,8 @@ test("the scored finish thins to what a pixel can show as the ring reaches furth
   assert.match(src, /vec2 kbSwPxG = max\(vec2\(abs\(dot\(kbSwPx1, kbSwDir\)\) \+ abs\(dot\(kbSwPx2, kbSwDir\)\), abs\(dot\(kbSwPx1, kbSwAc\)\) \+ abs\(dot\(kbSwPx2, kbSwAc\)\)\), vec2\(1e-5\)\);/);
   assert.doesNotMatch(src, /fwidth\(kbSwG\)/);
   assert.match(src, /vec2 kbSwHalfG = max\(vec2\(0\.0055\), kbSwPxG \* 0\.75\);/);
-  assert.match(src, /vec2 kbSwGrG = clamp\(\(kbSwHalfG - kbSwD\) \/ kbSwPxG \+ 0\.5, 0\.0, 1\.0\)/);
+  // (The walk's edge a millimetre softer than a pixel: NEAR_SURFACE.walkLook, the owner's, 2026-12-28.)
+  assert.match(src, /vec2 kbSwGrG = clamp\(\(kbSwHalfG - kbSwD\) \/ \$\{Q\.soft_m \? `\(kbSwPxG \+ \$\{f\(Q\.soft_m\)\}\)` : "kbSwPxG"\} \+ 0\.5, 0\.0, 1\.0\)/);
   assert.match(src, /float kbSwGroove = kbSwJ > 8\.0 \? 0\.0 : \$\{median \? "kbSwGrG\.x" : "max\(kbSwGrG\.x, kbSwGrG\.y\)"\};/);
   assert.doesNotMatch(src, /kbSwHalf - kbSwJ\) \/ kbSwPx/);
   assert.match(src, /kbSwBroom = .*\(1\.0 - smoothstep\(0\.002, 0\.01, kbSwPx\)\)/);

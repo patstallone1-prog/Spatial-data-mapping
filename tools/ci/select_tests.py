@@ -111,6 +111,11 @@ RULES = [
         ["tools/ci/**", ".github/workflows/**"],
         ["tests/test_ci_selection.py", "tests/test_ci_workflows.py"],
     ),
+    # The street trees and the pavement's squares, on their way to Unreal (docs/189, docs/190).
+    (["tools/unreal/quixel_*", "tools/unreal/world_points.mjs", "docs/megascans-trees.mjs", "tools/unreal/check_shaders.py"], ["tests/test_unreal_quixel_trees.py", "tests/unreal_quixel_trees.test.mjs"]),
+    (["tools/unreal/pavement_holes.py", "tools/unreal/recut_squares.mjs", "tools/unreal/pavement_squares.mjs", "docs/walk-turns.mjs",
+      "src/smc/renderer/page/module/02-reconstructed-world-objects.js"], ["tests/test_unreal_pavement_holes.py"]),
+    (["tools/unreal/pavement_squares.mjs", "docs/walk-turns.mjs", "tools/unreal/export_tiles.mjs"], ["tests/unreal_pavement_squares.test.mjs", "tests/concrete_cracks.test.mjs"]),
     (
         ["tools/unreal/**", "unreal/**"],
         ["tests/test_unreal_runtime.py", "tests/test_unreal_characters.py"],
@@ -149,6 +154,7 @@ RULES = [
     # record quotes; the scenarios it runs are what the stress test runs.
     (["tools/dev/npc_stress.mjs", "tests/fixtures/npc_scenarios.mjs"], ["tests/city_npc_stress.test.mjs"]),
     (["tools/dev/street_probe/*"], ["tests/sidewalk_system.test.mjs"]),
+    (["tools/dev/sidewalk_tuner/*", "tools/unreal/ground_setup.py"], ["tests/test_sidewalk_tuner.py", "tests/sidewalk_look.test.mjs"]),
     (["tools/dev/island_audit/*"], ["tests/island_transfer.test.mjs"]),
     (["tools/dev/sidewalk_audit/*"], ["tests/sidewalk_gaps.test.mjs", "tests/sidewalk_corners.test.mjs", "tests/clean_sidewalks.test.mjs"]),
     (["tools/dev/lane_audit/*"], ["tests/lanes_islands.test.mjs"]),

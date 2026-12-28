@@ -163,3 +163,15 @@ other regions, the desktop app and the headset build. Whether a walker stands ri
 - `tests/sidewalk_system.test.mjs`
 - `tools/dev/street_probe/` (`probe.js`, `plot.py`, `sheet.py`): pictures and mesh dumps of a
   spot in the running page
+
+## The owner's look (2026-12-28)
+
+`tools/dev/sidewalk_tuner` is a local page of sliders over the sidewalk's own recipe, looks only: the
+squares' size, lines, turns and heights are locked, and a test holds that. The look the owner settled on
+is in the page (`NEAR_SURFACE.walkLook`, module 02) and in Unreal (`SQUARES_HLSL`, `SQUARES_NEAR`,
+`ground_setup.py`), one set of numbers that `tests/sidewalk_look.test.mjs` holds together: older, greyer
+and a little darker; few tan squares, no lighter than the rest; more contrast in tone, less in colour;
+bent cracks with more dirt beside them. Kerbs, islands, aprons and the gutter strip keep theirs.
+
+A city already built takes it with `tools/unreal/refresh_sidewalk.py` (materials only, no import). The
+distant copies hold a picture of the walks and have to be built again after it.

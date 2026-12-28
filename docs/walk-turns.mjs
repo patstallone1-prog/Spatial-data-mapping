@@ -16,6 +16,7 @@ export const TURN = {
   bend_deg: 9,      // a curve is a new run once it has gone this far off the last one's way
   run_m: 4,         // ... and no run round a curve is shorter than this
   scrap_m: 1.6,     // shorter pieces between two runs belong to the turn
+  cut_m: 8,         // a corner cut across in less than this, between two runs on one grid: that grid goes on through it
   reach_m: 7,       // how far from the line across the walk a turn says whose squares are whose
   corner_m: 7,      // two streets' walks meet at a corner: their ends no further apart than this
   butt_m: 6,        // one street's walk drawn as two, end to end: the ends no further apart than this
@@ -142,14 +143,33 @@ function meet(p, u, q, v) { const d = cross(u, v); if (Math.abs(d) < 0.17) retur
  */
 export function layWalks(lines, grids, T = TURN) {
   const M = T.square_m, runs = [], links = [], ends = [];
+  const walks = lines.map((line, k) => (line.under ? [whole(line.c)] : runsOf(line.c, T)).filter(Boolean).map((r) => ({ ...r, line: k, F: frameOf(r.u, grids, T) })));
+  const alike = (r, q) => Math.abs(quarter(r.F.way - q.F.way)) < T.turn_deg * DEG, beside = besides(lines, walks, T);
   lines.forEach((line, k) => {
-    const c = line.c, mine = (line.under ? [whole(c)] : runsOf(c, T)).filter(Boolean).map((r) => ({ ...r, line: k, F: frameOf(r.u, grids, T) }));
+    const c = line.c, mine = walks[k];
     if (!mine.length) return;
     runs.push(...mine);
     if (line.under || !line.left || !line.right) return;
-    for (let i = 1; i < mine.length; i += 1) links.push({ a: mine[i - 1], b: mine[i], at: mine[i].i0, line });
+    // (The walk's middle goes over a square corner aslant: its squares turned there and straight back again, though the
+    // two streets' are one lattice. Those few metres are no run of their own: between two runs, or at an end that comes
+    // to another walk.)
+    const cut = (from, step, c0) => {
+      let L = 0, i = from;
+      while (mine[i] && (L += mine[i].L) <= T.cut_m) i += step;
+      if (i === from || !mine[i] || !beside(c0, k).some((r) => alike(r, mine[i]))) return from;
+      for (let j = from; j !== i; j += step) mine[j].as = mine[i];
+      return i;
+    };
+    const first = cut(0, 1, c[0]), end = cut(mine.length - 1, -1, c[c.length - 1]);
+    for (let i = first + 1; i <= end;) {
+      let j = i, L = 0;
+      for (let q = i; q < end && (L += mine[q].L) <= T.cut_m; q += 1) if (alike(mine[i - 1], mine[q + 1])) j = q + 1;
+      for (let q = i; q < j; q += 1) mine[q].as = mine[i - 1];
+      links.push({ a: mine[i - 1], b: mine[j], at: mine[i].i0, line });
+      i = j + 1;
+    }
     // Its two ends, for the corner it comes to: which edge is the kerb's has to be known.
-    if (line.street) for (const [r, i, s] of [[mine[0], 0, -1], [mine[mine.length - 1], c.length - 1, 1]]) {
+    if (line.street) for (const [r, i, s] of [[mine[first], 0, -1], [mine[end], c.length - 1, 1]]) {
       const kerb = line.street > 0 ? line.left[i] : line.right[i], back = line.street > 0 ? line.right[i] : line.left[i];
       if (kerb && back) ends.push({ r, line: k, p: c[i], out: [r.u[0] * s, r.u[1] * s], kerb, back, w: Math.hypot(kerb[0] - back[0], kerb[1] - back[1]) });
     }
@@ -207,11 +227,29 @@ export function layWalks(lines, grids, T = TURN) {
     if (!left) break;
     setOwn(left, lines[left.line]);
   }
-  for (const r of runs) if (!r.F.set) setOwn(r, lines[r.line]);
+  for (const r of runs) if (!r.F.set && !r.as) setOwn(r, lines[r.line]);
   // Both laid already, from elsewhere: a turn between them, or, square to one another, one straight joint where they meet.
   for (const l of links) if (!l.done && !sameFrame(l.a.F, l.b.F, M)) { const free = l.a.F.grid && !l.b.F.grid ? l.b : l.b.F.grid && !l.a.F.grid ? l.a : l.a.L < l.b.L ? l.a : l.b; lay(l, free === l.a ? l.b : l.a, free); }
+  for (const r of runs) if (r.as) { r.F = r.as.F; delete r.as; }
   if (turns.length > T.most) turns.length = T.most;
   return { runs, turns };
+}
+//: The long runs of other walks that pass within a walk's breadth of a place: (point, its own line) -> [run].
+function besides(lines, walks, T) {
+  const cells = new Map(), M = 6, near = 2.5, key = (i, j) => i * 65536 + j, at = (v) => Math.floor(v / M) + 32768;
+  walks.forEach((mine, k) => {
+    if (!lines[k].under) for (const r of mine) if (r.L > T.cut_m) for (let i = r.i0; i < r.i1; i += 1) {
+      const a = lines[k].c[i], b = lines[k].c[i + 1], seg = { a, b, r, k };
+      for (let x = at(Math.min(a[0], b[0]) - near); x <= at(Math.max(a[0], b[0]) + near); x += 1) for (let z = at(Math.min(a[1], b[1]) - near); z <= at(Math.max(a[1], b[1]) + near); z += 1) {
+        const q = key(x, z); if (!cells.has(q)) cells.set(q, []); cells.get(q).push(seg);
+      }
+    }
+  });
+  return ([x, z], own) => (cells.get(key(at(x), at(z))) || []).filter(({ a, b, k }) => {
+    if (k === own) return false;
+    const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1e-9)));
+    return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t) <= near;
+  }).map((s) => s.r);
 }
 function whole(c) {
   let best = null;
