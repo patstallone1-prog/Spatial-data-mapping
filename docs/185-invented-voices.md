@@ -58,6 +58,8 @@ python3 tools/npc-voices/qwen_kaggle.py better <folder> <name> <refs name> 0.9  
 python3 tools/npc-voices/qwen_kaggle.py index <folder>           # one index of all parts
 KERBSIDE_VOICES=<folder> node server/live/serve.mjs              # heard in Unreal from this machine
 python tools/npc-voices/publish.py --packs <folder>/packs s3://<public store>    # to everybody
+#   --first 1      a pack to try the store with; the index is left alone
+#   --page-only    without Unreal's samples; run again without it, only those are sent
 ```
 
 Every clip is heard again by a recogniser before it is kept. Wrong words, a silence inside, a wrong length or somebody else's voice: said once
@@ -75,3 +77,7 @@ They are kept: the words are right, and most are one of the same two women.
 
 The packs are 296 MB for the page (it fetches the pack it needs, 60 KB or so at a time) and 1.85 GB as plain samples for Unreal (`.ul`, fetched by the line).
 A line whose pack is still on its way starts late, while its words are up, or not at all.
+
+Only the page's part is in the store so far, and the index says so (`"ul": false`). The live sidecar then hears the packs on its own machine; what is not there
+is as if it were not recorded: its words are shown, nobody asks the store, and the log says it once. A pack the store turns out not to have is asked for once.
+Where a pack's file cannot be fetched on the page, its words are shown, also when they were not said to you.
