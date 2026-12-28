@@ -53,7 +53,7 @@ missed the kerb. Now:
 - **Level with the street**, but for the dish at a drain (`dishDepth`): 5.5 cm down in front of the grate,
   over a 9 cm lip that comes round in a quarter circle to the kerb on either side. The grate is 14 inches
   across instead of 18, to lie inside that lip. The damp line to a drain stays inside the strip.
-- **The walk's own concrete**, darker (`GUTTER_TINT`) and in a coarser mix (`NEAR_SURFACE.kinds.gutter`,
+- **The walk's own concrete**, darker (`GUTTER_TINT`; judge it in the game's noon sun, which evens tints out) and in a coarser mix (`NEAR_SURFACE.kinds.gutter`,
   `concreteWeather.coarse`).
 - Its width is as it was: 18 inches where the photographs show a pan, 8 elsewhere, eased from one to the
   other instead of stepping.
