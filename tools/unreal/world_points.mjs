@@ -38,6 +38,13 @@ export function treeRecord(e, bbox, kind) {
 
 //: A place as a key, to a centimetre.
 export const placeKey = (x, z) => `${(+x).toFixed(2)}:${(+z).toFixed(2)}`;
+//: What a map keyed so holds at a place, or a centimetre beside it (a place read back from a matrix has been rounded once already).
+export function heldAt(map, x, z) {
+  const here = map.get(placeKey(x, z));
+  if (here) return here;
+  for (const dx of [0, -0.01, 0.01]) for (const dz of [0, -0.01, 0.01]) { const near = map.get(placeKey(x + dx, z + dz)); if (near) return near; }
+  return null;
+}
 //: What a tree's Quixel form is chosen by (docs/megascans-trees.mjs kindFor, formFor, tintOf): the survey's own fields, and
 //: ``clear_m``, the widest crown radius, to a quarter of a metre, that stands clear of the houses there (null: not asked).
 export const TREE_FIELDS = ["id", "p", "species", "v", "d", "h", "crown_m", "walk_m", "plot"];

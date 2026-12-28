@@ -41,7 +41,7 @@ import { SurfaceStats, baseName, depthOrder, surfaceRoles, groundGrid, triangles
          bakedColours, GEOMETRY_SUFFIX, NON_WRITER_SHARE, GROUND_ARCHETYPES, FLUSH_ARCHETYPES, PAINT_ARCHETYPE } from "./ground_layers.mjs";
 import { DEFAULT_GROUND, REASONS, packGround, sampleGround } from "../../server/live/ground.mjs";
 import { strokesFrom, linesFrom } from "./street_lines.mjs";
-import { spotFor, treeRecord, treeFacts, placeKey, lanesFromWays, LAMP_LUMENS } from "./world_points.mjs";
+import { spotFor, treeRecord, treeFacts, placeKey, heldAt, lanesFromWays, LAMP_LUMENS } from "./world_points.mjs";
 import { shoreRuns, waterBodies } from "./water_outlines.mjs";
 import { seabed } from "./seabed.mjs";
 import { archetypeOf } from "./ground_layers.mjs";
@@ -1095,7 +1095,7 @@ async function main() {
           }
           if (trunk || spot) at.setFromMatrixPosition(world);
           if (lens !== undefined) { const row = signalRecord(world.elements, Number(lens)); extra(world.elements[12], world.elements[14])?.signals.push(row); }
-          if (trunk) extra(at.x, at.z)?.trees.push([...treeRecord(world.elements, o.geometry.boundingBox, String(named).slice(5)), TREE_PLAN.has(placeKey(at.x, at.z)) ? { ...TREE_PLAN.get(placeKey(at.x, at.z)), ground_y: +at.y.toFixed(3) } : null]);
+          if (trunk) { const facts = heldAt(TREE_PLAN, at.x, at.z); extra(at.x, at.z)?.trees.push([...treeRecord(world.elements, o.geometry.boundingBox, String(named).slice(5)), facts && { ...facts, ground_y: +at.y.toFixed(3) }]); }
           if (spot) {
             const e = world.elements, yaw = Math.atan2(-e[2], e[0]) * 180 / Math.PI;
             extra(at.x, at.z)?.spots.push([+at.x.toFixed(2), +at.y.toFixed(2), +at.z.toFixed(2), +yaw.toFixed(1), spot.archetype, spot.uses.join("+")]);

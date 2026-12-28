@@ -8,7 +8,7 @@ import test from "node:test";
 import { drawnHeight, kindFor } from "../docs/megascans-trees.mjs";
 import { assetOf, formsOf, readGlb, trunkOf, writeGlb } from "../tools/unreal/quixel_forms.mjs";
 import { planTile, SINK_M, standing } from "../tools/unreal/quixel_plan.mjs";
-import { treeFacts, TREE_FIELDS } from "../tools/unreal/world_points.mjs";
+import { heldAt, placeKey, treeFacts, TREE_FIELDS } from "../tools/unreal/world_points.mjs";
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const forms = () => ({ "a-natural": { height_m: 12, width_m: 7, clear_m: 3 }, "a-slim": { height_m: 12, width_m: 4, clear_m: 3 }, "b-natural": { height_m: 5, width_m: 3.4, clear_m: 1.4 }, "b-slim": { height_m: 5, width_m: 2, clear_m: 1.4 } });
@@ -18,6 +18,9 @@ const plane = { id: 7, p: [-122.4401, 37.8001], species: "Platanus x hispanica :
 test("a tree goes out with everything its form is chosen by, and how wide a crown it has room for", () => {
   const facts = treeFacts({ ...plane, plot: [0.9, 0.9], other: 1, crown_m: null }, (r) => r <= 2.6);
   assert.equal(facts.clear_m, 2.5); assert.equal(facts.other, undefined); assert.equal("crown_m" in facts, false);
+  // Found again by its place, though that was rounded on the way.
+  const held = new Map([[placeKey(-1654.755, -430.25), 7]]);
+  assert.equal(heldAt(held, Math.fround(-1654.755), Math.fround(-430.25)), 7); assert.equal(heldAt(held, -1654.8, -430.25), null);
   // (Every field of the tree the page's own choice reads.)
   const used = new Set([...read("docs/megascans-trees.mjs").matchAll(/\btree\.(\w+)/g)].map((m) => m[1]));
   for (const f of used) assert.ok(TREE_FIELDS.includes(f), f);
@@ -31,7 +34,9 @@ test("Unreal's tree is the page's, as tall as the city measured it, its species 
   assert.ok(Math.abs(t.scale * 12 - drawnHeight(plane)) < 1e-3);
   assert.equal(t.y, +(4.2 - SINK_M).toFixed(3));
   assert.match(t.species, /Platanus x hispanica \(Sycamore/); assert.match(t.quixel, /^Quixel maple \(Species maple\), a-slim$/);
-  const plan = planTile([row, [1, 2, 3, 0, 5, 1, "palm", null]], set);
+  const own = standing([1, 2, 3, 0, 5, 1, "model:round", null, 2.4], set);
+  assert.match(own.species, /not in the survey/); assert.ok(Math.abs(own.y - 2.37) < 1e-9);
+  const plan = planTile([row, [1, 2, 3, 0, 0, 1, "palm", null]], set);
   assert.equal(plan.left, 1); assert.deepEqual(Object.keys(plan.cells), ["-13:-3"]);
   assert.equal(plan.cells["-13:-3"][t.kind][0].length, 11);
 });

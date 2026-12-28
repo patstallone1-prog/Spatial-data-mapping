@@ -16,9 +16,14 @@ export const CELL_M = 125;
 //: How far under the ground a trunk starts (m), so that none hangs on a slope.
 export const SINK_M = 0.03;
 
-//: One tree of an export's extras ([x, base y, z, yaw, height, radius, kind, facts]) as Unreal stands it.
+//: What a tree that is in no survey is called.
+export const UNSURVEYED = "Tree(s) :: not in the survey";
+
+//: One tree of an export's extras ([x, base y, z, yaw, height, radius, kind, facts, ground y where it has no facts]) as Unreal stands it.
 export function standing(row, set) {
-  const [x, y, z, yaw, , , , facts] = row;
+  const [x, y, z, yaw, high, , , told, under] = row;
+  // (A tree the page stands that is in no survey: by its height alone, and said to be so.)
+  const facts = told || (high > 0 ? { id: `${x}:${z}`, p: [x, z], species: UNSURVEYED, h: high, ground_y: under } : null);
   if (!facts) return null;
   const clear = facts.clear_m === undefined ? null : (r) => r <= facts.clear_m, kind = kindFor(facts, set, { clear });
   if (!kind) return null;
