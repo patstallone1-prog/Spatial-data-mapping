@@ -507,8 +507,8 @@ def main() -> None:
     import crowd_setup
     import interiors_setup
     import lighting_setup
-    import street_lines_setup
     import quixel_trees
+    import street_lines_setup
     import vegetation_setup
     groves = 0
     lighting = lighting_setup.Lighting()

@@ -634,7 +634,7 @@ def _load(path: str):
 def _set(obj, name: str, value) -> None:
     try:
         obj.set_editor_property(name, value)
-    except Exception as error:     # noqa: BLE001 -- say which property this engine lacks
+    except Exception as error:
         raise RuntimeError(f"{type(obj).__name__}.{name} could not be set ({error}); "
                            "import with KERBSIDE_GROUND_RVT=0 and report the engine version") from error
 
@@ -936,7 +936,7 @@ def place_volumes(actors, textures: dict, corner, size) -> list:
         _set(component, "virtual_texture", texture)
         try:
             volume.set_editor_property("is_spatially_loaded", False)
-        except Exception:  # noqa: BLE001 -- not a World Partition map: always loaded anyway
+        except Exception:
             pass
         placed.append(volume)
     return placed
