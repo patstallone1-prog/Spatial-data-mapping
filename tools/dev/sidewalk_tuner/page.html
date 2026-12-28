@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sidewalk editor</title>
+<style>
+  /* Neutral greys only: a tinted page would lie about the concrete's own warmth. */
+  :root { --bg: #2b2b2b; --panel: #353535; --line: #4a4a4a; --ink: #f1f1f1; --soft: #bdbdbd; --mark: #ffffff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) 372px; background: var(--bg); color: var(--ink);
+    font: 14px/1.35 -apple-system, "Helvetica Neue", Arial, sans-serif; }
+  #stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; cursor: grab; touch-action: none; }
+  #stage:active { cursor: grabbing; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .tag { position: absolute; top: 14px; padding: 5px 10px; background: rgb(0 0 0 / .62); border-radius: 4px; font-size: 13px; pointer-events: none; white-space: nowrap; }
+  #tagGame { transform: translateX(-100%); margin-left: -10px; }
+  #tagYours { margin-left: 10px; }
+  #cut { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; pointer-events: none; }
+  #views { position: absolute; left: 14px; bottom: 14px; display: flex; gap: 6px; flex-wrap: wrap; }
+  #loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--soft); padding: 20px; text-align: center; }
+  [hidden] { display: none !important; }
+  #trouble { position: absolute; inset: auto 14px 60px; padding: 10px 14px; background: #6b1d1d; border-radius: 4px; white-space: pre-wrap; max-height: 50%; overflow: auto; }
+  aside { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  header { padding: 16px 18px 12px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 18px; margin: 0 0 4px; font-weight: 650; }
+  header p { margin: 0 0 10px; color: var(--soft); font-size: 13px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  button, input[type=text] { font: inherit; font-size: 13px; color: var(--ink); background: #454545; border: 1px solid #5a5a5a; border-radius: 4px; padding: 5px 10px; }
+  button { cursor: pointer; } button:hover { background: #525252; }
+  input[type=text] { flex: 1; min-width: 0; background: #2b2b2b; }
+  :focus-visible { outline: 2px solid var(--mark); outline-offset: 2px; }
+  #controls { overflow-y: auto; flex: 1; padding: 0 18px 24px; }
+  section { border-bottom: 1px solid var(--line); padding: 14px 0 12px; }
+  section h2 { font-size: 15px; margin: 0; font-weight: 650; flex: 1; }
+  .head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .head button { padding: 2px 8px; font-size: 12px; }
+  .switch { appearance: none; width: 36px; height: 20px; border-radius: 10px; background: #1f1f1f; border: 1px solid #6a6a6a; position: relative; margin: 0; cursor: pointer; flex: none; }
+  .switch::after { content: ""; position: absolute; width: 14px; height: 14px; left: 2px; top: 2px; border-radius: 50%; background: #9a9a9a; }
+  .switch:checked { background: #e6e6e6; } .switch:checked::after { left: 18px; background: #2b2b2b; }
+  section.off .s { opacity: .4; }
+  .s { padding: 6px 0; }
+  .s label { display: flex; justify-content: space-between; gap: 8px; }
+  .s output { font-variant-numeric: tabular-nums; color: var(--soft); }
+  .s.moved output { color: var(--ink); font-weight: 650; }
+  .bar { position: relative; }
+  input[type=range] { width: 100%; margin: 4px 0 0; accent-color: #e6e6e6; height: 20px; display: block; }
+  .ends { display: flex; justify-content: space-between; color: var(--soft); font-size: 12px; }
+  .bar i { position: absolute; bottom: -1px; width: 2px; height: 5px; background: #cfcfcf; pointer-events: none; }
+  #said { min-height: 18px; margin-top: 8px; color: var(--soft); font-size: 13px; }
+  #looks:not(:empty) { margin-top: 8px; }
+  #looks span { display: inline-flex; } #looks button:first-child { border-radius: 4px 0 0 4px; } #looks button:last-child { border-radius: 0 4px 4px 0; border-left: 0; padding: 5px 8px; }
+  @media (max-width: 820px) { body { grid-template-columns: 1fr; grid-template-rows: 44vh 1fr; } aside { border-left: 0; } }
+</style>
+<div id="stage">
+  <canvas id="c"></canvas>
+  <div id="cut" hidden></div><div class="tag" id="tagGame" hidden>In the game now</div><div class="tag" id="tagYours" hidden>Yours</div>
+  <div id="loading">Getting the sidewalk ready. The first time takes a few seconds.</div>
+  <div id="views"></div><div id="trouble" hidden></div>
+</div>
+<aside>
+  <header>
+    <h1>Sidewalk editor</h1>
+    <p>Looks only. The squares' size, layout and height are locked. The small tick under a slider is the game's setting now.</p>
+    <div class="row"><input type="text" id="name" placeholder="Name this look" aria-label="Name this look" maxlength="40"><button id="keep">Keep it</button><button id="reset">Reset all</button></div>
+    <div class="row" id="looks"></div>
+    <div id="said" role="status"></div>
+  </header>
+  <div id="controls"></div>
+</aside>
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const trouble = (text) => { $("trouble").hidden = false; $("trouble").textContent = text; };
+const data = await (await fetch("/data")).json();
+
+// How it is looked at: kept in this browser, never part of a look.
+const VIEW = [
+  { key: "split", label: "Game now against yours", low: "all yours", high: "all the game's", min: 0, max: 1, step: 0.005, game: 0 },
+  { key: "sun", label: "Sun height", low: "low", high: "overhead", min: 8, max: 88, step: 1, game: 48 },
+  { key: "side", label: "Sun direction", low: "left", high: "right", min: -180, max: 180, step: 1, game: 125 },
+  { key: "cloud", label: "Shade", low: "full sun", high: "all shade", min: 0, max: 1, step: 0.01, game: 0 },
+  { key: "expose", label: "Picture brightness", low: "dark", high: "bright", min: 0.4, max: 1.8, step: 0.01, game: 1 },
+  { key: "high", label: "Eye height (m)", low: "ground", high: "up in the air", min: 0.25, max: 14, step: 0.05, game: 2.4 },
+  { key: "tilt", label: "Look down", low: "ahead", high: "straight down", min: 5, max: 90, step: 0.5, game: 33 },
+  { key: "turn", label: "Look left or right", low: "left", high: "right", min: -180, max: 180, step: 1, game: 14 },
+  { key: "along", label: "Move along the street (m)", low: "back", high: "on", min: 0, max: 200, step: 0.1, game: 4 },
+  { key: "zoom", label: "Zoom", low: "wide", high: "close", min: 0.6, max: 5, step: 0.05, game: 1 },
+];
+const SPOTS = {
+  "Standing": { high: 2.4, tilt: 33, turn: 14, zoom: 1 }, "Down the street": { high: 1.7, tilt: 12, turn: 8, zoom: 1 },
+  "At your feet": { high: 1.6, tilt: 68, turn: 0, zoom: 1.2 }, "Close up": { high: 0.7, tilt: 60, turn: 0, zoom: 1.4 }, "From above": { high: 11, tilt: 90, turn: 0, zoom: 1 },
+};
+const now = Object.fromEntries(data.sliders.map((s) => [s.key, s.game])), view = Object.fromEntries(VIEW.map((s) => [s.key, s.game])), off = new Set();
+const took = (values, target, defs) => { for (const s of defs) if (Number.isFinite(values?.[s.key])) target[s.key] = Math.min(s.max, Math.max(s.min, values[s.key])); };
+let looks = data.looks;
+took(looks.current?.values, now, data.sliders); (looks.current?.off || []).forEach((g) => off.add(g));
+try { took(JSON.parse(localStorage.getItem("sidewalk-view")), view, VIEW); } catch {}
+
+// ---- the picture
+const gl = $("c").getContext("webgl2", { antialias: false, preserveDrawingBuffer: true });
+if (!gl) trouble("This browser has no WebGL 2, which the picture needs.");
+const names = data.sliders.map((s) => s.key);
+const FRAG = `#version 300 es
+precision highp float; precision highp int; precision highp sampler2D;
+#define saturate(x) clamp(x, 0.0, 1.0)
+uniform float u[${names.length}], g[${names.length}];
+uniform vec2 size; uniform vec3 eye, sunDir; uniform mat3 cam; uniform float split, cloud, expose, lens;
+uniform sampler2D stone, stoneN, tar, tarN, grass;
+out vec4 frag;
+${names.map((k, i) => `#define K_${k} u[${i}]\n#define G_${k} g[${i}]`).join("\n")}
+${data.game}
+${data.tuned}
+// A street's edge as the game lays it: walk x 0..4 squares, its kerb, the strip, the road. Fixed.
+const float SQ = 0.9144, WALK = 4.0 * 0.9144, KERB = 4.0 * 0.9144 + 0.15, STRIP = 4.0 * 0.9144 + 0.15 + 0.45, DROP = 0.15;
+vec3 ray(vec2 at) { return cam * normalize(vec3((at - 0.5 * size) / size.y * lens, -1.0)); }
+vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
+// GRAIN_HLSL's blend: the photograph and a second, turned, larger sampling over its mean.
+vec3 grain(sampler2D pic, vec2 p, vec2 dx, vec2 dy, float tile, vec3 mean, float much) {
+  vec2 a = p / tile, ax = dx / tile, ay = dy / tile; mat2 R = mat2(0.8, -0.6, 0.6, 0.8);
+  vec3 c = lin(textureGrad(pic, a, ax, ay).rgb), c2 = lin(textureGrad(pic, R * a * 0.37 + 0.31, R * ax * 0.37, R * ay * 0.37).rgb), m = max(mean, 0.02);
+  return mix(vec3(1.0), clamp(mix(c, c * (c2 / m), 0.35) / m, 0.0, 2.5), much);
+}
+vec3 facing(sampler2D bump, vec2 p, vec2 dx, vec2 dy, float tile, float hard) {
+  vec3 r = textureGrad(bump, p / tile, dx / tile, dy / tile).rgb * 2.0 - 1.0;
+  return normalize(vec3(r.r * hard, max(r.b, 0.2), -r.g * hard));
+}
+vec3 lit(vec3 c, vec3 n, float rough, vec3 toEye) {
+  float up = 0.5 + 0.5 * n.y, sun = max(dot(n, sunDir), 0.0) * (1.0 - cloud);
+  vec3 h = normalize(sunDir + toEye); float a = rough * rough, a2 = a * a, nh = max(dot(n, h), 0.0), d = nh * nh * (a2 - 1.0) + 1.0;
+  float shine = 0.04 * a2 / (3.1416 * d * d) * 0.6 + 0.0;
+  vec3 warm = mix(vec3(1.0, 0.62, 0.34), vec3(1.0, 0.82, 0.60), smoothstep(0.1, 0.6, sunDir.y));
+  vec3 sky = mix(vec3(0.50, 0.44, 0.38), vec3(0.62, 0.72, 0.84), up) * 0.50;
+  float gloss = 0.04 * pow(1.0 - max(dot(n, toEye), 0.0), 4.0) * (1.0 - rough) * 4.0;
+  return (c + shine * 3.1416) * warm * 2.9 * sun + (c + gloss) * sky;
+}
+vec3 tone(vec3 x) { x *= 0.57 * expose; return pow(saturate((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)), vec3(1.0 / 2.2)); }
+const vec3 STONE = vec3(0.286, 0.249, 0.173), TAR = vec3(0.191);
+vec3 scene(vec2 at, bool mine) {
+  vec3 d = ray(at), dX = ray(at + vec2(1.0, 0.0)), dY = ray(at + vec2(0.0, 1.0));
+  vec3 air = mix(vec3(0.80, 0.86, 0.92), vec3(0.34, 0.55, 0.86), saturate(d.y * 2.2)) * (1.0 - 0.3 * cloud);
+  if (d.y > -0.004) return air;
+  float t = -eye.y / d.y; vec3 p = eye + d * t, n = vec3(0.0, 1.0, 0.0), c; float level = 0.0, rough = 0.88;
+  bool face = false;
+  if (p.x > KERB) {
+    level = -DROP; t = (level - eye.y) / d.y; p = eye + d * t;
+    if (p.x < KERB && eye.x > KERB) { t = (KERB - eye.x) / d.x; p = eye + d * t; face = true; }
+  }
+  vec2 q = p.xz, qx, qy;
+  if (face) { q = p.zy; qx = vec2(t / size.y * lens); qy = qx; }
+  else { qx = (eye + dX * ((level - eye.y) / min(dX.y, -1e-4))).xz - q; qy = (eye + dY * ((level - eye.y) / min(dY.y, -1e-4))).xz - q; }
+  vec2 px = max(abs(qx) + abs(qy), vec2(1e-5));
+  float detail = mine ? K_detail : G_detail, tile = (mine ? K_grainsize : G_grainsize) * 0.01, relief = mine ? K_relief : G_relief;
+  if (!face && p.x < 0.0) {
+    c = lin(textureGrad(grass, q / 2.0, qx / 2.0, qy / 2.0).rgb) * vec3(0.62, 0.95, 0.34) * 1.1; rough = 0.95;
+  } else if (face || p.x < KERB) {
+    // The walk itself, or its kerb (one plain pour, which no slider changes).
+    bool walk = !face && p.x < WALK;
+    if (walk) {
+      vec2 uv = q / SQ + 400.0; float dull = 1.0 - (mine ? K_rough : G_rough);
+      c = mine ? tuned(uv, vec2(0.0), vec3(1.0), dull, vec3(q * 100.0 + 9000.0, 0.0), vec3(0.0, 0.0, 1.0), 1.0, px, rough)
+               : game(uv, vec2(0.0), vec3(1.0), dull, vec3(q * 100.0 + 9000.0, 0.0), vec3(0.0, 0.0, 1.0), 1.0, px, rough);
+    } else { c = pow(0.665 * vec3(1.075, 0.995, 0.85), vec3(2.2)) * 0.74 * 0.93; detail = 1.0; tile = 2.4; relief = 0.6; }
+    c *= grain(stone, q, qx, qy, tile, STONE, detail);
+    n = face ? vec3(1.0, 0.0, 0.0) : facing(stoneN, q, qx, qy, tile, relief);
+  } else if (p.x < STRIP) {
+    c = pow(0.665 * vec3(1.075, 0.995, 0.85), vec3(2.2)) * 0.74 * 0.42 * grain(stone, q, qx, qy, 2.4, STONE, 1.0);
+    n = facing(stoneN, q, qx, qy, 2.4, 0.9);
+  } else {
+    c = vec3(0.052, 0.050, 0.047) * grain(tar, q, qx, qy, 3.2, TAR, 1.0); n = facing(tarN, q, qx, qy, 3.2, 0.9);
+  }
+  vec3 seen = lit(c, n, rough, -d);
+  if (level < 0.0 && !face) { // the kerb's own shadow on the strip
+    float far = DROP * -sunDir.x / max(sunDir.y, 0.05);
+    seen = mix(seen, lit(c, n, rough, -d) * 0.25, (1.0 - smoothstep(far - 0.01, far + 0.01, p.x - KERB)) * step(0.001, far) * (1.0 - cloud));
+  }
+  return mix(seen, air * 1.4, 1.0 - exp(-max(t - 25.0, 0.0) * 0.012));
+}
+void main() {
+  bool mine = gl_FragCoord.x >= split * size.x; vec3 sum = vec3(0.0);
+  for (int i = 0; i < 4; i++) sum += tone(scene(gl_FragCoord.xy + vec2(i & 1, i >> 1) * 0.5 - 0.25, mine));
+  frag = vec4(sum * 0.25, 1.0);
+}`;
+const build = (type, text) => { const s = gl.createShader(type); gl.shaderSource(s, text); gl.compileShader(s); return s; };
+const prog = gl.createProgram();
+const parts = [build(gl.VERTEX_SHADER, "#version 300 es\nvoid main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }"), build(gl.FRAGMENT_SHADER, FRAG)];
+parts.forEach((s) => gl.attachShader(prog, s)); gl.linkProgram(prog);
+// (Compiled off to the side where the browser can, so the page is not stuck meanwhile.)
+const side = gl.getExtension("KHR_parallel_shader_compile");
+while (side && !gl.getProgramParameter(prog, side.COMPLETION_STATUS_KHR)) await new Promise((go) => setTimeout(go, 50));
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) trouble("The picture could not be made:\n" + parts.map((s) => gl.getShaderInfoLog(s)).join("\n") + gl.getProgramInfoLog(prog));
+gl.useProgram(prog); gl.bindVertexArray(gl.createVertexArray());
+const at = (n) => gl.getUniformLocation(prog, n);
+const sharp = gl.getExtension("EXT_texture_filter_anisotropic");
+const picture = async (unit, slot, file) => {
+  const pic = new Image(); pic.src = "/tex/" + file; await pic.decode();
+  gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pic); gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  if (sharp) gl.texParameteri(gl.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+  gl.uniform1i(at(slot), unit);
+};
+await Promise.all([["stone", "concrete-color.jpg"], ["stoneN", "concrete-normal.jpg"], ["tar", "asphalt-color.jpg"], ["tarN", "asphalt-normal.jpg"], ["grass", "lawn-color.jpg"]].map((a, i) => picture(i, ...a)));
+
+gl.uniform1fv(at("g"), data.sliders.map((s) => s.game));
+const inUse = () => data.sliders.map((s) => off.has(s.group) ? s.off : now[s.key]);
+let asked = false;
+function draw() {
+  asked = false;
+  const c = $("c"), k = Math.min(window.devicePixelRatio || 1, 2), w = Math.max(1, Math.round(c.clientWidth * k)), h = Math.max(1, Math.round(c.clientHeight * k)), rad = Math.PI / 180;
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  gl.viewport(0, 0, w, h);
+  const a = view.turn * rad, b = view.tilt * rad, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+  const right = [ca, 0, sa], back = [-sa * cb, sb, ca * cb], up = [sa * sb, cb, -ca * sb]; // looks along -z, turned right, tipped down
+  gl.uniformMatrix3fv(at("cam"), false, [...right, ...up, ...back]);
+  gl.uniform3f(at("eye"), 1.9, view.high, -view.along);
+  const e = view.sun * rad, s = view.side * rad;
+  gl.uniform3f(at("sunDir"), Math.sin(s) * Math.cos(e), Math.sin(e), -Math.cos(s) * Math.cos(e));
+  gl.uniform2f(at("size"), w, h); gl.uniform1f(at("lens"), 1.15 / view.zoom);
+  gl.uniform1f(at("split"), view.split); gl.uniform1f(at("cloud"), view.cloud); gl.uniform1f(at("expose"), view.expose);
+  gl.uniform1fv(at("u"), inUse());
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  const x = view.split * 100 + "%", cutting = view.split > 0.005 && view.split < 0.995;
+  for (const id of ["cut", "tagGame", "tagYours"]) { $(id).style.left = x; $(id).hidden = !cutting; }
+}
+const redraw = () => { if (!asked) { asked = true; requestAnimationFrame(draw); } };
+new ResizeObserver(redraw).observe($("stage"));
+
+// ---- keeping it
+const said = (t) => { $("said").textContent = t; };
+async function send(body) {
+  try {
+    const r = await fetch("/look", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) throw 0; looks = await r.json(); return true;
+  } catch { said("Not saved: the editor's little server has stopped. Ask Claude to start it again."); return false; }
+}
+let wait;
+const saveSoon = () => { clearTimeout(wait); wait = setTimeout(async () => { if (await send({ name: "current", values: now, off: [...off] })) said("Saved. Tell Claude “put this look in the game” when you like it."); }, 400); };
+const viewSoon = () => { try { localStorage.setItem("sidewalk-view", JSON.stringify(view)); } catch {} };
+
+// ---- the sliders
+const redo = [];
+const show = (v, s) => s.step >= 1 ? v.toFixed(0) : v.toFixed(s.step >= 0.05 ? 2 : s.step >= 0.005 && s.step !== 0.002 ? 2 + (s.step < 0.01 ? 1 : 0) : 3);
+function slider(s, target, changed) {
+  const box = document.createElement("div"); box.className = "s";
+  box.innerHTML = `<label for="k-${s.key}"><span></span><output></output></label><div class="bar"><input type="range" id="k-${s.key}" min="${s.min}" max="${s.max}" step="${s.step}"><i></i></div><div class="ends"><span></span><span></span></div>`;
+  const input = box.querySelector("input"), out = box.querySelector("output"), ends = box.querySelectorAll(".ends span"), share = (s.game - s.min) / (s.max - s.min);
+  box.querySelector("label span").textContent = s.label; ends[0].textContent = s.low; ends[1].textContent = s.high;
+  box.querySelector("i").style.left = `calc(${share * 100}% + ${(8 - 16 * share).toFixed(1)}px)`;
+  const put = () => { input.value = target[s.key]; out.textContent = show(target[s.key], s); box.classList.toggle("moved", Math.abs(target[s.key] - s.game) > s.step / 2); };
+  input.addEventListener("input", () => { target[s.key] = +input.value; put(); redraw(); changed(s); });
+  input.title = "Double-click for the game's setting"; input.addEventListener("dblclick", () => { target[s.key] = s.game; put(); redraw(); changed(s); });
+  redo.push(put); put(); return box;
+}
+function group(name, defs, target, changed, canSwitch) {
+  const sec = document.createElement("section"), head = document.createElement("div"); head.className = "head";
+  const h = document.createElement("h2"); h.textContent = name; head.append(h);
+  const back = document.createElement("button"); back.textContent = "Reset"; back.setAttribute("aria-label", `Reset ${name}`);
+  let sw;
+  const mark = () => { sec.classList.toggle("off", off.has(name)); if (sw) sw.checked = !off.has(name); };
+  back.onclick = () => { for (const s of defs) target[s.key] = s.game; off.delete(name); refresh(); changed(); }; head.append(back);
+  if (canSwitch) {
+    sw = document.createElement("input"); sw.type = "checkbox"; sw.className = "switch"; sw.setAttribute("aria-label", `${name} on or off`);
+    sw.onchange = () => { sw.checked ? off.delete(name) : off.add(name); mark(); redraw(); changed(); }; head.append(sw);
+  }
+  redo.push(mark); mark(); sec.append(head, ...defs.map((s) => slider(s, target, (d) => { if (d && off.has(name)) { off.delete(name); mark(); } changed(); })));
+  $("controls").append(sec);
+}
+const refresh = () => { redo.forEach((f) => f()); redraw(); listLooks(); };
+group("Compare", VIEW.slice(0, 1), view, viewSoon, false);
+for (const name of new Set(data.sliders.map((s) => s.group))) group(name, data.sliders.filter((s) => s.group === name), now, saveSoon, !data.always.includes(name));
+group("Your view (not saved in the look)", VIEW.slice(1), view, viewSoon, false);
+function listLooks() {
+  $("looks").replaceChildren(...Object.keys(looks).filter((n) => n !== "current").map((n) => {
+    const s = document.createElement("span"), go = document.createElement("button"), x = document.createElement("button");
+    go.textContent = n; x.textContent = "×"; x.setAttribute("aria-label", `Remove ${n}`);
+    go.onclick = () => { for (const d of data.sliders) now[d.key] = d.game; took(looks[n].values, now, data.sliders); off.clear(); looks[n].off.forEach((g) => off.add(g)); refresh(); saveSoon(); };
+    x.onclick = async () => { if (await send({ name: n, values: null })) listLooks(); }; s.append(go, x); return s;
+  }));
+}
+$("keep").onclick = async () => {
+  const n = $("name").value.trim() || `Look ${Object.keys(looks).filter((k) => k !== "current").length + 1}`;
+  if (n === "current") return said("Pick another name.");
+  if (await send({ name: n, values: now, off: [...off] })) { $("name").value = ""; said(`Kept as “${n}”.`); listLooks(); }
+};
+$("reset").onclick = () => { for (const s of data.sliders) now[s.key] = s.game; off.clear(); refresh(); saveSoon(); };
+for (const [n, v] of Object.entries(SPOTS)) { const b = document.createElement("button"); b.textContent = n; b.onclick = () => { Object.assign(view, v); refresh(); viewSoon(); }; $("views").append(b); }
+
+// Drag to look round, wheel to go along.
+let held = null; const stage = $("stage"), clampTo = (k, v) => { const s = VIEW.find((d) => d.key === k); view[k] = Math.min(s.max, Math.max(s.min, v)); };
+stage.addEventListener("pointerdown", (e) => { if (e.target.tagName === "BUTTON") return; held = [e.clientX, e.clientY]; stage.setPointerCapture(e.pointerId); });
+stage.addEventListener("pointermove", (e) => { if (!held) return; clampTo("turn", view.turn - (e.clientX - held[0]) * 0.15 / view.zoom); clampTo("tilt", view.tilt - (e.clientY - held[1]) * 0.12 / view.zoom); held = [e.clientX, e.clientY]; refresh(); viewSoon(); });
+for (const t of ["pointerup", "pointercancel"]) stage.addEventListener(t, () => { held = null; });
+stage.addEventListener("wheel", (e) => { e.preventDefault(); clampTo("along", view.along - e.deltaY * 0.006); refresh(); viewSoon(); }, { passive: false });
+listLooks(); redraw(); $("loading").remove();
+window.sidewalkEditor = { now, view, off, refresh, draw, gl, sliders: data.sliders };
+</script>
+</html>
