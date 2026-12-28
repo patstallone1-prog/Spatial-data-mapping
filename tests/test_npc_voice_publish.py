@@ -106,4 +106,5 @@ def test_the_pages_part_alone_a_pack_to_try_with_and_the_rest_after_a_break(tmp_
     run()
     assert sorted(sent) == sorted(f"{n}.{e}" for n in names for e in ("json", "webm")), "what went before is not sent again"
     out = json.loads((docs / "npc-voices.json").read_text())
-    assert out["ul"] is False and "/voices/" in out["base"]
+    assert out["ul"] is False and out["base"].startswith("/store/voices/"), "by the site's own address"
+    assert out["origin"].startswith("https://") and out["origin"].endswith(out["base"].removeprefix("/store"))

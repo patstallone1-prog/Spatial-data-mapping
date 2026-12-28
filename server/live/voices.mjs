@@ -40,6 +40,7 @@ export class LocalVoices {
   //: joined here, or the bar would lay them over ours when they come.
   over(published, part = null) {
     if (published?.parts && part) { const { parts, ...whole } = published; published = { ...whole, packs: parts.flatMap((name) => part(name)?.packs || []) }; }
+    if (published?.origin) published = { ...published, base: published.origin };          // (its ``base`` is the site's own way to the store)
     // (Put in the store for the page alone, tools/npc-voices/publish.py --page-only: what is not on this machine is as if it
     // were not recorded, so its words are shown, and nobody asks the store for a sound it has not got.)
     if (published?.ul === false) {

@@ -154,15 +154,17 @@ def main() -> None:
 
     with futures.ThreadPoolExecutor(4) as pool:
         total = sum(pool.map(put, files))
-    index["base"] = f"{args.origin}/voices/{build}/"
+    # (The page asks its own site, which passes it on: from the store's own address Chrome gets no cross-origin header, for the
+    # "priority" it sends (src/smc/cloud/site.py). The live sidecar has no site, and takes ``origin``.)
+    index["base"], index["origin"] = f"/store/voices/{build}/", f"{args.origin}/voices/{build}/"
     if args.first:
-        print("\n".join(f"{index['base']}{f.name}" for f in files))
+        print("\n".join(f"{index['origin']}{f.name}" for f in files))
         return
     if args.page_only:
         index["ul"] = False          # (nobody asks for them: server/live/voices.mjs)
     write_index(index, INDEX)
     WAITING.write_text("{}\n")
-    print(f"published {len(packs)} packs, {len(files)} files, {total / 1e6:.0f} MB at {index['base']}")
+    print(f"published {len(packs)} packs, {len(files)} files, {total / 1e6:.0f} MB at {index['origin']}")
 
 
 if __name__ == "__main__":

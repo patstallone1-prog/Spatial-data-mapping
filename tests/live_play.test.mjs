@@ -99,19 +99,19 @@ test("a line someone says is served as its samples, cut from its voice's pack", 
 test("a store without Unreal's samples: said once, silent, and nobody asks it again; the packs on this machine are heard", async () => {
   const { LiveSidecar } = await import("../server/live/serve.mjs"), { LocalVoices } = await import("../server/live/voices.mjs"), was = globalThis.fetch, asked = [], said = [], log = (m) => said.push(m);
   const pack = (name, ids) => ({ name, voice: "m_x", ids, at: ids.flatMap((_, i) => [i, 0.5]) }), voices = { m_x: { sex: "m" } }, dir = fs.mkdtempSync(join(tmpdir(), "voices-"));
-  const published = { own: true, base: "http://voices.test/v/", voices, parts: ["a.json", "b.json"] }, part = (n) => ({ packs: [n === "a.json" ? pack("p.0", ["one"]) : pack("p.1", ["two"])] });
+  const published = { own: true, base: "/store/voices/v/", origin: "http://voices.test/v/", voices, parts: ["a.json", "b.json"] }, part = (n) => ({ packs: [n === "a.json" ? pack("p.0", ["one"]) : pack("p.1", ["two"])] });
   globalThis.fetch = async (url) => { asked.push(String(url)); return new Response("", { status: 403 }); };
   try {
     // (The index says so: as if they were not recorded, so the words are shown.)
     const none = new LocalVoices(join(dir, "nothing"), log), bare = none.over({ ...published, ul: false }, part); none.over({ ...published, ul: false }, part);
-    assert.deepEqual([bare.packs, bare.parts], [[], undefined]); assert.equal(said.filter((m) => /no sound for Unreal/.test(m)).length, 1);
+    assert.deepEqual([bare.packs, bare.parts, bare.base], [[], undefined, published.origin]); assert.equal(said.filter((m) => /no sound for Unreal/.test(m)).length, 1);
     assert.deepEqual(none.over(published, part).packs.map((p) => p.name), ["p.0", "p.1"], "a long index whole, where the store has them");
     // (Packs here win over the parts of the index, which used to come after them.)
     fs.writeFileSync(join(dir, "npc-voices.json"), JSON.stringify({ own: true, voices, packs: [pack("p.0", ["one"])] })); fs.writeFileSync(join(dir, "p.0.ul"), Buffer.alloc(12_000, 5));
     const V = new LocalVoices(dir, log); assert.deepEqual(V.over(published, part).packs.map((p) => p.name), ["p.0", "p.1", "here~p.0"]); assert.deepEqual(V.over({ ...published, ul: false }, part).packs.map((p) => p.name), ["here~p.0"]);
     // (It does not say so: found out by asking, once for a pack, and told once.)
     said.length = 0; const S = new LiveSidecar({ log }); S.voices = V;
-    S.city = { play: { says: [["p.7", 0], ["p.7", 1], ["p.8", 0], ["here~p.0", 0]].map(([name, offset], n) => ({ n, pack: name, offset, length: 0.5 })), bar: { state: { store: published.base } } } };
+    S.city = { play: { says: [["p.7", 0], ["p.7", 1], ["p.8", 0], ["here~p.0", 0]].map(([name, offset], n) => ({ n, pack: name, offset, length: 0.5 })), bar: { state: { store: V.over(published, part).base } } } };
     for (const n of [0, 1, 0, 2, 2]) assert.equal(await S.voice(n), null);
     assert.deepEqual(asked, ["http://voices.test/v/p.7.ul", "http://voices.test/v/p.8.ul"]); assert.equal(said.length, 1, said.join()); assert.equal((await S.voice(3)).length, 12_000);
   } finally { globalThis.fetch = was; fs.rmSync(dir, { recursive: true }); }
