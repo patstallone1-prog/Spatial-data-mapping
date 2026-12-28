@@ -58,9 +58,10 @@ scene.traverse((o) => {
 });
 const mb = (n) => Math.round(n / 1048576);
 const list = (map, by, n = 40) => [...map.entries()].sort((a, b) => b[1][by] - a[1][by]).slice(0, n).map(([k, v]) => `${k}: page ${mb(v.js)} card ${mb(v.gpu + v.tex)} MB, ${v.n}`);
+let packLeft = null; try { packLeft = (await import(performance.getEntriesByType("resource").find((e) => /recoverable-geometry\.mjs/.test(e.name)).name)).packingLeft?.() ?? null; } catch {}
 const heap = performance.memory?.usedJSHeapSize || 0;
 let agent = null; try { agent = await Promise.race([performance.measureUserAgentSpecificMemory?.(), kb.sleep(20000)]); } catch {}
 return { heapMB: mb(heap), totalMB: mb(performance.memory?.totalJSHeapSize || 0), sceneMB: Object.fromEntries(Object.entries(sum).map(([k, v]) => [k, k === "geometries" ? v : mb(v)])),
   kinds: Object.fromEntries(Object.entries(kinds).sort((a, b) => b[1][0] - a[1][0]).slice(0, 24).map(([k, v]) => [k, v.map(mb)])),
   owners: list(top, "js"), surfaces: list(surfaces, "js", 50), onCard: list(top, "gpu", 25), textures: list(texOwners, "tex", 30),
-  worst: worst.sort((a, b) => b[0] - a[0]).slice(0, 40), packing: window.kerbsideStaticGeometry?.(), cells: window.kerbsideStreaming?.(), agent: agent && mb(agent.bytes || 0) };
+  worst: worst.sort((a, b) => b[0] - a[0]).slice(0, 40), packing: window.kerbsideStaticGeometry?.(), packLeft, cells: window.kerbsideStreaming?.(), agent: agent && mb(agent.bytes || 0) };

@@ -48,6 +48,32 @@ def test_recoverable_geometry_preserves_exact_bits_across_reuploads_and_updates(
     subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT, check=True)
 
 
+def test_a_busy_page_sends_many_buffers_at_once_but_no_more_than_its_share_of_memory():
+    script = r'''
+      import assert from 'node:assert/strict';
+      import * as codec from './docs/vendor/fflate-0.8.2.mjs';
+      const sent=[]; let answer;
+      globalThis.Worker=class{constructor(){answer=(m)=>this.onmessage({data:{id:m.id,out:codec.deflateSync(m.bytes,{level:1})}});}postMessage(m){sent.push(m);}};
+      const {makeRecoverable,useCompressionWorker,packingLeft}=await import('./docs/recoverable-geometry.mjs');
+      useCompressionWorker('w.mjs');
+      const settle=()=>new Promise(r=>setTimeout(r,120));
+      const make=(n)=>{const a={array:new Float32Array(n).fill(3),version:0,onUploadCallback(){},onUpload(f){this.onUploadCallback=f;return this;}};makeRecoverable(a,codec,{uploaded:true});return a;};
+      const small=Array.from({length:60},()=>make(5000)); await settle();
+      assert.equal(sent.length,60);                       // not four, with none of them answered yet
+      const twice=small[0]; twice.array[1]=9; twice.version++; twice.onUploadCallback(); await settle();
+      assert.equal(sent.length,61);                       // on its way twice, before and after an edit
+      for(const m of sent.splice(0))answer(m); await settle();
+      assert.equal(packingLeft().bytesInFlight,0); assert.equal(packingLeft().waiting,0);
+      assert.ok(small.every(a=>a.recoverableHeld<a.recoverableLength*4)); assert.equal(twice.array[1],9);
+      const large=Array.from({length:10},()=>make(3<<20)); await settle();   // 12 MB each
+      assert.equal(sent.length,4); assert.ok(packingLeft().bytesInFlight<=60*1048576);
+      while(sent.length){answer(sent.shift());await settle();}
+      assert.ok(large.every(a=>a.recoverableHeld<a.recoverableLength*4)); assert.equal(packingLeft().bytesInFlight,0);
+      process.exit(0);
+    '''
+    subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT, check=True)
+
+
 def test_vendored_codec_hash_and_all_region_recovery_assets():
     manifest = json.loads((ROOT / "docs/vendor/manifest.json").read_text())["fflate"]
     assert hashlib.sha256((ROOT / "docs/vendor" / manifest["file"]).read_bytes()).hexdigest() == manifest["sha256"]
