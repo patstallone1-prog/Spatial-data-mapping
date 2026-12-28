@@ -89,6 +89,12 @@ def keep(file: Path, content: Path, kept: Path) -> int:
 # ---- in the editor ------------------------------------------------------------------------
 
 
+def has_notes(asset) -> bool:
+    """The importer's own notes. (Unreal gives every model a small empty note of its plain kind when it is read in: not that.)"""
+    noted = asset.get_editor_property("asset_import_data")
+    return noted is not None and type(noted).__name__ != "AssetImportData"
+
+
 def settle(mesh, worn: list, room: bool = False) -> dict:
     """One model given what it wears (``worn``: a material or None, by slot); says what changed. Not saved here."""
     slots, given = list(mesh.get_editor_property("static_materials")), 0
@@ -96,7 +102,7 @@ def settle(mesh, worn: list, room: bool = False) -> dict:
         if material is not None and slot.get_editor_property("material_interface") != material:
             slot.set_editor_property("material_interface", material)
             given += 1
-    noted = mesh.get_editor_property("asset_import_data") is not None
+    noted = has_notes(mesh)
     if noted:
         mesh.set_editor_property("asset_import_data", None)
     if room and not unreal.KerbsideWorldLibrary.leave_out_light_shape(mesh, not given):
@@ -184,7 +190,7 @@ def main() -> dict:
         if look_only:
             slots = mesh.get_editor_property("static_materials")
             done["slots_given"] += sum(1 for s, m in zip(slots, worn, strict=False) if m and s.material_interface != m)
-            done["notes_off"] += int(mesh.get_editor_property("asset_import_data") is not None)
+            done["notes_off"] += int(has_notes(mesh))
             continue
         told = settle(mesh, worn, path in rooms)
         after = [[path_of(c.get_material(i)) for i in range(count)] for c in components]
@@ -197,7 +203,7 @@ def main() -> dict:
             write(mesh)
     for _, material in sorted(own.items()):
         done["own_worn"] += 1
-        if material.get_editor_property("asset_import_data") is None:
+        if not has_notes(material):
             continue
         done["notes_off"] += 1
         if not look_only:
