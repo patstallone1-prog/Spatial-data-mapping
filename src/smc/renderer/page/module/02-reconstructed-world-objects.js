@@ -1761,12 +1761,14 @@ NEAR_SURFACE.walkGrid ||= (() => {
   //: (the squares are read at world positions). A walk is kept once, however often its window is
   //: built again; a released region's walks go with it (g.forget).
   g.keys = new Set();
+  // (What works out the runs and the turns, fetched with the first walk; the squares are built once it is here.)
+  g.fetch = () => { g.asked ||= import(sharedAsset("walk-turns.mjs")).then((lib) => { g.lib = lib; g.soon(); }).catch((error) => console.warn("kerbside: the walks' squares were left as they lie", error)); };
   g.add = (points, edges = null) => {
     if (!points || points.length < 2) return;
     const realm = edges?.realm || null, last = points[points.length - 1];
     const key = `${realm?.id ?? 0}|${edges?.under ? 1 : 0}|${points.length}|${points[0][0].toFixed(2)},${points[0][1].toFixed(2)}|${last[0].toFixed(2)},${last[1].toFixed(2)}`;
     if (g.keys.has(key)) return;
-    g.keys.add(key);
+    g.keys.add(key); g.fetch();
     g.lines.push({ key, realm, c: points, left: edges?.left || null, right: edges?.right || null, street: edges?.street || 0, paved: edges?.paved || null, under: Boolean(edges?.under) });
     g.soon();
   };
@@ -1776,8 +1778,7 @@ NEAR_SURFACE.walkGrid ||= (() => {
   const REST = 12;
   g.soon = () => {
     if (g.timer) return;
-    g.timer = setTimeout(async () => {
-      try { g.lib ||= await import(sharedAsset("walk-turns.mjs")); } catch (error) { g.timer = 0; console.warn("kerbside: the walks' squares were left as they lie", error); return; }
+    g.timer = setTimeout(() => {
       const from = performance.now();
       g.timer = 0; g.build(); g.build_ms = performance.now() - from;
     }, Math.min(8000, Math.max(400, (g.build_ms || 0) * REST)));
@@ -1845,6 +1846,7 @@ NEAR_SURFACE.walkGrid ||= (() => {
     return out;
   };
   g.build = () => {
+    if (!g.lib) return;
     const lines = g.lines.map(placed);
     // The segments' ways and lengths, for the street grids (g.grids).
     const S = [];
