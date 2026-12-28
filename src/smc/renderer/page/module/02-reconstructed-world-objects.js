@@ -1470,10 +1470,10 @@ const NEAR_SURFACE = globalThis.__kerbsideNearSurface ||= {
     // feet along, rows across stretched to fit, counted from the property line: module 09 SLAB_M,
     // walkRowM), a groove in the same concrete that only its shadow darkens, and the broom's fine
     // striations across the walk.
-    sidewalk: { tile_m: 2.4, mean: [0.566, 0.532, 0.451], relief: 0.6, photo: "concrete", scored: "walk", slabs: 4, slab_m: 0.9144 },
+    sidewalk: { tile_m: 2.45, mean: [0.566, 0.532, 0.451], relief: 0.65, detail: 1.15, photo: "concrete", scored: "walk", slabs: 4, slab_m: 0.9144 },
     // A narrow walk (module 09 NARROW_SIDEWALK, a footway or a walk under 1.8 m) is poured and
     // finished the same way; its map repeats once a 2.75 m slab, so the squares are read at that.
-    "narrow-walk": { tile_m: 2.4, mean: [0.566, 0.532, 0.451], relief: 0.6, photo: "concrete", scored: "walk", slabs: 2.75 / 0.9144, slab_m: 0.9144 },
+    "narrow-walk": { tile_m: 2.45, mean: [0.566, 0.532, 0.451], relief: 0.65, detail: 1.15, photo: "concrete", scored: "walk", slabs: 2.75 / 0.9144, slab_m: 0.9144 },
     // The curb (Standard Plan 87,185: six inches across the top, a rounded nose, the street face
     // battered one in four) is the lip the walk's last squares stop at: the walk's own concrete
     // and colour and the same broom finish ("lip": the walk's marks without its joints), one long
@@ -1733,12 +1733,30 @@ NEAR_SURFACE.walkSquares ||= {
   // The kerb's top and face, and the gutter strip below them (waterworks, #b0a48f): one warm
   // concrete a shade tanner than the squares, so the edge reads apart (the owner, 2026-12-20).
   edge: { level: 0.665, tint: [1.075, 0.995, 0.85] },
-  kin: 0.55, kin_squares: 3.2, rough: [0.65, 0.9], median_kin: 0.85, warm: 0.03, worn: 0.07, joint_rough: 0.95,
+  kin: 0.55, kin_squares: 3.2, level: 1, joint: 0.48, soft_m: 0, rough: [0.65, 0.9], median_kin: 0.85, warm: 0.03, worn: 0.07, joint_rough: 0.95,
   // The weather over the walk: damp and wear in patches metres across (a value noise at two
   // scales), darkening by up to ``damp``; moss a faint green in the joints where it is damp.
   damp: 0.07, damp_m: [7, 23], moss: [0.93, 1.0, 0.9],
   // The curb's six-inch top (Standard Plan 87,185; module 08 KERB_LIP_M): no squares on it.
   lip_m: 0.1524,
+};
+//: The sidewalk's own numbers, over walkSquares' and concreteWeather's (which the kerbs, islands,
+//: aprons and the gutter strip keep): set by eye by the owner with the sidewalk editor
+//: (tools/dev/sidewalk_tuner, 2026-12-28). Older, greyer and a shade darker, few buff squares and
+//: those no lighter than the rest. Unreal's are the same numbers (tools/unreal/ground_setup.py
+//: SQUARES_HLSL; tests/sidewalk_look.test.mjs holds the two together).
+//: ``level``: the squares' light, times; ``joint``: how dark a joint is; ``soft_m``: its edge.
+NEAR_SURFACE.walkLook ||= {
+  squares: {
+    grey: { share: 0.81, lo: 0.57725, hi: 0.75275, tint: [1.05746, 1.0049, 0.89723] },
+    buff: { lo: 0.6025, hi: 0.7375, tint: [1.09143, 1.0049, 0.82469] },
+    kin: 0.54, warm: 0.01, level: 0.92, joint: 0.43, soft_m: 0.001, rough: [0.64, 0.89],
+  },
+  weather: {
+    tone: [1.1675, 0.7325], age: 0.34, grey_old: 0.33, blotch: 0.14, blotch_per_m: [2.762, 0.8857], spill: 0.13, spill_tint: [0.9458, 0.8917, 0.805],
+    joint_dirt: 0.23, square: 0.04, grime: [0.6, 0.22], dirt_most: 0.6565, sand_grain: 0.05, colour: 0.86,
+    spot: { cell_m: 0.42, r_m: [0.012, 0.034], share: [0.084, 0.4725], dark: 0.6 }, speck: { cell_m: 0.17, r_m: [0.004, 0.01], share: [0.105, 0.525], dark: 0.32 },
+  },
 };
 //: The way the squares run over the ground, and where they are counted from (docs/walk-turns.mjs, docs/190).
 //: Every walk ribbon (module 05 ``ribbon``) hands in its spine, its two edges and which edge is the kerb. Each
@@ -1923,15 +1941,16 @@ NEAR_SURFACE.walkGrid ||= (() => {
 //:   cracking lines a hair to a few millimetres wide, each its own route (concreteCracks)
 //:   aggregate the sand and stone showing, close to
 NEAR_SURFACE.concreteWeather ||= {
-  pour: [6, 4], tone: [1.1, 0.8], grey_old: 0.3,
-  blotch: 0.17, spill: 0.12, spill_tint: [0.95, 0.9, 0.82], pale: 0.05,
+  // (``age``: how old concrete is to begin with; ``dirt_most``: as dirty as it gets.)
+  pour: [6, 4], tone: [1.1, 0.8], age: -0.15, grey_old: 0.3, dirt_most: 0.62,
+  blotch: 0.17, blotch_per_m: [2.9, 0.93], spill: 0.12, spill_tint: [0.95, 0.9, 0.82], pale: 0.05,
   spot: { cell_m: 0.42, r_m: [0.012, 0.034], share: [0.08, 0.45], dark: 0.6 },
   speck: { cell_m: 0.17, r_m: [0.004, 0.01], share: [0.1, 0.5], dark: 0.32 },
   gutter: 0.2, gutter_m: 0.5, joint_dirt: 0.2, joint_dirt_m: 0.06,
   // Cracks (concreteCracks): how likely a crack crosses one side of a square, sound and worn
-  // concrete; the share of worn squares shattered; half a crack's width; how dark it is, and the
+  // concrete; the share of worn squares shattered; half a crack's width; how far it bends; how dark it is, and the
   // dirt either side of it.
-  crack: { share: [0.012, 0.165], shattered: 0.024, half_m: [0.0008, 0.003], dark: 0.8, stain: 0.22, stain_m: 0.024 },
+  crack: { share: [0.012, 0.165], shattered: 0.032, half_m: [0.00084, 0.00315], bend_m: [0.169, 0.039, 0.0117], dark: 0.8, stain: 0.32, stain_m: 0.024 },
   aggregate: 0.1,
   // Square to square (the owner's ask, 2026-12-20): each square a shade of its own either way
   // (``square``), some squares grimier than their neighbours (share above ``grime[0]`` of a hash,
@@ -2011,10 +2030,10 @@ vec2 kbCracks(vec2 id, vec2 at, vec2 ground, vec2 px, float slab, float hurt) {
   // Bent: a hand's breadth, a finger's, a grain's. (The widest bend eases off by a joint, so both
   // squares' lines come to it at the same place.)
   float inside = min(min(at.x, slab - at.x), min(at.y, slab - at.y));
-  vec2 q = at + 0.13 * smoothstep(0.0, 0.16, inside) * (vec2(kbCkN(ground * 4.7), kbCkN(ground * 4.7 + 19.7)) - 0.5)
-    + 0.03 * (vec2(kbCkN(ground * 19.0 + 3.3), kbCkN(ground * 19.0 + 41.9)) - 0.5)
-    + 0.009 * (vec2(kbCkN(ground * 83.0 + 7.1), kbCkN(ground * 83.0 + 57.3)) - 0.5);
-  float half_ = mix(${f(C.half_m[0])}, ${f(C.half_m[1])}, max(kbCkH(id + 307.0), broken)) * (0.45 + 1.1 * kbCkN(ground * 7.0 + 11.0));
+  vec2 q = at + ${C.bend_m[0]} * smoothstep(0.0, 0.16, inside) * (vec2(kbCkN(ground * 4.7), kbCkN(ground * 4.7 + 19.7)) - 0.5)
+    + ${C.bend_m[1]} * (vec2(kbCkN(ground * 19.0 + 3.3), kbCkN(ground * 19.0 + 41.9)) - 0.5)
+    + ${C.bend_m[2]} * (vec2(kbCkN(ground * 83.0 + 7.1), kbCkN(ground * 83.0 + 57.3)) - 0.5);
+  float half_ = mix(${C.half_m[0].toFixed(5)}, ${C.half_m[1].toFixed(5)}, max(kbCkH(id + 307.0), broken)) * (0.45 + 1.1 * kbCkN(ground * 7.0 + 11.0));
   float mark = 0.0, near = 9.0;
   for (int k = 0; k < 4; k++) {
     float have = k == 0 ? on.x : k == 1 ? on.y : k == 2 ? on.z : on.w;
@@ -2068,16 +2087,18 @@ vec2 kbSwFrame(vec2 p, vec4 F, float turns, float m, out vec2 dir) {
 //: The weather's layers for a scored kind, inside scoredColor's block (its squares, its joints
 //: and its kerb line are there to read).
 NEAR_SURFACE.weatherColor ||= function (mode, slabM = 0.9144) {
-  const X = NEAR_SURFACE.concreteWeather, M = Number(slabM).toFixed(5), f = (x) => Number(x).toFixed(4), v3 = (a) => `vec3(${a.map(f).join(", ")})`;
+  const B = NEAR_SURFACE.concreteWeather, X = mode === "walk" ? { ...B, ...NEAR_SURFACE.walkLook.weather } : B, M = Number(slabM).toFixed(5), f = (x) => Number(x).toFixed(4), v3 = (a) => `vec3(${a.map(f).join(", ")})`;
   const walk = mode === "walk" || mode === "median", median = mode === "median", coarse = mode === "gutter" ? X.coarse : null;
+  // (A number of the walk's own: its squares', and on its kerb's lip and face the kerb's.)
+  const own = (of) => of(X) === of(B) ? f(of(X)) : `mix(${f(of(X))}, ${f(of(B))}, kbSwPlain)`;
   return `{
   // (The marks are placed by the world's metres, taken round every 256 m so the hash keeps its digits.)
   vec2 kbWxP = mod(kbNsW.xz, 256.0);
   // Age: the pour this square is one of. New, established, old.
-  float kbWxAge = ${walk ? `clamp(mix(kbWxH(floor(kbSwId / ${median ? "vec2(3.0, 1.0)" : `vec2(${f(X.pour[0])}, ${f(X.pour[1])})`}) + 17.0), kbSwKin, 0.3) * 1.3 - 0.15, 0.0, 1.0)` : "0.55"};
+  float kbWxAge = ${walk ? `clamp(mix(kbWxH(floor(kbSwId / ${median ? "vec2(3.0, 1.0)" : `vec2(${f(X.pour[0])}, ${f(X.pour[1])})`}) + 17.0), kbSwKin, 0.3) * 1.3 + ${own((q) => q.age)}, 0.0, 1.0)` : "0.55"};
   float kbWxOld = smoothstep(0.45, 0.95, kbWxAge);
   // Dirt in blotches, a few large spills, pale mineral marks.
-  float kbWxB = kbWxF(kbWxP * 2.9) * 0.55 + kbWxN(kbWxP * 0.93 + 31.7) * 0.45;
+  float kbWxB = kbWxF(kbWxP * ${f(X.blotch_per_m[0])}) * 0.55 + kbWxN(kbWxP * ${f(X.blotch_per_m[1])} + 31.7) * 0.45;
   float kbWxBlotch = smoothstep(0.5, 0.78, kbWxB) * (0.35 + 0.65 * kbWxAge);
   float kbWxSpill = smoothstep(0.66, 0.86, kbWxF(kbNsW.xz * 0.27 + 5.2)) * kbSwUp;
   float kbWxPale = smoothstep(0.7, 0.9, kbWxN(kbWxP * 0.71 + 91.3)) * (1.0 - 0.6 * kbWxAge);
@@ -2133,9 +2154,9 @@ NEAR_SURFACE.weatherColor ||= function (mode, slabM = 0.9144) {
   // (Under a tree: sap, leaf stain and damp, in the blotches' own shapes. By a wall: dust and
   // grime where the rain does not wash. Where feet go: cleaner.)
   float kbWxPlaced = ${f(X.tree)} * kbWxTree * (0.35 + 0.65 * kbWxB) + ${f(X.wall)} * kbWxWall * (0.3 + 0.7 * kbWxN(kbWxP * 1.7 + 53.0));
-  float kbWxDirt = clamp((${f(X.blotch)} * kbWxBlotch + ${f(X.spill)} * kbWxSpill + ${f(X.joint_dirt)} * kbWxJoint + ${f(X.grime[1])} * kbWxGrime) * (1.0 - ${f(X.feet)} * kbWxFeet) + kbWxPlaced + ${f(X.gutter)} * kbWxGutter + ${f(X.face_streak)} * kbWxFace, 0.0, 0.62);
-  vec3 kbWxC = diffuseColor.rgb * ${walk ? `mix(${f(X.tone[0])}, ${f(X.tone[1])}, smoothstep(0.12, 0.95, kbWxAge))` : f(X.lip_tone)};
-  kbWxC = mix(kbWxC, vec3(dot(kbWxC, vec3(0.2126, 0.7152, 0.0722))), ${f(X.grey_old)} * kbWxOld);
+  float kbWxDirt = clamp((${own((q) => q.blotch)} * kbWxBlotch + ${own((q) => q.spill)} * kbWxSpill + ${f(X.joint_dirt)} * kbWxJoint + ${f(X.grime[1])} * kbWxGrime) * (1.0 - ${f(X.feet)} * kbWxFeet) + kbWxPlaced + ${f(X.gutter)} * kbWxGutter + ${f(X.face_streak)} * kbWxFace, 0.0, ${own((q) => q.dirt_most)});
+  vec3 kbWxC = diffuseColor.rgb * ${walk ? `mix(${own((q) => q.tone[0])}, ${own((q) => q.tone[1])}, smoothstep(0.12, 0.95, kbWxAge))` : f(X.lip_tone)};
+  kbWxC = mix(kbWxC, vec3(dot(kbWxC, vec3(0.2126, 0.7152, 0.0722))), ${own((q) => q.grey_old)} * kbWxOld);
   kbWxC *= (1.0 - kbWxDirt) * mix(vec3(1.0), ${v3(X.spill_tint)}, kbWxSpill) * (1.0 + ${f(X.pale)} * kbWxPale);
   kbWxC *= (1.0 - min(kbWxSpots, 0.75)) * (1.0 - ${f(X.crack.dark)} * kbWxCrack.x) * (1.0 - ${f(X.crack.stain)} * kbWxCrack.y) * (1.0 + ${f(X.aggregate)} * kbWxAgg);
   kbWxC *= (1.0 + ${f(X.square)} * (kbWxSq - 0.5) * 2.0) * (1.0 + ${f(X.pebble.light)} * kbWxPebL - ${f(X.pebble.dark)} * kbWxPebD + ${f(X.sand)} * kbWxSand) * ${v3(X.warm)};
@@ -2143,6 +2164,9 @@ NEAR_SURFACE.weatherColor ||= function (mode, slabM = 0.9144) {
   kbWxC *= mix(vec3(1.0), ${v3(X.moss_joint.colour)}, min(kbWxMoss, 0.85));
   // Moss in the joints under a tree, a faint green; the walk's worn middle a touch paler.
   kbWxC *= mix(vec3(1.0), ${v3(X.moss)}, ${walk ? "kbSwGroove" : "0.0"} * kbWxTree) * (1.0 + ${f(X.feet_pale)} * kbWxFeet);
+  ${X.colour ? `// (The squares' sand, close to; and their colour a little held back.)
+  kbWxC *= 1.0 + ${f(X.sand_grain)} * (kbWxH(floor(kbWxP * 260.0)) - 0.5) * (1.0 - smoothstep(0.003, 0.014, kbSwPx)) * (1.0 - kbSwPlain);
+  kbWxC = mix(vec3(dot(kbWxC, vec3(0.2126, 0.7152, 0.0722))), kbWxC, mix(${f(X.colour)}, 1.0, kbSwPlain));` : ""}
   diffuseColor.rgb = kbWxC;
   // Dirt is rougher; gum is smoother; a crack is a shadow.
   kbSwRough = clamp(kbSwRough + 0.1 * kbWxDirt + 0.04 * kbWxOld - 0.1 * min(kbWxSpots, 1.0) - ${f(X.feet_smooth)} * kbWxFeet + 0.05 * kbWxMoss - 0.06 * kbWxPebL + 0.1 * kbWxCrack.x, 0.6, 0.97);
@@ -2152,7 +2176,7 @@ NEAR_SURFACE.scoredColor ||= function (mode, slabs = 4, slabM = 0.9144, edge = f
   if (!mode) return "";
   const M = Number(slabM).toFixed(5);   // metres a square
   const walk = mode === "walk" || mode === "median" ? 1 : 0, median = mode === "median";
-  const Q = NEAR_SURFACE.walkSquares, f = (x) => Number(x).toFixed(4), v3 = (a) => `vec3(${a.map(f).join(", ")})`;
+  const Q = mode === "walk" ? { ...NEAR_SURFACE.walkSquares, ...NEAR_SURFACE.walkLook.squares } : NEAR_SURFACE.walkSquares, f = (x) => Number(x).toFixed(4), v3 = (a) => `vec3(${a.map(f).join(", ")})`;
   // A value noise over the ground, period ``m`` metres (the weather's patches).
   const noise = (name, m) => `float ${name};
   { vec2 kbSwQp = kbNsW.xz / ${f(m)}, kbSwQi = floor(kbSwQp), kbSwQf = kbSwQp - kbSwQi; kbSwQf = kbSwQf * kbSwQf * (3.0 - 2.0 * kbSwQf);
@@ -2235,7 +2259,7 @@ vec2 kbSwDir = vec2(1.0, 0.0);
   // (The kerb's lip and face, on the walk's own mesh or the curb's: the edge's warm concrete.)
   kbSwL = mix(kbSwL, ${f(Q.edge.level)}, ${edge ? "1.0" : "kbSwPlain"});
   kbSwTint = mix(kbSwTint, ${v3(Q.edge.tint)}, ${edge ? "1.0" : "kbSwPlain"});
-  vec3 kbSwSq = pow(clamp(kbSwL * kbSwTint, 0.0, 1.0), vec3(2.2));
+  vec3 kbSwSq = pow(clamp(kbSwL * kbSwTint, 0.0, 1.0), vec3(2.2))${Q.level === 1 ? "" : ` * mix(${f(Q.level)}, 1.0, kbSwPlain)`};
   // The painted map is the grit and the stain (about its own mean, kbNsWalkCanvas); the square
   // is the colour, the material's own tint over it (a service yard's darker concrete).
   diffuseColor.rgb = diffuseColor.rgb / max(kbNsWalkCanvas, vec3(1e-3)) * kbSwSq;
@@ -2254,12 +2278,12 @@ vec2 kbSwDir = vec2(1.0, 0.0);
   vec2 kbSwPx1 = dFdx(kbNsW.xz), kbSwPx2 = dFdy(kbNsW.xz), kbSwAc = vec2(-kbSwDir.y, kbSwDir.x);
   vec2 kbSwPxG = max(vec2(abs(dot(kbSwPx1, kbSwDir)) + abs(dot(kbSwPx2, kbSwDir)), abs(dot(kbSwPx1, kbSwAc)) + abs(dot(kbSwPx2, kbSwAc))), vec2(1e-5));
   vec2 kbSwHalfG = max(vec2(0.0055), kbSwPxG * 0.75);
-  vec2 kbSwGrG = clamp((kbSwHalfG - kbSwD) / kbSwPxG + 0.5, 0.0, 1.0) * (1.0 - smoothstep(${M} / 10.0, ${M} / 4.0, kbSwPxG));
+  vec2 kbSwGrG = clamp((kbSwHalfG - kbSwD) / ${Q.soft_m ? `(kbSwPxG + ${f(Q.soft_m)})` : "kbSwPxG"} + 0.5, 0.0, 1.0) * (1.0 - smoothstep(${M} / 10.0, ${M} / 4.0, kbSwPxG));
   float kbSwGroove = kbSwJ > 8.0 ? 0.0 : ${median ? "kbSwGrG.x" : "max(kbSwGrG.x, kbSwGrG.y)"};
   ${walk && !median ? `// The joint along the back of the curb's top, where the squares begin.
   float kbSwLipPx = max(fwidth(kbSwLipD), 1e-5), kbSwLipJ = abs(kbSwLipD - ${f(Q.lip_m)});
   if (kbSwLipD < ${f(Q.lip_m + 0.5)} && kbSwUp > 0.5) { kbSwGroove = max(kbSwGroove, clamp((max(0.0055, kbSwLipPx * 0.75) - kbSwLipJ) / kbSwLipPx + 0.5, 0.0, 1.0)); kbSwJ = min(kbSwJ, kbSwLipJ); }` : ""}
-  float kbSwJointWear = 0.48 + 0.14 * (kbSwD.x <= kbSwD.y ? kbSwJhx : kbSwJhy);
+  float kbSwJointWear = ${f(Q.joint)} + 0.14 * (kbSwD.x <= kbSwD.y ? kbSwJhx : kbSwJhy);
   // The broom, pulled across the walk: fine streaks along it, each a shade off the next.
   float kbSwAlong = kbSwG.x * ${M} + 0.004 * sin(kbSwG.y * ${M} * 9.8);
   float kbSwStreak = fract(sin(floor(kbSwAlong * 260.0) * 91.7) * 43758.5);

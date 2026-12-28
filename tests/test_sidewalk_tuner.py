@@ -27,7 +27,7 @@ def test_a_recipe_that_moves_its_squares_is_refused():
     with pytest.raises(ValueError, match="where the squares are"):
         recipe.with_sliders(recipe.game_recipe().replace("const float M = 0.9144;", "const float M = 1.2;"))
     with pytest.raises(ValueError, match="not once"):
-        recipe.with_sliders(recipe.game_recipe().replace("0.3 * Old);", "0.4 * Old);"))
+        recipe.with_sliders(recipe.game_recipe().replace("0.33 * Old);", "0.4 * Old);"))
 
 
 def test_the_browsers_copy_has_no_unreal_words_left():

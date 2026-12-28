@@ -85,4 +85,4 @@ def test_the_gutter_strip_is_the_pour_coarser_and_darker():
         assert 0.35 < a / b < 0.5
     assert "Finish > 2.5" in ground.GRAIN_HLSL and ground.COARSE_FINISH > 2.5
     source = (TOOLS / "ground_setup.py").read_text()
-    assert "scored == COARSE" in source and "return renewed(found, {GRAIN_NOTE: GRAIN_HLSL, PAINT_NOTE: PAINT_HLSL})" in source
+    assert "scored == COARSE" in source and "return renewed(found, {GRAIN_NOTE: GRAIN_HLSL, PAINT_NOTE: PAINT_HLSL, SQUARES_NOTE: SQUARES_HLSL})" in source

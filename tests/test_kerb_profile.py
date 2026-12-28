@@ -117,7 +117,8 @@ def test_sidewalk_and_curb_take_their_finishes_near_the_eye() -> None:
         assert got["kinds"][plain].get("scored") == "lip"
         assert got["kinds"][plain]["photo"] == "concrete"
         assert got["kinds"][plain]["mean"] == got["kinds"]["sidewalk"]["mean"]
-        assert got["kinds"][plain]["relief"] == got["kinds"]["sidewalk"]["relief"]
+        # (The walk's a touch rougher, by the owner's sliders, 2026-12-28.)
+        assert got["kinds"][plain]["relief"] == pytest.approx(got["kinds"]["sidewalk"]["relief"], abs=0.1)
     # Three-foot squares; the joints only on the walk (on "curb"/"lip" the joint test is off).
     assert got["kinds"]["sidewalk"]["slab_m"] == pytest.approx(0.9144)
     assert ") / 0.91440;" in got["walk"]
