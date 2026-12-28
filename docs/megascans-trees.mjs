@@ -17,7 +17,7 @@
 // gives null and the page draws the trees of street-trees.mjs.
 
 //: The build the page reads: a folder of the store, named by a hash of what is in it.
-export const MEGASCANS_TREES = "trees/33d6b8b838bf";
+export const MEGASCANS_TREES = "trees/9be4dac3977a";
 //: What a kind of tree drawn this way is called: "quixel:<kit>:<form>".
 export const PREFIX = "quixel:";
 
@@ -141,14 +141,17 @@ export function tintOf(tree) {
 
 //: Which way a leaf card faces is its crown's (its corners' normals point out of the crown), seen
 //: from either side: without this the back of a card is lit from behind, and a crown is half black.
+//: A card seen along its own plane is not drawn: its picture is squeezed there to a long bright spike.
+export const EDGE_ON = 0.2;   // the sine of the angle to its plane under which a card is left out
 export function crownLit(THREE, material) {
   const before = material.onBeforeCompile, key = material.customProgramCacheKey();
-  const chunk = THREE.ShaderChunk.normal_fragment_begin.replace(/normal\s*\*=\s*faceDirection;/, "");
+  const chunk = `if (abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), normalize(vViewPosition))) < ${EDGE_ON.toFixed(2)}) discard;
+${THREE.ShaderChunk.normal_fragment_begin.replace(/normal\s*\*=\s*faceDirection;/, "")}`;
   material.onBeforeCompile = function (shader, renderer) {
     before.call(this, shader, renderer);
     shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>", chunk);
   };
-  material.customProgramCacheKey = () => `${key}|crown-lit`;
+  material.customProgramCacheKey = () => `${key}|crown-lit-2`;
   return material;
 }
 

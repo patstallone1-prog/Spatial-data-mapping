@@ -15,6 +15,7 @@ import time
 import numpy as np
 import fast_simplification as fs
 from scipy.spatial import cKDTree
+from limbs import limb
 from spray import sprays, weld, comps, main as shoot_all
 from PIL import Image
 
@@ -63,6 +64,10 @@ def parts(P, F, ST):
 def cut(p, n):
     """a piece with n faces, its corners' st from the scan's own"""
     V, f, st, r, L = p
+    # (Only a trunk with hundreds of faces keeps its scan's own shape: with fewer it goes flat.)
+    drawn = limb(V, f, st, n) if n < 300 else None
+    if drawn is not None:
+        return drawn
     v, g = simplify(V, f, n)
     T = V[f]
     c = T.mean(1, keepdims=True)
