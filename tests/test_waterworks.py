@@ -258,24 +258,26 @@ const inBulb = all.filter(([x]) => x > 17.2 && x < 22.8).map(([, outer]) => Math
 const inDeep = all.filter(([x]) => x > 31.3 && x < 34.7).map(([, outer]) => Math.abs(Math.abs(outer) - 3.63));
 const seen = panOf(build((x) => x >= 20));
 const back = at(panOf(W.buildWaterworks(THREE, [{schema: "kerbside.waterworks/1"}], {place, ground: () => 0, kerb, onRoad, document: null,
-  kerbSegments: () => [[0, 0, 40, 0, 6]], cleared: (x, z) => x > 3 && x < 11 && z > 6.7 && z < 9})));
+  kerbSegments: () => [[0, 0, 40, 0, 6]], cleared: (x, z) => x > 3 && x < 11 && z > 6.5 && z < 9})));
 const widthAt = (pan, test) => at(pan).filter(([x]) => test(x)).map(([, o, i]) => Math.abs(o - i));
-process.stdout.write(JSON.stringify({kerbGap, inDeep, back: [1, -1].map((s) => back.filter(([x, z]) => x > 4 && x < 10 && Math.sign(z) === s).length), inBulb: [Math.min(...inBulb), Math.max(...inBulb)],
+process.stdout.write(JSON.stringify({kerbGap, inDeep, back: [1, -1].map((s) => back.filter(([x, z]) => x > 5.2 && x < 8.8 && Math.sign(z) === s).map(([, z]) => Math.abs(z))), inBulb: [Math.min(...inBulb), Math.max(...inBulb)],
   width: Math.max(...all.map(([, o, i]) => Math.abs(o - i))), sides: new Set(all.map(([, o]) => Math.sign(o))).size,
-  unseen: widthAt(seen, (x) => x > 2 && x < 14), pan: widthAt(seen, (x) => x > 21 && x < 29),
+  unseen: widthAt(seen, (x) => x > 2 && x < 14), pan: widthAt(seen, (x) => x > 27.1 && x < 28.4),
   colour: panOf(build()).material.color.getHex()}));
 """)
     assert r["kerbGap"] < 0.02, "the pan's outer edge on the drawn kerb everywhere"
     assert 5.5 < r["inBulb"][0] and r["inBulb"][1] < 5.64, "round the bulb, not straight across it"
     # (A bay further back than a sample is ever moved: once nothing was laid there. It is one strip now, round the bay.)
     assert r["inDeep"] and max(r["inDeep"]) < 0.02, "along the bay's own kerb, never straight on across the road"
-    assert abs(r["width"] - 0.45) < 0.02 and r["sides"] == 2
-    # (Walk taken back from this line, docs/184: its pan does not stay alone in the road. The other side keeps its own.)
-    assert r["back"][0] == 0 and r["back"][1] > 3, r["back"]
+    assert abs(r["width"] - 0.49) < 0.02 and r["sides"] == 2
+    # (Walk taken back from this line, docs/184: its strip goes back with it, to where the road now stops, and is not
+    # left alone in the road. The other side keeps its own.)
+    assert min(r["back"][0]) > 8.4 and max(r["back"][1]) < 6.7, r["back"]
+    # (Three centimetres of it under the kerb's foot.)
     # Where the photograph shows no pan, an 8 inch strip up to the kerb (the owner, 2026-12-20);
     # the 18 inch pan where it shows one.
-    assert r["unseen"] and all(abs(w - 0.2) < 0.02 for w in r["unseen"]), r["unseen"]
-    assert r["pan"] and all(abs(w - 0.45) < 0.02 for w in r["pan"]), r["pan"]
+    assert r["unseen"] and all(abs(w - 0.23) < 0.02 for w in r["unseen"]), r["unseen"]
+    assert r["pan"] and all(abs(w - 0.49) < 0.02 for w in r["pan"]), r["pan"]
     # Weathered concrete between the asphalt and the walk, warmer than the walk's squares (a flat
     # olive band, 0x66665f, read as a strip of paint down Lombard Street's median).
     assert r["colour"] == 0xB0A48F, "warm weathered concrete, not grey and not olive"

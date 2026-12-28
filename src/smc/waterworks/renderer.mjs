@@ -604,8 +604,12 @@ export function buildWaterworks(THREE, tiles, {
     const layStrip = (samples, laid) => {
       let run = [];
       const done = () => {
-        // (One width a run: a verdict of the photograph's for a few metres was a notch in the strip.)
-        if (run.length > 1) { const wide = run.filter((s) => !s.narrow).length * 2 >= run.length ? SIZE.gutter : SIZE.strip; strips.push(run.map((s) => ({ ex: s.ex, ez: s.ez, nx: s.nx, nz: s.nz, wide: s.wide ?? wide }))); }
+        // (The width most of the samples about it have, eased: a verdict of the photograph's for a few metres was a notch.)
+        if (run.length > 1) {
+          const mean = (list, i, r) => { let sum = 0, n = 0; for (let k = Math.max(0, i - r); k <= Math.min(list.length - 1, i + r); k += 1) { sum += list[k]; n += 1; } return sum / n; };
+          const most = run.map((s) => (s.narrow ? 0 : 1)).map((_, i, all) => (mean(all, i, 8) >= 0.5 ? SIZE.gutter : SIZE.strip));
+          strips.push(run.map((s, i) => ({ ex: s.ex, ez: s.ez, nx: s.nx, nz: s.nz, wide: s.wide ?? mean(most, i, 2) })));
+        }
         run = [];
       };
       // (A break closed over samples that found no drawn kerb is still left open here: they lie
@@ -619,11 +623,13 @@ export function buildWaterworks(THREE, tiles, {
       done();
     };
     //: How far from (x, z) along (nx, nz) the roadway stops: road on the near side, none on the far; the nearest such place.
+    //: (Ground a corner's old walk was taken back from is road, though the street's own line says kerb there.)
+    const isRoad = (x, z) => onRoad(x, z, 0) || cleared(x, z);
     const roadEdge = (x, z, nx, nz) => {
-      let best = null, was = onRoad(x - nx * GUTTER_JOIN.edge_m, z - nz * GUTTER_JOIN.edge_m, 0);
+      let best = null, was = isRoad(x - nx * GUTTER_JOIN.edge_m, z - nz * GUTTER_JOIN.edge_m);
       for (let o = 0.25 - GUTTER_JOIN.edge_m; o <= GUTTER_JOIN.edge_m; o += 0.25) {
-        const is = onRoad(x + nx * o, z + nz * o, 0);
-        if (was && !is) { let lo = o - 0.25, hi = o; while (hi - lo > 0.03) { const mid = (lo + hi) / 2; if (onRoad(x + nx * mid, z + nz * mid, 0)) lo = mid; else hi = mid; } if (best === null || Math.abs(lo) < Math.abs(best)) best = lo; }
+        const is = isRoad(x + nx * o, z + nz * o);
+        if (was && !is) { let lo = o - 0.25, hi = o; while (hi - lo > 0.03) { const mid = (lo + hi) / 2; if (isRoad(x + nx * mid, z + nz * mid)) lo = mid; else hi = mid; } if (best === null || Math.abs(lo) < Math.abs(best)) best = lo; }
         was = is;
       }
       return best;
