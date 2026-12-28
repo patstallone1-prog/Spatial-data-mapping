@@ -3,6 +3,9 @@
 
     publish.py --packs FOLDER --masters FOLDER s3://bucket
     publish.py --packs FOLDER --masters FOLDER             (nothing leaves this machine)
+    publish.py --packs FOLDER s3://bucket                  (the invented voices, docs/185: no masters are kept here)
+    publish.py --packs FOLDER --page-only s3://bucket      (without Unreal's samples: the index says so, ``ul: false``)
+    publish.py --packs FOLDER --first 1 s3://bucket        (a pack to try the store with; the index is left alone)
 
 Without a store the packs are made ready for the live sidecar here (server/live/voices.mjs), and the
 lines nobody else can hear yet are listed in npc-voices-waiting.json, by voice. Publishing empties it.
@@ -18,6 +21,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import shutil
+import subprocess
 import sys
 import wave
 from concurrent import futures
@@ -62,6 +67,16 @@ def ul_pack(pack: dict, masters: Path) -> bytes:
     return b"".join(parts)
 
 
+def ul_of(webm: Path, pack: dict) -> bytes:
+    """The same from the page's own file, where the masters are elsewhere: as long as its index says, or it is refused."""
+    ffmpeg = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
+    out = subprocess.run([ffmpeg, "-v", "error", "-i", str(webm), "-ac", "1", "-ar", str(RATE), "-f", "mulaw", "-"], capture_output=True, check=True).stdout
+    want = round((pack["at"][-2] + pack["at"][-1]) * RATE)
+    if len(out) < want - RATE // 50:
+        raise ValueError(f"{pack['name']}: {len(out) / RATE:.3f} s of sound, not {want / RATE:.3f}")
+    return out
+
+
 def packs_of(path: Path) -> list[dict]:
     """The packs an index names, its split-off parts' too."""
     index = json.loads(path.read_text())
@@ -95,16 +110,21 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("store", nargs="?")
     parser.add_argument("--packs", type=Path, required=True)
-    parser.add_argument("--masters", type=Path, required=True)
+    parser.add_argument("--masters", type=Path)
+    parser.add_argument("--page-only", action="store_true")
+    parser.add_argument("--first", type=int, default=0, metavar="N")
     parser.add_argument("--origin", default="https://djllcgon03ax2.cloudfront.net")
     args = parser.parse_args()
     index = json.loads((args.packs / INDEX.name).read_text())
     packs = index["packs"]
     build = hashlib.sha256(json.dumps(packs, sort_keys=True).encode()).hexdigest()[:12]
-    for pack in packs:
+    for pack in packs if args.masters else []:
         target = args.packs / f"{pack['name']}.ul"
         if not target.exists() or target.stat().st_mtime < (args.packs / f"{pack['name']}.webm").stat().st_mtime:
             target.write_bytes(ul_pack(pack, args.masters))
+    if not args.store and not args.masters:
+        print(f"{len(packs)} packs, {sum(len(p['ids']) for p in packs)} clips; nothing to make ready: the sidecar reads the page's files")
+        return
     if not args.store:
         left = waiting(packs, packs_of(INDEX))
         WAITING.write_text("{\n" + ",\n".join(f"{json.dumps(k)}: {json.dumps(v)}" for k, v in left.items()) + "\n}\n")
@@ -114,18 +134,37 @@ def main() -> None:
     from smc.cloud.store import open_store
 
     store = open_store(args.store, role="public")
-    files = [args.packs / f"{p['name']}{ext}" for p in packs for ext in MIME]
+    kinds = [ext for ext in MIME if ext != ".ul" or not args.page_only]
+    files = [args.packs / f"{p['name']}{ext}" for p in packs[: args.first or None] for ext in kinds]
+    named = {p["name"]: p for p in packs}
+    # (Gigabytes over a home line: what has gone is written down, and a second go sends only the rest.)
+    note = args.packs / f"sent-{build}.txt"
+    gone = set(note.read_text().split()) if note.exists() else set()
+    if gone:
+        print(f"{len(gone)} files went before; the rest is sent now")
 
     def put(path: Path) -> int:
-        store.put(f"voices/{build}/{path.name}", path.read_bytes(), content_type=MIME[path.suffix], cache_control="public, max-age=31536000, immutable")
-        return path.stat().st_size
+        if path.name in gone:
+            return 0
+        body = path.read_bytes() if args.masters or path.suffix != ".ul" else ul_of(path.with_suffix(".webm"), named[path.stem])
+        store.put(f"voices/{build}/{path.name}", body, content_type=MIME[path.suffix], cache_control="public, max-age=31536000, immutable")
+        with note.open("a") as f:
+            f.write(f"{path.name}\n")
+        return len(body)
 
     with futures.ThreadPoolExecutor(4) as pool:
         total = sum(pool.map(put, files))
-    index["base"] = f"{args.origin}/voices/{build}/"
+    # (The page asks its own site, which passes it on: from the store's own address Chrome gets no cross-origin header, for the
+    # "priority" it sends (src/smc/cloud/site.py). The live sidecar has no site, and takes ``origin``.)
+    index["base"], index["origin"] = f"/store/voices/{build}/", f"{args.origin}/voices/{build}/"
+    if args.first:
+        print("\n".join(f"{index['origin']}{f.name}" for f in files))
+        return
+    if args.page_only:
+        index["ul"] = False          # (nobody asks for them: server/live/voices.mjs)
     write_index(index, INDEX)
     WAITING.write_text("{}\n")
-    print(f"published {len(packs)} packs, {len(files)} files, {total / 1e6:.0f} MB at {index['base']}")
+    print(f"published {len(packs)} packs, {len(files)} files, {total / 1e6:.0f} MB at {index['origin']}")
 
 
 if __name__ == "__main__":

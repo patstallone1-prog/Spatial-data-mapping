@@ -31,7 +31,7 @@ import { fileURLToPath } from "node:url";
 import { loadCity } from "../city/http.mjs";
 import { DEFAULT_CACHE, frameOf, loadDistrict } from "./district.mjs";
 import { DEFAULT_STATE, LiveEconomy } from "./economy.mjs";
-import { LocalVoices } from "./voices.mjs";
+import { LocalVoices, atRate } from "./voices.mjs";
 import { DEFAULT_GROUND, readGround } from "./ground.mjs";
 import { outsideDoor } from "./home.mjs";
 import { LiveHoops } from "./hoops.mjs";
@@ -219,16 +219,20 @@ export class LiveSidecar {
   async voice(n) {
     const s = this.city?.play?.says.find((q) => q.n === n), base = this.city?.play?.bar.state.store;
     const here = s && this.voices?.has(s.pack);
-    if (!s || !(base || here)) return null;
-    const from = Math.round(s.offset * VOICE_HZ), to = from + Math.round(s.length * VOICE_HZ) - 1, key = `${s.pack}:${from}`;
+    if (!s || !(base || here) || this.notThere?.has(s.pack)) return null;
+    const from = Math.round(s.offset * VOICE_HZ), to = from + Math.round(s.length * VOICE_HZ) - 1, key = `${s.pack}:${from}:${s.rate || 1}`;
     this.lines ||= new Map();
     if (!this.lines.has(key)) {
       this.lines.set(key, (async () => {
-        if (here) return this.voices.bytes(s.pack, from, to + 1 - from);
+        if (here) return atRate(await this.voices.bytes(s.pack, from, to + 1 - from), s.rate);
         const r = await fetch(new URL(`${s.pack}.ul`, base), { headers: { range: `bytes=${from}-${to}` } });
+        if (r.status === 403 || r.status === 404) {          // (not in the store, and it will not be: said once, and not asked for again)
+          if (!this.notThere) this.log(`kerbside voices: ${s.pack} is not in the store; what is not there is left silent`);
+          (this.notThere ||= new Set()).add(s.pack); this.lines.delete(key); return null;
+        }
         if (!r.ok) throw new Error(`voices ${r.status}`);
         const all = Buffer.from(await r.arrayBuffer());
-        return r.status === 206 ? all : all.subarray(from, to + 1);
+        return atRate(r.status === 206 ? all : all.subarray(from, to + 1), s.rate);
       })().catch((error) => { this.lines.delete(key); this.log(`kerbside voices: ${error.message}`); return null; }));
       if (this.lines.size > 60) this.lines.delete(this.lines.keys().next().value);
     }
