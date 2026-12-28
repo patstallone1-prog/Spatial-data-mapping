@@ -58,11 +58,17 @@ its own number picks, so neighbours are not all one tree. The slim crown is used
 
 ## Near and far
 
-Far: 110 to 1,240 triangles, all in one 2 MB file loaded before the ground is built. Near (within 90 m,
-at most 90 trees): 540 to 10,450, real limbs and every spray, a kit's file fetched the first time one of
+Far: 108 to 870 triangles, all in one 2 MB file loaded before the ground is built. Near (within 90 m,
+at most 90 trees): 540 to 9,970, real limbs and every spray, a kit's file fetched the first time one of
 its trees is near. The near shape is shared by every tree of its form; only its place is its own, so a
 tree in full costs no memory but the first of its form. A leaf card is lit as its crown from either
-side (`crownLit`), or half of every crown is black.
+side (`crownLit`), or half of every crown is black; one seen along its own plane is left out, or its
+picture is squeezed there to a long bright spike.
+
+**Limbs are drawn, not thinned** (`limbs.py`). Simplified as meshes to the few dozen faces each has,
+most branches kept a tenth to a half of their volume: they went flat and stood under the crowns as
+black blades (seen in game, 2026-12-27). A limb is measured instead, its middle line and thickness,
+forks and all, and drawn again as tubes. Only a trunk with 300 faces or more keeps its scan's shape.
 
 **Unreal still has its earlier trees.** The exporter is told not to take these (it cannot decode their
 pictures). The way in is `vegetation_setup.py`: a tree asset a kind, `SM_Tree_quixel_<kit>_<form>`.
