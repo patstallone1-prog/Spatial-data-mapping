@@ -57,7 +57,9 @@ def main():
         return subprocess.call(["/usr/bin/xcrun", "--sdk", "macosx", "--show-sdk-version"], env=env)
     return subprocess.call([str(script), project.stem + "Editor", "Mac", "Development",
                             "-Project=" + str(project), "-WaitMutex", "-NoHotReloadFromIDE",
-                            "-MaxParallelActions=4"], env=env)
+                            "-MaxParallelActions=4",
+                            # (Unreal's build accelerator stood still for 35 minutes after 9 of 18 files, holding the machine.)
+                            "-NoUBA"], env=env)
 
 
 if __name__ == "__main__":

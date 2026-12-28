@@ -384,6 +384,15 @@ public:
      */
     UFUNCTION(BlueprintCallable, Category="Kerbside")
     static bool ConfigureSurfaceNanite(class UStaticMesh* Mesh, bool bEnabled, int32 PositionPrecision, bool bPreserveArea = false, bool bFullFallback = true);
+
+    /**
+     * No light shape (distance field) for a mesh that is kept out of that lighting: Unreal builds one
+     * for it all the same, 1 to 20 s each, when the mesh is first loaded. bBuildNow false where
+     * ConfigureSurfaceNanite follows and compiles it. (Python's own way there, the static mesh
+     * editor's subsystem, is not in a commandlet.)
+     */
+    UFUNCTION(BlueprintCallable, Category="Kerbside")
+    static bool LeaveOutLightShape(class UStaticMesh* Mesh, bool bBuildNow = true);
 };
 
 /**
