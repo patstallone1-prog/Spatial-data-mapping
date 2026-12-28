@@ -128,6 +128,7 @@ def flags() -> dict:
         node.set_editor_property("code", grass_setup.GRASS_COLOUR)
         unreal.MaterialEditingLibrary.recompile_material(grass_)
         unreal.EditorAssetLibrary.save_loaded_asset(grass_, only_if_is_dirty=False)
+    grass_setup.kept_whole(unreal.EditorAssetLibrary.load_asset(f"{grass_setup.FOLDER}/{grass_setup.PICTURE}"))
     return {p.rsplit("/", 1)[1]: material_flags.mark(unreal.EditorAssetLibrary.load_asset(p), material_flags.usages_for(p)) for p in paths}
 
 
