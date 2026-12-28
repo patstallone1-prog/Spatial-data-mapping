@@ -13,6 +13,8 @@ In the editor, headless, a few squares a run (it opens the squares' actors, and 
     KERBSIDE_LEVEL=/Game/KerbsideRuntime/Maps/City_r1223d KERBSIDE_TILES="-8:-3" KERBSIDE_SETTLED=<report.json>
     KERBSIDE_KEEP=<folder>     each file as it was is copied there first; copied back, everything is as before
     KERBSIDE_LOOK_ONLY=1       counts, and writes nothing but the report
+    KERBSIDE_ROOMS_RING=1      also puts the squares' rooms in the ring of their own (streaming_setup.ROOMS_RING), and the ring in
+                               the map if it has none. This does write the map and the rooms' actors: copy both first.
 """
 
 from __future__ import annotations
@@ -98,6 +100,27 @@ def settle(mesh, worn: list, room: bool = False) -> dict:
     return {"given": given, "noted": int(noted)}
 
 
+def ring_rooms(world_, actors_: list) -> int:
+    """These rooms read in by the ring of their own, saved; the map given that ring first, if need be."""
+    import streaming_setup as streaming
+    library = unreal.KerbsideStreamingLibrary
+    wanted = f" ring {streaming.ROOMS_RING} {streaming.ROOMS_CELL_CM} {streaming.ROOMS_NEAR_CM}"
+    if wanted not in library.describe_city(world_):
+        if not library.set_up_ring(world_, streaming.ROOMS_RING, streaming.ROOMS_CELL_CM, streaming.ROOMS_NEAR_CM):
+            raise RuntimeError("the map could not be given the ring of rooms")
+        if not unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level() or wanted not in library.describe_city(world_):
+            raise RuntimeError("the map with the ring of rooms was not saved")
+    moved = []
+    for actor in actors_:
+        if str(actor.get_editor_property("runtime_grid")) != streaming.ROOMS_RING:
+            actor.modify()
+            actor.set_editor_property("runtime_grid", streaming.ROOMS_RING)
+            moved.append(actor.get_package())
+    if moved and not unreal.EditorLoadingAndSavingUtils.save_packages(moved, False):
+        raise RuntimeError("the rooms' actors were not saved")
+    return len(moved)
+
+
 def path_of(thing) -> str | None:
     return thing.get_path_name() if thing else None
 
@@ -118,10 +141,13 @@ def main() -> dict:
         world.load_actors(mine[at:at + A_TIME])
     stands: dict[str, list] = {}
     rooms: set[str] = set()
+    room_actors = []
     for actor in actors.get_all_level_actors():
         label = str(actor.get_actor_label())
         if square_of(label) not in tiles:
             continue
+        if is_room(label):
+            room_actors.append(actor)
         for component in actor.get_components_by_class(unreal.StaticMeshComponent):
             mesh = component.get_editor_property("static_mesh")
             if mesh and own_model(mesh.get_path_name()):
@@ -171,7 +197,11 @@ def main() -> dict:
         if not look_only:
             material.set_editor_property("asset_import_data", None)
             write(material)
-    report.write_text(json.dumps(done, indent=1))
+    if os.environ.get("KERBSIDE_ROOMS_RING") == "1" and not look_only:
+        done["ringed"] = ring_rooms(unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world(), room_actors)
+    part = report.with_suffix(".part")          # (the report is there only when all of it was done)
+    part.write_text(json.dumps(done, indent=1))
+    part.rename(report)
     return done
 
 
