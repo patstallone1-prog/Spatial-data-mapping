@@ -1,0 +1,59 @@
+# 190 · Triangles where the sidewalk turns, one gutter strip round each block
+
+27 Dec 2026. The owner's ask:
+
+> whenever the angle of sidewalk squares changes significantly for example at a corner and the squares
+> start to go diagonal at that turn spot I want a triangular band of the same material shaders as the
+> rest of the sidewalk also with lines every 3 feet along it but it will be a triangle going from edge to
+> edge across the narrow side of a sidewalk then the squares on the other side can draw using its lines
+> and stay straight to the road.
+>
+> the strip of ground along the sidewalk edge in the street needs to just wrap every block with smooth
+> curved turns around the edge of a corner and continue the strip even where there is just crossing pad
+> [...] make their texture darker and grainier with the same base as the sidewalk tiles and lie them at
+> the same elevation as the street (where that strip is meant as a funnel for a storm drain keep it
+> pitched down just clean up the edges so it curves in instead of hard cutting off at the edge forming a
+> quarter circle against the sidewalk after the drain.
+
+## The squares (`docs/walk-turns.mjs`, module 02 `walkGrid`)
+
+A walk had one frame for its whole length, so past a bend its squares ran askew to the road. Now:
+
+- A walk is cut into straight runs (`runsOf`): at a corner in its line of 12 degrees or more, and round a
+  curve every few metres. Each run's squares are square to its own road. A run within 4 degrees of one of
+  the city's street grids is laid on that grid from the world's origin, as before, so straight streets
+  have not changed.
+- Where two runs meet at 4 degrees or more there is a triangle (`turnOf`): its point on one edge of the
+  walk, its long sides straight across the walk, one square to each run. One run ends in whole squares at
+  it and the next is counted from it. Its own cuts, every three feet, meet the long joints on both sides.
+- Two streets' walks at a block's corner get one the same way (`layWalks`). Streets square to one another
+  need none. The point is on the house side or the kerb side, whichever makes the triangle open away from
+  the walk it starts.
+- Between two triangles the squares are drawn out or in by up to 18% so that whole ones fit.
+
+It is done in the walk's shader (`turnPars`), so there is no new geometry and every surface laid there (a
+corner's slab, a ramp's sides) takes it. The turns are rows below the cells of the map the shader already
+reads: no new texture. A cell names the one or two turns nearest it, and four look-ups that eased one
+cell's frame into the next are gone.
+
+## The strip in the street (`src/smc/waterworks/renderer.mjs`)
+
+It was laid street by street with corners apart, as a channel 3.8 cm deep, and broke wherever a sample
+missed the kerb. Now:
+
+- **One piece round each block** (`joinStrips`): the runs along the streets and round the corners are
+  turned the same way round and joined end to end by a curve that lies where the road really stops, past a
+  crossing's ramp or a bay in the kerb. Hard corners are rounded. It never crosses a street: where the
+  road does not stop between two ends, nothing is laid.
+- **Level with the street**, but for the dish at a drain (`dishDepth`): 5.5 cm down in front of the grate,
+  over a 9 cm lip that comes round in a quarter circle to the kerb on either side. The grate is 14 inches
+  across instead of 18, to lie inside that lip. The damp line to a drain stays inside the strip.
+- **The walk's own concrete**, darker (`GUTTER_TINT`) and in a coarser mix (`NEAR_SURFACE.kinds.gutter`,
+  `concreteWeather.coarse`).
+- Its width is as it was: 18 inches where the photographs show a pan, 8 elsewhere, eased from one to the
+  other instead of stepping.
+
+`kerbsideWaterworks()` says how many chains, closed loops and joins there are, and where a chain is open.
+
+Unreal takes the new frames and the strip when tiles are next exported; its own ground material has no
+triangles yet.

@@ -648,7 +648,7 @@ export function buildWaterworks(THREE, tiles, {
         for (const seat of near) {
           const t = ((seat.kx - a.ex) * (b.ex - a.ex) + (seat.kz - a.ez) * (b.ez - a.ez)) / (L * L || 1);
           if (t < 0 || t >= 1 || Math.hypot(a.ex + (b.ex - a.ex) * t - seat.kx, a.ez + (b.ez - a.ez) * t - seat.kz) > 0.5 || a.nx * seat.nx + a.nz * seat.nz < 0.7) continue;
-          dishes.push(at[i - 1] + L * t); seat.pan = true;
+          dishes.push(at[i - 1] + L * t); seat.pan = a.wide + (b.wide - a.wide) * t;
         }
       }
       const stations = at.map((d, i) => ({ d, i }));
@@ -845,7 +845,8 @@ export function buildWaterworks(THREE, tiles, {
         // (Close together over the dish's lip, so that it lies in the dish and comes up out of it with it.)
         const steps = [0.3, 0.5, 0.6, 0.68, 0.76, 0.84, 0.92, 1.2, 2, 3.4, 5, 7, SIZE.wetRun];
         for (let i = 0; i < steps.length; i += 1) {
-          const t = steps[i], w = 0.22 * (1 - t / SIZE.wetRun) + 0.01;
+          // (Inside the strip, or the dish where that is wider: past its edge it was a dark band down the road.)
+          const t = steps[i], room = onPan ? Math.max(seat.pan, dishEdge(t)) - 0.13 : 0.22, w = Math.max(0.01, Math.min(0.22, room)) * (1 - t / SIZE.wetRun) + 0.004;
           const lx = seat.kx + seat.ax * t * side, lz = seat.kz + seat.az * t * side;
           const k = kerb(lx, lz, WET_KERB_M);
           const along = k && Number.isFinite(k.x) && Number.isFinite(k.nx) && k.nx * seat.nx + k.nz * seat.nz > 0.8
@@ -921,7 +922,7 @@ export function buildWaterworks(THREE, tiles, {
     g.computeVertexNormals();
     // Damp concrete darkens; it does not shine: at a roughness of 0.3 the line mirrored the sky,
     // a blue stripe along the kerb.
-    const mesh = new THREE.Mesh(g, sunkenMaterial(std(COLOUR.wet, { roughness: 0.9, transparent: true, opacity: 0.45,
+    const mesh = new THREE.Mesh(g, sunkenMaterial(std(COLOUR.wet, { roughness: 0.9, transparent: true, opacity: 0.3,
       depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), 0.004));
     mesh.renderOrder = 3;
     mesh.name = "waterworks-gutter-flow";
