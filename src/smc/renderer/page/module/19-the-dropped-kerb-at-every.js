@@ -883,6 +883,11 @@ function* layStreetCornersSteps(spots, known) {
   // (What strays in front of a street's own kerb is walk: the kerb itself is left. The road's paint ends at the new kerb.)
   const grid = new STREET_CORNERS.CutGrid(), walkGrid = new STREET_CORNERS.CutGrid(), paintGrid = new STREET_CORNERS.CutGrid(), paints = new Set(["crossing", "crossing_edges", "marking"]), kinds = new Set(["walk", "walk_narrow", "kerb", ...paints]), templates = {}, meshes = [];
   for (const plan of plans) {
+    if (STREET_CORNERS.closeNose(plan, (x, z) => pavementSurfaceAt(x, z) !== null)) {
+      (S.noses ||= []).push(plan.K.map((v) => +v.toFixed(1)));
+      // (Road in front of it, a hair under the road that is there: the old one had a hole where the walk ran out.)
+      STREET_THORNS.push(Object.assign(plan.front, { under: 0.004 }));
+    }
     // (Its pieces of walk head the list of what is cleared.)
     plan.joined = STREET_CORNERS.joinConvex(plan.pieces);
     for (const ring of STREET_CORNERS.joinConvex([...plan.joined, ...plan.clear.slice(plan.pieces.length)])) { grid.add(ring); walkGrid.add(ring); }
@@ -960,7 +965,7 @@ function* layStreetCornersSteps(spots, known) {
   }
   for (const ring of held.thorns) {
     const position = [];
-    for (const [p, q, r] of triangles(ring)) { const up = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); for (const w of up > 0 ? [p, r, q] : [p, q, r]) position.push(w[0], ROAD_TOP_M, w[1]); }
+    for (const [p, q, r] of triangles(ring)) { const up = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); for (const w of up > 0 ? [p, r, q] : [p, q, r]) position.push(w[0], ROAD_TOP_M - (ring.under || 0), w[1]); }
     if (position.length) (tile.road ||= []).push(STREET_CORNERS.meshBlock(position, { uv_m: 8 }));
   }
   S.doing = "a tile's mesh";
