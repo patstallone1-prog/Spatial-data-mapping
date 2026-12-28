@@ -12,7 +12,8 @@ const file = (n) => JSON.parse(fs.readFileSync(new URL(`../docs/city/${n}`, impo
 const script = file("npc-script.json"), voices = file("npc-voices.json"), FRAME = 0.05, SOON = 0.1;
 //: Every line recorded, four seconds each, by one voice of each sex: so there is always a clip to cut.
 const ids = []; (function walk(v) { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === "object") { if (typeof v.t === "string") ids.push(v.id); else Object.values(v).forEach(walk); } })(script);
-const all = { ...voices, packs: ["f_heart", "m_puck", ...Object.keys(voices.voices).filter((k) => voices.voices[k].player)].map((voice) => ({ name: `all.${voice}`, voice, ids, at: ids.flatMap((_, i) => [i * 4, 4]) })) };
+const some = (sex) => Object.keys(voices.voices).find((k) => voices.voices[k].sex === sex && voices.voices[k].age === "adult" && !voices.voices[k].player);
+const all = { ...voices, parts: undefined, own: false, packs: [some("f"), some("m"), ...Object.keys(voices.voices).filter((k) => voices.voices[k].player)].map((voice) => ({ name: `all.${voice}`, voice, ids, at: ids.flatMap((_, i) => [i * 4, 4]) })) };
 
 async function street(over = {}) {
   const c = { t: 0, said: [], done: [], shown: null, you: { x: 0, z: 0 }, warmed: new Set(), frames: [] };
