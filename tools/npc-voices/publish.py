@@ -132,10 +132,19 @@ def main() -> None:
     store = open_store(args.store, role="public")
     files = [args.packs / f"{p['name']}{ext}" for p in packs for ext in MIME]
     named = {p["name"]: p for p in packs}
+    # (Gigabytes over a home line: what has gone is written down, and a second go sends only the rest.)
+    note = args.packs / f"sent-{build}.txt"
+    gone = set(note.read_text().split()) if note.exists() else set()
+    if gone:
+        print(f"{len(gone)} files went before; the rest is sent now")
 
     def put(path: Path) -> int:
+        if path.name in gone:
+            return 0
         body = path.read_bytes() if args.masters or path.suffix != ".ul" else ul_of(path.with_suffix(".webm"), named[path.stem])
         store.put(f"voices/{build}/{path.name}", body, content_type=MIME[path.suffix], cache_control="public, max-age=31536000, immutable")
+        with note.open("a") as f:
+            f.write(f"{path.name}\n")
         return len(body)
 
     with futures.ThreadPoolExecutor(4) as pool:

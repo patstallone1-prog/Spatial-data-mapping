@@ -54,6 +54,7 @@ node tools/npc-voices/cast.mjs                                   # who says what
 python3 tools/npc-voices/qwen_kaggle.py people <folder> <name>   # the people, measured, and a sample
 python3 tools/npc-voices/qwen_kaggle.py record <folder> <name> <refs name> 1     # an hour of lines, most heard first
 python3 tools/npc-voices/qwen_kaggle.py fetch <folder>           # packs here, and what is done is remembered
+python3 tools/npc-voices/qwen_kaggle.py better <folder> <name> <refs name> 0.9    # what came out as somebody else, six tries each, the best kept
 python3 tools/npc-voices/qwen_kaggle.py index <folder>           # one index of all parts
 KERBSIDE_VOICES=<folder> node server/live/serve.mjs              # heard in Unreal from this machine
 python tools/npc-voices/publish.py --packs <folder>/packs s3://<public store>    # to everybody
@@ -61,3 +62,16 @@ python tools/npc-voices/publish.py --packs <folder>/packs s3://<public store>   
 
 Every clip is heard again by a recogniser before it is kept. Wrong words, a silence inside, a wrong length or somebody else's voice: said once
 more, and if it is no better, left out and written in the part's `made.jsonl`. What is left after the last word is cut off.
+
+## What was recorded on 27 December
+
+The first round: every line once in the voices that need it most. 34,450 clips of the 34,509 wanted, 19.6 hours of speech, in 4,824 packs. 14,325 of the 14,333
+lines have a clip. The eight others were refused twice over, and their words are shown.
+
+Of 27,601 clips long enough to tell, 97 of 100 were at first the person they should be. Three moods were mostly somebody else's (the old woman annoyed
+or tired, one young woman scared): the mood's own clip had drifted. Those lines, and all others that came out as somebody else, were said six times over,
+in half or all of the tries from the calm clip with the mood told in words, and the try most surely that person's was kept. After it 86 clips are still nearer to somebody else (99.7 of 100 are right).
+They are kept: the words are right, and most are one of the same two women.
+
+The packs are 296 MB for the page (it fetches the pack it needs, 60 KB or so at a time) and 1.85 GB as plain samples for Unreal (`.ul`, fetched by the line).
+A line whose pack is still on its way starts late, while its words are up, or not at all.
