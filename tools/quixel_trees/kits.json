@@ -1,0 +1,12 @@
+{"maple":{"src":"norway_maple","leaf":"norway_maple","S":1.25,"bark":"cottonwood_bark_vmcxaeifw","shapes":[["A",1],["B",1],["C",1]]},
+"loquat":{"src":"japanese_medlar","leaf":"japanese_medlar","S":0.8,"bark":"hazel_bark_wkljdbis","shapes":[["A",1],["A",2.1],["A",3.2]]},
+"beech":{"src":"european_beech","leaf":"european_beech","S":0.6,"bark":"beech_bark_wmnkaaelw","shapes":[["B",1],["C",1],["D",1]]},
+"aspen":{"src":"european_aspen","leaf":"european_aspen","S":0.55,"bark":"beech_bark_wmnkaaelw","slim":0.11,"shapes":[["A",1],["B",1],["C",1],["D",1]]},
+"birch":{"src":"silver_birch","leaf":"silver_birch","S":0.6,"bark":"silver_birch_bark_vl3hfd1g","shapes":[["B",1],["C",1],["D",1]]},
+"alder":{"src":"black_alder","leaf":"black_alder","S":0.6,"bark":"alder_bark_ugjlddcn","shapes":[["A",1],["B",1]]},
+"willow":{"src":"goat_willow","leaf":"goat_willow","S":0.6,"bark":"willow_bark_vmijfbgg","shapes":[["A",1],["B",1],["C",1],["A",1.7]]},
+"cherry":{"src":"yoshino_cherry","leaf":"european_beech","S":0.7,"leafS":0.6,"bark":"beech_bark_wmnkaaelw","shapes":[["A",1],["B",1],["C",1]]},
+"rowan":{"src":"rowan_saplings","leaf":"rowan_saplings","S":0.7,"bark":"hazel_bark_wkljdbis","shapes":[["C",1],["D",1.8],["C",2.4]]},
+"spindle":{"src":"european_spindle","leaf":"european_spindle","S":0.7,"bark":"hazel_bark_wkljdbis","shapes":[["A",1],["B",1.35],["A",1.8]]},
+"oak":{"src":"english_oak","leaf":"english_oak","S":0.55,"bark":"oak_bark_vcysbijs","shapes":[["B",1],["C",1],["D",1]]},
+"pine":{"src":"aleppo_pine","leaf":"aleppo_pine","S":1.4,"bark":"maritime_pine_bark_th4oedas","full":4.6,"wide":0.45,"shapes":[["A",1],["B",1],["C",1],["D",1]]}}
