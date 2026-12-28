@@ -1694,17 +1694,7 @@ const groundReady = (async () => {
 
   // Trees, one instanced mesh per variant. The trunk diameter the city recorded sets the size:
   // a three inch stem is a sapling and a thirty inch one has a crown over the roadway.
-  const byVariant = new Map();
-  // (The imported street trees, where they have loaded: docs/street-trees.mjs kindFor.)
-  const treeModels = await streetTreesReady;
-  for (const tree of trees) {
-    // In the headset every street tree is the one tree in the one bark: a model and a bark a
-    // kind was more than it could draw.
-    const kind = HEADSET ? HEADSET_TREE_KIND : treeModels && streetTreeLibrary ? streetTreeLibrary.kindFor(tree, treeModels) : tree.v;
-    if (!byVariant.has(kind)) byVariant.set(kind, []);
-    byVariant.get(kind).push(tree);
-  }
-  const dummy = new THREE.Object3D();
+  const dummy = new THREE.Object3D(), dummyTint = new THREE.Color();
   const treeClipStats={anchors:trees.length,clipped:0};
   const wallMask = !HEADSET && vegetationLibrary ? treeWallMask(trees) : null;
   if (wallMask) treeClipStats.mask = { texels: wallMask.texels, step_m: wallMask.step, houses: wallMask.houses };
@@ -1716,6 +1706,18 @@ const groundReady = (async () => {
       for (let i = Math.max(0, ci - n); i <= Math.min(wallMask.w - 1, ci + n); i += 2)
         if (wallMask.top[j * wallMask.w + i] > TREE_WALL_NONE) return true;
     return false;
+  }
+  const byVariant = new Map();
+  // (The imported street trees, where they have loaded: docs/street-trees.mjs kindFor.)
+  const treeModels = await streetTreesReady, quixelTrees = HEADSET ? null : await megascansReady;
+  for (const tree of trees) {
+    // In the headset every street tree is the one tree in the one bark: a model and a bark a
+    // kind was more than it could draw.
+    // (A Megascans tree is slim where a natural crown would reach into the house beside it.)
+    const kind = HEADSET ? HEADSET_TREE_KIND : quixelTrees ? quixelTrees.lib.kindFor(tree, quixelTrees.set, { clear: wallMask && ((r) => { const [x, y] = xy(...tree.p); return !treeWallTouches(x, -y, r); }) }) || tree.v
+      : treeModels && streetTreeLibrary ? streetTreeLibrary.kindFor(tree, treeModels) : tree.v;
+    if (!byVariant.has(kind)) byVariant.set(kind, []);
+    byVariant.get(kind).push(tree);
   }
   // Clip only the geometry invading a house; mapped sidewalk tree anchors,
   // diameters, order and seeded rotations remain exactly the same.
@@ -1743,6 +1745,8 @@ const groundReady = (async () => {
     // leaf cards, scaled to its measured top. Round you the near tier (treeNear) draws it in
     // full, the same drawing with every leaf card, in place of the instance.
     if (!HEADSET) treeNearProtos.set(kind, proto);
+    const quixel = quixelTrees && kind.startsWith("quixel:") ? quixelTrees : null;
+    if (quixel) { treeNearWalls = wallMask; DETAIL_RANGE_M[`tree:${kind}`] ??= 1400; }
     const instances = list;
     const scales=instances.map(tree=>treeScale(tree,kind,prototypeHeight,prototypeRadius));
     const crown = noteTreeHeadRoom(proto, instances, scales);
@@ -1784,9 +1788,11 @@ const groundReady = (async () => {
           // A tree cut at a wall is baked and clipped one at a time; a square's worth of them
           // in one go held the page for two to four seconds of every window built.
           await maybeYield("Planting the trees");
-        }else{mesh.setMatrixAt(instance++, dummy.matrix);
+        }else{if(quixel&&part===proto.children[1])mesh.setColorAt(instance,dummyTint.setRGB(...quixel.lib.tintOf(tree)));
+          mesh.setMatrixAt(instance++, dummy.matrix);
           if(crown)mesh.userData.crown.over.push(crown.over(tree)?1:0);
-          if(part===proto.children[0]&&!HEADSET)treeNearSpec.push({x,z:-y,kind,tree,across,up,yaw:dummy.rotation.y});
+          if(part===proto.children[0]&&!HEADSET)treeNearSpec.push({x,z:-y,kind,tree,across,up,yaw:dummy.rotation.y,
+            ...(quixel?{tint:quixel.lib.tintOf(tree),width:prototypeRadius*2*across,litter:/:(palm|cabbage)/.test(kind)?"palm":kind.includes(":pine:")?"conifer":null}:null)});
           mesh.userData.instanceBasis.push(tree.src ? `measured (${tree.src.replace(/_/g, " ")})` : "mapped (city tree inventory)");}
       }
       mesh.instanceMatrix.needsUpdate = true;
@@ -1797,6 +1803,11 @@ const groundReady = (async () => {
   }
   if (wallMask) wallMask.top = null;
   window.kerbsideTreeClearance=treeClipStats;
+  // Every tree's real species beside the Quixel tree and form it is drawn as; near(x, z, m) those round a place.
+  if (quixelTrees) {
+    const drawn = treeNearSpec.slice(), label = (t) => ({ ...quixelTrees.lib.labelOf(t.tree, t.kind, quixelTrees.set), x: +t.x.toFixed(2), z: +t.z.toFixed(2), width_m: +t.width.toFixed(1) });
+    window.kerbsideTreeLabels = Object.assign(() => drawn.map(label), { near: (x, z, m = 30) => drawn.filter((t) => Math.hypot(t.x - x, t.z - z) < m).map(label) });
+  }
   window.kerbsideTreeSquares=treeSquareStats;
   understoreyReady=()=>buildParkUnderstorey(trees);
 
