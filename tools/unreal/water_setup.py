@@ -242,11 +242,11 @@ class Water:
         x0, z0, x1, z1 = self.data["bounds"]
         if any(b["kind"] == "ocean" for b in bodies):
             x0, z0, x1, z1 = min(x0, BAY[0]), min(z0, BAY[1]), max(x1, BAY[2]), max(z1, BAY[3])
-        self.lay_zone(actors, (x0, z0, x1, z1), self.data["sea_y"])
+        zone = self.lay_zone(actors, (x0, z0, x1, z1), self.data["sea_y"])
         for n, body in enumerate(bodies):
             if body["kind"] == "ocean" or self.is_bay(body):
                 if not self.counts["oceans"]:
-                    self.lay_bay(actors, self.data["sea_y"])
+                    self.lay_bay(actors, self.data["sea_y"], zone)
             else:
                 name = body.get("name") or f"pond {n}"
                 _body(actors, unreal.WaterBodyLake, body, f"Kerbside {name}")
@@ -269,8 +269,11 @@ class Water:
         zone.set_editor_property("zone_extent", unreal.Vector2D((x1 - x0) * 100.0 + 10000.0, (z1 - z0) * 100.0 + 10000.0))
         return zone
 
-    def lay_bay(self, actors, sea_y: float):
-        """The bay, one ocean over BAY, with the chop on it."""
+    def lay_bay(self, actors, sea_y: float, zone):
+        """The bay, one ocean over BAY, with the chop on it, drawn by ``zone``.
+
+        (Left to look for its zone, the ocean of a map laid again found the one just taken up -- the map's
+        own list still held it -- and stayed tied to it: a zone with no water in it, and a dry bay.)"""
         ix, iz, half = ISLAND[0], ISLAND[1], ISLAND[2] / 2
         ring = [[ix - half, iz - half], [ix + half, iz - half], [ix + half, iz + half], [ix - half, iz + half]]
         cx, cy = (BAY[0] + BAY[2]) / 2, (BAY[1] + BAY[3]) / 2
@@ -281,6 +284,8 @@ class Water:
             raise RuntimeError("Kerbside water: the bay could not be spread (is the plugin built?)")
         if not self._chop(actor):
             raise RuntimeError("Kerbside water: the bay has no waves")
+        if not lib.draw_in(actor, zone):
+            raise RuntimeError("Kerbside water: the bay is not drawn by the zone laid for it")
         self.counts["oceans"] += 1
         return actor
 

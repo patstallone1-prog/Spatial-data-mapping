@@ -3,6 +3,7 @@
 #include "GerstnerWaterWaves.h"
 #include "WaterBodyActor.h"
 #include "WaterBodyOceanComponent.h"
+#include "WaterZoneActor.h"
 #include "Engine/StaticMesh.h"
 
 #if WITH_EDITOR
@@ -53,6 +54,16 @@ bool UKerbsideWaterWaves::SpreadBay(AWaterBody* Body, FVector2D Size)
 #else
     return false;
 #endif
+}
+
+bool UKerbsideWaterWaves::DrawIn(AWaterBody* Body, AWaterZone* Zone)
+{
+    UWaterBodyComponent* Water = Body ? Body->GetWaterBodyComponent() : nullptr;
+    if (!Water || !Zone) return false;
+    Water->Modify();
+    Water->SetWaterZoneOverride(Zone);
+    Body->MarkPackageDirty();
+    return Water->GetWaterZone() == Zone;
 }
 
 int32 UKerbsideWaterWaves::SinkWaterGround(UStaticMesh* Mesh, float DownCm, float ShoreCm)
