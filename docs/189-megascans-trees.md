@@ -59,7 +59,7 @@ its own number picks, so neighbours are not all one tree. The slim crown is used
 ## Near and far
 
 Far: 110 to 1,240 triangles, all in one 2 MB file loaded before the ground is built. Near (within 90 m,
-at most 90 trees): 540 to 14,500, real limbs and every spray, a kit's file fetched the first time one of
+at most 90 trees): 540 to 10,450, real limbs and every spray, a kit's file fetched the first time one of
 its trees is near. The near shape is shared by every tree of its form; only its place is its own, so a
 tree in full costs no memory but the first of its form. A leaf card is lit as its crown from either
 side (`crownLit`), or half of every crown is black.
