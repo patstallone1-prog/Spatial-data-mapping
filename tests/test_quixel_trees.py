@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -67,4 +68,4 @@ def test_every_kit_built_by_a_script_has_a_source():
     assert set(kits) <= set(sources)
     palms = (TOOLS / "palms.py").read_text()
     for name in set(sources) - set(kits):
-        assert f"make('{name}'" in palms or f'make("{name}"' in palms
+        assert re.search(rf"make\(\s*[\"']{name}[\"']", palms), name
