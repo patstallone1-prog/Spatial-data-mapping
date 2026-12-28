@@ -32,10 +32,11 @@ EPIC_WAVES = "/Water/Waves/GerstnerWaves_Ocean.GerstnerWaves_Ocean"
 #: The bay's chop in centimetres: wavelengths 1.5-18 m, heights 4-45 cm, from the west-north-west
 #: (the afternoon sea breeze through the Golden Gate), spread wide, the short waves steep.
 #: (Sixteen waves to 22 cm: summed at their worst a metre and a half, a chop in fact of 20-40 cm
-#: -- twenty-four to 45 cm stacked to 4.4 m, over the Marina's seawall.)
+#: -- twenty-four to 45 cm stacked to 4.4 m, over the Marina's seawall. Seen at last on 27 December, 22 cm
+#: still broke over Fort Mason's pier and a wader's head: 9 cm now, two thirds of a metre at worst.)
 CHOP = {"num_waves": 16, "seed": 11, "randomness": 0.4,
         "min_wavelength": 150.0, "max_wavelength": 1500.0, "wavelength_falloff": 2.0,
-        "min_amplitude": 3.0, "max_amplitude": 22.0, "amplitude_falloff": 2.0,
+        "min_amplitude": 1.5, "max_amplitude": 9.0, "amplitude_falloff": 2.0,
         "wind_angle_deg": 20.0, "direction_angular_spread_deg": 60.0,
         "small_wave_steepness": 0.45, "large_wave_steepness": 0.2, "steepness_falloff": 1.0}
 
@@ -280,12 +281,12 @@ class Water:
         actor = _body(actors, unreal.WaterBodyOcean, {"outline": ring, "surface_y": sea_y, "at": (cx, cy)}, "Kerbside bay")
         lib = getattr(unreal, "KerbsideWaterWaves", None)
         size = unreal.Vector2D((BAY[2] - BAY[0]) * 100.0, (BAY[3] - BAY[1]) * 100.0)
-        if lib is None or not lib.spread_bay(actor, size):
-            raise RuntimeError("Kerbside water: the bay could not be spread (is the plugin built?)")
+        if lib is None or not lib.draw_in(actor, zone):
+            raise RuntimeError("Kerbside water: the bay is not drawn by the zone laid for it (is the plugin built?)")
+        if not lib.spread_bay(actor, size):
+            raise RuntimeError("Kerbside water: the bay does not lie over its zone")
         if not self._chop(actor):
             raise RuntimeError("Kerbside water: the bay has no waves")
-        if not lib.draw_in(actor, zone):
-            raise RuntimeError("Kerbside water: the bay is not drawn by the zone laid for it")
         self.counts["oceans"] += 1
         return actor
 

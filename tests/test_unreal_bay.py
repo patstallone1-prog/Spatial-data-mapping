@@ -46,10 +46,10 @@ def test_the_bay_is_drawn_by_the_zone_laid_for_it(monkeypatch):
     """A bay tied to another zone (the one just taken up) is never drawn: the script must not call that done."""
     import pytest
     w = _setup(monkeypatch)
-    said = {"zone": None, "takes": True}
+    said = {"zone": None, "takes": True, "covers": True}
 
     class Lib:
-        spread_bay = staticmethod(lambda actor, size: True)
+        spread_bay = staticmethod(lambda actor, size: said["zone"] is not None and said["covers"])
 
         @staticmethod
         def draw_in(actor, zone):
@@ -64,4 +64,7 @@ def test_the_bay_is_drawn_by_the_zone_laid_for_it(monkeypatch):
     assert water.lay_bay(None, -0.022, "the new zone") == "bay" and said["zone"] == "the new zone"
     said["takes"] = False
     with pytest.raises(RuntimeError, match="not drawn by the zone"):
+        water.lay_bay(None, -0.022, "the new zone")
+    said.update(takes=True, covers=False)
+    with pytest.raises(RuntimeError, match="does not lie over"):
         water.lay_bay(None, -0.022, "the new zone")

@@ -4,6 +4,7 @@
 #include "WaterBodyActor.h"
 #include "WaterBodyOceanComponent.h"
 #include "WaterZoneActor.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 
 #if WITH_EDITOR
@@ -48,9 +49,24 @@ bool UKerbsideWaterWaves::SpreadBay(AWaterBody* Body, FVector2D Size)
     if (!Ocean || Size.X <= 0. || Size.Y <= 0.) return false;
     Ocean->Modify();
     Ocean->SetCollisionExtents(FVector(Size.X / 2., Size.Y / 2., Ocean->GetCollisionExtents().Z));
+    // (Twice: the ocean's shape is laid about its zone's place as saved, and that is saved only after the shape is made.
+    // Laid once, it stood about the world's middle, and the bay ended in a straight line at x = -2,050 m.)
+    Ocean->SetOceanExtent(Size);
     Ocean->SetOceanExtent(Size);
     Body->MarkPackageDirty();
-    return true;
+    UStaticMesh* Shape = nullptr;
+    TInlineComponentArray<UStaticMeshComponent*> Parts(Body);
+    for (UStaticMeshComponent* Part : Parts)
+        if (Part && Part->GetName() == TEXT("WaterInfoMeshComponent")) Shape = Part->GetStaticMesh();
+    const AWaterZone* Zone = Ocean->GetWaterZone();
+    if (!Shape || !Zone) return false;
+    TArray<UStaticMesh*> Pending = {Shape};
+    FStaticMeshCompilingManager::Get().FinishCompilation(Pending);
+    const FBox Laid = Shape->GetBoundingBox();
+    const FVector2D Off = FVector2D(Laid.GetCenter() + Ocean->GetComponentLocation() - Zone->GetActorLocation());
+    const FVector2D Wide = FVector2D(Laid.GetSize());
+    UE_LOG(LogTemp, Display, TEXT("Kerbside bay: laid %.0f x %.0f m, %.0f, %.0f m off its zone's middle"), Wide.X / 100., Wide.Y / 100., Off.X / 100., Off.Y / 100.);
+    return Off.Size() < 500. && FMath::Abs(Wide.X - Size.X) < 500. && FMath::Abs(Wide.Y - Size.Y) < 500.;
 #else
     return false;
 #endif
