@@ -31,6 +31,9 @@ public, so neither the scans nor the sheet cut from them is in it. The page asks
 sheet (`QUIXEL_SHEET`) and, where the store has none, takes the repository's own `tufts.png`, cut the
 same way from Poly Haven's open scans. In Unreal, `KERBSIDE_GRASS_SHEET` names the file.
 
+In Unreal the sheet never streams (`kept_whole`, 1.3 MB): with the 800 MB pool busy its small copies
+were drawn at the first stops of a run, and the blades came out as broad leaves.
+
 **The sky lit the lawns twice.** A material with a hook of its own must ask for the plain light
 (`__kerbsidePlainLight.patch`); the lawns' and the grass's did not, and stood pale and minty in the sun.
 

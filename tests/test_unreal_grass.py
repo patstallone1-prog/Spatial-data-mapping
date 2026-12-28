@@ -87,3 +87,21 @@ const quad=(y)=>[-2,y,-2,2,y,-2,2,y,2,-2,y,-2,2,y,2,-2,y,2],lawn={surface:'park'
 console.log(JSON.stringify({under:at(3.85),level:at(3.98),over:at(4.05)}));
 """)
     assert row == {"under": 64, "level": 0, "over": 0}
+
+
+def test_the_sheet_is_kept_whole_and_saved_once():
+    g, saved = setup(), []
+
+    class Library:
+        @staticmethod
+        def save_loaded_asset(asset, only_if_is_dirty=True):
+            saved.append(asset)
+
+    class Sheet(dict):
+        get_editor_property = dict.__getitem__
+        set_editor_property = dict.__setitem__
+
+    g.unreal = type("Unreal", (), {"EditorAssetLibrary": Library})
+    sheet = Sheet(never_stream=False)
+    assert g.kept_whole(g.kept_whole(sheet)) is sheet
+    assert sheet["never_stream"] is True and len(saved) == 1
