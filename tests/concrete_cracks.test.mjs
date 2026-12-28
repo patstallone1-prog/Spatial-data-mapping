@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { placeIn } from "../tools/unreal/pavement_squares.mjs";
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const M02 = read("src/smc/renderer/page/module/02-reconstructed-world-objects.js"), GROUND = read("tools/unreal/ground_setup.py");
@@ -40,9 +41,9 @@ test("a few squares are cracked, more where the concrete is old, never most of t
 });
 
 test("the squares' uvs stay small enough for Nanite, and say the same square", () => {
-  const src = read("tools/unreal/export_tiles.mjs"), from = src.indexOf("function squaresUv(g"), to = src.indexOf("//: The picture's repeat, offset and turn");
+  const src = read("tools/unreal/export_tiles.mjs"), from = src.indexOf("function squaresUv(g"), to = src.indexOf("//: A pavement's geometry cut by its squares' frames");
   const attribute = (array) => ({ array, count: array.length / 3, getX: (i) => array[i * 3], getZ: (i) => array[i * 3 + 2] });
-  const run = Function("THREE_REAL", "SQUARES_BLOCK", "SQUARES_WRAP", `${src.slice(from, to)}\nreturn squaresUv;`)({ BufferAttribute: class { constructor(a) { this.array = a; } } }, 32, 1024);
+  const run = Function("THREE_REAL", "SQUARES_BLOCK", "SQUARES_WRAP", "placeIn", `${src.slice(from, to)}\nreturn squaresUv;`)({ BufferAttribute: class { constructor(a) { this.array = a; } } }, 32, 1024, placeIn);
   const slab = 0.9144, at = [[-1500.3, 0, 812.4], [-1498.1, 0, 812.9], [-1500.0, 0, 815.2], [-29.4, 0, -0.2], [-29.1, 0, 0.3], [-29.2, 0, 1.1]];
   const out = {};
   run({ getAttribute: () => attribute(Float32Array.from(at.flat())), setAttribute: (n, a) => { out[n] = a.array; } }, { slab_m: slab });

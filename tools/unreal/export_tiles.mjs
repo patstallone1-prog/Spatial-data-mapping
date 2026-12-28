@@ -41,7 +41,7 @@ import { SurfaceStats, baseName, depthOrder, surfaceRoles, groundGrid, triangles
          bakedColours, GEOMETRY_SUFFIX, NON_WRITER_SHARE, GROUND_ARCHETYPES, FLUSH_ARCHETYPES, PAINT_ARCHETYPE } from "./ground_layers.mjs";
 import { DEFAULT_GROUND, REASONS, packGround, sampleGround } from "../../server/live/ground.mjs";
 import { strokesFrom, linesFrom } from "./street_lines.mjs";
-import { spotFor, treeRecord, lanesFromWays, LAMP_LUMENS } from "./world_points.mjs";
+import { spotFor, treeRecord, treeFacts, placeKey, lanesFromWays, LAMP_LUMENS } from "./world_points.mjs";
 import { shoreRuns, waterBodies } from "./water_outlines.mjs";
 import { seabed } from "./seabed.mjs";
 import { archetypeOf } from "./ground_layers.mjs";
@@ -49,6 +49,7 @@ import { closeSeams, seamAttributes } from "./pavement_seams.mjs";
 import { pavePits } from "./pavement_pits.mjs";
 import { writeGroundShapes } from "./ground_shapes.mjs";
 import { liftCrown } from "./tree_crowns.mjs";
+import { cutByFrames, gridOf, placeIn } from "./pavement_squares.mjs";
 import { windowAudit, windowSources } from "./window_audit.mjs";
 import { cutDoorway, WALL, doorRow, doorState, frontLeaves, holdsYou, intoLeaf, splitLeaf, woodKey } from "./doors.mjs";
 import { cutGround, footprint, garageSlot } from "./house_ground.mjs";
@@ -293,9 +294,14 @@ if (ONLY) {
 //: The owner's Spawn furniture in its far form (docs/inferred-interiors/home-kit-swap.mjs): the
 //: near beds are 2 MB each, and a tile's houses of them took the heap past 8 GB (2026-12-21).
 globalThis.__kerbsideRoomFarModels = true;
-//: The page's Megascans trees (docs/189-megascans-trees.md) are pictures only a browser decodes; Unreal
-//: keeps the trees it has until it is given Quixel's own.
+//: The page's Megascans trees (docs/189-megascans-trees.md) are pictures only a browser decodes. Unreal has
+//: Quixel's own (quixel_trees.py): each tree goes out with what its form is chosen by, as the page chooses it.
 globalThis.__kerbsideMegascansTrees = false;
+const TREE_PLAN = new Map();
+globalThis.__kerbsideTreePlan = (trees, at, clear) => {
+  for (const tree of trees) { const [x, z] = at(tree); TREE_PLAN.set(placeKey(x, z), treeFacts(tree, clear && ((r) => clear(x, z, r)))); }
+  console.log(`trees as the survey has them: ${TREE_PLAN.size}`);
+};
 globalThis.addEventListener = () => {}; globalThis.removeEventListener = () => {};
 globalThis.matchMedia = () => ({ matches: false, addEventListener() {} });
 globalThis.Image = PageImage;
@@ -875,8 +881,12 @@ async function main() {
       g.setAttribute("uv1", new THREE.BufferAttribute(new Float32Array(n * 2), 2));
       g.setAttribute("uv2", new THREE.BufferAttribute(new Float32Array(n * 2), 2));
     }
+    // A sidewalk's squares (the page's shader cuts them, module 02 scoredColor): its triangles cut where
+    // the squares' way changes, before its tile is chosen (pavement_squares.mjs).
+    const squares = squaresOf(material), drawn = triangleRange(geometry, g.getAttribute("position").count);
+    if (squares) cutSquares(g, drawn, squares, only && !into ? (x, z) => [[0, 0], [30, 0], [-30, 0], [0, 30], [0, -30]].some(([dx, dz]) => only.has(tileKey(x + dx, z + dz))) : null);
     const pos = g.getAttribute("position");
-    const [start, end] = triangleRange(geometry, pos.count);
+    const [start, end] = squares ? [0, pos.count] : drawn;
     // Cut by triangle centroid into tiles; a room's into cells of the tile too, so Unreal can
     // leave out the rooms of the next street (a tile's rooms were one mesh a surface, 250 m wide).
     const byTile = new Map();
@@ -911,9 +921,7 @@ async function main() {
       map = null;
     }
     if (map) bakePictureUv(g, map);
-    // A sidewalk's squares (the page's shader cuts them, module 02 scoredColor): its uvs become
-    // where each point is in the squares' grid, for Unreal's material to cut the same squares.
-    const squares = squaresOf(material);
+    // Its uvs become where each point is in the squares' grid, for Unreal's material to cut the same squares.
     if (squares) squaresUv(g, squares);
     // What it is made of (the page's shader lays a photograph and its relief over it): part of
     // the material's name in the tile, its numbers once in the manifest (surfaces_setup.py).
@@ -1087,7 +1095,7 @@ async function main() {
           }
           if (trunk || spot) at.setFromMatrixPosition(world);
           if (lens !== undefined) { const row = signalRecord(world.elements, Number(lens)); extra(world.elements[12], world.elements[14])?.signals.push(row); }
-          if (trunk) extra(at.x, at.z)?.trees.push(treeRecord(world.elements, o.geometry.boundingBox, String(named).slice(5)));
+          if (trunk) extra(at.x, at.z)?.trees.push([...treeRecord(world.elements, o.geometry.boundingBox, String(named).slice(5)), TREE_PLAN.get(placeKey(at.x, at.z)) || null]);
           if (spot) {
             const e = world.elements, yaw = Math.atan2(-e[2], e[0]) * 180 / Math.PI;
             extra(at.x, at.z)?.spots.push([+at.x.toFixed(2), +at.y.toFixed(2), +at.z.toFixed(2), +yaw.toFixed(1), spot.archetype, spot.uses.join("+")]);
@@ -1396,7 +1404,7 @@ async function main() {
     const found = extras.get(key);
     if (found && (found.lamps.length || found.trees.length || found.spots.length || found.signals.length)) {
       const text = JSON.stringify({ schema: "kerbside.tile_extras/1", units: "glTF metres, y up; yaw degrees about up",
-        lamps: "x, y, z, colour, lumens", trees: "x, base y, z, yaw, height, crown radius, kind", spots: "x, y, z, yaw, archetype, uses",
+        lamps: "x, y, z, colour, lumens", trees: "x, base y, z, yaw, height, crown radius, kind, the survey's facts", spots: "x, y, z, yaw, archetype, uses",
         signals: "x, y, z, yaw (radians: the lens faces (sin yaw, cos yaw) in x, z), lens (0 red, 1 amber, 2 green)", ...found });
       const file = `extras/${name.replace(/\.glb$/, ".json")}`;
       writeFileSync(resolve(OUT, file), text);
@@ -1503,10 +1511,11 @@ function pavePavementPits(key, buckets, roles, totals) {
   if (!got.pits) return;
   const g = new THREE_REAL.BufferGeometry(), like = into.geometries[0], count = got.position.length / 3;
   g.setAttribute("position", new THREE_REAL.BufferAttribute(got.position, 3));
+  cutSquares(g, [0, count], squaresOf(into.material));
   g.computeVertexNormals();
   squaresUv(g, squaresOf(into.material));
   for (const name of Object.keys(g.attributes)) if (!like.getAttribute(name)) g.deleteAttribute(name);
-  for (const [name, a] of Object.entries(like.attributes)) if (!g.getAttribute(name)) g.setAttribute(name, new THREE_REAL.BufferAttribute(new Float32Array(count * a.itemSize).fill(name === "color" ? 1 : 0), a.itemSize));
+  for (const [name, a] of Object.entries(like.attributes)) if (!g.getAttribute(name)) g.setAttribute(name, new THREE_REAL.BufferAttribute(new Float32Array(g.getAttribute("position").count * a.itemSize).fill(name === "color" ? 1 : 0), a.itemSize));
   into.geometries.push(g);
   totals.pavement_pits = (totals.pavement_pits || 0) + got.pits;
   totals.pavement_pits_m2 = Math.round(((totals.pavement_pits_m2 || 0) + got.m2) * 100) / 100;
@@ -1800,39 +1809,41 @@ function squaresOf(material) {
 //: squares, ``uv1`` which block (whole numbers, one for a triangle), out of SQUARES_WRAP squares,
 //: after which their shades repeat. In two because Nanite keeps 14 bits of a uv: as one number past
 //: two thousand a corner was out by up to an eighth of a square, and every joint ran crooked. The
-//: grid is the page's own (NEAR_SURFACE.walkGrid: the nearest walk's way and origin in 6 m cells);
-//: where no walk is near, the world's axes, as the page's own fallback is a mesh's uvs.
+//: grid is the page's own (NEAR_SURFACE.walkGrid: the nearest walk's way and origin in 6 m cells, and
+//: the triangles laid where two ways meet); where no walk is near, the world's axes, as the page's own
+//: fallback is a mesh's uvs. ``g.userData.frames``: the frame each triangle was cut to (cutSquares).
 export const SQUARES_BLOCK = 32, SQUARES_WRAP = 1024;
 function squaresUv(g, { slab_m }) {
-  const pos = g.getAttribute("position");
-  const grid = globalThis.__kerbsideNearSurface?.walkGrid;
-  const data = grid?.map?.value?.image?.data, box = grid?.box?.value, n = box?.w | 0;
+  const pos = g.getAttribute("position"), frames = g.userData?.frames || [];
   const uv = new Float32Array(pos.count * 2), block = new Float32Array(pos.count * 2);
   // (Wrapped a triangle at a time, by its first corner: wrapped a point at a time, a triangle
   // across the line would stretch over a thousand squares.)
   const which = (a) => Math.floor(a / SQUARES_BLOCK), blocks = SQUARES_WRAP / SQUARES_BLOCK, wrapped = (k) => ((k % blocks) + blocks) % blocks;
   let bx = 0, bz = 0;
   for (let i = 0; i < pos.count; i += 1) {
-    const x = pos.getX(i), z = pos.getZ(i);
-    let gx = x / slab_m, gz = z / slab_m;
-    if (data && n > 1) {
-      const cx = Math.floor((x - box.x) * box.z), cz = Math.floor((z - box.y) * box.z);
-      if (cx >= 0 && cz >= 0 && cx < n && cz < n) {
-        const k = (cz * n + cx) * 4, r = data[k];
-        if (r > -50) {
-          const flip = r >= 5, way = flip ? r - 10 : r, s = flip ? -1 : 1;
-          const dx = Math.cos(way), dz = Math.sin(way), rx = x - data[k + 1], rz = z - data[k + 2];
-          gx = (rx * dx + rz * dz) / (slab_m * (1 + data[k + 3]));
-          gz = ((rx * -dz + rz * dx) * s) / slab_m;
-        }
-      }
-    }
+    const [gx, gz] = placeIn(frames[(i / 3) | 0], pos.getX(i), pos.getZ(i), slab_m);
     if (i % 3 === 0) { bx = which(gx); bz = which(gz); }
     uv[i * 2] = gx - bx * SQUARES_BLOCK; uv[i * 2 + 1] = gz - bz * SQUARES_BLOCK;
     block[i * 2] = wrapped(bx); block[i * 2 + 1] = wrapped(bz);
   }
   g.setAttribute("uv", new THREE_REAL.BufferAttribute(uv, 2));
   g.setAttribute("uv1", new THREE_REAL.BufferAttribute(block, 2));
+}
+//: A pavement's geometry cut by its squares' frames, in place: only triangles ``start`` to ``end``, and of
+//: those the ones ``near`` a tile being cut.
+const squaresCut = { triangles: 0, cut: 0, made: 0 };
+function cutSquares(g, [start, end], { slab_m }, near = null) {
+  const pos = g.getAttribute("position"), keep = [], names = Object.keys(g.attributes), grid = gridOf(globalThis.__kerbsideNearSurface?.walkGrid);
+  for (let t = start; t < end; t += 3) if (!near || !Number.isFinite(pos.getX(t)) || near(pos.getX(t), pos.getZ(t))) keep.push(t);
+  const kept = Object.fromEntries(names.map((name) => {
+    const { array, itemSize } = g.getAttribute(name), out = new Float32Array(keep.length * 3 * itemSize);
+    keep.forEach((t, k) => out.set(array.subarray(t * itemSize, (t + 3) * itemSize), k * 3 * itemSize));
+    return [name, { array: out, itemSize }];
+  }));
+  const got = grid ? cutByFrames(kept, grid, slab_m) : { attributes: Object.fromEntries(names.map((n) => [n, kept[n].array])), frames: [], cut: 0, count: keep.length * 3 };
+  for (const name of names) g.setAttribute(name, new THREE_REAL.BufferAttribute(Float32Array.from(got.attributes[name]), kept[name].itemSize));
+  g.userData = { ...g.userData, frames: got.frames };
+  squaresCut.triangles += keep.length; squaresCut.cut += got.cut; squaresCut.made += got.count / 3;
 }
 //: The picture's repeat, offset and turn (texture.matrix) put into the uvs, so the tile's
 //: material shows it with none (Unreal's glTF materials read no texture transform).

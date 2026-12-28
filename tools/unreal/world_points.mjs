@@ -36,6 +36,17 @@ export function treeRecord(e, bbox, kind) {
   return [+e[12].toFixed(2), +(e[13] + bbox.min.y * sy).toFixed(3), +e[14].toFixed(2), yaw, +height.toFixed(2), +radius.toFixed(2), kind];
 }
 
+//: A place as a key, to a centimetre.
+export const placeKey = (x, z) => `${(+x).toFixed(2)}:${(+z).toFixed(2)}`;
+//: What a tree's Quixel form is chosen by (docs/megascans-trees.mjs kindFor, formFor, tintOf): the survey's own fields, and
+//: ``clear_m``, the widest crown radius, to a quarter of a metre, that stands clear of the houses there (null: not asked).
+export const TREE_FIELDS = ["id", "p", "species", "v", "d", "h", "crown_m", "walk_m", "plot"];
+export function treeFacts(tree, clear = null) {
+  const out = Object.fromEntries(TREE_FIELDS.filter((k) => tree[k] !== undefined && tree[k] !== null).map((k) => [k, tree[k]]));
+  if (clear) { let r = 0; while (r < 12 && clear(r + 0.25)) r += 0.25; out.clear_m = r; }
+  return out;
+}
+
 /** Lanes from the page's ways, in its local frame (x east, z south, metres). Vehicle lanes are
  *  streets (both directions unless one-way; lanes from the road's width), pedestrian lanes are
  *  sidewalks, paths and crossings, cycle lanes cycleways. Heights are found in Unreal by
