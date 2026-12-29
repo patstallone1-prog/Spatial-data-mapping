@@ -13,6 +13,7 @@
 #include "KerbsideGaitAnim.h"
 #include "KerbsideGrass.h"
 #include "KerbsideHoops.h"
+#include "KerbsideIcons.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
 #include "KerbsideMeshCuts.h"
@@ -22,6 +23,7 @@
 #include "KerbsideStreetLines.h"
 #include "KerbsidePhysicalMaterial.h"
 #include "Camera/CameraComponent.h"
+#include "InputCoreTypes.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -656,6 +658,55 @@ bool FKerbsidePhoneMap::RunTest(const FString& Parameters)
     FVector2D E(-300.0, -300.0), F(300.0, 300.0);
     TestTrue(TEXT("One right across"), AKerbsidePlay::CutToSquare(E, F, 100.0));
     TestEqual(TEXT("has both its ends on the edge"), E.X + F.X, 0.0, .001);
+    FVector2D G(0.0, -300.0), K(0.0, 300.0);
+    TestTrue(TEXT("The map is wider than it is high"), AKerbsidePlay::CutToBox(G, K, FVector2D(100.0, 60.0)));
+    TestEqual(TEXT("and cut at its upper edge"), G.Y, -60.0, .001);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsidePhoneTyping, "Kerbside.World.PhoneTyping",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsidePhoneTyping::RunTest(const FString& Parameters)
+{
+    FString Text;
+    TestFalse(TEXT("No blank to begin with"), AKerbsidePlay::TypeKey(Text, EKeys::SpaceBar, ' ', false));
+    TestTrue(TEXT("A letter"), AKerbsidePlay::TypeKey(Text, EKeys::W, 'W', false));
+    TestTrue(TEXT("a capital"), AKerbsidePlay::TypeKey(Text, EKeys::A, 'A', true));
+    TestTrue(TEXT("a blank"), AKerbsidePlay::TypeKey(Text, EKeys::SpaceBar, ' ', false));
+    TestFalse(TEXT("one is enough"), AKerbsidePlay::TypeKey(Text, EKeys::SpaceBar, ' ', false));
+    TestTrue(TEXT("a number"), AKerbsidePlay::TypeKey(Text, EKeys::Two, '2', false));
+    TestEqual(TEXT("are written"), Text, FString(TEXT("wA 2")));
+    TestFalse(TEXT("An arrow writes nothing"), AKerbsidePlay::TypeKey(Text, EKeys::Up, 0, false));
+    TestTrue(TEXT("Rubbed out"), AKerbsidePlay::TypeKey(Text, EKeys::BackSpace, 8, false));
+    TestEqual(TEXT("from its end"), Text, FString(TEXT("wA ")));
+    FString Full = FString::ChrN(40, TEXT('a'));
+    TestFalse(TEXT("There is an end to it"), AKerbsidePlay::TypeKey(Full, EKeys::B, 'B', false));
+    TestFalse(TEXT("A page from before the last press is not shown"), AKerbsidePlay::IsPageFor(4, 5, .2));
+    TestTrue(TEXT("its own is"), AKerbsidePlay::IsPageFor(5, 5, .2));
+    TestTrue(TEXT("and any, when no answer came"), AKerbsidePlay::IsPageFor(4, 5, 3.5));
+    const FVector2D Size(1440.0, 810.0);
+    TestEqual(TEXT("A place you see is pointed at where it is"), AKerbsidePlay::HoldOnScreen(FVector2D(700.0, 300.0), false, Size, 90.0).X, 700.0, .01);
+    TestEqual(TEXT("one to the right at the right edge"), AKerbsidePlay::HoldOnScreen(FVector2D(4000.0, 405.0), false, Size, 90.0).X, 1350.0, .01);
+    TestEqual(TEXT("one behind your left shoulder at the left"), AKerbsidePlay::HoldOnScreen(FVector2D(500.0, 405.0), true, Size, 90.0).X, 90.0, .01);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsidePhoneIcons, "Kerbside.World.PhoneIcons",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsidePhoneIcons::RunTest(const FString& Parameters)
+{
+    KerbsideIcons::FLines Lines;
+    for (const FString& Name : KerbsideIcons::Names())
+    {
+        TestTrue(FString::Printf(TEXT("%s is written right"), *Name), KerbsideIcons::Parse(KerbsideIcons::Path(Name), Lines));
+        for (const TArray<FVector2D>& Run : Lines) for (const FVector2D& P : Run) if (P.GetMin() < .9 || P.GetMax() > 23.1) { AddError(FString::Printf(TEXT("%s goes out of its box"), *Name)); break; }
+    }
+    TestFalse(TEXT("Nonsense is no picture"), KerbsideIcons::Parse(TEXT("M 3 L"), Lines));
+    TestNull(TEXT("nor is one nobody drew"), KerbsideIcons::Path(TEXT("KC")));
+    KerbsideIcons::Parse(TEXT("M 2 12 L 22 12"), Lines);
+    TestEqual(TEXT("On a line it is whole"), KerbsideIcons::Cover(Lines, FVector2D(12.0, 12.0), 1.0, .5), 1.f);
+    TestEqual(TEXT("off it nothing"), KerbsideIcons::Cover(Lines, FVector2D(12.0, 16.0), 1.0, .5), 0.f);
+    TestEqual(TEXT("at its edge half"), KerbsideIcons::Cover(Lines, FVector2D(12.0, 13.0), 1.0, .5), .5f, .01f);
     return true;
 }
 

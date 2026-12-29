@@ -140,7 +140,7 @@ export function press(s, id, o) {
     case "guide": { const t = arg === "on" ? spotOf(o, s.to) : null; return arg === "off" ? { s, guide: null, said: "No longer showing the way." } : t ? { s: null, guide: t, said: `Follow the pin to ${t.name}.` } : no(s, "That is not on the map any more."); }
     case "search": return { s: { ...s, app: "maps", to: undefined, typing: true, q: s.q || "" } };
     case "thread": return to(s, "messages", { thread: arg });
-    case "zoom": return stay({ zoom: Math.min(REACHES.length - 1, Math.max(0, (s.zoom ?? 1) + Math.sign(Number(arg)))) });
+    case "zoom": return stay({ zoom: Math.min(REACHES.length - 1, Math.max(0, (s.zoom ?? REACHES.indexOf(phoneOf(s, o).map?.reach)) + Math.sign(Number(arg)))) });
     case "kind": return stay({ kind: arg, more: undefined });
     case "more": return stay({ more: Math.max(1, Math.min(PAGES_MOST, Number(arg) || 1)) });
     case "sure": return sureOf(arg, o) ? stay({ sure: arg }) : no(s, "That is not on offer any more.");

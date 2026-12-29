@@ -97,8 +97,10 @@ export function routesTo(o, to) {
 // ---- the pages -------------------------------------------------------------------------------------
 
 const WAY = { walk: "Walk", bike: "Bicycle", bus: "Bus", drive: "Drive", taxi: "Taxi" };
+//: How wide the map opens: as near as shows the one place you asked for, else a street or two round you.
+const opens = (o, pins) => (pins.length === 1 ? Math.max(0, [...REACHES.keys()].find((k) => Math.abs(pins[0].x - o.at.x) < REACHES[k] * 0.85 && Math.abs(pins[0].z - o.at.z) < REACHES[k] * 0.5) ?? REACHES.length - 1) : 0);
 const pinOf = (q) => ({ id: q.id, x: q.x, z: q.z, name: clip(q.name, 22), ...pic(q.kind === "work" ? "jobs" : q.kind) });
-const drawn = (s, o, pins, route = []) => { const reach = REACHES[s.zoom ?? 1]; return { reach, lines: streetLines(o.streets, o.at.x, o.at.z, reach), pins: pins.map(pinOf), route: route.map((q) => (Array.isArray(q) ? q : [q.x, q.z])) }; };
+const drawn = (s, o, pins, route = []) => { const reach = REACHES[s.zoom ?? opens(o, pins)]; return { reach, lines: streetLines(o.streets, o.at.x, o.at.z, reach), pins: pins.map(pinOf), route: route.map((q) => (Array.isArray(q) ? q : [q.x, q.z])) }; };
 export const HINT = "Search a shop or an address";
 
 export function mapsPage(s, o) {

@@ -7,23 +7,34 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "Fonts/FontMeasure.h"
+#include "Framework/Application/IInputProcessor.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "InputCoreTypes.h"
+#include "KerbsideIcons.h"
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsideWorldActors.h"
+#include "Components/AudioComponent.h"
 #include "Rendering/SlateRenderer.h"
+#include "Sound/SoundWave.h"
 
 using namespace KerbsideJson;
 
 namespace
 {
-    //: The page's phone: nine by nineteen and a half, as tall as the window lets it be.
-    constexpr float PhoneAspect = 9.f / 19.5f, PhoneMargin = 18.f, PhoneUnits = 390.f;
+    //: Nine by seventeen, as tall as the window lets it be: shorter than the page's phone, and so wider, for its words to be read
+    //: (418 pixels across in a window of 810, where it was 357).
+    constexpr float PhoneAspect = 9.f / 17.f, PhoneMargin = 10.f, PhoneUnits = 390.f;
+    //: A page comes in this long (s), and what came of a press stays so long and a little more for each letter.
+    constexpr float SlideSeconds = .2f, ToastSeconds = 1.8f;
+    //: A press is heard: a heel on tile, quick and faint, is the nearest the city has to a tap on glass (there is no such recording).
+    const TCHAR* TapSound = TEXT("step_tile-1");
     //: Someone this near can be clicked on to talk (server/live/play.mjs speakTo), cm.
     constexpr float TalkCm = 440.f;
 
@@ -40,6 +51,7 @@ namespace
         UCanvas* Canvas;
         FVector2D At;      // the phone's corner on the screen
         float U;           // pixels a unit
+        TFunction<UTexture2D*(const FString&, int32)> Picture;   // (AKerbsidePlay's, each made once)
 
         FSlateFontInfo Font(float Size, bool bBold) const { return FSlateFontInfo(GEngine->GetMediumFont(), FMath::Max(5.f, Size * U * .75f), bBold ? FName(TEXT("Bold")) : FName(TEXT("Regular"))); }
         float Wide(const FString& Text, float Size, bool bBold = false) const
@@ -60,19 +72,32 @@ namespace
             Item.BlendMode = SE_BLEND_Translucent;
             Canvas->DrawItem(Item);
         }
-        void Disc(float X, float Y, float R, const FLinearColor& Colour) const
+        /** A picture (KerbsideIcons), or for no name a disc, its corner at X, Y; ``UV`` a part of it. */
+        void Draw(const FString& Name, float X, float Y, float S, const FLinearColor& Colour, const FBox2D* UV = nullptr, float Whole = 0.f) const
         {
-            FCanvasNGonItem Item(At + FVector2D(X, Y) * U, FVector2D(R * U, R * U), 28, Colour);
+            UTexture2D* T = Picture ? Picture(Name, FMath::CeilToInt((Whole > 0.f ? Whole : S) * U)) : nullptr;
+            if (!T || !T->GetResource()) return;
+            FCanvasTileItem Item(At + FVector2D(X, Y) * U, T->GetResource(), FVector2D(S, S) * U, UV ? UV->Min : FVector2D(0.0, 0.0), UV ? UV->Max : FVector2D(1.0, 1.0), Colour);
             Item.BlendMode = SE_BLEND_Translucent;
             Canvas->DrawItem(Item);
         }
-        /** (Whole colours only: its pieces lie over each other.) */
-        void Round(float X, float Y, float W, float H, float R, const FLinearColor& Colour) const
+        void Disc(float X, float Y, float R, const FLinearColor& Colour) const { Draw(FString(), X - R, Y - R, R * 2.f, Colour); }
+        /** Round at its corners, all of them or the upper or the lower two. (Its pieces do not lie over each other: it may be seen through.) */
+        void Round(float X, float Y, float W, float H, float R, const FLinearColor& Colour, bool bUpper = true, bool bLower = true) const
         {
             R = FMath::Min3(R, W * .5f, H * .5f);
-            Box(X + R, Y, W - 2.f * R, H, Colour);
-            Box(X, Y + R, R, H - 2.f * R, Colour); Box(X + W - R, Y + R, R, H - 2.f * R, Colour);
-            Disc(X + R, Y + R, R, Colour); Disc(X + W - R, Y + R, R, Colour); Disc(X + R, Y + H - R, R, Colour); Disc(X + W - R, Y + H - R, R, Colour);
+            const float A = bUpper ? R : 0.f, B = bLower ? R : 0.f;
+            const auto Corner = [&](float CX, float CY, double I, double J) { const FBox2D UV(FVector2D(I, J) * .5, FVector2D(I + 1.0, J + 1.0) * .5); Draw(FString(), CX, CY, R, Colour, &UV, R * 2.f); };
+            if (bUpper) { Corner(X, Y, 0.0, 0.0); Corner(X + W - R, Y, 1.0, 0.0); Box(X + R, Y, W - 2.f * R, R, Colour); }
+            Box(X, Y + A, W, H - A - B, Colour);
+            if (bLower) { Corner(X, Y + H - R, 0.0, 1.0); Corner(X + W - R, Y + H - R, 1.0, 1.0); Box(X + R, Y + H - R, W - 2.f * R, R, Colour); }
+        }
+        /** A picture white on its colour; or, for somebody who has none, their letters. */
+        void Tile(const FString& Name, float X, float Y, float S, const FLinearColor& Tint) const
+        {
+            Round(X, Y, S, S, S * .28f, Tint);
+            if (KerbsideIcons::Path(Name)) Draw(Name, X + S * .2f, Y + S * .2f, S * .6f, FLinearColor::White);
+            else { const FString Letters = Name.Left(2).ToUpper(); Middle(Letters, X + S * .5f, Y + S * .24f, S * .38f, FLinearColor::White, true); }
         }
         void Line(float AX, float AY, float BX, float BY, float Thick, const FLinearColor& Colour) const
         {
@@ -96,45 +121,27 @@ namespace
         }
     };
 
-    /** An app's picture, white on its colour (the page's GLYPH, drawn simply). */
-    void Glyph(const FPen& P, const FString& App, float X, float Y, float S)
+    //: What the phone is drawn in: dark words on a light page, one colour an app.
+    const uint32 PhonePaper = 0xf1f3f8, PhoneInk = 0x14171d, PhoneSoft = 0x59616d, PhoneRule = 0xe2e6ed, PhoneShade = 0xcfd5df, PhoneGood = 0x14804a, PhoneBad = 0xc92a2a;
+    FLinearColor Darker(const FLinearColor& C, float By) { return FLinearColor(C.R * By, C.G * By, C.B * By, C.A); }
+    FLinearColor TintIn(const TSharedPtr<FJsonObject>& O, const TCHAR* Key = TEXT("tint")) { FLinearColor C = Hex(0x5b6472); Paint(Str(O, Key), C); return C; }
+    //: Whose a message is (play-talk.mjs iconOf), as phone-parts.mjs TINT has them.
+    uint32 TintOf(const FString& Icon)
     {
-        const FLinearColor White = FLinearColor::White;
-        const float C = S / 64.f;
-        const auto L = [&](float A, float B, float D, float E, float T, const FLinearColor& K) { P.Line(X + A * C, Y + B * C, X + D * C, Y + E * C, T * C, K); };
-        if (App == TEXT("messages")) { P.Round(X + 8 * C, Y + 14 * C, 48 * C, 32 * C, 9 * C, White); L(20, 44, 18, 56, 6, White); L(18, 56, 30, 45, 5, White); }
-        else if (App == TEXT("maps"))
-        {
-            P.Round(X + 9 * C, Y + 13 * C, 46 * C, 38 * C, 4 * C, White); L(24, 13, 24, 51, 2.5f, Hex(0x2f8be0)); L(41, 13, 41, 51, 2.5f, Hex(0x2f8be0));
-            P.Disc(X + 32 * C, Y + 28 * C, 8 * C, Hex(0xff453a)); L(32, 32, 32, 43, 5, Hex(0xff453a)); P.Disc(X + 32 * C, Y + 28 * C, 3 * C, White);
-        }
-        else if (App == TEXT("shop")) { P.Round(X + 14 * C, Y + 24 * C, 36 * C, 29 * C, 4 * C, White); L(24, 26, 24, 17, 4, White); L(24, 15, 40, 15, 4, White); L(40, 17, 40, 26, 4, White); L(25, 38, 31, 44, 4, Hex(0xf26b1d)); L(31, 44, 41, 33, 4, Hex(0xf26b1d)); }
-        else if (App == TEXT("finances")) { L(10, 46, 22, 33, 5, Hex(0x30d158)); L(22, 33, 31, 40, 5, Hex(0x30d158)); L(31, 40, 48, 21, 5, Hex(0x30d158)); L(10, 53, 54, 53, 3, White); }
-        else if (App == TEXT("car") || App == TEXT("cab"))
-        {
-            P.Round(X + 17 * C, Y + 16 * C, 30 * C, 20 * C, 8 * C, White); P.Round(X + 8 * C, Y + 28 * C, 48 * C, 17 * C, 6 * C, White);
-            const FLinearColor Back = Hex(App == TEXT("car") ? 0xc8452f : 0xe0a21c); P.Box(X + 22 * C, Y + 21 * C, 8.5f * C, 8 * C, Back); P.Box(X + 33.5f * C, Y + 21 * C, 8.5f * C, 8 * C, Back);
-            for (const float W : { 19.f, 45.f }) { P.Disc(X + W * C, Y + 46 * C, 6.5f * C, White); P.Disc(X + W * C, Y + 46 * C, 3 * C, Back); }
-            if (App == TEXT("cab")) P.Box(X + 26 * C, Y + 10 * C, 12 * C, 5 * C, White);
-        }
-        else if (App == TEXT("bag")) { L(24, 26, 24, 17, 4, White); L(24, 16, 40, 16, 4, White); L(40, 17, 40, 26, 4, White); P.Round(X + 13 * C, Y + 24 * C, 38 * C, 30 * C, 5 * C, White); }
-        else if (App == TEXT("work")) { L(25, 23, 25, 15, 4, White); L(24, 15, 40, 15, 4, White); L(39, 15, 39, 23, 4, White); P.Round(X + 9 * C, Y + 22 * C, 46 * C, 30 * C, 5 * C, White); L(9, 36, 55, 36, 2.5f, Hex(0x2f7fd0)); }
-        else if (App == TEXT("law")) { L(32, 13, 32, 50, 4, White); L(22, 52, 42, 52, 4, White); L(13, 19, 51, 19, 4, White); for (const float W : { 15.f, 49.f }) { L(W, 19, W - 7, 35, 2.5f, White); L(W, 19, W + 7, 35, 2.5f, White); L(W - 8, 36, W + 8, 36, 5, White); } }
-        else if (App == TEXT("home")) { P.Box(X + 16 * C, Y + 29 * C, 32 * C, 23 * C, White); for (int32 I = 0; I < 16; ++I) { const float H = 22.f * I / 16.f; P.Box(X + (32.f - H) * C, Y + (13.f + I) * C, H * 2.f * C, 1.6f * C, White); } P.Box(X + 28 * C, Y + 39 * C, 8 * C, 13 * C, Hex(0x3f9a5d)); }
-        else if (App.Len() <= 2) P.Middle(App, X + 32 * C, Y + 16 * C, 25 * C, White, true);   // (nobody with a picture of their own: their letters)
-        else { for (int32 I = 0; I < 8; ++I) { const float A = I * UE_PI / 4.f; L(32 + FMath::Cos(A) * 12, 32 + FMath::Sin(A) * 12, 32 + FMath::Cos(A) * 23, 32 + FMath::Sin(A) * 23, 7, White); } P.Disc(X + 32 * C, Y + 32 * C, 15 * C, White); P.Disc(X + 32 * C, Y + 32 * C, 7 * C, Hex(0x9aa0a8)); }
+        return Icon == TEXT("car") ? 0x3b6fb5 : Icon == TEXT("bag") ? 0x8a5bc7 : Icon == TEXT("work") ? 0x5e5ce6 : Icon == TEXT("law") ? 0x7a4fd0 : Icon == TEXT("cab") ? 0xc98a00 : Icon == TEXT("home") ? 0xd6336c : 0x5b6472;
     }
-    uint32 TintOf(const FString& App)
+
+    /** The keys, while the phone's search line is typed in: they are its own, and nobody walks. */
+    class FTypist : public IInputProcessor
     {
-        // (Whose a message is, too: play-talk.mjs iconOf.)
-        if (App == TEXT("car")) return 0xc8452f;
-        if (App == TEXT("bag")) return 0x8a5bc7;
-        if (App == TEXT("work")) return 0x2f7fd0;
-        if (App == TEXT("law")) return 0x3a4a63;
-        if (App == TEXT("cab")) return 0xe0a21c;
-        if (App == TEXT("home")) return 0x3f9a5d;
-        return App == TEXT("messages") ? 0x30c954 : App == TEXT("maps") ? 0x4aa5ec : App == TEXT("shop") ? 0xf88835 : App == TEXT("finances") ? 0x24282e : 0x9aa0a8;
-    }
+    public:
+        explicit FTypist(AKerbsidePlay* In) : Play(In) {}
+        virtual void Tick(const float, FSlateApplication&, TSharedRef<ICursor>) override {}
+        virtual bool HandleKeyDownEvent(FSlateApplication&, const FKeyEvent& Key) override { return Play.IsValid() && Play->PhoneKeyDown(Key); }
+        virtual const TCHAR* GetDebugName() const override { return TEXT("KerbsidePhone"); }
+    private:
+        TWeakObjectPtr<AKerbsidePlay> Play;
+    };
 }
 
 // ---- the pointer ---------------------------------------------------------------------------------
@@ -198,7 +205,7 @@ void AKerbsideHUD::Click()
         CaptureMouse();
         return;
     }
-    if (On->Act.IsEmpty() || !Play) return;   // (the phone's own glass, between its buttons)
+    if (On->Act.IsEmpty() || !Play) { if (Play) Play->EndTyping(); return; }   // (the phone's own glass, between its buttons)
     Play->Pressed(On->Act, On->Id);
 }
 
@@ -220,6 +227,17 @@ void AKerbsideHUD::Tick(float DeltaSeconds)
 
 // ---- the phone -----------------------------------------------------------------------------------
 
+UTexture2D* AKerbsidePlay::Picture(const FString& Name, int32 Pixels)
+{
+    const FString Key = FString::Printf(TEXT("%s|%d"), *Name, Pixels);
+    if (const TObjectPtr<UTexture2D>* Had = Pictures.Find(Key)) return *Had;
+    // (A window pulled wider and narrower would leave one of every size behind.)
+    if (Pictures.Num() > 600) Pictures.Reset();
+    UTexture2D* Made = KerbsideIcons::Make(Name, Pixels);
+    Pictures.Add(Key, Made);
+    return Made;
+}
+
 void AKerbsidePlay::PutPhone(bool bOut)
 {
     if (!City) return;
@@ -229,21 +247,62 @@ void AKerbsidePlay::PutPhone(bool bOut)
         Notes.Emplace(-1, FNote{ TEXT("Your phone has no signal yet: the city is still starting."), Now });
         return;
     }
-    if (!bOut) Phone = FPhone();   // (away at once; what is still on its way from the city is not shown: ReadPhone)
-    PhoneTold = Now; bPhoneOut = bOut; PhoneScroll = 0.f; PhoneKey.Reset();
-    Act(TEXT("phone"), bOut ? TEXT("\"open\":true") : TEXT("\"open\":false"));
-    if (AKerbsideHUD* Hud = AKerbsideHUD::Of(GetWorld()->GetFirstPlayerController())) { if (bOut) Hud->FreeMouse(); }
+    EndTyping(false);
+    Phone = FPhone(); Toast.Reset(); Scrolled.Reset();
+    PhoneTold = Now; bPhoneOut = bOut; bWaiting = false; PhoneScroll = PhoneScrollTo = 0.f; PhoneKey.Reset();
+    if (!bOut) { ++PressN; Act(TEXT("phone"), TEXT("\"open\":false")); return; }   // (away at once; what is still on its way from the city is not shown: ReadPhone)
+    // In your hand at once, what is on it when the city has answered.
+    Phone.Page = Phone.Key = PhoneKey = TEXT("home"); Phone.Colour = Hex(0x1b2640);
+    Wave(TapSound);
+    AskPhone(TEXT("phone"), TEXT("\"open\":true"));
+    if (AKerbsideHUD* Hud = AKerbsideHUD::Of(GetWorld()->GetFirstPlayerController())) Hud->FreeMouse(false);
+}
+
+void AKerbsidePlay::Tap()
+{
+    if (UAudioComponent* C = PlayAt(Wave(TapSound), nullptr, .14f, 2.3f, false, GetActorLocation())) C->Play();
+}
+
+void AKerbsidePlay::SayOnPhone(const FString& Text, bool bGood) { Toast = Text; bToastGood = bGood; ToastAt = GetWorld()->GetRealTimeSeconds(); }
+
+void AKerbsidePlay::AskPhone(const FString& What, const FString& Fields, bool bWait)
+{
+    if (!City) return;
+    const int32 N = ++PressN;
+    bWaiting = bWait; AskedAt = GetWorld()->GetRealTimeSeconds();
+    TWeakObjectPtr<AKerbsidePlay> Self(this);
+    City->Ask(FString::Printf(TEXT("{\"act\":%s,%s,\"n\":%d}"), *Quoted(What), *Fields, N), [Self, N](const TSharedPtr<FJsonObject>& Told)
+    {
+        AKerbsidePlay* Play = Self.Get();
+        if (!Play || N != Play->PressN) return;   // (pressed again since: that one's answer is the one)
+        Play->bWaiting = false;
+        if (!Told.IsValid()) { Play->SayOnPhone(TEXT("No signal. Try again."), false); return; }
+        if (Told->HasField(TEXT("phone"))) Play->ReadPhone(Obj(Told, TEXT("phone")), true);
+        const FString Error = Str(Told, TEXT("error")), Done = Str(Told, TEXT("said"));
+        if (!Error.IsEmpty()) Play->SayOnPhone(Error, false); else if (!Done.IsEmpty()) Play->SayOnPhone(Done, true);
+    });
 }
 
 void AKerbsidePlay::Pressed(const FString& What, const FString& Id)
 {
-    PressedId = Id; PressedAt = GetWorld()->GetRealTimeSeconds();
-    if (What == TEXT("press") && (Id == TEXT("shut") || (Id == TEXT("home") && Phone.Page == TEXT("home"))))
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    if (What == TEXT("press"))
     {
-        PutPhone(false);
-        if (AKerbsideHUD* Hud = AKerbsideHUD::Of(GetWorld()->GetFirstPlayerController())) Hud->CaptureMouse();
+        // (Twice on the same thing while the first is on its way: once is meant.)
+        if (bWaiting && Id == PressedId && Now - AskedAt < 2.0) return;
+        PressedId = Id; PressedAt = Now;
+        Tap();
+        if (Id == TEXT("shut") || (Id == TEXT("home") && Phone.Page == TEXT("home")))
+        {
+            PutPhone(false);
+            if (AKerbsideHUD* Hud = AKerbsideHUD::Of(GetWorld()->GetFirstPlayerController())) Hud->CaptureMouse();
+            return;
+        }
+        if (Id == TEXT("search")) { if (bTyping) return; BeginTyping(); } else EndTyping(false);
+        AskPhone(What, FString::Printf(TEXT("\"id\":%s"), *Quoted(Id)));
         return;
     }
+    PressedId = Id; PressedAt = Now;
     if (What == TEXT("pick"))
     {
         // Picked: off the screen now, not when the city has answered.
@@ -253,41 +312,135 @@ void AKerbsidePlay::Pressed(const FString& What, const FString& Id)
     Act(What, FString::Printf(TEXT("\"id\":%s"), *Quoted(Id)));
 }
 
-void AKerbsidePlay::ReadPhone(const TSharedPtr<FJsonObject>& Told)
+// ---- typing on it: the keys go to the search line, and to nobody else (FTypist)
+
+void AKerbsidePlay::BeginTyping()
 {
+    bTyping = true; Typed = Phone.SearchText;
+    if (Typist.IsValid() || !FSlateApplication::IsInitialized()) return;
+    Typist = MakeShared<FTypist>(this);
+    FSlateApplication::Get().RegisterInputPreProcessor(Typist);
+}
+
+void AKerbsidePlay::EndTyping(bool bTell)
+{
+    if (!bTyping) return;
+    bTyping = false;
+    if (bTell && bPhoneOut) TellTyped(false);
+}
+
+void AKerbsidePlay::DropTypist()
+{
+    bTyping = false;
+    if (Typist.IsValid() && FSlateApplication::IsInitialized()) FSlateApplication::Get().UnregisterInputPreProcessor(Typist);
+    Typist.Reset();
+}
+
+void AKerbsidePlay::TellTyped(bool bOn) { AskPhone(TEXT("type"), FString::Printf(TEXT("\"text\":%s,\"on\":%s"), *Quoted(Typed), bOn ? TEXT("true") : TEXT("false")), false); }
+
+bool AKerbsidePlay::TypeKey(FString& Text, const FKey& Key, uint32 Letter, bool bShift, int32 Most)
+{
+    if (Key == EKeys::BackSpace) { if (Text.IsEmpty()) return false; Text.LeftChopInline(1); return true; }
+    const TCHAR C = Key == EKeys::SpaceBar ? TEXT(' ') : static_cast<TCHAR>(Letter);
+    if (Text.Len() >= Most || !(FChar::IsAlnum(C) || C == TEXT(' ') || C == TEXT('\'') || C == TEXT('-') || C == TEXT('.') || C == TEXT('&'))) return false;
+    if (C == TEXT(' ') && (Text.IsEmpty() || Text.EndsWith(TEXT(" ")))) return false;
+    Text.AppendChar(bShift ? C : FChar::ToLower(C));
+    return true;
+}
+
+void AKerbsidePlay::TypeWords(const FString& Text)
+{
+    if (!bPhoneOut || !Phone.bSearch) return;
+    if (!bTyping) BeginTyping();
+    Typed = Text.Left(40); TellTyped(true);
+}
+
+bool AKerbsidePlay::PhoneKeyDown(const FKeyEvent& Event)
+{
+    if (!bTyping || !bPhoneOut) return false;
+    const FKey Key = Event.GetKey();
+    if (Event.IsCommandDown() || Event.IsControlDown() || Event.IsAltDown() || Key.IsModifierKey() || Key.IsMouseButton()) return false;
+    if (Key == EKeys::Escape) { EndTyping(); return true; }
+    if (Key == EKeys::Enter)
+    {
+        // The first of what was found.
+        const FPhoneRow* First = Phone.Rows.FindByPredicate([](const FPhoneRow& Row) { return !Row.Id.IsEmpty(); });
+        if (First) { const FString Id = First->Id; Pressed(TEXT("press"), Id); }
+        return true;
+    }
+    if (TypeKey(Typed, Key, Event.GetCharacter(), Event.IsShiftDown())) TellTyped(true);
+    return true;
+}
+
+// ---- what the city says is on it
+
+void AKerbsidePlay::ReadPhone(const TSharedPtr<FJsonObject>& Told, bool bAnswer, bool bElse)
+{
+    const double Now = GetWorld()->GetRealTimeSeconds();
     const bool bThere = Told.IsValid() && !Str(Told, TEXT("page")).IsEmpty();
-    // (A snapshot made before the city heard it was taken out, or put away, says the old thing.)
-    if (bThere != bPhoneOut) { if (GetWorld()->GetRealTimeSeconds() - PhoneTold < 1.5) return; bPhoneOut = bThere; }
-    if (!bThere) { Phone = FPhone(); return; }
+    AKerbsideHUD* Hud = AKerbsideHUD::Of(GetWorld()->GetFirstPlayerController());
+    if (!bAnswer)
+    {
+        // (A snapshot made before the city heard it was taken out, or put away, or pressed, says the old thing.)
+        if (bThere != bPhoneOut && Now - PhoneTold < 1.5) return;
+        if (bThere && bPhoneOut && !IsPageFor(static_cast<int32>(Num(Told, TEXT("n"))), PressN, Now - AskedAt)) return;
+    }
+    if (!bThere)
+    {
+        if (!bPhoneOut) return;
+        // Put away by the city: you are shown the way, or something is asked in its place (bElse: that has the pointer).
+        EndTyping(false); Phone = FPhone(); PhoneKey.Reset(); bPhoneOut = bWaiting = false; PhoneTold = Now;
+        if (Hud && !bElse) Hud->CaptureMouse();
+        return;
+    }
+    if (!bPhoneOut) { bPhoneOut = true; PhoneTold = Now; Wave(TapSound); if (Hud) Hud->FreeMouse(false); }   // (taken out by the city: phone.mjs openPhone)
+    const int32 Version = static_cast<int32>(Num(Told, TEXT("v"), -1.0));
+    if (Version == Phone.Version) { Phone.Time = Str(Told, TEXT("time")); return; }
+    if (Flag(Told, TEXT("same")))
+    {
+        // It has changed, and we were not told how: asked for whole.
+        if (!City || Now - AgainAt < 1.0) return;
+        AgainAt = Now;
+        TWeakObjectPtr<AKerbsidePlay> Self(this);
+        City->Ask(TEXT("{\"act\":\"phone\",\"again\":true}"), [Self, N = PressN](const TSharedPtr<FJsonObject>& Whole) { if (AKerbsidePlay* Play = Self.Get(); Play && Whole.IsValid() && N == Play->PressN && Play->bPhoneOut && Obj(Whole, TEXT("phone")).IsValid()) Play->ReadPhone(Obj(Whole, TEXT("phone")), true); });
+        return;
+    }
     FPhone Next;
-    Next.Page = Str(Told, TEXT("page")); Next.Title = Str(Told, TEXT("title")); Next.Time = Str(Told, TEXT("time")); Next.Date = Str(Told, TEXT("date"));
+    Next.Version = Version; Next.Page = Str(Told, TEXT("page")); Next.Key = Str(Told, TEXT("key")); Next.Depth = static_cast<int32>(Num(Told, TEXT("depth")));
+    Next.Title = Str(Told, TEXT("title")); Next.Time = Str(Told, TEXT("time")); Next.Date = Str(Told, TEXT("date")); Next.Colour = TintIn(Told, TEXT("colour"));
     Next.bBack = Flag(Told, TEXT("back")); Next.bChat = Flag(Told, TEXT("chat"));
-    if (const TSharedPtr<FJsonObject> Card = Obj(Told, TEXT("card"))) { Next.CardSmall = Str(Card, TEXT("small")); Next.CardBig = Str(Card, TEXT("big")); Next.CardSub = Str(Card, TEXT("sub")); }
-    for (const auto& O : Objects(Told, TEXT("chips"))) Next.Chips.Add({ Str(O, TEXT("id")), Str(O, TEXT("word")), Flag(O, TEXT("on")), false });
-    for (const auto& O : Objects(Told, TEXT("buttons"))) Next.Buttons.Add({ Str(O, TEXT("id")), Str(O, TEXT("word")), Flag(O, TEXT("primary")), Flag(O, TEXT("off")) });
-    for (const auto& O : Objects(Told, TEXT("apps"))) Next.Apps.Add({ Str(O, TEXT("id")), Str(O, TEXT("name")), static_cast<int32>(Num(O, TEXT("badge"))) });
-    for (const auto& O : Objects(Told, TEXT("rows"))) Next.Rows.Add({ Str(O, TEXT("id")), Str(O, TEXT("text")), Str(O, TEXT("sub")), Str(O, TEXT("value")), Str(O, TEXT("tone")), Flag(O, TEXT("strong")), Flag(O, TEXT("me")), Flag(O, TEXT("head")), Str(O, TEXT("icon")) });
+    if (const TSharedPtr<FJsonObject> Card = Obj(Told, TEXT("card"))) { Next.CardSmall = Str(Card, TEXT("small")); Next.CardBig = Str(Card, TEXT("big")); Next.CardSub = Str(Card, TEXT("sub")); Next.CardIcon = Str(Card, TEXT("icon")); Next.CardTint = TintIn(Card); }
+    if (const TSharedPtr<FJsonObject> Search = Obj(Told, TEXT("search"))) { Next.bSearch = true; Next.SearchHint = Str(Search, TEXT("hint")); Next.SearchText = Str(Search, TEXT("text")); Next.bSearchOn = Flag(Search, TEXT("on")); }
+    for (const auto& O : Objects(Told, TEXT("chips"))) Next.Chips.Add({ Str(O, TEXT("id")), Str(O, TEXT("word")), Str(O, TEXT("icon")), TintIn(O), Flag(O, TEXT("on")), false });
+    for (const auto& O : Objects(Told, TEXT("buttons"))) Next.Buttons.Add({ Str(O, TEXT("id")), Str(O, TEXT("word")), FString(), FLinearColor::Gray, Flag(O, TEXT("primary")), Flag(O, TEXT("off")) });
+    for (const auto& O : Objects(Told, TEXT("apps"))) Next.Apps.Add({ Str(O, TEXT("id")), Str(O, TEXT("name")), Str(O, TEXT("icon")), TintIn(O), static_cast<int32>(Num(O, TEXT("badge"))) });
+    for (const auto& O : Objects(Told, TEXT("rows"))) Next.Rows.Add({ Str(O, TEXT("id")), Str(O, TEXT("text")), Str(O, TEXT("sub")), Str(O, TEXT("value")), Str(O, TEXT("tone")), Str(O, TEXT("icon")), TintIn(O), Flag(O, TEXT("strong")), Flag(O, TEXT("me")), Flag(O, TEXT("head")), Flag(O, TEXT("note")), Flag(O, TEXT("more")), Flag(O, TEXT("pick")), Flag(O, TEXT("half")) });
     if (const TSharedPtr<FJsonObject> Map = Obj(Told, TEXT("map")))
     {
         Next.bMap = true;
         Next.Reach = FMath::Max(2000.0, Num(Map, TEXT("reach"), Next.Reach));
-        const TArray<TSharedPtr<FJsonValue>>& L = *Arr(Map, TEXT("lines"));
-        for (int32 I = 0; I + 4 < L.Num(); I += 5) Next.Lines.Add({ FVector2D(L[I]->AsNumber(), L[I + 1]->AsNumber()), FVector2D(L[I + 2]->AsNumber(), L[I + 3]->AsNumber()), L[I + 4]->AsNumber() > .5 });
-        const TArray<TSharedPtr<FJsonValue>>& R = *Arr(Map, TEXT("route"));
-        for (int32 I = 0; I + 1 < R.Num(); I += 2) Next.Route.Add(FVector2D(R[I]->AsNumber(), R[I + 1]->AsNumber()));
-        for (const auto& O : Objects(Map, TEXT("pins"))) Next.Pins.Add({ FVector2D(Num(O, TEXT("x")), Num(O, TEXT("y"))), Str(O, TEXT("name")), Str(O, TEXT("kind")), Str(O, TEXT("id")) });
+        const TArray<TSharedPtr<FJsonValue>>& Streets = *Arr(Map, TEXT("lines"));
+        for (int32 I = 0; I + 4 < Streets.Num(); I += 5) Next.Lines.Add({ FVector2D(Streets[I]->AsNumber(), Streets[I + 1]->AsNumber()), FVector2D(Streets[I + 2]->AsNumber(), Streets[I + 3]->AsNumber()), Streets[I + 4]->AsNumber() > .5 });
+        const TArray<TSharedPtr<FJsonValue>>& Route = *Arr(Map, TEXT("route"));
+        for (int32 I = 0; I + 1 < Route.Num(); I += 2) Next.Route.Add(FVector2D(Route[I]->AsNumber(), Route[I + 1]->AsNumber()));
+        for (const auto& O : Objects(Map, TEXT("pins"))) Next.Pins.Add({ FVector2D(Num(O, TEXT("x")), Num(O, TEXT("y"))), Str(O, TEXT("name")), Str(O, TEXT("id")), Str(O, TEXT("icon")), TintIn(O) });
     }
-    // Another screen starts at its top.
-    FString Key = Next.Page + Next.Title + Next.CardSmall;
-    for (const FPhoneButton& C : Next.Chips) if (C.bOn) Key += C.Id;
-    if (Key != PhoneKey) { PhoneKey = Key; PhoneScroll = 0.f; }
+    if (Next.Key != PhoneKey)
+    {
+        // Another page comes in from the side it lies on, at its top; one you go back to is where you left it.
+        const bool bDeeper = Next.Depth >= Phone.Depth;
+        Scrolled.Add(PhoneKey, PhoneScroll);
+        PhoneScroll = PhoneScrollTo = bDeeper ? 0.f : Scrolled.FindRef(Next.Key);
+        PhoneKey = Next.Key; SlideFrom = bDeeper ? 1.f : -1.f; SlidAt = Now;
+    }
+    if (bAnswer && bTyping && !Next.bSearchOn) EndTyping(false);
     Phone = MoveTemp(Next);
 }
 
 bool AKerbsidePlay::ScrollPhone(float By)
 {
     if (!IsPhoneOut()) return false;
-    PhoneScroll = FMath::Max(0.f, PhoneScroll + By);
+    PhoneScrollTo = FMath::Max(0.f, PhoneScrollTo + By);
     return true;
 }
 
@@ -300,114 +453,144 @@ void AKerbsidePlay::ReadMail(const TSharedPtr<FJsonObject>& Told)
 }
 
 /** Top right, under the clock: it slides in, and the phone (T) is where it is answered. */
-void AKerbsidePlay::DrawMail(UCanvas* Canvas) const
+void AKerbsidePlay::DrawMail(UCanvas* Canvas)
 {
     if (Mail.Number < 0) return;
-    const float U = FMath::Clamp(Canvas->ClipY / 900.f, .7f, 1.6f), Wide = 372.f, In = FMath::Clamp(static_cast<float>(GetWorld()->GetRealTimeSeconds() - Mail.At) / .25f, 0.f, 1.f);
-    const FPen P{ Canvas, FVector2D(Canvas->ClipX - (Wide + 24.f) * U * In, 78.f), U };
-    const TArray<FString> Lines = P.Fit(Mail.Text, 15.f, Wide - 88.f, 2);
-    const float High = 62.f + Lines.Num() * 20.f;
-    P.Round(0.f, 0.f, Wide, High, 18.f, Hex(0x1c1f26));
-    P.Round(14.f, 14.f, 46.f, 46.f, 13.f, Hex(TintOf(Mail.Icon)));
-    Glyph(P, Mail.Icon, 20.f, 20.f, 34.f);
-    P.Say(Mail.Name, 74.f, 11.f, 16.f, FLinearColor::White, true);
+    const float U = FMath::Clamp(Canvas->ClipY / 900.f, .8f, 1.6f), Wide = 372.f, In = FMath::Clamp(static_cast<float>(GetWorld()->GetRealTimeSeconds() - Mail.At) / .25f, 0.f, 1.f);
+    const FPen P{ Canvas, FVector2D(Canvas->ClipX - (Wide + 24.f) * U * In, 78.f), U, [this](const FString& Name, int32 Pixels) { return Picture(Name, Pixels); } };
+    const TArray<FString> Lines = P.Fit(Mail.Text, 16.f, Wide - 90.f, 2);
+    const float High = 66.f + Lines.Num() * 21.f;
+    P.Round(0.f, 3.f, Wide, High, 18.f, Hex(0x000000, .3f));
+    P.Round(0.f, 0.f, Wide, High, 18.f, FLinearColor::White);
+    P.Tile(Mail.Icon, 14.f, 14.f, 48.f, Hex(TintOf(Mail.Icon)));
+    P.Say(Mail.Name, 76.f, 11.f, 17.f, Hex(PhoneInk), true);
     float Y = 34.f;
-    for (const FString& Line : Lines) { P.Say(Line, 74.f, Y, 15.f, Hex(0xd4d7de)); Y += 20.f; }
-    P.Say(Mail.bAnswer ? TEXT("T: answer on your phone") : TEXT("T: read it on your phone"), 74.f, Y + 3.f, 12.5f, Hex(0x8fb8ff));
+    for (const FString& Line : Lines) { P.Say(Line, 76.f, Y, 16.f, Hex(PhoneInk)); Y += 21.f; }
+    P.Say(Mail.bAnswer ? TEXT("T: answer on your phone") : TEXT("T: read it on your phone"), 76.f, Y + 3.f, 15.f, Hex(0x1f6fe5), true);
 }
 
 void AKerbsidePlay::DrawPhone(AKerbsideHUD* Hud, UCanvas* Canvas)
 {
     const float W = Canvas->ClipX, H = Canvas->ClipY, High = FMath::Max(260.f, H - PhoneMargin * 2.f), Wide = High * PhoneAspect;
-    const FPen P{ Canvas, FVector2D((W - Wide) * .5f, (H - High) * .5f), Wide / PhoneUnits };
-    const float Tall = PhoneUnits / PhoneAspect, Edge = 11.f, L = Edge + 16.f, R = PhoneUnits - Edge - 16.f, Broad = R - L;
-    const FLinearColor White = Hex(0xf5f5f7), Grey = Hex(0x9c9ca3), Card = Hex(0x1c1c1e), Lit = Hex(0x34343a), Blue = Hex(0x0a84ff), Green = Hex(0x30d158), Red = Hex(0xff453a), Rule = Hex(0x2f2f33);
+    const FPen P{ Canvas, FVector2D(FMath::RoundToDouble((W - Wide) * .5f), FMath::RoundToDouble((H - High) * .5f)), Wide / PhoneUnits, [this](const FString& Name, int32 Pixels) { return Picture(Name, Pixels); } };
+    const float Tall = PhoneUnits / PhoneAspect, Edge = 10.f, L = 24.f, R = PhoneUnits - L, Broad = R - L, Inner = PhoneUnits - 2.f * Edge;
+    const FLinearColor White = FLinearColor::White, Dark = Hex(PhoneInk), Quiet = Hex(PhoneSoft), Page = Hex(PhonePaper), App = Phone.Colour;
     const double Now = GetWorld()->GetRealTimeSeconds();
-    const auto Held = [&](const FString& Id) { return Id == PressedId && Now - PressedAt < .25; };
+    // Down at once under the finger, and until the city has answered.
+    const auto Held = [&](const FString& Id) { return !Id.IsEmpty() && Id == PressedId && (bWaiting || Now - PressedAt < .16); };
+    const auto Busy = [&](const FString& Id) { return bWaiting && Id == PressedId && Now - PressedAt > .15; };
     const auto Press = [&](const FBox2D& At, const FString& Id) { if (!Id.IsEmpty()) Hud->AddButton(At, TEXT("press"), Id); };
+    const auto Under = [&](const FLinearColor& Back, const FBox2D& At, const FString& Id, const FLinearColor& Tint) { return FMath::Lerp(Back, Tint, Held(Id) ? .28f : Hud->Over(At) ? .1f : 0.f); };
+    const auto Dots = [&](float X, float Y, const FLinearColor& C) { for (int32 I = 0; I < 3; ++I) P.Disc(X + (I - 1) * 11.f, Y, 3.5f, FLinearColor(C.R, C.G, C.B, .35f + .65f * FMath::Max(0.f, FMath::Sin(static_cast<float>(FMath::Fmod(Now, 60.0)) * 9.f - I * .9f)))); };
     // Its glass: a click on it is not a click on the street.
-    P.Round(-3.f, -3.f, PhoneUnits + 6.f, Tall + 6.f, 57.f, Hex(0x3a3d44));
-    P.Round(0.f, 0.f, PhoneUnits, Tall, 54.f, Hex(0x0c0d10));
+    P.Round(-3.f, -3.f, PhoneUnits + 6.f, Tall + 6.f, 55.f, Hex(0x3a3d44));
+    P.Round(0.f, 0.f, PhoneUnits, Tall, 52.f, Hex(0x0c0d10));
     const bool bHome = Phone.Page == TEXT("home");
-    P.Round(Edge, Edge, PhoneUnits - 2.f * Edge, Tall - 2.f * Edge, 44.f, bHome ? Hex(0x1b2640) : FLinearColor::Black);
+    P.Round(Edge, Edge, Inner, Tall - 2.f * Edge, 42.f, bHome ? App : Page);
     Hud->AddButton(P.Area(0.f, 0.f, PhoneUnits, Tall), FString(), FString());
-    const float Foot = Tall - Edge - 34.f;
+    const float Foot = Tall - Edge - 32.f, In = FMath::InterpEaseOut(0.f, 1.f, FMath::Clamp(static_cast<float>(Now - SlidAt) / SlideSeconds, 0.f, 1.f), 2.f), Aside = SlideFrom * 14.f * (1.f - In);
+    float ToastLow = Foot - 6.f;
 
     if (bHome)
     {
-        P.Middle(Phone.Time, PhoneUnits * .5f, 88.f, 74.f, White);
-        P.Middle(Phone.Date, PhoneUnits * .5f, 178.f, 16.f, White);
-        float Y = 222.f;
+        // The time, what matters now, and the apps.
+        P.Say(Phone.Time, L + 2.f, 52.f, 44.f, White, true);
+        P.Say(Phone.Date, L + 4.f, 105.f, 16.f, Hex(0xd5dcec));
+        float Y = 138.f; int32 Halves = 0;
         for (const FPhoneRow& Row : Phone.Rows)
         {
-            const FBox2D At = P.Area(L, Y, Broad, 66.f);
-            P.Round(L, Y, Broad, 66.f, 20.f, Hud->Over(At) || Held(Row.Id) ? Hex(0x43537a) : Hex(0x33415f));
-            P.Say(Row.Text, L + 16.f, Y + 12.f, 18.f, White, true); P.Say(Row.Sub, L + 16.f, Y + 38.f, 14.f, Hex(0xc4cbdb)); P.Right(Row.Value, R - 16.f, Y + 24.f, 15.f, Hex(0xdfe4ee));
-            Press(At, Row.Id); Y += 78.f;
+            const bool bRight = Row.bHalf && Halves % 2 == 1;
+            const float X = bRight ? L + Broad * .5f + 5.f : L, Wd = Row.bHalf ? Broad * .5f - 5.f : Broad, Hi = Row.bHalf ? 72.f : 80.f;
+            const FBox2D At = P.Area(X, Y, Wd, Hi);
+            const float Down = Held(Row.Id) ? 2.f : 0.f;
+            P.Round(X, Y + 3.f, Wd, Hi, 18.f, Hex(0x0d1424));
+            P.Round(X, Y + Down, Wd, Hi, 18.f, Under(White, At, Row.Id, Row.Tint));
+            const float Size = Row.bHalf ? 40.f : 48.f, TextX = X + Size + (Row.bHalf ? 20.f : 26.f), TextW = Wd - (TextX - X) - (Row.bHalf ? 8.f : 32.f);
+            P.Tile(Row.Icon, X + (Row.bHalf ? 10.f : 14.f), Y + Down + (Hi - Size) * .5f, Size, Row.Tint);
+            const TArray<FString> Head = P.Fit(Row.Text, Row.bHalf ? 17.f : 18.f, TextW, 1, true), Sub = P.Fit(Row.Sub, 15.f, TextW, 1);
+            if (Head.Num()) P.Say(Head[0], TextX, Y + Down + Hi * .5f - (Sub.Num() ? 22.f : 11.f), Row.bHalf ? 17.f : 18.f, Dark, true);
+            if (Sub.Num()) P.Say(Sub[0], TextX, Y + Down + Hi * .5f + 2.f, 15.f, Quiet);
+            if (Busy(Row.Id)) Dots(X + Wd - 24.f, Y + Hi * .5f, Row.Tint); else if (!Row.bHalf) P.Draw(TEXT("chevron"), X + Wd - 30.f, Y + Down + Hi * .5f - 10.f, 20.f, Hex(0x8a93a1));
+            Press(At, Row.Id);
+            if (Row.bHalf) { if (bRight) Y += Hi + 12.f; ++Halves; } else Y += Hi + 12.f;
         }
-        Y = FMath::Max(Y + 22.f, 420.f);
+        Y = 326.f;
         for (int32 I = 0; I < Phone.Apps.Num(); ++I)
         {
-            const FPhoneApp& App = Phone.Apps[I];
-            const FString Name = App.Id.RightChop(4);
-            const float X = L + Broad * ((I % 3) * 2 + 1) / 6.f, Top = Y + (I / 3) * 124.f, S = 74.f;
-            const FBox2D At = P.Area(X - 52.f, Top - 8.f, 104.f, 116.f);
-            const float Grow = Hud->Over(At) || Held(App.Id) ? 4.f : 0.f;
-            P.Round(X - S * .5f - Grow, Top - Grow, S + 2.f * Grow, S + 2.f * Grow, 18.f, Hex(TintOf(Name)));
-            Glyph(P, Name, X - 25.f, Top + 12.f, 50.f);
-            P.Middle(App.Name, X, Top + 82.f, 14.f, White);
-            if (App.Badge > 0) { P.Disc(X + S * .5f - 3.f, Top + 3.f, 13.f, Red); P.Middle(FString::FromInt(FMath::Min(99, App.Badge)), X + S * .5f - 3.f, Top - 7.f, 14.f, FLinearColor::White, true); }
-            Press(At, App.Id);
+            const FPhoneApp& A = Phone.Apps[I];
+            const float X = L + Broad * ((I % 3) * 2 + 1) / 6.f, Top = Y + (I / 3) * 118.f, S = 74.f, Down = Held(A.Id) ? 3.f : 0.f;
+            const FBox2D At = P.Area(X - 56.f, Top - 6.f, 112.f, 114.f);
+            const FLinearColor Tint = Held(A.Id) ? Darker(A.Tint, .7f) : Hud->Over(At) ? FMath::Lerp(A.Tint, White, .16f) : A.Tint;
+            P.Round(X - S * .5f, Top + 4.f, S, S, 20.f, Hex(0x0d1424));
+            P.Round(X - S * .5f, Top + Down, S, S, 20.f, Tint);
+            if (Busy(A.Id)) Dots(X, Top + S * .5f, White); else P.Draw(A.Icon, X - 22.f, Top + Down + 15.f, 44.f, White);
+            P.Middle(A.Name, X, Top + 83.f, 15.f, White, true);
+            if (A.Badge > 0) { P.Disc(X + S * .5f - 3.f, Top + 3.f, 14.f, App); P.Disc(X + S * .5f - 3.f, Top + 3.f, 12.f, Hex(0xe5322d)); P.Middle(FString::FromInt(FMath::Min(99, A.Badge)), X + S * .5f - 3.f, Top - 7.f, 15.f, White, true); }
+            Press(At, A.Id);
         }
+        if (!Phone.Apps.Num() && bWaiting) Dots(PhoneUnits * .5f, Tall * .5f, White);
     }
     else
     {
-        // How the rows lie: chips and a card at the head, the map under them, then the rows, then the buttons.
-        float Top = 104.f;
-        const float ChipY = Top; float ChipX = L, ChipRows = Phone.Chips.Num() ? 1.f : 0.f;
+        // How it lies: the name and the search line in the app's colour, the chips and the map under them, the rows, the buttons.
+        const float BandLow = Phone.bSearch ? 164.f : 108.f;
+        float Top = BandLow + 10.f, ChipX = L, ChipY = Top;
         TArray<FVector4f> ChipAt;
         for (const FPhoneButton& C : Phone.Chips)
         {
-            const float Need = P.Wide(C.Word, 14.f, true) + 26.f;
-            if (ChipX + Need > R && ChipX > L) { ChipX = L; ChipRows += 1.f; }
-            ChipAt.Add(FVector4f(ChipX, ChipY + (ChipRows - 1.f) * 42.f, Need, 34.f)); ChipX += Need + 8.f;
+            const float Need = P.Wide(C.Word, 16.f, true) + 30.f + (C.Icon.IsEmpty() ? 0.f : 26.f);
+            if (ChipX + Need > R && ChipX > L) { ChipX = L; ChipY += 48.f; }
+            ChipAt.Add(FVector4f(ChipX, ChipY, Need, 40.f)); ChipX += Need + 8.f;
         }
-        Top += ChipRows * 42.f + (ChipRows > 0.f ? 4.f : 0.f);
-        const float Side = Phone.bMap ? FMath::Min(Broad, 330.f) : 0.f, MapTop = Top;
-        if (Phone.bMap) Top += Side + 12.f;
+        if (ChipAt.Num()) Top = ChipY + 50.f;
+        const float MapTop = Top, MapHigh = 212.f;
+        if (Phone.bMap) Top += MapHigh + 8.f;
         TArray<TArray<FString>> Words; float ButtonsHigh = 0.f;
-        for (const FPhoneButton& B : Phone.Buttons) { Words.Add(P.Fit(B.Word, 16.f, Broad - 28.f, 2, true)); ButtonsHigh += 24.f + Words.Last().Num() * 21.f + 8.f; }
-        const float Low = Foot - ButtonsHigh;
+        for (const FPhoneButton& B : Phone.Buttons) { Words.Add(P.Fit(B.Word, 18.f, Broad - 28.f, 2, true)); ButtonsHigh += 30.f + Words.Last().Num() * 23.f + 9.f; }
+        const float Low = Foot - ButtonsHigh - (Phone.Buttons.Num() ? 6.f : 0.f);
+        ToastLow = Low - 8.f;
 
-        // ---- the rows, moved by the scroll; what sticks out over the head and the foot is covered after
-        const float CardHigh = Phone.CardBig.IsEmpty() ? 0.f : 128.f;
+        // ---- the rows, moved by the scroll; what sticks out over the head is covered after, and none is drawn below the foot.
+        // What can be pressed is a white card with an arrow; what is only read lies flat on the page.
+        const auto IsCard = [&](int32 I) { return Phone.Rows.IsValidIndex(I) && !Phone.bChat && !Phone.Rows[I].Id.IsEmpty() && !Phone.Rows[I].bMore; };
+        const float CardHigh = Phone.CardBig.IsEmpty() ? 0.f : 126.f;
         struct FLaid { TArray<FString> Text, Sub; float High; };
         TArray<FLaid> Laid; float All = CardHigh;
-        for (const FPhoneRow& Row : Phone.Rows)
+        for (int32 I = 0; I < Phone.Rows.Num(); ++I)
         {
-            FLaid Q;
-            const float ValueWide = Row.Value.IsEmpty() ? 0.f : FMath::Min(Broad * .5f, P.Wide(Row.Value, 16.f) + 14.f), Most = Phone.bChat ? Broad * .72f : Broad - 28.f - ValueWide - (Row.Icon.IsEmpty() ? 0.f : 52.f);
-            Q.Text = P.Fit(Row.Text, 16.f, Most, Phone.bChat ? 12 : 2, Row.bStrong); if (!Row.Sub.IsEmpty()) Q.Sub = P.Fit(Row.Sub, 13.5f, Most, 2);
-            Q.High = Row.bHead ? 42.f : Phone.bChat ? Q.Text.Num() * 21.f + 26.f : FMath::Max(50.f, 22.f + Q.Text.Num() * 21.f + Q.Sub.Num() * 18.f);
+            const FPhoneRow& Row = Phone.Rows[I]; FLaid Q;
+            const bool bCard = IsCard(I);
+            const float ValueWide = Row.Value.IsEmpty() ? 0.f : FMath::Min(Broad * .5f, P.Wide(Row.Value, 16.f, true) + 10.f), Text = Phone.bChat ? Broad * .76f : Broad - (bCard ? 26.f : 8.f) - ValueWide - (Row.Icon.IsEmpty() ? 0.f : 54.f) - (bCard ? 22.f : 0.f);
+            Q.Text = P.Fit(Row.Text, Row.bHead || Row.bNote ? 16.f : 17.f, Text, Phone.bChat ? 14 : Row.bNote ? 4 : 2, bCard || Row.bHead); if (!Row.Sub.IsEmpty()) Q.Sub = P.Fit(Row.Sub, 15.f, Text, 3);
+            const float Deep = Q.Text.Num() * 22.f + Q.Sub.Num() * 19.f;
+            Q.High = Phone.bChat ? Q.Text.Num() * 23.f + 28.f : Row.bHead ? 44.f : Row.bNote ? Deep + 14.f : Row.bMore ? 58.f : bCard ? FMath::Max(64.f, Deep + 24.f) : FMath::Max(50.f, Deep + 16.f);
+            if (bCard && !IsCard(I + 1)) Q.High += 8.f;   // (room under the last of a card)
             All += Q.High; Laid.Add(MoveTemp(Q));
         }
-        const float Room = Low - Top, Most = FMath::Max(0.f, All + 12.f - Room);
-        PhoneScroll = FMath::Clamp(PhoneScroll, 0.f, Most);
+        const float Room = Low - Top, Most = FMath::Max(0.f, All + 14.f - Room);
+        PhoneScrollTo = FMath::Clamp(PhoneScrollTo, 0.f, Most);
+        PhoneScroll = FMath::Clamp(FMath::FInterpTo(PhoneScroll, PhoneScrollTo, GetWorld()->GetDeltaSeconds(), 18.f), 0.f, Most);
+        const float X0 = L + Aside, X1 = R + Aside;
         float Y = Top - (Phone.bChat ? Most - PhoneScroll : PhoneScroll);   // (a conversation opens at its end)
-        // Nothing is drawn past the rows' own room: a long row half scrolled off lay over the phone's edge.
-        const auto Slab = [&](float X, float SY, float SW, float SH, float SR, const FLinearColor& Colour)
+        const auto Slab = [&](float X, float SY, float SW, float SH, float SR, const FLinearColor& Colour, bool bUpper = true, bool bLower = true)
         {
-            const float A = FMath::Max(SY, Top), B = FMath::Min(SY + SH, Low);
+            const float A = FMath::Max(SY, Top - 30.f), B = FMath::Min(SY + SH, Low);
             if (B - A < 1.f) return;
-            const float Turn = FMath::Min3(SR, (B - A) * .5f, SW * .5f);
-            if (Turn > 0.f) P.Round(X, A, SW, B - A, Turn, Colour); else P.Box(X, A, SW, B - A, Colour);
-            if (Turn > 0.f && A > SY) P.Box(X, A, SW, Turn, Colour);
-            if (Turn > 0.f && B < SY + SH) P.Box(X, B - Turn, SW, Turn, Colour);
+            P.Round(X, A, SW, B - A, SR, Colour, bUpper && A <= SY, bLower && B >= SY + SH);
         };
-        const auto Seen = [&](float LineY, float LineHigh) { return LineY >= Top - 1.f && LineY + LineHigh <= Low + 3.f; };
+        const auto Seen = [&](float LineY, float LineHigh) { return LineY + LineHigh > Top && LineY + LineHigh <= Low + 3.f && LineY > Top - 60.f; };
         if (CardHigh > 0.f)
         {
-            if (Y + CardHigh > Top) { Slab(L, Y, Broad, CardHigh - 14.f, 18.f, Hex(0x155bc4)); if (Seen(Y + 16.f, 18.f)) P.Say(Phone.CardSmall, L + 18.f, Y + 16.f, 15.f, Hex(0xdbe7ff)); if (Seen(Y + 38.f, 38.f)) P.Say(Phone.CardBig, L + 18.f, Y + 38.f, 32.f, FLinearColor::White, true); if (Seen(Y + 82.f, 18.f)) P.Say(Phone.CardSub, L + 18.f, Y + 84.f, 14.f, Hex(0xdbe7ff)); }
+            if (Y + CardHigh > Top)
+            {
+                Slab(X0, Y, Broad, CardHigh - 14.f, 20.f, Phone.CardTint);
+                if (!Phone.CardIcon.IsEmpty() && Seen(Y + 30.f, 52.f)) P.Draw(Phone.CardIcon, X1 - 68.f, Y + 30.f, 52.f, FLinearColor(1.f, 1.f, 1.f, .3f));
+                if (Seen(Y + 13.f, 20.f)) P.Say(Phone.CardSmall, X0 + 18.f, Y + 13.f, 16.f, White);
+                float Size = 32.f; while (Size > 18.f && P.Wide(Phone.CardBig, Size, true) > Broad - 36.f) Size -= 2.f;
+                if (Seen(Y + 35.f, 38.f)) P.Say(Phone.CardBig, X0 + 18.f, Y + 36.f + (32.f - Size) * .5f, Size, White, true);
+                const TArray<FString> Sub = P.Fit(Phone.CardSub, 16.f, Broad - 36.f, 1);
+                if (Sub.Num() && Seen(Y + 80.f, 20.f)) P.Say(Sub[0], X0 + 18.f, Y + 80.f, 16.f, White);
+            }
             Y += CardHigh;
         }
         for (int32 I = 0; I < Phone.Rows.Num(); ++I)
@@ -415,55 +598,90 @@ void AKerbsidePlay::DrawPhone(AKerbsideHUD* Hud, UCanvas* Canvas)
             const FPhoneRow& Row = Phone.Rows[I]; const FLaid& Q = Laid[I];
             const float At = Y; Y += Q.High;
             if (At + Q.High <= Top || At >= Low) continue;
-            if (Row.bHead) { if (Seen(At + 20.f, 15.f)) P.Say(Row.Text.ToUpper(), L + 12.f, At + 20.f, 12.5f, Grey, true); continue; }
             if (Phone.bChat)
             {
-                float Need = 0.f; for (const FString& Line : Q.Text) Need = FMath::Max(Need, P.Wide(Line, 16.f));
-                const float X = Row.bMe ? R - Need - 28.f : L;
-                Slab(X, At + 4.f, Need + 28.f, Q.High - 8.f, 17.f, Row.bMe ? Blue : Hex(0x2c2c2e));
-                for (int32 K = 0; K < Q.Text.Num(); ++K) if (Seen(At + 12.f + K * 21.f, 19.f)) P.Say(Q.Text[K], X + 14.f, At + 12.f + K * 21.f, 16.f, White);
+                float Need = 0.f; for (const FString& Line : Q.Text) Need = FMath::Max(Need, P.Wide(Line, 17.f));
+                const float X = Row.bMe ? X1 - Need - 28.f : X0;
+                Slab(X, At + 4.f, Need + 28.f, Q.High - 8.f, 18.f, Row.bMe ? App : White);
+                for (int32 K = 0; K < Q.Text.Num(); ++K) if (Seen(At + 13.f + K * 23.f, 21.f)) P.Say(Q.Text[K], X + 14.f, At + 13.f + K * 23.f, 17.f, Row.bMe ? White : Dark);
                 continue;
             }
-            // A run of rows is one card, its corners round at the ends.
-            const bool bFirst = I == 0 || Phone.Rows[I - 1].bHead, bLast = I + 1 == Phone.Rows.Num() || Phone.Rows[I + 1].bHead;
-            const FBox2D Whole = P.Area(L, FMath::Max(At, Top), Broad, FMath::Min(At + Q.High, Low) - FMath::Max(At, Top));
-            const FLinearColor Back = !Row.Id.IsEmpty() && (Hud->Over(Whole) || Held(Row.Id)) ? Lit : Card;
-            if (bFirst || bLast) { Slab(L, At, Broad, Q.High, 14.f, Back); if (!bFirst) Slab(L, At, Broad, 16.f, 0.f, Back); if (!bLast) Slab(L, At + Q.High - 16.f, Broad, 16.f, 0.f, Back); }
-            else Slab(L, At, Broad, Q.High, 0.f, Back);
-            if (!bFirst && At >= Top) P.Box(L + 14.f, At, Broad - 14.f, 1.f, Rule);
-            const float Deep = Q.Text.Num() * 21.f + Q.Sub.Num() * 18.f; float Line = At + (Q.High - Deep) * .5f - 1.f;
-            const FLinearColor Tone = Row.Tone == TEXT("good") ? Green : Row.Tone == TEXT("bad") ? Red : Grey;
-            const float In = L + 14.f + (Row.Icon.IsEmpty() ? 0.f : 52.f);
-            if (const float Pic = At + (Q.High - 40.f) * .5f; !Row.Icon.IsEmpty() && Seen(Pic, 40.f)) { P.Round(L + 12.f, Pic, 40.f, 40.f, 12.f, Hex(TintOf(Row.Icon))); Glyph(P, Row.Icon, L + 17.f, Pic + 5.f, 30.f); }
-            for (const FString& T : Q.Text) { if (Seen(Line, 19.f)) P.Say(T, In, Line, 16.f, White, Row.bStrong); Line += 21.f; }
-            for (const FString& T : Q.Sub) { if (Seen(Line, 16.f)) P.Say(T, In, Line, 13.5f, Grey); Line += 18.f; }
-            if (!Row.Value.IsEmpty() && Seen(At + Q.High * .5f - 11.f, 19.f)) P.Right(Row.Value, R - 14.f, At + Q.High * .5f - 11.f, 16.f, Tone);
+            if (Row.bHead) { for (const FString& T : Q.Text) if (Seen(At + 17.f, 20.f)) { P.Say(T, X0 + 4.f, At + 17.f, 16.f, Quiet, true); break; } continue; }
+            if (Row.bMore)
+            {
+                const FBox2D Whole = P.Area(L, FMath::Max(At + 4.f, Top), Broad, FMath::Min(At + 50.f, Low) - FMath::Max(At + 4.f, Top));
+                Slab(X0, At + 4.f, Broad, 46.f, 14.f, Under(FMath::Lerp(White, App, .1f), Whole, Row.Id, App));
+                if (Busy(Row.Id)) Dots(X0 + Broad * .5f, At + 27.f, App); else if (Seen(At + 16.f, 22.f)) P.Middle(Row.Text, X0 + Broad * .5f, At + 16.f, 17.f, App, true);
+                Press(Whole, Row.Id);
+                continue;
+            }
+            const bool bCard = IsCard(I), bFirst = !IsCard(I - 1), bLast = !IsCard(I + 1);
+            const float Deep = Q.High - (bCard && bLast ? 8.f : 0.f), Mid = At + Deep * .5f, Off = bCard ? 13.f : 4.f;
+            const FBox2D Whole = P.Area(L, FMath::Max(At, Top), Broad, FMath::Min(At + Deep, Low) - FMath::Max(At, Top));
+            if (bCard)
+            {
+                if (bLast) Slab(X0, At + Deep - 22.f, Broad, 25.f, 18.f, Hex(PhoneShade), false, true);
+                Slab(X0, At, Broad, Deep, 18.f, Under(White, Whole, Row.Id, App), bFirst, bLast);
+                if (!bFirst && Seen(At, 1.f)) P.Box(X0 + 14.f, At, Broad - 28.f, 1.f, Hex(PhoneRule));
+            }
+            const FLinearColor Tone = Row.Tone == TEXT("good") ? Hex(PhoneGood) : Row.Tone == TEXT("bad") ? Hex(PhoneBad) : bCard ? Quiet : Dark;
+            const float TextX = X0 + Off + (Row.Icon.IsEmpty() ? 0.f : 54.f), TextHigh = Q.Text.Num() * 22.f + Q.Sub.Num() * 19.f;
+            if (!Row.Icon.IsEmpty() && Seen(Mid - 21.f, 42.f)) { if (bCard) P.Tile(Row.Icon, X0 + Off, Mid - 21.f, 42.f, Row.Tint); else P.Draw(Row.Icon, X0 + Off + 7.f, Mid - 14.f, 28.f, Row.Tint); }
+            float Line = Mid - TextHigh * .5f - 1.f;
+            for (const FString& T : Q.Text) { if (Seen(Line, 21.f)) P.Say(T, TextX, Line, Row.bNote ? 16.f : 17.f, Row.bNote ? Quiet : Dark, bCard); Line += 22.f; }
+            for (const FString& T : Q.Sub) { if (Seen(Line, 18.f)) P.Say(T, TextX, Line, 15.f, Quiet); Line += 19.f; }
+            const float ValueX = X1 - Off - (Row.bPick ? 26.f : bCard ? 20.f : 0.f);
+            if (!Row.Value.IsEmpty() && Seen(Mid - 11.f, 21.f)) P.Right(Row.Value, ValueX, Mid - 11.f, 16.f, Tone, true);
+            if (bCard && Seen(Mid - 9.f, 18.f))
+            {
+                if (Busy(Row.Id)) Dots(X1 - 22.f, Mid, App);
+                else if (Row.bPick) { P.Disc(X1 - 19.f, Mid, 9.f, Row.bStrong ? App : Hex(PhoneShade)); if (Row.bStrong) P.Draw(TEXT("tick"), X1 - 26.f, Mid - 7.f, 14.f, White); else P.Disc(X1 - 19.f, Mid, 7.f, White); }
+                else P.Draw(TEXT("chevron"), X1 - 29.f, Mid - 9.f, 18.f, Hex(0x8a93a1));
+            }
             Press(Whole, Row.Id);
         }
-        P.Box(Edge, 60.f, PhoneUnits - 2.f * Edge, Top - 60.f, FLinearColor::Black);
-        P.Box(Edge, Low, PhoneUnits - 2.f * Edge, Tall - Edge - 44.f - Low, FLinearColor::Black);
+        // (A page comes in out of its own paper.)
+        if (In < 1.f) P.Box(Edge, Top, Inner, Low - Top, FLinearColor(Page.R, Page.G, Page.B, 1.f - In));
+        P.Box(Edge, BandLow - 6.f, Inner, Top - BandLow + 6.f, Page);
         if (Most > 1.f)   // how far down it is
         {
-            const float Bar = FMath::Max(30.f, Room * Room / (All + 12.f)), Share = (Phone.bChat ? Most - PhoneScroll : PhoneScroll) / Most;
-            P.Round(R + 5.f, Top + (Room - Bar) * Share, 4.f, Bar, 2.f, Hex(0x5a5a5f));
+            const float Bar = FMath::Max(30.f, Room * Room / (All + 14.f)), Share = (Phone.bChat ? Most - PhoneScroll : PhoneScroll) / Most;
+            P.Round(R + 6.f, Top + (Room - Bar) * Share, 5.f, Bar, 2.5f, Hex(0xaab2bf));
         }
 
-        // ---- the head
+        // ---- the head, in the app's own colour
+        P.Round(Edge, Edge, Inner, BandLow - Edge, 42.f, App, true, false);
+        float TitleX = L + 2.f;
         if (Phone.bBack)
         {
-            const FBox2D At = P.Area(Edge + 4.f, 58.f, 62.f, 42.f);
-            const FLinearColor Colour = Hud->Over(At) ? Hex(0x6ab4ff) : Blue;
-            P.Line(L + 13.f, 69.f, L + 4.f, 79.f, 3.f, Colour); P.Line(L + 4.f, 79.f, L + 13.f, 89.f, 3.f, Colour);
-            Press(At, TEXT("back"));
+            const FBox2D At = P.Area(Edge, 50.f, 64.f, 56.f); const FString Id = TEXT("back");
+            P.Disc(L + 18.f, 77.f, 20.f, FLinearColor(1.f, 1.f, 1.f, Held(Id) ? .5f : Hud->Over(At) ? .34f : .2f));
+            P.Draw(TEXT("back"), L + 5.f, 65.f, 24.f, White);
+            Press(At, Id); TitleX = L + 50.f;
         }
-        const TArray<FString> Title = P.Fit(Phone.Title, 18.f, Broad - 96.f, 1, true);
-        if (Title.Num()) P.Middle(Title[0], PhoneUnits * .5f, 67.f, 18.f, White, true);
+        const float TitleSize = P.Wide(Phone.Title, 28.f, true) <= R - TitleX ? 28.f : 22.f;
+        const TArray<FString> Title = P.Fit(Phone.Title, TitleSize, R - TitleX, 1, true);
+        if (Title.Num()) P.Say(Title[0], TitleX, 77.f - TitleSize * .62f, TitleSize, White, true);
+        if (Phone.bSearch)
+        {
+            const FBox2D At = P.Area(L, 110.f, Broad, 44.f); const FString Shown = bTyping ? Typed : Phone.SearchText;
+            P.Round(L, 110.f, Broad, 44.f, 14.f, Hud->Over(At) && !bTyping ? Hex(0xeef4ff) : White);
+            P.Draw(TEXT("search"), L + 12.f, 120.f, 24.f, bTyping ? App : Quiet);
+            // (The end of a long line, where you are writing.)
+            FString Tail = Shown; while (Tail.Len() > 1 && P.Wide(Tail, 18.f) > Broad - 96.f) Tail.RightChopInline(1);
+            if (Shown.IsEmpty()) P.Say(bTyping ? FString(TEXT("Type here")) : Phone.SearchHint, L + (bTyping ? 52.f : 46.f), 120.f, 17.f, Hex(0x737c89)); else P.Say(Tail, L + 46.f, 119.f, 18.f, Dark);
+            if (bTyping && FMath::Fmod(Now, 1.0) < .55) P.Box(L + 47.f + (Shown.IsEmpty() ? 0.f : P.Wide(Tail, 18.f)), 119.f, 2.5f, 26.f, App);
+            Press(At, TEXT("search"));
+            if (bTyping || !Shown.IsEmpty()) { P.Draw(TEXT("cross"), R - 32.f, 122.f, 20.f, Quiet); Press(P.Area(R - 46.f, 110.f, 46.f, 44.f), TEXT("back")); }
+        }
         for (int32 I = 0; I < Phone.Chips.Num(); ++I)
         {
             const FPhoneButton& C = Phone.Chips[I]; const FVector4f& A = ChipAt[I];
-            const FBox2D At = P.Area(A.X, A.Y, A.Z, A.W);
-            P.Round(A.X, A.Y, A.Z, A.W, 17.f, C.bOn ? White : Hud->Over(At) || Held(C.Id) ? Lit : Card);
-            P.Say(C.Word, A.X + 13.f, A.Y + 7.f, 14.f, C.bOn ? FLinearColor::Black : White, true);
+            const FBox2D At = P.Area(A.X, A.Y, A.Z, A.W); const float Down = Held(C.Id) ? 2.f : 0.f;
+            P.Round(A.X, A.Y + 3.f, A.Z, A.W, 20.f, Hex(PhoneShade));
+            P.Round(A.X, A.Y + Down, A.Z, A.W, 20.f, C.bOn ? App : Under(White, At, C.Id, App));
+            if (!C.Icon.IsEmpty()) P.Draw(C.Icon, A.X + 12.f, A.Y + Down + 9.f, 22.f, C.bOn ? White : C.Tint);
+            P.Say(C.Word, A.X + 15.f + (C.Icon.IsEmpty() ? 0.f : 24.f), A.Y + Down + 9.f, 16.f, C.bOn ? White : Dark, true);
             Press(At, C.Id);
         }
 
@@ -471,66 +689,142 @@ void AKerbsidePlay::DrawPhone(AKerbsideHUD* Hud, UCanvas* Canvas)
         const APawn* Pawn = GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr;
         if (Phone.bMap && Pawn)
         {
-            const float X0 = L + (Broad - Side) * .5f, Scale = Side * .5f / Phone.Reach;
-            const FVector2D Me(Pawn->GetActorLocation()), Mid(X0 + Side * .5f, MapTop + Side * .5f);
-            P.Box(X0, MapTop, Side, Side, Hex(0x26303a));
-            const float Minor = FMath::Clamp(1100.f * Scale, 1.5f, 6.f);
-            for (int32 Pass = 0; Pass < 2; ++Pass) for (const FPhoneLine& Q : Phone.Lines)
+            const float Scale = Broad * .5f / Phone.Reach;
+            const FVector2D Me(Pawn->GetActorLocation()), Mid(L + Broad * .5f, MapTop + MapHigh * .5f), Half(Phone.Reach, Phone.Reach * MapHigh / Broad);
+            P.Round(L, MapTop, Broad, MapHigh, 14.f, Hex(0xdfe5dc));
+            const float Minor = FMath::Clamp(1100.f * Scale, 1.5f, 7.f);
+            const auto Street = [&](FVector2D A, FVector2D B, float Thick, const FLinearColor& Colour) { A -= Me; B -= Me; if (CutToBox(A, B, Half)) P.Line(Mid.X + A.X * Scale, Mid.Y + A.Y * Scale, Mid.X + B.X * Scale, Mid.Y + B.Y * Scale, Thick, Colour); };
+            for (int32 Pass = 0; Pass < 2; ++Pass) for (const FPhoneLine& Q : Phone.Lines) if (Q.bMain == (Pass == 1)) Street(Q.A, Q.B, Q.bMain ? Minor * 1.7f : Minor, Q.bMain ? Hex(0xffd36b) : White);
+            for (int32 I = 1; I < Phone.Route.Num(); ++I) Street(Phone.Route[I - 1], Phone.Route[I], 6.f, Hex(0x1f6fe5));
+            // What is yours and who would take you on are pinned before the rest, and a shop has no pin where another stands already.
+            TArray<TPair<FVector2D, const FPhonePin*>> Stuck; TArray<FBox2D> Written;
+            for (int32 Pass = 0; Pass < 2; ++Pass) for (const FPhonePin& Pin : Phone.Pins)
             {
-                if (Q.bMain != (Pass == 1)) continue;
-                FVector2D A = Q.A - Me, B = Q.B - Me;
-                if (CutToSquare(A, B, Phone.Reach)) P.Line(Mid.X + A.X * Scale, Mid.Y + A.Y * Scale, Mid.X + B.X * Scale, Mid.Y + B.Y * Scale, Q.bMain ? Minor * 1.7f : Minor, Q.bMain ? Hex(0x8b97a5) : Hex(0x57626f));
-            }
-            for (int32 I = 1; I < Phone.Route.Num(); ++I)
-            {
-                FVector2D A = Phone.Route[I - 1] - Me, B = Phone.Route[I] - Me;
-                if (CutToSquare(A, B, Phone.Reach)) P.Line(Mid.X + A.X * Scale, Mid.Y + A.Y * Scale, Mid.X + B.X * Scale, Mid.Y + B.Y * Scale, 5.f, Blue);
-            }
-            TArray<FVector2D> Written;
-            for (const FPhonePin& Pin : Phone.Pins)
-            {
+                if ((Pin.Icon == TEXT("place")) != (Pass == 1)) continue;
                 // (Off the map: at its edge, the way to go.)
                 FVector2D At = Pin.At - Me;
-                const double Far = FMath::Max(FMath::Abs(At.X), FMath::Abs(At.Y)) / (Phone.Reach * .96);
-                if (Far > 1.0 && Pin.Kind == TEXT("shop")) continue;
+                const double Far = FMath::Max(FMath::Abs(At.X) / Half.X, FMath::Abs(At.Y) / Half.Y) / .9;
+                if (Far > 1.0 && Pass == 1 && Phone.Pins.Num() > 1) continue;
                 if (Far > 1.0) At /= Far;
                 const FVector2D S = Mid + At * Scale;
-                P.Disc(S.X, S.Y, 8.f, FLinearColor::White);
-                P.Disc(S.X, S.Y, 6.f, Pin.Kind == TEXT("home") ? Blue : Pin.Kind == TEXT("todo") ? Red : Hex(0xf88835));
-                Press(P.Area(S.X - 12.f, S.Y - 12.f, 24.f, 24.f), TEXT("to|") + Pin.Id);
-                // A name where there is room for one.
-                const float TextW = P.Wide(Pin.Name, 12.f, true);
-                const FVector2D T(FMath::Clamp<double>(S.X + 11.f, X0, FMath::Max(X0, X0 + Side - TextW - 3.f)), FMath::Clamp<double>(S.Y - 8.f, MapTop, MapTop + Side - 17.f));
-                if (Written.ContainsByPredicate([&](const FVector2D& O) { return FMath::Abs(O.Y - T.Y) < 16.f && FMath::Abs(O.X - T.X) < 120.f; })) continue;
-                Written.Add(T); P.Say(Pin.Name, T.X, T.Y, 12.f, White, true);
+                if (Pass == 1 && Stuck.ContainsByPredicate([&](const TPair<FVector2D, const FPhonePin*>& O) { return FVector2D::Distance(O.Key, S) < 28.0; })) continue;
+                Stuck.Emplace(S, &Pin);
+            }
+            for (int32 I = Stuck.Num() - 1; I >= 0; --I)
+            {
+                const FVector2D S = Stuck[I].Key; const FPhonePin& Pin = *Stuck[I].Value; const FString Id = TEXT("to|") + Pin.Id;
+                const FBox2D Whole = P.Area(S.X - 17.f, S.Y - 17.f, 34.f, 34.f);
+                P.Disc(S.X, S.Y, Hud->Over(Whole) || Held(Id) ? 16.f : 13.f, White); P.Disc(S.X, S.Y, 11.f, Pin.Tint);
+                P.Draw(Pin.Icon, S.X - 7.f, S.Y - 7.f, 14.f, White);
+                Press(Whole, Id);
+            }
+            // A name where there is room for one, to the right of its pin or to the left.
+            for (const TPair<FVector2D, const FPhonePin*>& Q : Stuck) for (int32 Hand = 0; Hand < 2; ++Hand)
+            {
+                const float TextW = P.Wide(Q.Value->Name, 15.f, true); const FVector2D T(Hand ? Q.Key.X - 19.f - TextW : Q.Key.X + 19.f, Q.Key.Y - 10.f);
+                const FBox2D Label(T - FVector2D(4.0, 1.0), T + FVector2D(TextW + 4.0, 21.0));
+                if (Label.Min.X < L + 2.f || Label.Max.X > R - (Label.Min.Y < MapTop + 96.f ? 52.f : 2.f) || Label.Min.Y < MapTop || Label.Max.Y > MapTop + MapHigh || Written.ContainsByPredicate([&](const FBox2D& O) { return O.Intersect(Label); })
+                    || Stuck.ContainsByPredicate([&](const TPair<FVector2D, const FPhonePin*>& O) { return &O != &Q && Label.ExpandBy(12.0).IsInside(O.Key); }) || Label.ExpandBy(8.0).IsInside(Mid)) continue;
+                Written.Add(Label);
+                P.Round(Label.Min.X, Label.Min.Y, TextW + 8.f, 22.f, 6.f, FLinearColor(1.f, 1.f, 1.f, .85f)); P.Say(Q.Value->Name, T.X, T.Y, 15.f, Dark, true);
+                break;
             }
             // You, and the way you face.
-            const FVector2D Way(Pawn->GetActorForwardVector());
-            P.Line(Mid.X, Mid.Y, Mid.X + Way.X * 17.f, Mid.Y + Way.Y * 17.f, 4.f, Hex(0x6ab4ff));
-            P.Disc(Mid.X, Mid.Y, 8.f, FLinearColor::White); P.Disc(Mid.X, Mid.Y, 6.f, Hex(0x2f8bff));
+            const FVector2D Ahead(Pawn->GetActorForwardVector());
+            P.Line(Mid.X, Mid.Y, Mid.X + Ahead.X * 19.f, Mid.Y + Ahead.Y * 19.f, 5.f, Hex(0x1f6fe5));
+            P.Disc(Mid.X, Mid.Y, 10.f, White); P.Disc(Mid.X, Mid.Y, 7.f, Hex(0x1f6fe5));
+            // Nearer, and further.
+            for (int32 I = 0; I < 2; ++I)
+            {
+                const FString Id = I ? TEXT("zoom|1") : TEXT("zoom|-1"); const float ZY = MapTop + 8.f + I * 44.f; const FBox2D At = P.Area(R - 48.f, ZY - 2.f, 44.f, 44.f);
+                P.Round(R - 46.f, ZY + 2.f, 38.f, 38.f, 11.f, Hex(0x000000, .22f)); P.Round(R - 46.f, ZY, 38.f, 38.f, 11.f, Under(White, At, Id, App)); P.Draw(I ? TEXT("minus") : TEXT("plus"), R - 38.f, ZY + 8.f, 22.f, Dark);
+                Press(At, Id);
+            }
         }
 
         // ---- what can be answered or bought, at the foot
-        float By = Low;
+        float By = Low + 6.f;
         for (int32 I = 0; I < Phone.Buttons.Num(); ++I)
         {
-            const FPhoneButton& B = Phone.Buttons[I]; const float Deep = 24.f + Words[I].Num() * 21.f;
-            const FBox2D At = P.Area(L, By, Broad, Deep);
-            P.Round(L, By, Broad, Deep, 13.f, B.bOff ? Hex(0x222226) : B.bOn ? (Hud->Over(At) || Held(B.Id) ? Hex(0x3b9cff) : Blue) : Hud->Over(At) || Held(B.Id) ? Lit : Hex(0x2c2c2e));
-            for (int32 K = 0; K < Words[I].Num(); ++K) P.Middle(Words[I][K], PhoneUnits * .5f, By + 11.f + K * 21.f, 16.f, B.bOff ? Grey : White, true);
+            const FPhoneButton& B = Phone.Buttons[I]; const float Deep = 27.f + Words[I].Num() * 23.f, Down = Held(B.Id) && !B.bOff ? 3.f : 0.f;
+            const FBox2D At = P.Area(L, By, Broad, Deep + 3.f);
+            const FLinearColor Back = B.bOff ? Hex(0xdde1e8) : B.bOn ? (Held(B.Id) ? Darker(App, .75f) : Hud->Over(At) ? FMath::Lerp(App, White, .14f) : App) : Under(White, At, B.Id, App);
+            if (!B.bOff) P.Round(L, By + 3.f, Broad, Deep, 15.f, B.bOn ? Darker(App, .55f) : Hex(PhoneShade));   // (what can be pressed stands up a little, and goes down when it is)
+            P.Round(L, By + Down, Broad, Deep, 15.f, Back);
+            const FLinearColor Word = B.bOff ? Quiet : B.bOn ? White : App;
+            if (Busy(B.Id)) Dots(PhoneUnits * .5f, By + Down + Deep * .5f, Word);
+            else for (int32 K = 0; K < Words[I].Num(); ++K) P.Middle(Words[I][K], PhoneUnits * .5f, By + Down + 13.f + K * 23.f, 18.f, Word, true);
             if (!B.bOff) Press(At, B.Id);
-            By += Deep + 8.f;
+            By += Deep + 12.f;
         }
     }
+    // What came of it, with a tick or a cross; or what the city says meanwhile.
+    FString Told = Now - ToastAt < ToastSeconds + Toast.Len() * .045 ? Toast : FString(); const bool bOwn = !Told.IsEmpty();
+    if (!bOwn) for (const TPair<int32, FNote>& N : Notes) if (Now - N.Value.At < 5.0) Told = N.Value.Text;
+    if (!Told.IsEmpty())
+    {
+        const TArray<FString> Lines = P.Fit(Told, 17.f, Broad - (bOwn ? 74.f : 32.f), 4, true); const float Deep = 24.f + Lines.Num() * 22.f, TY = ToastLow - Deep;
+        P.Round(L, TY, Broad, Deep, 16.f, Hex(0x14171d, .96f));
+        if (bOwn) { P.Disc(L + 28.f, TY + Deep * .5f, 14.f, bToastGood ? Hex(0x22a05a) : Hex(0xe5322d)); P.Draw(bToastGood ? TEXT("tick") : TEXT("cross"), L + 19.f, TY + Deep * .5f - 9.f, 18.f, White); }
+        for (int32 K = 0; K < Lines.Num(); ++K) P.Say(Lines[K], L + (bOwn ? 54.f : 16.f), TY + 11.f + K * 22.f, 17.f, White, true);
+        Hud->AddButton(P.Area(L, TY, Broad, Deep), FString(), FString());
+    }
     // The bar at its head and the one at its foot: that one closes the app, and from the home screen puts it away.
-    P.Say(Phone.Time, Edge + 34.f, 27.f, 15.f, White, true);
-    P.Round(PhoneUnits * .5f - 58.f, 20.f, 116.f, 31.f, 15.5f, FLinearColor::Black);
-    for (int32 I = 0; I < 4; ++I) P.Box(R - 54.f + I * 6.f, 40.f - 3.f * (I + 1), 4.f, 3.f * (I + 1), White);
-    P.Round(R - 24.f, 29.f, 24.f, 12.f, 3.f, White);
-    const FBox2D Bar = P.Area(PhoneUnits * .25f, Tall - Edge - 32.f, PhoneUnits * .5f, 32.f);
+    P.Say(Phone.Time, L + 8.f, 21.f, 16.f, White, true);
+    P.Round(PhoneUnits * .5f - 50.f, 18.f, 100.f, 27.f, 13.5f, Hex(0x0c0d10));
+    for (int32 I = 0; I < 4; ++I) P.Box(R - 56.f + I * 6.f, 37.f - 3.f * (I + 1), 4.f, 3.f * (I + 1), White);
+    P.Round(R - 26.f, 25.f, 24.f, 12.f, 3.f, White);
+    const FBox2D Bar = P.Area(PhoneUnits * .2f, Foot, PhoneUnits * .6f, 34.f);
     const float Half = Hud->Over(Bar) ? 78.f : 68.f;
-    P.Round(PhoneUnits * .5f - Half, Tall - Edge - 17.f, Half * 2.f, 5.f, 2.5f, Hud->Over(Bar) ? FLinearColor::White : Hex(0xbfbfc4));
+    P.Round(PhoneUnits * .5f - Half, Tall - Edge - 15.f, Half * 2.f, 6.f, 3.f, bHome ? FLinearColor(1.f, 1.f, 1.f, Hud->Over(Bar) ? 1.f : .7f) : Hud->Over(Bar) ? Dark : Hex(0x7a828e));
     Press(Bar, TEXT("home"));
+}
+
+// ---- the way there, over the street ------------------------------------------------------------------
+
+void AKerbsidePlay::ReadWay(const TSharedPtr<FJsonObject>& Told)
+{
+    if (!Told.IsValid()) { Way = FWay(); return; }
+    Way = { Str(Told, TEXT("name")), Str(Told, TEXT("words")), Str(Told, TEXT("left")), Str(Told, TEXT("turn")), Str(Told, TEXT("icon")), FVector2D(Num(Told, TEXT("tx")), Num(Told, TEXT("ty"))), TintIn(Told) };
+}
+
+FVector2D AKerbsidePlay::HoldOnScreen(const FVector2D& At, bool bBehind, const FVector2D& Size, double Edge)
+{
+    const FVector2D Mid = Size * .5, Half(FMath::Max(1.0, Mid.X - Edge), FMath::Max(1.0, Mid.Y - Edge));
+    FVector2D Off = At - Mid;
+    if (bBehind) return Mid + FVector2D(Off.X < 0.0 ? -Half.X : Half.X, Half.Y * .3);
+    const double Over = FMath::Max(FMath::Abs(Off.X) / Half.X, FMath::Abs(Off.Y) / Half.Y);
+    return Over > 1.0 ? Mid + Off / Over : At;
+}
+
+/** The next turn at the head of the screen, and a pin where the place is: at the screen's side while you look elsewhere. */
+void AKerbsidePlay::DrawWay(AKerbsideHUD* Hud, UCanvas* Canvas)
+{
+    const APlayerController* PC = GetWorld()->GetFirstPlayerController(); const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
+    if (Way.Name.IsEmpty() || !Pawn) return;
+    const float U = FMath::Clamp(Canvas->ClipY / 900.f, .8f, 1.6f);
+    const auto Pictured = [this](const FString& Name, int32 Pixels) { return Picture(Name, Pixels); };
+    const FPen Flat{ Canvas, FVector2D::ZeroVector, U, Pictured };
+    const float WordsWide = Flat.Wide(Way.Words, 18.f, true), Wide = 58.f + WordsWide + 18.f + Flat.Wide(Way.Left, 17.f, true) + 18.f;
+    const FPen P{ Canvas, FVector2D((Canvas->ClipX - Wide * U) * .5f, 18.f), U, Pictured };
+    P.Round(0.f, 0.f, Wide, 48.f, 16.f, Hex(0x14171d, .88f));
+    P.Round(7.f, 7.f, 34.f, 34.f, 10.f, Way.Tint);
+    P.Draw(Way.Turn == TEXT("left") || Way.Turn == TEXT("right") ? Way.Turn : Way.Turn == TEXT("back") ? FString(TEXT("around")) : FString(TEXT("on")), 12.f, 12.f, 24.f, FLinearColor::White);
+    P.Say(Way.Words, 54.f, 12.f, 18.f, FLinearColor::White, true);
+    P.Say(Way.Left, 54.f + WordsWide + 18.f, 13.f, 17.f, Hex(0xaecbff), true);
+    FVector Eye; FRotator Facing; PC->GetPlayerViewPoint(Eye, Facing);
+    const FVector Place(Way.To, Pawn->GetActorLocation().Z + 90.0), Local = Facing.UnrotateVector(Place - Eye);
+    const double Metres = FVector2D::Distance(FVector2D(Pawn->GetActorLocation()), Way.To) / 100.0;
+    if (Metres < 5.0) return;
+    const FVector2D Size(Canvas->ClipX, Canvas->ClipY); const bool bBehind = Local.X < 50.0;
+    const FVector Seen = bBehind ? FVector::ZeroVector : Hud->Project(Place);
+    const FVector2D At = HoldOnScreen(bBehind ? Size * .5 + FVector2D(Local.Y, 0.0) : FVector2D(Seen), bBehind, Size, 90.0 * U);
+    const FPen Pin{ Canvas, At, U, Pictured };
+    Pin.Disc(0.f, 0.f, 21.f, FLinearColor::White); Pin.Disc(0.f, 0.f, 18.f, Way.Tint); Pin.Draw(Way.Icon, -11.f, -11.f, 22.f, FLinearColor::White);
+    const FString Label = FString::Printf(TEXT("%s, %s"), *Way.Name, Metres < 1000.0 ? *FString::Printf(TEXT("%d m"), FMath::RoundToInt32(Metres)) : *FString::Printf(TEXT("%.1f km"), Metres / 1000.0));
+    // (Whole on the screen, however near its side the pin is.)
+    const float LabelW = Pin.Wide(Label, 16.f, true) + 16.f, LabelX = FMath::Clamp(static_cast<float>(-LabelW * .5f), static_cast<float>((8.0 - At.X) / U), static_cast<float>((Size.X - 8.0 - At.X) / U) - LabelW);
+    Pin.Round(LabelX, 26.f, LabelW, 25.f, 8.f, Hex(0x14171d, .8f)); Pin.Say(Label, LabelX + 8.f, 28.f, 16.f, FLinearColor::White, true);
 }
 
 // ---- someone in the street, clicked on -------------------------------------------------------------
@@ -560,6 +854,10 @@ void AKerbsidePlay::OfferPeople(AKerbsideHUD* Hud) const
 static FAutoConsoleCommandWithWorldAndArgs GKerbsidePhone(TEXT("Kerbside.Phone"), TEXT("Take the phone out (1) or put it away (0)"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 {
     if (AKerbsidePlay* Play = AKerbsidePlay::In(World)) Play->PutPhone(!Args.Num() || Args[0] != TEXT("0"));
+}));
+static FAutoConsoleCommandWithWorldAndArgs GKerbsideType(TEXT("Kerbside.Type"), TEXT("Type words into the phone's search line"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+{
+    if (AKerbsidePlay* Play = AKerbsidePlay::In(World)) Play->TypeWords(FString::Join(Args, TEXT(" ")));
 }));
 static FAutoConsoleCommandWithWorldAndArgs GKerbsideClick(TEXT("Kerbside.Click"), TEXT("Click at a share of the screen (x y), as the mouse does; or on the button of an id"), FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
 {
