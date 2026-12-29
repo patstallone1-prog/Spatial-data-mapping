@@ -111,16 +111,18 @@ export class Game {
     w.x = I.x * top; w.z = I.z * top; w.sprint = Boolean(I.sprint); const go = Math.atan2(I.x, I.z), foe = this.ball.by && this.ball.by.team !== p.team ? this.ball.by : null;
     w.guard = !own && Boolean(foe) && !I.sprint && hyp(foe.x - p.x, foe.z - p.z) < 5;
     const off = Math.abs(wrap(go - I.aim)); if (!p.pend?.stop && !(p.pend?.kind === "pass")) w.face = w.guard ? Math.atan2(foe.x - p.x, foe.z - p.z) : s > 0.3 && (off < 1.25 || !own) ? go : I.aim;
-    const b = Math.atan2(h.x - p.x, h.z - p.z), a = wrap(I.aim - b), side = assist(a);
+    const b = Math.atan2(h.x - p.x, h.z - p.z), a = wrap(I.aim - b), far = rimDist(h, p.x, p.z), side = assist(a, far);
+    // (Standing, a ball coming loose near them is what they turn to.)
+    const q = this.ball.b.p; if (!own && !this.ball.by && s < 0.3 && !p.pend && hyp(q[0] - p.x, q[2] - p.z) < 3.2) w.face = Math.atan2(q[0] - p.x, q[2] - p.z);
     if (own) {
       // (Space is kept while it is held: pressed in the middle of a catch, or from behind the board, the shot goes as soon as it can.)
       if (I.shoot && !this.was.shoot) this.wants = true; if (!I.shoot || p.shot?.gone) this.wants = false;
-      if (this.wants && !p.busy) { const D = p.shoot(this, { side: Math.abs(a) < 1 && rimDist(h, p.x, p.z) < 5.2 && s > 0.3 ? 0 : side }); this.why = D.act ? null : D.why; }
+      if (this.wants && !p.busy) { const D = p.shoot(this, { side: Math.abs(a) < 1 && far < 5.2 && s > 0.3 ? 0 : side }); this.why = D.act ? null : D.why; }
       if (I.pass && p.pend?.kind !== "shot") { const m = this.target(p, I.aim); if (m) p.pass(this, m); }
       if (I.fake) p.fake(this);
       if (I.change) p.change(this);
     } else {
-      this.wants = false; if (I.shoot && !this.was.shoot) p.jump(this);
+      this.wants = false; if (I.shoot && !this.was.shoot) { if (p.act?.get && !p.act.done) { p.act = null; p.snatch = 0; } p.jump(this); }   // (waiting under it no longer: up for it)
       if (I.change) p.swipe(this);
       if (I.pass) { p.calls = this.t; p.gesture("call_a"); }
       this.fetch(p, false);
@@ -135,7 +137,7 @@ export class Game {
     if (!p.has(this) || p.shot?.gone) return null; const h = this.hoopOf(p), a = wrap(aim - Math.atan2(h.x - p.x, h.z - p.z)), m = this.target(p, aim), am = m ? Math.abs(wrap(Math.atan2(m.x - p.x, m.z - p.z) - aim)) : 9;
     const shooting = p.shot || p.pend?.kind === "shot", hand = [p.B.wp[60] ?? p.x, 0, 0]; void hand;
     if (!shooting && m && am < 0.35 && (am < Math.abs(a) || Math.abs(a) > 0.6)) { const D = { kind: "pass" }, from = [...this.ball.b.p]; from[1] = 1.25 * p.k; return { kind: "pass", to: m, pts: throwPass(from, [m.x, 1.3 * m.k, m.z], D.kind).line, good: true }; }
-    const L = shooting && p.intent ? p.intent.D : chooseShot(p.seen(this), h, this.against(p).map((o) => o.seen(this))), side = p.intent ? p.intent.side : assist(a), y = (L.act === "layup" ? 2.45 : 2.25) * p.k, f = Math.atan2(h.x - p.x, h.z - p.z) + side;
+    const L = shooting && p.intent ? p.intent.D : chooseShot(p.seen(this), h, this.against(p).map((o) => o.seen(this))), side = p.intent ? p.intent.side : assist(a, rimDist(h, p.x, p.z)), y = (L.act === "layup" ? 2.45 : 2.25) * p.k, f = Math.atan2(h.x - p.x, h.z - p.z) + side;
     return { kind: "shot", act: L.act, pts: arcLine([p.x + Math.sin(f) * 0.3, y, p.z + Math.cos(f) * 0.3], h, side, L.act || "jumper"), good: Math.abs(side) < 0.03 };
   }
   // ---- getting to a ball nobody has ----------------------------------------------------------------------
@@ -218,11 +220,16 @@ export class Game {
       if (b.how === "shot" && p.act?.kind === "contest" && this.t - b.t < 0.5 && p.team !== b.from?.team) {
         for (const h of [1, 2]) { const i = SIDE[h].hand * 3, P = p.B.wp, dx = q[0] - P[i], dy = q[1] - P[i + 1], dz = q[2] - P[i + 2], d = hyp(dx, dy, dz); if (d < BALL_R + 0.11) { const v = b.b.v, n = (v[0] * dx + v[1] * dy + v[2] * dz) / d; if (n < 0) { v[0] -= 1.5 * n * dx / d; v[1] -= 1.5 * n * dy / d; v[2] -= 1.5 * n * dz / d; v[0] *= 0.6; v[2] *= 0.6; b.how = "loose"; b.blocked = p; this.last && (this.last.done = true); this.stale = true; this.hear("block", p); return; } } }
       }
-      if (p.act?.get || p.snatch || p === b.to) continue;
+      if (p.act?.get || p.act?.grab || p.snatch || p === b.to || (p.human && p.w[1] + p.w[2] > 0.5)) continue;
       if (bumpBall(b.b, p.B.x, p.B.z, 0.17, 1.55 * p.k, p.vx, p.vz)) { this.stale = true; if (b.how === "pass") b.how = "loose"; this.hear("body", p); }
     }
   }
 }
-//: The help the aim gets: near the hoop it is put on it; further off, part of the way; past that it is theirs.
-export function assist(a) { const m = Math.abs(a); return m < 0.14 ? 0 : m < 0.5 ? Math.sign(a) * (m - 0.14) * 0.55 : a; }
+//: The help the aim gets ``d`` metres from the rim. A view that means the hoop is put on it: any way at all right under
+//: it, where a step changes the bearing by half a turn, 55 degrees each side at 5 m, 20 from 9 m; a little past that,
+//: part of the way; past that it is theirs.
+export function assist(a, d = 9) {
+  const m = Math.abs(a), cone = d < 2.6 ? Math.PI : d < 5 ? 1.7 - (d - 2.6) / 2.4 * 0.74 : 0.96 - Math.min(1, (d - 5) / 4) * 0.61;
+  return m <= cone ? 0 : m < cone + 0.36 ? Math.sign(a) * (m - cone) * 0.55 : a;
+}
 export { TAG, barAt, inBounds };
