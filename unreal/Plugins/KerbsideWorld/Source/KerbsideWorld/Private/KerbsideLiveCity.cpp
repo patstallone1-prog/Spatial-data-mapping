@@ -52,6 +52,10 @@ namespace
     constexpr float SolidCm = 1500.f, NpcRadiusCm = 24.f, ClearCm = 60.f, CatchUp = 1.6f, CatchUpLeastCm = 210.f;
     //: What a walkable actor is tagged (setup_world.py, from docs/object-catalogue.json).
     const FName GroundTag(TEXT("kerbside.traversal:walk_on"));
+    const FName RoomTag(TEXT("kerbside.rooms"));
+    // A room's floor: within this of the player's feet it is the storey they are on; else so far under and over the street. Looked
+    // for again this often by those who stand still (a clerk is there before the rooms are in).
+    constexpr float SameStoreyCm = 60.f, FloorUnderCm = 60.f, FloorOverCm = 130.f; constexpr double FloorEveryS = 1.5;
     //: The bearings a junction's lights are given for (server/live/sim.mjs LIGHT_WAYS), and how far a
     //: head may stand from its junction (cm: view.mjs SIGNAL_HEAD_NODE_M).
     constexpr float SignalReachCm = 3000.f;
@@ -565,11 +569,37 @@ bool AKerbsideLiveCity::FindGround(const UWorld* World, const FVector& Top, floa
     return false;
 }
 
+bool AKerbsideLiveCity::FindRoomFloor(const UWorld* World, const FVector2D& At, const float* Street, float Level, float& OutZ)
+{
+    if (!World) return false;
+    const float Least = FMath::Min(Street ? *Street - FloorUnderCm : Level, Level) - SameStoreyCm, Most = FMath::Max(Street ? *Street + FloorOverCm : Level, Level) + SameStoreyCm;
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideRoomFloor), false);
+    bool bFound = false;
+    float Best = 0.f;
+    FVector From(At, Most + 1.f);
+    for (int32 Tries = 0; Tries < 10 && From.Z > Least; ++Tries)
+    {
+        FHitResult Hit;
+        if (!World->LineTraceSingleByChannel(Hit, From, FVector(At, Least), ECC_Visibility, Params)) break;
+        const float Z = static_cast<float>(Hit.ImpactPoint.Z);
+        if (Hit.GetActor() && Hit.GetActor()->ActorHasTag(RoomTag) && Hit.ImpactNormal.Z > .7f)
+        {
+            if (FMath::Abs(Z - Level) < SameStoreyCm) { OutZ = Z; return true; }
+            if (Street && Z >= *Street - FloorUnderCm && Z <= *Street + FloorOverCm) { Best = Z; bFound = true; }
+        }
+        if (const AActor* Other = Hit.GetActor(); Other && Other->IsA<APawn>()) Params.AddIgnoredActor(Other);
+        From.Z = FMath::Min(From.Z, Hit.ImpactPoint.Z) - 1.0;
+    }
+    if (bFound) OutZ = Best;
+    return bFound;
+}
+
 void AKerbsideLiveCity::GroundUnder(FAgent& Agent, const FVector& At, float Yaw, const FBox* Car, bool bNear, double Now)
 {
     const FVector2D Here(At.X, At.Y);
     const float Retrace = Car ? RetraceCarCm : bNear ? RetraceNearCm : RetraceFarCm;
-    if (Agent.bGround && FVector2D::DistSquared(Here, Agent.Traced) < Retrace * Retrace) return;
+    const bool bIndoors = !Car && bNear;   // (may be: somebody near enough for the rooms round them to be in)
+    if (Agent.bGround && FVector2D::DistSquared(Here, Agent.Traced) < Retrace * Retrace && !(bIndoors && Now >= Agent.FloorAgain)) return;
     if (Now < Agent.TraceAgain) return;
     const UWorld* World = GetWorld();
     // From a little over where they last stood (a street climbs, a deck passes over), else from high
@@ -580,7 +610,22 @@ void AKerbsideLiveCity::GroundUnder(FAgent& Agent, const FVector& At, float Yaw,
             || FindGround(World, FVector(P, 40000.f), 80000.f, Z);
     };
     float Z = 0.f;
-    if (!Height(Here, Z))
+    const bool bStreet = Height(Here, Z);
+    if (bIndoors)
+    {
+        const APlayerController* PC = World->GetFirstPlayerController();
+        const ACharacter* You = PC ? Cast<ACharacter>(PC->GetPawn()) : nullptr;
+        const float Level = You ? static_cast<float>(You->GetActorLocation().Z) - You->GetSimpleCollisionHalfHeight() : bStreet ? Z : Agent.GroundZ;
+        float Floor = 0.f;
+        Agent.FloorAgain = Now + FloorEveryS;
+        if (FindRoomFloor(World, Here, bStreet ? &Z : nullptr, Level, Floor))
+        {
+            Agent.GroundPitch = Agent.GroundRoll = 0.f;
+            Agent.Traced = Here; Agent.GroundZ = Floor; Agent.bGround = true;
+            return;
+        }
+    }
+    if (!bStreet)
     {
         // No ground here yet (its tile is not in): they are not shown till there is, and it is
         // asked for again soon. (A miss used to be kept, and they stayed at the player's height.)

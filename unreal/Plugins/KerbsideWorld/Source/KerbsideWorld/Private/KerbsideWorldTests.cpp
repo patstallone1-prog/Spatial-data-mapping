@@ -222,7 +222,7 @@ bool FKerbsideCollisionAcceptance::RunTest(const FString& Parameters)
     }
     TestTrue(TEXT("Walker actually moves toward wall"), Walker->GetActorLocation().X > 200.f);
     AddInfo(FString::Printf(TEXT("Wall contact position %s"), *Walker->GetActorLocation().ToString()));
-    TestTrue(TEXT("Capsule cannot pass through wall"), Walker->GetActorLocation().X < 260.f);
+    TestTrue(TEXT("Capsule cannot pass through wall"), Walker->GetActorLocation().X < 268.f);
     // Under the street and on what lies beneath it: found, and nothing but the street is.
     const FName Walked(TEXT("kerbside.traversal:walk_on"));
     auto Ground = [&](FVector At, FVector Extent) { UBoxComponent* B = Box(At, Extent); B->GetOwner()->Tags.Add(Walked); return B; };
@@ -238,6 +238,15 @@ bool FKerbsideCollisionAcceptance::RunTest(const FString& Parameters)
     UBoxComponent* High = Ground(Feet + FVector(0.0, 0.0, 295.0), FVector(200, 200, 5));
     TestFalse(TEXT("Nor a road that passes over, or an upper storey"), AKerbsideWalker::StreetOver(World, Feet, Z));
     High->SetWorldLocation(Feet + FVector(0.0, 0.0, 135.0));
+    // People indoors: on the room's floor, not on the soil under it nor on the storey above; outside, on the street.
+    const FVector2D House(9000.0, 0.0); const float Soil = 0.f; float Floor = -1.f;
+    Ground(FVector(House, -10.0), FVector(400, 400, 10));
+    auto Room = [&](double Top) { Box(FVector(House, Top - 5.0), FVector(200, 200, 5))->GetOwner()->Tags.Add(TEXT("kerbside.rooms")); };
+    Room(45.0); Room(345.0);
+    TestTrue(TEXT("A clerk stands on the shop's floor"), AKerbsideLiveCity::FindRoomFloor(World, House, &Soil, 0.f, Floor) && FMath::IsNearlyEqual(Floor, 45.f, 1.f));
+    TestTrue(TEXT("Upstairs with you, on your storey"), AKerbsideLiveCity::FindRoomFloor(World, House, &Soil, 347.f, Floor) && FMath::IsNearlyEqual(Floor, 345.f, 1.f));
+    TestTrue(TEXT("With no soil under the house, on your storey"), AKerbsideLiveCity::FindRoomFloor(World, House, nullptr, 44.f, Floor) && FMath::IsNearlyEqual(Floor, 45.f, 1.f));
+    TestFalse(TEXT("Outside there is no floor"), AKerbsideLiveCity::FindRoomFloor(World, House + FVector2D(300.0, 0.0), &Soil, 0.f, Floor));
     TestTrue(TEXT("The street at your chest is"), AKerbsideWalker::StreetOver(World, Feet, Z) && FMath::IsNearlyEqual(Z, 140.f, 1.f));
     World->EndPlay(EEndPlayReason::Quit);
     GEngine->DestroyWorldContext(World);

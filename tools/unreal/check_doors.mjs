@@ -1,7 +1,7 @@
 // Whether you could walk in at every door of an export, before Unreal is asked to try:
 //   node --max-old-space-size=6000 tools/unreal/check_doors.mjs <export dir> [--tile ix:iz] [--list] [--write]
 // For each door that opens (doors/tile_x_z.json) a walker the size of Unreal's (AKerbsideWalker: a
-// capsule 0.32 m round, 1.75 m tall, that steps up 0.2 m) goes from the doorstep to a metre and a half
+// capsule 0.24 m round, 1.75 m tall, that steps up 0.2 m) goes from the doorstep to a metre and a half
 // inside, through everything the import makes solid. Says what stood in the way, by surface, and
 // where there was no floor. The exporter runs it on each tile as it is written; ``--write`` settles
 // the doors of an export made before it did.
@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { archetypeOf } from "./ground_layers.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-export const WALKER = { radius: 0.32, tall: 1.75, step: 0.2, slack: 0.03 };
+export const WALKER = { radius: 0.24, tall: 1.75, step: 0.2, slack: 0.03 };
 
 //: A GLB's triangles by surface: [{surface, position: Float32Array, index}].
 export function trianglesOf(buffer) {

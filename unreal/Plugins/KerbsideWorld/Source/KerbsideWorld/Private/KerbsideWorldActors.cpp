@@ -106,7 +106,8 @@ AKerbsideWalker::AKerbsideWalker(const FObjectInitializer& ObjectInitializer)
     : Super(ObjectInitializer.SetDefaultSubobjectClass<UKerbsideMovement>(ACharacter::CharacterMovementComponentName))
 {
     // The app's walker: an everyday 1.75 m (module 22 AVATAR_HEIGHT), not the seven feet it was.
-    GetCapsuleComponent()->InitCapsuleSize(32.f, 87.5f);
+    // (As broad as the city's people, 48 cm: at 64 a room's door of 88 left twelve either side, and eighty-odd shops could not be entered.)
+    GetCapsuleComponent()->InitCapsuleSize(24.f, 87.5f);
     GetCapsuleComponent()->SetCollisionProfileName(TEXT("Pawn"));
     // The walker faces where the arrows steer it (Steer), not where the mouse looks.
     bUseControllerRotationYaw = false;
