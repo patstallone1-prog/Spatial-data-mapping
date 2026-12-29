@@ -18,6 +18,20 @@ no longer fine you on the spot. The world records an **offence** (`W.offence`, k
 | An officer who read your plate while you drove off | `plate_read` | Fine + evading, with a summons |
 | Police who lost you | `police_lost` | A victim's statement for severity ≥ 3 becomes a summons; anything else is dropped |
 
+## Hitting someone with your car (the owner, 2026-12-29)
+`rules.json` → `law.hit_person`; `law.mjs` `hitPerson`, `hitBefore`, `cmd_after_crash`; `police.mjs` `stayFrame` watches
+whether you stay, for the web page and Unreal alike. Tests: `tests/city_hit_person.test.mjs`.
+
+| | Charge | What happens when it is caught |
+|---|---|---|
+| The first time, nobody badly hurt, you stop and wait | `hit_pedestrian`, ₡750, a traffic matter | No arrest: a fine and a day in court. Pay it, get a lawyer, or contest it in court |
+| Badly hurt (injury 4 or 5 of 5: two days in hospital or more; or their health at nothing) | `vehicular_assault`, as before | Arrest |
+| Charged with hitting someone within `record_years` (2 city years), unless the court let you off | the same | Arrest |
+| The police already after you | the same | Arrest |
+| You left: over 40 m away, 10 s or more after it, without having stood within 40 m for 20 s | the same | Arrest |
+
+Under 4 m/s (9 mph) it is no offence, as before. The rules cannot tell hitting someone on purpose.
+
 ## Who calls, and how often
 `reportOdds(crime, who)` weights the call by how grave the crime is: speeding is almost never reported
 (bystander odds 0.008), a beating always is (victim 1). Callers really take their phone out (the `phone` clip,

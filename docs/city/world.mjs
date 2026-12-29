@@ -1212,7 +1212,7 @@ export class CityWorld {
   //: so, then in hospital, then home until mended -- by how bad it is.
   hurtPerson(h, injury, at, cause) {
     const H = this.R.harm;
-    h.health = Math.max(0, h.health - injury.health);
+    h.health = Math.max(0, h.health - injury.health); const dead = h.health <= 0;
     h.injuries.push({ type: injury.type, severity: injury.severity, at: this.now, cause });
     if (h.injuries.length > 12) h.injuries.shift();
     const serious = injury.hospital_h > 0 || h.health <= 0;
@@ -1228,6 +1228,7 @@ export class CityWorld {
     }
     if (h.health <= 0) h.health = 30;
     this.note(h, `${cause}: ${injury.type}${injury.hospital_h ? `, taken to hospital` : ""}`);
+    return { serious, dead };
   }
   //: A car of the city's damaged: its condition down by the impact, and its body marked where
   //: it was struck (``where``: crash.mjs impactZone -- scraped, dented, or that end pushed in).
@@ -1598,12 +1599,12 @@ export class CityWorld {
       if (!npc?.id) throw new CityError("nobody hit");
       const h = this.harmed(npc.id, "person", npc.name || null);
       const injury = injuryFor(this.R, { speed, seed: `${npc.id}:${this.now}` });
-      this.hurtPerson(h, injury, place, `hit by ${p.name}'s car at ${Math.round(speed * 2.237)} mph`);
+      const { dead } = this.hurtPerson(h, injury, place, `hit by ${p.name}'s car at ${Math.round(speed * 2.237)} mph`);
       out.injury = injury; out.mine = damageMine(speed * 0.3);
       if (injury.bill) out.bill = this.billing.issue({ payer: p.account, payee: "business:hospital", kind: "liability", amount: injury.bill,
         memo: `${npc.name || "A pedestrian"}'s care: ${injury.type}`, at: this.now, due_days: 30, penalties: [Math.round(injury.bill * 0.1)] }).amount;
-      // Running someone down is a crime when it is caught (law.mjs); hardly a bump is not.
-      if (speed >= 4) { const v = mine; const o = this.offence(p, "vehicular_assault", { npc, memo: `running down ${npc.name || "a pedestrian"} at ${Math.round(speed * 2.237)} mph`, vehicle: v ? { id: v.id, plate: v.attrs?.plate, owner: v.owner } : null }); out.offence = { id: o.id, crime: o.crime, severity: o.severity }; }
+      // A crime when it is caught, how grave by what came of it (law.mjs hitPerson); hardly a bump is none.
+      if (speed >= 4) out.offence = this.hitPerson(p, npc, { speed, injury, dead, vehicle: mine ? { id: mine.id, plate: mine.attrs?.plate, owner: mine.owner } : null });
     } else if (kind === "hit_vehicle") {
       if (!vehicle?.id) throw new CityError("no car hit");
       const h = this.harmed(vehicle.id, "vehicle", vehicle.plate || null);

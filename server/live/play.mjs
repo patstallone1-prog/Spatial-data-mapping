@@ -641,7 +641,7 @@ export class LivePlay {
       this.down(q.id, to.x, to.z, c.yaw); this.bar.did("ran_over", { ...to, id: q.id });
       this.send("collision", { kind: "hit_person", speed, npc: { id: q.id, name: q.person?.name, x: to.x, z: to.z, yaw: c.yaw } }).then((r) => {
         if (r.ok && r.offence) this.police.crime(r.offence, to, { victim: { id: q.id, name: q.person?.name }, plate: c.plate });
-        this.notify(r.ok ? `You hit ${q.person?.name || "someone"} at ${Math.round(speed * MPH)} mph: ${r.injury.type}.` : r.error); });
+        this.notify(r.ok ? `You hit ${q.person?.name || "someone"} at ${Math.round(speed * MPH)} mph: ${r.injury.type}.${r.offence?.advice ? ` ${r.offence.advice}` : ""}${r.bill ? ` Their care is billed to you: ${this.R.fmt(r.bill)}.` : ""}` : r.error); });
       return;
     }
     for (const v of vehicles) {

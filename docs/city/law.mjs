@@ -25,7 +25,7 @@ import { rng } from "./people.mjs";
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-export const LAW_COMMANDS = ["report_crime", "police_stop", "plate_read", "police_lost", "court_session", "court_conclude"];
+export const LAW_COMMANDS = ["report_crime", "police_stop", "plate_read", "police_lost", "after_crash", "court_session", "court_conclude"];
 
 //: A crime's rules (rules.json law.crimes) with its kind, or null.
 export function crimeOf(R, kind) { const c = R.law?.crimes?.[kind]; return c ? { kind, ...c } : null; }
@@ -151,12 +151,50 @@ export function installLaw(CityWorld, CityError) {
     this.log("offence", { player: p.id, crime, severity: c.severity });
     return o;
   };
+  //: Hitting someone with your car (rules.json law.hit_person): a fine and a day in court, or running them
+  //: down, an arrest. ``why`` it is the graver one ("hurt", "again", "chase", "left"), or null.
+  const HITS = ["hit_pedestrian", "vehicular_assault"], F = (w) => w.R.fmt(w.R.fines.hit_pedestrian);
+  const GRAVE = { hurt: ["", "They are badly hurt. If this is reported, the police will arrest you."], again: [", and not for the first time", "It is not the first time you hit someone. If this is reported, the police will arrest you."],
+    chase: [" during a police chase", "You hit someone while the police were after you. That is an arrest."], left: [", and driving off", "You left someone you hit. If this is reported, the police will arrest you."] };
+  //: Charged with hitting someone before, within the years the city's record checks look back
+  //: (business.law.record_years); not when the court let you off.
+  W.hitBefore = function (p) {
+    const since = this.now - this.R.business.law.record_years * 365 * DAY, apart = 2 * this.now - this.afterReal(this.R.law.hit_person.go_s * 1000);   // (two people in the one accident are one)
+    return (p.offences || []).some((o) => HITS.includes(o.crime) && o.reported && !o.closed && o.at < apart)
+      || [...this.cases.values()].some((c) => c.pid === p.id && HITS.includes(c.charge) && c.opened >= since && !["acquitted", "dismissed"].includes(c.verdict?.outcome));
+  };
+  W.hitPerson = function (p, npc, { speed, injury, dead = false, vehicle = null }) {
+    const why = dead || injury.severity >= this.R.law.hit_person.grave_injury ? "hurt" : this.hitBefore(p) ? "again" : null, mph = Math.round(speed * 2.237), who = npc.name || "someone";
+    const o = this.offence(p, why ? "vehicular_assault" : "hit_pedestrian", { npc, vehicle, memo: why ? `running down ${npc.name || "a pedestrian"} at ${mph} mph: ${injury.type}${GRAVE[why][0]}` : `hitting ${who} with your car at ${mph} mph: ${injury.type}` });
+    return { id: o.id, crime: o.crime, severity: o.severity, advice: why ? GRAVE[why][1] : "Stop and wait here. If you drive off, the police can arrest you." };
+  };
+  const light = (o) => o.crime === "hit_pedestrian" && !o.stayed;
+  const graver = (w, o, why) => { const c = crimeOf(w.R, "vehicular_assault"); Object.assign(o, { crime: c.kind, severity: c.severity, memo: `${o.memo.replace(/^hitting (.*) with your car at/, "running down $1 at")}${GRAVE[why][0]}` }); };
+  //: After it: you stopped and waited (``stayed``), or you left, or the police were after you as it was
+  //: done (``chased``). ``officer``: one of them is with you, or on the way to you, and writes it up.
+  W.cmd_after_crash = function (pid, { offence, stayed = false, chased = false, officer = false }) {
+    const p = this.player(pid), [o] = named(this, p, [offence]);
+    if (o.crime === "hit_pedestrian" && !o.stayed && !stayed) {
+      graver(this, o, chased ? "chase" : "left");
+      return { left: true, dispatch: Boolean(o.reported), offence: { id: o.id, crime: o.crime, severity: o.severity }, advice: GRAVE[chased ? "chase" : "left"][1] };
+    }
+    if (o.crime !== "hit_pedestrian") return { offence: { id: o.id, crime: o.crime, severity: o.severity } };
+    o.stayed = this.now;
+    if (o.reported && !officer) return { stayed: true, ...this.fineForHit(p, o) };
+    return { stayed: true, advice: `You stopped and waited, so no arrest. If it is reported, it is a ${F(this)} fine and a day in court. You can go.` };
+  };
+  W.fineForHit = function (p, o) {
+    const by = o.reported?.by, b = this.charge(p, o, [by === "victim" ? "the victim's statement" : by === "police" ? "a patrol officer's report" : by === "camera" ? "camera" : "witness"]);
+    return { mailed: b.amount, bill: b.id, court: this.cases.get(b.case)?.court ?? null, advice: `Fined ${this.R.fmt(b.amount)} for hitting ${o.npc?.name || "someone"} with your car, with a day in court. Pay it, get a lawyer, or contest it in court: see your messages.` };
+  };
+
   //: Charged: its fine (a case: pay, contest, a lawyer), the care of whoever was hurt billed to you.
   W.charge = function (p, o, evidence, { fled = false, payer = null } = {}) {
     const c = crimeOf(this.R, o.crime), kind = fled && c.fled ? c.fled : c.fine;
     const bill = this.fine(p, kind, `${o.memo[0].toUpperCase()}${o.memo.slice(1)}${o.npc?.name ? ` (${o.npc.name})` : ""}${o.vehicle?.plate ? ` (${o.vehicle.plate})` : ""}`, evidence, `crime:${o.id}`, payer);
     if (o.care_bill > 0) this.billing.issue({ payer: payer || p.account, payee: "business:hospital", kind: "restitution", amount: o.care_bill, memo: `Care for ${o.npc?.name || "the one hurt"}`, at: this.now, due_days: 30, penalties: [Math.round(o.care_bill * 0.1)], key: `crime:${o.id}:care` });
     o.closed = this.now; o.bill = bill.id;
+    if (c.summons) summon(this, bill, this.R.business.law.summons_days);
     return bill;
   };
   //: A court date for a case ``days`` on, as a summons.
@@ -180,6 +218,8 @@ export function installLaw(CityWorld, CityError) {
     if (o.reported) return { offence: o.id, already: true, dispatch: false };
     o.reported = { by: by.kind, name: by.name || null, at: this.now, plate: Boolean(plate && c.plate) };
     this.log("reported", { player: pid, crime: o.crime, by: by.kind });
+    // (Someone hit by your car: a fine by post once you have stopped and waited; until then nobody knows what it is.)
+    if (o.crime === "hit_pedestrian" && by.kind !== "police") return o.stayed ? { offence: o.id, dispatch: false, ...this.fineForHit(p, o) } : { offence: o.id, dispatch: false, waiting: true };
     if (o.reported.plate && c.severity <= 2 && by.kind !== "police") {
       const v = o.vehicle?.id ? this.registry.get?.(o.vehicle.id) : null;
       const bill = this.charge(p, o, [by.kind === "camera" ? "camera" : `${by.kind === "victim" ? "the other driver" : "a witness"}'s report of the plate`], { payer: v?.owner || null });
@@ -191,6 +231,7 @@ export function installLaw(CityWorld, CityError) {
   //: booked, a court date set, and home. ``resisting``: you drove or ran off first.
   W.cmd_police_stop = function (pid, { offences = [], outcome = "cite", resisting = false, officer = null }) {
     const p = this.player(pid), list = named(this, p, offences), L = this.R.law;
+    if (resisting) for (const o of list) if (light(o)) graver(this, o, "left");
     const want = stopOutcome(this.R, list, { resisting });
     if (outcome === "arrest" && want !== "arrest") fail("nothing there to arrest you for");
     const who = officer?.name ? `Officer ${officer.name}` : "the arresting officer";
@@ -203,6 +244,8 @@ export function installLaw(CityWorld, CityError) {
       if (p.driving) p.driving = null;
       this.log("arrest", { player: pid, offences: list.map((o) => o.crime) });
     }
+    // (Written up, with a day in court: hitting someone with your car.)
+    else for (const b of bills) { const at = this.cases.get(b.case)?.court; if (at) court = court ? Math.min(court, at) : at; }
     const fines = bills.map((b) => ({ bill: b.id, kind: b.kind, amount: b.amount, memo: b.memo || null })), total = bills.reduce((s, b) => s + b.amount, 0);
     // Arrested: held until arraignment, told as what happened inside (injury.mjs W.custody).
     const custody = (want === "arrest" || outcome === "arrest") && this.custody ? this.custody(p, list.map((o) => o.crime), { fines, total, court }) : null;
@@ -212,6 +255,7 @@ export function installLaw(CityWorld, CityError) {
   //: evading on top -- a summons to court.
   W.cmd_plate_read = function (pid, { offences = [], officer = null }) {
     const p = this.player(pid), list = named(this, p, offences), L = this.R.law;
+    for (const o of list) if (light(o)) graver(this, o, "left");
     const car = p.driving?.vehicle ? this.registry.get(p.driving.vehicle) : null, payer = car?.owner || null;
     const who = officer?.name ? `Officer ${officer.name}` : "a patrol officer";
     const bills = list.map((o) => this.charge(p, o, [`${who} read the plate`], { fled: true, payer }));

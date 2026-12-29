@@ -130,3 +130,13 @@ test("who is at fault: the faster car, not whoever was met head on", async () =>
   const c = await you(), hit = (own, other) => c.go("collision", { kind: "hit_vehicle", speed: own + other, own, other, vehicle: { id: `v${own}${other}`, plate: "7ABC123", model: "sedan", x: -1455, z: -339, driver: "npc:1" } });
   assert.equal((await hit(2, 9)).offence, undefined, "creeping, and run into"); assert.ok((await hit(9, 2)).offence);
 });
+
+test("someone hit with the car, the first time, and you stayed: what happened, what it costs and what you can do", async () => {
+  const c = await you(), r = await c.go("collision", { kind: "hit_person", speed: 5, npc: { id: "npc:a", name: "Ana", x: c.P.at.x, z: c.P.at.z } }), id = r.offence.id;
+  assert.ok((await c.go("report_crime", { offence: id, by: { kind: "witness", name: "Lou" }, call_s: 11, plate: "7ABC123" })).waiting);
+  assert.ok((await c.go("after_crash", { offence: id, stayed: true })).mailed); await c.read();
+  const k = casesOf(c.P).find((q) => q.what === "Hitting someone with your car"); assert.equal(k.state, "court"); assert.equal(k.owed, R.fines.hit_pedestrian); assert.match(k.lines.join(" "), /not badly hurt.*Ana.*11 mph/);
+  assert.match(k.cost.pay, /Ends the case\.$/); assert.match(k.cost.go, /^Contest it before the judge/); assert.deepEqual(c.message().buttons.map((b) => b.word), ["Go to court now", "Get a lawyer", "Pay ₡750.00"]);
+  c.step(25); assert.deepEqual(c.P.choices.snapshot().options.map((o) => o.id), ["go", "hire", "pay"]); assert.ok(!(c.seen.player.record || []).some((l) => l.outcome === "arrested"));
+  assert.ok((await lawAct(c.P, "pay", k.id)).ok); await c.wait(HOUR); assert.ok(!casesOf(c.P).some((q) => q.id === k.id), "paid, and closed");
+});

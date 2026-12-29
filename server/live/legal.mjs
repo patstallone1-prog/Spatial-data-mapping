@@ -30,6 +30,7 @@ const CHARGES = {
   red_light: ["Running a red light", "You drove through a red light."],
   unsafe_driving: ["Unsafe driving", "You drove into another car, and you were the faster one."],
   hit_and_run: ["Hit and run", "You hit a car and drove away instead of stopping."],
+  hit_pedestrian: ["Hitting someone with your car", "You hit someone with your car. They are not badly hurt, and you did not drive off."],
   vehicular_assault: ["Running someone down", "You hit a person with a car."],
   evading: ["Running from the police", "They told you to stop, and you kept going."],
   hov_violation: ["Carpool lane", "You drove in the carpool lane with too few people in the car."], toll_evasion: ["Unpaid toll", "You crossed without paying the toll."],
@@ -77,7 +78,7 @@ function standing(w, p, c, bill) {
     pay: owed > card ? `${R.fmt(card)} now, all you have on your card. ${R.fmt(owed - card)} is left to pay later.` : grave ? "Pays the fine only. This one still goes to court." : c.class === "criminal" ? "Ends the case, but it goes on your record." : "Ends the case.",
     contest: post ? `Free. Heard by post in ${R.enforcement.contest.hearing_days} days, and dropped if they have too little proof.` : `Free. You get a day in court, about ${L.summons_days} days from now.`,
     hire: "They speak for you in court. Better chances than alone.",
-    go: c.lawyer ? `With ${c.lawyer.name}. Chances: ${oddsOf(w, p, c, c.lawyer.skill)}.` : `Alone, with no lawyer. Chances: ${oddsOf(w, p, c, L.self_skill)}.`,
+    go: (c.class === "criminal" ? "" : "Contest it before the judge. ") + (c.lawyer ? `With ${c.lawyer.name}. Chances: ${oddsOf(w, p, c, c.lawyer.skill)}.` : `Alone, with no lawyer. Chances: ${oddsOf(w, p, c, L.self_skill)}.`),
   };
   return { owed, can, cost, enterable, sitting, grave };
 }
