@@ -77,18 +77,21 @@ def test_the_shipped_page_loads_without_an_error(tmp_path: Path) -> None:
     assert corners["skipped"]["shape"] == 0 and corners["skipped"]["unlaid"] == 0, corners
 
 
+# (City mode, the page's own start, begins on a street corner and builds its area behind the loading screen; Explore
+# begins on its full square: module 00 cityStartsSmall.)
 @pytest.mark.skipif(NODE is None, reason="node is needed to run the page")
-def test_bounded_installed_app_boots_with_real_cell_loading(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("mode", "streets", "ways"), [("explore", 20, (500, 5000)), ("city", 2, (50, 500))])
+def test_bounded_installed_app_boots_with_real_cell_loading(tmp_path: Path, mode: str, streets: int, ways: tuple[int, int]) -> None:
     module = page_module(tmp_path / "bounded-page.mjs")
     result = subprocess.run(
         [NODE, str(ROOT / "tests/page_smoke/run.mjs"), str(ROOT), str(module),
-         str(ROOT / "docs"), "?light=3&at=-122.429,37.798"],
+         str(ROOT / "docs"), "?light=3&at=-122.429,37.798", mode],
         capture_output=True, text=True, timeout=PAGE_TIMEOUT_S,
     )
     assert result.returncode == 0, result.stdout[-2000:] + result.stderr[-2000:]
     state = json.loads(result.stdout.strip().splitlines()[-1])
-    assert state["ok"] and state["terrain"] and state["streets"] > 20, state
-    assert 100 < state["ways"] < 5000, state  # must not silently load a whole city
+    assert state["ok"] and state["terrain"] and state["streets"] > streets, state
+    assert ways[0] < state["ways"] < ways[1], state  # must not silently load a whole city
 
 
 @pytest.mark.skipif(NODE is None, reason="node is needed to run regional pages")
