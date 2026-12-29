@@ -948,6 +948,7 @@ function addParkingLot(way) {
       color: 0x2a5d9f, roughness: 0.8, side: THREE.DoubleSide,
       polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }));
     blue.userData.surface = "parking_bays";
+    kbMarkRoadPaint(blue.material, "road-paint-fine");
     group.add(blue);
   }
   if (stops.length) {
@@ -982,6 +983,7 @@ function addParkingLot(way) {
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8,
     }));
     lines.userData.surface = "parking_bays";
+    kbMarkRoadPaint(lines.material, "road-paint-fine");
     group.add(lines);
   }
   return group;

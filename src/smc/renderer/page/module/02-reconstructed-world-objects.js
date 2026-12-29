@@ -1464,6 +1464,8 @@ const NEAR_SURFACE = globalThis.__kerbsideNearSurface ||= {
     // the asphalt, taking a little of its texture, chipped where it has flaked and worn thin where
     // wheels run. A third of the photograph's light and dark, none of its relief.
     "road-paint": { tile_m: 3.2, mean: [0.471, 0.471, 0.471], relief: 0, photo: "asphalt", detail: 0.3, grain: "paint" },
+    // Small paint -- a parking space's marks, a word, a box's border: worn less, so that it is still read (the owner, 2026-12-28).
+    "road-paint-fine": { tile_m: 3.2, mean: [0.471, 0.471, 0.471], relief: 0, photo: "asphalt", detail: 0.3, grain: "paint-fine" },
     concrete: { tile_m: 2.4, mean: [0.566, 0.532, 0.451], relief: 0.6 },
     // A public sidewalk as San Francisco pours it: the same photograph, and over it, in the
     // slabs' own UVs, what the finisher's tools leave -- a tooled joint round every square (three
@@ -1638,7 +1640,7 @@ if (kbRdFine > 0.0 || kbRdMid > 0.0) {
   }
   diffuseColor.rgb = kbRdC;
 }`;
-  if (grain === "paint") return `
+  if (grain === "paint" || grain === "paint-fine") return `
 if (kbNsF > 0.0 && kbNsGrain.x > 0.0 && abs(KB_NS_N.y) > 0.6) {
   vec2 kbRdP = mod(kbNsW.xz, 64.0);
   float kbRdNear = (1.0 - smoothstep(0.006, 0.02, kbRdPx)) * kbNsGrain.x * kbNsF;
@@ -1646,7 +1648,7 @@ if (kbNsF > 0.0 && kbNsGrain.x > 0.0 && abs(KB_NS_N.y) > 0.6) {
   // slow noise over metres, so a stretch of line is almost whole, the next has a few flecks
   // gone, and somewhere a crossing bar is half peeled away where the wheels run.
   float kbRdZone = kbRdN(kbRdP * 0.31 + 2.3) * 0.55 + kbRdN(kbRdP * 0.93 + 8.1) * 0.3 + kbRdN(kbRdP * 2.7 + 1.7) * 0.15;
-  float kbRdWorn = smoothstep(0.38, 0.86, kbRdZone);
+  float kbRdWorn = smoothstep(0.38, 0.86, kbRdZone)${grain === "paint-fine" ? " * 0.45" : ""};
   // The paint crazes into flakes along a net of cracks (cells a couple of centimetres to a
   // hand across, their edges bent by a warp), and a flake lifts and goes whole: so a peeled
   // edge runs in short straight zigzags and odd angular shapes, never a round blot.

@@ -1219,7 +1219,7 @@ function layStreetPaint(plan) {
     geometry.computeBoundingSphere();
     const material = list.material();
     material.userData.wholeClip = true;
-    if (typeof kbMarkRoadPaint === "function") kbMarkRoadPaint(material);
+    if (typeof kbMarkRoadPaint === "function") kbMarkRoadPaint(material, "road-paint-fine");
     const mesh = new THREE.Mesh(geometry, material);
     mesh.userData = { surface: list.surface, liftedOntoGround: true,
       source: list.surface === "furniture:bus_zone" ? "gtfs+sfmta_stop_type" : "junction_control+drawn_crossings+sfmta_stop_signs" };

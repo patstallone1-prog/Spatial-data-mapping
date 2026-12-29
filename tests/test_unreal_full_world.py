@@ -114,7 +114,7 @@ def test_pictures_are_shared_and_ground_wears_them():
     ground = (UNREAL / "ground_setup.py").read_text()
     assert 'GROUND_MASTER = "M_KerbsideGround7"' in ground and 'PICTURE_PARAMETER = "Picture"' in ground
     assert "MaterialExpressionTextureSampleParameter2D" in ground
-    assert "self.pictured_material(master, picture_of(component.get_material(i)), near_kind(surface), scored == \"walk\", scored in POURED, scored == COARSE)" in ground
+    assert "self.pictured_material(master, picture_of(component.get_material(i)), kind, scored == \"walk\", scored in POURED, scored == COARSE)" in ground
 
 
 def test_base_colour_parameter_is_found_by_name():
@@ -284,13 +284,18 @@ def test_people_wear_the_apps_crowd():
 def test_ground_takes_the_pages_photographs_and_cuts_alpha_as_it_does():
     text = (ROOT / "tools/unreal/ground_setup.py").read_text()
     for piece in ("float3 D = lerp(C, C * (C2 / M), 0.35) / M;", "clamp(D, 0.0, 2.5), Detail)", "saturate((PA - 0.4) * 5.0)",
-                  'GROUND_MASTER = "M_KerbsideGround7"', 'PAINT_MASTER = "M_KerbsidePaint6"'):
+                  'GROUND_MASTER = "M_KerbsideGround7"', 'PAINT_MASTER = "M_KerbsidePaint7"'):
         assert piece in text, piece
     namespace = {}
     start = text.index("NEAR_OF = (")
     exec(text[text.index("NEAR_KINDS = {"):text.index("#: The page's blend")], namespace)
     near = namespace["near_kind"]
     assert near("road") == "asphalt" and near("crossing:geometry") == "road-paint" and near("walk_fill_underlay") == "concrete"
+    # Every paint on a road is worn; the small ones less, so that they are still read.
+    assert {near(s) for s in ("crossing", "marking", "bike", "busway", "bus_zone:fill", "tunnel_marking")} == {"road-paint"}
+    assert {near(s) for s in ("parking_bays", "furniture:road_legend", "furniture:bus_zone", "bus_zone:border")} == {"road-paint-fine"}
+    assert near("parking_lot") == "asphalt" and near("park") == "lawn" and near("bus_zone:pad") == "concrete"
+    assert "(Finish > 1.1 ? 0.45 : 1.0)" in text and 1.1 < namespace["FINISH"]["road-paint-fine"] < 1.5
     assert near("tree_pit_soil") == "soil" and near("house_shell") is None and start > 0
     for kind, (photo, *_rest) in namespace["NEAR_KINDS"].items():
         assert (ROOT / f"docs/textures/near/{photo}-color.jpg").exists(), kind
