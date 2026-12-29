@@ -996,8 +996,8 @@ const treeSquareStats = { squared: 0, unsquared: 0, slid: 0, asSurveyed: 0, squa
 //: and the kerb, the row has trees by the kerb, and none of those is within ``apart_m`` of it (a second row).
 const TREE_LINE = { reach_m: 3.4, far_m: 5.2, apart_m: 3.2, row_m: 60, look_m: 9, step_m: 0.1 };
 const treeLines = [];
-//: Walk built out over the road (addBulbOuts).
-const onWalkBulge = (x, z) => pavementSurfaceAt(x, z, walkBulgeGrid) !== null && !insideJunctionBox(x, z);
+//: Walk built out over the road (addBulbOuts), and still there: by a junction the corner's one outline may have taken it.
+const onWalkBulge = (x, z) => pavementSurfaceAt(x, z, walkBulgeGrid) !== null && !insideJunctionBox(x, z) && !walkCutAway(x, z);
 function lineUpKerbTrees(trees, api, { walkable: walkableBehind, poleNear, squares, skip, crossingNear = () => false }) {
   const row = [], far = [];
   const walkable = (x, z) => walkableBehind(x, z) || (onWalkBulge(x, z) && !buildingAt(x, z) && !inDriveway(x, z));

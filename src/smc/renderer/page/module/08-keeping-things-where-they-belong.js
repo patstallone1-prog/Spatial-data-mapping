@@ -1743,6 +1743,8 @@ let PATH_CUT_GRID = null;
 const walkerPavedGrid = new Map();
 //: The bulb-outs alone (addBulbOuts): the kerb a street tree is set back from there (module 18).
 const walkBulgeGrid = new Map();
+//: Whether what was laid at (x, z) was cut away again for a street corner's one outline (module 19 sets it).
+let walkCutAway = () => false;
 function filePavedShape(minX, minZ, maxX, maxZ, record, grid = pavedSegmentGrid) {
   for (let ix = Math.floor(minX / PAVED_SEGMENT_CELL_M); ix <= Math.floor(maxX / PAVED_SEGMENT_CELL_M); ix += 1)
     for (let iz = Math.floor(minZ / PAVED_SEGMENT_CELL_M); iz <= Math.floor(maxZ / PAVED_SEGMENT_CELL_M); iz += 1) {

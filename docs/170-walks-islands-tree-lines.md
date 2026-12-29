@@ -81,3 +81,6 @@ grass laid over the old (`patch_tiles.py`). Two things learned:
   Mac's disk. `KERBSIDE_TILES_A_RUN=3` with `--resume` ends the run after three and carries on in a new one.
 - **A crossing cannot move without its stop line.** Those are `furniture:road_legend`; left out of the first
   patch, the old ones lay across the new crossings.
+
+By a junction the corner's one outline (docs/184) can take a built-out strip away again. A tree steps out only where
+the strip is still there after that (`walkCutAway`): three trees on Cervantes Boulevard had stood 13 cm from the kerb.
