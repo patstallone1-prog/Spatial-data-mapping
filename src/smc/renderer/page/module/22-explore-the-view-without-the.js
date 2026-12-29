@@ -1383,7 +1383,8 @@ function noteFirstBuild() {
   if (firstBuildNoted || ATTACH || !BUILD_WINDOW || !window.kerbsideReady?.streets || !window.kerbsideReady?.ground) return;
   firstBuildNoted = true;
   const started = window.kerbsideBoot?.startedAt;
-  if (started) noteDetailBuild((Date.now() - started) / 1000, [BUILD_WINDOW.box]);
+  // (City mode's first square is a corner, all of it the page's own starting up: no measure of a build.)
+  if (started && !cityStartsSmall()) noteDetailBuild((Date.now() - started) / 1000, [BUILD_WINDOW.box]);
   if (REGION_INDEX.host) detailRegionsSeen.add(REGION_INDEX.host.name);
 }
 function goToNow(landing, { travel = false, zoom = false } = {}) {

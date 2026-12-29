@@ -16,7 +16,7 @@
  * - behind: the last places stood at, kept in memory a while, so turning back is not a load.
  *
  * - left: the square one began in and those of the last two places one was at, whatever memory is short of: a square
- *   left behind is cleared (docs/183), and reading one again took longer than ten minutes on a machine short of memory.
+ *   left behind is cleared (docs/184), and reading one again took longer than ten minutes on a machine short of memory.
  *
  * All of them are only held ready (Loaded): what is drawn is still the player's own range, with the
  * far stand-ins beyond, so nothing has to be waited for. Short of memory, the view and the places behind are let go.

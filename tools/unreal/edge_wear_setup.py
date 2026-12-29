@@ -11,6 +11,7 @@ KERBSIDE_TILE_MANIFEST=<export>/manifest.json, on the city's map.
 from __future__ import annotations
 
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -51,6 +52,12 @@ def files(export: Path) -> list[Path]:
 def tile_of(path: Path) -> tuple[int, int]:
     _, ix, iz = path.stem.split("_")
     return int(ix), int(iz)
+
+
+def strips_tile(path: str) -> tuple[int, int] | None:
+    """The square an asset of the strips belongs to (``.../tile_-6_-2_edges_1226/...``); None for anything else."""
+    found = re.search(r"/tile_(-?\d+)_(-?\d+)_edges(?:_[^/]+)?/", path)
+    return (int(found[1]), int(found[2])) if found else None
 
 
 # ---- in the editor ------------------------------------------------------------------------
@@ -125,6 +132,37 @@ def as_drawn(mesh) -> None:
     """The strips as they were cut, drawn the plain way: Unreal's own thinning of small triangles kept half of them."""
     if not unreal.KerbsideWorldLibrary.configure_surface_nanite(mesh, False, 0, False, False):
         raise RuntimeError(f"Kerbside edge wear: {mesh.get_name()} could not be set up")
+    no_light_shape(mesh)
+
+
+def no_light_shape(mesh) -> None:
+    """No light shape (distance field) for a strip.
+
+    The strips are kept out of that lighting where they stand (``lay``), and the wall each lies on has a shape of its own. Unreal
+    built one for every strip all the same, the first time it came near: 1 to 20 s each in the background, over half of all it built
+    on a walk through the city, and clearing memory stood still meanwhile (docs/184). Asked of the plugin: the mesh editor's own
+    way (StaticMeshEditorSubsystem) is None in a commandlet, which is how these scripts are run."""
+    if not unreal.KerbsideWorldLibrary.leave_out_light_shape(mesh, True):
+        raise RuntimeError(f"Kerbside edge wear: {mesh.get_name()} keeps a light shape")
+
+
+def without_light_shapes(base: str, tiles: set[tuple[int, int]] | None = None) -> dict:
+    """The strips a city already has, their light shapes switched off where they lie (``tiles``: only those squares')."""
+    lib, done = unreal.EditorAssetLibrary, 0
+    for path in lib.list_assets(base, recursive=True):
+        at = strips_tile(str(path))
+        if at is None or (tiles and at not in tiles):
+            continue
+        mesh = lib.load_asset(path)
+        if not isinstance(mesh, unreal.StaticMesh):
+            continue
+        no_light_shape(mesh)
+        if not lib.save_loaded_asset(mesh, only_if_is_dirty=False):
+            raise RuntimeError(f"{path} was not saved")
+        done += 1
+    if not done:
+        raise RuntimeError(f"no strips under {base}")
+    return {"strips": done}
 
 
 def lay(export: Path, base: str, yaw: float, actors=None, patch: str | None = None) -> dict:
@@ -207,7 +245,10 @@ def lay_again(export: Path, level: str, base: str, name: str) -> dict:
 
 if __name__ == "__main__" and unreal is not None:
     base = os.environ["KERBSIDE_EDGE_BASE"]
-    if os.environ.get("KERBSIDE_EDGE_LEVEL"):
+    if os.environ.get("KERBSIDE_EDGE_SHAPES") == "off":
+        only = {tuple(int(n) for n in t.split(":")) for t in os.environ.get("KERBSIDE_EDGE_TILES", "").split(";") if t}
+        unreal.log_warning(f"KERBSIDE EDGE SHAPES OFF {without_light_shapes(base, only or None)}")
+    elif os.environ.get("KERBSIDE_EDGE_LEVEL"):
         unreal.log_warning(f"KERBSIDE EDGE WEAR AGAIN {lay_again(Path(os.environ['KERBSIDE_EDGE_EXPORT']), os.environ['KERBSIDE_EDGE_LEVEL'], base, os.environ['KERBSIDE_EDGE_NAME'])}")
     else:
         done = lay(Path(os.environ["KERBSIDE_TILE_MANIFEST"]).resolve().parent, base, float(os.environ.get("KERBSIDE_IMPORT_YAW", "0")))

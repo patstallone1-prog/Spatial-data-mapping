@@ -19,6 +19,13 @@
 //                           one-feature sheets, e.g. --page city/car-sheet.html --ready "window.sheetReady"
 //   --no-store              answer /store/* with 404 instead of fetching it from the live site
 //   (env KB_STORE_LOCAL=<dir>: files under it answer /store/* first -- an unpublished build)
+//   (env KB_STORE_CACHE=<dir>: every /store/ answer is kept there and given from there the next
+//   time, so that two runs compared are not two moods of the network. Kept for good, pointers such
+//   as current.json too: for measuring, not for seeing what is live. Empty the folder to renew.)
+//   (env KB_LOCK_WAIT_S=<s>: how long to wait for the machine; an hour otherwise, and then its place in the line is lost)
+//   --timeline <file>       write when each phase, request and long task of the load was (JSON)
+//   --profile-load <file>   CPU profile of the whole load (4 ms samples), first byte to ready
+//   --heap-sample <file>    what the script heap still holds at the end, by the function that made it
 //   --console               print the page's console lines and exceptions to stderr
 //   --js <file>             STEP: evaluate the file as the body of an async function in the page;
 //                           its return value (JSON) is printed. `kb.sleep(ms)` is available.
@@ -35,6 +42,7 @@
 // The static server answers /store/* from the deployed site, since the bucket is not local.
 
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -49,7 +57,7 @@ const STORE_TRY_MS = 90000, STORE_TRIES = 3;
 // How long one step may go without an answer (ms).
 const STEP_MOST_MS = 900000;
 const STEP_FLAGS = new Set(["js", "eval", "shot", "key", "click", "wait", "measure", "profile-stop"]);
-const VALUE_FLAGS = new Set(["mode", "page", "query", "docs", "size", "settle", "timeout", "max", "ready", "init"]);
+const VALUE_FLAGS = new Set(["mode", "page", "query", "docs", "size", "settle", "timeout", "max", "ready", "init", "timeline", "profile-load", "heap-sample"]);
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 export function parseArgs(argv) {
@@ -76,6 +84,9 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", "
   ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".glb": "model/gltf-binary",
   ".gltf": "model/gltf+json", ".wasm": "application/wasm", ".webmanifest": "application/manifest+json", ".ico": "image/x-icon" };
 
+//: Where a /store/ answer is kept under ``dir``: by a hash of its address, a query's answer its own.
+export const storeCacheFile = (dir, address) => { const h = createHash("sha256").update(address).digest("hex"); return path.join(dir, h.slice(0, 2), h); };
+
 //: docs/ as a static site on a free local port; /store/* fetched from the deployed site (or 404).
 export function staticServer(docs, { store = true, live = LIVE } = {}) {
   const root = path.resolve(docs);
@@ -92,6 +103,11 @@ export function staticServer(docs, { store = true, live = LIVE } = {}) {
           response.writeHead(200, { "content-type": TYPES[path.extname(local).toLowerCase()] || "application/octet-stream", "cache-control": "no-store" }).end(fs.readFileSync(local));
           return;
         }
+        const kept = process.env.KB_STORE_CACHE && storeCacheFile(process.env.KB_STORE_CACHE, url.pathname + url.search);
+        if (kept && fs.existsSync(kept)) {
+          response.writeHead(200, { "content-type": TYPES[path.extname(url.pathname).toLowerCase()] || "application/octet-stream", "cache-control": "no-store" }).end(fs.readFileSync(kept));
+          return;
+        }
         // (Each try is given STORE_TRY_MS and tried again a few times: a request to the live site
         // that never answered held a City load at "Fetching the streets" or "Building the
         // streets" for the whole run -- 12-18, a dozen runs lost.)
@@ -103,6 +119,10 @@ export function staticServer(docs, { store = true, live = LIVE } = {}) {
           } catch (error) { lastError = error; upstream = null; body = null; }
         }
         if (!body) throw lastError || new Error("store fetch failed");
+        if (kept && upstream.status === 200) {
+          fs.mkdirSync(path.dirname(kept), { recursive: true });
+          fs.writeFileSync(`${kept}.${process.pid}`, body); fs.renameSync(`${kept}.${process.pid}`, kept);
+        }
         response.writeHead(upstream.status, { "content-type": upstream.headers.get("content-type") || "application/octet-stream", "cache-control": "no-store" }).end(body);
         return;
       }
@@ -186,7 +206,7 @@ const MEASURE = `(async () => {
 
 async function run(options) {
   requireDisk(3);
-  const release = await acquireHeavyLock({ what: `kb_page ${options.mode} (${path.basename(path.dirname(path.resolve(options.docs)))})` });
+  const release = await acquireHeavyLock({ what: `kb_page ${options.mode} (${path.basename(path.dirname(path.resolve(options.docs)))})`, waitS: Number(process.env.KB_LOCK_WAIT_S) || 3600 });
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "kb-page-"));
   const { server, port } = await staticServer(options.docs, { store: options.store });
   const chromePath = process.env.KERBSIDE_CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -248,6 +268,16 @@ async function run(options) {
     await send("Network.setCacheDisabled", { cacheDisabled: true });
     await send("Network.clearBrowserCache");
     const urls = new Map();
+    const timeline = options.timeline ? { phases: [], requests: [], long: [] } : null, asked = new Map();
+    let zero = 0;
+    const since = () => Date.now() - zero;
+    if (timeline) {
+      on("Network.requestWillBeSent", (p) => asked.set(p.requestId, { url: p.request.url.replace(`http://127.0.0.1:${port}`, "").slice(0, 220), at: since() }));
+      on("Network.loadingFinished", (p) => { const r = asked.get(p.requestId); if (r) { asked.delete(p.requestId); timeline.requests.push({ ...r, ms: since() - r.at, bytes: p.encodedDataLength }); } });
+      await send("Page.addScriptToEvaluateOnNewDocument", { source: `try { window.__kbLong = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__kbLong.push([Math.round(e.startTime), Math.round(e.duration)]); }).observe({ entryTypes: ["longtask"] });
+        window.__kbPhases = []; let said = ""; setInterval(() => { const t = (i) => document.getElementById(i)?.textContent?.trim() || "", c = document.getElementById("city-loading"), line = (c && !c.hidden && t("city-loading-step") || t("progress")).replace(/:? *[0-9]+%/, "").slice(0, 80);
+          if (line && line !== said) { said = line; window.__kbPhases.push([Math.round(performance.now()), line, Math.round((performance.memory?.usedJSHeapSize || 0) / 1048576)]); } }, 100); } catch {}` });
+    }
     on("Network.requestWillBeSent", (p) => urls.set(p.requestId, p.request.url));
     on("Network.responseReceived", (p) => { if (p.response.status >= 400 && out.failedRequests.length < 40) out.failedRequests.push(`${p.response.status} ${p.response.url.replace(`http://127.0.0.1:${port}`, "")}`); });
     on("Network.loadingFailed", (p) => { if (!p.canceled && out.failedRequests.length < 40) out.failedRequests.push(`${p.errorText} ${(urls.get(p.requestId) || "").replace(`http://127.0.0.1:${port}`, "")}`); });
@@ -270,7 +300,9 @@ async function run(options) {
       window.kb = { sleep: (ms) => new Promise((done) => setTimeout(done, ms)) };
       ${options.init ? `try { ${options.init} } catch {}` : ""}` });
     const query = ["home=0", options.query].filter(Boolean).join("&");
-    const started = Date.now();
+    if (options["profile-load"]) { await send("Profiler.enable"); await send("Profiler.setSamplingInterval", { interval: 4000 }); await send("Profiler.start"); }
+    if (options["heap-sample"]) await send("HeapProfiler.startSampling", { samplingInterval: 131072 });
+    const started = zero = Date.now();
     await send("Page.navigate", { url: `http://127.0.0.1:${port}/${options.page}?${query}` });
     let state = null, said = "";
     let spent = 0, last = Date.now(), slept = 0;
@@ -290,6 +322,13 @@ async function run(options) {
     out.loadS = Math.round((Date.now() - started - slept) / 1000);
     if (slept) { out.sleptS = Math.round(slept / 1000); console.error(`kb_page: the Mac slept ${out.sleptS} s of this`); }
     out.state = state;
+    const writeTo = (file, value) => { fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true }); fs.writeFileSync(file, JSON.stringify(value)); };
+    if (options["profile-load"]) { try { writeTo(options["profile-load"], (await send("Profiler.stop")).profile); } catch (error) { console.error(`kb_page: no load profile: ${error.message}`); } }
+    if (timeline) {
+      try { Object.assign(timeline, JSON.parse(await evaluate(`JSON.stringify({ phases: window.__kbPhases, long: window.__kbLong })`))); } catch (error) { console.error(`kb_page: no phases: ${error.message}`); }
+      timeline.unanswered = [...asked.values()]; timeline.loadS = out.loadS;
+      writeTo(options.timeline, timeline);
+    }
     if (out.ready) await sleep(options.settle * 1000);
     for (const step of options.steps) {
       const result = { ...step };
@@ -332,6 +371,10 @@ async function run(options) {
       } catch (error) { result.error = String(error.message || error).slice(0, 600); }
       out.steps.push(result);
       if (crashed) break;
+    }
+    if (options["heap-sample"]) {
+      await send("HeapProfiler.collectGarbage");
+      writeTo(options["heap-sample"], (await send("HeapProfiler.stopSampling")).profile);
     }
   } finally {
     clearTimeout(watchdog);

@@ -21,7 +21,13 @@ public:
      */
     UFUNCTION(BlueprintCallable, Category="Kerbside")
     static bool SetUpCity(class UWorld* World, int32 CellCm, int32 RangeCm, const TArray<class UHLODLayer*>& FarLayers);
-    /** What is set, for the import's report: "cell 12500 range 20000 far 3 other 0 default 0 navigation 0". */
+    /**
+     * A ring of its own for what is drawn only close by (rooms behind windows): squares of CellCm, read in within RangeCm.
+     * An actor goes in it by its runtime grid (Name). Made after SetUpCity; made again, it only gets the new sizes.
+     */
+    UFUNCTION(BlueprintCallable, Category="Kerbside")
+    static bool SetUpRing(class UWorld* World, FName Name, int32 CellCm, int32 RangeCm);
+    /** What is set, for the import's report: "cell 12500 range 20000 far 3 other 0 default 0 navigation 0", then " ring Rooms 6250 14000" for each. */
     UFUNCTION(BlueprintCallable, Category="Kerbside")
     static FString DescribeCity(class UWorld* World);
 };
