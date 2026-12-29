@@ -23,5 +23,16 @@ some hundred metres down the street and wrote no line about it.)
 road ahead was in at the least, and how long the car was held for loading ("Kerbside drive:"). `Kerbside.DriveFrom x y yaw`
 puts a measuring tour into a car, with nothing in its way.
 
+**Measured, 29 December 2026** (one straight street of 400 m, up to 108 km/h, old, new, new, old in one launch): the car was held
+for loading 2.9 and 2.7 s the old way, 1.9 and 0.8 s the new. It does not yet keep up with a car at top speed: all four were
+braked before the same line between two squares, some 400 m on, because 300 to 675 models were waiting to be read the whole way
+and a square takes about ten seconds to come in. Asking earlier cannot mend that; fewer and larger pieces in a square can. The
+drives with the new strip had more frames over 100 ms (62 and 54, against 20 and 30); frame rates differed as much between
+two stops at one place, so that may be chance, and is worth watching.
+
+**One store for built models.** The game read its own store of built models (`unreal-ddc/Zen`, 15 GB) while the importers filled
+another (`unreal-zen-common`), so every model was built twice. `launch_macos.py` now gives the game the importers' store
+where it lies on the same drive.
+
 **Picture sizes by distance were looked at and left alone.** Unreal already holds each picture at the size it is seen at. In the
 report of 27 December all pictures took 0.18 to 0.28 GB of 21; the streamed ones needed 29 to 51 MB of the 800 allowed.
