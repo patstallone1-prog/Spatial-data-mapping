@@ -4,7 +4,7 @@
 // code is plain JavaScript and runs for real against the committed payload; only the drawing
 // is swallowed. Driven by tests/test_page_loads.py.
 //
-//   node run.mjs <repo root> <page module>
+//   node run.mjs <repo root> <page module> [assets] [?query] [mode chosen on the switch: explore]
 import { readFileSync } from "node:fs";
 const ROOT = process.argv[2];
 const ASSET_ROOT = process.argv[4] || `${ROOT}/docs`;
@@ -35,7 +35,7 @@ globalThis.window = globalThis;
 globalThis.devicePixelRatio = 1; globalThis.innerWidth = 1280; globalThis.innerHeight = 800;
 globalThis.location = { search: process.argv[5] || "", hash: "", href: "http://localhost/" };
 Object.defineProperty(globalThis, "navigator", { value: { userAgent: "node", hardwareConcurrency: 4 }, configurable: true });
-globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+globalThis.localStorage = { getItem: (k) => (k === "kerbside:mode-chosen" && process.argv[6]) || null, setItem() {}, removeItem() {} };
 globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 globalThis.requestAnimationFrame = () => 0; globalThis.cancelAnimationFrame = () => {};
 globalThis.addEventListener = () => {}; globalThis.removeEventListener = () => {};

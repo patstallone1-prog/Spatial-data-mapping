@@ -1020,7 +1020,9 @@ TILE_WALK_MATERIAL.userData.nearSurface = "concrete";
 //: green, the average of the turf the street renderer lays. Matched by eye on the screen where
 //: the two meet (the Marina, noon, 2026-11-09): the old 0x3a6630 drew (105, 173, 90) beside the
 //: turf's (138, 174, 127) -- a bright green field beside a sage one, an edge across a park.
+//: (And changed with the turf, by the owner's grass: docs/191.)
 const TILE_LAWN = new THREE.Color(0x4e6746);
+if (grassLibrary) TILE_LAWN.setRGB(...grassLibrary.lookColour(TILE_LAWN.toArray()), THREE.LinearSRGBColorSpace);
 const TILE_LAWN_MATERIAL = new THREE.MeshStandardMaterial({ color: TILE_LAWN, roughness: 0.98, metalness: 0.0, transparent: true, side: THREE.DoubleSide });
 const TILE_PAINT_MATERIAL = new THREE.MeshStandardMaterial({ color: TILE_PAINT_COLOUR, roughness: 0.9, metalness: 0.0, transparent: true, side: THREE.DoubleSide });
 //: The centre line's yellow, as the street renderer paints it.

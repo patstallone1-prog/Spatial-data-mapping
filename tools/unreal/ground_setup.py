@@ -700,7 +700,9 @@ LAWN_BEFORE = frozenset((
     "9ea2e8665f8c5f73", "a13164e3ea01e9bf", "ade5beccb470f001", "b58925c0caf51e51", "c0f73032d71f963b",
     "da5f923b049d8654", "ef08d7adc3c9bf9b", "f595b858a687e879", "fbb381e7f2494580",
 ))
-LAWN_SHARE = tuple(json.loads((Path(__file__).resolve().parent / "grass_shape.json").read_text())["lawn_share"])
+GRASS_SHAPE = json.loads((Path(__file__).resolve().parent / "grass_shape.json").read_text())
+#: (What a flat lawn's picture is times: one from before, and one that has the look in it.)
+LAWN_GAIN = {True: tuple(s * GRASS_SHAPE["in_unreal"] for s in GRASS_SHAPE["lawn_share"]), False: (GRASS_SHAPE["in_unreal"],) * 3}
 
 
 def painted_before(name: str) -> bool:
@@ -1134,7 +1136,7 @@ class Ground:
                         mel.set_material_instance_scalar_parameter_value(mi, "Relief", relief)
                     mel.set_material_instance_scalar_parameter_value(mi, "Finish", COARSE_FINISH if coarse else FINISH.get(kind, 0.0))
                     gain, lift = ALBEDO.get(kind, (1.0, (0.0, 0.0, 0.0)))
-                    mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(*(COARSE_GAIN if coarse else POUR_GAIN if poured else LAWN_SHARE if kind == "lawn" and picture and painted_before(picture.get_name()) else (gain, gain, gain)), 1))
+                    mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(*(COARSE_GAIN if coarse else POUR_GAIN if poured else LAWN_GAIN[painted_before(picture.get_name())] if kind == "lawn" and picture else (gain, gain, gain)), 1))
                     mel.set_material_instance_vector_parameter_value(mi, "Lift", unreal.LinearColor(*lift, 1))
                     mel.set_material_instance_texture_parameter_value(mi, "Photo", photo)
                     mel.set_material_instance_scalar_parameter_value(mi, "TileCm", tile_m * 100.0)
