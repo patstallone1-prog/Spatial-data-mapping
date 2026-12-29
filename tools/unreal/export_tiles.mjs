@@ -56,7 +56,7 @@ import { roomSolids } from "./room_solids.mjs";
 import { createCatalogue } from "../../docs/object-catalogue.mjs";
 import { cutDoorway, WALL, doorRow, doorState, frontLeaves, holdsYou, intoLeaf, splitLeaf, woodKey } from "./doors.mjs";
 import { cutGround, housesToClear, squaresOver } from "./house_ground.mjs";
-import { cutAtCityEdge } from "./city_edge.mjs";
+import { CITY_TILES, cutAtCityEdge, edgeHouses } from "./city_edge.mjs";
 import { DOOR_CLEAR_M, GARAGE } from "../../docs/garage-openings.mjs";
 import { checkDoors, settle } from "./check_doors.mjs";
 import { loadRules } from "../../docs/city/core.mjs";
@@ -893,6 +893,9 @@ async function main() {
     vertical_datum: k.TERRAIN?.meta?.vertical_datum || "source terrain datum; verify sidecar" };
   const tiles = new Map();   // "ix:iz" -> Map(materialKey -> {geometries, material, surface})
   const tileKey = (x, z) => `${Math.floor(x / TILE_M)}:${Math.floor(z / TILE_M)}`;
+  // (A house over the city's outer line goes whole into the square that has most of it.)
+  const edgeHouse = REGION ? null : edgeHouses([...(k.footprintById?.values() || [])].map((e) => e.local), TILE_M), ofHouse = new Map();
+  const onHouse = (surface) => { let h = ofHouse.get(surface); if (h === undefined) ofHouse.set(surface, h = /^building\./.test(archetypeOf(surface, catalogue) || "")); return h; };
   const only = ONLY ? new Set(ONLY.split(";")) : null;
 
   // The tiles an earlier run wrote (--resume): their triangles are counted, so every surface keeps
@@ -963,7 +966,8 @@ async function main() {
       const cx = (pos.getX(t) + pos.getX(t + 1) + pos.getX(t + 2)) / 3;
       const cz = (pos.getZ(t) + pos.getZ(t + 1) + pos.getZ(t + 2)) / 3;
       if (!Number.isFinite(cx) || !Number.isFinite(cz)) throw new Error("Nonfinite world coordinates; export rejected");
-      const key = into || tileKey(cx, cz);
+      let key = into || tileKey(cx, cz);
+      if (!into && edgeHouse && !CITY_TILES.has(key) && onHouse(surface)) key = edgeHouse(cx, cz) || key;
       if (only && !into && !only.has(key)) continue;
       if (!usableTriangle(pos, t)) { degenerateDropped += 1; continue; }
       const place = inside ? `${key}@${Math.floor(cx / ROOM_CELL_M)}_${Math.floor(cz / ROOM_CELL_M)}` : key;

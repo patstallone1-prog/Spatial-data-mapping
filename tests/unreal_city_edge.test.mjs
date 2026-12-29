@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { CITY_TILES, cutAtCityEdge as cut } from "../tools/unreal/city_edge.mjs";
+import { CITY_TILES, cutAtCityEdge as cut, edgeHouses } from "../tools/unreal/city_edge.mjs";
 
 const S = 250, cityOf = new Set(["0:0", "1:0"]);
 const area = (d, n) => { let a = 0; for (let t = 0; t < d.length; t += 3 * n) a += Math.abs((d[t + n] - d[t]) * (d[t + 2 * n + 2] - d[t + 2]) - (d[t + 2 * n] - d[t]) * (d[t + n + 2] - d[t + 2])) / 2; return a; };
@@ -39,4 +39,15 @@ test("the exporter cuts the ground there before the pavement's squares, and the 
   assert.ok(source.indexOf("edged(g, triangleRange(") > 0 && source.indexOf("edged(g, triangleRange(") < source.indexOf("cutSquares(g, drawn"));
   assert.equal(CITY_TILES.size, 38);
   assert.deepEqual(cut((i) => [[240, 0, 240], [240, 0, 262], [246, 0, 240], [1, 0, 1], [2, 0, 1], [1, 0, 2]][i], 0, 6, S, cityOf).over, [0]);
+});
+
+test("a house over the outer line is whole in the square that has most of it, and only such houses", () => {
+  const box = (x0, z0, x1, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], squares = new Set(["0:0", "0:1"]);
+  const of = edgeHouses([box(240, 100, 260, 110), box(100, 100, 110, 110), box(300, 100, 320, 110), box(244, 240, 256, 256)], S, squares);
+  assert.equal(of(258, 105), "0:0", "its far side");
+  assert.equal(of(260.8, 105), "0:0", "a sill out of its wall");
+  assert.equal(of(262, 105), null);
+  assert.equal(of(105, 105), null, "a house within needs no rule");
+  assert.equal(of(310, 105), null, "nor has the city one outside it");
+  assert.equal(of(255, 254), "0:0", "over a corner: the one with most of it");
 });
