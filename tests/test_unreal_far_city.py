@@ -27,3 +27,13 @@ def test_a_piece_cut_short_missing_or_elsewhere_is_refused(tmp_path):
 def test_the_far_parks_are_as_dark_as_the_lawns_they_meet():
     r, g, b = far_city_setup.FAR_LAWN
     assert g > r > b and 0.03 < g < 0.08 and f"{r}, {g}, {b}" in far_city_setup.FAR_PLAIN
+
+
+def test_a_far_houses_paint_is_brought_back_from_being_made_linear_twice():
+    code = far_city_setup.FAR_HOUSE
+    assert "1.055 * pow(max(K, 0.0031308), 1.0 / 2.4) - 0.055" in code and "12.92 * K" in code
+    # What the engine does to a stored value, and what the material's lines then do.
+    for wanted in (0.002, 0.05, 0.361, 0.76):
+        taken = wanted / 12.92 if wanted <= 0.04045 else ((wanted + 0.055) / 1.055) ** 2.4
+        back = 12.92 * taken if taken <= 0.0031308 else 1.055 * taken ** (1 / 2.4) - 0.055
+        assert abs(back - wanted) < 1e-6
