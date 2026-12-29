@@ -314,7 +314,7 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
     }
     // Backed against a wall the view comes in to your shoulder: your own head is not drawn over it.
     if (!IsFirstPerson() && ShoulderCamera)
-        GetMesh()->SetOwnerNoSee(FVector::DistSquared(ShoulderCamera->GetComponentLocation(), GetActorLocation() + FVector(0.0, 0.0, 60.0)) < FMath::Square(GetMesh()->bOwnerNoSee ? 75.0 : 60.0));
+        HideOwnBody(FVector::DistSquared(ShoulderCamera->GetComponentLocation(), GetActorLocation() + FVector(0.0, 0.0, 60.0)) < FMath::Square(GetMesh()->bOwnerNoSee ? 75.0 : 60.0));
     if (Tour.Num() || NextWaited > 0.f) TakeTour(DeltaSeconds);
     else if (!ShotsDir.IsEmpty()) TakeShots(DeltaSeconds);
 }
@@ -1051,13 +1051,19 @@ void AKerbsideWalker::ToggleView()
     ShoulderCamera->SetActive(Shoulder);
     Camera->SetActive(!Shoulder);
     // From behind, the body is drawn; through the eyes it is not.
-    GetMesh()->SetOwnerNoSee(!Shoulder);
-    if (AActor* Child = Appearance->GetChildActor())
-    {
-        TArray<USkeletalMeshComponent*> Parts;
-        Child->GetComponents<USkeletalMeshComponent>(Parts);
-        for (USkeletalMeshComponent* Part : Parts) Part->SetOwnerNoSee(!Shoulder);
-    }
+    HideOwnBody(!Shoulder);
+}
+
+void AKerbsideWalker::HideOwnBody(bool bHide)
+{
+    // All of it: with the body alone hidden, the shirt and the hair of someone dressed in pieces hung before the view
+    // (28 December 2026).
+    if (GetMesh()->bOwnerNoSee == bHide) return;
+    GetMesh()->SetOwnerNoSee(bHide);
+    TArray<USceneComponent*> Pieces;
+    GetMesh()->GetChildrenComponents(true, Pieces);
+    for (USceneComponent* Piece : Pieces)
+        if (UPrimitiveComponent* Drawn = Cast<UPrimitiveComponent>(Piece)) Drawn->SetOwnerNoSee(bHide);
 }
 
 void AKerbsideWalker::KerbsideCharacter()

@@ -277,6 +277,8 @@ private:
      * and GPU each took, and the memory left.
      */
     struct FTourStop { FString Name; FVector2D At = FVector2D::ZeroVector; float Yaw = 0.f, Pitch = -8.f, Arm = 342.f, Seconds = 8.f, Walk = 0.f, Enter = -1.f, Height = 0.f; bool bEntered = false, bStay = false; TArray<FString> Before; };
+    /** Your own body and all that is worn on it, not drawn to you (through the eyes; the view come in to the shoulder). */
+    void HideOwnBody(bool bHide);
     void LoadTour(const FString& File);
     /**
      * -KerbsideNext=<dir>: with its pictures taken the game stays open for the next tour (tools/dev/open_game.mjs): it
