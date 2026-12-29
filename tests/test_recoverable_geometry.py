@@ -56,18 +56,20 @@ def test_a_busy_page_sends_many_buffers_at_once_but_no_more_than_its_share_of_me
       globalThis.Worker=class{constructor(){answer=(m)=>this.onmessage({data:{id:m.id,out:codec.deflateSync(m.bytes,{level:1})}});}postMessage(m){sent.push(m);}};
       const {makeRecoverable,useCompressionWorker,packingLeft}=await import('./docs/recoverable-geometry.mjs');
       useCompressionWorker('w.mjs');
-      const settle=()=>new Promise(r=>setTimeout(r,120));
+      const pause=()=>new Promise(r=>setTimeout(r,120));
+      // (As long as it takes, a slow machine packs a buffer an idle moment; then a while more, for one too many.)
+      const settle=async(done)=>{for(let i=0;i<80&&!done();i+=1)await pause();await pause();};
       const make=(n)=>{const a={array:new Float32Array(n).fill(3),version:0,onUploadCallback(){},onUpload(f){this.onUploadCallback=f;return this;}};makeRecoverable(a,codec,{uploaded:true});return a;};
-      const small=Array.from({length:60},()=>make(5000)); await settle();
+      const small=Array.from({length:60},()=>make(5000)); await settle(()=>sent.length>=60);
       assert.equal(sent.length,60);                       // not four, with none of them answered yet
-      const twice=small[0]; twice.array[1]=9; twice.version++; twice.onUploadCallback(); await settle();
+      const twice=small[0]; twice.array[1]=9; twice.version++; twice.onUploadCallback(); await settle(()=>sent.length>=61);
       assert.equal(sent.length,61);                       // on its way twice, before and after an edit
-      for(const m of sent.splice(0))answer(m); await settle();
+      for(const m of sent.splice(0))answer(m); await settle(()=>!packingLeft().waiting&&!sent.length);
       assert.equal(packingLeft().bytesInFlight,0); assert.equal(packingLeft().waiting,0);
       assert.ok(small.every(a=>a.recoverableHeld<a.recoverableLength*4)); assert.equal(twice.array[1],9);
-      const large=Array.from({length:10},()=>make(3<<20)); await settle();   // 12 MB each
+      const large=Array.from({length:10},()=>make(3<<20)); await settle(()=>sent.length>=4);   // 12 MB each
       assert.equal(sent.length,4); assert.ok(packingLeft().bytesInFlight<=60*1048576);
-      while(sent.length){answer(sent.shift());await settle();}
+      for(let k=0;k<large.length;k+=1){await settle(()=>sent.length);answer(sent.shift());}
       assert.ok(large.every(a=>a.recoverableHeld<a.recoverableLength*4)); assert.equal(packingLeft().bytesInFlight,0);
       process.exit(0);
     '''
