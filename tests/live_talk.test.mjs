@@ -14,9 +14,13 @@ import { LiveCity } from "../server/live/sim.mjs";
 
 const { R, canon } = loadCity(), CACHE = join(mkdtempSync(join(tmpdir(), "kerbside-talk-")), "district.json"), BLOCKS = [37.8022, -122.4414, 37.8064, -122.4358], T0 = Date.UTC(2026, 11, 17, 21, 0), MIN = 60_000;
 const P = R.contacts.people, place = (id) => R.crime.fences.places.find((f) => f.id === id);
+//: One city for all of them (sixteen of their own came to 2.7 GB in this process, beside a game that needs the Mac): each test
+//: has its own player, world and hours in it, a game day after the one before, at the same time of that day.
+let LIVE = null, days = 0; const at = { ms: T0 }, DAY_MS = 72 * MIN;
 async function city(fence) {
-  const at = { ms: T0 }, w = new CityWorld(R, { now: T0 }); w.submit("me", "join", { name: "Sam", at: { x: 0, z: 0, lon: place(fence).lon, lat: place(fence).lat, county: "county:san-francisco" } }); const p = w.player("me");
-  const live = new LiveCity({ R, district: loadDistrict({ R, canon, cachePath: CACHE, area: BLOCKS }), now: () => at.ms, transit: false });
+  at.ms = T0 + DAY_MS * (days += 1); const w = new CityWorld(R, { now: at.ms }); w.submit("me", "join", { name: "Sam", at: { x: 0, z: 0, lon: place(fence).lon, lat: place(fence).lat, county: "county:san-francisco" } }); const p = w.player("me");
+  const live = (LIVE ||= new LiveCity({ R, district: loadDistrict({ R, canon, cachePath: CACHE, area: BLOCKS }), now: () => at.ms, transit: false }));
+  Object.assign(live.player, { driving: false, said: false, speed: 0, vx: 0, vz: 0, at: at.ms }); live.hits.length = 0; live.drivers.holds = [];
   const play = (live.play = new LivePlay({ R, live, now: () => at.ms, random: () => 0.4, self: () => p, world: () => w, home: () => null, send: async (c, a) => { const f = play.focus(); [p.lon, p.lat] = live.F.toLonLat(f.x, f.z); p.x = f.x; p.z = f.z; w.now = Math.max(w.now, at.ms); return w.submit("me", c, a); } }));
   await play.bar.loading; const told = [], tell = play.bar.tell; play.bar.tell = (id, who, line, ...a) => { const r = tell(id, who, line, ...a); if (r) told.push({ id, name: who.name, text: line.text, line }); return r; };
   const step = async (n = 1) => { for (let i = 0; i < n; i += 1) { live.step(at.ms); at.ms += 100; await null; await null; } };
@@ -103,19 +107,21 @@ async function heardIn(c, minutes, move) {
   }
   return out;
 }
-test("ten minutes of walking and ten of standing in the real streets: at most a word or two unasked", async () => {
+//: (Ten minutes of each: MINUTES=10; ten of the bar alone are in city_talk_unasked.test.mjs.)
+const MINUTES = Number(process.env.MINUTES) || 2;
+test("walking and standing in the real streets: at most a word or two unasked", async () => {
   await clocked(async (c) => {
     const S = c.live.streets, near = (x, z) => S.nodes.map((n, i) => [i, Math.hypot(n.x - x, n.z - z)]).sort((a, b) => a[1] - b[1]), a = near(c.play.at.x, c.play.at.z).slice(0, 400).map((q) => q[0]);
     let route = null, d = 0, k = 7; const next = () => { for (let i = 0; i < 60 && !(route?.total > 60 || route?.length > 60); i += 1) { k = (k * 31 + 11) % a.length; route = S.route(route?.to ?? a[0], a[k], "walk"); if (route) route.to = a[k]; } d = 0; };
-    const walked = await heardIn(c, 10, () => { d += 1.4 / 5; let p = route && alongRoute(route, d, 0); if (!p || p.done || d > (route.total ?? route.length ?? 0)) { route = null; next(); p = route && alongRoute(route, 0, 0); } if (p) { c.to(p.x, p.z, p.yaw || 0); c.live.player.speed = 1.4; } });
-    const stood = await heardIn(c, 10, () => c.to(c.play.at.x, c.play.at.z, c.play.at.yaw)), most = Math.ceil(600 / UNASKED.unreal.between_s);
+    const walked = await heardIn(c, MINUTES, () => { d += 1.4 / 5; let p = route && alongRoute(route, d, 0); if (!p || p.done || d > (route.total ?? route.length ?? 0)) { route = null; next(); p = route && alongRoute(route, 0, 0); } if (p) { c.to(p.x, p.z, p.yaw || 0); c.live.player.speed = 1.4; } });
+    const stood = await heardIn(c, MINUTES, () => c.to(c.play.at.x, c.play.at.z, c.play.at.yaw)), most = Math.ceil(MINUTES * 60 / UNASKED.unreal.between_s);
     if (process.env.SHOW) console.log(JSON.stringify({ walked, stood }));
     assert.equal(walked.talks, 0, "nobody starts a talk with somebody who walks by"); assert.ok(walked.remarks.length <= most, walked.remarks.join()); assert.ok(stood.talks + stood.remarks.length <= most, JSON.stringify(stood));
   });
 });
 test("the one you talk with stays where they are for all of it, whatever their day has them do, and answers each time; then goes on, on foot", async () => {
   await clocked(async (c) => {
-    c.go(5); let n = 0;
+    await c.go(5); let n = 0;
     for (const q of c.play.people.filter((p) => p.person && p.moving && !p.extra && (p.person.age ?? 0) > 18).slice(0, 6)) {
       const now = c.play.people.find((p) => p.id === q.id); if (!now) continue; c.to(now.x, now.z + 1.3, 0); await c.go(1); if (!talkTo(c.play, q.id).ok) continue; n += 1; await c.go(3); const at = { ...c.play.people.find((p) => p.id === q.id) }; let picks = 0;
       for (let i = 0; i < 3; i += 1) {
