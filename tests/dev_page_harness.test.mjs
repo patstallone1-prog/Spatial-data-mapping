@@ -98,3 +98,20 @@ test("a store answer is kept by its whole address, a query's apart from another'
   const o = parseArgs(["--timeline", "t.json", "--profile-load", "p.cpuprofile", "--heap-sample", "h.json"]);
   assert.deepEqual([o.timeline, o["profile-load"], o["heap-sample"]], ["t.json", "p.cpuprofile", "h.json"]);
 });
+
+test("the memory by owner counts each array once, a packed one at what it holds", async () => {
+  const source = fs.readFileSync(new URL("../tools/dev/memory/owners.js", import.meta.url), "utf8");
+  const run = new (Object.getPrototypeOf(async () => {}).constructor)("window", "HTMLCanvasElement", "kb", source);
+  const MB = 1048576, positions = { array: new Uint8Array(4 * MB) }, packed = { recoverableType: Float32Array, recoverableHeld: 1 * MB, recoverableLength: MB, get array() { throw new Error("read"); } };
+  const objects = [
+    { name: "walls", visible: true, geometry: { attributes: { position: positions }, index: null } },
+    { name: "walls", visible: true, geometry: { attributes: { position: positions }, index: null } },   // (the same array again)
+    { name: "trees", visible: false, geometry: { attributes: { position: packed }, index: null } },
+  ];
+  const scene = { traverse: (f) => objects.forEach(f) };
+  for (const o of objects) o.parent = scene;
+  scene.visible = true;
+  const told = await run({ kerbside: { scene, renderer: { properties: null } } }, class {}, { sleep: async () => {} });
+  assert.deepEqual([told.sceneMB.js, told.sceneMB.gpu, told.sceneMB.packed, told.sceneMB.hiddenGpu], [5, 8, 1, 4]);
+  assert.match(told.owners[0], /^walls: page 4 card 4 MB, 1$/);
+});
