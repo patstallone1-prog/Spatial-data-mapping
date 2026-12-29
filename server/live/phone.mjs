@@ -255,3 +255,14 @@ export function press(s, id, o) {
     default: return null;
   }
 }
+
+//: The phone taken out at a page, for what is said and offered elsewhere: ``openPhone(play, {app, ...where})``.
+//:   {app: "maps", to: {x, z, name}}   the way to a place;   {app: "jobs", place}   who takes people on (there);
+//:   {app: "legal", case}   a case;   {app: "shop", cat | item};   {app: "messages", thread};   {app: "money"}
+export function openPhone(play, { app = "home", ...where } = {}) {
+  const known = SCREENS[app] ? app : "home";
+  const to = where.to && Number.isFinite(where.to.x) ? { id: `at${Math.round(where.to.x)}_${Math.round(where.to.z)}`, kind: "place", name: "The place", ...where.to } : play.screen?.to ?? play.goal ?? null;
+  play.screen = { zoom: play.screen?.zoom, ...where, app: known, to };
+  play.phoneAt = -Infinity; play.readPhone();
+  return { ok: true, page: known };
+}
