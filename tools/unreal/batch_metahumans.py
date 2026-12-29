@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 
 from build_macos import developer_dir
+from launch_macos import zen_data
 from metahuman_presets import NAMES, selected_names, write_report
 
 
@@ -43,7 +44,7 @@ def editor_command(engine, project, script, log, cache):
         "-ExecCmds=py " + str(script),
         "-abslog=" + str(log),
         "-LocalDataCachePath=" + str(cache),
-        "-ZenDataPath=" + str(cache / "Zen"),
+        "-ZenDataPath=" + str(zen_data(Path(cache))),
         "-asyncassetcompilationmaxconcurrency=1",
         "-asynctexturecompilationmaxconcurrency=1",
         "-asyncskeletalmeshcompilationmaxconcurrency=1",

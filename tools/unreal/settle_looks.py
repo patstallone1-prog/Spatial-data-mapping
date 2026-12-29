@@ -5,8 +5,9 @@ model stands. The model still names its own, so 7,500 materials that nobody sees
 importer's notes on it. Here the model is given what it wears. What it looks like does not change, the map is not saved,
 and the actors keep their materials as they are: only model files, and the few own materials still worn (glass), are written.
 
-On the way: the importer's notes off both, and no light shape (distance field) for rooms, which are kept out of that
-lighting where they stand (setup_world.import_rooms).
+On the way: the importer's notes off both. Rooms keep their light shape (distance field), though they are kept out of that
+lighting where they stand (setup_world.import_rooms): without it every room is built once more, 0.5 GB of Unreal's cache and
+five minutes for each two squares (29 December), and little memory is won.
 
 In the editor, headless, a few squares a run (it opens the squares' actors, and never gives all of that back):
 
@@ -15,6 +16,7 @@ In the editor, headless, a few squares a run (it opens the squares' actors, and 
     KERBSIDE_LOOK_ONLY=1       counts, and writes nothing but the report
     KERBSIDE_ROOMS_RING=1      also puts the squares' rooms in the ring of their own (streaming_setup.ROOMS_RING), and the ring in
                                the map if it has none. This does write the map and the rooms' actors: copy both first.
+    KERBSIDE_ROOM_SHAPES_OFF=1 takes the rooms' light shapes off all the same (11 squares had it, 28 and 29 December)
 """
 
 from __future__ import annotations
@@ -138,7 +140,7 @@ def path_of(thing) -> str | None:
 
 def main() -> dict:
     tiles, report = tiles_asked(os.environ["KERBSIDE_TILES"]), Path(os.environ["KERBSIDE_SETTLED"])
-    look_only = os.environ.get("KERBSIDE_LOOK_ONLY") == "1"
+    look_only, shapes_off = os.environ.get("KERBSIDE_LOOK_ONLY") == "1", os.environ.get("KERBSIDE_ROOM_SHAPES_OFF") == "1"
     kept = None if look_only else Path(os.environ["KERBSIDE_KEEP"])
     content = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()))
     levels, actors = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem), unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
@@ -192,7 +194,7 @@ def main() -> dict:
             done["slots_given"] += sum(1 for s, m in zip(slots, worn, strict=False) if m and s.material_interface != m)
             done["notes_off"] += int(has_notes(mesh))
             continue
-        told = settle(mesh, worn, path in rooms)
+        told = settle(mesh, worn, shapes_off and path in rooms)
         after = [[path_of(c.get_material(i)) for i in range(count)] for c in components]
         if after != before:
             done["changed_look"].append(path)
