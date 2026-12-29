@@ -1034,11 +1034,16 @@ export class CityWorld {
     const p = this.player(pid);
     const b = this.billing.bills.get(bill);
     if (!b || b.payer !== p.account || b.status !== "open") throw new CityError("not an open bill of yours");
-    if (!CITATIONS.includes(b.kind)) throw new CityError("that is not a citation");
+    // (Going to court already, or one no hearing by post will settle: a day in court, law.mjs.)
+    if (b.case && this.cases.get(b.case)?.court) throw new CityError("it is going to court already");
+    if (!this.contestedByPost(b)) { const c = this.askForCourt(p, b); if (!c) throw new CityError("that is not a citation"); return { court: c.court, case: c.id }; }
     b.hearing = this.now + this.R.enforcement.contest.hearing_days * DAY;
     b.due = Math.max(b.due, b.hearing + DAY);
     return { hearing: b.hearing };
   }
+
+  //: Whether contesting ``b`` is a hearing by post (once), rather than a day in court.
+  contestedByPost(b) { return Boolean(b && CITATIONS.includes(b.kind) && !b.hearing_held); }
 
   // ---- real estate ----------------------------------------------------------------------------
   //: What a building is worth: its floor area at the area's price, and whose it is.
@@ -1551,8 +1556,9 @@ export class CityWorld {
   }
   //: A collision on the street. ``kind``: "hit_by_car" (a car of the city's hit you), "hit_person"
   //: (your car hit someone), "hit_vehicle" (your car and one of the city's). ``speed``: the
-  //: impact in m/s; ``other``: the speed of the other car, for who was at fault.
-  cmd_collision(pid, { kind, speed = 0, npc = null, vehicle = null, other = 0, at = {}, where = null }) {
+  //: impact in m/s; ``own`` and ``other``: the speeds of your car and the other, for who was at fault
+  //: (two cars meeting head on close at both speeds: by the impact alone it was always you).
+  cmd_collision(pid, { kind, speed = 0, own = null, npc = null, vehicle = null, other = 0, at = {}, where = null }) {
     const p = this.player(pid);
     speed = Math.max(0, Math.min(45, Number(speed) || 0));
     const place = { x: npc?.x ?? vehicle?.x ?? p.x, z: npc?.z ?? vehicle?.z ?? p.z, yaw: vehicle?.yaw ?? npc?.yaw ?? 0 };
@@ -1620,7 +1626,7 @@ export class CityWorld {
         out.driverInjury = di;
       }
       // At fault: the faster of the two (a parked or stopped car never is).
-      if (speed > 0.5 && Number(other) < speed) {
+      if (speed > 0.5 && Number(other) < (own !== null && Number.isFinite(Number(own)) ? Math.abs(Number(own)) : speed)) {
         const cost = Math.round(out.vehicle.loss * H.vehicle.repair_per_point);
         if (cost) out.bill = this.billing.issue({ payer: p.account, payee: "business:dealership", kind: "liability", amount: cost,
           memo: `Repair of ${vehicle.plate || "a car"} (${out.vehicle.state})`, at: this.now, due_days: 30, penalties: [Math.round(cost * 0.1)] }).amount;
@@ -2049,7 +2055,7 @@ export class CityWorld {
       if (b.hearing && this.now >= b.hearing && b.status === "open") {
         if (b.evidence.length < this.R.enforcement.contest.dismissed_without) this.billing.dismiss(b.id, this.now, "not enough evidence at the hearing");
         else b.hearing_held = true;
-        delete b.hearing;
+        delete b.hearing; this.contestHeard?.(b);
       }
     }
     this.billing.sweep(this.now);

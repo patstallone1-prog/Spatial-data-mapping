@@ -20,6 +20,7 @@ import { billsSummary, dayOf, debtSummary, monthSummary, netWorth } from "../../
 import { minutesText, routeOptions } from "../../docs/city/phone/routes.mjs";
 import { entryOf, payPlan, purseOf } from "../../docs/city/wallet.mjs";
 import { iconOf } from "./play-talk.mjs";
+import { caseOfMessage, lawButtons } from "./legal.mjs";
 
 export const APPS = [["messages", "Messages"], ["maps", "Maps"], ["shop", "Shop"], ["finances", "Finances"], ["settings", "Settings"]];
 //: How far the map reaches from you (m): nearer, as it opens, further.
@@ -73,7 +74,7 @@ export function todoOf({ R, world, player: p, now, toXZ = () => ({}), resting = 
   for (const c of world?.cases?.values?.() || []) {
     if (c.pid !== p.id || c.closed) continue;
     const what = String(c.charge || "a case").replace(/_/g, " ");
-    out.push(c.court ? { text: `${now >= c.court ? "Court today" : "Court"}: ${what}`, sub: c.lawyer ? `With ${c.lawyer.name}` : "No lawyer" } : { text: `Fined: ${what}`, sub: "Pay it, or take it to court" });
+    out.push({ press: `law|ask|${c.id}`, value: "Open", ...(c.court ? { text: `${now >= c.court ? "Court today" : "Court"}: ${what}`, sub: c.lawyer ? `With ${c.lawyer.name}` : "No lawyer" } : { text: `Fined: ${what}`, sub: "Pay it, contest it, or get a lawyer" }) });
   }
   const l = p.lease, bill = l?.bill && world?.billing?.bills?.get(l.bill);
   if (bill?.status === "open") out.push({ text: `Pay the rent: ${R.fmt(bill.owed)}`, sub: l.warned ? `Notice to leave, ${when(l.evict_at)}` : `Due ${when(l.deadline)}` });
@@ -97,7 +98,9 @@ export function messagesOf({ world, player: p }, open = null) {
   const box = world.inbox(p.id), all = [...box.tabs.npc, ...box.tabs.players, ...box.tabs.system].sort((a, b) => b.last - a.last), unread = box.unread.players + box.unread.npc + box.unread.system;
   const wordsOf = (t) => {
     if (t.data?.hints?.length) return t.data.hints.slice(0, 6).map((h) => ({ id: `text|${t.id}|${h.id}`, word: h.word }));
-    const m = [...t.msgs].reverse().find((x) => x.choices && !(p.id in (x.answered || {})) && !x.expired);
+    // (A fine or a summons: every answer there is to the case, the way to court first: legal.mjs.)
+    const m = [...t.msgs].reverse().find((x) => (x.choices && !(p.id in (x.answered || {})) && !x.expired) || caseOfMessage(world, p, x)), law = m && caseOfMessage(world, p, m);
+    if (law) { const b = lawButtons(world, p, law); if (b.length) return b; if (!m.choices) return []; }
     return m ? m.choices.filter((c) => !c.only || c.only === p.id).slice(0, 6).map((c) => ({ id: `choice|${t.id}|${m.id}|${c.id}`, word: c.label })) : [];
   };
   const t = open && all.find((q) => q.id === open);

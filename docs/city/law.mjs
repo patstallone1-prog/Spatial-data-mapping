@@ -162,6 +162,13 @@ export function installLaw(CityWorld, CityError) {
   //: A court date for a case ``days`` on, as a summons.
   const summon = (w, bill, days) => { const c = w.cases.get(bill.case); if (!c) return null; c.court = Math.max(c.court || 0, w.courtTime(days, c.id)); c.summons = true; bill.due = Math.max(bill.due, c.court + DAY); return c; };
 
+  //: A day in court asked for by you, for a fine that is not settled by post (world.mjs cmd_contest): the
+  //: summons it would become if you left it unpaid, without the penalty. Null for a matter that is no charge.
+  W.askForCourt = function (p, bill) {
+    const c = bill.case ? this.caseOf(p, bill.case) : (this.R.business.law.charges[bill.kind] || "civil") === "civil" ? null : this.openCase(p, bill);
+    return c && c.class !== "civil" ? summon(this, bill, this.R.business.law.summons_days) : null;
+  };
+
   //: Brought to the police: by a witness who got through (``call_s``, at least the law's), a
   //: victim, a camera, or an officer who saw it. ``plate``: the plate they read. What comes of it:
   //: a notice by post (a traffic matter with the plate known: the fine, nothing more) or a patrol
@@ -237,7 +244,9 @@ export function installLaw(CityWorld, CityError) {
     if (!c.court) fail("that case has no court date");
     // (Any time from the summons to the hearing's end: you are heard when you come.)
     const [, to] = L.attend_hours;
-    if (this.now > c.court + to * HOUR) fail("the hearing has been held");
+    // (Once its hour has gone the court still sits on it, until it is decided: trial.mjs.)
+    const sitting = c.trial && this.trials?.get(c.trial);
+    if (this.now > c.court + to * HOUR && !(sitting && !sitting.verdict)) fail("the hearing has been held");
     c.present = true;
     if (!c.trial) { c.court = Math.min(c.court, this.now); this.trialStep(false); }
     const t = this.trials?.get(c.trial);
