@@ -772,6 +772,172 @@ if (LANDWATER) {
     water.triangles = tris;
   }
 }
+// ---- the ground between a street and its houses -------------------------------------------------
+//
+// A house hides the ground from the lidar. The grid under one is filled in from whatever ground is
+// nearest, on a hill the back yard a storey over the street, and between cells two metres apart that
+// height ran out through the front wall and over the pavement: the walk rose in a lump before every
+// uphill house, sank before every downhill one, and the houses, standing on the highest ground under
+// them, stood up to three metres over their own front doors (2026-12-29, docs/193: 153 of 2,123 doors
+// had ground 0.6 m or more off their kerb's). A pavement is laid flat, so it is worked out from the
+// street, which the lidar did see: from the kerb out to the back of the walk, and on to a front no
+// further back than FRONT_NEAR_M, at the kerb's height and the street's own fall across. A front garden
+// deeper than that keeps its rise, as a bank one can walk up from the back of the walk. A house
+// stands on one level: at the street if any part of its front does. Under it the ground is its front's.
+// The surveyed grid stays as it was (TERRAIN.surveyed): roofs are measured from it.
+const STREET_FRONTS = { station_m: 1.5, across_m: 1, walk_m: 3, near_m: 3.5, reach_m: 9, bank: 0.55, keep_m: 0.08, fall: 0.05, most_m: 8 };
+//: ``heights``: cm, row by row. ``streets``: [{points: [[column, row]], half, walk}], ``houses``:
+//: [[[column, row]]], both in cells from the first cell's middle, half and walk in metres. Yields now
+//: and then; returns {heights, fronts}: the grid with its fronts made level, and by house the heights
+//: (cm) its fronts stand at.
+function* levelStreetFronts({ heights, cols, rows, step, nodata, streets, houses, skip = null }) {
+  const K = STREET_FRONTS, n = cols * rows, under = new Int32Array(n), road = new Uint8Array(n), out = new Int16Array(heights);
+  const near = new Float32Array(n).fill(Infinity), level = new Float32Array(n), fronts = new Map();
+  const cellAt = (c, r) => { const i = Math.round(c), j = Math.round(r); return i < 0 || j < 0 || i >= cols || j >= rows ? -1 : j * cols + i; };
+  for (let h = 0; h < houses.length; h += 1) {
+    const ring = houses[h];
+    let r0 = Infinity, r1 = -Infinity;
+    for (const [, r] of ring) { r0 = Math.min(r0, r); r1 = Math.max(r1, r); }
+    for (let r = Math.max(0, Math.ceil(r0)); r <= Math.min(rows - 1, Math.floor(r1)); r += 1) {
+      const cuts = [];
+      for (let i = 0; i < ring.length; i += 1) {
+        const [ac, ar] = ring[i], [bc, br] = ring[(i + 1) % ring.length];
+        if ((ar <= r) !== (br <= r)) cuts.push(ac + (bc - ac) * (r - ar) / (br - ar));
+      }
+      cuts.sort((p, q) => p - q);
+      for (let k = 0; k + 1 < cuts.length; k += 2)
+        for (let c = Math.max(0, Math.ceil(cuts[k])); c <= Math.min(cols - 1, Math.floor(cuts[k + 1])); c += 1) under[r * cols + c] = h + 1;
+    }
+    // (And the cells its walls run through: half hidden, their height is half the yard's.)
+    for (let i = 0; i < ring.length; i += 1) {
+      const [ac, ar] = ring[i], [bc, br] = ring[(i + 1) % ring.length], count = Math.ceil(Math.hypot(bc - ac, br - ar) * 2);
+      for (let k = 0; k < count; k += 1) { const q = cellAt(ac + (bc - ac) * k / count, ar + (br - ar) * k / count); if (q >= 0) under[q] ||= h + 1; }
+    }
+    if ((h & 1023) === 0) yield;
+  }
+  const heightAt = (c, r) => {
+    const c0 = Math.max(0, Math.min(cols - 2, Math.floor(c))), r0 = Math.max(0, Math.min(rows - 2, Math.floor(r))), k = r0 * cols + c0;
+    const a = heights[k], b = heights[k + 1], d = heights[k + cols], e = heights[k + cols + 1];
+    if (a === nodata || b === nodata || d === nodata || e === nodata) return NaN;
+    const u = Math.max(0, Math.min(1, c - c0)), v = Math.max(0, Math.min(1, r - r0));
+    return (a * (1 - u) + b * u) * (1 - v) + (d * (1 - u) + e * u) * v;
+  };
+  // The places along each street, in cells, and the way it runs there.
+  const lines = [];
+  for (const street of streets) {
+    const P = street.points, L = [0];
+    for (let i = 1; i < P.length; i += 1) L.push(L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]) * step);
+    const length = L[L.length - 1], count = Math.floor(length / K.station_m) + 1;
+    if (!(length >= 3)) continue;
+    const at = [];
+    for (let i = 0, k = 0; i < count; i += 1) {
+      const s = Math.min(length, i * K.station_m);
+      while (k + 2 < L.length && L[k + 1] < s) k += 1;
+      const run = L[k + 1] - L[k] || 1, t = (s - L[k]) / run;
+      at.push([P[k][0] + (P[k + 1][0] - P[k][0]) * t, P[k][1] + (P[k + 1][1] - P[k][1]) * t, (P[k + 1][0] - P[k][0]) * step / run, (P[k + 1][1] - P[k][1]) * step / run]);
+    }
+    lines.push({ street, at });
+    for (const [c, r, uc, ur] of at) for (let o = -(street.half - 0.4); o <= street.half - 0.4 + 1e-6; o += Math.min(1, street.half - 0.4) || 1) { const k = cellAt(c - ur * o / step, r + uc * o / step); if (k >= 0) road[k] = 1; }
+  }
+  yield;
+  // Seven stations' mean, what is missing taken from the nearest there is.
+  const smoothed = (v) => {
+    let last = v.find(Number.isFinite);
+    if (last === undefined) return null;
+    const full = v.map((x) => (Number.isFinite(x) ? (last = x) : last));
+    return full.map((_, i) => { let sum = 0; for (let d = -2; d <= 2; d += 1) sum += full[Math.max(0, Math.min(full.length - 1, i + d))]; return sum / 5; });
+  };
+  let walked = 0;
+  for (const { street, at } of lines) {
+    if (street.lane) continue;
+    const { half } = street, walk = street.walk || K.walk_m, back = half + walk, middle = smoothed(at.map(([c, r]) => heightAt(c, r)));
+    if (!middle) continue;
+    for (const side of [1, -1]) {
+      const place = (p, o) => [p[0] - side * p[3] * o / step, p[1] + side * p[2] * o / step];
+      const kerb = smoothed(at.map((p) => heightAt(...place(p, half - 0.8))));
+      if (!kerb) continue;
+      // What each place looks out on: a house's front (how far, which), another street (-1), or nothing.
+      const stop = at.map((p) => {
+        for (let o = half; o < back + K.near_m + 12; o += 0.5) {
+          const k = cellAt(...place(p, o));
+          if (k < 0) return [Infinity, 0];
+          if (road[k]) return [-1, 0];
+          if (under[k]) return [o, under[k]];
+        }
+        return [Infinity, 0];
+      });
+      const atStreet = new Set(stop.filter(([o]) => o > 0 && o <= back + K.near_m).map(([, h]) => h));
+      at.forEach((p, i) => {
+        const [front, house] = stop[i], fall = Math.max(-K.fall, Math.min(K.fall, (kerb[i] - middle[i]) / 100 / Math.max(half - 0.8, 1)));
+        const far = front === -1 ? back + 0.5 : house ? front + 1.5 : back + K.reach_m;
+        // (How the street climbs there, cm a metre: a cell's middle may be most of a metre up the hill from the place.)
+        const i0 = Math.max(0, i - 1), i1 = Math.min(at.length - 1, i + 1), run = Math.hypot(at[i1][0] - at[i0][0], at[i1][1] - at[i0][1]) * step;
+        const climb = run > 0.5 ? (kerb[i1] - kerb[i0]) / run : 0;
+        let before = NaN;
+        for (let o = half - 0.5; o <= far; o += K.across_m) {
+          const [c, r] = place(p, o);
+          let h = kerb[i] + fall * 100 * (Math.min(o, back) - half + 0.8);
+          if (house && o >= front) h = before;
+          else if (o > back + 0.25 && !atStreet.has(house)) {
+            const g = heightAt(c, r), most = 100 * (K.keep_m + K.bank * (o - back));
+            if (Number.isFinite(g)) h += Math.max(-most, Math.min(most, g - h));
+          }
+          if (!(house && o >= front)) before = h;
+          if (!Number.isFinite(h)) continue;
+          const k = cellAt(c, r);
+          if (k < 0 || road[k]) continue;
+          // (The nearest place's word, and of two streets the nearer one's.)
+          const d = Math.hypot(c - Math.round(c), r - Math.round(r)) * step + 0.3 * Math.max(0, o - half) + (o > back + 0.5 ? 3 : 0);
+          if (d < near[k]) { near[k] = d; level[k] = h + climb * ((Math.round(c) - c) * p[2] + (Math.round(r) - r) * p[3]) * step; }
+        }
+        if (house && Number.isFinite(before)) { if (!fronts.has(house - 1)) fronts.set(house - 1, []); fronts.get(house - 1).push([...place(p, front - 0.5), before]); }
+      });
+      if ((walked += at.length) > 4000) { walked = 0; yield; }
+    }
+  }
+  yield;
+  // Under a house: what the street beside a cell says, and further in the nearest of those.
+  const edges = new Map();
+  for (let k = 0; k < n; k += 1) if (under[k] && near[k] < Infinity) { const r = Math.floor(k / cols), at = [k - r * cols, r, level[k]], list = edges.get(under[k]); if (list) list.push(at); else edges.set(under[k], [at]); }
+  yield;
+  for (let k = 0; k < n; k += 1) {
+    if (heights[k] === nodata || skip?.(k)) continue;
+    const house = under[k];
+    if (!house) {
+      if (near[k] === Infinity || Math.abs(heights[k] - level[k]) > K.most_m * 100) continue;
+      out[k] = Math.round(level[k] + Math.max(-K.keep_m * 100, Math.min(K.keep_m * 100, heights[k] - level[k])));
+      continue;
+    }
+    if ((k & 65535) === 0) yield;
+    const list = near[k] < Infinity ? [[0, 0, level[k]]] : edges.get(house);
+    if (!list) continue;
+    const r = Math.floor(k / cols), c = k - r * cols;
+    let best = Infinity, h = 0;
+    for (const [fc, fr, fh] of list) { const d = (fc - c) ** 2 + (fr - r) ** 2; if (d < best) { best = d; h = fh; } }
+    if (Math.abs(heights[k] - h) <= K.most_m * 100) out[k] = Math.round(h);
+  }
+  return { heights: out, fronts };
+}
+//: By house (its way), the ground at its fronts: [[x, z, height]].
+const HOUSE_FRONTS = new Map();
+if (TERRAIN_FRAME && (DATA.ways || []).length) {
+  const f = TERRAIN_FRAME, base = TERRAIN.visualData || TERRAIN.data;
+  const cell = ([lon, lat]) => { const [x, y] = xy(lon, lat), [east, north] = pageToTerrain(x, -y, f); return [(east - f.x0) / f.step_m - 0.5, (north - f.y0) / f.step_m - 0.5]; };
+  const streets = DATA.ways.filter((w) => w.kind === "street" && w.road_m > 0 && w.points?.length > 1 && !w.tunnel && !w.tunnel_kind && !w.tunnel_approach && !w.bridge && !w.layer)
+    .map((w) => ({ points: w.points.map(cell), half: w.road_m / 2, walk: w.walk_m || w.walk_fallback_m, lane: Boolean(w.service) }));
+  const homes = DATA.ways.filter((w) => w.kind === "building" && w.points?.length > 3);
+  const pass = levelStreetFronts({ heights: base, cols: f.cols, rows: f.rows, step: f.step_m, nodata: f.nodata, streets, houses: homes.map((w) => w.points.map(cell)),
+    skip: (k) => LANDWATER?.[k] === 1 || Boolean(INLAND_MASK?.[k]) });
+  let got;
+  groundPassAt = performance.now();
+  while (!(got = pass.next()).done) if (groundPassDue()) await groundPassYield();
+  TERRAIN.surveyed = base;
+  TERRAIN.visualData = got.value.heights;
+  for (const [h, list] of got.value.fronts) HOUSE_FRONTS.set(homes[h], list.map(([c, r, cm]) => {
+    const [x, z] = terrainToPage(f.x0 + (c + 0.5) * f.step_m, f.y0 + (r + 0.5) * f.step_m, f);
+    return [x, z, f.base_m + cm / 100];
+  }));
+}
 //: Whether (x, z) is on water: the map's water, or a lake's bed; past the edge of the page's own
 //: grid (a park running out of the region over its lake), the nature atlas's water.
 function overWaterAt(x, z) {
@@ -852,7 +1018,7 @@ const SEA_Y = SEA_SURFACE_M + 0.12;
 //: and the open water is water.
 const OPEN_WATER_GROUND_M = SEA_SURFACE_M;
 //: Where the terrain has no data (outside the lidar, under the bay) the ground is the sea's.
-function rawTerrainHeightAt(x, z, natureHeight = null) {
+function rawTerrainHeightAt(x, z, natureHeight = null, grid = null) {
   if(!TERRAIN_FRAME && Number.isFinite(natureHeight))return natureHeight;
   if (!TERRAIN_FRAME) return typeof NATURE !== "undefined" && NATURE
     ? NATURE.sample(...NATURE.local(midLon+x/metersPerLon,midLat-z/metersPerLat))?.height ?? 0 : 0;
@@ -871,7 +1037,7 @@ function rawTerrainHeightAt(x, z, natureHeight = null) {
   const r0 = Math.max(0, Math.min(f.rows - 2, Math.floor(fy)));
   const tx = Math.max(0, Math.min(1, fx - c0));
   const ty = Math.max(0, Math.min(1, fy - r0));
-  const d = TERRAIN.visualData || TERRAIN.data;
+  const d = grid || TERRAIN.visualData || TERRAIN.data;
   const at = (r, c) => d[r * f.cols + c];
   const v00 = at(r0, c0), v10 = at(r0, c0 + 1), v01 = at(r0 + 1, c0), v11 = at(r0 + 1, c0 + 1);
   // A no-data corner takes the value of a corner that has data; four no-data corners is
@@ -895,6 +1061,11 @@ function terrainHeightAt(x, z) {
   if (mappedWaterAt(x, z) === true) return streetOverWaterAt(x, z) ?? OPEN_WATER_GROUND_M;
   if (inlandWaterAt(x, z) === 1) return streetOverWaterAt(x, z) ?? rawTerrainHeightAt(x, z);
   return rawTerrainHeightAt(x, z);
+}
+//: The ground as the survey has it, before the fronts of the streets were made level
+//: (levelStreetFronts): what a building's height was measured over.
+function surveyedHeightAt(x, z) {
+  return TERRAIN?.surveyed && mappedWaterAt(x, z) !== true && inlandWaterAt(x, z) !== 1 ? rawTerrainHeightAt(x, z, null, TERRAIN.surveyed) : terrainHeightAt(x, z);
 }
 //: The map's water is rasterised on the 2 m grid, and a street along a shore crosses cells the
 //: raster calls water: there the ground was the water's (the sea's surface, or a lake's bed let
@@ -1205,13 +1376,14 @@ function lineLiftFor(points) {
     return ha + (hb - ha) * t;
   };
 }
-//: A building stands on the lowest ground under its footprint, so no corner floats.
+//: A building stands on the lowest ground under its footprint, so no corner floats: the lower of the
+//: surveyed ground and the levelled (its roof is measured from the first, its walls reach down to both).
 function groundBaseFor(points) {
   if (!TERRAIN_FRAME || !points || !points.length) return 0;
   let low = Infinity;
   for (const p of points) {
     const [x, y] = xy(p[0], p[1]);
-    low = Math.min(low, terrainHeightAt(x, -y));
+    low = Math.min(low, terrainHeightAt(x, -y), typeof surveyedHeightAt === "function" ? surveyedHeightAt(x, -y) : Infinity);
   }
   return Number.isFinite(low) ? low : 0;
 }
@@ -1234,10 +1406,10 @@ function groundRiseFor(points, low = groundBaseFor(points)) {
   }
   x0 -= BUILDING_FOOT_PAD_M; x1 += BUILDING_FOOT_PAD_M; z0 -= BUILDING_FOOT_PAD_M; z1 += BUILDING_FOOT_PAD_M;
   const step = Math.max(2, Math.sqrt((x1 - x0) * (z1 - z0) / BUILDING_FOOT_SAMPLES));
-  const heights = [];
+  const heights = [], groundAt = typeof surveyedHeightAt === "function" ? surveyedHeightAt : terrainHeightAt;
   for (let x = x0; x <= x1 + 1e-6; x += step)
     for (let z = z0; z <= z1 + 1e-6; z += step) {
-      const h = terrainHeightAt(x, z);
+      const h = groundAt(x, z);
       if (Number.isFinite(h)) heights.push(h);
     }
   if (!heights.length || !Number.isFinite(low)) return 0;

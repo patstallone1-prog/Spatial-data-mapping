@@ -492,8 +492,23 @@ const footprintById = new Map();
 // it would have the street running through the rooms. Where the street at a door is lower, the
 // door has a stoop, as San Francisco's do. (The street's ground, not this, is still what the
 // walker stands on outside.)
+//
+// That was so while the ground under a house was the back yard's, filled in through it. Now it is the
+// ground at the house's own front (levelStreetFronts), and the floor is level with the highest of
+// that beside its doors: a house on a corner of a hill is not raised to the other street's level.
+const FRONT_FLOOR_REACH_M = 4;
+function frontFloorY(entry) {
+  const fronts = typeof HOUSE_FRONTS === "undefined" ? null : HOUSE_FRONTS.get(entry.way);
+  if (!fronts?.length) return null;
+  let top = -Infinity;
+  for (const d of entry.doors || []) for (const [x, z, h] of fronts) if (Math.hypot(x - d.cx, z - d.cz) <= FRONT_FLOOR_REACH_M) top = Math.max(top, h);
+  if (top === -Infinity) for (const [, , h] of fronts) top = Math.max(top, h);
+  return top;
+}
 function entryFloorY(entry) {
   if (entry.floorY !== undefined) return entry.floorY;
+  const front = frontFloorY(entry);
+  if (front !== null) return entry.floorY = front + 0.05;
   let top = -Infinity;
   for (const [x, z] of entry.local) top = Math.max(top, terrainGroundAt(x, z));
   const step = Math.max(2, Math.hypot(entry.maxX - entry.minX, entry.maxZ - entry.minZ) / 30);
