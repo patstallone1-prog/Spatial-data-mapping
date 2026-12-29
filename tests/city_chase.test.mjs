@@ -55,7 +55,7 @@ test("a hand kept on you holds, at a run only if it is kept there longer; and th
   const C = R.law.chase, w = {}, on = { gap_m: 1, pace: 0 }; let n = 0, e = null; while (!e && n < 99) { e = caughtStep(R, w, 0.1, on); n += 1; } assert.equal(e, "held", "stood still too: only your hands up is giving up"); assert.ok(Math.abs(n * 0.1 - C.grab_s) < 0.11, `${n}`);
   e = null; n = 0; while (!e) { e = caughtStep(R, w, 0.1, on); n += 1; } assert.equal(e, "pinned"); assert.ok(Math.abs(n * 0.1 - 3) < 0.11, `${n}`);
   const r = {}; for (let k = 0; k < 7; k += 1) assert.equal(caughtStep(R, r, 0.1, { gap_m: 1, pace: 5 }), null, "run by: it slips"); caughtStep(R, r, 0.1, { gap_m: 3, pace: 5 }); assert.equal(r.on, 0);
-  assert.ok(runPace(R, 1) > 5.36 && runPace(R, 30) < 5.36, "quicker than a sprint for a moment, slower after");
+  assert.ok(runPace(R, 1) > 4.29 && runPace(R, 30) < 4.29, "quicker than a sprint for a moment, slower after");
 });
 
 test("officers tire by the numbers you tire by: a shift behind them, so long at a run, then the slower share of a walk", () => {

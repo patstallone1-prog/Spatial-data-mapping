@@ -9,7 +9,7 @@ const wall = (ax, az, bx, bz) => (az > -5) !== (bz > -5) && Math.min(ax, bx) < 2
 
 test("a) hearing: louder the faster, less with distance and through a building, and only about where", () => {
   const reach = [0.6, 1.3, 3, 5.3].map((v) => stepNoise(R, v).reach); assert.ok(reach.every((r, i) => !i || r > reach[i - 1]), `${reach}`); assert.equal(stepNoise(R, 0), null);
-  assert.deepEqual([0.6, 1.6, 4.02, 5.36].map((v) => stepNoise(R, v).kind), ["creep", "walk", "walk", "run"]);   // (the walker's own paces: KerbsideWorldActors.h)
+  assert.deepEqual([0.6, 1.6, 3.22, 4.29].map((v) => stepNoise(R, v).kind), ["creep", "walk", "walk", "run"]);   // (the walker's own paces: KerbsideWorldActors.h)
   const S = W.noise.sounds; assert.ok(S.shot > S.glass && S.glass > S.crash_small && S.crash_small > reach[1]); assert.ok(carNoise(R, 20).reach > carNoise(R, 2).reach && carNoise(R, 10, 1).kind === "tyres");
   const at = (d, o = {}) => hears(R, eye, { x: d, z: 0, reach: 20, kind: "run" }, { seed: 3, ...o });
   assert.ok(at(3).loud > at(12).loud); assert.equal(at(21), null); assert.equal(at(12, { walls: true }), null); assert.ok(at(3, { walls: true }).loud < at(3).loud);
@@ -39,7 +39,7 @@ function watch({ you, known = 0, kind = null, at_s = 1, seconds = 12, light = "d
 }
 const past = (v, side = 3) => (t) => ({ x: side, z: 12 - v * t, speed: v });
 test("c) walking calmly past an officer with no report of you is nothing, however long and however near", () => {
-  for (const side of [1, 3, 8]) { for (const v of [1.3, 4.02]) { const r = watch({ you: past(v, side), seconds: 40 }); assert.equal(r.top, 0, `${v} m/s, ${side} m off`); assert.deepEqual(r.said, ["calm"]); } }
+  for (const side of [1, 3, 8]) { for (const v of [1.3, 3.22]) { const r = watch({ you: past(v, side), seconds: 40 }); assert.equal(r.top, 0, `${v} m/s, ${side} m off`); assert.deepEqual(r.said, ["calm"]); } }
   assert.equal(watch({ you: () => ({ x: 0.5, z: -2, speed: 0 }), seconds: 300 }).top, 0);
 });
 test("c) run past: he looks round, and that is all; something dropped behind him: he looks, and comes over; broken glass the same, and then it was nothing", () => {

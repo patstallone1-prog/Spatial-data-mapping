@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { GROUP_MAX, NOTCHES, VOICES_MAX, choose, gainOf, levelAt, notchesOf, panOf, reachOf } from "../docs/city/sound-levels.mjs";
-import { COMMAND_SOUND, HAPPENINGS, Soundscape, bustle, roomOf } from "../docs/city/soundscape.mjs";
+import { COMMAND_SOUND, HAPPENINGS, Soundscape, bustle, roomOf, stepDb } from "../docs/city/soundscape.mjs";
 
 const list = JSON.parse(readFileSync(new URL("../docs/city/sounds.json", import.meta.url), "utf8")).sounds;
 const chance = (seed = 1) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -74,6 +74,12 @@ test("your steps keep to your pace and to what is under you; none in a car or in
   assert.deepEqual(on, ["step_grass"]); assert.ok(walk / 20 > 1.5 && walk / 20 < 2.3, `${walk / 20} steps a second`);
   assert.ok(steps({ speed: 4 })[0] > walk);
   assert.equal(steps({ speed: 1.4, air: true })[0], 0); assert.equal(steps({ speed: 9, car: { id: "c", speed: 9 } })[0], 0); assert.equal(steps({ speed: 0 })[0], 0);
+});
+test("walking is quiet, quieter still on grass and the slower it is; running is loud; nothing falls silent", () => {
+  const at = (v, on, run) => stepDb(v, on, run), heard = (db) => notchesOf(levelAt(db, 1), 7);
+  assert.ok(at(3.22, "concrete", false) <= 66 - 8, "a walk is well under what every step was");
+  assert.ok(at(3.22, "grass", false) <= at(3.22, "concrete", false) - 3 && at(1.4, "concrete", false) < at(3.22, "concrete", false));
+  for (const on of ["concrete", "grass", "wood", "wet"]) { assert.ok(at(4.29, on, true) >= at(3.22, on, false) + 8, on); for (const v of [0.4, 1.4, 3.22]) assert.ok(heard(at(v, on, false)) >= 1, `${on} at ${v}`); }
 });
 test("what happens is heard: in at a door, into a car, down from a jump, a till", () => {
   const S = new Soundscape({ random: chance(2) }); let t = 0;
