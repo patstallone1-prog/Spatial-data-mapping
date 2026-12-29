@@ -22,3 +22,8 @@ def test_a_piece_cut_short_missing_or_elsewhere_is_refused(tmp_path):
     for bad in (_manifest(), _manifest(file="b.glb"), _manifest(file="../a.glb"), {"schema": "other", "pieces": []}):
         with pytest.raises(ValueError):
             far_city_setup.plan(bad, tmp_path)
+
+
+def test_the_far_parks_are_as_dark_as_the_lawns_they_meet():
+    r, g, b = far_city_setup.FAR_LAWN
+    assert g > r > b and 0.03 < g < 0.08 and f"{r}, {g}, {b}" in far_city_setup.FAR_PLAIN
