@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grass editor</title>
+<style>
+  /* Neutral greys only: a tinted page would lie about the grass's own green. */
+  :root { --bg: #2b2b2b; --panel: #353535; --line: #4a4a4a; --ink: #f1f1f1; --soft: #bdbdbd; --mark: #ffffff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) 372px; background: var(--bg); color: var(--ink);
+    font: 14px/1.35 -apple-system, "Helvetica Neue", Arial, sans-serif; }
+  #stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; cursor: grab; touch-action: none; }
+  #stage:active { cursor: grabbing; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .tag { position: absolute; top: 14px; padding: 5px 10px; background: rgb(0 0 0 / .62); border-radius: 4px; font-size: 13px; pointer-events: none; white-space: nowrap; }
+  #tagGame { transform: translateX(-100%); margin-left: -10px; }
+  #tagYours { margin-left: 10px; }
+  #cut { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; pointer-events: none; }
+  #views { position: absolute; left: 14px; bottom: 14px; display: flex; gap: 6px; flex-wrap: wrap; }
+  #loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--soft); padding: 20px; text-align: center; }
+  [hidden] { display: none !important; }
+  #trouble { position: absolute; inset: auto 14px 60px; padding: 10px 14px; background: #6b1d1d; border-radius: 4px; white-space: pre-wrap; max-height: 50%; overflow: auto; }
+  aside { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  header { padding: 16px 18px 12px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 18px; margin: 0 0 4px; font-weight: 650; }
+  header p { margin: 0 0 10px; color: var(--soft); font-size: 13px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  button, input[type=text] { font: inherit; font-size: 13px; color: var(--ink); background: #454545; border: 1px solid #5a5a5a; border-radius: 4px; padding: 5px 10px; }
+  button { cursor: pointer; } button:hover { background: #525252; }
+  input[type=text] { flex: 1; min-width: 0; background: #2b2b2b; }
+  :focus-visible { outline: 2px solid var(--mark); outline-offset: 2px; }
+  #controls { overflow-y: auto; flex: 1; padding: 0 18px 24px; }
+  section { border-bottom: 1px solid var(--line); padding: 14px 0 12px; }
+  section h2 { font-size: 15px; margin: 0; font-weight: 650; flex: 1; }
+  .head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .head button { padding: 2px 8px; font-size: 12px; }
+  .switch { appearance: none; width: 36px; height: 20px; border-radius: 10px; background: #1f1f1f; border: 1px solid #6a6a6a; position: relative; margin: 0; cursor: pointer; flex: none; }
+  .switch::after { content: ""; position: absolute; width: 14px; height: 14px; left: 2px; top: 2px; border-radius: 50%; background: #9a9a9a; }
+  .switch:checked { background: #e6e6e6; } .switch:checked::after { left: 18px; background: #2b2b2b; }
+  section.off .s { opacity: .4; }
+  .s { padding: 6px 0; }
+  .s label { display: flex; justify-content: space-between; gap: 8px; }
+  .s output { font-variant-numeric: tabular-nums; color: var(--soft); }
+  .s.moved output { color: var(--ink); font-weight: 650; }
+  .bar { position: relative; }
+  input[type=range] { width: 100%; margin: 4px 0 0; accent-color: #e6e6e6; height: 20px; display: block; }
+  .ends { display: flex; justify-content: space-between; color: var(--soft); font-size: 12px; }
+  .bar i { position: absolute; bottom: -1px; width: 2px; height: 5px; background: #cfcfcf; pointer-events: none; }
+  #said { min-height: 18px; margin-top: 8px; color: var(--soft); font-size: 13px; }
+  #looks:not(:empty) { margin-top: 8px; }
+  #looks span { display: inline-flex; } #looks button:first-child { border-radius: 4px 0 0 4px; } #looks button:last-child { border-radius: 0 4px 4px 0; border-left: 0; padding: 5px 8px; }
+  button[aria-pressed=true] { background: #e6e6e6; color: #222; border-color: #e6e6e6; }
+  @media (max-width: 820px) { body { grid-template-columns: 1fr; grid-template-rows: 44vh 1fr; } aside { border-left: 0; } }
+</style>
+<div id="stage">
+  <canvas id="c"></canvas>
+  <div id="cut" hidden></div><div class="tag" id="tagGame" hidden>In the game now</div><div class="tag" id="tagYours" hidden>Yours</div>
+  <div id="loading">Growing the grass. The first time takes a few seconds.</div>
+  <div id="views"></div><div id="trouble" hidden></div>
+</div>
+<aside>
+  <header>
+    <h1>Grass editor</h1>
+    <p>You are setting the lawn. Park, meadow and woods grass follow it: use the buttons to see them. The small tick under a slider is the game's setting now.</p>
+    <div class="row" id="kinds" role="group" aria-label="Which grass to look at"></div>
+    <div class="row" style="margin-top:8px"><input type="text" id="name" placeholder="Name this look" aria-label="Name this look" maxlength="40"><button id="keep">Keep it</button><button id="reset">Reset all</button></div>
+    <div class="row" id="looks"></div>
+    <div id="said" role="status"></div>
+  </header>
+  <div id="controls"></div>
+</aside>
+<script type="importmap">{"imports":{"three":"/three.module.min.js"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { createGrassStrands, SWARD, GRASS_LOOK, lookColour } from "/grass-strands.mjs";
+const $ = (id) => document.getElementById(id);
+const trouble = (text) => { $("trouble").hidden = false; $("trouble").textContent = text; };
+const data = await (await fetch("/data")).json();
+const VIEW = [
+  { key: "split", label: "Game now against yours", low: "all yours", high: "all the game's", min: 0, max: 1, step: 0.005, game: 0 },
+  { key: "sun", label: "Sun height", low: "low", high: "overhead", min: 8, max: 88, step: 1, game: 46 },
+  { key: "side", label: "Sun direction", low: "left", high: "right", min: -180, max: 180, step: 1, game: -120 },
+  { key: "cloud", label: "Shade", low: "full sun", high: "all shade", min: 0, max: 1, step: 0.01, game: 0 },
+  { key: "expose", label: "Picture brightness", low: "dark", high: "bright", min: 0.4, max: 1.8, step: 0.01, game: 1 },
+  { key: "high", label: "Eye height (m)", low: "ground", high: "up in the air", min: 0.15, max: 10, step: 0.05, game: 1.65 },
+  { key: "tilt", label: "Look down", low: "ahead", high: "straight down", min: 0, max: 90, step: 0.5, game: 22 },
+  { key: "turn", label: "Look left or right", low: "left", high: "right", min: -180, max: 180, step: 1, game: -10 },
+  { key: "along", label: "Move along (m)", low: "back", high: "on", min: 0, max: 60, step: 0.1, game: 4 },
+  { key: "zoom", label: "Zoom", low: "wide", high: "close", min: 0.6, max: 5, step: 0.05, game: 1 },
+];
+const SPOTS = {
+  "Standing": { high: 1.65, tilt: 22, turn: -10, zoom: 1 }, "Across the lawn": { high: 1.65, tilt: 8, turn: -4, zoom: 1 },
+  "At your feet": { high: 1.6, tilt: 66, turn: -10, zoom: 1.2 }, "Down in it": { high: 0.25, tilt: 14, turn: -8, zoom: 1.2 }, "From above": { high: 6, tilt: 88, turn: 0, zoom: 1 },
+};
+const KINDS = { lawn: "Lawn (you set this)", park: "Park", meadow: "Meadow", forest: "Woods" };
+let kind = "lawn";
+const now = Object.fromEntries(data.sliders.map((s) => [s.key, s.game])), view = Object.fromEntries(VIEW.map((s) => [s.key, s.game]));
+const took = (values, target, defs) => { for (const s of defs) if (Number.isFinite(values?.[s.key])) target[s.key] = Math.min(s.max, Math.max(s.min, values[s.key])); };
+let looks = data.looks;
+took(looks.current?.values, now, data.sliders);
+try { took(JSON.parse(localStorage.getItem("grass-view")), view, VIEW); } catch {}
+
+// ---- the picture: the game's own grass, its numbers as uniforms, beside a strip of sidewalk
+const uniforms = Object.fromEntries(Object.keys(GRASS_LOOK).map((k) => [k, { value: GRASS_LOOK[k] }]));
+let renderer; try { renderer = new THREE.WebGLRenderer({ canvas: $("c"), antialias: true, preserveDrawingBuffer: true }); } catch (e) { trouble("This browser cannot draw the picture (WebGL 2 is needed)."); throw e; }
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.autoClear = false;
+renderer.debug.onShaderError = (gl, p, vs, fs) => trouble("The grass could not be drawn:\n" + (gl.getShaderInfoLog(vs) || "") + (gl.getShaderInfoLog(fs) || ""));
+const scene = new THREE.Scene(), air = new THREE.Color(0x5f7fa6); scene.background = air; scene.fog = new THREE.Fog(air, 40, 95);
+const sky = new THREE.HemisphereLight(0xdfe9f5, 0x6a6258, 1.1), sun = new THREE.DirectionalLight(0xfff1dc, 2.6); scene.add(sky, sun, sun.target);
+const REACH = 100, flat = new THREE.MeshStandardMaterial({ roughness: 0.97 }), field = new THREE.Mesh(new THREE.PlaneGeometry(REACH, REACH).rotateX(-Math.PI / 2), flat); field.position.set(-REACH / 2, -0.004, 0);
+const stone = new THREE.TextureLoader().load("/walk.jpg", () => redraw()); stone.wrapS = stone.wrapT = THREE.RepeatWrapping; stone.repeat.set(4 / 2.45, REACH / 2.45); stone.colorSpace = THREE.SRGBColorSpace; stone.anisotropy = 8;
+const walk = new THREE.Mesh(new THREE.PlaneGeometry(4, REACH).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: stone, roughness: 0.88, color: new THREE.Color(1.5, 1.52, 1.72) })); walk.position.set(2, 0.02, 0);
+const edge = new THREE.Mesh(new THREE.PlaneGeometry(REACH, 0.03).rotateY(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x6b655c, roughness: 0.9 })); edge.position.set(0, 0.005, 0);
+scene.add(field, walk, edge);
+let ready = false;
+const grass = createGrassStrands(THREE, { parent: scene, live: uniforms, picture: "/tufts.png", sample: (x, z) => (x < -0.03 && Math.abs(z) < REACH / 2 ? { y: 0, ...SWARD[kind] } : null) });
+// (So that the game's own setting is the colour an Unreal photo of a sunlit lawn has, (118, 147, 57), and the
+// walk beside it the owner's sidewalk's: this page's plain light is not Unreal's sky.)
+const LIGHT = { much: 2.6, sun: [1.057, 0.819, 0.267], stone: [0.546, 0.586, 1.073] };
+const camera = new THREE.PerspectiveCamera(50, 1, 0.04, 200);
+const FAR = [0.070, 0.119, 0.034];   // the lawn's own mean, where strands give way to a flat picture
+function draw() {
+  asked = false;
+  const c = $("c"), W = Math.max(1, c.clientWidth), H = Math.max(1, c.clientHeight), rad = Math.PI / 180;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.setSize(W, H, false);
+  camera.aspect = W / H; camera.fov = 2 * Math.atan(0.52 / view.zoom) / rad; camera.updateProjectionMatrix();
+  camera.position.set(-1.2, view.high, 20 - view.along); camera.rotation.set(-view.tilt * rad, -view.turn * rad, 0, "YXZ"); camera.updateMatrixWorld();
+  const e = view.sun * rad, s = view.side * rad;
+  sun.position.set(Math.sin(s) * Math.cos(e), Math.sin(e), -Math.cos(s) * Math.cos(e)).multiplyScalar(50); sun.intensity = 2.6 * (1 - view.cloud); sky.intensity = 1.1 + 0.5 * view.cloud;
+  renderer.toneMappingExposure = view.expose * LIGHT.much; sun.color.setRGB(...LIGHT.sun); walk.material.color.setRGB(...LIGHT.stone);
+  grass.update(camera.position.x, camera.position.z, view.high);
+  renderer.setScissorTest(true); const cut = Math.round(view.split * W);
+  for (const [look, x, w] of [[GRASS_LOOK, 0, cut], [now, cut, W - cut]]) if (w > 0) {
+    for (const k of Object.keys(uniforms)) uniforms[k].value = look[k];
+    flat.color.setRGB(...lookColour(FAR, look), THREE.LinearSRGBColorSpace);
+    renderer.setScissor(x, 0, w, H); renderer.clear(); renderer.render(scene, camera);
+  }
+  const x = view.split * 100 + "%", cutting = view.split > 0.005 && view.split < 0.995;
+  for (const id of ["cut", "tagGame", "tagYours"]) { $(id).style.left = x; $(id).hidden = !cutting; }
+  if (settle > 0) { settle -= 1; redraw(false); }
+}
+// (The ground is read a little a frame, so a move is followed by a few frames more; then nothing is drawn till the next.)
+let asked = false, settle = 0;
+function redraw(more = true) { if (more) settle = 40; if (!asked) { asked = true; requestAnimationFrame(draw); } }
+new ResizeObserver(() => redraw()).observe($("stage"));
+
+// ---- keeping it
+const said = (t) => { $("said").textContent = t; };
+async function send(body) {
+  try {
+    const r = await fetch("/look", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) throw 0; looks = await r.json(); return true;
+  } catch { said("Not saved: the editor's little server has stopped. Ask Claude to start it again."); return false; }
+}
+let wait;
+const saveSoon = () => { clearTimeout(wait); wait = setTimeout(async () => { if (await send({ name: "current", values: now })) said("Saved. Tell Claude “put this look in the game” when you like it."); }, 400); };
+const viewSoon = () => { try { localStorage.setItem("grass-view", JSON.stringify(view)); } catch {} };
+
+// ---- the sliders
+const redo = [];
+const show = (v, s) => s.step >= 1 ? v.toFixed(0) : v.toFixed(s.step >= 0.05 ? 2 : s.step >= 0.005 && s.step !== 0.002 ? 2 + (s.step < 0.01 ? 1 : 0) : 3);
+function slider(s, target, changed) {
+  const box = document.createElement("div"); box.className = "s";
+  box.innerHTML = `<label for="k-${s.key}"><span></span><output></output></label><div class="bar"><input type="range" id="k-${s.key}" min="${s.min}" max="${s.max}" step="${s.step}"><i></i></div><div class="ends"><span></span><span></span></div>`;
+  const input = box.querySelector("input"), out = box.querySelector("output"), ends = box.querySelectorAll(".ends span"), share = (s.game - s.min) / (s.max - s.min);
+  box.querySelector("label span").textContent = s.label; ends[0].textContent = s.low; ends[1].textContent = s.high;
+  box.querySelector("i").style.left = `calc(${share * 100}% + ${(8 - 16 * share).toFixed(1)}px)`;
+  const put = () => { input.value = target[s.key]; out.textContent = show(target[s.key], s); box.classList.toggle("moved", Math.abs(target[s.key] - s.game) > s.step / 2); };
+  input.addEventListener("input", () => { target[s.key] = +input.value; put(); redraw(); changed(s); });
+  input.title = "Double-click for the game's setting"; input.addEventListener("dblclick", () => { target[s.key] = s.game; put(); redraw(); changed(s); });
+  redo.push(put); put(); return box;
+}
+function group(name, defs, target, changed) {
+  const sec = document.createElement("section"), head = document.createElement("div"); head.className = "head";
+  const h = document.createElement("h2"); h.textContent = name; head.append(h);
+  const back = document.createElement("button"); back.textContent = "Reset"; back.setAttribute("aria-label", `Reset ${name}`);
+  back.onclick = () => { for (const s of defs) target[s.key] = s.game; refresh(); changed(); }; head.append(back);
+  sec.append(head, ...defs.map((s) => slider(s, target, changed)));
+  $("controls").append(sec);
+}
+const refresh = () => { redo.forEach((f) => f()); redraw(); listLooks(); };
+group("Compare", VIEW.slice(0, 1), view, viewSoon);
+for (const name of new Set(data.sliders.map((s) => s.group))) group(name, data.sliders.filter((s) => s.group === name), now, saveSoon);
+group("Your view (not saved in the look)", VIEW.slice(1), view, viewSoon);
+function listLooks() {
+  $("looks").replaceChildren(...Object.keys(looks).filter((n) => n !== "current").map((n) => {
+    const s = document.createElement("span"), go = document.createElement("button"), x = document.createElement("button");
+    go.textContent = n; x.textContent = "×"; x.setAttribute("aria-label", `Remove ${n}`);
+    go.onclick = () => { for (const d of data.sliders) now[d.key] = d.game; took(looks[n].values, now, data.sliders); refresh(); saveSoon(); };
+    x.onclick = async () => { if (await send({ name: n, values: null })) listLooks(); }; s.append(go, x); return s;
+  }));
+}
+$("keep").onclick = async () => {
+  const n = $("name").value.trim() || `Look ${Object.keys(looks).filter((k) => k !== "current").length + 1}`;
+  if (n === "current") return said("Pick another name.");
+  if (await send({ name: n, values: now })) { $("name").value = ""; said(`Kept as “${n}”.`); listLooks(); }
+};
+$("reset").onclick = () => { for (const s of data.sliders) now[s.key] = s.game; refresh(); saveSoon(); };
+for (const [n, v] of Object.entries(SPOTS)) { const b = document.createElement("button"); b.textContent = n; b.onclick = () => { Object.assign(view, v); refresh(); viewSoon(); }; $("views").append(b); }
+
+// Drag to look round, wheel to go along.
+let held = null; const stage = $("stage"), clampTo = (k, v) => { const s = VIEW.find((d) => d.key === k); view[k] = Math.min(s.max, Math.max(s.min, v)); };
+stage.addEventListener("pointerdown", (e) => { if (e.target.tagName === "BUTTON") return; held = [e.clientX, e.clientY]; stage.setPointerCapture(e.pointerId); });
+stage.addEventListener("pointermove", (e) => { if (!held) return; clampTo("turn", view.turn - (e.clientX - held[0]) * 0.15 / view.zoom); clampTo("tilt", view.tilt - (e.clientY - held[1]) * 0.12 / view.zoom); held = [e.clientX, e.clientY]; refresh(); viewSoon(); });
+for (const t of ["pointerup", "pointercancel"]) stage.addEventListener(t, () => { held = null; });
+stage.addEventListener("wheel", (e) => { e.preventDefault(); clampTo("along", view.along - e.deltaY * 0.006); refresh(); viewSoon(); }, { passive: false });
+for (const [k, said] of Object.entries(KINDS)) {
+  const b = document.createElement("button"); b.textContent = said; b.dataset.kind = k;
+  b.onclick = () => { kind = k; for (const o of $("kinds").children) o.setAttribute("aria-pressed", o.dataset.kind === k); grass.invalidate(); redraw(); }; b.setAttribute("aria-pressed", k === kind); $("kinds").append(b);
+}
+if (!data.scanned) said("The game's scanned grass is not on this Mac: this is the stand-in grass.");
+listLooks(); redraw(); setTimeout(() => { redraw(); $("loading").remove(); }, 900);
+window.grassEditor = { LIGHT, now, view, refresh, draw, renderer, sliders: data.sliders };
+</script>
+</html>

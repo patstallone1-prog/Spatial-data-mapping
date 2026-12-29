@@ -488,10 +488,16 @@ bool FKerbsideDoorsOpen::RunTest(const FString& Parameters)
         const FVector End = FRotator(0.f, -ImportYaw, 0.f).RotateVector(FVector(100.0, 0.0, 0.0));
         TestTrue(TEXT("Shut, along the wall"), AKerbsideDoors::LeafAt(Leaf, Into, 0.f, ImportYaw).TransformPosition(End).Equals(FVector(100.0, 290.0, 30.0), .1));
         TestTrue(TEXT("Open, into the house"), AKerbsideDoors::LeafAt(Leaf, Into, 90.f, ImportYaw).TransformPosition(End).Equals(FVector(190.0, 200.0, 30.0), .1));
+        TestTrue(TEXT("Opened from inside, out over the step"), AKerbsideDoors::LeafAt(Leaf, Into, -90.f, ImportYaw).TransformPosition(End).Equals(FVector(10.0, 200.0, 30.0), .1));
     }
+    FKerbsideDoor Front; Front.At = FVector(100.0, 245.0, 30.0); Front.Into = Into;
+    TestEqual(TEXT("From the street it turns in"), UKerbsideDoorways::SideFor(Front, FVector2D(20.0, 245.0)), 1.f);
+    TestEqual(TEXT("From inside it turns out"), UKerbsideDoorways::SideFor(Front, FVector2D(180.0, 245.0)), -1.f);
+    TestTrue(TEXT("Going out, it is never where you stand"), UKerbsideDoorways::LeafCm(Leaf, -90.f, FVector2D(160.0, 245.0)) > 60.f && UKerbsideDoorways::LeafCm(Leaf, 45.f, FVector2D(160.0, 245.0)) < 25.f);
     FKerbsideDoorLeaf Glass = Leaf;
     Glass.bSliding = true; Glass.Scale = 1.f;
     TestTrue(TEXT("A sliding leaf goes along the front"), AKerbsideDoors::LeafAt(Glass, Into, 85.f, 0.f).GetLocation().Equals(FVector(107.0, 120.0, 30.0), .1));
+    TestTrue(TEXT("The same from inside"), AKerbsideDoors::LeafAt(Glass, Into, -85.f, 0.f).GetLocation().Equals(FVector(107.0, 120.0, 30.0), .1));
 
     // The way up to a floor over the pavement: from the ground a metre out to the floor inside.
     FKerbsideDoor Raised;

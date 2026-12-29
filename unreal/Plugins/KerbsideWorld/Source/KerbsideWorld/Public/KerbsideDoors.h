@@ -97,7 +97,7 @@ public:
 
 /**
  * Who opens the doors: Enter at one (AKerbsideWalker::UseVehicle, a car nearer than it first), as on
- * the page. It opens once the rooms behind it are in, swings into the house, is not shut on anybody,
+ * the page. It opens once the rooms behind it are in, swings away from you (in from the street, out from inside), is not shut on anybody,
  * and shuts by itself behind you. Also the one lamp in the room you are in (module 24 indoorLight).
  */
 UCLASS()
@@ -130,6 +130,8 @@ public:
     TMap<FString, FString> ShopsShut;
     /** A leaf's next angle, on its way open or shut (degrees). */
     static float Turn(float Angle, bool bOpen, float Dt, float OpenDegrees, float PerSecond);
+    /** Which way a door opened from ``From`` turns: 1 into the house, -1 out, always away from who opens it. */
+    static float SideFor(const FKerbsideDoor& Door, const FVector2D& From);
     /** How far (cm) ``At`` is from a leaf open ``AngleDegrees``, on the ground. */
     static float LeafCm(const FKerbsideDoorLeaf& Leaf, float AngleDegrees, const FVector2D& At);
     /** Whether an open door shuts by itself: nobody by it, for long enough. */
@@ -145,7 +147,7 @@ private:
     {
         TWeakObjectPtr<AKerbsideDoors> Tile;
         int32 Door = INDEX_NONE;
-        float Angle = 0.f, Alone = 0.f, Waited = 0.f;
+        float Angle = 0.f, Alone = 0.f, Waited = 0.f, Side = 1.f;   // (Side: 1 into the house, -1 out over the step)
         bool bOpen = true;
         TArray<TWeakObjectPtr<UStaticMeshComponent>> Leaves;
         TWeakObjectPtr<UBoxComponent> Ramp;
