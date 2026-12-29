@@ -1,5 +1,6 @@
 #include "KerbsideRoomSolids.h"
 
+#include "KerbsideDoors.h"
 #include "PhysicsEngine/BodySetup.h"
 
 UKerbsideSolidsComponent::UKerbsideSolidsComponent(const FObjectInitializer& ObjectInitializer)
@@ -65,4 +66,26 @@ int32 AKerbsideRoomSolids::AddBuilding(const TArray<float>& Boxes, float YawDegr
     One->RegisterComponent();
     Buildings.Add(One);
     return Boxes.Num() / 6;
+}
+
+bool AKerbsideRoomSolids::JudgeDoor(AKerbsideDoors* Doors, FVector At, FName State, FVector Ramp, bool& bChanged)
+{
+    bChanged = false;
+    if (!Doors) return false;
+    FKerbsideDoor* Found = nullptr;
+    double Near = 20.0;
+    for (FKerbsideDoor& One : Doors->Doors)
+    {
+        const double Off = FVector::Dist(One.At, At);
+        if (Off < Near) { Near = Off; Found = &One; }
+    }
+    if (!Found) return false;
+    if (Found->State != State || !Found->Ramp.Equals(Ramp, 1.0))
+    {
+        Doors->Modify();
+        Found->State = State;
+        Found->Ramp = Ramp;
+        bChanged = true;
+    }
+    return true;
 }

@@ -5,6 +5,7 @@
 #include "GameFramework/Actor.h"
 #include "KerbsideRoomSolids.generated.h"
 
+class AKerbsideDoors;
 class UBodySetup;
 
 /**
@@ -42,4 +43,7 @@ public:
 
     /** One building's: six numbers a box, as UKerbsideSolidsComponent has them. Returns how many boxes. */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Rooms") int32 AddBuilding(const TArray<float>& Boxes, float YawDegrees);
+
+    /** A hung door judged again: the one of Doors within 20 cm of At given its state and ramp. Whether there was one, and it changed. */
+    UFUNCTION(BlueprintCallable, Category="Kerbside|Rooms") static bool JudgeDoor(AKerbsideDoors* Doors, FVector At, FName State, FVector Ramp, bool& bChanged);
 };
