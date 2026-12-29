@@ -40,7 +40,8 @@ the frame.
 Found while checking the rest. `wheelRig` read the size of each wheel by itself. Three of the pickup's
 read their rims, 26 cm of a 41 cm tyre, so a few shards turned about a point low in the wheel while the
 tyre stood still; the box truck's read 35 cm of 43. A car's tyres are one size, so it is now read from all
-its wheels at once (`tyreRadii`), and an axle's two wheels share their width and their line. Where no size
+its wheels at once (`tyreRadii`), and a wheel whose foot reads much narrower than its twin's takes the
+twin's width and place. Where no size
 stands out (the sports car, whose body is as dense as its tyres) each wheel is read as before.
 
 Left: the box truck's front left tyre shares corners with the wing over it in the model, so its rim turns
@@ -49,7 +50,8 @@ and its tyre does not. It is plain black, and does not show.
 ## Importing only some models
 
 `KERBSIDE_ONLY_MODELS=jeep,bike,promaster` with `live_city_setup.py` imports those alone; the others keep
-the meshes they have, and all the settings are written.
+the meshes they have, and all the settings are written. `KERBSIDE_REPO` names the tree the game runs its
+server from, where that is not the one imported from.
 
 Tests: `tests/unreal_vehicle_parts.test.mjs`, `tests/test_unreal_live_city.py`,
 `tests/city_car_models.test.mjs`.

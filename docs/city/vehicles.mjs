@@ -669,12 +669,12 @@ export function wheelRig(parts) {
       discs = discs.map((d) => (d.radius > r * 1.15 ? { ...d, cy: d.cy - d.radius + r, radius: r } : d));
     }
   }
-  // The two wheels of an axle are as wide as each other: a foot with corners down one edge alone read
-  // the box truck's front left as its rim, and its tyre stood still round it.
+  // The two wheels of an axle are as wide as each other and on one line: a foot with corners down one
+  // edge alone read the box truck's front left as its rim, 6 cm ahead of the other. It takes the
+  // other's width and place.
   discs = discs.map((d) => {
     const twin = discs.find((o) => Math.sign(o.x0 + o.x1) !== Math.sign(d.x0 + d.x1) && Math.abs(o.cz - d.cz) < 0.2);
-    // (And on one line: where it goes by the better foot of the two.)
-    return twin ? { ...d, x0: Math.min(d.x0, -twin.x1), x1: Math.max(d.x1, -twin.x0), cz: twin.x1 - twin.x0 > (d.x1 - d.x0) * 1.5 ? twin.cz : d.cz } : d;
+    return twin && twin.x1 - twin.x0 > (d.x1 - d.x0) * 1.5 ? { ...d, x0: -twin.x1, x1: -twin.x0, cz: twin.cz } : d;
   });
   const zs = discs.map((d) => d.cz), mid = (Math.min(...zs) + Math.max(...zs)) / 2;
   const front = discs.filter((d) => d.cz < mid), rear = discs.filter((d) => d.cz >= mid);

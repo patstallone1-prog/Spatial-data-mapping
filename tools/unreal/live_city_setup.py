@@ -205,7 +205,9 @@ def managed(text: str, block: str) -> str:
 
 def repo_for(project_dir: Path, root: Path = ROOT) -> str | None:
     """The repository the sidecar is launched from, when the plugin cannot find it by itself (it
-    looks two folders above the project): None when it can."""
+    looks two folders above the project): None when it can. KERBSIDE_REPO names another than this one:
+    a few vehicles are imported from a work tree, and the game goes on running the one it had."""
+    root = Path(os.environ.get("KERBSIDE_REPO") or root)
     parents = Path(project_dir).resolve().parents
     if len(parents) > 1 and (parents[1] / SIDECAR).exists():
         return None
