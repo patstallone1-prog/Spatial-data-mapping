@@ -131,6 +131,11 @@ float AKerbsideCar::TurnRate(float Speed, float Steer, float WheelbaseCm)
     return FMath::Clamp(Rate, -Most, Most);
 }
 
+FVector AKerbsideCar::GetVelocity() const
+{
+    return Body ? Body->GetComponentVelocity() : FVector::ZeroVector;
+}
+
 void AKerbsideCar::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
