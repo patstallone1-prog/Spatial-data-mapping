@@ -104,6 +104,12 @@ public:
 
     /** How far under its zero a body's shoes reach (cm): it is stood that much higher. */
     static float SoleCm(const class USkeletalMesh* Body);
+    /** The height a body stands at, from the ground under its middle and its two feet (cm). Pure. */
+    static float StandsAt(float Middle, float Left, float Right);
+    /** How far behind a view that follows at ``Rate`` (a second) still is, after ``Moved`` in ``Dt``: the same whatever the frames' lengths. Pure. */
+    static FVector Behind(const FVector& Was, const FVector& Moved, float Dt, float Rate);
+    /** The body put on what is under it, after each frame's walk (UKerbsideMovement). */
+    void SetOnGround(float DeltaSeconds);
     /** Wear roster entry Index; false if it is missing or will not load. */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Character") bool WearCharacter(int32 Index);
     /** Stood at ``At`` (its height looked for) facing ``Yaw``, once there is ground there: the walker
@@ -178,9 +184,13 @@ public:
     static float LookWay(float Forward, float Right, float ViewYaw) { return FRotator::NormalizeAxis(ViewYaw + FMath::RadiansToDegrees(FMath::Atan2(Right, Forward))); }
     /** Turning to a way ``Delta`` degrees off at ``Speed`` (m/s): how far this ``Dt``, and the share of the pace kept. Pure. */
     static FVector2D TurnTo(float Delta, float Speed, float Dt);
-    /** The app's paces (module 22 avatarMoveSpeed): a walk is 0.75 of the sprint's 5.36 m/s. */
-    static constexpr float SprintCmPerSecond = 536.f;
-    static constexpr float WalkCmPerSecond = 402.f;
+    /** The app's paces (module 22 avatarMoveSpeed): a walk is 0.75 of the sprint's 4.29 m/s. */
+    static constexpr float SprintCmPerSecond = 429.f;
+    static constexpr float WalkCmPerSecond = 322.f;
+    /** What a "next" file asks (WaitsForNext): the tour's file and where its pictures go. Pure. */
+    static bool ReadNext(const FString& Text, FString& OutTour, FString& OutShots);
+    /** The pace asked for: nobody runs indoors (the owner, 28 December 2026). */
+    static constexpr float PaceFor(bool bRunning, bool bInside) { return bRunning && !bInside ? SprintCmPerSecond : WalkCmPerSecond; }
     /**
      * How grippy the ground is underfoot scales how hard the walker can turn and stop:
      * CharacterMovement's own ground friction ignores the surface, so a soaked painted line would
@@ -209,6 +219,14 @@ private:
     void UseVehicle();
     void Steer(float DeltaSeconds);
     void KeepOnGround(float DeltaSeconds);
+    /** How far the body is let down to the ground from where the engine carries it (cm), its place without that, what is left of a
+        step up or down it is still going through, and where it last stood. */
+    float SetDown = 0.f, WornZ = -87.5f, StepLeft = 0.f, StoodZ = 0.f;
+    FVector2D StoodAt = FVector2D::ZeroVector;
+    bool bStood = false;
+    /** The view, a little behind (Behind). */
+    void FollowView(float DeltaSeconds);
+    FVector FollowedAt = FVector::ZeroVector, ViewBehind = FVector::ZeroVector;
     void StartAtHome();
     /** The arrows' code (up up down down left right left right): off the ground to look at the city from above, and down again
      *  on what is under you. W A S D or the arrows the way you look, Space up, Ctrl down, Shift faster. Nothing is run into. */
@@ -259,7 +277,17 @@ private:
      * and GPU each took, and the memory left.
      */
     struct FTourStop { FString Name; FVector2D At = FVector2D::ZeroVector; float Yaw = 0.f, Pitch = -8.f, Arm = 342.f, Seconds = 8.f, Walk = 0.f, Enter = -1.f, Height = 0.f; bool bEntered = false, bStay = false; TArray<FString> Before; };
-    void LoadTour();
+    /** Your own body and all that is worn on it, not drawn to you (through the eyes; the view come in to the shoulder). */
+    void HideOwnBody(bool bHide);
+    void LoadTour(const FString& File);
+    /**
+     * -KerbsideNext=<dir>: with its pictures taken the game stays open for the next tour (tools/dev/open_game.mjs): it
+     * writes "done" there, and takes the tour named in "next" (the tour's file, then where its pictures go), or closes
+     * when there is a "close", or after two minutes with nobody.
+     */
+    bool WaitsForNext(float DeltaSeconds);
+    FString NextDir;
+    float NextWaited = 0.f;
     void TakeTour(float DeltaSeconds);
     TArray<FTourStop> Tour;
     float TourWalk = 0.f;

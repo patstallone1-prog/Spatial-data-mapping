@@ -204,7 +204,7 @@
   "surfaces": {
     "exact": {
       "road": "ground.road", "road_edge_underlay": "ground.road", "tunnel_road": "ground.road", "tunnel_floor": "ground.road", "parking_lot": "ground.road",
-      "parking_bays": "ground.road", "parking_aisle": "ground.road", "service_yard": "ground.road", "bridge": "ground.deck",
+      "parking_bays": "ground.paint", "parking_aisle": "ground.road", "service_yard": "ground.road", "bridge": "ground.deck",
       "marking": "ground.paint", "crossing": "ground.paint", "crossing_edges": "ground.paint", "tunnel_marking": "ground.paint",
       "court_line": "ground.paint", "bike": "ground.paint", "busway": "ground.paint", "furniture:road_legend": "ground.paint", "furniture:curb_zone": "ground.paint",
       "furniture:bus_zone": "ground.paint",

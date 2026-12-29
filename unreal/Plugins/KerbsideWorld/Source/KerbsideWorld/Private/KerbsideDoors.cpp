@@ -88,7 +88,7 @@ FTransform AKerbsideDoors::LeafAt(const FKerbsideDoorLeaf& Leaf, const FVector2D
     if (Leaf.bSliding)
     {
         // Along the front, behind the glass beside it (module 24 swingFrontLeaf).
-        const float Slid = FMath::Clamp(AngleDegrees / 80.f, 0.f, 1.f);
+        const float Slid = FMath::Clamp(FMath::Abs(AngleDegrees) / 80.f, 0.f, 1.f);
         At += FVector(-Way(Leaf.Yaw) * Slid * FMath::Max(0.f, Leaf.WidthCm - 10.f) + Into * FMath::Min(1.f, Slid * 6.f) * 7.0, 0.0);
     }
     else Yaw += Leaf.Swing * AngleDegrees;
@@ -165,6 +165,11 @@ float UKerbsideDoorways::Turn(float Angle, bool bOpen, float Dt, float Open, flo
     return FMath::Clamp(Angle + (bOpen ? 1.f : -1.f) * PerSecond * Dt, 0.f, Open);
 }
 
+float UKerbsideDoorways::SideFor(const FKerbsideDoor& Door, const FVector2D& From)
+{
+    return FVector2D::DotProduct(From - FVector2D(Door.At), Door.Into) > 0.0 ? -1.f : 1.f;
+}
+
 float UKerbsideDoorways::LeafCm(const FKerbsideDoorLeaf& Leaf, float AngleDegrees, const FVector2D& At)
 {
     const FVector2D From = At - FVector2D(Leaf.Hinge), Along = Way(Leaf.bSliding ? Leaf.Yaw : Leaf.Yaw + Leaf.Swing * AngleDegrees);
@@ -212,7 +217,7 @@ void UKerbsideDoorways::Hang(FMoving& M)
             for (int32 I = 0; I < Like->GetNumMaterials(); ++I) Hung->SetMaterial(I, Like->GetMaterial(I));
             // Nothing is stopped by a door that is open: not you, nor anyone going in with you.
             Hung->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-            Hung->SetWorldTransform(AKerbsideDoors::LeafAt(Leaf, Tile->Doors[M.Door].Into, M.Angle, Tile->ImportYaw));
+            Hung->SetWorldTransform(AKerbsideDoors::LeafAt(Leaf, Tile->Doors[M.Door].Into, M.Angle * M.Side, Tile->ImportYaw));
             Hung->RegisterComponent();
             M.Leaves.Add(Hung);
         }
@@ -261,9 +266,13 @@ bool UKerbsideDoorways::Use()
         Crime->Try(TEXT("door"), UKerbsideCrime::DoorId(Door), bShop ? TEXT("a shop") : TEXT("a home"), bShop ? TEXT("shop") : TEXT("home"), Door.At);
         return true;
     }
-    if (FMoving* M = Find(Tile, NearDoor)) { M->bOpen = !M->bOpen; M->Alone = 0.f; return true; }
+    // Away from whoever opens it: into the house from the street, out over the step from inside. (It only ever
+    // turned in, and swept through you on your way out: the owner, 28 December 2026.)
+    const APawn* Asker = GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr;
+    const float Side = Asker ? SideFor(Door, FVector2D(Asker->GetActorLocation())) : 1.f;
+    if (FMoving* M = Find(Tile, NearDoor)) { M->bOpen = !M->bOpen; M->Alone = 0.f; if (M->Angle < 2.f) M->Side = Side; return true; }
     FMoving New;
-    New.Tile = Tile; New.Door = NearDoor;
+    New.Tile = Tile; New.Door = NearDoor; New.Side = Side;
     Moving.Add(MoveTemp(New));
     return true;
 }
@@ -294,14 +303,14 @@ void UKerbsideDoorways::Tick(float Dt)
         const float Next = Turn(M.Angle, M.bOpen, Dt, OpenDegrees, DegreesPerSecond);
         // It stops against anyone in its way, and is no wall again on someone in the doorway.
         bool bMeets = false;
-        if (!M.bOpen) for (const FKerbsideDoorLeaf& Leaf : Door.Leaves) bMeets |= LeafCm(Leaf, Leaf.bSliding ? 0.f : Next, Here) < 46.f;
+        if (!M.bOpen) for (const FKerbsideDoorLeaf& Leaf : Door.Leaves) bMeets |= LeafCm(Leaf, Leaf.bSliding ? 0.f : Next * M.Side, Here) < 46.f;
         if (!bMeets && !FMath::IsNearlyEqual(Next, M.Angle))
         {
             M.Angle = Next;
             int32 K = 0;
             for (const FKerbsideDoorLeaf& Leaf : Door.Leaves)
                 for (int32 P = 0; P < Leaf.Parts.Num(); ++P, ++K)
-                    if (M.Leaves.IsValidIndex(K) && M.Leaves[K].IsValid()) M.Leaves[K]->SetWorldTransform(AKerbsideDoors::LeafAt(Leaf, Door.Into, M.Angle, Tile->ImportYaw));
+                    if (M.Leaves.IsValidIndex(K) && M.Leaves[K].IsValid()) M.Leaves[K]->SetWorldTransform(AKerbsideDoors::LeafAt(Leaf, Door.Into, M.Angle * M.Side, Tile->ImportYaw));
         }
         // Not across the view: a leaf the camera is up against is not drawn (module 24 clearLeafFromView).
         if (Player->PlayerCameraManager)
@@ -310,7 +319,7 @@ void UKerbsideDoorways::Tick(float Dt)
             int32 K = 0;
             for (const FKerbsideDoorLeaf& Leaf : Door.Leaves)
             {
-                const bool bClear = LeafCm(Leaf, M.Angle, FVector2D(Eye)) > 35.f;
+                const bool bClear = LeafCm(Leaf, M.Angle * M.Side, FVector2D(Eye)) > 35.f;
                 for (int32 P = 0; P < Leaf.Parts.Num(); ++P, ++K) if (M.Leaves.IsValidIndex(K) && M.Leaves[K].IsValid()) M.Leaves[K]->SetVisibility(bClear);
             }
         }

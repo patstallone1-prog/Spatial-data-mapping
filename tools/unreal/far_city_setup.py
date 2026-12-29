@@ -24,7 +24,12 @@ FOLDER = "/Game/KerbsideRuntime/FarCity"
 LABEL = "Kerbside far city"
 #: The Water plugin's own sea for far off.
 SEA_MATERIAL = "/Water/Materials/WaterSurface/Water_FarMesh"
-MADE, MADE_TAG = "1", "KerbsideMade"
+MADE, MADE_TAG = "2", "KerbsideMade"
+#: The far parks and yards are one green of the page's in the pieces' corners, brighter than any lawn here: drawn as the flat
+#: lawns of the built squares are (docs/191), which they meet at the edge of the city.
+GRASS_SHAPE = json.loads((Path(__file__).resolve().parent / "grass_shape.json").read_text())
+FAR_LAWN = tuple(round(m * s * GRASS_SHAPE["in_unreal"], 4) for m, s in zip(GRASS_SHAPE["lawn_mean"], GRASS_SHAPE["lawn_share"], strict=True))
+FAR_PLAIN = "return C.g > 1.5 * max(C.r, C.b) ? float3(%s, %s, %s) : C.rgb;" % FAR_LAWN
 
 
 def plan(manifest: dict, folder: Path) -> list[dict]:
@@ -83,6 +88,10 @@ def ensure_material(kind: str, folder: Path):
         picture.set_editor_property("texture", texture)
         source = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -350, 100)
         joined += [mel.connect_material_expressions(colour, "", source, "A"), mel.connect_material_expressions(picture, "RGB", source, "B")]
+    if kind == "far_plain":
+        import skins  # noqa: PLC0415 (needs the editor's unreal)
+        source = skins.custom(mat, FAR_PLAIN, ["C"], returns="3", at=(-350, 0), description="Kerbside far lawns")
+        joined.append(mel.connect_material_expressions(colour, "", source, "C"))
     rough = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -350, 350)
     rough.set_editor_property("r", 0.92)
     joined += [mel.connect_material_property(source, pin, unreal.MaterialProperty.MP_BASE_COLOR), mel.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)]

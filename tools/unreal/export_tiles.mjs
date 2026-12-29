@@ -52,7 +52,8 @@ import { liftCrown } from "./tree_crowns.mjs";
 import { cutByFrames, CUT, gridOf, ownersOf, placeIn } from "./pavement_squares.mjs";
 import { windowAudit, windowSources } from "./window_audit.mjs";
 import { cutDoorway, WALL, doorRow, doorState, frontLeaves, holdsYou, intoLeaf, splitLeaf, woodKey } from "./doors.mjs";
-import { cutGround, footprint, garageSlot } from "./house_ground.mjs";
+import { cutGround, housesToClear, squaresOver } from "./house_ground.mjs";
+import { cutAtCityEdge } from "./city_edge.mjs";
 import { DOOR_CLEAR_M, GARAGE } from "../../docs/garage-openings.mjs";
 import { checkDoors, settle } from "./check_doors.mjs";
 import { loadRules } from "../../docs/city/core.mjs";
@@ -81,7 +82,7 @@ const RESUME = process.argv.includes("--resume");
 const REGION = flag("--region", null);
 const GROUND_ONLY = process.argv.includes("--ground-only");
 //: What --ground-only writes besides the catalogue's ground and paint, and what it only reads.
-const GROUND_TOO = /^waterworks:(storm_drain|sewer_lid)/, GROUND_READS = /^(building|house_shell|hero:|garage)/;
+const GROUND_TOO = /^(waterworks:(storm_drain|sewer_lid)|fence:court)/, GROUND_READS = /^(building|house_shell|hero:|garage)/;
 //: --until <minutes>: no tile is begun after that long, and at most --most-mb of them are written.
 const UNTIL_MIN = Number(flag("--until", 1e9)), MOST_MB = Number(flag("--most-mb", 1e9));
 const WORLD = REGION ? `docs/app-regions/${REGION}` : "docs";
@@ -460,6 +461,20 @@ globalThis.__kerbsideCityGround = {
 //: Shells and rooms for the buildings whose middle is in the tiles asked for (all, without --only):
 //: the page's own buildHomeShell and buildInterior (generated plans, fitted plans, plain rooms; a
 //: shop keeps its shell, as on the street), waited for until every generated layout has arrived.
+//: The floors of the houses with rooms as last exported whole (house-floors.json), by tile, with the page's records.
+function floorsByTile(k) {
+  const { floors } = JSON.parse(readFileSync(new URL("./house-floors.json", import.meta.url), "utf8")), byTile = new Map();
+  let found = 0;
+  for (const e of k.footprintById.values()) {
+    const floor = floors[String(e.way.osm_id)];
+    if (floor === undefined) continue;
+    found += 1;
+    for (const key of squaresOver(e, TILE_M)) { if (!byTile.has(key)) byTile.set(key, []); byTile.get(key).push({ e, floor }); }
+  }
+  console.log(`house floors: ${found} of ${Object.keys(floors).length} houses found`);
+  if (!found && GROUND_ONLY) throw new Error("no house's floor is known: the ground would run through every room");
+  return byTile;
+}
 async function buildShells(k, only) {
   const R = globalThis.kerbsideRoomBuild;
   if (!R) return { stats: { skipped: "this page has no room builder" } };
@@ -782,6 +797,7 @@ async function main() {
   // (The shells first, so the blocks they stand in for are hidden before anything is cut; each
   // tile's rooms after, one tile at a time: roomsByTile.)
   const roomPlan = GROUND_ONLY || process.argv.includes("--no-rooms") ? null : await buildShells(k, ROOMS_AT ? new Set(ROOMS_AT.split(";")) : null);
+  const houseFloors = GROUND_ONLY || roomPlan ? floorsByTile(k) : null;
   let roomStats = roomPlan ? roomPlan.stats : { skipped: GROUND_ONLY ? "--ground-only" : "--no-rooms" };
   try { const b = globalThis.kerbsideIslandBuild?.(); if (b) console.log(`islands: ${b.islands.length}, abreast ${JSON.stringify(b.abreast)}`); } catch { /* (an older page) */ }
   try { const c = globalThis.kerbsideLitterCans?.(); if (c) console.log(`litter cans: ${JSON.stringify(c)}`); } catch { /* (an older page) */ }
@@ -834,7 +850,7 @@ async function main() {
     for (const t of JSON.parse(readFileSync(resolve(OUT, "manifest.partial.json"), "utf8")).tiles || []) if (existsSync(resolve(OUT, t.file))) done.add(`${t.ix}:${t.iz}`);
   }
   const m4 = new THREE.Matrix4();
-  let meshes = 0, triangles = 0, degenerateDropped = 0, coloursUnread = 0, crownsLifted = 0;
+  let meshes = 0, triangles = 0, degenerateDropped = 0, coloursUnread = 0, crownsLifted = 0, cityEdgeCuts = 0;
   // Each surface's depth order and how much of it faces up: which surfaces Unreal draws
   // through its ground virtual texture (ground_layers.mjs).
   const stats = new SurfaceStats();
@@ -883,7 +899,7 @@ async function main() {
     }
     // A sidewalk's squares (the page's shader cuts them, module 02 scoredColor): its triangles cut where
     // the squares' way changes, before its tile is chosen (pavement_squares.mjs).
-    const squares = squaresOf(material), drawn = triangleRange(geometry, g.getAttribute("position").count);
+    const squares = squaresOf(material), drawn = groundLike(surface) && only && !into ? edged(g, triangleRange(geometry, g.getAttribute("position").count)) : triangleRange(geometry, g.getAttribute("position").count);
     if (squares) cutSquares(g, drawn, squares, only && !into ? (x, z) => [[0, 0], [30, 0], [-30, 0], [0, 30], [0, -30]].some(([dx, dz]) => only.has(tileKey(x + dx, z + dz))) : null);
     const pos = g.getAttribute("position");
     const [start, end] = squares ? [0, pos.count] : drawn;
@@ -951,6 +967,24 @@ async function main() {
     }
     g.dispose();
     meshes += 1;
+  }
+
+  //: Ground cut where the city's squares stop (city_edge.mjs), in place: the triangles to draw, [start, end].
+  function edged(g, [start, end]) {
+    const names = ["position", ...Object.keys(g.attributes).filter((n) => n !== "position")], read = names.map((n) => g.getAttribute(n));
+    const cut = cutAtCityEdge((i) => read.flatMap((a) => Array.from({ length: a.itemSize }, (_, c) => a.getComponent(i, c))), start, end, TILE_M);
+    if (!cut) return [start, end];
+    const over = new Set(cut.over), count = end - start - over.size * 3 + cut.pieces.length;
+    let first = 0;
+    for (const [k, a] of read.entries()) {
+      const size = a.itemSize, arr = new Float32Array(count * size);
+      let o = 0;
+      for (let t = start; t < end; t += 3) if (!over.has(t)) for (let i = t; i < t + 3; i += 1) for (let c = 0; c < size; c += 1) arr[o++] = a.getComponent(i, c);
+      for (const p of cut.pieces) for (let c = 0; c < size; c += 1) arr[o++] = p[first + c];
+      g.setAttribute(names[k], new THREE.BufferAttribute(arr, size)); first += size;
+    }
+    cityEdgeCuts += 1;
+    return [0, count];
   }
 
   //: The native foliage material's inputs, per vertex (unreal/Content/README.md, Foliage):
@@ -1300,8 +1334,13 @@ async function main() {
   }
   //: The ground taken out of the tile's houses with rooms (house_ground.mjs): over their floors.
   function clearFloors(key, buckets) {
-    const houses = (roomPlan?.byTile?.get(key) || []).filter((e) => e.exportRooms && e.local).map((e) => ({ floor: Number(e.exportRooms.floor), ...footprint(e.local),
-      slots: (e.way.garages || []).map((g) => g._frame).filter((f) => f && f.depth > 0).map((f) => garageSlot(f, GARAGE.recess_m + DOOR_CLEAR_M)) })).filter((h) => h.pieces);
+    // (--ground-only builds no rooms: their floors are the ones a whole export wrote down, house_floors.py.
+    // Without them the walk and the yard ran on through every shop and home, over its floor, 2026-12-28.)
+    // (A house over the line to the next square is cleared in both; its rooms are the one's its middle is in.)
+    const built = (roomPlan?.byTile?.get(key) || []).map((e) => ({ e, floor: e.exportRooms?.floor })), own = new Set(built.map((r) => r.e));
+    const rows = [...built, ...(houseFloors?.get(key) || []).filter((r) => !own.has(r.e))];
+    const houses = housesToClear(rows.map(({ e, floor }) => ({ floor, ring: e.local, garages: (e.way.garages || []).map((g) => g._frame) })), GARAGE.recess_m + DOOR_CLEAR_M);
+    groundLayers.houses_cleared = (groundLayers.houses_cleared || 0) + houses.length;
     let n = 0;
     if (houses.length) for (const [matKey, bucket] of buckets) {
       if (bucket.inside || !GROUND_INDOORS.test(bucket.surface)) continue;
@@ -1434,7 +1473,7 @@ async function main() {
   manifest.rooms = roomStats;
   // What the surfaces are made of (skinOf), and how much of the world each covers.
   manifest.skins = Object.fromEntries(Object.entries(skins).sort().map(([id, spec]) => [id, { ...spec, triangles: skinTriangles.get(id) || 0 }]));
-  console.log(`skins: ${Object.keys(skins).length}; colours the page does not read: ${coloursUnread} meshes`);
+  console.log(`skins: ${Object.keys(skins).length}; colours the page does not read: ${coloursUnread} meshes; ground cut at the city's edge: ${cityEdgeCuts} meshes`);
   console.log(`rooms: ${JSON.stringify(roomStats)}; store files ${JSON.stringify(storeStats)}`);
   let mb = 0, tried = 0;
   for (const key of [...tiles.keys()].sort()) {

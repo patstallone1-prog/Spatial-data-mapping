@@ -1,7 +1,8 @@
+import { readFileSync, readdirSync } from "node:fs";
 // Every tree of a block side on one line, its place along the walk kept (docs/170).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CLEAR_PATH, blockSides, clearPathFlags, lineUp } from "../docs/sf-tree-placement.mjs";
+import { CLEAR_PATH, blockSides, clearPathFlags, kerbBulge, lineUp } from "../docs/sf-tree-placement.mjs";
 
 const row = (id, s, d, room = 3.6, w = 1.2192) => ({ id, s, d, w, l: w, room });
 
@@ -41,4 +42,21 @@ test("the ADA's 36 in, the city's 48 in and the 80 in of head room are told apar
   assert.deepEqual(clearPathFlags(1.0, 2.5), { path_m: 1, head_m: 2.5, ada: false, sf: true, head: false });
   assert.deepEqual(clearPathFlags(0.8, 1.9), { path_m: 0.8, head_m: 1.9, ada: true, sf: true, head: true });
   assert.equal(clearPathFlags(1.3).sf, false);
+});
+
+test("where the walk is built out into the road its trees are set back from the bulge's own kerb", () => {
+  // A bulge 2 m deep over 10 m of kerb, the street's line at nought.
+  const paved = (out, along) => out <= 2.001 && along >= -5 && along <= 5;
+  assert.equal(kerbBulge(paved), 2);
+  assert.equal(kerbBulge((out, along) => paved(out, along + 5.2)), 0, "an opening half off its end stays in the street's line");
+  assert.equal(kerbBulge(() => false), 0);
+  assert.equal(kerbBulge((out) => out > 1 && out < 3), 0, "an island out in the road is no bulge of the walk");
+  assert.equal(kerbBulge((out) => out <= 0.31), 0, "a kerb's lip is not one either");
+});
+
+test("a tree steps out only on a strip the corner's outline has left standing", () => {
+  const dir = new URL("../src/smc/renderer/page/module/", import.meta.url), of = (n) => readFileSync(new URL(readdirSync(dir).find((f) => f.startsWith(n)), dir), "utf8");
+  assert.match(of("18-"), /const onWalkBulge = [^\n]*!walkCutAway\(x, z\)/);
+  assert.match(of("19-"), /walkCutAway = streetGroundCleared = /);
+  assert.match(of("08-"), /let walkCutAway = \(\) => false;/);
 });

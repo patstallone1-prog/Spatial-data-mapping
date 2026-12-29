@@ -51,6 +51,9 @@ const MPH = 2.23694, round = (v, k = 100) => Math.round(v * k) / k + 0;
 //: many people and cars a step of the law looks at; how near someone must be to be punched (m).
 //: (Picked in a talk, the one you are talking with is hit from as far off as people stand to talk: a step in with the blow.)
 export const KEEP_MS = 1500, NOTE_MS = 9000, PUNCH_M = 1.35, TALK_PUNCH_M = 2.2;
+//: Words are played this much over what they come to beside the street's sounds, so that they are made out; how far off they
+//: are heard is as it was (docs/163).
+const SPEECH_OVER = 2;
 //: The volume, of ten notches (sound-levels.mjs).
 const VOLUME = 8, VOLUME_MOST = 10;
 //: Off this far below the street the courthouse stands, out of sight of it (m).
@@ -707,7 +710,7 @@ export class LivePlay {
     if (!this.about || Math.hypot(at.x - this.about.x, at.z - this.about.z) > 18) this.about = { x: at.x, z: at.z, shore: this.shoreAt(at), green: this.greenAt(at) };
     const inside = this.courtroom.active ? "court" : this.room;
     const state = { t, hour: this.hour, unread: this.unread, shore_m: this.about.shore, green: this.about.green, weather: { rain: W.rain ? 0.65 : 0, wind: 0.28 + 0.2 * Math.sin(t / 17) + 0.1 * Math.sin(t / 6.1), fog: W.fog || 0 },
-      you: { x: at.x, z: at.z, yaw: at.yaw, speed: P.speed || 0, on: inside ? "wood" : this.live.city.kerbside?.onRoad?.(at.x, at.z) === false && this.about.green > 0.7 ? "grass" : "concrete", air: false, swim: false, car: this.car.active ? { id: this.car.vehicle || "!car", model: this.car.model, speed: this.car.speed } : null, ride: this.riding || null, room: inside },
+      you: { x: at.x, z: at.z, yaw: at.yaw, speed: P.speed || 0, running: (P.speed || 0) > this.R.law.senses.noise.run_ms, on: inside ? "wood" : this.live.city.kerbside?.onRoad?.(at.x, at.z) === false && this.about.green > 0.7 ? "grass" : "concrete", air: false, swim: false, car: this.car.active ? { id: this.car.vehicle || "!car", model: this.car.model, speed: this.car.speed } : null, ride: this.riding || null, room: inside },
       vehicles: inside === "court" ? [] : this.shownVehicles.map((v) => ({ id: v.id, x: v.x, z: v.z, speed: Math.abs(v.speed || 0), model: v.model, siren: Boolean(v.siren), chase: Boolean(v.siren && v.speed > 14), parked: Boolean(v.parked), blocked: 0 })),
       dogs: [], people: this.people.filter((q) => !q.down).map((q) => ({ id: q.id, x: q.x, z: q.z, moving: q.moving, speed: q.speed })) };
     if (this.car.active && !state.vehicles.some((v) => v.id === state.you.car.id)) state.vehicles.push({ id: state.you.car.id, x: at.x, z: at.z, speed: Math.abs(this.car.speed), model: this.car.model, siren: false, parked: false, blocked: 0 });
@@ -756,7 +759,7 @@ export class LivePlay {
       health: this.self()?.vitals ? Math.round(this.self().vitals.health) : null, tired: this.tiring.shown(), notes: this.notes.filter((q) => now - q.t < NOTE_MS).map(({ n, text, again }) => ({ n, text, ...(again ? { again } : {}) })), line, hints,
       caption: this.caption ? { ...this.caption, ...(this.exhibit ? { exhibit: this.exhibit.title } : {}) } : null, moment: m ? { n: m.n, kind: m.kind, title: m.title, lines: m.lines } : null,
       // (What each officer makes of you, for the script that leads a picture tour. Never on the screen.)
-      ...(process.env.KERBSIDE_SENSES_SHOW ? { senses: this.police.minds() } : {}), crime: this.crime.snapshot(), work: this.crime.work.snapshot(), boxes: this.boxes || [], court: this.court, sounds: this.heard, say: this.says.filter((s) => now - s.t < KEEP_MS).map((s) => ({ n: s.n, key: s.key, pack: s.pack, offset: s.offset, length: round(s.length / (s.rate || 1), 1000), x: round(s.x), z: round(s.z), gain: round(gainOf(notchesOf(levelAt(s.db, Math.hypot(s.x - this.at.x, s.z - this.at.z)), this.volume)), 1000), stop: Boolean(s.stop) })) };
+      ...(process.env.KERBSIDE_SENSES_SHOW ? { senses: this.police.minds() } : {}), crime: this.crime.snapshot(), work: this.crime.work.snapshot(), boxes: this.boxes || [], court: this.court, sounds: this.heard, say: this.says.filter((s) => now - s.t < KEEP_MS).map((s) => ({ n: s.n, key: s.key, pack: s.pack, offset: s.offset, length: round(s.length / (s.rate || 1), 1000), x: round(s.x), z: round(s.z), gain: round(Math.min(1, SPEECH_OVER * gainOf(notchesOf(levelAt(s.db, Math.hypot(s.x - this.at.x, s.z - this.at.z)), this.volume))), 1000), stop: Boolean(s.stop) })) };
   }
 }
 //: Whether two cars' bodies meet (each a box {x, z, yaw}, its length and width): by the axes of both.

@@ -14,12 +14,12 @@ function body(stamina = R.vitals.start.stamina) {
 }
 test("a sprint costs what the web's does, and run out you go at its slower share and cannot sprint", async () => {
   const b = body(), lasts = (R.vitals.start.stamina - S.low) / S.sprint_per_second;
-  await b.go(5.36, lasts - 5); assert.equal(b.T.shown().spent, false); assert.equal(b.T.shown().slow, 1);
+  await b.go(4.29, lasts - 5); assert.equal(b.T.shown().spent, false); assert.equal(b.T.shown().slow, 1);
   const before = b.T.shown().stamina; assert.ok(before > S.low && before < S.low + 5, `seen coming: ${before}`);
-  await b.go(5.36, 10); assert.deepEqual([b.T.shown().spent, b.T.shown().slow], [true, S.slow_factor]); assert.ok(b.sent.every(([k]) => k === "exert"));
+  await b.go(4.29, 10); assert.deepEqual([b.T.shown().spent, b.T.shown().slow], [true, S.slow_factor]); assert.ok(b.sent.every(([k]) => k === "exert"));
 });
 test("a walk costs nothing; nor does being driven, held, carried or set down", async () => {
-  for (const [v, more] of [[4.02, {}], [12, { free: false }], [5.36, { free: false }], [5.36, { moved: 400 }]]) { const b = body(); await b.go(v, 30, more); assert.equal(b.T.shown().stamina, R.vitals.start.stamina, `${v} ${JSON.stringify(more)}`); }
+  for (const [v, more] of [[3.22, {}], [12, { free: false }], [4.29, { free: false }], [4.29, { moved: 400 }]]) { const b = body(); await b.go(v, 30, more); assert.equal(b.T.shown().stamina, R.vitals.start.stamina, `${v} ${JSON.stringify(more)}`); }
 });
 test("fed again you run again; nobody there says nothing", async () => {
   const b = body(S.low - 5); assert.equal(b.T.shown().spent, true); b.p.vitals.stamina += R.items.sandwich.use.stamina; assert.equal(b.T.shown().spent, false);

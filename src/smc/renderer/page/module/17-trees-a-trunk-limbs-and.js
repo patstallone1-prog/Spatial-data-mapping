@@ -1103,6 +1103,8 @@ const FENCE_LOOKS_LIB = await import(sharedAsset("fence-looks.mjs")).catch(() =>
 //: The basketball courts' painted concrete, weathered (docs/court-surface.mjs, docs/180).
 const COURT_SURFACE_LIB = await import(sharedAsset("court-surface.mjs")).catch(() => null);
 //: The baskets as they are built (docs/city/hoops/hardware.mjs).
+//: Where a fence's ways in go (docs/108): a court's are chosen by the same rule as a yard's.
+const COURT_GATE_LIB = await import(sharedAsset("property-fences.mjs")).catch(() => null);
 const COURT_HOOP_LIB = await import(sharedAsset("city/hoops/hardware.mjs")).catch(() => null);
 const courtWorn = (material, line = false) => (COURT_SURFACE_LIB && !HEADSET && globalThis.__kerbsideCourtWeather !== false
   ? patchMaterial(material, line ? "kbCourtLineWear" : "kbCourtWear", COURT_SURFACE_LIB.courtWeather(THREE, { url: sharedAsset, line })) : material);
@@ -2375,6 +2377,32 @@ function courtInFencedYard(ring) {
   const [lon, lat] = ringCentroid(ring), [x, y] = xy(lon, lat);
   return FENCED_YARDS.some((yard) => pointInRing(x, -y, yard));
 }
+//: A court's ways in: a gate standing open in its fence, not only a mapped path that happens to
+//: cross it -- most courts were a cage with no way in (the owner, 2026-12-28). One to each run of
+//: fence round it, another past ``between_m``; by the nearest path or walk, clear of corners and never
+//: behind a basket. ``leaf_deg``: how far its leaf stands open, inward, out of the walk.
+const COURT_GATE = { w: 1.5, h: 2.35, between_m: 90, apart_m: 25, hoop_clear_m: 2.6, near_m: 14, leaf_deg: 105, bar_m: 0.05 };
+const courtGateStats = { gates: 0, list: [] };
+window.kerbsideCourtGates = () => courtGateStats;
+function courtGates(ring, hoops) {
+  if (!COURT_GATE_LIB || ring.length < 2) return [];
+  const G = COURT_GATE, whole = Math.hypot(ring[0][0] - ring.at(-1)[0], ring[0][1] - ring.at(-1)[1]) < 0.3;
+  const score = (x, z, ux, uz) => {
+    if (hoops.some(({ support, at }) => { const [hx, hz] = support || at; return Math.hypot(hx - x, hz - z) < G.hoop_clear_m; })) return -Infinity;
+    let v = 0, walls = 0;
+    for (const side of [1, -1]) {
+      const px = (d) => x - uz * side * d, pz = (d) => z + ux * side * d;
+      if (buildingAt(px(1), pz(1)) || buildingAt(px(2), pz(2))) walls += 1;
+      if (insideCarriageway(px(1.2), pz(1.2), 0)) return -Infinity;
+      if (nearestFenceLine(px(1.2), pz(1.2), 0.8)) v -= 4;      // (another fence stands right before it)
+      for (let d = 1; d <= G.near_m; d += 1) if (pathTreadAt(px(d), pz(d)) || parkPavementAt(px(d), pz(d)) || pavementSurfaceAt(px(d), pz(d)) !== null) { v = Math.max(v, 4 - d / 4); break; }
+    }
+    return walls ? -Infinity : v;
+  };
+  const run = { points: ring, whole };
+  const gates = COURT_GATE_LIB.placeGates([run], { score, rules: { walk_w: G.w, corner_m: 1.2, least_fence_m: 12, max_between_m: G.between_m, min_apart_m: G.apart_m } });
+  return COURT_GATE_LIB.cutGates(run, gates).openings;
+}
 function buildCourts(ground) {
   const courts = ground.courts || [];
   // A block of adjoining courts is one pad with one fence round it, not a fenced island per
@@ -2656,7 +2684,8 @@ function buildCourts(ground) {
   const fenceIndices = [];
   const courtFenceSink = { positions: fencePositions, uvs: fenceUvs, indices: fenceIndices };
   const fencePosts = [];
-  const fenceRails = [], fenceJoints = new Map();
+  const fenceRails = [], fenceJoints = new Map(), fenceBars = [], courtGateList = [];
+  courtGateStats.gates = 0; courtGateStats.list.length = 0;
   courtFenceStats.fenced = courtFenceStats.in_yards = 0;
   for (const [pitchIndex, pitch] of pitches.entries()) {
     const style = COURT_STYLE[pitch.s];
@@ -2673,6 +2702,13 @@ function buildCourts(ground) {
     // dividers), as tall as the taller of the two; courts of one sport share open run-off.
     const runs = [...(pitch.fence_runs ? pitch.fence_runs.map(r=>[r.p,style.fence]) : [[pitch.p, style.fence]]), ...(pitch.dividers || []).map((d) => [d.p,
       Math.max(...d.s.map((s) => (COURT_STYLE[s] || COURT_STYLE[`${s}_half`] || style).fence || style.fence))])];
+    // Its gates first, noted, so that no fence -- its own or a neighbour's -- is laid across one.
+    const gates = HEADSET ? [] : runs.slice(0, runs.length - (pitch.dividers || []).length).flatMap(([p, h]) => {
+      const ring = p.map(([lon, lat]) => { const [x, y] = xy(lon, lat); return [x, -y]; });
+      // (Not in a stub of two points between other fences.)
+      return ring.length < 3 && pitch.fence_runs?.length > 1 ? [] : courtGates(ring, hoops).map((o) => ({ ...o, h, ring }));
+    });
+    for (const o of gates) { noteFenceGate(o.a[0], o.a[1], o.b[0], o.b[1]); courtGateList.push(o); }
     for (const [ring, h] of runs) for (let i = 0; i < ring.length - 1; i += 1) {
       const [sx, sy] = xy(ring[i][0], ring[i][1]);
       const [ex, ey] = xy(ring[i + 1][0], ring[i + 1][1]);
@@ -2703,8 +2739,29 @@ function buildCourts(ground) {
       }
     }
   }
+  // Each gate: a post either side to the fence's top, a rail across over head height with the wire
+  // carried on above it, and the leaf in its own frame, standing open into the court.
+  for (const o of courtGateList) {
+    const G = COURT_GATE, ux = (o.b[0] - o.a[0]) / o.w, uz = (o.b[1] - o.a[1]) / o.w, h = Math.min(G.h, o.h - 0.3);
+    const lift = (x, z) => groundLiftAt(x, z) + COURT_Y, foot = Math.max(lift(...o.a), lift(...o.b));
+    for (const [x, z] of [o.a, o.b]) fencePosts.push([x, z, o.h + 0.05]);
+    const V = (x, y, z) => new THREE.Vector3(x, y, z), bar = (p, q) => fenceBars.push([p, q]);
+    bar(V(o.a[0], foot + h, o.a[1]), V(o.b[0], foot + h, o.b[1])); bar(V(o.a[0], foot + o.h, o.a[1]), V(o.b[0], foot + o.h, o.b[1]));
+    const sheet = (p, q, y0, y1) => { const base = fencePositions.length / 3, l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      fencePositions.push(p[0], y0, p[1], p[0], y1, p[1], q[0], y0, q[1], q[0], y1, q[1]); fenceUvs.push(0, 0, 0, (y1 - y0) / .6, l / .6, 0, l / .6, (y1 - y0) / .6); fenceIndices.push(base, base + 2, base + 3, base, base + 3, base + 1); };
+    sheet(o.a, o.b, foot + h, foot + o.h);
+    // Hinged at a; swung to whichever side the court is on.
+    const mx = (o.a[0] + o.b[0]) / 2, mz = (o.a[1] + o.b[1]) / 2, side = pointInRing(mx - uz * 0.6, mz + ux * 0.6, o.ring) ? 1 : -1, t = G.leaf_deg * Math.PI / 180;
+    const lx = ux * Math.cos(t) - side * uz * Math.sin(t), lz = uz * Math.cos(t) + side * ux * Math.sin(t), l = o.w - 0.12;
+    const p = [o.a[0] + lx * 0.06, o.a[1] + lz * 0.06], q = [p[0] + lx * l, p[1] + lz * l], y0 = Math.max(lift(...p), lift(...q)) + 0.06, y1 = y0 + h - 0.12;
+    sheet(p, q, y0, y1);
+    bar(V(p[0], y0, p[1]), V(p[0], y1, p[1])); bar(V(q[0], y0, q[1]), V(q[0], y1, q[1]));
+    for (const y of [y0, (y0 + y1) / 2, y1]) bar(V(p[0], y, p[1]), V(q[0], y, q[1]));
+    courtGateStats.gates += 1; courtGateStats.list.push([+mx.toFixed(2), +mz.toFixed(2)]);
+  }
   typeof fenceOwnedBy === "function" && fenceOwnedBy(null);
   if(!HEADSET)fencePosts.push(...fenceJoints.values());
+  fenceRails.push(...fenceBars);
   if(fenceRails.length) {
     const rails=new THREE.InstancedMesh(new THREE.CylinderGeometry(.026,.026,1,6),
       new THREE.MeshStandardMaterial({color:0x8d9498,roughness:.5,metalness:.55}),fenceRails.length);
@@ -2741,6 +2798,7 @@ function buildCourts(ground) {
       post.setMatrixAt(i, dummy.matrix);
     });
     post.instanceMatrix.needsUpdate = true;
+    post.userData.surface = "fence:court";
     groups.ground.add(post);
   }
 }

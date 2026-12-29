@@ -204,6 +204,21 @@ export function lineUp(rows, { keep = 0.4572, clear = CLEAR_PATH.sf_m, widths = 
   return { d, w: best.w, l: Math.max(l, best.w), narrow: rows.filter((r) => Number.isFinite(r.room) && r.room - (d + best.w / 2) < clear - 1e-6).map((r) => r.id) };
 }
 
+//: How far past the street's own kerb line the walk is carried where it widens into the road (a
+//: bulb-out, a bus bulb), abreast of an opening ``l`` long: the kerb a tree there is set back from is
+//: the bulge's, not the straight line behind it. ``paved(out, along)``: whether the widened walk is
+//: laid ``out`` metres past the line. Nought where it does not begin at the line, or does not run the
+//: opening's whole length: a tree half on a bulge stays in the street's line.
+export function kerbBulge(paved, l = 1.2, { most = 5, step = 0.1, least = 0.5 } = {}) {
+  let depth = Infinity;
+  for (const along of [0, -l / 2, l / 2]) {
+    let v = 0;
+    while (v < most && paved(v + step, along)) v += step;
+    depth = Math.min(depth, v);
+  }
+  return depth >= least ? Math.round(depth * 100) / 100 : 0;
+}
+
 //: Trees by a kerb into the sides of blocks. ``trees``: [{ x, z, nx, nz (away from the road), street }].
 //: Two stand in one row when they are on one street, on the same side of it, no more than ``far``
 //: metres apart along it, and ``broken(a, b)`` (a junction between them) says no. Returns lists of

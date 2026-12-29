@@ -91,3 +91,126 @@ int32 UKerbsideMeshCuts::TakeOut(UStaticMesh* Mesh, const TArray<FVector>& Middl
     return 0;
 #endif
 }
+
+#if WITH_EDITOR
+namespace
+{
+    struct FLevel { TArray<FTriangleID> Triangles; double Area = 0., Largest = 0.; FVector3f Inside; FBox2f Box = FBox2f(ForceInit); float Z = 0.f; FVector4f Colour; };
+
+    /** A mesh's level sheets, the same ones in the same order each time it is asked, and every level triangle there is. */
+    TArray<FLevel> LevelsOf(const FMeshDescription& Of, float LeastM2, TArray<FTriangleID>& Flat)
+    {
+        const FStaticMeshConstAttributes Has(Of);
+        const TVertexAttributesConstRef<FVector3f> Points = Has.GetVertexPositions();
+        const TVertexInstanceAttributesConstRef<FVector4f> Colours = Has.GetVertexInstanceColors();
+        TMap<FIntVector4, int32> Known;
+        TArray<int32> Root;
+        const auto RootOf = [&Root](int32 N) { while (Root[N] != N) { Root[N] = Root[Root[N]]; N = Root[N]; } return N; };
+        TArray<TPair<FTriangleID, int32>> Of1;
+        for (const FTriangleID T : Of.Triangles().GetElementIDs())
+        {
+            const TArrayView<const FVertexID> V = Of.GetTriangleVertices(T);
+            const FVector3f A = Points[V[0]], B = Points[V[1]], C = Points[V[2]];
+            if (FMath::Max3(A.Z, B.Z, C.Z) - FMath::Min3(A.Z, B.Z, C.Z) > .1f) continue;
+            const float Cross = (B.X - A.X) * (C.Y - A.Y) - (B.Y - A.Y) * (C.X - A.X);
+            if (FMath::Abs(Cross) < .02f) continue;
+            Flat.Add(T);
+            int32 First = INDEX_NONE;
+            for (const FVector3f& P : {A, B, C})
+            {
+                const FIntVector4 Key(FMath::RoundToInt(P.X * 2.f), FMath::RoundToInt(P.Y * 2.f), FMath::RoundToInt(P.Z * 2.f), Cross < 0.f ? 1 : 0);      // (its two faces are two sheets)
+                int32* Had = Known.Find(Key);
+                const int32 N = Had ? *Had : Root.Add(Root.Num());
+                if (!Had) Known.Add(Key, N);
+                if (First == INDEX_NONE) First = N; else Root[RootOf(N)] = RootOf(First);
+            }
+            Of1.Emplace(T, First);
+        }
+        TMap<int32, int32> Place;
+        TArray<FLevel> All;
+        for (const TPair<FTriangleID, int32>& One : Of1)
+        {
+            const int32 R = RootOf(One.Value);
+            int32* At = Place.Find(R);
+            FLevel& L = All[At ? *At : Place.Add(R, All.AddDefaulted())];
+            const TArrayView<const FVertexID> V = Of.GetTriangleVertices(One.Key);
+            const FVector3f A = Points[V[0]], B = Points[V[1]], C = Points[V[2]];
+            const double Cross = (double(B.X) - A.X) * (double(C.Y) - A.Y) - (double(B.Y) - A.Y) * (double(C.X) - A.X), Area = FMath::Abs(Cross) / 2.;
+            L.Triangles.Add(One.Key); L.Area += Area;
+            for (const FVector3f& P : {A, B, C}) L.Box += FVector2f(P.X, P.Y);
+            if (Area > L.Largest) { L.Largest = Area; L.Inside = (A + B + C) / 3.f; L.Z = A.Z; L.Colour = Colours[Of.GetTriangleVertexInstances(One.Key)[0]]; }
+        }
+        All.RemoveAll([LeastM2](const FLevel& L) { return L.Area < LeastM2 * 1.0e4; });
+        return All;
+    }
+}
+#endif
+
+void UKerbsideMeshCuts::Levels(UStaticMesh* Mesh, float LeastM2, TArray<float>& OutM2, TArray<float>& OutHeights, TArray<bool>& OutTop, TArray<FLinearColor>& OutColours, TArray<FVector2D>& OutMiddles)
+{
+    OutM2.Reset(); OutHeights.Reset(); OutTop.Reset(); OutColours.Reset(); OutMiddles.Reset();
+#if WITH_EDITOR
+    const FMeshDescription* Of = Mesh ? Mesh->GetMeshDescription(0) : nullptr;
+    if (!Of) return;
+    TArray<FTriangleID> Flat;
+    const TVertexAttributesConstRef<FVector3f> Points = FStaticMeshConstAttributes(*Of).GetVertexPositions();
+    for (const FLevel& L : LevelsOf(*Of, LeastM2, Flat))
+    {
+        bool bTop = true;
+        for (const FTriangleID T : Flat)
+        {
+            const TArrayView<const FVertexID> V = Of->GetTriangleVertices(T);
+            const FVector3f A = Points[V[0]], B = Points[V[1]], C = Points[V[2]];
+            if (A.Z <= L.Z + 1.f) continue;
+            const auto Side = [&L](const FVector3f& P, const FVector3f& Q) { return (double(Q.X) - P.X) * (double(L.Inside.Y) - P.Y) - (double(Q.Y) - P.Y) * (double(L.Inside.X) - P.X); };
+            const double S = Side(A, B), U = Side(B, C), W = Side(C, A);
+            if ((S >= 0. && U >= 0. && W >= 0.) || (S <= 0. && U <= 0. && W <= 0.)) { bTop = false; break; }
+        }
+        OutM2.Add(float(L.Area / 1.0e4)); OutHeights.Add(L.Z); OutTop.Add(bTop); OutColours.Add(FLinearColor(L.Colour.X, L.Colour.Y, L.Colour.Z, L.Colour.W)); OutMiddles.Add(FVector2D(L.Box.GetCenter()));
+    }
+#endif
+}
+
+int32 UKerbsideMeshCuts::LetDown(UStaticMesh* Mesh, float LeastM2, const TArray<int32>& Which, const TArray<float>& Cm)
+{
+#if WITH_EDITOR
+    FMeshDescription* Of = Mesh ? Mesh->GetMeshDescription(0) : nullptr;
+    if (!Of || Which.IsEmpty() || Which.Num() != Cm.Num()) return 0;
+    TArray<FTriangleID> Flat;
+    const TArray<FLevel> All = LevelsOf(*Of, LeastM2, Flat);
+    const TVertexAttributesRef<FVector3f> Points = FStaticMeshAttributes(*Of).GetVertexPositions();
+    const auto KeyOf = [](const FVector3f& P) { return FIntVector(FMath::RoundToInt(P.X * 5.f), FMath::RoundToInt(P.Y * 5.f), FMath::RoundToInt(P.Z * 5.f)); };
+    TMap<FIntVector, float> Places;
+    for (int32 I = 0; I < Which.Num(); ++I)
+        if (All.IsValidIndex(Which[I]))
+            for (const FTriangleID T : All[Which[I]].Triangles)
+                for (const FVertexID V : Of->GetTriangleVertices(T)) Places.Add(KeyOf(Points[V]), Cm[I]);
+    TArray<TPair<FVertexID, float>> Corners;
+    for (const FVertexID V : Of->Vertices().GetElementIDs())
+        if (const float* Down = Places.Find(KeyOf(Points[V]))) Corners.Emplace(V, *Down);
+    if (Corners.IsEmpty()) return 0;
+    Mesh->Modify();
+    for (const TPair<FVertexID, float>& One : Corners) Points[One.Key] = Points[One.Key] - FVector3f(0.f, 0.f, One.Value);
+    Mesh->CommitMeshDescription(0);
+    Mesh->Build(true);
+    Mesh->PostEditChange();
+    Mesh->MarkPackageDirty();
+    return Corners.Num();
+#else
+    return 0;
+#endif
+}
+
+FString UKerbsideMeshCuts::MadeOf(const UStaticMesh* Mesh)
+{
+    FString Said;
+#if WITH_EDITOR
+    if (!Mesh) return Said;
+    for (const FStaticMaterial& Slot : Mesh->GetStaticMaterials())
+        Said += FString::Printf(TEXT("%s=%s;"), *Slot.MaterialSlotName.ToString(), *GetPathNameSafe(Slot.MaterialInterface));
+    for (int32 I = 0; I < Mesh->GetNumSourceModels(); ++I)
+        Said += FString::Printf(TEXT("lod%d field %.3f;"), I, Mesh->GetSourceModel(I).BuildSettings.DistanceFieldResolutionScale);
+    Said += FString::Printf(TEXT("field %d"), Mesh->bGenerateMeshDistanceField ? 1 : 0);
+#endif
+    return Said;
+}

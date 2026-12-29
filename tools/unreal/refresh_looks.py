@@ -10,6 +10,9 @@ picture, gets its relief over that picture's mean. The grass fields keep their s
 In the editor, headless, with KERBSIDE_REFRESH one of:
     looks   the instances named in KERBSIDE_LOOKS (a JSON list), else every one of the old masters'
     flags   the masters marked for instanced meshes (a refresh made before this was in surfaces_setup.py)
+    wire    the chain link's looks given its own material (surfaces_setup.py WIRE), known by the pictures its tiles' materials hold
+    sward   the grass's look (docs/grass-strands.mjs GRASS_LOOK, through grass_shape.json) in the material already made,
+            the flat lawns (ground_setup.py LAWN_GAIN) and the parks of the city beyond the edge
     grass   the fields of KERBSIDE_LEVEL, from KERBSIDE_SODS (rekind_sods.py's folder), and its plain walls (``plain``)
 """
 
@@ -113,6 +116,32 @@ def looks() -> dict:
     return counts
 
 
+def wire() -> dict:
+    """Every look holding the chain link's picture moved onto the wire's own master: the fences wear them already."""
+    import surfaces_setup as surfaces
+    from ground_setup import picture_of
+    mel, lib = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary
+    known = unreal.AssetRegistryHelpers.get_asset_registry()
+    tiles = [a for a in known.get_assets_by_path("/Game/KerbsideRuntime/Tiles", recursive=True)
+             if "/Materials/" in str(a.package_name) and surfaces.WIRE_SURFACE.match(str(a.asset_name))]
+    pictures = {p.get_path_name() for a in tiles if (p := picture_of(a.get_asset()))}
+    master, moved, folder = surfaces.wire_master(), [], f"{surfaces.FOLDER}/Looks"
+    if not pictures:
+        raise RuntimeError("no chain link's picture was found")
+    for path in lib.list_assets(folder, recursive=False):
+        name = path.rsplit("/", 1)[1].split(".")[0]
+        if not name.startswith("MI_KerbsideSkinCut"):
+            continue
+        mi = lib.load_asset(path)
+        picture = surfaces._values(mi, "texture_parameter_values").get("Picture")
+        if picture is None or picture.get_path_name() not in pictures:
+            continue
+        mel.set_material_instance_parent(mi, master)
+        lib.save_loaded_asset(mi, only_if_is_dirty=False)
+        moved.append(name)
+    return {"wire_materials": len(tiles), "pictures": sorted(pictures), "moved": moved}
+
+
 def flags() -> dict:
     """The new masters marked for every kind of mesh they are drawn on (a game draws an unmarked one grey)."""
     import material_flags
@@ -130,6 +159,36 @@ def flags() -> dict:
         unreal.EditorAssetLibrary.save_loaded_asset(grass_, only_if_is_dirty=False)
     grass_setup.kept_whole(unreal.EditorAssetLibrary.load_asset(f"{grass_setup.FOLDER}/{grass_setup.PICTURE}"))
     return {p.rsplit("/", 1)[1]: material_flags.mark(unreal.EditorAssetLibrary.load_asset(p), material_flags.usages_for(p)) for p in paths}
+
+
+def sward() -> dict:
+    import grass_setup
+    import ground_setup
+    mel, lib, done = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, {"nodes": 0, "lawns": 0}
+    mat = lib.load_asset(f"{grass_setup.FOLDER}/{grass_setup.MATERIAL}")
+    colour = mel.get_material_property_input_node(mat, unreal.MaterialProperty.MP_BASE_COLOR)
+    blade = mel.get_material_property_input_node(mat, unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+    for node, code in ((colour, grass_setup.GRASS_COLOUR), (blade, grass_setup.GRASS_WPO)):
+        if not isinstance(node, unreal.MaterialExpressionCustom):
+            raise RuntimeError("the grass's shader is not where it was put")
+        if str(node.get_editor_property("code")) != code:
+            node.set_editor_property("code", code)
+            done["nodes"] += 1
+    if done["nodes"]:
+        mel.recompile_material(mat)
+        lib.save_loaded_asset(mat, only_if_is_dirty=False)
+    for path in lib.list_assets(f"{ground_setup.FOLDER}/Pictured", recursive=False):
+        name = path.rsplit("/", 1)[1].split(".")[0]
+        if not name.endswith("_lawn") or "kx_" not in name:
+            continue
+        mi = lib.load_asset(path)
+        mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(*ground_setup.LAWN_GAIN[ground_setup.painted_before(name)], 1))
+        mel.update_material_instance(mi)
+        lib.save_loaded_asset(mi, only_if_is_dirty=False)
+        done["lawns"] += 1
+    import far_city_setup
+    far_city_setup.ensure_material("far_plain", None)
+    return done
 
 
 def plain(actors) -> dict:
@@ -211,4 +270,4 @@ def grass() -> dict:
 
 if __name__ == "__main__" and unreal is not None:
     what = os.environ["KERBSIDE_REFRESH"]
-    unreal.log_warning(f"KERBSIDE REFRESHED {what} {json.dumps({'looks': looks, 'grass': grass, 'flags': flags}[what]())}")
+    unreal.log_warning(f"KERBSIDE REFRESHED {what} {json.dumps({'looks': looks, 'grass': grass, 'flags': flags, 'sward': sward, 'wire': wire}[what]())}")

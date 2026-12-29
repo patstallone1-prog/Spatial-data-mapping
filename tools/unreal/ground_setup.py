@@ -8,7 +8,7 @@ needs for them, once, under /Game/KerbsideRuntime/Ground, and dresses each city 
 * ``RVT_KerbsideGroundRanked`` (the paint: its colour, facing, roughness and how much of it there
   is) and ``RVT_KerbsideGroundHeight`` (the height of the ground it lies on), and one volume of each
   over the city, always loaded;
-* ``M_KerbsidePaint6``: paint (and a crossing's pads, set flush in their ramps) writes itself into
+* ``M_KerbsidePaint7``: paint (and a crossing's pads, set flush in their ramps) writes itself into
   them in the page's depth order, and is never drawn as a mesh of its own;
 * ``M_KerbsideGround7``: ground draws its own colour, and over it the paint the textures hold
   wherever it faces up at the height that paint lies at. Kerb faces, a deck over a painted road and
@@ -31,9 +31,11 @@ Run from setup_world.py. KERBSIDE_GROUND_RVT=0 imports without it (as before).
 
 from __future__ import annotations
 
+import json
 import math
 import os
 import re
+from pathlib import Path
 
 import skins
 import surfaces_setup
@@ -51,7 +53,7 @@ RVT_HEIGHT = "RVT_KerbsideGroundHeight"
 # 5: asphalt, concrete and paint as light as they are. 6: the textures are paint over nothing.
 # 7: the walks' cracks and weather, and their squares from two sets of uvs.)
 GROUND_MASTER = "M_KerbsideGround7"
-PAINT_MASTER = "M_KerbsidePaint6"
+PAINT_MASTER = "M_KerbsidePaint7"
 #: How much paint a texel holds, in the colour texture's specular: paint writes 1 by its opacity over
 #: what the engine clears an empty texel to (FClearValueBinding::DefaultNormal8Bit; its colour is 0,
 #: so what is read is the paint's colour already times its share).
@@ -254,6 +256,7 @@ return C;
 NEAR_KINDS = {
     "asphalt": ("asphalt", 3.2, (0.471, 0.471, 0.471), 1.0, 0.9),
     "road-paint": ("asphalt", 3.2, (0.471, 0.471, 0.471), 0.3, 0.45),
+    "road-paint-fine": ("asphalt", 3.2, (0.471, 0.471, 0.471), 0.3, 0.45),
     "concrete": ("concrete", 2.4, (0.566, 0.532, 0.451), 1.0, 0.6),
     "soil": ("soil", 2.0, (0.308, 0.302, 0.295), 0.9, 0.8),
     "lawn": ("lawn", 2.0, (0.419, 0.413, 0.400), 0.55, 0.5),
@@ -267,13 +270,14 @@ SQUARES_NEAR = ("concrete", 2.45, (0.566, 0.532, 0.451), 1.15, 0.65)
 SQUARES_ROUGHNESS = 0.87
 #: What a kind draws finer than its photograph (the masters' ``Finish``): asphalt its stones; on
 #: the paint master, a line its flakes, a crossing pad its domes.
-FINISH = {"asphalt": 1.0, "road-paint": 1.0, "tactile": 2.0}
+#: (1.25: a line worn less than half as far, PAINT_HLSL: small paint has to stay readable.)
+FINISH = {"asphalt": 1.0, "road-paint": 1.0, "road-paint-fine": 1.25, "tactile": 2.0}
 #: ... and the gutter strip's coarse concrete (GRAIN_HLSL).
 COARSE_FINISH = 3.0
 #: What the page's colour is times, and what is added, to be as light as the thing is: the page's
 #: asphalt gives back 0.2% of the light and its paint 85%, right under its own lamps; under a real
 #: sky the road was a black hole beside a white walk. (Street asphalt about 6%, worn paint 65%.)
-ALBEDO = {"asphalt": (1.0, (0.050, 0.049, 0.047)), "road-paint": (0.76, (0.0, 0.0, 0.0))}
+ALBEDO = {"asphalt": (1.0, (0.050, 0.049, 0.047)), "road-paint": (0.76, (0.0, 0.0, 0.0)), "road-paint-fine": (0.76, (0.0, 0.0, 0.0))}
 #: The pour of a kerb, a ramp's lip and a median: the page draws them in the walk's middle grey ("lip",
 #: module 02 scoredColor) over a canvas of nearly this darkness, so what comes out with the tile is
 #: the canvas. Laid as it came they were less than half as light as the walk, and green under a blue
@@ -291,7 +295,9 @@ COARSE_SHARE = 0.33
 COARSE_GAIN = tuple(round(g * COARSE_SHARE / (c / 255) ** 2.2, 2) for g, c in zip(POUR_GAIN, COARSE_TINT, strict=True))
 #: Which kind a surface the exporter names is (first match of a prefix wins; none: no photo).
 NEAR_OF = (
-    ("tactile", "tactile"), ("crossing", "road-paint"), ("marking", "road-paint"), ("bus_zone", "road-paint"),
+    ("tactile", "tactile"), ("crossing", "road-paint"), ("marking", "road-paint"), ("tunnel_marking", "road-paint"),
+    ("bus_zone:border", "road-paint-fine"), ("bus_zone:pad", "concrete"), ("bus_zone", "road-paint"), ("bike", "road-paint"), ("busway", "road-paint"),
+    ("furniture:road_legend", "road-paint-fine"), ("furniture:bus_zone", "road-paint-fine"), ("parking_bays", "road-paint-fine"),
     ("road", "asphalt"), ("parking_lot", "asphalt"), ("inferred:asphalt", "asphalt"), ("service_yard", "asphalt"),
     ("driveway", "concrete"), ("walk", "concrete"), ("front_walk", "concrete"), ("kerb", "concrete"),
     ("curb", "concrete"), ("inferred:paving", "concrete"), ("waterworks:gutter", "concrete"), ("median", "concrete"),
@@ -412,7 +418,7 @@ if (Finish < 0.5) return Base;
 if (Finish < 1.5) {
   float close = 1.0 - smoothstep(0.006, 0.02, px);
   float zone = kb.N(p * 0.31 + 2.3) * 0.55 + kb.N(p * 0.93 + 8.1) * 0.3 + kb.N(p * 2.7 + 1.7) * 0.15;
-  float worn = smoothstep(0.38, 0.86, zone);
+  float worn = smoothstep(0.38, 0.86, zone) * (Finish > 1.1 ? 0.45 : 1.0);
   float2 q = p * 38.0 + float2(kb.N(p * 11.0), kb.N(p * 11.0 + 5.3)) * 1.6;
   float3 flake = kb.Stones(q), big = kb.Stones(q * 0.32 + 31.0), bit = kb.Stones(q * 3.4 + 13.0);
   float gone = max(step(lerp(0.985, 0.32, worn), flake.z), step(lerp(1.2, 0.55, worn), big.z) * step(0.25, flake.z));
@@ -682,6 +688,27 @@ def ensure_textures(side_cm: float | None) -> dict:
 
 
 GRAIN_NOTE, PAINT_NOTE = "Kerbside near photograph and relief", "Kerbside paint and pads"
+
+
+#: The lawns' own pictures (kx_<hash>) that the page painted before the owner chose the grass's look (GRASS_LOOK, docs/191):
+#: laid here with the change that lookColour would make of them. Every later one has it in the picture. A look
+#: changed again: the pictures made in between are added, with a share of their own.
+LAWN_BEFORE = frozenset((
+    "00eb8dcf4ce93de8", "02beeca9fe95ba21", "03eb0f22a1080a11", "0653e33992c550e2", "12b65a9fe216fe44",
+    "1d475888d3b68ae2", "3de0d957d9c581be", "49d60165369bcf01", "4e104d77b9562b35", "5294bd56c28bba5a",
+    "544b72f00eab1bb1", "561107e847de06eb", "62bdaff4beab8374", "63295763bbd015d4", "782d967391fdaff9",
+    "9ea2e8665f8c5f73", "a13164e3ea01e9bf", "ade5beccb470f001", "b58925c0caf51e51", "c0f73032d71f963b",
+    "da5f923b049d8654", "ef08d7adc3c9bf9b", "f595b858a687e879", "fbb381e7f2494580",
+))
+GRASS_SHAPE = json.loads((Path(__file__).resolve().parent / "grass_shape.json").read_text())
+#: (What a flat lawn's picture is times: one from before, and one that has the look in it.)
+LAWN_GAIN = {True: tuple(s * GRASS_SHAPE["in_unreal"] for s in GRASS_SHAPE["lawn_share"]), False: (GRASS_SHAPE["in_unreal"],) * 3}
+
+
+def painted_before(name: str) -> bool:
+    """Whether a look or picture of this name is a lawn painted before GRASS_LOOK was the owner's."""
+    found = re.search(r"kx_([0-9a-f]{16})", name)
+    return bool(found and found[1] in LAWN_BEFORE)
 
 
 def renewed(mat, wanted: dict[str, str]):
@@ -1054,15 +1081,22 @@ class Ground:
                 component, [self.textures["colour"], self.textures["height"]], False, priority):
             raise RuntimeError(f"RVT setup failed for {component.get_name()}")
         master = self.ground if layer == "ground" else self.paint
-        slots = component.get_editor_property("static_mesh").get_editor_property("static_materials") if layer == "ground" else []
+        slots = component.get_editor_property("static_mesh").get_editor_property("static_materials")
         for i, surface in enumerate(surfaces):
-            scored = self.scored(str(slots[i].get_editor_property("material_slot_name"))) if i < len(slots) else None
-            component.set_material(i, self.pictured_material(master, picture_of(component.get_material(i)), near_kind(surface), scored == "walk", scored in POURED, scored == COARSE))
+            slot = str(slots[i].get_editor_property("material_slot_name")) if i < len(slots) else ""
+            scored = self.scored(slot) if layer == "ground" else None
+            kind = self.small_paint(slot) or near_kind(surface) if layer == "paint" else near_kind(surface)
+            component.set_material(i, self.pictured_material(master, picture_of(component.get_material(i)), kind, scored == "walk", scored in POURED, scored == COARSE))
         if layer == "paint":
             component.set_cast_shadow(False)
             component.set_default_custom_primitive_data_float(FLOAT_DATA, FLOATS_CM.get(surfaces[0].split("|")[0], FLOAT_CM))
         self.counts[f"{layer}_meshes"] += 1
         return layer
+
+    def small_paint(self, slot: str) -> str | None:
+        """The gentler wear where the page gives a paint it by its skin (a parking space's marks are "marking" by name)."""
+        kind = ((self.made_of.get(skins.split(slot)[1] or "") or {}).get("near") or {}).get("kind")
+        return kind if kind == "road-paint-fine" else None
 
     def scored(self, slot: str) -> str | None:
         """How the page finishes a slot's concrete: "walk" cuts it into a sidewalk's squares, and its
@@ -1102,7 +1136,7 @@ class Ground:
                         mel.set_material_instance_scalar_parameter_value(mi, "Relief", relief)
                     mel.set_material_instance_scalar_parameter_value(mi, "Finish", COARSE_FINISH if coarse else FINISH.get(kind, 0.0))
                     gain, lift = ALBEDO.get(kind, (1.0, (0.0, 0.0, 0.0)))
-                    mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(*(COARSE_GAIN if coarse else POUR_GAIN if poured else (gain, gain, gain)), 1))
+                    mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(*(COARSE_GAIN if coarse else POUR_GAIN if poured else LAWN_GAIN[painted_before(picture.get_name())] if kind == "lawn" and picture else (gain, gain, gain)), 1))
                     mel.set_material_instance_vector_parameter_value(mi, "Lift", unreal.LinearColor(*lift, 1))
                     mel.set_material_instance_texture_parameter_value(mi, "Photo", photo)
                     mel.set_material_instance_scalar_parameter_value(mi, "TileCm", tile_m * 100.0)

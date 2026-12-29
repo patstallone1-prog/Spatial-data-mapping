@@ -35,8 +35,8 @@ def test_osm_kerb_nodes_are_normalized_without_inventing_ramps() -> None:
 
 def test_walker_scales_orbit_speed_and_clicks_move_without_dragging() -> None:
     source = _source()
-    assert "const STREET_SPEED = 8.94;" in source
-    assert "const FIRST_PERSON_SPEED = 5.36;" in source
+    assert "const STREET_SPEED = 7.15;" in source
+    assert "const FIRST_PERSON_SPEED = 4.29;" in source
     assert "const scaled = avatarMoveSpeed(vitalsPace > 1);" in source
     assert "if (state.firstPerson) return FIRST_PERSON_SPEED * pace;" in source
     assert "firstBuildingCollision(" in source

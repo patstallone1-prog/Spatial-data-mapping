@@ -114,7 +114,7 @@ def test_pictures_are_shared_and_ground_wears_them():
     ground = (UNREAL / "ground_setup.py").read_text()
     assert 'GROUND_MASTER = "M_KerbsideGround7"' in ground and 'PICTURE_PARAMETER = "Picture"' in ground
     assert "MaterialExpressionTextureSampleParameter2D" in ground
-    assert "self.pictured_material(master, picture_of(component.get_material(i)), near_kind(surface), scored == \"walk\", scored in POURED, scored == COARSE)" in ground
+    assert "self.pictured_material(master, picture_of(component.get_material(i)), kind, scored == \"walk\", scored in POURED, scored == COARSE)" in ground
 
 
 def test_base_colour_parameter_is_found_by_name():
@@ -284,13 +284,18 @@ def test_people_wear_the_apps_crowd():
 def test_ground_takes_the_pages_photographs_and_cuts_alpha_as_it_does():
     text = (ROOT / "tools/unreal/ground_setup.py").read_text()
     for piece in ("float3 D = lerp(C, C * (C2 / M), 0.35) / M;", "clamp(D, 0.0, 2.5), Detail)", "saturate((PA - 0.4) * 5.0)",
-                  'GROUND_MASTER = "M_KerbsideGround7"', 'PAINT_MASTER = "M_KerbsidePaint6"'):
+                  'GROUND_MASTER = "M_KerbsideGround7"', 'PAINT_MASTER = "M_KerbsidePaint7"'):
         assert piece in text, piece
     namespace = {}
     start = text.index("NEAR_OF = (")
     exec(text[text.index("NEAR_KINDS = {"):text.index("#: The page's blend")], namespace)
     near = namespace["near_kind"]
     assert near("road") == "asphalt" and near("crossing:geometry") == "road-paint" and near("walk_fill_underlay") == "concrete"
+    # Every paint on a road is worn; the small ones less, so that they are still read.
+    assert {near(s) for s in ("crossing", "marking", "bike", "busway", "bus_zone:fill", "tunnel_marking")} == {"road-paint"}
+    assert {near(s) for s in ("parking_bays", "furniture:road_legend", "furniture:bus_zone", "bus_zone:border")} == {"road-paint-fine"}
+    assert near("parking_lot") == "asphalt" and near("park") == "lawn" and near("bus_zone:pad") == "concrete"
+    assert "(Finish > 1.1 ? 0.45 : 1.0)" in text and 1.1 < namespace["FINISH"]["road-paint-fine"] < 1.5
     assert near("tree_pit_soil") == "soil" and near("house_shell") is None and start > 0
     for kind, (photo, *_rest) in namespace["NEAR_KINDS"].items():
         assert (ROOT / f"docs/textures/near/{photo}-color.jpg").exists(), kind
@@ -314,6 +319,18 @@ def test_an_awnings_cloth_is_seen_whichever_way_its_front_runs():
     assert s.sign_master("furniture:billboard", cut=False, pictured=True, lit=0.45) == s.SIGN
     assert s.sign_master("furniture:billboard", cut=False, pictured=False, lit=0.0) is None
     assert s.sign_master("fence:board", cut=True, pictured=True) is None
+
+
+def test_chain_link_has_its_wires_worked_out_and_its_posts_do_not():
+    import surfaces_setup as s
+    for wire in ("fence:chainlink", "fence:chainlink|property", "fence:court", "fence_court", "fence_chainlink1", "fence_chainlink_property"):
+        assert s.WIRE_SURFACE.match(wire), wire
+    for other in ("fence:chainlink_post|property", "fence_chainlink_rail_property", "fence:board", "court", "court_line"):
+        assert not s.WIRE_SURFACE.match(other), other
+    # The export's picture, the page's shader and Unreal's: one spacing of wires, one thickness.
+    export, page = (ROOT / "tools/unreal/export_tiles.mjs").read_text(), next((ROOT / "src/smc/renderer/page/module").glob("17-*.js")).read_text()
+    assert f"WIRE_REPEAT = {s.WIRE_REPEAT}, WIRE_TILE_M = WIRE_REPEAT / 14.142" in export
+    assert f"kbCW = {s.WIRE_HALF};" in page and abs(s.WIRE_SPACING_CM - 5.0) < 1e-6
     text = (ROOT / "tools/unreal/surfaces_setup.py").read_text()
     assert "self.board = _master(BOARD, False, flat=flat, weather=weather, white=SIGN_WHITE" in text
 

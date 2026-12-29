@@ -158,6 +158,7 @@ function* crossingRampCutSteps(geometry, grid, cell) {
   const attrs = names.map((n) => geometry.getAttribute(n));
   if (attrs.some((a) => a.isInterleavedBufferAttribute)) return null;
   const pi = names.indexOf("position");
+  if (pi < 0) return null;   // (nothing laid in it: nothing to cut)
   const P = attrs[pi].array, count = attrs[pi].count;
   const index = geometry.getIndex();
   const I = index ? index.array : null;
@@ -896,7 +897,7 @@ function* layStreetCornersSteps(spots, known) {
   }
   for (const ring of STREET_STRAYS) walkGrid.add(ring);
   for (const ring of STREET_THORNS.flatMap((q) => triangles(q).map(CROSSING_RAMPS.hull))) { grid.add(ring); walkGrid.add(ring); }
-  streetGroundCleared = (x, z) => STREET_CORNERS.inGrid(walkGrid, x, z) && !STREET_CORNERS.inGrid(paintGrid, x, z);
+  walkCutAway = streetGroundCleared = (x, z) => STREET_CORNERS.inGrid(walkGrid, x, z) && !STREET_CORNERS.inGrid(paintGrid, x, z);
   yield;
   groups.streets.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !Array.isArray(o.material) && (kinds.has(o.userData.surface) || o.userData.surface === "road")) meshes.push(o); });
   for (const o of meshes) {

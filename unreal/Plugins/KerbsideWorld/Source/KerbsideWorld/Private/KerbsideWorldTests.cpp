@@ -45,7 +45,9 @@ bool FKerbsideWalkerDefaults::RunTest(const FString& Parameters)
 {
     const AKerbsideWalker* Walker = GetDefault<AKerbsideWalker>();
     TestEqual(TEXT("A person's height, 1.75 m"), Walker->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight(), 87.5f);
-    TestEqual(TEXT("The app's walking pace"), Walker->GetCharacterMovement()->MaxWalkSpeed, 402.f);
+    TestEqual(TEXT("The app's walking pace"), Walker->GetCharacterMovement()->MaxWalkSpeed, 322.f);
+    { FString T, S; TestTrue(TEXT("The next tour is read"), AKerbsideWalker::ReadNext(TEXT("/a b/tour.txt\n/c d\n"), T, S) && T == TEXT("/a b/tour.txt") && S == TEXT("/c d")); TestFalse(TEXT("Half a request is waited for"), AKerbsideWalker::ReadNext(TEXT("/a b/tour.txt"), T, S)); }
+    TestTrue(TEXT("Nobody runs indoors"), AKerbsideWalker::PaceFor(true, true) == AKerbsideWalker::WalkCmPerSecond && AKerbsideWalker::PaceFor(true, false) == AKerbsideWalker::SprintCmPerSecond);
     TestEqual(TEXT("Gravity enabled"), Walker->GetCharacterMovement()->GravityScale, 1.f);
     TestEqual(TEXT("Curb step limit"), Walker->GetCharacterMovement()->MaxStepHeight, 20.f);
     TestTrue(TEXT("Camera rotates independently of translation"), Walker->Camera->bUsePawnControlRotation);
@@ -510,10 +512,16 @@ bool FKerbsideDoorsOpen::RunTest(const FString& Parameters)
         const FVector End = FRotator(0.f, -ImportYaw, 0.f).RotateVector(FVector(100.0, 0.0, 0.0));
         TestTrue(TEXT("Shut, along the wall"), AKerbsideDoors::LeafAt(Leaf, Into, 0.f, ImportYaw).TransformPosition(End).Equals(FVector(100.0, 290.0, 30.0), .1));
         TestTrue(TEXT("Open, into the house"), AKerbsideDoors::LeafAt(Leaf, Into, 90.f, ImportYaw).TransformPosition(End).Equals(FVector(190.0, 200.0, 30.0), .1));
+        TestTrue(TEXT("Opened from inside, out over the step"), AKerbsideDoors::LeafAt(Leaf, Into, -90.f, ImportYaw).TransformPosition(End).Equals(FVector(10.0, 200.0, 30.0), .1));
     }
+    FKerbsideDoor Front; Front.At = FVector(100.0, 245.0, 30.0); Front.Into = Into;
+    TestEqual(TEXT("From the street it turns in"), UKerbsideDoorways::SideFor(Front, FVector2D(20.0, 245.0)), 1.f);
+    TestEqual(TEXT("From inside it turns out"), UKerbsideDoorways::SideFor(Front, FVector2D(180.0, 245.0)), -1.f);
+    TestTrue(TEXT("Going out, it is never where you stand"), UKerbsideDoorways::LeafCm(Leaf, -90.f, FVector2D(160.0, 245.0)) > 60.f && UKerbsideDoorways::LeafCm(Leaf, 45.f, FVector2D(160.0, 245.0)) < 25.f);
     FKerbsideDoorLeaf Glass = Leaf;
     Glass.bSliding = true; Glass.Scale = 1.f;
     TestTrue(TEXT("A sliding leaf goes along the front"), AKerbsideDoors::LeafAt(Glass, Into, 85.f, 0.f).GetLocation().Equals(FVector(107.0, 120.0, 30.0), .1));
+    TestTrue(TEXT("The same from inside"), AKerbsideDoors::LeafAt(Glass, Into, -85.f, 0.f).GetLocation().Equals(FVector(107.0, 120.0, 30.0), .1));
 
     // The way up to a floor over the pavement: from the ground a metre out to the floor inside.
     FKerbsideDoor Raised;
@@ -618,6 +626,10 @@ bool FKerbsidePointer::RunTest(const FString& Parameters)
     TestTrue(TEXT("A quarter turn takes a third of a second or so"), Time > .15f && Time < .45f);
     TestTrue(TEXT("and turning about, the feet go first"), AKerbsideWalker::TurnTo(170.f, 0.f, .03f).Y < .1f);
     TestTrue(TEXT("never past it"), AKerbsideWalker::TurnTo(2.f, 0.f, .5f).X <= 2.f);
+    TestEqual(TEXT("On a street's fall you stand between your feet"), AKerbsideWalker::StandsAt(100.f, 98.f, 102.f), 100.f);
+    FVector Lag = FVector::ZeroVector;
+    for (int32 K = 0; K < 200; ++K) { const float Dt = K % 3 ? .017f : .031f; Lag = AKerbsideWalker::Behind(Lag, FVector(400.0 * Dt, 0.0, 0.0), Dt, 10.f); if (K > 100) TestTrue(TEXT("The view keeps its distance at a walk, however uneven the frames"), FMath::Abs(Lag.X - 40.0) < .05); }
+    TestEqual(TEXT("with one foot over a kerb, on the kerb"), AKerbsideWalker::StandsAt(15.f, 0.f, 15.f), 15.f);
     return true;
 }
 

@@ -47,7 +47,7 @@ export function cityEars(v) {
     const car = v.car.active ? { id: v.car.vehicle || "!car", model: v.car.model, speed: v.car.speed || 0 } : null;
     if (car && !vehicles.some((q) => q.id === car.id)) vehicles.push({ ...car, x: at.x, z: at.z, siren: false, parked: false, blocked: 0 });
     return { hour: v.hour(), unread: v.unread(), shore_m: P.shore, green: P.green, weather: { rain: W.rain ? 0.65 : 0, wind: Math.max(0, wind), fog: W.fog || 0 },
-      you: { x: at.x, z: at.z, yaw: v.yaw(), speed: was.v, on: foot.on, air: Boolean(v.air.up), fall_ms: Math.max(0, -(v.air.v || 0)), swim: v.swimming(), car, ride: v.ride(), room },
+      you: { x: at.x, z: at.z, yaw: v.yaw(), speed: was.v, running: Boolean(v.running?.()), on: foot.on, air: Boolean(v.air.up), fall_ms: Math.max(0, -(v.air.v || 0)), swim: v.swimming(), car, ride: v.ride(), room },
       vehicles, dogs: v.dogs(), people: v.people() };
   }
   return Object.assign(sound, {

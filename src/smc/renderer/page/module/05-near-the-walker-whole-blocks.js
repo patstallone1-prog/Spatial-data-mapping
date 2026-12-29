@@ -806,11 +806,12 @@ function materialKey(material) {
 const CANONICAL_MATERIALS = new Map();
 //: What is paint on a road: its material takes the road-paint near kind (module 02), so the
 //: lines, crossings and arrows are chipped and worn close to like the paint they are.
-const KB_ROAD_PAINT_SURFACES = new Set(["marking", "crossing", "crossing_edges"]);
-function kbMarkRoadPaint(material) {
+const KB_ROAD_PAINT_SURFACES = new Set(["marking", "crossing", "crossing_edges", "bike", "busway", "tunnel_marking"]);
+//: ``kind``: "road-paint-fine" for what is small and has to stay readable (a parking space's marks, a word).
+function kbMarkRoadPaint(material, kind = "road-paint") {
   for (const m of [].concat(material || [])) {
     if (!m || !m.isMeshStandardMaterial || m.userData?.nearSurface !== undefined) continue;
-    m.userData = { ...m.userData, nearSurface: "road-paint" };
+    m.userData = { ...m.userData, nearSurface: kind };
     m.needsUpdate = true;
   }
   return material;

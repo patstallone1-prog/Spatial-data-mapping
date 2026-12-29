@@ -100,7 +100,7 @@ float2 px = fwidth(uv) * %(size)s;
 Seen = look.z < 0.0 ? step(smoothstep(%(near)s, %(far)s, d), frac(dot(floor(Parameters.SvPosition.xy), float2(0.7548777, 0.5698403))))
   : ink.a * (1.0 + 0.3 * max(0.0, log2(max(max(px.x, px.y), 1.0))));
 float3 dye;
-""" % {"size": float(SHAPE["sheet"]), "near": float(SHAPE["thatch_reach"][0]), "far": float(SHAPE["thatch_reach"][1])} + SHAPE["strand"] + r"""
+""" % {"size": float(SHAPE["sheet"]), "near": float(SHAPE["thatch_reach"][0]), "far": float(SHAPE["thatch_reach"][1])} + SHAPE["strand"] + f"dye *= {SHAPE['in_unreal']};" + r"""
 // (Little of it: at more, a low sun turned a whole lawn lime.)
 Through = dye * float3(0.8, 1.0, 0.5) * 0.2 * saturate(look.z);
 return dye;

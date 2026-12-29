@@ -93,6 +93,7 @@ export function buildInferredHouse(THREE, house, options = {}) {
   // A slab: the outline (a GeoJSON polygon) made solid ``depth`` metres up from ``y``, its holes
   // left open (a stair's well). Ceilings and the sub-floor are slabs, not sheets: seen edge on,
   // from below, or through a crack where two finishes meet, there is something there.
+  const TOP_CEILING_M=.01;
   function slab(parent, geometry, color, y, depth, holes=[]) {
     const shape=shapeOf(geometry);
     for(const hole of holes) shape.holes.push(new THREE.Path(hole.coordinates[0].map(([x,y])=>new THREE.Vector2(x,-y))));
@@ -666,7 +667,8 @@ export function buildInferredHouse(THREE, house, options = {}) {
     // The ceiling: a slab out to the middle of the outer walls, from its plaster (15 cm down) up
     // to the next storey's floor, past the foot of that storey's sub-floor (14 cm), so the walls
     // run into it and it into the slab above: nothing open between them.
-    if(ceilings){const c=slab(fg,slabRing,ceilingShade(f.level),f.elevation_m+f.height_m-.15,.15,
+    // (The top storey's is thin: 15 cm thick, its upper face lay in the roof itself and came through it, docs/176.)
+    if(ceilings){const c=slab(fg,slabRing,ceilingShade(f.level),f.elevation_m+f.height_m-.15,f.level<house.storeys.length-1?.15:TOP_CEILING_M,
       f.level<house.storeys.length-1?[...house.stairs.filter(s=>s.from_level===f.level),...(house.ramps||[]).filter(s=>s.from_level===f.level)].map(s=>s.footprint):[]);c.userData={surface:'ceiling',grade:'inferred'};}
     const pieces=wallPieces(f.walls,f.openings,f.rooms);
     jointSegments=pieces.map(p=>[p.a,p.b]);

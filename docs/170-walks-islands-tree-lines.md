@@ -46,6 +46,13 @@ when nothing but walk lies between it and the kerb and no tree by the kerb is wi
 street (that would be a second row): on Fillmore, north of Chestnut, several stood so on one wide walk. Each tree keeps its place along the block. It moves a square or two along only
 where a pole now stands in its spot.
 
+Where the walk is built out into the road (a bulb-out, a bus bulb: module 09 `addBulbOuts`) the kerb is the
+bulge's own edge, and the row steps out with it, its distance unchanged (`kerbBulge`, 2026-12-28). It was
+measured from the street's straight line until then, and left the trees of every widened walk metres back
+from the kerb. A tree steps out only where its whole opening is on the bulge and no crossing begins there.
+`out_m` in the list below is how far. The owner's words: a constant distance from the street-side edge, not
+a straight line.
+
 `window.kerbsideTreeLines(true)` lists the block sides where a tree still breaks a rule:
 
 | Rule | Least | From |
@@ -74,3 +81,6 @@ grass laid over the old (`patch_tiles.py`). Two things learned:
   Mac's disk. `KERBSIDE_TILES_A_RUN=3` with `--resume` ends the run after three and carries on in a new one.
 - **A crossing cannot move without its stop line.** Those are `furniture:road_legend`; left out of the first
   patch, the old ones lay across the new crossings.
+
+By a junction the corner's one outline (docs/184) can take a built-out strip away again. A tree steps out only where
+the strip is still there after that (`walkCutAway`): three trees on Cervantes Boulevard had stood 13 cm from the kerb.

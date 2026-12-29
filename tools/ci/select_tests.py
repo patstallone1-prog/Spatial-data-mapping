@@ -115,6 +115,12 @@ RULES = [
     (["tools/unreal/quixel_*", "tools/unreal/world_points.mjs", "docs/megascans-trees.mjs", "tools/unreal/check_shaders.py"], ["tests/test_unreal_quixel_trees.py", "tests/unreal_quixel_trees.test.mjs"]),
     (["tools/unreal/pavement_holes.py", "tools/unreal/recut_squares.mjs", "tools/unreal/pavement_squares.mjs", "docs/walk-turns.mjs",
       "src/smc/renderer/page/module/02-reconstructed-world-objects.js"], ["tests/test_unreal_pavement_holes.py"]),
+    (["tools/unreal/roof_lids.py", "src/smc/renderer/page/module/25-one-physical-visual-shell-shared.js", "docs/inferred-interiors/renderer.mjs"], ["tests/test_unreal_roof_lids.py"]),
+    (["tools/unreal/city_edge.mjs", "tools/unreal/city-tiles.json", "tools/unreal/export_tiles.mjs"], ["tests/unreal_city_edge.test.mjs"]),
+    # The ground kept out of the houses with rooms, and the trees' line along the kerb.
+    (["tools/unreal/house_ground.mjs", "tools/unreal/house_floors.py", "tools/unreal/house-floors.json", "tools/unreal/export_tiles.mjs"], ["tests/unreal_house_ground.test.mjs", "tests/test_unreal_house_floors.py"]),
+    (["docs/property-fences.mjs", "src/smc/renderer/page/module/17-trees-a-trunk-limbs-and.js"], ["tests/court_gates.test.mjs"]),
+    (["docs/sf-tree-placement.mjs", "src/smc/renderer/page/module/18-inside-the-parks-playgrounds-dog.js"], ["tests/tree_lines.test.mjs"]),
     (["tools/unreal/pavement_squares.mjs", "docs/walk-turns.mjs", "tools/unreal/export_tiles.mjs"], ["tests/unreal_pavement_squares.test.mjs", "tests/concrete_cracks.test.mjs"]),
     (
         ["tools/unreal/**", "unreal/**"],
@@ -154,6 +160,7 @@ RULES = [
     # record quotes; the scenarios it runs are what the stress test runs.
     (["tools/dev/npc_stress.mjs", "tests/fixtures/npc_scenarios.mjs"], ["tests/city_npc_stress.test.mjs"]),
     (["tools/dev/street_probe/*"], ["tests/sidewalk_system.test.mjs"]),
+    (["tools/dev/grass_tuner/*", "docs/grass-strands.mjs"], ["tests/test_grass_tuner.py", "tests/test_unreal_grass.py"]),
     (["tools/dev/sidewalk_tuner/*", "tools/unreal/ground_setup.py"], ["tests/test_sidewalk_tuner.py", "tests/sidewalk_look.test.mjs"]),
     (["tools/dev/island_audit/*"], ["tests/island_transfer.test.mjs"]),
     (["tools/dev/sidewalk_audit/*"], ["tests/sidewalk_gaps.test.mjs", "tests/sidewalk_corners.test.mjs", "tests/clean_sidewalks.test.mjs"]),
