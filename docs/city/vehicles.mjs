@@ -654,7 +654,8 @@ export function wheelRig(parts) {
     // arch over it is a half circle; read off the arch, the Porsche's wheels were 0.48 m and
     // took its wings round with them.
     const a = source.geometry.attributes.position.array;
-    discs = discs.map((d) => { const r = tyreRadius(a, d); return r ? { ...d, cy: d.cy - d.radius + r, radius: r } : d; });
+    const radii = tyreRadii(a, discs);
+    discs = discs.map((d, k) => (radii[k] ? { ...d, cy: d.cy - d.radius + radii[k], radius: radii[k] } : d));
   }
   // A car's tyres are all much of a size (a staggered set differs by a few centimetres): where one
   // axle's read more than 15% larger than the other's, its arch was read, not its tyre -- both
@@ -795,15 +796,35 @@ export function runningGear(THREE, rig) {
 //: outside of a larger circle that is filled, which is how a dense body read its arch as its
 //: tyre). Null where no circle is filled.
 export function tyreRadius(positions, d) {
+  return bestOf(tyreScores(positions, d), TYRE_RUBBER.radius_m[0], Math.min(TYRE_RUBBER.radius_m[1], d.radius * 1.4));
+}
+//: The size of a car's tyres, read from all its wheels at once (they are one size, a staggered set
+//: within 15%): the radius whose circles together score best, then each wheel's own best near it.
+//: One wheel's foot alone can read its rim or its arch -- three of the pickup's read 26 cm of a
+//: 42 cm tyre, and a few shards turned about a point low in the wheel while the tyre stood still.
+//: One radius a disc; where no size stands out (the sports car's dense body, a far shell's few
+//: corners), each wheel as it reads by itself (tyreRadius), or null.
+export function tyreRadii(positions, discs) {
+  const all = discs.map((d) => tyreScores(positions, d)), sum = new Map();
+  for (const scores of all) for (const [r, v] of scores) sum.set(r, (sum.get(r) || 0) + v.cover - v.outside);
+  let size = null;
+  for (const [r, v] of sum) if (size === null || v > sum.get(size) + 1e-9) size = r;
+  if (size === null || sum.get(size) < CLEAR_SIZE * discs.length) return discs.map((d) => tyreRadius(positions, d));
+  return all.map((scores) => bestOf(scores, size / 1.075, size * 1.075) ?? size);
+}
+//: A size is clear when its circles are this much fuller than what is next to them, over the wheels.
+const CLEAR_SIZE = 0.5;
+//: How well each size of tyre fits a wheel: radius -> { cover, outside } (tyreRadius).
+function tyreScores(positions, d) {
   const floor = d.cy - d.radius, near = [];
   for (let i = 0; i < positions.length; i += 3) {
     if (positions[i] < d.x0 || positions[i] > d.x1) continue;
     const y = positions[i + 1] - floor, z = positions[i + 2] - d.cz;
     if (y < 1.4 && Math.abs(z) < 0.8) near.push(y, z);
   }
-  const bins = TYRE_RUBBER.cover_bins, on = new Uint8Array(bins), out = new Uint8Array(bins);
-  let best = null;
-  for (let r = TYRE_RUBBER.radius_m[0]; r <= Math.min(0.6, d.radius * 1.4); r += 0.004) {
+  const bins = TYRE_RUBBER.cover_bins, on = new Uint8Array(bins), out = new Uint8Array(bins), scores = new Map();
+  for (let mm = TYRE_RUBBER.radius_m[0] * 1000; mm <= TYRE_RUBBER.radius_m[1] * 1000; mm += 4) {
+    const r = mm / 1000;
     on.fill(0); out.fill(0);
     for (let k = 0; k < near.length; k += 2) {
       const y = near[k] - r, z = near[k + 1], q = Math.hypot(y, z) / r;
@@ -811,11 +832,14 @@ export function tyreRadius(positions, d) {
       if (q >= 0.97 && q <= 1.03) on[Math.min(bins - 1, Math.floor((Math.atan2(y, z) + Math.PI) / (2 * Math.PI) * bins))] = 1;
       else if (q > 1.05 && q < 1.14 && y > 0) out[Math.min(bins - 1, Math.floor((Math.atan2(y, z) + Math.PI) / (2 * Math.PI) * bins))] = 1;
     }
-    const cover = on.reduce((a, v) => a + v, 0) / bins, outside = out.reduce((a, v) => a + v, 0) / (bins / 2);
-    const score = cover - outside;
-    if (cover >= 0.8 && (!best || score > best.score + 1e-9)) best = { r, score };
+    scores.set(r, { cover: on.reduce((a, v) => a + v, 0) / bins, outside: out.reduce((a, v) => a + v, 0) / (bins / 2) });
   }
-  return best ? best.r : null;
+  return scores;
+}
+function bestOf(scores, from, to) {
+  let best = null, top = -Infinity;
+  for (const [r, { cover, outside }] of scores) if (r >= from && r <= to && cover >= 0.8 && cover - outside > top + 1e-9) { best = r; top = cover - outside; }
+  return best;
 }
 //: (The hubs as an attribute of the geometry's own kind: a BufferAttribute of the same three.)
 function hubAttribute(geometry, hub) {
