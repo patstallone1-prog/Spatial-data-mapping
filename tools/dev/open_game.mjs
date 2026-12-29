@@ -88,10 +88,16 @@ export async function shoot({ key, tour, out, save = null, launch, dir = STATE, 
     g = { pid, key, log: logFile, tours: 1, clean, save };
     fs.writeFileSync(at("owner.json", dir), JSON.stringify(g));
   }
-  while (!fs.existsSync(at("done", dir)) && alive(g.pid)) await sleep(pollMs);
-  const whole = fs.existsSync(at("done", dir));
+  // (A plugin from before this knows nothing of waiting: it leaves, and may sit in its own shutdown for minutes.)
+  let leaving = 0;
+  while (!fs.existsSync(at("done", dir)) && alive(g.pid)) {
+    await sleep(pollMs);
+    if (!leaving) { try { if (fs.readFileSync(g.log, "utf8").includes("LogExit: Preparing to exit")) leaving = Date.now(); } catch { /* no log yet */ } }
+    else if (Date.now() - leaving > 45000) break;
+  }
+  const whole = fs.existsSync(at("done", dir)) || leaving > 0;
   if (g.log !== logFile) { const all = fs.readFileSync(g.log); fs.writeFileSync(logFile, all.subarray(from)); }
-  if (whole && clean && g.tours < MOST_TOURS && waits()) log("left open for the next in line");
+  if (whole && !leaving && clean && g.tours < MOST_TOURS && waits()) log("left open for the next in line");
   else await closeGame({ dir });
   return whole;
 }

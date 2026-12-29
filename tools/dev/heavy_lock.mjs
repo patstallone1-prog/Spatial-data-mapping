@@ -50,7 +50,9 @@ function queueTicket(dir) {
 }
 
 //: Take the lock, waiting up to ``waitS`` for another job to finish. Returns a release function.
-export async function acquireHeavyLock({ what = "heavy job", waitS = 3600, pollMs = 4000, dir = lockPath(), log = console.error } = {}) {
+//: The Unreal game a photo job left open for the next one (open_game.mjs) is closed first, unless this job is one that
+//: can use it (``keepsGame``).
+export async function acquireHeavyLock({ what = "heavy job", waitS = 3600, pollMs = 4000, dir = lockPath(), log = console.error, keepsGame = false } = {}) {
   const until = Date.now() + waitS * 1000, ticket = queueTicket(dir);
   let told = 0;
   for (;;) {
@@ -59,6 +61,7 @@ export async function acquireHeavyLock({ what = "heavy job", waitS = 3600, pollM
         fs.mkdirSync(dir);
         fs.writeFileSync(path.join(dir, "owner.json"), JSON.stringify({ pid: process.pid, what, since: new Date().toISOString() }));
         ticket.done();
+        if (!keepsGame && dir === "/tmp/kerbside-heavy.lock") try { await (await import("./open_game.mjs")).closeGame({ log }); } catch (error) { log(`the open game: ${error.message}`); }
         let released = false;
         return () => { if (!released) { released = true; fs.rmSync(dir, { recursive: true, force: true }); } };
       } catch (error) {

@@ -81,10 +81,10 @@ test("two patrols called from the same street set off from where they are, one b
   assert.equal(ids.size, 4, [...ids].join(" ")); assert.ok(least > 3.5, `${least} m apart`);
 });
 test("an officer is a little slower than you over distance, however fast you really get along", () => {
-  const C = R.law.chase; assert.ok(runPace(R, 10) < 5.36); assert.ok(runPace(R, 1) > runPace(R, 10)); assert.ok(runPace(R, 10, 4.4) < 4.4 && runPace(R, 10, 4.4) > 3.5, "held up, they are too"); assert.ok(runPace(R, 10, 1) >= C.run_ms * C.your_least - 1e-9, "but never a stroll"); assert.equal(runPace(R, 10, 9), C.run_ms);
+  const C = R.law.chase; assert.ok(runPace(R, 10) < 4.29); assert.ok(runPace(R, 1) > runPace(R, 10)); assert.ok(runPace(R, 10, 3.5) < 3.5 && runPace(R, 10, 3.5) > 2.8, "held up, they are too"); assert.ok(runPace(R, 10, 1) >= C.run_ms * C.your_least - 1e-9, "but never a stroll"); assert.equal(runPace(R, 10, 9), C.run_ms);
 });
 test("an officer on you holds you, in the first minute as in the last", () => {
-  const long = (pace) => { const w = {}; for (let t = 0; t < 8; t += 0.1) if (caughtStep(R, w, 0.1, { gap_m: 0.5, pace }) === "held") return t; return null; }; assert.ok(long(0) < 0.7 && long(5.36) < 1.2 && long(5.36) > long(0));
+  const long = (pace) => { const w = {}; for (let t = 0; t < 8; t += 0.1) if (caughtStep(R, w, 0.1, { gap_m: 0.5, pace }) === "held") return t; return null; }; assert.ok(long(0) < 0.7 && long(4.29) < 1.2 && long(4.29) > long(0));
 });
 
 test("no officer knows your place unless somebody sees or hears you: gone behind a wall, where you really are changes nothing they do", async () => {

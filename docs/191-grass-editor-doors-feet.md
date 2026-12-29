@@ -50,3 +50,21 @@ them on a slope, on the higher where one is over an edge, and up or down a kerb 
 The view trembled for another reason. The engine's own camera lag moves in steps of a sixtieth of a second, so how far
 the view was behind changed with the length of each frame: 1 to 4 cm from one frame to the next at a steady walk. It is
 now worked out exactly for a frame of any length (`Behind`, `FollowView`), and follows the body where it is drawn.
+
+## Slower on foot, quieter steps, and Unreal left open between photo jobs (28 December, late)
+
+The owner: "slow down the character by about 20% and disable sprinting indoors", "make the sound of normal walking
+quieter especially on grass with a louder sound when moving faster", "make sure it just stays open in between workers
+photos".
+
+* **Pace.** A walk is 3.22 m/s (was 4.02) and a sprint 4.29 (was 5.36) in Unreal and through the eyes on the page; the
+  page's drawn-back view goes a fifth slower too. Indoors the sprint key does nothing. The stride is worked out from the
+  real speed, so it follows by itself. Whoever runs after you, and how far off a step is heard, are set by your own
+  paces (`rules.json` `law`): they are a fifth slower as well, or every chase would have been lost.
+* **Steps.** `soundscape.mjs` `STEP_DB`: your walk is 8 dB under what it was, on grass 11, slower is quieter, and a run is
+  as loud as it was. The people round you sound as before.
+* **Unreal between photo jobs.** `tools/dev/open_game.mjs`: when a photo job is done and somebody waits for the lock, the
+  game stays open and the next job's tour is handed to it, if the map, the settings, the plugin as built and the page's
+  helper are the same. It closes before any job that builds, imports or tests, when nobody waits, after five tours, after a
+  tour that left something behind (a console command, Enter), or by itself after two minutes. The memory guard and the
+  owner's own start (`open.sh`) both close it. It always plays on a copy of the saved game.
