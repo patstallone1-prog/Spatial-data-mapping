@@ -47,6 +47,7 @@ bool FKerbsideWalkerDefaults::RunTest(const FString& Parameters)
     TestEqual(TEXT("A person's height, 1.75 m"), Walker->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight(), 87.5f);
     TestEqual(TEXT("The app's walking pace"), Walker->GetCharacterMovement()->MaxWalkSpeed, 322.f);
     { FString T, S; TestTrue(TEXT("The next tour is read"), AKerbsideWalker::ReadNext(TEXT("/a b/tour.txt\n/c d\n"), T, S) && T == TEXT("/a b/tour.txt") && S == TEXT("/c d")); TestFalse(TEXT("Half a request is waited for"), AKerbsideWalker::ReadNext(TEXT("/a b/tour.txt"), T, S)); }
+    { using C = AKerbsideLiveCity; const FVector Feet(100, 100, 0); TestTrue(TEXT("Stood in at the shoulder"), C::EyeInside(FVector(120, 110, 140), Feet, 175.f, false)); TestFalse(TEXT("An arm's length off is seen"), C::EyeInside(FVector(160, 100, 140), Feet, 175.f, true)); TestFalse(TEXT("From above is seen"), C::EyeInside(FVector(100, 100, 260), Feet, 175.f, false)); TestTrue(TEXT("No flicker at the edge"), C::EyeInside(FVector(147, 100, 140), Feet, 175.f, true) && !C::EyeInside(FVector(147, 100, 140), Feet, 175.f, false)); }
     TestTrue(TEXT("Nobody runs indoors"), AKerbsideWalker::PaceFor(true, true) == AKerbsideWalker::WalkCmPerSecond && AKerbsideWalker::PaceFor(true, false) == AKerbsideWalker::SprintCmPerSecond);
     TestEqual(TEXT("Gravity enabled"), Walker->GetCharacterMovement()->GravityScale, 1.f);
     TestEqual(TEXT("Curb step limit"), Walker->GetCharacterMovement()->MaxStepHeight, 20.f);

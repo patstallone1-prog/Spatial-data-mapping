@@ -23,6 +23,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
+#include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformMisc.h"
 #include "HttpModule.h"
@@ -873,6 +874,19 @@ void AKerbsideLiveCity::Draw(double Now)
             if (const bool bShadow = Far2 < PeopleShadowCm * PeopleShadowCm; bool(Body->CastShadow) != bShadow) Body->SetCastShadow(bShadow);
         const float Half = Npc->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
         Npc->SetActorLocationAndRotation(S.At + FVector(0.f, 0.f, Half + A.Lift), FRotator(0.f, S.Yaw, 0.f));
+        // Nobody the camera stands in is drawn: their coat from the inside filled the picture at a busy corner (28 December 2026).
+        if (USkeletalMeshComponent* Body = Npc->GetMesh())
+        {
+            const APlayerController* Eyes = Far2 < 1500. * 1500. ? GetWorld()->GetFirstPlayerController() : nullptr;
+            const bool bIn = Eyes && Eyes->PlayerCameraManager && EyeInside(Eyes->PlayerCameraManager->GetCameraLocation(), S.At + FVector(0.f, 0.f, A.Lift), Half * 2.f, Body->bVisibleInSceneCaptureOnly);
+            if (bIn != bool(Body->bVisibleInSceneCaptureOnly))
+            {
+                Body->SetVisibleInSceneCaptureOnly(bIn);
+                TArray<USceneComponent*> Held;
+                Body->GetChildrenComponents(true, Held);
+                for (USceneComponent* Piece : Held) if (UPrimitiveComponent* Drawn = Cast<UPrimitiveComponent>(Piece)) Drawn->SetVisibleInSceneCaptureOnly(bIn);
+            }
+        }
         if (UKerbsideLiveMovement* Move = Npc->LiveMovement())
             Move->Drive(Speed > 1.f ? FRotator(0.f, S.Yaw, 0.f).Vector() * Speed : FVector::ZeroVector);
         Pace(A.Slot, Speed, Turning);
@@ -886,6 +900,12 @@ void AKerbsideLiveCity::Draw(double Now)
 }
 
 // ---- the traffic lights ------------------------------------------------------------------------
+
+bool AKerbsideLiveCity::EyeInside(const FVector& Eye, const FVector& Feet, float Tall, bool bWas)
+{
+    // (Let go a little further off than it is taken, so nobody flickers at the edge.)
+    return FVector2D::DistSquared(FVector2D(Eye), FVector2D(Feet)) < FMath::Square(bWas ? 52.0 : 42.0) && Eye.Z > Feet.Z - 10.f && Eye.Z < Feet.Z + Tall + 15.f;
+}
 
 bool AKerbsideLiveCity::LensLit(const FString& Ways, float PageYaw, int32 Lens)
 {
