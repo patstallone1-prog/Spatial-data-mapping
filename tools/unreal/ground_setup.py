@@ -276,17 +276,6 @@ COARSE_FINISH = 3.0
 #: asphalt gives back 0.2% of the light and its paint 85%, right under its own lamps; under a real
 #: sky the road was a black hole beside a white walk. (Street asphalt about 6%, worn paint 65%.)
 ALBEDO = {"asphalt": (1.0, (0.050, 0.049, 0.047)), "road-paint": (0.76, (0.0, 0.0, 0.0))}
-#: The lawns' own pictures (kx_<hash>) that the page painted before the owner chose the grass's look (GRASS_LOOK, docs/191):
-#: laid here with the change that lookColour would make of them. Every later one has it in the picture. A look
-#: changed again: the pictures made in between are added, with a share of their own.
-LAWN_BEFORE = frozenset((
-    "00eb8dcf4ce93de8", "02beeca9fe95ba21", "03eb0f22a1080a11", "0653e33992c550e2", "12b65a9fe216fe44",
-    "1d475888d3b68ae2", "3de0d957d9c581be", "49d60165369bcf01", "4e104d77b9562b35", "5294bd56c28bba5a",
-    "544b72f00eab1bb1", "561107e847de06eb", "62bdaff4beab8374", "63295763bbd015d4", "782d967391fdaff9",
-    "9ea2e8665f8c5f73", "a13164e3ea01e9bf", "ade5beccb470f001", "b58925c0caf51e51", "c0f73032d71f963b",
-    "da5f923b049d8654", "ef08d7adc3c9bf9b", "f595b858a687e879", "fbb381e7f2494580",
-))
-LAWN_SHARE = tuple(json.loads((Path(__file__).resolve().parent / "grass_shape.json").read_text())["lawn_share"])
 #: The pour of a kerb, a ramp's lip and a median: the page draws them in the walk's middle grey ("lip",
 #: module 02 scoredColor) over a canvas of nearly this darkness, so what comes out with the tile is
 #: the canvas. Laid as it came they were less than half as light as the walk, and green under a blue
@@ -695,6 +684,19 @@ def ensure_textures(side_cm: float | None) -> dict:
 
 
 GRAIN_NOTE, PAINT_NOTE = "Kerbside near photograph and relief", "Kerbside paint and pads"
+
+
+#: The lawns' own pictures (kx_<hash>) that the page painted before the owner chose the grass's look (GRASS_LOOK, docs/191):
+#: laid here with the change that lookColour would make of them. Every later one has it in the picture. A look
+#: changed again: the pictures made in between are added, with a share of their own.
+LAWN_BEFORE = frozenset((
+    "00eb8dcf4ce93de8", "02beeca9fe95ba21", "03eb0f22a1080a11", "0653e33992c550e2", "12b65a9fe216fe44",
+    "1d475888d3b68ae2", "3de0d957d9c581be", "49d60165369bcf01", "4e104d77b9562b35", "5294bd56c28bba5a",
+    "544b72f00eab1bb1", "561107e847de06eb", "62bdaff4beab8374", "63295763bbd015d4", "782d967391fdaff9",
+    "9ea2e8665f8c5f73", "a13164e3ea01e9bf", "ade5beccb470f001", "b58925c0caf51e51", "c0f73032d71f963b",
+    "da5f923b049d8654", "ef08d7adc3c9bf9b", "f595b858a687e879", "fbb381e7f2494580",
+))
+LAWN_SHARE = tuple(json.loads((Path(__file__).resolve().parent / "grass_shape.json").read_text())["lawn_share"])
 
 
 def painted_before(name: str) -> bool:
