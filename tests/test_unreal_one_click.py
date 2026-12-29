@@ -204,7 +204,7 @@ def test_the_importer_fetches_when_given_no_export_and_imports_rooms():
     assert "from smc" not in source, "Unreal's Python has no numpy: the catalogue is loaded by itself"
     assert "fetch_world.fetch(name, out, progress=progress, cancelled=task.should_cancel)" in source
     assert 'if not fetched and manifest["renderer_sha256"] not in (known, hashlib.sha256(page.read_bytes()).hexdigest())' in source
-    assert "room_meshes += import_rooms(" in source and 'streaming.assign(actor, [k["id"] for k in kinds], None, near_only=True)' in source
+    assert "room_meshes += import_rooms(" in source and 'streaming.assign(actor, [k["id"] for k in kinds], None, near_only=True, ring=streaming_setup.ROOMS_RING)' in source
     assert "water_setup.Water(manifest, path.parent)" in source and '"water": water.report()' in source
 
 

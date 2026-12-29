@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { acquireHeavyLock, freeDiskGiB, lockOwner } from "../tools/dev/heavy_lock.mjs";
-import { keyStep, parseArgs, staticServer } from "../tools/dev/kb_page.mjs";
+import { keyStep, parseArgs, staticServer, storeCacheFile } from "../tools/dev/kb_page.mjs";
 
 test("steps keep the order they were given in", () => {
   const options = parseArgs(["--mode", "explore", "--js", "a.js", "--shot", "a.png", "--key", "Shift+ArrowUp:900", "--measure", "--size", "800x600", "--no-store"]);
@@ -88,4 +88,30 @@ test("waiters who find no lock clear nothing away from the one taking it", async
   fs.rmSync(older);
   (await waiting)();
   assert.equal(lockOwner(dir), null);
+});
+
+test("a store answer is kept by its whole address, a query's apart from another's", () => {
+  const a = storeCacheFile("/keep", "/store/crowd/current.json"), b = storeCacheFile("/keep", "/store/crowd/current.json?v=2");
+  assert.notEqual(a, b);
+  assert.match(a, /^\/keep\/[0-9a-f]{2}\/[0-9a-f]{64}$/);
+  assert.equal(a, storeCacheFile("/keep", "/store/crowd/current.json"));
+  const o = parseArgs(["--timeline", "t.json", "--profile-load", "p.cpuprofile", "--heap-sample", "h.json"]);
+  assert.deepEqual([o.timeline, o["profile-load"], o["heap-sample"]], ["t.json", "p.cpuprofile", "h.json"]);
+});
+
+test("the memory by owner counts each array once, a packed one at what it holds", async () => {
+  const source = fs.readFileSync(new URL("../tools/dev/memory/owners.js", import.meta.url), "utf8");
+  const run = new (Object.getPrototypeOf(async () => {}).constructor)("window", "HTMLCanvasElement", "kb", source);
+  const MB = 1048576, positions = { array: new Uint8Array(4 * MB) }, packed = { recoverableType: Float32Array, recoverableHeld: 1 * MB, recoverableLength: MB, get array() { throw new Error("read"); } };
+  const objects = [
+    { name: "walls", visible: true, geometry: { attributes: { position: positions }, index: null } },
+    { name: "walls", visible: true, geometry: { attributes: { position: positions }, index: null } },   // (the same array again)
+    { name: "trees", visible: false, geometry: { attributes: { position: packed }, index: null } },
+  ];
+  const scene = { traverse: (f) => objects.forEach(f) };
+  for (const o of objects) o.parent = scene;
+  scene.visible = true;
+  const told = await run({ kerbside: { scene, renderer: { properties: null } } }, class {}, { sleep: async () => {} });
+  assert.deepEqual([told.sceneMB.js, told.sceneMB.gpu, told.sceneMB.packed, told.sceneMB.hiddenGpu], [5, 8, 1, 4]);
+  assert.match(told.owners[0], /^walls: page 4 card 4 MB, 1$/);
 });
