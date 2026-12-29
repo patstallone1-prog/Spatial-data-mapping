@@ -53,6 +53,7 @@ import { cutByFrames, CUT, gridOf, ownersOf, placeIn } from "./pavement_squares.
 import { windowAudit, windowSources } from "./window_audit.mjs";
 import { cutDoorway, WALL, doorRow, doorState, frontLeaves, holdsYou, intoLeaf, splitLeaf, woodKey } from "./doors.mjs";
 import { cutGround, housesToClear } from "./house_ground.mjs";
+import { cutAtCityEdge } from "./city_edge.mjs";
 import { DOOR_CLEAR_M, GARAGE } from "../../docs/garage-openings.mjs";
 import { checkDoors, settle } from "./check_doors.mjs";
 import { loadRules } from "../../docs/city/core.mjs";
@@ -850,7 +851,7 @@ async function main() {
     for (const t of JSON.parse(readFileSync(resolve(OUT, "manifest.partial.json"), "utf8")).tiles || []) if (existsSync(resolve(OUT, t.file))) done.add(`${t.ix}:${t.iz}`);
   }
   const m4 = new THREE.Matrix4();
-  let meshes = 0, triangles = 0, degenerateDropped = 0, coloursUnread = 0, crownsLifted = 0;
+  let meshes = 0, triangles = 0, degenerateDropped = 0, coloursUnread = 0, crownsLifted = 0, cityEdgeCuts = 0;
   // Each surface's depth order and how much of it faces up: which surfaces Unreal draws
   // through its ground virtual texture (ground_layers.mjs).
   const stats = new SurfaceStats();
@@ -899,7 +900,7 @@ async function main() {
     }
     // A sidewalk's squares (the page's shader cuts them, module 02 scoredColor): its triangles cut where
     // the squares' way changes, before its tile is chosen (pavement_squares.mjs).
-    const squares = squaresOf(material), drawn = triangleRange(geometry, g.getAttribute("position").count);
+    const squares = squaresOf(material), drawn = groundLike(surface) && only && !into ? edged(g, triangleRange(geometry, g.getAttribute("position").count)) : triangleRange(geometry, g.getAttribute("position").count);
     if (squares) cutSquares(g, drawn, squares, only && !into ? (x, z) => [[0, 0], [30, 0], [-30, 0], [0, 30], [0, -30]].some(([dx, dz]) => only.has(tileKey(x + dx, z + dz))) : null);
     const pos = g.getAttribute("position");
     const [start, end] = squares ? [0, pos.count] : drawn;
@@ -967,6 +968,24 @@ async function main() {
     }
     g.dispose();
     meshes += 1;
+  }
+
+  //: Ground cut where the city's squares stop (city_edge.mjs), in place: the triangles to draw, [start, end].
+  function edged(g, [start, end]) {
+    const names = ["position", ...Object.keys(g.attributes).filter((n) => n !== "position")], read = names.map((n) => g.getAttribute(n));
+    const cut = cutAtCityEdge((i) => read.flatMap((a) => Array.from({ length: a.itemSize }, (_, c) => a.getComponent(i, c))), start, end, TILE_M);
+    if (!cut) return [start, end];
+    const over = new Set(cut.over), count = end - start - over.size * 3 + cut.pieces.length;
+    let first = 0;
+    for (const [k, a] of read.entries()) {
+      const size = a.itemSize, arr = new Float32Array(count * size);
+      let o = 0;
+      for (let t = start; t < end; t += 3) if (!over.has(t)) for (let i = t; i < t + 3; i += 1) for (let c = 0; c < size; c += 1) arr[o++] = a.getComponent(i, c);
+      for (const p of cut.pieces) for (let c = 0; c < size; c += 1) arr[o++] = p[first + c];
+      g.setAttribute(names[k], new THREE.BufferAttribute(arr, size)); first += size;
+    }
+    cityEdgeCuts += 1;
+    return [0, count];
   }
 
   //: The native foliage material's inputs, per vertex (unreal/Content/README.md, Foliage):
@@ -1453,7 +1472,7 @@ async function main() {
   manifest.rooms = roomStats;
   // What the surfaces are made of (skinOf), and how much of the world each covers.
   manifest.skins = Object.fromEntries(Object.entries(skins).sort().map(([id, spec]) => [id, { ...spec, triangles: skinTriangles.get(id) || 0 }]));
-  console.log(`skins: ${Object.keys(skins).length}; colours the page does not read: ${coloursUnread} meshes`);
+  console.log(`skins: ${Object.keys(skins).length}; colours the page does not read: ${coloursUnread} meshes; ground cut at the city's edge: ${cityEdgeCuts} meshes`);
   console.log(`rooms: ${JSON.stringify(roomStats)}; store files ${JSON.stringify(storeStats)}`);
   let mb = 0, tried = 0;
   for (const key of [...tiles.keys()].sort()) {

@@ -97,3 +97,9 @@ A ground-only export builds no rooms, and the step that takes the ground out fro
 the shops and homes, and its squares fought the floor in the restaurants (the owner, 2026-12-28). It now
 reads the floors a whole export wrote down: `tools/unreal/house-floors.json`, made by `house_floors.py` from
 an export's `doors/`. Make it again after rooms are exported anew. An export that finds none of them stops.
+
+## Where the city's squares stop
+
+A square took every ground triangle whose middle lay in it. At the outer line of the city that left teeth, metres
+long, with dark slits under them. `tools/unreal/city_edge.mjs` cuts the ground at that line, and only there: between
+two of the city's 38 squares (`tools/unreal/city-tiles.json`) triangles stay whole. A new square goes in that list.
