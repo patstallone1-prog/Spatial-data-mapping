@@ -55,7 +55,7 @@ test("up to the counter: asked once, a menu, a seat, the food brought and eaten"
   const k = P.shopping.counters.get(DINER.id); assert.ok(k); assert.ok(P.asks.rooms.get(DINER.id)?.length > 3, "its chairs");
   for (const s of P.asks.rooms.get(DINER.id)) { const in_ = (s.x - D.x) * D.nx + (s.z - D.z) * D.nz; assert.ok(in_ > 0 && in_ < 14, `a chair ${in_} m in`); assert.equal(s.floor, 7); }
   c.to(k.x - D.nx * 1.4, k.z - D.nz * 1.4); await c.step(60);
-  assert.equal(c.asked()?.id, "clerk", JSON.stringify(c.notes)); const w = c.words(); for (const want of ["See the menu", "Have a seat", "Ask for a job", "Just talk", "Rob the till"]) assert.ok(w.includes(want), `${want}: ${w}`);
+  assert.equal(c.asked()?.id, "clerk", JSON.stringify(c.notes)); assert.match(c.asked().lines[0], /^".+"$/, "what they said, over the answers to it"); const w = c.words(); for (const want of ["See the menu", "Have a seat", "Ask for a job", "Just talk", "Rob the till"]) assert.ok(w.includes(want), `${want}: ${w}`);
   assert.equal(c.asked().options.find((o) => o.id === "rob").off, "You need a weapon first");
   await P.act({ act: "choose", id: "leave" }); await c.step(30); assert.equal(c.asked(), null, "asked once a visit");
   assert.ok(P.asks.snapshot().uses.some((u) => u.id === "clerk")); await P.act({ act: "use", id: "clerk" }); await P.act({ act: "choose", id: "seat" });

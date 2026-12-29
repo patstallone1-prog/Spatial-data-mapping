@@ -121,7 +121,9 @@ export class LiveAsks {
     return this.ask({ id: "clerk", title: `${name}, ${cooks ? "who serves here" : "at the till"}`, at, leave: "Never mind",
       lines: [said || this.spoken(c), !cooks && String(P.shopping.now?.id) === id ? "Take what you want off the shelves and pay here." : null],
       options: [sold.length ? { id: "buy", word: cooks ? "See the menu" : sold.every((s) => R.items[s].service) ? "See what they do" : "Buy over the counter", sub: this.some(sold), run: () => this.menu(place) } : null,
-        seat ? { id: "seat", word: "Have a seat", sub: cooks ? "Sit down, then order from there" : "Sit down and wait", run: () => this.sit(seat) } : null,
+        seat ? { id: "seat", word: "Have a seat", sub: cooks ? "Sit down, then order from there" : "Sit down and wait", run: () => this.sit(seat) }
+          // (They offered one and there is none to be found: there is still something to say to it.)
+          : /\b(seat|sit|table|chair)\b/i.test(said || this.spoken(c) || "") ? { id: "stand", word: "I will stand, thanks", sub: "And ask for what you want", run: () => (sold.length ? this.menu(place) : { ok: true, said: `${name} nods.` }) } : null,
         job, { id: "talk", word: "Just talk", sub: `Say something to ${name}`, run: () => P.speakTo(c.person.id) }, rob] });
   }
   //: Their last words, while they are still fresh: what the answers are to.
@@ -264,7 +266,7 @@ export class LiveAsks {
     const P = this.play, now = P.now(), due = (this.due || []).filter((q) => q.t <= now); if (due.length) { this.due = this.due.filter((q) => q.t > now); for (const q of due) q.run(); }
     if (this.seat && (P.hold || P.car.active || P.moment || (now - this.seat.t > 3000 && Math.hypot(P.at.x - this.seat.x, P.at.z - this.seat.z) > 2.5))) this.stand();
     this.list = this.uses();
-    const busy = P.choices.open || P.screen || P.shopping.now?.card || P.bar.talkingTo || P.crime.bar || P.crime.busyWith() || P.crime.robbery.busy || P.crime.work.busyHands() || P.car.active || P.hold || P.moment; if (busy) return;
+    const busy = P.choices.open || P.screen || P.shopping.now?.card || P.bar.talkingTo || P.crime.bar || P.crime.busyWith() || P.crime.robbery.busy || P.crime.robbery.armed() || P.police.chase?.on || P.crime.work.busyHands() || P.car.active || P.hold || P.moment; if (busy) return;
     const m = this.meal(); if (m && !m.told) { this.served(m); return; }
     if (this.seat) return;
     // Come up to whoever serves, and stood there: asked once a visit, and again each time you come back with something to pay for.

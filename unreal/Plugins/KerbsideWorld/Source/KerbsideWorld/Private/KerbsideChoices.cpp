@@ -229,7 +229,7 @@ void UKerbsideChoices::Choose(const FString& Id)
     const FKerbsideAnswer* A = Answers.FindByPredicate([&Id](const FKerbsideAnswer& Q) { return Q.Id == Id; });
     AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
     if (!A || !Play) return;
-    if (!A->Off.IsEmpty()) { Play->Note(A->Off); return; }
+    if (!A->Off.IsEmpty()) return;   // (it says why under it)
     // Lit at once; the panel goes when the city has done it.
     Lit = Id; ChosenAt = Now;
     Play->Act(TEXT("choose"), FString::Printf(TEXT("\"n\":%d,\"id\":%s"), Number, *Quoted(Id)));
