@@ -83,5 +83,9 @@ grass laid over the old (`patch_tiles.py`). Two things learned:
   patch, the old ones lay across the new crossings.
 
 By a junction the corner's one outline (docs/184) can take a built-out strip away again. A tree steps out only where
-the strip is still there after that (`walkCutAway`): three trees on Cervantes Boulevard had stood 13 cm from the kerb. It is also asked whether the strip is drawn at all (`walkDrawnAt`): seven of
-the 21 trees that still stepped out in 33 areas had gone out to walk that was only on record.
+the strip is still there after that (`walkCutAway`): three trees on Cervantes Boulevard had stood 13 cm from the kerb.
+
+Not solved (2026-12-29): seven trees in all still step out to walk that is not there in the finished street, or only partly:
+131165, 131166, 131167 (Larkin), 132549, 132550, 132551 (Cervantes), 127901 (Greenwich). Asking whether the strip is drawn at
+that moment, and whether the clean-up beside the islands will cut it, changed none of them in a new export. In Unreal they
+were set back in the exported files, by an opening's share of walk under it. On the page they still stand at the kerb.
