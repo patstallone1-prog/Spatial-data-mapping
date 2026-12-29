@@ -196,3 +196,16 @@ sun and the sky light both out the city went black and the people did not. The c
 
 Dunks (asked). Fouls, free throws for fouls, and out of bounds: the pad's fence keeps the ball in, and a street
 game plays on. Two people online in one game.
+
+## The way in
+
+A court fenced all round has a gate standing open in its fence (module 17 `courtGates`): 1.5 m wide, a post
+either side, a rail over it with the wire carried on above, and its leaf open into the court. It goes where a
+yard's gate would (`property-fences.mjs` `placeGates`): toward the nearest path or walk, clear of the corners,
+never behind a basket, one more past 90 m of fence. `kerbsideCourtGates()` lists them. Walk in, and up to the
+ball: you are playing. Enter still joins from beside the court.
+
+In Unreal the fence between the posts could not be seen (the owner, 2026-12-28): the wires were a picture
+five pixels thick in 512, which averages away a few steps off. They are worked out in the material now, as the
+page's are (`surfaces_setup.py` `WIRE`): never thinner than a pixel, and a veil as dense as the wire far away.
+`KERBSIDE_REFRESH=wire` (`refresh_looks.py`) moves a finished city's fences onto it.

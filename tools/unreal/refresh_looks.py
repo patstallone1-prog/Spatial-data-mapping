@@ -10,6 +10,7 @@ picture, gets its relief over that picture's mean. The grass fields keep their s
 In the editor, headless, with KERBSIDE_REFRESH one of:
     looks   the instances named in KERBSIDE_LOOKS (a JSON list), else every one of the old masters'
     flags   the masters marked for instanced meshes (a refresh made before this was in surfaces_setup.py)
+    wire    the chain link's looks given its own material (surfaces_setup.py WIRE), known by the pictures its tiles' materials hold
     grass   the fields of KERBSIDE_LEVEL, from KERBSIDE_SODS (rekind_sods.py's folder), and its plain walls (``plain``)
 """
 
@@ -113,6 +114,32 @@ def looks() -> dict:
     return counts
 
 
+def wire() -> dict:
+    """Every look holding the chain link's picture moved onto the wire's own master: the fences wear them already."""
+    import surfaces_setup as surfaces
+    from ground_setup import picture_of
+    mel, lib = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary
+    known = unreal.AssetRegistryHelpers.get_asset_registry()
+    tiles = [a for a in known.get_assets_by_path("/Game/KerbsideRuntime/Tiles", recursive=True)
+             if "/Materials/" in str(a.package_name) and surfaces.WIRE_SURFACE.match(str(a.asset_name))]
+    pictures = {p.get_path_name() for a in tiles if (p := picture_of(a.get_asset()))}
+    master, moved, folder = surfaces.wire_master(), [], f"{surfaces.FOLDER}/Looks"
+    if not pictures:
+        raise RuntimeError("no chain link's picture was found")
+    for path in lib.list_assets(folder, recursive=False):
+        name = path.rsplit("/", 1)[1].split(".")[0]
+        if not name.startswith("MI_KerbsideSkinCut"):
+            continue
+        mi = lib.load_asset(path)
+        picture = surfaces._values(mi, "texture_parameter_values").get("Picture")
+        if picture is None or picture.get_path_name() not in pictures:
+            continue
+        mel.set_material_instance_parent(mi, master)
+        lib.save_loaded_asset(mi, only_if_is_dirty=False)
+        moved.append(name)
+    return {"wire_materials": len(tiles), "pictures": sorted(pictures), "moved": moved}
+
+
 def flags() -> dict:
     """The new masters marked for every kind of mesh they are drawn on (a game draws an unmarked one grey)."""
     import material_flags
@@ -211,4 +238,4 @@ def grass() -> dict:
 
 if __name__ == "__main__" and unreal is not None:
     what = os.environ["KERBSIDE_REFRESH"]
-    unreal.log_warning(f"KERBSIDE REFRESHED {what} {json.dumps({'looks': looks, 'grass': grass, 'flags': flags}[what]())}")
+    unreal.log_warning(f"KERBSIDE REFRESHED {what} {json.dumps({'looks': looks, 'grass': grass, 'flags': flags, 'wire': wire}[what]())}")

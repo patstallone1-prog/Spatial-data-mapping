@@ -314,6 +314,18 @@ def test_an_awnings_cloth_is_seen_whichever_way_its_front_runs():
     assert s.sign_master("furniture:billboard", cut=False, pictured=True, lit=0.45) == s.SIGN
     assert s.sign_master("furniture:billboard", cut=False, pictured=False, lit=0.0) is None
     assert s.sign_master("fence:board", cut=True, pictured=True) is None
+
+
+def test_chain_link_has_its_wires_worked_out_and_its_posts_do_not():
+    import surfaces_setup as s
+    for wire in ("fence:chainlink", "fence:chainlink|property", "fence:court", "fence_court", "fence_chainlink1", "fence_chainlink_property"):
+        assert s.WIRE_SURFACE.match(wire), wire
+    for other in ("fence:chainlink_post|property", "fence_chainlink_rail_property", "fence:board", "court", "court_line"):
+        assert not s.WIRE_SURFACE.match(other), other
+    # The export's picture, the page's shader and Unreal's: one spacing of wires, one thickness.
+    export, page = (ROOT / "tools/unreal/export_tiles.mjs").read_text(), next((ROOT / "src/smc/renderer/page/module").glob("17-*.js")).read_text()
+    assert f"WIRE_REPEAT = {s.WIRE_REPEAT}, WIRE_TILE_M = WIRE_REPEAT / 14.142" in export
+    assert f"kbCW = {s.WIRE_HALF};" in page and abs(s.WIRE_SPACING_CM - 5.0) < 1e-6
     text = (ROOT / "tools/unreal/surfaces_setup.py").read_text()
     assert "self.board = _master(BOARD, False, flat=flat, weather=weather, white=SIGN_WHITE" in text
 

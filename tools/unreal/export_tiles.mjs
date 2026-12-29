@@ -81,7 +81,7 @@ const RESUME = process.argv.includes("--resume");
 const REGION = flag("--region", null);
 const GROUND_ONLY = process.argv.includes("--ground-only");
 //: What --ground-only writes besides the catalogue's ground and paint, and what it only reads.
-const GROUND_TOO = /^waterworks:(storm_drain|sewer_lid)/, GROUND_READS = /^(building|house_shell|hero:|garage)/;
+const GROUND_TOO = /^(waterworks:(storm_drain|sewer_lid)|fence:court)/, GROUND_READS = /^(building|house_shell|hero:|garage)/;
 //: --until <minutes>: no tile is begun after that long, and at most --most-mb of them are written.
 const UNTIL_MIN = Number(flag("--until", 1e9)), MOST_MB = Number(flag("--most-mb", 1e9));
 const WORLD = REGION ? `docs/app-regions/${REGION}` : "docs";

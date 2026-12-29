@@ -40,6 +40,7 @@ FLAGS = (
     ("/Foliage/", ("nanite", "instanced_static_meshes")),
     # (A door's leaves and other repeated pieces wear a wall's skin too.)
     ("/Surfaces/M_KerbsideSkin", ("nanite", "instanced_static_meshes")),
+    ("/Surfaces/M_KerbsideWire", ("nanite", "instanced_static_meshes")),
     ("", ("nanite",)),
 )
 
