@@ -69,6 +69,7 @@ RULES = [
     (["tools/quixel_trees/**"], ["tests/test_quixel_trees.py", "tests/megascans_trees.test.mjs"]),
     # What the buildings hide, checked on the real page; the freeze report and Unreal's daylight.
     (["tools/dev/sight_check.js"], ["tests/sight.test.mjs"]),
+    (["tools/dev/stall_guard.mjs", "tools/dev/heavy_lock.mjs"], ["tests/stall_guard.test.mjs"]),
     (["tools/unreal/freezes.py", "tools/unreal/freeze_walk.txt", "tools/unreal/install_runtime.py",
       "tools/unreal/streaming_setup.py", "tools/unreal/build_hlods.py",
       "unreal/Plugins/KerbsideWorld/Source/**", "docs/day-look.mjs", "docs/city/clock.mjs"],
