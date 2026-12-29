@@ -57,7 +57,7 @@ const geometryToPart = (name, geometry) => (geometry ? {
   name, occluder: true, pos: Float32Array.from(geometry.attributes.position.array), nor: Float32Array.from(geometry.attributes.normal.array),
   col: Float32Array.from(geometry.attributes.color.array), idx: Uint32Array.from(geometry.index.array),
 } : null);
-const { LOD_RULES, orientFaces, smoothNormals, visibleFaces, keepFaces, joinParts, simplifyPart, shellLevel, repairWheels, dropStrays, liftDropped, blackenLiners } = await import(pathToFileURL(join(ROOT, "scripts/car_lod.mjs")).href);
+const { LOD_RULES, orientFaces, smoothNormals, visibleFaces, keepFaces, joinParts, simplifyPart, shellLevel, repairWheels, dropStrays, shutBackDoors, liftDropped, blackenLiners } = await import(pathToFileURL(join(ROOT, "scripts/car_lod.mjs")).href);
 const { bakeShade } = await import(pathToFileURL(join(ROOT, "scripts/car_shade_bake.mjs")).href);
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready, MeshoptDecoder.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.encoder": MeshoptEncoder, "meshopt.decoder": MeshoptDecoder });
@@ -206,6 +206,8 @@ for (const [id, car] of Object.entries(CONFIG.cars)) {
   // others under it) taken out. (Not for every car: the Frontier's lower grille slats are lone
   // triangles too.)
   if (car.strays === "drop") console.log(id, "strays dropped:", JSON.stringify(dropStrays(fine)));
+  // Back doors that stand off the van (``back_doors: "shut"``: the Movano's) put in their opening.
+  if (car.back_doors === "shut") console.log(id, "back doors:", JSON.stringify(shutBackDoors(fine)));
   const wheelPos = [];
   for (const p of fine) if (["metal", "trim", "tyre"].includes(p.name)) for (const v of p.pos) wheelPos.push(v);
   const discs = wheelDiscs(Float32Array.from(wheelPos));

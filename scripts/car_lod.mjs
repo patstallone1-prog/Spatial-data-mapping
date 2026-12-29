@@ -332,6 +332,64 @@ export function dropStrays(parts, { names = ["trim", "metal", "interior"], most 
   }
   return gone;
 }
+//: A van's back doors put in their opening (in place), for a car that asks (``back_doors: "shut"``).
+//: The Movano was sold with them open, and scripts/blender_city_cars.py turned them shut about a
+//: line of its own reckoning: they stood 23 cm behind the van, a gap all round, "hovering slightly
+//: behind the body" (the owner, 2026-12-28). The doors are the paint's islands that lie wholly
+//: behind the shell's back edge; what is on them (handles, badge, the trim along their foot) goes
+//: with them. Each is brought forward till its outer edge is flush with the shell beside it, and
+//: across till the two meet. Returns { ahead, across } in metres, or null where all is shut.
+export function shutBackDoors(parts, { least_m = 0.03, seam_m = 0.004 } = {}) {
+  const body = parts.find((p) => p.name === "body");
+  if (!body) return null;
+  const islandsOf = (p) => {
+    const n = p.pos.length / 3, seen = new Map(), up = Int32Array.from({ length: n }, (_, i) => i);
+    const root = (x) => { while (up[x] !== x) { up[x] = up[up[x]]; x = up[x]; } return x; };
+    for (let i = 0; i < n; i += 1) {
+      const k = [0, 1, 2].map((a) => Math.round(p.pos[i * 3 + a] * 1000)).join();
+      if (seen.has(k)) up[root(i)] = root(seen.get(k)); else seen.set(k, i);
+    }
+    for (let k = 0; k < p.idx.length; k += 3) { up[root(p.idx[k + 1])] = root(p.idx[k]); up[root(p.idx[k + 2])] = root(p.idx[k]); }
+    const out = new Map();
+    for (let i = 0; i < n; i += 1) {
+      const r = root(i);
+      if (!out.has(r)) out.set(r, { part: p, ids: [], lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity] });
+      const g = out.get(r);
+      g.ids.push(i);
+      for (let a = 0; a < 3; a += 1) { const v = p.pos[i * 3 + a]; g.lo[a] = Math.min(g.lo[a], v); g.hi[a] = Math.max(g.hi[a], v); }
+    }
+    return [...out.values()];
+  };
+  const panels = islandsOf(body), half = Math.max(...panels.map((g) => g.hi[0])), back = Math.max(...panels.map((g) => g.hi[2]));
+  // The shell: the panels as wide as the van at its back end. Its back edge: where they end.
+  const shell = panels.filter((g) => g.hi[0] > half * 0.9 && g.lo[0] < -half * 0.9 && g.hi[2] > back - 0.6);
+  if (!shell.length) return null;
+  const edge = Math.max(...shell.map((g) => g.hi[2])), leaves = panels.filter((g) => g.lo[2] > edge && g.hi[1] - g.lo[1] > 1);
+  let ahead = 0;
+  const across = [];
+  for (const side of [-1, 1]) {
+    const leaf = leaves.filter((g) => Math.sign(g.lo[0] + g.hi[0]) === side);
+    if (!leaf.length) continue;
+    const lo = [0, 1, 2].map((a) => Math.min(...leaf.map((g) => g.lo[a]))), hi = [0, 1, 2].map((a) => Math.max(...leaf.map((g) => g.hi[a])));
+    const outer = side < 0 ? -lo[0] : hi[0], inner = side < 0 ? hi[0] : lo[0];
+    // How far each stands off, every 10 cm of its height: its outer edge's back against the shell's.
+    const off = [];
+    const reach = (list, y, x0, x1) => { let z = -Infinity; for (const g of list) for (const i of g.ids) { const x = body.pos[i * 3] * side; if (x >= x0 && x <= x1 && Math.abs(body.pos[i * 3 + 1] - y) < 0.06) z = Math.max(z, body.pos[i * 3 + 2]); } return z; };
+    for (let y = lo[1] + 0.1; y < hi[1] - 0.05; y += 0.1) {
+      const z0 = reach(leaf, y, outer - 0.06, outer), z1 = reach(shell, y, outer - 0.03, outer + 0.08);
+      if (Number.isFinite(z0) && Number.isFinite(z1)) off.push(z0 - z1);
+    }
+    off.sort((a, b) => a - b);
+    const dz = off.length ? off[off.length >> 1] : 0, dx = side * seam_m - inner;
+    if (dz < least_m) continue;
+    ahead = Math.max(ahead, dz); across.push(dx);
+    // With each leaf what is on it: any part's islands behind the shell with their middle on the leaf's half (the lock
+    // on the seam is on one) and no further out than the leaf.
+    const on = parts.flatMap((p) => (p === body ? panels : islandsOf(p))).filter((g) => g.lo[2] > edge && (g.lo[0] + g.hi[0]) / 2 * side > 0 && (g.lo[0] + g.hi[0]) / 2 * side <= outer && g.lo[1] >= lo[1] - 0.12 && g.hi[1] <= hi[1] + 0.02);
+    for (const g of on) for (const i of g.ids) { g.part.pos[i * 3] += dx; g.part.pos[i * 3 + 2] -= dz; }
+  }
+  return ahead ? { ahead: +ahead.toFixed(3), across: across.map((d) => +d.toFixed(3)) } : null;
+}
 //: Corners dragged down put back (in place): a vertex of the ``names`` parts lower by ``drop_m`` or
 //: more than every corner it shares a triangle with, outside every wheel (``discs``, vehicles.mjs
 //: wheelDiscs, their radius ``grow`` times over), goes to the middle of those corners. Blender's

@@ -331,3 +331,25 @@ def test_a_patrol_car_wears_the_pages_black_and_white():
     for numbers in ("1.12", "0.12", "0.3", "0.98", "1.2", "0.16", "0.62", "0.66", "0.018, 0.019, 0.022", "0.86, 0.87, 0.88", "0.62, 0.46, 0.12"):
         assert numbers in page and numbers in ours, numbers
     assert 'SetCustomPrimitiveDataFloat(LiveryData, A->Kind == FName(TEXT("patrol")) ? 1.f : 0.f)' in drawn
+
+
+def test_a_body_left_from_an_earlier_import_is_not_drawn_with_todays(monkeypatch, tmp_path):
+    """The Jeep was drawn twice in one place, white through red: the file's own name let in the old one."""
+    setup = load(monkeypatch)
+
+    def glb(name: str, meshes: list[str]) -> Path:
+        head = json.dumps({"meshes": [{"name": m} for m in meshes], "nodes": [{"name": m} for m in meshes]}).encode()
+        path = tmp_path / name
+        path.write_bytes(b"glTF" + (2).to_bytes(4, "little") + (20 + len(head)).to_bytes(4, "little") + len(head).to_bytes(4, "little") + b"JSON" + head)
+        return path
+
+    assert "jeep_full" not in setup.parts_named(glb("jeep-full.glb", ["paint-atlas", "wheel_rear"]))
+    # A file's only mesh is called by the file's name.
+    assert {"cone", "only"} <= setup.parts_named(glb("cone.glb", ["only"]))
+
+
+def test_a_bicycles_front_wheel_rolls_but_does_not_steer(monkeypatch):
+    setup = load(monkeypatch)
+    text = setup.extras_text({"wheels": {"wheel_front": [0, .347, -.595, .347], "wheel_rear": [0, .347, .595, .347]}})
+    assert text.count("bFront=False") == 2
+    assert "bFront=True" in setup.extras_text({"wheels": {"wheel_front_left": [-.8, .3, -1.4, .3]}})
