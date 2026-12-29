@@ -463,7 +463,8 @@ void UKerbsideGlass::Keys(float Dt)
     APlayerController* PC = GetWorld()->GetFirstPlayerController();
     AKerbsideWalker* Who = PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr;
     AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
-    if (!Who || !Play || Play->IsHeld() || Play->IsPhoneOut() || IsClimbing()) { Charge = -1.f; return; }
+    const UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld());
+    if (!Who || !Play || Play->IsHeld() || Play->IsPhoneOut() || IsClimbing() || (Choices && Choices->IsOpen())) { Charge = -1.f; return; }
     const UKerbsideArms* Arms = GetWorld()->GetSubsystem<UKerbsideArms>();
     if (Arms && Arms->IsAiming()) { Charge = -1.f; return; }
     // (Pointing at something on a shop's shelf, the button takes that.)

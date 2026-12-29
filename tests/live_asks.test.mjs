@@ -67,6 +67,12 @@ test("up to the counter: asked once, a menu, a seat, the food brought and eaten"
   await P.act({ act: "choose", id: "eat" }); assert.ok(!c.rec.player.inventory[meal.id], "eaten"); await P.act({ act: "stand" }); assert.equal(P.asks.snapshot().sit, null);
   const ue = asksInUnreal(P.asks.snapshot()); for (const u of ue.uses.filter((q) => q.kind === "seat")) assert.ok(Math.abs(u.z - 700) < 1 && u.up >= 40 && Number.isFinite(u.yaw));
 });
+test("ask for a job at the counter: the real work there, and you are on the shift", async () => {
+  const c = await city(), D = DINER.door, P = c.play; c.to(D.x + D.nx, D.z + D.nz); await P.act({ act: "shop_in", ...DINER }); const k = P.shopping.counters.get(DINER.id); c.to(k.x - D.nx * 1.4, k.z - D.nz * 1.4); await c.step(60);
+  const o = c.asked().options.find((q) => q.id === "job"); assert.ok(!o.off, o.off); assert.match(o.sub, /, .+ an hour$/);
+  await P.act({ act: "choose", id: "job" }); assert.equal(String(c.rec.player.job?.place?.id), DINER.id, c.notes.join("; ")); assert.ok(c.rec.player.clocked);
+  await P.act({ act: "use", id: "clerk" }); assert.equal(c.asked().options.find((q) => q.id === "job").off, "You are at work here already");
+});
 test("goods off the shelf: the till asks for the money, one goes back, the rest is paid", async () => {
   const c = await city(), P = c.play, GNC = { id: "272647187", door: { x: -1710.449, y: 6.696, z: -310.189, nx: -0.152, nz: -0.988 } }, D = GNC.door; c.at.ms += 120_000; c.to(D.x + D.nx, D.z + D.nz, D.y);
   { const r = await P.act({ act: "shop_in", ...GNC }); assert.ok(r.ok, r.error); } const all = P.shopping.told().goods, pick = all.map((g, i) => ({ ...g, i })).filter((g) => R.items[g.sku].price < 5000), a = pick[0], b = pick.find((g) => g.sku !== a.sku);

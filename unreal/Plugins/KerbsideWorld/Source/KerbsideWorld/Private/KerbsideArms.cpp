@@ -9,6 +9,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
+#include "KerbsideChoices.h"
 #include "KerbsideCrime.h"
 #include "KerbsideGlass.h"
 #include "KerbsideJson.h"
@@ -131,7 +132,7 @@ void UKerbsideArms::Tick(float Dt)
 #endif
     const bool bWas = bAiming;
     bAiming = false;
-    const bool bFree = PC && Play && !Play->IsHeld() && !Play->IsPhoneOut() && !(Crime && Crime->IsBusy()) && !(Glass && Glass->IsClimbing());
+    const bool bFree = PC && Play && !Play->IsHeld() && !Play->IsPhoneOut() && !(Crime && Crime->IsBusy()) && !(Glass && Glass->IsClimbing()) && !UKerbsideChoices::TakesArrows(GetWorld());   // (a pop-up has the keys to itself)
     // R: what the words on the screen say. (At a broken frame it knocks the glass out: UKerbsideGlass.)
     if (bFree && PC->WasInputKeyJustPressed(EKeys::R) && Now - AskedAt > .6)
     {
