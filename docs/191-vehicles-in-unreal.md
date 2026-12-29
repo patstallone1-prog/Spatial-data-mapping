@@ -17,7 +17,9 @@ anything with the file's own name, so both bodies were in the settings and came 
 file's name now counts only for a file with one mesh, which is what the importer calls by it.
 
 A body with no colours of its own beside lamps that have some is also given white ones (`colourAll`,
-`bike_parts.mjs`): Unreal keeps one list of colours a mesh and its glTF material multiplies by it.
+`bike_parts.mjs`): Unreal keeps one list of colours a mesh and its glTF material multiplies by it, and the
+lamps' red ran over the whole of today's body. That was the red one; without the old body over it every
+Jeep would have been red.
 
 ## The van (page and Unreal)
 
@@ -46,6 +48,11 @@ stands out (the sports car, whose body is as dense as its tyres) each wheel is r
 
 Left: the box truck's front left tyre shares corners with the wing over it in the model, so its rim turns
 and its tyre does not. It is plain black, and does not show.
+
+## The GLK's tail lamps (Unreal)
+
+Its lamps have clear covers at the back, so it was given the page's red lamps (`car_lamps.mjs`), and its own
+covers came through them in white shards. They take the red now.
 
 ## Importing only some models
 

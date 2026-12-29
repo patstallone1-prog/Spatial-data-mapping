@@ -21,7 +21,7 @@ function unpacked(files, look) {
   const out = mkdtempSync(join(tmpdir(), "kb-parts-"));
   try {
     execFileSync(process.execPath, [join(ROOT, "tools/unreal/unpack_models.mjs"), out, ...files.map((f) => join(ROOT, "docs/city/models", f))], { cwd: join(ROOT, "tools/unreal") });
-    look((name) => header(join(out, `${name}.glb`)), (name) => JSON.parse(readFileSync(join(out, `${name}.json`), "utf8")));
+    look((name) => header(join(out, `${name}.glb`)), (name) => JSON.parse(readFileSync(join(out, `${name}.json`), "utf8")), (name) => readFileSync(join(out, `${name}.glb`)));
   } finally { rmSync(out, { recursive: true, force: true }); }
 }
 
@@ -80,3 +80,20 @@ test("a car's tyres are read from all its wheels: a rim inside one is not taken 
   });
   for (const r of tyreRadii(Float32Array.from(pos), discs)) assert.ok(Math.abs(r - 0.41) < 0.02, String(r));
 });
+
+test("the GLK's own covers at the back are as red as the lamps put over them", { skip }, () => unpacked(["cars/glk-full.glb"], (glb, note, bytes) => {
+  const b = bytes("glk-full"), g = glb("glk-full"), start = 28 + b.readUInt32LE(12);
+  let clear = 0, red = 0;
+  for (const mesh of g.meshes) for (const p of mesh.primitives) {
+    if (g.materials[p.material].name !== "lamp") continue;
+    const node = g.nodes.find((n) => g.meshes[n.mesh] === mesh), read = (a, i) => { const v = g.bufferViews[a.bufferView], n = a.type === "VEC4" ? 4 : 3, o = start + (v.byteOffset || 0) + (a.byteOffset || 0) + i * (v.byteStride || n * 4); return [0, 1, 2].map((k) => b.readFloatLE(o + k * 4)); };
+    const at = g.accessors[p.attributes.POSITION], colour = g.accessors[p.attributes.COLOR_0];
+    if (at.componentType !== 5126 || colour.componentType !== 5126) continue;
+    for (let i = 0; i < at.count; i += 1) {
+      const q = read(at, i).map((v, k) => v * (node.scale?.[k] ?? 1) + (node.translation?.[k] ?? 0)), c = read(colour, i);
+      if (q[2] < 1.7 || Math.abs(Math.abs(q[0]) - 0.713) > 0.14 || Math.abs(q[1] - 0.93) > 0.13) continue;
+      if (c[0] > 3 * Math.max(c[1], c[2])) red += 1; else clear += 1;
+    }
+  }
+  assert.ok(red > 200 && clear === 0, `${red} red, ${clear} clear`);
+}));
