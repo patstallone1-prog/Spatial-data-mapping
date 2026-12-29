@@ -10,6 +10,7 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
+#include "Misc/ScopeExit.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -136,8 +137,9 @@ AKerbsideWalker::AKerbsideWalker(const FObjectInitializer& ObjectInitializer)
     Boom->bUsePawnControlRotation = true;
     Boom->bDoCollisionTest = true;
     Boom->ProbeSize = 18.f;
-    Boom->bEnableCameraLag = true;
-    Boom->CameraLagSpeed = 10.f;
+    // (The view comes after you a tenth of a second behind: FollowView, not the arm's own lag, whose distance changed with the
+    // length of each frame, so that you shook against the view as you walked.)
+    Boom->bEnableCameraLag = false;
     // The view turns smoothly to where it is asked to (a mouse flick, the swing round behind the
     // walker): it did not fly round with every count of the mouse.
     Boom->bEnableCameraRotationLag = true;
@@ -206,7 +208,8 @@ bool AKerbsideWalker::WearCharacter(int32 Index)
         // At the walker's own height, whatever the body was made at.
         const float Tall = Body->GetImportedBounds().BoxExtent.Z * 2.f;
         Own->SetRelativeScale3D(FVector(Clips.IsValid() && Tall > 120.f && Tall < 230.f ? 2.f * GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight() / Tall : .97f));
-        Own->SetRelativeLocation(FVector(0.f, 0.f, SoleCm(Body) * Own->GetRelativeScale3D().Z - GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight()));
+        WornZ = SoleCm(Body) * Own->GetRelativeScale3D().Z - GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight();
+        Own->SetRelativeLocation(FVector(0.f, 0.f, WornZ + SetDown));
     }
     else if (UClass* Class = Cast<UClass>(Loaded))
     {
@@ -471,6 +474,81 @@ void AKerbsideWalker::StandAtBall(const FVector& Feet, float BodyYaw, float Scal
     if (!bAtBall) return;
     SetActorLocationAndRotation(Feet + FVector(0.0, 0.0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.0), FRotator(0.f, BodyYaw - static_cast<float>(BeforeBall.Body.Rotator().Yaw), 0.f), false, nullptr, ETeleportType::TeleportPhysics);
     GetMesh()->SetWorldTransform(FTransform(FRotator(0.f, BodyYaw, 0.f), Feet, FVector(Scale)));
+}
+
+float AKerbsideWalker::StandsAt(float Middle, float Left, float Right)
+{
+    // Between the two feet on a street's fall; on the higher of them where one is over an edge (a kerb, a step, a stoop).
+    const float Low = FMath::Min3(Middle, Left, Right), High = FMath::Max3(Middle, Left, Right);
+    return High - Low > 9.f ? High : (Left + Right) * .5f;
+}
+
+FVector AKerbsideWalker::Behind(const FVector& Was, const FVector& Moved, float Dt, float Rate)
+{
+    // What is left to make up of a way gone evenly all through the frame, whatever the frame's length.
+    const float Kept = FMath::Exp(-Rate * Dt);
+    return Was * Kept + Moved * ((1.f - Kept) / FMath::Max(1e-6f, Rate * Dt));
+}
+
+void AKerbsideWalker::FollowView(float Dt)
+{
+    if (Dt <= 0.f || !Boom) return;
+    // The place followed is where the body is drawn (SetDown), not where the engine carries it.
+    const FVector Here = GetActorLocation() + FVector(0.0, 0.0, SetDown), Moved = Here - FollowedAt;
+    ViewBehind = Moved.SizeSquared() > FMath::Square(300.0) ? FVector::ZeroVector : Behind(ViewBehind, Moved, Dt, 10.f);
+    FollowedAt = Here;
+    Boom->TargetOffset = FVector(0.0, 0.0, SetDown) - ViewBehind;
+}
+
+void AKerbsideWalker::SetOnGround(float Dt)
+{
+    ON_SCOPE_EXIT { FollowView(Dt); };
+    // The engine carries a body 2 cm over the ground, and on a hill as much more as its flat foot is wide: your feet hung in
+    // the air, a hand's breadth on a steep street (the owner, 28 December 2026). The body is let down on to what is under it
+    // here, after the walk of this frame, so it neither hangs nor trembles with the engine's own holding off.
+    USkeletalMeshComponent* Own = GetMesh();
+    if (!Own || Dt <= 0.f || bAtBall) { bStood = false; if (bAtBall) SetDown = 0.f; return; }
+    const UCharacterMovementComponent* Move = GetCharacterMovement();
+    const FVector Here = GetActorLocation();
+    const float Foot = static_cast<float>(Here.Z) - GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+    float Ground = 0.f;
+    bool bOn = !bFlying && !bWaiting && (bHeldFast || Move->IsMovingOnGround());
+    if (bOn)
+    {
+        const FVector Side = FRotationMatrix(FRotator(0.f, Heading, 0.f)).GetUnitAxis(EAxis::Y) * 13.0;
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideFeet), false, this);
+        float Z[3];
+        for (int32 K = 0; K < 3 && bOn; ++K)
+        {
+            const FVector At = Here + Side * (K == 1 ? -1.0 : K == 2 ? 1.0 : 0.0);
+            FHitResult Hit;
+            // (What you walk on is what stops you: the same things the walk itself is stood on by.)
+            if (GetWorld()->LineTraceSingleByChannel(Hit, FVector(At.X, At.Y, Foot + 25.0), FVector(At.X, At.Y, Foot - 30.0), ECC_Pawn, Params)) Z[K] = static_cast<float>(Hit.ImpactPoint.Z);
+            else if (K) Z[K] = Z[0];
+            else bOn = false;
+        }
+        if (bOn) Ground = StandsAt(Z[0], Z[1], Z[2]);
+    }
+    if (bOn)
+    {
+        const FVector2D At(Here);
+        // A kerb or a step is gone up in a moment, not in one frame; a slope is followed as it goes.
+        if (!bStood) StepLeft = Foot + SetDown - Ground;
+        else if (const float Jump = Ground - StoodZ; FMath::Abs(Jump) > 1.2f + .45f * FVector2D::Distance(At, StoodAt)) StepLeft -= Jump;
+        StepLeft = FMath::Clamp(StepLeft, -20.f, 20.f) * FMath::Exp(-14.f * Dt);
+        StoodZ = Ground; StoodAt = At; bStood = true;
+        SetDown = FMath::Clamp(Ground + StepLeft - Foot, -25.f, 25.f);
+    }
+    else { bStood = false; StepLeft = 0.f; SetDown = FMath::FInterpTo(SetDown, 0.f, Dt, 10.f); }
+    FVector Rel = Own->GetRelativeLocation();
+    if (!FMath::IsNearlyEqual(Rel.Z, static_cast<double>(WornZ + SetDown), .005)) { Rel.Z = WornZ + SetDown; Own->SetRelativeLocation(Rel); }
+#if !UE_BUILD_SHIPPING
+    // -KerbsideFeet: every frame's numbers, for finding what trembles.
+    static const bool bTell = FParse::Param(FCommandLine::Get(), TEXT("KerbsideFeet"));
+    if (bTell && Tour.IsValidIndex(ShotsTaken) && TourFrames > 0)
+        UE_LOG(LogTemp, Display, TEXT("Kerbside feet %s %.4f: actor %.3f %.3f %.3f yaw %.3f, ground %.3f, down %.3f, speed %.2f, way %.3f, floor %.3f, eye %.3f %.3f %.3f"), *Tour[ShotsTaken].Name, Dt, Here.X, Here.Y, Here.Z, GetActorRotation().Yaw, Ground, SetDown,
+               GetVelocity().Size2D(), TurningNow, Move->CurrentFloor.FloorDist, ShoulderCamera->GetComponentLocation().X, ShoulderCamera->GetComponentLocation().Y, ShoulderCamera->GetComponentLocation().Z);
+#endif
 }
 
 void AKerbsideWalker::Away(bool bAway)

@@ -154,6 +154,7 @@ RULES = [
     # record quotes; the scenarios it runs are what the stress test runs.
     (["tools/dev/npc_stress.mjs", "tests/fixtures/npc_scenarios.mjs"], ["tests/city_npc_stress.test.mjs"]),
     (["tools/dev/street_probe/*"], ["tests/sidewalk_system.test.mjs"]),
+    (["tools/dev/grass_tuner/*", "docs/grass-strands.mjs"], ["tests/test_grass_tuner.py", "tests/test_unreal_grass.py"]),
     (["tools/dev/sidewalk_tuner/*", "tools/unreal/ground_setup.py"], ["tests/test_sidewalk_tuner.py", "tests/sidewalk_look.test.mjs"]),
     (["tools/dev/island_audit/*"], ["tests/island_transfer.test.mjs"]),
     (["tools/dev/sidewalk_audit/*"], ["tests/sidewalk_gaps.test.mjs", "tests/sidewalk_corners.test.mjs", "tests/clean_sidewalks.test.mjs"]),
