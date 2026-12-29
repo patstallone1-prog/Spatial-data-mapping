@@ -8,7 +8,7 @@
 // A choice may be a deed (``does``): ``can(does)`` says whether it can really be done here, and it is not
 // offered where it cannot. What a pick gives back: {said, line, ends, deed, fallout, favour}.
 import { FAVOURS, favourLine } from "./npc-favours.mjs";
-import { MOST, answerChoice, answerTalk, byTone, choicesFor, fewest, firstOf, openTalk, phoneCall, react, reactKinds, serviceSay, temperOf } from "./npc-script.mjs";
+import { MOST, answerChoice, answerTalk, byTone, choicesFor, fewest, firstOf, fitting, openTalk, phoneCall, react, reactKinds, serviceSay, temperOf } from "./npc-script.mjs";
 
 //: Asking a hand: the choice's name, its tone, and what your character says.
 export const ASKS = [["carry", "Carry this", 1, "Grab the other end of this."], ["wait", "Wait here", 2, "Stay here a minute. Don't wander off."], ["come", "Come along", 2, "Come with me. It'll take a minute."],
@@ -16,7 +16,7 @@ export const ASKS = [["carry", "Carry this", 1, "Grab the other end of this."], 
 //: How someone in a role speaks first, where the part has its own words: [who, what].
 const FIRST = { banker: ["banker", "greet"], doctor: ["doctor", "exam"], reception: ["reception", "checkin"], police: ["police", "stop"], clerk: ["clerk", "window"] };
 //: Always there for the asking, whoever draws it: words only, or the conversation's own.
-const OWN = new Set(["go", "chat"]);
+const OWN = new Set(["go", "chat"]), YOU = { id: "!you" };
 
 //: What an insult or a threat does to them, by their temper. "swing": they hit you; "run"; "call": the police;
 //: "leave": they turn their back on you and go; "stand": they give it back. (An officer has thicker skin; a guard calls it in.)
@@ -97,6 +97,11 @@ export class Conversation {
     if (!out.some((o) => o.does === "go" || o.id === "leave") && !["chased", "arrested", "stopped", "driver", "crash", "doctor", "medic"].includes(this.set)) out.push({ id: "go", word: "Leave", tone: 3, say: "I'm done. Later.", does: "go" });
     return byTone(fewest(out));
   }
+  //: Your line for one of them, as it will be said if it is picked (its recording can be fetched before), or null.
+  saidFor(id) {
+    const mid = id === "leave" || this.talk?.hints?.some((h) => h.id === id);
+    return (mid ? this.talk?.state?.offers?.[id] : this.offers?.all.find((o) => o.id === id)?.said) || null;
+  }
   //: One picked. Returns {said, line, ends, deed, fallout, favour}: your line, theirs (null: none yet), whether it
   //: is over; what is really done (``deed``) as you say yours; what comes of it (``fallout``) as they say theirs;
   //: and a hand asked for ({kind, offer}) that the world decides: then ``decided``.
@@ -105,9 +110,10 @@ export class Conversation {
     if (!opt) return null;
     const none = { said: null, line: null, ends: false };
     if (id === "back") { this.menu = null; return none; }
-    if (id === "nevermind") { const said = this.say({ text: opt.say }); this.terms = null; return { said, line: null, ends: false }; }
-    if (id === "pay") { const { kind, pay } = this.terms; this.terms = null; this.busy = true; return { said: this.say({ text: opt.say }), line: null, ends: false, favour: { kind, offer: pay } }; }
-    if (id.startsWith("ask:")) { this.menu = null; this.busy = true; return { said: this.say({ text: opt.say }), line: null, ends: false, favour: { kind: id.slice(4), offer: 0 } }; }
+    // (Whatever you say is said in a line that is recorded, where there is one; and it is always answered.)
+    if (id === "nevermind") { const said = this.say(fitting("refuse", YOU, this.context()) || { text: opt.say }); this.terms = null; return { said, line: this.hear(fitting("shrug", this.who, this.context())), ends: false }; }
+    if (id === "pay") { const { kind, pay } = this.terms; this.terms = null; this.busy = true; return { said: this.say(fitting("take", YOU, this.context()) || { text: opt.say }), line: null, ends: false, favour: { kind, offer: pay } }; }
+    if (id.startsWith("ask:")) { this.menu = null; this.busy = true; return { said: this.say((id === "ask:make_way" && fitting("move", YOU, this.context())) || { text: opt.say }), line: null, ends: false, favour: { kind: id.slice(4), offer: 0 } }; }
     if (id !== "leave" && !this.talk?.hints?.some((h) => h.id === id)) return this.does(opt);
     const next = answerTalk(this.talk.state, id);
     this.talk = next; if (opt.tone >= 4) this.heat += 1;
@@ -120,7 +126,7 @@ export class Conversation {
     const none = { said: null, line: null, ends: false };
     if (opt.does === "help") { this.menu = "help"; return none; }
     if (opt.does === "chat") { const said = opt.say ? this.say(opt.said || { text: opt.say }) : null; return { ...none, said, line: this.begin() }; }
-    if (opt.does === "go" && !opt.said) { this.over = true; return { ...none, said: this.say({ text: opt.say || "I'm done. Later." }), ends: true }; }
+    if (opt.does === "go" && !opt.said) { this.over = true; return { said: this.say(fitting("bye", YOU, this.context()) || { text: opt.say || "I'm done. Later." }), line: this.hear(fitting("shrug", this.who, this.context())), ends: true }; }
     const said = this.say(opt.said), line = this.hear(answerChoice(this.set, opt.id, opt.said, this.who, this.context({ turn: this.turn + this.log.length })));
     const fallout = falloutOf(opt.does, this.who, this.set);
     if (opt.tone >= 4) this.heat += 1; else if (opt.tone === 1) this.heat = 0;

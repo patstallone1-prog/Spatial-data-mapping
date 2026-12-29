@@ -108,7 +108,8 @@ public:
     virtual void Tick(float DeltaSeconds) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
-    struct FHint { FString Id, Word; };
+    /** Something you can pick. ``N``, ``Say``, ``Gain``: your line for it and the number of its recording (0: none). */
+    struct FHint { FString Id, Word; int32 N = 0; float Gain = 0.f; FString Say; };
     TArray<FHint> Hints;
     int32 SoundsPlaying() const { return Steady.Num(); }
 
@@ -174,6 +175,18 @@ private:
     //: Broken off before their recording came: never played late. And the last line of each speaker.
     TSet<int32> Hushed;
     TMap<FString, int32> LastOf;
+    //: Recordings here before they are said (what you may pick, what will be answered), and those on their way.
+    TMap<int32, TArray<uint8>> Ready;
+    TSet<int32> Asking;
+    //: To be said as soon as it is here: where, how loud, and how far on it was (s) at that moment.
+    struct FDue { FVector At = FVector::ZeroVector; float Gain = 0.f, Late = 0.f; double From = 0.0; int32 Tries = 0; };
+    TMap<int32, FDue> Due;
+    //: Your own lines, said the moment you picked them: the city tells of them a little later.
+    TSet<int32> Mine;
+    FString MineText;
+    double MineAt = -10.0;
+    void FetchLine(int32 Number);
+    void BeginLine(int32 Number, const FVector& At, float Gain, float Late);
     //: What there was to pick when you picked: gone at once, and not put up again by a snapshot from before it.
     TArray<FString> PickedFrom;
     double PickedAt = -10.0;
@@ -195,10 +208,10 @@ private:
     void ReadYou(const TSharedPtr<FJsonObject>& You);
     void ReadSounds(const TSharedPtr<FJsonObject>& Sounds);
     void ReadVoices(const TSharedPtr<FJsonObject>& Play);
-    /** The sidecar told whether the body you wear is a woman's or a man's: your own lines have a voice of each. */
+    /** The sidecar told who you are to look at: your own lines have a woman's voice and a man's (server/live/voices.mjs PLAYERS). */
     void TellSelf();
-    FString ToldSex;
-    double ToldSexAt = 0.0;
+    FString ToldSelf;
+    double ToldSelfAt = 0.0;
     void ReadBoxes(const TSharedPtr<FJsonObject>& Play);
     void ReadCourt(const TSharedPtr<FJsonObject>& Court);
     void ReadPhone(const TSharedPtr<FJsonObject>& Told);
@@ -210,7 +223,9 @@ private:
     UAudioComponent* PlayAt(USoundWave* Sound, const TSharedPtr<FJsonObject>& O, float Gain, float Rate, bool bPlaced, const FVector& At);
     /** One line broken off, whether it is being heard or still on its way. */
     void Hush(int32 Number, float Seconds = .05f);
-    void SayLine(int32 Number, const TArray<uint8>& Ulaw, const FVector& At, float Gain);
+    void SayLine(int32 Number, TConstArrayView<uint8> Ulaw, const FVector& At, float Gain);
+    /** Picked: your line said now, if its recording is here. Its number, or 0. */
+    int32 SayMine(const FString& HintId);
     void Keys();
     void LeaveCar();
     void LeaveBus();

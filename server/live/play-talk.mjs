@@ -17,6 +17,29 @@ const ICONS = { car_buyer: "car", goods_buyer: "bag", boss: "work", lawyer: "law
 //: The picture beside a conversation: one of a few, or the first letters of the name.
 export const iconOf = (t) => ICONS[t.kind] || String(t.name || "?").split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 
+//: Whom you can talk to just now: the one you are facing within reach, as {id, name, what, metres, talking, e}, or null.
+//: For the pop-up that asks what you want of them (choices.mjs): ``name`` theirs, ``what`` who they are to look at.
+export const REACH_M = 2.6;
+const FACING = 0.55, JOBS = { patrol: "police officer", police: "police officer", clerk: "clerk", resident: "neighbour" };
+export function whoIsNear(play, reach = REACH_M) {
+  const at = play.at, fx = -Math.sin(at.yaw), fz = -Math.cos(at.yaw), tills = play.counter?.entries() || [], faces = play.talks?.entries() || []; let best = null, bd = reach;
+  if (play.car.active || play.riding || play.hold || play.moment || play.courtroom?.active) return null;
+  // (Somebody behind a counter is reached over it.)
+  for (const e of [...play.people, ...faces, ...tills]) {
+    const dx = e.x - at.x, dz = e.z - at.z, d = Math.hypot(dx, dz), far = e.asked ? reach + 0.8 : reach;
+    if (!e.person || e.down || e.extra || e.ride || d > far || d >= bd + (e.asked ? 0.8 : 0) || (d > 0.6 && (dx * fx + dz * fz) / d < FACING)) continue;
+    best = e; bd = d;
+  }
+  const who = best && play.whoOf(best); if (!who) return null;
+  const job = best.asked ? "clerk" : String(who.job?.role || who.job || "resident");
+  return { id: best.id, name: who.name, what: JOBS[job] || job.replace(/_/g, " "), metres: Math.round(bd * 10) / 10, talking: play.bar.talkingTo === best.id, e: best };
+}
+//: Talk to them: ``e`` is what whoIsNear gave, an entry, or an id. {ok} or {ok: false, error}. They speak first; with
+//: ``first`` (one of ``asksOf``) it is you who begin, with that. The answers after that are the talk's own (snapshot().hints).
+export const talkTo = (play, e, first = null) => play.speakTo(String(e?.id ?? e), first);
+//: What you could begin with, for the pop-up: [{id, word}], politest first (no deeds: those have pop-ups of their own).
+export function asksOf(play, e) { const q = play.whoCalled(String(e?.id ?? e)); return q ? play.bar.asks(q) : []; }
+
 export class LiveTalk {
   constructor(play) { Object.assign(this, { play, R: play.R, n: 0, turn: 0, people: new Map(), sold: new Set(), called: new Set(), mail: null, seen: null, lookAt: -Infinity, heat: false, cops: createPoliceWords(), medics: createCrewWords() }); }
   get keeper() { return this.play.crime.robbery.keeper; }
@@ -24,7 +47,7 @@ export class LiveTalk {
 
   // ---- words ------------------------------------------------------------------------------------------
   tell(e, role, moment, { deed = null, quiet = false } = {}) {
-    const P = this.play, me = e === "you", who = me ? { id: "!you", sex: P.sex || "male", age: 30 } : P.whoOf(e); if (!who || !this.bar.ready) { deed?.(); return { took: 1.5, beat: 0 }; }
+    const P = this.play, me = e === "you", who = me ? P.you() : P.whoOf(e); if (!who || !this.bar.ready) { deed?.(); return { took: 1.5, beat: 0 }; }
     const line = serviceSay(role, moment, { person: who, seed: `${who.id}|${Math.floor(P.now() / 60_000)}`, turn: (this.turn += 1), recent: this.bar.state.recent, hour: P.hour ?? 12 });
     if (!line) { deed?.(); return { took: 1.5, beat: 0 }; }
     return this.bar.tell(who.id, who, deed ? { ...line, deed } : line, me ? P.focus() : e, { quiet }) || { took: 1.5, beat: 0 };
