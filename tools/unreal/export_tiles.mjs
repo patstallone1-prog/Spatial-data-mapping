@@ -17,6 +17,7 @@
 //   node tools/unreal/export_tiles.mjs --water-only <export dir>   (adds water.json to an export)
 //   node tools/unreal/export_tiles.mjs --city-ground "-9:-4;-6:-2" --out <scratch>
 //        (the road, kerbs and stalls between those tiles, for the live city: server/live/ground)
+//        (then kerbs_as_drawn.py over the same tiles' .glb files: corners built out over the road)
 //
 // Run from the repository root after the page has been built:
 //   node tools/unreal/export_tiles.mjs                       the corridor
