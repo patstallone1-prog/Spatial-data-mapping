@@ -1468,6 +1468,8 @@ const PLAIN_ROOM_PAINTS = [0xcbdde9, 0xd0e4cb, 0xebcdd1, 0xe6dbc6];   // light b
 function plainRoomPaint(seed) {
   return PLAIN_ROOM_PAINTS[Math.floor(random(seed * 29 + 3) * PLAIN_ROOM_PAINTS.length) % PLAIN_ROOM_PAINTS.length];
 }
+//: What lies between a house's top ceiling and its roof (m): joists, boards and the roofing.
+const ROOF_OVER_CEILING_M = 0.21;
 function plainRoomsFor(entry) {
   const ring = entry.local, spec = HOME_RENDER.get(String(entry.way.osm_id));
   if (!ring || ring.length < 4 || !spec || typeof houseFloorMaterial !== "function") return null;
@@ -1490,7 +1492,8 @@ function plainRoomsFor(entry) {
     floor.userData.surface = "plain_room_floor";
     const ceiling = new THREE.Mesh(new THREE.ShapeGeometry(shape), ceilingMaterialFor(seed + level));
     ceiling.rotation.x = -Math.PI / 2;
-    ceiling.position.y = floorY + Math.min((level + 1) * step, visible) - 0.07;
+    // (The top one well clear of the roof: 6 cm under it, it came through from the air in Unreal, docs/176.)
+    ceiling.position.y = floorY + Math.min((level + 1) * step - 0.07, visible - ROOF_OVER_CEILING_M);
     ceiling.userData.surface = "plain_room_ceiling";
     group.add(floor, ceiling);
   }
