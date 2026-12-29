@@ -394,19 +394,19 @@ export class LivePlay {
   async press(id, n = 0) {
     if (!this.screen) return { ok: false, error: "The phone is away." };
     if (n) this.screen.n = n;
-    if (/^(text|choice)[|]/.test(id)) { const r = await this.pick(id); if (this.fresh) await this.fresh(); this.phoneAt = -Infinity; this.readPhone(); return { ...r, ...(r.ok ? { said: "Sent." } : {}) }; }
+    if (/^(text|choice)[|]/.test(id)) { const r = await this.pick(id); if (this.fresh) await this.fresh(); this.phoneKeep = {}; this.phoneAt = -Infinity; this.readPhone(); return { ...r, ...(r.ok ? { said: "Sent." } : {}) }; }
     const was = this.screen, did = press(was, id, this.phoneWorld());
     if (!did) return { ok: false, error: "That does nothing just now." };
     let out = did.error ? { ok: false, error: did.error } : { ok: true, said: did.said };
     if (did.volume) { this.volume = Math.min(VOLUME_MOST, Math.max(0, this.volume + did.volume)); out.said = `Volume ${this.volume} of ${VOLUME_MOST}`; }
     if (did.guide !== undefined) { if (did.guide) this.guide.start(did.guide); else this.guide.stop(); }
     if (did.send || did.run) {
-      try { const r = did.run ? await did.run(this) : await this.send(...did.send); out = r?.ok ? { ok: true, said: r.said || did.said || "Done." } : { ok: false, error: r?.error || "That did not work." }; } catch (error) { this.log(`kerbside phone: ${id}: ${error.message}`); out = { ok: false, error: "That did not work. Try again." }; }
+      try { const r = did.run ? await did.run(this) : await this.send(...did.send); out = r?.ok ? { ok: true, said: r.said || did.said || "Done.", away: Boolean(r.going) } : { ok: false, error: r?.error || "That did not work." }; } catch (error) { this.log(`kerbside phone: ${id}: ${error.message}`); out = { ok: false, error: "That did not work. Try again." }; }
       if (this.fresh) await this.fresh();
       this.phoneKeep = {};
     }
     // (Not done: the page you were on, with the reason over it.)
-    if (this.screen) { const next = out.ok ? did.s : did.s && !did.send && !did.run ? did.s : { ...was, sure: undefined }; this.screen = next ? { ...next, n: Math.max(n, was.n || 0) } : null; }
+    if (this.screen) { const next = out.ok ? did.s : did.s && !did.send && !did.run ? did.s : { ...was, sure: undefined }; this.screen = next && !out.away ? { ...next, n: Math.max(n, was.n || 0) } : null; }
     if (!this.screen && (out.error || out.said)) this.notify(out.error || out.said);
     this.phoneAt = -Infinity; this.readPhone();
     return out;

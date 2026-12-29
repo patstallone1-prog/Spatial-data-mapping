@@ -10,17 +10,10 @@ export function todoOf(o) {
   const { R, world, player: p, now, toXZ = () => ({}), resting = false } = o, out = [];
   if (!p) return out;
   const when = (at) => { const d = Math.ceil((at - now) / 86_400_000); return d <= 0 ? "today" : d === 1 ? "by tomorrow" : `within ${d} days`; };
-  const seen = new Set();
   for (const c of o.cases || []) {
-    seen.add(String(c.id));
-    if (c.court) out.push({ key: `case-${c.id}`, text: `Go to court: ${c.what}`, sub: c.lawyer ? `With ${c.lawyer.name}` : "No lawyer yet", go: link("legal", { case: c.id }), icon: "legal", x: c.court.x, z: c.court.z });
-    else if (c.owed) out.push({ key: `case-${c.id}`, text: `Fined: ${c.what}`, sub: `${money(R, c.owed)}. Pay it, or fight it in court`, go: link("legal", { case: c.id }), icon: "legal" });
+    if (c.court) out.push({ key: `case-${c.id}`, text: `Court: ${c.what}`, sub: `${c.court.when || courtText(c.court.at, now)}. ${c.lawyer ? `With ${c.lawyer.name}` : "No lawyer yet"}`, go: link("legal", { case: c.id }), icon: "legal" });
+    else if (c.state === "fined") out.push({ key: `case-${c.id}`, text: `Fined: ${c.what}`, sub: `${c.owed ? `${money(R, c.owed)}. ` : ""}Pay it, fight it, or get a lawyer`, go: link("legal", { case: c.id }), icon: "legal" });
     else out.push({ key: `case-${c.id}`, text: `Your case: ${c.what}`, sub: "See what you can do", go: link("legal", { case: c.id }), icon: "legal" });
-  }
-  for (const c of world?.cases?.values?.() || []) {
-    if (c.pid !== p.id || c.closed || seen.has(String(c.id))) continue;
-    const what = String(c.charge || "a case").replace(/_/g, " "), go = link("legal", { case: c.id });
-    out.push(c.court ? { key: `case-${c.id}`, text: `${now >= c.court ? "Court today" : "Court"}: ${what}`, sub: c.lawyer ? `With ${c.lawyer.name}` : "No lawyer", go, icon: "legal" } : { key: `case-${c.id}`, text: `Fined: ${what}`, sub: "Pay it, or take it to court", go, icon: "legal" });
   }
   const l = p.lease, bill = l?.bill && world?.billing?.bills?.get(l.bill);
   if (bill?.status === "open") out.push({ key: "rent", text: `Pay the rent: ${money(R, bill.owed)}`, sub: l.warned ? `Notice to leave, ${when(l.evict_at)}` : `Due ${when(l.deadline)}`, go: link("money", { bill: bill.id ?? l.bill }), icon: "bill" });
@@ -43,7 +36,7 @@ const taskText = (t) => cap(String(typeof t === "string" ? t : t?.label || t?.te
 
 export function todoPage(s, o) {
   const list = o.todo || [];
-  return { title: "To do", rows: list.length ? [{ note: true, text: "Press a line to go to it." }, ...list.map((t, i) => ({ id: t.go, ...pic(t.icon), text: t.text, sub: t.sub, ...(i ? {} : { strong: true }) }))] : [{ text: "Nothing to do just now", sub: "Your work, bills, court dates and errands show here." }] };
+  return { title: "To do", rows: list.length ? [...list.map((t, i) => ({ id: t.go, ...pic(t.icon), text: t.text, sub: t.sub, ...(i ? {} : { strong: true }) }))] : [{ text: "Nothing to do just now", sub: "Your work, bills, court dates and errands show here." }] };
 }
 
 //: What to do when you are tired: food you have, food to buy, your bed.
@@ -66,11 +59,11 @@ export function jobsPage(s, o) {
   const row = (j) => ({ id: link("jobs", { job: j.id }), ...pic("hiring"), text: j.title, sub: `${clip(j.place, 26)}, ${far(j.metres)}${j.can ? "" : `. ${j.why || "Not now"}`}`, value: `${fmt(j.pay)}/h`, ...(j.can ? { tone: "good" } : {}) });
   const card = mine && !s.place ? { small: mine.clocked ? "At work now" : "Your job", big: mine.title, sub: `${mine.place}, ${fmt(mine.pay)} an hour` } : null;
   if (card) {
-    if (mine.task) rows.push({ ...pic("tick"), text: `Now: ${taskText(mine.task)}`, sub: "Press R at the thing to do it" });
-    if (mine.next) rows.push({ ...pic("clock"), text: "Next shift", value: typeof mine.next === "string" ? mine.next : taskText(mine.next) });
+    if (mine.task) rows.push({ ...pic("tick"), text: `Now: ${taskText(mine.task)}`, sub: "Put the phone away and press R where the marker is" });
+    if (mine.next) rows.push({ ...pic("clock"), text: "Next", sub: taskText(mine.next) });
     rows.push({ id: "to|work", ...pic("maps"), text: "Show me the way to work" }, { id: "sure|quit", ...pic("hiring"), text: "Leave this job" });
   }
-  const yes = here.filter((j) => j.can && !(mine && j.x === mine.x && j.title === mine.title)), no = here.filter((j) => !j.can);
+  const yes = here.filter((j) => j.can && !j.mine), no = here.filter((j) => !j.can);
   if (yes.length) rows.push({ head: true, text: s.place ? `Jobs at ${clip(yes[0].place, 26)}` : mine ? "Other jobs near you" : "They would take you now" }, ...yes.slice(0, 20).map(row));
   if (no.length) rows.push({ head: true, text: "Not yet" }, ...no.slice(0, 8).map(row));
   if (!yes.length && !no.length) rows.push({ text: s.place ? "Nobody is needed here just now" : "Nobody near you needs people just now", sub: "The list changes from day to day. Walk on a few streets and look again." });
@@ -94,18 +87,21 @@ export function legalPage(s, o) {
     if (!cases.length) return { title: "Legal", rows: [{ ...pic("tick"), text: "You are not in any trouble", sub: "Fines, court dates and your lawyer show here." }] };
     return { title: "Legal", rows: [{ note: true, text: plural(cases.length, "open case") }, ...cases.map((q) => ({ id: link("legal", { case: q.id }), ...pic("legal"), text: cap(q.what), sub: `${STATE[q.state] || "Open"}${q.lawyer ? `, with ${q.lawyer.name}` : ""}`, value: q.owed ? fmt(q.owed) : "", tone: "bad" }))] };
   }
-  if (s.lawyers) {
-    const rows = (c.lawyers || []).map((w) => ({ id: `hire|${c.id}|${w.id}`, ...pic("person"), text: w.name, sub: w.what || "", value: fmt(w.fee) }));
-    return { title: "Lawyers", rows: rows.length ? [{ note: true, text: `For: ${c.what}. The fee is paid when you hire them.` }, ...rows] : [{ text: "No lawyer is free just now", sub: "Look again in a while." }] };
+  if (s.lawyers && !c.lawyer) {
+    const rows = (c.lawyers || []).map((w) => ({ ...(w.off ? {} : { id: `hire|${c.id}|${w.id}` }), ...pic("person"), text: w.name, sub: [w.what, w.off].filter(Boolean).join(". "), value: w.fee ? fmt(w.fee) : "Free", ...(w.off ? { tone: "bad" } : {}) }));
+    return { title: "Lawyers", rows: rows.length ? [{ note: true, text: `For your case: ${c.what}. You pay the fee when you hire them.` }, ...rows.slice(0, 20)] : [{ text: "No lawyer is free just now", sub: "Look again in a while." }] };
   }
-  const can = c.can || {}, rows = [], buttons = [];
-  if (c.owed) rows.push({ ...pic("bill"), text: "To pay", value: fmt(c.owed), tone: "bad", sub: c.due ? dueText(c.due, o.now) : "" });
-  if (c.court) rows.push({ id: `to|court:${c.id}`, ...pic("court"), text: c.court.name || "The court", sub: `${c.court.enterable ? "Your hearing is open now" : courtText(c.court.at, o.now)}. Show me the way` });
-  rows.push(c.lawyer ? { ...pic("person"), text: `Your lawyer: ${c.lawyer.name}`, value: c.lawyer.fee ? fmt(c.lawyer.fee) : "" } : { ...pic("person"), text: "No lawyer", sub: can.hire ? "A lawyer makes it likelier that you win." : "" });
+  const can = c.can || {}, cost = c.cost || {}, rows = [], buttons = [];
+  if (c.why || c.seen) rows.push({ ...pic("legal"), text: c.why || cap(c.what), sub: c.seen || "" });
+  if (c.owed) rows.push({ ...pic("bill"), text: "To pay", value: fmt(c.owed), tone: "bad", sub: c.dueText ? `By ${c.dueText}` : c.due ? dueText(c.due, o.now) : "" });
+  // (The city's courthouse is off this map: you are taken there and back. One on the map is shown on it.)
+  if (c.court) rows.push({ ...(Number.isFinite(c.court.x) ? { id: `to|court:${c.id}` } : {}), ...pic("court"), text: c.court.name || "The court", sub: [c.court.when || courtText(c.court.at, o.now), c.court.enterable ? "You can go now" : ""].filter(Boolean).join(". ") });
+  rows.push(c.lawyer ? { ...pic("person"), text: c.lawyer.name, sub: "Your lawyer", value: c.lawyer.fee ? fmt(c.lawyer.fee) : "" } : { ...(can.hire ? { id: link("legal", { case: c.id, lawyers: 1 }) } : {}), ...pic("person"), text: can.hire ? "Hire a lawyer" : "No lawyer", sub: can.hire ? cost.hire || "You win more often with one" : "" });
+  const said = [can.go && ["Go to court", cost.go], can.contest && ["Fight it", cost.contest], can.pay && ["Pay", cost.pay]].filter((q) => q && q[1]);
+  if (said.length) rows.push({ head: true, text: "What each one means" }, ...said.map(([text, sub]) => ({ text, sub })));
   if (can.go) buttons.push({ id: `law|go|${c.id}`, word: "Go to court now", primary: true });
-  if (can.hire && !c.lawyer) buttons.push({ id: link("legal", { case: c.id, lawyers: 1 }), word: "Hire a lawyer", primary: !can.go });
-  if (can.pay && c.owed) buttons.push({ id: `law|pay|${c.id}`, word: `Pay ${fmt(c.owed)}` });
   if (can.contest) buttons.push({ id: `law|contest|${c.id}`, word: "Fight it in court" });
+  if (can.pay && c.owed) buttons.push({ id: `law|pay|${c.id}`, word: `Pay ${fmt(c.owed)}`, primary: !can.go });
   return { title: "Your case", card: { small: STATE[c.state] || "Open", big: cap(c.what), sub: c.owed ? `${fmt(c.owed)} to pay` : "" }, rows, buttons };
 }
 const day = (at) => new Date(at).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/Los_Angeles" });

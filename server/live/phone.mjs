@@ -17,10 +17,10 @@
 // (phone-parts.mjs link), ``to|<spot>`` (phone-maps.mjs), ``buy|<item>``, ``pay|<bill>``, ``thread|<id>`` ... and a
 // message's own answers (``text|<thread>|<word>``, ``choice|<thread>|<message>|<choice>``: play.mjs pick).
 import { iconOf } from "./play-talk.mjs";
-import { askForJob, casesOf, jobsNear, lawAct, myJob } from "./phone-others.mjs";
+import { askForJob, casesOf, jobsNear, lawAct, lawWords, myJob } from "./phone-others.mjs";
 import { TINT, clip, link, money, linked, pic } from "./phone-parts.mjs";
 import { REACHES, mapsPage, spotAt, spotOf } from "./phone-maps.mjs";
-import { listingOf, shopPage } from "./phone-shop.mjs";
+import { PAGES_MOST, listingOf, shopPage } from "./phone-shop.mjs";
 import { helpPage, homesOf, moneyPage, thingsPage } from "./phone-things.mjs";
 import { jobsPage, legalPage, tiredPage, todoOf, todoPage } from "./phone-work.mjs";
 
@@ -40,7 +40,8 @@ export function messagesOf({ world, player: p }, open = null) {
   const box = world.inbox(p.id), all = [...box.tabs.npc, ...box.tabs.players, ...box.tabs.system].sort((a, b) => b.last - a.last), unread = box.unread.players + box.unread.npc + box.unread.system;
   const wordsOf = (t) => {
     if (t.data?.hints?.length) return t.data.hints.slice(0, 6).map((h) => ({ id: `text|${t.id}|${h.id}`, word: h.word }));
-    const m = [...t.msgs].reverse().find((x) => x.choices && !(p.id in (x.answered || {})) && !x.expired);
+    const m = [...t.msgs].reverse().find((x) => (x.choices && !(p.id in (x.answered || {})) && !x.expired) || lawWords(world, p, x)?.length), law = m && lawWords(world, p, m);
+    if (law?.length) return law;
     return m ? m.choices.filter((c) => !c.only || c.only === p.id).slice(0, 6).map((c) => ({ id: `choice|${t.id}|${m.id}|${c.id}`, word: c.label })) : [];
   };
   const t = open && all.find((q) => q.id === open), waits = (q) => (wordsOf(q).length ? 1 : 0), first = all.find((q) => waits(q)), waiting = first ? { id: first.id, name: first.name || "a message", text: first.preview } : null;
@@ -56,7 +57,7 @@ function ready(o) {
   const kept = (key, make) => () => { const K = (o.keep ||= {}), was = K[key]; if (was && o.now - was.at < 2000 && o.now >= was.at && !o.anew) return was.v; const v = make(); K[key] = { at: o.now, v }; return v; };
   lazy("jobs", o.play ? kept("jobs", () => jobsNear(o.play, 40)) : () => []);
   lazy("job", () => (o.play ? myJob(o.play) : null));
-  lazy("cases", o.play ? kept("cases", () => casesOf(o.play)) : () => []);
+  lazy("cases", kept("cases", () => casesOf(o)));
   lazy("waiting", () => messagesOf(o).waiting);
   lazy("todo", () => todoOf(o));
   return o;
@@ -99,9 +100,11 @@ function sureOf(key, o) {
 export function phoneOf(s, o) {
   ready(o);
   const app = SCREENS[s.app] ? s.app : "home", made = SCREENS[s.sure ? "sure" : app](s, o);
+  const colour = app === "home" ? "#1b2640" : TINT[app === "tired" ? "todo" : app];
+  if (made.card && !made.card.tint) made.card = { ...made.card, tint: colour };
   let depth = s.app === "home" ? 0 : 1; for (let q = s.from; q; q = q.from) if (q.app !== "home") depth += 1;
   const where = Object.entries(s).filter(([k, v]) => !["app", "from", "zoom", "way", "more", "n", "q", "typing"].includes(k) && v !== undefined && v !== null).map(([k, v]) => `${k}=${v}`).join("&");
-  return { page: app, key: `${app}?${where}${s.typing || s.q ? "&search" : ""}`, depth: depth + (s.sure ? 1 : 0) + (s.typing || s.q ? 1 : 0), colour: TINT[app === "tired" ? "todo" : app] || "#1b2640", time: o.clock?.time || "", date: o.clock?.date || "", back: app !== "home", card: null, chips: [], rows: [], buttons: [], apps: [], map: null, search: null, ...made };
+  return { page: app, key: `${app}?${where}${s.typing || s.q ? "&search" : ""}`, depth: depth + (s.sure ? 1 : 0) + (s.typing || s.q ? 1 : 0), colour, time: o.clock?.time || "", date: o.clock?.date || "", back: app !== "home", card: null, chips: [], rows: [], buttons: [], apps: [], map: null, search: null, ...made };
 }
 
 // ---- what a press does --------------------------------------------------------------------------------------
@@ -139,7 +142,7 @@ export function press(s, id, o) {
     case "thread": return to(s, "messages", { thread: arg });
     case "zoom": return stay({ zoom: Math.min(REACHES.length - 1, Math.max(0, (s.zoom ?? 1) + Math.sign(Number(arg)))) });
     case "kind": return stay({ kind: arg, more: undefined });
-    case "more": return stay({ more: Math.max(1, Math.min(20, Number(arg) || 1)) });
+    case "more": return stay({ more: Math.max(1, Math.min(PAGES_MOST, Number(arg) || 1)) });
     case "sure": return sureOf(arg, o) ? stay({ sure: arg }) : no(s, "That is not on offer any more.");
     case "buy": return { s, send: ["buy_online", { item: arg }], said: `${o.R.items[arg]?.name || arg}: bought. It is in your bag.` };
     case "use": return { s: s.item && (o.player?.inventory?.[arg] || 0) <= 1 ? press(s, "back", o).s : s, send: ["use", { item: arg }], said: `You had the ${(o.R.items[arg]?.name || arg).toLowerCase()}.` };
@@ -152,7 +155,8 @@ export function press(s, id, o) {
     case "rest": return o.resting ? { s, send: ["rest", { on: true, bed: { home: true } }], said: "Lying down. Walk on to get up." } : no(s, "Go home first: your bed is there.");
     case "volume": return { s, volume: Math.sign(Number(arg)) };
     case "ask": return { s, run: (play) => askForJob(play, arg) };
-    case "law": return { s: rest[0] === "go" ? null : s, run: (play) => lawAct(play, rest[0], rest[1]) };
+    // (Asked about, or a lawyer wanted: its page, where each answer has what it costs beside it.)
+    case "law": { const [act, key] = [rest[0], rest.slice(1).join("|")]; return act === "ask" || act === "hire" ? to(s, "legal", { case: key, ...(act === "hire" ? { lawyers: 1 } : {}) }) : { s: act === "go" ? null : s, run: (play) => lawAct(play, act, key) }; }
     case "hire": return { s: to({ app: "legal", zoom: s.zoom }, "legal", { case: rest[0] }).s, run: (play) => lawAct(play, "hire", rest[0], rest[1]) };
     case "act": { const x = homesOf(o).find((h) => h.id === decodeURIComponent(rest[0]))?.acts.find((q) => q.cmd === rest[1]); return x ? { s: { app: "things", zoom: s.zoom }, send: [x.cmd, x.args], said: x.done } : no(s, "That is not on offer any more."); }
     case "do": return deed(s, rest, o);

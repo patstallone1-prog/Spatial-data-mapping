@@ -14,7 +14,7 @@ const DRINK = /\b(water|coffee|tea|beer|wine|juice|soda|drink|shake|latte|cappuc
 export const topicOf = (it) => (it.wear ? "clothes" : it.tool || it.strike ? "tools" : it.material ? "materials" : it.use && (it.use.health || 0) > (it.use.stamina || 0) ? "health"
   : it.kind === "groceries" ? (/^bottle of water/i.test(it.name) ? "drinks" : "groceries") : it.kind === "prepared_food" || it.use?.stamina ? (DRINK.test(it.name) ? "drinks" : "food") : "everyday");
 //: So many to a page: the rest at a press ("Show more").
-export const PAGE = 24;
+export const PAGE = 24, PAGES_MOST = 6;
 //: Not sold to you though the rules would: a cab is a business's.
 const NOT_CARS = new Set(["bus", "patrol", "taxi"]);
 export const USED_YEARS = 5;
@@ -116,7 +116,7 @@ function homesPage(s, o) {
   return { title: "Homes", chips: [{ id: "kind|sale", word: "To buy", on: kind === "sale" }, { id: "kind|rent", word: "To rent", on: kind === "rent" }],
     rows: [{ note: true, text: kind === "rent" ? "The first month and a deposit now, then rent every month." : "Pay it all, or a fifth now and the rest by the month." },
       ...(list.length ? list.slice(0, most).map(({ l, d }) => ({ id: link("shop", { home: l.home, kind }), ...pic("homes"), text: `${homeName(l)}, ${l.neighbourhood}`, sub: [address(l.address) ? `${address(l.address)} ${l.label || ""}`.trim() : "", far(d)].filter(Boolean).join(", "), value: `${money(o.R, l.price)}${kind === "rent" ? "/mo" : ""}` })) : [{ text: "Nothing on the market this week" }]),
-      ...(list.length > most ? [{ id: `more|${(Number(s.more) || 1) + 1}`, text: `Show ${Math.min(16, list.length - most)} more`, more: true }] : [])] };
+      ...(list.length > most ? [(Number(s.more) || 1) < PAGES_MOST ? { id: `more|${(Number(s.more) || 1) + 1}`, text: `Show ${Math.min(16, list.length - most)} more`, more: true } : { note: true, text: "These are the nearest. Go to another part of the city to see the homes there." }] : [])] };
 }
 export const listingOf = (o, home) => (o.listings?.() || []).find((q) => String(q.home) === String(home)) || null;
 function homePage(s, o) {

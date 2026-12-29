@@ -12,6 +12,8 @@ import { address, addressOf, away, clip, doorOf, far, kindOf, link, money, pic, 
 //: How far the map reaches from you (m): nearer, as it opens, further.
 export const REACHES = [130, 260, 520, 1000];
 export const MAP_REACH_M = REACHES[1];
+//: (Too small to be seen on the widest map.)
+const LANE = new Set(["service", "alley", "shared"]);
 const MINOR = new Set(["residential", "service", "shared", "alley"]);
 
 //: The streets driven on near (x, z), each piece once: runs that go straight on are one piece (the
@@ -23,7 +25,7 @@ export function streetLines(streets, x, z, reach = MAP_REACH_M) {
     if (Math.abs(p.x - x) > reach + 120 || Math.abs(p.z - z) > reach + 120) continue;
     for (const e of E[a] || []) {
       const b = e.to, q = N[b];
-      if (!e.drive || !q || (b < a && (E[b] || []).some((r) => r.to === a && r.drive))) continue;
+      if (!e.drive || !q || (reach > 900 && LANE.has(e.cls)) || (b < a && (E[b] || []).some((r) => r.to === a && r.drive))) continue;
       if (Math.max(p.x, q.x) < x - reach || Math.min(p.x, q.x) > x + reach || Math.max(p.z, q.z) < z - reach || Math.min(p.z, q.z) > z + reach) continue;
       const s = { a, b, main: MINOR.has(e.cls) ? 0 : 1, done: false };
       segs.push(s);
@@ -41,7 +43,7 @@ export function streetLines(streets, x, z, reach = MAP_REACH_M) {
       next.done = true; end = far;
     }
   };
-  const out = [], r = (v) => Math.round(v * 10) / 10;
+  const out = [], fine = reach > 400 ? 1 : 10, r = (v) => Math.round(v * fine) / fine;
   for (const s of segs) {
     if (s.done) continue;
     s.done = true;
@@ -65,7 +67,7 @@ export function spotOf(o, id) {
   if (what === "home") return o.home ? { id, x: o.home.x, z: o.home.z, name: "Home", sub: address(o.address) || "Where you live", kind: "home" } : null;
   if (what === "car") { const c = carsOf(o).find((q) => q.id === arg); return c && Number.isFinite(c.x) ? { id, x: c.x, z: c.z, name: `Your ${c.name.toLowerCase()}`, sub: c.plate, kind: "car" } : null; }
   if (what === "work") { const j = o.job, p = j ? null : o.player?.job?.place; return j ? { id, x: j.x, z: j.z, name: j.place || "Work", sub: j.title || "", kind: "work" } : p ? { id, ...door(o, p), name: nameAt(o, p), sub: o.player.job.title, kind: "work" } : null; }
-  if (what === "court") { const c = (o.cases || []).find((q) => String(q.id) === arg && q.court); return c ? { id, x: c.court.x, z: c.court.z, name: c.court.name || "The court", sub: c.what, kind: "court" } : null; }
+  if (what === "court") { const c = (o.cases || []).find((q) => String(q.id) === arg && Number.isFinite(q.court?.x)); return c ? { id, x: c.court.x, z: c.court.z, name: c.court.name || "The court", sub: c.what, kind: "court" } : null; }
   if (what === "shop") { const p = o.places?.get(arg) || o.places?.get(Number(arg)); return p ? { id, ...doorOf(p), name: placeLabel(o.R, p), sub: [kindOf(o.R, p), addressOf(p)].filter(Boolean).join(", "), kind: "place", place: p } : null; }
   if (what === "at") { const [x, z, ...name] = rest; return Number.isFinite(+x) && Number.isFinite(+z) && x ? { id, x: +x, z: +z, name: name.join(":") || "The place", sub: "", kind: "place" } : null; }
   if (what === "todo") { const t = (o.todo || []).find((q) => q.key === arg); return t && Number.isFinite(t.x) ? { id, x: t.x, z: t.z, name: clip(t.text, 34), sub: t.sub || "", kind: "task" } : null; }
@@ -76,7 +78,7 @@ export const nameAt = (o, p) => { const q = o.places?.get(p?.id) || o.places?.ge
 
 //: What is yours to go to: home first, then your car, your work, the court, and what you have in hand.
 export function yourSpots(o) {
-  const ids = ["home", ...carsOf(o).map((c) => `car:${c.id}`), "work", ...(o.cases || []).filter((c) => c.court).map((c) => `court:${c.id}`), ...(o.todo || []).filter((t) => t.own && Number.isFinite(t.x)).map((t) => `todo:${t.key}`)];
+  const ids = ["home", ...carsOf(o).map((c) => `car:${c.id}`), "work", ...(o.cases || []).filter((c) => Number.isFinite(c.court?.x)).map((c) => `court:${c.id}`), ...(o.todo || []).filter((t) => t.own && Number.isFinite(t.x)).map((t) => `todo:${t.key}`)];
   return ids.map((id) => spotOf(o, id)).filter((q) => q && Number.isFinite(q.x));
 }
 //: The shops near you, those that would take you on first: [{id, x, z, name, sub, kind, job}].
