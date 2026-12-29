@@ -11,6 +11,7 @@ import subprocess
 from pathlib import Path
 
 from build_macos import developer_dir
+from install_runtime import PLAY
 
 
 def launch_command(project: Path, engine: Path, log: Path, extra: list[str]) -> list[str]:
@@ -22,6 +23,13 @@ def launch_command(project: Path, engine: Path, log: Path, extra: list[str]) -> 
     # (No Python: the game has no use for the editor's, whose own clearing up stopped it a fifth of a second at a time.)
     return [str(binary), str(project), "-game", "-windowed", "-NoSplash", "-DisablePython",
             "-abslog=" + str(log.resolve()), *extra]
+
+
+def play_arguments(project: Path) -> list[str]:
+    """The settings that are the game's alone (install_runtime.PLAY_CONFIG), if this project has them.
+
+    Never for an editor script: those find the city's tiles by the list of files the game leaves out."""
+    return [f"-CustomConfig={PLAY}"] if (project.parent / "Config/Custom" / PLAY / "DefaultEngine.ini").is_file() else []
 
 
 def cache_arguments(cache: Path) -> list[str]:
@@ -89,7 +97,7 @@ def main() -> int:
     # Explicit command-line overrides also cover installed-editor launches where
     # macOS drops hyphenated UE environment variables. Zen has a separate override.
     cache = args.cache_dir.resolve()
-    command += cache_arguments(cache)
+    command += cache_arguments(cache) + play_arguments(args.project)
     env = dict(os.environ, DEVELOPER_DIR=str(developer_dir(args.xcode)))
     # Xcode alone is not sufficient: the separately installed Metal toolchain must
     # resolve too. Refuse a launch that would simply repeat the shader stall.

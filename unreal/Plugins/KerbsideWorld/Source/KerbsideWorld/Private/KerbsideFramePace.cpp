@@ -179,7 +179,7 @@ void UKerbsideFramePace::ClearWhenQuiet(float DeltaTime)
 {
     // Memory is cleared of what was left behind while files are read (install_runtime.py turns that on). But in the
     // editor a mesh seen for the first time has its light shape built in the background, up to half a minute long, and
-    // clearing waits for one it is to throw away: stops of 0.5 to 6.7 s (docs/183). So not while any is being built,
+    // clearing waits for one it is to throw away: stops of 0.5 to 6.7 s (docs/184). So not while any is being built,
     // for three minutes at most: then memory matters more.
     static IConsoleVariable* Clearing = IConsoleManager::Get().FindConsoleVariable(TEXT("gc.PerformGCWhileAsyncLoading"));
     if (!Clearing || (!bClearingHeld && Clearing->GetInt() == 0)) return;

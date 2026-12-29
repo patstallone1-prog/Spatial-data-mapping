@@ -72,3 +72,42 @@ def test_a_strip_ends_short_of_the_next_kinds_corner():
     assert ((gone[k - 1] + gone[k]) / 2 < 0.9).mean(1).min() > 0.05, "the line is really there"
     assert "smoothstep(0.80, 0.94, across)" in edge_wear_setup.MASK_HLSL and "frac(UV.y * 4.0)" in edge_wear_setup.MASK_HLSL
     assert len(chips.STRIPS) == 4
+
+
+def test_a_strip_is_told_by_the_folder_it_lies_in():
+    base = "/Game/KerbsideRuntime/Tiles/City_r1223d"
+    assert edge_wear_setup.strips_tile(f"{base}/tile_-6_-2_edges_1226/tile_-6_-2/StaticMeshes/edge_wear_-12_-4.edge_wear_-12_-4") == (-6, -2)
+    assert edge_wear_setup.strips_tile(f"{base}/tile_10_3_edges/a.a") == (10, 3)
+    for other in ("tile_-6_-2/a.a", "tile_-6_-2_rooms/a.a", "Doors/edges/a.a"):
+        assert edge_wear_setup.strips_tile(f"{base}/{other}") is None
+
+
+def test_only_the_strips_asked_for_lose_their_light_shape(monkeypatch):
+    """(Unreal played by a few plain things: what is asked of it. In a commandlet it has no mesh editor to ask.)"""
+    import types
+
+    import pytest
+
+    class Mesh:
+        shape = True
+        def get_name(self): return "strip"
+
+    def leave_out(mesh, build_now):
+        assert build_now
+        mesh.shape = False
+        return not getattr(mesh, "refuses", False)
+
+    base, saved = "/Game/T", []
+    a, b, other, wall = meshes = [Mesh() for _ in range(4)]
+    paths = dict(zip((f"{base}/tile_-6_-2_edges_1226/a.a", f"{base}/tile_-6_-2_edges_1226/b.b", f"{base}/tile_-7_-3_edges_1226/c.c", f"{base}/tile_-6_-2/wall.wall"), meshes, strict=True))
+    lib = types.SimpleNamespace(list_assets=lambda b, recursive: list(paths), load_asset=paths.__getitem__, save_loaded_asset=lambda m, only_if_is_dirty: saved.append(m) or True)
+    monkeypatch.setattr(edge_wear_setup, "unreal", types.SimpleNamespace(StaticMesh=Mesh, EditorAssetLibrary=lib,
+                        KerbsideWorldLibrary=types.SimpleNamespace(leave_out_light_shape=leave_out), get_editor_subsystem=lambda which: None))
+    assert edge_wear_setup.without_light_shapes(base, {(-6, -2)}) == {"strips": 2}
+    assert saved == [a, b] and not a.shape and not b.shape and other.shape and wall.shape
+    other.refuses = True
+    with pytest.raises(RuntimeError, match="keeps a light shape"):
+        edge_wear_setup.without_light_shapes(base, {(-7, -3)})
+    with pytest.raises(RuntimeError, match="no strips"):
+        edge_wear_setup.without_light_shapes(base, {(5, 5)})
+    assert saved == [a, b], "one that was refused is not saved"

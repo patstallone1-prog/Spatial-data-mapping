@@ -31,7 +31,7 @@ bool UKerbsideStreamingLibrary::SetUpCity(UWorld* World, int32 CellCm, int32 Ran
 {
 #if WITH_EDITOR
     TArray<FRuntimePartitionDesc>* Partitions = PartitionsOf(World);
-    if (!Partitions || Partitions->Num() != 1 || FarLayers.Contains(nullptr)) return false;
+    if (!Partitions || Partitions->Num() < 1 || FarLayers.Contains(nullptr)) return false;
     FRuntimePartitionDesc& City = (*Partitions)[0];
     uint32* Cell = Setting<uint32>(City.MainLayer, TEXT("CellSize"));
     // (The engine keeps this class to itself: asked for by name.)
@@ -66,6 +66,36 @@ bool UKerbsideStreamingLibrary::SetUpCity(UWorld* World, int32 CellCm, int32 Ran
 #endif
 }
 
+bool UKerbsideStreamingLibrary::SetUpRing(UWorld* World, FName Name, int32 CellCm, int32 RangeCm)
+{
+#if WITH_EDITOR
+    TArray<FRuntimePartitionDesc>* Partitions = PartitionsOf(World);
+    if (!Partitions || Partitions->Num() < 1 || Name.IsNone() || CellCm <= 0 || RangeCm <= 0 || (*Partitions)[0].Name == Name || !(*Partitions)[0].MainLayer) return false;
+    UWorldPartition* Partition = World->GetWorldPartition();
+    Partition->Modify(); Partition->RuntimeHash->Modify();
+    FRuntimePartitionDesc* Ring = Partitions->FindByPredicate([Name](const FRuntimePartitionDesc& Desc) { return Desc.Name == Name; });
+    if (!Ring)
+    {
+        // The city's own kind of squares (same class, same corner), with no stand-in: what is in it is near detail only.
+        URuntimePartition* Squares = DuplicateObject<URuntimePartition>((*Partitions)[0].MainLayer, Partition->RuntimeHash);
+        Ring = &Partitions->AddDefaulted_GetRef();
+        Ring->Name = Name;
+        Ring->MainLayer = Squares;
+        Ring->MainLayer->Name = Name;
+    }
+    uint32* Cell = Setting<uint32>(Ring->MainLayer, TEXT("CellSize"));
+    if (!Cell) return false;
+    Ring->MainLayer->Modify();
+    *Cell = uint32(CellCm);
+    Ring->MainLayer->LoadingRange = RangeCm;
+    Ring->MainLayer->bBlockOnSlowStreaming = false;
+    World->MarkPackageDirty();
+    return true;
+#else
+    return false;
+#endif
+}
+
 FString UKerbsideStreamingLibrary::DescribeCity(UWorld* World)
 {
 #if WITH_EDITOR
@@ -75,9 +105,15 @@ FString UKerbsideStreamingLibrary::DescribeCity(UWorld* World)
     const uint32* Cell = Setting<uint32>(City.MainLayer, TEXT("CellSize"));
     int32 Always = 0, Other = 0;
     for (const FRuntimePartitionHLODSetup& Setup : City.HLODSetups) (Setup.bIsSpatiallyLoaded ? Other : Always) += Setup.HLODLayers.Num();
+    FString Rings;
+    for (int32 I = 1; I < Partitions->Num(); ++I)
+    {
+        const uint32* Its = Setting<uint32>((*Partitions)[I].MainLayer, TEXT("CellSize"));
+        Rings += FString::Printf(TEXT(" ring %s %u %d"), *(*Partitions)[I].Name.ToString(), Its ? *Its : 0u, (*Partitions)[I].MainLayer ? (*Partitions)[I].MainLayer->LoadingRange : 0);
+    }
     return FString::Printf(TEXT("cell %u range %d far %d other %d default %d navigation %d"), Cell ? *Cell : 0u,
         City.MainLayer ? City.MainLayer->LoadingRange : 0, Always, Other, World->GetWorldPartition()->GetDefaultHLODLayer() ? 1 : 0,
-        World->GetWorldSettings()->IsNavigationSystemEnabled() ? 1 : 0);
+        World->GetWorldSettings()->IsNavigationSystemEnabled() ? 1 : 0) + Rings;
 #else
     return FString();
 #endif

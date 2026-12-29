@@ -580,6 +580,15 @@ function markLoadSurvived() {
   loadSurvivalScheduled = true;
   setTimeout(() => { if (!window.kerbsideBoot?.error) clearLoadMark(); }, 30000);
 }
+//: City mode's own area (module 30 CITY_AREA) is built behind the loading screen as a window of its
+//: own, and this page's first square let go for it (releaseHostWorld): nobody ever sees that square.
+//: It was built all the same, 700 m of streets in full, a third of the way to being let in. So in
+//: City mode it is a street corner, enough for the page to start on. Explore, chosen, starts at its full size;
+//: gone to from City before the area is up, its first look asks for a full square as it always does.
+const CITY_START_RADIUS_M = 110;
+function cityStartsSmall() {
+  return !ATTACH && LIGHT_LEVEL > 0 && globalThis.__kerbsideCitySmallStart !== false && cityLoadWanted();
+}
 //: The square: round the place asked for (?at=lon,lat), or where a hand-over arrives, or the
 //: middle of the region; kept inside the region's box.
 function windowSpec(bbox) {
@@ -592,7 +601,7 @@ function windowSpec(bbox) {
     else if (arrival && arrival.path === location.pathname && Number.isFinite(arrival.lon)) [lon, lat] = [arrival.lon, arrival.lat];
   } catch (error) { /* the middle of the region */ }
   if (ATTACH?.detailWindow) ({lon, lat} = ATTACH.detailWindow);
-  const radius = ATTACH?.detailWindow?.radius || (META ? STREAM.radius : LIGHT_RADII_M[LIGHT_LEVEL]);
+  const radius = ATTACH?.detailWindow?.radius || (META ? STREAM.radius : cityStartsSmall() ? (Number(globalThis.__kerbsideCityStartRadius) || CITY_START_RADIUS_M) : LIGHT_RADII_M[LIGHT_LEVEL]);
   const kLon = 111320 * Math.cos(lat * Math.PI / 180), kLat = 111320;
   const clip = (b) => [Math.max(bbox.west, b[0]), Math.max(bbox.south, b[1]), Math.min(bbox.east, b[2]), Math.min(bbox.north, b[3])];
   const core = clip([lon - radius / kLon, lat - radius / kLat, lon + radius / kLon, lat + radius / kLat]);
