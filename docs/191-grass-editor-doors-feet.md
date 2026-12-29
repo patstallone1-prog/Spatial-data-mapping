@@ -16,8 +16,20 @@ can follow. The page's light is set so that the game's own setting is the colour
 
 What the sliders show is kept in `~/Library/Application Support/Kerbside/grass-looks.json` ("current").
 
-**To put a look in the game:** the values into `GRASS_LOOK`; `grass_sods.mjs`; the flat lawns' colour through
-`lookColour` (the page's `GRASS_TEXTURES`, Unreal's lawn ground); then Unreal's grass material made again.
+**The owner's look** went in on 28 December 2026 (its copy: `grass-looks-final-1228.json` beside it): about half as
+light, a little browner and greyer, more light and dark between strands and more straw, a little thinner, longer and
+more uneven, leaning half as much again, and darker at the root.
+
+**To put another look in the game:**
+
+1. The values into `GRASS_LOOK`, then `node tools/unreal/grass_sods.mjs`.
+2. The page's flat lawns, under and beyond the strands, are painted with `lookColour` (module 16 `grassTexture`), so
+   they follow by themselves. Build the page and its `envelopes.json`.
+3. Unreal: `KERBSIDE_REFRESH=sward` with `tools/unreal/refresh_looks.py` puts the look in the grass material already
+   made, and lays `lawn_share` on the flat lawns whose pictures were painted before the look (`ground_setup.py`
+   `LAWN_BEFORE`: by the pictures' names, so an old export brought in again gets it too). Pictures painted since
+   carry it. If the look changes again, the pictures made in between have to be added, with a share of their own.
+4. The distant copies of the squares hold the lawns as they were: made again at the next ground change.
 
 ## Doors
 
@@ -31,3 +43,7 @@ Unreal carries a character 2 cm above the ground, and on a hill as much more as 
 body is now let down on to what is under its two feet after each frame's walk (`AKerbsideWalker::SetOnGround`): between
 them on a slope, on the higher where one is over an edge, and up or down a kerb in a moment instead of in one frame.
 `-KerbsideFeet` writes every frame's numbers during a tour.
+
+The view trembled for another reason. The engine's own camera lag moves in steps of a sixtieth of a second, so how far
+the view was behind changed with the length of each frame: 1 to 4 cm from one frame to the next at a steady walk. It is
+now worked out exactly for a frame of any length (`Behind`, `FollowView`), and follows the body where it is drawn.
