@@ -12,7 +12,13 @@ const wrapped = new WeakSet();
 const pending = [];
 let pumping = false;
 const SLICE_MS = 6;
-const MAX_IN_FLIGHT = 4;
+//: How much may be with the worker at once: by bytes, not by a count. A busy page looks at the answers once or twice a
+//: frame, so four at a time was 16 buffers a second: the City's 8,300 buffers (1.2 GB) stood whole for nine minutes
+//: after it had loaded (2026-12-27). The copies in flight are the cost, and this is the most of them.
+const MAX_IN_FLIGHT = 512, MAX_BYTES_IN_FLIGHT = 48 << 20;
+let bytesInFlight = 0;
+const depth = () => globalThis.__kerbsidePackDepth || MAX_IN_FLIGHT;   // (4: as it was, to measure against)
+const room = () => inFlight.size < depth() && bytesInFlight < MAX_BYTES_IN_FLIGHT;
 const later = (fn) => (typeof requestIdleCallback === 'function'
   ? requestIdleCallback(fn, { timeout: 1000 }) : setTimeout(fn, 40));
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -28,9 +34,8 @@ function compressor() {
   try {
     worker = new Worker(workerUrl, { type: 'module' });
     worker.onmessage = (event) => {
-      const job = inFlight.get(event.data.id);
-      inFlight.delete(event.data.id);
-      if (job) job.accept(event.data.out);
+      const sent = inFlight.get(event.data.id);
+      if (inFlight.delete(event.data.id)) { bytesInFlight -= sent.bytes; sent.job.accept(event.data.out, sent.version); }
       // The next at once, not at the next idle moment: while the page is busy those can be a
       // second apart, and the buffers waiting were held uncompressed all that while.
       if (pending.length) { pumping = true; setTimeout(pump, 0); }
@@ -38,8 +43,8 @@ function compressor() {
     worker.onerror = () => {
       // No worker after all: what was sent is compressed here instead.
       workerFailed = true; worker = null;
-      for (const job of inFlight.values()) pending.push(job);
-      inFlight.clear();
+      for (const sent of inFlight.values()) pending.push(sent.job);
+      inFlight.clear(); bytesInFlight = 0;
       schedule();
     };
   } catch { workerFailed = true; worker = null; }
@@ -51,21 +56,25 @@ function pump(deadline) {
   const until = now() + budget;
   const w = compressor();
   if (w) {
-    while (pending.length && inFlight.size < MAX_IN_FLIGHT && now() < until) {
+    while (pending.length && room() && now() < until) {
       const job = pending.shift();
       const bytes = job.snapshot();
       if (!bytes) continue;
       const id = nextJob++;
-      inFlight.set(id, job);
+      // (Its size with it: one buffer can be on its way twice, before and after an edit.)
+      inFlight.set(id, { job, bytes: bytes.byteLength, version: job.sent() });
+      bytesInFlight += bytes.byteLength;
       w.postMessage({ id, bytes }, [bytes.buffer]);
     }
-    if (pending.length && inFlight.size < MAX_IN_FLIGHT) schedule();
+    if (pending.length && room()) schedule();
     return;
   }
   do { pending.shift()?.run(); } while (pending.length && now() < until);
   if (pending.length) schedule();
 }
 function schedule() { if (!pumping) { pumping = true; later(pump); } }
+//: What is still to be packed, for whoever measures.
+export const packingLeft = () => ({ waiting: pending.length, inFlight: inFlight.size, bytesInFlight, worker: Boolean(worker), failed: workerFailed });
 //: Every compression still waiting, done now (tests; a page about to measure its memory).
 export function compressPending() { while (pending.length) pending.shift().run(); }
 // A copy restored for a reader (a ray cast at the ground under the walker, an edit) is let go
@@ -161,8 +170,11 @@ export function makeRecoverable(attribute, codec, { uploaded = false } = {}) {
       sentVersion = attribute.version; sentArray = raw; sentBytes = raw.byteLength;
       return new Uint8Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));
     },
-    accept(candidate) {
-      if (!raw || raw !== sentArray || attribute.version !== sentVersion) return;
+    sent: () => sentVersion,
+    //: ``version``: the one those bytes were of. (The last sent may be a later one: without this the answer for the
+    //: buffer as it was before an edit was taken for the edited one.)
+    accept(candidate, version) {
+      if (!raw || raw !== sentArray || attribute.version !== sentVersion || version !== sentVersion) return;
       try { settle(candidate, sentBytes); } catch { packed = null; }
       sentArray = null;
     },

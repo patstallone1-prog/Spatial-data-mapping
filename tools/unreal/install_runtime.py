@@ -93,6 +93,18 @@ INPUT_CONFIG = """[/Script/Engine.InputSettings]
 +AxisMappings=(AxisName="KerbsidePitch",Scale=-1.0,Key=MouseY)
 """
 
+#: Read by the game alone, when it is started with -CustomConfig=KerbsidePlay (launch_macos.py), never by the editor or its scripts.
+#: The engine's list of every file in the project took 1.5 GB, and the game waited for it at its start: the map names the files it
+#: wants, and reads its own actors by itself. The second file is as needed as the first: with no such list, the engine's asset
+#: manager reads the whole of /Game itself, looking for labels that only packaging uses. (Leaving the tiles out of the list by the
+#: engine's own filter, BlacklistPackagePathScanFilters, did nothing in a game: tried 2026-12-28.)
+PLAY = "KerbsidePlay"
+PLAY_CONFIG = {"DefaultEngine.ini": """[AssetRegistry]
+EditorGameScansAR=False
+""", "DefaultGame.ini": """[/Script/Engine.AssetManagerSettings]
+!PrimaryAssetTypesToScan=ClearArray
+"""}
+
 
 def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -224,6 +236,10 @@ def install(project: Path) -> dict:
         path.parent.mkdir(parents=True, exist_ok=True)
         original = path.read_text() if path.exists() else ""
         path.write_text(managed_config(original, engine_config(original) if name == "DefaultEngine.ini" else block))
+    for name, block in PLAY_CONFIG.items():
+        path = home / "Config/Custom" / PLAY / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(managed_config(path.read_text() if path.exists() else "", block).lstrip())
     result = {"schema_version": 1, "source": str(ROOT), "project": str(project), "synced_copies": synced,
               "files": {str(p.relative_to(home)): digest(p) for p in copies}}
     registry.parent.mkdir(parents=True, exist_ok=True)

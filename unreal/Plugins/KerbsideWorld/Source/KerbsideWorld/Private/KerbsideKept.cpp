@@ -1,4 +1,4 @@
-// Two commands for measuring, not for playing (docs/183):
+// Two commands for measuring, not for playing (docs/184):
 //   KerbsidePaint 0|1   the ground's two paint textures taken out of the city and put back, to see what they cost in one run
 //   KerbsideKept [gc]   what is held in memory, by kind and by how far off its part of the city is; with gc, after clearing it
 #include "CoreMinimal.h"
@@ -28,6 +28,7 @@ const TCHAR* KindOf(const FString& Path)
 {
     const auto Has = [&Path](const TCHAR* Part) { return Path.Contains(Part); };
     if (Has(TEXT("_HL_")) || Has(TEXT("HLOD"))) return TEXT("far copies");
+    if (Has(TEXT("/FarCity/"))) return TEXT("far city");
     if (Has(TEXT("_rooms/")) || Has(TEXT("_rooms_"))) return TEXT("rooms");
     if (Has(TEXT("/Doors"))) return TEXT("doors");
     if (Has(TEXT("/Tiles/"))) return TEXT("tiles");
