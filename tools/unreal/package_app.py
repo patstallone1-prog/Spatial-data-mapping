@@ -26,6 +26,7 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 from launch_macos import zen_data  # noqa: E402
+
 DEFAULT_OUT = Path("/Volumes/HP P700 1/Kerbside/app")
 DEFAULT_CACHE = Path("/Volumes/HP P700 1/Kerbside/unreal-ddc")
 LINK_NAME = "Kerbside Unreal.app"
