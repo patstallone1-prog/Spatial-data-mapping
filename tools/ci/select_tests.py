@@ -121,6 +121,7 @@ RULES = [
     # The ground kept out of the houses with rooms, and the trees' line along the kerb.
     (["tools/unreal/house_ground.mjs", "tools/unreal/house_floors.py", "tools/unreal/house-floors.json", "tools/unreal/export_tiles.mjs"], ["tests/unreal_house_ground.test.mjs", "tests/test_unreal_house_floors.py"]),
     (["tools/unreal/courts_up.py"], ["tests/test_courts_up.py"]),
+    (["tools/unreal/kerbs_as_drawn.py"], ["tests/test_kerbs_as_drawn.py"]),
     (["docs/property-fences.mjs", "src/smc/renderer/page/module/17-trees-a-trunk-limbs-and.js"], ["tests/court_gates.test.mjs"]),
     (["docs/sf-tree-placement.mjs", "src/smc/renderer/page/module/18-inside-the-parks-playgrounds-dog.js"], ["tests/tree_lines.test.mjs"]),
     (["tools/unreal/pavement_squares.mjs", "docs/walk-turns.mjs", "tools/unreal/export_tiles.mjs"], ["tests/unreal_pavement_squares.test.mjs", "tests/concrete_cracks.test.mjs"]),
