@@ -40,6 +40,15 @@ def lids(sheets: list[dict]) -> list[int]:
 # ---- in the editor ------------------------------------------------------------------------
 
 
+def kept_as_it_was(mesh) -> tuple:
+    """What building a mesh again must leave alone: its slots, in order, with their materials, and whether it has a
+    distance field (docs of the settled squares: a room has none, on purpose)."""
+    import unreal
+    slots = [(str(m.material_slot_name), m.material_interface.get_path_name() if m.material_interface else None) for m in mesh.get_editor_property("static_materials")]
+    build = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem).get_lod_build_settings(mesh, 0)
+    return slots, build.get_editor_property("distance_field_resolution_scale"), mesh.get_editor_property("generate_mesh_distance_field")
+
+
 def run(city: str, tiles: set[str] | None, keep: str | None, count: bool = False) -> dict:
     """Every top ceiling of those tiles' rooms (None: every tile) let down; what was done."""
     import unreal
@@ -72,8 +81,11 @@ def run(city: str, tiles: set[str] | None, keep: str | None, count: bool = False
                     kept.parent.mkdir(parents=True, exist_ok=True)
                     if not kept.exists():
                         shutil.copy2(was, kept)
+                before = kept_as_it_was(mesh)
                 if not cuts.let_down(mesh, LEAST_M2, which, DOWN_CM):
                     raise RuntimeError(f"{path}: its ceiling did not move")
+                if kept_as_it_was(mesh) != before:
+                    raise RuntimeError(f"{path}: its slots or its light shape changed; not saved")
                 if not lib.save_loaded_asset(mesh, only_if_is_dirty=False):
                     raise RuntimeError(f"{path} was not saved")
                 said["changed"] += 1
