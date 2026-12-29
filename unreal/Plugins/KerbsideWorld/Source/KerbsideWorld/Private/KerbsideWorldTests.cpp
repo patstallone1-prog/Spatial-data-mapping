@@ -343,6 +343,11 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideLookAheadTest, "Kerbside.World.LookAhe
 bool FKerbsideLookAheadTest::RunTest(const FString& Parameters)
 {
     TestTrue(TEXT("Four seconds on at a walk"), UKerbsideLookAhead::Ahead(FVector::ZeroVector, FVector(400, 0, 900), 4.f, 16000.f).Equals(FVector(1600, 0, 0), 1.f));
+    if (AKerbsideCar* Car = NewObject<AKerbsideCar>(GetTransientPackage(), NAME_None, RF_Transient))
+    {
+        Car->Body->ComponentVelocity = FVector(3000, 0, 0);
+        TestTrue(TEXT("The car one drives is known to move"), UKerbsideLookAhead::Moving(*Car).Equals(FVector(3000, 0, 0), 1.f));
+    }
     TestTrue(TEXT("No further than the furthest"), UKerbsideLookAhead::Ahead(FVector::ZeroVector, FVector(9000, 0, 0), 4.f, 16000.f).Equals(FVector(16000, 0, 0), 1.f));
     {
         using L = UKerbsideLookAhead;

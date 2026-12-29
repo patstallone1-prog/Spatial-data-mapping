@@ -7,6 +7,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/PawnMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMemory.h"
@@ -17,7 +18,7 @@
 namespace
 {
 const FName RoomsRing(TEXT("Rooms"));   // (streaming_setup.py ROOMS_RING)
-TAutoConsoleVariable<int32> CVarStrip(TEXT("kerbside.LoadStrip"), 1, TEXT("1: further ahead and narrower the longer one goes on (docs/192). 0: four seconds ahead in a circle, as it was."));
+TAutoConsoleVariable<int32> CVarStrip(TEXT("kerbside.LoadStrip"), 1, TEXT("1: further ahead and narrower the longer one goes on (docs/192). 0: as it was, four seconds ahead in a circle on foot, and in a car nothing ahead."));
 
 #if !UE_BUILD_SHIPPING
 /** For a tour that measures loading at a car's speed: in the nearest parked car, whoever's it is, at a place, facing a way,
@@ -25,6 +26,7 @@ TAutoConsoleVariable<int32> CVarStrip(TEXT("kerbside.LoadStrip"), 1, TEXT("1: fu
 void DriveFrom(const TArray<FString>& Args, UWorld* World)
 {
     static TWeakObjectPtr<AKerbsideWalker> OnFoot;
+    static AKerbsideLiveCity::FTaken Last;   // (the car of the drive before, where none stands near)
     APlayerController* Player = World ? World->GetFirstPlayerController() : nullptr;
     if (!Player) return;
     AKerbsideCar* Car = Cast<AKerbsideCar>(Player->GetPawn());
@@ -39,7 +41,12 @@ void DriveFrom(const TArray<FString>& Args, UWorld* World)
     const TActorIterator<AKerbsideLiveCity> City(World);
     AKerbsideWalker* Walker = Cast<AKerbsideWalker>(Player->GetPawn());
     AKerbsideLiveCity::FTaken Found;
-    if (Car || !City || !Walker || !City->NearestVehicle(Walker->GetActorLocation(), 30000.f, Found) || Found.bBus)
+    // (A car up or down the hill will do too: only its model is wanted.)
+    bool bFound = false;
+    if (City && Walker) for (int32 I = 0; I < 21 && !bFound; ++I)
+        bFound = City->NearestVehicle(Walker->GetActorLocation() + FVector(0, 0, (I % 2 ? 1 : -1) * ((I + 1) / 2) * 350.0), 60000.f, Found) && !Found.bBus;
+    if (!bFound && !Last.Id.IsEmpty()) { Found = Last; bFound = true; }
+    if (Car || !bFound)
     {
         UE_LOG(LogTemp, Warning, TEXT("Kerbside drive: no car to get into"));
         return;
@@ -52,6 +59,7 @@ void DriveFrom(const TArray<FString>& Args, UWorld* World)
     Params.ObjectFlags |= RF_Transient;
     Car = World->SpawnActor<AKerbsideCar>(AKerbsideCar::StaticClass(), FTransform(FRotator(0.f, FCString::Atof(*Args[2]), 0.f), FVector(X, Y, Z + 100.0)), Params);
     if (!Car) return;
+    Last = Found;
     Car->Id = Found.Id;
     Car->Wear(Found, City->PlayMaterial.LoadSynchronous());
     Car->SetActorEnableCollision(false);
@@ -97,6 +105,12 @@ void UKerbsideLookAhead::Remember(TArray<FPlace>& Places, const FVector& Here, f
     else Places[0].Left = Keep;
     Places.RemoveAll([](const FPlace& Place) { return Place.Left <= 0.f; });
     if (Places.Num() > Most) Places.SetNum(FMath::Max(0, Most));
+}
+
+FVector UKerbsideLookAhead::Moving(const APawn& Pawn)
+{
+    const FVector Told = Pawn.GetVelocity();
+    return Told.IsNearlyZero() && !Pawn.GetMovementComponent() && Pawn.GetRootComponent() ? Pawn.GetRootComponent()->GetComponentVelocity() : Told;
 }
 
 void UKerbsideLookAhead::KeepAreas(TArray<FVector>& Areas, FVector& From, const FVector& Was, const FVector& Here)
@@ -189,9 +203,9 @@ void UKerbsideLookAhead::Tick(float DeltaTime)
     // (The first seconds are the map's own start and the way to one's front door: no place one was at.)
     if ((Begun += DeltaTime) < 20.f) EnteredAt = At; else KeepAreas(Areas, EnteredAt, Was, At);
     // Smoothed: a step to the side is not a journey.
-    const FVector Now = Pawn->GetVelocity();
-    GoneOn = Going(GoneOn, Velocity, Now, DeltaTime, MostGoingSeconds);
-    Velocity = FMath::VInterpTo(Velocity, Now, DeltaTime, 1.5f);
+    const FVector Now = Moving(*Pawn), Lead = CVarStrip.GetValueOnGameThread() || Pawn->IsA<AKerbsideWalker>() ? Now : FVector::ZeroVector;
+    GoneOn = Going(GoneOn, Velocity, Lead, DeltaTime, MostGoingSeconds);
+    Velocity = FMath::VInterpTo(Velocity, Lead, DeltaTime, 1.5f);
     if (!Pawn->IsA<AKerbsideWalker>()) WatchDrive(Now, DeltaTime); else if (Drive.Seconds > 0.f) WatchDrive(FVector::ZeroVector, DeltaTime);
     if (Player->PlayerCameraManager) Yaw = Player->PlayerCameraManager->GetCameraRotation().Yaw;
     Remember(Places, At, DeltaTime, PlaceStepCm, KeepSeconds, KeptPlaces);

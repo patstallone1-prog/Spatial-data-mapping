@@ -64,6 +64,10 @@ public:
     /** Where the strip's circles stand, so many cm along the way: the furthest first, none behind. Pure. */
     static void Circles(const FStrip& Strip, TArray<float>& Along);
 
+    /** How fast a pawn really goes (cm/s): the player's own car has no movement component, and Unreal answers
+     *  nought for its GetVelocity(); its body knows. */
+    static FVector Moving(const APawn& Pawn);
+
     /** The areas kept: Areas[0] is where one began, then the last two left. From: where the last one was entered. A jump
      *  (over 50 m in a frame) leaves the place it is made from; a way on foot or by car one every 250 m. Pure. */
     static void KeepAreas(TArray<FVector>& Areas, FVector& From, const FVector& Was, const FVector& Here);
