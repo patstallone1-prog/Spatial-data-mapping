@@ -43,7 +43,7 @@ export class LiveCounter {
     const w = this.visit; w.last = now;
     if (!w.greeted) { w.greeted = Boolean(this.say("greet")); w.at = w.helloAt = now; return; }
     // (Talking to you, they do not hurry you.)
-    if (P.bar.talkingTo === c.person.id || P.choices?.open || P.asks?.seat) w.at = now;
+    if (P.bar.talkingTo === c.person.id || P.asks?.seat) w.at = now;
     else if (!w.hurried && now - w.at > WAITS_MS) w.hurried = Boolean(this.say("hurry"));       // (somebody else talking just then: a moment later)
   }
   //: You ask to pay (shop-room.mjs): what of it you must be of age for; and it is paid.

@@ -128,12 +128,15 @@ export class LiveAsks {
   spoken(c) { const l = this.play.talk?.line, s = l?.text && !l.me && (l.name === c.person.name || l.name === first(c.person.name)) ? l.text : this.play.counter.lastSaid?.text; return s ? `"${s}"` : null; }
   some(ids) { const names = ids.slice(0, 3).map((i) => this.R.items[i].name.toLowerCase()); return capital(`${names.join(", ")}${ids.length > 3 ? " and more" : ""}`); }
   job(place) {
-    const P = this.play, w = { id: "job", word: "Ask for a job" }; if (!JOBS.jobsNear) return { ...w, off: "They are not looking for anybody" };
-    const mine = JOBS.myJob?.(P); let j = null; try { j = JOBS.jobsNear(P, 60).find((q) => String(q.placeId) === String(place.id)) || null; } catch (error) { P.log(`kerbside jobs: ${error.message}`); }
-    if (mine && (String(mine.placeId ?? "") === String(place.id) || (mine.place && mine.place === place.name))) return { ...w, off: "You work here already" };
-    if (!j) return { ...w, off: "They are not looking for anybody" };
-    const pay = typeof j.pay === "number" ? `${this.R.fmt(j.pay)} an hour` : j.pay;
-    return { ...w, sub: [j.title, pay].filter(Boolean).join(", "), off: j.can === false ? j.why || "Not now" : null, run: () => JOBS.askForJob(P, j.id) };
+    const P = this.play, w = { id: "job", word: "Ask for a job" }, none = { ...w, off: "They are not looking for anybody" }; if (!JOBS.jobsNear) return none;
+    let j = null; try { j = (JOBS.jobAt ? JOBS.jobAt(P, place.id) : JOBS.jobsNear(P, 60).find((q) => String(q.placeId) === String(place.id))) || null; } catch (error) { P.log(`kerbside jobs: ${error.message}`); }
+    if (!j) return none;
+    if (j.mine && P.self()?.clocked) return { ...w, off: "You are at work here already" };
+    return { ...w, ...(j.mine ? { word: "Start work" } : {}), sub: [j.title, typeof j.pay === "number" ? `${this.R.fmt(j.pay)} an hour` : j.pay].filter(Boolean).join(", "), off: j.can === false ? j.why || "Not now" : null, run: async () => {
+      // (At the counter of a deep room you are far from its door, and would be sent there: you are here already.)
+      const r = await JOBS.askForJob(P, j.id); if (!r.going) return r; P.jobGoal = null;
+      const c = await P.crime.work.clockIn({ role: j.role, place, quiet: true }); return c.ok ? { ok: true, said: c.said } : { ok: false, error: c.error };
+    } };
   }
   rob({ c }) {
     const P = this.play, B = P.crime.robbery, inv = P.self()?.inventory || {}, w = { id: "rob", word: "Rob the till" };

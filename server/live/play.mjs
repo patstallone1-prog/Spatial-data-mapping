@@ -375,7 +375,7 @@ export class LivePlay {
       // The phone, taken out to its home screen or put away; and what is pressed on it.
       case "phone": this.screen = (body.open ?? !this.screen) ? { app: "home", zoom: this.screen?.zoom, to: this.screen?.to ?? this.goal ?? null } : null; this.phoneAt = -Infinity; this.readPhone(); return { ok: true, page: this.screen?.app || null };
       case "press": return this.press(String(body.id));
-      case "talk": if (this.counter.is(String(body.id)) && !this.bar.talkingTo) { const r = this.asks.counter(); if (r.ok) return r; } return this.speakTo(String(body.id));
+      case "talk": return this.speakTo(String(body.id));
       case "room": this.room = typeof body.room === "string" && body.room ? body.room : null; return { ok: true };
       default: if (/^(shop_|wear$)/.test(body.act)) return this.shopping.act(body); return (await this.asks.act(body)) || (await this.crime.act(body)) || { ok: false, error: "no such act" };
     }
