@@ -52,7 +52,7 @@ import { liftCrown } from "./tree_crowns.mjs";
 import { cutByFrames, CUT, gridOf, ownersOf, placeIn } from "./pavement_squares.mjs";
 import { windowAudit, windowSources } from "./window_audit.mjs";
 import { cutDoorway, WALL, doorRow, doorState, frontLeaves, holdsYou, intoLeaf, splitLeaf, woodKey } from "./doors.mjs";
-import { cutGround, housesToClear } from "./house_ground.mjs";
+import { cutGround, housesToClear, squaresOver } from "./house_ground.mjs";
 import { cutAtCityEdge } from "./city_edge.mjs";
 import { DOOR_CLEAR_M, GARAGE } from "../../docs/garage-openings.mjs";
 import { checkDoors, settle } from "./check_doors.mjs";
@@ -468,12 +468,11 @@ function floorsByTile(k) {
   for (const e of k.footprintById.values()) {
     const floor = floors[String(e.way.osm_id)];
     if (floor === undefined) continue;
-    const key = `${Math.floor((e.minX + e.maxX) / 2 / TILE_M)}:${Math.floor((e.minZ + e.maxZ) / 2 / TILE_M)}`;
-    if (!byTile.has(key)) byTile.set(key, []);
-    byTile.get(key).push({ e, floor }); found += 1;
+    found += 1;
+    for (const key of squaresOver(e, TILE_M)) { if (!byTile.has(key)) byTile.set(key, []); byTile.get(key).push({ e, floor }); }
   }
   console.log(`house floors: ${found} of ${Object.keys(floors).length} houses found`);
-  if (!found) throw new Error("no house's floor is known: the ground would run through every room");
+  if (!found && GROUND_ONLY) throw new Error("no house's floor is known: the ground would run through every room");
   return byTile;
 }
 async function buildShells(k, only) {
@@ -798,7 +797,7 @@ async function main() {
   // (The shells first, so the blocks they stand in for are hidden before anything is cut; each
   // tile's rooms after, one tile at a time: roomsByTile.)
   const roomPlan = GROUND_ONLY || process.argv.includes("--no-rooms") ? null : await buildShells(k, ROOMS_AT ? new Set(ROOMS_AT.split(";")) : null);
-  const houseFloors = GROUND_ONLY ? floorsByTile(k) : null;
+  const houseFloors = GROUND_ONLY || roomPlan ? floorsByTile(k) : null;
   let roomStats = roomPlan ? roomPlan.stats : { skipped: GROUND_ONLY ? "--ground-only" : "--no-rooms" };
   try { const b = globalThis.kerbsideIslandBuild?.(); if (b) console.log(`islands: ${b.islands.length}, abreast ${JSON.stringify(b.abreast)}`); } catch { /* (an older page) */ }
   try { const c = globalThis.kerbsideLitterCans?.(); if (c) console.log(`litter cans: ${JSON.stringify(c)}`); } catch { /* (an older page) */ }
@@ -1337,7 +1336,9 @@ async function main() {
   function clearFloors(key, buckets) {
     // (--ground-only builds no rooms: their floors are the ones a whole export wrote down, house_floors.py.
     // Without them the walk and the yard ran on through every shop and home, over its floor, 2026-12-28.)
-    const rows = roomPlan ? (roomPlan.byTile?.get(key) || []).map((e) => ({ e, floor: e.exportRooms?.floor })) : (houseFloors?.get(key) || []);
+    // (A house over the line to the next square is cleared in both; its rooms are the one's its middle is in.)
+    const built = (roomPlan?.byTile?.get(key) || []).map((e) => ({ e, floor: e.exportRooms?.floor })), own = new Set(built.map((r) => r.e));
+    const rows = [...built, ...(houseFloors?.get(key) || []).filter((r) => !own.has(r.e))];
     const houses = housesToClear(rows.map(({ e, floor }) => ({ floor, ring: e.local, garages: (e.way.garages || []).map((g) => g._frame) })), GARAGE.recess_m + DOOR_CLEAR_M);
     groundLayers.houses_cleared = (groundLayers.houses_cleared || 0) + houses.length;
     let n = 0;

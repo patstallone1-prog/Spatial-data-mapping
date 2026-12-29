@@ -35,6 +35,14 @@ export function garageSlot(f, deep) {
   return (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[2][0] - q[0][0]) * (q[1][1] - q[0][1]) < 0 ? q.reverse() : q;
 }
 
+//: The squares ("ix:iz", ``size`` m a side) a house's box lies over: its ground is taken out of each. (By its middle
+//: alone, a house over the line kept the ground of its other half, over the floor.)
+export function squaresOver({ minX, maxX, minZ, maxZ }, size) {
+  const out = [];
+  for (let i = Math.floor(minX / size); i * size < maxX; i += 1) for (let j = Math.floor(minZ / size); j * size < maxZ; j += 1) out.push(`${i}:${j}`);
+  return out;
+}
+
 //: The houses of a tile whose rooms' floors are known, for cutGround. ``rows``: { floor, ring
 //: ([[x, z]]), garages: [the page's frames] }; ``deep``: how far a garage's door stands back.
 export function housesToClear(rows, deep) {

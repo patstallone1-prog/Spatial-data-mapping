@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { test } from "node:test";
 
 const skip = !existsSync(new URL("../tools/unreal/node_modules/three", import.meta.url));
-const { cutGround, footprint, garageSlot, housesToClear, UNDER_WALL_M: M } = skip ? {} : await import("../tools/unreal/house_ground.mjs");
+const { cutGround, footprint, garageSlot, housesToClear, squaresOver, UNDER_WALL_M: M } = skip ? {} : await import("../tools/unreal/house_ground.mjs");
 const area = (d, s) => { let a = 0; for (let t = 0; t < d.length; t += 3 * s) a += Math.abs((d[t + s] - d[t]) * (d[t + 2 * s + 2] - d[t + 2]) - (d[t + 2 * s] - d[t]) * (d[t + s + 2] - d[t + 2])) / 2; return a; };
 const yard = (y) => [[-10, -10], [10, -10], [10, 10], [-10, -10], [10, 10], [-10, 10]].flatMap(([x, z]) => [x, y, z, x / 20, z / 20]);
 
@@ -43,4 +43,9 @@ test("only houses whose rooms' floor is known lose their ground, and a floor at 
   const got = housesToClear([{ floor: 0, ring }, { floor: undefined, ring }, { floor: null, ring }, { floor: 1, ring: null }, { floor: 1.5, ring, garages: [frame, null, { ...frame, depth: 0 }] }], 0.28);
   assert.deepEqual(got.map((h) => [h.floor, h.slots.length]), [[0, 0], [1.5, 1]]);
   assert.ok(cutGround(yard(0.1), 5, got.slice(0, 1)), "a walk a hand over the floor is cut");
+});
+
+test("a house over the line between two squares is cleared in both", { skip }, () => {
+  assert.deepEqual(squaresOver({ minX: -1766, maxX: -1742, minZ: -550, maxZ: -536 }, 250), ["-8:-3", "-7:-3"]);
+  assert.deepEqual(squaresOver({ minX: 10, maxX: 250, minZ: 10, maxZ: 20 }, 250), ["0:0"]);
 });
