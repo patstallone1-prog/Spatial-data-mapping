@@ -1344,8 +1344,8 @@ const groundReady = (async () => {
     || (parkRing(x, z) && !excludeParkAt(x, z)) || plantedRing(x, z));
   for (const mesh of addFrontageSetbacks(lawnDrawnAt)) {
     // (Let down where a crossing's ramp reaches it, while it is still flat: module 19, docs/103.)
-    const ramp = typeof crossingRampsOnto === "function" ? crossingRampsOnto(mesh) : null;
-    addGround(mesh, "walk");
+    const ramp = !mesh.userData.bank && typeof crossingRampsOnto === "function" ? crossingRampsOnto(mesh) : null;
+    addGround(mesh, mesh.userData.bank ? "yard" : "walk");
     if (ramp) addGround(ramp, "walk");
   }
   window.kerbsideFrontageSetbacks = frontageSetbackStats;
