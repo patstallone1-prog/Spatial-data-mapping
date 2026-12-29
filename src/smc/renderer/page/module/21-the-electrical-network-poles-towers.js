@@ -1799,6 +1799,8 @@ function addBusZonePaint(records, plan = null) {
       polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -10,
     }));
     mesh.material.userData.wholeClip = true;
+    // (The red ground and its border are paint; the pad is concrete.)
+    if (name !== "bus_zone:pad") kbMarkRoadPaint(mesh.material, name === "bus_zone:border" ? "road-paint-fine" : "road-paint");
     mesh.userData = { surface: name, source: "sfmta_curb_zones", liftedOntoGround: true,
                       provenance: "official_transit_vehicle_loading_zone" };
     groups.furniture.add(mesh);
@@ -1856,7 +1858,7 @@ function addParkingStallMarks(records) {
     polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -10,
   }));
   mesh.material.userData.wholeClip = true;
-  kbMarkRoadPaint(mesh.material);
+  kbMarkRoadPaint(mesh.material, "road-paint-fine");
   mesh.userData = { surface: "marking", kind: "parking_stall", source: "sfmta_parking_meters", liftedOntoGround: true, inferred: true,
                     provenance: "inferred_from_official_meter_inventory" };
   groups.furniture.add(mesh);

@@ -200,6 +200,9 @@ test("a road is worked out at the pixel close to, and its paint flakes; nothing 
   assert.ok(paint.includes("float kbRdWorn = smoothstep(") && paint.includes("float kbRdGo = mix(0.985, 0.32, kbRdWorn);"));
   assert.ok(paint.includes("vec3 kbRdFlake = kbRdStones(kbRdQ);") && paint.includes("float kbRdLeft = ") && paint.includes("float kbRdCraze = "));
   assert.ok(!paint.includes("kbRdStones(kbRdP"), "paint is not gravel: its flakes are a warped net, not the road's stones");
+  // Small paint (parking marks, words) by the same rule, worn less than half as far.
+  const fine = frag("road-paint-fine");
+  assert.equal(fine.replace("kbRdZone) * 0.45;", "kbRdZone);"), paint);
   // A pavement is as it was: no grain, the whole of its photograph.
   assert.ok(!walk.includes("kbRd") && !walk.includes("kbNsGrain") && walk.includes("clamp(kbNsD, 0.0, 2.5), 1.150)"));
   assert.equal(patched(wall(), "asphalt").uniforms.kbNsGrain, HOOKS.NEAR_SURFACE.grain);

@@ -1169,7 +1169,7 @@ function buildInterior(entry) {
   // The ceiling at the first storey line, not the roof.
   const storeyStep = entry.homeShell && visibleHeight > 2.3 ? homeStoreyHeight(entry, visibleHeight) : null;
   const height = storeyStep
-    ? Math.min(storeyStep, visibleHeight) - 0.06
+    ? Math.min(storeyStep - 0.06, visibleHeight - ROOF_OVER_CEILING_M)
     : Math.max(2.4, Math.min(storeyM || 3.0, 4.5)) - 0.06;
   const group = new THREE.Group();
   group.name = `interior:${entry.way.osm_id}`;
@@ -1455,7 +1455,7 @@ function buildInterior(entry) {
     const groundObjects = [...group.children];   // (the trim is laid for each storey: the street door is the ground's)
     // A floor on each storey line with a storey's room above it; the top one runs to the roof.
     for (let level = 1; level * storeyStep + 2.3 <= visibleHeight + 1e-6; level += 1) {
-      const upperHeight = Math.min(storeyStep, visibleHeight - level * storeyStep) - 0.06;
+      const upperHeight = Math.min(storeyStep - 0.06, visibleHeight - level * storeyStep - ROOF_OVER_CEILING_M);
       const stretch = upperHeight / height;
       const upper = new THREE.Group();
       upper.position.y = level * storeyStep;

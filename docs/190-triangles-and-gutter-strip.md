@@ -89,3 +89,17 @@ that comes to another walk on it, now takes theirs: the squares run straight thr
   Soil with nothing over it is a bed and stays. The browser's city still has them.
 - **Without a new export** (`tools/unreal/recut_squares.mjs`): a finished export's squares cut again when only the rule has changed, from
   the page's walks saved as JSON, with those holes closed. Give the patch a new `--name`: the importer keeps the models it has under an old one.
+
+### The ground in the houses
+
+A ground-only export builds no rooms, and the step that takes the ground out from over a house's floor
+(`house_ground.mjs`, docs/147) read the floors off the rooms. So every ground laid that way ran on through
+the shops and homes, and its squares fought the floor in the restaurants (the owner, 2026-12-28). It now
+reads the floors a whole export wrote down: `tools/unreal/house-floors.json`, made by `house_floors.py` from
+an export's `doors/`. Make it again after rooms are exported anew. An export that finds none of them stops.
+
+## Where the city's squares stop
+
+A square took every ground triangle whose middle lay in it. At the outer line of the city that left teeth, metres
+long, with dark slits under them. `tools/unreal/city_edge.mjs` cuts the ground at that line, and only there: between
+two of the city's 38 squares (`tools/unreal/city-tiles.json`) triangles stay whole. A new square goes in that list.

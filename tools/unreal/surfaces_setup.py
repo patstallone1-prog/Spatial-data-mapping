@@ -49,6 +49,26 @@ SIGN_SURFACES = ("furniture:sign", "furniture_sign", "storefront_sign", "furnitu
 #: them from both sides (storefront-renderer.mjs), whichever way a front's outline runs; one-sided they were not there at all.
 BOARD = "M_KerbsideSignBoard"
 BOARD_SURFACES = ("storefront_sign",)
+#: Chain link: its wires worked out from where they lie on the sheet, as the page's shader does, never thinner than a
+#: pixel, and past where they can be told apart a veil as dense as the wire is. Its cut-out picture's wires, 5 pixels in
+#: 512, averaged away below the cut a few steps off, and every court was a ring of posts with nothing between them.
+WIRE = "M_KerbsideWire"
+WIRE_SURFACE = re.compile(r"^fence[:_](chainlink(?![:_ ]*(post|rail))|court)")
+#: The sheet's uv runs once over WIRE_REPEAT diamonds (export_tiles.mjs wireUv); a wire is 4.8 mm of 50.
+WIRE_REPEAT, WIRE_SPACING_CM, WIRE_HALF = 8, 5.0, 0.048
+WIRE_HLSL = f"""
+float2 Q = float2(UV.x + UV.y, UV.x - UV.y) * {WIRE_REPEAT}.0;
+float Away = max(length(Eye - W), 1.0), Pixel = 2.0 * Away / max(View.ViewToClip[0][0] * View.ViewSizeAndInvSize.x, 1.0) / {WIRE_SPACING_CM};
+float Face = max(abs(dot(normalize(Nrm), (Eye - W) / Away)), 0.15);
+float2 Off = abs(frac(Q) - 0.5);
+float Half = max({WIRE_HALF}, 0.6 * Pixel / sqrt(Face));
+float Knot = (1.0 - smoothstep(0.0, 0.16, Off.x)) * (1.0 - smoothstep(0.0, 0.16, Off.y));
+float Wires = min(Off.x, Off.y) < Half * (1.0 + 1.2 * Knot) ? 1.0 : 0.0;
+float2 At = Parameters.SvPosition.xy + 5.588238 * float(View.StateFrameIndexMod8);
+float Grain = frac(52.9829189 * frac(dot(At, float2(0.06711056, 0.00583715))));
+float Veil = Grain < min(0.8, 4.0 * {WIRE_HALF} / Face) ? 1.0 : 0.0;
+return Pixel / Face > 0.5 ? Veil : Wires;
+"""
 #: Advertising lit from behind, or by its own floodlights, after dark (module 19 nightLitFace): how
 #: much of its own picture it gives as light. A kiosk's or a billboard's body has no picture, and is not.
 LIT_FACES = {"furniture:shelter_ad": 0.6, "furniture:ad_column": 0.6, "furniture:ad_panel": 0.6, "furniture:billboard": 0.45}
@@ -288,6 +308,44 @@ def _master(name: str, cut: bool, two_sided: bool = True, flat=None, weather=Non
     return mat
 
 
+def wire_master():
+    """Chain link's own material (WIRE): the vertex colour and a tint, cut to its wires; it throws no shadow, as the page's does not."""
+    path = f"{FOLDER}/{WIRE}"
+    found = _load(path)
+    if found:
+        return found
+    mel = unreal.MaterialEditingLibrary
+    mat = _tools().create_asset(WIRE, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
+    for name, value in (("two_sided", True), ("used_with_nanite", True), ("used_with_static_lighting", True), ("used_with_instanced_static_meshes", True),
+                        ("blend_mode", unreal.BlendMode.BLEND_MASKED), ("opacity_mask_clip_value", 0.5)):
+        _set(mat, name, value)
+    X = lambda cls, x, y: mel.create_material_expression(mat, cls, x, y)  # noqa: E731
+    vertex, tint, colour = X(unreal.MaterialExpressionVertexColor, -900, -200), X(unreal.MaterialExpressionVectorParameter, -900, 0), X(unreal.MaterialExpressionMultiply, -600, -100)
+    _set(tint, "parameter_name", "Tint")
+    _set(tint, "default_value", unreal.LinearColor(0.0109, 0.0130, 0.0144, 1))
+    mel.connect_material_expressions(vertex, "", colour, "A")
+    mel.connect_material_expressions(tint, "", colour, "B")
+    mel.connect_material_property(colour, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    for name, value, y, port in (("Roughness", 0.42, 200, unreal.MaterialProperty.MP_ROUGHNESS), ("Metallic", 0.0, 300, unreal.MaterialProperty.MP_METALLIC)):
+        number = X(unreal.MaterialExpressionScalarParameter, -600, y)
+        _set(number, "parameter_name", name)
+        _set(number, "default_value", value)
+        mel.connect_material_property(number, "", port)
+    wires = skins.custom(mat, WIRE_HLSL, ["UV", "W", "Eye", "Nrm"], returns="1", at=(-500, 450), description="Kerbside chain link")
+    for key, cls, y in (("UV", unreal.MaterialExpressionTextureCoordinate, 450), ("W", unreal.MaterialExpressionWorldPosition, 550),
+                        ("Eye", unreal.MaterialExpressionCameraPositionWS, 650), ("Nrm", unreal.MaterialExpressionVertexNormalWS, 750)):
+        if not mel.connect_material_expressions(X(cls, -900, y), "", wires, key):
+            raise RuntimeError(f"{WIRE}: {key} did not connect")
+    none, shade = X(unreal.MaterialExpressionConstant, -500, 650), X(unreal.MaterialExpressionShadowReplace, -250, 500)
+    _set(none, "r", 0.0)
+    if not mel.connect_material_expressions(wires, "", shade, "Default") or not mel.connect_material_expressions(none, "", shade, "Shadow"):
+        raise RuntimeError(f"{WIRE}: the shadow's switch did not connect")
+    mel.connect_material_property(shade, "", unreal.MaterialProperty.MP_OPACITY_MASK)
+    mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.save_loaded_asset(mat, only_if_is_dirty=False)
+    return mat
+
+
 def _values(mi, prop: str) -> dict:
     try:
         rows = list(mi.get_editor_property(prop))
@@ -338,6 +396,7 @@ class Surfaces:
         self.cut = _master(CUT, True, flat=flat, weather=weather)
         self.sign = _master(SIGN, True, two_sided=False, flat=flat, weather=weather, white=SIGN_WHITE, mip_bias=SIGN_MIP_BIAS)
         self.board = _master(BOARD, False, flat=flat, weather=weather, white=SIGN_WHITE, mip_bias=SIGN_MIP_BIAS)
+        self.wire = wire_master()
         self.looks: dict = {}
         self.counts = {"slots": 0, "kept": 0, "cut": 0, "skinned": 0}
 
@@ -361,8 +420,9 @@ class Surfaces:
         wears = sign_master(surface, cut, picture is not None, lit)
         sign = wears is not None
         cut = cut or wears == SIGN
-        master = {SIGN: self.sign, BOARD: self.board, SOLID: self.solid}[wears] if sign else self.cut if cut else self.solid
-        made = None if sign else self.skin(skin)
+        wire = cut and not sign and bool(WIRE_SURFACE.match(surface.lower()))
+        master = self.wire if wire else {SIGN: self.sign, BOARD: self.board, SOLID: self.solid}[wears] if sign else self.cut if cut else self.solid
+        made = None if sign or wire else self.skin(skin)
         name = look_key(master.get_name(), picture.get_path_name() if picture else None, tint, rough, metal,
                         (repr(sorted(made.items())) if made else "") + ("|indoors" if indoors else "") + (f"|lit{lit}" if lit else "") or None)
         if name in self.looks:
@@ -373,7 +433,7 @@ class Surfaces:
             mi = _tools().create_asset(name, f"{FOLDER}/Looks", unreal.MaterialInstanceConstant,
                                        unreal.MaterialInstanceConstantFactoryNew())
             mel.set_material_instance_parent(mi, master)
-            if picture:
+            if picture and not wire:
                 mel.set_material_instance_texture_parameter_value(mi, "Picture", picture)
             mel.set_material_instance_vector_parameter_value(mi, "Tint", unreal.LinearColor(*tint, 1.0))
             mel.set_material_instance_scalar_parameter_value(mi, "Roughness", rough)

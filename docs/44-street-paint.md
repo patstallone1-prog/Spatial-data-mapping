@@ -41,3 +41,9 @@ city's zone, 5 boxes where the city marks none, 6 with no clear asphalt left unp
 same catalogue and would join the plan the same way. Lane lines and crosswalks are still laid by
 their own passes (they do claim nothing yet). Cities other than San Francisco have no second
 source.
+
+**All of it is worn (2026-12-28).** Crossings and lane lines were already chipped and worn (module 02
+`road-paint`). Bike lanes, red transit lanes and bus zones now wear the same way. Small paint -- a parking
+space's marks, a car park's lines, words, a box's border -- takes `road-paint-fine`: the same wear at less than
+half the strength, so that it is still read. Unreal follows by the surface's name, or by the page's own kind where
+the name does not say (`ground_setup.py` `small_paint`).
