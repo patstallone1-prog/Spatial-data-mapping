@@ -60,3 +60,13 @@ penalties are applied and you are put back where you stood.
 `phone_store` is a shop kind (smartphones, cases, chargers, headphones, power banks). Apple Chestnut
 Street, Verizon, T-Mobile, AT&T and the other carriers are matched to it by name. The online shop already
 sold smartphones.
+
+## Fines, lawyers and court in Unreal (2026-12-29)
+`server/live/legal.mjs` says your cases once (`casesOf`) and does what can be done about them (`lawAct`: pay, contest,
+hire, go), for the phone, the messages, the to-do list and the pop-up (`choices.mjs`). Tests: `tests/live_legal.test.mjs`.
+The lawyers are the city's own (`lawyersAt`: seeded by law office), not players with a job. Rules added, for the web too:
+- `contest` on a fine no hearing by post settles (a crash you caused) asks for a day in court, the summons an unpaid
+  fine would become, without the penalty; after a hearing by post is lost you can ask for the same. Each is written to you.
+- A hearing missed by its hour can still be attended until the judge has ruled. No lawyer is hired once the trial is open.
+- A camera's fine or a ticket can be taken to a lawyer (`hire_lawyer` with `bill`): its case is opened then.
+- At fault in a crash is the car that went faster by its own speed (`own`), not by the speed the two met at.

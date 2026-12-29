@@ -197,10 +197,21 @@ export async function lawPress(play, id) {
 //: kept it from being shown (a chase, a car, a card over everything) only puts it off.
 export class LiveLegal {
   constructor(play) { Object.assign(this, { play, told: new Set(), looked: -Infinity }); }
+  //: A new fine, said in one plain sentence as it comes: what for, how much, where the answers are.
+  fines(all) {
+    if (!this.play.self?.()) return;
+    const first = !this.known; this.known ||= new Set();
+    for (const c of all) {
+      if (this.known.has(c.id)) continue; this.known.add(c.id);
+      if (!first && c.state === "fined") this.play.notify(`Fined ${this.play.R.fmt(c.owed)}. ${c.why || `${c.what}.`} Pay it, contest it or get a lawyer: To do, on your phone.`);
+    }
+  }
   step(ms, quiet) {
     if (ms - this.looked < LOOK_MS) return; this.looked = ms;
+    const all = casesOf(this.play, { lawyers: false });
+    this.fines(all);
     if (!quiet || this.play.choices?.open) return;
-    for (const c of casesOf(this.play, { lawyers: false })) {
+    for (const c of all) {
       if (!c.court?.enterable) continue;
       const key = `${c.id}:${c.court.now ? "day" : "set"}`;
       if (this.told.has(key)) continue;

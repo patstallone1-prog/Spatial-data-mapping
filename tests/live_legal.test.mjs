@@ -44,7 +44,8 @@ async function heard(c) {
 }
 
 test("a crash you caused: said in plain words, its message gives every answer, and paying closes it", async () => {
-  const c = await you(); await crash(c);
+  const c = await you(); c.step(12); await crash(c); c.step(25);
+  assert.equal(c.P.notes.filter((q) => /^Fined ₡238.00. You drove into another car/.test(q.text)).length, 1, "said once, as it comes");
   const [k] = casesOf(c.P); assert.equal(k.state, "fined"); assert.equal(k.owed, 23_800); assert.equal(k.what, "Unsafe driving"); assert.match(k.why, /faster one/); assert.equal(k.court, null);
   assert.deepEqual(k.can, { pay: true, contest: true, hire: true, go: false });
   assert.deepEqual(c.message().buttons.map((b) => b.word), ["Get a lawyer", "Contest it", "Pay ₡238.00"]);
@@ -117,10 +118,11 @@ test("a camera's fine can be contested by post or taken to a traffic lawyer, tho
 });
 
 test("with little money: the public defender is free, and a fine is paid in parts", async () => {
-  const c = await you(); await battery(c); const w = c.seen.world, p = c.seen.player;
-  w.ledger.burn(p.account, w.ledger.balance(p.account) - 5000, "public_service", { at: w.now });
-  const [k] = casesOf(c.P), free = k.lawyers.find((l) => l.free); assert.equal(k.lawyers[0].id, free.id); assert.equal(free.off, null); assert.ok(k.lawyers.filter((l) => !l.free).every((l) => /You need/.test(l.off)));
-  assert.match(k.cost.pay, /left to pay later/);
+  const c = await you(); await crash(c); assert.ok((await lawAct(c.P, "pay", casesOf(c.P)[0].id)).ok); await battery(c);
+  const k = casesOf(c.P).find((q) => q.what === "Battery"), had = c.purse().card; assert.ok(had < k.owed); assert.match(k.cost.pay, /left to pay later/);
+  const r = await lawAct(c.P, "pay", k.id); assert.ok(r.ok, r.error); assert.match(r.said, /still owed/);
+  const [left] = casesOf(c.P); assert.equal(left.owed, k.owed - had); assert.equal(left.can.pay, false, "nothing left to pay it with"); assert.ok(left.can.go && left.can.hire, "and never stuck");
+  const free = left.lawyers[0]; assert.ok(free.free && !free.off); assert.ok(left.lawyers.filter((l) => !l.free).every((l) => /You need/.test(l.off)));
   assert.ok((await lawAct(c.P, "hire", k.id, free.id)).ok); assert.equal(casesOf(c.P)[0].lawyer.fee, 0);
 });
 
