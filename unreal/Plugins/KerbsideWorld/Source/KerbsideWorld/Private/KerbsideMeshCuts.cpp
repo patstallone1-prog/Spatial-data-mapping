@@ -200,3 +200,17 @@ int32 UKerbsideMeshCuts::LetDown(UStaticMesh* Mesh, float LeastM2, const TArray<
     return 0;
 #endif
 }
+
+FString UKerbsideMeshCuts::MadeOf(const UStaticMesh* Mesh)
+{
+    FString Said;
+#if WITH_EDITOR
+    if (!Mesh) return Said;
+    for (const FStaticMaterial& Slot : Mesh->GetStaticMaterials())
+        Said += FString::Printf(TEXT("%s=%s;"), *Slot.MaterialSlotName.ToString(), *GetPathNameSafe(Slot.MaterialInterface));
+    for (int32 I = 0; I < Mesh->GetNumSourceModels(); ++I)
+        Said += FString::Printf(TEXT("lod%d field %.3f;"), I, Mesh->GetSourceModel(I).BuildSettings.DistanceFieldResolutionScale);
+    Said += FString::Printf(TEXT("field %d"), Mesh->bGenerateMeshDistanceField ? 1 : 0);
+#endif
+    return Said;
+}

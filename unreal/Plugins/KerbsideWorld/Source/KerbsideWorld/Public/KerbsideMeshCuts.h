@@ -32,6 +32,10 @@ public:
     UFUNCTION(BlueprintCallable, Category="Kerbside|Import")
     static int32 LetDown(UStaticMesh* Mesh, float LeastM2, const TArray<int32>& Which, const TArray<float>& Cm);
 
+    /** What building ``Mesh`` again must leave alone, in words: its slots in order with their materials, and its distance field's settings. */
+    UFUNCTION(BlueprintCallable, Category="Kerbside|Import")
+    static FString MadeOf(const UStaticMesh* Mesh);
+
     /** Whether a point is in such a box. Pure. */
     static bool Holds(const FVector& Middle, const FVector& Half, float Turn, const FVector& Point);
 };
