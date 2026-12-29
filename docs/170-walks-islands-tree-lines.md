@@ -83,4 +83,5 @@ grass laid over the old (`patch_tiles.py`). Two things learned:
   patch, the old ones lay across the new crossings.
 
 By a junction the corner's one outline (docs/184) can take a built-out strip away again. A tree steps out only where
-the strip is still there after that (`walkCutAway`): three trees on Cervantes Boulevard had stood 13 cm from the kerb.
+the strip is still there after that (`walkCutAway`): three trees on Cervantes Boulevard had stood 13 cm from the kerb. It is also asked whether the strip is drawn at all (`walkDrawnAt`): seven of
+the 21 trees that still stepped out in 33 areas had gone out to walk that was only on record.
