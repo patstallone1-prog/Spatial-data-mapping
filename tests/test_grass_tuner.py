@@ -51,5 +51,6 @@ def test_flat_lawns_follow_the_strands_and_the_ones_painted_before_are_known():
     assert "grassLibrary.lookColour(" in page.split("function grassTexture(")[1].split("\nfunction ")[0]
     share = json.loads((ROOT / "tools/unreal/grass_shape.json").read_text())["lawn_share"]
     ground = (ROOT / "tools/unreal/ground_setup.py").read_text()
-    assert len(share) == 3 and all(0 < s < 2 for s in share) and 'LAWN_SHARE if kind == "lawn"' in ground
+    assert len(share) == 3 and all(0 < s < 2 for s in share) and 'LAWN_GAIN[painted_before(picture.get_name())] if kind == "lawn"' in ground
+    assert "TILE_LAWN.setRGB(...grassLibrary.lookColour(" in (ROOT / "src/smc/renderer/page/module/04-the-bay-s-bridges-built.js").read_text()
     assert len(re.findall(r'"[0-9a-f]{16}"', ground.split("LAWN_BEFORE = ")[1].split("))")[0])) == 24

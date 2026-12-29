@@ -11,7 +11,7 @@ In the editor, headless, with KERBSIDE_REFRESH one of:
     looks   the instances named in KERBSIDE_LOOKS (a JSON list), else every one of the old masters'
     flags   the masters marked for instanced meshes (a refresh made before this was in surfaces_setup.py)
     sward   the grass's look (docs/grass-strands.mjs GRASS_LOOK, through grass_shape.json) in the material already made,
-            and the flat lawns whose pictures were painted before it (ground_setup.py LAWN_BEFORE)
+            the flat lawns (ground_setup.py LAWN_GAIN) and the parks of the city beyond the edge
     grass   the fields of KERBSIDE_LEVEL, from KERBSIDE_SODS (rekind_sods.py's folder), and its plain walls (``plain``)
 """
 
@@ -152,13 +152,15 @@ def sward() -> dict:
         lib.save_loaded_asset(mat, only_if_is_dirty=False)
     for path in lib.list_assets(f"{ground_setup.FOLDER}/Pictured", recursive=False):
         name = path.rsplit("/", 1)[1].split(".")[0]
-        if not name.endswith("_lawn") or not ground_setup.painted_before(name):
+        if not name.endswith("_lawn") or "kx_" not in name:
             continue
         mi = lib.load_asset(path)
-        mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(*ground_setup.LAWN_SHARE, 1))
+        mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(*ground_setup.LAWN_GAIN[ground_setup.painted_before(name)], 1))
         mel.update_material_instance(mi)
         lib.save_loaded_asset(mi, only_if_is_dirty=False)
         done["lawns"] += 1
+    import far_city_setup
+    far_city_setup.ensure_material("far_plain", None)
     return done
 
 

@@ -29,6 +29,9 @@ more uneven, leaning half as much again, and darker at the root.
    made, and lays `lawn_share` on the flat lawns whose pictures were painted before the look (`ground_setup.py`
    `LAWN_BEFORE`: by the pictures' names, so an old export brought in again gets it too). Pictures painted since
    carry it. If the look changes again, the pictures made in between have to be added, with a share of their own.
+   Unreal's grass is drawn at 0.8 of the page's lightness (`in_unreal`): against the paving beside it, it came out a
+   quarter lighter than in the editor, in every colour alike. The parks beyond the edge of the city take the flat
+   lawns' colour too (`far_city_setup.py` `FAR_LAWN`; on the page `TILE_LAWN`).
 4. The distant copies of the squares hold the lawns as they were: made again at the next ground change.
 
 ## Doors
