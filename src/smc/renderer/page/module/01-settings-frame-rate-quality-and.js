@@ -861,7 +861,7 @@ function* levelStreetFronts({ heights, cols, rows, step, nodata, streets, houses
         for (let o = half; o < back + K.near_m + 12; o += 0.5) {
           const k = cellAt(...place(p, o));
           if (k < 0) return [Infinity, 0];
-          if (road[k]) return [-1, 0];
+          if (road[k] && o > half + 1.2) return [-1, 0];   // (nearer than that it is this street's own edge)
           if (under[k]) return [o, under[k]];
         }
         return [Infinity, 0];
