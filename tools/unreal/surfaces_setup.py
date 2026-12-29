@@ -52,6 +52,8 @@ BOARD_SURFACES = ("storefront_sign",)
 #: Chain link: its wires worked out from where they lie on the sheet, as the page's shader does, never thinner than a
 #: pixel, and past where they can be told apart a veil as dense as the wire is. Its cut-out picture's wires, 5 pixels in
 #: 512, averaged away below the cut a few steps off, and every court was a ring of posts with nothing between them.
+#: A wire widened to a pixel is thinned by as much, and gives way to the veil little by little: left whole, a fence was
+#: four fifths solid 20 m off and one fifth just past it, a dark round patch in the fence that went where the player went.
 WIRE = "M_KerbsideWire"
 WIRE_SURFACE = re.compile(r"^fence[:_](chainlink(?![:_ ]*(post|rail))|court)")
 #: The sheet's uv runs once over WIRE_REPEAT diamonds (export_tiles.mjs wireUv); a wire is 4.8 mm of 50.
@@ -64,11 +66,13 @@ float2 Off = abs(frac(Q) - 0.5);
 float Half = max({WIRE_HALF}, 0.6 * Pixel / sqrt(Face));
 float Knot = (1.0 - smoothstep(0.0, 0.16, Off.x)) * (1.0 - smoothstep(0.0, 0.16, Off.y));
 float Wires = min(Off.x, Off.y) < Half * (1.0 + 1.2 * Knot) ? 1.0 : 0.0;
+float Full = min(0.8, 4.0 * {WIRE_HALF} / Face), Kept = min(1.0, Full / (4.0 * min(Half, 0.5) * (1.0 - min(Half, 0.5))));
 float2 At = Parameters.SvPosition.xy + 5.588238 * float(View.StateFrameIndexMod8);
 float Grain = frac(52.9829189 * frac(dot(At, float2(0.06711056, 0.00583715))));
-float Veil = Grain < min(0.8, 4.0 * {WIRE_HALF} / Face) ? 1.0 : 0.0;
-return Pixel / Face > 0.5 ? Veil : Wires;
+return Grain < lerp(Wires * Kept, Full, smoothstep(0.2, 0.5, Pixel / Face)) ? 1.0 : 0.0;
 """
+#: Which shader the material was made from, kept on it: an older one is made again in place, and the fences keep it.
+WIRE_TAG, WIRE_MADE = "KerbsideWire", hashlib.sha256(WIRE_HLSL.encode()).hexdigest()[:12]
 #: Advertising lit from behind, or by its own floodlights, after dark (module 19 nightLitFace): how
 #: much of its own picture it gives as light. A kiosk's or a billboard's body has no picture, and is not.
 LIT_FACES = {"furniture:shelter_ad": 0.6, "furniture:ad_column": 0.6, "furniture:ad_panel": 0.6, "furniture:billboard": 0.45}
@@ -312,10 +316,12 @@ def wire_master():
     """Chain link's own material (WIRE): the vertex colour and a tint, cut to its wires; it throws no shadow, as the page's does not."""
     path = f"{FOLDER}/{WIRE}"
     found = _load(path)
-    if found:
+    if found and unreal.EditorAssetLibrary.get_metadata_tag(found, WIRE_TAG) == WIRE_MADE:
         return found
     mel = unreal.MaterialEditingLibrary
-    mat = _tools().create_asset(WIRE, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
+    if found:
+        mel.delete_all_material_expressions(found)
+    mat = found or _tools().create_asset(WIRE, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
     for name, value in (("two_sided", True), ("used_with_nanite", True), ("used_with_static_lighting", True), ("used_with_instanced_static_meshes", True),
                         ("blend_mode", unreal.BlendMode.BLEND_MASKED), ("opacity_mask_clip_value", 0.5)):
         _set(mat, name, value)
@@ -342,6 +348,7 @@ def wire_master():
         raise RuntimeError(f"{WIRE}: the shadow's switch did not connect")
     mel.connect_material_property(shade, "", unreal.MaterialProperty.MP_OPACITY_MASK)
     mel.recompile_material(mat)
+    unreal.EditorAssetLibrary.set_metadata_tag(mat, WIRE_TAG, WIRE_MADE)
     unreal.EditorAssetLibrary.save_loaded_asset(mat, only_if_is_dirty=False)
     return mat
 

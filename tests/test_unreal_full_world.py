@@ -331,6 +331,13 @@ def test_chain_link_has_its_wires_worked_out_and_its_posts_do_not():
     export, page = (ROOT / "tools/unreal/export_tiles.mjs").read_text(), next((ROOT / "src/smc/renderer/page/module").glob("17-*.js")).read_text()
     assert f"WIRE_REPEAT = {s.WIRE_REPEAT}, WIRE_TILE_M = WIRE_REPEAT / 14.142" in export
     assert f"kbCW = {s.WIRE_HALF};" in page and abs(s.WIRE_SPACING_CM - 5.0) < 1e-6
+    # As much of the sheet is wire however far off it is: a widened wire is thinned by as much, up to the veil that follows it.
+    full = 4 * s.WIRE_HALF
+    for pixel in (0.02, 0.1, 0.2, 0.3, 0.45, 0.5, 0.8, 1.5):
+        half = min(max(s.WIRE_HALF, 0.6 * pixel), 0.5)
+        lines = 4 * half * (1 - half)
+        assert abs(lines * min(1, full / lines) - full) < 0.01, pixel
+    assert "Wires * Kept, Full, smoothstep" in s.WIRE_HLSL and "Veil : Wires" not in s.WIRE_HLSL
     text = (ROOT / "tools/unreal/surfaces_setup.py").read_text()
     assert "self.board = _master(BOARD, False, flat=flat, weather=weather, white=SIGN_WHITE" in text
 
