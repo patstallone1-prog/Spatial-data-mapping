@@ -7,13 +7,16 @@ import { BALL_R, bouncePush, copyBall, runBall } from "./ball.mjs";
 import { rimDist } from "./court.mjs";
 import { chooseJump, choosePass, chooseShot, chooseSteal, pressureOn, stealRisk } from "./decide.mjs";
 import { Body, GRIP1, GRIP2, J, SIDE, TAG, clamp, costOf, dribbleOf, easeWrist, facePalm, gripOf, handAt, handToBall, landOf, palmOf, search, wrap } from "./motion.mjs";
-import { barAt, barFor, hardness, oddsOf, slipOf, throwFor, throwPass } from "./shot.mjs";
+import { atRim, barAt, barFor, hardness, oddsOf, slipOf, throwFor, throwPass } from "./shot.mjs";
 
 const hyp = Math.hypot, FPS = 30, smooth = (u) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
 const PACE = { free: [3.3, 5.9], drib: [2.9, 4.9], guard: [2.9, 4.6] };
 const CATCHES = ["catch", "rebound"], T_HAND = 0.17;      // (s before the ball arrives a hand starts for it)
 //: How far a hand is moved from where the captures have it to meet the ball, at most.
 export const STRETCH = 0.42;
+//: The player at the keys goes nowhere by themself: no more than one full step (m) to a ball, and past that only the
+//: arms go out for it, as far as arms go (docs/180 section 5b).
+export const FULL_STEP = 0.75, REACH = { arm: 0.8, out: 1.35, stretch: 1.15 };
 
 export class Player {
   constructor(M, o = {}) {
@@ -225,7 +228,7 @@ export class Player {
   startShot(g, P) {
     const { D, c, e } = P, I = this.intent; if (!I) return;
     const seen = this.seen(g), press = pressureOn(seen, g.against(this).map((o) => o.seen(g)), I.h), d = rimDist(I.h, this.x, this.z);
-    const hard = hardness({ act: D.act, d, speed: hyp(this.vx, this.vz), gap: press.gap, tired: this.tired }), bar = barFor(hard, this.skill.shoot), T = (c.rel - e) / FPS;
+    const hard = hardness({ act: D.act, d, speed: hyp(this.vx, this.vz), gap: press.gap, tired: this.tired }), bar = barFor(hard, this.skill.shoot, atRim(D.act, d)), T = (c.rel - e) / FPS;
     const lay = Boolean(P.F), rate = lay ? clamp(hyp(this.vx, this.vz) / Math.max(0.5, P.need / P.T), 0.9, 1.25) : clamp(T / bar.secs, 0.82, 1.4); bar.secs = T / rate;
     const F = P.F || null, away = D.act === "fade" ? 1 : 0, b = Math.atan2(I.h.x - this.x, I.h.z - this.z);
     this.start("shot", c, e, c.rel, { F, rate, until: c.air ? Math.max(c.air[1] + 5, c.rel + 7) : c.rel + 14, soon: c.air ? c.air[1] + 2 : c.rel + 9, back: away ? [-Math.sin(b) * 1.05, -Math.cos(b) * 1.05] : null });
@@ -244,7 +247,8 @@ export class Player {
   releaseShot(g, at) {
     const S = this.shot, I = this.intent, h = S.h, p = g.ball.b.p; S.gone = true; S.let = at;
     const c = g.contest(this); S.contest = c.jump; S.gap = c.gap;
-    const hard = hardness({ act: S.act, d: S.act === "layup" || S.act === "turnlayup" ? S.d : rimDist(h, this.x, this.z), gap: c.gap, contest: c.jump, tired: this.tired }), odds = oddsOf(S.bar, at, Math.max(hard, S.hard * 0.9), this.skill.shoot) * (Math.abs(S.side) > 0.2 ? 0 : 1 - Math.abs(S.side)) * (1 - 0.25 * c.jump);
+    const d = S.act === "layup" || S.act === "turnlayup" ? S.d : rimDist(h, this.x, this.z), hard = hardness({ act: S.act, d, gap: c.gap, contest: c.jump, tired: this.tired }), hand = clamp(0.45 * clamp(1.6 - c.gap, 0, 1) + 0.6 * c.jump, 0, 1);
+    const odds = oddsOf(S.bar, at, Math.max(hard, S.hard * 0.9), this.skill.shoot, atRim(S.act, d), hand) * (Math.abs(S.side) > 0.2 ? 0 : 1 - Math.abs(S.side)) * (1 - 0.25 * c.jump);
     S.odds = odds; const make = g.rng() < odds, th = throwFor([...p], h, g.court.hoops.indexOf(h), g.env, { make, early: at - S.bar.mid, side: S.side, act: S.act, rng: g.rng });
     g.release("shot", this, th.v, th.w); S.will = th.will; this.mode = 0; this.intent = null; this.used = false;
     g.shotUp?.(this, S);
@@ -303,9 +307,14 @@ export class Player {
   jump(g) {
     if (this.busy || this.has(g)) return { act: null, why: "busy" };
     const s = g.shooter && g.shooter !== this && g.shooter.team !== this.team ? g.shooter : null, D = chooseJump(this.seen(g), g.ball.b.p, s && { x: s.x, z: s.z }, !g.ball.by); if (!D.act) return D;
-    if (D.act === "rebound") { const P = this.intercept(g, ["rebound"], 1); if (P) { this.take(P); return D; } }
-    const p = D.at || { x: g.ball.b.p[0], z: g.ball.b.p[2] }, b = Math.atan2(p.x - this.x, p.z - this.z), c = this.M.byName.get("contest_a" + (this.hand === 2 ? "~m" : "")), e = 9;
-    this.start("contest", c, e, c.reach, { rate: 1.12, until: c.air[1] + 5, soon: c.air[1] + 2, hand: this.hand }); const st = this.B.rootAhead(c.reach - e), near = hyp(p.x - this.x, p.z - this.z) - 0.75;
+    if (D.act === "rebound") { const P = this.intercept(g, ["rebound"], 1, true); if (P) { this.take(P); return D; } }
+    // (Nobody's ball: the jump is for it, both hands up, and they take it if they get there.)
+    const grab = !g.ball.by && !D.at;
+    let p = D.at || { x: g.ball.b.p[0], z: g.ball.b.p[2] }, T = 0;
+    // (Off the ground so that the hands are highest as the ball comes down to them: later in the crouch for one nearly there.)
+    if (grab) for (let t = 0.24; t <= 0.7; t += 0.04) { const q = g.track.at(t); if (q && q[1] < 2.75 * this.k) { p = { x: q[0], z: q[2] }; T = t; break; } }
+    const b = Math.atan2(p.x - this.x, p.z - this.z), c = this.M.byName.get("contest_a" + (this.hand === 2 ? "~m" : "")), rate = T ? clamp((c.reach - 9) / FPS / T, 0.95, 1.3) : 1.12, e = T ? Math.round(clamp(c.reach - T * FPS * rate, 4, 14)) : 9;
+    this.start("contest", c, e, c.reach, { rate, until: c.air[1] + 5, soon: c.air[1] + 2, hand: this.hand, grab }); const st = this.B.rootAhead(c.reach - e), near = hyp(p.x - this.x, p.z - this.z) - 0.75;
     const go = clamp(near, 0, 0.5); this.act.F = { x: this.x + Math.sin(b) * go + (this.vx * 0.15), z: this.z + Math.cos(b) * go + this.vz * 0.15, yaw: b }; void st;
     return D;
   }
@@ -315,17 +324,20 @@ export class Player {
   localOf(x, z) { const c = Math.cos(this.B.yaw), s = Math.sin(this.B.yaw), dx = x - this.B.x, dz = z - this.B.z; return [c * dx - s * dz, s * dx + c * dz]; }
   //: The captured catch, rebound or pick-up that has its hands on the ball where the ball will be: tried over
   //: every moment to come (``g.track``: the ball's path), from every place to come in. Null if none fits.
-  intercept(g, kinds, most = 0.8) {
+  //: (``up``: may it jump? The player at the keys only does on their own word.)
+  intercept(g, kinds, most = 0.8, up = false) {
     const M = this.M, B = this.B, q = B.query(this.ahead(), -1), T = g.track, o = [0, 0, 0]; let best = null, c0 = kinds.includes("pick") ? 7 : 6;
     for (const c of M.clips) {
-      if (!kinds.includes(c.kind)) continue; const k = Math.ceil(c.gather), i = (c.start + k) * 3, by = M.ball[i + 1] * B.s; if (M.ball[i] < -90) continue;
+      if (!kinds.includes(c.kind) || (this.human && Boolean(c.air) !== up)) continue; const k = Math.ceil(c.gather), i = (c.start + k) * 3, by = M.ball[i + 1] * B.s; if (M.ball[i] < -90) continue;
       const low = c.kind === "pick" && by < 0.3;
       for (let e = Math.max(0, k - 26); e <= k - 6; e += 2) {
         const t = (k - e) / FPS, P = T.at(t); if (!P || Math.abs(P[1] - by) > (low ? 0.12 : 0.2)) continue; if (low && T.speed(t) > 2.4) continue;
         B.rootStep(c.start + e, k - e, o); const cs = Math.cos(o[2]), sn = Math.sin(o[2]), bx = M.ball[i] * B.s, bz = M.ball[i + 2] * B.s, lx = o[0] + cs * bx + sn * bz, lz = o[1] - sn * bx + cs * bz;
         const V = [P[0] - B.x, P[2] - B.z], dv = hyp(V[0], V[1]), dl = hyp(lx, lz), miss = Math.abs(dv - dl);
         if (miss > 0.1 + t * 1.5) continue; const th = wrap(Math.atan2(V[0], V[1]) - Math.atan2(lx, lz) - B.yaw); if (dv > 0.35 && Math.abs(th) > 0.35 + t * 1.9) continue;
-        const th2 = dv > 0.35 ? th : clamp(th, -0.5, 0.5), v = costOf(M, c.start + e, q) * 0.45 + miss * 2.4 + Math.abs(th2) * 1.1 + (t < most ? 0 : 1);
+        const th2 = dv > 0.35 ? th : clamp(th, -0.5, 0.5);
+        if (this.human) { const y = B.yaw + th2 + o[2], c1 = Math.cos(y), s1 = Math.sin(y); if (hyp(V[0] - c1 * bx - s1 * bz, V[1] + s1 * bx - c1 * bz) > FULL_STEP + hyp(this.vx, this.vz) * t) continue; }
+        const v = costOf(M, c.start + e, q) * 0.45 + miss * 2.4 + Math.abs(th2) * 1.1 + (t < most ? 0 : 1);
         if (v < c0) { c0 = v; const yaw = B.yaw + th2 + o[2], cy = Math.cos(yaw), sy = Math.sin(yaw); best = { c, e, k, t, mode: M.held[c.start + k] || 3, F: { x: P[0] - cy * bx - sy * bz, z: P[2] + sy * bx - cy * bz, yaw } }; }
       }
     }
@@ -336,6 +348,17 @@ export class Player {
   within(g, t = T_HAND) {
     const P = g.track.at(t); if (!P) return false; const [x, z] = this.localOf(P[0] - this.vx * t, P[2] - this.vz * t), y = P[1] / this.k;
     return y > 0.62 && y < 2.05 && z > 0.12 && z < 0.72 && Math.abs(x) < 0.48;
+  }
+
+  //: Where a ball nobody has first comes within an arm's length of this player in the next third of a second (or
+  //: nearest, if it does not quite), if that is near enough to put the arms out for: {at, m (which hands: 1 right, 2 left, 3 both), u (how far out, 0 to 1)}.
+  reach(g) {
+    const b = g.ball, B = this.B, P = B.wp, r = SIDE[1].arm * 3, l = SIDE[2].arm * 3; if (b.by || (b.from === this && g.t - b.t < 0.45)) return null;
+    let at = null, d0 = REACH.out * this.k;
+    for (let t = 0; t <= 0.35; t += 0.05) { const q = g.track.at(t); if (!q) break; const d = hyp(q[0] - this.vx * t - (P[r] + P[l]) / 2, q[1] - (P[r + 1] + P[l + 1]) / 2, q[2] - this.vz * t - (P[r + 2] + P[l + 2]) / 2); if (d < d0) { d0 = d; at = q; } if (d < REACH.arm * this.k) break; }
+    if (!at) return null; const [x, z] = this.localOf(at[0], at[2]), a = Math.atan2(x, z);   // (x: to their left)
+    if (Math.abs(a) > 2 && hyp(x, z) > 0.35) return null;
+    return { at, m: a > 0.95 ? 2 : a < -0.95 ? 1 : 3, u: smooth((REACH.out * this.k - d0) / 0.45) };
   }
 
   // ---- the ball in the hands ----------------------------------------------------------------------------
@@ -372,10 +395,16 @@ export class Player {
       if (b.by) this.snatch = 0; else if (this.snatch <= 0) { this.snatch = 0; if (this.reachable(b.b.p, 3, STRETCH)) { this.own(g, 3); this.used = false; this.clock = 0; return this.hands(0, g); } }
     } else if (this.act && (this.act.kind === "steal" || this.act.kind === "contest") && b.b) {
       // A swiping or blocking hand goes for the ball, if it is there to be got.
+      const R = this.act.grab && this.reach(g); if (R) return this.reachFor(dt, g, R, 9);
       const h = this.act.hand, l = Math.abs(this.act.key - B.at) / FPS, g0 = gripOf(B, h), d = hyp(b.b.p[0] - g0[0], b.b.p[1] - g0[1], b.b.p[2] - g0[2]); if (d < 0.6) { go[h] = smooth(1 - l / 0.16) * smooth((0.6 - d) / 0.25); aimAt = b.b.p; speed = 0; }
-    }
+    } else if (this.human && !this.act && !this.pend) { const R = this.reach(g); if (R) return this.reachFor(dt, g, R, 6); }
     this.hold(dt, go, speed, aimAt, G);
     const k = 1 - Math.exp(-dt * 8), c = this.want.guard ? 0.12 : own ? 0.3 : 0.45; this.curl[0] += (c - this.curl[0]) * k; this.curl[1] += (c - this.curl[1]) * k;
+  }
+  //: The arms out for ``R`` (reach), and the ball taken if a hand gets to it.
+  reachFor(dt, g, R, speed) {
+    const b = g.ball, m = R.m, go = [0, m & 1 ? R.u : 0, m & 2 ? R.u : 0], G = m === 3 ? GRIP2 : GRIP1; this.hold(dt, go, speed, R.at, G, REACH.stretch); this.curl[0] = this.curl[1] = 0.2;
+    const n = this.baseOf(m), q = b.b.p; if (dt > 0 && hyp(q[0] - n[0], q[1] - n[1], q[2] - n[2]) < 0.24) { this.own(g, 3); this.used = false; if (!this.act) this.clock = 0; }
   }
   //: Where the hands, as posed, have the ball.
   baseOf(m) {
@@ -383,11 +412,11 @@ export class Player {
     const a = gripOf(this.B, 1, GRIP2, [0, 0, 0]), c = gripOf(this.B, 2, GRIP2, [0, 0, 0]); return [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2, (a[2] + c[2]) / 2];
   }
   //: Each hand's hold on ``at`` eased to ``go`` (at once if ``speed`` is 0), and the arm moved by it: never by more
-  //: than STRETCH, nor faster than a hand goes; let go, it goes back the same way.
-  hold(dt, go, speed, at, G) {
+  //: than STRETCH (``most``: reaching), nor faster than a hand goes; let go, it goes back the same way.
+  hold(dt, go, speed, at, G, most = STRETCH) {
     for (const h of [1, 2]) {
       const w = this.w, S = this.shift[h]; w[h] = speed ? clamp(w[h] + clamp(go[h] - w[h], -dt * speed, dt * speed), 0, 1) : go[h] >= w[h] ? go[h] : Math.max(go[h], w[h] - dt * 8);
-      const g0 = gripOf(this.B, h, G, [0, 0, 0]), want = [0, 0, 0]; if (w[h] > 1e-3 && at) { const d = hyp(at[0] - g0[0], at[1] - g0[1], at[2] - g0[2]), m = w[h] * (d > STRETCH ? STRETCH / d : 1); for (let i = 0; i < 3; i += 1) want[i] = (at[i] - g0[i]) * m; }
+      const g0 = gripOf(this.B, h, G, [0, 0, 0]), want = [0, 0, 0]; if (w[h] > 1e-3 && at) { const d = hyp(at[0] - g0[0], at[1] - g0[1], at[2] - g0[2]), m = w[h] * (d > most ? most / d : 1); for (let i = 0; i < 3; i += 1) want[i] = (at[i] - g0[i]) * m; }
       let ax = want[0] - S[0], ay = want[1] - S[1], az = want[2] - S[2]; const l = hyp(ax, ay, az), m = 6.5 * (dt || 1 / 120); if (l > m) { ax *= m / l; ay *= m / l; az *= m / l; } S[0] += ax; S[1] += ay; S[2] += az;
       if (hyp(S[0], S[1], S[2]) > 1e-3) handToBall(this.B, h, [g0[0] + S[0], g0[1] + S[1], g0[2] + S[2]], 1, G);
       if (G === GRIP2 && at && w[h] > 0.01) facePalm(this.B, h, at, w[h] * 0.6);

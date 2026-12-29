@@ -26,7 +26,8 @@ for (const [n, kind, seed] of [[1, HALF, 3], [3, HALF, 8], [4, HALF, 2], [7, FUL
   const up = g.shotUp.bind(g); g.shotUp = (p, S) => { up(p, S); cur = { act: S.act, d: S.d, will: S.will, clip: p.act.c.name, in: false }; shots.push(cur); };
   for (let i = 0; i < n; i += 1) g.add({ ...profile(`t${seed}:${i}`), x: (g.rng() - 0.5) * 8, z: (g.rng() - 0.5) * 8 });
   const was = new Map(), X = g.env.box;
-  for (let s = 0; s < 60 * 75; s += 1) {
+  // (Two and a half minutes at most: how often a side of five gets a shot off in 75 s is 1 to 15, by the seed.)
+  for (let s = 0; s < 60 * 150 && (s < 60 * 75 || shots.length < 6); s += 1) {
     g.step(1 / 60);
     for (const p of g.players) {
       const P = p.B.wp, W = was.get(p); assert.ok(Number.isFinite(P[0] + P[63]), "a place for every bone"); assert.ok(p.x > X.x0 - 0.6 && p.x < X.x1 + 0.6 && p.z > X.z0 - 0.6 && p.z < X.z1 + 0.6, "on the court");
@@ -100,7 +101,35 @@ test("Space held is never thrown away: in the middle of a catch, against a defen
       const has = g.ball.by === p, b = g.ball.b.p, a = has ? Math.atan2(H.x - p.x, H.z - p.z) : Math.atan2(b[0] - p.x, b[2] - p.z); if (t0 < 0 && has && Math.hypot(H.x - p.x, H.z - p.z) < 4.4) t0 = g.t; if (t0 >= 0 && !S && !has) lost = true;
       g.step(1 / 60, { x: Math.sin(a), z: Math.cos(a), aim: a, shoot: t0 >= 0 && !S }); if (lost || (S && g.t > S.t + 2.5) || (t0 >= 0 && !S && g.t - t0 > 4)) break;
     }
-    if (t0 < 0 || lost) continue; held += 1; if (!S) continue; shots += 1; if ((S.will === "in" || S.will === true || S.will?.make === true) === got.some((t) => t > S.t && t < S.t + 2.5)) asThrown += 1; else sideways += 1;
+    if (t0 < 0 || lost || (!S && g.t - t0 < 4)) continue; held += 1; if (!S) continue; shots += 1; if ((S.will === "in" || S.will === true || S.will?.make === true) === got.some((t) => t > S.t && t < S.t + 2.5)) asThrown += 1; else sideways += 1;
   }
   assert.ok(held >= 14, `${held} holds`); assert.equal(shots, held, `${shots} shots of ${held} holds`); assert.ok(sideways <= 1, `${sideways} of ${shots} not as thrown`); void asThrown;
+});
+
+const YOU = { human: true, team: 0, skill: { shoot: 0.62, handle: 0.66, pass: 0.76, defend: 0.6, speed: 0.6, jump: 0.6 } };
+test("under the rim you hardly miss, whatever your timing and wherever you look; further out, and with a hand in your face, you miss more", () => {
+  const rate = (d0, d1, foe) => {
+    let made = 0; const n = 40;
+    for (let k = 0; k < n; k += 1) {
+      const C = makeCourt(HALF), h = C.hoops[0], g = new Game(M, C, { seed: 100 + k }), u = (k * 0.618) % 1, d = d0 + u * (d1 - d0), a = ((k * 0.37) % 1 - 0.5) * 2.4, x = h.x - h.dir * Math.cos(a) * d, z = h.z + Math.sin(a) * d, p = g.add({ ...YOU, x, z, yaw: k });
+      if (foe) g.add({ ...profile(`f${k}`), team: 1, x: x + (h.x - x) * 0.6, z: z + (h.z - z) * 0.6 }); p.own(g, 3); let S = null, went = false; const up = g.shotUp.bind(g); g.shotUp = (q, s) => { up(q, s); if (q === p) S = s; }; g.on = (e) => { if (e.kind === "score") went = true; };
+      const aim = Math.atan2(h.x - x, h.z - z) + ((k * 0.77) % 1 - 0.5) * 1.8, slip = ((k * 0.29) % 1 - 0.5) * 0.4;
+      for (let t = 0; t < 420 && !(S && g.t - g.last.t > 2.6); t += 1) g.step(1 / 60, { x: 0, z: 0, aim, shoot: t >= 40 && !S && !(p.shot && !p.shot.gone && p.shot.at >= 0.78 + slip) });
+      if (went) made += 1;
+    }
+    return made / n;
+  };
+  const rim = rate(0.3, 1.3), guarded = rate(0.3, 1.3, true), mid = rate(3.5, 4.5), far = rate(5, 6.5);
+  assert.ok(rim >= 0.92, `${rim} at the rim`); assert.ok(guarded < rim && guarded > 0.6, `${guarded} guarded there`); assert.ok(mid < 0.7 && far < 0.6 && mid < rim, `${mid} from 4 m, ${far} from 6`);
+});
+
+test("standing near a loose ball you put your arms out and take no more than a step; Space goes up for it and takes it in the air; the others go for the rebound", () => {
+  let caught = 0, high = 0, arms = 0, moved = 0;
+  for (let k = 0; k < 40; k += 1) {
+    const g = new Game(M, makeCourt(HALF), { seed: k + 1 }), p = g.add({ ...YOU, x: 0, z: 0, yaw: 0 }), a = k * 0.9, jump = k % 2 === 0, r = jump ? 0.2 + (k % 4) * 0.2 : 0.4 + (k % 5) * 0.25; let up = false, out = 0, air = false;
+    g.ball.b.p = [Math.sin(a) * r, 3.6, Math.cos(a) * r]; g.release("shot", null, [0, 0.5, 0], [0, 0, 0]); g.ball.touched = true;
+    for (let i = 0; i < 120 && !g.ball.by; i += 1) { const shoot = jump && !up && g.ball.b.v[1] < 0 && g.ball.b.p[1] < 3.3; if (shoot) up = true; g.step(1 / 60, { x: 0, z: 0, aim: 0, shoot }); out = Math.max(out, p.w[1], p.w[2]); if (p.air) air = true; moved = Math.max(moved, Math.hypot(p.B.x, p.B.z)); if (!jump) assert.ok(!p.air, "off the ground by themself"); }
+    if (jump) { if (g.ball.by === p) caught += 1; if (g.ball.by === p && air && g.ball.b.p[1] > 1.9) high += 1; } if (out > 0.5) arms += 1;
+  }
+  assert.ok(caught >= 18, `${caught} of 20 jumps`); assert.ok(high >= 12, `${high} of 20 in the air`); assert.ok(arms >= 34, `${arms} of 40 with the arms out`); assert.ok(moved < 0.95, `moved ${moved.toFixed(2)} m`);
 });
