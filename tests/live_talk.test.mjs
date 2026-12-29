@@ -83,3 +83,74 @@ test("nobody known waits in a tree: each stands clear of every recorded one, out
     assert.ok((s.x - door.x) * door.nx + (s.z - door.z) * door.nz < -0.9, `${f.id}: out of the building`); assert.ok(-Math.sin(s.yaw) * -door.nx + -Math.cos(s.yaw) * -door.nz > 0.99, `${f.id}: looking out`);
   }
 });
+
+// ---- the play test of 29 December 2026: who talks to you, whose voice you have, that a talk holds ----
+const { alongRoute } = await import("../docs/city/people.mjs"), { UNASKED, DID } = await import("../docs/city/street-manners.mjs"), { asksOf, talkTo, whoIsNear } = await import("../server/live/play-talk.mjs"), { playerSex } = await import("../server/live/voices.mjs"), { playerVoice, setVoices } = await import("../docs/city/npc-script.mjs");
+const fs = await import("node:fs"), script = JSON.parse(fs.readFileSync(new URL("../docs/city/npc-script.json", import.meta.url))), kindOf = (id) => Object.keys(script.react).find((k) => script.react[k].some((l) => l.id === id));
+//: The same city with the bar's clock the game's own; ``hz``: steps a second.
+async function clocked(fn, { hz = 5, fence = "fence:park" } = {}) {
+  const c = await city(fence), real = performance.now, t0 = real.call(performance), from = c.at.ms; performance.now = () => t0 + (c.at.ms - from);
+  c.go = async (n = 1) => { for (let i = 0; i < n; i += 1) { c.live.step(c.at.ms); c.at.ms += 1000 / hz; await null; await null; } };
+  try { return await fn(c); } finally { performance.now = real; }
+}
+//: What was said to you unasked, for nothing you did, and what you did to them, over ``minutes``. ``move(t)`` puts you somewhere.
+async function heardIn(c, minutes, move) {
+  const B = c.play.bar, seen = new Set(B.state.recent), out = { talks: 0, remarks: [], did: [] }; let was = null;
+  for (let k = 0; k < minutes * 300; k += 1) {
+    move(k / 5); await c.go();
+    if (B.talkingTo && B.talkingTo !== was) out.talks += 1; was = B.talkingTo; if (was && B.state.list?.length) { B.end(); was = null; }
+    for (const id of B.state.recent) if (!seen.has(id)) { seen.add(id); const kind = kindOf(id); if (kind) (DID.has(kind) ? out.did : out.remarks).push(kind); }
+  }
+  return out;
+}
+test("ten minutes of walking and ten of standing in the real streets: at most a word or two unasked", async () => {
+  await clocked(async (c) => {
+    const S = c.live.streets, near = (x, z) => S.nodes.map((n, i) => [i, Math.hypot(n.x - x, n.z - z)]).sort((a, b) => a[1] - b[1]), a = near(c.play.at.x, c.play.at.z).slice(0, 400).map((q) => q[0]);
+    let route = null, d = 0, k = 7; const next = () => { for (let i = 0; i < 60 && !(route?.total > 60 || route?.length > 60); i += 1) { k = (k * 31 + 11) % a.length; route = S.route(route?.to ?? a[0], a[k], "walk"); if (route) route.to = a[k]; } d = 0; };
+    const walked = await heardIn(c, 10, () => { d += 1.4 / 5; let p = route && alongRoute(route, d, 0); if (!p || p.done || d > (route.total ?? route.length ?? 0)) { route = null; next(); p = route && alongRoute(route, 0, 0); } if (p) { c.to(p.x, p.z, p.yaw || 0); c.live.player.speed = 1.4; } });
+    const stood = await heardIn(c, 10, () => c.to(c.play.at.x, c.play.at.z, c.play.at.yaw)), most = Math.ceil(600 / UNASKED.unreal.between_s);
+    if (process.env.SHOW) console.log(JSON.stringify({ walked, stood }));
+    assert.equal(walked.talks, 0, "nobody starts a talk with somebody who walks by"); assert.ok(walked.remarks.length <= most, walked.remarks.join()); assert.ok(stood.talks + stood.remarks.length <= most, JSON.stringify(stood));
+  });
+});
+test("the one you talk with stays where they are for all of it, whatever their day has them do, and answers each time; then goes on, on foot", async () => {
+  await clocked(async (c) => {
+    c.go(5); let n = 0;
+    for (const q of c.play.people.filter((p) => p.person && p.moving && !p.extra && (p.person.age ?? 0) > 18).slice(0, 6)) {
+      const now = c.play.people.find((p) => p.id === q.id); if (!now) continue; c.to(now.x, now.z + 1.3, 0); await c.go(1); if (!talkTo(c.play, q.id).ok) continue; n += 1; await c.go(3); const at = { ...c.play.people.find((p) => p.id === q.id) }; let picks = 0;
+      for (let i = 0; i < 3; i += 1) {
+        for (let k = 0; k < 60 && !c.play.snapshot().hints.length; k += 1) await c.go(1); const h = c.play.snapshot().hints.find((o) => !/Leave|Attack|Insult|Threaten|Rob|favor|Scold|Refuse|Demand/.test(o.word)); if (!h || !c.play.bar.talkingTo) break;
+        await c.play.pick(h.id); picks += 1; const heard = c.play.bar.state.heard.size; await c.go(40); const e = c.play.people.find((p) => p.id === q.id); assert.ok(e, "still there"); assert.ok(Math.hypot(e.x - at.x, e.z - at.z) < 0.05, `moved ${Math.hypot(e.x - at.x, e.z - at.z).toFixed(1)} m in the middle of it`); assert.ok(c.play.bar.talkingTo === q.id || c.play.bar.state.conv === null, h.word); assert.ok(heard > 0);
+      }
+      assert.ok(picks >= 2, `${picks} answers`); c.play.bar.end(); let was = at; for (let k = 0; k < 25; k += 1) { await c.go(1); const e = c.play.people.find((p) => p.id === q.id); if (!e) break; assert.ok(Math.hypot(e.x - was.x, e.z - was.z) < 1.2, "on foot, not in a jump"); was = { x: e.x, z: e.z }; }
+    }
+    assert.ok(n >= 2, `${n} talked with`);
+  });
+});
+test("who is near, to be asked for; and nobody when you face away", async () => {
+  await clocked(async (c) => {
+    await c.go(3); const q = c.play.people.find((p) => p.person && !p.extra && (p.person.age ?? 0) > 18); c.to(q.x, q.z + 1.2, 0); const w = whoIsNear(c.play); assert.equal(w.id, q.id); assert.ok(w.name && w.what); assert.ok(asksOf(c.play, w).length >= 2);
+    c.to(q.x, q.z + 1.2, Math.PI); assert.notEqual(whoIsNear(c.play)?.id, q.id); c.to(q.x, q.z + 4, 0); assert.notEqual(whoIsNear(c.play)?.id, q.id);
+    c.to(q.x, q.z + 1.2, 0); const ask = asksOf(c.play, q)[0]; assert.ok(talkTo(c.play, whoIsNear(c.play), ask.id).ok); assert.equal(c.play.bar.state.line.me, true, "you begin"); assert.equal(whoIsNear(c.play).talking, true);
+  });
+});
+test("nobody starts on you over the phone, a pop-up, a shop, or at the wheel", async () => {
+  const c = await city("fence:park"), P2 = c.play; assert.equal(P2.mayStart(), true); P2.screen = { app: "home" }; assert.equal(P2.mayStart(), false); P2.screen = null; P2.choices = { open: true, step() {}, snapshot: () => null }; assert.equal(P2.mayStart(), false); P2.choices = undefined;
+  P2.room = "shop"; assert.equal(P2.mayStart(), false); P2.room = null; P2.car.active = true; assert.equal(P2.mayStart(), false); P2.car.active = false; assert.equal(P2.mayStart(), true);
+});
+test("your voice is the character's: a woman's for each woman you can be, a man's for each man, the same each time, and it changes with you", async () => {
+  const c = await city("fence:park"), P2 = c.play, ini = ["female_01", "male_01", "female_02", "male_02", "female_03", "male_03", "female_04", "male_04", "female_05"];
+  const who = [...ini.map((p, i) => ({ sex: p.split("_")[0], character: `Neighbour ${i + 1}` })), { sex: "", character: "Ada" }, { sex: "", character: "Quinn Teal" }, { sex: "", character: "Manny Rust" }], want = [...ini.map((p) => p.split("_")[0]), "female", "female", "male"];
+  for (let round = 0; round < 2; round += 1) for (const [i, w] of who.entries()) { assert.ok((await P2.act({ act: "self", ...w })).ok); assert.equal(P2.you().sex, want[i], w.character); assert.equal(playerVoice(P2.you().sex).key, want[i] === "female" ? "player_f" : "player_m", w.character); }
+  await P2.act({ act: "self", sex: "female", character: "Neighbour 1" }); const r = await P2.act({ act: "self", sex: "", character: "Somebody New" }); assert.equal(r.ok, false); assert.equal(P2.you().sex, "female", "not turned into a man for want of a name"); assert.equal(playerSex({ character: "male_07" }), "male");
+});
+test("a line is told of when its recording is open, by the number it was offered with, and for as long as it is being said", async () => {
+  await clocked(async (c) => {
+    const P2 = c.play, packs = new Map(), V = { loading: (p) => (packs.get(p) === true ? null : (packs.has(p) ? packs.get(p) : (packs.set(p, new Promise((ok) => { V.go = (good = true) => { if (good) packs.set(p, true); ok(good); }; })), packs.get(p)))) }; P2.voices = V; P2.says.length = 0; let on = 0, bad = 0;
+    const clip = { key: "!you", url: "http://x/here~p.1.webm", offset: 2, length: 3, rate: 1, at: P2.at }, n = P2.fetchAhead(clip); assert.ok(P2.snapshot().ahead.includes(n)); assert.equal(P2.fetchAhead(clip), n, "one number for it");
+    P2.sayClip({ ...clip, onstart: () => { on += 1; }, onfail: () => { bad += 1; } }); assert.equal(P2.snapshot().say.length, 0, "not before it can be heard"); V.go(); await null; await null; await null;
+    assert.equal(on, 1); assert.equal(P2.snapshot().say[0].n, n); c.at.ms += 2500; const s = P2.snapshot().say[0]; assert.equal(s.n, n, "a game that stood still two seconds hears of it yet"); assert.equal(s.late, 2.5); c.at.ms += 700; assert.equal(P2.snapshot().say.length, 0);
+    P2.saidAlready = 77; P2.sayClip(clip); P2.saidAlready = null; assert.equal(P2.snapshot().say[0].n, 77, "said by Unreal at the press: the same number, so not said twice");
+    P2.sayClip({ ...clip, url: "http://x/here~p.2.webm", onfail: () => { bad += 1; } }); V.go(false); await null; await null; await null; assert.equal(bad, 1, "cannot be opened: the bar is told, and shows the words");
+  });
+});
