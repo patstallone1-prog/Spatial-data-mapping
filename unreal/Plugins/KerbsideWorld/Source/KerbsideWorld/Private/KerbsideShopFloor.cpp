@@ -283,7 +283,7 @@ void UKerbsideShopFloor::Read(const TSharedPtr<FJsonObject>& Told)
         for (const int32 I : Gone) if (!Now.Contains(I)) Show(I, true);
         Gone = MoveTemp(Now);
     }
-    const bool bHad = bCheckout || !CardSku.IsEmpty();
+    const bool bHad = !CardSku.IsEmpty();
     CardSku = Str(Card, TEXT("sku")); CardName = Str(Card, TEXT("name")); CardPrice = Str(Card, TEXT("price"));
     CardGood = Card.IsValid() ? static_cast<int32>(Num(Card, TEXT("good"), -1.0)) : INDEX_NONE;
     bCheckout = Till.IsValid(); bConfirm = Flag(Till, TEXT("confirm"));
@@ -291,7 +291,8 @@ void UKerbsideShopFloor::Read(const TSharedPtr<FJsonObject>& Told)
     Bill.Reset();
     for (const auto& O : Objects(Till, TEXT("lines"))) Bill.Add({ Str(O, TEXT("text")), Str(O, TEXT("price")) });
     // Something to press: the mouse is let go of, once, as it is for the phone; and it is back to looking round when that is answered.
-    const bool bNow = bCheckout || !CardSku.IsEmpty();
+    // (The till asks as everything does: UKerbsideChoices.)
+    const bool bNow = !CardSku.IsEmpty();
     AKerbsideHUD* Hud = AKerbsideHUD::Of(GetWorld()->GetFirstPlayerController());
     if (Hud && bNow && !bHad && !Hud->IsMouseFree()) { Hud->FreeMouse(false); bFreed = true; }
     else if (!bNow && bFreed) { if (Hud && Hud->IsMouseFree()) Hud->CaptureMouse(); bFreed = false; }
@@ -379,7 +380,7 @@ void UKerbsideShopFloor::Tick(float Dt)
         Looked = Pointed(Middles, Radii, Gone, Eye, Way, Me->GetActorLocation() + FVector(0.0, 0.0, 20.0), ReachCm);
         // (Aiming, the button is the trigger's.)
         if (const UKerbsideArms* Arms = GetWorld()->GetSubsystem<UKerbsideArms>(); Arms && Arms->IsAiming()) Looked = INDEX_NONE;
-        if (Looked != INDEX_NONE && Hud && !Hud->IsMouseFree() && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton)) TakePointed();
+        // (The click on it is UKerbsideChoices's, as every click of the dot's is.)
     }
     // Your bag: hung anew when you change bodies.
     if (Me && Wearer.Get() != Me) { Mine = FKerbsideBagOn(); Wearer = Me; }
@@ -578,27 +579,6 @@ void UKerbsideShopFloor::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
         Button(TEXT("Try on"), TEXT("shop_try"), FBox2D(FVector2D(X, Low), FVector2D(X + Half - 4.f, Low + 38.f)), true);
         Button(TEXT("Never mind"), TEXT("shop_never"), FBox2D(FVector2D(X + Half + 4.f, Low), FVector2D(X + CardWide, Low + 38.f)), false);
         return;
-    }
-    if (bCheckout)
-    {
-        // The list, and one button; then Confirm.
-        const float Row = 26.f, PanelW = 380.f, High = 24.f + Row * (Bill.Num() + 2) + 64.f, X = W - PanelW - 40.f;
-        float Y = FMath::Max(20.f, (H - High) * .5f);
-        Hud->AddButton(FBox2D(FVector2D(X, Y), FVector2D(X + PanelW, Y + High)), FString(), FString());
-        Hud->DrawRect(Ink, X, Y, PanelW, High);
-        Y += 14.f;
-        const auto Line = [&](const FString& Left, const FString& Right, const FLinearColor& Colour)
-        {
-            Hud->DrawText(Left, Colour, X + 18.f, Y, Font, 1.05f);
-            Hud->DrawText(Right, Colour, X + PanelW - 18.f - Wide(Right, 1.05f).X, Y, Font, 1.05f);
-            Y += Row;
-        };
-        for (const FLine& L : Bill) Line(L.Text, L.Price, FLinearColor::White);
-        Line(TEXT("Tax"), Tax, Soft);
-        Line(TEXT("Total"), Total, FLinearColor::White);
-        Y += 6.f;
-        const FBox2D At(FVector2D(X + 18.f, Y), FVector2D(X + PanelW - 18.f, Y + 42.f));
-        if (bConfirm) Button(TEXT("Confirm"), TEXT("shop_confirm"), At, true); else Button(PayWord, TEXT("shop_pay"), At, true);
     }
     if (Looked == INDEX_NONE || !Goods.IsValidIndex(Looked) || UKerbsideWork::UnderWay(GetWorld())) return;
     const FProduct& P = Products[Goods[Looked].Product];

@@ -18,6 +18,7 @@
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
 #include "KerbsideArms.h"
+#include "KerbsideChoices.h"
 #include "KerbsideCrime.h"
 #include "KerbsideGlass.h"
 #include "KerbsideHoops.h"
@@ -285,6 +286,7 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
         for (int32 I = 0; I < Hints.Num(); ++I) bOld &= Hints[I].Id == PickedFrom[I];
         if (bOld) Hints.Reset();
     }
+    if (UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld())) Choices->Read(Obj(Play, TEXT("choice")), Obj(Play, TEXT("asks")));
     ReadPhone(Obj(Play, TEXT("phone")));
     ReadMail(Obj(Play, TEXT("mail")));
     for (const TSharedPtr<FJsonValue>& V : *Arr(Play, TEXT("sold"))) if (V.IsValid() && V->Type == EJson::String) Sold.Add(V->AsString());
@@ -666,8 +668,8 @@ bool AKerbsidePlay::Use(float WithinCm)
         Act(TEXT("ride"), FString::Printf(TEXT("\"kind\":\"%s\",\"id\":%s"), *RidingKind, *Quoted(Found.Id)));
         return true;
     }
-    // Somebody else's: locked, till the bar is won (KerbsideCrime.h).
-    if (Crime && !Crime->IsOpen(Found.Id)) { Crime->Try(TEXT("car"), Found.Id, FString(), TEXT(""), Found.At); return true; }
+    // Somebody else's: locked, till the bar is won (KerbsideCrime.h). You are asked first.
+    if (Crime && !Crime->IsOpen(Found.Id)) { if (UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld())) Choices->AskCar(Found.Id, Found.At); return true; }
     FActorSpawnParameters Params;
     Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     Params.ObjectFlags |= RF_Transient;
@@ -681,6 +683,26 @@ bool AKerbsidePlay::Use(float WithinCm)
     PC->Possess(Car);
     Act(TEXT("car"), FString::Printf(TEXT("\"id\":%s"), *Quoted(Found.Id)));
     return true;
+}
+
+bool AKerbsidePlay::CarNear(FKerbsideTarget& Out) const
+{
+    const AKerbsideWalker* Who = Me();
+    if (!Who || !City || IsAway() || bHeld) return false;
+    for (const TWeakObjectPtr<AKerbsideCar>& Had : Left)
+        if (const AKerbsideCar* Car = Had.Get(); Car && !Sold.Contains(Car->Id))
+            if (const FBox Box = Car->Body->Bounds.GetBox(); Box.ComputeSquaredDistanceToPoint(Who->GetActorLocation()) < BoardCm * BoardCm)
+            {
+                Out.Id = Car->Id; Out.Name = TEXT("Your car"); Out.Does = TEXT("Get in"); Out.Box = Box; Out.Lies = FTransform::Identity;
+                return true;
+            }
+    AKerbsideLiveCity::FTaken Found;
+    if (!City->NearestVehicle(Who->GetActorLocation(), BoardCm, Found)) return false;
+    const UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>();
+    const bool bShut = !Found.bBus && Crime && !Crime->IsOpen(Found.Id);
+    Out.Id = Found.Id; Out.Name = Found.bTaxi ? TEXT("Taxi") : Found.bBus ? TEXT("Bus") : TEXT("Car"); Out.Does = bShut ? TEXT("Locked: see what you can do") : TEXT("Get in");
+    Out.Box = Found.Box; Out.Lies = FTransform(FRotator(0.f, Found.Yaw + Found.Turn, 0.f), Found.At);
+    return Out.Box.IsValid != 0;
 }
 
 void AKerbsidePlay::LeaveCar()
@@ -727,6 +749,8 @@ void AKerbsidePlay::Keys()
 {
     const APlayerController* PC = GetWorld()->GetFirstPlayerController();
     if (!PC) return;
+    // (A pop-up has the keys to itself: UKerbsideChoices.)
+    if (const UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld()); Choices && Choices->IsOpen()) return;
     // A pick, while there is one to make: its number (the words are on the screen).
     static const FKey Numbers[HintsMost] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six };
     for (int32 I = 0; I < Hints.Num() && I < HintsMost; ++I)

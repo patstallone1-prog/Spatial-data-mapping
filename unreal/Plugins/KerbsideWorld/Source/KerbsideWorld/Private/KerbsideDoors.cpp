@@ -1,4 +1,5 @@
 #include "KerbsideDoors.h"
+#include "KerbsideChoices.h"
 #include "KerbsideCrime.h"
 #include "KerbsideWork.h"
 
@@ -251,21 +252,52 @@ bool UKerbsideDoorways::DoorNear(const FVector2D& At, float Cm) const
     return false;
 }
 
+bool UKerbsideDoorways::AsksFirst(const FKerbsideDoor& Door) const
+{
+    const UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>();
+    if (!Crime || bIndoors) return false;
+    if (Crime->IsLocked(Door, ShopsShut.Contains(Door.Building.ToString()))) return true;
+    return !Door.Opens() && Door.Kind == FName(TEXT("home")) && Crime->IsHeard() && !Crime->IsLetIn(Door);
+}
+
+const FKerbsideDoor* UKerbsideDoorways::NearestDoor(bool& bOpen, bool& bLocked) const
+{
+    bOpen = bLocked = false;
+    const AKerbsideDoors* Tile = NearTile.Get();
+    if (!bAtDoor || !Tile || !Tile->Doors.IsValidIndex(NearDoor)) return nullptr;
+    const FMoving* M = Moving.FindByPredicate([&](const FMoving& Q) { return Q.Tile.Get() == Tile && Q.Door == NearDoor; });
+    bOpen = M && M->bOpen;
+    bLocked = !M && AsksFirst(Tile->Doors[NearDoor]);
+    return &Tile->Doors[NearDoor];
+}
+
+bool UKerbsideDoorways::HomeRound(const FVector& Feet, FKerbsideDoor& Out) const
+{
+    double Best = FMath::Square(1400.0);
+    bool bFound = false;
+    for (const TWeakObjectPtr<AKerbsideDoors>& Known : Tiles)
+        if (const AKerbsideDoors* Tile = Known.Get())
+            for (const FKerbsideDoor& D : Tile->Doors)
+            {
+                // (In at it, and on its own floor: upstairs and down are found from there.)
+                const FVector2D To = FVector2D(Feet) - FVector2D(D.At);
+                if (D.Kind != FName(TEXT("home")) || !D.Opens() || FMath::Abs(D.FloorZ - Feet.Z) > 90.0 || (To | D.Into) < -40.0 || To.SizeSquared() >= Best) continue;
+                Best = To.SizeSquared(); Out = D; bFound = true;
+            }
+    return bFound;
+}
+
 bool UKerbsideDoorways::Use()
 {
     AKerbsideDoors* Tile = NearTile.Get();
     if (!bAtDoor || !Tile || !Tile->Doors.IsValidIndex(NearDoor)) return false;
     const FKerbsideDoor& Door = Tile->Doors[NearDoor];
     SinceLook = 1.f;
-    if (!Door.Opens()) return true;                 // (its line says why)
-    // Somebody else's, from the street: the bar first (KerbsideCrime.h). From inside it only opens.
+    // Somebody else's, from the street: you are asked what you want to do about it (it went straight to the break-in, unasked: the
+    // play test of 29 December 2026). From inside it only opens.
     // (A shop only while it is shut: opening-hours.mjs has every one open round the clock, till that is turned off.)
-    const bool bShop = Door.Kind == FName(TEXT("shop"));
-    if (UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>(); Crime && !Find(Tile, NearDoor) && !bIndoors && Crime->IsLocked(Door, ShopsShut.Contains(Door.Building.ToString())))
-    {
-        Crime->Try(TEXT("door"), UKerbsideCrime::DoorId(Door), bShop ? TEXT("a shop") : TEXT("a home"), bShop ? TEXT("shop") : TEXT("home"), Door.At);
-        return true;
-    }
+    if (UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld()); Choices && !Find(Tile, NearDoor) && AsksFirst(Door)) { Choices->AskDoor(Door); return true; }
+    if (!Door.Opens()) return true;                 // (its line says why)
     // Away from whoever opens it: into the house from the street, out over the step from inside. (It only ever
     // turned in, and swept through you on your way out: the owner, 28 December 2026.)
     const APawn* Asker = GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr;
@@ -348,7 +380,8 @@ void UKerbsideDoorways::Tick(float Dt)
         {
             // (A shop you have let yourself into is a door like any other; shut, it says when it opens.)
             const FString Shut = Door.Kind == FName(TEXT("shop")) ? ShopsShut.FindRef(Door.Building.ToString()) : FString();
-            if (Crime->IsLocked(Door, !Shut.IsEmpty())) Said = Crime->IsBusy() ? FString() : Shut.IsEmpty() ? FString(TEXT("Locked. Enter to break in")) : FString::Printf(TEXT("Shut: %s. Enter to break in"), *Shut);
+            if (Crime->IsLocked(Door, !Shut.IsEmpty())) Said = Crime->IsBusy() ? FString() : Shut.IsEmpty() ? FString(TEXT("Locked. Enter: ring, break in or leave it")) : FString::Printf(TEXT("Shut: %s. Enter to choose what to do"), *Shut);
+            else if (AsksFirst(Door)) Said = TEXT("Locked. Enter to ring the bell");
             else if (!Shut.IsEmpty()) Said = LineFor(Door, false, false, false, FString());
         }
     }

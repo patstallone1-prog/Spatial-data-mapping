@@ -1,5 +1,6 @@
 // The mouse pointer, what it can press, and the phone (docs/167-unreal-systems.md): the page's phone
 // (docs/city/phone.mjs) drawn on the HUD from what server/live/phone.mjs says is on its screen.
+#include "KerbsideChoices.h"
 #include "KerbsideHoops.h"
 #include "KerbsidePlay.h"
 
@@ -191,8 +192,12 @@ void AKerbsideHUD::Click()
     if (!bMouseFree) return;
     AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
     const FButton* On = ButtonAt(Buttons, Pointer);
+    UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld());
+    if (On && Choices && On->Act == TEXT("choose")) { const FString Id = On->Id; Choices->Choose(Id); return; }
     if (!On)
     {
+        // Something of the city's under the pointer: as the dot does it.
+        if (Choices && Choices->Press()) return;
         // Anywhere else: back to looking round, the phone put away.
         if (Play && Play->IsPhoneOut()) Play->PutPhone(false);
         CaptureMouse();
@@ -211,7 +216,8 @@ void AKerbsideHUD::Tick(float DeltaSeconds)
     {
         AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
         AKerbsideHoops* Hoops = AKerbsideHoops::In(GetWorld());
-        if (Hoops && Hoops->IsPlaying() && !bMouseFree) Hoops->Leave();     // (out of the game first: the pointer is the next)
+        if (UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld()); Choices && Choices->IsOpen()) Choices->Leave();
+        else if (Hoops && Hoops->IsPlaying() && !bMouseFree) Hoops->Leave();     // (out of the game first: the pointer is the next)
         else if (Play && Play->IsPhoneOut()) { Play->PutPhone(false); CaptureMouse(); }
         else if (bMouseFree) CaptureMouse(); else FreeMouse();
     }

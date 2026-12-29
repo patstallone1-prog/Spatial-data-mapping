@@ -5,6 +5,7 @@
 #include "KerbsideCelestialSky.h"
 #include "KerbsideDaylight.h"
 #include "KerbsideArms.h"
+#include "KerbsideChoices.h"
 #include "KerbsideGlass.h"
 #include "KerbsideCrime.h"
 #include "KerbsideDoors.h"
@@ -829,6 +830,46 @@ bool FKerbsideHoopsTest::RunTest(const FString&)
     TestTrue(TEXT("It swings as the ball goes through"), Most > .01f && Most < .5f);
     for (int32 I = 0; I < 240; ++I) Net.Step(1.f / 60.f, FVector3f(5.f, 0.f, 0.f));
     TestTrue(TEXT("and hangs still after"), (Net.At[80] - Net.Home[80]).Size() < .005f && !Net.Step(1.f / 60.f, FVector3f(5.f, 0.f, 0.f)));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideChoicesTest, "Kerbside.Choices", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideChoicesTest::RunTest(const FString&)
+{
+    // The arrows: over what can be picked, the way out last, and round again.
+    const TArray<bool> Can = { true, false, true };
+    TestEqual(TEXT("Down from none is the first"), UKerbsideChoices::Next(Can, INDEX_NONE, 1), 0);
+    TestEqual(TEXT("A greyed one is passed over"), UKerbsideChoices::Next(Can, 0, 1), 2);
+    TestEqual(TEXT("The way out is last"), UKerbsideChoices::Next(Can, 2, 1), 3);
+    TestEqual(TEXT("and then the first again"), UKerbsideChoices::Next(Can, 3, 1), 0);
+    TestEqual(TEXT("Up from none is the way out"), UKerbsideChoices::Next(Can, INDEX_NONE, -1), 3);
+    // The panel: in the middle, its answers under each other, none over another.
+    FBox2D Panel;
+    const TArray<FBox2D> At = UKerbsideChoices::Layout(FVector2D(1600.0, 900.0), 600.f, 100.f, { 60.f, 60.f, 50.f }, Panel);
+    TestTrue(TEXT("In the middle"), FMath::IsNearlyEqual(Panel.GetCenter().X, 800.0) && FMath::IsNearlyEqual(Panel.GetCenter().Y, 450.0));
+    TestTrue(TEXT("Its answers in it"), At.Num() == 3 && At[0].Min.Y == Panel.Min.Y + 100.0 && At[1].Min.Y == At[0].Max.Y && At[2].Max.Y == Panel.Max.Y);
+    // The dot: the nearer of two in a line, nothing out of reach, somebody from knees to head, a car by its box.
+    TArray<FKerbsideTarget> Two;
+    FKerbsideTarget T; T.Kind = TEXT("use"); T.At = FVector(200.0, 0.0, 0.0); T.Radius = 30.f; Two.Add(T);
+    T.At = FVector(120.0, 5.0, 0.0); Two.Add(T);
+    double Far = 0.0;
+    TestEqual(TEXT("The first the look meets"), UKerbsideChoices::Aimed(Two, FVector::ZeroVector, FVector::ForwardVector, FVector::ZeroVector, Far), 1);
+    TestEqual(TEXT("Not behind you"), UKerbsideChoices::Aimed(Two, FVector::ZeroVector, -FVector::ForwardVector, FVector::ZeroVector, Far), INDEX_NONE);
+    TestEqual(TEXT("Not further than an arm"), UKerbsideChoices::Aimed(Two, FVector::ZeroVector, FVector::ForwardVector, FVector(-400.0, 0.0, 0.0), Far), INDEX_NONE);
+    T.At = FVector(150.0, 0.0, 0.0); T.Half = 60.f;
+    TestEqual(TEXT("Somebody's knees are them too"), UKerbsideChoices::Aimed({ T }, FVector(0.0, 0.0, -50.0), FVector::ForwardVector, FVector::ZeroVector, Far), 0);
+    FKerbsideTarget Car; Car.Kind = TEXT("car"); Car.Box = FBox(FVector(-220.0, -90.0, 0.0), FVector(220.0, 90.0, 150.0)); Car.Lies = FTransform(FRotator(0.f, 90.f, 0.f), FVector(300.0, 0.0, 0.0));
+    TestEqual(TEXT("A car's far corner, as it is turned"), UKerbsideChoices::Aimed({ Car }, FVector(0.0, 200.0, 80.0), FVector::ForwardVector, FVector::ZeroVector, Far), 0);
+    TestTrue(TEXT("and how far off its side is"), FMath::IsNearlyEqual(Far, 210.0, 1.0));
+    TestEqual(TEXT("Past its end is no car"), UKerbsideChoices::Aimed({ Car }, FVector(0.0, 240.0, 80.0), FVector::ForwardVector, FVector::ZeroVector, Far), INDEX_NONE);
+    // A bench along x, its back to the north of it (y 25): you face south, wherever along it you looked.
+    TArray<FVector> Tops;
+    for (int32 X = -8; X <= 8; ++X) for (int32 Y = -2; Y <= 3; ++Y) Tops.Emplace(X * 10.0, Y * 10.0, Y >= 2 ? 85.0 : 45.0);
+    FVector2D Seat; float Yaw = 0.f;
+    TestTrue(TEXT("A bench is sat on"), UKerbsideChoices::BenchSeat(Tops, FVector2D(40.0, 0.0), FVector2D(40.0, -100.0), Seat, Yaw));
+    TestTrue(TEXT("where you looked, on the seat"), FMath::Abs(Seat.X - 40.0) < 8.0 && Seat.Y > -20.0 && Seat.Y < 12.0);
+    TestTrue(TEXT("its back behind you"), FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, -90.f)) < 12.f);
+    TestFalse(TEXT("A wall is no bench"), UKerbsideChoices::BenchSeat({ FVector(0.0, 0.0, 110.0), FVector(10.0, 0.0, 110.0) }, FVector2D::ZeroVector, FVector2D(0.0, -100.0), Seat, Yaw));
     return true;
 }
 

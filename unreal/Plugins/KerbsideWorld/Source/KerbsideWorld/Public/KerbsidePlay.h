@@ -100,6 +100,10 @@ public:
     /** Run out: you go at SlowShare of a walk and cannot sprint, till you have eaten or rested. */
     bool IsSpent() const { return bSpent; }
     float SlowShare() const { return Slow; }
+    /** The card of an arrest or a death is up. */
+    bool IsCard() const { return !MomentKind.IsEmpty(); }
+    /** The car, bus or taxi Enter would take: what it is and its box (UKerbsideChoices); false with none. */
+    bool CarNear(struct FKerbsideTarget& Out) const;
     bool IsPhoneOut() const { return !Phone.Page.IsEmpty(); }
     /** Something is being said, or can be answered, at the foot of the screen. */
     bool IsTalk() const { return !LineText.IsEmpty() || !CaptionText.IsEmpty() || Hints.Num() > 0; }

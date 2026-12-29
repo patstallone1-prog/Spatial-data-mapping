@@ -1,0 +1,115 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "KerbsideChoices.generated.h"
+
+class AKerbsideHUD;
+class AKerbsideWalker;
+class FJsonObject;
+class UCanvas;
+struct FKerbsideDoor;
+
+/** Something within reach that a click (or Enter) does something with. */
+struct FKerbsideTarget
+{
+    /** good, use (the city's own: a clerk, a seat, a meal), door, car, person, loose, bench. */
+    FName Kind;
+    FString Id, Name, Does;
+    /** Its middle; how far the look may pass it, and how far up and down from there it goes on (cm). */
+    FVector At = FVector::ZeroVector;
+    float Radius = 30.f, Half = 0.f, Reach = 260.f;
+    /** A car: its box, and how that lies. */
+    FBox Box = FBox(ForceInit);
+    FTransform Lies;
+    bool IsThere() const { return !Kind.IsNone(); }
+};
+
+/** One answer of a pop-up. */
+struct FKerbsideAnswer { FString Id, Word, Sub, Off; };
+
+/**
+ * What you are asked, and what you point at (the play test of 29 December 2026). The city asks
+ * (server/live/choices.mjs and asks.mjs: a door, a car, the clerk, the menu, the till): one panel in
+ * the middle of the screen, its answers picked by number, by the pointer, or by the arrows and Enter;
+ * Esc, or walking on, is the way out. The dot in the middle of the screen says what a click does to what
+ * it is on. A seat is sat on here: the walker put on it, in the captured pose, till a move key.
+ */
+UCLASS()
+class KERBSIDEWORLD_API UKerbsideChoices : public UTickableWorldSubsystem
+{
+    GENERATED_BODY()
+public:
+    static UKerbsideChoices* In(const UWorld* World);
+    virtual void Tick(float DeltaTime) override;
+    virtual TStatId GetStatId() const override;
+
+    /** The snapshot's ``play.choice`` and ``play.asks``. */
+    void Read(const TSharedPtr<FJsonObject>& Choice, const TSharedPtr<FJsonObject>& Asks);
+    void DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas);
+
+    /** A pop-up is up: the keys and the click are its own. */
+    bool IsOpen() const { return Number > 0 && !bLeft; }
+    /** The arrows go through its answers, and do not walk. */
+    static bool TakesArrows(const UWorld* World);
+    void Choose(const FString& Id);
+    void Leave();
+
+    /** The click: what is pointed at used; false with nothing there. */
+    bool Press();
+    /** Enter: the same, for what the city has there (a clerk, a seat, a meal); a car and a door have their own way. */
+    bool UseAimed();
+    /** Enter with nothing else about: the clerk, else the nearest seat. */
+    bool UseNearest();
+    /** The next click is spoken for: nothing else picks anything up with it. */
+    bool TakesClick() const { return IsOpen() || (Aim.IsThere() && Aim.Kind != FName(TEXT("loose"))); }
+
+    /** Somebody else's door, or car: the city asks what you want to do about it. */
+    void AskDoor(const FKerbsideDoor& Door);
+    void AskCar(const FString& Id, const FVector& At);
+
+    /** Which of ``Among`` the look from ``Eye`` along ``Way`` falls on first, within its reach of ``Me``; -1 for none. ``OutFar``: how good (less is nearer). Pure. */
+    static int32 Aimed(const TArray<FKerbsideTarget>& Among, const FVector& Eye, const FVector& Way, const FVector& Me, double& OutFar);
+    /** The answer the arrows go to from ``At`` (-1: none yet), ``By`` 1 down or -1 up: those that can be picked, and the way out last (``Can``.Num()). Pure. */
+    static int32 Next(const TArray<bool>& Can, int32 At, int32 By);
+    /** Where the panel is and a box for each answer, the way out last. ``Head``: how high the words over them are. All in pixels. Pure. */
+    static TArray<FBox2D> Layout(const FVector2D& Screen, float Wide, float Head, const TArray<float>& Rows, FBox2D& OutPanel);
+    /** The place on a bench that was looked at: ``Tops`` is what lies under a net of points about it (Z over your feet). False where nothing is a seat's height. Pure. */
+    static bool BenchSeat(const TArray<FVector>& Tops, const FVector2D& LookedAt, const FVector2D& Me, FVector2D& OutSeat, float& OutYaw);
+
+private:
+    void Gather(AKerbsideWalker* Me);
+    void FindBench(AKerbsideWalker* Me, const FVector& Eye, const FVector& Way);
+    bool Do(const FKerbsideTarget& On);
+    void Keys();
+    void SitOrStand(AKerbsideWalker* Me);
+    void GiveBackMouse();
+    void DrawAsk(AKerbsideHUD* Hud, UCanvas* Canvas);
+    void DrawDot(AKerbsideHUD* Hud, UCanvas* Canvas);
+
+    int32 Number = 0;
+    FString Title, WayOut, Lit;
+    TArray<FString> Lines;
+    TArray<FKerbsideAnswer> Answers;
+    int32 On = INDEX_NONE;
+    double OpenedAt = -100.0, ChosenAt = -100.0, LeftAt = -100.0, GoneAt = -1.0, GuardTill = 0.0;
+    bool bLeft = false, bFreed = false;
+
+    TArray<FKerbsideTarget> Uses, Around;
+    FKerbsideTarget Aim, Bench;
+    FVector BenchFeet = FVector::ZeroVector;
+    float BenchYaw = 0.f, SinceGather = 1.f, SinceHome = 0.f;
+    bool bDot = false;
+    double PressedAt = -100.0;
+
+    FString Clerk, BasketTotal;
+    int32 Basket = 0;
+    TMap<FString, double> HomesTold;
+
+    /** Where the city says you sit (its number), what of that has been done, and whether it is to be told you got up. */
+    int32 SitNumber = 0, SatNumber = 0;
+    FString SitId;
+    FVector SitFeet = FVector::ZeroVector;
+    float SitYaw = 0.f, SitHigh = 45.f;
+    bool bSitting = false;
+};

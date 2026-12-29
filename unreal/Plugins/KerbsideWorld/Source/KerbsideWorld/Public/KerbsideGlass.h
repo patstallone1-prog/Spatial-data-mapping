@@ -41,6 +41,8 @@ public:
     bool IsClimbing() const { return Going.IsValid(); }
     /** A left click while the mouse looks about: what lies in front of you picked up. */
     bool PickUp();
+    /** Where the nearest thing PickUp would pick up lies; false with none, or your hand full. */
+    bool LyingNear(const AKerbsideWalker* Who, FVector& OutAt) const;
     /** A broken frame within reach with glass still in it: R knocks it out. */
     bool CanClear(const AKerbsideWalker* Who) const;
     /** What is in the hand (an item's name), or nothing. */
