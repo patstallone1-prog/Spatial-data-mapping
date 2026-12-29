@@ -61,6 +61,17 @@ test("a tree steps out only on a strip the corner's outline has left standing", 
   assert.match(of("08-"), /let walkCutAway = \(\) => false;/);
 });
 
+test("a tree does not step out onto walk that is taken out when all is laid", () => {
+  const src = of("18-"), line = src.match(/const walkCutLater = [^\n]*/)[0];
+  const cut = (loose, stale, road, freed) => new Function("kbLooseGroundAt", "kbStaleIslandAt", "insideCarriageway", "centreParkingFreedAt", `${line}\nreturn walkCutLater(1, 2);`)(() => loose, () => stale, () => road, () => freed);
+  assert.equal(cut(false, false, true, false), false, "a corner built out over the road stays");
+  assert.equal(cut(false, true, false, false), false, "a real corner under an island's ring stays");
+  assert.equal(cut(false, true, true, false), true);
+  assert.equal(cut(true, false, false, false), true);
+  assert.equal(cut(false, false, false, true), true);
+  assert.match(src, /const onWalkBulge = [^\n]*!walkCutLater\(x, z\)/);
+});
+
 test("a tree steps out only onto walk that is drawn", () => {
   
   const src = of("18-"), from = src.indexOf("let drawnWalk = null;"), body = src.slice(from, src.indexOf("\n}\n", from) + 2);

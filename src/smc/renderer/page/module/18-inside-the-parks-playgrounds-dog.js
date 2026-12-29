@@ -997,7 +997,10 @@ const treeSquareStats = { squared: 0, unsquared: 0, slid: 0, asSurveyed: 0, squa
 const TREE_LINE = { reach_m: 3.4, far_m: 5.2, apart_m: 3.2, row_m: 60, look_m: 9, step_m: 0.1 };
 const treeLines = [];
 //: Walk built out over the road (addBulbOuts), and still there: by a junction the corner's one outline may have taken it.
-const onWalkBulge = (x, z) => pavementSurfaceAt(x, z, walkBulgeGrid) !== null && !insideJunctionBox(x, z) && !walkCutAway(x, z) && walkDrawnAt(x, z);
+const onWalkBulge = (x, z) => pavementSurfaceAt(x, z, walkBulgeGrid) !== null && !insideJunctionBox(x, z) && !walkCutAway(x, z) && !walkCutLater(x, z) && walkDrawnAt(x, z);
+//: Walk that is drawn now and taken out when all is laid: by an island said to be and not built, on the ground a
+//: parking strip was freed of (cutStaleIslandScraps, its rule for a walk), or shut in beside an island (cutLooseGround).
+const walkCutLater = (x, z) => kbLooseGroundAt(x, z) || (kbStaleIslandAt(x, z) && insideCarriageway(x, z, 0.1)) || centreParkingFreedAt(x, z, 0);
 //: The walk as it is drawn, where some was filed as built out (walkBulgeGrid): seven trees had gone out to walk that
 //: was on record and nowhere in the street's meshes, and stood in the road or on the kerb (2026-12-29).
 let drawnWalk = null;
@@ -1150,7 +1153,7 @@ window.kerbsideTreeLines = (flagged = false) => {
   const out = treeLines.map((b) => ({ street: b.street, from: b.from.map((v) => +v.toFixed(1)), to: b.to.map((v) => +v.toFixed(1)), from_kerb_m: +b.d.toFixed(2), opening_m: [+b.w.toFixed(2), +b.l.toFixed(2)],
     trees: b.trees.map((t) => ({ id: t.id, species: t.species, x: +t.x.toFixed(2), z: +t.z.toFixed(2), at: [+(t.x / metersPerLon + midLon).toFixed(6), +(-t.z / metersPerLat + midLat).toFixed(6)], was_m: +t.was_m.toFixed(2), on_line: t.on_line, ...(t.out_m ? { out_m: t.out_m } : {}),
       ...(t.path_m === null ? { path_m: null, head_m: t.head_m ?? null, ada: false, sf: false, head: t.head_m != null && t.head_m < TREE_LINE_RULES.head_m } : treeLineFlags(t.path_m, t.head_m ?? null)) })) }));
-  return { stats: treeSquareStats.lines || null, blocks: flagged ? out.filter((b) => b.trees.some((t) => t.ada || t.sf || t.head)) : out };
+  return { stats: treeSquareStats.lines || null, walk_read: drawnWalk && { triangles: drawnWalk.read, cells: drawnWalk.cells.size }, blocks: flagged ? out.filter((b) => b.trees.some((t) => t.ada || t.sf || t.head)) : out };
 };
 let treeLineFlags = (path, head) => ({ path_m: path, head_m: head, ada: false, sf: false, head: false }), TREE_LINE_RULES = { head_m: 2.032 };
 const sfSurvey = (async () => {
