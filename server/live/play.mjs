@@ -35,6 +35,8 @@ import { choose, gainOf, levelAt, notchesOf } from "../../docs/city/sound-levels
 import { COMMAND_SOUND, Soundscape } from "../../docs/city/soundscape.mjs";
 import { clipFor } from "../../docs/city/clips.mjs";
 import { createTalkBar } from "../../docs/city/talk-bar.mjs";
+import { UNASKED } from "../../docs/city/street-manners.mjs";
+import { playerSex } from "./voices.mjs";
 import { LiveCounter } from "./play-counter.mjs";
 import { LiveTalk, whoIsNear } from "./play-talk.mjs";
 import { onTheirWay } from "../../docs/city/npc-favours.mjs";
@@ -43,8 +45,6 @@ import { THREE, boxesOf } from "./boxes.mjs";
 import { phoneOf, press, routesTo } from "./phone.mjs";
 import { ShopRoom, modelled } from "./shop-room.mjs";
 import { bus } from "../../docs/city/crime.mjs";
-import { UNASKED } from "../../docs/city/street-manners.mjs";
-import { playerSex } from "./voices.mjs";
 import { LiveCrime } from "./play-crime.mjs";
 
 const HERE = fileURLToPath(new URL("../../docs/city/", import.meta.url));
@@ -103,7 +103,7 @@ export class LivePlay {
     this.at = { x: live.player.x, z: live.player.z, y: live.player.y ?? 0, yaw: live.player.yaw };
     this.hold = null; this.pose = null; this.hidden = false; this.place = null; this.placed = 0; this.trust = 0;
     this.n = 0; this.swung = 0; this.notes = []; this.moment = null; this.talk = { line: null, hints: [], ringing: null }; this.court = null; this.caption = null;
-    this.once = []; this.says = []; this.ahead = new Map(); this.walkingOn = new Map(); this.playing = new Set(); this.follow = new Map(); this.exhibit = null;
+    this.once = []; this.says = []; this.playing = new Set(); this.follow = new Map(); this.exhibit = null;
     this.downs = new Map(); this.gone = new Map(); this.wrecks = new Map(); this.reacting = new Map(); this.lastHit = 0; this.lastCityCrash = -Infinity; this.lastCam = new Map(); this.offered = new Map(); this.diedSeen = null;
     this.people = []; this.entries = new Map(); this.room = null; this.unread = 0; this.met = 0;
     this.noises = []; this.sounds = new Soundscape({ random });
@@ -323,13 +323,13 @@ export class LivePlay {
     else if (kind === "horn" && at && T - (this.honked ?? -Infinity) > 90_000) { this.honked = T; bar.did("honk", at); }
   }
   makeTalk() {
-    const { live, R, voices } = this;
+    const { live, R, voices } = this; this.ahead = new Map(); this.walkingOn = new Map();
     const file = (name) => { try { return JSON.parse(this.read(name)); } catch { return null; } };
     const load = async (name) => (name === "npc-voices.json" && voices ? voices.over(file(name), file) : file(name));
     const wet = () => (this.weather?.rain ? "rain" : (this.weather?.fog || 0) > 0.25 ? "fog" : "clear");
     const who = (e) => { const q = e?.person; if (!q) return null; const t = temperamentOf(q); return { id: q.id ?? e.id, name: q.name || "Someone", sex: q.sex || null, age: q.age, role: "resident", job: q.role || null, tone: ["reserved", "warm", "direct", "expressive"][hash32(String(q.id), "tone-family") % 4], mood: t.temper > 0.72 ? "cross" : t.temper < 0.3 ? "chatty" : "calm", standing: "stranger" }; };
     this.whoOf = (e) => { const w = who(e); return w && { ...w, ...this.talks.who(e) }; };
-    this.bar = createTalkBar({ h: null, base: "http://localhost/city/", load, meta: (pack) => voices?.meta(pack), show: (s) => { this.talk = s; }, me: () => this.focus(), yaw: () => this.at.yaw, speed: () => (this.car.active ? 9 : live.player.speed || 0), people: () => [...this.people, ...this.talks.entries(), ...this.counter.entries()], converse: (w, e, c) => this.talks.converse(w, c) || this.counter.converse(w, c, e),
+    this.bar = createTalkBar({ h: null, base: "http://localhost/city/", load, meta: (pack) => voices?.meta(pack), show: (s) => { const gain = (n) => [...this.ahead.values()].find((q) => q.n === n)?.gain ?? 0.2; this.talk = { ...s, hints: s.hints.map((h) => (h.n ? { ...h, gain: gain(h.n) } : h)) }; }, me: () => this.focus(), yaw: () => this.at.yaw, speed: () => (this.car.active ? 9 : live.player.speed || 0), people: () => [...this.people, ...this.talks.entries(), ...this.counter.entries()], converse: (w, e, c) => this.talks.converse(w, c) || this.counter.converse(w, c, e),
       can: (deed, w, e) => this.can(deed, w, e), deed: (deed, w, e) => this.deed(deed, w, e), fallout: (f, w, e) => this.fallout(f, w, e), setting: () => this.setting(),
       unasked: UNASKED.unreal, mayStart: () => this.mayStart(), facing: () => whoIsNear(this)?.e || null,
       sound: () => ({ on: true, say: (o) => this.sayClip(o), ahead: (o) => this.fetchAhead(o) }), weather: wet, hour: () => this.hour ?? 12, personOf: (e) => this.whoOf(e), self: () => this.you(),
@@ -397,7 +397,7 @@ export class LivePlay {
   }
   gainAt(db, at) { return round(Math.min(1, SPEECH_OVER * gainOf(notchesOf(levelAt(db, Math.hypot(at.x - this.at.x, at.z - this.at.z)), this.volume))), 1000); }
   sayClip({ key, url, offset, length, at, db = 67, rate = 1, onstart, onfail, wanted }) {
-    const { pack, key: clip } = this.clipKey({ url, offset, rate }), had = this.ahead.get(clip); this.ahead.delete(clip); const mine = key === "!you" && this.saidAlready; if (!had) this.n += 1;
+    const { pack, key: clip } = this.clipKey({ url, offset, rate }), had = this.ahead.get(clip); this.ahead.delete(clip); const mine = key === "!you" ? this.saidAlready : null; if (mine) this.saidAlready = null; if (!had) this.n += 1;
     // (``mine``: Unreal said it as you pressed, by the number it was offered with.)
     const one = { n: mine || (had?.n ?? this.n), key: String(key), pack, offset: round(offset, 1000), length: round(length, 1000), x: at?.x ?? this.at.x, z: at?.z ?? this.at.z, db, rate, t: this.now(), fail: onfail }; let t0 = null;
     const go = () => { if (one.stop || (wanted && !wanted())) return; one.t = this.now(); t0 = performance.now(); this.says.push(one); if (this.says.length > 24) this.says.shift(); onstart?.(); };
@@ -411,8 +411,9 @@ export class LivePlay {
 
   // ---- what the player does ------------------------------------------------------------------------
   async act(body) {
+    this.saidAlready = body.act === "pick" && Number(body.said) || null;          // (your line, said by Unreal at the press: sayClip)
     switch (body.act) {
-      case "pick": this.saidAlready = Number(body.said) || null; try { return await this.pick(String(body.id)); } finally { this.saidAlready = null; }
+      case "pick": return this.pick(String(body.id));
       case "punch": return this.punch();
       case "car": return this.takeCar(body);
       case "out": this.car.vehicle = null; this.car.plate = null; return { ok: true };
@@ -808,11 +809,10 @@ export class LivePlay {
     const now = this.now(), m = this.moment, court = this.courtroom.active;
     if (m?.until && now > m.until && m.kind !== "card" && !m.choices.length) this.moment = null;
     const S = this.summons, hints = m ? m.choices.map(({ id, word }) => ({ id, word })) : court ? [{ id: "next", word: "Next" }] : this.phone?.chat && this.phone.buttons.length ? this.phone.buttons : this.talk.hints.length ? (this.crime.work.busyHands() ? [] : this.talk.hints) : S ? [{ id: `court:${S.id}`, word: "Court" }, { id: "later", word: "Later" }] : [];
-    const loud = new Map([...this.ahead.values()].map((q) => [q.n, q.gain]));
     const line = this.talk.line ? { name: this.talk.line.name || "", text: this.talk.line.text, me: Boolean(this.talk.line.me) } : this.talk.ringing ? { name: "Phone", text: this.talk.ringing, me: false } : S && !hints.some((h) => h.id === "answer") && !this.talk.hints.length ? { name: "Summons", text: `${S.name}. Your hearing is open now.`, me: false } : null;
     return { you: { hold: this.hold, pose: this.pose, swing: this.swung, hidden: this.hidden, inside: court ? "court" : null, out: this.car.out && now - this.car.out < 1500 ? this.car.out : 0, place: this.place && (this.hold || now - this.trust < 6000) ? { ...this.place, x: round(this.place.x), z: round(this.place.z), yaw: round(this.place.yaw, 1000), ...(this.hold && this.police.pose?.kind === "pinned" ? { still: true } : {}) } : null },
       phone: this.phone && !m ? this.phone : null, mail: m ? null : this.talks.snapshot(), sold: [...this.talks.sold], shopping: this.shopping.snapshot(),
-      health: this.self()?.vitals ? Math.round(this.self().vitals.health) : null, tired: this.tiring.shown(), notes: this.notes.filter((q) => now - q.t < NOTE_MS).map(({ n, text, again }) => ({ n, text, ...(again ? { again } : {}) })), line, hints: hints.map((h) => (h.n ? { ...h, gain: loud.get(h.n) ?? 0.2 } : h)),
+      health: this.self()?.vitals ? Math.round(this.self().vitals.health) : null, tired: this.tiring.shown(), notes: this.notes.filter((q) => now - q.t < NOTE_MS).map(({ n, text, again }) => ({ n, text, ...(again ? { again } : {}) })), line, hints,
       caption: this.caption ? { ...this.caption, ...(this.exhibit ? { exhibit: this.exhibit.title } : {}) } : null, moment: m ? { n: m.n, kind: m.kind, title: m.title, lines: m.lines } : null,
       // (What each officer makes of you, for the script that leads a picture tour. Never on the screen.)
       ...(process.env.KERBSIDE_SENSES_SHOW ? { senses: this.police.minds() } : {}), crime: this.crime.snapshot(), work: this.crime.work.snapshot(), boxes: this.boxes || [], court: this.court, sounds: this.heard, // (A line is told of till it has been said: one that began while the game stood still is taken up where it has got to, ``late`` s on.)
