@@ -267,7 +267,8 @@ void AKerbsideWalker::BeginPlay()
     FParse::Value(FCommandLine::Get(), TEXT("KerbsideShots="), ShotsDir);
     FParse::Value(FCommandLine::Get(), TEXT("KerbsideLook="), LookSensitivity);
     FParse::Value(FCommandLine::Get(), TEXT("KerbsideShotsAfter="), ShotsAfter);
-    LoadTour();
+    if (FString File; FParse::Value(FCommandLine::Get(), TEXT("KerbsideTour="), File)) LoadTour(File);
+    FParse::Value(FCommandLine::Get(), TEXT("KerbsideNext="), NextDir);
     bShotsQuit = FParse::Param(FCommandLine::Get(), TEXT("KerbsideShotsQuit"));
     CaptureMouse();
     FString Asked;
@@ -314,7 +315,7 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
     // Backed against a wall the view comes in to your shoulder: your own head is not drawn over it.
     if (!IsFirstPerson() && ShoulderCamera)
         GetMesh()->SetOwnerNoSee(FVector::DistSquared(ShoulderCamera->GetComponentLocation(), GetActorLocation() + FVector(0.0, 0.0, 60.0)) < FMath::Square(GetMesh()->bOwnerNoSee ? 75.0 : 60.0));
-    if (Tour.Num()) TakeTour(DeltaSeconds);
+    if (Tour.Num() || NextWaited > 0.f) TakeTour(DeltaSeconds);
     else if (!ShotsDir.IsEmpty()) TakeShots(DeltaSeconds);
 }
 
@@ -683,11 +684,10 @@ void AKerbsideWalker::KeepOnGround(float Dt)
     }
 }
 
-void AKerbsideWalker::LoadTour()
+void AKerbsideWalker::LoadTour(const FString& File)
 {
-    FString File;
     TArray<FString> Lines;
-    if (!FParse::Value(FCommandLine::Get(), TEXT("KerbsideTour="), File) || !FFileHelper::LoadFileToStringArray(Lines, *File)) return;
+    if (!FFileHelper::LoadFileToStringArray(Lines, *File)) return;
     TArray<FString> Before;
     for (const FString& Line : Lines)
     {
@@ -713,6 +713,33 @@ void AKerbsideWalker::LoadTour()
     UE_LOG(LogTemp, Display, TEXT("Kerbside tour: %d stops from %s"), Tour.Num(), *File);
 }
 
+bool AKerbsideWalker::ReadNext(const FString& Text, FString& OutTour, FString& OutShots)
+{
+    TArray<FString> Lines;
+    Text.ParseIntoArrayLines(Lines);
+    if (Lines.Num() < 2) return false;
+    OutTour = Lines[0].TrimStartAndEnd(); OutShots = Lines[1].TrimStartAndEnd();
+    return !OutTour.IsEmpty() && !OutShots.IsEmpty();
+}
+
+bool AKerbsideWalker::WaitsForNext(float DeltaSeconds)
+{
+    if (NextDir.IsEmpty()) return false;
+    // "done": this one's pictures are taken. Then asked twice a second for the next, or to close; two minutes and nobody: closed.
+    if (NextWaited == 0.f) FFileHelper::SaveStringToFile(ShotsDir, *(NextDir / TEXT("done")));
+    const int32 Asked = FMath::FloorToInt(NextWaited * 2.f);
+    NextWaited += DeltaSeconds;
+    if (FMath::FloorToInt(NextWaited * 2.f) == Asked) return true;
+    IFileManager& Files = IFileManager::Get();
+    if (NextWaited > 120.f || Files.FileExists(*(NextDir / TEXT("close")))) return false;
+    FString Text, File, Shots;
+    if (!FFileHelper::LoadFileToString(Text, *(NextDir / TEXT("next"))) || !ReadNext(Text, File, Shots)) return true;
+    Files.Delete(*(NextDir / TEXT("next")), false, true, true);
+    Tour.Reset(); LoadTour(File); ShotsDir = Shots;
+    ShotsTaken = 0; bShotsPlaced = false; NextWaited = 0.f; TourUntil = ShotsClock;
+    return true;
+}
+
 void AKerbsideWalker::TakeTour(float DeltaSeconds)
 {
     ShotsClock += DeltaSeconds;
@@ -721,7 +748,7 @@ void AKerbsideWalker::TakeTour(float DeltaSeconds)
     {
         // Where the memory went, once, at the end (a file in the project's Saved/Profiling/MemReports).
         if (GEngine && FParse::Param(FCommandLine::Get(), TEXT("KerbsideMemory")) && !bMemoryTold) { bMemoryTold = true; GEngine->Exec(GetWorld(), TEXT("memreport -full")); }
-        if (bShotsQuit && ShotsClock > TourUntil + 2.f) UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
+        if (bShotsQuit && ShotsClock > TourUntil + 2.f && !WaitsForNext(DeltaSeconds)) UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
         return;
     }
     FTourStop& Stop = Tour[ShotsTaken];
@@ -877,7 +904,8 @@ void AKerbsideWalker::Steer(float Dt)
     if (!Controller || !Move || Dt <= 0.f || bWaiting) { TurningNow = 0.f; return; }
     const float Was = Heading;
     const float Speed = GetVelocity().Size2D() / 100.f;      // m/s, the way on
-    const float Pace = bSprint ? SprintCmPerSecond : WalkCmPerSecond;
+    const UKerbsideDoorways* Rooms = GetWorld()->GetSubsystem<UKerbsideDoorways>();
+    const float Pace = PaceFor(bSprint, Rooms && Rooms->IsIndoors());
     const bool Up = ForwardHeld > .1f, Down = ForwardHeld < -.1f;
     const float Side = FMath::Abs(RightHeld) > .1f ? FMath::Sign(RightHeld) : 0.f;
     if (!Down) bBackLatched = false;

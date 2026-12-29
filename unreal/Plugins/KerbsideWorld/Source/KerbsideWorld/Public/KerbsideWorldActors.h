@@ -184,9 +184,13 @@ public:
     static float LookWay(float Forward, float Right, float ViewYaw) { return FRotator::NormalizeAxis(ViewYaw + FMath::RadiansToDegrees(FMath::Atan2(Right, Forward))); }
     /** Turning to a way ``Delta`` degrees off at ``Speed`` (m/s): how far this ``Dt``, and the share of the pace kept. Pure. */
     static FVector2D TurnTo(float Delta, float Speed, float Dt);
-    /** The app's paces (module 22 avatarMoveSpeed): a walk is 0.75 of the sprint's 5.36 m/s. */
-    static constexpr float SprintCmPerSecond = 536.f;
-    static constexpr float WalkCmPerSecond = 402.f;
+    /** The app's paces (module 22 avatarMoveSpeed): a walk is 0.75 of the sprint's 4.29 m/s. */
+    static constexpr float SprintCmPerSecond = 429.f;
+    static constexpr float WalkCmPerSecond = 322.f;
+    /** What a "next" file asks (WaitsForNext): the tour's file and where its pictures go. Pure. */
+    static bool ReadNext(const FString& Text, FString& OutTour, FString& OutShots);
+    /** The pace asked for: nobody runs indoors (the owner, 28 December 2026). */
+    static constexpr float PaceFor(bool bRunning, bool bInside) { return bRunning && !bInside ? SprintCmPerSecond : WalkCmPerSecond; }
     /**
      * How grippy the ground is underfoot scales how hard the walker can turn and stop:
      * CharacterMovement's own ground friction ignores the surface, so a soaked painted line would
@@ -273,7 +277,15 @@ private:
      * and GPU each took, and the memory left.
      */
     struct FTourStop { FString Name; FVector2D At = FVector2D::ZeroVector; float Yaw = 0.f, Pitch = -8.f, Arm = 342.f, Seconds = 8.f, Walk = 0.f, Enter = -1.f, Height = 0.f; bool bEntered = false, bStay = false; TArray<FString> Before; };
-    void LoadTour();
+    void LoadTour(const FString& File);
+    /**
+     * -KerbsideNext=<dir>: with its pictures taken the game stays open for the next tour (tools/dev/open_game.mjs): it
+     * writes "done" there, and takes the tour named in "next" (the tour's file, then where its pictures go), or closes
+     * when there is a "close", or after two minutes with nobody.
+     */
+    bool WaitsForNext(float DeltaSeconds);
+    FString NextDir;
+    float NextWaited = 0.f;
     void TakeTour(float DeltaSeconds);
     TArray<FTourStop> Tour;
     float TourWalk = 0.f;

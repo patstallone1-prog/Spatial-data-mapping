@@ -4323,7 +4323,8 @@ diffuseColor.rgb *= kbCloth;`);
   function walkFactorNow() {
     const p = self();
     if (!p?.vitals || !ctx.enabled()) { body.sprinting = false; return 1; }
-    const f = walkFactor(R, p.vitals, body.sprintHeld);
+    // (Nobody runs indoors: the owner, 2026-12-28.)
+    const f = walkFactor(R, p.vitals, body.sprintHeld && !(shop.place || ctx.insideFitted?.()));
     body.sprinting = f.sprint && !pushing.on;
     return f.factor * pushPace();
   }
@@ -9576,7 +9577,7 @@ diffuseColor.rgb *= kbCloth;`);
     free: () => Boolean(self()) && !car.active && !car.riding && !cycle.active && !transit.ride && !entry && !shop.place && !court.active && !police.locked && !hurt.locked && !handsFull() && !pose.kind && !climbPlay.busy && ctx.enabled?.() !== false });
   // What there is to hear (sound-scene.mjs, docs/164): the same list Unreal is sent by the sidecar.
   ears = globalThis.__kerbsideSound === false ? null : cityEars({ me, yaw: () => ctx.getYaw?.() || 0, hour: gameHour, car, air,
-    ride: () => Boolean(transit.ride || cycle.active || car.riding), swimming: () => Boolean(inWater()), place: () => shop.place, indoors: () => Boolean(ctx.insideFitted?.()), court: () => court.active,
+    ride: () => Boolean(transit.ride || cycle.active || car.riding), running: () => Boolean(body.sprinting && body.sprintHeld), swimming: () => Boolean(inWater()), place: () => shop.place, indoors: () => Boolean(ctx.insideFitted?.()), court: () => court.active,
     vehicles: () => (court.active ? [] : [...wheels(), ...police.vehicles()]), people: () => lastDrawnFolk,
     dogs: () => (animalsUI?.dogsNear?.() || []), waterAt: (x, z) => Boolean(ctx.waterAt?.(x, z)), groundKind: (x, z) => ctx.groundKind?.(x, z) ?? null,
     unread: () => { try { const u = view?.inbox?.(myId)?.unread; return u ? u.players + u.npc + u.system : 0; } catch { return 0; } } });
