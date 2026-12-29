@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 
 try:
@@ -34,6 +35,9 @@ except ImportError:          # the planning runs (and is tested) outside the edi
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+# (Run by itself, Unreal's commandlet does not look for modules beside a script.)
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
 MANIFEST = HERE / "live_models.json"
 FOLDER = "/Game/KerbsideRuntime/Live"
 MATERIALS = f"{FOLDER}/Materials"
@@ -568,7 +572,8 @@ def main() -> None:
     report.parent.mkdir(parents=True, exist_ok=True)
     report.write_text(json.dumps({"config": str(config), "import_yaw": yaw, "kinds": done["kinds"],
                                   "models": [{"model": m["model"], "meshes": m["meshes"], "kinds": m["kinds"]} for m in done["models"]]}, indent=1))
-    unreal.log(f"Kerbside live city: {len(done['models'])} models imported, settings in {config}")
+    fresh = len([m for m in done["models"] if not only or m["model"] in only])
+    unreal.log(f"Kerbside live city: {len(done['models'])} models, {fresh} imported anew, settings in {config}")
 
 
 if __name__ == "__main__" and unreal is not None:
