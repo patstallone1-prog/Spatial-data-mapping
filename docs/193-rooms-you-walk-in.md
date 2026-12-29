@@ -28,6 +28,8 @@ On the whole corridor (0.4 to 1.2 s of the load, in slices):
 | doors with ground 0.35 m or more off the run from the kerb (of 2,123) | 102 | 33 |
 | doors 0.6 m or more over or under their kerb | 153 | 31 |
 
+Hard courts lie on one plane each (`levelCourts`): 23 of 104 were bent by more than 0.3 m, now 2.
+
 What is left is mostly the hill by Lombard and Hyde (area 0:-2), and gardens that do climb.
 
 ## Furniture you walk round

@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 const src = readFileSync(new URL("../src/smc/renderer/page/module/01-settings-frame-rate-quality-and.js", import.meta.url), "utf8");
 const from = src.indexOf("const STREET_FRONTS"), to = src.indexOf("//: By house (its way), the ground at its fronts");
-const level = new Function(`${src.slice(from, to)}\nreturn levelStreetFronts;`)();
+const [level, levelCourts] = new Function(`${src.slice(from, to)}\nreturn [levelStreetFronts, levelCourts];`)();
 //: A street 12 m wide along row 10 of a 2 m grid, climbing ``grade``, houses' rings in cells, the hill (m) by column and row.
 const COLS = 60, ROWS = 50;
 function run(hill, houses, { grade = 0, walk = 4 } = {}) {
@@ -46,4 +46,14 @@ test("the road, and ground far from any street, are as surveyed", () => {
 test("the page keeps the survey, for the roofs measured over it", () => {
   assert.match(src, /TERRAIN\.surveyed = base;/);
   assert.match(src, /groundAt = typeof surveyedHeightAt === "function" \? surveyedHeightAt : terrainHeightAt/);
+});
+
+test("a court on a hillside lies flat, its neighbour's bank not over it, and a street keeps its own", () => {
+  const cols = 40, rows = 40, heights = Int16Array.from({ length: cols * rows }, (_, k) => { const c = k % cols; return c < 14 ? 0 : c < 22 ? 0 + (c === 21 ? 150 : 0) : 300; });
+  const said = new Uint8Array(cols * rows); said[20 * cols + 16] = 1; heights[20 * cols + 16] = 77;
+  const court = (c0, c1) => [[c0, 14], [c1, 14], [c1, 28], [c0, 28]];
+  levelCourts({ heights, cols, rows, step: 2, nodata: -32768, courts: [court(13.5, 21.4), court(21.6, 29.5)], said });
+  const h = (c, r) => heights[r * cols + c];
+  for (let r = 15; r <= 27; r += 1) { for (let c = 14; c <= 21; c += 1) if (!(c === 16 && r === 20)) assert.ok(Math.abs(h(c, r) - h(17, 21)) < 25, `${c},${r}: ${h(c, r)}`); for (let c = 22; c <= 29; c += 1) assert.ok(Math.abs(h(c, r) - 300) < 25, `${c},${r}: ${h(c, r)}`); }
+  assert.equal(h(16, 20), 77);
 });

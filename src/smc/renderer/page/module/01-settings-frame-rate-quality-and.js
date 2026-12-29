@@ -791,7 +791,7 @@ const STREET_FRONTS = { station_m: 1.5, across_m: 1, walk_m: 3, near_m: 3.5, rea
 //: and then; returns {heights, fronts}: the grid with its fronts made level, and by house the heights
 //: (cm) its fronts stand at.
 function* levelStreetFronts({ heights, cols, rows, step, nodata, streets, houses, skip = null }) {
-  const K = STREET_FRONTS, n = cols * rows, under = new Int32Array(n), road = new Uint8Array(n), out = new Int16Array(heights);
+  const K = STREET_FRONTS, n = cols * rows, under = new Int32Array(n), road = new Uint8Array(n), onWalk = new Uint8Array(n), out = new Int16Array(heights);
   const near = new Float32Array(n).fill(Infinity), level = new Float32Array(n), fronts = new Map();
   const cellAt = (c, r) => { const i = Math.round(c), j = Math.round(r); return i < 0 || j < 0 || i >= cols || j >= rows ? -1 : j * cols + i; };
   for (let h = 0; h < houses.length; h += 1) {
@@ -888,6 +888,7 @@ function* levelStreetFronts({ heights, cols, rows, step, nodata, streets, houses
           if (k < 0 || road[k]) continue;
           // (The nearest place's word, and of two streets the nearer one's.)
           const d = Math.hypot(c - Math.round(c), r - Math.round(r)) * step + 0.3 * Math.max(0, o - half) + (o > back + 0.5 ? 3 : 0);
+          if (o <= back + 0.5) onWalk[k] = 1;
           if (d < near[k]) { near[k] = d; level[k] = h + climb * ((Math.round(c) - c) * p[2] + (Math.round(r) - r) * p[3]) * step; }
         }
         if (house && Number.isFinite(before)) { if (!fronts.has(house - 1)) fronts.set(house - 1, []); fronts.get(house - 1).push([...place(p, front - 0.5), before]); }
@@ -916,7 +917,57 @@ function* levelStreetFronts({ heights, cols, rows, step, nodata, streets, houses
     for (const [fc, fr, fh] of list) { const d = (fc - c) ** 2 + (fr - r) ** 2; if (d < best) { best = d; h = fh; } }
     if (Math.abs(heights[k] - h) <= K.most_m * 100) out[k] = Math.round(h);
   }
-  return { heights: out, fronts };
+  // (What the streets have the say of: their own cells and their walks'.)
+  const said = new Uint8Array(n);
+  for (let k = 0; k < n; k += 1) if (road[k] || onWalk[k]) said[k] = 1;
+  return { heights: out, fronts, said };
+}
+// A hard court is laid flat. On a hillside its ground is cut into the slope or built up on it, and the 2 m
+// grid runs the bank out over its edge: the hill came up through the slab, two metres over one corner
+// (Pacific Heights, docs/193). Each court's cells lie on one plane, its fall COURT_GROUND.fall at most, and
+// the hill meets it as a bank from there out.
+const COURT_GROUND = { edge_m: 1.6, fall: 0.015, bank: 0.55, reach_m: 7 };
+//: ``courts``: [[[column, row]]] rings in cells; ``heights`` (cm) changed in place, but where ``said``. How many cells.
+function levelCourts({ heights, cols, rows, step, nodata, courts, said = null }) {
+  const K = COURT_GROUND, far = K.reach_m / step, flat = [];
+  let moved = 0;
+  const lay = (k, to) => { if (!said?.[k] && to !== heights[k]) { heights[k] = to; moved += 1; } };
+  for (const ring of courts) {
+    let c0 = Infinity, c1 = -Infinity, r0 = Infinity, r1 = -Infinity;
+    for (const [c, r] of ring) { c0 = Math.min(c0, c); c1 = Math.max(c1, c); r0 = Math.min(r0, r); r1 = Math.max(r1, r); }
+    const mc = (c0 + c1) / 2, mr = (r0 + r1) / 2, on = [], about = [];
+    for (let r = Math.max(0, Math.floor(r0 - far)); r <= Math.min(rows - 1, Math.ceil(r1 + far)); r += 1) for (let c = Math.max(0, Math.floor(c0 - far)); c <= Math.min(cols - 1, Math.ceil(c1 + far)); c += 1) {
+      const k = r * cols + c;
+      if (heights[k] === nodata) continue;
+      let inside = false, off = Infinity;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+        const [ac, ar] = ring[i], [bc, br] = ring[j], dc = bc - ac, dr = br - ar, t = Math.max(0, Math.min(1, ((c - ac) * dc + (r - ar) * dr) / (dc * dc + dr * dr || 1)));
+        if ((ar > r) !== (br > r) && c < dc * (r - ar) / dr + ac) inside = !inside;
+        off = Math.min(off, Math.hypot(c - ac - dc * t, r - ar - dr * t) * step);
+      }
+      if (inside) { on.push([c - mc, r - mr, heights[k], off]); about.push([k, c - mc, r - mr, 0]); } else if (off < K.reach_m) about.push([k, c - mc, r - mr, off]);
+    }
+    if (on.length < 6) continue;
+    // The plane by the court's middle: the cells at its edge are half bank. Twice, without the furthest off it.
+    const inner = on.filter((p) => p[3] > step), from = inner.length >= 12 ? inner : on, sorted = from.map((p) => p[2]).sort((a, b) => a - b), most = K.fall * step * 100;
+    let h = sorted[sorted.length >> 1], a = 0, b = 0;
+    for (let pass = 0; pass < 2; pass += 1) {
+      const kept = from.filter((p) => Math.abs(p[2] - h - a * p[0] - b * p[1]) < 60);
+      if (kept.length < 6) break;
+      let n = 0, sc = 0, sr = 0, sh = 0, cc = 0, rr = 0, cr = 0, ch = 0, rh = 0;
+      for (const [c, r, y] of kept) { n += 1; sc += c; sr += r; sh += y; cc += c * c; rr += r * r; cr += c * r; ch += c * y; rh += r * y; }
+      const C = cc - sc * sc / n, R = rr - sr * sr / n, X = cr - sc * sr / n, U = ch - sc * sh / n, V = rh - sr * sh / n, det = C * R - X * X;
+      if (Math.abs(det) > 1e-6) { a = (U * R - V * X) / det; b = (V * C - U * X) / det; const g = Math.hypot(a, b); if (g > most) { a *= most / g; b *= most / g; } }
+      h = (sh - a * sc - b * sr) / n;
+    }
+    for (const [k, c, r, off] of about) {
+      const y = h + a * c + b * r, slack = 100 * K.bank * (off - K.edge_m);
+      if (off <= K.edge_m) flat.push([k, Math.round(y), off]); else lay(k, Math.round(y + Math.max(-slack, Math.min(slack, heights[k] - y))));
+    }
+  }
+  // (The courts themselves last, so none is under its neighbour's bank; between two, the nearer one's.)
+  for (const [k, y] of flat.sort((p, q) => q[2] - p[2])) lay(k, y);
+  return moved;
 }
 //: By house (its way), the ground at its fronts: [[x, z, height]].
 const HOUSE_FRONTS = new Map();
@@ -933,6 +984,13 @@ if (TERRAIN_FRAME && (DATA.ways || []).length) {
   while (!(got = pass.next()).done) if (groundPassDue()) await groundPassYield();
   TERRAIN.surveyed = base;
   TERRAIN.visualData = got.value.heights;
+  // The hard courts of the parks and schoolyards, a block of them one slab; a court on its own with its run-off.
+  const layout = PARK_EVIDENCE?.court_layout, hard = [...(layout?.pads || []), ...(layout?.court_complexes || [])].map((q) => q.p).filter((q) => q?.length > 3);
+  const alone = (layout?.courts || []).filter((q) => q.c && q.l && q.w && !hard.some((ring) => pointInRing(q.c[0], q.c[1], ring))).map((q) => {
+    const [x, y] = xy(q.c[0], q.c[1]), l = q.l / 2 + 2, w = q.w / 2 + 1.5, u = Math.cos(q.a), v = Math.sin(q.a);
+    return [[l, w], [l, -w], [-l, -w], [-l, w]].map(([p, o]) => { const [east, north] = pageToTerrain(x + p * u - o * v, -(y + p * v + o * u), f); return [(east - f.x0) / f.step_m - 0.5, (north - f.y0) / f.step_m - 0.5]; });
+  });
+  TERRAIN.courtCells = levelCourts({ heights: TERRAIN.visualData, cols: f.cols, rows: f.rows, step: f.step_m, nodata: f.nodata, courts: [...hard.map((q) => q.map(cell)), ...alone], said: got.value.said });
   for (const [h, list] of got.value.fronts) HOUSE_FRONTS.set(homes[h], list.map(([c, r, cm]) => {
     const [x, z] = terrainToPage(f.x0 + (c + 0.5) * f.step_m, f.y0 + (r + 0.5) * f.step_m, f);
     return [x, z, f.base_m + cm / 100];
