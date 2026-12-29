@@ -115,7 +115,9 @@ The live sidecar reads packs on this machine first and the store's only for what
 (`server/live/voices.mjs`): from `KERBSIDE_VOICES`, or with that unset from `server/live/cache/voices`
 (not in the repository; a folder of packs with their `npc-voices.json`, or a link to one), or else
 `~/Library/Application Support/Kerbside/voices` (the same, for every worktree on this Mac: with none of
-them, Unreal showed the words and nobody was heard, 28 December 2026). So Unreal says a waiting line aloud.
+them, Unreal showed the words and nobody was heard, 28 December 2026). So Unreal says a waiting line aloud. Words are played
+twice as strong there as their loudness beside the street's sounds would give (`SPEECH_OVER`): somebody at your elbow
+was at a tenth of the full strength. How far off they are heard is unchanged.
 
 ### To publish
 
