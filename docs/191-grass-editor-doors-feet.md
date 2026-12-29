@@ -68,6 +68,7 @@ photos".
   helper are the same. It closes before any job that builds, imports or tests, when nobody waits, after five tours, after a
   tour that left something behind (a console command, Enter), or by itself after two minutes. The memory guard and the
   owner's own start (`open.sh`) both close it. It always plays on a copy of the saved game.
-* **The view at your shoulder.** At a busy corner the picture was the inside of somebody's coat: the camera stood in a
-  passer-by. Whoever the camera stands in is not drawn (`AKerbsideLiveCity::EyeInside`), and what a character of yours
-  wears in pieces goes with its body when the view comes in close (`AKerbsideWalker::HideOwnBody`).
+* **The view at your shoulder.** With something close behind you the camera comes in and your own body is not drawn; the
+  shirt and hair of a character dressed in pieces still were (and through their own eyes too): they are an actor of their
+  own, which the engine gives no owner, so "not drawn to its owner" hid them from nobody. It is yours now, and
+  `AKerbsideWalker::HideOwnBody` hides all of it together.

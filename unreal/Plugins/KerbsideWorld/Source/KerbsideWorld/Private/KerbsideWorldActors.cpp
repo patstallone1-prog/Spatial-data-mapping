@@ -235,6 +235,8 @@ bool AKerbsideWalker::WearCharacter(int32 Index)
         Appearance->SetChildActorClass(Class);
         if (AActor* Child = Appearance->GetChildActor())
         {
+            // (Yours: the engine gives a child actor no owner, and what is hidden from its owner alone was then hidden from nobody.)
+            Child->SetOwner(this);
             TArray<USkeletalMeshComponent*> Parts;
             Child->GetComponents<USkeletalMeshComponent>(Parts);
             for (USkeletalMeshComponent* Part : Parts)

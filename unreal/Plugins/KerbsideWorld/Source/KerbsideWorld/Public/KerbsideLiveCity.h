@@ -237,8 +237,6 @@ public:
     /** The right hand of a body on the app's bones: where it is, the way its fingers go and the way its palm faces. */
     static bool HandOf(const class USkeletalMeshComponent* Body, FVector& At, FVector& Along, FVector& Palm);
     static bool FindGround(const UWorld* World, const FVector& Top, float Down, float& OutZ);
-    /** Is the eye inside someone who stands at ``Feet`` and is ``Tall`` (cm)? Pure. */
-    static bool EyeInside(const FVector& Eye, const FVector& Feet, float Tall, bool bWas);
     /** What a signal lens shows to the traffic it faces: ``Ways`` is the junction's light by the
      *  bearing the traffic travels, sixteen of them (the sidecar's lightsNear). */
     static bool LensLit(const FString& Ways, float PageYaw, int32 Lens);
