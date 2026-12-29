@@ -602,6 +602,8 @@ bool FKerbsidePointer::RunTest(const FString& Parameters)
     TestTrue(TEXT("A quarter turn takes a third of a second or so"), Time > .15f && Time < .45f);
     TestTrue(TEXT("and turning about, the feet go first"), AKerbsideWalker::TurnTo(170.f, 0.f, .03f).Y < .1f);
     TestTrue(TEXT("never past it"), AKerbsideWalker::TurnTo(2.f, 0.f, .5f).X <= 2.f);
+    TestEqual(TEXT("On a street's fall you stand between your feet"), AKerbsideWalker::StandsAt(100.f, 98.f, 102.f), 100.f);
+    TestEqual(TEXT("with one foot over a kerb, on the kerb"), AKerbsideWalker::StandsAt(15.f, 0.f, 15.f), 15.f);
     return true;
 }
 
