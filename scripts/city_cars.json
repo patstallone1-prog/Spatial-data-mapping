@@ -90,6 +90,8 @@
       "popularity": {"registrations_2024": null, "segment": "full-size cargo vans", "counted_as": "every delivery van and ambulance of the city (the one van drawn)"},
       "front": "-y",
       "open_doors": [{"box": [0.98, 3.05, 1.98, 3.7], "deg": 180}, {"box": [-1.98, 3.05, -0.98, 3.7], "deg": 180}],
+      "back_doors": "shut",
+      "drawn_length_m": 6.178,
       "drop_objects": "cargospace|rackinterior|carpaint_floor|audiogrille|interiorlampsbase",
       "full_islands_m": {"tyre": 0.06},
       "parts": [

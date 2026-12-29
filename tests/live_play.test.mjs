@@ -117,6 +117,16 @@ test("a store without Unreal's samples: said once, silent, and nobody asks it ag
   } finally { globalThis.fetch = was; fs.rmSync(dir, { recursive: true }); }
 });
 
+test("with no folder named, the packs are looked for in this Mac's own place too, whichever tree the server runs from", async () => {
+  const { LocalVoices, DEFAULT_VOICES, THIS_MACS } = await import("../server/live/voices.mjs"), dir = fs.mkdtempSync(join(tmpdir(), "voices-"));
+  assert.ok(THIS_MACS.endsWith("Library/Application Support/Kerbside/voices") && DEFAULT_VOICES.endsWith("server/live/cache/voices"));
+  try {
+    fs.mkdirSync(join(dir, "packs")); fs.writeFileSync(join(dir, "packs/npc-voices.json"), JSON.stringify({ own: true, voices: {}, packs: [{ name: "p.0" }] })); fs.writeFileSync(join(dir, "packs/p.0.webm"), "");
+    assert.equal(new LocalVoices([join(dir, "nothing"), dir]).packs.length, 1, "the second place, where the first has none");
+    assert.equal(new LocalVoices([join(dir, "nothing")]).index, null);
+  } finally { fs.rmSync(dir, { recursive: true }); }
+});
+
 test("a pack on this machine is read before the store's, and the store still has the rest", async () => {
   const { LiveSidecar } = await import("../server/live/serve.mjs"), { LocalVoices } = await import("../server/live/voices.mjs");
   const { clipFor, setVoices } = await import("../docs/city/npc-script.mjs");

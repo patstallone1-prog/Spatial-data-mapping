@@ -104,6 +104,12 @@ public:
 
     /** How far under its zero a body's shoes reach (cm): it is stood that much higher. */
     static float SoleCm(const class USkeletalMesh* Body);
+    /** The height a body stands at, from the ground under its middle and its two feet (cm). Pure. */
+    static float StandsAt(float Middle, float Left, float Right);
+    /** How far behind a view that follows at ``Rate`` (a second) still is, after ``Moved`` in ``Dt``: the same whatever the frames' lengths. Pure. */
+    static FVector Behind(const FVector& Was, const FVector& Moved, float Dt, float Rate);
+    /** The body put on what is under it, after each frame's walk (UKerbsideMovement). */
+    void SetOnGround(float DeltaSeconds);
     /** Wear roster entry Index; false if it is missing or will not load. */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Character") bool WearCharacter(int32 Index);
     /** Stood at ``At`` (its height looked for) facing ``Yaw``, once there is ground there: the walker
@@ -209,6 +215,14 @@ private:
     void UseVehicle();
     void Steer(float DeltaSeconds);
     void KeepOnGround(float DeltaSeconds);
+    /** How far the body is let down to the ground from where the engine carries it (cm), its place without that, what is left of a
+        step up or down it is still going through, and where it last stood. */
+    float SetDown = 0.f, WornZ = -87.5f, StepLeft = 0.f, StoodZ = 0.f;
+    FVector2D StoodAt = FVector2D::ZeroVector;
+    bool bStood = false;
+    /** The view, a little behind (Behind). */
+    void FollowView(float DeltaSeconds);
+    FVector FollowedAt = FVector::ZeroVector, ViewBehind = FVector::ZeroVector;
     void StartAtHome();
     /** The arrows' code (up up down down left right left right): off the ground to look at the city from above, and down again
      *  on what is under you. W A S D or the arrows the way you look, Space up, Ctrl down, Shift faster. Nothing is run into. */

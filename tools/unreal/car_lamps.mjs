@@ -83,6 +83,9 @@ export function lampsIn(doc, id) {
   for (const [name, end, colour] of [["head", -1, LENS], ["tail", 1, TAIL]]) {
     if (has[name] >= LEAST) continue;
     const near = tris.filter((t) => t.some((q) => (end < 0 ? q[2] < lo + END_M : q[2] > hi - END_M)));
+    // Its own clear covers over the same place take the lamp's colour: they came through the shell in
+    // shards, white and red (the GLK's back). (In front an amber one is a turn signal: left.)
+    if (name === "tail") coloured(root, spec.tail, end, colour);
     const points = [], index = [];
     for (const side of [-1, 1]) {
       const one = shell(near, spec[name], side, end);
@@ -100,4 +103,19 @@ export function lampsIn(doc, id) {
     made[name] = index.length / 3;
   }
   return made;
+}
+
+//: A car's own lamp triangles where ``spec`` says its lamps are, at that end, given ``colour``.
+function coloured(root, [out, up, wide, tall], end, colour) {
+  const v = [];
+  for (const node of root.listNodes()) for (const part of node.getMesh()?.listPrimitives() || []) {
+    const P = part.getAttribute("POSITION"), C = part.getAttribute("COLOR_0"), ix = part.getIndices();
+    if (part.getMaterial()?.getName() !== "lamp" || !C || !ix) continue;
+    const m = node.getWorldMatrix(), size = C.getElementSize();
+    for (let k = 0; k + 2 < ix.getCount(); k += 3) {
+      const ids = [0, 1, 2].map((j) => ix.getScalar(k + j)), q = ids.map((i) => at(m, P.getElement(i, v))), mid = [0, 1, 2].map((a) => (q[0][a] + q[1][a] + q[2][a]) / 3);
+      if (mid[2] * end < 0 || Math.abs(Math.abs(mid[0]) - out) > wide || Math.abs(mid[1] - up) > tall * 0.75) continue;
+      for (const i of ids) C.setElement(i, colour.slice(0, size));
+    }
+  }
 }

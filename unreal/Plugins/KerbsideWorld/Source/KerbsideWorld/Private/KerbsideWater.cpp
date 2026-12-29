@@ -1,4 +1,5 @@
 #include "KerbsideWater.h"
+#include "KerbsideWorldActors.h"
 
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
@@ -143,4 +144,5 @@ void UKerbsideMovement::TickComponent(float DeltaTime, ELevelTick TickType, FAct
         }
     }
     Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+    if (AKerbsideWalker* Walker = Cast<AKerbsideWalker>(CharacterOwner); Walker && GetWorld() && GetWorld()->IsGameWorld()) Walker->SetOnGround(DeltaTime);
 }

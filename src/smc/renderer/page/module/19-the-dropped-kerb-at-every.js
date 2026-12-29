@@ -158,6 +158,7 @@ function* crossingRampCutSteps(geometry, grid, cell) {
   const attrs = names.map((n) => geometry.getAttribute(n));
   if (attrs.some((a) => a.isInterleavedBufferAttribute)) return null;
   const pi = names.indexOf("position");
+  if (pi < 0) return null;   // (nothing laid in it: nothing to cut)
   const P = attrs[pi].array, count = attrs[pi].count;
   const index = geometry.getIndex();
   const I = index ? index.array : null;

@@ -2,7 +2,7 @@
 // squares of park and yard ground, each cut in sixteen so that a path, a walk, a court, a kerb or a
 // tree pit over the lawn keeps its edge. Written packed, 16 bytes a sod; AKerbsideGrassField reads
 // them and stands blades on the ones round the eye. Inferred ground cover, not surveyed plants.
-import { SOD_M, SOD_CUTS, SOD_LEVELS, SWARD, GRASS_RANGE_M, TUFT_SHEET, THATCH_REACH, bladesAt, sodBlades, sodThatch, fescueHlsl, woodsFrom } from "../../docs/grass-strands.mjs";
+import { SOD_M, SOD_CUTS, SOD_LEVELS, SWARD, GRASS_RANGE_M, TUFT_SHEET, THATCH_REACH, bladesAt, sodBlades, sodThatch, fescueHlsl, woodsFrom, lookColour } from "../../docs/grass-strands.mjs";
 
 export const SOD_BYTES = 16, CUT_M = SOD_M / SOD_CUTS;
 export const LAWN = new Set(["park", "yard"]);
@@ -76,9 +76,11 @@ export function lawnSods(meshes, trees = []) {
 
 //: The tufts, the thatch, the levels and the shader's words, for grass_setup.py (tools/unreal/grass_shape.json;
 //: ``node tools/unreal/grass_sods.mjs`` writes it, and a test holds it to docs/grass-strands.mjs).
+//: (``lawn_share``: what the look makes of a flat lawn's mean colour, for the pictures painted before it.)
+const LAWN_MEAN = [0.070, 0.119, 0.034];
 export function grassShape() {
   const short = (v) => +v.toFixed(5);
-  return { schema: "kerbside.grass_shape/2", sheet: TUFT_SHEET.size, kind_step: KIND_STEP / 100, thatch_reach: THATCH_REACH, sod_m: SOD_M, cuts: SOD_CUTS, range_m: GRASS_RANGE_M, ...fescueHlsl(),
+  return { schema: "kerbside.grass_shape/2", sheet: TUFT_SHEET.size, kind_step: KIND_STEP / 100, thatch_reach: THATCH_REACH, sod_m: SOD_M, cuts: SOD_CUTS, range_m: GRASS_RANGE_M, lawn_share: lookColour(LAWN_MEAN).map((v, k) => short(v / LAWN_MEAN[k])), ...fescueHlsl(),
     levels: SOD_LEVELS.map((l) => ({ ...l, dense: short(bladesAt(l.to)) })),
     blades: sodBlades().map((b) => [b.x, b.z, ...b.s, ...b.o].map(short)), squares: sodThatch().map((b) => [b.x, b.z].map(short)) };
 }

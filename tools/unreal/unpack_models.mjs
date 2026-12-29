@@ -15,8 +15,10 @@
 // <its name>.json: {plates: [[x, y, z, 1 at the front], ...], wheels: {part: [hub x, y, z, radius]}},
 // where its number plates go and what its wheels turn about, metres.
 //
+// A bicycle's six parts are put together (bike_parts.mjs): the page places each about its own pivot.
+//
 // Each is written to <out dir>/<its file name>, skipped when that is newer than its source and
-// than these scripts.
+// than these scripts and the page's vehicles.mjs, which finds the wheels.
 // Prints one JSON line: {written, kept}.
 
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -28,6 +30,7 @@ import { dequantize } from "@gltf-transform/functions";
 import { MeshoptDecoder } from "meshoptimizer";
 import { loadImage, createCanvas } from "@napi-rs/canvas";
 import { readCar, wheelsOut } from "./car_wheels.mjs";
+import { bikeTogether, colourAll } from "./bike_parts.mjs";
 import { lensesOut } from "./car_lenses.mjs";
 import { wellsIn } from "./car_wells.mjs";
 import { lampsIn } from "./car_lamps.mjs";
@@ -42,7 +45,7 @@ await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder });
 const done = { written: 0, kept: 0 };
 const here = fileURLToPath(import.meta.url);
-const mine = Math.max(...[here, resolve(here, "../car_wheels.mjs"), resolve(here, "../car_lenses.mjs"), resolve(here, "../car_wells.mjs"), resolve(here, "../car_lamps.mjs")].map((f) => statSync(f).mtimeMs));
+const mine = Math.max(...[here, resolve(here, "../car_wheels.mjs"), resolve(here, "../car_lenses.mjs"), resolve(here, "../car_wells.mjs"), resolve(here, "../car_lamps.mjs"), resolve(here, "../bike_parts.mjs"), resolve(here, "../../../docs/city/vehicles.mjs")].map((f) => statSync(f).mtimeMs));
 //: Which model each file is, and its size (live_models.json).
 const known = new Map(Object.entries(JSON.parse(readFileSync(resolve(here, "../live_models.json"), "utf8")).models).map(([id, m]) => [basename(m.file), { id, dims: m.dims }]));
 
@@ -115,6 +118,7 @@ for (const file of files) {
   const model = known.get(basename(file)), car = model && model.id !== "bike" ? readCar(doc, model.id, model.dims) : null;
   blackOutOfMetal(doc);
   unpaintedOut(doc);
+  if (model?.id === "bike") writeFileSync(target.replace(/\.glb$/, ".json"), JSON.stringify({ plates: [], wheels: bikeTogether(doc) }));
   if (car) {
     (done.lenses ||= {})[model.id] = lensesOut(doc);
     (done.lamps ||= {})[model.id] = lampsIn(doc, model.id);
@@ -123,6 +127,7 @@ for (const file of files) {
     (done.wheels ||= {})[model.id] = wheels.triangles;
     writeFileSync(target.replace(/\.glb$/, ".json"), JSON.stringify({ plates: car.plates, wheels: wheels.at }));
   }
+  colourAll(doc);
   for (const texture of doc.getRoot().listTextures()) {
     if (texture.getMimeType() !== "image/webp") continue;
     const image = await loadImage(Buffer.from(texture.getImage()));
