@@ -1,13 +1,69 @@
 #include "KerbsideLookAhead.h"
+#include "KerbsideLiveCity.h"
+#include "KerbsidePlay.h"
+#include "KerbsideWorldActors.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMemory.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "WorldPartition/WorldPartitionSubsystem.h"
+
+namespace
+{
+const FName RoomsRing(TEXT("Rooms"));   // (streaming_setup.py ROOMS_RING)
+TAutoConsoleVariable<int32> CVarStrip(TEXT("kerbside.LoadStrip"), 1, TEXT("1: further ahead and narrower the longer one goes on (docs/192). 0: four seconds ahead in a circle, as it was."));
+
+#if !UE_BUILD_SHIPPING
+/** For a tour that measures loading at a car's speed: in the nearest parked car, whoever's it is, at a place, facing a way,
+ *  through everything on the street but its ground. "off": out of it and on foot again. */
+void DriveFrom(const TArray<FString>& Args, UWorld* World)
+{
+    static TWeakObjectPtr<AKerbsideWalker> OnFoot;
+    APlayerController* Player = World ? World->GetFirstPlayerController() : nullptr;
+    if (!Player) return;
+    AKerbsideCar* Car = Cast<AKerbsideCar>(Player->GetPawn());
+    if (Args.Num() < 3)
+    {
+        if (!Car || !OnFoot.IsValid()) return;
+        Player->Possess(OnFoot.Get());
+        OnFoot->Away(false);
+        Car->Destroy();
+        return;
+    }
+    const TActorIterator<AKerbsideLiveCity> City(World);
+    AKerbsideWalker* Walker = Cast<AKerbsideWalker>(Player->GetPawn());
+    AKerbsideLiveCity::FTaken Found;
+    if (Car || !City || !Walker || !City->NearestVehicle(Walker->GetActorLocation(), 30000.f, Found) || Found.bBus)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("Kerbside drive: no car to get into"));
+        return;
+    }
+    const double X = FCString::Atod(*Args[0]), Y = FCString::Atod(*Args[1]);
+    float Z = static_cast<float>(Walker->GetActorLocation().Z);
+    AKerbsideLiveCity::FindGround(World, FVector(X, Y, 40000.0), 80000.f, Z);
+    FActorSpawnParameters Params;
+    Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    Params.ObjectFlags |= RF_Transient;
+    Car = World->SpawnActor<AKerbsideCar>(AKerbsideCar::StaticClass(), FTransform(FRotator(0.f, FCString::Atof(*Args[2]), 0.f), FVector(X, Y, Z + 100.0)), Params);
+    if (!Car) return;
+    Car->Id = Found.Id;
+    Car->Wear(Found, City->PlayMaterial.LoadSynchronous());
+    Car->SetActorEnableCollision(false);
+    City->Take(Found.Id);
+    OnFoot = Walker;
+    Walker->Away(true);
+    Player->Possess(Car);
+}
+FAutoConsoleCommandWithWorldAndArgs DriveCommand(TEXT("Kerbside.DriveFrom"), TEXT("Kerbside.DriveFrom <x> <y> <yaw>, or off: in a car there (measuring only)"),
+    FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&DriveFrom));
+#endif
+}
 
 bool UKerbsideLookAhead::ShouldCreateSubsystem(UObject* Outer) const
 {
@@ -69,6 +125,58 @@ FVector UKerbsideLookAhead::Ahead(const FVector& At, const FVector& Velocity, fl
     return At + (FVector(Velocity.X, Velocity.Y, 0.f) * Seconds).GetClampedToMaxSize(Furthest);
 }
 
+float UKerbsideLookAhead::Going(float Was, const FVector& Way, const FVector& Now, float Dt, float Most)
+{
+    const FVector2D A(Way), B(Now);
+    if (B.Size() < 80.f) return FMath::Max(0.f, Was - 3.f * Dt);
+    // (Straight on it all stays; at a right angle to the way gone nothing of it does.)
+    const float Same = A.Size() < 80.f ? 1.f : FMath::Clamp(static_cast<float>(FVector2D::DotProduct(A.GetSafeNormal(), B.GetSafeNormal())), 0.f, 1.f);
+    return FMath::Min(Most, FMath::Min(Was, Most * Same) + Dt);
+}
+
+UKerbsideLookAhead::FStrip UKerbsideLookAhead::Strip(float Speed, float GoingSeconds, float LeadSeconds, float Furthest, float WideCm, float NarrowCm)
+{
+    FStrip Out;
+    Out.LeadCm = FMath::Min(Speed * (LeadSeconds + GoingSeconds), Furthest);
+    // (From 6 m/s, faster than anyone runs, to 18, and only after going on for some four seconds.)
+    Out.Narrow = FMath::Clamp((Speed - 600.f) / 1200.f, 0.f, 1.f) * FMath::Clamp(GoingSeconds / 4.f, 0.f, 1.f);
+    Out.HalfCm = FMath::Lerp(WideCm, FMath::Min(NarrowCm, WideCm), Out.Narrow);
+    return Out;
+}
+
+void UKerbsideLookAhead::Circles(const FStrip& Strip, TArray<float>& Along)
+{
+    Along.Reset();
+    if (Strip.HalfCm <= 0.f) return;
+    // Each overlaps the next by half: the strip is nowhere much narrower than it is meant to be.
+    for (float At = Strip.LeadCm; Along.Num() < 16; At -= Strip.HalfCm)
+    {
+        Along.Add(FMath::Max(0.f, At));
+        if (At <= 0.f || Strip.Narrow <= 0.f) return;   // (wide: the one circle ahead, as ever)
+    }
+}
+
+void UKerbsideLookAhead::WatchDrive(const FVector& Now, float Dt)
+{
+    const float Speed = Now.Size2D();
+    if (Drive.Seconds <= 0.f && Speed < 1000.f) return;
+    if (Drive.Seconds <= 0.f) Drive.LeastCm = 40000.f;
+    Drive.Seconds += Dt; Drive.Cm += Speed * Dt; Drive.TopSpeed = FMath::Max(Drive.TopSpeed, Speed); Drive.SinceLook += Dt;
+    if (Speed > 30.f && Drive.SinceLook > .25f)
+    {
+        const FVector2D Way = FVector2D(Now).GetSafeNormal();
+        float Clear = 0.f;
+        while (Clear < Drive.LeastCm && !AKerbsideWalker::IsComing(GetWorld(), At + FVector(Way * (Clear + 1000.f), 0.0))) Clear += 1000.f;
+        Drive.LeastCm = FMath::Min(Drive.LeastCm, Clear);
+        if (AKerbsideWalker::IsComingAhead(GetWorld(), At, Way, AKerbsideWorldEdge::StoppingCm(Speed))) Drive.Held += Drive.SinceLook;
+        Drive.SinceLook = 0.f;
+    }
+    if (Speed > 300.f) return;
+    UE_LOG(LogTemp, Display, TEXT("Kerbside drive: %.0f m in %.0f s, at most %.0f km/h; road in ahead at the least %.0f m; held for loading %.1f s; strip %d"),
+        Drive.Cm / 100.f, Drive.Seconds, Drive.TopSpeed * .036f, Drive.LeastCm / 100.f, Drive.Held, CVarStrip.GetValueOnGameThread());
+    Drive = FDrive();
+}
+
 void UKerbsideLookAhead::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
@@ -81,7 +189,10 @@ void UKerbsideLookAhead::Tick(float DeltaTime)
     // (The first seconds are the map's own start and the way to one's front door: no place one was at.)
     if ((Begun += DeltaTime) < 20.f) EnteredAt = At; else KeepAreas(Areas, EnteredAt, Was, At);
     // Smoothed: a step to the side is not a journey.
-    Velocity = FMath::VInterpTo(Velocity, Pawn->GetVelocity(), DeltaTime, 1.5f);
+    const FVector Now = Pawn->GetVelocity();
+    GoneOn = Going(GoneOn, Velocity, Now, DeltaTime, MostGoingSeconds);
+    Velocity = FMath::VInterpTo(Velocity, Now, DeltaTime, 1.5f);
+    if (!Pawn->IsA<AKerbsideWalker>()) WatchDrive(Now, DeltaTime); else if (Drive.Seconds > 0.f) WatchDrive(FVector::ZeroVector, DeltaTime);
     if (Player->PlayerCameraManager) Yaw = Player->PlayerCameraManager->GetCameraRotation().Yaw;
     Remember(Places, At, DeltaTime, PlaceStepCm, KeepSeconds, KeptPlaces);
     SinceMemory += DeltaTime;
@@ -105,10 +216,30 @@ bool UKerbsideLookAhead::GetStreamingSources(TArray<FWorldPartitionStreamingSour
     };
     if (Velocity.SizeSquared2D() > FMath::Square(80.f))
     {
-        FWorldPartitionStreamingSource& Way = Add(TEXT("KerbsideAhead"), Ahead(At, Velocity, LeadSeconds, FurthestLeadCm), Yaw, EStreamingSourcePriority::Low);
+        const float Speed = Velocity.Size2D();
+        const FStrip Reach = CVarStrip.GetValueOnGameThread() ? Strip(Speed, GoneOn, LeadSeconds, FurthestStripCm, WideCm, NarrowCm)
+            : Strip(Speed, 0.f, LeadSeconds, FurthestLeadCm, WideCm, WideCm);
+        // Fast, the strip is read before the squares to the sides of the player's own ring, which come after it.
+        FWorldPartitionStreamingSource& Way = Add(TEXT("KerbsideAhead"), At, Velocity.Rotation().Yaw,
+            Reach.Narrow > .5f ? EStreamingSourcePriority::High : EStreamingSourcePriority::Low);
+        TArray<float> Along;
+        Circles(Reach, Along);
+        for (const float Cm : Along)
+        {
+            FStreamingSourceShape Shape;
+            Shape.bUseGridLoadingRange = false;
+            Shape.Radius = Reach.HalfCm;
+            Shape.Location = FVector(Cm, 0.f, 0.f);
+            Way.Shapes.Add(Shape);
+        }
+        // Rooms behind windows are drawn near only: a few seconds ahead of the player will do, never the whole strip.
+        Way.TargetBehavior = EStreamingSourceTargetBehavior::Exclude;
+        Way.TargetGrids.Add(RoomsRing);
+        FWorldPartitionStreamingSource& Rooms = Add(TEXT("KerbsideAheadRooms"), Ahead(At, Velocity, LeadSeconds, FurthestLeadCm), Yaw, EStreamingSourcePriority::Low);
         FStreamingSourceShape Shape;
-        Shape.LoadingRangeScale = .8f;
-        Way.Shapes.Add(Shape);
+        Shape.LoadingRangeScale = FMath::Lerp(.8f, .5f, Reach.Narrow);
+        Rooms.Shapes.Add(Shape);
+        Rooms.TargetGrids.Add(RoomsRing);
     }
     for (int32 I = 0; I < Areas.Num(); ++I)
     {

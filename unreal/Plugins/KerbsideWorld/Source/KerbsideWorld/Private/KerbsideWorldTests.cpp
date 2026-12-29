@@ -342,6 +342,28 @@ bool FKerbsideLookAheadTest::RunTest(const FString& Parameters)
 {
     TestTrue(TEXT("Four seconds on at a walk"), UKerbsideLookAhead::Ahead(FVector::ZeroVector, FVector(400, 0, 900), 4.f, 16000.f).Equals(FVector(1600, 0, 0), 1.f));
     TestTrue(TEXT("No further than the furthest"), UKerbsideLookAhead::Ahead(FVector::ZeroVector, FVector(9000, 0, 0), 4.f, 16000.f).Equals(FVector(16000, 0, 0), 1.f));
+    {
+        using L = UKerbsideLookAhead;
+        const FVector East(3000, 0, 0), North(0, 3000, 0);
+        float G = 0.f;
+        for (int32 I = 0; I < 100; ++I) G = L::Going(G, East, East, .1f, 8.f);
+        TestEqual(TEXT("Going on counts up to its most"), G, 8.f);
+        TestTrue(TEXT("Round a corner it begins again"), L::Going(G, East, North, .1f, 8.f) < .2f);
+        TestTrue(TEXT("A slight bend keeps most of it"), L::Going(G, East, FVector(3000, 800, 0), .1f, 8.f) > 7.5f);
+        TestTrue(TEXT("At a stand it goes"), L::Going(G, East, FVector::ZeroVector, 1.f, 8.f) < 5.1f);
+        const L::FStrip Walk = L::Strip(400.f, 8.f, 4.f, 45000.f, 16000.f, 7000.f), Off = L::Strip(3100.f, 0.f, 4.f, 45000.f, 16000.f, 7000.f), On = L::Strip(3100.f, 8.f, 4.f, 45000.f, 16000.f, 7000.f);
+        TestTrue(TEXT("On foot as wide as ever"), Walk.Narrow == 0.f && Walk.HalfCm == 16000.f && Walk.LeadCm == 4800.f);
+        TestTrue(TEXT("A car just off, wide still"), Off.HalfCm == 16000.f && Off.LeadCm == 12400.f);
+        TestTrue(TEXT("Kept up, three times as far and under half as wide"), On.HalfCm == 7000.f && On.LeadCm == 37200.f);
+        // Read in time at the car's top speed: past where it must begin to brake, there are more than eight seconds of road.
+        TestTrue(TEXT("Nobody outruns it"), (On.LeadCm - AKerbsideWorldEdge::StoppingCm(3100.f)) / 3100.f > 8.f);
+        TArray<float> Along;
+        L::Circles(Walk, Along);
+        TestEqual(TEXT("One circle on foot"), Along.Num(), 1);
+        L::Circles(On, Along);
+        TestTrue(TEXT("A strip from the car to its far end"), Along.Num() > 4 && Along[0] == On.LeadCm && Along.Last() == 0.f);
+        for (int32 I = 1; I < Along.Num(); ++I) TestTrue(TEXT("No gap in it"), Along[I - 1] - Along[I] <= On.HalfCm + 1.f);
+    }
     TArray<UKerbsideLookAhead::FPlace> Places;
     for (float X = 0.f; X <= 30000.f; X += 1000.f) UKerbsideLookAhead::Remember(Places, FVector(X, 0, 0), 1.f, 6000.f, 90.f, 3);
     TestEqual(TEXT("The last three places"), Places.Num(), 3);
