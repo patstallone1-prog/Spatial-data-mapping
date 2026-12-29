@@ -147,6 +147,8 @@ export class LiveSidecar {
         return { ...r, ok: Boolean(out?.ok) && r.ok !== false, error: r.error || out?.error };
       } });
     this.city.play.fresh = () => this.refreshWallet();
+    //: The world's own record of a place, which its rules go by (a job's trade: play-work.mjs).
+    this.city.play.record = (id) => canon.place(id);
     this.ready = true;
     this.log(`kerbside live city ready in ${((this.now() - this.started) / 1000).toFixed(1)} s`);
     return this;

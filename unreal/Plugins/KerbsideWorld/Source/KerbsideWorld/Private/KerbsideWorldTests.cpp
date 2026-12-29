@@ -62,6 +62,13 @@ bool FKerbsideWalkerDefaults::RunTest(const FString& Parameters)
     TestEqual(TEXT("Random within roster"), AKerbsideWalker::PickCharacter(Names, 3, TEXT(""), 7), 1);
     TestEqual(TEXT("Negative roll still inside"), AKerbsideWalker::PickCharacter(Names, 3, TEXT("zed"), -4), 2);
     TestEqual(TEXT("Empty roster wears nothing"), AKerbsideWalker::PickCharacter(Names, 0, TEXT(""), 7), int32(INDEX_NONE));
+    TestTrue(TEXT("The app's own people have the captured moves"), AKerbsideWalker::HasMoves(FSoftObjectPath(TEXT("/Game/KerbsideRuntime/People/female_01/female_01.female_01"))));
+    TestFalse(TEXT("A MetaHuman has none"), AKerbsideWalker::HasMoves(FSoftObjectPath(TEXT("/Game/MetaHumans/Ada/BP_Ada.BP_Ada_C"))));
+    TestEqual(TEXT("What R does, held"), UKerbsideArms::LineFor(TEXT("Sweep the pavement"), FString(), TEXT("hold"), true, true), FString(TEXT("Hold R: Sweep the pavement")));
+    TestEqual(TEXT("What it needs"), UKerbsideArms::LineFor(TEXT("Pick up the litter"), TEXT("needs a trash bag"), TEXT("hold"), false, false), FString(TEXT("Pick up the litter, needs a trash bag")));
+    TestEqual(TEXT("The glass before the pistol"), UKerbsideArms::LineFor(FString(), FString(), FString(), true, true), FString(TEXT("R: knock out the glass")));
+    TestTrue(TEXT("Nothing when there is nothing"), UKerbsideArms::LineFor(FString(), FString(), FString(), false, false).IsEmpty());
+    TestTrue(TEXT("The way to a job, turned for"), UKerbsideWork::TurnWord(10.f).IsEmpty() && UKerbsideWork::TurnWord(-90.f) == TEXT("to your left") && UKerbsideWork::TurnWord(90.f) == TEXT("to your right") && UKerbsideWork::TurnWord(540.f) == TEXT("behind you"));
     TestEqual(TEXT("Dry asphalt is normal grip"), AKerbsideWalker::GripFor(.7f), 1.f);
     TestTrue(TEXT("Wet paint grips less"), AKerbsideWalker::GripFor(.35f) < .6f);
     UKerbsidePhysicalMaterial* Paint = NewObject<UKerbsidePhysicalMaterial>();
