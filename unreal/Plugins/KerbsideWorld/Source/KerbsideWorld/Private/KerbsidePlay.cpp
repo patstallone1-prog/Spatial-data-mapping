@@ -741,10 +741,15 @@ void AKerbsidePlay::Keys()
         if (AKerbsideHUD* Hud = AKerbsideHUD::Of(PC); Hud && !bOut) Hud->CaptureMouse();
         return;
     }
-    // X: a punch (the app's X, empty-handed).
-    if (AKerbsideWalker* Who = Cast<AKerbsideWalker>(PC->GetPawn()); Who && !IsHeld() && PC->WasInputKeyJustPressed(EKeys::X))
+    // X: a punch, or a swing of what is in the hand (the app's X). What it meets is the city's to say (play-blows.mjs).
+    if (AKerbsideWalker* Who = Cast<AKerbsideWalker>(PC->GetPawn()); Who && !IsHeld() && !IsPhoneOut() && PC->WasInputKeyJustPressed(EKeys::X))
     {
-        Who->PlayAct(TEXT("PunchCross"));
+        const double Now = GetWorld()->GetTimeSeconds();
+        const UKerbsideGlass* Glass = GetWorld()->GetSubsystem<UKerbsideGlass>();
+        const UKerbsideWork* Work = GetWorld()->GetSubsystem<UKerbsideWork>();
+        if (Now - StruckAt < .45 || (Glass && Glass->IsClimbing()) || (Work && Work->IsBusy())) return;
+        StruckAt = Now;
+        Who->PlayAct(Glass && !Glass->InHand().IsEmpty() ? TEXT("SwingHeld") : TEXT("PunchCross"));
         Act(TEXT("punch"));
     }
 }
