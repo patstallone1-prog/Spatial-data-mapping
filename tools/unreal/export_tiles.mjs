@@ -462,8 +462,31 @@ globalThis.__kerbsideCityGround = {
 //: the page's own buildHomeShell and buildInterior (generated plans, fitted plans, plain rooms; a
 //: shop keeps its shell, as on the street), waited for until every generated layout has arrived.
 //: The floors of the houses with rooms as last exported whole (house-floors.json), by tile, with the page's records.
+//: --floors-here (with --ground-only): the floors of the squares asked for, where house-floors.json has none: their
+//: rooms laid out as a whole export lays them, each floor read, and all of it taken down again, nothing of it drawn.
+//: Written beside the tiles as doors/tile_<ix>_<iz>.json, which house_floors.py reads.
+const FLOORS_HERE = {};
+async function floorsHere(k, tiles) {
+  const R = globalThis.kerbsideRoomBuild, plan = await buildShells(k, tiles);
+  if (!plan.byTile) throw new Error(`no floors: ${plan.stats.skipped}`);
+  await roomsByTile(R, plan, () => {});
+  mkdirSync(resolve(OUT, "doors"), { recursive: true });
+  for (const [tile, list] of plan.byTile) {
+    const rooms = {};
+    for (const e of list) {
+      const id = String(e.way.osm_id), F = e.exportRooms;
+      if (Number.isFinite(F?.floor)) { FLOORS_HERE[id] = +Number(F.floor).toFixed(3); rooms[id] = { floor: FLOORS_HERE[id], lights: F.lights || [] }; }
+      delete e.exportRooms;
+      // (The house's own block back: the ground under a house is known by it, and no pit is paved there.)
+      if (e.homeShell) R.removeHomeShell(e);
+    }
+    writeFileSync(resolve(OUT, "doors", `tile_${tile.replace(":", "_")}.json`), JSON.stringify({ schema: "kerbside.doors/1", units: "glTF metres: x east, z south, y up", leaves: {}, rooms, doors: [] }));
+    console.log(`floors here ${tile}: ${Object.keys(rooms).length} of ${list.length} buildings`);
+  }
+  if (!Object.keys(FLOORS_HERE).length) throw new Error("no floor was found in the squares asked for");
+}
 function floorsByTile(k) {
-  const { floors } = JSON.parse(readFileSync(new URL("./house-floors.json", import.meta.url), "utf8")), byTile = new Map();
+  const floors = { ...JSON.parse(readFileSync(new URL("./house-floors.json", import.meta.url), "utf8")).floors, ...FLOORS_HERE }, byTile = new Map();
   let found = 0;
   for (const e of k.footprintById.values()) {
     const floor = floors[String(e.way.osm_id)];
@@ -797,6 +820,7 @@ async function main() {
   // (The shells first, so the blocks they stand in for are hidden before anything is cut; each
   // tile's rooms after, one tile at a time: roomsByTile.)
   const roomPlan = GROUND_ONLY || process.argv.includes("--no-rooms") ? null : await buildShells(k, ROOMS_AT ? new Set(ROOMS_AT.split(";")) : null);
+  if (GROUND_ONLY && process.argv.includes("--floors-here")) await floorsHere(k, new Set(ONLY.split(";")));
   const houseFloors = GROUND_ONLY || roomPlan ? floorsByTile(k) : null;
   let roomStats = roomPlan ? roomPlan.stats : { skipped: GROUND_ONLY ? "--ground-only" : "--no-rooms" };
   try { const b = globalThis.kerbsideIslandBuild?.(); if (b) console.log(`islands: ${b.islands.length}, abreast ${JSON.stringify(b.abreast)}`); } catch { /* (an older page) */ }

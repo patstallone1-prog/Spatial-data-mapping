@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 // The ground taken out of houses with rooms (tools/unreal/house_ground.mjs).
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -48,4 +49,12 @@ test("only houses whose rooms' floor is known lose their ground, and a floor at 
 test("a house over the line between two squares is cleared in both", { skip }, () => {
   assert.deepEqual(squaresOver({ minX: -1766, maxX: -1742, minZ: -550, maxZ: -536 }, 250), ["-8:-3", "-7:-3"]);
   assert.deepEqual(squaresOver({ minX: 10, maxX: 250, minZ: 10, maxZ: 20 }, 250), ["0:0"]);
+});
+
+test("a ground-only export can find the floors it was not given", () => {
+  const src = readFileSync(new URL("../tools/unreal/export_tiles.mjs", import.meta.url), "utf8"), here = src.slice(src.indexOf("async function floorsHere("), src.indexOf("function floorsByTile("));
+  assert.match(here, /await roomsByTile\(R, plan, \(\) => \{\}\);/, "laid out as a whole export lays them, nothing cut into the tiles");
+  assert.match(here, /if \(e\.homeShell\) R\.removeHomeShell\(e\);/, "the houses' own blocks back");
+  assert.ok(src.indexOf("await floorsHere(k") < src.indexOf("const houseFloors = GROUND_ONLY"), "found before they are asked for");
+  assert.match(src, /house-floors\.json[^\n]*\.\.\.FLOORS_HERE/);
 });

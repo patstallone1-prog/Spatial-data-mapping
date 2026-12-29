@@ -139,7 +139,31 @@ def wire() -> dict:
         mel.set_material_instance_parent(mi, master)
         lib.save_loaded_asset(mi, only_if_is_dirty=False)
         moved.append(name)
-    return {"wire_materials": len(tiles), "pictures": sorted(pictures), "moved": moved}
+    # A fence that went in before the looks were shared wears its own import's material: 131 of the city's 145 were posts
+    # and a rail with nothing between (2026-12-29). They take the look the courts' wire has.
+    looks = [p for p in lib.list_assets(folder, recursive=False) if own_wire(p.rsplit("/", 1)[1].split(".")[0])]
+    if not looks:
+        raise RuntimeError(f"no look of {surfaces.WIRE} to give the fences")
+    look, given = lib.load_asset(looks[0]), 0
+    for a in known.get_assets_by_path("/Game/KerbsideRuntime/Tiles", recursive=True):
+        if "/StaticMeshes/" not in str(a.package_name) or not surfaces.WIRE_SURFACE.match(str(a.asset_name)):
+            continue
+        mesh, new = a.get_asset(), False
+        for i, slot in enumerate(mesh.static_materials):
+            worn = slot.material_interface
+            if worn is None or (surfaces.WIRE_SURFACE.match(worn.get_name()) and worn.get_base_material().get_name() != surfaces.WIRE):
+                mesh.set_material(i, look)
+                new = True
+        if new:
+            if not lib.save_loaded_asset(mesh, only_if_is_dirty=False):
+                raise RuntimeError(f"{a.package_name} was not saved")
+            given += 1
+    return {"wire_materials": len(tiles), "pictures": sorted(pictures), "moved": moved, "look": looks[0], "fences_given_it": given}
+
+
+def own_wire(name: str) -> bool:
+    """A shared look made straight from the wire's master."""
+    return name.startswith("MI_KerbsideWire_")
 
 
 def flags() -> dict:

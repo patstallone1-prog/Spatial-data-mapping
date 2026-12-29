@@ -69,6 +69,7 @@ RULES = [
     (["tools/quixel_trees/**"], ["tests/test_quixel_trees.py", "tests/megascans_trees.test.mjs"]),
     # What the buildings hide, checked on the real page; the freeze report and Unreal's daylight.
     (["tools/dev/sight_check.js"], ["tests/sight.test.mjs"]),
+    (["tools/dev/stall_guard.mjs", "tools/dev/heavy_lock.mjs"], ["tests/stall_guard.test.mjs"]),
     (["tools/unreal/freezes.py", "tools/unreal/freeze_walk.txt", "tools/unreal/install_runtime.py",
       "tools/unreal/streaming_setup.py", "tools/unreal/build_hlods.py",
       "unreal/Plugins/KerbsideWorld/Source/**", "docs/day-look.mjs", "docs/city/clock.mjs"],
@@ -119,6 +120,7 @@ RULES = [
     (["tools/unreal/city_edge.mjs", "tools/unreal/city-tiles.json", "tools/unreal/export_tiles.mjs"], ["tests/unreal_city_edge.test.mjs"]),
     # The ground kept out of the houses with rooms, and the trees' line along the kerb.
     (["tools/unreal/house_ground.mjs", "tools/unreal/house_floors.py", "tools/unreal/house-floors.json", "tools/unreal/export_tiles.mjs"], ["tests/unreal_house_ground.test.mjs", "tests/test_unreal_house_floors.py"]),
+    (["tools/unreal/courts_up.py"], ["tests/test_courts_up.py"]),
     (["docs/property-fences.mjs", "src/smc/renderer/page/module/17-trees-a-trunk-limbs-and.js"], ["tests/court_gates.test.mjs"]),
     (["docs/sf-tree-placement.mjs", "src/smc/renderer/page/module/18-inside-the-parks-playgrounds-dog.js"], ["tests/tree_lines.test.mjs"]),
     (["tools/unreal/pavement_squares.mjs", "docs/walk-turns.mjs", "tools/unreal/export_tiles.mjs"], ["tests/unreal_pavement_squares.test.mjs", "tests/concrete_cracks.test.mjs"]),
