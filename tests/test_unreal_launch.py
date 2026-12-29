@@ -42,8 +42,19 @@ def test_launch_keeps_default_map_and_space_containing_paths(tmp_path, monkeypat
 def test_cache_overrides_preserve_spaces_without_double_quoting(tmp_path, monkeypatch):
     module = launcher(monkeypatch)
     cache = tmp_path / "External drive/Derived data"
-    assert module.cache_arguments(cache) == [f"-LocalDataCachePath={cache}",
-                                           f"-ZenDataPath={cache / 'Zen'}"]
+    assert module.cache_arguments(cache, tmp_path) == [f"-LocalDataCachePath={cache}",
+                                                     f"-ZenDataPath={cache / 'Zen'}"]
+
+
+def test_the_game_reads_the_models_the_importers_built(tmp_path, monkeypatch):
+    module = launcher(monkeypatch)
+    cache, drive, shared = tmp_path / "ddc", tmp_path / "drive/zen", tmp_path / module.SHARED_ZEN
+    for folder in (cache, drive, shared.parent):
+        folder.mkdir(parents=True)
+    shared.symlink_to(drive)
+    assert module.zen_data(cache, tmp_path) == shared        # (the link, not what it leads to)
+    drive.rmdir()                                            # the drive is gone: never a store on the Mac's own disk
+    assert module.zen_data(cache, tmp_path) == cache / "Zen"
 
 
 def test_missing_external_volume_cannot_fill_internal_disk(monkeypatch):

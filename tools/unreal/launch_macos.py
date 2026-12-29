@@ -32,14 +32,32 @@ def play_arguments(project: Path) -> list[str]:
     return [f"-CustomConfig={PLAY}"] if (project.parent / "Config/Custom" / PLAY / "DefaultEngine.ini").is_file() else []
 
 
-def cache_arguments(cache: Path) -> list[str]:
+#: Where Unreal keeps built models when nobody names a place: the editor scripts that import the city write here.
+SHARED_ZEN = "Library/Application Support/Epic/UnrealEngine/Common/Zen/Data"
+
+
+def zen_data(cache: Path, home: Path | None = None) -> Path:
+    """The store of built models the game reads: the importers' own, if it stands on the same drive as the cache.
+
+    Until 29 December 2026 the game had one of its own (``cache``/Zen). Every import built the models into the one and the
+    game built them again into the other as it met them: 15 GB twice over, and work done while you walked that was done
+    already. Named as Unreal names it, link and all: its server takes another spelling for another store."""
+    shared = (home or Path.home()) / SHARED_ZEN
+    try:
+        together = shared.is_dir() and shared.resolve().stat().st_dev == cache.stat().st_dev
+    except OSError:
+        together = False
+    return shared if together else cache / "Zen"
+
+
+def cache_arguments(cache: Path, home: Path | None = None) -> list[str]:
     cache = cache.resolve()
     if cache.is_relative_to("/Volumes") and (
             len(cache.parts) < 4 or not Path(*cache.parts[:3]).is_mount()):
         raise ValueError("External cache volume is not mounted; refusing internal-disk fallback")
     # subprocess passes each argument intact. Embedded quotes would be quoted
     # twice by Unreal's macOS argv reconstruction and silently defeat the override.
-    return [f"-LocalDataCachePath={cache}", f"-ZenDataPath={cache / 'Zen'}"]
+    return [f"-LocalDataCachePath={cache}", f"-ZenDataPath={zen_data(cache, home)}"]
 
 
 def spent_reporters(listing: str, after_s: int = 120) -> list[int]:
