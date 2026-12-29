@@ -12,11 +12,13 @@ export function hardness({ act, d, speed = 0, gap = 9, contest = 0, tired = 0 })
   const far = act === "layup" || act === "turnlayup" ? 0.05 : clamp((d - 1.5) / 8.5, 0, 1) ** 1.15 * 0.72;
   return clamp((EASE[act] ?? 0.1) + far + clamp(1 - (gap - 0.5) / 1.5, 0, 1) * 0.2 + contest * 0.28 + (act === "layup" ? 0 : clamp(speed / 6, 0, 1) * 0.08) + tired * 0.12, 0, 1);
 }
+//: How much of a shot is simply being at the rim: 1 up to 1.3 m from its middle and in any lay-up, 0 from 3.2 m.
+export function atRim(act, d) { return act === "layup" || act === "turnlayup" ? 1 : clamp((3.2 - d) / 1.9, 0, 1); }
 //: The bar for a shot that hard by somebody that good (skill 0..1): the seconds it takes to fill to the
 //: middle of the green, half the green and half the yellow (in bar lengths; the bar is 0..1, the green
-//: about ``mid``).
-export function barFor(hard, skill = 0.5) {
-  return { secs: 0.92 - 0.44 * hard, mid: 0.78, green: 0.052 - 0.032 * hard + 0.018 * (skill - 0.5), yellow: 0.14 - 0.035 * hard };
+//: about ``mid``). At the rim (``rim``, atRim) both are far wider.
+export function barFor(hard, skill = 0.5, rim = 0) {
+  return { secs: 0.92 - 0.44 * hard, mid: 0.78, green: 0.052 - 0.032 * hard + 0.018 * (skill - 0.5) + 0.07 * rim, yellow: 0.14 - 0.035 * hard + 0.06 * rim };
 }
 //: Where the bar is ``t`` seconds after it began.
 export const barAt = (B, t) => (t / B.secs) * B.mid;
@@ -24,12 +26,12 @@ export const barAt = (B, t) => (t / B.secs) * B.mid;
 export function barColour(B, at) { const e = Math.abs(at - B.mid); if (e <= B.green) return 2; const y = (e - B.green) / B.yellow; return y >= 1 ? 0 : y < 0.35 ? 1 + (0.35 - y) / 0.35 * 0.6 : 1 - (y - 0.35) / 0.65; }
 export function zoneOf(B, at) { const e = Math.abs(at - B.mid); return e <= B.green ? "green" : e <= B.green + B.yellow ? "yellow" : "red"; }
 //: The odds of it going in, let go ``at`` on the bar: the best there is for that shot in the middle of the
-//: green, falling away through the yellow to next to nothing in the red.
-export function oddsOf(B, at, hard, skill = 0.5) {
-  const e = Math.abs(at - B.mid), top = clamp(1.02 - 0.3 * hard ** 1.6 + 0.06 * (skill - 0.5), 0.55, 0.99);
-  if (e <= B.green) return top * (1 - 0.1 * (e / B.green) ** 2);
-  const y = (e - B.green) / B.yellow, edge = 0.62 - 0.36 * hard + 0.2 * (skill - 0.5);
-  return y < 1 ? Math.max(0.03, edge * (1 - y) ** 1.25 + 0.03) : 0.03 * Math.max(0, 1 - (y - 1));
+//: green, falling away through the yellow to next to nothing in the red. At the rim (``rim``) the timing hardly
+//: counts: what keeps it out there is a hand in the way (``hand``: 0 nobody, 1 right on them and up with it).
+export function oddsOf(B, at, hard, skill = 0.5, rim = 0, hand = 0) {
+  const e = Math.abs(at - B.mid), top = clamp(1.02 - 0.3 * hard ** 1.6 + 0.06 * (skill - 0.5), 0.55, 0.99), y = (e - B.green) / B.yellow, edge = 0.66 - 0.36 * hard + 0.2 * (skill - 0.5);
+  const timed = e <= B.green ? top * (1 - 0.1 * (e / B.green) ** 2) : y < 1 ? Math.max(0.03, edge * (1 - y) ** 1.1 + 0.03) : 0.03 * Math.max(0, 1 - (y - 1));
+  return Math.max(timed, rim * (0.97 - 0.4 * hand) * (1 - 0.06 * clamp(y, 0, 1)));
 }
 //: How far off the middle a person that good lets go of a shot that hard (bar lengths; a bell).
 export function slipOf(B, hard, skill, rng) {
