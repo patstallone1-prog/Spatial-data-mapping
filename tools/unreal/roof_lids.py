@@ -1,9 +1,10 @@
 """The top ceilings of a city already imported, let down clear of the roofs over them (docs/176-roofs-joined.md).
 
-A house's top ceiling was one flat sheet 6 cm under its roof. Unreal's Nanite draws a shape to within about a pixel,
-which from above is more than 6 cm, so the pale ceiling came through the roof in wedges. The page now hangs it lower
-(module 25 plainRoomsFor, module 26, docs/inferred-interiors/renderer.mjs); this does the same to the rooms' meshes
-that are in, with no new export. Model files alone are changed: no actor, no map.
+A house's top ceiling lay in its roof or just under it: a house with simple rooms had one flat sheet 6 cm below, a
+house with full rooms a slab 15 cm thick whose upper face was at the roof's own height. From above the pale ceiling came
+through in wedges. The page now keeps it lower (modules 25 and 26, docs/inferred-interiors/renderer.mjs); this does the
+same to the rooms' meshes that are in, with no new export: a sheet goes down, a slab gets thin from above, so that no
+ceiling looks different from its room. Model files alone are changed: no actor, no map.
 
 In the editor, headless: ``KERBSIDE_LIDS`` (tiles, "-7:-3;-8:-2", or "all") in ``KERBSIDE_CITY``. ``KERBSIDE_LIDS_KEEP``:
 a folder each file is copied to before it is changed. Done again, it finds none: a lid let down is written in the keep
@@ -18,6 +19,8 @@ from pathlib import Path
 
 #: How far a lid is let down (cm); it hung 6 cm under the roof.
 DOWN_CM = 15.0
+#: A full room's ceiling slab is this thick (cm; a sub-floor is 14.5), and this much of it is left.
+SLAB_CM, LEFT_CM = (14.8, 15.3), 1.0
 #: A ceiling is this large at least (m2).
 LEAST_M2 = 1.5
 #: The page's ceiling paints (module 25 CEILING_NEUTRALS and ceilingMaterial), as they come in a mesh's vertex colours.
@@ -32,9 +35,22 @@ def ceiling_paint(colour) -> bool:
     return any(all(abs(a - b) <= 0.012 for a, b in zip(colour[:3], linear(p), strict=True)) for p in PAINTS)
 
 
-def lids(sheets: list[dict]) -> list[int]:
-    """Which of a mesh's level sheets are top ceilings. A sheet: {m2, colour, top (nothing level lies over it in the mesh)}."""
-    return [i for i, s in enumerate(sheets) if s["top"] and s["m2"] >= LEAST_M2 and ceiling_paint(s["colour"])]
+def lids(sheets: list[dict]) -> list[tuple[int, float]]:
+    """Which of a mesh's level sheets are top ceilings, and how far down each goes: [(number, cm)].
+
+    A sheet: {z (cm), m2, colour, at (the middle of its outline's box, cm), top (nothing level lies over it in the mesh)}."""
+    out = []
+    for i, s in enumerate(sheets):
+        if not s["top"] or s["m2"] < LEAST_M2:
+            continue
+        under = [s["z"] - q["z"] for q in sheets if SLAB_CM[0] <= s["z"] - q["z"] <= SLAB_CM[1]
+                 and abs(q["m2"] - s["m2"]) <= 0.02 * s["m2"] and max(abs(a - b) for a, b in zip(q["at"], s["at"], strict=True)) <= 2.0
+                 and max(abs(a - b) for a, b in zip(q["colour"][:3], s["colour"][:3], strict=True)) <= 0.012]
+        if under:
+            out.append((i, round(under[0] - LEFT_CM, 2)))
+        elif ceiling_paint(s["colour"]):
+            out.append((i, DOWN_CM))
+    return out
 
 
 # ---- in the editor ------------------------------------------------------------------------
@@ -58,7 +74,7 @@ def run(city: str, tiles: set[str] | None, keep: str | None, count: bool = False
     done = set(json.loads(listed.read_text())) if listed and listed.exists() else set()
     found = [a for a in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path(base, recursive=True)
              if "/StaticMeshes/" in str(a.package_name) and str(a.asset_name).startswith("room_structure")]
-    said = {"meshes": 0, "changed": 0, "lids": 0, "m2": 0, "already": 0}
+    said = {"meshes": 0, "changed": 0, "lids": 0, "slabs": 0, "m2": 0, "already": 0}
     for n, data in enumerate(sorted(found, key=lambda a: str(a.package_name))):
         path = str(data.package_name)
         tile = path[len(base) + 1:].split("/")[0]
@@ -69,11 +85,12 @@ def run(city: str, tiles: set[str] | None, keep: str | None, count: bool = False
             said["already"] += 1
             continue
         mesh = lib.load_asset(path)
-        m2, _, top, colours = cuts.levels(mesh, LEAST_M2)
-        which = lids([{"m2": m2[i], "top": top[i], "colour": (colours[i].r, colours[i].g, colours[i].b)} for i in range(len(m2))])
+        m2, heights, top, colours, middles = cuts.levels(mesh, LEAST_M2)
+        which = lids([{"z": heights[i], "at": (middles[i].x, middles[i].y), "m2": m2[i], "top": top[i], "colour": (colours[i].r, colours[i].g, colours[i].b)} for i in range(len(m2))])
         if which:
             said["lids"] += len(which)
-            said["m2"] += round(sum(m2[i] for i in which))
+            said["slabs"] += sum(cm != DOWN_CM for _, cm in which)
+            said["m2"] += round(sum(m2[i] for i, _ in which))
             if not count:
                 if keep:
                     was = Path(unreal.SystemLibrary.get_system_path(mesh))
@@ -82,7 +99,7 @@ def run(city: str, tiles: set[str] | None, keep: str | None, count: bool = False
                     if not kept.exists():
                         shutil.copy2(was, kept)
                 before = kept_as_it_was(mesh)
-                if not cuts.let_down(mesh, LEAST_M2, which, DOWN_CM):
+                if not cuts.let_down(mesh, LEAST_M2, [i for i, _ in which], [cm for _, cm in which]):
                     raise RuntimeError(f"{path}: its ceiling did not move")
                 if kept_as_it_was(mesh) != before:
                     raise RuntimeError(f"{path}: its slots or its light shape changed; not saved")

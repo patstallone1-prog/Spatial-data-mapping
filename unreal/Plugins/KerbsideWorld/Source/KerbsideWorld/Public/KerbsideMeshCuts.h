@@ -24,13 +24,13 @@ public:
     static void Solids(UStaticMesh* Mesh, float Least, float Most, TArray<FVector>& OutCorners, TArray<int32>& OutCounts);
 
     /** The level sheets of ``Mesh`` of ``LeastM2`` or more (floors, ceilings: triangles all at one height that share corners):
-     *  each one's square metres, height (cm), whether nothing level in the mesh lies over it, and its colour. */
+     *  each one's square metres, height (cm), whether nothing level in the mesh lies over it, its colour, and the middle of its outline's box. */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Import")
-    static void Levels(UStaticMesh* Mesh, float LeastM2, TArray<float>& OutM2, TArray<float>& OutHeights, TArray<bool>& OutTop, TArray<FLinearColor>& OutColours);
+    static void Levels(UStaticMesh* Mesh, float LeastM2, TArray<float>& OutM2, TArray<float>& OutHeights, TArray<bool>& OutTop, TArray<FLinearColor>& OutColours, TArray<FVector2D>& OutMiddles);
 
-    /** Those of them (by their numbers in ``Levels`` with the same ``LeastM2``) let down by ``Cm``, and the mesh built again: how many corners moved. */
+    /** Those of them (by their numbers in ``Levels`` with the same ``LeastM2``) each let down by its ``Cm`` with every corner that stands where one of its own does (a slab's sides), and the mesh built again: how many corners moved. */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Import")
-    static int32 LetDown(UStaticMesh* Mesh, float LeastM2, const TArray<int32>& Which, float Cm);
+    static int32 LetDown(UStaticMesh* Mesh, float LeastM2, const TArray<int32>& Which, const TArray<float>& Cm);
 
     /** Whether a point is in such a box. Pure. */
     static bool Holds(const FVector& Middle, const FVector& Half, float Turn, const FVector& Point);

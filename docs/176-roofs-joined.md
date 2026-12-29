@@ -21,9 +21,12 @@ walls do, and leaves out a storey that has no height left. 453 homes and shops a
 
 ## White wedges on the roofs in Unreal (2026-12-28)
 
-From the air, pale wedges lay on many roofs. They were the top storey's ceiling: one flat sheet 6 cm under the
-roof, exactly level with it in every house measured (124 of 124 in two areas). Nanite draws a shape to within about
-a pixel, and from above a pixel is more than 6 cm, so which of the two was in front changed from triangle to
-triangle. The page now hangs that ceiling 21 cm under the roof (`ROOF_OVER_CEILING_M`, modules 25 and 26), and
-`tools/unreal/roof_lids.py` lets the ones already in a city down by the same 15 cm in place, known by the page's
-own ceiling paints and by having nothing over them. The dark weathering on the roofs is meant and stays.
+From the air, pale wedges lay on many roofs. They were the top storey's ceilings. In a house with full rooms the
+ceiling is a slab 15 cm thick, and its upper face lay at the roof's own height; in a house with simple rooms it is one
+flat sheet 6 cm under the roof, less than a pixel from above, which is as close as Nanite draws a shape. Which of the
+two was in front changed from triangle to triangle. The page now keeps them apart: the simple ceiling hangs 21 cm
+under the roof (`ROOF_OVER_CEILING_M`, modules 25 and 26) and the top slab is 1 cm thick (`TOP_CEILING_M`,
+`docs/inferred-interiors/renderer.mjs`), so no room looks different from inside. `tools/unreal/roof_lids.py` does the
+same in place to the rooms already in a city. It knows a simple ceiling by the page's own paints and a slab by its
+thickness, and takes only those with nothing over them in their model. Measured in three areas, it finds every ceiling
+within 10 cm of a roof (179) and leaves none. The dark weathering on the roofs is meant and stays.
