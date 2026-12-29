@@ -89,7 +89,10 @@ test("the GLK's own covers at the back are as red as the lamps put over them", {
     const node = g.nodes.find((n) => g.meshes[n.mesh] === mesh), read = (a, i) => { const v = g.bufferViews[a.bufferView], n = a.type === "VEC4" ? 4 : 3, o = start + (v.byteOffset || 0) + (a.byteOffset || 0) + i * (v.byteStride || n * 4); return [0, 1, 2].map((k) => b.readFloatLE(o + k * 4)); };
     const at = g.accessors[p.attributes.POSITION], colour = g.accessors[p.attributes.COLOR_0];
     if (at.componentType !== 5126 || colour.componentType !== 5126) continue;
-    for (let i = 0; i < at.count; i += 1) {
+    // (The corners drawn: parts cut out of one another share their corners' list.)
+    const ix = g.accessors[p.indices], view = g.bufferViews[ix.bufferView], from = start + (view.byteOffset || 0) + (ix.byteOffset || 0);
+    const drawn = new Set(Array.from({ length: ix.count }, (_, k) => (ix.componentType === 5125 ? b.readUInt32LE(from + k * 4) : b.readUInt16LE(from + k * 2))));
+    for (const i of drawn) {
       const q = read(at, i).map((v, k) => v * (node.scale?.[k] ?? 1) + (node.translation?.[k] ?? 0)), c = read(colour, i);
       if (q[2] < 1.7 || Math.abs(Math.abs(q[0]) - 0.713) > 0.14 || Math.abs(q[1] - 0.93) > 0.13) continue;
       if (c[0] > 3 * Math.max(c[1], c[2])) red += 1; else clear += 1;
