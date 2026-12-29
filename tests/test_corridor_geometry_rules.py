@@ -1034,7 +1034,8 @@ def test_a_tree_pit_needs_pavement_under_the_tree_not_near_it() -> None:
     assert "pavedGrid.set(key, top)" in stamp, "the pavement's height is not recorded"
     assert "const PAVED_CELL = 1.5;" in js
     # And the pit sits on the pavement it is cut into, whatever that pavement's kerb height is.
-    assert "const top = pavementTopAt(tx, tz);" in js
+    # (Walk built out over the road has its own heights: asked only where the tree stands on such a bulge.)
+    assert "const bulge = onWalkBulge(tx, tz), top = pavementTopAt(tx, tz) ?? (bulge ? pavementSurfaceAt(tx, tz, walkBulgeGrid) : undefined);" in js
     # No pavement square under it: an opening of its own if the ground there is hard, none on grass.
     assert "if (top === undefined) { hardOpening(tree, tx, tz); continue; }" in js
     assert "top + PIT_LIFT_M" in js
