@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CLEAR_PATH, blockSides, clearPathFlags, kerbBulge, lineUp } from "../docs/sf-tree-placement.mjs";
 
+const dir = new URL("../src/smc/renderer/page/module/", import.meta.url), of = (n) => readFileSync(new URL(readdirSync(dir).find((f) => f.startsWith(n)), dir), "utf8");
 const row = (id, s, d, room = 3.6, w = 1.2192) => ({ id, s, d, w, l: w, room });
 
 test("a row takes the distance most of it stands at, and one opening", () => {
@@ -55,7 +56,6 @@ test("where the walk is built out into the road its trees are set back from the 
 });
 
 test("a tree steps out only on a strip the corner's outline has left standing", () => {
-  const dir = new URL("../src/smc/renderer/page/module/", import.meta.url), of = (n) => readFileSync(new URL(readdirSync(dir).find((f) => f.startsWith(n)), dir), "utf8");
   assert.match(of("18-"), /const onWalkBulge = [^\n]*!walkCutAway\(x, z\)/);
   assert.match(of("19-"), /walkCutAway = streetGroundCleared = /);
   assert.match(of("08-"), /let walkCutAway = \(\) => false;/);
