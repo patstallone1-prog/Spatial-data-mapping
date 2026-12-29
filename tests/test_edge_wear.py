@@ -99,7 +99,7 @@ def test_only_the_strips_asked_for_lose_their_light_shape(monkeypatch):
 
     base, saved = "/Game/T", []
     a, b, other, wall = meshes = [Mesh() for _ in range(4)]
-    paths = dict(zip((f"{base}/tile_-6_-2_edges_1226/a.a", f"{base}/tile_-6_-2_edges_1226/b.b", f"{base}/tile_-7_-3_edges_1226/c.c", f"{base}/tile_-6_-2/wall.wall"), meshes))
+    paths = dict(zip((f"{base}/tile_-6_-2_edges_1226/a.a", f"{base}/tile_-6_-2_edges_1226/b.b", f"{base}/tile_-7_-3_edges_1226/c.c", f"{base}/tile_-6_-2/wall.wall"), meshes, strict=True))
     lib = types.SimpleNamespace(list_assets=lambda b, recursive: list(paths), load_asset=paths.__getitem__, save_loaded_asset=lambda m, only_if_is_dirty: saved.append(m) or True)
     monkeypatch.setattr(edge_wear_setup, "unreal", types.SimpleNamespace(StaticMesh=Mesh, EditorAssetLibrary=lib,
                         KerbsideWorldLibrary=types.SimpleNamespace(leave_out_light_shape=leave_out), get_editor_subsystem=lambda which: None))
