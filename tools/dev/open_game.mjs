@@ -35,8 +35,9 @@ export function leavesNothing(text) {
 }
 //: May this tour be taken by the game that is open?
 export function fits(game, key) { return Boolean(game && game.key === key && game.clean && game.tours < MOST_TOURS); }
-//: Is anybody else waiting for the lock?
+//: Is anybody else waiting for the lock? (KERBSIDE_STAY=1 or 0: said by whoever runs several in one turn.)
 export function othersWait(dir = `${lockPath()}.queue`) {
+  if (process.env.KERBSIDE_STAY) return process.env.KERBSIDE_STAY === "1";
   try { return fs.readdirSync(dir).some((n) => alive(Number(n.split("-")[1]))); } catch { return false; }
 }
 //: A job that is photos alone (look.sh, and nothing that builds, imports or saves): the open game may stay for it.
