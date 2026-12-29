@@ -65,7 +65,7 @@ export const CAR_MODELS = {
   frontier: { kind: "pickup", dims: [2.268, 2.07, 5.228], registrations: 5923, title: "Nissan Frontier" },
   // Every delivery van (2026-11-27: "a simple but realistic white truck", for the kit's toy-like
   // vans and trucks): the Opel Movano's body, sold here as the Ram ProMaster high roof.
-  promaster: { kind: "delivery_van", dims: [2.493, 2.55, 6.364], registrations: null, title: "Ram ProMaster high roof" },
+  promaster: { kind: "delivery_van", dims: [2.493, 2.55, 6.178], registrations: null, title: "Ram ProMaster high roof" },
   // The ambulance (2026-11-28: "import an ambulance"): a Ford E-series cutaway with a type III
   // modular box, as San Francisco's private and fire-department ambulances are.
   e450: { kind: "ambulance", dims: [2.584, 2.665, 7.0], registrations: null, title: "Ford E-450 type III ambulance" },
@@ -669,6 +669,13 @@ export function wheelRig(parts) {
       discs = discs.map((d) => (d.radius > r * 1.15 ? { ...d, cy: d.cy - d.radius + r, radius: r } : d));
     }
   }
+  // The two wheels of an axle are as wide as each other: a foot with corners down one edge alone read
+  // the box truck's front left as its rim, and its tyre stood still round it.
+  discs = discs.map((d) => {
+    const twin = discs.find((o) => Math.sign(o.x0 + o.x1) !== Math.sign(d.x0 + d.x1) && Math.abs(o.cz - d.cz) < 0.2);
+    // (And on one line: where it goes by the better foot of the two.)
+    return twin ? { ...d, x0: Math.min(d.x0, -twin.x1), x1: Math.max(d.x1, -twin.x0), cz: twin.x1 - twin.x0 > (d.x1 - d.x0) * 1.5 ? twin.cz : d.cz } : d;
+  });
   const zs = discs.map((d) => d.cz), mid = (Math.min(...zs) + Math.max(...zs)) / 2;
   const front = discs.filter((d) => d.cz < mid), rear = discs.filter((d) => d.cz >= mid);
   const mean = (list, key) => list.reduce((a, d) => a + d[key], 0) / Math.max(1, list.length);

@@ -37,8 +37,10 @@ test("the page's record of each car is the build's", () => {
     assert.equal(m.kind, r.kind, id);
     m.dims.forEach((d, i) => assert.ok(Math.abs(d - r.dims[i]) < 0.005, `${id} dims[${i}] ${d} vs ${r.dims[i]}`));
     assert.equal(m.registrations, r.popularity.registrations_2024, id);
-    // Its length the maker's (to 5 cm: the model's own mirrors and bumpers).
-    assert.ok(Math.abs(r.dims[2] - config.cars[id].dims[2]) < 0.05, `${id} length`);
+    // Its length the maker's (to 5 cm: the model's own mirrors and bumpers), or the one told: the
+    // van's body is the Movano's, shorter than the ProMaster it stands for (its back doors, standing
+    // off it, made up the difference).
+    assert.ok(Math.abs(r.dims[2] - (config.cars[id].drawn_length_m ?? config.cars[id].dims[2])) < 0.05, `${id} length`);
     assert.match(r.source.url, /^https:\/\/www\.cgtrader\.com\//);
     assert.match(r.source.licence, /Royalty Free/);
   }

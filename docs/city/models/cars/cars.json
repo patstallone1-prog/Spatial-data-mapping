@@ -271,7 +271,7 @@
    "lods": {
     "full": {
      "file": "promaster-full.glb",
-     "bytes": 817040,
+     "bytes": 814396,
      "triangles": 90551,
      "parts": {
       "glass": 4999,
@@ -285,29 +285,29 @@
     },
     "npc": {
      "file": "promaster-npc.glb",
-     "bytes": 159404,
-     "triangles": 12955,
+     "bytes": 158052,
+     "triangles": 12904,
      "parts": {
-      "glass": 899,
-      "trim": 4578,
-      "tyre": 1180,
-      "metal": 1313,
-      "body": 4985
+      "glass": 897,
+      "trim": 4547,
+      "tyre": 1186,
+      "metal": 1279,
+      "body": 4995
      }
     },
     "mid": {
      "file": "promaster-mid.glb",
-     "bytes": 24896,
-     "triangles": 1632,
+     "bytes": 23852,
+     "triangles": 1570,
      "parts": {
-      "body": 1632
+      "body": 1570
      }
     }
    },
    "dims": [
     2.493,
     2.549,
-    6.364
+    6.178
    ]
   },
   "e450": {

@@ -129,11 +129,12 @@ def _place(x: float, y: float, z: float) -> str:
 
 
 def extras_text(model: dict) -> str:
-    """A car's wheels and number plates (car_wheels.mjs) as its settings' last members."""
+    """A car's wheels and number plates (car_wheels.mjs) as its settings' last members. A bicycle's
+    front wheel (`wheel_front`) does not steer: its fork is one with the frame."""
     out = ""
     if model.get("wheels"):
         out += ",Wheels=(" + ",".join(
-            f"(Part={_quote(name)},Hub={_place(x, y, z)},Radius={r * 100:.2f},bFront={'True' if 'front' in name else 'False'})"
+            f"(Part={_quote(name)},Hub={_place(x, y, z)},Radius={r * 100:.2f},bFront={'True' if name.startswith('wheel_front_') else 'False'})"
             for name, (x, y, z, r) in sorted(model["wheels"].items())) + ")"
     if model.get("plates"):
         out += ",Plates=(" + ",".join(_place(x, y, z) for x, y, z, _ in model["plates"]) + ")"
@@ -155,7 +156,11 @@ def parts_named(glb: Path) -> set[str]:
     with Path(glb).open("rb") as f:
         head = f.read(20)
         found = json.loads(f.read(int.from_bytes(head[12:16], "little")))
-    return {_plain(e.get("name", "")) for e in [*found.get("meshes", []), *found.get("nodes", [])]} | {_plain(Path(glb).stem)}
+    names = {_plain(e.get("name", "")) for e in [*found.get("meshes", []), *found.get("nodes", [])]}
+    # (The importer calls a file's only mesh by the file's name. A file of several has none so called:
+    # the Jeep's whole body of an earlier import, "jeep-full", was drawn with today's in one place, and
+    # the two came through each other in red and white.)
+    return names | {_plain(Path(glb).stem)} if len(found.get("meshes", [])) == 1 else names
 
 
 def _plain(name: str) -> str:
@@ -474,7 +479,19 @@ def import_model(entry: dict, parts: dict, paint) -> list[str]:
     return meshes
 
 
-def import_models(manifest: dict | None = None) -> dict:
+def meshes_there(entry: dict) -> list[str]:
+    """The asset paths of a model imported before, as import_model gives them; none is an error."""
+    named = parts_named(unpacked(Path(entry["source"])))
+    meshes = [unreal.EditorAssetLibrary.load_asset(p) for p in sorted(unreal.EditorAssetLibrary.list_assets(entry["folder"], recursive=True))
+              if _plain(str(p).rsplit("/", 1)[-1].split(".")[0]) in named]
+    meshes = [m.get_path_name() for m in meshes if isinstance(m, unreal.StaticMesh)]
+    if not meshes:
+        raise RuntimeError(f"{entry['model']} was never imported")
+    return meshes
+
+
+def import_models(manifest: dict | None = None, only: set[str] | None = None) -> dict:
+    """Every model's parts (with ``only``, those models' alone; the rest as they were imported)."""
     manifest = manifest or load_manifest()
     plan = import_plan(manifest)
     missing = missing_sources(plan)
@@ -484,7 +501,7 @@ def import_models(manifest: dict | None = None) -> dict:
     parts = {kind: ensure_lamp() if kind == "lamp" else ensure_part(kind, vertex) for kind in PARTS}
     models = []
     for entry in plan:
-        models.append({**entry, **extras_of(entry["source"]), "meshes": import_model(entry, parts, paint)})
+        models.append({**entry, **extras_of(entry["source"]), "meshes": import_model(entry, parts, paint) if not only or entry["model"] in only else meshes_there(entry)})
         unreal.log(f"Kerbside live city: {entry['model']} ({len(models[-1]['meshes'])} parts)")
     return {"models": models, "kinds": kind_models(manifest)}
 
@@ -538,8 +555,11 @@ def place_live_city(world_or_level=None, import_yaw: float | None = None, signal
 
 def main() -> None:
     import people_setup
-    people_setup.import_people()
-    done = import_models()
+    # (KERBSIDE_ONLY_MODELS=jeep,bike: those vehicles alone, the rest and the people as they are.)
+    only = {name for name in os.environ.get("KERBSIDE_ONLY_MODELS", "").split(",") if name}
+    if not only:
+        people_setup.import_people()
+    done = import_models(only=only)
     yaw = import_yaw_from_report(Path(unreal.Paths.project_saved_dir()))
     config = write_config(done["models"], done["kinds"], yaw)
     report = Path(unreal.Paths.project_saved_dir()) / "KerbsideValidation/live_city.json"

@@ -383,8 +383,9 @@ export function shutBackDoors(parts, { least_m = 0.03, seam_m = 0.004 } = {}) {
     const dz = off.length ? off[off.length >> 1] : 0, dx = side * seam_m - inner;
     if (dz < least_m) continue;
     ahead = Math.max(ahead, dz); across.push(dx);
-    // With each leaf what is on it: any part's islands behind the shell and within the leaf's outline.
-    const on = parts.flatMap((p) => (p === body ? panels : islandsOf(p))).filter((g) => g.lo[2] > edge && g.lo[0] >= lo[0] - 0.01 && g.hi[0] <= hi[0] + 0.01 && g.lo[1] >= lo[1] - 0.12 && g.hi[1] <= hi[1] + 0.02);
+    // With each leaf what is on it: any part's islands behind the shell with their middle on the leaf's half (the lock
+    // on the seam is on one) and no further out than the leaf.
+    const on = parts.flatMap((p) => (p === body ? panels : islandsOf(p))).filter((g) => g.lo[2] > edge && (g.lo[0] + g.hi[0]) / 2 * side > 0 && (g.lo[0] + g.hi[0]) / 2 * side <= outer && g.lo[1] >= lo[1] - 0.12 && g.hi[1] <= hi[1] + 0.02);
     for (const g of on) for (const i of g.ids) { g.part.pos[i * 3] += dx; g.part.pos[i * 3 + 2] -= dz; }
   }
   return ahead ? { ahead: +ahead.toFixed(3), across: across.map((d) => +d.toFixed(3)) } : null;
