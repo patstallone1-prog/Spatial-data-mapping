@@ -10,6 +10,7 @@ import { frameOf, loadDistrict } from "../server/live/district.mjs";
 import { DEFAULT_GROUND, readGround } from "../server/live/ground.mjs";
 import { askForJob, jobsNear, myJob, workplaces } from "../server/live/jobs.mjs";
 import { LivePlay } from "../server/live/play.mjs";
+import { openShops } from "../tools/unreal/shop_doors.mjs";
 import { workInUnreal } from "../server/live/serve.mjs";
 import { LiveCity } from "../server/live/sim.mjs";
 
@@ -19,8 +20,9 @@ function city() {
   const at = { ms: T0 }, w = new CityWorld(R, { now: T0 }); w.submit("me", "join", { name: "Sam" }); const p = w.player("me");
   const live = new LiveCity({ R, district: loadDistrict({ R, canon, cachePath: CACHE, area: BLOCKS, ground }), ground, now: () => at.ms, transit: false });
   const g0 = w.now, tick = () => { w.now = w.clock.after(g0, at.ms - T0); };
-  const play = (live.play = new LivePlay({ R, live, now: () => at.ms, random: () => 0.4, self: () => p, world: () => w, record: (id) => canon.place(id), home: () => ({ x: live.player.x, z: live.player.z, yaw: 0 }),
+  const play = (live.play = new LivePlay({ R, live, now: () => at.ms, random: () => 0.4, self: () => p, world: () => w, home: () => ({ x: live.player.x, z: live.player.z, yaw: 0 }),
     send: async (c, a = {}) => { p.x = play.at.x; p.z = play.at.z; tick(); const place = a.place?.id ? canon.arg(canon.place(a.place.id), a.place) : a.place; return w.submit("me", c, { ...a, ...(place ? { place } : {}) }); } }));
+  play.record = (id) => canon.place(id);
   const step = async (n = 1) => { for (let i = 0; i < n; i += 1) { live.step(at.ms); at.ms += 100; tick(); for (let k = 0; k < 6; k += 1) await null; } };
   const to = (q) => { Object.assign(play.at, { x: q.x, z: q.z }); Object.assign(live.player, { x: q.x, z: q.z }); };
   return { at, w, p, live, play, step, to, work: play.crime.work, prompt: () => play.snapshot().crime.prompt, r: () => play.act({ act: "r" }), said: () => play.notes.map((n) => n.text).join(" | ") };
@@ -62,10 +64,13 @@ test("a player's own shop is not on it, and one you may not have says why", asyn
   c.w.recordCheck = () => { throw new Error("the clerk job checks records"); }; const q = jobsNear(c.play)[0]; assert.equal(q.can, false); assert.equal(q.why, "The clerk job checks records"); assert.equal((await askForJob(c.play, q.id)).error, q.why);
 });
 test("with a trash bag on you, R shows the way to litter that wants picking up", async () => {
-  const c = city(); c.p.inventory.trash_bag = 1; let bin = null; for (const q of c.work.cansNear(1e5)) { if (!c.w.workDue(c.p, "litter", q.id)) continue; c.to({ x: q.x + 9, z: q.z }); c.work.lookedAt = -Infinity; await c.step(1); if (c.prompt()) continue; bin = c.work.found.find((s) => s.act === "litter"); if (bin) break; }
+  const c = city(); c.p.inventory.trash_bag = 1; c.w.workDue = (p, act) => act === "litter"; let bin = null; for (const q of c.work.cansNear(1e5)) { c.to({ x: q.x + 9, z: q.z }); c.work.lookedAt = -Infinity; await c.step(1); if (c.prompt()) continue; bin = c.work.found.find((s) => s.act === "litter"); if (bin) break; }
   assert.ok(bin); await c.r(); assert.match(c.said(), /litter to pick up \d+ m away/); const s = c.play.snapshot().work.shift; assert.equal(s.on, false); assert.equal(s.task, "Pick up the litter"); c.to({ x: s.x, z: s.z }); await c.step(5); assert.equal(c.prompt().word, "Pick up the litter"); assert.equal(c.prompt().how, "hold"); assert.equal(c.play.snapshot().work.shift, null);
 });
 test("R with nothing to do says why, once", async () => {
   const c = city(); c.to({ x: 1e5, z: 1e5 }); await c.step(5); assert.equal(c.prompt(), null); await c.r(); assert.match(c.said(), /Nothing to do right here\. .* is hiring: /); const n = c.play.notes.length; await c.r(); assert.equal(c.play.notes.length, n);
   assert.ok(workplaces(c.play).length);
+});
+test("the doors' list keeps only the shops that open, by building", () => {
+  assert.deepEqual(openShops([{ building: "a", kind: "shop", state: "opens", at: [1.234, 0, 5.678], into: [0, 1] }, { building: "b", kind: "shop", state: "no_way", at: [0, 0, 0], into: [0, 1] }, { building: "c", kind: "home", state: "opens", at: [0, 0, 0], into: [0, 1] }]), { a: [[1.23, 5.68, 0, 1]] });
 });
