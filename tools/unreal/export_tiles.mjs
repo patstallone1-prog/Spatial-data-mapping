@@ -52,6 +52,8 @@ import { writeGroundShapes } from "./ground_shapes.mjs";
 import { liftCrown } from "./tree_crowns.mjs";
 import { cutByFrames, CUT, gridOf, ownersOf, placeIn } from "./pavement_squares.mjs";
 import { windowAudit, windowSources } from "./window_audit.mjs";
+import { roomSolids } from "./room_solids.mjs";
+import { createCatalogue } from "../../docs/object-catalogue.mjs";
 import { cutDoorway, WALL, doorRow, doorState, frontLeaves, holdsYou, intoLeaf, splitLeaf, woodKey } from "./doors.mjs";
 import { cutGround, housesToClear, squaresOver } from "./house_ground.mjs";
 import { cutAtCityEdge } from "./city_edge.mjs";
@@ -618,6 +620,30 @@ function holdsUp(o, root) {
   const m = material_of(o);
   return !m?.transparent && !(m?.alphaTest > 0) && holdsYou(name || "interior", m?.emissiveIntensity > 0 && m?.emissive?.getHex?.() > 0);
 }
+//: What stands in a building's rooms as boxes (room_solids.mjs), from what is really exported of it: its rooms' ``group`` and
+//: its shell's walls. ``hung``: its doors. The catalogue says what is furniture one is stopped by, as on the page.
+let STOPS = null;
+function solidsOf(e, group, hung) {
+  const C = STOPS ||= createCatalogue(JSON.parse(readFileSync(resolve(ROOT, "docs/object-catalogue.json"), "utf8")));
+  const structure = [], furniture = [], v = new THREE_REAL.Vector3(), at = new THREE_REAL.Matrix4();
+  for (const root of [group, e.homeShell?.group]) root?.traverse((o) => {
+    if (!o.isMesh || !o.geometry?.getAttribute("position")) return;
+    let piece = null, skip = false;
+    for (let p = o; p && p !== root.parent; p = p.parent) { if (p.userData?.exportSkip) skip = true; const n = p.userData?.surface; if (typeof n === "string" && n.startsWith("furnishing:")) piece ||= n; }
+    if (skip) return;
+    const kind = piece && C.archetype(piece), into = piece ? (kind?.collision.source === "mesh" && kind.collision.blocks.includes("character") ? furniture : null) : holdsUp(o, root) ? structure : null;
+    if (!into) return;
+    o.updateWorldMatrix(true, false);
+    const pos = o.geometry.getAttribute("position"), index = o.geometry.index, n = index ? index.count : pos.count;
+    for (let i = 0, copies = o.isInstancedMesh ? o.count : 1; i < copies; i += 1) {
+      if (o.isInstancedMesh) { o.getMatrixAt(i, at); at.premultiply(o.matrixWorld); } else at.copy(o.matrixWorld);
+      for (let k = 0; k + 2 < n; k += 3) for (let c = 0; c < 3; c += 1) { v.fromBufferAttribute(pos, index ? index.getX(k + c) : k + c).applyMatrix4(at); into.push(v.x, v.y, v.z); }
+    }
+  });
+  const doors = (hung || []).filter((h) => h.kind !== "gate" && !h.door.atGrade).map(({ door }) => ({ x: door.cx, z: door.cz, y: e.exportRooms.floor, nx: door.nx, nz: door.nz })), first = doors[0];
+  const got = roomSolids({ structure, furniture, doors, yaw: first ? Math.atan2(first.nx, -first.nz) : 0 });
+  return got.boxes.length ? { yaw: got.yaw, boxes: got.boxes, ...(got.cleared ? { cleared: got.cleared } : {}) } : null;
+}
 await MeshoptSimplifier.ready;
 const ROOM_TRIANGLES = Number(process.env.KERBSIDE_ROOM_TRIANGLES || 12000);
 //: The city's own room for a shop the page fits none to: behind its door at the pavement, its
@@ -677,6 +703,7 @@ async function roomsByTile(R, plan, cut, written = async () => {}, { WAIT_S = 24
         stats.rooms += 1; here += 1; stats.shops_with_rooms += 1; stats.city_shops = (stats.city_shops || 0) + 1;
         e.exportRooms = { floor: city.floor, lights: city.lights };
         R.clearOfGarages?.(e, city.group);
+        e.exportSolids = solidsOf(e, city.group, plan.doors.get(String(e.way.osm_id)));
         cut(city.group, "room", tile);
       }
       if (e.exportBackdrop) {
@@ -692,6 +719,7 @@ async function roomsByTile(R, plan, cut, written = async () => {}, { WAIT_S = 24
         e.exportRooms = { floor: e.interior.floorY ?? e.floorY, lights: (e.interior.lights || []).filter(Boolean).map((l) => Array.from(l, (v) => +v.toFixed(2))) };
         // (Now every model is in: none of it through a garage's door.)
         stats.pieces_off_garages = (stats.pieces_off_garages || 0) + (R.clearOfGarages?.(e, e.interior.group) || 0);
+        e.exportSolids = solidsOf(e, e.interior.group, plan.doors.get(String(e.way.osm_id)));
         cut(e.interior.group, "room", tile);
       }
     }
@@ -1379,11 +1407,13 @@ async function main() {
   }
   let doorsCut = 0;
   async function writeDoors(key, glb, roomsGlb) {
-    const list = roomPlan?.byTile?.get(key) || [], doors = [], leaves = {}, rooms = {};
+    const list = roomPlan?.byTile?.get(key) || [], doors = [], leaves = {}, rooms = {}, solids = {};
     mkdirSync(resolve(OUT, "doors"), { recursive: true });
     for (const e of list) {
       const id = String(e.way.osm_id), R = e.exportRooms;
       if (R) rooms[id] = { floor: +Number(R.floor).toFixed(3), lights: R.lights };
+      if (R && e.exportSolids) solids[id] = e.exportSolids;
+      delete e.exportSolids;
       for (const [i, { door, kind, leaves: hung }] of (roomPlan.doors.get(id) || []).entries()) {
         const drawn = [];
         for (const l of hung) { const file = await writeLeaf(l); if (file) { leaves[l.key] = file; drawn.push(l); } }
@@ -1397,7 +1427,8 @@ async function main() {
     // rooms laid across it, a stair with no floor at its head -- stays shut, and says so.
     const states = settle(checkDoors({ rooms, doors }, glb, roomsGlb, catalogue));
     const text = JSON.stringify({ schema: "kerbside.doors/1", units: "glTF metres: x east, z south, y up; yaw degrees, x towards z",
-      basis: "the page's own doors (module 24): a leaf's frame has its hinge at nought, x along it; scale is along the leaf", leaves, rooms, doors });
+      basis: "the page's own doors (module 24): a leaf's frame has its hinge at nought, x along it; scale is along the leaf",
+      solids: "what stands in the rooms: boxes [x, y, z, wide, high, deep] about their middle, turned by yaw (radians, x towards z)", leaves, rooms, doors, stands: solids });
     const file = `doors/tile_${key.replace(":", "_")}.json`;
     writeFileSync(resolve(OUT, file), text);
     return { file, leaves: Object.values(leaves).map((l) => l.file), count: doors.length, states, sha256: createHash("sha256").update(text).digest("hex") };

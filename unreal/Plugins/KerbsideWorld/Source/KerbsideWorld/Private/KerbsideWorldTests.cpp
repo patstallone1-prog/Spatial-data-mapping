@@ -14,6 +14,7 @@
 #include "KerbsideGrass.h"
 #include "KerbsideHoops.h"
 #include "KerbsideLiveCity.h"
+#include "KerbsideRoomSolids.h"
 #include "KerbsidePlay.h"
 #include "KerbsideMeshCuts.h"
 #include "KerbsideShopFloor.h"
@@ -247,6 +248,15 @@ bool FKerbsideCollisionAcceptance::RunTest(const FString& Parameters)
     TestTrue(TEXT("Upstairs with you, on your storey"), AKerbsideLiveCity::FindRoomFloor(World, House, &Soil, 347.f, Floor) && FMath::IsNearlyEqual(Floor, 345.f, 1.f));
     TestTrue(TEXT("With no soil under the house, on your storey"), AKerbsideLiveCity::FindRoomFloor(World, House, nullptr, 44.f, Floor) && FMath::IsNearlyEqual(Floor, 45.f, 1.f));
     TestFalse(TEXT("Outside there is no floor"), AKerbsideLiveCity::FindRoomFloor(World, House + FVector2D(300.0, 0.0), &Soil, 0.f, Floor));
+    // A counter in a turned shop: it stops a walker, and neither the eye nor what is over it.
+    AKerbsideRoomSolids* Rooms = World->SpawnActor<AKerbsideRoomSolids>();
+    TestEqual(TEXT("One box"), Rooms->AddBuilding({ 12000.f, 0.f, 50.f, 300.f, 60.f, 100.f }, 30.f), 1);
+    const auto Stops = [&](double X, double Y, double Up, ECollisionChannel On)
+    { return World->OverlapBlockingTestByChannel(FVector(12000.0 + X, Y, Up), FQuat::Identity, On, FCollisionShape::MakeCapsule(24.f, 87.5f)); };
+    TestTrue(TEXT("A walker is stopped by a counter"), Stops(0.0, 0.0, 90.0, ECC_Pawn) && Stops(110.0, 64.0, 90.0, ECC_Pawn));
+    TestFalse(TEXT("But not beside it"), Stops(110.0, -64.0, 90.0, ECC_Pawn));
+    TestFalse(TEXT("Nor on the floor above"), Stops(0.0, 0.0, 400.0, ECC_Pawn));
+    TestFalse(TEXT("It is not seen or aimed at"), Stops(0.0, 0.0, 90.0, ECC_Visibility) || Stops(0.0, 0.0, 90.0, ECC_Camera));
     TestTrue(TEXT("The street at your chest is"), AKerbsideWalker::StreetOver(World, Feet, Z) && FMath::IsNearlyEqual(Z, 140.f, 1.f));
     World->EndPlay(EEndPlayReason::Quit);
     GEngine->DestroyWorldContext(World);
