@@ -24,11 +24,14 @@ FOLDER = "/Game/KerbsideRuntime/FarCity"
 LABEL = "Kerbside far city"
 #: The Water plugin's own sea for far off.
 SEA_MATERIAL = "/Water/Materials/WaterSurface/Water_FarMesh"
-MADE, MADE_TAG = "2", "KerbsideMade"
+MADE, MADE_TAG = "3", "KerbsideMade"
 #: The far parks and yards are one green of the page's in the pieces' corners, brighter than any lawn here: drawn as the flat
 #: lawns of the built squares are (docs/191), which they meet at the edge of the city.
 GRASS_SHAPE = json.loads((Path(__file__).resolve().parent / "grass_shape.json").read_text())
 FAR_LAWN = tuple(round(m * s * GRASS_SHAPE["in_unreal"], 4) for m, s in zip(GRASS_SHAPE["lawn_mean"], GRASS_SHAPE["lawn_share"], strict=True))
+#: A far house's paint. The pieces hold it linear, and it comes to the material taken for sRGB and made linear once
+#: more: light blue walls stood deep blue and most of the rest near black (seen 2026-12-29 from Moscone's courts). Undone.
+FAR_HOUSE = "float3 K = saturate(C.rgb); return lerp(1.055 * pow(max(K, 0.0031308), 1.0 / 2.4) - 0.055, 12.92 * K, step(K, 0.0031308));"
 FAR_PLAIN = "return C.g > 1.5 * max(C.r, C.b) ? float3(%s, %s, %s) : C.rgb;" % FAR_LAWN
 
 
@@ -71,6 +74,7 @@ def ensure_material(kind: str, folder: Path):
     found = _load(path)
     if found and unreal.EditorAssetLibrary.get_metadata_tag(found, MADE_TAG) == MADE:
         return found
+    import skins  # noqa: PLC0415 (needs the editor's unreal)
     mel = unreal.MaterialEditingLibrary
     if found:
         mel.delete_all_material_expressions(found)
@@ -86,10 +90,10 @@ def ensure_material(kind: str, folder: Path):
             raise RuntimeError("Kerbside far city: the houses' picture did not come in")
         picture = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -700, 250)
         picture.set_editor_property("texture", texture)
+        paint = skins.custom(mat, FAR_HOUSE, ["C"], returns="3", at=(-560, 0), description="Kerbside far houses' paint")
         source = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -350, 100)
-        joined += [mel.connect_material_expressions(colour, "", source, "A"), mel.connect_material_expressions(picture, "RGB", source, "B")]
+        joined += [mel.connect_material_expressions(colour, "", paint, "C"), mel.connect_material_expressions(paint, "", source, "A"), mel.connect_material_expressions(picture, "RGB", source, "B")]
     if kind == "far_plain":
-        import skins  # noqa: PLC0415 (needs the editor's unreal)
         source = skins.custom(mat, FAR_PLAIN, ["C"], returns="3", at=(-350, 0), description="Kerbside far lawns")
         joined.append(mel.connect_material_expressions(colour, "", source, "C"))
     rough = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -350, 350)
