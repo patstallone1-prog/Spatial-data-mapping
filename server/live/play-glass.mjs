@@ -37,7 +37,7 @@ export class LiveGlass {
   constructor(crime, { panes = null, mechanics = null } = {}) {
     Object.assign(this, { crime, play: crime.play, R: crime.R, throws: [], fresh: new Map(), had: new Map(), taken: new Set(), seen: new Set(), tired: new Map() });
     try { this.panes = panes || readPanes(); } catch (error) { this.play.log(`no panes to break: ${error.message}`); this.panes = readPanes(null, { schema: "kerbside.panes/1", fields: [], panes: [] }); }
-    this.M = mechanics || createMechanics(JSON.parse(readFileSync(CATALOGUE, "utf8")));
+    const catalogue = JSON.parse(readFileSync(CATALOGUE, "utf8")); this.M = mechanics || createMechanics(catalogue); this.forms = catalogue.mechanics?.forms || {};
   }
   //: The world's own record of a pane, with what was done since it was last read.
   of(id) { return this.had.has(id) ? this.had.get(id) : this.play.world()?.panes?.get(id) || null; }

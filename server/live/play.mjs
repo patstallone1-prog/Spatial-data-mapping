@@ -43,6 +43,7 @@ import { THREE, boxesOf } from "./boxes.mjs";
 import { phoneOf, press, routesTo } from "./phone.mjs";
 import { ShopRoom, modelled } from "./shop-room.mjs";
 import { bus } from "../../docs/city/crime.mjs";
+import { MISS, swing } from "./play-blows.mjs";
 import { LiveCrime } from "./play-crime.mjs";
 
 const HERE = fileURLToPath(new URL("../../docs/city/", import.meta.url));
@@ -360,7 +361,7 @@ export class LivePlay {
   async act(body) {
     switch (body.act) {
       case "pick": return this.pick(String(body.id));
-      case "punch": return this.punch();
+      case "punch": return swing(this);
       case "car": return this.takeCar(body);
       case "out": this.car.vehicle = null; this.car.plate = null; return { ok: true };
       case "ride": return this.ride(body);
@@ -467,7 +468,7 @@ export class LivePlay {
     return m ? { set: "medic", who: { ...m.person, id: m.person?.id || m.id }, at: m } : null;
   }
   witnesses(x, z, but = null) { return Math.min(5, this.people.filter((q) => q.id !== but && !q.down && seesIt(this.R, q, { x, z }, { range_m: this.R.damage.witness_reach_m, blocked: (...a) => this.sight(...a) })).length); }
-  //: X, empty-handed: whoever is in front of you, within reach. The blow lands as the fist gets there.
+  //: X (play-blows.mjs swing): whoever is in front of you, within reach. The blow lands as the fist gets there.
   async punch(them = null) {
     if (this.hold || this.car.active || this.courtroom.active) return { ok: false, error: "not now" };
     const at = this.at, fx = -Math.sin(at.yaw), fz = -Math.cos(at.yaw);
@@ -476,7 +477,7 @@ export class LivePlay {
       const dx = q.x - at.x, dz = q.z - at.z, d = Math.hypot(dx, dz);
       if (d < bd && !q.down && (dx * fx + dz * fz) / Math.max(d, 0.01) > 0.5) { best = q; bd = d; }
     }
-    if (!best) { this.bar.did("swing", at); return { ok: true, missed: true }; }
+    if (!best) { this.sounds.hear(MISS, at, { db: -4 }); this.bar.did("swing", at); return { ok: true, missed: true }; }
     const q = best, L = Math.max(bd, 0.05), dx = (q.x - at.x) / L, dz = (q.z - at.z) / L;
     await new Promise((r) => setTimeout(r, 260));
     this.sounds.hear("punch", q);
