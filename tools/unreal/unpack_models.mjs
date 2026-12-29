@@ -18,7 +18,7 @@
 // A bicycle's six parts are put together (bike_parts.mjs): the page places each about its own pivot.
 //
 // Each is written to <out dir>/<its file name>, skipped when that is newer than its source and
-// than these scripts.
+// than these scripts and the page's vehicles.mjs, which finds the wheels.
 // Prints one JSON line: {written, kept}.
 
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -45,7 +45,7 @@ await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder });
 const done = { written: 0, kept: 0 };
 const here = fileURLToPath(import.meta.url);
-const mine = Math.max(...[here, resolve(here, "../car_wheels.mjs"), resolve(here, "../car_lenses.mjs"), resolve(here, "../car_wells.mjs"), resolve(here, "../car_lamps.mjs"), resolve(here, "../bike_parts.mjs")].map((f) => statSync(f).mtimeMs));
+const mine = Math.max(...[here, resolve(here, "../car_wheels.mjs"), resolve(here, "../car_lenses.mjs"), resolve(here, "../car_wells.mjs"), resolve(here, "../car_lamps.mjs"), resolve(here, "../bike_parts.mjs"), resolve(here, "../../../docs/city/vehicles.mjs")].map((f) => statSync(f).mtimeMs));
 //: Which model each file is, and its size (live_models.json).
 const known = new Map(Object.entries(JSON.parse(readFileSync(resolve(here, "../live_models.json"), "utf8")).models).map(([id, m]) => [basename(m.file), { id, dims: m.dims }]));
 

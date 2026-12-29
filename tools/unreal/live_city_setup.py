@@ -431,7 +431,7 @@ UNPACKED = ROOT / "build/unreal-models"
 
 
 #: What an unpacked copy is made by: one older than any of these is of an earlier making.
-UNPACKED_BY = ("unpack_models.mjs", "car_wheels.mjs", "car_lenses.mjs", "car_wells.mjs", "car_lamps.mjs")
+UNPACKED_BY = ("unpack_models.mjs", "car_wheels.mjs", "car_lenses.mjs", "car_wells.mjs", "car_lamps.mjs", "bike_parts.mjs", "../../docs/city/vehicles.mjs")
 
 
 def unpacked(source: Path) -> Path:
