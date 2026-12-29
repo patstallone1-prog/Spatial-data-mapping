@@ -71,7 +71,7 @@ export async function askForJob(play, id) {
   if (run(play, q)) return { ok: false, error: "Somebody runs this place and is not taking anybody on." };
   const j = told(play, q), p = play.self(); if (!j.can) return { ok: false, error: j.why };
   if (p.clocked && j.mine) return { ok: false, error: "You are at work here already." };
-  const here = String(play.shopping?.now?.id) === j.id || j.metres <= ASK_M;
+  const here = String(placeIn(play)) === j.id || j.metres <= ASK_M;
   if (!here) { play.jobGoal = { id: j.id, t: play.now() }; return { ok: true, going: true, said: `${j.title} at ${j.place}: ${metres(j.metres)}. The way is marked. Ask there at the counter.` }; }
   const r = await play.crime.work.clockIn({ role: q.role, place: q.place, quiet: true }); if (!r.ok) return { ok: false, error: r.error };
   return { ok: true, said: r.said };
@@ -79,12 +79,15 @@ export async function askForJob(play, id) {
 
 export function whatNext(play) {
   const g = play.jobGoal, p = play.self(); if (!g || !p) return null;
+  if (g.spot) { const m = far(g.spot, play.at); if (m < 2 || p.clocked || play.now() - g.t > GOAL_MS) { play.jobGoal = null; return null; } return { title: g.word, task: g.word, ...g.spot, metres: Math.round(m) }; }
   const j = jobAt(play, g.id); if (!j || p.clocked || play.now() - g.t > GOAL_MS) { play.jobGoal = null; return null; }
   return { title: j.title, task: j.metres > ASK_M ? `Go to ${j.place}` : `Go in to the counter at ${j.place}`, x: j.x, z: j.z, metres: j.metres };
 }
+//: The place whose floor you stand on (its id), or null: the shop with its goods out, else whose walls are round you.
+export function placeIn(play) { return play.shopping?.now?.id || play.live.city.footprintAt(play.at.x, play.at.z)?.pl?.id || null; }
 //: What is said outside a door that has work for you: {id, word, x, z}, or null.
 export function signNear(play) {
-  if (play.car?.active || play.shopping?.now) return null; const at = play.at; let best = null, bd = TELL_M;
+  if (play.car?.active || placeIn(play)) return null; const at = play.at; let best = null, bd = TELL_M;
   for (const q of workplaces(play)) { const m = far(doorTo(q, at), at); if (m < bd && !run(play, q)) { best = q; bd = m; } }
   if (!best) return null; const j = told(play, best), p = play.self(); if (!j.can || p?.clocked) return null;
   return { id: j.id, word: j.mine ? `You work here: ${j.title}. Press R at the counter to start` : `Hiring: ${j.title}, ${play.R.fmt(j.pay)} an hour. Ask at the counter`, x: j.x, z: j.z };

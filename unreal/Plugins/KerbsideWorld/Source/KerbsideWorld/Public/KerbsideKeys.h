@@ -32,7 +32,7 @@ inline const FKerbsideKeyRow KerbsideKeyRows[] = {
     { TEXT("At work"), TEXT("Mouse"), TEXT("point while you hold R, to clean a window"), TEXT("") },
     { TEXT("Basketball"), TEXT("Enter, Esc"), TEXT("join a game; leave it"), TEXT("Enter Escape") },
     { TEXT("Basketball"), TEXT("W A S D"), TEXT("move; Shift (hold) runs"), TEXT("W A S D LeftShift RightShift") },
-    { TEXT("Basketball"), TEXT("Space"), TEXT("shoot: hold it, let go at the top of the jump"), TEXT("SpaceBar") },
+    { TEXT("Basketball"), TEXT("Space"), TEXT("shoot: hold, let go in the green. Defending: jump"), TEXT("SpaceBar") },
     { TEXT("Basketball"), TEXT("E"), TEXT("pass"), TEXT("E") },
     { TEXT("Basketball"), TEXT("F"), TEXT("fake a shot"), TEXT("F") },
     { TEXT("Basketball"), TEXT("Q"), TEXT("change player"), TEXT("Q") },

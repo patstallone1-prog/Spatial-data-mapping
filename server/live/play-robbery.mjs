@@ -47,7 +47,7 @@ export class LiveRobbery {
     const S = P.shopping?.now, pl0 = S && P.live.roster.places.get(S.id); if (pl0) { const c = this.clerks.get(String(S.id)); if (!c) { const b = P.shopping.atTill() && P.shopping.behindTill(); return b ? { place: pl0, ...b } : null; } if (Math.hypot(c.x - at.x, c.z - at.z) < bd) return { place: pl0, x: c.x, z: c.z, yaw: c.yaw }; }
     for (const pl of P.live.roster.places.values()) {
       if (!pl.shops?.length || Math.abs(pl.x - at.x) > 60 || Math.abs(pl.z - at.z) > 60) continue;
-      const d = pl.door || pl.front; if (!d || !Number.isFinite(d.nx)) continue;
+      const d = this.crime.work.doorOf(pl); if (!d || !Number.isFinite(d.nx)) continue;
       // (In a dining room whose counter is known, behind that; else a step inside the door. From inside only.)
       const c = P.shopping?.counters.get(String(pl.id)), t = c || { x: d.x + d.nx * 2.2, z: d.z + d.nz * 2.2, yaw: Math.atan2(d.nx, d.nz) }, k = Math.hypot(d.nx, d.nz) || 1, inside = ((at.x - d.x) * d.nx + (at.z - d.z) * d.nz) / k > INSIDE_M;
       const was = c && this.clerks.get(String(pl.id)); if (was && !was.act) Object.assign(was, c);

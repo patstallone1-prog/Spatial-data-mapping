@@ -34,7 +34,7 @@ const DONE = { sweep: "Swept into a heap.", stock: "The shelf is full.", unload:
 const VAN_ALONG = [0, 3.5, -3.5, 7, -7, 10.5, -10.5, 14, -14, 18, -18, 22, -22];
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), facing = (from, to) => Math.atan2(-(to.x - from.x), -(to.z - from.z));
 
-import { askForJob, jobAt, jobsNear, signNear, whatNext, workplaces } from "./jobs.mjs";
+import { askForJob, jobAt, jobsNear, placeIn, signNear, whatNext, workplaces } from "./jobs.mjs";
 import { TOOLS, YoungTrees, carSite, pavementSite, treeSite, washable, windowSite } from "./work-aim.mjs";
 import { piecesOf, stroke, toldFilm } from "./work-films.mjs";
 //: How long what was wetted stays wet (ms), and how far you may shift about while pointing (m).
@@ -44,6 +44,8 @@ export class LiveWork {
   constructor(crime) { Object.assign(this, { crime, play: crime.play, R: crime.R, on: null, load: null, sites: new Map(), left: [], van: null, busy: false, held: false, cans: null, fronts: new Map(), doors: new Map() }); }
   //: The door Unreal has you go in by.
   door(id, d) { const had = this.doors.get(String(id)); if (had && far(had, d) < 0.5) return; this.doors.set(String(id), { x: d.x, z: d.z, nx: d.nx, nz: d.nz }); this.fronts.delete(String(id)); }
+  //: A place's door as Unreal has it: the one you came in by, else the nearest of its own (shop-doors.json), else the building's own guess.
+  doorOf(place) { const D = workplaces(this.play).find((q) => q.place === place)?.doors, at = this.play.at; return this.doors.get(String(place.id)) || D?.reduce((a, b) => (far(b, at) < far(a, at) ? b : a)) || place.door || place.front || null; }
   p() { return this.play.self(); }
   shift() { const p = this.p(); return p?.clocked?.floor ? p.clocked : null; }
   //: The shift's task, if it is this act: {task, place}.
@@ -57,8 +59,7 @@ export class LiveWork {
   front(place) {
     if (!place) return null; const key = String(place.id); if (this.fronts.has(key)) return this.fronts.get(key);
     // (The door you came in by, once Unreal has said which; till then the building's own guess of it.)
-    // (Before that, the one Unreal has there: shop-doors.json, by way of jobs.mjs.)
-    const d = this.doors.get(key) || workplaces(this.play).find((q) => q.place === place)?.doors[0] || place.door; if (!d) return null;
+    const d = this.doorOf(place); if (!d) return null;
     const L = Math.hypot(d.nx, d.nz) || 1, ox = -d.nx / L, oz = -d.nz / L; let kerb = null, wall = 0;
     for (let m = 0; m < 14 && kerb === null; m += 0.2) { const x = d.x + ox * m, z = d.z + oz * m; if (this.indoors(x, z)) wall = m + 0.2; else if (this.road(x, z)) kerb = m; }
     // (``walk``: how far out you stand to work on the pavement, clear of the wall and the road.)
@@ -323,16 +324,16 @@ export class LiveWork {
   whyNot() {
     const P = this.play, p = this.p(), now = P.now(); if (!p || this.busyHands() || P.car.active || now - (this.toldWhy ?? -Infinity) < 5000) return; this.toldWhy = now;
     if (this.shift()) return P.notify(this.nextWord());
-    const S = P.shopping?.now, here = S && jobAt(P, S.id); if (here?.can) return P.notify(here.mine ? "Your shift has not started: press R at the counter." : "You need a job here first: ask at the counter.");
+    const here = jobAt(P, placeIn(P)); if (here?.can) return P.notify(here.mine ? "Your shift has not started: press R at the counter." : "You need a job here first: ask at the counter.");
     const bin = (this.found || []).filter((s) => s.act === "litter").sort((a, b) => far(a.spot, P.at) - far(b.spot, P.at))[0], lack = bin && missing(this.R, p, ACT.litter);
-    if (bin && !lack) return P.notify(`Nothing to do right here. There is litter to pick up ${Math.round(far(bin.spot, P.at))} m away.`);
+    if (bin && !lack) { P.jobGoal = { spot: bin.spot, word: ACT.litter.label, t: now }; return P.notify(`Nothing to do right here. There is litter to pick up ${Math.round(far(bin.spot, P.at))} m away: follow the gold arrow.`); }
     const j = p.job ? null : jobsNear(P, 12).find((q) => q.can); if (j) return P.notify(`Nothing to do right here. ${j.place}, ${j.metres} m away, is hiring: ${j.title}.${lack ? " With a trash bag (your phone's shop has them) you can also pick up litter." : ""}`);
     P.notify(p.job ? `Nothing to do right here. Your job is at ${jobAt(P, p.job.place?.id)?.place || p.job.place?.name || "your workplace"}.` : "Nothing to do right here.");
   }
   //: What is said by a door that has work, or in the shop away from its counter.
   sign() {
     const P = this.play, p = this.p(); if (!p || p.clocked || this.busyHands() || P.hold || P.moment) return null;
-    const S = P.shopping?.now, j = S && jobAt(P, S.id); if (S) return j?.can && !P.shopping.bill?.().lines.length ? (j.mine ? "You work here. Press R at the counter to start" : `Hiring: ${j.title}, ${this.R.fmt(j.pay)} an hour. Ask at the counter`) : null;
+    const S = placeIn(P), j = S && jobAt(P, S); if (S) return j?.can && !P.shopping.bill?.().lines.length ? (j.mine ? "You work here. Press R at the counter to start" : `Hiring: ${j.title}, ${this.R.fmt(j.pay)} an hour. Ask at the counter`) : null;
     return signNear(P)?.word || null;
   }
   //: The shelf to be filled is chosen once you are in the shop with it.

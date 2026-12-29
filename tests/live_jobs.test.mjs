@@ -50,9 +50,20 @@ test("from the list to the wages: asked from afar, shown the way, taken on, told
   const worth = () => c.w.ledger.balance(c.p.account) + (c.w.purse?.(c.p).cash || 0), had = worth(); c.p.clocked.can = ["none"]; await c.step(400); c.w.step(c.w.now); assert.ok(worth() > had, "paid");
   const out = await c.work.clockOut(); assert.ok(out.ok); assert.equal(c.p.clocked, null); m = myJob(P); assert.equal(m.clocked, false); assert.match(m.next, /press R at the counter/i);
 });
+test("in every restaurant the counter takes you on with R, behind the door Unreal has there", async () => {
+  const c = city(); let n = 0, there = 0; for (const j of jobsNear(c.play).filter((q) => q.role === "server")) {
+    const d = c.work.doorOf(c.live.roster.places.get(j.id)), L = Math.hypot(d.nx, d.nz); there += 1; c.to({ x: d.x + d.nx / L * 2.2, z: d.z + d.nz / L * 2.2 }); await c.step(6); const w = c.prompt(); if (w?.id !== "work:shift") continue; assert.match(w.word, /^Work here: Server, /); const r = await c.r(); assert.ok(r.ok, r.error); assert.equal(String(c.p.job.place.id), j.id);
+    // What there is of it here: the pavement, the window and the rubbish. (The kitchen's own game is the web page's.)
+    assert.ok(["sweep", "rubbish"].every((a) => c.p.clocked.can.includes(a))); await c.work.clockOut(); n += 1; }
+  assert.ok(there >= 8 && n === there, `${n} of ${there}`);
+});
 test("a player's own shop is not on it, and one you may not have says why", async () => {
   const c = city(), j = jobsNear(c.play)[0], had = c.w.bizAt; c.w.bizAt = (id) => (String(id) === j.id ? { id: "b" } : null); assert.ok(!jobsNear(c.play).some((q) => q.id === j.id)); assert.equal((await askForJob(c.play, j.id)).ok, false); c.w.bizAt = had;
   c.w.recordCheck = () => { throw new Error("the clerk job checks records"); }; const q = jobsNear(c.play)[0]; assert.equal(q.can, false); assert.equal(q.why, "The clerk job checks records"); assert.equal((await askForJob(c.play, q.id)).error, q.why);
+});
+test("with a trash bag on you, R shows the way to litter that wants picking up", async () => {
+  const c = city(); c.p.inventory.trash_bag = 1; let bin = null; for (const q of c.work.cansNear(1e5)) { if (!c.w.workDue(c.p, "litter", q.id)) continue; c.to({ x: q.x + 9, z: q.z }); c.work.lookedAt = -Infinity; await c.step(1); if (c.prompt()) continue; bin = c.work.found.find((s) => s.act === "litter"); if (bin) break; }
+  assert.ok(bin); await c.r(); assert.match(c.said(), /litter to pick up \d+ m away/); const s = c.play.snapshot().work.shift; assert.equal(s.on, false); assert.equal(s.task, "Pick up the litter"); c.to({ x: s.x, z: s.z }); await c.step(5); assert.equal(c.prompt().word, "Pick up the litter"); assert.equal(c.prompt().how, "hold"); assert.equal(c.play.snapshot().work.shift, null);
 });
 test("R with nothing to do says why, once", async () => {
   const c = city(); c.to({ x: 1e5, z: 1e5 }); await c.step(5); assert.equal(c.prompt(), null); await c.r(); assert.match(c.said(), /Nothing to do right here\. .* is hiring: /); const n = c.play.notes.length; await c.r(); assert.equal(c.play.notes.length, n);
