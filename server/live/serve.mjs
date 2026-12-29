@@ -134,7 +134,7 @@ export class LiveSidecar {
     this.hoops = new LiveHoops({ places: district.places, frame: frameOf(canon.projection), log: this.log });
     if (this.wantEconomy) this.economy = new LiveEconomy({ R, canon, state: this.state, now: this.now });
     this.voices = new LocalVoices(undefined, this.log);
-    this.city.play = new LivePlay({ R, live: this.city, voices: this.voices, log: this.log, self: () => this.record, home: () => this.homeSpot(), cases: () => this.hearings, world: () => this.world, shops: (at) => this.economy?.shopsNear(at.x, at.z, 240, 8) || [],
+    this.city.play = new LivePlay({ R, live: this.city, voices: this.voices, log: this.log, self: () => this.record, home: () => this.homeSpot(), cases: () => this.hearings, world: () => this.world, record: (id) => canon.place(id), shops: (at) => this.economy?.shopsNear(at.x, at.z, 240, 8) || [],
       send: async (command, args) => {
         if (!this.economy) return { ok: false, error: "the economy is off" };
         const out = await this.economy.command(command, args), r = out?.result || {};

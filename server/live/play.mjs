@@ -94,8 +94,8 @@ export class LivePlay {
   //: ``live``: the city (sim.mjs LiveCity); ``send(command, args)`` → what the world answered, flat
   //: ({ok, error, ...}); ``self()``: the player's own record (null: no economy); ``home()``: where you
   //: are let out; ``cases()``: your hearings open now [{id, name}].
-  constructor({ R, live, send, self = () => null, home = () => null, cases = () => [], world = () => null, shops = () => [], voices = null, random = Math.random, now = () => Date.now(), read = (f) => readFileSync(resolve(HERE, f), "utf8"), log = () => {} }) {
-    Object.assign(this, { R, live, voices, self, home, cases, world, shops, screen: null, phone: null, volume: VOLUME, random, now, log, read });
+  constructor({ R, live, send, self = () => null, home = () => null, cases = () => [], world = () => null, record = () => null, shops = () => [], voices = null, random = Math.random, now = () => Date.now(), read = (f) => readFileSync(resolve(HERE, f), "utf8"), log = () => {} }) {
+    Object.assign(this, { R, live, voices, self, home, cases, world, record, shops, screen: null, phone: null, volume: VOLUME, random, now, log, read });
     this.group = new THREE.Group(); this.t0 = performance.now();
     this.car = { active: false, x: 0, z: 0, yaw: 0, speed: 0, plate: null, model: "sedan", vehicle: null };
     this.at = { x: live.player.x, z: live.player.z, y: live.player.y ?? 0, yaw: live.player.yaw };

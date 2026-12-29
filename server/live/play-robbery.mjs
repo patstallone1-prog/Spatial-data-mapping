@@ -130,7 +130,7 @@ export class LiveRobbery {
     }
   }
   async doIt(w) {
-    const P = this.play; if (!w) return { ok: false, error: "nothing to do here" };
+    const P = this.play; if (!w) { this.crime.work.whyNot(); return { ok: false, error: "nothing to do here" }; }
     if (w.id === "hands_up") return { ok: P.police.surrender() };
     if (w.id.startsWith("work:")) return this.crime.work.doIt(w);
     this.busy = true;
