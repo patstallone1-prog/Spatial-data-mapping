@@ -4,11 +4,11 @@
 
 class UTexture2D;
 
-/** The phone's pictures: lines written in KerbsideIcons.inl, made into a white picture at the very size it is drawn, its edges smooth. */
+/** The phone's pictures: lines written in KerbsideIconList.h, made into a white picture at the very size it is drawn, its edges smooth. */
 namespace KerbsideIcons
 {
     using FLines = TArray<TArray<FVector2D>>;
-    /** The lines of a picture (its box is 24 by 24); false when it is not written as KerbsideIcons.inl says. Pure. */
+    /** The lines of a picture (its box is 24 by 24); false when it is not written as KerbsideIconList.h says. Pure. */
     bool Parse(const FString& Path, FLines& Out);
     /** How much of a pixel at ``At`` is covered by lines ``Half`` thick to each side, ``Pixel`` being its size: 0 to 1. Pure. */
     float Cover(const FLines& Lines, const FVector2D& At, double Half, double Pixel);

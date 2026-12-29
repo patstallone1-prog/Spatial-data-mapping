@@ -701,7 +701,7 @@ void AKerbsidePlay::LeaveCar()
     PC->Possess(Who);
     Left.Add(Car);
     // (Three cars left about the town at most: the one longest gone is towed.)
-    if (Left.Num() > 3) { if (AKerbsideCar* Old = Left[0].Get()) Old->Destroy(); Left.RemoveAt(0); }
+    if (Left.Num() > 3) { if (AKerbsideCar* Old = Left[0].Get()) { Act(TEXT("towed"), FString::Printf(TEXT("\"id\":%s"), *Quoted(Old->Id))); Old->Destroy(); } Left.RemoveAt(0); }   // (your own is stood there again by the city: own-cars.mjs)
     Act(TEXT("out"));
 }
 

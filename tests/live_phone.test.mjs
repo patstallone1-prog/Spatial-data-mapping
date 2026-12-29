@@ -61,8 +61,8 @@ test("in the real city: every row and button that looks pressable does something
   assert.ok(seen.size > 60, `${seen.size} pages looked at`);
   for (const c of sends) { const W = play.world(); assert.equal(typeof W[`cmd_${c}`], "function", `the city knows ${c}`); assert.ok(KNOWN.has(c), c); }
   // Each picture the pages ask for is drawn in Unreal (somebody without one has the letters of their name).
-  const drawn = new Set([...readFileSync(new URL("../unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideIcons.inl", import.meta.url), "utf8").matchAll(/^\s*\{ TEXT\("([a-z]+)"\)/gm)].map((m) => m[1]));
-  for (const i of [...icons, ...Object.keys(TINT)].filter((q) => !/^[^a-z]{0,2}$/.test(q))) assert.ok(drawn.has(i), `the picture "${i}" is in KerbsideIcons.inl`);
+  const drawn = new Set([...readFileSync(new URL("../unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideIconList.h", import.meta.url), "utf8").matchAll(/^\s*\{ TEXT\("([a-z]+)"\)/gm)].map((m) => m[1]));
+  for (const i of [...icons, ...Object.keys(TINT)].filter((q) => !/^[^a-z]{0,2}$/.test(q))) assert.ok(drawn.has(i), `the picture "${i}" is in KerbsideIconList.h`);
 });
 
 test("links lead where they say: a job, a home, a case, what there is to do", async () => {
@@ -103,6 +103,7 @@ test("bought in the city: food into the bag, a car to the kerb, seen on the map 
   assert.ok((await play.takeCar({ id: mine[0].id })).ok); assert.equal(play.cars.street().length, 0, "drawn by Unreal once you are in it"); assert.equal(play.car.vehicle, mine[0].id);
   // Left somewhere else, it stands there in the books: Maps finds it where you got out.
   play.at.x += 40; const left = { ...play.at }; assert.ok((await play.act({ act: "out" })).ok); await s.refreshWallet(); on(1100); assert.ok(Math.hypot(play.cars.read()[0].x - left.x, play.cars.read()[0].z - left.z) < 1);
+  await play.act({ act: "towed", id: mine[0].id }); assert.equal(play.cars.street().length, 1, "yours is never lost: Unreal lets go of its own copy, and it is drawn with the street");
 });
 
 test("the page is told whole when it changes, then only that it is the same", async () => {

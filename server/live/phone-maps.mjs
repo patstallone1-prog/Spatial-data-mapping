@@ -7,7 +7,7 @@
 import { guidePlan, guideStep, guideWords, namesFor } from "../../docs/city/phone/guide-plan.mjs";
 import { shortName } from "../../docs/city/phone/map-layers.mjs";
 import { minutesText, routeOptions, streetRoute } from "../../docs/city/phone/routes.mjs";
-import { address, addressOf, away, clip, doorOf, far, kindOf, link, money, pic, placeLabel, searchPlaces, shopsNear } from "./phone-parts.mjs";
+import { address, addressOf, away, clip, doorOf, far, kindOf, link, money, pic, opens, placeLabel, searchPlaces, shopsNear } from "./phone-parts.mjs";
 
 //: How far the map reaches from you (m): nearer, as it opens, further.
 export const REACHES = [130, 260, 520, 1000];
@@ -85,7 +85,9 @@ export function yourSpots(o) {
 export function nearSpots(o, most = 14) {
   const jobs = new Map();
   for (const j of o.jobs || []) if (j.can && !jobs.has(String(j.placeId))) jobs.set(String(j.placeId), j);
-  const all = shopsNear(o).map(({ p, d }) => { const j = jobs.get(String(p.id)); return { ...spotOf(o, `shop:${p.id}`), d, ...(j ? { kind: "hiring", job: j } : {}) }; });
+  // (Those you can go into; the rest are found by their name, and fill up where few are open.)
+  const every = shopsNear(o, 900), open = every.filter(({ p }) => opens(p) || jobs.has(String(p.id)));
+  const all = (open.length < 4 ? [...open, ...every.filter((q) => !open.includes(q)).slice(0, 6 - open.length)] : open).map(({ p, d }) => { const j = jobs.get(String(p.id)); return { ...spotOf(o, `shop:${p.id}`), d, ...(j ? { kind: "hiring", job: j } : {}) }; });
   return [...all.filter((q) => q.job).slice(0, Math.ceil(most * 0.6)), ...all.filter((q) => !q.job)].slice(0, most);
 }
 
@@ -98,9 +100,9 @@ export function routesTo(o, to) {
 
 const WAY = { walk: "Walk", bike: "Bicycle", bus: "Bus", drive: "Drive", taxi: "Taxi" };
 //: How wide the map opens: as near as shows the one place you asked for, else a street or two round you.
-const opens = (o, pins) => (pins.length === 1 ? Math.max(0, [...REACHES.keys()].find((k) => Math.abs(pins[0].x - o.at.x) < REACHES[k] * 0.85 && Math.abs(pins[0].z - o.at.z) < REACHES[k] * 0.5) ?? REACHES.length - 1) : 0);
+const widest = (o, pins) => (pins.length === 1 ? Math.max(0, [...REACHES.keys()].find((k) => Math.abs(pins[0].x - o.at.x) < REACHES[k] * 0.85 && Math.abs(pins[0].z - o.at.z) < REACHES[k] * 0.5) ?? REACHES.length - 1) : 0);
 const pinOf = (q) => ({ id: q.id, x: q.x, z: q.z, name: clip(q.name, 22), ...pic(q.kind === "work" ? "jobs" : q.kind) });
-const drawn = (s, o, pins, route = []) => { const reach = REACHES[s.zoom ?? opens(o, pins)]; return { reach, lines: streetLines(o.streets, o.at.x, o.at.z, reach), pins: pins.map(pinOf), route: route.map((q) => (Array.isArray(q) ? q : [q.x, q.z])) }; };
+const drawn = (s, o, pins, route = []) => { const reach = REACHES[s.zoom ?? widest(o, pins)]; return { reach, lines: streetLines(o.streets, o.at.x, o.at.z, reach), pins: pins.map(pinOf), route: route.map((q) => (Array.isArray(q) ? q : [q.x, q.z])) }; };
 export const HINT = "Search a shop or an address";
 
 export function mapsPage(s, o) {
@@ -124,6 +126,7 @@ function wayPage(s, o, to) {
   const ways = o.routes ? o.routes(to) : [], best = ways.find((w) => w.best) || ways[0], mode = ways.some((w) => w.mode === s.way) ? s.way : ways.some((w) => w.mode === "walk") ? "walk" : best?.mode, on = o.goal?.id === to.id;
   const jobs = to.place ? (o.jobs || []).filter((j) => String(j.placeId) === String(to.place.id)) : [], rows = [];
   rows.push({ text: to.sub || "On the map", value: `${far(away(o, to))} away`, ...pic(to.kind === "work" ? "jobs" : to.kind) });
+  if (to.place?.shops?.length && !opens(to.place)) rows.push({ note: true, text: "You cannot go inside this one yet." });
   for (const j of jobs.slice(0, 2)) rows.push({ id: link("jobs", { job: j.id }), ...pic("hiring"), text: j.can ? `Taking people on: ${j.title}` : j.title, sub: j.can ? `${money(o.R, j.pay)} an hour` : j.why || "" });
   if (to.id === "home") rows.push({ id: link("things", { home: 1 }), ...pic("home"), text: "Your home", sub: "Rent, moving out, what is in it" });
   if (to.kind === "court") rows.push({ id: link("legal", { case: to.id.slice(6) }), ...pic("legal"), text: "Your case", sub: "Pay, contest, or hire a lawyer" });

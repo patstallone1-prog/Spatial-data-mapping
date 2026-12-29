@@ -5,7 +5,7 @@
 import { itemTax, salesTax, storesAt, vehicleFees } from "../../docs/city/core.mjs";
 import { mortgageTerms } from "../../docs/city/market.mjs";
 import { payPlan, purseOf } from "../../docs/city/wallet.mjs";
-import { address, addressOf, clip, far, link, money, pic, placeLabel, plural, shopsNear } from "./phone-parts.mjs";
+import { address, addressOf, clip, far, link, money, opens, pic, placeLabel, plural, shopsNear, tenantLabel } from "./phone-parts.mjs";
 import { spotAt } from "./phone-maps.mjs";
 
 //: The topics, in the order of the list: [id, name, what is in it, picture].
@@ -46,7 +46,10 @@ const buyWord = (o, plan, verb = "Buy") => (plan.enough ? `${verb} for ${money(o
 const payRow = (o, plan) => { const u = purse(o); return { ...pic("money"), text: plan.enough ? `Paid from your ${plan.from === "cash" ? "cash" : "Kerbcard"}` : "Not enough money", sub: u ? `You have ${money(o.R, u.card)} on the card, ${money(o.R, u.cash)} in cash` : "", ...(plan.enough ? {} : { tone: "bad" }) }; };
 
 //: The nearest place that sells ``id`` over the counter: {p, d}, or null.
-function nearestWith(o, kinds) { const want = new Set(kinds.flatMap((k) => o.R.stores.kinds[k]?.at || [])); return shopsNear(o, 900).find(({ p }) => p.shops.some((s) => want.has(`shop:${s}`))) || null; }
+function nearestWith(o, kinds) {
+  const want = new Set(kinds.flatMap((k) => o.R.stores.kinds[k]?.at || [])), hit = shopsNear(o, 1500).find(({ p }) => opens(p) && p.shops.some((s) => want.has(`shop:${s}`)));
+  return hit ? { ...hit, name: tenantLabel(o.R, hit.p, want) } : null;
+}
 
 //: Every service given round you: the nearest place that gives each (view.mjs onlineServices).
 export function servicesOf(o) {
@@ -89,7 +92,7 @@ function itemPage(s, o) {
   if (x.it.wear) rows.push({ ...pic("clothes"), text: "To wear", sub: "Put it on in Home & things, once you have it" });
   if (x.it.kg) rows.push({ ...pic("bag"), text: "Weight", value: `${x.it.kg} kg` });
   rows.push({ ...pic("bag"), text: "Goes into your bag at once", sub: have ? `You have ${have} already` : "Then find it in Home & things" }, payRow(o, plan));
-  if (near) rows.push({ head: true, text: "Cheaper if you walk there" }, { id: `to|shop:${near.p.id}`, ...pic("place"), text: placeLabel(R, near.p), sub: `${far(near.d)} away. Show me the way`, value: money(R, x.it.price) });
+  if (near) rows.push({ head: true, text: "Cheaper if you walk there" }, { id: `to|shop:${near.p.id}`, ...pic("place"), text: near.name, sub: `${far(near.d)} away. Show me the way`, value: money(R, x.it.price) });
   return { title: topic?.[1] || "Shop", card: { small: x.it.name, big: money(R, x.price), sub: tax ? `and ${money(R, tax)} sales tax` : "No tax on it", tint: pic(topic?.[3] || "shop").tint, icon: topic?.[3] }, rows, buttons: [{ id: `buy|${x.id}`, word: buyWord(o, plan), primary: true, off: !plan.enough }] };
 }
 

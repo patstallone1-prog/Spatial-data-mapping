@@ -5,6 +5,7 @@ import { yourHomes } from "../../docs/city/homes.mjs";
 import { assetBook } from "../../docs/city/phone/assets-book.mjs";
 import { billsSummary, dayOf, debtSummary, monthSummary, netWorth } from "../../docs/city/phone/figures.mjs";
 import { entryOf, purseOf } from "../../docs/city/wallet.mjs";
+import { keyGroups } from "./keys.mjs";
 import { carsOf } from "./phone-maps.mjs";
 import { away, cap, clip, far, link, money, pic, plural, when } from "./phone-parts.mjs";
 import { useLine } from "./phone-shop.mjs";
@@ -94,13 +95,13 @@ export function moneyPage(s, o) {
 
 // ---- help, sound, keys -------------------------------------------------------------------------------
 
-//: The keys, as Unreal has them (AKerbsideHUD::ControlLines has every one).
-export const KEYS = [["W A S D", "Walk the way you look"], ["Arrow keys", "Walk and steer"], ["Shift", "Run"], ["Space", "Jump"], ["Enter", "Doors, cars, buses, a ball game"], ["R", "Do the work you are at"], ["X", "Hit, or swing what you hold"], ["1 to 6", "Pick an answer"], ["T", "This phone"], ["F", "Your eyes, or from behind"], ["Esc", "The mouse pointer, and back"], ["/", "Every key"]];
 export function helpPage(s, o) {
+  // (The plugin's own list: keys.mjs.)
+  if (s.keys) return { title: "Keys", rows: keyGroups().flatMap((g) => [{ head: true, text: g.when }, ...g.rows.map(({ key, does }) => ({ text: does, value: key }))]) };
   const p = o.player, v = p?.vitals || {}, vol = o.volume ?? 8;
   return { title: "Help & sound", chips: [{ id: "volume|-1", word: "Quieter", ...pic("sound") }, { id: "volume|1", word: "Louder", ...pic("sound") }],
     rows: [{ ...pic("sound"), text: "Volume", value: `${vol} of 10` }, { head: true, text: "How do I..." },
       { id: link("jobs"), ...pic("jobs"), text: "find work?" }, { id: link("shop", { cat: "food" }), ...pic("food"), text: "get food?" }, { id: "to|home", ...pic("home"), text: "find my home?" }, { id: link("shop", { cat: "cars" }), ...pic("car"), text: "get a car?" }, { id: link("legal"), ...pic("legal"), text: "deal with a fine?" }, { id: link("tired"), ...pic("rest"), text: "get my strength back?" },
-      { head: true, text: "Keys" }, ...KEYS.map(([value, text]) => ({ text, value })),
+      { id: link("help", { keys: 1 }), ...pic("key"), text: "know the keys?" },
       { head: true, text: "You" }, { text: "Name", value: p?.name || "" }, ...["health", "stamina", "strength"].filter((k) => Number.isFinite(v[k])).map((k) => ({ text: cap(k), value: `${Math.round(v[k])} of 100` }))] };
 }

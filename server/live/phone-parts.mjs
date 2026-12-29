@@ -1,6 +1,11 @@
 // What every page of the phone in Unreal is made with (phone.mjs): words cut to length, money and
 // distances said, links from one app to another, the places of the city by name, and each picture's colour.
+import { readFileSync } from "node:fs";
 import { storesAt } from "../../docs/city/core.mjs";
+
+//: The shops whose door opens in Unreal (tools/unreal/shop_doors.mjs): the ones worth being sent to.
+const DOORS = (() => { try { return new Set(Object.keys(JSON.parse(readFileSync(new URL("./shop-doors.json", import.meta.url), "utf8")).shops)); } catch { return null; } })();
+export const opens = (p) => !DOORS || DOORS.has(String(p?.id));
 
 export const clip = (s, n) => { const t = String(s || "").replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t; };
 export const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
@@ -9,7 +14,7 @@ export const away = (o, q) => Math.hypot(q.x - o.at.x, q.z - o.at.z);
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const when = (at, now) => { const d = Math.ceil((at - now) / 86_400_000); return d < 0 ? "overdue" : d === 0 ? "due today" : d === 1 ? "due tomorrow" : `due in ${d} days`; };
 
-//: The colour a picture stands on (KerbsideIcons.inl has the pictures, drawn white).
+//: The colour a picture stands on (KerbsideIconList.h has the pictures, drawn white).
 export const TINT = {
   messages: "#22b14c", maps: "#1f8fe5", jobs: "#5e5ce6", shop: "#f2711c", things: "#d6336c", money: "#0f9d76", legal: "#7a4fd0", todo: "#e8590c", help: "#5b6472",
   home: "#d6336c", car: "#3b6fb5", bag: "#8a5bc7", work: "#5e5ce6", law: "#7a4fd0", cab: "#c98a00", court: "#7a4fd0", place: "#f2711c", hiring: "#5e5ce6", search: "#5b6472",
@@ -45,6 +50,11 @@ export function placeLabel(R, p) {
   // (Several shops in one building: the first, which is the one its door lets you into: shop-room.mjs.)
   const shop = p.shops?.length ? (p.tenants || []).find((t) => t.n) : null;
   return shop ? clip(shop.n, 34) : p.shops?.length ? kindOf(R, p) : address(p.name) || "A building";
+}
+//: What the shop in a place that sells as ``keys`` ("shop:cafe") do is called: with several in one building, that one's own name.
+export function tenantLabel(R, p, keys) {
+  const k = p.shops.findIndex((s) => keys.has(`shop:${s}`)), T = p.tenants || [];
+  return k > 0 && T.length === p.shops.length && T[k]?.n ? clip(T[k].n, 34) : placeLabel(R, p);
 }
 //: Where it is, when that is not its name already.
 export const addressOf = (p) => address(p?.address) || (isAddress(p?.name) ? address(p.name) : null) || "";

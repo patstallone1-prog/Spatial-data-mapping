@@ -6,7 +6,7 @@ namespace
 {
     struct FIconText { const TCHAR* Name; const TCHAR* Path; };
     const FIconText IconTexts[] = {
-#include "KerbsideIcons.inl"
+#include "KerbsideIconList.h"
     };
     constexpr double IconBox = 24.0, IconHalf = 1.0;
 }
