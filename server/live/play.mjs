@@ -12,6 +12,7 @@
 //   phone    what is on its screen (phone.mjs phoneOf), or null while it is put away
 //   health   0-100;  notes [{n, text}];  line {name, text, me};  hints [{id, word}];  caption (court)
 //   choice   {n, id, title, lines, options: [{id, word, sub, off}], leave} -- the one pop-up (choices.mjs), or null
+//   asks     {uses, sit, basket} -- what a click does something with, where you sit, what is not paid for (asks.mjs)
 //   moment   {n, kind: "fatal"|"arrested"|"card", title, lines, choices} -- a card over everything
 //   boxes    doors, the stretcher, light bars (boxes.mjs);  court {x, y, z} -- the building, when in it
 //   sounds   {steady: [...], once: [...]} with the gain each is played at (sound-levels.mjs)
@@ -46,6 +47,7 @@ import { ShopRoom, modelled } from "./shop-room.mjs";
 import { bus } from "../../docs/city/crime.mjs";
 import { LiveCrime } from "./play-crime.mjs";
 import { Choices } from "./choices.mjs";
+import { LiveAsks } from "./asks.mjs";
 
 const HERE = fileURLToPath(new URL("../../docs/city/", import.meta.url));
 const MPH = 2.23694, round = (v, k = 100) => Math.round(v * k) / k + 0;
@@ -120,7 +122,7 @@ export class LivePlay {
     };
     this.tiring = new Tiring(R, { send: (...a) => this.send(...a), self: () => this.self() });
     this.choices = new Choices(this);
-    this.makePolice(); this.makeScenes(); this.makeCourt(); this.makeTalk(); this.crime = new LiveCrime(this); this.talks = new LiveTalk(this); this.counter = new LiveCounter(this);
+    this.makePolice(); this.makeScenes(); this.makeCourt(); this.makeTalk(); this.crime = new LiveCrime(this); this.talks = new LiveTalk(this); this.counter = new LiveCounter(this); this.asks = new LiveAsks(this);
     //: The shop you are in, the bag on your arm and what you have on (shop-room.mjs).
     const pieces = modelled();
     this.shopping = new ShopRoom({ R, play: this, place: (id) => live.roster.places.get(id) || null, near: () => [...live.roster.places.values()].filter((q) => Math.hypot(q.x - this.at.x, q.z - this.at.z) < 60), wears: (id) => pieces.has(id), log });
@@ -373,9 +375,9 @@ export class LivePlay {
       // The phone, taken out to its home screen or put away; and what is pressed on it.
       case "phone": this.screen = (body.open ?? !this.screen) ? { app: "home", zoom: this.screen?.zoom, to: this.screen?.to ?? this.goal ?? null } : null; this.phoneAt = -Infinity; this.readPhone(); return { ok: true, page: this.screen?.app || null };
       case "press": return this.press(String(body.id));
-      case "talk": return this.speakTo(String(body.id));
+      case "talk": if (this.counter.is(String(body.id)) && !this.bar.talkingTo) { const r = this.asks.counter(); if (r.ok) return r; } return this.speakTo(String(body.id));
       case "room": this.room = typeof body.room === "string" && body.room ? body.room : null; return { ok: true };
-      default: if (/^(shop_|wear$)/.test(body.act)) return this.shopping.act(body); return (await this.crime.act(body)) || { ok: false, error: "no such act" };
+      default: if (/^(shop_|wear$)/.test(body.act)) return this.shopping.act(body); return (await this.asks.act(body)) || (await this.crime.act(body)) || { ok: false, error: "no such act" };
     }
   }
   //: Clicked on, in the street: they speak now, if they are near enough to hear you.
@@ -568,7 +570,7 @@ export class LivePlay {
     const pose = this.police.pose;
     this.hold = this.police.locked ? "arrest" : null; this.pose = pose ? GESTURE[pose.kind] || null : null;
     if (this.police.locked && !this.place) this.put(this.at.x, this.at.y, this.at.z, this.at.yaw);
-    this.law(ms); this.fate(); this.choices.step(); this.crime.step(); this.talks.step(Math.min(dt, 0.2)); this.counter.step(); this.crime.sound();
+    this.law(ms); this.fate(); this.choices.step(); this.crime.step(); this.talks.step(Math.min(dt, 0.2)); this.counter.step(); this.asks.step(); this.crime.sound();
     if (this.talking && this.now() > this.talking.until) this.talking = null;
     this.bar.frame(T / 1000, dt);
     if (this.courtroom.active) { this.people = this.courtroom.people(); }
@@ -761,7 +763,7 @@ export class LivePlay {
     return { you: { hold: this.hold, pose: this.pose, swing: this.swung, hidden: this.hidden, inside: court ? "court" : null, out: this.car.out && now - this.car.out < 1500 ? this.car.out : 0, place: this.place && (this.hold || now - this.trust < 6000) ? { ...this.place, x: round(this.place.x), z: round(this.place.z), yaw: round(this.place.yaw, 1000), ...(this.hold && this.police.pose?.kind === "pinned" ? { still: true } : {}) } : null },
       phone: this.phone && !m ? this.phone : null, mail: m ? null : this.talks.snapshot(), sold: [...this.talks.sold], shopping: this.shopping.snapshot(),
       health: this.self()?.vitals ? Math.round(this.self().vitals.health) : null, tired: this.tiring.shown(), notes: this.notes.filter((q) => now - q.t < NOTE_MS).map(({ n, text, again }) => ({ n, text, ...(again ? { again } : {}) })), line, hints,
-      caption: this.caption ? { ...this.caption, ...(this.exhibit ? { exhibit: this.exhibit.title } : {}) } : null, moment: m ? { n: m.n, kind: m.kind, title: m.title, lines: m.lines } : null, choice: m ? null : this.choices.snapshot(),
+      caption: this.caption ? { ...this.caption, ...(this.exhibit ? { exhibit: this.exhibit.title } : {}) } : null, moment: m ? { n: m.n, kind: m.kind, title: m.title, lines: m.lines } : null, choice: m ? null : this.choices.snapshot(), asks: this.asks.snapshot(),
       // (What each officer makes of you, for the script that leads a picture tour. Never on the screen.)
       ...(process.env.KERBSIDE_SENSES_SHOW ? { senses: this.police.minds() } : {}), crime: this.crime.snapshot(), work: this.crime.work.snapshot(), boxes: this.boxes || [], court: this.court, sounds: this.heard, say: this.says.filter((s) => now - s.t < KEEP_MS).map((s) => ({ n: s.n, key: s.key, pack: s.pack, offset: s.offset, length: round(s.length / (s.rate || 1), 1000), x: round(s.x), z: round(s.z), gain: round(Math.min(1, SPEECH_OVER * gainOf(notchesOf(levelAt(s.db, Math.hypot(s.x - this.at.x, s.z - this.at.z)), this.volume))), 1000), stop: Boolean(s.stop) })) };
   }
