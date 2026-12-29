@@ -11,6 +11,7 @@ In the editor, headless, with KERBSIDE_REFRESH one of:
     looks   the instances named in KERBSIDE_LOOKS (a JSON list), else every one of the old masters'
     flags   the masters marked for instanced meshes (a refresh made before this was in surfaces_setup.py)
     wire    the chain link's looks given its own material (surfaces_setup.py WIRE), known by the pictures its tiles' materials hold
+    wirelook  only that material, made again where its shader has changed (WIRE_HLSL); no fence is touched
     sward   the grass's look (docs/grass-strands.mjs GRASS_LOOK, through grass_shape.json) in the material already made,
             the flat lawns (ground_setup.py LAWN_GAIN) and the parks of the city beyond the edge
     grass   the fields of KERBSIDE_LEVEL, from KERBSIDE_SODS (rekind_sods.py's folder), and its plain walls (``plain``)
@@ -161,6 +162,19 @@ def wire() -> dict:
     return {"wire_materials": len(tiles), "pictures": sorted(pictures), "moved": moved, "look": looks[0], "fences_given_it": given}
 
 
+def wirelook() -> dict:
+    """The wire's own material as WIRE_HLSL now has it, and how many of the fences' looks stand on it."""
+    import surfaces_setup as surfaces
+    lib = unreal.EditorAssetLibrary
+    path = f"{surfaces.FOLDER}/{surfaces.WIRE}"
+    if not lib.does_asset_exist(path):
+        raise RuntimeError(f"no {surfaces.WIRE} to make again")
+    was = lib.get_metadata_tag(lib.load_asset(path), surfaces.WIRE_TAG)
+    master = surfaces.wire_master()
+    looks = [p for p in lib.list_assets(f"{surfaces.FOLDER}/Looks", recursive=False) if own_wire(p.rsplit("/", 1)[1].split(".")[0])]
+    return {"was": was, "now": lib.get_metadata_tag(master, surfaces.WIRE_TAG), "looks": len(looks)}
+
+
 def own_wire(name: str) -> bool:
     """A shared look made straight from the wire's master."""
     return name.startswith("MI_KerbsideWire_")
@@ -294,4 +308,4 @@ def grass() -> dict:
 
 if __name__ == "__main__" and unreal is not None:
     what = os.environ["KERBSIDE_REFRESH"]
-    unreal.log_warning(f"KERBSIDE REFRESHED {what} {json.dumps({'looks': looks, 'grass': grass, 'flags': flags, 'sward': sward, 'wire': wire}[what]())}")
+    unreal.log_warning(f"KERBSIDE REFRESHED {what} {json.dumps({'looks': looks, 'grass': grass, 'flags': flags, 'sward': sward, 'wire': wire, 'wirelook': wirelook}[what]())}")
