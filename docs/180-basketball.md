@@ -71,6 +71,10 @@ A pass, a swipe, a jump and a pick-up have the same kind of gate in the same fil
   face, a contest timed to the release, tired legs, a poor shooter.
 - **The odds** come from how near the middle of the green it was let go and from the difficulty. A
   perfect release open is very nearly always in; a red one very nearly never.
+- **At the rim** (`atRim`: every lay-up, and any shot from within 1.3 m, fading out by 3.2 m) the timing hardly counts. What
+  keeps the ball out there is a hand in the way. Measured with a player whose timing and view are both rough: 98 in 100 go in
+  under the rim (63 before 28 December 2026), about 80 with a defender on them, 74 from 2 to 3 m, 38 from 4 m, 33 from 5 to 6 m.
+- **The view** need not point at the hoop: any way at all within 2.6 m, 55 degrees to each side at 5 m, 20 from 9 m (`assist`).
 - **The ball** is then thrown for real. For a make, a throw is found that goes in when it is simulated
   (swish, or in off the rim or the board); for a miss, one that does not, short if let go early, long if
   late. What happens after the hand is only physics, and the score is read off the ball.
@@ -78,6 +82,14 @@ A pass, a swipe, a jump and a pick-up have the same kind of gate in the same fil
   up to a quarter off the odds.
 - **The line** (`shot.mjs arcLine`, drawn by `draw.mjs AimLine`) runs from the player: an arc to the rim when a shot is what the ball would do,
   a straight or bounced line to the team mate the mouse points nearest when a pass is.
+
+## 5b. The rebound
+
+- **You** go nowhere by yourself: no more than one full step to a ball (`FULL_STEP`, 0.75 m), and never off the ground. You turn
+  to a loose ball, and when it comes near enough your arms go out for it (`reach`) and take it if a hand gets there. Space jumps
+  for it: both hands up, highest as the ball comes down to them.
+- **The others** go for it: the nearest of each side to where it will come down, and the next to the rim. Your player used
+  to run up to 2.4 m by itself and took 21 rebounds of 26 from beside one opponent. Now it is 8 of 23, standing still.
 
 ## 6. Keys, near WASD
 
