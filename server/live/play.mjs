@@ -21,6 +21,7 @@
 // And what the player does comes in by ``act``: pick (a hint or a card's choice), punch, a car taken
 // or left, a door used, a bus or taxi ridden, the phone taken out and pressed (phone.mjs), someone clicked on.
 import { Tiring } from "./tiring.mjs";
+import { LiveAsks } from "./asks.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -47,7 +48,6 @@ import { ShopRoom, modelled } from "./shop-room.mjs";
 import { bus } from "../../docs/city/crime.mjs";
 import { LiveCrime } from "./play-crime.mjs";
 import { Choices } from "./choices.mjs";
-import { LiveAsks } from "./asks.mjs";
 
 const HERE = fileURLToPath(new URL("../../docs/city/", import.meta.url));
 const MPH = 2.23694, round = (v, k = 100) => Math.round(v * k) / k + 0;
@@ -122,10 +122,11 @@ export class LivePlay {
     };
     this.tiring = new Tiring(R, { send: (...a) => this.send(...a), self: () => this.self() });
     this.choices = new Choices(this);
-    this.makePolice(); this.makeScenes(); this.makeCourt(); this.makeTalk(); this.crime = new LiveCrime(this); this.talks = new LiveTalk(this); this.counter = new LiveCounter(this); this.asks = new LiveAsks(this);
+    this.makePolice(); this.makeScenes(); this.makeCourt(); this.makeTalk(); this.crime = new LiveCrime(this); this.talks = new LiveTalk(this); this.counter = new LiveCounter(this);
     //: The shop you are in, the bag on your arm and what you have on (shop-room.mjs).
     const pieces = modelled();
     this.shopping = new ShopRoom({ R, play: this, place: (id) => live.roster.places.get(id) || null, near: () => [...live.roster.places.values()].filter((q) => Math.hypot(q.x - this.at.x, q.z - this.at.z) < 60), wears: (id) => pieces.has(id), log });
+    this.asks = new LiveAsks(this);
   }
 
   // ---- what every part asks of a page --------------------------------------------------------------
@@ -365,9 +366,9 @@ export class LivePlay {
   async act(body) {
     switch (body.act) {
       case "pick": return this.pick(String(body.id));
-      case "choose": return this.choices.choose(String(body.id), body.n);
       case "punch": return this.punch();
       case "car": return this.takeCar(body);
+      case "choose": return this.choices.choose(String(body.id), body.n);
       case "out": this.car.vehicle = null; this.car.plate = null; return { ok: true };
       case "ride": return this.ride(body);
       case "hear": { const at = Number.isFinite(body.x) ? { x: body.x, z: body.z } : null; return { ok: this.sounds.hear(String(body.kind), at) }; }

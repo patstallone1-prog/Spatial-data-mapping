@@ -431,8 +431,10 @@ void UKerbsideChoices::Tick(float Dt)
     PC->GetPlayerViewPoint(Eye, Seen);
     Way = Seen.Vector();
     if (Hud->IsMouseFree()) PC->DeprojectMousePositionToWorld(Eye, Way);
-    if ((SinceGather += Dt) > .12f) { SinceGather = 0.f; Gather(Me); FindBench(Me, Eye, Way); }
     const FVector Middle = Me->GetActorLocation() + FVector(0.0, 0.0, 20.0);
+    // (Seen from behind, the look starts at you: a chair between the view and your back is not what you point at.)
+    Eye += Way * FMath::Max(0.0, ((Middle - Eye) | Way) - 30.0);
+    if ((SinceGather += Dt) > .12f) { SinceGather = 0.f; Gather(Me); FindBench(Me, Eye, Way); }
     double Far = 0.0, Other = 0.0;
     int32 I = Aimed(Uses, Eye, Way, Middle, Far);
     if (I != INDEX_NONE) Aim = Uses[I];
