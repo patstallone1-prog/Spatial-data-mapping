@@ -2327,6 +2327,7 @@ function addBulbOuts(spine, innerAt, kerbAt, side, color, opacity, y, thickness)
     // Stood on at its top: it lies over the carriageway, where the walker otherwise stood on
     // the road, inside the kerb (walkerPavementAt).
     stampWalkerPavedRing([P, Q, R, S], top);
+    stampPavedRing([P, Q, R, S], top, walkBulgeGrid);
     // The kerb face along the road edge.
     const [F, G] = cross < 0 ? [[ax, az], [bx, bz]] : [[bx, bz], [ax, az]];
     quad([F[0], bottom, F[1]], [F[0], top, F[1]], [G[0], top, G[1]], [G[0], bottom, G[1]]);

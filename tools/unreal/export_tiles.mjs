@@ -52,7 +52,7 @@ import { liftCrown } from "./tree_crowns.mjs";
 import { cutByFrames, CUT, gridOf, ownersOf, placeIn } from "./pavement_squares.mjs";
 import { windowAudit, windowSources } from "./window_audit.mjs";
 import { cutDoorway, WALL, doorRow, doorState, frontLeaves, holdsYou, intoLeaf, splitLeaf, woodKey } from "./doors.mjs";
-import { cutGround, footprint, garageSlot } from "./house_ground.mjs";
+import { cutGround, housesToClear } from "./house_ground.mjs";
 import { DOOR_CLEAR_M, GARAGE } from "../../docs/garage-openings.mjs";
 import { checkDoors, settle } from "./check_doors.mjs";
 import { loadRules } from "../../docs/city/core.mjs";
@@ -460,6 +460,21 @@ globalThis.__kerbsideCityGround = {
 //: Shells and rooms for the buildings whose middle is in the tiles asked for (all, without --only):
 //: the page's own buildHomeShell and buildInterior (generated plans, fitted plans, plain rooms; a
 //: shop keeps its shell, as on the street), waited for until every generated layout has arrived.
+//: The floors of the houses with rooms as last exported whole (house-floors.json), by tile, with the page's records.
+function floorsByTile(k) {
+  const { floors } = JSON.parse(readFileSync(new URL("./house-floors.json", import.meta.url), "utf8")), byTile = new Map();
+  let found = 0;
+  for (const e of k.footprintById.values()) {
+    const floor = floors[String(e.way.osm_id)];
+    if (floor === undefined) continue;
+    const key = `${Math.floor((e.minX + e.maxX) / 2 / TILE_M)}:${Math.floor((e.minZ + e.maxZ) / 2 / TILE_M)}`;
+    if (!byTile.has(key)) byTile.set(key, []);
+    byTile.get(key).push({ e, floor }); found += 1;
+  }
+  console.log(`house floors: ${found} of ${Object.keys(floors).length} houses found`);
+  if (!found) throw new Error("no house's floor is known: the ground would run through every room");
+  return byTile;
+}
 async function buildShells(k, only) {
   const R = globalThis.kerbsideRoomBuild;
   if (!R) return { stats: { skipped: "this page has no room builder" } };
@@ -782,6 +797,7 @@ async function main() {
   // (The shells first, so the blocks they stand in for are hidden before anything is cut; each
   // tile's rooms after, one tile at a time: roomsByTile.)
   const roomPlan = GROUND_ONLY || process.argv.includes("--no-rooms") ? null : await buildShells(k, ROOMS_AT ? new Set(ROOMS_AT.split(";")) : null);
+  const houseFloors = GROUND_ONLY ? floorsByTile(k) : null;
   let roomStats = roomPlan ? roomPlan.stats : { skipped: GROUND_ONLY ? "--ground-only" : "--no-rooms" };
   try { const b = globalThis.kerbsideIslandBuild?.(); if (b) console.log(`islands: ${b.islands.length}, abreast ${JSON.stringify(b.abreast)}`); } catch { /* (an older page) */ }
   try { const c = globalThis.kerbsideLitterCans?.(); if (c) console.log(`litter cans: ${JSON.stringify(c)}`); } catch { /* (an older page) */ }
@@ -1300,8 +1316,11 @@ async function main() {
   }
   //: The ground taken out of the tile's houses with rooms (house_ground.mjs): over their floors.
   function clearFloors(key, buckets) {
-    const houses = (roomPlan?.byTile?.get(key) || []).filter((e) => e.exportRooms && e.local).map((e) => ({ floor: Number(e.exportRooms.floor), ...footprint(e.local),
-      slots: (e.way.garages || []).map((g) => g._frame).filter((f) => f && f.depth > 0).map((f) => garageSlot(f, GARAGE.recess_m + DOOR_CLEAR_M)) })).filter((h) => h.pieces);
+    // (--ground-only builds no rooms: their floors are the ones a whole export wrote down, house_floors.py.
+    // Without them the walk and the yard ran on through every shop and home, over its floor, 2026-12-28.)
+    const rows = roomPlan ? (roomPlan.byTile?.get(key) || []).map((e) => ({ e, floor: e.exportRooms?.floor })) : (houseFloors?.get(key) || []);
+    const houses = housesToClear(rows.map(({ e, floor }) => ({ floor, ring: e.local, garages: (e.way.garages || []).map((g) => g._frame) })), GARAGE.recess_m + DOOR_CLEAR_M);
+    groundLayers.houses_cleared = (groundLayers.houses_cleared || 0) + houses.length;
     let n = 0;
     if (houses.length) for (const [matKey, bucket] of buckets) {
       if (bucket.inside || !GROUND_INDOORS.test(bucket.surface)) continue;

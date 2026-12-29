@@ -35,6 +35,14 @@ export function garageSlot(f, deep) {
   return (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[2][0] - q[0][0]) * (q[1][1] - q[0][1]) < 0 ? q.reverse() : q;
 }
 
+//: The houses of a tile whose rooms' floors are known, for cutGround. ``rows``: { floor, ring
+//: ([[x, z]]), garages: [the page's frames] }; ``deep``: how far a garage's door stands back.
+export function housesToClear(rows, deep) {
+  return rows.filter((r) => r.floor !== null && r.floor !== undefined && r.floor !== "" && Number.isFinite(Number(r.floor)) && r.ring)
+    .map((r) => ({ floor: Number(r.floor), ...footprint(r.ring), slots: (r.garages || []).filter((f) => f && f.depth > 0).map((f) => garageSlot(f, deep)) }))
+    .filter((h) => h.pieces);
+}
+
 const cross = (a, b, p) => (b[0] - a[0]) * (p[2] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
 //: The two sides of a convex polygon of vertices ([x, y, z, ...]) cut by the line a-b.
 function split(poly, a, b) {

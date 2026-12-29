@@ -1741,6 +1741,8 @@ let PATH_CUT_GRID = null;
 //: (walkerPavementAt). Before these were filed the walker stood on the road through every
 //: bulb-out -- 12.6 cm down inside the drawn kerb -- and on the lawn under every park path.
 const walkerPavedGrid = new Map();
+//: The bulb-outs alone (addBulbOuts): the kerb a street tree is set back from there (module 18).
+const walkBulgeGrid = new Map();
 function filePavedShape(minX, minZ, maxX, maxZ, record, grid = pavedSegmentGrid) {
   for (let ix = Math.floor(minX / PAVED_SEGMENT_CELL_M); ix <= Math.floor(maxX / PAVED_SEGMENT_CELL_M); ix += 1)
     for (let iz = Math.floor(minZ / PAVED_SEGMENT_CELL_M); iz <= Math.floor(maxZ / PAVED_SEGMENT_CELL_M); iz += 1) {
