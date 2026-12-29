@@ -10,6 +10,7 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/BoxComponent.h"
+#include "Misc/ScopeExit.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -136,8 +137,9 @@ AKerbsideWalker::AKerbsideWalker(const FObjectInitializer& ObjectInitializer)
     Boom->bUsePawnControlRotation = true;
     Boom->bDoCollisionTest = true;
     Boom->ProbeSize = 18.f;
-    Boom->bEnableCameraLag = true;
-    Boom->CameraLagSpeed = 10.f;
+    // (The view comes after you a tenth of a second behind: FollowView, not the arm's own lag, whose distance changed with the
+    // length of each frame, so that you shook against the view as you walked.)
+    Boom->bEnableCameraLag = false;
     // The view turns smoothly to where it is asked to (a mouse flick, the swing round behind the
     // walker): it did not fly round with every count of the mouse.
     Boom->bEnableCameraRotationLag = true;
@@ -481,13 +483,31 @@ float AKerbsideWalker::StandsAt(float Middle, float Left, float Right)
     return High - Low > 9.f ? High : (Left + Right) * .5f;
 }
 
+FVector AKerbsideWalker::Behind(const FVector& Was, const FVector& Moved, float Dt, float Rate)
+{
+    // What is left to make up of a way gone evenly all through the frame, whatever the frame's length.
+    const float Kept = FMath::Exp(-Rate * Dt);
+    return Was * Kept + Moved * ((1.f - Kept) / FMath::Max(1e-6f, Rate * Dt));
+}
+
+void AKerbsideWalker::FollowView(float Dt)
+{
+    if (Dt <= 0.f || !Boom) return;
+    // The place followed is where the body is drawn (SetDown), not where the engine carries it.
+    const FVector Here = GetActorLocation() + FVector(0.0, 0.0, SetDown), Moved = Here - FollowedAt;
+    ViewBehind = Moved.SizeSquared() > FMath::Square(300.0) ? FVector::ZeroVector : Behind(ViewBehind, Moved, Dt, 10.f);
+    FollowedAt = Here;
+    Boom->TargetOffset = FVector(0.0, 0.0, SetDown) - ViewBehind;
+}
+
 void AKerbsideWalker::SetOnGround(float Dt)
 {
+    ON_SCOPE_EXIT { FollowView(Dt); };
     // The engine carries a body 2 cm over the ground, and on a hill as much more as its flat foot is wide: your feet hung in
     // the air, a hand's breadth on a steep street (the owner, 28 December 2026). The body is let down on to what is under it
     // here, after the walk of this frame, so it neither hangs nor trembles with the engine's own holding off.
     USkeletalMeshComponent* Own = GetMesh();
-    if (!Own || Dt <= 0.f || bAtBall) { bStood = false; return; }
+    if (!Own || Dt <= 0.f || bAtBall) { bStood = false; if (bAtBall) SetDown = 0.f; return; }
     const UCharacterMovementComponent* Move = GetCharacterMovement();
     const FVector Here = GetActorLocation();
     const float Foot = static_cast<float>(Here.Z) - GetCapsuleComponent()->GetScaledCapsuleHalfHeight();

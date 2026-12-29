@@ -29,7 +29,7 @@ export const SWARD={lawn:{cover:1,len:.3,kind:0},park:{cover:1,len:.52,kind:1},m
 //:   contrast: one strand's light against the next's; dry: how many are straw; patch: how much that
 //:   changes from place to place; root, tip, floor: the light down among the stems, at the tips, on the
 //:   thatch; bright, sat, warm (yellower, or bluer under 0), green (greener, or browner under 0).
-export const GRASS_LOOK=Object.freeze({full:1,long:1,even:1,wide:1,lean:1,droop:1,contrast:.32,dry:0,patch:1,root:.55,tip:1.3,floor:.74,bright:1,sat:1,warm:0,green:0});
+export const GRASS_LOOK=Object.freeze({full:.84,long:1.06,even:1.12,wide:1,lean:1.51,droop:1,contrast:.45,dry:.13,patch:1.15,root:.29,tip:1.3,floor:.74,bright:.53,sat:.88,warm:0,green:-.25});
 //: The shader's words with the look's numbers in them; or, for the editor, the names of its uniforms.
 export const lookIn=(text,look=GRASS_LOOK,live=false)=>text.replace(/@(\w+)@/g,(_,k)=>{if(!(k in GRASS_LOOK))throw new Error(`no grass look ${k}`);return live?`fesLook_${k}`:`(${Number(look[k]??GRASS_LOOK[k]).toFixed(5)})`;});
 //: The same change of colour for a flat picture of a lawn, further off than any strand (linear r, g, b).

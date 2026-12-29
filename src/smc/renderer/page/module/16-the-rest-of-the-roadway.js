@@ -1287,6 +1287,20 @@ function grassTexture(kind = "yard", variant = 0) {
     ctx.arc(random(seed + n * 3.7) * size, random(seed + n * 5.3) * size, 0.9 + random(seed + n * 7.9) * 0.9, 0, Math.PI * 2);
     ctx.fill();
   }
+  // The whole of it in the owner's grass (GRASS_LOOK, docs/191), as the strands that stand on it are. The change is
+  // a straight mix of the three colours, so what it makes of each alone is enough: tables, for no wait as you walk.
+  if (grassLibrary) {
+    const done = ctx.getImageData(0, 0, size, size), px = done.data, [R, G, B] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((c) => grassLibrary.lookColour(c.map((v) => v + 1)));
+    const none = grassLibrary.lookColour([1, 1, 1]), mix = [0, 1, 2].map((k) => [R, G, B].map((c) => c[k] - none[k]));
+    const inLight = Float32Array.from({ length: 256 }, (_, v) => colour.setRGB(v / 255, 0, 0, THREE.SRGBColorSpace).r);
+    const drawn = Uint8ClampedArray.from({ length: 4097 }, (_, v) => colour.setRGB(v / 4096, 0, 0, THREE.LinearSRGBColorSpace).convertLinearToSRGB().r * 255);
+    const byte = (v) => drawn[v <= 0 ? 0 : v >= 1 ? 4096 : Math.round(v * 4096)];
+    for (let i = 0; i < px.length; i += 4) {
+      const r = inLight[px[i]], g = inLight[px[i + 1]], b = inLight[px[i + 2]];
+      for (let k = 0; k < 3; k += 1) px[i + k] = byte(r * mix[k][0] + g * mix[k][1] + b * mix[k][2]);
+    }
+    ctx.putImageData(done, 0, 0);
+  }
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;

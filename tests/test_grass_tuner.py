@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -36,8 +37,19 @@ def test_the_page_takes_the_games_own_grass_and_no_copy_of_it():
 def test_the_look_is_in_the_shader_as_numbers_and_in_the_editor_as_uniforms():
     code = """import { FESCUE, THATCH, STRAND, GRASS_LOOK, lookIn, lookColour, fescueHlsl } from "./docs/grass-strands.mjs";
 const all = FESCUE + THATCH + STRAND, baked = lookIn(all, { ...GRASS_LOOK, long: 1.5 }), live = lookIn(all, GRASS_LOOK, true);
+const PLAIN = { ...GRASS_LOOK, bright: 1, sat: 1, warm: 0, green: 0 };
 console.log(JSON.stringify({ left: /@/.test(baked + live + Object.values(fescueHlsl()).join("")), long: baked.includes("(1.50000)"),
-  used: Object.keys(GRASS_LOOK).filter((k) => !live.includes("fesLook_" + k)), same: lookColour([0.07, 0.119, 0.034]), dark: lookColour([0.2, 0.2, 0.2], { ...GRASS_LOOK, bright: 0.5 }) }));"""
+  used: Object.keys(GRASS_LOOK).filter((k) => !live.includes("fesLook_" + k)), same: lookColour([0.07, 0.119, 0.034], PLAIN), dark: lookColour([0.2, 0.2, 0.2], { ...PLAIN, bright: 0.5 }) }));"""
     said = json.loads(subprocess.run(["node", "--input-type=module", "-e", code], cwd=ROOT, capture_output=True, text=True, check=True).stdout)
     assert not said["left"] and said["long"] and said["used"] == []
     assert [round(v, 6) for v in said["same"]] == [0.07, 0.119, 0.034] and [round(v, 6) for v in said["dark"]] == [0.1] * 3
+
+
+def test_flat_lawns_follow_the_strands_and_the_ones_painted_before_are_known():
+    """A lawn's own picture is painted with the look (module 16); one an earlier export brought to Unreal is given it there."""
+    page = (ROOT / "src/smc/renderer/page/module/16-the-rest-of-the-roadway.js").read_text()
+    assert "grassLibrary.lookColour(" in page.split("function grassTexture(")[1].split("\nfunction ")[0]
+    share = json.loads((ROOT / "tools/unreal/grass_shape.json").read_text())["lawn_share"]
+    ground = (ROOT / "tools/unreal/ground_setup.py").read_text()
+    assert len(share) == 3 and all(0 < s < 2 for s in share) and 'LAWN_SHARE if kind == "lawn"' in ground
+    assert len(re.findall(r'"[0-9a-f]{16}"', ground.split("LAWN_BEFORE = ")[1].split("))")[0])) == 24

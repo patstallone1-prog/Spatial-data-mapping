@@ -603,6 +603,8 @@ bool FKerbsidePointer::RunTest(const FString& Parameters)
     TestTrue(TEXT("and turning about, the feet go first"), AKerbsideWalker::TurnTo(170.f, 0.f, .03f).Y < .1f);
     TestTrue(TEXT("never past it"), AKerbsideWalker::TurnTo(2.f, 0.f, .5f).X <= 2.f);
     TestEqual(TEXT("On a street's fall you stand between your feet"), AKerbsideWalker::StandsAt(100.f, 98.f, 102.f), 100.f);
+    FVector Lag = FVector::ZeroVector;
+    for (int32 K = 0; K < 200; ++K) { const float Dt = K % 3 ? .017f : .031f; Lag = AKerbsideWalker::Behind(Lag, FVector(400.0 * Dt, 0.0, 0.0), Dt, 10.f); if (K > 100) TestTrue(TEXT("The view keeps its distance at a walk, however uneven the frames"), FMath::Abs(Lag.X - 40.0) < .05); }
     TestEqual(TEXT("with one foot over a kerb, on the kerb"), AKerbsideWalker::StandsAt(15.f, 0.f, 15.f), 15.f);
     return true;
 }

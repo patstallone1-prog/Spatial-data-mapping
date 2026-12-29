@@ -10,6 +10,8 @@ picture, gets its relief over that picture's mean. The grass fields keep their s
 In the editor, headless, with KERBSIDE_REFRESH one of:
     looks   the instances named in KERBSIDE_LOOKS (a JSON list), else every one of the old masters'
     flags   the masters marked for instanced meshes (a refresh made before this was in surfaces_setup.py)
+    sward   the grass's look (docs/grass-strands.mjs GRASS_LOOK, through grass_shape.json) in the material already made,
+            and the flat lawns whose pictures were painted before it (ground_setup.py LAWN_BEFORE)
     grass   the fields of KERBSIDE_LEVEL, from KERBSIDE_SODS (rekind_sods.py's folder), and its plain walls (``plain``)
 """
 
@@ -132,6 +134,34 @@ def flags() -> dict:
     return {p.rsplit("/", 1)[1]: material_flags.mark(unreal.EditorAssetLibrary.load_asset(p), material_flags.usages_for(p)) for p in paths}
 
 
+def sward() -> dict:
+    import grass_setup
+    import ground_setup
+    mel, lib, done = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, {"nodes": 0, "lawns": 0}
+    mat = lib.load_asset(f"{grass_setup.FOLDER}/{grass_setup.MATERIAL}")
+    colour = mel.get_material_property_input_node(mat, unreal.MaterialProperty.MP_BASE_COLOR)
+    blade = mel.get_material_property_input_node(mat, unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+    for node, code in ((colour, grass_setup.GRASS_COLOUR), (blade, grass_setup.GRASS_WPO)):
+        if not isinstance(node, unreal.MaterialExpressionCustom):
+            raise RuntimeError("the grass's shader is not where it was put")
+        if str(node.get_editor_property("code")) != code:
+            node.set_editor_property("code", code)
+            done["nodes"] += 1
+    if done["nodes"]:
+        mel.recompile_material(mat)
+        lib.save_loaded_asset(mat, only_if_is_dirty=False)
+    for path in lib.list_assets(f"{ground_setup.FOLDER}/Pictured", recursive=False):
+        name = path.rsplit("/", 1)[1].split(".")[0]
+        if not name.endswith("_lawn") or not ground_setup.painted_before(name):
+            continue
+        mi = lib.load_asset(path)
+        mel.set_material_instance_vector_parameter_value(mi, "Gain", unreal.LinearColor(*ground_setup.LAWN_SHARE, 1))
+        mel.update_material_instance(mi)
+        lib.save_loaded_asset(mi, only_if_is_dirty=False)
+        done["lawns"] += 1
+    return done
+
+
 def plain(actors) -> dict:
     """Walls with nothing on them (a roof's parapet, a plain shopfront: the page's module 12 and storefront-renderer.mjs)
     given smooth render: their old look tells them from nothing else, their slot's name does. Loaded a few hundred at a time."""
@@ -211,4 +241,4 @@ def grass() -> dict:
 
 if __name__ == "__main__" and unreal is not None:
     what = os.environ["KERBSIDE_REFRESH"]
-    unreal.log_warning(f"KERBSIDE REFRESHED {what} {json.dumps({'looks': looks, 'grass': grass, 'flags': flags}[what]())}")
+    unreal.log_warning(f"KERBSIDE REFRESHED {what} {json.dumps({'looks': looks, 'grass': grass, 'flags': flags, 'sward': sward}[what]())}")
