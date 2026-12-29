@@ -27,7 +27,7 @@ export function whoIsNear(play, reach = REACH_M) {
   // (Somebody behind a counter is reached over it.)
   for (const e of [...play.people, ...faces, ...tills]) {
     const dx = e.x - at.x, dz = e.z - at.z, d = Math.hypot(dx, dz), far = e.asked ? reach + 0.8 : reach;
-    if (!e.person || e.down || e.extra || e.ride || d > far || d >= bd + (e.asked ? 0.8 : 0) || (d > 0.6 && (dx * fx + dz * fz) / d < FACING)) continue;
+    if (!e.person || e.down || e.extra || e.ride || (e.indoors && !play.room) || d > far || d >= bd + (e.asked ? 0.8 : 0) || (d > 0.6 && (dx * fx + dz * fz) / d < FACING)) continue;
     best = e; bd = d;
   }
   const who = best && play.whoOf(best); if (!who) return null;
