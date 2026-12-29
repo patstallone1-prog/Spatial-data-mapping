@@ -38,6 +38,9 @@ public:
 
     void Wear(const AKerbsideLiveCity::FTaken& Of, UMaterialInterface* LetterMaterial);
     virtual void Tick(float DeltaSeconds) override;
+    /** How fast it goes. It has no movement component, which is where a pawn's own answer comes from
+     *  (always nothing here): the city took the driven car for a standing one. */
+    virtual FVector GetVelocity() const override;
 
     /** What a pedal, a brake or neither does to the speed in ``Dt`` (cm/s). Pure. */
     static float NextSpeed(float Speed, float Throttle, float Brake, bool bHandbrake, float Dt);

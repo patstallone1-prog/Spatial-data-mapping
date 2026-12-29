@@ -586,6 +586,11 @@ bool FKerbsideTakenCar::RunTest(const FString& Parameters)
     TestEqual(TEXT("It does not turn where it stands"), AKerbsideCar::TurnRate(0.f, 1.f, 270.f), 0.f);
     TestTrue(TEXT("Backing, it turns the other way"), AKerbsideCar::TurnRate(300.f, 1.f, 270.f) > 0.f && AKerbsideCar::TurnRate(-300.f, 1.f, 270.f) < 0.f);
     TestTrue(TEXT("At speed no more than its tyres hold"), AKerbsideCar::TurnRate(2600.f, 1.f, 270.f) * 2600.f < 700.f);
+    // The city, the load zone and the glass ask a pawn how fast it goes: a car has to say.
+    AKerbsideCar* Car = NewObject<AKerbsideCar>(GetTransientPackage());
+    TestEqual(TEXT("Standing, it says so"), Car->GetVelocity(), FVector::ZeroVector);
+    Car->Body->ComponentVelocity = FVector(1200.f, -300.f, 0.f);
+    TestEqual(TEXT("Going, it says how fast"), Car->GetVelocity(), FVector(1200.f, -300.f, 0.f));
     return true;
 }
 
