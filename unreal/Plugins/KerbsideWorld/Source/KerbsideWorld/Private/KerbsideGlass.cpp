@@ -457,7 +457,8 @@ void UKerbsideGlass::Keys(float Dt)
     const UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld());
     if (PC->WasInputKeyJustPressed(EKeys::LeftMouseButton) && !Who->IsMouseFree() && !(Shop && Shop->IsPointing())) PickUp();
     // R: what is left in the frame knocked out, with a tool.
-    if (PC->WasInputKeyJustPressed(EKeys::R) && !Hand.IsEmpty())
+    // (Not when the key has something else to do here: one press, one thing.)
+    if (PC->WasInputKeyJustPressed(EKeys::R) && !Hand.IsEmpty() && !(Arms && Arms->HasPrompt()))
         for (const TPair<FString, FBroken>& B : Broken)
             if (B.Value.Pane.State == TEXT("broken") && B.Value.Pane.Ragged > 0.f && FVector::Dist2D(B.Value.Pane.At, Who->GetActorLocation()) < ClimbCm + 40.f)
             {
@@ -608,7 +609,7 @@ void UKerbsideGlass::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const
     if (UKerbsideWork::UnderWay(GetWorld())) return;
     for (const TPair<FString, FBroken>& B : Broken)
         if (B.Value.Pane.State == TEXT("broken") && FVector::Dist2D(B.Value.Pane.At, Who->GetActorLocation()) < ClimbCm && B.Value.Pane.bWay)
-            return Say(B.Value.Pane.Ragged > 0.f ? (Hand.IsEmpty() ? TEXT("Space: climb through (the glass cuts)") : TEXT("Space: climb through (the glass cuts)     R: knock out the glass")) : TEXT("Space: climb through"));
+            return Say(B.Value.Pane.Ragged > 0.f ? TEXT("Space: climb through (the glass cuts)") : TEXT("Space: climb through"));
     if (Hand.IsEmpty())
     {
         const FVector Feet = Who->GetActorLocation() - FVector(0.0, 0.0, 90.0);

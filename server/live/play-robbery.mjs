@@ -277,7 +277,7 @@ export class LiveRobbery {
   greet() { if (this.armed() && !this.play.car.active && !this.play.hold) { const t = this.till(); if (t) this.clerkOf(t); } }
   snapshot() {
     const P = this.play, S = P.police.chase, left = P.police.chaseLeft?.() ?? null, w = this.prompt(), p = P.self();
-    return { prompt: w ? { id: w.id, word: w.word, ...(w.needs ? { needs: w.needs } : {}) } : null, drawer: this.drawer ? { x: this.drawer.x, z: this.drawer.z } : null, armed: this.armed(), gun: this.hand() === "pistol" ? { rounds: p?.rounds ?? this.R.crime.arms.pistol.rounds } : null, shots: this.shots.map(({ t, ...q }) => q),
+    return { prompt: w ? { id: w.id, word: w.word, ...(w.needs ? { needs: w.needs } : {}), ...(this.crime.work.how(w) ? { how: this.crime.work.how(w) } : {}) } : null, drawer: this.drawer ? { x: this.drawer.x, z: this.drawer.z } : null, armed: this.armed(), gun: this.hand() === "pistol" ? { rounds: p?.rounds ?? this.R.crime.arms.pistol.rounds } : null, shots: this.shots.map(({ t, ...q }) => q),
       chase: S?.on ? { t_s: Math.round(S.t), left_s: left === null ? -1 : Math.round(left), most_s: S.most_s, cars: Math.min(S.cars, S.called ?? S.cars), seen: S.found && S.unseen_s < 3, helicopter: S.helicopter } : null };
   }
 }

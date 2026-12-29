@@ -161,6 +161,8 @@ public:
     void HoldAct(FName Act);
     /** Which entry a player gets: -KerbsideCharacter=<name or index> if given, else at random. */
     static int32 PickCharacter(const TArray<FString>& Names, int32 Count, const FString& Asked, int32 Roll);
+    /** Whether a body of the roster has the captured moves (the app's own people; a MetaHuman has none). Pure. */
+    static bool HasMoves(const FSoftObjectPath& Body);
     /** F: through the eyes, or behind (the app's F). The walker starts behind, as the app does. */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Character") void ToggleView();
     UFUNCTION(BlueprintCallable, Category="Kerbside|Character") bool IsFirstPerson() const;
@@ -279,6 +281,10 @@ private:
     struct FTourStop { FString Name; FVector2D At = FVector2D::ZeroVector; float Yaw = 0.f, Pitch = -8.f, Arm = 342.f, Seconds = 8.f, Walk = 0.f, Enter = -1.f, Height = 0.f; bool bEntered = false, bStay = false; TArray<FString> Before; };
     /** Your own body and all that is worn on it, not drawn to you (through the eyes; the view come in to the shoulder). */
     void HideOwnBody(bool bHide);
+    /** In first person: the body seen, but for its head, while a move of its own is played. */
+    void ShowOwnAct(bool bShow);
+    bool bOwnAct = false;
+    double OwnActUntil = 0.0;
     void LoadTour(const FString& File);
     /**
      * -KerbsideNext=<dir>: with its pictures taken the game stays open for the next tour (tools/dev/open_game.mjs): it
@@ -327,9 +333,9 @@ public:
     static const FButton* ButtonAt(const TArray<FButton>& Among, const FVector2D& Where);
     /** (For a tour: a click at a share of the screen, or on the button of an id.) */
     void ClickOn(const TArray<FString>& Where);
-    /** The app's key table (src/smc/city/ACTIONS.md) as far as Unreal plays it. */
-    static TArray<FString> ControlLines();
 private:
+    /** The help card: KerbsideKeys.h, by what you are doing. */
+    void DrawControls();
     void ReadPointer();
     void Click();
     TArray<FButton> Buttons;

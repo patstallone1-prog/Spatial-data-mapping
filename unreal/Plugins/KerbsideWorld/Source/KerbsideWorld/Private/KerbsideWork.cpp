@@ -15,6 +15,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "KerbsideArms.h"
 #include "KerbsideGlass.h"
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
@@ -77,6 +78,12 @@ double UKerbsideWork::OffBeat(double Since, double Every)
     if (Every <= 0.0) return 0.0;
     const double In = FMath::Fmod(Since, Every);
     return In > Every * .5 ? In - Every : In;
+}
+
+FString UKerbsideWork::TurnWord(float Degrees)
+{
+    const float D = FMath::UnwindDegrees(Degrees);
+    return FMath::Abs(D) < 40.f ? FString() : FMath::Abs(D) > 135.f ? FString(TEXT("behind you")) : D > 0.f ? FString(TEXT("to your right")) : FString(TEXT("to your left"));
 }
 
 bool UKerbsideWork::UnderWay(const UWorld* World)
@@ -323,6 +330,7 @@ void UKerbsideWork::Read(const TSharedPtr<FJsonObject>& Work)
     if (Had.IsEmpty() && bLoadBig && !Load.IsEmpty()) PickAt = Now + PickS;
     if (!Had.IsEmpty() && Load.IsEmpty() && Did == TEXT("set")) { Laid = Had; bLaidBig = bHadBig; LaidScale = HadScale; DropAt = Now + DropS; }
     const auto S = Obj(Work, TEXT("shift"));
+    bShift = !Of(S, TEXT("on"), EJson::Boolean).IsValid() || Flag(S, TEXT("on")); Sign = Str(Work, TEXT("sign"));
     Title = Str(S, TEXT("title")); Task = Str(S, TEXT("task")); bGoal = HasNum(S, TEXT("x")); Goal = Place(S); GoalFace = Float(S, TEXT("face"));
     const auto B = Obj(Work, TEXT("boards"));
     BoardsOn = Str(B, TEXT("id")); BoardsUp = static_cast<int32>(Num(B, TEXT("n")));
@@ -570,13 +578,28 @@ void UKerbsideWork::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const
         // The shift, and over the place itself the way to what is next.
         const double Away = bGoal ? FVector::Dist2D(Goal, Here) / 100.0 : 0.0;
         // (Top left, clear of the notices: the two were written over each other.)
-        const FString Line = Task.IsEmpty() ? FString::Printf(TEXT("At work: %s"), *Title) : bGoal && Away > 3.0 ? FString::Printf(TEXT("At work: %s, %.0f m"), *Task, Away) : FString::Printf(TEXT("At work: %s"), *Task);
+        const bool bOff = bGoal && !Task.IsEmpty() && Away > 3.0;
+        const float Round = bOff ? FMath::RadiansToDegrees(FMath::Atan2(Goal.Y - Here.Y, Goal.X - Here.X)) - PC->GetControlRotation().Yaw : 0.f;
+        const FString Side = TurnWord(Round), Say = Task.IsEmpty() ? Title : Task;
+        const FString Line = (bShift ? TEXT("At work: ") : TEXT("New job: ")) + (bOff ? FString::Printf(TEXT("%s, %.0f m%s%s"), *Say, Away, Side.IsEmpty() ? TEXT("") : TEXT(" "), *Side) : Say);
         float Wide = 0.f, High = 0.f; Hud->GetTextSize(Line, Wide, High, Font, 1.f);
         Boxed(Line, 24.f + Wide * .5f, H * .035f, 1.f);
         FVector2D Screen;
-        if (bGoal && !Task.IsEmpty() && Away > 3.0 && PC->ProjectWorldLocationToScreen(FVector(Goal.X, Goal.Y, Here.Z + 60.0), Screen) && Screen.X > 0.0 && Screen.Y > 0.0 && Screen.X < W && Screen.Y < H)
-            for (int32 I = 0; I < 7; ++I) Hud->DrawRect(Gold, Screen.X - 7.f + I, Screen.Y + I, 14.f - I * 2.f, 1.f);
+        if (bOff && Side.IsEmpty() && PC->ProjectWorldLocationToScreen(FVector(Goal.X, Goal.Y, Here.Z + 60.0), Screen) && Screen.X > 0.0 && Screen.Y > 0.0 && Screen.X < W && Screen.Y < H)
+        {
+            // (Seven dots high it was, and nobody saw it.)
+            for (int32 I = 0; I < 16; ++I) Hud->DrawRect(Gold, Screen.X - 16.f + I, Screen.Y + I, 32.f - I * 2.f, 1.f);
+            Boxed(FString::Printf(TEXT("%.0f m"), Away), Screen.X, Screen.Y - 28.f, .9f);
+        }
+        // Out of sight: at the edge of the picture you would turn to.
+        else if (bOff)
+        {
+            const bool bRight = FMath::UnwindDegrees(Round) > 0.f; const float X = bRight ? W - 40.f : 40.f, Y = H * .45f;
+            for (int32 I = 0; I < 16; ++I) Hud->DrawRect(Gold, bRight ? X + I : X - I, Y - 16.f + I, 1.f, 32.f - I * 2.f);
+        }
     }
+    // By a door that has work, or in a shop away from its counter: what it is and where to ask.
+    if (const UKerbsideArms* Arms = GetWorld()->GetSubsystem<UKerbsideArms>(); !Sign.IsEmpty() && !On.bOn && !(Arms && !Arms->Line().IsEmpty())) Boxed(Sign, W * .5f, H * .72f, 1.05f);
     if (!On.bOn) return;
     const float Wide = 220.f, X = (W - Wide) * .5f, Y = H * .76f;
     Boxed(On.Play == TEXT("beat") ? FString::Printf(TEXT("%s: tap R on the mark"), *On.Word) : On.bHeld ? On.Word : FString::Printf(TEXT("Hold R: %s"), *On.Word), W * .5f, Y - 32.f, 1.05f);

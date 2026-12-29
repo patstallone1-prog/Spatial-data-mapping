@@ -179,6 +179,8 @@ export class LiveWork {
     if (q) near.push({ id: `board:${q.id}`, act: "board", target: q.id, spot: { x: q.pane.x, z: q.pane.z }, pane: q });
     const list = near.map((s) => ({ d: far(s.spot, at), o: this.offer(s) })).sort((a, b) => (a.o.id === "work:needs") - (b.o.id === "work:needs") || a.d - b.d); return list[0]?.o || null;
   }
+  //: Whether `R` is held for it or tapped, or null for one press.
+  how(w) { const row = w.id === "work:on" ? this.on?.row : w.id === "work:do" ? ACT[w.site.act] : null; return ["hold", "aim"].includes(row?.play) ? "hold" : row?.play === "beat" ? "tap" : null; }
   //: Your hands are at work, or could be at once: nobody passing begins to talk to you then (you may still begin).
   taken() { return this.busyHands() || (!this.play.car.active && Boolean(this.p()) && this.within()?.id === "work:do"); }
   offer(site) {

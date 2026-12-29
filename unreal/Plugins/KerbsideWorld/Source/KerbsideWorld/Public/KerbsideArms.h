@@ -35,11 +35,16 @@ public:
     static void InHand(const class USkeletalMeshComponent* Body, class USceneComponent* Pistol, float ImportYaw);
     /** The pistol's own turn, its barrel along ``Barrel`` and its sights towards ``Hint``. Pure. */
     static FQuat Turned(const FVector& Barrel, const FVector& Palm, const FVector& Hint, float ImportYaw);
+    /** What R does right here, as it is said ("Hold R: Sweep the pavement"), or nothing. */
+    FString Line() const;
+    /** The words of it: a prompt's own first, then the glass in a frame, then an empty pistol. Pure. */
+    static FString LineFor(const FString& Word, const FString& Needs, const FString& How, bool bClears, bool bEmpty);
+    bool HasPrompt() const { return !PromptId.IsEmpty(); }
     /** Seconds as they are read: 4:05. Pure. */
     static FString Clock(int32 Seconds);
 
 private:
-    FString PromptId, PromptWord, PromptNeeds;
+    FString PromptId, PromptWord, PromptNeeds, PromptHow;
     int32 Rounds = -1, Cars = 0, LeftS = -1;
     bool bAiming = false, bSeen = false, bChased = false;
     double FiredAt = -10.0, LoadedAt = -10.0, AskedAt = -10.0;
