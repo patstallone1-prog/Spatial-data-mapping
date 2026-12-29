@@ -71,7 +71,7 @@ def test_a_courts_sounds_are_made_quiet_at_both_ends(tmp_path: Path) -> None:
     import numpy as np
     hoops_sounds.main(tmp_path)
     files = sorted(tmp_path.glob("*.wav"))
-    assert len(files) == 3 * len(hoops_sounds.KINDS)
+    assert {p.stem for p in files} == {f"hoops_{k}_{n}" for k in [*hoops_sounds.KINDS, *hoops_sounds.CLIPS] for n in (1, 2, 3)}
     for path in files:
         with wave.open(str(path)) as f:
             x = np.frombuffer(f.readframes(f.getnframes()), "<i2") / 32768

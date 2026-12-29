@@ -138,7 +138,21 @@ You are in when you walk within a metre of a ball nobody has, or press Enter on 
 walking on over the edge of the pad, is out. The pointer is taken while you play, so turning never runs out of
 desk; Esc gives it back.
 
-The sounds are made in the page (`sound.mjs`). The game is your own page's: somebody else online near the same
+The sounds are in `sound.mjs`. The ball on the board, on the rim and through the net are short clips, worked out by
+`tools/unreal/hoops_sounds.py` from the things themselves and played by the page and Unreal alike; nothing is
+recorded. The rest (the bounce, hands, the pole) the page makes as it goes.
+
+* **Rim.** A short knock, then a steel ring's own pitches, which are not in tune with one another and die in 0.3 to
+  0.45 s, with the loose bracket tapping after: about 0.2 s of it, or 0.45 s for a hard hit.
+* **Board.** A sharp knock with the ball's hollow ping in it: a hundred ways a stiff panel shakes, crowded together so
+  there is no note, all but over (20 dB down) in 0.03 to 0.06 s. A slight rattle of the frame.
+* **Net.** Some 300 small snaps of cord, swelling and dying over 0.3 s, with a flick as the net's foot comes back.
+
+Three takes of each, never the same one twice running in the page, and three more there for a hard hit or a fast clean
+shot (`HARD`). A softer hit is quieter and duller. Unreal has the first three only, and picks any of them. Until the clips are
+fetched (when a court is first heard), or in a browser that cannot read them, the page makes a plain knock or rustle.
+
+The game is your own page's: somebody else online near the same
 court sees the same regulars at the same hours, but not your score or your ball.
 
 ## 9. Testing without the city
