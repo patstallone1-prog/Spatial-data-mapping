@@ -345,9 +345,9 @@ export function enterprisePanels(api) {
       h("p", { className: "note", textContent: `${c.class} · evidence ${c.evidence >= 0.85 ? "strong" : c.evidence >= 0.55 ? "a witness" : "thin"}${c.court ? ` · court ${when(c.court)}${c.lawyer ? ` with ${c.lawyer.name}` : ""}` : ""}` })];
     if (c.lawyer) out.push(h("p", { textContent: `${c.lawyer.name} has this case. The hearing is on your to-do list.` }));
     else {
-      const own = ["speed_camera", "speeding", "hov_violation", "theft", "parking", "toll_evasion"].includes(bill.kind) && !bill.hearing && !c.court;
-      out.push(h("h4", { textContent: "On your own" }), own ? act("Contest it yourself: a hearing in two weeks", () => run("contest", { bill: bill.id }, "Contested: a hearing in two weeks. Without enough evidence against you it is dismissed."))
-        : h("p", { className: "note", textContent: bill.hearing ? "You have asked for a hearing already." : "This one can not be contested alone: it takes a lawyer." }));
+      const own = !bill.hearing && !c.court, post = w.contestedByPost(bill);
+      out.push(h("h4", { textContent: "On your own" }), own ? act(post ? "Contest it yourself: a hearing in two weeks" : "Contest it yourself: a day in court", () => run("contest", { bill: bill.id }, post ? "Contested: a hearing in two weeks. Without enough evidence against you it is dismissed." : "Contested: you have a day in court. It is on your to-do list."))
+        : h("p", { className: "note", textContent: bill.hearing ? "You have asked for a hearing already." : "This one is going to court already." }));
       const office = nearestOf("shop:law_office");
       out.push(h("h4", { textContent: "With a lawyer" }));
       if (!office) out.push(h("p", { className: "note", textContent: "There is no law office in this part of the city." }));
@@ -436,7 +436,7 @@ export function enterprisePanels(api) {
         return h("tr", {}, h("td", {}, h("b", { textContent: c.charge.replace(/_/g, " ") }), h("div", { className: "note", textContent: `${c.memo || ""} · ${c.class} · evidence ${c.evidence >= 0.85 ? "strong" : c.evidence >= 0.55 ? "a witness" : "thin"}${c.court ? ` · court ${when(c.court)}${c.lawyer ? ` with ${c.lawyer.name}` : ""}` : ""}${c.summons ? " · summons (unpaid)" : ""}` })),
           h("td", { textContent: bill ? R.fmt(bill.owed) : "" }),
           h("td", {}, bill?.status === "open" ? act("Pay", () => run("pay_bill", { bill: bill.id }, "Paid: the case is closed.")) : "",
-            bill?.status === "open" && ["speed_camera", "speeding", "hov_violation", "theft", "parking", "toll_evasion"].includes(bill.kind) && !bill.hearing && !c.court ? act("Contest it yourself", () => run("contest", { bill: bill.id }, "Contested: a hearing in two weeks.")) : "",
+            bill?.status === "open" && !bill.hearing && !c.court ? act("Contest it yourself", () => run("contest", { bill: bill.id }, w.contestedByPost(bill) ? "Contested: a hearing in two weeks." : "Contested: you have a day in court. It is on your to-do list.")) : "",
             c.court && w.now >= c.court + B.law.attend_hours[0] * 3_600_000 ? act("Attend the hearing", () => attend(c), true) : ""));
       });
       const rec = (p.record || []).map((l) => h("li", { textContent: `${l.charge === "former_inmate" ? "Former inmate" : l.charge.replace(/_/g, " ")} — ${l.outcome}${l.days ? `, ${l.days} days` : ""}, ${date(l.at)}` }));

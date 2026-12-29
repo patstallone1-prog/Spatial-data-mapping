@@ -121,8 +121,8 @@ export class LiveSidecar {
   constructor({ cachePath = DEFAULT_CACHE, state = DEFAULT_STATE, economy = true, area = null, planMs = PLAN_MS, now = () => Date.now(), log = console.log } = {}) {
     Object.assign(this, { cachePath, state, wantEconomy: economy, area, planMs, now, log });
     this.ready = false; this.error = null; this.city = null; this.economy = null; this.snap = null; this.text = null; this.ueText = null;
-    //: The player's own record as the books have it, and their hearings open now.
-    this.record = null; this.hearings = [];
+    //: The player's own record as the books have it.
+    this.record = null;
     this.wallet = null; this.walletAt = -Infinity; this.shops = []; this.started = now(); this.stepMs = 0; this.worstStepMs = 0;
   }
   //: The district (from the cache when it can), the city on it, the economy beside it.
@@ -139,7 +139,7 @@ export class LiveSidecar {
     this.hoops = new LiveHoops({ places: district.places, frame: frameOf(canon.projection), log: this.log });
     if (this.wantEconomy) this.economy = new LiveEconomy({ R, canon, state: this.state, now: this.now });
     this.voices = new LocalVoices(undefined, this.log);
-    this.city.play = new LivePlay({ R, live: this.city, voices: this.voices, log: this.log, self: () => this.record, home: () => this.homeSpot(), cases: () => this.hearings, world: () => this.world, shops: (at) => this.economy?.shopsNear(at.x, at.z, 240, 8) || [],
+    this.city.play = new LivePlay({ R, live: this.city, voices: this.voices, log: this.log, self: () => this.record, home: () => this.homeSpot(), world: () => this.world, shops: (at) => this.economy?.shopsNear(at.x, at.z, 240, 8) || [],
       send: async (command, args) => {
         if (!this.economy) return { ok: false, error: "the economy is off" };
         const out = await this.economy.command(command, args), r = out?.result || {};
@@ -188,7 +188,6 @@ export class LiveSidecar {
       this.wallet = await this.economy.wallet();
       const { world, player } = await this.economy.read();
       this.record = player; this.world = world;
-      this.hearings = player ? [...world.cases.values()].filter((c) => c.pid === player.id && c.court && !c.closed).map((c) => ({ id: c.id, name: `The People v. ${player.name}` })).slice(0, 4) : [];
       const P = this.city.player;
       this.shops = this.economy.shopsNear(P.x, P.z);
     } catch (error) { this.wallet = { joined: false, error: error.message }; }
