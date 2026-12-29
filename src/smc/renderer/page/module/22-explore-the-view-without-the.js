@@ -352,16 +352,17 @@ resize();
 // Orbiting a model tells you its shape; walking it tells you its scale. A simple person is
 // still cheap enough to keep the map self-contained, but reads as a body rather than as a
 // marker: shoulders, feet, head height, gait and facing all make the kerb scale easier to feel.
-const STREET_SPEED = 8.94;     // 20 mph in metres per second, at street level, orbiting
-//: In the walker's own eyes the pace is a brisk 12 mph: fast enough to cross a block without
+//: (Every pace of yours is a fifth slower than it was: the owner, 2026-12-28. The stride and the steps heard follow.)
+const STREET_SPEED = 7.15;     // 16 mph in metres per second, at street level, orbiting
+//: In the walker's own eyes the pace is under 10 mph: fast enough to cross a block without
 //: tedium, slow enough that a kerb and a doorway can be looked at as they pass.
-const FIRST_PERSON_SPEED = 5.36;   // 12 mph
+const FIRST_PERSON_SPEED = 4.29;   // 9.6 mph
 //: The first-person view zooms by narrowing its field: the wheel takes it from the full
 //: 50 degrees down to half that, a 2x look at a sign or a kerb across the street.
 const FIRST_PERSON_FOV = 50;
 const FIRST_PERSON_MAX_ZOOM = 2.0;
 // Keep the apparent screen-space pace stable as the orbit camera moves farther away.
-// First-person remains a fixed 12 mph.
+// First-person remains a fixed pace.
 //: Inside a house the walker goes at a walking pace, 3 mph.
 const INDOOR_SPEED = 1.341;
 //: One walking pace at every zoom (the owner, 2026-11-24): the walk had gone faster the further

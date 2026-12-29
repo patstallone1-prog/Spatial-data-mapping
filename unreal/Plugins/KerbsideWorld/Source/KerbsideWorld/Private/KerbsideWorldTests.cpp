@@ -45,7 +45,9 @@ bool FKerbsideWalkerDefaults::RunTest(const FString& Parameters)
 {
     const AKerbsideWalker* Walker = GetDefault<AKerbsideWalker>();
     TestEqual(TEXT("A person's height, 1.75 m"), Walker->GetCapsuleComponent()->GetUnscaledCapsuleHalfHeight(), 87.5f);
-    TestEqual(TEXT("The app's walking pace"), Walker->GetCharacterMovement()->MaxWalkSpeed, 402.f);
+    TestEqual(TEXT("The app's walking pace"), Walker->GetCharacterMovement()->MaxWalkSpeed, 322.f);
+    { FString T, S; TestTrue(TEXT("The next tour is read"), AKerbsideWalker::ReadNext(TEXT("/a b/tour.txt\n/c d\n"), T, S) && T == TEXT("/a b/tour.txt") && S == TEXT("/c d")); TestFalse(TEXT("Half a request is waited for"), AKerbsideWalker::ReadNext(TEXT("/a b/tour.txt"), T, S)); }
+    TestTrue(TEXT("Nobody runs indoors"), AKerbsideWalker::PaceFor(true, true) == AKerbsideWalker::WalkCmPerSecond && AKerbsideWalker::PaceFor(true, false) == AKerbsideWalker::SprintCmPerSecond);
     TestEqual(TEXT("Gravity enabled"), Walker->GetCharacterMovement()->GravityScale, 1.f);
     TestEqual(TEXT("Curb step limit"), Walker->GetCharacterMovement()->MaxStepHeight, 20.f);
     TestTrue(TEXT("Camera rotates independently of translation"), Walker->Camera->bUsePawnControlRotation);

@@ -62,6 +62,14 @@ const day = (h) => Math.max(0, Math.min(1, Math.min(h - 5.5, 20.5 - h) / 1.5));
 //: How busy the streets are by the hour, 0..1 (the distant traffic).
 export const bustle = (h) => { const p = [[0, 0.25], [4, 0.12], [6, 0.4], [8.5, 1], [11, 0.8], [15, 0.85], [17.5, 1], [20, 0.7], [24, 0.25]]; for (let i = 1; i < p.length; i += 1) if (h <= p[i][0]) { const k = (h - p[i - 1][0]) / (p[i][0] - p[i - 1][0]); return p[i - 1][1] + (p[i][1] - p[i - 1][1]) * k; } return 0.25; };
 
+//: Your own steps, in dB at a metre: a walk is quiet, more so the slower and on grass; a run is as loud as it ever was
+//: (the owner, 2026-12-28). ``brisk_ms``: the walk's own pace, under it each m/s less is a dB less. Never under a notch at
+//: the volume the city starts at.
+export const STEP_DB = Object.freeze({ walk: 56, brisk_ms: 3.2, run: 66, grass: { walk: -3.4, run: -2 }, least: 51.5 });
+export function stepDb(speed, on, running) {
+  const S = STEP_DB, how = running ? "run" : "walk", soft = S[on]?.[how] || 0;
+  return Math.max(S.least, S[how] + (running ? 0 : Math.min(0, speed - S.brisk_ms)) + soft);
+}
 export class Soundscape {
   constructor({ random = Math.random } = {}) {
     Object.assign(this, { random, cars: new Map(), feet: new Map(), next: new Map(), queue: [], n: 0, me: null, t: null });
@@ -178,13 +186,13 @@ export class Soundscape {
       const stride = Math.max(0.5, Math.min(1.35, 0.45 + 0.2 * speed));
       if (f.along < stride) return;
       f.along %= stride;
-      play(`step_${on}`, "steps", mix, db + Math.min(8, 3.2 * (speed - 1.3)), { x, z, ...extra });
+      play(`step_${on}`, "steps", mix, db ?? stepDb(speed, on, extra.running), { x, z });
     };
     const wet = (on) => (rain > 0.2 && on === "concrete" ? "wet" : on);
-    if (!you.car && !you.ride && !you.air && !you.swim && you.speed > 0.25) footfall("!you", you.x, you.z, you.speed, wet(you.on || "concrete"), 58, "you", {});
+    if (!you.car && !you.ride && !you.air && !you.swim && you.speed > 0.25) footfall("!you", you.x, you.z, you.speed, wet(you.on || "concrete"), null, "you", { running: you.running });
     const near = (s.people || []).filter((p) => p.moving && !p.ride && Math.hypot(p.x - you.x, p.z - you.z) < 14);
     near.sort((a, b) => Math.hypot(a.x - you.x, a.z - you.z) - Math.hypot(b.x - you.x, b.z - you.z));
-    for (const p of near.slice(0, 5)) footfall(p.id, p.x, p.z, p.speed || 1.3, wet(p.on || (room ? "tile" : "concrete")), 55, "people", {});
+    for (const p of near.slice(0, 5)) footfall(p.id, p.x, p.z, p.speed || 1.3, wet(p.on || (room ? "tile" : "concrete")), 55 + Math.min(8, 3.2 * ((p.speed || 1.3) - 1.3)), "people", {});
     if (this.feet.size > 40) for (const [k, f] of this.feet) if (s.t - (f.t || 0) > 5) this.feet.delete(k);
 
     // ---- people: a knot of them talking, a cough, a laugh ---------------------------------------------

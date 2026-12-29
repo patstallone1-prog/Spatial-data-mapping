@@ -2145,7 +2145,7 @@ const STEP_PACE = 0.65, STEP_EASE_S = 0.22, STEP_LIFT_FROM_M = 0.35;
 //: slope's, however far out the view is zoomed: zoom changes how fast the map is crossed, not how
 //: fast a body climbs. It was the whole speed that was held to 2.2 m/s on any slope past 8%,
 //: after the slope's factor, so up and down every hill were the same slow walk.
-const SLOPE_BASE_SPEED = 5.36;
+const SLOPE_BASE_SPEED = 4.29;
 function walkSurfaceSpeed(base,pace){
   if(pace.stairs)return Math.min(1.35,base*pace.factor);
   if(Math.abs(pace.grade||0)>.08)return Math.min(base,SLOPE_BASE_SPEED)*pace.factor;
