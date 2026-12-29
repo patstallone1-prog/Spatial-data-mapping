@@ -30,6 +30,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/WindDirectionalSourceComponent.h"
 #include "Engine/StaticMesh.h"
+#include "KerbsideJoin.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "EngineGlobals.h"
@@ -38,6 +39,9 @@
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideWalkerDefaults, "Kerbside.World.WalkerDefaults",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -829,6 +833,43 @@ bool FKerbsideHoopsTest::RunTest(const FString&)
     TestTrue(TEXT("It swings as the ball goes through"), Most > .01f && Most < .5f);
     for (int32 I = 0; I < 240; ++I) Net.Step(1.f / 60.f, FVector3f(5.f, 0.f, 0.f));
     TestTrue(TEXT("and hangs still after"), (Net.At[80] - Net.Home[80]).Size() < .005f && !Net.Step(1.f / 60.f, FVector3f(5.f, 0.f, 0.f)));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideJoinTest, "Kerbside.World.Join", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideJoinTest::RunTest(const FString&)
+{
+    // (Two boxes of their own, in two materials: a third in the first's.)
+    UStaticMesh* Box = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+    UMaterialInterface* Worn[] = { LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")),
+        LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineMaterials/WorldGridMaterial.WorldGridMaterial")) };
+    if (!TestTrue(TEXT("The engine's own box"), Box && Worn[0] && Worn[1])) return false;
+    TArray<UStaticMeshComponent*> Pieces;
+    for (int32 I = 0; I < 3; ++I)
+    {
+        UStaticMeshComponent* Piece = NewObject<UStaticMeshComponent>();
+        Piece->SetStaticMesh(DuplicateObject<UStaticMesh>(Box, GetTransientPackage()));
+        Piece->SetMaterial(0, Worn[I % 2]);
+        Pieces.Add(Piece);
+    }
+    const auto Read = [this](const FString& Text) { TSharedPtr<FJsonObject> Out; TestTrue(TEXT("It can be read"), FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Out)); return Out; };
+    const TSharedPtr<FJsonObject> Before = Read(UKerbsideJoinLibrary::Describe(Pieces));
+    UStaticMesh* Joined = UKerbsideJoinLibrary::Join(Pieces, TEXT("/Temp/KerbsideJoinTest"));
+    if (!Before || !TestNotNull(TEXT("Three boxes make one model"), Joined)) return false;
+    TestEqual(TEXT("in two materials"), Joined->GetStaticMaterials().Num(), 2);
+    TestTrue(TEXT("with no light shape"), !Joined->bGenerateMeshDistanceField);
+    UStaticMeshComponent* One = NewObject<UStaticMeshComponent>();
+    One->SetStaticMesh(Joined);
+    const TSharedPtr<FJsonObject> After = Read(UKerbsideJoinLibrary::Describe({ One }));
+    if (!After) return false;
+    for (const TPair<FString, TSharedPtr<FJsonValue>>& Of : Before->GetObjectField(TEXT("materials"))->Values)
+    {
+        const TArray<TSharedPtr<FJsonValue>>* Now = nullptr;
+        TestTrue(TEXT("Every triangle in the material it wore"), After->GetObjectField(TEXT("materials"))->TryGetArrayField(Of.Key, Now) && (*Now)[0]->AsNumber() == Of.Value->AsArray()[0]->AsNumber());
+    }
+    Pieces[1]->SetCollisionProfileName(TEXT("NoCollision"));
+    TestNull(TEXT("What is met in another way is not joined"), UKerbsideJoinLibrary::Join(Pieces, TEXT("/Temp/KerbsideJoinTestB")));
+    Joined->GetPackage()->SetDirtyFlag(false);
     return true;
 }
 
