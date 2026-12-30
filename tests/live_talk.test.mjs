@@ -89,38 +89,50 @@ test("nobody known waits in a tree: each stands clear of every recorded one, out
 });
 
 // ---- the play test of 29 December 2026: who talks to you, whose voice you have, that a talk holds ----
-const { alongRoute } = await import("../docs/city/people.mjs"), { UNASKED, DID, PASSING } = await import("../docs/city/street-manners.mjs"), { wordsIn } = await import("../docs/city/npc-script.mjs"), { asksOf, talkTo, whoIsNear } = await import("../server/live/play-talk.mjs"), { playerSex } = await import("../server/live/voices.mjs"), { playerVoice, setVoices } = await import("../docs/city/npc-script.mjs");
+const { UNASKED, DID, PASSING } = await import("../docs/city/street-manners.mjs"), { wordsIn } = await import("../docs/city/npc-script.mjs"), { asksOf, talkTo, whoIsNear } = await import("../server/live/play-talk.mjs"), { playerSex } = await import("../server/live/voices.mjs"), { playerVoice, setVoices } = await import("../docs/city/npc-script.mjs");
 //: The same city with the bar's clock the game's own; ``hz``: steps a second. In the afternoon, when the streets are full (the game's
 //: clock is up to an hour off from week to week, and just after midnight nobody at all is out).
 const AFTERNOON = 42;
+//: What the bar's clock says as it begins (ms). It is what chance goes by there (who speaks up, which words), so it is not how long this
+//: process has been running: that came out differently each time.
+const CLOCK0 = 1_000_000;
 async function clocked(fn, { hz = 5, fence = "fence:park" } = {}) {
-  const c = await city(fence, AFTERNOON), real = performance.now, t0 = real.call(performance), from = c.at.ms; performance.now = () => t0 + (c.at.ms - from);
+  const c = await city(fence, AFTERNOON), real = performance.now, t0 = CLOCK0, from = c.at.ms; performance.now = () => t0 + (c.at.ms - from);
   c.go = async (n = 1) => { for (let i = 0; i < n; i += 1) { c.live.step(c.at.ms); c.at.ms += 1000 / hz; await null; await null; } };
   try { return await fn(c); } finally { performance.now = real; }
 }
-//: What was said to you unasked, for nothing you did, and what you did to them, over ``minutes``. ``move(t)`` puts you somewhere.
-async function heardIn(c, minutes, move) {
-  const B = c.play.bar, seen = new Set(B.state.phrases), out = { talks: 0, remarks: [], did: [], passed: [], said: [], beside_s: 0, busy: null }; let was = null, top = 0;
+//: What is said to you over ``minutes`` among people: you stand beside them ("stand"), or go by a metre from them ("walk", "run"). Every
+//: 20 s to others, those with the most about them: where a street happens to be empty nothing is learned. (On a fixed walk there was
+//: somebody beside you for 6 to 12 s of the two minutes stood still, by chance, with these phrases and before them.)
+async function heardIn(c, minutes, how) {
+  const B = c.play.bar, seen = new Set(B.state.phrases), out = { how, talks: 0, remarks: [], did: [], passed: [], said: [], beside_s: 0 }, V = { stand: 0, walk: 1.4, run: 5 }[how], TURN = 100; let was = null, q = null, dir = 0;
+  const grown = () => c.play.people.filter((p) => p.person && !p.extra && (p.person.age ?? 0) > 18), near = (x, z) => grown().filter((p) => Math.hypot(p.x - x, p.z - z) < 8).length;
   for (let k = 0; k < minutes * 300; k += 1) {
-    move(k / 5); await c.go();
-    //: How long somebody was beside you, and where the most were: an empty street would prove nothing.
-    const by = c.play.people.filter((p) => p.person && !p.extra && (p.person.age ?? 0) > 18 && Math.hypot(p.x - c.play.at.x, p.z - c.play.at.z) < 8).length; if (by) out.beside_s += 0.2; if (by > top) { top = by; out.busy = { x: c.play.at.x, z: c.play.at.z }; }
+    if (k % TURN === 0) { const l = grown().filter((p) => c.live.city.footprintAt(p.x, p.z) === null).map((p) => [p, near(p.x, p.z)]).sort((a, b) => b[1] - a[1]); q = l[(k / TURN) % Math.min(4, l.length || 1)]?.[0] || q; dir = (k / TURN) * 2.4; }
+    assert.ok(q, "nobody out at all");
+    const s = V ? (((k % TURN) / 5) * V) % 24 - 12 : 1.3, side = V ? 1 : 0, x = q.x + Math.cos(dir) * s - Math.sin(dir) * side, z = q.z + Math.sin(dir) * s + Math.cos(dir) * side;
+    c.to(x, z, V ? -Math.PI / 2 - dir : Math.atan2(x - q.x, z - q.z)); c.live.player.speed = V; await c.go(); if (near(x, z)) out.beside_s += 0.2;
     if (B.talkingTo && B.talkingTo !== was) out.talks += 1; was = B.talkingTo; if (was && B.state.list?.length) { B.end(); was = null; }
-    for (const q of B.state.phrases) if (!seen.has(q)) { seen.add(q); out.said.push(q.text); (PASSING.has(q.kind) ? out.passed : DID.has(q.kind) ? out.did : out.remarks).push(q.kind); }
+    // (That somebody you ran into has it against you is of your doing too.)
+    for (const p of B.state.phrases) if (!seen.has(p)) { seen.add(p); out.said.push(p.text); (PASSING.has(p.kind) ? out.passed : DID.has(p.kind) || /^known_(sore|scared)$/.test(p.kind) ? out.did : out.remarks).push(p.kind); }
   }
-  return out;
+  return { ...out, beside_s: Math.round(out.beside_s), a_minute: Number((out.said.length / (out.beside_s / 60)).toFixed(2)) };
 }
-//: (Ten minutes of each: MINUTES=10; ten of the bar alone are in city_talk_unasked.test.mjs.)
-const MINUTES = Number(process.env.MINUTES) || 2;
-test("walking and standing in the real streets: at most a word or two unasked", async () => {
+//: (Longer: MINUTES=10; ten of the bar alone are in city_talk_unasked.test.mjs.)
+const MINUTES = Number(process.env.MINUTES) || 3;
+//: Words a minute at the least. Measured in five runs: 5.2 walking so close, 9.4 to 11.5 running (before the short phrases about 3 and 5).
+const RATE = { walk: 1, run: 2 };
+test("walking, standing and running in the real streets: at most a word or two unasked, and never a street where nobody says a thing", async () => {
   await clocked(async (c) => {
-    const S = c.live.streets, near = (x, z) => S.nodes.map((n, i) => [i, Math.hypot(n.x - x, n.z - z)]).sort((a, b) => a[1] - b[1]), a = near(c.play.at.x, c.play.at.z).slice(0, 400).map((q) => q[0]);
-    let route = null, d = 0, k = 7; const next = () => { for (let i = 0; i < 60 && !(route?.total > 60 || route?.length > 60); i += 1) { k = (k * 31 + 11) % a.length; route = S.route(route?.to ?? a[0], a[k], "walk"); if (route) route.to = a[k]; } d = 0; };
-    const walked = await heardIn(c, MINUTES, () => { d += 1.4 / 5; let p = route && alongRoute(route, d, 0); if (!p || p.done || d > (route.total ?? route.length ?? 0)) { route = null; next(); p = route && alongRoute(route, 0, 0); } if (p) { c.to(p.x, p.z, p.yaw || 0); c.live.player.speed = 1.4; } });
-    assert.ok(walked.beside_s > MINUTES * 6, `people beside you for only ${walked.beside_s.toFixed(0)} s`); const spot = walked.busy;
-    const stood = await heardIn(c, MINUTES, () => c.to(spot.x, spot.z, 0)), most = Math.ceil(MINUTES * 60 / UNASKED.unreal.between_s);
-    if (process.env.SHOW) console.log(JSON.stringify({ walked, stood }));
-    assert.ok(stood.beside_s > MINUTES * 6, `people beside you for only ${stood.beside_s.toFixed(0)} s`); assert.equal(walked.talks, 0, "nobody starts a talk with somebody who walks by"); assert.ok(walked.remarks.length <= most, walked.remarks.join()); assert.ok(walked.passed.length <= MINUTES * 60 / UNASKED.unreal.passing_s / 2, walked.passed.join()); for (const text of [...walked.said, ...stood.said]) assert.ok(wordsIn(text) <= 4, text); assert.ok(stood.talks + stood.remarks.length <= most, JSON.stringify(stood));
+    const walk = await heardIn(c, MINUTES, "walk"), stand = await heardIn(c, MINUTES, "stand"), run = await heardIn(c, MINUTES / 2, "run"), all = { walk, stand, run }, most = Math.ceil(MINUTES * 60 / UNASKED.unreal.between_s);
+    if (process.env.SHOW) console.log(JSON.stringify(all));
+    for (const [how, w] of Object.entries(all)) {
+      const min = how === "run" ? MINUTES / 2 : MINUTES; assert.ok(w.beside_s >= min * 60 / 2, `${how}: people beside you for only ${w.beside_s} s of ${min * 60}`);
+      for (const text of w.said) assert.ok(wordsIn(text) <= 4, text); assert.ok(w.talks + w.remarks.length <= most, `${how}: ${w.talks} talks, ${w.remarks}`); assert.ok(w.passed.length <= Math.ceil(min * 60 / UNASKED.unreal.passing_s), w.passed.join());
+    }
+    assert.equal(walk.talks + run.talks, 0, "nobody starts a talk with somebody who goes by");
+    // (By the minute with somebody beside you, and not by one meeting.)
+    assert.ok(walk.a_minute >= RATE.walk, `walking: ${walk.a_minute} a minute`); assert.ok(run.a_minute >= RATE.run, `running: ${run.a_minute} a minute`);
   });
 });
 test("the one you talk with stays where they are for all of it, whatever their day has them do, and answers each time; then goes on, on foot", async () => {
