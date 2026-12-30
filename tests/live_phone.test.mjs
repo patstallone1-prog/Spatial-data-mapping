@@ -88,12 +88,17 @@ test("with the city's own jobs and lawyers: no work where you cannot go in, each
     const p = page({ app: "maps", to: `shop:${j.placeId}` }); assert.ok(!p.rows.some((r) => /cannot go inside/.test(r.text)), j.place);
   }
   for (const j of play.phoneWorld().jobs ?? jobs.slice(0, 40)) for (const r of page({ app: "maps", to: `shop:${j.placeId}` }).rows) if (/^go[|]jobs/.test(r.id || "")) assert.equal(jobs.find((q) => q.id === decodeURIComponent(r.id.split("|")[3])).placeId, j.placeId, `${j.place} lists another place's job`);
+  // "You are here" only where asking takes you on: elsewhere the page sends you there first.
+  for (const j of jobs.filter((q) => q.can)) assert.equal(page({ app: "jobs", job: j.id }).rows.some((r) => /^You are here/.test(r.text)), j.here, j.place);
+  assert.ok(jobs.some((j) => j.can && !j.here && j.metres <= 25), "one across the street, not at its door");
   // Arrested for hitting somebody: a case the public defender takes. What the page says of them is the rule's own number.
   const o = await play.send("strike_person", { npc: { id: "n2", name: "Bo", x: play.at.x + 1, z: play.at.z } }); assert.ok(o.offence, o.error);
   const stop = await play.send("police_stop", { offences: [o.offence.id], outcome: "arrest", officer: { name: "Lee" } }); assert.ok(stop.ok, stop.error); await s.refreshWallet(); on(3000); play.phoneKeep = {};
   const R = play.R, most = R.business.law.roles.public.means_under.balance, [k] = play.phoneWorld().cases ?? casesIn(play.world(), play.self()), free = () => page({ app: "legal", case: k.id, lawyers: 1 }).rows.filter((r) => r.value === "Free"), have = () => play.world().purse(play.self()).total;
   assert.equal(most, R.start.balance, "the rule is in the game's own money, like what you start with");
   assert.ok(have() >= most); assert.ok(free().length); for (const r of free()) { assert.ok(!r.id, "not for you yet"); assert.ok(r.sub.includes(`less than ${R.fmt(most)}`), r.sub); assert.notEqual(r.tone, "bad", "free is no debt"); }
+  for (const r of free()) assert.ok(r.sub.startsWith("Only for people"), "said first, where the line is not cut");
+  const pay = page({ app: "legal", case: k.id }).rows.find((r) => r.text === "To pay"); assert.match(pay.sub, /^By [A-Z][a-z]{2}, [A-Z][a-z]{2} [0-9]+/, "a bill due in weeks says its date");
   assert.ok((await play.send("buy_online", { item: "donut" })).ok); await s.refreshWallet(); on(3000); play.phoneKeep = {}; assert.ok(have() < most);
   for (const r of free()) { assert.ok(r.id, "for you now"); assert.equal(r.tone, "good"); }
 });

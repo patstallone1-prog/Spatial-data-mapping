@@ -41,7 +41,8 @@ const CHARGES = {
 };
 const ODDS = { likely: "good", even: "about even", unlikely: "poor" };
 const plain = (s) => { const t = String(s || "").replace(/_/g, " "); return t ? t[0].toUpperCase() + t.slice(1) : t; };
-const whenOf = (R, at) => new Date(at).toLocaleString("en-US", { timeZone: R.clock?.zone || "America/Los_Angeles", weekday: "short", hour: "numeric", minute: "2-digit" });
+//: A weekday alone is a day of the coming week; further off, the date is said too ("Mon" for a bill due in three weeks reads as today).
+const whenOf = (R, at, now) => new Date(at).toLocaleString("en-US", { timeZone: R.clock?.zone || "America/Los_Angeles", weekday: "short", ...(at - now > 6 * 24 * HOUR ? { month: "short", day: "numeric" } : {}), hour: "numeric", minute: "2-digit" });
 
 //: The city's own law offices, from the places the world was given. The lawyers in them are the city's:
 //: always there, whoever is playing (enterprise.mjs lawyersAt).
@@ -86,12 +87,12 @@ function describe(w, p, c, bill, { lawyers = true } = {}) {
   const R = w.R, C = R.business.law.courthouse, S = standing(w, p, c, bill), [what, why] = CHARGES[c.charge] || [plain(c.charge), ""];
   const state = c.court ? "court" : bill?.hearing ? "open" : "fined", list = lawyers && S.can.hire ? lawyersFor(w, p, c) : [];
   const from = [...(c.sources || bill?.evidence || [])][0], seen = from ? `Proof: ${String(from)}.` : "";
-  const court = c.court ? { name: C.name, address: C.address, x: null, z: null, at: c.court, when: whenOf(R, c.court), enterable: S.enterable, now: S.sitting || (S.enterable && w.now >= c.court - HOUR) } : null;
+  const court = c.court ? { name: C.name, address: C.address, x: null, z: null, at: c.court, when: whenOf(R, c.court, w.now), enterable: S.enterable, now: S.sitting || (S.enterable && w.now >= c.court - HOUR) } : null;
   const lines = [why, [c.memo ? `${plain(c.memo)}.` : "", seen].filter(Boolean).join(" "),
     court ? (court.now ? "The court is hearing it now. If you stay away, it is decided without you." : `Court: ${court.when}, ${C.address}. You can also go now. Stay away, and it is decided without you.`)
-      : bill?.hearing ? `Contested. They decide ${whenOf(R, bill.hearing)}: you need not be there.` : bill?.status === "open" ? `Pay by ${whenOf(R, bill.due)}. After that it costs more, and then goes to court.` : "",
+      : bill?.hearing ? `Contested. They decide ${whenOf(R, bill.hearing, w.now)}: you need not be there.` : bill?.status === "open" ? `Pay by ${whenOf(R, bill.due, w.now)}. After that it costs more, and then goes to court.` : "",
     c.lawyer ? `Your lawyer: ${c.lawyer.name}.` : ""].filter(Boolean);
-  return { id: c.id ?? `bill:${bill.id}`, bill: bill?.id || null, what, why, seen, memo: c.memo || "", state, owed: S.owed, due: S.owed ? bill.due : null, dueText: S.owed ? whenOf(R, bill.due) : "", court,
+  return { id: c.id ?? `bill:${bill.id}`, bill: bill?.id || null, what, why, seen, memo: c.memo || "", state, owed: S.owed, due: S.owed ? bill.due : null, dueText: S.owed ? whenOf(R, bill.due, w.now) : "", court,
     lawyer: c.lawyer ? { id: c.lawyer.id, name: c.lawyer.name, fee: c.lawyer.price, title: c.lawyer.title } : null, lawyers: list, can: { ...S.can, hire: S.can.hire && (!lawyers || list.length > 0) }, cost: S.cost, lines };
 }
 //: A fine no case was opened for (a camera's, a parking ticket) is one all the same: the case it would be.
@@ -128,7 +129,7 @@ export async function lawAct(play, act, id, arg = null) {
   if (act === "contest") {
     if (!c.can.contest) return no(c.court ? "It is going to court already." : "You have contested it already.");
     const r = await send("contest", { bill: c.bill }); if (!r.ok) return no(plain(r.error));
-    return { ok: true, said: r.court ? `You have a day in court: ${whenOf(R, r.court)}. You can also go now, or get a lawyer first.` : `Contested. They decide ${whenOf(R, r.hearing)}, and write to you.` };
+    return { ok: true, said: r.court ? `You have a day in court: ${whenOf(R, r.court, play.world().now)}. You can also go now, or get a lawyer first.` : `Contested. They decide ${whenOf(R, r.hearing, play.world().now)}, and write to you.` };
   }
   if (act === "hire") {
     if (!c.can.hire) return no(c.lawyer ? `${c.lawyer.name} has this case already.` : "It is too late for a lawyer: the court is hearing it.");
@@ -136,7 +137,7 @@ export async function lawAct(play, act, id, arg = null) {
     const l = c.lawyers.find((q) => q.id === arg); if (!l) return no("That lawyer does not take this case.");
     if (l.off) return no(`${l.off}.`);
     const r = await send("hire_lawyer", { place: { id: l.id.split(":")[1] }, lawyer: l.id, ...(c.id.startsWith("bill:") ? { bill: c.bill } : { case: c.id }), remote: true }); if (!r.ok) return no(plain(r.error));
-    return { ok: true, said: `${l.name} has your case${r.price ? `, for ${F(r.price)}` : ", for free"}. Court: ${whenOf(R, r.case.court)}, or go now: it is under Legal on your phone.` };
+    return { ok: true, said: `${l.name} has your case${r.price ? `, for ${F(r.price)}` : ", for free"}. Court: ${whenOf(R, r.case.court, play.world().now)}, or go now: it is under Legal on your phone.` };
   }
   if (act === "go") {
     if (!c.can.go) return no("There is no day in court for this one yet. Contest it, or get a lawyer.");
