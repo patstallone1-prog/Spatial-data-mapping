@@ -38,13 +38,15 @@ export function floorsOf(tris) {
     const k = Math.round((a[1] + (u[1] + v[1]) / 3) / 0.05);
     area.set(k, (area.get(k) || 0) + size / 2);
   }
-  const out = [];
-  for (const k of [...area.keys()].sort((p, q) => p - q)) {
-    if ((area.get(k) || 0) + (area.get(k + 1) || 0) < FLOOR_LEAST_M2) continue;
-    const y = k * 0.05;
-    if (!out.length || y - out.at(-1) >= STOREY_LEAST_M) out.push(y);
+  // The broadest first: from the lowest up, the ledges of a house's shell (its sills, 3 m2 in all) were taken for a
+  // storey and the floor over them was left out, its furniture without a body (Clay Street, 30 December 2026).
+  const wide = (k) => (area.get(k) || 0) + (area.get(k + 1) || 0), all = [...area.keys()].filter((k) => wide(k) >= FLOOR_LEAST_M2), out = [];
+  for (const k of [...all].sort((p, q) => wide(q) - wide(p) || p - q)) {
+    if (out.some((q) => Math.abs(q - k) * 0.05 < STOREY_LEAST_M)) continue;
+    // (The slab under it lies a hand lower: a floor is where its lowest broad face is.)
+    out.push(all.filter((q) => q <= k && k - q <= 3 && wide(q) >= wide(k) * 0.3).sort((p, q) => p - q)[0] ?? k);
   }
-  return out;
+  return out.sort((p, q) => p - q).map((k) => k * 0.05);
 }
 
 //: The way most of the walls in ``tris`` run (radians, x towards z, within a quarter turn), or 0.
