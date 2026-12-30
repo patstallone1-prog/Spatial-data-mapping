@@ -41,8 +41,9 @@ COOK_LIGHTLY = (
     "-dpcvars=Editor.AsyncStaticMeshCompilationMaxConcurrency=2,Editor.AsyncTextureCompilationMaxConcurrency=2",
 )
 #: What the game loads by its name alone (KerbsideLiveCity, KerbsideWalker, the weather): the cooker cannot find it by itself.
-BY_NAME = tuple(f"/Game/KerbsideRuntime/{name}" for name in (
-    "People", "Sounds", "Court", "Goods", "Bags", "Garments", "Crime", "Work", "Hoops", "Live", "Weather", "Foliage")) + (
+BY_NAME = (
+    *(f"/Game/KerbsideRuntime/{name}" for name in (
+        "People", "Sounds", "Court", "Goods", "Bags", "Garments", "Crime", "Work", "Hoops", "Live", "Weather", "Foliage")),
     "/Game/Characters/Mannequins", "/Game/Characters/MetaHumans")
 #: The rules' helper (tools/unreal/bundle_helper.mjs), under the project's Content: staged as loose files, for it is a program.
 HELPER = "KerbsideHelper"
