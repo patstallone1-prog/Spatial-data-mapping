@@ -12,6 +12,7 @@ In the editor, headless, inside the heavy lock, with the map, its actors and the
 
     KERBSIDE_LEVEL=/Game/KerbsideRuntime/Maps/City_r1223d KERBSIDE_TILES="-6:-2" KERBSIDE_JOINED=<report.json>
     KERBSIDE_LOOK_ONLY=1       says what would be joined, and changes nothing
+    KERBSIDE_TURN=<word>       when a tile is joined again: a folder of its own for its models
 
 The old models' files are left where they are, and named in the report ("spare"): nothing refers to them any more.
 """
@@ -93,6 +94,11 @@ def is_piece(label: str) -> bool:
     return settle_looks.is_room(label) and not label.endswith(" — solids")
 
 
+def folder_of(tile: tuple[int, int], turn: str) -> str:
+    """Where a tile's joined models lie, under the project's Content."""
+    return f"KerbsideRuntime/Tiles/City_r1223d/tile_{tile[0]}_{tile[1]}_rooms_joined{'_' + turn if turn else ''}"
+
+
 def same(before: dict, after: dict) -> list[str]:
     """What a joined model has lost or gained against its pieces; nothing, or it is not kept."""
     wrong = []
@@ -167,6 +173,10 @@ def main() -> dict:
 
     if look_only:
         return tell()
+    # A folder of its own each time: a copy of the map from before still finds the models it names.
+    turn = os.environ.get("KERBSIDE_TURN", "")
+    if there := [f for g in joins if (content / (f := folder_of(g[0]["tile"], turn))).exists()]:
+        raise RuntimeError(f"{sorted(set(there))} are there from an earlier time: give KERBSIDE_TURN a new name")
     # Everything is made and compared first. Only then is anything saved or taken up.
     made = []
     for n, group in enumerate(joins):
@@ -175,7 +185,7 @@ def main() -> dict:
         ix, iz = group[0]["tile"]
         cx, cy = cell_of(*around([(p["low"], p["high"]) for p in group]))
         name = f"rooms_{ix}_{iz}_at_{cx}_{cy}_{n}".replace("-", "m")
-        mesh = join.join(parts, f"/Game/KerbsideRuntime/Tiles/City_r1223d/tile_{ix}_{iz}_rooms_joined/StaticMeshes/{name}")
+        mesh = join.join(parts, f"/Game/{folder_of((ix, iz), turn)}/StaticMeshes/{name}")
         if mesh is None:
             raise RuntimeError(f"{name} was not joined ({len(group)} pieces)")
         solid = group[0]["component"].get_collision_enabled() != unreal.CollisionEnabled.NO_COLLISION
