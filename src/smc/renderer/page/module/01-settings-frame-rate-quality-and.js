@@ -782,14 +782,19 @@ if (LANDWATER) {
 // had ground 0.6 m or more off their kerb's). A pavement is laid flat, so it is worked out from the
 // street, which the lidar did see: from the kerb out to the back of the walk, and on to a front no
 // further back than FRONT_NEAR_M, at the kerb's height and the street's own fall across. A front garden
-// deeper than that keeps its rise, as a bank one can walk up from the back of the walk. A house
-// stands on one level: at the street if any part of its front does. Under it the ground is its front's.
+// deeper than that keeps its rise, as a bank that starts ``hold_m`` behind the walk: the grid's cells are
+// 2 m, and a walk drawn wider than its street says lay on the bank's foot (Sacramento Street, 2026-12-30).
+// What rises and falls back to the street's height within ``hump_m`` is a wall or a bush, no garden. A house
+// stands on one level: at the street if any part of its front does, on any street, and then so does the
+// ground beside it (``beside_m``: Clay Street had a two metre heap in such a house's own recess). Under a
+// house the ground is its front's. What a garden is held down from is kept (``garden``, cm): how high it
+// stands behind a wall at the back of the walk (module 16).
 // The surveyed grid stays as it was (TERRAIN.surveyed): roofs are measured from it.
-const STREET_FRONTS = { station_m: 1.5, across_m: 1, walk_m: 3, near_m: 3.5, reach_m: 9, bank: 0.55, keep_m: 0.08, fall: 0.05, most_m: 8 };
+const STREET_FRONTS = { station_m: 1.5, across_m: 1, walk_m: 3, near_m: 3.5, reach_m: 14, hold_m: 3, hump_m: 6, beside_m: 6, bank: 0.5, keep_m: 0.08, fall: 0.05, most_m: 8 };
 //: ``heights``: cm, row by row. ``streets``: [{points: [[column, row]], half, walk}], ``houses``:
 //: [[[column, row]]], both in cells from the first cell's middle, half and walk in metres. Yields now
 //: and then; returns {heights, fronts}: the grid with its fronts made level, and by house the heights
-//: (cm) its fronts stand at.
+//: (cm) its fronts stand at, and the gardens' own height where the ground is held under it.
 function* levelStreetFronts({ heights, cols, rows, step, nodata, streets, houses, skip = null }) {
   const K = STREET_FRONTS, n = cols * rows, under = new Int32Array(n), road = new Uint8Array(n), onWalk = new Uint8Array(n), out = new Int16Array(heights);
   const near = new Float32Array(n).fill(Infinity), level = new Float32Array(n), fronts = new Map();
@@ -847,8 +852,30 @@ function* levelStreetFronts({ heights, cols, rows, step, nodata, streets, houses
     const full = v.map((x) => (Number.isFinite(x) ? (last = x) : last));
     return full.map((_, i) => { let sum = 0; for (let d = -2; d <= 2; d += 1) sum += full[Math.max(0, Math.min(full.length - 1, i + d))]; return sum / 5; });
   };
+  // What each place looks out on, on either side: a house's front (how far, which), another street (-1), or nothing.
+  // And every house that has a front at a walk, whichever street's.
+  const atStreet = new Set(), garden = new Int16Array(n).fill(nodata);
   let walked = 0;
-  for (const { street, at } of lines) {
+  for (const line of lines) {
+    const { street, at } = line, { half } = street, back = half + (street.walk || K.walk_m);
+    if (street.lane) continue;
+    line.stops = [1, -1].map((side) => at.map((p) => {
+      for (let o = half; o < back + K.near_m + 12; o += 0.5) {
+        const k = cellAt(p[0] - side * p[3] * o / step, p[1] + side * p[2] * o / step);
+        if (k < 0) return [Infinity, 0];
+        if (road[k] && o > half + 1.2) return [-1, 0];   // (nearer than that it is this street's own edge)
+        if (under[k]) { if (o <= back + K.near_m) atStreet.add(under[k]); return [o, under[k]]; }
+      }
+      return [Infinity, 0];
+    }));
+    if ((walked += at.length) > 4000) { walked = 0; yield; }
+  }
+  const besideOne = (k) => {
+    const c = k % cols, r = (k - c) / cols;
+    for (let j = Math.max(0, r - 2); j <= Math.min(rows - 1, r + 2); j += 1) for (let i = Math.max(0, c - 2); i <= Math.min(cols - 1, c + 2); i += 1) if (under[j * cols + i] && atStreet.has(under[j * cols + i])) return true;
+    return false;
+  };
+  for (const { street, at, stops } of lines) {
     if (street.lane) continue;
     const { half } = street, walk = street.walk || K.walk_m, back = half + walk, middle = smoothed(at.map(([c, r]) => heightAt(c, r)));
     if (!middle) continue;
@@ -856,31 +883,23 @@ function* levelStreetFronts({ heights, cols, rows, step, nodata, streets, houses
       const place = (p, o) => [p[0] - side * p[3] * o / step, p[1] + side * p[2] * o / step];
       const kerb = smoothed(at.map((p) => heightAt(...place(p, half - 0.8))));
       if (!kerb) continue;
-      // What each place looks out on: a house's front (how far, which), another street (-1), or nothing.
-      const stop = at.map((p) => {
-        for (let o = half; o < back + K.near_m + 12; o += 0.5) {
-          const k = cellAt(...place(p, o));
-          if (k < 0) return [Infinity, 0];
-          if (road[k] && o > half + 1.2) return [-1, 0];   // (nearer than that it is this street's own edge)
-          if (under[k]) return [o, under[k]];
-        }
-        return [Infinity, 0];
-      });
-      const atStreet = new Set(stop.filter(([o]) => o > 0 && o <= back + K.near_m).map(([, h]) => h));
+      const stop = stops[side > 0 ? 0 : 1];
       at.forEach((p, i) => {
         const [front, house] = stop[i], fall = Math.max(-K.fall, Math.min(K.fall, (kerb[i] - middle[i]) / 100 / Math.max(half - 0.8, 1)));
         const far = front === -1 ? back + 0.5 : house ? front + 1.5 : back + K.reach_m;
         // (How the street climbs there, cm a metre: a cell's middle may be most of a metre up the hill from the place.)
         const i0 = Math.max(0, i - 1), i1 = Math.min(at.length - 1, i + 1), run = Math.hypot(at[i1][0] - at[i0][0], at[i1][1] - at[i0][1]) * step;
         const climb = run > 0.5 ? (kerb[i1] - kerb[i0]) / run : 0;
+        // (The garden's own height at each place, less what only stands up out of it: the least from there on.)
+        const own = (o) => { let g = NaN; for (let q = o; q <= Math.min(o + K.hump_m, house ? front - 0.5 : Infinity); q += 1) { const y = heightAt(...place(p, q)); if (Number.isFinite(y) && !(y >= g)) g = y; } return g; };
         let before = NaN;
         for (let o = half - 0.5; o <= far; o += K.across_m) {
           const [c, r] = place(p, o);
           let h = kerb[i] + fall * 100 * (Math.min(o, back) - half + 0.8);
           if (house && o >= front) h = before;
           else if (o > back + 0.25 && !atStreet.has(house)) {
-            const g = heightAt(c, r), most = 100 * (K.keep_m + K.bank * (o - back));
-            if (Number.isFinite(g)) h += Math.max(-most, Math.min(most, g - h));
+            const g = own(o), q = cellAt(c, r), most = 100 * (K.keep_m + K.bank * Math.max(0, o - back - (q >= 0 && besideOne(q) ? K.beside_m : K.hold_m)));
+            if (Number.isFinite(g)) { const y = h + Math.max(-most, Math.min(most, g - h)); if (q >= 0 && g - y > 20 && !besideOne(q)) garden[q] = Math.round(g); h = y; }
           }
           if (!(house && o >= front)) before = h;
           if (!Number.isFinite(h)) continue;
@@ -917,10 +936,30 @@ function* levelStreetFronts({ heights, cols, rows, step, nodata, streets, houses
     for (const [fc, fr, fh] of list) { const d = (fc - c) ** 2 + (fr - r) ** 2; if (d < best) { best = d; h = fh; } }
     if (Math.abs(heights[k] - h) <= K.most_m * 100) out[k] = Math.round(h);
   }
+  // A cell in a house's corner that no line from the street came to, with ground made level round it: its
+  // neighbours' height. Left as surveyed, one such cell was a three metre heap beside the walk (Clay Street).
+  const settled = (k) => (under[k] ? near[k] < Infinity || edges.has(under[k]) : near[k] < Infinity);
+  let look = [];
+  for (let k = cols; k < n - cols; k += 1) {
+    if (near[k] === Infinity && !under[k] && (near[k - 1] < Infinity || near[k + 1] < Infinity || near[k - cols] < Infinity || near[k + cols] < Infinity)) look.push(k);
+    if ((k & 524287) === 0) yield;
+  }
+  for (let pass = 0; pass < 2; pass += 1) {
+    const found = [], next = [];
+    for (const k of look) {
+      const c = k % cols;
+      if (!c || c === cols - 1 || heights[k] === nodata || road[k] || skip?.(k)) continue;
+      let sum = 0, count = 0, street = false;
+      for (const q of [k - cols - 1, k - cols, k - cols + 1, k - 1, k + 1, k + cols - 1, k + cols, k + cols + 1]) if (settled(q) && heights[q] !== nodata) { sum += out[q]; count += 1; street ||= !under[q]; }
+      if (street && count >= 6 && Math.abs(out[k] - sum / count) <= K.most_m * 100) found.push([k, sum / count]); else next.push(k);
+    }
+    for (const [k, y] of found) { out[k] = Math.round(y); near[k] = 0; }
+    look = next;
+  }
   // (What the streets have the say of: their own cells and their walks'.)
   const said = new Uint8Array(n);
   for (let k = 0; k < n; k += 1) if (road[k] || onWalk[k]) said[k] = 1;
-  return { heights: out, fronts, said };
+  return { heights: out, fronts, said, garden };
 }
 // A hard court is laid flat. On a hillside its ground is cut into the slope or built up on it, and the 2 m
 // grid runs the bank out over its edge: the hill came up through the slab, two metres over one corner

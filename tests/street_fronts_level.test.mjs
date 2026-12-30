@@ -38,6 +38,20 @@ test("a deep front garden keeps its rise, as a bank one can walk up", () => {
   for (let r = 14; r < 19; r += 1) assert.ok(h(22, r + 1) - h(22, r) <= 2 * 0.55 + 0.1, `row ${r}`);
 });
 
+test("a garden's bank starts well behind the walk, and what only stands up out of the ground is no garden", () => {
+  const garden = (c, r) => (r < 15 ? 0 : 2.5), { h } = run(garden, [house(24)]);
+  assert.ok(Math.abs(h(22, 15)) < 0.15 && Math.abs(h(22, 16)) < 0.4, `${h(22, 15)}, ${h(22, 16)}: the grid's next cells behind the walk are level with it`);
+  assert.ok(h(22, 20) > 2, "and the garden is up after it");
+  const heap = run((c, r) => (r === 17 || r === 18 ? 2 : 0), []);
+  for (let r = 14; r <= 21; r += 1) assert.ok(Math.abs(heap.h(22, r)) < 0.1, `row ${r}: ${heap.h(22, r)}`);
+});
+
+test("the ground in the recess of a house at the street is level with it, every cell", () => {
+  // Its front at the walk from column 20 to 24; from 24 to 27 it stands back to row 19, in ground surveyed 3 m up.
+  const L = [[20, 15], [24, 15], [24, 19], [27, 19], [27, 25], [20, 25]], { h } = run((c, r) => (r < 14 ? 0 : 3), [L, [[27.4, 15], [31, 15], [31, 25], [27.4, 25]]]);
+  for (let c = 24; c <= 27; c += 1) for (let r = 13; r <= 19; r += 1) assert.ok(Math.abs(h(c, r)) < 0.15, `${c},${r}: ${h(c, r)}`);
+});
+
 test("the road, and ground far from any street, are as surveyed", () => {
   const { heights } = run(smear, [house(15)]), got = run(smear, [house(15)]);
   for (const [c, r] of [[22, 10], [22, 8], [5, 40], [50, 45]]) assert.ok(Math.abs(got.h(c, r) - (heights[r * COLS + c] / 100 - 20)) < 1e-9);
