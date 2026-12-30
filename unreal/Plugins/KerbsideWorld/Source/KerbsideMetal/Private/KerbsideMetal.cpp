@@ -68,10 +68,6 @@ id NewHeap(id Self, SEL Name, MTLHeapDescriptor* Of)
 }
 
 std::atomic<bool> bUnseen{false};
-using FNext = id (*)(id, SEL);
-FNext NextBefore = nullptr;
-id NextDrawable(id Self, SEL Name) { return bUnseen.load() ? nil : NextBefore(Self, Name); }
-
 /** Ours in the place of the device's own; the own is kept to call on. What ours calls is there before ours is. */
 template <typename F> bool Replace(Class Of, SEL Name, F Ours, F& Before)
 {
@@ -80,6 +76,22 @@ template <typename F> bool Replace(Class Of, SEL Name, F Ours, F& Before)
     Before = reinterpret_cast<F>(method_getImplementation(Its));
     method_setImplementation(Its, reinterpret_cast<IMP>(Ours));
     return true;
+}
+
+// A picture made for a window nobody sees is not shown: let go of unshown it is used again, shown it is kept by the Mac. (None
+// handed out at all is no way: the engine draws on into the picture before, which has gone, and the graphics fail.)
+using FNext = id (*)(id, SEL);
+using FShow = void (*)(id, SEL);
+FNext NextBefore = nullptr;
+FShow ShowBefore = nullptr;
+void Show(id Self, SEL Name) { if (!bUnseen.load()) ShowBefore(Self, Name); }
+id NextDrawable(id Self, SEL Name)
+{
+    const id Picture = NextBefore(Self, Name);
+    // (What a picture is made of is the system's own secret: its kind is known from the first one.)
+    static std::atomic<bool> bKnown{false};
+    if (Picture && !bKnown.exchange(true)) Replace(object_getClass(Picture), @selector(present), &Show, ShowBefore);
+    return Picture;
 }
 #endif
 }
