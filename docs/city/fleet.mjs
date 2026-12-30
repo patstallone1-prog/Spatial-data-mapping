@@ -773,6 +773,16 @@ export function stillOnTheWay(yesterday, today, day) {
   if (!segs[i] || segs[i].kind !== "stay" || segs[i].place !== to || segs[i].t0 > end) return today;
   return { ...today, segs: [...tail.map((s) => ({ ...s, was: s.was ?? s.t0, t0: s.t0 - day, t1: s.t1 - day })), { ...segs[i], t0: end }, ...segs.slice(i + 1)] };
 }
+//: The same for a visitor, whose car is nobody else's: the whole of the trip midnight falls in -- the drive, the walk from
+//: the car, the shop, back to the car and away -- and today's trips after it. (All 32 out at 23:51 in the Marina were these.)
+export function stillOut(yesterday, today, day) {
+  if (!yesterday || yesterday.start !== null || today.start !== null) return today;     // (a commuter's day goes on by itself)
+  const tail = yesterday.segs.filter((s) => s.t1 > day).map((s) => ({ ...s, was: s.was ?? s.t0, t0: s.t0 - day, t1: s.t1 - day }));
+  if (!tail.length || tail[0].t0 > 1) return today;
+  const end = Math.max(...tail.map((s) => s.t1)), from = (s) => s.kind === "go" && s.mode === "drive" && typeof s.from === "number";
+  const next = today.segs.findIndex((s) => s.t0 >= end && from(s)), segs = [...tail, ...(next < 0 ? [] : today.segs.slice(next))];
+  return { ...today, segs, drives: segs.filter((s) => s.mode === "drive" && !s.cab) };
+}
 const hhmm = (min) => { const m = ((Math.round(min) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
 
 //: The stops gone out for (routines.mjs kinds) that are stayed at for their whole time, the next
@@ -1511,7 +1521,7 @@ export class City {
     let plan = this.plans.get(key);
     if (plan) return plan;
     if (!p.visitor) this.roster.today?.(p, t.day);
-    plan = p.visitor ? this.visitorPlan(p, t) : stillOnTheWay(this.plans.get(`${p.id}:${t.day - 1}`), this.residentPlan(p, t), t.toFleet ? -t.toFleet(-1440) : 1440);
+    plan = p.visitor ? stillOut(this.plans.get(`${p.id}:${t.day - 1}`), this.visitorPlan(p, t), t.toFleet ? -t.toFleet(-1440) : 1440) : stillOnTheWay(this.plans.get(`${p.id}:${t.day - 1}`), this.residentPlan(p, t), t.toFleet ? -t.toFleet(-1440) : 1440);
     if (this.plans.size > (this.R.density?.plans_max ?? 120000)) this.plans.delete(this.plans.keys().next().value);
     this.plans.set(key, plan);
     return plan;
