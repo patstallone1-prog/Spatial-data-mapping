@@ -28,7 +28,7 @@ import { filmInUnreal } from "./work-films.mjs";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 
-import { loadCity } from "../city/http.mjs";
+import { loadCity } from "../city/load.mjs";
 import { DEFAULT_CACHE, frameOf, loadDistrict } from "./district.mjs";
 import { DEFAULT_STATE, LiveEconomy } from "./economy.mjs";
 import { LocalVoices, atRate } from "./voices.mjs";
@@ -339,7 +339,8 @@ export function processAlive(pid) {
   try { process.kill(pid, 0); return true; } catch (error) { return error.code === "EPERM"; }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+//: As the command line and the environment say (packed.mjs, the copy inside the packed game, comes here too).
+export async function main() {
   const env = process.env, asked = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : null; };
   const area = (asked("--area") || env.KERBSIDE_LIVE_AREA) === "marina" ? "marina" : null;
   if (process.argv.includes("--home")) {
@@ -353,7 +354,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   // (For pictures: the city so many minutes on, its people, lamps and lights with it. Never for playing: the
   // day is everybody's.)
   const ahead = Number(env.KERBSIDE_LIVE_AHEAD_MIN) || 0;
-  start({ ...(ahead ? { now: () => Date.now() + ahead * 60000 } : {}), port: Number(process.argv[2] || env.KERBSIDE_LIVE_PORT || DEFAULT_PORT), host: env.KERBSIDE_LIVE_HOST || "127.0.0.1",
+  return start({ ...(ahead ? { now: () => Date.now() + ahead * 60000 } : {}), port: Number(process.argv[2] || env.KERBSIDE_LIVE_PORT || DEFAULT_PORT), host: env.KERBSIDE_LIVE_HOST || "127.0.0.1",
     state: env.KERBSIDE_LIVE_STATE || DEFAULT_STATE, cachePath: env.KERBSIDE_LIVE_CACHE || DEFAULT_CACHE, economy: env.KERBSIDE_LIVE_ECONOMY !== "off",
     area });
 }
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await main();

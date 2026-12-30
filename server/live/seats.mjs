@@ -16,7 +16,8 @@ import { hash32 } from "../../docs/city/people.mjs";
 import { fixtureFrame } from "../../docs/city/store-room.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const DEFAULT_HOMES = resolve(HERE, "cache/homes");
+//: (KERBSIDE_LIVE_HOMES: the packed game's is in the player's own folder, packed.mjs.)
+export const DEFAULT_HOMES = process.env.KERBSIDE_LIVE_HOMES || resolve(HERE, "cache/homes");
 //: The city's public store, where the page's own interiors are, newest run first (module 23 STORE_INTERIOR_RUNS).
 const VOICES = resolve(HERE, "../../docs/city/npc-voices.json");
 const RUNS = ["interiors/v4", "interiors/v3", "interiors/v2", "interiors"], FILE = /^interiors\/(v[0-9]+\/)?(houses|shops)\/[a-z0-9-]+\/osm-[0-9]+\.json$/;

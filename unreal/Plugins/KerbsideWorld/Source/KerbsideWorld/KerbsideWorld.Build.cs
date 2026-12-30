@@ -18,6 +18,8 @@ public class KerbsideWorld : ModuleRules
         PrivateDependencyModuleNames.AddRange(new[] { "Slate", "SlateCore" });
         // The tour's frame times (AKerbsideWalker::TakeTour).
         PrivateDependencyModuleNames.AddRange(new[] { "RenderCore", "RHI" });
+        // Graphics memory in smaller blocks, and what the Mac holds for the game (UKerbsideFramePace's trim).
+        PrivateDependencyModuleNames.Add("KerbsideMetal");
         // The bay's waves (UKerbsideWaterWaves): the engine's Water plugin, which the project enables.
         PrivateDependencyModuleNames.Add("Water");
         // The hose, the fishing line and the water they carry (UKerbsideWork).
@@ -26,7 +28,7 @@ public class KerbsideWorld : ModuleRules
         // UKerbsideFarBuilder).
         if (Target.bBuildEditor)
         {
-            PrivateDependencyModuleNames.AddRange(new[] { "AssetRegistry", "MeshDescription", "StaticMeshDescription", "ImageCore" });
+            PrivateDependencyModuleNames.AddRange(new[] { "AssetRegistry", "MeshDescription", "StaticMeshDescription", "ImageCore", "UnrealEd", "TargetPlatform" });
         }
     }
 }

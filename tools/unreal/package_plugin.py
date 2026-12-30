@@ -53,6 +53,8 @@ def descriptor(publisher: str, engine: str) -> dict:
         "DocsURL": "https://spatial-data-mapping.vercel.app/world.html", "MarketplaceURL": "", "SupportURL": "",
         "EngineVersion": f"{engine}.0", "CanContainContent": True, "IsBetaVersion": True, "Installed": False,
         "Modules": [{"Name": "KerbsideWorld", "Type": "Runtime", "LoadingPhase": "Default",
+                     "PlatformAllowList": ["Win64", "Mac", "Linux"]},
+                    {"Name": "KerbsideMetal", "Type": "Runtime", "LoadingPhase": "PostConfigInit",
                      "PlatformAllowList": ["Win64", "Mac", "Linux"]}],
         "Plugins": [{"Name": name, "Enabled": True} for name in NEEDS],
     }
@@ -118,10 +120,10 @@ def package(out: Path, publisher: str, engine: str, year: int = 2026) -> Path:
     shutil.copytree(template, out, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))
     (out / "Kerbside.uplugin").write_text(json.dumps(descriptor(publisher, engine), indent=2) + "\n")
     line = f"// Copyright {year} {publisher}. All Rights Reserved."
-    source = ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld"
+    source = ROOT / "unreal/Plugins/KerbsideWorld/Source"
     for path in sorted(source.rglob("*")):
         if path.is_file() and path.suffix in SOURCE_SUFFIXES:
-            target = out / "Source/KerbsideWorld" / path.relative_to(source)
+            target = out / "Source" / path.relative_to(source)
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(headed(path.read_text(), line))
     python = out / "Content/Python"

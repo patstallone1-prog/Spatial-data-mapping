@@ -89,5 +89,7 @@ private:
     float GcMs = 0.f, Played = 0.f;
     int32 TilesIn = 0, TilesOut = 0;
     FDelegateHandle GcBefore, GcAfter, TileIn, TileOut;
+    /** Memory no longer used, given back at quiet moments. */
+    TSharedPtr<struct FKerbsideTrim> Trim;
     bool bHeld = false;
 };

@@ -185,8 +185,11 @@ export function loadDistrict({ R, canon, cachePath = DEFAULT_CACHE, areaPath = A
   const streets = new Streets(ways);
   const places = makePlaces(buildings, streets, R, canon.county ?? null);
   if (write && cachePath) {
-    mkdirSync(dirname(cachePath), { recursive: true });
-    writeFileSync(cachePath, JSON.stringify({ schema: CACHE_SCHEMA, source, made: new Date().toISOString(), ways, places: places.map(freeze) }));
+    // (Where nothing can be written, inside an app: worked out again next time, not a city that will not start.)
+    try {
+      mkdirSync(dirname(cachePath), { recursive: true });
+      writeFileSync(cachePath, JSON.stringify({ schema: CACHE_SCHEMA, source, made: new Date().toISOString(), ways, places: places.map(freeze) }));
+    } catch (error) { write = false; log(`live district not kept: ${error.code || error.message}`); }
   }
   let out = { ways, places, streets, frame: F, source, from: "built", ms: 0, box };
   if (box || ground) { const cut = clipTo({ ways, places }, box), drawn = asDrawn(cut.ways, ground); out = { ...out, ways: drawn, places: cut.places, streets: new Streets(drawn, { onRoad: ground?.onRoad || null }) }; }
