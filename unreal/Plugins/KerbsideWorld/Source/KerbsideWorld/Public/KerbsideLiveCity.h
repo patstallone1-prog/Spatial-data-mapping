@@ -400,6 +400,12 @@ private:
     bool LaunchSidecar();
     FString FindRepo() const;
     FString FindNode() const;
+    /** The helper that lies inside the packed game with a Node of its own (tools/unreal/bundle_helper.mjs), or empty: in the
+     *  editor and with -game there is none, and RepoPath's is started as ever. Where there is one, no other is asked. */
+    static FString FindPackedHelper();
+    static int32 FreePort();
+    bool LaunchPacked();
+    FString PackedHelper;
     /** Agent's ground under ``At`` (its GroundZ, and for a car its slope), looked for again as it goes. */
     void GroundUnder(FAgent& Agent, const FVector& At, float Yaw, const FBox* Car, bool bNear, double Now);
     void MakeSignals();
