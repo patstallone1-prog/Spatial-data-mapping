@@ -5,6 +5,7 @@
 #include "Animation/AnimInstance.h"
 #include "Async/Async.h"
 #include "KerbsideArms.h"
+#include "KerbsideDaylight.h"
 #include "KerbsideGlass.h"
 #include "KerbsideGaitAnim.h"
 #include "KerbsideJson.h"
@@ -596,6 +597,7 @@ void AKerbsideLiveCity::ReadEconomy(const TSharedPtr<FJsonObject>& Root)
         GameHour = static_cast<float>(Num(Clock, TEXT("hour"), GameHour));
         GameDay = static_cast<int32>(Num(Clock, TEXT("day"), GameDay));
         bNight = Flag(Clock, TEXT("night"));
+        FKerbsideGameClock::SetShift(Num(Clock, TEXT("shift_s")));
     }
     const TSharedPtr<FJsonObject> Economy = Obj(Root, TEXT("economy"));
     if (const FString Sign = Str(Economy, TEXT("sign")); !Sign.IsEmpty()) MoneySign = Sign;
