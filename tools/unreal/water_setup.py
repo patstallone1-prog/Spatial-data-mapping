@@ -190,13 +190,15 @@ def bay_material():
     parent = lib.load_asset(BAY_PARENT)
     look = lib.load_asset(path) if lib.does_asset_exist(path) else unreal.AssetToolsHelpers.get_asset_tools().create_asset(
         BAY_MATERIAL, FOLDER, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
-    edit.set_material_instance_parent(look, parent)
-    known = {str(n) for n in edit.get_scalar_parameter_names(look)}
+    # (Set again on one that has it, the parent's settings are unknown for the rest of the run: seen 2026-12-30.)
+    if look.get_editor_property("parent") != parent:
+        edit.set_material_instance_parent(look, parent)
+    known = {str(n) for n in edit.get_scalar_parameter_names(parent)}
     if missing := set(BAY_LOOK) - known:
         raise RuntimeError(f"Kerbside water: Unreal's ocean has no {sorted(missing)}")
     for name, value in BAY_LOOK.items():
         edit.set_material_instance_scalar_parameter_value(look, name, value)
-    if missing := set(BAY_MURK) - {str(n) for n in edit.get_vector_parameter_names(look)}:
+    if missing := set(BAY_MURK) - {str(n) for n in edit.get_vector_parameter_names(parent)}:
         raise RuntimeError(f"Kerbside water: Unreal's ocean has no {sorted(missing)}")
     for name, value in BAY_MURK.items():
         edit.set_material_instance_vector_parameter_value(look, name, unreal.LinearColor(*value))
