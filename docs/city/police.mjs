@@ -1074,7 +1074,7 @@ export function createPolice(api) {
   }
   //: Booked: the world's arrest (law.mjs cmd_police_stop) as the cuffs go on.
   function book(u) {
-    send("police_stop", { offences: [...u.offences], outcome: "arrest", resisting: u.plateRead || u.resisting, officer: { name: u.name } }).then((r) => {
+    u.booking = send("police_stop", { offences: [...u.offences], outcome: "arrest", resisting: u.plateRead || u.resisting, officer: { name: u.name } }).then((r) => {
       u.booked = r.ok ? r : { fines: [], total: 0, court: null, error: r.error };
     });
   }
@@ -1093,7 +1093,11 @@ export function createPolice(api) {
       avatarVisible(true);
       done(u);
     };
-    api.arrestCut(u.booked || { fines: [], total: 0, court: null }, home, finish);
+    // (Pinned, you are cut away as you are booked: what for is told once it is known, six seconds at most. Every chase ended
+    // with "Booked and held", nothing owed, whatever the charges were, 30 December 2026.)
+    const go = () => api.arrestCut(u.booked || { fines: [], total: 0, court: null }, home, finish);
+    if (u.booked || !u.booking) { go(); return; }
+    let t = null; Promise.race([u.booking, new Promise((r) => { t = setTimeout(r, 6000); })]).catch(() => {}).then(() => { clearTimeout(t); go(); });
   }
   function respawn(u) {
     const r = u.booked || {};
@@ -1232,6 +1236,8 @@ export function createPolice(api) {
     get locked() { return Boolean(pinned) || Boolean(arrest && arrest.stop && arrest.stop.step !== "out"); },
     get pose() { return pose; },
     get active() { return units.size > 0; },
+    //: Somebody still has business with you: not the cars that are only driving away.
+    get afterYou() { return [...units.values()].some((u) => u.phase !== "leaving"); },
     near: (at, m = 45) => [...units.values()].some((u) => Math.hypot(u.x - at.x, u.z - at.z) < m),
     units: () => [...units.values()].map((u) => ({ id: u.id, phase: u.phase, x: u.x, z: u.z, v: u.v, siren: u.siren, officer: u.officer ? { ...u.officer } : null, stop: u.stop ? { ...u.stop } : null, offences: [...u.offences], plateRead: u.plateRead })),
     crimes: () => crimes.map((c) => ({ id: c.id, kind: c.kind, reported: c.reported, callers: [...c.callers.entries()].map(([id, k]) => ({ id, role: k.role, state: k.plan.state, talked_s: k.plan.talked_s })) })),
