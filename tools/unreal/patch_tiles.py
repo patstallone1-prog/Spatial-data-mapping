@@ -185,6 +185,70 @@ def is_old(label: str, tile: dict) -> bool:
     return bool(keep.search(bare))
 
 
+def kind_of(label: str, tile: dict) -> str:
+    """What an actor of the tile is, for the counts: its surface, or "rooms", "doors", "lamps", "street lines", "trees"."""
+    at = f"{tile['ix']},{tile['iz']}"
+    if m := re.match(rf"^Kerbside (rooms|lamps|street lines|trees|grass|edge wear) {at}(?![\d.])", label):
+        return "solids" if label.endswith("— solids") else m[1]
+    mesh = label.split(" — ", 1)[1] if label.startswith(f"Kerbside {at} — ") else re.sub(r"-?\d[\d_,.:-]*", "#", label)
+    return re.sub(r"(_[0-9a-f]{32}|_?-?\d+)+$", "", mesh.split("@")[0]) or mesh
+
+
+def tally(rows) -> dict[str, list[int]]:
+    """{kind: [actors, things in them, triangles]} of (kind, things, triangles)."""
+    out: dict[str, list[int]] = {}
+    for kind, things, triangles in rows:
+        got = out.setdefault(kind, [0, 0, 0])
+        got[0], got[1], got[2] = got[0] + 1, got[1] + things, got[2] + triangles
+    return dict(sorted(out.items()))
+
+
+def twice(rows) -> list[str]:
+    """What stands twice in one place: the same model at the same spot, of (label, model, place)."""
+    seen: dict[tuple, str] = {}
+    return [f"{label} on {seen[key]}" for label, *rest in rows if (key := tuple(rest)) in seen or seen.setdefault(key, label) is None]
+
+
+def counted(found: list, tile: dict) -> tuple[dict[str, list[int]], list[tuple]]:
+    """The tally of these actors, and each of their models with its place."""
+    import unreal
+    rows, stood = [], []
+    for actor in found:
+        label, things, triangles = str(actor.get_actor_label()), 0, 0
+        placed = kind_of(label, tile) not in ("grass", "doors")      # (blades by the hundred thousand; two leaves may share a post)
+        for part in actor.get_components_by_class(unreal.StaticMeshComponent):
+            mesh = part.get_editor_property("static_mesh")
+            if not mesh:
+                continue
+            many = isinstance(part, unreal.InstancedStaticMeshComponent)
+            n = part.get_instance_count() if many else 1
+            things, triangles = things + n, triangles + n * mesh.get_num_triangles(0)
+            if not placed:
+                continue
+            places = [part.get_instance_transform(i, True).translation for i in range(n)] if many else [part.get_world_location()]
+            stood += [(label, mesh.get_path_name(), round(v.x), round(v.y), round(v.z)) for v in places]
+        lights = len(actor.get_components_by_class(unreal.LightComponent))
+        rows.append((kind_of(label, tile), things or lights, triangles))
+    return tally(rows), stood
+
+
+def count_new(actors, tile: dict) -> None:
+    """Before the map is saved: what a tile brought in whole now has, by kind; stops where a thing stands twice or a tree is
+    the web page's own and not Quixel's."""
+    import unreal
+    got, stood = counted([a for a in actors.get_all_level_actors() if is_old(str(a.get_actor_label()), tile)], tile)
+    unreal.log_warning(f"KERBSIDE COUNT {tile['ix']},{tile['iz']} new {json.dumps(got)}")
+    double, page_trees = twice(stood), [k for k in got if re.match(r"(tree|foliage)[:_](?!pit|grate)", k)]
+    if double or page_trees or not got.get("trees"):
+        raise RuntimeError(f"tile {tile['ix']},{tile['iz']}: {len(double)} things stand twice {double[:4]}; the page's own trees {page_trees}; trees {got.get('trees')}")
+
+
+def stands_in(box, tile: dict) -> bool:
+    """Whether an actor's box has its middle in the tile's square (Unreal's x and y are the page's x and z, in cm)."""
+    low, high = box.get_editor_property("min"), box.get_editor_property("max")
+    return tile["x0"] <= (low.x + high.x) / 200 < tile["x1"] and tile["z0"] <= (low.y + high.y) / 200 < tile["z1"]
+
+
 def take_up(actors, tile: dict) -> list[str]:
     """The old ones gone from the open map (a World Partition map: found by their descriptions, loaded, then destroyed).
     Returns the packages they were kept in: saving the map leaves those on the disk (``forget``)."""
@@ -194,10 +258,13 @@ def take_up(actors, tile: dict) -> list[str]:
     descs = known[1] if isinstance(known, tuple) else known
     old = [d for d in descs if is_old(str(d.get_editor_property("label")), tile)]
     lib.load_actors([d.get_editor_property("guid") for d in old])        # (it says nothing: counted below)
-    gone = 0
-    for actor in actors.get_all_level_actors():
-        if is_old(str(actor.get_actor_label()), tile):
-            gone += int(actors.destroy_actor(actor))
+    here = [actor for actor in actors.get_all_level_actors() if is_old(str(actor.get_actor_label()), tile)]
+    if tile.get("patch_whole"):
+        unreal.log_warning(f"KERBSIDE COUNT {tile['ix']},{tile['iz']} old {json.dumps(counted(here, tile)[0])}")
+        mine = {str(d.get_editor_property("label")) for d in old}
+        inside = [label for d in descs if (label := str(d.get_editor_property("label"))) not in mine and stands_in(d.get_editor_property("bounds"), tile)]
+        unreal.log_warning(f"KERBSIDE COUNT {tile['ix']},{tile['iz']} left standing {json.dumps(tally((kind_of(label, tile), 1, 0) for label in inside))}")
+    gone = sum(int(actors.destroy_actor(actor)) for actor in here)
     unreal.log_warning(f"KERBSIDE PATCH {tile['ix']},{tile['iz']}: {gone} of {len(old)} old actors taken up")
     if gone < len(old):
         raise RuntimeError(f"only {gone} of {len(old)} old actors could be taken up")

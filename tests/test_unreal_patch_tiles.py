@@ -150,3 +150,14 @@ def test_an_area_on_new_ground_comes_in_whole(tmp_path):
         assert patch_tiles.is_old(label, got), label
     for label in ("Kerbside lamps -5,31", "Kerbside trees -4,3 at -5,3", "Kerbside lamps -5,3.5", "Kerbside solids -5,3"):
         assert not patch_tiles.is_old(label, got), label
+
+
+def test_what_stands_there_is_counted_by_kind_and_nothing_twice():
+    tile = {"ix": -5, "iz": 3}
+    for label, kind in {"Kerbside -5,3 — walk@-10_6_7f3447e83009c1b6e5d6eb2c8892f26f": "walk", "Kerbside -5,3 — tree_pit_soil_-10_6": "tree_pit_soil", "Kerbside -5,3 — furniture_meter_12": "furniture_meter",
+                        "Kerbside rooms -5,3 — solids": "solids", "Kerbside rooms -5,3 — room_structure_1": "rooms", "Kerbside trees -5,3 at -10,6": "trees", "Kerbside -5,3 — doors": "doors",
+                        "Kerbside bus stop 1021, -33": "Kerbside bus stop # #"}.items():
+        assert patch_tiles.kind_of(label, tile) == kind, label
+    assert patch_tiles.tally([("walk", 1, 10), ("trees", 5, 50), ("walk", 1, 7)]) == {"trees": [1, 5, 50], "walk": [2, 2, 17]}
+    rows = [("a", "/m", 1, 2, 3), ("b", "/m", 1, 2, 4), ("c", "/m", 1, 2, 3), ("d", "/n", 1, 2, 3)]
+    assert patch_tiles.twice(rows) == ["c on a"] and patch_tiles.twice(rows[:2]) == []
