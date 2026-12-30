@@ -11,7 +11,7 @@ const src = `${cut("const BATHROOM_KINDS", "window.kerbsideBathroomDoors")}\n${c
 function house(rooms) {
   const entry = { local: [[0, 0], [12, 0], [12, 8], [0, 8], [0, 0]], doors: [] };
   const insideFootprint = (e, x, z) => x > 0 && x < 12 && z > 0 && z < 8;
-  const api = new Function("insideFootprint", "hideDoor", "garageSpansOnEdge", src)(insideFootprint, () => {}, () => []);
+  const api = new Function("insideFootprint", "hideDoor", "garageSpansOnEdge", "terrainGroundAt", "entryFloorY", "DOOR_HEIGHT_M", src)(insideFootprint, () => {}, () => [], () => 0, () => 0.2, 2.1);
   const kindAt = (x, z) => (rooms.find((r) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) || {}).kind || null;
   return { entry, kindAt, ...api };
 }
@@ -67,4 +67,19 @@ test("the way in stays clear at a door just moved off a bathroom, and in a house
   const d = entry.doors[0]; assert.ok(!d.mesh);
   for (const [deep, reach] of [[8, 1.8], [2, 1.8]]) { const z = zonesIn(deep)(entry, []); assert.ok(z.length, `house ${deep} m deep`); assert.ok(z.some((ring) => holds(ring, d.cx, reach) && holds(ring, d.cx - 0.45, 0.5) && holds(ring, d.cx + 0.45, 0.5))); }
   assert.equal(zonesIn(8)({ doors: [{ ...d, offBath: false }] }, []).length, 0, "a door that is never drawn asks for nothing");
+});
+
+test("a door moved off a bathroom is clear of its wall's windows before the rooms are furnished, and is not moved again", () => {
+  const M24 = readFileSync(new URL("../src/smc/renderer/page/module/24-nearby-what-is-round-the.js", import.meta.url), "utf8"), a = M24.indexOf("const doorWindowStats ="), b = M24.indexOf("window.kerbsideDoorWindows", a);
+  const entry = { local: [[0, 0], [12, 0], [12, 8], [0, 8], [0, 0]], doors: [] }, inside = (e, x, z) => x > 0 && x < 12 && z > 0 && z < 8;
+  const kindAt = (x, z) => (ROOMS.find((r) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) || {}).kind || null;
+  const make = (windows) => new Function("insideFootprint", "hideDoor", "garageSpansOnEdge", "knownWindowsOnEdge", "WOOD_DOORS", "DOOR_HEIGHT_M", "terrainGroundAt", "entryFloorY", `${M24.slice(a, b)}\n${src.replace(/return \{ doorsOffBathrooms/, "return { doorClearOfWindows, doorsOffBathrooms")}`)(
+    inside, () => {}, () => [], () => windows, { clear_m: 0.1, move_step_m: 0.1, move_most_m: 3 }, 2.1, () => 0, () => 0.2);
+  const w = make([{ u: 3.2, w: 1.6, v: 0.9, h: 1.2 }]), door = w.doorOn(entry, 0, 1.5 / 12, 1.0, 2); entry.doors = [Object.assign(door, { entry })];
+  w.doorsOffBathrooms(entry, kindAt);
+  assert.equal(door.windowsSettled, true); assert.ok(door.cx > 5.3, `past the window: ${door.cx}`);
+  const at = door.cx; w.doorClearOfWindows(door, 0, 0.2); assert.equal(door.cx, at, "the zone kept clear for it stays right");
+  assert.ok(!w.doorOpensIntoBathroom(door, kindAt)); assert.equal(door.overWindows.length, 0);
+  const all = make([{ u: 0, w: 12, v: 0.9, h: 1.2 }]), tight = all.doorOn(entry, 0, 1.5 / 12, 1.0, 2); entry.doors = [Object.assign(tight, { entry })]; all.doorsOffBathrooms(entry, kindAt);
+  assert.ok(!all.doorOpensIntoBathroom(tight, kindAt), "off the bathroom all the same"); assert.equal(tight.overWindows.length, 1, "and the window gives way");
 });

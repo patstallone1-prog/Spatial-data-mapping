@@ -643,12 +643,18 @@ function doorsOffBathrooms(entry, kindAt) {
       && garages.every(([g, w]) => Math.abs(u - g) >= w / 2 + door.width / 2 + D.clear_m)
       && kindAt(a[0] + (b[0] - a[0]) * u / length + door.nx * D.in_m, a[1] + (b[1] - a[1]) * u / length + door.nz * D.in_m) !== null
       && !doorOpensIntoBathroom(door, kindAt, u / length);
+    // (Clear of its wall's windows too, where there is such a place; else the windows it comes to stand on give way. Left for
+    // when its leaf is hung, it was moved a second time after the rooms were furnished, back in front of the bath: five
+    // recesses round Clay Street with a tub or a basin in them, 2026-12-30.)
+    const street = terrainGroundAt(door.cx - door.nx * 0.6, door.cz - door.nz * 0.6), floor = entryFloorY(entry), pad = typeof WOOD_DOORS === "undefined" ? 0.1 : WOOD_DOORS.clear_m;
+    const windows = (typeof knownWindowsOnEdge === "function" ? knownWindowsOnEdge(entry, door.edge) : []).filter((o) => o.v < Math.max(street, floor) + DOOR_HEIGHT_M + pad && o.v + o.h > Math.min(street, floor) + 0.05);
+    const under = (u) => windows.filter((o) => u + door.width / 2 + pad > o.u && u - door.width / 2 - pad < o.u + o.w);
     let to = null;
-    for (let s = D.step_m; s <= length && to === null; s += D.step_m) for (const u of [centre + s, centre - s]) if (to === null && free(u)) to = u;
+    for (const strict of windows.length ? [true, false] : [false]) for (let s = D.step_m; s <= length && to === null; s += D.step_m) for (const u of [centre + s, centre - s]) if (to === null && free(u) && !(strict && under(u).length)) to = u;
     const moved = to === null ? null : doorOn(entry, door.edge, to / length, door.width, door.source);
     if (moved) {
       if (door.mesh && typeof hideDoor === "function") hideDoor(door);
-      Object.assign(door, { t0: moved.t0, t1: moved.t1, cx: moved.cx, cz: moved.cz, nx: moved.nx, nz: moved.nz, stoopPlan: undefined, windowsSettled: false, offBath: true });
+      Object.assign(door, { t0: moved.t0, t1: moved.t1, cx: moved.cx, cz: moved.cz, nx: moved.nx, nz: moved.nz, stoopPlan: undefined, windowsSettled: true, offBath: true, overWindows: under(to).map((o) => ({ ...o })) });
       bathroomDoorStats.moved += 1; changed += 1;
     } else if (entry.doors.length > 1) {
       if (door.mesh && typeof hideDoor === "function") hideDoor(door);
