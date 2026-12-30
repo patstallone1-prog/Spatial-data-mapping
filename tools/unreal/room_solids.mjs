@@ -25,6 +25,7 @@ const DOOR_CLEAR_M = 0.7;
 //: to stand; a bigger closed place (m2) is a room.
 const LID_M = 2.5, INSIDE_MOST_M2 = 4;
 
+export const insideRing = (ring, x, z) => { let s = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [a, b] = ring[i], [c, d] = ring[j]; if ((b > z) !== (d > z) && x < ((c - a) * (z - b)) / (d - b) + a) s = !s; } return s; };
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 
 //: The heights of the floors in ``tris``, lowest first.
@@ -44,6 +45,22 @@ export function floorsOf(tris) {
     if (!out.length || y - out.at(-1) >= STOREY_LEAST_M) out.push(y);
   }
   return out;
+}
+
+//: The way most of the walls in ``tris`` run (radians, x towards z, within a quarter turn), or 0.
+export function wayOf(tris) {
+  const share = new Float64Array(180);
+  for (let t = 0; t + 9 <= tris.length; t += 9) {
+    const u = [tris[t + 3] - tris[t], tris[t + 4] - tris[t + 1], tris[t + 5] - tris[t + 2]], v = [tris[t + 6] - tris[t], tris[t + 7] - tris[t + 1], tris[t + 8] - tris[t + 2]];
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], size = Math.hypot(...n);
+    if (size < 1e-9 || Math.abs(n[1]) / size > 0.1) continue;
+    const a = Math.atan2(n[2], n[0]) * 360 / Math.PI;   // half degrees
+    share[((Math.round(a) % 180) + 180) % 180] += size;
+  }
+  const near = (k) => [-1, 0, 1].map((d) => [d, share[(k + d + 180) % 180]]), sum = (k) => near(k).reduce((a, q) => a + q[1], 0);
+  let best = 0; for (let k = 1; k < 180; k += 1) if (sum(k) > sum(best)) best = k;
+  const all = sum(best); if (!all) return 0;
+  return (best + near(best).reduce((a, [d, w]) => a + d * w, 0) / all) * Math.PI / 360;
 }
 
 //: What of a triangle is between two heights, as a polygon in the plan.
@@ -224,10 +241,11 @@ function boxesOver(solid, tops, walls, n, m, floor) {
 }
 
 //: The boxes of a building's rooms. ``structure`` and ``furniture``: triangles, nine numbers each;
-//: ``doors``: [{x, z, y, nx, nz}], n into the house; ``yaw``: the way its walls run.
+//: ``doors``: [{x, z, y, nx, nz}], n into the house; ``yaw``: the way its walls run (else as they do: wayOf);
+//: ``ring``: the house's outline, [[x, z]]: past it nobody walks from room to room.
 //: Returns {yaw, boxes: [[x, y, z, wide, high, deep]] (the middle, metres, turned by yaw about the
 //: upright as x towards z), floors, cleared}.
-export function roomSolids({ structure, furniture, doors = [], yaw = 0 }) {
+export function roomSolids({ structure, furniture, doors = [], yaw = wayOf(structure), ring = null }) {
   const box = [];
   for (const list of [structure, furniture]) for (let t = 0; t + 3 <= list.length; t += 3) box.push([list[t], list[t + 2]]);
   if (!box.length || !furniture.length) return { yaw, boxes: [], floors: [], cleared: 0 };
@@ -235,13 +253,15 @@ export function roomSolids({ structure, furniture, doors = [], yaw = 0 }) {
   for (const [x, z] of box) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
   const plan = new Plan([[x0, z0], [x1, z0], [x1, z1], [x0, z1]], yaw), { n, m } = plan, floors = floorsOf(structure), boxes = [];
   let cleared = 0;
+  const outside = new Uint8Array(n * m);
+  if (ring) for (let j = 0; j < m; j += 1) for (let i = 0; i < n; i += 1) { const [x, z] = plan.out(plan.u0 + (i + 0.5) * CELL, plan.v0 + (j + 0.5) * CELL); outside[j * n + i] = insideRing(ring, x, z) ? 0 : 1; }
   const tri = (list, t) => [[list[t], list[t + 1], list[t + 2]], [list[t + 3], list[t + 4], list[t + 5]], [list[t + 6], list[t + 7], list[t + 8]]];
   floors.forEach((floor, at) => {
     const over = (floors[at + 1] ?? Infinity) - 0.35, most = Math.min(floor + BODY.high, over);
     const drawn = (list, low = floor + BODY.low, high = most) => { const g = new Float32Array(n * m).fill(-Infinity); for (let t = 0; t + 9 <= list.length; t += 9) { const a = Math.min(list[t + 1], list[t + 4], list[t + 7]), b = Math.max(list[t + 1], list[t + 4], list[t + 7]); if (b > low && a < high) plan.mark(g, slab(tri(list, t), low, high)); } return g; };
     const tops = drawn(furniture); if (!tops.some((v) => v > -Infinity)) return;
     const wall = drawn(structure), solid = new Uint8Array(n * m), walls = new Uint8Array(n * m);
-    for (let k = 0; k < solid.length; k += 1) { walls[k] = wall[k] > -Infinity ? 1 : 0; solid[k] = tops[k] > -Infinity && !walls[k] ? 1 : 0; }
+    for (let k = 0; k < solid.length; k += 1) { walls[k] = wall[k] > -Infinity || outside[k] ? 1 : 0; solid[k] = tops[k] > -Infinity && !walls[k] ? 1 : 0; }
     fillInsides(solid, tops, walls, drawn(furniture, most, Math.min(floor + LID_M, over)), n, m, most);
     const seeds = [];
     for (const d of doors) {

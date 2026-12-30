@@ -74,3 +74,17 @@ test("each storey has its own, at its own height, and a turned house its own way
 test("a table top or a step is no floor", () => {
   assert.deepEqual(floorsOf([...box(0, -0.1, 0, 8, 0, 5), ...box(1, 0, 1, 3, 0.8, 3.5)]), [0]);
 });
+
+test("the boxes run as the walls do, whichever way the front door looks", () => {
+  const turn = (tris, a) => { const out = []; for (let t = 0; t < tris.length; t += 3) out.push(tris[t] * Math.cos(a) - tris[t + 2] * Math.sin(a), tris[t + 1], tris[t] * Math.sin(a) + tris[t + 2] * Math.cos(a)); return out; };
+  const got = roomSolids({ structure: turn(house(), 0.4), furniture: turn(box(5.5, 0, 2, 7, 0.9, 3), 0.4), doors: [] });
+  assert.ok(Math.abs(got.yaw - 0.4) < 0.01, `${got.yaw}`);
+  assert.ok(got.boxes.length <= 2, `${got.boxes.length} boxes`);
+});
+
+test("round the outside of the house is no way to its other room", () => {
+  // The rooms' file has no outer walls: a chest across the inner doorway, and the way round it open but for the outline.
+  const inner = [...box(0, -0.1, 0, 8, 0, 5), ...box(3.95, 0, 0, 4.05, 2.5, 2), ...box(3.95, 0, 3, 4.05, 2.5, 5)], chest = box(3.6, 0, 1.9, 4.4, 1, 3.1), ring = [[0, 0], [8, 0], [8, 5], [0, 5]];
+  const got = roomSolids({ structure: inner, furniture: chest, doors: [door], ring });
+  assert.ok(got.cleared > 0 && walks(got, [1, 1], [6, 2.5]));
+});

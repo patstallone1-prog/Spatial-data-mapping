@@ -640,8 +640,8 @@ function solidsOf(e, group, hung) {
       for (let k = 0; k + 2 < n; k += 3) for (let c = 0; c < 3; c += 1) { v.fromBufferAttribute(pos, index ? index.getX(k + c) : k + c).applyMatrix4(at); into.push(v.x, v.y, v.z); }
     }
   });
-  const doors = (hung || []).filter((h) => h.kind !== "gate" && !h.door.atGrade).map(({ door }) => ({ x: door.cx, z: door.cz, y: e.exportRooms.floor, nx: door.nx, nz: door.nz })), first = doors[0];
-  const got = roomSolids({ structure, furniture, doors, yaw: first ? Math.atan2(first.nx, -first.nz) : 0 });
+  const doors = (hung || []).filter((h) => h.kind !== "gate" && !h.door.atGrade).map(({ door }) => ({ x: door.cx, z: door.cz, y: e.exportRooms.floor, nx: door.nx, nz: door.nz }));
+  const got = roomSolids({ structure, furniture, doors, ring: e.local || null });
   return got.boxes.length ? { yaw: got.yaw, boxes: got.boxes, ...(got.cleared ? { cleared: got.cleared } : {}) } : null;
 }
 await MeshoptSimplifier.ready;

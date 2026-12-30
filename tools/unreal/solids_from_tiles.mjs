@@ -10,7 +10,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, openSync, readSync, closeSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { roomSolids } from "./room_solids.mjs";
+import { insideRing, roomSolids } from "./room_solids.mjs";
 import { checkDoors, settle } from "./check_doors.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -19,7 +19,6 @@ const OVER_M = 0.35, SQUARE = 8;
 //: What hangs from a ceiling or is a thing on a table is nobody's obstacle.
 const LOOSE = /^furnishing:(ceiling_lamp|bottle)$/;
 
-const insideRing = (ring, x, z) => { let s = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [a, b] = ring[i], [c, d] = ring[j]; if ((b > z) !== (d > z) && x < ((c - a) * (z - b)) / (d - b) + a) s = !s; } return s; };
 const awayFrom = (ring, x, z) => { let best = Infinity; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [a, b] = ring[j], [c, d] = ring[i], l = (c - a) ** 2 + (d - b) ** 2, t = l ? Math.max(0, Math.min(1, ((x - a) * (c - a) + (z - b) * (d - b)) / l)) : 0; best = Math.min(best, Math.hypot(x - a - t * (c - a), z - b - t * (d - b))); } return best; };
 
 /** Whose a point is: its house's id, or null. ``rings``: Map(id -> [[x, z]]). */
@@ -74,8 +73,8 @@ export function standsOf(path, doors, rings) {
   });
   const stands = {};
   for (const [id, { structure, furniture }] of of) {
-    const hung = doors.doors.filter((d) => d.building === id && d.kind !== "gate" && d.into && d.state !== "at_grade").map((d) => ({ x: d.at[0], z: d.at[2], y: doors.rooms[id].floor, nx: d.into[0], nz: d.into[1] })), first = hung[0];
-    const got = roomSolids({ structure, furniture, doors: hung, yaw: first ? Math.atan2(first.nx, -first.nz) : 0 });
+    const hung = doors.doors.filter((d) => d.building === id && d.kind !== "gate" && d.into && d.state !== "at_grade").map((d) => ({ x: d.at[0], z: d.at[2], y: doors.rooms[id].floor, nx: d.into[0], nz: d.into[1] }));
+    const got = roomSolids({ structure, furniture, doors: hung, ring: rings.get(id) });
     if (got.boxes.length) stands[id] = { yaw: got.yaw, boxes: got.boxes, ...(got.cleared ? { cleared: got.cleared } : {}) };
   }
   return { stands, lost };
