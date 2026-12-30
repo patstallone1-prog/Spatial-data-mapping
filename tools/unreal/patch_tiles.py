@@ -12,6 +12,11 @@ rooms, doors, lines, lamps and trees stay as they stand.
 
 ``--indoors``: houses made over whole (their windows and doors read off photographs, a measured roof).
 Rooms are cut to the windows and doors hang in the walls, so both come along and the old ones go.
+
+``--whole``: the ground's height changed (docs/193): everything of the tile comes in anew, since all of it stands on that
+ground -- its lamps, street lines and trees too (the trees from quixel_plan.mjs's files in the export's trees/).
+``--within``: only the faces whose middle lies in the tile's own square, so that a house over the city's edge stays
+as it was in the map until its other half goes from the far city in the same turn.
 """
 from __future__ import annotations
 
@@ -29,7 +34,7 @@ def surface_of(node: dict) -> str:
     return str((node.get("extras") or {}).get("surface", ""))
 
 
-def drop_specks(j: dict, body: bytearray, at: int, p: dict) -> int:
+def drop_specks(j: dict, body: bytearray, at: int, p: dict, square: tuple[float, float, float, float] | None = None) -> int:
     """A mesh's faces with two corners in one place taken out of its list, in place; how many are left.
 
     Unreal drops them as it builds the mesh. In a whole tile they are lost among a million faces; in a
@@ -48,15 +53,22 @@ def drop_specks(j: dict, body: bytearray, at: int, p: dict) -> int:
     kept = array(kind)
     for t in range(0, len(faces) - 2, 3):
         a, b, c = corner[faces[t]], corner[faces[t + 1]], corner[faces[t + 2]]
-        if a != b and b != c and a != c:
-            kept.extend(faces[t:t + 3])
+        if a == b or b == c or a == c:
+            continue
+        if square:
+            (ax, _, az), (bx, _, bz), (cx, _, cz) = (struct.unpack("<3f", v) for v in (a, b, c))
+            if not (square[0] <= (ax + bx + cx) / 3 < square[2] and square[1] <= (az + bz + cz) / 3 < square[3]):
+                continue
+        kept.extend(faces[t:t + 3])
+    if square and not len(kept):
+        return 0
     if len(kept) and len(kept) < len(faces):
         body[i0:i0 + len(kept) * wide] = kept.tobytes()
         index["count"] = len(kept)
     return index["count"] // 3
 
 
-def cut_glb(data: bytes, keep: re.Pattern) -> tuple[bytes, dict[str, int]]:
+def cut_glb(data: bytes, keep: re.Pattern, square: tuple[float, float, float, float] | None = None) -> tuple[bytes, dict[str, int]]:
     """The file with only the nodes whose surface is wanted standing in its scene; {surface: triangles}."""
     size = struct.unpack_from("<I", data, 12)[0]
     j = json.loads(data[20:20 + size])
@@ -66,10 +78,13 @@ def cut_glb(data: bytes, keep: re.Pattern) -> tuple[bytes, dict[str, int]]:
         node = j["nodes"][i]
         if "mesh" not in node or not keep.search(surface_of(node)):
             continue
-        roots.append(i)
         for p in j["meshes"][node["mesh"]]["primitives"]:
             if p["indices"] not in done:
-                done[p["indices"]] = drop_specks(j, body, 28 + size, p)
+                done[p["indices"]] = drop_specks(j, body, 28 + size, p, square)
+        if square and not any(done[p["indices"]] for p in j["meshes"][node["mesh"]]["primitives"]):
+            continue                                                # (all of it over the line)
+        roots.append(i)
+        for p in j["meshes"][node["mesh"]]["primitives"]:
             held[surface_of(node)] = held.get(surface_of(node), 0) + done[p["indices"]]
     # (Meshes no node names are still brought in by Unreal, so they go; what they pointed at only takes room.)
     used = sorted({j["nodes"][i]["mesh"] for i in roots})
@@ -99,14 +114,29 @@ def indoors_of(export: Path, out: Path, tile: dict) -> dict:
     return {"rooms": tile.get("rooms"), "doors": tile.get("doors"), "patch_indoors": True}
 
 
-def cut(export: Path, out: Path, name: str, surfaces: str, keys: list[str], indoors: bool = False) -> dict:
+def whole_of(export: Path, out: Path, tile: dict) -> dict:
+    """What stands in a tile beside its surfaces, laid in the patch's folder: lamps, street lines, trees."""
+    trees = f"trees/tile_{tile['ix']}_{tile['iz']}.json"
+    if not (export / trees).is_file():
+        raise ValueError(f"{export}/{trees} is not there: run quixel_plan.mjs over the export first")
+    for name in [trees, *((tile[k] or {}).get("file") for k in ("extras", "lines") if tile.get(k))]:
+        (out / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(export / name, out / name)
+    return {"extras": tile.get("extras"), "lines": tile.get("lines"), "patch_whole": True}
+
+
+#: Everything of a tile but its baked trees: quixel_trees.py plants those.
+WHOLE = "^(?!(tree|foliage):)"
+
+
+def cut(export: Path, out: Path, name: str, surfaces: str, keys: list[str], indoors: bool = False, whole: bool = False, within: bool = False) -> dict:
     keep = re.compile(surfaces)
     manifest = json.loads((export / "manifest.json").read_text())
     tiles = []
     for tile in manifest["tiles"]:
         if f"{tile['ix']}:{tile['iz']}" not in keys:
             continue
-        glb, held = cut_glb((export / tile["file"]).read_bytes(), keep)
+        glb, held = cut_glb((export / tile["file"]).read_bytes(), keep, tuple(tile[k] for k in ("x0", "z0", "x1", "z1")) if within else None)
         if not held:
             raise ValueError(f"{tile['file']} holds nothing of {surfaces}")
         (out / tile["file"]).parent.mkdir(parents=True, exist_ok=True)
@@ -120,7 +150,7 @@ def cut(export: Path, out: Path, name: str, surfaces: str, keys: list[str], indo
             shutil.copy2(edges, out / "edges" / edges.name)
         tiles.append({**tile, "edges": edges.exists(), "surfaces": held, "triangles": sum(held.values()), "bytes": len(glb), "sha256": hashlib.sha256(glb).hexdigest(),
                       "extras": None, "lines": None, "rooms": None, "doors": None, "patch": name, "patch_surfaces": surfaces,
-                      **(indoors_of(export, out, tile) if indoors else {})})
+                      **(indoors_of(export, out, tile) if indoors else {}), **(whole_of(export, out, tile) if whole else {})})
     if len(tiles) != len(keys):
         raise ValueError(f"{len(tiles)} of {len(keys)} tiles are in {export}")
     (out / "manifest.json").write_text(json.dumps({**manifest, "tiles": tiles}, indent=1) + "\n")
@@ -140,15 +170,83 @@ def is_old(label: str, tile: dict) -> bool:
         return bool(tile.get("edges"))
     if label.startswith(f"Kerbside rooms {tile['ix']},{tile['iz']} — ") or label == f"Kerbside {tile['ix']},{tile['iz']} — doors":
         return bool(tile.get("patch_indoors"))
+    if tile.get("patch_whole") and re.match(rf"^Kerbside (lamps|street lines|trees) {tile['ix']},{tile['iz']}(?![\d.])", label):
+        return True
     head = f"Kerbside {tile['ix']},{tile['iz']} — "
     if not label.startswith(head):
         return False
+    if tile.get("patch_whole"):
+        return True                                                 # (baked trees too: quixel_trees.py plants anew)
     # (Unreal writes a surface's colon as an underscore, or leaves it out.)
     mesh = label[len(head):]
     keep = re.compile(tile["patch_surfaces"])
     # (Then come its square, "@-9_-10", a material's hash or a counter.)
     bare = re.sub(r"(_[0-9a-f]{32}|_?-?\d+)+$", "", re.sub(r"^hero[_:]?", "hero:", mesh).split("@")[0])
     return bool(keep.search(bare))
+
+
+def kind_of(label: str, tile: dict) -> str:
+    """What an actor of the tile is, for the counts: its surface, or "rooms", "doors", "lamps", "street lines", "trees"."""
+    at = f"{tile['ix']},{tile['iz']}"
+    if m := re.match(rf"^Kerbside (rooms|lamps|street lines|trees|grass|edge wear) {at}(?![\d.])", label):
+        return "solids" if label.endswith("— solids") else m[1]
+    mesh = label.split(" — ", 1)[1] if label.startswith(f"Kerbside {at} — ") else re.sub(r"-?\d[\d_,.:-]*", "#", label)
+    return re.sub(r"(_[0-9a-f]{32}|_?-?\d+)+$", "", mesh.split("@")[0]) or mesh
+
+
+def tally(rows) -> dict[str, list[int]]:
+    """{kind: [actors, things in them, triangles]} of (kind, things, triangles)."""
+    out: dict[str, list[int]] = {}
+    for kind, things, triangles in rows:
+        got = out.setdefault(kind, [0, 0, 0])
+        got[0], got[1], got[2] = got[0] + 1, got[1] + things, got[2] + triangles
+    return dict(sorted(out.items()))
+
+
+def twice(rows) -> list[str]:
+    """What stands twice in one place: the same model at the same spot, of (label, model, place)."""
+    seen: dict[tuple, str] = {}
+    return [f"{label} on {seen[key]}" for label, *rest in rows if (key := tuple(rest)) in seen or seen.setdefault(key, label) is None]
+
+
+def counted(found: list, tile: dict) -> tuple[dict[str, list[int]], list[tuple]]:
+    """The tally of these actors, and each of their models with its place."""
+    import unreal
+    rows, stood = [], []
+    for actor in found:
+        label, things, triangles = str(actor.get_actor_label()), 0, 0
+        placed = kind_of(label, tile) not in ("grass", "doors")      # (blades by the hundred thousand; two leaves may share a post)
+        for part in actor.get_components_by_class(unreal.StaticMeshComponent):
+            mesh = part.get_editor_property("static_mesh")
+            if not mesh:
+                continue
+            many = isinstance(part, unreal.InstancedStaticMeshComponent)
+            n = part.get_instance_count() if many else 1
+            things, triangles = things + n, triangles + n * mesh.get_num_triangles(0)
+            if not placed:
+                continue
+            places = [part.get_instance_transform(i, True).translation for i in range(n)] if many else [part.get_world_location()]
+            stood += [(label, mesh.get_path_name(), round(v.x), round(v.y), round(v.z)) for v in places]
+        lights = len(actor.get_components_by_class(unreal.LightComponent))
+        rows.append((kind_of(label, tile), things or lights, triangles))
+    return tally(rows), stood
+
+
+def count_new(actors, tile: dict) -> None:
+    """Before the map is saved: what a tile brought in whole now has, by kind; stops where a thing stands twice or a tree is
+    the web page's own and not Quixel's."""
+    import unreal
+    got, stood = counted([a for a in actors.get_all_level_actors() if is_old(str(a.get_actor_label()), tile)], tile)
+    unreal.log_warning(f"KERBSIDE COUNT {tile['ix']},{tile['iz']} new {json.dumps(got)}")
+    double, page_trees = twice(stood), [k for k in got if re.match(r"(tree|foliage)[:_](?!pit|grate)", k)]
+    if double or page_trees or not got.get("trees"):
+        raise RuntimeError(f"tile {tile['ix']},{tile['iz']}: {len(double)} things stand twice {double[:4]}; the page's own trees {page_trees}; trees {got.get('trees')}")
+
+
+def stands_in(box, tile: dict) -> bool:
+    """Whether an actor's box has its middle in the tile's square (Unreal's x and y are the page's x and z, in cm)."""
+    low, high = box.get_editor_property("min"), box.get_editor_property("max")
+    return tile["x0"] <= (low.x + high.x) / 200 < tile["x1"] and tile["z0"] <= (low.y + high.y) / 200 < tile["z1"]
 
 
 def take_up(actors, tile: dict) -> list[str]:
@@ -160,10 +258,13 @@ def take_up(actors, tile: dict) -> list[str]:
     descs = known[1] if isinstance(known, tuple) else known
     old = [d for d in descs if is_old(str(d.get_editor_property("label")), tile)]
     lib.load_actors([d.get_editor_property("guid") for d in old])        # (it says nothing: counted below)
-    gone = 0
-    for actor in actors.get_all_level_actors():
-        if is_old(str(actor.get_actor_label()), tile):
-            gone += int(actors.destroy_actor(actor))
+    here = [actor for actor in actors.get_all_level_actors() if is_old(str(actor.get_actor_label()), tile)]
+    if tile.get("patch_whole"):
+        unreal.log_warning(f"KERBSIDE COUNT {tile['ix']},{tile['iz']} old {json.dumps(counted(here, tile)[0])}")
+        mine = {str(d.get_editor_property("label")) for d in old}
+        inside = [label for d in descs if (label := str(d.get_editor_property("label"))) not in mine and stands_in(d.get_editor_property("bounds"), tile)]
+        unreal.log_warning(f"KERBSIDE COUNT {tile['ix']},{tile['iz']} left standing {json.dumps(tally((kind_of(label, tile), 1, 0) for label in inside))}")
+    gone = sum(int(actors.destroy_actor(actor)) for actor in here)
     unreal.log_warning(f"KERBSIDE PATCH {tile['ix']},{tile['iz']}: {gone} of {len(old)} old actors taken up")
     if gone < len(old):
         raise RuntimeError(f"only {gone} of {len(old)} old actors could be taken up")
@@ -190,12 +291,16 @@ def main() -> None:
     p.add_argument("export", type=Path)
     p.add_argument("out", type=Path)
     p.add_argument("--name", required=True)
-    p.add_argument("--surfaces", required=True)
+    p.add_argument("--surfaces")
     p.add_argument("--indoors", action="store_true", help="the tiles' rooms and doors too")
+    p.add_argument("--whole", action="store_true", help="everything of the tiles: --indoors, lamps, street lines and trees too")
+    p.add_argument("--within", action="store_true", help="only what lies in the tile's own square")
     a, keys = p.parse_known_args()
     if a.out.resolve() == a.export.resolve():
         raise SystemExit("the patch needs a folder of its own")
-    print(json.dumps(cut(a.export, a.out, a.name, a.surfaces, keys, a.indoors)))
+    if bool(a.surfaces) == a.whole:
+        raise SystemExit("either --surfaces or --whole")
+    print(json.dumps(cut(a.export, a.out, a.name, WHOLE if a.whole else a.surfaces, keys, a.indoors or a.whole, a.whole, a.within)))
 
 
 if __name__ == "__main__":

@@ -27,7 +27,7 @@ if (!isMainThread && workerData?.kerbsideWhere) {
       frames = await Promise.race([paused, new Promise((ok) => setTimeout(ok, 3000, []))]);
     } finally { await s.post("Debugger.disable"); }
     const names = [...new Set(frames.map((f) => f.functionName).filter(Boolean))];
-    writeSync(1, `where: ${Math.round((Date.now() - from) / 1000)} s, heap ${Math.round(usedSize / 1048576)} of ${Math.round(workerData.limit / 1048576)} MB, in ${names.length > 6 ? [...names.slice(0, 3), "...", ...names.slice(-3)].join(" < ") : names.join(" < ") || "nothing (waiting)"}\n`);
+    writeSync(1, `where: ${Math.round((Date.now() - from) / 1000)} s, heap ${Math.round(usedSize / 1048576)} of ${Math.round(workerData.limit / 1048576)} MB, ${(process.memoryUsage.rss() / 1e9).toFixed(1)} GB held, in ${names.length > 6 ? [...names.slice(0, 3), "...", ...names.slice(-3)].join(" < ") : names.join(" < ") || "nothing (waiting)"}\n`);
   };
   let busy = false;
   setInterval(async () => { if (busy) return; busy = true; try { await ask(); } catch (e) { writeSync(1, `where: ${e.message}\n`); } busy = false; }, workerData.everyS * 1000);

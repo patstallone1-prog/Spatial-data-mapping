@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { LEAST_TOP, FOOT, cutBack, seaOnly, sheet, shoreCells } from "../tools/unreal/far_shore.mjs";
+import { LEAST_TOP, FOOT, cutBack, seaOnly, sheet, shoreCells, under } from "../tools/unreal/far_shore.mjs";
 
 // 200 x 200 cells of two metres: land in the south (rows 0-79), a pier 20 m wide going out to row 150, sea elsewhere, a pond ashore.
 const cols = 200, rows = 200, cls = new Uint8Array(cols * rows).fill(1);
@@ -30,4 +30,14 @@ test("the landscape gives way over water and stays on land", () => {
   const v = (x, z) => [x, 1, z, 0, 0.5, 0, 0, 0], tri = [v(0, 0), v(390, 0), v(0, -390)], left = cutBack(tri, g, (i) => g.cls[i] === 1);
   assert.ok(area(left) < area([tri]) * 0.72); for (const q of left) { const z = (q[0][2] + q[1][2] + q[2][2]) / 3, x = (q[0][0] + q[1][0] + q[2][0]) / 3; assert.ok(z > -161 || (x > 199 && x < 221)); }
   const far = [v(5000, 5000), v(5100, 5000), v(5000, 5100)]; assert.equal(cutBack(far, g, () => true)[0], far);
+});
+
+test("a house at the water's edge stands on a quay of its own, as high as the ground beside it", () => {
+  // (Its south half on the pier's root, its north-east corner over the sea.)
+  const v = (x, z) => [x, 9, z, 0.5, 0.5, 0.5, 0, 0], house = [[v(210, -260), v(240, -260), v(240, -280)], [v(210, -260), v(240, -280), v(210, -280)]];
+  assert.ok(under(g, house).size > 140);
+  const bare = shoreCells(g, new Set()), { draw, heights } = shoreCells(g, new Set(), house), at = (x, z) => Math.floor(-z / 2) * cols + Math.floor(x / 2);
+  assert.equal(bare.draw[at(235, -270)], 0); assert.equal(draw[at(235, -270)], 2); assert.equal(draw[at(243, -270)], 2); assert.equal(draw[at(251, -270)], 0);
+  assert.ok(heights.get(at(223, -270)) >= LEAST_TOP); assert.ok(![...heights.keys()].some((k) => g.cls[k] !== 1));
+  assert.equal(shoreCells(g, new Set(["0:-2"]), house).draw[at(235, -270)], 0);
 });

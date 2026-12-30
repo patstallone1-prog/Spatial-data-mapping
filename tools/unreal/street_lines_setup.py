@@ -51,7 +51,8 @@ def lay(actors, tile: dict, export_dir: Path, base: str, ground, streaming=None)
     for line in lines:
         actor.add_line([unreal.Vector(*p) for p in line["points"]], line["gaps"], line["width_cm"],
                        unreal.LinearColor(*line["colour"], 1.0))
-    path = f"{base}/tile_{ix}_{iz}_lines/SM_StreetLines"
+    import patch_tiles
+    path = f"{base}/tile_{ix}_{iz}_lines{patch_tiles.folder_suffix(tile)}/SM_StreetLines"
     triangles = actor.bake_to(path, ground.paint)
     if not triangles:
         raise RuntimeError(f"tile {ix},{iz}: {len(lines)} street lines baked to nothing")

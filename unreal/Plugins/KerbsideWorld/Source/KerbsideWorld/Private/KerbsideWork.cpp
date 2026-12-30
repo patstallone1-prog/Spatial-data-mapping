@@ -599,7 +599,7 @@ void UKerbsideWork::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const
         }
     }
     // By a door that has work, or in a shop away from its counter: what it is and where to ask.
-    if (const UKerbsideArms* Arms = GetWorld()->GetSubsystem<UKerbsideArms>(); !Sign.IsEmpty() && !On.bOn && !(Arms && !Arms->Line().IsEmpty())) Boxed(Sign, W * .5f, H * .72f, 1.05f);
+    if (const UKerbsideArms* Arms = GetWorld()->GetSubsystem<UKerbsideArms>(); !Sign.IsEmpty() && !On.bOn && !(Arms && !Arms->Line().IsEmpty())) Boxed(Sign, W * .5f, H * .775f, 1.05f);   // (just over the door's own line, not over your back)
     if (!On.bOn) return;
     const float Wide = 220.f, X = (W - Wide) * .5f, Y = H * .76f;
     Boxed(On.Play == TEXT("beat") ? FString::Printf(TEXT("%s: tap R on the mark"), *On.Word) : On.bHeld ? On.Word : FString::Printf(TEXT("Hold R: %s"), *On.Word), W * .5f, Y - 32.f, 1.05f);

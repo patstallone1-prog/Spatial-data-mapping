@@ -994,8 +994,8 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
         if (!Hud->IsMouseFree())
         {
             const FString How = TEXT("Press the number, or Esc for the mouse");
-            float HowW = 0.f, HowH = 0.f; Hud->GetTextSize(How, HowW, HowH, Font, .9f);
-            Hud->DrawText(How, FLinearColor(.85f, .87f, .9f, .9f), (W - HowW) * .5f, Low + High + 14.f, Font, .9f);
+            float HowW = 0.f, HowH = 0.f; Hud->GetTextSize(How, HowW, HowH, Font, 1.1f);
+            Hud->DrawText(How, FLinearColor(.85f, .87f, .9f, .9f), (W - HowW) * .5f, Low + High + 14.f, Font, 1.1f);
         }
         Low -= High + 34.f;
     }

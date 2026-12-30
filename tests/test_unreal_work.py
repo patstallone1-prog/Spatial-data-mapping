@@ -75,7 +75,7 @@ def test_every_model_the_acts_ask_for_is_brought_in():
 def test_nothing_else_is_offered_while_an_act_is_under_way():
     """"Space: climb through" was drawn over the bar of the boarding up: whatever writes a prompt by you asks first."""
     source = work_setup.ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private"
-    for name, words in (("KerbsideGlass", 'TEXT("Space: climb through")'), ("KerbsideArms", 'TEXT("R: %s")'), ("KerbsideShopFloor", "Hud->DrawText(P.Name")):
+    for name, words in (("KerbsideGlass", 'TEXT("Space: climb through")'), ("KerbsideArms", "= Line();"), ("KerbsideShopFloor", "Hud->DrawText(P.Name")):
         text = (source / f"{name}.cpp").read_text()
         drawn = text[text.index("::DrawOn("):]
         assert "UKerbsideWork::UnderWay(GetWorld())" in drawn[:drawn.index(words)], name

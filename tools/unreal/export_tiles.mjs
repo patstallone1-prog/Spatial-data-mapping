@@ -52,11 +52,13 @@ import { writeGroundShapes } from "./ground_shapes.mjs";
 import { liftCrown } from "./tree_crowns.mjs";
 import { cutByFrames, CUT, gridOf, ownersOf, placeIn } from "./pavement_squares.mjs";
 import { windowAudit, windowSources } from "./window_audit.mjs";
-import { cutDoorway, WALL, doorRow, doorState, frontLeaves, holdsYou, intoLeaf, splitLeaf, woodKey } from "./doors.mjs";
+import { roomSolids } from "./room_solids.mjs";
+import { createCatalogue } from "../../docs/object-catalogue.mjs";
+import { cutDoorway, INNER_WAY, WALL, doorRow, doorState, frontLeaves, holdsYou, intoLeaf, splitLeaf, woodKey } from "./doors.mjs";
 import { cutGround, housesToClear, squaresOver } from "./house_ground.mjs";
-import { cutAtCityEdge } from "./city_edge.mjs";
+import { CITY_TILES, cutAtCityEdge, edgeHouses } from "./city_edge.mjs";
 import { DOOR_CLEAR_M, GARAGE } from "../../docs/garage-openings.mjs";
-import { checkDoors, settle } from "./check_doors.mjs";
+import { checkDoors, openWays, settle } from "./check_doors.mjs";
 import { loadRules } from "../../docs/city/core.mjs";
 import { roomKit, shopRoom, tradeOf } from "./shop_rooms.mjs";
 import { roomBudget } from "./room_budget.mjs";
@@ -618,6 +620,50 @@ function holdsUp(o, root) {
   const m = material_of(o);
   return !m?.transparent && !(m?.alphaTest > 0) && holdsYou(name || "interior", m?.emissiveIntensity > 0 && m?.emissive?.getHex?.() > 0);
 }
+//: What stands in a building's rooms as boxes (room_solids.mjs), from what is really exported of it: its rooms' ``group`` and
+//: its shell's walls. ``hung``: its doors. The catalogue says what is furniture one is stopped by, as on the page.
+let STOPS = null, CASING = null;
+//: Whether a cut wall gets a casing: one that stands at least this far in from the street door (m).
+const TRIM_FROM_M = 0.7, trimmed = (way, door) => (way.at[0] - door.cx) * door.nx + (way.at[2] - door.cz) * door.nz >= TRIM_FROM_M;
+//: The casing of a doorway cut through a room's wall: two jambs and a head, over both faces of the wall.
+function casingOf({ at, into, width, height, deep }) {
+  const g = new THREE_REAL.Group(), t = INNER_WAY.casing, d = deep + 0.04; CASING ||= new THREE_REAL.MeshStandardMaterial({ color: 0xf2efe8, roughness: 0.7 });
+  g.userData.surface = "room_structure"; g.position.set(...at); g.rotation.y = Math.atan2(into[0], into[1]);
+  for (const [w, h, x, y] of [[t, height + t, -(width + t) / 2, (height + t) / 2], [t, height + t, (width + t) / 2, (height + t) / 2], [width, t, 0, height + t / 2]]) { const m = new THREE_REAL.Mesh(new THREE_REAL.BoxGeometry(w, h, d), CASING); m.position.set(x, y, 0); m.userData.surface = "room_structure"; g.add(m); }
+  g.updateMatrix();
+  return g;
+}
+function solidsOf(e, group, hung) {
+  const C = STOPS ||= createCatalogue(JSON.parse(readFileSync(resolve(ROOT, "docs/object-catalogue.json"), "utf8")));
+  const structure = [], furniture = [], v = new THREE_REAL.Vector3(), at = new THREE_REAL.Matrix4();
+  for (const root of [group, e.homeShell?.group]) root?.traverse((o) => {
+    if (!o.isMesh || !o.geometry?.getAttribute("position")) return;
+    let piece = null, skip = false;
+    for (let p = o; p && p !== root.parent; p = p.parent) { if (p.userData?.exportSkip) skip = true; const n = p.userData?.surface; if (typeof n === "string" && n.startsWith("furnishing:")) piece ||= n; }
+    if (skip) return;
+    const kind = piece && C.archetype(piece), into = piece ? (kind?.collision.source === "mesh" && kind.collision.blocks.includes("character") ? furniture : null) : holdsUp(o, root) ? structure : null;
+    if (!into) return;
+    o.updateWorldMatrix(true, false);
+    const pos = o.geometry.getAttribute("position"), index = o.geometry.index, n = index ? index.count : pos.count;
+    for (let i = 0, copies = o.isInstancedMesh ? o.count : 1; i < copies; i += 1) {
+      if (o.isInstancedMesh) { o.getMatrixAt(i, at); at.premultiply(o.matrixWorld); } else at.copy(o.matrixWorld);
+      for (let k = 0; k + 2 < n; k += 3) for (let c = 0; c < 3; c += 1) { v.fromBufferAttribute(pos, index ? index.getX(k + c) : k + c).applyMatrix4(at); into.push(v.x, v.y, v.z); }
+    }
+  });
+  const doors = (hung || []).filter((h) => h.kind !== "gate" && !h.door.atGrade).map(({ door }) => ({ x: door.cx, z: door.cz, y: e.exportRooms.floor, nx: door.nx, nz: door.nz }));
+  // A wall across the way in from the street is cut to a doorway, with a casing round it (check_doors.mjs openWays).
+  let open = structure; e.exportWays = [];
+  for (const { door, kind, leaves } of hung || []) {
+    if (kind === "gate" || door.atGrade || !leaves?.length) continue;
+    const got = openWays(open, doorRow({ id: "", building: "", kind, state: "opens", door, floorY: e.exportRooms.floor, leaves })); open = got.tris;
+    for (const way of got.ways) { e.exportWays.push(way);
+    // (Right behind the leaf it is the street door's own reveal: trim there stood in the doorway as two bare strips.)
+    if (!trimmed(way, door)) continue;
+    const casing = casingOf(way); group.updateWorldMatrix(true, false); casing.applyMatrix4(group.matrixWorld.clone().invert()); group.add(casing); }
+  }
+  const got = roomSolids({ structure: open, furniture, doors, ring: e.local || null });
+  return got.boxes.length ? { yaw: got.yaw, boxes: got.boxes, ...(got.cleared ? { cleared: got.cleared } : {}) } : null;
+}
 await MeshoptSimplifier.ready;
 const ROOM_TRIANGLES = Number(process.env.KERBSIDE_ROOM_TRIANGLES || 12000);
 //: The city's own room for a shop the page fits none to: behind its door at the pavement, its
@@ -641,6 +687,9 @@ let CITY_RULES = null, CITY_KIT = null, CITY_FRONTS = null;
 //: The designed fronts, by building: whose door a shared room is behind.
 function cityFronts() { return CITY_FRONTS ||= JSON.parse(readFileSync(resolve(ROOT, "docs/storefront-exteriors.json"), "utf8")).buildings || {}; }
 function cityRules() { return CITY_RULES ||= loadRules(JSON.parse(readFileSync(resolve(ROOT, "docs/city/rules.json"), "utf8"))); }
+
+//: What a mesh has once it is written.
+const GONE = new THREE_REAL.BufferGeometry(); GONE.setAttribute("position", new THREE_REAL.BufferAttribute(new Float32Array(0), 3));
 
 //: Each tile's rooms in turn: built, cut (``cut`` the exporter's own pass, for a shell or a room),
 //: and taken down again, so a district's furnished rooms are never all held at once.
@@ -677,6 +726,7 @@ async function roomsByTile(R, plan, cut, written = async () => {}, { WAIT_S = 24
         stats.rooms += 1; here += 1; stats.shops_with_rooms += 1; stats.city_shops = (stats.city_shops || 0) + 1;
         e.exportRooms = { floor: city.floor, lights: city.lights };
         R.clearOfGarages?.(e, city.group);
+        e.exportSolids = solidsOf(e, city.group, plan.doors.get(String(e.way.osm_id)));
         cut(city.group, "room", tile);
       }
       if (e.exportBackdrop) {
@@ -692,12 +742,16 @@ async function roomsByTile(R, plan, cut, written = async () => {}, { WAIT_S = 24
         e.exportRooms = { floor: e.interior.floorY ?? e.floorY, lights: (e.interior.lights || []).filter(Boolean).map((l) => Array.from(l, (v) => +v.toFixed(2))) };
         // (Now every model is in: none of it through a garage's door.)
         stats.pieces_off_garages = (stats.pieces_off_garages || 0) + (R.clearOfGarages?.(e, e.interior.group) || 0);
+        e.exportSolids = solidsOf(e, e.interior.group, plan.doors.get(String(e.way.osm_id)));
         cut(e.interior.group, "room", tile);
       }
     }
     for (const e of list) if (e.interior) { try { R.removeInterior(e); } catch { /* (already gone) */ } }
     await written(tile);
-    console.log(`  rooms ${tile}: ${list.length} buildings, ${here} with rooms; heap ${(process.memoryUsage().heapUsed / 1e9).toFixed(1)} GB`);
+    // (Its shells are written too: their walls go, the next tile has its own.)
+    for (const e of list) e.homeShell?.group?.traverse((o) => { if (o.isMesh && o.geometry) { o.geometry.dispose(); o.geometry = GONE; } });
+    const held = process.memoryUsage();
+    console.log(`  rooms ${tile}: ${list.length} buildings, ${here} with rooms; heap ${(held.heapUsed / 1e9).toFixed(1)} GB, ${(held.rss / 1e9).toFixed(1)} GB held`);
   }
   stats.seconds += Math.round((performance.now() - t0) / 1000);
   return stats;
@@ -821,6 +875,8 @@ async function main() {
   // (The shells first, so the blocks they stand in for are hidden before anything is cut; each
   // tile's rooms after, one tile at a time: roomsByTile.)
   const roomPlan = GROUND_ONLY || process.argv.includes("--no-rooms") ? null : await buildShells(k, ROOMS_AT ? new Set(ROOMS_AT.split(";")) : null);
+  // (Every door is where it stays: the fences off their ways out once more, module 23.)
+  (globalThis.kerbsideOpenFencesAtDoors || globalThis.window?.kerbsideOpenFencesAtDoors)?.();
   if (GROUND_ONLY && process.argv.includes("--floors-here")) await floorsHere(k, new Set(ONLY.split(";")));
   const houseFloors = GROUND_ONLY || roomPlan ? floorsByTile(k) : null;
   let roomStats = roomPlan ? roomPlan.stats : { skipped: GROUND_ONLY ? "--ground-only" : "--no-rooms" };
@@ -865,6 +921,9 @@ async function main() {
     vertical_datum: k.TERRAIN?.meta?.vertical_datum || "source terrain datum; verify sidecar" };
   const tiles = new Map();   // "ix:iz" -> Map(materialKey -> {geometries, material, surface})
   const tileKey = (x, z) => `${Math.floor(x / TILE_M)}:${Math.floor(z / TILE_M)}`;
+  // (A house over the city's outer line goes whole into the square that has most of it.)
+  const edgeHouse = REGION ? null : edgeHouses([...(k.footprintById?.values() || [])].map((e) => e.local), TILE_M), ofHouse = new Map();
+  const onHouse = (surface) => { let h = ofHouse.get(surface); if (h === undefined) ofHouse.set(surface, h = /^building\./.test(archetypeOf(surface, catalogue) || "")); return h; };
   const only = ONLY ? new Set(ONLY.split(";")) : null;
 
   // The tiles an earlier run wrote (--resume): their triangles are counted, so every surface keeps
@@ -935,7 +994,8 @@ async function main() {
       const cx = (pos.getX(t) + pos.getX(t + 1) + pos.getX(t + 2)) / 3;
       const cz = (pos.getZ(t) + pos.getZ(t + 1) + pos.getZ(t + 2)) / 3;
       if (!Number.isFinite(cx) || !Number.isFinite(cz)) throw new Error("Nonfinite world coordinates; export rejected");
-      const key = into || tileKey(cx, cz);
+      let key = into || tileKey(cx, cz);
+      if (!into && edgeHouse && !CITY_TILES.has(key) && onHouse(surface)) key = edgeHouse(cx, cz) || key;
       if (only && !into && !only.has(key)) continue;
       if (!usableTriangle(pos, t)) { degenerateDropped += 1; continue; }
       const place = inside ? `${key}@${Math.floor(cx / ROOM_CELL_M)}_${Math.floor(cz / ROOM_CELL_M)}` : key;
@@ -997,7 +1057,7 @@ async function main() {
   //: Ground cut where the city's squares stop (city_edge.mjs), in place: the triangles to draw, [start, end].
   function edged(g, [start, end]) {
     const names = ["position", ...Object.keys(g.attributes).filter((n) => n !== "position")], read = names.map((n) => g.getAttribute(n));
-    const cut = cutAtCityEdge((i) => read.flatMap((a) => Array.from({ length: a.itemSize }, (_, c) => a.getComponent(i, c))), start, end, TILE_M);
+    const cut = cutAtCityEdge((i) => read.flatMap((a) => Array.from({ length: a.itemSize }, (_, c) => a.getComponent(i, c))), start, end, TILE_M, undefined, read[0].array);
     if (!cut) return [start, end];
     const over = new Set(cut.over), count = end - start - over.size * 3 + cut.pieces.length;
     let first = 0;
@@ -1192,7 +1252,14 @@ async function main() {
       if (ground !== o.geometry) ground.dispose();
     });
   };
-  for (const root of roots) if (!roomGroups.includes(root)) cutRoot(root);
+  // (What has been cut is in the tiles: the page's own copy of it goes, or a district's rooms no longer fit beside it
+  // -- 32 GB were not enough for one tile's on 29 December. The doors stay: the rooms ask where they are.)
+  const cutAway = new THREE.BufferGeometry(); cutAway.setAttribute("position", new THREE.BufferAttribute(new Float32Array(0), 3));
+  const letGo = (root) => root?.traverse((o) => { if (o.isMesh && o.geometry) o.geometry = cutAway; });
+  const full = () => { const m = process.memoryUsage(); return `${(m.rss / 1e9).toFixed(1)} GB held, ${(m.arrayBuffers / 1e9).toFixed(1)} of it arrays`; };
+  console.log(`before the cut: ${full()}`);
+  for (const root of roots) if (!roomGroups.includes(root)) { cutRoot(root); if (only && root !== doorRoot) letGo(root); }
+  console.log(`after the cut: ${full()}`);
   if (wallWindows) for (const trim of wallWindows.trim(nearWanted || undefined)) { cutRoot(trim); trim.geometry.dispose(); }
   console.log(`crowns lifted over the walk: ${crownsLifted} (each of a tree's parts counted)`);
   try { mkdirSync(OUT, { recursive: true }); writeFileSync(resolve(OUT, "tree-lines.json"), JSON.stringify(globalThis.kerbsideTreeLines?.() || null)); } catch (error) { console.warn("the trees' lines were not written", error); }
@@ -1348,12 +1415,12 @@ async function main() {
     return n;
   }
   //: The doorways cut out of a bucket's walls (doors.mjs cutDoorway).
-  function cutWalls(bucket, doorways) {
+  function cutWalls(bucket, doorways, thick = undefined) {
     recut(bucket, (read, stride, b) => {
       const near = doorways.filter(({ at }) => at[0] > b.min.x - 2 && at[0] < b.max.x + 2 && at[2] > b.min.z - 2 && at[2] < b.max.z + 2 && at[1] < b.max.y && at[1] + 3 > b.min.y);
       if (!near.length) return null;
       let data = read(), cut = false;
-      for (const d of near) { const got = cutDoorway(data, stride, d); if (got) { data = got; cut = true; doorsCut += 1; } }
+      for (const d of near) { const got = cutDoorway(data, stride, d, { thick }); if (got) { data = got; cut = true; doorsCut += 1; } }
       return cut ? data : null;
     });
   }
@@ -1379,11 +1446,13 @@ async function main() {
   }
   let doorsCut = 0;
   async function writeDoors(key, glb, roomsGlb) {
-    const list = roomPlan?.byTile?.get(key) || [], doors = [], leaves = {}, rooms = {};
+    const list = roomPlan?.byTile?.get(key) || [], doors = [], leaves = {}, rooms = {}, solids = {};
     mkdirSync(resolve(OUT, "doors"), { recursive: true });
     for (const e of list) {
       const id = String(e.way.osm_id), R = e.exportRooms;
       if (R) rooms[id] = { floor: +Number(R.floor).toFixed(3), lights: R.lights };
+      if (R && e.exportSolids) solids[id] = e.exportSolids;
+      delete e.exportSolids;
       for (const [i, { door, kind, leaves: hung }] of (roomPlan.doors.get(id) || []).entries()) {
         const drawn = [];
         for (const l of hung) { const file = await writeLeaf(l); if (file) { leaves[l.key] = file; drawn.push(l); } }
@@ -1397,7 +1466,8 @@ async function main() {
     // rooms laid across it, a stair with no floor at its head -- stays shut, and says so.
     const states = settle(checkDoors({ rooms, doors }, glb, roomsGlb, catalogue));
     const text = JSON.stringify({ schema: "kerbside.doors/1", units: "glTF metres: x east, z south, y up; yaw degrees, x towards z",
-      basis: "the page's own doors (module 24): a leaf's frame has its hinge at nought, x along it; scale is along the leaf", leaves, rooms, doors });
+      basis: "the page's own doors (module 24): a leaf's frame has its hinge at nought, x along it; scale is along the leaf",
+      solids: "what stands in the rooms: boxes [x, y, z, wide, high, deep] about their middle, turned by yaw (radians, x towards z)", leaves, rooms, doors, stands: solids });
     const file = `doors/tile_${key.replace(":", "_")}.json`;
     writeFileSync(resolve(OUT, file), text);
     return { file, leaves: Object.values(leaves).map((l) => l.file), count: doors.length, states, sha256: createHash("sha256").update(text).digest("hex") };
@@ -1418,9 +1488,11 @@ async function main() {
     const lines = takeLines(buckets);
     const surfaces = {};
     let spawn = null;
-    const doorways = doorwaysOf(key);
+    const doorways = doorwaysOf(key), ways = (roomPlan?.byTile?.get(key) || []).flatMap((e) => { const w = e.exportWays || []; delete e.exportWays; return w; });
+    if (ways.length) console.log(`  ${ways.length} inside walls across a front door cut to a doorway`);
     for (const [matKey, bucket] of buckets) {
       if (doorways.length && !bucket.inside && WALL.test(bucket.surface)) cutWalls(bucket, doorways);
+      if (ways.length && bucket.inside && bucket.surface === "room_structure") cutWalls(bucket, ways, INNER_WAY.thick / 2 + 0.02);
       const { merged, mesh } = drawnBucket(key, matKey, bucket);
       if (bucket.inside) insideScene.add(mesh); else scene.add(...cellsOf(mesh));
       if (bucket.inside) { insideTris += merged.index.count / 3; manifest.surfaces[`inside:${bucket.surface}`] = (manifest.surfaces[`inside:${bucket.surface}`] || 0) + merged.index.count / 3; continue; }

@@ -108,7 +108,8 @@ AKerbsideWalker::AKerbsideWalker(const FObjectInitializer& ObjectInitializer)
     : Super(ObjectInitializer.SetDefaultSubobjectClass<UKerbsideMovement>(ACharacter::CharacterMovementComponentName))
 {
     // The app's walker: an everyday 1.75 m (module 22 AVATAR_HEIGHT), not the seven feet it was.
-    GetCapsuleComponent()->InitCapsuleSize(32.f, 87.5f);
+    // (As broad as the city's people, 48 cm: at 64 a room's door of 88 left twelve either side, and eighty-odd shops could not be entered.)
+    GetCapsuleComponent()->InitCapsuleSize(24.f, 87.5f);
     GetCapsuleComponent()->SetCollisionProfileName(TEXT("Pawn"));
     // The walker faces where the arrows steer it (Steer), not where the mouse looks.
     bUseControllerRotationYaw = false;
@@ -413,7 +414,8 @@ void AKerbsideWalker::SitAt(const FVector& Feet, float Yaw, float RaiseCm)
     if (bFlying || bAtBall || bHeldFast || bWaiting) return;
     if (!bSat) { SatFrom = GetActorLocation(); EyesWere = static_cast<float>(Camera->GetRelativeLocation().Z); }
     bSat = true; bKeysUp = false; SatFor = 0.f; SatYaw = Yaw; TurningNow = TurnBackLeft = 0.f;
-    SatAt = Feet + FVector(0.0, 0.0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + RaiseCm);
+    // (In the captured move the hips are behind the feet's point, 24 cm in her and 29 in him: forward by that, or you sit in the chair's back.)
+    SatAt = Feet + FRotator(0.f, Yaw, 0.f).Vector() * 26.0 + FVector(0.0, 0.0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + RaiseCm);
     GetCharacterMovement()->StopMovementImmediately();
     GetCharacterMovement()->DisableMovement();
     // (Through the eyes you look the way the seat does; from behind, the view stays where it is.)
@@ -1263,6 +1265,8 @@ void AKerbsideWalker::UseVehicle()
 {
     APlayerController* Player = Cast<APlayerController>(GetController());
     if (!Player || bFlying) return;
+    // With the phone out Enter is the phone's: the shop behind it was gone into (seen 2026-12-30).
+    if (const AKerbsidePlay* Phone = AKerbsidePlay::In(GetWorld()); Phone && Phone->IsPhoneOut()) return;
     // Enter is the pop-up's while one is up; and what the dot is on, where the city has something there.
     UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld());
     if (Choices && (Choices->IsOpen() || Choices->UseAimed())) return;
@@ -1365,7 +1369,7 @@ void AKerbsideHUD::DrawHUD()
         DrawText(TEXT("? or /  all the keys      T  your phone      Esc  frees the mouse"), FLinearColor(1.f, 1.f, 1.f, FMath::Min(1.f, Walker->ControlsHintSeconds)), X, 30.f, Font);
     }
     // What the door you are at says (the app's hint line, KerbsideDoors); not over what somebody says there.
-    if (const UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>(); Doorways && !Doorways->Line().IsEmpty() && !(Play && Play->IsTalk()))
+    if (const UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>(); Doorways && !Doorways->Line().IsEmpty() && !(Play && (Play->IsTalk() || Play->IsPhoneOut())))
     {
         float Wide = 0.f, High = 0.f;
         GetTextSize(Doorways->Line(), Wide, High, Font, 1.15f);

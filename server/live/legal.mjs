@@ -188,6 +188,12 @@ export function caseOfMessage(w, p, m) {
   if (c) return c.closed ? null : c;
   return TICKETS(w.R, bill.kind) ? { ...caseLike(w, p, bill), bill: bill.id } : null;
 }
+//: How the case a summons is about ended, in a few words, or null while it is open (or the message is about none).
+export function endOf(w, m) {
+  const id = m?.ui?.court, c = id && w?.cases?.get(id); if (!id || (c && !c.closed && !c.verdict)) return null;
+  const v = c?.verdict; if (v) return v.name ? `Decided: ${String(v.name).toLowerCase()}` : "Decided in court";
+  const bill = c && w.billing?.bills?.get(c.bill); return bill?.status === "paid" ? "Paid and settled" : "Settled";
+}
 export async function lawPress(play, id) {
   const [, act, ...rest] = String(id).split("|"), key = rest.join("|"), r = act === "ask" ? askCase(play, key) : await lawAct(play, act, key);
   if (r?.error) play.notify(r.error); else if (r?.said) play.notify(r.said);

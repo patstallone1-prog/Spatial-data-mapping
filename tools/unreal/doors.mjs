@@ -125,3 +125,38 @@ export function cutDoorway(data, stride, { at, into, width, height }, { thick = 
   }
   return cut ? out : null;
 }
+
+//: An opening through a room's wall behind a street door (m): its width and height, and how far before the door (a
+//: room's wall may run through its porch) and behind it one is looked for.
+export const INNER_WAY = { width: 0.84, height: 2.05, before: 0.8, deep: 1.5, thick: 0.16, casing: 0.06 };
+/**
+ * The plain walls that stand across a street door's way in, as doorways for cutDoorway: the rooms were laid out not knowing
+ * where the front door is, and one house in eleven had a wall there and could not be gone into. ``tris``: the rooms'
+ * structure, nine numbers a triangle; ``door``: {x, y, z, nx, nz}. Empty where nothing is in the way, or something no
+ * doorway goes through: a stair, a wall end on.
+ */
+export function waysIn(tris, { x, y, z, nx, nz }, W = INNER_WAY) {
+  // (What a walker down the middle of it would touch: a wall that leaves the way open stays as it is.)
+  const half = 0.26, box = [[-W.before, W.deep], [0.25, 1.9], [-half, half]], at = [];
+  for (let t = 0; t + 9 <= tris.length; t += 9) {
+    let poly = [0, 3, 6].map((k) => { const a = tris[t + k] - x, b = tris[t + k + 2] - z; return [a * nx + b * nz, tris[t + k + 1] - y, b * nx - a * nz]; });
+    const e = [0, 1, 2].map((k) => poly[1][k] - poly[0][k]), f = [0, 1, 2].map((k) => poly[2][k] - poly[0][k]);
+    const n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], size = Math.hypot(...n);
+    if (size < 1e-9) continue;
+    for (const [axis, ends] of box.entries()) for (const [line, way] of [[ends[0], 1], [ends[1], -1]]) {
+      const next = [], over = (p) => (p[axis] - line) * way;
+      for (let i = 0; i < poly.length; i += 1) { const a = poly[i], b = poly[(i + 1) % poly.length], da = over(a), db = over(b); if (da >= 0) next.push(a); if ((da > 0 && db < 0) || (da < 0 && db > 0)) next.push(a.map((v, k) => v + (b[k] - v) * da / (da - db))); }
+      poly = next;
+    }
+    const wide = (k) => (poly.length ? Math.max(...poly.map((p) => p[k])) - Math.min(...poly.map((p) => p[k])) : 0);
+    if (poly.length < 3 || Math.max(wide(0), wide(1), wide(2)) < 0.03) continue;
+    // (Only what faces the door, or the wall's own thickness, is a wall one can cut through.)
+    if (Math.abs(n[0]) / size < 0.7) { if (wide(0) > W.thick) return []; continue; }
+    at.push(poly.reduce((a, p) => a + p[0], 0) / poly.length);
+  }
+  const walls = [];
+  for (const d of at.sort((a, b) => a - b)) { const last = walls.at(-1); if (last && d - last[0] <= W.thick) last[1] = d; else walls.push([d, d]); }
+  // (More than two behind one another are a stair's risers.)
+  if (walls.length > 2) return [];
+  return walls.map(([a, b]) => ({ at: [x + nx * (a + b) / 2, y, z + nz * (a + b) / 2], into: [nx, nz], width: W.width, height: W.height, deep: b - a }));
+}

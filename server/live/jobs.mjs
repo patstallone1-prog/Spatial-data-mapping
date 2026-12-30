@@ -15,7 +15,7 @@ import { inWords } from "../../docs/city/work-acts.mjs";
 
 const DOORS = JSON.parse(readFileSync(new URL("./shop-doors.json", import.meta.url), "utf8")).shops;
 //: So near a door you can ask there (m); so near it the line about it is shown; a goal is forgotten after so long (ms).
-export const ASK_M = 9, TELL_M = 5, GOAL_MS = 30 * 60_000;
+export const ASK_M = 9, TELL_M = 3, GOAL_MS = 30 * 60_000;
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), metres = (m) => (m < 1000 ? `${Math.max(1, Math.round(m))} m` : `${(m / 1000).toFixed(1)} km`);
 
 //: The shops with a door that opens in Unreal and a trade for a player: [{place, role, shop, doors, name}], found once.

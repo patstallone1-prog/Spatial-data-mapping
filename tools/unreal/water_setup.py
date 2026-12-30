@@ -43,6 +43,10 @@ CHOP = {"num_waves": 14, "seed": 11, "randomness": 0.35,
 BAY_MATERIAL, BAY_PARENT = "MI_KerbsideBay", "/Water/Materials/WaterSurface/Water_Material_Ocean"
 BAY_LOOK = {"Default Near Normal Strength": 0.1, "Default Distant Normal Strength": 0.1, "Default Distant Normal StrengthB": 0.08,
             "Default Near Water Scale": 768.0, "Default Disant Water Speed": 0.4, "Foam Opacity": 0.35}
+#: The bay is murky: one sees a metre or two into it. Unreal's ocean is ten times as clear (absorption 10, 150, 350 cm
+#: times 8; scattering 0.5), so the bed three metres down shone teal and stopped at a straight line where the built
+#: ground ends (seen 2026-12-30). Both by the same ten: the colour of the deep stays as it was.
+BAY_MURK = {"Absorption": (10.0, 150.0, 350.0, 0.8), "Scattering": (1.0, 1.0, 1.0, 5.0)}
 
 
 #: The seawall's stone: the page's stone photograph (Poly Haven stone_wall, docs/textures/near),
@@ -183,15 +187,24 @@ def _waves():
 def bay_material():
     """BAY_MATERIAL as BAY_LOOK says. A name Unreal's material does not know is an error, not a wish."""
     path, lib, edit = f"{FOLDER}/{BAY_MATERIAL}", unreal.EditorAssetLibrary, unreal.MaterialEditingLibrary
+    # (In a short run the engine's own folders are not listed yet, and the parent came back as nothing: seen 2026-12-30.)
+    unreal.AssetRegistryHelpers.get_asset_registry().scan_paths_synchronous(["/Water"], False)
     parent = lib.load_asset(BAY_PARENT)
+    if parent is None:
+        raise RuntimeError(f"Kerbside water: {BAY_PARENT} did not load")
     look = lib.load_asset(path) if lib.does_asset_exist(path) else unreal.AssetToolsHelpers.get_asset_tools().create_asset(
         BAY_MATERIAL, FOLDER, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
-    edit.set_material_instance_parent(look, parent)
+    if look.get_editor_property("parent") != parent:
+        edit.set_material_instance_parent(look, parent)
     known = {str(n) for n in edit.get_scalar_parameter_names(look)}
     if missing := set(BAY_LOOK) - known:
         raise RuntimeError(f"Kerbside water: Unreal's ocean has no {sorted(missing)}")
     for name, value in BAY_LOOK.items():
         edit.set_material_instance_scalar_parameter_value(look, name, value)
+    if missing := set(BAY_MURK) - {str(n) for n in edit.get_vector_parameter_names(look)}:
+        raise RuntimeError(f"Kerbside water: Unreal's ocean has no {sorted(missing)}")
+    for name, value in BAY_MURK.items():
+        edit.set_material_instance_vector_parameter_value(look, name, unreal.LinearColor(*value))
     edit.update_material_instance(look)
     lib.save_loaded_asset(look, only_if_is_dirty=False)
     return look

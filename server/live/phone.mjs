@@ -17,7 +17,7 @@
 // (phone-parts.mjs link), ``to|<spot>`` (phone-maps.mjs), ``buy|<item>``, ``pay|<bill>``, ``thread|<id>`` ... and a
 // message's own answers (``text|<thread>|<word>``, ``choice|<thread>|<message>|<choice>``: play.mjs pick).
 import { iconOf } from "./play-talk.mjs";
-import { askForJob, casesOf, jobsNear, lawAct, lawWords, myJob } from "./phone-others.mjs";
+import { askForJob, casesOf, endWords, jobsNear, lawAct, lawWords, myJob } from "./phone-others.mjs";
 import { TINT, clip, link, money, linked, pic } from "./phone-parts.mjs";
 import { REACHES, mapsPage, spotAt, spotOf } from "./phone-maps.mjs";
 import { PAGES_MOST, listingOf, shopPage } from "./phone-shop.mjs";
@@ -45,9 +45,9 @@ export function messagesOf({ world, player: p }, open = null) {
     return m ? m.choices.filter((c) => !c.only || c.only === p.id).slice(0, 6).map((c) => ({ id: `choice|${t.id}|${m.id}|${c.id}`, word: c.label })) : [];
   };
   const t = open && all.find((q) => q.id === open), waits = (q) => (wordsOf(q).length ? 1 : 0), first = all.find((q) => waits(q)), waiting = first ? { id: first.id, name: first.name || "a message", text: first.preview } : null;
-  if (t) return { rows: t.msgs.slice(-14).map((m) => ({ text: clip(m.text, 400), me: m.from === p.id })), buttons: wordsOf(t), thread: t.id, unread, name: t.name || "Message", waiting, kind: t.kind };
+  if (t) return { rows: t.msgs.slice(-14).map((m) => { const end = endWords(world, m); return { text: clip(m.text, 400) + (end ? `\n${end}. There is nothing left to do.` : ""), me: m.from === p.id }; }), buttons: wordsOf(t), thread: t.id, unread, name: t.name || "Message", waiting, kind: t.kind };
   const face = (q) => { const icon = iconOf(q); return { icon, tint: TINT[icon] || "#5b6472" }; };
-  return { rows: all.sort((a, b) => waits(b) - waits(a) || b.last - a.last).slice(0, 40).map((q) => ({ id: `thread|${q.id}`, ...face(q), text: q.name || "Message", sub: clip(q.preview, 90), strong: q.unread > 0, value: waits(q) ? "Answer" : q.unread ? String(q.unread) : "" })), buttons: [], thread: null, unread, name: null, waiting };
+  return { rows: all.sort((a, b) => waits(b) - waits(a) || b.last - a.last).slice(0, 40).map((q) => ({ id: `thread|${q.id}`, ...face(q), text: q.name || "Message", sub: clip([endWords(world, q.msgs?.at(-1)), q.preview].filter(Boolean).join(". "), 90), strong: q.unread > 0, value: waits(q) ? "Answer" : q.unread ? String(q.unread) : "" })), buttons: [], thread: null, unread, name: null, waiting };
 }
 
 //: Asked once a reading, and only by the pages that need them.
