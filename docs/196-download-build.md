@@ -26,8 +26,9 @@ The game as its own Mac app, for people without Unreal: `tools/unreal/package_ap
 ## What only the packed app showed
 
 - **A window nobody sees.** The Mac keeps every picture handed to a window on another desktop: 3 a second, 10 MB each second, 10 GB in
-  eight minutes. `KerbsideMetal::Unseen()`: nothing is handed out while no window is visible. (Turning the drawing of the city off as well, `bDisableWorldRendering`, crashed the
-  renderer on a start: left out.)
+  eight minutes. `KerbsideMetal::Unseen()`: while no window is visible the pictures are made and not shown. Two other ways crashed
+  (3 of 10 starts behind the lock screen): handing out no picture (the engine draws on into the one before: "InvalidResource"), and
+  turning the city's drawing off (`bDisableWorldRendering`).
 - **The compiler writes home paths into the program** (`__FILE__`). The names are replaced in it, letter for letter, before signing.
 - **A first game began at 3 in the morning.** The packed game's clock begins at mid-morning for a new save (`packed.mjs beganAt`).
 - Tried as on a stranger's Mac: `sandbox-exec` with our folders, Homebrew and the engine forbidden, and an empty home.

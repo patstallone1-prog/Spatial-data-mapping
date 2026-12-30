@@ -27,6 +27,6 @@ namespace KerbsideMetal
     KERBSIDEMETAL_API uint64 GiveBackSpare();
     /** The packed game's window is out of sight (another desktop, covered, put away). The Mac keeps every picture shown to a
      *  window nobody sees: three a second, 10 MB each second, for as long as the player is elsewhere (30 Dec: 10 GB in eight
-     *  minutes). So while it is so no picture is handed out, and the engine leaves the frame as when none is free. */
+     *  minutes). So while it is so the pictures are made and not shown. */
     KERBSIDEMETAL_API bool Unseen();
 }
