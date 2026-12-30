@@ -60,3 +60,9 @@ def test_what_is_lost_is_seen():
 def test_nothing_goes_from_sight_sooner_than_it_did():
     assert join.drawn_to(13000, [[0, 0, 0], [3000, 4000, 0]], [0, 0, 0]) == 18000
     assert join.drawn_to(0, [[0, 0, 0]], [5, 5, 5]) == 0
+
+
+def test_the_rooms_solids_are_left_alone():
+    assert join_rooms.is_piece("Kerbside rooms -6,-3 — wall_12")
+    assert not join_rooms.is_piece("Kerbside rooms -6,-3 — solids")
+    assert not join_rooms.is_piece("Kerbside -6,-3 — doors")
