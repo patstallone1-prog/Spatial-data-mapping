@@ -28,7 +28,7 @@ public class KerbsideWorld : ModuleRules
         // UKerbsideFarBuilder).
         if (Target.bBuildEditor)
         {
-            PrivateDependencyModuleNames.AddRange(new[] { "AssetRegistry", "MeshDescription", "StaticMeshDescription", "ImageCore" });
+            PrivateDependencyModuleNames.AddRange(new[] { "AssetRegistry", "MeshDescription", "StaticMeshDescription", "ImageCore", "UnrealEd", "TargetPlatform" });
         }
     }
 }
