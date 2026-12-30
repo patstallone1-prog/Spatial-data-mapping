@@ -59,7 +59,7 @@ public:
     bool Press();
     /** Enter: the same, for what the city has there (a clerk, a seat, a meal); a car and a door have their own way. */
     bool UseAimed();
-    /** Enter with nothing else about: the clerk, else the nearest seat. */
+    /** Enter with nothing else about: the clerk, else the nearest seat, else whoever you face. */
     bool UseNearest();
     /** The next click is spoken for: nothing else picks anything up with it. */
     bool TakesClick() const { return IsOpen() || (Aim.IsThere() && Aim.Kind != FName(TEXT("loose"))); }
