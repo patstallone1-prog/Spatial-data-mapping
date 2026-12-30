@@ -555,7 +555,7 @@ void AKerbsidePlay::OfferPeople(AKerbsideHUD* Hud) const
         if (Head.Z <= 0.0 || Feet.Z <= 0.0) continue;
         const double Half = FMath::Max(18.0, FMath::Abs(Feet.Y - Head.Y) * .2);
         const FBox2D At(FVector2D(Head.X - Half, FMath::Min(Head.Y, Feet.Y)), FVector2D(Head.X + Half, FMath::Max(Head.Y, Feet.Y)));
-        Hud->AddButton(At, TEXT("talk"), Who.Key);
+        Hud->AddButton(At, TEXT("ask_person"), Who.Key);
         if (!Hud->Over(At)) continue;
         float W = 0.f, H = 0.f; Hud->GetTextSize(TEXT("Talk"), W, H, Font, 1.15f);
         Hud->DrawRect(FLinearColor(.02f, .05f, .1f, .8f), Head.X - W * .5f - 10.f, Head.Y - H - 14.f, W + 20.f, H + 10.f);

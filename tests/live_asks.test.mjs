@@ -67,6 +67,13 @@ test("up to the counter: asked once, a menu, a seat, the food brought and eaten"
   await P.act({ act: "choose", id: "eat" }); assert.ok(!c.rec.player.inventory[meal.id], "eaten"); await P.act({ act: "stand" }); assert.equal(P.asks.snapshot().sit, null);
   const ue = asksInUnreal(P.asks.snapshot()); for (const u of ue.uses.filter((q) => q.kind === "seat")) assert.ok(Math.abs(u.z - 700) < 1 && u.up >= 40 && Number.isFinite(u.yaw));
 });
+test("somebody in the street: you choose what to say, and it is said", async () => {
+  const c = await city(), P = c.play; let e = null; for (let i = 0; i < 60 && !e; i += 1) { await c.step(3); e = P.people.find((q) => q.person && !q.down && !q.extra && !q.indoors && !q.ride && (q.person.age ?? 30) > 18); if (!e) c.to(c.live.player.x + 15, c.live.player.z); }
+  assert.ok(e, "somebody is about"); c.to(e.x + 1.2, e.z); await c.step(1); await P.act({ act: "ask_person", id: e.id });
+  assert.equal(c.asked()?.id, "person", JSON.stringify([c.notes, P.bar.talkingTo])); assert.match(c.asked().title, /^What do you want to say to /); assert.ok(c.words().length >= 2, `${c.words()}`); assert.equal(P.bar.talkingTo, null, "nothing said yet");
+  await P.act({ act: "choose", id: c.asked().options[0].id }); assert.equal(P.bar.talkingTo, e.id);
+  c.to(e.x + 900, e.z); assert.equal((await P.act({ act: "ask_person" })).ok, false, "nobody to ask");
+});
 test("ask for a job at the counter: the real work there, and you are on the shift", async () => {
   const c = await city(), D = DINER.door, P = c.play; c.to(D.x + D.nx, D.z + D.nz); await P.act({ act: "shop_in", ...DINER }); const k = P.shopping.counters.get(DINER.id); c.to(k.x - D.nx * 1.4, k.z - D.nz * 1.4); await c.step(60);
   const o = c.asked().options.find((q) => q.id === "job"); assert.ok(!o.off, o.off); assert.match(o.sub, /, .+ an hour$/);

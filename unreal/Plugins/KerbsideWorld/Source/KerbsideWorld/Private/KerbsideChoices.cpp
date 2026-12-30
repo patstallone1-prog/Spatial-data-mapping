@@ -347,7 +347,7 @@ bool UKerbsideChoices::Do(const FKerbsideTarget& What)
     PressedAt = GetWorld()->GetRealTimeSeconds();
     if (What.Kind == Good) { UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld()); return Shop && Shop->TakePointed(); }
     if (What.Kind == Use) Play->Act(TEXT("use"), FString::Printf(TEXT("\"id\":%s"), *Quoted(What.Id)));
-    else if (What.Kind == Person) Play->Act(TEXT("talk"), FString::Printf(TEXT("\"id\":%s"), *Quoted(What.Id)));
+    else if (What.Kind == Person) Play->Act(TEXT("ask_person"), FString::Printf(TEXT("\"id\":%s"), *Quoted(What.Id)));
     else if (What.Kind == KerbsideAsking::Bench) Play->Act(TEXT("sit_at"), FString::Printf(TEXT("\"name\":\"Bench\",\"ue\":{\"x\":%.1f,\"y\":%.1f}"), BenchFeet.X, BenchFeet.Y));
     else if (What.Kind == Car) return Play->Use(220.f);
     else if (What.Kind == Door) { UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>(); return Doorways && Doorways->Use(); }
@@ -362,7 +362,8 @@ bool UKerbsideChoices::UseNearest()
 {
     const APlayerController* PC = GetWorld()->GetFirstPlayerController();
     const APawn* Me = PC ? PC->GetPawn() : nullptr;
-    if (!Me || !Uses.Num()) return false;
+    AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
+    if (!Me || !Play) return false;
     const FKerbsideTarget* Best = nullptr;
     double Near = 0.0;
     for (const FKerbsideTarget& T : Uses)
@@ -371,7 +372,8 @@ bool UKerbsideChoices::UseNearest()
         const double D = bServes ? 0.0 : FVector::Dist2D(T.At, Me->GetActorLocation());
         if ((bServes || D < 140.0) && (!Best || D < Near)) { Best = &T; Near = D; }
     }
-    if (!Best) return false;
+    // (Nothing of a place's: somebody you face, if there is one. The city knows.)
+    if (!Best) { Play->Act(TEXT("ask_person")); return true; }
     const FKerbsideTarget What = *Best;
     return Do(What);
 }

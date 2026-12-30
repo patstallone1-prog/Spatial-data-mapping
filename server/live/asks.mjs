@@ -10,13 +10,14 @@
 //   sit   {n, id, x, y, z, yaw, h} | null   where you sit: Unreal puts you there once an ``n``
 //   basket {n, total} | null                 what you carry in a shop and have not paid for
 //
-// Acts: {act: "ask_door", id, building, kind: "home"|"shop", state, x, z}, {act: "ask_car", id}, {act: "ask_clerk"},
+// Acts: {act: "ask_door", id, building, kind: "home"|"shop", state, x, z}, {act: "ask_car", id}, {act: "ask_clerk"}, {act: "ask_person", id | none: whom you face},
 // {act: "use", id}, {act: "sit_at", name, x, z} (a seat Unreal found by itself: a bench), {act: "stand"},
 // {act: "home_in", id, door}.
 import { splitOrder } from "../../docs/city/food.mjs";
 import { hasKitchen } from "../../docs/city/kitchen.mjs";
 import { storesAt } from "../../docs/city/core.mjs";
 import { HomePlans, diningSeats, forward, freeSeat, homeSeats, shopSeats } from "./seats.mjs";
+import { asksOf, talkTo, whoIsNear } from "./play-talk.mjs";
 import { diningBehind, effectText, outOf } from "./shop-room.mjs";
 
 //: The other parts of the game a pop-up leads to, where they are in this build (jobs.mjs, phone.mjs openPhone).
@@ -42,6 +43,7 @@ export class LiveAsks {
       case "ask_door": return this.door(body);
       case "ask_car": return this.car(String(body.id));
       case "ask_clerk": return this.counter();
+      case "ask_person": return this.person(body.id === undefined ? null : String(body.id));
       case "use": return this.use(String(body.id));
       case "sit_at": return this.sit({ id: "bench", name: String(body.name || "Bench").slice(0, 20), x: body.x, z: body.z, floor: this.play.at.y, yaw: this.play.at.yaw, h: 0.45, found: true });
       case "stand": return this.stand();
@@ -124,7 +126,7 @@ export class LiveAsks {
         seat ? { id: "seat", word: "Have a seat", sub: cooks ? "Sit down, then order from there" : "Sit down and wait", run: () => this.sit(seat) }
           // (They offered one and there is none to be found: there is still something to say to it.)
           : /\b(seat|sit|table|chair)\b/i.test(said || this.spoken(c) || "") ? { id: "stand", word: "I will stand, thanks", sub: "And ask for what you want", run: () => (sold.length ? this.menu(place) : { ok: true, said: `${name} nods.` }) } : null,
-        job, { id: "talk", word: "Just talk", sub: `Say something to ${name}`, run: () => P.speakTo(c.person.id) }, rob] });
+        job, { id: "talk", word: "Just talk", sub: `Say something to ${name}`, run: () => talkTo(P, c.person.id) }, rob] });
   }
   //: Their last words, while they are still fresh: what the answers are to.
   spoken(c) { const l = this.play.talk?.line, s = l?.text && !l.me && (l.name === c.person.name || l.name === first(c.person.name)) ? l.text : this.play.counter.lastSaid?.text; return s ? `"${s}"` : null; }
@@ -148,6 +150,19 @@ export class LiveAsks {
       if (!P.can("rob", P.whoOf(c), { x: c.x, z: c.z })) return { ok: false, error: "Not now." };
       return P.deed("rob", P.whoOf(c), { id: c.person.id, x: c.x, z: c.z });
     } };
+  }
+
+  // ---- somebody in the street ----------------------------------------------------------------------
+  //: What you want to say to them: how you could begin (play-talk.mjs asksOf), politest first. ``id`` null: whom you face.
+  person(id = null) {
+    const P = this.play, near = whoIsNear(P); if (id === null && !near) return { ok: false, error: "nobody is near" };
+    const e = id === null ? near.e : P.whoCalled(id); id ??= near.id;
+    if (P.counter.is(id) && !P.bar.talkingTo) { const r = this.counter(); if (r.ok) return r; }
+    // (Already talking: the answers are up. Too far, busy or gone: speakTo says which.)
+    if (P.bar.talkingTo === id) return { ok: true };
+    const begin = e && !e.down && Math.hypot(e.x - P.at.x, e.z - P.at.z) <= 4.4 && !P.crime.work.busyHands() ? asksOf(P, id).slice(0, 6) : []; if (!begin.length) return talkTo(P, id);
+    const who = P.whoOf(e), what = near?.id === id ? near.what : null;
+    return this.ask({ id: "person", title: `What do you want to say to ${first(who?.name)}?`, lines: [what ? capital(what) : null], at: { x: e.x, z: e.z }, leave: "Never mind", options: begin.map((o) => ({ id: o.id, word: o.word, run: () => talkTo(P, id, o.id) })) });
   }
 
   // ---- paying for what is in the bag ---------------------------------------------------------------
