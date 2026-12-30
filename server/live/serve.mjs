@@ -223,9 +223,10 @@ export class LiveSidecar {
   //: A recorded line the city is saying (its number in the snapshot's ``say``): eight-bit mu-law,
   //: 24,000 a second, cut from its voice's pack on this machine (voices.mjs), else in the store. Kept a while.
   async voice(n) {
-    const s = this.city?.play?.says.find((q) => q.n === n), base = this.city?.play?.bar.state.store;
+    // (Said now, or offered to be said and fetched beforehand: play.mjs ``ahead``.)
+    const play = this.city?.play, s = play?.says.find((q) => q.n === n) || [...(play?.ahead?.values() || [])].find((q) => q.n === n), base = this.city?.play?.bar.state.store;
     const here = s && this.voices?.has(s.pack);
-    if (!s || !(base || here) || this.notThere?.has(s.pack)) return null;
+    if (!s || !(base || here) || this.notThere?.has(s.pack)) { s?.fail?.(); return null; }
     const from = Math.round(s.offset * VOICE_HZ), to = from + Math.round(s.length * VOICE_HZ) - 1, key = `${s.pack}:${from}:${s.rate || 1}`;
     this.lines ||= new Map();
     if (!this.lines.has(key)) {
@@ -242,7 +243,8 @@ export class LiveSidecar {
       })().catch((error) => { this.lines.delete(key); this.log(`kerbside voices: ${error.message}`); return null; }));
       if (this.lines.size > 60) this.lines.delete(this.lines.keys().next().value);
     }
-    return this.lines.get(key);
+    const sound = await this.lines.get(key); if (!sound) s.fail?.();          // (its words are shown, then: nobody says nothing at all)
+    return sound;
   }
   health() {
     return { ok: !this.error, ready: this.ready, error: this.error, district: this.district || null, step_ms: Math.round(this.stepMs * 10) / 10, worst_step_ms: Math.round(this.worstStepMs),
