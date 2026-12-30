@@ -43,6 +43,10 @@ CHOP = {"num_waves": 14, "seed": 11, "randomness": 0.35,
 BAY_MATERIAL, BAY_PARENT = "MI_KerbsideBay", "/Water/Materials/WaterSurface/Water_Material_Ocean"
 BAY_LOOK = {"Default Near Normal Strength": 0.1, "Default Distant Normal Strength": 0.1, "Default Distant Normal StrengthB": 0.08,
             "Default Near Water Scale": 768.0, "Default Disant Water Speed": 0.4, "Foam Opacity": 0.35}
+#: The bay is murky: one sees a metre or two into it. Unreal's ocean is ten times as clear (absorption 10, 150, 350 cm
+#: times 8; scattering 0.5), so the bed three metres down shone teal and stopped at a straight line where the built
+#: ground ends (seen 2026-12-30). Both by the same ten: the colour of the deep stays as it was.
+BAY_MURK = {"Absorption": (10.0, 150.0, 350.0, 0.8), "Scattering": (1.0, 1.0, 1.0, 5.0)}
 
 
 #: The seawall's stone: the page's stone photograph (Poly Haven stone_wall, docs/textures/near),
@@ -192,6 +196,10 @@ def bay_material():
         raise RuntimeError(f"Kerbside water: Unreal's ocean has no {sorted(missing)}")
     for name, value in BAY_LOOK.items():
         edit.set_material_instance_scalar_parameter_value(look, name, value)
+    if missing := set(BAY_MURK) - {str(n) for n in edit.get_vector_parameter_names(look)}:
+        raise RuntimeError(f"Kerbside water: Unreal's ocean has no {sorted(missing)}")
+    for name, value in BAY_MURK.items():
+        edit.set_material_instance_vector_parameter_value(look, name, unreal.LinearColor(*value))
     edit.update_material_instance(look)
     lib.save_loaded_asset(look, only_if_is_dirty=False)
     return look
