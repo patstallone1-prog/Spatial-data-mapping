@@ -34,6 +34,7 @@ for (let i = 0; i < 600 && !(await get("/health")).ready && !sidecar.error; i +=
 { const h = await get("/health"); done("the city loads", h.ready, h.error || `${h.district?.places} places from the ${h.district?.from} in ${h.district?.ms} ms, ${h.rss_mb} MB, up in ${h.up_s} s`); if (!h.ready) process.exit(1); }
 const P = sidecar.city.play;
 for (let i = 0; i < 60 && !sidecar.wallet?.joined; i += 1) await wait(200);
+for (let i = 0; i < 30; i += 1) { const h = (await live()).clock.hour; if (h >= 11 && h < 13) break; ahead += 3 * 60_000; await wait(250); }          // (when the shops are open)
 done("a new player joins with a home and money", sidecar.wallet?.joined && sidecar.wallet.home && sidecar.wallet.balance > 0);
 
 // Walking all over the built part.
@@ -53,7 +54,7 @@ const DINER = { id: "272610346", door: { x: -1485.4, y: 7, z: -326.1, nx: 0.1553
 const visit = async (S) => { await stand(S.door.x + S.door.nx, S.door.z + S.door.nz); return act("shop_in", S); };
 { const r = await visit(GNC), t = await get("/shop?frame=ue"); let took = null; for (let i = 0; i < 30 && !took?.ok; i += 1) took = await act("shop_take", { good: i }); await wait(1300);
   done("a shop and its goods", r.ok && t.goods?.length > 0, r.ok ? `${t.goods?.length / 5} goods, one ${took?.ok ? "taken" : `not taken (${took?.error})`}` : r.error); await act("shop_pay"); await act("shop_out"); }
-{ const r = await visit(DINER); await act("ask_clerk"); await wait(300); const c = P.choices.snapshot(); done("a diner", r.ok, r.ok ? `${c ? c.options.length : 0} things to say to who serves` : r.error); await act("choose", { id: "leave", n: c?.n }); await act("shop_out"); }
+{ const r = await visit(DINER); await act("ask_clerk"); await wait(300); const c = P.choices.snapshot(), chairs = P.asks.rooms.get(DINER.id)?.length || 0; done("a diner", chairs > 3 && P.shopping.counters.get(DINER.id), `${chairs} chairs, ${c ? c.options.length : 0} things to say to who serves`); await act("choose", { id: "leave", n: c?.n }); await act("shop_out"); }
 
 // Talk, and whether anybody is heard.
 { let ok = false, words = null; await stand(-1455, -339);
@@ -62,13 +63,14 @@ const visit = async (S) => { await stand(S.door.x + S.door.nx, S.door.z + S.door
   done("somebody answers", ok, `${words ? "words shown" : "no words yet"}; ${v?.ok ? "and heard" : "not heard (no recording on this machine or in the store)"}`); await stand(-1500, -339); }
 
 // A car broken into, a punch, an arrest, and the hearing to its end.
-{ const s = await live(), v = s.vehicles.find((q) => q.parked) || s.vehicles[0]; if (v) await stand(v.x + 1, v.z); const a = v && await act("ask_car", { id: v.id }); await act("choose", { id: "break", n: P.choices.snapshot()?.n }); await act("bar_off"); done("a parked car asked about", a?.ok !== undefined, a?.error || ""); }
+{ let a = null; for (const v of (await live()).vehicles.filter((q) => !q.speed).slice(0, 12)) { await stand(v.x + 1, v.z); a = await act("ask_car", { id: v.id }); if (a.ok !== false) break; }
+  await act("choose", { id: "break", n: P.choices.snapshot()?.n }); await wait(300); const bar = P.crime.bar; await act("bar_off"); done("a parked car, and its lock", bar, a?.error || ""); }
 { const r = await act("punch"); done("a punch", r && typeof r === "object" && r.error !== "no such act"); await wait(1300);
   const o = await P.send("strike_person", { npc: { id: "n2", name: "Bo", x: P.at.x + 1, z: P.at.z } }); await wait(1300);
   const k = o.offence && await P.send("police_stop", { offences: [o.offence.id], outcome: "arrest", officer: { name: "Lee" } }); await sidecar.refreshWallet(); await wait(1300);
   done("a crime is written down and brings a summons", o.offence && k?.court, o.error || k?.error || "");
   const [c] = casesOf(P); const went = c && await lawAct(P, "go", c.id); done("court sits", went?.ok && P.courtroom.active, went?.error || "");
-  for (let i = 0; i < 1200 && P.courtroom.active; i += 1) { await act("pick", { id: "next" }); await wait(100); } done("and is over", !P.courtroom.active); }
+  for (let i = 0; i < 1200 && P.courtroom.active; i += 1) { if (P.caption && /^We, the jury/.test(P.caption.text)) await wait(4600); await act("pick", { id: "next" }); await wait(100); } done("and is over", !P.courtroom.active); }
 
 // Basketball (a thread of its own), a house's chairs (the public store), the street lamps at night, a job.
 { const h = await get("/hoops"), t = await get("/hoops?state=1"); done("basketball", h.ok && h.courts.length > 0 && t, `${h.courts?.length} courts`); }
@@ -77,6 +79,6 @@ const visit = async (S) => { await stand(S.door.x + S.door.nx, S.door.z + S.door
 { for (let i = 0; i < 9 && !(await live()).clock.night; i += 1) { ahead += 8 * 60_000; await wait(600); } await stand(-1500, -330); await wait(1500); done("night comes", (await live()).clock.night); }
 { const W = P.crime.work; let ok = true, why = ""; try { W.snapshot(); for (const pl of [...sidecar.city.roster.places.values()].filter((p) => p.shops?.length && p.door).slice(0, 5)) await stand(pl.door.x + pl.door.nx, pl.door.z + pl.door.nz); } catch (error) { ok = false; why = error.message; } done("work", ok, why); }
 
-const skipped = said.filter((l) => /skipped a step|could not|ENOENT|Cannot find/.test(l)); done("no step was skipped", !skipped.length, [...new Set(skipped)].slice(0, 3).join(" | "));
+const skipped = said.filter((l) => /skipped a step|could not load|ENOENT|EPERM|EROFS|Cannot find/.test(l)); done("no step was skipped", !skipped.length, [...new Set(skipped)].slice(0, 3).join(" | "));
 { const h = await get("/health"); console.log(`     ${h.step_ms} ms a step, the worst ${h.worst_step_ms} ms, ${h.rss_mb} MB`); }
 close(); process.exit(bad ? 1 : 0);

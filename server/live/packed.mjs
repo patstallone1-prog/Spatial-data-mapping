@@ -47,11 +47,15 @@ if (import.meta.main) {
   mkdirSync(kept, { recursive: true, mode: 0o700 });
   logTo(join(kept, "helper.log"));
   for (const [name, value] of Object.entries(placesIn(kept))) if (value === undefined) delete process.env[name]; else process.env[name] = value;
-  process.on("uncaughtException", (error) => { console.error(`kerbside helper stopped: ${error?.stack || error}`); process.exit(1); });
+  // (Before it answers, an error is the end of it, and the game starts another on another port. Once the city goes, one thing
+  // that failed outside a step -- a timer of the court's -- is written down and the city goes on; not if it never stops.)
+  let going = false, thrown = 0;
+  process.on("uncaughtException", (error) => { thrown += 1; console.error(`kerbside helper${going && thrown < 200 ? "" : " stopped"}: ${error?.stack || error}`); if (!going || thrown >= 200) process.exit(1); });
   for (const how of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(how, () => process.exit(0));
   // (Read only now: the folders are looked up as these files are read.)
   const { main, processAlive } = await import("./serve.mjs");
   await afterTheLast(join(kept, "helper.pid"), processAlive);
   console.log(`kerbside helper: Node ${process.version} from ${fileURLToPath(new URL("../..", import.meta.url))}`);
   await main();
+  going = true;
 }

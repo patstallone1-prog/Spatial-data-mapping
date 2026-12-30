@@ -25,8 +25,10 @@ export const DATA = {
   "docs/city/rules.json": "load.mjs", "docs/city/npc-script.json": "load.mjs, the talk bar", "docs/city/opening-hours.json": "load.mjs", "docs/city/neighbourhoods.json": "load.mjs", "docs/city/blocks.json": "load.mjs", "docs/city/atms.json": "load.mjs",
   "server/city/canon/marina.json": "load.mjs", "server/city/canon/interiors.json": "load.mjs", "docs/city/area-ways.json": "district.mjs",
   "server/live/ground/marina.json.gz": "ground.mjs", "server/live/panes/marina.json.gz": "panes.mjs", "server/live/shop-doors.json": "jobs.mjs, phone-parts.mjs",
+  "docs/city/turn-rules.json": "sim.mjs", "docs/city/muni-routes.json": "sim.mjs: the buses", "docs/transit-stops.json": "sim.mjs: the buses",          // (sim.mjs does without them and says nothing)
   "docs/city/sounds.json": "play.mjs", "docs/city/npc-voices.json": "play.mjs, seats.mjs", "docs/sf-corridor-furniture.json": "play.mjs: the street lamps", "docs/object-catalogue.json": "play-glass.mjs",
   "docs/city/objects.json": "shop-room.mjs", "tools/people/garments.json": "shop-room.mjs", "docs/litter-cans.json": "play-work.mjs", "docs/sf-corridor-parks.json": "hoops.mjs",
+  "docs/vendor/polygon-clipping-0.15.7/LICENSE.md": "whoever wants to know",
   "docs/city/models/hoops/motion.json": "hoops-worker.mjs", "docs/city/models/hoops/motion.bin": "hoops-worker.mjs",
   "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Public/KerbsideKeys.h": "keys.mjs",
 };
@@ -128,7 +130,7 @@ function copyNode(node, out) {
   const kept = join(out, "licences"); mkdirSync(kept, { recursive: true });
   for (const { from } of files) { const m = /^(.*\/Cellar\/([^/]+)\/[^/]+)\//.exec(from), dir = m?.[1] || dirname(dirname(from)), name = m?.[2] || "node"; for (const f of readdirSync(dir)) if (/^(licen[sc]e|copying|notice)/i.test(f) && statSync(join(dir, f)).isFile()) writeFileSync(join(kept, `${name}-${f.replace(/\.(txt|md)$/i, "")}.txt`), readFileSync(join(dir, f))); }
   return { version: run(join(bin, "node"), "-p", "process.version").trim(), arch: run("lipo", "-archs", join(bin, "node")).trim(), macos: files.map((f) => f.minos).reduce(newer), libraries: libs.size,
-    without: [...new Set(files.map(({ from }) => /\/Cellar\/([^/]+)\//.exec(from)?.[1]).filter(Boolean))].filter((n) => !readdirSync(kept).some((f) => f.startsWith(`${n}-`))) };
+    without: [...new Set(files.map(({ from }) => /\/Cellar\/([^/]+)\//.exec(from)?.[1]).filter(Boolean))].filter((n) => n !== "sqlite" && !readdirSync(kept).some((f) => f.startsWith(`${n}-`))) };
 }
 
 // ---- nothing private in it -----------------------------------------------------------------------
@@ -160,15 +162,16 @@ export function audit(out, looks = hunts()) {
 const SOURCES = `What the city in this folder is made from.
 
 Streets, buildings, businesses, paths, cash machines, litter bins: (c) OpenStreetMap contributors, Open Database Licence 1.0,
-  https://www.openstreetmap.org/copyright (docs/city/area-ways.json, atms.json, opening-hours.json, blocks.json, docs/litter-cans.json,
-  docs/sf-corridor-parks.json, server/city/canon, server/live/cache, server/live/ground). These files are under the same licence.
+  https://www.openstreetmap.org/copyright (docs/city/area-ways.json, atms.json, opening-hours.json, blocks.json, turn-rules.json, docs/litter-cans.json,
+  docs/sf-corridor-parks.json, server/city/canon, server/live/cache, server/live/ground). What was made from it here is offered under that same licence, as it asks.
 Chains' opening hours: All the Places, CC0. Street trees: City and County of San Francisco (DataSF), PDDL. Street lamps: San Francisco
-  Public Utilities Commission, public map layer. Kerbs and parking: SFMTA, City and County of San Francisco open data.
-Households: United States Census Bureau, American Community Survey 2024. Bus services: SFMTA and Golden Gate Transit timetables (GTFS).
+  Public Utilities Commission, public map layer. Kerbs, parking and turn signs: SFMTA, City and County of San Francisco open data.
+Households: United States Census Bureau, American Community Survey 2024. Bus services: the timetables (GTFS) of SFMTA, Golden Gate
+  Transit, AC Transit, SamTrans, VTA, BART and Caltrain.
 Basketball movement: CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), funded in part by NSF EIA-0196217; BallPlay-M,
   SkillMimic (github.com/wyhuai/SkillMimic), Apache-2.0, Copyright 2024 Yinhuai Wang; NVIDIA Kimodo (outputs).
 polygon-clipping 0.15.7: MIT, Copyright (c) 2018 Mike Fogel (docs/vendor).
-Node.js and its libraries: the other files here.
+Node.js and its libraries: the other files here. SQLite is in the public domain.
 `;
 
 // ---- made ----------------------------------------------------------------------------------------
