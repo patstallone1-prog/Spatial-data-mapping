@@ -88,7 +88,7 @@ export function legalPage(s, o) {
     return { title: "Legal", rows: [{ note: true, text: plural(cases.length, "open case") }, ...cases.map((q) => ({ id: link("legal", { case: q.id }), ...pic("legal"), text: cap(q.what), sub: `${STATE[q.state] || "Open"}${q.lawyer ? `, with ${q.lawyer.name}` : ""}`, value: q.owed ? fmt(q.owed) : "", tone: "bad" }))] };
   }
   if (s.lawyers && !c.lawyer) {
-    const rows = (c.lawyers || []).map((w) => ({ ...(w.off ? {} : { id: `hire|${c.id}|${w.id}` }), ...pic("person"), text: w.name, sub: [w.what, w.off].filter(Boolean).join(". "), value: w.fee ? fmt(w.fee) : "Free", ...(w.off ? { tone: "bad" } : {}) }));
+    const rows = (c.lawyers || []).map((w) => ({ ...(w.off ? {} : { id: `hire|${c.id}|${w.id}` }), ...pic("person"), text: w.name, sub: [w.what, w.off].filter(Boolean).join(". "), value: w.fee ? fmt(w.fee) : "Free", ...(!w.fee ? (w.off ? {} : { tone: "good" }) : w.off ? { tone: "bad" } : {}) }));   // (free is never a debt: green, or plain when it is not for you)
     return { title: "Lawyers", rows: rows.length ? [{ note: true, text: `For your case: ${c.what}. You pay the fee when you hire them.` }, ...rows.slice(0, 20)] : [{ text: "No lawyer is free just now", sub: "Look again in a while." }] };
   }
   const can = c.can || {}, cost = c.cost || {}, rows = [], buttons = [];

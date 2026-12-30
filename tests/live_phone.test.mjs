@@ -5,7 +5,9 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { APPS, MAP_REACH_M, messagesOf, numbers, openPhone, phoneOf, press, streetLines, todoOf, typed } from "../server/live/phone.mjs";
 import { Guide } from "../server/live/phone-maps.mjs";
-import { TINT } from "../server/live/phone-parts.mjs";
+import { jobsNear } from "../server/live/jobs.mjs";
+import { casesIn } from "../server/live/legal.mjs";
+import { TINT, opens } from "../server/live/phone-parts.mjs";
 import { DEFAULT_CACHE } from "../server/live/district.mjs";
 import { LiveSidecar, playInUnreal } from "../server/live/serve.mjs";
 
@@ -77,6 +79,23 @@ test("links lead where they say: a job, a home, a case, what there is to do", as
   assert.ok(!kase.rows.some((r) => /^to\|court/.test(r.id || "")), "the courthouse is off the map: no way there is offered"); assert.equal(kase.buttons[0].word, "Go to court now");
   // Back is the page you came from, not the app's first.
   assert.equal(page(press(hire, "back", o()).s).title, "Your case");
+});
+
+test("with the city's own jobs and lawyers: no work where you cannot go in, each job at its own place, the free lawyer by the rule", async () => {
+  const { s, play, on } = await city(), page = (q) => phoneOf(q, play.phoneWorld()), jobs = jobsNear(play, 9999); assert.ok(jobs.length > 20);
+  for (const j of jobs) {
+    assert.ok(opens(play.live.roster.places.get(j.placeId)), `${j.place}: work behind a door that does not open`);
+    const p = page({ app: "maps", to: `shop:${j.placeId}` }); assert.ok(!p.rows.some((r) => /cannot go inside/.test(r.text)), j.place);
+  }
+  for (const j of play.phoneWorld().jobs ?? jobs.slice(0, 40)) for (const r of page({ app: "maps", to: `shop:${j.placeId}` }).rows) if (/^go[|]jobs/.test(r.id || "")) assert.equal(jobs.find((q) => q.id === decodeURIComponent(r.id.split("|")[3])).placeId, j.placeId, `${j.place} lists another place's job`);
+  // Arrested for hitting somebody: a case the public defender takes. What the page says of them is the rule's own number.
+  const o = await play.send("strike_person", { npc: { id: "n2", name: "Bo", x: play.at.x + 1, z: play.at.z } }); assert.ok(o.offence, o.error);
+  const stop = await play.send("police_stop", { offences: [o.offence.id], outcome: "arrest", officer: { name: "Lee" } }); assert.ok(stop.ok, stop.error); await s.refreshWallet(); on(3000); play.phoneKeep = {};
+  const R = play.R, most = R.business.law.roles.public.means_under.balance, [k] = play.phoneWorld().cases ?? casesIn(play.world(), play.self()), free = () => page({ app: "legal", case: k.id, lawyers: 1 }).rows.filter((r) => r.value === "Free"), have = () => play.world().purse(play.self()).total;
+  assert.equal(most, R.start.balance, "the rule is in the game's own money, like what you start with");
+  assert.ok(have() >= most); assert.ok(free().length); for (const r of free()) { assert.ok(!r.id, "not for you yet"); assert.ok(r.sub.includes(`less than ${R.fmt(most)}`), r.sub); assert.notEqual(r.tone, "bad", "free is no debt"); }
+  assert.ok((await play.send("buy_online", { item: "donut" })).ok); await s.refreshWallet(); on(3000); play.phoneKeep = {}; assert.ok(have() < most);
+  for (const r of free()) { assert.ok(r.id, "for you now"); assert.equal(r.tone, "good"); }
 });
 
 test("typing: suggestions as you type, the name or the number and street, and no addresses unless asked for", async () => {
