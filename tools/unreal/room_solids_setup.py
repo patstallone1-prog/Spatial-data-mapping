@@ -104,9 +104,10 @@ def over(level: str, tiles: list[dict], folder: Path) -> dict:
             t = doors[label]
             for row in files[t["ix"], t["iz"]]["doors"]:
                 v = doors_setup.door_values(row)
-                found, changed = unreal.KerbsideRoomSolids.judge_door(actor, unreal.Vector(*v["at"]), unreal.Name(v["state"]), unreal.Vector(*v["ramp"]))
-                done["doors"] += int(found)
-                done["unknown"] += int(not found)
+                # (Python has a bool function's out value alone, and None where it said no.)
+                changed = unreal.KerbsideRoomSolids.judge_door(actor, unreal.Vector(*v["at"]), unreal.Name(v["state"]), unreal.Vector(*v["ramp"]))
+                done["doors"] += int(changed is not None)
+                done["unknown"] += int(changed is None)
                 if changed:
                     done["changed"][v["state"]] = done["changed"].get(v["state"], 0) + 1
         elif any(is_sign(label, t) for t in tiles):
