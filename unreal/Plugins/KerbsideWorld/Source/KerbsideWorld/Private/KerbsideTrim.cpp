@@ -4,7 +4,6 @@
 
 #include "Async/Async.h"
 #include "Engine/Engine.h"
-#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
@@ -66,8 +65,6 @@ void FKerbsideTrim::Write(const TCHAR* What, float Was, const FString& Did) cons
 void FKerbsideTrim::Tick(UWorld& World, float Seconds, int32 Tiles, int32 Gone)
 {
     if (bFirst) { bFirst = false; From = FApp::GetCurrentTime(); }
-    // (Nobody sees the window: the city is not drawn for it.)
-    if (UGameViewportClient* View = World.GetGameViewport(); View && View->bDisableWorldRendering != KerbsideMetal::Unseen()) View->bDisableWorldRendering = KerbsideMetal::Unseen();
     if (bWrite && (SinceLine += Seconds) >= 30.f) { SinceLine = 0.f; Write(TEXT("line"), FootprintMB(), FString()); }
     if (bOff) return;
     const APlayerController* Player = World.GetFirstPlayerController();
