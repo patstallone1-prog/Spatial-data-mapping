@@ -3,19 +3,23 @@
 // where AKerbsideLiveCity finds and starts it (docs/146-unreal-live-city.md); what it keeps is in the player's own
 // folder (server/live/packed.mjs).
 //
-//     node tools/unreal/bundle_helper.mjs --out <KerbsideHelper> [--node <a node>] [--no-node]
+//     node tools/unreal/bundle_helper.mjs --out <KerbsideHelper> [--node <a node>] [--no-node] [--voices <packs> | --no-voices]
 //     node tools/unreal/bundle_helper.mjs --against <trace>     what a played session read (helper_trace.mjs) and this
 //                                                               would leave out
 //
 // The modules are followed from the ones that are started; the rest is DATA below, each file with what reads it.
 // Nothing is downloaded. The Node is this Mac's own (Homebrew's, with about twenty libraries: each is copied, told to
 // look beside itself, and signed again), or --node: nodejs.org's own is one file and runs on older Macs.
+// The people's recorded lines come from --voices (else this Mac's: voices.mjs THIS_MACS), as files every Mac can open
+// (voice_caf.mjs; ffmpeg is needed here, not there). Those already in <KerbsideHelper> are kept: only new ones are made.
 // What is made is then searched for keys, names and home folders, and thrown away if there are any.
-import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { execFile, execFileSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { cafOf, packetsOf } from "./voice_caf.mjs";
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 //: What is started: by the game, and by the helper itself (a thread).
@@ -133,6 +137,33 @@ function copyNode(node, out) {
     without: [...new Set(files.map(({ from }) => /\/Cellar\/([^/]+)\//.exec(from)?.[1]).filter(Boolean))].filter((n) => n !== "sqlite" && !readdirSync(kept).some((f) => f.startsWith(`${n}-`))) };
 }
 
+// ---- the people's voices -------------------------------------------------------------------------
+
+const VOICES = "server/live/cache/voices/packs";
+//: The index of the packs with where each line is, and nothing of who the voices are or how they were made (that is published:
+//: docs/city/npc-voices.json, laid under it by voices.mjs ``over``).
+export const voiceIndex = (index, there = () => true) => ({ version: index.version, own: index.own, jaw_fps: index.jaw_fps, voices: {}, packs: index.packs.filter((p) => there(p.name)).map(({ name, voice, ids, at, moments }) => ({ name, voice, ids, at, moments })) });
+//: While somebody measures the game's speed on this Mac (the file is there, and is not an old one), nothing new is begun.
+const QUIET = "/tmp/kerbside-quiet";
+async function quiet() { for (;;) { try { if (Date.now() - statSync(QUIET).mtimeMs > 45 * 60_000) return; } catch { return; } await new Promise((go) => setTimeout(go, 2000)); } }
+//: Every pack's sound in its new box and its lines' times, four at a time; what ``to`` has already, and is not older, stays.
+async function copyVoices(from, to) {
+  const index = JSON.parse(readFileSync(join(from, "npc-voices.json"), "utf8")), wanted = new Set(["npc-voices.json"]), todo = [], left = []; let made = 0;
+  mkdirSync(to, { recursive: true });
+  for (const { name } of index.packs) { if (!/^[\w.-]+$/.test(name)) throw new Error(`a pack is called ${name}`); if (existsSync(join(from, `${name}.webm`))) { todo.push(name); wanted.add(`${name}.caf`).add(`${name}.json`); } else left.push(name); }
+  for (const f of readdirSync(to)) if (!wanted.has(f)) rmSync(join(to, f), { recursive: true });
+  const queue = [...todo], one = async (name) => {
+    const webm = join(from, `${name}.webm`), caf = join(to, `${name}.caf`);
+    writeFileSync(join(to, `${name}.json`), readFileSync(join(from, `${name}.json`)));
+    if (existsSync(caf) && statSync(caf).size && statSync(caf).mtimeMs >= statSync(webm).mtimeMs) return;
+    const ogg = await new Promise((done, fail) => execFile("ffmpeg", ["-v", "error", "-i", webm, "-c", "copy", "-f", "ogg", "-"], { encoding: "buffer", maxBuffer: 2e7 }, (error, out) => (error ? fail(error) : done(out))));
+    writeFileSync(`${caf}.part`, cafOf(packetsOf(ogg))); renameSync(`${caf}.part`, caf); made += 1;          // (stopped halfway, there is none, not half of one)
+  };
+  await Promise.all([1, 2, 3, 4].map(async () => { while (queue.length) { await quiet(); if (queue.length) await one(queue.shift()); } }));
+  const kept = voiceIndex(index, (n) => wanted.has(`${n}.caf`)); writeFileSync(join(to, "npc-voices.json"), JSON.stringify(kept));
+  return { packs: kept.packs.length, made, left: left.length };
+}
+
 // ---- nothing private in it -----------------------------------------------------------------------
 
 //: What is looked for in every file. ``never``: it is not handed over with one of these in it.
@@ -176,8 +207,11 @@ Node.js and its libraries: the other files here. SQLite is in the public domain.
 
 // ---- made ----------------------------------------------------------------------------------------
 
-async function bundle(out, { node }) {
+async function bundle(out, { node, voices }) {
   if (existsSync(out) && readdirSync(out).length && !existsSync(join(out, "bundle.json"))) throw new Error(`${out} has something else in it`);
+  await quiet();
+  const packs = join(out, VOICES), aside = `${out}.voices`;
+  if (existsSync(packs) && !existsSync(aside)) renameSync(packs, aside);
   rmSync(out, { recursive: true, force: true }); mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "bundle.json"), "{}\n");
   const files = planned();
@@ -189,6 +223,10 @@ async function bundle(out, { node }) {
   const from = (f) => import(join(out, f)), { loadCity } = await from("server/city/load.mjs"), { loadDistrict } = await from("server/live/district.mjs");
   loadDistrict({ ...loadCity(), cachePath: join(out, "server/live/cache/district.json"), log: console.log });
   mkdirSync(join(out, "licences"), { recursive: true }); writeFileSync(join(out, "licences/SOURCES.txt"), SOURCES);
+  if (voices) {
+    mkdirSync(dirname(packs), { recursive: true }); if (existsSync(aside)) renameSync(aside, packs);
+    const v = await copyVoices(voices, packs); console.log(`voices: ${v.packs} packs, ${v.made} made now${v.left ? `, ${v.left} have no sound here and are left out` : ""}`);
+  } else rmSync(aside, { recursive: true, force: true });
   const made = node ? copyNode(node, out) : null;
   writeFileSync(join(out, "bundle.json"), `${JSON.stringify({ schema: "kerbside.helper/1", made: new Date().toISOString().slice(0, 10), node: made }, null, 1)}\n`);
   const all = filesIn(out), bytes = all.reduce((s, f) => s + statSync(f).size, 0), told = audit(out);
@@ -207,5 +245,7 @@ if (import.meta.main) {
   const asked = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : null; };
   if (asked("--against")) { const r = against(readFileSync(asked("--against"), "utf8"), planned()); console.log(`read and left out: ${r.missing.join(", ") || "nothing"}\ngoes in and was not read: ${r.unread.join(", ") || "nothing"}`); process.exit(r.missing.length ? 1 : 0); }
   if (!asked("--out")) { console.error("--out <folder>"); process.exit(2); }
-  await bundle(resolve(asked("--out")), { node: process.argv.includes("--no-node") ? null : asked("--node") || process.execPath });
+  const voices = process.argv.includes("--no-voices") ? null : asked("--voices") || join(homedir(), "Library/Application Support/Kerbside/voices/packs");
+  if (voices && !existsSync(join(voices, "npc-voices.json"))) { console.error(`no recorded lines in ${voices}: --voices <packs>, or --no-voices`); process.exit(2); }
+  await bundle(resolve(asked("--out")), { voices, node: process.argv.includes("--no-node") ? null : asked("--node") || process.execPath });
 }

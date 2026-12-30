@@ -6,7 +6,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { keptIn, placesIn } from "../server/live/packed.mjs";
-import { DATA, LESSENED, ROOT, against, found, hunts, importsOf, linkedTo, loadsOf, meantBy, modulesFrom, newer, planned, treeTiles } from "../tools/unreal/bundle_helper.mjs";
+import { DATA, LESSENED, ROOT, against, found, hunts, importsOf, linkedTo, loadsOf, meantBy, modulesFrom, newer, planned, treeTiles, voiceIndex } from "../tools/unreal/bundle_helper.mjs";
+import { cafOf, packed, packetsOf, samplesIn } from "../tools/unreal/voice_caf.mjs";
+import { soundOf } from "../server/live/voices.mjs";
 
 test("modules are followed through every way of naming one, and a stranger's is refused", () => {
   const files = { "a/one.mjs": 'import {\n  x,\n} from "./two.mjs";\nimport "node:fs";\nexport { y } from "../b/three.mjs";\n', "a/two.mjs": 'const later = () => import("./four.mjs");\n', "b/three.mjs": "", "a/four.mjs": 'import "./one.mjs";', "bad.mjs": 'import t from "three";' };
@@ -53,5 +55,24 @@ test("what a session read is held against what goes in", () => {
 
 test("the packed game's save is the player's own, whatever this terminal had set", () => {
   assert.equal(keptIn({}, "/Users/p"), "/Users/p/Library/Application Support/Kerbside");
-  const at = placesIn("/k"); assert.equal(at.KERBSIDE_LIVE_STATE, "/k/state"); assert.equal(at.KERBSIDE_LIVE_HOMES, "/k/homes"); assert.ok("KERBSIDE_LIVE_CACHE" in at && at.KERBSIDE_LIVE_CACHE === undefined);
+  const at = placesIn("/k"); assert.equal(at.KERBSIDE_LIVE_STATE, "/k/state"); assert.equal(at.KERBSIDE_LIVE_HOMES, "/k/homes"); assert.match(at.KERBSIDE_VOICES, /server\/live\/cache\/voices$/, "its own voices, never this Mac's"); assert.ok("KERBSIDE_LIVE_CACHE" in at && at.KERBSIDE_LIVE_CACHE === undefined);
+});
+
+test("a pack's Opus goes from one box to the other as it is, with where its sound begins and ends", () => {
+  // Two pages: a head, a comment, then three packets of 20 ms, one of them longer than a page's piece.
+  const page = (at, parts) => { const sizes = parts.flatMap((p) => [...Array(Math.floor(p.length / 255)).fill(255), p.length % 255]), h = Buffer.alloc(27); h.write("OggS"); h.writeBigInt64LE(BigInt(at), 6); h[26] = sizes.length; return Buffer.concat([h, Buffer.from(sizes), ...parts]); };
+  const head = Buffer.alloc(19); head.write("OpusHead"); head[8] = 1; head[9] = 1; head.writeUInt16LE(312, 10);
+  const sound = [40, 300, 255].map((n, i) => Buffer.concat([Buffer.from([0x08]), Buffer.alloc(n - 1, i + 1)]));
+  assert.equal(samplesIn(sound[0]), 960); assert.equal(samplesIn(Buffer.from([0xfc])), 960); assert.deepEqual(packed(300), [0x82, 0x2c]);
+  const q = packetsOf(Buffer.concat([page(0, [head]), page(0, [Buffer.from("OpusTags")]), page(2700, sound)])); assert.deepEqual(q.packets.map((p) => p.length), [40, 300, 255]); assert.equal(q.priming, 312); assert.equal(q.frames, 2388);
+  const caf = cafOf(q), at = (name) => caf.indexOf(name) + 12; assert.equal(caf.toString("latin1", 0, 4), "caff"); assert.equal(caf.readDoubleBE(at("desc")), 48_000);
+  assert.deepEqual([caf.readBigInt64BE(at("pakt")), caf.readBigInt64BE(at("pakt") + 8), caf.readInt32BE(at("pakt") + 16), caf.readInt32BE(at("pakt") + 20)], [3n, 2388n, 312, 180]);
+  assert.ok(caf.subarray(at("data") + 4).equals(Buffer.concat(sound)), "not coded again");
+});
+
+test("the sound is read past its file's header; the index has where lines are, not how voices were made", () => {
+  const chunk = (name, b) => { const h = Buffer.alloc(8); h.write(name); h.writeUInt32LE(b.length, 4); return Buffer.concat([h, b, Buffer.alloc(b.length & 1)]); };
+  assert.deepEqual([...soundOf(Buffer.concat([Buffer.from("RIFF0000WAVE"), chunk("fmt ", Buffer.alloc(17)), chunk("data", Buffer.from([1, 2, 3]))]))], [1, 2, 3]);
+  const one = { name: "a", voice: "v", ids: ["x"], at: [0, 1], moments: "calm" }, i = voiceIndex({ version: 2, own: true, jaw_fps: 25, voices: { v: { prompt: "p" } }, packs: [{ ...one, script: "s" }, { name: "b" }] }, (n) => n === "a");
+  assert.deepEqual(i, { version: 2, own: true, jaw_fps: 25, voices: {}, packs: [one] });
 });

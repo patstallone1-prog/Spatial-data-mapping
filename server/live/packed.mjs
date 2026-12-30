@@ -16,9 +16,11 @@ import { format } from "node:util";
 //: So much is written to the log and no more (bytes); so long the helper of the game before this one is waited for (ms).
 const LOG_MOST = 2e6, WAIT_MS = 5000;
 
+//: The game's own recorded lines, and no others: never this Mac's (voices.mjs), or what is heard here is not what a stranger hears.
+const VOICES = fileURLToPath(new URL("./cache/voices", import.meta.url));
 //: Where everything is kept, as serve.mjs's own settings: whatever a terminal had set for another copy is not used.
 export function placesIn(kept) {
-  return { KERBSIDE_LIVE_STATE: join(kept, "state"), KERBSIDE_LIVE_HOMES: join(kept, "homes"), KERBSIDE_LIVE_CACHE: undefined, KERBSIDE_LIVE_HOST: undefined, KERBSIDE_LIVE_ECONOMY: undefined, KERBSIDE_LIVE_AHEAD_MIN: undefined };
+  return { KERBSIDE_LIVE_STATE: join(kept, "state"), KERBSIDE_LIVE_HOMES: join(kept, "homes"), KERBSIDE_VOICES: VOICES, KERBSIDE_LIVE_CACHE: undefined, KERBSIDE_LIVE_HOST: undefined, KERBSIDE_LIVE_ECONOMY: undefined, KERBSIDE_LIVE_AHEAD_MIN: undefined };
 }
 export const keptIn = (env = process.env, home = homedir()) => env.KERBSIDE_KEPT || join(home, "Library/Application Support/Kerbside");
 

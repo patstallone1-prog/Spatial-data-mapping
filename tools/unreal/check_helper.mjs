@@ -16,10 +16,13 @@ if (!state) { console.error("--state <a new folder>: the save is never the playe
 mkdirSync(state, { recursive: true });
 if (readdirSync(state).length) { console.error("--state must be empty"); process.exit(2); }
 process.env.KERBSIDE_LIVE_HOMES = join(state, "homes");
+// (A bundle's own recordings, as packed.mjs has it.)
+if (asked("--root")) process.env.KERBSIDE_VOICES = join(root, "server/live/cache/voices");
 const from = (file) => import(pathToFileURL(join(root, file)));
 const { start } = await from("server/live/serve.mjs"), { casesOf, lawAct } = await from("server/live/legal.mjs"), { APPS } = await from("server/live/phone.mjs");
 
-let ahead = 0, bad = 0;
+let ahead = 0, bad = 0, hurried = false;
+const thrown = []; process.on("uncaughtException", (error) => thrown.push(String(error?.stack || error).split("\n").slice(0, 2).join(" ")));
 const wait = (ms) => new Promise((go) => setTimeout(go, ms));
 const done = (what, ok, more = "") => { if (!ok) bad += 1; console.log(`${ok ? "ok  " : "FAIL"} ${what}${more ? `: ${more}` : ""}`); };
 const said = [];
@@ -29,6 +32,7 @@ const post = async (body, path = "/command") => (await fetch(at + path, { method
 const act = (what, more = {}) => post({ act: what, ...more });
 const stand = async (x, z, y = 7.9, more = {}) => { await post({ op: "player", x, z, y, yaw: 0, speed: 0, ...more }); await wait(350); };
 const live = () => get("/live");
+const loud = (b) => { let sum = 0; for (const c of b) { const u = ~c & 0xff, v = ((((u & 15) << 3) + 0x84) << ((u >> 4) & 7)) - 0x84; sum += v * v; } return 10 * Math.log10(sum / b.length / 32768 ** 2 + 1e-12); };
 
 for (let i = 0; i < 600 && !(await get("/health")).ready && !sidecar.error; i += 1) await wait(100);
 { const h = await get("/health"); done("the city loads", h.ready, h.error || `${h.district?.places} places from the ${h.district?.from} in ${h.district?.ms} ms, ${h.rss_mb} MB, up in ${h.up_s} s`); if (!h.ready) process.exit(1); }
@@ -59,8 +63,10 @@ const visit = async (S) => { await stand(S.door.x + S.door.nx, S.door.z + S.door
 // Talk, and whether anybody is heard.
 { let ok = false, words = null; await stand(-1455, -339);
   for (let i = 0; i < 25 && !ok; i += 1) { await wait(300); const q = P.people.find((e) => e.person && !e.down && !e.extra && !e.clerk); if (!q) continue; await stand(q.x + 1.2, q.z, 7.9); const r = await act("talk", { id: q.id }); ok = r.ok; words = P.talk.line?.text; }
-  await wait(1500); const says = P.says.at(-1), v = says ? await fetch(`${at}/voice?n=${says.n}`) : null;
-  done("somebody answers", ok, `${words ? "words shown" : "no words yet"}; ${v?.ok ? "and heard" : "not heard (no recording on this machine or in the store)"}`); await stand(-1500, -339); }
+  // (With recordings, somebody must be heard, and loud enough: mu-law as numbers, its mean against full scale. With none, the words.)
+  let heard = null, took = 0; const has = sidecar.voices?.packs?.length || 0;
+  for (let i = 0; i < 40 && has && !heard; i += 1) { await wait(100); for (const s of [...P.says].reverse()) { const t = performance.now(), v = await fetch(`${at}/voice?n=${s.n}`); if (!v.ok) continue; const b = Buffer.from(await v.arrayBuffer()); took = performance.now() - t; if (b.length > 2400) { heard = { s: b.length / 24_000, asked: s.length / (s.rate || 1), db: loud(b) }; break; } } }
+  done("somebody answers", ok && (!has || heard?.db > -40), `${words ? "words shown" : "no words yet"}; ${heard ? `heard for ${heard.s.toFixed(2)} s (${heard.asked.toFixed(2)} s asked for) at ${heard.db.toFixed(1)} dB, in ${took.toFixed(0)} ms, of ${has} packs in ${sidecar.voices.root}` : has ? "NOT heard" : "no recordings"}`); await stand(-1500, -339); }
 
 // A car broken into, a punch, an arrest, and the hearing to its end.
 { let a = null; for (const v of (await live()).vehicles.filter((q) => !q.speed).slice(0, 12)) { await stand(v.x + 1, v.z); a = await act("ask_car", { id: v.id }); if (a.ok !== false) break; }
@@ -70,7 +76,8 @@ const visit = async (S) => { await stand(S.door.x + S.door.nx, S.door.z + S.door
   const k = o.offence && await P.send("police_stop", { offences: [o.offence.id], outcome: "arrest", officer: { name: "Lee" } }); await sidecar.refreshWallet(); await wait(1300);
   done("a crime is written down and brings a summons", o.offence && k?.court, o.error || k?.error || "");
   const [c] = casesOf(P); const went = c && await lawAct(P, "go", c.id); done("court sits", went?.ok && P.courtroom.active, went?.error || "");
-  for (let i = 0; i < 1200 && P.courtroom.active; i += 1) { if (P.caption && /^We, the jury/.test(P.caption.text)) await wait(4600); await act("pick", { id: "next" }); await wait(100); } done("and is over", !P.courtroom.active); }
+  for (let i = 0; i < 1200 && P.courtroom.active; i += 1) { await act("pick", { id: "next" }); if (!P.caption || !/^We, the jury/.test(P.caption.text)) { await wait(100); continue; } hurried = true; const t0 = Date.now(); while (P.courtroom.active && Date.now() - t0 < 3500) { await act("pick", { id: "next" }); await wait(40); } hurried = !P.courtroom.active && Date.now() - t0; }
+  done("and is over", !P.courtroom.active); await wait(4500); done("Next to the end right after the verdict", hurried && !thrown.length, thrown[0] || `over ${hurried} ms after it, and nothing thrown`); }
 
 // Basketball (a thread of its own), a house's chairs (the public store), the street lamps at night, a job.
 { const h = await get("/hoops"), t = await get("/hoops?state=1"); done("basketball", h.ok && h.courts.length > 0 && t, `${h.courts?.length} courts`); }
@@ -79,6 +86,7 @@ const visit = async (S) => { await stand(S.door.x + S.door.nx, S.door.z + S.door
 { for (let i = 0; i < 9 && !(await live()).clock.night; i += 1) { ahead += 8 * 60_000; await wait(600); } await stand(-1500, -330); await wait(1500); done("night comes", (await live()).clock.night); }
 { const W = P.crime.work; let ok = true, why = ""; try { W.snapshot(); for (const pl of [...sidecar.city.roster.places.values()].filter((p) => p.shops?.length && p.door).slice(0, 5)) await stand(pl.door.x + pl.door.nx, pl.door.z + pl.door.nz); } catch (error) { ok = false; why = error.message; } done("work", ok, why); }
 
+done("nothing was thrown", !thrown.length, thrown.join(" | "));
 const skipped = said.filter((l) => /skipped a step|could not load|ENOENT|EPERM|EROFS|Cannot find/.test(l)); done("no step was skipped", !skipped.length, [...new Set(skipped)].slice(0, 3).join(" | "));
 { const h = await get("/health"); console.log(`     ${h.step_ms} ms a step, the worst ${h.worst_step_ms} ms, ${h.rss_mb} MB`); }
 close(); process.exit(bad ? 1 : 0);
