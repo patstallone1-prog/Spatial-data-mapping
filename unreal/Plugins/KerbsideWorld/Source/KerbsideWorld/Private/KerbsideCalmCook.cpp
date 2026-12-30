@@ -29,10 +29,11 @@ void Calm(UE::Cook::ICookInfo&)
     if (!FParse::Param(FCommandLine::Get(), TEXT("KerbsideCalmCook"))) return;
     for (TObjectIterator<UCookOnTheFlyServer> It; It; ++It)
     {
-        (*It).*Reached(TIntegralConstant<int32, 0>()) = 1;
-        (*It).*Reached(TIntegralConstant<int32, 1>()) = 0;
-        (*It).*Reached(TIntegralConstant<int32, 2>()) = 0;
-        (*It).*Reached(TIntegralConstant<int32, 3>()) = 2;
+        UCookOnTheFlyServer& Server = **It;
+        Server.*Reached(TIntegralConstant<int32, 0>()) = 1;
+        Server.*Reached(TIntegralConstant<int32, 1>()) = 0;
+        Server.*Reached(TIntegralConstant<int32, 2>()) = 0;
+        Server.*Reached(TIntegralConstant<int32, 3>()) = 2;
         UE_LOG(LogTemp, Display, TEXT("Kerbside packing: one package at a time"));
     }
 }
