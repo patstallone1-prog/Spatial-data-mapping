@@ -11,9 +11,11 @@ import { fileURLToPath } from "node:url";
 import { Piece, TILE_M, glb } from "./far_city.mjs";
 
 export const WET = 1, BAND_M = 110, FINGER_M = 45, FOOT = -3.2, LEAST_TOP = 0.9, SEA_BED_Y = -0.142, SEA_CELLS = 10000, QUAY_M = 30;
-//: Concrete of a pier or quay. Unreal takes a piece's colour for sRGB (far_city_setup FAR_HOUSE), so it is given so.
-//: Where the grid has land, the landscape's own colour is taken.
-export const DECK = [0.56, 0.545, 0.515];
+//: Concrete of a pier or quay, as bright as the footways beside it (far_plain draws a colour as it stands: 0.56 was
+//: white in the sun, seen 2026-12-30). Where the grid has land, the landscape's own colour is taken.
+export const DECK = [0.22, 0.19, 0.15];
+//: How far past a far house's walls the ground under it reaches where the grid has water (m).
+export const PAD_M = 4;
 
 export function loadGrid(root) {
   const read = (n) => fs.readFileSync(path.join(root, "docs", n)), f = JSON.parse(read("app-sf-corridor-landwater.json")).frame;
@@ -52,7 +54,7 @@ export function distance(g, is) {
 
 //: What is drawn: dry cells within BAND_M of water, and every narrow piece of land (a pier, a breakwater:
 //: less than twice FINGER_M across), on no built tile. `finger` cells are concrete.
-export function shoreCells(g, built) {
+export function shoreCells(g, built, houses = []) {
   const toWater = distance(g, (i) => g.cls[i] === WET), core = distance(g, (i) => g.cls[i] !== WET && toWater[i] > FINGER_M);
   const draw = new Uint8Array(g.cls.length);
   for (let r = 0; r < g.rows; r += 1) for (let c = 0; c < g.cols; c += 1) {
@@ -60,7 +62,31 @@ export function shoreCells(g, built) {
     if (g.cls[i] === WET || built.has(`${Math.floor(x / TILE_M)}:${Math.floor(z / TILE_M)}`)) continue;
     if (toWater[i] <= BAND_M) draw[i] = core[i] > FINGER_M * 1.15 ? 2 : 1;
   }
-  return { draw, toWater };
+  // A house by the water stands on a quay: the wet cells under it and PAD_M about it are drawn too, at the height of
+  // the ground it stands on (one stood with its front in the bay, off the Yacht Harbor: seen 2026-12-30).
+  const pads = new Set(), reach = Math.ceil(PAD_M / g.step), mine = (i) => { const x = g.x0 + ((i % g.cols) + 0.5) * g.step, z = -(g.y0 + (Math.floor(i / g.cols) + 0.5) * g.step); return !built.has(`${Math.floor(x / TILE_M)}:${Math.floor(z / TILE_M)}`); };
+  for (const i of under(g, houses)) for (let a = -reach; a <= reach; a += 1) for (let b = -reach; b <= reach; b += 1) {
+    const c = (i % g.cols) + a, r = Math.floor(i / g.cols) + b, k = r * g.cols + c;
+    if (c >= 0 && r >= 0 && c < g.cols && r < g.rows && g.cls[k] === WET && mine(k)) pads.add(k);
+  }
+  const heights = new Map(), seen = 6;
+  for (const k of pads) {
+    let y = LEAST_TOP; const c = k % g.cols, r = Math.floor(k / g.cols);
+    for (let a = -seen; a <= seen; a += 1) for (let b = -seen; b <= seen; b += 1) if (c + a >= 0 && r + b >= 0 && c + a < g.cols && r + b < g.rows) { const q = (r + b) * g.cols + c + a; if (g.cls[q] !== WET) y = Math.max(y, Math.min(4, g.y(q))); }
+    heights.set(k, y);
+  }
+  for (const k of pads) draw[k] = 2;
+  return { draw, toWater, heights };
+}
+
+//: The cells under a set of far houses' triangles (their roofs; walls stand on their edge).
+export function under(g, triangles) {
+  const cells = new Set();
+  for (const [p, q, s] of triangles) {
+    const long = Math.max(Math.hypot(q[0] - p[0], q[2] - p[2]), Math.hypot(s[0] - p[0], s[2] - p[2]), Math.hypot(s[0] - q[0], s[2] - q[2])), n = Math.max(1, Math.ceil(long / g.step));
+    for (let a = 0; a <= n; a += 1) for (let b = 0; b <= n - a; b += 1) { const i = cellAt(g, p[0] + ((q[0] - p[0]) * a + (s[0] - p[0]) * b) / n, p[2] + ((q[2] - p[2]) * a + (s[2] - p[2]) * b) / n); if (i >= 0) cells.add(i); }
+  }
+  return cells;
 }
 
 //: Triangles of the drawn cells: a flat-topped sheet at the ground's height (never under LEAST_TOP), its edge
@@ -126,7 +152,9 @@ export function readGlb(b) {
 
 function main(from, out) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.."), g = loadGrid(root), was = JSON.parse(fs.readFileSync(path.join(from, "far_city.json")));
-  const { draw, toWater } = shoreCells(g, new Set(was.tiles)), rows = [], greens = [];
+  const houses = was.pieces.filter((p) => p.material === "far_house").flatMap((p) => readGlb(fs.readFileSync(path.join(from, p.file))).triangles);
+  const { draw, toWater, heights } = shoreCells(g, new Set(was.tiles), houses), plain = g.y, rows = [], greens = [];
+  g.y = (i) => heights.get(i) ?? plain(i);
   fs.mkdirSync(out, { recursive: true });
   const write = (key, piece, material, size, origin) => { const file = `${key}.glb`, bytes = glb(piece, origin, key, material); fs.writeFileSync(path.join(out, file), bytes); rows.push({ file, material, size, origin, triangles: piece.I.length / 3, bytes: bytes.length }); };
   // (The sheet lies a little under the landscape's own edge there, so nothing shows between.)
@@ -152,7 +180,7 @@ function main(from, out) {
   for (const [key, piece] of [...pieces].sort()) { const [i, j] = key.split("_").slice(-2).map(Number); if (piece.I.length) write(key.replaceAll("-", "m"), piece, "far_plain", size, [(i + 0.5) * size, 0, (j + 0.5) * size]); }
   const manifest = { ...was, counts: {}, pieces: rows, triangles: rows.reduce((n, r) => n + r.triangles, 0), bytes: rows.reduce((n, r) => n + r.bytes, 0) };
   fs.writeFileSync(path.join(out, "far_city.json"), JSON.stringify(manifest, null, 1));
-  console.log(JSON.stringify({ land_pieces: rows.filter((r) => r.material === "far_land").length, land_triangles_cut: cut, shore_pieces: rows.filter((r) => r.file.startsWith("far_shore")).length, triangles: manifest.triangles, MB: Math.round(manifest.bytes / 1e5) / 10 }));
+  console.log(JSON.stringify({ land_pieces: rows.filter((r) => r.material === "far_land").length, land_triangles_cut: cut, quay_cells_under_houses: heights.size, shore_pieces: rows.filter((r) => r.file.startsWith("far_shore")).length, triangles: manifest.triangles, MB: Math.round(manifest.bytes / 1e5) / 10 }));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) { const [from, out] = process.argv.slice(2); if (!out) { console.error("far_shore.mjs <far city folder> <out folder>"); process.exit(2); } main(from, out); }
