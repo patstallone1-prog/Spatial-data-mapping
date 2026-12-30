@@ -33,7 +33,8 @@ LINK_NAME = "Kerbside Unreal.app"
 #: A whole city's cook in 16 GB (docs/196-download-build.md). Left to itself it loads 256 packages at a time and lets go of them once
 #: in a while: 24 GB, and its swap filled the disk. One at a time (KerbsideCalmCook.cpp), cleared up whenever it holds 8 GB.
 COOK_LIGHTLY = (
-    "-KerbsideCalmCook", "-NoAsyncLoadingThread",
+    # (-ansimalloc: Unreal's own memory manager kept all it had ever held, 13 GB after one moment with 19,753 packages.)
+    "-KerbsideCalmCook", "-ansimalloc", "-NoAsyncLoadingThread",
     "-ini:Editor:[CookSettings]:MemoryMinFreePhysical=0,[CookSettings]:MemoryMinFreeVirtual=0,"
     "[CookSettings]:MemoryMaxUsedPhysical=8000,[CookSettings]:SoftGCTimeFractionBudget=0.2,"
     "[CookSettings]:SoftGCMinimumPeriodSeconds=8",
