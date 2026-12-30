@@ -80,5 +80,5 @@ def test_the_projects_settings_for_an_app_of_its_own(tmp_path):
     text = game.read_text()
     assert text.count('"/Game/KerbsideRuntime/People"') == 1 and '"/Game/KerbsideRuntime/Live"' in text
     assert "RepoPath=/Users/me/kerbside" in text and "+IniKeyDenylist=RepoPath" in text, "kept here, left out of the app"
-    assert '+DirectoriesToNeverCook=(Path="/MetaHumanAnimator")' in text
+    assert '+DirectoriesToNeverCook=(Path="/MetaHuman")' in text
     assert package_app.ready_project(project, engine, "City_r1222q") == [], "once"

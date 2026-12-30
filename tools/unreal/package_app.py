@@ -48,7 +48,7 @@ BY_NAME = (
         "People", "Sounds", "Court", "Goods", "Bags", "Garments", "Crime", "Work", "Hoops", "Live", "Weather", "Foliage")),
     "/Game/Characters/Mannequins", "/Game/Characters/MetaHumans")
 #: Of the engine's own, and in no picture of the game: reading faces from a camera (600 MB), and cleaning the path tracer's pictures.
-NEVER = ("/MetaHumanAnimator", "/MetaHumanCoreTechLib", "/NNEDenoiser")
+NEVER = ("/MetaHuman", "/MetaHumanCoreTech", "/NNEDenoiser")   # (their .uplugin names, not their folders)
 #: The rules' helper (tools/unreal/bundle_helper.mjs), under the project's Content: staged as loose files, for it is a program.
 HELPER = "KerbsideHelper"
 FREE = "/Game/Build/Mac/Resources/Unrestricted.entitlements"
