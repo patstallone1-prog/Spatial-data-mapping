@@ -1373,21 +1373,23 @@ void AKerbsideHUD::DrawHUD()
     {
         float Wide = 0.f, High = 0.f;
         GetTextSize(Doorways->Line(), Wide, High, Font, 1.15f);
-        DrawRect(FLinearColor(0.f, 0.f, 0.f, .5f), (Canvas->ClipX - Wide) * .5f - 14.f, Canvas->ClipY * .82f - 7.f, Wide + 28.f, High + 14.f);
-        DrawText(Doorways->Line(), FLinearColor::White, (Canvas->ClipX - Wide) * .5f, Canvas->ClipY * .82f, Font, 1.15f);
+        const float Left = AKerbsidePlay::FootX(GetWorld(), Canvas->ClipX, Wide + 28.f, Canvas->ClipY * .82f + High + 7.f);
+        DrawRect(FLinearColor(0.f, 0.f, 0.f, .5f), Left, Canvas->ClipY * .82f - 7.f, Wide + 28.f, High + 14.f);
+        DrawText(Doorways->Line(), FLinearColor::White, Left + 14.f, Canvas->ClipY * .82f, Font, 1.15f);
     }
     const TActorIterator<AKerbsideWorldEdge> Edge(GetWorld());
     if (const FString Said = Edge ? Edge->Line() : FString(); !Said.IsEmpty())
     {
         float Wide = 0.f, High = 0.f;
         GetTextSize(Said, Wide, High, Font, 1.15f);
-        DrawRect(FLinearColor(0.f, 0.f, 0.f, .5f), (Canvas->ClipX - Wide) * .5f - 14.f, Canvas->ClipY * .74f - 7.f, Wide + 28.f, High + 14.f);
-        DrawText(Said, FLinearColor::White, (Canvas->ClipX - Wide) * .5f, Canvas->ClipY * .74f, Font, 1.15f);
+        const float Left = AKerbsidePlay::FootX(GetWorld(), Canvas->ClipX, Wide + 28.f, Canvas->ClipY * .74f + High + 7.f);
+        DrawRect(FLinearColor(0.f, 0.f, 0.f, .5f), Left, Canvas->ClipY * .74f - 7.f, Wide + 28.f, High + 14.f);
+        DrawText(Said, FLinearColor::White, Left + 14.f, Canvas->ClipY * .74f, Font, 1.15f);
     }
     // What the pointer is for, for a little while after it comes out.
     if (bMouseFree && !(Play && Play->IsPhoneOut()) && GetWorld()->GetRealTimeSeconds() - FreedAt < 7.0)
     {
-        const FString Said = TEXT("Click an answer or someone near you. Click anywhere else to look round again.");
+        const FString Said = TEXT("Click an answer, a place on the map or someone near you. Click anywhere else to look round again.");
         float Wide = 0.f, High = 0.f;
         GetTextSize(Said, Wide, High, Font, 1.1f);
         DrawRect(FLinearColor(0.f, 0.f, 0.f, .55f), (Canvas->ClipX - Wide) * .5f - 14.f, 66.f, Wide + 28.f, High + 14.f);

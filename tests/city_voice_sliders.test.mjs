@@ -64,7 +64,7 @@ test("a person has one voice for good: of their sex and age, whatever mood they 
 
 test("every line is somebody's, and nobody is handed a line that is not theirs", () => {
   S.setScript(script); const first = jobs.filter((j) => j.pass === 1), kinds = Object.keys(script.react).filter((k) => !["film", "known_owes", "honk_long", "kid"].includes(k));
-  assert.equal(new Set(first.map((j) => j.id)).size, new Set(jobs.map((j) => j.id)).size, "each has its first voice in the first pass");
+  assert.equal(new Set(first.map((j) => j.id)).size, new Set(jobs.filter((j) => !(j.pass === 2 && j.group.startsWith("short."))).map((j) => j.id)).size, "each has its first voice in the first pass (but what is said in passing and seldom)");
   for (const j of jobs) { assert.ok(table.voices[j.voice], j.voice); assert.ok(table.moments[j.moment], j.moment); }
   S.setVoices(index(first));
   for (const p of PEOPLE.slice(0, 120)) {
@@ -94,7 +94,7 @@ test("the bar plays a line by its speaker's sliders and the moment, cuts it for 
   await bar.loading; bar.frame(t += 0.1, 0.1);
   assert.equal(S.voiceFor(person).key, "m_walt");
   bar.exclaim("bump", people[0]); const a = asked.at(-1); assert.match(a.url, /p\.m_walt/);
-  bar.frame(t += 0.1, 0.1); bar.exclaim("near_miss", people[0]); const b = asked.at(-1);
+  bar.frame(t += 0.1, 0.1); bar.exclaim("near_miss", people[0], { grade: 3 }); const b = asked.at(-1);
   assert.equal(stopped, 1, "the first is cut at once"); assert.ok(b.db > a.db, "nearly run over, he is louder than when bumped"); assert.ok(b.rate >= 0.92 && b.rate <= 1.09);
   bar.frame(t += 9, 0.1); const n = asked.length; bar.exclaim("honk", people[0]); bar.frame(t += 0.1, 0.1);
   assert.equal(asked.length, n, "nobody else's voice for it"); assert.ok(script.react.honk.some((l) => l.t === shown.at(-1)), "but its words are shown");

@@ -19,6 +19,7 @@
 #include "Interfaces/IHttpResponse.h"
 #include "KerbsideArms.h"
 #include "KerbsideChoices.h"
+#include "KerbsideCornerMap.h"
 #include "KerbsideCrime.h"
 #include "KerbsideGlass.h"
 #include "KerbsideHoops.h"
@@ -292,6 +293,8 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     if (UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld())) Choices->Read(Obj(Play, TEXT("choice")), Obj(Play, TEXT("asks")));
     ReadPhone(Obj(Play, TEXT("phone")), false, Obj(Play, TEXT("choice")).IsValid());
     ReadWay(Obj(Play, TEXT("way")));
+    if (!Corner) Corner = MakeShared<FKerbsideCornerMap>(*this);
+    Corner->Read(Obj(Play, TEXT("map")));
     ReadMail(Obj(Play, TEXT("mail")));
     for (const TSharedPtr<FJsonValue>& V : *Arr(Play, TEXT("sold"))) if (V.IsValid() && V->Type == EJson::String) Sold.Add(V->AsString());
     if (UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld())) Shop->Read(Obj(Play, TEXT("shopping")));
@@ -899,6 +902,23 @@ bool AKerbsidePlay::CutToBox(FVector2D& A, FVector2D& B, const FVector2D& Half)
     return true;
 }
 
+float AKerbsidePlay::FootX(const UWorld* World, float W, float Wide, float Low)
+{
+    const AKerbsidePlay* Play = In(World);
+    const float Middle = (W - Wide) * .5f;
+    if (!Play || !Play->Corner || Low < Play->FootTop) return Middle;
+    // (Never off the other side: so long a line begins on the map before it ends off the screen.)
+    return FMath::Max(Middle, FMath::Min(static_cast<float>(Play->Corner->Reaches().X) + 14.f, W - Wide - 10.f));
+}
+
+float AKerbsidePlay::FootLeft(const UWorld* World)
+{
+    const AKerbsidePlay* Play = In(World);
+    return Play && Play->Corner && Play->Corner->Reaches().X > 0.0 ? static_cast<float>(Play->Corner->Reaches().X) + 14.f : 28.f;
+}
+
+bool AKerbsidePlay::IsOnMap(const FVector2D& Pointer) const { return Corner && Corner->IsUnder(Pointer); }
+
 void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
 {
     if (!Hud || !Canvas) return;
@@ -907,6 +927,16 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
     const float W = Canvas->ClipX, H = Canvas->ClipY;
     OfferPeople(Hud);
     const bool bPhone = IsPhoneOut() && MomentKind.IsEmpty();
+    // The map in the corner and the two bars: first, for what is said at the foot stands beside it (FootX). Not while the
+    // phone has the screen, a card or a game of ball; under the card of the keys not even the bars.
+    if (!Corner) Corner = MakeShared<FKerbsideCornerMap>(*this);
+    if (const AKerbsideWalker* Who = Cast<AKerbsideWalker>(Hud->GetOwningPawn()); !(Who && Who->bShowControls))
+    {
+        const UKerbsideCrime* Lock = GetWorld()->GetSubsystem<UKerbsideCrime>();
+        const bool bMap = !IsPhoneOut() && MomentKind.IsEmpty() && !IsInCourt() && !(City && City->Hoops && City->Hoops->IsPlaying());
+        Corner->DrawOn(Hud, Canvas, bMap, Lock && Lock->IsBusy() ? 1.f : FKerbsideCornerMap::Grows, Health, Stamina, bSpent);
+    }
+    FootTop = H - static_cast<float>(Corner->Reaches().Y) - 6.f;
     if (bPhone) DrawPhone(Hud, Canvas);
     else if (UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld()); Shop && MomentKind.IsEmpty()) Shop->DrawOn(Hud, Canvas);
     if (const UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>(); Crime && MomentKind.IsEmpty()) Crime->DrawOn(Hud, Canvas);
@@ -918,8 +948,9 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
     {
         float Wide = 0.f, High = 0.f;
         Hud->GetTextSize(Text, Wide, High, Font, Scale);
-        Hud->DrawRect(FLinearColor(0.f, 0.f, 0.f, Dark * Colour.A), (W - Wide) * .5f - 14.f, Y - 6.f, Wide + 28.f, High + 12.f);
-        Hud->DrawText(Text, Colour, (W - Wide) * .5f, Y, Font, Scale);
+        const float X = FootX(GetWorld(), W, Wide + 28.f, Y + High + 6.f);
+        Hud->DrawRect(FLinearColor(0.f, 0.f, 0.f, Dark * Colour.A), X, Y - 6.f, Wide + 28.f, High + 12.f);
+        Hud->DrawText(Text, Colour, X + 14.f, Y, Font, Scale);
         return High + 16.f;
     };
     // A line too long for the screen goes on under itself.
@@ -936,19 +967,6 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
         if (!Line.IsEmpty()) Lines.Add(Line);
         return Lines;
     };
-    if (Health >= 0.f)
-    {
-        const float X = 28.f, Y = H - 44.f, Wide = 180.f;
-        Hud->DrawRect(FLinearColor(0.f, 0.f, 0.f, .45f), X - 6.f, Y - 6.f, Wide + 12.f, 20.f);
-        Hud->DrawRect(Health > 35.f ? FLinearColor(.27f, .72f, .36f, .95f) : FLinearColor(.85f, .16f, .14f, .95f), X, Y, Wide * FMath::Clamp(Health / 100.f, 0.f, 1.f), 8.f);
-    }
-    // Your stamina over it, as the page has it beside your health: yellow, and red once you are slowed.
-    if (Stamina >= 0.f)
-    {
-        const float X = 28.f, Y = H - 66.f, Wide = 180.f;
-        Hud->DrawRect(FLinearColor(0.f, 0.f, 0.f, .45f), X - 6.f, Y - 6.f, Wide + 12.f, 20.f);
-        Hud->DrawRect(bSpent ? FLinearColor(.85f, .16f, .14f, .95f) : FLinearColor(.93f, .72f, .16f, .95f), X, Y, Wide * FMath::Clamp(Stamina / 100.f, 0.f, 1.f), 8.f);
-    }
     float Y = 92.f;
     // (With the phone out they are said on it: DrawPhone.)
     if (!bPhone) for (const TPair<int32, FNote>& N : Notes)
@@ -957,7 +975,7 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
         if (Age > 6.f) continue;
         Y += Boxed(N.Value.Text, Y, 1.05f, FLinearColor(1.f, 1.f, 1.f, FMath::Clamp(6.f - Age, 0.f, 1.f)), .5f);
     }
-    if (!bPhone && MomentKind.IsEmpty()) { DrawMail(Canvas); if (!IsAway()) DrawWay(Hud, Canvas); }
+    if (!bPhone && MomentKind.IsEmpty()) { DrawMail(Canvas); if (Riding.IsEmpty()) DrawWay(Hud, Canvas); }   // (in a car too: there you go by it)
     const bool bCard = !MomentKind.IsEmpty();
     if (bCard)
     {
@@ -979,11 +997,21 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
     float Low = H * .86f;
     if (Hints.Num())
     {
-        float All = 0.f, High = 0.f; TArray<float> Wide;
-        for (int32 I = 0; I < Hints.Num(); ++I) { float X = 0.f; Hud->GetTextSize(FString::Printf(TEXT("%d  %s"), I + 1, *Hints[I].Word), X, High, Font, 1.2f); Wide.Add(X + 30.f); All += X + 40.f; }
-        float X = (W - All) * .5f;
+        // (As many beside each other as there is room for beside the map; the rest in rows over them.)
+        float High = 0.f; TArray<float> Wide, Rows; TArray<int32> RowOf;
+        const float Free = W - FootLeft(GetWorld()) - 10.f;
         for (int32 I = 0; I < Hints.Num(); ++I)
         {
+            float Word = 0.f; Hud->GetTextSize(FString::Printf(TEXT("%d  %s"), I + 1, *Hints[I].Word), Word, High, Font, 1.2f);
+            Wide.Add(Word + 30.f);
+            if (!Rows.Num() || Rows.Last() + Word + 40.f > Free) Rows.Add(0.f);
+            Rows.Last() += Word + 40.f; RowOf.Add(Rows.Num() - 1);
+        }
+        const float Foot = Low; float X = 0.f;
+        for (int32 I = 0; I < Hints.Num(); ++I)
+        {
+            Low = Foot - (Rows.Num() - 1 - RowOf[I]) * (High + 26.f);
+            if (I == 0 || RowOf[I] != RowOf[I - 1]) X = FootX(GetWorld(), W, Rows[RowOf[I]] - 10.f, Low + High + 8.f);
             const FBox2D Area(FVector2D(X, Low - 8.f), FVector2D(X + Wide[I], Low + High + 8.f));
             Hud->AddButton(Area, TEXT("pick"), Hints[I].Id);
             Hud->DrawRect(Hud->Over(Area) ? FLinearColor(.05f, .22f, .62f, .92f) : FLinearColor(.02f, .05f, .1f, .72f), X, Low - 8.f, Wide[I], High + 16.f);
@@ -995,15 +1023,15 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
         {
             const FString How = TEXT("Press the number, or Esc for the mouse");
             float HowW = 0.f, HowH = 0.f; Hud->GetTextSize(How, HowW, HowH, Font, 1.1f);
-            Hud->DrawText(How, FLinearColor(.85f, .87f, .9f, .9f), (W - HowW) * .5f, Low + High + 14.f, Font, 1.1f);
+            Hud->DrawText(How, FLinearColor(.85f, .87f, .9f, .9f), FootX(GetWorld(), W, HowW, Foot + 2.f * High + 14.f), Foot + High + 14.f, Font, 1.1f);
         }
-        Low -= High + 34.f;
+        Low = Foot - (Rows.Num() - 1) * (High + 26.f) - High - 34.f;
     }
     const bool bCaption = !CaptionText.IsEmpty();
     const FString Text = bCaption ? CaptionText : LineText, Name = bCaption ? CaptionName + (CaptionTag.IsEmpty() ? TEXT("") : TEXT("  ·  ") + CaptionTag) : LineName;
     if (!Text.IsEmpty() && !bCard)
     {
-        const TArray<FString> Lines = Wrapped(Text, 1.2f, W * .6f);
+        const TArray<FString> Lines = Wrapped(Text, 1.2f, FMath::Min(W * .6f, W - FootLeft(GetWorld()) - 40.f));
         float At = Low - 30.f * Lines.Num() - 26.f;
         if (!Name.IsEmpty()) { Boxed(Name, At, .95f, bCaption ? FLinearColor(.95f, .8f, .45f) : bLineMe ? FLinearColor(.6f, .8f, 1.f) : FLinearColor(1.f, .85f, .5f), .6f); }
         At += 28.f;

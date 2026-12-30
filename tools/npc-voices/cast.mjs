@@ -3,7 +3,8 @@
 // order it is worth recording. The game's own rules decide who may (npc-script.mjs), so nobody is given a line that
 // nobody with that voice would ever be handed.
 //
-//   node tools/npc-voices/cast.mjs [jobs.json]     prints the counts; writes [{pass, rank, group, voice, id, text, moment}]
+//   node tools/npc-voices/cast.mjs [jobs.json] [--short]   prints the counts; writes [{pass, rank, group, voice, id, text, moment}]
+//                                                          --short: only what is said in passing (docs/197)
 //
 // Pass 1 gives each line two voices (one where only one can say it) and each voice something for every occasion; passes
 // 2 and 3 give each voice more to choose from. In a pass, what is heard most comes first.
@@ -23,7 +24,7 @@ const AGES = { retiree: ["old", "adult"], oldtimer: ["old"], teen: ["young"], st
 const EACH = [1, 3, 6], LEAST = [2, 4, 6];
 const RANK = { react: 0, answer: 0, robbed: 1, police: 2, again: 3, own: 4, counter: 5, face: 5, talk: 6, phone: 7, overheard: 8, rest: 9 };
 
-export function cast(script = read("npc-script.json"), table = read("voice-sliders.json"), rules = read("rules.json")) {
+export function cast(script = read("npc-script.json"), table = read("voice-sliders.json"), rules = read("rules.json"), made = null) {
   setScript(script); setVoices({ own: true, voices: table.voices, packs: [] });
   const V = Object.entries(table.voices), of = (f) => V.filter(([, v]) => f(v)).map(([k]) => k), jobs = [], load = new Map();
   const street = of((v) => v.tempers), grown = street.filter((k) => table.voices[k].age !== "old"), kids = of((v) => v.age === "child"), police = of((v) => v.trades?.includes("police")), medical = of((v) => v.trades?.includes("medical")), mine = of((v) => v.player);
@@ -100,14 +101,29 @@ export function cast(script = read("npc-script.json"), table = read("voice-slide
   // ---- two overheard: each side in voices of its own
   for (const side of ["a", "b"]) share(script.overheard, street, `overheard.${side}`, (pass, k, e) => { for (const l of e.turns) if (l.s === side) put(pass, "overheard", `overheard.${hash32(e.id) % 8}`, k, l); });
 
+  // ---- in passing: a sound or one to four words, all of them by everybody in the street whose temper they are (they are a second
+  // long, and somebody with three of them says the same thing all day). Not again what that voice has said in the same words elsewhere
+  // (``made``: Set "voice|id" of what there is). First what happens most.
+  const MOST_HEARD = ["any", "bump", "bump_again", "run_past", "brush", "drive_by", "jump", "block", "near_miss", "knocked", "punched", "shove", "ran_over"], told = new Map();
+  for (const [kind, lines] of Object.entries(script.short || {})) for (const l of lines) {
+    const had = told.get(l.id) || { l, kind, tempers: new Set(), kid: false, first: false }; told.set(l.id, had);
+    if (kind === "kid") had.kid = true; else for (const t of l.who?.temper || TEMPERS) had.tempers.add(t);
+    had.first ||= MOST_HEARD.includes(kind); if (MOST_HEARD.includes(kind) && !MOST_HEARD.includes(had.kind)) had.kind = kind;
+  }
+  for (const { l, kind, tempers, kid: young, first } of told.values()) for (const k of [...(young ? kids : []), ...street.filter((v) => table.voices[v].tempers.some((t) => tempers.has(t)))]) {
+    if (made && [l.id, ...(l.also || [])].some((id) => made.has(`${k}|${id}`))) continue;
+    jobs.push({ pass: first ? 1 : 2, rank: RANK.react, group: `short.${kind}`, voice: k, id: l.id, text: l.t, moment: l.m });
+  }
+
   const seen = new Set();
   return jobs.sort((a, b) => a.pass - b.pass || a.rank - b.rank).filter((j) => { const k = `${j.voice}|${j.id}`; if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const jobs = cast(), words = (l) => l.reduce((n, j) => n + j.text.split(/\s+/).length, 0);
+  const parts = read("npc-voices.json"), made = new Set((parts.parts ? parts.parts.flatMap((f) => read(f).packs) : parts.packs).flatMap((p) => p.ids.map((id) => `${p.voice}|${id}`)));
+  const only = process.argv.includes("--short"), file = process.argv.slice(2).find((a) => !a.startsWith("--")), jobs = cast(undefined, undefined, undefined, made).filter((j) => !only || j.group.startsWith("short.")), words = (l) => l.reduce((n, j) => n + j.text.split(/\s+/).length, 0);
   for (const pass of [1, 2, 3]) { const l = jobs.filter((j) => j.pass === pass); console.log(`pass ${pass}: ${l.length} clips, ${words(l)} words, by rank ${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((r) => l.filter((j) => j.rank === r).length).join(" ")}`); }
   console.log(`${new Set(jobs.map((j) => j.id)).size} lines, ${new Set(jobs.map((j) => `${j.voice}|${j.moment}`)).size} voices in a moment`);
   console.log(Object.entries(Object.groupBy(jobs, (j) => j.moment)).map(([k, l]) => `${k} ${l.length}`).join(", "));
-  if (process.argv[2]) fs.writeFileSync(process.argv[2], JSON.stringify(jobs));
+  if (file) fs.writeFileSync(file, JSON.stringify(jobs));
 }

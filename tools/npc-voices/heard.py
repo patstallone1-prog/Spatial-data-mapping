@@ -43,12 +43,16 @@ def sound(words):
     return (first if first in "aeiouyhw" and len(s) < 2 else "") + re.sub(r"(.)\1+", r"\1", s)
 
 
+#: Cries: the recogniser writes "Oh" for "Ow!" and "Ah" for "Aah!". In a line of one or two words that is no fault.
+CRIES = {"oh", "ohh", "ooh", "ow", "ouch", "ah", "aah", "agh", "argh", "ugh", "uh", "oof", "off", "huh", "hah", "ha"}
+
+
 def like(x, y):
     return difflib.SequenceMatcher(None, x, y).ratio()
 
 
 def alike(x, y):
-    return x == y or like(x, y) >= .8 or sound([x]) == sound([y]) and like(x, y) > .55
+    return x == y or x in CRIES and y in CRIES or like(x, y) >= .8 or sound([x]) == sound([y]) and like(x, y) > .55
 
 
 def wrong(want, heard):

@@ -196,7 +196,7 @@ Each part is put in the game as it is ready.
 ## 11. What you can say and do
 
 Every choice is something you do, by name, with a tone from 1 (kind) to 5 (violent); the list is put in order of tone in one place (`npc-script.mjs` `byTone`)
-and never shows more than six (keys 1 to 6) or two alike. In all: 318 choices inside talks and calls (828 lines of yours, 3,125 answers), 95 by kind of person
+and never shows more than three and a way out (docs/197) or two alike. In all: 318 choices inside talks and calls (828 lines of yours, 3,125 answers), 95 by kind of person
 (334 and 370; an insult and a threat in the street are answered by temper), 88 answers to a complaint at a counter, and 52 by text (247 answers).
 
 The table is counted from the lists the game shows, by `node tools/npc-voices/coverage.mjs`. "Choices shown" is how many stand on the screen at once; the five columns
