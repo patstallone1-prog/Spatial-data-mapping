@@ -16,3 +16,12 @@ test("blue ground goes down, the shore and dry blue things stay", { skip: !here 
   assert.equal(+g.getAttribute("position").getY(0).toFixed(2), -0.04, "the page's own ground is not touched");
   assert.equal(seabed(out), out, "laid once");
 });
+
+test("a pier's deck comes up over the sea, and dry paving is left as it is", () => {
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([0, -0.13, 0, 5, -0.13, 0, 5, 3.8, 5], 3));
+  const up = dryDeck(g, "pier"); assert.deepEqual([0, 1, 2].map((i) => Math.round(up.getAttribute("position").getY(i) * 100)), [42, 42, 380]);
+  assert.equal(Math.round(g.getAttribute("position").getY(0) * 100), -13);
+  assert.equal(dryDeck(g, "walk"), g);
+  assert.equal(dryDeck(g, "pier", 3), g);
+  assert.equal(Math.round(dryDeck(g, "plaza", -1).getAttribute("position").getY(0) * 100), 146);
+});

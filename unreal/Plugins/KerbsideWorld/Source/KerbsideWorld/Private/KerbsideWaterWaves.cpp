@@ -116,3 +116,26 @@ int32 UKerbsideWaterWaves::SinkWaterGround(UStaticMesh* Mesh, float DownCm, floa
     return -1;
 #endif
 }
+
+int32 UKerbsideWaterWaves::LiftDeck(UStaticMesh* Mesh, float LeastCm)
+{
+#if WITH_EDITOR
+    FMeshDescription* Shape = Mesh ? Mesh->GetMeshDescription(0) : nullptr;
+    if (!Shape) return -1;
+    FStaticMeshAttributes Attributes(*Shape);
+    TVertexAttributesRef<FVector3f> Places = Attributes.GetVertexPositions();
+    int32 Lifted = 0;
+    for (const FVertexID Vertex : Shape->Vertices().GetElementIDs())
+        if (Places[Vertex].Z < LeastCm) { Places[Vertex].Z = LeastCm; ++Lifted; }
+    if (!Lifted) return 0;
+    Mesh->Modify();
+    Mesh->CommitMeshDescription(0);
+    Mesh->PostEditChange();
+    TArray<UStaticMesh*> Pending = {Mesh};
+    FStaticMeshCompilingManager::Get().FinishCompilation(Pending);
+    Mesh->MarkPackageDirty();
+    return Lifted;
+#else
+    return -1;
+#endif
+}

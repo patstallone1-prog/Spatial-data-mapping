@@ -40,4 +40,9 @@ public:
      *  same to a new export). Returns the corners let down; 0: no water in it, or done before. */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Water")
     static int32 SinkWaterGround(class UStaticMesh* Mesh, float DownCm = 300.f, float ShoreCm = 60.f);
+
+    /** A pier's deck, a quay's or a dock's, that dips under the sea where the ground it was draped on does:
+     *  what of it lies lower than LeastCm is brought up to it. Returns the corners brought up; -1: no shape. */
+    UFUNCTION(BlueprintCallable, Category="Kerbside|Water")
+    static int32 LiftDeck(class UStaticMesh* Mesh, float LeastCm = 50.f);
 };
