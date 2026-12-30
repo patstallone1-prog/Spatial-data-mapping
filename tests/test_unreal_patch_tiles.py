@@ -104,3 +104,49 @@ def test_houses_made_over_bring_their_rooms_and_doors(tmp_path):
     for label in (rooms, doors):
         assert patch_tiles.is_old(label, got) and not patch_tiles.is_old(label, {**got, "ix": -8})
         assert not patch_tiles.is_old(label, {**got, "patch_indoors": False}), "a patch of walls alone leaves them hanging"
+
+
+def two_faces():
+    """A walk with one face in the square 0..10 and one past its edge, and a wall wholly past it."""
+    points = struct.pack("<18f", 1, 0, 1, 2, 0, 1, 1, 0, 2, 11, 0, 1, 12, 0, 1, 11, 0, 2)
+    faces = struct.pack("<6H", 0, 1, 2, 3, 4, 5) + struct.pack("<3H", 3, 4, 5) + b"\0\0"
+    j = {"scene": 0, "scenes": [{"nodes": [0, 1]}], "nodes": [{"mesh": 0, "extras": {"surface": "walk"}}, {"mesh": 1, "extras": {"surface": "wall"}}],
+         "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1}]}, {"primitives": [{"attributes": {"POSITION": 0}, "indices": 2}]}],
+         "accessors": [{"bufferView": 0, "componentType": 5126, "count": 6, "type": "VEC3"}, {"bufferView": 1, "componentType": 5123, "count": 6, "type": "SCALAR"}, {"bufferView": 2, "componentType": 5123, "count": 3, "type": "SCALAR"}],
+         "bufferViews": [{"buffer": 0, "byteLength": 72}, {"buffer": 0, "byteOffset": 72, "byteLength": 12}, {"buffer": 0, "byteOffset": 84, "byteLength": 6}], "buffers": [{"byteLength": 92}]}
+    text = json.dumps(j).encode()
+    text += b" " * (-len(text) % 4)
+    body = points + faces
+    return struct.pack("<4sII", b"glTF", 2, 28 + len(text) + len(body)) + struct.pack("<I4s", len(text), b"JSON") + text + struct.pack("<I4s", len(body), b"BIN\0") + body
+
+
+def test_only_what_lies_in_the_square_is_kept():
+    assert patch_tiles.cut_glb(two_faces(), re.compile("wa"))[1] == {"walk": 2, "wall": 1}
+    got, held = patch_tiles.cut_glb(two_faces(), re.compile("wa"), (0, 0, 10, 10))
+    assert held == {"walk": 1}
+    j = json.loads(got[20:20 + struct.unpack_from("<I", got, 12)[0]])
+    assert len(j["nodes"]) == len(j["meshes"]) == 1 and j["accessors"][1]["count"] == 3
+
+
+def test_an_area_on_new_ground_comes_in_whole(tmp_path):
+    new, out = tmp_path / "new", tmp_path / "patch"
+    for folder in ("tiles", "rooms", "doors", "extras", "lines", "trees"):
+        (new / folder).mkdir(parents=True)
+    (new / "tiles/a.glb").write_bytes(glb(["house_shell", "walk", "tree:elm", "foliage:elm", "tree_pit"]))
+    (new / "rooms/a.glb").write_bytes(b"rooms")
+    (new / "doors/a.json").write_text(json.dumps({"leaves": {}}))
+    (new / "extras/a.json").write_text("{}")
+    (new / "lines/a.json").write_text("{}")
+    tile = {"file": "tiles/a.glb", "ix": -5, "iz": 3, "surfaces": {}, **{k: {"file": f"{k}/a.{'glb' if k == 'rooms' else 'json'}"} for k in ("rooms", "doors", "extras", "lines")}}
+    (new / "manifest.json").write_text(json.dumps({"schema_version": 2, "tiles": [tile]}))
+    whole = lambda: patch_tiles.cut(new, out, "level", patch_tiles.WHOLE, ["-5:3"], indoors=True, whole=True)  # noqa: E731
+    with pytest.raises(ValueError, match="quixel_plan"):
+        whole()
+    (new / "trees/tile_-5_3.json").write_text("{}")
+    assert whole() == {"-5:3": {"house_shell": 2, "walk": 2, "tree_pit": 2}}, "the baked trees stay out"
+    (got,) = json.loads((out / "manifest.json").read_text())["tiles"]
+    assert got["lines"] == tile["lines"] and got["extras"] == tile["extras"] and (out / "trees/tile_-5_3.json").exists()
+    for label in ("Kerbside lamps -5,3", "Kerbside street lines -5,3", "Kerbside trees -5,3 at -10,6", "Kerbside trees -5,3 elm", "Kerbside -5,3 — walk_-10_6"):
+        assert patch_tiles.is_old(label, got), label
+    for label in ("Kerbside lamps -5,31", "Kerbside trees -4,3 at -5,3", "Kerbside lamps -5,3.5", "Kerbside solids -5,3"):
+        assert not patch_tiles.is_old(label, got), label
