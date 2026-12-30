@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { applyExertion } from "../docs/city/core.mjs";
+import { link } from "../server/live/phone-parts.mjs";
+import { tiredPage } from "../server/live/phone-work.mjs";
 import { press, todoOf } from "../server/live/phone.mjs";
 import { Tiring } from "../server/live/tiring.mjs";
 
@@ -26,7 +28,11 @@ test("fed again you run again; nobody there says nothing", async () => {
   assert.equal(new Tiring(R, { self: () => null, send: async () => ({}) }).shown(), null);
 });
 test("the phone says so, and at home lets you lie down", () => {
-  const o = (resting) => ({ R, player: { vitals: { health: 100, stamina: 5 } }, resting, world: null, toXZ: () => ({}) }), row = (r) => todoOf(o(r)).find((q) => q.text === "You are tired");
-  assert.equal(row(false).press, undefined); assert.equal(row(true).press, "rest");
-  assert.deepEqual(press({ app: "todo" }, "rest", o(true)).send, ["rest", { on: true, bed: { home: true } }]); assert.equal(press({ app: "todo" }, "rest", o(false)), null);
+  // To do names it and opens its page; the bed is on that page when you are at home, and away from home it says why not.
+  const o = (resting) => ({ R, player: { vitals: { health: 100, stamina: 5 }, inventory: {} }, resting, world: null, toXZ: () => ({}) });
+  assert.equal(todoOf(o(false)).find((q) => q.text === "You are tired").go, link("tired"));
+  const beds = (at) => tiredPage({}, at).rows.filter((r) => r.id === "rest").length;
+  assert.deepEqual([beds(o(true)), beds(o(false))], [1, 0]);
+  assert.deepEqual(press({ app: "tired" }, "rest", o(true)).send, ["rest", { on: true, bed: { home: true } }]);
+  const away = press({ app: "tired" }, "rest", o(false)); assert.equal(away.send, undefined); assert.match(away.error, /home/);
 });
