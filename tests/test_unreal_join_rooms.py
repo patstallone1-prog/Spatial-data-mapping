@@ -66,3 +66,8 @@ def test_the_rooms_solids_are_left_alone():
     assert join.is_piece("Kerbside rooms -6,-3 — wall_12")
     assert not join.is_piece("Kerbside rooms -6,-3 — solids")
     assert not join.is_piece("Kerbside -6,-3 — doors")
+
+
+def test_joined_again_the_models_lie_in_a_folder_of_their_own():
+    assert join.folder_of((-6, -3), "").endswith("/tile_-6_-3_rooms_joined")
+    assert join.folder_of((-6, -3), "1231").endswith("/tile_-6_-3_rooms_joined_1231")
