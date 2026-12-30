@@ -26,10 +26,12 @@ The game as its own Mac app, for people without Unreal: `tools/unreal/package_ap
 ## What only the packed app showed
 
 - **A window nobody sees.** The Mac keeps every picture handed to a window on another desktop: 3 a second, 10 MB each second, 10 GB in
-  eight minutes. `KerbsideMetal::Unseen()`: while no window is visible the pictures are made and not shown. Two other ways crashed
-  (3 of 10 starts behind the lock screen): handing out no picture (the engine draws on into the one before: "InvalidResource"), and
-  turning the city's drawing off (`bDisableWorldRendering`).
+  eight minutes. While no window is visible the engine is given one and the same picture again and again, never shown (KerbsideMetal.cpp
+  `NextDrawable`). Three other ways failed: none handed out (the engine draws on into the one before: "InvalidResource", 2 of 8 starts),
+  the city's drawing turned off (`bDisableWorldRendering`, a crash), new ones not shown (FramePacing keeps each, twenty a second).
+  Try it with the screen unlocked and the window on another desktop: behind the lock screen it did not show.
 - **The compiler writes home paths into the program** (`__FILE__`). The names are replaced in it, letter for letter, before signing.
-- **A first game began at 3 in the morning.** The packed game's clock begins at mid-morning for a new save (`packed.mjs beganAt`).
+- **A first game began at 3 in the morning.** The packed game's clock begins at mid-morning for a new save (`packed.mjs beganAt`),
+  and Unreal's sky, which has a clock of its own, is told by how much (`shift_s`).
 - Tried as on a stranger's Mac: `sandbox-exec` with our folders, Homebrew and the engine forbidden, and an empty home.
 - Clicks sent to the app in the background land where the real pointer is (Unreal asks `[NSEvent mouseLocation]`): no way to test pages.

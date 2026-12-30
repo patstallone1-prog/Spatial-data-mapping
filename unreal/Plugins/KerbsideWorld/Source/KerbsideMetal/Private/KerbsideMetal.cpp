@@ -13,6 +13,7 @@
 #import <Metal/Metal.h>
 #import <QuartzCore/CAMetalLayer.h>
 #include <malloc/malloc.h>
+#include <os/lock.h>
 #include <objc/runtime.h>
 #include "Apple/PostAppleSystemHeaders.h"
 #endif
@@ -78,19 +79,41 @@ template <typename F> bool Replace(Class Of, SEL Name, F Ours, F& Before)
     return true;
 }
 
-// A picture made for a window nobody sees is not shown: let go of unshown it is used again, shown it is kept by the Mac. (None
-// handed out at all is no way: the engine draws on into the picture before, which has gone, and the graphics fail.)
+// While nobody sees the window the engine is given one and the same picture again and again, and that one is never shown. (None
+// at all is no way: the engine draws on into the picture before, which has gone, and the graphics fail. New ones that are not
+// shown is none either: on another desktop the Mac's FramePacing keeps each of them, twenty a second.)
 using FNext = id (*)(id, SEL);
 using FShow = void (*)(id, SEL);
 FNext NextBefore = nullptr;
 FShow ShowBefore = nullptr;
-void Show(id Self, SEL Name) { if (!bUnseen.load()) ShowBefore(Self, Name); }
+char KeptKey;
+id Kept = nil;                      // (by NextDrawable alone, and that under its lock)
+os_unfair_lock KeptLock = OS_UNFAIR_LOCK_INIT;
+
+void Show(id Self, SEL Name) { if (!objc_getAssociatedObject(Self, &KeptKey)) ShowBefore(Self, Name); }
+
 id NextDrawable(id Self, SEL Name)
 {
-    const id Picture = NextBefore(Self, Name);
-    // (What a picture is made of is the system's own secret: its kind is known from the first one.)
-    static std::atomic<bool> bKnown{false};
-    if (Picture && !bKnown.exchange(true)) Replace(object_getClass(Picture), @selector(present), &Show, ShowBefore);
+    os_unfair_lock_lock(&KeptLock);
+    CAMetalLayer* const Layer = Self;
+    const id<CAMetalDrawable> Was = Kept;
+    const bool bFits = Was && Was.layer == Layer && Was.texture.width == NSUInteger(Layer.drawableSize.width) && Was.texture.height == NSUInteger(Layer.drawableSize.height);
+    if (Was && (!bUnseen.load() || !bFits)) { [Kept release]; Kept = nil; }
+    id Picture = Kept;
+    if (!Picture)
+    {
+        Picture = NextBefore(Self, Name);
+        // (What a picture is made of is the system's own secret: its kind is known from the first one.)
+        static bool bKnown = false;
+        if (Picture && !bKnown) bKnown = Replace(object_getClass(Picture), @selector(present), &Show, ShowBefore);
+        if (Picture && bKnown && bUnseen.load())
+        {
+            objc_setAssociatedObject(Picture, &KeptKey, @YES, OBJC_ASSOCIATION_RETAIN);
+            Kept = [Picture retain];
+        }
+    }
+    os_unfair_lock_unlock(&KeptLock);
+    // (The engine takes it as the system gives it: its own only once it has asked for that.)
     return Picture;
 }
 #endif

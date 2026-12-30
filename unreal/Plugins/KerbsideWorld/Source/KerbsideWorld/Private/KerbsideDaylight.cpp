@@ -60,8 +60,12 @@ void FKerbsideGameClock::SunTimes(double Seconds, double& Rise, double& Set)
     Set = Unix(Down);
 }
 
+static double GClockShift = 0.0;     // (the game's own thread alone)
+void FKerbsideGameClock::SetShift(double Seconds) { GClockShift = Seconds; }
+
 double FKerbsideGameClock::Game(double RealSeconds)
 {
+    RealSeconds -= GClockShift;
     constexpr double DayReal = DayMinutes * 60.0, NightReal = NightMinutes * 60.0, Cycle = DayReal + NightReal;
     const double K = FMath::FloorToDouble((RealSeconds - Epoch) / Cycle), Into = RealSeconds - Epoch - K * Cycle;
     double Rise, Set, NextRise, NextSet;

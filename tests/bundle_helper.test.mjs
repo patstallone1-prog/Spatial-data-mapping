@@ -97,3 +97,14 @@ test("a new player's city begins at mid-morning, once, and an older save keeps i
     assert.equal(beganAt(kept, spec), null);
   } finally { rmSync(kept, { recursive: true, force: true }); }
 });
+
+test("the sky is told how much later the packed game's days began", async () => {
+  const { clockOf } = await import("../docs/city/clock.mjs");
+  const { LiveCity } = await import("../server/live/sim.mjs");
+  const { readFileSync } = await import("node:fs");
+  const clock = JSON.parse(readFileSync(new URL("../docs/city/rules.json", import.meta.url), "utf8")).clock;
+  const later = { clock: { ...clock, epoch: new Date(Date.parse(clock.epoch) + 1e6).toISOString(), shift_s: 1000 } }, now = Date.parse("2026-12-30T20:00:00Z");
+  const at = (R, ms) => LiveCity.prototype.clockAt.call({ R, CLOCK: clockOf(R) }, ms, { gameMs: clockOf(R).game(ms), label: "", gameMinute: 0, day: 0, weekday: 0 });
+  assert.equal(at({ clock }, now).shift_s, 0); assert.equal(at(later, now).shift_s, 1000);
+  assert.equal(at(later, now + 1e6).game_ms, at({ clock }, now).game_ms);
+});
