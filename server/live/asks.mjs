@@ -13,6 +13,7 @@
 // Acts: {act: "ask_door", id, building, kind: "home"|"shop", state, x, z}, {act: "ask_car", id}, {act: "ask_clerk"}, {act: "ask_person", id | none: whom you face},
 // {act: "use", id}, {act: "sit_at", name, x, z} (a seat Unreal found by itself: a bench), {act: "stand"},
 // {act: "home_in", id, door}.
+import { addressOf } from "./phone-parts.mjs";
 import { splitOrder } from "../../docs/city/food.mjs";
 import { hasKitchen } from "../../docs/city/kitchen.mjs";
 import { storesAt } from "../../docs/city/core.mjs";
@@ -58,7 +59,7 @@ export class LiveAsks {
     if (P.car.active || P.riding || P.hold) return { ok: false, error: "not now" };
     if (C.free(String(id)) || (!shop && String(P.home()?.building ?? "") === String(building))) return C.let({ kind: "door", id: String(id) });
     const known = this.known.get(String(building)), who = known && P.now() - known.t < KNOWN_MS ? known : null, watched = P.people.filter((q) => !q.down && Math.hypot(q.x - at.x, q.z - at.z) < WATCHED_M && !P.sight(q.x, q.z, P.at.x, P.at.z)).length;
-    const lines = [shop ? (shut ? `Shut: it ${shut}.` : "It is shut just now.") : pl?.name || null, who ? (who.name ? `${first(who.name)} is at home.` : "Nobody came to the door.") : null, watched ? `${watched === 1 ? "Somebody" : `${watched} people`} in the street can see you.` : null];
+    const lines = [shop ? (shut ? `Shut: it ${shut}.` : "It is shut just now.") : pl ? addressOf(pl) || pl.name || null : null, who ? (who.name ? `${first(who.name)} is at home.` : "Nobody came to the door.") : null, watched ? `${watched === 1 ? "Somebody" : `${watched} people`} in the street can see you.` : null];
     const noWay = state === "opens" ? null : state === "shell" ? "Guests and staff only" : "This door does not open";
     return this.ask({ id: "door", title: shop ? `${pl?.name || "This shop"} is shut` : "This is not your home", lines, at, leave: "Leave it",
       options: [shop ? null : { id: "bell", word: "Ring the bell", sub: "See if somebody is at home", run: () => this.bell(pl, { id, building, kind, state, ...at }) },
