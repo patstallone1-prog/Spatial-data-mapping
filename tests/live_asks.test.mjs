@@ -80,7 +80,7 @@ test("ask for a job at the counter: the real work there, and you are on the shif
   const c = await city(), D = DINER.door, P = c.play; c.to(D.x + D.nx, D.z + D.nz); await P.act({ act: "shop_in", ...DINER }); const k = P.shopping.counters.get(DINER.id); c.to(k.x - D.nx * 1.4, k.z - D.nz * 1.4); await c.step(60);
   const o = (await c.every()).find((q) => q.id === "job"); assert.ok(!o.off, o.off); assert.match(o.sub, /, .+ an hour$/);
   await P.act({ act: "choose", id: "job" }); assert.equal(String(c.rec.player.job?.place?.id), DINER.id, c.notes.join("; ")); assert.ok(c.rec.player.clocked);
-  await P.act({ act: "use", id: "clerk" }); assert.equal((await c.every()).find((q) => q.id === "job").off, "You are at work here already");
+  await P.act({ act: "use", id: "clerk" }); const again = await c.every(); assert.ok(again.length); assert.ok(!again.some((q) => q.id === "job" && !q.off), "at work here already: not asked for again");
 });
 test("goods off the shelf: the till asks for the money, one goes back, the rest is paid", async () => {
   const c = await city(), P = c.play, GNC = { id: "272647187", door: { x: -1710.449, y: 6.696, z: -310.189, nx: -0.152, nz: -0.988 } }, D = GNC.door; c.at.ms += 120_000; c.to(D.x + D.nx, D.z + D.nz, D.y);

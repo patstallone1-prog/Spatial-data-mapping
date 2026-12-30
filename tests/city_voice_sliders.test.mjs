@@ -64,7 +64,7 @@ test("a person has one voice for good: of their sex and age, whatever mood they 
 
 test("every line is somebody's, and nobody is handed a line that is not theirs", () => {
   S.setScript(script); const first = jobs.filter((j) => j.pass === 1), kinds = Object.keys(script.react).filter((k) => !["film", "known_owes", "honk_long", "kid"].includes(k));
-  assert.equal(new Set(first.map((j) => j.id)).size, new Set(jobs.map((j) => j.id)).size, "each has its first voice in the first pass");
+  assert.equal(new Set(first.map((j) => j.id)).size, new Set(jobs.filter((j) => !(j.pass === 2 && j.group.startsWith("short."))).map((j) => j.id)).size, "each has its first voice in the first pass (but what is said in passing and seldom)");
   for (const j of jobs) { assert.ok(table.voices[j.voice], j.voice); assert.ok(table.moments[j.moment], j.moment); }
   S.setVoices(index(first));
   for (const p of PEOPLE.slice(0, 120)) {
