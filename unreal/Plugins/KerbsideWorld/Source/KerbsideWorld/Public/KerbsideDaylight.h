@@ -31,6 +31,9 @@ struct KERBSIDEWORLD_API FKerbsideGameClock
     static void SunTimes(double Seconds, double& Rise, double& Set);
     /** The game's time (UTC, seconds since 1970) at real time RealSeconds. */
     static double Game(double RealSeconds);
+    /** So many real seconds later than the rules' own beginning did this player's days begin (the helper's clock: ``shift_s``;
+     *  a packed game's first morning). The sky goes by it as the helper does, or it is noon out there at ten at night. */
+    static void SetShift(double Seconds);
     /** San Francisco's hours from UTC on a date: worked out here, not asked of Unreal's language data
      *  (in the game that gave nothing back, and the sky stood still at the hour it was saved with). */
     static int32 PacificHours(const FDateTime& UTC);

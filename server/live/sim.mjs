@@ -595,7 +595,7 @@ export class LiveCity {
   clockAt(ms, tt = this.fleetAt(ms)) {
     const phase = this.CLOCK.phase(ms);
     return { real_ms: ms, game_ms: Math.round(tt.gameMs), label: tt.label, hour: round(tt.gameMinute / 60, 1000), day: tt.day, weekday: tt.weekday,
-      night: phase >= 1, rate: round(this.CLOCK.rate(ms), 100), day_minutes: this.CLOCK.dayReal / 60000, night_minutes: this.CLOCK.nightReal / 60000 };
+      night: phase >= 1, rate: round(this.CLOCK.rate(ms), 100), day_minutes: this.CLOCK.dayReal / 60000, night_minutes: this.CLOCK.nightReal / 60000, shift_s: this.R.clock?.shift_s || 0 };       // (shift_s: for Unreal's sky, which has a clock of its own)
   }
 
   //: What Unreal draws: the nearest people and vehicles, in the page's metres (x east, z south;
