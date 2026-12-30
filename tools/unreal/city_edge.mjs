@@ -31,11 +31,16 @@ function overEdge(xs, zs, size, tiles) {
 /**
  * The triangles (corners ``start`` to ``end``) that cross the city's outer line, cut there so that each piece lies in one
  * square: { over: their first corners, pieces: [corner, ...] }, a corner as ``corner(i)`` gives it ([x, y, z, ...]). Null
- * where none does. ``size``: a square's side (m).
+ * where none does. ``size``: a square's side (m). ``place``: x, y, z of every corner in one row, to pass by quickly what lies
+ * whole in one square, as nearly all does (read corner by corner this took half an hour of an export).
  */
-export function cutAtCityEdge(corner, start, end, size, tiles = CITY_TILES) {
+export function cutAtCityEdge(corner, start, end, size, tiles = CITY_TILES, place = null) {
   const over = [], pieces = [];
   for (let t = start; t + 3 <= end; t += 3) {
+    if (place) {
+      const k = t * 3, ix = Math.floor(place[k] / size), iz = Math.floor(place[k + 2] / size);
+      if (Math.floor(place[k + 3] / size) === ix && Math.floor(place[k + 6] / size) === ix && Math.floor(place[k + 5] / size) === iz && Math.floor(place[k + 8] / size) === iz) continue;
+    }
     const whole = [corner(t), corner(t + 1), corner(t + 2)], at = overEdge(whole.map((p) => p[0]), whole.map((p) => p[2]), size, tiles);
     if (!at) continue;
     over.push(t);

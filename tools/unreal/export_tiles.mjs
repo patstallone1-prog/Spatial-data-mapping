@@ -668,6 +668,9 @@ let CITY_RULES = null, CITY_KIT = null, CITY_FRONTS = null;
 function cityFronts() { return CITY_FRONTS ||= JSON.parse(readFileSync(resolve(ROOT, "docs/storefront-exteriors.json"), "utf8")).buildings || {}; }
 function cityRules() { return CITY_RULES ||= loadRules(JSON.parse(readFileSync(resolve(ROOT, "docs/city/rules.json"), "utf8"))); }
 
+//: What a mesh has once it is written.
+const GONE = new THREE_REAL.BufferGeometry(); GONE.setAttribute("position", new THREE_REAL.BufferAttribute(new Float32Array(0), 3));
+
 //: Each tile's rooms in turn: built, cut (``cut`` the exporter's own pass, for a shell or a room),
 //: and taken down again, so a district's furnished rooms are never all held at once.
 async function roomsByTile(R, plan, cut, written = async () => {}, { WAIT_S = 240 } = {}) {
@@ -725,7 +728,10 @@ async function roomsByTile(R, plan, cut, written = async () => {}, { WAIT_S = 24
     }
     for (const e of list) if (e.interior) { try { R.removeInterior(e); } catch { /* (already gone) */ } }
     await written(tile);
-    console.log(`  rooms ${tile}: ${list.length} buildings, ${here} with rooms; heap ${(process.memoryUsage().heapUsed / 1e9).toFixed(1)} GB`);
+    // (Its shells are written too: their walls go, the next tile has its own.)
+    for (const e of list) e.homeShell?.group?.traverse((o) => { if (o.isMesh && o.geometry) { o.geometry.dispose(); o.geometry = GONE; } });
+    const held = process.memoryUsage();
+    console.log(`  rooms ${tile}: ${list.length} buildings, ${here} with rooms; heap ${(held.heapUsed / 1e9).toFixed(1)} GB, ${(held.rss / 1e9).toFixed(1)} GB held`);
   }
   stats.seconds += Math.round((performance.now() - t0) / 1000);
   return stats;
@@ -1029,7 +1035,7 @@ async function main() {
   //: Ground cut where the city's squares stop (city_edge.mjs), in place: the triangles to draw, [start, end].
   function edged(g, [start, end]) {
     const names = ["position", ...Object.keys(g.attributes).filter((n) => n !== "position")], read = names.map((n) => g.getAttribute(n));
-    const cut = cutAtCityEdge((i) => read.flatMap((a) => Array.from({ length: a.itemSize }, (_, c) => a.getComponent(i, c))), start, end, TILE_M);
+    const cut = cutAtCityEdge((i) => read.flatMap((a) => Array.from({ length: a.itemSize }, (_, c) => a.getComponent(i, c))), start, end, TILE_M, undefined, read[0].array);
     if (!cut) return [start, end];
     const over = new Set(cut.over), count = end - start - over.size * 3 + cut.pieces.length;
     let first = 0;
@@ -1224,7 +1230,14 @@ async function main() {
       if (ground !== o.geometry) ground.dispose();
     });
   };
-  for (const root of roots) if (!roomGroups.includes(root)) cutRoot(root);
+  // (What has been cut is in the tiles: the page's own copy of it goes, or a district's rooms no longer fit beside it
+  // -- 32 GB were not enough for one tile's on 29 December. The doors stay: the rooms ask where they are.)
+  const cutAway = new THREE.BufferGeometry(); cutAway.setAttribute("position", new THREE.BufferAttribute(new Float32Array(0), 3));
+  const letGo = (root) => root?.traverse((o) => { if (o.isMesh && o.geometry) o.geometry = cutAway; });
+  const full = () => { const m = process.memoryUsage(); return `${(m.rss / 1e9).toFixed(1)} GB held, ${(m.arrayBuffers / 1e9).toFixed(1)} of it arrays`; };
+  console.log(`before the cut: ${full()}`);
+  for (const root of roots) if (!roomGroups.includes(root)) { cutRoot(root); if (only && root !== doorRoot) letGo(root); }
+  console.log(`after the cut: ${full()}`);
   if (wallWindows) for (const trim of wallWindows.trim(nearWanted || undefined)) { cutRoot(trim); trim.geometry.dispose(); }
   console.log(`crowns lifted over the walk: ${crownsLifted} (each of a tree's parts counted)`);
   try { mkdirSync(OUT, { recursive: true }); writeFileSync(resolve(OUT, "tree-lines.json"), JSON.stringify(globalThis.kerbsideTreeLines?.() || null)); } catch (error) { console.warn("the trees' lines were not written", error); }

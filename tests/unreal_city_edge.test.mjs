@@ -6,7 +6,11 @@ import { CITY_TILES, cutAtCityEdge as cut, edgeHouses } from "../tools/unreal/ci
 
 const S = 250, cityOf = new Set(["0:0", "1:0"]);
 const area = (d, n) => { let a = 0; for (let t = 0; t < d.length; t += 3 * n) a += Math.abs((d[t + n] - d[t]) * (d[t + 2 * n + 2] - d[t + 2]) - (d[t + 2 * n] - d[t]) * (d[t + n + 2] - d[t + 2])) / 2; return a; };
-const cutAtCityEdge = (d, n, size, tiles) => cut((i) => d.slice(i * n, (i + 1) * n), 0, d.length / n, size, tiles)?.pieces.flat() ?? null;
+const cutAtCityEdge = (d, n, size, tiles) => {
+  const whole = cut((i) => d.slice(i * n, (i + 1) * n), 0, d.length / n, size, tiles), place = Float32Array.from({ length: d.length / n * 3 }, (_, k) => d[Math.floor(k / 3) * n + k % 3]);
+  assert.deepEqual(cut((i) => d.slice(i * n, (i + 1) * n), 0, d.length / n, size, tiles, place), whole, "passed by quickly, the same comes out");
+  return whole?.pieces.flat() ?? null;
+};
 const tri = (...p) => p.flatMap(([x, z]) => [x, x / 100, z, x / 10]);
 
 test("a triangle over the outer line is cut there, with its height and uvs, and nothing of it is lost", () => {
