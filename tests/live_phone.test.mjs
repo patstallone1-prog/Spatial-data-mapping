@@ -46,7 +46,7 @@ test("in the real city: every row and button that looks pressable does something
     const s = q.shift(), o = world(), p = phoneOf(s, o), key = `${p.key}#${s.more || ""}${s.way || ""}${s.zoom || ""}`; if (seen.has(key)) continue; seen.set(key, p);
     assert.ok(p.rows.length || p.apps.length || p.card || p.search, `${p.key} has something on it`);
     // (The map of a kilometre round has more streets on it: told for one second, as every page is.)
-    if (!s.more) assert.ok(JSON.stringify(p).length < (s.zoom > 1 ? 24000 : 14000), `${p.key} is small to send: ${JSON.stringify(p).length}`);
+    if (!s.more) assert.ok(JSON.stringify(p).length < ((p.map?.reach || 0) > 260 ? 24000 : 14000), `${p.key} is small to send: ${JSON.stringify(p).length}`);
     for (const r of [...p.rows, ...p.chips, ...p.apps, ...(p.map?.pins || []), ...(p.card ? [p.card] : [])]) if (r.icon) { icons.add(r.icon); assert.ok(r.tint, `${r.icon} has a colour`); }
     for (const b of p.buttons) assert.ok(b.id && b.word, `${p.key}: a button without a use`);
     for (const id of pressable(p)) {
