@@ -1264,6 +1264,8 @@ void AKerbsideWalker::UseVehicle()
 {
     APlayerController* Player = Cast<APlayerController>(GetController());
     if (!Player || bFlying) return;
+    // With the phone out Enter is the phone's: the shop behind it was gone into (seen 2026-12-30).
+    if (const AKerbsidePlay* Phone = AKerbsidePlay::In(GetWorld()); Phone && Phone->IsPhoneOut()) return;
     // Enter is the pop-up's while one is up; and what the dot is on, where the city has something there.
     UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld());
     if (Choices && (Choices->IsOpen() || Choices->UseAimed())) return;
@@ -1366,7 +1368,7 @@ void AKerbsideHUD::DrawHUD()
         DrawText(TEXT("? or /  all the keys      T  your phone      Esc  frees the mouse"), FLinearColor(1.f, 1.f, 1.f, FMath::Min(1.f, Walker->ControlsHintSeconds)), X, 30.f, Font);
     }
     // What the door you are at says (the app's hint line, KerbsideDoors); not over what somebody says there.
-    if (const UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>(); Doorways && !Doorways->Line().IsEmpty() && !(Play && Play->IsTalk()))
+    if (const UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>(); Doorways && !Doorways->Line().IsEmpty() && !(Play && (Play->IsTalk() || Play->IsPhoneOut())))
     {
         float Wide = 0.f, High = 0.f;
         GetTextSize(Doorways->Line(), Wide, High, Font, 1.15f);

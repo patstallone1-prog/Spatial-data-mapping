@@ -19,6 +19,7 @@
 #include "KerbsideWorldActors.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
+#include "Input/Events.h"
 #include "Misc/FileHelper.h"
 #include "InputKeyEventArgs.h"
 #include "TimerManager.h"
@@ -40,6 +41,8 @@ static FAutoConsoleCommandWithWorldAndArgs PressCommand(TEXT("Kerbside.Press"), 
         APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
         const FKey Key = Args.Num() ? FKey(*Args[0]) : FKey();
         if (!PC || !Key.IsValid()) return;
+        // (As on the keyboard: while you type in the phone the key is its own and nobody else's.)
+        if (AKerbsidePlay* Play = AKerbsidePlay::In(World); Play && Play->IsTyping() && Play->PhoneKeyDown(FKeyEvent(Key, FModifierKeysState(), 0, false, 0, 0))) return;
         PC->InputKey(FInputKeyEventArgs::CreateSimulated(Key, IE_Pressed, 1.f));
         FTimerHandle Handle;
         World->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(PC, [PC, Key] { PC->InputKey(FInputKeyEventArgs::CreateSimulated(Key, IE_Released, 0.f)); }), FMath::Max(.05f, Args.Num() > 1 ? FCString::Atof(*Args[1]) : .1f), false);
