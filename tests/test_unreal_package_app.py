@@ -15,7 +15,7 @@ def test_the_cook_and_the_app_go_to_the_drive_given(tmp_path):
     command = package_app.uat_command(Path("/E"), Path("/P/Kerbside.uproject"), "City_r1222q", tmp_path, Path("/C"))
     options = next(c for c in command if c.startswith("-AdditionalCookerOptions="))
     assert '-LocalDataCachePath="/C"' in options and '-ZenDataPath="/C/Zen"' in options, "a drive's name has spaces"
-    assert "-NoAsyncLoadingThread" in options and "MemoryMaxUsedPhysical=8000" in options and "-KerbsideCalmCook" in options and "-iterate" in command, "in 16 GB, and gone on with if it stops"
+    assert "-NoAsyncLoadingThread" in options and "MemoryMaxUsedPhysical=8000" in options and "-KerbsideCalmCook" in options and "AsyncStaticMeshCompilation=0" in options and "-iterate" in command, "in 16 GB, and gone on with if it stops"
     assert "-ubtargs=-NoUBA -MaxParallelActions=4" in command, "compiled plainly: Intermediate is a link"
     assert command[:2] == ["/E/Engine/Build/BatchFiles/RunUAT.sh", "BuildCookRun"]
     assert "-map=/Game/KerbsideRuntime/Maps/City_r1222q" in command
@@ -80,4 +80,5 @@ def test_the_projects_settings_for_an_app_of_its_own(tmp_path):
     text = game.read_text()
     assert text.count('"/Game/KerbsideRuntime/People"') == 1 and '"/Game/KerbsideRuntime/Live"' in text
     assert "RepoPath=/Users/me/kerbside" in text and "+IniKeyDenylist=RepoPath" in text, "kept here, left out of the app"
+    assert '+DirectoriesToNeverCook=(Path="/MetaHumanAnimator")' in text
     assert package_app.ready_project(project, engine, "City_r1222q") == [], "once"

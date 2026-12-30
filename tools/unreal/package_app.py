@@ -38,13 +38,17 @@ COOK_LIGHTLY = (
     "[CookSettings]:MemoryMaxUsedPhysical=8000,[CookSettings]:SoftGCTimeFractionBudget=0.2,"
     "[CookSettings]:SoftGCMinimumPeriodSeconds=8",
     "-ini:Engine:[DevOptions.Shaders]:NumUnusedShaderCompilingThreads=7",
-    "-dpcvars=Editor.AsyncStaticMeshCompilationMaxConcurrency=2,Editor.AsyncTextureCompilationMaxConcurrency=2",
+    # (Every model made ready where it is read. A square that waits for its models is put at the back and the next begun: with
+    # 22,938 models on the way at once the packer went from 10 to 14 GB, 30 December 2026.)
+    "-dpcvars=Editor.AsyncStaticMeshCompilation=0,Editor.AsyncTextureCompilation=0,Editor.AsyncSkinnedAssetCompilation=0,Editor.AsyncSoundWaveCompilation=0",
 )
 #: What the game loads by its name alone (KerbsideLiveCity, KerbsideWalker, the weather): the cooker cannot find it by itself.
 BY_NAME = (
     *(f"/Game/KerbsideRuntime/{name}" for name in (
         "People", "Sounds", "Court", "Goods", "Bags", "Garments", "Crime", "Work", "Hoops", "Live", "Weather", "Foliage")),
     "/Game/Characters/Mannequins", "/Game/Characters/MetaHumans")
+#: Of the engine's own, and in no picture of the game: reading faces from a camera (600 MB), and cleaning the path tracer's pictures.
+NEVER = ("/MetaHumanAnimator", "/MetaHumanCoreTechLib", "/NNEDenoiser")
 #: The rules' helper (tools/unreal/bundle_helper.mjs), under the project's Content: staged as loose files, for it is a program.
 HELPER = "KerbsideHelper"
 FREE = "/Game/Build/Mac/Resources/Unrestricted.entitlements"
@@ -89,6 +93,7 @@ def ready_project(project: Path, engine: Path, map_name: str) -> list[Path]:
     network by the engine's default (Sandbox.NoNet), and with it from the rules' helper; RepoPath names this Mac's folders."""
     config, resources = project.parent / "Config", project.parent / "Build/Mac/Resources"
     game = [f'+DirectoriesToAlwaysCook=(Path="{path}")' for path in BY_NAME]
+    game += [f'+DirectoriesToNeverCook=(Path="{path}")' for path in NEVER]
     game += [f'+DirectoriesToAlwaysStageAsNonUFS=(Path="{HELPER}")', "+IniKeyDenylist=RepoPath", "+IniKeyDenylist=NodePath"]
     changes = {
         config / "DefaultGame.ini": [("/Script/UnrealEd.ProjectPackagingSettings", game)],
