@@ -19,7 +19,7 @@ Before anything is saved, each joined model is compared with its pieces: triangl
 
 - The middle shows what joining does: the queue all but goes.
 - The edges still load the unjoined squares beside them. At the west edge the queue was the same and the time still halved, so much of that gain is the state of the Mac (more battery, warmer caches), not the joining.
-- **Memory did not fall.** It was 200 to 550 MB lower at the first ten stops and up to 280 MB higher at most of the later ones.
+- **Memory did not fall.** It was 195 to 550 MB lower at the first thirteen stops and 15 to 305 MB higher at the last six.
 - One run each way, the "before" with the plugin as it was before the play-test merge.
 - The rooms look the same in the photos, by day and night.
 
