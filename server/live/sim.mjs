@@ -33,6 +33,8 @@ import { bagCarried } from "./street-bags.mjs";
 import { Walkers } from "./walkers.mjs";
 
 //: Cars nearer the player than this are driven by the rules (view.mjs SIM_M).
+//: How far behind the feet's point the hips are in the captured "Sit" (m): 0.24 in her, 0.29 in him.
+const SIT_BACK_M = 0.26;
 export const SIM_M = 240;
 //: The traffic lights sent (m from the player), and in how many bearings each junction's are given.
 const LIGHTS_M = 260;
@@ -604,7 +606,9 @@ export class LiveCity {
     const shown = this.play ? this.play.shownPeople.map((q) => ({ e: q.e || { p: q.person }, pos: q })) : this.people;
     const people = shown.map(({ e, pos }) => {
       const p = e.p, bag = pos.extra || pos.down ? null : bagCarried(this.R, this.city, p, tt), moving = Boolean(pos.moving), act = this.play ? actOf(pos, moving) : null, mouth = this.play?.bar.mouthOf(pos.id);
-      return { id: pos.extra ? pos.id : p.id, x: round(pos.x), y: Number.isFinite(pos.at_y) ? round(pos.at_y) : null, ...(act ? { act } : {}), ...(bag !== null ? { bag: round(bag) } : {}), ...(pos.lift ? { lift: round(pos.lift) } : {}), ...(Number.isFinite(mouth) && mouth > 0.02 ? { mouth: round(mouth) } : {}), z: round(pos.z), yaw: round(wrapYaw(pos.yaw || 0), 1000),
+      // (A guest at a table: the captured move has the hips behind the feet's point, so forward by that, as AKerbsideWalker::SitAt does.)
+      const fwd = act === "Sit" && pos.activity === "at a table" ? SIT_BACK_M : 0;
+      return { id: pos.extra ? pos.id : p.id, x: round(pos.x + Math.sin(pos.yaw || 0) * fwd), y: Number.isFinite(pos.at_y) ? round(pos.at_y) : null, ...(act ? { act } : {}), ...(bag !== null ? { bag: round(bag) } : {}), ...(pos.lift ? { lift: round(pos.lift) } : {}), ...(Number.isFinite(mouth) && mouth > 0.02 ? { mouth: round(mouth) } : {}), z: round(pos.z + Math.cos(pos.yaw || 0) * fwd), yaw: round(wrapYaw(pos.yaw || 0), 1000),
         speed: moving ? round(pos.speed ?? pos.walk?.pace ?? p.pace ?? 1.3) : 0, moving, kind: pos.down ? "down" : pos.gesture?.kind === "sit" ? "sit" : moving ? "walk" : "stand",
         turn: round(pos.turning || 0, 100), activity: pos.activity || null, look: { seed: hash32(p.id, "look") % 1000, sex: p.sex || null, age: p.age ?? null, height: round(p.height ?? 1.72), clothes: p.uniform || null },
         role: p.visitor ? (p.kind || "visitor") : p.role || null };

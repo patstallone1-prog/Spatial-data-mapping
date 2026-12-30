@@ -414,7 +414,8 @@ void AKerbsideWalker::SitAt(const FVector& Feet, float Yaw, float RaiseCm)
     if (bFlying || bAtBall || bHeldFast || bWaiting) return;
     if (!bSat) { SatFrom = GetActorLocation(); EyesWere = static_cast<float>(Camera->GetRelativeLocation().Z); }
     bSat = true; bKeysUp = false; SatFor = 0.f; SatYaw = Yaw; TurningNow = TurnBackLeft = 0.f;
-    SatAt = Feet + FVector(0.0, 0.0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + RaiseCm);
+    // (In the captured move the hips are behind the feet's point, 24 cm in her and 29 in him: forward by that, or you sit in the chair's back.)
+    SatAt = Feet + FRotator(0.f, Yaw, 0.f).Vector() * 26.0 + FVector(0.0, 0.0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + RaiseCm);
     GetCharacterMovement()->StopMovementImmediately();
     GetCharacterMovement()->DisableMovement();
     // (Through the eyes you look the way the seat does; from behind, the view stays where it is.)
