@@ -725,6 +725,7 @@ bool FKerbsideCornerMapTest::RunTest(const FString& Parameters)
     const FBox2D Room(FVector2D(0.0, 0.0), FVector2D(200.0, 100.0));
     TArray<KerbsideMapPicture::FStuck> Stuck = { { FVector2D(200.0, 0.0) }, { FVector2D(200.0, 2.0) }, { FVector2D(198.0, 0.0) } };
     KerbsideMapPicture::Spread(Stuck, 27.0, Room);
+    TestEqual(TEXT("Held at the edge, the next one is along it"), Stuck[1].At.X, 200.0, .001);
     TestTrue(TEXT("The first pin stays"), Stuck[0].At.Equals(FVector2D(200.0, 0.0), .001));
     for (int32 I = 0; I < 3; ++I)
     {

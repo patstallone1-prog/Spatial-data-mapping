@@ -78,7 +78,7 @@ void KerbsideMapPicture::Spread(TArray<FStuck>& Stuck, double Gap, const FBox2D&
             if (Way.SizeSquared() < .01) Way = FVector2D(1.0, 0.0);
             // Straight away from it; at the edge, along the edge to the side with room.
             FVector2D Next = On->At + Way.GetSafeNormal() * Gap;
-            if (!Within.IsInside(Next))
+            if (!Within.IsInsideOrOn(Next))   // (one held at the edge is on it)
             {
                 const bool bUpright = Next.X < Within.Min.X || Next.X > Within.Max.X;
                 const double Sign = bUpright ? (On->At.Y + Gap <= Within.Max.Y && Way.Y >= 0.0) || On->At.Y - Gap < Within.Min.Y ? 1.0 : -1.0 : (On->At.X + Gap <= Within.Max.X && Way.X >= 0.0) || On->At.X - Gap < Within.Min.X ? 1.0 : -1.0;
