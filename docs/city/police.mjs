@@ -59,6 +59,16 @@ export function barFlash(t) {
 //: How long it takes one of them to take in what they saw done (ms).
 const NOTICE_MS = 2500;
 
+//: What a unit has you for (``look`` and ``seen`` are reasons to come, not crimes).
+export function charge(u, c) { if (c?.offence && c.offence !== "look") { u.offences.add(c.offence); u.kinds.set(c.offence, c.kind); } return u; }
+//: Whoever gets you has you for all of it: what every car after you was sent for. (Caught by the one that had only come to
+//: look, you were "booked and held" for nothing: no charge, no fine and so no day in court, 30 December 2026.)
+export function chargeAll(u, others, crime = null) {
+  charge(u, crime);
+  for (const q of others) for (const id of q.offences) charge(u, { offence: id, kind: q.kinds.get(id) });
+  return u;
+}
+
 export function createPolice(api) {
   const { THREE, R, group, notify, send, me, car, speedLimitAt, streets, alongRoute, lane, patrolCars, stationAt, exitCar, entering, placeAvatar, avatarVisible, homeAt, groundAt, fmt, faceYaw } = api;
   const L = R.law, D = L.dispatch, Q = L.pursuit, A = L.arrest;
@@ -368,11 +378,13 @@ export function createPolice(api) {
     if (na === nb) return null;
     return s.route(na, nb, "drive");
   }
+  const allCharges = (u) => { if (chase?.state.on) chargeAll(u, inChase(), chase.state.crime); };
   function startUnit(from, c, route) {
-    if (units.has(from.id)) return units.get(from.id);
+    // (One already here, come only to look: it has nothing on you yet. It is after you for this one now.)
+    if (units.has(from.id)) { const had = units.get(from.id); charge(had, c); return had; }
     const u = { id: from.id === "patrol:station" ? `patrol:unit:${c.id}` : from.id, fromId: from.id, from: from.from, name: nameFor(from.id), phase: "coming", route, d: 0, v: 0,
-      x: from.x, z: from.z, yaw: from.yaw || 0, siren: true, offences: new Set([c.offence]), kinds: new Map([[c.offence, c.kind]]), crime: c, t: 0, officer: null, P: null, trail: null, plateRead: false };
-    units.set(u.id, u);
+      x: from.x, z: from.z, yaw: from.yaw || 0, siren: true, offences: new Set(), kinds: new Map(), crime: c, t: 0, officer: null, P: null, trail: null, plateRead: false };
+    units.set(u.id, u); charge(u, c);
     if (from.from === "patrol") {
       hidden.add(from.id);
       // (On its way from where it is, not from the corner nearest it: two called in together both began at the one corner.)
@@ -695,7 +707,7 @@ export function createPolice(api) {
     pinned.t += dt; { const s = pinned.t < STOP_S ? api.standing?.() : null; if (s && dist(s, at) < 9) Object.assign(at, { x: s.x, z: s.z, yaw: s.yaw ?? at.yaw }); }
     placeAvatar(at.x, groundAt(at.x, at.z), at.z, at.yaw);
     // (You lie there, and the officer over you, till the arrested shot has gone dark: cutAway.)
-    if (caughtStep(R, u.hand, dt, { gap_m: 0 }) === "pinned") { pinned = null; u.phase = "stop"; u.stop = { outcome: "arrest", step: "cuff", t: 0 }; arrest = u; endChase(false); book(u); cutAway(u); return; }
+    if (caughtStep(R, u.hand, dt, { gap_m: 0 }) === "pinned") { pinned = null; allCharges(u); u.phase = "stop"; u.stop = { outcome: "arrest", step: "cuff", t: 0 }; arrest = u; endChase(false); book(u); cutAway(u); return; }
     // Beside where the captured fall lays you (your hips about 0.9 m on and 0.4 to the left), gone to on foot, then down on a knee.
     const f = { x: -Math.sin(at.yaw), z: -Math.cos(at.yaw) }, left = { x: -Math.cos(at.yaw), z: Math.sin(at.yaw) }, on = (a, b) => ({ x: at.x + f.x * a + left.x * b, z: at.z + f.z * a + left.z * b }), to = on(LAID.on_m, LAID.knee_m), you = on(LAID.on_m, LAID.left_m), far = dist(o, to), go = Math.min(far, 3.2 * dt);
     if (far > 0.05 && pinned.t < R.law.chase.pin_s - 1) { o.x += (to.x - o.x) / far * go; o.z += (to.z - o.z) / far * go; o.yaw = Math.atan2(-(to.x - o.x), -(to.z - o.z)); o.moving = true; o.run = far > 1.5; o.work = null; o.gesture = null; }
@@ -776,7 +788,7 @@ export function createPolice(api) {
   //: How long an officer writing you up will stand there and be talked to (s).
   const TALK_MOST_S = 30;
   function startStop(u, onFoot = false) {
-    u.phase = "stop"; u.v = 0; u.t = 0;
+    allCharges(u); u.phase = "stop"; u.v = 0; u.t = 0;
     const outcome = stopOutcome(R, [...u.offences].map((id) => ({ crime: u.kinds.get(id) || "speeding" })), { resisting: u.plateRead || u.resisting });
     u.stop = { outcome, step: onFoot ? (outcome === "arrest" ? "hands" : "talk") : "out", t: 0 };
     if (!u.officer) u.officer = { x: u.x, z: u.z, yaw: u.yaw, moving: false };

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createPolice } from "../docs/city/police.mjs";
+import { charge, chargeAll, createPolice } from "../docs/city/police.mjs";
 import { THREE } from "../server/live/boxes.mjs";
 import { loadCity } from "../server/city/http.mjs";
 
@@ -46,4 +46,11 @@ test("the car never jumps back along the street, whether you stand or walk off",
     assert.ok(out !== null && out < 90, `out ${out}`);
     assert.ok(Math.max(...steps) < 6, `${Math.max(...steps).toFixed(1)} m in a tenth of a second`);
   }
+});
+
+test("caught by the car that had only come to look, you are booked for what the others were sent for", () => {
+  const unit = () => ({ offences: new Set(), kinds: new Map() }), sent = charge(unit(), { offence: "o1", kind: "battery" }), other = charge(unit(), { offence: "o2", kind: "vandalism" });
+  const looked = charge(charge(unit(), { offence: "look", kind: "look" }), { id: "seen", offence: null, kind: "robbery" }); assert.equal(looked.offences.size, 0);
+  chargeAll(looked, [sent, other, looked], { offence: "o1", kind: "battery" });
+  assert.deepEqual([...looked.offences], ["o1", "o2"]); assert.equal(looked.kinds.get("o2"), "vandalism");
 });
