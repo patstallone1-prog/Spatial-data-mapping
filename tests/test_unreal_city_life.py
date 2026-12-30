@@ -178,7 +178,7 @@ def test_exporter_builds_the_pages_own_shells_and_rooms():
     for call in ("R.buildInterior(e)", "e.generatedInteriorPending", "R.syncPlainRooms(e)", 'cut(e.homeShell.group, "shell", tile)',
                  'cut(e.interior.group, "room", tile)', "R.removeInterior(e)", "await written(tile)", "plain.userData.exportSkip"):
         assert call in rooms, call
-    assert "if (!roomGroups.includes(root)) cutRoot(root)" in main and "rooms: roomStats" in main
+    assert "if (!roomGroups.includes(root)) { cutRoot(root);" in main and "root !== doorRoot) letGo(root)" in main and "rooms: roomStats" in main
     # Each building's rooms within a triangle budget, the smallest pieces out first; the models'
     # pictures never read (Node draws none, and they held gigabytes).
     assert "roomBudget(THREE_REAL, e.interior.group" in rooms and "everything: shop" in rooms  # (room_budget.mjs)
