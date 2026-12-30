@@ -15751,6 +15751,558 @@
    {"id": "r05875e4", "t": "I'm not lost. I'm waiting."}
   ]
  },
+ "short": {
+  "any": [
+   {"id": "qdc1d0eb", "t": "Ohh.", "g": [0], "m": "annoyed"},
+   {"id": "qaf3301c", "t": "Oh.", "g": [0], "m": "annoyed"},
+   {"id": "q572ee76", "t": "Whoa.", "g": [0], "m": "annoyed"},
+   {"id": "qd692b1b", "t": "Ugh.", "g": [0], "m": "annoyed"},
+   {"id": "q008ede6", "t": "Huh.", "g": [0], "m": "annoyed"},
+   {"id": "q88c3fe8", "t": "Hey.", "g": [0], "m": "annoyed", "also": ["re17024e"], "mild": ["m8fa60a9", "m722cf2d"]},
+   {"id": "q3fb0d1c", "t": "Wow.", "g": [0], "m": "annoyed", "also": ["r016b62b"]},
+   {"id": "q8ea6955", "t": "Easy.", "g": [0], "m": "annoyed", "also": ["r924de28"], "mild": ["mfe20fc6"]},
+   {"id": "qe3455de", "t": "Nice.", "g": [1], "m": "annoyed", "who": {"temper": ["cold", "chatty"]}, "also": ["ra295304", "r13f4d9c"]},
+   {"id": "q1b8ddf1", "t": "Hey!", "g": [1], "m": "annoyed", "also": ["re17024e"], "mild": ["m8fa60a9", "m722cf2d"]},
+   {"id": "q181d802", "t": "Seriously?", "g": [1], "m": "annoyed"},
+   {"id": "qc6c9ffa", "t": "Really?", "g": [1], "m": "annoyed", "also": ["rca03e9d"]},
+   {"id": "q74c5377", "t": "Come on.", "g": [1], "m": "annoyed", "also": ["ra22d529"], "mild": ["o7a6b8db"]},
+   {"id": "qe038ef0", "t": "Excuse you.", "g": [1], "m": "annoyed", "also": ["r5e2d7fa"]},
+   {"id": "q316c96d", "t": "Hey, watch it.", "g": [1], "m": "annoyed"},
+   {"id": "qd7d2b10", "t": "Watch it.", "g": [1], "m": "annoyed", "also": ["r3ee150e"]},
+   {"id": "qf0843b6", "t": "Do you mind?", "g": [1], "m": "annoyed", "who": {"temper": ["chatty", "nervous"]}, "mild": ["m02fe432", "m5a2cc1e", "m5a7dd9b"]},
+   {"id": "q112ec74", "t": "Unbelievable.", "g": [1], "m": "annoyed", "who": {"temper": ["joker", "chatty"]}},
+   {"id": "q912d53d", "t": "Dude.", "g": [1], "m": "annoyed", "who": {"temper": ["joker", "chatty"]}},
+   {"id": "qb27f048", "t": "Rude.", "g": [1], "m": "annoyed", "who": {"temper": ["cold", "chatty"]}},
+   {"id": "qfddaf29", "t": "Oh, come on.", "g": [1], "m": "annoyed", "who": {"temper": ["hothead", "joker"]}, "mild": ["m34622c5"]},
+   {"id": "q0369829", "t": "You serious?", "g": [1, 2], "m": "annoyed", "mild": ["t893c0da", "t915a6f8", "ta4ba717"]},
+   {"id": "qbd240bb", "t": "Are you serious?", "g": [1, 2], "m": "annoyed", "mild": ["t6373eb1"]},
+   {"id": "qa4bbe95", "t": "What the hell?", "g": [1, 2], "m": "annoyed"},
+   {"id": "q93c0e71", "t": "Can you not?", "g": [1, 2], "m": "annoyed", "who": {"temper": ["nervous", "chatty"]}, "mild": ["m442733b", "m473384d"]},
+   {"id": "q9ebb5e3", "t": "Idiot.", "g": [2], "m": "annoyed", "also": ["r59b96aa"]},
+   {"id": "qf1c93ac", "t": "Asshole.", "g": [2], "m": "annoyed", "who": {"temper": ["hothead", "cold", "joker"]}, "also": ["r0b1ad87", "rc996f35", "rfd0e8ac", "r1deb8e4", "rc2b668c"]},
+   {"id": "qc56abe4", "t": "What the fuck.", "g": [2], "m": "annoyed", "who": {"temper": ["hothead", "cold"]}, "also": ["rc069c89"]},
+   {"id": "q4e8deca", "t": "What the heck!", "g": [2], "m": "annoyed", "who": {"temper": ["chatty", "nervous"]}},
+   {"id": "q8318e47", "t": "Jerk.", "g": [2], "m": "annoyed", "who": {"temper": ["chatty", "joker", "nervous"]}}
+  ],
+  "bump": [
+   {"id": "q0d33b8e", "t": "Oof.", "g": [0], "m": "annoyed"},
+   {"id": "qdc1d0eb", "t": "Ohh.", "g": [0], "m": "annoyed"},
+   {"id": "q572ee76", "t": "Whoa.", "g": [0], "m": "annoyed"},
+   {"id": "qaf3301c", "t": "Oh.", "g": [0], "m": "annoyed"},
+   {"id": "q02b04dd", "t": "Oop.", "g": [0], "m": "annoyed", "who": {"temper": ["nervous", "chatty"]}},
+   {"id": "qa031b10", "t": "Careful.", "g": [0, 1], "m": "annoyed"},
+   {"id": "q2f27410", "t": "Ow.", "g": [1], "m": "annoyed"},
+   {"id": "q316c96d", "t": "Hey, watch it.", "g": [1], "m": "annoyed"},
+   {"id": "qd7d2b10", "t": "Watch it.", "g": [1], "m": "annoyed", "also": ["r3ee150e"]},
+   {"id": "q75e8547", "t": "Eyes front.", "g": [1], "m": "annoyed", "mild": ["m3880d5b"]},
+   {"id": "qe356a47", "t": "Watch the elbow.", "g": [1], "m": "annoyed", "mild": ["m945da60", "m65fea5a", "ma412be3"]},
+   {"id": "qa33e38a", "t": "Hands off.", "g": [1], "m": "annoyed", "who": {"temper": ["cold", "hothead"]}, "also": ["r6e3a022"]},
+   {"id": "qe146cdc", "t": "Back up.", "g": [1], "m": "annoyed", "who": {"temper": ["cold", "hothead"]}, "also": ["r19f811d"]},
+   {"id": "q917ac2f", "t": "You scared me.", "g": [1], "m": "annoyed", "who": {"temper": ["nervous"]}, "mild": ["m58a1680", "m2b7bb40"]},
+   {"id": "q58d46e4", "t": "Ow. My foot.", "g": [1, 2], "m": "annoyed", "mild": ["m4ca2d18", "m2113b30"]},
+   {"id": "q37240a2", "t": "Ow. Hey.", "g": [1, 2], "m": "annoyed", "mild": ["mb121dfe", "md534cf3"]},
+   {"id": "q9e103cc", "t": "Don't touch me.", "g": [1, 2], "m": "annoyed", "who": {"temper": ["nervous"]}, "mild": ["m2f23e0d"]},
+   {"id": "q9ebb5e3", "t": "Idiot.", "g": [2], "m": "annoyed", "also": ["r59b96aa"]},
+   {"id": "qa983a94", "t": "That hurt.", "g": [2], "m": "annoyed", "also": ["re7179dd"]},
+   {"id": "q6d03442", "t": "Ow! What the hell!", "g": [2], "m": "annoyed"},
+   {"id": "q7d639ee", "t": "Watch it, asshole!", "g": [2], "m": "annoyed", "who": {"temper": ["hothead", "cold"]}, "also": ["r2e38abc"]},
+   {"id": "q9941e35", "t": "Use your eyes!", "g": [2], "m": "annoyed", "who": {"temper": ["hothead"]}}
+  ],
+  "bump_again": [
+   {"id": "q65aaaa1", "t": "Again?", "g": [1], "m": "annoyed"},
+   {"id": "q4ad21b9", "t": "Seriously? Again?", "g": [1, 2], "m": "annoyed"},
+   {"id": "qfbcca8c", "t": "That's twice.", "g": [1, 2], "m": "annoyed"},
+   {"id": "q0a8303d", "t": "Stop that.", "g": [1, 2], "m": "annoyed", "also": ["r7196b83"]},
+   {"id": "qe146cdc", "t": "Back up.", "g": [1, 2], "m": "annoyed", "who": {"temper": ["cold", "hothead"]}, "also": ["r19f811d"]},
+   {"id": "qf174fcd", "t": "Once was enough.", "g": [1, 2], "m": "annoyed", "who": {"temper": ["cold", "joker"]}, "also": ["r02d3626"]},
+   {"id": "q75376d8", "t": "Again? Again!", "g": [2], "m": "annoyed", "also": ["r07abf79"]},
+   {"id": "q657fb1f", "t": "Get off me!", "g": [2], "m": "annoyed"},
+   {"id": "qa039391", "t": "Back off!", "g": [2], "m": "annoyed"},
+   {"id": "q98916fa", "t": "What's your problem?", "g": [2], "m": "annoyed"},
+   {"id": "q62bc11b", "t": "Leave me alone!", "g": [2], "m": "annoyed", "who": {"temper": ["nervous", "chatty"]}},
+   {"id": "qf7c34c8", "t": "Are you fucking serious?", "g": [2], "m": "annoyed", "who": {"temper": ["hothead"]}, "also": ["r308a71d"], "mild": ["m6e079af"]},
+   {"id": "qdb694b7", "t": "Back the hell up.", "g": [2], "m": "annoyed", "who": {"temper": ["hothead", "cold"]}, "also": ["r37fc003"], "mild": ["mce503dd"]}
+  ],
+  "shove": [
+   {"id": "q61faafa", "t": "Get off me!", "g": [2, 3], "m": "angry"},
+   {"id": "qf84000f", "t": "Back off!", "g": [2, 3], "m": "angry"},
+   {"id": "q90d51e9", "t": "Hey! Hands off!", "g": [2, 3], "m": "angry"},
+   {"id": "q0695de1", "t": "Don't push me!", "g": [2, 3], "m": "angry"},
+   {"id": "qb8c9436", "t": "Don't touch me!", "g": [2, 3], "m": "angry", "who": {"temper": ["nervous", "chatty"]}, "mild": ["m2f23e0d"]},
+   {"id": "qd796391", "t": "Don't.", "g": [2, 3], "m": "angry", "who": {"temper": ["cold", "nervous"]}, "also": ["r7a4e502"], "mild": ["oa9a1868"]},
+   {"id": "q47e56d2", "t": "Try that again.", "g": [2, 3], "m": "angry", "who": {"temper": ["cold"]}, "also": ["racb482d"]},
+   {"id": "q18da3cc", "t": "Hands to yourself.", "g": [2, 3], "m": "angry", "who": {"temper": ["cold", "chatty"]}, "also": ["rc3d0fb3"], "mild": ["mb3f796b", "m3521228", "m27de420"]},
+   {"id": "q6b65c09", "t": "What the hell!", "g": [2, 3], "m": "angry", "who": {"temper": ["hothead", "joker"]}},
+   {"id": "qfb88312", "t": "Asshole!", "g": [2, 3], "m": "angry", "who": {"temper": ["hothead", "cold", "joker"]}, "also": ["r0b1ad87", "rc996f35", "rfd0e8ac", "r1deb8e4", "rc2b668c"]}
+  ],
+  "run_past": [
+   {"id": "qdc1d0eb", "t": "Ohh.", "g": [0], "m": "annoyed"},
+   {"id": "q572ee76", "t": "Whoa.", "g": [0], "m": "annoyed"},
+   {"id": "qaf3301c", "t": "Oh.", "g": [0], "m": "annoyed"},
+   {"id": "q8ea6955", "t": "Easy.", "g": [0], "m": "annoyed", "also": ["r924de28"], "mild": ["mfe20fc6"]},
+   {"id": "q4b22803", "t": "Jeez.", "g": [0], "m": "annoyed"},
+   {"id": "q40ae191", "t": "Slow down.", "g": [0, 1], "m": "annoyed", "also": ["rd83cb99", "r48e2158", "r4ab415b", "rfae69a0"]},
+   {"id": "qb48cab3", "t": "What's the rush?", "g": [0, 1], "m": "annoyed", "who": {"temper": ["joker", "chatty"]}, "mild": ["t7a39a73"]},
+   {"id": "q204a1cc", "t": "Watch it!", "g": [1], "m": "annoyed", "also": ["r3ee150e"]},
+   {"id": "q71622e9", "t": "Hey! Slow down!", "g": [1], "m": "annoyed", "also": ["r61f614b"]},
+   {"id": "qdd90fe5", "t": "Hey, careful!", "g": [1], "m": "annoyed"},
+   {"id": "q90040ca", "t": "Quit running.", "g": [1], "m": "annoyed", "also": ["rc7565a9"]},
+   {"id": "q917ac2f", "t": "You scared me.", "g": [1], "m": "annoyed", "who": {"temper": ["nervous"]}, "mild": ["m58a1680", "m2b7bb40"]},
+   {"id": "q9ebb5e3", "t": "Idiot.", "g": [1], "m": "annoyed", "who": {"temper": ["cold", "hothead", "joker"]}, "also": ["r59b96aa"]},
+   {"id": "q7d639ee", "t": "Watch it, asshole!", "g": [1], "m": "annoyed", "who": {"temper": ["hothead"]}, "also": ["r2e38abc"]}
+  ],
+  "brush": [
+   {"id": "qaf3301c", "t": "Oh.", "g": [0], "m": "annoyed"},
+   {"id": "qdc1d0eb", "t": "Ohh.", "g": [0], "m": "annoyed"},
+   {"id": "q572ee76", "t": "Whoa.", "g": [0], "m": "annoyed"},
+   {"id": "q88c3fe8", "t": "Hey.", "g": [0], "m": "annoyed", "also": ["re17024e"], "mild": ["m8fa60a9", "m722cf2d"]},
+   {"id": "qa031b10", "t": "Careful.", "g": [0], "m": "annoyed"},
+   {"id": "q8ea6955", "t": "Easy.", "g": [0], "m": "annoyed", "also": ["r924de28"], "mild": ["mfe20fc6"]},
+   {"id": "qde313e5", "t": "Excuse me.", "g": [0], "m": "annoyed", "who": {"temper": ["cold", "chatty"]}, "also": ["r986f623"]}
+  ],
+  "drive_by": [
+   {"id": "q572ee76", "t": "Whoa.", "g": [0], "m": "annoyed"},
+   {"id": "qdc1d0eb", "t": "Ohh.", "g": [0], "m": "annoyed"},
+   {"id": "q4b22803", "t": "Jeez.", "g": [0], "m": "annoyed"},
+   {"id": "q40ae191", "t": "Slow down.", "g": [0, 1], "m": "annoyed", "also": ["rd83cb99", "r48e2158", "r4ab415b", "rfae69a0"]},
+   {"id": "q4fba927", "t": "Slow down!", "g": [1], "m": "annoyed", "also": ["rd83cb99", "r48e2158", "r4ab415b", "rfae69a0"]},
+   {"id": "q1b8ddf1", "t": "Hey!", "g": [1], "m": "annoyed", "also": ["re17024e"], "mild": ["m8fa60a9", "m722cf2d"]},
+   {"id": "q204a1cc", "t": "Watch it!", "g": [1], "m": "annoyed", "also": ["r3ee150e"]},
+   {"id": "q9ebb5e3", "t": "Idiot.", "g": [1], "m": "annoyed", "who": {"temper": ["cold", "hothead", "joker"]}, "also": ["r59b96aa"]}
+  ],
+  "jump": [
+   {"id": "qc62b670", "t": "Whoa!", "g": [0, 1], "m": "annoyed"},
+   {"id": "q1b8ddf1", "t": "Hey!", "g": [1], "m": "annoyed", "also": ["re17024e"], "mild": ["m8fa60a9", "m722cf2d"]},
+   {"id": "q0a8303d", "t": "Stop that.", "g": [1], "m": "annoyed", "also": ["r7196b83"]},
+   {"id": "q03c81e0", "t": "Quit it.", "g": [1], "m": "annoyed", "also": ["rb3c8eb0"]},
+   {"id": "q0ec1482", "t": "Grow up.", "g": [1], "m": "annoyed", "who": {"temper": ["cold"]}, "also": ["r7156e7e"]},
+   {"id": "q3096ecc", "t": "Why.", "g": [1], "m": "annoyed", "who": {"temper": ["cold"]}, "also": ["r7ef5ad3"]},
+   {"id": "q917ac2f", "t": "You scared me.", "g": [1], "m": "annoyed", "who": {"temper": ["nervous", "chatty"]}, "mild": ["m58a1680", "m2b7bb40"]},
+   {"id": "q3d9de47", "t": "Don't do that.", "g": [1, 2], "m": "annoyed"},
+   {"id": "qa917d1b", "t": "Get back.", "g": [1, 2], "m": "annoyed", "mild": ["m93e2393"]},
+   {"id": "q252bd4f", "t": "Get away!", "g": [2], "m": "annoyed"},
+   {"id": "qa0ac27b", "t": "Are you nuts?", "g": [2], "m": "annoyed"},
+   {"id": "qdb694b7", "t": "Back the hell up.", "g": [2], "m": "annoyed", "who": {"temper": ["hothead", "cold"]}, "also": ["r37fc003"], "mild": ["mce503dd"]}
+  ],
+  "block": [
+   {"id": "q7a4540b", "t": "Move.", "g": [1], "m": "annoyed", "also": ["rd453e42"]},
+   {"id": "qde313e5", "t": "Excuse me.", "g": [1], "m": "annoyed", "also": ["r986f623"]},
+   {"id": "qb2b0f7b", "t": "Coming through.", "g": [1], "m": "annoyed", "also": ["raccde09"]},
+   {"id": "q71a7b01", "t": "Move over.", "g": [1], "m": "annoyed", "also": ["r8fa9cca"]},
+   {"id": "q607e71c", "t": "Hello?", "g": [1], "m": "annoyed", "mild": ["m9b71070", "mdd2e23f", "m980f664", "mba35116", "ma0cfe32", "med68683"]},
+   {"id": "q4c81acb", "t": "Well?", "g": [1], "m": "annoyed", "who": {"temper": ["cold", "joker"]}, "also": ["rad864c4"]},
+   {"id": "qa68e872", "t": "You're in the way.", "g": [1], "m": "annoyed", "who": {"temper": ["cold"]}},
+   {"id": "qac189b5", "t": "Come on, move.", "g": [1, 2], "m": "annoyed"},
+   {"id": "q0593f40", "t": "Move, asshole.", "g": [2], "m": "annoyed", "who": {"temper": ["hothead", "cold"]}, "also": ["r398bbd2"]},
+   {"id": "q6f9400d", "t": "Move your ass!", "g": [2], "m": "annoyed", "who": {"temper": ["hothead"]}, "also": ["r4734f70"]},
+   {"id": "qf20b979", "t": "Out of the way!", "g": [2], "m": "annoyed"}
+  ],
+  "doorway": [
+   {"id": "qb2b0f7b", "t": "Coming through.", "g": [1], "m": "annoyed", "also": ["raccde09"]},
+   {"id": "qde313e5", "t": "Excuse me.", "g": [1], "m": "annoyed", "also": ["r986f623"]},
+   {"id": "q6054c2f", "t": "Let me get by.", "g": [1], "m": "annoyed", "also": ["r587ff5d"]},
+   {"id": "q7a4540b", "t": "Move.", "g": [1], "m": "annoyed", "also": ["rd453e42"]},
+   {"id": "qda42223", "t": "In or out!", "g": [1], "m": "annoyed", "who": {"temper": ["hothead", "joker"]}, "also": ["r25a1804"]},
+   {"id": "qf4a29cb", "t": "You're blocking the door.", "g": [1], "m": "annoyed", "also": ["r46128fb"]}
+  ],
+  "stare": [
+   {"id": "qea66338", "t": "What?", "g": [0], "m": "annoyed", "also": ["rf224edb"], "mild": ["m67cb72c", "m7381040"]},
+   {"id": "q99c1363", "t": "Yes?", "g": [0], "m": "annoyed", "also": ["r1fe02f4", "r452dbcd"], "mild": ["m32b5053", "mc363262", "mec2913b"]},
+   {"id": "q2386463", "t": "Huh?", "g": [0], "m": "annoyed", "mild": ["mdc8084c"]},
+   {"id": "qc8ddcaa", "t": "Can I help you?", "g": [0], "m": "annoyed", "who": {"temper": ["cold", "chatty"]}, "mild": ["mfa6574c", "medd61bd"]},
+   {"id": "q03c81e0", "t": "Quit it.", "g": [1], "m": "annoyed", "also": ["rb3c8eb0"]},
+   {"id": "q91c91cc", "t": "Quit staring.", "g": [1], "m": "annoyed"},
+   {"id": "q6980ac8", "t": "You done?", "g": [1], "m": "annoyed", "also": ["r395e525", "rd1d1868"], "mild": ["m8225c1d"]},
+   {"id": "qdbb4603", "t": "What now?", "g": [1], "m": "annoyed", "mild": ["m0bea93e"]},
+   {"id": "qee28939", "t": "Look somewhere else.", "g": [1], "m": "annoyed", "also": ["rc37bc5f"]},
+   {"id": "q5de9208", "t": "Fuck off.", "g": [1], "m": "annoyed", "who": {"temper": ["hothead", "cold"]}, "also": ["r6ea6706", "rebfd8a8", "rfbbd163"]}
+  ],
+  "follow": [
+   {"id": "q6b9e8f3", "t": "Back off.", "g": [1], "m": "scared"},
+   {"id": "qaa44430", "t": "Stop there.", "g": [1], "m": "scared", "also": ["r53c302b"]},
+   {"id": "q9a9c186", "t": "Go another way.", "g": [1], "m": "scared", "also": ["r8fdc9c4"]},
+   {"id": "qef32d11", "t": "Quit following me.", "g": [1], "m": "scared"},
+   {"id": "q51ffa2e", "t": "That's far enough.", "g": [1], "m": "scared", "also": ["rd06b902"], "mild": ["m7a07ee3"]},
+   {"id": "q5702ea6", "t": "Leave me alone!", "g": [1, 2], "m": "scared", "who": {"temper": ["nervous", "chatty"]}},
+   {"id": "q0b83504", "t": "Seriously, back off.", "g": [1, 2], "m": "scared", "also": ["r30fd7ea"]},
+   {"id": "q7608d7d", "t": "Get away from me!", "g": [2], "m": "scared", "also": ["r4c2132e"]}
+  ],
+  "too_close": [
+   {"id": "qe146cdc", "t": "Back up.", "g": [1], "m": "annoyed", "also": ["r19f811d"]},
+   {"id": "q2ba5e31", "t": "Too close.", "g": [1], "m": "annoyed", "also": ["rd740ae6"]},
+   {"id": "q27c645c", "t": "Step back.", "g": [1], "m": "annoyed", "also": ["r198496e"]},
+   {"id": "qa8ff39c", "t": "Hey. Space.", "g": [1], "m": "annoyed", "also": ["r0519dcd"]},
+   {"id": "q8441780", "t": "Give me room.", "g": [1], "m": "annoyed", "mild": ["m099f269"]},
+   {"id": "q19103c6", "t": "Whoa. Back up.", "g": [1], "m": "annoyed", "mild": ["m29110d6", "m2081bf9", "m5901cbb"]},
+   {"id": "q53f5d09", "t": "Not so close.", "g": [1], "m": "annoyed", "mild": ["me2ad9e8"]},
+   {"id": "q5174729", "t": "Back the fuck off.", "g": [1, 2], "m": "annoyed", "who": {"temper": ["hothead", "cold"]}, "also": ["r658c804"]}
+  ],
+  "honk": [
+   {"id": "q6642f76", "t": "What!", "g": [1], "m": "annoyed", "mild": ["m05766e8"]},
+   {"id": "q5ba7e10", "t": "I'm walking.", "g": [1], "m": "annoyed", "also": ["r72a28fb"]},
+   {"id": "q4e98fe8", "t": "Go around.", "g": [1], "m": "annoyed", "also": ["rb5d114b"], "mild": ["ma9d47e0", "mb7504c1", "m184986c"]},
+   {"id": "q6920079", "t": "Heard you.", "g": [1], "m": "annoyed", "who": {"temper": ["cold", "joker"]}, "also": ["r1486bab"]},
+   {"id": "q263ee8b", "t": "Okay, okay!", "g": [1], "m": "annoyed"},
+   {"id": "q3b2e735", "t": "Shut up!", "g": [1], "m": "annoyed"},
+   {"id": "q5de9208", "t": "Fuck off.", "g": [1], "m": "annoyed", "who": {"temper": ["hothead", "cold"]}, "also": ["r6ea6706", "rebfd8a8", "rfbbd163"]}
+  ],
+  "honk_long": [
+   {"id": "q8868bc8", "t": "Enough!", "g": [1, 2], "m": "annoyed", "also": ["r93bb703"]},
+   {"id": "qed240d0", "t": "Stop it.", "g": [1, 2], "m": "annoyed", "also": ["r359a3d9"]},
+   {"id": "q9587b12", "t": "Knock it off!", "g": [1, 2], "m": "annoyed"},
+   {"id": "q3b2e735", "t": "Shut up!", "g": [1, 2], "m": "annoyed"}
+  ],
+  "near_miss": [
+   {"id": "qa6464ea", "t": "Hey!", "g": [1], "m": "clipped", "also": ["re17024e"], "mild": ["m8fa60a9", "m722cf2d"]},
+   {"id": "qb402d62", "t": "Whoa!", "g": [1], "m": "clipped"},
+   {"id": "q475b27c", "t": "Watch it!", "g": [1], "m": "clipped", "also": ["r3ee150e"]},
+   {"id": "qc06dd77", "t": "Slow down!", "g": [1, 2], "m": "clipped", "also": ["rd83cb99", "r48e2158", "r4ab415b", "rfae69a0"]},
+   {"id": "q018d1dd", "t": "Hey! Slow down!", "g": [1, 2], "m": "clipped", "also": ["r61f614b"]},
+   {"id": "qafd7009", "t": "Watch the road!", "g": [2], "m": "clipped"},
+   {"id": "qfc21e29", "t": "Idiot!", "g": [2], "m": "clipped", "also": ["r59b96aa"]},
+   {"id": "q12806fb", "t": "Are you blind?", "g": [2], "m": "clipped"},
+   {"id": "qecf4867", "t": "Learn to drive!", "g": [2], "m": "clipped", "also": ["rb2e7a1c"]},
+   {"id": "q83b7fcd", "t": "Slow the fuck down!", "g": [2], "m": "clipped", "who": {"temper": ["hothead", "cold", "joker"]}, "also": ["r0c41bed", "r43ba49b"]},
+   {"id": "qb2f4bc6", "t": "What the fuck!", "g": [2], "m": "clipped", "who": {"temper": ["hothead", "cold", "joker"]}, "also": ["rc069c89"]},
+   {"id": "q75bab0b", "t": "Oh my God!", "g": [2, 3], "m": "clipped"},
+   {"id": "q0871c35", "t": "Are you insane?", "g": [3], "m": "clipped"},
+   {"id": "qcd34dbe", "t": "You almost hit me!", "g": [3], "m": "clipped"},
+   {"id": "q0e6962a", "t": "Stop! Stop!", "g": [3], "m": "clipped", "who": {"temper": ["nervous", "chatty"]}},
+   {"id": "qa9e25ec", "t": "Are you fucking insane?", "g": [3], "m": "clipped", "who": {"temper": ["hothead", "cold"]}, "also": ["rd356f02"]}
+  ],
+  "splash": [
+   {"id": "q16beb71", "t": "Oh, come on!", "g": [1, 2], "m": "angry", "mild": ["m34622c5"]},
+   {"id": "q5f8f8ee", "t": "Ugh! Come on!", "g": [1, 2], "m": "angry"},
+   {"id": "qaad2acd", "t": "Great. Just great.", "g": [1, 2], "m": "angry", "who": {"temper": ["cold", "joker"]}},
+   {"id": "qea8b67d", "t": "My shoes!", "g": [1, 2], "m": "angry", "who": {"temper": ["chatty", "nervous"]}},
+   {"id": "q50b3df5", "t": "Hey! Asshole!", "g": [2], "m": "angry", "also": ["r3fdd351"]},
+   {"id": "q2ab8502", "t": "Are you kidding me?", "g": [2], "m": "angry"},
+   {"id": "q7908779", "t": "Son of a bitch.", "g": [2], "m": "angry", "who": {"temper": ["hothead", "cold", "joker"]}, "also": ["r54213ca", "rf72eefa"]},
+   {"id": "q78e9667", "t": "You jerk!", "g": [2], "m": "angry", "who": {"temper": ["chatty", "nervous", "joker"]}}
+  ],
+  "block_car": [
+   {"id": "q50bbf32", "t": "Move!", "g": [1], "m": "street", "also": ["rd453e42"]},
+   {"id": "qce69221", "t": "Hey! Move!", "g": [1], "m": "street"},
+   {"id": "q3d01292", "t": "Come on!", "g": [1], "m": "street", "also": ["ra22d529"], "mild": ["o7a6b8db"]},
+   {"id": "qb57df2a", "t": "Off the road!", "g": [1], "m": "street", "also": ["r7904764"]},
+   {"id": "qc8202af", "t": "Out of the way!", "g": [1], "m": "street"},
+   {"id": "qce20286", "t": "Any day.", "g": [1], "m": "street", "who": {"temper": ["cold", "joker"]}, "also": ["r1304bd5"]},
+   {"id": "qecfd0f4", "t": "Move, idiot!", "g": [1, 2], "m": "street", "who": {"temper": ["hothead", "cold"]}}
+  ],
+  "car_block": [
+   {"id": "qaf84c21", "t": "Go!", "g": [1], "m": "street", "also": ["rf78120c"]},
+   {"id": "qb8454fb", "t": "Come on, go!", "g": [1], "m": "street"},
+   {"id": "q66119c3", "t": "Move your car!", "g": [1], "m": "street", "also": ["r3df7f1d"]},
+   {"id": "q34cd8e8", "t": "Pull over!", "g": [1], "m": "street", "also": ["r5065dd7"]},
+   {"id": "q47dbe9a", "t": "Drive!", "g": [1], "m": "street"},
+   {"id": "qe617283", "t": "Any time now.", "g": [1], "m": "street", "who": {"temper": ["cold", "joker"]}, "also": ["recae033", "r4cde929"]},
+   {"id": "qecfd0f4", "t": "Move, idiot!", "g": [1, 2], "m": "street", "who": {"temper": ["hothead", "cold"]}}
+  ],
+  "bad_park": [
+   {"id": "q10f5eb7", "t": "Really? There?", "g": [1], "m": "annoyed"},
+   {"id": "q5901a13", "t": "Not there.", "g": [1], "m": "annoyed"},
+   {"id": "q7f7ee63", "t": "You can't park there.", "g": [1], "m": "annoyed"},
+   {"id": "q3a30d32", "t": "That's a sidewalk.", "g": [1], "m": "annoyed", "also": ["r2d3bc65"]},
+   {"id": "q73bec9c", "t": "Try again.", "g": [1], "m": "annoyed", "who": {"temper": ["cold", "joker"]}, "also": ["ra4bbffe"]},
+   {"id": "q758698a", "t": "Nice job, asshole.", "g": [1], "m": "annoyed", "who": {"temper": ["hothead", "cold"]}, "also": ["rf4d7b93"]}
+  ],
+  "film": [
+   {"id": "qefed512", "t": "No pictures.", "g": [1], "m": "annoyed", "also": ["r4ed16b3"]},
+   {"id": "qc0ecbce", "t": "Phone away.", "g": [1], "m": "annoyed", "also": ["r9082d48"]},
+   {"id": "q26844eb", "t": "Turn it off.", "g": [1], "m": "annoyed", "also": ["r3cf3c37"]},
+   {"id": "qcff7fb2", "t": "Put it down.", "g": [1], "m": "annoyed"},
+   {"id": "q5fecd46", "t": "Don't film me.", "g": [1], "m": "annoyed", "mild": ["mad0429f"]},
+   {"id": "q681b5cf", "t": "Ask first.", "g": [1], "m": "annoyed", "who": {"temper": ["cold"]}, "also": ["r536bc8d"]}
+  ],
+  "cut_in": [
+   {"id": "qbeb9a5b", "t": "Hey. No.", "g": [1], "m": "annoyed", "also": ["r3db6bb4"], "mild": ["m8813b21"]},
+   {"id": "q959edcd", "t": "There's a line.", "g": [1], "m": "annoyed"},
+   {"id": "q0942f06", "t": "Back of the line.", "g": [1], "m": "annoyed"},
+   {"id": "q59a51ee", "t": "Line's back there.", "g": [1], "m": "annoyed", "also": ["r6b1c35e"]},
+   {"id": "qcc79956", "t": "Behind me.", "g": [1], "m": "annoyed", "also": ["ref8aec1"]},
+   {"id": "qcdfa602", "t": "No you don't.", "g": [1], "m": "annoyed", "also": ["r7fc629b"]},
+   {"id": "qbcfae83", "t": "We're all waiting.", "g": [1], "m": "annoyed", "also": ["rb4ba77a"]}
+  ],
+  "queue": [
+   {"id": "qd692b1b", "t": "Ugh.", "g": [0], "m": "annoyed"},
+   {"id": "q74c5377", "t": "Come on.", "g": [0, 1], "m": "annoyed", "also": ["ra22d529"], "mild": ["o7a6b8db"]},
+   {"id": "q3cfbfe4", "t": "Any time now.", "g": [0, 1], "m": "annoyed", "also": ["recae033", "r4cde929"]},
+   {"id": "qbcfae02", "t": "Slow.", "g": [0, 1], "m": "annoyed", "who": {"temper": ["cold", "joker"]}, "also": ["rb9e1e20"]},
+   {"id": "q8e340a6", "t": "Come on, come on.", "g": [0, 1], "m": "annoyed", "who": {"temper": ["hothead"]}, "also": ["re805214"]}
+  ],
+  "light": [
+   {"id": "qd692b1b", "t": "Ugh.", "g": [0], "m": "annoyed"},
+   {"id": "q74c5377", "t": "Come on.", "g": [0, 1], "m": "annoyed", "also": ["ra22d529"], "mild": ["o7a6b8db"]},
+   {"id": "q7041d35", "t": "Not yet.", "g": [0, 1], "m": "annoyed", "also": ["r0ff73b0", "r31dfd59"]},
+   {"id": "q3c10fea", "t": "Walk.", "g": [0, 1], "m": "annoyed", "also": ["r1723906"]},
+   {"id": "qc889cb1", "t": "Change already!", "g": [0, 1], "m": "annoyed", "who": {"temper": ["hothead", "joker"]}}
+  ],
+  "crash": [
+   {"id": "qb402d62", "t": "Whoa!", "g": [2, 3], "m": "clipped"},
+   {"id": "q75bab0b", "t": "Oh my God!", "g": [2, 3], "m": "clipped"},
+   {"id": "q32fd98b", "t": "Watch out!", "g": [2, 3], "m": "clipped"},
+   {"id": "qa2a7bb8", "t": "Oh, no.", "g": [2, 3], "m": "clipped"},
+   {"id": "q9716b15", "t": "Oh shit!", "g": [2, 3], "m": "clipped", "who": {"temper": ["hothead", "cold", "joker"]}},
+   {"id": "q1005ea0", "t": "Holy shit!", "g": [2, 3], "m": "clipped", "who": {"temper": ["hothead", "cold", "joker"]}}
+  ],
+  "fight": [
+   {"id": "qb876817", "t": "Hey! Stop!", "g": [1, 2], "m": "scared"},
+   {"id": "q7d703c2", "t": "Knock it off!", "g": [1, 2], "m": "scared"},
+   {"id": "q56dd0de", "t": "Whoa, whoa!", "g": [1, 2], "m": "scared", "mild": ["m0f5846f"]},
+   {"id": "q903fb76", "t": "Break it up!", "g": [1, 2], "m": "scared"},
+   {"id": "q8bd54b8", "t": "Stay out of it.", "g": [1, 2], "m": "scared", "also": ["ree152f3"]},
+   {"id": "qc233fb8", "t": "Oh my God.", "g": [1, 2], "m": "scared", "who": {"temper": ["nervous", "chatty"]}}
+  ],
+  "dog": [
+   {"id": "q663fa32", "t": "Whoa, dog.", "g": [0], "m": "friendly"},
+   {"id": "q76cb522", "t": "Hey, dog.", "g": [0], "m": "friendly", "also": ["ref6e0e9"]},
+   {"id": "qc37f997", "t": "Nice dog.", "g": [0], "m": "friendly", "also": ["rbc78ec4"]},
+   {"id": "q644659c", "t": "Down.", "g": [0, 1], "m": "friendly", "also": ["rd61b8a0"]},
+   {"id": "qad64942", "t": "Dog. Off.", "g": [0, 1], "m": "friendly", "also": ["r0600436"]},
+   {"id": "q6e2697e", "t": "Leash!", "g": [1], "m": "friendly"}
+  ],
+  "window": [
+   {"id": "q691ea29", "t": "Hey!", "g": [1, 2], "m": "scared", "also": ["re17024e"], "mild": ["m8fa60a9", "m722cf2d"]},
+   {"id": "qc89ce76", "t": "What was that?", "g": [1, 2], "m": "scared"},
+   {"id": "q208b398", "t": "I saw that.", "g": [1, 2], "m": "scared", "also": ["r0f63fc8", "r64fab80"]},
+   {"id": "qe179ac3", "t": "What the hell!", "g": [1, 2], "m": "scared"},
+   {"id": "qd69efed", "t": "You should run.", "g": [1, 2], "m": "scared", "who": {"temper": ["cold"]}, "also": ["r5d749c0"]},
+   {"id": "qc233fb8", "t": "Oh my God.", "g": [1, 2], "m": "scared", "who": {"temper": ["nervous", "chatty"]}}
+  ],
+  "eavesdrop": [
+   {"id": "q99c1363", "t": "Yes?", "g": [0, 1], "m": "annoyed", "also": ["r1fe02f4", "r452dbcd"], "mild": ["m32b5053", "mc363262", "mec2913b"]},
+   {"id": "q8281464", "t": "You mind?", "g": [1], "m": "annoyed", "also": ["r8639ade"]},
+   {"id": "qf0843b6", "t": "Do you mind?", "g": [1], "m": "annoyed", "mild": ["m02fe432", "m5a2cc1e", "m5a7dd9b"]},
+   {"id": "qadcfe9a", "t": "Private.", "g": [1], "m": "annoyed", "also": ["r3dd802e"]},
+   {"id": "q4bf1b59", "t": "Help you?", "g": [1], "m": "annoyed", "also": ["r4613fb1"]},
+   {"id": "qbb8c018", "t": "Quit listening.", "g": [1], "m": "annoyed", "mild": ["mbdc1179", "m358afa7"]},
+   {"id": "qe41524d", "t": "Mind your own.", "g": [1], "m": "annoyed", "mild": ["mae84277", "m6b9f919"]}
+  ],
+  "interrupt_call": [
+   {"id": "q0ec80ab", "t": "Not now.", "g": [1], "m": "annoyed", "also": ["r414d614"], "mild": ["m8813df7", "m6d2d8f7"]},
+   {"id": "q5dc91f0", "t": "Hold on.", "g": [1], "m": "annoyed"},
+   {"id": "qd5d3cb7", "t": "I'm on the phone!", "g": [1], "m": "annoyed", "also": ["r3c0387b"]},
+   {"id": "qb9c7651", "t": "In a minute.", "g": [1], "m": "annoyed", "also": ["r65f521e"]},
+   {"id": "qc560701", "t": "I'm on a call.", "g": [1], "m": "annoyed", "also": ["r44233a1"], "mild": ["m490cf5b", "m55a43f3"]}
+  ],
+  "fall": [
+   {"id": "qa4d8db4", "t": "Ooh.", "g": [0], "m": "friendly"},
+   {"id": "qf937af3", "t": "Ouch.", "g": [0], "m": "friendly"},
+   {"id": "qa90d058", "t": "You okay?", "g": [0, 1], "m": "friendly"},
+   {"id": "qb795980", "t": "You good?", "g": [0, 1], "m": "friendly", "also": ["rb2426b8"]},
+   {"id": "q63123d5", "t": "Get up.", "g": [0, 1], "m": "friendly", "also": ["r23f1dfa"]},
+   {"id": "qacc9477", "t": "That looked bad.", "g": [0, 1], "m": "friendly", "also": ["r2734b05"]}
+  ],
+  "wet": [
+   {"id": "qfc9cd1d", "t": "Ugh.", "g": [0], "m": "calm"},
+   {"id": "qdec47f8", "t": "Eww.", "g": [0], "m": "calm"},
+   {"id": "qdf06ae2", "t": "You're wet.", "g": [0, 1], "m": "calm", "also": ["rbd31bee"]},
+   {"id": "q378d39f", "t": "Dry off.", "g": [0, 1], "m": "calm", "also": ["r753a9af"]},
+   {"id": "q5d4e291", "t": "You're dripping.", "g": [0, 1], "m": "calm"}
+  ],
+  "bike_walk": [
+   {"id": "q4fba927", "t": "Slow down!", "g": [1], "m": "annoyed", "also": ["rd83cb99", "r48e2158", "r4ab415b", "rfae69a0"]},
+   {"id": "q590a098", "t": "Get off!", "g": [1], "m": "annoyed", "mild": ["t15153cd", "m5a945f4", "m62cfe01"]},
+   {"id": "q35ce20c", "t": "Hey! Sidewalk!", "g": [1], "m": "annoyed"},
+   {"id": "q93a6616", "t": "Use the road!", "g": [1], "m": "annoyed"},
+   {"id": "qbc15651", "t": "Wrong place.", "g": [1], "m": "annoyed", "also": ["r3071594"]},
+   {"id": "qfee327b", "t": "Street.", "g": [1], "m": "annoyed", "who": {"temper": ["cold"]}, "also": ["r4dc7602"]}
+  ],
+  "walk_off": [
+   {"id": "q607e71c", "t": "Hello?", "g": [1], "m": "annoyed", "mild": ["m9b71070", "mdd2e23f", "m980f664", "mba35116", "ma0cfe32", "med68683"]},
+   {"id": "qef89f28", "t": "Okay, then.", "g": [1], "m": "annoyed", "also": ["re5b1ff4"]},
+   {"id": "q3f1330d", "t": "Fine.", "g": [1], "m": "annoyed", "also": ["rabd894d"], "mild": ["y1b793d2"]},
+   {"id": "qbb19b14", "t": "Bye.", "g": [1], "m": "annoyed", "also": ["r36e34d9"]},
+   {"id": "q20fed4d", "t": "Huh. Rude.", "g": [1], "m": "annoyed", "also": ["rea22b48"]},
+   {"id": "qf1c93ac", "t": "Asshole.", "g": [1], "m": "annoyed", "who": {"temper": ["hothead", "cold", "joker"]}, "also": ["r0b1ad87", "rc996f35", "rfd0e8ac", "r1deb8e4", "rc2b668c"]}
+  ],
+  "litter": [
+   {"id": "q733e9f6", "t": "Pick it up.", "g": [1], "m": "annoyed", "also": ["rfc819a1"]},
+   {"id": "q4204998", "t": "That's yours.", "g": [1], "m": "annoyed", "also": ["r05bee80"]},
+   {"id": "qb258b15", "t": "You dropped that.", "g": [1], "m": "annoyed", "also": ["re82a3a0"]},
+   {"id": "q3a26532", "t": "Hey. Trash can.", "g": [1], "m": "annoyed"}
+  ],
+  "carry": [
+   {"id": "q7b3d180", "t": "Careful.", "g": [0], "m": "calm"},
+   {"id": "q0229f25", "t": "Whoa.", "g": [0], "m": "calm"},
+   {"id": "qaa5b45d", "t": "Behind you.", "g": [0], "m": "calm"},
+   {"id": "q566fe97", "t": "Watch the corner.", "g": [0, 1], "m": "calm"}
+  ],
+  "yard": [
+   {"id": "q15349ed", "t": "Out.", "g": [1], "m": "angry", "also": ["r2b9769f"]},
+   {"id": "qed62274", "t": "Off the grass!", "g": [1], "m": "angry"},
+   {"id": "q570bef3", "t": "Off my property.", "g": [1], "m": "angry", "also": ["re8078f5"]},
+   {"id": "q226df7e", "t": "Hey! Get out!", "g": [1], "m": "angry"},
+   {"id": "q96f53fd", "t": "You lost?", "g": [1], "m": "angry", "who": {"temper": ["cold", "joker"]}, "also": ["r03fef70"], "mild": ["m1e4d77f", "md3794d0", "m53ff4b6"]},
+   {"id": "qecec594", "t": "Get out of here!", "g": [1, 2], "m": "angry"}
+  ],
+  "gun_out": [
+   {"id": "q6f25802", "t": "Gun!", "g": [2, 3], "m": "scared"},
+   {"id": "q8623294", "t": "Don't shoot!", "g": [2, 3], "m": "scared"},
+   {"id": "q430f056", "t": "Oh my God!", "g": [2, 3], "m": "scared"},
+   {"id": "qc2349ad", "t": "Run!", "g": [2, 3], "m": "scared"},
+   {"id": "qc89c301", "t": "Easy. Easy with that.", "g": [2, 3], "m": "scared", "also": ["r6b46f34"]},
+   {"id": "q5a519b5", "t": "Nobody move.", "g": [2, 3], "m": "scared", "who": {"temper": ["cold"]}, "also": ["re501008"]},
+   {"id": "q385d8db", "t": "Oh shit!", "g": [2, 3], "m": "scared", "who": {"temper": ["hothead", "cold", "joker"]}}
+  ],
+  "weapon_out": [
+   {"id": "qa07a16d", "t": "Whoa!", "g": [2, 3], "m": "scared"},
+   {"id": "q168f651", "t": "Stay back!", "g": [2, 3], "m": "scared"},
+   {"id": "qc8b84d3", "t": "Put that down!", "g": [2, 3], "m": "scared"},
+   {"id": "qf98ce90", "t": "Drop it!", "g": [2, 3], "m": "scared", "also": ["raac937c"]},
+   {"id": "q56dd0de", "t": "Whoa, whoa!", "g": [2, 3], "m": "scared", "mild": ["m0f5846f"]},
+   {"id": "q0ecae8c", "t": "Not here.", "g": [2, 3], "m": "scared", "who": {"temper": ["cold"]}, "also": ["r7aa0cad"]}
+  ],
+  "shot": [
+   {"id": "q0f90fe6", "t": "Get down!", "g": [2, 3], "m": "scared"},
+   {"id": "qc2349ad", "t": "Run!", "g": [2, 3], "m": "scared"},
+   {"id": "q430f056", "t": "Oh my God!", "g": [2, 3], "m": "scared"},
+   {"id": "qa1085e2", "t": "Stay down!", "g": [2, 3], "m": "scared"},
+   {"id": "q260912f", "t": "Get inside!", "g": [2, 3], "m": "scared"},
+   {"id": "q754bf8d", "t": "Holy shit!", "g": [2, 3], "m": "scared", "who": {"temper": ["hothead", "joker"]}},
+   {"id": "q6fe9c66", "t": "Down! Get down!", "g": [2, 3], "m": "scared", "who": {"temper": ["hothead", "cold"]}}
+  ],
+  "after_shot": [
+   {"id": "qbe5ecdb", "t": "Stay down.", "g": [2], "m": "scared"},
+   {"id": "qc3542c6", "t": "Is it over?", "g": [2], "m": "scared"},
+   {"id": "qc89ce76", "t": "What was that?", "g": [2], "m": "scared"},
+   {"id": "qf800d35", "t": "You okay?", "g": [2], "m": "scared"},
+   {"id": "q01fd2fe", "t": "Call 911!", "g": [2], "m": "scared"}
+  ],
+  "fist": [
+   {"id": "qa07a16d", "t": "Whoa!", "g": [2, 3], "m": "scared"},
+   {"id": "q691ea29", "t": "Hey!", "g": [2, 3], "m": "scared", "also": ["re17024e"], "mild": ["m8fa60a9", "m722cf2d"]},
+   {"id": "qbf5d97e", "t": "Back off!", "g": [2, 3], "m": "scared"},
+   {"id": "qbf7ada6", "t": "Go home.", "g": [2, 3], "m": "scared", "who": {"temper": ["cold"]}, "also": ["r9fa8035"]},
+   {"id": "qbc52402", "t": "Don't.", "g": [2, 3], "m": "scared", "who": {"temper": ["cold"]}, "also": ["r7a4e502"], "mild": ["oa9a1868"]},
+   {"id": "qa4b6254", "t": "No! Stop!", "g": [2, 3], "m": "scared", "who": {"temper": ["nervous", "chatty"]}},
+   {"id": "q0614eca", "t": "Try it, asshole!", "g": [2, 3], "m": "scared", "who": {"temper": ["hothead"]}, "also": ["rdc0311d"]}
+  ],
+  "punched": [
+   {"id": "q40fe667", "t": "Ow!", "g": [3], "m": "hurt"},
+   {"id": "q5c02066", "t": "Ah!", "g": [3], "m": "hurt"},
+   {"id": "qb64e7fe", "t": "That hurt.", "g": [3], "m": "hurt", "also": ["re7179dd"]},
+   {"id": "qc31c299", "t": "Stop!", "g": [3], "m": "hurt"},
+   {"id": "qfe42bc8", "t": "Oh God!", "g": [3], "m": "hurt", "who": {"temper": ["nervous", "chatty"]}, "mild": ["meb97510"]},
+   {"id": "q1aa869f", "t": "Fuck! My nose!", "g": [3], "m": "hurt", "who": {"temper": ["hothead", "joker"]}, "also": ["r72990e6"]},
+   {"id": "qadc6005", "t": "Get away from me.", "g": [3], "m": "hurt", "who": {"temper": ["hothead", "cold", "nervous"]}, "also": ["r4c2132e"]},
+   {"id": "qafa0f8c", "t": "Ow! Fuck!", "g": [3], "m": "hurt", "who": {"temper": ["hothead", "joker"]}, "also": ["r393f3ba"]}
+  ],
+  "knocked": [
+   {"id": "q37a35e7", "t": "Aah!", "g": [3], "m": "hurt"},
+   {"id": "q803fb2b", "t": "Oof!", "g": [3], "m": "hurt"},
+   {"id": "qdd9ef3a", "t": "Ow! Ow!", "g": [3], "m": "hurt"},
+   {"id": "q9a11eb6", "t": "My leg!", "g": [3], "m": "hurt"},
+   {"id": "qdbd3108", "t": "Oh God.", "g": [3], "m": "hurt", "mild": ["meb97510"]},
+   {"id": "q659e375", "t": "Help!", "g": [3], "m": "hurt"},
+   {"id": "qdbad573", "t": "Ahh. My back.", "g": [3], "m": "hurt"}
+  ],
+  "down": [
+   {"id": "qc233fb8", "t": "Oh my God.", "g": [2], "m": "scared"},
+   {"id": "qf800d35", "t": "You okay?", "g": [2], "m": "scared"},
+   {"id": "q820b99b", "t": "Don't move.", "g": [2], "m": "scared"},
+   {"id": "q01fd2fe", "t": "Call 911!", "g": [2], "m": "scared"},
+   {"id": "q97039b7", "t": "Call it in.", "g": [2], "m": "scared", "who": {"temper": ["cold"]}, "also": ["r6a07679"]},
+   {"id": "q3d5f08c", "t": "Somebody call!", "g": [2], "m": "scared"}
+  ],
+  "down_you": [
+   {"id": "qdfe1242", "t": "Hey!", "g": [2], "m": "angry", "also": ["re17024e"], "mild": ["m8fa60a9", "m722cf2d"]},
+   {"id": "qcd6c247", "t": "Stop it!", "g": [2], "m": "angry", "also": ["r359a3d9"]},
+   {"id": "qd684301", "t": "I saw that.", "g": [2], "m": "angry", "also": ["r0f63fc8", "r64fab80"]},
+   {"id": "q4d1388c", "t": "What did you do?", "g": [2], "m": "angry"},
+   {"id": "q5078f14", "t": "You should go.", "g": [2], "m": "angry", "who": {"temper": ["cold"]}, "also": ["r79a4fee"]},
+   {"id": "qaf4df6d", "t": "Leave them alone!", "g": [2], "m": "angry"}
+  ],
+  "sidewalk_car": [
+   {"id": "qe40a419", "t": "Look out!", "g": [2, 3], "m": "clipped"},
+   {"id": "qf0b30b0", "t": "Car!", "g": [2, 3], "m": "clipped", "also": ["ra04d434"]},
+   {"id": "q2595ae7", "t": "Move!", "g": [2, 3], "m": "clipped", "also": ["rd453e42"]},
+   {"id": "q07f00cf", "t": "Get back!", "g": [2, 3], "m": "clipped", "mild": ["m93e2393"]},
+   {"id": "q32fd98b", "t": "Watch out!", "g": [2, 3], "m": "clipped"},
+   {"id": "q9716b15", "t": "Oh shit!", "g": [2, 3], "m": "clipped", "who": {"temper": ["hothead", "cold", "nervous"]}}
+  ],
+  "ran_over": [
+   {"id": "qc2d05b7", "t": "Stop the car!", "g": [3], "m": "clipped"},
+   {"id": "q75bab0b", "t": "Oh my God!", "g": [3], "m": "clipped"},
+   {"id": "q828ed11", "t": "Oh no!", "g": [3], "m": "clipped"},
+   {"id": "qad43c3f", "t": "Call 911!", "g": [3], "m": "clipped"},
+   {"id": "qfc7b56c", "t": "What did you do?", "g": [3], "m": "clipped"}
+  ],
+  "blood": [
+   {"id": "q448a8d3", "t": "You're bleeding.", "g": [1], "m": "scared", "also": ["r81c85d8"]},
+   {"id": "qf800d35", "t": "You okay?", "g": [1], "m": "scared"},
+   {"id": "q9658e2a", "t": "Oh, man.", "g": [1], "m": "scared"},
+   {"id": "qe17e2a1", "t": "Whoa. Blood.", "g": [1], "m": "scared"},
+   {"id": "qc99a540", "t": "Press on it.", "g": [1], "m": "scared", "who": {"temper": ["cold"]}, "also": ["re439583"]}
+  ],
+  "chase": [
+   {"id": "qa07a16d", "t": "Whoa!", "g": [1], "m": "scared"},
+   {"id": "q6c07d2c", "t": "Look out!", "g": [1], "m": "scared"},
+   {"id": "qbbe042d", "t": "Get back!", "g": [1], "m": "scared", "mild": ["m93e2393"]},
+   {"id": "q458daab", "t": "What's going on?", "g": [1], "m": "scared"}
+  ],
+  "police_about": [
+   {"id": "q2f26d73", "t": "Cops.", "g": [0], "m": "calm", "also": ["rb57c2fa"]},
+   {"id": "q3838a65", "t": "Huh.", "g": [0], "m": "calm"},
+   {"id": "q5453857", "t": "What happened?", "g": [0], "m": "calm"},
+   {"id": "q8e80716", "t": "Great. Cops.", "g": [0, 1], "m": "calm"},
+   {"id": "qf4d89f5", "t": "Not our problem.", "g": [0, 1], "m": "calm", "who": {"temper": ["cold"]}, "also": ["ree3ce41"]}
+  ],
+  "arrest": [
+   {"id": "qc037eb6", "t": "Wow.", "g": [1], "m": "calm", "also": ["r016b62b"]},
+   {"id": "q5453857", "t": "What happened?", "g": [1], "m": "calm"},
+   {"id": "qd536c6d", "t": "Dumbass.", "g": [1], "m": "calm", "who": {"temper": ["cold", "hothead"]}, "also": ["r8dfd15a", "r527a736", "r93eb748"]},
+   {"id": "q1826db0", "t": "Show's over.", "g": [1], "m": "calm", "who": {"temper": ["cold", "joker"]}}
+  ],
+  "known_friend": [
+   {"id": "qc8fa448", "t": "Hey!", "g": [0], "m": "friendly", "also": ["re17024e"], "mild": ["m8fa60a9", "m722cf2d"]},
+   {"id": "q7fec03b", "t": "Hey, you.", "g": [0], "m": "friendly", "also": ["r4b2adf6"]},
+   {"id": "qafbe0e1", "t": "There you are.", "g": [0], "m": "friendly", "also": ["r29d569f"]},
+   {"id": "q9026b97", "t": "Hey, trouble.", "g": [0], "m": "friendly", "who": {"temper": ["joker", "chatty"]}, "also": ["r90621da"]}
+  ],
+  "known_cool": [
+   {"id": "qdec581b", "t": "Hey.", "g": [0], "m": "calm", "also": ["re17024e"], "mild": ["m8fa60a9", "m722cf2d"]},
+   {"id": "q108e868", "t": "Hi.", "g": [0], "m": "calm", "also": ["r8fdb113"]},
+   {"id": "qd7767c3", "t": "Oh. You.", "g": [0], "m": "calm"},
+   {"id": "q9170a18", "t": "Yeah, hi.", "g": [0], "m": "calm"}
+  ],
+  "known_sore": [
+   {"id": "q4e7febb", "t": "You again.", "g": [1, 2], "m": "angry"},
+   {"id": "q7f9b037", "t": "Go away.", "g": [1, 2], "m": "angry", "also": ["r4537c25"]},
+   {"id": "q6f7557a", "t": "Not you.", "g": [1, 2], "m": "angry"},
+   {"id": "qa6b7fdf", "t": "No.", "g": [1, 2], "m": "angry", "also": ["r1ff802f", "r9f194f2", "r6b066d3", "r9e53067", "rdf1c8f9"], "mild": ["yb927827"]},
+   {"id": "q57cc661", "t": "We're not talking.", "g": [1, 2], "m": "angry", "who": {"temper": ["cold"]}, "also": ["ra605c64"]},
+   {"id": "qdac83cf", "t": "Fuck off.", "g": [1, 2], "m": "angry", "who": {"temper": ["hothead", "cold"]}, "also": ["r6ea6706", "rebfd8a8", "rfbbd163"]}
+  ],
+  "known_scared": [
+   {"id": "q8ea0e0d", "t": "Stay there.", "g": [2, 3], "m": "scared", "also": ["rb0ca79f"]},
+   {"id": "q168f651", "t": "Stay back!", "g": [2, 3], "m": "scared"},
+   {"id": "q3341e3e", "t": "Go around me.", "g": [2, 3], "m": "scared", "also": ["rdb06a5e"]},
+   {"id": "q0e4caa1", "t": "No. No, no.", "g": [2, 3], "m": "scared", "mild": ["mdd54cf4", "m0401622"]},
+   {"id": "qc5a0969", "t": "Don't touch me!", "g": [2, 3], "m": "scared", "mild": ["m2f23e0d"]}
+  ],
+  "known_owes": [
+   {"id": "qbc30ef0", "t": "Friday.", "g": [1], "m": "annoyed", "also": ["rde68681"]},
+   {"id": "q7041d35", "t": "Not yet.", "g": [1], "m": "annoyed", "also": ["r0ff73b0", "r31dfd59"]},
+   {"id": "q3a6239a", "t": "I know, I know.", "g": [1], "m": "annoyed"},
+   {"id": "qf830bec", "t": "Next week.", "g": [1], "m": "annoyed"},
+   {"id": "qfe903ed", "t": "I don't have it.", "g": [1], "m": "annoyed", "also": ["r34cbbcd"]}
+  ],
+  "kid": [
+   {"id": "q6777d89", "t": "Whoa!", "g": [0], "m": "friendly"},
+   {"id": "q77593f8", "t": "Hi!", "g": [0], "m": "friendly", "also": ["r8fdb113"]},
+   {"id": "qec5689d", "t": "Wow.", "g": [0], "m": "friendly", "also": ["r016b62b"]},
+   {"id": "q9b302c2", "t": "Do that again!", "g": [0, 1], "m": "friendly", "also": ["r9e6ba2b"]},
+   {"id": "qc8fa448", "t": "Hey!", "g": [1], "m": "friendly", "also": ["re17024e"], "mild": ["m8fa60a9", "m722cf2d"]},
+   {"id": "q2b22a7e", "t": "Watch it!", "g": [1], "m": "friendly", "also": ["r3ee150e"]},
+   {"id": "q8cee5d8", "t": "I'm telling.", "g": [1], "m": "friendly", "also": ["rda6a660"]},
+   {"id": "qdfc47da", "t": "Stop it!", "g": [1, 2], "m": "friendly", "also": ["r359a3d9"]},
+   {"id": "qb10d59a", "t": "Ow!", "g": [2, 3], "m": "friendly"},
+   {"id": "q630048e", "t": "Mom!", "g": [2, 3], "m": "friendly"},
+   {"id": "q1e199ba", "t": "Help!", "g": [2, 3], "m": "friendly"},
+   {"id": "q972b614", "t": "That hurt!", "g": [2, 3], "m": "friendly", "also": ["re7179dd"]}
+  ]
+ },
  "clerk": {
   "fine_dining": {
    "greet": [

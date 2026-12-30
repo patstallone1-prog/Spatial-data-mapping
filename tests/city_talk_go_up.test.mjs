@@ -44,8 +44,7 @@ test("nobody you pass speaks unasked, a friend neither; one you hit has it again
     sound: () => null, weather: () => "clear", hour: () => 12, personOf: (e) => ({ id: e.id, name: "Lee", sex: "female", age: 40, role: "resident", standing: e.id === "friend" ? "friend" : "stranger" }),
     self: () => ({ id: "!you", sex: "male", age: 30 }), talkTo: () => {}, letGo: () => {}, fmt: String, onPhone: () => false, free: () => true, callers: () => [], caller: () => null });
   await bar.loading;
-  const script = file("npc-script.json"), kindOf = (id) => Object.keys(script.react).find((k) => script.react[k].some((l) => l.id === id));
-  const run = (s) => { for (const end = t + s; t < end; t += 0.05) { bar.frame(t, 0.05); for (const id of bar.state.recent) if (!shown.includes(id)) { shown.push(id); heard.push(kindOf(id)); } } };
+  const run = (s) => { for (const end = t + s; t < end; t += 0.05) { bar.frame(t, 0.05); for (const q of bar.state.phrases) if (!shown.includes(q)) { shown.push(q); heard.push(q.kind); } } };
   run(30);
   assert.deepEqual(heard, []);
   // (Half of them tell somebody of it on the telephone first: what is not a reaction here is that call.)

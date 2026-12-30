@@ -52,8 +52,9 @@ test("the clerk greets you once, hurries you once, wants ID over a bottle and sa
 test("talked to, there is small talk, help, a complaint and a way out, in their shop's words", async () => {
   const c = city(); assert.ok(await atTill(c)); const v = c.play.counter.visit, id = v.c.person.id; await c.step(60);
   const r = await c.play.act({ act: "talk", id }); assert.ok(r.ok, JSON.stringify(r)); assert.equal(c.play.bar.talkingTo, id);
-  const T = c.play.bar.state.conv, words = () => T.options().map((o) => o.word), by = (w) => T.options().find((o) => o.word === w).id;
-  assert.deepEqual(words(), ["Say thanks", "Small talk", "Ask help", "Leave", "Complain"], "nothing to pay for, no weapon out: neither is offered");
+  const T = c.play.bar.state.conv, words = () => T.options().map((o) => o.word), by = (w) => T.all().find((o) => o.word === w).id;
+  assert.ok(["Say thanks", "Small talk", "Ask help", "Leave", "Complain"].every((w) => by(w))); assert.ok(!T.all().some((o) => ["Check out", "Rob"].includes(o.word)), "nothing to pay for, no weapon out: neither is offered");
+  assert.ok(words().length <= 4 && words().includes("Leave") && words().includes("Ask help"), words().join());
   for (const [pick, want] of [["Ask help", "how"], ["Small talk", "chat"], ["Complain", "complain"], ["Leave", "bye"]]) assert.equal(moment(v.kind, T.pick(by(pick)).line), want);
 });
 test("with a weapon out nobody says hello; and gone a while, you are greeted again", async () => {

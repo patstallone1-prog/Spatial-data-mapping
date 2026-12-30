@@ -27,7 +27,9 @@ async function city() {
   const to = (x, z, y = 7) => { Object.assign(play.at, { x, z, y }); Object.assign(live.player, { x, z, speed: 0, y: y + 0.9 }); economy.setPosition(x, z); };
   const notes = [], notify = play.notify.bind(play); play.notify = (t) => { notes.push(t); return notify(t); };
   to(DINER.door.x - 6, DINER.door.z - 6); await economy.ensureJoined(); await play.fresh(); await play.bar.loading; await step(2);
-  return { economy, at, live, play, step, to, notes, rec, asked: () => play.choices.snapshot(), words: () => play.choices.snapshot()?.options.map((o) => o.word) };
+  return { economy, at, live, play, step, to, notes, rec, asked: () => play.choices.snapshot(),
+    //: Every answer there is, through "Something else" to the last of them.
+    every: async () => { const all = []; for (let i = 0; i < 5; i += 1) { const o = play.choices.snapshot()?.options || []; assert.ok(o.length <= 3, o.map((q) => q.word).join()); all.push(...o.filter((q) => q.id !== "other")); if (!o.some((q) => q.id === "other")) break; await play.act({ act: "choose", id: "other" }); } return all; }, words: () => play.choices.snapshot()?.options.map((o) => o.word) };
 }
 
 test("Enter at somebody's home: ring, break in or leave it; nothing is tried until you say so", async () => {
@@ -55,8 +57,8 @@ test("up to the counter: asked once, a menu, a seat, the food brought and eaten"
   const k = P.shopping.counters.get(DINER.id); assert.ok(k); assert.ok(P.asks.rooms.get(DINER.id)?.length > 3, "its chairs");
   for (const s of P.asks.rooms.get(DINER.id)) { const in_ = (s.x - D.x) * D.nx + (s.z - D.z) * D.nz; assert.ok(in_ > 0 && in_ < 14, `a chair ${in_} m in`); assert.equal(s.floor, 7); }
   c.to(k.x - D.nx * 1.4, k.z - D.nz * 1.4); await c.step(60);
-  assert.equal(c.asked()?.id, "clerk", JSON.stringify(c.notes)); assert.match(c.asked().lines[0], /^".+"$/, "what they said, over the answers to it"); const w = c.words(); for (const want of ["See the menu", "Have a seat", "Ask for a job", "Just talk", "Rob the till"]) assert.ok(w.includes(want), `${want}: ${w}`);
-  assert.equal(c.asked().options.find((o) => o.id === "rob").off, "You need a weapon first");
+  assert.equal(c.asked()?.id, "clerk", JSON.stringify(c.notes)); assert.match(c.asked().lines[0], /^".+"$/, "what they said, over the answers to it"); const w = c.words(), all = await c.every(); assert.equal(w.length, 3); assert.deepEqual(w.slice(0, 2), ["See the menu", "Have a seat"], "what you came for first"); for (const want of ["See the menu", "Have a seat", "Ask for a job", "Just talk", "Rob the till"]) assert.ok(all.some((o) => o.word === want), `${want}: ${all.map((o) => o.word)}`);
+  assert.equal(all.find((o) => o.id === "rob").off, "You need a weapon first"); await c.play.act({ act: "use", id: "clerk" });
   await P.act({ act: "choose", id: "leave" }); await c.step(30); assert.equal(c.asked(), null, "asked once a visit");
   assert.ok(P.asks.snapshot().uses.some((u) => u.id === "clerk")); await P.act({ act: "use", id: "clerk" }); await P.act({ act: "choose", id: "seat" });
   const sit = P.asks.snapshot().sit; assert.ok(sit, "sat down"); c.to(sit.x, sit.z); await c.step(20); assert.equal(c.asked()?.id, "menu", "they come to the table");
@@ -76,9 +78,9 @@ test("somebody in the street: you choose what to say, and it is said", async () 
 });
 test("ask for a job at the counter: the real work there, and you are on the shift", async () => {
   const c = await city(), D = DINER.door, P = c.play; c.to(D.x + D.nx, D.z + D.nz); await P.act({ act: "shop_in", ...DINER }); const k = P.shopping.counters.get(DINER.id); c.to(k.x - D.nx * 1.4, k.z - D.nz * 1.4); await c.step(60);
-  const o = c.asked().options.find((q) => q.id === "job"); assert.ok(!o.off, o.off); assert.match(o.sub, /, .+ an hour$/);
+  const o = (await c.every()).find((q) => q.id === "job"); assert.ok(!o.off, o.off); assert.match(o.sub, /, .+ an hour$/);
   await P.act({ act: "choose", id: "job" }); assert.equal(String(c.rec.player.job?.place?.id), DINER.id, c.notes.join("; ")); assert.ok(c.rec.player.clocked);
-  await P.act({ act: "use", id: "clerk" }); assert.equal(c.asked().options.find((q) => q.id === "job").off, "You are at work here already");
+  await P.act({ act: "use", id: "clerk" }); const again = await c.every(); assert.ok(again.length); assert.ok(!again.some((q) => q.id === "job" && !q.off), "at work here already: not asked for again");
 });
 test("goods off the shelf: the till asks for the money, one goes back, the rest is paid", async () => {
   const c = await city(), P = c.play, GNC = { id: "272647187", door: { x: -1710.449, y: 6.696, z: -310.189, nx: -0.152, nz: -0.988 } }, D = GNC.door; c.at.ms += 120_000; c.to(D.x + D.nx, D.z + D.nz, D.y);

@@ -609,8 +609,9 @@ void UKerbsideGlass::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const
     const auto Say = [&](const FString& Text)
     {
         float Wide = 0.f, High = 0.f; Hud->GetTextSize(Text, Wide, High, Font, 1.1f);
-        Hud->DrawRect(FLinearColor(0.f, 0.f, 0.f, .5f), (W - Wide) * .5f - 12.f, H * .77f - 5.f, Wide + 24.f, High + 10.f);
-        Hud->DrawText(Text, FLinearColor::White, (W - Wide) * .5f, H * .77f, Font, 1.1f);
+        const float X = AKerbsidePlay::FootX(GetWorld(), W, Wide + 24.f, H * .77f + High + 5.f);
+        Hud->DrawRect(FLinearColor(0.f, 0.f, 0.f, .5f), X, H * .77f - 5.f, Wide + 24.f, High + 10.f);
+        Hud->DrawText(Text, FLinearColor::White, X + 12.f, H * .77f, Font, 1.1f);
     };
     if (Charge >= 0.f)
     {

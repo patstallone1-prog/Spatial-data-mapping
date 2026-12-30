@@ -71,7 +71,7 @@ export function playInUnreal(p) {
   const placed = (q) => ({ ...at(q), yaw: r1(yawToUe(q.yaw)) });
   return { ...p, you: { ...p.you, place: p.you.place ? placed(p.you.place) : null }, court: p.court ? at(p.court) : null,
     boxes: p.boxes.map((b) => ({ ...at(b), yaw: r1((-b.yaw * 180) / Math.PI), sx: r1(b.sx * 100), sy: r1(b.sz * 100), sz: r1(b.sy * 100) })),
-    ...(p.phone?.map ? { phone: phoneInUnreal(p.phone) } : {}), ...(p.way ? { way: wayInUnreal(p.way) } : {}),
+    ...(p.phone?.map ? { phone: phoneInUnreal(p.phone) } : {}), ...(p.way ? { way: wayInUnreal(p.way) } : {}), ...(p.map ? { map: mapInUnreal(p.map) } : {}),
     ...(p.crime ? { crime: crimeInUnreal(p.crime) } : {}), ...(p.work ? { work: workInUnreal(p.work) } : {}),
     ...(p.asks ? { asks: asksInUnreal(p.asks) } : {}), sounds: { steady: p.sounds.steady.map(at), once: p.sounds.once.map(at) }, say: p.say.map(at) };
 }
@@ -81,6 +81,9 @@ export function phoneInUnreal(phone) {
   return { ...phone, map: { route: (M.route || []).flatMap(([x, z]) => [Math.round(x * 100), Math.round(z * 100)]), reach: M.reach * 100, lines: M.lines.flatMap(([a, b, c, d, main]) => [a * 100, b * 100, c * 100, d * 100, main].map(Math.round)), pins: M.pins.map((q) => ({ ...q, x: r1(q.x * 100), y: r1(q.z * 100), z: null })) } };
 }
 export const wayInUnreal = (w) => ({ ...w, x: r1(w.x * 100), y: r1(w.z * 100), z: null, tx: r1(w.tx * 100), ty: r1(w.tz * 100), tz: null });
+//: The corner map (corner-map.mjs): where its marks and its middle are in cm, how far it reaches in cm. (Its streets and its way
+//: stay in tenths of a metre: whole numbers, and fewer of them.)
+export const mapInUnreal = (m) => ({ ...m, half: m.half * 100, ...(m.marks ? { marks: m.marks.map(({ z, ...q }) => ({ ...q, x: r1(q.x * 100), y: r1(z * 100) })) } : { x: r1(m.x * 100), y: r1(m.z * 100), z: null }) });
 //: The work button in cm (play-work.mjs): a thing with no height of its own lies on the ground (``z`` null), ``up`` over it.
 export function workInUnreal(w) {
   const cm = (v) => r1(v * 100), at = (q) => (Number.isFinite(q.x) ? { x: cm(q.x), y: cm(q.z), z: Number.isFinite(q.y) ? cm(q.y) : null } : {});
@@ -223,7 +226,7 @@ export class LiveSidecar {
       return { status: 200, body: { ok: true } };
     }
     if (typeof body.act === "string") {
-      try { const out = await this.city.play.act(actFrom(body)); return { status: 200, body: out?.phone ? { ...out, phone: phoneInUnreal(out.phone) } : out }; } catch (error) { return { status: 500, body: { ok: false, error: error.message } }; }
+      try { const out = await this.city.play.act(actFrom(body)); return { status: 200, body: out?.phone ? { ...out, phone: phoneInUnreal(out.phone) } : out?.map ? { ...out, map: mapInUnreal(out.map) } : out }; } catch (error) { return { status: 500, body: { ok: false, error: error.message } }; }
     }
     if (!this.economy) return { status: 404, body: { ok: false, error: "the economy is off (KERBSIDE_LIVE_ECONOMY=off)" } };
     if (body.op === "wallet") { await this.refreshWallet(); return { status: 200, body: { ok: true, wallet: this.wallet } }; }

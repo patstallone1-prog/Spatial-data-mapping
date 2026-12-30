@@ -21,11 +21,11 @@ test("no recording of a line: the text is shown, no sound is asked for, and the 
   const run = (s) => { for (const end = t + s; t < end; t += 0.05) bar.frame(t, 0.05); };
   run(1);
   for (const kind of Object.keys(script.react)) {
-    for (const l of script.react[kind]) if (!known.has(l.id)) assert.equal(clipFor(l.id, voiceFor(person)), null);
+    for (const l of [...script.react[kind], ...script.short[kind]]) if (!known.has(l.id)) assert.equal(clipFor(l.id, voiceFor(person)), null);
     const before = asked.length;
     assert.equal(bar.exclaim(kind, people[0]), true, kind);
     for (const q of asked.slice(before)) assert.ok(q.url && Number.isFinite(q.offset) && q.length > 0);      // (Only what there is.)
-    shown.push(kind); run(12);
+    assert.ok(bar.state.line.text === bar.state.phrases.at(-1).text, "and it is on the screen"); shown.push(kind); run(12);
   }
   assert.equal(shown.length, Object.keys(script.react).length);
 });
@@ -72,7 +72,7 @@ test("hit in the middle of a call, they say so and the call is over", async () =
   const call = S.monologues.find((m) => m.lines.some((l) => bar.state.heard.has(l.id)));
   assert.ok(call, "a call is under way");
   bar.did("punch", { id: "caller", x: 1.5, z: 0 }); run(0.3);
-  assert.ok(S.react.punched.some((l) => l.t === bar.state.line?.text), bar.state.line?.text);
+  assert.ok(S.short.punched.some((l) => l.t === bar.state.line?.text), bar.state.line?.text);
   run(8);
   assert.ok(!call.lines.some((l) => l.t === bar.state.line?.text));
 });

@@ -13,6 +13,7 @@
 #include "KerbsideArms.h"
 #include "KerbsideChoices.h"
 #include "KerbsideGlass.h"
+#include "KerbsideCornerMap.h"
 #include "KerbsideCrime.h"
 #include "KerbsideDoors.h"
 #include "KerbsideFramePace.h"
@@ -698,6 +699,45 @@ bool FKerbsidePhoneMap::RunTest(const FString& Parameters)
     FVector2D G(0.0, -300.0), K(0.0, 300.0);
     TestTrue(TEXT("The map is wider than it is high"), AKerbsidePlay::CutToBox(G, K, FVector2D(100.0, 60.0)));
     TestEqual(TEXT("and cut at its upper edge"), G.Y, -60.0, .001);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideCornerMapTest, "Kerbside.World.CornerMap",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideCornerMapTest::RunTest(const FString& Parameters)
+{
+    const FVector2D Standard(300.0, 186.0);
+    TestEqual(TEXT("Not pulled, it is its standard size"), FKerbsideCornerMap::SizeFor(Standard, Standard, 2.f), 1.f, .001f);
+    TestEqual(TEXT("pulled half as far again, half as large again"), FKerbsideCornerMap::SizeFor(Standard * 1.5, Standard, 2.f), 1.5f, .001f);
+    TestEqual(TEXT("never more than twice"), FKerbsideCornerMap::SizeFor(Standard * 5.0, Standard, 2.f), 2.f, .001f);
+    TestEqual(TEXT("nor less than it was"), FKerbsideCornerMap::SizeFor(Standard * .2, Standard, 2.f), 1.f, .001f);
+    TestTrue(TEXT("Straight up makes it larger too"), FKerbsideCornerMap::SizeFor(Standard + FVector2D(0.0, 200.0), Standard, 2.f) > 1.2f);
+    TestEqual(TEXT("There is room for twice on a small screen"), FKerbsideCornerMap::LargestOn(FVector2D(1280.0, 720.0), .8f), 2.f, .001f);
+    TestEqual(TEXT("and on a large one"), FKerbsideCornerMap::LargestOn(FVector2D(1920.0, 1080.0), 1.2f), 2.f, .001f);
+    TestTrue(TEXT("not on a narrow one"), FKerbsideCornerMap::LargestOn(FVector2D(900.0, 900.0), 1.f) < 1.4f);
+
+    FVector2D Off(400.0, -100.0);
+    TestTrue(TEXT("A place off the map"), KerbsideMapPicture::Hold(Off, FVector2D(100.0, 60.0)));
+    TestTrue(TEXT("is at its edge, on the side it is"), Off.Equals(FVector2D(100.0, -25.0), .001));
+    FVector2D On(20.0, 10.0);
+    TestFalse(TEXT("One on it is where it is"), KerbsideMapPicture::Hold(On, FVector2D(100.0, 60.0)));
+
+    const FBox2D Room(FVector2D(0.0, 0.0), FVector2D(200.0, 100.0));
+    TArray<KerbsideMapPicture::FStuck> Stuck = { { FVector2D(200.0, 0.0) }, { FVector2D(200.0, 2.0) }, { FVector2D(198.0, 0.0) } };
+    KerbsideMapPicture::Spread(Stuck, 27.0, Room);
+    TestEqual(TEXT("Held at the edge, the next one is along it"), Stuck[1].At.X, 200.0, .001);
+    TestTrue(TEXT("The first pin stays"), Stuck[0].At.Equals(FVector2D(200.0, 0.0), .001));
+    for (int32 I = 0; I < 3; ++I)
+    {
+        TestTrue(TEXT("Every pin is on the map"), Room.IsInsideOrOn(Stuck[I].At));
+        for (int32 K = 0; K < I; ++K) TestTrue(TEXT("and none over another"), FVector2D::Distance(Stuck[I].At, Stuck[K].At) > 26.0);
+    }
+
+    TArray<FCanvasUVTri> Tris;
+    KerbsideMapPicture::Strip(Tris, FVector2D(0.0, 0.0), FVector2D(10.0, 0.0), 2.0, FLinearColor::White);
+    TestEqual(TEXT("A street is three bands of two triangles"), Tris.Num(), 6);
+    TestEqual(TEXT("soft at its edge"), Tris[0].V0_Color.A, 0.f);
+    TestEqual(TEXT("and on past its end by half its width"), Tris[0].V1_Pos.X, 12.0, .001);
     return true;
 }
 

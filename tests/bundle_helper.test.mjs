@@ -22,6 +22,7 @@ test("everything planned is here, and nothing of a player's, of the online serve
   for (const f of files) assert.ok(existsSync(join(ROOT, f)), f);
   for (const f of Object.keys(DATA)) assert.ok(files.includes(f), f);
   assert.ok(files.includes("server/live/packed.mjs") && files.includes("server/live/jobs.mjs"));
+  for (const f of ["corner-map", "landmarks", "way-words"]) assert.ok(files.includes(`server/live/${f}.mjs`), `the map in the corner needs ${f}`);
   assert.deepEqual(files.filter((f) => /server\/live\/(state|cache)\/|\.env|server\/city\/(http|announce)\.mjs|kerbside-account/.test(f)), []);
   assert.deepEqual(treeTiles(["manifest.json", "-12245_3780.json", "-12237_3772.json"]), ["-12245_3780.json"]);
 });

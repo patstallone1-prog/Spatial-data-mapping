@@ -66,10 +66,10 @@ test("not over a talk you are having, and not twice by the same one", () => {
   assert.equal(said.length, 1);
 });
 
-test("everything that can be noticed has words, or is like something that has", () => {
+test("everything that can be noticed has words to be said in passing", () => {
   const src = fs.readFileSync(new URL("../docs/city/street-manners.mjs", import.meta.url), "utf8");
   const script = JSON.parse(fs.readFileSync(new URL("../docs/city/npc-script.json", import.meta.url)));
-  for (const [, kind] of src.matchAll(/say\((?:[^"()]*\? )?"([a-z_]+)"/g)) assert.ok(script.react[kind], kind);
+  for (const [, kind] of src.matchAll(/say\((?:[^"()]*\? )?"([a-z_]+)"/g)) assert.ok(script.short[kind]?.length >= 4, kind);
 });
 
 test("nobody stands mute at a crash or a shot, however lately somebody spoke", () => {
