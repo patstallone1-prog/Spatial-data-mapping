@@ -45,7 +45,9 @@ import { LiveTalk, whoIsNear } from "./play-talk.mjs";
 import { onTheirWay } from "../../docs/city/npc-favours.mjs";
 import { temperamentOf } from "../../docs/city/temperament.mjs";
 import { THREE, boxesOf } from "./boxes.mjs";
-import { phoneOf, press, routesTo } from "./phone.mjs";
+import { OwnCars } from "./own-cars.mjs";
+import { phoneOf, press, routesTo, typed } from "./phone.mjs";
+import { Guide } from "./phone-maps.mjs";
 import { ShopRoom, modelled } from "./shop-room.mjs";
 import { bus } from "../../docs/city/crime.mjs";
 import { MISS, swing } from "./play-blows.mjs";
@@ -58,6 +60,8 @@ const MPH = 2.23694, round = (v, k = 100) => Math.round(v * k) / k + 0;
 //: Kept in the list this long after they were made (ms), so a snapshot missed loses nothing; how
 //: many people and cars a step of the law looks at; how near someone must be to be punched (m).
 //: (Picked in a talk, the one you are talking with is hit from as far off as people stand to talk: a step in with the blow.)
+//: A page of the phone is told whole for so long after it has changed (ms).
+const PHONE_WHOLE_MS = 1000;
 export const KEEP_MS = 1500, NOTE_MS = 9000, PUNCH_M = 1.35, TALK_PUNCH_M = 2.2;
 //: Words are played this much over what they come to beside the street's sounds, so that they are made out; how far off they
 //: are heard is as it was (docs/163).
@@ -101,8 +105,8 @@ export class LivePlay {
   //: ``live``: the city (sim.mjs LiveCity); ``send(command, args)`` → what the world answered, flat
   //: ({ok, error, ...}); ``self()``: the player's own record (null: no economy); ``home()``: where you
   //: are let out (your cases are read from ``world()`` and ``self()``: legal.mjs).
-  constructor({ R, live, send, self = () => null, home = () => null, world = () => null, shops = () => [], voices = null, random = Math.random, now = () => Date.now(), read = (f) => readFileSync(resolve(HERE, f), "utf8"), log = () => {} }) {
-    Object.assign(this, { R, live, voices, self, home, world, shops, screen: null, phone: null, volume: VOLUME, random, now, log, read });
+  constructor({ R, live, send, self = () => null, home = () => null, world = () => null, shops = () => [], voices = null, listings = () => [], random = Math.random, now = () => Date.now(), read = (f) => readFileSync(resolve(HERE, f), "utf8"), log = () => {} }) {
+    Object.assign(this, { R, live, voices, self, home, world, shops, listings, screen: null, phone: null, volume: VOLUME, random, now, log, read });
     this.group = new THREE.Group(); this.t0 = performance.now();
     this.car = { active: false, x: 0, z: 0, yaw: 0, speed: 0, plate: null, model: "sedan", vehicle: null };
     this.at = { x: live.player.x, z: live.player.z, y: live.player.y ?? 0, yaw: live.player.yaw };
@@ -123,6 +127,8 @@ export class LivePlay {
       if (r.ok && command === "drop") this.bar?.did("drop", this.focus());
       return r;
     };
+    //: Your own cars at the kerb, and the way you have asked the phone to show.
+    this.cars = new OwnCars(this); this.guide = new Guide(this);
     this.tiring = new Tiring(R, { send: (...a) => this.send(...a), self: () => this.self() });
     this.choices = new Choices(this); this.legal = new LiveLegal(this);
     this.makePolice(); this.makeScenes(); this.makeCourt(); this.makeTalk(); this.crime = new LiveCrime(this); this.talks = new LiveTalk(this); this.counter = new LiveCounter(this);
@@ -422,16 +428,20 @@ export class LivePlay {
     this.saidAlready = body.act === "pick" && Number(body.said) || null;          // (your line, said by Unreal at the press: sayClip)
     switch (body.act) {
       case "pick": return this.pick(String(body.id));
+      case "choose": return this.choices.choose(String(body.id), body.n);
       case "punch": return swing(this);
       case "car": return this.takeCar(body);
-      case "choose": return this.choices.choose(String(body.id), body.n);
-      case "out": this.car.vehicle = null; this.car.plate = null; return { ok: true };
+      case "out": { const was = this.car.vehicle; this.car.vehicle = null; this.car.plate = null; if (was) await this.cars.leave(was); return { ok: true }; }
       case "ride": return this.ride(body);
       case "hear": { const at = Number.isFinite(body.x) ? { x: body.x, z: body.z } : null; return { ok: this.sounds.hear(String(body.kind), at) }; }
       case "self": return this.wear(body);
-      // The phone, taken out to its home screen or put away; and what is pressed on it.
-      case "phone": this.screen = (body.open ?? !this.screen) ? { app: "home", zoom: this.screen?.zoom, to: this.screen?.to ?? this.goal ?? null } : null; this.phoneAt = -Infinity; this.readPhone(); return { ok: true, page: this.screen?.app || null };
-      case "press": return this.press(String(body.id));
+      // The phone, taken out to its home screen or put away; what is pressed on it, and what is typed. Each is answered with
+      // the page as it then is, and with ``n``, the number Unreal gave the press: an older page told after it is not taken.
+      case "phone": if (body.again) { this.phoneSince = -Infinity; return this.phoneSaid({ ok: true }); } this.screen = (body.open ?? !this.screen) ? { app: "home", zoom: this.screen?.zoom, n: body.n } : null; this.phoneAt = -Infinity; this.readPhone(); return this.phoneSaid({ ok: true, page: this.screen?.app || null });
+      // (Unreal keeps three left cars: one of your own is drawn with the street again, where you left it.)
+      case "towed": if (this.cars.has(String(body.id))) this.taken?.delete(String(body.id)); return { ok: true };
+      case "press": { const r = await this.press(String(body.id), Number(body.n) || 0); return this.phoneSaid(r); }
+      case "type": if (!this.screen) return { ok: false, error: "the phone is away" }; this.screen = { ...typed(this.screen, body.text, body.on !== false), n: Number(body.n) || 0 }; this.phoneAt = -Infinity; this.readPhone(); return this.phoneSaid({ ok: true });
       case "talk": return this.speakTo(String(body.id));
       case "room": this.room = typeof body.room === "string" && body.room ? body.room : null; return { ok: true };
       default: if (/^(shop_|wear$)/.test(body.act)) return this.shopping.act(body); return (await this.asks.act(body)) || (await this.crime.act(body)) || { ok: false, error: "no such act" };
@@ -446,15 +456,24 @@ export class LivePlay {
     if (Math.hypot(e.x - this.at.x, e.z - this.at.z) > 4.4) { this.notify("Go a little nearer to talk."); return { ok: false, error: "too far" }; }
     return { ok: Boolean(this.bar.start(e, null, first)) };
   }
-  async press(id) {
-    if (!this.screen) return { ok: false, error: "the phone is away" };
-    if (/^(text|choice|law)[|]/.test(id)) return this.pick(id);
-    const did = press(this.screen, id, this.phoneWorld());
-    if (!did) return { ok: false, error: "nothing there" };
-    this.screen = did.s; this.goal = did.s ? did.s.to || null : this.goal; this.phoneAt = -Infinity;
-    if (did.volume) this.volume = Math.min(VOLUME_MOST, Math.max(0, this.volume + did.volume));
-    let out = { ok: true };
-    if (did.send) { out = await this.send(...did.send); this.notify(out.ok ? did.said : out.error); if (this.fresh) await this.fresh(); }
+  //: Pressed on the phone: what it does, and in ``said`` or ``error`` what the phone tells you of it.
+  async press(id, n = 0) {
+    if (!this.screen) return { ok: false, error: "The phone is away." };
+    if (n) this.screen.n = n;
+    if (/^(text|choice)[|]/.test(id)) { const r = await this.pick(id); if (this.fresh) await this.fresh(); this.phoneKeep = {}; this.phoneAt = -Infinity; this.readPhone(); return { ...r, ...(r.ok ? { said: "Sent." } : {}) }; }
+    const was = this.screen, did = press(was, id, this.phoneWorld());
+    if (!did) return { ok: false, error: "That does nothing just now." };
+    let out = did.error ? { ok: false, error: did.error } : { ok: true, said: did.said };
+    if (did.volume) { this.volume = Math.min(VOLUME_MOST, Math.max(0, this.volume + did.volume)); out.said = `Volume ${this.volume} of ${VOLUME_MOST}`; }
+    if (did.guide !== undefined) { if (did.guide) this.guide.start(did.guide); else this.guide.stop(); }
+    if (did.send || did.run) {
+      try { const r = did.run ? await did.run(this) : await this.send(...did.send); out = r?.ok ? { ok: true, said: r.said || did.said || "Done.", away: Boolean(r.going) } : { ok: false, error: r?.error || "That did not work." }; } catch (error) { this.log(`kerbside phone: ${id}: ${error.message}`); out = { ok: false, error: "That did not work. Try again." }; }
+      if (this.fresh) await this.fresh();
+      this.phoneKeep = {};
+    }
+    // (Not done: the page you were on, with the reason over it.)
+    if (this.screen) { const next = out.ok ? did.s : did.s && !did.send && !did.run ? did.s : { ...was, sure: undefined }; this.screen = next && !out.away ? { ...next, n: Math.max(n, was.n || 0) } : null; }
+    if (!this.screen && (out.error || out.said)) this.notify(out.error || out.said);
     this.phoneAt = -Infinity; this.readPhone();
     return out;
   }
@@ -563,8 +582,11 @@ export class LivePlay {
   async takeCar({ id, again = false }) {
     // (One you have had already, where you left it: its window is broken and its owner told.)
     const had = again && this.had?.get(id);
-    if (had) { Object.assign(this.car, { ...had, vehicle: id, active: true }); return { ok: true, model: had.model, plate: had.plate }; }
+    if (had) { if (this.cars.has(id)) await this.cars.drive(id); Object.assign(this.car, { ...had, vehicle: id, active: true }); return { ok: true, model: had.model, plate: had.plate }; }
     if (this.talks.sold.has(id)) { this.notify("That one is sold."); return { ok: false, error: "that one is sold" }; }
+    // (Your own, at the kerb: the books' word that you have taken it, and nothing broken.)
+    const mine = this.cars.has(id) ? this.cars.read().find((q) => q.id === id) : null;
+    if (mine) { const r = await this.cars.drive(id); Object.assign(this.car, { vehicle: id, plate: mine.plate, model: mine.model, active: true, x: mine.x, z: mine.z, yaw: mine.yaw }); (this.taken ||= new Set()).add(id); (this.had ||= new Map()).set(id, { model: mine.model, plate: mine.plate }); if (!r.ok) this.notify(r.error); return { ok: true, model: mine.model, plate: mine.plate }; }
     const v = this.live.vehicles.find((q) => q.id === id);
     if (!v || !v.parked) return { ok: false, error: "that car is on its way somewhere" };
     const owner = v.vehicle?.owner || null, who = owner && this.live.roster.people.get(owner);
@@ -635,7 +657,7 @@ export class LivePlay {
     const extra = [...this.crime.robbery.people(), ...this.police.people(), ...this.scenes.people()].map((q) => ({ ...q, extra: true }));
     this.shownPeople = this.courtroom.active ? this.people.map((q) => ({ ...q, extra: true, y: q.at_y })) : [...list, ...extra];
     const units = [...this.police.vehicles(), ...this.scenes.vehicles().map((v) => ({ ...v, siren: v.model === "ambulance" && v.phase === "coming" }))];
-    this.shownVehicles = [...vehicles.filter((v) => !v.hidden && !this.police.hidden(v.id) && !(this.taken?.has(v.id))), ...units, ...(this.crime.work.van ? [this.crime.work.van] : [])];
+    this.shownVehicles = [...vehicles.filter((v) => !v.hidden && !this.police.hidden(v.id) && !(this.taken?.has(v.id))), ...this.cars.street(), ...units, ...(this.crime.work.van ? [this.crime.work.van] : [])];
     this.listen();
     this.boxes = boxesOf(this.group);
   }
@@ -797,11 +819,11 @@ export class LivePlay {
   //: The phone's page as it stands, read twice a second while it is out (a thread shown is a thread read).
   phoneWorld() {
     const world = this.world(), player = this.self(), at = this.focus(), now = world?.now ?? this.now(), minute = Math.floor((this.hour ?? 12) * 60) % 1440;
-    const o = { toXZ: (lon, lat) => { const F = this.live.F, q = F?.fromLonLat ? F.fromLonLat(lon, lat) : null; return q ? { x: q[0], z: q[1] } : {}; }, R: this.R, world, player, streets: this.live.streets, lines: this.live.lines, at, home: this.home(), address: this.home()?.address || null, resting: Boolean(player && world?.atHome?.(player)), now, volume: this.volume,
-      shops: this.screen?.app === "maps" ? this.shops(at) : [], clock: { time: `${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, "0")}`, date: new Date(now).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/Los_Angeles" }) } };
+    const o = { toXZ: (lon, lat) => { const F = this.live.F, q = F?.fromLonLat ? F.fromLonLat(lon, lat) : null; return q ? { x: q[0], z: q[1] } : {}; }, R: this.R, play: this, keep: (this.phoneKeep ||= {}), world, player, streets: this.live.streets, lines: this.live.lines, places: this.live.roster.places, at, home: this.home(), address: this.home()?.address || null, resting: Boolean(player && world?.atHome?.(player)), now, volume: this.volume, goal: this.guide.goal,
+      listings: () => this.listings(), clock: { time: `${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, "0")}`, date: new Date(now).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/Los_Angeles" }) } };
     o.status = () => { try { return world.cmd_status.call(world, player.id); } catch { return {}; } };
     // (The way there, worked out again only once you have gone a little.)
-    o.routes = (to) => { const W = this.ways; if (!W || W.id !== to.id || Math.hypot(W.x - at.x, W.z - at.z) > 25) this.ways = { id: to.id, x: at.x, z: at.z, list: routesTo(o, to) }; return this.ways.list; };
+    o.routes = (to) => { const W = this.ways; if (!W || W.id !== to.id || W.x0 !== to.x || Math.hypot(W.x - at.x, W.z - at.z) > 25) this.ways = { id: to.id, x0: to.x, x: at.x, z: at.z, list: routesTo(o, to) }; return this.ways.list; };
     return o;
   }
   readPhone() {
@@ -809,8 +831,13 @@ export class LivePlay {
     if (this.now() - (this.phoneAt ?? -Infinity) < 500) return;
     this.phoneAt = this.now();
     this.phone = phoneOf(this.screen, this.phoneWorld());
+    // (Numbered as it changes: told whole for a second, and after that only that it is still the same.)
+    const { time, ...rest } = this.phone, text = JSON.stringify(rest); if (text !== this.phoneText) { this.phoneText = text; this.phoneV = (this.phoneV || 0) + 1; this.phoneSince = this.now(); }
     if (this.phone.thread && this.phone.thread !== this.readThread) { this.readThread = this.phone.thread; this.send("read_thread", { thread: this.phone.thread }); }
   }
+  //: The page as Unreal is told of it: whole, or (told already) its number alone.
+  phoneTold(whole = false) { const p = this.phone; return !p ? null : { ...(whole || this.now() - this.phoneSince < PHONE_WHOLE_MS ? p : { page: p.page, time: p.time, same: true }), v: this.phoneV, n: this.screen?.n || 0 }; }
+  phoneSaid(out) { return { ...out, phone: this.phoneTold(true) }; }
   snapshot() {
     this.readPhone();
     const now = this.now(), m = this.moment, court = this.courtroom.active;
@@ -818,7 +845,7 @@ export class LivePlay {
     const hints = m ? m.choices.map(({ id, word }) => ({ id, word })) : this.choices.open ? [] : court ? [{ id: "next", word: "Next" }] : this.phone?.chat && this.phone.buttons.length ? this.phone.buttons : this.talk.hints.length ? (this.crime.work.busyHands() ? [] : this.talk.hints) : [];
     const line = this.talk.line ? { name: this.talk.line.name || "", text: this.talk.line.text, me: Boolean(this.talk.line.me) } : this.talk.ringing ? { name: "Phone", text: this.talk.ringing, me: false } : null;
     return { you: { hold: this.hold, pose: this.pose, swing: this.swung, hidden: this.hidden, inside: court ? "court" : null, out: this.car.out && now - this.car.out < 1500 ? this.car.out : 0, place: this.place && (this.hold || now - this.trust < 6000) ? { ...this.place, x: round(this.place.x), z: round(this.place.z), yaw: round(this.place.yaw, 1000), ...(this.hold && this.police.pose?.kind === "pinned" ? { still: true } : {}) } : null },
-      phone: this.phone && !m ? this.phone : null, mail: m ? null : this.talks.snapshot(), sold: [...this.talks.sold], shopping: this.shopping.snapshot(),
+      phone: this.phone && !m ? this.phoneTold() : null, way: m || court ? null : this.guide.told(), mail: m ? null : this.talks.snapshot(), sold: [...this.talks.sold], shopping: this.shopping.snapshot(),
       health: this.self()?.vitals ? Math.round(this.self().vitals.health) : null, tired: this.tiring.shown(), notes: this.notes.filter((q) => now - q.t < NOTE_MS).map(({ n, text, again }) => ({ n, text, ...(again ? { again } : {}) })), line, hints,
       caption: this.caption ? { ...this.caption, ...(this.exhibit ? { exhibit: this.exhibit.title } : {}) } : null, moment: m ? { n: m.n, kind: m.kind, title: m.title, lines: m.lines } : null, choice: m ? null : this.choices.snapshot(), asks: this.asks.snapshot(),
       // (What each officer makes of you, for the script that leads a picture tour. Never on the screen.)

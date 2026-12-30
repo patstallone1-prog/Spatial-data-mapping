@@ -136,7 +136,7 @@ export async function lawAct(play, act, id, arg = null) {
     const l = c.lawyers.find((q) => q.id === arg); if (!l) return no("That lawyer does not take this case.");
     if (l.off) return no(`${l.off}.`);
     const r = await send("hire_lawyer", { place: { id: l.id.split(":")[1] }, lawyer: l.id, ...(c.id.startsWith("bill:") ? { bill: c.bill } : { case: c.id }), remote: true }); if (!r.ok) return no(plain(r.error));
-    return { ok: true, said: `${l.name} has your case${r.price ? `, for ${F(r.price)}` : ", for free"}. Court: ${whenOf(R, r.case.court)}, or go now: it is under To do on your phone.` };
+    return { ok: true, said: `${l.name} has your case${r.price ? `, for ${F(r.price)}` : ", for free"}. Court: ${whenOf(R, r.case.court)}, or go now: it is under Legal on your phone.` };
   }
   if (act === "go") {
     if (!c.can.go) return no("There is no day in court for this one yet. Contest it, or get a lawyer.");
@@ -160,7 +160,7 @@ export function askCase(play, id, onLeave = null) {
   if (c.can.contest) options.push({ id: "contest", word: "Contest it", sub: c.cost.contest, run: does("contest") });
   if (c.can.pay) options.push({ id: "pay", word: `Pay ${F(c.owed)}`, sub: c.cost.pay, run: does("pay") });
   if (!options.length) options.push({ id: "ok", word: "OK", run: () => ({ ok: true }) });
-  const r = ask(play, { id: "law", title: c.court ? `Court: ${c.what}` : `Fine: ${c.what}`, lines: [...c.lines, "You can find this again on your phone, under To do."], options, leave: LATER, onLeave });
+  const r = ask(play, { id: "law", title: c.court ? `Court: ${c.what}` : `Fine: ${c.what}`, lines: [...c.lines, "You can find this again on your phone, under Legal."], options, leave: LATER, onLeave });
   if (r.ok) phoneAway(play);
   return r;
 }
@@ -204,7 +204,7 @@ export class LiveLegal {
     const first = !this.known; this.known ||= new Set();
     for (const c of all) {
       if (this.known.has(c.id)) continue; this.known.add(c.id);
-      if (!first && c.state === "fined") this.play.notify(`Fined ${this.play.R.fmt(c.owed)}. ${c.why || `${c.what}.`} Pay it, contest it or get a lawyer: To do, on your phone.`);
+      if (!first && c.state === "fined") this.play.notify(`Fined ${this.play.R.fmt(c.owed)}. ${c.why || `${c.what}.`} Pay it, contest it or get a lawyer: Legal, on your phone.`);
     }
   }
   step(ms, quiet) {

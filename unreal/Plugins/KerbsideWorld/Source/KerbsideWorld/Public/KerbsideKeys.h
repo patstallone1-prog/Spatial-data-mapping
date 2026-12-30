@@ -43,5 +43,6 @@ inline const FKerbsideKeyRow KerbsideKeyRows[] = {
     { TEXT("Fighting"), TEXT("Space (hold)"), TEXT("work a lock; Enter gives up"), TEXT("SpaceBar Enter") },
     { TEXT("Phone"), TEXT("T"), TEXT("take it out, put it away"), TEXT("T") },
     { TEXT("Phone"), TEXT("Click, wheel"), TEXT("press a button; scroll"), TEXT("LeftMouseButton MouseScrollUp MouseScrollDown") },
+    { TEXT("Phone"), TEXT("Letters"), TEXT("search in Maps; Enter takes the first, Esc stops"), TEXT("BackSpace SpaceBar Enter Escape") },
     { TEXT("Phone"), TEXT("Esc"), TEXT("put it away"), TEXT("Escape") },
 };

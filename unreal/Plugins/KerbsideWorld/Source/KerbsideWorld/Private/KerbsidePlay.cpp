@@ -290,7 +290,8 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
         if (bOld) Hints.Reset();
     }
     if (UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld())) Choices->Read(Obj(Play, TEXT("choice")), Obj(Play, TEXT("asks")));
-    ReadPhone(Obj(Play, TEXT("phone")));
+    ReadPhone(Obj(Play, TEXT("phone")), false, Obj(Play, TEXT("choice")).IsValid());
+    ReadWay(Obj(Play, TEXT("way")));
     ReadMail(Obj(Play, TEXT("mail")));
     for (const TSharedPtr<FJsonValue>& V : *Arr(Play, TEXT("sold"))) if (V.IsValid() && V->Type == EJson::String) Sold.Add(V->AsString());
     if (UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld())) Shop->Read(Obj(Play, TEXT("shopping")));
@@ -783,7 +784,7 @@ void AKerbsidePlay::LeaveCar()
     PC->Possess(Who);
     Left.Add(Car);
     // (Three cars left about the town at most: the one longest gone is towed.)
-    if (Left.Num() > 3) { if (AKerbsideCar* Old = Left[0].Get()) Old->Destroy(); Left.RemoveAt(0); }
+    if (Left.Num() > 3) { if (AKerbsideCar* Old = Left[0].Get()) { Act(TEXT("towed"), FString::Printf(TEXT("\"id\":%s"), *Quoted(Old->Id))); Old->Destroy(); } Left.RemoveAt(0); }   // (your own is stood there again by the city: own-cars.mjs)
     Act(TEXT("out"));
 }
 
@@ -874,19 +875,22 @@ void AKerbsidePlay::Tick(float DeltaSeconds)
 void AKerbsidePlay::EndPlay(const EEndPlayReason::Type Reason)
 {
     for (TPair<FString, FPlaying>& P : Steady) if (P.Value.Sound.IsValid()) P.Value.Sound->Stop();
+    DropTypist();
     Super::EndPlay(Reason);
 }
 
 // ---- on the screen -------------------------------------------------------------------------------
 
-bool AKerbsidePlay::CutToSquare(FVector2D& A, FVector2D& B, double Reach)
+bool AKerbsidePlay::CutToSquare(FVector2D& A, FVector2D& B, double Reach) { return CutToBox(A, B, FVector2D(Reach, Reach)); }
+
+bool AKerbsidePlay::CutToBox(FVector2D& A, FVector2D& B, const FVector2D& Half)
 {
     const FVector2D D = B - A;
     double From = 0.0, To = 1.0;
     for (int32 Axis = 0; Axis < 2; ++Axis)
     {
-        if (FMath::Abs(D[Axis]) < UE_DOUBLE_SMALL_NUMBER) { if (FMath::Abs(A[Axis]) > Reach) return false; continue; }
-        double In = (-Reach - A[Axis]) / D[Axis], Out = (Reach - A[Axis]) / D[Axis];
+        if (FMath::Abs(D[Axis]) < UE_DOUBLE_SMALL_NUMBER) { if (FMath::Abs(A[Axis]) > Half[Axis]) return false; continue; }
+        double In = (-Half[Axis] - A[Axis]) / D[Axis], Out = (Half[Axis] - A[Axis]) / D[Axis];
         if (In > Out) Swap(In, Out);
         From = FMath::Max(From, In); To = FMath::Min(To, Out);
     }
@@ -946,13 +950,14 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
         Hud->DrawRect(bSpent ? FLinearColor(.85f, .16f, .14f, .95f) : FLinearColor(.93f, .72f, .16f, .95f), X, Y, Wide * FMath::Clamp(Stamina / 100.f, 0.f, 1.f), 8.f);
     }
     float Y = 92.f;
-    for (const TPair<int32, FNote>& N : Notes)
+    // (With the phone out they are said on it: DrawPhone.)
+    if (!bPhone) for (const TPair<int32, FNote>& N : Notes)
     {
         const float Age = static_cast<float>(Now - N.Value.At);
         if (Age > 6.f) continue;
         Y += Boxed(N.Value.Text, Y, 1.05f, FLinearColor(1.f, 1.f, 1.f, FMath::Clamp(6.f - Age, 0.f, 1.f)), .5f);
     }
-    if (!bPhone && MomentKind.IsEmpty()) DrawMail(Canvas);
+    if (!bPhone && MomentKind.IsEmpty()) { DrawMail(Canvas); if (!IsAway()) DrawWay(Hud, Canvas); }
     const bool bCard = !MomentKind.IsEmpty();
     if (bCard)
     {

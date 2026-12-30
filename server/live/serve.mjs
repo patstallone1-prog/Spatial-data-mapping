@@ -71,10 +71,16 @@ export function playInUnreal(p) {
   const placed = (q) => ({ ...at(q), yaw: r1(yawToUe(q.yaw)) });
   return { ...p, you: { ...p.you, place: p.you.place ? placed(p.you.place) : null }, court: p.court ? at(p.court) : null,
     boxes: p.boxes.map((b) => ({ ...at(b), yaw: r1((-b.yaw * 180) / Math.PI), sx: r1(b.sx * 100), sy: r1(b.sz * 100), sz: r1(b.sy * 100) })),
-    ...(p.phone?.map ? { phone: { ...p.phone, map: { route: (p.phone.map.route || []).flatMap(([x, z]) => [Math.round(x * 100), Math.round(z * 100)]), reach: p.phone.map.reach * 100, lines: p.phone.map.lines.flatMap(([a, b, c, d, main]) => [a * 100, b * 100, c * 100, d * 100, main].map(Math.round)), pins: p.phone.map.pins.map(at) } } } : {}),
+    ...(p.phone?.map ? { phone: phoneInUnreal(p.phone) } : {}), ...(p.way ? { way: wayInUnreal(p.way) } : {}),
     ...(p.crime ? { crime: crimeInUnreal(p.crime) } : {}), ...(p.work ? { work: workInUnreal(p.work) } : {}),
     ...(p.asks ? { asks: asksInUnreal(p.asks) } : {}), sounds: { steady: p.sounds.steady.map(at), once: p.sounds.once.map(at) }, say: p.say.map(at) };
 }
+//: The phone's page with its map in cm, and the way it shows over the street (phone-maps.mjs Guide).
+export function phoneInUnreal(phone) {
+  const M = phone?.map; if (!M) return phone;
+  return { ...phone, map: { route: (M.route || []).flatMap(([x, z]) => [Math.round(x * 100), Math.round(z * 100)]), reach: M.reach * 100, lines: M.lines.flatMap(([a, b, c, d, main]) => [a * 100, b * 100, c * 100, d * 100, main].map(Math.round)), pins: M.pins.map((q) => ({ ...q, x: r1(q.x * 100), y: r1(q.z * 100), z: null })) } };
+}
+export const wayInUnreal = (w) => ({ ...w, x: r1(w.x * 100), y: r1(w.z * 100), z: null, tx: r1(w.tx * 100), ty: r1(w.tz * 100), tz: null });
 //: The work button in cm (play-work.mjs): a thing with no height of its own lies on the ground (``z`` null), ``up`` over it.
 export function workInUnreal(w) {
   const cm = (v) => r1(v * 100), at = (q) => (Number.isFinite(q.x) ? { x: cm(q.x), y: cm(q.z), z: Number.isFinite(q.y) ? cm(q.y) : null } : {});
@@ -139,7 +145,7 @@ export class LiveSidecar {
     this.hoops = new LiveHoops({ places: district.places, frame: frameOf(canon.projection), log: this.log });
     if (this.wantEconomy) this.economy = new LiveEconomy({ R, canon, state: this.state, now: this.now });
     this.voices = new LocalVoices(undefined, this.log);
-    this.city.play = new LivePlay({ R, live: this.city, voices: this.voices, log: this.log, self: () => this.record, home: () => this.homeSpot(), world: () => this.world, shops: (at) => this.economy?.shopsNear(at.x, at.z, 240, 8) || [],
+    this.city.play = new LivePlay({ R, live: this.city, voices: this.voices, log: this.log, self: () => this.record, home: () => this.homeSpot(), world: () => this.world, shops: (at) => this.economy?.shopsNear(at.x, at.z, 240, 8) || [], listings: () => this.homesListed(),
       send: async (command, args) => {
         if (!this.economy) return { ok: false, error: "the economy is off" };
         const out = await this.economy.command(command, args), r = out?.result || {};
@@ -181,6 +187,13 @@ export class LiveSidecar {
     const place = this.city.roster.places.get(id), at = place && outsideDoor(place.door ? this.city.city.doorOf(place) : place.front);
     return (this.homeOf = at ? { x: at.x, z: at.z, yaw: at.yaw, building: id, address: place.name || null } : null);
   }
+  //: The homes on the market this week that nobody has taken, as the server's own record has them (canon.mjs), in the part of the city that is here.
+  homesListed() {
+    const W = this.world; if (!W || !this.economy) return [];
+    const week = Math.floor(W.time.day / 7), here = this.city.roster.places;
+    if (this.listed?.week !== week) this.listed = { week, list: [...this.economy.canon.listings(week).values()].filter((l) => here.has(l.building) || here.has(String(l.building))) };
+    return this.listed.list.filter((l) => !W.market?.taken?.has(l.home));
+  }
   async refreshWallet() {
     try {
       // (A home from the first moment, near where the city opens: they start outside its door.)
@@ -208,7 +221,7 @@ export class LiveSidecar {
       return { status: 200, body: { ok: true } };
     }
     if (typeof body.act === "string") {
-      try { return { status: 200, body: await this.city.play.act(actFrom(body)) }; } catch (error) { return { status: 500, body: { ok: false, error: error.message } }; }
+      try { const out = await this.city.play.act(actFrom(body)); return { status: 200, body: out?.phone ? { ...out, phone: phoneInUnreal(out.phone) } : out }; } catch (error) { return { status: 500, body: { ok: false, error: error.message } }; }
     }
     if (!this.economy) return { status: 404, body: { ok: false, error: "the economy is off (KERBSIDE_LIVE_ECONOMY=off)" } };
     if (body.op === "wallet") { await this.refreshWallet(); return { status: 200, body: { ok: true, wallet: this.wallet } }; }

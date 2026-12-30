@@ -10,7 +10,7 @@ import { loadCity } from "../server/city/http.mjs";
 import { loadDistrict } from "../server/live/district.mjs";
 import { LiveEconomy } from "../server/live/economy.mjs";
 import { askCase, casesOf, lawAct } from "../server/live/legal.mjs";
-import { messagesOf, phoneOf } from "../server/live/phone.mjs";
+import { messagesOf, phoneOf, press } from "../server/live/phone.mjs";
 import { LivePlay } from "../server/live/play.mjs";
 import { LiveCity } from "../server/live/sim.mjs";
 
@@ -49,7 +49,7 @@ test("a crash you caused: said in plain words, its message gives every answer, a
   const [k] = casesOf(c.P); assert.equal(k.state, "fined"); assert.equal(k.owed, 23_800); assert.equal(k.what, "Unsafe driving"); assert.match(k.why, /faster one/); assert.equal(k.court, null);
   assert.deepEqual(k.can, { pay: true, contest: true, hire: true, go: false });
   assert.deepEqual(c.message().buttons.map((b) => b.word), ["Get a lawyer", "Contest it", "Pay ₡238.00"]);
-  assert.equal(phoneOf({ app: "todo" }, { R, world: c.seen.world, player: c.seen.player, now: c.seen.world.now, at: c.P.at }).rows[0].id, `law|ask|${k.id}`, "the to-do line opens it");
+  { const o = { R, world: c.seen.world, player: c.seen.player, now: c.seen.world.now, at: c.P.at, places: new Map() }, line = phoneOf({ app: "todo" }, o).rows[0]; assert.equal(line.id, `go|legal|case|${encodeURIComponent(k.id)}`); const page = phoneOf(press({ app: "todo" }, line.id, o).s, o); assert.equal(page.title, "Your case", "the to-do line opens it"); assert.ok(page.buttons.some((b) => b.id === `law|contest|${k.id}`)); }
   const had = c.purse().card, r = await lawAct(c.P, "pay", k.id); assert.ok(r.ok, r.error); assert.match(r.said, /closed/);
   assert.equal(c.purse().card, had - 23_800); await c.wait(HOUR); assert.deepEqual(casesOf(c.P).filter((q) => q.id === k.id), []);
   assert.equal((await lawAct(c.P, "pay", k.id)).ok, false);
@@ -100,7 +100,7 @@ test("the pop-up waits for a quiet moment, comes back when it was cut off, and L
   const c = await you(); await battery(c); const P = c.P, [k] = casesOf(P);
   c.live.player.driving = true; c.step(25); assert.ok(!P.choices.is("law"), "not at the wheel");
   c.live.player.driving = false; c.step(25); assert.ok(P.choices.is("law"), "at the next quiet moment");
-  const up = P.choices.snapshot(); assert.match(up.title, /Court: Battery/); assert.deepEqual(up.options.map((o) => o.id), ["go", "hire", "pay"]); assert.equal(up.leave, "Later"); assert.match(up.lines.at(-1), /To do/);
+  const up = P.choices.snapshot(); assert.match(up.title, /Court: Battery/); assert.deepEqual(up.options.map((o) => o.id), ["go", "hire", "pay"]); assert.equal(up.leave, "Later"); assert.match(up.lines.at(-1), /Legal/);
   assert.ok(up.options.every((o) => o.sub), "what each costs or risks");
   P.card("card", "Something bigger", [], [{ id: "ok", word: "OK" }]); c.step(2); assert.ok(!P.choices.open); await P.pick("ok"); c.step(25); assert.ok(P.choices.is("law"), "cut off: asked again");
   await P.act({ act: "choose", id: "leave", n: P.choices.snapshot().n }); c.step(60); assert.ok(!P.choices.open, "Later is Later");
