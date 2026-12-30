@@ -59,6 +59,7 @@ def test_the_bay_is_drawn_by_the_zone_laid_for_it(monkeypatch):
     w.unreal.WaterBodyOcean, w.unreal.KerbsideWaterWaves, w.unreal.Vector2D = object, Lib, lambda x, y: (x, y)
     monkeypatch.setattr(w, "_body", lambda *a: "bay")
     monkeypatch.setattr(w.Water, "_chop", lambda self, actor: True)
+    monkeypatch.setattr(w.Water, "_look", lambda self, actor: None)
     water = w.Water.__new__(w.Water)
     water.counts = {"oceans": 0}
     assert water.lay_bay(None, -0.022, "the new zone") == "bay" and said["zone"] == "the new zone"
@@ -68,3 +69,12 @@ def test_the_bay_is_drawn_by_the_zone_laid_for_it(monkeypatch):
     said.update(takes=True, covers=False)
     with pytest.raises(RuntimeError, match="does not lie over"):
         water.lay_bay(None, -0.022, "the new zone")
+
+
+def test_the_bay_lies_calm(monkeypatch):
+    """The owner found 9 cm waves "very choppy" (29 December 2026): low, long and gentle, whatever else changes."""
+    w = _setup(monkeypatch)
+    c = w.CHOP
+    assert c["max_amplitude"] <= 4 and c["min_wavelength"] >= 250 and c["max_wavelength"] >= 1500
+    assert max(c["small_wave_steepness"], c["large_wave_steepness"]) <= 0.2
+    assert all(w.BAY_LOOK[k] <= 0.15 for k in w.BAY_LOOK if "Normal Strength" in k)
