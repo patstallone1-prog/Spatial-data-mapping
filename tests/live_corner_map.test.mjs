@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { GROWS, HALF_M, thinned } from "../server/live/corner-map.mjs";
+import { GROWS, HALF_M } from "../server/live/corner-map.mjs";
+import { thinned } from "../server/live/way-words.mjs";
 import { SIGHTS, chooseMarks, steady } from "../server/live/landmarks.mjs";
 import { trimmed } from "../server/live/phone-maps.mjs";
 import { phoneOf, press } from "../server/live/phone.mjs";

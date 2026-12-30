@@ -9,6 +9,7 @@ import { shortName } from "../../docs/city/phone/map-layers.mjs";
 import { minutesText, routeOptions, streetRoute } from "../../docs/city/phone/routes.mjs";
 import { sightOf } from "./landmarks.mjs";
 import { address, addressOf, away, clip, doorOf, far, kindOf, link, money, pic, opens, placeLabel, searchPlaces, shopsNear } from "./phone-parts.mjs";
+import { cornersOf, nextOf, roundWords } from "./way-words.mjs";
 
 //: How far the map reaches from you (m): nearer, as it opens, further.
 export const REACHES = [130, 260, 520, 1000];
@@ -148,14 +149,20 @@ function wayPage(s, o, to) {
 // ---- the way there, over the street ------------------------------------------------------------------
 
 //: A way that begins on past you to the next corner and comes back by where you stand, begins where you stand (and ends so too):
-//: the streets' route goes from corner to corner, and on the map that was a blue piece behind you, and "turn sharp left now".
-export function trimmed(pts, names = [], beside = 9) {
-  const P = [...pts], N = [...names], near = (q, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz, t = L2 > 0 ? ((q[0] - a[0]) * dx + (q[1] - a[1]) * dz) / L2 : -1; return t > 0 && t < 1 && Math.hypot(q[0] - a[0] - dx * t, q[1] - a[1] - dz * t) < beside; };
-  //: How many corners lie before the piece that goes by ``q``, within the first few.
-  const past = (q, L) => { let n = 0; for (let k = 1; k + 1 < L.length && k <= 6; k += 1) if (near(q, L[k], L[k + 1])) n = k; return n; };
-  const a = past(P[0], P); if (a) { P.splice(1, a); N.splice(0, a); }
-  const b = past(P[P.length - 1], [...P].reverse()); if (b) { P.splice(P.length - 1 - b, b); N.splice(N.length - b, b); }
-  return { pts: P, names: N };
+//: the streets' route goes from corner to corner, and on the map that was a blue piece behind you. From you it goes straight
+//: over to the way, ``beside`` metres at most: from a walk to the middle of its street.
+export function trimmed(pts, names = [], beside = 18) {
+  const foot = (q, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz, t = L2 > 0 ? ((q[0] - a[0]) * dx + (q[1] - a[1]) * dz) / L2 : -1, p = [a[0] + dx * t, a[1] + dz * t]; return t > 0 && t < 1 && Math.hypot(q[0] - p[0], q[1] - p[1]) < beside ? p : null; };
+  //: ``L`` from its first point straight onto the last of its first pieces that goes by it.
+  const cut = (L, N) => {
+    let n = 0, p = null; for (let k = 1; k + 1 < L.length && k <= 6; k += 1) { const f = foot(L[0], L[k], L[k + 1]); if (f) { n = k; p = f; } }
+    if (!n) return [L, N];
+    const by = Math.hypot(p[0] - L[0][0], p[1] - L[0][1]) > 3 ? [p] : [];
+    return [[L[0], ...by, ...L.slice(n + 1)], N.length ? [...(by.length ? [null] : []), ...N.slice(n)] : N];
+  };
+  let [P, N] = cut([...pts], [...names]);
+  [P, N] = cut(P.reverse(), N.reverse());
+  return { pts: P.reverse(), names: N.reverse() };
 }
 //: The guide to a spot: planned once, followed at every step, planned again when you have left it.
 export class Guide {
@@ -169,7 +176,7 @@ export class Guide {
     const P = this.play, at = P.focus(), S = P.live?.streets, drive = P.car.active; this.drove = drive; this.at = P.now();
     let r = null; try { r = streetRoute(S, { x: at.x, z: at.z }, this.goal, drive ? "drive" : "walk"); } catch { /* straight there */ }
     const pts = r?.pts || [[at.x, at.z], [this.goal.x, this.goal.z]], way = trimmed(pts, r ? namesFor(S, r.route, pts) : []);
-    this.plan = guidePlan(way.pts, way.names); this.piece = 0; this.faced = false;
+    this.plan = guidePlan(way.pts, way.names); this.corners = cornersOf(this.plan); this.piece = 0; this.faced = false; this.most = 0;
   }
   //: {name, words, left, turn, x, z (where to head for now), tx, tz (the place itself), icon, tint}, or null.
   told() {
@@ -180,12 +187,12 @@ export class Guide {
     let q = guideStep(this.plan, at.x, at.z, this.piece);
     if (q.lost && now - this.at > 4000) { this.replan(); q = guideStep(this.plan, at.x, at.z, 0); }
     this.piece = q.i; this.leftM = Math.max(q.left, Math.hypot(at.x - g.x, at.z - g.z));
-    // It sets off behind you: said until you have once faced along it, not at every look over your shoulder.
-    const a = this.plan.pts[q.i], b = this.plan.pts[q.i + 1], yaw = at.yaw || 0;
-    if (!this.faced && a && b) this.faced = -Math.sin(yaw) * (b[0] - a[0]) - Math.cos(yaw) * (b[1] - a[1]) > -0.5 * Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const about = !this.faced && !q.lost && !q.arrived;
-    const next = q.next && q.toNext < 400 ? this.plan.pts[q.next.k] : null, last = this.plan.pts[this.plan.pts.length - 1];
-    return { name: clip(g.name, 40), words: about ? "Turn round" : guideWords(q.arrived ? { ...q, arrived: false, next: null } : q, { short: shortName }), left: far(this.leftM), turn: q.lost || about ? "back" : next && q.toNext < 60 ? q.next.dir : "on",
+    // Gone back along it, it is as at the start: said again which way it goes.
+    this.most = Math.max(this.most, q.along); if (q.along < this.most - 15) { this.most = q.along; this.faced = false; }
+    // (The words out of the line that is drawn, and at a corner from the way you face: way-words.mjs.)
+    const w = q.lost ? { next: null, turn: null } : nextOf(this.plan, this.corners, { along: q.along, piece: q.i, yaw: at.yaw || 0, car: P.car.active, faced: this.faced }); if (!q.lost) this.faced = w.faced;
+    const say = { ...q, arrived: false, next: w.next, toNext: w.toNext }, next = w.next?.k && w.toNext < 400 ? this.plan.pts[w.next.k] : null, last = this.plan.pts[this.plan.pts.length - 1];
+    return { name: clip(g.name, 40), words: w.next?.dir === "round" && w.toNext < 400 ? roundWords(w.toNext) : guideWords(say, { short: shortName }), left: far(this.leftM), turn: q.lost ? "back" : w.next && w.toNext < 60 ? (w.next.dir === "round" ? "back" : w.next.dir) : "on",
       x: (next || last)[0], z: (next || last)[1], tx: g.x, tz: g.z, ...g.icon };
   }
 }

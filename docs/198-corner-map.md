@@ -31,15 +31,21 @@ as "Show me the way" on the phone does, so the map shows what the phone was aske
 Maps draws that same line now (`Guide.ahead`) on its first page and on the place's own; it drew one worked out beside it.
 The words at the head of the screen ("Turn right onto ...") are shown in a car too: they were on foot only.
 
-The line used to begin at the next corner even when the way went back past you ("Turn sharp left now", and a blue piece
-behind you). It begins where you are (`trimmed`), and ends where the place is.
-When it sets off behind you the words are "Turn round", until you have once faced along it.
+The line begins where you are and ends where the place is (`trimmed`), not at the next corner behind you.
+
+**The words are the drawn line's** (`server/live/way-words.mjs`). They said "Turn sharp left now" for a home ahead on the right:
+the few metres from the walk down to the street counted as the way you came. Now those metres have no turn of their own; far
+from a corner its side is the line's own bend, and at a corner, or until you have once faced along the way, it is the side on
+which the line goes on from the way you face. Small jogs, and the last ten metres to a door, are no turns; a way that comes back
+beside itself is "Turn round". `tests/live_way_words.test.mjs` compares words and arrow with the drawn line at random starts,
+facings and goals in the real city, on foot and in a car, and all the way along some of them.
 
 ## Where things are
 
 | File | What |
 |---|---|
 | `server/live/corner-map.mjs` | the marks, the choice, which streets and which way, in what numbers |
+| `server/live/way-words.mjs` | the next turn, out of the drawn line |
 | `server/live/landmarks.mjs` | the sights by the game's own names, and `chooseMarks`: which three, held on to |
 | `KerbsideCornerMap.h/.cpp` | the picture, the mouse on it, its size |
 | `KerbsideMapPicture.h/.cpp` | how a map is drawn: streets, way, pins, names. The phone's Maps uses it too |
