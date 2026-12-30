@@ -7,7 +7,6 @@
 #include "UObject/ICookInfo.h"
 #include "CookOnTheSide/CookOnTheFlyServer.h"
 #include "Misc/CommandLine.h"
-#include "Misc/DelayedAutoRegister.h"
 #include "Misc/Parse.h"
 #include "UObject/UObjectIterator.h"
 
@@ -38,6 +37,7 @@ void Calm(UE::Cook::ICookInfo&)
     }
 }
 
-FDelayedAutoRegisterHelper GCalmCook(EDelayedRegisterRunPhase::EndOfEngineInit, [] { if (IsRunningCookCommandlet()) UE::Cook::FDelegates::CookStarted.AddStatic(&Calm); });
+// (As the module is loaded: the packer runs and ends before the engine calls itself ready.)
+const FDelegateHandle GCalmCook = UE::Cook::FDelegates::CookStarted.AddStatic(&Calm);
 }
 #endif
