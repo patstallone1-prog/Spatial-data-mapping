@@ -89,8 +89,7 @@ test("nobody known waits in a tree: each stands clear of every recorded one, out
 });
 
 // ---- the play test of 29 December 2026: who talks to you, whose voice you have, that a talk holds ----
-const { alongRoute } = await import("../docs/city/people.mjs"), { UNASKED, DID } = await import("../docs/city/street-manners.mjs"), { asksOf, talkTo, whoIsNear } = await import("../server/live/play-talk.mjs"), { playerSex } = await import("../server/live/voices.mjs"), { playerVoice, setVoices } = await import("../docs/city/npc-script.mjs");
-const fs = await import("node:fs"), script = JSON.parse(fs.readFileSync(new URL("../docs/city/npc-script.json", import.meta.url))), kindOf = (id) => Object.keys(script.react).find((k) => script.react[k].some((l) => l.id === id));
+const { alongRoute } = await import("../docs/city/people.mjs"), { UNASKED, DID, PASSING } = await import("../docs/city/street-manners.mjs"), { wordsIn } = await import("../docs/city/npc-script.mjs"), { asksOf, talkTo, whoIsNear } = await import("../server/live/play-talk.mjs"), { playerSex } = await import("../server/live/voices.mjs"), { playerVoice, setVoices } = await import("../docs/city/npc-script.mjs");
 //: The same city with the bar's clock the game's own; ``hz``: steps a second. In the afternoon, when the streets are full (the game's
 //: clock is up to an hour off from week to week, and just after midnight nobody at all is out).
 const AFTERNOON = 42;
@@ -101,13 +100,13 @@ async function clocked(fn, { hz = 5, fence = "fence:park" } = {}) {
 }
 //: What was said to you unasked, for nothing you did, and what you did to them, over ``minutes``. ``move(t)`` puts you somewhere.
 async function heardIn(c, minutes, move) {
-  const B = c.play.bar, seen = new Set(B.state.recent), out = { talks: 0, remarks: [], did: [], beside_s: 0, busy: null }; let was = null, top = 0;
+  const B = c.play.bar, seen = new Set(B.state.phrases), out = { talks: 0, remarks: [], did: [], passed: [], said: [], beside_s: 0, busy: null }; let was = null, top = 0;
   for (let k = 0; k < minutes * 300; k += 1) {
     move(k / 5); await c.go();
     //: How long somebody was beside you, and where the most were: an empty street would prove nothing.
     const by = c.play.people.filter((p) => p.person && !p.extra && (p.person.age ?? 0) > 18 && Math.hypot(p.x - c.play.at.x, p.z - c.play.at.z) < 8).length; if (by) out.beside_s += 0.2; if (by > top) { top = by; out.busy = { x: c.play.at.x, z: c.play.at.z }; }
     if (B.talkingTo && B.talkingTo !== was) out.talks += 1; was = B.talkingTo; if (was && B.state.list?.length) { B.end(); was = null; }
-    for (const id of B.state.recent) if (!seen.has(id)) { seen.add(id); const kind = kindOf(id); if (kind) (DID.has(kind) ? out.did : out.remarks).push(kind); }
+    for (const q of B.state.phrases) if (!seen.has(q)) { seen.add(q); out.said.push(q.text); (PASSING.has(q.kind) ? out.passed : DID.has(q.kind) ? out.did : out.remarks).push(q.kind); }
   }
   return out;
 }
@@ -121,7 +120,7 @@ test("walking and standing in the real streets: at most a word or two unasked", 
     assert.ok(walked.beside_s > MINUTES * 6, `people beside you for only ${walked.beside_s.toFixed(0)} s`); const spot = walked.busy;
     const stood = await heardIn(c, MINUTES, () => c.to(spot.x, spot.z, 0)), most = Math.ceil(MINUTES * 60 / UNASKED.unreal.between_s);
     if (process.env.SHOW) console.log(JSON.stringify({ walked, stood }));
-    assert.ok(stood.beside_s > MINUTES * 6, `people beside you for only ${stood.beside_s.toFixed(0)} s`); assert.equal(walked.talks, 0, "nobody starts a talk with somebody who walks by"); assert.ok(walked.remarks.length <= most, walked.remarks.join()); assert.ok(stood.talks + stood.remarks.length <= most, JSON.stringify(stood));
+    assert.ok(stood.beside_s > MINUTES * 6, `people beside you for only ${stood.beside_s.toFixed(0)} s`); assert.equal(walked.talks, 0, "nobody starts a talk with somebody who walks by"); assert.ok(walked.remarks.length <= most, walked.remarks.join()); assert.ok(walked.passed.length <= MINUTES * 60 / UNASKED.unreal.passing_s / 2, walked.passed.join()); for (const text of [...walked.said, ...stood.said]) assert.ok(wordsIn(text) <= 4, text); assert.ok(stood.talks + stood.remarks.length <= most, JSON.stringify(stood));
   });
 });
 test("the one you talk with stays where they are for all of it, whatever their day has them do, and answers each time; then goes on, on foot", async () => {

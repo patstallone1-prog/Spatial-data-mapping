@@ -1,5 +1,5 @@
 // A conversation with one of the city's people, picked and not typed (docs/163, docs/179 section 10): the
-// player has up to six choices, each named by what they DO ("Ask price", "Insult", "Attack"), politest first
+// player has up to three choices and a way out (three.mjs: the ones somebody would really say here), each named by what they DO ("Ask price", "Insult", "Attack"), politest first
 // (npc-script.mjs byTone, the one place they are put in order). Their character says a whole line, the other
 // answers from the people's script. No model is asked, on any path. Pure (tests/city_talk_run.test.mjs).
 //
@@ -8,7 +8,9 @@
 // A choice may be a deed (``does``): ``can(does)`` says whether it can really be done here, and it is not
 // offered where it cannot. What a pick gives back: {said, line, ends, deed, fallout, favour}.
 import { FAVOURS, favourLine } from "./npc-favours.mjs";
-import { MOST, answerChoice, answerTalk, byTone, choicesFor, fewest, firstOf, fitting, openTalk, phoneCall, react, reactKinds, serviceSay, temperOf } from "./npc-script.mjs";
+import { hash32 } from "./people.mjs";
+import { answerChoice, answerTalk, byTone, choicesFor, firstOf, fitting, openTalk, phoneCall, react, reactKinds, serviceSay, subjectFor, temperOf } from "./npc-script.mjs";
+import { QUIET, Three, isOut } from "./three.mjs";
 
 //: Asking a hand: the choice's name, its tone, and what your character says.
 export const ASKS = [["carry", "Carry this", 1, "Grab the other end of this."], ["wait", "Wait here", 2, "Stay here a minute. Don't wander off."], ["come", "Come along", 2, "Come with me. It'll take a minute."],
@@ -16,10 +18,12 @@ export const ASKS = [["carry", "Carry this", 1, "Grab the other end of this."], 
 //: How someone in a role speaks first, where the part has its own words: [who, what].
 const FIRST = { banker: ["banker", "greet"], doctor: ["doctor", "exam"], reception: ["reception", "checkin"], police: ["police", "stop"], clerk: ["clerk", "window"] };
 //: Always there for the asking, whoever draws it: words only, or the conversation's own.
-const OWN = new Set(["go", "chat"]), YOU = { id: "!you" };
+const OWN = new Set(["go", "chat", "quiet"]), YOU = { id: "!you" };
 
 //: What an insult or a threat does to them, by their temper. "swing": they hit you; "run"; "call": the police;
 //: "leave": they turn their back on you and go; "stand": they give it back. (An officer has thicker skin; a guard calls it in.)
+//: Whom you cannot walk away from: there the way out is to say nothing.
+const HELD = new Set(["chased", "arrested", "stopped", "driver", "crash", "doctor", "medic"]);
 const FALLOUT = {
   insult: { hothead: "swing", joker: "stand", nervous: "leave", cold: "leave", chatty: "stand" },
   threaten: { hothead: "swing", joker: "call", nervous: "run", cold: "call", chatty: "call" },
@@ -46,7 +50,7 @@ export class Conversation {
   //: ``set``: which choices they have, where it is not who they are but how it stands ("hurt", "stopped");
   //: ``can(deed)``: whether it can really be done just now.
   constructor({ who, ctx = {}, favours = false, call = null, opening = null, set = null, can = () => false }) {
-    Object.assign(this, { who, ctx, favours, call, set: set || setOf(who), can, log: [], talk: null, turn: 0, menu: null, terms: null, over: false, busy: false, heat: 0, offers: null, recent: [...(ctx.recent || [])] });
+    Object.assign(this, { who, ctx, favours, call, set: set || setOf(who), can, log: [], talk: null, turn: 0, menu: null, terms: null, over: false, busy: false, heat: 0, offers: null, narrow: new Three(), recent: [...(ctx.recent || [])] });
     if (opening) this.hear({ id: null, text: opening });
   }
   context(more = {}) { return { person: this.who, weather: this.ctx.weather, hour: this.ctx.hour, seed: this.ctx.seed ?? 0, turn: this.turn, recent: this.recent, slots: this.ctx.slots, ...more }; }
@@ -72,30 +76,38 @@ export class Conversation {
   //: What can be done with whoever they are, settled once and kept till something is picked.
   own() {
     const flags = { heat: this.heat > 0, wronged: this.heat > 0 }, key = `${this.turn}|${this.log.length}|${this.heat}`;
-    if (this.offers?.key !== key) this.offers = { key, all: choicesFor(this.set, this.who, this.context({ turn: this.turn + this.log.length }), { can: () => true, flags }) };
+    if (this.offers?.key !== key) {
+      const ctx = this.context({ turn: this.turn + this.log.length }), about = this.set === "street" ? subjectFor(this.who, ctx) : null;
+      this.offers = { key, all: choicesFor(this.set, this.who, ctx, { can: () => true, flags }).map((o) => (about && o.does === "chat" ? { ...o, id: `chat:${about.topic}`, word: about.word } : o)) };
+    }
     return this.offers.all.filter((o) => !o.does || OWN.has(o.does) || (o.does === "help" ? this.favours : ["insult"].includes(o.does) || this.can(o.does)));
   }
-  //: What you can do now: [{id, word, tone, say}], politest first, six at the most.
-  options() {
+  //: All that could be said or done now: [{id, word, tone, say, does}]. ``options`` offers three of it.
+  all() {
     if (this.over || this.busy) return [];
-    if (this.menu === "help") return byTone([...ASKS.map(([kind, word, tone, say]) => ({ id: `ask:${kind}`, word, tone, say })), { id: "back", word: "Never mind", tone: 3, say: "" }]);
-    if (this.terms) return byTone([{ id: "pay", word: `Pay ${this.terms.label}`, tone: 1, say: `${this.terms.label}. Take it or leave it.` }, { id: "nevermind", word: "Refuse", tone: 3, say: "Forget it. I'll do it myself." }]);
-    const mine = this.talk && !this.talk.ends ? this.talk.hints.filter((h) => !h.does || this.can(h.does)) : [];
-    if (this.call) return mine.slice(0, MOST);
-    const talking = mine.length > 0, words = new Set(mine.map((h) => h.word.toLowerCase())), out = [...mine], has = (t) => out.some((o) => o.tone === t);
-    const add = (o) => { if (out.length < MOST && !words.has(o.word.toLowerCase())) { words.add(o.word.toLowerCase()); out.push(o); } };
-    const own = this.own();
-    if (talking) {
-      // (In the middle of something: its own choices, and with them a way to be kind and a way not to be.)
-      for (const o of own.filter((q) => q.tone === 5).sort((a, b) => (a.does === "attack" ? 1 : 0) - (b.does === "attack" ? 1 : 0)).slice(-1)) add(o);
-      if (!has(1)) for (const o of own.filter((q) => q.tone === 1).slice(0, 1)) add(o);
-      if (this.heat) for (const o of own.filter((q) => q.does === "threaten")) add(o);
-      if (!has(4)) for (const o of own.filter((q) => q.tone === 4).slice(0, 1)) add(o);
-    } else for (const o of own) add(o);
+    if (this.menu === "help") {
+      // (Five things to ask of somebody: two at a time and "Something else", the likeliest for these two first.)
+      const by = [...ASKS].sort((a, b) => hash32(String(this.ctx.seed ?? 0), this.who.id, a[0]) - hash32(String(this.ctx.seed ?? 0), this.who.id, b[0])).map(([kind, word, tone, say]) => ({ id: `ask:${kind}`, word, tone, say }));
+      return [...(this.page ? by.slice(2) : [...by.slice(0, 2), { id: "more", word: "Something else", tone: 3, say: "" }]), { id: "back", word: "Never mind", tone: 3, say: "" }];
+    }
+    if (this.terms) return [{ id: "pay", word: `Pay ${this.terms.label}`, tone: 1, say: `${this.terms.label}. Take it or leave it.` }, { id: "nevermind", word: "Refuse", tone: 3, say: "Forget it. I'll do it myself." }];
+    const mine = (this.talk && !this.talk.ends ? this.talk.hints.filter((h) => !h.does || this.can(h.does)) : []).map((h) => ({ ...h, fits: 2 }));
+    if (this.call) return mine;
+    const words = new Set(mine.map((h) => h.word.toLowerCase())), out = [...mine], own = this.own();
+    // (In the middle of something it is that you answer; what is done with anybody comes in only once there are hard words, with a weapon
+    // out, or where there is nothing civil to answer.)
+    const bare = !mine.some((h) => !isOut(h) && h.tone < 4);
+    for (const o of own) if ((bare || o.does === "rob" || (this.heat && (o.tone >= 4 || o.if))) && !words.has(o.word.toLowerCase())) { words.add(o.word.toLowerCase()); out.push(o); }
     if (!out.length) out.push({ id: "chat", word: "Small talk", tone: 2, say: "", does: "chat" });
     // (A child, and whoever has no list of their own: there is always a way to go.)
-    if (!out.some((o) => o.does === "go" || o.id === "leave") && !["chased", "arrested", "stopped", "driver", "crash", "doctor", "medic"].includes(this.set)) out.push({ id: "go", word: "Leave", tone: 3, say: "I'm done. Later.", does: "go" });
-    return byTone(fewest(out));
+    if (!out.some(isOut)) out.push(HELD.has(this.set) ? { ...QUIET } : { id: "go", word: "Leave", tone: 3, say: "I'm done. Later.", does: "go" });
+    return out;
+  }
+  //: What you can do now: three at the most and a way out, politest first (three.mjs). ``only``: of those it lets through.
+  options(only = null) {
+    const all = this.all(), c = this.who, s = { set: this.call ? "call" : this.set, seed: `${this.ctx.seed ?? 0}|${c.id}`, turn: this.turn, heat: this.heat, mood: c.mood, hour: this.ctx.hour, again: this.ctx.again, topic: this.talk?.state?.topic };
+    if (only) return byTone(new Three().of("", all.filter(only), s));
+    return byTone(this.menu || this.terms ? all : this.narrow.of(`${this.turn}|${this.log.length}|${this.heat}`, all, { ...s, turn: this.log.filter((l) => l.from === "me").length }));
   }
   //: Your line for one of them, as it will be said if it is picked (its recording can be fetched before), or null.
   saidFor(id) {
@@ -106,10 +118,14 @@ export class Conversation {
   //: is over; what is really done (``deed``) as you say yours; what comes of it (``fallout``) as they say theirs;
   //: and a hand asked for ({kind, offer}) that the world decides: then ``decided``.
   pick(id) {
-    const opt = this.options().find((o) => o.id === id);
+    // (Offered a moment ago under another subject: it is still that one.)
+    const all = this.all(), opt = all.find((o) => o.id === id) || (String(id).startsWith("chat:") ? all.filter((o) => o.does === "chat").map((o) => ({ ...o, id }))[0] : null);
     if (!opt) return null;
     const none = { said: null, line: null, ends: false };
-    if (id === "back") { this.menu = null; return none; }
+    if (id === "back") { this.menu = null; this.page = 0; return none; }
+    if (id === "more") { this.page = 1; return none; }
+    if (id === "quiet") { this.over = true; return { ...none, ends: true, quiet: true }; }
+    this.narrow.picked(id);
     // (Whatever you say is said in a line that is recorded, where there is one; and it is always answered.)
     if (id === "nevermind") { const said = this.say(fitting("refuse", YOU, this.context()) || { text: opt.say }); this.terms = null; return { said, line: this.hear(fitting("shrug", this.who, this.context())), ends: false }; }
     if (id === "pay") { const { kind, pay } = this.terms; this.terms = null; this.busy = true; return { said: this.say(fitting("take", YOU, this.context()) || { text: opt.say }), line: null, ends: false, favour: { kind, offer: pay } }; }
@@ -124,8 +140,8 @@ export class Conversation {
   //: One of the choices that are there whatever you talk of.
   does(opt) {
     const none = { said: null, line: null, ends: false };
-    if (opt.does === "help") { this.menu = "help"; return none; }
-    if (opt.does === "chat") { const said = opt.say ? this.say(opt.said || { text: opt.say }) : null; return { ...none, said, line: this.begin() }; }
+    if (opt.does === "help") { this.menu = "help"; this.page = 0; return none; }
+    if (opt.does === "chat") { const said = opt.say ? this.say(opt.said || { text: opt.say }) : null; return { ...none, said, line: this.begin(opt.id.startsWith("chat:") ? opt.id.slice(5) : null) }; }
     if (opt.does === "go" && !opt.said) { this.over = true; return { said: this.say(fitting("bye", YOU, this.context()) || { text: opt.say || "I'm done. Later." }), line: this.hear(fitting("shrug", this.who, this.context())), ends: true }; }
     const said = this.say(opt.said), line = this.hear(answerChoice(this.set, opt.id, opt.said, this.who, this.context({ turn: this.turn + this.log.length })));
     const fallout = falloutOf(opt.does, this.who, this.set);

@@ -41,7 +41,7 @@ test("a blow, a swing, a shove, a car, a shot, a crash: cut and cried out within
   for (const [kind, want] of [["punch", "punched"], ["swing", "fist"], ["shove", "shove"], ["shot", "shot"], ["crash", "crash"]]) {
     const c = await street(); assert.ok(c.bar.start(c.people[0], "work")); c.run(0.6);
     const at = c.t; c.bar.did(kind, { id: kind === "crash" ? null : "lee", x: 0, z: -1.4 }); c.run(0.1);
-    const next = cutIn(c, "lee", at, kind); assert.ok(script.react[want].some((l) => l.id === next.id), `${kind}: ${next.id}`);
+    const next = cutIn(c, "lee", at, kind); assert.equal(c.bar.state.phrases.at(-1).kind, want); assert.equal(c.bar.state.phrases.at(-1).line, next.id, kind);
     assert.equal(c.bar.talkingTo, null, "and that is the end of the talk"); assert.equal(c.shown.hints.length, 0);
   }
 });
@@ -60,8 +60,8 @@ test("a choice by its number: off the screen in the same frame, not back till th
   assert.equal(c.bar.pickNth(6 + 3), false);
 });
 test("Attack is done as you say it, an insult's answer comes with what it costs you", async () => {
-  const a = await street(); a.bar.start(a.people[0], "ticket"); a.run(2.8); const at = a.t; a.bar.pickNth(a.word("Attack")); assert.deepEqual(a.done, [["attack", at]]); assert.equal(a.shown.hints.length, 0);
-  const b = await street({ temper: "hothead" }); b.bar.start(b.people[0], "ticket"); b.bar.state.conv.talk = null; b.run(2.8); b.bar.pickNth(b.word("Insult")); assert.deepEqual(b.done, []); b.run(4.6);
+  const a = await street(); a.bar.start(a.people[0], "ticket"); a.run(2.8); a.bar.state.conv.heat = 1; a.run(0.1); const at = a.t; a.bar.pick(a.bar.state.conv.all().find((q) => q.word === "Attack").id); assert.deepEqual(a.done, [["attack", at]]); assert.equal(a.shown.hints.length, 0);
+  const b = await street({ temper: "hothead" }); b.bar.start(b.people[0], "ticket"); b.bar.state.conv.talk = null; b.run(2.8); b.bar.pick(b.bar.state.conv.all().find((q) => q.word === "Insult").id); assert.deepEqual(b.done, []); b.run(4.6);
   assert.deepEqual(b.done.map((q) => q[0]), ["swing"]); const answer = b.by("lee").at(-1); assert.ok(b.done[0][1] - answer.t <= SOON);
 });
 test("a robbery's words and an officer's cut in on whatever they were saying", async () => {
@@ -78,9 +78,11 @@ test("a line whose moment has gone is dropped, not said late; what goes with it 
 });
 test("stopped by an officer, chased, in handcuffs: what you can say, for as long as it lasts", async () => {
   const c = await street(), cop = { id: "officer:1", name: "Officer", age: 38, role: "police" };
-  c.how = { set: "stopped", who: cop, at: { id: cop.id, x: 1, z: 0 } }; c.run(0.1); assert.deepEqual(c.shown.hints.map((q) => q.word), ["Cooperate", "Ask why", "Beg", "Make excuse", "Argue", "Insult"]);
-  c.bar.pickNth(5); assert.ok(c.bar.midTalk("stopped")); c.run(6); assert.ok(script.choices.stopped.find((h) => h.word === "Argue").replies.some((l) => l.id === c.by(cop.id).at(-1).id));
-  c.how = { ...c.how, set: "arrested" }; c.run(0.1); assert.equal(c.shown.hints[0].word, "Cooperate"); assert.equal(c.shown.hints.at(-1).word, "Insult"); c.how = null; c.run(0.1); assert.equal(c.shown.hints.length, 0); assert.ok(!c.bar.midTalk("arrested"));
+  c.how = { set: "stopped", who: cop, at: { id: cop.id, x: 1, z: 0 } }; c.run(0.1); { const w = c.shown.hints.map((q) => q.word); assert.equal(w.length, 4); assert.ok(w.includes("Say nothing") && w.includes("Ask why"), w.join()); }
+  c.bar.pick("stopped.argue"); assert.ok(c.bar.midTalk("stopped")); c.run(6); assert.ok(script.choices.stopped.find((h) => h.word === "Argue").replies.some((l) => l.id === c.by(cop.id).at(-1).id));
+  c.how = { ...c.how, set: "arrested" }; c.run(0.1); assert.ok(c.shown.hints.some((q) => q.word === "Ask lawyer")); assert.equal(c.shown.hints.length, 4);
+  // (Said nothing: they are off the screen, and back a little later for as long as you are held.)
+  c.bar.pick("quiet"); c.run(1); assert.equal(c.shown.hints.length, 0); c.run(16); assert.equal(c.shown.hints.length, 4); c.how = null; c.run(0.1); assert.equal(c.shown.hints.length, 0); assert.ok(!c.bar.midTalk("arrested"));
 });
 test("the cries of whoever is near are fetched before there is anything to cry about; a cut takes 60 ms at most", async () => {
   const c = await street(); c.run(3); assert.ok(c.warmed.size > 0); assert.ok(CUT_S <= 0.06);

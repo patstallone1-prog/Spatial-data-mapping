@@ -16,6 +16,7 @@
 // What is pressed comes back as its id (press): ``app|shop``, ``home``, ``back``, ``go|<app>|<key>|<value>...``
 // (phone-parts.mjs link), ``to|<spot>`` (phone-maps.mjs), ``buy|<item>``, ``pay|<bill>``, ``thread|<id>`` ... and a
 // message's own answers (``text|<thread>|<word>``, ``choice|<thread>|<message>|<choice>``: play.mjs pick).
+import { MOST } from "../../docs/city/three.mjs";
 import { iconOf } from "./play-talk.mjs";
 import { askForJob, casesOf, endWords, jobsNear, lawAct, lawWords, myJob } from "./phone-others.mjs";
 import { TINT, clip, link, money, linked, pic } from "./phone-parts.mjs";
@@ -39,10 +40,10 @@ export function messagesOf({ world, player: p }, open = null) {
   if (!p || !world?.inbox) return { rows: [], buttons: [], thread: null, unread: 0, name: null, waiting: null };
   const box = world.inbox(p.id), all = [...box.tabs.npc, ...box.tabs.players, ...box.tabs.system].sort((a, b) => b.last - a.last), unread = box.unread.players + box.unread.npc + box.unread.system;
   const wordsOf = (t) => {
-    if (t.data?.hints?.length) return t.data.hints.slice(0, 6).map((h) => ({ id: `text|${t.id}|${h.id}`, word: h.word }));
+    if (t.data?.hints?.length) return t.data.hints.slice(0, MOST).map((h) => ({ id: `text|${t.id}|${h.id}`, word: h.word }));
     const m = [...t.msgs].reverse().find((x) => (x.choices && !(p.id in (x.answered || {})) && !x.expired) || lawWords(world, p, x)?.length), law = m && lawWords(world, p, m);
     if (law?.length) return law;
-    return m ? m.choices.filter((c) => !c.only || c.only === p.id).slice(0, 6).map((c) => ({ id: `choice|${t.id}|${m.id}|${c.id}`, word: c.label })) : [];
+    return m ? m.choices.filter((c) => !c.only || c.only === p.id).slice(0, MOST).map((c) => ({ id: `choice|${t.id}|${m.id}|${c.id}`, word: c.label })) : [];
   };
   const t = open && all.find((q) => q.id === open), waits = (q) => (wordsOf(q).length ? 1 : 0), first = all.find((q) => waits(q)), waiting = first ? { id: first.id, name: first.name || "a message", text: first.preview } : null;
   if (t) return { rows: t.msgs.slice(-14).map((m) => { const end = endWords(world, m); return { text: clip(m.text, 400) + (end ? `\n${end}. There is nothing left to do.` : ""), me: m.from === p.id }; }), buttons: wordsOf(t), thread: t.id, unread, name: t.name || "Message", waiting, kind: t.kind };

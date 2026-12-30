@@ -94,7 +94,7 @@ test("the bar plays a line by its speaker's sliders and the moment, cuts it for 
   await bar.loading; bar.frame(t += 0.1, 0.1);
   assert.equal(S.voiceFor(person).key, "m_walt");
   bar.exclaim("bump", people[0]); const a = asked.at(-1); assert.match(a.url, /p\.m_walt/);
-  bar.frame(t += 0.1, 0.1); bar.exclaim("near_miss", people[0]); const b = asked.at(-1);
+  bar.frame(t += 0.1, 0.1); bar.exclaim("near_miss", people[0], { grade: 3 }); const b = asked.at(-1);
   assert.equal(stopped, 1, "the first is cut at once"); assert.ok(b.db > a.db, "nearly run over, he is louder than when bumped"); assert.ok(b.rate >= 0.92 && b.rate <= 1.09);
   bar.frame(t += 9, 0.1); const n = asked.length; bar.exclaim("honk", people[0]); bar.frame(t += 0.1, 0.1);
   assert.equal(asked.length, n, "nobody else's voice for it"); assert.ok(script.react.honk.some((l) => l.t === shown.at(-1)), "but its words are shown");

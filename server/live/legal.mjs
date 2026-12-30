@@ -165,9 +165,17 @@ export function askCase(play, id, onLeave = null) {
   if (r.ok) phoneAway(play);
   return r;
 }
+//: Three of them: the cheapest you can have (the free one, where you may), the one with the best record, and one between; those you
+//: cannot have only where there are not three you can.
+export function threeLawyers(all) {
+  const can = all.filter((l) => !l.off), won = (l) => Number((/won (\d+) of (\d+)/.exec(l.what) || [0, 0, 1])[1]) / Number((/won (\d+) of (\d+)/.exec(l.what) || [0, 0, 1])[2]);
+  if (can.length <= 3) return [...can, ...all.filter((l) => l.off)].slice(0, 3);
+  const first = can[0], best = can.slice(1).reduce((a, b) => (won(b) > won(a) ? b : a)), rest = can.filter((l) => l !== first && l !== best), mid = rest[Math.floor(rest.length / 2)];
+  return can.filter((l) => [first, best, mid].includes(l));
+}
 //: Which lawyer: those who take this kind of case, the free one first.
 function askLawyer(play, c) {
-  const list = c.lawyers.slice(0, 5), r = ask(play, { id: "law_hire", title: "Which lawyer?", lines: [`${c.what}. Your chances alone: ${oddsOf(play.world(), play.self(), play.world().cases.get(c.id) || caseLike(play.world(), play.self(), play.world().billing.bills.get(c.bill)), play.R.business.law.self_skill)}.`],
+  const list = threeLawyers(c.lawyers), r = ask(play, { id: "law_hire", title: "Which lawyer?", lines: [`${c.what}. Your chances alone: ${oddsOf(play.world(), play.self(), play.world().cases.get(c.id) || caseLike(play.world(), play.self(), play.world().billing.bills.get(c.bill)), play.R.business.law.self_skill)}.`],
     options: list.map((l) => ({ id: l.id, word: `${l.name}, ${l.fee ? play.R.fmt(l.fee) : "free"}`, sub: l.what, ...(l.off ? { off: l.off } : {}), run: () => lawAct(play, "hire", c.id, l.id) })), leave: LATER });
   if (r.ok) phoneAway(play);
   return r;

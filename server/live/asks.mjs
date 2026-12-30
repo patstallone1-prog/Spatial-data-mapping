@@ -4,6 +4,9 @@
 // counter (play-counter.mjs), a hold-up (play-robbery.mjs), the shelves and the till (shop-room.mjs), an order
 // (world.mjs cmd_checkout), a bite (cmd_use), a rest on a bed (cmd_rest).
 //
+// At most three answers and a way out (choices.mjs, docs/197), but for the two that are lists to choose out of: the menu, and
+// what goes back out of your bag.
+//
 //   uses  [{id, kind, name, does, x, y, z, up, r, yaw?}]   what within reach a click does something with: the dot in the
 //         middle of Unreal's screen is on one of these (or on a shop's goods, a door, somebody: Unreal knows those).
 //         ``y`` the floor there, ``up`` how high over it the thing is, ``r`` how big; metres
@@ -18,6 +21,7 @@ import { splitOrder } from "../../docs/city/food.mjs";
 import { hasKitchen } from "../../docs/city/kitchen.mjs";
 import { storesAt } from "../../docs/city/core.mjs";
 import { HomePlans, diningSeats, forward, freeSeat, homeSeats, shopSeats } from "./seats.mjs";
+import { likely } from "./choices.mjs";
 import { asksOf, talkTo, whoIsNear } from "./play-talk.mjs";
 import { diningBehind, effectText, outOf } from "./shop-room.mjs";
 
@@ -115,19 +119,20 @@ export class LiveAsks {
   here() { const t = this.play.crime.robbery.till(); if (!t) return null; const c = this.play.crime.robbery.clerkOf(t); return { t, place: t.place, c: this.play.counter.calm(c) ? c : null }; }
 
   //: "What would you like?" ``more``: past the paying, to everything else.
+  //: (Paying, the menu and a seat first; a job, a talk and the rest behind "Something else".)
   counter({ more = false, said = null } = {}) {
     const P = this.play, R = this.R, H = this.here(); if (!H) return { ok: false, error: "nobody serves here" };
     const { place, c } = H, basket = this.basket(), at = { x: P.at.x, z: P.at.z }; this.met = { id: String(place.id), t: P.now(), asked: true };
     if (basket?.n && !more) return this.pay(place, c);
     if (!c) return { ok: false, error: "nobody is at the till", ...(P.notify("Nobody is at the till."), {}) };
     const name = first(c.person.name), id = String(place.id), sold = this.sold(place), cooks = this.kitchen(place), seat = this.seatIn(place), job = this.job(place), rob = this.rob(H);
-    return this.ask({ id: "clerk", title: `${name}, ${cooks ? "who serves here" : "at the till"}`, at, leave: "Never mind",
-      lines: [said || this.spoken(c), !cooks && String(P.shopping.now?.id) === id ? "Take what you want off the shelves and pay here." : null],
-      options: [sold.length ? { id: "buy", word: cooks ? "See the menu" : sold.every((s) => R.items[s].service) ? "See what they do" : "Buy over the counter", sub: this.some(sold), run: () => this.menu(place) } : null,
+    const armed = P.crime.robbery.armed(), work = job.word === "Start work" && !job.off, put = (options) => this.ask({ id: "clerk", title: `${name}, ${cooks ? "who serves here" : "at the till"}`, at, leave: "Never mind", options: likely(options, put),
+      lines: [said || this.spoken(c), !cooks && String(P.shopping.now?.id) === id ? "Take what you want off the shelves and pay here." : null] });
+    return put([armed ? rob : null, work ? job : null, sold.length ? { id: "buy", word: cooks ? "See the menu" : sold.every((s) => R.items[s].service) ? "See what they do" : "Buy over the counter", sub: this.some(sold), run: () => this.menu(place) } : null,
         seat ? { id: "seat", word: "Have a seat", sub: cooks ? "Sit down, then order from there" : "Sit down and wait", run: () => this.sit(seat) }
           // (They offered one and there is none to be found: there is still something to say to it.)
           : /\b(seat|sit|table|chair)\b/i.test(said || this.spoken(c) || "") ? { id: "stand", word: "I will stand, thanks", sub: "And ask for what you want", run: () => (sold.length ? this.menu(place) : { ok: true, said: `${name} nods.` }) } : null,
-        job, { id: "talk", word: "Just talk", sub: `Say something to ${name}`, run: () => talkTo(P, c.person.id) }, rob] });
+        work ? null : job, { id: "talk", word: "Just talk", sub: `Say something to ${name}`, run: () => talkTo(P, c.person.id) }, armed ? null : rob]);
   }
   //: Their last words, while they are still fresh: what the answers are to.
   spoken(c) { const l = this.play.talk?.line, s = l?.text && !l.me && (l.name === c.person.name || l.name === first(c.person.name)) ? l.text : this.play.counter.lastSaid?.text; return s ? `"${s}"` : null; }
@@ -161,7 +166,7 @@ export class LiveAsks {
     if (P.counter.is(id) && !P.bar.talkingTo) { const r = this.counter(); if (r.ok) return r; }
     // (Already talking: the answers are up. Too far, busy or gone: speakTo says which.)
     if (P.bar.talkingTo === id) return { ok: true };
-    const begin = e && !e.down && Math.hypot(e.x - P.at.x, e.z - P.at.z) <= 4.4 && !P.crime.work.busyHands() ? asksOf(P, id).slice(0, 6) : []; if (!begin.length) return talkTo(P, id);
+    const begin = e && !e.down && Math.hypot(e.x - P.at.x, e.z - P.at.z) <= 4.4 && !P.crime.work.busyHands() ? asksOf(P, id) : []; if (!begin.length) return talkTo(P, id);
     const who = P.whoOf(e), what = near?.id === id ? near.what : null;
     return this.ask({ id: "person", title: `What do you want to say to ${first(who?.name)}?`, lines: [what ? capital(what) : null], at: { x: e.x, z: e.z }, leave: "Never mind", options: begin.map((o) => ({ id: o.id, word: o.word, run: () => talkTo(P, id, o.id) })) });
   }
@@ -177,7 +182,7 @@ export class LiveAsks {
   }
   putBack(place, c, page = 0) {
     const P = this.play, all = this.bill().lines, list = all.slice(page * MENU_PAGE, (page + 1) * MENU_PAGE); if (!list.length) return this.counter();
-    return this.ask({ id: "back", title: "Put back what?", at: { x: P.at.x, z: P.at.z }, leave: "Keep it all",
+    return this.ask({ id: "back", menu: true, title: "Put back what?", at: { x: P.at.x, z: P.at.z }, leave: "Keep it all",
       options: [...list.map((l) => ({ id: l.id, word: l.name, sub: `${l.n > 1 ? `One of ${l.n}. ` : ""}${this.R.fmt(l.price / l.n)}`, run: async () => { const r = await P.shopping.act({ act: "shop_back", id: l.id }); if (!r.ok) return { ok: false }; return this.bill().lines.length ? this.pay(place, c) : { ok: true, said: "All of it is back on the shelf." }; } })),
         all.length > MENU_PAGE ? { id: "more", word: "More", run: () => this.putBack(place, c, (page + 1) * MENU_PAGE < all.length ? page + 1 : 0) } : null] });
   }
@@ -186,7 +191,7 @@ export class LiveAsks {
   menu(place, cart = {}, page = 0) {
     const P = this.play, R = this.R, all = this.sold(place), per = all.length <= MENU_PAGE + 1 ? MENU_PAGE + 1 : MENU_PAGE, list = all.slice(page * per, (page + 1) * per), chosen = Object.entries(cart), sum = chosen.reduce((s, [i, n]) => s + this.price(place, i) * n, 0), cooks = this.kitchen(place);
     if (!all.length) return { ok: false, error: "nothing is sold here" };
-    return this.ask({ id: "menu", title: cooks ? "What would you like?" : "What do you want?", at: { x: P.at.x, z: P.at.z }, leave: chosen.length ? "Nothing after all" : "Never mind",
+    return this.ask({ id: "menu", menu: true, title: cooks ? "What would you like?" : "What do you want?", at: { x: P.at.x, z: P.at.z }, leave: chosen.length ? "Nothing after all" : "Never mind",
       lines: [chosen.length ? `So far: ${chosen.map(([i, n]) => `${n > 1 ? `${n} x ` : ""}${R.items[i].name.toLowerCase()}`).join(", ")}` : "Pick a thing, then order.", all.length > per ? `Page ${page + 1} of ${Math.ceil(all.length / per)}` : null],
       options: [...list.map((i) => { const w = R.items[i].needs && P.world()?.needsText && !(P.world().permits(P.self(), R.items[i].needs) > (cart[i] || 0)) ? capital(P.world().needsText(R.items[i])) : null; return { id: i, word: R.items[i].name, sub: [R.fmt(this.price(place, i)), effectText(R.items[i])].filter(Boolean).join("   "), off: w, run: () => this.menu(place, { ...cart, [i]: (cart[i] || 0) + 1 }, page) }; }),
         chosen.length ? { id: "order", word: `${cooks ? "Order" : "Buy"} for ${R.fmt(sum)}`, sub: "and tax", run: () => this.order(place, cart) } : null,

@@ -1,0 +1,497 @@
+# What somebody says in passing (docs/197): a sound, or one to four words. Said of what you do as you go by or do to them
+# (street-manners.mjs); never a joke, never a sentence. The full lines of react.txt are for a talk somebody chose to have.
+# "l: 12 [hothead] Idiot.": the digits are how bad it was: 0 hardly anything, 1 a nuisance, 2 bad, 3 dreadful; then who says it.
+# A phrase somebody has recorded already, wherever it stands in the script, is played from there (the builder finds it).
+# "@short any" is everybody's annoyance: with a kind's own words wherever that kind is a nuisance and no more.
+@short any
+l: 0 Ohh.
+l: 0 Oh.
+l: 0 Whoa.
+l: 0 Ugh.
+l: 0 Huh.
+l: 0 Hey.
+l: 0 Wow.
+l: 0 Easy.
+l: 1 [cold,chatty] Nice.
+l: 1 Hey!
+l: 1 Seriously?
+l: 1 Really?
+l: 1 Come on.
+l: 1 Excuse you.
+l: 1 Hey, watch it.
+l: 1 Watch it.
+l: 1 [chatty,nervous] Do you mind?
+l: 1 [joker,chatty] Unbelievable.
+l: 1 [joker,chatty] Dude.
+l: 1 [cold,chatty] Rude.
+l: 1 [hothead,joker] Oh, come on.
+l: 12 You serious?
+l: 12 Are you serious?
+l: 12 What the hell?
+l: 12 [nervous,chatty] Can you not?
+l: 2 Idiot.
+l: 2 [hothead,cold,joker] Asshole.
+l: 2 [hothead,cold] What the fuck.
+l: 2 [chatty,nervous] What the heck!
+l: 2 [chatty,joker,nervous] Jerk.
+@short bump
+l: 0 Oof.
+l: 0 Ohh.
+l: 0 Whoa.
+l: 0 Oh.
+l: 0 [nervous,chatty] Oop.
+l: 01 Careful.
+l: 1 Ow.
+l: 1 Hey, watch it.
+l: 1 Watch it.
+l: 1 Eyes front.
+l: 1 Watch the elbow.
+l: 1 [cold,hothead] Hands off.
+l: 1 [cold,hothead] Back up.
+l: 1 [nervous] You scared me.
+l: 12 Ow. My foot.
+l: 12 Ow. Hey.
+l: 12 [nervous] Don't touch me.
+l: 2 Idiot.
+l: 2 That hurt.
+l: 2 Ow! What the hell!
+l: 2 [hothead,cold] Watch it, asshole!
+l: 2 [hothead] Use your eyes!
+@short bump_again
+l: 1 Again?
+l: 12 Seriously? Again?
+l: 12 That's twice.
+l: 12 Stop that.
+l: 12 [cold,hothead] Back up.
+l: 12 [cold,joker] Once was enough.
+l: 2 Again? Again!
+l: 2 Get off me!
+l: 2 Back off!
+l: 2 What's your problem?
+l: 2 [nervous,chatty] Leave me alone!
+l: 2 [hothead] Are you fucking serious?
+l: 2 [hothead,cold] Back the hell up.
+@short shove angry
+l: 23 Get off me!
+l: 23 Back off!
+l: 23 Hey! Hands off!
+l: 23 Don't push me!
+l: 23 [nervous,chatty] Don't touch me!
+l: 23 [cold,nervous] Don't.
+l: 23 [cold] Try that again.
+l: 23 [cold,chatty] Hands to yourself.
+l: 23 [hothead,joker] What the hell!
+l: 23 [hothead,cold,joker] Asshole!
+@short run_past
+l: 0 Ohh.
+l: 0 Whoa.
+l: 0 Oh.
+l: 0 Easy.
+l: 0 Jeez.
+l: 01 Slow down.
+l: 01 [joker,chatty] What's the rush?
+l: 1 Watch it!
+l: 1 Hey! Slow down!
+l: 1 Hey, careful!
+l: 1 Quit running.
+l: 1 [nervous] You scared me.
+l: 1 [cold,hothead,joker] Idiot.
+l: 1 [hothead] Watch it, asshole!
+@short brush
+l: 0 Oh.
+l: 0 Ohh.
+l: 0 Whoa.
+l: 0 Hey.
+l: 0 Careful.
+l: 0 Easy.
+l: 0 [cold,chatty] Excuse me.
+@short drive_by
+l: 0 Whoa.
+l: 0 Ohh.
+l: 0 Jeez.
+l: 01 Slow down.
+l: 1 Slow down!
+l: 1 Hey!
+l: 1 Watch it!
+l: 1 [cold,hothead,joker] Idiot.
+@short jump
+l: 01 Whoa!
+l: 1 Hey!
+l: 1 Stop that.
+l: 1 Quit it.
+l: 1 [cold] Grow up.
+l: 1 [cold] Why.
+l: 1 [nervous,chatty] You scared me.
+l: 12 Don't do that.
+l: 12 Get back.
+l: 2 Get away!
+l: 2 Are you nuts?
+l: 2 [hothead,cold] Back the hell up.
+@short block
+l: 1 Move.
+l: 1 Excuse me.
+l: 1 Coming through.
+l: 1 Move over.
+l: 1 Hello?
+l: 1 [cold,joker] Well?
+l: 1 [cold] You're in the way.
+l: 12 Come on, move.
+l: 2 [hothead,cold] Move, asshole.
+l: 2 [hothead] Move your ass!
+l: 2 Out of the way!
+@short doorway
+l: 1 Coming through.
+l: 1 Excuse me.
+l: 1 Let me get by.
+l: 1 Move.
+l: 1 [hothead,joker] In or out!
+l: 1 You're blocking the door.
+@short stare
+l: 0 What?
+l: 0 Yes?
+l: 0 Huh?
+l: 0 [cold,chatty] Can I help you?
+l: 1 Quit it.
+l: 1 Quit staring.
+l: 1 You done?
+l: 1 What now?
+l: 1 Look somewhere else.
+l: 1 [hothead,cold] Fuck off.
+@short follow scared
+l: 1 Back off.
+l: 1 Stop there.
+l: 1 Go another way.
+l: 1 Quit following me.
+l: 1 That's far enough.
+l: 12 [nervous,chatty] Leave me alone!
+l: 12 Seriously, back off.
+l: 2 Get away from me!
+@short too_close
+l: 1 Back up.
+l: 1 Too close.
+l: 1 Step back.
+l: 1 Hey. Space.
+l: 1 Give me room.
+l: 1 Whoa. Back up.
+l: 1 Not so close.
+l: 12 [hothead,cold] Back the fuck off.
+@short honk
+l: 1 What!
+l: 1 I'm walking.
+l: 1 Go around.
+l: 1 [cold,joker] Heard you.
+l: 1 Okay, okay!
+l: 1 Shut up!
+l: 1 [hothead,cold] Fuck off.
+@short honk_long
+l: 12 Enough!
+l: 12 Stop it.
+l: 12 Knock it off!
+l: 12 Shut up!
+@short near_miss clipped
+l: 1 Hey!
+l: 1 Whoa!
+l: 1 Watch it!
+l: 12 Slow down!
+l: 12 Hey! Slow down!
+l: 2 Watch the road!
+l: 2 Idiot!
+l: 2 Are you blind?
+l: 2 Learn to drive!
+l: 2 [hothead,cold,joker] Slow the fuck down!
+l: 2 [hothead,cold,joker] What the fuck!
+l: 23 Oh my God!
+l: 3 Are you insane?
+l: 3 You almost hit me!
+l: 3 [nervous,chatty] Stop! Stop!
+l: 3 [hothead,cold] Are you fucking insane?
+@short splash angry
+l: 12 Oh, come on!
+l: 12 Ugh! Come on!
+l: 12 [cold,joker] Great. Just great.
+l: 12 [chatty,nervous] My shoes!
+l: 2 Hey! Asshole!
+l: 2 Are you kidding me?
+l: 2 [hothead,cold,joker] Son of a bitch.
+l: 2 [chatty,nervous,joker] You jerk!
+@short block_car street
+l: 1 Move!
+l: 1 Hey! Move!
+l: 1 Come on!
+l: 1 Off the road!
+l: 1 Out of the way!
+l: 1 [cold,joker] Any day.
+l: 12 [hothead,cold] Move, idiot!
+@short car_block street
+l: 1 Go!
+l: 1 Come on, go!
+l: 1 Move your car!
+l: 1 Pull over!
+l: 1 Drive!
+l: 1 [cold,joker] Any time now.
+l: 12 [hothead,cold] Move, idiot!
+@short bad_park
+l: 1 Really? There?
+l: 1 Not there.
+l: 1 You can't park there.
+l: 1 That's a sidewalk.
+l: 1 [cold,joker] Try again.
+l: 1 [hothead,cold] Nice job, asshole.
+@short film
+l: 1 No pictures.
+l: 1 Phone away.
+l: 1 Turn it off.
+l: 1 Put it down.
+l: 1 Don't film me.
+l: 1 [cold] Ask first.
+@short cut_in
+l: 1 Hey. No.
+l: 1 There's a line.
+l: 1 Back of the line.
+l: 1 Line's back there.
+l: 1 Behind me.
+l: 1 No you don't.
+l: 1 We're all waiting.
+@short queue
+l: 0 Ugh.
+l: 01 Come on.
+l: 01 Any time now.
+l: 01 [cold,joker] Slow.
+l: 01 [hothead] Come on, come on.
+@short light
+l: 0 Ugh.
+l: 01 Come on.
+l: 01 Not yet.
+l: 01 Walk.
+l: 01 [hothead,joker] Change already!
+@short crash clipped
+l: 23 Whoa!
+l: 23 Oh my God!
+l: 23 Watch out!
+l: 23 Oh, no.
+l: 23 [hothead,cold,joker] Oh shit!
+l: 23 [hothead,cold,joker] Holy shit!
+@short fight scared
+l: 12 Hey! Stop!
+l: 12 Knock it off!
+l: 12 Whoa, whoa!
+l: 12 Break it up!
+l: 12 Stay out of it.
+l: 12 [nervous,chatty] Oh my God.
+@short dog friendly
+l: 0 Whoa, dog.
+l: 0 Hey, dog.
+l: 0 Nice dog.
+l: 01 Down.
+l: 01 Dog. Off.
+l: 1 Leash!
+@short window scared
+l: 12 Hey!
+l: 12 What was that?
+l: 12 I saw that.
+l: 12 What the hell!
+l: 12 [cold] You should run.
+l: 12 [nervous,chatty] Oh my God.
+@short eavesdrop
+l: 01 Yes?
+l: 1 You mind?
+l: 1 Do you mind?
+l: 1 Private.
+l: 1 Help you?
+l: 1 Quit listening.
+l: 1 Mind your own.
+@short interrupt_call
+l: 1 Not now.
+l: 1 Hold on.
+l: 1 I'm on the phone!
+l: 1 In a minute.
+l: 1 I'm on a call.
+@short fall friendly
+l: 0 Ooh.
+l: 0 Ouch.
+l: 01 You okay?
+l: 01 You good?
+l: 01 Get up.
+l: 01 That looked bad.
+@short wet calm
+l: 0 Ugh.
+l: 0 Eww.
+l: 01 You're wet.
+l: 01 Dry off.
+l: 01 You're dripping.
+@short bike_walk
+l: 1 Slow down!
+l: 1 Get off!
+l: 1 Hey! Sidewalk!
+l: 1 Use the road!
+l: 1 Wrong place.
+l: 1 [cold] Street.
+@short walk_off
+l: 1 Hello?
+l: 1 Okay, then.
+l: 1 Fine.
+l: 1 Bye.
+l: 1 Huh. Rude.
+l: 1 [hothead,cold,joker] Asshole.
+@short litter
+l: 1 Pick it up.
+l: 1 That's yours.
+l: 1 You dropped that.
+l: 1 Hey. Trash can.
+@short carry calm
+l: 0 Careful.
+l: 0 Whoa.
+l: 0 Behind you.
+l: 01 Watch the corner.
+@short yard angry
+l: 1 Out.
+l: 1 Off the grass!
+l: 1 Off my property.
+l: 1 Hey! Get out!
+l: 1 [cold,joker] You lost?
+l: 12 Get out of here!
+@short gun_out scared
+l: 23 Gun!
+l: 23 Don't shoot!
+l: 23 Oh my God!
+l: 23 Run!
+l: 23 Easy. Easy with that.
+l: 23 [cold] Nobody move.
+l: 23 [hothead,cold,joker] Oh shit!
+@short weapon_out scared
+l: 23 Whoa!
+l: 23 Stay back!
+l: 23 Put that down!
+l: 23 Drop it!
+l: 23 Whoa, whoa!
+l: 23 [cold] Not here.
+@short shot scared
+l: 23 Get down!
+l: 23 Run!
+l: 23 Oh my God!
+l: 23 Stay down!
+l: 23 Get inside!
+l: 23 [hothead,joker] Holy shit!
+l: 23 [hothead,cold] Down! Get down!
+@short after_shot scared
+l: 2 Stay down.
+l: 2 Is it over?
+l: 2 What was that?
+l: 2 You okay?
+l: 2 Call 911!
+@short fist scared
+l: 23 Whoa!
+l: 23 Hey!
+l: 23 Back off!
+l: 23 [cold] Go home.
+l: 23 [cold] Don't.
+l: 23 [nervous,chatty] No! Stop!
+l: 23 [hothead] Try it, asshole!
+@short punched hurt
+l: 3 Ow!
+l: 3 Ah!
+l: 3 That hurt.
+l: 3 Stop!
+l: 3 [nervous,chatty] Oh God!
+l: 3 [hothead,joker] Fuck! My nose!
+l: 3 [hothead,cold,nervous] Get away from me.
+l: 3 [hothead,joker] Ow! Fuck!
+@short knocked hurt
+l: 3 Aah!
+l: 3 Oof!
+l: 3 Ow! Ow!
+l: 3 My leg!
+l: 3 Oh God.
+l: 3 Help!
+l: 3 Ahh. My back.
+@short down scared
+l: 2 Oh my God.
+l: 2 You okay?
+l: 2 Don't move.
+l: 2 Call 911!
+l: 2 [cold] Call it in.
+l: 2 Somebody call!
+@short down_you angry
+l: 2 Hey!
+l: 2 Stop it!
+l: 2 I saw that.
+l: 2 What did you do?
+l: 2 [cold] You should go.
+l: 2 Leave them alone!
+@short sidewalk_car clipped
+l: 23 Look out!
+l: 23 Car!
+l: 23 Move!
+l: 23 Get back!
+l: 23 Watch out!
+l: 23 [hothead,cold,nervous] Oh shit!
+@short ran_over clipped
+l: 3 Stop the car!
+l: 3 Oh my God!
+l: 3 Oh no!
+l: 3 Call 911!
+l: 3 What did you do?
+@short blood scared
+l: 1 You're bleeding.
+l: 1 You okay?
+l: 1 Oh, man.
+l: 1 Whoa. Blood.
+l: 1 [cold] Press on it.
+@short chase scared
+l: 1 Whoa!
+l: 1 Look out!
+l: 1 Get back!
+l: 1 What's going on?
+@short police_about calm
+l: 0 Cops.
+l: 0 Huh.
+l: 0 What happened?
+l: 01 Great. Cops.
+l: 01 [cold] Not our problem.
+@short arrest calm
+l: 1 Wow.
+l: 1 What happened?
+l: 1 [cold,hothead] Dumbass.
+l: 1 [cold,joker] Show's over.
+@short known_friend friendly
+l: 0 Hey!
+l: 0 Hey, you.
+l: 0 There you are.
+l: 0 [joker,chatty] Hey, trouble.
+@short known_cool calm
+l: 0 Hey.
+l: 0 Hi.
+l: 0 Oh. You.
+l: 0 Yeah, hi.
+@short known_sore angry
+l: 12 You again.
+l: 12 Go away.
+l: 12 Not you.
+l: 12 No.
+l: 12 [cold] We're not talking.
+l: 12 [hothead,cold] Fuck off.
+@short known_scared scared
+l: 23 Stay there.
+l: 23 Stay back!
+l: 23 Go around me.
+l: 23 No. No, no.
+l: 23 Don't touch me!
+@short known_owes
+l: 1 Friday.
+l: 1 Not yet.
+l: 1 I know, I know.
+l: 1 Next week.
+l: 1 I don't have it.
+@short kid friendly
+l: 0 Whoa!
+l: 0 Hi!
+l: 0 Wow.
+l: 01 Do that again!
+l: 1 Hey!
+l: 1 Watch it!
+l: 1 I'm telling.
+l: 12 Stop it!
+l: 23 Ow!
+l: 23 Mom!
+l: 23 Help!
+l: 23 That hurt!
