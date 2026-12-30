@@ -55,6 +55,8 @@ public:
     static bool OnSheet(const FVector& Eye, const FVector& Way, const FVector& Corner, const FVector& U, const FVector& V, FVector2D& Out);
     /** A film's cells from its letters, 0 to f each. Pure. */
     static TArray<uint8> Cells(const FString& Letters);
+    /** Which way to turn for a place ``Degrees`` round from where you look: nothing when it is before you. Pure. */
+    static FString TurnWord(float Degrees);
 
 private:
     struct FOn { FString Act, Play, Word, Clip, Each, Hand; float K = 0.f, Face = 0.f, EveryS = 0.f; int32 Done = 0, Of = 0; bool bOn = false, bHeld = false, bFace = false; };
@@ -75,7 +77,9 @@ private:
     FOn On;
     FString Load, Did, DidShown, HandShown, Task, Title, BoardsOn, AimAt, Jet, Rope;
     float LoadScale = 1.f, LaidScale = 1.f, LoadFace = 0.f;
-    FString Laid;
+    FString Laid, Sign;
+    /** On a shift; else ``Goal`` is the way to a job that was asked for. */
+    bool bShift = false;
     bool bLaidBig = false;
     double PickAt = -1.0, DropAt = -1.0;
     float GoalFace = 0.f;

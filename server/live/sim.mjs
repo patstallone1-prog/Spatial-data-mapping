@@ -53,6 +53,10 @@ export const LIMITS = Object.freeze({ people: 140, people_m: 150, far_margin_m: 
 //: How long a step may spend on a sliced pass (ms).
 //: (Till the first pass is in there is nobody in the street to keep up with: more of each step goes to it.)
 const SCAN_STEP_MS = 40, FIRST_SCAN_MS = 90;
+//: Real minutes into a game day by which the last walk home of the night before is over.
+const HOME_BY_MIN = 20;
+//: From this long before midnight (real minutes) the next day of those in the street is planned, for this long a step (ms).
+const AHEAD_MIN = 2.5, AHEAD_MS = 3;
 const driven = (v) => ({ id: v.id, x: v.x, z: v.z, yaw: v.yaw || 0, speed: v.speed || 0, length: (VEHICLE_DIMS[v.model] || VEHICLE_DIMS.sedan)[2] });
 //: A car further than this from you may be set back a few metres as it comes into the rules (watch.mjs, fleet.mjs ``setBack``).
 const FAR_ENOUGH_M = 120;
@@ -212,8 +216,12 @@ export class LiveCity {
       }
     }
     const tt = this.fleetAt(ms), tsec = ms / 1000;
-    // A new game day: yesterday's plans let go (planOf keys them id:day), not kept to plans_max.
-    if (this.day !== undefined && tt.day !== this.day) { const keep = `:${tt.day}`; for (const k of [...c.plans.keys()]) if (!k.endsWith(keep)) c.plans.delete(k); }
+    // A new game day: the plans of the days before are let go (planOf keys them id:day), not kept to plans_max. Yesterday's
+    // some minutes on, when its walks home are done: they go on past midnight (fleet.mjs stillOnTheWay).
+    const over = tt.minute > HOME_BY_MIN ? tt.day : tt.day - 1;
+    if (this.keptFrom !== undefined && over !== this.keptFrom) for (const k of [...c.plans.keys()]) if (Number(k.slice(k.lastIndexOf(":") + 1)) < over) c.plans.delete(k);
+    this.keptFrom = over;
+    this.planTomorrow(ms, tt);
     this.day = tt.day;
     // The buses where the timetable has them, held up by what is ahead (view.mjs holdBuses).
     if (this.lines.length) {
@@ -233,6 +241,16 @@ export class LiveCity {
     for (const v of this.vehicles) { const q = this.lastCarAt.get(v.id); if (q) { q.x = v.x; q.z = v.z; q.yaw = v.yaw || 0; q.ms = ms; q.v = v.speed || 0; q.on = Boolean(v.routeRef); } else this.lastCarAt.set(v.id, { x: v.x, z: v.z, yaw: v.yaw || 0, ms, v: v.speed || 0, on: Boolean(v.routeRef) }); }
     if (this.lastCarAt.size > 2000) for (const [id, q] of this.lastCarAt) if (ms - q.ms > 5000) this.lastCarAt.delete(id);
     return this.snapshot(ms, tt);
+  }
+
+  //: The visitors in the street and at the wheel as the day ends have tomorrow planned before it comes, a few a step: planned
+  //: at the stroke of midnight, they were not there till their turn came.
+  planTomorrow(ms, tt) {
+    const left = tt.toFleet ? tt.toFleet(1440) - tt.minute : Infinity, c = this.city;
+    if (!(left > 0 && left < AHEAD_MIN) || !this.scan) return;
+    const then = this.fleetAt(ms + left * 60_000 + 500), t0 = performance.now(), on = [...this.scan.people.map((e) => e.p), ...this.scan.vehicles.map((e) => c.roster.visitorOf(e.v.owner))];
+    if (then.day === tt.day) return;
+    for (const p of on) { if (!p?.visitor || c.plans.has(`${p.id}:${then.day}`)) continue; c.planOf(p, tt); c.planOf(p, then); if (performance.now() - t0 > AHEAD_MS) return; }
   }
 
   framePeople(tt, tsec, dt, focus) {

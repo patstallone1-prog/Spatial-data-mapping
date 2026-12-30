@@ -8,6 +8,7 @@ import { CityWorld } from "../docs/city/world.mjs";
 import { loadCity } from "../server/city/http.mjs";
 import { frameOf, loadDistrict } from "../server/live/district.mjs";
 import { DEFAULT_GROUND, readGround } from "../server/live/ground.mjs";
+import { workplaces } from "../server/live/jobs.mjs";
 import { LivePlay } from "../server/live/play.mjs";
 import { workInUnreal } from "../server/live/serve.mjs";
 import { ACT } from "../docs/city/work-acts.mjs";
@@ -27,11 +28,13 @@ function city() {
   const to = (q, yaw = 0) => { Object.assign(play.at, { x: q.x, z: q.z, yaw }); Object.assign(live.player, { x: q.x, z: q.z, yaw }); };
   return { at, w, p, live, play, sent, step, to, work: play.crime.work, prompt: () => play.snapshot().crime.prompt, r: () => play.act({ act: "r" }), said: () => play.notes.map((n) => n.text).join(" | ") };
 }
+//: The door Unreal has there (shop-doors.json), or the building's own guess of it.
+const doorOf = (c, pl) => workplaces(c.play).find((q) => q.place === pl)?.doors[0] || pl.door;
 //: A shop with shelves you can walk into, and in it.
 async function inShop(c, want = 1) {
   let n = 0;
   for (const pl of c.live.roster.places.values()) {
-    if (!pl.shops?.length || !pl.door || !c.work.trade(pl) || c.w.workShut?.(pl)) continue; const d = pl.door, f = c.work.front(pl); if (!f || f.kerb === null || !roomBehind(R, pl, { ...d, y: 0 })) continue;
+    if (!pl.shops?.length || !pl.door || !c.work.trade(pl) || c.w.workShut?.(pl)) continue; const d = doorOf(c, pl), f = c.work.front(pl); if (!f || f.kerb === null || !roomBehind(R, pl, { ...d, y: 0 })) continue;
     c.to({ x: d.x + d.nx * 1.4, z: d.z + d.nz * 1.4 }); const r = await c.play.act({ act: "shop_in", id: pl.id, door: { x: d.x, y: 0, z: d.z, nx: d.nx, nz: d.nz } }); if (!r.ok || r.goods < 40) { await c.play.act({ act: "shop_out" }); continue; }
     if ((n += 1) >= want) return pl;
   }
@@ -66,7 +69,7 @@ test("the rubbish out to the kerb", async () => {
   const c = city(); const pl = await atWork(c, "rubbish"), site = c.work.found.find((s) => s.act === "rubbish"); assert.ok(site); c.to(site.spot); await c.step(1); assert.equal(c.prompt().word, "Take out the rubbish"); await c.r(); assert.ok(c.work.load); await c.play.act({ act: "shop_out" }); const f = c.work.front(pl); await c.step(12); c.to(c.work.at(f, f.kerb - 0.6, -2)); await c.step(1); assert.equal(c.prompt().word, "Leave the bag at the kerb"); await c.r(); assert.equal(c.p.clocked.tasks_total, 1); assert.match(c.said(), /rubbish is out/);
 });
 test("a delivery: the van at the kerb, three boxes in, and it drives off out of sight", async () => {
-  const c = city(); const pl = await atWork(c, "unload"), W = c.work, van = W.van; assert.ok(van, "a van"); assert.equal(W.road(van.x, van.z), true); assert.ok(c.play.shownVehicles.some((v) => v.id === van.id)); assert.equal(c.live.snapshot(c.at.ms).vehicles.find((v) => v.id === van.id)?.model, "promaster", "drawn as a van"); const site = W.found.find((s) => s.act === "unload"), door = pl.door, S = c.play.shopping.now;
+  const c = city(); const pl = await atWork(c, "unload"), W = c.work, van = W.van; assert.ok(van, "a van"); assert.equal(W.road(van.x, van.z), true); assert.ok(c.play.shownVehicles.some((v) => v.id === van.id)); assert.equal(c.live.snapshot(c.at.ms).vehicles.find((v) => v.id === van.id)?.model, "promaster", "drawn as a van"); const site = W.found.find((s) => s.act === "unload"), door = doorOf(c, pl), S = c.play.shopping.now;
   for (let k = 0; k < 3; k += 1) { c.play.shopping.now = null; c.to(site.spot); await c.step(5); assert.equal(c.prompt()?.word, "Bring in the delivery", `box ${k}`); await c.r(); assert.equal(site.things.length, 2 - k); assert.equal(W.load.big, true); assert.ok(Number.isFinite(workInUnreal(c.play.snapshot().work).load.face), "turned to it"); if (site.things[0]) assert.ok(Math.hypot(site.things[0].x - site.spot.x, site.things[0].z - site.spot.z) > 0.4, "beside the boxes, not on them"); c.play.shopping.now = S; c.to({ x: door.x + door.nx * 1.5, z: door.z + door.nz * 1.5 }); await c.step(12); assert.equal(c.prompt()?.word, "Set the box down"); const r = await c.r(); assert.ok(r.ok, r.error); }
   assert.equal(c.p.clocked.tasks_total, 1); assert.equal(W.left.length, 3); await c.step(3); assert.equal(W.van, null, "gone while you are inside");
 });
@@ -94,7 +97,7 @@ test("you work a metre or more out from the front, and look at what you do", asy
 });
 test("the van finds room by a busy street: cars go by beside it, and where one is parked it stands further along", async () => {
   const c = city(), pl = await inShop(c), W = c.work, f = W.front(pl), task = (n) => ({ task: { id: `t${n}` }, place: pl }), near = W.at(f, f.kerb + 1.15, 0);
-  const put = (...v) => { c.play.shownVehicles = v.map((q, k) => ({ id: `v${k}`, model: "sonata", speed: 0, ...q })); }, along = (v) => Math.round((v.x - f.x) * f.ax + (v.z - f.z) * f.az);
+  const put = (...v) => { c.play.shownVehicles = v.map((q, k) => ({ id: `v${k}`, model: "sonata", speed: 0, ...q })); }, along = (v) => Math.round((v.x - f.x) * f.ax + (v.z - f.z) * f.az) + 0;
   put(...[-12, -6, 0, 6, 12].map((s) => W.at(f, f.kerb + 4.1, s))); assert.ok(W.delivery(task(1)), "a queue in the lane beside it"); assert.equal(along(W.van), 0);
   put(near); assert.ok(W.delivery(task(2)), "a car parked by the door"); assert.ok(Math.abs(along(W.van)) >= 6, `${along(W.van)}`);
   put(...Array.from({ length: 15 }, (_, k) => W.at(f, f.kerb + 1.15, (k - 7) * 5))); assert.equal(W.delivery(task(3)), null, "no room at all");

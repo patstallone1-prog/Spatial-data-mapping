@@ -5,6 +5,7 @@
 #include "KerbsideCelestialSky.h"
 #include "KerbsideDaylight.h"
 #include "KerbsideArms.h"
+#include "KerbsideChoices.h"
 #include "KerbsideGlass.h"
 #include "KerbsideCrime.h"
 #include "KerbsideDoors.h"
@@ -13,6 +14,7 @@
 #include "KerbsideGaitAnim.h"
 #include "KerbsideGrass.h"
 #include "KerbsideHoops.h"
+#include "KerbsideIcons.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsideRoomSolids.h"
 #include "KerbsidePlay.h"
@@ -23,6 +25,7 @@
 #include "KerbsideStreetLines.h"
 #include "KerbsidePhysicalMaterial.h"
 #include "Camera/CameraComponent.h"
+#include "InputCoreTypes.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -62,6 +65,13 @@ bool FKerbsideWalkerDefaults::RunTest(const FString& Parameters)
     TestEqual(TEXT("Random within roster"), AKerbsideWalker::PickCharacter(Names, 3, TEXT(""), 7), 1);
     TestEqual(TEXT("Negative roll still inside"), AKerbsideWalker::PickCharacter(Names, 3, TEXT("zed"), -4), 2);
     TestEqual(TEXT("Empty roster wears nothing"), AKerbsideWalker::PickCharacter(Names, 0, TEXT(""), 7), int32(INDEX_NONE));
+    TestTrue(TEXT("The app's own people have the captured moves"), AKerbsideWalker::HasMoves(FSoftObjectPath(TEXT("/Game/KerbsideRuntime/People/female_01/female_01.female_01"))));
+    TestFalse(TEXT("A MetaHuman has none"), AKerbsideWalker::HasMoves(FSoftObjectPath(TEXT("/Game/MetaHumans/Ada/BP_Ada.BP_Ada_C"))));
+    TestEqual(TEXT("What R does, held"), UKerbsideArms::LineFor(TEXT("Sweep the pavement"), FString(), TEXT("hold"), true, true), FString(TEXT("Hold R: Sweep the pavement")));
+    TestEqual(TEXT("What it needs"), UKerbsideArms::LineFor(TEXT("Pick up the litter"), TEXT("needs a trash bag"), TEXT("hold"), false, false), FString(TEXT("Pick up the litter, needs a trash bag")));
+    TestEqual(TEXT("The glass before the pistol"), UKerbsideArms::LineFor(FString(), FString(), FString(), true, true), FString(TEXT("R: knock out the glass")));
+    TestTrue(TEXT("Nothing when there is nothing"), UKerbsideArms::LineFor(FString(), FString(), FString(), false, false).IsEmpty());
+    TestTrue(TEXT("The way to a job, turned for"), UKerbsideWork::TurnWord(10.f).IsEmpty() && UKerbsideWork::TurnWord(-90.f) == TEXT("to your left") && UKerbsideWork::TurnWord(90.f) == TEXT("to your right") && UKerbsideWork::TurnWord(540.f) == TEXT("behind you"));
     TestEqual(TEXT("Dry asphalt is normal grip"), AKerbsideWalker::GripFor(.7f), 1.f);
     TestTrue(TEXT("Wet paint grips less"), AKerbsideWalker::GripFor(.35f) < .6f);
     UKerbsidePhysicalMaterial* Paint = NewObject<UKerbsidePhysicalMaterial>();
@@ -675,6 +685,55 @@ bool FKerbsidePhoneMap::RunTest(const FString& Parameters)
     FVector2D E(-300.0, -300.0), F(300.0, 300.0);
     TestTrue(TEXT("One right across"), AKerbsidePlay::CutToSquare(E, F, 100.0));
     TestEqual(TEXT("has both its ends on the edge"), E.X + F.X, 0.0, .001);
+    FVector2D G(0.0, -300.0), K(0.0, 300.0);
+    TestTrue(TEXT("The map is wider than it is high"), AKerbsidePlay::CutToBox(G, K, FVector2D(100.0, 60.0)));
+    TestEqual(TEXT("and cut at its upper edge"), G.Y, -60.0, .001);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsidePhoneTyping, "Kerbside.World.PhoneTyping",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsidePhoneTyping::RunTest(const FString& Parameters)
+{
+    FString Text;
+    TestFalse(TEXT("No blank to begin with"), AKerbsidePlay::TypeKey(Text, EKeys::SpaceBar, ' ', false));
+    TestTrue(TEXT("A letter"), AKerbsidePlay::TypeKey(Text, EKeys::W, 'W', false));
+    TestTrue(TEXT("a capital"), AKerbsidePlay::TypeKey(Text, EKeys::A, 'A', true));
+    TestTrue(TEXT("a blank"), AKerbsidePlay::TypeKey(Text, EKeys::SpaceBar, ' ', false));
+    TestFalse(TEXT("one is enough"), AKerbsidePlay::TypeKey(Text, EKeys::SpaceBar, ' ', false));
+    TestTrue(TEXT("a number"), AKerbsidePlay::TypeKey(Text, EKeys::Two, '2', false));
+    TestEqual(TEXT("are written"), Text, FString(TEXT("wA 2")));
+    TestFalse(TEXT("An arrow writes nothing"), AKerbsidePlay::TypeKey(Text, EKeys::Up, 0, false));
+    TestTrue(TEXT("Rubbed out"), AKerbsidePlay::TypeKey(Text, EKeys::BackSpace, 8, false));
+    TestEqual(TEXT("from its end"), Text, FString(TEXT("wA ")));
+    FString Full = FString::ChrN(40, TEXT('a'));
+    TestFalse(TEXT("There is an end to it"), AKerbsidePlay::TypeKey(Full, EKeys::B, 'B', false));
+    TestFalse(TEXT("A page from before the last press is not shown"), AKerbsidePlay::IsPageFor(4, 5, .2));
+    TestTrue(TEXT("its own is"), AKerbsidePlay::IsPageFor(5, 5, .2));
+    TestTrue(TEXT("and any, when no answer came"), AKerbsidePlay::IsPageFor(4, 5, 3.5));
+    const FVector2D Size(1440.0, 810.0);
+    TestEqual(TEXT("A place you see is pointed at where it is"), AKerbsidePlay::HoldOnScreen(FVector2D(700.0, 300.0), false, Size, 90.0).X, 700.0, .01);
+    TestEqual(TEXT("one to the right at the right edge"), AKerbsidePlay::HoldOnScreen(FVector2D(4000.0, 405.0), false, Size, 90.0).X, 1350.0, .01);
+    TestEqual(TEXT("one behind your left shoulder at the left"), AKerbsidePlay::HoldOnScreen(FVector2D(500.0, 405.0), true, Size, 90.0).X, 90.0, .01);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsidePhoneIcons, "Kerbside.World.PhoneIcons",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsidePhoneIcons::RunTest(const FString& Parameters)
+{
+    KerbsideIcons::FLines Lines;
+    for (const FString& Name : KerbsideIcons::Names())
+    {
+        TestTrue(FString::Printf(TEXT("%s is written right"), *Name), KerbsideIcons::Parse(KerbsideIcons::Path(Name), Lines));
+        for (const TArray<FVector2D>& Run : Lines) for (const FVector2D& P : Run) if (P.GetMin() < .9 || P.GetMax() > 23.1) { AddError(FString::Printf(TEXT("%s goes out of its box"), *Name)); break; }
+    }
+    TestFalse(TEXT("Nonsense is no picture"), KerbsideIcons::Parse(TEXT("M 3 L"), Lines));
+    TestNull(TEXT("nor is one nobody drew"), KerbsideIcons::Path(TEXT("KC")));
+    KerbsideIcons::Parse(TEXT("M 2 12 L 22 12"), Lines);
+    TestEqual(TEXT("On a line it is whole"), KerbsideIcons::Cover(Lines, FVector2D(12.0, 12.0), 1.0, .5), 1.f);
+    TestEqual(TEXT("off it nothing"), KerbsideIcons::Cover(Lines, FVector2D(12.0, 16.0), 1.0, .5), 0.f);
+    TestEqual(TEXT("at its edge half"), KerbsideIcons::Cover(Lines, FVector2D(12.0, 13.0), 1.0, .5), .5f, .01f);
     return true;
 }
 
@@ -848,6 +907,46 @@ bool FKerbsideHoopsTest::RunTest(const FString&)
     TestTrue(TEXT("It swings as the ball goes through"), Most > .01f && Most < .5f);
     for (int32 I = 0; I < 240; ++I) Net.Step(1.f / 60.f, FVector3f(5.f, 0.f, 0.f));
     TestTrue(TEXT("and hangs still after"), (Net.At[80] - Net.Home[80]).Size() < .005f && !Net.Step(1.f / 60.f, FVector3f(5.f, 0.f, 0.f)));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideChoicesTest, "Kerbside.Choices", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideChoicesTest::RunTest(const FString&)
+{
+    // The arrows: over what can be picked, the way out last, and round again.
+    const TArray<bool> Can = { true, false, true };
+    TestEqual(TEXT("Down from none is the first"), UKerbsideChoices::Next(Can, INDEX_NONE, 1), 0);
+    TestEqual(TEXT("A greyed one is passed over"), UKerbsideChoices::Next(Can, 0, 1), 2);
+    TestEqual(TEXT("The way out is last"), UKerbsideChoices::Next(Can, 2, 1), 3);
+    TestEqual(TEXT("and then the first again"), UKerbsideChoices::Next(Can, 3, 1), 0);
+    TestEqual(TEXT("Up from none is the way out"), UKerbsideChoices::Next(Can, INDEX_NONE, -1), 3);
+    // The panel: in the middle, its answers under each other, none over another.
+    FBox2D Panel;
+    const TArray<FBox2D> At = UKerbsideChoices::Layout(FVector2D(1600.0, 900.0), 600.f, 100.f, { 60.f, 60.f, 50.f }, Panel);
+    TestTrue(TEXT("In the middle"), FMath::IsNearlyEqual(Panel.GetCenter().X, 800.0) && FMath::IsNearlyEqual(Panel.GetCenter().Y, 450.0));
+    TestTrue(TEXT("Its answers in it"), At.Num() == 3 && At[0].Min.Y == Panel.Min.Y + 100.0 && At[1].Min.Y == At[0].Max.Y && At[2].Max.Y == Panel.Max.Y);
+    // The dot: the nearer of two in a line, nothing out of reach, somebody from knees to head, a car by its box.
+    TArray<FKerbsideTarget> Two;
+    FKerbsideTarget T; T.Kind = TEXT("use"); T.At = FVector(200.0, 0.0, 0.0); T.Radius = 30.f; Two.Add(T);
+    T.At = FVector(120.0, 5.0, 0.0); Two.Add(T);
+    double Far = 0.0;
+    TestEqual(TEXT("The first the look meets"), UKerbsideChoices::Aimed(Two, FVector::ZeroVector, FVector::ForwardVector, FVector::ZeroVector, Far), 1);
+    TestEqual(TEXT("Not behind you"), UKerbsideChoices::Aimed(Two, FVector::ZeroVector, -FVector::ForwardVector, FVector::ZeroVector, Far), INDEX_NONE);
+    TestEqual(TEXT("Not further than an arm"), UKerbsideChoices::Aimed(Two, FVector::ZeroVector, FVector::ForwardVector, FVector(-400.0, 0.0, 0.0), Far), INDEX_NONE);
+    T.At = FVector(150.0, 0.0, 0.0); T.Half = 60.f;
+    TestEqual(TEXT("Somebody's knees are them too"), UKerbsideChoices::Aimed({ T }, FVector(0.0, 0.0, -50.0), FVector::ForwardVector, FVector::ZeroVector, Far), 0);
+    FKerbsideTarget Car; Car.Kind = TEXT("car"); Car.Box = FBox(FVector(-220.0, -90.0, 0.0), FVector(220.0, 90.0, 150.0)); Car.Lies = FTransform(FRotator(0.f, 90.f, 0.f), FVector(300.0, 0.0, 0.0));
+    TestEqual(TEXT("A car's far corner, as it is turned"), UKerbsideChoices::Aimed({ Car }, FVector(0.0, 200.0, 80.0), FVector::ForwardVector, FVector::ZeroVector, Far), 0);
+    TestTrue(TEXT("and how far off its side is"), FMath::IsNearlyEqual(Far, 210.0, 1.0));
+    TestEqual(TEXT("Past its end is no car"), UKerbsideChoices::Aimed({ Car }, FVector(0.0, 240.0, 80.0), FVector::ForwardVector, FVector::ZeroVector, Far), INDEX_NONE);
+    // A bench along x, its back to the north of it (y 25): you face south, wherever along it you looked.
+    TArray<FVector> Tops;
+    for (int32 X = -8; X <= 8; ++X) for (int32 Y = -2; Y <= 3; ++Y) Tops.Emplace(X * 10.0, Y * 10.0, Y >= 2 ? 85.0 : 45.0);
+    FVector2D Seat; float Yaw = 0.f;
+    TestTrue(TEXT("A bench is sat on"), UKerbsideChoices::BenchSeat(Tops, FVector2D(40.0, 0.0), FVector2D(40.0, -100.0), Seat, Yaw));
+    TestTrue(TEXT("where you looked, on the seat"), FMath::Abs(Seat.X - 40.0) < 8.0 && Seat.Y > -20.0 && Seat.Y < 12.0);
+    TestTrue(TEXT("its back behind you"), FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, -90.f)) < 12.f);
+    TestFalse(TEXT("A wall is no bench"), UKerbsideChoices::BenchSeat({ FVector(0.0, 0.0, 110.0), FVector(10.0, 0.0, 110.0) }, FVector2D::ZeroVector, FVector2D(0.0, -100.0), Seat, Yaw));
     return true;
 }
 

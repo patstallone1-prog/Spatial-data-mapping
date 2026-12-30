@@ -100,6 +100,10 @@ public:
     /** Run out: you go at SlowShare of a walk and cannot sprint, till you have eaten or rested. */
     bool IsSpent() const { return bSpent; }
     float SlowShare() const { return Slow; }
+    /** The card of an arrest or a death is up. */
+    bool IsCard() const { return !MomentKind.IsEmpty(); }
+    /** The car, bus or taxi Enter would take: what it is and its box (UKerbsideChoices); false with none. */
+    bool CarNear(struct FKerbsideTarget& Out) const;
     bool IsPhoneOut() const { return !Phone.Page.IsEmpty(); }
     /** Something is being said, or can be answered, at the foot of the screen. */
     bool IsTalk() const { return !LineText.IsEmpty() || !CaptionText.IsEmpty() || Hints.Num() > 0; }
@@ -108,12 +112,28 @@ public:
     virtual void Tick(float DeltaSeconds) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
-    struct FHint { FString Id, Word; };
+    /** Something you can pick. ``N``, ``Say``, ``Gain``: your line for it and the number of its recording (0: none). */
+    struct FHint { FString Id, Word; int32 N = 0; float Gain = 0.f; FString Say; };
     TArray<FHint> Hints;
     int32 SoundsPlaying() const { return Steady.Num(); }
 
     /** A line cut to a square of half-side ``Reach`` about nought; false if none of it is in there. */
     static bool CutToSquare(FVector2D& A, FVector2D& B, double Reach);
+    /** The same for a box of half-sides ``Half``. */
+    static bool CutToBox(FVector2D& A, FVector2D& B, const FVector2D& Half);
+    /** A key while something is typed on the phone: ``Text`` as it then is. False when the key writes nothing. Pure. */
+    static bool TypeKey(FString& Text, const struct FKey& Key, uint32 Letter, bool bShift, int32 Most = 40);
+    /** Whether a page told of press ``Told`` may be shown, when ``Mine`` was the last press made, ``Since`` seconds ago. Pure. */
+    static bool IsPageFor(int32 Told, int32 Mine, double Since) { return Told >= Mine || Since > 3.0; }
+    /** Where the pointer to a place off the screen stands: inside ``Size`` less ``Edge``, on the side the place is. ``bBehind``: at your back. Pure. */
+    static FVector2D HoldOnScreen(const FVector2D& At, bool bBehind, const FVector2D& Size, double Edge);
+    /** A key pressed while the phone's search line is typed in (true: it was the phone's, nobody else has it). */
+    bool PhoneKeyDown(const struct FKeyEvent& Key);
+    bool IsTyping() const { return bTyping; }
+    /** The search line left: what was found stays. */
+    void EndTyping(bool bTell = true);
+    /** (For a tour: words typed at once.) */
+    void TypeWords(const FString& Text);
 
 private:
     struct FNote { FString Text; double At = 0.0; int32 Again = 0; };
@@ -132,17 +152,19 @@ private:
     bool bSpent = false;
 
     /** The phone (server/live/phone.mjs): what is on its screen, and what of it can be pressed (an Id). */
-    struct FPhoneRow { FString Id, Text, Sub, Value, Tone; bool bStrong = false, bMe = false, bHead = false; FString Icon; };
+    struct FPhoneRow { FString Id, Text, Sub, Value, Tone, Icon; FLinearColor Tint = FLinearColor::Gray; bool bStrong = false, bMe = false, bHead = false, bNote = false, bMore = false, bPick = false, bHalf = false; };
     /** A message just in: whose it is, their picture, and how it starts. */
     struct FMail { int32 Number = -1; FString Name, Icon, Text; bool bAnswer = false; double At = -100.0; };
-    struct FPhoneButton { FString Id, Word; bool bOn = false, bOff = false; };
-    struct FPhoneApp { FString Id, Name; int32 Badge = 0; };
-    struct FPhonePin { FVector2D At; FString Name, Kind, Id; };
+    struct FPhoneButton { FString Id, Word, Icon; FLinearColor Tint = FLinearColor::Gray; bool bOn = false, bOff = false; };
+    struct FPhoneApp { FString Id, Name, Icon; FLinearColor Tint = FLinearColor::Gray; int32 Badge = 0; };
+    struct FPhonePin { FVector2D At; FString Name, Id, Icon; FLinearColor Tint = FLinearColor::Gray; };
     struct FPhoneLine { FVector2D A, B; bool bMain = false; };
     struct FPhone
     {
-        FString Page, Title, Time, Date, CardSmall, CardBig, CardSub;
-        bool bBack = false, bChat = false, bMap = false;
+        FString Page, Key, Title, Time, Date, CardSmall, CardBig, CardSub, CardIcon, SearchHint, SearchText;
+        FLinearColor Colour = FLinearColor::Gray, CardTint = FLinearColor::Gray;
+        int32 Depth = 0, Version = -1;
+        bool bBack = false, bChat = false, bMap = false, bSearch = false, bSearchOn = false;
         TArray<FPhoneButton> Chips, Buttons;
         TArray<FPhoneRow> Rows;
         TArray<FPhoneApp> Apps;
@@ -155,15 +177,28 @@ private:
     FMail Mail;
     /** Cars you sold: left where they stand, and no longer yours to get into. */
     TSet<FString> Sold;
-    FString PhoneKey, PressedId;
-    float PhoneScroll = 0.f;
-    double PhoneTold = -10.0, PressedAt = -10.0;
-    bool bPhoneOut = false, bCityHeard = false;
+    FString PhoneKey, PressedId, Typed, Toast;
+    float PhoneScroll = 0.f, PhoneScrollTo = 0.f;
+    double PhoneTold = -10.0, PressedAt = -10.0, SlidAt = -10.0, ToastAt = -100.0, AskedAt = -10.0, AgainAt = -10.0;
+    //: How far down each page was left.
+    TMap<FString, float> Scrolled;
+    //: Each press has a number, and a page told before the city heard it is not shown again (IsPageFor).
+    int32 PressN = 0;
+    float SlideFrom = 1.f;
+    bool bPhoneOut = false, bCityHeard = false, bWaiting = false, bToastGood = true, bTyping = false;
+    TSharedPtr<class IInputProcessor> Typist;
+    /** The way the phone shows you over the street (phone-maps.mjs Guide). */
+    struct FWay { FString Name, Words, Left, Turn, Icon; FVector2D To = FVector2D::ZeroVector; FLinearColor Tint = FLinearColor::Gray; };
+    FWay Way;
+    /** The phone's pictures and round corners (KerbsideIcons), each made once at the size it is drawn. */
+    UPROPERTY() TMap<FString, TObjectPtr<class UTexture2D>> Pictures;
 
     bool bHeld = false, bHidden = false;
     int32 Placed = -1;
     //: Blows the city has struck for you (picked in a talk): each is seen once. -1: not heard yet.
     int32 Swung = -1;
+    /** When X was last pressed for a blow (s). */
+    double StruckAt = -10.0;
     double PutOutAt = 0.0;
 
     TMap<FString, FPlaying> Steady;
@@ -174,6 +209,18 @@ private:
     //: Broken off before their recording came: never played late. And the last line of each speaker.
     TSet<int32> Hushed;
     TMap<FString, int32> LastOf;
+    //: Recordings here before they are said (what you may pick, what will be answered), and those on their way.
+    TMap<int32, TArray<uint8>> Ready;
+    TSet<int32> Asking;
+    //: To be said as soon as it is here: where, how loud, and how far on it was (s) at that moment.
+    struct FDue { FVector At = FVector::ZeroVector; float Gain = 0.f, Late = 0.f; double From = 0.0; int32 Tries = 0; };
+    TMap<int32, FDue> Due;
+    //: Your own lines, said the moment you picked them: the city tells of them a little later.
+    TSet<int32> Mine;
+    FString MineText;
+    double MineAt = -10.0;
+    void FetchLine(int32 Number);
+    void BeginLine(int32 Number, const FVector& At, float Gain, float Late);
     //: What there was to pick when you picked: gone at once, and not put up again by a snapshot from before it.
     TArray<FString> PickedFrom;
     double PickedAt = -10.0;
@@ -195,22 +242,34 @@ private:
     void ReadYou(const TSharedPtr<FJsonObject>& You);
     void ReadSounds(const TSharedPtr<FJsonObject>& Sounds);
     void ReadVoices(const TSharedPtr<FJsonObject>& Play);
-    /** The sidecar told whether the body you wear is a woman's or a man's: your own lines have a voice of each. */
+    /** The sidecar told who you are to look at: your own lines have a woman's voice and a man's (server/live/voices.mjs PLAYERS). */
     void TellSelf();
-    FString ToldSex;
-    double ToldSexAt = 0.0;
+    FString ToldSelf;
+    double ToldSelfAt = 0.0;
     void ReadBoxes(const TSharedPtr<FJsonObject>& Play);
     void ReadCourt(const TSharedPtr<FJsonObject>& Court);
-    void ReadPhone(const TSharedPtr<FJsonObject>& Told);
+    void ReadPhone(const TSharedPtr<FJsonObject>& Told, bool bAnswer = false, bool bElse = false);
+    void ReadWay(const TSharedPtr<FJsonObject>& Told);
+    void DrawWay(AKerbsideHUD* Hud, UCanvas* Canvas);
+    /** Told to the city with a number of its own; its answer is the page, and what came of it. */
+    void AskPhone(const FString& What, const FString& Fields, bool bWait = true);
+    void SayOnPhone(const FString& Text, bool bGood);
+    void BeginTyping();
+    void DropTypist();
+    class UTexture2D* Picture(const FString& Name, int32 Pixels);
+    void TellTyped(bool bOn);
+    void Tap();
     void DrawPhone(AKerbsideHUD* Hud, UCanvas* Canvas);
     void ReadMail(const TSharedPtr<FJsonObject>& Told);
-    void DrawMail(UCanvas* Canvas) const;
+    void DrawMail(UCanvas* Canvas);
     void OfferPeople(AKerbsideHUD* Hud) const;
     USoundWave* Wave(const FString& File);
     UAudioComponent* PlayAt(USoundWave* Sound, const TSharedPtr<FJsonObject>& O, float Gain, float Rate, bool bPlaced, const FVector& At);
     /** One line broken off, whether it is being heard or still on its way. */
     void Hush(int32 Number, float Seconds = .05f);
-    void SayLine(int32 Number, const TArray<uint8>& Ulaw, const FVector& At, float Gain);
+    void SayLine(int32 Number, TConstArrayView<uint8> Ulaw, const FVector& At, float Gain);
+    /** Picked: your line said now, if its recording is here. Its number, or 0. */
+    int32 SayMine(const FString& HintId);
     void Keys();
     void LeaveCar();
     void LeaveBus();

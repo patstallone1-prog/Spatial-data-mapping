@@ -221,7 +221,8 @@ def test_the_freeze_walk_walks():
     """The keys say 0 every frame, after the tour has said to walk: the walk stood still."""
     from pathlib import Path
     cpp = (Path(__file__).parents[1] / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideWorldActors.cpp").read_text()
-    assert "MoveForward(float Value) { ForwardHeld = Tour.Num() ? TourWalk : Value; }" in cpp
+    # (The tour's own walk comes before whatever else the keys are doing: a pop-up's arrows, or walking.)
+    assert "MoveForward(float Value) { ForwardHeld = Tour.Num() ? TourWalk : " in cpp
     assert "TourWalk = bHeldUp ? 0.f : Stop.Walk;" in cpp
 
 

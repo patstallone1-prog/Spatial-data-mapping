@@ -149,6 +149,26 @@ void AKerbsideLiveCity::BeginPlay()
     if (Hoops) Hoops->City = this;
 }
 
+void AKerbsideLiveCity::Ask(const FString& Body, TFunction<void(const TSharedPtr<FJsonObject>&)> Then)
+{
+    if (!bConnected || bEnded) { Then(nullptr); return; }
+    TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
+    Request->SetURL(SidecarUrl + TEXT("/command"));
+    Request->SetVerb(TEXT("POST"));
+    Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+    Request->SetContentAsString(Body);
+    Request->SetTimeout(5.f);
+    TWeakObjectPtr<AKerbsideLiveCity> Self(this);
+    Request->OnProcessRequestComplete().BindLambda([Self, Then](FHttpRequestPtr, FHttpResponsePtr Response, bool bOk)
+    {
+        if (!Self.IsValid()) return;
+        TSharedPtr<FJsonObject> Root;
+        if (bOk && Response.IsValid()) { const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Response->GetContentAsString()); if (!FJsonSerializer::Deserialize(Reader, Root)) Root.Reset(); }
+        Then(Root);
+    });
+    Request->ProcessRequest();
+}
+
 void AKerbsideLiveCity::Tell(const FString& Body)
 {
     if (bConnected && !bEnded) Post(Body, FString());

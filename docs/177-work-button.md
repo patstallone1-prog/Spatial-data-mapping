@@ -54,3 +54,18 @@ against the car, as the camera does), and the person bent till the arm reaches. 
 The moves come from motion capture: the project's own takes and the CMU Graphics Lab Motion Capture Database
 (mocap.cs.cmu.edu), put on the project's skeleton by `tools/unreal/work_moves.py`. The models' licences are in
 `unreal/assets/work/LICENCES.json`.
+
+## Finding work, and why `R` does nothing (play test, 29 December 2026)
+
+- `server/live/jobs.mjs` is the list of places that take you on: the shops whose door opens in Unreal
+  (`server/live/shop-doors.json`, made from the tiles' door files by `tools/unreal/shop_doors.mjs`) and whose
+  trade a player may have, by the rules and by the world's own record of the place. The phone, the pop-up at a
+  door and the line on the pavement ("Hiring: Server, 21 an hour. Ask at the counter") all ask it.
+- Asked for from afar, a job marks the way there with the gold arrow; at an arrow out of sight, the edge of the
+  picture and the words say which way to turn.
+- There is one line for `R`, and it says whether it is held or tapped (`how` in the prompt). With nothing to do
+  a press says why, and the nearest thing there is.
+- In a restaurant the shift is the pavement, the window and the rubbish. The kitchen's own game is on the web page only.
+- `X` is `server/live/play-blows.mjs`: a punch, or a swing of what is held, at a person, a window or a standing car.
+- The keys are listed once, in `KerbsideKeys.h`; the help card draws them and `server/live/keys.mjs` reads them for
+  the phone. `tests/live_keys.test.mjs` fails when the plugin reads a key that is not there.

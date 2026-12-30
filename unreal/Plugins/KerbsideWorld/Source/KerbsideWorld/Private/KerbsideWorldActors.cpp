@@ -1,8 +1,10 @@
 #include "KerbsideWorldActors.h"
+#include "KerbsideChoices.h"
 #include "KerbsideCrime.h"
 #include "KerbsideDoors.h"
 #include "KerbsideGlass.h"
 #include "KerbsideHoops.h"
+#include "KerbsideKeys.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
 #include "KerbsideTraffic.h"
@@ -175,6 +177,8 @@ int32 AKerbsideWalker::PickCharacter(const TArray<FString>& Names, int32 Count, 
     return ((Roll % Count) + Count) % Count;
 }
 
+bool AKerbsideWalker::HasMoves(const FSoftObjectPath& Body) { return !Body.IsNull() && !Body.GetAssetName().EndsWith(TEXT("_C")); }
+
 float AKerbsideWalker::GripFor(float SurfaceFriction)
 {
     return FMath::Clamp(SurfaceFriction / .7f, .2f, 1.3f);
@@ -277,9 +281,13 @@ void AKerbsideWalker::BeginPlay()
     FString Asked;
     FParse::Value(FCommandLine::Get(), TEXT("KerbsideCharacter="), Asked);
     const int32 Pick = PickCharacter(RosterNames, Roster.Num(), Asked, FMath::Rand());
-    // A roster entry that will not load is passed over for the next one.
-    for (int32 Tries = 0; Pick != INDEX_NONE && Tries < Roster.Num(); ++Tries)
-        if (WearCharacter((Pick + Tries) % Roster.Num())) break;
+    // A roster entry that will not load is passed over for the next one. By chance only somebody who can punch, throw and
+    // work: the captured moves are the app's own people's, and on a MetaHuman not one of them showed (29 December 2026).
+    // Asked for by name (-KerbsideCharacter=), anybody.
+    bool bWorn = false;
+    for (int32 Any = Asked.IsEmpty() ? 0 : 1; Any < 2 && !bWorn; ++Any)
+        for (int32 Tries = 0; Pick != INDEX_NONE && Tries < Roster.Num() && !bWorn; ++Tries)
+            if (const int32 Next = (Pick + Tries) % Roster.Num(); Any || HasMoves(Roster[Next])) bWorn = WearCharacter(Next);
 }
 
 void AKerbsideWalker::Tick(float DeltaSeconds)
@@ -310,11 +318,13 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
     if (bFlying) FlyOn(DeltaSeconds);
     else if (bAtBall) { Boom->TargetArmLength = FMath::FInterpTo(Boom->TargetArmLength, 500.f, DeltaSeconds, 5.f); Boom->SocketOffset = FMath::VInterpTo(Boom->SocketOffset, FVector(0.f, 45.f, 38.f), DeltaSeconds, 5.f); }
     else if (bHeldFast) BeHeld(DeltaSeconds);
+    else if (bSat) SitOn(DeltaSeconds);
     else
     {
         Steer(DeltaSeconds);
         KeepOnGround(DeltaSeconds);
     }
+    if (bOwnAct && (!IsFirstPerson() || GetWorld()->GetTimeSeconds() > OwnActUntil)) ShowOwnAct(false);
     // Backed against a wall the view comes in to your shoulder: your own head is not drawn over it.
     if (!IsFirstPerson() && ShoulderCamera)
         HideOwnBody(FVector::DistSquared(ShoulderCamera->GetComponentLocation(), GetActorLocation() + FVector(0.0, 0.0, 60.0)) < FMath::Square(GetMesh()->bOwnerNoSee ? 75.0 : 60.0));
@@ -325,7 +335,7 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
 void AKerbsideWalker::ListenForFlight()
 {
     const APlayerController* Player = Tour.Num() ? nullptr : Cast<APlayerController>(Controller);
-    if (!Player || bHeldFast || bAtBall) return;
+    if (!Player || bHeldFast || bAtBall || bSat || UKerbsideChoices::TakesArrows(GetWorld())) return;
     const FKey Arrows[4] = {EKeys::Up, EKeys::Down, EKeys::Left, EKeys::Right};
     for (int32 i = 0; i < 4; ++i)
     {
@@ -376,6 +386,7 @@ void AKerbsideWalker::FlyOn(float Dt)
 
 void AKerbsideWalker::StandAt(const FVector2D& At, float Yaw, bool bSeeAlong)
 {
+    EndSit();
     WaitingAt = At; WaitingYaw = Yaw; bSeeAlongThen = bSeeAlong;
     WaitedSeconds = 0.f; TilesInFor = 0.f; bWaiting = true; bIndoorsBelow = false;
     GetCharacterMovement()->StopMovementImmediately();
@@ -388,6 +399,7 @@ void AKerbsideWalker::StandAt(const FVector2D& At, float Yaw, bool bSeeAlong)
 
 void AKerbsideWalker::StandIn(const FVector& Feet, float Yaw)
 {
+    EndSit();
     bWaiting = false; bIndoorsBelow = true;
     GetCharacterMovement()->StopMovementImmediately();
     SetActorLocation(Feet + FVector(0.0, 0.0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 4.0), false, nullptr, ETeleportType::TeleportPhysics);
@@ -397,8 +409,54 @@ void AKerbsideWalker::StandIn(const FVector& Feet, float Yaw)
     if (Controller) Controller->SetControlRotation(FRotator(-8.f, Yaw, 0.f));
 }
 
+void AKerbsideWalker::SitAt(const FVector& Feet, float Yaw, float RaiseCm)
+{
+    if (bFlying || bAtBall || bHeldFast || bWaiting) return;
+    if (!bSat) { SatFrom = GetActorLocation(); EyesWere = static_cast<float>(Camera->GetRelativeLocation().Z); }
+    bSat = true; bKeysUp = false; SatFor = 0.f; SatYaw = Yaw; TurningNow = TurnBackLeft = 0.f;
+    SatAt = Feet + FVector(0.0, 0.0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + RaiseCm);
+    GetCharacterMovement()->StopMovementImmediately();
+    GetCharacterMovement()->DisableMovement();
+    // (Through the eyes you look the way the seat does; from behind, the view stays where it is.)
+    if (Controller && IsFirstPerson()) Controller->SetControlRotation(FRotator(-7.f, Yaw, 0.f));
+}
+
+void AKerbsideWalker::SitOn(float Dt)
+{
+    // Down on to it in half a second: over from where you stood, turned, and sat.
+    SatFor += Dt;
+    const float K = FMath::SmoothStep(0.f, 1.f, SatFor / .5f);
+    const FVector From = FMath::Lerp(GetActorLocation(), SatAt, SatFor >= .5f ? 1.f : FMath::Clamp(Dt * 9.f, 0.f, 1.f));
+    Heading = FRotator::NormalizeAxis(Heading + FMath::FindDeltaAngleDegrees(Heading, SatYaw) * (SatFor >= .5f ? 1.f : FMath::Clamp(Dt * 9.f, 0.f, 1.f)));
+    SetActorLocationAndRotation(From, FRotator(0.f, Heading, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
+    // The eyes at a sitter's height (the page's SEAT_DROP_M).
+    Camera->SetRelativeLocation(FVector(0.f, 0.f, EyesWere - 45.f * K));
+    if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance())) { Gait->Speed = Gait->Turning = 0.f; Gait->Do(TEXT("Sit")); }
+    // (The key you walked up with is no wish to get up.)
+    const bool bMoves = FMath::Abs(ForwardHeld) > .1f || FMath::Abs(RightHeld) > .1f;
+    if (!bMoves) bKeysUp = true;
+    else if (bKeysUp && SatFor > .5f) GetUp();
+}
+
+void AKerbsideWalker::EndSit()
+{
+    if (!bSat) return;
+    bSat = false;
+    Camera->SetRelativeLocation(FVector(0.f, 0.f, EyesWere));
+    if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance())) Gait->Do(NAME_None);
+}
+
+void AKerbsideWalker::GetUp()
+{
+    if (!bSat) return;
+    EndSit();
+    SetActorLocation(SatFrom, false, nullptr, ETeleportType::TeleportPhysics);
+    GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+}
+
 void AKerbsideWalker::Hold(const FVector2D& At, float Yaw)
 {
+    if (bSat) GetUp();
     if (!bHeldFast)
     {
         bHeldFast = true;
@@ -557,6 +615,7 @@ void AKerbsideWalker::SetOnGround(float Dt)
 
 void AKerbsideWalker::Away(bool bAway)
 {
+    if (bSat) GetUp();
     SetActorHiddenInGame(bAway);
     SetActorEnableCollision(!bAway);
     SetActorTickEnabled(!bAway || Tour.Num() > 0);   // (a picture tour goes on from inside a car)
@@ -567,7 +626,27 @@ void AKerbsideWalker::Away(bool bAway)
 
 void AKerbsideWalker::PlayAct(FName Act)
 {
-    if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance())) Gait->Once(Act);
+    UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance());
+    if (Gait) Gait->Once(Act);
+    if (!Gait || !Gait->Doing)
+    {
+        // (Said once each: a move that never shows is a fault nobody sees in the picture.)
+        static TSet<FName> Told;
+        if (!Told.Contains(Act)) { Told.Add(Act); UE_LOG(LogTemp, Warning, TEXT("Kerbside walker: %s has no move %s"), *CharacterName, *Act.ToString()); }
+        return;
+    }
+    // Through your own eyes the body is not drawn, and nor was the punch: for as long as it lasts it is, without the head you look out of.
+    if (IsFirstPerson()) { OwnActUntil = GetWorld()->GetTimeSeconds() + FMath::Min(1.6f, Gait->Doing->GetPlayLength()); ShowOwnAct(true); }
+}
+
+void AKerbsideWalker::ShowOwnAct(bool bShow)
+{
+    USkeletalMeshComponent* Body = GetMesh();
+    if (bShow == bOwnAct || !Body) return;
+    bOwnAct = bShow;
+    for (int32 B = 0; B < Body->GetNumBones(); ++B)
+        if (const FName Bone = Body->GetBoneName(B); Bone.ToString().EndsWith(TEXT("Head"))) { if (bShow) Body->HideBoneByName(Bone, PBO_None); else Body->UnHideBoneByName(Bone); break; }
+    HideOwnBody(!bShow && IsFirstPerson());
 }
 
 void AKerbsideWalker::HoldAct(FName Act)
@@ -1172,6 +1251,8 @@ void AKerbsideWalker::SetupPlayerInputComponent(UInputComponent* Input)
 void AKerbsideWalker::JumpUp()
 {
     if (bFlying || bAtBall) return;
+    if (const UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld()); Choices && Choices->IsOpen()) return;
+    if (bSat) { GetUp(); return; }
     // (Space is the break-in bar's key while it is up.)
     if (const UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>(); Crime && Crime->IsBusy()) return;
     // (And at a hole in a window, the way through it.)
@@ -1183,6 +1264,10 @@ void AKerbsideWalker::UseVehicle()
 {
     APlayerController* Player = Cast<APlayerController>(GetController());
     if (!Player || bFlying) return;
+    // Enter is the pop-up's while one is up; and what the dot is on, where the city has something there.
+    UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld());
+    if (Choices && (Choices->IsOpen() || Choices->UseAimed())) return;
+    if (bSat) { GetUp(); return; }
     // On a court somebody plays on: into the game.
     if (AKerbsideHoops* Hoops = AKerbsideHoops::In(GetWorld()); Hoops && Hoops->Join()) return;
     // Whichever is nearer you: a car, or a door (KerbsideDoors).
@@ -1190,7 +1275,8 @@ void AKerbsideWalker::UseVehicle()
     const float DoorCm = Doorways ? Doorways->DoorCm() : -1.f;
     if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld()); Play && Play->Use(DoorCm >= 0.f ? DoorCm : 450.f)) return;
     for (TActorIterator<AKerbsideTraffic> It(GetWorld()); It; ++It) if (It->EnterNearest(Player, this, DoorCm >= 0.f ? DoorCm : 450.f)) return;
-    if (Doorways) Doorways->Use();
+    if (Doorways && Doorways->Use()) return;
+    if (Choices) Choices->UseNearest();
 }
 
 void AKerbsideWalker::KerbsideWeather()
@@ -1204,8 +1290,8 @@ void AKerbsideWalker::KerbsideWind()
 }
 
 // (On a tour nobody is at the keys, which say 0 every frame: the walk of it was never taken.)
-void AKerbsideWalker::MoveForward(float Value) { ForwardHeld = Tour.Num() ? TourWalk : Value; }
-void AKerbsideWalker::MoveRight(float Value) { RightHeld = Value; }
+void AKerbsideWalker::MoveForward(float Value) { ForwardHeld = Tour.Num() ? TourWalk : UKerbsideChoices::TakesArrows(GetWorld()) ? 0.f : Value; }
+void AKerbsideWalker::MoveRight(float Value) { RightHeld = UKerbsideChoices::TakesArrows(GetWorld()) ? 0.f : Value; }
 void AKerbsideWalker::LookYaw(float Value)
 {
     if (IsMouseFree() || FMath::IsNearlyZero(Value)) return;
@@ -1219,23 +1305,34 @@ void AKerbsideWalker::LookPitch(float Value)
     AddControllerPitchInput(Value * LookSensitivity);
 }
 
-TArray<FString> AKerbsideHUD::ControlLines()
+void AKerbsideHUD::DrawControls()
 {
-    TArray<FString> Lines = {
-        TEXT("W A S D   walk the way you look"),
-        TEXT("Arrows   walk and steer: Left / Right turn, Down turns you round"),
-        TEXT("Mouse   look round        Wheel   nearer / further"),
-        TEXT("Shift (hold)   sprint      Space   jump"),
-        TEXT("F   first person / behind"),
-        TEXT("Esc   the mouse pointer: click an answer, someone near, or the phone; click away to go back"),
-        TEXT("1 to 6   say what is offered: a word each, under what they said"),
-        TEXT("X   hit what is in front of you"),
-        TEXT("T   your phone: messages, maps, the shop, your money, what you own, settings"),
-        TEXT("Up Up Down Down Left Right Left Right (arrows)   fly, and down again: W A S D, Space up, Ctrl down, Shift faster"),
-        TEXT("? or /   this card"),
-    };
-    Lines.Insert(TEXT("Enter   in and out of a parked car, a bus at its stop, or the door beside you"), 5);
-    return Lines;
+    // By what you are doing, in two columns (KerbsideKeys.h, the one list of the keys).
+    UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
+    const int32 Rows = UE_ARRAY_COUNT(KerbsideKeyRows);
+    const auto Heads = [Rows](int32 I) { return I < Rows && (I == 0 || FCString::Strcmp(KerbsideKeyRows[I].When, KerbsideKeyRows[I - 1].When) != 0); };
+    // A heading takes a line and a half. The second column begins with the first heading past the middle.
+    float Tall = 0.f, Left = 0.f, Right = 0.f; int32 Break = Rows;
+    for (int32 I = 0; I < Rows; ++I) Tall += Heads(I) ? 2.5f : 1.f;
+    for (int32 I = 0; I < Rows; ++I)
+    {
+        if (Break == Rows && I > 0 && Heads(I) && Left >= Tall * .45f) Break = I;
+        (I < Break ? Left : Right) += Heads(I) ? 2.5f : 1.f;
+    }
+    const float Most = FMath::Max(Left, Right) + 2.f, Line = FMath::Min(22.f, (Canvas->ClipY - 48.f) / Most), Scale = Line / 22.f, KeyWide = 118.f * Scale, Column = 470.f * Scale;
+    const float X = 28.f;
+    DrawRect(FLinearColor(0.f, 0.f, 0.f, .72f), X - 14.f, 20.f, Column * 2.f + 28.f, Line * Most + 12.f);
+    DrawText(TEXT("Keys"), FLinearColor::White, X, 28.f, Font, 1.15f * Scale);
+    float Y = 28.f + Line * .6f, At = X;
+    for (int32 I = 0; I < Rows; ++I)
+    {
+        const FKerbsideKeyRow& Row = KerbsideKeyRows[I];
+        if (I == Break) { At = X + Column; Y = 28.f + Line * .6f; }
+        if (Heads(I)) { Y += Line * .5f; DrawText(Row.When, FLinearColor(1.f, .72f, .1f), At, Y, Font, 1.05f * Scale); Y += Line; }
+        DrawText(Row.Key, FLinearColor::White, At, Y, Font, Scale);
+        DrawText(Row.Does, FLinearColor(.86f, .86f, .86f), At + KeyWide, Y, Font, Scale);
+        Y += Line;
+    }
 }
 
 void AKerbsideHUD::DrawHUD()
@@ -1247,7 +1344,7 @@ void AKerbsideHUD::DrawHUD()
     Buttons.Reset();
     const AKerbsideWalker* Walker = Cast<AKerbsideWalker>(GetOwningPawn());
     UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
-    const float X = 28.f, Line = 22.f;
+    const float X = 28.f;
     // The city's clock and your money, top right as the app's bar has them.
     if (const TActorIterator<AKerbsideLiveCity> It(GetWorld()); It && !It->ClockLabel.IsEmpty())
     {
@@ -1259,17 +1356,14 @@ void AKerbsideHUD::DrawHUD()
     }
     AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
     if (Play) Play->DrawOn(this, Canvas);
+    // Last, over all of it: what you are asked, and the dot.
+    ON_SCOPE_EXIT { if (UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld()); Choices && Play && !Play->IsPhoneOut() && !Play->IsCard()) Choices->DrawOn(this, Canvas); };
     if (!Walker) return;
     if (Walker->bShowControls)
-    {
-        const TArray<FString> Lines = ControlLines();
-        DrawRect(FLinearColor(0.f, 0.f, 0.f, .55f), X - 14.f, 24.f, 760.f, Line * (Lines.Num() + 1) + 20.f);
-        DrawText(TEXT("Controls"), FLinearColor::White, X, 34.f, Font, 1.1f);
-        for (int32 I = 0; I < Lines.Num(); ++I) DrawText(Lines[I], FLinearColor(.92f, .92f, .92f), X, 34.f + Line * (I + 1), Font);
-    }
+        DrawControls();
     else if (Walker->ControlsHintSeconds > 0.f)
     {
-        DrawText(TEXT("? or /  controls      Esc  frees the mouse"), FLinearColor(1.f, 1.f, 1.f, FMath::Min(1.f, Walker->ControlsHintSeconds)), X, 30.f, Font);
+        DrawText(TEXT("? or /  all the keys      T  your phone      Esc  frees the mouse"), FLinearColor(1.f, 1.f, 1.f, FMath::Min(1.f, Walker->ControlsHintSeconds)), X, 30.f, Font);
     }
     // What the door you are at says (the app's hint line, KerbsideDoors); not over what somebody says there.
     if (const UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>(); Doorways && !Doorways->Line().IsEmpty() && !(Play && Play->IsTalk()))

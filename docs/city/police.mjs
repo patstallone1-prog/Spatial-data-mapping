@@ -191,6 +191,7 @@ export function createPolice(api) {
     const c = { id: o.id, offence: o.id, kind: o.crime, severity: o.severity, x: at.x, z: at.z, t0: performance.now(), victim, plate, alarm, considered: new Set(), callers: new Map(), reported: false, told: false };
     crimes.push(c);
     if (crimes.length > 8) crimes.shift();
+    if (o.crime === "hit_pedestrian") { const s = { c, t: 0, waited: 0 }; if (chased()) settle(s, false, true); else stays.set(c.offence, s); }
     // A victim in a car (the other driver in a crash) calls from it: not drawn, but timed the same.
     if (victim && unseenVictim) { const plan = callPlan(R, c.kind, { role: "victim", seed: `${c.id}:victim` }); if (plan.calls) c.callers.set(`victim:${victim.id}`, { plan, unseen: true, name: victim.name, role: "victim" }); }
     // An officer who saw it: near, and in plain sight -- not round the corner of a block.
@@ -199,6 +200,29 @@ export function createPolice(api) {
     // (In a chase of several: the officer must be looking that way, and it takes them a moment. chase.mjs)
     if (near && !chase) seenByPolice(c, near);
     else if (chase) { const u = [...units.values(), ...patrolCars(), ...onFoot()].find((q) => seeing(q, { ...at, speed: 0 })); if (u) { c.eye = { id: u.id, at: performance.now() + NOTICE_MS }; } }
+  }
+  // ---- someone hit by your car: whether you stop and wait (rules.json law.hit_person) ----------
+  const stays = new Map(), chased = () => Boolean(chase?.state.on) || [...units.values()].some((u) => u.phase === "pursuit" || u.phase === "stop");
+  const has = (id) => [...units.values()].filter((u) => u.offences.has(id));
+  function stayFrame(dt) {
+    for (const [id, s] of stays) {
+      // (An officer has it: written up, or you are being taken in for it.)
+      if (has(id).some((u) => u.stop && (u.stop.sent || u.booked || arrest === u))) { stays.delete(id); continue; }
+      const H = L.hit_person, by = dist(focus(), s.c) <= H.stay_m; s.t += dt;
+      if (by && (!car.active || Math.abs(car.speed) < Q.pull_over_ms)) s.waited += dt;
+      if (s.waited >= H.stay_s) settle(s, true); else if (!by && s.t > H.go_s) settle(s, false);
+    }
+  }
+  function settle(s, stayed, was = false) {
+    const c = s.c; stays.delete(c.offence);
+    send("after_crash", { offence: c.offence, stayed, chased: was, officer: has(c.offence).some((u) => u.phase !== "leaving") }).then((r) => {
+      if (!r.ok) return;
+      if (r.advice) notify(r.advice);
+      if (!r.left) return;
+      Object.assign(c, { kind: r.offence.crime, severity: r.offence.severity });
+      const on = has(c.offence); for (const u of on) u.kinds.set(c.offence, c.kind);
+      if (r.dispatch) { if (chase) { for (const u of on) u.mind = Object.assign(mindOf(), { s: 1, level: "certain" }); after(c); } else if (!on.length) dispatch(c); }
+    });
   }
   //: Seen by an officer: it is theirs at once -- reported, and after you from where they are.
   //: The city's officers walking their beat, near you (the sidecar tells of them).
@@ -322,16 +346,17 @@ export function createPolice(api) {
     const fled = Math.hypot(focus().x - c.x, focus().z - c.z) > 40;
     const r = await send("report_crime", { offence: c.offence, by: { kind: k.role === "victim" ? "victim" : "witness", name: k.name }, call_s: k.plan.talked_s, plate: c.plate || null, fled });
     if (!r.ok) return;
+    if (r.mailed && r.advice) { notify(r.advice); return; }
     if (r.mailed) { notify(`${k.role === "victim" ? "The other driver" : "A witness"} gave 911 your plate: a ${fmt(r.mailed)} notice is in the post.`); return; }
-    if (r.dispatch && chase) {
-      // (Said once: a second call while they are after you already only makes it longer.)
-      const already = chase.state.on;
-      if (begin(c)) { if (!already) notify("You have been reported to the police."); sendOut(c); }
-      // (Too small a thing for a car: what they know of you comes by post.)
-      else send("police_lost", { offences: [c.offence] }).catch(() => {});
-      return;
-    }
-    if (r.dispatch) dispatch(c);
+    if (r.dispatch && chase) after(c); else if (r.dispatch) dispatch(c);
+  }
+  //: Reported, and grave enough or not: the cars after you, or what they know of you by post.
+  function after(c) {
+    // (Said once: a second call while they are after you already only makes it longer.)
+    const already = chase.state.on;
+    if (begin(c)) { if (!already) notify("You have been reported to the police."); sendOut(c); }
+    // (Too small a thing for a car: what they know of you comes by post.)
+    else send("police_lost", { offences: [c.offence] }).catch(() => {});
   }
 
   // ---- the car that comes -------------------------------------------------------------------
@@ -720,6 +745,8 @@ export function createPolice(api) {
       o.x += ((you.x - o.x) / (d || 1)) * st; o.z += ((you.z - o.z) / (d || 1)) * st; o.yaw = Math.atan2(-(you.x - o.x), -(you.z - o.z)); o.moving = true; o.run = true;
       gapNow = dist(o, you);
     }
+    // (You have just hit someone and are pulling up: that is not driving off yet.)
+    if ([...u.offences].some((id) => stays.has(id))) u.P.plate_s = 0;
     const ev = pursuitStep(R, u.P, dt, { gap_m: gapNow, driving, speed: driving ? Math.abs(car.speed) : 2, sees: chase?.state.on ? Boolean(u.sees) : gapNow < D.sees_m * 1.6 });
     if (ev === "plate" && !u.plateRead) {
       u.plateRead = true;
@@ -786,7 +813,7 @@ export function createPolice(api) {
       if (S.t > 1 && !S.sent) {
         S.sent = true;
         send("police_stop", { offences: [...u.offences], outcome: "cite", officer: { name: u.name } }).then((r) => {
-          notify(r.ok ? `Officer ${u.name} writes you up: ${r.fines.map((f) => `${f.kind.replace(/_/g, " ")} ${fmt(f.amount)}`).join(", ")}.` : r.error);
+          notify(r.ok ? `Officer ${u.name} writes you up: ${r.fines.map((f) => `${f.kind.replace(/_/g, " ")} ${fmt(f.amount)}`).join(", ")}.${r.court ? " No arrest, but a day in court. Pay it, get a lawyer, or contest it in court: see your messages." : ""}` : r.error);
         });
       }
       // (You are still at it with them: they hear you out, up to a point.)
@@ -1173,7 +1200,7 @@ export function createPolice(api) {
 
   //: A frame: the callers no one draws, each car, the lights.
   function frame(dt) {
-    followed(dt); stepUnseen(dt);
+    followed(dt); stepUnseen(dt); stayFrame(dt);
     if (chase && !arrest && !pinned) { const you = youNow(), noises = noisesNow(you); for (const u of [...units.values()]) if (u.phase === "check") u.noises = noises; else if (chase.state.on && u.phase !== "leaving") feelUnit(u, dt, you, noises); watchers(dt, you, noises); if (chase.state.on) share(dt); }
     if (chase) { chaseFrame(dt); pinnedFrame(dt); }
     for (const u of [...units.values()]) { try { stepUnit(u, dt); } catch (error) { console.warn("kerbside: a patrol car stopped", error); done(u); } }

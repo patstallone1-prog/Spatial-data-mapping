@@ -123,6 +123,10 @@ public:
     void ShopsRound(const FVector& Feet, TArray<FShopDoor>& Out) const;
     /** Whether a street door is within ``Cm`` of a place on the ground. */
     bool DoorNear(const FVector2D& At, float Cm) const;
+    /** The door Enter would use, or null; whether it stands open, and whether it is somebody else's and shut to you (UKerbsideChoices). */
+    const FKerbsideDoor* NearestDoor(bool& bOpen, bool& bLocked) const;
+    /** The home whose rooms you may be in: the nearest home's door about this floor. */
+    bool HomeRound(const FVector& Feet, FKerbsideDoor& Out) const;
 
     /** What a door says and what Enter does at it. */
     static FString LineFor(const FKerbsideDoor& Door, bool bOpen, bool bInside, bool bWaiting, const FString& Shut = FString());
@@ -153,6 +157,8 @@ private:
         TWeakObjectPtr<UBoxComponent> Ramp;
     };
     FMoving* Find(const AKerbsideDoors* Tile, int32 Door);
+    /** From the street: somebody else's lock, or a home's door that never opens. */
+    bool AsksFirst(const FKerbsideDoor& Door) const;
     bool RoomIn(const FKerbsideDoor& Door) const;
     void Hang(FMoving& Moving);
     void PutBack(FMoving& Moving);

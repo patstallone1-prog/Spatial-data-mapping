@@ -20,3 +20,19 @@ export function seabed(geometry, lift = 0) {
   out.setAttribute("position", p); out.setAttribute("color", c);
   return out;
 }
+
+//: A pier's deck and a quay's paving are draped on the ground, and dipped with it to the sea's level: what lies under
+//: DECK_M in the world is brought up to it (UKerbsideWaterWaves.LiftDeck does the same to a finished map).
+export const DECKS = { pier: 0.42, plaza: 0.46 };
+export function dryDeck(geometry, named, lift = 0) {
+  const least = DECKS[named], at = geometry.getAttribute("position");
+  if (!least) return geometry;
+  // (Only what is at the sea's own level: a plaza by a beach, a hand over it, is left.)
+  const low = []; for (let i = 0; i < at.count; i += 1) if (at.getY(i) + lift < 0.05) low.push(i);
+  if (!low.length) return geometry;
+  const out = geometry.clone(), p = new THREE.Float32BufferAttribute(at.count * 3, 3);
+  for (let i = 0; i < at.count; i += 1) p.setXYZ(i, at.getX(i), at.getY(i), at.getZ(i));
+  for (const i of low) p.setY(i, least - lift);
+  out.setAttribute("position", p);
+  return out;
+}

@@ -47,6 +47,7 @@ export class LiveCrime {
     const what = { kind, id: String(id), name: String(name || "").slice(0, 80), x, z }; let value;
     if (kind === "door") value = lockOf(this.R, lock);
     else {
+      if (P.cars?.has(what.id)) return this.let(what);   // (your own)
       const v = P.live.vehicles.find((q) => q.id === what.id);
       if (!v || !v.parked) return { ok: false, error: "that is on its way somewhere" };
       const owner = v.vehicle?.owner || null, model = this.R.vehicles.models[v.model]?.name || "car";

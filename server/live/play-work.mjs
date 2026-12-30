@@ -4,7 +4,8 @@
 //
 //   prompt  is with the others' (play.crime.prompt): {id: "work:...", word, needs}
 //   on      {act, play, word, k (0-1), done, of, clip, each, hand, face (heading) | null, beat: {every_ms} | null} or null
-//   load    {model, big} what you carry, or null          shift  {title, task, x, z} or null
+//   load    {model, big} what you carry, or null          shift  {title, task, x, z, on} or null (``on`` false: the way
+//   sign    what is said by a door that has work, or null         to a job you asked for, before the shift: jobs.mjs)
 //   things  [{id, model, x, z, y | null (on the ground), yaw, s, n}]   real models lying or standing about;
 //           a higher ``n`` than before: it was pushed to where it is now
 //   boards  {id (the pane), n} as far as they are up      van    see ``vehicles``
@@ -33,6 +34,7 @@ const DONE = { sweep: "Swept into a heap.", stock: "The shelf is full.", unload:
 const VAN_ALONG = [0, 3.5, -3.5, 7, -7, 10.5, -10.5, 14, -14, 18, -18, 22, -22];
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), facing = (from, to) => Math.atan2(-(to.x - from.x), -(to.z - from.z));
 
+import { askForJob, jobAt, jobsNear, placeIn, signNear, whatNext, workplaces } from "./jobs.mjs";
 import { TOOLS, YoungTrees, carSite, pavementSite, treeSite, washable, windowSite } from "./work-aim.mjs";
 import { piecesOf, stroke, toldFilm } from "./work-films.mjs";
 //: How long what was wetted stays wet (ms), and how far you may shift about while pointing (m).
@@ -42,6 +44,8 @@ export class LiveWork {
   constructor(crime) { Object.assign(this, { crime, play: crime.play, R: crime.R, on: null, load: null, sites: new Map(), left: [], van: null, busy: false, held: false, cans: null, fronts: new Map(), doors: new Map() }); }
   //: The door Unreal has you go in by.
   door(id, d) { const had = this.doors.get(String(id)); if (had && far(had, d) < 0.5) return; this.doors.set(String(id), { x: d.x, z: d.z, nx: d.nx, nz: d.nz }); this.fronts.delete(String(id)); }
+  //: A place's door as Unreal has it: the one you came in by, else the nearest of its own (shop-doors.json), else the building's own guess.
+  doorOf(place) { const D = workplaces(this.play).find((q) => q.place === place)?.doors, at = this.play.at; return this.doors.get(String(place.id)) || D?.reduce((a, b) => (far(b, at) < far(a, at) ? b : a)) || place.door || place.front || null; }
   p() { return this.play.self(); }
   shift() { const p = this.p(); return p?.clocked?.floor ? p.clocked : null; }
   //: The shift's task, if it is this act: {task, place}.
@@ -55,7 +59,7 @@ export class LiveWork {
   front(place) {
     if (!place) return null; const key = String(place.id); if (this.fronts.has(key)) return this.fronts.get(key);
     // (The door you came in by, once Unreal has said which; till then the building's own guess of it.)
-    const d = this.doors.get(key) || place.door; if (!d) return null;
+    const d = this.doorOf(place); if (!d) return null;
     const L = Math.hypot(d.nx, d.nz) || 1, ox = -d.nx / L, oz = -d.nz / L; let kerb = null, wall = 0;
     for (let m = 0; m < 14 && kerb === null; m += 0.2) { const x = d.x + ox * m, z = d.z + oz * m; if (this.indoors(x, z)) wall = m + 0.2; else if (this.road(x, z)) kerb = m; }
     // (``walk``: how far out you stand to work on the pavement, clear of the wall and the road.)
@@ -176,6 +180,8 @@ export class LiveWork {
     if (q) near.push({ id: `board:${q.id}`, act: "board", target: q.id, spot: { x: q.pane.x, z: q.pane.z }, pane: q });
     const list = near.map((s) => ({ d: far(s.spot, at), o: this.offer(s) })).sort((a, b) => (a.o.id === "work:needs") - (b.o.id === "work:needs") || a.d - b.d); return list[0]?.o || null;
   }
+  //: Whether `R` is held for it or tapped, or null for one press.
+  how(w) { const row = w.id === "work:on" ? this.on?.row : w.id === "work:do" ? ACT[w.site.act] : null; return ["hold", "aim"].includes(row?.play) ? "hold" : row?.play === "beat" ? "tap" : null; }
   //: Your hands are at work, or could be at once: nobody passing begins to talk to you then (you may still begin).
   taken() { return this.busyHands() || (!this.play.car.active && Boolean(this.p()) && this.within()?.id === "work:do"); }
   offer(site) {
@@ -186,12 +192,15 @@ export class LiveWork {
   counter() {
     const P = this.play, p = this.p(), t = this.crime.robbery.till(); if (!t || P.shopping?.bill?.().lines.length) return null;
     const here = String(p.job?.place?.id) === String(t.place.id);
-    if (p.clocked) return here && p.clocked.floor && !p.clocked.task ? { id: "work:off", word: "End your shift" } : null;
+    // (With a task still to do as well, or there would be no way out of it; not in the first moments, when a second tap of `R` would undo the first.)
+    if (p.clocked) return here && p.clocked.floor && (!p.clocked.task || P.now() - (this.began ?? -Infinity) > 15_000) ? { id: "work:off", word: "End your shift" } : null;
     if (P.shopping?.shutWord(t.place) || P.world()?.bizAt?.(t.place.id)) return null;
-    const role = this.trade(t.place); if (!role) return null; const J = this.R.jobs.roles[role];
-    return { id: "work:shift", word: `Work here: ${J.title}, ${this.R.fmt(here && p.job.role === role ? p.job.pay : J.pay)} an hour${p.job && !here ? ` (you leave ${p.job.title.toLowerCase()})` : ""}`, role, place: t.place };
+    const role = this.trade(t.place); if (!role) return null; const J = P.world()?.rungReached?.(p, role) || this.R.jobs.roles[role], held = here && p.job.role === role ? p.job : null;
+    return { id: "work:shift", word: `${held ? "Start your shift" : "Work here"}: ${held?.title || J.title}, ${this.R.fmt(held?.pay || J.pay)} an hour${p.job && !here ? ` (you leave ${p.job.title.toLowerCase()})` : ""}`, role, place: t.place };
   }
-  trade(place) { const own = new Set((place.shops || []).map((s) => `shop:${s}`)), first = `shop:${place.shops?.[0]}`, J = this.R.jobs.roles; return TRADES.find((r) => J[r].at.includes(first)) || TRADES.find((r) => J[r].at.some((k) => own.has(k))) || null; }
+  //: (Only a trade the rules let a player have: a pharmacy's and a bank's were offered here and then refused.
+  //: And only one the world's own record of the place has: it goes by that, and some shops are another kind there.)
+  trade(place) { const own = new Set((place.shops || []).map((s) => `shop:${s}`)), first = `shop:${place.shops?.[0]}`, J = this.R.jobs.roles, keys = this.play.record?.(String(place.id))?.keys, there = keys && new Set(keys), T = TRADES.filter((r) => this.R.jobs.player_jobs.includes(r) && (!there || J[r].at.some((k) => there.has(k)))); return T.find((r) => J[r].at.includes(first)) || T.find((r) => J[r].at.some((k) => own.has(k))) || null; }
   //: Where what you carry goes, if you are there.
   drop() {
     const L = this.load, at = this.play.at; if (!L) return null;
@@ -297,12 +306,36 @@ export class LiveWork {
     if (S && String(S.id) === String(place.id) && S.goods.length > 10) out.stock = { x: this.play.at.x, z: this.play.at.z };
     out.counter = { x: this.play.at.x, z: this.play.at.z }; return out;
   }
-  async clockIn({ role, place }) {
+  async clockIn({ role, place, quiet = false }) {
     const P = this.play, spots = this.spots(place), r = await P.send("start_work", { place: { id: String(place.id), x: place.x, z: place.z }, role, floor: true, spots, can: Object.keys(spots).filter((k) => k !== "counter") });
-    if (!r.ok) { P.notify(r.error); return r; }
-    P.notify(`You are at work: ${r.job?.title || this.R.jobs.roles[role].title}.`); await P.fresh?.(); return r;
+    if (!r.ok) { if (!quiet) P.notify(r.error); return r; }
+    this.began = P.now(); P.jobGoal = null; const said = `You are at work: ${r.job?.title || this.R.jobs.roles[role].title}, ${this.R.fmt(r.job?.pay ?? this.R.jobs.roles[role].pay)} an hour. Your first task is on its way: follow the gold arrow and hold R there.`;
+    if (!quiet) P.notify(said); await P.fresh?.(); return { ...r, said };
   }
   async clockOut() { const P = this.play, r = await P.send("clock_out", {}); if (!r.ok) { P.notify(r.error); return r; } P.notify(r.net > 0 ? `Your shift is over. Paid ${this.R.fmt(r.net)}.` : "Your shift is over."); this.van = this.van && { ...this.van, leaves: true }; await P.fresh?.(); return r; }
+  //: What to do next on a shift, in words: what, how far, and which key.
+  nextWord() {
+    const c = this.shift(); if (!c) return this.p()?.clocked ? "You are at work" : null;
+    if (this.on) return this.on.row.play === "beat" ? "Tap R in time" : this.on.row.play === "aim" ? "Hold R and point with the mouse" : "Hold R till it is done";
+    const g = this.goal(c.task), word = inWords(g.task || c.task?.label), at = this.play.at; if (!word) return "Your next task is on its way. To stop, press R at the counter";
+    if (!Number.isFinite(g.x)) return word; const m = far(g, at); return m > REACH ? `${word}: ${Math.round(m)} m away, follow the gold arrow` : `${word}: ${this.load ? "press R" : "hold R"}`;
+  }
+  //: Why `R` does nothing here, said when it is pressed all the same (never twice in a few seconds).
+  whyNot() {
+    const P = this.play, p = this.p(), now = P.now(); if (!p || this.busyHands() || P.car.active || now - (this.toldWhy ?? -Infinity) < 5000) return; this.toldWhy = now;
+    if (this.shift()) return P.notify(this.nextWord());
+    const here = jobAt(P, placeIn(P)); if (here?.can) return P.notify(here.mine ? "Your shift has not started: press R at the counter." : "You need a job here first: ask at the counter.");
+    const bin = (this.found || []).filter((s) => s.act === "litter").sort((a, b) => far(a.spot, P.at) - far(b.spot, P.at))[0], lack = bin && missing(this.R, p, ACT.litter);
+    if (bin && !lack) { P.jobGoal = { spot: bin.spot, word: ACT.litter.label, t: now }; return P.notify(`Nothing to do right here. There is litter to pick up ${Math.round(far(bin.spot, P.at))} m away: follow the gold arrow.`); }
+    const j = p.job ? null : jobsNear(P, 12).find((q) => q.can); if (j) return P.notify(`Nothing to do right here. ${j.place}, ${j.metres} m away, is hiring: ${j.title}.${lack ? " With a trash bag (your phone's shop has them) you can also pick up litter." : ""}`);
+    P.notify(p.job ? `Nothing to do right here. Your job is at ${jobAt(P, p.job.place?.id)?.place || p.job.place?.name || "your workplace"}.` : "Nothing to do right here.");
+  }
+  //: What is said by a door that has work, or in the shop away from its counter.
+  sign() {
+    const P = this.play, p = this.p(); if (!p || p.clocked || this.busyHands() || P.hold || P.moment) return null;
+    const S = placeIn(P), j = S && jobAt(P, S); if (S) return j?.can && !P.shopping.bill?.().lines.length ? (j.mine ? "You work here. Press R at the counter to start" : `Hiring: ${j.title}, ${this.R.fmt(j.pay)} an hour. Ask at the counter`) : null;
+    return signNear(P)?.word || null;
+  }
   //: The shelf to be filled is chosen once you are in the shop with it.
   async ready() {
     const t = this.task("stock"), S = this.play.shopping?.now; if (!t || t.task.item || this.readying === `${t.task.id}:${t.task.since}` || !S || String(S.id) !== String(t.place?.id)) return;
@@ -329,12 +362,12 @@ export class LiveWork {
     for (const s of this.found || []) if (s !== this.load?.site || s.things.length) things.push(...s.things); things.push(...this.left.filter((q) => far(q, at) < TOLD_M));
     const holding = o && (o.row.play === "beat" || this.held), T = TOOLS[o?.row.id] || {}, films = [...new Set([...(this.found || []), ...(o ? [o.site] : [])])].flatMap((s) => (s.films || []).filter((f) => f.kind !== "wet" || s === o?.site)); this.wet = (this.wet || []).filter((q) => now < q.until); films.push(...this.wet.map((q) => ({ ...q.film, strength: Math.min(1, (q.until - now) / 20_000) })));
     const clip = { sweep: "Sweep", board: "Hammer" }[o?.row.id] || T.clip || null, each = { litter: "PickUpFloor", stock: o && this.high(o) ? "ReachUp" : "PutOnShelf" }[o?.row.id] || null;
-    const next = c ? { title: p.job.title, task: c.task?.label || null, ...this.goal(c.task) } : null;
+    const next = c ? { on: true, title: p.job.title, task: c.task?.label || null, ...this.goal(c.task) } : p ? { ...whatNext(P), on: false } : null, way = next?.title ? next : null;
     return {
       on: o ? { act: o.row.id, play: o.row.play, word: o.row.label, k: Math.round((o.done + (o.row.play === "hold" ? o.k : 0)) / o.units * 1000) / 1000, done: o.done, of: o.units, held: Boolean(holding), clip: holding ? clip : null, each: holding ? each : null,
         hand: { sweep: "push_broom", board: "ph_cross_pein_hammer", litter: BAG, stock: o.site.hand }[o.row.id] || T.hand || null, aim: o.site.films?.[0].id || null, jet: T.jet || null, rope: o.site.rope || null, face: o.face, beat: o.row.play === "beat" ? { every_ms: BEAT[o.row.id], ok_ms: BEAT.ok } : null } : null,
       load: this.load ? { model: this.load.model, big: this.load.big, s: this.load.s, face: this.load.face ?? null } : null, did: now - (this.lifted ?? -1e9) < 900 ? "lift" : now - (this.set ?? -1e9) < 900 ? "set" : null,
-      shift: next && { ...next, title: inWords(next.title), task: inWords(next.task) },
+      shift: way && { ...way, title: inWords(way.title), task: inWords(way.task) }, sign: now - (this.signAt ?? -Infinity) > 400 ? (this.signAt = now, this.signed = this.sign()) : this.signed ?? null,
       films: films.slice(0, 12).map(toldFilm), things: things.slice(0, 60).map(({ until, ...t }) => t), boards: o?.row.id === "board" ? { id: o.site.target, n: o.boards || 0 } : null };
   }
   //: What to go to next on a shift, and where: what you carry to its place, the heap you swept, then the task.
@@ -353,4 +386,4 @@ export class LiveWork {
   high(o) { const S = this.play.shopping?.now, g = S?.goods[o.site.holes?.[o.done]]; return Boolean(g && g.y - S.room.floor > 1.3); }
 }
 const P_MODEL = (S, play, sku) => { const m = play.shopping.told()?.items[sku]?.model; return m ? m.replace(/-/g, "_") : null; };
-export { boardsFor };
+export { askForJob, boardsFor };

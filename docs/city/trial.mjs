@@ -48,6 +48,7 @@ export const CHARGES = {
   red_light: { law: "Vehicle Code 21453, failure to stop at a red signal", did: "drove through a red light at {place}", lesser: "a rolling right turn on red, Vehicle Code 21453(b)", things: ["the junction"] },
   assault: { law: "Penal Code 245(a)(1), assault with a deadly weapon", did: "struck another person with {thing} outside {place}", lesser: "battery, Penal Code 242", things: ["a hammer", "a bottle", "a length of pipe", "a bat"] },
   attempted_murder: { law: "Penal Code 664/187(a), attempted murder", did: "beat another person and left them for dead outside {place}", lesser: "assault with force likely to produce great bodily injury, Penal Code 245(a)(4)", things: ["repeated blows to the head", "a beating that put them in intensive care"] },
+  hit_pedestrian: { law: "Vehicle Code 21950, not yielding to someone on foot", did: "hit a person on foot with a car at {place}", lesser: "an unsafe speed, Vehicle Code 22350", things: ["a crosswalk"] },
   vehicular_assault: { law: "Penal Code 245(a)(1), assault with a deadly weapon (a vehicle)", did: "drove into a pedestrian at {place}", lesser: "reckless driving causing injury, Vehicle Code 23104", things: ["a crosswalk", "the pavement"] },
   hit_and_run: { law: "Vehicle Code 20002, hit and run", did: "struck another car at {place} and drove away without stopping", lesser: "failure to exchange information, Vehicle Code 16025", things: ["a parked car", "a car at the lights"] },
   evading: { law: "Vehicle Code 2800.1, evading a peace officer", did: "drove away from a police officer who signalled them to stop at {place}", lesser: "failure to obey a peace officer, Vehicle Code 2800", things: ["the patrol car's lights and siren"] },
@@ -104,7 +105,8 @@ export function caseFile(R, spec) {
       : `"I was about ${far} metres off and it was getting dark. I think it was them, by the jacket. I did not see the face."`,
       { witness: witnessName, far, sure, lines: [`Distance: about ${far} m`, sure ? "Identification: certain" : "Identification: by clothing only", `Light: ${sure ? "street lamps, clear" : "dusk"}`] }, sure ? 0.22 : 0.06);
   }
-  if (!driving && C !== GENERIC) add("people", "record", spec.charge === "battery" ? "clinic note" : "record of the loss", spec.charge === "battery"
+  if (["hit_pedestrian", "vehicular_assault"].includes(spec.charge)) add("people", "record", "clinic note", "A clinic note the same day: hurt by a car. It shows someone was hit; it does not say who was driving.", { lines: ["Hurt by a car", "Dated the same day", "Says nothing of who"] }, 0.04);
+  else if (!driving && C !== GENERIC) add("people", "record", spec.charge === "battery" ? "clinic note" : "record of the loss", spec.charge === "battery"
     ? `A clinic note the same evening: bruising to the cheek, no fracture. It shows someone was struck; it does not say by whom.`
     : `The owner's record: ${thing}, and what it cost to put right. It shows the loss; it does not say who caused it.`,
     { lines: [spec.charge === "battery" ? "Bruising, left cheek" : cap(thing), "Dated the same day", "Says nothing of who"] }, 0.04);

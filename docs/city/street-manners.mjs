@@ -17,6 +17,22 @@
 export const AGAIN = { person_s: 40, any_s: 4.5, kind_s: 14 };
 //: How long you have to be at it before it is remarked on (s).
 export const HOLD = { block: 1.3, stare: 5, too_close: 3, follow: 14, doorway: 3.5, block_car: 2.2, car_block: 6, eavesdrop: 4.5, queue: 9, light: 8, yard: 6, film: 1.5, arrest: 1 };
+//: Who speaks to you unasked, and how often: every number of it, for the page and for the Unreal city (play test, 29 December
+//: 2026: "people on the street were talking to me a lot"). In Unreal a talk is begun by a clear choice of yours (Enter, "Talk"), so
+//: nobody starts on you as you go by; you hear of what you did to them (``DID``), and of anything else very seldom.
+//:   stand_s     so long stood still by somebody before they start a talk; near_m: how near
+//:   go_up_s     only within so long of your stopping there or turning to them (null: whenever you have stood long enough)
+//:   same_s      so long before the same one starts again; between_s: before anybody at all does, or makes a remark (0: no rule)
+//:   armed_s     so long between two people crying out at what is in your hand
+//:   others_...  talk between others: how loud (dB at 1 m), so long between two of them, and whether it is written on the screen too
+//:   your_db     how loud your own voice is to you
+export const UNASKED = Object.freeze({
+  page: Object.freeze({ stand_s: 0.55, go_up_s: 3, near_m: 1.9, same_s: 45, between_s: 0, armed_s: 0, others_db: 62, others_between_s: 0, others_words: true, your_db: 66 }),
+  unreal: Object.freeze({ stand_s: 6, go_up_s: null, near_m: 2.2, same_s: 900, between_s: 240, armed_s: 10, others_db: 58, others_between_s: 25, others_words: false, your_db: 70 }),
+});
+//: Things you did to them: these are always answered.
+export const DID = new Set(["bump", "bump_again", "shove", "fist", "punched", "shot", "after_shot", "gun_out", "weapon_out", "ran_over", "near_miss", "splash", "sidewalk_car", "crash", "fight", "window",
+  "down", "down_you", "block_car", "car_block", "bad_park", "cut_in", "walk_off", "bike_walk"]);
 const HEAR_M = 14, DANGER_M = 11, AFTER_SHOT = [5, 12];
 //: What is said at once over whatever else is going on.
 const LOUD = new Set(["shot", "after_shot", "crash", "gun_out", "punched", "ran_over", "sidewalk_car", "near_miss", "fist", "shove"]);
@@ -28,7 +44,8 @@ const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 //: How squarely ``a``, facing ``yaw``, looks at ``b`` (1: straight at them).
 const facing = (a, yaw, b) => { const f = fwd(yaw), d = far(a, b) || 1; return ((b.x - a.x) * f.x + (b.z - a.z) * f.z) / d; };
 
-export function createManners() {
+//: ``allow(kind, mine)``: whether it may be said just now; ``mine``: you did it (false: they walked into you).
+export function createManners({ allow = () => true } = {}) {
   const held = new Map(), said = new Map(), bumped = new Map(), kinds = new Map(), queue = [], jumps = [];
   let last = -Infinity, shotAt = -Infinity, was = null, wasJump = false;
 
@@ -48,15 +65,16 @@ export function createManners() {
     const { t, you } = s, people = (s.people || []).filter((q) => !q.down), out = [];
     // (Danger waits for nothing but other danger: a word about your running past does not use up the cry when you swing.)
     const lately = (kind, q) => (LOUD.has(kind) ? t - (cried.get(q.id) ?? -Infinity) < 6 : t - (said.get(q.id) ?? -Infinity) < AGAIN.person_s);
-    const say = (kind, who, force = false) => {
+    const say = (kind, who, force = false, mine = true) => {
       const no = (reason) => { why.set(kind, { t, reason }); return false; };
       if (!who) return no("nobody near who is free to");
+      if (!allow(kind, mine)) return no("you are left alone");
       if (DONE.has(kind)) { if (t - (cried.get(who.id) ?? -Infinity) < ONE_BLOW_S) return no("they are crying out from the same blow"); }
       else if (!force && !LOUD.has(kind) && t - last < AGAIN.any_s) return no("somebody has just spoken");
       else if (LOUD.has(kind) && t - lastLoud < 1.2) return no("somebody is crying out this second");
       else if (lately(kind, who) || t - (kinds.get(kind) ?? -Infinity) < (LOUD.has(kind) ? 3 : AGAIN.kind_s)) return no("they, or this, only just");
       why.set(kind, { t, reason: `said by ${who.id}` });
-      out.push({ kind, who }); last = t; said.set(who.id, t); kinds.set(kind, t);
+      out.push({ kind, who, ...(mine ? {} : { mine }) }); last = t; said.set(who.id, t); kinds.set(kind, t);
       if (LOUD.has(kind)) { lastLoud = t; cried.set(who.id, t); if (cried.size > 200) cried.delete(cried.keys().next().value); }
       if (said.size > 200) said.delete(said.keys().next().value);
       return true;
@@ -124,7 +142,7 @@ export function createManners() {
       const seesMe = q.yaw === undefined || facing(q, q.yaw, you) > 0.3, meets = q.moving && facing(q, q.yaw ?? 0, you) > 0.85, k = `${q.id}|`;
       if (d < 0.62 && (v > 0.7 || (q.speed || 0) > 0.7) && !(q.moving && !meets && v < 0.7)) {
         const b = bumped.get(q.id), again = b && t - b.t < 150 && t - b.t > 3;
-        if (!b || t - b.t > 3) { bumped.set(q.id, { t }); if (bumped.size > 60) bumped.delete(bumped.keys().next().value); if (again) said.delete(q.id); say(again ? "bump_again" : "bump", q, true); }
+        if (!b || t - b.t > 3) { bumped.set(q.id, { t }); if (bumped.size > 60) bumped.delete(bumped.keys().next().value); if (again) said.delete(q.id); say(again ? "bump_again" : "bump", q, true, v > 0.7); }
         else b.t = t;
         continue;
       }

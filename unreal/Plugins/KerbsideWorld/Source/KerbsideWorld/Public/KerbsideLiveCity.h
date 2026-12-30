@@ -229,6 +229,8 @@ public:
     bool PoliceNear(const FVector& From, float WithinCm, FVector& Out) const;
     /** One message to the sidecar (JSON), nothing waited for. */
     void Tell(const FString& Body);
+    /** Asked, with the whole answer to ``Then`` on the game's own thread; null when the city did not answer (or is not there: at once). */
+    void Ask(const FString& Body, TFunction<void(const TSharedPtr<class FJsonObject>&)> Then);
 
     /** Whether an actor is ground to walk on: the importer's tag from docs/object-catalogue.json. */
     static bool IsGround(const AActor* Actor);

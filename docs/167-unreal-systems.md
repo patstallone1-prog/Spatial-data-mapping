@@ -10,7 +10,7 @@ page's own code, so it is not written twice: the live sidecar runs it, and Unrea
 | Ambulance, paramedics, stretcher, tow truck | `crash-scene.mjs` | the same, and `play.boxes` for doors, stretcher and light bars |
 | A hearing: summons, courtroom, jury, verdict | `court-session.mjs`, `courthouse.mjs` | `/Game/KerbsideRuntime/Court`, stood where the sidecar says |
 | Talking by picked words, phone calls, chatter | `talk-bar.mjs`, `npc-script.json` | `AKerbsidePlay` draws the line and the words; keys 1 to 6 pick one |
-| The phone: Messages, Maps, Shop, Finances, Assets, Settings | `server/live/phone.mjs` over the page's streets, threads, shops and books | `AKerbsidePlay::DrawPhone`; `T` takes it out and puts it away, its buttons are clicked |
+| The phone: Messages, Maps, Jobs, Shop, Home & things, Money, Legal, To do, Help & sound | `server/live/phone.mjs` and its pages (`phone-maps`, `phone-shop`, `phone-things`, `phone-work`) over the streets, threads, shops and books | `AKerbsidePlay::DrawPhone`, pictures from `KerbsideIconList.h`; `T` takes it out and puts it away, its buttons are clicked |
 | Voices | packs in the store | `GET /voice?n=` gives a line's samples; the jaw follows `mouth` |
 | Sound | `soundscape.mjs`, `sound-levels.mjs` | sound waves imported from the same masters, same gains and fades |
 | Punching, taking a parked car, buses | `hits`, `strike_vehicle`, `board` | `X`, `Enter`, `AKerbsideCar` |
@@ -36,7 +36,19 @@ nothing could be pressed.
 `W` `A` `S` `D` walk the way you are looking (`LookWay`, `TurnTo`): before, `W` went where the body faced and
 `A` and `D` turned it on the spot. The arrow keys still steer as the app's do.
 
-`Kerbside.Phone` and `Kerbside.Click` in the console do the same for a picture tour.
+`Kerbside.Phone`, `Kerbside.Click` and `Kerbside.Type` in the console do the same for a picture tour.
+
+## The phone
+
+What can be pressed is a white card with an arrow, or a button that stands up a little; what is only read lies flat.
+A press goes down at once, shows dots while the city works, then a tick or the reason (`AskPhone`). Every press has
+a number and its answer is the page itself, so a page from before the press is not shown again (`IsPageFor`). A page
+is told whole for a second after it changes and then only that it is the same (`phoneTold`).
+
+In Maps the search line is typed in: until Escape or a press elsewhere the keys are the phone's (`PhoneKeyDown`),
+and nobody walks. "Show me the way" puts the phone away and leaves the next turn at the head of the screen and a pin
+at the place (`Guide`, `DrawWay`). A car bought in the Shop is stood at the kerb near you (`own-cars.mjs`). Other
+systems open a page with `openPhone(play, {app, ...})`.
 
 ## Imported once
 
