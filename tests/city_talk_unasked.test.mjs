@@ -4,7 +4,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { DID, UNASKED } from "../docs/city/street-manners.mjs";
+import { wordsIn } from "../docs/city/npc-script.mjs";
+import { DID, PASSING, UNASKED } from "../docs/city/street-manners.mjs";
 import { CAPTION_WAIT_S, createTalkBar } from "../docs/city/talk-bar.mjs";
 
 const file = (name) => JSON.parse(readFileSync(new URL(`../docs/city/${name}`, import.meta.url)));
@@ -28,7 +29,7 @@ async function street({ unasked = UNASKED.unreal, people = () => [], you = () =>
 }
 const by = (id, x, z, more = {}) => ({ id, x, z, yaw: 0, person: { id, name: `Lee ${id}`, sex: "female", age: 25 + (id.charCodeAt(1) % 40), role: "resident", tone: "warm" }, ...more });
 //: What each line said is, by its id in the script.
-const script = file("npc-script.json"), kindOf = (id) => Object.keys(script.react).find((k) => script.react[k].some((l) => l.id === id));
+const saidOf = (c) => c.bar.state.phrases.map((q) => q.kind);          // (each thing said in passing, by what it was said of)
 
 //: A busy pavement along -z, ten minutes: people stood about, and people coming the other way, some of them into you.
 function crowd(seed) {
@@ -40,10 +41,11 @@ test("ten minutes of walking down a busy pavement: nobody starts a talk, and har
   const all = {};
   for (const [host, unasked] of Object.entries(UNASKED)) {
     const near = crowd(3), you = (t) => ({ x: 0, z: -1.4 * t, yaw: 0, speed: 1.4 }), c = await street({ unasked, you, people: (t) => near(you(t).z, t) });
-    await c.run(600); const kinds = c.bar.state.recent.map(kindOf).filter(Boolean);
-    assert.equal(c.started.length, 0, "nobody starts a talk with somebody who walks by"); all[host] = { rare: kinds.filter((k) => !DID.has(k)).length, did: kinds.length };
+    await c.run(600); const kinds = saidOf(c);
+    assert.equal(c.started.length, 0, "nobody starts a talk with somebody who walks by"); all[host] = { rare: kinds.filter((k) => !DID.has(k) && !PASSING.has(k)).length, passed: kinds.filter((k) => PASSING.has(k)).length, did: kinds.length };
+    for (const q of c.bar.state.phrases) assert.ok(wordsIn(q.text) <= 4, q.text);
   }
-  assert.ok(all.unreal.rare <= Math.ceil(600 / UNASKED.unreal.between_s), JSON.stringify(all));
+  assert.ok(all.unreal.rare <= Math.ceil(600 / UNASKED.unreal.between_s) && all.unreal.passed <= 20, JSON.stringify(all));
 });
 test("ten minutes stood still among people: one at a time, after some seconds, and not again for minutes", async () => {
   const people = () => [by("a", 0, -1.4), by("b", 0.8, -1.5), by("c", -0.8, -1.7), by("d", 0.3, -2)], c = await street({ people });
@@ -52,15 +54,15 @@ test("ten minutes stood still among people: one at a time, after some seconds, a
   // (Turned and turned again, each time to somebody: still minutes between them.)
   const d = await street({ people: () => [by("a", 0, -1.4), by("b", 1.4, 0), by("c", 0, 1.4), by("d", -1.4, 0)], you: (t) => ({ x: 0, z: 0, speed: 0, yaw: Math.floor(t / 20) * Math.PI / 2 }) }); let kept = [];
   for (let k = 0; k < 6000; k += 1) { d.frame(); await null; if (d.bar.talkingTo) { kept.push(d.t); d.bar.end(); } }
-  const kinds = d.bar.state.recent.map(kindOf).filter((k) => k && !DID.has(k)); assert.ok(kept.length + kinds.length <= 3, `${kept.length} talks and ${kinds} in ten minutes`); for (let i = 1; i < kept.length; i += 1) assert.ok(kept[i] - kept[i - 1] >= UNASKED.unreal.between_s);
+  const kinds = saidOf(d).filter((k) => !DID.has(k)); assert.ok(kept.length + kinds.length <= 3, `${kept.length} talks and ${kinds} in ten minutes`); for (let i = 1; i < kept.length; i += 1) assert.ok(kept[i] - kept[i - 1] >= UNASKED.unreal.between_s);
 });
 test("never while a pop-up, a shop, a call or the phone is up; and what you do to them is always answered", async () => {
   const people = () => [by("a", 0, -1.4)], c = await street({ people }); c.open = true; await c.run(120); assert.equal(c.started.length, 0); assert.equal(c.said.length, 0, "not a word");
-  for (const [done, want] of [["punch", "punched"], ["shove", "shove"], ["swing", "fist"], ["shot", "shot"]]) { const n = c.said.length; c.bar.did(done, { id: "a", x: 0, z: -1.4 }); await c.run(8); assert.ok(c.said.length > n, done); assert.ok(c.bar.state.recent.some((id) => kindOf(id) === want), want); }
+  for (const [done, want] of [["punch", "punched"], ["shove", "shove"], ["swing", "fist"], ["shot", "shot"]]) { const n = saidOf(c).length; c.bar.did(done, { id: "a", x: 0, z: -1.4 }); await c.run(8); assert.ok(saidOf(c).length > n, done); assert.ok(saidOf(c).includes(want), want); }
 });
 test("a gun in your hand: they cry out, and not one after another every three seconds", async () => {
   const people = () => Array.from({ length: 12 }, (_, k) => by(`g${k}`, Math.cos(k) * 5, Math.sin(k) * 5, { yaw: Math.atan2(Math.cos(k), Math.sin(k)) })), c = await street({ people, manner: { armed: "gun" } });
-  await c.run(60); const n = c.bar.state.recent.map(kindOf).filter((k) => k === "gun_out").length; assert.ok(n >= 2 && n <= 1 + 60 / UNASKED.unreal.armed_s, `${n} in a minute`);
+  await c.run(60); const n = saidOf(c).filter((k) => k === "gun_out").length; assert.ok(n >= 2 && n <= 1 + 60 / UNASKED.unreal.armed_s, `${n} in a minute`);
 });
 test("talk between others: heard now and then, quieter than talk with you, and not written over your screen", async () => {
   const pair = (k) => [by(`p${k}`, 2 + k, -2, { talking: true, chat: { id: `chat${k}`, with: [`q${k}`] } }), by(`q${k}`, 2.6 + k, -2, {})], people = () => [0, 1, 2, 3].flatMap(pair), c = await street({ people });
@@ -84,7 +86,7 @@ test("every answer you can pick is said at the press, and is answered: the file 
     const r = rnd(seed), c = await street({ people: () => [by("a", 0, -1.4)], late }), rows = await talk(c, 5, (hints) => hints[Math.floor(r() * hints.length)]);
     assert.ok(rows.length >= 1);
     for (const q of rows) {
-      const what = `${q.word} (${late})`; if (q.word === "Ask favor") continue;           // (opens the five things you can ask)
+      const what = `${q.word} (${late})`; if (["Ask favor", "Rob"].includes(q.word)) continue;           // (opens what you can ask; a robbery has words of its own)
       if (q.mine) assert.equal(q.mine.asked, q.t, `${what}: asked for at the press`);
       const said = q.text.find((l) => l.me), theirs = q.text.find((l) => !l.me); assert.ok(said, `${what}: your words are shown`);
       assert.ok(said.t - q.t <= CAPTION_WAIT_S + 2 * FRAME, `${what}: shown ${said.t - q.t} s after`); if (q.mine?.at) assert.ok(Math.abs(said.t - q.mine.at) <= 2 * FRAME || late > CAPTION_WAIT_S, `${what}: with the voice`);
@@ -112,6 +114,6 @@ test("a talk you begin yourself with one of the things to ask", async () => {
   const e = by("a", 0, -1.4), c = await street({ people: () => [e] }); await c.run(0.3); const asks = c.bar.asks(e); assert.ok(asks.length >= 2 && !asks.some((q) => /Insult|Attack|Threaten|Leave|Rob/.test(q.word)), JSON.stringify(asks));
   assert.ok(c.bar.start(e, null, asks[0].id)); assert.equal(c.said.at(-1).key, "!you", "you speak first"); await c.run(8); assert.equal(c.said.at(-1).key, "a"); assert.ok(c.shown.hints.length >= 3);
 });
-test("the choices stay as long as you stand there, and are always numbered one to six at most", async () => {
-  const c = await street({ people: () => [by("a", 0, -1.4)] }); c.bar.start(by("a", 0, -1.4)); await c.run(6); const n = c.shown.hints.length; assert.ok(n >= 3 && n <= 6); await c.run(60); assert.equal(c.shown.hints.length, n);
+test("the choices stay as long as you stand there, and are three at the most and a way out", async () => {
+  const c = await street({ people: () => [by("a", 0, -1.4)] }); c.bar.start(by("a", 0, -1.4)); await c.run(6); const n = c.shown.hints.length; assert.ok(n >= 3 && n <= 4); await c.run(60); assert.equal(c.shown.hints.length, n);
 });

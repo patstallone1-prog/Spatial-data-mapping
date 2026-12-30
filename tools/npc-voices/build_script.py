@@ -12,6 +12,7 @@ Format, one item a line:
   @over name [types=a,b]     a: / b: turns
   @phone doing [types=a,b] [event=x]   m: one half of a call by someone doing that; stare: close: said if you listen in
   @react kind                l: lines
+  @short kind [mood]         l: 12 [tags] what is said in passing, four words at most; the digits: how bad it was, 0 to 3 (short.txt)
   @clerk kind moment         l: lines
   @serv role moment          l: lines   (role "you": the player's own; a face's id: only in its voice)
   @face id                   one of the known faces (rules.json contacts.people, whose voice it is)
@@ -43,6 +44,7 @@ TYPES = {
 PREFIX = {"talk": "t", "call": "p", "over": "o", "phone": "m", "react": "r", "clerk": "c", "serv": "s", "text": "x", "leave": "l", "say": "y"}
 used = {}
 #: What a choice may really do (docs/city/talk-run.mjs, view.mjs and server/live/play.mjs do them) and when it is there.
+MOST_SHORT = 4
 DEEDS = {"chat", "go", "help", "insult", "threaten", "attack", "rob", "checkout", "menu", "browse", "how", "counter_chat", "complain", "giveup", "give_11", "give_20"}
 WHEN = {"wronged", "heat"}
 
@@ -145,6 +147,54 @@ def number(n):
     return TENS[n // 10] + (f"-{ONES[n % 10]}" if n % 10 else "")
 
 
+def spoken_words(t):
+    """How many words it is: what has a letter or a figure in it."""
+    return len([w for w in t.split() if re.search(r"[A-Za-z0-9]", w)])
+
+
+def plain(t):
+    """The same words, however loud: a question is not a statement."""
+    return re.sub(r"[^a-z0-9' ]", "", t.lower().replace("-", " ")).strip() + ("?" if t.rstrip().endswith("?") else "")
+
+
+def passing(key, mood, body, where):
+    """"12 [hothead] Idiot." -> {id, t, g: [1, 2], m: mood, who}. The same words in one mood are one line, whatever they are said of."""
+    hit = re.fullmatch(r"([0-3]+) ((?:\[[^\]]+\] )?)(.+)", body)
+    if not hit or not 1 <= spoken_words(hit[3]) <= MOST_SHORT:
+        sys.exit(f"{where}: how bad it was (0 to 3), then one to four words, not: {body}")
+    tags = [t.strip() for t in hit[2].strip("[] ").split(",") if t.strip()]
+    if set(tags) - TEMPERS:
+        sys.exit(f"{where}: a phrase in passing goes by temper alone: {body}")
+    return {"id": "q" + hashlib.sha1(f"{mood}|{hit[3]}".encode()).hexdigest()[:7], "t": hit[3], "g": [int(d) for d in hit[1]], "m": mood, **({"who": {"temper": tags}} if tags else {})}
+
+
+def recorded_elsewhere(doc):
+    """Where the same words stand in the script already: ``also`` (cried out, or said in a robbery), ``mild`` (said in a talk: not
+    for anything bad). Somebody who has recorded them there is heard from there."""
+    strong, mild = {}, {}
+
+    def walk(v, to):
+        if isinstance(v, list):
+            return [walk(x, to) for x in v]
+        if isinstance(v, dict):
+            if isinstance(v.get("t"), str):
+                if not v.get("text_only") and "you" not in v.get("who", {}):
+                    to.setdefault(plain(v["t"]), []).append(v["id"])
+                return None
+            for k, x in v.items():
+                if k != "you":
+                    walk(x, to)
+        return None
+    walk(doc["react"], strong)
+    walk([doc["service"].get(r, {}) for r in ("robbed", "witness", "till")], strong)
+    walk([doc["talk"], doc["overheard"], doc["monologues"], doc["clerk"], doc["choices"], doc["leave"]], mild)
+    for lines in doc["short"].values():
+        for q in lines:
+            for name, of in (("also", strong), ("mild", mild)):
+                if plain(q["t"]) in of:
+                    q[name] = of[plain(q["t"])]
+
+
 def amounts():
     """Each sum a face can offer, said by whoever buys that kind of thing."""
     faces = json.loads(RULES.read_text(encoding="utf-8"))["contacts"]
@@ -159,7 +209,7 @@ def amounts():
 
 def build():
     doc = {"version": 1, "types": TYPES, "leave": {"words": [], "you": [], "replies": []}, "talk": [], "overheard": [],
-           "monologues": [], "react": {}, "clerk": {}, "text": {}, "calls": [], "service": {}, "choices": {}, "first": {}, "faces": [], "amounts": amounts()}
+           "monologues": [], "react": {}, "short": {}, "clerk": {}, "text": {}, "calls": [], "service": {}, "choices": {}, "first": {}, "faces": [], "amounts": amounts()}
     calls = {}
     for src in sorted((HERE / "src").glob("*.txt")):
         kind = key = node = hint = sub = turns = None
@@ -208,6 +258,9 @@ def build():
                 elif kind == "react":
                     key = rest[0]
                     turns = doc["react"].setdefault(key, [])
+                elif kind == "short":
+                    key, mood = rest[0], rest[1] if len(rest) > 1 else "annoyed"
+                    turns = doc["short"].setdefault(key, [])
                 elif kind in ("clerk", "serv"):
                     key = f"{rest[0]}.{rest[1]}"
                     turns = doc["clerk" if kind == "clerk" else "service"].setdefault(rest[0], {}).setdefault(rest[1], [])
@@ -250,6 +303,8 @@ def build():
                 node[tag] = line(kind, f"{key}.{tag}", body)
             elif tag == "m" and kind == "text":
                 node["msgs"].append(line(kind, key, body))
+            elif kind == "short":
+                turns.append(passing(key, mood, body, f"{src.name}:{number}"))
             elif tag in ("m", "l"):
                 section = f"{'react' if kind == 'react' else 'serv'}.{key}"
                 turns += [line(kind, key, t, you) for t, you in (for_both(section, body) if kind in ("react", "serv") else [(body, None)])]
@@ -260,6 +315,7 @@ def build():
     doc["first"] = {k: v for k, v in doc["first"].items() if v}
     for who, hints in doc["choices"].items():
         unlike(hints, who)
+    recorded_elsewhere(doc)
     return doc
 
 

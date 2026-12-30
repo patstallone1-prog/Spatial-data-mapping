@@ -30,7 +30,8 @@
 //       their half of a call, by what they are doing (ctx.doing: doingOf), then their type; ``stare``: said
 //       to you for listening; ``close``: into the telephone, with you stood right there.
 //   doingOf(entry, {hour, kindAt, dogOf}) -> what they are doing, in the calls' words (DOING), or null: no call fits
-//   react(kind, person, ctx) -> line   what you did to them (street-manners.mjs); reactKinds(): all there are.
+//   passing(kind, person, {grade, seed, since}) -> line   what is said in passing: a sound, or one to four words
+//   react(kind, person, ctx) -> line   the same thing in a talk, as a whole line (talk-run.mjs); reactKinds(): all there are.
 //       Said in their temper (temperOf: hothead joker nervous cold chatty), which stays with them.
 //   clerkSay(kind, moment, ctx) -> line   kind: clerk.mjs CLERK_KINDS; moment: greet how hurry
 //       chat bye soldout notmine closing id: the shop's own words for each (id: only where a clerk would
@@ -51,6 +52,7 @@
 //       json is added). ``voice``: who was really recorded, when not the one asked.
 
 import { hash32 } from "./people.mjs";
+import { MOST, three } from "./three.mjs";
 
 let SCRIPT = null, VOICES = null, CLIPS = new Map(), PLAYERS = [];
 const PACK_META = new Map();
@@ -185,14 +187,8 @@ const allows = (topic, c, ctx) => {
   if (w.hour && !(w.hour.includes("night") && (ctx.hour >= 22 || ctx.hour < 5))) return false;
   return true;
 };
-//: At most this many at once: they are picked with the keys 1 to 6.
-export const MOST = 6;
-//: More than fit: the first ones of the list, but a kind one, the way out and a hard one are never what is cut.
-export function fewest(list, most = MOST) {
-  if (list.length <= most) return list;
-  const must = [list.find((h) => h.tone === 1), list.find((h) => h.does === "go" || h.id === "leave"), list.find((h) => h.tone >= 4)].filter(Boolean), rest = list.filter((h) => !must.includes(h));
-  return list.filter((h) => must.includes(h) || rest.indexOf(h) < most - must.length);
-}
+//: At most so many at once, and the way out (three.mjs, which also says which).
+export { MOST };
 //: Politest first, most aggressive last; of one tone, as they were written.
 const WORST = { threaten: 1, rob: 2, attack: 3 };
 export const byTone = (hints) => hints.map((h, i) => [h, i]).sort(([a, i], [b, j]) => (a.tone ?? 3) - (b.tone ?? 3) || (WORST[a.does] || 0) - (WORST[b.does] || 0) || i - j).map(([h]) => h);
@@ -202,7 +198,7 @@ export function choicesFor(set, person, ctx = {}, { can = () => false, flags = {
   const c = who(person, ctx);
   return SAY(set).filter((h) => (!h.if || flags[h.if]) && (!h.does || can(h.does))).map((h) => {
     const said = out(choose(h.you.length ? h.you : h.does === "go" ? script().leave.you : [], c, ctx, h.id), ctx);
-    return { id: h.id, word: h.word, tone: h.tone, does: h.does || null, say: said?.text || "", said };
+    return { id: h.id, word: h.word, tone: h.tone, does: h.does || null, ...(h.if ? { if: h.if } : {}), say: said?.text || "", said };
   });
 }
 //: What they say first, where who they are has words of its own (an officer, a guard); else null.
@@ -233,6 +229,16 @@ function start(kind, topic, c, ctx) {
   state.recent.push(line.id);
   const hints = hintsAt(state, topic, c, ctx);
   return { line, hints, ends: !hints.length, state };
+}
+
+//: What you could get somebody talking of, by its name on a choice: one that goes with the weather, the hour and them (``topic`` of the
+//: script), or null. "Small talk" was the same two words to everybody.
+const SUBJECTS = { bus: "Talk buses", dog: "Talk dogs", food: "Talk food", fog: "Talk fog", fog_karl: "Talk fog", hills: "Talk hills", neighbors: "Talk neighbors", rain: "Talk rain", rent: "Talk rent", smalltalk: "Small talk", sun: "Talk weather",
+  ticket: "Talk parking", traffic: "Talk traffic", weekend: "Talk weekend", wind: "Talk wind", work: "Talk work", vote: "Talk politics", car_noise: "Talk cars", band: "Talk music", diet: "Talk food", quit_smoke: "Talk smoking" };
+export function subjectFor(person, ctx = {}) {
+  const c = who(person, ctx), list = script().talk.filter((t) => SUBJECTS[t.id] && allows(t, c, ctx) && !t.open.some((l) => (ctx.recent || []).includes(l.id))); if (!list.length) return null;
+  const t = pickOf(theirs(list, (q) => q.open.some((l) => voiced(l, c))).flatMap((q) => (q.when ? [q, q, q] : [q])), ...seedOf(ctx, c, "subject"));
+  return { topic: t.id, word: SUBJECTS[t.id] };
 }
 
 export function openTalk({ person = {}, ...ctx } = {}) {
@@ -347,6 +353,44 @@ export function react(kind, person, ctx = {}) {
   return out(choose(all[c.age < 13 ? "kid" : kind] || all[LIKE[kind]], c, ctx, kind), ctx);
 }
 
+// ---- in passing (docs/197) ---------------------------------------------------------------------------
+// What somebody says of what you do as you go by, or do to them: a sound, or one to four words (``short`` in the script,
+// tools/npc-voices/src/short.txt), by how bad it was (0 hardly anything .. 3 dreadful) and by their temper. react() is for
+// a talk: nobody says a whole witty line at a shoulder that brushes theirs.
+
+export const PASSING_WORDS = 4;
+//: How many words it is: what has a letter or a figure in it.
+export const wordsIn = (text) => String(text).split(/\s+/).filter((w) => /[a-z0-9]/i.test(w)).length;
+//: A nuisance and no more: everybody's own annoyance ("any") goes with these.
+const NUISANCE = new Set(["bump", "bump_again", "run_past", "jump", "block", "too_close", "bad_park", "cut_in", "bike_walk", "walk_off", "litter"]);
+export const passingKinds = () => Object.keys(script().short);
+//: The phrases there are for it, from whoever.
+export const passingLines = (kind) => { const all = script().short; return [...(all[kind] || []), ...(NUISANCE.has(kind) ? all.any : [])]; };
+//: The recording ``voice`` has of these words: made for it, or wherever else the script has the same; null for none. (What was said in
+//: a calm talk is not used for a cry.)
+function heardAs(l, voice, grade) {
+  const has = (id) => { const by = CLIPS.get(id); return Boolean(by && (!VOICES?.own || by[voice])); };
+  return [l.id, ...(l.also || []), ...(grade < 2 ? l.mild || [] : [])].find(has) || null;
+}
+//: One of them: {id, text, kind, grade}. ``since(text)``: how long ago (s) it was last said near you, by them or by anybody (Infinity:
+//: never): what has just been said is not said again. Somebody who has it recorded says that; all of those said lately: one that is read.
+export function passing(kind, person, { grade = 1, seed = 0, turn = 0, since = () => Infinity, again_s = 150 } = {}) {
+  const c = who(person, {}), child = c.age < 13, all = passingLines(child ? "kid" : kind).filter((l) => fits(l, c)); if (!all.length) return null;
+  // (Nothing for just this grade: the nearest there is.)
+  const off = (l) => Math.min(...l.g.map((g) => Math.abs(g - grade))), near = Math.min(...all.map(off)), pool = all.filter((l) => off(l) === near);
+  const fresh = pool.filter((l) => since(l.t) > again_s), list = fresh.length ? fresh : [pool.reduce((a, b) => (since(b.t) > since(a.t) ? b : a))];
+  const made = list.map((l) => [l, heardAs(l, c.voice, grade)]), told = made.filter(([, id]) => id), own = new Set(script().short[kind] || []);
+  const [l, id] = pickOf((told.length ? told : made).flatMap((q) => (own.has(q[0]) ? [q, q, q] : [q])), String(seed), String(turn), c.id, kind, "passing");
+  return { id: id || l.id, text: l.t, kind, grade };
+}
+//: Whether somebody says anything at all: of a small thing mostly not, and by who they are. Always the same answer for one ``seed``.
+const OFTEN = [0.22, 0.62, 1, 1], SELDOM = { brush: 0.45, drive_by: 0.6, queue: 0.6, light: 0.6, carry: 0.6, wet: 0.8 }, SHORT_FUSE = { hothead: 1.35, chatty: 1.15, nervous: 1.1, joker: 0.9, cold: 0.65 };
+export function speaksUp(kind, grade, person = {}, seed = 0) {
+  if (grade >= 2) return true;
+  const p = OFTEN[Math.max(0, grade)] * (SELDOM[kind] ?? 1) * (SHORT_FUSE[temperOf(person)] ?? 1) * (person.mood === "cross" ? 1.2 : 1);
+  return hash32(String(person.id), kind, String(seed), "speaks up") % 1000 < p * 1000;
+}
+
 // ---- counters and officials --------------------------------------------------------------------------
 
 export function clerkSay(kind, moment, ctx = {}) {
@@ -362,9 +406,12 @@ export function clerkSay(kind, moment, ctx = {}) {
 
 //: Whoever speaks in one of these parts has the voice of the trade, whatever else is known of them (a line's ``part``).
 const PARTS = { police: "police", ambulance: "medical", doctor: "medical" }, TRADES = { ...PARTS, patrol: "police", officer: "police", medic: "medical", paramedic: "medical", banker: "medical" };
+const IN_PASSING = new Set(["witness.run", "witness.freeze", "police.notice", "police.bystander"]);
 export function serviceSay(role, moment, ctx = {}) {
-  const list = script().service[role]?.[moment];
+  let list = script().service[role]?.[moment];
   if (!list) return null;
+  // (Said as they run or as you go by, and not to talk with you: the short ones.)
+  if (IN_PASSING.has(`${role}.${moment}`)) { const few = list.filter((l) => wordsIn(l.t) <= PASSING_WORDS); if (few.length > 3) list = few; }
   if (PARTS[role]) ctx = { ...ctx, part: PARTS[role] };
   return out(choose(list, who(ctx.person || { id: `${role}:${ctx.place ?? ""}` }, ctx), ctx, role, moment), ctx);
 }
@@ -408,7 +455,7 @@ export function textMessage(kind, ctx = {}) {
   // (Another way of writing the same thing has the hints of the first.)
   const asks = (t.hints.length ? t : all.find((q) => q.event === t.event && q.hints.length) || t).hints;
   state.offers = Object.fromEntries(asks.map((h) => [h.id, out(choose(h.you, c, state, h.id), state)]));
-  const hints = byTone(asks.map((h) => ({ id: h.id, word: h.word, tone: h.tone, say: state.offers[h.id].text })));
+  const hints = byTone(three(asks.map((h) => ({ id: h.id, word: h.word, tone: h.tone, say: state.offers[h.id].text })), { set: "text", seed: `${state.seed}|${state.turn}|${t.id}` }));
   return { id: t.id, event: t.event, messages: t.msgs.map((m) => out(m, ctx)), hints, ends: !hints.length, state };
 }
 
