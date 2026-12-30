@@ -36,8 +36,10 @@ import { choose, gainOf, levelAt, notchesOf } from "../../docs/city/sound-levels
 import { COMMAND_SOUND, Soundscape } from "../../docs/city/soundscape.mjs";
 import { clipFor } from "../../docs/city/clips.mjs";
 import { createTalkBar } from "../../docs/city/talk-bar.mjs";
+import { UNASKED } from "../../docs/city/street-manners.mjs";
+import { playerSex } from "./voices.mjs";
 import { LiveCounter } from "./play-counter.mjs";
-import { LiveTalk } from "./play-talk.mjs";
+import { LiveTalk, whoIsNear } from "./play-talk.mjs";
 import { onTheirWay } from "../../docs/city/npc-favours.mjs";
 import { temperamentOf } from "../../docs/city/temperament.mjs";
 import { THREE, boxesOf } from "./boxes.mjs";
@@ -332,16 +334,17 @@ export class LivePlay {
     else if (kind === "horn" && at && T - (this.honked ?? -Infinity) > 90_000) { this.honked = T; bar.did("honk", at); }
   }
   makeTalk() {
-    const { live, R, voices } = this;
+    const { live, R, voices } = this; this.ahead = new Map(); this.walkingOn = new Map();
     const file = (name) => { try { return JSON.parse(this.read(name)); } catch { return null; } };
     const load = async (name) => (name === "npc-voices.json" && voices ? voices.over(file(name), file) : file(name));
     const wet = () => (this.weather?.rain ? "rain" : (this.weather?.fog || 0) > 0.25 ? "fog" : "clear");
     const who = (e) => { const q = e?.person; if (!q) return null; const t = temperamentOf(q); return { id: q.id ?? e.id, name: q.name || "Someone", sex: q.sex || null, age: q.age, role: "resident", job: q.role || null, tone: ["reserved", "warm", "direct", "expressive"][hash32(String(q.id), "tone-family") % 4], mood: t.temper > 0.72 ? "cross" : t.temper < 0.3 ? "chatty" : "calm", standing: "stranger" }; };
     this.whoOf = (e) => { const w = who(e); return w && { ...w, ...this.talks.who(e) }; };
-    this.bar = createTalkBar({ h: null, base: "http://localhost/city/", load, meta: (pack) => voices?.meta(pack), show: (s) => { this.talk = s; }, me: () => this.focus(), yaw: () => this.at.yaw, speed: () => (this.car.active ? 9 : live.player.speed || 0), people: () => [...this.people, ...this.talks.entries(), ...this.counter.entries()], converse: (w, e, c) => this.talks.converse(w, c) || this.counter.converse(w, c, e),
+    this.bar = createTalkBar({ h: null, base: "http://localhost/city/", load, meta: (pack) => voices?.meta(pack), show: (s) => { const gain = (n) => [...this.ahead.values()].find((q) => q.n === n)?.gain ?? 0.2; this.talk = { ...s, hints: s.hints.map((h) => (h.n ? { ...h, gain: gain(h.n) } : h)) }; }, me: () => this.focus(), yaw: () => this.at.yaw, speed: () => (this.car.active ? 9 : live.player.speed || 0), people: () => [...this.people, ...this.talks.entries(), ...this.counter.entries()], converse: (w, e, c) => this.talks.converse(w, c) || this.counter.converse(w, c, e),
       can: (deed, w, e) => this.can(deed, w, e), deed: (deed, w, e) => this.deed(deed, w, e), fallout: (f, w, e) => this.fallout(f, w, e), setting: () => this.setting(),
-      sound: () => ({ on: true, say: (o) => this.sayClip(o) }), weather: wet, hour: () => this.hour ?? 12, personOf: (e) => this.whoOf(e), self: () => ({ id: "!you", sex: this.sex || "male", age: 30 }),
-      talkTo: (w) => { this.talking = { id: w.id, until: this.now() + 60_000 }; }, letGo: (id) => { if (this.talking?.id === id) this.talking = null; },
+      unasked: UNASKED.unreal, mayStart: () => this.mayStart(), facing: () => whoIsNear(this)?.e || null,
+      sound: () => ({ on: true, say: (o) => this.sayClip(o), ahead: (o) => this.fetchAhead(o) }), weather: wet, hour: () => this.hour ?? 12, personOf: (e) => this.whoOf(e), self: () => this.you(),
+      talkTo: (w) => this.holdFor(w.id), letGo: (id) => this.letGo(id),
       askFavour: async (w, kind, { offer = 0, thing = null } = {}) => {
         if (w.face) return this.talks.deal(kind, thing);
         const e = this.entries.get(w.id), person = e?.person; let on = { kind: "idle", spare: 60 };
@@ -351,17 +354,67 @@ export class LivePlay {
         return r;
       },
       fmt: (x) => R.fmt(x), onPhone: (e) => this.onPhone(e), street: () => this.manner(), driver: (v) => { const id = v.vehicle?.owner, p = id && live.roster.people.get(id); return p ? { id, person: p, x: v.x, z: v.z, yaw: v.yaw } : null; }, kindAt: (e) => this.placeKind(e), ring: (on) => { if (on) this.sounds.hear("phone_buzz"); }, onCall: () => {},
-      free: () => !(!this.bar?.talkingTo && this.crime?.work.taken()) && !this.moment && (!this.car.active || this.talks.atWindow()) && !this.riding && !this.courtroom.active && !this.police.locked && !this.crime?.busyWith() && !(live.player.speed > 1.5),
+      free: () => !(!this.bar?.talkingTo && this.crime?.work.taken()) && !this.moment && (!this.car.active || this.talks.atWindow()) && !this.riding && !this.courtroom.active && !this.police.locked && !this.crime?.busyWith() && (Boolean(this.bar?.talkingTo) || !(live.player.speed > 1.5)),
       callers: () => { const p = this.self(); return (p && this.world()?.callersFor?.(p.id)) || []; },
       caller: (kind) => { const name = { boss: "Work", lawyer: "Your lawyer" }[kind] || "Unknown number"; return { id: `call:${kind}`, name, sex: hash32(kind) % 2 ? "female" : "male", age: 42, tone: ["warm", "direct", "expressive"][hash32(kind) % 3], role: "resident" }; } });
   }
-  //: A recorded line to be played: Unreal asks for it by its line and voice (serve.mjs /voice).
-  sayClip({ key, url, offset, length, at, db = 67, rate = 1, onstart }) {
-    this.n += 1; const t0 = performance.now(), pack = String(url).split("/").pop().replace(/\.[a-z0-9]+$/, "");
-    const one = { n: this.n, key: String(key), pack, offset: round(offset, 1000), length: round(length, 1000), x: at?.x ?? this.at.x, z: at?.z ?? this.at.z, db, rate, t: this.now() };
-    this.says.push(one); if (this.says.length > 12) this.says.shift();
-    onstart?.();
-    return { time: () => (performance.now() - t0) / 1000, move: (x, z) => { one.x = x; one.z = z; }, stop: () => { one.stop = true; } };
+  //: You, as somebody who speaks: the one voice of the body you wear (voices.mjs PLAYERS), the same every time.
+  you() { return { id: "!you", sex: this.sex || "male", age: 30 }; }
+  wear({ sex, character }) {
+    const is = playerSex({ sex, character }); if (!is) { this.log(`kerbside voices: whose voice has ${character || "nobody"}? (voices.mjs PLAYERS)`); return { ok: false, error: "nobody known by that name" }; }
+    if (is !== this.sex) this.ahead.clear();          // (what was fetched for the one before you is not theirs)
+    this.sex = is; return { ok: true, sex: is };
+  }
+  //: Whether anybody may start on you unasked (street-manners.mjs UNASKED says how often): not over a pop-up, a shop, a
+  //: call or the phone, nor while you are at something.
+  mayStart() {
+    const C = this.crime, v = this.counter?.visit;
+    return !(this.screen || this.choices?.open || this.moment || this.hold || this.room || this.riding || this.car.active || this.courtroom.active || this.summons || C?.bar || C?.work.taken() || C?.busyWith() || (v && this.now() - v.last < 4000));
+  }
+  //: Somebody you are talking with stands still for it, where they were when it began (not where their day has got to: they
+  //: were set down there at each answer, out of reach, and the talk was over with nothing more said, 29 December 2026).
+  holdFor(id) {
+    const until = this.now() + 60_000, r = this.reacting.get(id); if (this.talking?.id === id) { this.talking.until = until; return; }
+    if (this.talking) this.letGo(this.talking.id);
+    this.talking = { id, until, ...(r?.kind === "back" ? { x: r.x, z: r.z } : {}) }; if (r?.kind === "back") this.reacting.delete(id);
+    const w = this.walkingOn.get(id); if (w) { Object.assign(this.talking, { x: w.x, z: w.z, q: w.q, day: w.to }); this.walkingOn.delete(id); }
+  }
+  //: Then on with their day, on foot from where they stood.
+  letGo(id) {
+    const t = this.talking; if (t?.id !== id) return; this.talking = null; if (!Number.isFinite(t.x)) return;
+    if (t.gone) this.walkingOn.set(id, { q: t.q, x: t.x, z: t.z, to: t.day, until: this.now() + 20_000 });
+    else if (!this.reacting.has(id)) this.reacting.set(id, { kind: "back", pace: 1.6, act: null, x: t.x, z: t.z, t: this.now(), until: this.now() + BACK_MS });
+  }
+  //: Someone their day has taken indoors meanwhile is still here while you talk, and walks to that door after.
+  stillHere(list, dt) {
+    const t = this.talking, there = (id) => list.some((q) => q.id === id);
+    // (Not one who lies hurt, who is an officer after you, or who stands at a counter: they are drawn by those.)
+    const drawn = (id) => this.downs.has(id) || this.gone.has(id) || this.police.hidden(id) || [...this.talks.entries(), ...this.counter.entries()].some((q) => q.id === id);
+    if (t?.q && (t.gone = !there(t.id) && !drawn(t.id))) list.push({ ...t.q, act: null, moving: false });
+    for (const [id, w] of this.walkingOn) {
+      const dx = w.to.x - w.x, dz = w.to.z - w.z, L = Math.hypot(dx, dz);
+      if (there(id) || drawn(id) || L < 0.4 || this.now() > w.until) { this.walkingOn.delete(id); continue; }
+      const s = this.stepRound(w, dx / L, dz / L, Math.min(L, 1.4 * dt)); list.push({ ...w.q, x: w.x, z: w.z, yaw: Math.atan2(-s.x, -s.z), moving: true, speed: 1.4, act: null, activity: "walking" });
+    }
+  }
+  //: A recorded line to be played: Unreal asks for it by its number (serve.mjs /voice). It is told of it once the recording
+  //: is open, so that the words and the voice come together; ``fetchAhead`` gives the number, and opens it, before it is said.
+  clipKey({ url, offset, rate = 1 }) { const pack = String(url).split("/").pop().replace(/\.[a-z0-9]+$/, ""); return { pack, key: `${pack}|${round(offset, 1000)}|${round(rate, 1000)}` }; }
+  fetchAhead({ url, offset, length, rate = 1, db = 67, at }) {
+    const { pack, key } = this.clipKey({ url, offset, rate }), had = this.ahead.get(key); if (had) { had.t = this.now(); return had.n; }
+    this.n += 1; this.ahead.set(key, { n: this.n, pack, offset: round(offset, 1000), length: round(length, 1000), rate, t: this.now(), gain: this.gainAt(db, at || this.at) });
+    if (this.ahead.size > 24) this.ahead.delete(this.ahead.keys().next().value);
+    this.voices?.loading?.(pack); return this.n;
+  }
+  gainAt(db, at) { return round(Math.min(1, SPEECH_OVER * gainOf(notchesOf(levelAt(db, Math.hypot(at.x - this.at.x, at.z - this.at.z)), this.volume))), 1000); }
+  sayClip({ key, url, offset, length, at, db = 67, rate = 1, onstart, onfail, wanted }) {
+    const { pack, key: clip } = this.clipKey({ url, offset, rate }), had = this.ahead.get(clip); this.ahead.delete(clip); const mine = key === "!you" ? this.saidAlready : null; if (mine) this.saidAlready = null; if (!had) this.n += 1;
+    // (``mine``: Unreal said it as you pressed, by the number it was offered with.)
+    const one = { n: mine || (had?.n ?? this.n), key: String(key), pack, offset: round(offset, 1000), length: round(length, 1000), x: at?.x ?? this.at.x, z: at?.z ?? this.at.z, db, rate, t: this.now(), fail: onfail }; let t0 = null;
+    const go = () => { if (one.stop || (wanted && !wanted())) return; one.t = this.now(); t0 = performance.now(); this.says.push(one); if (this.says.length > 24) this.says.shift(); onstart?.(); };
+    const wait = this.voices?.loading?.(pack);
+    if (wait) wait.then((ok) => (ok ? go() : onfail?.())); else go();
+    return { time: () => (t0 === null ? 0 : (performance.now() - t0) / 1000), move: (x, z) => { one.x = x; one.z = z; }, stop: () => { one.stop = true; } };
   }
 
   // ---- cards over everything -----------------------------------------------------------------------
@@ -369,6 +422,7 @@ export class LivePlay {
 
   // ---- what the player does ------------------------------------------------------------------------
   async act(body) {
+    this.saidAlready = body.act === "pick" && Number(body.said) || null;          // (your line, said by Unreal at the press: sayClip)
     switch (body.act) {
       case "pick": return this.pick(String(body.id));
       case "choose": return this.choices.choose(String(body.id), body.n);
@@ -377,7 +431,7 @@ export class LivePlay {
       case "out": { const was = this.car.vehicle; this.car.vehicle = null; this.car.plate = null; if (was) await this.cars.leave(was); return { ok: true }; }
       case "ride": return this.ride(body);
       case "hear": { const at = Number.isFinite(body.x) ? { x: body.x, z: body.z } : null; return { ok: this.sounds.hear(String(body.kind), at) }; }
-      case "self": this.sex = body.sex === "female" ? "female" : "male"; return { ok: true };
+      case "self": return this.wear(body);
       // The phone, taken out to its home screen or put away; what is pressed on it, and what is typed. Each is answered with
       // the page as it then is, and with ``n``, the number Unreal gave the press: an older page told after it is not taken.
       case "phone": if (body.again) { this.phoneSince = -Infinity; return this.phoneSaid({ ok: true }); } this.screen = (body.open ?? !this.screen) ? { app: "home", zoom: this.screen?.zoom, n: body.n } : null; this.phoneAt = -Infinity; this.readPhone(); return this.phoneSaid({ ok: true, page: this.screen?.app || null });
@@ -391,12 +445,13 @@ export class LivePlay {
     }
   }
   //: Clicked on, in the street: they speak now, if they are near enough to hear you.
-  speakTo(id) {
-    const e = this.people.find((q) => q.id === id) || [...this.talks.entries(), ...this.counter.entries()].find((q) => q.id === id);
+  whoCalled(id) { return this.people.find((q) => q.id === id) || [...this.talks.entries(), ...this.counter.entries()].find((q) => q.id === id) || null; }
+  speakTo(id, first = null) {
+    const e = this.whoCalled(id);
     if (!e || e.down || e.extra || !e.person) return { ok: false, error: "nobody there to talk to" };
     if (this.crime.work.busyHands()) return { ok: false, error: "your hands are busy" };
     if (Math.hypot(e.x - this.at.x, e.z - this.at.z) > 4.4) { this.notify("Go a little nearer to talk."); return { ok: false, error: "too far" }; }
-    return { ok: Boolean(this.bar.start(e)) };
+    return { ok: Boolean(this.bar.start(e, null, first)) };
   }
   //: Pressed on the phone: what it does, and in ``said`` or ``error`` what the phone tells you of it.
   async press(id, n = 0) {
@@ -569,6 +624,7 @@ export class LivePlay {
     if (this.drove && !this.car.active && !this.riding) this.bar.did("left_car", { ...this.drove, onWalk: this.live.city.kerbside?.onRoad?.(this.drove.x, this.drove.z) === false });
     this.drove = this.car.active ? { x: this.car.x, z: this.car.z } : null;
     this.contacts(list, vehicles);
+    this.stillHere(list, dt);
     for (const q of list) { this.behave(q, dt); if (!q.act && !q.moving && q.gesture?.kind !== "sit" && this.onPhone(q)) q.act = "Call"; }
     for (const [id, d] of this.downs) this.lie(id, d, T, list);
     this.people = list;
@@ -627,7 +683,7 @@ export class LivePlay {
       return;
     }
     if (this.talking?.id === q.id) {
-      const t = this.talking; t.x ??= q.x; t.z ??= q.z;
+      const t = this.talking; t.x ??= q.x; t.z ??= q.z; if (!t.gone) t.day = day; t.q = q;
       Object.assign(q, { x: t.x, z: t.z, yaw: Math.atan2(t.x - at.x, t.z - at.z), moving: false, speed: 0, act: this.bar.says(q.id) ? "Talk" : null, activity: "talking with you" });
     }
   }
@@ -790,7 +846,8 @@ export class LivePlay {
       health: this.self()?.vitals ? Math.round(this.self().vitals.health) : null, tired: this.tiring.shown(), notes: this.notes.filter((q) => now - q.t < NOTE_MS).map(({ n, text, again }) => ({ n, text, ...(again ? { again } : {}) })), line, hints,
       caption: this.caption ? { ...this.caption, ...(this.exhibit ? { exhibit: this.exhibit.title } : {}) } : null, moment: m ? { n: m.n, kind: m.kind, title: m.title, lines: m.lines } : null, choice: m ? null : this.choices.snapshot(),
       // (What each officer makes of you, for the script that leads a picture tour. Never on the screen.)
-      ...(process.env.KERBSIDE_SENSES_SHOW ? { senses: this.police.minds() } : {}), crime: this.crime.snapshot(), work: this.crime.work.snapshot(), boxes: this.boxes || [], court: this.court, sounds: this.heard, say: this.says.filter((s) => now - s.t < KEEP_MS).map((s) => ({ n: s.n, key: s.key, pack: s.pack, offset: s.offset, length: round(s.length / (s.rate || 1), 1000), x: round(s.x), z: round(s.z), gain: round(Math.min(1, SPEECH_OVER * gainOf(notchesOf(levelAt(s.db, Math.hypot(s.x - this.at.x, s.z - this.at.z)), this.volume))), 1000), stop: Boolean(s.stop) })) };
+      ...(process.env.KERBSIDE_SENSES_SHOW ? { senses: this.police.minds() } : {}), crime: this.crime.snapshot(), work: this.crime.work.snapshot(), boxes: this.boxes || [], court: this.court, sounds: this.heard, // (A line is told of till it has been said: one that began while the game stood still is taken up where it has got to, ``late`` s on.)
+      ahead: [...this.ahead.values()].filter((s) => now - s.t < 30_000).slice(-12).map((s) => s.n), say: this.says.filter((s) => now - s.t < Math.max(KEEP_MS, s.length / (s.rate || 1) * 1000)).map((s) => ({ late: round((now - s.t) / 1000), n: s.n, key: s.key, pack: s.pack, offset: s.offset, length: round(s.length / (s.rate || 1), 1000), x: round(s.x), z: round(s.z), gain: this.gainAt(s.db, s), stop: Boolean(s.stop) })) };
   }
 }
 //: Whether two cars' bodies meet (each a box {x, z, yaw}, its length and width): by the axes of both.

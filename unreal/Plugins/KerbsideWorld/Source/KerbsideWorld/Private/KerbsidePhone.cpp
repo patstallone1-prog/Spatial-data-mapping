@@ -305,9 +305,11 @@ void AKerbsidePlay::Pressed(const FString& What, const FString& Id)
     PressedId = Id; PressedAt = Now;
     if (What == TEXT("pick"))
     {
+        const int32 Spoken = SayMine(Id);      // (in your own voice, now: the city hears that it has been said)
         // Picked: off the screen now, not when the city has answered.
         PickedFrom.Reset(); for (const FHint& H : Hints) PickedFrom.Add(H.Id);
         PickedAt = PressedAt; Hints.Reset();
+        if (Spoken) { Act(What, FString::Printf(TEXT("\"id\":%s,\"said\":%d"), *Quoted(Id), Spoken)); return; }
     }
     Act(What, FString::Printf(TEXT("\"id\":%s"), *Quoted(Id)));
 }
