@@ -5,11 +5,13 @@
 //
 //   node tools/unreal/solids_from_tiles.mjs <out folder of an export> [ix:iz ...]
 //
-// writes ``stands`` into <folder>/stands/tile_ix_iz.json, as export_tiles.mjs has them in its doors file.
+// writes <folder>/stands/tile_ix_iz.json: the tile's doors file with ``stands`` in it, as export_tiles.mjs has it, and its
+// doors walked in at again where the tile itself is there too (check_doors.mjs: today's body and catalogue).
 import { readFileSync, writeFileSync, mkdirSync, existsSync, openSync, readSync, closeSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { roomSolids } from "./room_solids.mjs";
+import { checkDoors, settle } from "./check_doors.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 //: A wall's outer face may stand this far over the outline (m); outlines are sorted into squares of this side (m).
@@ -53,6 +55,14 @@ export function trianglesOf(path, wanted, each) {
   closeSync(f);
 }
 
+/** A tile's doors judged again from the start. Returns how many are in each state, and why the shut ones are. */
+export function judgeAgain(doors, tile, rooms, catalogue) {
+  for (const d of doors.doors) { if (d.state === "no_way") d.state = "opens"; delete d.why; delete d.ramp; }
+  const found = checkDoors(doors, tile, rooms, catalogue), why = {};
+  for (const f of found) if (f.ok === false) why[f.why] = (why[f.why] || 0) + 1;
+  return { states: settle(found), why };
+}
+
 /** ``stands`` of a tile: {id: {yaw, boxes, cleared?}}. ``doors``: its doors file. */
 export function standsOf(path, doors, rings) {
   const whose = owners(new Map(Object.keys(doors.rooms).filter((id) => rings.has(id)).map((id) => [id, rings.get(id)]))), of = new Map();
@@ -76,11 +86,15 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const rings = new Map();
   for (const w of JSON.parse(readFileSync(join(ROOT, "docs/sf-corridor-3d.json"), "utf8")).ways) if (w.kind === "building" && w.points?.length > 3) rings.set(String(w.osm_id), w.points.map(([lon, lat]) => [(lon - F.mid_lon) * F.metres_per_lon, -(lat - F.mid_lat) * F.metres_per_lat]));
   mkdirSync(join(folder, "stands"), { recursive: true });
+  const catalogue = JSON.parse(readFileSync(join(ROOT, "docs/object-catalogue.json"), "utf8"));
   for (const { ix, iz } of manifest.tiles) {
     const rooms = join(folder, "rooms", `tile_${ix}_${iz}.glb`);
     if ((only.length && !only.includes(`${ix}:${iz}`)) || !existsSync(rooms)) continue;
     const from = performance.now(), doors = JSON.parse(readFileSync(join(folder, "doors", `tile_${ix}_${iz}.json`), "utf8")), { stands, lost } = standsOf(rooms, doors, rings), n = Object.values(stands).map((s) => s.boxes.length);
-    writeFileSync(join(folder, "stands", `tile_${ix}_${iz}.json`), JSON.stringify({ stands }));
+    const tile = join(folder, "tiles", `tile_${ix}_${iz}.glb`), before = doors.doors.filter((d) => d.state === "opens").length;
+    const again = existsSync(tile) ? judgeAgain(doors, readFileSync(tile), readFileSync(rooms), catalogue) : null;
+    writeFileSync(join(folder, "stands", `tile_${ix}_${iz}.json`), JSON.stringify({ ...doors, stands }));
+    if (again) console.log(`${ix}:${iz}: doors that open ${before} -> ${again.states.opens || 0}; ${JSON.stringify(again.states)}; shut by ${JSON.stringify(again.why)}`);
     console.log(`${ix}:${iz}: ${n.length} of ${Object.keys(doors.rooms).length} houses, ${n.reduce((a, b) => a + b, 0)} boxes, at most ${Math.max(0, ...n)}; ${Object.values(stands).filter((s) => s.cleared).length} with a way opened; ${lost} triangles nobody's; ${Math.round((performance.now() - from) / 1000)} s`);
   }
 }
