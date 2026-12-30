@@ -30,17 +30,23 @@ from launch_macos import zen_data  # noqa: E402
 DEFAULT_OUT = Path("/Volumes/HP P700 1/Kerbside/app")
 DEFAULT_CACHE = Path("/Volumes/HP P700 1/Kerbside/unreal-ddc")
 LINK_NAME = "Kerbside Unreal.app"
-#: A whole city's cook in 16 GB. Left to itself it loads 256 packages at a time and lets go of them once in
-#: a while: 21 GB in a minute and a half, and its swap filled the disk. Without the loading thread it takes 8 at
-#: a time; what is done with is let go of every few seconds (the cooker's own small sweeps: a limit on memory
-#: makes it wait a minute after each big one, and stops the small ones too). Three shader compilers, not seven.
+#: A whole city's cook in 16 GB (docs/196-download-build.md). Left to itself it loads 256 packages at a time and lets go of them once
+#: in a while: 24 GB, and its swap filled the disk. One at a time (KerbsideCalmCook.cpp), cleared up whenever it holds 8 GB.
 COOK_LIGHTLY = (
-    "-NoAsyncLoadingThread",
-    "-ini:Editor:[CookSettings]:SoftGCTimeFractionBudget=0.4,[CookSettings]:SoftGCMinimumPeriodSeconds=3,"
-    "[CookSettings]:MemoryMinFreePhysical=0,[CookSettings]:MemoryMinFreeVirtual=0",
+    "-KerbsideCalmCook", "-NoAsyncLoadingThread",
+    "-ini:Editor:[CookSettings]:MemoryMinFreePhysical=0,[CookSettings]:MemoryMinFreeVirtual=0,"
+    "[CookSettings]:MemoryMaxUsedPhysical=8000,[CookSettings]:SoftGCTimeFractionBudget=0.2,"
+    "[CookSettings]:SoftGCMinimumPeriodSeconds=8",
     "-ini:Engine:[DevOptions.Shaders]:NumUnusedShaderCompilingThreads=7",
     "-dpcvars=Editor.AsyncStaticMeshCompilationMaxConcurrency=2,Editor.AsyncTextureCompilationMaxConcurrency=2",
 )
+#: What the game loads by its name alone (KerbsideLiveCity, KerbsideWalker, the weather): the cooker cannot find it by itself.
+BY_NAME = tuple(f"/Game/KerbsideRuntime/{name}" for name in (
+    "People", "Sounds", "Court", "Goods", "Bags", "Garments", "Crime", "Work", "Hoops", "Live", "Weather", "Foliage")) + (
+    "/Game/Characters/Mannequins", "/Game/Characters/MetaHumans")
+#: The rules' helper (tools/unreal/bundle_helper.mjs), under the project's Content: staged as loose files, for it is a program.
+HELPER = "KerbsideHelper"
+FREE = "/Game/Build/Mac/Resources/Unrestricted.entitlements"
 
 
 def default_map(project: Path) -> str | None:
@@ -56,6 +62,55 @@ def map_path(name: str) -> str:
     if not re.fullmatch(r"[A-Za-z0-9_]{1,64}", name):
         raise ValueError(f"not a map name: {name!r}")
     return f"/Game/KerbsideRuntime/Maps/{name}"
+
+
+def with_keys(text: str, section: str, lines: list[str]) -> str:
+    """An ini's text with these lines in that section: ``Key=`` in the place of its own, ``+Key=`` added once."""
+    head = f"[{section}]"
+    rows = text.splitlines()
+    if head not in rows:
+        rows += ["", head]
+    start = rows.index(head) + 1
+    end = next((i for i in range(start, len(rows)) if rows[i].startswith("[")), len(rows))
+    own = [r for r in rows[start:end] if r.strip()]
+    for line in lines:
+        if line.startswith("+"):
+            if line not in own:
+                own.append(line)
+            continue
+        key = line.split("=", 1)[0] + "="
+        own = [r for r in own if not r.startswith(key)] + [line]
+    return "\n".join([*rows[:start], *own, "", *rows[end:]]).rstrip("\n") + "\n"
+
+
+def ready_project(project: Path, engine: Path, map_name: str) -> list[Path]:
+    """The project's settings for an app of its own; none of them changes how ``-game`` plays. A Shipping app is shut off from the
+    network by the engine's default (Sandbox.NoNet), and with it from the rules' helper; RepoPath names this Mac's folders."""
+    config, resources = project.parent / "Config", project.parent / "Build/Mac/Resources"
+    game = [f'+DirectoriesToAlwaysCook=(Path="{path}")' for path in BY_NAME]
+    game += [f'+DirectoriesToAlwaysStageAsNonUFS=(Path="{HELPER}")', "+IniKeyDenylist=RepoPath", "+IniKeyDenylist=NodePath"]
+    changes = {
+        config / "DefaultGame.ini": [("/Script/UnrealEd.ProjectPackagingSettings", game)],
+        config / "DefaultEngine.ini": [
+            ("/Script/EngineSettings.GameMapsSettings", [f"GameDefaultMap={map_path(map_name)}.{map_name}"]),
+            ("/Script/MacTargetPlatform.XcodeProjectSettings", [
+                f'PremadeMacEntitlements=(FilePath="{FREE}")', f'ShippingSpecificMacEntitlements=(FilePath="{FREE}")',
+                "bMacSignToRunLocally=True", "CodeSigningPrefix=com.kerbside"])],
+    }
+    done = []
+    resources.mkdir(parents=True, exist_ok=True)
+    plain = resources / "Unrestricted.entitlements"
+    if not plain.exists():
+        plain.write_bytes((engine / "Engine/Build/Mac/Resources/Unrestricted.entitlements").read_bytes())
+        done.append(plain)
+    for path, sections in changes.items():
+        before = text = path.read_text() if path.is_file() else ""
+        for section, lines in sections:
+            text = with_keys(text, section, lines)
+        if text != before:
+            path.write_text(text)
+            done.append(path)
+    return done
 
 
 def uat_command(engine: Path, project: Path, map_name: str, out: Path, cache: Path, config: str = "Development") -> list[str]:
@@ -136,6 +191,8 @@ def main() -> int:
         return 0
     args.out.mkdir(parents=True, exist_ok=True)
     beside_intermediate(project)
+    for path in ready_project(project, engine, map_name):
+        print(f"package_app: settings in {path.name}")
     env = dict(os.environ, DEVELOPER_DIR=str(developer_dir(xcode)))
     code = subprocess.call(command, env=env)
     if code:
