@@ -26,6 +26,8 @@ const REACH = 1.9, TOLD_M = 70, BEAT = { board: 1000, ok: 170 };
 const LEFT_MS = 12 * 60_000, WAIT_MS = 45_000;
 //: What lies about in a street, of the project's own models, and how big each is drawn.
 const SCRAPS = [["litter_can", 0.55], ["litter_pack", 1], ["imp_newspaper", 0.8], ["litter_bottle", 0.65], ["imp_newspaper", 0.6], ["k_food_soda", 0.9]];
+//: How long that a place takes people on is said each time you come up to it (ms).
+const SIGN_MS = 8000;
 const BAG = "imp_trash_bag", BOX = "ph_cardboard_box_01";
 //: The trades a shop takes on over its counter, the plainest first.
 const TRADES = ["clerk", "grocer", "pharmacy_tech", "stylist", "laundry_attendant", "teller", "attendant", "server", "barista", "baker", "bartender"];
@@ -330,8 +332,12 @@ export class LiveWork {
     const j = p.job ? null : jobsNear(P, 12).find((q) => q.can); if (j) return P.notify(`Nothing to do right here. ${j.place}, ${j.metres} m away, is hiring: ${j.title}.${lack ? " With a trash bag (your phone's shop has them) you can also pick up litter." : ""}`);
     P.notify(p.job ? `Nothing to do right here. Your job is at ${jobAt(P, p.job.place?.id)?.place || p.job.place?.name || "your workplace"}.` : "Nothing to do right here.");
   }
-  //: What is said by a door that has work, or in the shop away from its counter.
+  //: What is said by a door that has work, or in the shop away from its counter: for some seconds each time you come up.
   sign() {
+    const word = this.signNow(), t = this.play.now(); if (!word) { if (this.told && t - this.told.seen > 4000) this.told = null; return null; }
+    if (this.told?.word !== word) this.told = { word, from: t }; this.told.seen = t; return t - this.told.from < SIGN_MS || word.startsWith("You work here") ? word : null;
+  }
+  signNow() {
     const P = this.play, p = this.p(); if (!p || p.clocked || this.busyHands() || P.hold || P.moment) return null;
     const S = placeIn(P), j = S && jobAt(P, S); if (S) return j?.can && !P.shopping.bill?.().lines.length ? (j.mine ? "You work here. Press R at the counter to start" : `Hiring: ${j.title}, ${this.R.fmt(j.pay)} an hour. Ask at the counter`) : null;
     return signNear(P)?.word || null;

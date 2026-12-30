@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { APPS, MAP_REACH_M, messagesOf, numbers, openPhone, phoneOf, press, streetLines, todoOf, typed } from "../server/live/phone.mjs";
 import { Guide } from "../server/live/phone-maps.mjs";
 import { jobsNear } from "../server/live/jobs.mjs";
-import { casesIn } from "../server/live/legal.mjs";
+import { casesIn, endOf } from "../server/live/legal.mjs";
 import { TINT, opens } from "../server/live/phone-parts.mjs";
 import { DEFAULT_CACHE } from "../server/live/district.mjs";
 import { LiveSidecar, playInUnreal } from "../server/live/serve.mjs";
@@ -185,4 +185,10 @@ test("a row of house numbers is read as a range", () => {
   assert.equal(numbers("2106;2108;2110 Chestnut Street"), "2106–2110 Chestnut Street");
   assert.equal(numbers("131;133 Alhambra Street"), "131–133 Alhambra Street");
   assert.equal(numbers("Starbucks"), "Starbucks");
+});
+
+test("a summons that is over says so, and one that is open does not", () => {
+  const m = { ui: { court: "k" } }, w = (c, bill) => ({ cases: new Map(c ? [["k", { bill: "b", ...c }]] : []), billing: { bills: new Map([["b", bill || {}]]) } });
+  assert.equal(endOf(w({}), m), null); assert.equal(endOf(w({ closed: 5 }, { status: "paid" }), m), "Paid and settled");
+  assert.equal(endOf(w({ closed: 5, verdict: { name: "Not guilty" } }), m), "Decided: not guilty"); assert.equal(endOf(w(null), m), "Settled"); assert.equal(endOf(w({}), { text: "hello" }), null);
 });
