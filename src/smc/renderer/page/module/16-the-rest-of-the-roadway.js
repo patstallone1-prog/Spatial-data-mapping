@@ -854,7 +854,11 @@ function ringCover(rings) {
 //: A front that climbs from the back of the walk is a garden's bank (module 1 levelStreetFronts), not
 //: paving: one rising or falling more than this from its near edge to its far one is planted. In concrete
 //: it read as the walk heaving up before the house (docs/193).
+//: Nor is anything steeper than a walk may lie (1 in 12 across) laid in its squares, once that is more
+//: than a hand's breadth (2026-12-30).
 const FRONTAGE_BANK_RISE_M = 0.45;
+const FRONTAGE_FALL = 1 / 12;
+const FRONTAGE_FALL_LEAST_M = 0.12;
 function addFrontageSetbacks(coveredAt) {
   const sinks = new Map(), setbackStamps = [];
   // (Nor into the asphalt the fill laid between the kerbs where no carriageway reaches: the roadway
@@ -915,7 +919,8 @@ function addFrontageSetbacks(coveredAt) {
     frontageStrips(edgesAt, -half, half, (s0, e0, s1, e1) => {
       const P = (off, q) => { const [x, z] = s.point(q); return [x + ux * off, z + uz * off]; };
       const ring = [P(s0, e0[0]), P(s0, e0[1]), P(s1, e1[1]), P(s1, e1[0])];
-      const climbs = (a, b) => Math.abs(groundLiftAt(...ring[a]) - groundLiftAt(...ring[b])) > FRONTAGE_BANK_RISE_M;
+      const climbs = (a, b) => Math.abs(groundLiftAt(...ring[a]) - groundLiftAt(...ring[b]))
+        > Math.min(FRONTAGE_BANK_RISE_M, Math.max(FRONTAGE_FALL_LEAST_M, FRONTAGE_FALL * Math.hypot(ring[a][0] - ring[b][0], ring[a][1] - ring[b][1])));
       const bank = climbs(0, 1) && climbs(3, 2);
       if (bank && !sinks.has("bank")) sinks.set("bank", { bank, position: [], uv: [], index: [] });
       const sink = sinks.get(bank ? "bank" : key), base = sink.position.length / 3;

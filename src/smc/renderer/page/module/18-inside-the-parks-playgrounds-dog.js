@@ -1847,6 +1847,8 @@ const groundReady = (async () => {
   try { if (typeof layLateWalkFill === "function") layLateWalkFill(true); } catch (error) { console.warn("kerbside: the late walk fill was left", error); }
   tileGroup(groups.ground);
   await liftOntoGroundAsync(groups.ground, "Standing the ground cover on the hill");
+  window.kerbsideFencesLaid = true;
+  try { if (window.kerbsideDoorsKnown) openFencesAtDoors(); } catch (error) { console.warn("kerbside: fences were left across doors", error); }
   // The near tier: which instance each tree is, now that they stand where they will be drawn.
   if (!HEADSET && treeNearSpec.length) {
     try { treeNear = treeNearIndex(treeNearSpec, survey); }

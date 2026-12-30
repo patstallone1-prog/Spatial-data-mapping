@@ -623,6 +623,8 @@ function holdsUp(o, root) {
 //: What stands in a building's rooms as boxes (room_solids.mjs), from what is really exported of it: its rooms' ``group`` and
 //: its shell's walls. ``hung``: its doors. The catalogue says what is furniture one is stopped by, as on the page.
 let STOPS = null, CASING = null;
+//: Whether a cut wall gets a casing: one that stands at least this far in from the street door (m).
+const TRIM_FROM_M = 0.7, trimmed = (way, door) => (way.at[0] - door.cx) * door.nx + (way.at[2] - door.cz) * door.nz >= TRIM_FROM_M;
 //: The casing of a doorway cut through a room's wall: two jambs and a head, over both faces of the wall.
 function casingOf({ at, into, width, height, deep }) {
   const g = new THREE_REAL.Group(), t = INNER_WAY.casing, d = deep + 0.04; CASING ||= new THREE_REAL.MeshStandardMaterial({ color: 0xf2efe8, roughness: 0.7 });
@@ -655,6 +657,8 @@ function solidsOf(e, group, hung) {
     if (kind === "gate" || door.atGrade || !leaves?.length) continue;
     const got = openWays(open, doorRow({ id: "", building: "", kind, state: "opens", door, floorY: e.exportRooms.floor, leaves })); open = got.tris;
     for (const way of got.ways) { e.exportWays.push(way);
+    // (Right behind the leaf it is the street door's own reveal: trim there stood in the doorway as two bare strips.)
+    if (!trimmed(way, door)) continue;
     const casing = casingOf(way); group.updateWorldMatrix(true, false); casing.applyMatrix4(group.matrixWorld.clone().invert()); group.add(casing); }
   }
   const got = roomSolids({ structure: open, furniture, doors, ring: e.local || null });
@@ -871,6 +875,8 @@ async function main() {
   // (The shells first, so the blocks they stand in for are hidden before anything is cut; each
   // tile's rooms after, one tile at a time: roomsByTile.)
   const roomPlan = GROUND_ONLY || process.argv.includes("--no-rooms") ? null : await buildShells(k, ROOMS_AT ? new Set(ROOMS_AT.split(";")) : null);
+  // (Every door is where it stays: the fences off their ways out once more, module 23.)
+  (globalThis.kerbsideOpenFencesAtDoors || globalThis.window?.kerbsideOpenFencesAtDoors)?.();
   if (GROUND_ONLY && process.argv.includes("--floors-here")) await floorsHere(k, new Set(ONLY.split(";")));
   const houseFloors = GROUND_ONLY || roomPlan ? floorsByTile(k) : null;
   let roomStats = roomPlan ? roomPlan.stats : { skipped: GROUND_ONLY ? "--ground-only" : "--no-rooms" };
