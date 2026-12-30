@@ -1,5 +1,6 @@
 #include "KerbsideMetal.h"
 
+#include "HAL/PlatformProperties.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Modules/ModuleManager.h"
@@ -8,7 +9,9 @@
 #include <atomic>
 #include "Mac/MacSystemIncludes.h"   // (first: the system has an FVector of its own, which this hides)
 #include "Apple/PreAppleSystemHeaders.h"
+#import <AppKit/AppKit.h>
 #import <Metal/Metal.h>
+#import <QuartzCore/CAMetalLayer.h>
 #include <malloc/malloc.h>
 #include <objc/runtime.h>
 #include "Apple/PostAppleSystemHeaders.h"
@@ -64,6 +67,11 @@ id NewHeap(id Self, SEL Name, MTLHeapDescriptor* Of)
     return HeapBefore(Self, Name, Of);
 }
 
+std::atomic<bool> bUnseen{false};
+using FNext = id (*)(id, SEL);
+FNext NextBefore = nullptr;
+id NextDrawable(id Self, SEL Name) { return bUnseen.load() ? nil : NextBefore(Self, Name); }
+
 /** Ours in the place of the device's own; the own is kept to call on. What ours calls is there before ours is. */
 template <typename F> bool Replace(Class Of, SEL Name, F Ours, F& Before)
 {
@@ -88,10 +96,12 @@ uint64 KerbsideMetal::BlockFor(uint64 Asked, uint64 For, int32 Wanted)
 int32 KerbsideMetal::BlockMB() { return WantedMB; }
 
 #if PLATFORM_MAC
+bool KerbsideMetal::Unseen() { return bUnseen.load(); }
 int32 KerbsideMetal::BlocksMade() { return Made.load(); }
 float KerbsideMetal::HeldMB() { return Device ? float(Device.currentAllocatedSize / 1048576.0) : 0.f; }
 uint64 KerbsideMetal::GiveBackSpare() { return uint64(malloc_zone_pressure_relief(nullptr, 0)); }
 #else
+bool KerbsideMetal::Unseen() { return false; }
 int32 KerbsideMetal::BlocksMade() { return 0; }
 float KerbsideMetal::HeldMB() { return 0.f; }
 uint64 KerbsideMetal::GiveBackSpare() { return 0; }
@@ -104,6 +114,17 @@ public:
     {
 #if PLATFORM_MAC
         if (IsRunningCommandlet() || FParse::Param(FCommandLine::Get(), TEXT("nullrhi"))) return;
+        // (The packed game only: a test's window may be covered, and its pictures are wanted all the same.)
+        if (FPlatformProperties::RequiresCookedData() && Replace([CAMetalLayer class], @selector(nextDrawable), &NextDrawable, NextBefore))
+        {
+            [[NSNotificationCenter defaultCenter] addObserverForName:NSWindowDidChangeOcclusionStateNotification object:nil queue:[NSOperationQueue mainQueue]
+                usingBlock:^(NSNotification*)
+            {
+                bool bSeen = false;
+                for (NSWindow* One in [NSApp windows]) bSeen |= (One.occlusionState & NSWindowOcclusionStateVisible) != 0;
+                bUnseen = !bSeen;
+            }];
+        }
         int32 Asked = 128;
         FParse::Value(FCommandLine::Get(), TEXT("KerbsideBlocks="), Asked);
         Device = MTLCreateSystemDefaultDevice();

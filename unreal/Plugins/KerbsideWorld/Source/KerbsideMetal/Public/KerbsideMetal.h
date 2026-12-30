@@ -25,4 +25,8 @@ namespace KerbsideMetal
     /** The spare pages of the Mac's own malloc (Metal, sound, the system's libraries: the engine has its own) given back.
      *  Bytes given back, by the Mac's word. Any thread; may take many ms, so not the game's. */
     KERBSIDEMETAL_API uint64 GiveBackSpare();
+    /** The packed game's window is out of sight (another desktop, covered, put away). The Mac keeps every picture shown to a
+     *  window nobody sees: three a second, 10 MB each second, for as long as the player is elsewhere (30 Dec: 10 GB in eight
+     *  minutes). So while it is so no picture is handed out, and the engine leaves the frame as when none is free. */
+    KERBSIDEMETAL_API bool Unseen();
 }

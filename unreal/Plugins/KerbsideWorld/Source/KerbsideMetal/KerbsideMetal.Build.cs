@@ -7,6 +7,6 @@ public class KerbsideMetal : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.Add("Core");
-        if (Target.Platform == UnrealTargetPlatform.Mac) PublicFrameworks.AddRange(new[] { "Foundation", "Metal" });
+        if (Target.Platform == UnrealTargetPlatform.Mac) PublicFrameworks.AddRange(new[] { "AppKit", "Foundation", "Metal", "QuartzCore" });
     }
 }
