@@ -7,5 +7,5 @@
   "Category": "Kerbside",
   "CanContainContent": false,
   "Plugins": [{"Name":"CelestialVault","Enabled":true}, {"Name":"ChaosVehiclesPlugin","Enabled":true}, {"Name":"Water","Enabled":true}, {"Name":"Niagara","Enabled":true}, {"Name":"CableComponent","Enabled":true}],
-  "Modules": [{"Name": "KerbsideWorld", "Type": "Runtime", "LoadingPhase": "Default"}]
+  "Modules": [{"Name": "KerbsideMetal", "Type": "Runtime", "LoadingPhase": "PostConfigInit"}, {"Name": "KerbsideWorld", "Type": "Runtime", "LoadingPhase": "Default"}]
 }

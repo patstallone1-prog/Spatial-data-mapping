@@ -1,4 +1,5 @@
 #include "KerbsideFramePace.h"
+#include "KerbsideTrim.h"
 
 #include "DistanceFieldAtlas.h"
 #include "Engine/World.h"
@@ -86,6 +87,8 @@ void UKerbsideFramePace::OnWorldBeginPlay(UWorld& World)
 {
     Super::OnWorldBeginPlay(World);
     int32 Asked = INDEX_NONE;
+    Trim = MakeShared<FKerbsideTrim>();
+    Trim->Begin();
     GcBefore = FCoreUObjectDelegates::GetPreGarbageCollectDelegate().AddWeakLambda(this, [this]() { GcFrom = FPlatformTime::Seconds(); });
     GcAfter = FCoreUObjectDelegates::GetPostGarbageCollect().AddWeakLambda(this, [this]() { GcMs += static_cast<float>((FPlatformTime::Seconds() - GcFrom) * 1000.0); });
     TileIn = FWorldDelegates::LevelAddedToWorld.AddWeakLambda(this, [this](ULevel*, UWorld* In) { if (In == GetWorld()) ++TilesIn; });
@@ -198,6 +201,7 @@ void UKerbsideFramePace::Tick(float DeltaTime)
     // (The world's own delta is capped and scaled: the time a frame really took.)
     const float Took = static_cast<float>(FApp::GetDeltaTime());
     SinceChange += Took;
+    if (Trim) Trim->Tick(*GetWorld(), Took, TilesIn + TilesOut, TilesOut);
     NoteFrame(Took);
     // A change needs a moment before its frames are its own.
     if (Took > HitchSeconds) { ++Hitches; return; }
