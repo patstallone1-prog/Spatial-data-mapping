@@ -30,6 +30,9 @@ A person keeps one voice for good (`npc-script.mjs` `voiceFor`): by sex, by age,
 their own, doctors and ambulance crews two, children two, each known face one, you two. A line is only given to somebody whose voice has it
 (`tools/npc-voices/cast.mjs`); where nobody has recorded it, the words are shown and nobody speaks. No other voice stands in.
 
+Your own lines are recorded in two voices, `player_f` and `player_m`, both of about thirty. In Unreal who you are decides (`server/live/voices.mjs`
+`playerSex`, `PLAYERS`): the city's own people by their name (female_03), Epic's by a table (Ada is a woman). No younger or older voice has your lines.
+
 ## How a voice is kept the same
 
 VoiceDesign makes a new person each time it is asked, even from the same words, and more so the stronger the mood: a mood asked for that way

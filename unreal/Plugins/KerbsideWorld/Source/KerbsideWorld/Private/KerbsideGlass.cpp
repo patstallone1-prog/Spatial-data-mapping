@@ -13,6 +13,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "KerbsideArms.h"
+#include "KerbsideChoices.h"
 #include "KerbsideCrime.h"
 #include "KerbsideDoors.h"
 #include "KerbsideJson.h"
@@ -421,8 +422,20 @@ FTransform UKerbsideGlass::Held(const FVector& Middle, const FVector& Half, cons
     return FTransform(Turn, Hand + Along * 8.5 + Palm * (2.2 + FMath::Min(Half[Thin], 4.0)) - Turn.RotateVector(Grip));
 }
 
+bool UKerbsideGlass::LyingNear(const AKerbsideWalker* Who, FVector& OutAt) const
+{
+    if (!Who || !Hand.IsEmpty()) return false;
+    double Near = PickCm;
+    const FVector Feet = Who->GetActorLocation() - FVector(0.0, 0.0, 90.0);
+    for (const TPair<FString, FLying>& L : Lying)
+        if (const double D = FVector::Dist(L.Value.At, Feet); L.Value.Part.IsValid() && D < Near) { Near = D; OutAt = L.Value.At; }
+    return Near < PickCm;
+}
+
 bool UKerbsideGlass::PickUp()
 {
+    // (The click is for what the dot is on: a door, a seat, somebody.)
+    if (const UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld()); Choices && Choices->TakesClick()) return false;
     const APlayerController* PC = GetWorld()->GetFirstPlayerController();
     const APawn* Who = PC ? PC->GetPawn() : nullptr;
     AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
@@ -450,14 +463,16 @@ void UKerbsideGlass::Keys(float Dt)
     APlayerController* PC = GetWorld()->GetFirstPlayerController();
     AKerbsideWalker* Who = PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr;
     AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
-    if (!Who || !Play || Play->IsHeld() || Play->IsPhoneOut() || IsClimbing()) { Charge = -1.f; return; }
+    const UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld());
+    if (!Who || !Play || Play->IsHeld() || Play->IsPhoneOut() || IsClimbing() || (Choices && Choices->IsOpen())) { Charge = -1.f; return; }
     const UKerbsideArms* Arms = GetWorld()->GetSubsystem<UKerbsideArms>();
     if (Arms && Arms->IsAiming()) { Charge = -1.f; return; }
     // (Pointing at something on a shop's shelf, the button takes that.)
     const UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld());
     if (PC->WasInputKeyJustPressed(EKeys::LeftMouseButton) && !Who->IsMouseFree() && !(Shop && Shop->IsPointing())) PickUp();
     // R: what is left in the frame knocked out, with a tool.
-    if (PC->WasInputKeyJustPressed(EKeys::R) && !Hand.IsEmpty())
+    // (Not when the key has something else to do here: one press, one thing.)
+    if (PC->WasInputKeyJustPressed(EKeys::R) && !Hand.IsEmpty() && !(Arms && Arms->HasPrompt()))
         for (const TPair<FString, FBroken>& B : Broken)
             if (B.Value.Pane.State == TEXT("broken") && B.Value.Pane.Ragged > 0.f && FVector::Dist2D(B.Value.Pane.At, Who->GetActorLocation()) < ClimbCm + 40.f)
             {
@@ -608,7 +623,7 @@ void UKerbsideGlass::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const
     if (UKerbsideWork::UnderWay(GetWorld())) return;
     for (const TPair<FString, FBroken>& B : Broken)
         if (B.Value.Pane.State == TEXT("broken") && FVector::Dist2D(B.Value.Pane.At, Who->GetActorLocation()) < ClimbCm && B.Value.Pane.bWay)
-            return Say(B.Value.Pane.Ragged > 0.f ? (Hand.IsEmpty() ? TEXT("Space: climb through (the glass cuts)") : TEXT("Space: climb through (the glass cuts)     R: knock out the glass")) : TEXT("Space: climb through"));
+            return Say(B.Value.Pane.Ragged > 0.f ? TEXT("Space: climb through (the glass cuts)") : TEXT("Space: climb through"));
     if (Hand.IsEmpty())
     {
         const FVector Feet = Who->GetActorLocation() - FVector(0.0, 0.0, 90.0);

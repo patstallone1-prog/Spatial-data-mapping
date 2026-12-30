@@ -32,7 +32,7 @@ UNREAL = ROOT / "tools/unreal"
 VERSION = "1.0.0"
 #: The importer and what it imports; each runs in Unreal's own Python from Content/Python.
 BUNDLED = ["setup_world.py", "axis_probe.py", "ground_setup.py", "streaming_setup.py", "lighting_setup.py",
-           "interiors_setup.py", "vegetation_setup.py", "quixel_trees.py", "cesium_setup.py", "crowd_setup.py", "doors_setup.py", "edge_wear_setup.py", "patch_tiles.py", "settle_looks.py", "foliage_setup.py", "grass_setup.py", "grass_shape.json",
+           "interiors_setup.py", "vegetation_setup.py", "quixel_trees.py", "cesium_setup.py", "crowd_setup.py", "doors_setup.py", "room_solids_setup.py", "edge_wear_setup.py", "patch_tiles.py", "settle_looks.py", "foliage_setup.py", "grass_setup.py", "grass_shape.json",
            "weather_setup.py", "water_setup.py", "cars_setup.py", "install_runtime.py", "fetch_world.py", "engine_paths.py",
            "surfaces_setup.py", "live_city_setup.py", "people_setup.py", "street_lines_setup.py", "characters_setup.py", "play_setup.py", "hoops_setup.py",
            "skins.py", "material_flags.py", "start_place.py"]
@@ -53,6 +53,8 @@ def descriptor(publisher: str, engine: str) -> dict:
         "DocsURL": "https://spatial-data-mapping.vercel.app/world.html", "MarketplaceURL": "", "SupportURL": "",
         "EngineVersion": f"{engine}.0", "CanContainContent": True, "IsBetaVersion": True, "Installed": False,
         "Modules": [{"Name": "KerbsideWorld", "Type": "Runtime", "LoadingPhase": "Default",
+                     "PlatformAllowList": ["Win64", "Mac", "Linux"]},
+                    {"Name": "KerbsideMetal", "Type": "Runtime", "LoadingPhase": "PostConfigInit",
                      "PlatformAllowList": ["Win64", "Mac", "Linux"]}],
         "Plugins": [{"Name": name, "Enabled": True} for name in NEEDS],
     }
@@ -118,10 +120,10 @@ def package(out: Path, publisher: str, engine: str, year: int = 2026) -> Path:
     shutil.copytree(template, out, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))
     (out / "Kerbside.uplugin").write_text(json.dumps(descriptor(publisher, engine), indent=2) + "\n")
     line = f"// Copyright {year} {publisher}. All Rights Reserved."
-    source = ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld"
+    source = ROOT / "unreal/Plugins/KerbsideWorld/Source"
     for path in sorted(source.rglob("*")):
         if path.is_file() and path.suffix in SOURCE_SUFFIXES:
-            target = out / "Source/KerbsideWorld" / path.relative_to(source)
+            target = out / "Source" / path.relative_to(source)
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(headed(path.read_text(), line))
     python = out / "Content/Python"

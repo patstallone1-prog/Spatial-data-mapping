@@ -519,6 +519,7 @@ def main() -> None:
     vegetation = vegetation_setup.Vegetation()
     interiors = interiors_setup.Interiors(manifest, lighting.mpc or lighting_setup.ensure_collection())
     import doors_setup
+    import room_solids_setup
     doors = doors_setup.Doors(manifest, path.parent, f"/Game/KerbsideRuntime/Tiles/City_{reuse}" if reuse else CONTENT, yaw,
                               {"canonical_surface": canonical_surface, "share_pictures": share_pictures}, streaming, dresser, interiors)
     import patch_tiles
@@ -644,6 +645,7 @@ def main() -> None:
                                 "model_faces_welded": model_welds})
         room_meshes += import_rooms(tile, path.parent, f"{base}/tile_{tile['ix']}_{tile['iz']}_rooms{patch_tiles.folder_suffix(tile)}", manifest, actors, yaw, streaming, dresser)
         doors.hang(actors, tile)
+        room_solids_setup.place(actors, streaming, tile, doors_setup.tile_doors(tile, path.parent) if rooms_enabled() else None)
         for key, n in street_lines_setup.lay(actors, tile, path.parent, base, ground, streaming).items():
             street_lines[key] = street_lines.get(key, 0) + n
         grass_sods += grass_setup.plant(actors, tile, path.parent, grown)
@@ -669,6 +671,9 @@ def main() -> None:
         if name_of_patch:
             import edge_wear_setup
             unreal.log_warning(f"KERBSIDE PATCH corners {edge_wear_setup.lay(path.parent, base, yaw, actors, name_of_patch)}")
+        for tile in tiles:
+            if tile.get("patch_whole"):
+                patch_tiles.count_new(actors, tile)
         streaming.finish(actors)
         if not levels.save_current_level():
             raise RuntimeError(f"Saving {LEVEL} failed")

@@ -229,6 +229,8 @@ public:
     bool PoliceNear(const FVector& From, float WithinCm, FVector& Out) const;
     /** One message to the sidecar (JSON), nothing waited for. */
     void Tell(const FString& Body);
+    /** Asked, with the whole answer to ``Then`` on the game's own thread; null when the city did not answer (or is not there: at once). */
+    void Ask(const FString& Body, TFunction<void(const TSharedPtr<class FJsonObject>&)> Then);
 
     /** Whether an actor is ground to walk on: the importer's tag from docs/object-catalogue.json. */
     static bool IsGround(const AActor* Actor);
@@ -237,6 +239,10 @@ public:
     /** The right hand of a body on the app's bones: where it is, the way its fingers go and the way its palm faces. */
     static bool HandOf(const class USkeletalMeshComponent* Body, FVector& At, FVector& Along, FVector& Palm);
     static bool FindGround(const UWorld* World, const FVector& Top, float Down, float& OutZ);
+    /** The floor of a room at a place, for whoever is in it: rooms are not ground (StreetOver), so people indoors stood on the
+     *  street or the soil under the house. The floor at ``Level`` (the player's feet) where there is one, else the lowest from a
+     *  little under ``Street`` to a raised ground floor over it: not a bay's over the sidewalk. ``Street`` null: only by Level. */
+    static bool FindRoomFloor(const UWorld* World, const FVector2D& At, const float* Street, float Level, float& OutZ);
     /** What a signal lens shows to the traffic it faces: ``Ways`` is the junction's light by the
      *  bearing the traffic travels, sixteen of them (the sidecar's lightsNear). */
     static bool LensLit(const FString& Ways, float PageYaw, int32 Lens);
@@ -303,7 +309,7 @@ private:
         FName Model;
         float GroundZ = 0.f, GroundPitch = 0.f, GroundRoll = 0.f;
         FVector2D Traced = FVector2D(1e12, 1e12);
-        double TraceAgain = 0.0;
+        double TraceAgain = 0.0, FloorAgain = 0.0;
         /** What they are doing (a clip's name), how open their mouth is, how far off the ground they are (on a stretcher). */
         FName Act;
         float Mouth = 0.f, Lift = 0.f;
@@ -394,6 +400,12 @@ private:
     bool LaunchSidecar();
     FString FindRepo() const;
     FString FindNode() const;
+    /** The helper that lies inside the packed game with a Node of its own (tools/unreal/bundle_helper.mjs), or empty: in the
+     *  editor and with -game there is none, and RepoPath's is started as ever. Where there is one, no other is asked. */
+    static FString FindPackedHelper();
+    static int32 FreePort();
+    bool LaunchPacked();
+    FString PackedHelper;
     /** Agent's ground under ``At`` (its GroundZ, and for a car its slope), looked for again as it goes. */
     void GroundUnder(FAgent& Agent, const FVector& At, float Yaw, const FBox* Car, bool bNear, double Now);
     void MakeSignals();

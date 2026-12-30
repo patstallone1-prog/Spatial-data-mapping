@@ -492,8 +492,23 @@ const footprintById = new Map();
 // it would have the street running through the rooms. Where the street at a door is lower, the
 // door has a stoop, as San Francisco's do. (The street's ground, not this, is still what the
 // walker stands on outside.)
+//
+// That was so while the ground under a house was the back yard's, filled in through it. Now it is the
+// ground at the house's own front (levelStreetFronts), and the floor is level with the highest of
+// that beside its doors: a house on a corner of a hill is not raised to the other street's level.
+const FRONT_FLOOR_REACH_M = 4;
+function frontFloorY(entry) {
+  const fronts = typeof HOUSE_FRONTS === "undefined" ? null : HOUSE_FRONTS.get(entry.way);
+  if (!fronts?.length) return null;
+  let top = -Infinity;
+  for (const d of entry.doors || []) for (const [x, z, h] of fronts) if (Math.hypot(x - d.cx, z - d.cz) <= FRONT_FLOOR_REACH_M) top = Math.max(top, h);
+  if (top === -Infinity) for (const [, , h] of fronts) top = Math.max(top, h);
+  return top;
+}
 function entryFloorY(entry) {
   if (entry.floorY !== undefined) return entry.floorY;
+  const front = frontFloorY(entry);
+  if (front !== null) return entry.floorY = front + 0.05;
   let top = -Infinity;
   for (const [x, z] of entry.local) top = Math.max(top, terrainGroundAt(x, z));
   const step = Math.max(2, Math.hypot(entry.maxX - entry.minX, entry.maxZ - entry.minZ) / 30);
@@ -1098,9 +1113,51 @@ function requestInteriors() {
         + `${data.library.length} plans (${JSON.stringify(data.summary.stretch)} stretch)`);
     })
     .catch(() => { /* no interiors for this page: buildings stay solid and closed */ })
-    .finally(() => { INTERIORS_SETTLED = true; });
+    .finally(() => {
+      INTERIORS_SETTLED = window.kerbsideDoorsKnown = true;
+      try { openFencesAtDoors(); } catch (error) { console.warn("kerbside: fences were left across doors", error); }
+    });
 }
 
+//: No fence stands across a door's way out. The fences are laid by the lot lines before any house's doors
+//: are known, and one ran up a bank straight across a front door on Clay Street (8 of 141 doors in two
+//: areas, 2026-12-30). Once both stand, whichever is second, each piece of a fence within
+//: DOOR_WAY.out_m before a door, as wide as the door and a shoulder either side, is taken away; a fence
+//: that runs along beside the way stays. Asked again it does nothing twice.
+const DOOR_WAY = { out_m: 4, from_m: 0.05, beside_m: 0.35 };
+function openFencesAtDoors(doors = null, root = null) {
+  const list = doors || (window.kerbsideFencesLaid && window.kerbsideDoorsKnown ? [...new Set(footprintById.values())].flatMap((e) => e.doors || []) : null);
+  if (!list) return null;
+  const C = 8, grid = new Map(), cell = (x, z) => `${Math.floor(x / C)}:${Math.floor(z / C)}`;
+  for (const d of list) for (let i = -1; i <= 1; i += 1) for (let j = -1; j <= 1; j += 1) { const k = `${Math.floor(d.cx / C) + i}:${Math.floor(d.cz / C) + j}`; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(d); }
+  // (A door's nx, nz point into the house: the way out is against them.)
+  const inWay = (x, z) => (grid.get(cell(x, z)) || []).some((d) => { const ax = x - d.cx, az = z - d.cz, out = -(ax * d.nx + az * d.nz);
+    return out > DOOR_WAY.from_m && out < DOOR_WAY.out_m && Math.abs(ax * -d.nz + az * d.nx) < d.width / 2 + DOOR_WAY.beside_m; });
+  const stats = { doors: list.length, pieces: 0, posts: 0 }, M = [];
+  (root || groups.ground).traverse((o) => { if (o.isMesh && /^fence:(?!court)/.test(o.userData?.surface || "") && o.geometry?.attributes?.position) M.push(o); });
+  for (const mesh of M) {
+    mesh.updateMatrixWorld?.();
+    const e = mesh.matrixWorld.elements, at = (x, y, z) => [e[0] * x + e[4] * y + e[8] * z + e[12], e[2] * x + e[6] * y + e[10] * z + e[14]];
+    if (mesh.isInstancedMesh) {
+      const m = mesh.instanceMatrix.array; let n = 0;
+      for (let i = 0; i < mesh.count; i += 1) if ((m[i * 16] || m[i * 16 + 5]) && inWay(...at(m[i * 16 + 12], m[i * 16 + 13], m[i * 16 + 14]))) { for (let k = 0; k < 12; k += 1) m[i * 16 + k] = 0; n += 1; }
+      if (n) { stats.posts += n; mesh.instanceMatrix.needsUpdate = true; }
+      continue;
+    }
+    const index = mesh.geometry.getIndex(), P = mesh.geometry.attributes.position; if (!index) continue;
+    const kept = [], V = [0, 1, 2];
+    for (let t = 0; t < index.count; t += 3) {
+      const q = V.map((k) => { const i = index.getX(t + k); return at(P.getX(i), P.getY(i), P.getZ(i)); });
+      let hit = false;
+      for (let k = 0; k < 3 && !hit; k += 1) for (let s = 0; s <= 4 && !hit; s += 1) { const [a, b] = [q[k], q[(k + 1) % 3]]; hit = inWay(a[0] + (b[0] - a[0]) * s / 4, a[1] + (b[1] - a[1]) * s / 4); }
+      if (hit) stats.pieces += 1; else kept.push(index.getX(t), index.getX(t + 1), index.getX(t + 2));
+    }
+    if (kept.length < index.count) mesh.geometry.setIndex(kept);
+  }
+  if ((stats.pieces || stats.posts) && typeof requestFrame === "function") requestFrame();
+  return window.kerbsideFencesAtDoors = stats;
+}
+window.kerbsideOpenFencesAtDoors = () => openFencesAtDoors();   // (again, for an export: a door may have moved as its rooms were fitted)
 //: The garages on one footprint edge of an entry, as [centre along the edge, width] in metres.
 function garageSpansOnEdge(entry, edge) {
   const a = entry.local[edge], b = entry.local[edge + 1];

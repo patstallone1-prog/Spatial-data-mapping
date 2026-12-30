@@ -18,6 +18,20 @@ no longer fine you on the spot. The world records an **offence** (`W.offence`, k
 | An officer who read your plate while you drove off | `plate_read` | Fine + evading, with a summons |
 | Police who lost you | `police_lost` | A victim's statement for severity ≥ 3 becomes a summons; anything else is dropped |
 
+## Hitting someone with your car (the owner, 2026-12-29)
+`rules.json` → `law.hit_person`; `law.mjs` `hitPerson`, `hitBefore`, `cmd_after_crash`; `police.mjs` `stayFrame` watches
+whether you stay, for the web page and Unreal alike. Tests: `tests/city_hit_person.test.mjs`.
+
+| | Charge | What happens when it is caught |
+|---|---|---|
+| The first time, nobody badly hurt, you stop and wait | `hit_pedestrian`, ₡750, a traffic matter | No arrest: a fine and a day in court. Pay it, get a lawyer, or contest it in court |
+| Badly hurt (injury 4 or 5 of 5: two days in hospital or more; or their health at nothing) | `vehicular_assault`, as before | Arrest |
+| Charged with hitting someone within `record_years` (2 city years), unless the court let you off | the same | Arrest |
+| The police already after you | the same | Arrest |
+| You left: over 40 m away, 10 s or more after it, without having stood within 40 m for 20 s | the same | Arrest |
+
+Under 4 m/s (9 mph) it is no offence, as before. The rules cannot tell hitting someone on purpose.
+
 ## Who calls, and how often
 `reportOdds(crime, who)` weights the call by how grave the crime is: speeding is almost never reported
 (bystander odds 0.008), a beating always is (victim 1). Callers really take their phone out (the `phone` clip,
@@ -60,3 +74,13 @@ penalties are applied and you are put back where you stood.
 `phone_store` is a shop kind (smartphones, cases, chargers, headphones, power banks). Apple Chestnut
 Street, Verizon, T-Mobile, AT&T and the other carriers are matched to it by name. The online shop already
 sold smartphones.
+
+## Fines, lawyers and court in Unreal (2026-12-29)
+`server/live/legal.mjs` says your cases once (`casesOf`) and does what can be done about them (`lawAct`: pay, contest,
+hire, go), for the phone, the messages, the to-do list and the pop-up (`choices.mjs`). Tests: `tests/live_legal.test.mjs`.
+The lawyers are the city's own (`lawyersAt`: seeded by law office), not players with a job. Rules added, for the web too:
+- `contest` on a fine no hearing by post settles (a crash you caused) asks for a day in court, the summons an unpaid
+  fine would become, without the penalty; after a hearing by post is lost you can ask for the same. Each is written to you.
+- A hearing missed by its hour can still be attended until the judge has ruled. No lawyer is hired once the trial is open.
+- A camera's fine or a ticket can be taken to a lawyer (`hire_lawyer` with `bill`): its case is opened then.
+- At fault in a crash is the car that went faster by its own speed (`own`), not by the speed the two met at.

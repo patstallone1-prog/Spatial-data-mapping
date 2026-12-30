@@ -28,7 +28,7 @@ import { filmInUnreal } from "./work-films.mjs";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 
-import { loadCity } from "../city/http.mjs";
+import { loadCity } from "../city/load.mjs";
 import { DEFAULT_CACHE, frameOf, loadDistrict } from "./district.mjs";
 import { DEFAULT_STATE, LiveEconomy } from "./economy.mjs";
 import { LocalVoices, atRate } from "./voices.mjs";
@@ -71,10 +71,16 @@ export function playInUnreal(p) {
   const placed = (q) => ({ ...at(q), yaw: r1(yawToUe(q.yaw)) });
   return { ...p, you: { ...p.you, place: p.you.place ? placed(p.you.place) : null }, court: p.court ? at(p.court) : null,
     boxes: p.boxes.map((b) => ({ ...at(b), yaw: r1((-b.yaw * 180) / Math.PI), sx: r1(b.sx * 100), sy: r1(b.sz * 100), sz: r1(b.sy * 100) })),
-    ...(p.phone?.map ? { phone: { ...p.phone, map: { route: (p.phone.map.route || []).flatMap(([x, z]) => [Math.round(x * 100), Math.round(z * 100)]), reach: p.phone.map.reach * 100, lines: p.phone.map.lines.flatMap(([a, b, c, d, main]) => [a * 100, b * 100, c * 100, d * 100, main].map(Math.round)), pins: p.phone.map.pins.map(at) } } } : {}),
+    ...(p.phone?.map ? { phone: phoneInUnreal(p.phone) } : {}), ...(p.way ? { way: wayInUnreal(p.way) } : {}),
     ...(p.crime ? { crime: crimeInUnreal(p.crime) } : {}), ...(p.work ? { work: workInUnreal(p.work) } : {}),
-    sounds: { steady: p.sounds.steady.map(at), once: p.sounds.once.map(at) }, say: p.say.map(at) };
+    ...(p.asks ? { asks: asksInUnreal(p.asks) } : {}), sounds: { steady: p.sounds.steady.map(at), once: p.sounds.once.map(at) }, say: p.say.map(at) };
 }
+//: The phone's page with its map in cm, and the way it shows over the street (phone-maps.mjs Guide).
+export function phoneInUnreal(phone) {
+  const M = phone?.map; if (!M) return phone;
+  return { ...phone, map: { route: (M.route || []).flatMap(([x, z]) => [Math.round(x * 100), Math.round(z * 100)]), reach: M.reach * 100, lines: M.lines.flatMap(([a, b, c, d, main]) => [a * 100, b * 100, c * 100, d * 100, main].map(Math.round)), pins: M.pins.map((q) => ({ ...q, x: r1(q.x * 100), y: r1(q.z * 100), z: null })) } };
+}
+export const wayInUnreal = (w) => ({ ...w, x: r1(w.x * 100), y: r1(w.z * 100), z: null, tx: r1(w.tx * 100), ty: r1(w.tz * 100), tz: null });
 //: The work button in cm (play-work.mjs): a thing with no height of its own lies on the ground (``z`` null), ``up`` over it.
 export function workInUnreal(w) {
   const cm = (v) => r1(v * 100), at = (q) => (Number.isFinite(q.x) ? { x: cm(q.x), y: cm(q.z), z: Number.isFinite(q.y) ? cm(q.y) : null } : {});
@@ -93,6 +99,11 @@ export function crimeInUnreal(c) {
 //: What the player did, its place in Unreal's cm (``ue``) as the page's metres.
 export const actFrom = (body) => (body.ue && Number.isFinite(body.ue.x) ? { ...body, x: body.ue.x / 100, z: body.ue.y / 100 }
   : body.doorUe ? { ...body, door: { x: body.doorUe.x / 100, y: body.doorUe.z / 100, z: body.doorUe.y / 100, nx: body.doorUe.nx, nz: body.doorUe.ny, ...(body.lampsUe ? { lamps: body.lampsUe.map(([x, y]) => ({ x: x / 100, z: y / 100 })) } : {}), ...(body.meUe ? { me: { x: body.meUe[0] / 100, z: body.meUe[1] / 100 } } : {}) } } : body);
+//: What a click does something with and where you sit (asks.mjs), in cm; ``z`` the floor there.
+export function asksInUnreal(a) {
+  const cm = (v) => r1(v * 100), one = (q) => ({ ...q, x: cm(q.x), y: cm(q.z), z: Number.isFinite(q.y) ? cm(q.y) : null, ...(Number.isFinite(q.up) ? { up: cm(q.up), r: cm(q.r) } : {}), ...(Number.isFinite(q.yaw) ? { yaw: r1(yawToUe(q.yaw)), h: cm(q.h) } : {}) });
+  return { ...a, uses: a.uses.map(one), sit: a.sit ? one(a.sit) : null };
+}
 //: The shop you are in and its goods (shop-room.mjs told), each [product, x, y, z, yaw] in Unreal's frame.
 export function shopInUnreal(t) {
   const skus = Object.keys(t.items), at = new Map(skus.map((s, i) => [s, i]));
@@ -116,13 +127,15 @@ export class LiveSidecar {
   constructor({ cachePath = DEFAULT_CACHE, state = DEFAULT_STATE, economy = true, area = null, planMs = PLAN_MS, now = () => Date.now(), log = console.log } = {}) {
     Object.assign(this, { cachePath, state, wantEconomy: economy, area, planMs, now, log });
     this.ready = false; this.error = null; this.city = null; this.economy = null; this.snap = null; this.text = null; this.ueText = null;
-    //: The player's own record as the books have it, and their hearings open now.
-    this.record = null; this.hearings = [];
+    //: The player's own record as the books have it.
+    this.record = null;
     this.wallet = null; this.walletAt = -Infinity; this.shops = []; this.started = now(); this.stepMs = 0; this.worstStepMs = 0;
   }
   //: The district (from the cache when it can), the city on it, the economy beside it.
   load() {
     const { R, canon } = loadCity();
+    // (The packed game's own first morning: packed.mjs beganAt.)
+    if (process.env.KERBSIDE_LIVE_EPOCH) R.clock = { ...R.clock, epoch: process.env.KERBSIDE_LIVE_EPOCH };
     const ground = readGround(DEFAULT_GROUND, frameOf(canon.projection));
     const district = loadDistrict({ R, canon, cachePath: this.cachePath, area: this.area, ground, log: this.log });
     // (The places that buy stolen goods, and the gun counter, have nobody living or trading in them: rules.json crime.)
@@ -134,7 +147,7 @@ export class LiveSidecar {
     this.hoops = new LiveHoops({ places: district.places, frame: frameOf(canon.projection), log: this.log });
     if (this.wantEconomy) this.economy = new LiveEconomy({ R, canon, state: this.state, now: this.now });
     this.voices = new LocalVoices(undefined, this.log);
-    this.city.play = new LivePlay({ R, live: this.city, voices: this.voices, log: this.log, self: () => this.record, home: () => this.homeSpot(), cases: () => this.hearings, world: () => this.world, shops: (at) => this.economy?.shopsNear(at.x, at.z, 240, 8) || [],
+    this.city.play = new LivePlay({ R, live: this.city, voices: this.voices, log: this.log, self: () => this.record, home: () => this.homeSpot(), world: () => this.world, shops: (at) => this.economy?.shopsNear(at.x, at.z, 240, 8) || [], listings: () => this.homesListed(),
       send: async (command, args) => {
         if (!this.economy) return { ok: false, error: "the economy is off" };
         const out = await this.economy.command(command, args), r = out?.result || {};
@@ -142,6 +155,8 @@ export class LiveSidecar {
         return { ...r, ok: Boolean(out?.ok) && r.ok !== false, error: r.error || out?.error };
       } });
     this.city.play.fresh = () => this.refreshWallet();
+    //: The world's own record of a place, which its rules go by (a job's trade: play-work.mjs).
+    this.city.play.record = (id) => canon.place(id);
     this.ready = true;
     this.log(`kerbside live city ready in ${((this.now() - this.started) / 1000).toFixed(1)} s`);
     return this;
@@ -174,6 +189,13 @@ export class LiveSidecar {
     const place = this.city.roster.places.get(id), at = place && outsideDoor(place.door ? this.city.city.doorOf(place) : place.front);
     return (this.homeOf = at ? { x: at.x, z: at.z, yaw: at.yaw, building: id, address: place.name || null } : null);
   }
+  //: The homes on the market this week that nobody has taken, as the server's own record has them (canon.mjs), in the part of the city that is here.
+  homesListed() {
+    const W = this.world; if (!W || !this.economy) return [];
+    const week = Math.floor(W.time.day / 7), here = this.city.roster.places;
+    if (this.listed?.week !== week) this.listed = { week, list: [...this.economy.canon.listings(week).values()].filter((l) => here.has(l.building) || here.has(String(l.building))) };
+    return this.listed.list.filter((l) => !W.market?.taken?.has(l.home));
+  }
   async refreshWallet() {
     try {
       // (A home from the first moment, near where the city opens: they start outside its door.)
@@ -181,7 +203,6 @@ export class LiveSidecar {
       this.wallet = await this.economy.wallet();
       const { world, player } = await this.economy.read();
       this.record = player; this.world = world;
-      this.hearings = player ? [...world.cases.values()].filter((c) => c.pid === player.id && c.court && !c.closed).map((c) => ({ id: c.id, name: `The People v. ${player.name}` })).slice(0, 4) : [];
       const P = this.city.player;
       this.shops = this.economy.shopsNear(P.x, P.z);
     } catch (error) { this.wallet = { joined: false, error: error.message }; }
@@ -202,7 +223,7 @@ export class LiveSidecar {
       return { status: 200, body: { ok: true } };
     }
     if (typeof body.act === "string") {
-      try { return { status: 200, body: await this.city.play.act(actFrom(body)) }; } catch (error) { return { status: 500, body: { ok: false, error: error.message } }; }
+      try { const out = await this.city.play.act(actFrom(body)); return { status: 200, body: out?.phone ? { ...out, phone: phoneInUnreal(out.phone) } : out }; } catch (error) { return { status: 500, body: { ok: false, error: error.message } }; }
     }
     if (!this.economy) return { status: 404, body: { ok: false, error: "the economy is off (KERBSIDE_LIVE_ECONOMY=off)" } };
     if (body.op === "wallet") { await this.refreshWallet(); return { status: 200, body: { ok: true, wallet: this.wallet } }; }
@@ -217,9 +238,10 @@ export class LiveSidecar {
   //: A recorded line the city is saying (its number in the snapshot's ``say``): eight-bit mu-law,
   //: 24,000 a second, cut from its voice's pack on this machine (voices.mjs), else in the store. Kept a while.
   async voice(n) {
-    const s = this.city?.play?.says.find((q) => q.n === n), base = this.city?.play?.bar.state.store;
+    // (Said now, or offered to be said and fetched beforehand: play.mjs ``ahead``.)
+    const play = this.city?.play, s = play?.says.find((q) => q.n === n) || [...(play?.ahead?.values() || [])].find((q) => q.n === n), base = this.city?.play?.bar.state.store;
     const here = s && this.voices?.has(s.pack);
-    if (!s || !(base || here) || this.notThere?.has(s.pack)) return null;
+    if (!s || !(base || here) || this.notThere?.has(s.pack)) { s?.fail?.(); return null; }
     const from = Math.round(s.offset * VOICE_HZ), to = from + Math.round(s.length * VOICE_HZ) - 1, key = `${s.pack}:${from}:${s.rate || 1}`;
     this.lines ||= new Map();
     if (!this.lines.has(key)) {
@@ -236,7 +258,8 @@ export class LiveSidecar {
       })().catch((error) => { this.lines.delete(key); this.log(`kerbside voices: ${error.message}`); return null; }));
       if (this.lines.size > 60) this.lines.delete(this.lines.keys().next().value);
     }
-    return this.lines.get(key);
+    const sound = await this.lines.get(key); if (!sound) s.fail?.();          // (its words are shown, then: nobody says nothing at all)
+    return sound;
   }
   health() {
     return { ok: !this.error, ready: this.ready, error: this.error, district: this.district || null, step_ms: Math.round(this.stepMs * 10) / 10, worst_step_ms: Math.round(this.worstStepMs),
@@ -318,7 +341,8 @@ export function processAlive(pid) {
   try { process.kill(pid, 0); return true; } catch (error) { return error.code === "EPERM"; }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+//: As the command line and the environment say (packed.mjs, the copy inside the packed game, comes here too).
+export async function main() {
   const env = process.env, asked = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : null; };
   const area = (asked("--area") || env.KERBSIDE_LIVE_AREA) === "marina" ? "marina" : null;
   if (process.argv.includes("--home")) {
@@ -332,7 +356,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   // (For pictures: the city so many minutes on, its people, lamps and lights with it. Never for playing: the
   // day is everybody's.)
   const ahead = Number(env.KERBSIDE_LIVE_AHEAD_MIN) || 0;
-  start({ ...(ahead ? { now: () => Date.now() + ahead * 60000 } : {}), port: Number(process.argv[2] || env.KERBSIDE_LIVE_PORT || DEFAULT_PORT), host: env.KERBSIDE_LIVE_HOST || "127.0.0.1",
+  return start({ ...(ahead ? { now: () => Date.now() + ahead * 60000 } : {}), port: Number(process.argv[2] || env.KERBSIDE_LIVE_PORT || DEFAULT_PORT), host: env.KERBSIDE_LIVE_HOST || "127.0.0.1",
     state: env.KERBSIDE_LIVE_STATE || DEFAULT_STATE, cachePath: env.KERBSIDE_LIVE_CACHE || DEFAULT_CACHE, economy: env.KERBSIDE_LIVE_ECONOMY !== "off",
     area });
 }
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await main();

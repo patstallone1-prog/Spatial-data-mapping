@@ -369,6 +369,12 @@ export function serviceSay(role, moment, ctx = {}) {
   return out(choose(list, who(ctx.person || { id: `${role}:${ctx.place ?? ""}` }, ctx), ctx, role, moment), ctx);
 }
 
+//: A recorded line for something that has none of its own, out of those that fit (by their words): a price taken or
+//: refused, a shrug, a goodbye. Unrecorded words of yours were shown and never heard (talk-run.mjs).
+const FITS = { take: [() => script().service.you?.deal, /^(Done|Good enough|Deal\.|Fine\. Take)/], refuse: [() => script().service.you?.no, /^(Not for that|Nope|I've had better)/], bye: [() => script().leave.you, /./],
+  shrug: [() => script().leave.replies, /^(Wow\. Fine|Typical|See if I care)/], move: [() => script().talk.flatMap((t) => t.hints.flatMap((h) => h.you)), /^Move over\.$/] };
+export function fitting(what, person, ctx = {}) { const [from, words] = FITS[what], list = (from() || []).filter((l) => words.test(l.t)); return list.length ? out(choose(list, who(person, ctx), ctx, "fits", what), ctx) : null; }
+
 //: Every line a role has (their recordings' word times can be fetched before they speak).
 export const linesOf = (role) => Object.values(script().service[role] || {}).flat();
 //: A sum one of the known faces can say (rules.json contacts.sums), shown as ``shown``: a line, or null.

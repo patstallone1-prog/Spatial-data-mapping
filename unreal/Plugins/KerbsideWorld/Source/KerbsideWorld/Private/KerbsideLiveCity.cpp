@@ -24,13 +24,20 @@
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "GenericPlatform/GenericPlatformFile.h"
 #include "HAL/PlatformMisc.h"
+#include "HAL/PlatformProperties.h"
 #include "HttpModule.h"
 #include "Misc/ConfigCacheIni.h"
+#include "IPAddress.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "SocketSubsystem.h"
+#include "Sockets.h"
 
 using namespace KerbsideJson;
 
@@ -52,6 +59,10 @@ namespace
     constexpr float SolidCm = 1500.f, NpcRadiusCm = 24.f, ClearCm = 60.f, CatchUp = 1.6f, CatchUpLeastCm = 210.f;
     //: What a walkable actor is tagged (setup_world.py, from docs/object-catalogue.json).
     const FName GroundTag(TEXT("kerbside.traversal:walk_on"));
+    const FName RoomTag(TEXT("kerbside.rooms"));
+    // A room's floor: within this of the player's feet it is the storey they are on; else so far under and over the street. Looked
+    // for again this often by those who stand still (a clerk is there before the rooms are in).
+    constexpr float SameStoreyCm = 60.f, FloorUnderCm = 60.f, FloorOverCm = 130.f; constexpr double FloorEveryS = 1.5;
     //: The bearings a junction's lights are given for (server/live/sim.mjs LIGHT_WAYS), and how far a
     //: head may stand from its junction (cm: view.mjs SIGNAL_HEAD_NODE_M).
     constexpr float SignalReachCm = 3000.f;
@@ -133,6 +144,10 @@ void AKerbsideLiveCity::BeginPlay()
     Super::BeginPlay();
     // An address without its host (a config value cut at "//") is the sidecar's own.
     if (!SidecarUrl.Contains(TEXT("://")) || SidecarUrl.EndsWith(TEXT("://"))) SidecarUrl = TEXT("http://127.0.0.1:8791");
+    // In the packed game the helper inside it is the only one: started now, on a port of its own, before anything is asked
+    // (whatever may answer at 8791 on somebody else's Mac is not ours).
+    if (bLaunchSidecar) PackedHelper = FindPackedHelper();
+    if (!PackedHelper.IsEmpty()) LaunchSidecar();
     LoadAssets();
     MakeSignals();
     // What happens to you in it: the police, an ambulance, a hearing, talk, sound (KerbsidePlay.h).
@@ -143,6 +158,26 @@ void AKerbsideLiveCity::BeginPlay()
     // And the basketball on its courts (KerbsideHoops.h).
     Hoops = GetWorld()->SpawnActor<AKerbsideHoops>(AKerbsideHoops::StaticClass(), FTransform::Identity, Params);
     if (Hoops) Hoops->City = this;
+}
+
+void AKerbsideLiveCity::Ask(const FString& Body, TFunction<void(const TSharedPtr<FJsonObject>&)> Then)
+{
+    if (!bConnected || bEnded) { Then(nullptr); return; }
+    TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
+    Request->SetURL(SidecarUrl + TEXT("/command"));
+    Request->SetVerb(TEXT("POST"));
+    Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
+    Request->SetContentAsString(Body);
+    Request->SetTimeout(5.f);
+    TWeakObjectPtr<AKerbsideLiveCity> Self(this);
+    Request->OnProcessRequestComplete().BindLambda([Self, Then](FHttpRequestPtr, FHttpResponsePtr Response, bool bOk)
+    {
+        if (!Self.IsValid()) return;
+        TSharedPtr<FJsonObject> Root;
+        if (bOk && Response.IsValid()) { const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Response->GetContentAsString()); if (!FJsonSerializer::Deserialize(Reader, Root)) Root.Reset(); }
+        Then(Root);
+    });
+    Request->ProcessRequest();
 }
 
 void AKerbsideLiveCity::Tell(const FString& Body)
@@ -339,7 +374,9 @@ void AKerbsideLiveCity::OnLive(FHttpRequestPtr Request, FHttpResponsePtr Respons
         bConnected = false; Failures += 1;
         // (And again if it has since stopped, a few times at most: a city that lost its sidecar
         // stood empty for the rest of the game.)
-        if (bLaunchSidecar && Launches < 3 && (!bLaunched || (Failures > 4 && !FPlatformProcess::IsProcRunning(Sidecar)))) { Failures = 0; LaunchSidecar(); }
+        // (The packed game's own: sooner and oftener, each time on another port. It may have lost its port to another program.)
+        const bool bPacked = !PackedHelper.IsEmpty();
+        if (bLaunchSidecar && Launches < (bPacked ? 6 : 3) && (!bLaunched || (Failures > (bPacked ? 1 : 4) && !FPlatformProcess::IsProcRunning(Sidecar)))) { Failures = 0; LaunchSidecar(); }
         RetryAt = Now + FMath::Min(5.0, .5 * Failures);
         return;
     }
@@ -464,9 +501,71 @@ FString AKerbsideLiveCity::FindNode() const
     return FString();
 }
 
+FString AKerbsideLiveCity::FindPackedHelper()
+{
+    TArray<FString> Candidates;
+#if !UE_BUILD_SHIPPING
+    // (To try a helper made by tools/unreal/bundle_helper.mjs before anything is packed: -KerbsideHelper="<its folder>".)
+    FString Asked;
+    if (FParse::Value(FCommandLine::Get(), TEXT("KerbsideHelper="), Asked) && !Asked.IsEmpty()) Candidates.Add(Asked);
+#endif
+    if (FPlatformProperties::RequiresCookedData())
+    {
+        Candidates.Add(FPaths::Combine(FPaths::ProjectDir(), TEXT("KerbsideHelper")));
+        Candidates.Add(FPaths::Combine(FPaths::ProjectContentDir(), TEXT("KerbsideHelper")));
+    }
+    // (Loose files beside the paks: asked of the disk itself.)
+    IPlatformFile& Disk = IPlatformFile::GetPlatformPhysical();
+    for (const FString& One : Candidates)
+    {
+        FString Dir = FPaths::ConvertRelativePathToFull(One);
+        FPaths::NormalizeDirectoryName(Dir);
+        if (Disk.FileExists(*FPaths::Combine(Dir, TEXT("bin/node"))) && Disk.FileExists(*FPaths::Combine(Dir, TEXT("server/live/packed.mjs")))) return Dir;
+    }
+    if (FPlatformProperties::RequiresCookedData()) UE_LOG(LogTemp, Warning, TEXT("Kerbside live city: no KerbsideHelper in this game (tools/unreal/bundle_helper.mjs)"));
+    return FString();
+}
+
+int32 AKerbsideLiveCity::FreePort()
+{
+    // The system names one nobody has: bound for a moment, let go of, and given to the helper.
+    int32 Port = 0;
+    if (ISocketSubsystem* Sockets = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM))
+    {
+        bool bValid = false;
+        const TSharedRef<FInternetAddr> Here = Sockets->CreateInternetAddr();
+        Here->SetIp(TEXT("127.0.0.1"), bValid);
+        Here->SetPort(0);
+        if (FSocket* Try = bValid ? Sockets->CreateSocket(NAME_Stream, TEXT("KerbsidePort"), Here->GetProtocolType()) : nullptr)
+        {
+            if (Try->Bind(*Here)) Port = Try->GetPortNo();
+            Try->Close();
+            Sockets->DestroySocket(Try);
+        }
+    }
+    return Port > 0 ? Port : FMath::RandRange(20000, 48000);
+}
+
+bool AKerbsideLiveCity::LaunchPacked()
+{
+    if (Sidecar.IsValid()) FPlatformProcess::CloseProc(Sidecar);
+    const FString Node = FPaths::Combine(PackedHelper, TEXT("bin/node"));
+    const int32 Port = FreePort();
+    SidecarUrl = FString::Printf(TEXT("http://127.0.0.1:%d"), Port);
+    // (What it keeps is in the player's own folder, never in the app, and it goes with the game: packed.mjs. Its Node would
+    // read Homebrew's settings for OpenSSL on a Mac that has them: none are read.)
+    const FString Params = FString::Printf(TEXT("--openssl-config=/dev/null --max-old-space-size=1024 \"%s\" %d --parent %u%s"),
+        *FPaths::Combine(PackedHelper, TEXT("server/live/packed.mjs")), Port, FPlatformProcess::GetCurrentProcessId(),
+        LiveArea.IsEmpty() ? TEXT("") : *(TEXT(" --area ") + LiveArea));
+    Sidecar = FPlatformProcess::CreateProc(*Node, *Params, true, true, true, nullptr, -1, *PackedHelper, nullptr);
+    UE_LOG(LogTemp, Log, TEXT("Kerbside live city: the game's own helper on port %d (%s)"), Port, Sidecar.IsValid() ? TEXT("running") : TEXT("failed"));
+    return Sidecar.IsValid();
+}
+
 bool AKerbsideLiveCity::LaunchSidecar()
 {
     bLaunched = true; ++Launches;
+    if (!PackedHelper.IsEmpty()) return LaunchPacked();
     const FString Repo = FindRepo(), Node = FindNode();
     if (Repo.IsEmpty() || Node.IsEmpty())
     {
@@ -565,11 +664,37 @@ bool AKerbsideLiveCity::FindGround(const UWorld* World, const FVector& Top, floa
     return false;
 }
 
+bool AKerbsideLiveCity::FindRoomFloor(const UWorld* World, const FVector2D& At, const float* Street, float Level, float& OutZ)
+{
+    if (!World) return false;
+    const float Least = FMath::Min(Street ? *Street - FloorUnderCm : Level, Level) - SameStoreyCm, Most = FMath::Max(Street ? *Street + FloorOverCm : Level, Level) + SameStoreyCm;
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideRoomFloor), false);
+    bool bFound = false;
+    float Best = 0.f;
+    FVector From(At, Most + 1.f);
+    for (int32 Tries = 0; Tries < 10 && From.Z > Least; ++Tries)
+    {
+        FHitResult Hit;
+        if (!World->LineTraceSingleByChannel(Hit, From, FVector(At, Least), ECC_Visibility, Params)) break;
+        const float Z = static_cast<float>(Hit.ImpactPoint.Z);
+        if (Hit.GetActor() && Hit.GetActor()->ActorHasTag(RoomTag) && Hit.ImpactNormal.Z > .7f)
+        {
+            if (FMath::Abs(Z - Level) < SameStoreyCm) { OutZ = Z; return true; }
+            if (Street && Z >= *Street - FloorUnderCm && Z <= *Street + FloorOverCm) { Best = Z; bFound = true; }
+        }
+        if (const AActor* Other = Hit.GetActor(); Other && Other->IsA<APawn>()) Params.AddIgnoredActor(Other);
+        From.Z = FMath::Min(From.Z, Hit.ImpactPoint.Z) - 1.0;
+    }
+    if (bFound) OutZ = Best;
+    return bFound;
+}
+
 void AKerbsideLiveCity::GroundUnder(FAgent& Agent, const FVector& At, float Yaw, const FBox* Car, bool bNear, double Now)
 {
     const FVector2D Here(At.X, At.Y);
     const float Retrace = Car ? RetraceCarCm : bNear ? RetraceNearCm : RetraceFarCm;
-    if (Agent.bGround && FVector2D::DistSquared(Here, Agent.Traced) < Retrace * Retrace) return;
+    const bool bIndoors = !Car && bNear;   // (may be: somebody near enough for the rooms round them to be in)
+    if (Agent.bGround && FVector2D::DistSquared(Here, Agent.Traced) < Retrace * Retrace && !(bIndoors && Now >= Agent.FloorAgain)) return;
     if (Now < Agent.TraceAgain) return;
     const UWorld* World = GetWorld();
     // From a little over where they last stood (a street climbs, a deck passes over), else from high
@@ -580,7 +705,22 @@ void AKerbsideLiveCity::GroundUnder(FAgent& Agent, const FVector& At, float Yaw,
             || FindGround(World, FVector(P, 40000.f), 80000.f, Z);
     };
     float Z = 0.f;
-    if (!Height(Here, Z))
+    const bool bStreet = Height(Here, Z);
+    if (bIndoors)
+    {
+        const APlayerController* PC = World->GetFirstPlayerController();
+        const ACharacter* You = PC ? Cast<ACharacter>(PC->GetPawn()) : nullptr;
+        const float Level = You ? static_cast<float>(You->GetActorLocation().Z) - You->GetSimpleCollisionHalfHeight() : bStreet ? Z : Agent.GroundZ;
+        float Floor = 0.f;
+        Agent.FloorAgain = Now + FloorEveryS;
+        if (FindRoomFloor(World, Here, bStreet ? &Z : nullptr, Level, Floor))
+        {
+            Agent.GroundPitch = Agent.GroundRoll = 0.f;
+            Agent.Traced = Here; Agent.GroundZ = Floor; Agent.bGround = true;
+            return;
+        }
+    }
+    if (!bStreet)
     {
         // No ground here yet (its tile is not in): they are not shown till there is, and it is
         // asked for again soon. (A miss used to be kept, and they stayed at the player's height.)

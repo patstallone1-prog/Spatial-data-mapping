@@ -178,7 +178,7 @@ def test_exporter_builds_the_pages_own_shells_and_rooms():
     for call in ("R.buildInterior(e)", "e.generatedInteriorPending", "R.syncPlainRooms(e)", 'cut(e.homeShell.group, "shell", tile)',
                  'cut(e.interior.group, "room", tile)', "R.removeInterior(e)", "await written(tile)", "plain.userData.exportSkip"):
         assert call in rooms, call
-    assert "if (!roomGroups.includes(root)) cutRoot(root)" in main and "rooms: roomStats" in main
+    assert "if (!roomGroups.includes(root)) { cutRoot(root);" in main and "root !== doorRoot) letGo(root)" in main and "rooms: roomStats" in main
     # Each building's rooms within a triangle budget, the smallest pieces out first; the models'
     # pictures never read (Node draws none, and they held gigabytes).
     assert "roomBudget(THREE_REAL, e.interior.group" in rooms and "everything: shop" in rooms  # (room_budget.mjs)
@@ -221,7 +221,8 @@ def test_the_freeze_walk_walks():
     """The keys say 0 every frame, after the tour has said to walk: the walk stood still."""
     from pathlib import Path
     cpp = (Path(__file__).parents[1] / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideWorldActors.cpp").read_text()
-    assert "MoveForward(float Value) { ForwardHeld = Tour.Num() ? TourWalk : Value; }" in cpp
+    # (The tour's own walk comes before whatever else the keys are doing: a pop-up's arrows, or walking.)
+    assert "MoveForward(float Value) { ForwardHeld = Tour.Num() ? TourWalk : " in cpp
     assert "TourWalk = bHeldUp ? 0.f : Stop.Walk;" in cpp
 
 

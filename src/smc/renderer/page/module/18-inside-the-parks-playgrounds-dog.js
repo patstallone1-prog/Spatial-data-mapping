@@ -1344,8 +1344,8 @@ const groundReady = (async () => {
     || (parkRing(x, z) && !excludeParkAt(x, z)) || plantedRing(x, z));
   for (const mesh of addFrontageSetbacks(lawnDrawnAt)) {
     // (Let down where a crossing's ramp reaches it, while it is still flat: module 19, docs/103.)
-    const ramp = typeof crossingRampsOnto === "function" ? crossingRampsOnto(mesh) : null;
-    addGround(mesh, "walk");
+    const ramp = !mesh.userData.bank && typeof crossingRampsOnto === "function" ? crossingRampsOnto(mesh) : null;
+    addGround(mesh, mesh.userData.bank ? "yard" : "walk");
     if (ramp) addGround(ramp, "walk");
   }
   window.kerbsideFrontageSetbacks = frontageSetbackStats;
@@ -1847,6 +1847,8 @@ const groundReady = (async () => {
   try { if (typeof layLateWalkFill === "function") layLateWalkFill(true); } catch (error) { console.warn("kerbside: the late walk fill was left", error); }
   tileGroup(groups.ground);
   await liftOntoGroundAsync(groups.ground, "Standing the ground cover on the hill");
+  window.kerbsideFencesLaid = true;
+  try { if (window.kerbsideDoorsKnown) openFencesAtDoors(); } catch (error) { console.warn("kerbside: fences were left across doors", error); }
   // The near tier: which instance each tree is, now that they stand where they will be drawn.
   if (!HEADSET && treeNearSpec.length) {
     try { treeNear = treeNearIndex(treeNearSpec, survey); }

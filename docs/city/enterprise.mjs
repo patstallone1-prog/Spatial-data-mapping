@@ -1108,13 +1108,17 @@ export function installEnterprise(CityWorld, CityError) {
   //: Hiring a lawyer for a case: their retainer to the firm, a court date set (2-14 days on; the
   //: public defender, busy, a couple more). Another player can not be your lawyer.
   //: ``remote``: hired by phone when contesting a fine from your bills (no walk to the office).
-  W.cmd_hire_lawyer = function (pid, { place, lawyer, case: cid, player = null, remote = false }) {
+  W.cmd_hire_lawyer = function (pid, { place, lawyer, case: cid, bill: ticket = null, player = null, remote = false }) {
     const p = this.player(pid), R = this.R, L = R.business.law;
     if (player) fail("another player can not be your lawyer while verdicts are a weighted chance");
     if (!(place?.keys || []).includes("shop:law_office")) fail("lawyers are hired at a law office");
     if (!remote && !this.near(p, place, R.stores.reach_m * 4)) fail("go into the law office first");
-    const c = this.caseOf(p, cid);
+    // (A camera's fine or a ticket has no case until somebody takes it up: ``bill``.)
+    const b = cid ? null : this.billing.bills.get(ticket);
+    if (!cid && (!b || b.payer !== p.account || b.status !== "open" || chargeClass(R, b.kind) === "civil")) fail("not an open case of yours");
+    let c = cid ? this.caseOf(p, cid) : b.case ? this.caseOf(p, b.case) : { class: chargeClass(R, b.kind) };
     if (c.verdict) fail("that case has been decided");
+    if (c.trial) fail("the court is hearing it: it is too late for a lawyer");
     const l = lawyersAt(R, place, this.tenantNames).find((x) => x.id === lawyer);
     if (!l) fail("no such lawyer there");
     if (!l.takes.includes(c.class)) fail(`${l.name} does not take ${c.class} cases`);
@@ -1124,6 +1128,7 @@ export function installEnterprise(CityWorld, CityError) {
       const firm = this.ledger.open(`firm:law:${place.id}`, "business");
       this.payFor(p, [[firm, price]], { kind: "retainer", memo: `${l.name}, ${l.title.toLowerCase()}` });
     }
+    if (!c.id) c = this.openCase(p, b);
     const [a, b2] = L.court_days, r = rng("court", c.id)();
     const days = a + Math.floor(r * (b2 - a + 1)) + (L.roles[l.role].prep_days || 0);
     c.lawyer = { id: l.id, name: l.name, firm: l.firm, title: l.title, skill: l.skill, place: slimPlace(place), price };

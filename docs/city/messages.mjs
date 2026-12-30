@@ -472,8 +472,8 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
         if (seen[k] === undefined && b.status === "open") {
           seen[k] = b.stage || 0;
           const choices = [{ id: "pay", label: `Pay ${this.R.fmt(b.owed)}`, act: { cmd: "pay_bill", args: { bill: b.id } } }];
-          if (citations.includes(b.kind)) choices.push({ id: "contest", label: "Contest it", act: { cmd: "contest", args: { bill: b.id } } });
-          this.post(notices(this, p.id), { from: "system", name: N.from[b.kind] || N.from.other, text: fill(this.R.fines?.[b.kind] !== undefined ? N.fine : N.bill, { memo: b.memo || b.kind, amount: this.R.fmt(b.owed), due: when(this, b.due) }), choices });
+          if (b.case ? (this.cases.get(b.case) && !this.cases.get(b.case).court) : citations.includes(b.kind)) choices.push({ id: "contest", label: "Contest it", act: { cmd: "contest", args: { bill: b.id } } });
+          this.post(notices(this, p.id), { from: "system", name: N.from[b.kind] || N.from.other, text: fill(this.R.fines?.[b.kind] !== undefined || citations.includes(b.kind) ? N.fine : N.bill, { memo: b.memo || b.kind, amount: this.R.fmt(b.owed), due: when(this, b.due) }), choices });
         }
         // A late penalty added: the bill again, dearer.
         if (typeof seen[k] === "number" && b.status === "open" && (b.stage || 0) > seen[k]) { seen[k] = b.stage; this.post(notices(this, p.id), { from: "system", name: N.from.other, text: fill(N.late, { memo: b.memo || b.kind, amount: this.R.fmt(b.owed) }) }); }
@@ -490,6 +490,12 @@ export function installMessages(CityWorld, CityError, { citations = [] } = {}) {
         this.post(notices(this, p.id), { from: "system", name: N.from.court, text: fill(N.verdict, { memo: c.memo || c.charge, outcome: c.verdict.name }) });
       }
     }
+  };
+  //: A fine you contested, heard by post (world.mjs step): what they decided.
+  W.contestHeard = function (b) {
+    const p = [...this.players.values()].find((q) => q.account === b.payer), N = MR(this).notices;
+    if (p) this.post(notices(this, p.id), { from: "system", name: N.from.court, text: fill(b.status === "open" ? N.contest_lost : N.contest_won, { memo: b.memo || b.kind, amount: this.R.fmt(b.owed) }),
+      ...(b.status === "open" ? { choices: [{ id: "pay", label: `Pay ${this.R.fmt(b.owed)}`, act: { cmd: "pay_bill", args: { bill: b.id } } }, { id: "contest", label: "Ask for a day in court", act: { cmd: "contest", args: { bill: b.id } } }] } : {}) });
   };
   //: Jury duty: a summons for a hearing a few days on, now and then (a party member's hearing
   //: when there is one, a resident's otherwise), at most one a month; serve it at the court.

@@ -29,16 +29,24 @@ FOLDER = "/Game/KerbsideRuntime/Water"
 WAVES = "WW_KerbsideBay"
 #: Unreal's own ocean waves, used if Kerbside's cannot be made.
 EPIC_WAVES = "/Water/Waves/GerstnerWaves_Ocean.GerstnerWaves_Ocean"
-#: The bay's chop in centimetres: wavelengths 1.5-18 m, heights 4-45 cm, from the west-north-west
-#: (the afternoon sea breeze through the Golden Gate), spread wide, the short waves steep.
-#: (Sixteen waves to 22 cm: summed at their worst a metre and a half, a chop in fact of 20-40 cm
-#: -- twenty-four to 45 cm stacked to 4.4 m, over the Marina's seawall. Seen at last on 27 December, 22 cm
-#: still broke over Fort Mason's pier and a wader's head: 9 cm now, two thirds of a metre at worst.)
-CHOP = {"num_waves": 16, "seed": 11, "randomness": 0.4,
-        "min_wavelength": 150.0, "max_wavelength": 1500.0, "wavelength_falloff": 2.0,
-        "min_amplitude": 1.5, "max_amplitude": 9.0, "amplitude_falloff": 2.0,
-        "wind_angle_deg": 20.0, "direction_angular_spread_deg": 60.0,
-        "small_wave_steepness": 0.45, "large_wave_steepness": 0.2, "steepness_falloff": 1.0}
+#: The bay's waves in centimetres: long and low, as inside the seawalls on a fair day, from the west-north-west
+#: (the sea breeze through the Golden Gate): 3-24 m from crest to crest, 1-6 cm from trough to crest, a hand's breadth
+#: where they meet. (22 cm, 1.5-18 m and steep, broke over Fort Mason's pier; 9 cm still looked an open sea, and the
+#: owner found it "very choppy" on 29 December 2026.)
+CHOP = {"num_waves": 14, "seed": 11, "randomness": 0.35,
+        "min_wavelength": 300.0, "max_wavelength": 2400.0, "wavelength_falloff": 1.6,
+        "min_amplitude": 0.5, "max_amplitude": 3.0, "amplitude_falloff": 1.8,
+        "wind_angle_deg": 20.0, "direction_angular_spread_deg": 45.0,
+        "small_wave_steepness": 0.15, "large_wave_steepness": 0.08, "steepness_falloff": 1.0}
+#: The bay's own instance of Unreal's ocean material: the ripples its pictures draw on the waves, softer (its own
+#: figures: 0.25 near, 0.3 and 0.25 far off), wider and slower, and no foam laid on still water.
+BAY_MATERIAL, BAY_PARENT = "MI_KerbsideBay", "/Water/Materials/WaterSurface/Water_Material_Ocean"
+BAY_LOOK = {"Default Near Normal Strength": 0.1, "Default Distant Normal Strength": 0.1, "Default Distant Normal StrengthB": 0.08,
+            "Default Near Water Scale": 768.0, "Default Disant Water Speed": 0.4, "Foam Opacity": 0.35}
+#: The bay is murky: one sees a metre or two into it. Unreal's ocean is ten times as clear (absorption 10, 150, 350 cm
+#: times 8; scattering 0.5), so the bed three metres down shone teal and stopped at a straight line where the built
+#: ground ends (seen 2026-12-30). Both by the same ten: the colour of the deep stays as it was.
+BAY_MURK = {"Absorption": (10.0, 150.0, 350.0, 0.8), "Scattering": (1.0, 1.0, 1.0, 5.0)}
 
 
 #: The seawall's stone: the page's stone photograph (Poly Haven stone_wall, docs/textures/near),
@@ -176,6 +184,32 @@ def _waves():
         return epic, "epic" if epic else "none"
 
 
+def bay_material():
+    """BAY_MATERIAL as BAY_LOOK says. A name Unreal's material does not know is an error, not a wish."""
+    path, lib, edit = f"{FOLDER}/{BAY_MATERIAL}", unreal.EditorAssetLibrary, unreal.MaterialEditingLibrary
+    # (In a short run the engine's own folders are not listed yet, and the parent came back as nothing: seen 2026-12-30.)
+    unreal.AssetRegistryHelpers.get_asset_registry().scan_paths_synchronous(["/Water"], False)
+    parent = lib.load_asset(BAY_PARENT)
+    if parent is None:
+        raise RuntimeError(f"Kerbside water: {BAY_PARENT} did not load")
+    look = lib.load_asset(path) if lib.does_asset_exist(path) else unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+        BAY_MATERIAL, FOLDER, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    if look.get_editor_property("parent") != parent:
+        edit.set_material_instance_parent(look, parent)
+    known = {str(n) for n in edit.get_scalar_parameter_names(look)}
+    if missing := set(BAY_LOOK) - known:
+        raise RuntimeError(f"Kerbside water: Unreal's ocean has no {sorted(missing)}")
+    for name, value in BAY_LOOK.items():
+        edit.set_material_instance_scalar_parameter_value(look, name, value)
+    if missing := set(BAY_MURK) - {str(n) for n in edit.get_vector_parameter_names(look)}:
+        raise RuntimeError(f"Kerbside water: Unreal's ocean has no {sorted(missing)}")
+    for name, value in BAY_MURK.items():
+        edit.set_material_instance_vector_parameter_value(look, name, unreal.LinearColor(*value))
+    edit.update_material_instance(look)
+    lib.save_loaded_asset(look, only_if_is_dirty=False)
+    return look
+
+
 def _set_waves(actor, waves) -> bool:
     """The bay's waves on an ocean body. UE 5.8 takes the waves object (a WaterWavesBase), not the
     asset that holds it; earlier versions took the asset. Neither: the ocean keeps its default."""
@@ -287,6 +321,7 @@ class Water:
             raise RuntimeError("Kerbside water: the bay does not lie over its zone")
         if not self._chop(actor):
             raise RuntimeError("Kerbside water: the bay has no waves")
+        self._look(actor)
         self.counts["oceans"] += 1
         return actor
 
@@ -315,6 +350,12 @@ class Water:
         for run in runs:
             points = [unreal.Vector(*ue_xy(x, z), top * 100.0) for x, z, top in run["points"]]
             self.counts["shore_walls"] += shore.add_wall(points, bottom, 70.0)
+
+    def _look(self, actor) -> None:
+        body, look = actor.get_water_body_component(), bay_material()
+        body.set_editor_property("water_material", look)
+        if body.get_editor_property("water_material") != look:
+            raise RuntimeError("Kerbside water: the bay did not take its own look")
 
     def _chop(self, actor) -> bool:
         """The bay's chop (CHOP) set by the plugin's UKerbsideWaterWaves on the body itself."""
