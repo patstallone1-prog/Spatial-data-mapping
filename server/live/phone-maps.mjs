@@ -147,6 +147,16 @@ function wayPage(s, o, to) {
 
 // ---- the way there, over the street ------------------------------------------------------------------
 
+//: A way that begins on past you to the next corner and comes back by where you stand, begins where you stand (and ends so too):
+//: the streets' route goes from corner to corner, and on the map that was a blue piece behind you, and "turn sharp left now".
+export function trimmed(pts, names = [], beside = 9) {
+  const P = [...pts], N = [...names], near = (q, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz, t = L2 > 0 ? ((q[0] - a[0]) * dx + (q[1] - a[1]) * dz) / L2 : -1; return t > 0 && t < 1 && Math.hypot(q[0] - a[0] - dx * t, q[1] - a[1] - dz * t) < beside; };
+  //: How many corners lie before the piece that goes by ``q``, within the first few.
+  const past = (q, L) => { let n = 0; for (let k = 1; k + 1 < L.length && k <= 6; k += 1) if (near(q, L[k], L[k + 1])) n = k; return n; };
+  const a = past(P[0], P); if (a) { P.splice(1, a); N.splice(0, a); }
+  const b = past(P[P.length - 1], [...P].reverse()); if (b) { P.splice(P.length - 1 - b, b); N.splice(N.length - b, b); }
+  return { pts: P, names: N };
+}
 //: The guide to a spot: planned once, followed at every step, planned again when you have left it.
 export class Guide {
   constructor(play) { this.play = play; this.goal = null; this.plan = null; }
@@ -158,8 +168,8 @@ export class Guide {
   replan() {
     const P = this.play, at = P.focus(), S = P.live?.streets, drive = P.car.active; this.drove = drive; this.at = P.now();
     let r = null; try { r = streetRoute(S, { x: at.x, z: at.z }, this.goal, drive ? "drive" : "walk"); } catch { /* straight there */ }
-    const pts = r?.pts || [[at.x, at.z], [this.goal.x, this.goal.z]];
-    this.plan = guidePlan(pts, r ? namesFor(S, r.route, pts) : []); this.piece = 0;
+    const pts = r?.pts || [[at.x, at.z], [this.goal.x, this.goal.z]], way = trimmed(pts, r ? namesFor(S, r.route, pts) : []);
+    this.plan = guidePlan(way.pts, way.names); this.piece = 0;
   }
   //: {name, words, left, turn, x, z (where to head for now), tx, tz (the place itself), icon, tint}, or null.
   told() {

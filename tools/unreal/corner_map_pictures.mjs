@@ -78,7 +78,7 @@ function draw(S) {
     say(name, L + 8, LineY + 3, 15, "#fff", true); say(far, L + 8 + width(name, 15, true), LineY + 3, 15, "#9cc4ff", true); say(how, R - 8 - width(how, 14), LineY + 4, 14, grey);
   } else say(how, L + 8, LineY + 4, 14, grey);
   // The places.
-  const stuck = [];
+  const stuck = [{ at: mid }];
   for (const pass of [true, false]) for (const q of m.marks) {
     if (Boolean(q.on) !== pass) continue;
     let off = [(q.x - m.me[0]) * scale, (q.y - m.me[1]) * scale]; const s = [half[0] - K.PinIn, off[1] > 0 ? half[1] - K.PinIn - K.LineHigh : half[1] - K.PinIn], over = Math.max(Math.abs(off[0]) / s[0], Math.abs(off[1]) / s[1]); if (over > 1) off = off.map((v) => v / over);
@@ -93,6 +93,7 @@ function draw(S) {
     if (n[0] < min[0] || n[0] > max[0] || n[1] < min[1] || n[1] > max[1]) { const up = n[0] < min[0] || n[0] > max[0], a = up ? 1 : 0, s = (on.at[a] + G <= max[a] && w[a] >= 0) || on.at[a] - G < min[a] ? 1 : -1; n = [...on.at]; n[a] += G * s; }
     stuck[i].at = [Math.min(max[0], Math.max(min[0], n[0])), Math.min(max[1], Math.max(min[1], n[1]))];
   }
+  stuck.shift();
   const a = m.yaw * Math.PI / 180, ax = Math.cos(a), ay = Math.sin(a), arrow = (big, col) => { const p = (f, s) => [px(mid[0] + ax * f - ay * s), py(mid[1] + ay * f + ax * s)]; g.fillStyle = col; g.beginPath(); for (const [i, q] of [p(12 + big, 0), p(-9 - big, -8.5 - big), p(-4 - big * 0.4, 0), p(-9 - big, 8.5 + big)].entries()) g[i ? "lineTo" : "moveTo"](...q); g.fill(); };
   arrow(2.6, "#fff"); arrow(0, "#1f6fe5");
   for (let i = stuck.length - 1; i >= 0; i -= 1) {
@@ -119,7 +120,7 @@ function draw(S) {
   // What is said at the foot stands beside it, and the next turn is over the street.
   const reach = X0 + PW * U, text = (t, yy, s, bg) => { g.font = `400 ${s}px KbRoboto`; const w = g.measureText(t).width + 28, l = Math.max((W - w) / 2, Math.min(reach + 14, W - w - 10)); g.fillStyle = bg; g.fillRect(l, yy - 6, w, s + 14); g.fillStyle = "#fff"; g.fillText(t, l + 14, yy + s); };
   if (S.foot) { text("Hey, watch it! You nearly had my foot off, and I have only the two of them.", H * 0.76, 19, "rgba(0,0,0,.6)"); text("1  Sorry        2  Then look where you walk        3  Are you hurt?", H * 0.86, 19, "rgba(5,13,26,.8)"); }
-  if (m.way) { const V = Math.min(1.6, Math.max(0.8, H / 900)), t = m.way.words, l = m.way.left; g.font = `700 ${18 * V}px KbRoboto`; const tw = g.measureText(t).width, lw = g.measureText(l).width, w = (58 + 36) * V + tw + lw, x1 = (W - w) / 2; g.fillStyle = "rgba(20,23,29,.88)"; g.beginPath(); g.roundRect(x1, 18, w, 48 * V, 16 * V); g.fill(); g.fillStyle = m.way.tint; g.beginPath(); g.roundRect(x1 + 7 * V, 18 + 7 * V, 34 * V, 34 * V, 10 * V); g.fill(); g.fillStyle = "#fff"; g.fillText(t, x1 + 54 * V, 18 + 30 * V); g.fillStyle = "#aecbff"; g.fillText(l, x1 + 72 * V + tw, 18 + 30 * V); }
+  if (m.way) { const V = Math.min(1.6, Math.max(0.8, H / 900)), t = m.way.words, l = m.way.left; g.font = `700 ${18 * V}px KbRoboto`; const tw = g.measureText(t).width, lw = g.measureText(l).width, w = (58 + 36) * V + tw + lw, x1 = (W - w) / 2; g.fillStyle = "rgba(20,23,29,.88)"; g.beginPath(); g.roundRect(x1, 18, w, 48 * V, 16 * V); g.fill(); g.fillStyle = m.way.tint; g.beginPath(); g.roundRect(x1 + 7 * V, 18 + 7 * V, 34 * V, 34 * V, 10 * V); g.fill(); { const n = { left: "left", right: "right", back: "around" }[m.way.turn] || "on"; g.save(); g.translate(x1 + 12 * V, 18 + 12 * V); g.scale(V, V); g.strokeStyle = "#fff"; g.lineWidth = 2; g.lineCap = g.lineJoin = "round"; g.stroke(new Path2D(icons[n])); g.restore(); } g.fillStyle = "#fff"; g.fillText(t, x1 + 54 * V, 18 + 30 * V); g.fillStyle = "#aecbff"; g.fillText(l, x1 + 72 * V + tw, 18 + 30 * V); }
   document.title = "drawn";
 }
 

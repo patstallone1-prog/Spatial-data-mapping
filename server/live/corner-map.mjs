@@ -70,9 +70,10 @@ export class CornerMap {
     const goal = g ? { id: g.id, x: g.x, z: g.z, name: g.name, ...g.icon, mine: own } : null;
     this.marks = chooseMarks({ mine, sights: sightsOf(o), goal, at: { x: at.x - Math.sin(at.yaw || 0) * v, z: at.z - Math.cos(at.yaw || 0) * v }, had: new Set(this.marks.map((q) => q.id)) });
   }
-  //: The streets kept are those round where you were: numbered anew once you are near their end, or see further than they go.
+  //: The streets kept are those round where you were: numbered anew once you are near their end, or see further than they go
+  //: (by quarters of its size: while it is being pulled they are not asked for at every step).
   streets() {
-    const at = this.play.focus(), w = this.half() * this.size, margin = this.play.car.active ? MARGIN_M.car : MARGIN_M.foot, A = this.area;
+    const at = this.play.focus(), w = this.half() * Math.ceil(this.size * 4) / 4, margin = this.play.car.active ? MARGIN_M.car : MARGIN_M.foot, A = this.area;
     if (A && A.w >= w && A.w <= w * 2.6 && Math.abs(at.x - A.x) < A.margin * 0.75 && Math.abs(at.z - A.z) < A.margin * 0.75) return;
     this.n += 1; this.area = { x: Math.round(at.x), z: Math.round(at.z), w, margin, lines: null };
   }

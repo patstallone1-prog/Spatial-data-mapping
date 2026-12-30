@@ -240,7 +240,8 @@ void FKerbsideCornerMap::DrawMap(AKerbsideHUD* Hud, UCanvas* Canvas, const APawn
 
     // The places: off the map at its edge, on the side they are. The chosen one is stuck first, so that the others make way for it.
     const FBox2D Room(Map.Min + FVector2D(PinIn, PinIn), Map.Max - FVector2D(PinIn, PinIn + LineHigh));
-    TArray<FStuck> Stuck;
+    // (And before that you: a place you stand at is beside the arrow, not over it.)
+    TArray<FStuck> Stuck; Stuck.Add({ View.Mid });
     for (int32 Pass = 0; Pass < 2; ++Pass) for (const FKerbsideMapPin& One : Marks)
     {
         if (One.bOn != (Pass == 0)) continue;
@@ -254,7 +255,8 @@ void FKerbsideCornerMap::DrawMap(AKerbsideHUD* Hud, UCanvas* Canvas, const APawn
         Stuck.Add({ S, &One, bOff });
     }
     Spread(Stuck, PinGap, Room);
-    // You, an arrow the way you face: under the places, so that a place you are at can be clicked.
+    Stuck.RemoveAt(0);
+    // You, an arrow the way you face.
     {
         const FVector2D Ahead = FVector2D(Pawn->GetActorForwardVector()).GetSafeNormal(), Side(-Ahead.Y, Ahead.X), Me = P.At + View.Mid * P.U;
         const auto Arrow = [&](double Big, const FLinearColor& Colour)

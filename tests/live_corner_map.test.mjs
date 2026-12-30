@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { GROWS, HALF_M, thinned } from "../server/live/corner-map.mjs";
 import { SIGHTS, chooseMarks, steady } from "../server/live/landmarks.mjs";
+import { trimmed } from "../server/live/phone-maps.mjs";
 import { phoneOf, press } from "../server/live/phone.mjs";
 import { DEFAULT_CACHE } from "../server/live/district.mjs";
 import { LiveSidecar, playInUnreal } from "../server/live/serve.mjs";
@@ -52,6 +53,13 @@ test("a way is told in as few points as it needs", () => {
   const { pts, at } = thinned([[0, 0], [10, 0.1], [20, -0.1], [30, 0], [30, 15], [30, 40]]);
   assert.deepEqual(pts, [[0, 0], [30, 0], [30, 40]]); assert.deepEqual(at, [0, 3, 5]);
   assert.deepEqual(thinned([[0, 0], [5, 5]]).pts, [[0, 0], [5, 5]]);
+});
+
+test("a way begins where you are and ends where you go, not past them and back", () => {
+  const P = [[0, 0], [30, 2], [-40, 2], [-40, 90], [-90, 90], [-60, 88]], N = [null, "A St", "B St", "C St", null];
+  const t = trimmed(P, N); assert.deepEqual(t.pts, [[0, 0], [-40, 2], [-40, 90], [-60, 88]]); assert.deepEqual(t.names, ["A St", "B St", "C St"]);
+  assert.deepEqual(trimmed([[0, 0], [30, 2], [80, 2], [90, 2]], [null, "A St", null]).pts.length, 4, "straight on nothing is left out");
+  assert.deepEqual(trimmed([[0, 0], [5, 5]]).pts, [[0, 0], [5, 5]]);
 });
 
 async function city() {
