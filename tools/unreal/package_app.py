@@ -135,6 +135,16 @@ def uat_command(engine: Path, project: Path, map_name: str, out: Path, cache: Pa
             f"-AdditionalCookerOptions={cooker}"]
 
 
+def app_command(engine: Path, project: Path, out: Path, config: str = "Shipping") -> list[str]:
+    """The app put together from a city that is packed already (the project's own Saved/Cooked): built, staged, compressed. It is
+    not archived: that is one more copy of everything, and the drive has no room for it. Apple's own chips only, as the helper."""
+    if config not in ("Development", "Shipping"):
+        raise ValueError("config is Development or Shipping")
+    return [str(engine / "Engine/Build/BatchFiles/RunUAT.sh"), "BuildCookRun", f"-project={project}", "-noP4", "-platform=Mac",
+            f"-clientconfig={config}", "-utf8output", "-unattended", "-build", "-skipcook", "-stage", "-pak", "-iostore", "-compressed",
+            "-nodebuginfo", "-clientarchitecture=arm64", "-ubtargs=-NoUBA -MaxParallelActions=3", f"-stagingdirectory={out / 'stage'}"]
+
+
 def archived_app(out: Path) -> Path | None:
     """The app the archive step wrote (``<out>/Mac/Kerbside.app``, or wherever under ``out``)."""
     for candidate in [out / "Mac/Kerbside.app", *sorted(out.glob("*/Kerbside.app")), *sorted(out.glob("**/Kerbside.app"))]:
@@ -182,6 +192,7 @@ def main() -> int:
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--cache", type=Path, default=DEFAULT_CACHE)
     parser.add_argument("--config", default="Development", choices=("Development", "Shipping"))
+    parser.add_argument("--cooked", action="store_true", help="the city is packed already: only build and put the app together")
     parser.add_argument("--no-link", action="store_true", help="leave ~/Applications alone")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
@@ -191,7 +202,7 @@ def main() -> int:
     map_name = args.map or default_map(project)
     if not map_name:
         parser.error("no --map and no GameDefaultMap in the project")
-    command = uat_command(engine, project, map_name, args.out, args.cache, args.config)
+    command = app_command(engine, project, args.out, args.config) if args.cooked else uat_command(engine, project, map_name, args.out, args.cache, args.config)
     if args.dry_run:
         print(" ".join(command))
         return 0
@@ -204,7 +215,7 @@ def main() -> int:
     if code:
         print(f"package_app: BuildCookRun failed ({code})", file=sys.stderr)
         return code
-    app = archived_app(args.out)
+    app = next(iter(sorted((args.out / "stage").glob("*/*.app"))), None) if args.cooked else archived_app(args.out)
     if not app:
         print(f"package_app: no Kerbside.app under {args.out}", file=sys.stderr)
         return 1

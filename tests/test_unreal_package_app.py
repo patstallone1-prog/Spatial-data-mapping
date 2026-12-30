@@ -82,3 +82,9 @@ def test_the_projects_settings_for_an_app_of_its_own(tmp_path):
     assert "RepoPath=/Users/me/kerbside" in text and "+IniKeyDenylist=RepoPath" in text, "kept here, left out of the app"
     assert '+DirectoriesToNeverCook=(Path="/MetaHuman")' in text
     assert package_app.ready_project(project, engine, "City_r1222q") == [], "once"
+
+
+def test_put_together_from_what_is_packed(tmp_path):
+    command = package_app.app_command(Path("/E"), Path("/P/Kerbside.uproject"), tmp_path)
+    assert "-skipcook" in command and "-cook" not in command and "-archive" not in command, "nothing packed twice, nothing kept twice"
+    assert "-clientconfig=Shipping" in command and "-compressed" in command and f"-stagingdirectory={tmp_path / 'stage'}" in command
