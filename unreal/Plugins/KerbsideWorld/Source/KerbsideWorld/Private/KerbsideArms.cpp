@@ -187,8 +187,9 @@ void UKerbsideArms::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const
     const auto Boxed = [&](const FString& Text, float Y, const FLinearColor& Back)
     {
         float Wide = 0.f, High = 0.f; Hud->GetTextSize(Text, Wide, High, Font, 1.1f);
-        Hud->DrawRect(Back, (W - Wide) * .5f - 12.f, Y - 5.f, Wide + 24.f, High + 10.f);
-        Hud->DrawText(Text, FLinearColor::White, (W - Wide) * .5f, Y, Font, 1.1f);
+        const float X = AKerbsidePlay::FootX(GetWorld(), W, Wide + 24.f, Y + High + 5.f);
+        Hud->DrawRect(Back, X, Y - 5.f, Wide + 24.f, High + 10.f);
+        Hud->DrawText(Text, FLinearColor::White, X + 12.f, Y, Font, 1.1f);
     };
     // Red while they have you in sight, dark while they look.
     // (The clock is till they give up as it stands: none while they see you.)
@@ -201,9 +202,10 @@ void UKerbsideArms::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const
         const FLinearColor Ink(1.f, 1.f, 1.f, .85f);
         for (const float S : { -1.f, 1.f }) { Hud->DrawRect(Ink, W * .5f + S * 12.f - 4.f, H * .5f - 1.f, 8.f, 2.f); Hud->DrawRect(Ink, W * .5f - 1.f, H * .5f + S * 12.f - 4.f, 2.f, 8.f); }
     }
-    // (By your health, low on the left: in the middle it lay under what is said and what a door says.)
+    // (Beside the map and your health, low on the left: in the middle it lay under what is said and what a door says.)
     const FString Left = Rounds > 0 ? FString::Printf(TEXT("%d rounds"), Rounds) : FString(TEXT("Empty"));
+    const float Beside = AKerbsidePlay::FootLeft(GetWorld());
     float Wide = 0.f, High = 0.f; Hud->GetTextSize(Left, Wide, High, Font, 1.f);
-    Hud->DrawRect(FLinearColor(0.f, 0.f, 0.f, .45f), 226.f, H - 40.f - High * .5f - 5.f, Wide + 20.f, High + 10.f);
-    Hud->DrawText(Left, FLinearColor::White, 236.f, H - 40.f - High * .5f, Font, 1.f);
+    Hud->DrawRect(FLinearColor(0.f, 0.f, 0.f, .45f), Beside, H - 40.f - High * .5f - 5.f, Wide + 20.f, High + 10.f);
+    Hud->DrawText(Left, FLinearColor::White, Beside + 10.f, H - 40.f - High * .5f, Font, 1.f);
 }

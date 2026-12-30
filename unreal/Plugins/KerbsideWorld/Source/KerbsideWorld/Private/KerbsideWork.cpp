@@ -569,6 +569,7 @@ void UKerbsideWork::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const
     const auto Boxed = [&](const FString& Text, float X, float Y, float Scale)
     {
         float Wide = 0.f, High = 0.f; Hud->GetTextSize(Text, Wide, High, Font, Scale);
+        if (X == W * .5f) X = AKerbsidePlay::FootX(GetWorld(), W, Wide + 20.f, Y + High + 4.f) + Wide * .5f + 10.f;   // (beside the map in the corner)
         Hud->DrawRect(Back, X - Wide * .5f - 10.f, Y - 4.f, Wide + 20.f, High + 8.f);
         Hud->DrawText(Text, FLinearColor::White, X - Wide * .5f, Y, Font, Scale);
     };

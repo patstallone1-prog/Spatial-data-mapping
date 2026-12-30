@@ -517,21 +517,22 @@ void UKerbsideShopFloor::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
     {
         // (Quiet, along the bottom, on two lines if it needs them.)
         FString A = Warn, B;
-        if (Wide(A, 1.f).X > W * .8f && Warn.Split(TEXT(". "), &A, &B)) A += TEXT(".");
+        if (Wide(A, 1.f).X > FMath::Min(W * .8f, W - AKerbsidePlay::FootLeft(GetWorld()) - 34.f) && Warn.Split(TEXT(". "), &A, &B)) A += TEXT(".");
         float Y = H - 72.f;
         for (const FString& Line : { A, B })
         {
             if (Line.IsEmpty()) continue;
             const FVector2D S = Wide(Line, 1.f);
-            Hud->DrawRect(FLinearColor(0.f, 0.f, 0.f, .5f), (W - S.X) * .5f - 12.f, Y - 4.f, S.X + 24.f, S.Y + 8.f);
-            Hud->DrawText(Line, Soft, (W - S.X) * .5f, Y, Font, 1.f);
+            const float X = AKerbsidePlay::FootX(GetWorld(), W, S.X + 24.f, Y + S.Y + 4.f);
+            Hud->DrawRect(FLinearColor(0.f, 0.f, 0.f, .5f), X, Y - 4.f, S.X + 24.f, S.Y + 8.f);
+            Hud->DrawText(Line, Soft, X + 12.f, Y, Font, 1.f);
             Y += S.Y + 8.f;
         }
     }
     if (Hud->IsMouseFree() && CardSku.IsEmpty())
     {
         // (What of yours can go back on: a row of buttons over the line, the pointer out. In the street, only what you came in.)
-        float X = 24.f, Y = H - 126.f;
+        float X = AKerbsidePlay::FootLeft(GetWorld()), Y = H - 126.f;
         for (int32 I = 0; I < FMath::Min(4, Closet.Num()); ++I)
         {
             if (!Drawn && Closet[I].Key != TEXT("own")) continue;

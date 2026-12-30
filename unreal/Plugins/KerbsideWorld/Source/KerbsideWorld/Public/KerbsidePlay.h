@@ -5,6 +5,7 @@
 #include "GameFramework/Actor.h"
 #include "GameFramework/Pawn.h"
 #include "KerbsideLiveCity.h"
+#include "KerbsideMapPicture.h"
 #include "KerbsidePlay.generated.h"
 
 class AKerbsideWalker;
@@ -134,6 +135,12 @@ public:
     void EndTyping(bool bTell = true);
     /** (For a tour: words typed at once.) */
     void TypeWords(const FString& Text);
+    /** Where words ``Wide`` across that end at ``Low`` begin on a screen ``W`` across: in its middle, or beside the map in the corner where that would lie on it. */
+    static float FootX(const UWorld* World, float W, float Wide, float Low);
+    /** How far from the left the foot of the screen is free (pixels). */
+    static float FootLeft(const UWorld* World);
+    /** The pointer is out and on the map in the corner. */
+    bool IsOnMap(const FVector2D& Pointer) const;
 
 private:
     struct FNote { FString Text; double At = 0.0; int32 Again = 0; };
@@ -157,8 +164,6 @@ private:
     struct FMail { int32 Number = -1; FString Name, Icon, Text; bool bAnswer = false; double At = -100.0; };
     struct FPhoneButton { FString Id, Word, Icon; FLinearColor Tint = FLinearColor::Gray; bool bOn = false, bOff = false; };
     struct FPhoneApp { FString Id, Name, Icon; FLinearColor Tint = FLinearColor::Gray; int32 Badge = 0; };
-    struct FPhonePin { FVector2D At; FString Name, Id, Icon; FLinearColor Tint = FLinearColor::Gray; };
-    struct FPhoneLine { FVector2D A, B; bool bMain = false; };
     struct FPhone
     {
         FString Page, Key, Title, Time, Date, CardSmall, CardBig, CardSub, CardIcon, SearchHint, SearchText;
@@ -168,8 +173,8 @@ private:
         TArray<FPhoneButton> Chips, Buttons;
         TArray<FPhoneRow> Rows;
         TArray<FPhoneApp> Apps;
-        TArray<FPhoneLine> Lines;
-        TArray<FPhonePin> Pins;
+        TArray<FKerbsideMapLine> Lines;
+        TArray<FKerbsideMapPin> Pins;
         TArray<FVector2D> Route;
         double Reach = 26000.0;
     };
@@ -192,6 +197,12 @@ private:
     FWay Way;
     /** The phone's pictures and round corners (KerbsideIcons), each made once at the size it is drawn. */
     UPROPERTY() TMap<FString, TObjectPtr<class UTexture2D>> Pictures;
+
+    /** The map in the corner, with the two bars under it. */
+    friend class FKerbsideCornerMap;
+    TSharedPtr<class FKerbsideCornerMap> Corner;
+    //: How far down what is on the screen may stand in its middle (pixels): under that is the map.
+    float FootTop = 1.0e6f;
 
     bool bHeld = false, bHidden = false;
     int32 Placed = -1;

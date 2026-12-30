@@ -541,6 +541,7 @@ void UKerbsideChoices::DrawDot(AKerbsideHUD* Hud, UCanvas* Canvas)
         }
         Disc(Canvas, C, 4.f * U, FLinearColor(0.f, 0.f, 0.f, .75f)); Disc(Canvas, C, 2.4f * U, FLinearColor::White);
     }
+    if (Hud->IsMouseFree()) if (const AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld()); Play && Play->IsOnMap(Hud->PointerAt())) return;   // (the map's, not the street behind it)
     if (!Aim.IsThere() || Aim.Kind == Loose) return;   // (what lies about says it itself: UKerbsideGlass)
     const FString Does = TEXT("Click: ") + Aim.Does;
     const float A = Aim.Name.IsEmpty() ? 0.f : Wide(Aim.Name, 18.f * U, true), B = Wide(Does, 17.f * U), W = FMath::Max(A, B), Y = C.Y + 22.f * U, High = (Aim.Name.IsEmpty() ? 32.f : 56.f) * U;

@@ -1,6 +1,7 @@
 // The mouse pointer, what it can press, and the phone (docs/167-unreal-systems.md): the page's phone
 // (docs/city/phone.mjs) drawn on the HUD from what server/live/phone.mjs says is on its screen.
 #include "KerbsideChoices.h"
+#include "KerbsideCornerMap.h"
 #include "KerbsideHoops.h"
 #include "KerbsidePlay.h"
 
@@ -20,12 +21,15 @@
 #include "KerbsideIcons.h"
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
+#include "KerbsideMapPicture.h"
+#include "KerbsidePen.h"
 #include "KerbsideWorldActors.h"
 #include "Components/AudioComponent.h"
 #include "Rendering/SlateRenderer.h"
 #include "Sound/SoundWave.h"
 
 using namespace KerbsideJson;
+using namespace KerbsidePen;
 
 namespace
 {
@@ -38,89 +42,6 @@ namespace
     const TCHAR* TapSound = TEXT("step_tile-1");
     //: Someone this near can be clicked on to talk (server/live/play.mjs speakTo), cm.
     constexpr float TalkCm = 440.f;
-
-    FLinearColor Hex(uint32 Rgb, float Alpha = 1.f)
-    {
-        FLinearColor C = FLinearColor::FromSRGBColor(FColor((Rgb >> 16) & 255, (Rgb >> 8) & 255, Rgb & 255));
-        C.A = Alpha;
-        return C;
-    }
-
-    /** What the phone is drawn with: every length in its own units, 390 across. */
-    struct FPen
-    {
-        UCanvas* Canvas;
-        FVector2D At;      // the phone's corner on the screen
-        float U;           // pixels a unit
-        TFunction<UTexture2D*(const FString&, int32)> Picture;   // (AKerbsidePlay's, each made once)
-
-        FSlateFontInfo Font(float Size, bool bBold) const { return FSlateFontInfo(GEngine->GetMediumFont(), FMath::Max(5.f, Size * U * .75f), bBold ? FName(TEXT("Bold")) : FName(TEXT("Regular"))); }
-        float Wide(const FString& Text, float Size, bool bBold = false) const
-        {
-            return FSlateApplication::IsInitialized() && FSlateApplication::Get().GetRenderer() ? FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Text, Font(Size, bBold)).X / U : Text.Len() * Size * .5f;
-        }
-        void Say(const FString& Text, float X, float Y, float Size, const FLinearColor& Colour, bool bBold = false) const
-        {
-            FCanvasTextItem Item(At + FVector2D(X, Y) * U, FText::FromString(Text), Font(Size, bBold), Colour);
-            Item.BlendMode = SE_BLEND_Translucent;
-            Canvas->DrawItem(Item);
-        }
-        void Middle(const FString& Text, float X, float Y, float Size, const FLinearColor& Colour, bool bBold = false) const { Say(Text, X - Wide(Text, Size, bBold) * .5f, Y, Size, Colour, bBold); }
-        void Right(const FString& Text, float X, float Y, float Size, const FLinearColor& Colour, bool bBold = false) const { Say(Text, X - Wide(Text, Size, bBold), Y, Size, Colour, bBold); }
-        void Box(float X, float Y, float W, float H, const FLinearColor& Colour) const
-        {
-            FCanvasTileItem Item(At + FVector2D(X, Y) * U, FVector2D(W, H) * U, Colour);
-            Item.BlendMode = SE_BLEND_Translucent;
-            Canvas->DrawItem(Item);
-        }
-        /** A picture (KerbsideIcons), or for no name a disc, its corner at X, Y; ``UV`` a part of it. */
-        void Draw(const FString& Name, float X, float Y, float S, const FLinearColor& Colour, const FBox2D* UV = nullptr, float Whole = 0.f) const
-        {
-            UTexture2D* T = Picture ? Picture(Name, FMath::CeilToInt((Whole > 0.f ? Whole : S) * U)) : nullptr;
-            if (!T || !T->GetResource()) return;
-            FCanvasTileItem Item(At + FVector2D(X, Y) * U, T->GetResource(), FVector2D(S, S) * U, UV ? UV->Min : FVector2D(0.0, 0.0), UV ? UV->Max : FVector2D(1.0, 1.0), Colour);
-            Item.BlendMode = SE_BLEND_Translucent;
-            Canvas->DrawItem(Item);
-        }
-        void Disc(float X, float Y, float R, const FLinearColor& Colour) const { Draw(FString(), X - R, Y - R, R * 2.f, Colour); }
-        /** Round at its corners, all of them or the upper or the lower two. (Its pieces do not lie over each other: it may be seen through.) */
-        void Round(float X, float Y, float W, float H, float R, const FLinearColor& Colour, bool bUpper = true, bool bLower = true) const
-        {
-            R = FMath::Min3(R, W * .5f, H * .5f);
-            const float A = bUpper ? R : 0.f, B = bLower ? R : 0.f;
-            const auto Corner = [&](float CX, float CY, double I, double J) { const FBox2D UV(FVector2D(I, J) * .5, FVector2D(I + 1.0, J + 1.0) * .5); Draw(FString(), CX, CY, R, Colour, &UV, R * 2.f); };
-            if (bUpper) { Corner(X, Y, 0.0, 0.0); Corner(X + W - R, Y, 1.0, 0.0); Box(X + R, Y, W - 2.f * R, R, Colour); }
-            Box(X, Y + A, W, H - A - B, Colour);
-            if (bLower) { Corner(X, Y + H - R, 0.0, 1.0); Corner(X + W - R, Y + H - R, 1.0, 1.0); Box(X + R, Y + H - R, W - 2.f * R, R, Colour); }
-        }
-        /** A picture white on its colour; or, for somebody who has none, their letters. */
-        void Tile(const FString& Name, float X, float Y, float S, const FLinearColor& Tint) const
-        {
-            Round(X, Y, S, S, S * .28f, Tint);
-            if (KerbsideIcons::Path(Name)) Draw(Name, X + S * .2f, Y + S * .2f, S * .6f, FLinearColor::White);
-            else { const FString Letters = Name.Left(2).ToUpper(); Middle(Letters, X + S * .5f, Y + S * .24f, S * .38f, FLinearColor::White, true); }
-        }
-        void Line(float AX, float AY, float BX, float BY, float Thick, const FLinearColor& Colour) const
-        {
-            FCanvasLineItem Item(At + FVector2D(AX, AY) * U, At + FVector2D(BX, BY) * U);
-            Item.LineThickness = FMath::Max(1.f, Thick * U); Item.SetColor(Colour);
-            Canvas->DrawItem(Item);
-        }
-        FBox2D Area(float X, float Y, float W, float H) const { return FBox2D(At + FVector2D(X, Y) * U, At + FVector2D(X + W, Y + H) * U); }
-        TArray<FString> Fit(const FString& Text, float Size, float Most, int32 LinesMost, bool bBold = false) const
-        {
-            TArray<FString> Words, Lines; Text.ParseIntoArray(Words, TEXT(" "));
-            FString Line;
-            for (const FString& Word : Words)
-            {
-                const FString Next = Line.IsEmpty() ? Word : Line + TEXT(" ") + Word;
-                if (!Line.IsEmpty() && Wide(Next, Size, bBold) > Most) { Lines.Add(Line); Line = Word; } else Line = Next;
-            }
-            if (!Line.IsEmpty()) Lines.Add(Line);
-            if (Lines.Num() > LinesMost) { Lines.SetNum(LinesMost); Lines.Last() += TEXT("..."); }
-            return Lines;
-        }
-    };
 
     //: What the phone is drawn in: dark words on a light page, one colour an app.
     const uint32 PhonePaper = 0xf1f3f8, PhoneInk = 0x14171d, PhoneSoft = 0x59616d, PhoneRule = 0xe2e6ed, PhoneShade = 0xcfd5df, PhoneGood = 0x14804a, PhoneBad = 0xc92a2a;
@@ -291,6 +212,13 @@ void AKerbsidePlay::AskPhone(const FString& What, const FString& Fields, bool bW
 
 void AKerbsidePlay::Pressed(const FString& What, const FString& Id)
 {
+    // (The map in the corner: a place on it, or the corner it is pulled by.)
+    if (What == TEXT("map"))
+    {
+        AKerbsideHUD* Hud = AKerbsideHUD::Of(GetWorld()->GetFirstPlayerController());
+        if (Hud && Corner) { if (Id != TEXT("pull")) Tap(); Corner->Pressed(Hud, Id); }
+        return;
+    }
     const double Now = GetWorld()->GetRealTimeSeconds();
     if (What == TEXT("press"))
     {
@@ -697,46 +625,37 @@ void AKerbsidePlay::DrawPhone(AKerbsideHUD* Hud, UCanvas* Canvas)
         const APawn* Pawn = GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr;
         if (Phone.bMap && Pawn)
         {
+            using namespace KerbsideMapPicture;
             const float Scale = Broad * .5f / Phone.Reach;
             const FVector2D Me(Pawn->GetActorLocation()), Mid(L + Broad * .5f, MapTop + MapHigh * .5f), Half(Phone.Reach, Phone.Reach * MapHigh / Broad);
+            FView View; View.Mid = Mid; View.Half = FVector2D(Broad, MapHigh) * .5; View.Me = Me; View.Scale = Scale;
             P.Round(L, MapTop, Broad, MapHigh, 14.f, Hex(0xdfe5dc));
-            const float Minor = FMath::Clamp(1100.f * Scale, 1.5f, 7.f);
-            const auto Street = [&](FVector2D A, FVector2D B, float Thick, const FLinearColor& Colour) { A -= Me; B -= Me; if (CutToBox(A, B, Half)) P.Line(Mid.X + A.X * Scale, Mid.Y + A.Y * Scale, Mid.X + B.X * Scale, Mid.Y + B.Y * Scale, Thick, Colour); };
-            for (int32 Pass = 0; Pass < 2; ++Pass) for (const FPhoneLine& Q : Phone.Lines) if (Q.bMain == (Pass == 1)) Street(Q.A, Q.B, Q.bMain ? Minor * 1.7f : Minor, Q.bMain ? Hex(0xffd36b) : White);
-            for (int32 I = 1; I < Phone.Route.Num(); ++I) Street(Phone.Route[I - 1], Phone.Route[I], 6.f, Hex(0x1f6fe5));
+            FLook Look; Look.Minor = White; Look.Main = Hex(0xffd36b); Look.Route = Hex(0x1f6fe5);
+            Look.MinorWide = FMath::Clamp(1100.f * Scale, 1.5f, 7.f); Look.MainWide = Look.MinorWide * 1.7f;
+            TArray<FCanvasUVTri> Tris;
+            Streets(Tris, P, View, Phone.Lines, Look); Route(Tris, P, View, Phone.Route, 0, false, Look); Fill(P, Tris);
             // What is yours and who would take you on are pinned before the rest, and a shop has no pin where another stands already.
-            TArray<TPair<FVector2D, const FPhonePin*>> Stuck; TArray<FBox2D> Written;
-            for (int32 Pass = 0; Pass < 2; ++Pass) for (const FPhonePin& Pin : Phone.Pins)
+            TArray<FStuck> Stuck;
+            for (int32 Pass = 0; Pass < 2; ++Pass) for (const FKerbsideMapPin& One : Phone.Pins)
             {
-                if ((Pin.Icon == TEXT("place")) != (Pass == 1)) continue;
+                if ((One.Icon == TEXT("place")) != (Pass == 1)) continue;
                 // (Off the map: at its edge, the way to go.)
-                FVector2D At = Pin.At - Me;
-                const double Far = FMath::Max(FMath::Abs(At.X) / Half.X, FMath::Abs(At.Y) / Half.Y) / .9;
-                if (Far > 1.0 && Pass == 1 && Phone.Pins.Num() > 1) continue;
-                if (Far > 1.0) At /= Far;
+                FVector2D At = One.At - Me;
+                const bool bOff = Hold(At, Half * .9);
+                if (bOff && Pass == 1 && Phone.Pins.Num() > 1) continue;
                 const FVector2D S = Mid + At * Scale;
-                if (Pass == 1 && Stuck.ContainsByPredicate([&](const TPair<FVector2D, const FPhonePin*>& O) { return FVector2D::Distance(O.Key, S) < 28.0; })) continue;
-                Stuck.Emplace(S, &Pin);
+                if (Pass == 1 && Stuck.ContainsByPredicate([&](const FStuck& O) { return FVector2D::Distance(O.At, S) < 28.0; })) continue;
+                Stuck.Add({ S, &One, bOff });
             }
             for (int32 I = Stuck.Num() - 1; I >= 0; --I)
             {
-                const FVector2D S = Stuck[I].Key; const FPhonePin& Pin = *Stuck[I].Value; const FString Id = TEXT("to|") + Pin.Id;
+                const FVector2D S = Stuck[I].At; const FString Id = TEXT("to|") + Stuck[I].Pin->Id;
                 const FBox2D Whole = P.Area(S.X - 17.f, S.Y - 17.f, 34.f, 34.f);
-                P.Disc(S.X, S.Y, Hud->Over(Whole) || Held(Id) ? 16.f : 13.f, White); P.Disc(S.X, S.Y, 11.f, Pin.Tint);
-                P.Draw(Pin.Icon, S.X - 7.f, S.Y - 7.f, 14.f, White);
+                Pin(P, Stuck[I], Hud->Over(Whole) || Held(Id) ? 16.f : 13.f, White);
                 Press(Whole, Id);
             }
-            // A name where there is room for one, to the right of its pin or to the left.
-            for (const TPair<FVector2D, const FPhonePin*>& Q : Stuck) for (int32 Hand = 0; Hand < 2; ++Hand)
-            {
-                const float TextW = P.Wide(Q.Value->Name, 15.f, true); const FVector2D T(Hand ? Q.Key.X - 19.f - TextW : Q.Key.X + 19.f, Q.Key.Y - 10.f);
-                const FBox2D Label(T - FVector2D(4.0, 1.0), T + FVector2D(TextW + 4.0, 21.0));
-                if (Label.Min.X < L + 2.f || Label.Max.X > R - (Label.Min.Y < MapTop + 96.f ? 52.f : 2.f) || Label.Min.Y < MapTop || Label.Max.Y > MapTop + MapHigh || Written.ContainsByPredicate([&](const FBox2D& O) { return O.Intersect(Label); })
-                    || Stuck.ContainsByPredicate([&](const TPair<FVector2D, const FPhonePin*>& O) { return &O != &Q && Label.ExpandBy(12.0).IsInside(O.Key); }) || Label.ExpandBy(8.0).IsInside(Mid)) continue;
-                Written.Add(Label);
-                P.Round(Label.Min.X, Label.Min.Y, TextW + 8.f, 22.f, 6.f, FLinearColor(1.f, 1.f, 1.f, .85f)); P.Say(Q.Value->Name, T.X, T.Y, 15.f, Dark, true);
-                break;
-            }
+            // (Clear of the two buttons at its right.)
+            Names(P, View, Stuck, 15.f, FLinearColor(1.f, 1.f, 1.f, .85f), Dark, false, [&](const FBox2D& Label) { return Label.Min.Y < MapTop + 96.f && Label.Max.X > R - 52.f; });
             // You, and the way you face.
             const FVector2D Ahead(Pawn->GetActorForwardVector());
             P.Line(Mid.X, Mid.Y, Mid.X + Ahead.X * 19.f, Mid.Y + Ahead.Y * 19.f, 5.f, Hex(0x1f6fe5));
