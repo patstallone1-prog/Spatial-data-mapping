@@ -18,3 +18,16 @@ The game as its own Mac app, for people without Unreal: `tools/unreal/package_ap
 - **Memory that never came back.** For one moment 19,753 packages were loaded; after clearing up there were 6,500, and Unreal's own
   memory manager (mimalloc) still held 13 GB. `-ansimalloc` uses the Mac's own.
 - What is packed shrinks to about a third with macOS's file compression (`ditto --hfsCompression`), and Unreal reads it as before.
+- **Room.** 66,162 packages are 47 GB as Unreal sees them, 18 GB shrunk as they come (three workers, a minute behind the packer);
+  under 4.5 GB free the packer is paused (`kill -STOP`), not ended, till there are 7 again. 80 minutes, 5 to 8 GB of memory.
+- **The app is 13.7 GB of city in one file.** Staging writes it and then copies it into the app (`rsync` in Xcode's last step):
+  twice the room. Where there is not enough, move the files into `Contents/UE` by hand and sign with `codesign --force --sign -`.
+
+## What only the packed app showed
+
+- **A window nobody sees.** The Mac keeps every picture handed to a window on another desktop: 3 a second, 10 MB each second, 10 GB in
+  eight minutes. `KerbsideMetal::Unseen()`: nothing is handed out while no window is visible, and the city is not drawn.
+- **The compiler writes home paths into the program** (`__FILE__`). The names are replaced in it, letter for letter, before signing.
+- **A first game began at 3 in the morning.** The packed game's clock begins at mid-morning for a new save (`packed.mjs beganAt`).
+- Tried as on a stranger's Mac: `sandbox-exec` with our folders, Homebrew and the engine forbidden, and an empty home.
+- Clicks sent to the app in the background land where the real pointer is (Unreal asks `[NSEvent mouseLocation]`): no way to test pages.
