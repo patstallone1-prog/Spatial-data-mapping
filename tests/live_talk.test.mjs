@@ -15,10 +15,10 @@ import { LiveCity } from "../server/live/sim.mjs";
 const { R, canon } = loadCity(), CACHE = join(mkdtempSync(join(tmpdir(), "kerbside-talk-")), "district.json"), BLOCKS = [37.8022, -122.4414, 37.8064, -122.4358], T0 = Date.UTC(2026, 11, 17, 21, 0), MIN = 60_000;
 const P = R.contacts.people, place = (id) => R.crime.fences.places.find((f) => f.id === id);
 //: One city for all of them (sixteen of their own came to 2.7 GB in this process, beside a game that needs the Mac): each test
-//: has its own player, world and hours in it, a game day after the one before, at the same time of that day.
-let LIVE = null, days = 0; const at = { ms: T0 }, DAY_MS = 72 * MIN;
-async function city(fence) {
-  at.ms = T0 + DAY_MS * (days += 1); const w = new CityWorld(R, { now: at.ms }); w.submit("me", "join", { name: "Sam", at: { x: 0, z: 0, lon: place(fence).lon, lat: place(fence).lat, county: "county:san-francisco" } }); const p = w.player("me");
+//: has its own player, world and hours in it, a game week after the one before. T0 is one at night; ``later``: minutes on from it.
+let LIVE = null, weeks = 0; const at = { ms: T0 }, WEEK_MS = 7 * 72 * MIN;
+async function city(fence, later = 0) {
+  at.ms = T0 + WEEK_MS * (weeks += 1) + later * MIN; const w = new CityWorld(R, { now: at.ms }); w.submit("me", "join", { name: "Sam", at: { x: 0, z: 0, lon: place(fence).lon, lat: place(fence).lat, county: "county:san-francisco" } }); const p = w.player("me");
   const live = (LIVE ||= new LiveCity({ R, district: loadDistrict({ R, canon, cachePath: CACHE, area: BLOCKS }), now: () => at.ms, transit: false }));
   Object.assign(live.player, { driving: false, said: false, speed: 0, vx: 0, vz: 0, at: at.ms }); live.hits.length = 0; live.drivers.holds = [];
   const play = (live.play = new LivePlay({ R, live, now: () => at.ms, random: () => 0.4, self: () => p, world: () => w, home: () => null, send: async (c, a) => { const f = play.focus(); [p.lon, p.lat] = live.F.toLonLat(f.x, f.z); p.x = f.x; p.z = f.z; w.now = Math.max(w.now, at.ms); return w.submit("me", c, a); } }));
@@ -91,17 +91,21 @@ test("nobody known waits in a tree: each stands clear of every recorded one, out
 // ---- the play test of 29 December 2026: who talks to you, whose voice you have, that a talk holds ----
 const { alongRoute } = await import("../docs/city/people.mjs"), { UNASKED, DID } = await import("../docs/city/street-manners.mjs"), { asksOf, talkTo, whoIsNear } = await import("../server/live/play-talk.mjs"), { playerSex } = await import("../server/live/voices.mjs"), { playerVoice, setVoices } = await import("../docs/city/npc-script.mjs");
 const fs = await import("node:fs"), script = JSON.parse(fs.readFileSync(new URL("../docs/city/npc-script.json", import.meta.url))), kindOf = (id) => Object.keys(script.react).find((k) => script.react[k].some((l) => l.id === id));
-//: The same city with the bar's clock the game's own; ``hz``: steps a second.
+//: The same city with the bar's clock the game's own; ``hz``: steps a second. In the afternoon, when the streets are full (the game's
+//: clock is up to an hour off from week to week, and just after midnight nobody at all is out).
+const AFTERNOON = 42;
 async function clocked(fn, { hz = 5, fence = "fence:park" } = {}) {
-  const c = await city(fence), real = performance.now, t0 = real.call(performance), from = c.at.ms; performance.now = () => t0 + (c.at.ms - from);
+  const c = await city(fence, AFTERNOON), real = performance.now, t0 = real.call(performance), from = c.at.ms; performance.now = () => t0 + (c.at.ms - from);
   c.go = async (n = 1) => { for (let i = 0; i < n; i += 1) { c.live.step(c.at.ms); c.at.ms += 1000 / hz; await null; await null; } };
   try { return await fn(c); } finally { performance.now = real; }
 }
 //: What was said to you unasked, for nothing you did, and what you did to them, over ``minutes``. ``move(t)`` puts you somewhere.
 async function heardIn(c, minutes, move) {
-  const B = c.play.bar, seen = new Set(B.state.recent), out = { talks: 0, remarks: [], did: [] }; let was = null;
+  const B = c.play.bar, seen = new Set(B.state.recent), out = { talks: 0, remarks: [], did: [], beside_s: 0, busy: null }; let was = null, top = 0;
   for (let k = 0; k < minutes * 300; k += 1) {
     move(k / 5); await c.go();
+    //: How long somebody was beside you, and where the most were: an empty street would prove nothing.
+    const by = c.play.people.filter((p) => p.person && !p.extra && (p.person.age ?? 0) > 18 && Math.hypot(p.x - c.play.at.x, p.z - c.play.at.z) < 8).length; if (by) out.beside_s += 0.2; if (by > top) { top = by; out.busy = { x: c.play.at.x, z: c.play.at.z }; }
     if (B.talkingTo && B.talkingTo !== was) out.talks += 1; was = B.talkingTo; if (was && B.state.list?.length) { B.end(); was = null; }
     for (const id of B.state.recent) if (!seen.has(id)) { seen.add(id); const kind = kindOf(id); if (kind) (DID.has(kind) ? out.did : out.remarks).push(kind); }
   }
@@ -114,9 +118,10 @@ test("walking and standing in the real streets: at most a word or two unasked", 
     const S = c.live.streets, near = (x, z) => S.nodes.map((n, i) => [i, Math.hypot(n.x - x, n.z - z)]).sort((a, b) => a[1] - b[1]), a = near(c.play.at.x, c.play.at.z).slice(0, 400).map((q) => q[0]);
     let route = null, d = 0, k = 7; const next = () => { for (let i = 0; i < 60 && !(route?.total > 60 || route?.length > 60); i += 1) { k = (k * 31 + 11) % a.length; route = S.route(route?.to ?? a[0], a[k], "walk"); if (route) route.to = a[k]; } d = 0; };
     const walked = await heardIn(c, MINUTES, () => { d += 1.4 / 5; let p = route && alongRoute(route, d, 0); if (!p || p.done || d > (route.total ?? route.length ?? 0)) { route = null; next(); p = route && alongRoute(route, 0, 0); } if (p) { c.to(p.x, p.z, p.yaw || 0); c.live.player.speed = 1.4; } });
-    const stood = await heardIn(c, MINUTES, () => c.to(c.play.at.x, c.play.at.z, c.play.at.yaw)), most = Math.ceil(MINUTES * 60 / UNASKED.unreal.between_s);
+    assert.ok(walked.beside_s > MINUTES * 6, `people beside you for only ${walked.beside_s.toFixed(0)} s`); const spot = walked.busy;
+    const stood = await heardIn(c, MINUTES, () => c.to(spot.x, spot.z, 0)), most = Math.ceil(MINUTES * 60 / UNASKED.unreal.between_s);
     if (process.env.SHOW) console.log(JSON.stringify({ walked, stood }));
-    assert.equal(walked.talks, 0, "nobody starts a talk with somebody who walks by"); assert.ok(walked.remarks.length <= most, walked.remarks.join()); assert.ok(stood.talks + stood.remarks.length <= most, JSON.stringify(stood));
+    assert.ok(stood.beside_s > MINUTES * 6, `people beside you for only ${stood.beside_s.toFixed(0)} s`); assert.equal(walked.talks, 0, "nobody starts a talk with somebody who walks by"); assert.ok(walked.remarks.length <= most, walked.remarks.join()); assert.ok(stood.talks + stood.remarks.length <= most, JSON.stringify(stood));
   });
 });
 test("the one you talk with stays where they are for all of it, whatever their day has them do, and answers each time; then goes on, on foot", async () => {
