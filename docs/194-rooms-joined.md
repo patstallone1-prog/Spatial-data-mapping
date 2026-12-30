@@ -26,5 +26,6 @@ Before anything is saved, each joined model is compared with its pieces: triangl
 ## Good to know
 
 - Saving the level deletes the files of actors that were taken up. A check must ask that none is left, not that it deleted them itself.
-- Importing a joined square's rooms again would stand them there twice: take the `— joined` actors up first.
+- Importing a square's rooms again takes the joined ones up with the rest (they keep the rooms' label), so the square is then joined anew.
+- The furniture's solid boxes (docs/193) carry the rooms' label too and are left alone.
 - The old room models stay in the project until the joining is settled.
