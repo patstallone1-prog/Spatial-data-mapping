@@ -20,7 +20,7 @@ inline const FKerbsideKeyRow KerbsideKeyRows[] = {
     { TEXT("On foot"), TEXT("Click"), TEXT("use what the dot is on: a door, a seat, somebody"), TEXT("LeftMouseButton") },
     { TEXT("On foot"), TEXT("F"), TEXT("see through your own eyes, or from behind"), TEXT("F") },
     { TEXT("On foot"), TEXT("1 to 6"), TEXT("pick an answer (or the arrows, then Enter)"), TEXT("One Two Three Four Five Six") },
-    { TEXT("On foot"), TEXT("Esc"), TEXT("mouse pointer, for the map too; asked something: leave it"), TEXT("Escape") },
+    { TEXT("On foot"), TEXT("Esc"), TEXT("mouse pointer (for the map too); when asked: leave it"), TEXT("Escape") },
     { TEXT("On foot"), TEXT("? or /"), TEXT("this card"), TEXT("Slash") },
     { TEXT("Driving"), TEXT("W S"), TEXT("go; brake, then back up"), TEXT("W S Up Down") },
     { TEXT("Driving"), TEXT("A D"), TEXT("steer (the arrows drive too)"), TEXT("A D Left Right") },

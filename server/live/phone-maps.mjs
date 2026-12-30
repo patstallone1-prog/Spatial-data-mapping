@@ -169,7 +169,7 @@ export class Guide {
     const P = this.play, at = P.focus(), S = P.live?.streets, drive = P.car.active; this.drove = drive; this.at = P.now();
     let r = null; try { r = streetRoute(S, { x: at.x, z: at.z }, this.goal, drive ? "drive" : "walk"); } catch { /* straight there */ }
     const pts = r?.pts || [[at.x, at.z], [this.goal.x, this.goal.z]], way = trimmed(pts, r ? namesFor(S, r.route, pts) : []);
-    this.plan = guidePlan(way.pts, way.names); this.piece = 0;
+    this.plan = guidePlan(way.pts, way.names); this.piece = 0; this.faced = false;
   }
   //: {name, words, left, turn, x, z (where to head for now), tx, tz (the place itself), icon, tint}, or null.
   told() {
@@ -180,8 +180,12 @@ export class Guide {
     let q = guideStep(this.plan, at.x, at.z, this.piece);
     if (q.lost && now - this.at > 4000) { this.replan(); q = guideStep(this.plan, at.x, at.z, 0); }
     this.piece = q.i; this.leftM = Math.max(q.left, Math.hypot(at.x - g.x, at.z - g.z));
+    // It sets off behind you: said until you have once faced along it, not at every look over your shoulder.
+    const a = this.plan.pts[q.i], b = this.plan.pts[q.i + 1], yaw = at.yaw || 0;
+    if (!this.faced && a && b) this.faced = -Math.sin(yaw) * (b[0] - a[0]) - Math.cos(yaw) * (b[1] - a[1]) > -0.5 * Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const about = !this.faced && !q.lost && !q.arrived;
     const next = q.next && q.toNext < 400 ? this.plan.pts[q.next.k] : null, last = this.plan.pts[this.plan.pts.length - 1];
-    return { name: clip(g.name, 40), words: guideWords(q.arrived ? { ...q, arrived: false, next: null } : q, { short: shortName }), left: far(this.leftM), turn: q.lost ? "back" : next && q.toNext < 60 ? q.next.dir : "on",
+    return { name: clip(g.name, 40), words: about ? "Turn round" : guideWords(q.arrived ? { ...q, arrived: false, next: null } : q, { short: shortName }), left: far(this.leftM), turn: q.lost || about ? "back" : next && q.toNext < 60 ? q.next.dir : "on",
       x: (next || last)[0], z: (next || last)[1], tx: g.x, tz: g.z, ...g.icon };
   }
 }

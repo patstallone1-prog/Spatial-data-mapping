@@ -33,6 +33,7 @@ The words at the head of the screen ("Turn right onto ...") are shown in a car t
 
 The line used to begin at the next corner even when the way went back past you ("Turn sharp left now", and a blue piece
 behind you). It begins where you are (`trimmed`), and ends where the place is.
+When it sets off behind you the words are "Turn round", until you have once faced along it.
 
 ## Where things are
 

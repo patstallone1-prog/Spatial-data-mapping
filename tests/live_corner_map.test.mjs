@@ -89,6 +89,9 @@ test("in the real city: chosen on the map, on the phone and over the street it i
   const last = play.guide.plan.pts.at(-1), end = (p) => p.map.route.at(-1);
   for (const page of [{ app: "maps" }, { app: "maps", to: sight.id }]) { const p = phoneOf(page, play.phoneWorld()); assert.deepEqual(end(p), last); assert.deepEqual(p.map.route, play.guide.ahead()); assert.ok(p.map.pins.some((q) => q.id === sight.id)); }
   assert.ok(phoneOf({ app: "maps", to: sight.id }, play.phoneWorld()).buttons.some((b) => b.id === "guide|off"));
+  // Set off with your back to it you are told to turn round, until you have; a look over your shoulder later says nothing.
+  const [a, b] = play.guide.plan.pts, along = Math.atan2(-(b[0] - a[0]), -(b[1] - a[1])), words = (yaw) => { go(-1700, -330, { yaw }); return play.snapshot().way; };
+  play.guide.replan(); assert.deepEqual([words(along + Math.PI)].map((q) => [q.words, q.turn])[0], ["Turn round", "back"]); assert.notEqual(words(along).words, "Turn round"); assert.notEqual(words(along + Math.PI).words, "Turn round");
   // Two steps on it stays; another click switches; a click on the chosen one lets go.
   go(-1690, -330); assert.equal(map().lock, sight.id);
   await play.act({ act: "map", press: "home" }); assert.equal(map().lock, "home"); assert.equal(map().marks.filter((q) => q.on).length, 1);
