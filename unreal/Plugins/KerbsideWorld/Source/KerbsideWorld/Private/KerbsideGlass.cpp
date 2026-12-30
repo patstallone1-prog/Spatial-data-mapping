@@ -13,6 +13,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "KerbsideArms.h"
+#include "KerbsideChoices.h"
 #include "KerbsideCrime.h"
 #include "KerbsideDoors.h"
 #include "KerbsideJson.h"
@@ -421,8 +422,20 @@ FTransform UKerbsideGlass::Held(const FVector& Middle, const FVector& Half, cons
     return FTransform(Turn, Hand + Along * 8.5 + Palm * (2.2 + FMath::Min(Half[Thin], 4.0)) - Turn.RotateVector(Grip));
 }
 
+bool UKerbsideGlass::LyingNear(const AKerbsideWalker* Who, FVector& OutAt) const
+{
+    if (!Who || !Hand.IsEmpty()) return false;
+    double Near = PickCm;
+    const FVector Feet = Who->GetActorLocation() - FVector(0.0, 0.0, 90.0);
+    for (const TPair<FString, FLying>& L : Lying)
+        if (const double D = FVector::Dist(L.Value.At, Feet); L.Value.Part.IsValid() && D < Near) { Near = D; OutAt = L.Value.At; }
+    return Near < PickCm;
+}
+
 bool UKerbsideGlass::PickUp()
 {
+    // (The click is for what the dot is on: a door, a seat, somebody.)
+    if (const UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld()); Choices && Choices->TakesClick()) return false;
     const APlayerController* PC = GetWorld()->GetFirstPlayerController();
     const APawn* Who = PC ? PC->GetPawn() : nullptr;
     AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
@@ -450,7 +463,8 @@ void UKerbsideGlass::Keys(float Dt)
     APlayerController* PC = GetWorld()->GetFirstPlayerController();
     AKerbsideWalker* Who = PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr;
     AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
-    if (!Who || !Play || Play->IsHeld() || Play->IsPhoneOut() || IsClimbing()) { Charge = -1.f; return; }
+    const UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld());
+    if (!Who || !Play || Play->IsHeld() || Play->IsPhoneOut() || IsClimbing() || (Choices && Choices->IsOpen())) { Charge = -1.f; return; }
     const UKerbsideArms* Arms = GetWorld()->GetSubsystem<UKerbsideArms>();
     if (Arms && Arms->IsAiming()) { Charge = -1.f; return; }
     // (Pointing at something on a shop's shelf, the button takes that.)

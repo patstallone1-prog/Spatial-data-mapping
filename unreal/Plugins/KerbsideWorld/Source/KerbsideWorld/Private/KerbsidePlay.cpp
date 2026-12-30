@@ -18,6 +18,7 @@
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
 #include "KerbsideArms.h"
+#include "KerbsideChoices.h"
 #include "KerbsideCrime.h"
 #include "KerbsideGlass.h"
 #include "KerbsideHoops.h"
@@ -272,19 +273,23 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     Notes = MoveTemp(Told);
     const TSharedPtr<FJsonObject> Line = Obj(Play, TEXT("line")), Caption = Obj(Play, TEXT("caption")), Moment = Obj(Play, TEXT("moment"));
     LineName = Str(Line, TEXT("name")); LineText = Str(Line, TEXT("text")); bLineMe = Flag(Line, TEXT("me"));
+    // (Your own words are up from the press: a snapshot from before it does not take them down.)
+    if (!bLineMe && Now - MineAt < .8) { LineName = TEXT("You"); LineText = MineText; bLineMe = true; }
     CaptionName = Str(Caption, TEXT("name")); CaptionText = Str(Caption, TEXT("text")); CaptionTag = Str(Caption, TEXT("tag"));
     if (const int32 N = static_cast<int32>(Num(Moment, TEXT("n"))); N != MomentNumber) { MomentNumber = N; MomentAt = Now; }
     MomentKind = Str(Moment, TEXT("kind")); MomentTitle = Str(Moment, TEXT("title"));
     MomentLines.Reset();
     for (const TSharedPtr<FJsonValue>& V : *Arr(Moment, TEXT("lines"))) if (V.IsValid() && V->Type == EJson::String) MomentLines.Add(V->AsString());
     Hints.Reset();
-    for (const auto& O : Objects(Play, TEXT("hints"))) if (Hints.Num() < HintsMost) Hints.Add({ Str(O, TEXT("id")), Str(O, TEXT("word")) });
+    for (const auto& O : Objects(Play, TEXT("hints"))) if (Hints.Num() < HintsMost) Hints.Add({ Str(O, TEXT("id")), Str(O, TEXT("word")), static_cast<int32>(Num(O, TEXT("n"))), Float(O, TEXT("gain")), Str(O, TEXT("say")) });
+    for (const FHint& H : Hints) if (H.N > 0) FetchLine(H.N);
     if (Now - PickedAt < 1.0 && Hints.Num() == PickedFrom.Num())
     {
         bool bOld = true;
         for (int32 I = 0; I < Hints.Num(); ++I) bOld &= Hints[I].Id == PickedFrom[I];
         if (bOld) Hints.Reset();
     }
+    if (UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld())) Choices->Read(Obj(Play, TEXT("choice")), Obj(Play, TEXT("asks")));
     ReadPhone(Obj(Play, TEXT("phone")));
     ReadMail(Obj(Play, TEXT("mail")));
     for (const TSharedPtr<FJsonValue>& V : *Arr(Play, TEXT("sold"))) if (V.IsValid() && V->Type == EJson::String) Sold.Add(V->AsString());
@@ -426,16 +431,20 @@ void AKerbsidePlay::TellSelf()
     const AKerbsideWalker* Me = PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr;
     const USkeletalMesh* Body = Me ? Me->GetMesh()->GetSkeletalMeshAsset() : nullptr;
     if (!Body) return;
+    // (By the folder of the app's own people; Epic's do not say it there, and are known by their name.)
     const FString Path = Body->GetPathName().ToLower(), Sex = Path.Contains(TEXT("/female_")) ? TEXT("female") : Path.Contains(TEXT("/male_")) ? TEXT("male") : TEXT("");
+    const FString Self = Sex + TEXT("|") + Me->CharacterName;
     // (Said again now and then: the sidecar may have been started afresh.)
     const double Now = GetWorld()->GetRealTimeSeconds();
-    if (Sex.IsEmpty() || (Sex == ToldSex && Now - ToldSexAt < 30.0)) return;
-    ToldSex = Sex; ToldSexAt = Now;
-    Act(TEXT("self"), FString::Printf(TEXT("\"sex\":%s"), *Quoted(Sex)));
+    if (Self == ToldSelf && Now - ToldSelfAt < 30.0) return;
+    if (Self != ToldSelf) Ready.Reset();      // (lines fetched for whoever you were)
+    ToldSelf = Self; ToldSelfAt = Now;
+    Act(TEXT("self"), FString::Printf(TEXT("\"sex\":%s,\"character\":%s"), *Quoted(Sex), *Quoted(Me->CharacterName)));
 }
 
 void AKerbsidePlay::ReadVoices(const TSharedPtr<FJsonObject>& Play)
 {
+    const double Real = GetWorld()->GetRealTimeSeconds();
     TSet<int32> Now;
     for (const auto& O : Objects(Play, TEXT("say")))
     {
@@ -443,15 +452,15 @@ void AKerbsidePlay::ReadVoices(const TSharedPtr<FJsonObject>& Play)
         Now.Add(N);
         const FVector At(Num(O, TEXT("x")), Num(O, TEXT("y")), 0.0);
         const float Gain = Float(O, TEXT("gain"));
-        const bool bStop = Flag(O, TEXT("stop"));
-        if (bStop) Hushed.Add(N);
+        const bool bStop = Flag(O, TEXT("stop")), bKnown = Said.Contains(N) || Mine.Contains(N);
+        if (bStop) { Hushed.Add(N); Due.Remove(N); }
         // Somebody's next line cuts off the one before it: nobody says two things at once.
-        if (const FString Speaker = Str(O, TEXT("key")); !Speaker.IsEmpty() && !Said.Contains(N))
+        if (const FString Speaker = Str(O, TEXT("key")); !Speaker.IsEmpty() && !bKnown)
         {
             int32& Last = LastOf.FindOrAdd(Speaker, N);
-            if (Last < N) { Hush(Last, .18f); Last = N; }   // (as long as one snapshot may be late: a line said to its end keeps its end)
+            if (Last != N) { Hush(Last, .18f); Last = N; }   // (as long as one snapshot may be late: a line said to its end keeps its end)
         }
-        if (Said.Contains(N))
+        if (bKnown)
         {
             if (const TWeakObjectPtr<UAudioComponent>* Playing = Voices.Find(N); Playing && Playing->IsValid())
             {
@@ -461,21 +470,75 @@ void AKerbsidePlay::ReadVoices(const TSharedPtr<FJsonObject>& Play)
             continue;
         }
         if (!City || bStop || Gain <= 0.f) continue;
-        TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
-        Request->SetURL(FString::Printf(TEXT("%s/voice?n=%d"), *City->SidecarUrl, N));
-        Request->SetVerb(TEXT("GET"));
-        Request->SetTimeout(4.f);
-        TWeakObjectPtr<AKerbsidePlay> Self(this);
-        Request->OnProcessRequestComplete().BindLambda([Self, N, At, Gain](FHttpRequestPtr, FHttpResponsePtr Response, bool bOk)
-        {
-            if (Self.IsValid() && bOk && Response.IsValid() && Response->GetResponseCode() == 200) Self->SayLine(N, Response->GetContent(), At, Gain);
-        });
-        Request->ProcessRequest();
+        const float Late = Float(O, TEXT("late"));
+        if (Ready.Contains(N)) { BeginLine(N, At, Gain, Late); continue; }
+        Due.Add(N, FDue{ At, Gain, Late, Real, 0 });
+        FetchLine(N);
     }
     Said = MoveTemp(Now);
+    // What will be said next, fetched before it is.
+    for (const TSharedPtr<FJsonValue>& V : *Arr(Play, TEXT("ahead"))) if (V.IsValid() && V->Type == EJson::Number) FetchLine(static_cast<int32>(V->AsNumber()));
+    if (Ready.Num() > 40) { TArray<int32> Old; Ready.GetKeys(Old); Old.Sort(); for (int32 I = 0; I < Old.Num() - 30; ++I) Ready.Remove(Old[I]); }
+    for (auto It = Due.CreateIterator(); It; ++It) if (Real - It.Value().From > 10.0) It.RemoveCurrent();
     for (auto It = Voices.CreateIterator(); It; ++It) if (!It.Value().IsValid()) It.RemoveCurrent();
     if (LastOf.Num() > 200) LastOf.Reset();
+    if (Mine.Num() > 60) { TArray<int32> Old = Mine.Array(); Old.Sort(); for (int32 I = 0; I < Old.Num() - 30; ++I) Mine.Remove(Old[I]); }
     if (Hushed.Num() > 200) for (auto It = Hushed.CreateIterator(); It; ++It) if (!Said.Contains(*It)) It.RemoveCurrent();
+}
+
+void AKerbsidePlay::FetchLine(int32 Number)
+{
+    if (!City || Number <= 0 || Ready.Contains(Number) || Asking.Contains(Number) || Mine.Contains(Number) || (Said.Contains(Number) && !Due.Contains(Number))) return;
+    Asking.Add(Number);
+    TSharedRef<IHttpRequest, ESPMode::ThreadSafe> Request = FHttpModule::Get().CreateRequest();
+    Request->SetURL(FString::Printf(TEXT("%s/voice?n=%d"), *City->SidecarUrl, Number));
+    Request->SetVerb(TEXT("GET"));
+    Request->SetTimeout(4.f);
+    TWeakObjectPtr<AKerbsidePlay> Self(this);
+    Request->OnProcessRequestComplete().BindLambda([Self, Number](FHttpRequestPtr, FHttpResponsePtr Response, bool bOk)
+    {
+        AKerbsidePlay* P = Self.Get();
+        if (!P || !P->GetWorld()) return;
+        P->Asking.Remove(Number);
+        FDue* Want = P->Due.Find(Number);
+        if (bOk && Response.IsValid() && Response->GetResponseCode() == 200)
+        {
+            P->Ready.Add(Number, Response->GetContent());
+            if (!Want) return;
+            const FDue Now = *Want;
+            P->Due.Remove(Number);
+            P->BeginLine(Number, Now.At, Now.Gain, Now.Late + static_cast<float>(P->GetWorld()->GetRealTimeSeconds() - Now.From));
+        }
+        // (Not had: asked for once more if it is being said now, else left; its words are on the screen.)
+        else if (Want) { if (++Want->Tries < 2) P->FetchLine(Number); else P->Due.Remove(Number); }
+    });
+    Request->ProcessRequest();
+}
+
+void AKerbsidePlay::BeginLine(int32 Number, const FVector& At, float Gain, float Late)
+{
+    TArray<uint8> Ulaw;
+    if (!Ready.RemoveAndCopyValue(Number, Ulaw)) return;
+    // Told of it late (the game stood still a while): taken up where it has got to, in step with its words.
+    const int32 From = Late > .6f ? FMath::FloorToInt32(Late * VoiceHz) : 0;
+    if (From >= Ulaw.Num() - VoiceHz / 5) return;
+    SayLine(Number, MakeArrayView(Ulaw).RightChop(From), At, Gain);
+}
+
+int32 AKerbsidePlay::SayMine(const FString& HintId)
+{
+    const FHint* H = Hints.FindByPredicate([&HintId](const FHint& Q) { return Q.Id == HintId; });
+    const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    const APawn* Pawn = PC ? PC->GetPawn() : nullptr;
+    if (!H || H->N <= 0 || !Pawn || !Ready.Contains(H->N)) return 0;
+    const int32 N = H->N;
+    int32& Last = LastOf.FindOrAdd(TEXT("!you"), N);
+    if (Last != N) { Hush(Last); Last = N; }
+    Mine.Add(N);
+    MineText = H->Say; MineAt = GetWorld()->GetRealTimeSeconds();
+    LineName = TEXT("You"); LineText = MineText; bLineMe = true;
+    BeginLine(N, Pawn->GetActorLocation(), H->Gain, 0.f);
+    return N;
 }
 
 void AKerbsidePlay::Hush(int32 Number, float Seconds)
@@ -484,7 +547,7 @@ void AKerbsidePlay::Hush(int32 Number, float Seconds)
     if (const TWeakObjectPtr<UAudioComponent>* Playing = Voices.Find(Number); Playing && Playing->IsValid()) (*Playing)->FadeOut(Seconds, 0.f);
 }
 
-void AKerbsidePlay::SayLine(int32 Number, const TArray<uint8>& Ulaw, const FVector& At, float Gain)
+void AKerbsidePlay::SayLine(int32 Number, TConstArrayView<uint8> Ulaw, const FVector& At, float Gain)
 {
     if (Hushed.Contains(Number) || Ulaw.Num() < 200 || Ulaw.Num() > VoiceHz * 40) return;
     TArray<uint8> Pcm;
@@ -666,8 +729,8 @@ bool AKerbsidePlay::Use(float WithinCm)
         Act(TEXT("ride"), FString::Printf(TEXT("\"kind\":\"%s\",\"id\":%s"), *RidingKind, *Quoted(Found.Id)));
         return true;
     }
-    // Somebody else's: locked, till the bar is won (KerbsideCrime.h).
-    if (Crime && !Crime->IsOpen(Found.Id)) { Crime->Try(TEXT("car"), Found.Id, FString(), TEXT(""), Found.At); return true; }
+    // Somebody else's: locked, till the bar is won (KerbsideCrime.h). You are asked first.
+    if (Crime && !Crime->IsOpen(Found.Id)) { if (UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld())) Choices->AskCar(Found.Id, Found.At); return true; }
     FActorSpawnParameters Params;
     Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     Params.ObjectFlags |= RF_Transient;
@@ -681,6 +744,26 @@ bool AKerbsidePlay::Use(float WithinCm)
     PC->Possess(Car);
     Act(TEXT("car"), FString::Printf(TEXT("\"id\":%s"), *Quoted(Found.Id)));
     return true;
+}
+
+bool AKerbsidePlay::CarNear(FKerbsideTarget& Out) const
+{
+    const AKerbsideWalker* Who = Me();
+    if (!Who || !City || IsAway() || bHeld) return false;
+    for (const TWeakObjectPtr<AKerbsideCar>& Had : Left)
+        if (const AKerbsideCar* Car = Had.Get(); Car && !Sold.Contains(Car->Id))
+            if (const FBox Box = Car->Body->Bounds.GetBox(); Box.ComputeSquaredDistanceToPoint(Who->GetActorLocation()) < BoardCm * BoardCm)
+            {
+                Out.Id = Car->Id; Out.Name = TEXT("Your car"); Out.Does = TEXT("Get in"); Out.Box = Box; Out.Lies = FTransform::Identity;
+                return true;
+            }
+    AKerbsideLiveCity::FTaken Found;
+    if (!City->NearestVehicle(Who->GetActorLocation(), BoardCm, Found)) return false;
+    const UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>();
+    const bool bShut = !Found.bBus && Crime && !Crime->IsOpen(Found.Id);
+    Out.Id = Found.Id; Out.Name = Found.bTaxi ? TEXT("Taxi") : Found.bBus ? TEXT("Bus") : TEXT("Car"); Out.Does = bShut ? TEXT("Locked: see what you can do") : TEXT("Get in");
+    Out.Box = Found.Box; Out.Lies = FTransform(FRotator(0.f, Found.Yaw + Found.Turn, 0.f), Found.At);
+    return Out.Box.IsValid != 0;
 }
 
 void AKerbsidePlay::LeaveCar()
@@ -727,6 +810,8 @@ void AKerbsidePlay::Keys()
 {
     const APlayerController* PC = GetWorld()->GetFirstPlayerController();
     if (!PC) return;
+    // (A pop-up has the keys to itself: UKerbsideChoices.)
+    if (const UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld()); Choices && Choices->IsOpen()) return;
     // A pick, while there is one to make: its number (the words are on the screen).
     static const FKey Numbers[HintsMost] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six };
     for (int32 I = 0; I < Hints.Num() && I < HintsMost; ++I)

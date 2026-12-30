@@ -19,6 +19,17 @@ export const DEFAULT_VOICES = resolve(fileURLToPath(new URL(".", import.meta.url
 export const THIS_MACS = join(homedir(), "Library/Application Support/Kerbside/voices");
 //: ffmpeg, by name: a game opened from the Finder has no Homebrew on its path.
 const FFMPEG = [...(process.env.PATH || "").split(delimiter), "/opt/homebrew/bin", "/usr/local/bin"].map((d) => join(d, "ffmpeg")).find((f) => existsSync(f)) || "ffmpeg";
+//: So much sound is kept opened, the last used (bytes; a pack is about a fifth of a megabyte).
+const KEPT_BYTES = 24e6;
+//: Who you can be in Unreal, and which of the two voices recorded for you is theirs (npc-voices.json ``player_f``, ``player_m``:
+//: both about thirty; no older or younger one has your lines). The city's own people say it in their name (female_03, male_01);
+//: Epic's do not, and Ada spoke with the man's voice (29 December 2026). A MetaHuman that is not here: add them.
+export const PLAYERS = Object.freeze({ ada: "female", celeste: "female", isaiah: "male", jorge: "male", lani: "female", omari: "male", sunita: "female", trey: "male", vivian: "female", quinn: "female", manny: "male" });
+export function playerSex({ sex = null, character = null } = {}) {
+  const name = String(character || "").toLowerCase(), first = name.split(/[ _]/)[0];
+  if (/^(fe)?male$/.test(first)) return first;
+  return PLAYERS[first] || (sex === "female" || sex === "male" ? sex : null);
+}
 //: Before a pack's name when it is read here: a pack made again keeps its name, not its lines' places.
 const HERE = "here~";
 
@@ -62,16 +73,27 @@ export class LocalVoices {
   file(pack, ext) { return join(this.root, `${pack.slice(HERE.length)}.${ext}`); }
   //: A pack's jaw and word times, or null for one that is not here.
   meta(pack) { return this.has(pack) ? readFile(this.file(pack, "json"), "utf8").then(JSON.parse) : null; }
-  //: ``length`` bytes of its sound: out of its samples, or, where only the page's file is here, out of that (ffmpeg, a
-  //: pack at a time, the last few kept).
+  //: A pack opened and ready to be cut from: null when it is already (or need not be), else a promise of whether it could be.
+  loading(pack) {
+    if (!this.has(pack)) return null;
+    const had = this.open?.get(pack); if (had?.sound) { this.open.delete(pack); this.open.set(pack, had); return null; }
+    if (!had && existsSync(this.file(pack, "ul"))) return null;
+    return this.whole(pack).then(() => true, (error) => { this.log(`kerbside voices: ${pack.slice(HERE.length)} cannot be opened (${String(error.message).split("\n")[0]})`); return false; });
+  }
+  //: All of a pack's sound out of the page's file (ffmpeg), the last few kept.
+  whole(pack) {
+    this.open ||= new Map(); let one = this.open.get(pack);
+    if (!one) {
+      one = { sound: null }; this.open.set(pack, one);
+      one.wait = new Promise((done, fail) => execFile(FFMPEG, ["-v", "error", "-i", this.file(pack, "webm"), "-ac", "1", "-ar", "24000", "-f", "mulaw", "-"], { encoding: "buffer", maxBuffer: 2e7 }, (error, sound) => (error ? fail(error) : done(sound))))
+        .then((sound) => { one.sound = sound; let all = 0; for (const [k, q] of [...this.open].reverse()) { all += q.sound?.length || 0; if (all > KEPT_BYTES && k !== pack && q.sound) this.open.delete(k); } return sound; });
+      one.wait.catch(() => this.open.delete(pack));
+    } else { this.open.delete(pack); this.open.set(pack, one); }
+    return one.wait;
+  }
+  //: ``length`` bytes of its sound: out of its samples, or, where only the page's file is here, out of that.
   async bytes(pack, from, length) {
-    if (!existsSync(this.file(pack, "ul"))) {
-      this.open ||= new Map();
-      if (!this.open.has(pack)) this.open.set(pack, new Promise((done, fail) => execFile(FFMPEG, ["-v", "error", "-i", this.file(pack, "webm"), "-ac", "1", "-ar", "24000", "-f", "mulaw", "-"], { encoding: "buffer", maxBuffer: 2e7 }, (error, sound) => (error ? fail(error) : done(sound)))));
-      const all = this.open.get(pack); all.catch(() => this.open.delete(pack));
-      if (this.open.size > 6) this.open.delete(this.open.keys().next().value);
-      return (await all).subarray(from, from + length);
-    }
+    if (!existsSync(this.file(pack, "ul"))) return (await this.whole(pack)).subarray(from, from + length);
     const f = await open(this.file(pack, "ul"));
     try { const { buffer, bytesRead } = await f.read(Buffer.alloc(length), 0, length, from); return buffer.subarray(0, bytesRead); } finally { await f.close(); }
   }

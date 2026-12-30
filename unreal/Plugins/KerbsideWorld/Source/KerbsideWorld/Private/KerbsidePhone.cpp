@@ -1,5 +1,6 @@
 // The mouse pointer, what it can press, and the phone (docs/167-unreal-systems.md): the page's phone
 // (docs/city/phone.mjs) drawn on the HUD from what server/live/phone.mjs says is on its screen.
+#include "KerbsideChoices.h"
 #include "KerbsideHoops.h"
 #include "KerbsidePlay.h"
 
@@ -191,8 +192,12 @@ void AKerbsideHUD::Click()
     if (!bMouseFree) return;
     AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
     const FButton* On = ButtonAt(Buttons, Pointer);
+    UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld());
+    if (On && Choices && On->Act == TEXT("choose")) { const FString Id = On->Id; Choices->Choose(Id); return; }
     if (!On)
     {
+        // Something of the city's under the pointer: as the dot does it.
+        if (Choices && Choices->Press()) return;
         // Anywhere else: back to looking round, the phone put away.
         if (Play && Play->IsPhoneOut()) Play->PutPhone(false);
         CaptureMouse();
@@ -211,7 +216,8 @@ void AKerbsideHUD::Tick(float DeltaSeconds)
     {
         AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
         AKerbsideHoops* Hoops = AKerbsideHoops::In(GetWorld());
-        if (Hoops && Hoops->IsPlaying() && !bMouseFree) Hoops->Leave();     // (out of the game first: the pointer is the next)
+        if (UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld()); Choices && Choices->IsOpen()) Choices->Leave();
+        else if (Hoops && Hoops->IsPlaying() && !bMouseFree) Hoops->Leave();     // (out of the game first: the pointer is the next)
         else if (Play && Play->IsPhoneOut()) { Play->PutPhone(false); CaptureMouse(); }
         else if (bMouseFree) CaptureMouse(); else FreeMouse();
     }
@@ -246,9 +252,11 @@ void AKerbsidePlay::Pressed(const FString& What, const FString& Id)
     }
     if (What == TEXT("pick"))
     {
+        const int32 Spoken = SayMine(Id);      // (in your own voice, now: the city hears that it has been said)
         // Picked: off the screen now, not when the city has answered.
         PickedFrom.Reset(); for (const FHint& H : Hints) PickedFrom.Add(H.Id);
         PickedAt = PressedAt; Hints.Reset();
+        if (Spoken) { Act(What, FString::Printf(TEXT("\"id\":%s,\"said\":%d"), *Quoted(Id), Spoken)); return; }
     }
     Act(What, FString::Printf(TEXT("\"id\":%s"), *Quoted(Id)));
 }
@@ -547,7 +555,7 @@ void AKerbsidePlay::OfferPeople(AKerbsideHUD* Hud) const
         if (Head.Z <= 0.0 || Feet.Z <= 0.0) continue;
         const double Half = FMath::Max(18.0, FMath::Abs(Feet.Y - Head.Y) * .2);
         const FBox2D At(FVector2D(Head.X - Half, FMath::Min(Head.Y, Feet.Y)), FVector2D(Head.X + Half, FMath::Max(Head.Y, Feet.Y)));
-        Hud->AddButton(At, TEXT("talk"), Who.Key);
+        Hud->AddButton(At, TEXT("ask_person"), Who.Key);
         if (!Hud->Over(At)) continue;
         float W = 0.f, H = 0.f; Hud->GetTextSize(TEXT("Talk"), W, H, Font, 1.15f);
         Hud->DrawRect(FLinearColor(.02f, .05f, .1f, .8f), Head.X - W * .5f - 10.f, Head.Y - H - 14.f, W + 20.f, H + 10.f);

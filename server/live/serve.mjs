@@ -73,7 +73,7 @@ export function playInUnreal(p) {
     boxes: p.boxes.map((b) => ({ ...at(b), yaw: r1((-b.yaw * 180) / Math.PI), sx: r1(b.sx * 100), sy: r1(b.sz * 100), sz: r1(b.sy * 100) })),
     ...(p.phone?.map ? { phone: { ...p.phone, map: { route: (p.phone.map.route || []).flatMap(([x, z]) => [Math.round(x * 100), Math.round(z * 100)]), reach: p.phone.map.reach * 100, lines: p.phone.map.lines.flatMap(([a, b, c, d, main]) => [a * 100, b * 100, c * 100, d * 100, main].map(Math.round)), pins: p.phone.map.pins.map(at) } } } : {}),
     ...(p.crime ? { crime: crimeInUnreal(p.crime) } : {}), ...(p.work ? { work: workInUnreal(p.work) } : {}),
-    sounds: { steady: p.sounds.steady.map(at), once: p.sounds.once.map(at) }, say: p.say.map(at) };
+    ...(p.asks ? { asks: asksInUnreal(p.asks) } : {}), sounds: { steady: p.sounds.steady.map(at), once: p.sounds.once.map(at) }, say: p.say.map(at) };
 }
 //: The work button in cm (play-work.mjs): a thing with no height of its own lies on the ground (``z`` null), ``up`` over it.
 export function workInUnreal(w) {
@@ -93,6 +93,11 @@ export function crimeInUnreal(c) {
 //: What the player did, its place in Unreal's cm (``ue``) as the page's metres.
 export const actFrom = (body) => (body.ue && Number.isFinite(body.ue.x) ? { ...body, x: body.ue.x / 100, z: body.ue.y / 100 }
   : body.doorUe ? { ...body, door: { x: body.doorUe.x / 100, y: body.doorUe.z / 100, z: body.doorUe.y / 100, nx: body.doorUe.nx, nz: body.doorUe.ny, ...(body.lampsUe ? { lamps: body.lampsUe.map(([x, y]) => ({ x: x / 100, z: y / 100 })) } : {}), ...(body.meUe ? { me: { x: body.meUe[0] / 100, z: body.meUe[1] / 100 } } : {}) } } : body);
+//: What a click does something with and where you sit (asks.mjs), in cm; ``z`` the floor there.
+export function asksInUnreal(a) {
+  const cm = (v) => r1(v * 100), one = (q) => ({ ...q, x: cm(q.x), y: cm(q.z), z: Number.isFinite(q.y) ? cm(q.y) : null, ...(Number.isFinite(q.up) ? { up: cm(q.up), r: cm(q.r) } : {}), ...(Number.isFinite(q.yaw) ? { yaw: r1(yawToUe(q.yaw)), h: cm(q.h) } : {}) });
+  return { ...a, uses: a.uses.map(one), sit: a.sit ? one(a.sit) : null };
+}
 //: The shop you are in and its goods (shop-room.mjs told), each [product, x, y, z, yaw] in Unreal's frame.
 export function shopInUnreal(t) {
   const skus = Object.keys(t.items), at = new Map(skus.map((s, i) => [s, i]));
@@ -218,9 +223,10 @@ export class LiveSidecar {
   //: A recorded line the city is saying (its number in the snapshot's ``say``): eight-bit mu-law,
   //: 24,000 a second, cut from its voice's pack on this machine (voices.mjs), else in the store. Kept a while.
   async voice(n) {
-    const s = this.city?.play?.says.find((q) => q.n === n), base = this.city?.play?.bar.state.store;
+    // (Said now, or offered to be said and fetched beforehand: play.mjs ``ahead``.)
+    const play = this.city?.play, s = play?.says.find((q) => q.n === n) || [...(play?.ahead?.values() || [])].find((q) => q.n === n), base = this.city?.play?.bar.state.store;
     const here = s && this.voices?.has(s.pack);
-    if (!s || !(base || here) || this.notThere?.has(s.pack)) return null;
+    if (!s || !(base || here) || this.notThere?.has(s.pack)) { s?.fail?.(); return null; }
     const from = Math.round(s.offset * VOICE_HZ), to = from + Math.round(s.length * VOICE_HZ) - 1, key = `${s.pack}:${from}:${s.rate || 1}`;
     this.lines ||= new Map();
     if (!this.lines.has(key)) {
@@ -237,7 +243,8 @@ export class LiveSidecar {
       })().catch((error) => { this.lines.delete(key); this.log(`kerbside voices: ${error.message}`); return null; }));
       if (this.lines.size > 60) this.lines.delete(this.lines.keys().next().value);
     }
-    return this.lines.get(key);
+    const sound = await this.lines.get(key); if (!sound) s.fail?.();          // (its words are shown, then: nobody says nothing at all)
+    return sound;
   }
   health() {
     return { ok: !this.error, ready: this.ready, error: this.error, district: this.district || null, step_ms: Math.round(this.stepMs * 10) / 10, worst_step_ms: Math.round(this.worstStepMs),

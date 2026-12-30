@@ -141,6 +141,11 @@ public:
     /** Turned to a way at once (carried over a sill: KerbsideGlass.h). */
     void FaceNow(float Yaw) { Heading = Yaw; SetActorRotation(FRotator(0.f, Yaw, 0.f)); }
     bool IsHeldFast() const { return bHeldFast; }
+    /** Sat down: your feet at ``Feet`` before the seat, facing ``Yaw``, ``RaiseCm`` up for a stool, in the captured pose. A move key gets
+     *  you up again where you stood (the page's sitAt and standUp, view.mjs). */
+    void SitAt(const FVector& Feet, float Yaw, float RaiseCm);
+    void GetUp();
+    bool IsSat() const { return bSat; }
     /** In a game of basketball (KerbsideHoops.h): your body, place and view are the game's till it is over. */
     void PlayBall(bool bOn, TSubclassOf<class UAnimInstance> Moves);
     void StandAtBall(const FVector& Feet, float BodyYaw, float Scale);
@@ -250,6 +255,13 @@ private:
     FVector2D HeldAt = FVector2D::ZeroVector;
     float HeldYaw = 0.f, HeldZ = 0.f;
     void BeHeld(float DeltaSeconds);
+    void SitOn(float DeltaSeconds);
+    /** The seat let go of, wherever you are. */
+    void EndSit();
+    /** Where you stood to sit, the seat, for how long, and whether every move key has been let go of since. */
+    FVector SatFrom = FVector::ZeroVector, SatAt = FVector::ZeroVector;
+    float SatYaw = 0.f, SatFor = 0.f, EyesWere = 0.f;
+    bool bSat = false, bKeysUp = false;
     float BaseGroundFriction = 8.f;
     float BaseBraking = 2048.f;
     float ForwardHeld = 0.f, RightHeld = 0.f;
@@ -329,6 +341,7 @@ public:
     void AddButton(const FBox2D& At, const FString& Act, const FString& Id);
     /** Whether the pointer is out and over a place. */
     bool Over(const FBox2D& At) const;
+    FVector2D PointerAt() const { return Pointer; }
     /** The button on top at a place, or null. Pure. */
     static const FButton* ButtonAt(const TArray<FButton>& Among, const FVector2D& Where);
     /** (For a tour: a click at a share of the screen, or on the button of an id.) */

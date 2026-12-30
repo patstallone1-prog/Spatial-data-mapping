@@ -11,16 +11,16 @@
 struct FKerbsideKeyRow { const TCHAR* When; const TCHAR* Key; const TCHAR* Does; const TCHAR* Reads; };
 
 inline const FKerbsideKeyRow KerbsideKeyRows[] = {
-    { TEXT("On foot"), TEXT("W A S D"), TEXT("walk the way you look"), TEXT("W A S D") },
+    { TEXT("On foot"), TEXT("W A S D"), TEXT("walk the way you look; get up from a seat"), TEXT("W A S D") },
     { TEXT("On foot"), TEXT("Arrows"), TEXT("walk and turn; Down turns you round"), TEXT("Up Down Left Right") },
     { TEXT("On foot"), TEXT("Mouse, wheel"), TEXT("look round; nearer or further"), TEXT("MouseScrollUp MouseScrollDown") },
     { TEXT("On foot"), TEXT("Shift (hold)"), TEXT("run"), TEXT("LeftShift RightShift") },
     { TEXT("On foot"), TEXT("Space"), TEXT("jump, or climb through a broken window"), TEXT("SpaceBar") },
     { TEXT("On foot"), TEXT("Enter"), TEXT("use a door, a car, a bus or a ball game"), TEXT("Enter") },
-    { TEXT("On foot"), TEXT("Click"), TEXT("pick up what lies in front of you"), TEXT("LeftMouseButton") },
+    { TEXT("On foot"), TEXT("Click"), TEXT("use what the dot is on: a door, a seat, somebody"), TEXT("LeftMouseButton") },
     { TEXT("On foot"), TEXT("F"), TEXT("see through your own eyes, or from behind"), TEXT("F") },
-    { TEXT("On foot"), TEXT("1 to 6"), TEXT("pick an answer"), TEXT("One Two Three Four Five Six") },
-    { TEXT("On foot"), TEXT("Esc"), TEXT("mouse pointer, to click answers and people"), TEXT("Escape") },
+    { TEXT("On foot"), TEXT("1 to 6"), TEXT("pick an answer (or the arrows, then Enter)"), TEXT("One Two Three Four Five Six") },
+    { TEXT("On foot"), TEXT("Esc"), TEXT("mouse pointer; when you are asked something: leave it"), TEXT("Escape") },
     { TEXT("On foot"), TEXT("? or /"), TEXT("this card"), TEXT("Slash") },
     { TEXT("Driving"), TEXT("W S"), TEXT("go; brake, then back up"), TEXT("W S Up Down") },
     { TEXT("Driving"), TEXT("A D"), TEXT("steer (the arrows drive too)"), TEXT("A D Left Right") },
