@@ -1,4 +1,4 @@
-"""A block's rooms joined into few models (docs/193): what goes with what, and what a joined one must still be."""
+"""A block's rooms joined into few models (docs/194): what goes with what, and what a joined one must still be."""
 import sys
 from pathlib import Path
 

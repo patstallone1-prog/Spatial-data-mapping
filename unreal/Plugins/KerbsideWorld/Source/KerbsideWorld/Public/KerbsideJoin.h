@@ -8,7 +8,7 @@ class UStaticMesh;
 class UStaticMeshComponent;
 
 /**
- * Several models of one place made one model with several materials (tools/unreal/join_rooms.py, docs/193).
+ * Several models of one place made one model with several materials (tools/unreal/join_rooms.py, docs/194).
  * The same corners, colours, picture places and materials; Unreal then opens, sets up and draws one thing in
  * place of dozens. In the editor only.
  */

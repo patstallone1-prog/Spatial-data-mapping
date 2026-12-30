@@ -1,4 +1,4 @@
-"""A square's rooms made fewer: every block's one-material models joined into one with many materials (docs/193).
+"""A square's rooms made fewer: every block's one-material models joined into one with many materials (docs/194).
 
 The exporter cuts rooms into blocks of 62.5 m and makes one model there for each material: 29,077 in the city, each a model file and
 an actor file to open, and each set up by the drawing thread by itself. Joined, they are the same triangles in the same place in the
