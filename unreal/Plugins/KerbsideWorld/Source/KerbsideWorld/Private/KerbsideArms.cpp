@@ -9,6 +9,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
+#include "KerbsideChoices.h"
 #include "KerbsideCrime.h"
 #include "KerbsideGlass.h"
 #include "KerbsideJson.h"
@@ -102,9 +103,9 @@ FString UKerbsideArms::Clock(int32 Seconds) { return FString::Printf(TEXT("%d:%0
 
 void UKerbsideArms::Read(const TSharedPtr<FJsonObject>& Crime)
 {
-    PromptId.Reset(); PromptWord.Reset(); PromptNeeds.Reset(); Rounds = -1; LeftS = -1; Cars = 0; bChased = false;
+    PromptId.Reset(); PromptWord.Reset(); PromptNeeds.Reset(); PromptHow.Reset(); Rounds = -1; LeftS = -1; Cars = 0; bChased = false;
     if (!Crime.IsValid()) return;
-    if (const auto P = Obj(Crime, TEXT("prompt")); P.IsValid()) { PromptId = Str(P, TEXT("id")); PromptWord = Str(P, TEXT("word")); PromptNeeds = Str(P, TEXT("needs")); }
+    if (const auto P = Obj(Crime, TEXT("prompt")); P.IsValid()) { PromptId = Str(P, TEXT("id")); PromptWord = Str(P, TEXT("word")); PromptNeeds = Str(P, TEXT("needs")); PromptHow = Str(P, TEXT("how")); }
     if (const auto G = Obj(Crime, TEXT("gun")); G.IsValid()) Rounds = static_cast<int32>(Num(G, TEXT("rounds")));
     if (const auto C = Obj(Crime, TEXT("chase")); C.IsValid()) { bChased = true; LeftS = static_cast<int32>(Num(C, TEXT("left_s"))); Cars = static_cast<int32>(Num(C, TEXT("cars"))); bSeen = Flag(C, TEXT("seen")); }
 }
@@ -131,12 +132,15 @@ void UKerbsideArms::Tick(float Dt)
 #endif
     const bool bWas = bAiming;
     bAiming = false;
-    const bool bFree = PC && Play && !Play->IsHeld() && !Play->IsPhoneOut() && !(Crime && Crime->IsBusy()) && !(Glass && Glass->IsClimbing());
+    const bool bFree = PC && Play && !Play->IsHeld() && !Play->IsPhoneOut() && !(Crime && Crime->IsBusy()) && !(Glass && Glass->IsClimbing()) && !UKerbsideChoices::TakesArrows(GetWorld());   // (a pop-up has the keys to itself)
     // R: what the words on the screen say. (At a broken frame it knocks the glass out: UKerbsideGlass.)
     if (bFree && PC->WasInputKeyJustPressed(EKeys::R) && Now - AskedAt > .6)
     {
         if (!PromptId.IsEmpty()) { AskedAt = Now; Play->Act(TEXT("r")); }
-        else if (Who && HasPistol() && Rounds < 15 && Now - LoadedAt > LoadS && !(Glass && Glass->CanClear(Who))) { LoadedAt = Now; Who->PlayAct(TEXT("Reload")); Play->Act(TEXT("reload")); }
+        else if (Glass && Glass->CanClear(Who)) {}   // (UKerbsideGlass knocks the glass out)
+        else if (Who && HasPistol() && Rounds < 15) { if (Now - LoadedAt > LoadS) { LoadedAt = Now; Who->PlayAct(TEXT("Reload")); Play->Act(TEXT("reload")); } }
+        // Nothing here for it to do: the city says why, and where there is something.
+        else if (Who && !UKerbsideWork::UnderWay(GetWorld())) { AskedAt = Now; Play->Act(TEXT("r")); }
     }
     if (bFree && Who && HasPistol() && !Who->IsMouseFree() && Now - LoadedAt > LoadS)
         bAiming = PC->IsInputKeyDown(EKeys::RightMouseButton);
@@ -159,6 +163,19 @@ void UKerbsideArms::Tick(float Dt)
 
 TStatId UKerbsideArms::GetStatId() const { RETURN_QUICK_DECLARE_CYCLE_STAT(UKerbsideArms, STATGROUP_Tickables); }
 
+FString UKerbsideArms::LineFor(const FString& Word, const FString& Needs, const FString& How, bool bClears, bool bEmpty)
+{
+    if (!Word.IsEmpty()) return !Needs.IsEmpty() ? FString::Printf(TEXT("%s, %s"), *Word, *Needs) : FString::Printf(TEXT("%s: %s"), How == TEXT("hold") ? TEXT("Hold R") : How == TEXT("tap") ? TEXT("Tap R") : TEXT("R"), *Word);
+    return bClears ? FString(TEXT("R: knock out the glass")) : bEmpty ? FString(TEXT("R: reload")) : FString();
+}
+
+FString UKerbsideArms::Line() const
+{
+    const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    const UKerbsideGlass* Glass = GetWorld()->GetSubsystem<UKerbsideGlass>();
+    return LineFor(PromptWord, PromptNeeds, PromptHow, Glass && Glass->CanClear(PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr), Rounds == 0);
+}
+
 void UKerbsideArms::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const
 {
     if (!Hud || !Canvas) return;
@@ -173,7 +190,8 @@ void UKerbsideArms::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const
     // Red while they have you in sight, dark while they look.
     // (The clock is till they give up as it stands: none while they see you.)
     if (bChased) Boxed(FString::Printf(TEXT("%s   %d cars%s"), bSeen ? TEXT("The police see you") : TEXT("The police are looking for you"), Cars, LeftS >= 0 ? *(TEXT("   ") + Clock(LeftS)) : TEXT("")), H * .07f, bSeen ? FLinearColor(.5f, .02f, .02f, .8f) : FLinearColor(0.f, 0.f, 0.f, .55f));
-    if (!PromptWord.IsEmpty() && !UKerbsideWork::UnderWay(GetWorld())) Boxed(PromptNeeds.IsEmpty() ? FString::Printf(TEXT("R: %s"), *PromptWord) : FString::Printf(TEXT("%s, %s"), *PromptWord, *PromptNeeds), H * .72f, FLinearColor(0.f, 0.f, 0.f, .5f));
+    // The one line of what R does right here, and whether it is held or tapped; none when it does nothing.
+    if (!UKerbsideWork::UnderWay(GetWorld())) if (const FString Now = Line(); !Now.IsEmpty()) Boxed(Now, H * .72f, FLinearColor(0.f, 0.f, 0.f, .5f));
     if (!HasPistol()) return;
     if (bAiming)
     {
@@ -181,7 +199,7 @@ void UKerbsideArms::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const
         for (const float S : { -1.f, 1.f }) { Hud->DrawRect(Ink, W * .5f + S * 12.f - 4.f, H * .5f - 1.f, 8.f, 2.f); Hud->DrawRect(Ink, W * .5f - 1.f, H * .5f + S * 12.f - 4.f, 2.f, 8.f); }
     }
     // (By your health, low on the left: in the middle it lay under what is said and what a door says.)
-    const FString Left = Rounds > 0 ? FString::Printf(TEXT("%d rounds"), Rounds) : FString(TEXT("Empty. R: reload"));
+    const FString Left = Rounds > 0 ? FString::Printf(TEXT("%d rounds"), Rounds) : FString(TEXT("Empty"));
     float Wide = 0.f, High = 0.f; Hud->GetTextSize(Left, Wide, High, Font, 1.f);
     Hud->DrawRect(FLinearColor(0.f, 0.f, 0.f, .45f), 226.f, H - 40.f - High * .5f - 5.f, Wide + 20.f, High + 10.f);
     Hud->DrawText(Left, FLinearColor::White, 236.f, H - 40.f - High * .5f, Font, 1.f);

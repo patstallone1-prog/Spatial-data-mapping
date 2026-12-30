@@ -64,13 +64,16 @@ function frameOfRoom(place, door) {
 //: Behind the till of a place with a kitchen, as its dining room was exported (shop_rooms.mjs): {x, z, yaw}
 //: facing who comes in, or null where this is not that room (a fitted one has its counter elsewhere).
 export function counterBehind(R, place, door) {
+  const room = diningBehind(R, place, door), F = room?.F, f = room?.plan.fixtures.find((q) => q.role === "counter");
+  // (Its till stands a quarter along it: restaurant-scene.mjs "Checkout".)
+  return f ? { ...outOf(F, f.x + f.w * 0.26 - Math.min(BESIDE_M, f.w * 0.26), f.z + f.d / 2 + BEHIND_M), yaw: Math.atan2(F.nx, F.nz) } : null;
+}
+//: That dining room itself: {F, plan, kitchen, floor}, or null.
+export function diningBehind(R, place, door) {
   if (!place?.ring?.length || !place.shops?.length || !door?.lamps) return null;
   const own = new Set(place.shops.map((s) => `shop:${s}`)), cooks = storesAt(R, [`use:${place.use || "residential"}`, ...own]).map((st) => st.kind).filter((k) => hasKitchen(R, k));
   const kitchen = cooks.find((k) => (R.stores.kinds[k].at || []).some((a) => own.has(a))) || cooks[0], F = kitchen && frameOfRoom(place, door);
-  if (!F) return null;
-  const plan = planRestaurant({ width: Math.max(0.5, F.width - 0.06), depth: Math.max(0.5, F.depth - 0.03), doorX: F.doorX }, restaurantService(R, kitchen)), f = plan.fixtures.find((q) => q.role === "counter");
-  // (Its till stands a quarter along it: restaurant-scene.mjs "Checkout".)
-  return f ? { ...outOf(F, f.x + f.w * 0.26 - Math.min(BESIDE_M, f.w * 0.26), f.z + f.d / 2 + BEHIND_M), yaw: Math.atan2(F.nx, F.nz) } : null;
+  return F ? { F, kitchen, floor: door.y, plan: planRestaurant({ width: Math.max(0.5, F.width - 0.06), depth: Math.max(0.5, F.depth - 0.03), doorX: F.doorX }, restaurantService(R, kitchen)) } : null;
 }
 //: Where the exported room is lit from (shop_rooms.mjs shopRoom ``lights``).
 const LAMP_M = 0.5;
@@ -158,6 +161,7 @@ export class ShopRoom {
     if (this.now) await this.leave();
     const place = this.place(String(id)), P = this.play;
     const room = place && roomBehind(this.R, place, door), counter = place && !room && counterBehind(this.R, place, door);
+    if (place) P.asks?.roomIn(place, room, door);
     if (counter) this.counters.set(String(place.id), counter);
     if (place && door && Number.isFinite(door.nx)) P.crime?.work.door(place.id, door);
     if (!room) return { ok: false, error: "nothing is sold here" };

@@ -141,6 +141,11 @@ public:
     /** Turned to a way at once (carried over a sill: KerbsideGlass.h). */
     void FaceNow(float Yaw) { Heading = Yaw; SetActorRotation(FRotator(0.f, Yaw, 0.f)); }
     bool IsHeldFast() const { return bHeldFast; }
+    /** Sat down: your feet at ``Feet`` before the seat, facing ``Yaw``, ``RaiseCm`` up for a stool, in the captured pose. A move key gets
+     *  you up again where you stood (the page's sitAt and standUp, view.mjs). */
+    void SitAt(const FVector& Feet, float Yaw, float RaiseCm);
+    void GetUp();
+    bool IsSat() const { return bSat; }
     /** In a game of basketball (KerbsideHoops.h): your body, place and view are the game's till it is over. */
     void PlayBall(bool bOn, TSubclassOf<class UAnimInstance> Moves);
     void StandAtBall(const FVector& Feet, float BodyYaw, float Scale);
@@ -161,6 +166,8 @@ public:
     void HoldAct(FName Act);
     /** Which entry a player gets: -KerbsideCharacter=<name or index> if given, else at random. */
     static int32 PickCharacter(const TArray<FString>& Names, int32 Count, const FString& Asked, int32 Roll);
+    /** Whether a body of the roster has the captured moves (the app's own people; a MetaHuman has none). Pure. */
+    static bool HasMoves(const FSoftObjectPath& Body);
     /** F: through the eyes, or behind (the app's F). The walker starts behind, as the app does. */
     UFUNCTION(BlueprintCallable, Category="Kerbside|Character") void ToggleView();
     UFUNCTION(BlueprintCallable, Category="Kerbside|Character") bool IsFirstPerson() const;
@@ -248,6 +255,13 @@ private:
     FVector2D HeldAt = FVector2D::ZeroVector;
     float HeldYaw = 0.f, HeldZ = 0.f;
     void BeHeld(float DeltaSeconds);
+    void SitOn(float DeltaSeconds);
+    /** The seat let go of, wherever you are. */
+    void EndSit();
+    /** Where you stood to sit, the seat, for how long, and whether every move key has been let go of since. */
+    FVector SatFrom = FVector::ZeroVector, SatAt = FVector::ZeroVector;
+    float SatYaw = 0.f, SatFor = 0.f, EyesWere = 0.f;
+    bool bSat = false, bKeysUp = false;
     float BaseGroundFriction = 8.f;
     float BaseBraking = 2048.f;
     float ForwardHeld = 0.f, RightHeld = 0.f;
@@ -279,6 +293,10 @@ private:
     struct FTourStop { FString Name; FVector2D At = FVector2D::ZeroVector; float Yaw = 0.f, Pitch = -8.f, Arm = 342.f, Seconds = 8.f, Walk = 0.f, Enter = -1.f, Height = 0.f; bool bEntered = false, bStay = false; TArray<FString> Before; };
     /** Your own body and all that is worn on it, not drawn to you (through the eyes; the view come in to the shoulder). */
     void HideOwnBody(bool bHide);
+    /** In first person: the body seen, but for its head, while a move of its own is played. */
+    void ShowOwnAct(bool bShow);
+    bool bOwnAct = false;
+    double OwnActUntil = 0.0;
     void LoadTour(const FString& File);
     /**
      * -KerbsideNext=<dir>: with its pictures taken the game stays open for the next tour (tools/dev/open_game.mjs): it
@@ -323,13 +341,14 @@ public:
     void AddButton(const FBox2D& At, const FString& Act, const FString& Id);
     /** Whether the pointer is out and over a place. */
     bool Over(const FBox2D& At) const;
+    FVector2D PointerAt() const { return Pointer; }
     /** The button on top at a place, or null. Pure. */
     static const FButton* ButtonAt(const TArray<FButton>& Among, const FVector2D& Where);
     /** (For a tour: a click at a share of the screen, or on the button of an id.) */
     void ClickOn(const TArray<FString>& Where);
-    /** The app's key table (src/smc/city/ACTIONS.md) as far as Unreal plays it. */
-    static TArray<FString> ControlLines();
 private:
+    /** The help card: KerbsideKeys.h, by what you are doing. */
+    void DrawControls();
     void ReadPointer();
     void Click();
     TArray<FButton> Buttons;

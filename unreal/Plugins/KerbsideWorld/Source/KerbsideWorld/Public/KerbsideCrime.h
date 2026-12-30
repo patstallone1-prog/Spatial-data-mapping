@@ -38,6 +38,8 @@ public:
 
     /** A door's name to the sidecar: its building and where it is. */
     static FString DoorId(const FKerbsideDoor& Door);
+    /** Your own home's door, or one you have been let into. */
+    bool IsLetIn(const FKerbsideDoor& Door) const;
     /** Someone else's street door, not let into yet. */
     bool IsLocked(const FKerbsideDoor& Door, bool bShut = false) const;
 

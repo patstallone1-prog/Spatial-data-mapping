@@ -97,9 +97,10 @@ test("at a fence there is somebody to sell to: one of the city's own, the same o
     assert.equal(c.play.shownPeople.filter((q) => q.id === k.person.id).length, 1, "and nowhere else"); c.to(d.x + 400, d.z); await c.step(2); assert.equal(c.rob().keeper, null);
   } finally { fences[2] = had; }
 });
-test("a hearing that is open is said for some seconds, and never with a weapon in your hand", async () => {
-  const c = city(); c.play.cases = () => [{ id: "k1", name: "The People v. Sam" }]; const S = () => c.play.snapshot().line?.name === "Summons";
-  await c.step(3); assert.equal(S(), false, "a crowbar in the hand"); c.p.hands = null; await c.step(3); assert.equal(S(), true); await c.step(90); assert.equal(S(), false); await c.step(200); assert.equal(S(), false);
+test("a day in court is asked about once, in the pop-up, and never with a weapon in your hand", async () => {
+  const c = city(), o = c.w.offence(c.p, "battery", { npc: { id: "n1", name: "Bo" } }); assert.ok(c.w.submit("me", "police_stop", { offences: [o.id], outcome: "arrest" }).court); c.p.hands = "crowbar"; const S = () => c.play.choices.is("law");
+  await c.step(25); assert.equal(S(), false, "a crowbar in the hand"); c.p.hands = null; await c.step(25); assert.equal(S(), true);
+  await c.play.act({ act: "choose", id: "leave", n: c.play.choices.snapshot().n }); await c.step(200); assert.equal(S(), false, "Later is Later: it stays on the phone (legal.mjs)");
 });
 test("a chase keeps the clock's time on a busy machine: steps half a second apart are half a second of it", async () => {
   const c = city("pistol"); await c.step(2); c.play.police.wanted({ offence: "o1", crime: "robbery", severity: 5 }, { x: c.play.at.x, z: c.play.at.z }); const S = c.play.police.chase, t0 = S.t, ms0 = c.at.ms; assert.ok(S.on);

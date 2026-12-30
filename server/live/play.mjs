@@ -11,6 +11,8 @@
 //            what you are doing while someone else has hold of you; ``n`` counts the placings
 //   phone    what is on its screen (phone.mjs phoneOf), or null while it is put away
 //   health   0-100;  notes [{n, text}];  line {name, text, me};  hints [{id, word}];  caption (court)
+//   choice   {n, id, title, lines, options: [{id, word, sub, off}], leave} -- the one pop-up (choices.mjs), or null
+//   asks     {uses, sit, basket} -- what a click does something with, where you sit, what is not paid for (asks.mjs)
 //   moment   {n, kind: "fatal"|"arrested"|"card", title, lines, choices} -- a card over everything
 //   boxes    doors, the stretcher, light bars (boxes.mjs);  court {x, y, z} -- the building, when in it
 //   sounds   {steady: [...], once: [...]} with the gain each is played at (sound-levels.mjs)
@@ -19,6 +21,7 @@
 // And what the player does comes in by ``act``: pick (a hint or a card's choice), punch, a car taken
 // or left, a door used, a bus or taxi ridden, the phone taken out and pressed (phone.mjs), someone clicked on.
 import { Tiring } from "./tiring.mjs";
+import { LiveAsks } from "./asks.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,21 +38,30 @@ import { choose, gainOf, levelAt, notchesOf } from "../../docs/city/sound-levels
 import { COMMAND_SOUND, Soundscape } from "../../docs/city/soundscape.mjs";
 import { clipFor } from "../../docs/city/clips.mjs";
 import { createTalkBar } from "../../docs/city/talk-bar.mjs";
+import { UNASKED } from "../../docs/city/street-manners.mjs";
+import { playerSex } from "./voices.mjs";
 import { LiveCounter } from "./play-counter.mjs";
-import { LiveTalk } from "./play-talk.mjs";
+import { LiveTalk, whoIsNear } from "./play-talk.mjs";
 import { onTheirWay } from "../../docs/city/npc-favours.mjs";
 import { temperamentOf } from "../../docs/city/temperament.mjs";
 import { THREE, boxesOf } from "./boxes.mjs";
-import { phoneOf, press, routesTo } from "./phone.mjs";
+import { OwnCars } from "./own-cars.mjs";
+import { phoneOf, press, routesTo, typed } from "./phone.mjs";
+import { Guide } from "./phone-maps.mjs";
 import { ShopRoom, modelled } from "./shop-room.mjs";
 import { bus } from "../../docs/city/crime.mjs";
+import { MISS, swing } from "./play-blows.mjs";
 import { LiveCrime } from "./play-crime.mjs";
+import { Choices } from "./choices.mjs";
+import { LiveLegal, lawPress } from "./legal.mjs";
 
 const HERE = fileURLToPath(new URL("../../docs/city/", import.meta.url));
 const MPH = 2.23694, round = (v, k = 100) => Math.round(v * k) / k + 0;
 //: Kept in the list this long after they were made (ms), so a snapshot missed loses nothing; how
 //: many people and cars a step of the law looks at; how near someone must be to be punched (m).
 //: (Picked in a talk, the one you are talking with is hit from as far off as people stand to talk: a step in with the blow.)
+//: A page of the phone is told whole for so long after it has changed (ms).
+const PHONE_WHOLE_MS = 1000;
 export const KEEP_MS = 1500, NOTE_MS = 9000, PUNCH_M = 1.35, TALK_PUNCH_M = 2.2;
 //: Words are played this much over what they come to beside the street's sounds, so that they are made out; how far off they
 //: are heard is as it was (docs/163).
@@ -62,7 +74,6 @@ export const COURT_DOWN_M = 70;
 //: How long someone who ran or stood still has to walk back to where their day has them.
 const BACK_MS = 40_000;
 //: How long a hearing that has opened is said on the screen.
-const SUMMONS_MS = 8000;
 const DOWN_MS = 14_000, GONE_MS = 30 * 60_000;
 //: Two of the city's own hurting each other: taken to the books at most this often, and only hard ones.
 const CITY_CRASH = { every_ms: 60_000, speed_ms: 9 };
@@ -93,16 +104,16 @@ export function lampsRound(live) {
 export class LivePlay {
   //: ``live``: the city (sim.mjs LiveCity); ``send(command, args)`` → what the world answered, flat
   //: ({ok, error, ...}); ``self()``: the player's own record (null: no economy); ``home()``: where you
-  //: are let out; ``cases()``: your hearings open now [{id, name}].
-  constructor({ R, live, send, self = () => null, home = () => null, cases = () => [], world = () => null, shops = () => [], voices = null, random = Math.random, now = () => Date.now(), read = (f) => readFileSync(resolve(HERE, f), "utf8"), log = () => {} }) {
-    Object.assign(this, { R, live, voices, self, home, cases, world, shops, screen: null, phone: null, volume: VOLUME, random, now, log, read });
+  //: are let out (your cases are read from ``world()`` and ``self()``: legal.mjs).
+  constructor({ R, live, send, self = () => null, home = () => null, world = () => null, shops = () => [], voices = null, listings = () => [], random = Math.random, now = () => Date.now(), read = (f) => readFileSync(resolve(HERE, f), "utf8"), log = () => {} }) {
+    Object.assign(this, { R, live, voices, self, home, world, shops, listings, screen: null, phone: null, volume: VOLUME, random, now, log, read });
     this.group = new THREE.Group(); this.t0 = performance.now();
     this.car = { active: false, x: 0, z: 0, yaw: 0, speed: 0, plate: null, model: "sedan", vehicle: null };
     this.at = { x: live.player.x, z: live.player.z, y: live.player.y ?? 0, yaw: live.player.yaw };
     this.hold = null; this.pose = null; this.hidden = false; this.place = null; this.placed = 0; this.trust = 0;
     this.n = 0; this.swung = 0; this.notes = []; this.moment = null; this.talk = { line: null, hints: [], ringing: null }; this.court = null; this.caption = null;
     this.once = []; this.says = []; this.playing = new Set(); this.follow = new Map(); this.exhibit = null;
-    this.downs = new Map(); this.gone = new Map(); this.wrecks = new Map(); this.reacting = new Map(); this.lastHit = 0; this.lastCityCrash = -Infinity; this.lastCam = new Map(); this.offered = new Map(); this.diedSeen = null;
+    this.downs = new Map(); this.gone = new Map(); this.wrecks = new Map(); this.reacting = new Map(); this.lastHit = 0; this.lastCityCrash = -Infinity; this.lastCam = new Map(); this.diedSeen = null;
     this.people = []; this.entries = new Map(); this.room = null; this.unread = 0; this.met = 0;
     this.noises = []; this.sounds = new Soundscape({ random });
     { const hear = this.sounds.hear.bind(this.sounds), N = R.law.senses.noise.sounds; this.sounds.hear = (kind, at = null, more = {}) => { if (N[kind]) this.noise(kind, at || this.focus()); this.toldOf(kind, at); return hear(kind, at, more); }; } this.heard = { steady: [], once: [] };
@@ -116,11 +127,15 @@ export class LivePlay {
       if (r.ok && command === "drop") this.bar?.did("drop", this.focus());
       return r;
     };
+    //: Your own cars at the kerb, and the way you have asked the phone to show.
+    this.cars = new OwnCars(this); this.guide = new Guide(this);
     this.tiring = new Tiring(R, { send: (...a) => this.send(...a), self: () => this.self() });
+    this.choices = new Choices(this); this.legal = new LiveLegal(this);
     this.makePolice(); this.makeScenes(); this.makeCourt(); this.makeTalk(); this.crime = new LiveCrime(this); this.talks = new LiveTalk(this); this.counter = new LiveCounter(this);
     //: The shop you are in, the bag on your arm and what you have on (shop-room.mjs).
     const pieces = modelled();
     this.shopping = new ShopRoom({ R, play: this, place: (id) => live.roster.places.get(id) || null, near: () => [...live.roster.places.values()].filter((q) => Math.hypot(q.x - this.at.x, q.z - this.at.z) < 60), wears: (id) => pieces.has(id), log });
+    this.asks = new LiveAsks(this);
   }
 
   // ---- what every part asks of a page --------------------------------------------------------------
@@ -134,7 +149,8 @@ export class LivePlay {
   }
   //: You, put somewhere: walked there a step at a time while you are held, or set down (``jump``).
   put(x, y, z, yaw = null) {
-    const far = Math.hypot(x - this.at.x, z - this.at.z);
+    // (Up out of the courtroom, or down into it, is a jump too, wherever in it you stand.)
+    const far = this.court && Math.abs((y ?? 0) - (this.at.y ?? 0)) > 20 ? 99 : Math.hypot(x - this.at.x, z - this.at.z);
     Object.assign(this.at, { x, z, y }); if (yaw !== null && yaw !== undefined) this.at.yaw = yaw;
     if (far > 4) this.placed += 1;
     // (Unreal's own word of where you are is not taken again until it has caught up with this.)
@@ -321,16 +337,17 @@ export class LivePlay {
     else if (kind === "horn" && at && T - (this.honked ?? -Infinity) > 90_000) { this.honked = T; bar.did("honk", at); }
   }
   makeTalk() {
-    const { live, R, voices } = this;
+    const { live, R, voices } = this; this.ahead = new Map(); this.walkingOn = new Map();
     const file = (name) => { try { return JSON.parse(this.read(name)); } catch { return null; } };
     const load = async (name) => (name === "npc-voices.json" && voices ? voices.over(file(name), file) : file(name));
     const wet = () => (this.weather?.rain ? "rain" : (this.weather?.fog || 0) > 0.25 ? "fog" : "clear");
     const who = (e) => { const q = e?.person; if (!q) return null; const t = temperamentOf(q); return { id: q.id ?? e.id, name: q.name || "Someone", sex: q.sex || null, age: q.age, role: "resident", job: q.role || null, tone: ["reserved", "warm", "direct", "expressive"][hash32(String(q.id), "tone-family") % 4], mood: t.temper > 0.72 ? "cross" : t.temper < 0.3 ? "chatty" : "calm", standing: "stranger" }; };
     this.whoOf = (e) => { const w = who(e); return w && { ...w, ...this.talks.who(e) }; };
-    this.bar = createTalkBar({ h: null, base: "http://localhost/city/", load, meta: (pack) => voices?.meta(pack), show: (s) => { this.talk = s; }, me: () => this.focus(), yaw: () => this.at.yaw, speed: () => (this.car.active ? 9 : live.player.speed || 0), people: () => [...this.people, ...this.talks.entries(), ...this.counter.entries()], converse: (w, e, c) => this.talks.converse(w, c) || this.counter.converse(w, c, e),
+    this.bar = createTalkBar({ h: null, base: "http://localhost/city/", load, meta: (pack) => voices?.meta(pack), show: (s) => { const gain = (n) => [...this.ahead.values()].find((q) => q.n === n)?.gain ?? 0.2; this.talk = { ...s, hints: s.hints.map((h) => (h.n ? { ...h, gain: gain(h.n) } : h)) }; }, me: () => this.focus(), yaw: () => this.at.yaw, speed: () => (this.car.active ? 9 : live.player.speed || 0), people: () => [...this.people, ...this.talks.entries(), ...this.counter.entries()], converse: (w, e, c) => this.talks.converse(w, c) || this.counter.converse(w, c, e),
       can: (deed, w, e) => this.can(deed, w, e), deed: (deed, w, e) => this.deed(deed, w, e), fallout: (f, w, e) => this.fallout(f, w, e), setting: () => this.setting(),
-      sound: () => ({ on: true, say: (o) => this.sayClip(o) }), weather: wet, hour: () => this.hour ?? 12, personOf: (e) => this.whoOf(e), self: () => ({ id: "!you", sex: this.sex || "male", age: 30 }),
-      talkTo: (w) => { this.talking = { id: w.id, until: this.now() + 60_000 }; }, letGo: (id) => { if (this.talking?.id === id) this.talking = null; },
+      unasked: UNASKED.unreal, mayStart: () => this.mayStart(), facing: () => whoIsNear(this)?.e || null,
+      sound: () => ({ on: true, say: (o) => this.sayClip(o), ahead: (o) => this.fetchAhead(o) }), weather: wet, hour: () => this.hour ?? 12, personOf: (e) => this.whoOf(e), self: () => this.you(),
+      talkTo: (w) => this.holdFor(w.id), letGo: (id) => this.letGo(id),
       askFavour: async (w, kind, { offer = 0, thing = null } = {}) => {
         if (w.face) return this.talks.deal(kind, thing);
         const e = this.entries.get(w.id), person = e?.person; let on = { kind: "idle", spare: 60 };
@@ -340,17 +357,67 @@ export class LivePlay {
         return r;
       },
       fmt: (x) => R.fmt(x), onPhone: (e) => this.onPhone(e), street: () => this.manner(), driver: (v) => { const id = v.vehicle?.owner, p = id && live.roster.people.get(id); return p ? { id, person: p, x: v.x, z: v.z, yaw: v.yaw } : null; }, kindAt: (e) => this.placeKind(e), ring: (on) => { if (on) this.sounds.hear("phone_buzz"); }, onCall: () => {},
-      free: () => !(!this.bar?.talkingTo && this.crime?.work.taken()) && !this.moment && (!this.car.active || this.talks.atWindow()) && !this.riding && !this.courtroom.active && !this.police.locked && !this.crime?.busyWith() && !(live.player.speed > 1.5),
+      free: () => !(!this.bar?.talkingTo && this.crime?.work.taken()) && !this.moment && (!this.car.active || this.talks.atWindow()) && !this.riding && !this.courtroom.active && !this.police.locked && !this.crime?.busyWith() && (Boolean(this.bar?.talkingTo) || !(live.player.speed > 1.5)),
       callers: () => { const p = this.self(); return (p && this.world()?.callersFor?.(p.id)) || []; },
       caller: (kind) => { const name = { boss: "Work", lawyer: "Your lawyer" }[kind] || "Unknown number"; return { id: `call:${kind}`, name, sex: hash32(kind) % 2 ? "female" : "male", age: 42, tone: ["warm", "direct", "expressive"][hash32(kind) % 3], role: "resident" }; } });
   }
-  //: A recorded line to be played: Unreal asks for it by its line and voice (serve.mjs /voice).
-  sayClip({ key, url, offset, length, at, db = 67, rate = 1, onstart }) {
-    this.n += 1; const t0 = performance.now(), pack = String(url).split("/").pop().replace(/\.[a-z0-9]+$/, "");
-    const one = { n: this.n, key: String(key), pack, offset: round(offset, 1000), length: round(length, 1000), x: at?.x ?? this.at.x, z: at?.z ?? this.at.z, db, rate, t: this.now() };
-    this.says.push(one); if (this.says.length > 12) this.says.shift();
-    onstart?.();
-    return { time: () => (performance.now() - t0) / 1000, move: (x, z) => { one.x = x; one.z = z; }, stop: () => { one.stop = true; } };
+  //: You, as somebody who speaks: the one voice of the body you wear (voices.mjs PLAYERS), the same every time.
+  you() { return { id: "!you", sex: this.sex || "male", age: 30 }; }
+  wear({ sex, character }) {
+    const is = playerSex({ sex, character }); if (!is) { this.log(`kerbside voices: whose voice has ${character || "nobody"}? (voices.mjs PLAYERS)`); return { ok: false, error: "nobody known by that name" }; }
+    if (is !== this.sex) this.ahead.clear();          // (what was fetched for the one before you is not theirs)
+    this.sex = is; return { ok: true, sex: is };
+  }
+  //: Whether anybody may start on you unasked (street-manners.mjs UNASKED says how often): not over a pop-up, a shop, a
+  //: call or the phone, nor while you are at something.
+  mayStart() {
+    const C = this.crime, v = this.counter?.visit;
+    return !(this.screen || this.choices?.open || this.moment || this.hold || this.room || this.riding || this.car.active || this.courtroom.active || this.summons || C?.bar || C?.work.taken() || C?.busyWith() || (v && this.now() - v.last < 4000));
+  }
+  //: Somebody you are talking with stands still for it, where they were when it began (not where their day has got to: they
+  //: were set down there at each answer, out of reach, and the talk was over with nothing more said, 29 December 2026).
+  holdFor(id) {
+    const until = this.now() + 60_000, r = this.reacting.get(id); if (this.talking?.id === id) { this.talking.until = until; return; }
+    if (this.talking) this.letGo(this.talking.id);
+    this.talking = { id, until, ...(r?.kind === "back" ? { x: r.x, z: r.z } : {}) }; if (r?.kind === "back") this.reacting.delete(id);
+    const w = this.walkingOn.get(id); if (w) { Object.assign(this.talking, { x: w.x, z: w.z, q: w.q, day: w.to }); this.walkingOn.delete(id); }
+  }
+  //: Then on with their day, on foot from where they stood.
+  letGo(id) {
+    const t = this.talking; if (t?.id !== id) return; this.talking = null; if (!Number.isFinite(t.x)) return;
+    if (t.gone) this.walkingOn.set(id, { q: t.q, x: t.x, z: t.z, to: t.day, until: this.now() + 20_000 });
+    else if (!this.reacting.has(id)) this.reacting.set(id, { kind: "back", pace: 1.6, act: null, x: t.x, z: t.z, t: this.now(), until: this.now() + BACK_MS });
+  }
+  //: Someone their day has taken indoors meanwhile is still here while you talk, and walks to that door after.
+  stillHere(list, dt) {
+    const t = this.talking, there = (id) => list.some((q) => q.id === id);
+    // (Not one who lies hurt, who is an officer after you, or who stands at a counter: they are drawn by those.)
+    const drawn = (id) => this.downs.has(id) || this.gone.has(id) || this.police.hidden(id) || [...this.talks.entries(), ...this.counter.entries()].some((q) => q.id === id);
+    if (t?.q && (t.gone = !there(t.id) && !drawn(t.id))) list.push({ ...t.q, act: null, moving: false });
+    for (const [id, w] of this.walkingOn) {
+      const dx = w.to.x - w.x, dz = w.to.z - w.z, L = Math.hypot(dx, dz);
+      if (there(id) || drawn(id) || L < 0.4 || this.now() > w.until) { this.walkingOn.delete(id); continue; }
+      const s = this.stepRound(w, dx / L, dz / L, Math.min(L, 1.4 * dt)); list.push({ ...w.q, x: w.x, z: w.z, yaw: Math.atan2(-s.x, -s.z), moving: true, speed: 1.4, act: null, activity: "walking" });
+    }
+  }
+  //: A recorded line to be played: Unreal asks for it by its number (serve.mjs /voice). It is told of it once the recording
+  //: is open, so that the words and the voice come together; ``fetchAhead`` gives the number, and opens it, before it is said.
+  clipKey({ url, offset, rate = 1 }) { const pack = String(url).split("/").pop().replace(/\.[a-z0-9]+$/, ""); return { pack, key: `${pack}|${round(offset, 1000)}|${round(rate, 1000)}` }; }
+  fetchAhead({ url, offset, length, rate = 1, db = 67, at }) {
+    const { pack, key } = this.clipKey({ url, offset, rate }), had = this.ahead.get(key); if (had) { had.t = this.now(); return had.n; }
+    this.n += 1; this.ahead.set(key, { n: this.n, pack, offset: round(offset, 1000), length: round(length, 1000), rate, t: this.now(), gain: this.gainAt(db, at || this.at) });
+    if (this.ahead.size > 24) this.ahead.delete(this.ahead.keys().next().value);
+    this.voices?.loading?.(pack); return this.n;
+  }
+  gainAt(db, at) { return round(Math.min(1, SPEECH_OVER * gainOf(notchesOf(levelAt(db, Math.hypot(at.x - this.at.x, at.z - this.at.z)), this.volume))), 1000); }
+  sayClip({ key, url, offset, length, at, db = 67, rate = 1, onstart, onfail, wanted }) {
+    const { pack, key: clip } = this.clipKey({ url, offset, rate }), had = this.ahead.get(clip); this.ahead.delete(clip); const mine = key === "!you" ? this.saidAlready : null; if (mine) this.saidAlready = null; if (!had) this.n += 1;
+    // (``mine``: Unreal said it as you pressed, by the number it was offered with.)
+    const one = { n: mine || (had?.n ?? this.n), key: String(key), pack, offset: round(offset, 1000), length: round(length, 1000), x: at?.x ?? this.at.x, z: at?.z ?? this.at.z, db, rate, t: this.now(), fail: onfail }; let t0 = null;
+    const go = () => { if (one.stop || (wanted && !wanted())) return; one.t = this.now(); t0 = performance.now(); this.says.push(one); if (this.says.length > 24) this.says.shift(); onstart?.(); };
+    const wait = this.voices?.loading?.(pack);
+    if (wait) wait.then((ok) => (ok ? go() : onfail?.())); else go();
+    return { time: () => (t0 === null ? 0 : (performance.now() - t0) / 1000), move: (x, z) => { one.x = x; one.z = z; }, stop: () => { one.stop = true; } };
   }
 
   // ---- cards over everything -----------------------------------------------------------------------
@@ -358,47 +425,62 @@ export class LivePlay {
 
   // ---- what the player does ------------------------------------------------------------------------
   async act(body) {
+    this.saidAlready = body.act === "pick" && Number(body.said) || null;          // (your line, said by Unreal at the press: sayClip)
     switch (body.act) {
       case "pick": return this.pick(String(body.id));
-      case "punch": return this.punch();
+      case "choose": return this.choices.choose(String(body.id), body.n);
+      case "punch": return swing(this);
       case "car": return this.takeCar(body);
-      case "out": this.car.vehicle = null; this.car.plate = null; return { ok: true };
+      case "out": { const was = this.car.vehicle; this.car.vehicle = null; this.car.plate = null; if (was) await this.cars.leave(was); return { ok: true }; }
       case "ride": return this.ride(body);
       case "hear": { const at = Number.isFinite(body.x) ? { x: body.x, z: body.z } : null; return { ok: this.sounds.hear(String(body.kind), at) }; }
-      case "self": this.sex = body.sex === "female" ? "female" : "male"; return { ok: true };
-      // The phone, taken out to its home screen or put away; and what is pressed on it.
-      case "phone": this.screen = (body.open ?? !this.screen) ? { app: "home", zoom: this.screen?.zoom, to: this.screen?.to ?? this.goal ?? null } : null; this.phoneAt = -Infinity; this.readPhone(); return { ok: true, page: this.screen?.app || null };
-      case "press": return this.press(String(body.id));
+      case "self": return this.wear(body);
+      // The phone, taken out to its home screen or put away; what is pressed on it, and what is typed. Each is answered with
+      // the page as it then is, and with ``n``, the number Unreal gave the press: an older page told after it is not taken.
+      case "phone": if (body.again) { this.phoneSince = -Infinity; return this.phoneSaid({ ok: true }); } this.screen = (body.open ?? !this.screen) ? { app: "home", zoom: this.screen?.zoom, n: body.n } : null; this.phoneAt = -Infinity; this.readPhone(); return this.phoneSaid({ ok: true, page: this.screen?.app || null });
+      // (Unreal keeps three left cars: one of your own is drawn with the street again, where you left it.)
+      case "towed": if (this.cars.has(String(body.id))) this.taken?.delete(String(body.id)); return { ok: true };
+      case "press": { const r = await this.press(String(body.id), Number(body.n) || 0); return this.phoneSaid(r); }
+      case "type": if (!this.screen) return { ok: false, error: "the phone is away" }; this.screen = { ...typed(this.screen, body.text, body.on !== false), n: Number(body.n) || 0 }; this.phoneAt = -Infinity; this.readPhone(); return this.phoneSaid({ ok: true });
       case "talk": return this.speakTo(String(body.id));
       case "room": this.room = typeof body.room === "string" && body.room ? body.room : null; return { ok: true };
-      default: if (/^(shop_|wear$)/.test(body.act)) return this.shopping.act(body); return (await this.crime.act(body)) || { ok: false, error: "no such act" };
+      default: if (/^(shop_|wear$)/.test(body.act)) return this.shopping.act(body); return (await this.asks.act(body)) || (await this.crime.act(body)) || { ok: false, error: "no such act" };
     }
   }
   //: Clicked on, in the street: they speak now, if they are near enough to hear you.
-  speakTo(id) {
-    const e = this.people.find((q) => q.id === id) || [...this.talks.entries(), ...this.counter.entries()].find((q) => q.id === id);
+  whoCalled(id) { return this.people.find((q) => q.id === id) || [...this.talks.entries(), ...this.counter.entries()].find((q) => q.id === id) || null; }
+  speakTo(id, first = null) {
+    const e = this.whoCalled(id);
     if (!e || e.down || e.extra || !e.person) return { ok: false, error: "nobody there to talk to" };
     if (this.crime.work.busyHands()) return { ok: false, error: "your hands are busy" };
     if (Math.hypot(e.x - this.at.x, e.z - this.at.z) > 4.4) { this.notify("Go a little nearer to talk."); return { ok: false, error: "too far" }; }
-    return { ok: Boolean(this.bar.start(e)) };
+    return { ok: Boolean(this.bar.start(e, null, first)) };
   }
-  async press(id) {
-    if (!this.screen) return { ok: false, error: "the phone is away" };
-    if (/^(text|choice)[|]/.test(id)) return this.pick(id);
-    const did = press(this.screen, id, this.phoneWorld());
-    if (!did) return { ok: false, error: "nothing there" };
-    this.screen = did.s; this.goal = did.s ? did.s.to || null : this.goal; this.phoneAt = -Infinity;
-    if (did.volume) this.volume = Math.min(VOLUME_MOST, Math.max(0, this.volume + did.volume));
-    let out = { ok: true };
-    if (did.send) { out = await this.send(...did.send); this.notify(out.ok ? did.said : out.error); if (this.fresh) await this.fresh(); }
+  //: Pressed on the phone: what it does, and in ``said`` or ``error`` what the phone tells you of it.
+  async press(id, n = 0) {
+    if (!this.screen) return { ok: false, error: "The phone is away." };
+    if (n) this.screen.n = n;
+    if (/^(text|choice)[|]/.test(id)) { const r = await this.pick(id); if (this.fresh) await this.fresh(); this.phoneKeep = {}; this.phoneAt = -Infinity; this.readPhone(); return { ...r, ...(r.ok ? { said: "Sent." } : {}) }; }
+    const was = this.screen, did = press(was, id, this.phoneWorld());
+    if (!did) return { ok: false, error: "That does nothing just now." };
+    let out = did.error ? { ok: false, error: did.error } : { ok: true, said: did.said };
+    if (did.volume) { this.volume = Math.min(VOLUME_MOST, Math.max(0, this.volume + did.volume)); out.said = `Volume ${this.volume} of ${VOLUME_MOST}`; }
+    if (did.guide !== undefined) { if (did.guide) this.guide.start(did.guide); else this.guide.stop(); }
+    if (did.send || did.run) {
+      try { const r = did.run ? await did.run(this) : await this.send(...did.send); out = r?.ok ? { ok: true, said: r.said || did.said || "Done.", away: Boolean(r.going) } : { ok: false, error: r?.error || "That did not work." }; } catch (error) { this.log(`kerbside phone: ${id}: ${error.message}`); out = { ok: false, error: "That did not work. Try again." }; }
+      if (this.fresh) await this.fresh();
+      this.phoneKeep = {};
+    }
+    // (Not done: the page you were on, with the reason over it.)
+    if (this.screen) { const next = out.ok ? did.s : did.s && !did.send && !did.run ? did.s : { ...was, sure: undefined }; this.screen = next && !out.away ? { ...next, n: Math.max(n, was.n || 0) } : null; }
+    if (!this.screen && (out.error || out.said)) this.notify(out.error || out.said);
     this.phoneAt = -Infinity; this.readPhone();
     return out;
   }
   async pick(id) {
     const m = this.moment;
     if (m) { const c = m.choices.find((q) => q.id === id); if (!c) return { ok: false, error: "not on the card" }; this.moment = null; await c.run?.(); return { ok: true }; }
-    if (id.startsWith("court:")) { await this.goToCourt(id.slice(6)); return { ok: true }; }
-    if (id === "later") { for (const c of this.cases()) this.offered.set(c.id, this.now() - SUMMONS_MS); return { ok: true }; }
+    if (id.startsWith("law|")) return lawPress(this, id);
     // A message, answered with one of the words under it (phone.mjs).
     const [kind, ...rest] = id.split("|");
     if (kind === "text" || kind === "choice") {
@@ -467,7 +549,7 @@ export class LivePlay {
     return m ? { set: "medic", who: { ...m.person, id: m.person?.id || m.id }, at: m } : null;
   }
   witnesses(x, z, but = null) { return Math.min(5, this.people.filter((q) => q.id !== but && !q.down && seesIt(this.R, q, { x, z }, { range_m: this.R.damage.witness_reach_m, blocked: (...a) => this.sight(...a) })).length); }
-  //: X, empty-handed: whoever is in front of you, within reach. The blow lands as the fist gets there.
+  //: X (play-blows.mjs swing): whoever is in front of you, within reach. The blow lands as the fist gets there.
   async punch(them = null) {
     if (this.hold || this.car.active || this.courtroom.active) return { ok: false, error: "not now" };
     const at = this.at, fx = -Math.sin(at.yaw), fz = -Math.cos(at.yaw);
@@ -476,7 +558,7 @@ export class LivePlay {
       const dx = q.x - at.x, dz = q.z - at.z, d = Math.hypot(dx, dz);
       if (d < bd && !q.down && (dx * fx + dz * fz) / Math.max(d, 0.01) > 0.5) { best = q; bd = d; }
     }
-    if (!best) { this.bar.did("swing", at); return { ok: true, missed: true }; }
+    if (!best) { this.sounds.hear(MISS, at, { db: -4 }); this.bar.did("swing", at); return { ok: true, missed: true }; }
     const q = best, L = Math.max(bd, 0.05), dx = (q.x - at.x) / L, dz = (q.z - at.z) / L;
     await new Promise((r) => setTimeout(r, 260));
     this.sounds.hear("punch", q);
@@ -500,8 +582,11 @@ export class LivePlay {
   async takeCar({ id, again = false }) {
     // (One you have had already, where you left it: its window is broken and its owner told.)
     const had = again && this.had?.get(id);
-    if (had) { Object.assign(this.car, { ...had, vehicle: id, active: true }); return { ok: true, model: had.model, plate: had.plate }; }
+    if (had) { if (this.cars.has(id)) await this.cars.drive(id); Object.assign(this.car, { ...had, vehicle: id, active: true }); return { ok: true, model: had.model, plate: had.plate }; }
     if (this.talks.sold.has(id)) { this.notify("That one is sold."); return { ok: false, error: "that one is sold" }; }
+    // (Your own, at the kerb: the books' word that you have taken it, and nothing broken.)
+    const mine = this.cars.has(id) ? this.cars.read().find((q) => q.id === id) : null;
+    if (mine) { const r = await this.cars.drive(id); Object.assign(this.car, { vehicle: id, plate: mine.plate, model: mine.model, active: true, x: mine.x, z: mine.z, yaw: mine.yaw }); (this.taken ||= new Set()).add(id); (this.had ||= new Map()).set(id, { model: mine.model, plate: mine.plate }); if (!r.ok) this.notify(r.error); return { ok: true, model: mine.model, plate: mine.plate }; }
     const v = this.live.vehicles.find((q) => q.id === id);
     if (!v || !v.parked) return { ok: false, error: "that car is on its way somewhere" };
     const owner = v.vehicle?.owner || null, who = owner && this.live.roster.people.get(owner);
@@ -542,6 +627,7 @@ export class LivePlay {
     if (this.drove && !this.car.active && !this.riding) this.bar.did("left_car", { ...this.drove, onWalk: this.live.city.kerbside?.onRoad?.(this.drove.x, this.drove.z) === false });
     this.drove = this.car.active ? { x: this.car.x, z: this.car.z } : null;
     this.contacts(list, vehicles);
+    this.stillHere(list, dt);
     for (const q of list) { this.behave(q, dt); if (!q.act && !q.moving && q.gesture?.kind !== "sit" && this.onPhone(q)) q.act = "Call"; }
     for (const [id, d] of this.downs) this.lie(id, d, T, list);
     this.people = list;
@@ -564,14 +650,14 @@ export class LivePlay {
     const pose = this.police.pose;
     this.hold = this.police.locked ? "arrest" : null; this.pose = pose ? GESTURE[pose.kind] || null : null;
     if (this.police.locked && !this.place) this.put(this.at.x, this.at.y, this.at.z, this.at.yaw);
-    this.law(ms); this.fate(); this.crime.step(); this.talks.step(Math.min(dt, 0.2)); this.counter.step(); this.crime.sound();
+    this.law(ms); this.fate(); this.choices.step(); this.crime.step(); this.talks.step(Math.min(dt, 0.2)); this.counter.step(); this.asks.step(); this.crime.sound();
     if (this.talking && this.now() > this.talking.until) this.talking = null;
     this.bar.frame(T / 1000, dt);
     if (this.courtroom.active) { this.people = this.courtroom.people(); }
     const extra = [...this.crime.robbery.people(), ...this.police.people(), ...this.scenes.people()].map((q) => ({ ...q, extra: true }));
     this.shownPeople = this.courtroom.active ? this.people.map((q) => ({ ...q, extra: true, y: q.at_y })) : [...list, ...extra];
     const units = [...this.police.vehicles(), ...this.scenes.vehicles().map((v) => ({ ...v, siren: v.model === "ambulance" && v.phase === "coming" }))];
-    this.shownVehicles = [...vehicles.filter((v) => !v.hidden && !this.police.hidden(v.id) && !(this.taken?.has(v.id))), ...units, ...(this.crime.work.van ? [this.crime.work.van] : [])];
+    this.shownVehicles = [...vehicles.filter((v) => !v.hidden && !this.police.hidden(v.id) && !(this.taken?.has(v.id))), ...this.cars.street(), ...units, ...(this.crime.work.van ? [this.crime.work.van] : [])];
     this.listen();
     this.boxes = boxesOf(this.group);
   }
@@ -600,7 +686,7 @@ export class LivePlay {
       return;
     }
     if (this.talking?.id === q.id) {
-      const t = this.talking; t.x ??= q.x; t.z ??= q.z;
+      const t = this.talking; t.x ??= q.x; t.z ??= q.z; if (!t.gone) t.day = day; t.q = q;
       Object.assign(q, { x: t.x, z: t.z, yaw: Math.atan2(t.x - at.x, t.z - at.z), moving: false, speed: 0, act: this.bar.says(q.id) ? "Talk" : null, activity: "talking with you" });
     }
   }
@@ -637,7 +723,7 @@ export class LivePlay {
       this.down(q.id, to.x, to.z, c.yaw); this.bar.did("ran_over", { ...to, id: q.id });
       this.send("collision", { kind: "hit_person", speed, npc: { id: q.id, name: q.person?.name, x: to.x, z: to.z, yaw: c.yaw } }).then((r) => {
         if (r.ok && r.offence) this.police.crime(r.offence, to, { victim: { id: q.id, name: q.person?.name }, plate: c.plate });
-        this.notify(r.ok ? `You hit ${q.person?.name || "someone"} at ${Math.round(speed * MPH)} mph: ${r.injury.type}.` : r.error); });
+        this.notify(r.ok ? `You hit ${q.person?.name || "someone"} at ${Math.round(speed * MPH)} mph: ${r.injury.type}.${r.offence?.advice ? ` ${r.offence.advice}` : ""}${r.bill ? ` Their care is billed to you: ${this.R.fmt(r.bill)}.` : ""}` : r.error); });
       return;
     }
     for (const v of vehicles) {
@@ -651,7 +737,7 @@ export class LivePlay {
       this.sounds.hear(rel > 6 ? "crash" : "crash_small", v);
       if (rel >= 7) this.wrecks.set(v.id, { x: v.x, z: v.z, yaw: v.yaw || 0 });
       else this.live.drivers.stop(v.id, { who: "me", speed: rel, x: v.x, z: v.z, yaw: v.yaw, until: Date.now() / 1000 + 8 });
-      this.send("collision", { kind: "hit_vehicle", speed: rel, other, car: c.vehicle, vehicle: { id: v.id, plate: v.plate, model: v.model || null, x: v.x, z: v.z, yaw: v.yaw, parked: Boolean(v.parked), driver: v.parked ? null : owner, driverName: who?.name } }).then((r) => {
+      this.send("collision", { kind: "hit_vehicle", speed: rel, own: speed, other, car: c.vehicle, vehicle: { id: v.id, plate: v.plate, model: v.model || null, x: v.x, z: v.z, yaw: v.yaw, parked: Boolean(v.parked), driver: v.parked ? null : owner, driverName: who?.name } }).then((r) => {
         if (!r.ok) { this.notify(r.error); return; }
         if (r.offence) this.police.crime(r.offence, { x: v.x, z: v.z }, { victim: owner ? { id: owner, name: who?.name } : null, unseenVictim: Boolean(owner), plate: c.plate });
         this.look = 0; if (!r.died) this.notify(`Crash at ${Math.round(rel * MPH)} mph into ${v.plate || "a car"}: it is ${r.vehicle.state}.${r.hurt ? ` -${r.hurt} health.` : ""}`); });
@@ -684,10 +770,9 @@ export class LivePlay {
         }
       }
     }
-    // (Told for a few seconds, again a quarter of an hour on, and never over something you are doing.)
-    const quiet = !this.moment && !this.courtroom.active && !this.police.active && !c.active && !this.hold && !this.crime.busyWith() && !this.crime.bar;
-    const S = this.summons = quiet ? this.cases().find((q) => { const t = ms - (this.offered.get(q.id) ?? -Infinity); return t < SUMMONS_MS || t > 15 * 60_000; }) || null : null;
-    if (S && !(ms - this.offered.get(S.id) < SUMMONS_MS)) this.offered.set(S.id, ms);
+    // (A day in court: asked about in the pop-up, never over something you are doing, then at the next quiet moment: legal.mjs.)
+    const quiet = !this.moment && !this.courtroom.active && !this.police.active && !c.active && !this.hold && !this.crime.busyWith() && !this.crime.bar && !this.screen && !this.talk.hints.length && !this.talk.ringing;
+    this.legal.step(ms, quiet);
   }
   //: Said over you while a card is up, by somebody who is not drawn: the desk that lets you out, the doctor who does.
   overYou(id, role, moment, age) { this.talks.tell({ id, person: { id, name: role === "doctor" ? "Doctor" : "Officer", age, role }, x: this.at.x, z: this.at.z }, role, moment, { quiet: true }); }
@@ -734,11 +819,11 @@ export class LivePlay {
   //: The phone's page as it stands, read twice a second while it is out (a thread shown is a thread read).
   phoneWorld() {
     const world = this.world(), player = this.self(), at = this.focus(), now = world?.now ?? this.now(), minute = Math.floor((this.hour ?? 12) * 60) % 1440;
-    const o = { toXZ: (lon, lat) => { const F = this.live.F, q = F?.fromLonLat ? F.fromLonLat(lon, lat) : null; return q ? { x: q[0], z: q[1] } : {}; }, R: this.R, world, player, streets: this.live.streets, lines: this.live.lines, at, home: this.home(), address: this.home()?.address || null, resting: Boolean(player && world?.atHome?.(player)), now, volume: this.volume,
-      shops: this.screen?.app === "maps" ? this.shops(at) : [], clock: { time: `${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, "0")}`, date: new Date(now).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/Los_Angeles" }) } };
+    const o = { toXZ: (lon, lat) => { const F = this.live.F, q = F?.fromLonLat ? F.fromLonLat(lon, lat) : null; return q ? { x: q[0], z: q[1] } : {}; }, R: this.R, play: this, keep: (this.phoneKeep ||= {}), world, player, streets: this.live.streets, lines: this.live.lines, places: this.live.roster.places, at, home: this.home(), address: this.home()?.address || null, resting: Boolean(player && world?.atHome?.(player)), now, volume: this.volume, goal: this.guide.goal,
+      listings: () => this.listings(), clock: { time: `${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, "0")}`, date: new Date(now).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/Los_Angeles" }) } };
     o.status = () => { try { return world.cmd_status.call(world, player.id); } catch { return {}; } };
     // (The way there, worked out again only once you have gone a little.)
-    o.routes = (to) => { const W = this.ways; if (!W || W.id !== to.id || Math.hypot(W.x - at.x, W.z - at.z) > 25) this.ways = { id: to.id, x: at.x, z: at.z, list: routesTo(o, to) }; return this.ways.list; };
+    o.routes = (to) => { const W = this.ways; if (!W || W.id !== to.id || W.x0 !== to.x || Math.hypot(W.x - at.x, W.z - at.z) > 25) this.ways = { id: to.id, x0: to.x, x: at.x, z: at.z, list: routesTo(o, to) }; return this.ways.list; };
     return o;
   }
   readPhone() {
@@ -746,20 +831,26 @@ export class LivePlay {
     if (this.now() - (this.phoneAt ?? -Infinity) < 500) return;
     this.phoneAt = this.now();
     this.phone = phoneOf(this.screen, this.phoneWorld());
+    // (Numbered as it changes: told whole for a second, and after that only that it is still the same.)
+    const { time, ...rest } = this.phone, text = JSON.stringify(rest); if (text !== this.phoneText) { this.phoneText = text; this.phoneV = (this.phoneV || 0) + 1; this.phoneSince = this.now(); }
     if (this.phone.thread && this.phone.thread !== this.readThread) { this.readThread = this.phone.thread; this.send("read_thread", { thread: this.phone.thread }); }
   }
+  //: The page as Unreal is told of it: whole, or (told already) its number alone.
+  phoneTold(whole = false) { const p = this.phone; return !p ? null : { ...(whole || this.now() - this.phoneSince < PHONE_WHOLE_MS ? p : { page: p.page, time: p.time, same: true }), v: this.phoneV, n: this.screen?.n || 0 }; }
+  phoneSaid(out) { return { ...out, phone: this.phoneTold(true) }; }
   snapshot() {
     this.readPhone();
     const now = this.now(), m = this.moment, court = this.courtroom.active;
     if (m?.until && now > m.until && m.kind !== "card" && !m.choices.length) this.moment = null;
-    const S = this.summons, hints = m ? m.choices.map(({ id, word }) => ({ id, word })) : court ? [{ id: "next", word: "Next" }] : this.phone?.chat && this.phone.buttons.length ? this.phone.buttons : this.talk.hints.length ? (this.crime.work.busyHands() ? [] : this.talk.hints) : S ? [{ id: `court:${S.id}`, word: "Court" }, { id: "later", word: "Later" }] : [];
-    const line = this.talk.line ? { name: this.talk.line.name || "", text: this.talk.line.text, me: Boolean(this.talk.line.me) } : this.talk.ringing ? { name: "Phone", text: this.talk.ringing, me: false } : S && !hints.some((h) => h.id === "answer") && !this.talk.hints.length ? { name: "Summons", text: `${S.name}. Your hearing is open now.`, me: false } : null;
+    const hints = m ? m.choices.map(({ id, word }) => ({ id, word })) : this.choices.open ? [] : court ? [{ id: "next", word: "Next" }] : this.phone?.chat && this.phone.buttons.length ? this.phone.buttons : this.talk.hints.length ? (this.crime.work.busyHands() ? [] : this.talk.hints) : [];
+    const line = this.talk.line ? { name: this.talk.line.name || "", text: this.talk.line.text, me: Boolean(this.talk.line.me) } : this.talk.ringing ? { name: "Phone", text: this.talk.ringing, me: false } : null;
     return { you: { hold: this.hold, pose: this.pose, swing: this.swung, hidden: this.hidden, inside: court ? "court" : null, out: this.car.out && now - this.car.out < 1500 ? this.car.out : 0, place: this.place && (this.hold || now - this.trust < 6000) ? { ...this.place, x: round(this.place.x), z: round(this.place.z), yaw: round(this.place.yaw, 1000), ...(this.hold && this.police.pose?.kind === "pinned" ? { still: true } : {}) } : null },
-      phone: this.phone && !m ? this.phone : null, mail: m ? null : this.talks.snapshot(), sold: [...this.talks.sold], shopping: this.shopping.snapshot(),
+      phone: this.phone && !m ? this.phoneTold() : null, way: m || court ? null : this.guide.told(), mail: m ? null : this.talks.snapshot(), sold: [...this.talks.sold], shopping: this.shopping.snapshot(),
       health: this.self()?.vitals ? Math.round(this.self().vitals.health) : null, tired: this.tiring.shown(), notes: this.notes.filter((q) => now - q.t < NOTE_MS).map(({ n, text, again }) => ({ n, text, ...(again ? { again } : {}) })), line, hints,
-      caption: this.caption ? { ...this.caption, ...(this.exhibit ? { exhibit: this.exhibit.title } : {}) } : null, moment: m ? { n: m.n, kind: m.kind, title: m.title, lines: m.lines } : null,
+      caption: this.caption ? { ...this.caption, ...(this.exhibit ? { exhibit: this.exhibit.title } : {}) } : null, moment: m ? { n: m.n, kind: m.kind, title: m.title, lines: m.lines } : null, choice: m ? null : this.choices.snapshot(), asks: this.asks.snapshot(),
       // (What each officer makes of you, for the script that leads a picture tour. Never on the screen.)
-      ...(process.env.KERBSIDE_SENSES_SHOW ? { senses: this.police.minds() } : {}), crime: this.crime.snapshot(), work: this.crime.work.snapshot(), boxes: this.boxes || [], court: this.court, sounds: this.heard, say: this.says.filter((s) => now - s.t < KEEP_MS).map((s) => ({ n: s.n, key: s.key, pack: s.pack, offset: s.offset, length: round(s.length / (s.rate || 1), 1000), x: round(s.x), z: round(s.z), gain: round(Math.min(1, SPEECH_OVER * gainOf(notchesOf(levelAt(s.db, Math.hypot(s.x - this.at.x, s.z - this.at.z)), this.volume))), 1000), stop: Boolean(s.stop) })) };
+      ...(process.env.KERBSIDE_SENSES_SHOW ? { senses: this.police.minds() } : {}), crime: this.crime.snapshot(), work: this.crime.work.snapshot(), boxes: this.boxes || [], court: this.court, sounds: this.heard, // (A line is told of till it has been said: one that began while the game stood still is taken up where it has got to, ``late`` s on.)
+      ahead: [...this.ahead.values()].filter((s) => now - s.t < 30_000).slice(-12).map((s) => s.n), say: this.says.filter((s) => now - s.t < Math.max(KEEP_MS, s.length / (s.rate || 1) * 1000)).map((s) => ({ late: round((now - s.t) / 1000), n: s.n, key: s.key, pack: s.pack, offset: s.offset, length: round(s.length / (s.rate || 1), 1000), x: round(s.x), z: round(s.z), gain: this.gainAt(s.db, s), stop: Boolean(s.stop) })) };
   }
 }
 //: Whether two cars' bodies meet (each a box {x, z, yaw}, its length and width): by the axes of both.

@@ -44,7 +44,7 @@ import { DEFAULT_GROUND, REASONS, packGround, sampleGround } from "../../server/
 import { strokesFrom, linesFrom } from "./street_lines.mjs";
 import { spotFor, treeRecord, treeFacts, placeKey, heldAt, lanesFromWays, LAMP_LUMENS } from "./world_points.mjs";
 import { shoreRuns, waterBodies } from "./water_outlines.mjs";
-import { seabed } from "./seabed.mjs";
+import { dryDeck, seabed } from "./seabed.mjs";
 import { archetypeOf } from "./ground_layers.mjs";
 import { closeSeams, seamAttributes } from "./pavement_seams.mjs";
 import { pavePits } from "./pavement_pits.mjs";
@@ -1187,7 +1187,7 @@ async function main() {
         if (flat !== o.geometry) flat.dispose();
         return;
       }
-      const ground = named === "terrain" ? seabed(o.geometry, o.matrixWorld.elements[13]) : o.geometry;
+      const ground = named === "terrain" ? seabed(o.geometry, o.matrixWorld.elements[13]) : dryDeck(o.geometry, named, o.matrixWorld.elements[13]);
       add(ground, o.matrixWorld, material_of(o), named, o.renderOrder, into, indoors);
       if (ground !== o.geometry) ground.dispose();
     });

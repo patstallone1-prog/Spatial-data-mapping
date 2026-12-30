@@ -241,3 +241,29 @@ punch brings (they cry out, hit back or go down, witnesses call it in). Somebody
 
 Not in the table because nobody is there to be spoken to: someone robbing you (nobody does), the receptions, the court clerk, judge and bailiff (the court asks through its own
 cards; their lines are written and nothing says them), a landlord face to face (he writes). A beggar is whoever asks you for eleven dollars. A guard is a passer-by with that job.
+
+## 12. Who starts on you, and how a line gets to your ear (play test, 29 December 2026)
+
+**Who starts.** All the numbers are one table, `UNASKED` in `docs/city/street-manners.mjs`, a row for the page and one for Unreal.
+
+| | Page | Unreal |
+|---|---|---|
+| Stood still by somebody before they start | 0.55 s, just after you stop | 6 s |
+| Before anybody starts or remarks again | no rule | 4 minutes |
+| The same person again | 45 s | 15 minutes |
+| Two cries at a weapon in your hand | 3 s | 10 s |
+| Talk between others | 62 dB, unrecorded lines written | 58 dB, 25 s apart, never written |
+
+What you did to somebody (`DID`: bumped, hit, shot, nearly run over ...) is always answered. In Unreal nobody starts while the phone, a pop-up, a card
+or a summons is up, in a shop, at the wheel or at work (`LivePlay.mayStart`). You start a talk by a choice: `whoIsNear`, `asksOf`, `talkTo` in `play-talk.mjs`.
+
+**How a line gets there.** The helper steps ten times a second and Unreal asks ten times a second, so a line used to be 0.2 to 0.5 s late.
+
+1. What you may say is fetched as soon as it is offered (`hints[].n`, `say`), and played at the press. The press tells the helper the number (`said`), so it is not said twice.
+2. Their answer is fetched while you speak, and the first words of whoever you face before you talk to them (`play.ahead`).
+3. A line is in the snapshot once its file is open, so words and voice come together. After 0.6 s the words are shown without it.
+4. A line is told of for as long as it lasts (`late`: how far on it is). It was 1.5 s, and a longer stop of the game lost it.
+5. An answer to you is never dropped for being late, unless everything stood still for 8 s. If you walk off, they still say it.
+
+**A talk holds.** Each answer used to put the other person where their day had got to, often out of reach: the talk ended and the answer was lost. They
+now stand where they were when it began, and walk on from there.
