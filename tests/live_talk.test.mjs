@@ -15,11 +15,10 @@ import { LiveCity } from "../server/live/sim.mjs";
 const { R, canon } = loadCity(), CACHE = join(mkdtempSync(join(tmpdir(), "kerbside-talk-")), "district.json"), BLOCKS = [37.8022, -122.4414, 37.8064, -122.4358], T0 = Date.UTC(2026, 11, 17, 21, 0), MIN = 60_000;
 const P = R.contacts.people, place = (id) => R.crime.fences.places.find((f) => f.id === id);
 //: One city for all of them (sixteen of their own came to 2.7 GB in this process, beside a game that needs the Mac): each test
-//: has its own player, world and hours in it, a game week after the one before: the same weekday and hour (on a Sunday or a Monday
-//: at that hour no grown-up is out here, and a test of talk has nobody to talk to).
+//: has its own player, world and hours in it, a game week after the one before. T0 is one at night; ``later``: minutes on from it.
 let LIVE = null, weeks = 0; const at = { ms: T0 }, WEEK_MS = 7 * 72 * MIN;
-async function city(fence) {
-  at.ms = T0 + WEEK_MS * (weeks += 1); const w = new CityWorld(R, { now: at.ms }); w.submit("me", "join", { name: "Sam", at: { x: 0, z: 0, lon: place(fence).lon, lat: place(fence).lat, county: "county:san-francisco" } }); const p = w.player("me");
+async function city(fence, later = 0) {
+  at.ms = T0 + WEEK_MS * (weeks += 1) + later * MIN; const w = new CityWorld(R, { now: at.ms }); w.submit("me", "join", { name: "Sam", at: { x: 0, z: 0, lon: place(fence).lon, lat: place(fence).lat, county: "county:san-francisco" } }); const p = w.player("me");
   const live = (LIVE ||= new LiveCity({ R, district: loadDistrict({ R, canon, cachePath: CACHE, area: BLOCKS }), now: () => at.ms, transit: false }));
   Object.assign(live.player, { driving: false, said: false, speed: 0, vx: 0, vz: 0, at: at.ms }); live.hits.length = 0; live.drivers.holds = [];
   const play = (live.play = new LivePlay({ R, live, now: () => at.ms, random: () => 0.4, self: () => p, world: () => w, home: () => null, send: async (c, a) => { const f = play.focus(); [p.lon, p.lat] = live.F.toLonLat(f.x, f.z); p.x = f.x; p.z = f.z; w.now = Math.max(w.now, at.ms); return w.submit("me", c, a); } }));
@@ -92,9 +91,11 @@ test("nobody known waits in a tree: each stands clear of every recorded one, out
 // ---- the play test of 29 December 2026: who talks to you, whose voice you have, that a talk holds ----
 const { alongRoute } = await import("../docs/city/people.mjs"), { UNASKED, DID } = await import("../docs/city/street-manners.mjs"), { asksOf, talkTo, whoIsNear } = await import("../server/live/play-talk.mjs"), { playerSex } = await import("../server/live/voices.mjs"), { playerVoice, setVoices } = await import("../docs/city/npc-script.mjs");
 const fs = await import("node:fs"), script = JSON.parse(fs.readFileSync(new URL("../docs/city/npc-script.json", import.meta.url))), kindOf = (id) => Object.keys(script.react).find((k) => script.react[k].some((l) => l.id === id));
-//: The same city with the bar's clock the game's own; ``hz``: steps a second.
+//: The same city with the bar's clock the game's own; ``hz``: steps a second. In the afternoon, when the streets are full (the game's
+//: clock is up to an hour off from week to week, and just after midnight nobody at all is out).
+const AFTERNOON = 42;
 async function clocked(fn, { hz = 5, fence = "fence:park" } = {}) {
-  const c = await city(fence), real = performance.now, t0 = real.call(performance), from = c.at.ms; performance.now = () => t0 + (c.at.ms - from);
+  const c = await city(fence, AFTERNOON), real = performance.now, t0 = real.call(performance), from = c.at.ms; performance.now = () => t0 + (c.at.ms - from);
   c.go = async (n = 1) => { for (let i = 0; i < n; i += 1) { c.live.step(c.at.ms); c.at.ms += 1000 / hz; await null; await null; } };
   try { return await fn(c); } finally { performance.now = real; }
 }
