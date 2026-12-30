@@ -141,7 +141,8 @@ export function createCourtSession(api) {
           const fore = byId.get("court:juror:0");
           caption(fore?.name, "Foreperson", `We, the jury in the above-entitled cause, find the defendant, ${file.accused}, ${result.verdict === "not_guilty" ? "not guilty" : result.verdict === "lesser" ? "guilty of the lesser offence" : "guilty"} of ${file.charge?.law || "the charge"}.`);
           beatT = -4;   // (four seconds for it before the judge speaks)
-          setTimeout(() => startBeat(beats[beat]), 4000);
+          // (Only if the hearing is still on it: Next until the end within those seconds, and there was nothing to start.)
+          const its = beat; setTimeout(() => { if (beat === its && S.phase === "hearing" && beats[its]) startBeat(beats[its]); }, 4000);
         }
       }
     }

@@ -13,6 +13,7 @@
 #include "HAL/PlatformMemory.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "UObject/UObjectGlobals.h"
 #include "WorldPartition/WorldPartitionSubsystem.h"
 
 namespace
@@ -191,6 +192,25 @@ void UKerbsideLookAhead::WatchDrive(const FVector& Now, float Dt)
     Drive = FDrive();
 }
 
+void UKerbsideLookAhead::WatchArrival(bool bJumped, float Dt)
+{
+    if (bJumped) { Arrival = FArrival(); Arrival.Seconds = 0.f; return; }
+    if (Arrival.Seconds < 0.f) return;
+    Arrival.Seconds += Dt;
+    Arrival.LongestMs = FMath::Max(Arrival.LongestMs, Dt * 1000.f);
+    if (Dt > .1f) ++Arrival.Over100Ms;
+    const int32 Reading = IsAsyncLoading() ? GetNumAsyncPackages() : 0;
+    Arrival.MostReading = FMath::Max(Arrival.MostReading, Reading);
+    UWorldPartitionSubsystem* World = UWorld::GetSubsystem<UWorldPartitionSubsystem>(GetWorld());
+    const bool bIn = !Reading && World && World->IsAllStreamingCompleted();
+    // (In for a second on end: the next squares are asked for a moment after the first are done.)
+    Arrival.Settled = bIn ? Arrival.Settled + Dt : 0.f;
+    if (Arrival.Settled < 1.f && Arrival.Seconds < 120.f) return;
+    UE_LOG(LogTemp, Display, TEXT("Kerbside arrival: %s after %.1f s at %.0f %.0f; %d frames over 100 ms, the longest %.0f ms; at most %d reading"),
+        bIn ? TEXT("all in") : TEXT("NOT all in"), Arrival.Seconds - Arrival.Settled, At.X, At.Y, Arrival.Over100Ms, Arrival.LongestMs, Arrival.MostReading);
+    Arrival.Seconds = -1.f;
+}
+
 void UKerbsideLookAhead::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
@@ -200,6 +220,7 @@ void UKerbsideLookAhead::Tick(float DeltaTime)
     if (!Pawn) return;
     const FVector Was = At;
     At = Pawn->GetActorLocation();
+    WatchArrival(FVector::DistSquared2D(Was, At) > FMath::Square(10000.0), DeltaTime);
     // (The first seconds are the map's own start and the way to one's front door: no place one was at.)
     if ((Begun += DeltaTime) < 20.f) EnteredAt = At; else KeepAreas(Areas, EnteredAt, Was, At);
     // Smoothed: a step to the side is not a journey.

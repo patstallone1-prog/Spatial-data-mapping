@@ -771,7 +771,7 @@ export class LivePlay {
       }
     }
     // (A day in court: asked about in the pop-up, never over something you are doing, then at the next quiet moment: legal.mjs.)
-    const quiet = !this.moment && !this.courtroom.active && !this.police.active && !c.active && !this.hold && !this.crime.busyWith() && !this.crime.bar && !this.screen && !this.talk.hints.length && !this.talk.ringing;
+    const quiet = !this.moment && !this.courtroom.active && !this.police.afterYou && !c.active && !this.hold && !this.crime.busyWith() && !this.crime.bar && !this.screen && !this.talk.hints.length && !this.talk.ringing;
     this.legal.step(ms, quiet);
   }
   //: Said over you while a card is up, by somebody who is not drawn: the desk that lets you out, the doctor who does.

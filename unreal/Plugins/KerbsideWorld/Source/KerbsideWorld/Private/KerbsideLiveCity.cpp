@@ -24,13 +24,20 @@
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "GenericPlatform/GenericPlatformFile.h"
 #include "HAL/PlatformMisc.h"
+#include "HAL/PlatformProperties.h"
 #include "HttpModule.h"
 #include "Misc/ConfigCacheIni.h"
+#include "IPAddress.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "SocketSubsystem.h"
+#include "Sockets.h"
 
 using namespace KerbsideJson;
 
@@ -137,6 +144,10 @@ void AKerbsideLiveCity::BeginPlay()
     Super::BeginPlay();
     // An address without its host (a config value cut at "//") is the sidecar's own.
     if (!SidecarUrl.Contains(TEXT("://")) || SidecarUrl.EndsWith(TEXT("://"))) SidecarUrl = TEXT("http://127.0.0.1:8791");
+    // In the packed game the helper inside it is the only one: started now, on a port of its own, before anything is asked
+    // (whatever may answer at 8791 on somebody else's Mac is not ours).
+    if (bLaunchSidecar) PackedHelper = FindPackedHelper();
+    if (!PackedHelper.IsEmpty()) LaunchSidecar();
     LoadAssets();
     MakeSignals();
     // What happens to you in it: the police, an ambulance, a hearing, talk, sound (KerbsidePlay.h).
@@ -363,7 +374,9 @@ void AKerbsideLiveCity::OnLive(FHttpRequestPtr Request, FHttpResponsePtr Respons
         bConnected = false; Failures += 1;
         // (And again if it has since stopped, a few times at most: a city that lost its sidecar
         // stood empty for the rest of the game.)
-        if (bLaunchSidecar && Launches < 3 && (!bLaunched || (Failures > 4 && !FPlatformProcess::IsProcRunning(Sidecar)))) { Failures = 0; LaunchSidecar(); }
+        // (The packed game's own: sooner and oftener, each time on another port. It may have lost its port to another program.)
+        const bool bPacked = !PackedHelper.IsEmpty();
+        if (bLaunchSidecar && Launches < (bPacked ? 6 : 3) && (!bLaunched || (Failures > (bPacked ? 1 : 4) && !FPlatformProcess::IsProcRunning(Sidecar)))) { Failures = 0; LaunchSidecar(); }
         RetryAt = Now + FMath::Min(5.0, .5 * Failures);
         return;
     }
@@ -488,9 +501,71 @@ FString AKerbsideLiveCity::FindNode() const
     return FString();
 }
 
+FString AKerbsideLiveCity::FindPackedHelper()
+{
+    TArray<FString> Candidates;
+#if !UE_BUILD_SHIPPING
+    // (To try a helper made by tools/unreal/bundle_helper.mjs before anything is packed: -KerbsideHelper="<its folder>".)
+    FString Asked;
+    if (FParse::Value(FCommandLine::Get(), TEXT("KerbsideHelper="), Asked) && !Asked.IsEmpty()) Candidates.Add(Asked);
+#endif
+    if (FPlatformProperties::RequiresCookedData())
+    {
+        Candidates.Add(FPaths::Combine(FPaths::ProjectDir(), TEXT("KerbsideHelper")));
+        Candidates.Add(FPaths::Combine(FPaths::ProjectContentDir(), TEXT("KerbsideHelper")));
+    }
+    // (Loose files beside the paks: asked of the disk itself.)
+    IPlatformFile& Disk = IPlatformFile::GetPlatformPhysical();
+    for (const FString& One : Candidates)
+    {
+        FString Dir = FPaths::ConvertRelativePathToFull(One);
+        FPaths::NormalizeDirectoryName(Dir);
+        if (Disk.FileExists(*FPaths::Combine(Dir, TEXT("bin/node"))) && Disk.FileExists(*FPaths::Combine(Dir, TEXT("server/live/packed.mjs")))) return Dir;
+    }
+    if (FPlatformProperties::RequiresCookedData()) UE_LOG(LogTemp, Warning, TEXT("Kerbside live city: no KerbsideHelper in this game (tools/unreal/bundle_helper.mjs)"));
+    return FString();
+}
+
+int32 AKerbsideLiveCity::FreePort()
+{
+    // The system names one nobody has: bound for a moment, let go of, and given to the helper.
+    int32 Port = 0;
+    if (ISocketSubsystem* Sockets = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM))
+    {
+        bool bValid = false;
+        const TSharedRef<FInternetAddr> Here = Sockets->CreateInternetAddr();
+        Here->SetIp(TEXT("127.0.0.1"), bValid);
+        Here->SetPort(0);
+        if (FSocket* Try = bValid ? Sockets->CreateSocket(NAME_Stream, TEXT("KerbsidePort"), Here->GetProtocolType()) : nullptr)
+        {
+            if (Try->Bind(*Here)) Port = Try->GetPortNo();
+            Try->Close();
+            Sockets->DestroySocket(Try);
+        }
+    }
+    return Port > 0 ? Port : FMath::RandRange(20000, 48000);
+}
+
+bool AKerbsideLiveCity::LaunchPacked()
+{
+    if (Sidecar.IsValid()) FPlatformProcess::CloseProc(Sidecar);
+    const FString Node = FPaths::Combine(PackedHelper, TEXT("bin/node"));
+    const int32 Port = FreePort();
+    SidecarUrl = FString::Printf(TEXT("http://127.0.0.1:%d"), Port);
+    // (What it keeps is in the player's own folder, never in the app, and it goes with the game: packed.mjs. Its Node would
+    // read Homebrew's settings for OpenSSL on a Mac that has them: none are read.)
+    const FString Params = FString::Printf(TEXT("--openssl-config=/dev/null --max-old-space-size=1024 \"%s\" %d --parent %u%s"),
+        *FPaths::Combine(PackedHelper, TEXT("server/live/packed.mjs")), Port, FPlatformProcess::GetCurrentProcessId(),
+        LiveArea.IsEmpty() ? TEXT("") : *(TEXT(" --area ") + LiveArea));
+    Sidecar = FPlatformProcess::CreateProc(*Node, *Params, true, true, true, nullptr, -1, *PackedHelper, nullptr);
+    UE_LOG(LogTemp, Log, TEXT("Kerbside live city: the game's own helper on port %d (%s)"), Port, Sidecar.IsValid() ? TEXT("running") : TEXT("failed"));
+    return Sidecar.IsValid();
+}
+
 bool AKerbsideLiveCity::LaunchSidecar()
 {
     bLaunched = true; ++Launches;
+    if (!PackedHelper.IsEmpty()) return LaunchPacked();
     const FString Repo = FindRepo(), Node = FindNode();
     if (Repo.IsEmpty() || Node.IsEmpty())
     {

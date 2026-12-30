@@ -6,10 +6,13 @@
 // link to them): with no folder named, the game was silent and only showed the words (28 December 2026). Its own npc-voices.json says where each line is, so the published
 // index (docs/city/npc-voices.json) is never changed for it. A line that is in both is taken from
 // here; one that is not here comes from the store as before.
+//
+// A pack's sound is its samples (.ul), or its Opus: in a .caf, opened by the Mac's own afconvert (inside the packed game,
+// which has its own packs: tools/unreal/voice_caf.mjs), or in the page's .webm, opened by ffmpeg.
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { open, readFile } from "node:fs/promises";
-import { homedir } from "node:os";
+import { open, readFile, unlink } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -19,6 +22,19 @@ export const DEFAULT_VOICES = resolve(fileURLToPath(new URL(".", import.meta.url
 export const THIS_MACS = join(homedir(), "Library/Application Support/Kerbside/voices");
 //: ffmpeg, by name: a game opened from the Finder has no Homebrew on its path.
 const FFMPEG = [...(process.env.PATH || "").split(delimiter), "/opt/homebrew/bin", "/usr/local/bin"].map((d) => join(d, "ffmpeg")).find((f) => existsSync(f)) || "ffmpeg";
+const AFCONVERT = "/usr/bin/afconvert";
+//: The sound in a WAVE file: what its "data" chunk holds.
+export function soundOf(wave) {
+  for (let o = 12; o + 8 <= wave.length; ) { const n = wave.readUInt32LE(o + 4); if (wave.toString("latin1", o, o + 4) === "data") return wave.subarray(o + 8, o + 8 + n); o += 8 + n + (n & 1); }
+  throw new Error("no sound in it");
+}
+let opened = 0;
+const run = (what, args, how = {}) => new Promise((done, fail) => execFile(what, args, how, (error, out) => (error ? fail(error) : done(out))));
+//: A .caf's samples as the game takes them (mu-law, 24,000 a second). (afconvert writes only to a file: made, read, and gone.)
+export async function cafSound(path) {
+  const beside = join(tmpdir(), `kerbside-voice-${process.pid}-${opened += 1}.wav`);
+  try { await run(AFCONVERT, ["-f", "WAVE", "-d", "ulaw@24000", "-c", "1", path, beside]); return soundOf(await readFile(beside)); } finally { await unlink(beside).catch(() => {}); }
+}
 //: So much sound is kept opened, the last used (bytes; a pack is about a fifth of a megabyte).
 const KEPT_BYTES = 24e6;
 //: Who you can be in Unreal, and which of the two voices recorded for you is theirs (npc-voices.json ``player_f``, ``player_m``:
@@ -50,7 +66,7 @@ export class LocalVoices {
     this.root = [folder].flat().flatMap((f) => [join(f, "packs"), f]).find((f) => existsSync(join(f, INDEX))) || null; this.index = null;
     if (!this.root) return;
     try { this.index = JSON.parse(readFileSync(join(this.root, INDEX), "utf8")); } catch (error) { log(`kerbside voices: ${error.message}`); return; }
-    this.packs = this.index.packs.filter((p) => ["ul", "webm"].some((ext) => existsSync(join(this.root, `${p.name}.${ext}`))));
+    this.packs = this.index.packs.filter((p) => ["ul", "caf", "webm"].some((ext) => existsSync(join(this.root, `${p.name}.${ext}`))));
     log(`kerbside voices: ${this.packs.length} packs on this machine`);
   }
   //: The published index with the packs that are here laid over it. ``part`` reads a part of a long one: they are
@@ -80,18 +96,19 @@ export class LocalVoices {
     if (!had && existsSync(this.file(pack, "ul"))) return null;
     return this.whole(pack).then(() => true, (error) => { this.log(`kerbside voices: ${pack.slice(HERE.length)} cannot be opened (${String(error.message).split("\n")[0]})`); return false; });
   }
-  //: All of a pack's sound out of the page's file (ffmpeg), the last few kept.
+  //: All of a pack's sound out of its Opus (afconvert, or ffmpeg for the page's file), the last few kept.
   whole(pack) {
     this.open ||= new Map(); let one = this.open.get(pack);
     if (!one) {
       one = { sound: null }; this.open.set(pack, one);
-      one.wait = new Promise((done, fail) => execFile(FFMPEG, ["-v", "error", "-i", this.file(pack, "webm"), "-ac", "1", "-ar", "24000", "-f", "mulaw", "-"], { encoding: "buffer", maxBuffer: 2e7 }, (error, sound) => (error ? fail(error) : done(sound))))
+      const caf = this.file(pack, "caf");
+      one.wait = (existsSync(caf) ? cafSound(caf) : run(FFMPEG, ["-v", "error", "-i", this.file(pack, "webm"), "-ac", "1", "-ar", "24000", "-f", "mulaw", "-"], { encoding: "buffer", maxBuffer: 2e7 }))
         .then((sound) => { one.sound = sound; let all = 0; for (const [k, q] of [...this.open].reverse()) { all += q.sound?.length || 0; if (all > KEPT_BYTES && k !== pack && q.sound) this.open.delete(k); } return sound; });
       one.wait.catch(() => this.open.delete(pack));
     } else { this.open.delete(pack); this.open.set(pack, one); }
     return one.wait;
   }
-  //: ``length`` bytes of its sound: out of its samples, or, where only the page's file is here, out of that.
+  //: ``length`` bytes of its sound: out of its samples, or, where only its Opus is here, out of that.
   async bytes(pack, from, length) {
     if (!existsSync(this.file(pack, "ul"))) return (await this.whole(pack)).subarray(from, from + length);
     const f = await open(this.file(pack, "ul"));

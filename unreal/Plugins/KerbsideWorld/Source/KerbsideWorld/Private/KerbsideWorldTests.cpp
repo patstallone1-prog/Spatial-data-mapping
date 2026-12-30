@@ -1,5 +1,11 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "KerbsideJoin.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "KerbsideMetal.h"
+#include "KerbsideTrim.h"
 #include "KerbsideFar.h"
 #include "KerbsideWorldActors.h"
 #include "KerbsideCelestialSky.h"
@@ -947,6 +953,71 @@ bool FKerbsideChoicesTest::RunTest(const FString&)
     TestTrue(TEXT("where you looked, on the seat"), FMath::Abs(Seat.X - 40.0) < 8.0 && Seat.Y > -20.0 && Seat.Y < 12.0);
     TestTrue(TEXT("its back behind you"), FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, -90.f)) < 12.f);
     TestFalse(TEXT("A wall is no bench"), UKerbsideChoices::BenchSeat({ FVector(0.0, 0.0, 110.0), FVector(10.0, 0.0, 110.0) }, FVector2D::ZeroVector, FVector2D(0.0, -100.0), Seat, Yaw));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideTrimTest, "Kerbside.Trim", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideTrimTest::RunTest(const FString&)
+{
+    FKerbsideMoment M; M.Calm = 10.f; M.SinceTrim = 60.f;
+    const auto Due = [&M] { return FString(FKerbsideTrim::Due(M)); };
+    TestEqual(TEXT("Nothing has gone: nothing to give back"), Due(), FString());
+    M.bGone = true;
+    TestEqual(TEXT("Squares have gone and it is calm"), Due(), FString(TEXT("squares gone")));
+    M.SinceTrim = 10.f;
+    TestEqual(TEXT("Not again so soon"), Due(), FString());
+    M.bAway = true;
+    TestEqual(TEXT("At once when nobody looks"), Due(), FString(TEXT("away")));
+    M.bAwayDone = true;
+    TestEqual(TEXT("and once"), Due(), FString());
+    M.bAway = false; M.SinceTrim = 60.f; M.bPhone = true;
+    TestEqual(TEXT("The phone out"), Due(), FString(TEXT("phone")));
+    M.Calm = 0.f; M.bAway = true; M.bAwayDone = false;
+    TestEqual(TEXT("Never while driving or loading"), Due(), FString());
+
+    constexpr uint64 MB = 1ull << 20;
+    TestEqual(TEXT("A small thing: a block of 128"), KerbsideMetal::BlockFor(512 * MB, 4096, 128), 128 * MB);
+    TestEqual(TEXT("A large one: its own size, and a little"), KerbsideMetal::BlockFor(512 * MB, 200 * MB, 128), 202 * MB);
+    TestEqual(TEXT("Not known what for: as asked"), KerbsideMetal::BlockFor(512 * MB, 0, 128), 512 * MB);
+    TestEqual(TEXT("Never more than asked"), KerbsideMetal::BlockFor(512 * MB, 511 * MB + 1, 128), 512 * MB);
+    TestEqual(TEXT("Turned off"), KerbsideMetal::BlockFor(512 * MB, 4096, 0), 512 * MB);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideJoinTest, "Kerbside.World.Join", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideJoinTest::RunTest(const FString&)
+{
+    // (Two boxes of their own, in two materials: a third in the first's.)
+    UStaticMesh* Box = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+    UMaterialInterface* Worn[] = { LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")),
+        LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineMaterials/WorldGridMaterial.WorldGridMaterial")) };
+    if (!TestTrue(TEXT("The engine's own box"), Box && Worn[0] && Worn[1])) return false;
+    TArray<UStaticMeshComponent*> Pieces;
+    for (int32 I = 0; I < 3; ++I)
+    {
+        UStaticMeshComponent* Piece = NewObject<UStaticMeshComponent>();
+        Piece->SetStaticMesh(DuplicateObject<UStaticMesh>(Box, GetTransientPackage()));
+        Piece->SetMaterial(0, Worn[I % 2]);
+        Pieces.Add(Piece);
+    }
+    const auto Read = [this](const FString& Text) { TSharedPtr<FJsonObject> Out; TestTrue(TEXT("It can be read"), FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Out)); return Out; };
+    const TSharedPtr<FJsonObject> Before = Read(UKerbsideJoinLibrary::Describe(Pieces));
+    UStaticMesh* Joined = UKerbsideJoinLibrary::Join(Pieces, TEXT("/Temp/KerbsideJoinTest"));
+    if (!Before || !TestNotNull(TEXT("Three boxes make one model"), Joined)) return false;
+    TestEqual(TEXT("in two materials"), Joined->GetStaticMaterials().Num(), 2);
+    TestTrue(TEXT("with no light shape"), !Joined->bGenerateMeshDistanceField);
+    UStaticMeshComponent* One = NewObject<UStaticMeshComponent>();
+    One->SetStaticMesh(Joined);
+    const TSharedPtr<FJsonObject> After = Read(UKerbsideJoinLibrary::Describe({ One }));
+    if (!After) return false;
+    for (const TPair<FString, TSharedPtr<FJsonValue>>& Of : Before->GetObjectField(TEXT("materials"))->Values)
+    {
+        const TArray<TSharedPtr<FJsonValue>>* Now = nullptr;
+        TestTrue(TEXT("Every triangle in the material it wore"), After->GetObjectField(TEXT("materials"))->TryGetArrayField(Of.Key, Now) && (*Now)[0]->AsNumber() == Of.Value->AsArray()[0]->AsNumber());
+    }
+    Pieces[1]->SetCollisionProfileName(TEXT("NoCollision"));
+    TestNull(TEXT("What is met in another way is not joined"), UKerbsideJoinLibrary::Join(Pieces, TEXT("/Temp/KerbsideJoinTestB")));
+    Joined->GetPackage()->SetDirtyFlag(false);
     return true;
 }
 

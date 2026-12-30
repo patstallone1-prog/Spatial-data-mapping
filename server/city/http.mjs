@@ -12,34 +12,15 @@
 //   KERBSIDE_CITY_LIVE     "off" to stop telling the pages of each new version over the
 //                          project's Realtime (announce.mjs; on by default with the Supabase
 //                          store): they then ask every four seconds, as they did.
-import { readFileSync } from "node:fs";
-
-import { loadRules } from "../../docs/city/core.mjs";
-import { setScript } from "../../docs/city/npc-script.mjs";
-import { attachBlocks } from "../../docs/city/blocks.mjs";
-import { attachNeighbourhoods } from "../../docs/city/neighbourhoods.mjs";
-import { attachRealHours } from "../../docs/city/opening-hours.mjs";
 import { liveInfo, realtimeAnnouncer } from "./announce.mjs";
 import { CityAuthority, WORLD_ID as WORLD } from "./authority.mjs";
-import { Canon } from "./canon.mjs";
+import { loadCity } from "./load.mjs";
 import { FileStore, MemoryStore, SupabaseStore } from "./storage.mjs";
+
+export { loadCity };
 
 //: The project and publishable key the pages use (docs/kerbside-account.mjs STORE).
 export const SUPABASE = Object.freeze({ url: "https://tpbugonqwaoxtcswxyki.supabase.co", key: "sb_publishable_kYqbDWABU2nqK3JFUAfxAw_DysNJ4m_" });
-const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
-
-export function loadCity() {
-  const R = loadRules(json("../../docs/city/rules.json"));
-  // (The words the city's people text with, and the replies you may pick: docs/163.)
-  setScript(json("../../docs/city/npc-script.json"));
-  // (The businesses' real opening hours: the record is read here, never written.)
-  attachRealHours(R, json("../../docs/city/opening-hours.json"));
-  // (And each census tract's people: the households the server resolves must be the page's.)
-  attachNeighbourhoods(R, json("../../docs/city/neighbourhoods.json"));
-  attachBlocks(R, json("../../docs/city/blocks.json"));
-  const canon=new Canon(json("./canon/marina.json"),R);canon.atms=new Map(json("../../docs/city/atms.json").atms.map((a)=>[a.id,a]));canon.interiorEnvelopes=new Map(Object.entries(json("./canon/interiors.json").buildings));return {R,canon};
-}
-
 export function storeFrom(env) {
   const kind = env.KERBSIDE_CITY_STORE || "supabase";
   if (kind === "memory") return new MemoryStore();
