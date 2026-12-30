@@ -643,12 +643,18 @@ function doorsOffBathrooms(entry, kindAt) {
       && garages.every(([g, w]) => Math.abs(u - g) >= w / 2 + door.width / 2 + D.clear_m)
       && kindAt(a[0] + (b[0] - a[0]) * u / length + door.nx * D.in_m, a[1] + (b[1] - a[1]) * u / length + door.nz * D.in_m) !== null
       && !doorOpensIntoBathroom(door, kindAt, u / length);
+    // (Clear of its wall's windows too, where there is such a place; else the windows it comes to stand on give way. Left for
+    // when its leaf is hung, it was moved a second time after the rooms were furnished, back in front of the bath: five
+    // recesses round Clay Street with a tub or a basin in them, 2026-12-30.)
+    const street = terrainGroundAt(door.cx - door.nx * 0.6, door.cz - door.nz * 0.6), floor = entryFloorY(entry), pad = typeof WOOD_DOORS === "undefined" ? 0.1 : WOOD_DOORS.clear_m;
+    const windows = (typeof knownWindowsOnEdge === "function" ? knownWindowsOnEdge(entry, door.edge) : []).filter((o) => o.v < Math.max(street, floor) + DOOR_HEIGHT_M + pad && o.v + o.h > Math.min(street, floor) + 0.05);
+    const under = (u) => windows.filter((o) => u + door.width / 2 + pad > o.u && u - door.width / 2 - pad < o.u + o.w);
     let to = null;
-    for (let s = D.step_m; s <= length && to === null; s += D.step_m) for (const u of [centre + s, centre - s]) if (to === null && free(u)) to = u;
+    for (const strict of windows.length ? [true, false] : [false]) for (let s = D.step_m; s <= length && to === null; s += D.step_m) for (const u of [centre + s, centre - s]) if (to === null && free(u) && !(strict && under(u).length)) to = u;
     const moved = to === null ? null : doorOn(entry, door.edge, to / length, door.width, door.source);
     if (moved) {
       if (door.mesh && typeof hideDoor === "function") hideDoor(door);
-      Object.assign(door, { t0: moved.t0, t1: moved.t1, cx: moved.cx, cz: moved.cz, nx: moved.nx, nz: moved.nz, stoopPlan: undefined, windowsSettled: false });
+      Object.assign(door, { t0: moved.t0, t1: moved.t1, cx: moved.cx, cz: moved.cz, nx: moved.nx, nz: moved.nz, stoopPlan: undefined, windowsSettled: true, offBath: true, overWindows: under(to).map((o) => ({ ...o })) });
       bathroomDoorStats.moved += 1; changed += 1;
     } else if (entry.doors.length > 1) {
       if (door.mesh && typeof hideDoor === "function") hideDoor(door);
@@ -1123,8 +1129,9 @@ function requestInteriors() {
 //: are known, and one ran up a bank straight across a front door on Clay Street (8 of 141 doors in two
 //: areas, 2026-12-30). Once both stand, whichever is second, each piece of a fence within
 //: DOOR_WAY.out_m before a door, as wide as the door and a shoulder either side, is taken away; a fence
-//: that runs along beside the way stays. Asked again it does nothing twice.
-const DOOR_WAY = { out_m: 4, from_m: 0.05, beside_m: 0.35 };
+//: that runs along beside the way stays, and what is left standing alone next to the opening, shorter than
+//: ``stub_m``, goes with it (three pickets by themselves on the walk, the same street). Asked again it does nothing twice.
+const DOOR_WAY = { out_m: 4, from_m: 0.05, beside_m: 0.35, stub_m: 1.3 };
 function openFencesAtDoors(doors = null, root = null) {
   const list = doors || (window.kerbsideFencesLaid && window.kerbsideDoorsKnown ? [...new Set(footprintById.values())].flatMap((e) => e.doors || []) : null);
   if (!list) return null;
@@ -1133,7 +1140,7 @@ function openFencesAtDoors(doors = null, root = null) {
   // (A door's nx, nz point into the house: the way out is against them.)
   const inWay = (x, z) => (grid.get(cell(x, z)) || []).some((d) => { const ax = x - d.cx, az = z - d.cz, out = -(ax * d.nx + az * d.nz);
     return out > DOOR_WAY.from_m && out < DOOR_WAY.out_m && Math.abs(ax * -d.nz + az * d.nx) < d.width / 2 + DOOR_WAY.beside_m; });
-  const stats = { doors: list.length, pieces: 0, posts: 0 }, M = [];
+  const stats = { doors: list.length, pieces: 0, posts: 0, stubs: 0 }, M = [], cutAt = new Set(), G = 0.2, spot = (x, z) => `${Math.floor(x / G)}:${Math.floor(z / G)}`;
   (root || groups.ground).traverse((o) => { if (o.isMesh && /^fence:(?!court)/.test(o.userData?.surface || "") && o.geometry?.attributes?.position) M.push(o); });
   for (const mesh of M) {
     mesh.updateMatrixWorld?.();
@@ -1150,12 +1157,42 @@ function openFencesAtDoors(doors = null, root = null) {
       const q = V.map((k) => { const i = index.getX(t + k); return at(P.getX(i), P.getY(i), P.getZ(i)); });
       let hit = false;
       for (let k = 0; k < 3 && !hit; k += 1) for (let s = 0; s <= 4 && !hit; s += 1) { const [a, b] = [q[k], q[(k + 1) % 3]]; hit = inWay(a[0] + (b[0] - a[0]) * s / 4, a[1] + (b[1] - a[1]) * s / 4); }
-      if (hit) stats.pieces += 1; else kept.push(index.getX(t), index.getX(t + 1), index.getX(t + 2));
+      if (hit) { stats.pieces += 1; for (const [x, z] of q) cutAt.add(spot(x, z)); } else kept.push(index.getX(t), index.getX(t + 1), index.getX(t + 2));
     }
     if (kept.length < index.count) mesh.geometry.setIndex(kept);
   }
+  if (cutAt.size) stats.stubs = takeFenceStubs(M.filter((m) => !m.isInstancedMesh), cutAt, G);
   if ((stats.pieces || stats.posts) && typeof requestFrame === "function") requestFrame();
   return window.kerbsideFencesAtDoors = stats;
+}
+//: The runs of fence beside what was cut (``cutAt``: squares of ``G`` m) that are shorter than DOOR_WAY.stub_m end to
+//: end, taken away. Returns how many triangles went.
+function takeFenceStubs(meshes, cutAt, G) {
+  const cells = new Map(), tris = [];
+  for (const mesh of meshes) {
+    const index = mesh.geometry.getIndex(), P = mesh.geometry.attributes.position, e = mesh.matrixWorld.elements; if (!index) continue;
+    for (let t = 0; t < index.count; t += 3) {
+      const q = [0, 1, 2].map((k) => { const i = index.getX(t + k), x = P.getX(i), y = P.getY(i), z = P.getZ(i); return [e[0] * x + e[4] * y + e[8] * z + e[12], e[2] * x + e[6] * y + e[10] * z + e[14]]; }), n = tris.length;
+      tris.push({ mesh, t, q });
+      for (let k = 0; k < 3; k += 1) { const [a, b] = [q[k], q[(k + 1) % 3]], steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (G * 0.8)) || 1;
+        for (let s = 0; s <= steps; s += 1) { const c = `${Math.floor((a[0] + (b[0] - a[0]) * s / steps) / G)}:${Math.floor((a[1] + (b[1] - a[1]) * s / steps) / G)}`; if (!cells.has(c)) cells.set(c, new Set()); cells.get(c).add(n); } }
+    }
+  }
+  const round = (c) => { const [i, j] = c.split(":").map(Number), out = []; for (let a = -1; a <= 1; a += 1) for (let b = -1; b <= 1; b += 1) out.push(`${i + a}:${j + b}`); return out; };
+  const seen = new Set(), gone = new Map(); let went = 0;
+  for (const from of cutAt) for (const c0 of round(from)) {
+    if (!cells.has(c0) || seen.has(c0)) continue;
+    const list = [c0], mine = new Set(); let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; seen.add(c0);
+    while (list.length) {
+      const c = list.pop();
+      for (const n of cells.get(c)) if (!mine.has(n)) { mine.add(n); for (const [x, z] of tris[n].q) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } }
+      for (const d of round(c)) if (cells.has(d) && !seen.has(d)) { seen.add(d); list.push(d); }
+    }
+    if (Math.hypot(x1 - x0, z1 - z0) >= DOOR_WAY.stub_m) continue;
+    for (const n of mine) { const { mesh, t } = tris[n]; if (!gone.has(mesh)) gone.set(mesh, new Set()); gone.get(mesh).add(t); went += 1; }
+  }
+  for (const [mesh, out] of gone) { const index = mesh.geometry.getIndex(), kept = []; for (let t = 0; t < index.count; t += 3) if (!out.has(t)) kept.push(index.getX(t), index.getX(t + 1), index.getX(t + 2)); mesh.geometry.setIndex(kept); }
+  return went;
 }
 window.kerbsideOpenFencesAtDoors = () => openFencesAtDoors();   // (again, for an export: a door may have moved as its rooms were fitted)
 //: The garages on one footprint edge of an entry, as [centre along the edge, width] in metres.

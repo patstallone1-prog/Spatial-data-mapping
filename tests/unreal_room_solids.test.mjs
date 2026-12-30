@@ -88,3 +88,9 @@ test("round the outside of the house is no way to its other room", () => {
   const got = roomSolids({ structure: inner, furniture: chest, doors: [door], ring });
   assert.ok(got.cleared > 0 && walks(got, [1, 1], [6, 2.5]));
 });
+
+test("a shell's narrow ledge between two floors is no storey, and takes none away", () => {
+  const slab = (y, wide) => box(0, y - 0.1, 0, wide, y, 5), near = (got, want) => { assert.equal(got.length, want.length, `${got}`); got.forEach((y, i) => assert.ok(Math.abs(y - want[i]) < 0.06, `${got}`)); };
+  // Floors at 0, 4.1 and 8.2 m; sills of 4 m2 in all at 6.8 and 8.75.
+  near(floorsOf([...slab(0, 8), ...slab(4.1, 8), ...slab(8.2, 8), ...slab(6.8, 0.8), ...slab(8.75, 0.8)]), [0, 4.1, 8.2]);
+});
