@@ -1,8 +1,8 @@
 // The one pop-up that asks you what you want to do (play test, 29 December 2026: "there should be more
 // pop ups for me to choose the action"). A door that is not yours, the clerk at a till, a chair, a locked
 // car: each says what it is and gives at most three answers, and besides them there is always a way out
-// (docs/197). Whoever asks picks the three that make sense there; ``likely`` below puts what is left over behind
-// "Something else". A list you choose out of -- a menu, what is in your bag -- is not that: ``menu: true`` shows six.
+// (docs/197). Whoever asks says first what is likeliest there; of more than three, the rest are behind "Something else"
+// (``likely``), so that nothing is out of reach. A list you choose out of -- a menu, what is in your bag -- is not that: ``menu: true`` shows six.
 //
 //   import { ask } from "./choices.mjs";
 //   ask(play, { id: "door", title: "This is not your home", lines: ["Nobody has asked you in."], at: { x, z },
@@ -36,7 +36,7 @@ export class Choices {
   held() { const P = this.play; return Boolean(P.hold || P.moment || P.courtroom?.active); }
 
   ask({ id = "ask", title, lines = [], options = [], leave = "Never mind", at = null, ms = 0, onLeave = null, menu = false }) {
-    const P = this.play, list = options.filter(Boolean).slice(0, menu ? MENU_MOST : MOST);
+    const P = this.play, list = menu ? options.filter(Boolean).slice(0, MENU_MOST) : likely(options, (rest) => this.ask({ id, title, lines, options: rest, leave, at, ms, onLeave }));
     if (!title || !list.length) return { ok: false, error: "nothing to ask" };
     if (this.held()) return { ok: false, error: "not now" };
     const same = this.is(id), here = at && Number.isFinite(at.x) && Number.isFinite(at.z) ? { x: at.x, z: at.z } : null;

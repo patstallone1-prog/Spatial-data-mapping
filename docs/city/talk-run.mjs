@@ -92,7 +92,7 @@ export class Conversation {
     }
     if (this.terms) return [{ id: "pay", word: `Pay ${this.terms.label}`, tone: 1, say: `${this.terms.label}. Take it or leave it.` }, { id: "nevermind", word: "Refuse", tone: 3, say: "Forget it. I'll do it myself." }];
     const mine = (this.talk && !this.talk.ends ? this.talk.hints.filter((h) => !h.does || this.can(h.does)) : []).map((h) => ({ ...h, fits: 2 }));
-    if (this.call) return mine;
+    if (this.call) return mine.some(isOut) ? mine : [...mine, { id: "go", word: "Hang up", tone: 3, say: "I have to go.", does: "go" }];
     const words = new Set(mine.map((h) => h.word.toLowerCase())), out = [...mine], own = this.own();
     // (In the middle of something it is that you answer; what is done with anybody comes in only once there are hard words, with a weapon
     // out, or where there is nothing civil to answer.)

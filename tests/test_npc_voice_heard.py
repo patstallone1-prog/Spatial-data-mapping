@@ -15,14 +15,14 @@ def passes(want, heard):
 @pytest.mark.parametrize("want, heard", [
     ("Deliveries cost fifteen. Flat rate.", "Deliveries cost 15 flat rate."), ("Twelve fifty, cash.", "1250 cash."), ("Forty-five hundred, cash.", "4,500 cash."),
     ("Two hundred and twenty-five, cash.", "$225 cash"[1:]), ("Karl. It's called Karl.", "Carl, it's called Carl."), ("Socks on, dammit.", "Socks on, damn it."),
-    ("Should've called ahead.", "should have called ahead."), ("Here. Count it on dry land.", "Here. Counted on dry land."), ("Twenty-one? Proof.", "21 proof"),
+    ("Should've called ahead.", "should have called ahead."), ("Here. Count it on dry land.", "Here. Counted on dry land."), ("Twenty-one? Proof.", "21 proof"), ("Ow!", "Oh!"), ("Ohh.", "Oh."), ("Aah!", "Ah!"),
 ])
 def test_right_however_it_is_spelt(want, heard):
     assert passes(want, heard)
 
 
 @pytest.mark.parametrize("want, heard", [
-    ("I'll kill you", "I'll call you"), ("Leave me alone", "Leave him alone"), ("Take the bag.", "Take the bus."), ("Get out", "Got it"), ("Yes.", "No."),
+    ("I'll kill you", "I'll call you"), ("Leave me alone", "Leave him alone"), ("Take the bag.", "Take the bus."), ("Get out", "Got it"), ("Yes.", "No."), ("Ow!", "No."),
     ("Fifteen, cash.", "50 cash."), ("Not in here.", ""), ("I was in line.", "I was in line. I was in line."),
 ])
 def test_other_words_are_wrong(want, heard):

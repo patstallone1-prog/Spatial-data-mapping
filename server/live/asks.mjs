@@ -21,7 +21,6 @@ import { splitOrder } from "../../docs/city/food.mjs";
 import { hasKitchen } from "../../docs/city/kitchen.mjs";
 import { storesAt } from "../../docs/city/core.mjs";
 import { HomePlans, diningSeats, forward, freeSeat, homeSeats, shopSeats } from "./seats.mjs";
-import { likely } from "./choices.mjs";
 import { asksOf, talkTo, whoIsNear } from "./play-talk.mjs";
 import { diningBehind, effectText, outOf } from "./shop-room.mjs";
 
@@ -126,13 +125,14 @@ export class LiveAsks {
     if (basket?.n && !more) return this.pay(place, c);
     if (!c) return { ok: false, error: "nobody is at the till", ...(P.notify("Nobody is at the till."), {}) };
     const name = first(c.person.name), id = String(place.id), sold = this.sold(place), cooks = this.kitchen(place), seat = this.seatIn(place), job = this.job(place), rob = this.rob(H);
-    const armed = P.crime.robbery.armed(), work = job.word === "Start work" && !job.off, put = (options) => this.ask({ id: "clerk", title: `${name}, ${cooks ? "who serves here" : "at the till"}`, at, leave: "Never mind", options: likely(options, put),
-      lines: [said || this.spoken(c), !cooks && String(P.shopping.now?.id) === id ? "Take what you want off the shelves and pay here." : null] });
-    return put([armed ? rob : null, work ? job : null, sold.length ? { id: "buy", word: cooks ? "See the menu" : sold.every((s) => R.items[s].service) ? "See what they do" : "Buy over the counter", sub: this.some(sold), run: () => this.menu(place) } : null,
+    const armed = P.crime.robbery.armed(), work = job.word === "Start work" && !job.off;
+    return this.ask({ id: "clerk", title: `${name}, ${cooks ? "who serves here" : "at the till"}`, at, leave: "Never mind",
+      lines: [said || this.spoken(c), !cooks && String(P.shopping.now?.id) === id ? "Take what you want off the shelves and pay here." : null],
+      options: [armed ? rob : null, work ? job : null, sold.length ? { id: "buy", word: cooks ? "See the menu" : sold.every((s) => R.items[s].service) ? "See what they do" : "Buy over the counter", sub: this.some(sold), run: () => this.menu(place) } : null,
         seat ? { id: "seat", word: "Have a seat", sub: cooks ? "Sit down, then order from there" : "Sit down and wait", run: () => this.sit(seat) }
           // (They offered one and there is none to be found: there is still something to say to it.)
           : /\b(seat|sit|table|chair)\b/i.test(said || this.spoken(c) || "") ? { id: "stand", word: "I will stand, thanks", sub: "And ask for what you want", run: () => (sold.length ? this.menu(place) : { ok: true, said: `${name} nods.` }) } : null,
-        work ? null : job, { id: "talk", word: "Just talk", sub: `Say something to ${name}`, run: () => talkTo(P, c.person.id) }, armed ? null : rob]);
+        work ? null : job, { id: "talk", word: "Just talk", sub: `Say something to ${name}`, run: () => talkTo(P, c.person.id) }, armed ? null : rob] });
   }
   //: Their last words, while they are still fresh: what the answers are to.
   spoken(c) { const l = this.play.talk?.line, s = l?.text && !l.me && (l.name === c.person.name || l.name === first(c.person.name)) ? l.text : this.play.counter.lastSaid?.text; return s ? `"${s}"` : null; }

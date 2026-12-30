@@ -42,7 +42,7 @@ test("at the lock-up by the park stands Fiona, one of the city's own, by name an
 const plain = (w) => !/^(Flatter|Insult)$/.test(w);
 test("something stolen sold to her: R opens the talk, a price, a deal, and the money on the word", async () => {
   const c = await city("fence:park"), k = c.keeper(); const th = hot(c); c.front(k, 1.4); await c.step(2); const w = c.play.snapshot().crime.prompt; assert.equal(w.id, "sell"); const had = c.w.purse(c.p).cash;
-  const r = await c.play.act({ act: "r" }); assert.ok(r.ok, r.error); assert.equal(c.w.purse(c.p).cash, had, "asking sells nothing"); await c.on(); assert.deepEqual(c.words().filter(plain), ["Take deal", "Ask more", "Refuse"]);
+  const r = await c.play.act({ act: "r" }); assert.ok(r.ok, r.error); assert.equal(c.w.purse(c.p).cash, had, "asking sells nothing"); await c.on(); assert.deepEqual(c.words().filter(plain), ["Take deal", "Ask more", "Refuse", "Leave"]);
   assert.equal(c.play.snapshot().crime.prompt, null, "one thing on the screen at a time");
   await c.play.pick("deal"); await c.on(); assert.ok(c.w.purse(c.p).cash > had); assert.equal(c.p.inventory.watch || 0, 0); assert.match(c.said(), /sold for/); assert.notEqual(th.at.holder, c.p.account); assert.equal(c.p.trade.known.fiona.deals, 1);
 });
@@ -73,7 +73,7 @@ test("a message in: a card with whose it is, then the list with its picture; wha
   const m = c.play.snapshot().mail; assert.ok(m, "a card"); assert.equal(m.name, P.mateo.name); assert.equal(m.icon, "car"); assert.equal(m.answer, true); assert.ok(m.text.length > 5);
   await c.step(90); assert.equal(c.play.snapshot().mail, null, "and gone again");
   const o = { R, world: c.w, player: c.p, now: c.w.now, toXZ: (lon, lat) => { const [x, z] = c.live.F.fromLonLat(lon, lat); return { x, z }; } }, row = messagesOf(o).rows[0]; assert.equal(row.icon, "car"); assert.equal(row.value, "Answer");
-  const t = messagesOf(o, row.id.slice(7)); assert.deepEqual(t.buttons.map((b) => b.word), ["Take deal", "Ask more", "Refuse"]); await c.play.pick(t.buttons[0].id); const d = todoOf(o)[0]; assert.match(d.text, /^Drive a sedan to Mateo$/); assert.ok(Number.isFinite(d.x));
+  const t = messagesOf(o, row.id.slice(7)); assert.deepEqual(t.buttons.map((b) => b.word), ["Take deal", "Ask more", "Refuse", "Leave"]); await c.play.pick(t.buttons[0].id); const d = todoOf(o)[0]; assert.match(d.text, /^Drive a sedan to Mateo$/); assert.ok(Number.isFinite(d.x));
 });
 test("the pictures: a few, else the letters of a name", () => { assert.equal(iconOf({ kind: "lawyer" }), "law"); assert.equal(iconOf({ kind: "dm", name: "Ana Ruiz" }), "AR"); });
 
