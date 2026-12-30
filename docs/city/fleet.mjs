@@ -754,6 +754,25 @@ const segAt = (segs, minute) => {
   while (lo <= hi) { const m = (lo + hi) >> 1; if (segs[m].t0 <= minute) { at = m; lo = m + 1; } else hi = m - 1; }
   return at >= 0 && minute < segs[at].t1 ? segs[at] : null;
 };
+//: Today's plan with last night's way home still in it. A game day is 72 real minutes and a walk is as long as it really
+//: is, so one begun at eleven at night ends after midnight: with today's plan alone everybody out was in bed at the
+//: stroke of twelve, and the street stood empty (40 out at 23:49, nobody at 00:03, seen 2026-12-29). ``day`` is
+//: yesterday's length in the plans' minutes. On foot only: a car and a ride have their own books for the day.
+//: (``was``: when the walk began by yesterday's minutes, which its waits at the kerb are kept under.)
+export function stillOnTheWay(yesterday, today, day) {
+  const tail = [], segs = today.segs;
+  for (let i = (yesterday?.segs.length ?? 0) - 1; i >= 0; i -= 1) {
+    const s = yesterday.segs[i];
+    if (s.t1 <= day) break;
+    if (s.kind === "go") tail.unshift(s); else if (tail.length) return today; // (what comes before the walk ended today: not a walk home)
+  }
+  if (!tail.length || !tail.every((s) => (s.mode === "walk" || s.mode === "wait") && !s.cab && !s.bus && !s.vehicle)) return today;
+  const end = tail[tail.length - 1].t1 - day, to = tail[tail.length - 1].to;
+  let i = 0;
+  while (i < segs.length && segs[i].kind === "stay" && segs[i].place === to && segs[i].t1 <= end) i += 1;
+  if (!segs[i] || segs[i].kind !== "stay" || segs[i].place !== to || segs[i].t0 > end) return today;
+  return { ...today, segs: [...tail.map((s) => ({ ...s, was: s.was ?? s.t0, t0: s.t0 - day, t1: s.t1 - day })), { ...segs[i], t0: end }, ...segs.slice(i + 1)] };
+}
 const hhmm = (min) => { const m = ((Math.round(min) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
 
 //: The stops gone out for (routines.mjs kinds) that are stayed at for their whole time, the next
@@ -1492,7 +1511,7 @@ export class City {
     let plan = this.plans.get(key);
     if (plan) return plan;
     if (!p.visitor) this.roster.today?.(p, t.day);
-    plan = p.visitor ? this.visitorPlan(p, t) : this.residentPlan(p, t);
+    plan = p.visitor ? this.visitorPlan(p, t) : stillOnTheWay(this.plans.get(`${p.id}:${t.day - 1}`), this.residentPlan(p, t), t.toFleet ? -t.toFleet(-1440) : 1440);
     if (this.plans.size > (this.R.density?.plans_max ?? 120000)) this.plans.delete(this.plans.keys().next().value);
     this.plans.set(key, plan);
     return plan;
@@ -2889,10 +2908,10 @@ export class City {
       // once, with the walk's way, before they are ever drawn).
       if (seg.thin === undefined) {
         const keep = this.R.density?.narrow_walk_keep ?? 0.45, share = pave.narrowShare || 0;
-        seg.thin = share > 0 && hash32(p.id, Math.round(seg.t0 * 10), "narrow") % 1000 >= 1000 * (1 - (1 - keep) * share);
+        seg.thin = share > 0 && hash32(p.id, Math.round((seg.was ?? seg.t0) * 10), "narrow") % 1000 >= 1000 * (1 - (1 - keep) * share);
       }
       if (seg.thin) return null;
-      const key = `${p.id}:${seg.t0}`, lag = this.walkLags.get(key)?.lag || 0, d = Math.max(0, f * L - lag * pace);
+      const key = `${p.id}:${seg.was ?? seg.t0}`, lag = this.walkLags.get(key)?.lag || 0, d = Math.max(0, f * L - lag * pace);
       const off = (a, q) => (a && q ? Math.hypot(a.x - q[0], a.z - q[1]) : 0);
       // (Drawn in from the pavement to a door or a pole over a little more than its distance off.)
       const reach = Math.max(2, 1.6 * Math.max(off(a0, pave.pts[0]), off(pave.blocked ? null : a1, pave.pts[pave.pts.length - 1])));

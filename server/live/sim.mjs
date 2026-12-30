@@ -53,6 +53,8 @@ export const LIMITS = Object.freeze({ people: 140, people_m: 150, far_margin_m: 
 //: How long a step may spend on a sliced pass (ms).
 //: (Till the first pass is in there is nobody in the street to keep up with: more of each step goes to it.)
 const SCAN_STEP_MS = 40, FIRST_SCAN_MS = 90;
+//: Real minutes into a game day by which the last walk home of the night before is over.
+const HOME_BY_MIN = 20;
 const driven = (v) => ({ id: v.id, x: v.x, z: v.z, yaw: v.yaw || 0, speed: v.speed || 0, length: (VEHICLE_DIMS[v.model] || VEHICLE_DIMS.sedan)[2] });
 //: A car further than this from you may be set back a few metres as it comes into the rules (watch.mjs, fleet.mjs ``setBack``).
 const FAR_ENOUGH_M = 120;
@@ -212,8 +214,11 @@ export class LiveCity {
       }
     }
     const tt = this.fleetAt(ms), tsec = ms / 1000;
-    // A new game day: yesterday's plans let go (planOf keys them id:day), not kept to plans_max.
-    if (this.day !== undefined && tt.day !== this.day) { const keep = `:${tt.day}`; for (const k of [...c.plans.keys()]) if (!k.endsWith(keep)) c.plans.delete(k); }
+    // A new game day: the plans of the days before are let go (planOf keys them id:day), not kept to plans_max. Yesterday's
+    // some minutes on, when its walks home are done: they go on past midnight (fleet.mjs stillOnTheWay).
+    const over = tt.minute > HOME_BY_MIN ? tt.day : tt.day - 1;
+    if (this.keptFrom !== undefined && over !== this.keptFrom) for (const k of [...c.plans.keys()]) if (Number(k.slice(k.lastIndexOf(":") + 1)) < over) c.plans.delete(k);
+    this.keptFrom = over;
     this.day = tt.day;
     // The buses where the timetable has them, held up by what is ahead (view.mjs holdBuses).
     if (this.lines.length) {
