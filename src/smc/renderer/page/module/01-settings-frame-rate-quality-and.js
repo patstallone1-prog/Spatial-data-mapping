@@ -790,7 +790,19 @@ if (LANDWATER) {
 // house the ground is its front's. What a garden is held down from is kept (``garden``, cm): how high it
 // stands behind a wall at the back of the walk (module 16).
 // The surveyed grid stays as it was (TERRAIN.surveyed): roofs are measured from it.
-const STREET_FRONTS = { station_m: 1.5, across_m: 1, walk_m: 3, near_m: 3.5, reach_m: 14, hold_m: 3, hump_m: 6, beside_m: 6, bank: 0.5, keep_m: 0.08, fall: 0.05, most_m: 8 };
+const STREET_FRONTS = { station_m: 1.5, across_m: 1, walk_m: 3, near_m: 3.5, reach_m: 14, hold_m: 3, hump_m: 6, beside_m: 6, bank: 0.5, keep_m: 0.08, fall: 0.05, most_m: 8, hairpin_m: 45, hairpin: 4.2 };
+//: Whether a street doubles back on itself (cells, m a cell): the turns within ``hairpin_m`` of it add up to more than
+//: ``hairpin`` radians. Its bends' walks lie over one another (Lombard's crooked block), so it stays as surveyed.
+function streetFolds(points, step) {
+  const K = STREET_FRONTS, turns = [];
+  for (let i = 1, s = 0; i + 1 < points.length; i += 1) {
+    const [a, b, c] = [points[i - 1], points[i], points[i + 1]];
+    s += Math.hypot(b[0] - a[0], b[1] - a[1]) * step;
+    const turn = Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.atan2(b[1] - a[1], b[0] - a[0]);
+    turns.push([s, Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)))]);
+  }
+  return turns.some(([s]) => turns.reduce((sum, [q, t]) => sum + (q >= s && q <= s + K.hairpin_m ? t : 0), 0) > K.hairpin);
+}
 //: ``heights``: cm, row by row. ``streets``: [{points: [[column, row]], half, walk}], ``houses``:
 //: [[[column, row]]], both in cells from the first cell's middle, half and walk in metres. Yields now
 //: and then; returns {heights, fronts}: the grid with its fronts made level, and by house the heights
@@ -841,7 +853,7 @@ function* levelStreetFronts({ heights, cols, rows, step, nodata, streets, houses
       const run = L[k + 1] - L[k] || 1, t = (s - L[k]) / run;
       at.push([P[k][0] + (P[k + 1][0] - P[k][0]) * t, P[k][1] + (P[k + 1][1] - P[k][1]) * t, (P[k + 1][0] - P[k][0]) * step / run, (P[k + 1][1] - P[k][1]) * step / run]);
     }
-    lines.push({ street, at });
+    lines.push({ street: street.lane || !streetFolds(P, step) ? street : { ...street, lane: true }, at });
     for (const [c, r, uc, ur] of at) for (let o = -(street.half - 0.4); o <= street.half - 0.4 + 1e-6; o += Math.min(1, street.half - 0.4) || 1) { const k = cellAt(c - ur * o / step, r + uc * o / step); if (k >= 0) road[k] = 1; }
   }
   yield;
@@ -886,7 +898,7 @@ function* levelStreetFronts({ heights, cols, rows, step, nodata, streets, houses
       const stop = stops[side > 0 ? 0 : 1];
       at.forEach((p, i) => {
         const [front, house] = stop[i], fall = Math.max(-K.fall, Math.min(K.fall, (kerb[i] - middle[i]) / 100 / Math.max(half - 0.8, 1)));
-        const far = front === -1 ? back + 0.5 : house ? front + 1.5 : back + K.reach_m;
+        const far = front === -1 ? back + K.hold_m : house ? front + 1.5 : back + K.reach_m;
         // (How the street climbs there, cm a metre: a cell's middle may be most of a metre up the hill from the place.)
         const i0 = Math.max(0, i - 1), i1 = Math.min(at.length - 1, i + 1), run = Math.hypot(at[i1][0] - at[i0][0], at[i1][1] - at[i0][1]) * step;
         const climb = run > 0.5 ? (kerb[i1] - kerb[i0]) / run : 0;
@@ -907,7 +919,7 @@ function* levelStreetFronts({ heights, cols, rows, step, nodata, streets, houses
           if (k < 0 || road[k]) continue;
           // (The nearest place's word, and of two streets the nearer one's.)
           const d = Math.hypot(c - Math.round(c), r - Math.round(r)) * step + 0.3 * Math.max(0, o - half) + (o > back + 0.5 ? 3 : 0);
-          if (o <= back + 0.5) onWalk[k] = 1;
+          if (o <= back + 1.5) onWalk[k] = 1;   // (with the step behind it, for the courts: levelCourts)
           if (d < near[k]) { near[k] = d; level[k] = h + climb * ((Math.round(c) - c) * p[2] + (Math.round(r) - r) * p[3]) * step; }
         }
         if (house && Number.isFinite(before)) { if (!fronts.has(house - 1)) fronts.set(house - 1, []); fronts.get(house - 1).push([...place(p, front - 0.5), before]); }
@@ -965,7 +977,9 @@ function* levelStreetFronts({ heights, cols, rows, step, nodata, streets, houses
 // grid runs the bank out over its edge: the hill came up through the slab, two metres over one corner
 // (Pacific Heights, docs/193). Each court's cells lie on one plane, its fall COURT_GROUND.fall at most, and
 // the hill meets it as a bank from there out.
-const COURT_GROUND = { edge_m: 1.6, fall: 0.015, bank: 0.55, reach_m: 7 };
+//: Ground beside it that would have to move further than ``most_m`` stays: a court on a terrace over a wall had
+//: the hill heaped up to it, twelve metres over the street (Vallejo, 2026-12-30).
+const COURT_GROUND = { edge_m: 1.6, fall: 0.015, bank: 0.55, reach_m: 7, most_m: 3 };
 //: ``courts``: [[[column, row]]] rings in cells; ``heights`` (cm) changed in place, but where ``said``. How many cells.
 function levelCourts({ heights, cols, rows, step, nodata, courts, said = null }) {
   const K = COURT_GROUND, far = K.reach_m / step, flat = [];
@@ -1001,7 +1015,7 @@ function levelCourts({ heights, cols, rows, step, nodata, courts, said = null })
     }
     for (const [k, c, r, off] of about) {
       const y = h + a * c + b * r, slack = 100 * K.bank * (off - K.edge_m);
-      if (off <= K.edge_m) flat.push([k, Math.round(y), off]); else lay(k, Math.round(y + Math.max(-slack, Math.min(slack, heights[k] - y))));
+      if (off <= K.edge_m) flat.push([k, Math.round(y), off]); else if (Math.abs(y - heights[k]) - slack <= 100 * K.most_m) lay(k, Math.round(y + Math.max(-slack, Math.min(slack, heights[k] - y))));
     }
   }
   // (The courts themselves last, so none is under its neighbour's bank; between two, the nearer one's.)

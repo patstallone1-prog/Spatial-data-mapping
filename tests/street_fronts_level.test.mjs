@@ -71,3 +71,11 @@ test("a court on a hillside lies flat, its neighbour's bank not over it, and a s
   for (let r = 15; r <= 27; r += 1) { for (let c = 14; c <= 21; c += 1) if (!(c === 16 && r === 20)) assert.ok(Math.abs(h(c, r) - h(17, 21)) < 25, `${c},${r}: ${h(c, r)}`); for (let c = 22; c <= 29; c += 1) assert.ok(Math.abs(h(c, r) - 300) < 25, `${c},${r}: ${h(c, r)}`); }
   assert.equal(h(16, 20), 77);
 });
+
+test("a court on a terrace heaps up no hill to it, and a street of hairpins stays as surveyed", () => {
+  const cols = 40, rows = 40, on = (c, r) => c >= 14 && c <= 22 && r >= 14 && r <= 28, heights = Int16Array.from({ length: cols * rows }, (_, k) => (on(k % cols, Math.floor(k / cols)) ? 1200 : 0));
+  levelCourts({ heights, cols, rows, step: 2, nodata: -32768, courts: [[[14, 14], [22, 14], [22, 28], [14, 28]]] });
+  for (let r = 10; r <= 32; r += 1) for (let c = 10; c <= 26; c += 1) assert.equal(heights[r * cols + c], on(c, r) ? 1200 : 0, `${c},${r}`);
+  const folds = new Function(`${src.slice(from, to)}\nreturn streetFolds;`)(), S = Array.from({ length: 24 }, (_, i) => [i * 1.5, [0, 4, 4, 0][i % 4]]);
+  assert.ok(folds(S, 2)); assert.ok(!folds([[0, 0], [20, 0], [20, 20], [40, 20]], 2), "a street round two corners is none");
+});
