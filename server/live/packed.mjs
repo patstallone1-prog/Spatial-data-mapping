@@ -7,7 +7,7 @@
 // kept is the player's own, in ~/Library/Application Support/Kerbside: ``state`` (who they are and their city, made on
 // the first run: economy.mjs), ``homes`` (house plans read from the public store: seats.mjs), ``helper.log`` (what
 // this helper said, this run's alone) and ``helper.pid``. KERBSIDE_KEPT names another folder (the tests).
-import { closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,6 +23,20 @@ export function placesIn(kept) {
   return { KERBSIDE_LIVE_STATE: join(kept, "state"), KERBSIDE_LIVE_HOMES: join(kept, "homes"), KERBSIDE_VOICES: VOICES, KERBSIDE_LIVE_CACHE: undefined, KERBSIDE_LIVE_HOST: undefined, KERBSIDE_LIVE_ECONOMY: undefined, KERBSIDE_LIVE_AHEAD_MIN: undefined };
 }
 export const keptIn = (env = process.env, home = homedir()) => env.KERBSIDE_KEPT || join(home, "Library/Application Support/Kerbside");
+
+//: A new player's city begins at mid-morning (this share of the daylight, about half past nine), not at whatever hour the
+//: rules' own beginning makes it: a first game at three in the morning shows nobody anything. When its clock began is kept
+//: with the save, so the days go on from there; a save made before there was one keeps the rules' clock.
+export const FIRST_MORNING = 0.25;
+export function beganAt(kept, clock, now = Date.now()) {
+  const path = join(kept, "state", "clock.json");
+  try { const had = JSON.parse(readFileSync(path, "utf8")).epoch; if (Number.isFinite(Date.parse(had))) return had; } catch { /* the first run */ }
+  if (existsSync(join(kept, "state", "world.json"))) return null;
+  const day = clock.day_minutes * 60_000, cycle = day + clock.night_minutes * 60_000, epoch = Date.parse(clock.epoch);
+  const began = new Date(epoch + ((((now - epoch) % cycle) + cycle) % cycle) - FIRST_MORNING * day).toISOString();
+  try { mkdirSync(join(kept, "state"), { recursive: true, mode: 0o700 }); writeFileSync(path, JSON.stringify({ epoch: began }), { mode: 0o600 }); } catch { return null; }
+  return began;
+}
 
 //: Everything said goes to the log as well: nobody sees a packed game's helper.
 function logTo(path) {
@@ -51,6 +65,8 @@ if (import.meta.main) {
   for (const [name, value] of Object.entries(placesIn(kept))) if (value === undefined) delete process.env[name]; else process.env[name] = value;
   // (Before it answers, an error is the end of it, and the game starts another on another port. Once the city goes, one thing
   // that failed outside a step -- a timer of the court's -- is written down and the city goes on; not if it never stops.)
+  const began = beganAt(kept, JSON.parse(readFileSync(new URL("../../docs/city/rules.json", import.meta.url), "utf8")).clock);
+  if (began) process.env.KERBSIDE_LIVE_EPOCH = began; else delete process.env.KERBSIDE_LIVE_EPOCH;
   let going = false, thrown = 0;
   process.on("uncaughtException", (error) => { thrown += 1; console.error(`kerbside helper${going && thrown < 200 ? "" : " stopped"}: ${error?.stack || error}`); if (!going || thrown >= 200) process.exit(1); });
   for (const how of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(how, () => process.exit(0));

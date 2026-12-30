@@ -76,3 +76,24 @@ test("the sound is read past its file's header; the index has where lines are, n
   const one = { name: "a", voice: "v", ids: ["x"], at: [0, 1], moments: "calm" }, i = voiceIndex({ version: 2, own: true, jaw_fps: 25, voices: { v: { prompt: "p" } }, packs: [{ ...one, script: "s" }, { name: "b" }] }, (n) => n === "a");
   assert.deepEqual(i, { version: 2, own: true, jaw_fps: 25, voices: {}, packs: [one] });
 });
+
+test("a new player's city begins at mid-morning, once, and an older save keeps its hour", async () => {
+  const { beganAt, FIRST_MORNING } = await import("../server/live/packed.mjs");
+  const { makeClock } = await import("../docs/city/clock.mjs");
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os"); const { join } = await import("node:path");
+  const spec = JSON.parse(readFileSync(new URL("../docs/city/rules.json", import.meta.url), "utf8")).clock;
+  const kept = mkdtempSync(join(tmpdir(), "kerbside-morning-"));
+  try {
+    for (const now of [Date.parse("2026-12-30T18:40:00Z"), Date.parse("2027-07-04T03:11:00Z")]) {
+      rmSync(join(kept, "state"), { recursive: true, force: true });
+      const epoch = beganAt(kept, spec, now), clock = makeClock({ ...spec, epoch });
+      assert.ok(Math.abs(clock.phase(now) - FIRST_MORNING) < 1e-6);
+      const hour = Number(new Date(clock.game(now)).toLocaleString("en-US", { timeZone: spec.zone, hour: "numeric", hour12: false }));
+      assert.ok(hour >= 8 && hour <= 10, `it is ${hour}`);
+      assert.equal(beganAt(kept, spec, now + 5e6), epoch);
+    }
+    rmSync(join(kept, "state"), { recursive: true }); mkdirSync(join(kept, "state")); writeFileSync(join(kept, "state", "world.json"), "{}");
+    assert.equal(beganAt(kept, spec), null);
+  } finally { rmSync(kept, { recursive: true, force: true }); }
+});

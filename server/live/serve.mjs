@@ -134,6 +134,8 @@ export class LiveSidecar {
   //: The district (from the cache when it can), the city on it, the economy beside it.
   load() {
     const { R, canon } = loadCity();
+    // (The packed game's own first morning: packed.mjs beganAt.)
+    if (process.env.KERBSIDE_LIVE_EPOCH) R.clock = { ...R.clock, epoch: process.env.KERBSIDE_LIVE_EPOCH };
     const ground = readGround(DEFAULT_GROUND, frameOf(canon.projection));
     const district = loadDistrict({ R, canon, cachePath: this.cachePath, area: this.area, ground, log: this.log });
     // (The places that buy stolen goods, and the gun counter, have nobody living or trading in them: rules.json crime.)
