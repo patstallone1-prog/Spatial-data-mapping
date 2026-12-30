@@ -35,3 +35,10 @@ test("its posts go too, and the others stand", () => {
   const at = [[0, -2], [3, -2]], array = Float32Array.from(at.flatMap(([x, z]) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, z, 1])), posts = { isMesh: true, isInstancedMesh: true, count: 2, userData: { surface: "fence:chainlink_post" }, matrixWorld: { elements: I }, instanceMatrix: { array }, geometry: { attributes: { position: {} } } };
   assert.equal(open([door], root(posts)).posts, 1); assert.equal(array[0], 0); assert.equal(array[16], 1); assert.equal(array[12], 0);
 });
+
+test("a scrap left alone beside the opening goes with it, a run that goes on stays", () => {
+  const scrap = fence("fence:picket", run(-2).filter(([x]) => x > -2.5 && x < 5)), far = fence("fence:picket", [[6, -2, 6.6, -2]]);
+  const got = open([door], root(scrap, far));
+  assert.ok(got.stubs > 0); assert.equal(far.left(), 1, "a scrap no door opened is not ours");
+  assert.ok(scrap.left() >= 3, `the long side stays: ${scrap.left()}`);
+});
