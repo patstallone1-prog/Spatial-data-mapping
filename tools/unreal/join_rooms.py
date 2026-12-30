@@ -210,9 +210,10 @@ def main() -> dict:
             raise RuntimeError(f"{mesh.get_name()} was not saved")
     if not unreal.EditorLoadingAndSavingUtils.save_packages(kept, False) or not levels.save_current_level():
         raise RuntimeError("the map was not saved")
-    done["taken_up"] = patch_tiles.forget(gone, content)
-    if done["taken_up"] != len(gone):
-        raise RuntimeError(f"{done['taken_up']} of {len(gone)} old places were cleared")
+    # Saving the map deletes the files of what was taken up; any it left are deleted here. What counts is that none is left.
+    done["taken_up"], done["left_by_the_save"] = len(gone), patch_tiles.forget(gone, content)
+    if left := [n for n in gone if patch_tiles.file_of(n, content).exists()]:
+        raise RuntimeError(f"{len(left)} of {len(gone)} old places are still there")
     return tell()
 
 
