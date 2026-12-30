@@ -57,3 +57,14 @@ test("both kinds of rooms are checked: a stored house's and a fitted plan's", ()
   const M26 = readFileSync(new URL("../src/smc/renderer/page/module/26-rooms-laid-out-as-rooms.js", import.meta.url), "utf8");
   assert.match(M26, /doorsOffBathrooms\(entry, roomKindAt\)/);
 });
+
+test("the way in stays clear at a door just moved off a bathroom, and in a house too shallow for a hall", () => {
+  const M26 = readFileSync(new URL("../src/smc/renderer/page/module/26-rooms-laid-out-as-rooms.js", import.meta.url), "utf8"), a = M26.indexOf("function entryAccessZones("), b = M26.indexOf("\nfunction ", a + 9);
+  const zonesIn = (deep) => new Function("insideFootprint", `${M26.slice(a, b)}\nreturn entryAccessZones;`)((e, x, z) => x > 0 && x < 12 && z > 0 && z < deep);
+  const holds = (ring, x, z) => { let s = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) if ((ring[i][1] > z) !== (ring[j][1] > z) && x < (ring[j][0] - ring[i][0]) * (z - ring[i][1]) / (ring[j][1] - ring[i][1]) + ring[i][0]) s = !s; return s; };
+  const { entry, kindAt, doorsOffBathrooms, doorOn } = house(ROOMS);
+  entry.doors = [doorOn(entry, 0, 1.5 / 12, 1.0, 2)]; doorsOffBathrooms(entry, kindAt);
+  const d = entry.doors[0]; assert.ok(!d.mesh);
+  for (const [deep, reach] of [[8, 1.8], [2, 1.8]]) { const z = zonesIn(deep)(entry, []); assert.ok(z.length, `house ${deep} m deep`); assert.ok(z.some((ring) => holds(ring, d.cx, reach) && holds(ring, d.cx - 0.45, 0.5) && holds(ring, d.cx + 0.45, 0.5))); }
+  assert.equal(zonesIn(8)({ doors: [{ ...d, offBath: false }] }, []).length, 0, "a door that is never drawn asks for nothing");
+});

@@ -907,12 +907,16 @@ function entryAccessZones(entry, rooms) {
     return ring;
   };
   for (const door of entry.doors || []) {
-    if (!door.mesh) continue;
-    const depth = door.stoopPlan?.depth || 0;
+    // (One just moved off a bathroom has lost its leaf and its recess until it is hung again: passed over, its way in had
+    // the bath across it, 7 of 110 doors round Clay Street, 2026-12-30.)
+    if (!door.mesh && !door.offBath) continue;
+    const depth = door.stoopPlan?.depth ?? (door.offBath ? 0.9 : 0), narrow = Math.max(0.65, door.width / 2 + 0.12);
     const a = [door.cx + door.nx * 0.05, door.cz + door.nz * 0.05];
     const b = [door.cx + door.nx * (depth + 2.8), door.cz + door.nz * (depth + 2.8)];
-    const foyer = rect(a, b, 1.4) || rect(a, b, Math.max(0.65, door.width / 2 + 0.12));
-    if (foyer) zones.push(foyer);
+    // (Where the house is too shallow or too narrow there for a hall, the doorway itself and a stride past it.)
+    const doorway = () => { const c = [door.cx + door.nx * (depth + 1), door.cz + door.nz * (depth + 1)], h = door.width / 2 + 0.12, px = -door.nz * h, pz = door.nx * h; return [[a[0] + px, a[1] + pz], [c[0] + px, c[1] + pz], [c[0] - px, c[1] - pz], [a[0] - px, a[1] - pz]]; };
+    const foyer = (door.offBath ? null : rect(a, b, 1.4)) || rect(a, b, narrow) || doorway();
+    zones.push(foyer);
     const targets = rooms.filter((r) => ["living", "dining", "corridor"].includes(r.kind))
       .map((r) => r.pts.reduce((p, q) => [p[0] + q[0] / r.pts.length, p[1] + q[1] / r.pts.length], [0, 0]))
       .sort((p, q) => Math.hypot(p[0] - b[0], p[1] - b[1]) - Math.hypot(q[0] - b[0], q[1] - b[1]));
