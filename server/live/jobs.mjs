@@ -2,7 +2,7 @@
 // December 2026: "it was unclear in which restaurants I could work and no app showed a clear employment list").
 // The rules are the web game's (docs/city/careers.mjs, world.mjs take_job, clock_in); this only finds the places.
 //
-//   jobsNear(play, n)      [{id, placeId, place, kind, title, pay, x, z, metres, open, can, why, hiring, mine}], the nearest
+//   jobsNear(play, n)      [{id, placeId, place, kind, title, pay, x, z, metres, here, open, can, why, hiring, mine}], the nearest
 //                          first: only shops whose door opens in Unreal (shop-doors.json) and that take a player on.
 //                          ``pay``: an hour, in the game's money (R.fmt it). ``why``: why not just now, or null.
 //   myJob(play)            null, or {title, place, placeId, x, z, metres, pay, clocked, task, next}
@@ -44,7 +44,7 @@ function told(play, q) {
   else if (!why && !mine) { try { w?.recordCheck?.(p, q.role); } catch (e) { why = e.message.replace(/^./, (c) => c.toUpperCase()); } }
   // (Seats nobody holds today: the city's own staff list, docs/city/staffing.mjs.)
   return { id, placeId: id, place: q.name, kind: kindOf(R, q.shop), role: q.role, title: inWords((mine && p.job.title) || rung?.title || J.title), pay: (mine && p.job.pay) || rung?.pay || J.pay,
-    x: d.x, z: d.z, metres: Math.round(far(d, play.at)), open: !shut, can: !why, why, hiring: seats(play).has(`${id}|${q.role}`), mine };
+    x: d.x, z: d.z, metres: Math.round(far(d, play.at)), here: String(placeIn(play)) === id || far(d, play.at) <= ASK_M, open: !shut, can: !why, why, hiring: seats(play).has(`${id}|${q.role}`), mine };
 }
 function seats(play) {
   const S = play.live.roster.staffing?.(); if (!S) return new Set();
@@ -71,8 +71,7 @@ export async function askForJob(play, id) {
   if (run(play, q)) return { ok: false, error: "Somebody runs this place and is not taking anybody on." };
   const j = told(play, q), p = play.self(); if (!j.can) return { ok: false, error: j.why };
   if (p.clocked && j.mine) return { ok: false, error: "You are at work here already." };
-  const here = String(placeIn(play)) === j.id || j.metres <= ASK_M;
-  if (!here) { play.jobGoal = { id: j.id, t: play.now() }; return { ok: true, going: true, said: `${j.title} at ${j.place}: ${metres(j.metres)}. The way is marked. Ask there at the counter.` }; }
+  if (!j.here) { play.jobGoal = { id: j.id, t: play.now() }; return { ok: true, going: true, said: `${j.title} at ${j.place}: ${metres(j.metres)}. The way is marked. Ask there at the counter.` }; }
   const r = await play.crime.work.clockIn({ role: q.role, place: q.place, quiet: true }); if (!r.ok) return { ok: false, error: r.error };
   return { ok: true, said: r.said };
 }
