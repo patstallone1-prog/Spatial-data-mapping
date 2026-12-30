@@ -63,6 +63,6 @@ def test_nothing_goes_from_sight_sooner_than_it_did():
 
 
 def test_the_rooms_solids_are_left_alone():
-    assert join_rooms.is_piece("Kerbside rooms -6,-3 — wall_12")
-    assert not join_rooms.is_piece("Kerbside rooms -6,-3 — solids")
-    assert not join_rooms.is_piece("Kerbside -6,-3 — doors")
+    assert join.is_piece("Kerbside rooms -6,-3 — wall_12")
+    assert not join.is_piece("Kerbside rooms -6,-3 — solids")
+    assert not join.is_piece("Kerbside -6,-3 — doors")
