@@ -18,7 +18,7 @@ The owner suspected the test for when a line may pass. That was it, in three pla
 ## In passing
 
 - **Words.** `tools/npc-voices/src/short.txt` (its own list, not put through the guessing test) becomes `short` in `npc-script.json`: 364
-  phrases of one to four words for 52 moments. `npc-script.mjs` `passing()` picks one. `react()` is now for talks only.
+  phrases of one to four words for 58 moments. `npc-script.mjs` `passing()` picks one. `react()` is now for talks only.
 - **How bad.** `street-manners.mjs` gives each moment a grade: 0 hardly anything (you brush by), 1 a nuisance (walked into), 2 bad (ran into, a near
   miss), 3 dreadful (hit, knocked down). A shoulder brushed gets "Easy." or nothing, a hard bump "Idiot."
 - **Who.** `speaksUp()`: at grade 0 about one in five says something, at grade 1 about six in ten, from grade 2 everybody. Hotheads more, cold ones less.
