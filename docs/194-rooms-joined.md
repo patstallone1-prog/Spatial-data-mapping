@@ -23,6 +23,27 @@ Before anything is saved, each joined model is compared with its pieces: triangl
 - One run each way, the "before" with the plugin as it was before the play-test merge.
 - The rooms look the same in the photos, by day and night.
 
+## Squares -7:-2 and -6:-3 as well
+
+3,735 room models became 120 (checked file by file: 3,615 gone, 100 changed, none added). The same route again:
+
+| | None joined | One square | Three squares |
+|---|---|---|---|
+| West edge by day: waiting to load / all in | 594 / 27.9 s | 594 / 13.5 s | 321 / 11.8 s |
+| South edge by day | 505 / 32.2 s | 464 / 15.1 s | 464 / 22.1 s |
+| First shop by night | 1,154 / 39.6 s | 1,110 / 18.2 s | 157 / 6.5 s |
+| West edge by night | 1,249 / 43.0 s | 1,169 / 39.7 s | 557 / 31.3 s |
+| Middle by day | 605 / 5.7 s | 19 / 1.1 s | 19 / 2.5 s |
+| Peak memory | 17,313 MB | 17,597 MB | 16,919 MB |
+
+Memory was 0.1 to 1.0 GB lower than with none joined, at every stop. The rooms look the same.
+
+## Why the third run drew fewer frames: the Mac was hot
+
+It drew 32 to 57 frames a second where the second had drawn 60, with 20 ms on the render thread instead of 5. Not because of the rooms. The same four stops were recorded twice in one run (30 December, 07:28): the first shop gave 60.0 frames a second and, a minute later, 35.9. In both the render thread did the same things as often; the 34 functions called equally often each took about 2.4 times as long (half of them between 2.15 and 2.55). Nothing grew by itself. macOS's own heat level (`notifyutil -g com.apple.system.thermalpressurelevel`) stood at 2, "heavy", all through the stops, the fast one too; it had been 0 two minutes before. This Mac has no fan.
+
+So: figures from one run on this Mac cannot be compared with another's unless both began cool and stood at the same picture step (`KerbsideQuality 4`). Counts (pieces waiting, passes, calls) can. The loading times of the third run were taken hot, so they are rather too long than too short.
+
 ## Good to know
 
 - Saving the level deletes the files of actors that were taken up. A check must ask that none is left, not that it deleted them itself.
