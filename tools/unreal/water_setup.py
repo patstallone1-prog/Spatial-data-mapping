@@ -187,18 +187,21 @@ def _waves():
 def bay_material():
     """BAY_MATERIAL as BAY_LOOK says. A name Unreal's material does not know is an error, not a wish."""
     path, lib, edit = f"{FOLDER}/{BAY_MATERIAL}", unreal.EditorAssetLibrary, unreal.MaterialEditingLibrary
+    # (In a short run the engine's own folders are not listed yet, and the parent came back as nothing: seen 2026-12-30.)
+    unreal.AssetRegistryHelpers.get_asset_registry().scan_paths_synchronous(["/Water"], False)
     parent = lib.load_asset(BAY_PARENT)
+    if parent is None:
+        raise RuntimeError(f"Kerbside water: {BAY_PARENT} did not load")
     look = lib.load_asset(path) if lib.does_asset_exist(path) else unreal.AssetToolsHelpers.get_asset_tools().create_asset(
         BAY_MATERIAL, FOLDER, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
-    # (Set again on one that has it, the parent's settings are unknown for the rest of the run: seen 2026-12-30.)
     if look.get_editor_property("parent") != parent:
         edit.set_material_instance_parent(look, parent)
-    known = {str(n) for n in edit.get_scalar_parameter_names(parent)}
+    known = {str(n) for n in edit.get_scalar_parameter_names(look)}
     if missing := set(BAY_LOOK) - known:
         raise RuntimeError(f"Kerbside water: Unreal's ocean has no {sorted(missing)}")
     for name, value in BAY_LOOK.items():
         edit.set_material_instance_scalar_parameter_value(look, name, value)
-    if missing := set(BAY_MURK) - {str(n) for n in edit.get_vector_parameter_names(parent)}:
+    if missing := set(BAY_MURK) - {str(n) for n in edit.get_vector_parameter_names(look)}:
         raise RuntimeError(f"Kerbside water: Unreal's ocean has no {sorted(missing)}")
     for name, value in BAY_MURK.items():
         edit.set_material_instance_vector_parameter_value(look, name, unreal.LinearColor(*value))
