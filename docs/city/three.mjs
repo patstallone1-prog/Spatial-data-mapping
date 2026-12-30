@@ -32,7 +32,7 @@ const ALIKE = [
 ];
 //: How likely somebody is to say it there, before chance has its word (0 to 3): over what its tone gives. ``s``: see the top.
 const LIKELY = {
-  street: { "small talk": (s) => 3 - (s.again ? 2 : 0), "ask favor": (s) => 0.4 - (late(s) || s.mood === "rushed" ? 1 : 0), compliment: (s) => 0.2 - (late(s) ? 1.5 : 0) - (s.mood === "cross" ? 1 : 0), apologize: () => 5, insult: (s) => (s.heat ? 3 : rude(s) ? 0 : -1.4) },
+  street: { "small talk": (s) => 3 - (s.again ? 2 : 0), "ask favor": (s) => 0.4 - (s.armed ? 9 : late(s) || s.mood === "rushed" ? 1 : 0), threaten: (s) => (s.armed ? 2.5 : s.heat ? 2 : 0), compliment: (s) => 0.2 - (s.armed ? 9 : late(s) ? 1.5 : 0) - (s.mood === "cross" ? 1 : 0), apologize: () => 5, insult: (s) => (s.heat ? 3 : rude(s) ? 0 : -1.4) },
   friend: { "catch up": (s) => (s.turn ? 0.5 : 4), tease: () => 1, "ask favor": () => 2.5 },
   officer: { "ask directions": () => 2.5, "ask news": () => 2, "show respect": () => 1.5, insult: (s) => (s.heat ? 2.5 : -2.2) },
   guard: { "ask job": () => 2, sympathize: () => 1.5, bluff: () => 1, insult: (s) => (s.heat ? 2.5 : -2.2) },
@@ -60,6 +60,8 @@ function likely(o, s) {
   return base + (o.fits || 0) + (hash32(String(s.seed ?? 0), o.id, "three") % 1000) / 1000 * 3 - 1.4 * Math.min(3, s.seen?.get(o.id) || 0) - (s.did?.has(o.id) && o.id !== "more" ? 6 : 0);
 }
 export function three(list, s = {}) {
+  // (With a weapon out in front of somebody nobody pays them a compliment.)
+  s = { ...s, armed: list.some((o) => o.does === "rob") };
   const out = list.find(isOut), rest = list.filter((o) => !isOut(o)), took = [], count = ALIKE.map(() => 0), by = rest.map((o, i) => [o, likely(o, s), i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]);
   const room = (o) => ALIKE.every((g, i) => !g.is(o) || count[i] < (s.heat && g.hot ? g.hot : g.most));
   for (const [o, p] of by) {

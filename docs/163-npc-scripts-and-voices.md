@@ -3,8 +3,8 @@
 Status: built and in the game (web page and Unreal's sidecar). Everything said was written afresh on 25 and 26 December 2026: [179](179-street-talk-plan.md). The new lines are not
 recorded yet, and are shown as text until they are.
 
-Nobody types to a person in the city. The player is shown up to six things to do, each named in one or two plain words
-("Apologize", "Check out", "Attack"), politest first, with its number. Its key (1 to 6) or a click does it: the choices are gone at once,
+Nobody types to a person in the city. The player is shown up to three things to do and a way out (docs/197), each named in one or two plain words
+("Apologize", "Check out", "Attack"), politest first, with its number. Its key or a click does it: the choices are gone at once,
 your own character says a whole line, and the other answers aloud.
 
 ## Parts

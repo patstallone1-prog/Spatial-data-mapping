@@ -5,7 +5,7 @@
 //
 //   greet   once a visit, as you come to the till        hurry   once, stood there so long and nothing paid
 //   id      you ask to pay, and there is something you must be of age for (six kinds of shop have words for it)
-//   bye     you have paid                                 the rest: talk to them (CounterTalk, up to six choices)
+//   bye     you have paid                                 the rest: talk to them (CounterTalk, up to three choices and a way out)
 //
 // Unreal draws the person and plays the line as it does anybody's: nothing of this is known there.
 import { clerkKind } from "../../docs/city/clerk.mjs";
