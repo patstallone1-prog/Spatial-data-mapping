@@ -54,11 +54,11 @@ import { cutByFrames, CUT, gridOf, ownersOf, placeIn } from "./pavement_squares.
 import { windowAudit, windowSources } from "./window_audit.mjs";
 import { roomSolids } from "./room_solids.mjs";
 import { createCatalogue } from "../../docs/object-catalogue.mjs";
-import { cutDoorway, WALL, doorRow, doorState, frontLeaves, holdsYou, intoLeaf, splitLeaf, woodKey } from "./doors.mjs";
+import { cutDoorway, INNER_WAY, WALL, doorRow, doorState, frontLeaves, holdsYou, intoLeaf, splitLeaf, woodKey } from "./doors.mjs";
 import { cutGround, housesToClear, squaresOver } from "./house_ground.mjs";
 import { CITY_TILES, cutAtCityEdge, edgeHouses } from "./city_edge.mjs";
 import { DOOR_CLEAR_M, GARAGE } from "../../docs/garage-openings.mjs";
-import { checkDoors, settle } from "./check_doors.mjs";
+import { checkDoors, openWays, settle } from "./check_doors.mjs";
 import { loadRules } from "../../docs/city/core.mjs";
 import { roomKit, shopRoom, tradeOf } from "./shop_rooms.mjs";
 import { roomBudget } from "./room_budget.mjs";
@@ -622,7 +622,15 @@ function holdsUp(o, root) {
 }
 //: What stands in a building's rooms as boxes (room_solids.mjs), from what is really exported of it: its rooms' ``group`` and
 //: its shell's walls. ``hung``: its doors. The catalogue says what is furniture one is stopped by, as on the page.
-let STOPS = null;
+let STOPS = null, CASING = null;
+//: The casing of a doorway cut through a room's wall: two jambs and a head, over both faces of the wall.
+function casingOf({ at, into, width, height, deep }) {
+  const g = new THREE_REAL.Group(), t = INNER_WAY.casing, d = deep + 0.04; CASING ||= new THREE_REAL.MeshStandardMaterial({ color: 0xf2efe8, roughness: 0.7 });
+  g.userData.surface = "room_structure"; g.position.set(...at); g.rotation.y = Math.atan2(into[0], into[1]);
+  for (const [w, h, x, y] of [[t, height + t, -(width + t) / 2, (height + t) / 2], [t, height + t, (width + t) / 2, (height + t) / 2], [width, t, 0, height + t / 2]]) { const m = new THREE_REAL.Mesh(new THREE_REAL.BoxGeometry(w, h, d), CASING); m.position.set(x, y, 0); m.userData.surface = "room_structure"; g.add(m); }
+  g.updateMatrix();
+  return g;
+}
 function solidsOf(e, group, hung) {
   const C = STOPS ||= createCatalogue(JSON.parse(readFileSync(resolve(ROOT, "docs/object-catalogue.json"), "utf8")));
   const structure = [], furniture = [], v = new THREE_REAL.Vector3(), at = new THREE_REAL.Matrix4();
@@ -641,7 +649,15 @@ function solidsOf(e, group, hung) {
     }
   });
   const doors = (hung || []).filter((h) => h.kind !== "gate" && !h.door.atGrade).map(({ door }) => ({ x: door.cx, z: door.cz, y: e.exportRooms.floor, nx: door.nx, nz: door.nz }));
-  const got = roomSolids({ structure, furniture, doors, ring: e.local || null });
+  // A wall across the way in from the street is cut to a doorway, with a casing round it (check_doors.mjs openWays).
+  let open = structure; e.exportWays = [];
+  for (const { door, kind, leaves } of hung || []) {
+    if (kind === "gate" || door.atGrade || !leaves?.length) continue;
+    const got = openWays(open, doorRow({ id: "", building: "", kind, state: "opens", door, floorY: e.exportRooms.floor, leaves })); open = got.tris;
+    for (const way of got.ways) { e.exportWays.push(way);
+    const casing = casingOf(way); group.updateWorldMatrix(true, false); casing.applyMatrix4(group.matrixWorld.clone().invert()); group.add(casing); }
+  }
+  const got = roomSolids({ structure: open, furniture, doors, ring: e.local || null });
   return got.boxes.length ? { yaw: got.yaw, boxes: got.boxes, ...(got.cleared ? { cleared: got.cleared } : {}) } : null;
 }
 await MeshoptSimplifier.ready;
@@ -1393,12 +1409,12 @@ async function main() {
     return n;
   }
   //: The doorways cut out of a bucket's walls (doors.mjs cutDoorway).
-  function cutWalls(bucket, doorways) {
+  function cutWalls(bucket, doorways, thick = undefined) {
     recut(bucket, (read, stride, b) => {
       const near = doorways.filter(({ at }) => at[0] > b.min.x - 2 && at[0] < b.max.x + 2 && at[2] > b.min.z - 2 && at[2] < b.max.z + 2 && at[1] < b.max.y && at[1] + 3 > b.min.y);
       if (!near.length) return null;
       let data = read(), cut = false;
-      for (const d of near) { const got = cutDoorway(data, stride, d); if (got) { data = got; cut = true; doorsCut += 1; } }
+      for (const d of near) { const got = cutDoorway(data, stride, d, { thick }); if (got) { data = got; cut = true; doorsCut += 1; } }
       return cut ? data : null;
     });
   }
@@ -1466,9 +1482,11 @@ async function main() {
     const lines = takeLines(buckets);
     const surfaces = {};
     let spawn = null;
-    const doorways = doorwaysOf(key);
+    const doorways = doorwaysOf(key), ways = (roomPlan?.byTile?.get(key) || []).flatMap((e) => { const w = e.exportWays || []; delete e.exportWays; return w; });
+    if (ways.length) console.log(`  ${ways.length} inside walls across a front door cut to a doorway`);
     for (const [matKey, bucket] of buckets) {
       if (doorways.length && !bucket.inside && WALL.test(bucket.surface)) cutWalls(bucket, doorways);
+      if (ways.length && bucket.inside && bucket.surface === "room_structure") cutWalls(bucket, ways, INNER_WAY.thick / 2 + 0.02);
       const { merged, mesh } = drawnBucket(key, matKey, bucket);
       if (bucket.inside) insideScene.add(mesh); else scene.add(...cellsOf(mesh));
       if (bucket.inside) { insideTris += merged.index.count / 3; manifest.surfaces[`inside:${bucket.surface}`] = (manifest.surfaces[`inside:${bucket.surface}`] || 0) + merged.index.count / 3; continue; }

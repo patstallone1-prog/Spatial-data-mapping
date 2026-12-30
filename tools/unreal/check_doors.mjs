@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { cutDoorway, INNER_WAY, waysIn } from "./doors.mjs";
 import { archetypeOf } from "./ground_layers.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -121,6 +122,18 @@ export function walkIn(door, near, W = WALKER) {
     }
   }
   return { ok: false, ...best, ramp };
+}
+
+/**
+ * The rooms' own walls opened for a street door nobody gets in at because of them: {ways, tris}, ``ways`` for cutDoorway and
+ * ``tris`` (the rooms' structure, nine numbers a triangle) with them cut. No way where one walks in as it is, or not even then.
+ */
+export function openWays(tris, door) {
+  const near = (list) => { const out = []; for (let t = 0; t + 9 <= list.length; t += 9) { const xs = [list[t], list[t + 3], list[t + 6]], zs = [list[t + 2], list[t + 5], list[t + 8]]; if (Math.min(...xs) < door.at[0] + 5 && Math.max(...xs) > door.at[0] - 5 && Math.min(...zs) < door.at[2] + 5 && Math.max(...zs) > door.at[2] - 5) out.push(...list.slice(t, t + 9)); } return out; };
+  const walks = (list) => { const got = []; for (let t = 0; t < list.length; t += 9) got.push({ surface: "room_structure", a: list.slice(t, t + 3), b: list.slice(t + 3, t + 6), c: list.slice(t + 6, t + 9) }); return walkIn(door, got).ok; };
+  const here = near(tris); if (walks(here)) return { ways: [], tris };
+  const ways = waysIn(here, { x: door.at[0], y: door.floor, z: door.at[2], nx: door.into[0], nz: door.into[1] }), cut = (list) => ways.reduce((l, w) => cutDoorway(Float64Array.from(l), 3, w, { thick: INNER_WAY.thick / 2 + 0.02 }) || l, list);
+  return ways.length && walks(cut(here)) ? { ways, tris: cut(tris) } : { ways: [], tris };
 }
 
 //: What was found, put on the doors themselves: one nobody gets in at stays shut (state no_way).
