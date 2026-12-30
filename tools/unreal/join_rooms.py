@@ -88,6 +88,11 @@ def groups(pieces: list[dict], most: int = MOST_MATERIALS) -> tuple[list[list[di
     return [g for g in out if len(g) > 1], alone
 
 
+def is_piece(label: str) -> bool:
+    """A model of the rooms. Not a tile's solids (docs/193): those have the rooms' name, but are boxes nobody sees."""
+    return settle_looks.is_room(label) and not label.endswith(" — solids")
+
+
 def same(before: dict, after: dict) -> list[str]:
     """What a joined model has lost or gained against its pieces; nothing, or it is not kept."""
     wrong = []
@@ -130,13 +135,13 @@ def main() -> dict:
     world = unreal.WorldPartitionBlueprintLibrary
     known = world.get_actor_descs()
     mine = [d.get_editor_property("guid") for d in (known[1] if isinstance(known, tuple) else known)
-            if (label := str(d.get_editor_property("label"))) and settle_looks.is_room(label) and settle_looks.square_of(label) in tiles]
+            if (label := str(d.get_editor_property("label"))) and is_piece(label) and settle_looks.square_of(label) in tiles]
     for at in range(0, len(mine), settle_looks.A_TIME):
         world.load_actors(mine[at:at + settle_looks.A_TIME])
     pieces = []
     for actor in actors.get_all_level_actors():
         label = str(actor.get_actor_label())
-        if not settle_looks.is_room(label) or settle_looks.square_of(label) not in tiles:
+        if not is_piece(label) or settle_looks.square_of(label) not in tiles:
             continue
         component = actor.get_component_by_class(unreal.StaticMeshComponent)
         mesh = component.get_editor_property("static_mesh")
