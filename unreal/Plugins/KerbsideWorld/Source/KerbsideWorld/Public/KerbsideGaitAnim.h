@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimInstanceProxy.h"
+#include "KerbsideMoves.h"
 #include "KerbsideGaitAnim.generated.h"
 
 class UAnimSequence;
@@ -59,6 +60,15 @@ private:
     float Turning = 0.f, TurnShown = 0.f, TurnTime = 0.f;
     bool bTurnRight = false;
     float Speed = 0.f, Shown = 0.f, IdleTime = 0.f, Stride = 0.f;
+    /** A move of the library over all of it (KerbsideMoves.h): the pose, how much of it is shown, and the one it came out of. */
+    TSharedPtr<const FKerbsideWear, ESPMode::ThreadSafe> Wear;
+    const FKerbsideMove* Move = nullptr;
+    FKerbsideTurns Pose, Was;
+    FKerbsideTouch Touch;
+    float MoveTime = 0.f, MoveShare = 0.f, Mix = 1.f, MixFor = .16f, Curl = .3f;
+    int32 MoveNumber = 0;
+    bool bPosed = false;
+    void WearMove(FPoseContext& Output);
 };
 
 /**
@@ -103,6 +113,24 @@ public:
     static constexpr float StepTurnRate = 1.5f;
     /** How far a mouth wide open turns the jaw (radians; npc-figures.mjs, the other way round in Unreal's axes). */
     static constexpr float JawOpen = -.15f;
+
+    /** A move of the library, shown over everything else (KerbsideMoves.cpp keeps its time; one that is only held, HoldMove does). */
+    const FKerbsideMove* Move = nullptr;
+    float MoveTime = 0.f, MoveShare = 0.f, MixFor = .16f;
+    /** The pose it comes out of is seen from a body turned so far to the left since, its hips over the new one's. */
+    float MoveTurned = 0.f;
+    bool bMoveJoined = false;
+    int32 MoveNumber = 0;
+    FKerbsideTouch Touch;
+    TSharedPtr<const FKerbsideWear, ESPMode::ThreadSafe> Wear;
+    const USkeletalMesh* WornBy = nullptr;
+    /** The body made ready for the library, once; false for one that cannot wear it. */
+    bool CanWear();
+    void SetMove(const FKerbsideMove* To, float Time, float Share);
+    /** One of the library asked for by Do(): kept going here, on the spot. */
+    void HoldMove(float DeltaSeconds);
+    const FKerbsideMove* Held = nullptr;
+    bool bLed = false;
 
     UPROPERTY(Transient) TMap<FName, TObjectPtr<UAnimSequence>> Acts;
     UPROPERTY(Transient) TObjectPtr<UAnimSequence> Doing = nullptr;

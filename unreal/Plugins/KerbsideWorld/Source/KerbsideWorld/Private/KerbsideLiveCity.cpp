@@ -7,6 +7,7 @@
 #include "KerbsideArms.h"
 #include "KerbsideDaylight.h"
 #include "KerbsideGlass.h"
+#include "KerbsideMoves.h"
 #include "KerbsideGaitAnim.h"
 #include "KerbsideJson.h"
 #include "KerbsidePlay.h"
@@ -201,6 +202,18 @@ TArray<TPair<FString, FVector>> AKerbsideLiveCity::PeopleNear(const FVector& Fro
         if (P.Value.bDrawn && FVector::DistSquared2D(P.Value.Drawn.At, From) < WithinCm * WithinCm)
             Out.Emplace(P.Key, FVector(P.Value.Drawn.At.X, P.Value.Drawn.At.Y, P.Value.bGround ? P.Value.GroundZ : From.Z - 87.5));
     return Out;
+}
+
+AActor* AKerbsideLiveCity::BodyOf(const FString& Person) const
+{
+    const FAgent* A = People.Find(Person);
+    return A && A->bDrawn && NpcPool.IsValidIndex(A->Slot) ? NpcPool[A->Slot].Get() : nullptr;
+}
+
+FString AKerbsideLiveCity::PersonIn(const AActor* Body) const
+{
+    if (Body) for (const TPair<FString, FAgent>& P : People) if (NpcPool.IsValidIndex(P.Value.Slot) && NpcPool[P.Value.Slot] == Body) return P.Key;
+    return FString();
 }
 
 bool AKerbsideLiveCity::PoliceNear(const FVector& From, float WithinCm, FVector& Out) const
@@ -972,6 +985,7 @@ void AKerbsideLiveCity::Draw(double Now)
         A.Drawn = S; A.bDrawn = true;
         CarSlots[A.Slot].Root->SetWorldLocationAndRotation(S.At, Turn);
     }
+    UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld());
     for (TPair<FString, FAgent>& P : People)
     {
         FAgent& A = P.Value;
@@ -979,6 +993,16 @@ void AKerbsideLiveCity::Draw(double Now)
         AKerbsideLiveNpc* Npc = NpcPool[A.Slot];
         FSeen S = Between(A, T);
         const double Far2 = FVector::DistSquared2D(S.At, Me);
+        // (In a blow, or down from one: they are where it has them, and the city's place for them is theirs again after it.)
+        if (FVector2D LedAt; Moves && Moves->Leads(P.Key, A.Act, A.Lift, LedAt, S.Yaw))
+        {
+            float Z = 0.f;
+            if (FindGround(GetWorld(), FVector(LedAt, S.At.Z + 60.0), 160.f, Z)) S.At.Z = Z;
+            S.At.X = LedAt.X; S.At.Y = LedAt.Y; S.bMoving = false; S.Speed = 0.f;
+            A.Drawn = S; A.bDrawn = true;
+            Npc->SetActorLocationAndRotation(S.At + FVector(0.f, 0.f, Npc->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()), FRotator(0.f, S.Yaw, 0.f));
+            continue;
+        }
         float Speed = S.bMoving ? S.Speed : 0.f, Turning = S.Turn;
         // Near you nobody is put into you or slid aside: they step round, at a pace someone could
         // walk, facing the way they step; the rest of the time they are where the city has them.

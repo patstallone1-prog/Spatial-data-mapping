@@ -1,5 +1,6 @@
 #include "KerbsidePlay.h"
 
+#include "KerbsideMoves.h"
 #include "Camera/CameraComponent.h"
 #include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
@@ -299,6 +300,7 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     for (const TSharedPtr<FJsonValue>& V : *Arr(Play, TEXT("sold"))) if (V.IsValid() && V->Type == EJson::String) Sold.Add(V->AsString());
     if (UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld())) Shop->Read(Obj(Play, TEXT("shopping")));
     ReadCourt(Obj(Play, TEXT("court")));
+    if (UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld())) Moves->Read(Obj(Play, TEXT("fight")));
     ReadYou(Obj(Play, TEXT("you")));
     ReadSounds(Obj(Play, TEXT("sounds")));
     TellSelf();
@@ -835,7 +837,10 @@ void AKerbsidePlay::Keys()
         const double Now = GetWorld()->GetTimeSeconds();
         const UKerbsideGlass* Glass = GetWorld()->GetSubsystem<UKerbsideGlass>();
         const UKerbsideWork* Work = GetWorld()->GetSubsystem<UKerbsideWork>();
-        if (Now - StruckAt < .45 || (Glass && Glass->IsClimbing()) || (Work && Work->IsBusy())) return;
+        if ((Glass && Glass->IsClimbing()) || (Work && Work->IsBusy()) || Who->IsSat()) return;
+        // A captured blow, and whoever it is thrown at in the same moment (KerbsideMoves.h); a body without them has the old one.
+        if (UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld()); Moves && Moves->Strike(Who, Glass && !Glass->InHand().IsEmpty())) return;
+        if (Now - StruckAt < .45) return;
         StruckAt = Now;
         Who->PlayAct(Glass && !Glass->InHand().IsEmpty() ? TEXT("SwingHeld") : TEXT("PunchCross"));
         Act(TEXT("punch"));

@@ -31,7 +31,7 @@ export class LiveFight {
   }
   async blow({ who, end = "hit", zone = "head", x, z, by = "you", move = null }) {
     this.shows = true; if (this.asked?.id === who) this.answered = this.asked.n;
-    const P = this.play, q = this.one(who); if (!ENDS.has(end) || !q) { P.sounds.hear(MISS, P.at, { db: -4 }); P.bar.did("swing", P.at); return { ok: true, missed: true }; }
+    const P = this.play, law = P.police.people().find((o) => o.id === who), q = this.one(who) || (law ? { ...law, person: { id: who, role: "police", name: law.name ? `Officer ${law.name}` : "Officer" } } : null); if (!ENDS.has(end) || !q) { P.sounds.hear(MISS, P.at, { db: -4 }); P.bar.did("swing", P.at); return { ok: true, missed: true }; }
     const r = P.reacting.get(who); if (Number.isFinite(x)) { q.x = x; q.z = z; if (r) { r.x = x; r.z = z; } }
     if (by !== "you") return this.struck(q, end, zone);
     const f = fighterOf(q.person); if (f.child) return { ok: true, missed: true };
@@ -40,7 +40,7 @@ export class LiveFight {
       P.sounds.hear(end === "block" ? "punch" : MISS, q, end === "block" ? { db: -8 } : { db: -4 }); P.bar.did("swing", P.at);
       // (Not touched, but swung at: they do about it what they are.)
       const t = temperamentOf({ id: q.id, age: q.person.age, base: { role: q.person.role } }), act = instinct(t, { reaction: { kind: "flinch" }, strength: f.strength, forward: f.forward, attacker: P.self()?.vitals?.strength ?? 50, witnesses: P.witnesses(q.x, q.z, who), role: q.person.role, seed: `${who}:${P.now()}` }).act;
-      if (act === "arrest") { P.police.arrestNow?.({ crime: "assault", severity: 2 }, { x: q.x, z: q.z }); return { ok: true, end }; }
+      if (act === "arrest") { P.police.arrestNow?.({ id: `swing:${this.n += 1}`, crime: "assault", severity: 2 }, { x: q.x, z: q.z }); return { ok: true, end }; }
       this.answers(q, RESPONSE[act] || "flee", f, blows); return { ok: true, end };
     }
     P.sounds.hear("punch", q); P.bar.did("punch", { id: who, x: q.x, z: q.z, by: "you" });

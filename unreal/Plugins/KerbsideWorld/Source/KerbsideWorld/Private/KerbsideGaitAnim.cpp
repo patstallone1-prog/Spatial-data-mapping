@@ -78,6 +78,7 @@ void UKerbsideGaitAnim::Do(FName Act)
     if (Act == DoingName) return;
     DoingName = Act;
     Doing = nullptr;
+    Held = nullptr;
     if (Act.IsNone()) return;
     const TObjectPtr<UAnimSequence>* Had = Acts.Find(Act);
     if (!Had)
@@ -87,6 +88,33 @@ void UKerbsideGaitAnim::Do(FName Act)
     }
     Doing = *Had;
     if (Doing) ++DoingNumber;
+    // (No clip of their own by that name: one of the library's, which every body can wear.)
+    else if (const FKerbsideMoves* Book = FKerbsideMoves::Get()) Held = CanWear() ? Book->Find(Act) : nullptr;
+}
+
+bool UKerbsideGaitAnim::CanWear()
+{
+    const USkeletalMeshComponent* Body = GetSkelMeshComponent();
+    const USkeletalMesh* Mesh = Body ? Body->GetSkeletalMeshAsset() : nullptr;
+    if (Mesh != WornBy) { WornBy = Mesh; Wear = Mesh ? FKerbsideWear::For(Mesh) : nullptr; }
+    return Wear.IsValid();
+}
+
+void UKerbsideGaitAnim::SetMove(const FKerbsideMove* To, float Time, float Share)
+{
+    if (To && To != Move) { ++MoveNumber; Touch = FKerbsideTouch(); }
+    Move = To; MoveTime = Time; MoveShare = Share;
+}
+
+void UKerbsideGaitAnim::HoldMove(float DeltaSeconds)
+{
+    if (bLed) return;
+    // (Told when they walk off: the legs are the gait's then.)
+    const bool bOn = Held && Speed < 30.f;
+    if (bOn && Move != Held) { SetMove(Held, 0.f, MoveShare); MixFor = .2f; }
+    else if (Move) MoveTime += DeltaSeconds;
+    MoveShare = FMath::FInterpConstantTo(MoveShare, bOn && (Held->bLoop || Held->bHold || MoveTime < Held->Seconds - .2f) ? 1.f : 0.f, DeltaSeconds, 5.f);
+    if (!bOn && MoveShare <= 0.f) Move = nullptr;
 }
 
 FKerbsideGaitWeights UKerbsideGaitAnim::WeightsFor(float SpeedCm)
@@ -110,7 +138,18 @@ float UKerbsideGaitAnim::StepTurnFor(float SpeedCm, float TurningDegrees)
 void FKerbsideGaitProxy::PreUpdate(UAnimInstance* Instance, float DeltaSeconds)
 {
     FAnimInstanceProxy::PreUpdate(Instance, DeltaSeconds);
-    const UKerbsideGaitAnim* Gait = CastChecked<UKerbsideGaitAnim>(Instance);
+    UKerbsideGaitAnim* Gait = CastChecked<UKerbsideGaitAnim>(Instance);
+    Gait->HoldMove(DeltaSeconds);
+    if (MoveNumber != Gait->MoveNumber && Gait->Move)
+    {
+        // Out of the pose that was shown into the new one: from where that was, seen by the body as it stands now.
+        MoveNumber = Gait->MoveNumber;
+        if (bPosed && MoveShare > .02f) { Was = Pose.Turned(-Gait->MoveTurned); Mix = 0.f; MixFor = FMath::Max(.01f, Gait->MixFor); } else Mix = 1.f;
+        if (Gait->bMoveJoined && Mix < 1.f)
+            if (const FKerbsideMoves* Book = FKerbsideMoves::Get()) { FKerbsideTurns First; Book->Sample(*Gait->Move, Gait->MoveTime, First); Was.Hips.X = First.Hips.X; Was.Hips.Z = First.Hips.Z; }
+        Gait->MoveTurned = 0.f; Gait->bMoveJoined = false;
+    }
+    Wear = Gait->Wear; Move = Gait->Move; MoveTime = Gait->MoveTime; MoveShare = Gait->Wear.IsValid() && Gait->Move ? Gait->MoveShare : 0.f; Touch = Gait->Touch;
     if (Walk != Gait->Clips.Walk) { IdleTime = Gait->Start; Stride = FMath::Frac(Gait->Start); }
     Idle = Gait->Clips.Idle ? Gait->Clips.Idle.Get() : Gait->Clips.Walk.Get();
     Walk = Gait->Clips.Walk;
@@ -148,12 +187,59 @@ void FKerbsideGaitProxy::Update(float DeltaSeconds)
     // taken, not a cut.
     Shown = FMath::FInterpTo(Shown, Asked, DeltaSeconds, 9.f);
     IdleTime += DeltaSeconds;
+    Mix = FMath::Min(1.f, Mix + DeltaSeconds / FMath::Max(.01f, MixFor));
     const FKerbsideGaitWeights W = UKerbsideGaitAnim::WeightsFor(Shown);
     // One stride for both, as a share of a clip: what the ground passing under the feet asks.
     const float WalkRate = Shown / UKerbsideGaitAnim::WalkPace / FMath::Max(.1f, Walk->GetPlayLength());
     const float RunRate = Shown / UKerbsideGaitAnim::RunPace / FMath::Max(.1f, Run->GetPlayLength());
     const float Running = W.Walk + W.Run > KINDA_SMALL_NUMBER ? W.Run / (W.Walk + W.Run) : 0.f;
     Stride = FMath::Frac(Stride + DeltaSeconds * FMath::Clamp(FMath::Lerp(WalkRate, RunRate, Running), 0.f, 3.f));
+}
+
+void FKerbsideGaitProxy::WearMove(FPoseContext& Output)
+{
+    bPosed = false;
+    const FKerbsideMoves* Book = MoveShare > .001f && Move && Wear.IsValid() ? FKerbsideMoves::Get() : nullptr;
+    if (!Book) return;
+    static const FName Blow(TEXT("blow")), Guard(TEXT("guard")), Block(TEXT("block")), Dodge(TEXT("dodge"));
+    const float Closed = Move->Group == Blow || Move->Group == Guard || Move->Group == Dodge ? (Move->bBoth ? .1f : .95f) : Move->Group == Block ? .8f : .3f;
+    Curl = Mix < 1.f ? FMath::Lerp(Curl, Closed, Mix) : Closed;
+    Book->Sample(*Move, MoveTime, Pose);
+    if (Mix < 1.f) Pose = FKerbsideTurns::Mixed(Was, Pose, FMath::SmoothStep(0.f, 1.f, Mix));
+    bPosed = true;
+    FKerbsideTurns Shown_ = Pose;
+    if (Touch.Limb != INDEX_NONE && Touch.Share > .001f)
+    {
+        FVector At[22]; Wear->Places(*Book, Shown_, At);
+        const FVector Off = Touch.Want - (At[Touch.Limb] + Shown_.Q[Touch.Limb].RotateVector(Touch.Tip));
+        Wear->Reach(*Book, Shown_, Touch.Limb, Touch.Tip, Touch.Want, Touch.Share);
+        if (Touch.bBoth)
+        {
+            const int32 Other = Touch.Limb == FKerbsideMoves::RightHand ? FKerbsideMoves::LeftHand : FKerbsideMoves::RightHand;
+            const FVector Tip(-Touch.Tip.X, Touch.Tip.Y, Touch.Tip.Z);
+            Wear->Reach(*Book, Shown_, Other, Tip, At[Other] + Shown_.Q[Other].RotateVector(Tip) + Off, Touch.Share);
+        }
+    }
+    // Down the bones: of each turn, the part its parent has not done.
+    FPoseContext Other(Output);
+    Other.Pose = Output.Pose;
+    const FBoneContainer& All = Other.Pose.GetBoneContainer();
+    TArray<FTransform, TInlineAllocator<128>> Whole; Whole.SetNum(Other.Pose.GetNumBones());
+    for (const FCompactPoseBoneIndex B : Other.Pose.ForEachBoneIndex())
+    {
+        const FCompactPoseBoneIndex Up = Other.Pose.GetParentBoneIndex(B);
+        const FTransform Over = Up.IsValid() ? Whole[Up.GetInt()] : FTransform::Identity;
+        const int32 Bone = All.MakeMeshPoseIndex(B).GetInt();
+        FQuat Turn;
+        if (Wear->TurnOf(Bone, Shown_, Curl, Turn))
+        {
+            Other.Pose[B].SetRotation((Over.GetRotation().Inverse() * Turn).GetNormalized());
+            if (Bone == Wear->HipsBone) Other.Pose[B].SetTranslation(Over.InverseTransformPosition(Wear->HipsAt(*Book, Shown_)));
+        }
+        Whole[B.GetInt()] = Other.Pose[B] * Over;
+    }
+    FAnimationPoseData Into(Output);
+    FAnimationRuntime::BlendTwoPosesTogetherInPlace(Into, FAnimationPoseData(Other), 1.f - FMath::SmoothStep(0.f, 1.f, MoveShare));
 }
 
 bool FKerbsideGaitProxy::Evaluate(FPoseContext& Output)
@@ -184,6 +270,7 @@ bool FKerbsideGaitProxy::Evaluate(FPoseContext& Output)
             const double Long = FMath::Max(.1f, Act->GetPlayLength());
             Over(Act, bActOnce ? FMath::Min(double(ActTime), Long - .001) : FMath::Fmod(double(ActTime), Long), ActShown);
         }
+        WearMove(Output);
         // Their mouth: the jaw's bone turned down about its hinge (its x runs across the face), as far
         // as the page's head shader opens it.
         if (Mouth > .01f)

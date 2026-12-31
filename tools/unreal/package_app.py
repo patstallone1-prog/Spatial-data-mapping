@@ -45,7 +45,7 @@ COOK_LIGHTLY = (
 )
 #: What the game loads by its name alone (KerbsideLiveCity, KerbsideWalker, the weather): the cooker cannot find it by itself.
 BY_NAME = (
-    *(f"/Game/KerbsideRuntime/{name}" for name in (
+    *(f"/Game/KerbsideRuntime/Moves", "/Game/KerbsideRuntime/{name}" for name in (
         "People", "Sounds", "Court", "Goods", "Bags", "Garments", "Crime", "Work", "Hoops", "Live", "Weather", "Foliage")),
     "/Game/Characters/Mannequins", "/Game/Characters/MetaHumans")
 #: Of the engine's own, and in no picture of the game: reading faces from a camera (600 MB), and cleaning the path tracer's pictures.

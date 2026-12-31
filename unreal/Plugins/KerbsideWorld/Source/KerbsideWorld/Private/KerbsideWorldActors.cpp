@@ -26,6 +26,7 @@
 #include "Misc/FileHelper.h"
 #include "RenderTimer.h"
 #include "DynamicRHI.h"
+#include "KerbsideMoves.h"
 #include "KerbsideGaitAnim.h"
 #include "Components/ChildActorComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -306,7 +307,11 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
     const float Grip = GripFor(Surface);
     Move->GroundFriction = BaseGroundFriction * Grip;
     Move->BrakingDecelerationWalking = BaseBraking * Grip;
-    if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance()))
+    // (In a move of the library, or being taken down: body and feet are its own, KerbsideMoves.h.)
+    UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld());
+    const bool bLed = Moves && Moves->IsActing(this);
+    if (bLed) IsBusy();
+    if (UKerbsideGaitAnim* Gait = bLed ? nullptr : Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance()))
     {
         Gait->Speed = GetVelocity().Size2D();
         Gait->BodyScale = GetMesh()->GetRelativeScale3D().Z;
@@ -317,8 +322,15 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
     ListenForFlight();
     if (bFlying) FlyOn(DeltaSeconds);
     else if (bAtBall) { Boom->TargetArmLength = FMath::FInterpTo(Boom->TargetArmLength, 500.f, DeltaSeconds, 5.f); Boom->SocketOffset = FMath::VInterpTo(Boom->SocketOffset, FVector(0.f, 45.f, 38.f), DeltaSeconds, 5.f); }
+    else if (bLed) TurningNow = 0.f;
     else if (bHeldFast) BeHeld(DeltaSeconds);
     else if (bSat) SitOn(DeltaSeconds);
+    else if (IsBusy())
+    {
+        TurningNow = 0.f; TurnBackLeft = 0.f;
+        Move->Velocity.X = Move->Velocity.Y = 0.0;
+        if (Tour.Num() == 0) KeepOnGround(DeltaSeconds);
+    }
     else
     {
         Steer(DeltaSeconds);
@@ -629,6 +641,8 @@ void AKerbsideWalker::PlayAct(FName Act)
 {
     UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance());
     if (Gait) Gait->Once(Act);
+    if (Gait && !Gait->Doing)
+        if (UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld()); Moves && Moves->Play(this, Act)) { Gait->Held = nullptr; Gait->DoingName = NAME_None; return; }
     if (!Gait || !Gait->Doing)
     {
         // (Said once each: a move that never shows is a fault nobody sees in the picture.)
@@ -638,6 +652,23 @@ void AKerbsideWalker::PlayAct(FName Act)
     }
     // Through your own eyes the body is not drawn, and nor was the punch: for as long as it lasts it is, without the head you look out of.
     if (IsFirstPerson()) { OwnActUntil = GetWorld()->GetTimeSeconds() + FMath::Min(1.6f, Gait->Doing->GetPlayLength()); ShowOwnAct(true); }
+}
+
+void AKerbsideWalker::ShowMove(float Seconds)
+{
+    if (IsFirstPerson()) { OwnActUntil = GetWorld()->GetTimeSeconds() + Seconds; ShowOwnAct(true); }
+}
+
+bool AKerbsideWalker::IsBusy()
+{
+    // (The keys went on moving the body while an act was played over its walk: it slid about in the middle of a punch,
+    // 30 December 2026.)
+    const APlayerController* Player = Tour.Num() ? nullptr : Cast<APlayerController>(Controller);
+    const auto Down = [Player](const FKey& K) { return Player && Player->IsInputKeyDown(K); };
+    const bool bMoves = FMath::Abs(ForwardHeld) > .1f || FMath::Abs(RightHeld) > .1f || Down(EKeys::W) || Down(EKeys::A) || Down(EKeys::S) || Down(EKeys::D);
+    if (UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld()); Moves && Moves->HoldsKeys(this, bMoves)) return true;
+    const UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance());
+    return Gait && Gait->Doing && GetWorld()->GetTimeSeconds() < Gait->OnceUntil - .18 && GetCharacterMovement()->IsMovingOnGround();
 }
 
 void AKerbsideWalker::ShowOwnAct(bool bShow)
@@ -1251,7 +1282,7 @@ void AKerbsideWalker::SetupPlayerInputComponent(UInputComponent* Input)
 
 void AKerbsideWalker::JumpUp()
 {
-    if (bFlying || bAtBall) return;
+    if (bFlying || bAtBall || (!bSat && IsBusy())) return;
     if (const UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld()); Choices && Choices->IsOpen()) return;
     if (bSat) { GetUp(); return; }
     // (Space is the break-in bar's key while it is up.)

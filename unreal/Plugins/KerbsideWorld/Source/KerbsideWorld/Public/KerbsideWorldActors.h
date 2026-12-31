@@ -162,6 +162,10 @@ public:
     void Away(bool bAway);
     /** One of the body's own clips, once (KerbsideGaitAnim). */
     void PlayAct(FName Act);
+    /** Through your own eyes: your body is drawn for so long, as you are in a move of the library. */
+    void ShowMove(float Seconds);
+    /** Whether a move or an act has the body: no key moves it till that is over (docs/199-fight.md). */
+    bool IsBusy();
     /** A captured pose kept up till it is let go (None). */
     void HoldAct(FName Act);
     /** Which entry a player gets: -KerbsideCharacter=<name or index> if given, else at random. */
