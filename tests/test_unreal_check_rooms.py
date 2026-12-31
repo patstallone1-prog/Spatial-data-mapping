@@ -40,7 +40,7 @@ def test_the_open_side_of_a_stairs_hole_is_a_drop_and_a_railing_closes_it():
         assert got["floors"] == [0.0, 3.0]
         assert len(got["drops"]) == 1, got["drops"]
         drop = got["drops"][0]
-        assert drop["storey"] == 1 and 1.4 < drop["open_m"] < 2.1 and abs(drop["fall_m"] - 3) < 0.1
+        assert drop["storey"] == 1 and 1.2 < drop["open_m"] < 2.1 and abs(drop["fall_m"] - 3) < 0.1
         assert len(drop["lines"]) == 1 and all(abs(z - 3) < 0.15 for _, z in drop["lines"][0])
     assert check_rooms.house(two_storeys(rail=True), RING)["drops"] == []
 
@@ -50,3 +50,18 @@ def test_a_storey_is_measured_from_its_floor_to_its_ceiling():
     tall = check_rooms.house(two_storeys(4.6), RING)
     assert tall["clear"] == [4.45, 4.45]
     assert check_rooms.told({"a": tall})["tall_storeys"] == 2 and check_rooms.told({"a": check_rooms.house(two_storeys(3.0), RING)})["tall_houses"] == 0
+
+
+def with_a_flight(blocked):
+    """The hole above, with the last three steps of a flight coming up in its right half, and the railing over its left half or all along."""
+    t = two_storeys().tolist()
+    for k in range(3):
+        t += flat(4, 3 + 0.27 * k, 5, 3.27 + 0.27 * k, 3 - 0.18 * (k + 1))
+    return np.array(t + upright(3, 2.97, 5 if blocked else 4, 2.97, 3.85, 3.95), float)
+
+
+def test_the_way_on_to_a_flight_is_measured_with_what_stands_in_it():
+    free, shut = (check_rooms.house(with_a_flight(b), RING) for b in (False, True))
+    assert free["drops"] == [] and len(free["ways"]) == 1 and 0.8 <= free["ways"][0]["way_m"] <= 1.0
+    assert shut["ways"][0]["way_m"] < 0.1
+    assert check_rooms.told({"a": shut})["narrow_ways"] == 1

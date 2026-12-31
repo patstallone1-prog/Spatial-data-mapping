@@ -31,6 +31,8 @@ CELL, COARSE = 0.05, 0.2
 FLOOR_LEAST_M2, STOREY_LEAST_M = 3.0, 1.9
 #: What stops one at an edge stands somewhere between these over the floor.
 RAIL_M = (0.35, 1.05)
+#: The way on to a flight is at least this wide.
+WAY_M = 0.8
 KINDS = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 
 
@@ -108,7 +110,7 @@ def lowest(y: np.ndarray, area: np.ndarray, least: float) -> float | None:
     return float(y.min() + broad[0] * 0.05) if len(broad) else None
 
 
-def house(tris: np.ndarray, ring: np.ndarray) -> dict:
+def house(tris: np.ndarray, ring: np.ndarray, edges_too: bool = True) -> dict:
     """One house's storeys and edges. ``tris``: what holds one up or stops one."""
     u, v = tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0]
     normal = np.cross(u, v)
@@ -131,12 +133,12 @@ def house(tris: np.ndarray, ring: np.ndarray) -> dict:
         lid = lowest(y[k].mean(1), area[k], 0.12 * area[flat & (abs(y.mean(1) - f) < 0.05)].sum())
         clear.append(round(float(lid - f), 2) if lid is not None else None)
     pitch = [round(float(b - a), 2) for a, b in zip(floors, floors[1:], strict=False)]
-    through = 0.0
+    through, ways = 0.0, []
     for lo, hi, a in zip(y[wall].min(1), y[wall].max(1), area[wall], strict=True):
         if any(lo < f - 1.5 and hi > f + 1.5 for f in floors[1:]):
             through += a
     return {"floors": [round(float(f), 2) for f in floors], "pitch": pitch, "clear": clear, "through_m2": round(through, 1),
-            "drops": drops(tris, up, floors, ring)}
+            "drops": drops(tris, up, floors, ring, ways) if edges_too else [], "ways": ways}
 
 
 def sampled(tris: np.ndarray, step: float) -> np.ndarray:
@@ -154,7 +156,7 @@ def sampled(tris: np.ndarray, step: float) -> np.ndarray:
     return np.concatenate(out) if out else np.zeros((0, 3))
 
 
-def drops(tris: np.ndarray, up: np.ndarray, floors: list[float], ring: np.ndarray) -> list[dict]:
+def drops(tris: np.ndarray, up: np.ndarray, floors: list[float], ring: np.ndarray, ways: list | None = None) -> list[dict]:
     """Every stretch of a floor's edge with a fall beyond it and nothing to stop one."""
     if len(floors) < 2:
         return []
@@ -173,11 +175,11 @@ def drops(tris: np.ndarray, up: np.ndarray, floors: list[float], ring: np.ndarra
             c = np.array(cells)
             box = low + c.min(0) * COARSE - 0.7, low + (c.max(0) + 1) * COARSE + 0.7
             near = (tris[:, :, 0].max(1) > box[0][0]) & (tris[:, :, 0].min(1) < box[1][0]) & (tris[:, :, 2].max(1) > box[0][1]) & (tris[:, :, 2].min(1) < box[1][1])
-            found += edges(tris[near], up[near], f, level, ring, box)
+            found += edges(tris[near], up[near], f, level, ring, box, ways)
     return found
 
 
-def edges(tris: np.ndarray, up: np.ndarray, f: float, level: int, ring: np.ndarray, box) -> list[dict]:
+def edges(tris: np.ndarray, up: np.ndarray, f: float, level: int, ring: np.ndarray, box, ways: list | None = None) -> list[dict]:
     """The open edges about one hole."""
     low, high = np.array([box[0][0], 0, box[0][1]]), np.array([box[1][0], 0, box[1][1]])
     nx, nz = (np.ceil((high - low)[[0, 2]] / CELL) + 1).astype(int)
@@ -197,7 +199,10 @@ def edges(tris: np.ndarray, up: np.ndarray, f: float, level: int, ring: np.ndarr
     p_floor = p[p[:, 1] > f - 0.1]
     safe, stand = mark(p), opened(mark(p_floor))     # (not the top of a post)
     p = clipped(tris[(y.max(1) > f + RAIL_M[0]) & (y.min(1) < f + RAIL_M[1]) & (up < 0.95)], low, high)
-    stop = grown(mark(p[(p[:, 1] > f + RAIL_M[0]) & (p[:, 1] < f + RAIL_M[1])]), 3)     # (a rail or a wall this near the edge stands on it)
+    raw = mark(p[(p[:, 1] > f + RAIL_M[0]) & (p[:, 1] < f + RAIL_M[1])])
+    stop = grown(raw, 3)     # (a rail or a wall this near the edge stands on it)
+    if ways is not None:
+        ways += way_on(tris, up, f, level, low, high, mark, raw, stand)
     gap = opened(within & ~safe & ~stop)
     edge = np.zeros_like(gap)
     for axis, by in ((0, 1), (0, -1), (1, 1), (1, -1)):
@@ -218,9 +223,42 @@ def edges(tris: np.ndarray, up: np.ndarray, f: float, level: int, ring: np.ndarr
         q = clipped(tris[(up > 0.9) & (y.max(1) < f - DROP_M)], np.array([x - 0.4, 0, z - 0.4]), np.array([x + 0.4, 0, z + 0.4]))
         fall = round(float(f - q[:, 1].max()), 2) if len(q) else None
         at = np.stack([low[0] + (i + 0.5) * CELL, low[2] + (j + 0.5) * CELL], 1)
+        lines = (along(sides, at) if sides else []) or straight(at, stand, low)
         found.append({"storey": level, "open_m": round(span, 2), "fall_m": fall, "at": [round(float(x), 2), round(float(f), 2), round(float(z), 2)],
-                      "lines": along(sides, at) if sides else []})
+                      "lines": lines})
     return found
+
+
+def way_on(tris, up, f, level, low, high, mark, raw, stand) -> list[dict]:
+    """How wide the way on to each flight that ends at this floor is: along its first step down, what nothing stands in."""
+    y, out = tris[:, :, 1], []
+    p = clipped(tris[(up > 0.9) & (y.max(1) < f - 0.12) & (y.min(1) > f - 0.27)], low, high)
+    for cells in parts(opened(mark(p) & ~stand, 1)):     # (not the ceiling under this floor)
+        at = np.array(cells) * CELL + CELL / 2
+        if len(cells) * CELL * CELL < 0.12:
+            continue
+        sides = sorted(box_about(at), key=lambda q: -np.linalg.norm(q[1] - q[0]))[:2]
+        length = float(np.linalg.norm(sides[0][1] - sides[0][0]))
+        if not 0.6 < length < 3:
+            continue
+        best = None
+        for a, b, n in sides:       # (the one that has the floor beyond it)
+            t = np.linspace(0, 1, max(2, round(length / 0.02)))
+            line = a + (b - a) * t[:, None]
+            cell = lambda q: tuple(np.clip(np.floor(q / CELL).astype(int), 0, np.array(raw.shape) - 1).T)   # noqa: E731
+            beyond = stand[cell(line + n * 0.2)].mean()
+            if beyond < 0.3 or (best and beyond <= best[0]):
+                continue
+            shut = np.any([raw[cell(line + n * d)] for d in (-0.15, -0.1, -0.05, 0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3)], axis=0)
+            run = widest = 0
+            for q in shut:
+                run = 0 if q else run + 1
+                widest = max(widest, run)
+            best = beyond, round(widest * length / len(t), 2)
+        if best:
+            mid = at.mean(0) + low[[0, 2]]
+            out.append({"storey": level, "way_m": best[1], "of_m": round(length, 2), "at": [round(float(mid[0]), 2), round(f, 2), round(float(mid[1]), 2)]})
+    return out
 
 
 def box_about(p: np.ndarray):
@@ -247,6 +285,22 @@ def along(sides, p: np.ndarray, near: float = 0.16) -> list:
         lo, hi = max(0.0, t.min() - 0.12), min(float(np.linalg.norm(b - a)), t.max() + 0.12)
         out.append([[round(float(q), 3) for q in a + u * w + n * 0.06] for w in (lo, hi)])
     return out
+
+
+def straight(p: np.ndarray, stand: np.ndarray, low) -> list:
+    """The same for an edge that is on no side of the hole's rectangle, where it is one straight line: it stands on the floor's side."""
+    mid = p.mean(0)
+    u, v = np.linalg.svd(p - mid, full_matrices=False)[2]
+    if np.ptp((p - mid) @ v) > 0.35:
+        return []
+    t = (p - mid) @ u
+
+    def floor(n):
+        c = np.floor((mid + u * np.linspace(t.min(), t.max(), 9)[:, None] + n * 0.2 - low[[0, 2]]) / CELL).astype(int)
+        return stand[tuple(np.clip(c, 0, np.array(stand.shape) - 1).T)].mean()
+
+    n = v if floor(v) >= floor(-v) else -v
+    return [[[round(float(q), 3) for q in mid + u * w + n * 0.06] for w in (t.min() - 0.12, t.max() + 0.12)]]
 
 
 def clipped(tris: np.ndarray, low, high) -> np.ndarray:
@@ -299,10 +353,10 @@ def parts(a: np.ndarray):
 
 
 def square(path, rings: dict[str, np.ndarray], planned: set[str], more=None) -> dict[str, dict]:
-    """``more``: a model added to the square since (stair_rails.mjs)."""
+    """``more``: a model added to the square since (stair_rails.mjs, lowered_ceilings.py)."""
     tris = triangles(path)
     if more and Path(more).exists():
-        tris = np.concatenate([tris, triangles(more, "stair_guard")])
+        tris = np.concatenate([tris, triangles(more, "stair_guard"), triangles(more, "lowered_ceiling")])
     c = tris.mean(1)
     low, high, out = c.min(0), c.max(0), {}
     for name, ring in rings.items():
@@ -323,10 +377,12 @@ def told(found: dict[str, dict]) -> dict:
     rooms = [c for h in found.values() for c in h["clear"] if c]
     tall = {i for i, h in found.items() if any(c and c > TALL_M for c in h["clear"])}
     drop = {i for i, h in found.items() if h["drops"]}
+    ways = [w for h in found.values() for w in h.get("ways", [])]
     return {"houses": len(found), "storeys": len(rooms), "tall_storeys": sum(c > TALL_M for c in rooms), "tall_houses": len(tall),
             "median_m": round(float(np.median(rooms)), 2) if rooms else None, "most_m": max(rooms, default=None),
             "drop_houses": len(drop), "drops": sum(len(h["drops"]) for h in found.values()),
-            "drop_m": round(sum(d["open_m"] for h in found.values() for d in h["drops"]), 1)}
+            "drop_m": round(sum(d["open_m"] for h in found.values() for d in h["drops"]), 1),
+            "ways": len(ways), "narrow_ways": sum(w["way_m"] < WAY_M for w in ways), "least_way_m": min((w["way_m"] for w in ways), default=None)}
 
 
 def main(argv: list[str]) -> None:

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { landingGuards, railingOf } from "../docs/inferred-interiors/stair-guards.mjs";
 import { TourWorld } from "../docs/inferred-interiors/tour-world.mjs";
-import { columns, glbOf, layRailing, patchTile, railsFor, SURFACE } from "../tools/unreal/stair_rails.mjs";
+import { columns, glbOf, headOf, layRailing, layWall, patchTile, railsFor, SURFACE } from "../tools/unreal/stair_rails.mjs";
 import { trianglesOf } from "../tools/unreal/check_doors.mjs";
 
 const rect = (x0, z0, x1, z1) => ({ type: "Polygon", coordinates: [[[x0, z0], [x1, z0], [x1, z1], [x0, z1], [x0, z0]]] });
@@ -73,4 +73,16 @@ test("the added model reads back, and its line in the manifest takes up nothing 
   assert.ok(Math.min(...ys) >= 3 - 1e-6 && Math.max(...ys) < 3.95);
   const t = patchTile({ ix: 0, iz: 0 }, glb, "rails1", { file: "rooms/tile_0_0.glb", surface: SURFACE, triangles: 5, models: 1 });
   assert.equal(t.rooms.sha256, t.sha256); assert.ok(t.rooms_only && t.patch_surfaces === "^stair_guard" && !t.patch_indoors);
+});
+
+test("a doorway straight on to the fall is walled up to its own head", () => {
+  const position = [], put = (a, b, c, d) => { for (const p of [a, b, c, a, c, d]) position.push(...p); };
+  put([0, 5.1, 0], [1, 5.1, 0], [1, 6, 0], [0, 6, 0]);     // (the wall over a door 2.1 m high, on a floor at 3)
+  const at = columns([{ surface: "room_structure", position: Float32Array.from(position), index: Uint32Array.from({ length: 6 }, (_, i) => i) }]);
+  const line = { a: [0.1, 0.02], b: [0.9, 0.02], y: 3 }, head = headOf(at, line);
+  assert.ok(head >= 2.1 && head < 2.2, `${head}`);
+  assert.equal(headOf(at, { ...line, y: 8 }), null);
+  const m = { position: [], normal: [], color: [] }; layWall(m, { ...line, wall_m: head });
+  assert.equal(m.position.length, 36);
+  assert.ok(Math.max(...m.position.filter((_, i) => i % 3 === 1)) < 3 + 2.2);
 });

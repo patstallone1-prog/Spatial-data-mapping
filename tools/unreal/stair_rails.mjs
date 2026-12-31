@@ -2,7 +2,7 @@
 // no square's rooms have to come in again (play test, 31 December 2026: one stepped off the landing and fell a storey):
 //   node --max-old-space-size=3000 tools/unreal/stair_rails.mjs --plans plans.json --rooms <folder of tile_x_z.glb> --manifest <an export's manifest.json> --out <patch folder> [--name rails1] [--open open.json] <ix:iz>...
 // ``plans.json``: { building: { file, origin: [lon, lat] } }, the stored plan each was laid out from. Where a railing goes is the plan's
-// (``--open``: check_rooms.py's --json with the first pass laid, for houses no plan is stored for.)
+// (``--open``: check_rooms.py's --json with the first pass laid, for houses no plan is stored for, and for doorways that open on the stair's fall.)
 // (stair-guards.mjs, the page's own rule, so a new export has the same ones); how high the floor is, and that there really is a fall
 // with nothing before it, is read off the exported rooms. The pieces go in as rooms do (setup_world.py ``rooms_only``): the
 // rooms' own streaming and distance, solid for a walker; a square whose rooms come in anew takes them up with the old rooms.
@@ -100,6 +100,27 @@ export function layRailing(to, { a, b, y }, { post, rail }) {
   for (const [e, s] of [[a, -1], [b, 1]]) for (let i = 1; i < 7; i += 1) { const f = s > 0 ? [0, i, i + 1] : [0, i + 1, i]; for (const k of f) { to.position.push(...on(e, ring[k])); to.normal.push(u[0] * s, 0, u[1] * s); to.color.push(...wood); } }
 }
 
+//: How high the doorway is that this line stands in: up to the wall over it, or null where there is none.
+export function headOf(at, { a, b, y }) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = [-(b[1] - a[1]) / L * 0.3, (b[0] - a[0]) / L * 0.3], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  for (let h = 1.8; h < 3; h += 0.05) if (at.crossed([m[0] - n[0], m[1] - n[1]], [m[0] + n[0], m[1] + n[1]], y + h)) return +(h + 0.05).toFixed(2);
+  return null;
+}
+//: The colour of the wall of the room nearest to it.
+function wallOf(at, { a, b, level }) {
+  const { house, plan } = planOf(at), p = plan([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+  const near = (house.storeys.find((f) => f.level === level)?.rooms || []).map((r) => { const q = r.polygon.coordinates[0]; return [Math.min(...q.slice(1).map((v, i) => { const u = q[i], l = Math.hypot(v[0] - u[0], v[1] - u[1]) || 1e-9, t = Math.max(0, Math.min(1, ((p[0] - u[0]) * (v[0] - u[0]) + (p[1] - u[1]) * (v[1] - u[1])) / l / l)); return Math.hypot(p[0] - u[0] - (v[0] - u[0]) * t, p[1] - u[1] - (v[1] - u[1]) * t); })), r.kind === "stair" ? null : r.materials?.wall]; }).filter((r) => r[1]).sort((r, q) => r[0] - q[0]);
+  return near[0]?.[1] || house.style?.walls?.[0] || "#d8d0c2";
+}
+//: A doorway walled up: a wall 8 cm thick between its posts, up to its head.
+export function layWall(to, { a, b, y, wall_m, colour = "#d8d0c2" }) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L], c = linear(colour), at = (p, s, h) => [p[0] + n[0] * 0.04 * s, y + h, p[1] + n[1] * 0.04 * s];
+  for (const s of [1, -1]) {
+    const q = [at(a, s, 0), at(b, s, 0), at(b, s, wall_m), at(a, s, wall_m)];
+    for (const i of s > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) { to.position.push(...q[i]); to.normal.push(n[0] * s, 0, n[1] * s); to.color.push(...c); }
+  }
+}
+
 //: A GLB of these models: [{name, key, position, normal, color}] of one material.
 export function glbOf(models, { surface = SURFACE, roughness = 0.7, doubleSided = true } = {}) {
   const views = [], accessors = [], blobs = [], add = (data, type, width, extra = {}, target = 34962) => {
@@ -120,6 +141,12 @@ export function glbOf(models, { surface = SURFACE, roughness = 0.7, doubleSided 
   return Buffer.concat([head, json, mid, bin]);
 }
 export const cellOf = (x, z) => `${Math.floor(x / ROOMS_CELL_M)}_${Math.floor(z / ROOMS_CELL_M)}`;
+
+//: A stored plan as the page lays it out: {house, plan(p)}, plan() taking a place in the page's metres into the plan's.
+export function planOf({ file, origin }) {
+  const raw = readFileSync(file), got = JSON.parse(file.endsWith(".gz") ? gunzipSync(raw) : raw), east = (origin[0] - MID[0]) * EAST, north = (origin[1] - MID[1]) * NORTH;
+  return { house: applyLayoutRules(got.house || got), plan: ([x, z]) => [x - east, -north - z] };
+}
 
 //: A tile's line in the patch's manifest: added as rooms are, and taking up only an older one of its own.
 export function patchTile(tile, glb, name, { file, surface, triangles, models }) {
@@ -143,7 +170,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     const [ix, iz] = key.split(":").map(Number), file = `rooms/tile_${ix}_${iz}.glb`, buffer = readFileSync(resolve(roomsAt, `tile_${ix}_${iz}.glb`)), at = columns(trianglesOf(buffer)), cells = new Map(), why = {}, rows = [];
     for (const [id, { file: plan, origin }] of Object.entries(plans)) {
       const x = (origin[0] - MID[0]) * EAST, z = -(origin[1] - MID[1]) * NORTH; if (x < ix * 250 - 60 || x > ix * 250 + 310 || z < iz * 250 - 60 || z > iz * 250 + 310) continue;
-      const raw = readFileSync(plan), h0 = JSON.parse(plan.endsWith(".gz") ? gunzipSync(raw) : raw), house = applyLayoutRules(h0.house || h0); if (!house.storeys || house.storeys.length < 2) continue;
+      const { house } = planOf({ file: plan, origin }); if (!house.storeys || house.storeys.length < 2) continue;
       const base = at.floors(...middleOf(house, x, z)).at(0); if (base === undefined) { why["not in this square"] = (why["not in this square"] || 0) + 1; continue; }
       const rails = railsFor(house, origin, at, why);
       for (const r of rails) {
@@ -154,8 +181,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     // A house with no stored plan (a stair put in its empty shell): the open edges themselves, as check_rooms.py found them.
     for (const [id, h] of Object.entries(left[key] || {})) for (const d of h.drops) for (const [a, b] of d.lines || []) {
       const y = Math.max(...at.floors((a[0] + b[0]) / 2, (a[1] + b[1]) / 2).filter((v) => Math.abs(v - d.at[1]) < 0.12), -Infinity), k = cellOf((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), rail = { a, b, y: Number.isFinite(y) ? y : d.at[1], fall: d.fall_m, level: d.storey, found: true };
+      // In a planned house every open edge has had its railing: this is a doorway from a room behind the stair straight on to the fall. It is walled up.
+      const head = plans[id] ? headOf(at, rail) : null; if (head) { rail.wall_m = head; rail.colour = wallOf(plans[id], rail); }
       if (!cells.has(k)) cells.set(k, { name: SURFACE, key: k, position: [], normal: [], color: [] });
-      layRailing(cells.get(k), rail, { post: "#3a3a3a", rail: "#8a6d4f" }); rows.push({ building: id, ...rail });
+      (head ? layWall(cells.get(k), rail) : layRailing(cells.get(k), rail, { post: "#3a3a3a", rail: "#8a6d4f" })); rows.push({ building: id, ...rail });
     }
     if (!cells.size) { console.log(key, "none", JSON.stringify(why)); continue; }
     const models = [...cells.values()], glb = glbOf(models), triangles = models.reduce((n, m) => n + m.position.length / 9, 0);
