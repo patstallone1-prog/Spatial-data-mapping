@@ -188,7 +188,11 @@ export class LiveAsks {
     if (P.bar.talkingTo === id) return { ok: true };
     const begin = e && !e.down && Math.hypot(e.x - P.at.x, e.z - P.at.z) <= 4.4 && !P.crime.work.busyHands() ? asksOf(P, id) : []; if (!begin.length) return talkTo(P, id);
     const who = P.whoOf(e), what = near?.id === id ? near.what : null;
-    return this.ask({ id: "person", title: `What do you want to say to ${first(who?.name)}?`, lines: [what ? capital(what) : null], at: { x: e.x, z: e.z }, leave: "Never mind", options: begin.map((o) => ({ id: o.id, word: o.word, run: () => talkTo(P, id, o.id) })) });
+    // (They stand still from the click on, not first when something is said: one who was walking was out of hearing before you had chosen.)
+    const say = (first_) => { const r = talkTo(P, id, first_); if (!r.ok && P.bar.talkingTo !== id) P.letGo(id); return r; };
+    const r = this.ask({ id: "person", title: `What do you want to say to ${first(who?.name)}?`, lines: [what ? capital(what) : null], at: { x: e.x, z: e.z }, leave: "Never mind", options: begin.map((o) => ({ id: o.id, word: o.word, run: () => say(o.id) })), onLeave: () => P.letGo(id) });
+    if (r.ok && !P.bar.talkingTo) P.holdFor(id);
+    return r;
   }
 
   // ---- paying for what is in the bag ---------------------------------------------------------------

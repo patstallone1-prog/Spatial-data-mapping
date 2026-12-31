@@ -124,7 +124,7 @@ bool UKerbsideGaitAnim::CanWear()
 
 void UKerbsideGaitAnim::SetMove(const FKerbsideMove* To, float Time, float Share)
 {
-    if (To && To != Move) { ++MoveNumber; Touch = FKerbsideTouch(); }
+    if (To && To != Move) { ++MoveNumber; Touch = FKerbsideTouch(); Holds.Reset(); }
     Move = To; MoveTime = Time; MoveShare = Share;
 }
 
@@ -136,7 +136,7 @@ void UKerbsideGaitAnim::HoldMove(float DeltaSeconds)
     if (bOn && Move != Held) { SetMove(Held, 0.f, MoveShare); MixFor = .2f; }
     else if (Move) MoveTime += DeltaSeconds * (Move == Held ? ActRate : 1.f);
     MoveShare = FMath::FInterpConstantTo(MoveShare, bOn && (Held->bLoop || Held->bHold || MoveTime < Held->Seconds - .2f) ? 1.f : 0.f, DeltaSeconds, 5.f);
-    if (!bOn && MoveShare <= 0.f) Move = nullptr;
+    if (!bOn && MoveShare <= 0.f) { Move = nullptr; Holds.Reset(); }
 }
 
 FKerbsideGaitWeights UKerbsideGaitAnim::WeightsFor(float SpeedCm)

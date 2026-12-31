@@ -427,6 +427,9 @@ float FKerbsideWear::Hold(const FKerbsideMoves& Book, FKerbsideTurns& Pose, TCon
         Bow = 1.6f;
         for (int32 I = 0; I < 12; ++I) { const float Mid = (Least + Bow) * .5f; if (Arms(Mid) > 0.0) Least = Mid; else Bow = Mid; }
     }
+    // (Taking hold: so much of the bow as of the way there.)
+    float Taken = 0.f; for (const FKerbsideTouch& H : Held) Taken = FMath::Max(Taken, H.Share);
+    Bow *= Taken;
     Pose = Bowed(Bow);
     for (const FKerbsideTouch& H : Held)
     {

@@ -223,10 +223,8 @@ void UKerbsideBike::HoldsOf(const FKerbsideWear& Wear, float Turned, float Stood
 void UKerbsideBike::LetGo(AKerbsideWalker* Who)
 {
     UKerbsideGaitAnim* Gait = Who ? Cast<UKerbsideGaitAnim>(Who->GetMesh()->GetAnimInstance()) : nullptr;
-    if (!Gait || !Gait->Holds.Num()) return;
-    Gait->Holds.Reset();
-    // (Not where somebody else has the body by now: a blow, an officer.)
-    if (Gait->Move && Gait->Move->Id == Seat) Gait->bLed = false;
+    // (It fades from there, the hands where they were. Not where somebody else has the body by now: a blow, an officer.)
+    if (Gait && Gait->Move && Gait->Move->Id == Seat) Gait->bLed = false;
 }
 
 void UKerbsideBike::Pose(AKerbsideWalker* Who, float Dt)
