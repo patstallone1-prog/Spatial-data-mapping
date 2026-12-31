@@ -1048,7 +1048,8 @@ if (TERRAIN_FRAME && (DATA.ways || []).length) {
     const [x, y] = xy(q.c[0], q.c[1]), l = q.l / 2 + 2, w = q.w / 2 + 1.5, u = Math.cos(q.a), v = Math.sin(q.a);
     return [[l, w], [l, -w], [-l, -w], [-l, w]].map(([p, o]) => { const [east, north] = pageToTerrain(x + p * u - o * v, -(y + p * v + o * u), f); return [(east - f.x0) / f.step_m - 0.5, (north - f.y0) / f.step_m - 0.5]; });
   });
-  TERRAIN.courtCells = levelCourts({ heights: TERRAIN.visualData, cols: f.cols, rows: f.rows, step: f.step_m, nodata: f.nodata, courts: [...hard.map((q) => q.map(cell)), ...alone], said: got.value.said });
+  const courts = [...hard.map((q) => q.map(cell)), ...alone];
+  TERRAIN.courtCells = levelCourts({ heights: TERRAIN.visualData, cols: f.cols, rows: f.rows, step: f.step_m, nodata: f.nodata, courts, said: got.value.said });
   for (const [h, list] of got.value.fronts) HOUSE_FRONTS.set(homes[h], list.map(([c, r, cm]) => {
     const [x, z] = terrainToPage(f.x0 + (c + 0.5) * f.step_m, f.y0 + (r + 0.5) * f.step_m, f);
     return [x, z, f.base_m + cm / 100];
@@ -1066,7 +1067,8 @@ if (TERRAIN_FRAME && (DATA.ways || []).length) {
     const graded = DATA.ways.filter((w) => w.kind === "street" && w.road_m > 0 && w.points?.length > 1 && !w.tunnel && !w.tunnel_kind && !w.tunnel_approach && !w.bridge && !w.layer && !w.service)
       .map((w) => ({ points: w.points.map(page), half: w.road_m / 2, walk: w.walk_m || w.walk_fallback_m, name: w.name, cells: w.points.map(cell) }))
       .filter((s) => !streetFolds(s.cells, f.step_m));
-    const ground = lib.layGrades(graded, read, lib.GRADES, lib.wallCells(homes.map((w) => w.points.map(page))));
+    const ground = lib.layGrades(graded, read, lib.GRADES, lib.wallCells(homes.map((w) => w.points.map(page))),
+      lib.offRings(courts.map((ring) => ring.map(([c, r]) => terrainToPage(f.x0 + (c + 0.5) * f.step_m, f.y0 + (r + 0.5) * f.step_m, f)))));
     STREET_GRADES = lib.tiledGrades(ground); STREET_GRADES.ground = ground; STREET_FACING = lib.facing;
     // A house's floor is level with the ground at its door, so its fronts are read again where the walk now comes to it.
     for (const list of HOUSE_FRONTS.values()) for (const p of list) p[2] = terrainHeightAt(p[0], p[1]);

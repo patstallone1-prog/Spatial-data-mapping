@@ -1,7 +1,7 @@
 // The streets' own shape and the squares laid along it (docs/199-street-grades.md).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { drawLine, facing, GRADES, joinStreets, layGrades, tiledGrades } from "../docs/street-grades.mjs";
+import { drawLine, facing, GRADES, joinStreets, layGrades, offRings, tiledGrades } from "../docs/street-grades.mjs";
 import { inFrame, layWalks, OWN_TURN, quarter, TURN } from "../docs/walk-turns.mjs";
 
 const line = (x0, z0, x1, z1, half = 6, walk = 4, name = "A") => ({ points: [[x0, z0], [x1, z1]], half, walk, name });
@@ -149,4 +149,13 @@ test("of two streets side by side on two levels each keeps its own, and neither 
   const y = (x, z) => (z < 9 ? 12 : 6), g = layGrades([{ points: [[-50, 0], [50, 0]], half: 5, walk: 3, name: "over" }, { points: [[-50, 17], [50, 17]], half: 5, walk: 3, name: "under" }], y), T = tiledGrades(g);
   for (const z of [-4, 0, 4, 7]) assert.ok(Math.abs(T.at(3, z, y(3, z)) - 12) < 0.35, `over, ${z}: ${T.at(3, z, 12)}`);
   for (const z of [11, 13, 17, 21]) assert.ok(Math.abs(T.at(3, z, y(3, z)) - 6) < 0.35, `under, ${z}: ${T.at(3, z, 6)}`);
+});
+test("a hard court behind a walk keeps its level, and the walk beside it the street's", () => {
+  // A street that climbs 1 in 8 past a court 1 m behind its walk.
+  const y = (x, z) => 30 + (z > 9 ? 0 : x / 8), court = [[-20, 10], [20, 10], [20, 30], [-20, 30]], street = [{ points: [[-60, 0], [60, 0]], half: 5, walk: 3, name: "s" }], off = offRings([court]);
+  assert.equal(off(0, 20), 0); assert.ok(Math.abs(off(0, 9) - 1) < 1e-9); assert.equal(off(0, 3), Infinity);
+  const T = tiledGrades(layGrades(street, y, GRADES, null, off)), bare = tiledGrades(layGrades(street, y));
+  for (const x of [-15, -5, 5, 15]) for (const z of [10.5, 11.5, 13]) assert.ok(Math.abs(T.at(x, z, 30) - 30) < 0.02, `${x}, ${z}: ${T.at(x, z, 30)}`);
+  assert.ok(Math.abs(bare.at(6, 10.5, 30) - 30) > 0.15, "without it the court is bent");
+  for (const x of [-15, 0, 15]) assert.ok(Math.abs(T.at(x, 7, y(x, 7)) - bare.at(x, 7, y(x, 7))) < 1e-6);
 });

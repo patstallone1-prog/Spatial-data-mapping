@@ -38,6 +38,7 @@ export const GRADES = {
   tight: 0.8,          // bends whose centre lies nearer than the street's own width over this, one after another: left as surveyed
   bend: 0.35,          // inside a bend, a street says less from this share of the way to the bend's centre on, and nothing at it
   near: 0.05,          // of two streets' ground the nearer middle's counts more: 1 / (near + (off / reach)^2)
+  court_m: 2,          // from this far off a hard court on, behind the walk, the street's shape gives way to the court's level
   tile_m: 32, tile_unit: 0.0005,
 };
 
@@ -149,7 +150,7 @@ export function joinStreets(streets, K = GRADES) {
  * ``wallAt(x, z)``: whether a building stands there (optional): the setback before one is graded with the walk.
  * Returns { chains, at(x, z) -> { g, q } | null, report }: g the ground's height, q how far it is the street's to say (0..1).
  */
-export function layGrades(streets, heightAt, K = GRADES, wallAt = null) {
+export function layGrades(streets, heightAt, K = GRADES, wallAt = null, courtOff = null) {
   const { chains: joined, key } = joinStreets(streets, K), chains = [], places = new Map();
   for (const j of joined) {
     const D = [0];
@@ -331,7 +332,10 @@ export function layGrades(streets, heightAt, K = GRADES, wallAt = null) {
       const s = place[0], o = place[1], i = clamp(Math.floor(s), 0, c.n - 2), t = clamp(s - i, 0, 1), f = s - i;
       const h = c.half[i] + (c.half[i + 1] - c.half[i]) * t, bench = c.bench[o > 0 ? 0 : 1], back = h + c.walk[i] + (c.walk[i + 1] - c.walk[i]) * t + bench[i] + (bench[i + 1] - bench[i]) * t, off = Math.abs(o), reach = back + K.ease_m;
       if (off >= reach) continue;
-      const q = (1 - ease((off - back) / K.ease_m)) * claimAt(c, s) * (c.say[i] + (c.say[i + 1] - c.say[i]) * t) * ease((1 - o * (c.bend[i] + (c.bend[i + 1] - c.bend[i]) * t)) / K.bend);
+      let q = (1 - ease((off - back) / K.ease_m)) * claimAt(c, s) * (c.say[i] + (c.say[i + 1] - c.say[i]) * t) * ease((1 - o * (c.bend[i] + (c.bend[i + 1] - c.bend[i]) * t)) / K.bend);
+      if (!(q > 0)) continue;
+      // (A hard court behind the walk is level: the street's shape ends at the walk there.)
+      if (courtOff && off > h) { const from = h + c.walk[i] + (c.walk[i + 1] - c.walk[i]) * t, d = off > from ? courtOff(x, z) : Infinity; if (d < K.court_m) q *= 1 - (1 - ease(d / K.court_m)) * ease(off - from); }
       if (!(q > 0)) continue;
       const g0 = c.G[0][i] + (c.G[0][i + 1] - c.G[0][i]) * f, g1 = c.G[1][i] + (c.G[1][i + 1] - c.G[1][i]) * f, r = o / h;
       const y = off <= h ? (g0 + g1) / 2 + (g0 - g1) / 2 * r + (c.crown[i] + (c.crown[i + 1] - c.crown[i]) * t) * (1 - r * r) : (o > 0 ? g0 : g1) + K.rise * (off - h);
@@ -404,6 +408,28 @@ export function tiledGrades(ground, K = GRADES) {
     return base + clamp(y - base, -K.far_m[1], K.far_m[1]) * q;
   };
   return { at, tiles, stats };
+}
+
+//: How far (x, z) is from the nearest of these outlines (hard courts), 0 inside one and Infinity where none is within ``reach``.
+export function offRings(rings, reach = GRADES.court_m) {
+  const C = 16, cells = new Map();
+  for (const R of rings) {
+    const X = R.map((p) => p[0]), Z = R.map((p) => p[1]);
+    for (let i = Math.floor((Math.min(...X) - reach) / C); i <= (Math.max(...X) + reach) / C; i += 1) for (let j = Math.floor((Math.min(...Z) - reach) / C); j <= (Math.max(...Z) + reach) / C; j += 1) { const k = `${i},${j}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(R); }
+  }
+  return (x, z) => {
+    let best = Infinity;
+    for (const R of cells.get(`${Math.floor(x / C)},${Math.floor(z / C)}`) || []) {
+      let inside = false;
+      for (let i = 0, j = R.length - 1; i < R.length; j = i, i += 1) {
+        const [ax, az] = R[i], [bx, bz] = R[j], dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+        if ((az > z) !== (bz > z) && x < dx * (z - az) / dz + ax) inside = !inside;
+        best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
+      }
+      if (inside) return 0;
+    }
+    return best <= reach ? best : Infinity;
+  };
 }
 
 //: The way the ground faces at (x, z), from its height a little either side: [nx, ny, nz].
