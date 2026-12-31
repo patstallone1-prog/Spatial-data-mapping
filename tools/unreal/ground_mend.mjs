@@ -386,6 +386,8 @@ export function mendTile(file, { mouths = [], holes = [], inHouse = () => false,
     for (const h of holes.filter((h) => !h.net)) { const p = solid.map((q) => [gapFrom(q, h), q]).sort((a, b) => a[0] - b[0])[0]; if (!p || p[0] > 0.6) { stats.not_found = (stats.not_found || 0) + 1; continue; } closeHole(p[1].soup, h, ground); touched.add(p[1]); stats.closed += 1; }
   }
   const surfaces = {};
+  // (A face with no area, left where two cuts met: a cleaning step in the import would count it as a fault.)
+  for (const p of touched) p.soup.T = p.soup.T.filter((t) => { const [a, b, c] = t.map((i) => place(p.soup, i)), u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]; return hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) > 2e-9; });
   for (const p of touched) { surfaces[p.surface] = (surfaces[p.surface] || 0) + p.soup.T.length - p.was; if (p.soup.T.length) store(file, p.part, p.soup); else { doc.meshes[p.node.mesh].primitives = doc.meshes[p.node.mesh].primitives.filter((q) => q !== p.part); } }
   for (const node of doc.nodes) if (node.mesh !== undefined && !doc.meshes[node.mesh].primitives.length) { delete node.mesh; }
   return { stats, surfaces };
