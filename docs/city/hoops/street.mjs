@@ -9,17 +9,18 @@ import { Game } from "./game.mjs";
 import { hoopsHud } from "./hud.mjs";
 import { clamp, readMotion, wrap } from "./motion.mjs";
 import { courtSounds } from "./sound.mjs";
+import { viewIn } from "./view.mjs";
 import { avatarWear } from "./avatar.mjs";
 
 const hyp = Math.hypot;
 //: How near a court is before its game is played out (m), and how near before its people are posed live.
 export const NEAR_M = 170, LIVE_M = 75, HOMES_M = 400;
-const EYE = { back: 5, up: 1.7, side: 0.45, over: 0.02 };
+const EYE = { up: 1.7, over: 0.02 };
 
 export function createHoops(api) {
   const { THREE, group, asset, places, clock, groundAt, avatar, ctx, camera, notify = () => {}, free = () => true, rain = () => 0, doc = globalThis.document } = api;
   const S = { M: null, loading: false, failed: null, sites: new Map(), on: null, pop: new Map(), left: 0, stepped: false };
-  const keys = new Set(), once = { pass: false, fake: false, change: false }, sound = courtSounds(); let hud = null, glass = null, view = 0, pitch = 0.17, wear = null, size = null, wasFP = false, out = 0, joinAsk = null, cooled = 0, camAt = null;
+  const keys = new Set(), once = { pass: false, fake: false, change: false }, sound = courtSounds(); let hud = null, glass = null, view = 0, pitch = 0.17, wear = null, size = null, wasFP = false, out = 0, joinAsk = null, cooled = 0, camAt = null, far = 5, lens = null;
 
   async function load() {
     if (S.M || S.loading || S.failed) return; S.loading = true;
@@ -73,7 +74,7 @@ export function createHoops(api) {
     if (g.players.length >= 10) { notify("The court is full."); return false; }
     const n = [0, 1].map((t) => g.players.filter((p) => p.team === t).length);
     const p = g.add({ id: "you", human: true, team: n[0] <= n[1] ? 0 : 1, height: size.height, offsets: wear.wear.offsets.map((o) => o.map((v) => v * k)), x, z, yaw, hand: 1, skill: { shoot: 0.62, handle: 0.66, pass: 0.76, defend: 0.6, speed: 0.6, jump: 0.6 } });
-    g.score = [0, 0]; g.over = 0; S.on = site; S.stepped = false; view = ctx.getYaw() + Math.PI; view = Math.atan2(g.hoopOf(p).x - x, g.hoopOf(p).z - z); view = site.C.yawToWorld(view); keys.clear(); out = 0; camAt = null; joinAsk = null;
+    g.score = [0, 0]; g.over = 0; S.on = site; S.stepped = false; view = ctx.getYaw() + Math.PI; view = Math.atan2(g.hoopOf(p).x - x, g.hoopOf(p).z - z); view = site.C.yawToWorld(view); keys.clear(); out = 0; camAt = null; far = 5; joinAsk = null;
     wasFP = Boolean(ctx.isFirstPerson?.()); if (wasFP) ctx.firstPerson(false);
     if (doc) {
       const host = doc.body; hud = hoopsHud(host); glass = doc.createElement("div"); glass.className = "hoops-glass"; Object.assign(glass.style, { position: "fixed", inset: "0", zIndex: "29", cursor: "none" }); host.append(glass); hud.el.style.position = "fixed";
@@ -85,7 +86,7 @@ export function createHoops(api) {
   //: Out of it: the ball put down and rolling back toward the middle, the walker as it was.
   function leave() {
     const site = S.on; if (!site) return; const g = site.g, p = g.me, B = p.B, [X, Z] = site.C.toWorld(B.x, B.z), yaw = site.C.yawToWorld(B.yaw); g.remove(p); wear?.off(); wear = null; S.on = null; keys.clear(); cooled = performance.now() + 2500;
-    ctx.placeAvatar(X, groundAt(X, Z), Z, yaw); if (doc?.pointerLockElement) doc.exitPointerLock?.(); hud?.remove(); glass?.remove(); hud = glass = null; if (wasFP) ctx.firstPerson(true); api.onLeave?.(site);
+    ctx.placeAvatar(X, groundAt(X, Z), Z, yaw); if (doc?.pointerLockElement) doc.exitPointerLock?.(); hud?.remove(); glass?.remove(); hud = glass = null; if (lens !== null) { const c = camera(); if (c) { c.fov = lens; c.updateProjectionMatrix(); } lens = null; } if (wasFP) ctx.firstPerson(true); api.onLeave?.(site);
   }
   function ask(site) {
     const f = (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0), s = (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0) - (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0), l = hyp(f, s) || 1, v = site.C.yawToCourt(view);
@@ -103,7 +104,10 @@ export function createHoops(api) {
   //: One camera: over the shoulder, turning with the mouse.
   function look(site, dt) {
     const g = site.g, B = g.me.B, C = site.C, [X, Z] = C.toWorld(B.x, B.z), c = Math.cos(pitch), s = Math.sin(view), k = Math.cos(view), cam = camera(), y = C.y + EYE.up; if (!cam) return;
-    const tx = X - s * EYE.back * c - k * EYE.side, ty = y + Math.sin(pitch) * EYE.back, tz = Z - k * EYE.back * c + s * EYE.side; camAt ||= [tx, ty, tz]; const e = dt > 0 ? 1 - Math.exp(-dt * 18) : 0; camAt[0] += (tx - camAt[0]) * e; camAt[1] += (ty - camAt[1]) * e; camAt[2] += (tz - camAt[2]) * e;
+    // (Inside the fence always, however little room is behind you: view.mjs.)
+    const b = g.env.box, V = viewIn(B.x, B.z, b.x1, b.z1, C.yawToCourt(view), pitch, far, dt); far = V.back; if (cam.isPerspectiveCamera) { lens ??= cam.fov; const w = 2 * Math.atan(Math.tan((lens * Math.PI) / 360) * V.wide) * (180 / Math.PI); if (Math.abs(cam.fov - w) > 0.01) { cam.fov = w; cam.updateProjectionMatrix(); } }
+    const tx = X - s * V.back * c - k * V.side, ty = y + V.up + Math.sin(pitch) * V.back, tz = Z - k * V.back * c + s * V.side; camAt ||= [tx, ty, tz]; const e = dt > 0 ? 1 - Math.exp(-dt * 18) : 0; camAt[0] += (tx - camAt[0]) * e; camAt[1] += (ty - camAt[1]) * e; camAt[2] += (tz - camAt[2]) * e;
+    const [cx, cz] = C.toCourt(camAt[0], camAt[2]), lx = clamp(cx, b.x0 + 0.15, b.x1 - 0.15), lz = clamp(cz, b.z0 + 0.15, b.z1 - 0.15); if (lx !== cx || lz !== cz) [camAt[0], camAt[2]] = C.toWorld(lx, lz);
     cam.up.set(0, 1, 0); cam.position.set(camAt[0], camAt[1], camAt[2]); cam.lookAt(X + s * 3.2, y + EYE.over, Z + k * 3.2); cam.updateMatrixWorld?.(true);
   }
   //: The walker's bones, after the page's own clip (view.mjs afterPose): true while they are the game's.

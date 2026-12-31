@@ -123,8 +123,14 @@ public:
     struct FAsk
     {
         uint32 Number = 0; float Dt = 0.f; FVector At = FVector::ZeroVector; float Yaw = 0.f, View = 0.f, Ahead = 0.f, Right = 0.f; int16 Want = -1;
-        bool bSprint = false, bShoot = false, bJump = false, bFree = false, bLeave = false; uint8 Pass = 0, Fake = 0, Change = 0;
+        bool bSprint = false, bShoot = false, bJump = false, bFree = false, bLeave = false; uint8 Pass = 0, Fake = 0, Change = 0, Scene = 0;
     };
+    /** The view on you in a game: how far back, how far to the side and up (cm), and how wide (degrees). */
+    struct FView { float Arm = 500.f, Side = 45.f, Up = 38.f, Lens = 80.f; };
+    /** Never with the court's fence between it and the game (hoops/view.mjs, the same sums): ``P`` where it turns about and ``Half`` the
+        fence, both in the court's own frame, ``Yaw`` and ``Pitch`` the way it looks there, ``Arm`` how far back it was a moment ago. */
+    static FView ViewIn(const FVector2D& P, const FVector2D& Half, float Yaw, float Pitch, float Arm, float Dt);
+    void LookOn(class USpringArmComponent& Boom, class UCameraComponent& Lens, float Dt) const;
     static constexpr int32 AskBytes = 64;
     static void Pack(const FAsk& Ask, uint8 (&Out)[AskBytes]);
 

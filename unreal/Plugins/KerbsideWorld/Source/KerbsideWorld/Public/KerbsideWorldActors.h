@@ -247,7 +247,7 @@ private:
     bool bDark = false, bWaiting = false, bSeeAlongThen = false, bSafe = false, bHomeDone = false;
     int32 Wearing = INDEX_NONE;
     /** How you were before the game: your body on you, and the view. */
-    struct { FTransform Body; float Arm = 342.f; FVector Side = FVector::ZeroVector; bool bClips = false, bEyes = false; } BeforeBall;
+    struct { FTransform Body; float Arm = 342.f, Lens = 80.f; FVector Side = FVector::ZeroVector; bool bClips = false, bEyes = false; } BeforeBall;
     bool bAtBall = false;
     bool bHeldFast = false, bIndoorsBelow = false, bFlying = false, bWasBehind = false;
     int32 CodeAt = 0;

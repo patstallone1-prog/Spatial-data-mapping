@@ -11,6 +11,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/SpringArmComponent.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "HAL/IConsoleManager.h"
@@ -49,6 +50,8 @@ namespace
     TAutoConsoleVariable<FString> HoopsKeys(TEXT("Kerbside.HoopsKeys"), TEXT(""), TEXT("keys held in a game of basketball (pictures only)"));
     // "Kerbside.HoopsLook 0 260 95 100 30": a camera before the first player (of those drawn), so far off, so high, aimed so high, so far round. -1: whoever has the ball.
     TAutoConsoleVariable<FString> HoopsLook(TEXT("Kerbside.HoopsLook"), TEXT(""), TEXT("a camera on one basketball player (pictures only)"));
+    // 1 a team mate has the ball, 2 you have it, 3 somebody shoots in front of you, 4 the same and you go up for it (hoops-host.mjs scene).
+    TAutoConsoleVariable<int32> HoopsScene(TEXT("Kerbside.HoopsScene"), 0, TEXT("a moment of basketball set up for a picture (pictures only)"));
 #endif
 
     template <class T> T* Asset(const TCHAR* Name)
@@ -401,7 +404,7 @@ void AKerbsideHoops::Pack(const FAsk& A, uint8 (&Out)[AskBytes])
     Put(0, SayHello); Put(4, A.Number); Put(8, A.Dt); Put(12, static_cast<double>(A.At.X)); Put(20, static_cast<double>(A.At.Y)); Put(28, static_cast<float>(A.At.Z));
     Put(32, A.Yaw); Put(36, A.View); Put(40, A.Ahead); Put(44, A.Right); Put(48, A.Want);
     Out[50] = (A.bSprint ? 1 : 0) | (A.bShoot ? 2 : 0) | (A.bFree ? 4 : 0) | (A.bLeave ? 8 : 0) | (A.bJump ? 32 : 0);
-    Out[51] = A.Pass; Out[52] = A.Fake; Out[53] = A.Change;
+    Out[51] = A.Pass; Out[52] = A.Fake; Out[53] = A.Change; Out[54] = A.Scene;
 }
 
 bool AKerbsideHoops::Join()
@@ -421,6 +424,7 @@ void AKerbsideHoops::Send(float Dt)
     ++Ask.Number; Ask.Dt = Dt; Ask.bFree = !bTaken && bYouKnown; Ask.Want = bJoin ? Near : -1; bJoin = false;
 #if !UE_BUILD_SHIPPING
     if (int32 J; Mine == INDEX_NONE && HoopsKeys.GetValueOnGameThread().FindChar(TEXT('j'), J)) Ask.Want = Near;
+    Ask.Scene = static_cast<uint8>(FMath::Clamp(HoopsScene.GetValueOnGameThread(), 0, 4));
 #endif
     Ask.bLeave = bLeave || (Mine != INDEX_NONE && bTaken); bLeave = false;
     Ask.Ahead = Ask.Right = 0.f; Ask.bSprint = Ask.bShoot = Ask.bJump = false;
@@ -731,6 +735,33 @@ FLinearColor AKerbsideHoops::BarAt(float At, float Mid, float Green, float Yello
     if (Off <= 0.f) return Good;
     const float K = Yellow > 0.f ? Off / Yellow : 9.f;
     return K >= 1.f ? Red : K < .45f ? FMath::Lerp(Good, Amber, K / .45f) : FMath::Lerp(Amber, Red, (K - .45f) / .55f);
+}
+
+AKerbsideHoops::FView AKerbsideHoops::ViewIn(const FVector2D& P, const FVector2D& Half, float Yaw, float Pitch, float Arm, float Dt)
+{
+    // Behind your shoulder, five metres back. With less room than that to the fence behind you it is drawn in, never past the
+    // wire: closer, a little higher, further to the side and wider. Drawn in at once, let out again slowly.
+    const float A = FMath::DegreesToRadians(Yaw), C = FMath::Cos(A), S = FMath::Sin(A), Cp = FMath::Max(.3f, FMath::Cos(FMath::DegreesToRadians(Pitch))), Sp = FMath::Sin(FMath::DegreesToRadians(Pitch));
+    const auto Room = [&](double X, double Y, double Dx, double Dy, double Keep)
+    {
+        const double Tx = FMath::Abs(Dx) < 1e-4 ? 1e6 : ((Dx > 0 ? 1 : -1) * (Half.X - Keep) - X) / Dx, Ty = FMath::Abs(Dy) < 1e-4 ? 1e6 : ((Dy > 0 ? 1 : -1) * (Half.Y - Keep) - Y) / Dy;
+        return static_cast<float>(FMath::Max(0.0, FMath::Min(Tx, Ty)));
+    };
+    const auto Shape = [](float Back) { const float K = FMath::SmoothStep(80.f, 320.f, Back); return FView{ Back, FMath::Lerp(62.f, 45.f, K), FMath::Lerp(66.f, 38.f, K), FMath::Lerp(104.f, 80.f, K) }; };
+    FView V = Shape(FMath::FInterpTo(Arm, 500.f, Dt, 4.f));
+    V.Side = FMath::Min(V.Side, Room(P.X, P.Y, -S, C, 40.0));
+    const float Back = Room(P.X - S * V.Side, P.Y + C * V.Side, -C, -S, 30.0), Most = FMath::Clamp((Back - V.Up * Sp) / Cp, 0.f, 500.f);
+    if (V.Arm > Most) { const float Side = V.Side; V = Shape(Most); V.Side = FMath::Min(Side, V.Side); }
+    return V;
+}
+
+void AKerbsideHoops::LookOn(USpringArmComponent& Boom, UCameraComponent& Lens, float Dt) const
+{
+    if (!Courts.IsValidIndex(Mine)) return;
+    const FCourt& C = Courts[Mine]; const FRotator Turn(0.f, C.Yaw, 0.f), Way = Lens.GetComponentRotation();
+    const FVector P = Turn.UnrotateVector(Boom.GetComponentLocation() + Boom.TargetOffset - FVector(C.At, 0.0));
+    const FView V = ViewIn(FVector2D(P), FVector2D(C.Long * .5f + C.Run, C.Wide * .5f + C.Run), Way.Yaw - C.Yaw, FRotator::NormalizeAxis(Way.Pitch), Boom.TargetArmLength, Dt);
+    Boom.TargetArmLength = V.Arm; Boom.SocketOffset = FVector(0.f, V.Side, V.Up); Lens.SetFieldOfView(V.Lens);
 }
 
 void AKerbsideHoops::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const

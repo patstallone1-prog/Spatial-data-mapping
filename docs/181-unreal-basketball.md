@@ -94,4 +94,6 @@ A court stands within 260 m of you and is taken down past 300 m. The players' bo
 
 `setup_world.py` calls it too. What is not in the folder is said and left out. `KERBSIDE_HOOPS_CROWD=6`
 puts six on every court whatever the hour, for pictures. For pictures with
-nobody at the keys, `Kerbside.HoopsKeys wq` holds W and Q (not in a shipped build).
+nobody at the keys, `Kerbside.HoopsKeys wq` holds W and Q, `j` joins the game you stand at. `Kerbside.HoopsScene`
+1 to 4 sets a moment up: a team mate has the ball, you have it, somebody shoots in front of you, and the same with you going up
+for it (none of these is in a shipped build).
