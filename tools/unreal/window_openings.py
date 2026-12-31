@@ -392,7 +392,7 @@ def main(argv: list[str]) -> None:
         entry = {"file": file, "triangles": sum(surfaces.values()), "surfaces": surfaces, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
         tile = {k: v for k, v in row.items() if k in ("ix", "iz", "x0", "z0", "x1", "z1", "corners_lonlat", "spawn_gltf_m", "rvt_non_writers")}
         tile |= {"extras": None, "grass": None, "lines": None, "doors": None, "edges": False, "patch": name, "patch_surfaces": "^room_lining$" if rooms else "^only added, nothing taken up$"}
-        tile |= {"file": None, "rooms_only": True, "rooms": entry} if rooms else {**entry, "rooms": None}
+        tile |= {**entry, "spawn_gltf_m": None, "rooms_only": True, "rooms": {k: entry[k] for k in ("file", "bytes", "sha256", "triangles")}} if rooms else {**entry, "rooms": None}
         manifest = {k: v for k, v in base.items() if k not in ("tiles", "surfaces", "lanes", "merged_from")} | {"tiles": [tile], "surfaces": surfaces}
         (folder / "manifest.json").write_text(json.dumps(manifest))
     print(json.dumps(told))
