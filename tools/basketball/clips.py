@@ -79,6 +79,8 @@ LEAPS = [("14_08", 1.97, 2.30), ("14_08", 13.97, 14.27), ("14_08", 20.35, 20.80)
 #: it is a hand in a shooter's face; lower, a swipe at the ball. Played faster than they were reached (player.mjs).
 REACHES = [("144_15", "L", (1.25, 3.25, 5.58, 7.57, 9.48, 11.73, 13.92, 16.08, 18.33)), ("144_22", "L", (2.10, 4.90, 6.50, 8.03, 9.47, 15.30, 16.88, 18.62)),
            ("144_24", "R", (3.10, 7.05, 12.53, 15.88, 25.95, 27.37, 34.30, 35.92)), ("144_28", "R", (1.12, 3.02, 5.02, 7.10, 11.52, 14.03, 16.05)), ("144_26", "R", (7.65, 22.27, 23.93))]
+#: One hand up over the head with both feet down (blocks, and a policeman's "stop"): what goes up in a shooter's face.
+HANDS_UP = [("144_07", "L", (1.30, 2.90, 17.23)), ("144_26", "R", (1.30, 2.73, 15.87, 17.37, 18.97)), ("13_26", "R", (6.77, 14.20)), ("13_27", "R", (4.77, 16.27))]
 CALLS = {"call_a": ("141_16", 0.0, 2.15)}
 BP_ACTIONS = {
     "jumper_a": ("shot_style1/005_014pickle_shot_001", "jumper", None), "jumper_b": ("shot_style2/006_014pickle_shot_003", "jumper", None),
@@ -424,12 +426,12 @@ def build(mocap: Path, out: Path, only=None):
         k = u + int(np.argmax(line[u:w]))
         far, way, high = where(c, (palm(c, "Right") + palm(c, "Left")) / 2 if arms == 3 else palm(c, "Right" if arms == 1 else "Left"), k)
         add(f"leap_{sum(1 for x in clips if x[2]['kind'] == 'leap')}", c, kind="leap", hand=arms, reach=float(k), out=far, way=way, high=high, air=air(c) or [float(u), float(w)])
-    for src, h, times in REACHES:
+    for src, h, times in REACHES + HANDS_UP:
         for t in times:
             c = plain(rooted(cut(C(src), t - .75, t + .75)), NONE)
             k = int(round((t - c["t0"]) * FPS))
             far, way, high = where(c, palm(c, "Left" if h == "L" else "Right"), k)
-            kind = "face" if high > 1.5 else "steal"
+            kind = "face" if high > 1.65 else "grab" if high > 1.5 else "steal"
             add(f"{kind}_{sum(1 for x in clips if x[2]['kind'] == kind)}", c, kind=kind, hand=1 if h == "R" else 2, reach=float(k), out=far, way=way, high=high)
     for name, (src, t0, t1) in CALLS.items():
         add(name, plain(rooted(cut(C(src), t0, t1)), NONE), kind="call", hand=1)

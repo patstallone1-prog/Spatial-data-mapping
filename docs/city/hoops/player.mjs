@@ -6,14 +6,14 @@
 import { BALL_R, bouncePush, copyBall, runBall } from "./ball.mjs";
 import { rimDist } from "./court.mjs";
 import { ARMS_OUT, POOL, chooseFace, chooseJump, choosePass, chooseShot, chooseSteal, pressureOn, stealRisk } from "./decide.mjs";
-import { Body, GRIP1, GRIP2, J, SIDE, TAG, clamp, costOf, dribbleOf, easeWrist, facePalm, gripOf, handAt, handToBall, landOf, palmOf, search, wrap } from "./motion.mjs";
+import { Body, GRIP1, GRIP2, J, SIDE, TAG, clamp, costOf, dribbleOf, easeWrist, facePalm, gripOf, handAt, handTo, handToBall, landOf, palmOf, search, wrap } from "./motion.mjs";
 import { atRim, barAt, barFor, hardness, oddsOf, slipOf, throwFor, throwPass } from "./shot.mjs";
 
 const hyp = Math.hypot, FPS = 30, smooth = (u) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
 const PACE = { free: [3.3, 5.9], drib: [2.9, 4.9], guard: [2.9, 4.6] };
 const CATCHES = ["catch", "rebound"], T_HAND = 0.17;      // (s before the ball arrives a hand starts for it)
 //: How far a hand is moved from where the captures have it to meet the ball, at most.
-export const STRETCH = 0.42;
+export const STRETCH = 0.42, FACE_UP = 2;   // (FACE_UP: m, a shooter's eyes as they let go in the air)
 //: The player at the keys goes nowhere by themself: no more than one full step (m) to a ball, and past that only the
 //: arms go out for it, as far as arms go (docs/180 section 5b).
 export const FULL_STEP = 0.75, REACH = { arm: 0.8, out: 1.35, stretch: 1.15 };
@@ -124,6 +124,8 @@ export class Player {
     // (The hand stays up in their face until the ball has gone.)
     if (A.kind === "face" && B.at >= A.key - 1 && B.at < A.key + 3 && A.of?.shot && !A.of.shot.gone && A.t < 1.4) B.rate = 0.12;
     if (this.has(g) && g.ball.how === "bounce") B.rate = this.sync(g);
+    // (The eyes stay on the ball: where the arm is going moves with where it will be, half a metre at the most, until the last tenth.)
+    if (A.aimed && !A.gone && left > 0.1 && g.ball.by && !this.has(g)) { const q = g.ball.by.ballIn(g, left); let sx = q[0] - A.aimed[0], sz = q[2] - A.aimed[2]; const l = hyp(sx + A.led[0], sz + A.led[1]), k = l > 0.5 ? 0.5 / l : 1; sx = (sx + A.led[0]) * k - A.led[0]; sz = (sz + A.led[1]) * k - A.led[1]; A.F.x += sx; A.F.z += sz; A.aimed[0] += sx; A.aimed[2] += sz; A.led[0] += sx; A.led[1] += sz; }
     if (A.F && left > 1e-3) {
       const p = B.rootAhead(A.key - B.at), u = Math.min(1, dt / left), m = (A.pull || 2.4) * dt; ex = (A.F.x - p.x) * u; ez = (A.F.z - p.z) * u; ey = clamp(wrap(A.F.yaw - p.yaw) * u, -6.5 * dt, 6.5 * dt);
       const l = hyp(ex, ez); if (l > m) { ex *= m / l; ez *= m / l; }
@@ -135,7 +137,8 @@ export class Player {
     this.x = B.x; this.z = B.z; this.yaw = B.yaw; this.want.face = this.want.face ?? this.yaw;
     if (this.shot && !this.shot.gone) this.stepShot(g);
     if (A.pass && !A.gone && B.at >= A.key) this.throwNow(g);
-    if (A.kind === "steal" && !A.gone && B.at >= A.key) { A.gone = true; g.swipe(this); }
+    // (The hand is at the ball when it is at the ball: any of the frames about the arm's furthest out, once.)
+    if (A.kind === "steal" && !A.gone && B.at >= A.key - 5 && (B.at >= A.key + 4 || handTo(B, A.hand === 2 ? 2 : 1, g.ball.b.p) < BALL_R + 0.1)) { A.gone = true; g.swipe(this); }
     const moving = hyp(this.want.x, this.want.z) > 0.5;
     if (B.at >= A.until || (A.soon && B.at >= A.soon && (moving || this.pend) && !this.air)) this.end(g);
   }
@@ -337,13 +340,13 @@ export class Player {
     const o = g.ball.by; if (!o || o.team === this.team) return { act: null, why: "nothing to swipe at" };
     const p = g.ball.b.p, D = chooseSteal(this.seen(g), o.seen(g), p); if (!D.act) return D;
     // (When, too: with it on its way to the floor there is nothing to take. Every moment of the next half second is tried.)
-    let P = null, v = Infinity; for (let t = 0.24; t <= 0.6; t += 0.04) { const at = o.ballIn(g, t), far = Math.max(0, hyp(at[0] - this.B.x, at[2] - this.B.z) - 0.8), Q = this.armOut(ARMS_OUT.steal, at, t, { rates: [1.2, 1.8], timed: 12 }); if (Q && Q.v + t * 5 + far * 2 < v) { v = Q.v + t * 5 + far * 2; P = Q; } } if (!P) return { act: null, why: "no way there" };
-    this.swiped = g.t; this.reachOut("steal", P, 0.95); return D;   // (a step at it from an arm and a half off)
+    let P = null, v = Infinity; for (let t = 0.24; t <= 0.6; t += 0.04) { const at = o.ballIn(g, t), far = Math.max(0, hyp(at[0] - this.B.x, at[2] - this.B.z) - 0.8), Q = this.armOut(ARMS_OUT.steal, at, t, { rates: [1.2, 1.8], timed: 12 }); if (Q && Q.v + t * 5 + far * 2 < v) { v = Q.v + t * 5 + far * 2; P = Q; P.at = at; } } if (!P) return { act: null, why: "no way there" };
+    this.swiped = g.t; this.reachOut("steal", P, 0.95, { pull: 3.2, aimed: [...P.at], led: [0, 0] }); return D;   // (a step at it from an arm and a half off)
   }
   //: The hand up in a shooter's face, by itself (decide.mjs chooseFace): as they let go, a hand's breadth short of it.
   face(g) {
     if (this.busy || this.has(g)) return { act: null, why: "busy" }; const s = g.shooter, D = chooseFace(this.seen(g), s && s !== this && s.team !== this.team ? s : null); if (!D.act) return D;
-    const left = s.act?.kind === "shot" ? (s.act.key - s.B.at) / FPS / s.act.rate : 0.5, P = this.armOut(ARMS_OUT.face, [s.B.x, 1.7 * this.k, s.B.z], clamp(left, 0.3, 0.6), { short: 0.24, rates: [1.1, 1.7], high: false }); if (!P) return { act: null, why: "no way there" };
+    const left = s.act?.kind === "shot" ? (s.act.key - s.B.at) / FPS / s.act.rate : 0.5, P = this.armOut(ARMS_OUT.face, [s.B.x, FACE_UP * this.k, s.B.z], clamp(left, 0.3, 0.6), { short: 0.24, rates: [1.1, 1.7] }); if (!P) return { act: null, why: "no way there" };
     this.reachOut("face", P, 0.7, { of: s }); return D;
   }
   //: Where the ball will be as this player lets a shot go, and when (s): read off the capture they are in, stood where it ends.

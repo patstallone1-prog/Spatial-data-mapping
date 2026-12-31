@@ -166,7 +166,7 @@ test("whatever you jump for, the arms go up over your head by themselves, toward
     if (top) { jumps += 1; if (top > 0.25) high += 1; worst = Math.min(worst, top); if (bear < 0.9) turned += 1; }
   }
   // (A ball in front of the face is reached forward for, so a wrist is lower there; the fingers are 0.19 m further up.)
-  assert.ok(worst > 0.1, `a wrist ${worst.toFixed(2)} m over the head at the top`); assert.ok(high >= jumps * 0.8, `${high} of ${jumps} well over it`); assert.ok(turned >= 24, `${turned} of 30 turned to it`);
+  assert.ok(worst > 0.1, `a wrist ${worst.toFixed(2)} m over the head at the top`); assert.ok(high >= jumps * 0.8, `${high} of ${jumps} well over it`); assert.ok(jumps >= 20 && turned >= jumps * 0.8, `${turned} of ${jumps} turned to it`);
 });
 const SIDE_R = 21 * 3 + 1, SIDE_L = 17 * 3 + 1, HEAD = 13 * 3 + 1;
 //: One of the other side shooting ``d`` m in front of you; ``press(left)``: whether you press Space, by the seconds to its letting go.

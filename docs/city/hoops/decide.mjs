@@ -14,7 +14,7 @@ export const POOL = {
   pass: ["pass_a", "pass_b", "pass_c"], overhead: ["overhead_a", "overhead_b"],
 };
 //: The kinds of capture the arms go out in for something: up off the ground, a hand in a face, a hand at the ball.
-export const ARMS_OUT = { block: ["leap"], leap: ["leap"], face: ["face"], steal: ["steal"], grab: ["steal", "face"] };
+export const ARMS_OUT = { block: ["leap"], leap: ["leap"], face: ["face"], steal: ["steal"], grab: ["steal", "grab", "face"] };
 
 //: What is seen of a player going at hoop ``h``: {d, speed, toward (m/s at it), off (radians off it)}.
 export function lookAt(p, h) {
