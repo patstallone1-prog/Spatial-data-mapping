@@ -271,6 +271,8 @@ private:
     void SitOn(float DeltaSeconds);
     /** The seat let go of, wherever you are. */
     void EndSit();
+    /** How long the captured way down on to a seat lasts (tools/moves SitDown); 0 without it. */
+    float DownFor = 0.f;
     /** Where you stood to sit, the seat, for how long, and whether every move key has been let go of since. */
     FVector SatFrom = FVector::ZeroVector, SatAt = FVector::ZeroVector;
     float SatYaw = 0.f, SatFor = 0.f, EyesWere = 0.f;

@@ -51,6 +51,7 @@ export class LiveAsks {
       case "ask_person": return this.person(body.id === undefined ? null : String(body.id));
       case "use": return this.use(String(body.id));
       case "sit_at": return this.sit({ id: "bench", name: String(body.name || "Bench").slice(0, 20), x: body.x, z: body.z, floor: this.play.at.y, yaw: this.play.at.yaw, h: 0.45, found: true });
+      case "court_sit": { const c = this.play.courtroom.chair; return c ? this.sit({ id: "court", name: "Your chair", x: c.x, z: c.z, floor: c.y, yaw: c.yaw, h: c.h, court: true }) : { ok: false, error: "not now" }; }
       case "stand": return this.stand();
       case "home_in": return this.homeIn(body);
       default: return null;
@@ -264,7 +265,7 @@ export class LiveAsks {
   sitters() { return [...this.play.people, ...this.play.crime.robbery.people()].filter((q) => !q.down); }
   seatIn(place) { return freeSeat((this.rooms.get(String(place.id)) || []).filter((s) => !/stool/i.test(s.name)), this.play.at, this.sitters()); }
   async sit(seat) {
-    const P = this.play; if (P.hold || P.car.active || P.riding || P.courtroom.active || P.moment) return { ok: false, error: "not now" };
+    const P = this.play; if (P.hold || P.car.active || P.riding || (P.courtroom.active && !seat.court) || P.moment) return { ok: false, error: "not now" };
     if (!Number.isFinite(seat.x)) return { ok: false, error: "no seat there" };
     if (P.crime.work.busyHands()) return { ok: false, error: "Your hands are full." };
     this.seat = { ...seat, n: (this.n += 1), t: P.now() }; P.choices.close();

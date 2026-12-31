@@ -5,6 +5,7 @@
 
 import { cityTime, storesAt } from "./core.mjs";
 import { goingRate, itemsFor, leastWage, rolesFor, unitCost } from "./enterprise.mjs";
+import { chargesOf, lineCharges, owedOn, titleOf } from "./joined-case.mjs";
 import { DAYS, everyDay, formatWeek } from "./opening-hours.mjs";
 import { familyName, hoursText } from "./careers.mjs";
 
@@ -90,11 +91,11 @@ export function enterprisePanels(api) {
         // The hearing is in the Civic Center Courthouse (courthouse.mjs), outside the city's map: the
         // to-do takes you there (and back after) rather than pointing at a stand-in building.
         const real = `${B.law.courthouse.name}, ${B.law.courthouse.address}`;
-        if (goToCourt) out.push({ label: `${c.summons ? "Summons" : "Court"}: ${c.charge.replace(/_/g, " ")} ${due ? "— now" : when(c.court)}`, sub: `${real}${c.lawyer ? ` · with ${c.lawyer.name}` : " · no lawyer"} · go there`, now: due,
+        if (goToCourt) out.push({ label: `${c.summons ? "Summons" : "Court"}: ${titleOf(c)} ${due ? "— now" : when(c.court)}`, sub: `${real}${c.lawyer ? ` · with ${c.lawyer.name}` : " · no lawyer"} · go there`, now: due,
           run: () => goToCourt(c.id) });
-        else out.push({ label: `${c.summons ? "Summons" : "Court"}: ${c.charge.replace(/_/g, " ")} ${due ? "— now" : when(c.court)}`, sub: `${court.name || "the court"}${c.lawyer ? ` · with ${c.lawyer.name}` : " · no lawyer"}`, x: court.x, z: court.z, now: due,
+        else out.push({ label: `${c.summons ? "Summons" : "Court"}: ${titleOf(c)} ${due ? "— now" : when(c.court)}`, sub: `${court.name || "the court"}${c.lawyer ? ` · with ${c.lawyer.name}` : " · no lawyer"}`, x: court.x, z: court.z, now: due,
           run: () => (due ? attend(c) : openCases()) });
-      } else out.push({ label: `A case: ${c.charge.replace(/_/g, " ")}`, sub: "Pay, contest, or take it to a lawyer", run: openCases });
+      } else out.push({ label: `A case: ${titleOf(c)}`, sub: "Pay, contest, or take it to a lawyer", run: openCases });
     }
     for (const o of p.job_offers || []) out.push({ label: `A recruiter has a job for you: ${o.title} at ${address(o.place.name) || "a workplace"}, ${R.fmt(o.pay)}/h`, sub: `Until ${when(o.expires)} · fee ${R.fmt(o.fee)} from your pay`, run: () => openRecruiter() });
     for (const o of p.employment_offers || []) out.push({ label: `${o.name} offers you a job: ${o.title}, ${R.fmt(o.pay)}/h`, sub: shiftsText(o.shifts), run: () => openRecruiter() });
@@ -123,7 +124,7 @@ export function enterprisePanels(api) {
       if (s && s.holder === p.account && !b) { out.push({ id: `reg:${pl.id}`, label: "Open a business here", key: "", run: () => { openSide("online"); getSide().cat = "business"; getSide().register = pl.id; drawSide(); } }); break; }
     }
     const court = courtPlace();
-    for (const c of myCases(w, p)) if (c.court && w.now >= c.court + B.law.attend_hours[0] * 3_600_000 && Math.hypot(here.x - court.x, here.z - court.z) < B.law.courthouse.reach_m) out.push({ id: `court:${c.id}`, label: `Attend your hearing: ${c.charge.replace(/_/g, " ")}`, key: "", run: () => (goToCourt ? goToCourt(c.id) : attend(c)) });
+    for (const c of myCases(w, p)) if (c.court && w.now >= c.court + B.law.attend_hours[0] * 3_600_000 && Math.hypot(here.x - court.x, here.z - court.z) < B.law.courthouse.reach_m) out.push({ id: `court:${c.id}`, label: `Attend your hearing: ${titleOf(c)}`, key: "", run: () => (goToCourt ? goToCourt(c.id) : attend(c)) });
     return out;
   }
   function lease(pl) {
@@ -316,7 +317,7 @@ export function enterprisePanels(api) {
     const place = placeArg(side.place);
     const cases = myCases(w, p).filter((c) => !c.verdict);
     side.caseId ||= cases[0]?.id || null;
-    const pick = h("select", { onchange: (e) => { side.caseId = e.target.value; drawSide(); } }, ...cases.map((c) => h("option", { value: c.id, textContent: `${c.charge.replace(/_/g, " ")} — ${c.memo || ""}`.slice(0, 70), selected: c.id === side.caseId })));
+    const pick = h("select", { onchange: (e) => { side.caseId = e.target.value; drawSide(); } }, ...cases.map((c) => h("option", { value: c.id, textContent: `${titleOf(c)} — ${c.memo || ""}`.slice(0, 70), selected: c.id === side.caseId })));
     let list = [];
     try { list = w.cmd_lawyers(p.id, { place, case: side.caseId }).lawyers; } catch (e) { list = []; notify(e.message); }
     const title = h("h3", {}, h("span", { textContent: `${address(side.place.name) || "Law office"}` }), close);
@@ -338,10 +339,10 @@ export function enterprisePanels(api) {
   //: office hired by phone, who takes it to court for you.
   function drawContest(side, close, status, w, p) {
     side.el.classList.add("wide");
-    const bill = w.billing.bills.get(side.bill), c = [...(w.cases?.values() || [])].find((x) => x.bill === side.bill && !x.closed);
+    const bill = w.billing.bills.get(side.bill), c = [...(w.cases?.values() || [])].find((x) => chargesOf(x).some((q) => q.bill === side.bill) && !x.closed);
     const title = h("h3", {}, h("span", { textContent: "Contest a fine" }), close);
     if (!bill || bill.status !== "open" || !c) { side.el.replaceChildren(title, h("p", { className: "note", textContent: "That fine is settled." })); return; }
-    const out = [title, status, h("p", {}, h("b", { textContent: bill.memo || c.charge.replace(/_/g, " ") }), ` — ${R.fmt(bill.owed)}`),
+    const out = [title, status, h("p", {}, h("b", { textContent: chargesOf(c).length > 1 ? titleOf(c) : bill.memo || titleOf(c) }), ` — ${R.fmt(owedOn(w, c, p.account))}`),
       h("p", { className: "note", textContent: `${c.class} · evidence ${c.evidence >= 0.85 ? "strong" : c.evidence >= 0.55 ? "a witness" : "thin"}${c.court ? ` · court ${when(c.court)}${c.lawyer ? ` with ${c.lawyer.name}` : ""}` : ""}` })];
     if (c.lawyer) out.push(h("p", { textContent: `${c.lawyer.name} has this case. The hearing is on your to-do list.` }));
     else {
@@ -433,13 +434,13 @@ export function enterprisePanels(api) {
       const lawOffice = nearestOf("shop:law_office"), court = courtPlace();
       const rows = cases.map((c) => {
         const bill = w.billing.bills.get(c.bill);
-        return h("tr", {}, h("td", {}, h("b", { textContent: c.charge.replace(/_/g, " ") }), h("div", { className: "note", textContent: `${c.memo || ""} · ${c.class} · evidence ${c.evidence >= 0.85 ? "strong" : c.evidence >= 0.55 ? "a witness" : "thin"}${c.court ? ` · court ${when(c.court)}${c.lawyer ? ` with ${c.lawyer.name}` : ""}` : ""}${c.summons ? " · summons (unpaid)" : ""}` })),
-          h("td", { textContent: bill ? R.fmt(bill.owed) : "" }),
-          h("td", {}, bill?.status === "open" ? act("Pay", () => run("pay_bill", { bill: bill.id }, "Paid: the case is closed.")) : "",
+        return h("tr", {}, h("td", {}, h("b", { textContent: titleOf(c) }), h("div", { className: "note", textContent: `${c.memo || ""} · ${c.class} · evidence ${c.evidence >= 0.85 ? "strong" : c.evidence >= 0.55 ? "a witness" : "thin"}${c.court ? ` · court ${when(c.court)}${c.lawyer ? ` with ${c.lawyer.name}` : ""}` : ""}${c.summons ? " · summons (unpaid)" : ""}` })),
+          h("td", { textContent: bill ? R.fmt(owedOn(w, c)) : "" }),
+          h("td", {}, owedOn(w, c, p.account) > 0 ? act("Pay", () => run("pay_case", { case: c.id }, (r) => (r.owed ? `Paid what you had: ${R.fmt(r.owed)} is still owed.` : "Paid."))) : "",
             bill?.status === "open" && !bill.hearing && !c.court ? act("Contest it yourself", () => run("contest", { bill: bill.id }, w.contestedByPost(bill) ? "Contested: a hearing in two weeks." : "Contested: you have a day in court. It is on your to-do list.")) : "",
             c.court && w.now >= c.court + B.law.attend_hours[0] * 3_600_000 ? act("Attend the hearing", () => attend(c), true) : ""));
       });
-      const rec = (p.record || []).map((l) => h("li", { textContent: `${l.charge === "former_inmate" ? "Former inmate" : l.charge.replace(/_/g, " ")} — ${l.outcome}${l.days ? `, ${l.days} days` : ""}, ${date(l.at)}` }));
+      const rec = (p.record || []).map((l) => h("li", { textContent: `${l.charge === "former_inmate" ? "Former inmate" : lineCharges(l).map((q) => q.replace(/_/g, " ")).join(", ")} — ${l.outcome}${l.days ? `, ${l.days} days` : ""}, ${date(l.at)}` }));
       out.push(h("h4", { textContent: "Your cases" }), rows.length ? h("table", { className: "wares" }, ...rows) : h("p", { className: "note", textContent: "None open." }),
         h("p", { className: "note", textContent: `A fine is a case: pay it, contest it, or take it to a lawyer${lawOffice ? ` (nearest: ${address(lawOffice.name) || "a law office"}, ${Math.round(distanceTo(lawOffice))} m)` : ""}. Left unpaid past its late penalty it becomes a summons to court. Hearings are at ${court.name || "the court"}; miss one and it is heard without you.` }),
         p.probation ? h("p", { className: "note", textContent: `On probation until ${when(p.probation.until)}: a second offence doubles its fine.` }) : "",

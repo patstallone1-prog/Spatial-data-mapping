@@ -20,7 +20,9 @@
 // Pure: COURT_PLAN (rooms, doors, what stands in them), canWalk, seatsOf, castOf (who is in court
 // and where they sit, the gallery filled by how grave the case is), hearingOf (the hearing's lines
 // and beats, timed). buildCourthouse(THREE, ...) makes the building. Tests: tests/city_courthouse.test.mjs.
+import { COURT_VOICES } from "./court-words.mjs";
 import { spectatorsFor } from "./law.mjs";
+import { sexOf } from "./npc-script.mjs";
 import { FIRST, LAST, rng } from "./people.mjs";
 
 // ---- the plan (metres; x across, z in from the street doors; the floor at 0) -----------------
@@ -50,7 +52,9 @@ export const COURT_PLAN = Object.freeze({
     { id: "conf2", a: "corridor", b: "conf2", x0: -2.3, z0: 27.0, x1: -2.1, z1: 28.0 },
     { id: "clerk", a: "corridor", b: "clerk", x0: -2.3, z0: 33.0, x1: -2.1, z1: 34.6 },
   ],
-  //: The street doors: held shut while court is in session.
+  //: The gate in the bar between the gallery and the well: low, and it swings (its leaf is drawn on its own, ``gate``).
+  gate: { id: "gate", x0: 9.95, z0: 24.4, x1: 10.05, z1: 25.6, high: 0.95, gate: true },
+  //: The street doors: how you leave (court-session.mjs says what leaving means).
   exit: { x0: -1.4, z0: 0, x1: 1.4, z1: 0.6 },
   // Windows: [room, side, centre along the wall, width, sill, head].
   windows: [["court", "s", 5.2, 1.5, 1.4, 5.4], ["court", "s", 8.0, 1.5, 1.4, 5.4], ["court", "s", 13.0, 1.5, 1.4, 5.4], ["court", "s", 16.0, 1.5, 1.4, 5.4],
@@ -124,6 +128,8 @@ export function seatsOf() {
     witness: [s(17.45, 20.8, W, 0.3)], lectern: [s(13.55, 25.0, E)],
     prosecution: [s(11.15, 21.0, E), s(11.15, 22.6, E)], defence: [s(11.15, 27.4, E), s(11.15, 29.0, E)],
     jurors, gallery, deliberation, chambers: [s(23.1, 26.4, N)],
+    // (Beside the prosecutor, then in the front row right behind the two of them.)
+    harmed: [s(11.15, 22.6, E), ...[10, 9, 8].map((k) => ({ ...gallery[k] }))],
   };
 }
 
@@ -163,11 +169,20 @@ const personOf = (seed, role, ageLo = 24, ageHi = 72) => { const r = rng("court-
 //: table nearer the jury, your lawyer beside you (none if you speak for yourself), the witnesses
 //: in the front row of the gallery until they are called, twelve jurors and two alternates, and
 //: the public -- none for a traffic matter, a full house for something like a killing.
-export function castOf(R, file, { severity = 1, seed = "" } = {}) {
+//: ``harmed``: those it was done to who could come ([{id, name, charge, person}]): beside the prosecutor, and behind
+//: them. ``resident(role, n)``: one of the city's own people for a part, or null (then somebody made up, as the
+//: page had it). Every one has the voice of their part (court-words.mjs); the harmed have their own.
+export function castOf(R, file, { severity = 1, seed = "", harmed = [], resident = null } = {}) {
   const S = seatsOf(), out = [];
   // (Dressed for it: the judge's robe black, the deputy's uniform the Sheriff's green-tan, counsel in suits.)
   const DRESS = { judge: { role: "judge", uniform: "#0d0d10" }, police: { role: "police", uniform: "#5b5a3f" }, court_clerk: { role: "court_clerk", uniform: "#3b4a63" }, lawyer: { title: "Attorney at law" } };
-  const add = (id, name, role, seat, extra = {}) => out.push({ id, name, role, seat, home: seat, ...extra, person: { id, name, role: extra.dress && DRESS[extra.dress]?.role || (extra.dress ? null : role), age: extra.age ?? 45, ...(DRESS[extra.dress] || {}) } });
+  const PART = { judge: "judge", bailiff: "bailiff", prosecution: "prosecutor", defence: "defender", witness: "witness", juror: "jury" };
+  const add = (id, name, role, seat, extra = {}) => {
+    const who = resident?.(role, out.length) || null, sex = sexOf(who || { id: `${seed}:${id}` });
+    const person = { ...(who || {}), id: who?.id ?? id, name, role: extra.dress && DRESS[extra.dress]?.role || (extra.dress ? null : who?.role ?? role), age: who?.age ?? extra.age ?? 45, sex, ...(DRESS[extra.dress] || {}) };
+    if (PART[role]) person.voice = COURT_VOICES[PART[role]][sex];
+    out.push({ id, name, role, seat, home: seat, ...extra, person });
+  };
   const nm = (x, fb) => (typeof x === "string" ? x : x?.name) || fb;
   add("court:judge", nm(file.judge, "Judge"), "judge", S.judge[0], { dress: "judge", age: 58, sits: true, enters: true });
   add("court:clerk", personOf(`${seed}:clerk`, "clerk").name, "clerk", S.clerk[0], { dress: "court_clerk", sits: true });
@@ -175,10 +190,12 @@ export function castOf(R, file, { severity = 1, seed = "" } = {}) {
   add("court:bailiff", `Deputy ${personOf(`${seed}:bailiff`, "deputy").name.split(" ")[1]}`, "bailiff", S.bailiff[0], { dress: "police", age: 41 });
   add("court:people", nm(file.prosecutor, "Deputy District Attorney"), "prosecution", S.prosecution[0], { dress: "lawyer", sits: true, age: 39 });
   if (file.defence && (file.defence.kind !== "self")) add("court:defence", nm(file.defence, "Defence counsel"), "defence", S.defence[1], { dress: "lawyer", sits: true, age: 47 });
+  // (Who it was done to: as they are, in their own clothes.)
+  harmed.slice(0, S.harmed.length).forEach((q, k) => out.push({ id: `court:harmed:${k}`, name: q.name, role: "harmed", seat: S.harmed[k], home: S.harmed[k], sits: true, charge: q.charge, person: q.person }));
   const witnesses = [...new Set((file.script || []).filter((l) => l.who === "witness").map((l) => l.name))].slice(0, 4);
   witnesses.forEach((name, k) => add(`court:witness:${k}`, name, "witness", S.gallery[k * 2], { sits: true, age: 30 + k * 9 }));
   for (let k = 0; k < 14; k += 1) { const p = personOf(`${seed}:juror:${k}`, "juror"); add(`court:juror:${k}`, p.name, k < 12 ? "juror" : "alternate", S.jurors[k], { sits: true, age: p.age, n: k }); }
-  const free = S.gallery.slice(8);
+  const free = S.gallery.filter((s, i) => i >= 7 && !S.harmed.some((h) => h.x === s.x && h.z === s.z));
   const n = spectatorsFor(R, severity, seed, free.length);
   const r = rng("gallery-seats", seed), order = free.map((s, i) => ({ s, k: r() + (i < 30 ? -0.4 : 0) })).sort((a, b) => a.k - b.k);
   for (let k = 0; k < n; k += 1) { const p = personOf(`${seed}:public:${k}`, "public", 18, 80); add(`court:public:${k}`, p.name, "public", order[k].s, { sits: true, age: p.age }); }
@@ -267,7 +284,7 @@ export function buildCourthouse(THREE, { judge = "", glass = null } = {}) {
     brass: mat("brass", { color: 0xc9a456, rough: 0.28, metal: 0.85, glow: 0.25 }), steel: mat("steel", { color: 0xb8bcc2, rough: 0.3, metal: 0.8, glow: 0.25 }),
     leather: mat("leather", { color: 0x4a1e1c, rough: 0.55 }), fabric: mat("fabric", { color: 0x3c4a66, rough: 0.9 }), black: mat("black", { color: 0x16181c, rough: 0.6, glow: 0.2 }),
     lamp: new THREE.MeshBasicMaterial({ color: 0xfff3d6 }), sign: mat("sign", { color: 0x1c2433, rough: 0.6 }), white: mat("white", { color: 0xf6f4ef, rough: 0.6, glow: 0.5 }), green: mat("green", { color: 0x2f5d43, rough: 0.6 }),
-    paper: mat("paper", { color: 0xf3efe4, rough: 0.9, glow: 0.5 }), screen: new THREE.MeshBasicMaterial({ color: 0x0e1a2b }),
+    paper: mat("paper", { color: 0xf3efe4, rough: 0.9, glow: 0.5 }), screen: new THREE.MeshBasicMaterial({ color: 0x0e1a2b }), sky: new THREE.MeshBasicMaterial({ color: 0xc4d6e6 }), street: new THREE.MeshBasicMaterial({ color: 0x8d8a82 }),
   };
   const add = (geo, m, x, y, z, ry = 0, parent = G) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.y = ry; o.castShadow = false; o.receiveShadow = false; parent.add(o); return o; };
   const box = (w, h, d, m, x, y, z, ry = 0, parent = G) => add(new THREE.BoxGeometry(w, h, d), m, x, y + h / 2, z, ry, parent);
@@ -281,26 +298,27 @@ export function buildCourthouse(THREE, { judge = "", glass = null } = {}) {
     const ceil = new THREE.PlaneGeometry(w, d); ceil.rotateX(Math.PI / 2); add(ceil, M.ceiling, cx, r.h, cz);
   }
   // Walls: each room's four sides, with its doorways cut out, panelled to 2.4 m (the courtroom's
-  // to 3.0, raised panels in walnut) and plaster above. Shared walls are drawn from both sides.
+  // to 3.0, raised panels in walnut) and plaster above. A wall two rooms share is half of each: drawn
+  // whole from both sides it stood twice in one place, and where one was concrete it flickered (30 December 2026).
   const T = 0.18;
   const doorsOn = (r, side) => COURT_PLAN.doors.filter((d) => (d.a === r.id || d.b === r.id) && (side === "w" ? Math.abs(d.x0 + (d.x1 - d.x0) / 2 - r.x0) < 0.3 && d.x1 - d.x0 < 0.5 : side === "e" ? Math.abs(d.x0 + (d.x1 - d.x0) / 2 - r.x1) < 0.3 && d.x1 - d.x0 < 0.5 : side === "n" ? Math.abs(d.z0 + (d.z1 - d.z0) / 2 - r.z0) < 0.3 && d.z1 - d.z0 < 0.5 : Math.abs(d.z0 + (d.z1 - d.z0) / 2 - r.z1) < 0.3 && d.z1 - d.z0 < 0.5));
-  const DOOR_H = 2.45;
+  const DOOR_H = 2.45, STREET_H = 2.9;   // (the wall over a door begins a little up behind its frame: not in the frame's own plane)
   function wallRun(r, side) {
     const along = side === "w" || side === "e", a0 = along ? r.z0 : r.x0, a1 = along ? r.z1 : r.x1, fixed = side === "w" ? r.x0 : side === "e" ? r.x1 : side === "n" ? r.z0 : r.z1;
     const inward = side === "w" ? 1 : side === "e" ? -1 : side === "n" ? 1 : -1;
     const gaps = doorsOn(r, side).map((d) => (along ? [d.z0, d.z1] : [d.x0, d.x1])).sort((p, q) => p[0] - q[0]);
-    if (side === "n" && r.id === "lobby") gaps.push([COURT_PLAN.exit.x0, COURT_PLAN.exit.x1]);
+    if (side === "n" && r.id === "lobby") gaps.push([COURT_PLAN.exit.x0, COURT_PLAN.exit.x1, STREET_H]);
     const panelTo = r.id === "court" ? 3.0 : r.id === "chambers" ? 2.4 : r.id === "holding" ? 0 : 1.1;
     const pieces = [];
-    const holes = [...gaps.map(([g0, g1]) => [g0, g1, 0, DOOR_H]), ...COURT_PLAN.windows.filter(([id, sd]) => id === r.id && sd === side).map(([, , c, w, y0, y1]) => [c - w / 2 - 0.08, c + w / 2 + 0.08, y0 - 0.06, y1 + 0.06])].sort((p, q) => p[0] - q[0]);
+    const holes = [...gaps.map(([g0, g1, top]) => [g0, g1, 0, (top || DOOR_H) + 0.03]), ...COURT_PLAN.windows.filter(([id, sd]) => id === r.id && sd === side).map(([, , c, w, y0, y1]) => [c - w / 2 - 0.08, c + w / 2 + 0.08, y0 - 0.06, y1 + 0.06])].sort((p, q) => p[0] - q[0]);
     let at = a0;
     for (const [g0, g1, h0, h1] of holes) { if (g0 > at) pieces.push([at, g0, 0, r.h]); if (h0 > 0) pieces.push([g0, g1, 0, h0]); pieces.push([g0, g1, h1, r.h]); at = Math.max(at, g1); }
     if (at < a1) pieces.push([at, a1, 0, r.h]);
     for (const [p0, p1, y0, y1] of pieces) {
       const len = p1 - p0, mid = (p0 + p1) / 2, h = y1 - y0;
       if (len <= 0.01 || h <= 0.01) continue;
-      const geo = along ? new THREE.BoxGeometry(T, h, len) : new THREE.BoxGeometry(len, h, T);
-      const x = along ? fixed + inward * T / 2 * 0 : mid, z = along ? mid : fixed;
+      const geo = along ? new THREE.BoxGeometry(T / 2, h, len) : new THREE.BoxGeometry(len, h, T / 2);
+      const x = along ? fixed + inward * T / 4 : mid, z = along ? mid : fixed + inward * T / 4;
       const ry = 0;
       const wall = add(geo, r.id === "holding" ? M.concrete : M.plaster, x, y0 + h / 2, z, ry);
       wall.userData.surface = "wall:plaster";
@@ -332,8 +350,8 @@ export function buildCourthouse(THREE, { judge = "", glass = null } = {}) {
     }
   }
   for (const r of COURT_PLAN.rooms) for (const side of ["n", "s", "w", "e"]) wallRun(r, side);
-  // Ways between the rooms: open, framed in walnut through the wall's depth (no doors but the
-  // street's, docs/154-room-trim.md; the holding cell has its bars); a lit sign over the courtroom's.
+  // Ways between the rooms: open, framed in walnut through the wall's depth (no doors on the page but the
+  // street's, docs/154-room-trim.md; Unreal hangs the city's own leaves in them, KerbsideCourt.cpp; the holding cell has its bars); a lit sign over the courtroom's.
   for (const d of COURT_PLAN.doors) {
     if (d.open) continue;
     const across = d.x1 - d.x0 < 0.5, len = across ? d.z1 - d.z0 : d.x1 - d.x0, cx = (d.x0 + d.x1) / 2, cz = (d.z0 + d.z1) / 2;
@@ -349,7 +367,7 @@ export function buildCourthouse(THREE, { judge = "", glass = null } = {}) {
   }
   // The street doors, held: bronze and glass, and the deputies' notice on them.
   for (const s of [-1, 1]) box(1.36, 2.9, 0.08, M.brass, s * 0.7, 0, 0.05);
-  const held = tex(512, 256, (x, w, h) => { x.fillStyle = "#fff"; x.fillRect(0, 0, w, h); x.fillStyle = "#1c2433"; x.font = "bold 40px Arial"; x.textAlign = "center"; x.fillText("COURT IN SESSION", w / 2, 70); x.font = "26px Arial"; x.fillText("Parties to a case in session may not leave", w / 2, 130); x.fillText("the building until it is called and heard.", w / 2, 166); x.font = "italic 22px Arial"; x.fillText("San Francisco Sheriff's Office", w / 2, 222); });
+  const held = tex(512, 256, (x, w, h) => { x.fillStyle = "#fff"; x.fillRect(0, 0, w, h); x.fillStyle = "#1c2433"; x.font = "bold 40px Arial"; x.textAlign = "center"; x.fillText("COURT IN SESSION", w / 2, 70); x.font = "26px Arial"; x.fillText("If you leave before your case is heard,", w / 2, 130); x.fillText("it can be decided without you.", w / 2, 166); x.font = "italic 22px Arial"; x.fillText("San Francisco Sheriff's Office", w / 2, 222); });
   const note = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.3), new THREE.MeshBasicMaterial({ map: held })); note.position.set(0, 1.5, 0.11); G.add(note);
 
   // ---- Department 12 ---------------------------------------------------------------------
@@ -458,7 +476,7 @@ export function buildCourthouse(THREE, { judge = "", glass = null } = {}) {
     const m4 = new THREE.Matrix4(); for (let k = 0; k < n; k += 1) { m4.makeTranslation(10.0, 0.53, z0 + (k + 0.5) * (z1 - z0) / n); bal.setMatrixAt(k, m4); }
     G.add(bal);
   }
-  const gate = new THREE.Group(); gate.position.set(10.0, 0, 24.4); G.add(gate); gate.rotation.y = -0.35;
+  const gate = new THREE.Group(); gate.position.set(10.0, 0, 24.4); G.add(gate); gate.rotation.y = -0.35; gate.userData.leaf = "gate";
   box(0.06, 0.86, 1.1, M.walnut, 0, 0.1, 0.55, 0, gate); box(0.1, 0.06, 1.15, M.brass, 0, 0.96, 0.57, 0, gate);
   // The gallery: oak pews in five rows a side, each with its rounded ends and a kneeler rail.
   const pewEnd = (() => { const sh = new THREE.Shape(); sh.moveTo(-0.29, 0); sh.lineTo(0.26, 0); sh.lineTo(0.26, 0.98); sh.quadraticCurveTo(0.26, 1.12, 0.1, 1.12); sh.lineTo(-0.2, 1.12); sh.quadraticCurveTo(-0.29, 1.12, -0.29, 0.95); sh.lineTo(-0.29, 0); const g = new THREE.ExtrudeGeometry(sh, { depth: 0.05, bevelEnabled: false }); g.rotateY(Math.PI / 2); return g; })();
@@ -488,7 +506,14 @@ export function buildCourthouse(THREE, { judge = "", glass = null } = {}) {
       box(1.66, 0.1, 0.18, M.white, x, yb + ht, z - facing * 0.06); box(1.66, 0.12, 0.26, M.white, x, yb - 0.12, z - facing * 0.1);
       box(0.05, ht, 0.06, M.white, x, yb, z - facing * 0.06); box(1.5, 0.05, 0.06, M.white, x, yb + ht * 0.62, z - facing * 0.06);
     }
-    const back = new THREE.Mesh(new THREE.PlaneGeometry(36, 18), viewMat); back.position.set((xs[0] + xs[xs.length - 1]) / 2, yb + 3, z + facing * 9); back.rotation.y = facing > 0 ? Math.PI : 0; G.add(back);
+    // (The picture at the end of a box of its own, closed all round: past its edge there was nothing but the dark
+    // under the city, and the corridor's hung in the courtroom's.)
+    const x0 = xs[0] - 1.0, x1 = xs[xs.length - 1] + 1.0, y0 = 0, y1 = yb + ht + 2.5, far = 6, w = x1 - x0, h = y1 - y0, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, near = z + facing * 0.02, cz = near + facing * far / 2;
+    const geo = new THREE.PlaneGeometry(w, h), share = Math.min(1, w / 36), uv = geo.attributes.uv; for (let i = 0; i < uv.count; i += 1) uv.setXY(i, 0.55 + (uv.getX(i) - 0.5) * Math.max(share, 0.2), uv.getY(i));
+    const face = (g, m, x, y, zz, rx, ry) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, zz); o.rotation.set(rx, ry, 0); G.add(o); };
+    face(geo, viewMat, cx, cy, near + facing * far, 0, facing > 0 ? Math.PI : 0);
+    for (const s of [-1, 1]) face(new THREE.PlaneGeometry(far, h), M.sky, cx + s * w / 2, cy, cz, 0, -s * Math.PI / 2);
+    face(new THREE.PlaneGeometry(w, far), M.sky, cx, y1, cz, Math.PI / 2, 0); face(new THREE.PlaneGeometry(w, far), M.street, cx, y0, cz, -Math.PI / 2, 0);
   };
   windowRow([5.2, 8.0, 13.0, 16.0], 36.0 + 0.09, 1, 1.4, 4.0);
   windowRow([14.2, 17.6], 6.0 - 0.09, -1, 1.0, 2.2);
@@ -511,7 +536,7 @@ export function buildCourthouse(THREE, { judge = "", glass = null } = {}) {
   // Corridor benches and a run of pendant lights; the elevators' doors, held for the court.
   for (const [x, z0] of [[-1.92, 20.0], [1.92, 20.0], [1.92, 27.0]]) { box(0.45, 0.45, 2.6, M.oak, x, 0, z0 + 1.3); box(0.06, 0.45, 2.6, M.oak, x + (x < 0 ? -0.2 : 0.2), 0.45, z0 + 1.3); }
   for (let z = 12; z < 40; z += 4) { add(new THREE.CylinderGeometry(0.3, 0.3, 0.12, 16), M.brass, 0, 3.95, z); add(new THREE.CircleGeometry(0.28, 16), M.lamp, 0, 3.88, z).rotation.x = Math.PI / 2; }
-  for (const z of [11.2, 13.0]) { box(0.06, 2.4, 1.2, M.steel, 2.08, 0, z + 0.6); }
+  for (const z of [11.2, 13.0]) { box(0.06, 2.4, 1.2, M.steel, 2.04, 0, z + 0.6); }
   // The jury room: the long table and its twelve chairs, the coffee counter, a water cooler,
   // the whiteboard with "Unanimous" on it.
   box(5.0, 0.74, 2.4, M.oak, 16.1, 0, 10.0); box(5.1, 0.04, 2.5, M.oak, 16.1, 0.74, 10.0);

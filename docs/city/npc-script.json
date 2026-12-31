@@ -21327,6 +21327,341 @@
   }
  ],
  "service": {
+  "judge": {
+   "seated": [{"id": "s88b4dff", "t": "Please sit down. We are on the record."}],
+   "charge_theft": [{"id": "se743c94", "t": "You are charged with theft."}],
+   "charge_battery": [{"id": "sc644374", "t": "You are charged with battery. That means hitting someone."}],
+   "charge_assault": [{"id": "s1c2bcf8", "t": "You are charged with assault, with a weapon."}],
+   "charge_vehicular_assault": [{"id": "s1505bb8", "t": "You are charged with running a person down with a car."}],
+   "charge_attempted_murder": [{"id": "s393048c", "t": "You are charged with attempted murder."}],
+   "charge_burglary": [
+    {"id": "sbae8818", "t": "You are charged with burglary. That means breaking in to steal."}
+   ],
+   "charge_robbery": [{"id": "s86d0efa", "t": "You are charged with robbery."}],
+   "charge_vandalism": [{"id": "s963ba54", "t": "You are charged with breaking something that isn't yours."}],
+   "charge_threat": [{"id": "s2a6b004", "t": "You are charged with threatening someone."}],
+   "charge_trespass": [{"id": "s2af83de", "t": "You are charged with going in where you may not."}],
+   "charge_evading": [{"id": "s4e1d618", "t": "You are charged with running from the police."}],
+   "charge_hit_and_run": [{"id": "s8426306", "t": "You are charged with hitting a car and driving away."}],
+   "charge_hit_pedestrian": [{"id": "s61e3b94", "t": "You are charged with hitting a person with your car."}],
+   "charge_unsafe_driving": [{"id": "sda41675", "t": "You are charged with unsafe driving."}],
+   "charge_red_light": [{"id": "sdf1a76b", "t": "You are charged with driving through a red light."}],
+   "charge_speeding": [{"id": "s1817286", "t": "You are charged with speeding."}],
+   "charge_other": [{"id": "s5a871d5", "t": "You are charged with breaking the law of this city."}],
+   "also_theft": [{"id": "s845e188", "t": "And with theft."}],
+   "also_battery": [{"id": "s454f5a5", "t": "And with battery."}],
+   "also_assault": [{"id": "s60d4721", "t": "And with assault."}],
+   "also_vehicular_assault": [{"id": "s9aa2a36", "t": "And with running a person down."}],
+   "also_attempted_murder": [{"id": "s29ba70a", "t": "And with attempted murder."}],
+   "also_burglary": [{"id": "s9242238", "t": "And with burglary."}],
+   "also_robbery": [{"id": "sfde23f5", "t": "And with robbery."}],
+   "also_vandalism": [{"id": "s4e1f524", "t": "And with breaking something that isn't yours."}],
+   "also_threat": [{"id": "s15bc862", "t": "And with threatening someone."}],
+   "also_trespass": [{"id": "s7d4f2cb", "t": "And with going in where you may not."}],
+   "also_evading": [{"id": "sba8edf2", "t": "And with running from the police."}],
+   "also_hit_and_run": [{"id": "s8806c8c", "t": "And with hit and run."}],
+   "also_hit_pedestrian": [{"id": "s4b67e70", "t": "And with hitting a person with your car."}],
+   "also_unsafe_driving": [{"id": "s4a15afa", "t": "And with unsafe driving."}],
+   "also_red_light": [{"id": "s8baec31", "t": "And with driving through a red light."}],
+   "also_speeding": [{"id": "s0ab2b15", "t": "And with speeding."}],
+   "also_other": [{"id": "s9cdd2a9", "t": "And with one more thing. It is in the file."}],
+   "twice": [{"id": "s926ca59", "t": "And you did it more than once."}],
+   "more": [{"id": "s6675e78", "t": "And there is more. It is all in the file."}],
+   "together": [{"id": "sf5a7731", "t": "We hear all of it today, together."}],
+   "rules": [{"id": "se7d161b", "t": "The prosecution has to prove it. If they can't, you go free."}],
+   "begin": [{"id": "s7023e78", "t": "Prosecution, go ahead."}],
+   "your_side": [{"id": "s26345bb", "t": "Thank you. Now the defence."}],
+   "alone": [{"id": "s0e301c2", "t": "You have no lawyer, so you speak for yourself. Go ahead."}],
+   "last_word": [{"id": "s22f4c05", "t": "Do you want to say anything before the jury goes out?"}],
+   "jury_go": [{"id": "s659d8c3", "t": "Members of the jury, please go and decide."}],
+   "ask": [{"id": "s7482d00", "t": "Has the jury decided?"}],
+   "out_acquitted": [{"id": "scd78783", "t": "Then you are free to go."}],
+   "out_dismissed": [{"id": "see28397", "t": "The case is dropped. You are free to go."}],
+   "out_reduced": [{"id": "scd11e84", "t": "You pay half of the fine. Don't let me see you here again."}],
+   "out_record": [{"id": "s1476775", "t": "You pay the whole fine, and it goes on your record."}],
+   "out_probation": [
+    {"id": "s70ae93c", "t": "You pay the fine, and you are on probation for a month. Stay out of trouble."}
+   ],
+   "out_jail": [{"id": "scf9d99c", "t": "You are going to jail."}],
+   "term_days": [{"id": "s3b89f01", "t": "Only for a few days. Think about it while you are in there."}],
+   "term_week": [{"id": "scca1b96", "t": "For more than a week."}],
+   "term_weeks": [{"id": "sef8b1c6", "t": "For some weeks."}],
+   "term_months": [{"id": "s83be64a", "t": "For some months."}],
+   "term_year": [{"id": "saa57aa3", "t": "For about a year."}],
+   "term_long": [{"id": "s5b23ced", "t": "For more than a year."}],
+   "open": [
+    {"id": "s76af835", "t": "Next matter. Who's here on this one?"},
+    {"id": "sdec6921", "t": "Good morning. It's still morning? Good morning."},
+    {"id": "s03ca2f2", "t": "Read it. Skip to the end. All right."},
+    {"id": "s05fc5be", "t": "Is everybody here who's supposed to be here?"},
+    {"id": "sf71b110", "t": "Counsel, are you ready? You don't look ready."},
+    {"id": "s8348349", "t": "Let's keep this short. I've got sixty of these."},
+    {"id": "s4c503ca", "t": "State your name. Louder."},
+    {"id": "s0e96a7f", "t": "What are we doing here? Anybody?"},
+    {"id": "s337aeb3", "t": "Call the next one. Come on. Let's go."},
+    {"id": "se7a2464", "t": "Sit down. Everybody sit."},
+    {"id": "s20af42b", "t": "You're the defendant? Stand up, then."},
+    {"id": "sc8b55d7", "t": "Where's your lawyer? Do you have a lawyer?"},
+    {"id": "s0e49a81", "t": "Take your seat. We're starting now."},
+    {"id": "s0bb4d1d", "t": "Officer, describe the incident."},
+    {"id": "s292da3a", "t": "Have you seen a lawyer about this."},
+    {"id": "s6758d42", "t": "Who's your lawyer? Where are they?"},
+    {"id": "sb16ef76", "t": "What's the charge? Speak up."},
+    {"id": "s3be4e1d", "t": "Witness, take the stand. Now."},
+    {"id": "s786aeac", "t": "You understand the proceedings?"},
+    {"id": "s30c7d42", "t": "Court's in session. Begin when ready."},
+    {"id": "sa541fba", "t": "Let's move things along."},
+    {"id": "se33319d", "t": "You. Stand. Explain yourself."}
+   ],
+   "verdict": [
+    {"id": "s87f6723", "t": "Enough. I've got what I need."},
+    {"id": "s3d4391d", "t": "Counsel, sit. I'm talking to your client."},
+    {"id": "sda3bb55", "t": "All right. On the record."},
+    {"id": "se8d4ecb", "t": "I'm going to say this once."},
+    {"id": "s4a1d432", "t": "You had your chance to talk. Stand up straight."},
+    {"id": "s34cb29d", "t": "I thought about this over lunch."},
+    {"id": "s07021db", "t": "I've read it. I've heard you. Stand up."},
+    {"id": "s0ef8f6b", "t": "This won't take long. Look at me, not at him."},
+    {"id": "s2ffe551", "t": "All right. Here's what's going to happen."},
+    {"id": "s246ea0d", "t": "I don't need to hear any more. Stand, please."},
+    {"id": "s9fd36a1", "t": "I've made up my mind. Don't interrupt."},
+    {"id": "sa8c5f90", "t": "I've looked at the video. I looked at it twice."},
+    {"id": "s8e36bd2", "t": "I listened to all of that. Now it's my turn."},
+    {"id": "s9488462", "t": "There's no question here."},
+    {"id": "s955f645", "t": "The time for talking is over."},
+    {"id": "s34981a3", "t": "You've done your talking. Now I do mine."},
+    {"id": "s645aa66", "t": "You're looking at six months. That's the minimum."},
+    {"id": "sd502eba", "t": "No probation this time."},
+    {"id": "sbf3d9d7", "t": "This court has decided. No second chances."},
+    {"id": "s96f9b44", "t": "I'm done hearing excuses. Time's up."},
+    {"id": "s4f8e0be", "t": "You should have thought of that."},
+    {"id": "s8a1f44a", "t": "You're going away. For a while. That's final."}
+   ],
+   "outburst": [
+    {"id": "sefde431", "t": "Sit. Down."},
+    {"id": "s7d02a20", "t": "That's one. You don't want two."},
+    {"id": "s34d86dc", "t": "Bailiff. Bailiff!"},
+    {"id": "s29050c1", "t": "Did somebody say something? No? Good."},
+    {"id": "sd8cd5c4", "t": "We're not doing that. Not in here."},
+    {"id": "s1e40037", "t": "Take a breath, or take a walk."},
+    {"id": "s4b85c97", "t": "Do that again and you'll sleep downstairs."},
+    {"id": "sf2d495a", "t": "I'll wait. Go on. Are you finished?"},
+    {"id": "sc45d01d", "t": "Quiet. Quiet! Sit down!"},
+    {"id": "s18dbb01", "t": "One more word and you're out."},
+    {"id": "s3689e37", "t": "Who was that? Get him out of here."},
+    {"id": "sa8a5eab", "t": "Not in here. You do that outside."},
+    {"id": "s8391a18", "t": "I can hear you. The whole hall can hear you."},
+    {"id": "s17b08a1", "t": "Control yourself."},
+    {"id": "s6a8e965", "t": "We don't shout here."},
+    {"id": "se45eff4", "t": "Save it for the sidewalk."},
+    {"id": "se46b21f", "t": "Is this your first day in here?"},
+    {"id": "s23add52", "t": "This is your warning."},
+    {"id": "s08c22bd", "t": "You want to be removed? Keep going."},
+    {"id": "s92dab8b", "t": "One more outburst and there will be consequences."},
+    {"id": "s08ec3db", "t": "We clear on volume? Let's be clear."},
+    {"id": "s4591aff", "t": "We're not at a concert. Not yet."}
+   ]
+  },
+  "bailiff": {
+   "rise": [
+    {"id": "s2586293", "t": "All rise. The Superior Court of San Francisco is now in session."}
+   ],
+   "jury": [{"id": "s60ef15f", "t": "All rise for the jury."}],
+   "adjourn": [{"id": "s096b0ce", "t": "Court is over. You may go."}],
+   "take_seat": [{"id": "s5f4486a", "t": "Please take your seat. We start when you sit down."}],
+   "going": [{"id": "sb98c04b", "t": "If you walk out now, this is decided without you."}],
+   "order": [
+    {"id": "s1eea71c", "t": "Remain seated. Seated!"},
+    {"id": "s9c22968", "t": "Sir. The hat."},
+    {"id": "sc466e0f", "t": "No talking."},
+    {"id": "sa4ffb58", "t": "That phone's mine if it rings again."},
+    {"id": "sbff0b8d", "t": "Both feet on the floor."},
+    {"id": "s8ed77d4", "t": "Not that row. That row's for lawyers."},
+    {"id": "s9dfe06a", "t": "You can't eat that in here."},
+    {"id": "s1702400", "t": "Everybody up. Up, up."},
+    {"id": "seadfe94", "t": "Keep the aisle clear, folks."},
+    {"id": "s7937bf0", "t": "All rise. Up. Hat off."},
+    {"id": "s6ae3f94", "t": "Phone off. Off, not on buzz."},
+    {"id": "s7b3eb87", "t": "Sit down. You sit when she sits."},
+    {"id": "s90140c8", "t": "No gum. Spit it out."},
+    {"id": "scd63bd7", "t": "Stand when the judge enters, sit when permitted."},
+    {"id": "sa173263", "t": "Who told you to stand?"},
+    {"id": "s0e88ad9", "t": "Cellphones in silent mode only."},
+    {"id": "sae00bd9", "t": "Hats belong outside."},
+    {"id": "s6d24563", "t": "Eyes on the judge. Not the clock."},
+    {"id": "sa9ea867", "t": "Folks, let's try this again. Feet on floor."},
+    {"id": "sc5cb01c", "t": "Hat stays in hand, not on head."},
+    {"id": "s24a6c0a", "t": "That noise. Right now. Stop."},
+    {"id": "scba8288", "t": "Hats go in the back. Now, not later."}
+   ]
+  },
+  "prosecutor": {
+   "open_theft": [{"id": "sb956446", "t": "The defendant took something and did not pay for it."}],
+   "open_battery": [{"id": "s7364e4e", "t": "The defendant hit another person."}],
+   "open_assault": [{"id": "s0795736", "t": "The defendant attacked a person with a weapon."}],
+   "open_vehicular_assault": [{"id": "se9612d2", "t": "The defendant ran a person down with a car."}],
+   "open_attempted_murder": [{"id": "s6c83980", "t": "The defendant nearly killed a person."}],
+   "open_burglary": [{"id": "s20799a5", "t": "The defendant broke in, to steal."}],
+   "open_robbery": [
+    {"id": "sac9e552", "t": "The defendant took money from a person, by making them afraid."}
+   ],
+   "open_vandalism": [
+    {"id": "s4468a66", "t": "The defendant broke something that somebody else has to pay for."}
+   ],
+   "open_threat": [{"id": "s280b0a7", "t": "The defendant made a person afraid, on purpose."}],
+   "open_trespass": [{"id": "sda8b706", "t": "The defendant went in where nobody had let them in."}],
+   "open_evading": [{"id": "s25022e0", "t": "The police said stop. The defendant kept going."}],
+   "open_hit_and_run": [{"id": "s86377d3", "t": "The defendant hit a car, and drove away."}],
+   "open_hit_pedestrian": [{"id": "scaab072", "t": "The defendant hit a person with a car."}],
+   "open_unsafe_driving": [{"id": "sf8fcb9d", "t": "The defendant drove into another car."}],
+   "open_red_light": [{"id": "s423a75a", "t": "The defendant drove through a red light."}],
+   "open_speeding": [{"id": "sbeb1349", "t": "The defendant drove much too fast."}],
+   "open_other": [{"id": "s5d04616", "t": "The defendant broke the law, and knew it."}],
+   "camera_clear": [{"id": "sda2db88", "t": "We have it on camera. Please look at the picture."}],
+   "camera_poor": [{"id": "s611ed49", "t": "There is a picture from a camera. It is not very clear."}],
+   "report_saw": [{"id": "s484aae6", "t": "A police officer saw it happen. Here is the report."}],
+   "report_after": [{"id": "s7cda5ae", "t": "A police officer was there right after. Here is the report."}],
+   "call_harmed": [{"id": "s8a5e606", "t": "We call the person this was done to."}],
+   "call_witness": [{"id": "s3eb5697", "t": "We call somebody who saw it."}],
+   "in_hospital": [
+    {"id": "s2407029", "t": "One person can't be here today. They are still in the hospital."}
+   ],
+   "not_alive": [
+    {"id": "s28b92b8", "t": "One person can't be here today. They did not live. We speak for them."}
+   ],
+   "before": [{"id": "s46c79dc", "t": "And this is not the first time."}],
+   "close": [{"id": "sbace288", "t": "That is our case. We ask you to say guilty."}]
+  },
+  "defender": {
+   "fair": [
+    {"id": "s3fcf3e5", "t": "My client has heard all of this, and is sorry. We ask you to be fair."}
+   ],
+   "doubt": [
+    {"id": "s14109fd", "t": "Look at how little they have. If you are not sure, you must say not guilty."}
+   ]
+  },
+  "you": {
+   "court_doubt": [{"id": "sd2e449f", "t": "They can't really prove that it was me."}],
+   "court_sorry": [{"id": "sffd3449", "t": "I'm sorry that it happened. I ask you to be fair."}],
+   "court_last": [{"id": "s35e8b99", "t": "I have nothing more to say."}],
+   "rob": [
+    {"id": "s43f7248", "t": "Wallet. Phone. Go."},
+    {"id": "sc97095c", "t": "Empty your pockets. Slow."},
+    {"id": "s125ecd7", "t": "Whatever you've got. Now."},
+    {"id": "s28089d6", "t": "Give it up. All of it."},
+    {"id": "sa4f0bd1", "t": "Don't talk. Pockets."},
+    {"id": "sb67fcf4", "t": "You know what this is. Hand it over."},
+    {"id": "s19539c6", "t": "Money. I'm not asking again."},
+    {"id": "s1f9c12a", "t": "Turn out your pockets. The deep one too."}
+   ],
+   "rob_gun": [
+    {"id": "s4eafc72", "t": "See it? Good. Money."},
+    {"id": "s7334fd1", "t": "Hands up. Now one down, slow, and the wallet."},
+    {"id": "s8a0f3ef", "t": "Don't look at my face. Look at this. Wallet."},
+    {"id": "sf4ab626", "t": "Everything you've got, or I start counting."},
+    {"id": "sf381da8", "t": "Easy. Nobody's dying over forty bucks. Give it here."},
+    {"id": "sdd2adb1", "t": "Shut up and pay."}
+   ],
+   "till": [
+    {"id": "s249d481", "t": "Hands up. Open the register."},
+    {"id": "saa1c103", "t": "Get your hands up. Open it."},
+    {"id": "sca63bc0", "t": "Drawer. Open. Hands where I can see them."},
+    {"id": "s6f6a1ab", "t": "Hands up, and don't touch anything but that drawer."},
+    {"id": "s9c8a22e", "t": "You're closing early. Hands up, open the drawer."},
+    {"id": "s0b30660", "t": "Up. Hands up. Now open it, slow."}
+   ],
+   "till_gun": [
+    {"id": "s103278e", "t": "Hands up! Nobody move. Open the drawer."},
+    {"id": "s9038326", "t": "Hands. Up. Then the drawer."},
+    {"id": "s708db88", "t": "Hands in the air, all of you. You, open that."},
+    {"id": "s1d49d22", "t": "Hands up, God damn it. The register."},
+    {"id": "s8a1cf99", "t": "Up! Get them up! Now get it open."},
+    {"id": "sbe54cd9", "t": "Hands up. It's insured. Open it."}
+   ],
+   "sell": [
+    {"id": "se693b78", "t": "What'll you give me for this?"},
+    {"id": "s35207ca", "t": "Got something. Don't ask where."},
+    {"id": "scbcd4e2", "t": "You buying? I'm selling."},
+    {"id": "se94ec70", "t": "Look at this and lie to me."},
+    {"id": "s052dff7", "t": "Fell off a wrist. What's it worth?"},
+    {"id": "s7535c7b", "t": "Make me an offer. Not a stupid one."}
+   ],
+   "sell_car": [
+    {"id": "s1486542", "t": "Brought you one. Engine's still warm."},
+    {"id": "sd4edb69", "t": "She's all yours. How much?"},
+    {"id": "s3064a17", "t": "What's it worth, no questions?"},
+    {"id": "s6788ff3", "t": "I got tired of it. Make me an offer."},
+    {"id": "s86fd063", "t": "Runs great. Ask the last guy."},
+    {"id": "s01e03ff", "t": "Give me a number before somebody misses it."}
+   ],
+   "more": [
+    {"id": "sf63acd9", "t": "Come on. You're robbing me."},
+    {"id": "s3318c17", "t": "Higher."},
+    {"id": "s7466d0a", "t": "That's not a number, that's an insult."},
+    {"id": "s02993b5", "t": "Say it again, but more."},
+    {"id": "sd726138", "t": "I took a risk for that. Pay for the risk."},
+    {"id": "s6e89411", "t": "Try harder."}
+   ],
+   "deal": [
+    {"id": "s6ae262a", "t": "Done."},
+    {"id": "s0870d97", "t": "Fine. Take it before I think about it."},
+    {"id": "sbc57ffe", "t": "Yeah, all right. Hand it over."},
+    {"id": "scb768b2", "t": "Deal. Don't spend it all in one lie."},
+    {"id": "s49b752b", "t": "Good enough."},
+    {"id": "s788d8aa", "t": "Sold."}
+   ],
+   "no": [
+    {"id": "s6cd4855", "t": "Screw that. I'm keeping it."},
+    {"id": "s131c50d", "t": "Not for that."},
+    {"id": "s092431b", "t": "I'd rather throw it in the bay."},
+    {"id": "s4fb64c4", "t": "No. Keep your lunch money."},
+    {"id": "s970d3c9", "t": "I've had better offers from a parking meter."},
+    {"id": "s70f987b", "t": "Nope."}
+   ],
+   "who": [
+    {"id": "se1900c4", "t": "What do you buy?"},
+    {"id": "s211430d", "t": "So what is it you do here?"},
+    {"id": "s6515a18", "t": "What are you in the market for?"},
+    {"id": "sb400020", "t": "What's this place supposed to be?"},
+    {"id": "s981a491", "t": "And what do people bring you?"},
+    {"id": "s061ef81", "t": "You deal in what, exactly?"}
+   ],
+   "bye": [
+    {"id": "s354a6af", "t": "I was never here."},
+    {"id": "s2ea8673", "t": "You didn't see me."},
+    {"id": "s384c843", "t": "Later."},
+    {"id": "s8828af3", "t": "We never met."},
+    {"id": "s9391176", "t": "I'm gone."},
+    {"id": "sef74dcf", "t": "Don't wait up."}
+   ]
+  },
+  "harmed": {
+   "hit": [
+    {"id": "s3346589", "t": "I was only standing there. The next thing I know, I'm on the ground."},
+    {"id": "s9389ab0", "t": "I still hurt. I don't want this to happen to anybody else."}
+   ],
+   "car": [
+    {"id": "s1f13c5a", "t": "I saw the car too late. It came right at me."},
+    {"id": "s8a26c4a", "t": "I still wait a long time before I cross a street."}
+   ],
+   "robbed": [
+    {"id": "s487417a", "t": "They took what was mine, and I was so scared."},
+    {"id": "s8bbaacb", "t": "I don't feel safe there any more."}
+   ],
+   "scared": [
+    {"id": "sd44b8fd", "t": "I was scared. I thought something bad was going to happen to me."},
+    {"id": "se6e25da", "t": "I still look behind me when I walk home."}
+   ]
+  },
+  "saw": {
+   "sure": [{"id": "s952ef4f", "t": "I was close, and I saw all of it. I am sure."}],
+   "unsure": [{"id": "sd5f9dc1", "t": "I was a long way off. I think it was them, but I'm not sure."}]
+  },
+  "jury": {
+   "guilty": [{"id": "s9c06ad8", "t": "We say guilty."}],
+   "lesser": [{"id": "s7f1cc9f", "t": "We say guilty, but of something less serious."}],
+   "not_guilty": [{"id": "se7179c5", "t": "We say not guilty."}]
+  },
   "jack": {
    "greet_new": [
     {"id": "s415bb25", "t": "Who sent you? No, keep it. Shut the door."},
@@ -22280,106 +22615,6 @@
     {"id": "seb66a94", "t": "That's payments."},
     {"id": "sabb89c6", "t": "They moved it to the basement."},
     {"id": "sb44a66a", "t": "You need to go to the third floor now."}
-   ]
-  },
-  "judge": {
-   "open": [
-    {"id": "s76af835", "t": "Next matter. Who's here on this one?"},
-    {"id": "sdec6921", "t": "Good morning. It's still morning? Good morning."},
-    {"id": "s03ca2f2", "t": "Read it. Skip to the end. All right."},
-    {"id": "s05fc5be", "t": "Is everybody here who's supposed to be here?"},
-    {"id": "sf71b110", "t": "Counsel, are you ready? You don't look ready."},
-    {"id": "s8348349", "t": "Let's keep this short. I've got sixty of these."},
-    {"id": "s4c503ca", "t": "State your name. Louder."},
-    {"id": "s0e96a7f", "t": "What are we doing here? Anybody?"},
-    {"id": "s337aeb3", "t": "Call the next one. Come on. Let's go."},
-    {"id": "se7a2464", "t": "Sit down. Everybody sit."},
-    {"id": "s20af42b", "t": "You're the defendant? Stand up, then."},
-    {"id": "sc8b55d7", "t": "Where's your lawyer? Do you have a lawyer?"},
-    {"id": "s0e49a81", "t": "Take your seat. We're starting now."},
-    {"id": "s0bb4d1d", "t": "Officer, describe the incident."},
-    {"id": "s292da3a", "t": "Have you seen a lawyer about this."},
-    {"id": "s6758d42", "t": "Who's your lawyer? Where are they?"},
-    {"id": "sb16ef76", "t": "What's the charge? Speak up."},
-    {"id": "s3be4e1d", "t": "Witness, take the stand. Now."},
-    {"id": "s786aeac", "t": "You understand the proceedings?"},
-    {"id": "s30c7d42", "t": "Court's in session. Begin when ready."},
-    {"id": "sa541fba", "t": "Let's move things along."},
-    {"id": "se33319d", "t": "You. Stand. Explain yourself."}
-   ],
-   "verdict": [
-    {"id": "s87f6723", "t": "Enough. I've got what I need."},
-    {"id": "s3d4391d", "t": "Counsel, sit. I'm talking to your client."},
-    {"id": "sda3bb55", "t": "All right. On the record."},
-    {"id": "se8d4ecb", "t": "I'm going to say this once."},
-    {"id": "s4a1d432", "t": "You had your chance to talk. Stand up straight."},
-    {"id": "s34cb29d", "t": "I thought about this over lunch."},
-    {"id": "s07021db", "t": "I've read it. I've heard you. Stand up."},
-    {"id": "s0ef8f6b", "t": "This won't take long. Look at me, not at him."},
-    {"id": "s2ffe551", "t": "All right. Here's what's going to happen."},
-    {"id": "s246ea0d", "t": "I don't need to hear any more. Stand, please."},
-    {"id": "s9fd36a1", "t": "I've made up my mind. Don't interrupt."},
-    {"id": "sa8c5f90", "t": "I've looked at the video. I looked at it twice."},
-    {"id": "s8e36bd2", "t": "I listened to all of that. Now it's my turn."},
-    {"id": "s9488462", "t": "There's no question here."},
-    {"id": "s955f645", "t": "The time for talking is over."},
-    {"id": "s34981a3", "t": "You've done your talking. Now I do mine."},
-    {"id": "s645aa66", "t": "You're looking at six months. That's the minimum."},
-    {"id": "sd502eba", "t": "No probation this time."},
-    {"id": "sbf3d9d7", "t": "This court has decided. No second chances."},
-    {"id": "s96f9b44", "t": "I'm done hearing excuses. Time's up."},
-    {"id": "s4f8e0be", "t": "You should have thought of that."},
-    {"id": "s8a1f44a", "t": "You're going away. For a while. That's final."}
-   ],
-   "outburst": [
-    {"id": "sefde431", "t": "Sit. Down."},
-    {"id": "s7d02a20", "t": "That's one. You don't want two."},
-    {"id": "s34d86dc", "t": "Bailiff. Bailiff!"},
-    {"id": "s29050c1", "t": "Did somebody say something? No? Good."},
-    {"id": "sd8cd5c4", "t": "We're not doing that. Not in here."},
-    {"id": "s1e40037", "t": "Take a breath, or take a walk."},
-    {"id": "s4b85c97", "t": "Do that again and you'll sleep downstairs."},
-    {"id": "sf2d495a", "t": "I'll wait. Go on. Are you finished?"},
-    {"id": "sc45d01d", "t": "Quiet. Quiet! Sit down!"},
-    {"id": "s18dbb01", "t": "One more word and you're out."},
-    {"id": "s3689e37", "t": "Who was that? Get him out of here."},
-    {"id": "sa8a5eab", "t": "Not in here. You do that outside."},
-    {"id": "s8391a18", "t": "I can hear you. The whole hall can hear you."},
-    {"id": "s17b08a1", "t": "Control yourself."},
-    {"id": "s6a8e965", "t": "We don't shout here."},
-    {"id": "se45eff4", "t": "Save it for the sidewalk."},
-    {"id": "se46b21f", "t": "Is this your first day in here?"},
-    {"id": "s23add52", "t": "This is your warning."},
-    {"id": "s08c22bd", "t": "You want to be removed? Keep going."},
-    {"id": "s92dab8b", "t": "One more outburst and there will be consequences."},
-    {"id": "s08ec3db", "t": "We clear on volume? Let's be clear."},
-    {"id": "s4591aff", "t": "We're not at a concert. Not yet."}
-   ]
-  },
-  "bailiff": {
-   "order": [
-    {"id": "s1eea71c", "t": "Remain seated. Seated!"},
-    {"id": "s9c22968", "t": "Sir. The hat."},
-    {"id": "sc466e0f", "t": "No talking."},
-    {"id": "sa4ffb58", "t": "That phone's mine if it rings again."},
-    {"id": "sbff0b8d", "t": "Both feet on the floor."},
-    {"id": "s8ed77d4", "t": "Not that row. That row's for lawyers."},
-    {"id": "s9dfe06a", "t": "You can't eat that in here."},
-    {"id": "s1702400", "t": "Everybody up. Up, up."},
-    {"id": "seadfe94", "t": "Keep the aisle clear, folks."},
-    {"id": "s7937bf0", "t": "All rise. Up. Hat off."},
-    {"id": "s6ae3f94", "t": "Phone off. Off, not on buzz."},
-    {"id": "s7b3eb87", "t": "Sit down. You sit when she sits."},
-    {"id": "s90140c8", "t": "No gum. Spit it out."},
-    {"id": "scd63bd7", "t": "Stand when the judge enters, sit when permitted."},
-    {"id": "sa173263", "t": "Who told you to stand?"},
-    {"id": "s0e88ad9", "t": "Cellphones in silent mode only."},
-    {"id": "sae00bd9", "t": "Hats belong outside."},
-    {"id": "s6d24563", "t": "Eyes on the judge. Not the clock."},
-    {"id": "sa9ea867", "t": "Folks, let's try this again. Feet on floor."},
-    {"id": "sc5cb01c", "t": "Hat stays in hand, not on head."},
-    {"id": "s24a6c0a", "t": "That noise. Right now. Stop."},
-    {"id": "scba8288", "t": "Hats go in the back. Now, not later."}
    ]
   },
   "banker": {
@@ -24327,98 +24562,6 @@
     {"id": "sbdae63a", "t": "I didn't see the getaway car."},
     {"id": "s6fea5a8", "t": "I'm here. In the store. They just left."},
     {"id": "s105f603", "t": "I'm pressing the panic button now."}
-   ]
-  },
-  "you": {
-   "rob": [
-    {"id": "s43f7248", "t": "Wallet. Phone. Go."},
-    {"id": "sc97095c", "t": "Empty your pockets. Slow."},
-    {"id": "s125ecd7", "t": "Whatever you've got. Now."},
-    {"id": "s28089d6", "t": "Give it up. All of it."},
-    {"id": "sa4f0bd1", "t": "Don't talk. Pockets."},
-    {"id": "sb67fcf4", "t": "You know what this is. Hand it over."},
-    {"id": "s19539c6", "t": "Money. I'm not asking again."},
-    {"id": "s1f9c12a", "t": "Turn out your pockets. The deep one too."}
-   ],
-   "rob_gun": [
-    {"id": "s4eafc72", "t": "See it? Good. Money."},
-    {"id": "s7334fd1", "t": "Hands up. Now one down, slow, and the wallet."},
-    {"id": "s8a0f3ef", "t": "Don't look at my face. Look at this. Wallet."},
-    {"id": "sf4ab626", "t": "Everything you've got, or I start counting."},
-    {"id": "sf381da8", "t": "Easy. Nobody's dying over forty bucks. Give it here."},
-    {"id": "sdd2adb1", "t": "Shut up and pay."}
-   ],
-   "till": [
-    {"id": "s249d481", "t": "Hands up. Open the register."},
-    {"id": "saa1c103", "t": "Get your hands up. Open it."},
-    {"id": "sca63bc0", "t": "Drawer. Open. Hands where I can see them."},
-    {"id": "s6f6a1ab", "t": "Hands up, and don't touch anything but that drawer."},
-    {"id": "s9c8a22e", "t": "You're closing early. Hands up, open the drawer."},
-    {"id": "s0b30660", "t": "Up. Hands up. Now open it, slow."}
-   ],
-   "till_gun": [
-    {"id": "s103278e", "t": "Hands up! Nobody move. Open the drawer."},
-    {"id": "s9038326", "t": "Hands. Up. Then the drawer."},
-    {"id": "s708db88", "t": "Hands in the air, all of you. You, open that."},
-    {"id": "s1d49d22", "t": "Hands up, God damn it. The register."},
-    {"id": "s8a1cf99", "t": "Up! Get them up! Now get it open."},
-    {"id": "sbe54cd9", "t": "Hands up. It's insured. Open it."}
-   ],
-   "sell": [
-    {"id": "se693b78", "t": "What'll you give me for this?"},
-    {"id": "s35207ca", "t": "Got something. Don't ask where."},
-    {"id": "scbcd4e2", "t": "You buying? I'm selling."},
-    {"id": "se94ec70", "t": "Look at this and lie to me."},
-    {"id": "s052dff7", "t": "Fell off a wrist. What's it worth?"},
-    {"id": "s7535c7b", "t": "Make me an offer. Not a stupid one."}
-   ],
-   "sell_car": [
-    {"id": "s1486542", "t": "Brought you one. Engine's still warm."},
-    {"id": "sd4edb69", "t": "She's all yours. How much?"},
-    {"id": "s3064a17", "t": "What's it worth, no questions?"},
-    {"id": "s6788ff3", "t": "I got tired of it. Make me an offer."},
-    {"id": "s86fd063", "t": "Runs great. Ask the last guy."},
-    {"id": "s01e03ff", "t": "Give me a number before somebody misses it."}
-   ],
-   "more": [
-    {"id": "sf63acd9", "t": "Come on. You're robbing me."},
-    {"id": "s3318c17", "t": "Higher."},
-    {"id": "s7466d0a", "t": "That's not a number, that's an insult."},
-    {"id": "s02993b5", "t": "Say it again, but more."},
-    {"id": "sd726138", "t": "I took a risk for that. Pay for the risk."},
-    {"id": "s6e89411", "t": "Try harder."}
-   ],
-   "deal": [
-    {"id": "s6ae262a", "t": "Done."},
-    {"id": "s0870d97", "t": "Fine. Take it before I think about it."},
-    {"id": "sbc57ffe", "t": "Yeah, all right. Hand it over."},
-    {"id": "scb768b2", "t": "Deal. Don't spend it all in one lie."},
-    {"id": "s49b752b", "t": "Good enough."},
-    {"id": "s788d8aa", "t": "Sold."}
-   ],
-   "no": [
-    {"id": "s6cd4855", "t": "Screw that. I'm keeping it."},
-    {"id": "s131c50d", "t": "Not for that."},
-    {"id": "s092431b", "t": "I'd rather throw it in the bay."},
-    {"id": "s4fb64c4", "t": "No. Keep your lunch money."},
-    {"id": "s970d3c9", "t": "I've had better offers from a parking meter."},
-    {"id": "s70f987b", "t": "Nope."}
-   ],
-   "who": [
-    {"id": "se1900c4", "t": "What do you buy?"},
-    {"id": "s211430d", "t": "So what is it you do here?"},
-    {"id": "s6515a18", "t": "What are you in the market for?"},
-    {"id": "sb400020", "t": "What's this place supposed to be?"},
-    {"id": "s981a491", "t": "And what do people bring you?"},
-    {"id": "s061ef81", "t": "You deal in what, exactly?"}
-   ],
-   "bye": [
-    {"id": "s354a6af", "t": "I was never here."},
-    {"id": "s2ea8673", "t": "You didn't see me."},
-    {"id": "s384c843", "t": "Later."},
-    {"id": "s8828af3", "t": "We never met."},
-    {"id": "s9391176", "t": "I'm gone."},
-    {"id": "sef74dcf", "t": "Don't wait up."}
    ]
   },
   "favour": {

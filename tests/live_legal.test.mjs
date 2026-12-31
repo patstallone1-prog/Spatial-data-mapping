@@ -39,7 +39,8 @@ const battery = async (c) => { const o = await c.go("strike_person", { npc: { id
 async function heard(c) {
   const real = globalThis.setTimeout, clock = performance.now; let t = clock.call(performance); performance.now = () => t;
   globalThis.setTimeout = (f) => { queueMicrotask(f); return 0; };
-  try { for (let i = 0; i < 4000 && c.P.courtroom.active; i += 1) { t += 1000; c.P.courtroom.skip(); c.P.courtroom.frame(0.1); await new Promise((r) => setImmediate(r)); } } finally { globalThis.setTimeout = real; performance.now = clock; }
+  assert.equal(c.P.courtroom.started, false, "not before you sit"); assert.ok((await c.P.act({ act: "court_sit" })).ok);
+  try { for (let i = 0; i < 6000 && c.P.courtroom.active; i += 1) { t += 1000; c.P.courtroom.skip(); c.P.courtroom.frame(0.1); await new Promise((r) => setImmediate(r)); } } finally { globalThis.setTimeout = real; performance.now = clock; }
   assert.ok(!c.P.courtroom.active, "adjourned"); await c.read();
 }
 
