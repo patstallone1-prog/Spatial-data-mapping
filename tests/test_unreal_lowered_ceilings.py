@@ -93,6 +93,16 @@ def test_a_wedge_where_the_plates_do_not_meet_is_closed_too():
     assert any(len({np.sign(side((5.66, 5.74), t[i], t[(i + 1) % 3])) for i in range(3)} - {0.0}) == 1 for t in level)
 
 
+def test_a_look_that_leaves_the_room_s_piece_of_the_grid_says_nothing():
+    """It was booked on the piece's edge, and a closed ceiling had a gap (263277923, 31 December)."""
+    stand = np.zeros((40, 40), bool)
+    stand[10:30, 10:30] = True
+    far = np.array(upright(-9, 2.3, 9, 2.3, 0, 4.5), float)           # (0.3 m past the edge of the piece)
+    assert low.looked_over(far, stand, np.ones((40, 40), bool), 0.0, 2.95, np.zeros(2), 4.5)[1] == 0
+    near = np.array(upright(-9, 1.9, 9, 1.9, 0, 4.5), float)
+    assert low.looked_over(near, stand, np.ones((40, 40), bool), 0.0, 2.95, np.zeros(2), 4.5)[1] > 0
+
+
 def test_a_garage_stays_tall_and_a_living_room_behind_a_garage_door_does_not():
     door, sofa = np.array([[0.05, 1.0, 1.5]]), np.tile([1.5, 0.5, 1.5], (low.FURNISHED, 1))
     assert [r["why"] for r in hung(storey(), garage=door)[2]].count("a garage") == 1

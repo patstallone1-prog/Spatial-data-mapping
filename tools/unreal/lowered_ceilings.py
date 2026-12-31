@@ -261,11 +261,14 @@ def hang(tris: np.ndarray, paint: np.ndarray, glass: np.ndarray, floor: float, l
     pane = check_rooms.clipped(glass, np.array([low[0], 0, low[1]]), np.array([low[0] + free.shape[0] * CELL, 0, low[1] + free.shape[1] * CELL])) if len(glass) else np.zeros((0, 3))
     pane = pane[(pane[:, 1] > floor + 0.5) & (pane[:, 1] < lid)]
     # (What is too narrow to be a room, and no wall and no well: beside a pier, behind an open door's leaf, a wedge where the
-    # house's own plates do not meet. It goes with the room it opens on. Not where there are steps.)
-    slot = check_rooms.inside(ring, gx, gz) & ~wall & ~hole & ~odd & ~check_rooms.grown(trodden & ~both, 2)
+    # house's own plates do not meet. It goes with the room it opens on. Not the hollow of an outer wall: seen in a window's reveal.)
+    slot = check_rooms.inside(ring, gx, gz) & ~wall & ~hole & ~odd & ~outer
     for cells in check_rooms.parts(free):
         if len(cells) * CELL * CELL >= ROOM_M2:
             slot[tuple(np.array(cells).T)] = False
+    # (Over steps nothing hangs: what is left of a well there is a well too, and gets its strip.)
+    over_steps = slot & check_rooms.grown(trodden & ~both, 2)
+    slot, odd = slot & ~over_steps, odd | over_steps
     whole, corner = (free, wall, both, head, odd, hole, outer, stair, slot, gx, gz), low
     for cells in sorted(check_rooms.parts(free), key=len, reverse=True):
         if len(cells) * CELL * CELL < ROOM_M2:
@@ -417,6 +420,18 @@ def looked_over(tris: np.ndarray, stand: np.ndarray, over: np.ndarray, floor: fl
     det = (p * e1[None]).sum(2)
     det = np.where(abs(det) < 1e-9, np.inf, det)
     bad, where = 0, []
+
+    def first(eye, way):
+        """How far each look goes (inf: it meets nothing)."""
+        p = np.cross(way[:, None], e2[None])
+        det = (p * e1[None]).sum(2)
+        det = np.where(abs(det) < 1e-9, np.inf, det)
+        s = eye - a
+        q = np.cross(s, e1)
+        u, v = (p * s[None]).sum(2) / det, (way @ q.T) / det
+        t = (e2 * q).sum(1)[None] / det
+        return np.where((u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6) & (t > 1e-4), t, np.inf).min(1)
+
     for i, j in eyes:
         eye = np.array([low[0] + (i + 0.5) * CELL, floor + EYE_M, low[1] + (j + 0.5) * CELL])
         s = eye - a
@@ -427,11 +442,21 @@ def looked_over(tris: np.ndarray, stand: np.ndarray, over: np.ndarray, floor: fl
         t = np.where((u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6) & (t > 1e-4), t, np.inf).min(1)
         k = np.isfinite(t)
         hit = eye + d[k] * t[k][:, None]
-        c = np.clip(np.floor((hit[:, [0, 2]] - low) / CELL).astype(int), 0, np.array(over.shape) - 1)
+        c = np.floor((hit[:, [0, 2]] - low) / CELL).astype(int)
+        # (A look that leaves this piece of the grid goes past faces that are not in ``near``: it says nothing.)
+        here = (c >= 0).all(1) & (c < over.shape).all(1)
+        hit, c = hit[here], c[here]
         # (Higher than the old ceiling: that look went up the stair's well into the next storey.)
         wrong = over[c[:, 0], c[:, 1]] & (hit[:, 1] > to + 0.03) & (hit[:, 1] < lid + 0.05)
-        bad += int(wrong.sum())
-        where += [[*map(float, eye.round(2)), *map(float, h.round(2))] for h in hit[wrong]] if len(where) < 40 else []
+        for h in hit[wrong]:
+            # (Through a seam between two faces goes one look in a million, and no eye: those beside it, 2 mm off, must get through too.)
+            aside = h + 0.002 * np.array([[1, 1, 0], [-1, 1, 1], [0, -1, -1], [1, -1, 1], [-1, 0, -1]])
+            far = np.linalg.norm(aside - eye, axis=1)
+            if (first(eye, (aside - eye) / far[:, None]) > 0.97 * far).sum() < 3:
+                continue
+            bad += 1
+            if len(where) < 40:
+                where.append([*map(float, eye.round(3)), *map(float, h.round(3))])
     return len(eyes) * len(LOOKS), bad, where
 
 
