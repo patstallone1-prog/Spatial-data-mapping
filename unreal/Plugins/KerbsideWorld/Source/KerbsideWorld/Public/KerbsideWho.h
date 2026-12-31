@@ -47,6 +47,11 @@ private:
     void Wear(int32 Index);
     void Done();
     void DropTypist();
+    /** (-KerbsideWhoShots=<folder>, with nobody at the keys: the panel photographed, another look, a name, begun, photographed, and out.) */
+    void Try(float Dt);
+    FString ShotsTo;
+    float Trying = 0.f;
+    int32 Tried = 0;
     TWeakObjectPtr<AKerbsideWalker> Who;
     TSharedPtr<class IInputProcessor> Typist;
     FString Typed, Name;

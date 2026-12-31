@@ -18,6 +18,7 @@
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "UnrealClient.h"
 
 namespace
 {
@@ -101,6 +102,7 @@ bool UKerbsideWho::Begin(AKerbsideWalker* Me, bool bMayAsk)
     for (int32 I = 0; I < Can.Num() && Look == INDEX_NONE; ++I) if (Can[I] && Me->WearCharacter(I)) Look = I;
     if (Look == INDEX_NONE) return false;
     bAsking = true; bPlaced = false;
+    FParse::Value(FCommandLine::Get(), TEXT("KerbsideWhoShots="), ShotsTo);
     if (FSlateApplication::IsInitialized()) { Typist = MakeShared<FNameTypist>(this); FSlateApplication::Get().RegisterInputPreProcessor(Typist); }
     UE_LOG(LogTemp, Display, TEXT("Kerbside who: asked, %d looks"), Can.FilterByPredicate([](bool b) { return b; }).Num());
     return true;
@@ -168,6 +170,7 @@ void UKerbsideWho::Done()
 void UKerbsideWho::Tick(float Dt)
 {
     Super::Tick(Dt);
+    if (!ShotsTo.IsEmpty()) Try(Dt);
     if (!Who.IsValid()) { if (bAsking) { bAsking = false; DropTypist(); } return; }
     if (bAsking)
     {
@@ -193,6 +196,25 @@ void UKerbsideWho::Tick(float Dt)
         bool bOk = false;
         if (Me.IsValid() && Said.IsValid() && Said->TryGetBoolField(TEXT("ok"), bOk) && bOk) Me->bTold = true;
     });
+}
+
+void UKerbsideWho::Try(float Dt)
+{
+    if (!Who.IsValid() || (Tried == 0 && Who->IsWaiting())) return;
+    // (Seconds from when the street is in: for its pieces and the light to settle, then one step after another.)
+    constexpr float At[] = { 12.f, 14.f, 20.f, 22.f, 30.f, 33.f };
+    Trying += FMath::Min(Dt, .2f);
+    if (Tried >= UE_ARRAY_COUNT(At) || Trying < At[Tried]) return;
+    const auto Shot = [this](const TCHAR* Called) { FScreenshotRequest::RequestScreenshot(FPaths::Combine(ShotsTo, Called), true, false); };
+    switch (Tried++)
+    {
+    case 0: Shot(TEXT("who_asked.png")); break;
+    case 1: Wear(1); Wear(1); Typed = TEXT("Robin"); break;
+    case 2: Shot(TEXT("who_chosen.png")); break;
+    case 3: Done(); break;
+    case 4: Shot(TEXT("who_begun.png")); break;
+    default: UE_LOG(LogTemp, Display, TEXT("Kerbside who: tried, %s"), bAsking ? TEXT("still asking") : TEXT("begun")); FPlatformMisc::RequestExit(false);
+    }
 }
 
 void UKerbsideWho::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
