@@ -40,4 +40,4 @@ as 46 cm, when the first thing that would stop a body behind the edge is ground 
 Ground over 46 cm and steep banks stop one as before. The ground that can be reached grows by 0.8 %, most of it gardens.
 
 Causes of another kind were looked for and not found to matter: no old tree's trunk and no hidden actor is left in the map's files; the boxes that
-make furniture solid reach out onto some 110 square metres of open ground beside 156 houses (counted, not looked at one by one). Low stamina slows the walk to 0.6 and never stops it.
+make furniture solid reach past the wall by more than 24 cm at 260 of 2,685 houses (404 of 296,260 boxes; measured against the houses' outlines). Low stamina slows the walk to 0.6 and never stops it.
