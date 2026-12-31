@@ -501,9 +501,10 @@ function* dropKerbsAtDrivewaysSteps(ways) {
         // Up the ramp from the gutter to footway level at the property line, and out across
         // the flare from full drop to none.
         // (A car park's way out is level all the way through: the lot behind it lies at the street's own level.)
+        // (But a finger over it from the kerb on: two millimetres over it, the asphalt laid under it came through in slivers.)
         const rise = d.through ? 0 : Math.max(0, Math.min(1, inward / d.depth));
         const flare = across <= d.half ? 1 : 1 - (across - d.half) / side;
-        const ramp = gutter + (y - gutter) * rise;
+        const ramp = d.through ? gutter + LOT_MOUTH.over_m * Math.max(0, Math.min(1, inward / 0.3)) : gutter + (y - gutter) * rise;
         const target = y - (y - ramp) * flare;
         if (target < lowest) lowest = target;
       }
@@ -869,7 +870,7 @@ function streetCornerTop(plan, x, z, gutter = ROAD_TOP_M + 0.002) {
     const side = d.flare || APRON_FLARE_M;
     if (inward < -0.35 || inward > d.depth || across > d.half + side) continue;
     const flare = across <= d.half ? 1 : 1 - (across - d.half) / side;
-    low = Math.min(low, plan.top - (plan.top - (gutter + (plan.top - gutter) * Math.max(0, Math.min(1, inward / d.depth)))) * flare);
+    low = Math.min(low, plan.top - (plan.top - (d.through ? gutter + LOT_MOUTH.over_m * Math.max(0, Math.min(1, inward / 0.3)) : gutter + (plan.top - gutter) * Math.max(0, Math.min(1, inward / d.depth)))) * flare);
   }
   return low;
 }

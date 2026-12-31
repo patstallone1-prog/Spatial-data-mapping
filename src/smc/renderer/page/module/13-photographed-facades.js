@@ -410,7 +410,7 @@ function clearOfDriveway(x, z, clear = DRIVEWAY_SIDE_CLEAR_M, ok = null) {
 // runs on through, level with the street there, up again either side. The ground is a driveway's: trees, poles, bins
 // and benches keep off it, and what stood there is carried to its side.
 const LOT_MOUTHS = [], LOT_ENTRIES = [], lotMouthStats = { ways: 0, lots: 0, joined: 0, no_kerb: 0, pads_moved: 0, pads_left_out: 0, trees_moved: 0, things_moved: 0 };
-const LOT_MOUTH = { least_m: 3.4, most_m: 7, flare_m: 0.9, beyond_m: 4, zone_m: 6, walk_m: 9, step_m: 0.5, joined_most_m: 13 };
+const LOT_MOUTH = { least_m: 3.4, most_m: 7, flare_m: 0.9, beyond_m: 4, zone_m: 6, walk_m: 9, step_m: 0.5, joined_most_m: 13, over_m: 0.02 };
 //: The street's edge nearest (x, z) -- a street's, never a service way's -- and the way out of the road there.
 function streetEdgeNear(x, z, reach = 3) {
   const cx = Math.floor(x / CARRIAGEWAY_CELL), cz = Math.floor(z / CARRIAGEWAY_CELL); let best = null;
@@ -1685,7 +1685,7 @@ function walkerKerbDrop(x, z, top, gutter) {
     if (inward < -0.35 || inward > d.depth || across > d.half + side) continue;
     const rise = d.through ? 0 : Math.max(0, Math.min(1, inward / d.depth));   // (a car park's way out: level all the way through)
     const flare = across <= d.half ? 1 : 1 - (across - d.half) / side;
-    const ramp = gutter + (top - gutter) * rise;
+    const ramp = d.through ? gutter + LOT_MOUTH.over_m * Math.max(0, Math.min(1, inward / 0.3)) : gutter + (top - gutter) * rise;
     lowest = Math.min(lowest, top - (top - ramp) * flare);
   }
   return lowest;

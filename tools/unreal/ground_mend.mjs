@@ -22,6 +22,7 @@ const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 export const MENDED = "^(fence:(chainlink|board|picket|wall)|park:garden_fence|fence:court|walk|kerb$|plaza|front_walk|neutral_ground|inferred:(paving|service)|tactile_warning)";
 const { hypot, min, max, abs, floor, ceil } = Math;
 export const RULES = {
+  mouth_over_m: 0.02,       // and this much over it from the kerb on (module 13 LOT_MOUTH.over_m)
   gutter_m: 0.062,          // the gutter over the ground, where a way out meets the street
   level_m: 3.2, down_m: 6.4,  // paving behind the walk: level with it this far, down to its own ground by here
   lift_m: 0.015,            // what the import lifts the walk by, and not what lies behind it (ground_setup.py LIFTS_CM)
@@ -115,9 +116,9 @@ export function letDown(soup, mouths, groundAt, under = 0) {
   refine(soup, 0.45, near);
   let n = 0;
   for (const row of soup.V) {
-    const o = soup.at, x = row[o], z = row[o + 2]; let share = 0; for (const m of mouths) share = max(share, mouthShare(m, x, z)); if (!share) continue;
+    const o = soup.at, x = row[o], z = row[o + 2]; let share = 0, over = 0; for (const m of mouths) { const s = mouthShare(m, x, z); if (s > share) { share = s; over = RULES.mouth_over_m * max(0, min(1, ((x - m.x) * m.ox + (z - m.z) * m.oz) / 0.3)); } } if (!share) continue;
     const g = groundAt(x, z, row[o + 1]); if (g === null) continue;
-    const low = g + RULES.gutter_m - under; if (row[o + 1] <= low + 1e-3) continue;
+    const low = g + RULES.gutter_m + over - under; if (row[o + 1] <= low + 1e-3) continue;
     row[o + 1] -= (row[o + 1] - low) * share; n += 1;
   }
   return n;
