@@ -12,7 +12,7 @@
 // fences  a net's foot down to the ground that is drawn, a bar along its top and posts where it had none or a straight one over a
 //         bent net, and the leftover holes closed (kerbsideFenceGaps in the page).
 // The manifest is written with ``name``; tools/unreal/patch_tiles.py takes MENDED from it.
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { NET, gapPosts, stations, straightPieces } from "../../docs/fence-net.mjs";
 import { readTile, writeTile } from "./recut_squares.mjs";
@@ -248,6 +248,17 @@ export function bar(soup, p, q, d, sides = 6) {
     for (const c of [p, q]) { const row = soup.fresh.slice(); for (let k = 0; k < 3; k += 1) { row[soup.at + k] = c[k] + n[k] * d / 2; if (N >= 0) row[soup.starts[N] + k] = n[k]; } soup.V.push(row); } }
   for (let i = 0; i < sides; i += 1) { const a = base + i * 2, b = base + ((i + 1) % sides) * 2; soup.T.push([a, b, a + 1], [b, b + 1, a + 1]); }
 }
+//: A part of posts' metal for a square that has none, in the net's own colour: beside the net's node, empty until bars are set in it.
+function metalPart(file, net) {
+  const { doc, data } = file, surface = "fence:chainlink_post", like = net.part, view = doc.accessors[like.attributes.POSITION].bufferView, c = net.soup.names.indexOf("COLOR_0");
+  const colour = c >= 0 && net.soup.V.length ? net.soup.V[0].slice(net.soup.starts[c], net.soup.starts[c] + 3) : doc.materials[like.material]?.pbrMetallicRoughness?.baseColorFactor?.slice(0, 3) || [0.27, 0.3, 0.31];
+  const accessor = (type, more = {}) => { data.push(new Float32Array(0)); return doc.accessors.push({ bufferView: view, componentType: 5126, count: 0, type, ...more }) - 1; };
+  const attributes = { NORMAL: accessor("VEC3"), POSITION: accessor("VEC3", { min: [0, 0, 0], max: [0, 0, 0] }), TEXCOORD_0: accessor("VEC2") }, indices = accessor("SCALAR"); doc.accessors[indices].bufferView = doc.accessors[like.indices].bufferView;
+  const material = doc.materials.push({ name: surface, doubleSided: true, pbrMetallicRoughness: { baseColorFactor: [...colour, 1], metallicFactor: 0.35, roughnessFactor: 0.45 } }) - 1;
+  const part = { ...like, attributes, indices, material }, mesh = doc.meshes.push({ primitives: [part] }) - 1, node = { ...net.node, name: surface, mesh, extras: { ...net.node.extras, surface, material_key: `${surface}|mended|o|round` } }, i = doc.nodes.push(node) - 1, was = doc.nodes.indexOf(net.node);
+  const lists = [...doc.nodes.map((n) => n.children), ...(doc.scenes || []).map((q) => q.nodes)].filter((l) => l && l.includes(was)); for (const l of lists) l.push(i);
+  return { node, part, surface, key: node.extras.material_key, soup: { ...soupOf(file, part), T: [] }, was: 0 };
+}
 //: The posts and bars of a net's runs, set into ``soup``.
 export function hang(soup, runs, stats) {
   for (const run of runs) {
@@ -317,14 +328,15 @@ export function mendTile(file, { mouths = [], holes = [], inHouse = () => false,
       const n = footDown(p.soup, ground); if (n) { stats.feet += n; touched.add(p); }
     }
     // (A net's own posts and bars go: they were straight over a bent net, or there were none.)
-    const old = parts.filter((p) => /^fence:chainlink_(post|rail)/.test(p.surface)), garden = parts.filter((p) => /^park:garden_fence_post/.test(p.surface)), like = old[0] || garden[0] || parts.find((p) => /^fence:.*(_post|gate_frame)/.test(p.surface) || (/^fence:court/.test(p.surface) && /round/.test(p.key)));
-    if (runs.length && like) {
+    const old = parts.filter((p) => /^fence:chainlink_(post|rail)/.test(p.surface)), garden = parts.filter((p) => /^park:garden_fence_post/.test(p.surface)); let like = old[0] || garden[0] || parts.find((p) => /^fence:.*(_post|gate_frame)/.test(p.surface) || (/^fence:court/.test(p.surface) && /round/.test(p.key)));
+    if (runs.length && !like) parts.push(like = metalPart(file, nets.find((p) => p.soup.T.length)));
+    if (runs.length) {
       const soup = like.soup, white = soup.V.length ? soup.V[0].slice() : Array(soup.sizes.reduce((a, b) => a + b, 0)).fill(0); soup.fresh = white;
       for (const p of old) { p.soup.T = []; touched.add(p); }
       for (const h of holes.filter((h) => h.net)) { const p = nets.filter((q) => q.soup.T.length && /^fence:chainlink/.test(q.surface)).sort((a, b) => gapFrom(a, h) - gapFrom(b, h))[0]; if (!p) continue; const line = closeHole(p.soup, h, ground); touched.add(p); stats.closed += 1;
         for (const [q, r] of straightPieces(line.map((e) => [e.x, e.high, e.z]))) bar(soup, q, r, NET.rail_d); for (const [x, z] of gapPosts(h.a, h.b)) { const e = line.reduce((u, v) => (hypot(v.x - x, v.z - z) < hypot(u.x - x, u.z - z) ? v : u)); bar(soup, [x, e.low, z], [x, e.high + NET.post_over_m, z], NET.post_d, 8); stats.posts += 1; } }
       hang(soup, runs, stats); touched.add(like);
-    } else if (runs.length) stats.bare = runs.length;   // (no metal of a post in this square to make them of)
+    }
     // (A board fence's, a wall's: a panel of the fence it is a hole in.)
     const solid = parts.filter((p) => /^fence:(board|board_tall|picket|wall)$/.test(plain(p)) && p.soup.T.length);
     for (const h of holes.filter((h) => !h.net)) { const p = solid.map((q) => [gapFrom(q, h), q]).sort((a, b) => a[0] - b[0])[0]; if (!p || p[0] > 0.6) { stats.not_found = (stats.not_found || 0) + 1; continue; } closeHole(p[1].soup, h, ground); touched.add(p[1]); stats.closed += 1; }
@@ -342,7 +354,7 @@ function main() {
   if (!to || !name) throw new Error("ground_mend.mjs <export> <out dir> --name <patch name>");
   const manifest = JSON.parse(readFileSync(`${from}/manifest.json`)), all = mouthsFile ? JSON.parse(readFileSync(mouthsFile)).mouths : [], gaps = holesFile ? JSON.parse(readFileSync(holesFile)).holes : [];
   mkdirSync(`${to}/tiles`, { recursive: true });
-  for (const d of ["grass", "extras", "doors", "lines", "trees", "rooms"]) if (existsSync(`${from}/${d}`) && from !== to) cpSync(`${from}/${d}`, `${to}/${d}`, { recursive: true });
+  if (from !== to) for (const d of readdirSync(from)) if (!["tiles", "manifest.json"].includes(d) && !d.startsWith(".")) cpSync(`${from}/${d}`, `${to}/${d}`, { recursive: true });
   manifest.tiles = manifest.tiles.filter((t) => !wanted.length || wanted.includes(`${t.ix}:${t.iz}`));
   for (const tile of manifest.tiles) {
     const box = [tile.x0 - 20, tile.z0 - 20, tile.x1 + 20, tile.z1 + 20], here = (x, z) => x >= box[0] && x <= box[2] && z >= box[1] && z <= box[3], file = readTile(`${from}/${tile.file}`);
