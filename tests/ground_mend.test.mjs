@@ -1,7 +1,7 @@
 // A finished export's ground and nets put right without the page (tools/unreal/ground_mend.mjs, docs/202).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Ground, backEdges, footDown, hang, letDown, mendTile, outOfLawns, panelsOf, raise, refine, runsOf } from "../tools/unreal/ground_mend.mjs";
+import { Ground, backEdges, footDown, hang, letDown, mendTile, outOfLawns, outOfRooms, panelsOf, raise, refine, runsOf } from "../tools/unreal/ground_mend.mjs";
 
 //: A flat rectangle at height y(x, z), as the tool holds a mesh.
 const sheet = (x0, z0, x1, z1, y, step = 2) => {
@@ -54,4 +54,10 @@ test("a net's foot goes into the ground drawn there; its bar lies on its top; it
   assert.equal(footDown(net, ground), 17); for (let i = 0; i <= 16; i += 1) assert.ok(net.V[i * 2][1] <= hill(i * 0.75) - 0.45);
   const metal = { ...net, V: [], T: [] }, stats = { rails: 0, posts: 0 }; hang(metal, runs, stats); assert.equal(stats.posts, 6); assert.ok(stats.rails > 2);
   for (const [x, y] of metal.V.filter((v) => v[1] > hill(v[0]) + 1.9 && v[1] < hill(v[0]) + 2.05)) assert.ok(Math.abs(y - hill(x) - 2) < 0.05);
+});
+test("ground over a room's boards goes, inside its house only; what lies under the boards or over a slab alone stays", () => {
+  const boards = world([["boards", sheet(0, 0, 6, 6, 1)], ["slab", sheet(8, 0, 12, 6, 1)]]), inHouse = (x) => x < 5;
+  const over = sheet(-2, 0, 12, 6, 1.05); const gone = outOfRooms(over, boards, inHouse), left = world([["walk", over]]);
+  assert.ok(gone > 26 && gone < 30.5, `${gone} m2`); assert.equal(left.top(3, 3, 0, 2), null); for (const x of [-1, 5.5, 10]) assert.ok(left.top(x, 3, 0, 2), `at ${x}`);
+  const under = sheet(0, 0, 6, 6, 0.9), n = under.T.length; assert.equal(outOfRooms(under, boards), 0); assert.equal(under.T.length, n);
 });

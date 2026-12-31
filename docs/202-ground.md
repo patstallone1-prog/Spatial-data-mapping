@@ -35,11 +35,23 @@ and what lies under something else stay. (The page itself still has the step in 
 their ramps, and stood what is laid *under* the walks higher with them: it came up through every lawn less than that above it. Only the
 walk is lifted now, with the trees' openings in it, and `ground_mend.mjs` takes out the walk's own faces where a lawn lies on them.
 
+**Ground over a room's floor.** An export takes the ground out of a house over the floor it builds there. Three things slipped through: a
+house over a square's line, whose other half was cut by last week's list of floors (`house-floors.json`, now made anew from the exports of
+30 December); two kinds of ground the rule did not name (`neutral_ground`, `front_walk`: added); and what follows from both in the exports
+already made. `ground_mend.mjs` cuts those against the boards as built, inside the house's own outline and not in the last 7 cm under its walls.
+
+**Trees in the road.** A tree on walk built out into the road is set back from that walk's edge, unless a street corner took the walk away
+again. The trees waited a minute for the streets to be laid, then went on without them. An export builds for over an hour, so there they always
+went on without. They now wait until the streets are laid or the page has failed. Found at Larkin Street and Cervantes Boulevard.
+
 ## Finished squares, without a new export
 
-    node tools/unreal/ground_mend.mjs <export> <out> --name <new name> --mouths tools/unreal/lot-mouths.json --holes tools/unreal/fence-holes.json
+    node tools/unreal/ground_mend.mjs <export> <out> --name <new name> --mouths lot-mouths.json --holes fence-holes.json --floors floors-over-line.json
+    node tools/unreal/check_mended.mjs <export> <out>
     python3 tools/unreal/patch_tiles.py <out> <patch> --name <new name> --surfaces '<MENDED in ground_mend.mjs>' <squares>
     KERBSIDE_IMPORT_PHASE=tiles KERBSIDE_TILES='...' ... setup_world.py
 
-Then once for the map: `KERBSIDE_REFRESH=wirelook` (the net) and `KERBSIDE_REFRESH=lifts` (the squares in the grass). Trees and poles in a
+Then once for the map: `KERBSIDE_REFRESH=wirelook` (the net) and `KERBSIDE_REFRESH=lifts` (the squares in the grass).
+The lists of mouths and holes come from the page (`kerbsideLotMouths()`, `kerbsideFenceGaps()`), the floors from `floors_over_line.mjs`. It also works
+on a folder already cut for its import, which saves importing a square twice. Trees and poles in a
 way out stay where they are until their square is exported again.

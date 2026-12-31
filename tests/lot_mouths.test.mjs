@@ -38,3 +38,7 @@ test("the page notes them before the pads, and lets the walk, the kerb and the w
   assert.ok(m19.includes("for (const drop of typeof LOT_MOUTHS") && (m19.match(/d\.through \? 0 :/g) || []).length >= 1 && m13.includes("d.through ? 0 :"));
   assert.ok(src("09-where-openstreetmap-says-there-is.js").includes("padOffLotMouth(placeTactilePad("));
 });
+test("the trees wait for the streets as long as they take: an export needs an hour, and stood them on walk a corner had cut away", () => {
+  const m18 = src("18-inside-the-parks-playgrounds-dog.js"), at = m18.indexOf("let walkSquares = null;"), wait = m18.slice(at, at + 500);
+  assert.ok(wait.includes("while (!laid && !window.kerbsideBoot?.error)") && !/60000/.test(wait)); assert.ok(at < m18.indexOf("lineUpKerbTrees(trees, survey.api"));
+});
