@@ -245,7 +245,7 @@ def hang(tris: np.ndarray, paint: np.ndarray, glass: np.ndarray, floor: float, l
         stair[tuple(at.T)] = trodden[tuple(at.T)].mean() > 0.3
         sides = check_rooms.box_about(at * CELL + CELL / 2 + low)
         box = np.array([sides[0][0], sides[0][1], sides[1][1], sides[1][0]])
-        if len(cells) * CELL * CELL > 0.85 * abs(area_of(box)):
+        if min(np.linalg.norm(box[1] - box[0]), np.linalg.norm(box[2] - box[1])) > 3 * CELL and len(cells) * CELL * CELL > 0.85 * abs(area_of(box)):
             c = box.mean(0)
             wells.append(np.array([p + np.sign(np.round((p - c) @ v, 6)) * v * CELL / 2 for p in box for v in [(box[1] - box[0]) / np.linalg.norm(box[1] - box[0])]]))
             v = (box[2] - box[1]) / np.linalg.norm(box[2] - box[1])
