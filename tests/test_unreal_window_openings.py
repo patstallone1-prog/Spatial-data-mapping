@@ -89,3 +89,12 @@ def test_the_boxes_hold_exactly_what_they_say(house):
                 inside = [((abs(t - np.array(b["middle"])) <= np.array([b["half"][0], b["half"][1], b["half"][2]])).all(2)).all(1) for b in layer["boxes"]]
                 n += int(np.any(inside, axis=0).sum()) if p["surface"] == layer["surface"] else 0
         assert n == layer["count"]
+
+
+def test_a_room_s_piece_carries_its_own_surface_s_name_everywhere(house, tmp_path):
+    models = house()
+    got, _ = wo.one(row(4.0), 0.0, [row(1.0)], models)
+    data, told = wo.glb(models, [(p, r, got["wall"]) for p, r in got["back"] + got["new"] if p["rooms"]], "room_lining")
+    j = json.loads(data[20:20 + struct.unpack("<I", data[12:16])[0]])
+    assert set(told) == {"room_lining"} and b"room_structure" not in data
+    assert {x["name"].split("@")[0] for k in ("nodes", "meshes", "materials") for x in j[k]} == {"room_lining"}

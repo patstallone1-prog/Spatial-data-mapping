@@ -638,7 +638,49 @@ def exact(tris: np.ndarray, near: float) -> float:
     return min(broad) if broad else near
 
 
+def joined(folders: list, out: Path, name: str, known: dict[str, int] | None = None) -> list[dict]:
+    """Several squares' folders as one to import, under one patch name: only squares in which every hung room was looked
+    at and no look got over a ceiling, but for the ``known`` ones ({building: looks}). The rows of its table."""
+    if out.exists():
+        raise ValueError(f"{out} exists: a new folder gets a new name")
+    tiles, rows, base = [], [], None
+    for folder in map(Path, folders):
+        manifest = json.loads((folder / "manifest.json").read_text())
+        tile = manifest["tiles"][0]
+        told = json.loads((folder / f"ceilings_{tile['ix']}_{tile['iz']}.json").read_text())
+        rooms = [(b, r) for b, h in told.items() for r in h.get("rows", [])]
+        hung_ = [(b, r) for b, r in rooms if r["why"].startswith("hung")]
+        through = Counter()
+        for b, r in hung_:
+            if not r.get("looks"):
+                raise ValueError(f"{b} in {folder.name} was not looked at")
+            through[b] += r["gaps"]
+        if bad := {b: n for b, n in through.items() if n > (known or {}).get(b, 0)}:
+            raise ValueError(f"{folder.name} is not clean: {bad}")
+        if hashlib.sha256((folder / tile["file"]).read_bytes()).hexdigest() != tile["sha256"]:
+            raise ValueError(f"{folder.name}: another file than its manifest says")
+        tiles.append({**tile, "patch": name})
+        base = base or manifest
+        rows.append({"square": f"{tile['ix']}:{tile['iz']}", "homes": tile["homes"], "lowered": len(hung_), "left": len(rooms) - len(hung_), "models": tile["models"], "triangles": tile["triangles"],
+                     "MB": round(tile["bytes"] / 1e6, 1), "looks": sum(r["looks"] for _, r in hung_), "through": sum(through.values())})
+    (out / "rooms").mkdir(parents=True)
+    for folder, tile in zip(map(Path, folders), tiles, strict=True):
+        (out / tile["file"]).write_bytes((folder / tile["file"]).read_bytes())
+    total = sum(t["triangles"] for t in tiles)
+    # (Both forms of the name: the importer looks a room's surface up as "inside:...".)
+    (out / "manifest.json").write_text(json.dumps({**base, "surfaces": {SURFACE: total, f"inside:{SURFACE}": total}, "tiles": tiles}, indent=1))
+    return rows
+
+
 def main(argv: list[str]) -> None:
+    if argv and argv[0] == "--join":            # --join <out> <name> <known id,...> <folder>...
+        rows = joined(argv[4:], Path(argv[1]), argv[2], {b: 1 for b in argv[3].split(",") if b})
+        head = list(rows[0])
+        lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head), *("| " + " | ".join(str(r[k]) for k in head) + " |" for r in rows),
+                 "| all | " + " | ".join(str(round(sum(r[k] for r in rows), 1)) for k in head[1:]) + " |"]
+        (Path(argv[1]) / "table.md").write_text("\n".join(lines) + "\n")
+        print("\n".join(lines))
+        return
     flag = lambda name, other=None: argv[argv.index(name) + 1] if name in argv else other   # noqa: E731
     rooms, out, name = Path(flag("--rooms")), Path(flag("--out")), flag("--name", "ceilings1")
     ix, iz = (int(v) for v in rooms.stem.removeprefix("tile_").split("_"))

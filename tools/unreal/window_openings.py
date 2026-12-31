@@ -309,20 +309,22 @@ def glb(models: list[Models], pieces: list[tuple[dict, np.ndarray, Wall]], surfa
             attributes[k], at = len(j["accessors"]) - 1, at + n
         j["accessors"].append({"bufferView": view(np.arange(len(pos), dtype="<u4").tobytes(), target=34963), "componentType": 5125, "count": len(pos), "type": "SCALAR"})
         index = len(j["accessors"]) - 1
+        x = json.loads(extras) or {}
+        if surface:
+            x = {"surface": surface, "material_key": surface + "|" + x.get("material_key", "").split("|", 1)[-1]}
+            name = surface + ("@" + name.split("@")[1] if "@" in name else "")
         if (rooms, file, material) not in seen:
             m = json.loads(json.dumps(src["materials"][material]))
             for holder in (m, m.get("pbrMetallicRoughness", {})):
                 for k, v in holder.items():
                     if k.endswith("Texture"):
                         v["index"] = picture(src, data, start, v["index"])
+            if surface:             # (the importer goes by the material's name and the mesh's too)
+                m["name"] = surface
             j["materials"].append(m)
             seen[rooms, file, material] = len(j["materials"]) - 1
-        x = json.loads(extras) or {}
-        if surface:
-            x = {"surface": surface, "material_key": surface + "|" + x.get("material_key", "").split("|", 1)[-1]}
-            name = surface + ("@" + name.split("@")[1] if "@" in name else "")
         told[x.get("surface", name)] = told.get(x.get("surface", name), 0) + len(pos) // 3
-        j["meshes"].append({"primitives": [{"mode": 4, "attributes": attributes, "indices": index, "material": seen[rooms, file, material]}]})
+        j["meshes"].append({**({"name": name} if surface else {}), "primitives": [{"mode": 4, "attributes": attributes, "indices": index, "material": seen[rooms, file, material]}]})
         j["nodes"].append({"name": name, "extras": x, "mesh": len(j["meshes"]) - 1})
         j["scenes"][0]["nodes"].append(len(j["nodes"]) - 1)
     while len(body) % 4:
@@ -393,7 +395,7 @@ def main(argv: list[str]) -> None:
         tile = {k: v for k, v in row.items() if k in ("ix", "iz", "x0", "z0", "x1", "z1", "corners_lonlat", "spawn_gltf_m", "rvt_non_writers")}
         tile |= {"extras": None, "grass": None, "lines": None, "doors": None, "edges": False, "patch": name, "patch_surfaces": "^room_lining$" if rooms else "^only added, nothing taken up$"}
         tile |= {**entry, "spawn_gltf_m": None, "rooms_only": True, "rooms": {k: entry[k] for k in ("file", "bytes", "sha256", "triangles")}} if rooms else {**entry, "rooms": None}
-        manifest = {k: v for k, v in base.items() if k not in ("tiles", "surfaces", "lanes", "merged_from")} | {"tiles": [tile], "surfaces": surfaces}
+        manifest = {k: v for k, v in base.items() if k not in ("tiles", "surfaces", "lanes", "merged_from")} | {"tiles": [tile], "surfaces": surfaces | ({f"inside:{k}": n for k, n in surfaces.items()} if rooms else {})}
         (folder / "manifest.json").write_text(json.dumps(manifest))
     print(json.dumps(told))
 
