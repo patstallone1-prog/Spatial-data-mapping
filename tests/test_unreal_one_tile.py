@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools/unreal"))
-from one_tile import one  # noqa: E402
+from one_tile import one
 
 
 def test_a_square_alone_has_its_own_line_and_edges_and_the_patch_stays_whole(tmp_path):

@@ -38,10 +38,10 @@ test("a large triangle over a corner comes apart by square", () => {
   }
 });
 
-test("the exporter cuts the ground there before the pavement's squares, and the city has its 38", () => {
+test("the exporter cuts the ground there before the pavement's squares, and the city has its 41", () => {
   const source = readFileSync(new URL("../tools/unreal/export_tiles.mjs", import.meta.url), "utf8");
   assert.ok(source.indexOf("edged(g, triangleRange(") > 0 && source.indexOf("edged(g, triangleRange(") < source.indexOf("cutSquares(g, drawn"));
-  assert.equal(CITY_TILES.size, 38);
+  assert.equal(CITY_TILES.size, 41);
   assert.deepEqual(cut((i) => [[240, 0, 240], [240, 0, 262], [246, 0, 240], [1, 0, 1], [2, 0, 1], [1, 0, 2]][i], 0, 6, S, cityOf).over, [0]);
 });
 
