@@ -140,7 +140,7 @@ def cook_command(engine: Path, project: Path, map_name: str, cache: Path) -> lis
     """Only the packing of the city, into the project's Saved/Cooked, by the editor itself. Its store of built models is plain files in
     ``cache``: Zen's service is one for all the Unreals of a Mac, and this may be a Mac where another one is somebody's own."""
     return [str(engine / "Engine/Binaries/Mac/UnrealEditor-Cmd"), str(project), "-run=Cook", "-targetplatform=Mac",
-            f"-map={map_path(map_name)}", "-unattended", "-nop4", "-stdout", "-utf8output", "-skipzenstore",
+            f"-map={map_path(map_name)}", "-unattended", "-nop4", "-notraceserver", "-stdout", "-utf8output", "-skipzenstore",
             "-ddc=InstalledNoZenLocalFallback", f"-LocalDataCachePath={cache}", *COOK_LIGHTLY]
 
 
