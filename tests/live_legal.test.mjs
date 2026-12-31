@@ -68,9 +68,9 @@ test("the summons: the way to court is in the message, a lawyer is hired by phon
   assert.ok(had - c.purse().total >= paid.fee, "the fee is paid");
   const [with_] = casesOf(c.P); assert.equal(with_.lawyer.name, paid.name); assert.equal(with_.can.hire, false); assert.match(with_.cost.go, new RegExp(paid.name));
   assert.ok((await c.P.pick(`law|go|${k.id}`)).ok); assert.ok(c.P.courtroom.active); assert.ok(c.P.court, "the building is under you"); await c.read();
-  const trial = [...c.seen.world.trials.values()].find((t) => t.case === k.id); assert.equal(trial.file.defence.name ?? trial.file.defence, paid.name, "your lawyer speaks for you");
+  const trial = () => [...(c.seen.world.trials?.values() || [])].find((t) => t.case === k.id); assert.equal(trial(), undefined, "nothing is opened before you sit");
   assert.equal((await lawAct(c.P, "go", k.id)).ok, false);
-  await heard(c);
+  await heard(c); assert.equal(trial().file.defence.name ?? trial().file.defence, paid.name, "your lawyer speaks for you");
   const done = c.seen.world.cases.get(k.id); assert.ok(done.verdict && !done.verdict.absent && done.closed); assert.equal(c.P.court, null);
   const bill = c.seen.world.billing.bills.get(done.bill), guilty = done.verdict.outcome !== "acquitted";
   assert.equal(c.seen.player.record.some((l) => l.case === k.id), guilty, "on your record only when convicted");
