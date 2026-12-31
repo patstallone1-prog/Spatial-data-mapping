@@ -974,11 +974,11 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideHoopsTest, "Kerbside.Hoops", EAutomati
 bool FKerbsideHoopsTest::RunTest(const FString&)
 {
     // What a frame asks, byte by byte as server/live/hoops-host.mjs reads it (readAsk).
-    AKerbsideHoops::FAsk Ask; Ask.Number = 7; Ask.Dt = .016f; Ask.At = FVector(-128800.25, -48100.5, 310.0); Ask.View = 91.f; Ask.Ahead = 1.f; Ask.Want = 3; Ask.bShoot = Ask.bLeave = true; Ask.Pass = 2; Ask.Change = 9;
+    AKerbsideHoops::FAsk Ask; Ask.Number = 7; Ask.Dt = .016f; Ask.At = FVector(-128800.25, -48100.5, 310.0); Ask.View = 91.f; Ask.Ahead = 1.f; Ask.Want = 3; Ask.bShoot = Ask.bLeave = Ask.bJump = true; Ask.Pass = 2; Ask.Change = 9;
     uint8 Out[AKerbsideHoops::AskBytes]; AKerbsideHoops::Pack(Ask, Out);
     double X = 0.0; float View = 0.f; int16 Want = 0; FMemory::Memcpy(&X, Out + 12, 8); FMemory::Memcpy(&View, Out + 36, 4); FMemory::Memcpy(&Want, Out + 48, 2);
     TestTrue(TEXT("The place, the view and the court asked for are where they are read"), X == -128800.25 && View == 91.f && Want == 3);
-    TestTrue(TEXT("and the keys"), Out[50] == (2 | 8) && Out[51] == 2 && Out[52] == 0 && Out[53] == 9);
+    TestTrue(TEXT("and the keys"), Out[50] == (2 | 8 | 32) && Out[51] == 2 && Out[52] == 0 && Out[53] == 9);
     const FLinearColor Good = AKerbsideHoops::BarAt(.7f, .7f, .04f, .12f), Bad = AKerbsideHoops::BarAt(.1f, .7f, .04f, .12f), Near = AKerbsideHoops::BarAt(.7f + .04f + .054f, .7f, .04f, .12f);
     TestTrue(TEXT("The bar is green in the middle, red far off, yellow between"), Good.G > Good.R * 3.f && Bad.R > Bad.G * 3.f && Near.R > .8f && Near.G > .5f);
     FKerbsideNet Net; Net.Make();

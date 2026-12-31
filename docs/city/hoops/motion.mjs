@@ -61,7 +61,8 @@ export function readMotion(meta, buffer) {
     for (let j = 0; j < NJ; j += 1) { const s = (f * NJ + MIRROR[j]) * 4, d = (g * NJ + j) * 4; M.q[d] = src.q[s]; M.q[d + 1] = -src.q[s + 1]; M.q[d + 2] = -src.q[s + 2]; M.q[d + 3] = src.q[s + 3]; }
   }
   for (const m of [false, true]) for (const c of meta.clips) {
-    const d = { ...c, name: c.name + (m ? "~m" : ""), start: c.start + (m ? N : 0), end: c.start + (m ? N : 0) + c.n - 1, mirrored: m, hand: c.hand && c.hand < 3 && m ? 3 - c.hand : c.hand, events: c.events.map(([a, b, h, k]) => (m ? [a, b, 3 - h, 3 - k] : [a, b, h, k])) };
+    // (Seen in the mirror, a way to the right is one to the left: a left-hander's jump shot stood 45 degrees off the hoop, 2026-12-30.)
+    const d = { ...c, ...(m && c.aim !== undefined ? { aim: -c.aim } : {}), ...(m && c.way !== undefined ? { way: -c.way } : {}), name: c.name + (m ? "~m" : ""), start: c.start + (m ? N : 0), end: c.start + (m ? N : 0) + c.n - 1, mirrored: m, hand: c.hand && c.hand < 3 && m ? 3 - c.hand : c.hand, events: c.events.map(([a, b, h, k]) => (m ? [a, b, 3 - h, 3 - k] : [a, b, h, k])) };
     M.clips.push(d); M.byName.set(d.name, d);
     for (let f = d.start; f <= d.end; f += 1) M.clipOf[f] = M.clips.length - 1;
   }
@@ -351,6 +352,13 @@ export function handAt(M, c, at, h, flat = false) { probe = probe?.M === M ? pro
 //: The dribble a frame with the ball in the air is in.
 export function dribbleOf(M, f) { const c = M.clips[M.clipOf[f]], at = f - c.start; for (const e of c.events) if (at < e[1] && at >= e[0] - 2) return e; return null; }
 export const SIDE = { 1: { arm: 19, fore: 20, hand: 21, e: -1 }, 2: { arm: 15, fore: 16, hand: 17, e: 1 } };
+//: From a hand as it is posed to point ``p``: the way there from the nearest part of it, wrist to finger ends (0.19 m of
+//: hand on a body of 1.8 m), and how far. (Measured from the wrist alone nobody ever got a finger to a shot.)
+const TIPS = 0.19, HV = [0, 0, 0];
+export function handTo(B, h, p, out = [0, 0, 0]) {
+  const S = SIDE[h], i = S.hand * 3, W = B.wp; qrot(HV, 0, B.wq, S.hand * 4, TIPS * S.e * B.k, 0, 0); const dx = p[0] - W[i], dy = p[1] - W[i + 1], dz = p[2] - W[i + 2], l = HV[0] ** 2 + HV[1] ** 2 + HV[2] ** 2, u = Math.max(0, Math.min(1, (dx * HV[0] + dy * HV[1] + dz * HV[2]) / l));
+  out[0] = dx - HV[0] * u; out[1] = dy - HV[1] * u; out[2] = dz - HV[2] * u; return Math.hypot(out[0], out[1], out[2]);
+}
 //: Where a ball sits in hand ``h`` (1 right, 2 left) as posed now.
 export function gripOf(B, h, G = GRIP1, out = [0, 0, 0]) { const S = SIDE[h]; qrot(V1, 0, B.wq, S.hand * 4, G[0] * S.e, G[1], G[2]); for (let i = 0; i < 3; i += 1) out[i] = B.wp[S.hand * 3 + i] + V1[i]; return out; }
 //: How hand ``h`` lies on its forearm: {flex (+ toward the palm), side, twist}, radians.

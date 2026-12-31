@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { J, NJ, PARENT, readMotion } from "../docs/city/hoops/motion.mjs";
+import { TIPS } from "../docs/city/hoops/game.mjs";
 import { ASK_BYTES, HoopsHost, HostBody, SAY, facing, keepOff, readAsk } from "../server/live/hoops-host.mjs";
 import { LiveHoops, courtsOf } from "../server/live/hoops.mjs";
 import { yawToUe } from "../server/live/serve.mjs";
@@ -102,4 +103,18 @@ test("a body told wrongly is refused, and the city goes on", async () => {
   const L = new LiveHoops({ courts: [], log: () => {} });
   for (const bones of [[{ name: "Hips" }], [null], [["Hips", -1]], [["Hips", 5, 0, 0, 0, 1, 0, 0, 100]], [["Hips", -1, 0, 0, 0, "x", 0, 0, 100]]]) assert.equal((await L.body({ name: "x", bones })).ok, false);
   await L.up; L.stop();
+});
+test("nobody comes on or goes off while you are on the court, playing or only standing there; when you have gone they do", () => {
+  for (const play of [false, true]) {
+    const h = host(6); for (let i = 0; i < 30; i += 1) h.frame(readAsk(ask({ x: 30, z: -20 }))); const s = h.sites.get(0), on = { x: 40, z: -25, want: play ? 0 : -1, view: 0 }; h.frame(readAsk(ask(on))); if (play) assert.equal(h.on, s); else { h.cooled = 1e9; }
+    const ids = () => [...s.who.keys()].sort().join(); const was = ids(), people = () => s.g.players.filter((p) => !p.human).length; assert.equal(people(), 6);
+    for (const crowd of [1, 9]) { h.clock = { ...h.clock, crowd }; for (let i = 0; i < 60 * 8; i += 1) h.frame(readAsk(ask({ ...on, dt: 1 / 60 }))); assert.equal(people(), 6, `${crowd} wanted`); assert.equal(ids(), was); assert.ok([...s.who.values()].every((p) => !p.leaving)); }
+    h.cooled = 1e9; h.frame(readAsk(ask({ x: 30, z: -20, leave: true }))); for (let i = 0; i < 60 * 8; i += 1) h.frame(readAsk(ask({ x: 60, z: 0 }))); assert.ok(people() > 6, "they come when you have gone");
+  }
+});
+test("Unreal's own bits: Q shoots, Space jumps, and the tip says what to press", () => {
+  const b = ask({ shoot: true }); b.writeUInt8(b.readUInt8(50) | 32, 50); const A = readAsk(b); assert.ok(A.shoot && A.jump); assert.equal(readAsk(ask({ shoot: true })).jump, false);
+  const h = host(0); h.frame(readAsk(ask({ x: 40, z: -25, want: 0 }))); const p = h.on.g.me; p.own(h.on.g, 3); const out = h.frame(readAsk(ask({ x: 40, z: -25 }))); assert.equal(out[0].readUInt8(40), 1);
+  const cpp = readFileSync(new URL("../unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideHoops.cpp", import.meta.url), "utf8"), said = /Tips\[\] = \{(.*)\};/.exec(cpp)[1].match(/TEXT\("([^"]*)"\)/g).map((t) => t.slice(6, -2).split(/\s{2,}/));
+  assert.deepEqual(said.slice(1).map(([k, t]) => [k.toLowerCase(), t]), TIPS.slice(1).map(([k, t]) => [k.toLowerCase(), t]));
 });

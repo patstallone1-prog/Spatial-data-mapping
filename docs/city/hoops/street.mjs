@@ -39,7 +39,9 @@ export function createHoops(api) {
   function shut(site) { site.D.dispose(); S.sites.delete(site.id); }
   function heard(site, e) { const [X, Z] = site.C.toWorld(e.at[0], e.at[2]), p = avatar.position; sound.play(e.kind, e.speed, hyp(X - p.x, Z - p.z)); }
   //: The court's people for this day and hour: whoever should be there and is not comes on; whoever should not goes.
+  //: (Nobody comes or goes while you are on it: the owner, 2026-12-30. Whoever was on the way off turns back.)
   function fill(site, first = false) {
+    if (!first && yours(site)) { for (const p of site.who.values()) p.leaving = null; return; }
     const t = clock(), day = `${t.day}`; if (site.day !== day || !site.list || site.homes !== homesNear(site.pl)) { site.day = day; site.homes = homesNear(site.pl); site.list = comers({ id: site.id, s: site.C.s }, { key: day, weekend: t.weekend }, site.homes); }
     const want = present(site.list, t.hour, { rain: rain(), light: daylight(t.date) }).slice(0, S.on === site ? 9 : 10), ids = new Set(want.map((w) => w.id)), g = site.g, X = g.env.box;
     for (const [id, p] of site.who) if (!ids.has(id) && !p.leaving) p.leaving = side(site, id);
@@ -49,6 +51,7 @@ export function createHoops(api) {
       const p = g.add({ ...P, offsets: s ? s.offsets.map((o) => o.map((v) => v * k)) : null, x: at[0], z: at[1], yaw: Math.atan2(-at[0], -at[1]) }); p.fig = { id: P.id, person: { id: P.id, age: P.age, name: null, pace: 1.35, hoops: { female: P.female, height: P.height, build: P.build, look: P.look } }, activity: "playing basketball", hoops: true }; site.who.set(w.id, p);
     }
   }
+  const yours = (site) => { if (S.on === site) return true; const [x, z] = site.C.toCourt(avatar.position.x, avatar.position.z), X = site.g.env.box; return x > X.x0 && x < X.x1 && z > X.z0 && z < X.z1; };
   //: Where somebody comes on or goes off: a place on the pad's edge, their own.
   function side(site, id, inside = 0.05) { const X = site.g.env.box, u = ([...id].reduce((a, k) => (a * 33 + k.charCodeAt(0)) % 1000, 5) / 1000) * 2 - 1, right = id.length % 2 ? 1 : -1; return [u * (X.x1 - 0.5), right * (X.z1 - 0.32 - inside)]; }
 
@@ -56,10 +59,10 @@ export function createHoops(api) {
   const code = (e) => e.code;
   function down(e) {
     if (!S.on) return; const t = e.target; if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t?.isContentEditable) return; if (e.metaKey || e.ctrlKey || e.altKey) return;
-    const k = code(e); if (!["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "KeyE", "KeyF", "KeyQ", "ShiftLeft", "ShiftRight", "Escape"].includes(k)) return;
-    e.preventDefault(); e.stopImmediatePropagation(); if (k === "Escape") { if (!e.repeat) leave(); return; } keys.add(k); if (e.repeat) return; if (k === "KeyE") once.pass = true; if (k === "KeyF") once.fake = true; if (k === "KeyQ") once.change = true;
+    const k = code(e); if (!["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "KeyE", "KeyF", "KeyQ", "KeyX", "ShiftLeft", "ShiftRight", "Escape"].includes(k)) return;
+    e.preventDefault(); e.stopImmediatePropagation(); if (k === "Escape") { if (!e.repeat) leave(); return; } keys.add(k); if (e.repeat) return; if (k === "KeyE") once.pass = true; if (k === "KeyF") once.fake = true; if (k === "KeyX") once.change = true;
   }
-  function up(e) { if (!S.on) return; keys.delete(code(e)); if (["Space", "KeyE", "KeyF", "KeyQ"].includes(code(e))) { e.preventDefault(); e.stopImmediatePropagation(); } }
+  function up(e) { if (!S.on) return; keys.delete(code(e)); if (["Space", "KeyE", "KeyF", "KeyQ", "KeyX"].includes(code(e))) { e.preventDefault(); e.stopImmediatePropagation(); } }
   function moved(e) { if (!S.on || (!doc.pointerLockElement && !e.buttons)) return; view = wrap(view - e.movementX * 0.0024); pitch = clamp(pitch + e.movementY * 0.0017, -0.05, 0.7); }
   if (doc) { doc.defaultView.addEventListener("keydown", down, true); doc.defaultView.addEventListener("keyup", up, true); doc.defaultView.addEventListener("blur", () => keys.clear()); doc.addEventListener("pointerlockchange", () => { if (S.on && !doc.pointerLockElement && S.locked) { S.locked = false; } else if (doc.pointerLockElement) S.locked = true; }); }
 
@@ -86,7 +89,7 @@ export function createHoops(api) {
   }
   function ask(site) {
     const f = (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0), s = (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0) - (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0), l = hyp(f, s) || 1, v = site.C.yawToCourt(view);
-    const I = { x: (Math.sin(v) * f + Math.cos(v) * s) / l, z: (Math.cos(v) * f - Math.sin(v) * s) / l, aim: v, sprint: keys.has("ShiftLeft") || keys.has("ShiftRight"), shoot: keys.has("Space"), ...once }; once.pass = once.fake = once.change = false; return I;
+    const I = { x: (Math.sin(v) * f + Math.cos(v) * s) / l, z: (Math.cos(v) * f - Math.sin(v) * s) / l, aim: v, sprint: keys.has("ShiftLeft") || keys.has("ShiftRight"), shoot: keys.has("KeyQ"), jump: keys.has("Space"), ...once }; once.pass = once.fake = once.change = false; return I;
   }
   //: The walker's frame while you play (module 26, through view.mjs walkInside): the game a step on, and the walker
   //: stood where its player is.

@@ -53,7 +53,7 @@ export function readAsk(buf) {
   if (buf.length < ASK_BYTES || buf.readUInt32LE(0) !== SAY.hello) return null;
   const f = buf.readUInt8(50);
   return { seq: buf.readUInt32LE(4), dt: buf.readFloatLE(8), x: buf.readDoubleLE(12) / 100, z: buf.readDoubleLE(20) / 100, y: buf.readFloatLE(28) / 100, yaw: buf.readFloatLE(32), view: buf.readFloatLE(36), fwd: buf.readFloatLE(40), side: buf.readFloatLE(44),
-    want: buf.readInt16LE(48), sprint: Boolean(f & 1), shoot: Boolean(f & 2), free: Boolean(f & 4), leave: Boolean(f & 8), show: Boolean(f & 16), pass: buf.readUInt8(51), fake: buf.readUInt8(52), change: buf.readUInt8(53) };
+    want: buf.readInt16LE(48), sprint: Boolean(f & 1), shoot: Boolean(f & 2), jump: Boolean(f & 32), free: Boolean(f & 4), leave: Boolean(f & 8), show: Boolean(f & 16), pass: buf.readUInt8(51), fake: buf.readUInt8(52), change: buf.readUInt8(53) };
 }
 
 export class HoopsHost {
@@ -74,6 +74,8 @@ export class HoopsHost {
   //: The court's people for this day and hour (street.mjs fill): on they come, and off they go.
   fill(site, first = false) {
     const t = this.clock; if (!t || !this.bodies.length) return;
+    // (Nobody comes or goes while you are on it. Whoever was on the way off turns back.)
+    if (!first && this.yours(site)) { for (const p of site.who.values()) p.leaving = null; return; }
     if (site.day !== t.day || !site.list) { site.day = t.day; site.list = comers({ id: site.c.id, s: site.c.s }, { key: `${t.day}`, weekend: t.weekend }, site.c.homes || 0); }
     const want = t.crowd != null ? Array.from({ length: t.crowd }, (_, n) => ({ id: `hoops:${site.c.id}:shown:${n}` })) : present(site.list, t.hour, { rain: this.rain, light: daylight(new Date(t.date)) }), now = want.slice(0, this.on === site ? 9 : 10), ids = new Set(now.map((w) => w.id)), g = site.g, X = g.env.box;
     for (const [id, p] of site.who) if (!ids.has(id) && !p.leaving) p.leaving = this.side(site, id);
@@ -85,6 +87,8 @@ export class HoopsHost {
       const p = g.add({ ...P, ...b.shape(k), x: at[0], z: at[1], yaw: Math.atan2(-at[0], -at[1]) }), h = hash(P.id + "|dressed"); p.host = { b, k, n: h & 0xffff, way: h % b.ways, shoe: (h >>> 8) % b.shoes }; site.who.set(w.id, p);
     }
   }
+  //: Are you on this court, playing or not?
+  yours(site) { if (this.on === site) return true; if (!this.at) return false; const [x, z] = site.C.toCourt(this.at.x, this.at.z), X = site.g.env.box; return x > X.x0 && x < X.x1 && z > X.z0 && z < X.z1; }
   //: Whose body somebody has: always the same one, unless that one is on the court already.
   bodyFor(site, P) {
     const L = this.bodies.filter((b) => b.female === P.female), all = L.length ? L : this.bodies; if (!all.length) return null; const used = new Map(); for (const p of site.g.players) if (p.host) used.set(p.host.b, (used.get(p.host.b) || 0) + 1);
@@ -103,14 +107,14 @@ export class HoopsHost {
   asks(site, A) {
     // (The view's yaw in Unreal looks along x at 0 and along y, the page's +z, at 90.)
     const l = hyp(A.fwd, A.side), k = l > 1 ? 1 / l : 1, v = site.C.yawToCourt(facing(A.view)), f = A.fwd * k, s = -A.side * k, was = this.was || A, did = (n) => ((A[n] - was[n]) & 255) !== 0;
-    return { x: Math.sin(v) * f + Math.cos(v) * s, z: Math.cos(v) * f - Math.sin(v) * s, aim: v, sprint: A.sprint, shoot: A.shoot, pass: did("pass"), fake: did("fake"), change: did("change") };
+    return { x: Math.sin(v) * f + Math.cos(v) * s, z: Math.cos(v) * f - Math.sin(v) * s, aim: v, sprint: A.sprint, shoot: A.shoot, jump: A.jump, pass: did("pass"), fake: did("fake"), change: did("change") };
   }
 
   // ---- each frame -----------------------------------------------------------------------------------------
   //: What Unreal asked, played: the packets that answer it.
   frame(A) {
     const t0 = performance.now(), dt = Math.max(0, Math.min(0.25, A.dt || 0)); this.t += dt; if (this.was && ((A.seq - this.was.seq) | 0) < 0 && this.was.seq - A.seq < 1000) return [];
-    A.k = this.k || 1;
+    A.k = this.k || 1; this.at = { x: A.x, z: A.z };
     for (let i = 0; i < this.courts.length; i += 1) { const c = this.courts[i], d = hyp(c.x - A.x, c.z - A.z), s = this.sites.get(i); if (d < NEAR_M && this.clock && this.bodies.length) (s || this.open(i)).d = d; else if (s && d > NEAR_M + 30 && this.on !== s) this.sites.delete(i); }
     if (this.on && A.leave) this.leave();
     let near = -1;
@@ -136,7 +140,7 @@ export class HoopsHost {
     const mine = g.score[me.team], says = N && g.t - N.t < 1.3;
     b.writeUInt8(mine, 16); b.writeUInt8(g.score[1 - me.team], 17); b.writeUInt8((g.alone ? 1 : 0) | (g.over ? 2 : 0) | (me.has(g) ? 4 : 0) | (m ? 8 : 0) | (m?.bar ? 16 : 0) | (says ? 32 : 0) | (says && N.early ? 64 : 0) | (says && N.contest > 0.35 ? 128 : 0), 18);
     b.writeUInt8(says ? ["red", "yellow", "green"].indexOf(N.zone) : 0, 19);
-    if (m) { b.writeFloatLE(m.at || 0, 20); if (m.bar) { b.writeFloatLE(m.bar.mid, 24); b.writeFloatLE(m.bar.green, 28); b.writeFloatLE(m.bar.yellow, 32); } } b.writeFloatLE(this.look || 0, 36);
+    if (m) { b.writeFloatLE(m.at || 0, 20); if (m.bar) { b.writeFloatLE(m.bar.mid, 24); b.writeFloatLE(m.bar.green, 28); b.writeFloatLE(m.bar.yellow, 32); } } b.writeFloatLE(this.look || 0, 36); b.writeUInt8(g.tip(), 40);
     return b;
   }
   //: One court: its ball, its line, what was heard, and everybody on it, posed.
