@@ -792,7 +792,8 @@ void AKerbsidePlay::Keys()
     if (const UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld()); Choices && Choices->IsOpen()) return;
     // A pick, while there is one to make: its number (the words are on the screen).
     static const FKey Numbers[HintsMost] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six };
-    for (int32 I = 0; I < Hints.Num() && I < HintsMost; ++I)
+    const UKerbsideMoves* Shown = UKerbsideMoves::In(GetWorld());
+    for (int32 I = 0; I < Hints.Num() && I < HintsMost && !(Shown && Shown->IsShot()); ++I)
         if (PC->WasInputKeyJustPressed(Numbers[I])) { const FString Id = Hints[I].Id; Pressed(TEXT("pick"), Id); return; }
     if (IsAway() && PC->WasInputKeyJustPressed(EKeys::Enter)) { Use(0.f); return; }
     // T: the phone out, to its home screen, and away (the app's T).
