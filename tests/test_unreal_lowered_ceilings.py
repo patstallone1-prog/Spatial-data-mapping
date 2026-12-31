@@ -157,7 +157,7 @@ def test_a_home_taken_out_leaves_its_neighbour_whole(tmp_path):
     faces, colours, _ = hung(storey())
     path = tmp_path / "tile_0_0.glb"
     path.write_bytes(low.glb({"0_0": [(faces, colours), (faces + [8.0, 0, 0], colours)], "9_9": [(faces, colours)]}))
-    body, gone = low.without_homes(path, ["a"], {"a": RING, "b": RING + [8.0, 0]})
+    body, gone = low.without_homes(path, ["a"], {"a": RING, "b": RING + np.array([8.0, 0])})
     path.write_bytes(body)
     left = check_rooms.triangles(path, low.SURFACE)
     assert gone == {"a": 2 * len(faces)} and len(left) == len(faces) and left[:, :, 0].min() >= 8 - 1e-3
