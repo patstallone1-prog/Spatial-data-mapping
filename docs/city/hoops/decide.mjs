@@ -10,8 +10,11 @@ export const LAYUP = { near: 1.3, far: 5.2, speed: 2, cone: (50 * Math.PI) / 180
 export const POOL = {
   layup: ["layup_a", "layup_b"], turnlayup: ["layup_c", "layup_d"], floater: ["layup_b"],
   jumper: ["jumper_a", "jumper_b", "jumper_c"], pullup: ["jumper_a", "jumper_b", "jumper_c", "pullup_a", "pullup_b", "pullup_c"], stepback: ["jumper_a", "jumper_c"], fade: ["jumper_a", "jumper_b", "jumper_c"],
-  close: ["jumper_b"], setshot: ["setshot_a", "jumper_b"], freethrow: ["freethrow_a"], fake: ["fake_a", "fake_b"],
+  close: ["jumper_b", "hook_a"], setshot: ["setshot_a", "jumper_b"], freethrow: ["freethrow_a"], fake: ["fake_a", "fake_b"],
+  pass: ["pass_a", "pass_b", "pass_c"], overhead: ["overhead_a", "overhead_b"],
 };
+//: The kinds of capture the arms go out in for something: up off the ground, a hand in a face, a hand at the ball.
+export const ARMS_OUT = { block: ["leap"], leap: ["leap"], face: ["face"], steal: ["steal"], grab: ["steal", "grab", "face"] };
 
 //: What is seen of a player going at hoop ``h``: {d, speed, toward (m/s at it), off (radians off it)}.
 export function lookAt(p, h) {
@@ -101,6 +104,16 @@ export function stealRisk(p, others, ball) {
     keep *= 1 - Math.min(0.92, near * Math.max(0.2, 1 - front * 0.5) * (0.42 + 0.45 * o.skill.defend - 0.4 * p.skill.handle + closing * 0.1 + (o.swiping ? 0.5 : 0)));
   }
   return 1 - keep;
+}
+//: A hand in the face of somebody shooting: from the ground, near, turned to them. Everybody does it, the player at the keys
+//: too, by themself (the owner, 2026-12-30): there is no key for it.
+export function chooseFace(p, s) {
+  if (!s || p.has || p.air) return { act: null, why: "nobody shooting" };
+  const d = hyp(s.x - p.x, s.z - p.z), front = turn(Math.atan2(s.x - p.x, s.z - p.z) - p.yaw);
+  if (d > 2.3) return { act: null, why: "too far" };
+  if (front > 1.3) return { act: null, why: "turned away" };
+  if (p.sprint && hyp(p.vx, p.vz) > 3 && (p.vx * (s.x - p.x) + p.vz * (s.z - p.z)) < 0) return { act: null, why: "going away" };
+  return { act: "face", d };
 }
 //: Off the ball: Space goes up for it. Whether as a contest (somebody shooting near), a rebound (the ball
 //: high and coming), or a plain jump.
