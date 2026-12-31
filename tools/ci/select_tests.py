@@ -122,6 +122,10 @@ RULES = [
     (["tools/unreal/house_ground.mjs", "tools/unreal/house_floors.py", "tools/unreal/house-floors.json", "tools/unreal/export_tiles.mjs"], ["tests/unreal_house_ground.test.mjs", "tests/test_unreal_house_floors.py"]),
     (["tools/unreal/courts_up.py"], ["tests/test_courts_up.py"]),
     (["tools/unreal/kerbs_as_drawn.py"], ["tests/test_kerbs_as_drawn.py"]),
+    # Nets on their bars, car parks' ways out, one pavement (docs/202).
+    (["tools/unreal/ground_mend.mjs", "tools/unreal/recut_squares.mjs", "docs/fence-net.mjs"], ["tests/ground_mend.test.mjs", "tests/fence_net.test.mjs"]),
+    (["docs/fence-net.mjs", "src/smc/renderer/page/module/17-*.js", "src/smc/renderer/page/module/23-*.js"], ["tests/fence_net.test.mjs", "tests/fences_at_doors.test.mjs"]),
+    (["src/smc/renderer/page/module/13-*.js", "src/smc/renderer/page/module/19-*.js"], ["tests/lot_mouths.test.mjs"]),
     (["docs/property-fences.mjs", "src/smc/renderer/page/module/17-trees-a-trunk-limbs-and.js"], ["tests/court_gates.test.mjs"]),
     (["docs/sf-tree-placement.mjs", "src/smc/renderer/page/module/18-inside-the-parks-playgrounds-dog.js"], ["tests/tree_lines.test.mjs"]),
     (["tools/unreal/pavement_squares.mjs", "docs/walk-turns.mjs", "tools/unreal/export_tiles.mjs"], ["tests/unreal_pavement_squares.test.mjs", "tests/concrete_cracks.test.mjs"]),

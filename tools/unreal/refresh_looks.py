@@ -12,6 +12,7 @@ In the editor, headless, with KERBSIDE_REFRESH one of:
     flags   the masters marked for instanced meshes (a refresh made before this was in surfaces_setup.py)
     wire    the chain link's looks given its own material (surfaces_setup.py WIRE), known by the pictures its tiles' materials hold
     wirelook  only that material, made again where its shader has changed (WIRE_HLSL), and the fences that wear it off Nanite
+    lifts   the ground of KERBSIDE_LEVEL at the heights ground_setup.py LIFTS_CM has now (what lies under the walks down again)
     sward   the grass's look (docs/grass-strands.mjs GRASS_LOOK, through grass_shape.json) in the material already made,
             the flat lawns (ground_setup.py LAWN_GAIN) and the parks of the city beyond the edge
     grass   the fields of KERBSIDE_LEVEL, from KERBSIDE_SODS (rekind_sods.py's folder), and its plain walls (``plain``)
@@ -190,6 +191,40 @@ def wirelook() -> dict:
     return {"was": was, "now": lib.get_metadata_tag(master, surfaces.WIRE_TAG), "looks": len(looks), "taken_off_nanite": plain}
 
 
+def lifts() -> dict:
+    """Every piece of the ground of KERBSIDE_LEVEL as high as LIFTS_CM says, where it stands at another of its heights."""
+    import ground_setup
+    level = os.environ["KERBSIDE_LEVEL"]
+    levels, actors = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem), unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    if not levels.load_level(level):
+        raise RuntimeError(f"{level} did not open")
+    lib = unreal.WorldPartitionBlueprintLibrary
+    known = lib.get_actor_descs()
+    ground = re.compile(r"^(walk|walk_underlay|walk_fill_underlay|tactile_warning|tree_pit|tree_pit_soil|parking_lot|parking_bays|parking_wheel_stop)$")
+    mine = [d for d in (known[1] if isinstance(known, tuple) else known)
+            if ground.match(re.sub(r"[_:]geometry$", "", ground_setup.surface_of_label(str(d.get_editor_property("label"))).split("|")[0]))]
+    lib.load_actors([d.get_editor_property("guid") for d in mine])
+    moved, seen = {}, 0
+    for actor in actors.get_all_level_actors():
+        surface = ground_setup.surface_of_label(str(actor.get_actor_label()))
+        if not ground.match(re.sub(r"[_:]geometry$", "", surface.split("|")[0])):
+            continue
+        seen += 1
+        at, up = actor.get_actor_location(), ground_setup.lift_of(surface)
+        if abs(at.z - up) < 0.01:
+            continue
+        if not 0 <= at.z <= 3:
+            raise RuntimeError(f"{actor.get_actor_label()} stands at {at.z}: not a height of this list's")
+        actor.modify()
+        actor.set_actor_location(unreal.Vector(at.x, at.y, up), False, False)
+        moved[surface] = moved.get(surface, 0) + 1
+    if seen < len(mine):
+        raise RuntimeError(f"{seen} of {len(mine)} pieces of the ground were loaded")
+    if moved and not unreal.EditorLoadingAndSavingUtils.save_dirty_packages(True, True):
+        raise RuntimeError("the map was not saved")
+    return {"ground": seen, "moved": moved}
+
+
 def own_wire(name: str) -> bool:
     """A shared look made straight from the wire's master."""
     return name.startswith("MI_KerbsideWire_")
@@ -323,4 +358,4 @@ def grass() -> dict:
 
 if __name__ == "__main__" and unreal is not None:
     what = os.environ["KERBSIDE_REFRESH"]
-    unreal.log_warning(f"KERBSIDE REFRESHED {what} {json.dumps({'looks': looks, 'grass': grass, 'flags': flags, 'sward': sward, 'wire': wire, 'wirelook': wirelook}[what]())}")
+    unreal.log_warning(f"KERBSIDE REFRESHED {what} {json.dumps({'looks': looks, 'grass': grass, 'flags': flags, 'sward': sward, 'wire': wire, 'wirelook': wirelook, 'lifts': lifts}[what]())}")

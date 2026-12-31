@@ -10,10 +10,12 @@ import ground_setup  # noqa: E402
 
 
 def test_the_walks_and_what_lies_on_them_stand_a_finger_over_the_road():
-    for mesh in ("walk", "walk_-11_-3", "walk_-12_-3_bf7777492bd454b2cc1ccd6b64f83b72", "walk_underlay", "walk_fill_underlay_2",
+    for mesh in ("walk", "walk_-11_-3", "walk_-12_-3_bf7777492bd454b2cc1ccd6b64f83b72", "tree_pit_-11_-3",
                  "tactile_warning_-11_-3", "tactile_warning_geometry"):
         assert ground_setup.lift_of(ground_setup.surface_of_label(f"Kerbside -6,-2 — {mesh}")) == 1.5, mesh
     for label in ("Kerbside -6,-2 — road_-11_-3", "Kerbside -6,-2 — front_walk", "Kerbside -6,-2 — kerb", "Kerbside -6,-2 — walkway_sign",
+                  # (What lies under the walks came up through the lawns with them, docs/202.)
+                  "Kerbside -6,-2 — walk_underlay_-11_-3", "Kerbside -6,-2 — walk_fill_underlay_2",
                   "Kerbside grass -6,-2", "Kerbside edge wear -6,-2 - walk"):
         assert ground_setup.lift_of(ground_setup.surface_of_label(label)) == 0, label
 

@@ -325,6 +325,10 @@ function main() {
     const { stats, surfaces } = mendTile(file, { mouths: all.filter((m) => here(m.x, m.z)), holes: gaps.filter((h) => h.net && here((h.a[0] + h.b[0]) / 2, (h.a[1] + h.b[1]) / 2)), inHouse: housesFrom(houses, box), only: only ? new Set(only.split(",")) : null });
     for (const [s, n] of Object.entries(surfaces)) { tile.surfaces[s] = (tile.surfaces[s] || 0) + n; if (!tile.surfaces[s]) delete tile.surfaces[s]; tile.triangles += n; }
     Object.assign(tile, writeTile(file, `${to}/${tile.file}`), { patch: name });
+    // (What stands in a way out and cannot be moved here: the trees and lamps are the export's own files.)
+    const more = `${from}/extras/tile_${tile.ix}_${tile.iz}.json`, stands = existsSync(more) ? JSON.parse(readFileSync(more)) : {};
+    const inWay = (list) => (list || []).filter((q) => all.some((m) => mouthShare({ ...m, flare: 0.3 }, q[0] ?? q.x, q[2] ?? q.z) > 0)).map((q) => [Math.round(q[0] ?? q.x), Math.round(q[2] ?? q.z)]);
+    const blocked = { trees: inWay(stands.trees), lamps: inWay(stands.lamps) }; if (blocked.trees.length + blocked.lamps.length) stats.in_the_way = blocked;
     console.log(`${tile.ix}:${tile.iz}`, JSON.stringify(stats));
   }
   writeFileSync(`${to}/manifest.json`, JSON.stringify({ ...manifest, mended: MENDED }));
