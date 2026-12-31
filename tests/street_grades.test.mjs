@@ -98,6 +98,14 @@ test("what is filled in under the walks has the squares of the walk it lies besi
   assert.deepEqual([strip[0].i0, strip.at(-1).i1], [0, 5]);
   assert.equal(strip[0].F, of(0)[0].F); assert.equal(strip.at(-1).F, of(1)[0].F);
 });
+test("two walks along one kerb have one row of squares, and a stub aslant at the corner none of its own", () => {
+  // Chestnut and Fillmore: a street's walk 200 m long that ends in three metres across the corner, a second one over its last 60, and the other street's, a degree off square.
+  const row = (c, w, street) => { const u = c.slice(1).map((q, i) => { const d = [q[0] - c[i][0], q[1] - c[i][1]], l = Math.hypot(...d); return [d[0] / l, d[1] / l]; }), n = c.map((_, i) => u[Math.min(i, u.length - 1)]), off = (o) => c.map((q, i) => [q[0] - n[i][1] * o, q[1] + n[i][0] * o]); return { c, left: off(w / 2), right: off(-w / 2), street, under: false }; };
+  const long = row([...Array.from({ length: 101 }, (_, i) => [-200 + i * 2, 1.85]), [2.8, 3.0]], 3.7, -1), again = row([[-0.3, 1.3], [-60.3, 1.3]], 2.6, 1), other = row([[4, 3 + 40], [4 + 40 * Math.tan(Math.PI / 180), 3]].reverse(), 6, 1);
+  const { runs } = layWalks([long, again, other], [], OWN_TURN), of = (k) => runs.filter((r) => r.line === k), way = (r) => Math.abs(quarter(r.F.way)) * 180 / Math.PI;
+  assert.equal(of(1)[0].F, of(0)[0].F, "one kerb, one count");
+  for (const r of of(0)) assert.ok(way(r) < 0.2, `the stub lies ${way(r)} degrees off`);
+});
 test("up a hill a square is three feet along the hill", () => {
   const c = Array.from({ length: 9 }, (_, i) => [i * 10, 2]), e = (z) => c.map(([x]) => [x, z]), { runs } = layWalks([{ c, left: e(4), right: e(0), street: -1 }], [], { ...OWN_TURN, height: (x) => x * 0.25 });
   assert.ok(Math.abs((1 + runs[0].F.a) * Math.hypot(1, 0.25) - 1) < 1e-6);

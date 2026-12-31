@@ -28,7 +28,7 @@ export const TURN = {
 //: whole ones from corner to corner, and any turn that shows has its triangle. ``height(x, z)``, where the page gives it,
 //: makes a square three feet along the hill, not along the map.
 //: (``like_deg``: two streets this near to square have one corner, however little of a turn shows: a few metres aslant there are no run.)
-export const OWN_TURN = { ...TURN, own: true, turn_deg: 1, run_turn_deg: 1.5, like_deg: 12 };
+export const OWN_TURN = { ...TURN, own: true, turn_deg: 1, run_turn_deg: 1.5, like_deg: 12, kerb_m: 0.7 };
 const DEG = Math.PI / 180;
 //: An angle between two ways of a square grid (rad), in (-45, 45] degrees.
 export const quarter = (a) => { const q = Math.PI / 2; let d = a - q * Math.round(a / q); if (d <= -Math.PI / 4) d += q; return d; };
@@ -184,7 +184,7 @@ function meet(p, u, q, v) { const d = cross(u, v); if (Math.abs(d) < 0.17) retur
 export function layWalks(lines, grids, T = TURN) {
   const M = T.square_m, runs = [], links = [], ends = [];
   const walks = lines.map((line, k) => (line.under ? [whole(line.c)] : runsOf(line.c, T)).filter(Boolean).map((r) => ({ ...r, line: k, F: T.own ? ownFrame(line, r) : frameOf(r.u, grids, T) })));
-  if (T.own) lieUnder(lines, walks, T);
+  if (T.own) { sameKerb(lines, walks, T); lieUnder(lines, walks, T); }
   const alike = (r, q) => Math.abs(quarter(r.F.way - q.F.way)) < (T.like_deg ?? T.turn_deg) * DEG, nextTo = besides(lines, walks, T);
   lines.forEach((line, k) => {
     const c = line.c, mine = walks[k];
@@ -274,7 +274,7 @@ export function layWalks(lines, grids, T = TURN) {
   }
   for (const r of runs) if (!r.F.set && !r.as) { if (T.own) r.F.set = true; else setOwn(r, lines[r.line]); }
   // Both laid already, from elsewhere: a turn between them, or, square to one another, one straight joint where they meet.
-  if (T.own) for (const l of links) if (!l.done) { if (angle(l) < T.turn_deg * DEG) joinOwn(l.a.F, l.b.F, placeOf(l), T); else { const [A, B] = l.a.L >= l.b.L ? [l.a, l.b] : [l.b, l.a]; lay(l, A, B); } l.done = true; }
+  if (T.own) for (const l of links) if (!l.done) { if (l.a.F === l.b.F) { l.done = true; continue; } if (angle(l) < T.turn_deg * DEG) joinOwn(l.a.F, l.b.F, placeOf(l), T); else { const [A, B] = l.a.L >= l.b.L ? [l.a, l.b] : [l.b, l.a]; lay(l, A, B); } l.done = true; }
   for (const l of links) if (!l.done && !sameFrame(l.a.F, l.b.F, M)) { const free = l.a.F.grid && !l.b.F.grid ? l.b : l.b.F.grid && !l.a.F.grid ? l.a : l.a.L < l.b.L ? l.a : l.b; lay(l, free === l.a ? l.b : l.a, free); }
   // (A run with one end, or none, that anything meets: three feet along the hill all the same.)
   if (T.own && T.height) for (const r of runs) if (!r.F.fitted && !r.as) { const c = lines[r.line].c, rise = T.height(...c[r.i1]) - T.height(...c[r.i0]); if (Number.isFinite(rise) && r.L > 3) r.F.a = Math.max(-T.stretch, r.L / Math.hypot(r.L, rise) - 1); }
@@ -288,6 +288,30 @@ function groupsOf(links) {
   for (const l of links) { const a = top(l.a), b = top(l.b); if (a !== b) up.set(b, a); }
   for (const l of links) { const k = top(l.a), g = groups.get(k); if (g) { g.links.push(l); g.L = Math.max(g.L, l.a.L, l.b.L); } else groups.set(k, { links: [l], L: Math.max(l.a.L, l.b.L) }); }
   return [...groups.values()].sort((a, b) => b.L - a.L).map((g) => g.links);
+}
+//: Two walks laid along one kerb, one over the other's length (the map has them twice, or one goes on past where the other starts): one frame,
+//: the longer one's. Each counted from its own corner, their joints lay a hand's breadth beside one another.
+function sameKerb(lines, walks, T) {
+  const M = 12, cells = new Map(), key = (i, j) => i * 65536 + j, at = (v) => Math.floor(v / M) + 32768, kerb = (l, i) => (l.street < 0 ? l.right : l.left)?.[i] || l.c[i];
+  const rows = walks.flatMap((mine, k) => (lines[k].under || !lines[k].street ? [] : mine.filter((r) => r.L > T.cut_m))).sort((a, b) => b.L - a.L);
+  for (const r of rows) {
+    const l = lines[r.line], got = new Map(), n = r.i1 - r.i0;
+    // (Asked at three places of it: most of it has to lie along the other.)
+    for (const f of [0.2, 0.5, 0.8]) {
+      const p = kerb(l, r.i0 + Math.round(n * f)), here = new Set();
+      for (const { a, b, q } of cells.get(key(at(p[0]), at(p[1]))) || []) {
+        if (q.line === r.line || here.has(q) || Math.abs(quarter(q.F.way - r.F.way)) >= T.turn_deg * DEG) continue;
+        const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1e-9, s = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L, o = ((p[0] - a[0]) * dz - (p[1] - a[1]) * dx) / L;
+        if (s > -0.5 && s < L + 0.5 && Math.abs(o) < T.kerb_m) { here.add(q); got.set(q, (got.get(q) || 0) + 1); }
+      }
+    }
+    const on = [...got].filter(([, times]) => times > 1).map(([q]) => q)[0];
+    if (on) r.F = on.F;
+    else for (let i = r.i0; i < r.i1; i += 1) {
+      const a = kerb(l, i), b = kerb(l, i + 1);
+      for (let x = at(Math.min(a[0], b[0]) - 1); x <= at(Math.max(a[0], b[0]) + 1); x += 1) for (let z = at(Math.min(a[1], b[1]) - 1); z <= at(Math.max(a[1], b[1]) + 1); z += 1) { const k = key(x, z); if (!cells.has(k)) cells.set(k, []); cells.get(k).push({ a, b, q: r }); }
+    }
+  }
 }
 //: What is filled in under the walks and behind them (``under``) has no kerb of its own and bends with the walks: piece by piece it has the
 //: squares of the walk with a kerb that is nearest to it. As one run from its first point to its last it lay aslant to every kerb.
