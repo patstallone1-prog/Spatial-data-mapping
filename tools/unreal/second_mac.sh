@@ -1,11 +1,13 @@
 #!/bin/bash
 # second_mac.sh <root> <patch name> "<ix:iz;...>": one import on a second Mac, its signs and doors, and the pack that carries it
 # home (carry_area.py). Everything stands in <root>, nothing outside it is read or written but Unreal's own caches:
-#   UE_5.8/   Kerbside/ (the project; Content with its links followed)   tree/   areas/in-<name>/   areas/doors-<name>/   packs/
+#   UE_5.8/   Kerbside/ (the project; Content with its links followed)   tree/   areas/in-<name>/   areas/doors-<name>/   packs/   (Xcode.app/)
 # One at a time. An import that does not end well leaves the project as it was (a clone of the content, which costs no room).
 set -u; ROOT="$(cd "$1" && pwd)" || exit 1; N="$2"; TI="$3"
 P="$ROOT/Kerbside"; T="$ROOT/tree"; IN="$ROOT/areas/in-$N"; DOORS="$ROOT/areas/doors-$N"; OUT="$ROOT/packs"; C="$P/Content"; WAS="$ROOT/content-before-$N"
 CMD="$ROOT/UE_5.8/Engine/Binaries/Mac/UnrealEditor-Cmd"; CARRY="$T/tools/unreal/carry_area.py"; PY=/usr/bin/python3; mkdir -p "$OUT"
+# (Unreal takes its shader compiler from Xcode: the one in <root>, else the Mac's own.)
+[ -d "$ROOT/Xcode.app" ] && export DEVELOPER_DIR="$ROOT/Xcode.app/Contents/Developer"
 say() { echo "$(date +%H:%M) $N $*"; }
 for f in "$CMD" "$P/Kerbside.uproject" "$P/Plugins/KerbsideWorld/Binaries/Mac/libUnrealEditor-KerbsideWorld.dylib" "$IN/manifest.json" "$CARRY"; do [ -s "$f" ] || { say "missing: $f"; exit 1; }; done
 [ -e "$OUT/$N.tar" ] && { say "packed already"; exit 0; }
