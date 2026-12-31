@@ -1,6 +1,6 @@
 """Pictures of captured moves as stick people, one row a clip: right side orange, left blue; the second of a pair grey-green.
 
-    sheet.py out.jpg [--n 14] [--view side|front|top] <clip>[+<clip of the other person>][:t0-t1] ...
+    sheet.py out.jpg [--n 14] [--view side|front|top] [--follow] <clip>[+<clip of the other person>][:t0-t1] ...
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import canon as C  # noqa: E402
 
 
-def strip(clips, n=14, w=130, h=200, t0=0.0, t1=None, view="side", name=""):
+def strip(clips, n=14, w=130, h=200, t0=0.0, t1=None, view="side", name="", follow=False):
     P, f = [C.fk(c["hips"], c["R"]) for c in clips], clips[0]["fps"]
     T = min(len(p) for p in P)
     fr = np.linspace(int(t0 * f), min(T - 1, int(t1 * f) if t1 else T - 1), n).astype(int)
@@ -32,7 +32,7 @@ def strip(clips, n=14, w=130, h=200, t0=0.0, t1=None, view="side", name=""):
     for k, t in enumerate(fr):
         o = np.mean([p[t, 0] for p in P], 0)
         base = h - 14 if view != "top" else h / 2
-        zero = 0 if view != "top" else o @ ay
+        zero = (o[1] - 1.0 if follow else 0) if view != "top" else o @ ay
         X = lambda p: (w * k + w / 2 + (p - o) @ ax * S, base - (p @ ay - zero) * S)  # noqa: E731
         d.line([(w * k, h - 14), (w * k + w, h - 14)], fill="#bbb")
         for q, p in enumerate(P):
@@ -46,6 +46,8 @@ def strip(clips, n=14, w=130, h=200, t0=0.0, t1=None, view="side", name=""):
             hd, r = X(p[t, 13] + clips[q]["R"][t, 13] @ np.array([0, 0.1, 0.02])), 0.1 * S
             d.ellipse([hd[0] - r, hd[1] - r, hd[0] + r, hd[1] + r], outline="#333" if q == 0 else "#999")
         d.text((w * k + 3, 2), f"{t / f:.2f}", fill="#666")
+        if follow:
+            d.text((w * k + 3, h - 12), f"hips {P[0][t, 0, 1]:.2f} m", fill="#a00")
     d.text((3, 14), name[-34:], fill="#000")
     return im
 
@@ -56,6 +58,7 @@ def main():
     p.add_argument("clips", nargs="+")
     p.add_argument("--n", type=int, default=14)
     p.add_argument("--view", default="side")
+    p.add_argument("--follow", action="store_true", help="the picture goes up and down with the hips, and says how high they are")
     p.add_argument("--takes", help="the page's own takes, dumped (tools/unreal/dump_takes.mjs): then take:<name> is one of them")
     a = p.parse_args()
     if a.takes:
@@ -68,7 +71,7 @@ def main():
         t0, t1 = (float(x) for x in span.split("-")) if span else (0.0, None)
         one, _, two = files.partition("+")
         clips = list(C.load_pair(one, two)) if two else [C.load(one)]
-        ims.append(strip(clips, a.n, t0=t0, t1=t1, view=a.view, name="+".join(Path(q).stem for q in (one, two) if q)))
+        ims.append(strip(clips, a.n, t0=t0, t1=t1, view=a.view, follow=a.follow, name="+".join(Path(q).stem for q in (one, two) if q)))
     o = Image.new("RGB", (max(i.width for i in ims), sum(i.height for i in ims)), "white")
     y = 0
     for i in ims:
