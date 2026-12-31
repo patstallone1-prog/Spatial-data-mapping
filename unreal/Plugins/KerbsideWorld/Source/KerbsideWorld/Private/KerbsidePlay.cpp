@@ -962,11 +962,11 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
         // An arrest goes on into the dark, stays so while you are put back, and comes up under the next card: nobody is seen getting up through anybody.
         const float For = static_cast<float>(Now - MomentAt), Dark = bFatal || MomentKind != TEXT("arrested") ? 0.f : MomentLines.Num() ? 1.f - FMath::Clamp((For - 1.2f) / .8f, 0.f, 1.f) : FMath::Clamp((For - .4f) / .8f, 0.f, 1.f);
         const float Under = bFatal || !MomentLines.Num() || MomentKind != TEXT("arrested") ? In : 1.f;
-        Hud->DrawRect(FMath::Lerp(FLinearColor(bFatal ? .3f : .01f, bFatal ? 0.f : .04f, bFatal ? .01f : .28f, .62f * Under), FLinearColor(0.f, .003f, .02f, 1.f), Dark), 0.f, 0.f, W, H);
+        Hud->DrawRect(FMath::Lerp(FLinearColor(bFatal ? .3f : .01f, bFatal ? 0.f : .04f, bFatal ? .01f : .28f, (MomentLines.Num() ? .26f : .62f) * Under), FLinearColor(0.f, .003f, .02f, 1.f), Dark), 0.f, 0.f, W, H);
         const float Big = MomentLines.Num() ? 1.7f : 4.f;
         float At = MomentLines.Num() ? H * .3f : H * .42f;
-        for (const FString& Line : Wrapped(MomentTitle, Big, W * .8f)) At += Boxed(Line, At, Big, FLinearColor(1.f, 1.f, 1.f, In), 0.f);
-        for (const FString& Text : MomentLines) for (const FString& Line : Wrapped(Text, 1.15f, W * .7f)) At += Boxed(Line, At + 8.f, 1.15f, FLinearColor(.93f, .93f, .93f, In), .25f);
+        for (const FString& Line : Wrapped(MomentTitle, Big, W * .8f)) At += Boxed(Line, At, Big, FLinearColor(1.f, 1.f, 1.f, In), MomentLines.Num() ? .6f : 0.f);
+        for (const FString& Text : MomentLines) for (const FString& Line : Wrapped(Text, 1.15f, W * .7f)) At += Boxed(Line, At + 8.f, 1.15f, FLinearColor(.93f, .93f, .93f, In), .6f);
     }
     // What is being said, and what you can say back: a word each, picked by its number.
     // Or clicked, with the pointer out (Esc). (On the phone they are its own buttons.)
@@ -1000,7 +1000,10 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
         {
             const FString How = TEXT("Press the number, or Esc for the mouse");
             float HowW = 0.f, HowH = 0.f; Hud->GetTextSize(How, HowW, HowH, Font, 1.1f);
-            Hud->DrawText(How, FLinearColor(.85f, .87f, .9f, .9f), FootX(GetWorld(), W, HowW, Foot + 2.f * High + 14.f), Foot + High + 14.f, Font, 1.1f);
+            // (On a plate of its own: over white paint half of it could not be read.)
+            const float HowX = FootX(GetWorld(), W, HowW + 20.f, Foot + High + HowH + 18.f);
+            Hud->DrawRect(FLinearColor(.02f, .05f, .1f, .72f), HowX, Foot + High + 11.f, HowW + 20.f, HowH + 6.f);
+            Hud->DrawText(How, FLinearColor(.85f, .87f, .9f, 1.f), HowX + 10.f, Foot + High + 14.f, Font, 1.1f);
         }
         Low = Foot - (Rows.Num() - 1) * (High + 26.f) - High - 34.f;
     }

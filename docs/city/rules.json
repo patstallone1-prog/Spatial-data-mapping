@@ -1119,7 +1119,7 @@
       {"id": "work", "text": "Day {d}: kitchen work detail, ten hours on your feet.", "health": 0, "stamina": -5, "strength": 1.5, "weight": 0.22},
       {"id": "library", "text": "Day {d}: a quiet day in the library.", "health": 2, "stamina": 4, "strength": 0, "weight": 0.15},
       {"id": "food", "text": "Day {d}: the food was bad and you hardly ate.", "health": -3, "stamina": -4, "strength": -1, "weight": 0.2},
-      {"id": "sleep", "text": "Day {d}: no sleep -- the cell block was loud all night.", "health": -1, "stamina": -7, "strength": 0, "weight": 0.15}
+      {"id": "sleep", "text": "Day {d}: no sleep, the cell block was loud all night.", "health": -1, "stamina": -7, "strength": 0, "weight": 0.15}
     ],
     "careers_basis": "a promotion after 20 shifts with at least 90% of them on time, about 12% more pay a level; late more than 10 minutes and 15 minutes' pay is docked once",
     "careers": {"promote_shifts": 20, "senior_hours": 25, "promote_reliability": 0.9, "level_raise": 0.12, "max_level": 2, "shift_min_minutes": 30, "late_grace_minutes": 10, "late_dock_minutes": 15, "remind_minutes": 30,

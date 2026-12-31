@@ -779,7 +779,7 @@ export function createPolice(api) {
     if (u.lost) return;
     u.lost = true;
     send("police_lost", { offences: [...u.offences] }).then((r) => {
-      if (r.ok && r.named?.length) notify("They lost you -- but the one you hurt gave the police your description: a summons will follow.");
+      if (r.ok && r.named?.length) notify("They lost you, but the one you hurt gave the police your description: a summons will follow.");
       else if (r.ok) notify("The patrol car has lost you.");
     });
     leave(u);
@@ -1113,6 +1113,7 @@ export function createPolice(api) {
   }
   //: Struck an officer (or done in front of one), at arm's length: arrested there and then.
   function arrestNow(offence, officerAt) {
+    if (api.sheltered?.()) return;
     const c = { id: offence.id, offence: offence.id, kind: offence.crime, severity: offence.severity, x: officerAt.x, z: officerAt.z, t0: performance.now(), considered: new Set(), callers: new Map(), reported: true };
     const u = startUnit({ id: `patrol:foot:${offence.id}`, x: officerAt.x, z: officerAt.z, from: "foot" }, c, null);
     u.officer = { x: officerAt.x, z: officerAt.z, yaw: 0, moving: false, gesture: null };
@@ -1217,6 +1218,8 @@ export function createPolice(api) {
 
   //: A frame: the callers no one draws, each car, the lights.
   function frame(dt) {
+    // (A card is over the screen, let out or out of the hospital: nobody comes for you behind it. Those on their way off go on.)
+    if (api.sheltered?.()) { for (const u of [...units.values()]) if (u.phase === "leaving") { try { stepUnit(u, dt); } catch { done(u); } } return; }
     followed(dt); stepUnseen(dt); stayFrame(dt);
     if (chase && !arrest && !pinned) { const you = youNow(), noises = noisesNow(you); for (const u of [...units.values()]) if (u.phase === "check") u.noises = noises; else if (chase.state.on && u.phase !== "leaving") feelUnit(u, dt, you, noises); watchers(dt, you, noises); if (chase.state.on) share(dt); }
     if (chase) { chaseFrame(dt); pinnedFrame(dt); }
