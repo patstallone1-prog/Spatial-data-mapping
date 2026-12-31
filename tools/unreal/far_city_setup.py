@@ -119,11 +119,18 @@ def is_of(label: str, only: str, names: set[str] | None) -> bool:
     return label in {f"{LABEL} - {n}" for n in names} if names is not None else label.startswith(f"{LABEL} - {only}" if only else LABEL)
 
 
+def missing(labels, names: set[str]) -> list[str]:
+    """The listed pieces no actor stands for. (One may stand twice: far_land_8000_m1_m1 and far_sea_8000_0_0 did, laid once more on 27 and 30 December; all of them go.)"""
+    return sorted(names - {n for n in names if f"{LABEL} - {n}" in set(labels)})
+
+
 def take_up(actors, only: str = "", names: set[str] | None = None) -> int:
     lib = unreal.WorldPartitionBlueprintLibrary
     known = lib.get_actor_descs()
     old = [d for d in (known[1] if isinstance(known, tuple) else known) if is_of(str(d.get_editor_property("label")), only, names)]
     lib.load_actors([d.get_editor_property("guid") for d in old])
+    if names is not None and (away := missing([str(a.get_actor_label()) for a in actors.get_all_level_actors()], names)):
+        raise RuntimeError(f"of {len(names)} far pieces these do not stand there: {away}: another far city; nothing saved")
     return sum(int(actors.destroy_actor(a)) for a in actors.get_all_level_actors() if is_of(str(a.get_actor_label()), only, names))
 
 
@@ -182,8 +189,6 @@ def main() -> None:
         raise RuntimeError(f"{level} did not open")
     names = listed(json.loads((Path(given) / "far_city.json").read_text())) if only == "listed" else None
     gone = take_up(actors, only, names)
-    if names is not None and gone != len(names):
-        raise RuntimeError(f"{gone} of {len(names)} far pieces stood there: another far city; nothing saved")
     done = lay(Path(given), setup_world.import_probe(), actors, only) if given != "0" else {}
     for name in sorted((names or set()) - {Path(p["file"]).stem for p in json.loads((Path(given) / "far_city.json").read_text())["pieces"]} if names else ()):
         unreal.EditorAssetLibrary.delete_directory(f"{FOLDER}/Pieces/{name}")

@@ -128,6 +128,15 @@ def test_only_what_lies_in_the_square_is_kept():
     assert len(j["nodes"]) == len(j["meshes"]) == 1 and j["accessors"][1]["count"] == 3
 
 
+def test_a_house_stays_whole_over_a_line_inside_the_city():
+    held = lambda surface, city: patch_tiles.cut_glb(two_faces().replace(b'"wall"', surface), re.compile("."), (0, 0, 10, 10), city)[1]  # noqa: E731
+    # (The house's one face stands in the next square, 1:0: kept where that is the city's, left to the far city where it is not.)
+    assert held(b'"roof"', {(0, 0), (1, 0)}) == {"walk": 1, "roof": 1}
+    assert held(b'"roof"', {(0, 0)}) == {"walk": 1}
+    assert held(b'"park"', {(0, 0), (1, 0)}) == {"walk": 1}, "the next square has its own ground"
+    assert (-5, -3) in patch_tiles.city_squares() and (-20, 0) not in patch_tiles.city_squares()
+
+
 def test_an_area_on_new_ground_comes_in_whole(tmp_path):
     new, out = tmp_path / "new", tmp_path / "patch"
     for folder in ("tiles", "rooms", "doors", "extras", "lines", "trees"):
