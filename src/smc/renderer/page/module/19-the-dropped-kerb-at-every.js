@@ -433,6 +433,14 @@ function* dropKerbsAtDrivewaysSteps(ways) {
       openings += 1;
     }
   }
+  // And where a car park's, a yard's or a garage's way out crosses the walk (docs/202, module 13 noteLotMouths).
+  for (const drop of typeof LOT_MOUTHS !== "undefined" ? LOT_MOUTHS : []) {
+    KERB_RULES.drops.push(drop);
+    for (let ix = Math.floor(drop.minX / cell); ix <= Math.floor(drop.maxX / cell); ix += 1) for (let iz = Math.floor(drop.minZ / cell); iz <= Math.floor(drop.maxZ / cell); iz += 1) {
+      const key = `${ix}:${iz}`; let bucket = grid.get(key); if (!bucket) grid.set(key, bucket = []); bucket.push(drop);
+    }
+    openings += 1;
+  }
   // The curb ramp under every crossing's pad, let down the same way (docs/103, crossingRampDrops).
   for (const ramp of crossingRampDrops()) {
     const xs = ramp.shape.map((p) => p[0]), zs = ramp.shape.map((p) => p[1]);
@@ -488,12 +496,15 @@ function* dropKerbsAtDrivewaysSteps(ways) {
         const dz = z - d.z;
         const inward = dx * d.ox + dz * d.oz;
         const across = Math.abs(-dx * d.oz + dz * d.ox);
-        if (inward < -0.35 || inward > d.depth || across > d.half + APRON_FLARE_M) continue;
+        const side = d.flare || APRON_FLARE_M;
+        if (inward < -0.35 || inward > d.depth || across > d.half + side) continue;
         // Up the ramp from the gutter to footway level at the property line, and out across
         // the flare from full drop to none.
-        const rise = Math.max(0, Math.min(1, inward / d.depth));
-        const flare = across <= d.half ? 1 : 1 - (across - d.half) / APRON_FLARE_M;
-        const ramp = gutter + (y - gutter) * rise;
+        // (A car park's way out is level all the way through: the lot behind it lies at the street's own level.)
+        // (But a finger over it from the kerb on: two millimetres over it, the asphalt laid under it came through in slivers.)
+        const rise = d.through ? 0 : Math.max(0, Math.min(1, inward / d.depth));
+        const flare = across <= d.half ? 1 : 1 - (across - d.half) / side;
+        const ramp = d.through ? gutter + LOT_MOUTH.over_m * Math.max(0, Math.min(1, inward / 0.3)) : gutter + (y - gutter) * rise;
         const target = y - (y - ramp) * flare;
         if (target < lowest) lowest = target;
       }
@@ -549,7 +560,7 @@ function apronsOutOf(o, grid, cell) {
     for (const d of grid.get(`${Math.floor(x / cell)}:${Math.floor(z / cell)}`) || []) {
       if (d.ramp) continue;
       const dx = x - d.x, dz = z - d.z, inward = dx * d.ox + dz * d.oz;
-      if (inward >= -0.35 && inward <= d.depth && Math.abs(-dx * d.oz + dz * d.ox) <= d.half + APRON_FLARE_M / 2) { over = true; break; }
+      if (inward >= -0.35 && inward <= d.depth && Math.abs(-dx * d.oz + dz * d.ox) <= d.half + (d.flare || APRON_FLARE_M) / 2) { over = true; break; }
     }
     (over ? cut : keep).push(a, b, c);
   }
@@ -856,9 +867,10 @@ function streetCornerTop(plan, x, z, gutter = ROAD_TOP_M + 0.002) {
   for (const r of here.r) { const h = CROSSING_RAMPS.rampHeight(r, x, z, plan.top, gutter); if (h !== null && h < low) low = h; }
   for (const d of here.d) {
     const dx = x - d.x, dz = z - d.z, inward = dx * d.ox + dz * d.oz, across = Math.abs(-dx * d.oz + dz * d.ox);
-    if (inward < -0.35 || inward > d.depth || across > d.half + APRON_FLARE_M) continue;
-    const flare = across <= d.half ? 1 : 1 - (across - d.half) / APRON_FLARE_M;
-    low = Math.min(low, plan.top - (plan.top - (gutter + (plan.top - gutter) * Math.max(0, Math.min(1, inward / d.depth)))) * flare);
+    const side = d.flare || APRON_FLARE_M;
+    if (inward < -0.35 || inward > d.depth || across > d.half + side) continue;
+    const flare = across <= d.half ? 1 : 1 - (across - d.half) / side;
+    low = Math.min(low, plan.top - (plan.top - (d.through ? gutter + LOT_MOUTH.over_m * Math.max(0, Math.min(1, inward / 0.3)) : gutter + (plan.top - gutter) * Math.max(0, Math.min(1, inward / d.depth)))) * flare);
   }
   return low;
 }
@@ -1550,6 +1562,11 @@ function furnitureAnchor(item, reach = FURNITURE_SNAP_REACH_M) {
     x = spot[0]; z = spot[1];
   }
   if (typeof offWarningPad === "function") [x, z] = offWarningPad(x, z);
+  // (In a car park's way out, or before a garage: to the side of it, docs/202.)
+  if (!onIsland && typeof clearOfDriveway === "function" && typeof LOT_MOUTHS !== "undefined") {
+    const side = clearOfDriveway(x, z, DRIVEWAY_SIDE_CLEAR_M, (a, b) => pavementTopAt(a, b) !== undefined);
+    if (side) { x = side.x; z = side.z; lotMouthStats.things_moved += 1; }
+  }
   const top = pavementTopAt(x, z);
   // On the hill over a tunnel mouth, on the hill: a sign post at ground level there stood
   // in the middle of the bore.

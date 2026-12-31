@@ -102,4 +102,5 @@ an export's `doors/`. Make it again after rooms are exported anew. An export tha
 
 A square took every ground triangle whose middle lay in it. At the outer line of the city that left teeth, metres
 long, with dark slits under them. `tools/unreal/city_edge.mjs` cuts the ground at that line, and only there: between
-two of the city's 38 squares (`tools/unreal/city-tiles.json`) triangles stay whole. A new square goes in that list.
+two of the city's 38 squares (`tools/unreal/city-tiles.json`) triangles stay whole. A new square goes in
+`city-tiles-later.json`: the squares beside it were cut straight at that line and have the houses on it, so it meets them there.

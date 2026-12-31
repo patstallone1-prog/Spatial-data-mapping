@@ -68,7 +68,9 @@ FLOATS_CM = {"crossing": 6.0, "crossing_edges": 6.0}
 #: ramp -- they came through it, up to a centimetre and a half: dark slits and corners in the pavement
 #: (the page tells them apart by depth offsets, which Unreal has not). The walks stand this much higher.
 #: The same of a car park in a park: the lawn came through the asphalt in patches, up to 2.4 cm.
-LIFTS_CM = {**dict.fromkeys(("walk", "walk_underlay", "walk_fill_underlay", "tactile_warning"), 1.5),
+#: Only the walk itself, and the trees' openings in it with it. What is laid under the walk stays down: lifted too, its
+#: squares came up through every lawn that lies less than that over it, half a hectare of the city (docs/202).
+LIFTS_CM = {**dict.fromkeys(("walk", "tactile_warning", "tree_pit", "tree_pit_soil"), 1.5),
             **dict.fromkeys(("parking_lot", "parking_bays", "parking_wheel_stop"), 2.5)}
 
 
@@ -629,7 +631,7 @@ def nanite_policy(surface: str, layer: str | None, blocking: bool, archetype_id:
     """True / False to set Nanite on / off, or None to leave the surface as imported."""
     if layer == "paint" or archetype_id == PAINT_ARCHETYPE or archetype_id in FLUSH_ARCHETYPES:
         return False
-    if GLASS.match(surface):
+    if GLASS.match(surface) or surfaces_setup.WIRE_SURFACE.match(surface):   # (nothing see-through is drawn by Nanite)
         return False
     if layer == "ground" or blocking:
         return True
