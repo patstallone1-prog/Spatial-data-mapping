@@ -130,9 +130,13 @@ stayed. The log of the light run was written over, so its step is not proven; no
 What had pushed the pace down was a fault in the engine's map of shapes, found and mended the same evening by another session; a
 slower machine can still come to steps 4 and 5.
 
-So the room has its own light for those two steps: `courtFills` in `server/live/play-court.mjs`, two soft lights without shadows, shine
-or bounce, over the well and over the pews (30 lux, nearly the same all over the room). `SoftNext` in `KerbsideCourt.cpp`: full at steps 4
-and 5, out (and not drawn) at 0 to 3, from one to the other in a second. `UKerbsideFramePace::FineLight` says which steps these are. The
+It is missing at step 2 as well, for a while: from light 1 to 2 the pace changes the size of the engine's store of light
+(`r.LumenScene.SurfaceCache.AtlasSize` 2048 to 3584), and the engine then empties the whole store and fills it anew (LumenSceneRendering.cpp,
+`bReallocateAtlas`). court6 took its picture 148 slow frames after that.
+
+So the room has its own light, at every step: `courtFills` in `server/live/play-court.mjs`, two soft lights without shadows, shine
+or bounce, over the well and over the pews (30 lux, nearly the same all over the room). `SoftFor` in `KerbsideCourt.cpp`: full at steps 4
+and 5, 70 % at 0 to 3, from one to the other in three seconds. `UKerbsideFramePace::FineLight` says which steps these are. The
 log line "Kerbside courthouse" says how many there are, how much is on, and the pace step.
-The 30 lux are worked out from the two pictures and the lamps' own numbers, not seen: if it is too much or too little, change `lux` there
+The 30 lux are worked out from the two pictures and the lamps' own numbers, and right at step 4 (court6); 70 % is not seen yet. If it is too much or too little, change `lux` there
 (no build).

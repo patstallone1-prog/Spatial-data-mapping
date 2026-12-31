@@ -43,9 +43,11 @@ AKerbsideCourthouse::AKerbsideCourthouse()
     RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 }
 
+float AKerbsideCourthouse::SoftFor(int32 Step) { return UKerbsideFramePace::FineLight(Step) ? SoftLeast : 1.f; }
+
 float AKerbsideCourthouse::SoftNext(float Now, int32 Step, float Dt)
 {
-    return FMath::FInterpConstantTo(Now, UKerbsideFramePace::FineLight(Step) ? 0.f : 1.f, Dt, 1.f);
+    return FMath::FInterpConstantTo(Now, SoftFor(Step), Dt, (1.f - SoftLeast) / SoftSeconds);
 }
 
 int32 AKerbsideCourthouse::PaceStep() const
@@ -58,9 +60,7 @@ void AKerbsideCourthouse::ShowSoft()
 {
     for (int32 I = 0; I < Fills.Num(); ++I)
     {
-        if (!Fills[I]) continue;
-        Fills[I]->SetIntensity(FillLux[I] * Soft);
-        Fills[I]->SetVisibility(Soft > 0.f);
+        if (Fills[I]) Fills[I]->SetIntensity(FillLux[I] * Soft);
     }
 }
 
@@ -173,11 +173,12 @@ void AKerbsideCourthouse::Build(const TSharedPtr<FJsonObject>& Court, float Impo
         Lamp->SetCastShadows(false);
         Lamp->RegisterComponent();
     }
-    // The room's soft light (x, y, z, how far, lux): what comes off the walls and the floor. Only at the pace's
-    // steps without the engine's fine bounced light (KerbsideFramePace.cpp, 4 and 5): there the panelling and the front
-    // of the jury box were black. No shadows, no shine, and nothing of it bounces on.
+    // The room's soft light (x, y, z, how far, lux): what comes off the walls and the floor. Without the engine's
+    // bounced light the panelling and the front of the jury box were black: at the pace's steps 4 and 5, and at the
+    // others while the engine fills its store of light anew (it empties it when the pace changes the store's size, and
+    // a room just put up is not in it yet). No shadows, no shine, and nothing of it bounces on.
     const int32 PaceIs = PaceStep();
-    Soft = SoftNext(0.f, PaceIs, 1.f);
+    Soft = SoftFor(PaceIs);
     const TArray<TSharedPtr<FJsonValue>>& Round = *Arr(Court, TEXT("fills"));
     for (int32 I = 0; I + 4 < Round.Num() && Fills.Num() < 3; I += 5)
     {

@@ -23,9 +23,10 @@ bool FKerbsideCourtTest::RunTest(const FString&)
         }
     }
     for (int32 Step = 0; Step < UKerbsideFramePace::Steps; ++Step)
-        TestEqual(FString::Printf(TEXT("The room's soft light at pace step %d"), Step), AKerbsideCourthouse::SoftNext(.5f, Step, 1.f), Step >= 4 ? 1.f : 0.f);
-    TestEqual(TEXT("It comes in a second: half of it after half of one"), AKerbsideCourthouse::SoftNext(0.f, 4, .5f), .5f);
-    TestEqual(TEXT("and goes in one"), AKerbsideCourthouse::SoftNext(1.f, 3, .25f), .75f);
+        TestEqual(FString::Printf(TEXT("The room's soft light at pace step %d"), Step), AKerbsideCourthouse::SoftFor(Step), Step >= 4 ? 1.f : .7f);
+    TestEqual(TEXT("From one to the other in three seconds: half way after one and a half"), AKerbsideCourthouse::SoftNext(.7f, 4, 1.5f), .85f, .001f);
+    TestEqual(TEXT("there after three"), AKerbsideCourthouse::SoftNext(.7f, 4, 3.01f), 1.f, .001f);
+    TestEqual(TEXT("and back as slowly"), AKerbsideCourthouse::SoftNext(1.f, 2, 1.f), .9f, .001f);
     TArray<FKerbsideCourtDoor> Doors; Doors.SetNum(2);
     Doors[0].bGate = true; Doors[1].Door.At = FVector(200.0, 0.0, 0.0);
     TestEqual(TEXT("Enter is for a door, not for the gate"), AKerbsideCourthouse::DoorAt(Doors, FVector::ZeroVector, 230.f), 1);
