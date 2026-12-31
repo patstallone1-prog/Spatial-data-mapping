@@ -272,6 +272,6 @@ export function assist(a, d = 9) {
   return m <= cone ? 0 : m < cone + 0.36 ? Math.sign(a) * (m - cone) * 0.55 : a;
 }
 //: What tip() says: [the key, what it does].
-export const TIPS = [null, ["Q", "hold to shoot, let go in the green"], ["E", "ask for the ball"], ["X", "steal"], ["Space", "jump and block"], ["Space", "jump for the rebound"], ["Back", "take it behind the three-point line, then shoot"]];
+export const TIPS = [null, ["Q", "hold to shoot, let go in the green"], ["E", "ask for the ball"], ["X", "steal"], ["Space", "jump and block"], ["Space", "jump for the rebound"], ["", "take it back behind the three-point line, then shoot"]];
 const nearer = (H, x, z) => (rimDist(H[0], x, z) <= rimDist(H[1], x, z) ? 0 : 1);
 export { TAG, barAt, inBounds };

@@ -33,7 +33,7 @@ export function hoopsHud(parent) {
       const N = g.note; if (N && g.t - N.t < 1.3) { const c = N.contest > 0.35 ? ", contested" : ""; say.textContent = N.zone === "green" ? `Perfect${c}` : `${N.early ? "Early" : "Late"}${N.zone === "yellow" ? ", close" : ""}${c}`; say.style.color = N.zone === "green" ? "#7fe39a" : N.zone === "yellow" ? "#f7d774" : "#f2938a"; say.classList.add("on"); } else say.classList.remove("on");
       const s = me ? (g.alone ? `${g.score[me.team]}` : `You ${g.score[me.team]}  –  ${g.score[1 - me.team]} Them`) + (g.over ? (g.score[me.team] > g.score[1 - me.team] ? "  ·  You win" : "  ·  They win") : "") : `${g.score[0]} – ${g.score[1]}`; if (score.textContent !== s) score.textContent = s;
       const k = me?.has(g) ? "ball" : "none"; if (k !== had) { had = k; keys.innerHTML = `<kbd>WASD</kbd>move` + KEYS[k].map(([a, b]) => `<kbd>${a}</kbd>${b}`).join(""); } keys.style.display = me ? "" : "none";
-      const T = g.tip(); if (T !== told) { told = T; tip.style.display = TIPS[T] ? "" : "none"; if (TIPS[T]) tip.innerHTML = `<kbd>${TIPS[T][0]}</kbd>${T === 6 && !g.court.lined ? `take it ${Math.ceil(g.court.arc)} m from the basket, then shoot` : TIPS[T][1]}`; }
+      const T = g.tip(); if (T !== told) { told = T; tip.style.display = TIPS[T] ? "" : "none"; if (TIPS[T]) tip.innerHTML = `${TIPS[T][0] ? `<kbd>${TIPS[T][0]}</kbd>` : ""}${T === 6 && !g.court.lined ? `take it back ${Math.ceil(g.court.arc)} m from the basket, then shoot` : TIPS[T][1]}`; }
     },
     remove() { el.remove(); },
   };
