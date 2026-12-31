@@ -76,7 +76,7 @@ test("every line is somebody's, and nobody is handed a line that is not theirs",
     const c = p.age >= 18 && S.phoneMonologue(p, { doing: "walking", seed: 2 }); if (c) for (const l of [...c.lines, c.stare, c.close]) assert.ok(S.clipFor(l.id, S.voiceFor(p)));
     const o = S.serviceSay("police", "stop", { person: { id: p.id, role: "police", age: 38 } }); assert.equal(o.part, "police"); assert.ok(S.clipFor(o.id, S.voiceFor({ id: p.id, age: 38 , role: "police" }, o.part)));
   }
-  assert.equal(S.clipFor(first.find((j) => j.voice === "jack").id, "m_walt"), null, "no other voice stands in");
+  assert.equal(S.clipFor(first.find((j) => j.voice === "jack" && j.group.startsWith("face.")).id, "m_walt"), null, "no other voice stands in");
 });
 
 test("a line at another rate is that much shorter, and at its own is left alone", () => {

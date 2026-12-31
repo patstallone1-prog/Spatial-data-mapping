@@ -203,7 +203,8 @@ export function createCourtSession(api) {
       if (!atExit(here.x, here.z)) asked = false; else if (api.askLeave && !asked) { asked = true; leaving(); }
     } else if (S.phase === "hearing") {
       // Out of the courtroom: you are told what it means, and after a while it means it.
-      if (room && !WITHIN.has(room)) {
+      // (In a seat you have not gone anywhere, wherever you were last heard to be.)
+      if (room && !WITHIN.has(room) && !api.sitting?.()) {
         if (!outT) { const b = byId.get("court:bailiff"), l = lineOf({ role: "bailiff", moment: "going" }, b?.person, String(caseId)); if (l.id) api.say?.(b.id, b.person, l, L(b.at.x, b.at.z)); notify(`Go back in within ${OUT_S} seconds, or your case is decided without you.`); }
         outT += dt; if (outT >= OUT_S) { walkOut(); return; }
       } else outT = 0;
