@@ -23,14 +23,14 @@ Fetched by `tools/basketball/fetch_mocap.py` into `.mocap/` (not committed), mad
 
 | Source | Licence | What is used |
 |---|---|---|
-| CMU Graphics Lab, subjects 06, 102, 124 (basketball), 16, 09, 127 (running) | Free for research and commercial use | Dribbling forward, back and sideways; crossovers, between the legs, spins; drives; pump fakes; defensive stance and slides; pivots; free throw, set shot, jump shot, layup; running, stopping, turning |
+| CMU Graphics Lab, subjects 06, 102, 124 (basketball), 16, 09, 127 (running), 13, 14, 15, 141, 144 | Free for research and commercial use | Dribbling forward, back and sideways; crossovers, between the legs, spins; drives; pump fakes; defensive stance and slides; pivots; free throw, set shot, jump shot, layup; running, stopping, turning. From the last five: thirteen jumps straight up (block, rebound), twenty hands up in a shooter's face, twenty-three low reaches (steals), overhead and chest passes, calling for the ball |
 | BallPlay-M (SkillMimic, Apache-2.0) | Commercial use, with the notice | Three jump shots, layup, two turning layups, pass, 12 catches, rebounds, picking the ball up, dribble runs: **with the ball's own tracked path and the fingers** |
-| NVIDIA Kimodo (docs/85) | Outputs may ship | What neither has: steals, contests, bounce and overhead passes, gestures. Its shots were tried and thrown out: the hands were not a shooter's |
+| NVIDIA Kimodo (docs/85) | Outputs may ship | Only the cheers and the groan after a basket. Everything the ball or an opponent is touched with is a capture since 30 December 2026 |
 
 The CMU clips have no ball. BallPlay shows the rule: the hand lets go at its fastest downward speed,
 and the ball comes back to the palm where its bounce meets it. The same rule marks release and
 catch in the CMU clips. Everything is stored as turns from one T-pose, so any body wears it, and
-is mirrored on loading, so every move is there with either hand: 186 clips, 505 seconds, 3.3 MB.
+is mirrored on loading, so every move is there with either hand: 247 clips, 599 seconds, 3.9 MB.
 
 ## 3. Moving
 
@@ -46,7 +46,7 @@ along its own bend).
 
 ## 4. Choosing the action
 
-Shooting (hold Space, let go) or an NPC's shot goes through `chooseShot`. In order:
+Shooting (hold Q, let go) or an NPC's shot goes through `chooseShot`. In order:
 
 | Action | Only when |
 |---|---|
@@ -64,9 +64,22 @@ open lane inside 3.5 m; any shot without the ball; any shot while in the air alr
 
 A pass, a swipe, a jump and a pick-up have the same kind of gate in the same file.
 
+### Which capture (`player.mjs armOut`)
+
+A block, a rebound, a hand in the face and a steal each have many captures. All of them are tried, in either hand, from every
+frame that leaves the time. The one played starts nearest the pose the body is in, has steps of its own that end nearest the
+right place, comes high enough, needs the least turning and gets there on time. Its own steps carry the body. The rest of the
+way is a lunge of under a metre, and a hand is moved off its capture by 0.42 m at the most, mostly under 5 cm.
+
+- **Block** (`jump`): the arm is where the ball will be as the shooter lets go, read off the shot they are in (`letsGo`).
+- **Face** (`face`): by itself, for anybody within 2.3 m of a shooter and turned to them, you as well. The hand stays up until
+  the ball has gone. It makes the shot harder, by less than half of what a jump on time does.
+- **Steal** (`swipe`): the aim stays on the ball while the arm goes out. It is judged when the hand is at the ball. Beside
+  a dribbler you win about one in six; before, 2 swipes in 135 were won, because the hand went where the ball had been.
+
 ## 5. Shooting
 
-- **The bar** (`shot.mjs`) runs red, yellow, green, yellow, red. Hold Space: it fills. Let go in the
+- **The bar** (`shot.mjs`) runs red, yellow, green, yellow, red. Hold Q: it fills. Let go in the
   green. It fills faster, and the green is narrower, the harder the shot: distance, speed, a hand in the
   face, a contest timed to the release, tired legs, a poor shooter.
 - **The odds** come from how near the middle of the green it was let go and from the difficulty. A
@@ -87,7 +100,7 @@ A pass, a swipe, a jump and a pick-up have the same kind of gate in the same fil
 
 - **You** go nowhere by yourself: no more than one full step to a ball (`FULL_STEP`, 0.75 m), and never off the ground. You turn
   to a loose ball, and when it comes near enough your arms go out for it (`reach`) and take it if a hand gets there. Space jumps
-  for it: both hands up, highest as the ball comes down to them.
+  for it: the arms go up over the head toward it by themselves, highest as the ball comes down to them.
 - **The others** go for it: the nearest of each side to where it will come down, and the next to the rim. Your player used
   to run up to 2.4 m by itself and took 21 rebounds of 26 from beside one opponent. Now it is 8 of 23, standing still.
 
@@ -97,14 +110,23 @@ A pass, a swipe, a jump and a pick-up have the same kind of gate in the same fil
 |---|---|---|
 | W A S D | Move | Move |
 | Mouse | Aim and turn the view | The same |
-| Space (hold, let go) | Shoot | Jump: block, rebound |
-| E | Pass along the line | Call for it |
+| Q (hold, let go) | Shoot | Held as the ball comes: shoot as you catch it |
+| Space | Shoot as well | Jump: block, rebound, arms up by themselves |
+| E | Pass along the line | Ask for the ball: whoever of yours has it passes within about a second |
 | F | Pump fake | |
-| Q | Change hands: crossover, between the legs, spin | Swipe at the ball |
+| X | Change hands: crossover, between the legs, spin | Try to steal |
 | Shift | Sprint | Sprint |
 | Esc, or walking off | Put the ball down, rolling back to the middle | Leave |
 
-One camera: behind and above, turning with the mouse.
+One camera: behind and above, turning with the mouse, five metres back. It never stands beyond the court's fence, or the wire
+would hang over the whole picture. With less room than that behind you it is drawn in over your shoulder, a little higher and
+wider, and let out again as you come away (`view.mjs`; the same sums in Unreal, `AKerbsideHoops::ViewIn`).
+
+Over the row of keys one large line says the one key that matters just now (`game.mjs tip`, the same in Unreal): Q with the
+ball, E when a team mate has it, X beside a dribbler, Space for a shot or a rebound.
+
+**Asking** did nothing until 30 December 2026. The call was made and nobody acted on it: a pass came as often without it (one
+time in four). Now the team mate with the ball gives it to you, in 86 to 98 of 100 calls within three seconds.
 
 Closed down hard (a hand near the ball, the odds of a steal over 60 per cent for a quarter of a second),
 the player picks the dribble up by themself and holds the ball away.
@@ -113,7 +135,8 @@ the player picks the dribble up by themself and holds the ball away.
 
 `crowd.mjs`. A pure function of the court, the day and the time, 0 to 10, odd numbers included and often
 nobody. It rises with the people living within 400 m, after school and work and at weekends, and falls to
-nothing overnight, in rain and in the dark. People come one at a time and leave one at a time. They are
+nothing overnight, in rain and in the dark. People come one at a time and leave one at a time, but never while you
+are on the court, playing or standing there; whoever was walking off turns back. They are
 the court's own people: 16 to 45 and mostly under 30, about six in seven men, dressed to play. The
 residents' day no longer sends them to basketball courts (`people.mjs`, `routines.mjs`; the places are of use
 `court`, not `park`), and anybody whose way crosses one is taken round its edge (`street.mjs keepOff`).

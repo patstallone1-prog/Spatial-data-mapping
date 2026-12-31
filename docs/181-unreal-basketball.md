@@ -33,12 +33,16 @@ As on the page. Enter on a court with a game on, or walk to a ball nobody has.
 | Key | With the ball | Without |
 |---|---|---|
 | W A S D, mouse | move, aim | the same |
-| Space | hold for the bar, let go in the green | jump: block, rebound |
-| E | pass | call for it |
-| Q | change hands | swipe |
+| Q | hold for the bar, let go in the green | |
+| Space | shoot as well | jump: block, rebound, arms up by themselves |
+| E | pass | ask for the ball |
+| X | change hands | steal |
 | F | fake | |
 | Shift | sprint | sprint |
 | Esc | leave; the ball rolls back toward the middle | leave |
+
+A large line over the keys says the one that matters just now (byte 40 of the answer, `game.mjs TIPS`).
+Nobody comes or goes while you are on the court.
 
 While you play, the keys are the court's: `AKerbsidePlay::IsHeld` says so to the shops, the work button,
 the punch and the phone. If the police or an ambulance take you, you are out of the game first.
@@ -90,4 +94,6 @@ A court stands within 260 m of you and is taken down past 300 m. The players' bo
 
 `setup_world.py` calls it too. What is not in the folder is said and left out. `KERBSIDE_HOOPS_CROWD=6`
 puts six on every court whatever the hour, for pictures. For pictures with
-nobody at the keys, `Kerbside.HoopsKeys w_` holds W and Space (not in a shipped build).
+nobody at the keys, `Kerbside.HoopsKeys wq` holds W and Q, `j` joins the game you stand at. `Kerbside.HoopsScene`
+1 to 4 sets a moment up: a team mate has the ball, you have it, somebody shoots in front of you, and the same with you going up
+for it (none of these is in a shipped build).

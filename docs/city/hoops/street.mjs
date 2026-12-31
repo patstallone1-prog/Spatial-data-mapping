@@ -9,17 +9,18 @@ import { Game } from "./game.mjs";
 import { hoopsHud } from "./hud.mjs";
 import { clamp, readMotion, wrap } from "./motion.mjs";
 import { courtSounds } from "./sound.mjs";
+import { viewIn } from "./view.mjs";
 import { avatarWear } from "./avatar.mjs";
 
 const hyp = Math.hypot;
 //: How near a court is before its game is played out (m), and how near before its people are posed live.
 export const NEAR_M = 170, LIVE_M = 75, HOMES_M = 400;
-const EYE = { back: 5, up: 1.7, side: 0.45, over: 0.02 };
+const EYE = { up: 1.7, over: 0.02 };
 
 export function createHoops(api) {
   const { THREE, group, asset, places, clock, groundAt, avatar, ctx, camera, notify = () => {}, free = () => true, rain = () => 0, doc = globalThis.document } = api;
   const S = { M: null, loading: false, failed: null, sites: new Map(), on: null, pop: new Map(), left: 0, stepped: false };
-  const keys = new Set(), once = { pass: false, fake: false, change: false }, sound = courtSounds(); let hud = null, glass = null, view = 0, pitch = 0.17, wear = null, size = null, wasFP = false, out = 0, joinAsk = null, cooled = 0, camAt = null;
+  const keys = new Set(), once = { pass: false, fake: false, change: false }, sound = courtSounds(); let hud = null, glass = null, view = 0, pitch = 0.17, wear = null, size = null, wasFP = false, out = 0, joinAsk = null, cooled = 0, camAt = null, far = 5, lens = null;
 
   async function load() {
     if (S.M || S.loading || S.failed) return; S.loading = true;
@@ -39,7 +40,9 @@ export function createHoops(api) {
   function shut(site) { site.D.dispose(); S.sites.delete(site.id); }
   function heard(site, e) { const [X, Z] = site.C.toWorld(e.at[0], e.at[2]), p = avatar.position; sound.play(e.kind, e.speed, hyp(X - p.x, Z - p.z)); }
   //: The court's people for this day and hour: whoever should be there and is not comes on; whoever should not goes.
+  //: (Nobody comes or goes while you are on it: the owner, 2026-12-30. Whoever was on the way off turns back.)
   function fill(site, first = false) {
+    if (!first && yours(site)) { for (const p of site.who.values()) p.leaving = null; return; }
     const t = clock(), day = `${t.day}`; if (site.day !== day || !site.list || site.homes !== homesNear(site.pl)) { site.day = day; site.homes = homesNear(site.pl); site.list = comers({ id: site.id, s: site.C.s }, { key: day, weekend: t.weekend }, site.homes); }
     const want = present(site.list, t.hour, { rain: rain(), light: daylight(t.date) }).slice(0, S.on === site ? 9 : 10), ids = new Set(want.map((w) => w.id)), g = site.g, X = g.env.box;
     for (const [id, p] of site.who) if (!ids.has(id) && !p.leaving) p.leaving = side(site, id);
@@ -49,6 +52,7 @@ export function createHoops(api) {
       const p = g.add({ ...P, offsets: s ? s.offsets.map((o) => o.map((v) => v * k)) : null, x: at[0], z: at[1], yaw: Math.atan2(-at[0], -at[1]) }); p.fig = { id: P.id, person: { id: P.id, age: P.age, name: null, pace: 1.35, hoops: { female: P.female, height: P.height, build: P.build, look: P.look } }, activity: "playing basketball", hoops: true }; site.who.set(w.id, p);
     }
   }
+  const yours = (site) => { if (S.on === site) return true; const [x, z] = site.C.toCourt(avatar.position.x, avatar.position.z), X = site.g.env.box; return x > X.x0 && x < X.x1 && z > X.z0 && z < X.z1; };
   //: Where somebody comes on or goes off: a place on the pad's edge, their own.
   function side(site, id, inside = 0.05) { const X = site.g.env.box, u = ([...id].reduce((a, k) => (a * 33 + k.charCodeAt(0)) % 1000, 5) / 1000) * 2 - 1, right = id.length % 2 ? 1 : -1; return [u * (X.x1 - 0.5), right * (X.z1 - 0.32 - inside)]; }
 
@@ -56,10 +60,10 @@ export function createHoops(api) {
   const code = (e) => e.code;
   function down(e) {
     if (!S.on) return; const t = e.target; if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t?.isContentEditable) return; if (e.metaKey || e.ctrlKey || e.altKey) return;
-    const k = code(e); if (!["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "KeyE", "KeyF", "KeyQ", "ShiftLeft", "ShiftRight", "Escape"].includes(k)) return;
-    e.preventDefault(); e.stopImmediatePropagation(); if (k === "Escape") { if (!e.repeat) leave(); return; } keys.add(k); if (e.repeat) return; if (k === "KeyE") once.pass = true; if (k === "KeyF") once.fake = true; if (k === "KeyQ") once.change = true;
+    const k = code(e); if (!["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "KeyE", "KeyF", "KeyQ", "KeyX", "ShiftLeft", "ShiftRight", "Escape"].includes(k)) return;
+    e.preventDefault(); e.stopImmediatePropagation(); if (k === "Escape") { if (!e.repeat) leave(); return; } keys.add(k); if (e.repeat) return; if (k === "KeyE") once.pass = true; if (k === "KeyF") once.fake = true; if (k === "KeyX") once.change = true;
   }
-  function up(e) { if (!S.on) return; keys.delete(code(e)); if (["Space", "KeyE", "KeyF", "KeyQ"].includes(code(e))) { e.preventDefault(); e.stopImmediatePropagation(); } }
+  function up(e) { if (!S.on) return; keys.delete(code(e)); if (["Space", "KeyE", "KeyF", "KeyQ", "KeyX"].includes(code(e))) { e.preventDefault(); e.stopImmediatePropagation(); } }
   function moved(e) { if (!S.on || (!doc.pointerLockElement && !e.buttons)) return; view = wrap(view - e.movementX * 0.0024); pitch = clamp(pitch + e.movementY * 0.0017, -0.05, 0.7); }
   if (doc) { doc.defaultView.addEventListener("keydown", down, true); doc.defaultView.addEventListener("keyup", up, true); doc.defaultView.addEventListener("blur", () => keys.clear()); doc.addEventListener("pointerlockchange", () => { if (S.on && !doc.pointerLockElement && S.locked) { S.locked = false; } else if (doc.pointerLockElement) S.locked = true; }); }
 
@@ -70,7 +74,7 @@ export function createHoops(api) {
     if (g.players.length >= 10) { notify("The court is full."); return false; }
     const n = [0, 1].map((t) => g.players.filter((p) => p.team === t).length);
     const p = g.add({ id: "you", human: true, team: n[0] <= n[1] ? 0 : 1, height: size.height, offsets: wear.wear.offsets.map((o) => o.map((v) => v * k)), x, z, yaw, hand: 1, skill: { shoot: 0.62, handle: 0.66, pass: 0.76, defend: 0.6, speed: 0.6, jump: 0.6 } });
-    g.score = [0, 0]; g.over = 0; S.on = site; S.stepped = false; view = ctx.getYaw() + Math.PI; view = Math.atan2(g.hoopOf(p).x - x, g.hoopOf(p).z - z); view = site.C.yawToWorld(view); keys.clear(); out = 0; camAt = null; joinAsk = null;
+    g.score = [0, 0]; g.over = 0; S.on = site; S.stepped = false; view = ctx.getYaw() + Math.PI; view = Math.atan2(g.hoopOf(p).x - x, g.hoopOf(p).z - z); view = site.C.yawToWorld(view); keys.clear(); out = 0; camAt = null; far = 5; joinAsk = null;
     wasFP = Boolean(ctx.isFirstPerson?.()); if (wasFP) ctx.firstPerson(false);
     if (doc) {
       const host = doc.body; hud = hoopsHud(host); glass = doc.createElement("div"); glass.className = "hoops-glass"; Object.assign(glass.style, { position: "fixed", inset: "0", zIndex: "29", cursor: "none" }); host.append(glass); hud.el.style.position = "fixed";
@@ -82,11 +86,11 @@ export function createHoops(api) {
   //: Out of it: the ball put down and rolling back toward the middle, the walker as it was.
   function leave() {
     const site = S.on; if (!site) return; const g = site.g, p = g.me, B = p.B, [X, Z] = site.C.toWorld(B.x, B.z), yaw = site.C.yawToWorld(B.yaw); g.remove(p); wear?.off(); wear = null; S.on = null; keys.clear(); cooled = performance.now() + 2500;
-    ctx.placeAvatar(X, groundAt(X, Z), Z, yaw); if (doc?.pointerLockElement) doc.exitPointerLock?.(); hud?.remove(); glass?.remove(); hud = glass = null; if (wasFP) ctx.firstPerson(true); api.onLeave?.(site);
+    ctx.placeAvatar(X, groundAt(X, Z), Z, yaw); if (doc?.pointerLockElement) doc.exitPointerLock?.(); hud?.remove(); glass?.remove(); hud = glass = null; if (lens !== null) { const c = camera(); if (c) { c.fov = lens; c.updateProjectionMatrix(); } lens = null; } if (wasFP) ctx.firstPerson(true); api.onLeave?.(site);
   }
   function ask(site) {
     const f = (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0), s = (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0) - (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0), l = hyp(f, s) || 1, v = site.C.yawToCourt(view);
-    const I = { x: (Math.sin(v) * f + Math.cos(v) * s) / l, z: (Math.cos(v) * f - Math.sin(v) * s) / l, aim: v, sprint: keys.has("ShiftLeft") || keys.has("ShiftRight"), shoot: keys.has("Space"), ...once }; once.pass = once.fake = once.change = false; return I;
+    const I = { x: (Math.sin(v) * f + Math.cos(v) * s) / l, z: (Math.cos(v) * f - Math.sin(v) * s) / l, aim: v, sprint: keys.has("ShiftLeft") || keys.has("ShiftRight"), shoot: keys.has("KeyQ"), jump: keys.has("Space"), ...once }; once.pass = once.fake = once.change = false; return I;
   }
   //: The walker's frame while you play (module 26, through view.mjs walkInside): the game a step on, and the walker
   //: stood where its player is.
@@ -100,7 +104,10 @@ export function createHoops(api) {
   //: One camera: over the shoulder, turning with the mouse.
   function look(site, dt) {
     const g = site.g, B = g.me.B, C = site.C, [X, Z] = C.toWorld(B.x, B.z), c = Math.cos(pitch), s = Math.sin(view), k = Math.cos(view), cam = camera(), y = C.y + EYE.up; if (!cam) return;
-    const tx = X - s * EYE.back * c - k * EYE.side, ty = y + Math.sin(pitch) * EYE.back, tz = Z - k * EYE.back * c + s * EYE.side; camAt ||= [tx, ty, tz]; const e = dt > 0 ? 1 - Math.exp(-dt * 18) : 0; camAt[0] += (tx - camAt[0]) * e; camAt[1] += (ty - camAt[1]) * e; camAt[2] += (tz - camAt[2]) * e;
+    // (Inside the fence always, however little room is behind you: view.mjs.)
+    const b = g.env.box, V = viewIn(B.x, B.z, b.x1, b.z1, C.yawToCourt(view), pitch, far, dt); far = V.back; if (cam.isPerspectiveCamera) { lens ??= cam.fov; const w = 2 * Math.atan(Math.tan((lens * Math.PI) / 360) * V.wide) * (180 / Math.PI); if (Math.abs(cam.fov - w) > 0.01) { cam.fov = w; cam.updateProjectionMatrix(); } }
+    const tx = X - s * V.back * c - k * V.side, ty = y + V.up + Math.sin(pitch) * V.back, tz = Z - k * V.back * c + s * V.side; camAt ||= [tx, ty, tz]; const e = dt > 0 ? 1 - Math.exp(-dt * 18) : 0; camAt[0] += (tx - camAt[0]) * e; camAt[1] += (ty - camAt[1]) * e; camAt[2] += (tz - camAt[2]) * e;
+    const [cx, cz] = C.toCourt(camAt[0], camAt[2]), lx = clamp(cx, b.x0 + 0.15, b.x1 - 0.15), lz = clamp(cz, b.z0 + 0.15, b.z1 - 0.15); if (lx !== cx || lz !== cz) [camAt[0], camAt[2]] = C.toWorld(lx, lz);
     cam.up.set(0, 1, 0); cam.position.set(camAt[0], camAt[1], camAt[2]); cam.lookAt(X + s * 3.2, y + EYE.over, Z + k * 3.2); cam.updateMatrixWorld?.(true);
   }
   //: The walker's bones, after the page's own clip (view.mjs afterPose): true while they are the game's.

@@ -6,6 +6,8 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { J, NJ, PARENT, readMotion } from "../docs/city/hoops/motion.mjs";
+import { TIPS } from "../docs/city/hoops/game.mjs";
+import { viewIn } from "../docs/city/hoops/view.mjs";
 import { ASK_BYTES, HoopsHost, HostBody, SAY, facing, keepOff, readAsk } from "../server/live/hoops-host.mjs";
 import { LiveHoops, courtsOf } from "../server/live/hoops.mjs";
 import { yawToUe } from "../server/live/serve.mjs";
@@ -102,4 +104,32 @@ test("a body told wrongly is refused, and the city goes on", async () => {
   const L = new LiveHoops({ courts: [], log: () => {} });
   for (const bones of [[{ name: "Hips" }], [null], [["Hips", -1]], [["Hips", 5, 0, 0, 0, 1, 0, 0, 100]], [["Hips", -1, 0, 0, 0, "x", 0, 0, 100]]]) assert.equal((await L.body({ name: "x", bones })).ok, false);
   await L.up; L.stop();
+});
+test("nobody comes on or goes off while you are on the court, playing or only standing there; when you have gone they do", () => {
+  for (const play of [false, true]) {
+    const h = host(6); for (let i = 0; i < 30; i += 1) h.frame(readAsk(ask({ x: 30, z: -20 }))); const s = h.sites.get(0), on = { x: 40, z: -25, want: play ? 0 : -1, view: 0 }; h.frame(readAsk(ask(on))); if (play) assert.equal(h.on, s); else { h.cooled = 1e9; }
+    const ids = () => [...s.who.keys()].sort().join(); const was = ids(), people = () => s.g.players.filter((p) => !p.human).length; assert.equal(people(), 6);
+    for (const crowd of [1, 9]) { h.clock = { ...h.clock, crowd }; for (let i = 0; i < 60 * 8; i += 1) h.frame(readAsk(ask({ ...on, dt: 1 / 60 }))); assert.equal(people(), 6, `${crowd} wanted`); assert.equal(ids(), was); assert.ok([...s.who.values()].every((p) => !p.leaving)); }
+    h.cooled = 1e9; h.frame(readAsk(ask({ x: 30, z: -20, leave: true }))); for (let i = 0; i < 60 * 8; i += 1) h.frame(readAsk(ask({ x: 60, z: 0 }))); assert.ok(people() > 6, "they come when you have gone");
+  }
+});
+test("Unreal's own bits: Q shoots, Space jumps, and the tip says what to press", () => {
+  const b = ask({ shoot: true }); b.writeUInt8(b.readUInt8(50) | 32, 50); const A = readAsk(b); assert.ok(A.shoot && A.jump); assert.equal(readAsk(ask({ shoot: true })).jump, false);
+  const h = host(0); h.frame(readAsk(ask({ x: 40, z: -25, want: 0 }))); const p = h.on.g.me; p.own(h.on.g, 3); const out = h.frame(readAsk(ask({ x: 40, z: -25 }))); assert.equal(out[0].readUInt8(40), 1);
+  const cpp = readFileSync(new URL("../unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideHoops.cpp", import.meta.url), "utf8"), said = /Tips\[\] = \{(.*)\};/.exec(cpp)[1].match(/TEXT\("([^"]*)"\)/g).map((t) => t.slice(6, -2).split(/\s{2,}/));
+  assert.deepEqual(said.slice(1).map(([k, t]) => [k.toLowerCase(), t]), TIPS.slice(1).map(([k, t]) => [k.toLowerCase(), t]));
+});
+test("the view stays inside the fence wherever you stand and look, draws in without a jump, and is five metres back where there is room", () => {
+  const hx = 8.7, hz = 9.2; let near = 9;
+  for (let k = 0; k < 4000; k += 1) {
+    const x = (((k * 0.618) % 1) * 2 - 1) * (hx - 0.4), z = (((k * 0.414) % 1) * 2 - 1) * (hz - 0.4), yaw = k * 0.37, pitch = ((k * 0.23) % 1) * 0.75 - 0.05, V = viewIn(x, z, hx, hz, yaw, pitch, 5, 1 / 60), c = Math.cos(pitch) * V.back;
+    const X = x - Math.sin(yaw) * c - Math.cos(yaw) * V.side, Z = z - Math.cos(yaw) * c + Math.sin(yaw) * V.side; near = Math.min(near, hx - Math.abs(X), hz - Math.abs(Z)); assert.ok(V.back >= 0 && V.back <= 5 && V.wide >= 1 && V.wide <= 1.3);
+  }
+  assert.ok(near > 0.2, `${near.toFixed(2)} m from the wire`); assert.deepEqual(viewIn(0, 0, 9, 9, 0, 0.17, 5, 1 / 60), { back: 5, side: 0.45, up: 0, wide: 1 });
+  // Walked slowly backward into the fence and out again: never more than a few centimetres a frame.
+  let was = 5, most = 0; for (let i = 0; i < 900; i += 1) { const z = i < 450 ? (-8.8 * i) / 450 : -8.8 + (8.8 * (i - 450)) / 450, V = viewIn(0, z, hx, hz, 0, 0.17, was, 1 / 60); if (i) most = Math.max(most, Math.abs(V.back - was)); was = V.back; } assert.ok(most < 0.08, `${most}`); assert.ok(was > 4.5);
+});
+test("a moment set up for a picture is that moment: the pass after asking, your shot, the hand in the face, the block", () => {
+  const run = (scene, n, more = () => ({})) => { const h = host(5); h.frame(readAsk(ask({ x: 40, z: -25, want: 0 }))); const g = h.on.g, seen = new Set(); for (let i = 0; i < n; i += 1) { const b = ask({ x: 40, z: -25, view: h.look, ...more(i) }); b.writeUInt8(scene, 54); h.frame(readAsk(b)); if (g.me?.act) seen.add(g.me.act.kind); if (g.ball.how === "pass" && g.ball.to === g.me) seen.add("passed"); if (g.ball.how === "shot" && g.ball.from === g.me) seen.add("shot by you"); } return seen; };
+  assert.ok(run(1, 150, (i) => ({ pass: i > 20 ? 1 : 0 })).has("passed")); assert.ok(run(2, 150, (i) => ({ shoot: i > 10 && i < 45 })).has("shot by you")); assert.ok(run(3, 90).has("face")); assert.ok(run(4, 90).has("contest"));
 });
