@@ -30,4 +30,4 @@ Measured against the list sorted by hand (251 names from Overture): of 113 that 
   - -6:-2: (-1303.0, -395.9) and (-1304.2, -402.6), 10 m of asphalt 54 cm over the parking lot; (-1389.3, -500.3), 0.8 m, asphalt 60 to 68 cm over the terrain
   - -7:-2: (-1657.2, -255.3), 2.5 m, asphalt 73 cm over the plaza
   - -5:-3: (-1048.2, -702.8), 1.7 m, a yard 54 cm over the walk; (-1051.8, -726.6), (-1051.8, -728.9) and (-1051.5, -725.1), about 2.3 m together, a yard 49 cm over the walk
-- One furniture box, 30 cm high, stands 0.95 m past the corner of house 263385339 (-8:-4) at (-1788.3, -829.7), without anything drawn there.
+- One furniture box, 30 cm high, stands 0.95 m past the corner of house 263385339 (-8:-4) at (-1788.3, -829.7), by the outline; not looked at in the game.
