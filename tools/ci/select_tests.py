@@ -58,6 +58,8 @@ def lint_owned(path: str) -> bool:
 RULES = [
     # The people's script and its voices: built from tools/npc-voices into docs/city.
     (["tools/npc-voices/**"], ["tests/npc_script.test.mjs"]),
+    # The captured moves packed for Unreal: takes found, looked at and measured by hand, touching by the test.
+    (["tools/moves/**"], ["tests/test_fight_touch.py"]),
     # The near grass's sheet and the walls' weather and scans, and the sheets that show them.
     (["tools/materials/grass_tufts.py", "docs/textures/grass/**", "docs/grass-sheet.html"], ["tests/test_connector_grass_locomotion.py", "tests/test_unreal_grass.py"]),
     (["tools/materials/wall_weather.py", "docs/textures/walls/**", "docs/building-sandbox.html"], ["tests/wall_relief.test.mjs"]),

@@ -61,7 +61,7 @@ def test_every_lawn_past_the_strands_is_the_strands_green():
     shape, ground = json.loads((ROOT / "tools/unreal/grass_shape.json").read_text()), (ROOT / "tools/unreal/ground_setup.py").read_text()
     part = ground[ground.index("LAWN_BEFORE = "):ground.index("def renewed(")].replace("Path(__file__).resolve().parent", "HERE")
     made = {"re": re, "json": json, "HERE": ROOT / "tools/unreal"}
-    exec(part, made)  # noqa: S102  (the module itself needs Unreal)
+    exec(part, made)
     want = [m * s * shape["in_unreal"] for m, s in zip(shape["lawn_mean"], shape["lawn_share"], strict=True)]
     for name, mean in made["LAWN_MEANS"].items():
         got = [g * m for g, m in zip(made["lawn_gain"](f"MI_M_KerbsideGround7_kx_{name}_lawn"), mean, strict=True)]

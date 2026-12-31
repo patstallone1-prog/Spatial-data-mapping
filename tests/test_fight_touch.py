@@ -39,7 +39,7 @@ def test_the_game_and_the_measure_have_one_rule():
     # Where on a body each blow goes: the joint, inside it, and the way out.
     rows = re.findall(r"\{ M::(\w+), FVector\(([^)]+)\), FVector\(([^)]+)\) \}", CPP)
     assert len(rows) == len(touch.SPOT)
-    for (joint, at, way), (name, want) in zip(rows, touch.SPOT.items()):
+    for (joint, at, way), (name, want) in zip(rows, touch.SPOT.items(), strict=True):
         assert joint == want[0] and [float(v) for v in at.split(",")] == list(want[1]) and [float(v) for v in way.split(",")] == list(want[2]), name
 
 
@@ -47,7 +47,7 @@ def test_the_game_and_the_measure_have_one_rule():
 def test_every_blow_touches_and_none_goes_in():
     import touch
 
-    rows, left, left_for = touch.tried(touch.Book(MOVES), HUMANS)
+    rows, _left, left_for = touch.tried(touch.Book(MOVES), HUMANS)
     landed = [r for r in rows if r[2]["end"] != "dodge"]
     assert len(landed) > 3000
     far = [(round(r[0], 3), r[2]["a"], r[2]["b"], r[3], r[4]) for r in landed if r[0] > 0.06 or r[0] < -0.04]
