@@ -46,6 +46,7 @@ import { LiveTalk, whoIsNear } from "./play-talk.mjs";
 import { onTheirWay } from "../../docs/city/npc-favours.mjs";
 import { temperamentOf } from "../../docs/city/temperament.mjs";
 import { THREE, boxesOf } from "./boxes.mjs";
+import { LiveBikes } from "./bikes.mjs";
 import { OwnCars } from "./own-cars.mjs";
 import { phoneOf, press, routesTo, typed } from "./phone.mjs";
 import { Guide } from "./phone-maps.mjs";
@@ -130,7 +131,7 @@ export class LivePlay {
       return r;
     };
     //: Your own cars at the kerb, and the way you have asked the phone to show.
-    this.cars = new OwnCars(this); this.guide = new Guide(this); this.corner = new CornerMap(this);
+    this.cars = new OwnCars(this); this.bikes = new LiveBikes(this); this.guide = new Guide(this); this.corner = new CornerMap(this);
     this.tiring = new Tiring(R, { send: (...a) => this.send(...a), self: () => this.self() });
     this.choices = new Choices(this); this.legal = new LiveLegal(this);
     this.makePolice(); this.makeScenes(); this.makeCourt(); this.makeTalk(); this.crime = new LiveCrime(this); this.talks = new LiveTalk(this); this.counter = new LiveCounter(this);
@@ -448,6 +449,7 @@ export class LivePlay {
       case "map": return this.corner.act(body);
       case "talk": return this.speakTo(String(body.id));
       case "room": this.room = typeof body.room === "string" && body.room ? body.room : null; return { ok: true };
+      case "bike": case "bike_off": return this.bikes.act(body);
       default: if (/^(shop_|wear$)/.test(body.act)) return this.shopping.act(body); return (await this.asks.act(body)) || (await this.crime.act(body)) || { ok: false, error: "no such act" };
     }
   }
@@ -616,7 +618,7 @@ export class LivePlay {
   //: the law, the crews and your own doings make of them.
   step(dt, ms, tt, people, vehicles) {
     this.tt = tt; this.hour = tt.gameMinute / 60; this.hear(this.live.player);
-    { const P = this.live.player; this.tiring.step(dt, { x: P.x, z: P.z, speed: P.speed, free: !P.driving && !this.hold && !this.riding && !this.place }); }
+    { const P = this.live.player; this.tiring.step(dt, { x: P.x, z: P.z, speed: P.speed, free: !P.driving && !this.hold && !this.riding && !this.bikes.on && !this.place }); }
     this.live.drivers.holds = this.scenes.holds();
     this.entries.clear();
     const list = [], T = performance.now();
@@ -654,14 +656,14 @@ export class LivePlay {
     const pose = this.police.pose;
     this.hold = this.police.locked ? "arrest" : null; this.pose = pose ? GESTURE[pose.kind] || null : null;
     if (this.police.locked && !this.place) this.put(this.at.x, this.at.y, this.at.z, this.at.yaw);
-    this.law(ms); this.fate(); this.choices.step(); this.crime.step(); this.talks.step(Math.min(dt, 0.2)); this.counter.step(); this.asks.step(); this.crime.sound();
+    this.law(ms); this.fate(); this.bikes.step(); this.choices.step(); this.crime.step(); this.talks.step(Math.min(dt, 0.2)); this.counter.step(); this.asks.step(); this.crime.sound();
     if (this.talking && this.now() > this.talking.until) this.talking = null;
     this.bar.frame(T / 1000, dt);
     if (this.courtroom.active) { this.people = this.courtroom.people(); }
     const extra = [...this.crime.robbery.people(), ...this.police.people(), ...this.scenes.people()].map((q) => ({ ...q, extra: true }));
     this.shownPeople = this.courtroom.active ? this.people.map((q) => ({ ...q, extra: true, y: q.at_y })) : [...list, ...extra];
     const units = [...this.police.vehicles(), ...this.scenes.vehicles().map((v) => ({ ...v, siren: v.model === "ambulance" && v.phase === "coming" }))];
-    this.shownVehicles = [...vehicles.filter((v) => !v.hidden && !this.police.hidden(v.id) && !(this.taken?.has(v.id))), ...this.cars.street(), ...units, ...(this.crime.work.van ? [this.crime.work.van] : [])];
+    this.shownVehicles = [...vehicles.filter((v) => !v.hidden && !this.police.hidden(v.id) && !(this.taken?.has(v.id))), ...this.cars.street(), ...this.bikes.street(), ...units, ...(this.crime.work.van ? [this.crime.work.van] : [])];
     this.listen();
     this.boxes = boxesOf(this.group);
   }
@@ -849,7 +851,7 @@ export class LivePlay {
     const hints = m ? m.choices.map(({ id, word }) => ({ id, word })) : this.choices.open ? [] : court ? [{ id: "next", word: "Next" }] : this.phone?.chat && this.phone.buttons.length ? this.phone.buttons : this.talk.hints.length ? (this.crime.work.busyHands() ? [] : this.talk.hints) : [];
     const line = this.talk.line ? { name: this.talk.line.name || "", text: this.talk.line.text, me: Boolean(this.talk.line.me) } : this.talk.ringing ? { name: "Phone", text: this.talk.ringing, me: false } : null;
     return { you: { hold: this.hold, pose: this.pose, swing: this.swung, hidden: this.hidden, inside: court ? "court" : null, out: this.car.out && now - this.car.out < 1500 ? this.car.out : 0, place: this.place && (this.hold || now - this.trust < 6000) ? { ...this.place, x: round(this.place.x), z: round(this.place.z), yaw: round(this.place.yaw, 1000), ...(this.hold && this.police.pose?.kind === "pinned" ? { still: true } : {}) } : null },
-      phone: this.phone && !m ? this.phoneTold() : null, way: m || court ? null : this.guide.told(), map: this.corner.snapshot(), mail: m ? null : this.talks.snapshot(), sold: [...this.talks.sold], shopping: this.shopping.snapshot(),
+      phone: this.phone && !m ? this.phoneTold() : null, way: m || court ? null : this.guide.told(), map: this.corner.snapshot(), bike: this.bikes.snapshot(), mail: m ? null : this.talks.snapshot(), sold: [...this.talks.sold], shopping: this.shopping.snapshot(),
       health: this.self()?.vitals ? Math.round(this.self().vitals.health) : null, tired: this.tiring.shown(), notes: this.notes.filter((q) => now - q.t < NOTE_MS).map(({ n, text, again }) => ({ n, text, ...(again ? { again } : {}) })), line, hints,
       caption: this.caption ? { ...this.caption, ...(this.exhibit ? { exhibit: this.exhibit.title } : {}) } : null, moment: m ? { n: m.n, kind: m.kind, title: m.title, lines: m.lines } : null, choice: m ? null : this.choices.snapshot(), asks: this.asks.snapshot(),
       // (What each officer makes of you, for the script that leads a picture tour. Never on the screen.)

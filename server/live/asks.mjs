@@ -13,7 +13,7 @@
 //   sit   {n, id, x, y, z, yaw, h} | null   where you sit: Unreal puts you there once an ``n``
 //   basket {n, total} | null                 what you carry in a shop and have not paid for
 //
-// Acts: {act: "ask_door", id, building, kind: "home"|"shop", state, x, z}, {act: "ask_car", id}, {act: "ask_clerk"}, {act: "ask_person", id | none: whom you face},
+// Acts: {act: "ask_door", id, building, kind: "home"|"shop", state, x, z}, {act: "ask_car", id}, {act: "ask_bike", id}, {act: "ask_clerk"}, {act: "ask_person", id | none: whom you face},
 // {act: "use", id}, {act: "sit_at", name, x, z} (a seat Unreal found by itself: a bench), {act: "stand"},
 // {act: "home_in", id, door}.
 import { addressOf } from "./phone-parts.mjs";
@@ -46,6 +46,7 @@ export class LiveAsks {
     switch (body.act) {
       case "ask_door": return this.door(body);
       case "ask_car": return this.car(String(body.id));
+      case "ask_bike": return this.bike(String(body.id));
       case "ask_clerk": return this.counter();
       case "ask_person": return this.person(body.id === undefined ? null : String(body.id));
       case "use": return this.use(String(body.id));
@@ -57,16 +58,21 @@ export class LiveAsks {
   }
 
   // ---- a door that is not yours --------------------------------------------------------------------
+  //: A home just opens (home.mjs shutHomes says which do not): only one with valuables is broken into, another player's is
+  //: not gone into at all, and one that has no rooms behind it still has a bell.
   door({ id, building, kind = "home", state = "opens", x, z }) {
     const P = this.play, C = P.crime, pl = this.place(building), at = Number.isFinite(x) ? { x, z } : { x: P.at.x, z: P.at.z }, B = this.R.crime.break_in, shop = kind === "shop", shut = shop && pl ? P.shopping.shutWord(pl) : null;
     if (P.car.active || P.riding || P.hold) return { ok: false, error: "not now" };
     if (C.free(String(id)) || (!shop && String(P.home()?.building ?? "") === String(building))) return C.let({ kind: "door", id: String(id) });
+    const rule = shop ? "break_in" : C.shut()[String(building)] || null;
+    if (rule === "player") { P.notify("Another player lives here. You can only go in while the door is open."); return { ok: false, error: "another player's home" }; }
+    if (!shop && !rule && state === "opens") return C.let({ kind: "door", id: String(id) });
     const known = this.known.get(String(building)), who = known && P.now() - known.t < KNOWN_MS ? known : null, watched = P.people.filter((q) => !q.down && Math.hypot(q.x - at.x, q.z - at.z) < WATCHED_M && !P.sight(q.x, q.z, P.at.x, P.at.z)).length;
     const lines = [shop ? (shut ? `Shut: it ${shut}.` : "It is shut just now.") : pl ? addressOf(pl) || pl.name || null : null, who ? (who.name ? `${first(who.name)} is at home.` : "Nobody came to the door.") : null, watched ? `${watched === 1 ? "Somebody" : `${watched} people`} in the street can see you.` : null];
     const noWay = state === "opens" ? null : state === "shell" ? "Guests and staff only" : "This door does not open";
     return this.ask({ id: "door", title: shop ? `${pl?.name || "This shop"} is shut` : "This is not your home", lines, at, leave: "Leave it",
       options: [shop ? null : { id: "bell", word: "Ring the bell", sub: "See if somebody is at home", run: () => this.bell(pl, { id, building, kind, state, ...at }) },
-        { id: "break", word: "Break in", sub: `A crime. ${B.tries} tries at the lock, then the alarm calls the police`, off: noWay, run: () => C.act({ act: "break_in", kind: "door", id: String(id), name: shop ? "a shop" : "a home", lock: shop ? "shop" : "home", ...at }) }] });
+        !rule ? null : { id: "break", word: "Break in", sub: `A crime. ${B.tries} tries at the lock, then the alarm calls the police`, off: noWay, run: () => C.act({ act: "break_in", kind: "door", id: String(id), building: String(building), name: shop ? "a shop" : "a home", lock: shop ? "shop" : "home", ...at }) }] });
   }
   //: Who lives there and is in just now, by their own day.
   atHome(building) {
@@ -100,6 +106,19 @@ export class LiveAsks {
     const model = this.R.vehicles.models[v.model]?.name || "Car";
     return this.ask({ id: "car", title: "This car is not yours", lines: [`${model}${v.plate ? `, ${v.plate}` : ""}. It is locked.`], at: { x: v.x, z: v.z }, leave: "Leave it",
       options: [{ id: "break", word: "Break in", sub: `A crime. ${B.tries} tries at the lock, then its alarm goes off`, run: open }] });
+  }
+
+  // ---- a bicycle that is not yours ---------------------------------------------------------------
+  bike(id) {
+    const P = this.play, C = P.crime, v = P.bikes.find(id), B = this.R.crime.break_in;
+    if (P.car.active || P.riding || P.hold || P.bikes.on) return { ok: false, error: "not now" };
+    if (P.bikes.has(id)) return C.let({ kind: "cycle", id });   // (the one you came on)
+    if (!v || !v.parked) return { ok: false, error: "that is on its way somewhere" };
+    const take = () => C.act({ act: "break_in", kind: "cycle", id });
+    if (C.free(v.id, v.vehicle?.owner || null)) return take();
+    const locked = P.bikes.locked(id);
+    return this.ask({ id: "bike", title: "This bicycle is not yours", lines: [locked ? "It is locked to the rack." : "Nobody has locked it."], at: { x: v.x, z: v.z }, leave: "Leave it",
+      options: [{ id: "steal", word: locked ? "Break the lock" : "Take it", sub: locked ? `A crime. ${B.tries} tries at the lock` : "A crime, if anybody sees it", run: take }] });
   }
 
   // ---- whoever is at the till ----------------------------------------------------------------------

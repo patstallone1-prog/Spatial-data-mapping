@@ -3,13 +3,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { GROWS, HALF_M } from "../server/live/corner-map.mjs";
+import { CornerMap, GROWS, HALF_M } from "../server/live/corner-map.mjs";
 import { thinned } from "../server/live/way-words.mjs";
 import { SIGHTS, chooseMarks, steady } from "../server/live/landmarks.mjs";
 import { trimmed } from "../server/live/phone-maps.mjs";
 import { phoneOf, press } from "../server/live/phone.mjs";
 import { DEFAULT_CACHE } from "../server/live/district.mjs";
-import { LiveSidecar, playInUnreal } from "../server/live/serve.mjs";
+import { LiveSidecar, mapInUnreal, playInUnreal } from "../server/live/serve.mjs";
 
 const read = (f) => JSON.parse(readFileSync(new URL(`../docs/${f}`, import.meta.url), "utf8"));
 const place = (id, x, z, weight = 1) => ({ id, x, z, weight, name: id });
@@ -118,4 +118,14 @@ test("in the real city: streets are told anew only now and then, further in a ca
   const p = play.self(), id = "car:test"; play.world().registry.held = ((was2) => function held(a) { return [...was2.call(this, a), { id, kind: "vehicle", owner: p.account, custody: "owner", attrs: { model: "sedan", plate: "8ABC123", x: -1650, z: -335 } }]; })(play.world().registry.held);
   go(-1700, -330); assert.ok(map().marks.some((q) => q.id === `car:${id}` && q.mine), JSON.stringify(map().marks));
   s.close?.();
+});
+
+test("the police: only those after you, the officer and not the empty car, and where they look once they have lost you", () => {
+  const A = { most_m: 700, foot_ms: 3.6, car_ms: 14, ring_m: 110 }, S = { on: true, found: true, unseen_s: 0, t: 40, about: { x: 0, z: 0 }, net: { x: 30, z: 10, t: 38, driving: false } };
+  const units = [{ id: "a", phase: "coming", x: 5, z: 6 }, { id: "b", phase: "coming", x: 1, z: 2, officer: { x: 3, z: 4 } }, { id: "c", phase: "leaving", x: 0, z: 0 }, { id: "d", phase: "check", x: 0, z: 0 }, { id: "e", phase: "coming", x: 0, z: 0 }];
+  const D = { chase: S, afterYou: true, units: () => units, vehicles: () => units.filter((u) => u.id !== "e").map((u) => ({ id: u.id })) }, M = new CornerMap({ police: D, R: { law: { senses: { area: A } } } });
+  assert.deepEqual(M.police(), { cops: [{ id: "a", x: 5, z: 6, car: true }, { id: "b", x: 3, z: 4 }] }, "in sight of you: no search");
+  S.unseen_s = 12; S.t = 52; let q = M.police(); assert.equal(q.search.x, 30); assert.ok(Math.abs(q.search.r - (14 * 3.6 + 110)) < 1e-9); S.t = 900; assert.equal(M.police().search.r, 700, "no further than they look");
+  const u = mapInUnreal({ half: 190, marks: [], ...q }); assert.deepEqual(u.cops[0], { id: "a", x: 500, car: true, y: 600 }); assert.equal(u.search.x, 3000);
+  S.on = false; D.afterYou = false; assert.deepEqual(M.police(), {}, "nobody is after you: nothing");
 });

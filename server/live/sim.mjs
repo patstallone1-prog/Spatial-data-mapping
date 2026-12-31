@@ -25,6 +25,7 @@ import { buildLines, busesAt, prepareBusTracks } from "../../docs/city/transit.m
 import { VEHICLE_DIMS, bodyOf, paintOf } from "../../docs/city/vehicles.mjs";
 import { Watch } from "../../docs/city/watch.mjs";
 import { REGION, ROOT } from "./district.mjs";
+import { racksOf, stood } from "./bikes.mjs";
 import { SolidStreet } from "./solid-street.mjs";
 import { Knots } from "./knots.mjs";
 import { into, intoBoxes, outline } from "../../docs/city/way-through.mjs";
@@ -140,6 +141,7 @@ export class LiveCity {
     city.through = R.density?.through_driven ?? 0.3;
     this.city = city;
     if (ground) { city.setKerbside(ground); city.setLots(ground.stalls); }
+    if (ground) { const racks = racksOf(this, ground, optionalJson("docs/bike-racks.json")?.racks || []); const { racks: free, standing } = stood(racks); this.standing = standing; city.setRacks(free); log(`live city: ${racks.length} bicycle racks as drawn, ${standing.length} bicycles at them`); }
     const n = streets.closeThroughBuildings?.((x, z) => Boolean(city.footprintAt(x, z))) || 0;
     // The visitors' cars and the commuters (view.mjs: so many to a place by how busy it is).
     const [lon, lat] = this.F.toLonLat(this.player.x, this.player.z);
