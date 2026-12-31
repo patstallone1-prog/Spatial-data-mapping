@@ -84,6 +84,12 @@ The figures compare like with like: the step was 5 all through, at both places. 
 the fault also cost the fine bounced light (from step 4 on the coarse one) and more than half of the pixels wherever it stood.
 "The graphics 61 to 70 ms" of the tour line was mostly waiting, not work: believe `gpu` in the lines of single frames.
 
+### A black patch on a wall after a jump
+
+What comes with a jump (start, a click on the map) is in the map by its coarsest shape, and with the setting above it stayed so: a wall 40 m off at the
+Moscone playground stood black after 7 s and still after 60. One `r.AOGlobalDistanceFieldForceUpdateOnce 1` and it was nearly gone 6 s later, at 42 frames
+a second with no measured frame over 51 ms. `KerbsideLookAhead` now does that 3, 10 and 30 s after a jump and 2 s after everything is in, not oftener.
+
 ## Tests of one corner load one corner (Unreal)
 
 The owner, 30 December 2026: fewer and larger tests, and tests that load only the part of the city they need.
