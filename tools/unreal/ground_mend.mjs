@@ -2,7 +2,7 @@
 // A finished export's ground and wire fences put right without the page (docs/202-ground.md), by the rules the page has now:
 //
 //   node tools/unreal/ground_mend.mjs <export> <out dir> --name ground1230a [--mouths lot-mouths.json] [--holes fence-holes.json] [--floors floors-over-the-line.json]
-//        [--houses docs/sf-corridor-3d.json] [--only fences,paving,mouths,lots,lawns,rooms,under,climb,cabinets] [--beside neighbour.glb,...] [tiles, as -3:0 ...]
+//        [--houses docs/sf-corridor-3d.json] [--only fences,paving,mouths,lots,lawns,rooms,under,climb,cabinets,gaps] [--beside neighbour.glb,...] [tiles, as -3:0 ...]
 //
 // mouths  the kerb and the walk let down where a car park's way out crosses them (kerbsideLotMouths in the page), and the
 //         crossing pads that lay there taken up;
@@ -13,7 +13,8 @@
 //         bent net, and the leftover holes closed (kerbsideFenceGaps in the page).
 // rooms   ground that lies over a room's floor, taken out;
 // under   soft ground put 6 cm below what is laid on it: grass came up through play surfaces, courts and paths;
-// climb   a car park's sheet let down where it climbed up a wall;   cabinets  those as high as the houses beside them pressed down.
+// climb   a car park's sheet let down where it climbed up a wall;   cabinets  those as high as the houses beside them pressed down;
+// gaps    the walk's own faces joined where they did not meet and one saw the dark below (walk_gaps.mjs).
 // The manifest is written with ``name``; tools/unreal/patch_tiles.py takes MENDED from it.
 import { constants, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -21,6 +22,7 @@ import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { NET, gapPosts, stations, straightPieces } from "../../docs/fence-net.mjs";
 import { readTile, writeTile } from "./recut_squares.mjs";
+import { closeGaps } from "./walk_gaps.mjs";
 
 const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 //: The surfaces a mended square brings in anew.
@@ -653,6 +655,7 @@ export function mendTile(file, { mouths = [], holes = [], inHouse = () => false,
     for (const p of parts) if (plain(p) === "plaza" && p.soup.T.length && low[0].T.length && cutUnder(p.soup, low, RULES.climb_most_m + 0.5, (x, z) => lot.top(x, z, -1e3, 1e3) !== null) > 1e-4) touched.add(p);
   }
   if (does("under")) { const laid = parts.filter((p) => LAID.test(plain(p)) && p.soup.T.length).map((p) => p.soup); stats.under_m2 = {}; for (const p of parts) if (SOFT.test(plain(p)) && p.soup.T.length) { const a = cutUnder(p.soup, laid); if (a > 1e-4) { stats.under_m2[plain(p)] = +((stats.under_m2[plain(p)] || 0) + a).toFixed(1); touched.add(p); } } }
+  if (does("gaps")) { const walks = parts.filter((p) => plain(p) === "walk" && p.soup.T.length); if (walks.length) { const g = closeGaps(walks.map((p) => p.soup)); if (g.joints || g.closed_m) { stats.gaps = g; for (const p of walks) touched.add(p); } } }
   const surfaces = {};
   // (A face with no area, left where two cuts met: a cleaning step in the import would count it as a fault.)
   for (const p of touched) p.soup.T = p.soup.T.filter((t) => { const [a, b, c] = t.map((i) => place(p.soup, i)), u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]; return hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) > 2e-9; });
