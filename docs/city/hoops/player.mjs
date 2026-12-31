@@ -261,7 +261,7 @@ export class Player {
     if (this.busy) return { act: null, why: "busy" };
     const D = choosePass(this.seen(g), to && { x: to.x, z: to.z }, g.against(this).map((o) => o.seen(g))); if (!D.act) return D;
     const clip = D.act === "overhead" ? "overhead_a" : "pass_a";
-    this.wait({ kind: "pass", ball: true, late: 1.1, stop: D.d < 0, ready: () => { const b = Math.atan2(to.x - this.x, to.z - this.z); this.want.face = b; return g.ball.how === "hand" && Math.abs(wrap(b - this.yaw)) < 1.05; }, go: () => {
+    this.wait({ kind: "pass", to, ball: true, late: 1.1, stop: D.d < 0, ready: () => { const b = Math.atan2(to.x - this.x, to.z - this.z); this.want.face = b; return g.ball.how === "hand" && Math.abs(wrap(b - this.yaw)) < 1.05; }, go: () => {
       const c = this.M.byName.get(clip + (this.hand === 2 ? "~m" : "")), key = c.rel, b = Math.atan2(to.x - this.x, to.z - this.z), e = clip === "pass_a" ? 0 : 5, rate = clip === "pass_a" ? 1 : 1.2;
       this.start("pass", c, e, key, { rate, until: key + 9, soon: key + 5, pass: { to, kind: D.act } }); const st = this.B.rootAhead(key - e); this.act.F = { x: st.x + this.vx * 0.12, z: st.z + this.vz * 0.12, yaw: b - c.aim };
     } });

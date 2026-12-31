@@ -105,7 +105,8 @@ export class Game {
   }
   // ---- the player at the keys ---------------------------------------------------------------------------
   //: ``input``: {x, z (the way the keys ask, court frame, up to 1), aim (the way the view looks, court yaw),
-  //: sprint, shoot (held), pass, fake, change (true on the frame each is pressed)}.
+  //: sprint, shoot (held: Q), jump (held: Space), pass, fake, change (true on the frame each is pressed)}. With the ball in
+  //: hand the jump is a shot too, so either key shoots; without it Q does nothing until they have it.
   play(p, I) {
     const own = p.has(this), s = hyp(I.x, I.z), top = I.sprint ? 6.6 : own ? 3.1 : 3.6, h = this.hoopOf(p), w = p.want;
     w.x = I.x * top; w.z = I.z * top; w.sprint = Boolean(I.sprint); const go = Math.atan2(I.x, I.z), foe = this.ball.by && this.ball.by.team !== p.team ? this.ball.by : null;
@@ -114,21 +115,29 @@ export class Game {
     const b = Math.atan2(h.x - p.x, h.z - p.z), a = wrap(I.aim - b), far = rimDist(h, p.x, p.z), side = assist(a, far);
     // (Standing, a ball coming loose near them is what they turn to.)
     const q = this.ball.b.p; if (!own && !this.ball.by && s < 0.3 && !p.pend && hyp(q[0] - p.x, q[2] - p.z) < 3.2) w.face = Math.atan2(q[0] - p.x, q[2] - p.z);
+    const was = this.was, shoot = own && Boolean(I.shoot || I.jump);
     if (own) {
-      // (Space is kept while it is held: pressed in the middle of a catch, or from behind the board, the shot goes as soon as it can.)
-      if (I.shoot && !this.was.shoot) this.wants = true; if (!I.shoot || p.shot?.gone) this.wants = false;
+      // (Kept while it is held: pressed before the ball came, in the middle of a catch, or from behind the board, the shot goes
+      // as soon as it can. The jump that won a rebound is not a shot: Space has to be pressed again.)
+      if ((I.shoot && !(was.shoot && was.own)) || (I.jump && !was.jump)) this.wants = true; if (!shoot || p.shot?.gone) this.wants = false;
       if (this.wants && !p.busy) { const D = p.shoot(this, { side: Math.abs(a) < 1 && far < 5.2 && s > 0.3 ? 0 : side }); this.why = D.act ? null : D.why; }
       if (I.pass && p.pend?.kind !== "shot") { const m = this.target(p, I.aim); if (m) p.pass(this, m); }
       if (I.fake) p.fake(this);
       if (I.change) p.change(this);
     } else {
-      this.wants = false; if (I.shoot && !this.was.shoot) { if (p.act?.get && !p.act.done) { p.act = null; p.snatch = 0; } p.jump(this); }   // (waiting under it no longer: up for it)
+      this.wants = false; if (I.jump && !was.jump) { if (p.act?.get && !p.act.done) { p.act = null; p.snatch = 0; } p.jump(this); }   // (waiting under it no longer: up for it)
       if (I.change) p.swipe(this);
-      if (I.pass) { p.calls = this.t; p.gesture("call_a"); }
+      if (I.pass) this.call(p);
       this.fetch(p, false);
     }
-    if (!I.shoot && (this.was.shoot || p.intent)) p.letGo(this);
-    this.was = { shoot: I.shoot };
+    if (!shoot && (was.go || p.intent)) p.letGo(this);
+    this.was = { shoot: Boolean(I.shoot), jump: Boolean(I.jump), own, go: shoot };
+  }
+  //: Asked for by ``p``: whoever of their side has the ball gives it to them (brain.mjs asked), as soon as it can be thrown.
+  //: (It was only a little more likely before: asked or not, one time in four within three seconds.)
+  call(p) {
+    p.calls = this.t; const by = this.ball.by; if (!by || by === p || by.team !== p.team) return false;
+    by.asked = { p, t: this.t }; p.gesture("call_a"); return true;
   }
   //: Who a pass would go to: the team mate nearest the way they look.
   target(p, aim) { let best = null, c = 1.25; for (const m of this.mates(p)) { const d = hyp(m.x - p.x, m.z - p.z), a = Math.abs(wrap(Math.atan2(m.x - p.x, m.z - p.z) - aim)); if (d > 1 && a + d * 0.01 < c) { c = a + d * 0.01; best = m; } } return best; }
@@ -143,7 +152,8 @@ export class Game {
   // ---- getting to a ball nobody has ----------------------------------------------------------------------
   //: Take it if a captured move, or a hand, gets there from here; else (``go``) run to where it can be met.
   fetch(p, go = true, sure = true) {
-    const b = this.ball; if (b.by || p.busy || p.snatch || (b.from === p && this.t - b.t < 0.45)) return false;
+    const b = this.ball; if (b.how === "pass" && b.to === p && p.act?.kind === "gesture") p.end(this);   // (an arm up for it comes down to take it)
+    if (b.by || p.busy || p.snatch || (b.from === p && this.t - b.t < 0.45)) return false;
     if (b.how === "shot" && b.b.p[1] > 2.9 && b.b.v[1] > 0) { if (go) this.under(p); return false; }
     if ((p.tried ?? -1) < this.t && sure) {
       p.tried = this.t + 0.07; const q = b.b.p, near = hyp(q[0] - p.x, q[2] - p.z) < 5 + hyp(b.b.v[0], b.b.v[2]) * 0.6;
@@ -163,7 +173,7 @@ export class Game {
   }
   // ---- a moment -----------------------------------------------------------------------------------------
   step(dt, input = null) {
-    this.was ||= { shoot: false }; let left = Math.min(0.1, dt); let I = input;
+    this.was ||= { shoot: false, jump: false, own: false, go: false }; let left = Math.min(0.1, dt); let I = input;
     while (left > 1e-5) { const d = Math.min(1 / 45, left); this.tick(d, I); left -= d; if (I) I = { ...I, pass: false, fake: false, change: false }; }
     const p = this.me; if (p && input) { this.line = this.guess(p, input.aim); const S = p.shot; this.meter = S && p.intent !== undefined ? { at: S.gone ? S.let : S.at || 0, bar: S.bar, gone: S.gone, col: barColour(S.bar, S.gone ? S.let : S.at || 0), hard: S.hard } : p.pend?.kind === "shot" ? { at: 0, bar: null, wait: true } : null; }
     else { this.line = this.meter = null; }
