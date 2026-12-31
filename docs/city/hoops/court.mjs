@@ -8,6 +8,10 @@ import { RIM_R, RIM_Y } from "./ball.mjs";
 export const BOARD_FROM_END = 1.2, RIM_FROM_BOARD = 0.4, ARC_R = 6.75, CORNER_IN = 0.9, FT_FROM_END = 5.79;
 export const isHoops = (s) => /^basketball/.test(s || "");
 
+//: How far out the three-point line is (m): the real 6.75 where there is room for it, nearer on a small court. The line that is
+//: painted is this one (module 17 markCourt, KerbsideHoops.cpp): what is counted and cleared is what one sees. A single basket
+//: on bare ground has no line on the page; there it is this distance all the same.
+export const arcOf = (l, w, ends) => Math.min(ARC_R, w / 2 - 0.35, l / ends - 2.2);
 export function makeCourt(c) {
   const ends = c.s === "basketball" ? [-1, 1] : [-1], L = c.l, W = c.w;
   const hoops = ends.map((dir) => {
@@ -19,9 +23,9 @@ export function makeCourt(c) {
   // The pad runs past the lines; the fence stands on its edge.
   const run = c.run ?? 1.7;
   const cs = Math.cos(c.a || 0), sn = Math.sin(c.a || 0);
-  const C = { ...c, l: L, w: W, hoops, full: ends.length === 2, y: c.y || 0,
+  const C = { ...c, l: L, w: W, hoops, lined: c.s !== "basketball_hoop", full: ends.length === 2, y: c.y || 0,
     box: { x0: -L / 2 - run, x1: L / 2 + run, z0: -W / 2 - run, z1: W / 2 + run, h: 3.05 },
-    arc: Math.min(ARC_R, W / 2 - 0.35, L / ends.length - 2.2),
+    arc: arcOf(L, W, ends.length),
     toWorld: (x, z) => [C.x + cs * x + sn * z, C.z - sn * x + cs * z],
     toCourt: (X, Z) => [cs * (X - C.x) - sn * (Z - C.z), sn * (X - C.x) + cs * (Z - C.z)],
     yawToWorld: (y) => y + (c.a || 0), yawToCourt: (y) => y - (c.a || 0) };

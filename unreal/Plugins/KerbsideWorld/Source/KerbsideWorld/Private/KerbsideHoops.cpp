@@ -785,7 +785,7 @@ void AKerbsideHoops::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const
     Said(bBall ? TEXT("WASD move    Q shoot    E pass    X change hands    F fake    SHIFT sprint    ESC leave")
                : TEXT("WASD move    SPACE jump, block, rebound    X steal    E ask for the ball    SHIFT sprint    ESC leave"), W * .5f, H - 56.f * S, .9f, FLinearColor(.9f, .9f, .9f), .5f);
     // What one key would do just now, large (hoops/game.mjs TIPS): the owner played a whole game without finding how to shoot.
-    static const TCHAR* const Tips[] = { TEXT(""), TEXT("Q    hold to shoot, let go in the green"), TEXT("E    ask for the ball"), TEXT("X    steal"), TEXT("SPACE    jump and block"), TEXT("SPACE    jump for the rebound") };
+    static const TCHAR* const Tips[] = { TEXT(""), TEXT("Q    hold to shoot, let go in the green"), TEXT("E    ask for the ball"), TEXT("X    steal"), TEXT("SPACE    jump and block"), TEXT("SPACE    jump for the rebound"), TEXT("BACK    take it behind the three-point line, then shoot") };
     if (Told.Tip > 0 && Told.Tip < UE_ARRAY_COUNT(Tips))
     {
         // (The key in a yellow box, then what it does: at the size of the row of keys nobody saw it.)

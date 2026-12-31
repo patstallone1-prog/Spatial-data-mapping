@@ -143,8 +143,29 @@ residents' day no longer sends them to basketball courts (`people.mjs`, `routine
 
 Each has their own shooting, handling, passing, defending, speed and jump, from the same seed.
 
-With 1 they shoot around; with 2, 3 or 4 it is one basket; from 5 the sides are as even as they can be, and
-an odd one out makes it 3 on 2. You join the short side. When nobody is playing, the ball lies by the side
+With 1 they shoot around; with 2 to 6, you included, it is half a court: everybody at one basket. From 7 it is the
+whole court. The sides are as even as they can be, and an odd one out makes it 3 on 2. You join the short side.
+
+**Half a court** (`game.mjs halfAt`; the owner, 2026-12-31). By yourself the basket is the one you are nearer to. It was
+always the first one before: from 4 m under the other, a shot flew 17 m down the court. A game being played keeps its basket.
+
+**Taken back** (`mustClear`, `clearing`). At one basket the ball has to go back behind the three-point line after every
+change of sides (a steal, a rebound off the others' shot, the ball after their basket) before anybody of that side can shoot.
+It is cleared as soon as one of them has it behind the line, carried there or passed there. A side's own rebound need not go
+back. Q does nothing until then, no line to the rim is drawn, and over the keys it says so. The others did this already
+(and gave it up after five seconds); you were never held to it. They now also throw it to a team mate who stands out there, and
+those without the ball wait behind the line. With the dribble used up and nobody to give it to, you may dribble again.
+
+The line is 6.75 m from the basket, nearer on a small court (`court.mjs arcOf`: at least 0.35 m inside the sidelines and 2.2 m
+off the far end). A single basket on bare ground has no line on the page; there it is that same distance, and the
+screen says how many metres. The page painted 6.75 m on every court whatever its size, up to 2.4 m further out than what
+counted; it paints the counted one now, as Unreal did.
+
+| 2 to 6 playing by themselves, ten games of 90 s | |
+|---|---|
+| Changes of sides, shots | 92, 85 |
+| Shots before the ball was taken back | 0 |
+| Until it was taken back | 2.2 s, nine in ten within 3.3 s | When nobody is playing, the ball lies by the side
 of the court. Walk to it and you pick it up. Walk off and it rolls back toward the middle.
 
 ## 8. In the city

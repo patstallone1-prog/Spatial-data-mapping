@@ -142,7 +142,7 @@ export class HoopsHost {
     const mate = g.mates(me)[0], foe = g.against(me)[0], h = g.hoopOf(foe || me), at = h.x - h.dir * 4.6, who = n === 1 ? mate : n === 2 ? me : foe; if (!who) return false;
     let k = 0; for (const p of g.players) if (p !== me && p !== who) put(p, at - h.dir * 4, -3 + 2 * k++, 0); this.jumpAt = n === 4 ? who : null; const a = Math.atan2(h.x - at, h.z);
     if (n === 1) { put(me, at, 2.4, Math.PI / 2 * h.dir); put(who, at - h.dir * 2, -2, 0); } else { put(who, at, 0, a); if (n > 2) put(me, at + h.dir * 1.1, 0, a + Math.PI); }
-    if (g.ball.by) g.ball.by = null; g.ball.b.p = [who.x + Math.sin(who.yaw) * 0.3, 1, who.z + Math.cos(who.yaw) * 0.3]; who.own(g, 3); g.poss = who.team; who.used = n > 2; if (n > 2) who.shoot(g, { slip: 0 }); return true;
+    if (g.ball.by) g.ball.by = null; g.ball.b.p = [who.x + Math.sin(who.yaw) * 0.3, 1, who.z + Math.cos(who.yaw) * 0.3]; who.own(g, 3); g.poss = who.team; g.clear = false; who.used = n > 2; if (n > 2) who.shoot(g, { slip: 0 }); return true;
   }
   //: How things stand, and what is on your screen while you play.
   hello(A, near) {
