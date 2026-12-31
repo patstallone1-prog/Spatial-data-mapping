@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { CITY_TILES, cutAtCityEdge as cut, edgeHouses } from "../tools/unreal/city_edge.mjs";
+import { CITY_TILES, LATER_TILES, cutAtCityEdge as cut, edgeHouses } from "../tools/unreal/city_edge.mjs";
 
 const S = 250, cityOf = new Set(["0:0", "1:0"]);
 const area = (d, n) => { let a = 0; for (let t = 0; t < d.length; t += 3 * n) a += Math.abs((d[t + n] - d[t]) * (d[t + 2 * n + 2] - d[t + 2]) - (d[t + 2 * n] - d[t]) * (d[t + n + 2] - d[t + 2])) / 2; return a; };
@@ -54,4 +54,20 @@ test("a house over the outer line is whole in the square that has most of it, an
   assert.equal(of(105, 105), null, "a house within needs no rule");
   assert.equal(of(310, 105), null, "nor has the city one outside it");
   assert.equal(of(255, 254), "0:0", "over a corner: the one with most of it");
+});
+
+test("a square that came later meets the old ones at a straight line, stops straight itself, and leaves them the houses on the line", () => {
+  const old = new Set(["0:0"]), later = new Set(["1:0", "2:0"]), at = (t) => cut((i) => t[i], 0, 3, S, old, null, later);
+  const over = (...p) => at(p.map(([x, z]) => [x, 0, z]));
+  assert.equal(over([240, 100], [262, 100], [240, 110]).pieces.length, 9, "between an old one and a later one");
+  assert.equal(over([490, 100], [512, 100], [490, 110]), null, "between two that came later");
+  assert.ok(over([740, 100], [762, 100], [740, 110]), "at the outer line of a later one");
+  assert.equal(over([990, 100], [1012, 100], [990, 110]), null, "outside altogether");
+  const box = (x, z, w) => [[x, z], [x + w, z], [x + w, z + 10], [x, z + 10]];
+  const owner = edgeHouses([box(247, 50, 20), box(740, 50, 15), box(497, 50, 8)], S, old, later);
+  assert.equal(owner(262, 55), "0:0", "most of it in the later square, but the old one has built it"); assert.equal(owner(752, 55), "2:0"); assert.equal(owner(500, 55), null, "between two later ones by its middles, as within the city");
+});
+
+test("the squares that came later are none of the first ones, and touch the city", () => {
+  for (const t of LATER_TILES) { const [x, z] = t.split(":").map(Number); assert.ok(!CITY_TILES.has(t)); assert.ok([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([i, j]) => CITY_TILES.has(`${x + i}:${z + j}`) || LATER_TILES.has(`${x + i}:${z + j}`))); }
 });
