@@ -948,6 +948,8 @@ void UKerbsideMoves::EndScene()
     APlayerController* PC = GetWorld()->GetFirstPlayerController();
     AActor* You = PC ? PC->GetPawn() : nullptr;
     if (PC && You && Scene.Camera.IsValid()) PC->SetViewTarget(You);
+    // (Broken off in the middle: the city is not kept waiting for the rest of it.)
+    if (AKerbsidePlay* Play = Scene.Step < 3 ? AKerbsidePlay::In(GetWorld()) : nullptr) Play->Act(TEXT("scene"), TEXT("\"on\":false"));
     if (Scene.Camera.IsValid()) Scene.Camera->Destroy();
     Stop(You, .1f); Stop(BodyOf(Scene.Officer), .25f);
     Scene = FScene();
