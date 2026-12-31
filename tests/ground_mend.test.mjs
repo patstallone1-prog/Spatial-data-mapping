@@ -123,3 +123,9 @@ test("no sod stands on what is laid, nor where its lawn went down", () => {
   const sod = (i, j, y) => { const b = Buffer.alloc(16); b.writeInt16LE(i, 0); b.writeInt16LE(j, 2); b.writeFloatLE(y, 4); return b; }, was = world([["park", sheet(0, 0, 10, 10, 0.1)]]), now = world([["park", sheet(0, 0, 10, 4, 0.1)], ["park", sheet(0, 4, 10, 6, 0)], ["walk", sheet(0, 4.5, 10, 6, 0.06)], ["park", sheet(0, 6, 10, 10, 0.1)]]);
   const left = sodsLeft(Buffer.concat([sod(3, 3, 0.1), sod(3, 8, 0.1), sod(3, 10, 0.1), sod(3, 15, 0.1)]), was, now); assert.deepEqual([0, 1].map((k) => left.readInt16LE(k * 16 + 2)), [3, 15]); assert.equal(left.length, 32);
 });
+test("where the driveway goes on under the walk, the way in comes down to it behind the walk as well", () => {
+  // The school at Marina: the drive rises 6 cm in the first half metre, then slowly; the walk lies 13 cm over it all the way.
+  const drive = (z) => 0.06 + Math.min(z, 0.6) * 0.1 + Math.max(0, z - 0.6) * 0.025, top = (x, z) => (z < 0 || z > 4 ? [drive(Math.max(0, z)), "road"] : [drive(z) + 0.13, "walk"]), m = { x: 0, z: 0, ox: 0, oz: 1, w: 5, depth: 4 }, ramp = { ...m, ...rampOf(m, top, () => 0.06, () => -0.3, (x, z) => (z > 0 ? drive(z) + 0.02 : null)) };
+  const s = sheet(-6, 0, 6, 4, 0); for (const r of s.V) r[1] = drive(r[2]) + 0.13; letDown(s, [ramp], () => 0, 0, (x, z) => drive(z) + 0.02); const rows = s.V.filter(([x]) => Math.abs(x) < 0.3).sort((a, b) => a[2] - b[2]); assert.ok(rows[0][1] < 0.09, `${rows[0][1]}`);
+  for (const [, y, z] of rows) assert.ok(y - drive(z) > 0.015 && y - drive(z) < 0.045, `${z}: ${(y - drive(z)).toFixed(3)} over the drive`);
+});

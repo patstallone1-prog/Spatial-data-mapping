@@ -105,6 +105,19 @@ In two finished squares (gm1231u brings -5:-2, the new export v3c brings -5:-4):
 The asphalt at the Safeway goes on into -5:-3, up to 0.4 m higher there until that square's own patch (gm1231v) is in the map; it belongs with v3c.
 `line_heights.mjs <tile> <neighbour> z -750` says whether two squares meet.
 
+**A way in that ended in an edge at the fence** (Marina Middle School, page -1352,-554). The kerb was down (2.5 to 3 cm over the street for 4 m), but where the driveway goes on
+under the walk the ramp ran steeply up and the walk stayed 11 to 14 cm over the drive behind it. `rampOf` now takes the lowest line without a dip over what lies under the walk, for each
+eighth of the width, and ends at the height behind the walk: 4 to 5 cm are left. gm1231w brings it for the school. `mouth_heights.mjs <folder> lot-mouths.json` measures every way out.
+
+**Gaps in the walk through which the dark shows** (seen on the steep street at page -882,380 in -4:1). They are in the export, the same before and after the mending. The walk's top is
+made of pieces that do not share their corners: a long edge without corners lies against one whose corners follow the slope (up to 3 cm between them over 2 m), the strip along
+the houses has corners every 1.04 m and its neighbour every 0.83 m with 2 cm between them, and here and there a piece lies on the walk with its rim 4 to 10 cm up. `walk_gaps.mjs`
+counts them (an open edge with walk again within 12 cm, more than 1 cm away or lower) and closes them, `--only gaps` in `ground_mend.mjs`: a rim comes down onto what it lies on,
+corners within 3 cm are drawn together, an edge takes the corners of its neighbour, and what is still open gets a narrow face of the walk itself under it. In -4:1 505 m become 17,
+with a fifth more faces in the walk. Faces that touch a square's line are frozen (`line_same.mjs` proves it), so between two squares nothing is joined yet,
+and the page still makes the gaps. Over all 41 squares 16,250 m were counted; about 700 m stay, about 300 m of them wider or higher than 3 cm, in pieces under 0.7 m. A patch of the walk alone is cut WITHOUT
+`--within`: the walk's faces that lap a few centimetres over the line belong to it, and slits open where they are dropped. In the game (-4:1) the slivers and the dotted row are gone; one sliver of 20 cm is left.
+
 **A house on the line of two squares** goes whole to the older one. The Safeway belongs to -5:-4, whose export did not know -5:-3 yet, so its southern half was
 in neither. `house_faces.mjs <export>` finds such houses: rooms or a door, but no wall along a fifth of the outline or no roof over half of it.
 

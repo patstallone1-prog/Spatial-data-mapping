@@ -2,7 +2,7 @@
 // A finished export's ground and wire fences put right without the page (docs/202-ground.md), by the rules the page has now:
 //
 //   node tools/unreal/ground_mend.mjs <export> <out dir> --name ground1230a [--mouths lot-mouths.json] [--holes fence-holes.json] [--floors floors-over-the-line.json]
-//        [--houses docs/sf-corridor-3d.json] [--only fences,paving,mouths,lots,lawns,rooms,under,climb,cabinets] [--beside neighbour.glb,...] [tiles, as -3:0 ...]
+//        [--houses docs/sf-corridor-3d.json] [--only fences,paving,mouths,lots,lawns,rooms,under,climb,cabinets,gaps] [--beside neighbour.glb,...] [tiles, as -3:0 ...]
 //
 // mouths  the kerb and the walk let down where a car park's way out crosses them (kerbsideLotMouths in the page), and the
 //         crossing pads that lay there taken up;
@@ -13,7 +13,8 @@
 //         bent net, and the leftover holes closed (kerbsideFenceGaps in the page).
 // rooms   ground that lies over a room's floor, taken out;
 // under   soft ground put 6 cm below what is laid on it: grass came up through play surfaces, courts and paths;
-// climb   a car park's sheet let down where it climbed up a wall;   cabinets  those as high as the houses beside them pressed down.
+// climb   a car park's sheet let down where it climbed up a wall;   cabinets  those as high as the houses beside them pressed down;
+// gaps    the walk's own faces joined where they did not meet and one saw the dark below (walk_gaps.mjs).
 // The manifest is written with ``name``; tools/unreal/patch_tiles.py takes MENDED from it.
 import { constants, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -21,6 +22,7 @@ import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { NET, gapPosts, stations, straightPieces } from "../../docs/fence-net.mjs";
 import { readTile, writeTile } from "./recut_squares.mjs";
+import { closeGaps } from "./walk_gaps.mjs";
 
 const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 //: The surfaces a mended square brings in anew.
@@ -142,9 +144,18 @@ export function rampOf(m, topAt, streetAt, groundAt, laidAt) {
   // (And on to where the walk really ends: it stopped short of that, with a lip across the way out.)
   let depth = m.depth; for (let u = m.depth; u < m.depth + 3; u += 0.1) { const t = topAt(...p(0, u)); if (!t || !/^(walk|kerb|tactile)/.test(t[1])) break; depth = u + 0.1; }
   const half = m.w / 2 + 0.9, n = 8, base = Array.from({ length: n + 1 }, (_, i) => streetAt(...p(-half + 2 * half * i / n, front - 0.3))); if (base.some((b) => b === null)) return { front, depth, low: null };
-  const from = (v) => { const f = max(0, min(n - 1e-6, (v + half) / (2 * half) * n)), i = floor(f); return base[i] + (base[i + 1] - base[i]) * (f - i); }; let slope = -0.1;
-  for (let u = front + 0.6; u <= depth; u += 0.3) for (let v = -m.w / 2; v <= m.w / 2; v += m.w / 8) { const q = p(v, u), g = groundAt(...q), l = laidAt(...q), h = max(g === null ? -Infinity : g + R.gutter_m, l === null ? -Infinity : l - R.mouth_over_m); if (h > -1e3) slope = max(slope, (h - from(v)) / (u - front)); }
-  slope = min(slope, 0.12); return { front, depth, slope, low: (v, u) => from(v) + 0.002 + R.mouth_over_m * max(0, min(1, (u - front) / 0.3)) + slope * max(0, u - front) };
+  const from = (v) => { const f = max(0, min(n - 1e-6, (v + half) / (2 * half) * n)), i = floor(f); return base[i] + (base[i + 1] - base[i]) * (f - i); };
+  // The lowest line without a dip over all that lies under the walk, from the street to the height behind the walk. (One slope for the whole depth, the steepest to any of it, ran over
+  // the walk itself where a driveway goes on under it: the way in then ended in an edge of a hand's height at the fence.)
+  // Each eighth of the width has its own line, for a drive that leans.
+  const long = depth - front, lineAt = (v) => {
+    const line = [[0, 0]], add = (u, h) => { if (h > -1e3) line.push([u - front, max(-0.1 * (u - front), min(0.12 * (u - front), h - from(v)))]); };
+    for (let u = front + 0.6; u <= depth; u += 0.3) { const q = p(v, u), g = groundAt(...q), l = laidAt(...q); add(u, max(g === null ? -Infinity : g + R.gutter_m, l === null ? -Infinity : l - R.mouth_over_m)); }
+    const t = topAt(...p(v, depth + 0.3)); if (t && !/^(walk|kerb|tactile)/.test(t[1])) add(depth, t[0]);
+    const hull = []; for (const q of line.sort((a, b) => a[0] - b[0] || a[1] - b[1])) { while (hull.length > 1) { const [a, b] = hull.slice(-2); if ((b[1] - a[1]) * (q[0] - a[0]) <= (q[1] - a[1]) * (b[0] - a[0])) hull.pop(); else break; } if (hull.length === 1 && q[0] <= hull[0][0]) continue; hull.push(q); }
+    return (d) => { if (hull.length < 2) return -0.1 * d; let i = 1; while (i < hull.length - 1 && hull[i][0] < d) i += 1; const [a, b] = [hull[i - 1], hull[i]]; return a[1] + (b[1] - a[1]) * (d - a[0]) / (b[0] - a[0]); };
+  }, lines = Array.from({ length: 9 }, (_, i) => lineAt(-m.w / 2 + m.w * i / 8)), at = (v, d) => { const f = max(0, min(8 - 1e-6, (v + m.w / 2) / m.w * 8)), i = floor(f); return lines[i](d) + (lines[i + 1](d) - lines[i](d)) * (f - i); };
+  return { front, depth, slope: at(0, long) / long, low: (v, u) => from(v) + 0.002 + R.mouth_over_m * max(0, min(1, (u - front) / 0.3)) + at(v, max(0, u - front)) };
 }
 export function letDown(soup, mouths, groundAt, under = 0, laidAt = () => null) {
   const near = (x, z, r) => mouths.some((m) => hypot(x - m.x, z - m.z) < m.w / 2 + 0.9 + m.depth + r + 0.5);
@@ -565,7 +576,7 @@ export function housesFrom(file, box) {
 const FLAT = /^(?!.*(fence|_post|_rail|gate_frame|sign|tree(?!_pit)|foliage|building|house|storefront|furniture))(terrain|tile|perimeter|park|yard|front_walk|service_yard|inferred:|plaza|walk|road|kerb|curb|parking|driveway|court|neutral_ground|median|island|beach|sand|tree_pit|public_stairs|footprint|waterworks:gutter|gutter|hero:lawn|lawn)/;
 //: What a colour's full 1 is written as in an accessor.
 const data = (doc, i) => { const a = doc.accessors[i]; return a.componentType === 5126 ? 1 : a.componentType === 5123 ? 65535 : 255; };
-export function mendTile(file, { mouths = [], holes = [], inHouse = () => false, floors = null, only = null, leave = [], doors = [], beside = [] } = {}) {
+export function mendTile(file, { mouths = [], holes = [], inHouse = () => false, floors = null, only = null, leave = [], doors = [], beside = [], box = null } = {}) {
   const { doc } = file, does = (k) => (!only || only.has(k)) && !leave.includes(k), stats = {}, parts = [];
   for (const node of doc.nodes) if (node.mesh !== undefined) for (const part of doc.meshes[node.mesh].primitives) { if (part.indices === undefined) continue; const surface = String(node.extras?.surface || ""), key = String(node.extras?.material_key || ""); if (FLAT.test(surface) || /^(fence:|park:(garden|playground)_fence|structure:cabinet)/.test(surface)) parts.push({ surface, key, node, part, soup: soupOf(file, part), was: 0 }); }
   for (const p of parts) p.was = p.soup.T.length;
@@ -644,6 +655,7 @@ export function mendTile(file, { mouths = [], holes = [], inHouse = () => false,
     for (const p of parts) if (plain(p) === "plaza" && p.soup.T.length && low[0].T.length && cutUnder(p.soup, low, RULES.climb_most_m + 0.5, (x, z) => lot.top(x, z, -1e3, 1e3) !== null) > 1e-4) touched.add(p);
   }
   if (does("under")) { const laid = parts.filter((p) => LAID.test(plain(p)) && p.soup.T.length).map((p) => p.soup); stats.under_m2 = {}; for (const p of parts) if (SOFT.test(plain(p)) && p.soup.T.length) { const a = cutUnder(p.soup, laid); if (a > 1e-4) { stats.under_m2[plain(p)] = +((stats.under_m2[plain(p)] || 0) + a).toFixed(1); touched.add(p); } } }
+  if (does("gaps")) { const walks = parts.filter((p) => plain(p) === "walk" && p.soup.T.length); if (walks.length) { const g = closeGaps(walks.map((p) => p.soup), box); if (g.joints || g.closed_m) { stats.gaps = g; for (const p of walks) touched.add(p); } } }
   const surfaces = {};
   // (A face with no area, left where two cuts met: a cleaning step in the import would count it as a fault.)
   for (const p of touched) p.soup.T = p.soup.T.filter((t) => { const [a, b, c] = t.map((i) => place(p.soup, i)), u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]; return hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) > 2e-9; });
@@ -667,8 +679,8 @@ function main() {
   for (const tile of manifest.tiles) {
     const box = [tile.x0 - 20, tile.z0 - 20, tile.x1 + 20, tile.z1 + 20], here = (x, z) => x >= box[0] && x <= box[2] && z >= box[1] && z <= box[3], own = (x, z) => x >= tile.x0 && x < tile.x1 && z >= tile.z0 && z < tile.z1, file = readTile(`${from}/${tile.file}`);
     const roomsFile = `${from}/rooms/tile_${tile.ix}_${tile.iz}.glb`, doors = `${from}/doors/tile_${tile.ix}_${tile.iz}.json`, built = existsSync(roomsFile) && existsSync(doors) ? floorsOf(doors) : {}, inHouse = housesFrom(houses, box);
-    const field = tile.grass?.file && existsSync(`${from}/${tile.grass.file}`) ? readFileSync(`${from}/${tile.grass.file}`) : null, was = field && lawnsOf(file);
-    const { stats, surfaces } = mendTile(file, { beside: beside.filter((f) => !f.endsWith(`/${tile.file}`)).map(readTile), doors: [doors, ...beside.map((f) => f.replace("/tiles/", "/doors/").replace(/\.glb$/, ".json"))].filter((f) => existsSync(f)).flatMap((f) => JSON.parse(readFileSync(f)).doors.map((d) => [d.at[0], d.at[2]])), leave: leaves.filter(([, at]) => at === `${tile.ix}:${tile.iz}`).map(([k]) => k), floors: roomFloors(Object.keys(built).length ? readTile(roomsFile) : null, built, inHouse, reach.filter((t) => t.some((q) => q[0] > tile.x0 - 5 && q[0] < tile.x1 + 5 && q[2] > tile.z0 - 5 && q[2] < tile.z1 + 5))), mouths: all.filter((m) => here(m.x, m.z)), holes: gaps.filter((h) => own((h.a[0] + h.b[0]) / 2, (h.a[1] + h.b[1]) / 2)), inHouse, only: only ? new Set(only.split(",")) : null });
+    const field = (!only || /under/.test(only)) && tile.grass?.file && existsSync(`${from}/${tile.grass.file}`) ? readFileSync(`${from}/${tile.grass.file}`) : null, was = field && lawnsOf(file);
+    const { stats, surfaces } = mendTile(file, { box: [tile.x0, tile.z0, tile.x1, tile.z1], beside: beside.filter((f) => !f.endsWith(`/${tile.file}`)).map(readTile), doors: [doors, ...beside.map((f) => f.replace("/tiles/", "/doors/").replace(/\.glb$/, ".json"))].filter((f) => existsSync(f)).flatMap((f) => JSON.parse(readFileSync(f)).doors.map((d) => [d.at[0], d.at[2]])), leave: leaves.filter(([, at]) => at === `${tile.ix}:${tile.iz}`).map(([k]) => k), floors: roomFloors(Object.keys(built).length ? readTile(roomsFile) : null, built, inHouse, reach.filter((t) => t.some((q) => q[0] > tile.x0 - 5 && q[0] < tile.x1 + 5 && q[2] > tile.z0 - 5 && q[2] < tile.z1 + 5))), mouths: all.filter((m) => here(m.x, m.z)), holes: gaps.filter((h) => own((h.a[0] + h.b[0]) / 2, (h.a[1] + h.b[1]) / 2)), inHouse, only: only ? new Set(only.split(",")) : null });
     for (const [s, n] of Object.entries(surfaces)) { tile.surfaces[s] = (tile.surfaces[s] || 0) + n; if (!tile.surfaces[s]) delete tile.surfaces[s]; tile.triangles += n; }
     Object.assign(tile, writeTile(file, `${to}/${tile.file}`), { patch: name });
     if (field) { const left = sodsLeft(field, was, lawnsOf(file)); stats.sods_taken = (field.length - left.length) / 16; mkdirSync(dirname(`${to}/${tile.grass.file}`), { recursive: true }); writeFileSync(`${to}/${tile.grass.file}`, left); tile.grass = { ...tile.grass, count: left.length / 16, sha256: createHash("sha256").update(left).digest("hex") }; }
