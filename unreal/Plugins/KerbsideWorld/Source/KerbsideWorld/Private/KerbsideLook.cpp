@@ -2,13 +2,18 @@
 // still beside them. Pictures only: none of it is in a shipped build.
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/Character.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "KerbsideClimb.h"
+#include "KerbsideGaitAnim.h"
 #include "KerbsideLiveCity.h"
+#include "KerbsidePlay.h"
 #include "KerbsideWorldActors.h"
+#include "TimerManager.h"
 
 #if !UE_BUILD_SHIPPING
 namespace
@@ -95,6 +100,37 @@ static FAutoConsoleCommandWithWorldAndArgs TurnRound(TEXT("Kerbside.Turn"), TEXT
     FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
     {
         if (AKerbsideWalker* Who = Me(World)) Face(Who, FVector2D(Who->GetActorLocation()), Who->GetActorRotation().Yaw + (Args.Num() ? FCString::Atof(*Args[0]) : 180.f));
+    }));
+
+static FAutoConsoleCommandWithWorldAndArgs TalkTo(TEXT("Kerbside.Talk"), TEXT("Kerbside.Talk [cm]: stand before the nearest person who stands still, and speak to them as a click does"),
+    FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+    {
+        AKerbsideWalker* Who = Me(World);
+        const TActorIterator<AKerbsideLiveCity> City(World);
+        if (!Who || !City) return;
+        // (One who walks has gone on by the time you have said a word.)
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideTalkTo), false, Who);
+        const float Cm = Args.Num() ? FCString::Atof(*Args[0]) : 130.f;
+        const ACharacter* Best = nullptr; double Near = FMath::Square(6000.0);
+        for (TActorIterator<ACharacter> It(World); It; ++It)
+        {
+            const UKerbsideGaitAnim* Gait = *It != Who && !It->IsHidden() ? Cast<UKerbsideGaitAnim>(It->GetMesh()->GetAnimInstance()) : nullptr;
+            const double D = FVector::DistSquared2D(It->GetActorLocation(), Who->GetActorLocation());
+            if (!Gait || Gait->Speed > 5.f || D > Near || City->PersonIn(*It).IsEmpty()) continue;
+            const FVector At = It->GetActorLocation() + It->GetActorForwardVector() * Cm;
+            if (World->OverlapBlockingTestByChannel(At + FVector(0.0, 0.0, 12.0), FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(26.f, 80.f), Params)) continue;
+            Near = D; Best = *It;
+        }
+        if (!Best) { UE_LOG(LogTemp, Warning, TEXT("Kerbside talk: nobody stands still within 60 m with room before them")); return; }
+        const FString Id = City->PersonIn(Best);
+        UE_LOG(LogTemp, Display, TEXT("Kerbside talk: to %s, %.0f m off"), *Id, FMath::Sqrt(Near) / 100.0);
+        Face(Who, FVector2D(Best->GetActorLocation() + Best->GetActorForwardVector() * Cm), static_cast<float>(Best->GetActorRotation().Yaw) + 180.f);
+        // (Said when the city has heard where you are.)
+        FTimerHandle Handle;
+        World->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateWeakLambda(Who, [World, Id]
+        {
+            if (AKerbsidePlay* Play = AKerbsidePlay::In(World)) Play->Act(TEXT("ask_person"), FString::Printf(TEXT("\"id\":\"%s\""), *Id.ReplaceCharWithEscapedChar()));
+        }), 1.5f, false);
     }));
 
 static FAutoConsoleCommandWithWorldAndArgs NearBike(TEXT("Kerbside.NearBike"), TEXT("Stand beside the nearest bicycle that is parked, facing it"),

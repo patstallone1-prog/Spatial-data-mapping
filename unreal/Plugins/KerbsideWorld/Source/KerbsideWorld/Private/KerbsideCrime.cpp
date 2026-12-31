@@ -142,7 +142,12 @@ void UKerbsideCrime::Tick(float Dt)
     const float At = LineAt(static_cast<float>(GetWorld()->GetRealTimeSeconds() - StartedAt), LeadS, CrossS);
     bool bDown = PC->IsInputKeyDown(EKeys::SpaceBar);
 #if !UE_BUILD_SHIPPING
-    if (PickItself.GetValueOnGameThread() > 0) bDown = Stripes.ContainsByPredicate([&](const FVector2D& S) { return At >= S.X && At <= S.Y; });
+    // (To the hair, however few pictures a second there are: at seventeen it let go a picture too late, and the lock held three times.)
+    if (PickItself.GetValueOnGameThread() > 0)
+    {
+        bDown = bWasDown = false; Holds.Reset();
+        for (const FVector2D& S : Stripes) if (At > S.X) Holds.Emplace(S.X, FMath::Min<double>(S.Y, At));
+    }
 #endif
     // (Down before the line set off is not held on anything until it does.)
     if (bDown && At > 0.f) Hold(Holds, FMath::Max(Last, 0.f), At, bWasDown && Last > 0.f);
