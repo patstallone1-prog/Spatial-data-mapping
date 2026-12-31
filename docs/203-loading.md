@@ -27,6 +27,15 @@ come due 2.5 times a frame: worked out with the old rule, up to 1.7 m of a ring 
 in a frame where they would be late. Worked out the same way none is ever missing, at one ring a frame or less
 (`AKerbsideGrassField::Due`, test `Kerbside.World.GrassKeepsUp`). Not yet looked at from a moving car in the game.
 
+**Seen from the moving car** (30 December, 21:25, Fort Mason's meadow). The rings keep up, and there was still an edge 28 m ahead that went along
+with the car: the strands end there, and past them the ground was a dry lawn's brown (red and green alike in its picture), where the strands
+are one green everywhere. The page paints ten kinds of lawn, a park its own. `ground_setup.py lawn_gain` now gives each picture the
+strands' mean green (`LAWN_MEANS`, read out of the exports), and `KERBSIDE_REFRESH=lawns` puts it on the lawns already made; the far
+stand-ins are made after it. The road's paint is there to the horizon at 110 km/h.
+
+With `-AsyncLoadingThread` the same drive went at 15 to 21 frames a second with 18 of 338 frames over 100 ms, where it had been 6 to 9 with most
+of them over; 551 m in 22 s, never held for loading.
+
 ## Grass missing by Moscone
 
 Every grass square was read out of the map's own files and drawn over the parks. In the squares that are built the grass is whole, on slopes too.
