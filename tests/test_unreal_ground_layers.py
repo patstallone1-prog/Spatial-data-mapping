@@ -367,6 +367,18 @@ def test_wires_get_their_material_from_an_import_and_from_the_refresh(tmp_path):
     surfaces, refresh = ((ROOT / f"tools/unreal/{n}.py").read_text() for n in ("surfaces_setup", "refresh_looks"))
     assert "master = self.overhead if over else" in surfaces and 'overhead_wire.dress(component.get_editor_property("static_mesh"))' in surfaces
     assert "return overhead_wire.refresh()" in refresh and '"overhead_wire.py"' in (ROOT / "tools/unreal/package_plugin.py").read_text()
+    # The steel frames where wires cross have the wires' name (module 21) and are not wires: told by shape, left as they are, and all are looked at first.
+    page = next((ROOT / "src/smc/renderer/page/module").glob("21-*.js")).read_text()
+    assert 'color: 0x141617' in page and 'surface: "furniture:trolley_wire", source: "openstreetmap", part: "crossing_frame"' in page
+    assert all(abs(((c / 255 + 0.055) / 1.055) ** 2.4 - f) < 0.0005 for c, f in zip((0x14, 0x16, 0x17), o.FRAME, strict=True))
+    black, grey = (0.007, 0.008, 0.0086), (0.0252, 0.0296, 0.0284)
+    assert o.sorted_out([("a", True, "L1", grey), ("b", False, "L2", black), ("c", True, "L3", grey)]) == (["L1", "L3"], [])
+    assert len(o.sorted_out([("a", True, "L1", grey), ("b", False, "L1", black)])[1]) == 1      # one look for both
+    assert len(o.sorted_out([("a", True, "L1", grey), ("b", False, "L2", grey)])[1]) == 1       # not known
+    source = (ROOT / "tools/unreal/overhead_wire.py").read_text()
+    step = source[source.index("def refresh("):]
+    assert step.index("raise RuntimeError(f\"nothing was written") < step.index("keep([") < step.index("master()") < step.index("dress(mesh)")
+    assert "over = bool(mesh) and overhead_wire.is_wire(mesh)" in surfaces
     # The furthest a corner is moved is what the bounds are let out by, and the wire is gone before it would need more.
     assert f"{o.WIDEST})" in o.CORNER_HLSL and f"({o.WIDEST} * 0.5 - {o.HALF}) / {o.REACH}" in o.SHARE_HLSL and o.REACH > 0.5 ** 0.5
     # The way back: the oldest copy is kept, and nothing is put back from a folder that is not whole.
