@@ -89,11 +89,17 @@ bool UKerbsideWho::Begin(AKerbsideWalker* Me, bool bMayAsk)
     Who = Me;
     if (!Me) return false;
     FString Text, Kept;
+    if (bMayAsk) FParse::Value(FCommandLine::Get(), TEXT("KerbsideWhoShots="), ShotsTo);
     if (FFileHelper::LoadFileToString(Text, *KeptFile()) && Read(Text, Kept, Name))
     {
         Name = NameFrom(Name);
         for (int32 I = 0; I < Me->Roster.Num(); ++I)
-            if (Me->Roster[I].GetAssetName() == Kept && Me->WearCharacter(I)) { Look = I; return true; }
+            if (Me->Roster[I].GetAssetName() == Kept && Me->WearCharacter(I))
+            {
+                Look = I;
+                UE_LOG(LogTemp, Display, TEXT("Kerbside who: %s as kept in %s"), *Kept, *KeptFile());
+                return true;
+            }
         UE_LOG(LogTemp, Warning, TEXT("Kerbside who: no body called %s is here any more, asked again"), *Kept);
         Typed = Name;
     }
@@ -102,7 +108,6 @@ bool UKerbsideWho::Begin(AKerbsideWalker* Me, bool bMayAsk)
     for (int32 I = 0; I < Can.Num() && Look == INDEX_NONE; ++I) if (Can[I] && Me->WearCharacter(I)) Look = I;
     if (Look == INDEX_NONE) return false;
     bAsking = true; bPlaced = false;
-    FParse::Value(FCommandLine::Get(), TEXT("KerbsideWhoShots="), ShotsTo);
     if (FSlateApplication::IsInitialized()) { Typist = MakeShared<FNameTypist>(this); FSlateApplication::Get().RegisterInputPreProcessor(Typist); }
     UE_LOG(LogTemp, Display, TEXT("Kerbside who: asked, %d looks"), Can.FilterByPredicate([](bool b) { return b; }).Num());
     return true;
@@ -204,6 +209,13 @@ void UKerbsideWho::Try(float Dt)
     // (Seconds from when the street is in: for its pieces and the light to settle, then one step after another.)
     constexpr float At[] = { 12.f, 14.f, 20.f, 22.f, 30.f, 33.f };
     Trying += FMath::Min(Dt, .2f);
+    // (Not asked, for it was kept: the second start. One picture, once the city has been told the name.)
+    if (!bAsking && Tried == 0)
+    {
+        if (Trying < 12.f || !bTold) return;
+        Tried = 5; FScreenshotRequest::RequestScreenshot(FPaths::Combine(ShotsTo, TEXT("who_again.png")), true, false);
+        return;
+    }
     if (Tried >= UE_ARRAY_COUNT(At) || Trying < At[Tried]) return;
     const auto Shot = [this](const TCHAR* Called) { FScreenshotRequest::RequestScreenshot(FPaths::Combine(ShotsTo, Called), true, false); };
     switch (Tried++)
