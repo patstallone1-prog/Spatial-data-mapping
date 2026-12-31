@@ -12,6 +12,7 @@
 //   phone    what is on its screen (phone.mjs phoneOf), or null while it is put away
 //   health   0-100;  notes [{n, text}];  line {name, text, me};  hints [{id, word}];  caption (court)
 //   choice   {n, id, title, lines, options: [{id, word, sub, off}], leave} -- the one pop-up (choices.mjs), or null
+//   map      the corner map: its marks, and the numbers of its streets and its way (corner-map.mjs), or null where there is none
 //   asks     {uses, sit, basket} -- what a click does something with, where you sit, what is not paid for (asks.mjs)
 //   moment   {n, kind: "fatal"|"arrested"|"card", title, lines, choices} -- a card over everything
 //   boxes    doors, the stretcher, light bars (boxes.mjs);  court {x, y, z} -- the building, when in it
@@ -48,6 +49,7 @@ import { THREE, boxesOf } from "./boxes.mjs";
 import { OwnCars } from "./own-cars.mjs";
 import { phoneOf, press, routesTo, typed } from "./phone.mjs";
 import { Guide } from "./phone-maps.mjs";
+import { CornerMap } from "./corner-map.mjs";
 import { ShopRoom, modelled } from "./shop-room.mjs";
 import { bus } from "../../docs/city/crime.mjs";
 import { MISS, swing } from "./play-blows.mjs";
@@ -128,7 +130,7 @@ export class LivePlay {
       return r;
     };
     //: Your own cars at the kerb, and the way you have asked the phone to show.
-    this.cars = new OwnCars(this); this.guide = new Guide(this);
+    this.cars = new OwnCars(this); this.guide = new Guide(this); this.corner = new CornerMap(this);
     this.tiring = new Tiring(R, { send: (...a) => this.send(...a), self: () => this.self() });
     this.choices = new Choices(this); this.legal = new LiveLegal(this);
     this.makePolice(); this.makeScenes(); this.makeCourt(); this.makeTalk(); this.crime = new LiveCrime(this); this.talks = new LiveTalk(this); this.counter = new LiveCounter(this);
@@ -442,6 +444,8 @@ export class LivePlay {
       case "towed": if (this.cars.has(String(body.id))) this.taken?.delete(String(body.id)); return { ok: true };
       case "press": { const r = await this.press(String(body.id), Number(body.n) || 0); return this.phoneSaid(r); }
       case "type": if (!this.screen) return { ok: false, error: "the phone is away" }; this.screen = { ...typed(this.screen, body.text, body.on !== false), n: Number(body.n) || 0 }; this.phoneAt = -Infinity; this.readPhone(); return this.phoneSaid({ ok: true });
+      // (The map in the corner: a place on it chosen or let go of, and what it asks for: corner-map.mjs.)
+      case "map": return this.corner.act(body);
       case "talk": return this.speakTo(String(body.id));
       case "room": this.room = typeof body.room === "string" && body.room ? body.room : null; return { ok: true };
       default: if (/^(shop_|wear$)/.test(body.act)) return this.shopping.act(body); return (await this.asks.act(body)) || (await this.crime.act(body)) || { ok: false, error: "no such act" };
@@ -819,7 +823,7 @@ export class LivePlay {
   //: The phone's page as it stands, read twice a second while it is out (a thread shown is a thread read).
   phoneWorld() {
     const world = this.world(), player = this.self(), at = this.focus(), now = world?.now ?? this.now(), minute = Math.floor((this.hour ?? 12) * 60) % 1440;
-    const o = { toXZ: (lon, lat) => { const F = this.live.F, q = F?.fromLonLat ? F.fromLonLat(lon, lat) : null; return q ? { x: q[0], z: q[1] } : {}; }, R: this.R, play: this, keep: (this.phoneKeep ||= {}), world, player, streets: this.live.streets, lines: this.live.lines, places: this.live.roster.places, at, home: this.home(), address: this.home()?.address || null, resting: Boolean(player && world?.atHome?.(player)), now, volume: this.volume, goal: this.guide.goal,
+    const o = { toXZ: (lon, lat) => { const F = this.live.F, q = F?.fromLonLat ? F.fromLonLat(lon, lat) : null; return q ? { x: q[0], z: q[1] } : {}; }, R: this.R, play: this, keep: (this.phoneKeep ||= {}), world, player, streets: this.live.streets, lines: this.live.lines, places: this.live.roster.places, at, home: this.home(), address: this.home()?.address || null, resting: Boolean(player && world?.atHome?.(player)), now, volume: this.volume, goal: this.guide.goal, goalBy: this.guide.by, ahead: () => this.guide.ahead(),
       listings: () => this.listings(), clock: { time: `${Math.floor(minute / 60)}:${String(minute % 60).padStart(2, "0")}`, date: new Date(now).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "America/Los_Angeles" }) } };
     o.status = () => { try { return world.cmd_status.call(world, player.id); } catch { return {}; } };
     // (The way there, worked out again only once you have gone a little.)
@@ -845,7 +849,7 @@ export class LivePlay {
     const hints = m ? m.choices.map(({ id, word }) => ({ id, word })) : this.choices.open ? [] : court ? [{ id: "next", word: "Next" }] : this.phone?.chat && this.phone.buttons.length ? this.phone.buttons : this.talk.hints.length ? (this.crime.work.busyHands() ? [] : this.talk.hints) : [];
     const line = this.talk.line ? { name: this.talk.line.name || "", text: this.talk.line.text, me: Boolean(this.talk.line.me) } : this.talk.ringing ? { name: "Phone", text: this.talk.ringing, me: false } : null;
     return { you: { hold: this.hold, pose: this.pose, swing: this.swung, hidden: this.hidden, inside: court ? "court" : null, out: this.car.out && now - this.car.out < 1500 ? this.car.out : 0, place: this.place && (this.hold || now - this.trust < 6000) ? { ...this.place, x: round(this.place.x), z: round(this.place.z), yaw: round(this.place.yaw, 1000), ...(this.hold && this.police.pose?.kind === "pinned" ? { still: true } : {}) } : null },
-      phone: this.phone && !m ? this.phoneTold() : null, way: m || court ? null : this.guide.told(), mail: m ? null : this.talks.snapshot(), sold: [...this.talks.sold], shopping: this.shopping.snapshot(),
+      phone: this.phone && !m ? this.phoneTold() : null, way: m || court ? null : this.guide.told(), map: this.corner.snapshot(), mail: m ? null : this.talks.snapshot(), sold: [...this.talks.sold], shopping: this.shopping.snapshot(),
       health: this.self()?.vitals ? Math.round(this.self().vitals.health) : null, tired: this.tiring.shown(), notes: this.notes.filter((q) => now - q.t < NOTE_MS).map(({ n, text, again }) => ({ n, text, ...(again ? { again } : {}) })), line, hints,
       caption: this.caption ? { ...this.caption, ...(this.exhibit ? { exhibit: this.exhibit.title } : {}) } : null, moment: m ? { n: m.n, kind: m.kind, title: m.title, lines: m.lines } : null, choice: m ? null : this.choices.snapshot(), asks: this.asks.snapshot(),
       // (What each officer makes of you, for the script that leads a picture tour. Never on the screen.)

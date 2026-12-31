@@ -5,6 +5,8 @@
     qwen_kaggle.py ways <folder> <name> <refs name> <hours> <mood,mood>      these moods from their clip and told in words: the better kept
     qwen_kaggle.py record <folder> <name> <refs name> [hours] [passes]   what is not in <folder>/have.json yet, most heard first; two may
                                                               wait at once. <refs name>,<older refs name>: robbed and clipped from the older
+    qwen_kaggle.py prepare <folder> <name> <refs name> [hours] [passes]    only what is said in passing (docs/197), written out and not sent
+    qwen_kaggle.py send <folder> <name>                       what was prepared, sent: this is what takes the card's hours
     qwen_kaggle.py status <folder>
     qwen_kaggle.py fetch <folder> [name]                      packs and logs brought here, have.json made longer
     qwen_kaggle.py index <folder>                             packs/npc-voices.json: every part's packs in one index
@@ -78,8 +80,8 @@ def coarse(group):
     return ".".join(parts[:1] if parts[0] in ("you", "leave") else parts[:2])
 
 
-def jobs(folder, passes=3):
-    subprocess.run(["node", str(HERE / "cast.mjs"), str(folder / "jobs.json")], check=True, stdout=subprocess.DEVNULL)
+def jobs(folder, passes=3, short=False):
+    subprocess.run(["node", str(HERE / "cast.mjs"), str(folder / "jobs.json"), *(["--short"] if short else [])], check=True, stdout=subprocess.DEVNULL)
     have = set(json.loads((folder / "have.json").read_text())) if (folder / "have.json").exists() else set()
     for p in folder.glob("*/again.json"):          # (check_part.py: heard here and not good enough; the later take counts)
         good = {f"{q['voice']}|{i}" for f in folder.glob("*/packs/packs.json") if (f.parents[1] / "taken").exists() and f.parents[1].name != p.parent.name and (f.parents[1] / "taken").stat().st_mtime > (p.parent / "taken").stat().st_mtime for q in json.loads(f.read_text()) for i in q["ids"]}
@@ -106,19 +108,29 @@ def tests(list_, skip=0, n=3):
 SETTLED = ("f_edie", "f_wren", "m_arlo", "player_m")
 
 
-def push(folder, name, kind, files, seconds, sources=()):
+def push(folder, name, kind, files, seconds, sources=(), send_=True):
     files |= {f"tools/npc-voices/{f}": (HERE / f).read_text(encoding="utf-8") for f in PROGRAMS} | {"docs/city/voice-sliders.json": (CITY / "voice-sliders.json").read_text(encoding="utf-8")}
     data = base64.b64encode(zlib.compress(json.dumps(files, ensure_ascii=False).encode(), 9)).decode()
-    d, me = folder / name, user()
+    d, me = folder / name, "@me"          # (whose it is, is filled in as it is sent)
     d.mkdir(parents=True, exist_ok=True)
     (d / "run.py").write_text(f"DATA = {data!r}\n" + RUN.replace("@@", f"{seconds}, {kind!r}, {name.split('-')[-1]!r}", 1), encoding="utf-8")
     (d / "kernel-metadata.json").write_text(json.dumps({"id": f"{me}/{name}", "title": name, "code_file": "run.py", "language": "python", "kernel_type": "script", "is_private": "true",
                                                        "enable_gpu": "true", "enable_internet": "true", "dataset_sources": [], "competition_sources": [], "kernel_sources": [f"{me}/{s}" for s in sources], "model_sources": []}))
+    print(len(data) // 1024, "KB in", d)
+    if send_:
+        send(folder, name, seconds)
+
+
+def send(folder, name, seconds=None):
+    d = folder / name
+    meta = d / "kernel-metadata.json"
+    seconds = seconds or int((d / "run.py").read_text(encoding="utf-8").split("T0, LIMIT, KIND, TAG = time.time(), ", 1)[1].split(",", 1)[0])
+    meta.write_text(meta.read_text().replace("@me/", f"{user()}/"))
     words = cli("kernels", "push", "-p", str(d), "-t", str(seconds + 600), "--accelerator", "NvidiaTeslaT4")
     known = json.loads((folder / "jobs-sent.json").read_text()) if (folder / "jobs-sent.json").exists() else {}
     known[name] = {"at": time.time(), "said": words[-300:]}
     (folder / "jobs-sent.json").write_text(json.dumps(known, indent=1))
-    print(len(data) // 1024, "KB ->", words.strip().splitlines()[-1] if words.strip() else "")
+    print("->", words.strip().splitlines()[-1] if words.strip() else "")
 
 
 def fetch(folder, only=None):
@@ -218,6 +230,14 @@ if __name__ == "__main__":
         push(where, rest[0], "record", {"AT/jobs.json": json.dumps(left, ensure_ascii=False)}, int(hours * 3600), rest[1].split(","))
         (where / rest[0] / "given.json").write_text(json.dumps([f"{j['voice']}|{j['id']}" for j in left]))
         print(len(left), "clips given;", len(away), "with parts still away")
+    elif do == "prepare":
+        hours, passes = float(rest[2]) if len(rest) > 2 else 1.0, int(rest[3]) if len(rest) > 3 else 2
+        left = jobs(where, passes, short=True)[1][:int(hours * 8000)]
+        push(where, rest[0], "record", {"AT/jobs.json": json.dumps(left, ensure_ascii=False)}, int(hours * 3600), rest[1].split(","), send_=False)
+        (where / rest[0] / "given.json").write_text(json.dumps([f"{j['voice']}|{j['id']}" for j in left]))
+        print(len(left), "clips prepared; nothing was sent")
+    elif do == "send":
+        send(where, rest[0])
     elif do == "better":
         few = strangers(where)
         print(len(few), "lines came out as somebody else")

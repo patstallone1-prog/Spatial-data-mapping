@@ -1,4 +1,4 @@
-// Talking to one of the known faces (docs/176): up to six choices, as with anyone in the street
+// Talking to one of the known faces (docs/176): up to three choices and a way out, as with anyone in the street
 // (talk-run.mjs has the same shape: begin, options, pick, decided), but what they answer is what the
 // world has decided (contacts.mjs), and what they do is done as they say it: the money is in your hand
 // on the word "here" (a line's ``beat``, npc-script.mjs beatAt).
@@ -7,13 +7,14 @@
 // (contacts.mjs tradeables); ``kind``: "cars" | "goods", what is being sold here now; ``paid(r)``: does
 // the deed. No page, no clock. Pure (tests/city_fence_talk.test.mjs).
 import { amountSay, answerChoice, byTone, choicesFor, serviceSay } from "./npc-script.mjs";
+import { Three } from "./three.mjs";
 
 //: What each command's answer is called when asked for by a pick (talk-bar.mjs ``askFavour``).
 export const DEALS = new Set(["fence_quote", "fence_more", "fence_sell"]);
 
 export class FaceTalk {
   constructor({ who, ctx = {}, goods = () => [], show = String, paid = () => {} }) {
-    Object.assign(this, { who, ctx, goods, show, paid, offer: null, over: false, busy: false, turn: 0, log: [], recent: [...(ctx.recent || [])] });
+    Object.assign(this, { who, ctx, goods, show, paid, offer: null, over: false, busy: false, turn: 0, log: [], heat: 0, narrow: new Three(), recent: [...(ctx.recent || [])] });
   }
   line(role, moment) {
     const l = serviceSay(role, moment, { person: role === "you" ? { id: "!you" } : this.who, seed: this.ctx.seed ?? 0, turn: this.turn, recent: this.recent, hour: this.ctx.hour });
@@ -27,11 +28,13 @@ export class FaceTalk {
     if (topic === "sell") return { open: "sell" };
     return this.hear(this.line(this.who.face, this.who.met ? "greet" : "greet_new"));
   }
-  options() {
+  //: All that could be said now, and the three of it that are offered (three.mjs).
+  options(only = null) { const all = this.all(); return byTone((only ? new Three() : this.narrow).of(`${this.turn}|${this.log.length}`, only ? all.filter(only) : all, { set: "face", seed: `${this.ctx.seed ?? 0}|${this.who.id}`, turn: this.turn, heat: this.heat, again: this.who.met })); }
+  all() {
     if (this.over || this.busy) return [];
     const you = (id, word, tone, moment) => ({ id, word, tone, say: "", moment });
-    if (this.offer) return byTone([you("deal", "Take deal", 1, "deal"), ...(this.offer.done ? [] : [you("more", "Ask more", 3, "more")]), you("no", "Refuse", 3, "no"), ...this.own(4)]);
-    return byTone([...(this.goods().length ? [you("sell", this.goods()[0].kind === "cars" ? "Sell car" : "Sell goods", 2, "sell")] : []), you("who", "Ask business", 2, "who"), you("go", "Leave", 3, "bye"), ...this.own(1), ...this.own(4)]);
+    if (this.offer) return [you("deal", "Take deal", 1, "deal"), ...(this.offer.done ? [] : [you("more", "Ask more", 3, "more")]), you("no", "Refuse", 3, "no"), you("go", "Leave", 3, "bye")];
+    return [...(this.goods().length ? [you("sell", this.goods()[0].kind === "cars" ? "Sell car" : "Sell goods", 2, "sell")] : []), you("who", "Ask business", 2, "who"), you("go", "Leave", 3, "bye"), ...this.own(1), ...this.own(4)];
   }
   //: A kind word or a hard one, whatever the business (choices.txt "face").
   own(tone) {
@@ -40,9 +43,11 @@ export class FaceTalk {
     return this.words.all.filter((o) => o.tone === tone);
   }
   pick(id) {
-    const opt = this.options().find((o) => o.id === id);
+    const opt = this.all().find((o) => o.id === id);
     if (!opt) return null;
+    this.narrow.picked(id);
     if (opt.said) {
+      this.heat = opt.tone >= 4 ? this.heat + 1 : 0;
       const line = answerChoice("face", id, opt.said, this.who, { ...this.ctx, turn: this.turn + this.log.length, recent: this.recent });
       this.log.push({ from: "me", id: opt.said.id, text: opt.said.text }); this.recent.push(opt.said.id, line?.id);
       return { said: opt.said, line: this.hear(line), ends: false };
@@ -56,7 +61,7 @@ export class FaceTalk {
       case "deal": return ask("fence_sell");
       case "no": this.offer = null; return { said, line: this.hear(this.line(this.who.face, "no")), ends: false };
       case "who": return { said, line: this.hear(this.line(this.who.face, "who")), ends: false };
-      default: this.over = true; return { said, line: this.hear(this.line(this.who.face, "bye")), ends: true };
+      default: this.over = true; this.offer = null; return { said, line: this.hear(this.line(this.who.face, "bye")), ends: true };
     }
   }
   //: A line with the sum they name after it, said and shown as one.

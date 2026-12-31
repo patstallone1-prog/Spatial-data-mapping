@@ -15,7 +15,7 @@ const npc = [], every = [];
   if (Array.isArray(v)) return v.forEach((x) => walk(x, key));
   if (!v || typeof v !== "object") return;
   if (typeof v.t === "string") { every.push(v); if (key !== "you") npc.push(v); return; }
-  for (const [k, x] of Object.entries(v)) walk(x, k);
+  for (const [k, x] of Object.entries(v)) if (k !== "short") walk(x, k);          // (what is said in passing: tests/short_talk.test.mjs)
 })(script, "");
 
 //: A choice's name: what you DO, in one or two plain words, and how it is done (1 kind .. 5 violent).

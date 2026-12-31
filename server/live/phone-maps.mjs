@@ -3,11 +3,13 @@
 // typing it, the ways to a place, and the next turn as Unreal shows it over the street.
 //
 // A place is named by a short word ("spot"), the same from every app: ``home``, ``car:<id>``, ``work``,
-// ``court:<case>``, ``shop:<place>``, ``at:<x>:<z>:<name>``, ``todo:<key>``.
+// ``court:<case>``, ``shop:<place>``, ``sight:<id>`` (landmarks.mjs), ``at:<x>:<z>:<name>``, ``todo:<key>``.
 import { guidePlan, guideStep, guideWords, namesFor } from "../../docs/city/phone/guide-plan.mjs";
 import { shortName } from "../../docs/city/phone/map-layers.mjs";
 import { minutesText, routeOptions, streetRoute } from "../../docs/city/phone/routes.mjs";
+import { sightOf } from "./landmarks.mjs";
 import { address, addressOf, away, clip, doorOf, far, kindOf, link, money, pic, opens, placeLabel, searchPlaces, shopsNear } from "./phone-parts.mjs";
+import { cornersOf, nextOf, roundWords } from "./way-words.mjs";
 
 //: How far the map reaches from you (m): nearer, as it opens, further.
 export const REACHES = [130, 260, 520, 1000];
@@ -18,15 +20,16 @@ const MINOR = new Set(["residential", "service", "shared", "alley"]);
 
 //: The streets driven on near (x, z), each piece once: runs that go straight on are one piece (the
 //: streets' points are a few metres apart: a wide map was five thousand of them).
-export function streetLines(streets, x, z, reach = MAP_REACH_M) {
+//: ``reachZ``: how far north and south, where that is not as far as east and west.
+export function streetLines(streets, x, z, reach = MAP_REACH_M, reachZ = reach) {
   const segs = [], at = new Map(), N = streets?.nodes || [], E = streets?.edges || [];
   for (let a = 0; a < N.length; a += 1) {
     const p = N[a];
-    if (Math.abs(p.x - x) > reach + 120 || Math.abs(p.z - z) > reach + 120) continue;
+    if (Math.abs(p.x - x) > reach + 120 || Math.abs(p.z - z) > reachZ + 120) continue;
     for (const e of E[a] || []) {
       const b = e.to, q = N[b];
       if (!e.drive || !q || (reach > 900 && LANE.has(e.cls)) || (b < a && (E[b] || []).some((r) => r.to === a && r.drive))) continue;
-      if (Math.max(p.x, q.x) < x - reach || Math.min(p.x, q.x) > x + reach || Math.max(p.z, q.z) < z - reach || Math.min(p.z, q.z) > z + reach) continue;
+      if (Math.max(p.x, q.x) < x - reach || Math.min(p.x, q.x) > x + reach || Math.max(p.z, q.z) < z - reachZ || Math.min(p.z, q.z) > z + reachZ) continue;
       const s = { a, b, main: MINOR.has(e.cls) ? 0 : 1, done: false };
       segs.push(s);
       for (const k of [a, b]) { if (!at.has(k)) at.set(k, []); at.get(k).push(s); }
@@ -69,6 +72,7 @@ export function spotOf(o, id) {
   if (what === "work") { const j = o.job, p = j ? null : o.player?.job?.place; return j ? { id, x: j.x, z: j.z, name: j.place || "Work", sub: j.title || "", kind: "work" } : p ? { id, ...door(o, p), name: nameAt(o, p), sub: o.player.job.title, kind: "work" } : null; }
   if (what === "court") { const c = (o.cases || []).find((q) => String(q.id) === arg && Number.isFinite(q.court?.x)); return c ? { id, x: c.court.x, z: c.court.z, name: c.court.name || "The court", sub: c.what, kind: "court" } : null; }
   if (what === "shop") { const p = o.places?.get(arg) || o.places?.get(Number(arg)); return p ? { id, ...doorOf(p), name: placeLabel(o.R, p), sub: [kindOf(o.R, p), addressOf(p)].filter(Boolean).join(", "), kind: "place", place: p } : null; }
+  if (what === "sight") { const q = sightOf(o, id); return q ? { id, x: q.x, z: q.z, name: q.name, sub: "", kind: "sight", near: q.near } : null; }
   if (what === "at") { const [x, z, ...name] = rest; return Number.isFinite(+x) && Number.isFinite(+z) && x ? { id, x: +x, z: +z, name: name.join(":") || "The place", sub: "", kind: "place" } : null; }
   if (what === "todo") { const t = (o.todo || []).find((q) => q.key === arg); return t && Number.isFinite(t.x) ? { id, x: t.x, z: t.z, name: clip(t.text, 34), sub: t.sub || "", kind: "task" } : null; }
   return null;
@@ -103,17 +107,19 @@ const WAY = { walk: "Walk", bike: "Bicycle", bus: "Bus", drive: "Drive", taxi: "
 const widest = (o, pins) => (pins.length === 1 ? Math.max(0, [...REACHES.keys()].find((k) => Math.abs(pins[0].x - o.at.x) < REACHES[k] * 0.85 && Math.abs(pins[0].z - o.at.z) < REACHES[k] * 0.5) ?? REACHES.length - 1) : 0);
 const pinOf = (q) => ({ id: q.id, x: q.x, z: q.z, name: clip(q.name, 22), ...pic(q.kind === "work" ? "jobs" : q.kind) });
 const drawn = (s, o, pins, route = []) => { const reach = REACHES[s.zoom ?? widest(o, pins)]; return { reach, lines: streetLines(o.streets, o.at.x, o.at.z, reach), pins: pins.map(pinOf), route: route.map((q) => (Array.isArray(q) ? q : [q.x, q.z])) }; };
+//: The way you are being shown, as it is followed over the street and drawn on the corner map: the one there is (Guide.ahead).
+const goingTo = (o, pins) => { const g = o.goal, route = g ? o.ahead?.() || [] : []; return route.length ? { route, pins: pins.some((q) => q.id === g.id) ? [] : [g] } : { route: [], pins: [] }; };
 export const HINT = "Search a shop or an address";
 
 export function mapsPage(s, o) {
   if (s.to) { const to = spotOf(o, s.to); if (to) return wayPage(s, o, to); }
   if (s.typing || s.q) return searchPage(s, o);
-  const near = nearSpots(o), yours = yourSpots(o), rows = [], hiring = near.filter((q) => q.job), shops = near.filter((q) => !q.job);
+  const near = nearSpots(o), yours = yourSpots(o), rows = [], going = goingTo(o, [...near, ...yours]), hiring = near.filter((q) => q.job), shops = near.filter((q) => !q.job);
   const row = (q, sub) => ({ id: `to|${q.id}`, ...pic(q.kind === "work" ? "jobs" : q.kind), text: q.name, sub, value: far(away(o, q)) });
   if (hiring.length) rows.push({ head: true, text: "You can work here" }, ...hiring.map((q) => row(q, `${q.job.title}, ${money(o.R, q.job.pay)} an hour`)));
   rows.push({ head: true, text: "Shops near you" }, ...(shops.length ? shops.map((q) => row(q, q.sub)) : [{ text: "No shops close by", sub: "Search for one by its name." }]));
   if (yours.length) rows.push({ head: true, text: "Your places" }, ...yours.map((q) => row(q, q.sub)));
-  return { title: "Maps", search: { hint: HINT, text: "" }, chips: yours.slice(0, 4).map((q) => ({ id: `to|${q.id}`, word: q.kind === "car" ? "My car" : q.kind === "work" ? "Work" : q.kind === "court" ? "Court" : q.kind === "home" ? "Home" : clip(q.name, 14), ...pic(q.kind === "work" ? "jobs" : q.kind) })), rows, map: drawn(s, o, [...near, ...yours]) };
+  return { title: "Maps", search: { hint: HINT, text: "" }, chips: yours.slice(0, 4).map((q) => ({ id: `to|${q.id}`, word: q.kind === "car" ? "My car" : q.kind === "work" ? "Work" : q.kind === "court" ? "Court" : q.kind === "home" ? "Home" : clip(q.name, 14), ...pic(q.kind === "work" ? "jobs" : q.kind) })), rows, map: drawn(s, o, [...near, ...yours, ...going.pins], going.route) };
 }
 function searchPage(s, o) {
   const q = String(s.q || "").trim(), found = searchPlaces(o, q);
@@ -123,7 +129,9 @@ function searchPage(s, o) {
   return { title: "Maps", search: { hint: HINT, text: s.q || "", on: Boolean(s.typing) }, rows };
 }
 function wayPage(s, o, to) {
-  const ways = o.routes ? o.routes(to) : [], best = ways.find((w) => w.best) || ways[0], mode = ways.some((w) => w.mode === s.way) ? s.way : ways.some((w) => w.mode === "walk") ? "walk" : best?.mode, on = o.goal?.id === to.id;
+  const ways = o.routes ? o.routes(to) : [], best = ways.find((w) => w.best) || ways[0], on = o.goal?.id === to.id, shown = on ? o.goalBy : null, mode = ways.some((w) => w.mode === s.way) ? s.way : ways.some((w) => w.mode === (shown || "walk")) ? shown || "walk" : best?.mode;
+  // (On the way there: its own line, not one worked out beside it. Another way of going is drawn when it is picked.)
+  const route = (on && (!s.way || mode === shown) && o.ahead?.()) || ways.find((w) => w.mode === mode)?.pts || [];
   const jobs = to.place ? (o.jobs || []).filter((j) => String(j.placeId) === String(to.place.id)) : [], rows = [];
   rows.push({ text: to.sub || "On the map", value: `${far(away(o, to))} away`, ...pic(to.kind === "work" ? "jobs" : to.kind) });
   if (to.place?.shops?.length && !opens(to.place)) rows.push({ note: true, text: "You cannot go inside this one yet." });
@@ -135,33 +143,56 @@ function wayPage(s, o, to) {
   if (!ways.length) rows.push({ text: "No way there by the streets", sub: "Walk toward the pin on the map." });
   // (Booked and paid for: had here, once you are there.)
   const booked = /^todo:booking-/.test(to.id) && away(o, to) <= (o.R.stores?.reach_m ?? 25) ? [{ id: `have|${to.id.slice(13)}`, word: "Have it now", primary: true }] : [];
-  return { title: to.name, chips: [], rows, map: drawn(s, o, [to], ways.find((w) => w.mode === mode)?.pts || []), buttons: [...booked, on ? { id: "guide|off", word: "Stop showing the way" } : { id: "guide|on", word: "Show me the way", primary: !booked.length }] };
+  return { title: to.name, chips: [], rows, map: drawn(s, o, [to], route), buttons: [...booked, on ? { id: "guide|off", word: "Stop showing the way" } : { id: "guide|on", word: "Show me the way", primary: !booked.length }] };
 }
 
 // ---- the way there, over the street ------------------------------------------------------------------
 
+//: A way that begins on past you to the next corner and comes back by where you stand, begins where you stand (and ends so too):
+//: the streets' route goes from corner to corner, and on the map that was a blue piece behind you. From you it goes straight
+//: over to the way, ``beside`` metres at most: from a walk to the middle of its street.
+export function trimmed(pts, names = [], beside = 18) {
+  const foot = (q, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz, t = L2 > 0 ? ((q[0] - a[0]) * dx + (q[1] - a[1]) * dz) / L2 : -1, p = [a[0] + dx * t, a[1] + dz * t]; return t > 0 && t < 1 && Math.hypot(q[0] - p[0], q[1] - p[1]) < beside ? p : null; };
+  //: ``L`` from its first point straight onto the last of its first pieces that goes by it.
+  const cut = (L, N) => {
+    let n = 0, p = null; for (let k = 1; k + 1 < L.length && k <= 6; k += 1) { const f = foot(L[0], L[k], L[k + 1]); if (f) { n = k; p = f; } }
+    if (!n) return [L, N];
+    const by = Math.hypot(p[0] - L[0][0], p[1] - L[0][1]) > 3 ? [p] : [];
+    return [[L[0], ...by, ...L.slice(n + 1)], N.length ? [...(by.length ? [null] : []), ...N.slice(n)] : N];
+  };
+  let [P, N] = cut([...pts], [...names]);
+  [P, N] = cut(P.reverse(), N.reverse());
+  return { pts: P.reverse(), names: N.reverse() };
+}
 //: The guide to a spot: planned once, followed at every step, planned again when you have left it.
 export class Guide {
   constructor(play) { this.play = play; this.goal = null; this.plan = null; }
-  start(to, x) { this.goal = { id: to.id, name: to.name, x: to.x, z: to.z, kind: to.kind, icon: pic(to.kind === "work" ? "jobs" : to.kind) }; this.replan(x); }
-  stop() { this.goal = this.plan = null; }
+  start(to, x) { this.goal = { id: to.id, name: to.name, x: to.x, z: to.z, kind: to.kind, near: to.near || 0, icon: to.pic || pic(to.kind === "work" ? "jobs" : to.kind) }; this.replan(x); }
+  stop() { this.goal = this.plan = null; this.leftM = 0; }
+  //: What is left of the way, from where you are: [[x, z], ...].
+  ahead() { const at = this.play.focus(); return this.plan ? [[at.x, at.z], ...this.plan.pts.slice((this.piece || 0) + 1)] : []; }
+  get by() { return this.drove ? "drive" : "walk"; }
   replan() {
     const P = this.play, at = P.focus(), S = P.live?.streets, drive = P.car.active; this.drove = drive; this.at = P.now();
     let r = null; try { r = streetRoute(S, { x: at.x, z: at.z }, this.goal, drive ? "drive" : "walk"); } catch { /* straight there */ }
-    const pts = r?.pts || [[at.x, at.z], [this.goal.x, this.goal.z]];
-    this.plan = guidePlan(pts, r ? namesFor(S, r.route, pts) : []); this.piece = 0;
+    const pts = r?.pts || [[at.x, at.z], [this.goal.x, this.goal.z]], way = trimmed(pts, r ? namesFor(S, r.route, pts) : []);
+    this.plan = guidePlan(way.pts, way.names); this.corners = cornersOf(this.plan); this.piece = 0; this.faced = false; this.most = 0;
   }
   //: {name, words, left, turn, x, z (where to head for now), tx, tz (the place itself), icon, tint}, or null.
   told() {
     const g = this.goal; if (!g) return null;
     const P = this.play, at = P.focus(), now = P.now();
-    if (Math.hypot(at.x - g.x, at.z - g.z) < (P.car.active ? 16 : 7)) { P.notify(`You are there: ${g.name}.`); this.stop(); return null; }
+    if (Math.hypot(at.x - g.x, at.z - g.z) < Math.max(P.car.active ? 16 : 7, g.near || 0)) { P.notify(`You are there: ${g.name}.`); this.stop(); return null; }
     if (this.drove !== P.car.active) this.replan();
     let q = guideStep(this.plan, at.x, at.z, this.piece);
     if (q.lost && now - this.at > 4000) { this.replan(); q = guideStep(this.plan, at.x, at.z, 0); }
-    this.piece = q.i;
-    const next = q.next && q.toNext < 400 ? this.plan.pts[q.next.k] : null, last = this.plan.pts[this.plan.pts.length - 1];
-    return { name: clip(g.name, 40), words: guideWords(q.arrived ? { ...q, arrived: false, next: null } : q, { short: shortName }), left: far(Math.max(q.left, Math.hypot(at.x - g.x, at.z - g.z))), turn: q.lost ? "back" : next && q.toNext < 60 ? q.next.dir : "on",
+    this.piece = q.i; this.leftM = Math.max(q.left, Math.hypot(at.x - g.x, at.z - g.z));
+    // Gone back along it, it is as at the start: said again which way it goes.
+    this.most = Math.max(this.most, q.along); if (q.along < this.most - 15) { this.most = q.along; this.faced = false; }
+    // (The words out of the line that is drawn, and at a corner from the way you face: way-words.mjs.)
+    const w = q.lost ? { next: null, turn: null } : nextOf(this.plan, this.corners, { along: q.along, piece: q.i, yaw: at.yaw || 0, car: P.car.active, faced: this.faced }); if (!q.lost) this.faced = w.faced;
+    const say = { ...q, arrived: false, next: w.next, toNext: w.toNext }, next = w.next?.k && w.toNext < 400 ? this.plan.pts[w.next.k] : null, last = this.plan.pts[this.plan.pts.length - 1];
+    return { name: clip(g.name, 40), words: w.next?.dir === "round" && w.toNext < 400 ? roundWords(w.toNext) : guideWords(say, { short: shortName }), left: far(this.leftM), turn: q.lost ? "back" : w.next && w.toNext < 60 ? (w.next.dir === "round" ? "back" : w.next.dir) : "on",
       x: (next || last)[0], z: (next || last)[1], tx: g.x, tz: g.z, ...g.icon };
   }
 }
