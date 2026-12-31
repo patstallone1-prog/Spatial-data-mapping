@@ -30,7 +30,7 @@ def test_one_area(tmp_path, fails):
     r, c = tmp_path / "root", tmp_path / "root/Kerbside/Content"
     write(r / "UE_5.8/Engine/Binaries/Mac/UnrealEditor-Cmd", FAKE)
     (r / "UE_5.8/Engine/Binaries/Mac/UnrealEditor-Cmd").chmod(0o755)
-    for rel in ("Kerbside.uproject", "Plugins/KerbsideWorld/Binaries/Mac/libUnrealEditor-KerbsideWorld.dylib"):
+    for rel in ("Kerbside.uproject", "Saved/KerbsideFoliage/textures/T_White.png", "Plugins/KerbsideWorld/Binaries/Mac/libUnrealEditor-KerbsideWorld.dylib"):
         write(r / "Kerbside" / rel, "{}")
     # (What runs on this Mac is not the test's business: an Unreal is up when root/up counts down to nothing.)
     write(tmp_path / "bin/pgrep", '#!/bin/bash\nn="$(cat "$UP" 2>/dev/null)" || exit 1; [ "$n" -gt 0 ] || exit 0; echo $((n-1)) > "$UP"; exit 1\n')

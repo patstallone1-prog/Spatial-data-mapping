@@ -11,7 +11,8 @@ PY="$ROOT/UE_5.8/Engine/Binaries/ThirdParty/Python3/Mac/bin/python3"; [ -x "$PY"
 # (Unreal takes its shader compiler from Xcode: the one in <root>, else the Mac's own.)
 [ -d "$ROOT/Xcode.app" ] && export DEVELOPER_DIR="$ROOT/Xcode.app/Contents/Developer"
 say() { echo "$(date +%H:%M) $N $*"; }
-for f in "$CMD" "$P/Kerbside.uproject" "$P/Plugins/KerbsideWorld/Binaries/Mac/libUnrealEditor-KerbsideWorld.dylib" "$IN/manifest.json" "$CARRY"; do [ -s "$f" ] || { say "missing: $f"; exit 1; }; done
+# (The leaves' pictures: Unreal's Python cannot paint them. foliage_setup.py <P>/Saved/KerbsideFoliage does, or is run elsewhere and brought.)
+for f in "$P/Saved/KerbsideFoliage/textures/T_White.png" "$CMD" "$P/Kerbside.uproject" "$P/Plugins/KerbsideWorld/Binaries/Mac/libUnrealEditor-KerbsideWorld.dylib" "$IN/manifest.json" "$CARRY"; do [ -s "$f" ] || { say "missing: $f"; exit 1; }; done
 [ -e "$OUT/$N.tar" ] && { say "packed already"; exit 0; }
 pgrep -x "UnrealEditor|UnrealEditor-Cmd" > /dev/null && { say "Unreal runs"; exit 1; }
 [ "$(df -m "$ROOT" | awk 'NR==2{print $4}')" -gt 15000 ] || { say "less than 15 GB free"; exit 1; }
