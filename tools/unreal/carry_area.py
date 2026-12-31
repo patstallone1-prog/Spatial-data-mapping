@@ -12,6 +12,8 @@ Here, under the heavy lock (lock.mjs):
     carry_area.py put    <Content> <name>.tar --keep <folder>       looks at everything first; then puts in, safe to run again
     carry_area.py settle <Content> <name>.tar --keep <folder> --counted <actors the game counted>    the kept files go
     carry_area.py undo   <Content> <name>.tar --keep <folder>       as it was before
+Where a step went over the whole map here after the project was copied (the ground's heights), its changes are made known:
+    carry_area.py known  <state before the step> known.json <state after it>          then: put ... --known known.json
 
 Never carried: the map file itself, and the ocean (OCEAN below), which every import writes again without a change of its own.
 Runs with the Python every Mac has (3.9).
@@ -199,6 +201,24 @@ def bare(gone: Path) -> None:
         os.rmdir(gone.parent)
 
 
+def known(before: dict, after: dict) -> dict:
+    """What one step here did to the actors that stood: { file: [its hash before, bytes and hash after] }."""
+    a, b = before["files"], after["files"]
+    gone = [rel for rel in a if a[rel][2] and rel not in b]
+    if before["map"] != after["map"] or gone:
+        raise Stop(f"{len(gone)} actors went in that step, such as {gone[:1]}: more than a change in their place")
+    return {rel: [a[rel][2], b[rel][0], b[rel][2]] for rel in a if a[rel][2] and a[rel][2] != b[rel][2]}
+
+
+def as_here(content: Path, delete: dict, steps: dict) -> dict:
+    """The delete list with the hashes the files have HERE where a known step changed them from what the second Mac had."""
+    out = {}
+    for rel, want in delete.items():
+        k = steps.get(rel)
+        out[rel] = {"bytes": k[1], "sha256": k[2]} if k and k[0] == want["sha256"] and same(content / rel, {"bytes": k[1], "sha256": k[2]}) else want
+    return out
+
+
 def note(path: Path, data: dict) -> None:
     part = path.with_name(path.name + ".part")
     with open(part, "w") as f:
@@ -240,7 +260,7 @@ def look(content: Path, p: Pack, kept: Path, journal: dict, ours_stay: list) -> 
     return stay
 
 
-def put(content: Path, path: Path, keep: Path, ours_stay: list, stop_after=None) -> str:
+def put(content: Path, path: Path, keep: Path, ours_stay: list, stop_after=None, steps=None) -> str:
     allowed(content)
     p = Pack(path)
     m, home = p.m, keep / p.m["name"]
@@ -256,6 +276,7 @@ def put(content: Path, path: Path, keep: Path, ours_stay: list, stop_after=None)
         if bad:
             raise Stop(f"{m['name']} was put in, but {len(bad)} of its files are not so any more, such as {bad[0]}")
         return f"{m['name']} is in already"
+    m["delete"] = j.get("delete") or as_here(content, m["delete"], steps or {})
     ours = look(content, p, kept, j, ours_stay)
     room = [shutil.disk_usage(next(f for f in (d, *d.parents) if f.exists())).free for d in (content, keep.resolve())]
     if room[0] < m["counts"]["bytes"] + 2e9 or room[1] < sum(v["bytes"] for v in m["delete"].values()) + 1e9:
@@ -263,7 +284,7 @@ def put(content: Path, path: Path, keep: Path, ours_stay: list, stop_after=None)
     if not j:
         shutil.rmtree(kept, ignore_errors=True)
         kept.mkdir(parents=True)
-        j = {"pack": whole, "step": "started", "ours": ours, "made": [rel for rel in m["add"] if not (content / rel).exists()],
+        j = {"pack": whole, "step": "started", "ours": ours, "delete": m["delete"], "made": [rel for rel in m["add"] if not (content / rel).exists()],
              "actors_before": actors(content, m["map"])}
         note(book, j)
     left = [stop_after] if stop_after is not None else None      # (for the test: broken off after so many files)
@@ -314,6 +335,7 @@ def undo(content: Path, path: Path, keep: Path) -> str:
     j = json.loads(book.read_text()) if book.exists() else {}
     if j.get("step") not in ("started", "in"):
         raise Stop(f"nothing to undo: {j.get('step') or 'never put in'}")
+    m["delete"] = j.get("delete") or m["delete"]
     mine = [rel for rel in j["made"] if m["add"][rel]["kind"] != "shared"]
     bad = [rel for rel in mine if (content / rel).exists() and not same(content / rel, m["add"][rel])]
     bad += [rel for rel, w in m["delete"].items() if not same(content / rel, w) and ((content / rel).exists() or not same(kept / rel, w))]
@@ -357,7 +379,7 @@ def settle(content: Path, path: Path, keep: Path, counted: int) -> str:
 
 def main() -> None:
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument("do", choices=("state", "pack", "put", "undo", "settle"))
+    a.add_argument("do", choices=("state", "pack", "put", "undo", "settle", "known"))
     a.add_argument("content", type=Path)
     a.add_argument("file", type=Path)
     a.add_argument("name", nargs="?")
@@ -366,6 +388,7 @@ def main() -> None:
     a.add_argument("--base", type=Path)
     a.add_argument("--commit", default="")
     a.add_argument("--keep", type=Path)
+    a.add_argument("--known", type=Path, action="append", default=[], help="what a step over the whole map changed here since the copy (known)")
     a.add_argument("--counted", type=int, default=-1)
     a.add_argument("--ours-stay", action="append", default=[], help="a shared folder whose files of ours stay where the pack has others of the same name (never written over)")
     q = a.parse_args()
@@ -379,10 +402,17 @@ def main() -> None:
                 a.error("pack <Content> before.json <name> out.tar --base base.json")
             m = pack(q.content, json.loads(q.file.read_text()), json.loads(q.base.read_text()), q.name, q.out, q.commit)
             print(json.dumps({"counts": m["counts"], "left where they are": m["left"], "sha256": sha(q.out)}))
+        elif q.do == "known":
+            if not q.name:
+                a.error("known <state before> known.json <state after>")
+            k = known(json.loads(q.content.read_text()), json.loads(Path(q.name).read_text()))
+            q.file.write_text(json.dumps(k))
+            print(f"{len(k)} actors changed in their place")
         elif not q.keep:
             a.error(f"{q.do} needs --keep <folder>")
         else:
-            print(put(q.content, q.file, q.keep, q.ours_stay) if q.do == "put" else undo(q.content, q.file, q.keep) if q.do == "undo" else settle(q.content, q.file, q.keep, q.counted))
+            steps = {rel: k for f in q.known for rel, k in json.loads(f.read_text()).items()}
+            print(put(q.content, q.file, q.keep, q.ours_stay, None, steps) if q.do == "put" else undo(q.content, q.file, q.keep) if q.do == "undo" else settle(q.content, q.file, q.keep, q.counted))
     except Stop as why:
         sys.exit(f"STOPPED: {why}")
 
