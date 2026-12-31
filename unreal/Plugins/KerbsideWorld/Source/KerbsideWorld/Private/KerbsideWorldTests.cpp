@@ -349,13 +349,13 @@ bool FKerbsideStandingTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Pushed to and fro in it, no walk either"), UKerbsideGaitAnim::WeightsFor(Gets).Walk < .01f);
 
     // A head that shakes eight times a second and leans over once in five: the shake is gone, the lean is not.
-    FKerbsideSteady S; FTransform Near, Steady; double Shake = 0.0, Lean = 0.0, Was = 0.0; int32 Back = 0; double Went = 0.0;
+    FKerbsideQuietPose S; FTransform Near, Steady; double Shake = 0.0, Lean = 0.0, Was = 0.0; int32 Back = 0; double Went = 0.0;
     for (int32 F = 0; F < 1200; ++F)
     {
         const double T = F * Dt;
         FTransform Now(FRotator(0.0, 0.0, 0.0), FVector(3.0 * FMath::Sin(T * UE_TWO_PI * .2) + .3 * FMath::Sin(T * UE_TWO_PI * 8.0), 0.0, 0.0));
         if (!F) Near = Steady = Now;
-        FKerbsideSteady::Step(Near, Steady, Now, 1.f - FMath::Exp(-FKerbsideSteady::Standing * Dt));
+        FKerbsideQuietPose::Step(Near, Steady, Now, 1.f - FMath::Exp(-FKerbsideQuietPose::Standing * Dt));
         const double X = Steady.GetTranslation().X, By = X - Was; Was = X;
         if (F > 300) { Lean = FMath::Max(Lean, FMath::Abs(X)); Back += By * Went < 0.0; Shake = FMath::Max(Shake, FMath::Abs(By)); }
         Went = By;

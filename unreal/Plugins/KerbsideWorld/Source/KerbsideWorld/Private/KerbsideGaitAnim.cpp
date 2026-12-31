@@ -172,7 +172,7 @@ bool UKerbsideGaitAnim::Trembles(FName Act)
     return Still.Contains(Act);
 }
 
-void FKerbsideSteady::Step(FTransform& Near, FTransform& Shown, const FTransform& Now, float Share)
+void FKerbsideQuietPose::Step(FTransform& Near, FTransform& Shown, const FTransform& Now, float Share)
 {
     Near.SetRotation(FQuat::FastLerp(Near.GetRotation(), Now.GetRotation(), Share).GetNormalized());
     Near.SetTranslation(FMath::Lerp(Near.GetTranslation(), Now.GetTranslation(), static_cast<double>(Share)));
@@ -180,7 +180,7 @@ void FKerbsideSteady::Step(FTransform& Near, FTransform& Shown, const FTransform
     Shown.SetTranslation(FMath::Lerp(Shown.GetTranslation(), Near.GetTranslation(), static_cast<double>(Share)));
 }
 
-void FKerbsideSteady::Through(FCompactPose& Pose, const void* From, float Rate)
+void FKerbsideQuietPose::Through(FCompactPose& Pose, const void* From, float Rate)
 {
     const int32 N = Pose.GetNumBones();
     const float Share = 1.f - FMath::Exp(-Rate * Since);
@@ -364,7 +364,7 @@ bool FKerbsideGaitProxy::Evaluate(FPoseContext& Output)
     {
         FPoseContext Other(Output);
         Sample(Clip, Time, Other);
-        if (bSteady) StillAct.Through(Other.Pose, Clip, FKerbsideSteady::Doing);
+        if (bSteady) StillAct.Through(Other.Pose, Clip, FKerbsideQuietPose::Doing);
         FAnimationPoseData Into(Output);
         FAnimationRuntime::BlendTwoPosesTogetherInPlace(Into, FAnimationPoseData(Other), 1.f - FMath::SmoothStep(0.f, 1.f, Share));
     };
@@ -398,7 +398,7 @@ bool FKerbsideGaitProxy::Evaluate(FPoseContext& Output)
         return true;
     };
     // (Someone with no standing clip stands in their walk's: that is no trembling.)
-    auto Stand = [&](FPoseContext& Into) { Sample(Idle, IdleAt, Into); if (Idle != Walk) StillIdle.Through(Into.Pose, Idle, FKerbsideSteady::Standing); };
+    auto Stand = [&](FPoseContext& Into) { Sample(Idle, IdleAt, Into); if (Idle != Walk) StillIdle.Through(Into.Pose, Idle, FKerbsideQuietPose::Standing); };
     if (W.Idle > .999f) { Stand(Output); return Finish(); }
     // The walk and the run first, then the idle under them; a clip with no share is not read.
     const float Running = W.Run / FMath::Max(KINDA_SMALL_NUMBER, W.Walk + W.Run);

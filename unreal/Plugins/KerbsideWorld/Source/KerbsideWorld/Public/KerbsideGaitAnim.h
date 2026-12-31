@@ -43,7 +43,7 @@ struct FKerbsideGaitWeights
  * people's own files). Each bone follows the clip through two easings, one after the other, which leaves the breath and the
  * shift of weight and nothing quicker.
  */
-struct KERBSIDEWORLD_API FKerbsideSteady
+struct KERBSIDEWORLD_API FKerbsideQuietPose
 {
     /** How fast it follows (1/s): standing, and in what is done standing still. */
     static constexpr float Standing = 3.f, Doing = 8.f;
@@ -90,7 +90,7 @@ private:
     int32 MoveNumber = 0;
     bool bPosed = false;
     void WearMove(FPoseContext& Output);
-    FKerbsideSteady StillIdle, StillAct;
+    FKerbsideQuietPose StillIdle, StillAct;
     bool bTrembles = false, bTremblesAsked = false;
     /** The arms as they hang at one moment of the walk: the upper arm's turn in the body's own space, elbow and wrist in their parents'. */
     FQuat Hung[2][3];
@@ -147,7 +147,7 @@ public:
     static float StepTurnFor(float SpeedCm, float TurningDegrees);
     /** The pace shown after ``Dt`` more of going at ``Asked``: in step with it, and stood still at once when it is over. Pure. */
     static float PaceAfter(float Shown, float Asked, float Dt);
-    /** What is done standing, sitting or lying still, whose clip trembles (FKerbsideSteady). Pure. */
+    /** What is done standing, sitting or lying still, whose clip trembles (FKerbsideQuietPose). Pure. */
     static bool Trembles(FName Act);
     /** The arms hang as at this moment of the walk (a share of the stride), so much further out than there (degrees), and in the walk
      *  itself so much: clear of the clothes. (Standing, 158 of 208 hands were over 2 cm in their trousers or skirts; docs/199 has the
