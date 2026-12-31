@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import math
 import struct
 import sys
 from pathlib import Path
@@ -307,11 +308,14 @@ def clipped(tris: np.ndarray, low, high) -> np.ndarray:
     """Points over the triangles inside a box on the plan: big ones are asked where the box's own places meet them."""
     small = np.max(np.linalg.norm(tris - np.roll(tris, 1, axis=1), axis=2), axis=1) < 4
     out = [sampled(tris[small], CELL * 0.6)]
-    gx, gz = np.meshgrid(np.arange(low[0], high[0], CELL * 0.6), np.arange(low[2], high[2], CELL * 0.6), indexing="ij")
-    gx, gz = gx.ravel(), gz.ravel()
+    step = CELL * 0.6
     for a, b, c in tris[~small]:
+        t = np.array([a, b, c])
+        x0, z0 = (low[k] + max(0, math.floor((t[:, k].min() - low[k]) / step)) * step for k in (0, 2))
+        gx, gz = np.meshgrid(np.arange(x0, min(high[0], t[:, 0].max() + step), step), np.arange(z0, min(high[2], t[:, 2].max() + step), step), indexing="ij")
+        gx, gz = gx.ravel(), gz.ravel()
         d = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2])
-        if abs(d) > 1e-6:
+        if abs(d) > 0.05 * np.linalg.norm(np.cross(b - a, c - a)):
             u = ((b[2] - c[2]) * (gx - c[0]) + (c[0] - b[0]) * (gz - c[2])) / d
             v = ((c[2] - a[2]) * (gx - c[0]) + (a[0] - c[0]) * (gz - c[2])) / d
             ok = (u >= 0) & (v >= 0) & (u + v <= 1)
