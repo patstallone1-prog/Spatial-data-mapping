@@ -349,7 +349,17 @@ def hang(tris: np.ndarray, paint: np.ndarray, glass: np.ndarray, floor: float, l
             flat = without(flat, zone)
         for poly in flat:
             add([[x, to, z] for x, z in poly])
-        strip = lambda a, b: add([[a[0], to, a[1]], [b[0], to, b[1]], [b[0], lid, b[1]], [a[0], lid, a[1]]])   # noqa: E731
+
+        def strip(a, b, wall=wall, low=low):
+            a, b = np.array(a, float), np.array(b, float)
+            way = (b - a) / max(np.linalg.norm(b - a), 1e-9) * CELL
+            # (Where it ends at a wall it goes into it: 1 cm between the two was enough to look up through, 263347514.)
+            for end, on in ((a, -way), (b, way)):
+                i, j = np.floor((end + on - low) / CELL).astype(int)
+                if wall[max(i - 1, 0):i + 2, max(j - 1, 0):j + 2].any():
+                    end += on * 1.2
+            add([[a[0], to, a[1]], [b[0], to, b[1]], [b[0], lid, b[1]], [a[0], lid, a[1]]])
+
         # Where it ends in the open, at a well and at a cove: a strip up to the old ceiling.
         close = check_rooms.grown(sheet, 1)
         for k, zone in enumerate(zones):
