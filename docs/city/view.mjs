@@ -9574,6 +9574,7 @@ diffuseColor.rgb *= kbCloth;`);
   const court = createCourtSession({ THREE, R, ctx, group, send, notify, me, glass: courtGlass, hear: (kind, at) => ears?.hear(kind, at), walkFactor: () => walkFactorNow(), onEnd: () => refresh(),
     // It starts when you sit in your own chair (docs/201-court.md); what is said is heard, and those it was done to are the city's own.
     words: () => talkBar?.state?.loading, sitting: () => (seated.on ? { x: seated.x, z: seated.z } : null), getUp: () => { seated.from = null; seated.wasFloor = null; standUp(); },
+    nameOf: (id) => district?.roster?.people.get(id)?.name || null,
     harmed: (list) => list.flatMap((q) => { const person = district?.roster?.people.get(q.id); return person ? [{ ...q, name: person.name || q.name, person }] : []; }),
     say: (id, person, line, at) => (talkBar?.ready ? talkBar.tell(id, id === "!you" ? { id: "!you", sex: ctx.avatarSex?.() || null, age: 30 } : person || { id }, line, at, { quiet: true, unwritten: true, db: 72 })?.took ?? null : null) });
   // Basketball on the city's courts, and you in it (hoops/street.mjs, docs/180).

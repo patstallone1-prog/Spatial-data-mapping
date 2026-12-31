@@ -9,7 +9,7 @@
 // ``about``: {charges: [{charge, class, memo, harmed}], priors, proof: [{kind, clear|saw|sure, id, title, side}],
 // here: [people who came], hospital, dead: numbers of those who could not, witness: {officer, sure} | null,
 // lawyer: name | null, weak: the proof is thin}. Pure. Tests: tests/city_court_session.test.mjs.
-import { chargeName } from "./joined-case.mjs";
+import { chargesLine } from "./joined-case.mjs";
 import { scriptReady, serviceSay } from "./npc-script.mjs";
 
 const KNOWN = new Set(["theft", "battery", "assault", "vehicular_assault", "attempted_murder", "burglary", "robbery", "vandalism", "threat", "trespass", "evading", "hit_and_run", "hit_pedestrian", "unsafe_driving", "red_light", "speeding"]);
@@ -36,7 +36,7 @@ export function beatsOf(about) {
   const add = (kind, who, say = [], more = {}) => out.push({ kind, who, say, s: 3, ...more });
   add("rise", "bailiff", [{ role: "bailiff", moment: "rise" }]);
   add("order", "judge", J("seated"), { gavel: true });
-  add("line", "judge", J({ role: "judge", moment: `charge_${kinds[0]}`, note: `Charge${all.length > 1 ? "s" : ""}: ${all.map((q) => `${chargeName(q.charge)}${q.harmed?.name ? ` (${q.harmed.name})` : ""}`).join(", ")}` }, ...kinds.slice(1, 3).map((k) => `also_${k}`), ...(kinds.length > 3 ? ["more"] : all.length > kinds.length ? ["twice"] : []), ...(all.length > 1 ? ["together"] : []), "rules"));
+  add("line", "judge", J({ role: "judge", moment: `charge_${kinds[0]}`, note: chargesLine(all) }, ...kinds.slice(1, 3).map((k) => `also_${k}`), ...(kinds.length > 3 ? ["more"] : all.length > kinds.length ? ["twice"] : []), ...(all.length > 1 ? ["together"] : []), "rules"));
   add("line", "judge", J("begin"));
   add("line", "prosecution", kinds.slice(0, 3).map((k) => P(`open_${k}`)));
   for (const e of about.proof) if (e.kind === "camera") add("line", "prosecution", [P(e.clear ? "camera_clear" : "camera_poor", e.title)], { show: e.id });

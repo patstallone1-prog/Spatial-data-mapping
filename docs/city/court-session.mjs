@@ -121,7 +121,8 @@ export function createCourtSession(api) {
     if (r.file) file = r.file;
     const kinds = file.exhibits.filter((e) => e.side === "people"), of = (kind) => kinds.find((e) => e.kind === kind);
     // (By the names they go by in the city, whatever the police wrote down.)
-    const known = new Map(about.here.map((q) => [q.id, q.person?.name || q.name])), charges = (r.charges || about.charges).map((q) => (known.get(q.harmed?.id) ? { ...q, harmed: { ...q.harmed, name: known.get(q.harmed.id) } } : q));
+    // (Those who could not come as well: else one of two reads as nobody.)
+    const known = new Map([...(about.harmed || []).map((q) => [q.id, api.nameOf?.(q.id) || q.name]), ...about.here.map((q) => [q.id, q.person?.name || q.name])]), charges = (r.charges || about.charges).map((q) => (known.get(q.harmed?.id) ? { ...q, harmed: { ...q.harmed, name: known.get(q.harmed.id) } } : q));
     beats = beatsOf({ charges, priors: r.priors, proof: [of("camera"), of("report")].filter(Boolean), here: about.here, witness: about.witness,
       hospital: (about.harmed || []).filter((q) => q.state === "hospital").length, hospitalNames: about.names("hospital"), dead: (about.harmed || []).filter((q) => q.state === "dead").length, deadNames: about.names("dead"),
       lawyer: file.defence?.kind !== "self" ? file.defence?.name || "your lawyer" : null, weak: (file.score ?? 1) < 0.42 });
