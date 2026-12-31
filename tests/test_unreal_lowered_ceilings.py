@@ -1,4 +1,6 @@
 """lowered_ceilings.py: which rooms get a hung ceiling, how low, and that nobody sees over it."""
+import hashlib
+import json
 import sys
 from pathlib import Path
 
@@ -126,3 +128,36 @@ def test_what_is_written_reads_back(tmp_path):
     path = tmp_path / "tile_0_0.glb"
     path.write_bytes(low.glb({"0_0": [(faces, colours)]}))
     assert np.allclose(np.sort(check_rooms.triangles(path, low.SURFACE).reshape(-1, 3), axis=0), np.sort(faces.reshape(-1, 3), axis=0), atol=1e-3)
+
+
+def square_folder(tmp_path, ix, gaps=0):
+    faces, colours, rows = hung(storey())
+    body, folder = low.glb({"0_0": [(faces, colours)]}), tmp_path / f"{ix}:0"
+    (folder / "rooms").mkdir(parents=True)
+    (folder / f"rooms/tile_{ix}_0.glb").write_bytes(body)
+    rows[0]["gaps"] = gaps
+    (folder / f"ceilings_{ix}_0.json").write_text(json.dumps({"7": {"storeys": ["hung"], "rows": rows}}))
+    tile = {"file": f"rooms/tile_{ix}_0.glb", "bytes": len(body), "sha256": hashlib.sha256(body).hexdigest(), "ix": ix, "iz": 0, "triangles": len(faces), "models": 1, "homes": 1, "patch": "one"}
+    (folder / "manifest.json").write_text(json.dumps({"schema_version": 2, "tiles": [tile]}))
+    return folder
+
+
+def test_squares_joined_keep_both_forms_of_the_name_and_let_nothing_unclean_in(tmp_path):
+    a, b, bad = square_folder(tmp_path, 1), square_folder(tmp_path, 2), square_folder(tmp_path, 3, gaps=1)
+    low.joined([a, b], tmp_path / "all", "ceilings9")
+    m = json.loads((tmp_path / "all/manifest.json").read_text())
+    n = sum(t["triangles"] for t in m["tiles"])
+    assert m["surfaces"] == {"lowered_ceiling": n, "inside:lowered_ceiling": n} and {t["patch"] for t in m["tiles"]} == {"ceilings9"}
+    with pytest.raises(ValueError, match="not clean"):
+        low.joined([a, bad], tmp_path / "other", "ceilings9")
+    assert not (tmp_path / "other").exists() and low.joined([bad], tmp_path / "other", "ceilings9", {"7": 1})[0]["through"] == 1
+
+
+def test_a_home_taken_out_leaves_its_neighbour_whole(tmp_path):
+    faces, colours, _ = hung(storey())
+    path = tmp_path / "tile_0_0.glb"
+    path.write_bytes(low.glb({"0_0": [(faces, colours), (faces + [8.0, 0, 0], colours)], "9_9": [(faces, colours)]}))
+    body, gone = low.without_homes(path, ["a"], {"a": RING, "b": RING + [8.0, 0]})
+    path.write_bytes(body)
+    left = check_rooms.triangles(path, low.SURFACE)
+    assert gone == {"a": 2 * len(faces)} and len(left) == len(faces) and left[:, :, 0].min() >= 8 - 1e-3

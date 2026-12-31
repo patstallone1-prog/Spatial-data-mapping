@@ -510,8 +510,8 @@ def fitting(x: float, y: float, z: float) -> np.ndarray:
     return np.array(out)
 
 
-def coloured(path) -> tuple[np.ndarray, np.ndarray]:
-    """The rooms' structure with each face's own colour."""
+def coloured(path, surface: str = "room_structure", cells: dict | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """A surface's faces, the rooms' structure, with each face's own colour (``cells``: gets them by the model they are in as well)."""
     data = np.memmap(path, dtype=np.uint8, mode="r")
     size = struct.unpack("<I", bytes(data[12:16]))[0]
     doc, base, faces, paints = json.loads(bytes(data[20 : 20 + size])), 20 + size + 8, [], []
@@ -524,7 +524,7 @@ def coloured(path) -> tuple[np.ndarray, np.ndarray]:
         return got / np.iinfo(kind).max if a.get("normalized") else got
 
     for node in doc["nodes"]:
-        if node.get("mesh") is None or (node.get("extras") or {}).get("surface") != "room_structure":
+        if node.get("mesh") is None or (node.get("extras") or {}).get("surface") != surface:
             continue
         for p in doc["meshes"][node["mesh"]]["primitives"]:
             at = read(p["indices"]).ravel().astype(int)
@@ -532,6 +532,8 @@ def coloured(path) -> tuple[np.ndarray, np.ndarray]:
             tint = np.array((doc["materials"][p["material"]].get("pbrMetallicRoughness") or {}).get("baseColorFactor", [1, 1, 1, 1])[:3], float)
             own = read(p["attributes"]["COLOR_0"])[:, :3].astype(float)[at].reshape(-1, 3, 3).mean(1) if "COLOR_0" in p["attributes"] else np.ones((len(at) // 3, 3))
             paints.append(own * tint)
+            if cells is not None:
+                cells.setdefault(node["extras"]["material_key"].rsplit("cell:", 1)[-1], []).append((faces[-1], paints[-1]))
     return np.concatenate(faces), np.concatenate(paints)
 
 
@@ -638,7 +640,87 @@ def exact(tris: np.ndarray, near: float) -> float:
     return min(broad) if broad else near
 
 
+def without_homes(path: Path, homes: list[str], rings: dict) -> tuple[bytes, dict[str, int]]:
+    """A square's file with some homes' ceilings taken out again (each home was hung by itself), and how many faces of each went."""
+    cells, gone = {}, dict.fromkeys(homes, 0)
+    coloured(path, SURFACE, cells)
+    beside = lambda a, b: (a.min(0) < b.max(0) + 1).all() and (a.max(0) > b.min(0) - 1).all()   # noqa: E731
+    for parts in cells.values():
+        for n, (faces, paints) in enumerate(parts):
+            keep, mid = np.ones(len(faces), bool), faces.mean(1)[:, [0, 2]]
+            for home in homes:
+                ring = rings[home]
+                k = np.flatnonzero((mid > ring.min(0) - 1).all(1) & (mid < ring.max(0) + 1).all(1) & keep)
+                if not len(k):
+                    continue
+                mine = check_rooms.inside(ring, mid[k, 0], mid[k, 1])
+                # (A strip that ends at the outer wall goes a few centimetres into it.)
+                edge = ~mine & (check_rooms.from_edge(ring, mid[k, 0], mid[k, 1]) < 0.1)
+                for other, theirs in rings.items():
+                    if other != home and edge.any() and beside(theirs, ring):
+                        edge &= ~check_rooms.inside(theirs, mid[k, 0], mid[k, 1])
+                keep[k[mine | edge]] = False
+                gone[home] += int((mine | edge).sum())
+            parts[n] = faces[keep], paints[keep]
+    return glb({k: v for k, v in cells.items() if sum(len(f) for f, _ in v)}), gone
+
+
+def joined(folders: list, out: Path, name: str, known: dict[str, int] | None = None, leave_out: dict[str, list[str]] | None = None, rings: dict | None = None) -> list[dict]:
+    """Several squares' folders as one to import, under one patch name: only squares in which every hung room was looked
+    at and no look got over a ceiling, but for the ``known`` ones ({building: looks}).
+    ``leave_out``: {square: homes} that keep their tall rooms. The rows of its table."""
+    if out.exists():
+        raise ValueError(f"{out} exists: a new folder gets a new name")
+    tiles, rows, files, base = [], [], [], None
+    for folder in map(Path, folders):
+        manifest = json.loads((folder / "manifest.json").read_text())
+        tile = manifest["tiles"][0]
+        told = json.loads((folder / f"ceilings_{tile['ix']}_{tile['iz']}.json").read_text())
+        out_of = (leave_out or {}).get(f"{tile['ix']}:{tile['iz']}", [])
+        told = {b: h for b, h in told.items() if b not in out_of}
+        rooms = [(b, r) for b, h in told.items() for r in h.get("rows", [])]
+        hung_ = [(b, r) for b, r in rooms if r["why"].startswith("hung")]
+        through = Counter()
+        for b, r in hung_:
+            if not r.get("looks"):
+                raise ValueError(f"{b} in {folder.name} was not looked at")
+            through[b] += r["gaps"]
+        if bad := {b: n for b, n in through.items() if n > (known or {}).get(b, 0)}:
+            raise ValueError(f"{folder.name} is not clean: {bad}")
+        if hashlib.sha256((folder / tile["file"]).read_bytes()).hexdigest() != tile["sha256"]:
+            raise ValueError(f"{folder.name}: another file than its manifest says")
+        body = (folder / tile["file"]).read_bytes()
+        if out_of:
+            body, gone = without_homes(folder / tile["file"], out_of, rings if rings is not None else check_rooms.outlines())
+            if not all(gone.values()):
+                raise ValueError(f"{folder.name}: nothing found to take out of {[h for h, n in gone.items() if not n]}")
+            size = struct.unpack("<I", body[12:16])[0]
+            part = {"file": tile["file"], "bytes": len(body), "sha256": hashlib.sha256(body).hexdigest()}
+            n = tile["triangles"] - sum(gone.values())
+            tile = {**tile, **part, "triangles": n, "surfaces": {SURFACE: n}, "models": len(json.loads(body[20:20 + size])["meshes"]), "rooms": {**part, "triangles": n}, "homes": tile["homes"] - len(out_of)}
+        files.append((tile["file"], body))
+        tiles.append({**tile, "patch": name})
+        base = base or manifest
+        rows.append({"square": f"{tile['ix']}:{tile['iz']}", "homes": tile["homes"], "lowered": len(hung_), "left": len(rooms) - len(hung_), "models": tile["models"], "triangles": tile["triangles"],
+                     "MB": round(tile["bytes"] / 1e6, 1), "looks": sum(r["looks"] for _, r in hung_), "through": sum(through.values())})
+    (out / "rooms").mkdir(parents=True)
+    for file, body in files:
+        (out / file).write_bytes(body)
+    total = sum(t["triangles"] for t in tiles)
+    # (Both forms of the name: the importer looks a room's surface up as "inside:...".)
+    (out / "manifest.json").write_text(json.dumps({**base, "surfaces": {SURFACE: total, f"inside:{SURFACE}": total}, "tiles": tiles}, indent=1))
+    return rows
+
+
 def main(argv: list[str]) -> None:
+    if argv and argv[0] == "--join":            # --join <out> <name> <known id=looks,...> <{square: homes to leave out}.json, or -> <folder>...
+        rows = joined(argv[5:], Path(argv[1]), argv[2], {b.split("=")[0]: int((b + "=1").split("=")[1]) for b in argv[3].split(",") if b}, json.loads(Path(argv[4]).read_text()) if argv[4] != "-" else None)
+        head = list(rows[0])
+        lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head), *("| " + " | ".join(str(r[k]) for k in head) + " |" for r in rows),
+                 "| all | " + " | ".join(str(round(sum(r[k] for r in rows), 1)) for k in head[1:]) + " |"]
+        (Path(argv[1]) / "table.md").write_text("\n".join(lines) + "\n")
+        print("\n".join(lines))
+        return
     flag = lambda name, other=None: argv[argv.index(name) + 1] if name in argv else other   # noqa: E731
     rooms, out, name = Path(flag("--rooms")), Path(flag("--out")), flag("--name", "ceilings1")
     ix, iz = (int(v) for v in rooms.stem.removeprefix("tile_").split("_"))
