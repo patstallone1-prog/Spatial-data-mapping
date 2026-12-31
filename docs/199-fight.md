@@ -26,12 +26,34 @@ of clips for each person. The MetaHuman has other bones and keeps the old punch.
    blocked, slipped, or struck from behind.
 3. The pair that needs the least stepping is taken, never the same blow twice running.
 4. Both step to their places on their own feet in half a second at most, up to 1.25 m; the striker goes most of it.
-5. Both halves run on one clock. Around the contact the arm is bent so that the fist is on the place it lands.
-6. The helper is told 0.12 s before contact (`act: "blow"`). Hurt, law, witnesses and answers are its own.
+5. How far apart they stand is worked out for these two bodies (`Fit`): how long this arm is, how the other stands just then,
+   and how thick they are with their clothes on. What the arm cannot get to within 4 cm is not thrown; the next best is.
+6. Both halves run on one clock. Around the contact the arm is bent so that the fist is on the place it lands.
+7. The helper is told 0.12 s before contact (`act: "blow"`). Hurt, law, witnesses and answers are its own.
 
 Nobody in reach: a blow at the air, and the helper only looks for glass and cars.
 
 For pictures: `Kerbside.Blow <you|they|down> [hit|hard|fall|behind|block|dodge] [move]` (not in a shipped build).
+
+## Does it touch? (`tools/moves/touch.py`)
+
+Seen in the first pictures: the fist stopped 25 to 30 cm before the face. Whoever is struck is still standing upright when
+the blow comes; the mark was taken from the captured move they were about to go into, whose head is further forward, and
+from one body for everybody, with no thickness. `girth.json` says how thick each of the 104 outfits is where people are
+struck (`touch.py --girth <people>`, then build and import again).
+
+`touch.py <moves.bin> <people>` does what the game does and measures on the drawn skin and clothes, for every pair on
+five bodies (small 1.58 m, tall 2.0 m, heavy, thin, in a thick coat):
+
+| | before | now |
+|---|---|---|
+| more than 6 cm off | 1,877 of 3,450 | 0 of 3,327 |
+| deeper than 4 cm in | 211 | 0 |
+| mean gap | 8.2 cm | 0.7 cm |
+| worst gap, deepest | 61.5 cm, 12.3 cm | 5.1 cm, 2.4 cm |
+
+(The 123 fewer are blows whose arm cannot get there on those two bodies; they are no longer thrown.) `tests/test_fight_touch.py`
+fails above 6 cm or deeper than 4 cm. This is the rule measured outside the game, not a picture of the game.
 
 ## Climbs
 

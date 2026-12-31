@@ -20,7 +20,7 @@ export const NEAR_M = 82;
 //: hand past a car's line (s), how long a driver or a walker is patient (s), how far back they stand (m).
 const CROSS_GAP_S = 4, WALK_OVER_MS = 1.35, CROSS_MARGIN_S = 2, CAR_TURN_S = 6, WALKER_PATIENCE_S = 18, KERB_BACK_M = [1.2, 0.5, 5], KERB_CLEAR_M = 0.8;
 //: Those who wait to cross stand this far from one another (m), and look for it from so far before the kerb.
-const ROOM_M = 0.68, QUEUE_M = 14;
+const ROOM_M = 0.76, QUEUE_M = 14;
 //: Whoever is not on rails turns no quicker than this, and from this rate their legs step (rad/s).
 const TURN_RAD_S = 3.4, STEP_TURN_RAD_S = 0.9, STEP_TURN_MS = 0.6;
 //: Put further off than ``jump_m``, they are there at once (out of sight, or a door: nothing walks
