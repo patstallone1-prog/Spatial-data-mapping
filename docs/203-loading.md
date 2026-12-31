@@ -90,6 +90,9 @@ What comes with a jump (start, a click on the map) is in the map by its coarsest
 Moscone playground stood black after 7 s and still after 60. One `r.AOGlobalDistanceFieldForceUpdateOnce 1` and it was nearly gone 6 s later, at 42 frames
 a second with no measured frame over 51 ms. `KerbsideLookAhead` now does that 3, 10 and 30 s after a jump and 2 s after everything is in, not oftener.
 
+A dark streak stayed on that wall and does not fade. It is there with the engine's own setting too, and with a store of 384 MB, and is gone with the
+bounced light switched off: that house's own fault in the bounced light, not found yet. (31 December, `KerbsideSmall=120`.)
+
 ## Tests of one corner load one corner (Unreal)
 
 The owner, 30 December 2026: fewer and larger tests, and tests that load only the part of the city they need.
