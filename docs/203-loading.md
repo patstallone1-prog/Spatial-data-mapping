@@ -73,4 +73,10 @@ Every run says once in the log `Kerbside start: all in <s> after the program beg
 
 ### Measured
 
-Not yet: it is measured once, in the next run that is needed anyway.
+30 December, evening, the same build: `-KerbsideSmall=120` had everything in after 51 s with 12.7 GB held, the whole city after 61 s with
+13.4 GB. So a small test saves ten seconds and 0.6 GB, not more: most of a start is the program itself. What saves time is several looks in one run
+and `-KerbsideShotsAfter=15` in place of the minute's wait (25 where people or cars are needed: the city's helper sends them 16 to 30 s after
+its start).
+
+**A drive needs a car.** `Kerbside.DriveFrom` takes the nearest parked one. After midnight by the game's clock there was none in the street, and the
+run was no drive: set the clock with `KERBSIDE_LIVE_AHEAD_MIN` (72 minutes are a day).
