@@ -35,10 +35,11 @@ def test_one_area(tmp_path, fails):
     # (What runs on this Mac is not the test's business: an Unreal is up when root/up counts down to nothing.)
     write(tmp_path / "bin/pgrep", '#!/bin/bash\nn="$(cat "$UP" 2>/dev/null)" || exit 1; [ "$n" -gt 0 ] || exit 0; echo $((n-1)) > "$UP"; exit 1\n')
     (tmp_path / "bin/pgrep").chmod(0o755)
-    write(r / "areas/in-x1/manifest.json", '{"renderer_sha256": "a"}')
+    write(r / "areas/in-x1/manifest.json", '{"renderer_sha256": "a", "tiles": [{"ix": 1, "iz": 1}]}')
     write(r / "areas/doors-x1/tile_1_1.json", "{}")
     (r / "tree/tools/unreal").mkdir(parents=True)
-    shutil.copy(TOOLS / "carry_area.py", r / "tree/tools/unreal")
+    for f in ("carry_area.py", "one_tile.py"):
+        shutil.copy(TOOLS / f, r / "tree/tools/unreal")
     for i in "12345":
         write(c / f"__ExternalActors__/KerbsideRuntime/Maps/City_r1223d/0/A/{i}.uasset", i)
     write(c / "KerbsideRuntime/Maps/City_r1223d.umap", "map")

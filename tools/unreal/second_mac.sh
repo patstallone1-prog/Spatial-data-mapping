@@ -40,10 +40,16 @@ unreal() {
 back() { say "$1: the content is put back (the failed one is in content-failed-$N)"; rm -rf "$ROOT/content-failed-$N"; mv "$C" "$ROOT/content-failed-$N" && mv "$WAS" "$C"; exit 1; }
 export KERBSIDE_IMPORT_PHASE=tiles KERBSIDE_WORLD_REVISION=r1223d KERBSIDE_KEEP_DEFAULT_MAP=1 KERBSIDE_TILES="$TI" KERBSIDE_TILE_MANIFEST="$IN/manifest.json"
 KERBSIDE_EXPORTED_PAGE="$("$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))['renderer_sha256'])" "$IN/manifest.json")"; export KERBSIDE_EXPORTED_PAGE
-say "import"
-unreal -script="$T/tools/unreal/setup_world.py" -unattended -AllowCommandletRendering -nosplash > "$OUT/$N-in.log" 2>&1
-grep -a "KERBSIDE GUARD" "$OUT/$N-in.log"
-grep -qa "KERBSIDE PATCHED" "$OUT/$N-in.log" || back "the import did not end"
+# (One start a square: an import gives its memory back only when Unreal ends. 30 December: three squares in one, over 10 GB of swap.)
+: > "$OUT/$N-in.log"; ONE="$ROOT/areas/one-$N"; IFS=';' read -ra EACH <<< "$TI"
+for t in "${EACH[@]}"; do
+  "$PY" "$T/tools/unreal/one_tile.py" "$IN" "$t" "$ONE" > /dev/null || back "$t could not be taken alone"
+  export KERBSIDE_TILES="$t" KERBSIDE_TILE_MANIFEST="$ONE/manifest.json"; say "import $t"
+  unreal -script="$T/tools/unreal/setup_world.py" -unattended -AllowCommandletRendering -nosplash > "$OUT/$N-one.log" 2>&1
+  cat "$OUT/$N-one.log" >> "$OUT/$N-in.log"; grep -a "KERBSIDE GUARD" "$OUT/$N-one.log"
+  grep -qa "KERBSIDE PATCHED" "$OUT/$N-one.log" || back "the import of $t did not end"
+done
+rm -rf "$ONE" "$OUT/$N-one.log"; export KERBSIDE_TILES="$TI" KERBSIDE_TILE_MANIFEST="$IN/manifest.json"
 grep -aE "KERBSIDE PATCH(ED)? " "$OUT/$N-in.log" | sed 's/.*KERBSIDE/KERBSIDE/' | sort -u | cut -c1-200
 if ls "$DOORS"/tile_*.json > /dev/null 2>&1; then
   say "signs and doors"; D=""
