@@ -182,3 +182,12 @@ def test_an_area_without_trees_in_its_plan_is_not_called_wrong(tmp_path):
     assert "trees None" in patch_tiles.wrong_in(got, [], patch_tiles.trees_planned(tmp_path, street))
     assert patch_tiles.trees_planned(tmp_path, {"ix": 0, "iz": 0}), "no plan at all: trees are asked for, as before"
     assert "stand twice" in patch_tiles.wrong_in(got, [("a", "m", 1, 2, 3), ("b", "m", 1, 2, 3)], False)
+
+
+def test_what_is_added_to_the_rooms_takes_up_only_itself():
+    rails = {"ix": -6, "iz": -2, "rooms_only": True, "patch_surfaces": "^stair_guard"}
+    assert patch_tiles.is_old("Kerbside rooms -6,-2 — stair_guard_3", rails)
+    for label in ("Kerbside rooms -6,-2 — joined -24,-7 3", "Kerbside rooms -6,-2 — room_structure_12", "Kerbside -6,-2 — doors", "Kerbside rooms -6,-2 — solids",
+                  "Kerbside rooms -6,-3 — stair_guard_3", "Kerbside -6,-2 — building_4"):
+        assert not patch_tiles.is_old(label, rails), label
+    assert patch_tiles.is_old("Kerbside rooms -6,-2 — stair_guard_3", {"ix": -6, "iz": -2, "patch_indoors": True, "patch_surfaces": "x"}), "new rooms bring their own"

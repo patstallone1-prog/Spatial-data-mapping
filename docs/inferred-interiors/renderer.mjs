@@ -4,6 +4,7 @@ import {retailFixture} from './retail-fixtures.mjs';
 import {wallRoom,wallRoomCuts,wallTileColour,wallCapColour} from './finishes.mjs';
 import {fruitBowlGeometry,mergeSimple,mugGeometry,placeSetting} from '../city/tableware.mjs';
 import {groundStorey} from './grounding.mjs';
+import {landingGuards,railingOf,RAILING} from './stair-guards.mjs';
 import {layFloor,nearestSet} from '../floor-finish.mjs';
 import {rugMesh,textileMaterial} from '../textiles.mjs';
 import {baseHeight,insetRing,trimLook,trimMeshes,trimPlan} from '../room-trim.mjs';
@@ -816,6 +817,14 @@ export function buildInferredHouse(THREE, house, options = {}) {
         mesh.position.copy(a).add(b).multiplyScalar(.5);
         mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());fg.add(mesh);
       }
+    }
+    // The railing at a stair's head, where the way down is a fall (stair-guards.mjs).
+    for(const g of landingGuards(house))if(g.level===f.level) {
+      const {posts,from,to}=railingOf(g),y=f.elevation_m,L=Math.hypot(to[0]-from[0],to[1]-from[1]),{post_m,high_m,rail_r_m}=RAILING;
+      for(const [x,z] of posts)box(fg,post_m,high_m,post_m,x,y+high_m/2,z,dark);
+      const rail=new THREE.Mesh(new THREE.CylinderGeometry(rail_r_m,rail_r_m,L,8),wood);
+      rail.position.set((from[0]+to[0])/2,y+high_m,(from[1]+to[1])/2);
+      rail.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3((to[0]-from[0])/L,0,(to[1]-from[1])/L));fg.add(rail);
     }
     for(const s of [...house.stairs.filter(s=>s.from_level===f.level),...(f.level_changes||[])])for(const step of s.steps) {
       const outline=shapeOf(step.footprint),height=step.top_m-(s.base_y_m??f.elevation_m);
