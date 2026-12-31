@@ -45,7 +45,7 @@ namespace
     const TCHAR* Kinds[] = { TEXT("ground"), TEXT("board"), TEXT("rim"), TEXT("net"), TEXT("pole"), TEXT("fence"), TEXT("catch"), TEXT("steal"), TEXT("block"), TEXT("body") };
 
 #if !UE_BUILD_SHIPPING
-    // "Kerbside.HoopsKeys wa_": keys held for the picture tour, which has nobody at them: w a s d, > to sprint, q to shoot, _ to jump; e x f pressed once.
+    // "Kerbside.HoopsKeys wa_": keys held for the picture tour, which has nobody at them: w a s d, > to sprint, q to shoot, _ to jump; e x f pressed once; j to join the game you stand at.
     TAutoConsoleVariable<FString> HoopsKeys(TEXT("Kerbside.HoopsKeys"), TEXT(""), TEXT("keys held in a game of basketball (pictures only)"));
     // "Kerbside.HoopsLook 0 260 95 100 30": a camera before the first player (of those drawn), so far off, so high, aimed so high, so far round. -1: whoever has the ball.
     TAutoConsoleVariable<FString> HoopsLook(TEXT("Kerbside.HoopsLook"), TEXT(""), TEXT("a camera on one basketball player (pictures only)"));
@@ -419,6 +419,9 @@ void AKerbsideHoops::Send(float Dt)
     const AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld());
     const bool bTaken = !Who || (Play && (Play->IsTaken() || Play->IsAway() || Play->IsPhoneOut())) || Who->IsFlying() || Who->IsHidden();
     ++Ask.Number; Ask.Dt = Dt; Ask.bFree = !bTaken && bYouKnown; Ask.Want = bJoin ? Near : -1; bJoin = false;
+#if !UE_BUILD_SHIPPING
+    if (int32 J; Mine == INDEX_NONE && HoopsKeys.GetValueOnGameThread().FindChar(TEXT('j'), J)) Ask.Want = Near;
+#endif
     Ask.bLeave = bLeave || (Mine != INDEX_NONE && bTaken); bLeave = false;
     Ask.Ahead = Ask.Right = 0.f; Ask.bSprint = Ask.bShoot = Ask.bJump = false;
     if (Who) { Ask.At = Who->GetActorLocation(); Ask.Yaw = Who->GetActorRotation().Yaw; }
