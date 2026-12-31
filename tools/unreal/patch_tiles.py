@@ -232,15 +232,29 @@ def counted(found: list, tile: dict) -> tuple[dict[str, list[int]], list[tuple]]
     return tally(rows), stood
 
 
-def count_new(actors, tile: dict) -> None:
+def trees_planned(folder: Path, tile: dict) -> bool:
+    """Whether the tile's tree plan (quixel_plan.mjs) has a tree in it: a pier or a point of rock has none."""
+    plan = Path(folder) / "trees" / f"tile_{tile['ix']}_{tile['iz']}.json"
+    return not plan.exists() or any(json.loads(plan.read_text())["cells"].values())
+
+
+def wrong_in(got: dict, stood: list, trees_due: bool = True) -> str | None:
+    """What is wrong with a tile brought in whole, or None: a thing twice in one place, a tree of the web page's own, no
+    tree where some were planned."""
+    double, page_trees = twice(stood), [k for k in got if re.match(r"(tree|foliage)[:_](?!pit|grate)", k)]
+    if double or page_trees or (trees_due and not got.get("trees")):
+        return f"{len(double)} things stand twice {double[:4]}; the page's own trees {page_trees}; trees {got.get('trees')}"
+    return None
+
+
+def count_new(actors, tile: dict, folder: Path) -> None:
     """Before the map is saved: what a tile brought in whole now has, by kind; stops where a thing stands twice or a tree is
     the web page's own and not Quixel's."""
     import unreal
     got, stood = counted([a for a in actors.get_all_level_actors() if is_old(str(a.get_actor_label()), tile)], tile)
     unreal.log_warning(f"KERBSIDE COUNT {tile['ix']},{tile['iz']} new {json.dumps(got)}")
-    double, page_trees = twice(stood), [k for k in got if re.match(r"(tree|foliage)[:_](?!pit|grate)", k)]
-    if double or page_trees or not got.get("trees"):
-        raise RuntimeError(f"tile {tile['ix']},{tile['iz']}: {len(double)} things stand twice {double[:4]}; the page's own trees {page_trees}; trees {got.get('trees')}")
+    if wrong := wrong_in(got, stood, trees_planned(folder, tile)):
+        raise RuntimeError(f"tile {tile['ix']},{tile['iz']}: {wrong}")
 
 
 def stands_in(box, tile: dict) -> bool:

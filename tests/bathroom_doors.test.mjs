@@ -83,3 +83,22 @@ test("a door moved off a bathroom is clear of its wall's windows before the room
   const all = make([{ u: 0, w: 12, v: 0.9, h: 1.2 }]), tight = all.doorOn(entry, 0, 1.5 / 12, 1.0, 2); entry.doors = [Object.assign(tight, { entry })]; all.doorsOffBathrooms(entry, kindAt);
   assert.ok(!all.doorOpensIntoBathroom(tight, kindAt), "off the bathroom all the same"); assert.equal(tight.overWindows.length, 1, "and the window gives way");
 });
+
+test("an export settles a fitted house's doors before it hangs them, and moves none that hangs", () => {
+  const M26 = readFileSync(new URL("../src/smc/renderer/page/module/26-rooms-laid-out-as-rooms.js", import.meta.url), "utf8"), a = M26.indexOf("function fittedPlan("), b = M26.indexOf("function buildInterior(", a);
+  assert.ok(a > 0 && b > a);
+  const { entry, kindAt, doorsOffBathrooms, doorOpensIntoBathroom, doorOn } = house(ROOMS);
+  // The same house as a plan of 12 x 8 m about its middle, y northwards: a bathroom front left, a living room, a bedroom.
+  const plan = { l: 12, w: 8, rooms: [[0, [-600, 100, -300, 100, -300, 400, -600, 400]], [1, [-300, -400, 600, -400, 600, 400, -300, 400]], [2, [-600, -400, -300, -400, -300, 100, -600, 100]]] };
+  const { fittedPlan, settleFittedDoors } = new Function("INTERIORS", "xy", "HEADSET", "commercialInterior", "doorsOffBathrooms", "pointInRing", `${M26.slice(a, b)}\nreturn { fittedPlan, settleFittedDoors };`)(
+    { library: [plan], kinds: ["bathroom", "living", "bedroom"] }, () => [6, -4], false, () => false, doorsOffBathrooms, (x, z, ring) => { let s = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) if ((ring[i][1] > z) !== (ring[j][1] > z) && x < (ring[j][0] - ring[i][0]) * (z - ring[i][1]) / (ring[j][1] - ring[i][1]) + ring[i][0]) s = !s; return s; });
+  entry.fit = [0, false, 1, 1, 0, 0, 0, 12, 8, 1, 3]; entry.way = {};
+  assert.deepEqual(fittedPlan(entry).rooms.map((r) => r.kind), ["bathroom", "living", "bedroom"]);
+  entry.doors = [doorOn(entry, 0, 1.5 / 12, 1.0, 2)]; assert.ok(doorOpensIntoBathroom(entry.doors[0], kindAt));
+  assert.equal(settleFittedDoors(entry), 1); assert.ok(!doorOpensIntoBathroom(entry.doors[0], kindAt));
+  assert.equal(settleFittedDoors({ ...entry, generatedInteriorRef: {} }), 0, "a stored house's rooms are not known yet");
+  const hung = { ...entry, doorsHung: true, doors: [doorOn(entry, 0, 1.5 / 12, 1.0, 2)] }, at = hung.doors[0].cx;
+  assert.equal(doorsOffBathrooms(hung, kindAt), 0); assert.equal(hung.doors[0].cx, at);
+  const exporter = readFileSync(new URL("../tools/unreal/export_tiles.mjs", import.meta.url), "utf8");
+  assert.ok(exporter.indexOf("R.settleDoors?.(e)") < exporter.indexOf("kerbsideDoors?.showAll(") && exporter.indexOf("kerbsideDoors?.showAll(") < exporter.indexOf("e.doorsHung = true"));
+});
