@@ -112,7 +112,9 @@ def learn(source) -> None:
 
 def see_through(material, surface: str) -> bool:
     """Glass: a slot drawn blended keeps its own material (interiors_setup gives a window its own)."""
-    if surface in CUT_OUT or material is None:
+    # (By the name before its bar too, as the export's names are read: "fence:chainlink|property" was glass, and the nets along
+    # 17 squares' properties were posts and a rail with nothing between. docs/202.)
+    if surface in CUT_OUT or surface.split("|")[0] in CUT_OUT or material is None:
         return False
     try:
         return material.get_blend_mode() not in (unreal.BlendMode.BLEND_OPAQUE, unreal.BlendMode.BLEND_MASKED)

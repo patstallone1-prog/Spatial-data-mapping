@@ -123,7 +123,7 @@ RULES = [
     (["tools/unreal/courts_up.py"], ["tests/test_courts_up.py"]),
     (["tools/unreal/kerbs_as_drawn.py"], ["tests/test_kerbs_as_drawn.py"]),
     # Nets on their bars, car parks' ways out, one pavement (docs/202).
-    (["tools/unreal/ground_mend.mjs", "tools/unreal/check_mended.mjs", "tools/unreal/floors_over_line.mjs", "tools/unreal/recut_squares.mjs", "docs/fence-net.mjs"], ["tests/ground_mend.test.mjs", "tests/fence_net.test.mjs"]),
+    (["tools/unreal/ground_mend.mjs", "tools/unreal/check_mended.mjs", "tools/unreal/check_fences.mjs", "tools/unreal/floors_over_line.mjs", "tools/unreal/recut_squares.mjs", "docs/fence-net.mjs"], ["tests/ground_mend.test.mjs", "tests/fence_net.test.mjs"]),
     (["docs/fence-net.mjs", "src/smc/renderer/page/module/17-*.js", "src/smc/renderer/page/module/23-*.js"], ["tests/fence_net.test.mjs", "tests/fences_at_doors.test.mjs"]),
     (["src/smc/renderer/page/module/13-*.js", "src/smc/renderer/page/module/19-*.js"], ["tests/lot_mouths.test.mjs"]),
     (["docs/property-fences.mjs", "src/smc/renderer/page/module/17-trees-a-trunk-limbs-and.js"], ["tests/court_gates.test.mjs"]),

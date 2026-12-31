@@ -473,14 +473,15 @@ def test_a_cut_out_is_told_from_glass_by_the_export_not_by_unreal(tmp_path):
     import struct
     import types
     s = _surfaces()
-    text = json.dumps({"materials": [{"name": "furniture:sign_plate|a1", "alphaMode": "MASK"}, {"name": "window", "alphaMode": "BLEND"}, {"name": "walk"}]}).encode()
+    text = json.dumps({"materials": [{"name": "furniture:sign_plate|a1", "alphaMode": "MASK"}, {"name": "window", "alphaMode": "BLEND"}, {"name": "walk"}, {"name": "fence:chainlink|property", "alphaMode": "MASK"}]}).encode()
     text += b" " * (-len(text) % 4)
     glb = tmp_path / "tile.glb"
     glb.write_bytes(struct.pack("<4sII", b"glTF", 2, 20 + len(text)) + struct.pack("<I4s", len(text), b"JSON") + text)
-    assert s.cut_out_names(glb) == {"furniture:sign_plate"}
+    assert s.cut_out_names(glb) == {"furniture:sign_plate", "fence:chainlink"}
     s.unreal = types.SimpleNamespace(BlendMode=types.SimpleNamespace(BLEND_OPAQUE=0, BLEND_MASKED=1))
     glass = types.SimpleNamespace(get_blend_mode=lambda: 7)
     s.learn(glb)
     assert not s.see_through(glass, "furniture:sign_plate") and s.see_through(glass, "window")
+    assert not s.see_through(glass, "fence:chainlink|property") and s.WIRE_SURFACE.match("fence:chainlink|property")     # (a property's net: docs/202)
     setup = (ROOT / "tools/unreal/setup_world.py").read_text()
     assert setup.count("surfaces_setup.learn(source)") == 2      # the tiles and the rooms

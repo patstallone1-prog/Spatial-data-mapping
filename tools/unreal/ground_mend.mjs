@@ -27,6 +27,7 @@ export const RULES = {
   mouth_over_m: 0.02,       // and this much over it from the kerb on (module 13 LOT_MOUTH.over_m)
   gutter_m: 0.062,          // the gutter over the ground, where a way out meets the street
   level_m: 3.2, down_m: 6.4,  // paving behind the walk: level with it this far, down to its own ground by here
+  end_m: 0.6,               // no hole is closed without a fence of its make this near (unless check_fences.mjs --holes has asked all squares together)
   rise_m: 0.4, rise_most_m: 0.8,  // paving this far under the walk comes all the way up, and from here on not at all: it is a lot below the street
   lift_m: 0.015,            // what the import lifts the walk by, and not what lies behind it (ground_setup.py LIFTS_CM)
   step_m: 0.05,             // a step smaller than this is left
@@ -260,7 +261,8 @@ export function footDown(soup, ground) {
   for (const e of ends) {
     const [nx, nz] = side.get(e) || [1, 0]; let low = Infinity;
     for (const d of [0, 0.08, -0.08, 0.25, -0.25]) { const g = ground.top(e.x + nx * d, e.z + nz * d, e.low - RULES.foot_most_m - 1, e.high - 0.3); if (g) low = min(low, g[0]); }
-    const y = max(low - RULES.foot_m, e.low - RULES.foot_most_m); if (!(y < e.low - 0.005)) continue;
+    // (A net whose foot is higher than that over the ground hangs over a way in, a court's: it stays up.)
+    const y = low - RULES.foot_m; if (!(y < e.low - 0.005) || e.low - low > RULES.foot_most_m) continue;
     const top = soup.V[[...e.tops][0]];
     for (const v of e.feet) { const row = soup.V[v] = soup.V[v].slice(), was = row[o + 1]; for (const q of uvs) for (let k = 0; k < 2; k += 1) row[q + k] += (row[q + k] - top[q + k]) / (was - top[o + 1]) * (y - was); row[o + 1] = y; }
     n += 1;
@@ -378,13 +380,13 @@ export function mendTile(file, { mouths = [], holes = [], inHouse = () => false,
     if (runs.length) {
       const soup = like.soup, white = soup.V.length ? soup.V[0].slice() : Array(soup.sizes.reduce((a, b) => a + b, 0)).fill(0); soup.fresh = white;
       for (const p of old) { p.soup.T = []; touched.add(p); }
-      for (const h of holes.filter((h) => h.net)) { const p = nets.filter((q) => q.soup.T.length && /^fence:chainlink/.test(q.surface)).sort((a, b) => gapFrom(a, h) - gapFrom(b, h))[0]; if (!p) continue; const line = closeHole(p.soup, h, ground); touched.add(p); stats.closed += 1;
+      for (const h of holes.filter((h) => h.net)) { const p = nets.filter((q) => q.soup.T.length && /^fence:chainlink/.test(q.surface)).sort((a, b) => gapFrom(a, h) - gapFrom(b, h))[0]; if (!p || gapFrom(p, h) > (h.sure ? 6 : RULES.end_m)) { stats.not_found = (stats.not_found || 0) + 1; continue; } const line = closeHole(p.soup, h, ground); touched.add(p); stats.closed += 1;
         for (const [q, r] of straightPieces(line.map((e) => [e.x, e.high, e.z]))) bar(soup, q, r, NET.rail_d); for (const [x, z] of gapPosts(h.a, h.b)) { const e = line.reduce((u, v) => (hypot(v.x - x, v.z - z) < hypot(u.x - x, u.z - z) ? v : u)); bar(soup, [x, e.low, z], [x, e.high + NET.post_over_m, z], NET.post_d, 8); stats.posts += 1; } }
       hang(soup, runs, stats); touched.add(like);
     }
     // (A board fence's, a wall's: a panel of the fence it is a hole in.)
     const solid = parts.filter((p) => /^fence:(board|board_tall|picket|wall)$/.test(plain(p)) && p.soup.T.length);
-    for (const h of holes.filter((h) => !h.net)) { const p = solid.map((q) => [gapFrom(q, h), q]).sort((a, b) => a[0] - b[0])[0]; if (!p || p[0] > 0.6) { stats.not_found = (stats.not_found || 0) + 1; continue; } closeHole(p[1].soup, h, ground); touched.add(p[1]); stats.closed += 1; }
+    for (const h of holes.filter((h) => !h.net)) { const p = solid.map((q) => [gapFrom(q, h), q]).sort((a, b) => a[0] - b[0])[0]; if (!p || p[0] > (h.sure ? 6 : RULES.end_m)) { stats.not_found = (stats.not_found || 0) + 1; continue; } closeHole(p[1].soup, h, ground); touched.add(p[1]); stats.closed += 1; }
   }
   const surfaces = {};
   // (A face with no area, left where two cuts met: a cleaning step in the import would count it as a fault.)
@@ -407,9 +409,9 @@ function main() {
   if (from !== to) for (const d of readdirSync(from)) if (!["tiles", "manifest.json"].includes(d) && !d.startsWith(".")) cpSync(`${from}/${d}`, `${to}/${d}`, { recursive: true, mode: constants.COPYFILE_FICLONE });
   manifest.tiles = manifest.tiles.filter((t) => !wanted.length || wanted.includes(`${t.ix}:${t.iz}`));
   for (const tile of manifest.tiles) {
-    const box = [tile.x0 - 20, tile.z0 - 20, tile.x1 + 20, tile.z1 + 20], here = (x, z) => x >= box[0] && x <= box[2] && z >= box[1] && z <= box[3], file = readTile(`${from}/${tile.file}`);
+    const box = [tile.x0 - 20, tile.z0 - 20, tile.x1 + 20, tile.z1 + 20], here = (x, z) => x >= box[0] && x <= box[2] && z >= box[1] && z <= box[3], own = (x, z) => x >= tile.x0 && x < tile.x1 && z >= tile.z0 && z < tile.z1, file = readTile(`${from}/${tile.file}`);
     const roomsFile = `${from}/rooms/tile_${tile.ix}_${tile.iz}.glb`, doors = `${from}/doors/tile_${tile.ix}_${tile.iz}.json`, built = existsSync(roomsFile) && existsSync(doors) ? floorsOf(doors) : {}, inHouse = housesFrom(houses, box);
-    const { stats, surfaces } = mendTile(file, { floors: roomFloors(Object.keys(built).length ? readTile(roomsFile) : null, built, inHouse, reach.filter((t) => t.some((q) => q[0] > tile.x0 - 5 && q[0] < tile.x1 + 5 && q[2] > tile.z0 - 5 && q[2] < tile.z1 + 5))), mouths: all.filter((m) => here(m.x, m.z)), holes: gaps.filter((h) => here((h.a[0] + h.b[0]) / 2, (h.a[1] + h.b[1]) / 2)), inHouse, only: only ? new Set(only.split(",")) : null });
+    const { stats, surfaces } = mendTile(file, { floors: roomFloors(Object.keys(built).length ? readTile(roomsFile) : null, built, inHouse, reach.filter((t) => t.some((q) => q[0] > tile.x0 - 5 && q[0] < tile.x1 + 5 && q[2] > tile.z0 - 5 && q[2] < tile.z1 + 5))), mouths: all.filter((m) => here(m.x, m.z)), holes: gaps.filter((h) => own((h.a[0] + h.b[0]) / 2, (h.a[1] + h.b[1]) / 2)), inHouse, only: only ? new Set(only.split(",")) : null });
     for (const [s, n] of Object.entries(surfaces)) { tile.surfaces[s] = (tile.surfaces[s] || 0) + n; if (!tile.surfaces[s]) delete tile.surfaces[s]; tile.triangles += n; }
     Object.assign(tile, writeTile(file, `${to}/${tile.file}`), { patch: name });
     // (What stands in a way out and cannot be moved here: the trees and lamps are the export's own files.)
