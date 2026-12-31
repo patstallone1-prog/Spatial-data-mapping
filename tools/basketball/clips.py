@@ -66,21 +66,32 @@ ACTIONS = {
     "fake_a": ("102_20", 1.30, 3.35, dict(kind="fake", both=(0, 9), rel=None)),
     "fake_b": ("102_21", 1.20, 2.80, dict(kind="fake", both=(0, 9), rel=None)),
     "layup_a": ("124_06", 1.85, 4.15, dict(kind="layup", push=(2.25, "R"), both=(2.86, 3.22), rel=3.42)),
+    # (15_12 passes as it goes: two from the chest, two from over the head, two-handed, with nobody to catch them.)
+    "pass_b": ("15_12", 18.45, 19.80, dict(kind="pass", both=(0, 18.99), rel=19.02, two=True)),
+    "pass_c": ("15_12", 16.80, 18.05, dict(kind="pass", both=(0, 17.29), rel=17.32, two=True)),
+    "overhead_a": ("15_12", 21.15, 22.60, dict(kind="overhead", both=(0, 21.80), rel=21.83, two=True)),
+    "overhead_b": ("15_12", 23.60, 25.20, dict(kind="overhead", both=(0, 24.21), rel=24.24, two=True)),
 }
+#: Up for it (CMU 14, "jump up to grab, reach for"): (clip, off the ground at, down at). Which arms go up is read off it.
+LEAPS = [("14_08", 1.97, 2.30), ("14_08", 13.97, 14.27), ("14_08", 20.35, 20.80), ("14_07", 7.53, 7.85), ("14_07", 13.37, 13.67), ("14_09", 7.85, 8.17), ("14_09", 8.48, 8.83),
+         ("14_09", 13.05, 13.42), ("14_09", 18.77, 19.15), ("14_09", 19.42, 19.83), ("14_09", 21.12, 21.53), ("14_09", 21.85, 22.27), ("14_09", 25.47, 25.80)]
+#: A step and an arm out (CMU 144, "reach", "spin reach", "blocks"): (clip, hand, when it is furthest out). At a face's height
+#: it is a hand in a shooter's face; lower, a swipe at the ball. Played faster than they were reached (player.mjs).
+REACHES = [("144_15", "L", (1.25, 3.25, 5.58, 7.57, 9.48, 11.73, 13.92, 16.08, 18.33)), ("144_22", "L", (2.10, 4.90, 6.50, 8.03, 9.47, 15.30, 16.88, 18.62)),
+           ("144_24", "R", (3.10, 7.05, 12.53, 15.88, 25.95, 27.37, 34.30, 35.92)), ("144_28", "R", (1.12, 3.02, 5.02, 7.10, 11.52, 14.03, 16.05)), ("144_26", "R", (7.65, 22.27, 23.93))]
+CALLS = {"call_a": ("141_16", 0.0, 2.15)}
 BP_ACTIONS = {
     "jumper_a": ("shot_style1/005_014pickle_shot_001", "jumper", None), "jumper_b": ("shot_style2/006_014pickle_shot_003", "jumper", None),
     "jumper_c": ("shot_style3/007_014pickle_shot_005", "jumper", None),
     "layup_b": ("layup/031_015pickle_layup_001_001", "layup", None), "layup_c": ("turnlayup/034_015pickle_layup_013_008", "layup", None),
-    "layup_d": ("turnlayup/034_023pickle_layup_007_019", "layup", None),
+    "layup_d": ("turnlayup/034_023pickle_layup_007_019", "layup", None), "hook_a": ("turnhook/023pickle_layup_7", "hook", (.70, None)),
     "pass_a": ("pass/004_016pickle_pass_001", "pass", None),
 }
 #: Of what Kimodo made (kimodo_takes.py), what was good enough when looked at: its jump shots, layups and hooks
-#: were not (a shot thrown one-handed like a stone), so every shot in the game is a capture.
+#: were not (a shot thrown one-handed like a stone), so every shot in the game is a capture. Since 30 December 2026 so is
+#: every pass, swipe, block, rebound and call: only the cheer after a basket is still one of these.
 KIMODO = {
-    "steal_a": ("Steal~1", .35, 1.60, dict(kind="steal", reach=1.0, hand=1)), "steal_b": ("Steal~3", .55, 2.05, dict(kind="steal", reach=1.27, hand=1)),
-    "contest_a": ("Contest~2", .35, 1.80, dict(kind="contest", reach=1.15, hand=1)),
-    "overhead_a": ("ChestPass~2", .42, 1.45, dict(kind="overhead", both=(.0, .99), rel=1.0, hand=1)),
-    "call_a": ("CallForBall~1", .15, 2.0, dict(kind="call")), "cheer_a": ("Celebrate~1", .2, 2.1, dict(kind="cheer")),
+    "cheer_a": ("Celebrate~1", .2, 2.1, dict(kind="cheer")),
     "cheer_b": ("Celebrate~2", .0, 1.5, dict(kind="cheer")), "groan_a": ("Dejected~1", .7, 2.5, dict(kind="groan")),
 }
 
@@ -310,6 +321,17 @@ def kimodo(path):
     return c
 
 
+def palm(c, s):
+    """The middle of a palm, frame by frame."""
+    return c["P"][:, M.I[s + "Hand"]] + np.einsum("tij,j->ti", c["R"][:, M.I[s + "Hand"]], np.array([.09 if s == "Left" else -.09, -.03, 0]))
+
+
+def where(c, p, t):
+    """Where a palm is at frame ``t`` from the body: (how far out, which way (radians off the body's front), how high)."""
+    d = p[t, [0, 2]] - c["root"][t, :2]
+    return float(np.hypot(*d)), float(np.angle(np.exp(1j * (np.arctan2(d[0], d[1]) - c["root"][t, 2])))), float(p[t, 1])
+
+
 def leaves(c, rel, kind, hand=1):
     """Which way the target lies as the ball leaves, against the way the body faces (radians). A layup
     goes on the way it was going; a shot between the way the shooting arm and the shoulders point (which
@@ -365,14 +387,15 @@ def build(mocap: Path, out: Path, only=None):
             c["events"][0][1] = fr(a)
             c["phase"][:] = -1
         c["tag"][:] = NONE
-        add(name, c, kind=m["kind"], rel=fr(m["rel"]) if m["rel"] else None, gather=max(0., fr(a)), hand=1, air=air(c),
-            aim=leaves(c, fr(m["rel"]), m["kind"]) if m["rel"] else None)
+        k = int(round(fr(m["rel"]))) if m["rel"] else 0
+        way = where(c, (palm(c, "Left") + palm(c, "Right")) / 2, k)[1] if m.get("two") else leaves(c, fr(m["rel"]), m["kind"]) if m["rel"] else None
+        add(name, c, kind=m["kind"], rel=fr(m["rel"]) if m["rel"] else None, gather=max(0., fr(a)), hand=1, air=air(c), aim=way)
     root = mocap / "ballplay"
     for name, (src, kind, span) in BP_ACTIONS.items():
         c = tracked(rooted(cut(M.load(root / f"{src}.pt"), *(span or (0, None)))))
         c.update(tag=np.zeros(len(c["hips"]), int), phase=np.full(len(c["hips"]), -1.))
         last = max(t for t in range(len(c["held"])) if c["held"][t])
-        hand = 1 if kind != "layup" else int(c["held"][last]) if c["held"][last] < 3 else 1   # (each jumper is right-handed)
+        hand = 1 if kind not in ("layup", "hook") else int(c["held"][last]) if c["held"][last] < 3 else 1   # (each jumper is right-handed)
         g = last
         while g and c["held"][g - 1]:
             g -= 1
@@ -389,6 +412,27 @@ def build(mocap: Path, out: Path, only=None):
             add(f"{kind}_{k}", c, kind=kind, rel=None, gather=g, hand=int(c["held"][int(g)]), air=air(c))
     for p in sorted(root.glob("*run/*.pt")) + sorted((root / "back").glob("*.pt")) + sorted((root / "rturn2lhand").glob("*.pt")) + sorted(root.glob("lleg*/*.pt")) + sorted((root / "legturn").glob("*.pt")):
         add("b" + p.stem.replace("pickle_", "_"), tag_tracked(tracked(rooted(cut(M.load(p), 0, None)))), kind="dribble", mm=1)
+    was = {}
+    for src, t0, t1 in LEAPS:
+        c = plain(rooted(cut(C(src), max(t0 - .62, was.get(src, -9) - .12), t1 + .55)), NONE)
+        was[src] = t1
+        u, w = int((t0 - c["t0"]) * FPS), int(np.ceil((t1 - c["t0"]) * FPS))
+        y = {s: palm(c, s)[:, 1] for s in ("Right", "Left")}
+        top = {s: float(v[u:w].max()) for s, v in y.items()}
+        arms = 3 if abs(top["Right"] - top["Left"]) < .14 else 1 if top["Right"] > top["Left"] else 2
+        line = (y["Right"] + y["Left"]) / 2 if arms == 3 else y["Right" if arms == 1 else "Left"]
+        k = u + int(np.argmax(line[u:w]))
+        far, way, high = where(c, (palm(c, "Right") + palm(c, "Left")) / 2 if arms == 3 else palm(c, "Right" if arms == 1 else "Left"), k)
+        add(f"leap_{sum(1 for x in clips if x[2]['kind'] == 'leap')}", c, kind="leap", hand=arms, reach=float(k), out=far, way=way, high=high, air=air(c) or [float(u), float(w)])
+    for src, h, times in REACHES:
+        for t in times:
+            c = plain(rooted(cut(C(src), t - .75, t + .75)), NONE)
+            k = int(round((t - c["t0"]) * FPS))
+            far, way, high = where(c, palm(c, "Left" if h == "L" else "Right"), k)
+            kind = "face" if high > 1.5 else "steal"
+            add(f"{kind}_{sum(1 for x in clips if x[2]['kind'] == kind)}", c, kind=kind, hand=1 if h == "R" else 2, reach=float(k), out=far, way=way, high=high)
+    for name, (src, t0, t1) in CALLS.items():
+        add(name, plain(rooted(cut(C(src), t0, t1)), NONE), kind="call", hand=1)
     for name, (src, t0, t1, m) in KIMODO.items():
         path = mocap / "kimodo" / f"{src}.npz"
         if not path.exists():

@@ -92,7 +92,7 @@ test("the dribbling hand is over the ball, and behind it for the way it is sent,
   assert.ok(sent > 60, `${sent}`); assert.ok(under <= sent * 0.03, `${under} of ${sent} from under`); assert.ok(wrong <= sent * 0.05, `${wrong} of ${sent} from in front`);
 });
 
-test("Space held is never thrown away: in the middle of a catch, against a defender, right under the ring, the shot goes and goes as thrown", () => {
+test("Q held is never thrown away: in the middle of a catch, against a defender, right under the ring, the shot goes and goes as thrown", () => {
   let shots = 0, held = 0, asThrown = 0, sideways = 0;
   for (let k = 0; k < 24; k += 1) {
     const C = makeCourt({ x: 0, z: 0, a: 0, l: 11.49, w: 11.49, s: "basketball_half" }), H = C.hoops[0], got = []; const g = new Game(M, C, { seed: k + 1, on: (e) => { if (e.kind === "score") got.push(g.t); } });
@@ -128,8 +128,72 @@ test("standing near a loose ball you put your arms out and take no more than a s
   for (let k = 0; k < 40; k += 1) {
     const g = new Game(M, makeCourt(HALF), { seed: k + 1 }), p = g.add({ ...YOU, x: 0, z: 0, yaw: 0 }), a = k * 0.9, jump = k % 2 === 0, r = jump ? 0.2 + (k % 4) * 0.2 : 0.4 + (k % 5) * 0.25; let up = false, out = 0, air = false;
     g.ball.b.p = [Math.sin(a) * r, 3.6, Math.cos(a) * r]; g.release("shot", null, [0, 0.5, 0], [0, 0, 0]); g.ball.touched = true;
-    for (let i = 0; i < 120 && !g.ball.by; i += 1) { const shoot = jump && !up && g.ball.b.v[1] < 0 && g.ball.b.p[1] < 3.3; if (shoot) up = true; g.step(1 / 60, { x: 0, z: 0, aim: 0, shoot }); out = Math.max(out, p.w[1], p.w[2]); if (p.air) air = true; moved = Math.max(moved, Math.hypot(p.B.x, p.B.z)); if (!jump) assert.ok(!p.air, "off the ground by themself"); }
+    for (let i = 0; i < 120 && !g.ball.by; i += 1) { const go = jump && !up && g.ball.b.v[1] < 0 && g.ball.b.p[1] < 3.3; if (go) up = true; g.step(1 / 60, { x: 0, z: 0, aim: 0, jump: go }); out = Math.max(out, p.w[1], p.w[2]); if (p.air) air = true; moved = Math.max(moved, Math.hypot(p.B.x, p.B.z)); if (!jump) assert.ok(!p.air, "off the ground by themself"); }
     if (jump) { if (g.ball.by === p) caught += 1; if (g.ball.by === p && air && g.ball.b.p[1] > 1.9) high += 1; } if (out > 0.5) arms += 1;
   }
   assert.ok(caught >= 18, `${caught} of 20 jumps`); assert.ok(high >= 12, `${high} of 20 in the air`); assert.ok(arms >= 34, `${arms} of 40 with the arms out`); assert.ok(moved < 0.95, `moved ${moved.toFixed(2)} m`);
+});
+
+// ---- the owner's play test of 30 December 2026 ------------------------------------------------------------------
+const still = { x: 0, z: 0, aim: 0 };
+test("asked for the ball, a team mate gives it to you: nearly every time inside three seconds, and you catch it", () => {
+  let asked = 0, passed = 0, caught = 0;
+  for (const [n, kind] of [[3, HALF], [5, HALF], [9, FULL]]) for (let s = 1; s <= 6; s += 1) {
+    const g = new Game(M, makeCourt(kind), { seed: s * 7 }); for (let i = 0; i < n; i += 1) g.add({ ...profile(`c${s}:${i}`), team: (i + 1) % 2, x: (g.rng() - 0.5) * 8, z: (g.rng() - 0.5) * 8 }); const me = g.add({ ...YOU, x: 1, z: 2 }); let t0 = -1, tp = -1, next = 2;
+    for (let f = 0; f < 60 * 30; f += 1) {
+      const by = g.ball.by, I = { ...still, aim: by && by !== me ? Math.atan2(by.x - me.x, by.z - me.z) : 0 }; if (me.has(g)) { const m = g.mates(me)[0]; I.pass = true; I.aim = Math.atan2(m.x - me.x, m.z - me.z); }
+      if (t0 < 0 && tp < 0 && g.t > next && by && by !== me && by.team === 0 && !by.shot && g.t - (by.caught || 0) > 0.4) { t0 = g.t; asked += 1; I.pass = true; }
+      g.step(1 / 60, I); const b = g.ball; if (t0 >= 0 && b.how === "pass" && b.to === me) { passed += 1; t0 = -1; tp = g.t; } else if (t0 >= 0 && (g.t - t0 > 3 || (b.by && b.by.team))) { t0 = -1; next = g.t + 3; }
+      if (tp >= 0 && (me.has(g) || g.t - tp > 2.5)) { if (me.has(g)) caught += 1; tp = -1; next = g.t + 3; }
+    }
+  }
+  assert.ok(asked >= 40, `${asked}`); assert.ok(passed >= asked * 0.85, `${passed} passes for ${asked} asked`); assert.ok(caught >= passed * 0.8, `${caught} caught of ${passed}`);
+});
+test("nobody passes to a call from the other side, and with nobody of yours on the ball asking does nothing", () => {
+  const g = new Game(M, makeCourt(HALF), { seed: 3 }), foe = g.add({ ...profile("q"), team: 1, x: 2, z: 2 }), me = g.add({ ...YOU, x: 0, z: 0 }); foe.own(g, 3); assert.equal(g.call(me), false); assert.ok(!foe.asked && !me.act);
+});
+test("Q shoots and Space does not take it from you; without the ball Space jumps and Q does nothing; Q held as the ball comes is a shot as it is caught", () => {
+  const start = (own) => { const g = new Game(M, makeCourt(HALF), { seed: 4 }), p = g.add({ ...YOU, x: 1, z: 2 }); if (own) p.own(g, 3); return [g, p]; };
+  for (const key of ["shoot", "jump"]) { const [g, p] = start(true); let up = false; for (let i = 0; i < 150 && !up; i += 1) { g.step(1 / 60, { ...still, [key]: i > 20 && !(p.shot?.at >= 0.78) }); up = g.ball.how === "shot"; } assert.ok(up, `${key} shoots`); }
+  { const [g, p] = start(false); for (let i = 0; i < 30; i += 1) g.step(1 / 60, { ...still, shoot: true }); assert.ok(!p.act, "Q with no ball"); g.step(1 / 60, { ...still, jump: true }); assert.equal(p.act?.kind, "contest"); assert.ok(p.act.c.name.startsWith("leap")); }
+  { const [g, p] = start(false), h = g.hoopOf(p); p.B.yaw = p.yaw = Math.atan2(h.x - p.x, h.z - p.z); const a = p.yaw; let up = false; for (let i = 0; i < 40; i += 1) g.step(1 / 60, { ...still, aim: a, shoot: true }); p.own(g, 3); for (let i = 0; i < 150 && !up; i += 1) { g.step(1 / 60, { ...still, aim: a, shoot: !(p.shot?.at >= 0.78) }); up = g.ball.how === "shot"; } assert.ok(up, "held before it came"); }
+});
+test("whatever you jump for, the arms go up over your head by themselves, toward the ball, in a captured jump", () => {
+  let worst = 9, turned = 0, high = 0, jumps = 0;
+  for (let k = 0; k < 30; k += 1) {
+    const g = new Game(M, makeCourt(HALF), { seed: k + 1 }), p = g.add({ ...YOU, x: 0, z: 0, yaw: k }), a = k * 0.7, r = 0.6 + (k % 5) * 0.8; g.ball.b.p = [Math.sin(a) * r, k % 3 ? 1.6 : 3.4, Math.cos(a) * r]; g.release("loose", null, [0, k % 3 ? 3 : 0, 0], [0, 0, 0]); let top = 0, bear = 9;
+    for (let i = 0; i < 70; i += 1) { g.step(1 / 60, { ...still, aim: p.yaw, jump: i === 2 }); const P = p.B.wp; if (p.act?.kind === "contest" && !p.has(g) && Math.abs(p.B.at - p.act.key) < 1) { top = Math.max(P[SIDE_R], P[SIDE_L]) - P[HEAD]; const q = g.ball.b.p; bear = Math.abs(Math.atan2(Math.sin(Math.atan2(q[0] - p.B.x, q[2] - p.B.z) - p.B.yaw), Math.cos(Math.atan2(q[0] - p.B.x, q[2] - p.B.z) - p.B.yaw))); if (Math.hypot(q[0] - p.B.x, q[2] - p.B.z) < 0.5) bear = 0; } }
+    if (top) { jumps += 1; if (top > 0.25) high += 1; worst = Math.min(worst, top); if (bear < 0.9) turned += 1; }
+  }
+  // (A ball in front of the face is reached forward for, so a wrist is lower there; the fingers are 0.19 m further up.)
+  assert.ok(worst > 0.1, `a wrist ${worst.toFixed(2)} m over the head at the top`); assert.ok(high >= jumps * 0.8, `${high} of ${jumps} well over it`); assert.ok(turned >= 24, `${turned} of 30 turned to it`);
+});
+const SIDE_R = 21 * 3 + 1, SIDE_L = 17 * 3 + 1, HEAD = 13 * 3 + 1;
+//: One of the other side shooting ``d`` m in front of you; ``press(left)``: whether you press Space, by the seconds to its letting go.
+function facing(k, d, press) {
+  const C = makeCourt(HALF), h = C.hoops[0], g = new Game(M, C, { seed: 40 + k, on: (e) => { if (e.kind === "block") blocked = true; } }), a = ((k * 0.37) % 1 - 0.5) * 1.6, x = h.x - h.dir * Math.cos(a) * 5, z = h.z + Math.sin(a) * 5, b = Math.atan2(h.x - x, h.z - z); let blocked = false, hand = false, S = null, was = false;
+  const s = g.add({ ...profile(`s${k}`), team: 1, x, z, yaw: b }), p = g.add({ ...YOU, x: x + Math.sin(b) * d, z: z + Math.cos(b) * d, yaw: b + Math.PI }), up = g.shotUp.bind(g); s.leaving = null; g.shotUp = (q, v) => { up(q, v); S = v; }; s.own(g, 3); s.used = true; s.shoot(g, { slip: 0 });
+  for (let i = 0; i < 150 && !(S && g.t - g.last.t > 0.6); i += 1) { const left = s.act?.kind === "shot" ? (s.act.key - s.B.at) / 30 / s.act.rate : 9, j = !was && Boolean(press?.(left)); if (j) was = true; g.step(1 / 60, { ...still, aim: b + Math.PI, jump: j }); if (p.act?.kind === "face") hand = true; }
+  return { S, blocked, hand, p };
+}
+test("somebody shooting near you gets your hand in their face without a key, and it costs them; from further off it does not", () => {
+  let near = 0, far = 0, on = 0, n = 0; for (let k = 0; k < 20; k += 1) { const A = facing(k, 1.2), B = facing(k, 3.4); if (!A.S || !B.S) continue; n += 1; if (A.hand) near += 1; if (B.hand) far += 1; if (A.S.contest > 0.15) on += 1; }
+  assert.ok(n >= 16, `${n} shots`); assert.ok(near >= n * 0.85, `${near} of ${n} with a hand up`); assert.equal(far, 0); assert.ok(on >= n * 0.7, `${on} of ${n} the worse for it`);
+});
+test("Space as they let go blocks some of them, and hardly any too early or too late", () => {
+  const rate = (at) => { let b = 0, n = 0; for (let k = 0; k < 30; k += 1) { const R = facing(k, 1.05, (left) => left < at); if (!R.S) { continue; } n += 1; if (R.blocked) b += 1; } return b / Math.max(1, n); };
+  const good = Math.max(rate(0.45), rate(0.35)), late = rate(0.03); assert.ok(good >= 0.2, `${good} blocked`); assert.ok(good <= 0.85, `${good}`); assert.ok(late < good, `${late} late`);
+});
+test("X beside somebody dribbling takes the ball now and then, and always reaches for it", () => {
+  let tries = 0, won = 0, near = 0;
+  for (let k = 0; k < 60; k += 1) {
+    const g = new Game(M, makeCourt(HALF), { seed: 70 + k, on: (e) => { if (e.kind === "steal") won += 1; } }), o = g.add({ ...profile(`d${k}`), team: 1, x: 0, z: 0, yaw: Math.PI / 2 }), r = 1 + (k % 5) * 0.12, p = g.add({ ...YOU, x: r, z: 0, yaw: -Math.PI / 2 }); g.ball.b.p = [0.3, 0.95, 0.25]; o.own(g, 1); let hit = false;
+    for (let i = 0; i < 110; i += 1) { const by = g.ball.by === o, dx = o.x - p.x, dz = o.z - p.z, d = Math.hypot(dx, dz), change = !hit && i > 4 && by && d < 1.7 && !o.shot; if (change) hit = true; g.step(1 / 60, { x: d > 1 ? dx / d : 0, z: d > 1 ? dz / d : 0, aim: Math.atan2(dx, dz), change }); if (change && p.act?.kind === "steal") { tries += 1; near += p.act.c.name.startsWith("steal") ? 1 : 0; } }
+  }
+  assert.ok(tries >= 25, `${tries} tries`); assert.equal(near, tries); assert.ok(won >= tries * 0.12 && won <= tries * 0.65, `${won} won of ${tries}`);
+});
+test("a left hander's shot is a right hander's in the mirror, and nothing but a cheer is not a capture", () => {
+  for (const c of M.clips) if (c.mirrored) { const o = M.byName.get(c.name.slice(0, -2)); for (const k of ["aim", "way"]) if (o[k] !== undefined) assert.equal(c[k], -o[k], `${c.name} ${k}`); }
+  for (const n of ["leap", "face", "steal"]) assert.ok(M.clips.filter((c) => c.kind === n && !c.mirrored).length >= 10, n);
+  const made = fs.readFileSync(new URL("../tools/basketball/clips.py", import.meta.url), "utf8"), kimodo = /KIMODO = \{([\s\S]*?)\n\}/.exec(made)[1]; assert.deepEqual([...kimodo.matchAll(/"([a-z_]+)": \(/g)].map((m) => m[1]), ["cheer_a", "cheer_b", "groan_a"]);
 });

@@ -155,7 +155,7 @@ function guarding(p, g, h, dt) {
   // Up with the shot, as near to its letting go as they can judge.
   if (m.shot && !m.shot.gone && near < 2.1) {
     if (p.eye !== m.shot.t0) { p.eye = m.shot.t0; p.sees = g.rng() < 0.35 + 0.5 * p.skill.defend; p.late = (g.rng() + g.rng() - 1) * 0.34 * (1.15 - p.skill.defend); }
-    const left = (m.act.key - m.B.at) / 30 / m.act.rate; if (p.sees && left < 0.45 + p.late) p.jump(g); return;
+    const left = (m.act.key - m.B.at) / 30 / m.act.rate; if (p.sees) { if (left < 0.45 + p.late) p.jump(g); } else if (left < 0.6) p.face(g); return;
   }
   if (m.act?.kind === "fake" && near < 1.8 && p.eye !== m.act) { p.eye = m.act; if (g.rng() < 0.3 - 0.22 * p.skill.defend) { p.jump(g); return; } }
   if (near < 1.35 && (m.dribbling || m.used) && g.rng() < dt * (0.1 + 0.3 * p.skill.defend)) p.swipe(g);

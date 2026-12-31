@@ -45,7 +45,7 @@ namespace
     const TCHAR* Kinds[] = { TEXT("ground"), TEXT("board"), TEXT("rim"), TEXT("net"), TEXT("pole"), TEXT("fence"), TEXT("catch"), TEXT("steal"), TEXT("block"), TEXT("body") };
 
 #if !UE_BUILD_SHIPPING
-    // "Kerbside.HoopsKeys wa_": keys held for the picture tour, which has nobody at them: w a s d, > to sprint, _ to shoot; e q f pressed once.
+    // "Kerbside.HoopsKeys wa_": keys held for the picture tour, which has nobody at them: w a s d, > to sprint, q to shoot, _ to jump; e x f pressed once.
     TAutoConsoleVariable<FString> HoopsKeys(TEXT("Kerbside.HoopsKeys"), TEXT(""), TEXT("keys held in a game of basketball (pictures only)"));
     // "Kerbside.HoopsLook 0 260 95 100 30": a camera before the first player (of those drawn), so far off, so high, aimed so high, so far round. -1: whoever has the ball.
     TAutoConsoleVariable<FString> HoopsLook(TEXT("Kerbside.HoopsLook"), TEXT(""), TEXT("a camera on one basketball player (pictures only)"));
@@ -400,7 +400,7 @@ void AKerbsideHoops::Pack(const FAsk& A, uint8 (&Out)[AskBytes])
     const auto Put = [&Out](int32 At, const auto& V) { FMemory::Memcpy(Out + At, &V, sizeof(V)); };
     Put(0, SayHello); Put(4, A.Number); Put(8, A.Dt); Put(12, static_cast<double>(A.At.X)); Put(20, static_cast<double>(A.At.Y)); Put(28, static_cast<float>(A.At.Z));
     Put(32, A.Yaw); Put(36, A.View); Put(40, A.Ahead); Put(44, A.Right); Put(48, A.Want);
-    Out[50] = (A.bSprint ? 1 : 0) | (A.bShoot ? 2 : 0) | (A.bFree ? 4 : 0) | (A.bLeave ? 8 : 0);
+    Out[50] = (A.bSprint ? 1 : 0) | (A.bShoot ? 2 : 0) | (A.bFree ? 4 : 0) | (A.bLeave ? 8 : 0) | (A.bJump ? 32 : 0);
     Out[51] = A.Pass; Out[52] = A.Fake; Out[53] = A.Change;
 }
 
@@ -420,7 +420,7 @@ void AKerbsideHoops::Send(float Dt)
     const bool bTaken = !Who || (Play && (Play->IsTaken() || Play->IsAway() || Play->IsPhoneOut())) || Who->IsFlying() || Who->IsHidden();
     ++Ask.Number; Ask.Dt = Dt; Ask.bFree = !bTaken && bYouKnown; Ask.Want = bJoin ? Near : -1; bJoin = false;
     Ask.bLeave = bLeave || (Mine != INDEX_NONE && bTaken); bLeave = false;
-    Ask.Ahead = Ask.Right = 0.f; Ask.bSprint = Ask.bShoot = false;
+    Ask.Ahead = Ask.Right = 0.f; Ask.bSprint = Ask.bShoot = Ask.bJump = false;
     if (Who) { Ask.At = Who->GetActorLocation(); Ask.Yaw = Who->GetActorRotation().Yaw; }
     if (PC) Ask.View = FRotator::NormalizeAxis(PC->GetControlRotation().Yaw);
     if (Mine != INDEX_NONE && PC && !(AKerbsideHUD::Of(PC) && AKerbsideHUD::Of(PC)->IsMouseFree()))
@@ -428,18 +428,19 @@ void AKerbsideHoops::Send(float Dt)
         const auto Down = [PC](const FKey& K) { return PC->IsInputKeyDown(K) ? 1.f : 0.f; };
         Ask.Ahead = Down(EKeys::W) - Down(EKeys::S); Ask.Right = Down(EKeys::D) - Down(EKeys::A);
         Ask.bSprint = PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
-        Ask.bShoot = PC->IsInputKeyDown(EKeys::SpaceBar);
+        // (Q shoots; Space goes up, with the ball in hand a shot too: hoops/game.mjs play.)
+        Ask.bShoot = PC->IsInputKeyDown(EKeys::Q); Ask.bJump = PC->IsInputKeyDown(EKeys::SpaceBar);
         if (PC->WasInputKeyJustPressed(EKeys::E)) ++Ask.Pass;
-        if (PC->WasInputKeyJustPressed(EKeys::Q)) ++Ask.Change;
+        if (PC->WasInputKeyJustPressed(EKeys::X)) ++Ask.Change;
         if (PC->WasInputKeyJustPressed(EKeys::F)) ++Ask.Fake;
 #if !UE_BUILD_SHIPPING
         static FString Was;
         const FString Led = HoopsKeys.GetValueOnGameThread();
         const auto Has = [](const FString& In, TCHAR K) { int32 At; return In.FindChar(K, At); };
         Ask.Ahead += Has(Led, TEXT('w')) - Has(Led, TEXT('s')); Ask.Right += Has(Led, TEXT('d')) - Has(Led, TEXT('a'));
-        Ask.bSprint |= Has(Led, TEXT('>')); Ask.bShoot |= Has(Led, TEXT('_'));
+        Ask.bSprint |= Has(Led, TEXT('>')); Ask.bShoot |= Has(Led, TEXT('q')); Ask.bJump |= Has(Led, TEXT('_'));
         const auto Tapped = [&](TCHAR K) { return static_cast<uint8>(Has(Led, K) && !Has(Was, K)); };
-        Ask.Pass += Tapped(TEXT('e')); Ask.Change += Tapped(TEXT('q')); Ask.Fake += Tapped(TEXT('f'));
+        Ask.Pass += Tapped(TEXT('e')); Ask.Change += Tapped(TEXT('x')); Ask.Fake += Tapped(TEXT('f'));
         Was = Led;
 #endif
     }
@@ -478,7 +479,7 @@ void AKerbsideHoops::ReadHello(FRead& In)
     if (!In.Take<uint8>()) bYouKnown = false;
     const uint8 Joined = In.Take<uint8>();
     Told.Mine = In.Take<uint8>(); Told.Theirs = In.Take<uint8>(); Told.Flags = In.Take<uint8>(); Told.Zone = In.Take<uint8>();
-    Told.At = In.Take<float>(); Told.Mid = In.Take<float>(); Told.Green = In.Take<float>(); Told.Yellow = In.Take<float>(); Told.Look = In.Take<float>();
+    Told.At = In.Take<float>(); Told.Mid = In.Take<float>(); Told.Green = In.Take<float>(); Told.Yellow = In.Take<float>(); Told.Look = In.Take<float>(); Told.Tip = In.Take<uint8>();
     if (Told.Flags & 16) { Told.BarAt = HeardAt; Told.WasMid = Told.Mid; Told.WasGreen = Told.Green; Told.WasYellow = Told.Yellow; Told.WasAt = FMath::Min(1.f, Told.At); }
     const bool bNew = Joined != Joins; Joins = Joined;
     if (On == Mine && !(bNew && On != INDEX_NONE)) return;
@@ -747,8 +748,11 @@ void AKerbsideHoops::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas) const
     }
     const bool bAlone = Told.Flags & 1, bOver = Told.Flags & 2, bBall = Told.Flags & 4;
     Said((bAlone ? FString::FromInt(Told.Mine) : FString::Printf(TEXT("You %d  -  %d Them"), Told.Mine, Told.Theirs)) + (bOver ? (Told.Mine > Told.Theirs ? TEXT("     You win") : TEXT("     They win")) : TEXT("")), W * .5f, 18.f * S, 1.45f, FLinearColor::White, .5f);
-    Said(bBall ? TEXT("WASD move    SPACE hold, let go in the green    E pass    Q change hands    F fake    SHIFT sprint    ESC leave")
-               : TEXT("WASD move    SPACE jump, block, rebound    Q swipe    E call for it    SHIFT sprint    ESC leave"), W * .5f, H - 56.f * S, .9f, FLinearColor(.9f, .9f, .9f), .5f);
+    Said(bBall ? TEXT("WASD move    Q shoot    E pass    X change hands    F fake    SHIFT sprint    ESC leave")
+               : TEXT("WASD move    SPACE jump, block, rebound    X steal    E ask for the ball    SHIFT sprint    ESC leave"), W * .5f, H - 56.f * S, .9f, FLinearColor(.9f, .9f, .9f), .5f);
+    // What one key would do just now, large (hoops/game.mjs TIPS): the owner played a whole game without finding how to shoot.
+    static const TCHAR* const Tips[] = { TEXT(""), TEXT("Q    hold to shoot, let go in the green"), TEXT("E    ask for the ball"), TEXT("X    steal"), TEXT("SPACE    jump and block"), TEXT("SPACE    jump for the rebound") };
+    if (Told.Tip > 0 && Told.Tip < UE_ARRAY_COUNT(Tips)) Said(Tips[Told.Tip], W * .5f, H - 104.f * S, 1.35f, FLinearColor(.93f, .68f, .17f), .5f);
     // The bar: beside you while you hold the shot, and for a moment after it is let go.
     const double Now = GetWorld()->GetRealTimeSeconds();
     const bool bBar = Now - Told.BarAt < .7, bHolding = Told.Flags & 8;

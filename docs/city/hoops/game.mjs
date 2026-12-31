@@ -6,7 +6,7 @@ import { clearOf, keepHands, offBall } from "./bodies.mjs";
 import { think } from "./brain.mjs";
 import { envOf, inBounds, isThree, rimDist } from "./court.mjs";
 import { chooseShot, pressureOn, stealOdds, stealRisk } from "./decide.mjs";
-import { SIDE, TAG, clamp, wrap } from "./motion.mjs";
+import { SIDE, TAG, clamp, handTo, wrap } from "./motion.mjs";
 import { Player, Track } from "./player.mjs";
 import { arcLine, barAt, barColour, throwPass, zoneOf } from "./shot.mjs";
 
@@ -61,7 +61,7 @@ export class Game {
   //: A swipe that got there: does the ball come away?
   swipe(p) {
     const o = this.ball.by; if (!o || o.team === p.team) return false;
-    const S = SIDE[p.act?.hand || p.hand], i = S.hand * 3, q = this.ball.b.p, d = hyp(p.B.wp[i] - q[0], p.B.wp[i + 1] - q[1], p.B.wp[i + 2] - q[2]), front = Math.abs(wrap(Math.atan2(q[0] - p.x, q[2] - p.z) - p.yaw));
+    const S = SIDE[p.act?.hand < 3 ? p.act.hand : p.hand], q = this.ball.b.p, d = handTo(p.B, S === SIDE[2] ? 2 : 1, q), front = Math.abs(wrap(Math.atan2(q[0] - p.x, q[2] - p.z) - p.yaw));
     if (d > 0.5) return false; const odds = stealOdds(p, o.seen(this), 0.5 + d, front); if (this.rng() > odds) return false;
     // Knocked loose, the way the hand was going, and away from who had it.
     const a = Math.atan2(p.x - o.x, p.z - o.z) + (this.rng() - 0.5) * 1.6, v = 1.8 + this.rng() * 1.4; o.mode = 0; o.pend = null; o.shot = null; o.intent = null; o.cross = 0; o.clock = 0;
@@ -73,6 +73,8 @@ export class Game {
     for (const o of this.against(p)) {
       const d = hyp(o.x - p.x, o.z - p.z), f = Math.abs(wrap(Math.atan2(o.x - p.x, o.z - p.z) - b)); if (d < gap) gap = f > 1.8 ? d + 0.7 : d;
       if (o.act?.kind === "contest" && d < 2.2) { const dt = Math.abs(o.B.at - o.act.key) / 30 / o.act.rate; jump = Math.max(jump, Math.exp(-((dt / 0.2) ** 2)) * clamp(1 - (d - 0.7) / 1.4, 0, 1) * (f > 1.5 ? 0.5 : 1) * (0.75 + 0.4 * o.skill.jump)); }
+      // (A hand up from the ground is something, not a block: under half of what a jump well timed is.)
+      if (o.act?.kind === "face" && d < 1.9) { const dt = Math.max(0, o.act.key - o.B.at) / 30 / o.act.rate; jump = Math.max(jump, 0.42 * Math.exp(-((dt / 0.2) ** 2)) * clamp(1 - (d - 0.8) / 1.1, 0, 1) * (f > 1.5 ? 0.4 : 1) * (0.7 + 0.5 * o.skill.defend)); }
     }
     return { gap, jump: Math.min(1, jump) };
   }
@@ -127,6 +129,7 @@ export class Game {
     } else {
       this.wants = false; if (I.jump && !was.jump) { if (p.act?.get && !p.act.done) { p.act = null; p.snatch = 0; } p.jump(this); }   // (waiting under it no longer: up for it)
       if (I.change) p.swipe(this);
+      if (this.shooter && !p.busy) p.face(this);
       if (I.pass) this.call(p);
       this.fetch(p, false);
     }
@@ -138,6 +141,13 @@ export class Game {
   call(p) {
     p.calls = this.t; const by = this.ball.by; if (!by || by === p || by.team !== p.team) return false;
     by.asked = { p, t: this.t }; p.gesture("call_a"); return true;
+  }
+  //: What the player at the keys could do with one key just now (TIPS), for the line over the keys: said by the page and by Unreal alike.
+  tip() {
+    const p = this.me, by = this.ball.by, q = this.ball.b.p; if (!p) return 0; if (by === p) return p.shot?.gone ? 0 : 1;
+    if (by && by.team === p.team) return 2; const d = by ? hyp(by.x - p.x, by.z - p.z) : hyp(q[0] - p.x, q[2] - p.z);
+    if (by) return by.shot && !by.shot.gone ? (d < 2.8 ? 4 : 0) : d < 2 ? 3 : 0;
+    return this.ball.how !== "pass" && d < 4.5 && q[1] > 1.3 ? 5 : 0;
   }
   //: Who a pass would go to: the team mate nearest the way they look.
   target(p, aim) { let best = null, c = 1.25; for (const m of this.mates(p)) { const d = hyp(m.x - p.x, m.z - p.z), a = Math.abs(wrap(Math.atan2(m.x - p.x, m.z - p.z) - aim)); if (d > 1 && a + d * 0.01 < c) { c = a + d * 0.01; best = m; } } return best; }
@@ -228,7 +238,10 @@ export class Game {
     for (const p of this.players) {
       if (p === b.from && this.t - b.t < 0.6) continue;
       if (b.how === "shot" && p.act?.kind === "contest" && this.t - b.t < 0.5 && p.team !== b.from?.team) {
-        for (const h of [1, 2]) { const i = SIDE[h].hand * 3, P = p.B.wp, dx = q[0] - P[i], dy = q[1] - P[i + 1], dz = q[2] - P[i + 2], d = hyp(dx, dy, dz); if (d < BALL_R + 0.11) { const v = b.b.v, n = (v[0] * dx + v[1] * dy + v[2] * dz) / d; if (n < 0) { v[0] -= 1.5 * n * dx / d; v[1] -= 1.5 * n * dy / d; v[2] -= 1.5 * n * dz / d; v[0] *= 0.6; v[2] *= 0.6; b.how = "loose"; b.blocked = p; this.last && (this.last.done = true); this.stale = true; this.hear("block", p); return; } } }
+        for (const h of [1, 2]) { const V = this.hv ||= [0, 0, 0], d = Math.max(1e-3, handTo(p.B, h, q, V)), [dx, dy, dz] = V; if (d < BALL_R + 0.045) { const v = b.b.v; let n = (v[0] * dx + v[1] * dy + v[2] * dz) / d;
+          // (A hand on it from in front as it goes is a block as much as one it flies up into: it is slapped down and back.)
+          if (n >= 0 && this.t - b.t < 0.12) { const f = Math.atan2(b.from.x - p.x, b.from.z - p.z) + (this.rng() - 0.5) * 1.8; v[0] = Math.sin(f) * 2.4; v[1] = 0.8; v[2] = Math.cos(f) * 2.4; n = 0; b.how = "loose"; b.blocked = p; if (this.last) this.last.done = true; this.stale = true; this.hear("block", p); return; }
+          if (n < 0) { v[0] -= 1.5 * n * dx / d; v[1] -= 1.5 * n * dy / d; v[2] -= 1.5 * n * dz / d; v[0] *= 0.6; v[2] *= 0.6; b.how = "loose"; b.blocked = p; this.last && (this.last.done = true); this.stale = true; this.hear("block", p); return; } } }
       }
       if (p.act?.get || p.act?.grab || p.snatch || p === b.to || (p.human && p.w[1] + p.w[2] > 0.5)) continue;
       if (bumpBall(b.b, p.B.x, p.B.z, 0.17, 1.55 * p.k, p.vx, p.vz)) { this.stale = true; if (b.how === "pass") b.how = "loose"; this.hear("body", p); }
@@ -242,4 +255,6 @@ export function assist(a, d = 9) {
   const m = Math.abs(a), cone = d < 2.6 ? Math.PI : d < 5 ? 1.7 - (d - 2.6) / 2.4 * 0.74 : 0.96 - Math.min(1, (d - 5) / 4) * 0.61;
   return m <= cone ? 0 : m < cone + 0.36 ? Math.sign(a) * (m - cone) * 0.55 : a;
 }
+//: What tip() says: [the key, what it does].
+export const TIPS = [null, ["Q", "hold to shoot, let go in the green"], ["E", "ask for the ball"], ["X", "steal"], ["Space", "jump and block"], ["Space", "jump for the rebound"]];
 export { TAG, barAt, inBounds };
