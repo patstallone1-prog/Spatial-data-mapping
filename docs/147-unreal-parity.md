@@ -260,3 +260,14 @@ December it was got as far as the cook, and no further on a Mac with 16 GB:
 - **The cook itself needs more than 24 GB.** It opens the whole city at once: loading eight packages at a
   time in place of 256, and sweeping every three seconds, changed nothing. It wants a Mac with 48 GB or
   more, or the city cut into smaller maps. Until then the game is played from the editor (`-game`).
+
+## Areas from a second Mac (30 December)
+
+An import on another Mac can be carried into the map here as files: every actor is a file of its own under a random name.
+Measured on -3:0 and -3:2: 2,876 actor files went, 2,719 came, 46,797 stayed as they were. `tools/unreal/carry_area.py` packs
+one import there (models, new actors, new looks, the list of what goes, all with their hashes) and puts it in here. It looks
+at every file before it touches one, stops where something has changed here meanwhile, keeps what it replaces until the actors
+are counted in the game, goes on where it was broken off, and can be undone. The map file is never carried.
+
+Both Macs need the same project copy, tree, commit, plugin and engine. An area belongs to one of them only, and its signs and
+doors are done where it was imported. Joining the houses comes after, here.
