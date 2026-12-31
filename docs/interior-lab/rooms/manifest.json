@@ -1,0 +1,437 @@
+{
+ "schema": "kerbside.room_modules/1",
+ "houses": [
+  {
+   "id": "room-living-compact",
+   "name": "Living room, small (2.7 x 2.4 m)",
+   "file": "room-living-compact.json",
+   "group": "Room modules",
+   "kind": "living",
+   "kit": "compact",
+   "size_m": [
+    2.7,
+    2.4
+   ]
+  },
+  {
+   "id": "room-living-deep",
+   "name": "Living room, deep (2.8 x 3.4 m)",
+   "file": "room-living-deep.json",
+   "group": "Room modules",
+   "kind": "living",
+   "kit": "deep",
+   "size_m": [
+    2.8,
+    3.4
+   ]
+  },
+  {
+   "id": "room-living-wide",
+   "name": "Living room, wide (3.6 x 2.6 m)",
+   "file": "room-living-wide.json",
+   "group": "Room modules",
+   "kind": "living",
+   "kit": "wide",
+   "size_m": [
+    3.6,
+    2.6
+   ]
+  },
+  {
+   "id": "room-living-suite",
+   "name": "Living room, large (4 x 3.6 m)",
+   "file": "room-living-suite.json",
+   "group": "Room modules",
+   "kind": "living",
+   "kit": "suite",
+   "size_m": [
+    4.0,
+    3.6
+   ]
+  },
+  {
+   "id": "room-kitchen-compact",
+   "name": "Kitchen, small (2.7 x 2.4 m)",
+   "file": "room-kitchen-compact.json",
+   "group": "Room modules",
+   "kind": "kitchen",
+   "kit": "compact",
+   "size_m": [
+    2.7,
+    2.4
+   ]
+  },
+  {
+   "id": "room-kitchen-deep",
+   "name": "Kitchen, deep (2.8 x 3.2 m)",
+   "file": "room-kitchen-deep.json",
+   "group": "Room modules",
+   "kind": "kitchen",
+   "kit": "deep",
+   "size_m": [
+    2.8,
+    3.2
+   ]
+  },
+  {
+   "id": "room-kitchen-wide",
+   "name": "Kitchen, wide (3.4 x 2.5 m)",
+   "file": "room-kitchen-wide.json",
+   "group": "Room modules",
+   "kind": "kitchen",
+   "kit": "wide",
+   "size_m": [
+    3.4,
+    2.5
+   ]
+  },
+  {
+   "id": "room-kitchen-suite",
+   "name": "Kitchen, large (4 x 3.5 m)",
+   "file": "room-kitchen-suite.json",
+   "group": "Room modules",
+   "kind": "kitchen",
+   "kit": "suite",
+   "size_m": [
+    4.0,
+    3.5
+   ]
+  },
+  {
+   "id": "room-bedroom-compact",
+   "name": "Bedroom, small (2.9 x 2.6 m)",
+   "file": "room-bedroom-compact.json",
+   "group": "Room modules",
+   "kind": "bedroom",
+   "kit": "compact",
+   "size_m": [
+    2.9,
+    2.6
+   ]
+  },
+  {
+   "id": "room-bedroom-deep",
+   "name": "Bedroom, deep (2.8 x 3.3 m)",
+   "file": "room-bedroom-deep.json",
+   "group": "Room modules",
+   "kind": "bedroom",
+   "kit": "deep",
+   "size_m": [
+    2.8,
+    3.3
+   ]
+  },
+  {
+   "id": "room-bedroom-wide",
+   "name": "Bedroom, wide (3.4 x 2.8 m)",
+   "file": "room-bedroom-wide.json",
+   "group": "Room modules",
+   "kind": "bedroom",
+   "kit": "wide",
+   "size_m": [
+    3.4,
+    2.8
+   ]
+  },
+  {
+   "id": "room-bedroom-suite",
+   "name": "Bedroom, large (4 x 3.6 m)",
+   "file": "room-bedroom-suite.json",
+   "group": "Room modules",
+   "kind": "bedroom",
+   "kit": "suite",
+   "size_m": [
+    4.0,
+    3.6
+   ]
+  },
+  {
+   "id": "room-bath-compact",
+   "name": "Bathroom, small (2.25 x 2.7 m)",
+   "file": "room-bath-compact.json",
+   "group": "Room modules",
+   "kind": "bath",
+   "kit": "compact",
+   "size_m": [
+    2.25,
+    2.7
+   ]
+  },
+  {
+   "id": "room-bath-deep",
+   "name": "Bathroom, deep (2 x 3 m)",
+   "file": "room-bath-deep.json",
+   "group": "Room modules",
+   "kind": "bath",
+   "kit": "deep",
+   "size_m": [
+    2.0,
+    3.0
+   ]
+  },
+  {
+   "id": "room-bath-wide",
+   "name": "Bathroom, wide (2.6 x 2.4 m)",
+   "file": "room-bath-wide.json",
+   "group": "Room modules",
+   "kind": "bath",
+   "kit": "wide",
+   "size_m": [
+    2.6,
+    2.4
+   ]
+  },
+  {
+   "id": "room-bath-suite",
+   "name": "Bathroom, large (3.3 x 3 m)",
+   "file": "room-bath-suite.json",
+   "group": "Room modules",
+   "kind": "bath",
+   "kit": "suite",
+   "size_m": [
+    3.3,
+    3.0
+   ]
+  },
+  {
+   "id": "room-dining-compact",
+   "name": "Dining room, small (3.2 x 3.2 m)",
+   "file": "room-dining-compact.json",
+   "group": "Room modules",
+   "kind": "dining",
+   "kit": "compact",
+   "size_m": [
+    3.2,
+    3.2
+   ]
+  },
+  {
+   "id": "room-dining-deep",
+   "name": "Dining room, deep (2.6 x 3.2 m)",
+   "file": "room-dining-deep.json",
+   "group": "Room modules",
+   "kind": "dining",
+   "kit": "deep",
+   "size_m": [
+    2.6,
+    3.2
+   ]
+  },
+  {
+   "id": "room-dining-wide",
+   "name": "Dining room, wide (3.3 x 2.6 m)",
+   "file": "room-dining-wide.json",
+   "group": "Room modules",
+   "kind": "dining",
+   "kit": "wide",
+   "size_m": [
+    3.3,
+    2.6
+   ]
+  },
+  {
+   "id": "room-dining-suite",
+   "name": "Dining room, large (4 x 3.4 m)",
+   "file": "room-dining-suite.json",
+   "group": "Room modules",
+   "kind": "dining",
+   "kit": "suite",
+   "size_m": [
+    4.0,
+    3.4
+   ]
+  },
+  {
+   "id": "room-office-compact",
+   "name": "Office, small (2.1 x 2.4 m)",
+   "file": "room-office-compact.json",
+   "group": "Room modules",
+   "kind": "office",
+   "kit": "compact",
+   "size_m": [
+    2.1,
+    2.4
+   ]
+  },
+  {
+   "id": "room-office-deep",
+   "name": "Office, deep (2 x 3 m)",
+   "file": "room-office-deep.json",
+   "group": "Room modules",
+   "kind": "office",
+   "kit": "deep",
+   "size_m": [
+    2.0,
+    3.0
+   ]
+  },
+  {
+   "id": "room-office-wide",
+   "name": "Office, wide (3 x 2.5 m)",
+   "file": "room-office-wide.json",
+   "group": "Room modules",
+   "kind": "office",
+   "kit": "wide",
+   "size_m": [
+    3.0,
+    2.5
+   ]
+  },
+  {
+   "id": "room-office-suite",
+   "name": "Office, large (3.6 x 3.2 m)",
+   "file": "room-office-suite.json",
+   "group": "Room modules",
+   "kind": "office",
+   "kit": "suite",
+   "size_m": [
+    3.6,
+    3.2
+   ]
+  },
+  {
+   "id": "room-utility-compact",
+   "name": "Laundry, small (1.8 x 2 m)",
+   "file": "room-utility-compact.json",
+   "group": "Room modules",
+   "kind": "utility",
+   "kit": "compact",
+   "size_m": [
+    1.8,
+    2.0
+   ]
+  },
+  {
+   "id": "room-utility-deep",
+   "name": "Laundry, deep (1.9 x 2.8 m)",
+   "file": "room-utility-deep.json",
+   "group": "Room modules",
+   "kind": "utility",
+   "kit": "deep",
+   "size_m": [
+    1.9,
+    2.8
+   ]
+  },
+  {
+   "id": "room-utility-wide",
+   "name": "Laundry, wide (2.6 x 2.1 m)",
+   "file": "room-utility-wide.json",
+   "group": "Room modules",
+   "kind": "utility",
+   "kit": "wide",
+   "size_m": [
+    2.6,
+    2.1
+   ]
+  },
+  {
+   "id": "room-utility-suite",
+   "name": "Laundry, large (3 x 3 m)",
+   "file": "room-utility-suite.json",
+   "group": "Room modules",
+   "kind": "utility",
+   "kit": "suite",
+   "size_m": [
+    3.0,
+    3.0
+   ]
+  },
+  {
+   "id": "room-hallway-compact",
+   "name": "Hallway, small (1.15 x 2 m)",
+   "file": "room-hallway-compact.json",
+   "group": "Room modules",
+   "kind": "hallway",
+   "kit": "compact",
+   "size_m": [
+    1.15,
+    2.0
+   ]
+  },
+  {
+   "id": "room-hallway-deep",
+   "name": "Hallway, deep (1.4 x 3 m)",
+   "file": "room-hallway-deep.json",
+   "group": "Room modules",
+   "kind": "hallway",
+   "kit": "deep",
+   "size_m": [
+    1.4,
+    3.0
+   ]
+  },
+  {
+   "id": "room-hallway-wide",
+   "name": "Hallway, wide (2 x 2 m)",
+   "file": "room-hallway-wide.json",
+   "group": "Room modules",
+   "kind": "hallway",
+   "kit": "wide",
+   "size_m": [
+    2.0,
+    2.0
+   ]
+  },
+  {
+   "id": "room-hallway-suite",
+   "name": "Hallway, large (2.5 x 3 m)",
+   "file": "room-hallway-suite.json",
+   "group": "Room modules",
+   "kind": "hallway",
+   "kit": "suite",
+   "size_m": [
+    2.5,
+    3.0
+   ]
+  },
+  {
+   "id": "room-garage-compact",
+   "name": "Garage, small (5 x 6 m)",
+   "file": "room-garage-compact.json",
+   "group": "Room modules",
+   "kind": "garage",
+   "kit": "compact",
+   "size_m": [
+    5.0,
+    6.0
+   ]
+  },
+  {
+   "id": "room-garage-deep",
+   "name": "Garage, deep (5 x 7 m)",
+   "file": "room-garage-deep.json",
+   "group": "Room modules",
+   "kind": "garage",
+   "kit": "deep",
+   "size_m": [
+    5.0,
+    7.0
+   ]
+  },
+  {
+   "id": "room-garage-wide",
+   "name": "Garage, wide (5 x 8 m)",
+   "file": "room-garage-wide.json",
+   "group": "Room modules",
+   "kind": "garage",
+   "kit": "wide",
+   "size_m": [
+    5.0,
+    8.0
+   ]
+  },
+  {
+   "id": "room-garage-suite",
+   "name": "Garage, large (5 x 10 m)",
+   "file": "room-garage-suite.json",
+   "group": "Room modules",
+   "kind": "garage",
+   "kit": "suite",
+   "size_m": [
+    5.0,
+    10.0
+   ]
+  }
+ ]
+}
