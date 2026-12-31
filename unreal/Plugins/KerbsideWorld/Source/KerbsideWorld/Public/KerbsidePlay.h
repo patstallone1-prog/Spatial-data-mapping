@@ -48,6 +48,11 @@ public:
     /** How fast it turns (rad/s) with the wheel over by ``Steer`` (-1..1) at a speed. Pure. */
     static float TurnRate(float Speed, float Steer, float WheelbaseCm);
 
+    /** What four wheels stand on, front, back, right, left: a wheel over nothing (a gap, a lawn's edge) has the height the street
+     *  under the others goes on with, ``Rise`` and ``Tilt`` being what it rose and tilted by (cm from back to front, right to left)
+     *  a moment ago. False when there is nothing under any of them. Pure. */
+    static bool StandOn(const TOptional<float>& F, const TOptional<float>& B, const TOptional<float>& R, const TOptional<float>& L, float Rise, float Tilt, float (&Out)[4]);
+
     static constexpr float TopCm = 3100.f, ReverseCm = 700.f;
 private:
     UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Parts;
@@ -56,7 +61,7 @@ private:
     /** Where the model's frame is in the car's, and how far it has gone (cm). */
     FTransform Stands;
     float Rolled = 0.f;
-    float HalfLong = 220.f, HalfWide = 90.f, Pitch = 0.f, Roll = 0.f;
+    float HalfLong = 220.f, HalfWide = 90.f, Pitch = 0.f, Roll = 0.f, SinceLook = 0.f;
     bool bStood = false;
 };
 

@@ -344,7 +344,7 @@ void UKerbsideBike::Step(float DeltaTime)
     {
         const float Lies = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(F - B, 104.f)), -24.f, 24.f);
         Pitch = FMath::FInterpTo(Pitch, Lies, Dt, 12.f);
-        Next = FVector(To, FMath::FInterpTo(static_cast<float>(At.Z), (F + B) * .5f, Dt, 16.f));
+        Next = FVector(To, AKerbsideLiveCity::OnWheels(static_cast<float>(At.Z), (F + B) * .5f, (F - B) / 104.f, Speed * Dt, Dt, 16.f));
         if (AController* C = Who->GetController()) C->SetControlRotation(C->GetControlRotation() + FRotator(0.f, NewYaw - Yaw, 0.f));   // (the look comes round with it)
         Yaw = FRotator::NormalizeAxis(NewYaw);
     }

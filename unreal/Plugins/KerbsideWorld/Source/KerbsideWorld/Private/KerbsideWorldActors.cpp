@@ -753,6 +753,20 @@ bool AKerbsideWalker::StreetOver(const UWorld* World, const FVector& Feet, float
     return AKerbsideLiveCity::FindGround(World, Feet + FVector(0.0, 0.0, 180.0), 180.f, OutZ) && IsSunk(Feet.Z, OutZ);
 }
 
+bool AKerbsideWalker::FloorThrough(const UWorld* World, const AActor* Who, const FVector& Feet, bool bRoomsOnly, float& OutZ)
+{
+    if (!World) return false;
+    static const FName Room(TEXT("kerbside.rooms"));
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideFloorThrough), false, Who);
+    FHitResult Hit;
+    // (What stops a body cannot be inside it, unless it was put there round it: whatever is met here came later.)
+    if (!World->LineTraceSingleByChannel(Hit, Feet + FVector(0.0, 0.0, 120.0), Feet + FVector(0.0, 0.0, 8.0), ECC_Pawn, Params) || Hit.bStartPenetrating || Hit.ImpactNormal.Z < .8f) return false;
+    const AActor* On = Hit.GetActor();
+    if (!On || !(On->ActorHasTag(Room) || (!bRoomsOnly && AKerbsideLiveCity::IsGround(On)))) return false;
+    OutZ = static_cast<float>(Hit.ImpactPoint.Z);
+    return true;
+}
+
 bool AKerbsideWalker::IsComing(const UWorld* World, const FVector& At)
 {
     float Z = 0.f;
@@ -817,6 +831,20 @@ void AKerbsideWalker::KeepOnGround(float Dt)
         // Seen along the front of the house, not from inside its wall (the app's opening shot).
         if (Controller) Controller->SetControlRotation(FRotator(-10.f, Heading + (bSeeAlongThen ? 62.f : 0.f), 0.f));
         return;
+    }
+    // A floor or a street that came in after you, and stands round your knees: up on to it. (A shop's floor is laid a hand over the
+    // street under it, and its rooms come in after the street: one stood in it to the knee and walked on so. The owner, 31 December 2026.)
+    if ((SinceFloor += Dt) > .25f && !Move->IsFlying())
+    {
+        SinceFloor = 0.f;
+        const float Half = GetCapsuleComponent()->GetScaledCapsuleHalfHeight(); float Top = 0.f;
+        if (FloorThrough(GetWorld(), this, Here - FVector(0.0, 0.0, Half), bIndoorsBelow, Top))
+        {
+            UE_LOG(LogTemp, Display, TEXT("Kerbside walker: %.0f cm in a floor at %s, stood on it"), Top - Here.Z + Half, *Here.ToCompactString());
+            SetActorLocation(FVector(FVector2D(Here), Top + Half + 2.f), false, nullptr, ETeleportType::TeleportPhysics);
+            Move->SetMovementMode(MOVE_Walking);
+            return;
+        }
     }
     // The last ground stood on, a moment ago: where one who gets under or off the city is put back.
     if (Move->IsMovingOnGround() && Move->CurrentFloor.bBlockingHit && AKerbsideLiveCity::IsGround(Move->CurrentFloor.HitResult.GetActor()))

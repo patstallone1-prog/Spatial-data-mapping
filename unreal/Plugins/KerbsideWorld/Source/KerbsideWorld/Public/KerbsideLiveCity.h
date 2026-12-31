@@ -243,6 +243,10 @@ public:
     static bool IsGround(const AActor* Actor);
     /** The highest ground under (or a little over) a point: anything else in the way -- a car, a
      *  roof, an awning, a planter -- is looked through. False where there is none (a tile not in yet). */
+    /** How high something on wheels is after ``Dt``: along the street's rise with it (``Rise`` cm for each cm of ``Went``), and what is
+     *  left of a kerb or a bump in a moment; never deeper in what it stands on than a tyre gives (SinkCm). Pure. */
+    static float OnWheels(float Was, float Want, float Rise, float Went, float Dt, float Rate);
+    static constexpr float SinkCm = 3.f;
     /** The right hand of a body on the app's bones: where it is, the way its fingers go and the way its palm faces. */
     static bool HandOf(const class USkeletalMeshComponent* Body, FVector& At, FVector& Along, FVector& Palm);
     static bool FindGround(const UWorld* World, const FVector& Top, float Down, float& OutZ);
@@ -316,7 +320,7 @@ private:
         FName Model;
         float GroundZ = 0.f, GroundPitch = 0.f, GroundRoll = 0.f;
         FVector2D Traced = FVector2D(1e12, 1e12);
-        double TraceAgain = 0.0, FloorAgain = 0.0;
+        double TraceAgain = 0.0, FloorAgain = 0.0, GroundAgain = 0.0;
         /** What they are doing (a clip's name), how open their mouth is, how far off the ground they are (on a stretcher). */
         FName Act;
         float Mouth = 0.f, Lift = 0.f;
