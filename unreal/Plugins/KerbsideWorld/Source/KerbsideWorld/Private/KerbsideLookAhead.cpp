@@ -1,4 +1,5 @@
 #include "KerbsideLookAhead.h"
+#include "KerbsideSmall.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
 #include "KerbsideWorldActors.h"
@@ -251,7 +252,7 @@ void UKerbsideLookAhead::Tick(float DeltaTime)
 
 bool UKerbsideLookAhead::GetStreamingSources(TArray<FWorldPartitionStreamingSource>& Sources) const
 {
-    if (!bHasPlayer) return false;
+    if (!bHasPlayer || UKerbsideSmall::Metres() > 0.f) return false;   // (a small test: what is round the player and no more)
     auto Add = [&Sources](FName Name, const FVector& Where, float YawDegrees, EStreamingSourcePriority Priority) -> FWorldPartitionStreamingSource&
     {
         FWorldPartitionStreamingSource& Source = Sources.Emplace_GetRef(Name, Where, FRotator(0.f, YawDegrees, 0.f),
