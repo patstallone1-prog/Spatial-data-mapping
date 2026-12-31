@@ -1,5 +1,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include "HAL/IConsoleManager.h"
+#include "KerbsideSteady.h"
 #include "KerbsideJoin.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonReader.h"
@@ -673,6 +675,31 @@ bool FKerbsideTakenCar::RunTest(const FString& Parameters)
     TestEqual(TEXT("Standing, it says so"), Car->GetVelocity(), FVector::ZeroVector);
     Car->Body->ComponentVelocity = FVector(1200.f, -300.f, 0.f);
     TestEqual(TEXT("Going, it says how fast"), Car->GetVelocity(), FVector(1200.f, -300.f, 0.f));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideSteadyPicture, "Kerbside.World.SteadyPicture",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideSteadyPicture::RunTest(const FString& Parameters)
+{
+    const auto Is = [](const TCHAR* Name) { const IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Name); return V ? V->GetFloat() : -99.f; };
+    const TCHAR* Clouds = TEXT("r.VolumetricRenderTarget.Mode"); const TCHAR* InTime = TEXT("r.TSR.ShadingRejection.Flickering.AdjustToFrameRate");
+    const int32 Before = FKerbsideSteady::Now();
+    FKerbsideSteady::Apply(0);
+    const float Own = Is(Clouds), OwnTime = Is(InTime);
+    FKerbsideSteady::Apply(FKerbsideSteady::Usual);
+    TestEqual(TEXT("The clouds fill in every pixel of the sky"), Is(Clouds), 2.f);
+    TestEqual(TEXT("A flicker is counted in frames"), Is(InTime), 0.f);
+    TestTrue(TEXT("Thin things by depth only when asked for"), Is(TEXT("r.TSR.ThinGeometryDetection")) <= 0.f);
+    FKerbsideSteady::Apply(0);
+    TestEqual(TEXT("Switched off, the engine has its own back"), Is(Clouds), Own);
+    TestEqual(TEXT("both of them"), Is(InTime), OwnTime);
+    FKerbsideSteady::Apply(Before);
+    // A wire that comes and goes in six frames of ten: held at sixty, let go at thirty and under, as the engine has it.
+    TestTrue(TEXT("At sixty it was held"), FKerbsideSteady::HoldOn(.6f, 60.f, false) > .6f);
+    TestTrue(TEXT("at thirty hardly"), FKerbsideSteady::HoldOn(.6f, 30.f, false) < .15f);
+    TestTrue(TEXT("at twenty-five not at all"), FKerbsideSteady::HoldOn(.6f, 25.f, false) < .01f);
+    TestTrue(TEXT("Now at any of them"), FKerbsideSteady::HoldOn(.6f, 25.f, true) > .6f);
     return true;
 }
 
