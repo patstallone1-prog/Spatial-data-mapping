@@ -29,6 +29,8 @@ CODE = r"""
 #include <cstdio>
 #include <vector>
 #include <algorithm>
+#include <cstdlib>
+using std::abs;   // (without it Linux takes the whole numbers' abs, and every width is nothing divided by nothing)
 typedef float float2 __attribute__((ext_vector_type(2))); typedef float float3 __attribute__((ext_vector_type(3))); typedef float float4 __attribute__((ext_vector_type(4)));
 static float2 f2(float a,float b){float2 r={a,b};return r;} static float3 f3(float a,float b,float c){float3 r={a,b,c};return r;}
 static float4 f4(float a,float b,float c,float d){float4 r={a,b,c,d};return r;} static float4 f4(float3 a,float d){float4 r={a.x,a.y,a.z,d};return r;}

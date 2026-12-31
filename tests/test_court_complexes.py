@@ -63,7 +63,9 @@ def test_moscone_is_two_blocks() -> None:
 
 
 def test_the_page_pads_and_fences_a_block_once() -> None:
-    courts = _extract("buildCourts", _page_js())
-    assert "const inBlock = new Set(complexes.map((c) => c.id));" in courts
+    js = _page_js()
+    courts = _extract("courtPitches", js)      # (asked for the gates and for the courts: the same blocks)
+    assert "inBlock = new Set(complexes.map((c) => c.id));" in courts
     assert "!inBlock.has(p.k)" in courts
+    assert "courtPitches(ground)" in _extract("buildCourts", js) and "courtPitches(ground)" in _extract("planCourtGates", js)
     assert '(ground.court_complexes || []).filter((c) => c.surface === "hard")' in _page_js()

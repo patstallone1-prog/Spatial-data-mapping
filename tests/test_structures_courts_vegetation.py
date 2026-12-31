@@ -44,9 +44,8 @@ def test_one_sport_shares_open_run_off_and_two_sports_are_fenced_apart() -> None
 
 def test_the_page_fences_a_block_between_its_sports_and_paints_courts_in_srgb() -> None:
     js = _page_js()
-    courts = _extract("buildCourts", js)
-    assert "dividers: c.d || []" in courts
-    assert "(pitch.dividers || []).map" in courts
+    assert "dividers: c.d || []" in _extract("courtPitches", js)
+    assert "(pitch.dividers || [])" in _extract("courtFenceRuns", js)
     assert "texture.colorSpace = THREE.SRGBColorSpace;" in _extract("courtSurface", js)
 
 
