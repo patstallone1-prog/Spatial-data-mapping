@@ -31,17 +31,18 @@ function city() {
 //: The door Unreal has there (shop-doors.json), or the building's own guess of it.
 const doorOf = (c, pl) => workplaces(c.play).find((q) => q.place === pl)?.doors[0] || pl.door;
 //: A shop with shelves you can walk into, and in it.
-async function inShop(c, want = 1) {
+async function inShop(c, want = 1, fits = () => true) {
   let n = 0;
   for (const pl of c.live.roster.places.values()) {
-    if (!pl.shops?.length || !pl.door || !c.work.trade(pl) || c.w.workShut?.(pl)) continue; const d = doorOf(c, pl), f = c.work.front(pl); if (!f || f.kerb === null || !roomBehind(R, pl, { ...d, y: 0 })) continue;
+    if (!pl.shops?.length || !pl.door || !fits(pl) || !c.work.trade(pl) || c.w.workShut?.(pl)) continue; const d = doorOf(c, pl), f = c.work.front(pl); if (!f || f.kerb === null || !roomBehind(R, pl, { ...d, y: 0 })) continue;
     c.to({ x: d.x + d.nx * 1.4, z: d.z + d.nz * 1.4 }); const r = await c.play.act({ act: "shop_in", id: pl.id, door: { x: d.x, y: 0, z: d.z, nx: d.nx, nz: d.nz } }); if (!r.ok || r.goods < 40) { await c.play.act({ act: "shop_out" }); continue; }
     if ((n += 1) >= want) return pl;
   }
   return null;
 }
 async function atWork(c, act) {
-  const pl = await inShop(c); assert.ok(pl, "no shop to work in"); const b = c.play.shopping.behindTill(); c.to(b); await c.step(2);
+  // (A clothes shop has no shelf to fill from a carton: its goods hang.)
+  const pl = await inShop(c, 1, (q) => act !== "stock" || !q.shops.includes("clothing")); assert.ok(pl, "no shop to work in"); const b = c.play.shopping.behindTill(); c.to(b); await c.step(2);
   const w = c.prompt(); assert.equal(w?.id, "work:shift", JSON.stringify(w)); assert.match(w.word, /^Work here: .*₡[\d.]+ an hour/); const r = await c.r(); assert.ok(r.ok, r.error); assert.ok(c.p.clocked.floor);
   c.p.clocked.can = [act]; c.p.clocked.task = null; c.p.clocked.next_task = 0; c.w.nextTask(c.p); assert.equal(c.p.clocked.task.act, act); await c.step(14); return pl;
 }

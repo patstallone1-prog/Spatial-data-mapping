@@ -725,7 +725,10 @@ def attach_overture_places(
           categories.primary AS category,
           confidence,
           ST_X(geometry) AS lon,
-          ST_Y(geometry) AS lat
+          ST_Y(geometry) AS lat,
+          addresses[1].freeform AS address,
+          addresses[1].postcode AS postcode,
+          operating_status
         FROM read_parquet('{path}', hive_partitioning=1)
         WHERE bbox.xmin <= {bbox.east}
           AND bbox.xmax >= {bbox.west}
@@ -751,7 +754,7 @@ def attach_overture_places(
                 cells[(ix, iy)].append(row)
 
     gained: set[str] = set()
-    for place_id, name, category, confidence, lon, lat in rows:
+    for place_id, name, category, confidence, lon, lat, address, postcode, status in rows:
         if not name or lon is None or lat is None:
             continue
         if confidence is not None and float(confidence) < OVERTURE_PLACE_MIN_CONFIDENCE:
@@ -770,6 +773,8 @@ def attach_overture_places(
             places.append({
                 "id": place_id, "name": str(name), "category": str(category or ""),
                 "confidence": round(float(confidence), 3) if confidence is not None else None,
+                # (What the place says of itself: smc/buildings/tenants.py asks it whether this is its house.)
+                "address": address, "postcode": postcode, "operating_status": status,
                 "source": "overture:places", "release": release,
                 "licence": "CDLA-Permissive-2.0",
             })

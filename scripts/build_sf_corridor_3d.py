@@ -30,6 +30,7 @@ from smc.buildings.enrichment import (
     merge_building_enrichment,
     normalize_osm_building,
 )
+from smc.buildings.tenants import AddressBook, apply_review, judge
 from smc.facades.colour import believable
 from smc.facts.build_cross_sections import prior_width_m
 from smc.imagery.region import SF_CORRIDOR, BBox, Region, get_region
@@ -1083,6 +1084,10 @@ def place_trade(category: str) -> str | None:
     return "shop"
 
 
+#: The businesses looked at one by one (smc/buildings/tenants.py apply_review).
+TENANTS_REVIEWED = ROOT / "tools" / "city" / "tenants-reviewed.json"
+
+
 def attach_named_places(ways: list[dict[str, Any]]) -> dict[str, int]:
     """Name the shopfronts OpenStreetMap left unnamed, from the enrichment's places.
 
@@ -1092,7 +1097,10 @@ def attach_named_places(ways: list[dict[str, Any]]) -> dict[str, int]:
     and from Google's Places answers where the city's own address on the building matched the
     place's. Each shopfront records where its name came from.
     """
-    counts = {"overture_places": 0, "google_places": 0, "buildings_named": 0}
+    counts = {"overture_places": 0, "google_places": 0, "buildings_named": 0, "not_shown": 0}
+    # A point alone put a restaurant of Stockton Street into a home on Francisco: its own address is asked first.
+    book = AddressBook(w for w in ways if w.get("kind") == "building")
+    reviewed = json.loads(TENANTS_REVIEWED.read_text()) if TENANTS_REVIEWED.exists() else {}
     for way in ways:
         if way.get("kind") != "building":
             continue
@@ -1105,6 +1113,9 @@ def attach_named_places(ways: list[dict[str, Any]]) -> dict[str, int]:
             name = str(place.get("name") or "").strip()
             trade = place_trade(place.get("category") or "")
             if not name or trade is None or name.casefold() in seen:
+                continue
+            if not judge(place, way, book, way["overture_places"]).keep:
+                counts["not_shown"] += 1
                 continue
             shops.append({"n": name, "t": trade, "s": "overture_places"})
             seen.add(name.casefold())
@@ -1127,6 +1138,7 @@ def attach_named_places(ways: list[dict[str, Any]]) -> dict[str, int]:
         if shops:
             way["shops"] = shops
             counts["buildings_named"] += len(shops) > before
+        apply_review(way, reviewed, names_only=True)
     return counts
 
 
