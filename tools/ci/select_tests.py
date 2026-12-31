@@ -118,6 +118,9 @@ RULES = [
     (["tools/unreal/quixel_*", "tools/unreal/world_points.mjs", "docs/megascans-trees.mjs", "tools/unreal/check_shaders.py"], ["tests/test_unreal_quixel_trees.py", "tests/unreal_quixel_trees.test.mjs"]),
     (["tools/unreal/pavement_holes.py", "tools/unreal/recut_squares.mjs", "tools/unreal/pavement_squares.mjs", "docs/walk-turns.mjs",
       "src/smc/renderer/page/module/02-reconstructed-world-objects.js"], ["tests/test_unreal_pavement_holes.py"]),
+    # The streets' shape, the squares on it and the houses' foundations (docs/199).
+    (["docs/street-grades.mjs", "docs/house-foundation.mjs", "docs/walk-turns.mjs", "tools/dev/street_grades/**",
+      "src/smc/renderer/page/module/25e-house-foundations.js"], ["tests/street_grades.test.mjs"]),
     (["tools/unreal/roof_lids.py", "src/smc/renderer/page/module/25-one-physical-visual-shell-shared.js", "docs/inferred-interiors/renderer.mjs"], ["tests/test_unreal_roof_lids.py"]),
     (["tools/unreal/city_edge.mjs", "tools/unreal/city-tiles.json", "tools/unreal/city-tiles-later.json", "tools/unreal/export_tiles.mjs"], ["tests/unreal_city_edge.test.mjs"]),
     # The ground kept out of the houses with rooms, and the trees' line along the kerb.

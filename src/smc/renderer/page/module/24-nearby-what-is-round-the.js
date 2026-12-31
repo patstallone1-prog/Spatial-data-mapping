@@ -1587,6 +1587,7 @@ function updateDoors(dt) {
   }
   pumpHomeDecals();
   pumpFrontPlanters();
+  if (typeof pumpHouseFoundations === "function") pumpHouseFoundations();
   updateHomeShells(x, z);
   if (typeof updatePaintedFrames === "function") updatePaintedFrames(x, z);
   updateShellGlass();

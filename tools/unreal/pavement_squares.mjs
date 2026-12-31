@@ -25,11 +25,11 @@ export function gridOf(walkGrid) {
  * Whose each point of the pavement is, told exactly: the page's shader knows it a 6 m cell at a time, and the two turns nearest
  * the cell, so by a corner the squares of one walk ran on into the next one's. Here a triangle is asked by its middle for the
  * run it was laid as (its own spine is the nearest), and only the turns that run comes to are asked about it.
- * ``walkGrid``: the page's (its lines, its grids, its library); null where its turns are not the ones on the grid.
+ * ``walkGrid``: the page's (its lines, its grids, its library, and the rule it laid them by: each along its own kerb with the street grades, docs/199); null where its turns are not the ones on the grid.
  */
 export function ownersOf(walkGrid, grid, C = CUT) {
   if (!grid?.kerb || !walkGrid?.lib?.layWalks || !walkGrid.grid_ways || !walkGrid.segments || walkGrid.lines.some((l) => l.realm && (l.realm.ox || l.realm.oz || (l.realm.sx ?? 1) !== 1))) return null;
-  const { runs, turns } = walkGrid.lib.layWalks(walkGrid.lines, walkGrid.grid_ways), packed = walkGrid.lib.packTurns(turns), base = grid.n * grid.n * 4;
+  const { runs, turns } = walkGrid.lib.layWalks(walkGrid.lines, walkGrid.grid_ways, walkGrid.turn ?? undefined), packed = walkGrid.lib.packTurns(turns), base = grid.n * grid.n * 4;
   if (packed.length > grid.frame.length - base || packed.some((v, i) => v !== grid.frame[base + i])) return null;
   const cells = new Map(), frames = new Map(), key = (i, j) => i * 65536 + j, at = (v) => Math.floor(v / C.cell_m) + 32768;
   const answer = (F) => {

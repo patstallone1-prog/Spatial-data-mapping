@@ -228,7 +228,7 @@ test("a strip of fill follows a slanted front in one piece and steps only at a r
 });
 
 test("a walk's squares run square to its own road, one frame a straight run, a triangle at the turn (docs/190)", () => {
-  assert.match(M02, /\{ runs, turns \} = g\.lib\.layWalks\(lines, grids\), F = g\.segments\(runs, lines\);/);
+  assert.match(M02, /\{ runs, turns \} = g\.lib\.layWalks\(lines, grids, own\), F = g\.segments\(runs, lines\);/);
   assert.match(M02, /frame\.set\(g\.lib\.packTurns\(turns\), n \* n \* 4\);/);
   assert.match(M02, /#define KB_SW_REACH 7\.0/);
   // A driveway's drop begins at the edge the walk is drawn to.

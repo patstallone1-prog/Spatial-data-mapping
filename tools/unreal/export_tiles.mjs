@@ -281,6 +281,10 @@ globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }
 globalThis.requestAnimationFrame = () => 0; globalThis.cancelAnimationFrame = () => {};
 // Nothing is drawn here: no timer is to stand in for the frames withheld above (requestFrame).
 globalThis.__kerbsideNoFrames = true;
+// --street-grades: the streets shaped as streets are, the squares along their own kerbs, houses on foundations (docs/199). Off unless
+// asked for, and said in the manifest: a square with it and one without do not meet at their line.
+const STREET_GRADES = process.argv.includes("--street-grades");
+if (STREET_GRADES) globalThis.__kerbsideStreetGrades = true;
 // --old-corners: the ground as it was before the kerb corners were laid as one outline (docs/184), to count against.
 const OLD_CORNERS = process.argv.includes("--old-corners");
 if (OLD_CORNERS) globalThis.__kerbsideStreetCorners = false;
@@ -398,6 +402,14 @@ function pageModule() {
   js += `
 // (Whether a layer that loads by itself is in, or given up on: settleFurniture.)
 globalThis.__kerbsideLayerIn = (layer) => lazyLayersSettled.has(layer);
+// (How far the shaped streets moved a house's floor, --street-grades: floors written down before them move with it.)
+globalThis.__kerbsideFloorMoved = (e) => {
+  if (typeof STREET_GRADES === "undefined" || !STREET_GRADES) return 0;
+  const was = e.floorY, grades = STREET_GRADES, read = () => { delete e.floorY; return entryFloorY(e); }, now = read();
+  const fronts = HOUSE_FRONTS.get(e.way) || [], kept = fronts.map((p) => p[2]);   // (read again by module 01 where the walk now comes to them)
+  let then = now; try { STREET_GRADES = null; for (const p of fronts) p[2] = terrainHeightAt(p[0], p[1]); then = read(); } finally { STREET_GRADES = grades; fronts.forEach((p, i) => { p[2] = kept[i]; }); if (was === undefined) delete e.floorY; else e.floorY = was; }
+  return Number.isFinite(now - then) ? now - then : 0;
+};
 globalThis.__kerbsideCityGround = {
   onRoad: (x, z) => insideCarriageway(x, z, 0),
   kerbAt: (x, z, reach) => nearestKerbAt(x, z, reach),
@@ -467,6 +479,7 @@ globalThis.__kerbsideCityGround = {
 //: The floors of the houses with rooms as last exported whole (house-floors.json), by tile, with the page's records.
 //: --floors-here (with --ground-only): the floors of the squares asked for, where house-floors.json has none: their
 //: rooms laid out as a whole export lays them, each floor read, and all of it taken down again, nothing of it drawn.
+//: (With --street-grades always: those written down are of the ground before.)
 //: Written beside the tiles as doors/tile_<ix>_<iz>.json, which house_floors.py reads.
 const FLOORS_HERE = {};
 async function floorsHere(k, tiles) {
@@ -494,9 +507,10 @@ function floorsByTile(k) {
   for (const e of k.footprintById.values()) {
     const floor = floors[String(e.way.osm_id)];
     if (floor === undefined) continue;
-    found += 1;
-    for (const key of squaresOver(e, TILE_M)) { if (!byTile.has(key)) byTile.set(key, []); byTile.get(key).push({ e, floor }); }
+    found += 1; const moved = STREET_GRADES && FLOORS_HERE[String(e.way.osm_id)] === undefined ? globalThis.__kerbsideFloorMoved(e) : 0;
+    for (const key of squaresOver(e, TILE_M)) { if (!byTile.has(key)) byTile.set(key, []); byTile.get(key).push({ e, floor: floor + moved }); }
   }
+  if (STREET_GRADES) { const by = [...byTile.values()].flat().map(({ e }) => globalThis.__kerbsideFloorMoved(e)).sort((a, b) => a - b), at = (f) => by[Math.floor((by.length - 1) * f)]?.toFixed(3); console.log(`house floors moved with the streets: least ${at(0)}, 5 of a hundred ${at(0.05)}, middle ${at(0.5)}, 95 ${at(0.95)}, most ${at(1)} m`); }
   console.log(`house floors: ${found} of ${Object.keys(floors).length} houses found`);
   if (!found && GROUND_ONLY) throw new Error("no house's floor is known: the ground would run through every room");
   return byTile;
@@ -816,6 +830,8 @@ async function main() {
   await import(pathToFileURL(pageModule()).href);
   const k = globalThis.kerbside;
   if (!k || !k.DATA || !k.DATA.ways || k.DATA.ways.length < 1000) throw new Error("the page built no world");
+  // (The page leaves the streets as surveyed, with a warning, where their shape could not be worked out: no square is to be written as graded then.)
+  if (STREET_GRADES) { const g = (globalThis.kerbsideStreetGrades || globalThis.window?.kerbsideStreetGrades)?.(); if (!g) throw new Error("--street-grades: this page has not shaped its streets"); console.log(`street grades: ${JSON.stringify(g)}`); }
   // --water-only <export>: the page's water for an export already made, without cutting it again.
   const waterOnly = flag("--water-only", null), cityGround = flag("--city-ground", null);
   if (waterOnly) {
@@ -868,6 +884,9 @@ async function main() {
     k.scene.traverse((o) => { if (o.userData?.surface === "terrain") at.push(o); });
     const got = writeGroundShapes({ THREE, roots: at, dir: resolve(ROOT, shapesInto), tileM: TILE_M, only: ONLY ? new Set(ONLY.split(";")) : null, corners: globalThis.__kerbsideCityGround.corners,
       surfaceOf: (o) => (o.userData?.exportSkip ? null : o.userData?.surface || o.parent?.userData?.surface) });
+    // (And every walk's line as the squares were laid along it: recut_squares.mjs, tools/dev/street_grades/walks.mjs.)
+    const walks = globalThis.__kerbsideNearSurface?.walkGrid;
+    if (walks?.lines) writeFileSync(resolve(ROOT, shapesInto, "walks.json"), JSON.stringify({ lines: walks.lines.map(({ key, c, left, right, street, under }) => ({ key, c, left, right, street, under })), grid_ways: walks.grid_ways }));
     console.log(`ground shapes: ${JSON.stringify(got)} in ${((performance.now() - t0) / 1000).toFixed(0)} s`);
     if (!GROUND_ONLY) return;
   }
@@ -886,7 +905,9 @@ async function main() {
   const roomPlan = GROUND_ONLY || process.argv.includes("--no-rooms") ? null : await buildShells(k, ROOMS_AT ? new Set(ROOMS_AT.split(";")) : null);
   // (Every door is where it stays: the fences off their ways out once more, module 23.)
   (globalThis.kerbsideOpenFencesAtDoors || globalThis.window?.kerbsideOpenFencesAtDoors)?.();
-  if (GROUND_ONLY && process.argv.includes("--floors-here")) await floorsHere(k, new Set(ONLY.split(";")));
+  // (And with every door known, the foundations between them: module 25e.)
+  if (STREET_GRADES && !GROUND_ONLY) console.log(`foundations: ${JSON.stringify(await (globalThis.kerbsideBuildFoundations || globalThis.window?.kerbsideBuildFoundations)?.() ?? "none")}`);
+  if (GROUND_ONLY && ONLY && (STREET_GRADES || process.argv.includes("--floors-here"))) await floorsHere(k, new Set(ONLY.split(";")));
   const houseFloors = GROUND_ONLY || roomPlan ? floorsByTile(k) : null;
   let roomStats = roomPlan ? roomPlan.stats : { skipped: GROUND_ONLY ? "--ground-only" : "--no-rooms" };
   try { const b = globalThis.kerbsideIslandBuild?.(); if (b) console.log(`islands: ${b.islands.length}, abreast ${JSON.stringify(b.abreast)}`); } catch { /* (an older page) */ }
@@ -927,7 +948,7 @@ async function main() {
   const midLat = (bounds.south + bounds.north) / 2;
   const frame = { mid_lon: (bounds.west + bounds.east) / 2, mid_lat: midLat,
     metres_per_lat: 111320, metres_per_lon: 111320 * Math.cos(midLat * Math.PI / 180),
-    vertical_datum: k.TERRAIN?.meta?.vertical_datum || "source terrain datum; verify sidecar" };
+    vertical_datum: k.TERRAIN?.meta?.vertical_datum || "source terrain datum; verify sidecar", ...(STREET_GRADES ? { street_grades: true } : {}) };
   const tiles = new Map();   // "ix:iz" -> Map(materialKey -> {geometries, material, surface})
   const tileKey = (x, z) => `${Math.floor(x / TILE_M)}:${Math.floor(z / TILE_M)}`;
   // (A house over the city's outer line goes whole into the square that has most of it.)
@@ -940,7 +961,9 @@ async function main() {
   // ran the second run out of memory too.
   const done = new Set();
   if (RESUME && existsSync(resolve(OUT, "manifest.partial.json"))) {
-    for (const t of JSON.parse(readFileSync(resolve(OUT, "manifest.partial.json"), "utf8")).tiles || []) if (existsSync(resolve(OUT, t.file))) done.add(`${t.ix}:${t.iz}`);
+    const before = JSON.parse(readFileSync(resolve(OUT, "manifest.partial.json"), "utf8"));
+    if (before.frame && Boolean(before.frame.street_grades) !== STREET_GRADES) throw new Error("--resume: the tiles there were written with the streets the other way (--street-grades)");
+    for (const t of before.tiles || []) if (existsSync(resolve(OUT, t.file))) done.add(`${t.ix}:${t.iz}`);
   }
   const m4 = new THREE.Matrix4();
   let meshes = 0, triangles = 0, degenerateDropped = 0, coloursUnread = 0, crownsLifted = 0, cityEdgeCuts = 0;

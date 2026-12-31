@@ -1782,6 +1782,7 @@ NEAR_SURFACE.walkGrid ||= (() => {
   //: built again; a released region's walks go with it (g.forget).
   g.keys = new Set();
   // (What works out the runs and the turns, fetched with the first walk; the squares are built once it is here.)
+  // (With the streets shaped, docs/199, each walk's squares lie along its own kerb, on no city lattice.)
   g.fetch = () => { g.asked ||= import(sharedAsset("walk-turns.mjs")).then((lib) => { g.lib = lib; g.soon(); }).catch((error) => console.warn("kerbside: the walks' squares were left as they lie", error)); };
   g.add = (points, edges = null) => {
     if (!points || points.length < 2) return;
@@ -1876,7 +1877,8 @@ NEAR_SURFACE.walkGrid ||= (() => {
     }
     g.segs = S;
     if (!S.length) return;
-    const grids = g.grids(), { runs, turns } = g.lib.layWalks(lines, grids), F = g.segments(runs, lines);
+    const own = typeof STREET_GRADES !== "undefined" && STREET_GRADES && g.lib.OWN_TURN ? { ...g.lib.OWN_TURN, height: terrainHeightAt } : undefined;
+    const grids = g.grids(), { runs, turns } = g.lib.layWalks(lines, grids, own), F = g.segments(runs, lines);
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (let i = 0; i < S.length; i += 6) {
       x0 = Math.min(x0, S[i], S[i + 2]); x1 = Math.max(x1, S[i], S[i + 2]);
@@ -1921,6 +1923,7 @@ NEAR_SURFACE.walkGrid ||= (() => {
     if (oldMap && oldMap !== blank) oldMap.dispose();
     if (oldKerb && oldKerb !== blankKerb) oldKerb.dispose();
     g.grid_ways = grids;
+    g.turn = own;   // (the rule they were laid by, for whoever lays them again: tools/unreal/pavement_squares.mjs)
     g.frames_n = F.length;
     g.turns = turns;
     g.stats = { lines: g.lines.length, kerbed: g.lines.filter((l) => l.street).length, under: g.lines.filter((l) => l.under).length, runs: runs.length, turns: turns.length,
