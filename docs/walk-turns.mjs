@@ -28,7 +28,7 @@ export const TURN = {
 //: whole ones from corner to corner, and any turn that shows has its triangle. ``height(x, z)``, where the page gives it,
 //: makes a square three feet along the hill, not along the map.
 //: (``like_deg``: two streets this near to square have one corner, however little of a turn shows: a few metres aslant there are no run.)
-export const OWN_TURN = { ...TURN, own: true, turn_deg: 1, run_turn_deg: 1.5, like_deg: 12, kerb_m: 0.7 };
+export const OWN_TURN = { ...TURN, own: true, turn_deg: 1, run_turn_deg: 1.5, like_deg: 12, kerb_m: 4.5, kerb_deg: 1.5, beside_m: 6, beside_deg: 3 };
 const DEG = Math.PI / 180;
 //: An angle between two ways of a square grid (rad), in (-45, 45] degrees.
 export const quarter = (a) => { const q = Math.PI / 2; let d = a - q * Math.round(a / q); if (d <= -Math.PI / 4) d += q; return d; };
@@ -300,7 +300,7 @@ function sameKerb(lines, walks, T) {
     for (const f of [0.2, 0.5, 0.8]) {
       const p = kerb(l, r.i0 + Math.round(n * f)), here = new Set();
       for (const { a, b, q } of cells.get(key(at(p[0]), at(p[1]))) || []) {
-        if (q.line === r.line || here.has(q) || Math.abs(quarter(q.F.way - r.F.way)) >= T.turn_deg * DEG) continue;
+        if (q.line === r.line || here.has(q) || Math.abs(quarter(q.F.way - r.F.way)) >= T.kerb_deg * DEG) continue;
         const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1e-9, s = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L, o = ((p[0] - a[0]) * dz - (p[1] - a[1]) * dx) / L;
         if (s > -0.5 && s < L + 0.5 && Math.abs(o) < T.kerb_m) { here.add(q); got.set(q, (got.get(q) || 0) + 1); }
       }
@@ -321,15 +321,20 @@ function lieUnder(lines, walks, T) {
     const a = lines[k].c[i], b = lines[k].c[i + 1], seg = { a, b, r };
     for (let x = at(Math.min(a[0], b[0])); x <= at(Math.max(a[0], b[0])); x += 1) for (let z = at(Math.min(a[1], b[1])); z <= at(Math.max(a[1], b[1])); z += 1) { const q = key(x, z); if (!cells.has(q)) cells.set(q, []); cells.get(q).push(seg); }
   } });
-  const nearest = (x, z) => {
-    let best = null, off = M;
+  const nearest = (x, z, within = M, u = null) => {
+    let best = null, off = within;
     for (let i = -1; i <= 1; i += 1) for (let j = -1; j <= 1; j += 1) for (const { a, b, r } of cells.get(key(at(x) + i, at(z) + j)) || []) {
       const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1e-9))), d = Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
-      if (d < off - 1e-6) { off = d; best = r; }
+      if (d < off - 1e-6 && (!u || Math.abs(quarter(Math.atan2(u[1], u[0]) - r.F.way)) < T.beside_deg * DEG)) { off = d; best = r; }
     }
     return best;
   };
-  lines.forEach(({ c, under }, k) => {
+  lines.forEach(({ c, under, street }, k) => {
+    // (A walk whose kerb is not known, laid along one that has a kerb: the squares go on from the one into the other.)
+    if (!under && !street) for (const r of walks[k]) {
+      const n = r.i1 - r.i0, at = [0.2, 0.5, 0.8].map((f) => nearest(...c[r.i0 + Math.round(n * f)], T.beside_m, r.u)), on = at.find((q) => q && at.filter((o) => o === q).length > 1);
+      if (on) r.F = on.F;
+    }
     if (!under || !walks[k].length) return;
     const of = Array.from({ length: c.length - 1 }, (_, i) => nearest((c[i][0] + c[i + 1][0]) / 2, (c[i][1] + c[i + 1][1]) / 2)), known = of.findIndex(Boolean);
     if (known < 0) return;

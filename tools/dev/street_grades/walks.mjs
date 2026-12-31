@@ -1,0 +1,18 @@
+// Where the squares of two walks meet: how far their joints are off one another, over a whole city's real walks (docs/199-street-grades.md), off and on.
+//   node tools/dev/street_grades/walks.mjs <shapes folder>/walks.json [x0,z0,x1,z1] [how many of the worst places]
+// Counted on 2 m cells, those under houses and behind walks too: a measure to compare by, not metres anybody sees.
+import fs from "node:fs";
+import { layWalks, OWN_TURN, TURN, inFrame, quarter } from "../../../docs/walk-turns.mjs";
+
+const D=JSON.parse(fs.readFileSync(process.argv[2])),M=TURN.square_m,box=(process.argv[3]||"-1e9,-1e9,1e9,1e9").split(",").map(Number),frac=v=>Math.abs(v-Math.round(v))*M*100;
+for(const [name,K] of [["off",undefined],["on",OWN_TURN]]){const t=performance.now(),{runs,turns}=layWalks(D.lines,D.grid_ways||D.grids,K),ms=performance.now()-t;
+ // each 6 m cell's frame, as module 02 picks it: the nearest walk's (an under strip's only 100 m behind)
+ const C=2,cells=new Map(),key=(i,j)=>i+","+j;for(const r of runs){const l=D.lines[r.line];for(let i=r.i0;i<r.i1;i++){const a=l.c[i],b=l.c[i+1];const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])));for(let q=0;q<=n;q++){const x=a[0]+(b[0]-a[0])*q/n,z=a[1]+(b[1]-a[1])*q/n;if(x<box[0]||z<box[1]||x>box[2]||z>box[3])continue;const w=l.left&&l.right?Math.hypot(l.left[i][0]-l.right[i][0],l.left[i][1]-l.right[i][1])/2:2;const R=Math.ceil((w+.5)/C);for(let u=-R;u<=R;u++)for(let v=-R;v<=R;v++){const ci=Math.floor(x/C)+u,cj=Math.floor(z/C)+v,d=Math.hypot((ci+.5)*C-x,(cj+.5)*C-z);if(d>w+C*.7)continue;const k=key(ci,cj),p=d+(l.under?100:0),o=cells.get(k);if(!o||p<o.d)cells.set(k,{d:p,F:r.F,r,l});}}}}
+ const T=turns.map(t=>t.P);const tc=new Map();for(const p of T){const k=key(Math.floor(p[0]/12),Math.floor(p[1]/12));if(!tc.has(k))tc.set(k,[]);tc.get(k).push(p);}
+ const near=(x,z)=>{for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(const p of tc.get(key(Math.floor(x/12)+i,Math.floor(z/12)+j))||[])if(Math.hypot(p[0]-x,p[1]-z)<7)return true;return false;};
+ const tally={},ex={};let n=0,twist=0,off=0,turned=0;const bad=[];for(const [k,{F}] of cells){const [i,j]=k.split(",").map(Number);for(const [u,v] of [[1,0],[0,1]]){const A=cells.get(k),B=cells.get(key(i+u,j+v)),G=B?.F;if(!G||G===F)continue;n++;const x=(i+(u?1:.5))*C,z=(j+(v?1:.5))*C;const deg=Math.abs(quarter(F.way-G.way))*180/Math.PI;if(near(x,z)){turned++;continue;}
+  if(deg>4){twist++;bad.push([deg,x,z]);continue;}const p=inFrame(F,x,z),q=inFrame(G,x,z);const d=(m)=>frac(m);let a=[p[0]-q[0],p[1]-q[1]];const s=Math.round((G.way-F.way)/(Math.PI/2));if(s%2){const c=((s%4)+4)%4===1?[ -q[1],q[0]]:[q[1],-q[0]];a=[p[0]-c[0],p[1]-c[1]];}else if(((s%4)+4)%4===2)a=[p[0]+q[0],p[1]+q[1]];
+  if(Math.max(d(a[0]),d(a[1]))>6){off++;const kind=(o)=>o.l.under?'under':o.l.street?'kerb':'free',par=Math.abs(A.r.u[0]*B.r.u[0]+A.r.u[1]*B.r.u[1])>.7?'along':'square',same=A.l===B.l?'one line':'two';const w=[kind(A),kind(B)].sort().join('+')+' '+par+' '+same+' '+(d(a[0])>6&&d(a[1])>6?'both ways':'one way');tally[w]=(tally[w]||0)+C;(ex[w]||=[]).push([x|0,z|0]);}}}
+ console.log(name.padEnd(4),`${ms.toFixed(0)} ms, runs ${runs.length}, turns ${turns.length}; seams between two counts ${n*C} m; in a turn ${turned*C}, askew by over 4 deg ${twist*C} m, joints over 6 cm beside one another ${off*C} m`);
+ for(const [w,m] of Object.entries(tally).sort((a,b)=>b[1]-a[1]).slice(0,9))console.log('   ',m,'m',w,JSON.stringify([ex[w][0],ex[w][ex[w].length>>1],ex[w].at(-1)]));
+ if(process.argv[4]){bad.sort((a,b)=>b[0]-a[0]);const o=[];for(const b of bad)if(o.every(q=>Math.hypot(q[1]-b[1],q[2]-b[2])>20)&&o.length<+process.argv[4])o.push(b);console.log(o.map(b=>`${b[0].toFixed(0)} deg at ${b[1]|0},${b[2]|0}`).join("; "));}}

@@ -4,7 +4,7 @@
 //   node tools/dev/street_grades/ground.mjs <dir> [<dir> ...] --tiles="-6:0,-6:-2" [--places]
 //
 // On a grid of 10 cm, in the page's own heights (Unreal's import lifts and lowers some surfaces by up to 2.5 cm: check_layers.mjs):
-//   bare_over    m2 where the bare terrain lies over the street or its walk; margin: the least it lies under them, and the hundredth part of places
+//   bare_over    m2 where the bare terrain shows over the street or its walk; margin: the least it lies under them, and the hundredth part of places
 //   slits        m of 10 cm places with nothing laid between two that are, the terrain or nothing seen through them
 //   steps        places 10 cm apart, road beside road or walk beside walk, more than 3 cm and more than the hill there apart
 //   together     m2 where two surfaces of the road, or two of the walk, lie less than 5 mm apart
@@ -16,7 +16,7 @@ import { readTile } from "../../unreal/recut_squares.mjs";
 
 const args = process.argv.slice(2), opt = (n) => args.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3), dirs = args.filter((a) => !a.startsWith("--"));
 const M = 250, S = 0.1, N = M / S, { abs, min, max, floor, ceil, hypot, round, PI } = Math;
-const ROAD = /^(road|road_fill|parking_lot|crossing|busway|bike)$/, STREET = /^road/, WALK = /^(walk|walk_narrow|tactile_warning|front_walk|plaza|neutral_ground)$/, KERB = /^kerb/, BARE = /^terrain$/;
+const ROAD = /^(road|road_fill|crossing|busway|bike)$/, WALK = /^(walk|walk_narrow|tactile_warning)$/, OTHER = /^(parking_lot|front_walk|plaza|neutral_ground|inferred:)/, KERB = /^kerb/, BARE = /^terrain$/;
 const pick = (l, f) => (l.length ? [...l].sort((a, b) => a - b)[min(l.length - 1, floor(l.length * f))] : NaN), cm = (v) => +(v * 100).toFixed(1);
 
 function shapes(dir, key) {
@@ -39,12 +39,12 @@ function top(parts, which) {
   return { y, under };
 }
 function count(dir, key) {
-  const parts = shapes(dir, key), [ix, iz] = key.split(":").map(Number), road = top(parts, ROAD), walk = top(parts, WALK), kerb = top(parts, KERB), bare = top(parts, BARE), out = {}, places = {}, said = (name, i, j, v) => { (places[name] ||= []).push([+(ix * M + (i + 0.5) * S).toFixed(1), +(iz * M + (j + 0.5) * S).toFixed(1), cm(v)]); };
+  const parts = shapes(dir, key), [ix, iz] = key.split(":").map(Number), road = top(parts, ROAD), walk = top(parts, WALK), kerb = top(parts, KERB), bare = top(parts, BARE), other = top(parts, OTHER), out = {}, places = {}, said = (name, i, j, v) => { (places[name] ||= []).push([+(ix * M + (i + 0.5) * S).toFixed(1), +(iz * M + (j + 0.5) * S).toFixed(1), cm(v)]); };
   const has = (v) => v > -1e8, laid = new Float32Array(N * N), margin = [];
   let over = 0, slit = 0, near = 0, step = 0, most = 0;
   for (let g = 0; g < N * N; g += 1) {
     laid[g] = max(road.y[g], walk.y[g], kerb.y[g]); const i = g % N, j = (g - i) / N;
-    if (has(laid[g]) && has(bare.y[g])) { const m = laid[g] - bare.y[g]; margin.push(m); if (m < 0) { over += 1; said("bare_over", i, j, -m); } }
+    if (has(laid[g]) && has(bare.y[g])) { const m = laid[g] - bare.y[g]; margin.push(m); if (m < 0 && other.y[g] < bare.y[g]) { over += 1; said("bare_over", i, j, -m); } }
     for (const s of [road, walk]) if (has(s.under[g]) && s.y[g] >= laid[g] && s.y[g] - s.under[g] < 0.005) near += 1;
   }
   for (let j = 2; j < N - 2; j += 1) for (let i = 2; i < N - 2; i += 1) {
@@ -67,8 +67,9 @@ function count(dir, key) {
   out.corners = C.corners.filter((c) => floor(c.x / M) === ix && floor(c.z / M) === iz).length;
   out.kerb_cm = [0.5, 0.05, 0.95].map((f) => cm(pick(high, f))); out.kerb_low = high.filter((v) => v < 0.05).length; out.kerb_points = high.length;
   // The squares: how the picture lies on the walk's triangles, read from the tile itself.
-  const file = `${dir}/${JSON.parse(readFileSync(`${dir}/manifest.json`)).tiles.find((t) => t.ix === ix && t.iz === iz).file}`;
-  if (existsSync(file)) {
+  // (Only with --ground-only's own files; the ground's shapes are written a while before them.)
+  const made = existsSync(`${dir}/manifest.json`) && JSON.parse(readFileSync(`${dir}/manifest.json`)).tiles.find((t) => t.ix === ix && t.iz === iz), file = made && `${dir}/${made.file}`;
+  if (file && existsSync(file)) {
     const { doc, data } = readTile(file), off = [], long = []; let thin = 0, all = 0;
     const cells = new Map(); for (const q of kerbs) { const k = `${floor(q[0] / 4)},${floor(q[1] / 4)}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(q); }
     for (const mesh of doc.meshes) for (const p of mesh.primitives) {

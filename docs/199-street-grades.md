@@ -51,7 +51,7 @@ the squares: 4550 walks, 317 km
 ## Reviewed, 2026-12-31
 
 The finished ground of the whole corridor was scanned for steps the survey does not have (7 million places). Each fault
-below has a test that fails without its repair (`tests/street_grades.test.mjs`).
+below has a test that fails without its repair (`tests/street_grades.test.mjs`), but for the time the squares take, which was measured.
 
 | What was wrong | Where, at worst | Now |
 |---|---|---|
@@ -61,6 +61,13 @@ below has a test that fails without its repair (`tests/street_grades.test.mjs`).
 | A street shaped ground that lies on another level | Guy Place over Essex Street, Broadway's terraces | each street says only what is near the surveyed ground (`far_m`) |
 | A street's shape reached into levelled hard courts behind the walk | 32 of 140 courts, corners moved 0.2 to 1.9 m | a court keeps its level (`courtOff`); 6 are left, on a street's own band |
 | The squares were laid anew from all walks for every group of walks | 1.2 s on the page's main thread, again and again as walks come in | 0.16 s, the same squares in the same order |
+| A strip filled in under the walks was one run from its first point to its last, aslant to every kerb where it bends | city-wide | piece by piece it has the squares of the walk nearest to it |
+| Three metres of a walk's line cut across a corner counted as a run of their own | Chestnut and Fillmore, a patch of squares turned by 22 degrees | they go with the walk they end |
+| Two walks laid along one kerb, and walks without a kerb beside one, each counted from its own corner | Chestnut and Fillmore, double joints | one count for both |
+
+The squares of all the city's real walks, `tools/dev/street_grades/walks.mjs`, in the playable area (2 m cells, those under houses
+too, so a measure to compare by): askew to one another by more than 4 degrees 15.1 km before, 3.9 km graded; joints more than
+6 cm beside one another 6.3 km before, **26.6 km graded**. The second is the price of a count for each kerb, and is not solved.
 
 Left: steps of up to 0.6 m at the Broadway tunnel's mouth (x 0 to 215, z 130 to 195) and of 0.2 m at the north end of Van Ness.
 
@@ -79,7 +86,18 @@ so squares with it and without it are never put together (`merge_exports.py` com
 - House floors written down before (`house-floors.json`) are heights over the old ground. A `--ground-only` export lays out the
   floors of its own squares, and moves those of the houses over the line by what the street moved them.
 
-`tools/dev/street_grades/ground.mjs` counts what is wrong in a finished square, one export beside another.
+`tools/dev/street_grades/ground.mjs` counts what is wrong in a finished square, one export beside another. So far there is one side
+only, the ground's shapes with the grades on (the run was stopped before it wrote its tiles):
+
+| | -6:0, Fillmore from Union to Vallejo (steep) | -6:-2, Chestnut and Fillmore (flat) |
+|---|---|---|
+| bare terrain over the street or its walks | 0 m2 | 0 m2 |
+| the least it lies under them | 16 cm | 7 cm |
+| kerb over the gutter at the corners, middle one (5 and 95 of a hundred) | 10.6 (1.4 to 13.2) cm | 11.1 (0.6 to 13.7) cm |
+
+The export takes its time over the whole city's page, which it builds whichever squares are asked for; the grades are not what is slow.
+On the streets of one square the page's own cutting makes the same 15,341 corners with them and without, a height costs 0.02
+microseconds and not 0.01, and a tile of heights 0.2 ms.
 
 ## Looking at it
 
@@ -107,6 +125,16 @@ Two things the pictures found:
   Where a wall stands within 3.4 m of the walk, the walk's grade now goes on to its foot (`bench_m`).
 - At a corner on a hill, one street's setback runs along the other street's walk and was drawn as a grass bank on it. What a
   street has shaped is not a bank (module 16).
+
+## Before it can be on
+
+- Both squares exported both ways, and compared: gaps, slits, layers over each other, steps, the squares' shape. No export with
+  `--street-grades` has run to its end yet, so the squares cut for Unreal and the foundations in an export have been tested in
+  parts only.
+- "Off is byte for byte what it was" shown by an export of the branch's starting point beside one of the branch.
+- The joints that do not meet (above).
+- In the Unreal city it is all squares or none: a graded square does not meet an ungraded one at their line, and houses, rooms,
+  doors and far copies stand on the same ground, so they are exported and imported again with it.
 
 ## Not done
 
