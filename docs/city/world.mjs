@@ -34,6 +34,7 @@ import { SOCIAL_COMMANDS, installSocial } from "./social.mjs";
 import { ANIMAL_COMMANDS, installAnimals } from "./animals.mjs";
 import { installTrials } from "./trial.mjs";
 import { LAW_COMMANDS, installLaw } from "./law.mjs";
+import { chargesOf } from "./joined-case.mjs";
 import { WORKSHOP_COMMANDS, installWorkshop } from "./workshop.mjs";
 import { KITCHEN_COMMANDS, installKitchen } from "./kitchen.mjs";
 import { REFUSE_COMMANDS, installRefuse } from "./refuse.mjs";
@@ -1043,7 +1044,8 @@ export class CityWorld {
   }
 
   //: Whether contesting ``b`` is a hearing by post (once), rather than a day in court.
-  contestedByPost(b) { return Boolean(b && CITATIONS.includes(b.kind) && !b.hearing_held); }
+  //: (One charge of several goes to court with the rest.)
+  contestedByPost(b) { return Boolean(b && CITATIONS.includes(b.kind) && !b.hearing_held && !(b.case && chargesOf(this.cases.get(b.case)).length > 1)); }
 
   // ---- real estate ----------------------------------------------------------------------------
   //: What a building is worth: its floor area at the area's price, and whose it is.

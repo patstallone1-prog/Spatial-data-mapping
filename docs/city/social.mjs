@@ -14,6 +14,8 @@
 //
 // Installed on CityWorld's prototype (installSocial, from world.mjs).
 
+import { titleIn } from "./joined-case.mjs";
+
 export const SOCIAL_COMMANDS = ["meet", "set_backstory"];
 export const BACKSTORY_MAX = 600, PEOPLE_KEPT = 80;
 //: Conversations to each standing with someone met in the street.
@@ -78,7 +80,7 @@ export function installSocial(CityWorld, CityError) {
       if (b.owner !== p.account || b.status !== "open") continue;
       for (const s of b.staff || []) add({ id: s.player || s.id, name: s.name, kind: s.player ? "player" : "resident", relation: "your employee", detail: `${s.title || s.role} at ${b.name}, ${this.R.fmt(s.wage)} an hour`, since: s.hired ?? null });
     }
-    for (const c of this.cases?.values() || []) if (c.pid === pid && !c.closed && c.lawyer) add({ id: c.lawyer.id, name: c.lawyer.name, kind: "resident", relation: "your lawyer", detail: c.charge.replace(/_/g, " "), since: null });
+    for (const c of this.cases?.values() || []) if (c.pid === pid && !c.closed && c.lawyer) add({ id: c.lawyer.id, name: c.lawyer.name, kind: "resident", relation: "your lawyer", detail: titleIn(c), since: null });
     const bankers = new Set();
     for (const l of p.loans || []) if (l.banker && l.status === "open" && !bankers.has(l.banker)) { bankers.add(l.banker); add({ id: `banker:${l.banker}`, name: l.banker, kind: "resident", relation: "your banker", detail: l.name, since: l.opened }); }
     const known = new Set(out.map((x) => x.id));

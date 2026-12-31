@@ -10,6 +10,7 @@
 
 import { bars, button, group, h, header, lineChart, note, row, segments, whenText } from "./ui.mjs";
 import { billsSummary, dayOf, debtSummary, monthSummary, netWorth, shortMoney, worthSeries } from "./figures.mjs";
+import { chargesOf } from "../joined-case.mjs";
 import { cashAccount, entryOf, purseOf } from "../wallet.mjs";
 import { assetBook } from "./assets-book.mjs";
 import { atmMap } from "./atm-map.mjs";
@@ -93,7 +94,7 @@ export function createApp(phone) {
       api.notify(r.ok ? `Paid from your Kerbcard: ${b.what}, ${fmt(b.owed)}.` : r.error);
       draw(true);
     }, "pill primary");
-    const contests = new Set([...(w.cases?.values() || [])].filter((c) => !c.closed && !c.verdict).map((c) => c.bill));
+    const contests = new Set([...(w.cases?.values() || [])].filter((c) => !c.closed && !c.verdict).flatMap((c) => chargesOf(c).map((q) => q.bill)));
     for (const g of bills.groups) body.append(group(`${g.group} · ${fmt(g.total)}`, ...g.items.flatMap((b) => [
       row(cap(b.what), pay(b), { sub: `${b.due !== null ? (b.overdue ? `overdue, was due ${whenText(b.due, now)}` : `due ${whenText(b.due, now)}`) : "due now"}${b.stage ? ` · reminder ${b.stage}` : ""}`, tone: b.overdue ? "bad" : "" }),
       ...(contests.has(b.id) ? [row("Think it is wrong? Contest it", null, { onclick: () => go("contest", { bill: b.id }) })] : [])])));

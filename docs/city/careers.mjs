@@ -15,6 +15,7 @@
 
 import { storesAt, withholding } from "./core.mjs";
 import { bizOpen } from "./enterprise.mjs";
+import { lineCharges } from "./joined-case.mjs";
 import { FIRST, LAST, hash32, rng } from "./people.mjs";
 import { hoursNote, hoursOfPlace, placeOpenAt } from "./opening-hours.mjs";
 import { plateOf } from "./fleet.mjs";
@@ -140,7 +141,7 @@ export function couldEarn(R, st) {
 //: with their ``opening`` id and their owner's terms). ``st``: your status (job, career, record).
 export function jobBoard(R, st, openings, { now = 0, top = 3 } = {}) {
   const L = R.business?.law || {}, checks = L.record_checks || { roles: [], charges: [] };
-  const convicted = (st.record || []).some((l) => (checks.charges || []).includes(l.charge) && l.at >= now - (L.record_years || 7) * 365 * 24 * HOUR);
+  const convicted = (st.record || []).some((l) => lineCharges(l).some((q) => (checks.charges || []).includes(q)) && l.at >= now - (L.record_years || 7) * 365 * 24 * HOUR);
   const target = couldEarn(R, st), seen = new Map(), out = [];
   for (const o of openings || []) {
     if (!R.jobs.roles[o.role]) continue;

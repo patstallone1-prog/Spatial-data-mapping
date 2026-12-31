@@ -69,11 +69,17 @@ export function inUnreal(snap) {
 export function playInUnreal(p) {
   const at = (q) => (Number.isFinite(q.x) ? { ...q, x: r1(q.x * 100), y: r1(q.z * 100), z: Number.isFinite(q.y) ? r1(q.y * 100) : null } : q);
   const placed = (q) => ({ ...at(q), yaw: r1(yawToUe(q.yaw)) });
-  return { ...p, you: { ...p.you, place: p.you.place ? placed(p.you.place) : null }, court: p.court ? at(p.court) : null,
+  return { ...p, you: { ...p.you, place: p.you.place ? placed(p.you.place) : null }, court: p.court ? courtInUnreal(p.court) : null,
     boxes: p.boxes.map((b) => ({ ...at(b), yaw: r1((-b.yaw * 180) / Math.PI), sx: r1(b.sx * 100), sy: r1(b.sz * 100), sz: r1(b.sy * 100) })),
     ...(p.phone?.map ? { phone: phoneInUnreal(p.phone) } : {}), ...(p.way ? { way: wayInUnreal(p.way) } : {}), ...(p.map ? { map: mapInUnreal(p.map) } : {}),
     ...(p.crime ? { crime: crimeInUnreal(p.crime) } : {}), ...(p.work ? { work: workInUnreal(p.work) } : {}),
     ...(p.asks ? { asks: asksInUnreal(p.asks) } : {}), sounds: { steady: p.sounds.steady.map(at), once: p.sounds.once.map(at) }, say: p.say.map(at) };
+}
+//: The courthouse: where it stands, your chair in it, and its doors and lamps from its own corner (cm; play-court.mjs).
+export function courtInUnreal(c) {
+  const cm = (v) => r1(v * 100), k = c.chair;
+  return { x: cm(c.x), y: cm(c.z), z: cm(c.y), chair: k ? { x: cm(k.x), y: cm(k.z), z: cm(k.y), yaw: r1(yawToUe(k.yaw)) } : null,
+    doors: (c.doors || []).map((d) => ({ id: d.id, x: cm(d.x), y: cm(d.z), across: d.across, wide: cm(d.wide), high: cm(d.high), leaves: d.leaves, gate: d.gate })), lamps: (c.lamps || []).flatMap((q) => [cm(q.x), cm(q.z), cm(q.y), cm(q.r)]) };
 }
 //: The phone's page with its map in cm, and the way it shows over the street (phone-maps.mjs Guide).
 export function phoneInUnreal(phone) {

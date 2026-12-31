@@ -607,7 +607,8 @@ export class LiveCity {
     const people = shown.map(({ e, pos }) => {
       const p = e.p, bag = pos.extra || pos.down ? null : bagCarried(this.R, this.city, p, tt), moving = Boolean(pos.moving), act = this.play ? actOf(pos, moving) : null, mouth = this.play?.bar.mouthOf(pos.id);
       // (A guest at a table: the captured move has the hips behind the feet's point, so forward by that, as AKerbsideWalker::SitAt does.)
-      const fwd = act === "Sit" && pos.activity === "at a table" ? SIT_BACK_M : 0;
+      // (In court too, up as well as down: they stand before their chair, not in it.)
+      const fwd = (act === "Sit" && pos.activity === "at a table") || pos.chair ? SIT_BACK_M : 0;
       return { id: pos.extra ? pos.id : p.id, x: round(pos.x + Math.sin(pos.yaw || 0) * fwd), y: Number.isFinite(pos.at_y) ? round(pos.at_y) : null, ...(act ? { act } : {}), ...(bag !== null ? { bag: round(bag) } : {}), ...(pos.lift ? { lift: round(pos.lift) } : {}), ...(Number.isFinite(mouth) && mouth > 0.02 ? { mouth: round(mouth) } : {}), z: round(pos.z + Math.cos(pos.yaw || 0) * fwd), yaw: round(wrapYaw(pos.yaw || 0), 1000),
         speed: moving ? round(pos.speed ?? pos.walk?.pace ?? p.pace ?? 1.3) : 0, moving, kind: pos.down ? "down" : pos.gesture?.kind === "sit" ? "sit" : moving ? "walk" : "stand",
         turn: round(pos.turning || 0, 100), activity: pos.activity || null, look: { seed: hash32(p.id, "look") % 1000, sex: p.sex || null, age: p.age ?? null, height: round(p.height ?? 1.72), clothes: p.uniform || null },

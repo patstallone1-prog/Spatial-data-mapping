@@ -20,7 +20,9 @@
 // Pure: COURT_PLAN (rooms, doors, what stands in them), canWalk, seatsOf, castOf (who is in court
 // and where they sit, the gallery filled by how grave the case is), hearingOf (the hearing's lines
 // and beats, timed). buildCourthouse(THREE, ...) makes the building. Tests: tests/city_courthouse.test.mjs.
+import { COURT_VOICES } from "./court-words.mjs";
 import { spectatorsFor } from "./law.mjs";
+import { sexOf } from "./npc-script.mjs";
 import { FIRST, LAST, rng } from "./people.mjs";
 
 // ---- the plan (metres; x across, z in from the street doors; the floor at 0) -----------------
@@ -50,7 +52,9 @@ export const COURT_PLAN = Object.freeze({
     { id: "conf2", a: "corridor", b: "conf2", x0: -2.3, z0: 27.0, x1: -2.1, z1: 28.0 },
     { id: "clerk", a: "corridor", b: "clerk", x0: -2.3, z0: 33.0, x1: -2.1, z1: 34.6 },
   ],
-  //: The street doors: held shut while court is in session.
+  //: The gate in the bar between the gallery and the well: low, and it swings (its leaf is drawn on its own, ``gate``).
+  gate: { id: "gate", x0: 9.95, z0: 24.4, x1: 10.05, z1: 25.6, high: 0.95, gate: true },
+  //: The street doors: how you leave (court-session.mjs says what leaving means).
   exit: { x0: -1.4, z0: 0, x1: 1.4, z1: 0.6 },
   // Windows: [room, side, centre along the wall, width, sill, head].
   windows: [["court", "s", 5.2, 1.5, 1.4, 5.4], ["court", "s", 8.0, 1.5, 1.4, 5.4], ["court", "s", 13.0, 1.5, 1.4, 5.4], ["court", "s", 16.0, 1.5, 1.4, 5.4],
@@ -124,6 +128,8 @@ export function seatsOf() {
     witness: [s(17.45, 20.8, W, 0.3)], lectern: [s(13.55, 25.0, E)],
     prosecution: [s(11.15, 21.0, E), s(11.15, 22.6, E)], defence: [s(11.15, 27.4, E), s(11.15, 29.0, E)],
     jurors, gallery, deliberation, chambers: [s(23.1, 26.4, N)],
+    // (Beside the prosecutor, then in the front row right behind the two of them.)
+    harmed: [s(11.15, 22.6, E), ...[10, 9, 8].map((k) => ({ ...gallery[k] }))],
   };
 }
 
@@ -163,11 +169,20 @@ const personOf = (seed, role, ageLo = 24, ageHi = 72) => { const r = rng("court-
 //: table nearer the jury, your lawyer beside you (none if you speak for yourself), the witnesses
 //: in the front row of the gallery until they are called, twelve jurors and two alternates, and
 //: the public -- none for a traffic matter, a full house for something like a killing.
-export function castOf(R, file, { severity = 1, seed = "" } = {}) {
+//: ``harmed``: those it was done to who could come ([{id, name, charge, person}]): beside the prosecutor, and behind
+//: them. ``resident(role, n)``: one of the city's own people for a part, or null (then somebody made up, as the
+//: page had it). Every one has the voice of their part (court-words.mjs); the harmed have their own.
+export function castOf(R, file, { severity = 1, seed = "", harmed = [], resident = null } = {}) {
   const S = seatsOf(), out = [];
   // (Dressed for it: the judge's robe black, the deputy's uniform the Sheriff's green-tan, counsel in suits.)
   const DRESS = { judge: { role: "judge", uniform: "#0d0d10" }, police: { role: "police", uniform: "#5b5a3f" }, court_clerk: { role: "court_clerk", uniform: "#3b4a63" }, lawyer: { title: "Attorney at law" } };
-  const add = (id, name, role, seat, extra = {}) => out.push({ id, name, role, seat, home: seat, ...extra, person: { id, name, role: extra.dress && DRESS[extra.dress]?.role || (extra.dress ? null : role), age: extra.age ?? 45, ...(DRESS[extra.dress] || {}) } });
+  const PART = { judge: "judge", bailiff: "bailiff", prosecution: "prosecutor", defence: "defender", witness: "witness", juror: "jury" };
+  const add = (id, name, role, seat, extra = {}) => {
+    const who = resident?.(role, out.length) || null, sex = sexOf(who || { id: `${seed}:${id}` });
+    const person = { ...(who || {}), id: who?.id ?? id, name, role: extra.dress && DRESS[extra.dress]?.role || (extra.dress ? null : who?.role ?? role), age: who?.age ?? extra.age ?? 45, sex, ...(DRESS[extra.dress] || {}) };
+    if (PART[role]) person.voice = COURT_VOICES[PART[role]][sex];
+    out.push({ id, name, role, seat, home: seat, ...extra, person });
+  };
   const nm = (x, fb) => (typeof x === "string" ? x : x?.name) || fb;
   add("court:judge", nm(file.judge, "Judge"), "judge", S.judge[0], { dress: "judge", age: 58, sits: true, enters: true });
   add("court:clerk", personOf(`${seed}:clerk`, "clerk").name, "clerk", S.clerk[0], { dress: "court_clerk", sits: true });
@@ -175,10 +190,12 @@ export function castOf(R, file, { severity = 1, seed = "" } = {}) {
   add("court:bailiff", `Deputy ${personOf(`${seed}:bailiff`, "deputy").name.split(" ")[1]}`, "bailiff", S.bailiff[0], { dress: "police", age: 41 });
   add("court:people", nm(file.prosecutor, "Deputy District Attorney"), "prosecution", S.prosecution[0], { dress: "lawyer", sits: true, age: 39 });
   if (file.defence && (file.defence.kind !== "self")) add("court:defence", nm(file.defence, "Defence counsel"), "defence", S.defence[1], { dress: "lawyer", sits: true, age: 47 });
+  // (Who it was done to: as they are, in their own clothes.)
+  harmed.slice(0, S.harmed.length).forEach((q, k) => out.push({ id: `court:harmed:${k}`, name: q.name, role: "harmed", seat: S.harmed[k], home: S.harmed[k], sits: true, charge: q.charge, person: q.person }));
   const witnesses = [...new Set((file.script || []).filter((l) => l.who === "witness").map((l) => l.name))].slice(0, 4);
   witnesses.forEach((name, k) => add(`court:witness:${k}`, name, "witness", S.gallery[k * 2], { sits: true, age: 30 + k * 9 }));
   for (let k = 0; k < 14; k += 1) { const p = personOf(`${seed}:juror:${k}`, "juror"); add(`court:juror:${k}`, p.name, k < 12 ? "juror" : "alternate", S.jurors[k], { sits: true, age: p.age, n: k }); }
-  const free = S.gallery.slice(8);
+  const free = S.gallery.filter((s, i) => i >= 7 && !S.harmed.some((h) => h.x === s.x && h.z === s.z));
   const n = spectatorsFor(R, severity, seed, free.length);
   const r = rng("gallery-seats", seed), order = free.map((s, i) => ({ s, k: r() + (i < 30 ? -0.4 : 0) })).sort((a, b) => a.k - b.k);
   for (let k = 0; k < n; k += 1) { const p = personOf(`${seed}:public:${k}`, "public", 18, 80); add(`court:public:${k}`, p.name, "public", order[k].s, { sits: true, age: p.age }); }
