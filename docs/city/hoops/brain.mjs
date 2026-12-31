@@ -22,7 +22,7 @@ export function think(p, g, dt) {
   if (p.leaving) { if (b.by === p) { if (!p.busy) g.drop(p); } else run(p, p.leaving[0], p.leaving[1], 1.7, null, 0.4); return; }
   if (p.cheer && g.t > p.cheer) { p.cheer = 0; if (!p.busy && b.by !== p) p.gesture(g.rng() < 0.5 ? "cheer_a" : "cheer_b"); }
   if (b.by === p) return withBall(p, g, h);
-  p.plan2 = null;
+  p.plan2 = null; p.asked = null;
   if (!b.by) return forIt(p, g, h);
   if (b.by.team === p.team) return without(p, g, h);
   return guarding(p, g, h, dt);
@@ -34,7 +34,22 @@ function worth(p, g, h, others, x = p.x, z = p.z) {
   const s = p.seen(g), d = rimDist(h, x, z), P = pressureOn({ ...s, x, z }, others, h), H = hardness({ act: d < 2 ? "layup" : "jumper", d, gap: P.gap });
   return (0.86 - 0.62 * H) * (0.6 + 0.75 * p.skill.shoot) * (d > g.court.arc ? 1.75 : 1);
 }
+//: Somebody on their side has asked for it: it goes to them as soon as it can be thrown, whatever else was in mind (a shot
+//: already going up goes on). With a hand right in its way it waits, a second at most, and then goes over or under.
+const ASKED = { keeps: 3, waits: 1 };
+function given(p, g) {
+  const A = p.asked; if (!A) return false; const m = A.p, d = hyp(m.x - p.x, m.z - p.z);
+  if (g.t - A.t > ASKED.keeps || m.team !== p.team || !g.players.includes(m) || p.shot || p.act?.kind === "shot") { p.asked = null; return false; }
+  if (p.pend?.kind === "pass") { if (p.pend.to === m) p.asked = null; return true; }
+  if (p.act || d < 1.2) return true;
+  if (p.pend) { p.pend = null; p.intent = null; }
+  let line = 9; for (const o of g.against(p)) { const a = ((o.x - p.x) * (m.x - p.x) + (o.z - p.z) * (m.z - p.z)) / d, q = Math.abs((o.x - p.x) * (m.z - p.z) - (o.z - p.z) * (m.x - p.x)) / d; if (a > 0.3 && a < d - 0.3) line = Math.min(line, q); }
+  p.want.x = p.want.z = 0; p.want.sprint = false; p.want.face = to(p, m.x, m.z);
+  if ((line > 0.55 || g.t - A.t > ASKED.waits) && p.pass(g, m).act) p.asked = null;
+  return true;
+}
 function withBall(p, g, h) {
+  if (given(p, g)) return;
   const w = p.want, others = g.against(p).map((o) => o.seen(g)), s = p.seen(g), P = pressureOn(s, others, h), d = rimDist(h, p.x, p.z), held = g.t - (p.caught || 0), M = p.plan2 ||= { t: g.t, what: null };
   if (p.shot || p.act?.kind === "shot") return; if (p.pend) { if (p.pend.kind === "shot" && !p.pend.stop) drive(p, h, others); return; }
   // Won off the other side: out past the arc with it first.
@@ -140,7 +155,7 @@ function guarding(p, g, h, dt) {
   // Up with the shot, as near to its letting go as they can judge.
   if (m.shot && !m.shot.gone && near < 2.1) {
     if (p.eye !== m.shot.t0) { p.eye = m.shot.t0; p.sees = g.rng() < 0.35 + 0.5 * p.skill.defend; p.late = (g.rng() + g.rng() - 1) * 0.34 * (1.15 - p.skill.defend); }
-    const left = (m.act.key - m.B.at) / 30 / m.act.rate; if (p.sees && left < 0.45 + p.late) p.jump(g); return;
+    const left = (m.act.key - m.B.at) / 30 / m.act.rate; if (p.sees) { if (left < 0.45 + p.late) p.jump(g); } else if (left < 0.6) p.face(g); return;
   }
   if (m.act?.kind === "fake" && near < 1.8 && p.eye !== m.act) { p.eye = m.act; if (g.rng() < 0.3 - 0.22 * p.skill.defend) { p.jump(g); return; } }
   if (near < 1.35 && (m.dribbling || m.used) && g.rng() < dt * (0.1 + 0.3 * p.skill.defend)) p.swipe(g);

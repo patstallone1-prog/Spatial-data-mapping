@@ -123,7 +123,7 @@ public:
     struct FAsk
     {
         uint32 Number = 0; float Dt = 0.f; FVector At = FVector::ZeroVector; float Yaw = 0.f, View = 0.f, Ahead = 0.f, Right = 0.f; int16 Want = -1;
-        bool bSprint = false, bShoot = false, bFree = false, bLeave = false; uint8 Pass = 0, Fake = 0, Change = 0;
+        bool bSprint = false, bShoot = false, bJump = false, bFree = false, bLeave = false; uint8 Pass = 0, Fake = 0, Change = 0;
     };
     static constexpr int32 AskBytes = 64;
     static void Pack(const FAsk& Ask, uint8 (&Out)[AskBytes]);
@@ -185,7 +185,7 @@ private:
     uint8 Joins = 0;
     TWeakObjectPtr<AKerbsideWalker> Walker;
     /** The screen's part of the last answer. */
-    struct { uint8 Mine = 0, Theirs = 0, Flags = 0, Zone = 0; float At = 0.f, Mid = 0.f, Green = 0.f, Yellow = 0.f, Look = 0.f; double BarAt = -10.0; float WasMid = 0.f, WasGreen = 0.f, WasYellow = 0.f, WasAt = 0.f; } Told;
+    struct { uint8 Mine = 0, Theirs = 0, Flags = 0, Zone = 0, Tip = 0; float At = 0.f, Mid = 0.f, Green = 0.f, Yellow = 0.f, Look = 0.f; double BarAt = -10.0; float WasMid = 0.f, WasGreen = 0.f, WasYellow = 0.f, WasAt = 0.f; } Told;
 
     void AskCourts();
     void ReadCourts(const FString& Body);
