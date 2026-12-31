@@ -142,9 +142,18 @@ export function rampOf(m, topAt, streetAt, groundAt, laidAt) {
   // (And on to where the walk really ends: it stopped short of that, with a lip across the way out.)
   let depth = m.depth; for (let u = m.depth; u < m.depth + 3; u += 0.1) { const t = topAt(...p(0, u)); if (!t || !/^(walk|kerb|tactile)/.test(t[1])) break; depth = u + 0.1; }
   const half = m.w / 2 + 0.9, n = 8, base = Array.from({ length: n + 1 }, (_, i) => streetAt(...p(-half + 2 * half * i / n, front - 0.3))); if (base.some((b) => b === null)) return { front, depth, low: null };
-  const from = (v) => { const f = max(0, min(n - 1e-6, (v + half) / (2 * half) * n)), i = floor(f); return base[i] + (base[i + 1] - base[i]) * (f - i); }; let slope = -0.1;
-  for (let u = front + 0.6; u <= depth; u += 0.3) for (let v = -m.w / 2; v <= m.w / 2; v += m.w / 8) { const q = p(v, u), g = groundAt(...q), l = laidAt(...q), h = max(g === null ? -Infinity : g + R.gutter_m, l === null ? -Infinity : l - R.mouth_over_m); if (h > -1e3) slope = max(slope, (h - from(v)) / (u - front)); }
-  slope = min(slope, 0.12); return { front, depth, slope, low: (v, u) => from(v) + 0.002 + R.mouth_over_m * max(0, min(1, (u - front) / 0.3)) + slope * max(0, u - front) };
+  const from = (v) => { const f = max(0, min(n - 1e-6, (v + half) / (2 * half) * n)), i = floor(f); return base[i] + (base[i + 1] - base[i]) * (f - i); };
+  // The lowest line without a dip over all that lies under the walk, from the street to the height behind the walk. (One slope for the whole depth, the steepest to any of it, ran over
+  // the walk itself where a driveway goes on under it: the way in then ended in an edge of a hand's height at the fence.)
+  // Each eighth of the width has its own line, for a drive that leans.
+  const long = depth - front, lineAt = (v) => {
+    const line = [[0, 0]], add = (u, h) => { if (h > -1e3) line.push([u - front, max(-0.1 * (u - front), min(0.12 * (u - front), h - from(v)))]); };
+    for (let u = front + 0.6; u <= depth; u += 0.3) { const q = p(v, u), g = groundAt(...q), l = laidAt(...q); add(u, max(g === null ? -Infinity : g + R.gutter_m, l === null ? -Infinity : l - R.mouth_over_m)); }
+    const t = topAt(...p(v, depth + 0.3)); if (t && !/^(walk|kerb|tactile)/.test(t[1])) add(depth, t[0]);
+    const hull = []; for (const q of line.sort((a, b) => a[0] - b[0] || a[1] - b[1])) { while (hull.length > 1) { const [a, b] = hull.slice(-2); if ((b[1] - a[1]) * (q[0] - a[0]) <= (q[1] - a[1]) * (b[0] - a[0])) hull.pop(); else break; } if (hull.length === 1 && q[0] <= hull[0][0]) continue; hull.push(q); }
+    return (d) => { if (hull.length < 2) return -0.1 * d; let i = 1; while (i < hull.length - 1 && hull[i][0] < d) i += 1; const [a, b] = [hull[i - 1], hull[i]]; return a[1] + (b[1] - a[1]) * (d - a[0]) / (b[0] - a[0]); };
+  }, lines = Array.from({ length: 9 }, (_, i) => lineAt(-m.w / 2 + m.w * i / 8)), at = (v, d) => { const f = max(0, min(8 - 1e-6, (v + m.w / 2) / m.w * 8)), i = floor(f); return lines[i](d) + (lines[i + 1](d) - lines[i](d)) * (f - i); };
+  return { front, depth, slope: at(0, long) / long, low: (v, u) => from(v) + 0.002 + R.mouth_over_m * max(0, min(1, (u - front) / 0.3)) + at(v, max(0, u - front)) };
 }
 export function letDown(soup, mouths, groundAt, under = 0, laidAt = () => null) {
   const near = (x, z, r) => mouths.some((m) => hypot(x - m.x, z - m.z) < m.w / 2 + 0.9 + m.depth + r + 0.5);

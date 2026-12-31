@@ -105,6 +105,10 @@ In two finished squares (gm1231u brings -5:-2, the new export v3c brings -5:-4):
 The asphalt at the Safeway goes on into -5:-3, up to 0.4 m higher there until that square's own patch (gm1231v) is in the map; it belongs with v3c.
 `line_heights.mjs <tile> <neighbour> z -750` says whether two squares meet.
 
+**A way in that ended in an edge at the fence** (Marina Middle School, page -1352,-554). The kerb was down (2.5 to 3 cm over the street for 4 m), but where the driveway goes on
+under the walk the ramp ran steeply up and the walk stayed 11 to 14 cm over the drive behind it. `rampOf` now takes the lowest line without a dip over what lies under the walk, for each
+eighth of the width, and ends at the height behind the walk: 4 to 5 cm are left. gm1231w brings it for the school. `mouth_heights.mjs <folder> lot-mouths.json` measures every way out.
+
 **A house on the line of two squares** goes whole to the older one. The Safeway belongs to -5:-4, whose export did not know -5:-3 yet, so its southern half was
 in neither. `house_faces.mjs <export>` finds such houses: rooms or a door, but no wall along a fifth of the outline or no roof over half of it.
 
