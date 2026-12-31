@@ -143,9 +143,15 @@ bool FKerbsideMovesTouchTest::RunTest(const FString&)
             const UKerbsideMoves::FFit Fit = UKerbsideMoves::Fit(*Book, P, A, B);
             if (Fit.Miss > UKerbsideMoves::MissMostM || FMath::Abs(UKerbsideMoves::LiftFor(*Book, P, SizeA, SizeB)) > .3f) { ++Never; continue; }
             Worst = FMath::Max(Worst, static_cast<double>(Fit.Miss)); ++Tried; Left[static_cast<int32>(P.End)].Add(Book->Moves[P.A].Id);
-            TestTrue(TEXT("neither in each other nor out of reach"), Fit.Apart > .3f && Fit.Apart < 2.f && FMath::Abs(Fit.Aside) < .7f);
+            // As far apart as it was captured, for these two sizes, and what the bodies' own shape and thickness ask for: a flat limit of
+            // 2 m called a tall one's push kick wrong (captured at 1.9 m, so 2.1 m for somebody of 1.96 m).
+            const float Size = .7f * SizeA + .3f * SizeB, Further = Fit.Apart - P.Apart * Size, Beside = Fit.Aside - P.Aside * Size;
+            if (Fit.Apart < .3f || Further < -.55f || Further > .25f || FMath::Abs(Beside) > .5f)
+                AddError(FString::Printf(TEXT("%s on %s (end %d), sizes %.2f on %.2f, %.2f thick: %.0f cm apart, %.0f aside; captured %.0f and %.0f; the arm leaves %.1f"), *Book->Moves[P.A].Id.ToString(), *Book->Moves[P.B].Id.ToString(),
+                    static_cast<int32>(P.End), SizeA, SizeB, Thick, Fit.Apart * 100.f, Fit.Aside * 100.f, P.Apart * Size * 100.f, P.Aside * Size * 100.f, Fit.Miss * 100.f));
         }
-        for (const EKerbsideEnd End : { EKerbsideEnd::Hit, EKerbsideEnd::Hard, EKerbsideEnd::Fall, EKerbsideEnd::Behind, EKerbsideEnd::Block, EKerbsideEnd::Dodge }) TestTrue(TEXT("a choice of blows for every end"), Left[static_cast<int32>(End)].Num() >= 4);
+        for (const EKerbsideEnd End : { EKerbsideEnd::Hit, EKerbsideEnd::Hard, EKerbsideEnd::Fall, EKerbsideEnd::Behind, EKerbsideEnd::Block, EKerbsideEnd::Dodge })
+            if (const int32 N = Left[static_cast<int32>(End)].Num(); N < 4) AddError(FString::Printf(TEXT("only %d blows left that end %d, sizes %.2f on %.2f, %.2f thick"), N, static_cast<int32>(End), SizeA, SizeB, Thick));
     }
     AddInfo(FString::Printf(TEXT("%d blows tried, worst %.1f cm off, %d never thrown"), Tried, Worst * 100.0, Never));
     TestTrue(TEXT("most can be thrown"), Tried > 3 * Never);
