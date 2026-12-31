@@ -1001,6 +1001,7 @@ void AKerbsideLiveCity::Draw(double Now)
             S.At.X = LedAt.X; S.At.Y = LedAt.Y; S.bMoving = false; S.Speed = 0.f;
             A.Drawn = S; A.bDrawn = true;
             Npc->SetActorLocationAndRotation(S.At + FVector(0.f, 0.f, Npc->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()), FRotator(0.f, S.Yaw, 0.f));
+            if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Npc->GetMesh()->GetAnimInstance())) Gait->Mouth = FMath::FInterpTo(Gait->Mouth, A.Mouth, Dt, 24.f);
             continue;
         }
         float Speed = S.bMoving ? S.Speed : 0.f, Turning = S.Turn;

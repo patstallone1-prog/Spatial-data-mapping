@@ -610,6 +610,8 @@ void UKerbsideMoves::Drive(FActing& P, double Now, float Dt)
     AActor* Who = P.Who.Get();
     UKerbsideGaitAnim* Gait = GaitOf(Who);
     const FVector2D Was = P.Now; const float WasYaw = P.NowYaw;
+    // (Put somewhere else by other hands in the middle of it -- the hospital, home, a courtroom: let go of, not dragged back.)
+    if (P.bYou && P.bBegun && Scene.Step == 0 && FVector2D::Distance(FVector2D(Who->GetActorLocation()), Was) > 120.0) { P.bLetGo = true; P.bFallen = false; P.Ends = Now; return; }
     const double S = P.Wear->Leg * Gait->GetSkelMeshComponent()->GetComponentScale().Z * 100.0;
     // The small steps to where it begins, on their own feet.
     if (Now < P.There)
@@ -729,7 +731,7 @@ void UKerbsideMoves::Step(float Dt)
     {
         FActing& P = Acting[I];
         const AActor* Who = P.Who.Get();
-        if (!Who || !GaitOf(Who) || !P.Wear.IsValid() || (!P.bYou && !P.Person.Equals(PersonOf(Who)))) { if (Who) Finish(P); Acting.RemoveAt(I); continue; }
+        if (!Who || !GaitOf(Who) || !P.Wear.IsValid() || (P.bYou && Who->IsHidden()) || (!P.bYou && !P.Person.Equals(PersonOf(Who)))) { if (Who) Finish(P); Acting.RemoveAt(I); continue; }
         Drive(P, Now, Dt);
         if (P.bFallen && P.bYou && Now > P.Ends + .8 && Scene.Step == 0) { Rise(P, Now); continue; }
         if (Now >= P.Ends && (P.bLetGo || !P.Move->bHold)) { Finish(P); Acting.RemoveAt(I); }

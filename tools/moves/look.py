@@ -1,6 +1,7 @@
 """Looks at the packed moves (moves.bin) as Unreal will play them: pictures, and how near the two of a pair come.
 
     look.py <moves.bin> --check                          every pair: the fist from what it strikes as it lands, and how deep it ever goes in
+    look.py <moves.bin> --feet                           how much the foot that bears them slides
     look.py <moves.bin> --draw out.jpg <a>[+<b>] ...     stick people; a blow with one of its answers, or a captured two
 """
 from __future__ import annotations
@@ -88,6 +89,24 @@ def check(book, body):
         print(*w)
 
 
+def feet(book, body):
+    """How fast the foot that bears them slides over the ground, by move: the way over the ground put back, and left out."""
+    for g in ("blow", "hit", "guard", "block", "dodge"):
+        for m in [m for m in book.moves.values() if m["group"] == g]:
+            out = []
+            for own in (True, False):
+                P = np.stack([book.at(body, m["id"], t / 30)[0] for t in range(m["frames"])])
+                if not own:
+                    s = body.leg / 0.86
+                    P[:, :, [0, 2]] -= (book.root[m["from"]:m["from"] + m["frames"]][:, None, [0, 2]]) * s
+                f = P[:, [I["LeftFoot"], I["RightFoot"]]]
+                v = np.linalg.norm(np.diff(f[:, :, [0, 2]], axis=0), axis=2) * 30
+                low = f[1:, :, 1] < f[:, :, 1].min() + 0.03
+                bear = np.where(low, v, 9).min(1)
+                out.append(float(np.median(bear[bear < 9])) if (bear < 9).any() else 9)
+            print(f"{m['id']:16s} bearing foot {out[0] * 100:5.1f} cm/s, with the body kept on the spot {out[1] * 100:5.1f}")
+
+
 def draw(book, body, out, specs, n=14, w=150, h=210):
     ims = []
     for spec in specs:
@@ -137,5 +156,7 @@ if __name__ == "__main__":
     body = Body(C._takes["bodies"]["male"])
     if sys.argv[2] == "--check":
         check(book, body)
+    elif sys.argv[2] == "--feet":
+        feet(book, body)
     else:
         draw(book, body, sys.argv[3], sys.argv[4:])

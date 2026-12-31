@@ -3,6 +3,7 @@
 // told beforehand, for everyone near: how often they block or slip one, how strong they are (``near``). What it tells,
 // at the moment of contact: who struck whom, how it ended ("hit" "hard" "fall" "block" "dodge" "miss"), and where they
 // stand. Everything else is the city's here: the hurt, the law, who comes back at you and for how long, who joins in.
+import { swingOf } from "../../docs/city/handling.mjs";
 import { comesBackWith, fighterOf, friendStepsIn } from "../../docs/city/fighters.mjs";
 import { instinct, RESPONSE } from "../../docs/city/hit-reaction.mjs";
 import { temperamentOf } from "../../docs/city/temperament.mjs";
@@ -43,6 +44,8 @@ export class LiveFight {
       if (act === "arrest") { P.police.arrestNow?.({ id: `swing:${this.n += 1}`, crime: "assault", severity: 2 }, { x: q.x, z: q.z }); return { ok: true, end }; }
       this.answers(q, RESPONSE[act] || "flee", f, blows); return { ok: true, end };
     }
+    // (Something in the hand that cannot be swung: it is said, as in the air.)
+    { const hand = P.crime?.glass?.hand?.(), sw = hand ? swingOf(P.R, hand, P.self()?.vitals?.strength ?? 50) : null; if (sw && !sw.ok) { P.notify(`${sw.reason.split(". ")[0].replace(/\.$/, "")}. Hold Q to throw it.`); P.sounds.hear(MISS, P.at, { db: -10 }); return { ok: true, missed: true }; } }
     P.sounds.hear("punch", q); P.bar.did("punch", { id: who, x: q.x, z: q.z, by: "you" });
     const police = P.people.some((e) => e.id !== who && ["police", "patrol"].includes(e.person?.role) && Math.hypot(e.x - q.x, e.z - q.z) < 45);
     const s = await P.send("strike_person", { npc: { id: who, name: q.person?.name, role: q.person?.role, phone: true, age: q.person?.age, strength: f.strength, forward: f.forward, x: q.x, z: q.z, yaw: q.yaw }, witnesses: P.witnesses(q.x, q.z, who), reaction: { kind: end === "fall" ? "fall" : end === "hard" ? "stumble" : "flinch", zone: ZONES[zone] || "head", steps: end === "hard" ? 1 : 0, fracture: false }, near: { police } });
