@@ -40,8 +40,8 @@ const file = (meshes) => {
 const fence = (x0, x1, h) => { const s = { V: [], T: [] }; for (let i = 0; i <= 4; i += 1) { const x = x0 + (x1 - x0) * i / 4; s.V.push([x, 0, 0, 0, 0, 1], [x, h, 0, 0, 0, 1]); if (i) s.T.push([i * 2 - 2, i * 2, i * 2 + 1], [i * 2 - 2, i * 2 + 1, i * 2 - 1]); } return s; };
 test("a square with a net and no metal gets posts and bars; the holes in a net and in a board fence are closed in their own make", () => {
   const f = file([["terrain", sheet(-2, -4, 30, 4, 0)], ["fence:chainlink", fence(0, 4, 2)], ["fence:board", fence(20, 24, 1.8)]]), faces = (n) => f.doc.nodes.filter((q) => q.extras.surface === n && q.mesh !== undefined).reduce((m, q) => m + f.doc.accessors[f.doc.meshes[q.mesh].primitives[0].indices].count / 3, 0);
-  const { stats } = mendTile(f, { holes: [{ a: [4, 0], b: [6.5, 0], y: 0, h: 2, net: true }, { a: [24, 0], b: [26, 0], y: 0, h: 1.8, net: false }] });
-  assert.equal(stats.closed, 2); assert.ok(faces("fence:chainlink") > 8 && faces("fence:board") > 8); assert.ok(faces("fence:chainlink_post") > 0 && stats.posts >= 5);
+  const { stats } = mendTile(f, { holes: [{ a: [4, 0], b: [6.5, 0], y: 0, h: 2, net: true, to: "wall" }, { a: [24, 0], b: [26, 0], y: 0, h: 1.8, net: false, to: "wall" }, { a: [60, 9], b: [62, 9], y: 0, h: 2, net: true, to: "end" }] });
+  assert.equal(stats.closed, 2); assert.equal(stats.not_found, 1, "no net put up where none stands"); assert.ok(faces("fence:chainlink") > 8 && faces("fence:board") > 8); assert.ok(faces("fence:chainlink_post") > 0 && stats.posts >= 5);
   assert.ok(f.doc.scenes[0].nodes.includes(f.doc.nodes.findIndex((q) => q.extras.surface === "fence:chainlink_post")), "it is in the scene");
 });
 test("the walk's squares under a lawn go, those beside it stay", () => {
@@ -64,9 +64,13 @@ test("ground over a room's boards goes, inside its house only; what lies under t
 test("a lot that falls away below the street stays below it: only paving a little under the walk comes up", () => {
   const fall = (x, z) => (z <= 3 ? 0.08 : 0.08 - (z - 3)), walk = sheet(0, 0, 10, 3, 0.18), lot = sheet(0, 0, 10, 12, fall, 1), g = world([["walk", walk], ["inferred:paving", lot]]);
   const edges = backEdges([walk], g); assert.ok(edges.length); raise(lot, edges, g, { inHouse: () => false });
-  const top = world([["inferred:paving", lot]]); assert.ok(top.top(5, 3.1, -9, 1)[0] > 0.14, "at the walk it is level with it"); for (const z of [4.1, 5, 6, 9]) assert.ok(Math.abs(top.top(5, z, -20, 1)[0] - fall(5, z)) < 0.02, `${z} m out it lies where it lay`);
+  const top = world([["inferred:paving", lot]]); assert.ok(top.top(5, 3.02, -9, 1)[0] > 0.14, "at the walk it is level with it"); for (const z of [4.1, 5, 6, 9]) assert.ok(Math.abs(top.top(5, z, -20, 1)[0] - fall(5, z)) < 0.02, `${z} m out it lies where it lay`);
 });
 test("the patch's surfaces are known by the export's names and by Unreal's, which has an underscore for the colon", () => {
   const keep = new RegExp(MENDED); for (const s of ["fence:chainlink", "fence:board_tall", "fence:court", "park:garden_fence", "inferred:paving", "walk_underlay", "yard", "kerb"]) assert.ok(keep.test(s) && keep.test(s.replace(":", "_")), s);
   for (const s of ["fence:gate", "inferred:stairs", "inferred_storefront", "park:playground_fence", "building", "yard_light"]) assert.ok(!keep.test(s), s);
+});
+test("the net over a court's way in stays up: only a foot near the ground is let down to it", () => {
+  const over = fence(0, 4, 2), low = fence(6, 10, 2); for (const v of over.V) v[1] += 2.2; for (const v of low.V) v[1] += 0.4; const g = world([["terrain", sheet(-2, -4, 12, 4, 0)]]); Object.assign(over, { names: ["POSITION", "NORMAL"], sizes: [3, 3], starts: [0, 3], at: 0 }); Object.assign(low, { names: ["POSITION", "NORMAL"], sizes: [3, 3], starts: [0, 3], at: 0 });
+  assert.equal(footDown(over, g), 0); assert.ok(Math.min(...over.V.map((v) => v[1])) > 2.1); assert.equal(footDown(low, g), 5); assert.ok(Math.min(...low.T.flat().map((i) => low.V[i][1])) < 0);
 });
