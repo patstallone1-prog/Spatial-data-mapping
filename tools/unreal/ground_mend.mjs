@@ -53,23 +53,24 @@ function store(file, part, soup) {
 }
 const place = (soup, v) => { const r = soup.V[v], o = soup.at; return [r[o], r[o + 1], r[o + 2]]; };
 //: Triangles split at the middles of their long sides (over ``most`` m) wherever ``near(x, z, reach)``: an edge is split or not by
-//: itself, so the two triangles at it agree and no crack opens.
-export function refine(soup, most, near) {
+//: itself, so the two triangles at it agree and no crack opens. ``from``: whose piece each triangle is, told for the new ones.
+export function refine(soup, most, near, from = null) {
   const mid = new Map(), cut = (a, b) => {
     const k = a < b ? a * 1e8 + b : b * 1e8 + a; let m = mid.get(k); if (m !== undefined) return m;
     const p = place(soup, a), q = place(soup, b), L = hypot(p[0] - q[0], p[2] - q[2]);
     m = L > most && near((p[0] + q[0]) / 2, (p[2] + q[2]) / 2, L / 2) ? soup.V.push(soup.V[a].map((x, i) => (x + soup.V[b][i]) / 2)) - 1 : -1;
     mid.set(k, m); return m;
   };
-  const out = [], list = soup.T.slice().reverse();
+  const out = [], whose = [], list = soup.T.map((t, i) => [t, from ? from[i] : i]).reverse();
   while (list.length) {
-    const [a, b, c] = list.pop(), x = cut(a, b), y = cut(b, c), z = cut(c, a), n = (x >= 0) + (y >= 0) + (z >= 0);
-    if (!n) out.push([a, b, c]);
-    else if (n === 3) list.push([a, x, z], [x, b, y], [z, y, c], [x, y, z]);
-    else if (n === 1) { if (x >= 0) list.push([a, x, c], [x, b, c]); else if (y >= 0) list.push([a, b, y], [a, y, c]); else list.push([a, b, z], [z, b, c]); }
-    else if (x < 0) list.push([z, y, c], [a, b, y], [a, y, z]); else if (y < 0) list.push([a, x, z], [x, b, c], [x, c, z]); else list.push([x, b, y], [a, x, y], [a, y, c]);
+    const [[a, b, c], w] = list.pop(), x = cut(a, b), y = cut(b, c), z = cut(c, a), n = (x >= 0) + (y >= 0) + (z >= 0), put = (...ts) => { for (const t of ts) list.push([t, w]); };
+    if (!n) { out.push([a, b, c]); whose.push(w); }
+    else if (n === 3) put([a, x, z], [x, b, y], [z, y, c], [x, y, z]);
+    else if (n === 1) { if (x >= 0) put([a, x, c], [x, b, c]); else if (y >= 0) put([a, b, y], [a, y, c]); else put([a, b, z], [z, b, c]); }
+    else if (x < 0) put([z, y, c], [a, b, y], [a, y, z]); else if (y < 0) put([a, x, z], [x, b, c], [x, c, z]); else put([x, b, y], [a, x, y], [a, y, c]);
   }
   soup.T = out;
+  return whose;
 }
 //: What is laid flat over the ground, by 2 m squares: top(x, z, low, high, wanted) -> [y, surface] of the highest there.
 export class Ground {
@@ -146,11 +147,11 @@ export function backEdges(soups, ground) {
   return out;
 }
 //: Paving raised to the walk along ``edges``: only what is seen (nothing laid over it), never in a house or across a wall.
-export function raise(soup, edges, ground, { inHouse, extra = 0 }) {
+export function raise(soup, edges, ground, { inHouse, extra = 0, walls = null }) {
   if (!edges.length) return { m2: 0, triangles: 0 };
   const lines = new Lines(edges), R = RULES, reach = (x, z) => lines.nearest(x, z, R.down_m);
-  refine(soup, 0.5, (x, z, r) => Boolean(lines.nearest(x, z, R.level_m + 0.5 + r)));
-  refine(soup, 1.2, (x, z, r) => Boolean(lines.nearest(x, z, R.down_m + r)));
+  const whole = soup.T; let whose = refine(soup, 0.6, (x, z, r) => Boolean(lines.nearest(x, z, R.level_m + 0.5 + r)));
+  whose = refine(soup, 1.5, (x, z, r) => Boolean(lines.nearest(x, z, R.down_m + r)), whose);
   const clear = (e, x, z) => { const n = max(1, ceil(e.d / 0.3)); for (let k = 1; k <= n; k += 1) if (inHouse(e.x + (x - e.x) * k / n, e.z + (z - e.z) * k / n)) return false; return true; };
   const o = soup.at, up = new Map(), keep = [], raised = [], stats = { m2: 0, triangles: 0 };
   const lifted = (v) => {      // a corner's twin at its new height
@@ -162,26 +163,36 @@ export function raise(soup, edges, ground, { inHouse, extra = 0 }) {
     else if (e) { const y = e.line.a[1] + (e.line.b[1] - e.line.a[1]) * e.t + extra, share = e.d <= R.level_m ? 1 : max(0, 1 - (e.d - R.level_m) / (R.down_m - R.level_m)); if (y - row[o + 1] > 0.004) { row[o + 1] += (y - row[o + 1]) * share; u = soup.V.push(row) - 1; } }
     up.set(v, u); return u;
   };
-  for (const t of soup.T) {
+  const moved = new Set(), still = [];
+  soup.T.forEach((t, i) => {
     const v = t.map((i) => place(soup, i)), x = (v[0][0] + v[1][0] + v[2][0]) / 3, z = (v[0][2] + v[1][2] + v[2][2]) / 3, y = (v[0][1] + v[1][1] + v[2][1]) / 3, e = reach(x, z);
-    if (!e) { keep.push(t); continue; }
-    const over = ground.top(x, z, y - 0.3, y + 0.45); if ((over && !PAVED.test(over[1]) && !(over[1] === "walk" && e.d < 0.6)) || !clear(e, x, z)) { keep.push(t); continue; }
-    const n = t.map(lifted); if (n.every((q, k) => q === t[k])) { keep.push(t); continue; }
-    raised.push([t, n]); stats.m2 += abs((v[1][0] - v[0][0]) * (v[2][2] - v[0][2]) - (v[1][2] - v[0][2]) * (v[2][0] - v[0][0])) / 2;
-  }
+    if (!e) { still.push(i); return; }
+    const over = ground.top(x, z, y - 0.3, y + 0.45); if ((over && (PAVED.test(over[1]) ? over[0] > y + 0.002 : !(over[1] === "walk" && e.d < 0.6))) || !clear(e, x, z)) { still.push(i); return; }
+    const n = t.map(lifted); if (n.every((q, k) => q === t[k])) { still.push(i); return; }
+    raised.push([t, n]); moved.add(whose[i]); stats.m2 += abs((v[1][0] - v[0][0]) * (v[2][2] - v[0][2]) - (v[1][2] - v[0][2]) * (v[2][0] - v[0][0])) / 2;
+  });
+  // (A triangle none of whose pieces rose stays the one it was: cut fine and left, they were nine in ten of a square's paving.)
+  const back = new Set(); for (const i of still) { const w = whose[i]; if (moved.has(w)) keep.push(soup.T[i]); else if (!back.has(w)) { back.add(w); keep.push(whole[w]); } }
   // A face down to the old ground along each side no raised neighbour has (a lawn's edge, a house's wall).
   const sides = new Map(), pid = (v) => { const r = soup.V[v]; return `${Math.round(r[o] * 200)},${Math.round(r[o + 2] * 200)}`; };
   for (const [t, n] of raised) for (let k = 0; k < 3; k += 1) { const i = pid(t[k]), j = pid(t[(k + 1) % 3]), key = i < j ? `${i}|${j}` : `${j}|${i}`; if (sides.has(key)) sides.set(key, null); else sides.set(key, [t[k], t[(k + 1) % 3], n[k], n[(k + 1) % 3]]); }
   soup.T = keep;
   for (const [, n] of raised) soup.T.push(n);
-  const N = soup.names.indexOf("NORMAL");
-  for (const s of sides.values()) {
-    if (!s) continue; const [a, b, p, q] = s; if (max(soup.V[p][o + 1] - soup.V[a][o + 1], soup.V[q][o + 1] - soup.V[b][o + 1]) < 0.01) continue;
-    const A = soup.V[a], B = soup.V[b], L = hypot(B[o] - A[o], B[o + 2] - A[o + 2]) || 1, face = (v) => { const r = soup.V[v].slice(); if (N >= 0) { r[soup.starts[N]] = -(B[o + 2] - A[o + 2]) / L; r[soup.starts[N] + 1] = 0; r[soup.starts[N] + 2] = (B[o] - A[o]) / L; } return soup.V.push(r) - 1; };
-    const [w, x, y, z] = [a, b, p, q].map(face); soup.V[w][o + 1] -= 0.03; soup.V[x][o + 1] -= 0.03; soup.T.push([w, x, z], [w, z, y]);
-  }
+  const mine = [...sides.values()].filter((q) => q && max(soup.V[q[2]][o + 1] - soup.V[q[0]][o + 1], soup.V[q[3]][o + 1] - soup.V[q[1]][o + 1]) >= 0.01);
+  if (walls) walls.push([soup, mine]); else { const g = new Ground(); g.add("raised", soup); wallsDown(soup, mine, g); }
   stats.triangles = raised.length; stats.edge_m = edges.reduce((m, e) => m + hypot(e.b[0] - e.a[0], e.b[2] - e.a[2]), 0);
   return stats;
+}
+//: A face down to the old ground along each side of raised paving, but not where other paving stands as high on its both hands.
+export function wallsDown(soup, sides, ground) {
+  const o = soup.at, N = soup.names.indexOf("NORMAL"); let n = 0;
+  for (const [a, b, p, q] of sides) {
+    const A = soup.V[a], B = soup.V[b], L = hypot(B[o] - A[o], B[o + 2] - A[o + 2]) || 1, nx = -(B[o + 2] - A[o + 2]) / L, nz = (B[o] - A[o]) / L, x = (A[o] + B[o]) / 2, z = (A[o + 2] + B[o + 2]) / 2, y = (soup.V[p][o + 1] + soup.V[q][o + 1]) / 2;
+    if ([1, -1].every((k) => ground.top(x + nx * 0.04 * k, z + nz * 0.04 * k, y - 0.012, y + 0.6))) continue;
+    const face = (v) => { const r = soup.V[v].slice(); if (N >= 0) { r[soup.starts[N]] = nx; r[soup.starts[N] + 1] = 0; r[soup.starts[N] + 2] = nz; } return soup.V.push(r) - 1; };
+    const [w, u, c, d] = [a, b, p, q].map(face); soup.V[w][o + 1] -= 0.03; soup.V[u][o + 1] -= 0.03; soup.T.push([w, u, d], [w, d, c]); n += 1;
+  }
+  return n;
 }
 //: The walk's faces a lawn lies on, taken out: how much (m2).
 export function outOfLawns(soup, ground) {
@@ -287,13 +298,13 @@ export function mendTile(file, { mouths = [], holes = [], inHouse = () => false,
   }
   if (does("lawns")) { stats.lawns_m2 = 0; for (const p of parts) if (plain(p) === "walk") { const a = outOfLawns(p.soup, ground); if (a > 0) { stats.lawns_m2 += a; touched.add(p); } } }
   if (does("paving")) {
-    const edges = backEdges(parts.filter((p) => plain(p) === "walk").map((p) => p.soup), ground); stats.paving_m2 = 0; stats.edge_m = edges.reduce((m, e) => m + hypot(e.b[0] - e.a[0], e.b[2] - e.a[2]), 0);
+    const edges = backEdges(parts.filter((p) => plain(p) === "walk").map((p) => p.soup), ground); const walls = []; stats.paving_m2 = 0; stats.edge_m = edges.reduce((m, e) => m + hypot(e.b[0] - e.a[0], e.b[2] - e.a[2]), 0);
     // (The walk's own white and roughness: a plaza's and a service way's were a shade yellower and duller, module 18.)
     for (const p of parts) if (/^(plaza|neutral_ground|inferred:service)$/.test(plain(p))) { const c = p.soup.names.indexOf("COLOR_0"), m = doc.materials[p.part.material]; if (c < 0) continue;
       const at = p.soup.starts[c], full = data(doc, p.part.attributes.COLOR_0); let n = 0; p.soup.V = p.soup.V.map((r) => { if (r[at] === full && r[at + 1] === full && r[at + 2] === full) return r; const q = r.slice(); q[at] = q[at + 1] = q[at + 2] = full; n += 1; return q; });
       if (n) { stats.whitened = (stats.whitened || 0) + n; touched.add(p); if (m?.pbrMetallicRoughness) m.pbrMetallicRoughness.roughnessFactor = 0.94; } }
-    for (const p of parts) if (PAVED.test(plain(p))) { const s = raise(p.soup, edges, ground, { inHouse, extra: RULES.lift_m }); if (s.triangles) { stats.paving_m2 += s.m2; touched.add(p); } }
-    ground = index();
+    for (const p of parts) if (PAVED.test(plain(p))) { const s = raise(p.soup, edges, ground, { inHouse, extra: RULES.lift_m, walls }); if (s.triangles) { stats.paving_m2 += s.m2; touched.add(p); } }
+    ground = index(); stats.walls = 0; for (const [soup, sides] of walls) stats.walls += wallsDown(soup, sides, ground);
   }
   if (does("fences")) {
     const nets = parts.filter((p) => isNet(p.surface, p.key)); Object.assign(stats, { feet: 0, rails: 0, posts: 0, closed: 0 });
