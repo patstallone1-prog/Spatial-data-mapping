@@ -18,6 +18,8 @@ struct FKerbsideLedge
     /** Room for you on its top, and where; and beyond it, and where the ground is there. */
     bool bOnTop = false, bBeyond = false, bWire = false;
     FVector Top = FVector::ZeroVector, Beyond = FVector::ZeroVector;
+    /** Whose face it is. */
+    TWeakObjectPtr<const AActor> Of;
 };
 
 /** What will be done about it. */
@@ -57,6 +59,8 @@ public:
 
     /** What is within ``ReachCm`` of the walker, on the way it goes or faces. */
     static bool Look(const AKerbsideWalker* Who, float ReachCm, FKerbsideLedge& Out);
+    /** The same from anywhere: feet there, facing ``Ahead``. */
+    static bool LookFrom(const AKerbsideWalker* Who, const FVector& Feet, const FVector2D& Ahead, float ReachCm, FKerbsideLedge& Out);
     /** What is done about it: None where it is too high, or there is nowhere to come down. Pure. */
     static EKerbsideClimb Decide(const FKerbsideLedge& Ledge);
     /** Where you are ``Seconds`` into it. Pure. */

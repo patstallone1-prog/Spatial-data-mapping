@@ -125,6 +125,11 @@ void UKerbsideCrime::Send()
     if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld())) Play->Act(TEXT("bar"), FString::Printf(TEXT("\"n\":%d,\"holds\":[%s]"), Number, *List));
 }
 
+#if !UE_BUILD_SHIPPING
+// "Kerbside.Pick 1": every lock is worked right by itself, for the picture tour, which has no hands (0: yours to do).
+static TAutoConsoleVariable<int32> PickItself(TEXT("Kerbside.Pick"), 0, TEXT("1: a lock's bar is held right by itself (pictures only)"));
+#endif
+
 void UKerbsideCrime::Tick(float Dt)
 {
     Super::Tick(Dt);
@@ -135,7 +140,10 @@ void UKerbsideCrime::Tick(float Dt)
     // Enter: thought better of it.
     if (Last >= 0.f && PC->WasInputKeyJustPressed(EKeys::Enter)) { bSent = true; if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld())) Play->Act(TEXT("bar_off")); return; }
     const float At = LineAt(static_cast<float>(GetWorld()->GetRealTimeSeconds() - StartedAt), LeadS, CrossS);
-    const bool bDown = PC->IsInputKeyDown(EKeys::SpaceBar);
+    bool bDown = PC->IsInputKeyDown(EKeys::SpaceBar);
+#if !UE_BUILD_SHIPPING
+    if (PickItself.GetValueOnGameThread() > 0) bDown = Stripes.ContainsByPredicate([&](const FVector2D& S) { return At >= S.X && At <= S.Y; });
+#endif
     // (Down before the line set off is not held on anything until it does.)
     if (bDown && At > 0.f) Hold(Holds, FMath::Max(Last, 0.f), At, bWasDown && Last > 0.f);
     bWasDown = bDown; Last = At;

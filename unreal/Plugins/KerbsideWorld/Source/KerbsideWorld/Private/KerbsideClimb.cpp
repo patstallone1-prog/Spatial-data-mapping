@@ -44,10 +44,16 @@ TStatId UKerbsideClimb::GetStatId() const { RETURN_QUICK_DECLARE_CYCLE_STAT(UKer
 
 bool UKerbsideClimb::Look(const AKerbsideWalker* Who, float ReachCm, FKerbsideLedge& Out)
 {
-    const UWorld* World = Who ? Who->GetWorld() : nullptr;
-    if (!World) return false;
+    if (!Who) return false;
     const FVector Feet = Who->GetActorLocation() - FVector(0.0, 0.0, Who->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.0);
     const FVector2D Goes(Who->GetVelocity()), Ahead = Goes.Size() > 60.0 ? Goes.GetSafeNormal() : FVector2D(Who->GetActorForwardVector()).GetSafeNormal();
+    return LookFrom(Who, Feet, Ahead, ReachCm, Out);
+}
+
+bool UKerbsideClimb::LookFrom(const AKerbsideWalker* Who, const FVector& Feet, const FVector2D& Ahead, float ReachCm, FKerbsideLedge& Out)
+{
+    const UWorld* World = Who ? Who->GetWorld() : nullptr;
+    if (!World) return false;
     FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideClimb), false, Who);
     // Only what stands still: nobody climbs somebody.
     const auto Sweep = [&](FHitResult& Hit, const FVector& From, const FVector& To, const FCollisionShape& Shape)
@@ -83,7 +89,7 @@ bool UKerbsideClimb::Look(const AKerbsideWalker* Who, float ReachCm, FKerbsideLe
     if (const AActor* Of = Face.GetActor(); Of && Of->ActorHasTag(Leaves)) return false;
 
     Out = FKerbsideLedge();
-    Out.Feet = Feet;
+    Out.Feet = Feet; Out.Of = Face.GetActor();
     Out.Out = FVector2D(Face.ImpactNormal).GetSafeNormal();
     if (const AActor* Of = Face.GetActor()) for (const FName& Tag : Of->Tags) if (const FString Name = Tag.ToString(); Name.StartsWith(TEXT("kerbside.archetype:")) && (Name.Contains(TEXT("chainlink")) || Name.Contains(TEXT("fence_net")))) Out.bWire = true;
     // (The way its face runs, by where it is a hand to either side: a pale's own corner points anywhere.)

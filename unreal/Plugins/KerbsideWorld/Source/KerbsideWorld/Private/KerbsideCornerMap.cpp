@@ -33,6 +33,11 @@ namespace
     const TCHAR* Section = TEXT("Kerbside.CornerMap");
 }
 
+#if !UE_BUILD_SHIPPING
+// "Kerbside.MapSize 2": the map pulled so large, for pictures (0: as it was pulled); not kept.
+static TAutoConsoleVariable<float> PicturedSize(TEXT("Kerbside.MapSize"), 0.f, TEXT("The corner map pulled so large, 1 to 2 (pictures only)"));
+#endif
+
 FKerbsideCornerMap::FKerbsideCornerMap(AKerbsidePlay& In) : Play(In)
 {
     float Kept = 1.f;
@@ -235,6 +240,9 @@ void FKerbsideCornerMap::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas, bool bMap, f
     Largest = FMath::Min(Largest, LargestOn(FVector2D(Canvas->ClipX, Canvas->ClipY), U));
     Standard = FVector2D(WideUnits, HighUnits) * U;
     if (bShown && bPulling) Pull(Hud, Largest);
+#if !UE_BUILD_SHIPPING
+    if (const float Told = PicturedSize.GetValueOnGameThread(); Told >= 1.f) Size = FMath::Min(Told, Grows);
+#endif
     Pulled = bShown ? FMath::Min(Size, Largest) : 1.f;
     const float Low = bBars ? BarsHigh : Rim, MapWide = WideUnits * Pulled, MapHigh = bShown ? HighUnits * Pulled : 0.f, Wide = MapWide + 2.f * Rim, High = (bShown ? MapHigh + Rim : 0.f) + Low;
     // (On whole pixels: its thin lines stay thin.)

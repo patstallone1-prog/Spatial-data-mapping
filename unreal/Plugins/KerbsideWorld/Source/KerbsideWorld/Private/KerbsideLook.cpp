@@ -1,0 +1,120 @@
+// For the picture tour (AKerbsideWalker::TakeTour): the walker brought to something to climb or to a bicycle, and a camera that stands
+// still beside them. Pictures only: none of it is in a shipped build.
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
+#include "KerbsideClimb.h"
+#include "KerbsideLiveCity.h"
+#include "KerbsideWorldActors.h"
+
+#if !UE_BUILD_SHIPPING
+namespace
+{
+    AKerbsideWalker* Me(const UWorld* World)
+    {
+        const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+        return PC ? Cast<AKerbsideWalker>(PC->GetPawn()) : nullptr;
+    }
+    void Face(AKerbsideWalker* Who, const FVector2D& At, float Yaw)
+    {
+        Who->StandAt(At, Yaw, false);
+        if (AController* C = Who->GetController()) C->SetControlRotation(FRotator(-10.f, Yaw, 0.f));
+    }
+    //: Whether what is climbed there is of the kind asked for. (A car is of the live city's, which is one actor; what is built says what it is.)
+    bool IsKind(const FKerbsideLedge& L, const FString& Kind)
+    {
+        const AActor* Of = L.Of.Get();
+        const auto Says = [Of](const TCHAR* Part) { return Of && Of->Tags.ContainsByPredicate([Part](const FName& T) { const FString Name = T.ToString(); return Name.StartsWith(TEXT("kerbside.archetype:")) && Name.Contains(Part); }); };
+        if (Kind == TEXT("car")) return Of && Of->IsA<AKerbsideLiveCity>() && L.Rise > 60.f;
+        if (Kind == TEXT("bin")) return Says(TEXT("_bin"));
+        if (Kind == TEXT("wire")) return L.bWire;
+        if (Kind == TEXT("wall")) return Says(TEXT("barrier.wall")) && L.Rise > 40.f && L.Rise < 140.f;
+        if (Kind == TEXT("fence")) return (Says(TEXT("fence_board")) || Says(TEXT("fence_picket"))) && L.Rise > 120.f;
+        return Says(*Kind);
+    }
+}
+
+static FAutoConsoleCommandWithWorldAndArgs NearFence(TEXT("Kerbside.NearFence"), TEXT("Kerbside.NearFence <fence|wire|wall|bin|car> [m]: stand before the nearest that can be climbed, no nearer than so far, facing it"),
+    FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+    {
+        AKerbsideWalker* Who = Me(World);
+        if (!Who || !Args.Num()) return;
+        const FString Kind = Args[0].ToLower();
+        const FVector Here = Who->GetActorLocation();
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideNearFence), false, Who);
+        // Round about, ring after ring: from every place on the ground there, eight ways, what is a step off.
+        for (double R = FMath::Max(1.5, Args.Num() > 1 ? FCString::Atod(*Args[1]) * 100.0 : 150.0); R < 14000.0; R += 150.0)
+        {
+            const int32 Many = FMath::Max(6, FMath::CeilToInt32(UE_DOUBLE_TWO_PI * R / 200.0));
+            for (int32 I = 0; I < Many; ++I)
+            {
+                const double A = I * UE_DOUBLE_TWO_PI / Many; const FVector2D P(Here.X + FMath::Cos(A) * R, Here.Y + FMath::Sin(A) * R); float Z = 0.f;
+                if (!AKerbsideLiveCity::FindGround(World, FVector(P, Here.Z + 600.0), 1600.f, Z)) continue;
+                for (int32 W = 0; W < 8; ++W)
+                {
+                    const FVector2D Way = FVector2D(1.0, 0.0).GetRotated(W * 45.0); FHitResult Hit;
+                    const FVector From(P, Z + 34.0);
+                    if (!World->LineTraceSingleByChannel(Hit, From, From + FVector(Way, 0.0) * 160.0, ECC_Pawn, Params) || Hit.bStartPenetrating || FMath::Abs(Hit.ImpactNormal.Z) > .5) continue;
+                    // Stood square before it, half a metre and a bit from its face.
+                    const FVector2D Out = FVector2D(Hit.ImpactNormal).GetSafeNormal(), At = FVector2D(Hit.ImpactPoint) + Out * 62.0; float Floor = 0.f;
+                    if (!AKerbsideLiveCity::FindGround(World, FVector(At, Z + 60.0), 160.f, Floor) || World->OverlapBlockingTestByChannel(FVector(At, Floor + 98.0), FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(26.f, 86.f), Params)) continue;
+                    FKerbsideLedge L;
+                    if (!UKerbsideClimb::LookFrom(Who, FVector(At, Floor), -Out, 78.f, L) || !IsKind(L, Kind) || UKerbsideClimb::Decide(L) == EKerbsideClimb::None) continue;
+                    UE_LOG(LogTemp, Display, TEXT("Kerbside near %s: %.0f cm high, %.0f thick, %.0f m off, stood at %.0f, %.0f, yaw %.1f"), *Kind, L.Rise, L.Thick, R / 100.0, At.X, At.Y, FMath::RadiansToDegrees(FMath::Atan2(-Out.Y, -Out.X)));
+                    Face(Who, At, static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(-Out.Y, -Out.X))));
+                    return;
+                }
+            }
+        }
+        UE_LOG(LogTemp, Warning, TEXT("Kerbside near %s: none to climb within 140 m"), *Kind);
+    }));
+
+static FAutoConsoleCommandWithWorldAndArgs NearBike(TEXT("Kerbside.NearBike"), TEXT("Stand beside the nearest bicycle that is parked, facing it"),
+    FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>&, UWorld* World)
+    {
+        AKerbsideWalker* Who = Me(World);
+        const TActorIterator<AKerbsideLiveCity> City(World);
+        AKerbsideLiveCity::FTaken Found;
+        if (!Who || !City || !City->NearestBike(Who->GetActorLocation(), 9000.f, Found)) { UE_LOG(LogTemp, Warning, TEXT("Kerbside near a bicycle: none")); return; }
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideNearBike), false, Who);
+        for (const float Round : { 90.f, -90.f, 60.f, -60.f, 120.f, -120.f, 0.f, 180.f })
+        {
+            const FVector2D Way(FRotator(0.f, Found.Yaw + Round, 0.f).Vector()), At = FVector2D(Found.At) + Way * 115.0;
+            if (World->OverlapBlockingTestByChannel(FVector(At, Found.At.Z + 100.0), FQuat::Identity, ECC_Pawn, FCollisionShape::MakeCapsule(26.f, 86.f), Params)) continue;
+            UE_LOG(LogTemp, Display, TEXT("Kerbside near bicycle %s at %s"), *Found.Id, *Found.At.ToCompactString());
+            Face(Who, At, static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(-Way.Y, -Way.X))));
+            return;
+        }
+    }));
+
+static FAutoConsoleCommandWithWorldAndArgs Still(TEXT("Kerbside.Still"), TEXT("Kerbside.Still <degrees round from ahead> <cm away> <cm above your middle> [how wide it sees]: seen from there, and it stays there while you go on; nothing: as the game shows you"),
+    FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+    {
+        static TWeakObjectPtr<ACameraActor> Eye;
+        AKerbsideWalker* Who = Me(World);
+        APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+        if (!Who) return;
+        if (Eye.IsValid()) Eye->Destroy();
+        if (Args.Num() < 3) { PC->SetViewTarget(Who); return; }
+        // (On the side where there is more room, and before whatever is in the way.)
+        const float Round = FCString::Atof(*Args[0]), Off = FCString::Atof(*Args[1]), Up = FCString::Atof(*Args[2]), Yaw = Who->GetActorRotation().Yaw;
+        const FVector Mid = Who->GetActorLocation() + FRotator(0.f, Yaw, 0.f).Vector() * 45.0 + FVector(0.0, 0.0, 40.0);
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideStill), false, Who);
+        FVector Best = Mid; double Most = -1.0;
+        for (const float Side : { 1.f, -1.f })
+        {
+            const FVector To = Mid + FRotator(0.f, Yaw + Round * Side, 0.f).Vector() * Off + FVector(0.0, 0.0, Up - 40.0);
+            FHitResult Hit; const bool bHit = World->SweepSingleByChannel(Hit, Mid, To, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(12.f), Params);
+            const double Free = bHit ? Hit.Distance : FVector::Dist(Mid, To);
+            if (Free > Most + 20.0) { Most = Free; Best = bHit ? Hit.Location : To; }
+        }
+        Eye = World->SpawnActor<ACameraActor>(Best, (Mid - Best).Rotation());
+        if (!Eye.IsValid()) return;
+        Eye->GetCameraComponent()->bConstrainAspectRatio = false;
+        Eye->GetCameraComponent()->SetFieldOfView(Args.Num() > 3 ? FMath::Clamp(FCString::Atof(*Args[3]), 20.f, 100.f) : 60.f);
+        PC->SetViewTarget(Eye.Get());
+    }));
+#endif
