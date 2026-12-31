@@ -69,7 +69,7 @@ export class Solids {
 //: The steepest that is walked on (45 degrees), and how a walker gets from one spot to the next.
 const WALKABLE = Math.SQRT1_2 - 1e-3;
 export class Walk {
-  constructor(solids, skip = null) { this.s = solids; this.skip = skip; this.nx = round((solids.x1 - solids.x0) / D); this.nz = round((solids.z1 - solids.z0) / D); this.feet = new Float32Array(this.nx * this.nz).fill(NaN); this.stops = []; this.far = new Uint16Array(this.nx * this.nz); }
+  constructor(solids, skip = null, ground = 0, walkOn = isGround) { this.walkOn = walkOn; this.s = solids; this.skip = skip; this.ground = ground; this.nx = round((solids.x1 - solids.x0) / D); this.nz = round((solids.z1 - solids.z0) / D); this.feet = new Float32Array(this.nx * this.nz).fill(NaN); this.stops = []; this.jump = []; this.far = new Uint16Array(this.nx * this.nz); }
   x(i) { return this.s.x0 + (i + 0.5) * D; } z(j) { return this.s.z0 + (j + 0.5) * D; }
   //: Standing at (i, j) coming from feet at ``from``: the feet there, or null and this.why {kind, t, rise}.
   to(i, j, from, skip = this.skip) {
@@ -84,6 +84,26 @@ export class Walk {
     if (s.up[t] < WALKABLE && y > from + 0.005) { this.why = { kind: "steep", t, over: y - from }; return null; }
     return y;
   }
+  //: Off a ledge: the edge one comes from is no wall behind one's back. How many spots on one stands clear of it again (this.at: the feet there), or 0.
+  down(i, j, di, dj, from) {
+    for (let n = 2; n <= 5; n += 1) { const a = i + di * n, b = j + dj * n; if (a < 0 || b < 0 || a >= this.nx || b >= this.nz) return 0; const x = this.x(a), z = this.z(b), f = this.s.floor(x, z, from + 0.02, this.skip), y = f.y;
+      if (y < from - FALL_M || this.s.up[f.t] < WALKABLE) return 0; if (y > from - BODY.step) { if (n > 2) return 0; continue; }
+      if (this.s.body(this.x(i + di), this.z(j + dj), from, this.skip) >= 0) return 0; if (this.s.body(x, z, y, this.skip) < 0) { this.at = y; return n; } }
+    return 0;
+  }
+  //: Up a ledge of ground too high for a kerb's step (``ground``: how high, m; UKerbsideMovement::GroundStepCm): only ground, and only onto ground to stand on.
+  ledge(i, j, di, dj, from) {
+    if (!this.ground || this.why.t < 0 || !this.walkOn(this.s.name(this.why.t))) return false;
+    for (let n = 1; n <= 5; n += 1) { const a = i + di * n, b = j + dj * n; if (a < 0 || b < 0 || a >= this.nx || b >= this.nz) return false; const x = this.x(a), z = this.z(b), f = this.s.floor(x, z, from + this.ground, this.skip), y = f.y;
+      if (y <= from + 0.02 || !this.walkOn(this.s.name(f.t)) || this.s.up[f.t] < WALKABLE) continue; if (this.s.body(x, z, y, this.skip) >= 0) continue; const q = a * this.nz + b; if (Number.isNaN(this.feet[q])) this.jump.push([q, y]); return true; }
+    return false;
+  }
+  //: A kerb's own slanting face, no higher than a step: up onto what lies behind it.
+  over(i, j, di, dj, from) {
+    if (this.why.kind !== "steep") return false;
+    for (let n = 2; n <= 4; n += 1) { const a = i + di * n, b = j + dj * n; if (a < 0 || b < 0 || a >= this.nx || b >= this.nz) return false; const was = this.why, y = this.to(a, b, from); this.why = was; if (y !== null && this.s.up[this.s.floor(this.x(a), this.z(b), from + BODY.step + 0.01, this.skip).t] >= WALKABLE) { const q = a * this.nz + b; if (Number.isNaN(this.feet[q])) this.jump.push([q, y]); return true; } }
+    return false;
+  }
   //: Everywhere a walker gets to from the streets' ground.
   flood(starts, note = true) {
     const { nx, nz, feet } = this; let queue = [], way = 0;
@@ -92,7 +112,7 @@ export class Walk {
       for (const c of queue) { const i = floor(c / nz), j = c - i * nz, from = feet[c];
         for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = i + di, b = j + dj, k = a * nz + b; if (a < 0 || b < 0 || a >= nx || b >= nz) continue;
           if (!Number.isNaN(feet[k])) continue;
-          const y = this.to(a, b, from); if (y === null) { if (note) this.stops.push(c, k, this.why.kind === "body" ? 0 : this.why.kind === "step" ? 1 : this.why.kind === "steep" ? 2 : 3, this.why.t, this.why.over || 0); continue; }
+          const y = this.to(a, b, from); if (y === null) { const n = this.down(i, j, di, dj, from); if (n) { const q = (i + di * n) * nz + j + dj * n; if (Number.isNaN(feet[q])) { feet[q] = this.at; this.far[q] = way; next.push(q); } continue; } if (this.over(i, j, di, dj, from) || this.ledge(i, j, di, dj, from)) { for (const [q, h] of this.jump.splice(0)) { feet[q] = h; this.far[q] = way; next.push(q); } continue; } if (note) this.stops.push(c, k, this.why.kind === "body" ? 0 : this.why.kind === "step" ? 1 : this.why.kind === "steep" ? 2 : 3, this.why.t, this.why.over || 0); continue; }
           feet[k] = y; this.far[k] = way; next.push(k); } }
       queue = next; }
   }
