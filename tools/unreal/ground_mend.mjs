@@ -270,6 +270,8 @@ export function housesFrom(file, box) {
   return (x, z) => (cells.get(floor(x / C) * 1048576 + floor(z / C)) || []).some((r) => { let q = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > z) !== (r[j][1] > z) && x < (r[j][0] - r[i][0]) * (z - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) q = !q; return q; });
 }
 const FLAT = /^(?!.*(fence|_post|_rail|gate_frame|sign|tree(?!_pit)|foliage|building|house|storefront|furniture))(terrain|tile|perimeter|park|yard|front_walk|service_yard|inferred:|plaza|walk|road|kerb|curb|parking|driveway|court|neutral_ground|median|island|beach|sand|tree_pit|public_stairs|footprint|waterworks:gutter|gutter|hero:lawn|lawn)/;
+//: What a colour's full 1 is written as in an accessor.
+const data = (doc, i) => { const a = doc.accessors[i]; return a.componentType === 5126 ? 1 : a.componentType === 5123 ? 65535 : 255; };
 export function mendTile(file, { mouths = [], holes = [], inHouse = () => false, only = null } = {}) {
   const { doc } = file, does = (k) => !only || only.has(k), stats = {}, parts = [];
   for (const node of doc.nodes) if (node.mesh !== undefined) for (const part of doc.meshes[node.mesh].primitives) { if (part.indices === undefined) continue; const surface = String(node.extras?.surface || ""), key = String(node.extras?.material_key || ""); if (FLAT.test(surface) || /^(fence:|park:garden_fence)/.test(surface)) parts.push({ surface, key, node, part, soup: soupOf(file, part), was: 0 }); }
@@ -286,6 +288,10 @@ export function mendTile(file, { mouths = [], holes = [], inHouse = () => false,
   if (does("lawns")) { stats.lawns_m2 = 0; for (const p of parts) if (plain(p) === "walk") { const a = outOfLawns(p.soup, ground); if (a > 0) { stats.lawns_m2 += a; touched.add(p); } } }
   if (does("paving")) {
     const edges = backEdges(parts.filter((p) => plain(p) === "walk").map((p) => p.soup), ground); stats.paving_m2 = 0; stats.edge_m = edges.reduce((m, e) => m + hypot(e.b[0] - e.a[0], e.b[2] - e.a[2]), 0);
+    // (The walk's own white and roughness: a plaza's and a service way's were a shade yellower and duller, module 18.)
+    for (const p of parts) if (/^(plaza|neutral_ground|inferred:service)$/.test(plain(p))) { const c = p.soup.names.indexOf("COLOR_0"), m = doc.materials[p.part.material]; if (c < 0) continue;
+      const at = p.soup.starts[c], full = data(doc, p.part.attributes.COLOR_0); let n = 0; p.soup.V = p.soup.V.map((r) => { if (r[at] === full && r[at + 1] === full && r[at + 2] === full) return r; const q = r.slice(); q[at] = q[at + 1] = q[at + 2] = full; n += 1; return q; });
+      if (n) { stats.whitened = (stats.whitened || 0) + n; touched.add(p); if (m?.pbrMetallicRoughness) m.pbrMetallicRoughness.roughnessFactor = 0.94; } }
     for (const p of parts) if (PAVED.test(plain(p))) { const s = raise(p.soup, edges, ground, { inHouse, extra: RULES.lift_m }); if (s.triangles) { stats.paving_m2 += s.m2; touched.add(p); } }
     ground = index();
   }
