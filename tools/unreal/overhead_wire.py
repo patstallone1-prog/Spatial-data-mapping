@@ -30,7 +30,9 @@ try:
 except ImportError:  # (tests import the plain parts)
     unreal = None
 
-#: The wires' surfaces, by the page's names and the models'. (The chain link's own are surfaces_setup.WIRE_SURFACE.)
+#: The wires' surfaces, by the page's names and the models'. (The chain link's own are surfaces_setup.WIRE_SURFACE.) The page gives the
+#: same name to the black steel frames where two streets' wires cross (module 21, part "crossing_frame": bars of 7 by 9 cm): those are
+#: solid things and stay as they are. Only the shape tells them apart (``is_wire``).
 OVERHEAD = re.compile(r"^furniture[:_](overhead|trolley)_wire")
 MATERIAL = "M_KerbsideOverhead"
 #: cm: from a tube's middle to its corners as exported (export_tiles.mjs WIRE_M / 2); half a wire's width as drawn (the mean of the
@@ -190,6 +192,11 @@ def master():
     return mat
 
 
+def is_wire(mesh) -> bool:
+    """Every triangle of it a side of a three-sided tube, HELD from its middle to a corner. Only looks."""
+    return unreal.KerbsideMeshCuts.wire_spokes(mesh, HELD, WIDEST, False)[0] > 0
+
+
 def dress(mesh) -> int:
     """One wire model made ready for the material (not saved): how many triangles. An import calls it, and the refresh."""
     if not unreal.KerbsideWorldLibrary.configure_surface_nanite(mesh, False, 0, False, False):
@@ -224,6 +231,22 @@ def only_wires(look: str) -> list[str]:
     return other
 
 
+#: A crossing frame's own colour (0x141617), as its look's Tint: what is neither this nor a wire is not known, and nothing is written.
+FRAME = (0.0070, 0.0080, 0.0086)
+
+
+def sorted_out(rows: list[tuple[str, bool, str, tuple]]) -> tuple[list[str], list[str]]:
+    """(the looks that are to be the wires', what stands against writing at all). ``rows``: (model, is it a wire, a look it wears, that look's
+    colour), every one of them, before the first is written: all or nothing."""
+    looks, against = sorted({look for _, wire, look, _ in rows if wire}), []
+    for model, wire, look, tint in rows:
+        if not wire and look in looks:
+            against.append(f"{model} is no wire and wears a wire's look, {look}")
+        elif not wire and max(abs(a - b) for a, b in zip(tint, FRAME, strict=True)) > 0.002:
+            against.append(f"{model} is neither a wire nor a crossing frame (its colour is {tint})")
+    return looks, against
+
+
 def refresh() -> dict:
     """All of it for a project that has its wires, then the check. Run again, it does only what is not done."""
     folder = os.environ.get("KERBSIDE_KEEP")
@@ -231,21 +254,28 @@ def refresh() -> dict:
         raise RuntimeError("KERBSIDE_KEEP: the folder where each file goes as it was, which is the way back")
     import surfaces_setup as surfaces
     mel, lib = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary
-    wires, looks = _wires(), {}
-    if not wires:
+    models, worn_by, rows = _wires(), {}, []
+    if not models:
         raise RuntimeError("no wires were found")
-    for a in wires:
+    shape = {str(a.package_name): is_wire(a.get_asset()) for a in models}
+    for a in models:
         for slot in a.get_asset().static_materials:
             worn = slot.material_interface
             if not isinstance(worn, unreal.MaterialInstanceConstant) or not worn.get_path_name().startswith(f"{surfaces.FOLDER}/Looks/"):
                 raise RuntimeError(f"{a.package_name} wears {worn and worn.get_path_name()}, not a shared look")
-            looks[worn.get_path_name().split(".")[0]] = worn
-    for path in looks:
-        if other := only_wires(path):
-            raise RuntimeError(f"{path} is worn by more than wires: {other[:5]}")
+            path, tint = worn.get_path_name().split(".")[0], surfaces._values(worn, "vector_parameter_values").get("Tint")
+            worn_by[path] = worn
+            rows.append((str(a.package_name), shape[str(a.package_name)], path, (tint.r, tint.g, tint.b) if tint else (1.0, 1.0, 1.0)))
+    mine, against = sorted_out(rows)
+    against += [f"{path} is worn by more than wires: {other[:5]}" for path in mine if (other := only_wires(path))]
+    wires, frames = ([a for a in models if shape[str(a.package_name)] is wire] for wire in (True, False))
+    unreal.log_warning(f"KERBSIDE WIRES {len(models)} models: {len(wires)} wires, {len(frames)} crossing frames; the wires' looks {mine}; against it {len(against)}")
+    if against or not wires:
+        raise RuntimeError(f"nothing was written: {against[:6]}")
+    looks = {path: worn_by[path] for path in mine}
     content = Path(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()))
-    kept = keep([_file(str(a.package_name)) for a in wires] + [_file(p) for p in looks], content, Path(folder))
-    made, done = master(), {"wires": len(wires), "looks": len(looks), "kept": kept, "models": 0, "triangles": 0}
+    kept = keep([_file(str(a.package_name)) for a in models] + [_file(p) for p in worn_by], content, Path(folder))
+    made, done = master(), {"wires": len(wires), "frames": len(frames), "looks": len(looks), "kept": kept, "models": 0, "triangles": 0}
     for a in wires:
         mesh = a.get_asset()
         if not wrong(mesh, own=False):
@@ -261,10 +291,14 @@ def refresh() -> dict:
             if not lib.save_loaded_asset(look, only_if_is_dirty=False):
                 raise RuntimeError(f"{path} was not saved")
     faults = {str(a.package_name): said for a in wires if (said := wrong(a.get_asset()))}
-    stale = [p for p in [*(str(a.package_name) for a in wires), *looks] if not _file(p).exists()]
-    if faults or stale:
-        raise RuntimeError(f"the check: {len(faults)} models wrong, {len(stale)} files missing: {[*faults.items()][:5]} {stale[:5]}")
-    return {**done, "checked": len(wires), "material": lib.get_metadata_tag(made, TAG)}
+    # (The frames, and what they wear: byte for byte as they were kept.)
+    known = json.loads((Path(folder) / "kept.json").read_text())
+    for package in [*(str(a.package_name) for a in frames), *(p for p in worn_by if p not in looks)]:
+        if sha(_file(package)) != known[str(_file(package).relative_to(content))]:
+            faults[package] = "it is no wire, and it was changed"
+    if faults:
+        raise RuntimeError(f"the check: {len(faults)} of {len(models)} models wrong: {[*faults.items()][:5]}")
+    return {**done, "checked": len(models), "material": lib.get_metadata_tag(made, TAG)}
 
 
 def wrong(mesh, own: bool = True) -> str | None:

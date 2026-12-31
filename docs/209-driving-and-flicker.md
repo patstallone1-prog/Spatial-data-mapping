@@ -36,7 +36,7 @@ with, so with W and D held the car settles near 17 km/h and gets round a corner.
 2. **Thin lines (2).** The smoothing (TSR) can hold a line that is hit in one frame and missed in the next. It counts that in time: at 60
    frames a second a wire flickering in 6 frames of 10 is held to 67 %, at 30 to 10 %, at 25 to 0. Counted in frames it is 67 % at any.
 3. **Wires' shadows (4).** Thinner than the shadow map can hold. None now, as on the page.
-4. **Wires thinner than a pixel (content).** All 99 wire models were Nanite's to draw. It may leave out what is less than a pixel off, and
+4. **Wires thinner than a pixel (content).** All of the wires' models were Nanite's to draw. It may leave out what is less than a pixel off, and
    past 12 m that is a whole wire of 2.6 cm. And whatever is solid is in a pixel or not: a wire of a third of a pixel is a row of dots in every single
    frame, in Nanite or out of it. See below.
 5. **To try (8).** TSR's own look for thin things by depth. It may smear leaves: off until seen.
@@ -70,6 +70,10 @@ covers 4 % of a pixel there. An import does all this by itself (`Surfaces.dress`
     KERBSIDE_REFRESH=overhead KERBSIDE_KEEP=<folder>     refresh_looks.py, in the editor; ends with the check of all of them; then a cook
     python3 tools/unreal/overhead_wire.py --back <folder> --content <project>/Content     the way back, editor shut; then a cook
 
-It writes the wires' models, the four looks they wear and the new material: no map, no actor. It stops before it writes anything if something other than a wire wears one of those looks.
+It writes the wires' models, the looks they wear and the new material: no map, no actor.
+
+**Two things have the wires' name.** The black steel frames where two streets' wires cross (page module 21, bars of 7 by 9 cm) are `furniture:trolley_wire`
+too. They are solid, wear a look of their own and stay as they are, in Nanite. The step tells them by their shape, goes over every model before it writes the first, and
+writes nothing if one is neither, or if anything but a wire wears a wire's look.
 
 `Kerbside.Burst <name> [frames] [seconds from now]` takes frames in a row for measuring.

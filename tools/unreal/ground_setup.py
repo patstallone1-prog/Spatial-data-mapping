@@ -1095,6 +1095,8 @@ class Ground:
         slots = mesh.get_editor_property("static_materials")
         if any(surfaces_setup.see_through(slot.get_editor_property("material_interface"), s) for slot, s in zip(slots, surfaces, strict=True)):
             decision = False      # (glass: Nanite draws nothing see-through)
+        if any(OVERHEAD.match(s) for s in surfaces) and not overhead_wire.is_wire(mesh):
+            decision = None       # (a steel frame where wires cross: solid, and not thin)
         if decision is None:
             self.counts["nanite_as_imported"] += 1
             return
