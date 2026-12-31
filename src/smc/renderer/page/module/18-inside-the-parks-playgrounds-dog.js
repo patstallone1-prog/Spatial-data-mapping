@@ -729,7 +729,7 @@ const PROPERTY_FENCE_STYLE = {
 };
 //: The property fences that take a look of their own (fence-looks.mjs): chain link and iron keep theirs.
 const PROPERTY_FENCE_LOOKS = new Set(["board", "wall", "hedge"]);
-async function buildPropertyFences() {
+async function buildPropertyFences(ground = {}) {
   const b = DATA.bbox;
   if (!b) return null;
   const box = BUILD_WINDOW?.box || [b.west, b.south, b.east, b.north];
@@ -738,9 +738,18 @@ async function buildPropertyFences() {
   if (!response.ok) throw Error("property fences HTTP " + response.status);
   const data = await response.json();
   const stats = { properties: 0, fence_m: 0, gates: 0, gates_recorded: 0, gates_inferred: 0, by_kind: {}, skipped_m: 0 };
-  // The fences others draw: a court's surround, a playground's, a garden's.
+  // (The schools' and nurseries' yards, for the courts in them: module 17 courtInFencedYard.)
+  if (typeof FENCED_YARDS !== "undefined") {
+    FENCED_YARDS.length = 0;
+    for (const prop of data.properties) if (prop.verdict === "fenced" && (prop.kind === "school" || prop.kind === "nursery")) {
+      const ring = prop.ring.map(([lon, lat]) => { const [x, y] = xy(lon, lat); return [x, -y]; });
+      if (ring.some(([x, z]) => insideBBoxPage(x, z))) FENCED_YARDS.push(ring);
+    }
+  }
+  // The fences others draw: a court's surround, a playground's, a garden's. (A court's was asked of the courts' pads, which
+  // are laid later: a property's fence ran beside a court's own, a step apart, with a gate in only one of them.)
   const drawn = [];
-  for (const pad of COURT_PADS) drawn.push(pad.local);
+  if (typeof planCourtGates === "function") drawn.push(...planCourtGates(ground).lines);
   for (const area of PARK_EVIDENCE?.areas || []) if (area.kind === "playground" || area.kind === "garden" || area.fence) drawn.push(pageRing(area.p));
   const drawnGrid = new Map(), cell = (x, z) => Math.floor(x / 12) + ":" + Math.floor(z / 12);
   for (const ring of drawn) for (let i = 0; i + 1 < ring.length; i += 1) {
@@ -816,13 +825,10 @@ async function buildPropertyFences() {
   const cut = [];
   let k = 0;
   stats.connectors = 0; stats.openings = 0; stats.corners_open = 0;
-  // (The schools' and nurseries' yards, for the courts in them: module 17 courtInFencedYard.)
-  if (typeof FENCED_YARDS !== "undefined") FENCED_YARDS.length = 0;
   for (const prop of data.properties) {
     if (((k += 1) & 7) === 0) await new Promise((r) => setTimeout(r));
     const ring = prop.ring.map(toPage);
     if (!ring.some(([x, z]) => insideBBoxPage(x, z))) continue;
-    if (prop.verdict === "fenced" && (prop.kind === "school" || prop.kind === "nursery") && typeof FENCED_YARDS !== "undefined") FENCED_YARDS.push(ring);
     // What carries fence: the line itself where the property is fenced, and the recorded lines.
     // A yard's chain link stops at its building's front (a school's up to FENCE_FRONT.school_wall_m
     // back from the line, another yard's FENCE_FRONT.wall_m) and turns in to the building.
@@ -882,8 +888,8 @@ async function buildPropertyFences() {
     // Laid as planned, whole: its ends are where the walk found them (a wall, a road, a way in,
     // the building's corner), not carried on to something else afterwards (closeFenceEnds).
     sink.planned = true;
-    for (const panel of panels) for (let j = 0; j + 1 < panel.length; j += 1) {
-      const [ax, az] = panel[j], [bx, bz] = panel[j + 1];
+    // (But never across a gate, whoever's it is: the property's own are cut out already.)
+    for (const panel of panels) for (let j = 0; j + 1 < panel.length; j += 1) for (const [ax, az, bx, bz] of pastFenceGates(...panel[j].slice(0, 2), ...panel[j + 1].slice(0, 2))) {
       const span = Math.hypot(bx - ax, bz - az);
       if (span < 0.05) continue;
       groundedFencePanel(sink, ax, az, bx, bz, YARD_Y, run.h, tile, tileV);
@@ -1362,7 +1368,8 @@ const groundReady = (async () => {
   // (Every garage door is hung by now: nothing is planted or fenced right before one.)
   noteGarageAprons(DATA.ways);
   window.kerbsideFenceGates = noteParkAreaGates(PARK_EVIDENCE?.areas || []);
-  window.kerbsidePropertyFences = await buildPropertyFences().catch((error) => { console.warn("kerbside: property fences", error); return null; });
+  window.kerbsidePropertyFences = await buildPropertyFences(ground).catch((error) => { console.warn("kerbside: property fences", error); return null; });
+  planCourtGates(ground);   // (the courts' gates before the mapped fences too, where the property lines did not arrive)
   await runStepsSliced(buildFencesSteps(ground));
 
   // ---- tree pits ----
