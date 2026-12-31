@@ -5,7 +5,7 @@
 #include "KerbsideSmall.generated.h"
 
 /**
- * A test that needs one corner of the city loads one corner: ``-KerbsideSmall=<metres>`` (docs/202-small-tests.md).
+ * A test that needs one corner of the city loads one corner: ``-KerbsideSmall=<metres>`` (docs/203-loading.md).
  *
  * Squares are read only so far from wherever the player is (a tour's stop), rooms by the same share of their own ring; nothing
  * is made ready ahead; the far stand-ins are never read and the far city is taken out; people have bodies no further off than
