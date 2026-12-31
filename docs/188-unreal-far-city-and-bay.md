@@ -22,3 +22,11 @@ Three faults hid the water:
 The ocean's shape is laid about its zone's place *as saved the last time*, so `SpreadBay` lays it twice, after `DrawIn`, and compares what came out with the bay. The chop's largest wave is 9 cm: at 22 cm it broke over Fort Mason's pier.
 
 `bay_setup.py` lays the ocean anew in a finished map. The far stand-ins (HLOD) of the shore tiles are built again after `seabed_setup.py`.
+
+## Room for new squares
+
+A square added to the finished city stood in the far city's land, roads and houses, and behind the wall at the end of the map.
+`far_open.mjs` cuts the squares out of the pieces that stand, without asking the page again, and writes only those that change;
+`open_squares.py` lays them (by their whole names: `far_plain_500_0_1` is also the start of `_0_12`) and moves the wall, the
+paint's textures and the wet film (`widen_city.py`), in one start of the editor, right before the import. For the three squares
+by Moscone (-5:-3, -5:-2, -4:-3): nine pieces of 267 change, one goes.

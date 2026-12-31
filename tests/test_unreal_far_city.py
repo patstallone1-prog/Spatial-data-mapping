@@ -37,3 +37,12 @@ def test_a_far_houses_paint_is_brought_back_from_being_made_linear_twice():
         taken = wanted / 12.92 if wanted <= 0.04045 else ((wanted + 0.055) / 1.055) ** 2.4
         back = 12.92 * taken if taken <= 0.0031308 else 1.055 * taken ** (1 / 2.4) - 0.055
         assert abs(back - wanted) < 1e-6
+
+
+def test_listed_pieces_are_taken_by_their_whole_names():
+    far = far_city_setup
+    names = far.listed({"pieces": [{"file": "far_plain_500_0_1.glb"}], "gone": ["far_house_500_m3_m2"]})
+    assert names == {"far_plain_500_0_1", "far_house_500_m3_m2"}
+    at = {n: far.is_of(f"{far.LABEL} - {n}", "listed", names) for n in ("far_plain_500_0_1", "far_plain_500_0_12", "far_house_500_m3_m2", "far_house_500_m3_m20")}
+    assert at == {"far_plain_500_0_1": True, "far_plain_500_0_12": False, "far_house_500_m3_m2": True, "far_house_500_m3_m20": False}
+    assert far.is_of(f"{far.LABEL} - far_house_500_0_0", "far_house", None) and far.is_of(f"{far.LABEL} - far_sea", "", None) and not far.is_of("Kerbside bay", "", None)
