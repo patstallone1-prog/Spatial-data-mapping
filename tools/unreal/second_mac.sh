@@ -25,9 +25,9 @@ cp -Rpc "$C" "$WAS" || { say "no clone of the content"; rm -rf "$WAS"; exit 1; }
 # Unreal, kept awake, and ended before the Mac runs out of memory: the one started here and no other (memory_guard.sh's rule).
 unreal() {
   # (Its caches and settings in <root>: another Unreal of the owner's shares the usual places, and the cache's own service, Zen,
-  # is one for all of them. So no Zen here, plain files, and a home of its own.)
+  # is one for all of them. So no Zen here, plain files, a home of its own, and no trace service: it writes to ~/UnrealEngine.)
   mkdir -p "$ROOT/ddc" "$ROOT/home"
-  CFFIXED_USER_HOME="$ROOT/home" "$CMD" "$P/Kerbside.uproject" -run=pythonscript "$@" -ddc=InstalledNoZenLocalFallback "-LocalDataCachePath=$ROOT/ddc" & local u=$! bad=0 swap free
+  CFFIXED_USER_HOME="$ROOT/home" "$CMD" "$P/Kerbside.uproject" -run=pythonscript "$@" -notraceserver -ddc=InstalledNoZenLocalFallback "-LocalDataCachePath=$ROOT/ddc" & local u=$! bad=0 swap free
   caffeinate -ims -w $u & 
   while kill -0 $u 2> /dev/null; do
     sleep "${KERBSIDE_LOOK_S:-5}"
