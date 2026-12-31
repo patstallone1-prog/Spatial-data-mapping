@@ -75,7 +75,11 @@ the finer one never comes, and the map was made anew without end. One thing swit
 | `r.AOGlobalDistanceField.RecacheClipmapsWithPendingStreaming=0` | 36 | 38 |
 
 The last is the setting now. The map still follows the eye and everything that moves or arrives; it only does not wait for finer versions. Pictures before
-and after show no difference in the light. (There the map had been made with the old setting first: a start with the new one is still to be looked at.)
+and after show no difference in the light, but both were taken at the lowest step of `KerbsideFramePace` (step 5: 42 % of the picture's pixels, light 1), and
+the map had been made with the old setting first. A start with the new one, at step 2, is still to be looked at.
+
+The figures compare like with like: the step was 5 all through, at both places. It had fallen there from 2 within half a minute BECAUSE of this fault, so
+the fault also cost the fine bounced light (from step 4 on the coarse one) and more than half of the pixels wherever it stood.
 "The graphics 61 to 70 ms" of the tour line was mostly waiting, not work: believe `gpu` in the lines of single frames.
 
 ## Tests of one corner load one corner (Unreal)
