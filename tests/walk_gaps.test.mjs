@@ -19,3 +19,7 @@ test("a piece lying on the walk has its rim on it; the walk's own outer edge and
   const ground = soup([[-3, 0, -3], [-3, 0, 3], [3, 0, 3], [3, 0, -3]]), piece = soup([[-1, 0.07, -1], [-1, 0.07, 1], [1, 0.07, 1], [1, 0.07, -1]]), all = [ground, piece]; assert.ok(m(gapsOf(all)) > 7); assert.ok(closeGaps(all).rims >= 4); assert.equal(m(gapsOf(all)), 0); assert.ok(piece.V.every((p) => p[1] < 0.01));
   const steps = [soup([[0, 0, 0], [2, 0, 0], [2, 0, -1], [0, 0, -1]]), soup([[0, 0.15, 0], [0, 0.15, 1], [2, 0.15, 1], [2, 0.15, 0]])], was = JSON.stringify(steps.map((s) => s.V)); closeGaps(steps); assert.equal(JSON.stringify(steps.map((s) => s.V)), was);
 });
+test("nothing moves on the line of a square", () => {
+  const near = soup([[0, 0, 0], [2, 0, 0], [2, 0, -1], [0, 0, -1]], [[2, 0, 0], [4, 0, 0], [4, 0, -1], [2, 0, -1]]), far = soup([[0, 0.03, 0], [0, 0.03, 1], [1, 0.03, 1], [1, 0.03, 0]], [[1, 0.03, 0], [1, 0.03, 1], [4, 0.03, 1], [4, 0.03, 0]]), at4 = (s) => s.V.filter((p) => p[0] === 4 || p[0] === 0).map((p) => p.join()).sort().join("|"), was = [near, far].map(at4);
+  const r = closeGaps([near, far], [0, -50, 4, 50]); assert.deepEqual([near, far].map((s) => at4({ V: s.V.filter((_, i) => i < 8) })), was.map((_, i) => was[i])); assert.ok(r.closed_m >= 4); assert.equal(m(gapsOf([near, far])), 0);
+});
