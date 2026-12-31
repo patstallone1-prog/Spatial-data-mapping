@@ -644,6 +644,8 @@ def main(argv: list[str]) -> None:
     ix, iz = (int(v) for v in rooms.stem.removeprefix("tile_").split("_"))
     only, rings = set((flag("--only") or "").split(",")) - {""}, check_rooms.outlines()
     rings = {k: v for k, v in rings.items() if k in only} if only else rings
+    # (--skip id,...: homes that stay as they are, because one could look over a ceiling there.)
+    rings = {k: v for k, v in rings.items() if k not in (flag("--skip") or "").split(",")}
     models, told = square(rooms, flag("--tile"), json.loads(Path(flag("--doors")).read_text()), rings, ways(), "--scan" in argv)
     why = Counter(w for h in told.values() for w in h["storeys"])
     if models:
