@@ -31,6 +31,11 @@ const SIGN_MS = 8000;
 const BAG = "imp_trash_bag", BOX = "ph_cardboard_box_01";
 //: The trades a shop takes on over its counter, the plainest first.
 const TRADES = ["clerk", "grocer", "pharmacy_tech", "stylist", "laundry_attendant", "teller", "attendant", "server", "barista", "baker", "bartender"];
+//: What of a shop's goods can be put back on a shelf: four of a kind and more standing on one, so that some are left when a gap is made.
+export function fillable(S) {
+  const n = {}; S.goods.forEach((g, k) => { if (g.how === "shelf" && !S.gone.has(k)) n[g.sku] = (n[g.sku] || 0) + 1; });
+  return Object.keys(n).filter((sku) => n[sku] >= 4);
+}
 const DONE = { sweep: "Swept into a heap.", stock: "The shelf is full.", unload: "The delivery is in.", rubbish: "The rubbish is out." };
 //: How far along the front from the door the van may stand (m), the nearest first.
 const VAN_ALONG = [0, 3.5, -3.5, 7, -7, 10.5, -10.5, 14, -14, 18, -18, 22, -22];
@@ -305,7 +310,8 @@ export class LiveWork {
   spots(place) {
     const f = this.front(place), S = this.play.shopping?.now, out = {}; if (!f) return out;
     out.sweep = this.pave(f, 1.2); if (windowSite("w", this.crime.glass.panes, f)) out.windows = out.sweep; if (pavementSite("h", f)) out.hose = out.sweep; if (f.kerb !== null) { out.rubbish = { x: f.x, z: f.z }; out.unload = this.at(f, f.kerb - 0.7, -3.6); }
-    if (S && String(S.id) === String(place.id) && S.goods.length > 10) out.stock = { x: this.play.at.x, z: this.play.at.z };
+    // (A clothes shop's goods hang: there is no shelf there to fill, and the task was given all the same, with nothing found for it. 31 December 2026.)
+    if (S && String(S.id) === String(place.id) && fillable(S).length) out.stock = { x: this.play.at.x, z: this.play.at.z };
     out.counter = { x: this.play.at.x, z: this.play.at.z }; return out;
   }
   async clockIn({ role, place, quiet = false }) {
@@ -345,8 +351,8 @@ export class LiveWork {
   //: The shelf to be filled is chosen once you are in the shop with it.
   async ready() {
     const t = this.task("stock"), S = this.play.shopping?.now; if (!t || t.task.item || this.readying === `${t.task.id}:${t.task.since}` || !S || String(S.id) !== String(t.place?.id)) return;
-    this.readying = `${t.task.id}:${t.task.since}`; const n = {}; S.goods.forEach((g, k) => { if (g.how === "shelf" && !S.gone.has(k)) n[g.sku] = (n[g.sku] || 0) + 1; });
-    const list = Object.keys(n).filter((s) => n[s] >= 4).sort((a, b) => hash32(t.task.id, a) - hash32(t.task.id, b));
+    this.readying = `${t.task.id}:${t.task.since}`;
+    const list = fillable(S).sort((a, b) => hash32(t.task.id, a) - hash32(t.task.id, b));
     for (const item of list.slice(0, 6)) { const r = await this.tell("stock", { do: "ready", place: { id: S.id }, item, n: ACT.stock.units }); if (r.ok) { this.play.shopping.off(r.item, r.more); await this.play.fresh?.(); if (this.look().some((s) => s.act === "stock")) return; } }
   }
 

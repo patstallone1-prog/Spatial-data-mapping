@@ -46,6 +46,13 @@ async function atWork(c, act) {
   const w = c.prompt(); assert.equal(w?.id, "work:shift", JSON.stringify(w)); assert.match(w.word, /^Work here: .*₡[\d.]+ an hour/); const r = await c.r(); assert.ok(r.ok, r.error); assert.ok(c.p.clocked.floor);
   c.p.clocked.can = [act]; c.p.clocked.task = null; c.p.clocked.next_task = 0; c.w.nextTask(c.p); assert.equal(c.p.clocked.task.act, act); await c.step(14); return pl;
 }
+test("the shelf task is offered only where there is a shelf to fill", async () => {
+  const c = city(), clothes = await inShop(c, 1, (q) => q.shops[0] === "clothing"); assert.ok(clothes, "a clothes shop to go into");
+  assert.ok(c.play.shopping.now.goods.length > 10); const at = c.work.spots(clothes); assert.equal(at.stock, undefined, "its goods hang"); assert.ok(at.sweep && at.counter, "there is other work");
+  c.to(c.play.shopping.behindTill()); await c.step(2); const r = await c.r(); assert.ok(r.ok, r.error); assert.ok(!c.p.clocked.can.includes("stock"), c.p.clocked.can.join());
+  const task = c.p.clocked.task; for (let i = 0; i < 12; i += 1) { c.p.clocked.task = null; c.p.clocked.next_task = 0; c.w.nextTask(c.p); assert.notEqual(c.p.clocked.task?.act, "stock"); } c.p.clocked.task = task;
+  const d = city(), shelves = await inShop(d, 1, (q) => !q.shops.includes("clothing")); assert.ok(d.work.spots(shelves).stock, "a shop with shelves");
+});
 const hold = async (c, most = 400) => { for (let i = 0; i < most && c.work.on; i += 1) await c.step(1); };
 
 test("the whole of a shift's shelf: a carton by a gap, held, and the goods stand there again", async () => {
