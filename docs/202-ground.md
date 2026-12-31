@@ -39,7 +39,7 @@ and what lies under something else stay. (The page itself still has the step in 
 
 **Fences whose strips floated.** Garden pickets and boards were laid on the coarse ground: 3,140 m of 9,160 stood more than 3 cm over the ground that is
 drawn. `ground_mend.mjs` lets such a fence down whole till it stands (846 m are left, on terraces more than a metre high or along their edges). Pickets have their two rails in
-their picture. A playground's fence of strips becomes chain link with posts and bars; so far in finished squares only, the page still builds strips.
+their picture. A playground's fence of strips is chain link with posts and bars now, on the page and, by `ground_mend.mjs`, in finished squares.
 
 **The walk's edge at a car park was a saw.** The walk is laid in whole squares and the car park drawn from its own outline, which reaches up to
 2 m under them, so single squares and their halves stood over the asphalt. `ground_mend.mjs` takes out what of the walk lies over a car
@@ -58,6 +58,10 @@ already made. `ground_mend.mjs` cuts those against the boards as built, inside t
 **Trees in the road.** A tree on walk built out into the road is set back from that walk's edge, unless a street corner took the walk away
 again. The trees waited a minute for the streets to be laid, then went on without them. An export builds for over an hour, so there they always
 went on without. They now wait until the streets are laid or the page has failed. Found at Larkin Street and Cervantes Boulevard.
+
+**Open, first: a road over a car park.** On 6,315 m2 (most in -2:-4, -3:-5, -5:-4) a road is drawn 4 to 15 mm over a car park's asphalt and can flicker
+from afar. For the next version: cut the car park's asphalt away where the road covers it, so that one layer lies in one place. Not by changing how far the import
+lifts either of them.
 
 **Open: walks built out at corners.** In 26 places of the built squares (185 of 270 pieces of built-out walk) the walk at a corner should reach
 further into the street than it is drawn, longest at page x, z -1851,-770; -702,-1011; -1541,-594; -536,-1015; -1517,-589; -203,-844. Module 19's corner outlines
@@ -78,3 +82,24 @@ The lists of mouths and holes come from the page (`kerbsideLotMouths()`, `kerbsi
 a fence is really drawn at both its ends, once, and not beside another fence; 86 have a fence at one end only and stay open. It also works
 on a folder already cut for its import, which saves importing a square twice. Trees and poles in a
 way out stay where they are until their square is exported again.
+
+## What still lies too close, or makes a step
+
+From `check_layers.mjs` over the 36 squares after mending, in Unreal's heights. Most of it was there before.
+
+| Kind | m2 | Where most | Seen? |
+|---|---|---|---|
+| Too close: a road over a car park's asphalt, 4 to 15 mm | 6,315 | -2:-4, -3:-5, -5:-4 | can flicker from afar, dark on dark |
+| Too close: yard and the ground under it, either on top | 2,690 | 29 squares | green on green |
+| Too close: plaza, park or asphalt over the strip under a road's edge | 3,139 | -1:-5, -5:-5 | can flicker along the edge |
+| Too close: yard, park over paving laid under the walk | 1,710 | 30 squares | grey in green, where the paving wins |
+| Too close: walk and lawn, either on top | 1,691 | 0:-2, -3:2 | the squares in the grass |
+| Too close: a tree's opening and its soil | 958 | 31 squares | meant |
+| Step: within the walk, 3 to 6 cm | 4,340 | 0:-2, -3:-5 | mostly the slope of steep streets |
+| Step: within the walk, over 6 cm | 1,198 | 0:-2, -3:-5 | partly seen |
+| Step: within a plaza | 4,711 | -2:-4, -3:-1 | mostly the slope of the hill |
+| Step: the walk's back edge to the paving behind it | 2,863 | 33 squares | seen: 6 to 60 cm down behind the walk |
+| Step: between two pavings behind the walk | 3,286 | 31 squares | partly under lawns |
+| Step: within paths and yards' paving | 1,614 | -9:-4, 0:-2 | mostly slope |
+
+"Seen?" is judged from the kinds and the plans, not from pictures in the game.

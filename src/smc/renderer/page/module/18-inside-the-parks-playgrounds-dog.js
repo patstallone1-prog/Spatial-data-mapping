@@ -565,7 +565,7 @@ function* buildParkAreasSteps(areas) {
   if (!areas || !areas.length) return stats;
   const surfaces = new Map();
   const picket = fenceSink(), chain = fenceSink();
-  chain.net = true;
+  chain.net = picket.net = true;     // (A playground's is chain link too, 1.2 m high: strips without a bar to them seemed to float. docs/202)
   for (const area of areas) {
     yield;
     const pts = pageRing(area.p);
@@ -688,12 +688,11 @@ function* buildParkAreasSteps(areas) {
     surfaceMesh.renderOrder = -1;
   }
   typeof fenceOwnedBy === "function" && fenceOwnedBy(null);
-  const picketMaterial = new THREE.MeshStandardMaterial({ map: playFenceTexture(), alphaTest: 0.5, side: THREE.DoubleSide,
-    color: 0x2f3a33, roughness: 0.55, metalness: 0.45 });
-  emitFence(picket, picketMaterial, "park:playground_fence");
   const chainMaterial = chainlinkMaterial();
   chain.uvs.forEach((v, i) => { chain.uvs[i] = i % 2 ? v * 2.5 : v / 0.6; });
   emitFence(chain, chainMaterial, "park:garden_fence");
+  picket.uvs.forEach((v, i) => { picket.uvs[i] = i % 2 ? v * 2 : v / 0.6; });
+  emitFence(picket, chainMaterial, "park:garden_fence");
   stats.gates = picket.gates.length + chain.gates.length;
   stats.fallback_gates = [...picket.gates, ...chain.gates].filter((g) => g.basis !== "evidence").length;
   emitParkParts();
