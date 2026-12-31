@@ -114,7 +114,11 @@ if __name__ == "__main__":
     do, where, *rest = sys.argv[1:]
     where = Path(where)
     if do == "start":
+        # (An option and its value are ONE word here: '--city-ground "a;b|c;d"'. Given as two, the value was taken for a set of tiles and
+        # the option stood in no command: three sessions made tiles for two hours that nobody had asked for, 2026-12-30.)
         extra = " ".join(a for a in rest if a.startswith("--"))
+        if any(a in ("--city-ground", "--ground-shapes", "--rooms-only") for a in rest):
+            raise SystemExit("an option and its value are one word here, quoted together")
         rest = [a for a in rest if not a.startswith("--")]
         start(where, rest[0], rest[1], rest[2:], extra)
     elif do == "status":
