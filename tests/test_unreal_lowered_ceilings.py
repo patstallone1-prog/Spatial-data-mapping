@@ -103,6 +103,13 @@ def test_a_look_that_leaves_the_room_s_piece_of_the_grid_says_nothing():
     assert low.looked_over(near, stand, np.ones((40, 40), bool), 0.0, 2.95, np.zeros(2), 4.5)[1] > 0
 
 
+def test_a_well_along_an_outer_wall_goes_up_to_it():
+    well = np.array([[0.2, 1.0], [1.3, 1.0], [1.3, 4.0], [0.2, 4.0]])
+    out = low.to_the_wall(well, RING)
+    assert out[:, 0].min() < 0 and out[:, 0].max() == 1.3 and out[:, 1].tolist() == well[:, 1].tolist()
+    assert low.to_the_wall(well + [2, 0], RING).tolist() == (well + [2, 0]).tolist(), "one in the middle stays as it is"
+
+
 def test_a_garage_stays_tall_and_a_living_room_behind_a_garage_door_does_not():
     door, sofa = np.array([[0.05, 1.0, 1.5]]), np.tile([1.5, 0.5, 1.5], (low.FURNISHED, 1))
     assert [r["why"] for r in hung(storey(), garage=door)[2]].count("a garage") == 1

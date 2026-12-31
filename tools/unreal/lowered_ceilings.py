@@ -209,6 +209,21 @@ def outside_of(ring: np.ndarray, by: float = 0.0) -> list:
     return out
 
 
+def to_the_wall(well: np.ndarray, ring: np.ndarray, near: float = 0.42) -> np.ndarray:
+    """A well's rectangle with those sides that lie along an outer wall moved out through it: no slot is left between the two
+    for the ceiling to end in (one looked up through it, 263347501)."""
+    out, c = well.copy(), well.mean(0)
+    for i in range(4):
+        k = (i + 1) % 4
+        a, b = well[i], well[k]
+        n = np.array([b[1] - a[1], a[0] - b[0]]) / max(np.linalg.norm(b - a), 1e-9)
+        n = n if n @ (a - c) > 0 else -n
+        at = np.array([a + (b - a) * t + n * near for t in (0.15, 0.5, 0.85)])
+        if not check_rooms.inside(ring, at[:, 0], at[:, 1]).any():
+            out[[i, k]] += n * (near + 0.05)
+    return out
+
+
 def cove(a: np.ndarray, b: np.ndarray, ring: np.ndarray) -> np.ndarray:
     """What a ceiling leaves free along a wall of too high windows: COVE_M deep, and as far past its ends."""
     u = (b - a) / np.linalg.norm(b - a)
@@ -250,6 +265,7 @@ def hang(tris: np.ndarray, paint: np.ndarray, glass: np.ndarray, floor: float, l
             wells.append(np.array([p + np.sign(np.round((p - c) @ v, 6)) * v * CELL / 2 for p in box for v in [(box[1] - box[0]) / np.linalg.norm(box[1] - box[0])]]))
             v = (box[2] - box[1]) / np.linalg.norm(box[2] - box[1])
             wells[-1] = np.array([p + np.sign(np.round((p - c) @ v, 6)) * v * CELL / 2 for p in wells[-1]])
+            wells[-1] = to_the_wall(wells[-1], ring)
         else:
             odd[tuple(at.T)] = True
     border = outside_of(ring)
@@ -383,7 +399,9 @@ def hang(tris: np.ndarray, paint: np.ndarray, glass: np.ndarray, floor: float, l
         shut = sheet.copy()
         for zone in zones:
             shut &= ~in_zone(zone, gx, gz, 0.06)
-        pad, ends = np.pad(shut, 1), np.pad((odd | gone) & ~wall, 1)
+        # (And in the slot between a well and the outer wall it lies along: the sheet goes a little way into it.)
+        slit = outer & ~sheet & check_rooms.grown(hole, 8)
+        pad, ends = np.pad(shut, 1), np.pad((odd | gone | slit) & ~wall, 1)
         for axis in (0, 1):
             for step in (1, -1):
                 open_to = pad & np.roll(ends, -step, axis)
