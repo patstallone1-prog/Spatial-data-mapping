@@ -106,3 +106,11 @@ def test_the_living_city_holds_the_reviewed_list():
     # The ones the owner's word keeps: corner shops in homes zones.
     for house_id in ("258683257", "260130978", "262679839", "262714309"):
         assert ways[house_id]["shops"], house_id
+
+
+def test_the_places_keep_what_the_rule_asks_of_them():
+    # (scripts/build_building_enrichment.py cannot run here, without the source's own files: its query and its record are read.)
+    text = (ROOT / "scripts/build_building_enrichment.py").read_text(encoding="utf-8")
+    assert "addresses[1].freeform AS address" in text
+    for field in ("address", "postcode", "operating_status"):
+        assert f'"{field}":' in text
