@@ -97,7 +97,8 @@ Tests: `tests/live_release_card.test.mjs`.
 ## After the first pictures (30 December, evening)
 
 - The jury box looked empty, and the public lay back: everyone sitting was put 26 cm behind their seat instead of before it, so
-  they sat through the backs of their chairs. `feetOf` in `server/live/sim.mjs`; guests at restaurant tables had the same fault.
+  they sat through the backs of their chairs. `feetOf` in `server/live/sim.mjs`. (The rule names guests at tables too, but nobody indoors is told to Unreal,
+  so it has only ever moved the people in court.)
 - The charges are read with the names people go by in the city, not with what the police wrote down.
 - A shut door: the leaf reaches the frame, and two leaves meet. The leaf has one column of panels: between two there was a black slit.
 - The view goes on round the sides of the box behind the windows; from across the room they were plain grey.
