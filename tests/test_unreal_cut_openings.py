@@ -55,3 +55,11 @@ def test_only_what_was_taken_may_be_missing():
     assert cut.lost(was, now((96, 4800.0), box=(0, 0, 0, 9, 10, 10)), 4) == []
     assert cut.lost(was, now((95, 4800.0)), 4) and cut.lost(was, now((96, 5200.0)), 4) and cut.lost(was, now((96, 4800.0), (40, 700.0)), 4)
     assert cut.lost(was, now((96, 4800.0), green=[1, 1.0]), 4) and cut.lost(was, now((96, 4800.0), box=(0, 0, 0, 11, 10, 10)), 4)
+
+
+def test_the_ways_through_an_opening_cross_its_wall():
+    box = {"middle": [-948.5, 19.3, -518.1], "along": [0.98942547, -0.14504222], "half": [1.44, 0.79, 0.006]}
+    for a, b in cut.through({"boxes": [box]}):
+        middle = tuple((p + q) / 2 for p, q in zip(a, b, strict=True))
+        assert cut.holds(cut.box_cm(box), middle) and not cut.holds(cut.box_cm(box), a) and not cut.holds(cut.box_cm(box), b)
+        assert math.isclose(math.dist(a, b), 80.0)

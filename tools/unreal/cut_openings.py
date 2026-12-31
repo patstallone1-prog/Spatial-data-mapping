@@ -87,6 +87,13 @@ def box_cm(box: dict) -> tuple[tuple, tuple, float]:
     return (x * 100, z * 100, y * 100), (along * 100, across * 100, up * 100), math.degrees(math.atan2(dz, dx))
 
 
+def through(layer: dict, far: float = 40.0) -> list[tuple[tuple, tuple]]:
+    """Ways straight through a layer's largest box (from, to: cm), one each side of its middle and one at it, at a third of its width."""
+    middle, half, turn = max((box_cm(b) for b in layer["boxes"]), key=lambda b: b[1][0] * b[1][2])
+    c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    return [tuple((middle[0] + c * a - s * q, middle[1] + s * a + c * q, middle[2] + half[2] * 0.13) for q in (-far, far)) for a in (-half[0] * 0.35, 0.0, half[0] * 0.35)]
+
+
 def holds(box: tuple, point: tuple) -> bool:
     """KerbsideMeshCuts.cpp Holds, for the tests: whether a point (cm) is in such a box."""
     middle, half, turn = box
@@ -147,6 +154,22 @@ def main() -> dict:
         body = mesh.get_editor_property("body_setup")
         return str(cuts.made_of(mesh)), f"{said}|{mesh.get_editor_property('nanite_settings').export_text()}|{body and body.get_editor_property('collision_trace_flag')}"
 
+    actors, eyes = unreal.get_editor_subsystem(unreal.EditorActorSubsystem), unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
+
+    def met(meshes: list, ways: list) -> list[bool]:
+        """Whether one runs into these models going each way (from, to: cm), stood for a moment in the empty world, never saved."""
+        stood = []
+        for mesh in meshes:
+            actor = actors.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(0, 0, 0))
+            actor.static_mesh_component.set_static_mesh(mesh)
+            actor.static_mesh_component.set_collision_profile_name("BlockAll")
+            stood.append(actor)
+        said = [unreal.SystemLibrary.line_trace_single(eyes.get_editor_world(), unreal.Vector(*a), unreal.Vector(*b), unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, True, [], unreal.DrawDebugTrace.NONE, False) is not None
+                for a, b in ways]
+        for actor in stood:
+            actors.destroy_actor(actor)
+        return said
+
     for square, houses in data.items():
         models = there[square]
         ask = [[([unreal.Vector(*b[0]) for b in boxes], [unreal.Vector(*b[1]) for b in boxes], [b[2] for b in boxes])
@@ -165,6 +188,9 @@ def main() -> dict:
                 unreal.SystemLibrary.collect_garbage()
         good, left = decide(houses, counted)
         done["left"].update(left)
+        done.setdefault("counted", {}).update({houses[h]["house"]: {} for h in range(len(houses))})
+        for (h, n), got in counted.items():
+            done["counted"][houses[h]["house"]][houses[h]["layers"][n]["surface"]] = {"triangles": sum(got.values()), "models": len(got)}
         work: dict = {}
         for h, n in counted:
             if h in good:
@@ -177,6 +203,8 @@ def main() -> dict:
             mesh = lib.load_asset(path)
             if (n := cuts.take_out(mesh, *boxes, True)) != sum(had):
                 raise RuntimeError(f"{path}: two openings want the same triangles ({n} of {sum(had)}); nothing of this square was cut")
+        ways = [w for h in good for layer in houses[h]["layers"] for w in through(layer)]
+        solid_before = met([lib.load_asset(p) for p in work], ways) if work else []
         for path, (boxes, had) in ({} if only else work).items():
             mesh, file = lib.load_asset(path), content / f"{path.removeprefix('/Game/')}.uasset"
             before, was = json.loads(join.describe([worn(mesh)])), made(mesh)
@@ -200,6 +228,8 @@ def main() -> dict:
             if not lib.save_loaded_asset(mesh, only_if_is_dirty=False):
                 raise RuntimeError(f"{path} was not saved")
             done["models"][path] = taken
+        # (Each way was barred before: only then does an open one say anything.)
+        done.setdefault("barred", []).append([sum(solid_before), sum(met([lib.load_asset(p) for p in work], ways)) if work and not only else None, len(ways)])
         done["triangles"] += sum(sum(had) for _, had in work.values())
         done["houses"] += [houses[h]["house"] for h in good]
     return done
