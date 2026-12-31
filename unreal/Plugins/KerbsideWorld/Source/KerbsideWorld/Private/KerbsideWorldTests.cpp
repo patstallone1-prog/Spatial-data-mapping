@@ -41,10 +41,12 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/SplineComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/WindDirectionalSourceComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -313,6 +315,84 @@ bool FKerbsideGaitTest::RunTest(const FString& Parameters)
     {
         const FKerbsideGaitWeights W = UKerbsideGaitAnim::WeightsFor(Speed);
         TestTrue(TEXT("Shares add up to one body"), FMath::IsNearlyEqual(W.Idle + W.Walk + W.Run, 1.f, .001f));
+    }
+    return true;
+}
+
+// Standing still, letting go of the key, and against a wall (the owner, 31 December 2026: "slight character shivering in the upper body",
+// "hands sinking into their bodies", "an in-place walk after you let go of the control", "invisble walls that you wlak in place into").
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideStandingTest, "Kerbside.World.Standing", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideStandingTest::RunTest(const FString& Parameters)
+{
+    constexpr float Dt = 1.f / 60.f;
+    // Let go at a walk: stood in a tenth of a second, and the legs with it soon after (it was .27 s more).
+    float Speed = AKerbsideWalker::WalkCmPerSecond, Shown = Speed; int32 Stood = -1, Quiet = -1;
+    for (int32 F = 0; F < 120 && Quiet < 0; ++F)
+    {
+        Speed = FMath::Max(0.f, Speed - (1716.f + 16.f * Speed) * Dt); Shown = UKerbsideGaitAnim::PaceAfter(Shown, Speed, Dt);
+        if (Speed <= 0.f && Stood < 0) Stood = F;
+        if (UKerbsideGaitAnim::WeightsFor(Shown).Walk < .05f) Quiet = F;
+    }
+    TestTrue(TEXT("The legs stop when you do"), Stood >= 0 && Quiet >= 0 && (Quiet - Stood) * Dt < .14f);
+    TestTrue(TEXT("A start is still a step taken"), UKerbsideGaitAnim::PaceAfter(0.f, 322.f, Dt) < 60.f);
+
+    // How fast you really get on: as asked in the open; nought against a wall, whatever the movement says; nought where it only trembles.
+    FVector2D At = FVector2D::ZeroVector, Way = FVector2D::ZeroVector, Me = FVector2D::ZeroVector; float Gets = 0.f;
+    for (int32 F = 0; F < 60; ++F) { Me.X += 322.0 * Dt; Gets = AKerbsideWalker::GroundSpeed(At, Way, Me, 322.f, Dt); }
+    TestTrue(TEXT("In the open, the pace asked for"), FMath::IsNearlyEqual(Gets, 322.f, 1.f));
+    for (int32 F = 0; F < 24; ++F) Gets = AKerbsideWalker::GroundSpeed(At, Way, Me, 322.f, Dt);
+    TestTrue(TEXT("Stopped by a wall, no walk"), UKerbsideGaitAnim::WeightsFor(Gets).Walk < .01f);
+    for (int32 F = 0; F < 60; ++F) { Me.X += F % 2 ? 2.0 : -2.0; Gets = AKerbsideWalker::GroundSpeed(At, Way, Me, 177.f, Dt); }
+    TestTrue(TEXT("Pushed to and fro in it, no walk either"), UKerbsideGaitAnim::WeightsFor(Gets).Walk < .01f);
+
+    // A head that shakes eight times a second and leans over once in five: the shake is gone, the lean is not.
+    FKerbsideSteady S; FTransform Near, Steady; double Shake = 0.0, Lean = 0.0, Was = 0.0; int32 Back = 0; double Went = 0.0;
+    for (int32 F = 0; F < 1200; ++F)
+    {
+        const double T = F * Dt;
+        FTransform Now(FRotator(0.0, 0.0, 0.0), FVector(3.0 * FMath::Sin(T * UE_TWO_PI * .2) + .3 * FMath::Sin(T * UE_TWO_PI * 8.0), 0.0, 0.0));
+        if (!F) Near = Steady = Now;
+        FKerbsideSteady::Step(Near, Steady, Now, 1.f - FMath::Exp(-FKerbsideSteady::Standing * Dt));
+        const double X = Steady.GetTranslation().X, By = X - Was; Was = X;
+        if (F > 300) { Lean = FMath::Max(Lean, FMath::Abs(X)); Back += By * Went < 0.0; Shake = FMath::Max(Shake, FMath::Abs(By)); }
+        Went = By;
+    }
+    TestTrue(TEXT("It leans"), Lean > 2.0);
+    TestTrue(TEXT("and does not shake"), Back <= 7 && Shake < .1);
+    TestTrue(TEXT("Talking trembled; walking somebody off in cuffs does not stand still"), UKerbsideGaitAnim::Trembles(TEXT("Talk")) && !UKerbsideGaitAnim::Trembles(TEXT("CuffedWalk")) && !UKerbsideGaitAnim::Trembles(TEXT("PunchCross")));
+
+    // And on one of the people themselves, where the project has them.
+    for (const TCHAR* Who : { TEXT("male_03"), TEXT("female_05") })
+    {
+        USkeletalMesh* Mesh = LoadObject<USkeletalMesh>(nullptr, *FString::Printf(TEXT("/Game/KerbsideRuntime/People/%s/%s/SkeletalMeshes/%s.%s"), Who, Who, Who, Who), nullptr, LOAD_NoWarn | LOAD_Quiet);
+        if (!Mesh) { AddInfo(FString::Printf(TEXT("%s is not in this project"), Who)); continue; }
+        UWorld* World = UWorld::CreateWorld(EWorldType::Game, false);
+        GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+        AActor* Actor = World->SpawnActor<AActor>(); USkeletalMeshComponent* Body = NewObject<USkeletalMeshComponent>(Actor);
+        Actor->SetRootComponent(Body); Body->SetSkeletalMeshAsset(Mesh); Body->SetAnimInstanceClass(UKerbsideGaitAnim::StaticClass()); Body->RegisterComponent();
+        if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Body->GetAnimInstance()))
+        {
+            Gait->Clips = FKerbsideGaitClips::Beside(Mesh);
+            FName Head, Hand[2], Hips;
+            for (int32 B = 0; B < Body->GetNumBones(); ++B)
+            {
+                const FName N = Body->GetBoneName(B); const FString Said = N.ToString();
+                if (Said.EndsWith(TEXT("Head"))) Head = N; else if (Said.EndsWith(TEXT("LeftHand"))) Hand[0] = N; else if (Said.EndsWith(TEXT("RightHand"))) Hand[1] = N; else if (Said.EndsWith(TEXT("Hips"))) Hips = N;
+            }
+            const auto Where = [&](FName Bone) { return Body->GetSocketTransform(Bone, RTS_Component).GetLocation(); };
+            FVector HeadWas = FVector::ZeroVector, By = FVector::ZeroVector; double Path = 0.0, Least = 1000.0; int32 Turns = 0, Frames = 0;
+            for (int32 F = 0; F < 480; ++F)
+            {
+                Body->TickAnimation(Dt, false); Body->RefreshBoneTransforms();
+                const FVector Is = Where(Head), Now = Is - HeadWas; HeadWas = Is;
+                if (F > 180) { ++Frames; Path += Now.Size(); Turns += (Now | By) < 0.0; for (const FName& H : Hand) Least = FMath::Min(Least, FMath::Abs(Where(H).X - Where(Hips).X)); }
+                By = Now;
+            }
+            AddInfo(FString::Printf(TEXT("%s: head %.2f mm a frame, back on itself %.1f times a second; hands no nearer the middle than %.1f cm"), Who, Path / Frames * 10.0, Turns / (Frames * Dt), Least));
+            TestTrue(TEXT("Stood still, the head is still"), Path / Frames < .08 && Turns / (Frames * Dt) < 2.5f);
+            TestTrue(TEXT("and the hands hang by the sides"), Least > 21.0);
+        }
+        GEngine->DestroyWorldContext(World); World->DestroyWorld(false);
     }
     return true;
 }

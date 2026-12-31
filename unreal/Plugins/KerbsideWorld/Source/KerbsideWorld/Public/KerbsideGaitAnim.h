@@ -37,6 +37,25 @@ struct FKerbsideGaitWeights
     float Idle = 1.f, Walk = 0.f, Run = 0.f;
 };
 
+/**
+ * A held pose without its trembling. The standing clips are generated ones, and shake: a head goes back on itself 11 to 18 times a
+ * second, 1 to 5 mm a frame, where a captured one (SeatIdle, Crouch) does so by a tenth of that (31 December 2026, measured on the
+ * people's own files). Each bone follows the clip through two easings, one after the other, which leaves the breath and the
+ * shift of weight and nothing quicker.
+ */
+struct KERBSIDEWORLD_API FKerbsideSteady
+{
+    /** How fast it follows (1/s): standing, and in what is done standing still. */
+    static constexpr float Standing = 3.f, Doing = 8.f;
+    TArray<FTransform> Near, Shown;
+    const void* Of = nullptr;
+    float Since = 0.f;
+    /** ``Pose`` of clip ``From`` made steady; from its own first pose on, for a new clip. */
+    void Through(FCompactPose& Pose, const void* From, float Rate);
+    /** One bone's step. Pure. */
+    static void Step(FTransform& Near, FTransform& Shown, const FTransform& Now, float Share);
+};
+
 /** Evaluates the three clips and blends them, off the game thread. */
 struct FKerbsideGaitProxy : public FAnimInstanceProxy
 {
@@ -71,6 +90,12 @@ private:
     int32 MoveNumber = 0;
     bool bPosed = false;
     void WearMove(FPoseContext& Output);
+    FKerbsideSteady StillIdle, StillAct;
+    bool bTrembles = false, bTremblesAsked = false;
+    /** The arms as they hang at one moment of the walk: the upper arm's turn in the body's own space, elbow and wrist in their parents'. */
+    FQuat Hung[2][3];
+    const UAnimSequence* HungOf = nullptr;
+    void HangArms(FPoseContext& Output, float Share, float Walking);
     FKerbsideLimbs Limbs;
     FKerbsideLimbs::FBones LimbBones;
 };
@@ -120,6 +145,14 @@ public:
     static FKerbsideGaitWeights WeightsFor(float SpeedCm);
     /** How much of the step turn to show (0-1): turning, and going too slowly to be walking a curve. */
     static float StepTurnFor(float SpeedCm, float TurningDegrees);
+    /** The pace shown after ``Dt`` more of going at ``Asked``: in step with it, and stood still at once when it is over. Pure. */
+    static float PaceAfter(float Shown, float Asked, float Dt);
+    /** What is done standing, sitting or lying still, whose clip trembles (FKerbsideSteady). Pure. */
+    static bool Trembles(FName Act);
+    /** The arms hang as at this moment of the walk (a share of the stride), so much further out than there (degrees), and in the walk
+     *  itself so much: clear of the clothes. (Standing, 158 of 208 hands were over 2 cm in their trousers or skirts; docs/168 has the
+     *  outfits.) */
+    static constexpr float HangAt = .6f, HangOut = 7.f, WalkOut = 7.f;
     /** The page plays its step turns this much faster than they were made (module 26 WALK_TURN_MOVE_SPEED). */
     static constexpr float StepTurnRate = 1.5f;
     /** How far a mouth wide open turns the jaw (radians; npc-figures.mjs, the other way round in Unreal's axes). */
