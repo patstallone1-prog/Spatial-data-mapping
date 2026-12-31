@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 
 import { Streets, placeFromBuilding } from "../../docs/city/people.mjs";
 import { mapHalf, narrowTurningLanes } from "../../docs/turning-lanes.mjs";
+import { inSquares, roundSquares } from "./squares.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const ROOT = resolve(HERE, "../..");
@@ -139,6 +140,13 @@ export function clipTo({ ways, places }, box) {
   const inside = (x, z) => x >= box.x0 && x <= box.x1 && z >= box.z0 && z <= box.z1;
   return { ways: ways.filter((w) => w.pts.some(([x, z]) => inside(x, z))), places: places.filter((p) => inside(p.x, p.z)) };
 }
+//: What is built in Unreal: the places in its squares (squares.mjs), and the Marina's box as before (a home, a car or a case kept in a
+//: save is somewhere in it); every street of the box round them all, for the traffic comes from beyond.
+export function clipToBuilt({ ways, places }, F) {
+  const m = boxOf("marina", F), kept = (p) => inSquares(p.x, p.z) || (p.x >= m.x0 && p.x <= m.x1 && p.z >= m.z0 && p.z <= m.z1), all = roundSquares();
+  const box = { x0: Math.min(all.x0, m.x0), z0: Math.min(all.z0, m.z0), x1: Math.max(all.x1, m.x1), z1: Math.max(all.z1, m.z1) };
+  return { ways: clipTo({ ways, places: [] }, box).ways, places: places.filter(kept) };
+}
 //: A [south, west, north, east] box (or an AREAS name) in page metres.
 export function boxOf(area, F) {
   const bbox = typeof area === "string" ? AREAS[area] : area;
@@ -158,7 +166,7 @@ export function asDrawn(ways, ground) {
 }
 
 //: The district: from the cache when it was made from the same area and canon, else built (and
-//: the cache written). ``area``: null (City mode's whole area, as the page), "marina", or a
+//: the cache written). ``area``: null (City mode's whole area, as the page), "marina", "built" (what is in Unreal's map), or a
 //: [south, west, north, east] box -- the places and streets cut to it after loading (the cache is
 //: always the whole area's). {ways, places, streets, frame, source, from: "cache" | "built", ms}.
 export function loadDistrict({ R, canon, cachePath = DEFAULT_CACHE, areaPath = AREA_WAYS, area = null, write = true, ground = null, log = () => {} } = {}) {
@@ -172,9 +180,9 @@ export function loadDistrict({ R, canon, cachePath = DEFAULT_CACHE, areaPath = A
       if (doc.schema === CACHE_SCHEMA && doc.source === source) cached = doc;
     } catch { cached = null; }
   }
-  const box = area ? boxOf(area, F) : null;
+  const built = area === "built", box = area && !built ? boxOf(area, F) : null, cutTo = (all) => (built ? clipToBuilt(all, F) : clipTo(all, box));
   if (cached) {
-    const cut = clipTo({ ways: cached.ways, places: cached.places }, box);
+    const cut = cutTo({ ways: cached.ways, places: cached.places });
     const ways = asDrawn(cut.ways, ground), streets = new Streets(ways, { onRoad: ground?.onRoad || null });
     const out = { ways, places: cut.places.map(revive), streets, frame: F, source, from: "cache", ms: 0, box };
     out.ms = Math.round(performance.now() - t0);
@@ -192,7 +200,7 @@ export function loadDistrict({ R, canon, cachePath = DEFAULT_CACHE, areaPath = A
     } catch (error) { write = false; log(`live district not kept: ${error.code || error.message}`); }
   }
   let out = { ways, places, streets, frame: F, source, from: "built", ms: 0, box };
-  if (box || ground) { const cut = clipTo({ ways, places }, box), drawn = asDrawn(cut.ways, ground); out = { ...out, ways: drawn, places: cut.places, streets: new Streets(drawn, { onRoad: ground?.onRoad || null }) }; }
+  if (area || ground) { const cut = cutTo({ ways, places }), drawn = asDrawn(cut.ways, ground); out = { ...out, ways: drawn, places: cut.places, streets: new Streets(drawn, { onRoad: ground?.onRoad || null }) }; }
   out.ms = Math.round(performance.now() - t0);
   log(`live district built: ${places.length} places, ${ways.length} ways in ${out.ms} ms${write && cachePath ? ` (cached: ${(statSync(cachePath).size / 1e6).toFixed(1)} MB)` : ""}`);
   return out;

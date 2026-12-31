@@ -1,7 +1,7 @@
 // The live city's helper as it is inside the packed Mac game (tools/unreal/bundle_helper.mjs), started by
 // AKerbsideLiveCity with the Node that lies beside it:
 //
-//     KerbsideHelper/bin/node KerbsideHelper/server/live/packed.mjs <port> --parent <pid> [--area marina]
+//     KerbsideHelper/bin/node KerbsideHelper/server/live/packed.mjs <port> --parent <pid> [--area built]
 //
 // An app is only read from (opened out of a download it lies on a disk nobody can write to), so everything that is
 // kept is the player's own, in ~/Library/Application Support/Kerbside: ``state`` (who they are and their city, made on

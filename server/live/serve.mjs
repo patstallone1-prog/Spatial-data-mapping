@@ -1,6 +1,6 @@
 // The living city for Unreal, on this machine (docs/146-unreal-live-city.md):
 //
-//     node server/live/serve.mjs [port] [--area marina] [--parent <pid>]
+//     node server/live/serve.mjs [port] [--area built|marina] [--parent <pid>]
 //                                                (default 8791, on 127.0.0.1 only; --parent: stops with it)
 //
 // The page's own people, traffic and buses (sim.mjs) stepped ten times a second on the game's
@@ -32,7 +32,8 @@ import { loadCity } from "../city/load.mjs";
 import { DEFAULT_CACHE, frameOf, loadDistrict } from "./district.mjs";
 import { DEFAULT_STATE, LiveEconomy } from "./economy.mjs";
 import { LocalVoices, atRate } from "./voices.mjs";
-import { DEFAULT_GROUND, readGround } from "./ground.mjs";
+import { GROUND_DIR, readGround } from "./ground.mjs";
+import { inSquares } from "./squares.mjs";
 import { outsideDoor } from "./home.mjs";
 import { LiveHoops } from "./hoops.mjs";
 import { LivePlay } from "./play.mjs";
@@ -131,7 +132,7 @@ export function playerFrom(body) {
 // ---- the sidecar ---------------------------------------------------------------------------------
 
 export class LiveSidecar {
-  //: ``area``: null (City mode's whole area, as the page plays it) or "marina" (the Marina's box only:
+  //: ``area``: null (City mode's whole area, as the page plays it) "built" (the squares in Unreal's map: squares.mjs) or "marina" (the Marina's box only:
   //: about half the memory). ``planMs``: a step's allowance for new routes (sim.mjs).
   constructor({ cachePath = DEFAULT_CACHE, state = DEFAULT_STATE, economy = true, area = null, planMs = PLAN_MS, now = () => Date.now(), log = console.log } = {}) {
     Object.assign(this, { cachePath, state, wantEconomy: economy, area, planMs, now, log });
@@ -145,11 +146,14 @@ export class LiveSidecar {
     const { R, canon } = loadCity();
     // (The packed game's own first morning: packed.mjs beganAt.)
     if (process.env.KERBSIDE_LIVE_EPOCH) R.clock = { ...R.clock, epoch: process.env.KERBSIDE_LIVE_EPOCH, shift_s: (Date.parse(process.env.KERBSIDE_LIVE_EPOCH) - Date.parse(R.clock.epoch)) / 1000 };
-    const ground = readGround(DEFAULT_GROUND, frameOf(canon.projection));
+    const ground = readGround(GROUND_DIR, frameOf(canon.projection));
     const district = loadDistrict({ R, canon, cachePath: this.cachePath, area: this.area, ground, log: this.log });
     // (The places that buy stolen goods, and the gun counter, have nobody living or trading in them: rules.json crime.)
     const empty = new Set([...R.crime.fences.places, R.crime.arms.counter].map((f) => f.building)); for (const p of district.places) if (empty.has(String(p.id))) Object.assign(p, { use: "storage", shops: [], keys: new Set() });
     this.log(ground ? `kerbside: ${ground.kerbs} kerb points and ${ground.stalls.length} stalls as drawn` : "kerbside: no drawn ground for the live city (server/live/ground.mjs); cars park by the streets' widths");
+    // (The server's record of places ends with the Marina: past it nobody could buy, work or rent. The helper's own copy is
+    // given the rest from the same map; the online server's stays as it is.)
+    const more = canon.extend(district.places); if (more) this.log(`the city's record: ${more} places more than the Marina's`);
     this.district = { from: district.from, ms: district.ms, places: district.places.length, ways: district.ways.length, area: this.area || "city" };
     this.city = new LiveCity({ R, district, now: this.now, sliced: true, planMs: this.planMs, ground, log: this.log });
     // (Basketball on the courts, in a thread of its own. KERBSIDE_HOOPS_CROWD: so many on each, for pictures.)
@@ -198,11 +202,11 @@ export class LiveSidecar {
     const place = this.city.roster.places.get(id), at = place && outsideDoor(place.door ? this.city.city.doorOf(place) : place.front);
     return (this.homeOf = at ? { x: at.x, z: at.z, yaw: at.yaw, building: id, address: place.name || null } : null);
   }
-  //: The homes on the market this week that nobody has taken, as the server's own record has them (canon.mjs), in the part of the city that is here.
+  //: The homes on the market this week that nobody has taken, as the server's own record has them (canon.mjs), in the part of the city that is here (and, beside Unreal, behind no wall: squares.mjs).
   homesListed() {
     const W = this.world; if (!W || !this.economy) return [];
     const week = Math.floor(W.time.day / 7), here = this.city.roster.places;
-    if (this.listed?.week !== week) this.listed = { week, list: [...this.economy.canon.listings(week).values()].filter((l) => here.has(l.building) || here.has(String(l.building))) };
+    if (this.listed?.week !== week) this.listed = { week, list: [...this.economy.canon.listings(week).values()].filter((l) => (here.has(l.building) || here.has(String(l.building))) && (!this.area || inSquares(l.x, l.z))) };
     return this.listed.list.filter((l) => !W.market?.taken?.has(l.home));
   }
   async refreshWallet() {
@@ -353,7 +357,7 @@ export function processAlive(pid) {
 //: As the command line and the environment say (packed.mjs, the copy inside the packed game, comes here too).
 export async function main() {
   const env = process.env, asked = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : null; };
-  const area = (asked("--area") || env.KERBSIDE_LIVE_AREA) === "marina" ? "marina" : null;
+  const wanted = asked("--area") || env.KERBSIDE_LIVE_AREA, area = ["marina", "built"].includes(wanted) ? wanted : null;
   if (process.argv.includes("--home")) {
     // Where the player starts, said once and done (tools/unreal/setup_world.py: the map's own start).
     const side = new LiveSidecar({ cachePath: env.KERBSIDE_LIVE_CACHE || DEFAULT_CACHE, state: env.KERBSIDE_LIVE_STATE || DEFAULT_STATE, area, log: () => {} }).load();

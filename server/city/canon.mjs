@@ -30,6 +30,20 @@ export class Canon {
     this.inverse = { ll: P.zt / det, lt: -P.xt / det, tl: -P.zl / det, tt: P.xl / det };
   }
   place(id) { return this.places.get(String(id)) || null; }
+  //: The places of ``list`` the record does not hold, taken into it (the Unreal game's helper: a wider city than the Marina, from
+  //: the same map; never from a client). What it holds stays as it is, and so do its homes on the market. How many.
+  extend(list) {
+    const before = this.places.size;
+    for (const p of list) {
+      const id = String(p.id); if (this.places.has(id) || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
+      const out = { id, county: p.county ?? this.county };
+      for (const k of ["x", "z", "lon", "lat", "use", "shops", "keys", "name", "area", "floors", "tag", "chain"]) if (p[k] !== undefined && p[k] !== null) out[k] = k === "keys" ? [...p[k]] : p[k];
+      this.places.set(id, Object.freeze(out));
+      if (out.shops?.length && out.name) this.tenants.push(out.name);
+    }
+    if (this.places.size > before) { this.weeks.clear(); this.placeList = null; this.serviceRoster = null; }
+    return this.places.size - before;
+  }
   //: (x, z) on the page's map as longitude and latitude, by the server's own projection.
   lonLat(x, z) {
     const P = this.projection, I = this.inverse, dx = x - P.x0, dz = z - P.z0;
