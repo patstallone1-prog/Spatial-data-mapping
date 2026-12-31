@@ -1037,6 +1037,27 @@ void AKerbsideLiveCity::Draw(double Now)
                 if (const FVector Wheel = A.Drawn.At + FRotator(A.Drawn.Pitch, A.Drawn.Yaw, 0.f).Vector() * Side; FindGround(GetWorld(), Wheel + FVector(0.0, 0.0, 170.0), 500.f, Z)) In = FMath::Max(In, Z - static_cast<float>(Wheel.Z));
             if (In < -900.f) continue;
             ++Of; Deep += In > 6.f; Over += In < -12.f;
+            static TMap<FString, int32> Told;
+            if (In > 10.f && Told.FindOrAdd(P.Key)++ == 2)
+            {
+                // (What lies there, for one that stays so: each layer under the front, the middle and the back.)
+                FString Lies;
+                for (const float Side : { Half, 0.f, -Half })
+                {
+                    const FVector Wheel = A.Drawn.At + FRotator(0.f, A.Drawn.Yaw, 0.f).Vector() * Side;
+                    TArray<FHitResult> Hits; FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideWheels), false);
+                    FVector From = Wheel + FVector(0.0, 0.0, 300.0); Lies += FString::Printf(TEXT(" [%.0f:"), Side);
+                    for (int32 K = 0; K < 6; ++K)
+                    {
+                        FHitResult Hit; if (!GetWorld()->LineTraceSingleByChannel(Hit, From, Wheel - FVector(0.0, 0.0, 200.0), ECC_Visibility, Params)) break;
+                        FString Kind; if (Hit.GetActor()) for (const FName& Tag : Hit.GetActor()->Tags) if (Tag.ToString().StartsWith(TEXT("kerbside.archetype:"))) { Kind = Tag.ToString().Mid(19); break; }
+                        Lies += FString::Printf(TEXT(" %s%s %+.0f"), IsGround(Hit.GetActor()) ? TEXT("*") : TEXT(""), Kind.IsEmpty() ? *GetNameSafe(Hit.GetActor()) : *Kind, Hit.ImpactPoint.Z - A.Drawn.At.Z);
+                        From = Hit.ImpactPoint - FVector(0.0, 0.0, 1.0);
+                    }
+                    Lies += TEXT("]");
+                }
+                UE_LOG(LogTemp, Display, TEXT("Kerbside sunk: %s %s %.0f cm, parked %d, at %.0f %.0f %.0f yaw %.0f pitch %.1f, ground %.0f bare %d;%s"), *P.Key, *A.Model.ToString(), In, A.bParked, A.Drawn.At.X, A.Drawn.At.Y, A.Drawn.At.Z, A.Drawn.Yaw, A.Drawn.Pitch, A.GroundZ, A.bBare, *Lies);
+            }
             if (In > Worst) { Worst = In; Who = P.Key; Where = A.Drawn.At; }
         }
         UE_LOG(LogTemp, Display, TEXT("Kerbside wheels: %d cars, %d deeper than 6 cm, %d over the street, worst %.0f cm (%s at %.0f, %.0f)"), Of, Deep, Over, Worst, *Who, Where.X, Where.Y);
