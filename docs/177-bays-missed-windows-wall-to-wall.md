@@ -15,6 +15,11 @@ right to left, and the missed window's twin on the other side must be there. Wit
 stair's small window beside a bay is on one storey only. Checked against the 14 photographs there are: 13 right (most
 behind a tree), one wrong (building 272807653). Marked `inferred_from_alignment`.
 
+Since 31 December 2026 (1547 Francisco Street) also: a window read in a photograph right over a door stays (`windowTooNear`
+kept 35 cm over the door's reserved height free and dropped it by 27 cm, so the rule above never saw a gap: the reading was
+whole). And one missing between a window straight over it and one straight under it is put back without a twin: a stair's
+window is on one storey only. In the squares exported by then that is 76 windows on 55 houses, counted against the glass in the models.
+
 **Wall to wall** (module 8 `partyGapsBetween`, module 12 `partyGapMesh`). Two outlines side by side nearer than 1.2 m have the
 slot between them closed with wall, up to the lower roof: 5,813 stretches between 6,838 buildings. No outline is changed.
 Not where a path is mapped, nor for car ports, garages and sheds; light wells and wider passages stay open. A closed slot is in the footprint

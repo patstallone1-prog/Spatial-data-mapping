@@ -71,6 +71,45 @@ def test_the_scan_sees_a_gap(monkeypatch):
     assert sum(r["gaps"] for r in hung(storey(well=True))[2]) > 0
 
 
+def test_a_slot_too_narrow_for_a_room_is_closed_too():
+    """Beside a pier 15 cm off the wall (263269854, 31 December): the sheet stopped short of it and one looked up through it."""
+    pier = np.array(upright(3.75, 5, 3.75, 6, 0, 4.5) + upright(3.70, 5, 3.70, 6, 0, 4.5), float)
+    faces, _, rows = hung(np.concatenate([storey(), pier]))
+    assert all(r["gaps"] == 0 for r in rows)
+    level = faces[np.ptp(faces[:, :, 1], axis=1) < 1e-6][:, :, [0, 2]]
+    p = np.array([3.85, 5.5])
+    side = lambda a, b: (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])   # noqa: E731
+    assert any(len({np.sign(side(t[i], t[(i + 1) % 3])) for i in range(3)} - {0.0}) == 1 for t in level), "nothing hangs in the slot"
+
+
+def test_a_wedge_where_the_plates_do_not_meet_is_closed_too():
+    """0.3 by 1.5 m with no old ceiling, too narrow for a well: one looked through it into the storey above."""
+    t = storey()
+    lid = (t[:, :, 1] == 4.5).all(1)
+    split = [q for h in ((0, 0, 8, 5), (0, 6.5, 8, 8), (0, 5, 5.5, 6.5), (5.8, 5, 8, 6.5)) for q in flat(*h, 4.5)]
+    faces, _, rows = hung(np.concatenate([t[~lid], np.array(split, float), np.array(flat(0, 0, 8, 8, 6), float)]))
+    level = faces[np.ptp(faces[:, :, 1], axis=1) < 1e-6][:, :, [0, 2]]
+    side = lambda p, a, b: (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])   # noqa: E731
+    assert any(len({np.sign(side((5.66, 5.74), t[i], t[(i + 1) % 3])) for i in range(3)} - {0.0}) == 1 for t in level)
+
+
+def test_a_look_that_leaves_the_room_s_piece_of_the_grid_says_nothing():
+    """It was booked on the piece's edge, and a closed ceiling had a gap (263277923, 31 December)."""
+    stand = np.zeros((40, 40), bool)
+    stand[10:30, 10:30] = True
+    far = np.array(upright(-9, 2.3, 9, 2.3, 0, 4.5), float)           # (0.3 m past the edge of the piece)
+    assert low.looked_over(far, stand, np.ones((40, 40), bool), 0.0, 2.95, np.zeros(2), 4.5)[1] == 0
+    near = np.array(upright(-9, 1.9, 9, 1.9, 0, 4.5), float)
+    assert low.looked_over(near, stand, np.ones((40, 40), bool), 0.0, 2.95, np.zeros(2), 4.5)[1] > 0
+
+
+def test_a_well_along_an_outer_wall_goes_up_to_it():
+    well = np.array([[0.2, 1.0], [1.3, 1.0], [1.3, 4.0], [0.2, 4.0]])
+    out = low.to_the_wall(well, RING)
+    assert out[:, 0].min() < 0 and out[:, 0].max() == 1.3 and out[:, 1].tolist() == well[:, 1].tolist()
+    assert low.to_the_wall(well + [2, 0], RING).tolist() == (well + [2, 0]).tolist(), "one in the middle stays as it is"
+
+
 def test_a_garage_stays_tall_and_a_living_room_behind_a_garage_door_does_not():
     door, sofa = np.array([[0.05, 1.0, 1.5]]), np.tile([1.5, 0.5, 1.5], (low.FURNISHED, 1))
     assert [r["why"] for r in hung(storey(), garage=door)[2]].count("a garage") == 1
