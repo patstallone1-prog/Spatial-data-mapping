@@ -56,6 +56,19 @@ export function titleOf(c) {
   if (kinds.length === 1) return all.length > 1 ? `${kinds[0]}, ${all.length} times` : kinds[0] || "Charge";
   return kinds.length === 2 ? `${kinds[0]} and ${kinds[1][0].toLowerCase()}${kinds[1].slice(1)}` : "Multiple charges";
 }
+//: Each charge with who it was done to, once, and how often: "Charges: Battery on Jack Murphy, 2 times; theft".
+const TO = { battery: "on", assault: "on", theft: "from", robbery: "of" };
+export function chargesLine(list) {
+  const charges = list.map((q) => (/^some(body|one)$/i.test(q.harmed?.name || "") ? { ...q, harmed: { ...q.harmed, name: null } } : q)), groups = new Map();
+  for (const q of charges) { const k = `${chargeName(q.charge)}|${q.harmed?.name || ""}`; groups.get(k) ? groups.get(k).n += 1 : groups.set(k, { q, n: 1 }); }
+  const all = [...groups.values()], said = all.map(({ q, n }, i) => {
+    const what = chargeName(q.charge), who = q.harmed?.name || "", on = TO[q.charge];
+    // (Beside somebody named, one nobody has a name for is somebody else.)
+    const other = !who && on && q.harmed?.id && all.some((g) => g.q.charge === q.charge && g.q.harmed?.name) ? " on somebody else".replace("on", on) : "";
+    return `${i ? what[0].toLowerCase() + what.slice(1) : what}${who ? (on ? ` ${on} ${who}` : ` (${who})`) : other}${n > 1 ? `, ${n} times` : ""}`;
+  });
+  return `Charge${charges.length > 1 ? "s" : ""}: ${said.join("; ")}`;
+}
 //: The same in the middle of a sentence.
 export const titleIn = (c) => { const t = titleOf(c); return t[0].toLowerCase() + t.slice(1); };
 //: Everybody the case says you hurt or robbed, each once.

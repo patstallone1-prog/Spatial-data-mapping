@@ -29,6 +29,8 @@ export function courtPeople(play) {
   return {
     //: Those of ``list`` the city still knows, as they are.
     harmed: (list) => { const R = play.live.roster; pool = null; of = new Set(list.map((q) => String(q.id))); return list.flatMap((q) => { const person = R.people.get(q.id) || null; if (!person) return []; play.reacting.delete(q.id); return [{ ...q, name: person.name || q.name, person }]; }); },
+    //: What somebody goes by in the city, there or not.
+    nameOf: (id) => play.live.roster.people.get(id)?.name || null,
     resident: (role) => {
       const seed = play.court ? `${Math.round(play.court.x)}|${Math.floor(play.now() / 3_600_000)}` : "";
       pool ||= [...play.live.roster.people.values()].filter((p) => (p.age ?? 0) >= 18 && !of?.has(String(p.id)) && !play.downs.has(p.id)).map((p) => [hash32(seed, String(p.id), "court"), p]).sort((a, b) => a[0] - b[0]).map((q) => q[1]);

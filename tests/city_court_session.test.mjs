@@ -10,6 +10,7 @@ import { loadRules } from "../docs/city/core.mjs";
 import { OUT_S, createCourtSession } from "../docs/city/court-session.mjs";
 import { COURT_VOICES, beatsOf, lineOf, sentenceSay, termWord, verdictSay } from "../docs/city/court-words.mjs";
 import { courtChairs, roomAt, seatsOf } from "../docs/city/courthouse.mjs";
+import { chargesLine } from "../docs/city/joined-case.mjs";
 import { CityWorld } from "../docs/city/world.mjs";
 import { setScript } from "../docs/city/npc-script.mjs";
 import { feetOf } from "../server/live/sim.mjs";
@@ -46,7 +47,7 @@ test("it is heard to the end: every sentence is the script's, the charges are al
   assert.equal(c.court.active, false); assert.equal(c.S.ended, 1); assert.ok(c.k.closed && c.k.verdict && !c.k.verdict.absent); assert.deepEqual([c.me.x, c.me.z], [100, 50]);
   const said = c.heard.map((q) => q.line.text), ids = new Set(Object.values(SCRIPT.service).flatMap((m) => Object.values(m).flat()).map((l) => l.id)); assert.ok(c.heard.every((q) => ids.has(q.line.id)), "each has a number to be recorded by");
   for (const t of [/All rise\. The Superior/, /charged with assault/, /And with theft/, /We hear all of it today, together/, /attacked a person/, /did not pay/, /call the person this was done to/, /go and decide/, /We say/, /Court is over/]) assert.ok(said.some((q) => t.test(q)), String(t));
-  assert.ok(said.length < 45, `${said.length} sentences`); assert.ok(c.captions.some((q) => /Assault \(N1\), Theft/.test(q.text)), "the names are written, not said");
+  assert.ok(said.length < 45, `${said.length} sentences`); assert.ok(c.captions.some((q) => /Charges: Assault on N1; theft/.test(q.text)), "the names are written, not said");
 });
 
 test("the harmed are themselves, beside the prosecutor, in their own voice; whoever is in the hospital is spoken for", async () => {
@@ -83,7 +84,7 @@ test("words for every charge, every end and every length of a term", () => {
 test("the charges are read with the names people go by, not with what the police wrote down", async () => {
   const c = room({ crimes: [["battery", "n1"], ["battery", "n2"]] }); const ks = (c.k.charges || []).map((q) => q.harmed); for (const h of ks) h.name = "Somebody";
   await c.court.enter(c.k.id); const o = c.O(); c.S.seat = { ...c.court.chair }; c.at(o, 11.15, 27.4); await c.tick(60);
-  const said = c.captions.map((q) => q.text).find((t) => /Charges:/.test(t)); assert.ok(said); assert.match(said, /Battery \(N1\), Battery \(N2\)/);
+  const said = c.captions.map((q) => q.text).find((t) => /Charges:/.test(t)); assert.ok(said); assert.match(said, /Charges: Battery on N1; battery on N2/);
 });
 test("fourteen sit in the jury box when they are told to go and decide, and the judge is at the bench", async () => {
   const c = room(); await c.court.enter(c.k.id); const o = c.O(); c.S.seat = { ...c.court.chair }; c.at(o, 11.15, 27.4);
@@ -92,4 +93,33 @@ test("fourteen sit in the jury box when they are told to go and decide, and the 
   const judge = P.find((q) => q.id === "court:judge"); assert.ok(Math.hypot(judge.x - o.x - 19.45, judge.z - o.z - 25) < 0.1); assert.equal(judge.gesture?.kind, "sit");
   // In Unreal their feet are before the seat, towards what they look at: the jury's on the court's side, the public's towards the bench.
   for (const q of box) assert.ok(feetOf(q, true).z > q.z + 0.2, "not through the backs of their chairs"); const g = P.find((q) => /public/.test(q.id)); if (g) assert.ok(feetOf(g, true).x > g.x + 0.2);
+});
+
+test("the same done twice to one person is read once, with how often; somebody nobody has a name for is somebody else", () => {
+  const q = (charge, id, name) => ({ charge, harmed: id ? { id, name } : null }), J = { id: "a", name: "Jack Murphy" };
+  assert.equal(chargesLine([q("battery", J.id, J.name), q("battery", J.id, J.name)]), "Charges: Battery on Jack Murphy, 2 times");
+  assert.equal(chargesLine([q("battery", J.id, J.name)]), "Charge: Battery on Jack Murphy"); assert.equal(chargesLine([q("theft"), q("theft"), q("speeding")]), "Charges: Theft, 2 times; speeding");
+  assert.equal(chargesLine([q("battery", "b", "Somebody"), q("battery", J.id, J.name)]), "Charges: Battery on somebody else; battery on Jack Murphy");
+  assert.equal(chargesLine([q("hit_pedestrian", J.id, J.name)]), "Charge: Hitting someone with your car (Jack Murphy)");
+});
+test("one who lies in hospital is read by name as well", async () => {
+  const c = room({ crimes: [["battery", "n1"], ["battery", "n2"]], hurt: ["n1"] }); for (const q of c.k.charges) if (q.harmed?.id === "n1") q.harmed.name = null;
+  await c.court.enter(c.k.id); const o = c.O(); c.S.seat = { ...c.court.chair }; c.at(o, 11.15, 27.4); await c.tick(60);
+  assert.ok(c.captions.some((q) => /Battery on N1; battery on N2/.test(q.text)));
+});
+test("the jury goes out and comes back one behind the other, 0.7 m apart, the back row first, and is sat down before it is asked", async () => {
+  const c = room(); await c.court.enter(c.k.id); const o = c.O(); c.S.seat = { ...c.court.chair }; c.at(o, 11.15, 27.4);
+  const box = () => c.court.people().filter((q) => /juror/.test(q.id)).map((q) => ({ n: Number(q.id.split(":")[2]), x: q.x - o.x, z: q.z - o.z, moving: q.moving, sit: q.gesture?.kind === "sit" }));
+  const through = { out: [], back: [] }, at = { out: [], back: [] }; let was = new Map(), near = 9, t = 0, asked = null, hit = null;
+  for (; t < 700 && c.court.active && !asked; t += 1 / 30) {
+    c.court.frame(1 / 30); if (Math.round(t * 30) % 45 === 0) c.court.skip();   // (however often "Next" is pressed)
+    if (Math.round(t * 30) % 20 === 0) await new Promise((r) => setImmediate(r));
+    const now = box(); for (const q of now) { const w = was.get(q.n); if (w && (w.z - 14) * (q.z - 14) < 0) { const k = w.z > 14 ? "out" : "back"; through[k].push(q.n); at[k].push(t); } was.set(q.n, q);
+      if (q.moving) for (const r of now) if (r.n !== q.n) { const d = Math.hypot(q.x - r.x, q.z - r.z); if (d < near) { near = d; hit = [q, r]; } } }
+    if (c.heard.some((q) => /Has the jury decided/.test(q.line.text)) && through.back.length) asked = now;
+  }
+  assert.deepEqual(through.out, [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]); assert.deepEqual(through.back, [7, 8, 9, 10, 11, 0, 1, 2, 3, 4, 5, 6]);
+  for (const list of Object.values(at)) for (let i = 1; i < 12; i += 1) assert.ok(Math.abs((list[i] - list[i - 1]) * 1.25 - 0.7) < 0.09, `${(list[i] - list[i - 1]) * 1.25} m`);
+  assert.ok(near > 0.5, `${near} m: ${JSON.stringify(hit)}`); assert.ok(asked, "asked"); assert.ok(asked.every((q) => q.sit && q.z > 14), "all sat down before the judge asks");
+  assert.equal(new Set(asked.map((q) => `${q.x.toFixed(2)},${q.z.toFixed(2)}`)).size, 14); console.log("nearest", near.toFixed(2), JSON.stringify(hit));
 });

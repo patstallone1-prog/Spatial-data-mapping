@@ -18,7 +18,7 @@
 // (then it is read); sitting() -> {x, z} of the seat you are in, or null; getUp(); harmed(list) -> [{..., person}];
 // resident(role, n) -> one of the city's people; askLeave({started, lines, leave}) -> true when it asks itself.
 import { beatsOf, lineOf, sentenceSay, verdictSay } from "./court-words.mjs";
-import { WAYS, atExit, buildCourthouse, canWalk, castOf, roomAt, seatsOf } from "./courthouse.mjs";
+import { JURY_GAP_M, WAYS, atExit, buildCourthouse, canWalk, castOf, juryFile, roomAt, seatsOf } from "./courthouse.mjs";
 
 //: Out in the corridor for so long once it has begun, and it is decided without you (s).
 export const OUT_S = 20;
@@ -28,6 +28,8 @@ const CHAIR_M = 0.6;
 const BREATH_S = 0.35, AFTER_S = 0.7, readS = (text) => Math.max(2.2, 1.2 + String(text).split(/\s+/).length * 0.36);
 //: Up from a chair, and down on to it: as long as the captured moves last (moves-1230/INDEX.md StandUp, SitDown).
 const RISE_S = 2.0, SIT_S = 2.3;
+//: How fast they walk in here (m/s).
+const PACE = 1.25;
 
 const CSS = `#city-court{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);width:min(860px,92vw);background:rgba(14,20,32,.9);color:#f4efe2;border:1px solid #d4b25c;border-radius:10px;padding:12px 16px;font:15px/1.45 Georgia,serif;z-index:60;box-shadow:0 8px 30px rgba(0,0,0,.4)}
 #city-court .who{font:bold 12px Arial,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#d4b25c;margin-bottom:4px;display:flex;gap:8px;align-items:center}
@@ -121,7 +123,8 @@ export function createCourtSession(api) {
     if (r.file) file = r.file;
     const kinds = file.exhibits.filter((e) => e.side === "people"), of = (kind) => kinds.find((e) => e.kind === kind);
     // (By the names they go by in the city, whatever the police wrote down.)
-    const known = new Map(about.here.map((q) => [q.id, q.person?.name || q.name])), charges = (r.charges || about.charges).map((q) => (known.get(q.harmed?.id) ? { ...q, harmed: { ...q.harmed, name: known.get(q.harmed.id) } } : q));
+    // (Those who could not come as well: else one of two reads as nobody.)
+    const known = new Map([...(about.harmed || []).map((q) => [q.id, api.nameOf?.(q.id) || q.name]), ...about.here.map((q) => [q.id, q.person?.name || q.name])]), charges = (r.charges || about.charges).map((q) => (known.get(q.harmed?.id) ? { ...q, harmed: { ...q.harmed, name: known.get(q.harmed.id) } } : q));
     beats = beatsOf({ charges, priors: r.priors, proof: [of("camera"), of("report")].filter(Boolean), here: about.here, witness: about.witness,
       hospital: (about.harmed || []).filter((q) => q.state === "hospital").length, hospitalNames: about.names("hospital"), dead: (about.harmed || []).filter((q) => q.state === "dead").length, deadNames: about.names("dead"),
       lawyer: file.defence?.kind !== "self" ? file.defence?.name || "your lawyer" : null, weak: (file.score ?? 1) < 0.42 });
@@ -129,10 +132,17 @@ export function createCourtSession(api) {
   }
   function onKey(e) { if (S.active && e.code === "Space" && beat >= 0 && beats[beat] && !["out", "deliberate", "back", "verdict"].includes(beats[beat].kind)) { e.preventDefault(); e.stopPropagation(); next(); } }
   //: On to the next thing said, or done.
-  function next() { if (S.phase !== "hearing") return; if (queue.length) { sayT = 0; return; } beatT = 1e9; }
+  function next() { if (S.phase !== "hearing") return; if (queue.length) { sayT = 0; return; } if (["out", "back"].includes(beats[beat]?.kind)) return; beatT = 1e9; }   // (twelve people on their way are not hurried)
 
   //: Someone walks a way (plan points), then sits or stands where they end.
-  function walk(c, pts, then = null, sit = true) { c.path = pts.map(([x, z]) => ({ x, z })); c.pathK = 0; c.then = then; c.sitAfter = sit; c.sitting = false; }
+  function walk(c, pts, then = null, sit = true) { c.path = pts.map(([x, z]) => ({ x, z })); c.pathK = 0; c.then = then; c.sitAfter = sit; c.sitting = false; c.goAt = 0; }
+  //: The jury out, or back: all up, then one behind the other (courthouse.mjs juryFile).
+  function file12(back) {
+    const line = juryFile(cast.filter((x) => x.role === "juror"), back), gap = JURY_GAP_M / PACE, first = Math.max(...line.map((q, k) => q.lead / PACE - k * gap));
+    line.forEach(({ c, pts, lead, to }, k) => { rise(c, true); walk(c, pts, () => { c.at = { x: to.x, z: to.z }; c.yaw = to.yaw; }, true); c.goAt = clock + RISE_S + first + k * gap - lead / PACE; });
+  }
+  //: Whether they are on their way (up first, then off when it is their turn).
+  const going = (c) => Boolean(c.path) && clock - c.turnedAt >= RISE_S && clock >= (c.goAt || 0);
   //: Up, or down again: the move takes its time, and is known by its name where there is one (``act``).
   function rise(c, on) { if (!c || Boolean(c.sitting) !== on || c.path) return; c.sitting = !on; c.turnedAt = clock; }
   const whoIs = (who) => byId.get({ prosecution: "court:people", defence: "court:defence" }[who] || (who === "witness" ? "court:witness:0" : `court:${who}`)) || null;
@@ -173,12 +183,11 @@ export function createCourtSession(api) {
       if (ex) built.showExhibit(ex.title, ex.side); else if (!["prosecution"].includes(b.who)) built.showExhibit();
     } else if (b.kind === "out") {
       built.showExhibit();
-      const seats = seatsOf().deliberation;
-      cast.filter((x) => x.role === "juror").forEach((x, k) => { const st = seats[k]; rise(x, true); walk(x, [[x.at.x, 18.95], ...WAYS.juryOut, [st.x, st.z]], () => { x.yaw = st.yaw; }, true); });
+      file12(false);
     } else if (b.kind === "deliberate") {
       caption("The jury", "", "They are in the jury room, making up their minds.", false);
     } else if (b.kind === "back") {
-      cast.filter((x) => x.role === "juror").forEach((x) => { rise(x, true); walk(x, [[x.at.x, x.at.z], [18.2, 12.4], [19.15, 13.2], [19.15, 15.4], [18.9, 18.95], [x.home.x, 18.95], [x.home.x, x.home.z]], () => { x.yaw = x.home.yaw; }, true); });
+      file12(true);
     } else if (b.kind === "verdict") {
       rise(c, true);
       const id = caseId;
@@ -212,7 +221,7 @@ export function createCourtSession(api) {
       } else outT = 0;
       const b = beats[beat]; beatT += dt; sayT -= dt;
       if (sayT <= 0 && queue.length) sayNext(b);
-      const waiting = b.kind === "verdict" && !result, walking = b.kind === "rise" ? byId.get("court:judge")?.path : b.kind === "back" ? cast.some((c) => c.role === "juror" && c.path) : ["call", "step_down"].includes(b.kind) && whoIs(b.who)?.path;
+      const waiting = b.kind === "verdict" && !result, walking = b.kind === "rise" ? byId.get("court:judge")?.path : ["out", "back"].includes(b.kind) ? cast.some((c) => c.role === "juror" && c.path) : ["call", "step_down"].includes(b.kind) && whoIs(b.who)?.path;
       if (!waiting && !queue.length && sayT <= 0 && beatT >= b.s && (!walking || beatT > 24)) {
         beat += 1;
         if (beat >= beats.length) { finish(); return; }
@@ -220,10 +229,15 @@ export function createCourtSession(api) {
       }
     }
     for (const c of cast) {
-      if (!c.path || clock - c.turnedAt < RISE_S) continue;   // (up first, then off)
-      const p = c.path[c.pathK], dx = p.x - c.at.x, dz = p.z - c.at.z, d = Math.hypot(dx, dz), st = Math.min(d, 1.25 * dt);
-      if (d > 1e-3) { c.at.x += (dx / d) * st; c.at.z += (dz / d) * st; c.yaw = Math.atan2(-dx, -dz); }
-      if (d - st < 0.02) { c.pathK += 1; if (c.pathK >= c.path.length) { c.path = null; c.sitting = c.sitAfter; c.turnedAt = clock; c.then?.(); } }
+      if (!going(c)) continue;
+      // (What is left of a step at a corner goes on round it: those in a line keep their distance. And from their first moment, not a whole frame.)
+      let left = PACE * Math.min(dt, clock - Math.max(c.turnedAt + RISE_S, c.goAt || 0));
+      while (c.path) {
+        const p = c.path[c.pathK], dx = p.x - c.at.x, dz = p.z - c.at.z, d = Math.hypot(dx, dz), st = Math.min(d, left);
+        if (d > 1e-3) { c.at.x += (dx / d) * st; c.at.z += (dz / d) * st; c.yaw = Math.atan2(-dx, -dz); }
+        left -= st; if (d - st >= 1e-3) break;
+        c.pathK += 1; if (c.pathK >= c.path.length) { c.path = null; c.sitting = c.sitAfter; c.turnedAt = clock; c.then?.(); }
+      }
     }
     // The gavel: up, and down on the block twice.
     if (gavelT >= 0 && built) { gavelT += dt; const k = gavelT < 0.9 ? Math.abs(Math.sin(gavelT * Math.PI * 2.2)) : 0; built.gavel.rotation.x = -0.9 * k; if (gavelT >= 0.9) { gavelT = -1; built.gavel.rotation.x = 0; knock(); } }
@@ -252,8 +266,10 @@ export function createCourtSession(api) {
   function floorAt(x, z) {
     if (x > 18.3 && x < 20.2 && z > 21.5 && z < 28.5) return 0.9;
     if (x > 16.6 && x < 18.2 && z > 19.9 && z < 21.5) return 0.3;
-    if (x > 12.5 && x < 18.2 && z > 14.6 && z < 16.4) return 0.55;
-    if (x > 12.5 && x < 18.2 && z > 16.8 && z < 18.4) return 0.18;
+    // (Down at its open end as by a step, not from one moment to the next.)
+    const end = Math.min(1, Math.max(0, (18.5 - x) / 0.3));
+    if (x > 12.5 && x < 18.5 && z > 14.6 && z < 16.4) return 0.55 * end;
+    if (x > 12.5 && x < 18.5 && z > 16.8 && z < 18.4) return 0.18 * end;
     return 0;
   }
   //: Those in court, for the crowd's figures: in their places, sitting or standing, the speaker
@@ -262,7 +278,7 @@ export function createCourtSession(api) {
     if (!S.active) return [];
     const out = [];
     for (const c of cast) {
-      const turning = clock - c.turnedAt, moving = Boolean(c.path) && turning >= RISE_S;
+      const turning = clock - c.turnedAt, moving = going(c);
       const w = L(c.at.x, c.at.z), seated = c.sitting && !moving, talking = c.activity === "talking" && !moving;
       const chair = !moving && (c.sits || c.stand) && Math.hypot(c.at.x - (c.stand ? seatsOf().witness[0].x : c.home.x), c.at.z - (c.stand ? seatsOf().witness[0].z : c.home.z)) < 0.05;
       // (The move by its name: down, up, speaking on their feet; played where there is one of that name.)

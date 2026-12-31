@@ -104,3 +104,18 @@ Tests: `tests/live_release_card.test.mjs`.
 - The view goes on round the sides of the box behind the windows; from across the room they were plain grey.
 - In court the camera is 66 cm to the side and 38 cm up (`bCourtView`), 32 and 14 elsewhere.
 - "Press the number" has a plate, stands clear of the answers, and of a pop-up under them.
+
+## What court2 showed (30 December, 21:10)
+
+- **Only a blue surface after the hearing.** That was the picture tour, not the game: `Kerbside.Still` sets its camera at a place and leaves
+  it there, 70 m under the city, while you are back in the street. In court1 the same camera was let go after the hearing and you were
+  seen as before it, from behind (`end-01` there). The game puts you back with the direction you had (`leave`, then `StandAt`: the view
+  behind you, along your own heading, with the usual look for walls). The tour uses `Kerbside.From` there now, which goes with you.
+- **The jury came back in a clump, and too late.** Twelve walked at once, each by the shortest way through seats and rail; and "Next"
+  cut their walk short, so that the verdict was read and court closed with the jury still at the door. Now they stand up together and go
+  one behind the other, 0.7 m apart, the back row first, both ways (`juryFile` in courthouse.mjs: out by the end of the box, through
+  the door, round the table, nobody past anybody). About 16 s out, 18 s back; "Next" waits for them; between them 8 s instead of 14.
+  The two alternates sit at the wall's end of the back row, so the five others get out without climbing over them.
+- **The charges.** `chargesLine` in joined-case.mjs: "Charges: Battery on Jack Murphy, 2 times"; "Battery on A; battery on B".
+  In court2 the script had hit two different people. The one without a name was most likely not in the room: only those in the room were
+  looked up. All are looked up now.
