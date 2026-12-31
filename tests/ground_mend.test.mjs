@@ -1,7 +1,7 @@
 // A finished export's ground and nets put right without the page (tools/unreal/ground_mend.mjs, docs/202).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MENDED, Ground, backEdges, footDown, hang, letDown, mendTile, outOfLawns, outOfRooms, panelsOf, raise, refine, runsOf } from "../tools/unreal/ground_mend.mjs";
+import { MENDED, Ground, backEdges, footDown, hang, letDown, mendTile, offLots, sidesOf, outOfLawns, outOfRooms, panelsOf, raise, rampOf, refine, runsOf } from "../tools/unreal/ground_mend.mjs";
 
 //: A flat rectangle at height y(x, z), as the tool holds a mesh.
 const sheet = (x0, z0, x1, z1, y, step = 2) => {
@@ -61,10 +61,10 @@ test("ground over a room's boards goes, inside its house only; what lies under t
   assert.ok(gone > 26 && gone < 30.5, `${gone} m2`); assert.equal(left.top(3, 3, 0, 2), null); for (const x of [-1, 5.5, 10]) assert.ok(left.top(x, 3, 0, 2), `at ${x}`);
   const under = sheet(0, 0, 6, 6, 0.9), n = under.T.length; assert.equal(outOfRooms(under, boards), 0); assert.equal(under.T.length, n);
 });
-test("a lot that falls away below the street stays below it: only paving a little under the walk comes up", () => {
+test("a lot that falls away below the street stays as it is: on steep ground raised paving would only be steeper", () => {
   const fall = (x, z) => (z <= 3 ? 0.08 : 0.08 - (z - 3)), walk = sheet(0, 0, 10, 3, 0.18), lot = sheet(0, 0, 10, 12, fall, 1), g = world([["walk", walk], ["inferred:paving", lot]]);
   const edges = backEdges([walk], g); assert.ok(edges.length); raise(lot, edges, g, { inHouse: () => false });
-  const top = world([["inferred:paving", lot]]); assert.ok(top.top(5, 3.02, -9, 1)[0] > 0.14, "at the walk it is level with it"); for (const z of [4.1, 5, 6, 9]) assert.ok(Math.abs(top.top(5, z, -20, 1)[0] - fall(5, z)) < 0.02, `${z} m out it lies where it lay`);
+  const top = world([["inferred:paving", lot]]); for (const z of [3.02, 4.1, 5, 6, 9]) assert.ok(Math.abs(top.top(5, z, -20, 1)[0] - fall(5, z)) < 0.02, `${z} m out it lies where it lay`);
 });
 test("the patch's surfaces are known by the export's names and by Unreal's, which has an underscore for the colon", () => {
   const keep = new RegExp(MENDED); for (const s of ["fence:chainlink", "fence:board_tall", "fence:court", "park:garden_fence", "inferred:paving", "walk_underlay", "yard", "kerb"]) assert.ok(keep.test(s) && keep.test(s.replace(":", "_")), s);
@@ -73,4 +73,25 @@ test("the patch's surfaces are known by the export's names and by Unreal's, whic
 test("the net over a court's way in stays up: only a foot near the ground is let down to it", () => {
   const over = fence(0, 4, 2), low = fence(6, 10, 2); for (const v of over.V) v[1] += 2.2; for (const v of low.V) v[1] += 0.4; const g = world([["terrain", sheet(-2, -4, 12, 4, 0)]]); Object.assign(over, { names: ["POSITION", "NORMAL"], sizes: [3, 3], starts: [0, 3], at: 0 }); Object.assign(low, { names: ["POSITION", "NORMAL"], sizes: [3, 3], starts: [0, 3], at: 0 });
   assert.equal(footDown(over, g), 0); assert.ok(Math.min(...over.V.map((v) => v[1])) > 2.1); assert.equal(footDown(low, g), 5); assert.ok(Math.min(...low.T.flat().map((i) => low.V[i][1])) < 0);
+});
+test("the walk's squares over a car park's edge are cut back to its line; a walk a car park lies under for good stays", () => {
+  // Whole squares of 1 m along a line that runs across them: the car park begins at z = 3 + 0.05 x and is under the walk only there.
+  const edge = (x) => 3 + 0.05 * x, lot = { names: ["POSITION", "NORMAL"], sizes: [3, 3], starts: [0, 3], at: 0, V: [[0, 0, edge(0), 0, 1, 0], [10, 0, edge(10), 0, 1, 0], [10, 0, 12, 0, 1, 0], [0, 0, 12, 0, 1, 0]], T: [[0, 2, 1], [0, 3, 2]] };
+  const walk = sheet(0, 0, 10, 4, 0.1, 1); walk.T = walk.T.filter((t) => { const at = (k) => t.reduce((m, i) => m + walk.V[i][k], 0) / 3; return at(2) < 3 || Math.floor(at(0)) % 2; });
+  const g = world([["walk", walk], ["parking_lot", lot]]), alone = new Ground(1); alone.add("lot", lot); const cut = offLots(walk, alone, sidesOf(lot), g, () => false);
+  assert.ok(Math.abs(cut - 3.6) < 0.15, `${cut} m2 of 3.6`); const left = world([["walk", walk]]); for (let x = 1.03; x < 10; x += 0.13) { if (Math.floor(x) % 2) assert.ok(left.top(x, edge(x) - 0.03, 0, 1), `walk up to the line at ${x}`); assert.equal(left.top(x, edge(x) + 0.03, 0, 1), null, `none past it at ${x}`); }
+  const wide = sheet(0, 0, 10, 4, 0.1, 1), under = sheet(0, -6, 10, 12, 0), h = world([["walk", wide], ["parking_lot", under]]), all = new Ground(1); all.add("lot", under); assert.equal(offLots(wide, all, sidesOf(under), h, () => false), 0);
+});
+test("a lowered walk stays over the asphalt laid under it", () => {
+  const s = sheet(-10, 0, 10, 3, 0.18); letDown(s, [{ x: 0, z: 0, ox: 0, oz: 1, w: 5, depth: 3.3 }], () => 0, 0, (x) => (Math.abs(x) < 1 ? 0.125 : null)); for (const [x, y] of s.V) if (Math.abs(x) < 0.9) assert.ok(y > 0.12 && y < 0.13); else if (Math.abs(x) > 1 && Math.abs(x) <= 2.5) assert.ok(y < 0.09);
+});
+test("a straight edge over a car park stays, and so does one with too little walk behind it", () => {
+  const lot = sheet(0, 3, 10, 9, 0), dug = () => { const g = new Ground(1); g.add("lot", lot); return g; };
+  for (const [name, walk] of [["straight, 1 m over the car park", sheet(0, 0, 10, 4, 0.1, 1)], ["a saw, but 1 m of walk behind the line", (() => { const s = sheet(0, 2, 10, 2, 0.1, 1); s.T = s.T.filter((t) => { const x = t.reduce((m, i) => m + s.V[i][0], 0) / 3, z = t.reduce((m, i) => m + s.V[i][2], 0) / 3; return z < 3 || Math.floor(x) % 2; }); return s; })()]]) assert.equal(offLots(walk, dug(), sidesOf(lot), world([["walk", walk], ["parking_lot", lot]]), () => false), 0, name);
+});
+test("a way out is one even ramp from the street's own height, from where its kerb really begins, over what is laid behind it", () => {
+  // The street 6 cm over the soil, the kerb a metre before the noted point, a car park's asphalt under the walk from 2 m on, 14 cm over the soil.
+  const top = (x, z) => (z < -1 ? [0.06, "road"] : [0.2, "walk"]), m = { x: 0, z: 0, ox: 0, oz: 1, w: 5, depth: 4 }, ramp = { ...m, ...rampOf(m, top, () => 0.06, () => 0, (x, z) => (z > 2 ? 0.16 : null)) };
+  assert.ok(ramp.front < -0.9 && ramp.front > -1.15); const s = sheet(-6, -1, 6, 4, 0.2); letDown(s, [ramp], () => 0, 0, (x, z) => (z > 2 ? 0.16 : null)); const rows = s.V.filter(([x]) => Math.abs(x) < 0.3).sort((a, b) => a[2] - b[2]);
+  assert.ok(rows[0][1] < 0.075, `at the kerb it is down at the street: ${rows[0][1]}`); for (let i = 1; i < rows.length; i += 1) { const run = rows[i][2] - rows[i - 1][2]; assert.ok(run < 0.05 || (rows[i][1] - rows[i - 1][1]) / run < 0.12, `no step at ${rows[i][2]}`); assert.ok(rows[i][1] > rows[i - 1][1] - 1e-6 || run < 0.05, "no pit"); }
 });
