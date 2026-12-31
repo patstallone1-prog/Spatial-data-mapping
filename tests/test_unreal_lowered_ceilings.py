@@ -53,7 +53,7 @@ def test_a_window_as_high_as_the_ceiling_gets_a_cove():
 
 def test_a_shallow_room_with_high_windows_stays_as_it_is(monkeypatch):
     monkeypatch.setattr(low, "COVE_M", 2.6)
-    faces, _, rows = hung(storey(), [(0, 1, 0, 2, 1.0, 4.4)])
+    _, _, rows = hung(storey(), [(0, 1, 0, 2, 1.0, 4.4)])
     assert "too shallow for its high windows" in [r["why"] for r in rows]
 
 
@@ -87,7 +87,7 @@ def test_a_wedge_where_the_plates_do_not_meet_is_closed_too():
     t = storey()
     lid = (t[:, :, 1] == 4.5).all(1)
     split = [q for h in ((0, 0, 8, 5), (0, 6.5, 8, 8), (0, 5, 5.5, 6.5), (5.8, 5, 8, 6.5)) for q in flat(*h, 4.5)]
-    faces, _, rows = hung(np.concatenate([t[~lid], np.array(split, float), np.array(flat(0, 0, 8, 8, 6), float)]))
+    faces, _, _ = hung(np.concatenate([t[~lid], np.array(split, float), np.array(flat(0, 0, 8, 8, 6), float)]))
     level = faces[np.ptp(faces[:, :, 1], axis=1) < 1e-6][:, :, [0, 2]]
     side = lambda p, a, b: (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])   # noqa: E731
     assert any(len({np.sign(side((5.66, 5.74), t[i], t[(i + 1) % 3])) for i in range(3)} - {0.0}) == 1 for t in level)
@@ -107,7 +107,7 @@ def test_a_well_along_an_outer_wall_goes_up_to_it():
     well = np.array([[0.2, 1.0], [1.3, 1.0], [1.3, 4.0], [0.2, 4.0]])
     out = low.to_the_wall(well, RING)
     assert out[:, 0].min() < 0 and out[:, 0].max() == 1.3 and out[:, 1].tolist() == well[:, 1].tolist()
-    assert low.to_the_wall(well + [2, 0], RING).tolist() == (well + [2, 0]).tolist(), "one in the middle stays as it is"
+    assert low.to_the_wall(well + np.array([2, 0]), RING).tolist() == (well + np.array([2, 0])).tolist(), "one in the middle stays as it is"
 
 
 def test_a_garage_stays_tall_and_a_living_room_behind_a_garage_door_does_not():
