@@ -136,7 +136,7 @@ test("a tile over a cliff keeps its heights: more than 33 m between its lowest a
 });
 test("a kerb no reading comes from for 80 m keeps to its street's middle, whatever the last readings were climbing at", () => {
   // A street whose south kerb is read on 30 m only, where the ground beside it climbs away from it; along the rest another street lies on it.
-  const y = (x, z) => 20 + (z > 5 && x < 30 ? x * 0.05 : z > 5 ? NaN : 0), g = layGrades([{ points: [[0, 0], [110, 0]], half: 6, walk: 3, name: "a" }], y), c = g.chains[0];
+  const y = (x, z) => 20 + (z > 2 && x < 30 ? x * 0.05 : z > 2 ? NaN : 0), g = layGrades([{ points: [[0, 0], [110, 0]], half: 6, walk: 3, name: "a" }], y), c = g.chains[0];
   for (let i = 0; i < c.n; i += 1) assert.ok(Math.abs(c.G[0][i] - c.C[i]) < 1 && Math.abs(c.G[1][i] - c.C[i]) < 1, `at ${i * c.step} m: ${c.G[0][i] - c.C[i]}`);
 });
 test("inside a hairpin no bend takes over from the other at a stroke", () => {
