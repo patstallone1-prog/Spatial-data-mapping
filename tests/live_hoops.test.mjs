@@ -133,3 +133,7 @@ test("a moment set up for a picture is that moment: the pass after asking, your 
   const run = (scene, n, more = () => ({})) => { const h = host(5); h.frame(readAsk(ask({ x: 40, z: -25, want: 0 }))); const g = h.on.g, seen = new Set(); for (let i = 0; i < n; i += 1) { const b = ask({ x: 40, z: -25, view: h.look, ...more(i) }); b.writeUInt8(scene, 54); h.frame(readAsk(b)); if (g.me?.act) seen.add(g.me.act.kind); if (g.ball.how === "pass" && g.ball.to === g.me) seen.add("passed"); if (g.ball.how === "shot" && g.ball.from === g.me) seen.add("shot by you"); } return seen; };
   assert.ok(run(1, 150, (i) => ({ pass: i > 20 ? 1 : 0 })).has("passed")); assert.ok(run(2, 150, (i) => ({ shoot: i > 10 && i < 45 })).has("shot by you")); assert.ok(run(3, 90).has("face")); assert.ok(run(4, 90).has("contest"));
 });
+test("for pictures each court can have its own number of players: 2 on 2 on the first, 3 on 3 on the next", () => {
+  const h = host([3, 5], [COURT, { ...COURT, id: "court:next", x: 90 }]); for (let i = 0; i < 40; i += 1) h.frame(readAsk(ask({ x: 65, z: -25 })));
+  assert.deepEqual([0, 1].map((i) => h.sites.get(i).g.players.length), [3, 5]);
+});

@@ -77,7 +77,7 @@ export class HoopsHost {
     // (Nobody comes or goes while you are on it. Whoever was on the way off turns back.)
     if (!first && this.yours(site)) { for (const p of site.who.values()) p.leaving = null; return; }
     if (site.day !== t.day || !site.list) { site.day = t.day; site.list = comers({ id: site.c.id, s: site.c.s }, { key: `${t.day}`, weekend: t.weekend }, site.c.homes || 0); }
-    const want = t.crowd != null ? Array.from({ length: t.crowd }, (_, n) => ({ id: `hoops:${site.c.id}:shown:${n}` })) : present(site.list, t.hour, { rain: this.rain, light: daylight(new Date(t.date)) }), now = want.slice(0, this.on === site ? 9 : 10), ids = new Set(now.map((w) => w.id)), g = site.g, X = g.env.box;
+    const many = Array.isArray(t.crowd) ? t.crowd[site.i % t.crowd.length] : t.crowd, want = many != null ? Array.from({ length: many }, (_, n) => ({ id: `hoops:${site.c.id}:shown:${n}` })) : present(site.list, t.hour, { rain: this.rain, light: daylight(new Date(t.date)) }), now = want.slice(0, this.on === site ? 9 : 10), ids = new Set(now.map((w) => w.id)), g = site.g, X = g.env.box;
     for (const [id, p] of site.who) if (!ids.has(id) && !p.leaving) p.leaving = this.side(site, id);
     for (const w of now) {
       const was = site.who.get(w.id); if (was) { if (was.leaving && first) was.leaving = null; continue; } if (!first && g.players.length >= 10) break;
