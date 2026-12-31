@@ -39,6 +39,11 @@ public:
     /** The box round the sods it holds (cm), from the packed sods themselves. */
     FBox SodBounds() const;
 
+    /** How far past its ring a level is laid at this speed (cm, cm/s): the faster, the further, or a car runs out of it. Pure. */
+    static double StepAt(int32 Level, double Speed);
+    /** Which level is laid next: the one whose eye has gone furthest of its own step since it was laid, once that is most of it; -1: none. Pure. */
+    static int32 Due(const FVector& Eye, const FVector (&Laid)[6], double Speed, double& Ratio);
+
     static constexpr int32 SodBytes = 16;
     static constexpr int32 LevelCount = 6;
     /** The floats the material reads for a sod: mask, cover, length, slope x, slope y, hue. */
@@ -51,13 +56,14 @@ protected:
 
 private:
     void Index();
-    void Fill(int32 Level, const FVector& Eye);
+    void Fill(int32 Level, const FVector& Eye, double Step);
     void Clear();
     struct FRow { int32 First = 0; int32 End = 0; };
     TMap<int32, FRow> Rows;
     FBox Bounds = FBox(ForceInit);
     FVector Seen[LevelCount];
     float Fullness = 1.f;
-    int32 Next = 0;
+    FVector LastEye = FVector(1e12);
+    FVector Way = FVector::ZeroVector;   // how the eye goes (cm/s), smoothed
     bool bStanding = false;
 };
