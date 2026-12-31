@@ -8,7 +8,7 @@ import { Ground, soupOf } from "./ground_mend.mjs";
 import { readTile } from "./recut_squares.mjs";
 
 const { hypot, abs, min, max, round, floor } = Math;
-export const GAP = { reach_m: 0.12, seen_m: 0.01, step_m: 0.1, join_m: 0.03, lift_m: 0.1, piece_m: 0.2, under_m: 0.012 };
+export const GAP = { reach_m: 0.12, seen_m: 0.01, plain_m: 0.03, step_m: 0.1, join_m: 0.03, lift_m: 0.1, piece_m: 0.2, under_m: 0.012 };
 const AWAY = [0.004, 0.01, 0.02, 0.035, 0.05, 0.08, 0.12], at = (s, i) => { const r = s.V[i], o = s.at; return [r[o], r[o + 1], r[o + 2]]; };
 //: The faces on a square's line stay as they are, or its neighbour does not meet it any more: their corners, by key. ``box``: [x0, z0, x1, z1].
 export function heldBy(soups, box) {
@@ -28,9 +28,9 @@ export function openEdges(soups) {
 export function beyond(e, top, piece = 0.05) {
   const n = max(1, round(e.L / piece)), out = []; for (let i = 0; i < n; i += 1) { const f = (i + 0.5) / n, p = [0, 1, 2].map((q) => e.a[q] + (e.b[q] - e.a[q]) * f); for (const d of AWAY) { const r = top.top(p[0] + e.nx * d, p[2] + e.nz * d, p[1] - GAP.step_m, p[1] + GAP.step_m); if (r) { out.push({ f0: i / n, f1: (i + 1) / n, away: d, low: p[1] - r[0] }); break; } } } return out;
 }
-//: { wide, high: metres of gap, by width and by height; places } . Each gap once: by height from its upper side, by width half from each.
+//: { wide, high: metres of gap, by width and by height; over: metres of them over 3 cm; places } . Each gap once: by height from its upper side, by width half from each.
 export function gapsOf(soups) {
-  const { edges, top, any } = openEdges(soups), out = { wide: 0, high: 0, most_m: 0, places: [] }; for (const e of edges) { let m = 0, worst = 0; for (const g of beyond(e, top)) { const f = (g.f0 + g.f1) / 2, p = [0, 1, 2].map((q) => e.a[q] + (e.b[q] - e.a[q]) * f), z = any.top(p[0] + e.nx * 0.002, p[2] + e.nz * 0.002, p[1] - 0.0095, p[1] + 0.0095); if (z && !top.top(p[0] + e.nx * 0.002, p[2] + e.nz * 0.002, p[1] - 0.0095, p[1] + 0.0095)) continue; const l = e.L * (g.f1 - g.f0); if (g.away > GAP.seen_m) { out.wide += l / 2; m += l / 2; worst = max(worst, g.away); } else if (g.low > GAP.seen_m) { out.high += l; m += l; worst = max(worst, g.low); } } if (m > 0) { out.most_m = max(out.most_m, worst); out.places.push([m, (e.a[0] + e.b[0]) / 2, (e.a[2] + e.b[2]) / 2, worst]); } } return out;
+  const { edges, top, any } = openEdges(soups), out = { wide: 0, high: 0, over: 0, most_m: 0, places: [] }; for (const e of edges) { let m = 0, worst = 0; for (const g of beyond(e, top)) { const f = (g.f0 + g.f1) / 2, p = [0, 1, 2].map((q) => e.a[q] + (e.b[q] - e.a[q]) * f), z = any.top(p[0] + e.nx * 0.002, p[2] + e.nz * 0.002, p[1] - 0.0095, p[1] + 0.0095); if (z && !top.top(p[0] + e.nx * 0.002, p[2] + e.nz * 0.002, p[1] - 0.0095, p[1] + 0.0095)) continue; const l = e.L * (g.f1 - g.f0); if (g.away > GAP.plain_m) out.over += l / 2; else if (g.low > GAP.plain_m) out.over += l; if (g.away > GAP.seen_m) { out.wide += l / 2; m += l / 2; worst = max(worst, g.away); } else if (g.low > GAP.seen_m) { out.high += l; m += l; worst = max(worst, g.low); } } if (m > 0) { out.most_m = max(out.most_m, worst); out.places.push([m, (e.a[0] + e.b[0]) / 2, (e.a[2] + e.b[2]) / 2, worst]); } } return out;
 }
 //: Open corners of the top within ``join_m`` in plan and ``lift_m`` in height of one another drawn to their middle, all copies of each. How many moved.
 export function joinCorners(soups, held = new Set()) {
@@ -64,7 +64,7 @@ export function closeGaps(soups, box = null) {
 }
 export const walksOf = (file) => file.doc.nodes.flatMap((n) => (n.mesh === undefined || String(n.extras?.surface || "").split(/[@|]/)[0] !== "walk" ? [] : file.doc.meshes[n.mesh].primitives.filter((p) => p.indices !== undefined).map((p) => soupOf(file, p))));
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const args = process.argv.slice(2), i = args.indexOf("--places"), places = i < 0 ? 0 : +args.splice(i, 2)[1], [from] = args, folders = statSync(from).isDirectory() ? [from] : readFileSync(from, "utf8").trim().split("\n").map((l) => resolve(dirname(from), l.split("\t")[1])); let all = 0, squares = 0;
-  for (const f of folders) for (const t of JSON.parse(readFileSync(`${f}/manifest.json`)).tiles) { const g = gapsOf(walksOf(readTile(`${f}/${t.file}`))), m = g.wide + g.high; all += m; squares += 1; console.log(`${m.toFixed(1).padStart(7)} m  ${t.ix}:${t.iz}  ${g.high.toFixed(1)} by height, ${g.wide.toFixed(1)} by width  ${f.split("/").pop()}`); for (const p of g.places.sort((a, b) => b[0] - a[0]).slice(0, places)) console.log(`            ${p[0].toFixed(2)} m at ${p[1].toFixed(1)},${p[2].toFixed(1)}, ${(p[3] * 100).toFixed(0)} cm`); }
-  console.log(`${squares} squares: ${all.toFixed(0)} m`);
+  const args = process.argv.slice(2), i = args.indexOf("--places"), places = i < 0 ? 0 : +args.splice(i, 2)[1], [from] = args, folders = statSync(from).isDirectory() ? [from] : readFileSync(from, "utf8").trim().split("\n").map((l) => resolve(dirname(from), l.split("\t")[1])); let all = 0, over = 0, squares = 0;
+  for (const f of folders) for (const t of JSON.parse(readFileSync(`${f}/manifest.json`)).tiles) { const g = gapsOf(walksOf(readTile(`${f}/${t.file}`))), m = g.wide + g.high; all += m; over += g.over; squares += 1; console.log(`${m.toFixed(1).padStart(7)} m  ${t.ix}:${t.iz}  ${g.high.toFixed(1)} by height, ${g.wide.toFixed(1)} by width, ${g.over.toFixed(1)} over 3 cm  ${f.split("/").pop()}`); for (const p of g.places.sort((a, b) => b[0] - a[0]).slice(0, places)) console.log(`            ${p[0].toFixed(2)} m at ${p[1].toFixed(1)},${p[2].toFixed(1)}, ${(p[3] * 100).toFixed(0)} cm`); }
+  console.log(`${squares} squares: ${all.toFixed(0)} m, ${over.toFixed(0)} m of it over 3 cm`);
 }
