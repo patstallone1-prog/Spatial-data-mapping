@@ -125,3 +125,28 @@ test("a house's own height does not ramp the setback before it: the walk's grade
   assert.ok(say(built, 35, 9.4) - say(built, 35, 7.5) < 0.08, "to the wall it is the walk's own grade");
   assert.ok(Math.abs(say(built, 100, 9.4) - say(plain, 100, 9.4)) < 1e-9, "where no wall stands nothing is changed");
 });
+
+// Four faults found in the finished ground of the whole city (docs/199, "Reviewed"): steps of up to seven metres where the survey is smooth.
+const steepest = (at, points) => { let most = 0, before = null; for (const [x, z] of points) { const y = at(x, z); if (before !== null) most = Math.max(most, Math.abs(y - before)); before = y; } return most; };
+const walkOver = (a, b, step) => { const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.round(L / step); return Array.from({ length: n + 1 }, (_, i) => [a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]); };
+test("a tile over a cliff keeps its heights: more than 33 m between its lowest and highest", () => {
+  // Two streets 20 m apart, one 45 m over the other.
+  const y = (x, z) => (z < 12 ? 50 : 5), g = layGrades([{ points: [[-60, 2], [60, 2]], half: 4, walk: 3, name: "up" }, { points: [[-60, 26], [60, 26]], half: 4, walk: 3, name: "down" }], y), T = tiledGrades(g);
+  assert.ok(Math.abs(T.at(5, 2, 50) - 50) < 0.3, `${T.at(5, 2, 50)}`); assert.ok(Math.abs(T.at(5, 26, 5) - 5) < 0.3, `${T.at(5, 26, 5)}`);
+});
+test("a kerb no reading comes from for 80 m keeps to its street's middle, whatever the last readings were climbing at", () => {
+  // A street whose south kerb is read on 30 m only, where the ground beside it climbs away from it; along the rest another street lies on it.
+  const y = (x, z) => 20 + (z > 5 && x < 30 ? x * 0.05 : z > 5 ? NaN : 0), g = layGrades([{ points: [[0, 0], [110, 0]], half: 6, walk: 3, name: "a" }], y), c = g.chains[0];
+  for (let i = 0; i < c.n; i += 1) assert.ok(Math.abs(c.G[0][i] - c.C[i]) < 1 && Math.abs(c.G[1][i] - c.C[i]) < 1, `at ${i * c.step} m: ${c.G[0][i] - c.C[i]}`);
+});
+test("inside a hairpin no bend takes over from the other at a stroke", () => {
+  const P = [[0, 0], [60, 0]]; for (let k = 1; k < 12; k += 1) { const a = -Math.PI / 2 + Math.PI * k / 12; P.push([60 + 12 * Math.cos(a), 12 + 12 * Math.sin(a)]); } P.push([60, 24], [0, 24]);
+  // The way back lies 2 m higher; the hill between them is even.
+  const y = (x, z) => 10 + Math.max(0, Math.min(24, z)) / 12, g = layGrades([{ points: P, half: 6, walk: 4, name: "h" }], y), at = (x, z) => { const p = g.at(x, z), h = y(x, z); return p ? h + (p.g - h) * p.q : h; };
+  for (const x of [20, 40, 55, 60, 62, 66]) assert.ok(steepest(at, walkOver([x, 1], [x, 23], 0.05)) < 0.08, `at ${x}: ${steepest(at, walkOver([x, 1], [x, 23], 0.05))}`);
+});
+test("of two streets side by side on two levels each keeps its own, and neither reaches down onto the other", () => {
+  const y = (x, z) => (z < 9 ? 12 : 6), g = layGrades([{ points: [[-50, 0], [50, 0]], half: 5, walk: 3, name: "over" }, { points: [[-50, 17], [50, 17]], half: 5, walk: 3, name: "under" }], y), T = tiledGrades(g);
+  for (const z of [-4, 0, 4, 7]) assert.ok(Math.abs(T.at(3, z, y(3, z)) - 12) < 0.35, `over, ${z}: ${T.at(3, z, 12)}`);
+  for (const z of [11, 13, 17, 21]) assert.ok(Math.abs(T.at(3, z, y(3, z)) - 6) < 0.35, `under, ${z}: ${T.at(3, z, 6)}`);
+});

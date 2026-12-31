@@ -33,6 +33,10 @@ export const GRADES = {
   corner_m: 45,        // the kerb corner of two streets that meet at a sharp angle is no corner further off than this
   own_m: [0.25, 0.6],  // ground this far off its street's line (a deck, a portal, a wall) is left as surveyed
   apart_m: 0.6,        // streets whose middles are further apart in height where the map joins them do not meet
+  guess: 0.001,        // where a kerb's line has no reading (another street lies there) it keeps its height to the middle, held this hard
+  far_m: [0.6, 2.4],   // ground this far off what the streets say of it lies on another level (a street below, a terrace): left as surveyed
+  tight: 0.8,          // bends whose centre lies nearer than the street's own width over this, one after another: left as surveyed
+  bend: 0.35,          // inside a bend, a street says less from this share of the way to the bend's centre on, and nothing at it
   near: 0.05,          // of two streets' ground the nearer middle's counts more: 1 / (near + (off / reach)^2)
   tile_m: 32, tile_unit: 0.0005,
 };
@@ -85,6 +89,19 @@ export function drawLine(readings, stiff, { weights = null, pins = [], passes = 
 }
 //: A line's height at ``s`` steps along it; straight on past its ends.
 const along = (v, s) => { const n = v.length, i = clamp(Math.floor(s), 0, n - 2), t = s - i; return v[i] + (v[i + 1] - v[i]) * t; };
+
+//: ``readings`` with what is missing filled in by the line beside it (``by``): as far off that as the readings before and after.
+function keepTo(readings, by) {
+  const n = readings.length, out = Float64Array.from(readings);
+  let last = -1;
+  for (let i = 0; i <= n; i += 1) {
+    if (i < n && !Number.isFinite(readings[i])) continue;
+    const a = last < 0 ? null : readings[last] - by[last], b = i < n ? readings[i] - by[i] : null;
+    if (a !== null || b !== null) for (let k = last + 1; k < i; k += 1) out[k] = by[k] + (a === null ? b : b === null ? a : a + (b - a) * (k - last) / (i - last));
+    last = i;
+  }
+  return out;
+}
 
 //: Ways joined end to end into whole streets: [{ points, half: [], walk: [], name, ends: [key, key] }], half and walk by point.
 export function joinStreets(streets, K = GRADES) {
@@ -151,6 +168,8 @@ export function layGrades(streets, heightAt, K = GRADES, wallAt = null) {
     const far = Math.max(1, Math.round(K.tangent_m / step)), mean = (v) => Float64Array.from(v, (_, i) => { let s = 0, m = 0; for (let q = Math.max(0, i - 3); q <= Math.min(n - 1, i + 3); q += 1) { s += v[q]; m += 1; } return s / m; });
     for (let i = 0; i < n; i += 1) { const a = Math.max(0, i - far), b = Math.min(n - 1, i + far), l = Math.hypot(c.x[b] - c.x[a], c.z[b] - c.z[a]) || 1; c.tx[i] = (c.x[b] - c.x[a]) / l; c.tz[i] = (c.z[b] - c.z[a]) / l; }
     c.half = mean(c.half); c.walk = mean(c.walk);
+    // How sharply it bends there (1 / m, + towards its left): inside a bend a place has more than one nearest place on the street.
+    c.bend = Float64Array.from(c.tx, (_, i) => { const w = Math.min(3, i, n - 1 - i); if (!w) return 0; const ax = c.x[i] - c.x[i - w], az = c.z[i] - c.z[i - w], bx = c.x[i + w] - c.x[i], bz = c.z[i + w] - c.z[i]; return Math.atan2(ax * bz - az * bx, ax * bx + az * bz) / (w * step); });
     // How far behind the walk a wall stands, each side: nothing where there is none near. (The survey has the ground under a
     // house at the house's height, and its two metres smear that step out over the setback: a ramp that is not there.)
     c.bench = [1, -1].map((side) => {
@@ -181,6 +200,9 @@ export function layGrades(streets, heightAt, K = GRADES, wallAt = null) {
   const locate = (c, lo, hi, x, z) => {
     let k = lo, best = Infinity;
     for (let i = lo; i <= hi; i += 1) { const d = (x - c.x[i]) ** 2 + (z - c.z[i]) ** 2; if (d < best) { best = d; k = i; } }
+    locateFrom(c, k, x, z);
+  };
+  const locateFrom = (c, k, x, z) => {
     const on = (i) => (x - c.x[i]) * c.tx[i] + (z - c.z[i]) * c.tz[i];
     let a = on(k);
     for (let t = 0; t < 6 && a < 0 && k > 0; t += 1) a = on(k -= 1);
@@ -210,7 +232,10 @@ export function layGrades(streets, heightAt, K = GRADES, wallAt = null) {
   const fit = (c, pinsC = [], pinsG = [[], []]) => {
     c.C = drawLine(c.readC, K.stiff, { pins: pinsC });
     if (!c.C) return false;
-    const read = c.readG.map((g) => drawLine(g, K.stiff) || Float64Array.from(c.C, (y, i) => y - 0.014 * c.half[i]));
+    // (Where a kerb has no reading for a while, a line drawn on from the last ones would run off into the air or the ground: it
+    // keeps to the middle what it had, and goes over to what it has again.)
+    const full = c.readG.map((g) => keepTo(g, c.C)), sure = c.readG.map((g) => Float64Array.from(g, (y) => (Number.isFinite(y) ? 1 : K.guess)));
+    const read = full.map((g, q) => drawLine(g, K.stiff, { weights: sure[q] }) || Float64Array.from(c.C, (y, i) => y - 0.014 * c.half[i]));
     // The crown: what the middle stands over the two kerbs' lines, drawn out from where they were read to the gutter.
     const r = Array.from(c.half, (h) => (Math.max(h * 0.6, h - K.gutter_in_m) / h) ** 2);
     const crown = drawLine(Array.from(c.C, (y, i) => (y - (read[0][i] + read[1][i]) / 2) / r[i]), K.crown_stiff, { passes: 1 });
@@ -220,8 +245,8 @@ export function layGrades(streets, heightAt, K = GRADES, wallAt = null) {
       crown[i] = clamp(crown[i], least * c.half[i], Math.min(K.crown_most_m, K.crown[1] * c.half[i]));
     }
     // Each gutter where the survey has it, the two of them moved together so that the crown is a street's.
-    const level = [0, 1].map((q) => Float64Array.from(c.readG[q], (y, i) => y - crown[i] * (1 - r[i])));
-    const G = level.map((g, q) => drawLine(g, K.stiff, { pins: pinsG[q] }) || Float64Array.from(c.C, (y, i) => y - crown[i]));
+    const level = [0, 1].map((q) => Float64Array.from(full[q], (y, i) => y - crown[i] * (1 - r[i])));
+    const G = level.map((g, q) => drawLine(g, K.stiff, { pins: pinsG[q], weights: sure[q] }) || Float64Array.from(c.C, (y, i) => y - crown[i]));
     const off = drawLine(Array.from(c.C, (y, i) => y - crown[i] - (G[0][i] + G[1][i]) / 2), K.stiff, { passes: 1 });
     c.crown = Float64Array.from(c.C, (y, i) => y - (G[0][i] + G[1][i]) / 2 - off[i]);
     c.G = G.map((g) => Float64Array.from(g, (y, i) => y + off[i]));
@@ -269,6 +294,10 @@ export function layGrades(streets, heightAt, K = GRADES, wallAt = null) {
     if (!c.ok) return;
     const miss = Array.from(c.readC, (y, i) => (Number.isFinite(y) ? Math.abs(y - c.C[i]) : 0));
     c.say = Float64Array.from(miss, (_, i) => { let s = 0, w = 0; for (let q = -3; q <= 3; q += 1) { const k = clamp(i + q, 0, c.n - 1), m = 4 - Math.abs(q); w += m; s += m * (1 - ease((Math.max(miss[k], miss[Math.max(0, k - 1)], miss[Math.min(c.n - 1, k + 1)]) - K.own_m[0]) / (K.own_m[1] - K.own_m[0]))); } return s / w; });
+    // (A street that winds down a hill in bends tighter than itself, Lombard's, is no crown and two gutters.)
+    const sharp = Array.from(c.bend, (b, i) => Math.abs(b) * (c.half[i] + c.walk[i]) > K.tight), many = Math.round(30 / c.step), held = new Float64Array(c.n).fill(1);
+    for (let i = 0; i < c.n; i += 1) if (sharp[i]) { let turns = 0; for (let q = Math.max(1, i - many); q <= Math.min(c.n - 1, i + many); q += 1) if (sharp[q] && !sharp[q - 1]) turns += 1; if (turns > 1) for (let q = Math.max(0, i - 12); q <= Math.min(c.n - 1, i + 12); q += 1) held[q] = Math.min(held[q], ease((Math.abs(q - i) - 4) / 8)); }
+    if (held.some((v) => v < 1)) { (report.winding ||= []).push(c.name); c.say = c.say.map((v, i) => v * held[i]); }
     for (let i = 0; i < c.n; i += 1) {
       const e = c.readC[i] - c.C[i];
       if (Number.isFinite(e) && Math.abs(e) > 0.12) { const last = report.off[report.off.length - 1]; if (last && last.name === c.name && Math.hypot(last.x - c.x[i], last.z - c.z[i]) < 12) { if (Math.abs(e) > Math.abs(last.off_m)) Object.assign(last, { x: c.x[i], z: c.z[i], off_m: e }); } else report.off.push({ name: c.name, x: c.x[i], z: c.z[i], off_m: e }); }
@@ -289,19 +318,32 @@ export function layGrades(streets, heightAt, K = GRADES, wallAt = null) {
     const list = listAt(x, z);
     if (!list) return null;
     let sum = 0, all = 0, left = 1;
+    const there = heightAt(x, z);
     for (const [k, lo, hi] of list) {
       const c = chains[k];
       if (!c.ok) continue;
-      locate(c, lo, hi, x, z);
+      // Each time the street comes by: one that turns back on itself has as many heights to say, and between two of them none
+      // may take over from the other at a stroke.
+      for (let m = lo, before = m > 0 ? (x - c.x[m - 1]) ** 2 + (z - c.z[m - 1]) ** 2 : Infinity, here = (x - c.x[m]) ** 2 + (z - c.z[m]) ** 2, after; m <= hi; m += 1, before = here, here = after) {
+      after = m + 1 < c.n ? (x - c.x[m + 1]) ** 2 + (z - c.z[m + 1]) ** 2 : Infinity;
+      if (here > before || here >= after) continue;
+      locateFrom(c, m, x, z);
       const s = place[0], o = place[1], i = clamp(Math.floor(s), 0, c.n - 2), t = clamp(s - i, 0, 1), f = s - i;
       const h = c.half[i] + (c.half[i + 1] - c.half[i]) * t, bench = c.bench[o > 0 ? 0 : 1], back = h + c.walk[i] + (c.walk[i + 1] - c.walk[i]) * t + bench[i] + (bench[i + 1] - bench[i]) * t, off = Math.abs(o), reach = back + K.ease_m;
       if (off >= reach) continue;
-      const q = (1 - ease((off - back) / K.ease_m)) * claimAt(c, s) * (c.say[i] + (c.say[i + 1] - c.say[i]) * t);
+      const q = (1 - ease((off - back) / K.ease_m)) * claimAt(c, s) * (c.say[i] + (c.say[i + 1] - c.say[i]) * t) * ease((1 - o * (c.bend[i] + (c.bend[i + 1] - c.bend[i]) * t)) / K.bend);
       if (!(q > 0)) continue;
       const g0 = c.G[0][i] + (c.G[0][i + 1] - c.G[0][i]) * f, g1 = c.G[1][i] + (c.G[1][i + 1] - c.G[1][i]) * f, r = o / h;
       const y = off <= h ? (g0 + g1) / 2 + (g0 - g1) / 2 * r + (c.crown[i] + (c.crown[i + 1] - c.crown[i]) * t) * (1 - r * r) : (o > 0 ? g0 : g1) + K.rise * (off - h);
-      const w = q / (K.near + (off / reach) ** 2);
-      sum += w * y; all += w; left *= 1 - q;
+      // (Of two streets side by side on two levels each says only what is on its own.)
+      // (Before a house near the walk the survey has the house's own height: there the walk's level is asked.)
+      let ground = there; const shut = bench[i] + (bench[i + 1] - bench[i]) * t, edge = back - shut - 0.5;
+      if (shut > 0.4 && off > edge) { const u = Math.sign(o) * edge, tx = c.tx[i], tz = c.tz[i], v = heightAt(c.x[i] + (c.x[i + 1] - c.x[i]) * t - tz * u, c.z[i] + (c.z[i + 1] - c.z[i]) * t + tx * u); if (Number.isFinite(v)) ground = v; }
+      const mine = Number.isFinite(ground) ? q * (1 - ease((Math.abs(y - ground) - K.far_m[0]) / (K.far_m[1] - K.far_m[0]))) : q;
+      if (!(mine > 0)) continue;
+      const w = mine / (K.near + (off / reach) ** 2);
+      sum += w * y; all += w; left *= 1 - mine;
+      }
     }
     if (!all) return null;
     out.g = sum / all; out.q = 1 - left;
@@ -338,14 +380,15 @@ export function tiledGrades(ground, K = GRADES) {
     stats.built_ms += now() - from;
     if (!any) { stats.empty += 1; return null; }
     stats.tiles += 1;
-    const y0 = (lo + hi) / 2, y = new Int16Array(W * W);
+    // (A tile at a cliff spans more than the unit times 65,534.)
+    const y0 = (lo + hi) / 2, unit = Math.max(K.tile_unit, (hi - lo) / 2 / 32767), y = new Int16Array(W * W);
     // (Where no street says anything a height is wanted all the same, for the place between it and one that does.)
     for (let k = 0; k < W * W; k += 1) {
       let v = g[k];
       if (Number.isNaN(v)) { const c = k % W, r = (k - c) / W; let s = 0, n = 0; for (let dr = -1; dr <= 1; dr += 1) for (let dc = -1; dc <= 1; dc += 1) { const cc = c + dc, rr = r + dr; if (cc < 0 || rr < 0 || cc >= W || rr >= W) continue; const u = g[rr * W + cc]; if (!Number.isNaN(u)) { s += u; n += 1; } } v = n ? s / n : y0; }
-      y[k] = clamp(Math.round((v - y0) / K.tile_unit), -32767, 32767);
+      y[k] = clamp(Math.round((v - y0) / unit), -32767, 32767);
     }
-    return { y0, y, q };
+    return { y0, unit, y, q };
   };
   const at = (x, z, base) => {
     const i = Math.floor(x / N), j = Math.floor(z / N), key = (i + 32768) * 65536 + j + 32768;
@@ -355,8 +398,10 @@ export function tiledGrades(ground, K = GRADES) {
     const fx = x - i * N, fz = z - j * N, a = Math.min(N - 1, Math.floor(fx)), b = Math.min(N - 1, Math.floor(fz)), u = fx - a, v = fz - b, k = b * W + a;
     const w0 = (1 - u) * (1 - v), w1 = u * (1 - v), w2 = (1 - u) * v, w3 = u * v, q = (T.q[k] * w0 + T.q[k + 1] * w1 + T.q[k + W] * w2 + T.q[k + W + 1] * w3) / 255;
     if (q <= 0) return base;
-    const y = T.y0 + (T.y[k] * w0 + T.y[k + 1] * w1 + T.y[k + W] * w2 + T.y[k + W + 1] * w3) * K.tile_unit;
-    return Number.isFinite(base) ? base + (y - base) * q : y;
+    const y = T.y0 + (T.y[k] * w0 + T.y[k + 1] * w1 + T.y[k + W] * w2 + T.y[k + W + 1] * w3) * T.unit;
+    if (!Number.isFinite(base)) return y;
+    // (Between four whole metres of which one lies over a drop the street's height is nobody's.)
+    return base + clamp(y - base, -K.far_m[1], K.far_m[1]) * q;
   };
   return { at, tiles, stats };
 }
