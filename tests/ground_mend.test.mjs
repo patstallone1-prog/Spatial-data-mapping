@@ -1,7 +1,7 @@
 // A finished export's ground and nets put right without the page (tools/unreal/ground_mend.mjs, docs/202).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MENDED, Ground, asNet, standOn, backEdges, footDown, gentle, hang, letDown, mendTile, offLots, sidesOf, outOfLawns, outOfRooms, panelsOf, raise, rampOf, refine, runsOf } from "../tools/unreal/ground_mend.mjs";
+import { MENDED, Ground, sodsLeft, climbOf, cutUnder, lowCabinets, wallLines, asNet, standOn, backEdges, footDown, gentle, hang, letDown, mendTile, offLots, sidesOf, outOfLawns, outOfRooms, panelsOf, raise, rampOf, refine, runsOf } from "../tools/unreal/ground_mend.mjs";
 
 //: A flat rectangle at height y(x, z), as the tool holds a mesh.
 const sheet = (x0, z0, x1, z1, y, step = 2) => {
@@ -104,4 +104,22 @@ test("a fence of strips that floats is let down whole into the ground, its heigh
 test("a playground's strips become net with the net's own picture, to the metre", () => {
   const net = strips(0, 2, 0, 2, 4), play = strips(10, 13, 0, 1.2), n = net.T.length; assert.ok(Math.abs(asNet(play, net) - 3) < 1e-9); assert.equal(play.T.length, 0); assert.equal(net.T.length, n + 2);
   const rows = net.V.slice(4); assert.ok(Math.abs(Math.max(...rows.map((r) => r[6])) - 5) < 1e-9); assert.ok(Math.abs(Math.max(...rows.map((r) => r[7])) - 2.4) < 1e-9);
+});
+test("a lawn goes six centimetres under a path laid on it, ends at the path's edge, and leaves no slot there", () => {
+  const lawn = sheet(0, 0, 10, 10, 0.1, 2.5), path = sheet(0, 4, 10, 6, 0.05), was = area(lawn); const m2 = cutUnder(lawn, [path]); assert.ok(Math.abs(m2 - 20) < 1e-6, `${m2}`); assert.ok(Math.abs(was - area(lawn)) < 1e-6, 'a narrow path is all rim'); const wide = sheet(0, 0, 30, 30, 0.1, 1); cutUnder(wide, [sheet(0, 5, 30, 25, 0.05)]); assert.ok(area(wide) < 900 - 450, 'under the middle of a wide one nothing is left');
+  const g = world([["park", lawn]]); for (let x = 0.31; x < 10; x += 0.7) for (let z = 0.13; z < 10; z += 0.21) { const y = g.top(x, z, -9, 9)?.[0]; if (z > 4 && z < 6) assert.ok(y === undefined || Math.abs(y + 0.01) < 1e-9, `${x},${z}: ${y}`); else assert.ok(Math.abs(y - 0.1) < 1e-9, `${x},${z}: ${y}`); }
+  for (const x of [0.2, 5, 9.8]) assert.ok(Math.abs(g.top(x, 4.05, -9, 9)[0] + 0.01) < 1e-9, "its rim is there still"); const upright = lawn.T.map((t) => t.map((i) => lawn.V[i])).filter((v) => v.every((q) => Math.abs(q[2] - v[0][2]) < 1e-9)); assert.ok(Math.abs(upright.reduce((m, [a, b, c]) => m + Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2, 0) - 2 * 10 * 0.11) < 1e-6);
+  for (const [a, b, c] of upright) { const nz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); assert.ok(a[2] < 5 ? nz > 0 : nz < 0, "it looks at the path"); }
+  const deep = sheet(0, 0, 10, 10, -0.2), n = deep.T.length; assert.equal(cutUnder(deep, [path]), 0); assert.equal(deep.T.length, n);
+});
+test("a car park's sheet stays in the plane of its stalls up to a wall, but not at a door", () => {
+  const up = (x, z) => 5 + 0.01 * x + (z > 16 ? (z - 16) * 0.3 : 0), lot = new Ground(); lot.add("lot", sheet(0, 0, 20, 20, up, 1)); const wall = { V: [[0, 4, 20], [20, 4, 20], [20, 12, 20], [0, 12, 20]], T: [[0, 1, 2], [0, 2, 3]], at: 0 }, lines = wallLines([wall]); assert.ok(lines.length);
+  const down = climbOf(lot, lines); for (const [x, z] of [[4, 19.5], [10, 18], [15, 19.9]]) assert.ok(Math.abs(up(x, z) + down(x, z, up(x, z)) - 5 - 0.01 * x) < 0.02, `${x},${z}`); assert.ok(Math.abs(down(10, 12, up(10, 12))) < 1e-9); assert.ok(Math.abs(climbOf(lot, lines, [[10, 20]])(10, 19.5, up(10, 19.5))) < 1e-9);
+});
+test("a cabinet as high as the houses beside it is pressed to a cabinet's height, a low one stays", () => {
+  const box = (x, h) => [[x, 1, 0], [x + 1, 1, 0], [x + 1, 1 + h, 0], [x, 1 + h, 0]], s = { at: 0, V: [...box(0, 9.3), ...box(5, 2.6)], T: [[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7]] }; assert.equal(lowCabinets(s).length, 1); assert.ok(s.V.every((r) => Math.abs(r[1] - 1) < 1e-9 || Math.abs(r[1] - 3.6) < 1e-9));
+});
+test("no sod stands on what is laid, nor where its lawn went down", () => {
+  const sod = (i, j, y) => { const b = Buffer.alloc(16); b.writeInt16LE(i, 0); b.writeInt16LE(j, 2); b.writeFloatLE(y, 4); return b; }, was = world([["park", sheet(0, 0, 10, 10, 0.1)]]), now = world([["park", sheet(0, 0, 10, 4, 0.1)], ["park", sheet(0, 4, 10, 6, 0)], ["walk", sheet(0, 4.5, 10, 6, 0.06)], ["park", sheet(0, 6, 10, 10, 0.1)]]);
+  const left = sodsLeft(Buffer.concat([sod(3, 3, 0.1), sod(3, 8, 0.1), sod(3, 10, 0.1), sod(3, 15, 0.1)]), was, now); assert.deepEqual([0, 1].map((k) => left.readInt16LE(k * 16 + 2)), [3, 15]); assert.equal(left.length, 32);
 });

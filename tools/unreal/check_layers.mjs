@@ -6,7 +6,11 @@
 //   ramps     the same within a way out (told, not judged)
 //   floors    ground over a room's floor
 //   gone      ground before, none after, or the top 5 cm lower than before, away from a way out and not a car park's own asphalt come to light
+//   through   soft ground (a park's, a yard's, bare) over what is laid on it: a path, a court, a play surface, a car park. shallow (told): less than 6 cm under it
+//   climbs    a car park's sheet more than 10 cm over the plane of its stalls, near a wall
+//   cabinets  how many cabinets are higher than 3.5 m (told)
 //   edge_m    how long the walk's edge towards car parks is (a saw is longer than a line)
+// --soft: only the last four, of the folders after.
 // "WORSE" where a square has more of one than before, beyond a tolerance: then the end is 1. --dump writes the ten worst new places of each kind, for plans.
 import { existsSync, readFileSync, writeFileSync, mkdirSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,9 +18,10 @@ import { spawn } from "node:child_process";
 import { crc32, deflateSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { readTile } from "./recut_squares.mjs";
+import { Ground, LAID, RULES, SOFT, climbOf, housesFrom, lowCabinets, soupOf, wallLines } from "./ground_mend.mjs";
 
 const { abs, min, max, floor, ceil, round } = Math, N = 2500, STEP = 0.1, K = 4;
-export const CLOSE_M = 0.015, GROUND = /^(walk|kerb$|plaza|front_walk|neutral_ground|yard$|service_yard$|park$|terrain|perimeter|road|crossing|marking|parking_|inferred[:_](paving|service|grass|asphalt)|tactile_warning|tree_pit|gutter|median|island|path)/;
+export const CLOSE_M = 0.015, GROUND = /^(walk|kerb$|plaza|front_walk|neutral_ground|yard$|service_yard$|park$|terrain|perimeter|road|crossing|marking|parking_|inferred[:_](paving|service|grass|asphalt)|tactile_warning|tree_pit|gutter|median|island|path|court$|park:play_surface$)/;
 const WALKED = /^(walk|walk_underlay|walk_fill_underlay|plaza|front_walk|neutral_ground|inferred[:_](paving|service)|tactile_warning)$/, OPEN = /^(kerb|tree_pit|tactile_warning|walk)/;
 //: What the import lifts each by (ground_setup.py LIFTS_CM; tests/ground_mend.test.mjs holds the two together).
 export const LIFTS_M = { walk: 0.015, tactile_warning: 0.015, tree_pit: 0.015, tree_pit_soil: 0.015, parking_lot: 0.025, parking_bays: 0.025, parking_wheel_stop: 0.025 };
@@ -55,7 +60,21 @@ export function faultsOf({ y, s, names, n }) {
   return { close, inside, step, pairs, edge };
 }
 const eachOf = (path) => (call) => { const { doc, data } = readTile(path); for (const node of doc.nodes) if (node.mesh !== undefined) for (const p of doc.meshes[node.mesh].primitives) if (p.indices !== undefined) call(node.extras?.surface, data[p.attributes.POSITION], data[p.indices]); };
-const FAULTS = ["close", "inside", "step", "ramps", "floors", "gone"], MOST = { close: 0.5, inside: 0.5, step: 0.5, floors: 0.3, gone: 1, edge_m: 1 };
+//: What grew through, or climbed: { through, shallow, climbs: m2, cabinets, places: { through | climbs: [[m2, x, z]...] } } of a tile's file.
+export function softOf(file, x0, z0, doors = [], n = N) {
+  const laid = new Float32Array(n * n).fill(-1e9), soft = new Float32Array(n * n).fill(-1e9), parts = [], walls = [], lots = []; let cabinets = 0;
+  for (const node of file.doc.nodes) if (node.mesh !== undefined) for (const part of file.doc.meshes[node.mesh].primitives) { if (part.indices === undefined) continue; const plain = plainOf(node.extras?.surface), arrays = () => [plain, file.data[part.attributes.POSITION], file.data[part.indices]];
+    if (LAID.test(plain) || SOFT.test(plain)) parts.push(arrays()); if (plain === "parking_lot") lots.push(soupOf(file, part)); if (/^(building|hero|house_shell|inferred_storefront)/.test(plain)) walls.push(soupOf(file, part)); if (plain === "structure:cabinet") cabinets += lowCabinets(soupOf(file, part)).length; }
+  for (const [plain, P, I] of parts) if (LAID.test(plain)) spread(P, I, x0, z0, n, (c, h) => { h += LIFTS_M[plain] || 0; if (h > laid[c]) laid[c] = h; });
+  // (Half a metre over it, it is another level's.)
+  for (const [plain, P, I] of parts) if (SOFT.test(plain)) spread(P, I, x0, z0, n, (c, h) => { if (h > soft[c] && h < laid[c] + 0.5) soft[c] = h; });
+  const out = { through: 0, shallow: 0, climbs: 0, cabinets, places: {} }, blocks = { through: new Map(), climbs: new Map() }, note = (k, i, j, m2) => { out[k] += m2; const b = `${floor(i * STEP / 10)},${floor(j * STEP / 10)}`; blocks[k].set(b, (blocks[k].get(b) || 0) + m2); };
+  for (let j = 0; j < n; j += 1) for (let i = 0; i < n; i += 1) { const c = j * n + i; if (laid[c] < -1e8 || soft[c] < -1e8) continue; if (soft[c] > laid[c]) note("through", i, j, 0.01); else if (soft[c] > laid[c] - RULES.under_m + 0.002) out.shallow += 0.01; }
+  if (lots.length) { const lot = new Ground(); for (const l of lots) lot.add("lot", l); const down = climbOf(lot, wallLines(walls), doors), S = 0.5; for (let j = 0; j < n * STEP / S; j += 1) for (let i = 0; i < n * STEP / S; i += 1) { const x = x0 + (i + 0.5) * S, z = z0 + (j + 0.5) * S, y = lot.top(x, z, -1e3, 1e3)?.[0]; if (y !== undefined && down(x, z, y) < -0.1) note("climbs", i * S / STEP, j * S / STEP, S * S); } }
+  for (const k in blocks) out.places[k] = [...blocks[k]].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([b, m]) => { const [i, j] = b.split(",").map(Number); return [+m.toFixed(1), x0 + i * 10 + 5, z0 + j * 10 + 5]; }); for (const k of ["through", "shallow", "climbs"]) out[k] = +out[k].toFixed(1); return out;
+}
+const doorsOf = (folder, tile) => { const f = `${folder}/${tile.file.replace("tiles/", "doors/").replace(".glb", ".json")}`; return existsSync(f) ? JSON.parse(readFileSync(f)).doors.map((d) => [d.at[0], d.at[2]]) : []; };
+const HOUSES = fileURLToPath(new URL("../../docs/sf-corridor-3d.json", import.meta.url)), FAULTS = ["close", "inside", "step", "ramps", "floors", "gone"], MOST = { close: 0.5, inside: 0.5, step: 0.5, floors: 0.3, gone: 1, through: 0.5, climbs: 1, edge_m: 1 };
 
 function square(before, after, file, tile, lists) {
   const name = `${tile.ix}:${tile.iz}`, W = {}; for (const [w, d] of [["before", before], ["after", after]]) { W[w] = layersOf(eachOf(`${d}/${file}`), tile.ix * 250, tile.iz * 250); Object.assign(W[w], { faults: faultsOf(W[w]) }); }
@@ -68,7 +87,10 @@ function square(before, after, file, tile, lists) {
   // (A way out's own ramps are steep, as a kerb is: counted apart. In a room one walks on its floor.)
   for (const w of ["before", "after"]) { const f = W[w].faults, r = f.ramps = new Uint8Array(N * N); for (let c = 0; c < N * N; c += 1) { if (floors[c] > -1e8) f.step[c] = 0; else if (out[c] && f.step[c]) { r[c] = 1; f.step[c] = 0; } } }
   for (let c = 0; c < N * N; c += 1) { const a = W.before.y[c * K], b = W.after.y[c * K]; if (W.before.s[c * K] && !out[c] && (!W.after.s[c * K] || (b < a - 0.05 && !/^parking_/.test(W.after.names[W.after.s[c * K]]))) && !(floors[c] > -1e8)) W.after.faults.gone[c] = 1; }
-  const sum = { square: name, before: {}, after: {}, worse: [], pairs: {} }; for (const w of ["before", "after"]) { for (const k of FAULTS) sum[w][k] = +(W[w].faults[k].reduce((m, v) => m + v, 0) * 0.01).toFixed(2); sum[w].edge_m = +W[w].faults.edge.toFixed(1); }
+  // (Where soft ground lay over a path, a court or a car park and that is on top now, its own height counts as no loss, and its own steps were there before: told as ``bared``.)
+  // (And under a house, a hand inside its walls, the ground was let down with the car park before it: nobody stands there, a room has its own floor.)
+  let bared = 0; const x0 = tile.ix * 250, z0 = tile.iz * 250, inHouse = housesFrom(HOUSES, [x0 - 5, z0 - 5, x0 + 255, z0 + 255]); { const B = W.before, A = W.after, was = B.names.map((q) => SOFT.test(q)), is = A.names.map((q) => LAID.test(q)), open = (c) => c < N * N && was[B.s[c * K]] && is[A.s[c * K]]; for (let c = 0; c < N * N; c += 1) { if (open(c)) { bared += 0.01; A.faults.gone[c] = 0; } if (A.faults.step[c] && (open(c) || open(c + 1) || open(c + N))) A.faults.step[c] = 0; if ((A.faults.gone[c] || (A.faults.step[c] && !B.faults.step[c])) && A.s[c * K] && inHouse(x0 + (c % N + 0.5) * STEP, z0 + (floor(c / N) + 0.5) * STEP)) A.faults.gone[c] = A.faults.step[c] = 0; } }
+  const sum = { square: name, before: {}, after: {}, worse: [], pairs: {} }; for (const w of ["before", "after"]) { for (const k of FAULTS) sum[w][k] = +(W[w].faults[k].reduce((m, v) => m + v, 0) * 0.01).toFixed(2); sum[w].edge_m = +W[w].faults.edge.toFixed(1); const { places, ...soft } = softOf(readTile(`${w === "before" ? before : after}/${file}`), tile.ix * 250, tile.iz * 250, doorsOf(before, { file })); Object.assign(sum[w], soft); } sum.after.bared = +bared.toFixed(1); sum.before.bared = 0;
   for (const k in MOST) if (sum.after[k] > sum.before[k] + MOST[k]) sum.worse.push(k);
   const P = W.before.faults.pairs, Q = W.after.faults.pairs; for (const k in Q) if (Q[k] > (P[k] || 0) + 0.3) sum.pairs[k] = [+(P[k] || 0).toFixed(1), +Q[k].toFixed(1)];
   // The places: blocks of 4 m by what is new there.
@@ -86,9 +108,10 @@ function sheetOf(places) {
 }
 
 async function main(argv) {
-  const opt = (n) => { const i = argv.indexOf(n); return i < 0 ? null : argv.splice(i, 2)[1]; }, dump = opt("--dump"), only = opt("--only")?.split(","), jobs = +(opt("--jobs") || 5), one = opt("--one"), floors = opt("--floors"), mouths = opt("--mouths");
+  const quick = argv.includes("--soft"); argv = argv.filter((a) => a !== "--soft"); const opt = (n) => { const i = argv.indexOf(n); return i < 0 ? null : argv.splice(i, 2)[1]; }, dump = opt("--dump"), only = opt("--only")?.split(","), jobs = +(opt("--jobs") || 5), one = opt("--one"), floors = opt("--floors"), mouths = opt("--mouths");
   const todo = readFileSync(argv[0], "utf8").trim().split("\n").flatMap((l) => { const [b, a] = l.split("\t"); return JSON.parse(readFileSync(`${a}/manifest.json`)).tiles.map((t) => ({ b, a, file: t.file, ix: t.ix, iz: t.iz })); }).filter((t) => !only || only.includes(`${t.ix}:${t.iz}`));
   if (one) { const t = todo[+one], f = floors && JSON.parse(readFileSync(floors)).floors, r = square(t.b, t.a, t.file, t, { floors: f, mouths: mouths && JSON.parse(readFileSync(mouths)).mouths }); writeFileSync(opt("--out"), JSON.stringify(r)); return 0; }
+  if (quick) { const all = { squares: 0, through: 0, shallow: 0, climbs: 0, cabinets: 0 }; for (const t of todo) { const { places, ...r } = softOf(readTile(`${t.a}/${t.file}`), t.ix * 250, t.iz * 250, doorsOf(t.b, t)); all.squares += 1; for (const k in r) all[k] = +(all[k] + r[k]).toFixed(1); console.log(JSON.stringify({ square: `${t.ix}:${t.iz}`, from: t.a, ...r, places })); } console.log(JSON.stringify(all)); return 0; }
   const all = []; let next = 0; const again = [argv[0], ...(floors ? ["--floors", floors] : []), ...(mouths ? ["--mouths", mouths] : []), ...(only ? ["--only", only.join(",")] : [])];
   await Promise.all(Array.from({ length: jobs }, async () => { while (next < todo.length) { const i = next++; const to = `${tmpdir()}/layers-${process.pid}-${i}.json`, text = await new Promise((ok, no) => { const p = spawn(process.execPath, ["--max-old-space-size=3000", fileURLToPath(import.meta.url), ...again, "--one", String(i), "--out", to], { stdio: ["ignore", "ignore", "inherit"] }); p.on("close", (c) => (c ? no(new Error(`${todo[i].file} ended with ${c}`)) : ok(readFileSync(to, "utf8")))); }); unlinkSync(to); all.push(JSON.parse(text)); } }));
   all.sort((a, b) => a.square.localeCompare(b.square)); const total = { before: {}, after: {} }; for (const r of all) { for (const w of ["before", "after"]) for (const k in r[w]) total[w][k] = +((total[w][k] || 0) + r[w][k]).toFixed(1); console.log(`${r.worse.length ? "WORSE" : "right"} ${r.square} ${Object.keys(r.after).map((k) => `${k} ${r.before[k]}>${r.after[k]}`).join("  ")}${r.worse.length ? `  [${r.worse}] ${JSON.stringify(r.pairs)}` : ""}`); }

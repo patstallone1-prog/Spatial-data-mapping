@@ -2,7 +2,7 @@
 // A finished export's ground and wire fences put right without the page (docs/202-ground.md), by the rules the page has now:
 //
 //   node tools/unreal/ground_mend.mjs <export> <out dir> --name ground1230a [--mouths lot-mouths.json] [--holes fence-holes.json] [--floors floors-over-the-line.json]
-//        [--houses docs/sf-corridor-3d.json] [--only fences,paving,mouths,lots,lawns,rooms] [tiles, as -3:0 ...]
+//        [--houses docs/sf-corridor-3d.json] [--only fences,paving,mouths,lots,lawns,rooms,under,climb,cabinets] [--beside neighbour.glb,...] [tiles, as -3:0 ...]
 //
 // mouths  the kerb and the walk let down where a car park's way out crosses them (kerbsideLotMouths in the page), and the
 //         crossing pads that lay there taken up;
@@ -11,9 +11,13 @@
 //         kerb's height below, so that the squares went on at the bottom of a step;
 // fences  a net's foot down to the ground that is drawn, a bar along its top and posts where it had none or a straight one over a
 //         bent net, and the leftover holes closed (kerbsideFenceGaps in the page).
-// rooms   ground that lies over a room's floor, taken out.
+// rooms   ground that lies over a room's floor, taken out;
+// under   soft ground put 6 cm below what is laid on it: grass came up through play surfaces, courts and paths;
+// climb   a car park's sheet let down where it climbed up a wall;   cabinets  those as high as the houses beside them pressed down.
 // The manifest is written with ``name``; tools/unreal/patch_tiles.py takes MENDED from it.
 import { constants, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { NET, gapPosts, stations, straightPieces } from "../../docs/fence-net.mjs";
 import { readTile, writeTile } from "./recut_squares.mjs";
@@ -21,7 +25,7 @@ import { readTile, writeTile } from "./recut_squares.mjs";
 const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 //: The surfaces a mended square brings in anew.
 // (Unreal writes a surface's colon as an underscore: with the colon alone the old nets stayed in the map under the new ones.)
-export const MENDED = "^(fence[:_](chainlink|board|picket|wall|court)|park[:_](garden|playground)_fence|walk|kerb$|plaza|front_walk|neutral_ground|yard$|service_yard$|terrain|inferred[:_](paving|service|grass|asphalt)|tactile_warning)";
+export const MENDED = "^(fence[:_](chainlink|board|picket|wall|court)|park[:_](garden|playground)_fence|walk|kerb$|plaza|front_walk|neutral_ground|yard$|service_yard$|terrain|inferred[:_](paving|service|grass|asphalt)|tactile_warning|park$|parking_(lot|bays|wheel_stop)|structure[:_]cabinet)";
 const { hypot, min, max, abs, floor, ceil } = Math;
 export const RULES = {
   mouth_over_m: 0.02,       // and this much over it from the kerb on (module 13 LOT_MOUTH.over_m)
@@ -36,13 +40,16 @@ export const RULES = {
   steep_share_m: 0.05,      // m2 made too steep a metre of the walk's edge, past which that stretch is left as it is
   step_m: 0.05,             // a step smaller than this is left
   foot_m: 0.1, foot_most_m: 1.5,
-  float_m: 0.03, float_most_m: 1, reach_m: 0.3,  // a strip fence's foot over the ground on both its sides: from here on let down, whole, up to this; and how far a foot goes down to its lower side
+  float_m: 0.03, float_most_m: 1, reach_m: 0.3,
+  under_m: 0.06, under_most_m: 0.5, rim_m: 0.8,  // soft ground this far under what is laid on it may stay, and from so far over it on it is another level
+  wall_m: 5.5, climb_m: 0.03, climb_most_m: 2.4, box_m: 2.6,  // a car park near a wall; a cabinet's height where none was measured
+  // a strip fence's foot over the ground on both its sides: from here on let down, whole, up to this; and how far a foot goes down to its lower side
 };
 
 // ---- a square's triangles --------------------------------------------------------------------------
 const nameOf = (names) => names.map((n) => (n === "POSITION" ? 0 : 1)).indexOf(0);
 //: A mesh part as rows: { names, sizes, kinds, V: [row...], T: [[i, j, k]...] }, a row all its numbers end to end.
-function soupOf({ doc, data }, part) {
+export function soupOf({ doc, data }, part) {
   const names = Object.keys(part.attributes), acc = names.map((n) => part.attributes[n]), sizes = acc.map((i) => WIDTH[doc.accessors[i].type]), n = doc.accessors[acc[0]].count, V = [];
   for (let v = 0; v < n; v += 1) { const row = []; acc.forEach((a, q) => { for (let k = 0; k < sizes[q]; k += 1) row.push(data[a][v * sizes[q] + k]); }); V.push(row); }
   const I = data[part.indices], T = []; for (let t = 0; t < I.length; t += 3) T.push([I[t], I[t + 1], I[t + 2]]);
@@ -373,6 +380,83 @@ export function outOfLawns(soup, ground) {
 }
 
 // ---- the nets --------------------------------------------------------------------------------------
+// ---- what lies under what is laid on it ------------------------------------------------------------
+//: Laid on the ground: nothing soft comes through it. Soft: a park's, a yard's and the bare ground.
+export const LAID = /^(walk|court|park:play_surface|parking_lot|plaza|front_walk|neutral_ground|inferred:(paving|service|asphalt))$/, SOFT = /^(park|terrain|yard|inferred:grass)$/;
+//: The soft ground put ``under_m`` below whatever is laid on it (docs/202). ``laid``: soups. A face is cut along every laid face over it, so that the lawn
+//: ends at the laid thing's own edge; what is under its rim goes down and is not taken away, or one looked in under a slab's edge into nothing. How much went, m2.
+export function cutUnder(soup, laid, most = RULES.under_most_m, goesOn = () => false) {
+  const C = 2, cells = new Map(), o = soup.at, over = [];
+  for (const l of laid) for (const t of l.T) {
+    let v = t.map((i) => place(l, i)); const d = (v[1][0] - v[0][0]) * (v[2][2] - v[0][2]) - (v[1][2] - v[0][2]) * (v[2][0] - v[0][0]); if (abs(d) < 1e-6) continue; if (d < 0) v = [v[0], v[2], v[1]];
+    const [a, b, c] = v, D = abs(d), row = { v, y: (x, z) => a[1] + (b[1] - a[1]) * (((x - a[0]) * (c[2] - a[2]) - (z - a[2]) * (c[0] - a[0])) / D) + (c[1] - a[1]) * (((b[0] - a[0]) * (z - a[2]) - (b[2] - a[2]) * (x - a[0])) / D), n: over.length }; over.push(row);
+    for (let i = floor(min(a[0], b[0], c[0]) / C); i <= floor(max(a[0], b[0], c[0]) / C); i += 1) for (let j = floor(min(a[2], b[2], c[2]) / C); j <= floor(max(a[2], b[2], c[2]) / C); j += 1) { const k = i * 1048576 + j; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(row); }
+  }
+  // (Under the middle of it, more than ``rim_m`` from its edge, nothing is left: a park's triangles were ten times as many.)
+  const covered = (x, z, y0) => (cells.get(floor(x / C) * 1048576 + floor(z / C)) || []).some(({ v: [a, b, c], y }) => [[a, b], [b, c], [c, a]].every(([p, q]) => (q[0] - p[0]) * (z - p[2]) - (q[2] - p[2]) * (x - p[0]) >= -1e-6) && abs(y(x, z) - y0) < 0.6);
+  const amid = (p) => { const n = p.length, x = p.reduce((m, r) => m + r[0], 0) / n, z = p.reduce((m, r) => m + r[1], 0) / n, y0 = p.reduce((m, r) => m + r[2], 0) / n; return [...p, [x, z, y0]].every((r) => [0, 1, 2, 3, 4, 5, 6, 7].every((k) => covered(r[0] + Math.cos(k * Math.PI / 4) * RULES.rim_m, r[1] + Math.sin(k * Math.PI / 4) * RULES.rim_m, r[2]))); };
+  // A corner is its share of the face's three: [x, z, y, u, v, w].
+  const size = (p) => { let m = 0; for (let i = 0; i < p.length; i += 1) { const a = p[i], b = p[(i + 1) % p.length]; m += a[0] * b[1] - b[0] * a[1]; } return abs(m) / 2; };
+  const part = (p, a, b) => { const side = (q) => (b[0] - a[0]) * (q[1] - a[2]) - (b[2] - a[2]) * (q[0] - a[0]), into = [], out = []; for (let i = 0; i < p.length; i += 1) { const q = p[i], r = p[(i + 1) % p.length], s = side(q), t = side(r); if (s >= 0) into.push(q); if (s <= 0) out.push(q); if ((s > 0 && t < 0) || (s < 0 && t > 0)) { const f = s / (s - t), m = Array.from({ length: q[6] === undefined && r[6] === undefined ? 6 : 7 }, (_, k) => { const e = q[k] ?? q[2]; return e + ((r[k] ?? r[2]) - e) * f; }); into.push(m); out.push(m); } } return [into, out]; };
+  let gone = 0; const T = [];
+  for (const t of soup.T) {
+    const v = t.map((i) => place(soup, i)), near = new Set(); for (let i = floor(min(v[0][0], v[1][0], v[2][0]) / C); i <= floor(max(v[0][0], v[1][0], v[2][0]) / C); i += 1) for (let j = floor(min(v[0][2], v[1][2], v[2][2]) / C); j <= floor(max(v[0][2], v[1][2], v[2][2]) / C); j += 1) for (const r of cells.get(i * 1048576 + j) || []) near.add(r);
+    if (!near.size) { T.push(t); continue; }
+    let polys = [v.map((q, k) => [q[0], q[2], q[1], +(k === 0), +(k === 1), +(k === 2)])], cut = 0;
+    for (const { v: [a, b, c], y } of near) {
+      const next = [];
+      for (const p of polys) { let q = p; const kept = []; for (const [e, f] of [[a, b], [b, c], [c, a]]) { const [into, out] = part(q, e, f); if (out.length > 2 && size(out) > 1e-7) { out.down = p.down; kept.push(out); } q = into; if (q.length < 3 || size(q) < 1e-6) { q = null; break; } }
+        const ups = q ? q.map((r) => r[2] - y(r[0], r[1])) : [], up = max(...ups); if (!q || up < -RULES.under_m + 1e-4 || ups.reduce((m, u) => m + u, 0) / ups.length > most || up > most * 3) { next.push(p); continue; } cut += size(q); next.push(...kept, q.map((r) => { const e = r.slice(); e[6] = r[6] ?? r[2]; e[2] = min(r[2], y(r[0], r[1]) - RULES.under_m); return e; })); next.at(-1).down = true; }
+      polys = next;
+    }
+    if (!cut) { T.push(t); continue; } gone += cut; const R = t.map((i) => soup.V[i]);
+    const corner = (r, y) => { const l = soup.V.push(R[0].map((_, k) => R[0][k] * r[3] + R[1][k] * r[4] + R[2][k] * r[5])) - 1; soup.V[l][o] = r[0]; soup.V[l][o + 1] = y; soup.V[l][o + 2] = r[1]; return l; };
+    // (Where the lawn stands over a path, its edge comes down to what went under it, or there was a slot to look into: a bank by a car park, a kerb's height of grass.)
+    for (const p of polys) if (p.down && size(p) >= 2e-5) { const turn = p.reduce((m, a, i) => { const b = p[(i + 1) % p.length]; return m + a[0] * b[1] - b[0] * a[1]; }, 0) >= 0 ? 1 : -1; for (let i = 0; i < p.length; i += 1) { const a = p[i], b = p[(i + 1) % p.length], L = hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.01 || max(a[6] - a[2], b[6] - b[2]) < RULES.under_m + 0.01) continue;
+      const nx = (b[1] - a[1]) / L * turn, nz = -(b[0] - a[0]) / L * turn, x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2; if (covered(x + nx * 0.01, z + nz * 0.01, (a[2] + b[2]) / 2 + RULES.under_m) || goesOn(x + nx * 0.01, z + nz * 0.01)) continue;
+      const [ha, hb, lb, la] = [corner(a, a[6]), corner(b, b[6]), corner(b, b[2]), corner(a, a[2])]; if (turn < 0) T.push([ha, hb, lb], [ha, lb, la]); else T.push([hb, ha, la], [hb, la, lb]); } }
+    for (const p of polys) { if (size(p) < 2e-5 || (p.down && amid(p))) continue; const at = p.map((r) => corner(r, r[2])); for (let k = 1; k + 1 < at.length; k += 1) T.push([at[0], at[k], at[k + 1]]); }
+  }
+  // (No needles: a new face less than a millimetre wide is a line, and the import counts it as a fault.)
+  const old = new Set(soup.T); soup.T = T.filter((t) => { if (old.has(t)) return true; const [a, b, c] = t.map((i) => place(soup, i)), u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], face = hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]); return face / max(hypot(...u), hypot(...v), hypot(c[0] - b[0], c[1] - b[1], c[2] - b[2]), 1e-9) > 0.0012; }); return gone;
+}
+//: The grass fields' sods (grass_sods.mjs: 16 bytes, half-metre cell and height) without those on something laid, or whose lawn went down. ``was``, ``now``: Grounds.
+export function sodsLeft(bytes, was, now) {
+  const kept = []; for (let i = 0; i < bytes.length; i += 16) { const x = (bytes.readInt16LE(i) + 0.5) * 0.5, z = (bytes.readInt16LE(i + 2) + 0.5) * 0.5, y = bytes.readFloatLE(i + 4), laid = now.top(x, z, y - 0.3, y + 0.5, (s) => LAID.test(s)), a = was.top(x, z, y - 0.12, y + 0.12, (s) => SOFT.test(s)), b = now.top(x, z, y - 0.12, y + 0.12, (s) => SOFT.test(s));
+    if ((laid && laid[0] > y - 0.02) || (a && (!b || b[0] < a[0] - 0.03))) continue; kept.push(bytes.subarray(i, i + 16)); } return Buffer.concat(kept);
+}
+const lawnsOf = (file) => { const g = new Ground(1); for (const node of file.doc.nodes) if (node.mesh !== undefined) { const q = String(node.extras?.surface || "").split(/[@|]/)[0]; if (LAID.test(q) || SOFT.test(q)) for (const part of file.doc.meshes[node.mesh].primitives) if (part.indices !== undefined) g.add(q, soupOf(file, part)); } return g; };
+//: The walls of the houses, seen from above: [[ax, az, bx, bz, foot]].
+export function wallLines(soups) {
+  const lines = []; for (const s of soups) for (const t of s.T) { const v = t.map((i) => place(s, i)), plan = abs((v[1][0] - v[0][0]) * (v[2][2] - v[0][2]) - (v[1][2] - v[0][2]) * (v[2][0] - v[0][0])), low = min(v[0][1], v[1][1], v[2][1]), high = max(v[0][1], v[1][1], v[2][1]); if (plan > 0.02 || high - low < 1.5) continue; let best = null; for (const [p, q] of [[0, 1], [1, 2], [2, 0]]) { const L = hypot(v[p][0] - v[q][0], v[p][2] - v[q][2]); if (!best || L > best[0]) best = [L, v[p][0], v[p][2], v[q][0], v[q][2], low]; } if (best[0] > 0.5) lines.push(best.slice(1)); } return lines;
+}
+//: A car park's sheet keeps the plane of its stalls up to a wall: the ground's grid is higher under a house and drew the asphalt up it. How far down
+//: (x, z) goes, by the lot's own heights ``wall_m`` and more away from the nearest wall. ``doors``: [[x, z]], where it stays.
+export function climbOf(lot, lines, doors = []) {
+  const K = RULES, h = (x, z) => lot.top(x, z, -1e3, 1e3)?.[0] ?? null, C = 8, cells = new Map();
+  for (const l of lines) for (let i = floor((min(l[0], l[2]) - K.wall_m) / C); i <= floor((max(l[0], l[2]) + K.wall_m) / C); i += 1) for (let j = floor((min(l[1], l[3]) - K.wall_m) / C); j <= floor((max(l[1], l[3]) + K.wall_m) / C); j += 1) { const k = i * 1048576 + j; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(l); }
+  return (x, z, y) => {
+    let best = null; for (const l of cells.get(floor(x / C) * 1048576 + floor(z / C)) || []) { if (l[4] > y + 0.5) continue; const dx = l[2] - l[0], dz = l[3] - l[1], L = dx * dx + dz * dz, t = max(0, min(1, ((x - l[0]) * dx + (z - l[1]) * dz) / L)), px = l[0] + dx * t, pz = l[1] + dz * t, d = hypot(x - px, z - pz); if (d < K.wall_m && (!best || d < best.d)) best = { d, px, pz, nx: -dz / Math.sqrt(L), nz: dx / Math.sqrt(L), side: (x - px) * -dz + (z - pz) * dx }; }
+    if (!best) return 0; let low = null;
+    for (const s of best.side >= 0 ? [1, -1] : [-1, 1]) { const nx = best.nx * s, nz = best.nz * s, a = h(best.px + nx * K.wall_m, best.pz + nz * K.wall_m); if (a === null) continue; const b = h(best.px + nx * (K.wall_m + 3.5), best.pz + nz * (K.wall_m + 3.5)), g = b === null ? 0 : max(-0.05, min(0.05, (a - b) / 3.5)), d = (x - best.px) * nx + (z - best.pz) * nz; low = a + (K.wall_m - d) * g; break; }
+    if (low === null || y - low < K.climb_m || y - low > K.climb_most_m) return 0;
+    const near = doors.reduce((m, [p, q]) => min(m, hypot(x - p, z - q)), Infinity); return (low - y) * max(0, min(1, (near - 1.2) / 2));
+  };
+}
+//: The strip along those walls, 30 cm to either side, at the height the sheet has there now: the bare ground goes under it as well, and its cut is in the house.
+export function wallStrips(lot, lines, down) {
+  const V = [], T = []; for (const [ax, az, bx, bz] of lines) { const L = hypot(bx - ax, bz - az), n = max(1, ceil(L)), nx = -(bz - az) / L, nz = (bx - ax) / L; let last = null;
+    for (let i = 0; i <= n; i += 1) { const x = ax + (bx - ax) * i / n, z = az + (bz - az) * i / n; let h = null; for (const s of [0.1, -0.1, 0.3, -0.3]) { const y = lot.top(x + nx * s, z + nz * s, -1e3, 1e3)?.[0]; if (y === undefined) continue; const d = down(x + nx * s, z + nz * s, y); if (d < -1e-3) { h = y + d; break; } }
+      if (h !== null) { V.push([x + nx * 0.3, h, z + nz * 0.3], [x - nx * 0.3, h, z - nz * 0.3]); const k = V.length - 2; if (last !== null) T.push([last, last + 1, k + 1], [last, k + 1, k]); last = k; } else last = null; } }
+  return { V, T, at: 0 };
+}
+//: A cabinet with no height of its own was given its neighbour houses' (page: height_source neighbour_lod1): pressed to ``box_m``. [how many, those over 3.5 m before].
+export function lowCabinets(soup) {
+  const o = soup.at, up = soup.V.map((_, i) => i), find = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, at = new Map(); soup.V.forEach((r, i) => { const k = `${Math.round(r[o] * 50)},${Math.round(r[o + 2] * 50)}`; if (at.has(k)) up[find(i)] = find(at.get(k)); else at.set(k, i); }); for (const [a, b, c] of soup.T) { up[find(a)] = find(b); up[find(b)] = find(c); }
+  const box = new Map(); for (const i of new Set(soup.T.flat())) { const r = soup.V[i], b = box.get(find(i)) || box.set(find(i), [Infinity, -Infinity, r[o], r[o + 2]]).get(find(i)); b[0] = min(b[0], r[o + 1]); b[1] = max(b[1], r[o + 1]); }
+  const tall = [...box].filter(([, b]) => b[1] - b[0] > 3.5); for (const [k, b] of tall) for (let i = 0; i < soup.V.length; i += 1) if (find(i) === k) { const r = soup.V[i]; r[o + 1] = b[0] + (r[o + 1] - b[0]) * RULES.box_m / (b[1] - b[0]); }
+  return tall.map(([, b]) => [+b[2].toFixed(0), +b[3].toFixed(0), +(b[1] - b[0]).toFixed(1)]);
+}
 const isNet = (surface, key) => /^(fence:chainlink|fence:court|park:garden_fence)(\||$)/.test(surface) && !/round/.test(key);
 //: A net's panels, a piece along the ground each: { a: [x, z], b, ya: [foot, top], yb, feet: [the foot's corners at each end] }.
 export function panelsOf(soup) {
@@ -481,9 +565,9 @@ export function housesFrom(file, box) {
 const FLAT = /^(?!.*(fence|_post|_rail|gate_frame|sign|tree(?!_pit)|foliage|building|house|storefront|furniture))(terrain|tile|perimeter|park|yard|front_walk|service_yard|inferred:|plaza|walk|road|kerb|curb|parking|driveway|court|neutral_ground|median|island|beach|sand|tree_pit|public_stairs|footprint|waterworks:gutter|gutter|hero:lawn|lawn)/;
 //: What a colour's full 1 is written as in an accessor.
 const data = (doc, i) => { const a = doc.accessors[i]; return a.componentType === 5126 ? 1 : a.componentType === 5123 ? 65535 : 255; };
-export function mendTile(file, { mouths = [], holes = [], inHouse = () => false, floors = null, only = null, leave = [] } = {}) {
+export function mendTile(file, { mouths = [], holes = [], inHouse = () => false, floors = null, only = null, leave = [], doors = [], beside = [] } = {}) {
   const { doc } = file, does = (k) => (!only || only.has(k)) && !leave.includes(k), stats = {}, parts = [];
-  for (const node of doc.nodes) if (node.mesh !== undefined) for (const part of doc.meshes[node.mesh].primitives) { if (part.indices === undefined) continue; const surface = String(node.extras?.surface || ""), key = String(node.extras?.material_key || ""); if (FLAT.test(surface) || /^(fence:|park:(garden|playground)_fence)/.test(surface)) parts.push({ surface, key, node, part, soup: soupOf(file, part), was: 0 }); }
+  for (const node of doc.nodes) if (node.mesh !== undefined) for (const part of doc.meshes[node.mesh].primitives) { if (part.indices === undefined) continue; const surface = String(node.extras?.surface || ""), key = String(node.extras?.material_key || ""); if (FLAT.test(surface) || /^(fence:|park:(garden|playground)_fence|structure:cabinet)/.test(surface)) parts.push({ surface, key, node, part, soup: soupOf(file, part), was: 0 }); }
   for (const p of parts) p.was = p.soup.T.length;
   const plain = (p) => p.surface.split("|")[0], touched = new Set(), index = () => { const g = new Ground(); for (const p of parts) if (FLAT.test(p.surface)) g.add(plain(p), p.soup); return g; };
   let ground = index();
@@ -547,6 +631,19 @@ export function mendTile(file, { mouths = [], holes = [], inHouse = () => false,
     const solid = parts.filter((p) => /^fence:(board|board_tall|picket|wall)$/.test(plain(p)) && p.soup.T.length);
     for (const h of holes.filter((h) => !h.net)) { const p = solid.map((q) => [gapFrom(q, h), q]).sort((a, b) => a[0] - b[0])[0]; if (!p || p[0] > (h.sure ? 6 : RULES.end_m)) { stats.not_found = (stats.not_found || 0) + 1; continue; } closeHole(p[1].soup, h, ground); touched.add(p[1]); stats.closed += 1; }
   }
+  if (does("cabinets")) for (const p of parts) if (p.surface === "structure:cabinet") { const l = lowCabinets(p.soup); if (l.length) { (stats.cabinets ||= []).push(...l); touched.add(p); } }
+  if (does("climb") && parts.some((p) => plain(p) === "parking_lot")) {
+    const lot = new Ground(); for (const p of parts) if (plain(p) === "parking_lot") lot.add("lot", p.soup); const walls = []; for (const node of doc.nodes) if (node.mesh !== undefined && /^(building|hero|house_shell|inferred_storefront)/.test(node.extras?.surface || "")) for (const part of doc.meshes[node.mesh].primitives) if (part.indices !== undefined) walls.push(soupOf(file, part));
+    // (A house and a car park go on over a square's line: with the neighbours' walls and sheets both sides come to one height there.)
+    for (const f of beside) for (const node of f.doc.nodes) if (node.mesh !== undefined) for (const part of f.doc.meshes[node.mesh].primitives) { const q = String(node.extras?.surface || "").split(/[@|]/)[0]; if (part.indices === undefined) continue; if (q === "parking_lot") lot.add("lot", soupOf(f, part)); else if (/^(building|hero|house_shell|inferred_storefront)/.test(q)) walls.push(soupOf(f, part)); }
+    const lines = wallLines(walls), down = climbOf(lot, lines, doors), low = [wallStrips(lot, lines, down)]; stats.climbed = 0; stats.climbed_most_m = 0;
+    for (const p of parts) if (/^parking_(lot|bays|wheel_stop)(:geometry)?$/.test(plain(p))) { const o = p.soup.at, q = p.soup.names.indexOf("NORMAL"), w = p.soup.starts[q], used = new Set(p.soup.T.flat()), sunk = new Set(); let n = 0; for (const i of used) { const r = p.soup.V[i], y = lot.top(r[o], r[o + 2], r[o + 1] - (plain(p) === "parking_lot" ? 0.4 : 1), r[o + 1] + (plain(p) === "parking_lot" ? 0.1 : 0.5))?.[0]; if (y === undefined) continue; const d = down(r[o], r[o + 2], y); if (d > -1e-3) continue; r[o + 1] += d; n += 1; sunk.add(i); stats.climbed_most_m = max(stats.climbed_most_m, -d); if (q >= 0 && r[w + 1] > 0.5) { r[w] = 0; r[w + 1] = 1; r[w + 2] = 0; } } if (n) { stats.climbed += n; touched.add(p); if (plain(p) === "parking_lot") low.push({ ...p.soup, T: p.soup.T.filter((t) => t.some((i) => sunk.has(i))) }); } }
+    // (The bare ground went up the wall as well, and stands far over the asphalt now.)
+    for (const p of parts) if (SOFT.test(plain(p)) && p.soup.T.length && low[0].T.length && cutUnder(p.soup, low, RULES.climb_most_m + 0.5, (x, z) => lot.top(x, z, -1e3, 1e3) !== null) > 1e-4) touched.add(p);
+    // (A plaza drawn under the house stood a finger out of its wall, or lay hidden under the asphalt and would be on top now.)
+    for (const p of parts) if (plain(p) === "plaza" && p.soup.T.length && low[0].T.length && cutUnder(p.soup, low, RULES.climb_most_m + 0.5, (x, z) => lot.top(x, z, -1e3, 1e3) !== null) > 1e-4) touched.add(p);
+  }
+  if (does("under")) { const laid = parts.filter((p) => LAID.test(plain(p)) && p.soup.T.length).map((p) => p.soup); stats.under_m2 = {}; for (const p of parts) if (SOFT.test(plain(p)) && p.soup.T.length) { const a = cutUnder(p.soup, laid); if (a > 1e-4) { stats.under_m2[plain(p)] = +((stats.under_m2[plain(p)] || 0) + a).toFixed(1); touched.add(p); } } }
   const surfaces = {};
   // (A face with no area, left where two cuts met: a cleaning step in the import would count it as a fault.)
   for (const p of touched) p.soup.T = p.soup.T.filter((t) => { const [a, b, c] = t.map((i) => place(p.soup, i)), u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]; return hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) > 2e-9; });
@@ -560,7 +657,7 @@ const gapFrom = (p, h) => { let best = Infinity; for (let i = 0; i < p.soup.V.le
 export const floorsOf = (doors) => Object.fromEntries(Object.entries(JSON.parse(readFileSync(doors)).rooms).map(([id, r]) => [id, Number(r.floor)]));
 function main() {
   const args = process.argv.slice(2), option = (n) => { const i = args.indexOf(n); return i < 0 ? null : args.splice(i, 2)[1]; };
-  const name = option("--name"), mouthsFile = option("--mouths"), holesFile = option("--holes"), floorsFile = option("--floors"), houses = option("--houses") || new URL("../../docs/sf-corridor-3d.json", import.meta.url).pathname.replaceAll("%20", " "), only = option("--only"), leaves = (option("--leave") || "").split(",").map((l) => l.split("@")), [from, to, ...wanted] = args;
+  const name = option("--name"), mouthsFile = option("--mouths"), holesFile = option("--holes"), floorsFile = option("--floors"), houses = option("--houses") || new URL("../../docs/sf-corridor-3d.json", import.meta.url).pathname.replaceAll("%20", " "), only = option("--only"), beside = (option("--beside") || "").split(",").filter(Boolean), leaves = (option("--leave") || "").split(",").map((l) => l.split("@")), [from, to, ...wanted] = args;
   if (!to || !name) throw new Error("ground_mend.mjs <export> <out dir> --name <patch name>");
   const manifest = JSON.parse(readFileSync(`${from}/manifest.json`)), all = mouthsFile ? JSON.parse(readFileSync(mouthsFile)).mouths : [], gaps = holesFile ? JSON.parse(readFileSync(holesFile)).holes : [];
   const reach = floorsFile ? JSON.parse(readFileSync(floorsFile)).floors : [];
@@ -570,9 +667,11 @@ function main() {
   for (const tile of manifest.tiles) {
     const box = [tile.x0 - 20, tile.z0 - 20, tile.x1 + 20, tile.z1 + 20], here = (x, z) => x >= box[0] && x <= box[2] && z >= box[1] && z <= box[3], own = (x, z) => x >= tile.x0 && x < tile.x1 && z >= tile.z0 && z < tile.z1, file = readTile(`${from}/${tile.file}`);
     const roomsFile = `${from}/rooms/tile_${tile.ix}_${tile.iz}.glb`, doors = `${from}/doors/tile_${tile.ix}_${tile.iz}.json`, built = existsSync(roomsFile) && existsSync(doors) ? floorsOf(doors) : {}, inHouse = housesFrom(houses, box);
-    const { stats, surfaces } = mendTile(file, { leave: leaves.filter(([, at]) => at === `${tile.ix}:${tile.iz}`).map(([k]) => k), floors: roomFloors(Object.keys(built).length ? readTile(roomsFile) : null, built, inHouse, reach.filter((t) => t.some((q) => q[0] > tile.x0 - 5 && q[0] < tile.x1 + 5 && q[2] > tile.z0 - 5 && q[2] < tile.z1 + 5))), mouths: all.filter((m) => here(m.x, m.z)), holes: gaps.filter((h) => own((h.a[0] + h.b[0]) / 2, (h.a[1] + h.b[1]) / 2)), inHouse, only: only ? new Set(only.split(",")) : null });
+    const field = tile.grass?.file && existsSync(`${from}/${tile.grass.file}`) ? readFileSync(`${from}/${tile.grass.file}`) : null, was = field && lawnsOf(file);
+    const { stats, surfaces } = mendTile(file, { beside: beside.filter((f) => !f.endsWith(`/${tile.file}`)).map(readTile), doors: existsSync(doors) ? JSON.parse(readFileSync(doors)).doors.map((d) => [d.at[0], d.at[2]]) : [], leave: leaves.filter(([, at]) => at === `${tile.ix}:${tile.iz}`).map(([k]) => k), floors: roomFloors(Object.keys(built).length ? readTile(roomsFile) : null, built, inHouse, reach.filter((t) => t.some((q) => q[0] > tile.x0 - 5 && q[0] < tile.x1 + 5 && q[2] > tile.z0 - 5 && q[2] < tile.z1 + 5))), mouths: all.filter((m) => here(m.x, m.z)), holes: gaps.filter((h) => own((h.a[0] + h.b[0]) / 2, (h.a[1] + h.b[1]) / 2)), inHouse, only: only ? new Set(only.split(",")) : null });
     for (const [s, n] of Object.entries(surfaces)) { tile.surfaces[s] = (tile.surfaces[s] || 0) + n; if (!tile.surfaces[s]) delete tile.surfaces[s]; tile.triangles += n; }
     Object.assign(tile, writeTile(file, `${to}/${tile.file}`), { patch: name });
+    if (field) { const left = sodsLeft(field, was, lawnsOf(file)); stats.sods_taken = (field.length - left.length) / 16; mkdirSync(dirname(`${to}/${tile.grass.file}`), { recursive: true }); writeFileSync(`${to}/${tile.grass.file}`, left); tile.grass = { ...tile.grass, count: left.length / 16, sha256: createHash("sha256").update(left).digest("hex") }; }
     // (What stands in a way out and cannot be moved here: the trees and lamps are the export's own files.)
     const more = `${from}/extras/tile_${tile.ix}_${tile.iz}.json`, stands = existsSync(more) ? JSON.parse(readFileSync(more)) : {};
     const inWay = (list) => (list || []).filter((q) => all.some((m) => mouthShare({ ...m, flare: 0.3 }, q[0] ?? q.x, q[2] ?? q.z) > 0)).map((q) => [Math.round(q[0] ?? q.x), Math.round(q[2] ?? q.z)]);

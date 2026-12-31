@@ -77,6 +77,33 @@ the finished squares that lacks more than 4 m of height on 1.3 ha, most of it in
 further into the street than it is drawn, longest at page x, z -1851,-770; -702,-1011; -1541,-594; -536,-1015; -1517,-589; -203,-844. Module 19's corner outlines
 clear walk that lies past the street's own kerb. Trees follow the kerb as drawn, so none stands in the road there, but the walk is still narrow.
 
+## Lawn through what is laid on it, asphalt up a wall
+
+Seen at Moscone and behind the Safeway on 30 December. It was there before the mending, and the check did not count it: courts and play
+surfaces were not among its layers, and lawn over a path was only "too close".
+
+- **Why.** A park's faces follow the ground's own grid, and a path, court or play surface lies about a centimetre over that grid with its own
+  corners. Between corners the lawn is the higher of the two, by up to 13 cm at Moscone's path. At a wall the ground's grid already has the height under
+  the house (7.7 m where the stalls lie at 6.6 m), so a car park's sheet climbed the wall in its last 2 to 6 m, and the bare ground came through it.
+- **The rule** (`cutUnder` in `ground_mend.mjs`, `--only under`). Soft ground (`park`, `yard`, `terrain`, `inferred:grass`) is cut along the edge of whatever is laid on it and put 6 cm under it.
+  Under the middle, more than 0.8 m from the edge, it is left out. Where the lawn stands higher than the laid thing its edge comes down as a small upright
+  face, so nobody looks in under it. Lawn more than half a metre over a surface is another level and stays: a hillside beside a car park.
+- **Car parks** (`climbOf`, `--only climb`). Within 5.5 m of a house's wall the sheet goes on in the plane it has 5.5 to 9 m from it, and bays, wheel stops, bare ground
+  and a plaza hidden under it go down with it. Not at a door. `--beside` names the neighbouring squares' tiles, so that both sides of a square's line come to one height.
+- **Sods** over something laid, or whose lawn went down, are taken out of the grass field in the same run.
+- **Cabinets** (`--only cabinets`). A footprint under 8 m2 with no height of its own got its neighbours' (`height_source: neighbour_lod1`), and `structureMesh` in module 12 takes any
+  source but `inferred_default` for a measurement: two cabinets at Moscone stood 9.3 m high. They are pressed to 2.6 m. In the page `measured` should leave `neighbour_lod1` out as well; that is not done.
+- **The check** counts `through` (soft over laid), `shallow` (less than 6 cm under it), `climbs` and `cabinets`, and lists as `bared` where a path has come to light. `--soft` counts only these.
+
+The patch gm1231u holds -5:-2 and -5:-4:
+
+| Square | Soft over laid, m2 | Less than 6 cm under, m2 | Car park up a wall, m2 |
+|---|---|---|---|
+| -5:-2 (Moscone) | 450 > 0.2 | 3,184 > 0 | none |
+| -5:-4 (Safeway) | 214 > 3 | 6,311 > 0 | 326 > 1 |
+
+The asphalt at the Safeway goes on into -5:-3, up to 0.4 m higher there until that square is mended by the same rule (v3c).
+
 ## Finished squares, without a new export
 
     node tools/unreal/ground_mend.mjs <export> <out> --name <new name> --mouths lot-mouths.json --holes fence-holes.json --floors floors-over-line.json
