@@ -301,7 +301,7 @@ export class LiveCity {
     const c = this.city, D = this.drivers, out = [], sim = [], legOf = new Map(), R = this.R, watch = this.watch, keep = Math.max(LIMITS.reach_m + 15, this.toldTo + 60);
     watch.setYou(focus.x, focus.z, tt.ms, this.player.yaw);
     const limitAt = (model) => (cls) => { const top = SPEED_MS[cls || "residential"] * (model === "bus" || model === "box_truck" ? 0.8 : 0.95); return model === "bike" ? Math.min(BIKE_TOP_MS, top) : top; };
-    const parkedAt = (base, spot) => Object.assign(base, { x: spot.x, z: spot.z, yaw: spot.yaw ?? 0, moving: false, parked: true, speed: 0, noseIn: Boolean(spot.street || spot.streetStall || spot.spot?.street) });
+    const parkedAt = (base, spot) => Object.assign(base, { x: spot.x, z: spot.z, yaw: spot.yaw ?? 0, moving: false, parked: true, speed: 0, noseIn: [spot.street, spot.streetStall, spot.spot?.street].some((q) => q && typeof q === "object") });   // (A kerb place has its street's NAME there: taken for a stall, no two cars at a corner were ever set apart.)
     let gateLoads = null; this.parkedNow.length = 0;
     for (const e of this.scan.vehicles) {
       const v = e.v, s0 = e.s;

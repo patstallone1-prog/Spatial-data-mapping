@@ -186,7 +186,7 @@ export function verdictOf(votes, bench) {
 export const SENTENCING = Object.freeze({
   ladder: { 1: ["record", "record", "record", "probation"], 2: ["record", "record", "probation", "jail"], 3: ["record", "probation", "jail", "jail"],
     4: ["probation", "jail", "jail", "jail"], 5: ["jail", "jail", "jail", "jail"], 6: ["jail", "jail", "jail", "jail"] },
-  lesser: { 5: "probation", 6: "jail" }, tried_from_severity: 4, lesser_term_share: 0.5, other_terms_share: 1 / 3, prior_term_share: 0.5, term_most: 3,
+  lesser: { 5: "probation", 6: "jail" }, tried_from_severity: 4, lesser_term_share: 0.5, other_terms_share: 0.3333, prior_term_share: 0.5, term_most: 3,
 });
 export function sentenceFor(verdict, { cls, priors = 0, severity = 3, rules = null } = {}) {
   const S = rules || SENTENCING, sev = Math.max(1, Math.min(6, Math.round(severity) || 1));
