@@ -61,7 +61,7 @@ private:
     bool bTurnRight = false;
     float Speed = 0.f, Shown = 0.f, IdleTime = 0.f, Stride = 0.f;
     FKerbsideLimbs Limbs;
-    FKerbsideLimbs::FBones Bones;
+    FKerbsideLimbs::FBones LimbBones;
 };
 
 /**

@@ -35,7 +35,7 @@ async function city() {
 
 test("a home with valuables: ring, break in or leave it; nothing is tried until you say so", async () => {
   const c = await city(), pl = [...c.live.roster.places.values()].find((q) => q.door && !q.shops?.length && [...c.live.roster.people.values()].some((p) => String(p.home) === String(q.id) && p.age > 20));
-  const d = { act: "ask_door", id: "7.1", building: String(pl.id), kind: "home", state: "opens", x: pl.door.x, z: pl.door.z }; c.to(pl.door.x, pl.door.z); c.play.crime.valuables = new Map([[String(pl.id), "good"]]);
+  const d = { act: "ask_door", id: "7.1", building: String(pl.id), kind: "home", state: "opens", x: pl.door.x, z: pl.door.z }; c.to(pl.door.x, pl.door.z); c.play.crime.valuables = new Map([[String(pl.id), "good"]]); c.play.crime.shutAt = undefined;
   assert.ok((await c.play.act(d)).ok); assert.deepEqual(c.words(), ["Ring the bell", "Break in"]); assert.equal(c.play.crime.snapshot().shut[String(pl.id)], "break_in"); assert.equal(c.asked().leave, "Leave it"); assert.equal(c.play.crime.bar, null);
   await c.play.act({ act: "choose", id: "leave", n: c.asked().n }); assert.equal(c.play.crime.bar, null, "left alone");
   await c.play.act(d); await c.play.act({ act: "choose", id: "bell" }); await c.step(30);
@@ -54,7 +54,7 @@ test("any other home just opens; none has valuables yet; another real player's c
   c.rec.world.players.set("other", { id: "other", home: { building: String(pl.id) } }); c.at.ms += 2000; assert.deepEqual(P.crime.snapshot().shut, { [String(pl.id)]: "player" }); P.crime.open = null;
   assert.equal((await P.act({ ...d, id: "7.3" })).ok, false); assert.equal(P.crime.open, null); assert.equal(c.asked(), null); assert.match(c.notes.at(-1), /Another player lives here/);
   assert.equal((await P.act({ act: "break_in", kind: "door", id: "door:7:3:3", building: String(pl.id), x: pl.door.x, z: pl.door.z })).ok, false); assert.equal(P.crime.bar, null);
-  assert.deepEqual(shutHomes({ world: c.rec.world, me: { id: "me", home: { building: String(pl.id) } } }), {}, "a building you share with them is yours as well");
+  assert.deepEqual(shutHomes({ world: c.rec.world, me: { ...P.self(), home: { building: String(pl.id) } } }), {}, "a building you share with them is yours as well");
 });
 test("a door with no way in says so; a shut shop has no bell; your own home and an open lock just open", async () => {
   const c = await city(), pl = [...c.live.roster.places.values()].find((q) => q.door && q.shops?.length); c.to(pl.door.x, pl.door.z);

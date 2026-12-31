@@ -55,7 +55,7 @@ bool UKerbsideGaitAnim::PlaysOnce(FName Act, bool& bHolds)
 {
     static const FName Fall(TEXT("Fall")), Head(TEXT("HitHead")), Chest(TEXT("HitChest")), Cross(TEXT("PunchCross")), Up(TEXT("GetUp")), Vault(TEXT("Vault")), Throw(TEXT("Throw")), Lift(TEXT("PickUpFloor")), Swing(TEXT("SwingHeld")), Shot(TEXT("Shoot")), Load(TEXT("Reload")), Give(TEXT("HandOver")), Cast(TEXT("Cast")), Box(TEXT("LiftBox")), Down(TEXT("SetDown")), Reach(TEXT("ReachUp")), Shelf(TEXT("PutOnShelf"));
     // (Climbing: KerbsideClimb.cpp. A hang and a catch are kept up till the body goes on.)
-    static const TSet<FName> Climbs = { TEXT("ClimbUp"), TEXT("FenceVault"), TEXT("Land") }, Held = { TEXT("JumpCatch") };
+    static const TSet<FName> Climbs = { TEXT("ClimbUp"), TEXT("ClimbDown"), TEXT("StepOver"), TEXT("FenceVault"), TEXT("FenceClimb"), TEXT("FenceUp"), TEXT("WallPullUp"), TEXT("Land") }, Held = { TEXT("JumpCatch") };
     if (Climbs.Contains(Act) || Held.Contains(Act)) { bHolds = Held.Contains(Act); return true; }
     bHolds = Act == Fall;
     return bHolds || Act == Head || Act == Chest || Act == Cross || Act == Up || Act == Vault || Act == Throw || Act == Lift || Act == Swing || Act == Shot || Act == Load || Act == Give || Act == Cast || Act == Box || Act == Down || Act == Reach || Act == Shelf;
@@ -139,7 +139,7 @@ void FKerbsideGaitProxy::PreUpdate(UAnimInstance* Instance, float DeltaSeconds)
     Turning = Gait->Turning;
     Mouth = Gait->Mouth;
     Limbs = Gait->Limbs;
-    if (Limbs.IsAny()) Bones.Find(Gait->GetSkelMeshComponent());
+    if (Limbs.IsAny()) LimbBones.Find(Gait->GetSkelMeshComponent());
     ActAsked = Gait->Doing;
     if (ActNumber != Gait->DoingNumber && ActAsked) { ActNumber = Gait->DoingNumber; if (Act == ActAsked) ActTime = UKerbsideGaitAnim::StartsAt(Gait->DoingName); }
     bOnceAsked = UKerbsideGaitAnim::PlaysOnce(Gait->DoingName, bHoldsAsked);
@@ -205,7 +205,7 @@ bool FKerbsideGaitProxy::Evaluate(FPoseContext& Output)
             const double Long = FMath::Max(.1f, Act->GetPlayLength());
             Over(Act, bActOnce ? FMath::Min(double(ActTime), Long - .001) : FMath::Fmod(double(ActTime), Long), ActShown);
         }
-        if (Limbs.IsAny()) Limbs.Apply(Output.Pose, Bones);
+        if (Limbs.IsAny()) Limbs.Apply(Output.Pose, LimbBones);
         // Their mouth: the jaw's bone turned down about its hinge (its x runs across the face), as far
         // as the page's head shader opens it.
         if (Mouth > .01f)

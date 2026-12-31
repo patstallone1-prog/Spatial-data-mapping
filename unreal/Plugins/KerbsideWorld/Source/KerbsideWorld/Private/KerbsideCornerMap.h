@@ -40,7 +40,7 @@ private:
     AKerbsidePlay& Play;
     TArray<FKerbsideMapPin> Marks;
     /** The police after you, and none but them: where each was and is told to be, gone over in between two snapshots; and where they look for you. */
-    struct FCop { FVector2D From, To; double At = 0.0; bool bCar = false; FVector2D Now(double T, double Every) const { return FMath::Lerp(From, To, FMath::Clamp((T - At) / Every, 0.0, 1.0)); } };
+    struct FCop { FVector2D Was, Is; double Since = 0.0; bool bCar = false; FVector2D Now(double T, double Takes) const { return FMath::Lerp(Was, Is, FMath::Clamp((T - Since) / Takes, 0.0, 1.0)); } };
     TMap<FString, FCop> Cops;
     struct FSearch { FVector2D At = FVector2D::ZeroVector, To = FVector2D::ZeroVector; double R = 0.0, ToR = 0.0; float Seen = 0.f; bool bOn = false; };
     FSearch Search;

@@ -288,7 +288,7 @@ void UKerbsideClimb::Show(AKerbsideWalker* Goes, const FKerbsideClimbPose& Pose)
         // The captured moves, the nearest there are (docs/200-play.md has the ones asked for).
         Phase = Pose.Phase;
         const bool bLow = How == EKerbsideClimb::Over && Ledge.Rise <= VaultCm;
-        const FName Act = Phase == 0 ? (bLow ? NAME_None : First(Gait, { TEXT("JumpCatch"), TEXT("ReachUp") })) : Phase == 1 ? (bLow ? First(Gait, { TEXT("FenceVault"), TEXT("Vault") }) : Ledge.bWire ? First(Gait, { TEXT("FenceClimb"), TEXT("ClimbUp"), TEXT("Vault") })
+        const FName Act = Phase == 0 ? (bLow ? NAME_None : First(Gait, { TEXT("JumpCatch"), TEXT("ReachUp") })) : Phase == 1 ? (bLow ? (Ledge.Rise < 75.f ? First(Gait, { TEXT("StepOver"), TEXT("Vault") }) : First(Gait, { TEXT("FenceVault"), TEXT("Vault") })) : Ledge.bWire ? First(Gait, { TEXT("FenceClimb"), TEXT("FenceUp"), TEXT("ClimbUp"), TEXT("Vault") })
             : Ledge.Rise > 170.f ? First(Gait, { TEXT("WallPullUp"), TEXT("ClimbUp"), TEXT("Vault") }) : First(Gait, { TEXT("ClimbUp"), TEXT("Vault") })) : Phase == 2 ? First(Gait, { TEXT("ClimbDown"), TEXT("ReachUp") }) : NAME_None;
         if (!Act.IsNone()) Goes->PlayAct(Act); else if (Phase > 0) Goes->HoldAct(NAME_None);
         // (As long as this part of the climb is: the fence is its own height, and the captured one was another.)

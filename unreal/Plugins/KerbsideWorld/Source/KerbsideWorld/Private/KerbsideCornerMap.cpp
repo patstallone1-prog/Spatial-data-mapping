@@ -106,20 +106,20 @@ void FKerbsideCornerMap::DrawSearch(UCanvas* Canvas, const FKerbsideCornerPlace&
     if (Search.Seen <= 0.f || !GWhiteTexture) return;
     Search.At = FMath::Vector2DInterpTo(Search.At, Search.To, Dt, 4.f); Search.R = FMath::FInterpTo(Search.R, Search.ToR, static_cast<double>(Dt), 4.0);
     const FBox2D Map = View.Box();
-    const TArray<FVector2D> Edge = KerbsideMapPicture::Round(View.Put(Search.At), Search.R * View.Scale, Map);
-    if (Edge.Num() < 3) return;
+    const TArray<FVector2D> Ring = KerbsideMapPicture::Round(View.Put(Search.At), Search.R * View.Scale, Map);
+    if (Ring.Num() < 3) return;
     const FPen& P = At.P;
     const FLinearColor Shade = Hex(0x3f6dff, .24f * Search.Seen), Line = Hex(0x8fb0ff, .85f * Search.Seen);
     TArray<FCanvasUVTri> Tris;
-    for (int32 I = 1; I + 1 < Edge.Num(); ++I)
+    for (int32 I = 1; I + 1 < Ring.Num(); ++I)
     {
-        FCanvasUVTri T; T.V0_Pos = P.At + Edge[0] * P.U; T.V1_Pos = P.At + Edge[I] * P.U; T.V2_Pos = P.At + Edge[I + 1] * P.U;
+        FCanvasUVTri T; T.V0_Pos = P.At + Ring[0] * P.U; T.V1_Pos = P.At + Ring[I] * P.U; T.V2_Pos = P.At + Ring[I + 1] * P.U;
         T.V0_Color = T.V1_Color = T.V2_Color = Shade; Tris.Add(T);
     }
     FCanvasTriangleItem Item(FCanvasUVTri(), GWhiteTexture); Item.TriangleList = MoveTemp(Tris); Item.BlendMode = SE_BLEND_Translucent; Canvas->DrawItem(Item);
     // Its own line, not the map's edge where it goes on past that.
-    const auto OnEdge = [&](const FVector2D& A, const FVector2D& B) { return (FMath::Abs(A.X - B.X) < .01 && (FMath::Abs(A.X - Map.Min.X) < .01 || FMath::Abs(A.X - Map.Max.X) < .01)) || (FMath::Abs(A.Y - B.Y) < .01 && (FMath::Abs(A.Y - Map.Min.Y) < .01 || FMath::Abs(A.Y - Map.Max.Y) < .01)); };
-    for (int32 I = 0; I < Edge.Num(); ++I) if (const FVector2D &A = Edge[I], &B = Edge[(I + 1) % Edge.Num()]; !OnEdge(A, B)) P.Line(A.X, A.Y, B.X, B.Y, 1.8f, Line);
+    const auto OnRim = [&](const FVector2D& A, const FVector2D& B) { return (FMath::Abs(A.X - B.X) < .01 && (FMath::Abs(A.X - Map.Min.X) < .01 || FMath::Abs(A.X - Map.Max.X) < .01)) || (FMath::Abs(A.Y - B.Y) < .01 && (FMath::Abs(A.Y - Map.Min.Y) < .01 || FMath::Abs(A.Y - Map.Max.Y) < .01)); };
+    for (int32 I = 0; I < Ring.Num(); ++I) if (const FVector2D &A = Ring[I], &B = Ring[(I + 1) % Ring.Num()]; !OnRim(A, B)) P.Line(A.X, A.Y, B.X, B.Y, 1.8f, Line);
 }
 
 void FKerbsideCornerMap::DrawCops(const FKerbsideCornerPlace& At, const KerbsideMapPicture::FView& View, UCanvas* Canvas)
@@ -139,15 +139,15 @@ void FKerbsideCornerMap::DrawCops(const FKerbsideCornerPlace& At, const Kerbside
         const bool bOff = KerbsideMapPicture::Hold(Off, FVector2D(View.Half.X - 9.0, Off.Y > 0.0 ? View.Half.Y - 9.0 - LineHigh : View.Half.Y - 9.0));
         const FVector2D S = View.Mid + Off;
         const FLinearColor Colour = bBlue ? Blue : Red;
-        const float R = One.Value.bCar ? 6.6f : 5.6f;
-        P.Disc(S.X, S.Y, R + 2.f + 5.5f * Glow, Colour.CopyWithNewOpacity(.38f));
-        P.Disc(S.X, S.Y, R + 1.8f, FLinearColor::White);
-        P.Disc(S.X, S.Y, R, Colour);
+        const float Big = One.Value.bCar ? 6.6f : 5.6f;
+        P.Disc(S.X, S.Y, Big + 2.f + 5.5f * Glow, Colour.CopyWithNewOpacity(.38f));
+        P.Disc(S.X, S.Y, Big + 1.8f, FLinearColor::White);
+        P.Disc(S.X, S.Y, Big, Colour);
         if (bOff && GWhiteTexture)
         {
             // Off the map: a point on its rim, the way they are.
             const FVector2D To = (Where - View.Me).GetSafeNormal(), Side(-To.Y, To.X), C = P.At + S * P.U;
-            FCanvasTriangleItem Item(C + To * (R + 8.0) * P.U, C + (To * (R + 1.0) + Side * 5.5) * P.U, C + (To * (R + 1.0) - Side * 5.5) * P.U, GWhiteTexture);
+            FCanvasTriangleItem Item(C + To * (Big + 8.0) * P.U, C + (To * (Big + 1.0) + Side * 5.5) * P.U, C + (To * (Big + 1.0) - Side * 5.5) * P.U, GWhiteTexture);
             Item.SetColor(FLinearColor::White); Item.BlendMode = SE_BLEND_Translucent; Canvas->DrawItem(Item);
         }
     }
