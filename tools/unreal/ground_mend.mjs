@@ -20,7 +20,8 @@ import { readTile, writeTile } from "./recut_squares.mjs";
 
 const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 //: The surfaces a mended square brings in anew.
-export const MENDED = "^(fence:(chainlink|board|picket|wall)|park:garden_fence|fence:court|walk|kerb$|plaza|front_walk|neutral_ground|yard$|service_yard$|terrain|inferred:(paving|service|grass|asphalt)|tactile_warning)";
+// (Unreal writes a surface's colon as an underscore: with the colon alone the old nets stayed in the map under the new ones.)
+export const MENDED = "^(fence[:_](chainlink|board|picket|wall|court)|park[:_]garden_fence|walk|kerb$|plaza|front_walk|neutral_ground|yard$|service_yard$|terrain|inferred[:_](paving|service|grass|asphalt)|tactile_warning)";
 const { hypot, min, max, abs, floor, ceil } = Math;
 export const RULES = {
   mouth_over_m: 0.02,       // and this much over it from the kerb on (module 13 LOT_MOUTH.over_m)

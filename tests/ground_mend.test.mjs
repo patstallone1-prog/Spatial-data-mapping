@@ -1,7 +1,7 @@
 // A finished export's ground and nets put right without the page (tools/unreal/ground_mend.mjs, docs/202).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Ground, backEdges, footDown, hang, letDown, mendTile, outOfLawns, outOfRooms, panelsOf, raise, refine, runsOf } from "../tools/unreal/ground_mend.mjs";
+import { MENDED, Ground, backEdges, footDown, hang, letDown, mendTile, outOfLawns, outOfRooms, panelsOf, raise, refine, runsOf } from "../tools/unreal/ground_mend.mjs";
 
 //: A flat rectangle at height y(x, z), as the tool holds a mesh.
 const sheet = (x0, z0, x1, z1, y, step = 2) => {
@@ -65,4 +65,8 @@ test("a lot that falls away below the street stays below it: only paving a littl
   const fall = (x, z) => (z <= 3 ? 0.08 : 0.08 - (z - 3)), walk = sheet(0, 0, 10, 3, 0.18), lot = sheet(0, 0, 10, 12, fall, 1), g = world([["walk", walk], ["inferred:paving", lot]]);
   const edges = backEdges([walk], g); assert.ok(edges.length); raise(lot, edges, g, { inHouse: () => false });
   const top = world([["inferred:paving", lot]]); assert.ok(top.top(5, 3.1, -9, 1)[0] > 0.14, "at the walk it is level with it"); for (const z of [4.1, 5, 6, 9]) assert.ok(Math.abs(top.top(5, z, -20, 1)[0] - fall(5, z)) < 0.02, `${z} m out it lies where it lay`);
+});
+test("the patch's surfaces are known by the export's names and by Unreal's, which has an underscore for the colon", () => {
+  const keep = new RegExp(MENDED); for (const s of ["fence:chainlink", "fence:board_tall", "fence:court", "park:garden_fence", "inferred:paving", "walk_underlay", "yard", "kerb"]) assert.ok(keep.test(s) && keep.test(s.replace(":", "_")), s);
+  for (const s of ["fence:gate", "inferred:stairs", "inferred_storefront", "park:playground_fence", "building", "yard_light"]) assert.ok(!keep.test(s), s);
 });
