@@ -16,7 +16,8 @@ Rooms are cut to the windows and doors hang in the walls, so both come along and
 ``--whole``: the ground's height changed (docs/193): everything of the tile comes in anew, since all of it stands on that
 ground -- its lamps, street lines and trees too (the trees from quixel_plan.mjs's files in the export's trees/).
 ``--within``: only the faces whose middle lies in the tile's own square, so that a house over the city's edge stays
-as it was in the map until its other half goes from the far city in the same turn.
+as it was in the map until its other half goes from the far city in the same turn. A house over a line INSIDE the city
+keeps its faces there: it is whole in one square's file, and no other has them (31 December: half a Safeway).
 """
 from __future__ import annotations
 
@@ -30,11 +31,22 @@ from array import array
 from pathlib import Path
 
 
+#: What a house is made of. Over a line inside the city it stays whole; the ground is cut there, since the next square has its own.
+HOUSE = re.compile(r"^(awning|building|detail|door|hero|house|inferred_storefront|parapet|plain_room|roof|storefront|window|structure:(antenna|mast))")
+
+
+def city_squares() -> set[tuple[int, int]]:
+    """The city's squares, those that come later too."""
+    here = Path(__file__).resolve().parent
+    names = [n for f in ("city-tiles.json", "city-tiles-later.json") if (here / f).exists() for n in json.loads((here / f).read_text())]
+    return {tuple(int(v) for v in n.split(":")) for n in names}
+
+
 def surface_of(node: dict) -> str:
     return str((node.get("extras") or {}).get("surface", ""))
 
 
-def drop_specks(j: dict, body: bytearray, at: int, p: dict, square: tuple[float, float, float, float] | None = None) -> int:
+def drop_specks(j: dict, body: bytearray, at: int, p: dict, square: tuple[float, float, float, float] | None = None, over=None) -> int:
     """A mesh's faces with two corners in one place taken out of its list, in place; how many are left.
 
     Unreal drops them as it builds the mesh. In a whole tile they are lost among a million faces; in a
@@ -57,7 +69,8 @@ def drop_specks(j: dict, body: bytearray, at: int, p: dict, square: tuple[float,
             continue
         if square:
             (ax, _, az), (bx, _, bz), (cx, _, cz) = (struct.unpack("<3f", v) for v in (a, b, c))
-            if not (square[0] <= (ax + bx + cx) / 3 < square[2] and square[1] <= (az + bz + cz) / 3 < square[3]):
+            x, z = (ax + bx + cx) / 3, (az + bz + cz) / 3
+            if not (square[0] <= x < square[2] and square[1] <= z < square[3]) and not (over and over(x, z)):
                 continue
         kept.extend(faces[t:t + 3])
     if square and not len(kept):
@@ -68,8 +81,12 @@ def drop_specks(j: dict, body: bytearray, at: int, p: dict, square: tuple[float,
     return index["count"] // 3
 
 
-def cut_glb(data: bytes, keep: re.Pattern, square: tuple[float, float, float, float] | None = None) -> tuple[bytes, dict[str, int]]:
-    """The file with only the nodes whose surface is wanted standing in its scene; {surface: triangles}."""
+def cut_glb(data: bytes, keep: re.Pattern, square: tuple[float, float, float, float] | None = None,
+            city: set[tuple[int, int]] = frozenset()) -> tuple[bytes, dict[str, int]]:
+    """The file with only the nodes whose surface is wanted standing in its scene; {surface: triangles}. ``square``: only what lies
+    in it, but a house's faces in another square of the ``city`` as well."""
+    side = square[2] - square[0] if square else 0
+    inner = (lambda x, z: (int(x // side), int(z // side)) in city) if city else None
     size = struct.unpack_from("<I", data, 12)[0]
     j = json.loads(data[20:20 + size])
     held: dict[str, int] = {}
@@ -80,7 +97,7 @@ def cut_glb(data: bytes, keep: re.Pattern, square: tuple[float, float, float, fl
             continue
         for p in j["meshes"][node["mesh"]]["primitives"]:
             if p["indices"] not in done:
-                done[p["indices"]] = drop_specks(j, body, 28 + size, p, square)
+                done[p["indices"]] = drop_specks(j, body, 28 + size, p, square, inner if HOUSE.search(surface_of(node)) else None)
         if square and not any(done[p["indices"]] for p in j["meshes"][node["mesh"]]["primitives"]):
             continue                                                # (all of it over the line)
         roots.append(i)
@@ -136,7 +153,7 @@ def cut(export: Path, out: Path, name: str, surfaces: str, keys: list[str], indo
     for tile in manifest["tiles"]:
         if f"{tile['ix']}:{tile['iz']}" not in keys:
             continue
-        glb, held = cut_glb((export / tile["file"]).read_bytes(), keep, tuple(tile[k] for k in ("x0", "z0", "x1", "z1")) if within else None)
+        glb, held = cut_glb((export / tile["file"]).read_bytes(), keep, tuple(tile[k] for k in ("x0", "z0", "x1", "z1")) if within else None, city_squares() if within else frozenset())
         if not held:
             raise ValueError(f"{tile['file']} holds nothing of {surfaces}")
         (out / tile["file"]).parent.mkdir(parents=True, exist_ok=True)
