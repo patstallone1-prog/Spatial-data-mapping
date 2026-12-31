@@ -22,5 +22,7 @@ def test_a_square_alone_has_its_own_line_and_edges_and_the_patch_stays_whole(tmp
     assert [f.name for f in (tmp_path / "one/edges").iterdir()] == ["tile_-5_-2.glb"]
     assert (tmp_path / "one/doors/leaf.glb").read_text() == "doors/leaf.glb"
     assert len(list(p.rglob("*.glb"))) == 5 and len(json.loads((p / "manifest.json").read_text())["tiles"]) == 2
+    root = (tmp_path / "one").resolve()
+    assert all(root in f.resolve().parents for f in root.rglob("*.glb"))       # (setup_world.validate_manifest)
     with pytest.raises(ValueError):
         one(p, "0:0", tmp_path / "two")
