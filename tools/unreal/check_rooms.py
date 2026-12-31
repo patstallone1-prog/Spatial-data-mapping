@@ -206,8 +206,9 @@ def edges(tris: np.ndarray, up: np.ndarray, f: float, level: int, ring: np.ndarr
         ways += way_on(tris, up, f, level, low, high, mark, raw, stand)
     gap = opened(within & ~safe & ~stop)
     edge = np.zeros_like(gap)
+    beside = np.pad(stand, 1)
     for axis, by in ((0, 1), (0, -1), (1, 1), (1, -1)):
-        edge |= gap & np.roll(stand, by, axis)
+        edge |= gap & np.roll(beside, by, axis)[1:-1, 1:-1]     # (padded: what lies at the other end of the box is not beside it)
     floor = mark(p_floor)
     well = max(parts(opened(within & ~floor)), key=len, default=[])
     sides = box_about(np.array(well) * CELL + CELL / 2 + low[[0, 2]]) if well else None
@@ -224,7 +225,9 @@ def edges(tris: np.ndarray, up: np.ndarray, f: float, level: int, ring: np.ndarr
         q = clipped(tris[(up > 0.9) & (y.max(1) < f - DROP_M)], np.array([x - 0.4, 0, z - 0.4]), np.array([x + 0.4, 0, z + 0.4]))
         fall = round(float(f - q[:, 1].max()), 2) if len(q) else None
         at = np.stack([low[0] + (i + 0.5) * CELL, low[2] + (j + 0.5) * CELL], 1)
-        lines = (along(sides, at) if sides else []) or straight(at, stand, low)
+        lines = along(sides, at) if sides else []
+        if sum(math.dist(*q) for q in lines) < 0.6 * span:
+            lines = bent(at, stand, low)
         found.append({"storey": level, "open_m": round(span, 2), "fall_m": fall, "at": [round(float(x), 2), round(float(f), 2), round(float(z), 2)],
                       "lines": lines})
     return found
@@ -288,20 +291,38 @@ def along(sides, p: np.ndarray, near: float = 0.16) -> list:
     return out
 
 
-def straight(p: np.ndarray, stand: np.ndarray, low) -> list:
-    """The same for an edge that is on no side of the hole's rectangle, where it is one straight line: it stands on the floor's side."""
+def bent(p: np.ndarray, stand: np.ndarray, low) -> list:
+    """The same for an edge that is on no side of the hole's rectangle: as few straight lines as follow it, on the floor's side."""
     mid = p.mean(0)
-    u, v = np.linalg.svd(p - mid, full_matrices=False)[2]
-    if np.ptp((p - mid) @ v) > 0.35:
-        return []
-    t = (p - mid) @ u
+    u = np.linalg.svd(p - mid, full_matrices=False)[2][0]
+    p = p[np.argsort((p - mid) @ u)]
+    ends, todo = {0, len(p) - 1}, [(0, len(p) - 1)]
+    while todo:
+        i, j = todo.pop()
+        d, L = p[j] - p[i], np.linalg.norm(p[j] - p[i])
+        if j - i < 3 or L < 0.3:
+            continue
+        off = abs((p[i:j + 1, 0] - p[i, 0]) * d[1] - (p[i:j + 1, 1] - p[i, 1]) * d[0]) / L
+        if off.max() > 0.12:
+            k = i + int(off.argmax())
+            ends.add(k)
+            todo += [(i, k), (k, j)]
+    at, out = p[sorted(ends)], []
+    for k, (a, b) in enumerate(zip(at, at[1:], strict=False)):
+        L = float(np.linalg.norm(b - a))
+        if L < 0.15:
+            continue
+        w = (b - a) / L
+        n = np.array([-w[1], w[0]])
 
-    def floor(n):
-        c = np.floor((mid + u * np.linspace(t.min(), t.max(), 9)[:, None] + n * 0.2 - low[[0, 2]]) / CELL).astype(int)
-        return stand[tuple(np.clip(c, 0, np.array(stand.shape) - 1).T)].mean()
+        def floor(n, a=a, b=b):
+            c = np.floor((a + (b - a) * np.linspace(0, 1, 9)[:, None] + n * 0.2 - low[[0, 2]]) / CELL).astype(int)
+            return stand[tuple(np.clip(c, 0, np.array(stand.shape) - 1).T)].mean()
 
-    n = v if floor(v) >= floor(-v) else -v
-    return [[[round(float(q), 3) for q in mid + u * w + n * 0.06] for w in (t.min() - 0.12, t.max() + 0.12)]]
+        n = n if floor(n) >= floor(-n) else -n
+        a, b = a - w * 0.12 * (k == 0), b + w * 0.12 * (k == len(at) - 2)
+        out.append([[round(float(q), 3) for q in e + n * 0.06] for e in (a, b)])
+    return out
 
 
 def clipped(tris: np.ndarray, low, high) -> np.ndarray:

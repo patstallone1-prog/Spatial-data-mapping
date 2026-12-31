@@ -1,14 +1,15 @@
 """A ceiling hung in the homes' rooms that are too tall, as a small model of its own a square, for squares already in the map.
 
     python tools/unreal/lowered_ceilings.py --rooms <tile_x_z.glb> --tile <the square's tiles/tile_x_z.glb> --doors <its doors file>
-        --manifest <an export's manifest.json> --out <patch folder> [--name ceilings1] [--pockets] [--only building,...]
+        --manifest <an export's manifest.json> --out <patch folder> [--name ceilings1] [--only building,...] [--scan]
 
 A house recorded with too few storeys has rooms of 4 to 5 m (play test, 31 December 2026). How many storeys it has stays: its
 windows stand on them. Room by room a second ceiling comes down to HANG_M over the floor, or to OVER_HEAD_M over that room's
-highest window or door head if that is higher; a room that would not come down by WORTH_M stays as it is. It hangs between the walls
+highest window or door head if that is higher. Where a window is as high as the old ceiling it stops COVE_M before that wall, with a
+strip up to the old ceiling, as built coves do; a room that would not come down by WORTH_M or is too shallow stays as it is. It hangs between the walls
 of the room, whose own upper part goes on over it unseen; where the stairwell is open to the room a strip of wall goes up from it to
 the old ceiling, and the well itself stays as tall as it was. A lamp hangs under it where the old ceiling has one. Homes only:
-shops, halls and garages are left tall. Nothing is taken up. The pieces go in as rooms do (setup_world.py ``rooms_only``) and stop
+shops, halls and true garages are left tall. Nothing is taken up. The pieces go in as rooms do (setup_world.py ``rooms_only``) and stop
 nobody.
 """
 
@@ -32,8 +33,9 @@ SURFACE = "lowered_ceiling"
 #: The ceiling of a home's room; over a window's head by this much (its casing); and what it must gain to be worth hanging.
 HANG_M, OVER_HEAD_M, WORTH_M = 2.95, 0.12, 0.4
 #: The rooms are told apart on a grid of this size by the walls between these heights; how far a ceiling goes into its walls; the least room.
-#: How far from a wall of too high windows the ceiling stops (--pockets).
-POCKET_M = 0.9
+#: Before a wall of too high windows it stops this short; the least width worth hanging; a room with a garage door and this many faces
+#: of furniture is lived in.
+COVE_M, LEAST_HUNG_M, FURNISHED = 0.9, 1.5, 200
 CELL, WALLS_M, INTO_WALL, ROOM_M2 = 0.05, (2.78, 2.93), 2, 0.6
 ROOMS_CELL_M = 62.5
 HALLS = {"school", "church", "theatre", "hospital", "government", "civic", "university", "museum", "library", "hotel", "office", "commercial", "retail", "industrial", "warehouse", "garage", "garages", "parking", "supermarket", "fire_station", "sports_centre", "kindergarten", "public", "community_centre", "cinema"}
@@ -142,21 +144,103 @@ def rooms_of(tris: np.ndarray, up: np.ndarray, floor: float, lid: float, ring: n
     return both, wall, head, low
 
 
-def hang(tris: np.ndarray, paint: np.ndarray, glass: np.ndarray, floor: float, lid: float, ring: np.ndarray, lights: list, shut: np.ndarray | None = None, pocket: bool = False):
-    """One storey's hung ceilings: (triangles, colours, [{was, now, why, m2}]). All in the house's own turn; ``shut``: places whose room is left alone."""
+def cut(poly: np.ndarray, at: np.ndarray, n: np.ndarray):
+    """A flat shape cut by a line: (what lies on the side ``n`` points to, the rest)."""
+    d = (poly - at) @ n
+    ahead, behind = [], []
+    for i in range(len(poly)):
+        p, q, dp, dq = poly[i], poly[(i + 1) % len(poly)], d[i], d[(i + 1) % len(poly)]
+        if dp >= 0:
+            ahead.append(p)
+        if dp <= 0:
+            behind.append(p)
+        if dp * dq < 0:
+            m = p + (q - p) * dp / (dp - dq)
+            ahead.append(m)
+            behind.append(m)
+    solid = lambda r: np.array(r) if len(r) > 2 and abs(area_of(np.array(r))) > 1e-5 else None   # noqa: E731
+    return solid(ahead), solid(behind)
+
+
+def area_of(poly: np.ndarray) -> float:
+    q = np.roll(poly, -1, axis=0)
+    return float((poly[:, 0] * q[:, 1] - q[:, 0] * poly[:, 1]).sum()) / 2
+
+
+def without(polys: list, zone: np.ndarray) -> list:
+    """These flat shapes less a convex one."""
+    if area_of(zone) < 0:
+        zone = zone[::-1]
+    out = []
+    for poly in polys:
+        rest = poly
+        for a, b in zip(zone, np.roll(zone, -1, axis=0), strict=True):
+            away, rest = cut(rest, a, np.array([b[1] - a[1], a[0] - b[0]]) / np.linalg.norm(b - a))
+            if away is not None:
+                out.append(away)
+            if rest is None:
+                break
+    return out
+
+
+def in_zone(zone: np.ndarray, x, z, by: float = 0.0) -> np.ndarray:
+    """Whether a place is in a convex shape, or within ``by`` of its sides."""
+    if area_of(zone) < 0:
+        zone = zone[::-1]
+    ok = np.ones(np.shape(x), bool)
+    for a, b in zip(zone, np.roll(zone, -1, axis=0), strict=True):
+        ok &= ((x - a[0]) * (b[1] - a[1]) + (z - a[1]) * (a[0] - b[0])) / np.linalg.norm(b - a) <= by
+    return ok
+
+
+def cove(a: np.ndarray, b: np.ndarray, ring: np.ndarray) -> np.ndarray:
+    """What a ceiling leaves free along a wall of too high windows: COVE_M deep, and as far past its ends."""
+    u = (b - a) / np.linalg.norm(b - a)
+    n = np.array([-u[1], u[0]])
+    m = (a + b) / 2 + n * 0.1
+    n = n if check_rooms.inside(ring, m[0], m[1]) else -n
+    return np.array([a - u * COVE_M - n * 0.5, b + u * COVE_M - n * 0.5, b + u * COVE_M + n * COVE_M, a - u * COVE_M + n * COVE_M])
+
+
+def hang(tris: np.ndarray, paint: np.ndarray, glass: np.ndarray, floor: float, lid: float, ring: np.ndarray, lights: list, garage=None, things=None, scan: bool = False):
+    """One storey's hung ceilings: (triangles, colours, [{was, now, why, m2}]). All in the house's own turn. ``garage``: places on
+    garage doors; ``things``: the middles of the furniture's faces (a room with a garage door and no furniture is a garage)."""
     size = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
     up = abs(size[:, 1]) / np.maximum(np.linalg.norm(size, axis=1), 1e-12)
     both, wall, head, low = rooms_of(tris, up, floor, lid, ring)
     free = check_rooms.opened(both & ~wall, 2)
+    gx, gz = np.meshgrid(low[0] + (np.arange(free.shape[0]) + 0.5) * CELL, low[1] + (np.arange(free.shape[1]) + 0.5) * CELL, indexing="ij")
+    hole = check_rooms.opened(check_rooms.inside(ring, gx, gz) & (check_rooms.from_edge(ring, gx, gz) > 0.3) & ~both & ~wall, 4)
     lids = tris[(up > 0.9) & (abs(tris[:, :, 1] - lid) < 0.06).all(1)]
     tint = paint[(up > 0.9) & (abs(tris[:, :, 1] - lid) < 0.06).all(1)]
-    faces, colours, rows, done = [], [], [], np.zeros_like(free)
+    # The stair's wells: as the rectangles they are, where they are.
+    wells, odd, stair = [], np.zeros_like(free), np.zeros_like(free)
+    y = tris[:, :, 1]
+    steps = check_rooms.clipped(tris[(up > 0.9) & (np.ptp(y, 1) < 0.02) & (y[:, 0] > floor - 2.6) & (y[:, 0] < lid - 0.2) & (abs(y[:, 0] - floor) > 0.12) & (abs(y[:, 0] - floor + 0.15) > 0.05)],
+                                np.array([low[0], 0, low[1]]), np.array([low[0] + free.shape[0] * CELL, 0, low[1] + free.shape[1] * CELL]))
+    trodden = np.zeros_like(free)
+    if len(steps):
+        trodden[tuple(np.clip(np.floor((steps[:, [0, 2]] - low) / CELL).astype(int), 0, np.array(free.shape) - 1).T)] = True
+    for cells in check_rooms.parts(hole):
+        at = np.array(cells)
+        # (One stands in it only where it has steps: the rest is what lies between the rooms' lining and the house's outline.)
+        stair[tuple(at.T)] = trodden[tuple(at.T)].mean() > 0.3
+        sides = check_rooms.box_about(at * CELL + CELL / 2 + low)
+        box = np.array([sides[0][0], sides[0][1], sides[1][1], sides[1][0]])
+        if len(cells) * CELL * CELL > 0.85 * abs(area_of(box)):
+            c = box.mean(0)
+            wells.append(np.array([p + np.sign(np.round((p - c) @ v, 6)) * v * CELL / 2 for p in box for v in [(box[1] - box[0]) / np.linalg.norm(box[1] - box[0])]]))
+            v = (box[2] - box[1]) / np.linalg.norm(box[2] - box[1])
+            wells[-1] = np.array([p + np.sign(np.round((p - c) @ v, 6)) * v * CELL / 2 for p in wells[-1]])
+        else:
+            odd[tuple(at.T)] = True
+    faces, colours, rows, done, gaps = [], [], [], np.zeros_like(free), []
 
     def cell(p):
         return tuple(np.clip(np.floor((np.asarray(p)[:, [0, 2]] - low) / CELL).astype(int), 0, np.array(free.shape) - 1).T)
 
     pane = check_rooms.clipped(glass, np.array([low[0], 0, low[1]]), np.array([low[0] + free.shape[0] * CELL, 0, low[1] + free.shape[1] * CELL])) if len(glass) else np.zeros((0, 3))
-    pane = pane[(pane[:, 1] > floor + 0.5)]
+    pane = pane[(pane[:, 1] > floor + 0.5) & (pane[:, 1] < lid)]
     for cells in sorted(check_rooms.parts(free), key=len, reverse=True):
         if len(cells) * CELL * CELL < ROOM_M2:
             continue
@@ -165,63 +249,144 @@ def hang(tris: np.ndarray, paint: np.ndarray, glass: np.ndarray, floor: float, l
         near = check_rooms.grown(room, 8)
         row = {"was": round(lid - floor, 2), "m2": round(len(cells) * CELL * CELL, 1)}
         rows.append(row)
-        if shut is not None and len(shut) and near[cell(shut)].any():
-            row.update(now=row["was"], why="a garage")
-            continue
-        # (A pane that begins under this ceiling: one of the next storey does not.)
+        if garage is not None and len(garage) and near[cell(garage)].any():
+            row["furniture"] = int(room[cell(things)].sum()) if things is not None and len(things) else 0
+            if row["furniture"] < FURNISHED:
+                row.update(now=row["was"], why="a garage")
+                continue
         mine = pane[near[cell(pane)]] if len(pane) else pane
-        tops = [float(min(mine[:, 1].max(), lid))] if len(mine := mine[mine[:, 1] < lid]) else []
         tall = head[check_rooms.grown(room, 1)]
-        tops += [float(tall[np.isfinite(tall)].max())] if np.isfinite(tall).sum() > 5 else []
-        to, why = hung(floor, lid, tops)
-        if to is None and pocket and why != "low enough":
-            # (Held back from the windows that are too high for it, as it is in a real house: the old ceiling stays over them.)
+        doors = [float(tall[np.isfinite(tall)].max())] if np.isfinite(tall).sum() > 5 else []
+        to, why = hung(floor, lid, [*mine[:, 1].max(initial=-np.inf, keepdims=True), *doors] if len(mine) else doors)
+        zones, keep = list(wells), room
+        if to is None and why != "low enough":
+            # (Too high a window for it: it stops short of that wall, all along it.)
             high = mine[mine[:, 1] > floor + HANG_M - OVER_HEAD_M]
-            # (All along the wall they are in: the old ceiling's edge is one straight line.)
-            gx, gz = np.meshgrid(low[0] + (np.arange(free.shape[0]) + 0.5) * CELL, low[1] + (np.arange(free.shape[1]) + 0.5) * CELL, indexing="ij")
-            keep = np.zeros_like(free)
-            for a, b in zip(ring, np.roll(ring, -1, axis=0), strict=True):
-                side = np.array([a, b])
-                if np.linalg.norm(b - a) > 0.5 and (check_rooms.from_edge(side, high[:, 0], high[:, 2]) < 0.45).any():
-                    keep |= check_rooms.from_edge(side, gx, gz) < POCKET_M
-            to, why = hung(floor, lid, [float(v) for v in tall[np.isfinite(tall)][-1:]] if np.isfinite(tall).sum() > 5 else [])
-            room = check_rooms.opened(room & ~keep, 6)
-            if to is None or room.sum() * CELL * CELL < 4:
-                to, why = None, "window as high as the ceiling"
+            # (The wall over such a window is open as high as it is: that is no door.)
+            by = np.zeros_like(room)
+            by[cell(high)] = True
+            tall = head[check_rooms.grown(room, 1) & ~check_rooms.grown(by, 10)]
+            to, why = hung(floor, lid, [float(tall[np.isfinite(tall)].max())] if np.isfinite(tall).sum() > 5 else [])
+            zones += [cove(a, b, ring) for a, b in zip(ring, np.roll(ring, -1, axis=0), strict=True) if np.linalg.norm(b - a) > 0.3 and (check_rooms.from_edge(np.array([a, b]), high[:, 0], high[:, 2]) < 0.45).any()]
+            if to is None:
+                why = "door as high as the ceiling"
             else:
-                why = "hung, held back from a high window"
+                why = "hung, short of a high window's wall"
+                left = room.copy()
+                for zone in zones[len(wells):]:
+                    left &= ~in_zone(zone, gx, gz)
+                # (Only where a piece of it at least LEAST_HUNG_M across is left.)
+                broad, keep = check_rooms.opened(left, round(LEAST_HUNG_M / CELL / 2)), np.zeros_like(room)
+                for piece in check_rooms.parts(left):
+                    k = tuple(np.array(piece).T)
+                    keep[k] = broad[k].any()
+                if not keep.any():
+                    to, why = None, "too shallow for its high windows"
         row.update(now=round((to or lid) - floor, 2), why=why)
         if to is None:
             continue
-        sheet = room | (check_rooms.grown(room, INTO_WALL) & ~free & ~done & (wall | ~both) & check_rooms.grown(wall, INTO_WALL))
+        row["hung_m2"] = round(float(keep.sum()) * CELL * CELL, 1)
+        gone = room & ~keep
+        may = (room | (check_rooms.grown(room, INTO_WALL) & ~free & ~done)) & ~odd
+        for zone in zones[len(wells):]:
+            gone &= ~in_zone(zone, gx, gz)
+        may &= ~gone
+        sheet = may & check_rooms.grown(keep, INTO_WALL + 1)
         done |= sheet
-        middle = np.argwhere(room)[room.sum() // 2] * CELL + low
-        colour = paint_at(lids, tint, middle)
+        middle = np.argwhere(keep)[keep.sum() // 2] * CELL + low
+        colour, first = paint_at(lids, tint, middle), len(faces)
 
-        def add(quad, colour=colour):
-            faces.extend([[quad[0], quad[1], quad[2]], [quad[0], quad[2], quad[3]]])
-            colours.extend([colour, colour])
+        def add(points, colour=colour):
+            for i in range(1, len(points) - 1):
+                faces.append([points[0], points[i], points[i + 1]])
+                colours.append(colour)
 
-        for i0, i1, j0, j1 in blocks(room, sheet):
-            x0, x1, z0, z1 = low[0] + i0 * CELL, low[0] + i1 * CELL, low[1] + j0 * CELL, low[1] + j1 * CELL
-            add([[x0, to, z0], [x1, to, z0], [x1, to, z1], [x0, to, z1]])
-        # Where it ends in the open, at the stair's well: up to the old ceiling.
-        pad = np.pad(sheet, 1)
+        flat = [low + np.array([[i0, j0], [i1, j0], [i1, j1], [i0, j1]]) * CELL for i0, i1, j0, j1 in blocks(keep, may)]
+        for zone in zones:
+            flat = without(flat, zone)
+        for poly in flat:
+            add([[x, to, z] for x, z in poly])
+        strip = lambda a, b: add([[a[0], to, a[1]], [b[0], to, b[1]], [b[0], lid, b[1]], [a[0], lid, a[1]]])   # noqa: E731
+        # Where it ends in the open, at a well and at a cove: a strip up to the old ceiling.
+        close = check_rooms.grown(sheet, 1)
+        for k, zone in enumerate(zones):
+            zone = zone if area_of(zone) > 0 else zone[::-1]
+            for a, b in zip(zone, np.roll(zone, -1, axis=0), strict=True):
+                L = float(np.linalg.norm(b - a))
+                n = np.array([b[1] - a[1], a[0] - b[0]]) / L
+                t = np.linspace(0, L, max(2, math.ceil(L / 0.02)))
+                line = a + (b - a) * (t / L)[:, None]
+                out = line + n * CELL
+                i, j = np.floor((out - low) / CELL).astype(int).T
+                inn = (i >= 0) & (j >= 0) & (i < free.shape[0]) & (j < free.shape[1])
+                on = np.zeros(len(t), bool)
+                on[inn] = close[i[inn], j[inn]]
+                for m, other in enumerate(zones):
+                    if m != k:
+                        on &= ~in_zone(other, line[:, 0], line[:, 1], -0.01)
+                for _, f, e in runs(on[None]):
+                    if e - f > 1:
+                        strip(a + (b - a) * t[f] / L, a + (b - a) * t[e - 1] / L)
+        shut = sheet.copy()
+        for zone in zones:
+            shut &= ~in_zone(zone, gx, gz, 0.06)
+        pad, ends = np.pad(shut, 1), np.pad((odd | gone) & ~wall, 1)
         for axis in (0, 1):
             for step in (1, -1):
-                open_to = pad & ~np.roll(pad, -step, axis) & np.pad(room, 1) & ~np.roll(np.pad(wall, 1), -step, axis)
-                for line, f, t in runs(open_to if axis == 0 else open_to.T):
-                    if t - f < 2:
-                        continue
-                    c, e0, e1 = low[axis] + (line - 1 + (step > 0)) * CELL, low[1 - axis] + (f - 1) * CELL, low[1 - axis] + (t - 1) * CELL
-                    a, b = ([c, e0], [c, e1]) if axis == 0 else ([e0, c], [e1, c])
-                    add([[a[0], to, a[1]], [b[0], to, b[1]], [b[0], lid, b[1]], [a[0], lid, a[1]]])
+                open_to = pad & np.roll(ends, -step, axis)
+                for line, f, e in runs(open_to if axis == 0 else open_to.T):
+                    c, e0, e1 = low[axis] + (line - 1 + (step > 0)) * CELL, low[1 - axis] + (f - 1) * CELL, low[1 - axis] + (e - 1) * CELL
+                    strip(*(([c, e0], [c, e1]) if axis == 0 else ([e0, c], [e1, c])))
+        if scan:
+            over = keep.copy()
+            for zone in zones:
+                over &= ~in_zone(zone, gx, gz, 0.1)
+            over &= ~check_rooms.grown((odd | gone) & ~wall, 2)
+            gaps.append(looked_over(np.concatenate([tris, np.array(faces[first:])]), room | check_rooms.grown(stair, 1) & near, over, floor, to, low))
+            row["looks"], row["gaps"], row["seen"] = gaps[-1]
         for q in lights:
-            if room[cell([q])][0]:
+            if keep[cell([q])][0]:
                 lamp = fitting(q[0], to - 0.002, q[2])
                 faces.extend(lamp.tolist())
                 colours.extend([FITTING["colour"]] * len(lamp))
     return np.array(faces, float).reshape(-1, 3, 3), np.array(colours, float).reshape(-1, 3), rows
+
+
+#: A scan looks from every EYES_M of the room, EYE_M over its floor, this many ways up and round.
+EYE_M, EYES_M, LOOKS = 1.7, 0.6, [(a, b) for b in (6, 12, 20, 32, 48, 70) for a in range(0, 360, 12)]
+
+
+def looked_over(tris: np.ndarray, stand: np.ndarray, over: np.ndarray, floor: float, to: float, low: np.ndarray) -> tuple[int, int, list]:
+    """How many looks from this room were tried, how many ended over its hung ceiling, and some of those."""
+    step = round(EYES_M / CELL)
+    eyes = np.argwhere(stand[::step, ::step]) * step
+    if not len(eyes):
+        eyes = np.argwhere(stand)[:1]
+    y = tris[:, :, 1]
+    near = tris[(y.max(1) > floor + EYE_M)]
+    lo, hi = eyes.min(0) * CELL + low - 6, eyes.max(0) * CELL + low + 6
+    near = near[(near[:, :, 0].max(1) > lo[0]) & (near[:, :, 0].min(1) < hi[0]) & (near[:, :, 2].max(1) > lo[1]) & (near[:, :, 2].min(1) < hi[1])]
+    d = np.array([[math.cos(math.radians(a)) * math.cos(math.radians(b)), math.sin(math.radians(b)), math.sin(math.radians(a)) * math.cos(math.radians(b))] for a, b in LOOKS])
+    a, e1, e2 = near[:, 0], near[:, 1] - near[:, 0], near[:, 2] - near[:, 0]
+    p = np.cross(d[:, None], e2[None])                       # looks by faces
+    det = (p * e1[None]).sum(2)
+    det = np.where(abs(det) < 1e-9, np.inf, det)
+    bad, where = 0, []
+    for i, j in eyes:
+        eye = np.array([low[0] + (i + 0.5) * CELL, floor + EYE_M, low[1] + (j + 0.5) * CELL])
+        s = eye - a
+        u = (p * s[None]).sum(2) / det
+        q = np.cross(s, e1)
+        v = (d @ q.T) / det
+        t = (e2 * q).sum(1)[None] / det
+        t = np.where((u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6) & (t > 1e-4), t, np.inf).min(1)
+        k = np.isfinite(t)
+        hit = eye + d[k] * t[k][:, None]
+        c = np.clip(np.floor((hit[:, [0, 2]] - low) / CELL).astype(int), 0, np.array(over.shape) - 1)
+        wrong = over[c[:, 0], c[:, 1]] & (hit[:, 1] > to + 0.03)
+        bad += int(wrong.sum())
+        where += [[*map(float, eye.round(2)), *map(float, h.round(2))] for h in hit[wrong]] if len(where) < 40 else []
+    return len(eyes) * len(LOOKS), bad, where
 
 
 def paint_at(tris: np.ndarray, paint: np.ndarray, p) -> list[float]:
@@ -299,16 +464,22 @@ def glb(models: dict[str, list]) -> bytes:
     return struct.pack("<4sIIII", b"glTF", 2, 28 + len(doc) + len(blob), len(doc), 0x4E4F534A) + doc + struct.pack("<II", len(blob), 0x004E4942) + bytes(blob)
 
 
+def near_by(p: np.ndarray, ring: np.ndarray, floor: float) -> np.ndarray:
+    a, b = ring.min(0) - 0.6, ring.max(0) + 0.6
+    return (p[:, 0] > a[0]) & (p[:, 0] < b[0]) & (p[:, 2] > a[1]) & (p[:, 2] < b[1]) & (p[:, 1] > floor - 0.3) & (p[:, 1] < floor + 2.6)
+
+
 def surfaces_of(path) -> set[str]:
     data = np.memmap(path, dtype=np.uint8, mode="r")
     doc = json.loads(bytes(data[20 : 20 + struct.unpack("<I", bytes(data[12:16]))[0]]))
     return {(n.get("extras") or {}).get("surface") or "" for n in doc["nodes"] if n.get("mesh") is not None}
 
 
-def square(rooms, tile, doors: dict, rings: dict, city: dict, pocket: bool = False) -> tuple[dict[str, list], dict[str, dict]]:
+def square(rooms, tile, doors: dict, rings: dict, city: dict, scan: bool = False) -> tuple[dict[str, list], dict[str, dict]]:
     tris, paint = coloured(rooms)
     panes = np.concatenate([check_rooms.triangles(tile, s) for s in ("window", "window_frame")])
     cars = np.concatenate([np.zeros((0, 3)), *(check_rooms.triangles(tile, s).mean(1) for s in surfaces_of(tile) if "garage" in s)])
+    stuff = np.concatenate([np.zeros((0, 3)), *(check_rooms.triangles(rooms, s).mean(1) for s in surfaces_of(rooms) if s.startswith("furnishing") or s == "interior")])
     c, g = tris.mean(1), panes.mean(1)
     low, high, models, told = c.min(0), c.max(0), defaultdict(list), {}
     own = defaultdict(list)
@@ -340,8 +511,8 @@ def square(rooms, tile, doors: dict, rings: dict, city: dict, pocket: bool = Fal
                 rows.append({"storey": level, "was": clear, "now": clear, "why": "a shop"})
                 continue
             lid = exact(tris[k], f + clear)
-            garage = turned(cars[(abs(cars - [*ring.mean(0)[:1], f + 1, *ring.mean(0)[1:]]) < [40, 2.5, 40]).all(1)], turn) if len(cars) else cars
-            part, colour, got = hang(mine, paint[k], glass, f, lid, own_ring, [q for q in lights if f + 1.5 < q[1] < lid + 0.1], garage, pocket)
+            garage = turned(cars[near_by(cars, ring, f)], turn)
+            part, colour, got = hang(mine, paint[k], glass, f, lid, own_ring, [q for q in lights if f + 1.5 < q[1] < lid + 0.1], garage, turned(stuff[near_by(stuff, ring, f)], turn), scan)
             rows += [{"storey": level, **r} for r in got]
             if not len(part):
                 continue
@@ -374,7 +545,7 @@ def main(argv: list[str]) -> None:
     ix, iz = (int(v) for v in rooms.stem.removeprefix("tile_").split("_"))
     only, rings = set((flag("--only") or "").split(",")) - {""}, check_rooms.outlines()
     rings = {k: v for k, v in rings.items() if k in only} if only else rings
-    models, told = square(rooms, flag("--tile"), json.loads(Path(flag("--doors")).read_text()), rings, ways(), "--pockets" in argv)
+    models, told = square(rooms, flag("--tile"), json.loads(Path(flag("--doors")).read_text()), rings, ways(), "--scan" in argv)
     why = Counter(w for h in told.values() for w in h["storeys"])
     if models:
         body, file = glb(models), f"rooms/tile_{ix}_{iz}.glb"

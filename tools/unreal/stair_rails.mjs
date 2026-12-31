@@ -181,6 +181,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     // A house with no stored plan (a stair put in its empty shell): the open edges themselves, as check_rooms.py found them.
     for (const [id, h] of Object.entries(left[key] || {})) for (const d of h.drops) for (const [a, b] of d.lines || []) {
       const y = Math.max(...at.floors((a[0] + b[0]) / 2, (a[1] + b[1]) / 2).filter((v) => Math.abs(v - d.at[1]) < 0.12), -Infinity), k = cellOf((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), rail = { a, b, y: Number.isFinite(y) ? y : d.at[1], fall: d.fall_m, level: d.storey, found: true };
+      // (A short end of an edge that has its railing already.)
+      const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], along = (r) => { const l = Math.hypot(r.b[0] - r.a[0], r.b[1] - r.a[1]), t = Math.max(0, Math.min(1, ((mid[0] - r.a[0]) * (r.b[0] - r.a[0]) + (mid[1] - r.a[1]) * (r.b[1] - r.a[1])) / l / l)); return Math.hypot(mid[0] - r.a[0] - (r.b[0] - r.a[0]) * t, mid[1] - r.a[1] - (r.b[1] - r.a[1]) * t); };
+      if (rows.some((r) => r.found && r.building === id && Math.abs(r.y - rail.y) < 0.2 && along(r) < 0.12)) continue;
       // In a planned house every open edge has had its railing: this is a doorway from a room behind the stair straight on to the fall. It is walled up.
       const head = plans[id] ? headOf(at, rail) : null; if (head) { rail.wall_m = head; rail.colour = wallOf(plans[id], rail); }
       if (!cells.has(k)) cells.set(k, { name: SURFACE, key: k, position: [], normal: [], color: [] });
