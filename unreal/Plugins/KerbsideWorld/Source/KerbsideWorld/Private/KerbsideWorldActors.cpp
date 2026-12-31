@@ -769,8 +769,9 @@ bool AKerbsideWalker::FloorThrough(const UWorld* World, const AActor* Who, const
 
 bool AKerbsideWalker::IsComing(const UWorld* World, const FVector& At)
 {
-    float Z = 0.f;
-    if (!World || AKerbsideLiveCity::FindGround(World, At + FVector(0.0, 0.0, 300.0), 1500.f, Z) || AKerbsideLiveCity::FindGround(World, FVector(At.X, At.Y, 40000.0), 80000.f, Z)) return false;
+    float Z = 0.f; bool bBare = false;
+    // (The bare terrain lies some 40 cm under every street, and may be in before it: with that alone the street is still asked for.)
+    if (!World || ((AKerbsideLiveCity::FindGround(World, At + FVector(0.0, 0.0, 300.0), 1500.f, Z, &bBare) || AKerbsideLiveCity::FindGround(World, FVector(At.X, At.Y, 40000.0), 80000.f, Z, &bBare)) && !bBare)) return false;
     const UWorldPartitionSubsystem* Tiles = World->GetSubsystem<UWorldPartitionSubsystem>();
     if (!Tiles) return false;
     FWorldPartitionStreamingQuerySource Here(At);
@@ -797,7 +798,9 @@ void AKerbsideWalker::KeepOnGround(float Dt)
     {
         WaitedSeconds += Dt;
         float Z = 0.f;
-        const bool bFound = AKerbsideLiveCity::FindGround(GetWorld(), FVector(WaitingAt, 40000.f), 80000.f, Z);
+        bool bBare = false;
+        bool bFound = AKerbsideLiveCity::FindGround(GetWorld(), FVector(WaitingAt, 40000.f), 80000.f, Z, &bBare);
+        if (bFound && bBare && WaitedSeconds < 8.f && IsComing(GetWorld(), FVector(WaitingAt, Z))) bFound = false;   // (the street over it is on its way)
         // Held over the place, and nothing shown of the city from underneath, until its ground is in: a
         // machine short of memory takes longer. Let go sooner than that, one falls through where it will be.
         APlayerController* Player = Cast<APlayerController>(Controller);

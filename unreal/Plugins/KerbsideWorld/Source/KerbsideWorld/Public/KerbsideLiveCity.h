@@ -249,7 +249,7 @@ public:
     static constexpr float SinkCm = 3.f;
     /** The right hand of a body on the app's bones: where it is, the way its fingers go and the way its palm faces. */
     static bool HandOf(const class USkeletalMeshComponent* Body, FVector& At, FVector& Along, FVector& Palm);
-    static bool FindGround(const UWorld* World, const FVector& Top, float Down, float& OutZ);
+    static bool FindGround(const UWorld* World, const FVector& Top, float Down, float& OutZ, bool* bBare = nullptr);
     /** The floor of a room at a place, for whoever is in it: rooms are not ground (StreetOver), so people indoors stood on the
      *  street or the soil under the house. The floor at ``Level`` (the player's feet) where there is one, else the lowest from a
      *  little under ``Street`` to a raised ground floor over it: not a bay's over the sidewalk. ``Street`` null: only by Level. */
@@ -321,6 +321,9 @@ private:
         float GroundZ = 0.f, GroundPitch = 0.f, GroundRoll = 0.f;
         FVector2D Traced = FVector2D(1e12, 1e12);
         double TraceAgain = 0.0, FloorAgain = 0.0, GroundAgain = 0.0;
+        /** On the bare terrain that lies some 40 cm under every street: the street is likely still on its way. */
+        bool bBare = false;
+        int32 BareLooks = 0;
         /** What they are doing (a clip's name), how open their mouth is, how far off the ground they are (on a stretcher). */
         FName Act;
         float Mouth = 0.f, Lift = 0.f;

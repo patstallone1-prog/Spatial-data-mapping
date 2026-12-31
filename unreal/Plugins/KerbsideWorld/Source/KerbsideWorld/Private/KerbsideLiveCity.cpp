@@ -65,6 +65,7 @@ namespace
     //: What a walkable actor is tagged (setup_world.py, from docs/object-catalogue.json).
     const FName GroundTag(TEXT("kerbside.traversal:walk_on"));
     const FName RoomTag(TEXT("kerbside.rooms"));
+    const FName TerrainTag(TEXT("kerbside.archetype:ground.terrain"));
     // A room's floor: within this of the player's feet it is the storey they are on; else so far under and over the street. Looked
     // for again this often by those who stand still (a clerk is there before the rooms are in).
     constexpr float SameStoreyCm = 60.f, FloorUnderCm = 60.f, FloorOverCm = 130.f; constexpr double FloorEveryS = 1.5;
@@ -680,7 +681,7 @@ bool AKerbsideLiveCity::IsGround(const AActor* Actor)
     return Actor && Actor->ActorHasTag(GroundTag);
 }
 
-bool AKerbsideLiveCity::FindGround(const UWorld* World, const FVector& Top, float Down, float& OutZ)
+bool AKerbsideLiveCity::FindGround(const UWorld* World, const FVector& Top, float Down, float& OutZ, bool* bBare)
 {
     if (!World) return false;
     FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideLiveGround), false);
@@ -692,7 +693,7 @@ bool AKerbsideLiveCity::FindGround(const UWorld* World, const FVector& Top, floa
     {
         FHitResult Hit;
         if (!World->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Params)) return false;
-        if (IsGround(Hit.GetActor())) { OutZ = static_cast<float>(Hit.ImpactPoint.Z); return true; }
+        if (IsGround(Hit.GetActor())) { OutZ = static_cast<float>(Hit.ImpactPoint.Z); if (bBare) *bBare = Hit.GetActor()->ActorHasTag(TerrainTag); return true; }
         if (const AActor* Other = Hit.GetActor(); Other && Other->IsA<APawn>()) Params.AddIgnoredActor(Other);
         From.Z = FMath::Min(From.Z, Hit.ImpactPoint.Z) - 1.0;
     }
@@ -738,17 +739,19 @@ void AKerbsideLiveCity::GroundUnder(FAgent& Agent, const FVector& At, float Yaw,
     if (Agent.bGround && FVector2D::DistSquared(Here, Agent.Traced) < Retrace * Retrace && !(bIndoors && Now >= Agent.FloorAgain) && Now < Agent.GroundAgain) return;
     if (Now < Agent.TraceAgain) return;
     // (Not all in one snapshot: each by its own moment.)
-    Agent.GroundAgain = Now + (bNear ? GroundNearS : GroundFarS) * FMath::FRandRange(.75f, 1.25f);
     const UWorld* World = GetWorld();
     // From a little over where they last stood (a street climbs, a deck passes over), else from high
     // over the city: only the ground counts, so nothing between is taken for it.
     auto Height = [&](const FVector2D& P, float& Z)
     {
-        return (Agent.bGround && FindGround(World, FVector(P, Agent.GroundZ + 180.f), 500.f, Z))
-            || FindGround(World, FVector(P, 40000.f), 80000.f, Z);
+        return (Agent.bGround && FindGround(World, FVector(P, Agent.GroundZ + 180.f), 500.f, Z, &Agent.bBare))
+            || FindGround(World, FVector(P, 40000.f), 80000.f, Z, &Agent.bBare);
     };
     float Z = 0.f;
     const bool bStreet = Height(Here, Z);
+    // (On the terrain, which lies under every street and may be in before it: soon again, twenty times; after that it is their ground.)
+    Agent.BareLooks = bStreet && Agent.bBare ? FMath::Min(Agent.BareLooks + 1, 100) : 0;
+    Agent.GroundAgain = Now + (Agent.BareLooks && Agent.BareLooks < 20 ? .5 : bNear ? GroundNearS : GroundFarS) * FMath::FRandRange(.75f, 1.25f);
     if (bIndoors)
     {
         const APlayerController* PC = World->GetFirstPlayerController();
