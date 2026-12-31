@@ -489,7 +489,7 @@ export function buildCourthouse(THREE, { judge = "", glass = null } = {}) {
   const view = tex(1024, 512, (x, w, h) => {
     const sky = x.createLinearGradient(0, 0, 0, h * 0.7); sky.addColorStop(0, "#7fb0de"); sky.addColorStop(1, "#d8e6ef"); x.fillStyle = sky; x.fillRect(0, 0, w, h);
     const r = rng("civic", 1);
-    for (let i = 0; i < 14; i += 1) { const bw = 40 + r() * 90, bh = 90 + r() * 200, bx = r() * w; x.fillStyle = `rgb(${150 + r() * 40},${150 + r() * 35},${145 + r() * 30})`; x.fillRect(bx, h * 0.72 - bh, bw, bh); x.fillStyle = "rgba(60,80,100,.35)"; for (let wy = h * 0.72 - bh + 10; wy < h * 0.7; wy += 14) for (let wx = bx + 6; wx < bx + bw - 6; wx += 12) x.fillRect(wx, wy, 6, 8); }
+    for (let i = 0; i < 14; i += 1) { const bw = 40 + r() * 90, bh = 90 + r() * 200, bx = r() * w; const tone = r(); x.fillStyle = `rgb(${[152 + tone * 40, 149 + tone * 36, 142 + tone * 32].map(Math.round).join(",")})`; x.fillRect(bx, h * 0.72 - bh, bw, bh); x.fillStyle = "rgba(60,80,100,.35)"; for (let wy = h * 0.72 - bh + 10; wy < h * 0.7; wy += 14) for (let wx = bx + 6; wx < bx + bw - 6; wx += 12) x.fillRect(wx, wy, 6, 8); }
     // City Hall's dome across the plaza.
     const cx = w * 0.55, base = h * 0.6; x.fillStyle = "#e3dccd"; x.fillRect(cx - 260, base - 60, 520, 140); x.fillRect(cx - 90, base - 150, 180, 100);
     x.fillStyle = "#c9a85c"; x.beginPath(); x.ellipse(cx, base - 150, 82, 92, 0, Math.PI, 0); x.fill(); x.fillRect(cx - 8, base - 290, 16, 50); x.beginPath(); x.arc(cx, base - 292, 12, 0, Math.PI * 2); x.fill();
@@ -512,7 +512,13 @@ export function buildCourthouse(THREE, { judge = "", glass = null } = {}) {
     const geo = new THREE.PlaneGeometry(w, h), share = Math.min(1, w / 36), uv = geo.attributes.uv; for (let i = 0; i < uv.count; i += 1) uv.setXY(i, 0.55 + (uv.getX(i) - 0.5) * Math.max(share, 0.2), uv.getY(i));
     const face = (g, m, x, y, zz, rx, ry) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, zz); o.rotation.set(rx, ry, 0); G.add(o); };
     face(geo, viewMat, cx, cy, near + facing * far, 0, facing > 0 ? Math.PI : 0);
-    for (const s of [-1, 1]) face(new THREE.PlaneGeometry(far, h), M.sky, cx + s * w / 2, cy, cz, 0, -s * Math.PI / 2);
+    // (Its sides are the same picture going on round the corner: from across the room you look at those, and a window showed plain grey beside one with a view.)
+    const wide = Math.max(share, 0.2), on = far / 36;
+    for (const s of [-1, 1]) {
+      const side = new THREE.PlaneGeometry(far, h), su = side.attributes.uv;
+      for (let i = 0; i < su.count; i += 1) su.setX(i, facing * s > 0 ? 0.55 - wide / 2 - on * (1 - su.getX(i)) : 0.55 + wide / 2 + on * su.getX(i));
+      face(side, viewMat, cx + s * w / 2, cy, cz, 0, -s * Math.PI / 2);
+    }
     face(new THREE.PlaneGeometry(w, far), M.sky, cx, y1, cz, Math.PI / 2, 0); face(new THREE.PlaneGeometry(w, far), M.street, cx, y0, cz, -Math.PI / 2, 0);
   };
   windowRow([5.2, 8.0, 13.0, 16.0], 36.0 + 0.09, 1, 1.4, 4.0);

@@ -971,7 +971,7 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
     // What is being said, and what you can say back: a word each, picked by its number.
     // Or clicked, with the pointer out (Esc). (On the phone they are its own buttons.)
     if (bPhone) return;
-    float Low = FMath::Min(H * .86f, UKerbsideChoices::Top(GetWorld()) - 12.f);   // (over a pop-up, while one is up)
+    float Low = FMath::Min(H * .86f, UKerbsideChoices::Top(GetWorld()) - (Hints.Num() ? 66.f : 12.f));   // (over a pop-up, while one is up, with the line under them)
     if (Hints.Num())
     {
         // (As many beside each other as there is room for beside the map; the rest in rows over them.)
@@ -1001,9 +1001,9 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
             const FString How = TEXT("Press the number, or Esc for the mouse");
             float HowW = 0.f, HowH = 0.f; Hud->GetTextSize(How, HowW, HowH, Font, 1.1f);
             // (On a plate of its own: over white paint half of it could not be read.)
-            const float HowX = FootX(GetWorld(), W, HowW + 20.f, Foot + High + HowH + 18.f);
-            Hud->DrawRect(FLinearColor(.02f, .05f, .1f, .72f), HowX, Foot + High + 11.f, HowW + 20.f, HowH + 6.f);
-            Hud->DrawText(How, FLinearColor(.85f, .87f, .9f, 1.f), HowX + 10.f, Foot + High + 14.f, Font, 1.1f);
+            const float HowX = FootX(GetWorld(), W, HowW + 20.f, Foot + High + HowH + 24.f);
+            Hud->DrawRect(FLinearColor(.02f, .05f, .1f, .72f), HowX, Foot + High + 15.f, HowW + 20.f, HowH + 6.f);
+            Hud->DrawText(How, FLinearColor(.85f, .87f, .9f, 1.f), HowX + 10.f, Foot + High + 18.f, Font, 1.1f);
         }
         Low = Foot - (Rows.Num() - 1) * (High + 26.f) - High - 34.f;
     }

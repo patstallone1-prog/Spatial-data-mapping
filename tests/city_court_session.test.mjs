@@ -12,6 +12,7 @@ import { COURT_VOICES, beatsOf, lineOf, sentenceSay, termWord, verdictSay } from
 import { courtChairs, roomAt, seatsOf } from "../docs/city/courthouse.mjs";
 import { CityWorld } from "../docs/city/world.mjs";
 import { setScript } from "../docs/city/npc-script.mjs";
+import { feetOf } from "../server/live/sim.mjs";
 
 const read = (f) => JSON.parse(readFileSync(new URL(`../docs/city/${f}`, import.meta.url)));
 const R = loadRules(read("rules.json")), SCRIPT = read("npc-script.json"), AT = { x: 0, z: 0, lon: -122.437, lat: 37.80 };
@@ -26,7 +27,7 @@ function room({ crimes = [["assault", "n1"], ["theft", null]], hurt = [], outcom
   const court = createCourtSession({ THREE, R, group: new THREE.Group(), me: () => me, glass: null, notify: (t) => notes.push(t), send: async (c, a) => { sent.push(c); const r = w.submit("me", c, a); return { ...r, ...(r.result || {}) }; },
     ctx: { standY: 0, root: { children: [] }, avatar: { rotation: { y: 0 } }, placeAvatar: (x, y, z) => Object.assign(me, { x, y, z }), groundAt: () => 0, getYaw: () => 0 },
     build: () => { const group = new THREE.Group(); group.userData.courtSeats = courtChairs(); return { group, gavel: new THREE.Group(), showExhibit: () => {} }; }, hear: () => {}, onEnd: () => { S.ended += 1; }, caption: (c) => { if (c) captions.push(c); },
-    say: (id, person, line) => { heard.push({ id, line, person }); return 1; }, sitting: () => S.seat, harmed: (l) => l.map((q) => ({ ...q, person: { id: q.id, name: q.name, age: 30, sex: "female", uniform: "#123456" } })), askLeave: (q) => { S.asked = q; return true; } });
+    say: (id, person, line) => { heard.push({ id, line, person }); return 1; }, sitting: () => S.seat, harmed: (l) => l.map((q) => ({ ...q, person: { id: q.id, name: q.id.toUpperCase(), age: 30, sex: "female", uniform: "#123456" } })), askLeave: (q) => { S.asked = q; return true; } });
   const tick = async (s, dt = 0.25) => { for (let t = 0; t < s && court.active; t += dt) { court.frame(dt); if (Math.round(t / dt) % 8 === 0) await new Promise((r) => setImmediate(r)); } await new Promise((r) => setImmediate(r)); };
   const O = () => { const c = court.chair, d = seatsOf().defence[0]; return { x: c.x - d.x, z: c.z - d.z }; };
   return { w, p, me, court, notes, heard, sent, captions, S, tick, O, k: [...w.cases.values()][0], at: (o, x, z) => Object.assign(me, { x: o.x + x, z: o.z + z }) };
@@ -77,4 +78,18 @@ test("words for every charge, every end and every length of a term", () => {
   for (const o of R.business.law.outcomes.map((q) => q.id)) for (const s of [...sentenceSay({ verdict: "guilty", outcome: o, days: 40, owed: 10 }), ...["guilty", "lesser", "not_guilty"].flatMap((v) => verdictSay({ verdict: v }))]) assert.ok(lineOf(s, {}, "x").id, `${o} ${s.moment}`);
   for (const d of [1, 10, 30, 100, 365, 900]) assert.ok(J[`term_${termWord(d)}`]); assert.equal(Object.keys(J).filter((k) => k.startsWith("charge_")).length, Object.keys(P).filter((k) => k.startsWith("open_")).length);
   const V = read("voice-sliders.json").voices; for (const r of Object.values(COURT_VOICES)) { assert.equal(V[r.f].sex, "f"); assert.equal(V[r.m].sex, "m"); }
+});
+
+test("the charges are read with the names people go by, not with what the police wrote down", async () => {
+  const c = room({ crimes: [["battery", "n1"], ["battery", "n2"]] }); const ks = (c.k.charges || []).map((q) => q.harmed); for (const h of ks) h.name = "Somebody";
+  await c.court.enter(c.k.id); const o = c.O(); c.S.seat = { ...c.court.chair }; c.at(o, 11.15, 27.4); await c.tick(60);
+  const said = c.captions.map((q) => q.text).find((t) => /Charges:/.test(t)); assert.ok(said); assert.match(said, /Battery \(N1\), Battery \(N2\)/);
+});
+test("fourteen sit in the jury box when they are told to go and decide, and the judge is at the bench", async () => {
+  const c = room(); await c.court.enter(c.k.id); const o = c.O(); c.S.seat = { ...c.court.chair }; c.at(o, 11.15, 27.4);
+  for (let i = 0; i < 400 && !c.heard.some((q) => /go and decide/.test(q.line.text)); i += 1) await c.tick(1);
+  const P = c.court.people(), box = P.filter((q) => /juror/.test(q.id)); assert.equal(box.length, 14); assert.ok(box.every((q) => q.gesture?.kind === "sit" && q.chair));
+  const judge = P.find((q) => q.id === "court:judge"); assert.ok(Math.hypot(judge.x - o.x - 19.45, judge.z - o.z - 25) < 0.1); assert.equal(judge.gesture?.kind, "sit");
+  // In Unreal their feet are before the seat, towards what they look at: the jury's on the court's side, the public's towards the bench.
+  for (const q of box) assert.ok(feetOf(q, true).z > q.z + 0.2, "not through the backs of their chairs"); const g = P.find((q) => /public/.test(q.id)); if (g) assert.ok(feetOf(g, true).x > g.x + 0.2);
 });

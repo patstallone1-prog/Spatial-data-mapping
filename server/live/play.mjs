@@ -462,6 +462,8 @@ export class LivePlay {
       case "type": if (!this.screen) return { ok: false, error: "the phone is away" }; this.screen = { ...typed(this.screen, body.text, body.on !== false), n: Number(body.n) || 0 }; this.phoneAt = -Infinity; this.readPhone(); return this.phoneSaid({ ok: true });
       // (The map in the corner: a place on it chosen or let go of, and what it asks for: corner-map.mjs.)
       case "map": return this.corner.act(body);
+      // (For a picture tour, never in the game: the card you are let out under.)
+      case "show_card": if (!process.env.KERBSIDE_SENSES_SHOW) return { ok: false, error: "no such act" }; this.card("arrested", "Released after 1 day in custody", [`Booked for ${bookedFor([{ memo: "Battery on Sarah Murphy (Sarah Murphy)" }])}`, "Day 1: no sleep, the cell block was loud all night.", "Fines owed: nothing. (A picture of the card only.)"], [{ id: "ok", word: "Continue", run: () => {} }]); return { ok: true };
       case "talk": return this.speakTo(String(body.id));
       case "room": this.room = typeof body.room === "string" && body.room ? body.room : null; return { ok: true };
       case "bike": case "bike_off": return this.bikes.act(body);
