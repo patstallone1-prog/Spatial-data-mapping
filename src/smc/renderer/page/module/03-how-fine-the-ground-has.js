@@ -756,6 +756,27 @@ function dropTrianglesOverWater(geometry, world) {
   geometry.clearGroups();
   return dropped;
 }
+//: What lies on a street and is lit by the way it faces, once streets are shaped (STREET_GRADES): the sheets were built flat
+//: and kept a flat sheet's normals, so a crown, a corner and a hill were all lit as one floor.
+const STREET_FACED = new Set(["road", "walk", "walk_narrow", "walk_underlay", "kerb", "median", "bike", "busway", "marking", "crossing", "crossing_edges", "tactile_warning", "tree_pit"]);
+function* faceStreetSteps(geometry, world, heightAt) {
+  const p = geometry.getAttribute("position"), n = geometry.getAttribute("normal"), v = new THREE.Vector3();
+  if (!n) return;
+  const m = new THREE.Matrix3().getNormalMatrix(world), k = new THREE.Vector3(), inverse = new THREE.Matrix3().getNormalMatrix(world.clone().invert());
+  for (let i = 0; i < p.count; i += 1) {
+    if ((i & 4095) === 4095) yield;
+    k.set(n.getX(i), n.getY(i), n.getZ(i)).applyMatrix3(m).normalize();
+    if (!(Math.abs(k.y) > 0.7)) continue;   // (a kerb's face, a slab's side)
+    // (A ribbon is wound face down and drawn from both sides: its normals point into the ground.)
+    const up = k.y < 0 ? -1 : 1;
+    v.set(p.getX(i), p.getY(i), p.getZ(i)).applyMatrix4(world);
+    const [gx, gy, gz] = STREET_FACING(heightAt, v.x, v.z);
+    // (A sloped top -- a ramp, a pad -- keeps its own slope over the ground's.)
+    k.set(k.x / k.y + gx / gy, 1, k.z / k.y + gz / gy).multiplyScalar(up).applyMatrix3(inverse).normalize();
+    n.setXYZ(i, k.x, k.y, k.z);
+  }
+  n.needsUpdate = true;
+}
 function* liftOneMeshSteps(o) {
   const m = LIFT_M4, q = LIFT_Q, pos = LIFT_POS, scl = LIFT_SCL;
   {
@@ -807,7 +828,7 @@ function* liftOneMeshSteps(o) {
     if (["park", "yard", "court", "plaza", "front_walk", "neutral_ground", "service_yard", "park:play_surface",
          "park:skatepark_surface"].includes(o.userData.surface) || String(o.userData.surface||'').startsWith('inferred:')) {
       refined.computeVertexNormals();
-    }
+    } else if (typeof STREET_GRADES !== "undefined" && STREET_GRADES && STREET_FACED.has(o.userData.surface)) yield* faceStreetSteps(refined, world, o.userData.groundLiftFunction || groundLiftAt);
     // The bounds are what the culling reads; a tile lifted eighty metres up Nob Hill with the
     // sphere it had at sea level would vanish whenever the camera looked at it.
     yield* boundingSphereSteps(refined);

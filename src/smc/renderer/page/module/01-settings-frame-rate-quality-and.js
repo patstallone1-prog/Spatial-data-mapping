@@ -1022,6 +1022,11 @@ function levelCourts({ heights, cols, rows, step, nodata, courts, said = null })
   for (const [k, y] of flat.sort((p, q) => q[2] - p[2])) lay(k, y);
   return moved;
 }
+//: Streets shaped as streets are (docs/199-street-grades.md): a crown down the middle, a smooth line at each kerb, a corner
+//: that rises to the middle of the crossing. OFF unless asked for: ``?grades=1``, or globalThis.__kerbsideStreetGrades set
+//: before the page's module runs. Off, nothing below is fetched and every height is what it was.
+var STREET_GRADES = null, STREET_FACING = null;
+const STREET_GRADES_ON = Boolean(globalThis.__kerbsideStreetGrades ?? (typeof location === "undefined" ? false : /[?&]grades=1\b/.test(location.search)));
 //: By house (its way), the ground at its fronts: [[x, z, height]].
 const HOUSE_FRONTS = new Map();
 if (TERRAIN_FRAME && (DATA.ways || []).length) {
@@ -1048,6 +1053,25 @@ if (TERRAIN_FRAME && (DATA.ways || []).length) {
     const [x, z] = terrainToPage(f.x0 + (c + 0.5) * f.step_m, f.y0 + (r + 0.5) * f.step_m, f);
     return [x, z, f.base_m + cm / 100];
   }));
+  if (STREET_GRADES_ON) try {
+    const lib = await import(sharedAsset("street-grades.mjs"));
+    // Read from the ground as surveyed; laid over the ground the page has (its fronts made level, its courts flat).
+    const read = (x, z) => {
+      const [east, north] = pageToTerrain(x, z, f), fx = (east - f.x0) / f.step_m - 0.5, fy = (north - f.y0) / f.step_m - 0.5, c = Math.floor(fx), r = Math.floor(fy);
+      if (c < 0 || r < 0 || c > f.cols - 2 || r > f.rows - 2) return NaN;
+      const k = r * f.cols + c, u = fx - c, v = fy - r, q = [base[k], base[k + 1], base[k + f.cols], base[k + f.cols + 1]];
+      return q.includes(f.nodata) ? NaN : f.base_m + ((q[0] * (1 - u) + q[1] * u) * (1 - v) + (q[2] * (1 - u) + q[3] * u) * v) / 100;
+    };
+    const page = (p) => { const [x, y] = xy(p[0], p[1]); return [x, -y]; };
+    const graded = DATA.ways.filter((w) => w.kind === "street" && w.road_m > 0 && w.points?.length > 1 && !w.tunnel && !w.tunnel_kind && !w.tunnel_approach && !w.bridge && !w.layer && !w.service)
+      .map((w) => ({ points: w.points.map(page), half: w.road_m / 2, walk: w.walk_m || w.walk_fallback_m, name: w.name, cells: w.points.map(cell) }))
+      .filter((s) => !streetFolds(s.cells, f.step_m));
+    const ground = lib.layGrades(graded, read, lib.GRADES, lib.wallCells(homes.map((w) => w.points.map(page))));
+    STREET_GRADES = lib.tiledGrades(ground); STREET_GRADES.ground = ground; STREET_FACING = lib.facing;
+    // A house's floor is level with the ground at its door, so its fronts are read again where the walk now comes to it.
+    for (const list of HOUSE_FRONTS.values()) for (const p of list) p[2] = terrainHeightAt(p[0], p[1]);
+    globalThis.kerbsideStreetGrades = () => ({ streets: ground.report.streets, nodes: ground.report.nodes, corners: ground.report.corners, apart: ground.report.apart.length, off: ground.report.off.length, ...STREET_GRADES.stats });
+  } catch (error) { STREET_GRADES = null; console.warn("kerbside: the streets were left as surveyed", error); }
 }
 //: Whether (x, z) is on water: the map's water, or a lake's bed; past the edge of the page's own
 //: grid (a park running out of the region over its lake), the nature atlas's water.
@@ -1171,7 +1195,8 @@ function rawTerrainHeightAt(x, z, natureHeight = null, grid = null) {
 function terrainHeightAt(x, z) {
   if (mappedWaterAt(x, z) === true) return streetOverWaterAt(x, z) ?? OPEN_WATER_GROUND_M;
   if (inlandWaterAt(x, z) === 1) return streetOverWaterAt(x, z) ?? rawTerrainHeightAt(x, z);
-  return rawTerrainHeightAt(x, z);
+  const h = rawTerrainHeightAt(x, z);
+  return typeof STREET_GRADES === "undefined" || !STREET_GRADES ? h : STREET_GRADES.at(x, z, h);
 }
 //: The ground as the survey has it, before the fronts of the streets were made level
 //: (levelStreetFronts): what a building's height was measured over.

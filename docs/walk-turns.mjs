@@ -24,6 +24,10 @@ export const TURN = {
   stretch: 0.18,    // squares between two turns are drawn out or in by up to this, so that whole ones fit
   most: 4095,
 };
+//: The same with no city lattice (docs/199): every run's squares lie exactly along its own kerb and are counted from it,
+//: whole ones from corner to corner, and any turn that shows has its triangle. ``height(x, z)``, where the page gives it,
+//: makes a square three feet along the hill, not along the map.
+export const OWN_TURN = { ...TURN, own: true, turn_deg: 1, run_turn_deg: 1.5 };
 const DEG = Math.PI / 180;
 //: An angle between two ways of a square grid (rad), in (-45, 45] degrees.
 export const quarter = (a) => { const q = Math.PI / 2; let d = a - q * Math.round(a / q); if (d <= -Math.PI / 4) d += q; return d; };
@@ -55,7 +59,7 @@ export function runsOf(c, T = TURN) {
     runs.splice(k, 1);
   }
   for (let i = 1; i < runs.length;) {
-    if (Math.abs(between(way(runs[i - 1]), way(runs[i]))) < T.turn_deg * DEG) { const [a, b] = [runs[i - 1], runs[i]]; a.i1 = b.i1; a.x += b.x; a.z += b.z; a.L += b.L; runs.splice(i, 1); } else i += 1;
+    if (Math.abs(between(way(runs[i - 1]), way(runs[i]))) < (T.run_turn_deg ?? T.turn_deg) * DEG) { const [a, b] = [runs[i - 1], runs[i]]; a.i1 = b.i1; a.x += b.x; a.z += b.z; a.L += b.L; runs.splice(i, 1); } else i += 1;
   }
   return runs.map((r) => ({ i0: r.i0, i1: r.i1, u: way(r), L: r.L }));
 }
@@ -67,6 +71,36 @@ function frameOf(u, grids, T) {
   let best = null, off = T.grid_deg * DEG;
   for (const p of grids) { const d = Math.abs(quarter(way - p * DEG)); if (d <= off) { off = d; best = p * DEG; } }
   return best === null ? { way, ox: 0, oz: 0, a: 0, set: false, grid: false } : { way: best, ox: 0, oz: 0, a: 0, set: true, grid: true };
+}
+//: A run's own frame: along its kerb's line, its squares counted from it. ``kerb``: a point of that line.
+function ownFrame(line, r) {
+  const E = (line.street < 0 ? line.right : line.left) || line.c, a = E[r.i0] || line.c[r.i0], b = E[r.i1] || line.c[r.i1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const u = l > 0.5 && dot([b[0] - a[0], b[1] - a[1]], r.u) > 0.9 * l ? [(b[0] - a[0]) / l, (b[1] - a[1]) / l] : r.u;
+  return { way: Math.atan2(u[1], u[0]), ox: a[0], oz: a[1], a: 0, set: false, grid: false, kerb: [a[0], a[1]] };
+}
+//: The place on a frame's kerb line beside ``p``.
+const beside = (F, p) => { const c = Math.cos(F.way), s = Math.sin(F.way), t = (p[0] - F.kerb[0]) * c + (p[1] - F.kerb[1]) * s; return [F.kerb[0] + c * t, F.kerb[1] + s * t]; };
+//: Counts a frame's squares from beside ``p``.
+const countFrom = (F, p) => { [F.ox, F.oz] = beside(F, p); F.from = p; };
+//: Whole squares between where a frame is counted from and beside ``p``, three feet each along the hill.
+function fitTo(F, p, T) {
+  const M = T.square_m, q = beside(F, p), o = [F.ox, F.oz], L = Math.hypot(q[0] - o[0], q[1] - o[1]), rise = T.height ? T.height(...q) - T.height(...o) : 0;
+  const k = Math.max(1, Math.round((Number.isFinite(rise) ? Math.hypot(L, rise) : L) / M)), a = L / (k * M) - 1;
+  if (L > M && Math.abs(a) <= T.stretch) { F.a = a; F.fitted = true; }
+}
+//: Two runs square to one another, or one going on in the other: no triangle, one joint where their kerbs' lines cross.
+function joinOwn(A, B, near, T) {
+  const c = (F) => [Math.cos(F.way), Math.sin(F.way)], K = meet(A.kerb, c(A), B.kerb, c(B));
+  if (K && Math.hypot(K[0] - near[0], K[1] - near[1]) < 20) {
+    if (!A.from) countFrom(A, K); else if (!A.fitted) fitTo(A, K, T);
+    if (!B.set) countFrom(B, K); else if (!B.from) countFrom(B, K); else if (!B.fitted) fitTo(B, K, T);
+  } else {
+    // (On along A to its next joint from there.)
+    const at = inFrame(A, near[0], near[1], T.square_m)[0], t = (Math.round(at) - at) * T.square_m * (1 + A.a), p = [near[0] + Math.cos(A.way) * t, near[1] + Math.sin(A.way) * t];
+    if (!A.from) countFrom(A, p);
+    if (!B.set || !B.from) countFrom(B, p); else if (!B.fitted) fitTo(B, p, T);
+  }
+  B.set = true;
 }
 //: Where (x, z) lies in a frame, in squares.
 export function inFrame(F, x, z, M = TURN.square_m) {
@@ -103,7 +137,12 @@ export function turnOf(A, B, u, inner, n, w, T = TURN) {
   // How A's other joints fall along that side, from the point outward: B's and the triangle's own fall in with them.
   const p0 = inFrame(A, P[0], P[1], M), p1 = inFrame(A, P[0] + la[0], P[1] + la[1], M), o = 1 - along;
   const phase = part(p1[o] > p0[o] ? p0[o] : -p0[o]);
-  if (!B.set) {
+  if (T.own) {
+    // (Each from its own kerb; the triangle's cuts fall in with the first one's.)
+    if (!A.from) countFrom(A, P);
+    if (!B.set || !B.from) countFrom(B, P); else if (!B.fitted) fitTo(B, P, T);
+    B.set = true;
+  } else if (!B.set) {
     const c = Math.cos(B.way), s = Math.sin(B.way), acrossB = [-s, c], y = dot(acrossB, v) > 0 ? phase : -phase;
     B.ox = P[0] - acrossB[0] * y * M; B.oz = P[1] - acrossB[1] * y * M; B.set = true; B.from = P;
   } else if (B.from && !B.a && !B.grid) {
@@ -143,8 +182,8 @@ function meet(p, u, q, v) { const d = cross(u, v); if (Math.abs(d) < 0.17) retur
  */
 export function layWalks(lines, grids, T = TURN) {
   const M = T.square_m, runs = [], links = [], ends = [];
-  const walks = lines.map((line, k) => (line.under ? [whole(line.c)] : runsOf(line.c, T)).filter(Boolean).map((r) => ({ ...r, line: k, F: frameOf(r.u, grids, T) })));
-  const alike = (r, q) => Math.abs(quarter(r.F.way - q.F.way)) < T.turn_deg * DEG, beside = besides(lines, walks, T);
+  const walks = lines.map((line, k) => (line.under ? [whole(line.c)] : runsOf(line.c, T)).filter(Boolean).map((r) => ({ ...r, line: k, F: T.own ? ownFrame(line, r) : frameOf(r.u, grids, T) })));
+  const alike = (r, q) => Math.abs(quarter(r.F.way - q.F.way)) < T.turn_deg * DEG, nextTo = besides(lines, walks, T);
   lines.forEach((line, k) => {
     const c = line.c, mine = walks[k];
     if (!mine.length) return;
@@ -156,7 +195,7 @@ export function layWalks(lines, grids, T = TURN) {
     const cut = (from, step, c0) => {
       let L = 0, i = from;
       while (mine[i] && (L += mine[i].L) <= T.cut_m) i += step;
-      if (i === from || !mine[i] || !beside(c0, k).some((r) => alike(r, mine[i]))) return from;
+      if (i === from || !mine[i] || !nextTo(c0, k).some((r) => alike(r, mine[i]))) return from;
       for (let j = from; j !== i; j += step) mine[j].as = mine[i];
       return i;
     };
@@ -213,23 +252,27 @@ export function layWalks(lines, grids, T = TURN) {
   const angle = (l) => Math.abs(quarter(l.a.F.way - l.b.F.way));
   // Two grids that meet: the shorter walk is laid from the turn, not from the world's origin.
   for (const l of links) if (l.a.F.grid && l.b.F.grid && angle(l) >= T.turn_deg * DEG) { const r = l.a.L < l.b.L ? l.a : l.b; r.F = { ...r.F, set: false, grid: false }; }
+  const placeOf = (l) => (l.corner ? l.corner.K : l.butt ? l.butt.f.p : l.line.c[l.at]);
   for (;;) {
     let moved = false;
     for (const l of links) {
       if (l.done || l.a.F.set === l.b.F.set) continue;
       const [A, B] = l.a.F.set ? [l.a, l.b] : [l.b, l.a];
-      if (angle(l) < T.turn_deg * DEG) { B.F = A.F; l.done = true; } else lay(l, A, B);
+      if (angle(l) >= T.turn_deg * DEG) lay(l, A, B); else if (T.own) { joinOwn(A.F, B.F, placeOf(l), T); l.done = true; } else { B.F = A.F; l.done = true; }
       moved = true;
     }
     if (moved) continue;
     // Nothing laid to go on from: the longest walk of what is left, from its own start.
     const left = links.filter((l) => !l.done && !l.a.F.set).flatMap((l) => [l.a, l.b]).sort((a, b) => b.L - a.L)[0];
     if (!left) break;
-    setOwn(left, lines[left.line]);
+    if (T.own) left.F.set = true; else setOwn(left, lines[left.line]);
   }
-  for (const r of runs) if (!r.F.set && !r.as) setOwn(r, lines[r.line]);
+  for (const r of runs) if (!r.F.set && !r.as) { if (T.own) r.F.set = true; else setOwn(r, lines[r.line]); }
   // Both laid already, from elsewhere: a turn between them, or, square to one another, one straight joint where they meet.
+  if (T.own) for (const l of links) if (!l.done) { if (angle(l) < T.turn_deg * DEG) joinOwn(l.a.F, l.b.F, placeOf(l), T); else { const [A, B] = l.a.L >= l.b.L ? [l.a, l.b] : [l.b, l.a]; lay(l, A, B); } l.done = true; }
   for (const l of links) if (!l.done && !sameFrame(l.a.F, l.b.F, M)) { const free = l.a.F.grid && !l.b.F.grid ? l.b : l.b.F.grid && !l.a.F.grid ? l.a : l.a.L < l.b.L ? l.a : l.b; lay(l, free === l.a ? l.b : l.a, free); }
+  // (A run with one end, or none, that anything meets: three feet along the hill all the same.)
+  if (T.own && T.height) for (const r of runs) if (!r.F.fitted && !r.as) { const c = lines[r.line].c, rise = T.height(...c[r.i1]) - T.height(...c[r.i0]); if (Number.isFinite(rise) && r.L > 3) r.F.a = Math.max(-T.stretch, r.L / Math.hypot(r.L, rise) - 1); }
   for (const r of runs) if (r.as) { r.F = r.as.F; delete r.as; }
   if (turns.length > T.most) turns.length = T.most;
   return { runs, turns };

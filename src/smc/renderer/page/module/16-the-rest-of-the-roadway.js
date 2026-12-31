@@ -921,7 +921,10 @@ function addFrontageSetbacks(coveredAt) {
       const ring = [P(s0, e0[0]), P(s0, e0[1]), P(s1, e1[1]), P(s1, e1[0])];
       const climbs = (a, b) => Math.abs(groundLiftAt(...ring[a]) - groundLiftAt(...ring[b]))
         > Math.min(FRONTAGE_BANK_RISE_M, Math.max(FRONTAGE_FALL_LEAST_M, FRONTAGE_FALL * Math.hypot(ring[a][0] - ring[b][0], ring[a][1] - ring[b][1])));
-      const bank = climbs(0, 1) && climbs(3, 2);
+      // (At a corner on a hill the strip behind one street's walk lies along the other's, and climbs with that street: it is that
+      // street's pavement, not a bank. With the streets shaped, docs/199, what a street has shaped is known.)
+      const shaped = typeof STREET_GRADES !== "undefined" && STREET_GRADES && ring.filter(([x, z]) => (STREET_GRADES.ground.at(x, z)?.q ?? 0) > 0.9).length > 2;
+      const bank = !shaped && climbs(0, 1) && climbs(3, 2);
       if (bank && !sinks.has("bank")) sinks.set("bank", { bank, position: [], uv: [], index: [] });
       const sink = sinks.get(bank ? "bank" : key), base = sink.position.length / 3;
       for (const [x, z] of ring) {
