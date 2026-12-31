@@ -273,6 +273,8 @@ private:
     void EndSit();
     /** How long the captured way down on to a seat lasts (tools/moves SitDown); 0 without it. */
     float DownFor = 0.f;
+    /** In the courthouse the view from behind is higher and more to one side: its rooms are small, and your head filled the picture. */
+    bool bCourtView = false;
     /** Where you stood to sit, the seat, for how long, and whether every move key has been let go of since. */
     FVector SatFrom = FVector::ZeroVector, SatAt = FVector::ZeroVector;
     float SatYaw = 0.f, SatFor = 0.f, EyesWere = 0.f;

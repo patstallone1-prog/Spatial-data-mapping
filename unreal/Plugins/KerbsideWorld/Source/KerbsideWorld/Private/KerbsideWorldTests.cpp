@@ -1035,23 +1035,35 @@ bool FKerbsideClimbTest::RunTest(const FString&)
     TestTrue(TEXT("Not into a wall beyond"), UKerbsideClimb::Decide(Shut) == EKerbsideClimb::None);
     FKerbsideLedge Bin = Fence(105.f, 55.f, 0.f); Bin.bOnTop = true; Bin.Top = FVector(87.0, 0.0, 105.0);
     TestTrue(TEXT("A bin is stood on"), UKerbsideClimb::Decide(Bin) == EKerbsideClimb::Up);
+    FKerbsideLedge Car = Fence(147.f, 130.f, 0.f); Car.Edge.X = 99.0; Car.Back = 39.f; Car.bOnTop = true; Car.Top = FVector(129.0, 0.0, 147.0);
+    TestTrue(TEXT("and a car, by its roof"), UKerbsideClimb::Decide(Car) == EKerbsideClimb::Up);
     TestTrue(TEXT("A kerb is stepped up"), UKerbsideClimb::Decide(Fence(15.f, 40.f, 0.f)) == EKerbsideClimb::None);
 
     // The way there: from your feet to the far ground, never through it, and no leap from one frame to the next.
-    for (const FKerbsideLedge& L : { Fence(90.f, 4.f, 0.f), Fence(110.f, 12.f, 30.f), Fence(180.f, 4.f, 0.f), Fence(250.f, 10.f, 0.f), Wire, Bin })
+    FKerbsideLedge Low = Fence(262.f, 4.f, 30.f); Low.bWire = true;
+    for (const FKerbsideLedge& L : { Fence(45.f, 4.f, 0.f), Fence(90.f, 4.f, 0.f), Fence(110.f, 12.f, 30.f), Fence(90.f, 8.f, 60.f), Fence(180.f, 4.f, 0.f), Fence(214.f, 4.f, 0.f), Fence(250.f, 10.f, 0.f), Fence(80.f, 40.f, 0.f), Low, Wire, Bin, Car })
     {
         const EKerbsideClimb How = UKerbsideClimb::Decide(L);
         FKerbsideClimbPose Was = UKerbsideClimb::At(L, How, 0.f);
         TestTrue(TEXT("From where you stand"), Was.Feet.Equals(L.Feet, .1));
-        float T = 0.f;
+        float T = 0.f; bool bCrossed = false;
         for (; T < 12.f && !Was.bDone; T += 1.f / 60.f)
         {
             const FKerbsideClimbPose Is = UKerbsideClimb::At(L, How, T);
             if (FVector::Dist(Is.Feet, Was.Feet) > 16.0) AddError(FString::Printf(TEXT("A leap of %.0f cm at %.2f s of a rise of %.0f"), FVector::Dist(Is.Feet, Was.Feet), T, L.Rise));
             // (The body is as wide as its hips here: over its face with the feet lower than knee high under the top is through it.)
             if (Is.Feet.X > 60.0 - 14.0 && Is.Feet.X < 60.0 + L.Thick + 14.0 && Is.Feet.Z < L.Edge.Z - 45.0) AddError(FString::Printf(TEXT("Through it at %.2f s: %s of a rise of %.0f"), T, *Is.Feet.ToCompactString(), L.Rise));
+            // (Nobody stands up on a board's edge: over a thin top the hips are low, whatever it is, and a hand is on it till they are past.)
+            if (How == EKerbsideClimb::Over && L.Thick < UKerbsideClimb::StandCm && FMath::Abs(static_cast<float>(Is.Feet.X) - 60.f - L.Thick * .5f) < 8.f && Is.Phase == 1)
+            {
+                const float Hips = Is.Move ? UKerbsideClimb::HipsOver(Is.Move, Is.MoveAt) : 90.f;
+                if (Hips > 50.f || Hips < 15.f || Is.Feet.Z > L.Edge.Z) AddError(FString::Printf(TEXT("The hips %.0f cm over the edge of a rise of %.0f, the feet %.0f"), Hips, L.Rise, Is.Feet.Z - L.Edge.Z));
+                if (L.Rise > UKerbsideClimb::StepCm && Is.Hands < .5f) AddError(FString::Printf(TEXT("No hand on it at %.2f s of a rise of %.0f"), T, L.Rise));
+                bCrossed = true;
+            }
             Was = Is;
         }
+        TestTrue(TEXT("gone over with the hips low"), bCrossed || How == EKerbsideClimb::Up || L.Thick >= UKerbsideClimb::StandCm);
         TestTrue(TEXT("and there in a few seconds"), Was.bDone && T < 7.f);
         TestTrue(TEXT("stood where it was meant"), Was.Feet.Equals(How == EKerbsideClimb::Up ? L.Top : L.Beyond, 2.0));
     }

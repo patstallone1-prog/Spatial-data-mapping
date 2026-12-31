@@ -28,7 +28,7 @@ COURT = "/Game/KerbsideRuntime/Court"
 BOX_MATERIAL = "M_KerbsidePlayBox"
 #: The courthouse's parts: told apart by their fingerprint, and made anew when what is made of them here changes.
 COURT_TAG, COURT_MADE, COURT_LIT, COURT_LEAF, COURT_LAMP = "KerbsideCourtSource", "1", "M_CourtLit", "SM_CourtLeaf", 5.0
-COURT_LEAVES = tuple(f"/Game/KerbsideRuntime/Tiles/City_r1223d/Doors/wood_{kind}" for kind in ("six_panel_4a2f1f", "four_panel_4a2f1f", "six_panel_6b4a2f"))
+COURT_LEAVES = tuple(f"/Game/KerbsideRuntime/Tiles/City_r1223d/Doors/wood_{kind}" for kind in ("two_panel_4a2f1f", "two_panel_6b4a2f", "six_panel_4a2f1f"))   # (one column of panels: between two there was a black slit)
 MASTERS = Path(os.environ.get("KERBSIDE_SOUND_MASTERS", ROOT / "build/unreal-sounds"))
 COURT_FILES = Path(os.environ.get("KERBSIDE_COURT", ROOT / "build/unreal-court"))
 #: Asked for by name while the game runs, so no map leads the cook to them.
@@ -209,13 +209,18 @@ def court_leaf() -> str | None:
     its own so that the game finds it whatever the tiles are called."""
     lib, want = unreal.EditorAssetLibrary, f"{COURT}/{COURT_LEAF}"
     if _exists(want):
-        return want
+        if COURT_LEAVES[0] in lib.get_metadata_tag(lib.load_asset(want), COURT_TAG):
+            return want
+        if not lib.list_assets(COURT_LEAVES[0], recursive=True):
+            return want                     # (the better one is not here: what hangs there stays)
+        lib.delete_asset(want)
     for shelf in COURT_LEAVES:
         for path in lib.list_assets(shelf, recursive=True) if lib.does_directory_exist(shelf) else []:
             mesh = lib.load_asset(path)
             if isinstance(mesh, unreal.StaticMesh):
                 if not lib.duplicate_asset(path.split(".")[0], want):
                     raise RuntimeError(f"Kerbside court: {want} was not made of {path}")
+                lib.set_metadata_tag(lib.load_asset(want), COURT_TAG, shelf)
                 lib.save_asset(want, only_if_is_dirty=False)
                 return want
     unreal.log_warning("Kerbside court: none of the city's wooden leaves is here; its doorways stand open")

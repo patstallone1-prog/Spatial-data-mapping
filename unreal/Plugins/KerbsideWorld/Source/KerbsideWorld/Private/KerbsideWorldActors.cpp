@@ -342,6 +342,13 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
         KeepOnGround(DeltaSeconds);
     }
     if (bOwnAct && (!IsFirstPerson() || GetWorld()->GetTimeSeconds() > OwnActUntil)) ShowOwnAct(false);
+    if (const AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld()); !bAtBall && Boom && (bCourtView || (Play && Play->IsInCourt())))
+    {
+        const bool bCourt = Play && Play->IsInCourt();
+        const FVector Side = bCourt ? FVector(0.0, 66.0, 38.0) : FVector(0.0, 32.0, 14.0);
+        Boom->SocketOffset = bCourt ? FMath::VInterpTo(Boom->SocketOffset, Side, DeltaSeconds, 6.f) : Side;
+        bCourtView = bCourt;
+    }
     // Backed against a wall the view comes in to your shoulder: your own head is not drawn over it.
     if (!IsFirstPerson() && ShoulderCamera)
         HideOwnBody(FVector::DistSquared(ShoulderCamera->GetComponentLocation(), GetActorLocation() + FVector(0.0, 0.0, 60.0)) < FMath::Square(GetMesh()->bOwnerNoSee ? 75.0 : 60.0));

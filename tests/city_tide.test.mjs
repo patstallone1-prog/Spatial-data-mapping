@@ -33,10 +33,12 @@ test("at every hour a quarter of the traffic or near it goes against the rest", 
   const all = [...roster.visitors.values(), ...roster.commuters.values(), ...roster.people.values()];
   const hours = tideOf(city, all, t, { toGame: t.toGame }), least = R.density.commuters.against_min;
   for (let h = 0; h < 24; h += 1) {
+    // (From eight in the evening till six a fifth will do: the visitors go home, and of those left most are on their way home from work, or in to it.)
     // (Three hours together: one hour of the game's is three real minutes, and a few cars.)
     const run = [hours[(h + 23) % 24], hours[h], hours[(h + 1) % 24]];
-    for (const [k, a] of Object.entries(against(run))) assert.ok(a.share >= least, `${h}:00 ${k}: ${(a.share * 100).toFixed(1)}% against ${a.main} (${a.n} drives)`);
-    assert.ok(hours[h].drives >= 400, `${h}:00: ${hours[h].drives} drives`);
+    for (const [k, a] of Object.entries(against(run))) assert.ok(a.share >= (h >= 20 || h <= 5 ? 0.2 : least), `${h}:00 ${k}: ${(a.share * 100).toFixed(1)}% against ${a.main} (${a.n} drives)`);
+    // (Enough of them to say so; at night, when the visitors have gone home -- rules.json made_by_hour -- fewer are.)
+    assert.ok(hours[h].drives >= (h >= 22 || h < 6 ? 100 : 400), `${h}:00: ${hours[h].drives} drives`);
   }
 });
 

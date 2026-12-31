@@ -23,6 +23,7 @@ import { BIKE_LANE, DRIVE_LANE, SPEED_MS, alongRoute, hash32, setDrawnNav, setLa
 import { SERVICE, lagFor, letOn, paceFor, wayAhead } from "../../docs/city/service-traffic.mjs";
 import { buildLines, busesAt, prepareBusTracks } from "../../docs/city/transit.mjs";
 import { VEHICLE_DIMS, bodyOf, paintOf } from "../../docs/city/vehicles.mjs";
+import { tell } from "./told.mjs";
 import { Watch } from "../../docs/city/watch.mjs";
 import { REGION, ROOT } from "./district.mjs";
 import { racksOf, stood } from "./bikes.mjs";
@@ -36,6 +37,9 @@ import { Walkers } from "./walkers.mjs";
 //: Cars nearer the player than this are driven by the rules (view.mjs SIM_M).
 //: How far behind the feet's point the hips are in the captured "Sit" (m): 0.24 in her, 0.29 in him.
 const SIT_BACK_M = 0.26;
+//: Where somebody sitting (or stood before their chair) has their feet: ahead of the seat's middle by that. A heading faces
+//: (-sin, -cos): it was added, and everyone sat half a metre back, through the backs of their chairs (30 December 2026).
+export const feetOf = (q, sits) => { const by = sits ? SIT_BACK_M : 0; return { x: q.x - Math.sin(q.yaw || 0) * by, z: q.z - Math.cos(q.yaw || 0) * by }; };
 export const SIM_M = 240;
 //: The traffic lights sent (m from the player), and in how many bearings each junction's are given.
 const LIGHTS_M = 260;
@@ -50,8 +54,6 @@ export const START_LONLAT = [-122.4363, 37.8008];
 //: person is a few pixels high and is kept as what they are, a day's plan. Those a scan finds past
 //: ``people_m`` and ``far_margin_m`` are looked at every ``far_every_ms`` and not every step; past
 //: ``scan_reach_m`` nobody is worked out at all until you come near (their plan says where they are).
-//: A parked car this near you is always told of, however much traffic there is.
-const PARKED_BY_YOU_M = 40;
 export const LIMITS = Object.freeze({ people: 140, people_m: 150, far_margin_m: 70, far_every_ms: 3000, vehicles: 140, reach_m: 280, scan_reach_m: 330, parked_m: 200, scan_every_ms: 1000, rescan_m: 40 });
 //: How long a step may spend on a sliced pass (ms).
 //: (Till the first pass is in there is nobody in the street to keep up with: more of each step goes to it.)
@@ -105,7 +107,7 @@ export class LiveCity {
     this.R = R; this.district = district; this.now = now; this.log = log; this.sliced = sliced; this.scanning = false; this.planMs = planMs;
     this.lastCarAt = new Map();
     //: Who was last seen well past everyone with a body, and when (framePeople).
-    this.farSeen = new Map(); this.watch = new Watch(); this.toldTo = Infinity; this.focusWas = null; this.jumped = false; this.tracked = null;
+    this.farSeen = new Map(); this.watch = new Watch(); this.toldTo = Infinity; this.toldIds = null; this.focusWas = null; this.jumped = false; this.tracked = null;
     this.gatedLegs = new Map(); this.blocks = null; this.gate = { turned: 0 };
     this.F = district.frame;
     this.CLOCK = clockOf(R);
@@ -600,6 +602,16 @@ export class LiveCity {
       night: phase >= 1, rate: round(this.CLOCK.rate(ms), 100), day_minutes: this.CLOCK.dayReal / 60000, night_minutes: this.CLOCK.nightReal / 60000, shift_s: this.R.clock?.shift_s || 0 };       // (shift_s: for Unreal's sky, which has a clock of its own)
   }
 
+  //: What is told of wherever it stands: your own cars and what you left, the van you work with, wrecks, whoever comes with a siren.
+  yours() {
+    const P = this.play, ids = new Set(); if (!P) return ids;
+    for (const v of P.cars.street()) ids.add(v.id);
+    for (const v of P.bikes?.mine?.() || []) ids.add(v.id);
+    for (const v of P.shownVehicles) if (v.wrecked || v.siren) ids.add(v.id);
+    if (P.crime?.work.van) ids.add(P.crime.work.van.id);
+    return ids;
+  }
+
   //: What Unreal draws: the nearest people and vehicles, in the page's metres (x east, z south;
   //: ``y`` null: Unreal traces the ground), each with what it needs to pick its mesh and animation.
   snapshot(ms = this.lastMs ?? this.now(), tt = this.fleetAt(ms)) {
@@ -610,8 +622,8 @@ export class LiveCity {
       const p = e.p, bag = pos.extra || pos.down ? null : bagCarried(this.R, this.city, p, tt), moving = Boolean(pos.moving), act = this.play ? actOf(pos, moving) : null, mouth = this.play?.bar.mouthOf(pos.id);
       // (A guest at a table: the captured move has the hips behind the feet's point, so forward by that, as AKerbsideWalker::SitAt does.)
       // (In court too, up as well as down: they stand before their chair, not in it.)
-      const fwd = (act === "Sit" && pos.activity === "at a table") || pos.chair ? SIT_BACK_M : 0;
-      return { id: pos.extra ? pos.id : p.id, x: round(pos.x + Math.sin(pos.yaw || 0) * fwd), y: Number.isFinite(pos.at_y) ? round(pos.at_y) : null, ...(act ? { act } : {}), ...(bag !== null ? { bag: round(bag) } : {}), ...(pos.lift ? { lift: round(pos.lift) } : {}), ...(Number.isFinite(mouth) && mouth > 0.02 ? { mouth: round(mouth) } : {}), z: round(pos.z + Math.cos(pos.yaw || 0) * fwd), yaw: round(wrapYaw(pos.yaw || 0), 1000),
+      const feet = feetOf(pos, (act === "Sit" && pos.activity === "at a table") || pos.chair);
+      return { id: pos.extra ? pos.id : p.id, x: round(feet.x), y: Number.isFinite(pos.at_y) ? round(pos.at_y) : null, ...(act ? { act } : {}), ...(bag !== null ? { bag: round(bag) } : {}), ...(pos.lift ? { lift: round(pos.lift) } : {}), ...(Number.isFinite(mouth) && mouth > 0.02 ? { mouth: round(mouth) } : {}), z: round(feet.z), yaw: round(wrapYaw(pos.yaw || 0), 1000),
         speed: moving ? round(pos.speed ?? pos.walk?.pace ?? p.pace ?? 1.3) : 0, moving, kind: pos.down ? "down" : pos.gesture?.kind === "sit" ? "sit" : moving ? "walk" : "stand",
         turn: round(pos.turning || 0, 100), activity: pos.activity || null, look: { seed: hash32(p.id, "look") % 1000, sex: p.sex || null, age: p.age ?? null, height: round(p.height ?? 1.72), clothes: p.uniform || null },
         role: p.visitor ? (p.kind || "visitor") : p.role || null };
@@ -632,15 +644,10 @@ export class LiveCity {
         kind: "bus", model: "bus", paint: null, plate: null, route: b.route, sign: b.sign, stop: b.dwelling ? b.stopName : null, next: b.nextName || null,
         lights: { head: night, brake: Boolean(b.dwelling) || Boolean(b.heldBy), signal: 0, reverse: false } });
     }
-    // (Those moving first, then the parked: a street of parked cars would fill the list.)
-    // The ones beside you come first all the same: on a busy afternoon the traffic alone filled it, and there was no parked car to look at or get into.
-    const later = (v) => Number(v.parked && d2(v) > PARKED_BY_YOU_M ** 2);
-    vehicles.sort((a, b) => later(a) - later(b) || d2(a) - d2(b) || (a.id < b.id ? -1 : 1));
-    // (How far off the furthest is that is told of: nobody nearer than that is left to rest -- watch.mjs. At night, with few cars out,
-    // it is a kilometre and more.)
-    this.toldTo = vehicles.length <= LIMITS.vehicles ? Infinity : Math.sqrt(d2(vehicles[LIMITS.vehicles - 1]));
+    // (Half the list for either kind, the nearest first; what is yours always: told.mjs.)
+    const told = tell(vehicles, P, LIMITS.vehicles, this.toldIds, this.yours()); this.toldIds = told.ids; this.toldTo = told.to;
     return { schema: "kerbside.live/1", t: ms, clock, frame: { units: "m", x: "east", z: "south", mid_lon: this.F.mid_lon, mid_lat: this.F.mid_lat },
-      player: { x: round(P.x), z: round(P.z), said: P.said }, lights: this.lightsNear(ms / 1000), ...(this.play ? { play: this.play.snapshot() } : {}), warming: !this.warm, people, vehicles: vehicles.slice(0, LIMITS.vehicles),
+      player: { x: round(P.x), z: round(P.z), said: P.said }, lights: this.lightsNear(ms / 1000), ...(this.play ? { play: this.play.snapshot() } : {}), warming: !this.warm, people, vehicles: told.list,
       counts: { people_near: this.people.length, people_far: this.tracked?.left ?? 0, vehicles_near: this.vehicles.length + this.buses.length, residents: this.roster.people.size, vehicles_known: this.roster.vehicles.size, buses: this.buses.length } };
   }
 }
