@@ -65,7 +65,7 @@ export function installBreakIn(CityWorld, CityError) {
     const p = this.player(pid), car = what.kind !== "door";
     if (!what.id || !["in", "alarm"].includes(got)) throw new CityError("nothing there to break into");
     if (p.x !== undefined && Number.isFinite(what.x) && Math.hypot(p.x - what.x, p.z - what.z) > this.R.crime.break_in.reach_m + 5) throw new CityError("out of reach");
-    const alarm = got === "alarm", crime = alarm ? "break_in" : car ? "car_theft" : "burglary", name = String(what.name || (car ? "a car" : "a door")).slice(0, 80);
+    const alarm = got === "alarm", crime = alarm ? "break_in" : what.kind === "cycle" ? "theft" : car ? "car_theft" : "burglary", name = String(what.name || (car ? "a car" : "a door")).slice(0, 80);
     const o = this.offence(p, crime, { memo: alarm ? `trying to break into ${name}` : car ? `taking ${name}` : `breaking into ${name}`, alarm, x: what.x, z: what.z,
       npc: what.owner ? { id: what.owner, name: what.ownerName || null } : null, ...(car ? { vehicle: { id: what.id, plate: what.plate || null, owner: what.owner || null } } : {}) });
     this.log("break_in", { player: pid, got, kind: what.kind, what: what.id });

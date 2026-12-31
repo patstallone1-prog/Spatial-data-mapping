@@ -14,7 +14,10 @@
 #include "KerbsideChoices.h"
 #include "KerbsideGlass.h"
 #include "KerbsideCornerMap.h"
+#include "KerbsideClimb.h"
 #include "KerbsideCrime.h"
+#include "KerbsideBike.h"
+#include "KerbsideLimbs.h"
 #include "KerbsideDoors.h"
 #include "KerbsideFramePace.h"
 #include "KerbsideLookAhead.h"
@@ -738,6 +741,16 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideCornerMapTest, "Kerbside.World.CornerM
 bool FKerbsideCornerMapTest::RunTest(const FString& Parameters)
 {
     const FVector2D Standard(300.0, 186.0);
+    {
+        // The part the police look in: the whole circle, cut at the map's edge, all of the map, or none of it.
+        const FBox2D Map(FVector2D(0.0, 0.0), FVector2D(300.0, 186.0));
+        const auto Area = [](const TArray<FVector2D>& P) { double A = 0.0; for (int32 I = 0; I < P.Num(); ++I) A += FVector2D::CrossProduct(P[I], P[(I + 1) % P.Num()]) * .5; return FMath::Abs(A); };
+        TestTrue(TEXT("A circle inside is a circle"), FMath::IsNearlyEqual(Area(KerbsideMapPicture::Round(FVector2D(150.0, 93.0), 50.0, Map)), UE_DOUBLE_PI * 2500.0, 120.0));
+        TestTrue(TEXT("half over the edge, half of it"), FMath::IsNearlyEqual(Area(KerbsideMapPicture::Round(FVector2D(0.0, 93.0), 50.0, Map)), UE_DOUBLE_PI * 1250.0, 80.0));
+        TestTrue(TEXT("round all the map, the map"), FMath::IsNearlyEqual(Area(KerbsideMapPicture::Round(FVector2D(150.0, 93.0), 900.0, Map)), 300.0 * 186.0, 1.0));
+        TestEqual(TEXT("elsewhere, nothing"), KerbsideMapPicture::Round(FVector2D(-200.0, 93.0), 50.0, Map).Num(), 0);
+        for (const FVector2D& P : KerbsideMapPicture::Round(FVector2D(290.0, 10.0), 80.0, Map)) TestTrue(TEXT("Nothing past the map's edge"), P.X <= 300.001 && P.Y >= -.001);
+    }
     TestEqual(TEXT("Not pulled, it is its standard size"), FKerbsideCornerMap::SizeFor(Standard, Standard, 2.f), 1.f, .001f);
     TestEqual(TEXT("pulled half as far again, half as large again"), FKerbsideCornerMap::SizeFor(Standard * 1.5, Standard, 2.f), 1.5f, .001f);
     TestEqual(TEXT("never more than twice"), FKerbsideCornerMap::SizeFor(Standard * 5.0, Standard, 2.f), 2.f, .001f);
@@ -1003,6 +1016,84 @@ bool FKerbsideHoopsTest::RunTest(const FString&)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideClimbTest, "Kerbside.Climb", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideClimbTest::RunTest(const FString&)
+{
+    // A fence ahead (+x), its face at 60, ``Rise`` high, the ground beyond it ``Low`` lower than here.
+    const auto Fence = [](float Rise, float Thick, float Low)
+    {
+        FKerbsideLedge L; L.Edge = FVector(60.0, 0.0, Rise); L.Out = FVector2D(-1.0, 0.0); L.Rise = Rise; L.Thick = Thick;
+        L.bBeyond = true; L.Beyond = FVector(60.0 + Thick + 31.0, 0.0, -Low); return L;
+    };
+    TestTrue(TEXT("A garden fence is gone over"), UKerbsideClimb::Decide(Fence(180.f, 4.f, 0.f)) == EKerbsideClimb::Over);
+    TestTrue(TEXT("Not one twice your height"), UKerbsideClimb::Decide(Fence(350.f, 4.f, 0.f)) == EKerbsideClimb::None);
+    FKerbsideLedge Wire = Fence(350.f, 4.f, 0.f); Wire.bWire = true;
+    TestTrue(TEXT("but for wire"), UKerbsideClimb::Decide(Wire) == EKerbsideClimb::Over);
+    TestTrue(TEXT("Not down where there is no way back up"), UKerbsideClimb::Decide(Fence(180.f, 4.f, 120.f)) == EKerbsideClimb::None);
+    FKerbsideLedge Shut = Fence(180.f, 4.f, 0.f); Shut.bBeyond = false;
+    TestTrue(TEXT("Not into a wall beyond"), UKerbsideClimb::Decide(Shut) == EKerbsideClimb::None);
+    FKerbsideLedge Bin = Fence(105.f, 55.f, 0.f); Bin.bOnTop = true; Bin.Top = FVector(87.0, 0.0, 105.0);
+    TestTrue(TEXT("A bin is stood on"), UKerbsideClimb::Decide(Bin) == EKerbsideClimb::Up);
+    TestTrue(TEXT("A kerb is stepped up"), UKerbsideClimb::Decide(Fence(15.f, 40.f, 0.f)) == EKerbsideClimb::None);
+
+    // The way there: from your feet to the far ground, never through it, and no leap from one frame to the next.
+    for (const FKerbsideLedge& L : { Fence(90.f, 4.f, 0.f), Fence(110.f, 12.f, 30.f), Fence(180.f, 4.f, 0.f), Fence(250.f, 10.f, 0.f), Wire, Bin })
+    {
+        const EKerbsideClimb How = UKerbsideClimb::Decide(L);
+        FKerbsideClimbPose Was = UKerbsideClimb::At(L, How, 0.f);
+        TestTrue(TEXT("From where you stand"), Was.Feet.Equals(L.Feet, .1));
+        float T = 0.f;
+        for (; T < 12.f && !Was.bDone; T += 1.f / 60.f)
+        {
+            const FKerbsideClimbPose Is = UKerbsideClimb::At(L, How, T);
+            if (FVector::Dist(Is.Feet, Was.Feet) > 16.0) AddError(FString::Printf(TEXT("A leap of %.0f cm at %.2f s of a rise of %.0f"), FVector::Dist(Is.Feet, Was.Feet), T, L.Rise));
+            // (The body is as wide as its hips here: over its face with the feet lower than knee high under the top is through it.)
+            if (Is.Feet.X > 60.0 - 14.0 && Is.Feet.X < 60.0 + L.Thick + 14.0 && Is.Feet.Z < L.Edge.Z - 45.0) AddError(FString::Printf(TEXT("Through it at %.2f s: %s of a rise of %.0f"), T, *Is.Feet.ToCompactString(), L.Rise));
+            Was = Is;
+        }
+        TestTrue(TEXT("and there in a few seconds"), Was.bDone && T < 7.f);
+        TestTrue(TEXT("stood where it was meant"), Was.Feet.Equals(How == EKerbsideClimb::Up ? L.Top : L.Beyond, 2.0));
+    }
+
+    // An arm of 30 and 30, bent to a hand at 40; one that is too far is only stretched; the elbow stays on its side.
+    FVector B, C;
+    FKerbsideLimbs::Bend(FVector::ZeroVector, FVector(0.0, 5.0, -29.6), FVector(0.0, 0.0, -59.0), FVector(40.0, 0.0, 0.0), FVector::RightVector, B, C);
+    TestTrue(TEXT("The hand is there"), C.Equals(FVector(40.0, 0.0, 0.0), .5) && FMath::IsNearlyEqual(B.Size(), 30.0, .5) && FMath::IsNearlyEqual(FVector::Dist(B, C), 30.0, .7));
+    TestTrue(TEXT("its elbow where it bent"), B.Y > 5.0);
+    FKerbsideLimbs::Bend(FVector::ZeroVector, FVector(0.0, 5.0, -29.6), FVector(0.0, 0.0, -59.0), FVector(200.0, 0.0, 0.0), FVector::RightVector, B, C);
+    TestTrue(TEXT("Too far: as far as it goes"), C.X > 58.0 && C.X < 60.5);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideBikeTest, "Kerbside.Bicycle", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideBikeTest::RunTest(const FString&)
+{
+    float V = 0.f;
+    for (int32 I = 0; I < 60 * 10; ++I) V = UKerbsideBike::NextSpeed(V, 1.f, 0.f, UKerbsideBike::RoadCm, 1.f / 60.f);
+    TestTrue(TEXT("Pedalled, as fast as it goes and no faster"), FMath::IsNearlyEqual(V, UKerbsideBike::RoadCm, 1.f));
+    float S = 0.f; for (S = 0.f; V > 0.f && S < 5.f; S += 1.f / 60.f) V = UKerbsideBike::NextSpeed(V, 0.f, 1.f, UKerbsideBike::RoadCm, 1.f / 60.f);
+    TestTrue(TEXT("Braked, stood within three seconds"), S < 3.f);
+    TestTrue(TEXT("It does not turn on the spot"), UKerbsideBike::TurnRate(0.f) == 0.f);
+    TestTrue(TEXT("and turns wider the faster it goes"), UKerbsideBike::TurnRate(700.f) < UKerbsideBike::TurnRate(200.f));
+    const FVector R = UKerbsideBike::PedalAt(true, 0.f), L = UKerbsideBike::PedalAt(false, 0.f), Next = UKerbsideBike::PedalAt(true, .3f);
+    TestTrue(TEXT("Its pedals are opposite each other"), FMath::IsNearlyEqual((R.X + L.X) * .5, -18.2, .1) && R.Y > 0.0 && L.Y < 0.0);
+    TestTrue(TEXT("and the front one goes down"), R.X > L.X && Next.Z < R.Z);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideCountTest, "Kerbside.CrimeCount", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideCountTest::RunTest(const FString&)
+{
+    // 3, 2, 1, each its own second, and the line sets off as the 1 goes.
+    TestEqual(TEXT("At once"), UKerbsideCrime::CountAt(0.f, 3.f, 3), 3);
+    TestEqual(TEXT("The second second"), UKerbsideCrime::CountAt(1.2f, 3.f, 3), 2);
+    TestEqual(TEXT("The third"), UKerbsideCrime::CountAt(2.9f, 3.f, 3), 1);
+    TestEqual(TEXT("Then none"), UKerbsideCrime::CountAt(3.f, 3.f, 3), 0);
+    TestTrue(TEXT("and the line at its start"), FMath::IsNearlyZero(UKerbsideCrime::LineAt(3.f, 3.f, 2.f)));
+    TestEqual(TEXT("A later try is not counted in"), UKerbsideCrime::CountAt(.2f, 1.1f, 0), 0);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideChoicesTest, "Kerbside.Choices", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 bool FKerbsideChoicesTest::RunTest(const FString&)
 {
@@ -1013,10 +1104,14 @@ bool FKerbsideChoicesTest::RunTest(const FString&)
     TestEqual(TEXT("The way out is last"), UKerbsideChoices::Next(Can, 2, 1), 3);
     TestEqual(TEXT("and then the first again"), UKerbsideChoices::Next(Can, 3, 1), 0);
     TestEqual(TEXT("Up from none is the way out"), UKerbsideChoices::Next(Can, INDEX_NONE, -1), 3);
-    // The panel: in the middle, its answers under each other, none over another.
+    // The panel: at the foot, in the middle, its answers under each other, none over another; beside the corner's map where that reaches so far.
     FBox2D Panel;
-    const TArray<FBox2D> At = UKerbsideChoices::Layout(FVector2D(1600.0, 900.0), 600.f, 100.f, { 60.f, 60.f, 50.f }, Panel);
-    TestTrue(TEXT("In the middle"), FMath::IsNearlyEqual(Panel.GetCenter().X, 800.0) && FMath::IsNearlyEqual(Panel.GetCenter().Y, 450.0));
+    const TArray<FBox2D> At = UKerbsideChoices::Layout(FVector2D(1600.0, 900.0), 600.f, 100.f, { 60.f, 60.f, 50.f }, 400.f, 22.f, Panel);
+    TestTrue(TEXT("In the middle, at the foot"), FMath::IsNearlyEqual(Panel.GetCenter().X, 800.0) && FMath::IsNearlyEqual(Panel.Max.Y, 878.0) && FMath::IsNearlyEqual(Panel.GetSize().X, 600.0));
+    FBox2D Moved; UKerbsideChoices::Layout(FVector2D(1600.0, 900.0), 600.f, 100.f, { 60.f }, 700.f, 22.f, Moved);
+    TestTrue(TEXT("Beside a large map"), FMath::IsNearlyEqual(Moved.Min.X, 700.0));
+    UKerbsideChoices::Layout(FVector2D(1600.0, 900.0), 1200.f, 100.f, { 60.f }, 700.f, 22.f, Moved);
+    TestTrue(TEXT("Never off the screen"), Moved.Max.X <= 1600.0);
     TestTrue(TEXT("Its answers in it"), At.Num() == 3 && At[0].Min.Y == Panel.Min.Y + 100.0 && At[1].Min.Y == At[0].Max.Y && At[2].Max.Y == Panel.Max.Y);
     // The dot: the nearer of two in a line, nothing out of reach, somebody from knees to head, a car by its box.
     TArray<FKerbsideTarget> Two;

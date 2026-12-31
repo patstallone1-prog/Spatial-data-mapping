@@ -159,6 +159,10 @@ public:
     bool Leads(const FString& Person, FName Act, float Lift, FVector2D& At, float& Yaw);
     /** You are shown being taken down. */
     bool IsScene() const { return Scene.Step > 0; }
+#if !UE_BUILD_SHIPPING
+    /** For pictures: a blow of yours, or of whoever is nearest ("they"), that ends as said; or a take-down by them ("down"). */
+    void ShowOff(const FString& What, const FString& End, FName Only);
+#endif
 
     // ---- pure, for the tests ------------------------------------------------------------------------------
     /** The pair for how they stand and how it is to end: the one with the least to step, not one of the last few. */
@@ -210,6 +214,8 @@ private:
     {
         int32 Step = 0, Number = 0;
         double Since = 0.0;
+        /** Shown for a picture: the city knows nothing of it. */
+        bool bOnlyShown = false;
         FString Officer;
         TWeakObjectPtr<class ACameraActor> Camera;
         FVector Look = FVector::ZeroVector, Eye = FVector::ZeroVector;
@@ -252,5 +258,8 @@ private:
     double PressedAt = -10.0;
     bool bPressedTool = false;
     FRandomStream Dice{ 71 };
-    bool bSaid = false;
+    bool bSaid = false, bAsked = false;
+    /** What a picture asks for (ShowOff). */
+    EKerbsideEnd AskedEnd = EKerbsideEnd::Hit;
+    FName AskedMove;
 };

@@ -1,5 +1,7 @@
 #include "KerbsideWorldActors.h"
+#include "KerbsideBike.h"
 #include "KerbsideChoices.h"
+#include "KerbsideClimb.h"
 #include "KerbsideCrime.h"
 #include "KerbsideDoors.h"
 #include "KerbsideGlass.h"
@@ -322,9 +324,10 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
     ListenForFlight();
     if (bFlying) FlyOn(DeltaSeconds);
     else if (bAtBall) { if (const AKerbsideHoops* Hoops = AKerbsideHoops::In(GetWorld())) Hoops->LookOn(*Boom, *ShoulderCamera, DeltaSeconds); }
-    else if (bLed) TurningNow = 0.f;
+    else if (bLed) TurningNow = 0.f;          // (in a captured move: KerbsideMoves.h)
     else if (bHeldFast) BeHeld(DeltaSeconds);
     else if (bSat) SitOn(DeltaSeconds);
+    else if (bCarried) TurningNow = 0.f;      // (where it is, is the climb's or the bicycle's to say)
     else if (IsBusy())
     {
         TurningNow = 0.f; TurnBackLeft = 0.f;
@@ -362,6 +365,7 @@ void AKerbsideWalker::ListenForFlight()
 void AKerbsideWalker::Fly(bool bOff)
 {
     if (bOff == bFlying) return;
+    Carry(false);
     bFlying = bOff;
     UE_LOG(LogTemp, Display, TEXT("Kerbside walker: %s at %s"), bOff ? TEXT("flying") : TEXT("down"), *GetActorLocation().ToCompactString());
     if (bOff)
@@ -396,8 +400,30 @@ void AKerbsideWalker::FlyOn(float Dt)
     SetActorLocation(At, false, nullptr, ETeleportType::TeleportPhysics);
 }
 
+void AKerbsideWalker::Carry(bool bOn)
+{
+    if (bOn == bCarried) return;
+    if (bOn && bSat) GetUp();
+    bCarried = bOn;
+    SetActorEnableCollision(!bOn);
+    TurningNow = TurnBackLeft = 0.f;
+    if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance())) { Gait->Limbs.Clear(); if (!bOn && !bHeldFast) Gait->Do(NAME_None); }
+    if (bOn) { GetCharacterMovement()->StopMovementImmediately(); GetCharacterMovement()->DisableMovement(); }
+    else if (!bWaiting && !bHeldFast && !bFlying) GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+}
+
+void AKerbsideWalker::CarryTo(const FVector& Feet, float Yaw, float SpeedCm)
+{
+    if (!bCarried) return;
+    Heading = FRotator::NormalizeAxis(Yaw);
+    // (What the city is told of how fast you go, and what the picture is loaded ahead by.)
+    GetCharacterMovement()->Velocity = FRotator(0.f, Heading, 0.f).Vector() * SpeedCm;
+    SetActorLocationAndRotation(Feet + FVector(0.0, 0.0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 2.0), FRotator(0.f, Heading, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
+}
+
 void AKerbsideWalker::StandAt(const FVector2D& At, float Yaw, bool bSeeAlong)
 {
+    Carry(false);
     EndSit();
     WaitingAt = At; WaitingYaw = Yaw; bSeeAlongThen = bSeeAlong;
     WaitedSeconds = 0.f; TilesInFor = 0.f; bWaiting = true; bIndoorsBelow = false;
@@ -411,6 +437,7 @@ void AKerbsideWalker::StandAt(const FVector2D& At, float Yaw, bool bSeeAlong)
 
 void AKerbsideWalker::StandIn(const FVector& Feet, float Yaw)
 {
+    Carry(false);
     EndSit();
     bWaiting = false; bIndoorsBelow = true;
     GetCharacterMovement()->StopMovementImmediately();
@@ -423,7 +450,7 @@ void AKerbsideWalker::StandIn(const FVector& Feet, float Yaw)
 
 void AKerbsideWalker::SitAt(const FVector& Feet, float Yaw, float RaiseCm)
 {
-    if (bFlying || bAtBall || bHeldFast || bWaiting) return;
+    if (bFlying || bAtBall || bHeldFast || bWaiting || bCarried) return;
     if (!bSat) { SatFrom = GetActorLocation(); EyesWere = static_cast<float>(Camera->GetRelativeLocation().Z); }
     bSat = true; bKeysUp = false; SatFor = 0.f; SatYaw = Yaw; TurningNow = TurnBackLeft = 0.f;
     // (In the captured move the hips are behind the feet's point, 24 cm in her and 29 in him: forward by that, or you sit in the chair's back.)
@@ -470,6 +497,7 @@ void AKerbsideWalker::GetUp()
 void AKerbsideWalker::Hold(const FVector2D& At, float Yaw)
 {
     if (bSat) GetUp();
+    Carry(false);
     if (!bHeldFast)
     {
         bHeldFast = true;
@@ -629,6 +657,7 @@ void AKerbsideWalker::SetOnGround(float Dt)
 void AKerbsideWalker::Away(bool bAway)
 {
     if (bSat) GetUp();
+    Carry(false);
     SetActorHiddenInGame(bAway);
     SetActorEnableCollision(!bAway);
     SetActorTickEnabled(!bAway || Tour.Num() > 0);   // (a picture tour goes on from inside a car)
@@ -641,8 +670,13 @@ void AKerbsideWalker::PlayAct(FName Act)
 {
     UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance());
     if (Gait) Gait->Once(Act);
-    if (Gait && !Gait->Doing)
-        if (UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld()); Moves && Moves->Play(this, Act)) { Gait->Held = nullptr; Gait->DoingName = NAME_None; return; }
+    if (Gait && Gait->Held)
+    {
+        // (Up a fence the climb has the body, and this is only shown on it; else the body goes where the captured one went.)
+        if (bCarried) return;
+        Gait->Held = nullptr; Gait->DoingName = NAME_None; Gait->OnceUntil = 0.0;
+        if (UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld()); Moves && Moves->Play(this, Act)) return;
+    }
     if (!Gait || !Gait->Doing)
     {
         // (Said once each: a move that never shows is a fault nobody sees in the picture.)
@@ -1147,12 +1181,14 @@ bool AKerbsideWalker::IsMouseFree() const
 
 void AKerbsideWalker::ZoomIn()
 {
+    if (UKerbsideChoices::Wheel(GetWorld(), -1)) return;      // (a pop-up's answers, while one is up)
     if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld()); Play && Play->ScrollPhone(-70.f)) return;
     if (bAtBall) return;      // (one view at a game)
     Boom->TargetArmLength = FMath::Clamp(Boom->TargetArmLength * .85f, 140.f, 2400.f);
 }
 void AKerbsideWalker::ZoomOut()
 {
+    if (UKerbsideChoices::Wheel(GetWorld(), 1)) return;
     if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld()); Play && Play->ScrollPhone(70.f)) return;
     if (bAtBall) return;
     Boom->TargetArmLength = FMath::Clamp(Boom->TargetArmLength / .85f, 140.f, 2400.f);
@@ -1282,13 +1318,15 @@ void AKerbsideWalker::SetupPlayerInputComponent(UInputComponent* Input)
 
 void AKerbsideWalker::JumpUp()
 {
-    if (bFlying || bAtBall || (!bSat && IsBusy())) return;
-    if (const UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld()); Choices && Choices->IsOpen()) return;
+    if (bFlying || bAtBall || bCarried || (!bSat && IsBusy())) return;
     if (bSat) { GetUp(); return; }
     // (Space is the break-in bar's key while it is up.)
     if (const UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>(); Crime && Crime->IsBusy()) return;
     // (And at a hole in a window, the way through it.)
     if (UKerbsideGlass* Glass = GetWorld()->GetSubsystem<UKerbsideGlass>(); Glass && Glass->Climb(this)) return;
+    // (Up at a fence, a wall, a bin or a car: over it or on to it. Nothing there to climb: a jump, and whatever that comes to.)
+    if (bCarried) return;
+    if (UKerbsideClimb* Climbs = GetWorld()->GetSubsystem<UKerbsideClimb>(); Climbs && Climbs->Jumped(this)) return;
     Jump();
 }
 
@@ -1302,6 +1340,9 @@ void AKerbsideWalker::UseVehicle()
     UKerbsideChoices* Choices = UKerbsideChoices::In(GetWorld());
     if (Choices && (Choices->IsOpen() || Choices->UseAimed())) return;
     if (bSat) { GetUp(); return; }
+    // On a bicycle: off it; beside one, nearer than any car or door: it.
+    if (UKerbsideClimb::IsUp(GetWorld())) return;
+    if (UKerbsideBike* Bikes = GetWorld()->GetSubsystem<UKerbsideBike>(); Bikes && Bikes->Use(true)) return;
     // On a court somebody plays on: into the game.
     if (AKerbsideHoops* Hoops = AKerbsideHoops::In(GetWorld()); Hoops && Hoops->Join()) return;
     // Whichever is nearer you: a car, or a door (KerbsideDoors).
@@ -1400,7 +1441,7 @@ void AKerbsideHUD::DrawHUD()
         DrawText(TEXT("? or /  all the keys      T  your phone      Esc  frees the mouse"), FLinearColor(1.f, 1.f, 1.f, FMath::Min(1.f, Walker->ControlsHintSeconds)), X, 30.f, Font);
     }
     // What the door you are at says (the app's hint line, KerbsideDoors); not over what somebody says there.
-    if (const UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>(); Doorways && !Doorways->Line().IsEmpty() && !(Play && (Play->IsTalk() || Play->IsPhoneOut())))
+    if (const UKerbsideDoorways* Doorways = GetWorld()->GetSubsystem<UKerbsideDoorways>(); Doorways && !Doorways->Line().IsEmpty() && UKerbsideChoices::Top(GetWorld()) >= UE_BIG_NUMBER && !(Play && (Play->IsTalk() || Play->IsPhoneOut())))
     {
         float Wide = 0.f, High = 0.f;
         GetTextSize(Doorways->Line(), Wide, High, Font, 1.15f);
@@ -1409,7 +1450,7 @@ void AKerbsideHUD::DrawHUD()
         DrawText(Doorways->Line(), FLinearColor::White, Left + 14.f, Canvas->ClipY * .82f, Font, 1.15f);
     }
     const TActorIterator<AKerbsideWorldEdge> Edge(GetWorld());
-    if (const FString Said = Edge ? Edge->Line() : FString(); !Said.IsEmpty())
+    if (const FString Said = Edge ? Edge->Line() : FString(); !Said.IsEmpty() && UKerbsideChoices::Top(GetWorld()) > Canvas->ClipY * .8f)
     {
         float Wide = 0.f, High = 0.f;
         GetTextSize(Said, Wide, High, Font, 1.15f);

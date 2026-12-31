@@ -20,6 +20,7 @@
 #include "Interfaces/IHttpResponse.h"
 #include "KerbsideArms.h"
 #include "KerbsideChoices.h"
+#include "KerbsideBike.h"
 #include "KerbsideCornerMap.h"
 #include "KerbsideCrime.h"
 #include "KerbsideGlass.h"
@@ -307,6 +308,7 @@ void AKerbsidePlay::Read(const TSharedPtr<FJsonObject>& Play)
     ReadVoices(Play);
     ReadBoxes(Play);
     if (UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>()) Crime->Read(Obj(Play, TEXT("crime")));
+    if (UKerbsideBike* Bikes = GetWorld()->GetSubsystem<UKerbsideBike>()) Bikes->Read(Obj(Play, TEXT("bike")));
     if (UKerbsideGlass* Glass = GetWorld()->GetSubsystem<UKerbsideGlass>()) Glass->Read(Obj(Play, TEXT("crime")));
     if (UKerbsideArms* Arms = GetWorld()->GetSubsystem<UKerbsideArms>()) Arms->Read(Obj(Play, TEXT("crime")));
     if (UKerbsideWork* Work = GetWorld()->GetSubsystem<UKerbsideWork>()) Work->Read(Obj(Play, TEXT("work")));
@@ -837,7 +839,7 @@ void AKerbsidePlay::Keys()
         const double Now = GetWorld()->GetTimeSeconds();
         const UKerbsideGlass* Glass = GetWorld()->GetSubsystem<UKerbsideGlass>();
         const UKerbsideWork* Work = GetWorld()->GetSubsystem<UKerbsideWork>();
-        if ((Glass && Glass->IsClimbing()) || (Work && Work->IsBusy()) || Who->IsSat()) return;
+        if ((Glass && Glass->IsClimbing()) || (Work && Work->IsBusy()) || Who->IsSat() || Who->IsCarried()) return;
         // A captured blow, and whoever it is thrown at in the same moment (KerbsideMoves.h); a body without them has the old one.
         if (UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld()); Moves && Moves->Strike(Who, Glass && !Glass->InHand().IsEmpty())) return;
         if (Now - StruckAt < .45) return;
@@ -999,7 +1001,7 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
     // What is being said, and what you can say back: a word each, picked by its number.
     // Or clicked, with the pointer out (Esc). (On the phone they are its own buttons.)
     if (bPhone) return;
-    float Low = H * .86f;
+    float Low = FMath::Min(H * .86f, UKerbsideChoices::Top(GetWorld()) - 12.f);   // (over a pop-up, while one is up)
     if (Hints.Num())
     {
         // (As many beside each other as there is room for beside the map; the rest in rows over them.)

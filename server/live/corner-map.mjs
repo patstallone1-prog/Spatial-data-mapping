@@ -8,6 +8,8 @@
 //        n, r    the numbers of the streets and of the way: when Unreal holds another it asks for them (told)
 //        from    the first point of the way that is still before you
 //        half    how far the map reaches to each side at its standard size (m): further in a car
+//        cops    who is after you now: [{id, x, z, car}], only while the police are; they are no places and count for none
+//        search  {x, z, r}: where they are looking for you, once they have lost you (m)
 //        lock    the id of the place the way is shown to, or null;  left: how far that is, in words
 //   told(body)   what it asks for: {n, r, half, x, z, lines, route}. ``lines``: five whole numbers a street, tenths of a metre
 //                from (x, z): from, to, and 1 for a main one; not there when ``body.have`` is already ``n``. ``route``: two a
@@ -71,11 +73,27 @@ export class CornerMap {
     this.plan = plan; this.r += 1; this.way = plan ? thinned(plan.pts) : { pts: [], at: [] };
   }
   read() { this.choose(); this.streets(); this.route(); }
+  //: The police who are after you, and them alone: not a patrol on its round, one who has only looked up, one that has not
+  //: set off, or one driving away again. Out of the car it is the officer that is marked, not the car. And, once none of them
+  //: has you in sight, how far round the last place anybody told them of you can have got to by now: that is where they look
+  //: (police-senses.mjs couldBe, whose reach this is).
+  police() {
+    const D = this.play.police, S = D?.chase; if (!D || !(S?.on || D.afterYou)) return {};
+    const out = new Set(D.vehicles().map((v) => v.id)), cops = [];
+    for (const u of D.units()) {
+      if (u.phase === "leaving" || u.phase === "check") continue;
+      const o = u.officer; if (!o && !out.has(u.id)) continue;
+      const q = o || u; if (Number.isFinite(q.x) && Number.isFinite(q.z)) cops.push({ id: String(u.id), x: q.x, z: q.z, ...(o ? {} : { car: true }) });
+    }
+    if (!S?.on || (S.found && S.unseen_s < 1)) return { cops };
+    const A = this.play.R.law.senses.area, last = S.net || (S.found && S.seen ? { ...S.seen, t: S.t - S.unseen_s } : S.about ? { ...S.about, t: 0 } : null);
+    return { cops, ...(last && Number.isFinite(last.x) ? { search: { x: last.x, z: last.z, r: Math.min(A.most_m, (last.driving ? A.car_ms : A.foot_ms) * Math.max(0, S.t - (last.t || 0)) + A.ring_m) } } : {}) };
+  }
   snapshot() {
     if (this.away()) return null;
     this.read();
     const G = this.play.guide, piece = G.piece || 0, k = this.way.at.findIndex((i) => i > piece);
-    return { n: this.n, r: this.r, from: k < 0 ? Math.max(0, this.way.pts.length - 1) : k, half: this.half(), lock: G.goal?.id || null, ...(G.goal ? { left: far(G.leftM ?? 0) } : {}),
+    return { n: this.n, r: this.r, from: k < 0 ? Math.max(0, this.way.pts.length - 1) : k, half: this.half(), lock: G.goal?.id || null, ...(G.goal ? { left: far(G.leftM ?? 0) } : {}), ...this.police(),
       marks: this.marks.map((q) => ({ id: q.id, x: q.x, z: q.z, name: clip(q.name, 24), icon: q.icon, tint: q.tint, ...(q.mine ? { mine: true } : {}), ...(q.id === G.goal?.id ? { on: true } : {}) })) };
   }
   told({ have = null } = {}) {

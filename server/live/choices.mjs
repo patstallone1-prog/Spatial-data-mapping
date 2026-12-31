@@ -11,7 +11,7 @@
 //
 // ``off``: why this one cannot be picked now (it is shown greyed, with its reason). ``run``'s answer, if it
 // is {error} or {said}, is said on the screen. It closes on an answer, on leaving, when you walk away from
-// ``at``, after ``ms`` (0: never), and when something bigger comes up (an arrest, a card over everything).
+// ``at`` (or from where you stood, if it is about no place), after ``ms`` (0: never), and when something bigger comes up (an arrest, a card over everything).
 // One at a time: another takes its place; the same ``id`` again changes what it says and stays up.
 //
 // Unreal draws ``snapshot`` (play.choice, KerbsideChoices.h) and answers with {act: "choose", n, id}; "leave" goes.
@@ -27,6 +27,8 @@ export function likely(options, again) {
 }
 //: So far from ``at`` it is put away (m), or this much further than you were when it asked.
 export const AWAY_M = 4, FURTHER_M = 1.6;
+//: What is about no place (a fine, a meal, a message) goes with you a little further. In something that moves it stays up.
+export const LOOSE_M = 8;
 
 export class Choices {
   constructor(play) { Object.assign(this, { play, up: null, n: 0 }); }
@@ -39,9 +41,10 @@ export class Choices {
     const P = this.play, list = menu ? options.filter(Boolean).slice(0, MENU_MOST) : likely(options, (rest) => this.ask({ id, title, lines, options: rest, leave, at, ms, onLeave }));
     if (!title || !list.length) return { ok: false, error: "nothing to ask" };
     if (this.held()) return { ok: false, error: "not now" };
-    const same = this.is(id), here = at && Number.isFinite(at.x) && Number.isFinite(at.z) ? { x: at.x, z: at.z } : null;
-    this.up = { n: same ? this.up.n : (this.n += 1), id, title: String(title), lines: lines.filter(Boolean).map(String), options: list, leave: leave || "Never mind", at: here, onLeave,
-      reach: here ? Math.max(AWAY_M, Math.hypot(P.at.x - here.x, P.at.z - here.z) + FURTHER_M) : 0, until: ms ? P.now() + ms : 0 };
+    const same = this.is(id), placed = at && Number.isFinite(at.x) && Number.isFinite(at.z), moved = Boolean(P.car?.active || P.riding);
+    const here = placed ? { x: at.x, z: at.z } : moved ? null : same && this.up.loose ? this.up.at : { x: P.at.x, z: P.at.z };
+    this.up = { n: same ? this.up.n : (this.n += 1), id, title: String(title), lines: lines.filter(Boolean).map(String), options: list, leave: leave || "Never mind", at: here, loose: !placed, onLeave,
+      reach: !placed ? LOOSE_M : here ? Math.max(AWAY_M, Math.hypot(P.at.x - here.x, P.at.z - here.z) + FURTHER_M) : 0, until: ms ? P.now() + ms : 0 };
     return { ok: true, n: this.up.n };
   }
   //: Put away with nothing chosen.

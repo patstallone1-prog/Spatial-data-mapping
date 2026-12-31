@@ -52,7 +52,8 @@ MOVES = {
     "PushKickRight": blow("G18_PushKickRight", "RightFoot", 0.90, "belly", "a right foot planted on the stomach and pushed"),
     "RoundKickLeft": blow("G14_RoundhouseBodyLeft", "LeftFoot", 0.57, "ribs", "a left kick swung round to the ribs"),
     "RoundKickRight": blow("G15_RoundhouseBodyRight", "RightFoot", 0.62, "ribs", "a right kick swung round to the ribs"),
-    "Shove": {"src": "take:Push~1", "t": (0.3, 1.75), "rate": 1.5, "group": "blow", "limb": "RightHand", "both": True, "hit": 0.78, "zone": "chest", "what": "both hands to the chest, and away", "early": 0.3},
+    "Shove": {"src": f"{K}ShoveTwoHands~1.npz", "t": (0.05, 2.15), "rate": 1.4, "group": "blow", "limb": "RightHand", "both": True, "hit": 0.53, "zone": "chest", "what": "both palms to the chest, the arms straight", "early": 0.5},
+    "ShoveOff": {"src": f"{K}ShoveTwoHands~2.npz", "t": (0.05, 2.1), "rate": 1.4, "group": "blow", "limb": "RightHand", "both": True, "hit": 0.53, "zone": "chest", "what": "both hands to the chest: get off", "early": 0.5},
     "ToolSwing": {"src": "take:SwingHeld~1", "t": (0.0, 1.3), "group": "blow", "limb": "RightHand", "tool": 0.2, "hit": 0.47, "zone": "side", "what": "what is in the right hand, swung round", "early": 0.3},
     # ---- a guard, and the small steps of somebody who fights ------------------------------------------------------
     "Guard": {"src": f"{A}E8_Bounce.bvh", "t": (1.2, 3.6), "loop": True, "root": "still", "group": "guard", "what": "stood ready to fight, fists up, on the balls of the feet"},
@@ -84,6 +85,11 @@ MOVES = {
     "ReelBack": {"src": "take:Knockback~2", "t": (0.0, 1.3), "rate": 1.3, "group": "hit", "zone": "hard", "goes": "back", "what": "sent back a step"},
     "Shoved": {"src": f"{A}C8_RunBackwardsToStand.bvh", "group": "hit", "zone": "push", "goes": "back", "tail": 1.25, "what": "stumbling backwards and catching themselves"},
     "HitFromBehind": {"src": "take:Stumble~2", "t": (0.2, 2.2), "rate": 1.15, "group": "hit", "zone": "behind", "goes": "ahead", "what": "struck from behind: a lurch forwards, the arms flung up, and caught again"},
+    "ShovedStep": {"src": f"{K}ShovedBack~1.npz", "t": (0.12, 1.75), "rate": 1.2, "group": "hit", "zone": "push", "goes": "back", "what": "pushed, the arms flung out in front, a step back"},
+    "ShovedBack": {"src": f"{K}ShovedBack~2.npz", "t": (0.17, 2.3), "rate": 1.2, "group": "hit", "zone": "push", "goes": "back", "what": "sent stumbling back, bent double, and upright again"},
+    "HitUppercut": {"src": f"{K}HitUppercut~1.npz", "t": (0.17, 1.5), "rate": 1.15, "group": "hit", "zone": "chin", "goes": "back", "what": "the head thrown up and back, a step to catch it"},
+    "HitSideLeft": {"src": f"{K}HitSideLeft~1.npz", "t": (0.33, 1.5), "rate": 1.2, "group": "hit", "zone": "head", "goes": "right", "what": "struck on the left of the face, swayed far to the right"},
+    "HitSideRight": {"src": f"{K}HitSideRight~1.npz", "t": (0.2, 1.4), "rate": 1.2, "group": "hit", "zone": "head", "goes": "left", "what": "struck on the right of the face, swayed to the left"},
     "Cower": {"src": f"{C}76_03.bvh", "t": (3.0, 5.6), "group": "hit", "zone": "none", "what": "backing off with the arms up over the face", "early": 1.0},
     "Crouched": {"src": f"{C}76_03.bvh", "t": (6.5, 8.3), "group": "hit", "zone": "none", "what": "down into a crouch, arms over the head", "early": 0.6},
     # ---- down, and up again ----------------------------------------------------------------------------------------
@@ -103,6 +109,13 @@ MOVES = {
     "JumpDown": {"src": f"{C}82_03.bvh", "t": (11.5, 14.6), "group": "climb", "what": "a jump down from a ledge, landed low", "early": 1.2},
     "JumpDownLight": {"src": f"{C}82_02.bvh", "t": (9.9, 11.9), "group": "climb", "what": "a jump down from a ledge, landed on the run", "early": 0.8},
     "Vault": {"src": "take:Vault~1", "t": (0.0, 2.05), "group": "climb", "what": "a hand on a low wall and over it"},
+    # (Played by the climb, which carries the body over a fence of any height: KerbsideClimb.cpp.)
+    "FenceClimb": {"src": f"{K}FenceClimb~2.npz", "t": (0.5, 4.5), "rate": 1.6, "root": "carried", "group": "climb", "what": "up a high fence hand over hand, a leg over the top, then the other"},
+    "FenceUp": {"src": f"{K}FenceUp~1.npz", "t": (0.3, 1.8), "root": "carried", "group": "climb", "what": "a jump at the wire, held by both hands, the feet drawn up and stood on"},
+    "WallPullUp": {"src": f"{K}WallPullUp~1.npz", "t": (0.95, 3.6), "rate": 1.4, "root": "carried", "group": "climb", "what": "up a wall by the arms, a knee on the top, and stood up on it"},
+    "FenceVault": {"src": f"{K}VaultOver~2.npz", "t": (0.8, 2.15), "rate": 1.2, "root": "carried", "group": "climb", "what": "both hands on a low fence, the legs drawn up and over it, and off at a walk"},
+    "JumpCatch": {"src": f"{K}JumpCatch~1.npz", "t": (0.08, 1.0), "root": "carried", "hold": True, "group": "climb", "what": "a leap with both hands up, and hung by them"},
+    "Land": {"src": f"{K}Land~1.npz", "t": (0.7, 1.65), "root": "carried", "group": "climb", "what": "down on both feet, deep in the knees, and up", "early": 0.5},
     "LadderUp": {"src": f"{C}14_35.bvh", "group": "climb", "file_only": True, "what": "up a ladder"},
     # ---- sitting, standing, speaking ---------------------------------------------------------------------------------
     "SitDown": {"src": "take:SitDown~2", "t": (0.0, 2.35), "group": "sit", "hold": True, "what": "down on to a chair"},
@@ -110,6 +123,8 @@ MOVES = {
     "StandUp": {"src": f"{C}114_04.bvh", "t": (0.7, 2.7), "group": "sit", "what": "up from a chair, hands on the knees"},
     "StandUpSlow": {"src": f"{C}111_09.bvh", "t": (2.2, 4.1), "group": "sit", "what": "up from a chair, leaning well forward"},
     "SitStill": {"src": f"{C}114_05.bvh", "t": (0.1, 1.3), "loop": True, "root": "still", "group": "sit", "what": "sat on a chair, hands on the knees"},
+    "WitnessRises": {"src": f"{K}WitnessRises~1.npz", "t": (0.9, 3.0), "group": "sit", "root": "still", "what": "up from a chair, unhurried, and stood still"},
+    "WitnessSpeaks": {"src": f"{K}WitnessSpeaks~1.npz", "t": (1.2, 7.0), "group": "sit", "root": "still", "what": "standing and speaking, one open hand and then the other", "early": 2.0},
     "SpeakUp": {"src": f"{C}80_14.bvh", "group": "sit", "loop": True, "root": "still", "best": 3.0, "what": "standing and speaking to a room, one hand explaining"},
     "Argue": {"src": f"{C}80_48.bvh", "t": (1.9, 7.9), "group": "sit", "root": "still", "what": "standing and arguing with both hands", "early": 2.0},
     # ---- basketball (the court plays its own from the same files: tools/basketball/clips.py) ----------------------------
@@ -123,11 +138,15 @@ MOVES = {
     "BallCall": {"src": f"{K}CallForBall~2.npz", "group": "ball", "file_only": True, "what": "a hand up, asking for the ball"},
     "BallCallHands": {"src": f"{K}CallForBall~1.npz", "group": "ball", "file_only": True, "what": "both hands out in front, asking for the ball"},
     "BallBoxOut": {"src": f"{K}BoxOut~1.npz", "group": "ball", "file_only": True, "what": "wide and low, holding a man off with the back"},
+    "BallCheer": {"src": f"{K}BallCheer~1.npz", "group": "ball", "file_only": True, "what": "a fist pumped and a jump, glad of a basket"},
+    "BallCheerClap": {"src": f"{K}BallCheer~2.npz", "group": "ball", "file_only": True, "what": "both arms up and a clap over the head"},
+    "BallBlockRim": {"src": f"{K}BallBlockRim~1.npz", "group": "ball", "file_only": True, "what": "straight up off two feet, one hand as high as it goes, and down"},
     "BallRebound": {"src": "ballplay/rebound/002_025pickle_rebound_9.pt", "group": "ball", "file_only": True, "what": "up with both hands for a rebound, and down with it"},
     "BallRebound2": {"src": "ballplay/rebound/002_015pickle_rebound_007.pt", "group": "ball", "file_only": True, "what": "a second rebound, off a step"},
     "BallDefend": {"src": f"{C}102_27.bvh", "group": "ball", "file_only": True, "what": "a defender's slide from side to side"},
     # ---- the police ---------------------------------------------------------------------------------------------------
     "CuffOn": {"src": "take:Cuffing~1", "t": (0.0, 2.75), "group": "police", "root": "still", "what": "an officer behind somebody, both hands at their wrists"},
+    "HandsBehind": {"src": f"{K}HandsBehind~1.npz", "t": (0.12, 2.9), "root": "still", "hold": True, "group": "police", "what": "one hand, then the other, put behind the back and held there"},
     "Cuffed": {"src": "take:Cuffed~1", "t": (0.0, 3.0), "loop": True, "root": "still", "group": "police", "what": "stood with the hands behind the back"},
 }
 

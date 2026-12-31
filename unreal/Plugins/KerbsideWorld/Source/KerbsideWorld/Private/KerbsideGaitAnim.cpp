@@ -54,6 +54,9 @@ FKerbsideGaitClips FKerbsideGaitClips::Beside(const USkeletalMesh* Mesh)
 bool UKerbsideGaitAnim::PlaysOnce(FName Act, bool& bHolds)
 {
     static const FName Fall(TEXT("Fall")), Head(TEXT("HitHead")), Chest(TEXT("HitChest")), Cross(TEXT("PunchCross")), Up(TEXT("GetUp")), Vault(TEXT("Vault")), Throw(TEXT("Throw")), Lift(TEXT("PickUpFloor")), Swing(TEXT("SwingHeld")), Shot(TEXT("Shoot")), Load(TEXT("Reload")), Give(TEXT("HandOver")), Cast(TEXT("Cast")), Box(TEXT("LiftBox")), Down(TEXT("SetDown")), Reach(TEXT("ReachUp")), Shelf(TEXT("PutOnShelf"));
+    // (Climbing: KerbsideClimb.cpp. A hang and a catch are kept up till the body goes on.)
+    static const TSet<FName> Climbs = { TEXT("ClimbUp"), TEXT("ClimbDown"), TEXT("StepOver"), TEXT("FenceVault"), TEXT("FenceClimb"), TEXT("FenceUp"), TEXT("WallPullUp"), TEXT("Land") }, Held = { TEXT("JumpCatch") };
+    if (Climbs.Contains(Act) || Held.Contains(Act)) { bHolds = Held.Contains(Act); return true; }
     bHolds = Act == Fall;
     return bHolds || Act == Head || Act == Chest || Act == Cross || Act == Up || Act == Vault || Act == Throw || Act == Lift || Act == Swing || Act == Shot || Act == Load || Act == Give || Act == Cast || Act == Box || Act == Down || Act == Reach || Act == Shelf;
 }
@@ -69,14 +72,33 @@ void UKerbsideGaitAnim::Once(FName Act)
     OnceUntil = 0.0;
     DoingName = NAME_None;
     Do(Act);
+    // (One of the library's, on the spot: whoever asked carries the body, up a fence.)
+    if (Held) { Move = nullptr; OnceUntil = GetWorld() ? GetWorld()->GetTimeSeconds() + (Held->bHold ? 0.0 : Held->Seconds) : 0.0; }
     if (Doing) { ++DoingNumber; OnceUntil = GetWorld() ? GetWorld()->GetTimeSeconds() + Doing->GetPlayLength() - StartsAt(Act) : 0.0; }
+}
+
+void UKerbsideGaitAnim::PlayIn(float Seconds)
+{
+    if ((!Doing && !Held) || Seconds <= 0.f) return;
+    const float Long = Doing ? static_cast<float>(Doing->GetPlayLength()) - StartsAt(DoingName) : Held->Seconds;
+    ActRate = FMath::Clamp(Long / Seconds, .6f, 2.f);
+    if (OnceUntil > 0.0 && GetWorld()) OnceUntil = GetWorld()->GetTimeSeconds() + Long / ActRate;
+}
+
+bool UKerbsideGaitAnim::Has(FName Act)
+{
+    const TObjectPtr<UAnimSequence>* Had = Acts.Find(Act);
+    if (!Had) { const USkeletalMeshComponent* Body = GetSkelMeshComponent(); Had = &Acts.Add(Act, FKerbsideGaitClips::Clip(Body ? Body->GetSkeletalMeshAsset() : nullptr, *Act.ToString())); }
+    if (*Had) return true;
+    const FKerbsideMoves* Book = FKerbsideMoves::Get();
+    return Book && Book->Find(Act) && CanWear();
 }
 
 void UKerbsideGaitAnim::Do(FName Act)
 {
     if (GetWorld() && GetWorld()->GetTimeSeconds() < OnceUntil) return;
     if (Act == DoingName) return;
-    DoingName = Act;
+    DoingName = Act; ActRate = 1.f;
     Doing = nullptr;
     Held = nullptr;
     if (Act.IsNone()) return;
@@ -110,9 +132,9 @@ void UKerbsideGaitAnim::HoldMove(float DeltaSeconds)
 {
     if (bLed) return;
     // (Told when they walk off: the legs are the gait's then.)
-    const bool bOn = Held && Speed < 30.f;
+    const bool bOn = Held && (Speed < 30.f || (GetWorld() && GetWorld()->GetTimeSeconds() < OnceUntil));
     if (bOn && Move != Held) { SetMove(Held, 0.f, MoveShare); MixFor = .2f; }
-    else if (Move) MoveTime += DeltaSeconds;
+    else if (Move) MoveTime += DeltaSeconds * (Move == Held ? ActRate : 1.f);
     MoveShare = FMath::FInterpConstantTo(MoveShare, bOn && (Held->bLoop || Held->bHold || MoveTime < Held->Seconds - .2f) ? 1.f : 0.f, DeltaSeconds, 5.f);
     if (!bOn && MoveShare <= 0.f) Move = nullptr;
 }
@@ -159,10 +181,13 @@ void FKerbsideGaitProxy::PreUpdate(UAnimInstance* Instance, float DeltaSeconds)
     TurnRight = Gait->Clips.TurnRight;
     Turning = Gait->Turning;
     Mouth = Gait->Mouth;
+    Limbs = Gait->Limbs;
+    if (Limbs.IsAny()) LimbBones.Find(Gait->GetSkelMeshComponent());
     ActAsked = Gait->Doing;
     if (ActNumber != Gait->DoingNumber && ActAsked) { ActNumber = Gait->DoingNumber; if (Act == ActAsked) ActTime = UKerbsideGaitAnim::StartsAt(Gait->DoingName); }
     bOnceAsked = UKerbsideGaitAnim::PlaysOnce(Gait->DoingName, bHoldsAsked);
     ActFrom = UKerbsideGaitAnim::StartsAt(Gait->DoingName);
+    ActRate = Gait->ActRate;
 }
 
 void FKerbsideGaitProxy::Update(float DeltaSeconds)
@@ -173,7 +198,7 @@ void FKerbsideGaitProxy::Update(float DeltaSeconds)
     if (Act != ActAsked && (ActShown < .15f || !Act || (ActAsked && bOnceAsked))) { Act = ActAsked; bActOnce = bOnceAsked; bActHolds = bHoldsAsked; ActTime = ActFrom; }
     const bool bOver = Act && bActOnce && !bActHolds && ActTime > Act->GetPlayLength() - .18f;
     ActShown = FMath::FInterpConstantTo(ActShown, Act && Act == ActAsked && !bOver ? 1.f : 0.f, DeltaSeconds, bActOnce ? 9.f : 5.f);
-    ActTime += DeltaSeconds;
+    ActTime += DeltaSeconds * ActRate;
     // Turning on the spot: the step turn comes in quickly and goes as the feet come together. A
     // body without one steps the walk in place, at the pace the turn asks of its feet.
     const float Turn = UKerbsideGaitAnim::StepTurnFor(Speed, Turning);
@@ -271,6 +296,7 @@ bool FKerbsideGaitProxy::Evaluate(FPoseContext& Output)
             Over(Act, bActOnce ? FMath::Min(double(ActTime), Long - .001) : FMath::Fmod(double(ActTime), Long), ActShown);
         }
         WearMove(Output);
+        if (Limbs.IsAny()) Limbs.Apply(Output.Pose, LimbBones);
         // Their mouth: the jaw's bone turned down about its hinge (its x runs across the face), as far
         // as the page's head shader opens it.
         if (Mouth > .01f)

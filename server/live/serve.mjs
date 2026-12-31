@@ -83,7 +83,7 @@ export function phoneInUnreal(phone) {
 export const wayInUnreal = (w) => ({ ...w, x: r1(w.x * 100), y: r1(w.z * 100), z: null, tx: r1(w.tx * 100), ty: r1(w.tz * 100), tz: null });
 //: The corner map (corner-map.mjs): where its marks and its middle are in cm, how far it reaches in cm. (Its streets and its way
 //: stay in tenths of a metre: whole numbers, and fewer of them.)
-export const mapInUnreal = (m) => ({ ...m, half: m.half * 100, ...(m.marks ? { marks: m.marks.map(({ z, ...q }) => ({ ...q, x: r1(q.x * 100), y: r1(z * 100) })) } : { x: r1(m.x * 100), y: r1(m.z * 100), z: null }) });
+export const mapInUnreal = (m) => ({ ...m, half: m.half * 100, ...(m.cops ? { cops: m.cops.map(({ z, ...q }) => ({ ...q, x: r1(q.x * 100), y: r1(z * 100) })) } : {}), ...(m.search ? { search: { x: r1(m.search.x * 100), y: r1(m.search.z * 100), r: r1(m.search.r * 100) } } : {}), ...(m.marks ? { marks: m.marks.map(({ z, ...q }) => ({ ...q, x: r1(q.x * 100), y: r1(z * 100) })) } : { x: r1(m.x * 100), y: r1(m.z * 100), z: null }) });
 //: The work button in cm (play-work.mjs): a thing with no height of its own lies on the ground (``z`` null), ``up`` over it.
 export function workInUnreal(w) {
   const cm = (v) => r1(v * 100), at = (q) => (Number.isFinite(q.x) ? { x: cm(q.x), y: cm(q.z), z: Number.isFinite(q.y) ? cm(q.y) : null } : {});

@@ -1,6 +1,6 @@
 # Captured moves
 
-122 moves, made by `tools/moves/build.py` from `tools/moves/takes.py` (do not edit). In Unreal a move is asked for by its id: `Walker->PlayAct(TEXT("ClimbUp"))`, once, or `HoldAct` for one that goes round; for two people, `UKerbsideMoves`. Metres are for a body 1.75 m tall; `goes` is how far it takes the body: to its left, up, ahead, and its turn in degrees (left is positive).
+140 moves, made by `tools/moves/build.py` from `tools/moves/takes.py` (do not edit). In Unreal a move is asked for by its id: `Walker->PlayAct(TEXT("ClimbUp"))`, once, or `HoldAct` for one that goes round; for two people, `UKerbsideMoves`. Metres are for a body 1.75 m tall; `goes` is how far it takes the body: to its left, up, ahead, and its turn in degrees (left is positive).
 
 "In Unreal": in the pack `moves.bin`, which `tools/unreal/moves_setup.py` brings in once for every body; `file only`: not in the pack (the basketball court plays its own copies: tools/basketball/clips.py).
 
@@ -27,7 +27,8 @@
 | `PushKickRight` | a right foot planted on the stomach and pushed | 1 | 1.30 | lands 0.73 s | 1.68 m ahead, 0.93 m up, RightFoot | -0.06 / 0 / 0.76 / 0 | yes | accad/Male2_bvh/Male2_G18_PushKickRight.bvh, 0.17-1.45 s |
 | `RoundKickLeft` | a left kick swung round to the ribs | 1 | 1.50 | lands 0.50 s | 1.20 m ahead, 1.00 m up, LeftFoot | -0.06 / 0 / -0.01 / 0 | yes | accad/Male2_bvh/Male2_G14_RoundhouseBodyLeft.bvh, 0.07-1.55 s |
 | `RoundKickRight` | a right kick swung round to the ribs | 1 | 1.30 | lands 0.50 s | 1.20 m ahead, 1.13 m up, RightFoot | 0.1 / 0 / 0.02 / 0 | yes | accad/Male2_bvh/Male2_G15_RoundhouseBodyRight.bvh, 0.13-1.42 s |
-| `Shove` | both hands to the chest, and away | 1 | 0.97 | lands 0.33 s | 0.60 m ahead, 1.65 m up, RightHand | stays | yes | take:Push~1, 0.3-1.75 s |
+| `Shove` | both palms to the chest, the arms straight | 1 | 1.50 | lands 0.33 s | 0.67 m ahead, 1.34 m up, RightHand | stays | yes | kimodo/ShoveTwoHands~1.npz, 0.05-2.15 s |
+| `ShoveOff` | both hands to the chest: get off | 1 | 1.47 | lands 0.33 s | 0.57 m ahead, 1.43 m up, RightHand | stays | yes | kimodo/ShoveTwoHands~2.npz, 0.05-2.1 s |
 | `ToolSwing` | what is in the right hand, swung round | 1 | 1.30 | lands 0.47 s | 0.96 m ahead, 1.61 m up, RightHand | stays | yes | take:SwingHeld~1, 0-1.3 s |
 
 ## Guard and small steps
@@ -76,6 +77,11 @@
 | `ReelBack` | sent back a step | 1 | 1.00 |  |  | 0.07 / 0 / -0.17 / 0 | yes | take:Knockback~2, 0-1.3 s |
 | `Shoved` | stumbling backwards and catching themselves | 1 | 1.60 |  |  | -0.04 / 0 / -1.56 / 0 | yes | accad/Male2_bvh/Male2_C8_RunBackwardsToStand.bvh, 1.05-2.65 s |
 | `HitFromBehind` | struck from behind: a lurch forwards, the arms flung up, and caught again | 1 | 1.73 |  |  | 0.28 / 0 / -0.64 / 0 | yes | take:Stumble~2, 0.2-2.2 s |
+| `ShovedStep` | pushed, the arms flung out in front, a step back | 1 | 1.37 |  |  | stays | yes | kimodo/ShovedBack~1.npz, 0.12-1.75 s |
+| `ShovedBack` | sent stumbling back, bent double, and upright again | 1 | 1.77 |  |  | 0.07 / 0 / -1.47 / 0 | yes | kimodo/ShovedBack~2.npz, 0.17-2.3 s |
+| `HitUppercut` | the head thrown up and back, a step to catch it | 1 | 1.17 |  |  | -0.01 / 0 / -0.84 / 0 | yes | kimodo/HitUppercut~1.npz, 0.17-1.5 s |
+| `HitSideLeft` | struck on the left of the face, swayed far to the right | 1 | 0.97 |  |  | -0.36 / 0 / -0.03 / 0 | yes | kimodo/HitSideLeft~1.npz, 0.33-1.5 s |
+| `HitSideRight` | struck on the right of the face, swayed to the left | 1 | 1.00 |  |  | 0.78 / 0 / -0.46 / 0 | yes | kimodo/HitSideRight~1.npz, 0.2-1.4 s |
 | `Cower` | backing off with the arms up over the face | 1 | 2.60 |  |  | -0.22 / 0 / -0.46 / 0 | yes | cmu/76_03.bvh, 3-5.6 s |
 | `Crouched` | down into a crouch, arms over the head | 1 | 1.80 |  |  | 0.57 / 0 / -0.33 / 0 | yes | cmu/76_03.bvh, 6.5-8.3 s |
 
@@ -108,6 +114,12 @@
 | `JumpDown` | a jump down from a ledge, landed low | 1 | 3.10 |  |  | -0 / -0.66 / 1.74 / 58.89 | yes | cmu/82_03.bvh, 11.5-14.6 s |
 | `JumpDownLight` | a jump down from a ledge, landed on the run | 1 | 2.00 |  |  | 0 / -0.66 / 1.39 / 0 | yes | cmu/82_02.bvh, 9.9-11.9 s |
 | `Vault` | a hand on a low wall and over it | 1 | 2.03 |  |  | stays | yes | take:Vault~1, 0-2.05 s |
+| `FenceClimb` | up a high fence hand over hand, a leg over the top, then the other | 1 | 2.50 |  |  | stays | yes | kimodo/FenceClimb~2.npz, 0.5-4.5 s |
+| `FenceUp` | a jump at the wire, held by both hands, the feet drawn up and stood on | 1 | 1.50 |  |  | stays | yes | kimodo/FenceUp~1.npz, 0.3-1.8 s |
+| `WallPullUp` | up a wall by the arms, a knee on the top, and stood up on it | 1 | 1.90 |  |  | stays | yes | kimodo/WallPullUp~1.npz, 0.95-3.6 s |
+| `FenceVault` | both hands on a low fence, the legs drawn up and over it, and off at a walk | 1 | 1.13 |  |  | stays | yes | kimodo/VaultOver~2.npz, 0.8-2.15 s |
+| `JumpCatch` | a leap with both hands up, and hung by them | 1 | 0.93 |  |  | stays | yes | kimodo/JumpCatch~1.npz, 0.08-1 s |
+| `Land` | down on both feet, deep in the knees, and up | 1 | 0.93 |  |  | stays | yes | kimodo/Land~1.npz, 0.7-1.65 s |
 | `LadderUp` | up a ladder | 1 | 13.45 |  |  |  | file only | cmu/14_35.bvh, 0-13.45 s |
 
 ## Sitting, standing, speaking
@@ -119,6 +131,8 @@
 | `StandUp` | up from a chair, hands on the knees | 1 | 2.00 |  |  | -0.09 / 0 / 0.41 / 0 | yes | cmu/114_04.bvh, 0.7-2.7 s |
 | `StandUpSlow` | up from a chair, leaning well forward | 1 | 1.90 |  |  | -0.02 / 0 / 0.46 / 0 | yes | cmu/111_09.bvh, 2.2-4.1 s |
 | `SitStill` | sat on a chair, hands on the knees | 1 | 0.97 | goes round |  | stays | yes | cmu/114_05.bvh, 0.1-1.3 s |
+| `WitnessRises` | up from a chair, unhurried, and stood still | 1 | 2.10 |  |  | stays | yes | kimodo/WitnessRises~1.npz, 0.9-3 s |
+| `WitnessSpeaks` | standing and speaking, one open hand and then the other | 1 | 5.80 |  |  | stays | yes | kimodo/WitnessSpeaks~1.npz, 1.2-7 s |
 | `SpeakUp` | standing and speaking to a room, one hand explaining | 1 | 4.67 | goes round |  | stays | yes | cmu/80_14.bvh, 0.5-9 s |
 | `Argue` | standing and arguing with both hands | 1 | 6.00 |  |  | stays | yes | cmu/80_48.bvh, 1.9-7.9 s |
 
@@ -136,6 +150,9 @@
 | `BallCall` | a hand up, asking for the ball | 1 | 2.80 |  |  |  | file only | kimodo/CallForBall~2.npz, 0-2.8 s |
 | `BallCallHands` | both hands out in front, asking for the ball | 1 | 2.80 |  |  |  | file only | kimodo/CallForBall~1.npz, 0-2.8 s |
 | `BallBoxOut` | wide and low, holding a man off with the back | 1 | 6.37 |  |  |  | file only | kimodo/BoxOut~1.npz, 0-6.37 s |
+| `BallCheer` | a fist pumped and a jump, glad of a basket | 1 | 3.80 |  |  |  | file only | kimodo/BallCheer~1.npz, 0-3.8 s |
+| `BallCheerClap` | both arms up and a clap over the head | 1 | 3.80 |  |  |  | file only | kimodo/BallCheer~2.npz, 0-3.8 s |
+| `BallBlockRim` | straight up off two feet, one hand as high as it goes, and down | 1 | 3.07 |  |  |  | file only | kimodo/BallBlockRim~1.npz, 0-3.07 s |
 | `BallRebound` | up with both hands for a rebound, and down with it | 1 | 0.83 |  |  |  | file only | ballplay/rebound/002_025pickle_rebound_9.pt, 0-0.83 s |
 | `BallRebound2` | a second rebound, off a step | 1 | 1.18 |  |  |  | file only | ballplay/rebound/002_015pickle_rebound_007.pt, 0-1.18 s |
 | `BallDefend` | a defender's slide from side to side | 1 | 1.43 |  |  |  | file only | cmu/102_27.bvh, 0-1.43 s |
@@ -145,6 +162,7 @@
 | id | what it shows | people | seconds | moment | reach, or how they stand | goes | in Unreal | file, stretch |
 |---|---|---|---|---|---|---|---|---|
 | `CuffOn` | an officer behind somebody, both hands at their wrists | 1 | 2.73 |  |  | stays | yes | take:Cuffing~1, 0-2.75 s |
+| `HandsBehind` | one hand, then the other, put behind the back and held there | 1 | 2.77 |  |  | stays | yes | kimodo/HandsBehind~1.npz, 0.12-2.9 s |
 | `Cuffed` | stood with the hands behind the back | 1 | 1.10 | goes round |  | stays | yes | take:Cuffed~1, 0-3 s |
 | `LeadAway` | A leads B along by the arm | 2 | 2.33 |  | B 0.18 m ahead, -0.66 m to A's left, turned -14° | -0.97 / 0 / 1.39 / 0 | yes | cmu/18_07.bvh + cmu/19_07.bvh, 0.05-2.4 s |
 
@@ -201,7 +219,7 @@
 
 ## A blow and what it brings
 
-190 pairs in `moves.json` (`pairs`): 19 behind, 36 hit, 31 hard, 29 fall, 29 block, 45 dodge, 1 cuff. No free recording of one person hitting another allows use in a game, so these are two recordings each, laid out by measuring: how far apart the two stand so that the fist (or the foot) meets the face, the ribs or the raised arm on its landing picture, and when the other's part begins.
+207 pairs in `moves.json` (`pairs`): 20 behind, 45 hit, 34 hard, 30 fall, 31 block, 46 dodge, 1 cuff. No free recording of one person hitting another allows use in a game, so these are two recordings each, laid out by measuring: how far apart the two stand so that the fist (or the foot) meets the face, the ribs or the raised arm on its landing picture, and when the other's part begins.
 
 ## Whose they are
 

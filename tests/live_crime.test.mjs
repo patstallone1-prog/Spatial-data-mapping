@@ -38,14 +38,15 @@ test("three misses: new stripes each time, then the alarm", async () => {
   const c = city({ answer: (k) => (k === "break_in" ? { offence: { id: "o2", crime: "break_in", severity: 3, alarm: true } } : {}) }), v = await atCar(c), seen = [];
   await c.play.act({ act: "break_in", kind: "car", id: v.id });
   for (let i = 0; i < 3; i += 1) {
-    const b = c.play.snapshot().crime.bar; assert.equal(b.left, 3 - i); seen.push(JSON.stringify(b.stripes));
+    // (Counted in, 3, 2, 1, before the first alone.)
+    const b = c.play.snapshot().crime.bar; assert.equal(b.left, 3 - i); assert.equal(b.count, i ? 0 : 3); assert.equal(b.lead_s, i ? R.crime.break_in.lead_s : 3); seen.push(JSON.stringify(b.stripes));
     await c.step(Math.ceil((b.cross_s + b.lead_s) * 10)); await c.play.act({ act: "bar", n: b.n, holds: [] }); await c.step(19);
   }
   assert.equal(new Set(seen).size, 3); await c.step(3);
   assert.equal(c.sent.find(([k]) => k === "break_in")[1].got, "alarm"); assert.equal(c.play.snapshot().crime.open, null);
 });
 test("a bar nobody answers is put away", async () => {
-  const c = city(), v = await atCar(c); await c.play.act({ act: "break_in", kind: "car", id: v.id }); await c.step(130); assert.equal(c.play.snapshot().crime.bar, null); assert.equal(c.sent.length, 0);
+  const c = city(), v = await atCar(c); await c.play.act({ act: "break_in", kind: "car", id: v.id }); await c.step(150); assert.equal(c.play.snapshot().crime.bar, null); assert.equal(c.sent.length, 0);
 });
 test("a brick picked up by a wall and thrown at a window: broken, booked, and told to Unreal", async () => {
   const { readPanes } = await import("../server/live/panes.mjs"), { crimeInUnreal } = await import("../server/live/serve.mjs");

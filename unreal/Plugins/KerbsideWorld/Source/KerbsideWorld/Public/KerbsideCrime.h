@@ -40,11 +40,15 @@ public:
     static FString DoorId(const FKerbsideDoor& Door);
     /** Your own home's door, or one you have been let into. */
     bool IsLetIn(const FKerbsideDoor& Door) const;
-    /** Someone else's street door, not let into yet. */
+    /** Another real player's home: nobody goes in while it is shut. */
+    bool IsPlayers(const FKerbsideDoor& Door) const;
+    /** A street door that does not just open: a home the city names, or a shop that is shut, not let into yet. */
     bool IsLocked(const FKerbsideDoor& Door, bool bShut = false) const;
 
     /** Where the line is so long after the bar came up: under 0 before it starts, past 1 when across. Pure. */
     static float LineAt(float Seconds, float LeadS, float CrossS) { return CrossS > 0.f ? (Seconds - LeadS) / CrossS : 2.f; }
+    /** The number on the screen so long after the bar came up, counting down from ``From`` to 1 while the line waits; 0 for none. Pure. */
+    static int32 CountAt(float Seconds, float LeadS, int32 From);
     /** The key down at ``From`` .. ``To`` along the bar, added to what was held: one hold goes on while it is kept down. Pure. */
     static void Hold(TArray<FVector2D>& Holds, float From, float To, bool bWasDown);
     /** The bar as far as ``Upto``, in pieces: X from, Y to, Z 1 on white, W 1 held. Pure. */
@@ -54,8 +58,9 @@ public:
 private:
     void Send();
     bool bHeard = false, bSent = false, bWasDown = false, bStopped = false;
-    int32 Number = -1, OpenNumber = 0, Left = 0;
-    FString State, Name, Words, HomeBuilding;
+    int32 Number = -1, OpenNumber = 0, Left = 0, CountFrom = 0;
+    FString State, Name, Words, HomeBuilding, LastMiss;
+    TMap<FString, FString> ShutHomes;
     bool bWon = false;
     float CrossS = 3.f, LeadS = 1.f, Last = 0.f;
     double StartedAt = 0.0;
