@@ -1094,6 +1094,59 @@ bool FKerbsideClimbTest::RunTest(const FString&)
     return true;
 }
 
+// Both hands need hold (the owner, 31 December 2026: "dont allow climbing on corners or strips too narrow for both hands").
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideClimbHandsTest, "Kerbside.ClimbHands", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideClimbHandsTest::RunTest(const FString&)
+{
+    const UWorld::InitializationValues Init = UWorld::InitializationValues().AllowAudioPlayback(false).CreateNavigation(false).CreateAISystem(false).RequiresHitProxies(false).CreatePhysicsScene(true).ShouldSimulatePhysics(true);
+    UWorld* World = UWorld::CreateWorld(EWorldType::Game, false, NAME_None, nullptr, true, ERHIFeatureLevel::Num, &Init);
+    if (!TestNotNull(TEXT("A world"), World)) return false;
+    GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
+    const auto Box = [World](FVector At, FVector Extent, float Yaw = 0.f)
+    {
+        AActor* A = World->SpawnActor<AActor>(); UBoxComponent* B = NewObject<UBoxComponent>(A);
+        A->SetRootComponent(B); B->SetBoxExtent(Extent); B->SetCollisionProfileName(TEXT("BlockAll")); B->RegisterComponent();
+        A->SetActorLocationAndRotation(At, FRotator(0.f, Yaw, 0.f));
+    };
+    Box(FVector(0, 0, -10), FVector(60000, 1000, 10));
+    AKerbsideWalker* Walker = World->SpawnActor<AKerbsideWalker>(FVector(-2000, 0, 300), FRotator::ZeroRotator);
+    // Each its own place along x; you stand at 0 of it, its face 60 ahead, and look along ``Way``.
+    int32 Places = 0; FKerbsideLedge L;
+    const auto Climbs = [&](TFunctionRef<void(double)> Build, double Aside = 0.0)
+    {
+        const double X = ++Places * 1000.0; Build(X); L = FKerbsideLedge();
+        return UKerbsideClimb::LookFrom(Walker, FVector(X, Aside, 0.0), FVector2D(1.0, 0.0), 78.f, L) && UKerbsideClimb::Decide(L) != EKerbsideClimb::None;
+    };
+    const auto Strip = [&](double Wide, double High, double Thick) { return [&Box, Wide, High, Thick](double X) { Box(FVector(X + 60.0 + Thick * .5, 0.0, High * .5), FVector(Thick * .5, Wide * .5, High * .5)); }; };
+    if (Walker)
+    {
+        TestTrue(TEXT("A wall is climbed"), Climbs(Strip(400.0, 180.0, 20.0)));
+        TestTrue(TEXT("and a thin fence"), Climbs(Strip(400.0, 180.0, 4.0)));
+        TestTrue(TEXT("and one low enough to vault"), Climbs(Strip(400.0, 100.0, 4.0)));
+        TestTrue(TEXT("A bin has room for both hands"), Climbs(Strip(60.0, 105.0, 70.0)));
+        for (const double Wide : { 5.0, 10.0, 20.0, 30.0, 40.0 }) for (const double High : { 60.0, 105.0, 180.0, 240.0 }) for (const double Thick : { 4.0, 30.0 })
+            TestFalse(FString::Printf(TEXT("A strip %.0f wide, %.0f high and %.0f thick is not"), Wide, High, Thick), Climbs(Strip(Wide, High, Thick)));
+        TestTrue(TEXT("and that is why"), L.Not && FString(L.Not).Contains(TEXT("both hands")));
+        // The corner of a house's wall, come at from its corner; and the end of a wall, with one hand past it.
+        TestFalse(TEXT("Not an outer corner"), Climbs([&](double X) { Box(FVector(X + 60.0 + 141.4, 0.0, 90.0), FVector(100, 100, 90), 45.f); }));
+        TestFalse(TEXT("Not the end of a wall, half of you past it"), Climbs([&](double X) { Box(FVector(X + 70.0, 200.0, 90.0), FVector(10, 200, 90)); }, 2.0));
+        TestTrue(TEXT("A step along it, it is"), Climbs([&](double X) { Box(FVector(X + 70.0, 200.0, 90.0), FVector(10, 200, 90)); }, 40.0));
+        TestTrue(TEXT("Nearly there: half a step aside"), Climbs([&](double X) { Box(FVector(X + 70.0, 200.0, 90.0), FVector(10, 200, 90)); }, 20.0) && L.Edge.Y > 23.0 && L.Edge.Y < 33.0);
+        // A cap broad enough for both, on a post that is not; and a gatepost that stands up beside the fence.
+        TestFalse(TEXT("Not a post with a broad cap"), Climbs([&](double X) { Box(FVector(X + 80.0, 0.0, 170.0), FVector(20, 40, 10)); Box(FVector(X + 80.0, 0.0, 80.0), FVector(20, 8, 80)); }));
+        TestFalse(TEXT("Nor with a gatepost where a hand would be"), Climbs([&](double X) { Box(FVector(X + 62.0, 0.0, 90.0), FVector(2, 200, 90)); Box(FVector(X + 62.0, 24.0, 120.0), FVector(8, 8, 120)); Box(FVector(X + 62.0, -24.0, 120.0), FVector(8, 8, 120)); }));
+        // The body is square to its two holds before they are taken, and stays so.
+        L = FKerbsideLedge(); L.Edge = FVector(60.0, 30.0, 180.0); L.Rise = 180.f; L.Thick = 4.f; L.bBeyond = true; L.Beyond = FVector(95.0, 30.0, 0.0);
+        for (float T = .28f; T < 6.f; T += .05f)
+        {
+            const FKerbsideClimbPose P = UKerbsideClimb::At(L, EKerbsideClimb::Over, T);
+            if (FMath::Abs(P.Feet.Y - 30.0) > 1.0) { AddError(FString::Printf(TEXT("%.0f cm beside its holds at %.2f s"), P.Feet.Y - 30.0, T)); break; }
+        }
+    }
+    GEngine->DestroyWorldContext(World); World->DestroyWorld(false);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideBikeTest, "Kerbside.Bicycle", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 bool FKerbsideBikeTest::RunTest(const FString&)
 {
