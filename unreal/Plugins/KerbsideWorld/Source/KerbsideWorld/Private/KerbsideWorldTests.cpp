@@ -631,6 +631,21 @@ bool FKerbsideTakenCar::RunTest(const FString& Parameters)
     TestEqual(TEXT("It does not turn where it stands"), AKerbsideCar::TurnRate(0.f, 1.f, 270.f), 0.f);
     TestTrue(TEXT("Backing, it turns the other way"), AKerbsideCar::TurnRate(300.f, 1.f, 270.f) > 0.f && AKerbsideCar::TurnRate(-300.f, 1.f, 270.f) < 0.f);
     TestTrue(TEXT("At speed no more than its tyres hold"), AKerbsideCar::TurnRate(2600.f, 1.f, 270.f) * 2600.f < 700.f);
+    // In the street (the owner, 31 December 2026): up and down the steepest hill at full speed, over a kerb, and with wheels over nothing.
+    for (const float Slope : { .31f, -.31f })
+        for (const float Dt : { .016f, .05f })
+        {
+            float Z = 0.f, Along = 0.f, Worst = 0.f;
+            for (int32 I = 0; I < 200; ++I) { Along += 3100.f * Dt; Z = AKerbsideLiveCity::OnWheels(Z, Along * Slope, Slope, 3100.f * Dt, Dt, 14.f); Worst = FMath::Max(Worst, FMath::Abs(Along * Slope - Z)); }
+            TestTrue(TEXT("On a hill it is neither in the street nor over it"), Worst < 1.f);
+        }
+    TestTrue(TEXT("On to a kerb no deeper than a tyre gives"), 15.f - AKerbsideLiveCity::OnWheels(0.f, 15.f, 0.f, 10.f, .016f, 14.f) <= AKerbsideLiveCity::SinkCm + .01f);
+    float On[4];
+    TestFalse(TEXT("Nothing under any wheel"), AKerbsideCar::StandOn({}, {}, {}, {}, 0.f, 0.f, On));
+    TestTrue(TEXT("Its front wheels over a gap, it goes on up the hill"), AKerbsideCar::StandOn({}, 100.f, 120.f, 120.f, 40.f, 0.f, On) && FMath::IsNearlyEqual(On[0], 140.f));
+    TestTrue(TEXT("its back ones"), AKerbsideCar::StandOn(140.f, {}, 120.f, 120.f, 40.f, 0.f, On) && FMath::IsNearlyEqual(On[1], 100.f));
+    TestTrue(TEXT("one side"), AKerbsideCar::StandOn(140.f, 100.f, {}, 124.f, 40.f, 4.f, On) && FMath::IsNearlyEqual(On[2], 120.f));
+    TestTrue(TEXT("on one wheel alone"), AKerbsideCar::StandOn({}, {}, 118.f, {}, 40.f, 4.f, On) && FMath::IsNearlyEqual((On[0] + On[1]) * .5f, 120.f));
     // The city, the load zone and the glass ask a pawn how fast it goes: a car has to say.
     AKerbsideCar* Car = NewObject<AKerbsideCar>(GetTransientPackage());
     TestEqual(TEXT("Standing, it says so"), Car->GetVelocity(), FVector::ZeroVector);

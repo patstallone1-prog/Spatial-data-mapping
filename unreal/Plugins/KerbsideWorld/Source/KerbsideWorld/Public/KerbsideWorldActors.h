@@ -124,6 +124,9 @@ public:
     static bool IsSunk(float FeetZ, float GroundZ) { return GroundZ - FeetZ > 60.f && GroundZ - FeetZ < 170.f; }
     /** The city's ground through the body of whoever stands at ``Feet``: never a car, a table or a floor, which are no ground of the city's. */
     static bool StreetOver(const UWorld* World, const FVector& Feet, float& OutZ);
+    /** Whether a floor (of a room, or the street unless ``bRoomsOnly``) goes through the body of who stands at ``Feet``, over their
+     *  shoes and under their chest: it came in after them. ``OutZ`` is its top. */
+    static bool FloorThrough(const UWorld* World, const AActor* Who, const FVector& Feet, bool bRoomsOnly, float& OutZ);
     /** Whether there is no ground at a place yet, and its part of the city is still being read: nobody goes on to it till
         it is in. False the moment it is, and where nothing more is coming. */
     static bool IsComing(const UWorld* World, const FVector& At);
@@ -256,7 +259,7 @@ private:
     /** How fast it is turning (degrees a second), for its feet (UKerbsideGaitAnim). */
     float TurningNow = 0.f;
     FVector2D WaitingAt = FVector2D::ZeroVector, SafeAt = FVector2D::ZeroVector, StartedAt = FVector2D::ZeroVector;
-    float WaitingYaw = 0.f, WaitedSeconds = 0.f, TilesInFor = 0.f, SafeZ = 0.f, SinceSafe = 0.f, HomeWait = 30.f;
+    float WaitingYaw = 0.f, WaitedSeconds = 0.f, TilesInFor = 0.f, SafeZ = 0.f, SinceSafe = 0.f, HomeWait = 30.f, SinceFloor = 0.f;
     bool bDark = false, bWaiting = false, bSeeAlongThen = false, bSafe = false, bHomeDone = false;
     int32 Wearing = INDEX_NONE;
     /** How you were before the game: your body on you, and the view. */

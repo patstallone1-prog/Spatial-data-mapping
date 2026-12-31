@@ -135,6 +135,17 @@ float AKerbsideCar::TurnRate(float Speed, float Steer, float WheelbaseCm)
     return FMath::Clamp(Rate, -Most, Most);
 }
 
+bool AKerbsideCar::StandOn(const TOptional<float>& F, const TOptional<float>& B, const TOptional<float>& R, const TOptional<float>& L, float Rise, float Tilt, float (&Out)[4])
+{
+    if (!F && !B && !R && !L) return false;
+    const float Middle = F && B ? (*F + *B) * .5f : F ? *F - Rise * .5f : B ? *B + Rise * .5f : R && L ? (*R + *L) * .5f : R ? *R + Tilt * .5f : *L - Tilt * .5f;
+    Out[0] = F ? *F : B ? *B + Rise : Middle + Rise * .5f;
+    Out[1] = B ? *B : F ? *F - Rise : Middle - Rise * .5f;
+    Out[2] = R ? *R : L ? *L - Tilt : Middle - Tilt * .5f;
+    Out[3] = L ? *L : R ? *R + Tilt : Middle + Tilt * .5f;
+    return true;
+}
+
 FVector AKerbsideCar::GetVelocity() const
 {
     return Body ? Body->GetComponentVelocity() : FVector::ZeroVector;
@@ -168,7 +179,8 @@ void AKerbsideCar::Tick(float DeltaSeconds)
         if ((Throttle > 0.f || Brake > 0.f || FMath::Abs(Speed) > 30.f)
             && AKerbsideWalker::IsComingAhead(GetWorld(), GetActorLocation(), FVector2D(GetActorForwardVector()) * Way, AKerbsideWorldEdge::StoppingCm(FMath::Abs(Speed)))) bHand = true;
     }
-    else if (bStood && Speed == 0.f) return;
+    // (Left standing it looks once a second: a street that came in after it, or was changed, had it sunk for good.)
+    else if (bStood && Speed == 0.f) { if ((SinceLook += Dt) < 1.f) return; SinceLook = 0.f; }
     Steering = FMath::FInterpTo(Steering, Steer, Dt, 6.f);
     Speed = NextSpeed(Speed, Throttle, Brake, bHand, Dt);
     float Yaw = GetActorRotation().Yaw + FMath::RadiansToDegrees(TurnRate(Speed, Steering, HalfLong * 1.2f)) * Dt;
@@ -178,17 +190,43 @@ void AKerbsideCar::Tick(float DeltaSeconds)
     const FVector2D At = Was - OldAhead * HalfLong * .6f + Ahead * HalfLong * .6f + Ahead * Speed * Dt;
     // On its four wheels: up and down with the street, its nose and sides with it.
     const float Deep = 42.f + Body->GetUnscaledBoxExtent().Z, Feet = GetActorLocation().Z - Deep;
-    float F = Feet, B = Feet, R = Feet, L = Feet;
-    const auto Under = [&](const FVector2D& P, float& Z) { return AKerbsideLiveCity::FindGround(GetWorld(), FVector(P, Feet + 160.f), 420.f, Z); };
-    float Z = Feet;
-    if (Under(At + Ahead * HalfLong * .6f, F) && Under(At - Ahead * HalfLong * .6f, B) && Under(At + Right * HalfWide * .8f, R) && Under(At - Right * HalfWide * .8f, L))
+    const auto Under = [&](const FVector2D& P, float Up = 160.f) { float Found = 0.f; return AKerbsideLiveCity::FindGround(GetWorld(), FVector(P, Feet + Up), Up + 260.f, Found) ? TOptional<float>(Found) : TOptional<float>(); };
+    float Z = Feet, On[4];
+    const float Long = HalfLong * 1.2f, Wide = HalfWide * 1.6f, Rise = Long * FMath::Tan(FMath::DegreesToRadians(Pitch)), Tilt = Wide * FMath::Tan(FMath::DegreesToRadians(Roll));
+    TOptional<float> Of[4] = { Under(At + Ahead * Long * .5f), Under(At - Ahead * Long * .5f), Under(At + Right * Wide * .5f), Under(At - Right * Wide * .5f) };
+    // (A wheel that much lower than the one across from it is over a wall's edge or a hole, not on a street.)
+    for (int32 I = 0; I < 4; I += 2) if (Of[I] && Of[I + 1] && FMath::Abs(*Of[I] - *Of[I + 1]) > (I ? Wide : Long) * .5f) Of[*Of[I] < *Of[I + 1] ? I : I + 1].Reset();
+    bool bOn = StandOn(Of[0], Of[1], Of[2], Of[3], Rise, Tilt, On);
+    // (Nothing under any wheel, with you in it: under the street already. It never came up again.)
+    if (!bOn && Player) if (const TOptional<float> Over = Under(At, 1200.f)) { for (float& O : On) O = *Over; bOn = true; bStood = false; }
+    if (bOn)
     {
-        const float WantPitch = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(F - B, HalfLong * 1.2f)), -22.f, 22.f), WantRoll = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(L - R, HalfWide * 1.6f)), -14.f, 14.f);
-        Pitch = bStood ? FMath::FInterpTo(Pitch, WantPitch, Dt, 10.f) : WantPitch;
-        Roll = bStood ? FMath::FInterpTo(Roll, WantRoll, Dt, 10.f) : WantRoll;
-        Z = bStood ? FMath::FInterpTo(Feet, (F + B) * .5f, Dt, 14.f) : (F + B) * .5f;
+        const float WantPitch = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(On[0] - On[1], Long)), -22.f, 22.f), WantRoll = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(On[3] - On[2], Wide)), -14.f, 14.f);
+        // (On the brow of a hill the street under its middle is higher than between its wheels.)
+        const TOptional<float> Middle = Under(At);
+        const float Want = FMath::Max((On[0] + On[1]) * .5f, Middle ? *Middle - 12.f : -UE_BIG_NUMBER);
+        Pitch = bStood ? FMath::FInterpTo(Pitch, WantPitch, Dt, 18.f) : WantPitch;
+        Roll = bStood ? FMath::FInterpTo(Roll, WantRoll, Dt, 14.f) : WantRoll;
+        Z = bStood ? AKerbsideLiveCity::OnWheels(Feet, Want, (On[0] - On[1]) / Long, Speed * Dt, Dt, 14.f) : Want;
         bStood = true;
+        // (Nor either end of it, while its nose is still coming up or down to the street.)
+        const float Up = Long * .5f * FMath::Tan(FMath::DegreesToRadians(Pitch));
+        Z += FMath::Clamp(FMath::Max(On[0] - Up, On[1] + Up) - Z - AKerbsideLiveCity::SinkCm, 0.f, 40.f);
     }
+    // (Not even that: on as the street went, not straight into the hill.)
+    else if (bStood) Z = Feet + Rise / Long * Speed * Dt;
+#if !UE_BUILD_SHIPPING
+    // (Measured: how deep each axle is in the street under it, and how often there was none, once every two seconds of driving.)
+    static float For = 0.f, Worst = 0.f, Fastest = 0.f, Steepest = 0.f; static int32 Lost = 0;
+    if (Player && FMath::Abs(Speed) > 30.f)
+    {
+        For += Dt; Lost += !bOn; Fastest = FMath::Max(Fastest, FMath::Abs(Speed)); Steepest = FMath::Max(Steepest, FMath::Abs(Pitch));
+        const float Up = Long * .5f * FMath::Tan(FMath::DegreesToRadians(Pitch));
+        if (Of[0]) Worst = FMath::Max(Worst, *Of[0] - Z - Up);
+        if (Of[1]) Worst = FMath::Max(Worst, *Of[1] - Z + Up);
+        if (For > 2.f) { UE_LOG(LogTemp, Display, TEXT("Kerbside car: worst %.0f cm in the street, up to %.0f km/h, %.0f degrees, no street in %d frames, at %.0f %.0f %.0f"), Worst, Fastest * .036f, Steepest, Lost, At.X, At.Y, Z); For = Worst = Fastest = Steepest = 0.f; Lost = 0; }
+    }
+#endif
     FHitResult Hit;
     const FVector Before = GetActorLocation();
     SetActorLocationAndRotation(FVector(At, Z + Deep), FRotator(Pitch, Yaw, Roll), true, &Hit);

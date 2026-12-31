@@ -40,6 +40,9 @@
 #include "Serialization/JsonSerializer.h"
 #include "SocketSubsystem.h"
 #include "Sockets.h"
+#include "WorldPartition/WorldPartitionRuntimeCell.h"
+#include "WorldPartition/WorldPartitionStreamingSource.h"
+#include "WorldPartition/WorldPartitionSubsystem.h"
 
 using namespace KerbsideJson;
 
@@ -51,6 +54,12 @@ namespace
     constexpr float RosterHeightCm = 178.f;
     //: Look for the ground again once someone near has gone this far (cm), someone far off, a car.
     constexpr float RetraceNearCm = 12.f, RetraceFarCm = 40.f, RetraceCarCm = 60.f;
+    //: And after this long (s) where they stand still: a street that came in after them, or was changed, left whoever had been stood on
+    //: what lies under it sunk for good (the owner, 31 December 2026). A car lies as its street does this far off (cm): level on a hill its nose was in it.
+    constexpr double GroundNearS = 1.0, GroundFarS = 4.0; constexpr float CarLiesCm = 20000.f;
+    //: The bare terrain lies so far under a street (cm: 41 in the median of all 41 squares, 47 at most in 95 of 100). Where only it is in
+    //: yet, the street seen is its far copy, which nothing stands on: a parked car was in that to its sills.
+    constexpr float StreetOverBareCm = 41.f, OneStepCm = 45.f;
     //: Someone near stands on the higher of what is under them, their heel and their toe (cm fore and
     //: aft): a kerb is stepped up onto before the toe is in it.
     constexpr float ToeCm = 24.f, NearCm = 4000.f;
@@ -62,6 +71,7 @@ namespace
     //: What a walkable actor is tagged (setup_world.py, from docs/object-catalogue.json).
     const FName GroundTag(TEXT("kerbside.traversal:walk_on"));
     const FName RoomTag(TEXT("kerbside.rooms"));
+    const FName TerrainTag(TEXT("kerbside.archetype:ground.terrain"));
     // A room's floor: within this of the player's feet it is the storey they are on; else so far under and over the street. Looked
     // for again this often by those who stand still (a clerk is there before the rooms are in).
     constexpr float SameStoreyCm = 60.f, FloorUnderCm = 60.f, FloorOverCm = 130.f; constexpr double FloorEveryS = 1.5;
@@ -677,7 +687,7 @@ bool AKerbsideLiveCity::IsGround(const AActor* Actor)
     return Actor && Actor->ActorHasTag(GroundTag);
 }
 
-bool AKerbsideLiveCity::FindGround(const UWorld* World, const FVector& Top, float Down, float& OutZ)
+bool AKerbsideLiveCity::FindGround(const UWorld* World, const FVector& Top, float Down, float& OutZ, bool* bBare)
 {
     if (!World) return false;
     FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideLiveGround), false);
@@ -689,11 +699,17 @@ bool AKerbsideLiveCity::FindGround(const UWorld* World, const FVector& Top, floa
     {
         FHitResult Hit;
         if (!World->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Params)) return false;
-        if (IsGround(Hit.GetActor())) { OutZ = static_cast<float>(Hit.ImpactPoint.Z); return true; }
+        if (IsGround(Hit.GetActor())) { OutZ = static_cast<float>(Hit.ImpactPoint.Z); if (bBare) *bBare = Hit.GetActor()->ActorHasTag(TerrainTag); return true; }
         if (const AActor* Other = Hit.GetActor(); Other && Other->IsA<APawn>()) Params.AddIgnoredActor(Other);
         From.Z = FMath::Min(From.Z, Hit.ImpactPoint.Z) - 1.0;
     }
     return false;
+}
+
+float AKerbsideLiveCity::OnWheels(float Was, float Want, float Rise, float Went, float Dt, float Rate)
+{
+    // (The street's own rise is not smoothed: at 30 m/s up a hill of one in six that was 36 cm in the road.)
+    return FMath::Clamp(FMath::FInterpTo(Was + FMath::Clamp(Rise, -.5f, .5f) * Went, Want, Dt, Rate), Want - SinkCm, Want + 25.f);
 }
 
 bool AKerbsideLiveCity::FindRoomFloor(const UWorld* World, const FVector2D& At, const float* Street, float Level, float& OutZ)
@@ -726,18 +742,34 @@ void AKerbsideLiveCity::GroundUnder(FAgent& Agent, const FVector& At, float Yaw,
     const FVector2D Here(At.X, At.Y);
     const float Retrace = Car ? RetraceCarCm : bNear ? RetraceNearCm : RetraceFarCm;
     const bool bIndoors = !Car && bNear;   // (may be: somebody near enough for the rooms round them to be in)
-    if (Agent.bGround && FVector2D::DistSquared(Here, Agent.Traced) < Retrace * Retrace && !(bIndoors && Now >= Agent.FloorAgain)) return;
+    // (A car that turns on a hill lies another way at once: with the slope of its old way a corner of it was 23 cm in the street.)
+    const bool bTurned = Car && FMath::Abs(FMath::FindDeltaAngleDegrees(Agent.TracedYaw, Yaw)) > 4.f;
+    if (Agent.bGround && !bTurned && FVector2D::DistSquared(Here, Agent.Traced) < Retrace * Retrace && !(bIndoors && Now >= Agent.FloorAgain) && Now < Agent.GroundAgain) return;
     if (Now < Agent.TraceAgain) return;
+    Agent.TracedYaw = Yaw;
+    // (Not all in one snapshot: each by its own moment.)
     const UWorld* World = GetWorld();
     // From a little over where they last stood (a street climbs, a deck passes over), else from high
     // over the city: only the ground counts, so nothing between is taken for it.
     auto Height = [&](const FVector2D& P, float& Z)
     {
-        return (Agent.bGround && FindGround(World, FVector(P, Agent.GroundZ + 180.f), 500.f, Z))
-            || FindGround(World, FVector(P, 40000.f), 80000.f, Z);
+        return (Agent.bGround && FindGround(World, FVector(P, Agent.GroundZ + 180.f), 500.f, Z, &Agent.bBare))
+            || FindGround(World, FVector(P, 40000.f), 80000.f, Z, &Agent.bBare);
     };
     float Z = 0.f;
     const bool bStreet = Height(Here, Z);
+    const UWorldPartitionSubsystem* Tiles = Car ? World->GetSubsystem<UWorldPartitionSubsystem>() : nullptr;
+    const auto OnFarStreet = [&](const FVector2D& P, bool bBare)
+    {
+        if (!bBare || !Tiles) return 0.f;
+        FWorldPartitionStreamingQuerySource There(FVector(P, 0.0));
+        There.Radius = 100.f; There.bUseGridLoadingRange = false;
+        return Tiles->IsStreamingCompleted(EWorldPartitionRuntimeCellState::Activated, { There }, false) ? 0.f : StreetOverBareCm;
+    };
+    if (bStreet && Car) Z += OnFarStreet(Here, Agent.bBare);
+    // (On the terrain, which lies under every street and may be in before it: soon again, twenty times; after that it is their ground.)
+    Agent.BareLooks = bStreet && Agent.bBare ? FMath::Min(Agent.BareLooks + 1, 100) : 0;
+    Agent.GroundAgain = Now + (Agent.BareLooks && Agent.BareLooks < 20 ? .5 : bNear ? GroundNearS : GroundFarS) * FMath::FRandRange(.75f, 1.25f);
     if (bIndoors)
     {
         const APlayerController* PC = World->GetFirstPlayerController();
@@ -761,20 +793,24 @@ void AKerbsideLiveCity::GroundUnder(FAgent& Agent, const FVector& At, float Yaw,
     }
     const FVector2D Ahead(FMath::Cos(FMath::DegreesToRadians(Yaw)), FMath::Sin(FMath::DegreesToRadians(Yaw))), Right(-Ahead.Y, Ahead.X);
     Agent.GroundPitch = Agent.GroundRoll = 0.f;
-    if (Car && bNear)
+    const APawn* Looks = World->GetFirstPlayerController() ? World->GetFirstPlayerController()->GetPawn() : nullptr;
+    if (Car && (bNear || !Looks || FVector2D::DistSquared(Here, FVector2D(Looks->GetActorLocation())) < CarLiesCm * CarLiesCm))
     {
         // A car stands on its wheels: nose up a hill, a side up a camber.
         const FVector Size = Car->GetSize();
         const float Half = FMath::Clamp(static_cast<float>(FMath::Max(Size.X, Size.Y)) * .3f, 60.f, 400.f), Wide = FMath::Clamp(static_cast<float>(FMath::Min(Size.X, Size.Y)) * .4f, 30.f, 120.f);
         float F = Z, B = Z, R = Z, L = Z;
-        if (FindGround(World, FVector(Here + Ahead * Half, Z + 150.f), 400.f, F) && FindGround(World, FVector(Here - Ahead * Half, Z + 150.f), 400.f, B)
-            && FindGround(World, FVector(Here + Right * Wide, Z + 150.f), 400.f, R) && FindGround(World, FVector(Here - Right * Wide, Z + 150.f), 400.f, L))
-        {
-            // (Steeper than any street: a wheel over a drop or a wall, not a slope.)
-            const float Pitch = FMath::RadiansToDegrees(FMath::Atan2(F - B, 2.f * Half)), Roll = FMath::RadiansToDegrees(FMath::Atan2(L - R, 2.f * Wide));
-            if (FMath::Abs(Pitch) < 20.f) { Agent.GroundPitch = Pitch; Z = (F + B) * .5f; }
-            if (FMath::Abs(Roll) < 12.f) Agent.GroundRoll = Roll;
-        }
+        const auto End = [&](const FVector2D& P, float& Out) { bool bBare = false; if (!FindGround(World, FVector(P, Z + 150.f), 400.f, Out, &bBare)) return false; Out += OnFarStreet(P, bBare); return true; };
+        // (Each pair for itself: one wheel over a gap left the whole car level, half of it in the hill. Steeper than any street is a
+        // wheel over a drop or a wall, not a slope.)
+        const bool bF = End(Here + Ahead * Half, F), bB = End(Here - Ahead * Half, B);
+        if (bF && bB)
+            if (const float Pitch = FMath::RadiansToDegrees(FMath::Atan2(F - B, 2.f * Half)); FMath::Abs(Pitch) < 20.f) { Agent.GroundPitch = Pitch; Z = FMath::Max((F + B) * .5f, Z - 8.f); }
+        if (bNear && FindGround(World, FVector(Here + Right * Wide, Z + 150.f), 400.f, R) && FindGround(World, FVector(Here - Right * Wide, Z + 150.f), 400.f, L))
+            if (const float Roll = FMath::RadiansToDegrees(FMath::Atan2(L - R, 2.f * Wide)); FMath::Abs(Roll) < 12.f) Agent.GroundRoll = Roll;
+        // (An end on a step, the other on the ground: up on the step, not in it. More than a step is a wall it stands against.)
+        const float Up = Half * FMath::Tan(FMath::DegreesToRadians(Agent.GroundPitch));
+        for (const float Need : { bF ? F - Up - Z : 0.f, bB ? B + Up - Z : 0.f }) if (Need > SinkCm && Need < OneStepCm) Z += Need - SinkCm;
     }
     else if (!Car && bNear)
     {
@@ -1004,6 +1040,49 @@ void AKerbsideLiveCity::Draw(double Now)
         A.Drawn = S; A.bDrawn = true;
         CarSlots[A.Slot].Root->SetWorldLocationAndRotation(S.At, Turn);
     }
+#if !UE_BUILD_SHIPPING
+    // (Measured in a tour: how deep the wheels of the cars round you are in their street.)
+    static const bool bMeasures = FString(FCommandLine::Get()).Contains(TEXT("KerbsideTour="));
+    if (static double Measured = 0.0; bMeasures && Now - Measured > 3.0)
+    {
+        Measured = Now;
+        int32 Of = 0, Deep = 0, Over = 0; float Worst = 0.f; FString Who; FVector Where = FVector::ZeroVector;
+        for (const TPair<FString, FAgent>& P : Vehicles)
+        {
+            const FAgent& A = P.Value; const FBox* Box = BoxOf.Find(A.Model);
+            if (!A.bDrawn || A.Slot == INDEX_NONE || !Box || FVector::DistSquared2D(A.Drawn.At, Me) > CarLiesCm * CarLiesCm) continue;
+            const float Half = FMath::Clamp(static_cast<float>(FMath::Max(Box->GetSize().X, Box->GetSize().Y)) * .3f, 60.f, 400.f);
+            float In = -1000.f, Z = 0.f;
+            for (const float Side : { -Half, Half })
+                if (const FVector Wheel = A.Drawn.At + FRotator(A.Drawn.Pitch, A.Drawn.Yaw, 0.f).Vector() * Side; FindGround(GetWorld(), Wheel + FVector(0.0, 0.0, 170.0), 500.f, Z)) In = FMath::Max(In, Z - static_cast<float>(Wheel.Z));
+            if (In < -900.f) continue;
+            ++Of; Deep += In > 6.f; Over += In < -12.f;
+            static TMap<FString, int32> Told;
+            if (In > 10.f && Told.FindOrAdd(P.Key)++ == 2)
+            {
+                // (What lies there, for one that stays so: each layer under the front, the middle and the back.)
+                FString Lies;
+                for (const float Side : { Half, 0.f, -Half })
+                {
+                    const FVector Wheel = A.Drawn.At + FRotator(0.f, A.Drawn.Yaw, 0.f).Vector() * Side;
+                    TArray<FHitResult> Hits; FCollisionQueryParams Params(SCENE_QUERY_STAT(KerbsideWheels), false);
+                    FVector From = Wheel + FVector(0.0, 0.0, 300.0); Lies += FString::Printf(TEXT(" [%.0f:"), Side);
+                    for (int32 K = 0; K < 6; ++K)
+                    {
+                        FHitResult Hit; if (!GetWorld()->LineTraceSingleByChannel(Hit, From, Wheel - FVector(0.0, 0.0, 200.0), ECC_Visibility, Params)) break;
+                        FString Kind; if (Hit.GetActor()) for (const FName& Tag : Hit.GetActor()->Tags) if (Tag.ToString().StartsWith(TEXT("kerbside.archetype:"))) { Kind = Tag.ToString().Mid(19); break; }
+                        Lies += FString::Printf(TEXT(" %s%s %+.0f"), IsGround(Hit.GetActor()) ? TEXT("*") : TEXT(""), Kind.IsEmpty() ? *GetNameSafe(Hit.GetActor()) : *Kind, Hit.ImpactPoint.Z - A.Drawn.At.Z);
+                        From = Hit.ImpactPoint - FVector(0.0, 0.0, 1.0);
+                    }
+                    Lies += TEXT("]");
+                }
+                UE_LOG(LogTemp, Display, TEXT("Kerbside sunk: %s %s %.0f cm, parked %d, at %.0f %.0f %.0f yaw %.0f pitch %.1f, ground %.0f bare %d;%s"), *P.Key, *A.Model.ToString(), In, A.bParked, A.Drawn.At.X, A.Drawn.At.Y, A.Drawn.At.Z, A.Drawn.Yaw, A.Drawn.Pitch, A.GroundZ, A.bBare, *Lies);
+            }
+            if (In > Worst) { Worst = In; Who = P.Key; Where = A.Drawn.At; }
+        }
+        UE_LOG(LogTemp, Display, TEXT("Kerbside wheels: %d cars, %d deeper than 6 cm, %d over the street, worst %.0f cm (%s at %.0f, %.0f)"), Of, Deep, Over, Worst, *Who, Where.X, Where.Y);
+    }
+#endif
     UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld());
     for (TPair<FString, FAgent>& P : People)
     {
