@@ -107,3 +107,19 @@ test("one who lies in hospital is read by name as well", async () => {
   await c.court.enter(c.k.id); const o = c.O(); c.S.seat = { ...c.court.chair }; c.at(o, 11.15, 27.4); await c.tick(60);
   assert.ok(c.captions.some((q) => /Battery on N1; battery on N2/.test(q.text)));
 });
+test("the jury goes out and comes back one behind the other, 0.7 m apart, the back row first, and is sat down before it is asked", async () => {
+  const c = room(); await c.court.enter(c.k.id); const o = c.O(); c.S.seat = { ...c.court.chair }; c.at(o, 11.15, 27.4);
+  const box = () => c.court.people().filter((q) => /juror/.test(q.id)).map((q) => ({ n: Number(q.id.split(":")[2]), x: q.x - o.x, z: q.z - o.z, moving: q.moving, sit: q.gesture?.kind === "sit" }));
+  const through = { out: [], back: [] }, at = { out: [], back: [] }; let was = new Map(), near = 9, t = 0, asked = null, hit = null;
+  for (; t < 700 && c.court.active && !asked; t += 1 / 30) {
+    c.court.frame(1 / 30); if (Math.round(t * 30) % 45 === 0) c.court.skip();   // (however often "Next" is pressed)
+    if (Math.round(t * 30) % 20 === 0) await new Promise((r) => setImmediate(r));
+    const now = box(); for (const q of now) { const w = was.get(q.n); if (w && (w.z - 14) * (q.z - 14) < 0) { const k = w.z > 14 ? "out" : "back"; through[k].push(q.n); at[k].push(t); } was.set(q.n, q);
+      if (q.moving) for (const r of now) if (r.n !== q.n) { const d = Math.hypot(q.x - r.x, q.z - r.z); if (d < near) { near = d; hit = [q, r]; } } }
+    if (c.heard.some((q) => /Has the jury decided/.test(q.line.text)) && through.back.length) asked = now;
+  }
+  assert.deepEqual(through.out, [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]); assert.deepEqual(through.back, [7, 8, 9, 10, 11, 0, 1, 2, 3, 4, 5, 6]);
+  for (const list of Object.values(at)) for (let i = 1; i < 12; i += 1) assert.ok(Math.abs((list[i] - list[i - 1]) * 1.25 - 0.7) < 0.09, `${(list[i] - list[i - 1]) * 1.25} m`);
+  assert.ok(near > 0.5, `${near} m: ${JSON.stringify(hit)}`); assert.ok(asked, "asked"); assert.ok(asked.every((q) => q.sit && q.z > 14), "all sat down before the judge asks");
+  assert.equal(new Set(asked.map((q) => `${q.x.toFixed(2)},${q.z.toFixed(2)}`)).size, 14); console.log("nearest", near.toFixed(2), JSON.stringify(hit));
+});

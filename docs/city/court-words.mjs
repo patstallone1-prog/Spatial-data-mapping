@@ -59,8 +59,9 @@ export function beatsOf(about) {
   else { add("line", "judge", J("alone")); add("line", "accused", [{ role: "you", moment: about.weak ? "court_doubt" : "court_sorry" }]); }
   add("line", "judge", J("last_word")); add("line", "accused", [{ role: "you", moment: about.lawyer && !about.weak ? "court_sorry" : "court_last" }]);
   add("charge", "judge", J("jury_go"));
+  // (Out waits for the last of them to be sat down in there, some sixteen seconds.)
   add("out", "bailiff", [{ role: "bailiff", moment: "jury" }], { s: 9 });
-  add("deliberate", "jurors", [], { s: 14 });
+  add("deliberate", "jurors", [], { s: 8 });
   add("back", "bailiff", [{ role: "bailiff", moment: "jury" }], { s: 9 });
   add("ask", "judge", J("ask"));
   add("verdict", "juror:0"); add("sentence", "judge", [], { gavel: true });
