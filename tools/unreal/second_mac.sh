@@ -18,6 +18,8 @@ pgrep -x "UnrealEditor|UnrealEditor-Cmd" > /dev/null && { say "Unreal runs"; exi
 [ -e "$WAS" ] && { say "$WAS is still there: an import broke off; put it back first"; exit 1; }
 [ -s "$OUT/base.json" ] || "$PY" "$CARRY" state "$C" "$OUT/base.json" || exit 1
 "$PY" "$CARRY" state "$C" "$OUT/before-$N.json" || exit 1
+# (Again: the record takes a minute, and somebody started one in it. 30 December.)
+pgrep -x "UnrealEditor|UnrealEditor-Cmd" > /dev/null && { say "Unreal runs"; exit 1; }
 cp -Rpc "$C" "$WAS" || { say "no clone of the content"; rm -rf "$WAS"; exit 1; }
 # Unreal, kept awake, and ended before the Mac runs out of memory: the one started here and no other (memory_guard.sh's rule).
 unreal() {
