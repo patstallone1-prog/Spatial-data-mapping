@@ -3842,6 +3842,8 @@ function padIslandOf(end, before) {
   for (let d = 0; d <= ISLAND_LANDING_AHEAD_M; d += 0.5) { const near = kbNearestIsland(ex + ox * d, -ey + oz * d, d ? 0.3 : 2); if (near) return near.s.island; }
   return null;
 }
+// The ways out of the car parks, now that streets, lots and pavements are laid: before the pads, which keep off them.
+if (typeof noteLotMouths === "function") try { noteLotMouths(DATA.ways); } catch (error) { console.warn("kerbside: the car parks' ways out were left without their dropped kerbs", error); }
 for (const pad of deferredTactilePads) {
   tactilePadsLaid += addCrossingTactilePads(pad.points, pad.width, (endpoint, into) => {
     const [ex, ey] = xy(endpoint[0], endpoint[1]);

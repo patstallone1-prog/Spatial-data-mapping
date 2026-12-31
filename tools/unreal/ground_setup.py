@@ -68,7 +68,9 @@ FLOATS_CM = {"crossing": 6.0, "crossing_edges": 6.0}
 #: ramp -- they came through it, up to a centimetre and a half: dark slits and corners in the pavement
 #: (the page tells them apart by depth offsets, which Unreal has not). The walks stand this much higher.
 #: The same of a car park in a park: the lawn came through the asphalt in patches, up to 2.4 cm.
-LIFTS_CM = {**dict.fromkeys(("walk", "walk_underlay", "walk_fill_underlay", "tactile_warning"), 1.5),
+#: Only the walk itself, and the trees' openings in it with it. What is laid under the walk stays down: lifted too, its
+#: squares came up through every lawn that lies less than that over it, half a hectare of the city (docs/202).
+LIFTS_CM = {**dict.fromkeys(("walk", "tactile_warning", "tree_pit", "tree_pit_soil"), 1.5),
             **dict.fromkeys(("parking_lot", "parking_bays", "parking_wheel_stop"), 2.5)}
 
 
@@ -507,6 +509,11 @@ GROUND_HEIGHTS_M = (-10.0, 290.0)
 #: above the few millimetres between stacked layers, below a kerb's 10-18 cm.
 HEIGHT_MATCH_CM = 6.0
 HEIGHT_FADE_CM = 3.0
+#: The far ground is trimmed to within 20 cm (KerbsideFar.h FinestCm), and took the paint only where it happened to lie
+#: within six of it: from FAR_FROM_CM off, let in over FAR_OVER_CM, it takes paint this much further off.
+FAR_MATCH_CM = 24.0
+FAR_FROM_CM = 12000.0
+FAR_OVER_CM = 6000.0
 #: Faces up enough to take paint (|normal z|), fading over UP_FADE.
 UP_MIN = 0.85
 UP_FADE = 0.10
@@ -522,7 +529,8 @@ float up = saturate((abs(Nz) - {UP_MIN}) / {UP_FADE});
 // The nearest of five heights round here: a texel of it ({BESIDE_CM} cm) at a line's edge is half
 // empty, and one alone ate the edge off every line and letter.
 float off = min(abs(Z - H0), min(min(abs(Z - H1), abs(Z - H2)), min(abs(Z - H3), abs(Z - H4))));
-float over = up * (1.0 - saturate((off - {HEIGHT_MATCH_CM}) / {HEIGHT_FADE_CM}));
+float loose = {FAR_MATCH_CM} * saturate((length(Parameters.WorldPosition_CamRelative) - {FAR_FROM_CM}) / {FAR_OVER_CM});
+float over = up * (1.0 - saturate((off - {HEIGHT_MATCH_CM} - loose) / {HEIGHT_FADE_CM}));
 float paint = saturate((Held - {EMPTY}) / (1.0 - {EMPTY}));
 float share = over * paint;
 NormalOut = normalize(lerp(OwnNormal, RvtNormal, share));
@@ -538,14 +546,15 @@ def enabled() -> bool:
     return os.environ.get("KERBSIDE_GROUND_RVT", "1") != "0"
 
 
-def ground_blend(own, paint, own_rough, paint_rough, z, heights, nz, opacity):
+def ground_blend(own, paint, own_rough, paint_rough, z, heights, nz, opacity, away=0.0):
     """GROUND_HLSL in Python: (colour, roughness) a ground pixel draws under paint of ``opacity``,
-    read as the texture holds it (its colour and roughness over an empty texel's)."""
+    read as the texture holds it (its colour and roughness over an empty texel's), ``away`` cm from the eye."""
     sat = lambda v: max(0.0, min(1.0, v))  # noqa: E731
     rvt = tuple(c * opacity for c in paint)
     rvt_rough, held = (paint_rough * opacity + EMPTY * (1 - opacity)), opacity + EMPTY * (1 - opacity)
     up = sat((abs(nz) - UP_MIN) / UP_FADE)
-    over = up * (1.0 - sat((min(abs(z - h) for h in heights) - HEIGHT_MATCH_CM) / HEIGHT_FADE_CM))
+    loose = FAR_MATCH_CM * sat((away - FAR_FROM_CM) / FAR_OVER_CM)
+    over = up * (1.0 - sat((min(abs(z - h) for h in heights) - HEIGHT_MATCH_CM - loose) / HEIGHT_FADE_CM))
     there = sat((held - EMPTY) / (1.0 - EMPTY))
     share = over * there
     rough = own_rough * (1 - share) + over * max(rvt_rough - EMPTY * (1 - there), 0.0)
@@ -622,7 +631,7 @@ def nanite_policy(surface: str, layer: str | None, blocking: bool, archetype_id:
     """True / False to set Nanite on / off, or None to leave the surface as imported."""
     if layer == "paint" or archetype_id == PAINT_ARCHETYPE or archetype_id in FLUSH_ARCHETYPES:
         return False
-    if GLASS.match(surface):
+    if GLASS.match(surface) or surfaces_setup.WIRE_SURFACE.match(surface):   # (nothing see-through is drawn by Nanite)
         return False
     if layer == "ground" or blocking:
         return True
@@ -688,6 +697,7 @@ def ensure_textures(side_cm: float | None) -> dict:
 
 
 GRAIN_NOTE, PAINT_NOTE = "Kerbside near photograph and relief", "Kerbside paint and pads"
+GROUND_NOTE = "Kerbside ground: its own colour, and the paint on it"
 
 
 #: The lawns' own pictures (kx_<hash>) that the page painted before the owner chose the grass's look (GRASS_LOOK, docs/191):
@@ -754,7 +764,7 @@ def _graph(name: str, textures: dict, paint: bool, bump=None):
     path = f"{FOLDER}/{name}"
     found = _load(path)
     if found:
-        return renewed(found, {GRAIN_NOTE: GRAIN_HLSL, PAINT_NOTE: PAINT_HLSL, SQUARES_NOTE: SQUARES_HLSL})
+        return renewed(found, {GRAIN_NOTE: GRAIN_HLSL, PAINT_NOTE: PAINT_HLSL, SQUARES_NOTE: SQUARES_HLSL, GROUND_NOTE: GROUND_HLSL})
     mel = unreal.MaterialEditingLibrary
     mat = _tools().create_asset(name, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
     _set(mat, "two_sided", True)
@@ -903,7 +913,7 @@ def _graph(name: str, textures: dict, paint: bool, bump=None):
         custom = X(unreal.MaterialExpressionCustom, -600, -300)
         _set(custom, "code", GROUND_HLSL)
         _set(custom, "output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT4)
-        _set(custom, "description", "Kerbside ground: its own colour, and the paint on it")
+        _set(custom, "description", GROUND_NOTE)
         normal_out = unreal.CustomOutput()
         _set(normal_out, "output_name", "NormalOut")
         _set(normal_out, "output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)

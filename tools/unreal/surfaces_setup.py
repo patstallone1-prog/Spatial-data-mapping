@@ -49,30 +49,31 @@ SIGN_SURFACES = ("furniture:sign", "furniture_sign", "storefront_sign", "furnitu
 #: them from both sides (storefront-renderer.mjs), whichever way a front's outline runs; one-sided they were not there at all.
 BOARD = "M_KerbsideSignBoard"
 BOARD_SURFACES = ("storefront_sign",)
-#: Chain link: its wires worked out from where they lie on the sheet, as the page's shader does, never thinner than a
-#: pixel, and past where they can be told apart a veil as dense as the wire is. Its cut-out picture's wires, 5 pixels in
-#: 512, averaged away below the cut a few steps off, and every court was a ring of posts with nothing between them.
-#: A wire widened to a pixel is thinned by as much, and gives way to the veil little by little: left whole, a fence was
-#: four fifths solid 20 m off and one fifth just past it, a dark round patch in the fence that went where the player went.
+#: Chain link: its wires worked out from where they lie on the sheet, as the page's shader does. How much of a pixel they
+#: cover is the wire's own share of it, worked out exactly (each family of wires is a comb; the pixel takes a slice of it),
+#: and the sheet is drawn that much over what is behind it. It was cut out, wires widened to a pixel and thinned again by a
+#: grain that changed every frame: standing still the frames' average was a fine net; walking, each frame's grain lay on
+#: another part of the picture and the fence smeared into a pane of frosted glass (the owner, 2026-12-30, docs/202).
+#: It writes where it stands and how it moves (output_translucent_velocity) wherever a wire covers a third of a pixel, so
+#: the anti-aliasing carries the wires along with you; further off the net is a thin even veil with nothing in it to smear.
 WIRE = "M_KerbsideWire"
-WIRE_SURFACE = re.compile(r"^fence[:_](chainlink(?![:_ ]*(post|rail))|court)")
+WIRE_SURFACE = re.compile(r"^(fence[:_](chainlink(?![:_ ]*(post|rail))|court)|park[:_]garden_fence(?![:_ ]*post))")
 #: The sheet's uv runs once over WIRE_REPEAT diamonds (export_tiles.mjs wireUv); a wire is 4.8 mm of 50.
-WIRE_REPEAT, WIRE_SPACING_CM, WIRE_HALF = 8, 5.0, 0.048
+WIRE_REPEAT, WIRE_SPACING_CM, WIRE_HALF, WIRE_CLIP = 8, 5.0, 0.048, 0.33
 WIRE_HLSL = f"""
 float2 Q = float2(UV.x + UV.y, UV.x - UV.y) * {WIRE_REPEAT}.0;
-float Away = max(length(Eye - W), 1.0), Pixel = 2.0 * Away / max(View.ViewToClip[0][0] * View.ViewSizeAndInvSize.x, 1.0) / {WIRE_SPACING_CM};
-float Face = max(abs(dot(normalize(Nrm), (Eye - W) / Away)), 0.15);
+float2 DX = ddx(Q), DY = ddy(Q), Wide = clamp(sqrt(DX * DX + DY * DY), 1e-4, 64.0);
+float Face = max(abs(dot(normalize(Nrm), normalize(Eye - W))), 0.15);
 float2 Off = abs(frac(Q) - 0.5);
-float Half = max({WIRE_HALF}, 0.6 * Pixel / sqrt(Face));
-float Knot = (1.0 - smoothstep(0.0, 0.16, Off.x)) * (1.0 - smoothstep(0.0, 0.16, Off.y));
-float Wires = min(Off.x, Off.y) < Half * (1.0 + 1.2 * Knot) ? 1.0 : 0.0;
-float Full = min(0.8, 4.0 * {WIRE_HALF} / Face), Kept = min(1.0, Full / (4.0 * min(Half, 0.5) * (1.0 - min(Half, 0.5))));
-float2 At = Parameters.SvPosition.xy + 5.588238 * float(View.StateFrameIndexMod8);
-float Grain = frac(52.9829189 * frac(dot(At, float2(0.06711056, 0.00583715))));
-return Grain < lerp(Wires * Kept, Full, smoothstep(0.2, 0.5, Pixel / Face)) ? 1.0 : 0.0;
+float Knot = (1.0 - smoothstep(0.0, 0.16, Off.x)) * (1.0 - smoothstep(0.0, 0.16, Off.y)) * saturate(1.0 - 4.0 * max(Wide.x, Wide.y));
+float Half = min({WIRE_HALF} / Face, 0.276) * (1.0 + 1.2 * Knot);
+float2 A = Q - 0.5 * Wide, B = Q + 0.5 * Wide;
+float2 Upto = floor(B) * 2.0 * Half + clamp(frac(B) - (0.5 - Half), 0.0, 2.0 * Half), From = floor(A) * 2.0 * Half + clamp(frac(A) - (0.5 - Half), 0.0, 2.0 * Half);
+float2 Share = saturate((Upto - From) / Wide);
+return 1.0 - (1.0 - Share.x) * (1.0 - Share.y);
 """
 #: Which shader the material was made from, kept on it: an older one is made again in place, and the fences keep it.
-WIRE_TAG, WIRE_MADE = "KerbsideWire", hashlib.sha256(WIRE_HLSL.encode()).hexdigest()[:12]
+WIRE_TAG, WIRE_MADE = "KerbsideWire", hashlib.sha256((WIRE_HLSL + f"translucent {WIRE_CLIP}").encode()).hexdigest()[:12]
 #: Advertising lit from behind, or by its own floodlights, after dark (module 19 nightLitFace): how
 #: much of its own picture it gives as light. A kiosk's or a billboard's body has no picture, and is not.
 LIT_FACES = {"furniture:shelter_ad": 0.6, "furniture:ad_column": 0.6, "furniture:ad_panel": 0.6, "furniture:billboard": 0.45}
@@ -111,7 +112,9 @@ def learn(source) -> None:
 
 def see_through(material, surface: str) -> bool:
     """Glass: a slot drawn blended keeps its own material (interiors_setup gives a window its own)."""
-    if surface in CUT_OUT or material is None:
+    # (By the name before its bar too, as the export's names are read: "fence:chainlink|property" was glass, and the nets along
+    # 17 squares' properties were posts and a rail with nothing between. docs/202.)
+    if surface in CUT_OUT or surface.split("|")[0] in CUT_OUT or material is None:
         return False
     try:
         return material.get_blend_mode() not in (unreal.BlendMode.BLEND_OPAQUE, unreal.BlendMode.BLEND_MASKED)
@@ -313,7 +316,8 @@ def _master(name: str, cut: bool, two_sided: bool = True, flat=None, weather=Non
 
 
 def wire_master():
-    """Chain link's own material (WIRE): the vertex colour and a tint, cut to its wires; it throws no shadow, as the page's does not."""
+    """Chain link's own material (WIRE): the vertex colour and a tint, drawn over what is behind it by its wires' share of the
+    pixel; it throws no shadow, as the page's does not. A mesh that wears it is not Nanite (ground_setup.nanite_policy): Nanite draws nothing see-through."""
     path = f"{FOLDER}/{WIRE}"
     found = _load(path)
     if found and unreal.EditorAssetLibrary.get_metadata_tag(found, WIRE_TAG) == WIRE_MADE:
@@ -322,8 +326,9 @@ def wire_master():
     if found:
         mel.delete_all_material_expressions(found)
     mat = found or _tools().create_asset(WIRE, FOLDER, unreal.Material, unreal.MaterialFactoryNew())
-    for name, value in (("two_sided", True), ("used_with_nanite", True), ("used_with_static_lighting", True), ("used_with_instanced_static_meshes", True),
-                        ("blend_mode", unreal.BlendMode.BLEND_MASKED), ("opacity_mask_clip_value", 0.5)):
+    for name, value in (("two_sided", True), ("used_with_static_lighting", True), ("used_with_instanced_static_meshes", True),
+                        ("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT), ("opacity_mask_clip_value", WIRE_CLIP), ("output_translucent_velocity", True),
+                        ("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_VOLUMETRIC_NON_DIRECTIONAL)):
         _set(mat, name, value)
     X = lambda cls, x, y: mel.create_material_expression(mat, cls, x, y)  # noqa: E731
     vertex, tint, colour = X(unreal.MaterialExpressionVertexColor, -900, -200), X(unreal.MaterialExpressionVectorParameter, -900, 0), X(unreal.MaterialExpressionMultiply, -600, -100)
@@ -342,11 +347,8 @@ def wire_master():
                         ("Eye", unreal.MaterialExpressionCameraPositionWS, 650), ("Nrm", unreal.MaterialExpressionVertexNormalWS, 750)):
         if not mel.connect_material_expressions(X(cls, -900, y), "", wires, key):
             raise RuntimeError(f"{WIRE}: {key} did not connect")
-    none, shade = X(unreal.MaterialExpressionConstant, -500, 650), X(unreal.MaterialExpressionShadowReplace, -250, 500)
-    _set(none, "r", 0.0)
-    if not mel.connect_material_expressions(wires, "", shade, "Default") or not mel.connect_material_expressions(none, "", shade, "Shadow"):
-        raise RuntimeError(f"{WIRE}: the shadow's switch did not connect")
-    mel.connect_material_property(shade, "", unreal.MaterialProperty.MP_OPACITY_MASK)
+    if not mel.connect_material_property(wires, "", unreal.MaterialProperty.MP_OPACITY):
+        raise RuntimeError(f"{WIRE}: its wires did not connect")
     mel.recompile_material(mat)
     unreal.EditorAssetLibrary.set_metadata_tag(mat, WIRE_TAG, WIRE_MADE)
     unreal.EditorAssetLibrary.save_loaded_asset(mat, only_if_is_dirty=False)

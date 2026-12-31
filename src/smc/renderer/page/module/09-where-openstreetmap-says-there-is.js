@@ -2892,8 +2892,24 @@ function placeTactilePad(endpoint, intoCrossing, crossingWidth, taken) {
   }
   return pad;
 }
+//: A pad in a car park's way out (docs/202), carried along its kerb to the nearer side of it, where the walk has room; null
+//: (none laid) where neither side has: the walk is level with the street there already.
+const PAD_OFF_MOUTH_M = 4.5;
+function padOffLotMouth(pad) {
+  if (!pad || pad.island || typeof LOT_MOUTHS === "undefined") return pad;
+  const reach = pad.width / 2 + 0.3, over = (q) => LOT_MOUTHS.find((m) => { const dx = q.cx - m.x, dz = q.cz - m.z, inward = dx * m.ox + dz * m.oz; return inward > -1 && inward < m.depth + 0.5 && Math.abs(-dx * m.oz + dz * m.ox) < m.half + m.flare + reach; });
+  const m = over(pad); if (!m) return pad;
+  const u = -(pad.cx - m.x) * m.oz + (pad.cz - m.z) * m.ox, need = m.half + m.flare + reach + 0.05;
+  for (const side of u >= 0 ? [1, -1] : [-1, 1]) {
+    const by = side * need - u; if (Math.abs(by) > PAD_OFF_MOUTH_M) continue;
+    const sx = -m.oz * by, sz = m.ox * by, q = { ...pad, cx: pad.cx + sx, cz: pad.cz + sz, ex: pad.ex + sx, ez: pad.ez + sz, corners: pad.corners.map(([x, z]) => [x + sx, z + sz]) };
+    if (q.corners.some(([x, z]) => insideCarriageway(x, z, -0.05)) || !padOnLaidPavement(q.corners, q.cx, q.cz) || over(q) || tactileWarningPads.some((c) => tactilePadsOverlap(c, q.corners))) continue;
+    lotMouthStats.pads_moved += 1; return q;
+  }
+  lotMouthStats.pads_left_out += 1; return null;
+}
 function addTactileWarningPad(endpoint, intoCrossing, crossingWidth, y) {
-  const pad = placeTactilePad(endpoint, intoCrossing, crossingWidth, tactileWarningPads);
+  const pad = padOffLotMouth(placeTactilePad(endpoint, intoCrossing, crossingWidth, tactileWarningPads));
   if (!pad) return false;
   tactileWarningPads.push(pad.corners);
   tactilePadFrames.push(pad);

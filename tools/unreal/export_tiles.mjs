@@ -1891,7 +1891,7 @@ export function pictureMean(map) {
 const ROOM_CELL_M = 62.5;
 const GROUND_LIKE = /^(road|walk|kerb|curb|crossing|marking|terrain|park|lawn|yard|parking_lot|driveway|median|plaza|tree_pit|beach|sand|inferred:|tactile|bus_zone|bike|waterworks)/;
 //: What of it runs on through a house (its own steps and landing do not).
-const GROUND_INDOORS = /^(?!inferred:stairs)(road|walk|kerb|curb|terrain|park|lawn|yard|service_yard|driveway|median|plaza|tree_pit|beach|sand|inferred:|footprint|island|tile$|perimeter)/;
+const GROUND_INDOORS = /^(?!inferred:stairs)(road|walk|kerb|curb|terrain|park|lawn|yard|front_walk|neutral_ground|service_yard|driveway|median|plaza|tree_pit|beach|sand|inferred:|footprint|island|tile$|perimeter)/;
 const groundLike = (surface) => GROUND_LIKE.test(String(surface));
 //: Whether the page shades a mesh round: its normals lean from its faces' own by more than a few
 //: degrees at a good share of the corners looked at. (Not one laid down mirrored: its winding

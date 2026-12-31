@@ -92,6 +92,18 @@ def test_install_rejects_unmanaged_plugin(tmp_path):
     assert path.read_text() == "user version"
 
 
+def test_a_source_put_there_by_hand_is_taken_over_only_when_it_is_the_same(tmp_path):
+    project = project_at(tmp_path)
+    ours = ROOT / "unreal/Plugins/KerbsideWorld/KerbsideWorld.uplugin"
+    path = tmp_path / "Plugins/KerbsideWorld/KerbsideWorld.uplugin"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(ours.read_bytes())
+    assert "Plugins/KerbsideWorld/KerbsideWorld.uplugin" in installer.install(project)["files"]
+    path.write_bytes(ours.read_bytes() + b" ")
+    with pytest.raises(ValueError, match="refusing overwrite"):
+        installer.install(project)
+
+
 def test_camera_axes_cannot_translate_player_and_world_not_simulated():
     source = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideWorldActors.cpp").read_text()
     for function, call in (("LookYaw", "AddControllerYawInput"), ("LookPitch", "AddControllerPitchInput")):

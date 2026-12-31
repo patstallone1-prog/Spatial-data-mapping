@@ -200,9 +200,10 @@ def install(project: Path) -> dict:
             target = home / "Source" / source.relative_to(host)
             if not target.exists() or str(target.relative_to(home)) in previous["files"]:
                 copies[target] = source
-    for target in copies:
+    for target, source in copies.items():
         rel = str(target.relative_to(home))
-        if target.exists() and digest(target) != previous["files"].get(rel):
+        # (One already the same as ours loses nothing: put there by hand, it is only not on the record yet.)
+        if target.exists() and digest(target) not in (previous["files"].get(rel), digest(source)):
             raise ValueError(f"User-modified/unmanaged source: {target}; refusing overwrite")
     synced = clear_synced_copies(home, copies)
     metadata = json.loads(project.read_text())

@@ -1170,7 +1170,7 @@ export class City {
       const D = place.door || place.front || place, stall = this.lotStall(vehicle, D, placeId === vehicle.home ? null : win);
       if (stall) {
         const node = s.nearest(stall.x, stall.z, "drive", 160) ?? nodeId;
-        spot = { garage: false, gateway: false, lot: true, stall: stall.id, node, x: stall.x, z: stall.z, yaw: stall.yaw, door: { x: stall.x, z: stall.z }, place: placeId, ...(stall.street && globalThis.__kerbsideStreetStalls1217 !== false ? { street: stall.street } : {}) };
+        spot = { garage: false, gateway: false, lot: true, stall: stall.id, ...(stall.out ? { out: stall.out } : {}), node, x: stall.x, z: stall.z, yaw: stall.yaw, door: { x: stall.x, z: stall.z }, place: placeId, ...(stall.street && globalThis.__kerbsideStreetStalls1217 !== false ? { street: stall.street } : {}) };
         this.spotStats = this.spotStats || { kerb: 0, garage: 0, none: 0, legacy: 0 };
         this.spotStats.lot = (this.spotStats.lot || 0) + 1;
         this.spots.set(key, spot);
@@ -1386,7 +1386,7 @@ export class City {
       // street's other half, nearer as often as not across a narrow island, had cars driven over
       // the island into the stall and out of it: docs/135c.)
       const sf = spot.street ? streetStallFrame(spot) : null;
-      const D = sf ? sf.entry : spot.door || spot, f = this.streets.nearestDriveEdge(D.x, D.z, DRIVE_OUT_M, sf ? [sf.tx, sf.tz] : null);
+      const D = sf ? sf.entry : spot.out || spot.door || spot, f = this.streets.nearestDriveEdge(D.x, D.z, DRIVE_OUT_M, sf ? [sf.tx, sf.tz] : null);
       spot[key] = f ? { x: f.x, z: f.z, t: f.t, a: f.a, b: f.b, ab: f.ab, ba: f.ba } : null;
     }
     const f = spot[key];
@@ -1451,9 +1451,11 @@ export class City {
       outOf = globalThis.__kerbsideFixes1211 === false ? null : this.driveOut(a, b, "out");
       // (Out of a lot's stall: backed out of it first -- the drive on starts where that ends.)
       if (a.lot && Number.isFinite(a.yaw) && globalThis.__kerbsidePullOut !== false) {
-        backOut = backOutPath({ x: a.x, z: a.z, yaw: a.yaw }, outOf || b.door || b);
+        backOut = backOutPath({ x: a.x, z: a.z, yaw: a.yaw }, (a.out && { x: a.out.x + a.out.ox * a.out.in_m, z: a.out.z + a.out.oz * a.out.in_m }) || outOf || b.door || b);
         const end = backOut.at(-1);
         push(end.x, end.z, 3, "service");
+        // (And by the lot's way out, over its dropped kerb: not straight across the walk from the stall -- docs/202.)
+        if (a.out) for (const m of [a.out.in_m, 0.5]) push(a.out.x + a.out.ox * m, a.out.z + a.out.oz * m, 3, "service");
       } else push(a.door?.x ?? a.x, a.door?.z ?? a.z, 3, "service");
       if (outOf) { if (!outOf.atNode) push(outOf.x, outOf.z, outOf.e.half, outOf.e.cls, -1, outOf.e.park ?? null, outOf.e.lanes ?? 2, outOf.oneway, outOf.e.bike ?? null); start = outOf.node; }
     }
@@ -1501,6 +1503,7 @@ export class City {
       push(b.x, b.z, 0, "stall", -1, null, 1);
     } else if (b.garage || b.gateway || !b.edge) {
       if (intoOf && !intoOf.atNode) push(intoOf.x, intoOf.z, intoOf.e.half, intoOf.e.cls, -1, intoOf.e.park ?? null, intoOf.e.lanes ?? 2, intoOf.oneway, intoOf.e.bike ?? null);
+      if (b.out) for (const m of [0.5, b.out.in_m]) push(b.out.x + b.out.ox * m, b.out.z + b.out.oz * m, 3, "service");
       push(b.door?.x ?? b.x, b.door?.z ?? b.z, 3, "service");
     }
     else push(b.cx, b.cz, b.edge.half, b.edge.cls, -1, b.edge.park ?? null);
