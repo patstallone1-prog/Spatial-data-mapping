@@ -411,6 +411,8 @@ void UKerbsideMoves::Deinitialize()
     Super::Deinitialize();
 }
 
+double UKerbsideMoves::Clock() const { return GetWorld()->GetTimeSeconds() - Stood; }
+
 UKerbsideGaitAnim* UKerbsideMoves::GaitOf(const AActor* Who)
 {
     const ACharacter* C = Cast<ACharacter>(Who);
@@ -489,7 +491,7 @@ UKerbsideMoves::FActing* UKerbsideMoves::Begin(AActor* Who, const FKerbsideMove*
 {
     UKerbsideGaitAnim* Gait = GaitOf(Who);
     if (!Move || !Gait || !Gait->CanWear()) return nullptr;
-    const double Now = GetWorld()->GetTimeSeconds();
+    const double Now = Clock();
     FActing* P = ActingOf(Who);
     const bool bWas = P != nullptr;
     if (!P) P = &Acting.AddDefaulted_GetRef();
@@ -516,7 +518,7 @@ bool UKerbsideMoves::Play(AActor* Who, FName Id)
 {
     const FKerbsideMoves* Book = FKerbsideMoves::Get();
     const FKerbsideMove* Move = Book ? Book->Find(Id) : nullptr;
-    return Move && Begin(Who, Move, FVector2D(Who->GetActorLocation()), static_cast<float>(Who->GetActorRotation().Yaw), GetWorld()->GetTimeSeconds(), 0.f) != nullptr;
+    return Move && Begin(Who, Move, FVector2D(Who->GetActorLocation()), static_cast<float>(Who->GetActorRotation().Yaw), Clock(), 0.f) != nullptr;
 }
 
 bool UKerbsideMoves::PlayTwo(AActor* A, AActor* B, FName Id, bool bCut)
@@ -527,7 +529,7 @@ bool UKerbsideMoves::PlayTwo(AActor* A, AActor* B, FName Id, bool bCut)
     FKerbsideMovePair Cuff; bool bCuff = false;
     for (const FKerbsideMovePair& P : Book->Pairs) if (P.End == EKerbsideEnd::Cuff && Book->Moves[P.A].Id == Id) { Cuff = P; bCuff = true; MA = &Book->Moves[P.A]; MB = &Book->Moves[P.B]; }
     if (!MA || !MB) return false;
-    const double Now = GetWorld()->GetTimeSeconds();
+    const double Now = Clock();
     const FVector2D AtB(B->GetActorLocation());
     const float YawB = static_cast<float>(B->GetActorRotation().Yaw), Size = .5f * (SizeOf(A) + SizeOf(B));
     // (B is so far ahead of A and to A's left, and turned so far to the left of A's way.)
@@ -548,7 +550,7 @@ bool UKerbsideMoves::PlayTwo(AActor* A, AActor* B, FName Id, bool bCut)
 
 void UKerbsideMoves::Stop(const AActor* Who, float Fade)
 {
-    if (FActing* P = ActingOf(Who)) { P->Fade = FMath::Max(.02f, Fade); P->Ends = FMath::Min(P->Ends, GetWorld()->GetTimeSeconds() + P->Fade); P->bLetGo = true; P->bFallen = false; }
+    if (FActing* P = ActingOf(Who)) { P->Fade = FMath::Max(.02f, Fade); P->Ends = FMath::Min(P->Ends, Clock() + P->Fade); P->bLetGo = true; P->bFallen = false; }
 }
 
 bool UKerbsideMoves::HoldsKeys(const AActor* Who, bool bMoves)
@@ -556,7 +558,7 @@ bool UKerbsideMoves::HoldsKeys(const AActor* Who, bool bMoves)
     FActing* P = ActingOf(Who);
     if (!P) return false;
     // A key down where the move may be left: it is let go of, and the body is yours as soon as that is seen.
-    const double Now = GetWorld()->GetTimeSeconds();
+    const double Now = Clock();
     if (bMoves && !P->bLetGo && !P->Move->bLoop && !P->Move->bHold && P->Move->Early > 0.f && Now > P->Ends - P->Move->Early) Stop(Who, .16f);
     return true;
 }
@@ -570,7 +572,7 @@ bool UKerbsideMoves::Leads(const FString& Person, FName Act, float Lift, FVector
     {
         // Down till the city has them up: on the ground as they fell, and off it on the crew's stretcher.
         static const FName Lies(TEXT("LieHurt")), Falls(TEXT("Fall"));
-        const double Now = GetWorld()->GetTimeSeconds();
+        const double Now = Clock();
         if (Lift > 5.f) Stop(P->Who.Get(), .3f);
         else if (Act != Lies && Act != Falls && Now > P->Ends + 1.2) Rise(*P, Now);
     }
@@ -721,7 +723,9 @@ void UKerbsideMoves::Touches(double Now)
 void UKerbsideMoves::Step(float Dt)
 {
     if (!FKerbsideMoves::Get()) return;
-    const double Now = GetWorld()->GetTimeSeconds();
+    // (A picture of the moment it lands: everything in a move stands still for so long.)
+    if (StandFor > 0.f && Clock() >= StandAt) { Stood += Dt; StandFor -= Dt; Dt = 0.f; }
+    const double Now = Clock();
     if (Foes.Num()) ComeAtYou(Now);
     if (Scene.Step > 0) RunScene(Now, Dt);
     // A blow asked for while the last was still being thrown.
@@ -758,7 +762,7 @@ bool UKerbsideMoves::Strike(AKerbsideWalker* You, bool bTool)
 {
     UKerbsideGaitAnim* Gait = GaitOf(You);
     if (!FKerbsideMoves::Get() || !Gait || !Gait->CanWear()) return false;
-    const double Now = GetWorld()->GetTimeSeconds();
+    const double Now = Clock();
     if (FActing* P = ActingOf(You))
     {
         // In the middle of something: kept for when it is over, or thrown now if this one may be left.
@@ -780,7 +784,7 @@ void UKerbsideMoves::Air(AKerbsideWalker* You, bool bTool)
     if (Any.Num())
     {
         const FKerbsideMove* M = Any[Dice.RandHelper(Any.Num())];
-        if (FActing* P = Begin(You, M, FVector2D(You->GetActorLocation()), static_cast<float>(You->GetActorRotation().Yaw), GetWorld()->GetTimeSeconds() + .08, 0.f)) P->bA = true;
+        if (FActing* P = Begin(You, M, FVector2D(You->GetActorLocation()), static_cast<float>(You->GetActorRotation().Yaw), Clock() + .08, 0.f)) P->bA = true;
         Recent.Add(M->Id); while (Recent.Num() > 6) Recent.RemoveAt(0);
     }
     if (AKerbsidePlay* Play = AKerbsidePlay::In(GetWorld())) Play->Act(TEXT("punch"), TEXT("\"air\":true"));
@@ -792,7 +796,7 @@ bool UKerbsideMoves::Fight(AActor* A, AActor* B, bool bYours, bool bTool, bool b
     UKerbsideGaitAnim *GA = GaitOf(A), *GB = GaitOf(B);
     if (!Book || !GA || !GB || !GA->CanWear() || !GB->CanWear()) return false;
     if (const FActing* P = ActingOf(B); P && (P->bFallen || P->bGotUp)) return false;
-    const double Now = GetWorld()->GetTimeSeconds();
+    const double Now = Clock();
     const FVector2D AtA(A->GetActorLocation()), AtB(B->GetActorLocation()), To = AtB - AtA;
     const float YawA = static_cast<float>(A->GetActorRotation().Yaw), YawB = static_cast<float>(B->GetActorRotation().Yaw), Back = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(-To.Y, -To.X)));
     FKerbsideStand Stand;
@@ -844,7 +848,7 @@ void UKerbsideMoves::Read(const TSharedPtr<FJsonObject>& Fight_)
     if (!bSaid && You && Play && GaitOf(You) && GaitOf(You)->CanWear()) { bSaid = true; Play->Act(TEXT("scene"), TEXT("\"on\":false")); }
     Near.Reset();
     for (const TSharedPtr<FJsonObject>& O : Objects(Fight_, TEXT("near"))) Near.Add(Str(O, TEXT("id")), { Float(O, TEXT("block")), Float(O, TEXT("dodge")), Float(O, TEXT("strength"), 50.f), Flag(O, TEXT("child")) });
-    const double Now = GetWorld()->GetTimeSeconds();
+    const double Now = Clock();
     TArray<FFoe> Had = MoveTemp(Foes); Foes.Reset();
     for (const TSharedPtr<FJsonObject>& O : Objects(Fight_, TEXT("foes")))
     {
@@ -958,41 +962,56 @@ void UKerbsideMoves::EndScene()
 }
 
 #if !UE_BUILD_SHIPPING
-void UKerbsideMoves::ShowOff(const FString& What, const FString& End, FName Only)
+void UKerbsideMoves::ShowOff(const FString& What, const FString& End, FName Only, float Stands)
 {
     const APlayerController* PC = GetWorld()->GetFirstPlayerController();
     AKerbsideWalker* You = Cast<AKerbsideWalker>(PC ? PC->GetPawn() : nullptr);
     const TActorIterator<AKerbsideLiveCity> City(GetWorld());
     if (!You || !City) return;
-    FString Id; AActor* Them = nullptr; double Least = 600.0;
-    for (const TPair<FString, FVector>& P : City->PeopleNear(You->GetActorLocation(), 600.f))
-        if (AActor* Body = City->BodyOf(P.Key); Body && GaitOf(Body) && GaitOf(Body)->CanWear() && FVector::Dist2D(Body->GetActorLocation(), You->GetActorLocation()) < Least) { Least = FVector::Dist2D(Body->GetActorLocation(), You->GetActorLocation()); Them = Body; Id = P.Key; }
-    if (!Them) { UE_LOG(LogTemp, Warning, TEXT("Kerbside show %s: nobody near who can"), *What); return; }
-    // (They walk on while the picture is set up: before them again, a step off.)
-    if (Least > 170.0 || (InFront(You, false) != Them && End != TEXT("behind")))
+    // Whoever is nearest of those there are, from as far as 80 m: brought here, nobody new. (Not one who is still down.)
+    FString Id; AActor* Them = nullptr; double Least = 8000.0;
+    for (const TPair<FString, FVector>& P : City->PeopleNear(You->GetActorLocation(), 8000.f))
     {
-        const FVector Way = Them->GetActorForwardVector() * (End == TEXT("behind") ? -1.0 : 1.0);
-        You->SetActorLocation(FVector(FVector2D(Them->GetActorLocation() + Way * 135.0), You->GetActorLocation().Z), false, nullptr, ETeleportType::TeleportPhysics);
-        You->FaceNow(static_cast<float>((-Way).Rotation().Yaw)); Least = 135.0;
+        AActor* Body = City->BodyOf(P.Key); const FActing* On = ActingOf(Body);
+        if (!Body || Body->IsHidden() || !GaitOf(Body) || !GaitOf(Body)->CanWear() || (On && (On->bFallen || On->bGotUp))) continue;
+        if (const double Far = FVector::Dist2D(Body->GetActorLocation(), You->GetActorLocation()); Far < Least) { Least = Far; Them = Body; Id = P.Key; }
     }
+    if (!Them) { UE_LOG(LogTemp, Warning, TEXT("Kerbside show %s: nobody within 80 m who can"), *What); return; }
     if (What == TEXT("down"))
     {
-        Scene = FScene(); Scene.bOnlyShown = true; Scene.Officer = Id; Scene.Step = 1; Scene.Since = GetWorld()->GetTimeSeconds();
-        if (PlayTwo(Them, You, TEXT("PullElbow"), true)) Shot(1); else Scene = FScene();
-        UE_LOG(LogTemp, Display, TEXT("Kerbside show down: %s"), Scene.Step ? TEXT("begun") : TEXT("not begun"));
+        Scene = FScene(); Scene.bOnlyShown = true; Scene.Officer = Id; Scene.Step = 1; Scene.Since = Clock();
+        const bool bBegun = PlayTwo(Them, You, TEXT("PullElbow"), true);
+        if (bBegun) Shot(1); else Scene = FScene();
+        UE_LOG(LogTemp, Display, TEXT("Kerbside show down: %s, by %s from %.0f cm"), bBegun ? TEXT("begun") : TEXT("not begun"), *Id, Least);
         return;
     }
+    // Where there is room for the two of them, the way you look first; they a step off, facing you, or their back to you.
+    const FVector At = You->GetActorLocation(); FVector Way = You->GetActorForwardVector(); float Most = -1.f;
+    for (int32 I = 0; I < 8 && Most < 330.f; ++I)
+    {
+        const FVector Try = You->GetActorForwardVector().RotateAngleAxis(I * 45.f, FVector::UpVector); FHitResult Hit;
+        FCollisionQueryParams Not(SCENE_QUERY_STAT(KerbsideMoves), false, You); Not.AddIgnoredActor(Them);
+        const float Room = GetWorld()->SweepSingleByObjectType(Hit, At, At + Try * 340.0, FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(30.f), Not) ? static_cast<float>(Hit.Distance) : 340.f;
+        if (Room > Most) { Most = Room; Way = Try; }
+    }
+    You->FaceNow(static_cast<float>(Way.Rotation().Yaw));
+    Them->SetActorLocationAndRotation(At + Way * 130.0, FRotator(0.f, static_cast<float>(Way.Rotation().Yaw) + (End == TEXT("behind") ? 0.f : 180.f), 0.f), false, nullptr, ETeleportType::TeleportPhysics);
     static const TMap<FString, EKerbsideEnd> Ends = { { TEXT("hit"), EKerbsideEnd::Hit }, { TEXT("hard"), EKerbsideEnd::Hard }, { TEXT("fall"), EKerbsideEnd::Fall }, { TEXT("behind"), EKerbsideEnd::Behind }, { TEXT("block"), EKerbsideEnd::Block }, { TEXT("dodge"), EKerbsideEnd::Dodge } };
     const EKerbsideEnd* As = Ends.Find(End);
     bAsked = true; AskedEnd = As ? *As : EKerbsideEnd::Hit; AskedMove = Only;
-    const bool bYours = What != TEXT("they"), bDone = bYours ? Fight(You, Them, true, false, false) : Fight(Them, You, false, false, false);
+    const bool bDone = What == TEXT("they") ? Fight(Them, You, false, false, false) : Fight(You, Them, true, false, false);
     bAsked = false;
-    if (!bDone) UE_LOG(LogTemp, Warning, TEXT("Kerbside show %s %s: nothing fits how you stand, %.0f cm apart"), *What, *End, Least);
+    if (!bDone) { UE_LOG(LogTemp, Warning, TEXT("Kerbside show %s %s: nothing fits"), *What, *End); return; }
+    // ("real": the city is told of it, and does about it what it does. The others it never hears of.)
+    if (What != TEXT("real")) Bouts.Last().bTold = true;
+    StandAt = Bouts.Last().Lands; StandFor = Stands;
+    UE_LOG(LogTemp, Display, TEXT("Kerbside show %s %s: %s from %.0f cm, room %.0f cm, stands %.1f s as it lands"), *What, *End, *Id, Least, Most, Stands);
 }
 
-static FAutoConsoleCommandWithWorldAndArgs ShowBlow(TEXT("Kerbside.Blow"), TEXT("Kerbside.Blow <you|they|down> [hit|hard|fall|behind|block|dodge] [move]: for pictures, a blow that ends so, or a take-down by whoever is nearest"),
+static FAutoConsoleCommandWithWorldAndArgs ShowBlow(TEXT("Kerbside.Blow"), TEXT("Kerbside.Blow <you|they|real|down> [hit|hard|fall|behind|block|dodge] [move or -] [s]: for pictures, a blow that ends so, stood still so long as it lands; real: the city is told; down: a take-down. With whoever is nearest, brought here"),
     FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
     {
-        if (UKerbsideMoves* Moves = UKerbsideMoves::In(World); Moves && Args.Num()) Moves->ShowOff(Args[0].ToLower(), Args.Num() > 1 ? Args[1].ToLower() : TEXT("hit"), Args.Num() > 2 ? FName(*Args[2]) : NAME_None);
+        if (UKerbsideMoves* Moves = UKerbsideMoves::In(World); Moves && Args.Num())
+            Moves->ShowOff(Args[0].ToLower(), Args.Num() > 1 ? Args[1].ToLower() : TEXT("hit"), Args.Num() > 2 && Args[2] != TEXT("-") ? FName(*Args[2]) : NAME_None, Args.Num() > 3 ? FCString::Atof(*Args[3]) : 0.f);
     }));
 #endif

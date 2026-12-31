@@ -1014,7 +1014,8 @@ void AKerbsideLiveCity::Draw(double Now)
         if (FVector2D LedAt; Moves && Moves->Leads(P.Key, A.Act, A.Lift, LedAt, S.Yaw))
         {
             float Z = 0.f;
-            if (FindGround(GetWorld(), FVector(LedAt, S.At.Z + 60.0), 160.f, Z)) S.At.Z = Z;
+            // (It is always by you, whatever height the city has them at.)
+            if (FindGround(GetWorld(), FVector(LedAt, Me.Z - 28.0), 160.f, Z) || FindGround(GetWorld(), FVector(LedAt, S.At.Z + 60.0), 160.f, Z)) S.At.Z = Z;
             S.At.X = LedAt.X; S.At.Y = LedAt.Y; S.bMoving = false; S.Speed = 0.f;
             A.Drawn = S; A.bDrawn = true;
             Npc->SetActorLocationAndRotation(S.At + FVector(0.f, 0.f, Npc->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()), FRotator(0.f, S.Yaw, 0.f));

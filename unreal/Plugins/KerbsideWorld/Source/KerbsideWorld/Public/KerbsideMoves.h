@@ -161,7 +161,7 @@ public:
     bool IsScene() const { return Scene.Step > 0; }
 #if !UE_BUILD_SHIPPING
     /** For pictures: a blow of yours, or of whoever is nearest ("they"), that ends as said; or a take-down by them ("down"). */
-    void ShowOff(const FString& What, const FString& End, FName Only);
+    void ShowOff(const FString& What, const FString& End, FName Only, float Stands);
 #endif
 
     // ---- pure, for the tests ------------------------------------------------------------------------------
@@ -258,6 +258,10 @@ private:
     double PressedAt = -10.0;
     bool bPressedTool = false;
     FRandomStream Dice{ 71 };
+    /** The moves' own time: the world's, less what they were stood still for a picture. */
+    double Clock() const;
+    double Stood = 0.0, StandAt = 0.0;
+    float StandFor = 0.f;
     bool bSaid = false, bAsked = false;
     /** What a picture asks for (ShowOff). */
     EKerbsideEnd AskedEnd = EKerbsideEnd::Hit;
