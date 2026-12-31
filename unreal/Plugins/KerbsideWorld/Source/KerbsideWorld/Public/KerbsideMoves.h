@@ -103,6 +103,11 @@ private:
     static constexpr int32 Stride = 7 * 4 + Joints * 4 * 2;
 };
 
+/** What a hand or a foot is to meet just now, in the body's own space (m). */
+struct FKerbsideTouch { int32 Limb = INDEX_NONE; FVector Tip = FVector::ZeroVector, Want = FVector::ZeroVector, WantOther = FVector::ZeroVector; float Share = 0.f, MostM = .3f; bool bBoth = false;
+    /** For one that is held on to (FKerbsideWear::Hold): how the hand or the foot is turned there. */
+    FQuat Turn = FQuat::Identity; };
+
 /** A body made ready to wear any of them: its bones stood in the captures' T-pose once (docs/city/hoops/wear.mjs, in Unreal's axes). */
 class KERBSIDEWORLD_API FKerbsideWear
 {
@@ -120,6 +125,11 @@ public:
     bool Stood(const class USkeletalMeshComponent* Body, FKerbsidePose& Out) const;
     /** The joint before the hand or the foot bent, and the one before that turned, for the tip of ``Limb`` to be at ``Want``. */
     void Reach(const FKerbsideMoves& Book, FKerbsideTurns& Pose, int32 Limb, const FVector& Tip, const FVector& Want, float Share, float MostM = .3f) const;
+    /** Hands and feet that hold on to something, each by Reach: the back bowed forward first as far as the arms need to get there, and
+     *  the toes let down where a leg is too short. Returns how far it is bowed (radians). */
+    float Hold(const FKerbsideMoves& Book, FKerbsideTurns& Pose, TConstArrayView<FKerbsideTouch> Held) const;
+    /** A place in the body's component (cm) as the moves have it (m: left, up, ahead). */
+    FVector FromBody(const FVector& Component) const;
     float Leg = .86f, Ankle = .08f, Tall = 1.75f;
     int32 HipsBone = INDEX_NONE;
     FVector Offsets[22];
@@ -130,8 +140,6 @@ private:
     float Face = 0.f;
 };
 
-/** What a hand or a foot is to meet just now, in the body's own space (m). */
-struct FKerbsideTouch { int32 Limb = INDEX_NONE; FVector Tip = FVector::ZeroVector, Want = FVector::ZeroVector, WantOther = FVector::ZeroVector; float Share = 0.f, MostM = .3f; bool bBoth = false; };
 
 /** How two people stand, for choosing a blow by. */
 struct FKerbsideStand

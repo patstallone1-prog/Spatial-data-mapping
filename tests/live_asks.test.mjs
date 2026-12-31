@@ -90,6 +90,16 @@ test("somebody in the street: you choose what to say, and it is said", async () 
   await P.act({ act: "choose", id: c.asked().options[0].id }); assert.equal(P.bar.talkingTo, e.id);
   c.to(e.x + 900, e.z); assert.equal((await P.act({ act: "ask_person" })).ok, false, "nobody to ask");
 });
+test("one who is walking stops while you choose what to say, and goes on when you leave it", async () => {
+  const c = await city(), P = c.play, walks = (q) => q.person && q.moving && !q.down && !q.extra && !q.indoors && !q.ride && (q.person.age ?? 30) > 18; let e = null;
+  for (let i = 0; i < 60 && !e; i += 1) { await c.step(3); e = P.people.find(walks); if (!e) c.to(c.live.player.x + 15, c.live.player.z); }
+  assert.ok(e, "somebody walks"); const id = e.id, now = () => P.people.find((q) => q.id === id), far = (q, o) => Math.hypot(q.x - o.x, q.z - o.z);
+  c.to(e.x + 1.2, e.z); await P.act({ act: "ask_person", id }); assert.equal(c.asked()?.id, "person", c.notes.join("; "));
+  const at = { x: now().x, z: now().z }; await c.step(60);
+  assert.ok(now(), "still there"); assert.ok(far(now(), at) < .5, `stood still: ${far(now(), at).toFixed(1)} m on`); assert.equal(c.asked()?.id, "person", "and the question with them");
+  await P.act({ act: "choose", id: "leave" }); assert.equal(P.talking, null, "let go"); await P.act({ act: "ask_person", id }); assert.equal(c.asked()?.id, "person");
+  await P.act({ act: "choose", id: c.asked().options[0].id }); assert.equal(P.bar.talkingTo, id, "near enough to be heard");
+});
 test("ask for a job at the counter: the real work there, and you are on the shift", async () => {
   const c = await city(), D = DINER.door, P = c.play; c.to(D.x + D.nx, D.z + D.nz); await P.act({ act: "shop_in", ...DINER }); const k = P.shopping.counters.get(DINER.id); c.to(k.x - D.nx * 1.4, k.z - D.nz * 1.4); await c.step(60);
   const o = (await c.every()).find((q) => q.id === "job"); assert.ok(!o.off, o.off); assert.match(o.sub, /, .+ an hour$/);

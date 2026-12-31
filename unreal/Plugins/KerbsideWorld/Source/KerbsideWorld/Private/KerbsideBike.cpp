@@ -17,7 +17,11 @@
 namespace
 {
     //: The page's bicycle (BIKE, docs/133), ahead, right, up (cm): its saddle, its grips, its crank and how long that is.
-    const FVector Saddle(-17.8, 0.0, 88.0), Grip(23.6, 37.3, 101.6), Crank(-18.2, 14.0, 32.7);
+    //: (The grips in the middle of their rubber, three fingers in from their ends.)
+    const FVector Saddle(-17.8, 0.0, 88.0), Grip(24.3, 33.5, 101.2), Crank(-18.2, 14.0, 32.7);
+    //: Half as thick as a grip and a pedal are.
+    constexpr float GripHalf = 1.7f, PedalHalf = .9f;
+    const FName Seat(TEXT("SitStill"));
     constexpr float CrankCm = 16.3f, NearCm = 190.f, MountS = .55f, CrankRadius = 60.f;
 
     AKerbsideLiveCity* CityOf(const UWorld* World)
@@ -140,7 +144,7 @@ void UKerbsideBike::Ride(const FString& Id)
         Part->RegisterComponent();
         Parts.Add(Part);
     }
-    Yaw = Found.Yaw; Speed = Steer = Lean = Pitch = Rolled = Pedalled = For = 0.f;
+    Yaw = Found.Yaw; Speed = Steer = Lean = Pitch = Rolled = Pedalled = For = 0.f; Foot = 1.f;
     bTold = bWantsOff = false;
     Frame->SetActorLocationAndRotation(Found.At, FRotator(0.f, Yaw, 0.f));
     On = Id; Had.Add(Id); Rider = Who;
@@ -160,6 +164,7 @@ void UKerbsideBike::GetOff(bool bTell)
 {
     AKerbsideWalker* Who = Rider.Get();
     AKerbsideLiveCity* City = CityOf(GetWorld());
+    LetGo(Who);
     if (Who && Who->IsCarried() && Frame)
     {
         // Beside it: on its left, where one gets off, else wherever there is room.
@@ -190,11 +195,65 @@ void UKerbsideBike::GetOff(bool bTell)
     On.Reset(); Rider.Reset(); Speed = 0.f;
 }
 
+FVector UKerbsideBike::HipsOver(float Stood) { return Saddle + FMath::Lerp(FVector(0.0, 0.0, 9.0), FVector(9.0, -5.0, 4.0), static_cast<double>(Stood)); }
+
+void UKerbsideBike::HoldsOf(const FKerbsideWear& Wear, float Turned, float Stood, float Share, TFunctionRef<FVector(const FVector&)> ToBody, TArray<FKerbsideTouch, TInlineAllocator<4>>& Out)
+{
+    using M = FKerbsideMoves;
+    Out.Reset();
+    // (The moves' axes: left, up, ahead, in metres.)
+    const FQuat Down(FVector(1, 0, 0), .3f);
+    for (int32 S = 0; S < 2; ++S)
+    {
+        const bool bRight = S == 1; const double Side = bRight ? 1.0 : -1.0;
+        FKerbsideTouch& Hand = Out.AddDefaulted_GetRef();
+        // The palm, where the bar lies in it, on top of the grip; the fingers ahead over it and a little down.
+        Hand.Limb = bRight ? M::RightHand : M::LeftHand; Hand.Tip = FVector(-.078 * Side, -.016, 0.0); Hand.Share = Share;
+        Hand.Want = ToBody(FVector(Grip.X - .4, Grip.Y * Side, Grip.Z + GripHalf));
+        Hand.Turn = Down * FQuat(FVector(0, 1, 0), static_cast<float>(UE_HALF_PI * Side));
+        FKerbsideTouch& Ball = Out.AddDefaulted_GetRef();
+        // The ball of the foot on the pedal, by where these toes begin and how high this ankle is.
+        Ball.Limb = bRight ? M::RightFoot : M::LeftFoot; Ball.Share = Share;
+        Ball.Tip = FVector(0.0, -Wear.Ankle, Wear.Offsets[Ball.Limb + 1].Z - .01);
+        const FVector Pedal = PedalAt(bRight, Turned) + FVector(0.0, 0.0, PedalHalf);
+        Ball.Want = ToBody(bRight ? Pedal : FMath::Lerp(Pedal, FVector(4.0, -27.0, 0.0), static_cast<double>(Stood)));
+    }
+}
+
+void UKerbsideBike::LetGo(AKerbsideWalker* Who)
+{
+    UKerbsideGaitAnim* Gait = Who ? Cast<UKerbsideGaitAnim>(Who->GetMesh()->GetAnimInstance()) : nullptr;
+    // (It fades from there, the hands where they were. Not where somebody else has the body by now: a blow, an officer.)
+    if (Gait && Gait->Move && Gait->Move->Id == Seat) Gait->bLed = false;
+}
+
 void UKerbsideBike::Pose(AKerbsideWalker* Who, float Dt)
 {
     USkeletalMeshComponent* Body = Who->GetMesh();
     UKerbsideGaitAnim* Gait = Body ? Cast<UKerbsideGaitAnim>(Body->GetAnimInstance()) : nullptr;
     if (!Gait) return;
+    const float K = FMath::SmoothStep(0.f, 1.f, For / MountS);
+    Foot = FMath::FInterpTo(Foot, FMath::Abs(Speed) < 25.f ? 1.f : 0.f, Dt, 7.f);
+    const FKerbsideMoves* Book = Gait->CanWear() ? FKerbsideMoves::Get() : nullptr;
+    if (const FKerbsideMove* Sits = Book ? Book->Find(Seat) : nullptr)
+    {
+        // A captured seat, and from there every limb brought to this bicycle the way a fist is brought to a chin (FKerbsideWear::Reach).
+        // (The arms were too short for the seat as it was: the hands hung a hand's breadth over and behind the grips.)
+        const FTransform Bike = Frame->GetActorTransform(), Was = Who->GetActorTransform();
+        const float T = FMath::Fmod(For, FMath::Max(.1f, Sits->Seconds));
+        if (Gait->Move != Sits) { Gait->Once(NAME_None); Gait->MixFor = .35f; }
+        Gait->bLed = true; Gait->Limbs.Clear();
+        Gait->SetMove(Sits, T, FMath::Max(K, Gait->MoveShare));
+        FKerbsideTurns Sat_; Book->Sample(*Sits, T, Sat_);
+        const FTransform Mesh = Body->GetRelativeTransform();
+        const FVector Hip = Mesh.TransformPosition(Gait->Wear->HipsAt(*Book, Sat_)) * Was.GetScale3D();
+        const FVector Over = Bike.TransformPosition(HipsOver(Foot)) - FRotator(0.f, Yaw, 0.f).RotateVector(Hip);
+        const float Tall = Who->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+        Who->CarryTo(FMath::Lerp(From, Over, static_cast<double>(K)) - FVector(0.0, 0.0, Tall + 2.0), FMath::Lerp(Yaw + FMath::FindDeltaAngleDegrees(Yaw, static_cast<float>(Was.Rotator().Yaw)), Yaw, K), Speed);
+        const FTransform Now = Body->GetComponentTransform();
+        HoldsOf(*Gait->Wear, Pedalled, Foot, K, [&](const FVector& P) { return Gait->Wear->FromBody(Now.InverseTransformPosition(Bike.TransformPosition(P))); }, Gait->Holds);
+        return;
+    }
     static const FName Rides[] = { TEXT("Cycle"), TEXT("Drive"), TEXT("Sit") };
     if (Gait->DoingName.IsNone()) for (const FName& R : Rides) if (Gait->Has(R)) { Who->HoldAct(R); break; }
     const FTransform Is = Frame->GetActorTransform();
@@ -203,7 +262,6 @@ void UKerbsideBike::Pose(AKerbsideWalker* Who, float Dt)
     const FTransform Was = Who->GetActorTransform();
     const FVector Hips = Bones.Hips.IsNone() ? FVector(0.0, 0.0, -40.0) : Was.InverseTransformPosition(Body->GetBoneLocation(Bones.Hips));
     const FVector Sat = Is.TransformPosition(Saddle + FVector(0.0, 0.0, 9.0)) - FRotator(0.f, Yaw, 0.f).RotateVector(Hips * Was.GetScale3D());
-    const float K = FMath::SmoothStep(0.f, 1.f, For / MountS);
     const float Half = Who->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
     Who->CarryTo(FMath::Lerp(From, Sat, static_cast<double>(K)) - FVector(0.0, 0.0, Half + 2.0), FMath::Lerp(Yaw + FMath::FindDeltaAngleDegrees(Yaw, static_cast<float>(Was.Rotator().Yaw)), Yaw, K), Speed);
     Gait->Limbs.Clear();
@@ -214,16 +272,26 @@ void UKerbsideBike::Pose(AKerbsideWalker* Who, float Dt)
         const bool bRight = S == 1; const double Side = bRight ? 1.0 : -1.0;
         Gait->Limbs.Want(Body, bRight ? FKerbsideLimbs::RightHand : FKerbsideLimbs::LeftHand, Is.TransformPosition(FVector(Grip.X - 5.0, Grip.Y * Side, Grip.Z + 5.0)), K);
         const bool bDown = !bRight && FMath::Abs(Speed) < 25.f;
-        const FVector Foot = bDown ? FVector(-6.0, -30.0, 9.0) : PedalAt(bRight, Pedalled) + FVector(-7.0, 0.0, 9.0);
-        Gait->Limbs.Want(Body, bRight ? FKerbsideLimbs::RightFoot : FKerbsideLimbs::LeftFoot, Is.TransformPosition(Foot), K);
+        const FVector Sole = bDown ? FVector(-6.0, -30.0, 9.0) : PedalAt(bRight, Pedalled) + FVector(-7.0, 0.0, 9.0);
+        Gait->Limbs.Want(Body, bRight ? FKerbsideLimbs::RightFoot : FKerbsideLimbs::LeftFoot, Is.TransformPosition(Sole), K);
     }
 }
 
-void UKerbsideBike::Tick(float DeltaTime)
+void UKerbsideBike::Initialize(FSubsystemCollectionBase& Collection)
 {
-    Super::Tick(DeltaTime);
+    Super::Initialize(Collection);
+    Each = FWorldDelegates::OnWorldPreActorTick.AddWeakLambda(this, [this](UWorld* W, ELevelTick, float Dt) { if (W == GetWorld() && W->IsGameWorld() && !W->IsPaused()) Step(Dt); });
+}
+
+void UKerbsideBike::Deinitialize()
+{
+    FWorldDelegates::OnWorldPreActorTick.Remove(Each);
+    Super::Deinitialize();
+}
+
+void UKerbsideBike::Step(float DeltaTime)
+{
     const UWorld* World = GetWorld();
-    if (!World->IsGameWorld()) return;
     if (Left)
     {
         LeftFor += DeltaTime;

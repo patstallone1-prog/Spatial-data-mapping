@@ -124,7 +124,7 @@ bool UKerbsideGaitAnim::CanWear()
 
 void UKerbsideGaitAnim::SetMove(const FKerbsideMove* To, float Time, float Share)
 {
-    if (To && To != Move) { ++MoveNumber; Touch = FKerbsideTouch(); }
+    if (To && To != Move) { ++MoveNumber; Touch = FKerbsideTouch(); Holds.Reset(); }
     Move = To; MoveTime = Time; MoveShare = Share;
 }
 
@@ -136,7 +136,7 @@ void UKerbsideGaitAnim::HoldMove(float DeltaSeconds)
     if (bOn && Move != Held) { SetMove(Held, 0.f, MoveShare); MixFor = .2f; }
     else if (Move) MoveTime += DeltaSeconds * (Move == Held ? ActRate : 1.f);
     MoveShare = FMath::FInterpConstantTo(MoveShare, bOn && (Held->bLoop || Held->bHold || MoveTime < Held->Seconds - .2f) ? 1.f : 0.f, DeltaSeconds, 5.f);
-    if (!bOn && MoveShare <= 0.f) Move = nullptr;
+    if (!bOn && MoveShare <= 0.f) { Move = nullptr; Holds.Reset(); }
 }
 
 FKerbsideGaitWeights UKerbsideGaitAnim::WeightsFor(float SpeedCm)
@@ -171,7 +171,7 @@ void FKerbsideGaitProxy::PreUpdate(UAnimInstance* Instance, float DeltaSeconds)
             if (const FKerbsideMoves* Book = FKerbsideMoves::Get()) { FKerbsideTurns First; Book->Sample(*Gait->Move, Gait->MoveTime, First); Was.Hips.X = First.Hips.X; Was.Hips.Z = First.Hips.Z; }
         Gait->MoveTurned = 0.f; Gait->bMoveJoined = false;
     }
-    Wear = Gait->Wear; Move = Gait->Move; MoveTime = Gait->MoveTime; MoveShare = Gait->Wear.IsValid() && Gait->Move ? Gait->MoveShare : 0.f; Touch = Gait->Touch;
+    Wear = Gait->Wear; Move = Gait->Move; MoveTime = Gait->MoveTime; MoveShare = Gait->Wear.IsValid() && Gait->Move ? Gait->MoveShare : 0.f; Touch = Gait->Touch; Holds = Gait->Holds;
     if (Walk != Gait->Clips.Walk) { IdleTime = Gait->Start; Stride = FMath::Frac(Gait->Start); }
     Idle = Gait->Clips.Idle ? Gait->Clips.Idle.Get() : Gait->Clips.Walk.Get();
     Walk = Gait->Clips.Walk;
@@ -227,7 +227,7 @@ void FKerbsideGaitProxy::WearMove(FPoseContext& Output)
     const FKerbsideMoves* Book = MoveShare > .001f && Move && Wear.IsValid() ? FKerbsideMoves::Get() : nullptr;
     if (!Book) return;
     static const FName Blow(TEXT("blow")), Guard(TEXT("guard")), Block(TEXT("block")), Dodge(TEXT("dodge"));
-    const float Closed = Move->Group == Blow || Move->Group == Guard || Move->Group == Dodge ? (Move->bBoth ? .1f : .95f) : Move->Group == Block ? .8f : .3f;
+    const float Closed = Move->Group == Blow || Move->Group == Guard || Move->Group == Dodge ? (Move->bBoth ? .1f : .95f) : Move->Group == Block ? .8f : Holds.Num() ? .85f : .3f;
     Curl = Mix < 1.f ? FMath::Lerp(Curl, Closed, Mix) : Closed;
     Book->Sample(*Move, MoveTime, Pose);
     if (Mix < 1.f) Pose = FKerbsideTurns::Mixed(Was, Pose, FMath::SmoothStep(0.f, 1.f, Mix));
@@ -239,6 +239,7 @@ void FKerbsideGaitProxy::WearMove(FPoseContext& Output)
         // (The other hand of a push, on what is in front of it.)
         if (Touch.bBoth) Wear->Reach(*Book, Shown_, Touch.Limb == FKerbsideMoves::RightHand ? FKerbsideMoves::LeftHand : FKerbsideMoves::RightHand, FVector(-Touch.Tip.X, Touch.Tip.Y, Touch.Tip.Z), Touch.WantOther, Touch.Share, Touch.MostM);
     }
+    if (Holds.Num()) Wear->Hold(*Book, Shown_, Holds);
     // Down the bones: of each turn, the part its parent has not done.
     FPoseContext Other(Output);
     Other.Pose = Output.Pose;

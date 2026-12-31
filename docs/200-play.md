@@ -52,6 +52,8 @@ at that moment, `Kerbside.Turn` turns the walker round.
 At the bottom in the middle, beside the corner map, as wide as their longest line and no wider. Nothing is darkened. You look
 and walk as always; 8 m from where they came up they go away by themselves (`LOOSE_M`, `server/live/choices.mjs`). Number keys,
 or the arrows and Enter, or the wheel and a click; a click with nothing lit frees the mouse pointer.
+- Somebody you click on stops at once and stands till you have chosen, gone, or said "Never mind". Before, they stopped only
+  once something was said: one who was walking was out of hearing by then.
 
 ## Doors of houses
 
@@ -67,6 +69,13 @@ its door is shut. The Unreal game's city has one player only today, so this show
   with witnesses as for any other. Nothing rings: a bicycle has no alarm.
 - W and S pedal and brake, A and D steer, Enter gets off. It stays where you leave it, and is yours to get on again. At most
   8 m a second on the road, 5 on a pavement. A captured seat, with the hands on the grips and the feet on the pedals.
+- The rider sits in a captured seat (`SitStill`), hips on the saddle. From there `FKerbsideWear::Hold` brings each palm to its
+  grip and each ball of the foot to its pedal by the fight's own `Reach`, bows the back just as far as the arms need (41 to 49
+  degrees for people of 1.66 to 1.89 m) and lets the toes down where a leg is too short. At a stand the left foot is on the
+  street. Hips, hands, feet and pedals are set before anyone's own tick, so they are of one moment. Before, wrists were sent
+  to the grips, with arms too short to get there: the hands hung 15 cm above and behind.
+- `Kerbside.Rider` measures it on five of the city's bodies (`KerbsideTestBodies.inl`), once round with the crank. The bars are
+  one piece with the frame in the model; only the front wheel turns.
 
 ## The count
 

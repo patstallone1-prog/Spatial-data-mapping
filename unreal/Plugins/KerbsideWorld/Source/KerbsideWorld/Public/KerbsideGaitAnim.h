@@ -66,6 +66,7 @@ private:
     const FKerbsideMove* Move = nullptr;
     FKerbsideTurns Pose, Was;
     FKerbsideTouch Touch;
+    TArray<FKerbsideTouch, TInlineAllocator<4>> Holds;
     float MoveTime = 0.f, MoveShare = 0.f, Mix = 1.f, MixFor = .16f, Curl = .3f;
     int32 MoveNumber = 0;
     bool bPosed = false;
@@ -132,6 +133,8 @@ public:
     bool bMoveJoined = false;
     int32 MoveNumber = 0;
     FKerbsideTouch Touch;
+    /** What the hands and feet hold on to for as long as it is so (a bicycle's grips and pedals): FKerbsideWear::Hold. */
+    TArray<FKerbsideTouch, TInlineAllocator<4>> Holds;
     TSharedPtr<const FKerbsideWear, ESPMode::ThreadSafe> Wear;
     const USkeletalMesh* WornBy = nullptr;
     /** The body made ready for the library, once; false for one that cannot wear it. */
