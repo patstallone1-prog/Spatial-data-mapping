@@ -343,3 +343,46 @@ def test_a_kerb_is_the_walks_pour_and_only_a_walk_has_squares(monkeypatch):
     canvas = [(c / 255) ** 2.2 for c in (100, 103, 96)]
     pour = [(0.665 * c) ** 2.2 * 0.74 * 0.93 for c in (1.075, 0.995, 0.85)]   # SQUARES_HLSL's upright faces
     assert [round(c * g, 2) for c, g in zip(canvas, ground.POUR_GAIN, strict=True)] == pytest.approx([round(p, 2) for p in pour], abs=0.02)
+
+
+def test_a_street_wire_is_a_line_in_every_frame_and_not_a_row_of_dots(tmp_path):
+    # (The shader's own text on the processor, beside the solid tube it was. docs/209.)
+    import shutil
+
+    import pytest
+    if not shutil.which("clang++"):
+        pytest.skip("no C++ compiler here")
+    import wire_paper
+    got = wire_paper.run(tmp_path)
+    assert got["was"]["over"][1] > 0.3 and got["was"]["street"][0] > 0.1      # solid: half of the wire over the street is not there
+    assert got["now"]["over"][1] == got["now"]["street"][1] == 0
+    assert got["now"]["over"][0] < 0.05 and got["now"]["street"][0] < 0.02
+    assert abs(got["now"]["ink"].mean() / got["was"]["ink"].mean() - 1) < 0.03   # as faint as it is thin: no fatter, no paler
+    assert got["motion"][0] < 0.02 and got["motion"][1] < 0.3                    # it moves as its wire does
+
+
+def test_wires_get_their_material_from_an_import_and_from_the_refresh(tmp_path):
+    import overhead_wire as o
+    for name in ("furniture:trolley_wire", "furniture_overhead_wire_-10_4", "furniture:overhead_wire"):
+        assert o.OVERHEAD.match(name), name
+    for name in ("furniture:trolley_pole", "fence:chainlink", "furniture:wire"):
+        assert not o.OVERHEAD.match(name), name
+    surfaces, refresh = ((ROOT / f"tools/unreal/{n}.py").read_text() for n in ("surfaces_setup", "refresh_looks"))
+    assert "master = self.overhead if over else" in surfaces and 'overhead_wire.dress(component.get_editor_property("static_mesh"))' in surfaces
+    assert "return overhead_wire.refresh()" in refresh and '"overhead_wire.py"' in (ROOT / "tools/unreal/package_plugin.py").read_text()
+    # The furthest a corner is moved is what the bounds are let out by, and the wire is gone before it would need more.
+    assert f"{o.WIDEST})" in o.CORNER_HLSL and f"({o.WIDEST} * 0.5 - {o.HALF}) / {o.REACH}" in o.SHARE_HLSL and o.REACH > 0.5 ** 0.5
+    # The way back: the oldest copy is kept, and nothing is put back from a folder that is not whole.
+    import pytest
+    content, folder = tmp_path / "Content", tmp_path / "kept"
+    (content / "Tiles").mkdir(parents=True)
+    wire = content / "Tiles/wire.uasset"
+    wire.write_bytes(b"as it was")
+    assert o.keep([wire], content, folder) == 1
+    wire.write_bytes(b"new")
+    assert o.keep([wire], content, folder) == 0 and o.back(folder, content) == 1 and wire.read_bytes() == b"as it was"
+    wire.write_bytes(b"new")
+    (folder / "Tiles/wire.uasset").write_bytes(b"broken")
+    with pytest.raises(RuntimeError):
+        o.back(folder, content)
+    assert wire.read_bytes() == b"new"

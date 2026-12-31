@@ -11,7 +11,7 @@ In the editor, headless, with KERBSIDE_REFRESH one of:
     looks   the instances named in KERBSIDE_LOOKS (a JSON list), else every one of the old masters'
     flags   the masters marked for instanced meshes (a refresh made before this was in surfaces_setup.py)
     wire    the chain link's looks given its own material (surfaces_setup.py WIRE), known by the pictures its tiles' materials hold
-    overhead  the wires over the street off Nanite, which thins them out (docs/209)
+    overhead  the wires over the street off Nanite and never thinner than a pixel, with the check (overhead_wire.py, docs/209); KERBSIDE_KEEP: where each file goes as it was
     wirelook  only that material, made again where its shader has changed (WIRE_HLSL), and the fences that wear it off Nanite
     lifts   the ground of KERBSIDE_LEVEL at the heights ground_setup.py LIFTS_CM has now (what lies under the walks down again)
     sward   the grass's look (docs/grass-strands.mjs GRASS_LOOK, through grass_shape.json) in the material already made,
@@ -194,20 +194,9 @@ def wirelook() -> dict:
 
 
 def overhead() -> dict:
-    """The wires over the street off Nanite, which thins them out past a few metres (ground_setup.OVERHEAD, docs/209)."""
-    import ground_setup
-    lib, done = unreal.EditorAssetLibrary, {"wires": 0, "taken_off_nanite": 0}
-    for a in unreal.AssetRegistryHelpers.get_asset_registry().get_assets_by_path("/Game/KerbsideRuntime/Tiles", recursive=True):
-        if "/StaticMeshes/" not in str(a.package_name) or not ground_setup.OVERHEAD.match(str(a.asset_name)):
-            continue
-        mesh = a.get_asset()
-        done["wires"] += 1
-        if not mesh.get_editor_property("nanite_settings").get_editor_property("enabled"):
-            continue
-        if not unreal.KerbsideWorldLibrary.configure_surface_nanite(mesh, False, 0, False, False) or not lib.save_loaded_asset(mesh, only_if_is_dirty=False):
-            raise RuntimeError(f"{a.package_name} was not taken off Nanite")
-        done["taken_off_nanite"] += 1
-    return done
+    """The wires over the street off Nanite, in their own material, and the check of all of them (overhead_wire.py, docs/209)."""
+    import overhead_wire
+    return overhead_wire.refresh()
 
 
 def lifts() -> dict:

@@ -36,6 +36,20 @@ public:
     UFUNCTION(BlueprintCallable, Category="Kerbside|Import")
     static FString MadeOf(const UStaticMesh* Mesh);
 
+    /** A model of the wires over the street (three-sided tubes, ``RadiusCm`` from the middle to a corner) told, in its first uv, which way each
+     *  corner lies from its wire's middle (folded: ``Unfolded``), and its bounds let out for corners up to ``WidestCm`` away: how many triangles,
+     *  -1 where one is no side of such a tube (nothing changed). Not ``bWrite``: only looked at. ``OutOffCm``: how far off the furthest is of what it is told. */
+    UFUNCTION(BlueprintCallable, Category="Kerbside|Import")
+    static int32 WireSpokes(UStaticMesh* Mesh, float RadiusCm, float WidestCm, bool bWrite, float& OutOffCm);
+
+    /** One triangle of such a tube, with the side of it that is out (1 or -1 by its winding): each corner's way from the middle, the middle at the
+     *  end its short edge is at, and its face's way out. False where it is none. A triangle is enough: tubes are cut in two between squares. Pure. */
+    static bool Spokes(const FVector3f (&Corner)[3], float RadiusCm, float Side, FVector3f (&OutWay)[3], FVector3f& OutMiddle, FVector3f& OutFace);
+
+    /** A way (of length 1) as two numbers from 0 to 1, an octahedron laid flat, and back. Pure. */
+    static FVector2f Folded(const FVector3f& Way);
+    static FVector3f Unfolded(const FVector2f& Flat);
+
     /** Whether a point is in such a box. Pure. */
     static bool Holds(const FVector& Middle, const FVector& Half, float Turn, const FVector& Point);
 };

@@ -38,6 +38,7 @@ import re
 from pathlib import Path
 
 import skins
+import overhead_wire
 import surfaces_setup
 
 try:
@@ -629,7 +630,7 @@ FOLIAGE_ARCHETYPES = {"vegetation.tree", "vegetation.foliage", "vegetation.shrub
 
 #: The wires over the street: tubes of 2.6 cm. Nanite simplifies by what is less than a pixel off, and past 12 m (at half
 #: resolution) that is all of a wire: of the city's 60,151 triangles of it its own simplest copies keep 45,201 (docs/209).
-OVERHEAD = re.compile(r"^furniture[:_](overhead|trolley)_wire")
+OVERHEAD = overhead_wire.OVERHEAD
 
 
 def nanite_policy(surface: str, layer: str | None, blocking: bool, archetype_id: str) -> bool | None:

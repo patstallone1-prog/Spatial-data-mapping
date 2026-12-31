@@ -1068,6 +1068,42 @@ bool FKerbsideShopPointing::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideWireSpokes, "Kerbside.World.WireSpokes",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideWireSpokes::RunTest(const FString& Parameters)
+{
+    // A wire between two poles as the export makes it: three sides, each of two triangles, 1.3 cm from the middle to a corner.
+    const FVector3f A(2000.f, -300.f, 640.f), B(2310.f, -180.f, 610.f), Way = (B - A).GetSafeNormal(), Side = (FVector3f::UpVector ^ Way).GetSafeNormal(), Over = Way ^ Side;
+    FVector3f Ring[3];
+    for (int32 K = 0; K < 3; ++K) Ring[K] = Side * FMath::Cos(K * UE_TWO_PI / 3.f) + Over * FMath::Sin(K * UE_TWO_PI / 3.f);
+    float Off = 0.f, Fold = 0.f; int32 Known = 0;
+    for (int32 K = 0; K < 3; ++K) for (int32 Half = 0; Half < 2; ++Half) for (int32 Turned = 0; Turned < 2; ++Turned)
+    {
+        const FVector3f P = Ring[K], Q = Ring[(K + 1) % 3];
+        FVector3f Ends[3] = {A, Half ? A : B, B}, Ways[3] = {P, Q, Half ? Q : P};
+        if (Turned) { Swap(Ends[0], Ends[1]); Swap(Ways[0], Ways[1]); }
+        const FVector3f Corner[3] = {Ends[0] + Ways[0] * 1.3f, Ends[1] + Ways[1] * 1.3f, Ends[2] + Ways[2] * 1.3f};
+        const float Out = (((Corner[1] - Corner[0]) ^ (Corner[2] - Corner[0])) | (P + Q)) > 0.f ? 1.f : -1.f;
+        FVector3f Told[3], Middle, Face;
+        if (!UKerbsideMeshCuts::Spokes(Corner, 1.3f, Out, Told, Middle, Face)) continue;
+        ++Known;
+        for (int32 I = 0; I < 3; ++I)
+        {
+            Off = FMath::Max(Off, (Told[I] - Ways[I]).Size());
+            Fold = FMath::Max(Fold, (UKerbsideMeshCuts::Unfolded(UKerbsideMeshCuts::Folded(Ways[I])) - Ways[I]).Size());
+        }
+        if (!UKerbsideMeshCuts::Spokes(Corner, 1.3f, -Out, Told, Middle, Face)) continue;
+        TestTrue(TEXT("From its wrong side the middle is another place"), FMath::Min(FVector3f::Dist(Middle, A), FVector3f::Dist(Middle, B)) > 1.f);
+    }
+    TestEqual(TEXT("Every half of a side is known by itself, wound either way"), Known, 12);
+    TestTrue(TEXT("Each corner is told its way from the wire's middle"), Off < .01f);
+    TestTrue(TEXT("and it is the same read back from two numbers"), Fold < .001f);
+    const FVector3f Post[3] = {FVector3f(0.f, 0.f, 0.f), FVector3f(12.f, 0.f, 0.f), FVector3f(0.f, 0.f, 600.f)};
+    FVector3f Told[3], Middle, Face;
+    TestFalse(TEXT("A post's side is no wire's"), UKerbsideMeshCuts::Spokes(Post, 1.3f, 1.f, Told, Middle, Face));
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideWornPieces, "Kerbside.World.WornPieces",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FKerbsideWornPieces::RunTest(const FString& Parameters)
