@@ -12,14 +12,21 @@ from dress_bare import FOLDER, WAYS, base, laid, numbered, piece_of, pieces
 
 
 def glb(path: Path, rows) -> Path:
-    j = {"nodes": [], "meshes": [], "accessors": []}
+    j, body = {"nodes": [], "meshes": [], "accessors": [], "bufferViews": []}, b""
     for i, (name, lo, hi, material, faces) in enumerate(rows):
-        j["accessors"] += [{"min": lo, "max": hi, "count": 3}, {"count": 3 * faces}]
+        for kind, count, part in ((5126, 4, struct.pack("<12f", *lo, *hi, *lo, 999, 999, 999)), (5125, 3 * faces, struct.pack("<3I", 0, 1, 2) * faces)):
+            j["bufferViews"].append({"byteOffset": len(body), "byteLength": len(part)})
+            j["accessors"].append({"bufferView": len(j["bufferViews"]) - 1, "componentType": kind, "count": count})
+            body += part
         j["meshes"].append({"primitives": [{"attributes": {"POSITION": 2 * i}, "indices": 2 * i + 1, "material": material}]})
         j["nodes"].append({"name": name, "mesh": i})
     text = json.dumps(j).encode()
-    path.write_bytes(struct.pack("<III", 0x46546C67, 2, 20 + len(text)) + struct.pack("<II", len(text), 0x4E4F534A) + text)
+    path.write_bytes(struct.pack("<III", 0x46546C67, 2, 28 + len(text) + len(body)) + struct.pack("<II", len(text), 0x4E4F534A) + text + struct.pack("<II", len(body), 0x4E4942) + body)
     return path
+
+
+def test_a_point_no_face_uses_does_not_widen_the_box(tmp_path):
+    assert pieces(glb(tmp_path / "a.glb", [("wall", [0, 1, 2], [3, 4, 6], 7, 5)])) == [{"name": "wall", "box": ([0, 1, 2], [3, 4, 6]), "material": 7, "faces": 5}]
 
 
 def test_namesakes_are_told_apart_by_their_boxes(tmp_path):
