@@ -203,12 +203,13 @@ test("a left hander's shot is a right hander's in the mirror, and nothing but a 
 const COURT = { x: 0, z: 0, a: 0, l: 24.35, w: 12.95, s: "basketball" }, STILL = { x: 0, z: 0, aim: 0 };
 const playing = (n, seed, kind = COURT, you = null, on = null) => { const g = new Game(M, makeCourt(kind), { seed, on }); if (you) g.add({ ...YOU, ...you }); for (let i = g.players.length; i < n; i += 1) g.add({ ...profile(`c${seed}:${i}`), x: (g.rng() - 0.5) * 8, z: (g.rng() - 0.5) * 8 }); return g; };
 
-test("fewer than seven play at one basket, and by yourself it is the one you stand by", () => {
+test("fewer than 3 on 3 play at one basket, 3 on 3 and more at both where there are two, and by yourself it is the one you stand by", () => {
   for (const k of [0, 1]) {
     const g = playing(1, 3, COURT, { x: 0, z: 1 }), h = g.court.hoops[k], p = g.me; p.x = p.B.x = h.x - h.dir * 4; p.own(g, 3); let S = null; const up = g.shotUp.bind(g); g.shotUp = (q, s) => { up(q, s); S = s; };
     for (let i = 0; i < 360 && !S; i += 1) g.step(1 / 60, { ...STILL, aim: Math.atan2(h.x - p.x, h.z - p.z), shoot: i > 30 && i < 90 }); assert.equal(S?.h, h, `the shot from beside basket ${k} went at the other one`); assert.ok(S.d < 6, `${S.d}`);
   }
-  for (const n of [2, 4, 5, 6]) { const g = playing(n, n); assert.equal(new Set(g.players.map((p) => g.hoopOf(p))).size, 1, `${n} at one basket`); } assert.equal(new Set(playing(8, 8).players.map((p) => playing(8, 8).full && p.team)).size, 2);
+  const used = (g) => new Set(g.players.map((p) => g.hoopOf(p))).size;
+  for (const n of [2, 3, 4, 5]) assert.equal(used(playing(n, n)), 1, `${n} at one basket`); for (const n of [6, 7, 10]) { assert.equal(used(playing(n, n)), 2, `${n} at both`); assert.equal(used(playing(n, n, HALF)), 1, `${n} where there is one`); }
 });
 
 test("1 on 1 and 2 on 2: a ball you win has to go back behind the line before you can shoot, and the screen says so", () => {
@@ -223,16 +224,16 @@ test("1 on 1 and 2 on 2: a ball you win has to go back behind the line before yo
   }
 });
 
-test("a pass to a team mate behind the line clears it; one's own rebound need not go back; five on a side need not either", () => {
+test("a pass to a team mate behind the line clears it; one's own rebound need not go back; 3 on 3 on a whole court need not either", () => {
   const g = playing(4, 9, COURT, { x: 0, z: 0 }), p = g.me, h = g.hoopOf(p), m = g.mates(p)[0]; m.x = m.B.x = h.x - h.dir * (g.court.arc + 0.8); m.z = m.B.z = 0; g.poss = 1 - p.team; p.x = p.B.x = h.x - h.dir * 2; p.own(g, 3); g.got(p); assert.ok(g.clear); g.clearing(); assert.ok(g.clear, "it is not yet out");
   g.ball.by = m; g.got(m); assert.ok(g.clear, "passed among themselves it is still to be cleared"); g.clearing(); assert.ok(!g.clear, "the mate has it behind the line");
-  g.got(p); g.clearing(); assert.ok(!g.clear, "their own ball again, inside"); const big = playing(10, 6); big.poss = 0; const q = big.players.find((o) => o.team === 1); q.own(big, 3); big.got(q); big.clearing(); assert.ok(!big.clear);
+  g.got(p); g.clearing(); assert.ok(!g.clear, "their own ball again, inside"); for (const n of [6, 10]) { const big = playing(n, 6); big.poss = 0; const q = big.players.find((o) => o.team === 1); q.own(big, 3); big.got(q); big.clearing(); assert.ok(!big.clear && !big.mustClear(q), `${n}`); }
 });
 
-test("two to six by themselves: no shot before the ball was taken back, and it is taken back without dawdling", () => {
+test("two to five by themselves, and six where there is one basket: no shot before the ball was taken back, and it is taken back without dawdling", () => {
   const took = []; let changes = 0, shots = 0;
   for (const n of [2, 3, 4, 5, 6]) for (const seed of [1, 2]) {
-    const g = playing(n, n * 10 + seed); let need = 0, stuck = 0; const got = g.got.bind(g), up = g.shotUp.bind(g); g.got = (p) => { got(p); if (g.clear) { changes += need ? 0 : 1; need ||= g.t; } }; g.shotUp = (p, s) => { up(p, s); shots += 1; assert.ok(!need, `${n}: shot with the ball still to be cleared`); };
+    const g = playing(n, n * 10 + seed, n > 5 ? HALF : COURT); let need = 0, stuck = 0; const got = g.got.bind(g), up = g.shotUp.bind(g); g.got = (p) => { got(p); if (g.clear) { changes += need ? 0 : 1; need ||= g.t; } }; g.shotUp = (p, s) => { up(p, s); shots += 1; assert.ok(!need, `${n}: shot with the ball still to be cleared`); };
     for (let i = 0; i < 60 * 90; i += 1) { g.step(1 / 60); stuck = g.mustClear(g.ball.by) ? stuck + 1 / 60 : 0; assert.ok(stuck < 14, `${n}, seed ${seed}: ${stuck.toFixed(1)} s with it`); if (need && !g.clear) { took.push(g.t - need); need = 0; } }
   }
   took.sort((a, b) => a - b); const say = `${changes} changes, ${shots} shots, cleared in ${took[took.length >> 1]?.toFixed(1)} s, nine in ten in ${took[Math.floor(took.length * 0.9)]?.toFixed(1)}`; assert.ok(took.length > 60 && shots > 60, say); assert.ok(took[took.length >> 1] < 4 && took[Math.floor(took.length * 0.9)] < 9, say); console.log(say);

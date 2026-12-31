@@ -11,7 +11,7 @@ import { Player, Track } from "./player.mjs";
 import { arcLine, barAt, barColour, throwPass, zoneOf } from "./shot.mjs";
 
 const hyp = Math.hypot;
-export const FULL_FROM = 7;                 // (so many playing use both baskets; fewer, one)
+export const FULL_FROM = 6;                 // (3 on 3 and more use both baskets, where there are two; fewer, one)
 export const TO = 11;                       // (ones and twos, to eleven, win by any)
 export function seeded(n) { let s = (Math.imul(n ^ 0x9e3779b9, 2654435761) >>> 0) || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
 
