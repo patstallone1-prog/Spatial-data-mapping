@@ -7,16 +7,18 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
 #include "KerbsideGaitAnim.h"
 #include "KerbsideGlass.h"
+#include "KerbsideMoves.h"
 #include "KerbsidePlay.h"
 #include "KerbsideWork.h"
 #include "KerbsideWorldActors.h"
 
 namespace
 {
-    //: How long each part takes (s): up to it, up a metre of it, a leg over, down a metre of it; and how near its face the body's middle is (cm).
-    constexpr float ReachS = .28f, PerMetreS = .52f, OverS = .62f, DownS = .42f, VaultS = 1.1f, Off = 31.f, FallCm = 981.f;
+    //: How long each part takes (s): up to it, up a metre of it, a leg over, down a metre of it; and how near its face the body's middle is (cm), and with its knees bent.
+    constexpr float ReachS = .28f, KneeOff = 40.f, PerMetreS = .52f, OverS = .62f, DownS = .42f, VaultS = 1.1f, Off = 31.f, FallCm = 981.f;
     //: The capsule looked with: a little less than the walker's own, so that what it stands against does not stop it.
     constexpr float Wide = 21.f, Half = 84.f;
 
@@ -31,6 +33,172 @@ namespace
     //: Down the far side the hands stay on the top as far as they reach; what is left is dropped.
     float HungFeet(const FKerbsideLedge& L) { return FMath::Max(L.Beyond.Z, L.bWire ? L.Beyond.Z : L.Edge.Z - UKerbsideClimb::HangCm); }
     float LowerS(const FKerbsideLedge& L) { return FMath::Max(.3f, static_cast<float>(L.Edge.Z - HungFeet(L)) / 100.f * DownS); }
+
+    // ---- over a thin top, the way it was captured ----------------------------------------------------------
+    // (Seen in the game, 30 December: carried by a way of its own, the feet were lifted over the edge and the body stood up
+    // on four centimetres of board. How the hips go is what makes it a climb: it is the captures' own way now.)
+
+    /** One picture of a captured way, from the edge the hands were on (cm): the body ahead of it, its feet and its hips over it. */
+    struct FClimbWay { float Ahead, Feet, Hips; };
+#include "KerbsideClimbWays.inl"
+    constexpr float WayFps = 30.f;
+    //: A vault is played a little slower than it was run; its hands let go here, its feet meet the ground there; and the pull up is
+    //: this stretch of the high fence's climb, from which the vault's own rise is gone on with.
+    constexpr float VaultRate = .72f, VaultLetGo = 22.f / WayFps, VaultLands = 28.f / WayFps, VaultEnds = 34.f / WayFps, ClimbPullFrom = 12.f / WayFps, ClimbPullTo = 36.f / WayFps, VaultRiseFrom = 10.f / WayFps, StepEnds = 66.f / WayFps;
+
+    template <int32 N> FClimbWay WayAt(const FClimbWay (&W)[N], float Seconds)
+    {
+        const float F = FMath::Clamp(Seconds * WayFps, 0.f, N - 1.f);
+        const int32 I = FMath::Min(static_cast<int32>(F), N - 2);
+        const float K = F - I;
+        return { FMath::Lerp(W[I].Ahead, W[I + 1].Ahead, K), FMath::Lerp(W[I].Feet, W[I + 1].Feet, K), FMath::Lerp(W[I].Hips, W[I + 1].Hips, K) };
+    }
+    //: When the captured body was so far from the edge, on its way to it.
+    template <int32 N> float WhenAt(const FClimbWay (&W)[N], float Ahead)
+    {
+        for (int32 I = 1; I < N; ++I) if (W[I].Ahead >= Ahead) return (I - 1 + (Ahead - W[I - 1].Ahead) / FMath::Max(.01f, W[I].Ahead - W[I - 1].Ahead)) / WayFps;
+        return (N - 1) / WayFps;
+    }
+
+    /** The ledge as the captures have theirs: ahead of its face and over its edge. */
+    struct FThin
+    {
+        const FKerbsideLedge& L;
+        float From, Ground, Far, FarGround;
+        explicit FThin(const FKerbsideLedge& In) : L(In)
+        {
+            const FVector2D Way(-L.Out);
+            From = static_cast<float>((FVector2D(L.Feet) - FVector2D(L.Edge)) | Way); Ground = static_cast<float>(L.Feet.Z - L.Edge.Z);
+            Far = static_cast<float>((FVector2D(L.Beyond) - FVector2D(L.Edge)) | Way); FarGround = static_cast<float>(L.Beyond.Z - L.Edge.Z);
+        }
+        /** ``Side``: how far from their own place along it to the one beyond. */
+        FVector At(float Ahead, float Up, float Side) const
+        {
+            const FVector2D Way(-L.Out), Along(-Way.Y, Way.X), To = FVector2D(L.Edge) + Way * Ahead;
+            const double Aside = FMath::Lerp((FVector2D(L.Feet) - FVector2D(L.Edge)) | Along, (FVector2D(L.Beyond) - FVector2D(L.Edge)) | Along, static_cast<double>(Side));
+            return FVector(To + Along * Aside, L.Edge.Z + Up);
+        }
+        /** Past the edge: over its thickness, and no further than there is room. */
+        float Past(float Ahead) const
+        {
+            const float Over = L.Thick * Ease((Ahead + 12.f) / 24.f);
+            if (Ahead <= 0.f) return Ahead + Over;
+            const float Room = FMath::Max(10.f, Far - L.Thick), Ends = FenceVaultWay[UE_ARRAY_COUNT(FenceVaultWay) - 1].Ahead;
+            return Over + Room * FMath::Min(1.f, (1.f - FMath::Exp(-Ahead / Room)) / (1.f - FMath::Exp(-Ends / Room)));
+        }
+        bool Steps() const { return -Ground <= UKerbsideClimb::StepCm && -FarGround <= UKerbsideClimb::StepCm + 20.f; }
+        bool Vaults() const { return -Ground <= UKerbsideClimb::VaultCm && -FarGround <= UKerbsideClimb::VaultCm + 60.f; }
+    };
+
+    /** The vault from ``Start`` on: the hands on the edge, the hips low over it, the legs drawn over; let go of, and down. What the
+     *  body was off the captured way as this began (``Ahead``, ``Up``) is made up in ``Blend`` seconds. */
+    void OverByVault(const FThin& Thin, float T, float Start, float Ahead, float Up, float Blend, FKerbsideClimbPose& P)
+    {
+        P.Phase = 1; P.Move = TEXT("FenceVault"); P.MoveAt = Start + T * VaultRate;
+        if (P.MoveAt < VaultLetGo)
+        {
+            const FClimbWay W = WayAt(FenceVaultWay, P.MoveAt); const float Still = 1.f - Ease(T / Blend);
+            P.Hands = FMath::Clamp(1.f - (P.MoveAt - .6f) * 9.f, 0.f, 1.f);
+            P.Feet = Thin.At(Thin.Past(W.Ahead + Ahead * Still), W.Feet + Up * Still, Ease((W.Ahead + 40.f) / 80.f));
+            return;
+        }
+        // Off it, and down as things fall; the captured legs come down for the ground as it comes.
+        T -= (VaultLetGo - Start) / VaultRate;
+        const FClimbWay Off_ = WayAt(FenceVaultWay, VaultLetGo);
+        const float Sinks = (WayAt(FenceVaultWay, VaultLetGo).Feet - WayAt(FenceVaultWay, VaultLetGo - .03f).Feet) / .03f * VaultRate, Drop = FMath::Max(1.f, Off_.Feet - Thin.FarGround);
+        const float Falls = (Sinks + FMath::Sqrt(Sinks * Sinks + 2.f * FallCm * Drop)) / FallCm;
+        P.Phase = 3; P.MoveAt = FMath::Lerp(VaultLetGo, VaultLands, FMath::Min(1.f, T / Falls));
+        const bool bHigh = Drop > 90.f;
+        if (T >= Falls && !bHigh) P.MoveAt = VaultLands + (T - Falls);
+        // (A high drop is landed in a move of its own, deep in the knees, from right where it ends.)
+        const float Goes = Thin.Past(WayAt(FenceVaultWay, P.MoveAt).Ahead);
+        P.Feet = Thin.At(bHigh ? FMath::Lerp(Goes, Thin.Far, Ease(T / Falls)) : Goes, T < Falls ? Off_.Feet + Sinks * T - .5f * FallCm * T * T : Thin.FarGround, 1.f);
+        P.bDone = T >= Falls && (bHigh || P.MoveAt >= VaultEnds);
+        if (P.bDone) P.Feet = Thin.L.Beyond;
+    }
+
+    FKerbsideClimbPose OverThin(const FKerbsideLedge& L, float T)
+    {
+        const FThin Thin(L);
+        FKerbsideClimbPose P; P.Yaw = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(-L.Out.Y, -L.Out.X)));
+        if (Thin.Steps())
+        {
+            // A leg over it, then the other, a foot on the ground all the while.
+            const float As = FMath::Clamp(Thin.From, -78.f, -50.f), Start = WhenAt(StepOverWay, As), Ends = StepOverWay[UE_ARRAY_COUNT(StepOverWay) - 1].Ahead;
+            P.Phase = 1; P.Move = TEXT("StepOver"); P.MoveAt = Start + T;
+            const FClimbWay W = WayAt(StepOverWay, P.MoveAt);
+            const float Ahead = W.Ahead + (Thin.From - As) * (1.f - Ease(T / .4f)), K = Ease((Ahead + 10.f) / 20.f);
+            P.Feet = Thin.At(Ahead <= 0.f ? Ahead : Ahead / Ends * Thin.Far, FMath::Lerp(Thin.Ground, Thin.FarGround, K), K);
+            P.bDone = P.MoveAt >= StepEnds;
+            if (P.bDone) P.Feet = L.Beyond;
+            return P;
+        }
+        if (Thin.Vaults())
+        {
+            // (From the crouch before it, however near: begun later, somebody who stood there was in the air at once.)
+            const float As = FMath::Clamp(Thin.From, -125.f, -108.f), Start = WhenAt(FenceVaultWay, As);
+            // (Stood right against it there is no room for the knees: half a step back first, as anybody takes.)
+            constexpr float Room = -62.f, BackS = .24f;
+            if (Thin.From > Room && T < BackS)
+            {
+                P.Phase = 1; P.Move = TEXT("FenceVault"); P.MoveAt = Start - (BackS - T) * .4f;
+                P.Feet = Thin.At(FMath::Lerp(Thin.From, Room, Ease(T / BackS)), Thin.Ground, 0.f);
+                return P;
+            }
+            if (Thin.From > Room) T -= BackS;
+            OverByVault(Thin, T, Start, FMath::Min(Thin.From, Room) - As, Thin.Ground - WayAt(FenceVaultWay, Start).Feet, .38f, P);
+            return P;
+        }
+        // A high one: the hands up on to it, off the ground as far as that takes.
+        const float Hung = L.bWire ? Thin.Ground : FMath::Max(Thin.Ground, -UKerbsideClimb::HangCm);
+        if (T < ReachS)
+        {
+            const float K = Ease(T / ReachS);
+            P.Hands = K; P.Feet = Thin.At(FMath::Lerp(Thin.From, -KneeOff, K), FMath::Lerp(Thin.Ground, Hung, K), 0.f);
+            return P;
+        }
+        T -= ReachS;
+        // Pulled up in the captured rhythm, till the hips are level with the edge.
+        const float Rises = FMath::Max(.75f, L.Rise / 100.f * PerMetreS), Low = WayAt(FenceClimbWay, ClimbPullFrom).Feet, High = WayAt(FenceClimbWay, ClimbPullTo).Feet;
+        if (T < Rises)
+        {
+            const float K = T / Rises;
+            P.Phase = 1; P.Move = TEXT("FenceClimb"); P.MoveAt = FMath::Lerp(ClimbPullFrom, ClimbPullTo, K);
+            P.Hands = 1.f; P.Soles = FMath::Min(1.f, FMath::Min(K, 1.f - K) * 6.f);
+            P.Feet = Thin.At(-KneeOff - 6.f * FMath::Sin(K * UE_PI), FMath::Lerp(Hung, High, (WayAt(FenceClimbWay, P.MoveAt).Feet - Low) / (High - Low)), 0.f);
+            return P;
+        }
+        T -= Rises;
+        const FClimbWay At = WayAt(FenceVaultWay, VaultRiseFrom);
+        // Over it with the hips low and the hands on it.
+        constexpr float Swings = .65f, Turns = 20.f / WayFps;
+        const float Sits = (Turns - VaultRiseFrom) / VaultRate;
+        if (-Thin.FarGround <= UKerbsideClimb::DropCm || T < Sits) { OverByVault(Thin, T, VaultRiseFrom, -KneeOff - At.Ahead, High - At.Feet, .3f, P); return P; }
+        // From higher than anybody drops: round, to hang by the hands on the other side, and down it.
+        T -= Sits;
+        FKerbsideClimbPose Sat; OverByVault(Thin, Sits, VaultRiseFrom, -KneeOff - At.Ahead, High - At.Feet, .3f, Sat);
+        const FVector Hangs = Thin.At(Thin.Far, FMath::Max(Thin.FarGround, -UKerbsideClimb::HangCm), 1.f);
+        P.Phase = 2; P.Hands = 1.f;
+        if (T < Swings)
+        {
+            // (Clear of it first, then down.)
+            const float K = T / Swings;
+            P.Feet = FMath::Lerp(Sat.Feet, Hangs, static_cast<double>(Ease(K / .6f))); P.Feet.Z = FMath::Lerp<double>(Sat.Feet.Z, Hangs.Z, Ease((K - .2f) / .8f));
+            P.Yaw += 180.f * Ease(K);
+            return P;
+        }
+        T -= Swings; P.Yaw += 180.f;
+        const float K = FMath::Min(1.f, T / FMath::Max(.3f, static_cast<float>(Hangs.Z - L.Beyond.Z) / 100.f * DownS));
+        P.Feet = FMath::Lerp(Hangs, L.Beyond, static_cast<double>(Ease(K))); P.Soles = FMath::Min(1.f, FMath::Min(K, 1.f - K) * 6.f);
+        P.bDone = K >= 1.f;
+        return P;
+    }
+}
+
+float UKerbsideClimb::HipsOver(const TCHAR* Move, float Seconds)
+{
+    const FString Name(Move);
+    return Name == TEXT("StepOver") ? WayAt(StepOverWay, Seconds).Hips : Name == TEXT("FenceClimb") ? WayAt(FenceClimbWay, Seconds).Hips : WayAt(FenceVaultWay, Seconds).Hips;
 }
 
 bool UKerbsideClimb::IsUp(const UWorld* World)
@@ -117,19 +285,39 @@ bool UKerbsideClimb::LookFrom(const AKerbsideWalker* Who, const FVector& Feet, c
         const FVector P = FVector(FVector2D(Face.ImpactPoint), 0.0) + In * Past;
         FHitResult Hit;
         if (!Sweep(Hit, FVector(P.X, P.Y, Feet.Z + Most + 24.0), FVector(P.X, P.Y, Feet.Z + 16.0), FCollisionShape::MakeSphere(4.f))) continue;
-        if (Hit.bStartPenetrating) return false;                  // (higher than that)
+        if (Hit.bStartPenetrating) { Out.Not = TEXT("it goes on up"); return false; }
         if (Hit.ImpactPoint.Z > Top) Top = Hit.ImpactPoint.Z;
     }
     Out.Rise = Top - Feet.Z;
-    if (Out.Rise < LeastCm || Out.Rise > Most) return false;
-    Out.Edge = FVector(On, Top);
+    if (Out.Rise < LeastCm || Out.Rise > Most) { Out.Not = Out.Rise < LeastCm ? TEXT("too low") : TEXT("too high"); return false; }
 
     // Nothing over you on the way up, nor over it on the way across (a wall's window sill is no top: the wall goes on).
     const FVector Stand = FVector(On, 0.0) - In * Off;
     FHitResult Hit;
-    if (Sweep(Hit, FVector(Stand.X, Stand.Y, Feet.Z + 60.0), FVector(Stand.X, Stand.Y, Top + 60.0), FCollisionShape::MakeSphere(17.f))) return false;
     // (A post's cap stands a hand over the rail, and is no wall.)
-    if (Sweep(Hit, FVector(Stand.X, Stand.Y, Top + 36.0), FVector(FVector2D(FVector(On, 0.0) + In * 34.0), Top + 36.0), FCollisionShape::MakeSphere(16.f))) return false;
+    const auto Barred = [&] { return Sweep(Hit, FVector(Stand.X, Stand.Y, Top + 36.0), FVector(FVector2D(FVector(On, 0.0) + In * 34.0), Top + 36.0), FCollisionShape::MakeSphere(16.f)); };
+    if (Barred())
+    {
+        // It goes on up a little further in, as a car does over its doors: its top is where that is level. (What stops you at a
+        // car is its outline cut at the corners: upright to the mirrors, then slanting in to the roof. Its side alone was looked
+        // at, and there was "nothing to climb".)
+        float Was = -UE_BIG_NUMBER, Past = 14.f;
+        for (; Past <= 68.f; Past += 6.f)
+        {
+            const FVector P = FVector(FVector2D(Face.ImpactPoint), 0.0) + In * Past;
+            if (!Sweep(Hit, FVector(P.X, P.Y, Feet.Z + Most + 24.0), FVector(P.X, P.Y, Top), FCollisionShape::MakeSphere(4.f))) { Was = -UE_BIG_NUMBER; continue; }
+            if (Hit.bStartPenetrating) { Past = 100.f; break; }
+            const float Z = static_cast<float>(Hit.ImpactPoint.Z);
+            if (Z > Top + 8.f && FMath::Abs(Z - Was) < 3.f && Hit.ImpactNormal.Z > .85) break;
+            Was = Z;
+        }
+        if (Past > 68.f) { Out.Not = TEXT("something over it"); return false; }
+        Out.Back = Past - 6.f; Top = FMath::Max(Was, static_cast<float>(Hit.ImpactPoint.Z)); On = FVector2D(FVector(FVector2D(Face.ImpactPoint), 0.0) + In * Out.Back);
+        Out.Rise = Top - Feet.Z;
+        if (Out.Rise > Most || Barred()) { Out.Not = TEXT("something over it, further in"); return false; }
+    }
+    if (Sweep(Hit, FVector(Stand.X, Stand.Y, Feet.Z + 60.0), FVector(Stand.X, Stand.Y, Top + 60.0), FCollisionShape::MakeSphere(17.f))) { Out.Not = TEXT("something over you"); return false; }
+    Out.Edge = FVector(On, Top);
 
     // How thick it is there, looked for from above; and room to stand on it.
     Out.Thick = 4.f;
@@ -170,17 +358,19 @@ EKerbsideClimb UKerbsideClimb::Decide(const FKerbsideLedge& L)
     if (L.Rise < LeastCm || L.Rise > Most) return EKerbsideClimb::None;
     if (L.bOnTop && L.Thick >= StandCm) return EKerbsideClimb::Up;
     // (Not down where it could not be climbed out of again: the same fence, from its other side.)
-    if (L.bBeyond && L.Edge.Z - L.Beyond.Z <= Most) return EKerbsideClimb::Over;
+    if (L.Back <= 0.f && L.bBeyond && L.Edge.Z - L.Beyond.Z <= Most) return EKerbsideClimb::Over;
     return EKerbsideClimb::None;
 }
 
 FKerbsideClimbPose UKerbsideClimb::At(const FKerbsideLedge& L, EKerbsideClimb How, float T)
 {
     FKerbsideClimbPose P;
-    const FVector Out(L.Out, 0.0), Foot(L.Edge.X, L.Edge.Y, L.Feet.Z), Close = Foot + Out * Off;
+    const FVector Out(L.Out, 0.0), Foot(L.Edge.X, L.Edge.Y, L.Feet.Z), Close = Foot + Out * (Off + L.Back);
     const float In = static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(-L.Out.Y, -L.Out.X))), Top = static_cast<float>(L.Edge.Z);
     P.Yaw = In;
     if (How == EKerbsideClimb::None) { P.Feet = L.Feet; P.bDone = true; return P; }
+    // (Too thin to stand on: over it as it was captured. What is thick is climbed on to, and gone on from.)
+    if (How == EKerbsideClimb::Over && L.Thick < StandCm) return OverThin(L, T);
     // Up to it, hands on it; to one higher than you reach, off the ground as far as that takes.
     const float Hang = FMath::Max(L.Feet.Z, Top - HangCm);
     if (T < ReachS)
@@ -203,14 +393,15 @@ FKerbsideClimbPose UKerbsideClimb::At(const FKerbsideLedge& L, EKerbsideClimb Ho
         P.bDone = K >= 1.f;
         return P;
     }
-    // Up it: the feet to its top, on its face as they come.
+    // Up it: the feet to its top, on its face as they come. (All the way, where there is a slant to go in over.)
+    const float Under = L.Back > 0.f ? 1.f : 14.f;
     const float Rises = UpS(L), Over = How == EKerbsideClimb::Up ? OverS * .7f : OverS;
     const FVector Peak = How == EKerbsideClimb::Up ? L.Top : FVector(L.Edge.X, L.Edge.Y, Top) - Out * (L.Thick * .5f);
     if (T < Rises)
     {
         const float K = Ease(T / Rises);
         P.Phase = 1; P.Hands = 1.f; P.Soles = FMath::Min(1.f, FMath::Min(K, 1.f - K) * 6.f);
-        P.Feet = FVector(Close.X, Close.Y, FMath::Lerp<double>(Hung.Z, Top - 14.f, K));
+        P.Feet = FVector(Close.X, Close.Y, FMath::Lerp<double>(Hung.Z, Top - Under, K));
         return P;
     }
     T -= Rises;
@@ -218,7 +409,7 @@ FKerbsideClimbPose UKerbsideClimb::At(const FKerbsideLedge& L, EKerbsideClimb Ho
     {
         const float K = Ease(T / Over);
         P.Phase = 1; P.Hands = 1.f - K;
-        P.Feet = FMath::Lerp(FVector(Close.X, Close.Y, Top - 14.f), Peak + FVector(0.0, 0.0, 1.0), static_cast<double>(K));
+        P.Feet = FMath::Lerp(FVector(Close.X, Close.Y, Top - Under), Peak + FVector(0.0, 0.0, 1.0), static_cast<double>(K));
         P.Feet.Z = FMath::Max(P.Feet.Z, K > .25f ? L.Top.Z : P.Feet.Z);
         P.bDone = T >= Over;
         return P;
@@ -251,6 +442,12 @@ FKerbsideClimbPose UKerbsideClimb::At(const FKerbsideLedge& L, EKerbsideClimb Ho
     return P;
 }
 
+#if !UE_BUILD_SHIPPING
+namespace { float ClimbHeldAt = -1.f; }
+static FAutoConsoleCommand ShowClimbAt(TEXT("Kerbside.ClimbAt"), TEXT("Kerbside.ClimbAt [seconds]: for pictures, a climb goes so far and is held there, till a later moment is said; none: it goes on"),
+    FConsoleCommandWithArgsDelegate::CreateLambda([](const TArray<FString>& Args) { ClimbHeldAt = Args.Num() ? FCString::Atof(*Args[0]) : -1.f; }));
+#endif
+
 // ---- done ----------------------------------------------------------------------------------------------
 
 bool UKerbsideClimb::Jumped(AKerbsideWalker* By)
@@ -264,7 +461,12 @@ bool UKerbsideClimb::Jumped(AKerbsideWalker* By)
     // (As far as the page's reach, standing; running, as much further as the jump carries before its hands are up.)
     const float Speed = By->GetVelocity().Size2D();
     if (Look(By, 78.f + Speed * .22f, Found))
+    {
         if (const EKerbsideClimb What = Decide(Found); What != EKerbsideClimb::None) { Begin(By, Found, What); return true; }
+        Found.Not = !Found.bBeyond && !Found.bOnTop ? TEXT("nowhere to come down") : TEXT("no way back from there");
+    }
+    // (Said, so that a fence that is not climbed tells why. Nothing in reach says nothing.)
+    if (Found.Not) UE_LOG(LogTemp, Display, TEXT("Kerbside climb: not this, %s: %.0f cm up, %.0f thick, %s"), Found.Not, Found.Rise, Found.Thick, *GetNameSafe(Found.Of.Get()));
     WantFor = .9f;
     return false;
 }
@@ -281,16 +483,31 @@ void UKerbsideClimb::End(bool bLand)
     AKerbsideWalker* Goes = Who.Get();
     How = EKerbsideClimb::None; Who.Reset(); Phase = INDEX_NONE;
     if (!Goes) return;
+    UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Goes->GetMesh()->GetAnimInstance());
+    if (Gait && bLeads) Gait->bLed = false;
+    bLeads = false;
+    if (!Goes->IsCarried()) return;
     Goes->Carry(false);
-    if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Goes->GetMesh()->GetAnimInstance()); Gait && bLand && Gait->Has(TEXT("Land"))) Goes->PlayAct(TEXT("Land"));
+    if (Gait && bLand && Gait->Has(TEXT("Land"))) Goes->PlayAct(TEXT("Land"));
 }
 
-void UKerbsideClimb::Show(AKerbsideWalker* Goes, const FKerbsideClimbPose& Pose)
+void UKerbsideClimb::Show(AKerbsideWalker* Goes, const FKerbsideClimbPose& Pose, float Dt)
 {
     UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Goes->GetMesh()->GetAnimInstance());
     if (!Gait) return;
     Gait->Speed = Gait->Turning = 0.f;
-    if (Pose.Phase != Phase)
+    const FKerbsideMoves* Book = Pose.Move && Gait->CanWear() ? FKerbsideMoves::Get() : nullptr;
+    const FKerbsideMove* Move = Book ? Book->Find(FName(Pose.Move)) : nullptr;
+    if (Move)
+    {
+        // The very picture of the move whose place the body is in.
+        if (!bLeads) { Gait->Once(NAME_None); Gait->bLed = bLeads = true; }
+        if (Gait->Move != Move) Gait->MixFor = .28f;
+        Gait->SetMove(Move, Pose.MoveAt, FMath::Min(1.f, Gait->MoveShare + Dt * 6.f));
+        Phase = Pose.Phase;
+    }
+    else if (bLeads) { Gait->bLed = bLeads = false; Phase = INDEX_NONE; }
+    if (!Move && Pose.Phase != Phase)
     {
         // The captured moves, the nearest there are (docs/200-play.md has the ones asked for).
         Phase = Pose.Phase;
@@ -317,7 +534,7 @@ void UKerbsideClimb::Show(AKerbsideWalker* Goes, const FKerbsideClimbPose& Pose)
         if (Pose.Soles > 0.f)
         {
             const double Step = 34.0, Rung = (FMath::FloorToDouble((Pose.Feet.Z - Ledge.Feet.Z) / Step + (S == 0 ? .5 : 0.0)) + (S == 0 ? .5 : 1.0)) * Step;
-            const FVector Ankle = FVector(FVector2D(bFar ? Ledge.Edge - Out * -Ledge.Thick : Ledge.Edge), FMath::Min(Ledge.Feet.Z + Rung, Ledge.Edge.Z - 12.0)) + Out * 11.0 + Right * Side * 13.0;
+            const FVector Ankle = FVector(FVector2D(bFar ? Ledge.Edge - Out * -Ledge.Thick : Ledge.Edge), FMath::Min(Ledge.Feet.Z + Rung, Ledge.Edge.Z - 12.0)) + Out * (11.0 + Ledge.Back) + Right * Side * 13.0;
             Gait->Limbs.Want(Goes->GetMesh(), S == 0 ? FKerbsideLimbs::LeftFoot : FKerbsideLimbs::RightFoot, Ankle, Pose.Soles);
         }
     }
@@ -343,10 +560,14 @@ void UKerbsideClimb::Tick(float Dt)
     }
     AKerbsideWalker* Goes = Who.Get();
     // (Taken hold of, or put somewhere else: it is over.)
-    if (!Goes || !Goes->IsCarried()) { How = EKerbsideClimb::None; Who.Reset(); return; }
+    if (!Goes || !Goes->IsCarried()) { End(false); return; }
     For += FMath::Min(Dt, .1f);
+#if !UE_BUILD_SHIPPING
+    if (ClimbHeldAt >= 0.f) For = FMath::Min(For, ClimbHeldAt);
+#endif
     const FKerbsideClimbPose Pose = At(Ledge, How, For);
     Goes->CarryTo(Pose.Feet, Pose.Yaw);
-    Show(Goes, Pose);
-    if (Pose.bDone) End(true);
+    Show(Goes, Pose, FMath::Min(Dt, .1f));
+    // (Down from a height, or on to something: into the knees. A low one was walked off, and that is in the move.)
+    if (Pose.bDone) End(How == EKerbsideClimb::Up || Ledge.Thick >= StandCm || (Pose.Phase == 3 && Pose.MoveAt < VaultEnds - .02f));
 }

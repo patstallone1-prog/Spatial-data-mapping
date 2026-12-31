@@ -36,7 +36,7 @@ namespace
     }
 }
 
-static FAutoConsoleCommandWithWorldAndArgs NearFence(TEXT("Kerbside.NearFence"), TEXT("Kerbside.NearFence <fence|wire|wall|bin|car> [m]: stand before the nearest that can be climbed, no nearer than so far, facing it"),
+static FAutoConsoleCommandWithWorldAndArgs NearFence(TEXT("Kerbside.NearFence"), TEXT("Kerbside.NearFence <fence|picket|wire|wall|bin|car> [m]: stand before the nearest that can be climbed, no nearer than so far, facing it"),
     FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
     {
         AKerbsideWalker* Who = Me(World);
@@ -89,6 +89,12 @@ static FAutoConsoleCommandWithWorldAndArgs NearFence(TEXT("Kerbside.NearFence"),
             }
         }
         UE_LOG(LogTemp, Warning, TEXT("Kerbside near %s: none to climb within 140 m"), *Kind);
+    }));
+
+static FAutoConsoleCommandWithWorldAndArgs TurnRound(TEXT("Kerbside.Turn"), TEXT("Kerbside.Turn [degrees]: turned round on the spot (180 if not said)"),
+    FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
+    {
+        if (AKerbsideWalker* Who = Me(World)) Face(Who, FVector2D(Who->GetActorLocation()), Who->GetActorRotation().Yaw + (Args.Num() ? FCString::Atof(*Args[0]) : 180.f));
     }));
 
 static FAutoConsoleCommandWithWorldAndArgs NearBike(TEXT("Kerbside.NearBike"), TEXT("Stand beside the nearest bicycle that is parked, facing it"),
