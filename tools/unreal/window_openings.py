@@ -9,7 +9,7 @@ panel that was larger than the opening. Nothing else of the house is touched, an
 
 windows.json: {house: {"base": y, "windows": [{edge, u, v, w, h, a, u_dir, n}], "kept": [the same of the windows that stand]}}, metres,
 u along the wall from a, v over base, n square to the wall. Writes openings.json, in-<name> (outdoors) and, if anything goes there,
-in-<name>-rooms (rooms_only).
+in-<name>rooms (rooms_only).
 """
 from __future__ import annotations
 
@@ -379,7 +379,7 @@ def main(argv: list[str]) -> None:
     out.mkdir(parents=True, exist_ok=True)
     (out / "openings.json").write_text(json.dumps({o.square: openings}, indent=1))
     base = json.loads(Path(o.base).read_text())
-    for rooms, name in ((False, o.name), (True, o.name + "-rooms")):
+    for rooms, name in ((False, o.name), (True, o.name + "rooms")):
         mine = [p for p in pieces if p[0]["rooms"] == rooms]
         if not mine:
             continue
@@ -391,7 +391,7 @@ def main(argv: list[str]) -> None:
         row = next(t for t in base["tiles"] if (t["ix"], t["iz"]) == (ix, iz)) if any((t["ix"], t["iz"]) == (ix, iz) for t in base["tiles"]) else {"ix": ix, "iz": iz}
         entry = {"file": file, "triangles": sum(surfaces.values()), "surfaces": surfaces, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
         tile = {k: v for k, v in row.items() if k in ("ix", "iz", "x0", "z0", "x1", "z1", "corners_lonlat", "spawn_gltf_m", "rvt_non_writers")}
-        tile |= {"extras": None, "grass": None, "lines": None, "doors": None, "edges": False, "patch": name.replace("-", ""), "patch_surfaces": "^room_lining$" if rooms else "^only added, nothing taken up$"}
+        tile |= {"extras": None, "grass": None, "lines": None, "doors": None, "edges": False, "patch": name, "patch_surfaces": "^room_lining$" if rooms else "^only added, nothing taken up$"}
         tile |= {"file": None, "rooms_only": True, "rooms": entry} if rooms else {**entry, "rooms": None}
         manifest = {k: v for k, v in base.items() if k not in ("tiles", "surfaces", "lanes", "merged_from")} | {"tiles": [tile], "surfaces": surfaces}
         (folder / "manifest.json").write_text(json.dumps(manifest))
