@@ -122,3 +122,10 @@ def test_the_stand_ins_build_says_whether_it_finished():
     assert not build_hlods.outcome("LogWorldPartition: Error: no")["finished"]
     assert build_hlods.outcome("LogInit: Display: Success - 0 error(s), 3 warning(s)")["finished"]
     assert build_hlods.outcome("Display: [1 / 14] Building HLOD actor HL_KerbsideTrees/a...\nDisplay: [2 / 14] Building HLOD actor b...")["built"] == 2
+
+
+def test_the_lights_map_of_shapes_is_not_made_anew_without_end():
+    """With the store of shapes full the hill streets stood at 13 frames a second (docs/203)."""
+    import install_runtime
+    variables = install_runtime.ENGINE_CONFIG.split("[ConsoleVariables]", 1)[1].split("\n[", 1)[0]
+    assert "\nr.AOGlobalDistanceField.RecacheClipmapsWithPendingStreaming=0\n" in variables

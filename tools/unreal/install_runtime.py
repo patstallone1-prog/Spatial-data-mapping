@@ -77,6 +77,9 @@ gc.IncrementalGatherTimeLimit=0.002
 gc.PerformGCWhileAsyncLoading=1
 wp.Runtime.BlockOnSlowStreaming=0
 wp.Runtime.MaxLoadingStreamingCells=2
+; The light's map of shapes is not begun again while a shape near by has only its coarsest version: with the store of
+; shapes full the finer ones never come, and the hill streets stood at 13 frames a second for it (docs/203).
+r.AOGlobalDistanceField.RecacheClipmapsWithPendingStreaming=0
 r.PSOPrecaching=1
 r.PSOPrecache.ProxyCreationWhenPSOReady=1
 """
