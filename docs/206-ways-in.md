@@ -35,9 +35,13 @@ Outdoors, on the 41 squares, ground 20 to 46 cm higher with room to stand on it 
 | the bare terrain or a house's slab, where walk, lawn or asphalt ends over it | 1,011 | 9 |
 | within 35 cm of the edge of a square | 34 | 0 |
 
+(Both columns are low: the count left out places near houses by a box turned the wrong way, which took in some ground outside as well.)
+
 Such an edge is a sheet with no side: from below nothing of a step is seen. `UKerbsideMovement::StepUp` now steps up onto **ground** as high
 as 46 cm, when the first thing that would stop a body behind the edge is ground too. Walls, fences, planters and kerbs keep the 20 cm.
 Ground over 46 cm and steep banks stop one as before. The ground that can be reached grows by 0.8 %, most of it gardens.
 
 Causes of another kind were looked for and not found to matter: no old tree's trunk and no hidden actor is left in the map's files; the boxes that
-make furniture solid reach past the wall by more than 24 cm at 260 of 2,685 houses (404 of 296,260 boxes; measured against the houses' outlines). Low stamina slows the walk to 0.6 and never stops it.
+make furniture solid keep to their houses: 4 of 307,205 reach more than 24 cm past the outline, at three houses, and one of the four stands
+at street level (263385339, square -8:-4). An earlier count here, 404 boxes at 260 houses, turned the boxes the wrong way and was wrong.
+Low stamina slows the walk to 0.6 and never stops it.

@@ -26,3 +26,8 @@ Measured against the list sorted by hand (251 names from Overture): of 113 that 
 
 - **Real house fronts for the 60 homes.** The glass bay, the glass door and the shop's room behind them are still the export's. They go when their squares are exported again with the corrected list; -4:-3 (1429 Francisco) first. Needed before: the page's payload (`docs/sf-corridor-3d.json`, `docs/storefront-exteriors.json`) built again with the rule. Until then the web page still shows the old names.
 - 44 names on the doubt list, and the regions outside the built squares, which only the rule has seen.
+- **Eight faults in the ground's levels** (docs/206 has the step that helps with lower ones): the edge of an asphalt or yard sheet stands 49 to 73 cm over what is beside it, while the terrain under both runs on evenly. They need new levels in an export of the square. In page metres:
+  - -6:-2: (-1303.0, -395.9) and (-1304.2, -402.6), 10 m of asphalt 54 cm over the parking lot; (-1389.3, -500.3), 0.8 m, asphalt 60 to 68 cm over the terrain
+  - -7:-2: (-1657.2, -255.3), 2.5 m, asphalt 73 cm over the plaza
+  - -5:-3: (-1048.2, -702.8), 1.7 m, a yard 54 cm over the walk; (-1051.8, -726.6), (-1051.8, -728.9) and (-1051.5, -725.1), about 2.3 m together, a yard 49 cm over the walk
+- One furniture box, 30 cm high, stands 0.95 m past the corner of house 263385339 (-8:-4) at (-1788.3, -829.7), by the outline; not looked at in the game.
