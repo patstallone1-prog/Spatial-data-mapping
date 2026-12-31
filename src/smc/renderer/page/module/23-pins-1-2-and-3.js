@@ -1143,7 +1143,10 @@ function openFencesAtDoors(doors = null, root = null) {
     return out > DOOR_WAY.from_m && out < DOOR_WAY.out_m && Math.abs(ax * -d.nz + az * d.nx) < d.width / 2 + DOOR_WAY.beside_m; });
   const stats = { doors: list.length, pieces: 0, posts: 0, stubs: 0 }, M = [], cutAt = new Set(), G = 0.2, spot = (x, z) => `${Math.floor(x / G)}:${Math.floor(z / G)}`;
   (root || groups.ground).traverse((o) => { if (o.isMesh && /^fence:(?!court)/.test(o.userData?.surface || "") && o.geometry?.attributes?.position) M.push(o); });
+  // (The nets first: their posts and bars go where the net went, below.)
+  const gone = [], bars = M.filter((m) => m.isInstancedMesh && m.userData.net);
   for (const mesh of M) {
+    if (bars.includes(mesh)) continue;
     mesh.updateMatrixWorld?.();
     const e = mesh.matrixWorld.elements, at = (x, y, z) => [e[0] * x + e[4] * y + e[8] * z + e[12], e[2] * x + e[6] * y + e[10] * z + e[14]];
     if (mesh.isInstancedMesh) {
@@ -1158,17 +1161,66 @@ function openFencesAtDoors(doors = null, root = null) {
       const q = V.map((k) => { const i = index.getX(t + k); return at(P.getX(i), P.getY(i), P.getZ(i)); });
       let hit = false;
       for (let k = 0; k < 3 && !hit; k += 1) for (let s = 0; s <= 4 && !hit; s += 1) { const [a, b] = [q[k], q[(k + 1) % 3]]; hit = inWay(a[0] + (b[0] - a[0]) * s / 4, a[1] + (b[1] - a[1]) * s / 4); }
-      if (hit) { stats.pieces += 1; for (const [x, z] of q) cutAt.add(spot(x, z)); } else kept.push(index.getX(t), index.getX(t + 1), index.getX(t + 2));
+      if (hit) { stats.pieces += 1; for (const [x, z] of q) cutAt.add(spot(x, z)); if (mesh.material?.userData?.wire) gone.push(q); } else kept.push(index.getX(t), index.getX(t + 1), index.getX(t + 2));
     }
     if (kept.length < index.count) mesh.geometry.setIndex(kept);
   }
-  if (cutAt.size) stats.stubs = takeFenceStubs(M.filter((m) => !m.isInstancedMesh), cutAt, G);
+  if (cutAt.size) stats.stubs = takeFenceStubs(M.filter((m) => !m.isInstancedMesh), cutAt, G, gone);
+  if (gone.length && bars.length) stats.bars = cutNetBars(bars, gone);
   if ((stats.pieces || stats.posts) && typeof requestFrame === "function") requestFrame();
   return window.kerbsideFencesAtDoors = stats;
 }
+//: A net's bars and posts where its net was taken away (``gone``: the triangles, as [x, z] thrice): a post in the hole
+//: goes, a bar is cut back to the net's new end, and a post stands at each side of the hole (docs/202).
+function cutNetBars(bars, gone) {
+  const segs = new Map(), id = (p) => `${p[0].toFixed(2)}:${p[1].toFixed(2)}`;
+  for (const q of gone) for (const [i, j] of [[0, 1], [1, 2]]) { const a = q[i], b = q[j]; if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 0.02) segs.set([id(a), id(b)].sort().join("|"), [a, b]); }
+  const ends = new Map();
+  for (const [a, b] of segs.values()) for (const p of [a, b]) { const e = ends.get(id(p)) || { p, n: 0 }; e.n += 1; ends.set(id(p), e); }
+  const cells = new Map(), C = 2, cell = (x, z) => `${Math.floor(x / C)}:${Math.floor(z / C)}`;
+  for (const s of segs.values()) for (let k = 0; k <= 4; k += 1) { const c = cell(s[0][0] + (s[1][0] - s[0][0]) * k / 4, s[0][1] + (s[1][1] - s[0][1]) * k / 4); if (!cells.has(c)) cells.set(c, new Set()); cells.get(c).add(s); }
+  const inHole = (x, z, edge = 0) => {
+    for (let i = -1; i <= 1; i += 1) for (let j = -1; j <= 1; j += 1) for (const [a, b] of cells.get(`${Math.floor(x / C) + i}:${Math.floor(z / C) + j}`) || []) {
+      const vx = b[0] - a[0], vz = b[1] - a[1], L = Math.hypot(vx, vz), t = ((x - a[0]) * vx + (z - a[1]) * vz) / L;
+      if (t >= -1e-3 && t <= L + 1e-3 && Math.abs((x - a[0]) * vz - (z - a[1]) * vx) / L < 0.05 && !(edge && [a, b].some((p) => ends.get(id(p)).n === 1 && Math.hypot(p[0] - x, p[1] - z) < edge))) return true;
+    }
+    return false;
+  };
+  const stats = { posts: 0, cut: 0, added: 0 }, P = new THREE.Vector3(), Q = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), dummy = new THREE.Object3D(), rests = [], tops = [];
+  for (const mesh of bars) {
+    const m = mesh.instanceMatrix.array, rail = /_rail/.test(mesh.userData.surface); let touched = false;
+    for (let i = 0; i < mesh.count; i += 1) {
+      const o = i * 16; if (!m[o + 5] && !m[o + 4] && !m[o + 6]) continue;
+      const v = [m[o + 4], m[o + 5], m[o + 6]], c = [m[o + 12], m[o + 13], m[o + 14]];
+      if (!rail) { if (inHole(c[0], c[2], 0.06)) { for (let k = 0; k < 12; k += 1) m[o + k] = 0; stats.posts += 1; touched = true; } else if (ends.has(id([c[0], c[2]]))) ends.get(id([c[0], c[2]])).post = true; continue; }
+      const at = (t) => [c[0] + v[0] * t, c[1] + v[1] * t, c[2] + v[2] * t], len = Math.hypot(...v), n = Math.max(2, Math.ceil(len / 0.05)), keep = []; let from = null, hole = false;
+      for (let k = 0; k < n; k += 1) { const [x, , z] = at((k + 0.5) / n - 0.5), out = inHole(x, z); hole ||= out; if (!out && from === null) from = k; if ((out || k === n - 1) && from !== null) { keep.push([from, out ? k : n]); from = null; } }
+      if (!hole) continue;
+      touched = true; stats.cut += 1;
+      const d = Math.hypot(m[o], m[o + 1], m[o + 2]);
+      for (let k = 0; k < 12; k += 1) m[o + k] = 0;
+      for (const [a, b] of keep) if (b - a > 1) rests.push({ mesh, p: at(a / n - 0.5), q: at(b / n - 0.5), d });
+      if (d > 0.02) for (const t of [-0.5, 0.5]) tops.push(at(t));   // (how high the bar was, for the new posts)
+    }
+    if (touched) mesh.instanceMatrix.needsUpdate = true;
+  }
+  const spawn = (shape, material, list, surface, place) => {
+    if (!list.length) return;
+    const mesh = new THREE.InstancedMesh(shape, material, list.length);
+    list.forEach((o, i) => { place(o); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); });
+    mesh.instanceMatrix.needsUpdate = true; mesh.userData = { surface, liftedOntoGround: true, net: true }; bars[0].parent.add(mesh); stats.added += list.length;
+  };
+  const byMesh = new Map(); for (const r of rests) { if (!byMesh.has(r.mesh)) byMesh.set(r.mesh, []); byMesh.get(r.mesh).push(r); }
+  for (const [mesh, list] of byMesh) spawn(mesh.geometry, mesh.material, list, mesh.userData.surface, ({ p, q, d }) => {
+    P.set(...p); Q.set(...q).sub(P); const len = Q.length() || 1; dummy.position.copy(P).addScaledVector(Q, 0.5); dummy.quaternion.setFromUnitVectors(up, Q.divideScalar(len)); dummy.scale.set(d, len, d); });
+  const post = bars.find((b) => /_post/.test(b.userData.surface));
+  const bare = post ? [...ends.values()].filter((e) => e.n === 1 && !e.post).map((e) => { let best = null; for (const t of tops) { const d = Math.hypot(t[0] - e.p[0], t[2] - e.p[1]); if (!best || d < best.d) best = { d, y: t[1] }; } return best && best.d < 6 ? { x: e.p[0], z: e.p[1], y: best.y } : null; }).filter(Boolean) : [];
+  spawn(post?.geometry, post?.material, bare, post?.userData.surface, ({ x, z, y }) => { const g = groundLiftAt(x, z), h = y + 0.08 - g + 0.3; dummy.position.set(x, g - 0.3 + h / 2, z); dummy.quaternion.identity(); dummy.scale.set(0.06, h, 0.06); });
+  return stats;
+}
 //: The runs of fence beside what was cut (``cutAt``: squares of ``G`` m) that are shorter than DOOR_WAY.stub_m end to
 //: end, taken away. Returns how many triangles went.
-function takeFenceStubs(meshes, cutAt, G) {
+function takeFenceStubs(meshes, cutAt, G, nets = []) {
   const cells = new Map(), tris = [];
   for (const mesh of meshes) {
     const index = mesh.geometry.getIndex(), P = mesh.geometry.attributes.position, e = mesh.matrixWorld.elements; if (!index) continue;
@@ -1190,7 +1242,7 @@ function takeFenceStubs(meshes, cutAt, G) {
       for (const d of round(c)) if (cells.has(d) && !seen.has(d)) { seen.add(d); list.push(d); }
     }
     if (Math.hypot(x1 - x0, z1 - z0) >= DOOR_WAY.stub_m) continue;
-    for (const n of mine) { const { mesh, t } = tris[n]; if (!gone.has(mesh)) gone.set(mesh, new Set()); gone.get(mesh).add(t); went += 1; }
+    for (const n of mine) { const { mesh, t, q } = tris[n]; if (mesh.material?.userData?.wire) nets.push(q); if (!gone.has(mesh)) gone.set(mesh, new Set()); gone.get(mesh).add(t); went += 1; }
   }
   for (const [mesh, out] of gone) { const index = mesh.geometry.getIndex(), kept = []; for (let t = 0; t < index.count; t += 3) if (!out.has(t)) kept.push(index.getX(t), index.getX(t + 1), index.getX(t + 2)); mesh.geometry.setIndex(kept); }
   return went;

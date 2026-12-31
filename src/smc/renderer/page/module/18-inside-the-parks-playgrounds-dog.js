@@ -453,6 +453,7 @@ function fenceArea(area, pts, height, kind, sink) {
       // What no other fence or wall already carries (layFence), with its posts.
       for (const [p0x, p0z, p1x, p1z] of sink.fence(x0, z0, x1, z1, height)) {
         const piece = Math.hypot(p1x - p0x, p1z - p0z);
+        if (sink.net && typeof netHardware === "function") netHardware(p0x, p0z, p1x, p1z, PLAYGROUND_Y, height, null, []);
         for (let d = 0; d <= piece + 0.01; d += 2.4) sink.posts.push([p0x + ux * d, p0z + uz * d, height + 0.1, 0.045]);
         sink.posts.push([p1x, p1z, height + 0.1, 0.045]);
       }
@@ -564,6 +565,7 @@ function* buildParkAreasSteps(areas) {
   if (!areas || !areas.length) return stats;
   const surfaces = new Map();
   const picket = fenceSink(), chain = fenceSink();
+  chain.net = true;
   for (const area of areas) {
     yield;
     const pts = pageRing(area.p);
@@ -773,7 +775,7 @@ async function buildPropertyFences() {
     return v - walls * 2;
   };
   const sinks = new Map(), frames = [];
-  const sinkOf = (style) => { if (!sinks.has(style)) sinks.set(style, { positions: [], uvs: [], indices: [], posts: [] }); return sinks.get(style); };
+  const sinkOf = (style) => { if (!sinks.has(style)) sinks.set(style, { positions: [], uvs: [], indices: [], posts: [], net: style === "chain_link" }); return sinks.get(style); };
   const toPage = (p) => { const [x, y] = xy(p[0], p[1]); return [x, -y]; };
   // What a point of a property's line is (property-fences.mjs planLine): one walk along it.
   // ``own``: the property's ring (a front is only before its own building); ``frontM``: how far
@@ -887,9 +889,11 @@ async function buildPropertyFences() {
       if (span < 0.05) continue;
       groundedFencePanel(sink, ax, az, bx, bz, YARD_Y, run.h, tile, tileV);
       stats.fence_m += span;
+      // Chain link hangs from a top rail and is laced to a wire along the foot, both along the ground as it is (docs/202:
+      // the rail was one straight bar from end to end of a side, up to 88 m, and the net under it followed the hill).
+      if (sink.net && typeof FENCE_NET !== "undefined" && FENCE_NET && !HEADSET) { netHardware(ax, az, bx, bz, YARD_Y, run.h); continue; }
       for (let d = 0; d < span; d += 2.8) sink.posts.push([ax + (bx - ax) * d / span, az + (bz - az) * d / span, run.h + 0.08]);
       sink.posts.push([bx, bz, run.h + 0.08]);
-      // Chain link hangs from a top rail and is laced to a wire along the foot.
       if (run.style === "chain_link") (sink.rails ||= []).push([ax, az, bx, bz, run.h, 0.042], [ax, az, bx, bz, 0.06, 0.012]);
     }
     for (const o of openings) {
@@ -949,7 +953,9 @@ async function buildPropertyFences() {
     for (const f of frames) {
       const top = f.drive ? f.h + 0.25 : Math.max(GATE_BAR_CLEAR_M + 0.14, f.h + 0.3), ux = (f.b[0] - f.a[0]) / (f.w || 1), uz = (f.b[1] - f.a[1]) / (f.w || 1), yaw = Math.atan2(-uz, ux);
       const ya = groundLiftAt(f.a[0], f.a[1]) + YARD_Y, yb = groundLiftAt(f.b[0], f.b[1]) + YARD_Y;
-      parts.push([f.a[0], ya + top / 2, f.a[1], 0.14, top, 0.14, yaw], [f.b[0], yb + top / 2, f.b[1], 0.14, top, 0.14, yaw]);
+      // (On a slope both posts reach the bar, which is level: the lower one stopped short under it.)
+      const over = f.drive ? null : Math.max(ya, yb) + top, ha = over === null ? top : over - ya, hb = over === null ? top : over - yb;
+      parts.push([f.a[0], ya + ha / 2, f.a[1], 0.14, ha, 0.14, yaw], [f.b[0], yb + hb / 2, f.b[1], 0.14, hb, 0.14, yaw]);
       if (!f.drive) parts.push([(f.a[0] + f.b[0]) / 2, Math.max(ya, yb) + top - 0.07, (f.a[1] + f.b[1]) / 2, f.w + 0.14, 0.14, 0.14, yaw]);
     }
     const frame = new THREE.InstancedMesh(parkGeometry("box"), new THREE.MeshStandardMaterial({ color: 0x14171a, roughness: 0.6, metalness: 0.3 }), parts.length);
@@ -971,7 +977,7 @@ for (const feature of PARK_STRUCTURES) {
 const treePlotCorners = new Map();
 //: A trunk stands this clear of the roadway's edge at least (m); the opening cut for a tree in
 //: paving that is not a footway (the city's 4 ft minimum), and how far over the ground it is laid.
-const TREE_ROAD_CLEAR_M = 0.3, TREE_HARD_OPENING_M = 1.22, TREE_HARD_OPENING_Y = 0.045;
+const TREE_BESIDE_DRIVE_M = 0.9, TREE_ROAD_CLEAR_M = 0.3, TREE_HARD_OPENING_M = 1.22, TREE_HARD_OPENING_Y = 0.045;
 //: Public Works / Better Streets: how far a tree's opening stands from what the survey records
 //: near it (tools/build_sf_tree_survey.py CLEARANCE_M) -- 25 ft from a stop sign, 5 ft from a
 //: hydrant, 3 ft from a parking sign or a meter.
@@ -1256,13 +1262,14 @@ const groundReady = (async () => {
   }
 
   // The ground left on a commercial, office, downtown or public lot: a forecourt, a service
-  // yard, a plaza -- paved, in the same concrete as the footways, so that downtown is not a
+  // yard, a plaza -- paved, in the same concrete as the footways (its colour too: it was a shade
+  // yellower, and the walk changed colour along every lot line, docs/202), so that downtown is not a
   // meadow between the towers (scripts/build_ground_cover.py decides which lots).
   for (const y of ground.plazas || []) { const k = seenAs("plazas", y); if (k === "grass") seenGrass.push(y.p); else if (k === "asphalt") seenAsphalt.push(y.p); }
   const plazaGeom = ringGeometry((ground.plazas || []).filter((y) => !["grass", "asphalt"].includes(seenAs("plazas", y))).map((y) => y.p), PLAZA_Y, true, null, true);
   if (plazaGeom) {
     const plazaMesh = new THREE.Mesh(plazaGeom, new THREE.MeshStandardMaterial({
-      map: SIDEWALK, color: 0xc4c1b8, roughness: 0.96, metalness: 0.0,
+      map: SIDEWALK, color: 0xffffff, roughness: 0.94, metalness: 0.0,
       side: THREE.DoubleSide, depthTest: false,
     }));
     // The coarse backdrop can bridge above the finer measured ground in steep 4 m cells.
@@ -1288,7 +1295,7 @@ const groundReady = (async () => {
     // park at Walnut and Delaware was a grey slab with blotches of its own asphalt and stalls
     // breaking through. The parcel is the whole lot, so the slab was the lot's size.
     const neutralMesh = addGround(new THREE.Mesh(neutralServiceGeom, new THREE.MeshStandardMaterial({
-      map: SIDEWALK, color: 0xa6a39a, roughness: 0.98, metalness: 0.0, side: THREE.DoubleSide,
+      map: SIDEWALK, color: 0xffffff, roughness: 0.94, metalness: 0.0, side: THREE.DoubleSide,
       depthTest: false,
     })), "neutral_ground");
     neutralMesh.renderOrder = -1.6;
@@ -1317,7 +1324,7 @@ const groundReady = (async () => {
     // surface name and basis, never by its look. docs/110.)
     ["paving", { map: SIDEWALK, color: 0xffffff, roughness: 0.94 }],
     ["asphalt", { map: ROAD, color: 0xffffff, roughness: 0.92 }],
-    ["service", { map: SIDEWALK, color: 0xa6a39a, roughness: 0.98 }],
+    ["service", { map: SIDEWALK, color: 0xffffff, roughness: 0.94 }],
   ]) {
     // Not clipped to the carriageway: it lies under the road surface, and the strip the clip
     // would cut away at a road's edge is exactly the bare ground it is there to cover. Drawn
@@ -1435,11 +1442,14 @@ const groundReady = (async () => {
       }
     return false;
   }
-  // The openings are cut on the walk's squares, so the walks are waited for (module 19 lays
-  // them; not for ever: a minute, then the openings stand where the survey puts them).
+  // The openings are cut on the walk's squares, and a tree on walk built out into the road stands on it only where
+  // no corner took that walk away again: so the walks are waited for (module 19 lays them), however long that takes,
+  // unless the page's build has failed. (It was a minute at most. An export for Unreal takes over an hour, so all of
+  // its trees were stood before a corner was cut: three of Larkin Street's in the road, 2026-12-30, docs/202.)
   let walkSquares = null;
   if (survey && (ground.trees || []).some(t=>t.curb)) {
-    const laid = await Promise.race([streetSurfacesLaid.then(()=>true), new Promise(r=>setTimeout(()=>r(false),60000))]);
+    let laid = false; streetSurfacesLaid.then(() => { laid = true; });
+    while (!laid && !window.kerbsideBoot?.error) await Promise.race([streetSurfacesLaid, new Promise(r=>setTimeout(r,1000))]);
     if (laid) try { walkSquares = walkSquareIndex((ground.trees || []).filter(t=>t.curb).map(t=>{const [a,b]=xy(...t.curb);return [a,-b];})); }
       catch (error) { console.warn("kerbside: the walk's squares could not be read; openings stand as surveyed", error); }
   }
@@ -1563,7 +1573,15 @@ const groundReady = (async () => {
         treeSquareStats.poleMoved += 1;
       }
     }
-    if (buildingAt(tx,tz) || inDriveway(tx,tz) || insideBikeLane(tx,tz,.1)) return false;
+    // In the way out of a car park or before a garage: carried to the side of it, where there is room (docs/202).
+    if (inDriveway(tx,tz)) {
+      const to = clearOfDriveway(tx, tz, TREE_BESIDE_DRIVE_M, (x, z) => !insideCarriageway(x, z, -TREE_ROAD_CLEAR_M) && !insideBikeLane(x, z, .1) && !overWaterAt(x, z) && !insideJunctionBox(x, z)
+        && !poleNear(x, z, TREE_POLE_CLEAR_M) && !(ground.trees || []).some((t) => { if (t === tree) return false; const [a, b] = xy(t.p[0], t.p[1]); return Math.hypot(a - x, b + z) < 3; }));
+      if (!to) return false;
+      tx = to.x; tz = to.z; ty = -tz; tree.p = [tx / metersPerLon + midLon, -tz / metersPerLat + midLat];
+      if (typeof lotMouthStats !== "undefined") lotMouthStats.trees_moved += 1;
+    }
+    if (buildingAt(tx,tz) || insideBikeLane(tx,tz,.1)) return false;
     // On a kerb island the island already is (docs/98): no second island inferred round it.
     if (typeof surveyedIslandAt === "function" && surveyedIslandAt(tx, tz)) return true;
     // On walk built out into the road it is on the walk: set back from that kerb below (lineUpKerbTrees).
@@ -1838,6 +1856,9 @@ const groundReady = (async () => {
   window.kerbsideParkAreas = await runStepsSliced(buildParkAreasSteps(PARK_EVIDENCE?.areas || []));
   // Every fence is laid: each end that meets nothing is carried on to a wall or a fence (module 17).
   try { window.kerbsideFenceEnds = closeFenceEnds(); } catch (error) { console.warn("kerbside: the fences' ends were left as laid", error); }
+  // Then the holes left between them, and the posts and bars of every net (docs/202).
+  try { fillFenceGaps(); } catch (error) { console.warn("kerbside: holes were left in the fences", error); }
+  try { window.kerbsideNetHardware = emitNetHardware(); } catch (error) { console.warn("kerbside: the nets were left without their bars", error); }
   // And the paving off the far side of every fence (module 17).
   try { window.kerbsideFenceBites = cutPavingAtFences((x, z) => lawnDrawnAt(x, z) && pavementSurfaceAt(x, z) === null && !buildingAt(x, z)); } catch (error) { console.warn("kerbside: the paving was left under the fences", error); }
   window.kerbsideFenceLayers = fenceLayStats;
