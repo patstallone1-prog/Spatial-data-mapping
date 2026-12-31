@@ -15,9 +15,13 @@ struct FKerbsideLedge
     /** Your feet, how high its top is over them, and how thick it is there. */
     FVector Feet = FVector::ZeroVector;
     float Rise = 0.f, Thick = 0.f;
+    /** How far its face stands out before that edge: a car's doors before its roof. */
+    float Back = 0.f;
     /** Room for you on its top, and where; and beyond it, and where the ground is there. */
     bool bOnTop = false, bBeyond = false, bWire = false;
     FVector Top = FVector::ZeroVector, Beyond = FVector::ZeroVector;
+    /** Why there is nothing to climb, for the log. */
+    const TCHAR* Not = nullptr;
     /** Whose face it is. */
     TWeakObjectPtr<const AActor> Of;
 };
@@ -34,6 +38,9 @@ struct FKerbsideClimbPose
     int32 Phase = 0;
     /** How much the hands are on the top and the feet on the face. */
     float Hands = 0.f, Soles = 0.f;
+    /** The captured move this is the way of, and how far into it (s): body and pose are of one moment. Null: any that suits. */
+    const TCHAR* Move = nullptr;
+    float MoveAt = 0.f;
     bool bDone = false;
 };
 
@@ -65,6 +72,8 @@ public:
     static EKerbsideClimb Decide(const FKerbsideLedge& Ledge);
     /** Where you are ``Seconds`` into it. Pure. */
     static FKerbsideClimbPose At(const FKerbsideLedge& Ledge, EKerbsideClimb How, float Seconds);
+    /** How high the hips were over the edge in that move just then (cm, somebody of 1.75 m), for the tests. */
+    static float HipsOver(const TCHAR* Move, float Seconds);
     /** How far a top can be over the feet: caught by a standing jump (a reach of 2.17 m and half a metre), or climbed by its wire. */
     static float Highest(bool bWire) { return bWire ? 420.f : 262.f; }
 
@@ -72,17 +81,23 @@ public:
     static constexpr float LeastCm = 32.f, StandCm = 22.f;
     /** One this low is gone over in one go, a hand on it. */
     static constexpr float VaultCm = 118.f;
+    /** One this low is stepped over, a leg at a time: as high as the feet were lifted when that was captured. */
+    static constexpr float StepCm = 52.f;
+    /** And from one this high nobody drops: the far side is hung on, and climbed down. */
+    static constexpr float DropCm = 270.f;
     /** Hung by the hands, the feet are so far under them. */
     static constexpr float HangCm = 205.f;
 
 private:
     void Begin(AKerbsideWalker* Who, const FKerbsideLedge& Ledge, EKerbsideClimb How);
     void End(bool bLand);
-    void Show(AKerbsideWalker* Who, const FKerbsideClimbPose& Pose);
+    void Show(AKerbsideWalker* Who, const FKerbsideClimbPose& Pose, float DeltaTime);
 
     TWeakObjectPtr<AKerbsideWalker> Who;
     FKerbsideLedge Ledge;
     EKerbsideClimb How = EKerbsideClimb::None;
     float For = 0.f, WantFor = 0.f;
     int32 Phase = INDEX_NONE;
+    /** The move's own time is given it from here (UKerbsideGaitAnim::bLed). */
+    bool bLeads = false;
 };

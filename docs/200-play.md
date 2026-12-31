@@ -34,9 +34,18 @@ in the air):
 4. The move is a captured one from `tools/moves/INDEX.md`, played as long as this fence takes. `KerbsideLimbs.h` then bends
    the arms and legs so that the hands are on this fence's own top and the feet on its own face.
 
-The moves asked for, the first there is: reaching `JumpCatch`, `ReachUp`; low `StepOver` (under 75 cm) or `FenceVault`, `Vault`;
-up `FenceClimb`, `FenceUp` (wire), `WallPullUp` (over 1.7 m), `ClimbUp`, `Vault`; down `ClimbDown`, `ReachUp`. With none of them
-the body still goes the whole way.
+**Over a thin top** (under 22 cm: boards, wire, pickets) the body goes the captured way, not one of its own. `tools/moves/ways.py`
+writes how the hips went over the edge in the captures to `KerbsideClimbWays.inl`, and the pose is given the same moment. The
+hips stay 15 to 50 cm over the edge with both hands on it. Before, the feet were lifted over the edge and the body stood up on
+4 cm of board. Up to 52 cm: `StepOver`, a leg at a time. Up to 1.18 m: `FenceVault`. Higher: `JumpCatch`, the pull up of
+`FenceClimb`, then over with `FenceVault` and down. More than 2.7 m down (wire only): round, hung by the hands, and climbed down.
+Run `ways.py` again when one of these moves is cut differently.
+
+**On to a thick top** (bin, car): `ClimbUp`, `WallPullUp` over 1.7 m, and stood on. A car stops you by its outline with the corners
+cut (Unreal's "18 DOP"): upright to 1.08 m, then slanting to the roof. The roof is looked for further in, up to 68 cm (`Back`).
+
+"Kerbside climb: not this, ..." in the log says why something was not climbed. For pictures: `Kerbside.ClimbAt <s>` holds a climb
+at that moment, `Kerbside.Turn` turns the walker round.
 
 ## Choices at the foot
 
