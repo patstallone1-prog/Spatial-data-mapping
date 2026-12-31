@@ -122,7 +122,8 @@ bool UKerbsideClimb::Look(const AKerbsideWalker* Who, float ReachCm, FKerbsideLe
     const FVector Stand = FVector(On, 0.0) - In * Off;
     FHitResult Hit;
     if (Sweep(Hit, FVector(Stand.X, Stand.Y, Feet.Z + 60.0), FVector(Stand.X, Stand.Y, Top + 60.0), FCollisionShape::MakeSphere(17.f))) return false;
-    if (Sweep(Hit, FVector(Stand.X, Stand.Y, Top + 24.0), FVector(FVector2D(FVector(On, 0.0) + In * 34.0), Top + 24.0), FCollisionShape::MakeSphere(17.f))) return false;
+    // (A post's cap stands a hand over the rail, and is no wall.)
+    if (Sweep(Hit, FVector(Stand.X, Stand.Y, Top + 36.0), FVector(FVector2D(FVector(On, 0.0) + In * 34.0), Top + 36.0), FCollisionShape::MakeSphere(16.f))) return false;
 
     // How thick it is there, looked for from above; and room to stand on it.
     Out.Thick = 4.f;
