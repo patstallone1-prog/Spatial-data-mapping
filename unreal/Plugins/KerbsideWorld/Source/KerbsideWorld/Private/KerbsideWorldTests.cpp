@@ -981,6 +981,18 @@ bool FKerbsideHoopsTest::RunTest(const FString&)
     TestTrue(TEXT("and the keys"), Out[50] == (2 | 8 | 32) && Out[51] == 2 && Out[52] == 0 && Out[53] == 9);
     const FLinearColor Good = AKerbsideHoops::BarAt(.7f, .7f, .04f, .12f), Bad = AKerbsideHoops::BarAt(.1f, .7f, .04f, .12f), Near = AKerbsideHoops::BarAt(.7f + .04f + .054f, .7f, .04f, .12f);
     TestTrue(TEXT("The bar is green in the middle, red far off, yellow between"), Good.G > Good.R * 3.f && Bad.R > Bad.G * 3.f && Near.R > .8f && Near.G > .5f);
+    // The view stays inside the court's fence (hoops/view.mjs), and is five metres back where there is room.
+    float Wire = 1000.f;
+    for (int32 K = 0; K < 4000; ++K)
+    {
+        const FVector2D At((FMath::Frac(K * .618) * 2.0 - 1.0) * 830.0, (FMath::Frac(K * .414) * 2.0 - 1.0) * 880.0); const float Yaw = K * 21.f, Pitch = 3.f - FMath::Frac(K * .23f) * 43.f;
+        const AKerbsideHoops::FView V = AKerbsideHoops::ViewIn(At, FVector2D(870.0, 920.0), Yaw, Pitch, 500.f, 1.f / 60.f);
+        const FVector Eye = FVector(At, 0.0) + FRotator(Pitch, Yaw, 0.f).RotateVector(FVector(-V.Arm, V.Side, V.Up));
+        Wire = FMath::Min3(Wire, static_cast<float>(870.0 - FMath::Abs(Eye.X)), static_cast<float>(920.0 - FMath::Abs(Eye.Y)));
+    }
+    TestTrue(TEXT("The view is never beyond the court's fence"), Wire > 5.f);
+    const AKerbsideHoops::FView Free = AKerbsideHoops::ViewIn(FVector2D::ZeroVector, FVector2D(900.0, 900.0), 0.f, -10.f, 500.f, 1.f / 60.f);
+    TestTrue(TEXT("and as far back as it ever was in the middle"), Free.Arm == 500.f && Free.Lens == 80.f);
     FKerbsideNet Net; Net.Make();
     TestEqual(TEXT("A net's cords"), Net.Cords.Num(), 144);
     float Most = 0.f;
