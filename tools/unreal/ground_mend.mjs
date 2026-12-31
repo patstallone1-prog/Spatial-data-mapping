@@ -33,6 +33,7 @@ export const RULES = {
   strip_m: 2, walk_left_m: 1.2, lot_under_m: 0.4,  // a strip of walk no wider than this over a car park's edge is the car park's
   rise_m: 0.4, rise_most_m: 1.2,  // paving this far under the walk comes all the way up, and from here on not at all: it is a lot below the street
   lift_m: 0.015,            // what the import lifts the walk by, and not what lies behind it (ground_setup.py LIFTS_CM)
+  steep_share_m: 0.05,      // m2 made too steep a metre of the walk's edge, past which that stretch is left as it is
   step_m: 0.05,             // a step smaller than this is left
   foot_m: 0.1, foot_most_m: 1.5,
 };
@@ -130,10 +131,12 @@ export function mouthShare(m, x, z) {
 //: ``topAt(x, z)`` -> [height, surface] or null, ``streetAt``, ``groundAt``, ``laidAt`` (x, z) -> a height or null.
 export function rampOf(m, topAt, streetAt, groundAt, laidAt) {
   const p = (v, u) => [m.x - m.oz * v + m.ox * u, m.z + m.ox * v + m.oz * u], R = RULES; let front = 0; for (let u = -0.1; u > -2.6; u -= 0.1) { const t = topAt(...p(0, u)); if (!t || !/^(walk|kerb|tactile)/.test(t[1])) break; front = u; }
-  const half = m.w / 2 + 0.9, n = 8, base = Array.from({ length: n + 1 }, (_, i) => streetAt(...p(-half + 2 * half * i / n, front - 0.3))); if (base.some((b) => b === null)) return { front, low: null };
+  // (And on to where the walk really ends: it stopped short of that, with a lip across the way out.)
+  let depth = m.depth; for (let u = m.depth; u < m.depth + 3; u += 0.1) { const t = topAt(...p(0, u)); if (!t || !/^(walk|kerb|tactile)/.test(t[1])) break; depth = u + 0.1; }
+  const half = m.w / 2 + 0.9, n = 8, base = Array.from({ length: n + 1 }, (_, i) => streetAt(...p(-half + 2 * half * i / n, front - 0.3))); if (base.some((b) => b === null)) return { front, depth, low: null };
   const from = (v) => { const f = max(0, min(n - 1e-6, (v + half) / (2 * half) * n)), i = floor(f); return base[i] + (base[i + 1] - base[i]) * (f - i); }; let slope = -0.1;
-  for (let u = front + 0.6; u <= m.depth; u += 0.3) for (let v = -m.w / 2; v <= m.w / 2; v += m.w / 8) { const q = p(v, u), g = groundAt(...q), l = laidAt(...q), h = max(g === null ? -Infinity : g + R.gutter_m, l === null ? -Infinity : l - R.mouth_over_m); if (h > -1e3) slope = max(slope, (h - from(v)) / (u - front)); }
-  slope = min(slope, 0.12); return { front, slope, low: (v, u) => from(v) + 0.002 + R.mouth_over_m * max(0, min(1, (u - front) / 0.3)) + slope * max(0, u - front) };
+  for (let u = front + 0.6; u <= depth; u += 0.3) for (let v = -m.w / 2; v <= m.w / 2; v += m.w / 8) { const q = p(v, u), g = groundAt(...q), l = laidAt(...q), h = max(g === null ? -Infinity : g + R.gutter_m, l === null ? -Infinity : l - R.mouth_over_m); if (h > -1e3) slope = max(slope, (h - from(v)) / (u - front)); }
+  slope = min(slope, 0.12); return { front, depth, slope, low: (v, u) => from(v) + 0.002 + R.mouth_over_m * max(0, min(1, (u - front) / 0.3)) + slope * max(0, u - front) };
 }
 export function letDown(soup, mouths, groundAt, under = 0, laidAt = () => null) {
   const near = (x, z, r) => mouths.some((m) => hypot(x - m.x, z - m.z) < m.w / 2 + 0.9 + m.depth + r + 0.5);
@@ -171,7 +174,20 @@ export function backEdges(soups, ground) {
   return out;
 }
 //: Paving raised to the walk along ``edges``: only what is seen (nothing laid over it), never in a house or across a wall.
-export function raise(soup, edges, ground, { inHouse, extra = 0, walls = null }) {
+//: The walk's edges worth raising ``soups`` to: a stretch (what hangs together within 24 m) stays only where the step it takes away, some 10 cm wide all along, is clearly
+//: more than what becomes steeper than one walks on. Whole stretches, not corner by corner or metre by metre, which made ripples and ends of its own.
+export function gentle(soups, edges, ground, opt) {
+  const id = (p) => `${Math.round(p[0] * 20)},${Math.round(p[2] * 20)}`, root = new Map(), find = (k) => { while (root.get(k) !== k) { root.set(k, root.get(root.get(k))); k = root.get(k); } return k; };
+  for (const e of edges) { for (const k of [id(e.a), id(e.b)]) if (!root.has(k)) root.set(k, k); root.set(find(id(e.a)), find(id(e.b))); }
+  const of = new Map(edges.map((e) => [e, `${find(id(e.a))}|${floor((e.a[0] + e.b[0]) / 48)}|${floor((e.a[2] + e.b[2]) / 48)}`]));
+  for (let round = 0; round < 3 && edges.length; round += 1) {
+    const steep = new Map(), sum = new Map(); for (const s of soups) raise({ ...s, V: s.V.slice(), T: s.T.slice() }, edges, ground, { ...opt, walls: null, steep });
+    for (const e of edges) { const k = of.get(e), q = sum.get(k) || [0, 0]; q[0] += hypot(e.b[0] - e.a[0], e.b[2] - e.a[2]); q[1] += steep.get(e) || 0; sum.set(k, q); }
+    const left = edges.filter((e) => { const [m, m2] = sum.get(of.get(e)); return m2 <= m * RULES.steep_share_m; }); if (left.length === edges.length) return edges; edges = left;
+  }
+  return edges;
+}
+export function raise(soup, edges, ground, { inHouse, extra = 0, walls = null, steep = null }) {
   if (!edges.length) return { m2: 0, triangles: 0 };
   const lines = new Lines(edges), R = RULES, reach = (x, z) => lines.nearest(x, z, R.down_m);
   const whole = soup.T; let whose = refine(soup, 0.6, (x, z, r) => Boolean(lines.nearest(x, z, R.level_m + 0.5 + r)));
@@ -185,8 +201,6 @@ export function raise(soup, edges, ground, { inHouse, extra = 0, walls = null })
   soup.T = cutT; whose = cutW;
   const clear = (e, x, z) => { const n = max(1, ceil(e.d / 0.3)); for (let k = 1; k <= n; k += 1) if (inHouse(e.x + (x - e.x) * k / n, e.z + (z - e.z) * k / n)) return false; return true; };
   const o = soup.at, up = new Map(), keep = [], raised = [], stats = { m2: 0, triangles: 0 };
-  // (On ground that is steep itself it would only get steeper: from one in ten on less, from one in five on nothing.)
-  const even = (x, z, y) => { const h = (a, b) => ground.top(x + a, z + b, y - 0.6, y + 0.6, (s) => PAVED.test(s))?.[0], g = (a, b) => { const p = h(a, b), q = h(-a, -b); return p !== undefined && q !== undefined ? (p - q) / 2 : p !== undefined ? p - y : q !== undefined ? y - q : 0; }; return max(0, min(1, (0.2 - hypot(g(1, 0), g(0, 1))) / 0.1)); };
   const lifted = (v) => {      // a corner's twin at its new height
     if (up.has(v)) return up.get(v);
     const row = soup.V[v].slice(), e = reach(row[o], row[o + 2]); let u = v;
@@ -194,7 +208,7 @@ export function raise(soup, edges, ground, { inHouse, extra = 0, walls = null })
     // (Anywhere under a walk, not only by its edge: what came up level with it there flickered through it.)
     const walk = e ? ground.top(row[o], row[o + 2], row[o + 1] - 0.05, row[o + 1] + 0.5, (s) => s === "walk") : null;
     if (walk) { if (walk[0] - 0.02 > row[o + 1] + 0.004) { row[o + 1] = walk[0] - 0.02; u = soup.V.push(row) - 1; } }
-    else if (e) { const y = lines.height(row[o], row[o + 2], e.d + 1) + extra, share = e.d <= R.level_m ? 1 : max(0, 1 - (e.d - R.level_m) / (R.down_m - R.level_m)); const d = y - row[o + 1], rise = min(d, R.rise_m) * share * even(row[o], row[o + 2], row[o + 1]) * max(0, min(1, (R.rise_most_m - d) / (R.rise_most_m - R.rise_m))); if (rise > 0.004) { row[o + 1] += rise; u = soup.V.push(row) - 1; } }
+    else if (e) { const y = lines.height(row[o], row[o + 2], e.d + 1) + extra, share = e.d <= R.level_m ? 1 : max(0, 1 - (e.d - R.level_m) / (R.down_m - R.level_m)); const d = y - row[o + 1], rise = min(d, R.rise_m) * share * max(0, min(1, (R.rise_most_m - d) / (R.rise_most_m - R.rise_m))); if (rise > 0.004) { row[o + 1] += rise; u = soup.V.push(row) - 1; } }
     up.set(v, u); return u;
   };
   const moved = new Set(), still = [];
@@ -205,6 +219,12 @@ export function raise(soup, edges, ground, { inHouse, extra = 0, walls = null })
     const n = t.map(lifted); if (n.every((q, k) => q === t[k])) { still.push(i); return; }
     raised.push([t, n]); moved.add(whose[i]); stats.m2 += abs((v[1][0] - v[0][0]) * (v[2][2] - v[0][2]) - (v[1][2] - v[0][2]) * (v[2][0] - v[0][0])) / 2;
   });
+  // (On trial: which of the walk's edges it would make steeper than one walks on, and how much of it, m2.)
+  if (steep) {
+    const slope = (v) => { const [a, b, c] = v, ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = c[0] - a[0], wy = c[1] - a[1], wz = c[2] - a[2], ny = uz * wx - ux * wz; return abs(ny) < 2e-4 ? 0 : hypot(uy * wz - uz * wy, ux * wy - uy * wx) / abs(ny); };
+    for (const [t, n] of raised) { const v = n.map((i) => place(soup, i)), is = slope(v); if (is < 0.29 || is < slope(t.map((i) => place(soup, i))) + 0.03) continue; const e = reach((v[0][0] + v[1][0] + v[2][0]) / 3, (v[0][2] + v[1][2] + v[2][2]) / 3); if (e) steep.set(e.line, (steep.get(e.line) || 0) + abs((v[1][0] - v[0][0]) * (v[2][2] - v[0][2]) - (v[1][2] - v[0][2]) * (v[2][0] - v[0][0])) / 2); }
+    return stats;
+  }
   // (A triangle none of whose pieces rose stays the one it was: cut fine and left, they were nine in ten of a square's paving.)
   const back = new Set(); for (const i of still) { const w = whose[i]; if (moved.has(w)) keep.push(soup.T[i]); else if (!back.has(w)) { back.add(w); keep.push(whole[w]); } }
   // A face down to the old ground along each side no raised neighbour has (a lawn's edge, a house's wall).
@@ -443,8 +463,8 @@ export function housesFrom(file, box) {
 const FLAT = /^(?!.*(fence|_post|_rail|gate_frame|sign|tree(?!_pit)|foliage|building|house|storefront|furniture))(terrain|tile|perimeter|park|yard|front_walk|service_yard|inferred:|plaza|walk|road|kerb|curb|parking|driveway|court|neutral_ground|median|island|beach|sand|tree_pit|public_stairs|footprint|waterworks:gutter|gutter|hero:lawn|lawn)/;
 //: What a colour's full 1 is written as in an accessor.
 const data = (doc, i) => { const a = doc.accessors[i]; return a.componentType === 5126 ? 1 : a.componentType === 5123 ? 65535 : 255; };
-export function mendTile(file, { mouths = [], holes = [], inHouse = () => false, floors = null, only = null } = {}) {
-  const { doc } = file, does = (k) => !only || only.has(k), stats = {}, parts = [];
+export function mendTile(file, { mouths = [], holes = [], inHouse = () => false, floors = null, only = null, leave = [] } = {}) {
+  const { doc } = file, does = (k) => (!only || only.has(k)) && !leave.includes(k), stats = {}, parts = [];
   for (const node of doc.nodes) if (node.mesh !== undefined) for (const part of doc.meshes[node.mesh].primitives) { if (part.indices === undefined) continue; const surface = String(node.extras?.surface || ""), key = String(node.extras?.material_key || ""); if (FLAT.test(surface) || /^(fence:|park:garden_fence)/.test(surface)) parts.push({ surface, key, node, part, soup: soupOf(file, part), was: 0 }); }
   for (const p of parts) p.was = p.soup.T.length;
   const plain = (p) => p.surface.split("|")[0], touched = new Set(), index = () => { const g = new Ground(); for (const p of parts) if (FLAT.test(p.surface)) g.add(plain(p), p.soup); return g; };
@@ -468,7 +488,7 @@ export function mendTile(file, { mouths = [], holes = [], inHouse = () => false,
   }
   if (does("lawns")) { stats.lawns_m2 = 0; for (const p of parts) if (plain(p) === "walk") { const a = outOfLawns(p.soup, ground); if (a > 0) { stats.lawns_m2 += a; touched.add(p); } } }
   if (does("paving")) {
-    const edges = backEdges(parts.filter((p) => plain(p) === "walk").map((p) => p.soup), ground); const walls = []; stats.paving_m2 = 0; stats.edge_m = edges.reduce((m, e) => m + hypot(e.b[0] - e.a[0], e.b[2] - e.a[2]), 0);
+    const all = backEdges(parts.filter((p) => plain(p) === "walk").map((p) => p.soup), ground), edges = !does("raise") ? [] : gentle(parts.filter((p) => PAVED.test(plain(p))).map((p) => p.soup), all, ground, { inHouse, extra: RULES.lift_m }), long = (l) => l.reduce((m, e) => m + hypot(e.b[0] - e.a[0], e.b[2] - e.a[2]), 0); stats.edge_steep_m = long(all) - long(edges); const walls = []; stats.paving_m2 = 0; stats.edge_m = edges.reduce((m, e) => m + hypot(e.b[0] - e.a[0], e.b[2] - e.a[2]), 0);
     // (The walk's own white and roughness: a plaza's and a service way's were a shade yellower and duller, module 18.)
     for (const p of parts) if (/^(plaza|neutral_ground|inferred:service)$/.test(plain(p))) { const c = p.soup.names.indexOf("COLOR_0"), m = doc.materials[p.part.material]; if (c < 0) continue;
       const at = p.soup.starts[c], full = data(doc, p.part.attributes.COLOR_0); let n = 0; p.soup.V = p.soup.V.map((r) => { if (r[at] === full && r[at + 1] === full && r[at + 2] === full) return r; const q = r.slice(); q[at] = q[at + 1] = q[at + 2] = full; n += 1; return q; });
@@ -517,7 +537,7 @@ const gapFrom = (p, h) => { let best = Infinity; for (let i = 0; i < p.soup.V.le
 export const floorsOf = (doors) => Object.fromEntries(Object.entries(JSON.parse(readFileSync(doors)).rooms).map(([id, r]) => [id, Number(r.floor)]));
 function main() {
   const args = process.argv.slice(2), option = (n) => { const i = args.indexOf(n); return i < 0 ? null : args.splice(i, 2)[1]; };
-  const name = option("--name"), mouthsFile = option("--mouths"), holesFile = option("--holes"), floorsFile = option("--floors"), houses = option("--houses") || new URL("../../docs/sf-corridor-3d.json", import.meta.url).pathname.replaceAll("%20", " "), only = option("--only"), [from, to, ...wanted] = args;
+  const name = option("--name"), mouthsFile = option("--mouths"), holesFile = option("--holes"), floorsFile = option("--floors"), houses = option("--houses") || new URL("../../docs/sf-corridor-3d.json", import.meta.url).pathname.replaceAll("%20", " "), only = option("--only"), leaves = (option("--leave") || "").split(",").map((l) => l.split("@")), [from, to, ...wanted] = args;
   if (!to || !name) throw new Error("ground_mend.mjs <export> <out dir> --name <patch name>");
   const manifest = JSON.parse(readFileSync(`${from}/manifest.json`)), all = mouthsFile ? JSON.parse(readFileSync(mouthsFile)).mouths : [], gaps = holesFile ? JSON.parse(readFileSync(holesFile)).holes : [];
   const reach = floorsFile ? JSON.parse(readFileSync(floorsFile)).floors : [];
@@ -527,7 +547,7 @@ function main() {
   for (const tile of manifest.tiles) {
     const box = [tile.x0 - 20, tile.z0 - 20, tile.x1 + 20, tile.z1 + 20], here = (x, z) => x >= box[0] && x <= box[2] && z >= box[1] && z <= box[3], own = (x, z) => x >= tile.x0 && x < tile.x1 && z >= tile.z0 && z < tile.z1, file = readTile(`${from}/${tile.file}`);
     const roomsFile = `${from}/rooms/tile_${tile.ix}_${tile.iz}.glb`, doors = `${from}/doors/tile_${tile.ix}_${tile.iz}.json`, built = existsSync(roomsFile) && existsSync(doors) ? floorsOf(doors) : {}, inHouse = housesFrom(houses, box);
-    const { stats, surfaces } = mendTile(file, { floors: roomFloors(Object.keys(built).length ? readTile(roomsFile) : null, built, inHouse, reach.filter((t) => t.some((q) => q[0] > tile.x0 - 5 && q[0] < tile.x1 + 5 && q[2] > tile.z0 - 5 && q[2] < tile.z1 + 5))), mouths: all.filter((m) => here(m.x, m.z)), holes: gaps.filter((h) => own((h.a[0] + h.b[0]) / 2, (h.a[1] + h.b[1]) / 2)), inHouse, only: only ? new Set(only.split(",")) : null });
+    const { stats, surfaces } = mendTile(file, { leave: leaves.filter(([, at]) => at === `${tile.ix}:${tile.iz}`).map(([k]) => k), floors: roomFloors(Object.keys(built).length ? readTile(roomsFile) : null, built, inHouse, reach.filter((t) => t.some((q) => q[0] > tile.x0 - 5 && q[0] < tile.x1 + 5 && q[2] > tile.z0 - 5 && q[2] < tile.z1 + 5))), mouths: all.filter((m) => here(m.x, m.z)), holes: gaps.filter((h) => own((h.a[0] + h.b[0]) / 2, (h.a[1] + h.b[1]) / 2)), inHouse, only: only ? new Set(only.split(",")) : null });
     for (const [s, n] of Object.entries(surfaces)) { tile.surfaces[s] = (tile.surfaces[s] || 0) + n; if (!tile.surfaces[s]) delete tile.surfaces[s]; tile.triangles += n; }
     Object.assign(tile, writeTile(file, `${to}/${tile.file}`), { patch: name });
     // (What stands in a way out and cannot be moved here: the trees and lamps are the export's own files.)

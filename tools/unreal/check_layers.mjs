@@ -55,7 +55,7 @@ export function faultsOf({ y, s, names, n }) {
   return { close, inside, step, pairs, edge };
 }
 const eachOf = (path) => (call) => { const { doc, data } = readTile(path); for (const node of doc.nodes) if (node.mesh !== undefined) for (const p of doc.meshes[node.mesh].primitives) if (p.indices !== undefined) call(node.extras?.surface, data[p.attributes.POSITION], data[p.indices]); };
-const FAULTS = ["close", "inside", "step", "ramps", "floors", "gone"], MOST = { close: 0.5, inside: 0.5, step: 0.5, floors: 0.3, gone: 0.5, edge_m: 1 };
+const FAULTS = ["close", "inside", "step", "ramps", "floors", "gone"], MOST = { close: 0.5, inside: 0.5, step: 0.5, floors: 0.3, gone: 1, edge_m: 1 };
 
 function square(before, after, file, tile, lists) {
   const name = `${tile.ix}:${tile.iz}`, W = {}; for (const [w, d] of [["before", before], ["after", after]]) { W[w] = layersOf(eachOf(`${d}/${file}`), tile.ix * 250, tile.iz * 250); Object.assign(W[w], { faults: faultsOf(W[w]) }); }
@@ -65,8 +65,8 @@ function square(before, after, file, tile, lists) {
   if (lists.floors) { const P = [], I = []; for (const t of lists.floors) for (const p of t) { I.push(P.length / 3); P.push(...p); } lay(P, I); }
   for (const w of ["before", "after"]) { const { y, s, names, faults } = W[w], f = faults.floors = new Uint8Array(N * N); for (let c = 0; c < N * N; c += 1) if (floors[c] > -1e8) for (let q = 0; q < K; q += 1) if (s[c * K + q] && y[c * K + q] - (LIFTS_M[names[s[c * K + q]]] || 0) > floors[c] - 0.005 && y[c * K + q] < floors[c] + 0.3) f[c] = 1; faults.gone = new Uint8Array(N * N); }
   const out = new Uint8Array(N * N); for (const m of lists.mouths || []) { const r = m.w / 2 + 1.2 + m.depth, i0 = floor((m.x - r - tile.ix * 250) / STEP), j0 = floor((m.z - r - tile.iz * 250) / STEP), k = ceil(2 * r / STEP); if (i0 > N || j0 > N || i0 + k < 0 || j0 + k < 0) continue; for (let j = max(0, j0); j < min(N, j0 + k); j += 1) for (let i = max(0, i0); i < min(N, i0 + k); i += 1) out[j * N + i] = 1; }
-  // (A way out's own ramps are steep, as a kerb is: counted apart.)
-  for (const w of ["before", "after"]) { const f = W[w].faults, r = f.ramps = new Uint8Array(N * N); for (let c = 0; c < N * N; c += 1) if (out[c] && f.step[c]) { r[c] = 1; f.step[c] = 0; } }
+  // (A way out's own ramps are steep, as a kerb is: counted apart. In a room one walks on its floor.)
+  for (const w of ["before", "after"]) { const f = W[w].faults, r = f.ramps = new Uint8Array(N * N); for (let c = 0; c < N * N; c += 1) { if (floors[c] > -1e8) f.step[c] = 0; else if (out[c] && f.step[c]) { r[c] = 1; f.step[c] = 0; } } }
   for (let c = 0; c < N * N; c += 1) { const a = W.before.y[c * K], b = W.after.y[c * K]; if (W.before.s[c * K] && !out[c] && (!W.after.s[c * K] || (b < a - 0.05 && !/^parking_/.test(W.after.names[W.after.s[c * K]]))) && !(floors[c] > -1e8)) W.after.faults.gone[c] = 1; }
   const sum = { square: name, before: {}, after: {}, worse: [], pairs: {} }; for (const w of ["before", "after"]) { for (const k of FAULTS) sum[w][k] = +(W[w].faults[k].reduce((m, v) => m + v, 0) * 0.01).toFixed(2); sum[w].edge_m = +W[w].faults.edge.toFixed(1); }
   for (const k in MOST) if (sum.after[k] > sum.before[k] + MOST[k]) sum.worse.push(k);

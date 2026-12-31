@@ -1,7 +1,7 @@
 // A finished export's ground and nets put right without the page (tools/unreal/ground_mend.mjs, docs/202).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MENDED, Ground, backEdges, footDown, hang, letDown, mendTile, offLots, sidesOf, outOfLawns, outOfRooms, panelsOf, raise, rampOf, refine, runsOf } from "../tools/unreal/ground_mend.mjs";
+import { MENDED, Ground, backEdges, footDown, gentle, hang, letDown, mendTile, offLots, sidesOf, outOfLawns, outOfRooms, panelsOf, raise, rampOf, refine, runsOf } from "../tools/unreal/ground_mend.mjs";
 
 //: A flat rectangle at height y(x, z), as the tool holds a mesh.
 const sheet = (x0, z0, x1, z1, y, step = 2) => {
@@ -63,8 +63,9 @@ test("ground over a room's boards goes, inside its house only; what lies under t
 });
 test("a lot that falls away below the street stays as it is: on steep ground raised paving would only be steeper", () => {
   const fall = (x, z) => (z <= 3 ? 0.08 : 0.08 - (z - 3)), walk = sheet(0, 0, 10, 3, 0.18), lot = sheet(0, 0, 10, 12, fall, 1), g = world([["walk", walk], ["inferred:paving", lot]]);
-  const edges = backEdges([walk], g); assert.ok(edges.length); raise(lot, edges, g, { inHouse: () => false });
+  const all = backEdges([walk], g), edges = gentle([lot], all, g, { inHouse: () => false }); assert.ok(all.length); assert.equal(edges.length, 0); raise(lot, edges, g, { inHouse: () => false });
   const top = world([["inferred:paving", lot]]); for (const z of [3.02, 4.1, 5, 6, 9]) assert.ok(Math.abs(top.top(5, z, -20, 1)[0] - fall(5, z)) < 0.02, `${z} m out it lies where it lay`);
+  const flat = sheet(0, 0, 10, 12, 0.03, 1), h = world([["walk", walk], ["inferred:paving", flat]]); assert.equal(gentle([flat], backEdges([walk], h), h, { inHouse: () => false }).length, backEdges([walk], h).length, "on even ground every edge is mended");
 });
 test("the patch's surfaces are known by the export's names and by Unreal's, which has an underscore for the colon", () => {
   const keep = new RegExp(MENDED); for (const s of ["fence:chainlink", "fence:board_tall", "fence:court", "park:garden_fence", "inferred:paving", "walk_underlay", "yard", "kerb"]) assert.ok(keep.test(s) && keep.test(s.replace(":", "_")), s);
