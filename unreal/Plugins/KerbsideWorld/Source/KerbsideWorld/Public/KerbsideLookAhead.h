@@ -96,9 +96,9 @@ private:
     struct FDrive { float Cm = 0.f; float Seconds = 0.f; float TopSpeed = 0.f; float LeastCm = 0.f; float Held = 0.f; float SinceLook = 0.f; } Drive;
     void WatchDrive(const FVector& Now, float Dt);
     /** After a jump of over 100 m (a tour, a door far off): how long until everything round the player is in, said in the log. */
-    struct FArrival { float Seconds = -1.f; float Settled = 0.f; float LongestMs = 0.f; int32 Over100Ms = 0; int32 MostReading = 0; } Arrival;
+    struct FArrival { float Seconds = -1.f; float Settled = 0.f; float LongestMs = 0.f; int32 Over100Ms = 0; int32 MostReading = 0; int32 Maps = 0; } Arrival;
     void WatchArrival(bool bJumped, float Dt);
-    /** So many seconds more until the light's map of shapes is made anew, once, after an arrival; under nought: not asked for. */
+    /** So many seconds more until the light's map of shapes is made anew for the last time after an arrival; under nought: not asked for. */
     float MapIn = -1.f;
     bool bHasPlayer = false, bSpare = true;
 };

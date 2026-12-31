@@ -206,13 +206,15 @@ void UKerbsideLookAhead::WatchArrival(bool bJumped, float Dt)
 {
     if (bJumped) { Arrival = FArrival(); Arrival.Seconds = 0.f; MapIn = -1.f; return; }
     // The light's map of shapes was begun with the coarsest version of all that had just come, and does not wait for the finer
-    // ones (r.AOGlobalDistanceField.RecacheClipmapsWithPendingStreaming=0, docs/203): made anew once when they are there.
-    if (MapIn >= 0.f && (MapIn -= Dt) < 0.f)
+    // ones (r.AOGlobalDistanceField.RecacheClipmapsWithPendingStreaming=0, docs/203): walls stood black. Made anew a few times
+    // while the place comes in, which may take a minute, and once when it is all there; never without end.
+    static constexpr float MapAfter[] = {3.f, 10.f, 30.f};
+    const bool bLast = MapIn >= 0.f && (MapIn -= Dt) < 0.f;
+    const bool bBetween = Arrival.Seconds >= 0.f && Arrival.Maps < static_cast<int32>(UE_ARRAY_COUNT(MapAfter)) && Arrival.Seconds >= MapAfter[Arrival.Maps];
+    if (bBetween) ++Arrival.Maps;
+    if (bLast || bBetween)
         if (IConsoleVariable* Once = IConsoleManager::Get().FindConsoleVariable(TEXT("r.AOGlobalDistanceFieldForceUpdateOnce")))
-        {
             Once->Set(1, ECVF_SetByCode);   // (the engine puts it back to 0 itself)
-            UE_LOG(LogTemp, Display, TEXT("Kerbside arrival: the light's map of shapes made anew"));
-        }
     if (Arrival.Seconds < 0.f) return;
     Arrival.Seconds += Dt;
     Arrival.LongestMs = FMath::Max(Arrival.LongestMs, Dt * 1000.f);

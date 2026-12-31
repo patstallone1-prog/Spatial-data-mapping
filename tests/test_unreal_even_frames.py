@@ -131,7 +131,7 @@ def test_the_lights_map_of_shapes_is_not_made_anew_without_end():
     assert "\nr.AOGlobalDistanceField.RecacheClipmapsWithPendingStreaming=0\n" in variables
 
 
-def test_after_an_arrival_the_map_of_shapes_is_made_anew_once():
+def test_after_an_arrival_the_map_of_shapes_is_made_anew_a_few_times():
     """What came with a jump is in the map by its coarsest shape until then: a black patch on a wall (docs/203)."""
     text = (ROOT / "unreal/Plugins/KerbsideWorld/Source/KerbsideWorld/Private/KerbsideLookAhead.cpp").read_text()
     watch = text.split("void UKerbsideLookAhead::WatchArrival", 1)[1].split("\nvoid ", 1)[0]
