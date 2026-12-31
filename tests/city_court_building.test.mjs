@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as THREE from "../docs/vendor/three-0.160.0/three.module.min.js";
 import { COURT_PLAN, buildCourthouse, seatsOf } from "../docs/city/courthouse.mjs";
-import { courtDoors, courtLamps } from "../server/live/play-court.mjs";
+import { courtDoors, courtFills, courtLamps } from "../server/live/play-court.mjs";
+import { courtInUnreal } from "../server/live/serve.mjs";
 
 const paper = new Proxy({}, { get: (t, k) => (/Gradient$/.test(String(k)) ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
 globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: () => paper }) };
@@ -49,4 +50,13 @@ test("every doorway has its leaf, and every room its lamps", () => {
   for (const d of COURT_PLAN.doors) assert.ok(d.open || d.bars || by((d.x0 + d.x1) / 2, (d.z0 + d.z1) / 2), d.id);
   assert.equal(by(2.2, 33.7).leaves, 2, "the courtroom's are double"); assert.ok(D.some((d) => d.gate && d.x === 10 && d.z === 25)); for (const d of D) assert.ok(d.wide >= 0.9 && d.high > 0.8, d.id);
   const L = courtLamps(); for (const r of COURT_PLAN.rooms) assert.ok(L.some((q) => q.x > r.x0 && q.x < r.x1 && q.z > r.z0 && q.z < r.z1 && q.y < r.h), r.id); assert.ok(L.length < 40, `${L.length} lamps`);
+});
+
+test("the courtroom has a soft light of its own: no wall, no front and no floor of it is left to the lamps alone", () => {
+  const F = courtFills(), room = COURT_PLAN.rooms.find((r) => r.id === "court"); assert.ok(F.length <= 3); for (const f of F) assert.ok(f.x > room.x0 && f.x < room.x1 && f.z > room.z0 && f.z < room.z1 && f.y < room.h);
+  // (As the engine has it: by the angle, and 1 - (distance / reach) squared.)
+  const lux = (p, n) => F.reduce((s, f) => { const v = [f.x - p[0], f.y - p[1], f.z - p[2]], d = Math.hypot(...v); return s + f.lux * Math.max(0, (v[0] * n[0] + v[1] * n[1] + v[2] * n[2]) / d) * Math.max(0, 1 - (d / f.r) ** 2); }, 0);
+  const at = { panelling: [[14, 2.4, 14], [0, 0, 1]], "jury box": [[14.5, 0.6, 18.5], [0, 0, 1]], "behind the bench": [[20.2, 2.2, 20], [-1, 0, 0]], "the back wall": [[2.2, 2, 25], [1, 0, 0]], "under the windows": [[14, 0.8, 36], [0, 0, -1]], bench: [[18.2, 0.6, 25], [-1, 0, 0]], carpet: [[14, 0, 20], [0, 1, 0]], pews: [[6, 0, 30], [0, 1, 0]] };
+  for (const [k, [p, n]] of Object.entries(at)) { const q = lux(p, n); assert.ok(q > 14 && q < 60, `${k}: ${q.toFixed(1)} lux`); console.log(k, q.toFixed(1)); }
+  const told = courtInUnreal({ x: 0, y: 0, z: 0, chair: null, fills: F }).fills; assert.deepEqual(told.slice(0, 5), [1460, 2500, 480, 1700, 30]); assert.equal(told.length, 5 * F.length);
 });

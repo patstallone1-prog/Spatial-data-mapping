@@ -57,4 +57,7 @@ export function courtLamps() {
   }
   return out;
 }
-export function courtTold(play) { return play.court ? { ...play.court, chair: play.courtroom.chair, doors: courtDoors(), lamps: courtLamps() } : null; }
+//: The courtroom's soft light in Unreal, over the well and over the pews: what its lamps' light off the walls and the
+//: floor comes to (lux in the middle, less towards ``r``), lit only where a slow machine goes without the engine's own (docs/201).
+export const courtFills = () => [{ x: 14.6, y: 4.8, z: 25, lux: 30, r: 17 }, { x: 6.2, y: 4.8, z: 25, lux: 30, r: 17 }];
+export function courtTold(play) { return play.court ? { ...play.court, chair: play.courtroom.chair, doors: courtDoors(), lamps: courtLamps(), fills: courtFills() } : null; }

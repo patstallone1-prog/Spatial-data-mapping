@@ -1,4 +1,5 @@
 #include "KerbsideCourt.h"
+#include "KerbsideFramePace.h"
 #include "Misc/AutomationTest.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -21,6 +22,10 @@ bool FKerbsideCourtTest::RunTest(const FString&)
             TestTrue(TEXT("Opened, it is on the far side"), FVector2D::DotProduct(FVector2D(FMath::Cos(Turned), FMath::Sin(Turned)), Into) > .8);
         }
     }
+    for (int32 Step = 0; Step < UKerbsideFramePace::Steps; ++Step)
+        TestEqual(FString::Printf(TEXT("The room's soft light at pace step %d"), Step), AKerbsideCourthouse::SoftNext(.5f, Step, 1.f), Step >= 4 ? 1.f : 0.f);
+    TestEqual(TEXT("It comes in a second: half of it after half of one"), AKerbsideCourthouse::SoftNext(0.f, 4, .5f), .5f);
+    TestEqual(TEXT("and goes in one"), AKerbsideCourthouse::SoftNext(1.f, 3, .25f), .75f);
     TArray<FKerbsideCourtDoor> Doors; Doors.SetNum(2);
     Doors[0].bGate = true; Doors[1].Door.At = FVector(200.0, 0.0, 0.0);
     TestEqual(TEXT("Enter is for a door, not for the gate"), AKerbsideCourthouse::DoorAt(Doors, FVector::ZeroVector, 230.f), 1);
