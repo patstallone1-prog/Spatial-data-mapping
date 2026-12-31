@@ -11,7 +11,7 @@ full and draws one stand-in (HLOD) of the rest, built offline from the same mesh
   square in each surface's mean colour (KerbsideFar.cpp), no picture, its panes lit at night;
 * trees    -> HL_KerbsideTrees, Instancing;
 * paint is always in, the whole city's (576 models, 34 MB): the far ground reads it too, so a street has its
-  lines to the end, and none is ever seen to come in (docs/199);
+  lines to the end, and none is ever seen to come in (docs/203);
 * furniture, fences, rooms and grass have no stand-in: near detail only.
 
 There is no level between (the owner, 2026-12-23): what is near enough to see well is there in full.

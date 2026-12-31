@@ -5,6 +5,7 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "KerbsideMetal.h"
+#include "KerbsideSmall.h"
 #include "KerbsideTrim.h"
 #include "KerbsideFar.h"
 #include "KerbsideWorldActors.h"
@@ -1135,6 +1136,20 @@ bool FKerbsideChoicesTest::RunTest(const FString&)
     TestTrue(TEXT("where you looked, on the seat"), FMath::Abs(Seat.X - 40.0) < 8.0 && Seat.Y > -20.0 && Seat.Y < 12.0);
     TestTrue(TEXT("its back behind you"), FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw, -90.f)) < 12.f);
     TestFalse(TEXT("A wall is no bench"), UKerbsideChoices::BenchSeat({ FVector(0.0, 0.0, 110.0), FVector(10.0, 0.0, 110.0) }, FVector2D::ZeroVector, FVector2D(0.0, -100.0), Seat, Yaw));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideSmallTest, "Kerbside.World.Small", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideSmallTest::RunTest(const FString&)
+{
+    TestEqual(TEXT("Not asked for: the whole city"), UKerbsideSmall::MetresFrom(TEXT("City -KerbsideTour=a.txt")), 0.f);
+    TestEqual(TEXT("As asked"), UKerbsideSmall::MetresFrom(TEXT("City -KerbsideSmall=80 -KerbsideHour=14.5")), 80.f);
+    TestEqual(TEXT("Never less than the ground under the camera"), UKerbsideSmall::MetresFrom(TEXT("-KerbsideSmall=5")), UKerbsideSmall::LeastMetres);
+    TestEqual(TEXT("A share of the squares' range"), UKerbsideSmall::ShareOf(80.f, 200.f), .4f);
+    TestEqual(TEXT("and never more than all of it"), UKerbsideSmall::ShareOf(900.f, 200.f), 1.f);
+    TestEqual(TEXT("People for a third of the ring"), UKerbsideSmall::PeopleFor(140, 50.f, 150.f), 47);
+    TestEqual(TEXT("A few at least"), UKerbsideSmall::PeopleFor(140, 5.f, 150.f), 12);
+    TestEqual(TEXT("All where the ring is whole"), UKerbsideSmall::PeopleFor(140, 200.f, 150.f), 140);
     return true;
 }
 

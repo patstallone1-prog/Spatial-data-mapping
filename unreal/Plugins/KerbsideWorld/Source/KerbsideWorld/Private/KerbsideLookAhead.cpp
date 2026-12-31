@@ -1,4 +1,5 @@
 #include "KerbsideLookAhead.h"
+#include "KerbsideSmall.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePlay.h"
 #include "KerbsideWorldActors.h"
@@ -23,7 +24,7 @@ TAutoConsoleVariable<int32> CVarStrip(TEXT("kerbside.LoadStrip"), 1, TEXT("1: fu
 //: The streets' paint is drawn into the ground's own texture in pieces of 256 pixels, when the eye first falls on them. The
 //: engine makes two of them a frame in a game (32 in its editor), and a turn of the head asks for a few hundred: lines and
 //: crossings came up seconds late, and every square that was read in had its pieces drawn again, two a frame as well.
-TAutoConsoleVariable<int32> CVarPaintPages(TEXT("kerbside.PaintPages"), 16, TEXT("Pieces of the ground's paint drawn a frame at the most (docs/199). The engine's own: 2."));
+TAutoConsoleVariable<int32> CVarPaintPages(TEXT("kerbside.PaintPages"), 16, TEXT("Pieces of the ground's paint drawn a frame at the most (docs/203). The engine's own: 2."));
 
 #if !UE_BUILD_SHIPPING
 /** For a tour that measures loading at a car's speed: in the nearest parked car, whoever's it is, at a place, facing a way,
@@ -251,7 +252,7 @@ void UKerbsideLookAhead::Tick(float DeltaTime)
 
 bool UKerbsideLookAhead::GetStreamingSources(TArray<FWorldPartitionStreamingSource>& Sources) const
 {
-    if (!bHasPlayer) return false;
+    if (!bHasPlayer || UKerbsideSmall::Metres() > 0.f) return false;   // (a small test: what is round the player and no more)
     auto Add = [&Sources](FName Name, const FVector& Where, float YawDegrees, EStreamingSourcePriority Priority) -> FWorldPartitionStreamingSource&
     {
         FWorldPartitionStreamingSource& Source = Sources.Emplace_GetRef(Name, Where, FRotator(0.f, YawDegrees, 0.f),

@@ -40,4 +40,4 @@ Left out, because there is next to nothing in them: render targets (985.5 of 985
 
 ## Measuring it in the packed game
 
-`-KerbsideMemory` writes `Saved/Logs/KerbsideMemory.csv`, in Shipping too: a line every half minute and one for each trim, with the footprint before and after (`phys_footprint`), what Metal holds, how many blocks were made and how long each step took. The same route twice, once with `-KerbsideBlocks=0 -KerbsideNoTrim`, gives the difference.
+`-KerbsideMemory` writes `Saved/Logs/KerbsideMemory.csv`, in Shipping too: a line every half minute (in a car every five seconds, each with its frames, those over 100 ms, the longest and the top speed) and one for each trim, with the footprint before and after (`phys_footprint`), what Metal holds, how many blocks were made and how long each step took. The same route twice, once with `-KerbsideBlocks=0 -KerbsideNoTrim`, gives the difference.
