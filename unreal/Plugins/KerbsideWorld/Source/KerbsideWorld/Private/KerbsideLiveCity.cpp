@@ -917,12 +917,21 @@ void AKerbsideLiveCity::Apply(const TSharedPtr<FJsonObject>& Root, double Now)
     {
         if (Shown >= MaxPeople) break;
         const TSharedPtr<FJsonObject> O = V.IsValid() && V->Type == EJson::Object ? V->AsObject() : nullptr;
+        const FAgent* Had = O.IsValid() ? People.Find(Str(O, TEXT("id"))) : nullptr;
+        const bool bThere = Had && Had->bDrawn && Had->Slot != INDEX_NONE;
         FAgent* A = O.IsValid() ? Place(People, O, nullptr) : nullptr;
         if (!A) continue;
         if (A->Slot == INDEX_NONE) A->Slot = TakeNpc(Obj(O, TEXT("look")), Str(O, TEXT("role")));
         if (A->Slot == INDEX_NONE) { A->bSeen = false; continue; }
         Shown += 1;
         A->Act = FName(*Str(O, TEXT("act"))); A->Mouth = Float(O, TEXT("mouth")); A->Lift = Float(O, TEXT("lift")); A->Bag = Float(O, TEXT("bag"), -1.f);
+        // Down since the last we heard: a car, a shot, a blow. They fall from where they are to where they are to lie, facing what struck them there
+        // (play.mjs down). They were lying there from one frame to the next, or fell for .9 s, stood up and lay down.
+        static const FName Falls(TEXT("Fall")), Lies(TEXT("LieHurt"));
+        const bool bDown = A->Act == Falls || A->Act == Lies;
+        if (UKerbsideMoves* Falling = bDown && !A->bDown && bThere && A->Lift < 5.f ? UKerbsideMoves::In(GetWorld()) : nullptr)
+            if (Falling->Knock(NpcPool[A->Slot], A->Seen.Last().Yaw + 180.f, FVector2D(A->Seen.Last().At))) A->bDrawn = true;
+        A->bDown = bDown;
         if (AKerbsideLiveNpc* Npc = NpcPool[A->Slot])
         {
             const TSharedPtr<FJsonObject> Look = Obj(O, TEXT("look"));
@@ -1084,6 +1093,7 @@ void AKerbsideLiveCity::Draw(double Now)
     }
 #endif
     UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld());
+    static const FName Falls(TEXT("Fall")), Lies(TEXT("LieHurt"));
     for (TPair<FString, FAgent>& P : People)
     {
         FAgent& A = P.Value;
@@ -1100,7 +1110,12 @@ void AKerbsideLiveCity::Draw(double Now)
             S.At.X = LedAt.X; S.At.Y = LedAt.Y; S.bMoving = false; S.Speed = 0.f;
             A.Drawn = S; A.bDrawn = true;
             Npc->SetActorLocationAndRotation(S.At + FVector(0.f, 0.f, Npc->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()), FRotator(0.f, S.Yaw, 0.f));
-            if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Npc->GetMesh()->GetAnimInstance())) Gait->Mouth = FMath::FInterpTo(Gait->Mouth, A.Mouth, Dt, 24.f);
+            if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Npc->GetMesh()->GetAnimInstance()))
+            {
+                Gait->Mouth = FMath::FInterpTo(Gait->Mouth, A.Mouth, Dt, 24.f);
+                // (Under the move they lie as the city has them lie, for when the crew lifts them out of it; and stand, once they are up.)
+                if (A.Act == Lies) Gait->Do(Lies); else if (Gait->DoingName == Lies || Gait->DoingName == Falls) Gait->Do(NAME_None);
+            }
             continue;
         }
         float Speed = S.bMoving ? S.Speed : 0.f, Turning = S.Turn;
@@ -1152,7 +1167,14 @@ void AKerbsideLiveCity::Draw(double Now)
         if (UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld())) Shop->HangOn(A.Slot, Npc->GetMesh(), Far2 < 6000. * 6000. ? A.Bag : -1.f);
         static const FName Aiming(TEXT("Aim")), Shooting(TEXT("Shoot"));
         HoldPistol(A.Slot, A.Act == Aiming || A.Act == Shooting);
-        if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Npc->GetMesh()->GetAnimInstance())) { Gait->Do(A.Act); Gait->Mouth = FMath::FInterpTo(Gait->Mouth, A.Mouth, Dt, 24.f); }
+        if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Npc->GetMesh()->GetAnimInstance()))
+        {
+            // (A body that cannot wear the library: its own fall held to its end, and its own way up.)
+            const bool bLay = Gait->DoingName == Falls || Gait->DoingName == Lies;
+            if (bLay && !A.bDown && Gait->Has(TEXT("GetUp"))) Gait->Once(TEXT("GetUp"));
+            else Gait->Do(A.Act == Lies && Gait->DoingName == Falls ? Falls : A.Act);
+            Gait->Mouth = FMath::FInterpTo(Gait->Mouth, A.Mouth, Dt, 24.f);
+        }
     }
 }
 

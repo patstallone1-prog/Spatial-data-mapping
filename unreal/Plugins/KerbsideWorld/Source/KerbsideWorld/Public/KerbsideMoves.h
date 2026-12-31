@@ -176,6 +176,12 @@ public:
     bool Play(AActor* Who, FName Id);
     /** Two people captured together, ``B`` where they stand and ``A`` beside them as they were. ``bCut``: put there at once (behind a cut of the camera). */
     bool PlayTwo(AActor* A, AActor* B, FName Id, bool bCut = false);
+    /** Knocked off their feet by what came the way ``Way`` (degrees): down by a captured fall out of the pose they are in, carried to ``To``
+     *  (where the hips come to lie; no further than there is room), held there, and up again by a captured way up: you a moment after, someone
+     *  of the city when the city has them up (Leads). False: they are down already, or the body has no moves. */
+    bool Knock(AActor* Who, float Way, const FVector2D& To);
+    /** Which fall, for one who faces ``Facing``, and the way its captured body faced for it to go the way of the blow. Pure. */
+    static FName FallFor(float Facing, float Way, float& OutYaw);
     void Stop(const AActor* Who, float Fade = .2f);
     bool IsActing(const AActor* Who) const;
     /** Whether the keys are to be let be: in a move that has not got to where it may be left. ``bMoves``: a key is down, and where it may, it ends. */
@@ -251,6 +257,10 @@ private:
         int32 Bout = INDEX_NONE;
         bool bA = false, bBegun = false, bLetGo = false, bRises = false, bFallen = false, bYou = false, bGotUp = false;
         float Fade = .2f;
+        /** Thrown (Knock): so much further than the captured body went, in so long; turned so far from the fall's own way as it began, and how
+         *  long the pose they were in takes to go over into it. */
+        FVector2D Thrown = FVector2D::ZeroVector;
+        float ThrownFor = 0.f, Spun = 0.f, InFor = 0.f;
     };
     struct FBout
     {
@@ -323,7 +333,7 @@ private:
     TArray<FFoe> Foes;
     TArray<FName> Recent;
     FScene Scene;
-    int32 Numbers = 0, AskedLast = 0, SceneDone = 0;
+    int32 Numbers = 0, AskedLast = 0, SceneDone = 0, KnockedLast = 0;
     double PressedAt = -10.0;
     bool bPressedTool = false;
     FRandomStream Dice{ 71 };

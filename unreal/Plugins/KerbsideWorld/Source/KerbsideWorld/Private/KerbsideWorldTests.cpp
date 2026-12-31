@@ -1227,6 +1227,28 @@ bool FKerbsideClimbHandsTest::RunTest(const FString&)
     return true;
 }
 
+// Knocked down (the owner, 31 December 2026: "need a falling animation when someone gets knocked down").
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideKnockTest, "Kerbside.Knocked", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+bool FKerbsideKnockTest::RunTest(const FString&)
+{
+    float Yaw = 0.f;
+    TestEqual(TEXT("Struck from the front, on to the back"), UKerbsideMoves::FallFor(0.f, 180.f, Yaw), FName(TEXT("FallBack")));
+    TestEqual(TEXT("from behind, on to the face"), UKerbsideMoves::FallFor(0.f, 20.f, Yaw), FName(TEXT("FallDown")));
+    TestEqual(TEXT("from a side, turned round and down"), UKerbsideMoves::FallFor(0.f, -90.f, Yaw), FName(TEXT("FallBackTurn")));
+    const FKerbsideMoves* Book = FKerbsideMoves::Get();
+    if (!Book) { AddInfo(TEXT("No library of moves in this project")); return true; }
+    // Whichever way they face, the captured body goes the way of what struck it, and lies there as somebody can get up from.
+    for (int32 Facing = -180; Facing < 180; Facing += 30) for (int32 Way = -180; Way < 180; Way += 45)
+    {
+        const FKerbsideMove* Fall = Book->Find(UKerbsideMoves::FallFor(Facing, Way, Yaw));
+        if (!TestTrue(TEXT("The fall is in the library"), Fall && Fall->bHold && Fall->Group == FName(TEXT("fall")))) return false;
+        const float Goes = Yaw - static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Fall->Goes.X, Fall->Goes.Z)));
+        if (FMath::Abs(FMath::FindDeltaAngleDegrees(Goes, static_cast<float>(Way))) > 30.f) AddError(FString::Printf(TEXT("Facing %d and struck the way %d, %s goes the way %.0f"), Facing, Way, *Fall->Id.ToString(), Goes));
+        TestTrue(TEXT("There is a way up from it"), Book->Moves.ContainsByPredicate([Fall](const FKerbsideMove& M) { return M.Group == FName(TEXT("up")) && M.On == Fall->On; }));
+    }
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideBikeTest, "Kerbside.Bicycle", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 bool FKerbsideBikeTest::RunTest(const FString&)
 {

@@ -82,7 +82,7 @@ export const COURT_DOWN_M = 70;
 //: How long someone who ran or stood still has to walk back to where their day has them.
 const BACK_MS = 40_000;
 //: How long a hearing that has opened is said on the screen.
-const DOWN_MS = 14_000, GONE_MS = 30 * 60_000;
+const FALL_MS = 2600, DOWN_MS = 14_000, GONE_MS = 30 * 60_000;
 //: Two of the city's own hurting each other: taken to the books at most this often, and only hard ones.
 const CITY_CRASH = { every_ms: 60_000, speed_ms: 9 };
 
@@ -305,6 +305,7 @@ export class LivePlay {
       },
       mechanicNear: () => null, shut: () => {} });
   }
+  //: ``yaw``: facing what struck them, so that they lie with the head away from it (Unreal has them fall that way: KerbsideMoves Knock).
   down(id, x, z, yaw, more = {}) { this.downs.set(id, { id, x, z, yaw, axis: yaw + Math.PI, t: performance.now(), carried: true, ...more }); }
 
   // ---- a hearing -----------------------------------------------------------------------------------
@@ -738,7 +739,7 @@ export class LivePlay {
     const p = d.carried ? this.scenes.casualtyPose(id) : null, person = this.live.roster.people.get(id) || { id, name: "Someone" };
     if (p?.hidden) return;
     if (!d.carried && T - d.t > DOWN_MS) { this.downs.delete(id); return; }
-    list.push({ id, person, e: { p: person }, x: p?.x ?? d.x, z: p?.z ?? d.z, yaw: p?.yaw ?? d.yaw, lift: p?.lift || 0, moving: false, speed: 0, down: true, act: T - d.t < 900 && !d.shown ? "Fall" : "LieHurt", activity: "hurt" });
+    list.push({ id, person, e: { p: person }, x: p?.x ?? d.x, z: p?.z ?? d.z, yaw: p?.yaw ?? d.yaw, lift: p?.lift || 0, moving: false, speed: 0, down: true, act: T - d.t < FALL_MS && !d.shown ? "Fall" : "LieHurt", activity: "hurt" });
   }
   //: What your car runs into, and what the city's cars run into (you among it).
   contacts(list, vehicles) {
@@ -752,7 +753,7 @@ export class LivePlay {
       if (q.down || Math.abs(a) > l / 2 + 0.6 || Math.abs(b) > w / 2 + 0.35) continue;
       this.lastHit = T; this.sounds.hear(speed > 8 ? "crash" : "crash_small", q);
       const to = { x: q.x + fx * Math.min(9, 1 + speed * 0.5), z: q.z + fz * Math.min(9, 1 + speed * 0.5) };
-      this.down(q.id, to.x, to.z, c.yaw); this.bar.did("ran_over", { ...to, id: q.id });
+      this.down(q.id, to.x, to.z, c.yaw + Math.PI); this.bar.did("ran_over", { ...to, id: q.id });
       this.send("collision", { kind: "hit_person", speed, npc: { id: q.id, name: q.person?.name, x: to.x, z: to.z, yaw: c.yaw } }).then((r) => {
         if (r.ok && r.offence) this.police.crime(r.offence, to, { victim: { id: q.id, name: q.person?.name }, plate: c.plate });
         this.notify(r.ok ? `You hit ${q.person?.name || "someone"} at ${Math.round(speed * MPH)} mph: ${r.injury.type}.${r.offence?.advice ? ` ${r.offence.advice}` : ""}${r.bill ? ` Their care is billed to you: ${this.R.fmt(r.bill)}.` : ""}` : r.error); });
@@ -780,7 +781,7 @@ export class LivePlay {
   carHit(h, list) {
     if (h.player) {
       if (this.moment) return;
-      this.sounds.hear("crash_small", h);
+      this.sounds.hear("crash_small", h); this.fight.knock(h);
       if (!this.self()) return;
       this.send("collision", { kind: "hit_by_car", speed: h.speed, vehicle: { id: h.car, x: h.x, z: h.z, yaw: h.yaw } }).then((r) => { this.look = 0; if (r.ok && !r.died) this.notify(`Hit by a car at ${Math.round(h.speed * MPH)} mph: ${String(r.injury.type).replace(/_/g, " ")}, -${r.injury.health} health`); });
       return;
@@ -788,7 +789,7 @@ export class LivePlay {
     if (h.speed < CITY_CRASH.speed_ms || performance.now() - this.lastCityCrash < CITY_CRASH.every_ms) return;
     this.lastCityCrash = performance.now(); this.sounds.hear("crash", h);
     if (h.kind === "vehicle" && h.target) { this.wrecks.set(h.who, { ...h.target }); this.wrecks.set(h.car, { x: h.x, z: h.z, yaw: h.yaw }); }
-    else { const q = list.find((x) => x.id === h.who); if (q) this.down(q.id, q.x - Math.sin(h.yaw) * 2, q.z - Math.cos(h.yaw) * 2, h.yaw); }
+    else { const q = list.find((x) => x.id === h.who); if (q) this.down(q.id, q.x - Math.sin(h.yaw) * 2, q.z - Math.cos(h.yaw) * 2, h.yaw + Math.PI); }
   }
   //: Speeding where it is seen, and the hearings that are open to you.
   law(ms) {

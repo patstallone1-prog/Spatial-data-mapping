@@ -806,6 +806,7 @@ UKerbsideMoves::FActing* UKerbsideMoves::Begin(AActor* Who, const FKerbsideMove*
     P->From = P->Now = FVector2D(Here); P->FromYaw = P->NowYaw = static_cast<float>(Who->GetActorRotation().Yaw);
     P->At = At; P->Yaw = Yaw; P->Set = Now; P->There = P->Begins = Begins; P->In = In; P->Ends = Begins + (Move->bLoop ? 1e9 : Move->Seconds - In);
     P->Bout = INDEX_NONE; P->bA = P->bBegun = P->bLetGo = P->bFallen = P->bGotUp = false; P->Fade = .2f;
+    P->Thrown = FVector2D::ZeroVector; P->ThrownFor = P->Spun = P->InFor = 0.f;
     P->bRises = FMath::Abs(Move->Goes.Y) > .12; P->Z = static_cast<float>(Here.Z);
     Gait->bLed = true;
     if (!bWas) { Gait->Move = nullptr; Gait->MoveShare = 0.f; }
@@ -852,6 +853,49 @@ bool UKerbsideMoves::PlayTwo(AActor* A, AActor* B, FName Id, bool bCut)
     FActing *PA = ActingOf(A), *PB = ActingOf(B);
     PA->Bout = PB->Bout = Bout.Number; PA->bA = true;
     if (bCut) for (FActing* P : { PA, PB }) { P->From = P->Now = P->At; P->FromYaw = P->NowYaw = P->Yaw; }
+    return true;
+}
+
+FName UKerbsideMoves::FallFor(float Facing, float Way, float& OutYaw)
+{
+    // Struck from behind they crumple forwards; from before, on to the back; from a side, turned round to it and down.
+    const float Off = FMath::Abs(FMath::FindDeltaAngleDegrees(Facing, Way));
+    OutYaw = Off < 70.f ? Way : FRotator::NormalizeAxis(Way + 180.f);
+    return Off < 70.f ? FName(TEXT("FallDown")) : Off < 130.f ? FName(TEXT("FallBackTurn")) : FName(TEXT("FallBack"));
+}
+
+bool UKerbsideMoves::Knock(AActor* Who, float Way, const FVector2D& To)
+{
+    const FKerbsideMoves* Book = FKerbsideMoves::Get();
+    UKerbsideGaitAnim* Gait = GaitOf(Who);
+    if (!Book || !Gait || !Gait->CanWear()) return false;
+    static const FName Group(TEXT("fall"));
+    // (Down already, or on the way there from a blow that ends so.)
+    if (const FActing* P = ActingOf(Who); P && (P->bFallen || P->Move->Group == Group)) return false;
+    const float Facing = static_cast<float>(Who->GetActorRotation().Yaw); float Yaw = 0.f;
+    const FName Id = FallFor(Facing, Way, Yaw);
+    const FKerbsideMove* Move = Book->Find(Id) ? Book->Find(Id) : Book->Find(TEXT("FallBack"));
+    if (!Move) return false;
+    // How far the captured body's hips went of themselves; the rest is what they are thrown.
+    FKerbsideTurns End; FKerbsideWent First, Last;
+    Book->Sample(*Move, 0.f, End, &First); Book->Sample(*Move, Move->Seconds, End, &Last);
+    const double S = Gait->Wear->Leg * Gait->GetSkelMeshComponent()->GetComponentScale().Z * 100.0, R = FMath::DegreesToRadians(Yaw);
+    const FVector D = Last.At - First.At + End.Hips;
+    const FVector2D At(Who->GetActorLocation()), Goes = FVector2D(FMath::Cos(R) * D.Z + FMath::Sin(R) * D.X, FMath::Sin(R) * D.Z - FMath::Cos(R) * D.X) * S;
+    FVector2D More = To - At - Goes;
+    // Never drawn back towards what struck them; and not into a wall.
+    const FVector2D Along(FMath::Cos(FMath::DegreesToRadians(Way)), FMath::Sin(FMath::DegreesToRadians(Way)));
+    if ((More | Along) < 0.0) More -= Along * (More | Along);
+    if (const double Far = More.Size(); Far > 1.0)
+    {
+        FHitResult Hit; FCollisionQueryParams Not(SCENE_QUERY_STAT(KerbsideMoves), false, Who); const FVector From = Who->GetActorLocation(), Out(More / Far, 0.0);
+        if (GetWorld()->SweepSingleByObjectType(Hit, From, From + Out * (Far + 40.0), FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(24.f), Not)) More = More.GetSafeNormal() * FMath::Clamp(Hit.Distance - 40.0, 0.0, Far);
+    }
+    FActing* P = Begin(Who, Move, At, Yaw, Clock(), 0.f);
+    if (!P) return false;
+    P->Thrown = More; P->ThrownFor = FMath::Clamp(static_cast<float>(More.Size()) / 550.f, .4f, 1.2f);
+    P->Spun = FMath::FindDeltaAngleDegrees(Facing, Yaw); P->InFor = .16f; P->NowYaw = Facing;
+    UE_LOG(LogTemp, Display, TEXT("Kerbside knocked: %s %s, struck the way %.0f facing %.0f, thrown %.0f cm in %.2f s"), P->bYou ? TEXT("you") : *P->Person, *Move->Id.ToString(), Way, Facing, More.Size(), P->ThrownFor);
     return true;
 }
 
@@ -942,10 +986,17 @@ void UKerbsideMoves::Drive(FActing& P, double Now, float Dt)
         P.Now = P.At + FVector2D(FMath::Cos(R) * D.Z + FMath::Sin(R) * D.X, FMath::Sin(R) * D.Z - FMath::Cos(R) * D.X) * S;
         P.NowYaw = FRotator::NormalizeAxis(P.Yaw - FMath::RadiansToDegrees(Went.Turn - Start.Turn));
         Rise = static_cast<float>(D.Y * S);
+        if (P.ThrownFor > 0.f)
+        {
+            // (Off at once, and slower as they come to lie.)
+            const double Left = 1.0 - FMath::Clamp((Now - P.Begins) / P.ThrownFor, 0.0, 1.0);
+            P.Now += P.Thrown * (1.0 - Left * Left);
+            P.NowYaw = FRotator::NormalizeAxis(P.NowYaw - P.Spun * (1.f - Smooth(0.f, .4f, static_cast<float>(Now - P.Begins))));
+        }
     }
     // The striker's guard is up as they step in; whoever is hit is hit at once.
     const double Early = P.bA ? .15 : .0;
-    const float InFor = P.bA ? .15f : P.In > 0.f ? .1f : .08f;
+    const float InFor = P.InFor > 0.f ? P.InFor : P.bA ? .15f : P.In > 0.f ? .1f : .08f;
     float Share = FMath::Clamp(static_cast<float>(Now - (P.Begins - Early)) / InFor, 0.f, 1.f);
     if (P.bLetGo || !P.Move->bHold) Share = FMath::Min(Share, FMath::Clamp(static_cast<float>(P.Ends - Now) / P.Fade, 0.f, 1.f));
     else if (Now > P.Ends && !P.bFallen) { static const FName Fall(TEXT("fall")); P.bFallen = P.Move->Group == Fall; }
@@ -953,7 +1004,7 @@ void UKerbsideMoves::Drive(FActing& P, double Now, float Dt)
     {
         // (The same again is begun again.)
         if (Gait->Move == P.Move) Gait->Move = nullptr;
-        Gait->MixFor = P.bGotUp ? .35f : P.bA ? .16f : .09f; Gait->SetMove(P.Move, T, FMath::Max(Share, Gait->MoveShare)); P.bBegun = true;
+        Gait->MixFor = P.bGotUp ? .35f : P.bA || P.InFor > 0.f ? .16f : .09f; Gait->SetMove(P.Move, T, FMath::Max(Share, Gait->MoveShare)); P.bBegun = true;
     }
     else if (P.bBegun) { Gait->MoveTime = T; Gait->MoveShare = Now < P.Ends - P.Fade || (P.Move->bHold && !P.bLetGo) ? FMath::Max(Share, Gait->MoveShare) : Share; }
     // (Out of one and not yet in the next: the last goes on to its end meanwhile.)
@@ -1204,6 +1255,18 @@ void UKerbsideMoves::Read(const TSharedPtr<FJsonObject>& Fight_)
     // "Attack", picked in a talk.
     if (const TSharedPtr<FJsonObject> Asked = Obj(Fight_, TEXT("strike")); Asked.IsValid() && You)
         if (const int32 N = static_cast<int32>(Num(Asked, TEXT("n"))); N != AskedLast) { AskedLast = N; if (AActor* Them = BodyOf(Str(Asked, TEXT("id"))); Them && !ActingOf(You)) Fight(You, Them, true, false, false); }
+    // A car of the city's has run into you: off your feet, or, from one that had all but stopped, a stumble.
+    if (const TSharedPtr<FJsonObject> Hit = Obj(Fight_, TEXT("knocked")); Hit.IsValid() && You)
+        if (const int32 N = static_cast<int32>(Num(Hit, TEXT("n"))); N != KnockedLast)
+        {
+            KnockedLast = N;
+            const float Way = Float(Hit, TEXT("way")), Speed = Float(Hit, TEXT("speed")), Far = FMath::Min(500.f, 60.f + 40.f * Speed), Facing = static_cast<float>(You->GetActorRotation().Yaw);
+            if (!You->IsHidden() && !You->IsSat() && !You->IsFlying() && !You->IsCarried() && !You->IsHeldFast() && Scene.Step == 0)
+            {
+                if (Speed >= 2.5f) Knock(You, Way, FVector2D(You->GetActorLocation()) + FVector2D(FMath::Cos(FMath::DegreesToRadians(Way)), FMath::Sin(FMath::DegreesToRadians(Way))) * Far);
+                else if (!ActingOf(You)) this->Play(You, FMath::Abs(FMath::FindDeltaAngleDegrees(Facing, Way)) > 90.f ? FName(TEXT("ShovedBack")) : FName(TEXT("HitFromBehind")));
+            }
+        }
     const TSharedPtr<FJsonObject> Down = Obj(Fight_, TEXT("takedown"));
     if (!Down.IsValid()) { if (Scene.Step > 0 && !Scene.bOnlyShown) EndScene(); return; }
     if (const int32 N = static_cast<int32>(Num(Down, TEXT("n"))); N != SceneDone && Scene.Step == 0 && You)
@@ -1367,6 +1430,16 @@ void UKerbsideMoves::ShowOff(const FString& What, const FString& End, FName Only
         UE_LOG(LogTemp, Display, TEXT("Kerbside show down: %s, by %s from %.0f cm"), bBegun ? TEXT("begun") : TEXT("not begun"), *Id, Least);
         return;
     }
+    if (What == TEXT("knock") || What == TEXT("knocked"))
+    {
+        // As if by a car from the front, the back or a side: of whoever is nearest, brought 3 m before you, or of you.
+        AActor* Who = What == TEXT("knock") ? Them : static_cast<AActor*>(You);
+        const FVector Ahead = You->GetActorForwardVector();
+        if (Who == Them) Them->SetActorLocationAndRotation(You->GetActorLocation() + Ahead * 300.0, FRotator(0.f, static_cast<float>(Ahead.Rotation().Yaw) + 180.f, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
+        const float Way = static_cast<float>(Who->GetActorRotation().Yaw) + (End == TEXT("behind") ? 0.f : End == TEXT("side") ? 90.f : 180.f);
+        if (!Knock(Who, Way, FVector2D(Who->GetActorLocation() + FRotator(0.f, Way, 0.f).Vector() * 200.0))) UE_LOG(LogTemp, Warning, TEXT("Kerbside show %s: not begun"), *What);
+        return;
+    }
     // Where there is room for the two of them, the way you look first; they a step off, facing you, or their back to you.
     const FVector At = You->GetActorLocation(); FVector Way = You->GetActorForwardVector(); float Most = -1.f;
     for (int32 I = 0; I < 8 && Most < 330.f; ++I)
@@ -1390,7 +1463,7 @@ void UKerbsideMoves::ShowOff(const FString& What, const FString& End, FName Only
     UE_LOG(LogTemp, Display, TEXT("Kerbside show %s %s: %s from %.0f cm, room %.0f cm, stands %.1f s as it lands"), *What, *End, *Id, Least, Most, Stands);
 }
 
-static FAutoConsoleCommandWithWorldAndArgs ShowBlow(TEXT("Kerbside.Blow"), TEXT("Kerbside.Blow <you|they|real|down> [hit|hard|fall|behind|block|dodge] [move or -] [s]: for pictures, a blow that ends so, stood still so long as it lands; real: the city is told; down: a take-down. With whoever is nearest, brought here"),
+static FAutoConsoleCommandWithWorldAndArgs ShowBlow(TEXT("Kerbside.Blow"), TEXT("Kerbside.Blow <you|they|real|down|knock|knocked> [hit|hard|fall|behind|block|dodge|side] [move or -] [s]: for pictures, a blow that ends so, stood still so long as it lands; real: the city is told; down: a take-down. With whoever is nearest, brought here"),
     FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* World)
     {
         if (UKerbsideMoves* Moves = UKerbsideMoves::In(World); Moves && Args.Num())
