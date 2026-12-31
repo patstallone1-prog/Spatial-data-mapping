@@ -88,3 +88,14 @@ def test_put_together_from_what_is_packed(tmp_path):
     command = package_app.app_command(Path("/E"), Path("/P/Kerbside.uproject"), tmp_path)
     assert "-skipcook" in command and "-cook" not in command and "-archive" not in command, "nothing packed twice, nothing kept twice"
     assert "-clientconfig=Shipping" in command and "-compressed" in command and f"-stagingdirectory={tmp_path / 'stage'}" in command
+
+
+def test_packed_on_one_mac_with_the_program_of_another(tmp_path):
+    """The city packed alone, and the app put together with a program that was compiled somewhere else: nothing is compiled."""
+    cook = package_app.cook_command(Path("/E"), Path("/P/Kerbside.uproject"), "City_r1223d", tmp_path / "my cache")
+    assert cook[0].endswith("UnrealEditor-Cmd") and "-run=Cook" in cook and "-map=/Game/KerbsideRuntime/Maps/City_r1223d" in cook
+    assert f"-LocalDataCachePath={tmp_path / 'my cache'}" in cook, "one argument, and no quotes in it: no shell reads it"
+    assert "-KerbsideCalmCook" in cook and not any("Zen" in a and "NoZen" not in a and a != "-skipzenstore" for a in cook)
+    there = package_app.app_command(Path("/E"), Path("/P/Kerbside.uproject"), tmp_path, built=True)
+    here = package_app.app_command(Path("/E"), Path("/P/Kerbside.uproject"), tmp_path)
+    assert "-build" in here and [a for a in here if a != "-build"] == there
