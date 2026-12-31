@@ -402,6 +402,14 @@ function pageModule() {
   js += `
 // (Whether a layer that loads by itself is in, or given up on: settleFurniture.)
 globalThis.__kerbsideLayerIn = (layer) => lazyLayersSettled.has(layer);
+// (How far the shaped streets moved a house's floor, --street-grades: floors written down before them move with it.)
+globalThis.__kerbsideFloorMoved = (e) => {
+  if (typeof STREET_GRADES === "undefined" || !STREET_GRADES) return 0;
+  const was = e.floorY, grades = STREET_GRADES, read = () => { delete e.floorY; return entryFloorY(e); }, now = read();
+  const fronts = HOUSE_FRONTS.get(e.way) || [], kept = fronts.map((p) => p[2]);   // (read again by module 01 where the walk now comes to them)
+  let then = now; try { STREET_GRADES = null; for (const p of fronts) p[2] = terrainHeightAt(p[0], p[1]); then = read(); } finally { STREET_GRADES = grades; fronts.forEach((p, i) => { p[2] = kept[i]; }); if (was === undefined) delete e.floorY; else e.floorY = was; }
+  return Number.isFinite(now - then) ? now - then : 0;
+};
 globalThis.__kerbsideCityGround = {
   onRoad: (x, z) => insideCarriageway(x, z, 0),
   kerbAt: (x, z, reach) => nearestKerbAt(x, z, reach),
@@ -471,6 +479,7 @@ globalThis.__kerbsideCityGround = {
 //: The floors of the houses with rooms as last exported whole (house-floors.json), by tile, with the page's records.
 //: --floors-here (with --ground-only): the floors of the squares asked for, where house-floors.json has none: their
 //: rooms laid out as a whole export lays them, each floor read, and all of it taken down again, nothing of it drawn.
+//: (With --street-grades always: those written down are of the ground before.)
 //: Written beside the tiles as doors/tile_<ix>_<iz>.json, which house_floors.py reads.
 const FLOORS_HERE = {};
 async function floorsHere(k, tiles) {
@@ -498,9 +507,10 @@ function floorsByTile(k) {
   for (const e of k.footprintById.values()) {
     const floor = floors[String(e.way.osm_id)];
     if (floor === undefined) continue;
-    found += 1;
-    for (const key of squaresOver(e, TILE_M)) { if (!byTile.has(key)) byTile.set(key, []); byTile.get(key).push({ e, floor }); }
+    found += 1; const moved = STREET_GRADES && FLOORS_HERE[String(e.way.osm_id)] === undefined ? globalThis.__kerbsideFloorMoved(e) : 0;
+    for (const key of squaresOver(e, TILE_M)) { if (!byTile.has(key)) byTile.set(key, []); byTile.get(key).push({ e, floor: floor + moved }); }
   }
+  if (STREET_GRADES) { const by = [...byTile.values()].flat().map(({ e }) => globalThis.__kerbsideFloorMoved(e)).sort((a, b) => a - b), at = (f) => by[Math.floor((by.length - 1) * f)]?.toFixed(3); console.log(`house floors moved with the streets: least ${at(0)}, 5 of a hundred ${at(0.05)}, middle ${at(0.5)}, 95 ${at(0.95)}, most ${at(1)} m`); }
   console.log(`house floors: ${found} of ${Object.keys(floors).length} houses found`);
   if (!found && GROUND_ONLY) throw new Error("no house's floor is known: the ground would run through every room");
   return byTile;
@@ -894,7 +904,7 @@ async function main() {
   (globalThis.kerbsideOpenFencesAtDoors || globalThis.window?.kerbsideOpenFencesAtDoors)?.();
   // (And with every door known, the foundations between them: module 25e.)
   if (STREET_GRADES && !GROUND_ONLY) console.log(`foundations: ${JSON.stringify(await (globalThis.kerbsideBuildFoundations || globalThis.window?.kerbsideBuildFoundations)?.() ?? "none")}`);
-  if (GROUND_ONLY && process.argv.includes("--floors-here")) await floorsHere(k, new Set(ONLY.split(";")));
+  if (GROUND_ONLY && ONLY && (STREET_GRADES || process.argv.includes("--floors-here"))) await floorsHere(k, new Set(ONLY.split(";")));
   const houseFloors = GROUND_ONLY || roomPlan ? floorsByTile(k) : null;
   let roomStats = roomPlan ? roomPlan.stats : { skipped: GROUND_ONLY ? "--ground-only" : "--no-rooms" };
   try { const b = globalThis.kerbsideIslandBuild?.(); if (b) console.log(`islands: ${b.islands.length}, abreast ${JSON.stringify(b.abreast)}`); } catch { /* (an older page) */ }
