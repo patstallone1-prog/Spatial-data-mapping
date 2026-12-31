@@ -8,9 +8,14 @@
 var HOUSE_FOUNDATIONS_DONE = typeof STREET_GRADES === "undefined" || !STREET_GRADES, HOUSE_FOUNDATION_STATS = null;
 function pumpHouseFoundations() {
   if (HOUSE_FOUNDATIONS_DONE || typeof HOME_OPENINGS_SETTLED === "undefined" || !HOME_OPENINGS_SETTLED || !INTERIORS_SETTLED) return;
-  HOUSE_FOUNDATIONS_DONE = true;
-  import(sharedAsset("house-foundation.mjs")).then(buildHouseFoundations).catch((error) => console.warn("kerbside: no foundations", error));
+  startHouseFoundations();
 }
+function startHouseFoundations() {
+  HOUSE_FOUNDATIONS_DONE = true;
+  return import(sharedAsset("house-foundation.mjs")).then(buildHouseFoundations).then(() => HOUSE_FOUNDATION_STATS).catch((error) => { console.warn("kerbside: no foundations", error); return null; });
+}
+//: (No frame is ever drawn in an export, and the pump hangs on them: tools/unreal/export_tiles.mjs asks here.)
+window.kerbsideBuildFoundations = () => (HOUSE_FOUNDATIONS_DONE ? Promise.resolve(HOUSE_FOUNDATION_STATS) : startHouseFoundations());
 function buildHouseFoundations({ planFoundation, FOUNDATION: F }) {
   const stats = HOUSE_FOUNDATION_STATS = { houses: 0, courses: 0, metres: 0, stepped: 0 }, cells = new Map(), colour = new THREE.Color();
   const street = STREET_GRADES.ground, onStreet = (x, z) => (street.at(x, z)?.q ?? 0) > 0.05;

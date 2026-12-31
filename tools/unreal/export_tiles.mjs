@@ -281,6 +281,10 @@ globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }
 globalThis.requestAnimationFrame = () => 0; globalThis.cancelAnimationFrame = () => {};
 // Nothing is drawn here: no timer is to stand in for the frames withheld above (requestFrame).
 globalThis.__kerbsideNoFrames = true;
+// --street-grades: the streets shaped as streets are, the squares along their own kerbs, houses on foundations (docs/199). Off unless
+// asked for, and said in the manifest: a square with it and one without do not meet at their line.
+const STREET_GRADES = process.argv.includes("--street-grades");
+if (STREET_GRADES) globalThis.__kerbsideStreetGrades = true;
 // --old-corners: the ground as it was before the kerb corners were laid as one outline (docs/184), to count against.
 const OLD_CORNERS = process.argv.includes("--old-corners");
 if (OLD_CORNERS) globalThis.__kerbsideStreetCorners = false;
@@ -816,6 +820,8 @@ async function main() {
   await import(pathToFileURL(pageModule()).href);
   const k = globalThis.kerbside;
   if (!k || !k.DATA || !k.DATA.ways || k.DATA.ways.length < 1000) throw new Error("the page built no world");
+  // (The page leaves the streets as surveyed, with a warning, where their shape could not be worked out: no square is to be written as graded then.)
+  if (STREET_GRADES) { const g = (globalThis.kerbsideStreetGrades || globalThis.window?.kerbsideStreetGrades)?.(); if (!g) throw new Error("--street-grades: this page has not shaped its streets"); console.log(`street grades: ${JSON.stringify(g)}`); }
   // --water-only <export>: the page's water for an export already made, without cutting it again.
   const waterOnly = flag("--water-only", null), cityGround = flag("--city-ground", null);
   if (waterOnly) {
@@ -886,6 +892,8 @@ async function main() {
   const roomPlan = GROUND_ONLY || process.argv.includes("--no-rooms") ? null : await buildShells(k, ROOMS_AT ? new Set(ROOMS_AT.split(";")) : null);
   // (Every door is where it stays: the fences off their ways out once more, module 23.)
   (globalThis.kerbsideOpenFencesAtDoors || globalThis.window?.kerbsideOpenFencesAtDoors)?.();
+  // (And with every door known, the foundations between them: module 25e.)
+  if (STREET_GRADES && !GROUND_ONLY) console.log(`foundations: ${JSON.stringify(await (globalThis.kerbsideBuildFoundations || globalThis.window?.kerbsideBuildFoundations)?.() ?? "none")}`);
   if (GROUND_ONLY && process.argv.includes("--floors-here")) await floorsHere(k, new Set(ONLY.split(";")));
   const houseFloors = GROUND_ONLY || roomPlan ? floorsByTile(k) : null;
   let roomStats = roomPlan ? roomPlan.stats : { skipped: GROUND_ONLY ? "--ground-only" : "--no-rooms" };
@@ -927,7 +935,7 @@ async function main() {
   const midLat = (bounds.south + bounds.north) / 2;
   const frame = { mid_lon: (bounds.west + bounds.east) / 2, mid_lat: midLat,
     metres_per_lat: 111320, metres_per_lon: 111320 * Math.cos(midLat * Math.PI / 180),
-    vertical_datum: k.TERRAIN?.meta?.vertical_datum || "source terrain datum; verify sidecar" };
+    vertical_datum: k.TERRAIN?.meta?.vertical_datum || "source terrain datum; verify sidecar", ...(STREET_GRADES ? { street_grades: true } : {}) };
   const tiles = new Map();   // "ix:iz" -> Map(materialKey -> {geometries, material, surface})
   const tileKey = (x, z) => `${Math.floor(x / TILE_M)}:${Math.floor(z / TILE_M)}`;
   // (A house over the city's outer line goes whole into the square that has most of it.)
@@ -940,7 +948,9 @@ async function main() {
   // ran the second run out of memory too.
   const done = new Set();
   if (RESUME && existsSync(resolve(OUT, "manifest.partial.json"))) {
-    for (const t of JSON.parse(readFileSync(resolve(OUT, "manifest.partial.json"), "utf8")).tiles || []) if (existsSync(resolve(OUT, t.file))) done.add(`${t.ix}:${t.iz}`);
+    const before = JSON.parse(readFileSync(resolve(OUT, "manifest.partial.json"), "utf8"));
+    if (before.frame && Boolean(before.frame.street_grades) !== STREET_GRADES) throw new Error("--resume: the tiles there were written with the streets the other way (--street-grades)");
+    for (const t of before.tiles || []) if (existsSync(resolve(OUT, t.file))) done.add(`${t.ix}:${t.iz}`);
   }
   const m4 = new THREE.Matrix4();
   let meshes = 0, triangles = 0, degenerateDropped = 0, coloursUnread = 0, crownsLifted = 0, cityEdgeCuts = 0;

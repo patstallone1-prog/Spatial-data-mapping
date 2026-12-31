@@ -147,6 +147,7 @@ function main() {
   if (!squares.owner) throw new Error("the walks' turns are not the ones on the grid");
   mkdirSync(`${to}/tiles`, { recursive: true });
   if (existsSync(`${from}/grass`)) cpSync(`${from}/grass`, `${to}/grass`, { recursive: true });
+  if (manifest.frame?.street_grades) throw new Error("this export has its streets shaped (--street-grades): its squares lie along their own kerbs, not on the city's directions, and are not cut anew here");
   for (const tile of manifest.tiles) {
     const key = `${tile.ix}:${tile.iz}`, file = readTile(`${from}/${tile.file}`), more = recutTile(tile, file, squares, manifest.skins, fills[key] || []);
     Object.assign(tile, writeTile(file, `${to}/${tile.file}`));

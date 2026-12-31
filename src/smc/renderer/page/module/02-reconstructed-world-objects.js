@@ -1923,6 +1923,7 @@ NEAR_SURFACE.walkGrid ||= (() => {
     if (oldMap && oldMap !== blank) oldMap.dispose();
     if (oldKerb && oldKerb !== blankKerb) oldKerb.dispose();
     g.grid_ways = grids;
+    g.turn = own;   // (the rule they were laid by, for whoever lays them again: tools/unreal/pavement_squares.mjs)
     g.frames_n = F.length;
     g.turns = turns;
     g.stats = { lines: g.lines.length, kerbed: g.lines.filter((l) => l.street).length, under: g.lines.filter((l) => l.under).length, runs: runs.length, turns: turns.length,

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { layWalks, packTurns, sideOf, turnCells, TURN } from "../docs/walk-turns.mjs";
+import { layWalks, OWN_TURN, packTurns, sideOf, turnCells, TURN } from "../docs/walk-turns.mjs";
 import { cutByFrames, CUT, gridOf, ownersOf, placeIn } from "../tools/unreal/pavement_squares.mjs";
 
 const D = Math.PI / 180, M = TURN.square_m, W = 3.2;
@@ -13,8 +13,8 @@ const strip = (c, w = W) => {
   return { c, left, right, street: 1, under: false };
 };
 //: The page's grid for these walks (module 02 walkGrid.build, without the kerb's line).
-function gridFor(lines) {
-  const { runs, turns } = layWalks(lines, [0]), cell = 6, x0 = -31.7, z0 = -29.3, n = 18, rows = Math.ceil(turns.length * 4 / n);
+function gridFor(lines, rule) {
+  const { runs, turns } = layWalks(lines, [0], rule), cell = 6, x0 = -31.7, z0 = -29.3, n = 18, rows = Math.ceil(turns.length * 4 / n);
   const frame = new Float32Array(n * (n + rows) * 4), kerb = new Float32Array(n * n * 4), dist = new Float32Array(n * n).fill(Infinity);
   for (let k = 0; k < n * n; k += 1) frame[k * 4] = -100;
   frame.set(packTurns(turns), n * n * 4);
@@ -41,9 +41,9 @@ function shown(grid, turns, x, z) {
 }
 const frac = (v) => v - Math.floor(v), apart = (a, b) => { const d = Math.abs(frac(a) - frac(b)); return Math.min(d, 1 - d); };
 
-test("the squares Unreal is given are the page's, right up to a turn's sides", () => {
+for (const [how, rule] of [["", undefined], [" -- each along its own kerb, up a hill (docs/199)", { ...OWN_TURN, height: (x, z) => 0.12 * x + 0.05 * z }]]) test(`the squares Unreal is given are the page's, right up to a turn's sides${how}`, () => {
   const long = Array.from({ length: 5 }, (_, i) => [18 + 16 * Math.sin(i * 11 * D), 16 - 16 * Math.cos(i * 11 * D)]);
-  const walks = [strip([[-20, 0], ...long, [long[4][0] + 9 * Math.cos(44 * D), long[4][1] + 9 * Math.sin(44 * D)]])], { turns, grid } = gridFor(walks);
+  const walks = [strip([[-20, 0], ...long, [long[4][0] + 9 * Math.cos(44 * D), long[4][1] + 9 * Math.sin(44 * D)]])], { turns, grid } = gridFor(walks, rule);
   assert.ok(turns.length >= 2, `${turns.length}`);
   // Its ribbon as the page lays it, each quad two triangles, with a colour to carry.
   const P = [], C = [], quad = (a, b, c, d) => { for (const [x, z] of [a, b, c, a, c, d]) { P.push(x, 0.12 + x * 0.01, z); C.push(x / 50, z / 50, 0.5); } };
@@ -104,4 +104,11 @@ test("the damp line to a drain stays out of Unreal's strip", () => {
   const text = readFileSync(new URL("../tools/unreal/export_tiles.mjs", import.meta.url), "utf8"), drawn = readFileSync(new URL("../docs/waterworks-renderer.mjs", import.meta.url), "utf8");
   const [, name] = /o\.name === "(waterworks-[a-z-]+)"\) return;/.exec(text);
   assert.ok(drawn.includes(`mesh.name = "${name}"`));
+});
+
+test("squares laid along their own kerbs (docs/199) are told by the rule they were laid by, not by the city's directions", () => {
+  const own = { ...OWN_TURN, height: (x) => x * 0.1 }, line = (c) => ({ ...strip(c), street: 1 }), lines = [line([[-20, 0], [0, 0], [15 * Math.cos(30 * D), 15 * Math.sin(30 * D)]])], { grid } = gridFor(lines, own);
+  const segments = (runs, all) => runs.flatMap(({ line: k, i0, i1, F }) => all[k].c.slice(i0, i1).map((a, i) => [...a, ...all[k].c[i0 + i + 1], F, 0, 0, -100, W / 2, 0])), walkGrid = { lib: { layWalks, packTurns }, lines, grid_ways: [0], segments };
+  assert.equal(ownersOf(walkGrid, grid), null, "laid the city's way they are other squares"); const owner = ownersOf({ ...walkGrid, turn: own }, grid); assert.ok(owner);
+  assert.ok(owner(-10, 0).F.F[3] < 0, "three feet up the hill, a little less on the map");
 });
