@@ -1,5 +1,6 @@
 """tools/unreal/second_mac.sh with a stand-in for Unreal: a good import is packed, a failed one leaves the project as it was."""
 
+import os
 import shutil
 import subprocess
 import sys
@@ -11,6 +12,7 @@ import pytest
 TOOLS = Path(__file__).parents[1] / "tools/unreal"
 FAKE = r"""#!/bin/bash
 C="$(dirname "$1")/Content"; A="$C/__ExternalActors__/KerbsideRuntime/Maps/City_r1223d/0/A"; T="$C/KerbsideRuntime/Tiles/City_r1223d/tile_1_1_x1"
+[ -e "$C/../no-memory" ] && { rm "$A/1.uasset"; exec sleep 60; }
 for a in "$@"; do case "$a" in -abslog=*) [ -e "$C/../no-doors" ] || echo 'KERBSIDE STANDS {}' > "${a#-abslog=}"; exit 0;; esac; done
 rm "$A/1.uasset"; [ -e "$C/../no-import" ] && exit 1
 echo new > "$A/N.uasset"; mkdir -p "$T"; echo m > "$T/a.uasset"; echo again > "$C/KerbsideRuntime/Maps/City_r1223d.umap"; echo "KERBSIDE PATCHED 1 meshes"
@@ -23,7 +25,7 @@ def write(path, text):
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="clones of APFS")
-@pytest.mark.parametrize("fails", [None, "no-import", "no-doors"])
+@pytest.mark.parametrize("fails", [None, "no-import", "no-doors", "no-memory"])
 def test_one_area(tmp_path, fails):
     r, c = tmp_path / "root", tmp_path / "root/Kerbside/Content"
     write(r / "UE_5.8/Engine/Binaries/Mac/UnrealEditor-Cmd", FAKE)
@@ -41,7 +43,8 @@ def test_one_area(tmp_path, fails):
     was = {p.relative_to(c).as_posix(): (p.read_text(), p.stat().st_mtime_ns) for p in c.rglob("*.u*")}
 
     def run():
-        return subprocess.run(["bash", str(TOOLS / "second_mac.sh"), str(r), "x1", "1:1"], capture_output=True, text=True)
+        env = {**os.environ, "KERBSIDE_LOOK_S": "0.2", "KERBSIDE_SWAP_MB": "-1" if (r / "Kerbside/no-memory").exists() else "90000"}
+        return subprocess.run(["bash", str(TOOLS / "second_mac.sh"), str(r), "x1", "1:1"], capture_output=True, text=True, env=env)
 
     if fails:
         write(r / "Kerbside" / fails, "")
