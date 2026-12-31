@@ -316,7 +316,7 @@ void AKerbsideWalker::Tick(float DeltaSeconds)
     ControlsHintSeconds = FMath::Max(0.f, ControlsHintSeconds - DeltaSeconds);
     ListenForFlight();
     if (bFlying) FlyOn(DeltaSeconds);
-    else if (bAtBall) { Boom->TargetArmLength = FMath::FInterpTo(Boom->TargetArmLength, 500.f, DeltaSeconds, 5.f); Boom->SocketOffset = FMath::VInterpTo(Boom->SocketOffset, FVector(0.f, 45.f, 38.f), DeltaSeconds, 5.f); }
+    else if (bAtBall) { if (const AKerbsideHoops* Hoops = AKerbsideHoops::In(GetWorld())) Hoops->LookOn(*Boom, *ShoulderCamera, DeltaSeconds); }
     else if (bHeldFast) BeHeld(DeltaSeconds);
     else if (bSat) SitOn(DeltaSeconds);
     else
@@ -510,7 +510,7 @@ void AKerbsideWalker::PlayBall(bool bOn, TSubclassOf<UAnimInstance> Moves)
     {
         BeforeBall.bEyes = IsFirstPerson();
         if (BeforeBall.bEyes) ToggleView();
-        BeforeBall.Body = Own->GetRelativeTransform(); BeforeBall.Arm = Boom->TargetArmLength; BeforeBall.Side = Boom->SocketOffset;
+        BeforeBall.Body = Own->GetRelativeTransform(); BeforeBall.Arm = Boom->TargetArmLength; BeforeBall.Side = Boom->SocketOffset; BeforeBall.Lens = ShoulderCamera->FieldOfView;
         BeforeBall.bClips = Cast<UKerbsideGaitAnim>(Own->GetAnimInstance()) != nullptr;
         bAtBall = true;
         // (The court's fence is not a wall to the view: it stood between you and the game.)
@@ -525,7 +525,7 @@ void AKerbsideWalker::PlayBall(bool bOn, TSubclassOf<UAnimInstance> Moves)
     Own->SetAnimInstanceClass(BeforeBall.bClips ? UKerbsideGaitAnim::StaticClass() : Animation.IsNull() ? nullptr : Animation.TryLoadClass<UAnimInstance>());
     if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(Own->GetAnimInstance())) Gait->Clips = FKerbsideGaitClips::Beside(Own->GetSkeletalMeshAsset());
     Own->SetRelativeTransform(BeforeBall.Body);
-    Boom->bDoCollisionTest = true; Boom->TargetArmLength = BeforeBall.Arm; Boom->SocketOffset = BeforeBall.Side;
+    Boom->bDoCollisionTest = true; Boom->TargetArmLength = BeforeBall.Arm; Boom->SocketOffset = BeforeBall.Side; ShoulderCamera->SetFieldOfView(BeforeBall.Lens);
     Heading = FRotator::NormalizeAxis(Facing);
     SetActorRotation(FRotator(0.f, Heading, 0.f));
     if (!bHeldFast) GetCharacterMovement()->SetMovementMode(MOVE_Walking);

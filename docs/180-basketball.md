@@ -118,7 +118,9 @@ way is a lunge of under a metre, and a hand is moved off its capture by 0.42 m a
 | Shift | Sprint | Sprint |
 | Esc, or walking off | Put the ball down, rolling back to the middle | Leave |
 
-One camera: behind and above, turning with the mouse.
+One camera: behind and above, turning with the mouse, five metres back. It never stands beyond the court's fence, or the wire
+would hang over the whole picture. With less room than that behind you it is drawn in over your shoulder, a little higher and
+wider, and let out again as you come away (`view.mjs`; the same sums in Unreal, `AKerbsideHoops::ViewIn`).
 
 Over the row of keys one large line says the one key that matters just now (`game.mjs tip`, the same in Unreal): Q with the
 ball, E when a team mate has it, X beside a dribbler, Space for a shot or a rebound.
