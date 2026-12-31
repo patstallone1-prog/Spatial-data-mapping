@@ -2355,6 +2355,8 @@ function markCourt(court, paint) {
   } else if (court.s === "basketball") {
     // The key is 5.79 by 4.88, the restricted circle 1.80, the arc 6.75 from the basket with
     // 0.90 straight in the corners -- the FIBA figures, which is what a public court is built to.
+    // (Nearer on a court too small for it: the line that is counted, docs/city/hoops/court.mjs arcOf.)
+    const arc3 = Math.min(6.75, W / 2 - 0.35, L / 2 - 2.2);
     paint.line(0, -W / 2, L, w, w, y);
     paint.line(0, W / 2, L, w, w, y);
     paint.line(-L / 2, 0, w, W, w, y);
@@ -2371,19 +2373,20 @@ function markCourt(court, paint) {
       // The three point line: 0.90 from each sideline until the arc meets it.
       const hoop = baseline - end * 1.575;
       const straight = W / 2 - 0.90;
-      const reach = Math.sqrt(Math.max(0, 6.75 * 6.75 - straight * straight));
+      const reach = Math.sqrt(Math.max(0, arc3 * arc3 - straight * straight));
       for (const side of [-1, 1]) {
         const from = baseline;
         const to = hoop - end * reach;
         paint.line((from + to) / 2, side * straight, Math.abs(to - from), w, w, y);
       }
-      const half = Math.acos(Math.min(1, straight / 6.75));
-      paint.arc(hoop, 0, 6.75, end > 0 ? Math.PI - half : -half,
+      const half = Math.acos(Math.min(1, straight / arc3));
+      paint.arc(hoop, 0, arc3, end > 0 ? Math.PI - half : -half,
                 end > 0 ? Math.PI + half : half, w, y, 34);
     }
   } else if (court.s === "basketball_half") {
     // One basket, one key, one arc, and a line across the top where the full court would carry
     // on. The dimensions are the full court's; it is only the second half that is missing.
+    const arc3 = Math.min(6.75, W / 2 - 0.35, L - 2.2);   // (as above)
     paint.line(0, -W / 2, L, w, w, y);
     paint.line(0, W / 2, L, w, w, y);
     paint.line(-L / 2, 0, w, W, w, y);
@@ -2395,13 +2398,13 @@ function markCourt(court, paint) {
     paint.arc(baseline + 5.79, 0, 1.80, 0, Math.PI * 2, w, y, 28);
     const hoop = baseline + 1.575;
     const straight = W / 2 - 0.90;
-    const reach = Math.sqrt(Math.max(0, 6.75 * 6.75 - straight * straight));
+    const reach = Math.sqrt(Math.max(0, arc3 * arc3 - straight * straight));
     for (const side of [-1, 1]) {
       paint.line((baseline + hoop + reach) / 2, side * straight,
                  Math.abs(hoop + reach - baseline), w, w, y);
     }
-    const half = Math.acos(Math.min(1, straight / 6.75));
-    paint.arc(hoop, 0, 6.75, -half, half, w, y, 34);
+    const half = Math.acos(Math.min(1, straight / arc3));
+    paint.arc(hoop, 0, arc3, -half, half, w, y, 34);
   } else if (court.s === "volleyball") {
     paint.line(0, -W / 2, L, w, w, y);
     paint.line(0, W / 2, L, w, w, y);

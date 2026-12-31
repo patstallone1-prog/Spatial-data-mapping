@@ -156,7 +156,7 @@ export class Player {
   //: Space down (or a player's mind made up). ``side``: how far off the hoop the aim is. ``at``: where on the
   //: bar it will be let go (null: when it is told, letGo). Returns decide's answer.
   shoot(g, { side = 0, slip = null } = {}) {
-    if (this.busy) return { act: null, why: "busy" };
+    if (this.busy) return { act: null, why: "busy" }; if (g.mustClear(this)) return { act: null, why: "clear" };
     const h = g.hoopOf(this), others = g.against(this).map((o) => o.seen(g)), D = chooseShot(this.seen(g), h, others);
     if (!D.act) return D;
     this.intent = { D, side, slip, let: null, h, t: g.t };
