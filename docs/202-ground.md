@@ -95,14 +95,18 @@ surfaces were not among its layers, and lawn over a path was only "too close".
   source but `inferred_default` for a measurement: two cabinets at Moscone stood 9.3 m high. They are pressed to 2.6 m. In the page `measured` should leave `neighbour_lod1` out as well; that is not done.
 - **The check** counts `through` (soft over laid), `shallow` (less than 6 cm under it), `climbs` and `cabinets`, and lists as `bared` where a path has come to light. `--soft` counts only these.
 
-The patch gm1231u holds -5:-2 and -5:-4:
+In two finished squares (gm1231u brings -5:-2, the new export v3c brings -5:-4):
 
 | Square | Soft over laid, m2 | Less than 6 cm under, m2 | Car park up a wall, m2 |
 |---|---|---|---|
 | -5:-2 (Moscone) | 450 > 0.2 | 3,184 > 0 | none |
 | -5:-4 (Safeway) | 214 > 3 | 6,311 > 0 | 326 > 1 |
 
-The asphalt at the Safeway goes on into -5:-3, up to 0.4 m higher there until that square is mended by the same rule (v3c).
+The asphalt at the Safeway goes on into -5:-3, up to 0.4 m higher there until that square's own patch (gm1231v) is in the map; it belongs with v3c.
+`line_heights.mjs <tile> <neighbour> z -750` says whether two squares meet.
+
+**A house on the line of two squares** goes whole to the older one. The Safeway belongs to -5:-4, whose export did not know -5:-3 yet, so its southern half was
+in neither. `house_faces.mjs <export>` finds such houses: rooms or a door, but no wall along a fifth of the outline or no roof over half of it.
 
 ## Finished squares, without a new export
 
