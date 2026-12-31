@@ -23,7 +23,7 @@ function room({ crimes = [["assault", "n1"], ["theft", null]], hurt = [], outcom
   for (const n of hurt) Object.assign(w.harmed(n, "person", n.toUpperCase()), { hospital_until: w.now + 86_400_000 });
   const s = w.submit("me", "police_stop", { offences: list.map((o) => o.id), outcome }); assert.ok(s.ok, s.error);
   const me = { x: 100, y: 0, z: 50 }, notes = [], heard = [], sent = [], captions = [], S = { seat: null, ended: 0, asked: null };
-  const court = createCourtSession({ THREE, R, group: new THREE.Group(), me: () => me, glass: null, notify: (t) => notes.push(t), send: async (c, a) => { sent.push(c); const r = w.submit("me", c, a); return { ...(r.result || {}), ok: r.ok, error: r.error }; },
+  const court = createCourtSession({ THREE, R, group: new THREE.Group(), me: () => me, glass: null, notify: (t) => notes.push(t), send: async (c, a) => { sent.push(c); const r = w.submit("me", c, a); return { ...r, ...(r.result || {}) }; },
     ctx: { standY: 0, root: { children: [] }, avatar: { rotation: { y: 0 } }, placeAvatar: (x, y, z) => Object.assign(me, { x, y, z }), groundAt: () => 0, getYaw: () => 0 },
     build: () => { const group = new THREE.Group(); group.userData.courtSeats = courtChairs(); return { group, gavel: new THREE.Group(), showExhibit: () => {} }; }, hear: () => {}, onEnd: () => { S.ended += 1; }, caption: (c) => { if (c) captions.push(c); },
     say: (id, person, line) => { heard.push({ id, line, person }); return 1; }, sitting: () => S.seat, harmed: (l) => l.map((q) => ({ ...q, person: { id: q.id, name: q.name, age: 30, sex: "female", uniform: "#123456" } })), askLeave: (q) => { S.asked = q; return true; } });

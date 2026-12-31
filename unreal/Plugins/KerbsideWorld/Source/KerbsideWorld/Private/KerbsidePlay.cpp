@@ -20,6 +20,7 @@
 #include "KerbsideArms.h"
 #include "KerbsideChoices.h"
 #include "KerbsideCornerMap.h"
+#include "KerbsideCourt.h"
 #include "KerbsideCrime.h"
 #include "KerbsideGlass.h"
 #include "KerbsideHoops.h"
@@ -40,7 +41,6 @@ using namespace KerbsideJson;
 namespace
 {
     const TCHAR* SoundFolder = TEXT("/Game/KerbsideRuntime/Sounds");
-    const TCHAR* CourtFolder = TEXT("/Game/KerbsideRuntime/Court");
     //: A steady sound comes in and goes out in this long (s); docs/city/sound-levels.mjs.
     constexpr float FadeInS = .9f, FadeOutS = .7f, GlideS = .2f;
     //: Recorded lines: eight-bit mu-law at this rate (tools/npc-voices/publish.py).
@@ -642,42 +642,11 @@ void AKerbsidePlay::ReadBoxes(const TSharedPtr<FJsonObject>& Play)
 void AKerbsidePlay::ReadCourt(const TSharedPtr<FJsonObject>& Court)
 {
     if (!Court.IsValid()) { if (AActor* Was = Courthouse.Get()) { Was->Destroy(); Courthouse.Reset(); } return; }
-    if (Courthouse.IsValid()) return;
-    const FString Path = FString::Printf(TEXT("%s/BP_Courthouse.BP_Courthouse_C"), CourtFolder);
-    AActor* Hall = GetWorld()->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity);
+    if (AKerbsideCourthouse* Hall = Cast<AKerbsideCourthouse>(Courthouse.Get())) { Hall->Read(Court); return; }
+    // (Its building, its doors, your chair: KerbsideCourt.cpp.)
+    AKerbsideCourthouse* Hall = GetWorld()->SpawnActor<AKerbsideCourthouse>();
     if (!Hall) return;
-    USceneComponent* Root = NewObject<USceneComponent>(Hall);
-    Hall->SetRootComponent(Root);
-    Root->RegisterComponent();
-    Hall->SetActorLocation(FVector(Num(Court, TEXT("x")), Num(Court, TEXT("y")), Num(Court, TEXT("z"))));
-    // Its parts, imported as one mesh a material (tools/unreal/court_setup.py).
-    for (int32 I = 0; I < 64; ++I)
-    {
-        const FString Name = FString::Printf(TEXT("SM_Court_%02d"), I), Package = FString::Printf(TEXT("%s/%s"), CourtFolder, *Name);
-        if (!FPackageName::DoesPackageExist(Package)) break;
-        UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("%s.%s"), *Package, *Name));
-        if (!Mesh) continue;
-        UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(Hall);
-        Part->SetupAttachment(Root);
-        Part->SetStaticMesh(Mesh);
-        Part->SetRelativeRotation(FRotator(0.f, City ? City->ImportYaw : 0.f, 0.f));
-        Part->SetCollisionProfileName(TEXT("BlockAll"));
-        Part->RegisterComponent();
-    }
-    // Lit as the page lights it: lamps along the hall and over the court (x east, y south, cm).
-    const FVector Lamps[] = { {600, 700, 330}, {600, 1700, 330}, {600, 2500, 330}, {1500, 900, 400}, {1500, 1900, 400}, {2100, 900, 400}, {2100, 1900, 400}, {2600, 1400, 400} };
-    for (const FVector& At : Lamps)
-    {
-        UPointLightComponent* Lamp = NewObject<UPointLightComponent>(Hall);
-        Lamp->SetupAttachment(Root);
-        Lamp->SetRelativeLocation(At);
-        Lamp->SetIntensityUnits(ELightUnits::Lumens);
-        Lamp->SetIntensity(3200.f);
-        Lamp->SetLightColor(FLinearColor(1.f, .93f, .82f));
-        Lamp->SetAttenuationRadius(1400.f);
-        Lamp->SetCastShadows(false);
-        Lamp->RegisterComponent();
-    }
+    Hall->Build(Court, City ? City->ImportYaw : 0.f);
     Courthouse = Hall;
 }
 
@@ -687,7 +656,8 @@ bool AKerbsidePlay::Use(float WithinCm)
 {
     const double Now = GetWorld()->GetRealTimeSeconds();
     if (Now - UsedAt < .3) return true;   // (one press of Enter, read by the car and by the walker)
-    if (bHeld || IsInCourt()) { return true; }
+    if (bHeld) return true;
+    if (AKerbsideCourthouse* Hall = Cast<AKerbsideCourthouse>(Courthouse.Get())) { UsedAt = Now; Hall->Use(); return true; }
     UKerbsideCrime* Crime = GetWorld()->GetSubsystem<UKerbsideCrime>();
     if (Crime && Crime->IsBusy()) return true;
     if (Driving.IsValid())
@@ -975,7 +945,7 @@ void AKerbsidePlay::DrawOn(AKerbsideHUD* Hud, UCanvas* Canvas)
         if (Age > 6.f) continue;
         Y += Boxed(N.Value.Text, Y, 1.05f, FLinearColor(1.f, 1.f, 1.f, FMath::Clamp(6.f - Age, 0.f, 1.f)), .5f);
     }
-    if (!bPhone && MomentKind.IsEmpty()) { DrawMail(Canvas); if (Riding.IsEmpty()) DrawWay(Hud, Canvas); }   // (in a car too: there you go by it)
+    if (!bPhone && MomentKind.IsEmpty()) { DrawMail(Canvas); if (Riding.IsEmpty()) DrawWay(Hud, Canvas); DrawCourt(Hud, Canvas); }   // (in a car too: there you go by it)
     const bool bCard = !MomentKind.IsEmpty();
     if (bCard)
     {

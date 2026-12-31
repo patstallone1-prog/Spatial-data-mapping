@@ -15,7 +15,7 @@
 // first (law.mjs cmd_court_leave). So no case is ever stuck.
 //
 // ``api`` beside what the page gives: say(id, person, line, at) -> seconds of its recording, or null
-// (then it is read); sitting() -> {x, z} of the seat you are in, or null; harmed(list) -> [{..., person}];
+// (then it is read); sitting() -> {x, z} of the seat you are in, or null; getUp(); harmed(list) -> [{..., person}];
 // resident(role, n) -> one of the city's people; askLeave({started, lines, leave}) -> true when it asks itself.
 import { beatsOf, lineOf, sentenceSay, verdictSay } from "./court-words.mjs";
 import { WAYS, atExit, buildCourthouse, canWalk, castOf, roomAt, seatsOf } from "./courthouse.mjs";
@@ -311,6 +311,7 @@ export function createCourtSession(api) {
   }
   function leave() {
     if (!S.active) return;
+    api.getUp?.();   // (out of the chair, before the building goes)
     S.active = false; S.phase = null; queue = []; saying = null;
     doc?.removeEventListener("keydown", onKey, true);
     for (const o of hidden) o.visible = true;
