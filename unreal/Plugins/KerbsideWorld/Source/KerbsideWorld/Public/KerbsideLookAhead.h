@@ -106,5 +106,8 @@ private:
      *  remains get another name, and the square is read anew. */
     void SetRemainsAside(float Dt);
     float SinceRemains = 0.f;
+    /** Seen so once: only at the second look are they remains, and never while the square is really being read. */
+    TSet<FName> Suspects;
+    int32 ReadAnew = 0;
     bool bHasPlayer = false, bSpare = true;
 };

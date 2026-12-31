@@ -246,19 +246,28 @@ void UKerbsideLookAhead::SetRemainsAside(float Dt)
     if ((SinceRemains += Dt) < .1f) return;
     SinceRemains = 0.f;
     constexpr EObjectFlags BeingRead = RF_NeedLoad | RF_NeedPostLoad | RF_WillBeLoaded;
+    TSet<FName> Still;
     for (const ULevelStreaming* Square : GetWorld()->GetStreamingLevels())
     {
         if (!Square || !Square->ShouldBeLoaded() || Square->GetLoadedLevel()) continue;
         // (Also when it is marked to be cleared: that is what it is.)
         UPackage* Package = static_cast<UPackage*>(StaticFindObjectFast(UPackage::StaticClass(), nullptr, Square->GetWorldAssetPackageFName()));
-        if (!Package || Package->HasAnyFlags(BeingRead)) continue;
+        if (!Package) continue;
+        const FName Name = Package->GetFName();
+        if (Package->HasAnyFlags(BeingRead) || Square->GetLevelStreamingState() == ELevelStreamingState::Loading)
+        {
+            if (Suspects.Contains(Name)) Still.Add(Name);   // (asked for again just now: this look says nothing)
+            continue;
+        }
         const UWorld* Left = nullptr;
         ForEachObjectWithPackage(Package, [&Left](UObject* Object) { Left = Cast<UWorld>(Object); return !Left; }, EGetObjectsFlags::None);
         // (One that is really being read has no level yet either, and says so.)
         if (!Left || Left->PersistentLevel || Left->HasAnyFlags(BeingRead)) continue;
-        UE_LOG(LogTemp, Display, TEXT("Kerbside squares: %s was asked for while it was being cleared, read anew"), *Package->GetName());
+        if (!Suspects.Contains(Name)) { Still.Add(Name); continue; }
+        UE_LOG(LogTemp, Display, TEXT("Kerbside squares: %s was asked for while it was being cleared, read anew (%d so far)"), *Package->GetName(), ++ReadAnew);
         UE::Object::RenameLeakedPackage(Package);
     }
+    Suspects = MoveTemp(Still);
 }
 
 void UKerbsideLookAhead::Tick(float DeltaTime)
