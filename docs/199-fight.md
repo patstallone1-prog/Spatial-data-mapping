@@ -47,13 +47,12 @@ five bodies (small 1.58 m, tall 2.0 m, heavy, thin, in a thick coat):
 
 | | before | now |
 |---|---|---|
-| more than 6 cm off | 2,121 of 4,000 | 0 of 3,327 |
-| deeper than 4 cm in | see below | 0 |
-| mean gap | 8.5 cm | 0.7 cm |
-| worst | 61.5 cm | 5.1 cm |
+| more than 6 cm off | 1,877 of 3,450 | 0 of 3,327 |
+| deeper than 4 cm in | 211 | 0 |
+| mean gap | 8.2 cm | 0.7 cm |
+| worst gap, deepest | 61.5 cm, 12.3 cm | 5.1 cm, 2.4 cm |
 
-(4,000 were all pairs; 673 of them these bodies cannot reach each other with, and are no longer thrown. How deep the old
-ones went was first measured with a rule that open jackets fooled, so there is no number for it.) `tests/test_fight_touch.py`
+(The 123 fewer are blows whose arm cannot get there on those two bodies; they are no longer thrown.) `tests/test_fight_touch.py`
 fails above 6 cm or deeper than 4 cm. This is the rule measured outside the game, not a picture of the game.
 
 ## Climbs
