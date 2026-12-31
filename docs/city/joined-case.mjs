@@ -24,7 +24,10 @@ export const CHARGE_NAMES = {
   toll_evasion: "Unpaid toll", parking: "Parking", illegal_parking: "Parking", tow: "Towing", jaywalking: "Jaywalking", theft: "Theft", battery: "Battery", assault: "Assault",
   attempted_murder: "Attempted murder", burglary: "Burglary", robbery: "Robbery", vandalism: "Vandalism", threat: "Threats", trespass: "Trespassing",
 };
-export const plain = (s) => { const t = String(s || "").replace(/_/g, " "); return t ? t[0].toUpperCase() + t.slice(1) : t; };
+//: (A name already said is not said again behind it: "battery on Sarah Murphy (Sarah Murphy)", as older saves have it.)
+export const plain = (s) => { const t = String(s || "").replace(/_/g, " ").replace(/ \(([^()]+)\)/g, (m, x, i, all) => (all.slice(0, i).includes(x) ? "" : m)); return t ? t[0].toUpperCase() + t.slice(1) : t; };
+//: What you were booked for, inside a sentence: each begins small, and the names in it keep their capitals.
+export const bookedFor = (fines) => (fines || []).map((f) => plain(f.memo || f.kind)).filter(Boolean).map((t) => (/^[A-Z][A-Z]/.test(t) ? t : t[0].toLowerCase() + t.slice(1))).join(", ");
 export const chargeName = (kind) => CHARGE_NAMES[kind] || plain(kind);
 
 //: How grave a charge is (its crime's severity; a traffic charge 1).

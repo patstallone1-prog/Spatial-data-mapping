@@ -59,6 +59,7 @@ import { LiveFight } from "./play-fight.mjs";
 import { LiveCrime } from "./play-crime.mjs";
 import { Choices } from "./choices.mjs";
 import { LiveLegal, lawPress } from "./legal.mjs";
+import { bookedFor } from "../../docs/city/joined-case.mjs";
 
 const HERE = fileURLToPath(new URL("../../docs/city/", import.meta.url));
 const MPH = 2.23694, round = (v, k = 100) => Math.round(v * k) / k + 0;
@@ -67,6 +68,8 @@ const MPH = 2.23694, round = (v, k = 100) => Math.round(v * k) / k + 0;
 //: (Picked in a talk, the one you are talking with is hit from as far off as people stand to talk: a step in with the blow.)
 //: A page of the phone is told whole for so long after it has changed (ms).
 const PHONE_WHOLE_MS = 1000;
+//: A card with only "Continue": how long it stays; how soon a step of yours takes it away; and how soon if you were walking already.
+const CARD_MS = 12_000, CARD_LEAST_MS = 1200, CARD_WALKED_MS = 5000;
 export const KEEP_MS = 1500, NOTE_MS = 9000, PUNCH_M = 1.35, TALK_PUNCH_M = 2.2;
 //: Words are played this much over what they come to beside the street's sounds, so that they are made out; how far off they
 //: are heard is as it was (docs/163).
@@ -203,7 +206,7 @@ export class LivePlay {
   // ---- the police ----------------------------------------------------------------------------------
   makePolice() {
     const P = this, { R, live } = this;
-    this.police = createPolice({ THREE, R, group: this.group, arguing: () => Boolean(this.bar?.midTalk("stopped")), notify: (t) => this.notify(t), send: (...a) => this.send(...a), me: () => this.me(), car: this.car, fmt: (v) => R.fmt(v),
+    this.police = createPolice({ THREE, R, group: this.group, sheltered: () => Boolean(this.moment), arguing: () => Boolean(this.bar?.midTalk("stopped")), notify: (t) => this.notify(t), send: (...a) => this.send(...a), me: () => this.me(), car: this.car, fmt: (v) => R.fmt(v),
       speedLimitAt: (x, z) => this.speedLimitAt(x, z), streets: () => live.streets, alongRoute, lane: (...a) => DRIVE_LANE(...a),
       // What there is to be heard and seen of you, and what stands between (police-senses.mjs).
       you: () => this.looks(), noises: () => this.noises.splice(0), tall: (at) => this.street().filter((v) => v.id !== "!you" && v.model && VEHICLE_DIMS[v.model]?.[1] > 1.9 && v.model !== "patrol" && Math.hypot(v.x - at.x, v.z - at.z) < 90).map((v) => ({ x: v.x, z: v.z, yaw: v.yaw || 0, width: VEHICLE_DIMS[v.model][0], length: VEHICLE_DIMS[v.model][2] })),
@@ -279,8 +282,8 @@ export class LivePlay {
     await new Promise((r) => setTimeout(r, 2600));
     finish();
     const c = booked.custody, F = this.R.fmt, lines = [];
-    const crimes = (booked.fines || []).map((f) => String(f.memo || f.kind || "").replace(/_/g, " ")).filter(Boolean);
-    lines.push(crimes.length ? `Booked for ${crimes.join(", ").toLowerCase()}` : "Booked and held until arraignment");
+    const crimes = bookedFor(booked.fines);
+    lines.push(crimes ? `Booked for ${crimes}` : "Booked and held until arraignment");
     for (const e of (c?.events || []).slice(0, 4)) lines.push(`Day ${e.day}: ${String(e.text || "").replace(/^Day \d+:\s*/, "")}`);
     if (c) lines.push(`Health ${Math.round(c.after.health)}, stamina ${Math.round(c.after.stamina)}, strength ${Math.round(c.after.strength)}`);
     lines.push(`Fines owed: ${F(booked.total || 0)}`);
@@ -427,7 +430,13 @@ export class LivePlay {
   }
 
   // ---- cards over everything -----------------------------------------------------------------------
-  card(kind, title, lines = [], choices = [], ms = 0) { this.n += 1; this.moment = { n: this.n, kind, title, lines, choices, until: ms ? this.now() + ms : 0 }; }
+  card(kind, title, lines = [], choices = [], ms = 0) { this.n += 1; this.moment = { n: this.n, kind, title, lines, choices, until: ms ? this.now() + ms : 0, t: this.now() }; }
+  //: A card with only "Continue" on it goes by itself: when you walk on, or after a while. (Walking already as it came up: not at once.)
+  cardStep() {
+    const m = this.moment, P = this.live.player; if (m?.choices.length !== 1) return;
+    const age = this.now() - m.t, speed = Math.abs(P.speed || 0); if (speed < 0.2) m.stood = true;
+    if (age > CARD_MS || (speed > 0.4 && !P.driving && age > (m.stood ? CARD_LEAST_MS : CARD_WALKED_MS))) this.pick(m.choices[0].id).catch(() => {});
+  }
 
   // ---- what the player does ------------------------------------------------------------------------
   async act(body) {
@@ -435,7 +444,7 @@ export class LivePlay {
     switch (body.act) {
       case "pick": return this.pick(String(body.id));
       case "choose": return this.choices.choose(String(body.id), body.n);
-      case "punch": return swing(this, body);
+      case "punch": return this.moment ? { ok: true, missed: true } : swing(this, body);
       // (Struck and seen in Unreal: play-fight.mjs.)
       case "blow": return this.fight.blow(body);
       case "scene": return this.fight.scene(body);
@@ -456,7 +465,7 @@ export class LivePlay {
       case "talk": return this.speakTo(String(body.id));
       case "room": this.room = typeof body.room === "string" && body.room ? body.room : null; return { ok: true };
       case "bike": case "bike_off": return this.bikes.act(body);
-      default: if (/^(shop_|wear$)/.test(body.act)) return this.shopping.act(body); return (await this.asks.act(body)) || (await this.crime.act(body)) || { ok: false, error: "no such act" };
+      default: if (/^(shop_|wear$)/.test(body.act)) return this.shopping.act(body); return (await this.asks.act(body)) || (this.moment ? { ok: false, error: "not now" } : await this.crime.act(body)) || { ok: false, error: "no such act" };
     }
   }
   //: Clicked on, in the street: they speak now, if they are near enough to hear you.
@@ -664,7 +673,7 @@ export class LivePlay {
     const pose = this.police.pose;
     this.hold = this.police.locked ? "arrest" : null; this.pose = pose ? GESTURE[pose.kind] || null : null;
     if (this.police.locked && !this.place) this.put(this.at.x, this.at.y, this.at.z, this.at.yaw);
-    this.law(ms); this.fate(); this.bikes.step(); this.choices.step(); this.fight.step(dt); this.crime.step(); this.talks.step(Math.min(dt, 0.2)); this.counter.step(); this.asks.step(); this.crime.sound();
+    this.law(ms); this.fate(); this.cardStep(); this.bikes.step(); this.choices.step(); this.fight.step(dt); this.crime.step(); this.talks.step(Math.min(dt, 0.2)); this.counter.step(); this.asks.step(); this.crime.sound();
     if (this.talking && this.now() > this.talking.until) this.talking = null;
     this.bar.frame(T / 1000, dt);
     if (this.courtroom.active) { this.people = this.courtroom.people(); }
@@ -768,6 +777,7 @@ export class LivePlay {
   //: A car of the city's that could not stop: you, someone on foot, or another car.
   carHit(h, list) {
     if (h.player) {
+      if (this.moment) return;
       this.sounds.hear("crash_small", h);
       if (!this.self()) return;
       this.send("collision", { kind: "hit_by_car", speed: h.speed, vehicle: { id: h.car, x: h.x, z: h.z, yaw: h.yaw } }).then((r) => { this.look = 0; if (r.ok && !r.died) this.notify(`Hit by a car at ${Math.round(h.speed * MPH)} mph: ${String(r.injury.type).replace(/_/g, " ")}, -${r.injury.health} health`); });

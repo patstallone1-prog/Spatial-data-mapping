@@ -140,6 +140,7 @@ import { createGripPlay } from "./grip-play.mjs";
 import { createDoorWalk } from "./door-walk.mjs";
 import { pocketButton } from "./phone-pocket.mjs";
 import { carsMeet } from "./impact-motion.mjs";
+import { bookedFor } from "./joined-case.mjs";
 //: How long a frame may spend working out ways on foot for the first time (fleet.mjs budgetPlans).
 const PLAN_MS_A_FRAME = 4;
 //: Where each car was last drawn (frameCity), for a car whose route waits on budgetPlans.
@@ -12128,9 +12129,9 @@ body:has(#city-say .hints) #city-bar .slot:not(.hands) em,body:has(#city-clerk .
     const zone = R.clock?.zone || "America/Los_Angeles";
     const court = booked.court ? new Date(booked.court).toLocaleString("en-US", { timeZone: zone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : null;
     const parts = [el("div", "kick", c ? `${c.days} day${c.days === 1 ? "" : "s"} in custody` : "Booked and released")];
-    const crimes = (booked.fines || []).map((f) => String(f.memo || f.kind || "").replace(/_/g, " ")).filter(Boolean);
+    const crimes = bookedFor(booked.fines);
     parts.push(el("h2", "", "Released from Northern Station"));
-    parts.push(el("p", "sub", crimes.length ? `Booked for ${crimes.join(", ").toLowerCase()}` : "Booked and held until arraignment"));
+    parts.push(el("p", "sub", crimes ? `Booked for ${crimes}` : "Booked and held until arraignment"));
     if (lostText(c) || cashText(c)) parts.push(el("p", "sub", ["Taken from you when you were booked.", lostText(c), cashText(c), KEPT].filter(Boolean).join(" ")));
     if (c?.events?.length) {
       const ol = el("ol");

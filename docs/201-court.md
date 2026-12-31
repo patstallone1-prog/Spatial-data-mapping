@@ -81,3 +81,15 @@ up to one, away from them, and shut by themselves after two seconds, never on yo
 
 `city_joined_case`, `city_court_session`, `city_court_building` (no two faces in one place, a body gets to your chair,
 every doorway has a door), `city_courthouse`, `live_legal`, `test_unreal_play.py`, and `Kerbside.Court` in the engine.
+
+## The card you are let out under
+
+"Released after 1 day in custody" (and the hospital's) is over the screen while the city goes on. Behind it nobody hits
+or arrests you, no car hurts you, and your own blows and weapons do nothing (`play.moment` in `server/live/play.mjs`,
+`play-fight.mjs`, `sheltered` in `police.mjs`). Police cars on their way to you wait; those leaving go on. It goes with
+1, when you walk (1.2 s after it came up; 5 s if you were walking already), or by itself after 12 s. The veil is light, and
+the words stand on plates of their own.
+
+What you were booked for is written by `bookedFor` (`joined-case.mjs`), for the page and for Unreal: the names in it keep
+their capitals. A fine names whoever it was done to once; `plain` takes the second name out of older saves.
+Tests: `tests/live_release_card.test.mjs`.

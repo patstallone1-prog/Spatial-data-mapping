@@ -191,7 +191,7 @@ export function installLaw(CityWorld, CityError) {
   //: Charged: its fine (a case: pay, contest, a lawyer), the care of whoever was hurt billed to you.
   W.charge = function (p, o, evidence, { fled = false, payer = null } = {}) {
     const c = crimeOf(this.R, o.crime), kind = fled && c.fled ? c.fled : c.fine;
-    const bill = this.fine(p, kind, `${o.memo[0].toUpperCase()}${o.memo.slice(1)}${o.npc?.name ? ` (${o.npc.name})` : ""}${o.vehicle?.plate ? ` (${o.vehicle.plate})` : ""}`, evidence, `crime:${o.id}`, payer);
+    const bill = this.fine(p, kind, `${o.memo[0].toUpperCase()}${o.memo.slice(1)}${o.npc?.name && !o.memo.includes(o.npc.name) ? ` (${o.npc.name})` : ""}${o.vehicle?.plate ? ` (${o.vehicle.plate})` : ""}`, evidence, `crime:${o.id}`, payer);
     if (o.care_bill > 0) this.billing.issue({ payer: payer || p.account, payee: "business:hospital", kind: "restitution", amount: o.care_bill, memo: `Care for ${o.npc?.name || "the one hurt"}`, at: this.now, due_days: 30, penalties: [Math.round(o.care_bill * 0.1)], key: `crime:${o.id}:care` });
     o.closed = this.now; o.bill = bill.id;
     // (Who was hurt, for the hearing; and all of one investigation is one case.)
