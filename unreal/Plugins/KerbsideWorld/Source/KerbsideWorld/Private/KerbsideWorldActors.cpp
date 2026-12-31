@@ -1321,6 +1321,10 @@ void AKerbsideWalker::SetupPlayerInputComponent(UInputComponent* Input)
 
 void AKerbsideWalker::JumpUp()
 {
+#if !UE_BUILD_SHIPPING
+    // (In a picture run of 30 December 2026 Space did nothing at a fence, and nothing said why.)
+    if (Tour.Num()) UE_LOG(LogTemp, Display, TEXT("Kerbside climb: Space, flying %d, at a ball %d, carried %d, sat %d, busy %d, on the ground %d, waiting %d"), bFlying, bAtBall, bCarried, bSat, IsBusy(), GetCharacterMovement()->IsMovingOnGround(), bWaiting);
+#endif
     if (bFlying || bAtBall || bCarried || (!bSat && IsBusy())) return;
     if (bSat) { GetUp(); return; }
     // (Space is the break-in bar's key while it is up.)
