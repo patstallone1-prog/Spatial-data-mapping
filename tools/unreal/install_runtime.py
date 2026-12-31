@@ -192,7 +192,7 @@ def install(project: Path) -> dict:
     for name in ["KerbsideWorld", *extra_copies]:
         plugin = ROOT / "unreal/Plugins" / name
         copies.update({home / "Plugins" / name / p.relative_to(plugin): p
-                       for p in plugin.rglob("*") if p.is_file() and p.suffix in {".h", ".cpp", ".cs", ".uplugin"}})
+                       for p in plugin.rglob("*") if p.is_file() and p.suffix in {".h", ".cpp", ".cs", ".inl", ".uplugin"}})
     # The supplied project is currently Blueprint-only. Add a minimal host only if absent.
     host = ROOT / "unreal/Kerbside/Source"
     for source in host.rglob("*"):
