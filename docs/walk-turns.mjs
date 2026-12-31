@@ -253,7 +253,10 @@ export function layWalks(lines, grids, T = TURN) {
   // Two grids that meet: the shorter walk is laid from the turn, not from the world's origin.
   for (const l of links) if (l.a.F.grid && l.b.F.grid && angle(l) >= T.turn_deg * DEG) { const r = l.a.L < l.b.L ? l.a : l.b; r.F = { ...r.F, set: false, grid: false }; }
   const placeOf = (l) => (l.corner ? l.corner.K : l.butt ? l.butt.f.p : l.line.c[l.at]);
-  for (;;) {
+  // (Each on its own kerb, nothing is laid beforehand, and the walks that hang together are laid one group after another, from
+  // the longest of each: looked for among all of them anew each time, a city's took a second and more.)
+  const groups = T.own ? groupsOf(links) : [links];
+  for (const links of groups) for (;;) {
     let moved = false;
     for (const l of links) {
       if (l.done || l.a.F.set === l.b.F.set) continue;
@@ -276,6 +279,13 @@ export function layWalks(lines, grids, T = TURN) {
   for (const r of runs) if (r.as) { r.F = r.as.F; delete r.as; }
   if (turns.length > T.most) turns.length = T.most;
   return { runs, turns };
+}
+//: The links between runs, by which of them hang together; those with the longest run first.
+function groupsOf(links) {
+  const up = new Map(), top = (r) => { let k = r; while (up.has(k)) k = up.get(k); while (up.has(r)) { const n = up.get(r); if (n !== k) up.set(r, k); r = n; } return k; }, groups = new Map();
+  for (const l of links) { const a = top(l.a), b = top(l.b); if (a !== b) up.set(b, a); }
+  for (const l of links) { const k = top(l.a), g = groups.get(k); if (g) { g.links.push(l); g.L = Math.max(g.L, l.a.L, l.b.L); } else groups.set(k, { links: [l], L: Math.max(l.a.L, l.b.L) }); }
+  return [...groups.values()].sort((a, b) => b.L - a.L).map((g) => g.links);
 }
 //: The long runs of other walks that pass within a walk's breadth of a place: (point, its own line) -> [run].
 function besides(lines, walks, T) {
