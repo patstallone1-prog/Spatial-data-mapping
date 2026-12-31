@@ -119,3 +119,24 @@ Tests: `tests/live_release_card.test.mjs`.
 - **The charges.** `chargesLine` in joined-case.mjs: "Charges: Battery on Jack Murphy, 2 times"; "Battery on A; battery on B".
   In court2 the script had hit two different people. The one without a name was most likely not in the room: only those in the room were
   looked up. All are looked up now.
+
+## The room's light in Unreal (30 December, 22:10)
+
+The same courtroom was light at 21:05 and dark at 22:05. All 22 lamps were there. What was missing is the bounced light, and that
+depends on the machine's pace: `KerbsideFramePace.cpp` goes down a step whenever a frame takes too long, and its last two steps (4 and 5)
+have light 1, at which the engine leaves its fine bounced light (`r.Lumen.FinalGatherMethod` 1) for a coarse grid of probes (0) with a
+third of the light store behind it. In the dark run step 4 came at 22:03:54, half a minute before the building was put up, and
+stayed. The log of the light run was written over, so its step is not proven; nothing about light changed in the code between the two builds.
+What had pushed the pace down was a fault in the engine's map of shapes, found and mended the same evening by another session; a
+slower machine can still come to steps 4 and 5.
+
+It is missing at step 2 as well, for a while: from light 1 to 2 the pace changes the size of the engine's store of light
+(`r.LumenScene.SurfaceCache.AtlasSize` 2048 to 3584), and the engine then empties the whole store and fills it anew (LumenSceneRendering.cpp,
+`bReallocateAtlas`). court6 took its picture 148 slow frames after that.
+
+So the room has its own light, at every step: `courtFills` in `server/live/play-court.mjs`, two soft lights without shadows, shine
+or bounce, over the well and over the pews (30 lux, nearly the same all over the room). `SoftFor` in `KerbsideCourt.cpp`: full at steps 4
+and 5, 70 % at 0 to 3, from one to the other in three seconds. `UKerbsideFramePace::FineLight` says which steps these are. The
+log line "Kerbside courthouse" says how many there are, how much is on, and the pace step.
+The 30 lux are worked out from the two pictures and the lamps' own numbers, and right at step 4 (court6); 70 % is not seen yet. If it is too much or too little, change `lux` there
+(no build).

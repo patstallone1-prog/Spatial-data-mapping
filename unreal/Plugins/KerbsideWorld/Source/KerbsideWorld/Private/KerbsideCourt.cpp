@@ -8,6 +8,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "KerbsideFramePace.h"
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
 #include "KerbsidePen.h"
@@ -40,6 +41,27 @@ AKerbsideCourthouse::AKerbsideCourthouse()
 {
     PrimaryActorTick.bCanEverTick = true;
     RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+}
+
+float AKerbsideCourthouse::SoftFor(int32 Step) { return UKerbsideFramePace::FineLight(Step) ? SoftLeast : 1.f; }
+
+float AKerbsideCourthouse::SoftNext(float Now, int32 Step, float Dt)
+{
+    return FMath::FInterpConstantTo(Now, SoftFor(Step), Dt, (1.f - SoftLeast) / SoftSeconds);
+}
+
+int32 AKerbsideCourthouse::PaceStep() const
+{
+    const UKerbsideFramePace* Pace = GetWorld() ? GetWorld()->GetSubsystem<UKerbsideFramePace>() : nullptr;
+    return Pace ? Pace->Step : 0;
+}
+
+void AKerbsideCourthouse::ShowSoft()
+{
+    for (int32 I = 0; I < Fills.Num(); ++I)
+    {
+        if (Fills[I]) Fills[I]->SetIntensity(FillLux[I] * Soft);
+    }
 }
 
 const APawn* AKerbsideCourthouse::You() const
@@ -151,6 +173,34 @@ void AKerbsideCourthouse::Build(const TSharedPtr<FJsonObject>& Court, float Impo
         Lamp->SetCastShadows(false);
         Lamp->RegisterComponent();
     }
+    // The room's soft light (x, y, z, how far, lux): what comes off the walls and the floor. Without the engine's
+    // bounced light the panelling and the front of the jury box were black: at the pace's steps 4 and 5, and at the
+    // others while the engine fills its store of light anew (it empties it when the pace changes the store's size, and
+    // a room just put up is not in it yet). No shadows, no shine, and nothing of it bounces on.
+    const int32 PaceIs = PaceStep();
+    Soft = SoftFor(PaceIs);
+    const TArray<TSharedPtr<FJsonValue>>& Round = *Arr(Court, TEXT("fills"));
+    for (int32 I = 0; I + 4 < Round.Num() && Fills.Num() < 3; I += 5)
+    {
+        const auto At = [&Round, I](int32 K) { return Round[I + K].IsValid() && Round[I + K]->Type == EJson::Number ? Round[I + K]->AsNumber() : 0.0; };
+        UPointLightComponent* Fill = NewObject<UPointLightComponent>(this, NAME_None, RF_Transient);
+        Fill->SetMobility(EComponentMobility::Movable);
+        Fill->SetupAttachment(RootComponent);
+        Fill->SetRelativeLocation(FVector(At(0), At(1), At(2)));
+        // (Not by the square of the distance: nearly the same all over the room. Its number is then lux as it is.)
+        Fill->SetUseInverseSquaredFalloff(false);
+        Fill->SetLightFalloffExponent(1.f);
+        Fill->SetAttenuationRadius(static_cast<float>(FMath::Clamp(At(3), 300.0, 2500.0)));
+        Fill->SetLightColor(FLinearColor(1.f, .95f, .88f));
+        Fill->SetSpecularScale(0.f);
+        Fill->SetIndirectLightingIntensity(0.f);
+        Fill->SetVolumetricScatteringIntensity(0.f);
+        Fill->SetCastShadows(false);
+        Fill->RegisterComponent();
+        Fills.Add(Fill);
+        FillLux.Add(static_cast<float>(At(4)));
+    }
+    ShowSoft();
     // The light on your chair.
     Beam = NewObject<USpotLightComponent>(this, NAME_None, RF_Transient);
     Beam->SetMobility(EComponentMobility::Movable);
@@ -165,7 +215,7 @@ void AKerbsideCourthouse::Build(const TSharedPtr<FJsonObject>& Court, float Impo
     Beam->SetCastShadows(false);
     Beam->SetVisibility(false);
     Beam->RegisterComponent();
-    UE_LOG(LogTemp, Display, TEXT("Kerbside courthouse: %d parts, %d doors (leaf %s, gate %s), %d lamps"), Parts, Doors.Num(), Leaf ? TEXT("in") : TEXT("missing"), Gate ? TEXT("in") : TEXT("missing"), Lamps.Num() / 4);
+    UE_LOG(LogTemp, Display, TEXT("Kerbside courthouse: %d parts, %d doors (leaf %s, gate %s), %d lamps, %d soft at %.0f%% (pace step %d)"), Parts, Doors.Num(), Leaf ? TEXT("in") : TEXT("missing"), Gate ? TEXT("in") : TEXT("missing"), Lamps.Num() / 4, Fills.Num(), Soft * 100.f, PaceIs);
     Read(Court);
 }
 
@@ -227,6 +277,12 @@ void AKerbsideCourthouse::Tick(float Dt)
         if (!bClear) continue;
         D.Angle = Next;
         Hang(D);
+    }
+    // The soft light makes up for the engine's own when the city's drawing goes a step coarser or finer meanwhile.
+    if (const float Next = SoftNext(Soft, PaceStep(), Dt); Next != Soft)
+    {
+        Soft = Next;
+        ShowSoft();
     }
     // The light over your chair comes and goes slowly, till you are in it.
     if (Beam)

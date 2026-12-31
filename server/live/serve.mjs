@@ -80,7 +80,8 @@ export function playInUnreal(p) {
 export function courtInUnreal(c) {
   const cm = (v) => r1(v * 100), k = c.chair;
   return { x: cm(c.x), y: cm(c.z), z: cm(c.y), chair: k ? { x: cm(k.x), y: cm(k.z), z: cm(k.y), yaw: r1(yawToUe(k.yaw)) } : null,
-    doors: (c.doors || []).map((d) => ({ id: d.id, x: cm(d.x), y: cm(d.z), across: d.across, wide: cm(d.wide), high: cm(d.high), leaves: d.leaves, gate: d.gate })), lamps: (c.lamps || []).flatMap((q) => [cm(q.x), cm(q.z), cm(q.y), cm(q.r)]) };
+    doors: (c.doors || []).map((d) => ({ id: d.id, x: cm(d.x), y: cm(d.z), across: d.across, wide: cm(d.wide), high: cm(d.high), leaves: d.leaves, gate: d.gate })), lamps: (c.lamps || []).flatMap((q) => [cm(q.x), cm(q.z), cm(q.y), cm(q.r)]),
+    fills: (c.fills || []).flatMap((q) => [cm(q.x), cm(q.z), cm(q.y), cm(q.r), q.lux]) };
 }
 //: The phone's page with its map in cm, and the way it shows over the street (phone-maps.mjs Guide).
 export function phoneInUnreal(phone) {

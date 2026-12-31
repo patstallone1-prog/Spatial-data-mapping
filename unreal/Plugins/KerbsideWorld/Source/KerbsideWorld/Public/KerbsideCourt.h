@@ -54,16 +54,29 @@ public:
     /** Which door Enter is for: the nearest to ``Feet`` in reach that is no gate (it opens by itself), or -1. Pure. */
     static int32 DoorAt(const TArray<FKerbsideCourtDoor>& Doors, const FVector& Feet, float ReachCm);
 
+    /** How much of the soft light belongs to a pace step: all of it without the fine bounced light (UKerbsideFramePace,
+     *  4 and 5), SoftLeast at the others: the bounced light is gone for a while there too, after every change. Pure. */
+    static float SoftFor(int32 Step);
+    /** How much there is next: from one to the other in SoftSeconds, too slowly to be seen as a jump. Pure. */
+    static float SoftNext(float Now, int32 Step, float Dt);
+    static constexpr float SoftLeast = .7f, SoftSeconds = 3.f;
+
     /** From here your chair can be sat in, and a door is reached (cm). */
     static constexpr float SitCm = 170.f, DoorCm = 230.f;
 
 private:
     UPROPERTY() TArray<FKerbsideCourtDoor> Doors;
     UPROPERTY() TObjectPtr<USpotLightComponent> Beam;
+    /** The room's soft light, without shadows, and what each gives in full (lux). */
+    UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> Fills;
+    TArray<float> FillLux;
+    float Soft = 1.f;
     FVector Chair = FVector::ZeroVector;
     float Yaw = 0.f, Glow = 0.f, AskedAt = -10.f;
     bool bChair = false;
 
     void Hang(FKerbsideCourtDoor& D) const;
+    int32 PaceStep() const;
+    void ShowSoft();
     const APawn* You() const;
 };
