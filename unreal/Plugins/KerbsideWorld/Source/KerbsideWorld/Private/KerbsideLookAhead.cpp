@@ -5,6 +5,7 @@
 #include "KerbsideWorldActors.h"
 
 #include "Camera/PlayerCameraManager.h"
+#include "Engine/LevelStreaming.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
@@ -14,7 +15,10 @@
 #include "HAL/PlatformMemory.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "UObject/ObjectRename.h"
+#include "UObject/Package.h"
 #include "UObject/UObjectGlobals.h"
+#include "UObject/UObjectHash.h"
 #include "WorldPartition/WorldPartitionSubsystem.h"
 
 namespace
@@ -94,6 +98,11 @@ void UKerbsideLookAhead::OnWorldBeginPlay(UWorld& World)
         Pages->Set(FMath::Clamp(CVarPaintPages.GetValueOnGameThread(), 1, 64), ECVF_SetByGameSetting);
         UE_LOG(LogTemp, Display, TEXT("Kerbside paint: %d pieces a frame"), Pages->GetInt());
     }
+    // What is no longer used is looked for in one frame, not in slices over many: a square asked for again in between was
+    // held half cleared and never came back (SetRemainsAside). Measured in the packed app on 16 GB: no more stops than before.
+    // (KerbsideSliced keeps the slices, to try the other remedy.)
+    if (!FParse::Param(FCommandLine::Get(), TEXT("KerbsideSliced")))
+        if (IConsoleVariable* Sliced = IConsoleManager::Get().FindConsoleVariable(TEXT("gc.AllowIncrementalReachability"))) Sliced->SetWithCurrentPriority(0);
     if (UWorldPartitionSubsystem* Partition = World.GetSubsystem<UWorldPartitionSubsystem>()) Partition->RegisterStreamingSourceProvider(this);
 }
 
@@ -232,9 +241,39 @@ void UKerbsideLookAhead::WatchArrival(bool bJumped, float Dt)
     MapIn = 2.f;
 }
 
+void UKerbsideLookAhead::SetRemainsAside(float Dt)
+{
+    if ((SinceRemains += Dt) < .1f) return;
+    SinceRemains = 0.f;
+    constexpr EObjectFlags BeingRead = RF_NeedLoad | RF_NeedPostLoad | RF_WillBeLoaded;
+    TSet<FName> Still;
+    for (const ULevelStreaming* Square : GetWorld()->GetStreamingLevels())
+    {
+        if (!Square || !Square->ShouldBeLoaded() || Square->GetLoadedLevel()) continue;
+        // (Also when it is marked to be cleared: that is what it is.)
+        UPackage* Package = static_cast<UPackage*>(StaticFindObjectFast(UPackage::StaticClass(), nullptr, Square->GetWorldAssetPackageFName()));
+        if (!Package) continue;
+        const FName Name = Package->GetFName();
+        if (Package->HasAnyFlags(BeingRead) || Square->GetLevelStreamingState() == ELevelStreamingState::Loading)
+        {
+            if (Suspects.Contains(Name)) Still.Add(Name);   // (asked for again just now: this look says nothing)
+            continue;
+        }
+        const UWorld* Left = nullptr;
+        ForEachObjectWithPackage(Package, [&Left](UObject* Object) { Left = Cast<UWorld>(Object); return !Left; }, EGetObjectsFlags::None);
+        // (One that is really being read has no level yet either, and says so.)
+        if (!Left || Left->PersistentLevel || Left->HasAnyFlags(BeingRead)) continue;
+        if (!Suspects.Contains(Name)) { Still.Add(Name); continue; }
+        UE_LOG(LogTemp, Display, TEXT("Kerbside squares: %s was asked for while it was being cleared, read anew (%d so far)"), *Package->GetName(), ++ReadAnew);
+        UE::Object::RenameLeakedPackage(Package);
+    }
+    Suspects = MoveTemp(Still);
+}
+
 void UKerbsideLookAhead::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
+    SetRemainsAside(DeltaTime);
     const APlayerController* Player = GetWorld()->GetFirstPlayerController();
     const APawn* Pawn = Player ? Player->GetPawn() : nullptr;
     bHasPlayer = Pawn != nullptr;

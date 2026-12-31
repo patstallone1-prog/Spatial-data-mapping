@@ -806,7 +806,9 @@ void AKerbsideWalker::KeepOnGround(float Dt)
         APlayerController* Player = Cast<APlayerController>(Controller);
         // (A long frame counts as a short one: eight seconds of a machine standing still are no eight seconds of loading.)
         TilesInFor = bFound || IsComing(GetWorld(), FVector(WaitingAt, 0.0)) ? 0.f : TilesInFor + FMath::Min(Dt, .1f);
-        if (!bFound && KeepWaiting(TilesInFor))
+        // (And never without end, whatever keeps the ground from coming: back to where one last stood.)
+        const bool bTooLong = WaitedSeconds > 45.f && bSafe && FVector2D::Distance(WaitingAt, SafeAt) > 100.f;
+        if (!bFound && !bTooLong && KeepWaiting(TilesInFor))
         {
             if (!bDark && WaitedSeconds > .3f && Player && Player->PlayerCameraManager) { bDark = true; Player->PlayerCameraManager->SetManualCameraFade(1.f, FLinearColor::Black, false); }
             return;
