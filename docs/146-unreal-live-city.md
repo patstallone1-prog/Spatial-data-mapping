@@ -61,6 +61,14 @@ Measured on this Mac, City mode's whole area, at about 10 steps a second:
 
 `KERBSIDE_LIVE_AREA=marina` limits it to the Marina's box. There, resident memory is about 0.5 GB at start and about 0.75 GB after 3 minutes, and a step takes about 30 ms.
 
+**How much of the city lives** (30 December 2026). In Unreal `--area built`: the places in the squares of its map (`tools/unreal/city-tiles.json`,
+read by `server/live/squares.mjs`) and the Marina's box, and every street of the box round them. A square added to the list lives with the next
+start. The server's record of places (`server/city/canon/marina.json`) ends with the Marina, so the helper widens its own copy from the same map
+(`Canon.extend`); the online server's is as it was. The drawn ground is one file a block in `server/live/ground/`, made by
+`export_tiles.mjs --city-ground "a;b|c;d"` (two hours on a cloud machine, most of it the page): past them a car parks by its street's width, and
+nobody knows a walk from a road. Windows that break (`server/live/panes`) are the Marina's still. On the second Mac, driving across the whole of
+it, a step takes 17 to 28 ms and 99 in 100 are under 80 ms; the first takes a second.
+
 ## In Unreal
 
 1. Build the plugin. It now also depends on the engine's `HTTP` module (public) and `Json` module (private).

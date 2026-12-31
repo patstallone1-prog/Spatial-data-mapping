@@ -154,8 +154,8 @@ public:
     UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") FString RepoPath;
     /** Node (empty: /opt/homebrew/bin/node, /usr/local/bin/node, /usr/bin/node). */
     UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") FString NodePath;
-    /** The part of the city the sidecar keeps ("marina": the exported map, half the memory; empty: all of it). */
-    UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") FString LiveArea = TEXT("marina");
+    /** The part of the city the sidecar keeps ("built": the squares in the map, server/live/squares.mjs; "marina": its box alone; empty: all of it). */
+    UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") FString LiveArea = TEXT("built");
     /** New bodies and cars made for one snapshot, at most: the rest come with the next. */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") int32 MaxMadeAtOnce = 4;
     UPROPERTY(Config, EditAnywhere, BlueprintReadWrite, Category="Kerbside|Live") TArray<FKerbsideLiveModel> Models;

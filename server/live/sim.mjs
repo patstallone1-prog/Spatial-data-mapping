@@ -94,6 +94,14 @@ const optionalJson = (path) => { try { return json(path); } catch { return null;
 const round = (v, k = 100) => Math.round(v * k) / k + 0;
 const wrapYaw = (a) => { let y = a % (Math.PI * 2); if (y > Math.PI) y -= Math.PI * 2; if (y < -Math.PI) y += Math.PI * 2; return y; };
 
+//: What the city ``c`` keeps of the days before ``day``, let go: by where each list's key has the day, from its end (a person's own name has colons in it).
+const DAY_IN = { plans: -1, _base: -1, _meet: -1, _meetC: -1, shopBooks: -1, admitted: -3 };
+export function forgetDays(c, day) {
+  let n = 0;
+  for (const [name, at] of Object.entries(DAY_IN)) for (const k of [...(c[name]?.keys() || [])]) if (Number(String(k).split(":").at(at)) < day) { c[name].delete(k); n += 1; }
+  return n;
+}
+
 export class LiveCity {
   //: ``district``: from district.mjs loadDistrict. ``seed``: the roster's (the page's region name,
   //: so these are the page's people). ``transit``: false to run without the buses. ``ground``: the
@@ -225,7 +233,9 @@ export class LiveCity {
     // A new game day: the plans of the days before are let go (planOf keys them id:day), not kept to plans_max. Yesterday's
     // some minutes on, when its walks home are done: they go on past midnight (fleet.mjs stillOnTheWay).
     const over = tt.minute > HOME_BY_MIN ? tt.day : tt.day - 1;
-    if (this.keptFrom !== undefined && over !== this.keptFrom) for (const k of [...c.plans.keys()]) if (Number(k.slice(k.lastIndexOf(":") + 1)) < over) c.plans.delete(k);
+    // And what those plans were made from: whom each would have met, what each asked at a shop's door, the shops' books. (Kept, they
+    // were 100 MB a game day's end, in a helper that has a gigabyte.)
+    if (this.keptFrom !== undefined && over !== this.keptFrom) forgetDays(c, over);
     this.keptFrom = over;
     this.planTomorrow(ms, tt);
     this.day = tt.day;
