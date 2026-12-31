@@ -414,6 +414,9 @@ void AKerbsideWalker::SitAt(const FVector& Feet, float Yaw, float RaiseCm)
     if (bFlying || bAtBall || bHeldFast || bWaiting) return;
     if (!bSat) { SatFrom = GetActorLocation(); EyesWere = static_cast<float>(Camera->GetRelativeLocation().Z); }
     bSat = true; bKeysUp = false; SatFor = 0.f; SatYaw = Yaw; TurningNow = TurnBackLeft = 0.f;
+    // (Down on to it as it was captured, tools/moves SitDown; the seat the hips come to is the same as in "Sit".)
+    const UAnimSequence* Down = FKerbsideGaitClips::Clip(GetMesh()->GetSkeletalMeshAsset(), TEXT("SitDown"));
+    DownFor = Down ? FMath::Min(Down->GetPlayLength(), 3.f) : 0.f;
     // (In the captured move the hips are behind the feet's point, 24 cm in her and 29 in him: forward by that, or you sit in the chair's back.)
     SatAt = Feet + FRotator(0.f, Yaw, 0.f).Vector() * 26.0 + FVector(0.0, 0.0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + RaiseCm);
     GetCharacterMovement()->StopMovementImmediately();
@@ -424,15 +427,15 @@ void AKerbsideWalker::SitAt(const FVector& Feet, float Yaw, float RaiseCm)
 
 void AKerbsideWalker::SitOn(float Dt)
 {
-    // Down on to it in half a second: over from where you stood, turned, and sat.
+    // Over to it from where you stood, turned, in half a second; and down, as long as the captured move takes (in half a second without it).
     SatFor += Dt;
-    const float K = FMath::SmoothStep(0.f, 1.f, SatFor / .5f);
+    const float K = FMath::SmoothStep(0.f, 1.f, SatFor / FMath::Max(.5f, DownFor * .7f));
     const FVector From = FMath::Lerp(GetActorLocation(), SatAt, SatFor >= .5f ? 1.f : FMath::Clamp(Dt * 9.f, 0.f, 1.f));
     Heading = FRotator::NormalizeAxis(Heading + FMath::FindDeltaAngleDegrees(Heading, SatYaw) * (SatFor >= .5f ? 1.f : FMath::Clamp(Dt * 9.f, 0.f, 1.f)));
     SetActorLocationAndRotation(From, FRotator(0.f, Heading, 0.f), false, nullptr, ETeleportType::TeleportPhysics);
     // The eyes at a sitter's height (the page's SEAT_DROP_M).
     Camera->SetRelativeLocation(FVector(0.f, 0.f, EyesWere - 45.f * K));
-    if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance())) { Gait->Speed = Gait->Turning = 0.f; Gait->Do(TEXT("Sit")); }
+    if (UKerbsideGaitAnim* Gait = Cast<UKerbsideGaitAnim>(GetMesh()->GetAnimInstance())) { Gait->Speed = Gait->Turning = 0.f; Gait->Do(SatFor < DownFor - .1f ? FName(TEXT("SitDown")) : FName(TEXT("Sit"))); }
     // (The key you walked up with is no wish to get up.)
     const bool bMoves = FMath::Abs(ForwardHeld) > .1f || FMath::Abs(RightHeld) > .1f;
     if (!bMoves) bKeysUp = true;

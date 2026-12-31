@@ -260,7 +260,7 @@ private:
     void EndSit();
     /** Where you stood to sit, the seat, for how long, and whether every move key has been let go of since. */
     FVector SatFrom = FVector::ZeroVector, SatAt = FVector::ZeroVector;
-    float SatYaw = 0.f, SatFor = 0.f, EyesWere = 0.f;
+    float SatYaw = 0.f, SatFor = 0.f, EyesWere = 0.f, DownFor = 0.f;   // (DownFor: how long the captured way down on to a seat lasts, 0 without it)
     bool bSat = false, bKeysUp = false;
     float BaseGroundFriction = 8.f;
     float BaseBraking = 2048.f;
