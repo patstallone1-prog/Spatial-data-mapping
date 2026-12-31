@@ -204,10 +204,10 @@ def bare(gone: Path) -> None:
 def known(before: dict, after: dict) -> dict:
     """What one step here did to the actors that stood: { file: [its hash before, bytes and hash after] }."""
     a, b = before["files"], after["files"]
-    gone = [rel for rel in a if a[rel][2] and rel not in b]
-    if before["map"] != after["map"] or gone:
-        raise Stop(f"{len(gone)} actors went in that step, such as {gone[:1]}: more than a change in their place")
-    return {rel: [a[rel][2], b[rel][0], b[rel][2]] for rel in a if a[rel][2] and a[rel][2] != b[rel][2]}
+    if before["map"] != after["map"]:
+        raise Stop("two records of different maps")
+    # (An actor the step took away is not in it: an area that is to take that one up itself is stopped at it, no other.)
+    return {rel: [a[rel][2], b[rel][0], b[rel][2]] for rel in a if a[rel][2] and rel in b and a[rel][2] != b[rel][2]}
 
 
 def as_here(content: Path, delete: dict, steps: dict) -> dict:
