@@ -13,14 +13,14 @@
 //         bent net, and the leftover holes closed (kerbsideFenceGaps in the page).
 // rooms   ground that lies over a room's floor, taken out.
 // The manifest is written with ``name``; tools/unreal/patch_tiles.py takes MENDED from it.
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { constants, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { NET, gapPosts, stations, straightPieces } from "../../docs/fence-net.mjs";
 import { readTile, writeTile } from "./recut_squares.mjs";
 
 const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 //: The surfaces a mended square brings in anew.
-export const MENDED = "^(fence:(chainlink|board|picket|wall)|park:garden_fence|fence:court|walk|kerb$|plaza|front_walk|neutral_ground|inferred:(paving|service)|tactile_warning)";
+export const MENDED = "^(fence:(chainlink|board|picket|wall)|park:garden_fence|fence:court|walk|kerb$|plaza|front_walk|neutral_ground|yard$|service_yard$|terrain|inferred:(paving|service|grass|asphalt)|tactile_warning)";
 const { hypot, min, max, abs, floor, ceil } = Math;
 export const RULES = {
   mouth_over_m: 0.02,       // and this much over it from the kerb on (module 13 LOT_MOUTH.over_m)
@@ -400,7 +400,7 @@ function main() {
   const manifest = JSON.parse(readFileSync(`${from}/manifest.json`)), all = mouthsFile ? JSON.parse(readFileSync(mouthsFile)).mouths : [], gaps = holesFile ? JSON.parse(readFileSync(holesFile)).holes : [];
   const reach = floorsFile ? JSON.parse(readFileSync(floorsFile)).floors : [];
   mkdirSync(`${to}/tiles`, { recursive: true });
-  if (from !== to) for (const d of readdirSync(from)) if (!["tiles", "manifest.json"].includes(d) && !d.startsWith(".")) cpSync(`${from}/${d}`, `${to}/${d}`, { recursive: true });
+  if (from !== to) for (const d of readdirSync(from)) if (!["tiles", "manifest.json"].includes(d) && !d.startsWith(".")) cpSync(`${from}/${d}`, `${to}/${d}`, { recursive: true, mode: constants.COPYFILE_FICLONE });
   manifest.tiles = manifest.tiles.filter((t) => !wanted.length || wanted.includes(`${t.ix}:${t.iz}`));
   for (const tile of manifest.tiles) {
     const box = [tile.x0 - 20, tile.z0 - 20, tile.x1 + 20, tile.z1 + 20], here = (x, z) => x >= box[0] && x <= box[2] && z >= box[1] && z <= box[3], file = readTile(`${from}/${tile.file}`);
