@@ -713,8 +713,8 @@ def joined(folders: list, out: Path, name: str, known: dict[str, int] | None = N
 
 
 def main(argv: list[str]) -> None:
-    if argv and argv[0] == "--join":            # --join <out> <name> <known id,...> <{square: homes to leave out}.json, or -> <folder>...
-        rows = joined(argv[5:], Path(argv[1]), argv[2], {b: 1 for b in argv[3].split(",") if b}, json.loads(Path(argv[4]).read_text()) if argv[4] != "-" else None)
+    if argv and argv[0] == "--join":            # --join <out> <name> <known id=looks,...> <{square: homes to leave out}.json, or -> <folder>...
+        rows = joined(argv[5:], Path(argv[1]), argv[2], {b.split("=")[0]: int((b + "=1").split("=")[1]) for b in argv[3].split(",") if b}, json.loads(Path(argv[4]).read_text()) if argv[4] != "-" else None)
         head = list(rows[0])
         lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head), *("| " + " | ".join(str(r[k]) for k in head) + " |" for r in rows),
                  "| all | " + " | ".join(str(round(sum(r[k] for r in rows), 1)) for k in head[1:]) + " |"]
