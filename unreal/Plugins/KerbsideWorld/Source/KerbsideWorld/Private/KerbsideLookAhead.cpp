@@ -20,6 +20,10 @@ namespace
 {
 const FName RoomsRing(TEXT("Rooms"));   // (streaming_setup.py ROOMS_RING)
 TAutoConsoleVariable<int32> CVarStrip(TEXT("kerbside.LoadStrip"), 1, TEXT("1: further ahead and narrower the longer one goes on (docs/192). 0: as it was, four seconds ahead in a circle on foot, and in a car nothing ahead."));
+//: The streets' paint is drawn into the ground's own texture in pieces of 256 pixels, when the eye first falls on them. The
+//: engine makes two of them a frame in a game (32 in its editor), and a turn of the head asks for a few hundred: lines and
+//: crossings came up seconds late, and every square that was read in had its pieces drawn again, two a frame as well.
+TAutoConsoleVariable<int32> CVarPaintPages(TEXT("kerbside.PaintPages"), 16, TEXT("Pieces of the ground's paint drawn a frame at the most (docs/199). The engine's own: 2."));
 
 #if !UE_BUILD_SHIPPING
 /** For a tour that measures loading at a car's speed: in the nearest parked car, whoever's it is, at a place, facing a way,
@@ -84,6 +88,11 @@ bool UKerbsideLookAhead::ShouldCreateSubsystem(UObject* Outer) const
 void UKerbsideLookAhead::OnWorldBeginPlay(UWorld& World)
 {
     Super::OnWorldBeginPlay(World);
+    if (IConsoleVariable* Pages = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VT.MaxUploadsPerFrame")))
+    {
+        Pages->Set(FMath::Clamp(CVarPaintPages.GetValueOnGameThread(), 1, 64), ECVF_SetByGameSetting);
+        UE_LOG(LogTemp, Display, TEXT("Kerbside paint: %d pieces a frame"), Pages->GetInt());
+    }
     if (UWorldPartitionSubsystem* Partition = World.GetSubsystem<UWorldPartitionSubsystem>()) Partition->RegisterStreamingSourceProvider(this);
 }
 

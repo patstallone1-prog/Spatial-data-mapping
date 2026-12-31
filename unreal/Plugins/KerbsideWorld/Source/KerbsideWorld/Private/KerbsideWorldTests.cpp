@@ -634,6 +634,37 @@ bool FKerbsideTakenCar::RunTest(const FString& Parameters)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideGrassKeepsUp, "Kerbside.World.GrassKeepsUp",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FKerbsideGrassKeepsUp::RunTest(const FString& Parameters)
+{
+    // Walking, running and in a car at full speed, at 60 and at 30 frames a second: laid as Tick lays them, no level ever
+    // stands further behind the eye than it was laid past its ring.
+    for (const double Speed : {150., 600., 3100.}) for (const double Fps : {60., 30.})
+    {
+        FVector Laid[6], Eye = FVector::ZeroVector;
+        for (FVector& At : Laid) At = Eye;
+        double Worst = 0.; int32 Fills = 0, Frames = 0;
+        for (; Frames < 600; ++Frames)
+        {
+            Eye.X += Speed / Fps;
+            for (int32 K = 0; K < 3; ++K)
+            {
+                double Ratio = 0.;
+                const int32 Level = AKerbsideGrassField::Due(Eye, Laid, Speed, Ratio);
+                if (Level < 0 || (K && Ratio < 1.)) break;
+                Laid[Level] = Eye + FVector(FMath::Min(Speed * .15, AKerbsideGrassField::StepAt(Level, Speed) * .6), 0., 0.);
+                ++Fills;
+            }
+            for (int32 Level = 0; Level < 6; ++Level) Worst = FMath::Max(Worst, FVector::Dist(Eye, Laid[Level]) / AKerbsideGrassField::StepAt(Level, Speed));
+        }
+        TestTrue(FString::Printf(TEXT("At %.0f cm/s and %.0f frames no ring falls behind (%.2f of its step)"), Speed, Fps, Worst), Worst <= 1.);
+        TestTrue(FString::Printf(TEXT("At %.0f cm/s and %.0f frames %.2f levels a frame"), Speed, Fps, double(Fills) / Frames), Fills <= Frames * 2);
+    }
+    TestEqual(TEXT("Standing still it is as it was"), AKerbsideGrassField::StepAt(0, 0.), 60.);
+    return true;
+}
+
 #if WITH_EDITOR   // (where an actor streams is asked in the editor alone; the packed app is built from these files too)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideGrassPlace, "Kerbside.World.GrassPlace",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
