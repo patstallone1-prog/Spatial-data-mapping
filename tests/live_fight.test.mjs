@@ -55,7 +55,7 @@ test("it ends: they have thrown all they had, or have had enough, or lost you", 
 });
 test("children are not struck, and nobody by has to be", async () => {
   const c = city(), q = man("npc:kid", { age: 10, height: 1.4 }); c.P.people = [q]; const r = await c.P.act({ act: "blow", who: q.id, end: "hit" }); assert.ok(r.missed); assert.equal(c.sent.length, 0); assert.equal(c.P.fight.start(q), false);
-  assert.ok(c.P.fight.snapshot().near.find((n) => n.id === q.id)?.child);
+  Object.assign(c.P.at, { x: 0, z: 0 }); assert.ok(c.P.fight.snapshot().near.find((n) => n.id === q.id)?.child, "Unreal is told they are a child");
 });
 test("a friend of theirs sometimes steps in", async () => {
   const c = city(), q = man("npc:7"), big = find({ height: 1.9 }, (f) => f.large > 0.9 && f.rough > 0.9), slight = find({ sex: "f", height: 1.55 }, (f) => f.large === 0 && f.rough < 0.25); let in1 = 0, in2 = 0;

@@ -23,7 +23,7 @@ export function fighterOf(p) {
   const out = {
     strength, large, rough, child,
     //: Added to the wish to fight (hit-reaction.mjs instinct): the large and rough above it, the old and the slight below.
-    forward: child ? -9 : +(0.24 * large + 0.42 * (rough - 0.5) + (strength - 50) / 300 - 0.3 * old).toFixed(3),
+    forward: child ? -9 : +(0.13 * large + 0.32 * (rough - 0.45) + (strength - 50) / 400 - 0.3 * old).toFixed(3),
     block: child ? 0 : +clamp(0.05 + 0.17 * unit(p.id, "ring") + 0.1 * large + 0.06 * rough - 0.08 * old, 0.02, 0.4).toFixed(3),
     dodge: child ? 0 : +clamp(0.04 + 0.16 * unit(p.id, "quick") + 0.08 * light - 0.12 * old, 0.01, 0.3).toFixed(3),
     stands: Math.round(1 + strength / 32 + 2 * t.nerve), throws: Math.round(1 + 2.2 * rough + 1.6 * large),
