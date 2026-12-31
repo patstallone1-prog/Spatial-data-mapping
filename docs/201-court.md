@@ -55,9 +55,9 @@ sentence for every usual charge. With several charges, each is a sentence of its
 the words and never said: "You pay the whole fine" is said, "$1,250" is read.
 
 The judge is always one of two voices, and so is each of the others (`COURT_VOICES`). Those who were harmed have the
-voice they have in the street. Until the recording is made, every sentence is read for as long as it takes to read.
-To record: 107 sentences, 442 clips, about 6 minutes on the card, prepared in the folder `court-1230` with a
-HOW-TO-START.txt. `node tools/npc-voices/cast.mjs --court` counts what is missing.
+voice they have in the street. A sentence with no
+recording is read for as long as it takes to read. Recorded on 30 December 2026: all 107 sentences, 442 clips (by the
+coordinator's count). `node tools/npc-voices/cast.mjs --court` counts what is missing.
 
 ## The building
 

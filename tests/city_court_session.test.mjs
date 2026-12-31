@@ -61,6 +61,8 @@ test("you may go before it starts and come again; walked out of, it is decided w
   const c = room(); await c.court.enter(c.k.id); let o = c.O(); c.at(o, 0, 0.6); await c.tick(1); assert.match(c.S.asked.title, /Leave the courthouse/); assert.match(c.S.asked.lines[0], /stays open/);
   c.S.asked.leave(); await c.tick(1); assert.equal(c.court.active, false); assert.ok(!c.k.closed && !c.k.trial); assert.match(c.notes.at(-1), /still open/);
   assert.ok(await c.court.enter(c.k.id), "and in again"); o = c.O(); c.S.seat = { ...c.court.chair }; c.at(o, 11.15, 27.4); await c.tick(3); assert.ok(c.court.started);
+  // (In the chair you are there, wherever you were last heard to be; up from it, where you are counts.)
+  c.at(o, 0, 25); await c.tick(OUT_S + 5); assert.ok(c.court.active); assert.ok(!c.notes.some((q) => /Go back in/.test(q))); c.S.seat = null;
   c.at(o, 16, 10); await c.tick(OUT_S + 5); assert.ok(c.court.active, "the jury room is part of it"); c.at(o, 0, 25); await c.tick(3); assert.match(c.notes.at(-1), /Go back in/); assert.ok(c.heard.some((q) => /walk out now/.test(q.line.text)));
   c.at(o, 11, 27); await c.tick(4); c.at(o, 0, 25); await c.tick(OUT_S - 4); assert.ok(c.court.active, "counted anew"); await c.tick(6); assert.equal(c.court.active, false); assert.ok(c.k.closed && c.k.verdict.absent); assert.match(c.notes.at(-1), /You walked out/);
 });
