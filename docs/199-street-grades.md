@@ -29,29 +29,57 @@ Off, nothing new is fetched and the ground, the squares and the houses are what 
 
 ## Measured, over the whole corridor
 
-`node tools/dev/street_grades/audit.mjs` (no browser):
+`node tools/dev/street_grades/audit.mjs` (no browser), as it is after the review below:
 
 ```
-2102 ways, 452 streets, 1282 crossings, 4326 kerb corners, laid in 640 ms
+2102 ways, 452 streets, 1282 crossings, 4326 kerb corners
 left as surveyed: 118 places off their street's line, 0 pairs of streets that do not meet
 the streets
   the middle, off the survey                     median 0.3  90 % under 1.3  99 % under 4.9 cm
-  the crown, over the two gutters                median 12.1  90 % under 20.0  99 % under 21.2 cm
-  along the kerb, off its neighbours: surveyed   median 0.8  90 % under 3.1  99 % under 10.4 cm
-                                      graded     median 0.4  90 % under 1.6  99 % under 4.8 cm
-  ground across the kerb's line: surveyed        median 2.3  90 % under 5.3  99 % under 17.0 cm
-                                 graded          median 0.7  90 % under 2.3  99 % under 12.2 cm
-  walks that fall to the street at 0.5 to 5 %: surveyed  59 %
-  walks that fall to the street at 0.5 to 5 %: graded    84 %
-  setbacks before a near house steeper than 1 in 12: surveyed  16.3 %
-  setbacks before a near house steeper than 1 in 12: graded    1.2 %
+  the crown, over the two gutters                median 11.4  90 % under 19.9  99 % under 21.2 cm
+  along the kerb, off its neighbours: surveyed   median 0.8  90 % under 3.1  99 % under 10.3 cm
+                                      graded     median 0.4  90 % under 1.5  99 % under 5.1 cm
+  ground across the kerb's line: surveyed        median 2.3  90 % under 5.3  99 % under 16.7 cm
+                                 graded          median 0.7  90 % under 2.1  99 % under 7.3 cm
+  walks that fall to the street at 0.5 to 5 %: surveyed 59 %, graded 83 %
+  setbacks before a near house steeper than 1 in 12: surveyed 16.3 %, graded 2.0 %
 the squares: 4550 walks, 317 km
-  as they were: 528 triangles
-    a run's squares off its own kerb             median 0.4  90 % under 0.8  99 % under 3.5 degrees
-    a row's way off its kerb by the run's end    median 47.3  90 % under 96.2  99 % under 400.5 cm
-  graded: 690 triangles
-    a run's squares off its own kerb             median 0.0  90 % under 0.0  99 % under 0.0 degrees
+  as they were: 528 triangles, a run's squares off its own kerb: 90 % under 0.8, 99 % under 3.5 degrees
+  graded:       690 triangles, 0.0 degrees
 ```
+
+## Reviewed, 2026-12-31
+
+The finished ground of the whole corridor was scanned for steps the survey does not have (7 million places). Each fault
+below has a test that fails without its repair (`tests/street_grades.test.mjs`).
+
+| What was wrong | Where, at worst | Now |
+|---|---|---|
+| A tile kept its heights in half millimetres in 16 bits: more than 33 m between its lowest and highest did not fit | Lombard, 7.4 m too low | a unit for each tile |
+| A kerb without readings (another street lies there) ran on in a straight line without end | Broadway, one kerb 36 m over the other | it keeps its height to the street's middle |
+| Inside a hairpin the nearest place on the street jumps from one bend to the next | crooked Lombard, 3.5 m | every pass of a street has its say; what winds tighter than its own width stays as surveyed (212 m of Lombard, else only street ends) |
+| A street shaped ground that lies on another level | Guy Place over Essex Street, Broadway's terraces | each street says only what is near the surveyed ground (`far_m`) |
+| A street's shape reached into levelled hard courts behind the walk | 32 of 140 courts, corners moved 0.2 to 1.9 m | a court keeps its level (`courtOff`); 6 are left, on a street's own band |
+| The squares were laid anew from all walks for every group of walks | 1.2 s on the page's main thread, again and again as walks come in | 0.16 s, the same squares in the same order |
+
+Left: steps of up to 0.6 m at the Broadway tunnel's mouth (x 0 to 215, z 130 to 195) and of 0.2 m at the north end of Van Ness.
+
+## In the Unreal export
+
+`node tools/unreal/export_tiles.mjs --street-grades ...`. Off unless asked for; the manifest's frame says `street_grades: true`,
+so squares with it and without it are never put together (`merge_exports.py` compares the frames, `--resume` refuses).
+
+- The exporter runs the page's own module, so road, walks, kerbs, paint, fences, doors, posts and the terrain under the
+  streets all come from the page's one height (`terrainHeightAt`). Nothing in `tools/unreal` reads the height grid by itself,
+  and the checkers read the finished squares.
+- `pavement_squares.mjs` now lays the walks by the rule the page laid them by (`walkGrid.turn`). It took the city's directions,
+  did not know the page's triangles again, and fell back to 6 m cells: broken squares at every turn.
+- `recut_squares.mjs` refuses such an export: it lays the squares the city's way.
+- The foundations were built from the page's drawn frames, of which an export has none: the exporter asks for them.
+- House floors written down before (`house-floors.json`) are heights over the old ground. A `--ground-only` export lays out the
+  floors of its own squares, and moves those of the houses over the line by what the street moved them.
+
+`tools/dev/street_grades/ground.mjs` counts what is wrong in a finished square, one export beside another.
 
 ## Looking at it
 
@@ -82,6 +110,5 @@ Two things the pictures found:
 
 ## Not done
 
-- Unreal's own squares (`tools/unreal/pavement_squares.mjs`) still take the city's directions, so its export is unchanged there.
 - Two oddities on Columbus are there with the flag off too, and are left: a car park's asphalt showing through the walk at
   Filbert, and an unscored strip of paving along the kerb at Green.

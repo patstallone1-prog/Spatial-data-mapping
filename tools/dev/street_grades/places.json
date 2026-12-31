@@ -57,5 +57,16 @@
     ],
     "walks": [["walk-columbus-n", "cg", 24, 9.6, 110, 9.6, 9]],
     "cuts": [["columbus-mid", "cg", 60, -14, 60, 14], ["cu-diagonal", "cu", -16, -16, 16, 16], ["stockton-mid", "sf", -12, -50, 12, -50]]
+  },
+  "chestnut": {
+    "at": [-122.4358, 37.8006], "light": 3, "quality": "medium",
+    "frames": { "cf": [-1452.5, -341.7, 0.987, -0.159] },
+    "shots": [
+      ["cf-top", "cf", 0, 0, 34, 0, 0.5, 0, 50],
+      ["cf-oblique", "cf", -8, -26, 5, 3, 3, 0, 58],
+      ["cf-eye", "cf", -14, -13, 1.65, 6, 6, 0.1, 62],
+      ["cf-corner", "cf", -9, 6, 4, -6.5, 8, 0, 50]
+    ],
+    "cuts": [["chestnut-mid", "cf", 60, -14, 60, 14], ["fillmore-flat", "cf", -14, 50, 14, 50], ["cf-diagonal", "cf", -14, -14, 14, 14]]
   }
 }
