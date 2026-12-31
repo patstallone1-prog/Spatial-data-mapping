@@ -1860,7 +1860,7 @@ function fillFenceGaps() {
     groundedFencePanel(sink, ...hole.a, ...hole.b, q.baseY, q.height, q.tileU, q.tileV);
     if (q.sink.net) netHardware(...hole.a, ...hole.b, q.baseY, q.height, q.colour, FENCE_NET.gapPosts(hole.a, hole.b));
     fenceGapStats.closed_m += hole.m;
-    fenceGapStats.places.push([+hole.a[0].toFixed(1), +hole.a[1].toFixed(1), +hole.m.toFixed(1), hole.to, q.sink.net ? "net" : "other", q.owner, +hole.b[0].toFixed(2), +hole.b[1].toFixed(2), q.baseY, +q.height.toFixed(2)]);
+    fenceGapStats.places.push([+hole.a[0].toFixed(1), +hole.a[1].toFixed(1), +hole.m.toFixed(1), hole.to, q.sink.net ? "net" : "other", q.owner, +hole.b[0].toFixed(2), +hole.b[1].toFixed(2), +(groundLiftAt((hole.a[0] + hole.b[0]) / 2, (hole.a[1] + hole.b[1]) / 2) + q.baseY).toFixed(2), +q.height.toFixed(2)]);
   }
   emitCarriedPanels(added);
   typeof fenceOwnedBy === "function" && fenceOwnedBy(null);

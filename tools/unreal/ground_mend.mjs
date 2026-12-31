@@ -19,7 +19,7 @@ import { readTile, writeTile } from "./recut_squares.mjs";
 
 const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 //: The surfaces a mended square brings in anew.
-export const MENDED = "^(fence:chainlink|park:garden_fence|fence:court|walk|kerb$|plaza|front_walk|neutral_ground|inferred:(paving|service)|tactile_warning)";
+export const MENDED = "^(fence:(chainlink|board|picket|wall)|park:garden_fence|fence:court|walk|kerb$|plaza|front_walk|neutral_ground|inferred:(paving|service)|tactile_warning)";
 const { hypot, min, max, abs, floor, ceil } = Math;
 export const RULES = {
   gutter_m: 0.062,          // the gutter over the ground, where a way out meets the street
@@ -249,10 +249,13 @@ export function hang(soup, runs, stats) {
 }
 //: A hole from a to b filled with net of the same make as the panels at its sides.
 export function closeHole(soup, hole, ground) {
-  const line = stations(...hole.a, ...hole.b).map(([x, z]) => { const g = ground.top(x, z, hole.y - 1.5, hole.y + 1.5); return { x, z, ground: g ? g[0] : hole.y }; }), like = soup.V[soup.T[0][0]], N = soup.names.indexOf("NORMAL"), L = hypot(hole.b[0] - hole.a[0], hole.b[1] - hole.a[1]);
-  const uv = soup.names.indexOf("TEXCOORD_0"), tile = 8 / 14.142;
+  const line = stations(...hole.a, ...hole.b).map(([x, z]) => { const g = ground.top(x, z, hole.y - 1.5, hole.y + 1.5); return { x, z, ground: g ? g[0] : hole.y }; }), N = soup.names.indexOf("NORMAL"), L = hypot(hole.b[0] - hole.a[0], hole.b[1] - hole.a[1]);
+  // (Its colour, and how its picture lies on it, are the nearest panel's; a net's picture is 8 diamonds of 5 cm across.)
+  const uv = soup.names.indexOf("TEXCOORD_0"), at = uv >= 0 ? soup.starts[uv] : -1; let tile = 8 / 14.142, tileV = tile, like = soup.V[soup.T[0][0]], best = Infinity;
+  for (const t of soup.T) for (const i of t) { const p = place(soup, i), d = min(hypot(p[0] - hole.a[0], p[2] - hole.a[1]), hypot(p[0] - hole.b[0], p[2] - hole.b[1])) + (p[1] > hole.y + 0.2 ? 0 : 0.01); if (d < best) { best = d; like = soup.V[i];
+    if (at >= 0 && !hole.net) { const v = t.map((k) => soup.V[k]), o = soup.at; for (const [r, q] of [[v[0], v[1]], [v[1], v[2]], [v[2], v[0]]]) { const flat = hypot(r[o] - q[o], r[o + 2] - q[o + 2]), up = abs(r[o + 1] - q[o + 1]); if (flat < 1e-3 && up > 0.2 && abs(r[at + 1] - q[at + 1]) > 1e-4) tileV = up / abs(r[at + 1] - q[at + 1]); else if (flat > 0.1 && abs(r[at] - q[at]) > 1e-4) tile = flat / abs(r[at] - q[at]); } } } }
   const rows = line.map((e) => { e.low = e.ground - 0.3; e.high = e.ground + hole.h; const s = (e.x * (hole.b[0] - hole.a[0]) + e.z * (hole.b[1] - hole.a[1])) / L;
-    return [e.low, e.high].map((y) => { const r = like.slice(); r[soup.at] = e.x; r[soup.at + 1] = y; r[soup.at + 2] = e.z; if (N >= 0) { r[soup.starts[N]] = -(hole.b[1] - hole.a[1]) / L; r[soup.starts[N] + 1] = 0; r[soup.starts[N] + 2] = (hole.b[0] - hole.a[0]) / L; } if (uv >= 0) { r[soup.starts[uv]] = s / tile; r[soup.starts[uv] + 1] = y / tile; } return soup.V.push(r) - 1; }); });
+    return [e.low, e.high].map((y) => { const r = like.slice(); r[soup.at] = e.x; r[soup.at + 1] = y; r[soup.at + 2] = e.z; if (N >= 0) { r[soup.starts[N]] = -(hole.b[1] - hole.a[1]) / L; r[soup.starts[N] + 1] = 0; r[soup.starts[N] + 2] = (hole.b[0] - hole.a[0]) / L; } if (uv >= 0) { r[at] = s / tile; r[at + 1] = hole.net ? y / tile : (y - e.ground) / tileV; } return soup.V.push(r) - 1; }); });
   for (let i = 0; i + 1 < rows.length; i += 1) { const [[a, c], [b, d]] = [rows[i], rows[i + 1]]; soup.T.push([a, b, d], [a, d, c]); }
   return line;
 }
@@ -300,17 +303,20 @@ export function mendTile(file, { mouths = [], holes = [], inHouse = () => false,
     if (runs.length && like) {
       const soup = like.soup, white = soup.V.length ? soup.V[0].slice() : Array(soup.sizes.reduce((a, b) => a + b, 0)).fill(0); soup.fresh = white;
       for (const p of old) { p.soup.T = []; touched.add(p); }
-      for (const h of holes) { const p = nets.filter((q) => q.soup.T.length && /^fence:chainlink/.test(q.surface)).sort((a, b) => gapFrom(a, h) - gapFrom(b, h))[0]; if (!p) continue; const line = closeHole(p.soup, h, ground); touched.add(p); stats.closed += 1;
+      for (const h of holes.filter((h) => h.net)) { const p = nets.filter((q) => q.soup.T.length && /^fence:chainlink/.test(q.surface)).sort((a, b) => gapFrom(a, h) - gapFrom(b, h))[0]; if (!p) continue; const line = closeHole(p.soup, h, ground); touched.add(p); stats.closed += 1;
         for (const [q, r] of straightPieces(line.map((e) => [e.x, e.high, e.z]))) bar(soup, q, r, NET.rail_d); for (const [x, z] of gapPosts(h.a, h.b)) { const e = line.reduce((u, v) => (hypot(v.x - x, v.z - z) < hypot(u.x - x, u.z - z) ? v : u)); bar(soup, [x, e.low, z], [x, e.high + NET.post_over_m, z], NET.post_d, 8); stats.posts += 1; } }
       hang(soup, runs, stats); touched.add(like);
     } else if (runs.length) stats.bare = runs.length;   // (no metal of a post in this square to make them of)
+    // (A board fence's, a wall's: a panel of the fence it is a hole in.)
+    const solid = parts.filter((p) => /^fence:(board|board_tall|picket|wall)$/.test(plain(p)) && p.soup.T.length);
+    for (const h of holes.filter((h) => !h.net)) { const p = solid.map((q) => [gapFrom(q, h), q]).sort((a, b) => a[0] - b[0])[0]; if (!p || p[0] > 0.6) { stats.not_found = (stats.not_found || 0) + 1; continue; } closeHole(p[1].soup, h, ground); touched.add(p[1]); stats.closed += 1; }
   }
   const surfaces = {};
   for (const p of touched) { surfaces[p.surface] = (surfaces[p.surface] || 0) + p.soup.T.length - p.was; if (p.soup.T.length) store(file, p.part, p.soup); else { doc.meshes[p.node.mesh].primitives = doc.meshes[p.node.mesh].primitives.filter((q) => q !== p.part); } }
   for (const node of doc.nodes) if (node.mesh !== undefined && !doc.meshes[node.mesh].primitives.length) { delete node.mesh; }
   return { stats, surfaces };
 }
-const gapFrom = (p, h) => { let best = Infinity; for (let i = 0; i < p.soup.V.length; i += 7) { const r = p.soup.V[i], o = p.soup.at; best = min(best, hypot(r[o] - h.a[0], r[o + 2] - h.a[1])); } return best; };
+const gapFrom = (p, h) => { let best = Infinity; for (let i = 0; i < p.soup.V.length; i += 1) { const r = p.soup.V[i], o = p.soup.at; best = min(best, hypot(r[o] - h.a[0], r[o + 2] - h.a[1]), hypot(r[o] - h.b[0], r[o + 2] - h.b[1])); } return best; };
 
 function main() {
   const args = process.argv.slice(2), option = (n) => { const i = args.indexOf(n); return i < 0 ? null : args.splice(i, 2)[1]; };
@@ -322,7 +328,7 @@ function main() {
   manifest.tiles = manifest.tiles.filter((t) => !wanted.length || wanted.includes(`${t.ix}:${t.iz}`));
   for (const tile of manifest.tiles) {
     const box = [tile.x0 - 20, tile.z0 - 20, tile.x1 + 20, tile.z1 + 20], here = (x, z) => x >= box[0] && x <= box[2] && z >= box[1] && z <= box[3], file = readTile(`${from}/${tile.file}`);
-    const { stats, surfaces } = mendTile(file, { mouths: all.filter((m) => here(m.x, m.z)), holes: gaps.filter((h) => h.net && here((h.a[0] + h.b[0]) / 2, (h.a[1] + h.b[1]) / 2)), inHouse: housesFrom(houses, box), only: only ? new Set(only.split(",")) : null });
+    const { stats, surfaces } = mendTile(file, { mouths: all.filter((m) => here(m.x, m.z)), holes: gaps.filter((h) => here((h.a[0] + h.b[0]) / 2, (h.a[1] + h.b[1]) / 2)), inHouse: housesFrom(houses, box), only: only ? new Set(only.split(",")) : null });
     for (const [s, n] of Object.entries(surfaces)) { tile.surfaces[s] = (tile.surfaces[s] || 0) + n; if (!tile.surfaces[s]) delete tile.surfaces[s]; tile.triangles += n; }
     Object.assign(tile, writeTile(file, `${to}/${tile.file}`), { patch: name });
     // (What stands in a way out and cannot be moved here: the trees and lamps are the export's own files.)
