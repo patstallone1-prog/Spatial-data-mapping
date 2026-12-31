@@ -104,7 +104,7 @@ export function walkIn(door, near, W = WALKER) {
   const seen = new Set(), queue = [];
   let best = { why: "nowhere to stand at the door", at: -0.8 };
   for (const j of [0, 1, -1, 2, -2, 3, -3]) {
-    const got = stand(-7, j, Math.max(y0, door.floor ?? y0), true);
+    const got = stand(-7, j, gate ? y0 : Math.max(y0, door.floor ?? y0), true);   // (a gate stands on the walk; its house's floor may be a storey up)
     if (got.why) { if (!j) best = { why: got.why, at: -0.7 }; continue; }
     seen.add(`-7:${j}`); queue.push([-7, j, got.feet]);
   }

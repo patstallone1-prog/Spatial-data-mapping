@@ -98,3 +98,31 @@ export function gapPosts(a, b) {
   const m = hypot(b[0] - a[0], b[1] - a[1]), at = (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
   return m < NET.two_posts_m ? [at(0), at(1)] : [at(1 / 3), at(2 / 3)];
 }
+
+// ---- the ways through ---------------------------------------------------------------------------
+//: A way in through a fence, as a piece of ground no other fence may stand on: its middle (x, z), the direction it is walked
+//: (nx, nz), half its width, and from where to where it goes along that direction (m). ``gateWay``: a gate from a to b, both ways.
+export const GATE_WAY_M = 1.0;
+export function gateWay(a, b, reach = GATE_WAY_M) {
+  const m = hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  return { x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, nx: -(b[1] - a[1]) / m, nz: (b[0] - a[0]) / m, half: m / 2, from: -reach, to: reach };
+}
+//: A house door's way out, as module 23 keeps it (DOOR_WAY): the door's width and a shoulder either side, four metres out.
+//: ``into``: the direction into the house.
+export const DOOR_WAY_M = { from: 0.05, to: 4, beside: 0.35 };
+export function doorWay({ at: [x, , z], into: [nx, nz], width }) { return { x, z, nx: -nx, nz: -nz, half: width / 2 + DOOR_WAY_M.beside, from: DOOR_WAY_M.from, to: DOOR_WAY_M.to }; }
+//: Whether a line of fence from a to b stands in a way (somewhere along it).
+export function standsInWay(a, b, way, step = 0.1) {
+  const n = max(1, ceil(hypot(b[0] - a[0], b[1] - a[1]) / step));
+  for (let i = 0; i <= n; i += 1) { const x = a[0] + (b[0] - a[0]) * i / n - way.x, z = a[1] + (b[1] - a[1]) * i / n - way.z, o = x * way.nx + z * way.nz; if (o > way.from && o < way.to && abs(z * way.nx - x * way.nz) < way.half) return true; }
+  return false;
+}
+//: A face (three corners, each [x, y, z, ...whatever goes with it]) with what of it lies in a way cut out, exactly at the way's sides:
+//: the faces that are left, or null where none of it lies there. The net beside a gate stays whole up to the gate's own post.
+export function cutAtWay(face, way) {
+  const rest = [], place = (v) => { const x = v[0] - way.x, z = v[2] - way.z; return [z * way.nx - x * way.nz, x * way.nx + z * way.nz]; };
+  const split = (poly, side) => { const on = [], off = []; for (let i = 0; i < poly.length; i += 1) { const p = poly[i], q = poly[(i + 1) % poly.length], a = side(p), b = side(q); (a >= 0 ? on : off).push(p); if ((a >= 0) !== (b >= 0)) { const t = a / (a - b), m = p.map((v, k) => v + (q[k] - v) * t); on.push(m); off.push(m); } } return [on, off]; };
+  let poly = face;
+  for (const side of [(v) => way.half - place(v)[0], (v) => way.half + place(v)[0], (v) => place(v)[1] - way.from, (v) => way.to - place(v)[1]]) { const [on, off] = split(poly, side); if (off.length > 2) rest.push(off); poly = on; if (poly.length < 3) return null; }
+  return rest.flatMap((q) => Array.from({ length: q.length - 2 }, (_, i) => [q[0], q[i + 1], q[i + 2]])).filter(([a, b, c]) => { const u = [0, 1, 2].map((k) => b[k] - a[k]), v = [0, 1, 2].map((k) => c[k] - a[k]); return hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) > 1e-7; });
+}

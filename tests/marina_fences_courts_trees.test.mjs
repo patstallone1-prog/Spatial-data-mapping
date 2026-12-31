@@ -250,5 +250,7 @@ test("a court inside a school's fenced yard has no fence of its own; a park's co
   // The page asks before it lays a court's fence, and the property fences note the yards.
   const courts = fn(trees, "buildCourts");
   assert.ok(courts.indexOf("if (courtInFencedYard(pitch.p))") > 0 && courts.indexOf("if (courtInFencedYard(pitch.p))") < courts.indexOf("layFence(courtFenceSink"));
-  assert.match(parks, /prop\.verdict === "fenced" && \(prop\.kind === "school" \|\| prop\.kind === "nursery"\)[^\n]*FENCED_YARDS\.push\(ring\)/);
+  // (The yards are noted before the courts' gates are planned: the plan asks which courts stand in one.)
+  const yards = parks.search(/prop\.verdict === "fenced" && \(prop\.kind === "school" \|\| prop\.kind === "nursery"\)\) \{[\s\S]{0,240}FENCED_YARDS\.push\(ring\)/);
+  assert.ok(yards > 0 && yards < parks.indexOf("planCourtGates(ground).lines"));
 });
