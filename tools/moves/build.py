@@ -391,7 +391,7 @@ def write_bin(path: Path, said: list[dict], motion: dict[str, dict], pairs: list
             blob += np.round(q[t] * 32767).astype("<i2").tobytes()
         book.append({k: v for k, v in m.items() if k not in ("what", "source", "licence", "file", "stretch_s", "rate", "packed")} | {"from": at})
         at += n
-    head = json.dumps({"fps": FPS, "tall": TALL, "joints": list(J), "ankle": round(C.mocap.ANKLE_H / 0.86, 5), "moves": book, "pairs": pairs, "credits": T.CREDITS}, separators=(",", ":")).encode()
+    head = json.dumps({"fps": FPS, "tall": TALL, "joints": list(J), "ankle": round(C.mocap.ANKLE_H / 0.86, 5), "moves": book, "pairs": pairs, "girth": json.loads(Path(__file__).with_name("girth.json").read_text())["people"], "credits": T.CREDITS}, separators=(",", ":")).encode()
     head += b" " * (-len(head) % 4)
     path.write_bytes(b"KBMV" + struct.pack("<III", 1, len(head), at) + head + blob)
 

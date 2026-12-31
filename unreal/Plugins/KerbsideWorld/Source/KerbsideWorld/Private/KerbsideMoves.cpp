@@ -35,21 +35,35 @@ namespace
     FQuat ToUnreal(const FQuat& Q) { return FQuat(-Q.X, -Q.Z, -Q.Y, Q.W); }
     FVector ToUnreal(const FVector& V) { return FVector(V.X, V.Z, V.Y) * 100.0; }
 
-    /** Where on a body a blow goes, and what of the striker gets there: tools/moves/build.py AT and TIP. */
-    struct FSpot { int32 Joint; FVector Off; };
-    FSpot SpotFor(FName Zone, bool bBehind, bool bFromTheirRight)
+    /** Where on a body a blow goes (tools/moves/touch.py SPOT): the joint, from it to inside the body, and the way out to its skin. */
+    struct FSpot { int32 Joint; FVector In, Out; };
+    const FSpot& SpotAt(int32 Which)
     {
         using M = FKerbsideMoves;
-        static const FName Head(TEXT("head")), Side(TEXT("side")), Chin(TEXT("chin")), Chest(TEXT("chest")), Ribs(TEXT("ribs"));
-        if (bBehind) return Zone == Head || Zone == Side ? FSpot{ M::Head, FVector(0, .04, -.09) } : FSpot{ M::Spine2, FVector(0, .02, -.125) };
-        const double S = bFromTheirRight ? -1.0 : 1.0;
-        if (Zone == Head) return { M::Head, FVector(0, .05, .115) };
-        if (Zone == Side) return { M::Head, FVector(.075 * S, .03, .05) };
-        if (Zone == Chin) return { M::Head, FVector(0, -.015, .095) };
-        if (Zone == Chest) return { M::Spine2, FVector(0, .03, .135) };
-        if (Zone == Ribs) return { M::Spine1, FVector(.135 * S, .02, .06) };
-        return { M::Spine1, FVector(0, -.03, .125) };
+        static const FSpot All[FKerbsideGirth::Fore] = {
+            { M::Head, FVector(0, .05, 0), FVector(0, 0, 1) }, { M::Head, FVector(0, -.015, 0), FVector(0, 0, 1) }, { M::Head, FVector(0, .03, .05), FVector(1, 0, 0) }, { M::Head, FVector(0, .03, .05), FVector(-1, 0, 0) },
+            { M::Head, FVector(0, .04, 0), FVector(0, 0, -1) }, { M::Spine2, FVector(0, .03, 0), FVector(0, 0, 1) }, { M::Spine2, FVector(.1, .03, 0), FVector(0, 0, 1) }, { M::Spine1, FVector(0, -.03, 0), FVector(0, 0, 1) },
+            { M::Spine1, FVector(0, .02, .02), FVector(1, 0, 0) }, { M::Spine1, FVector(0, .02, .02), FVector(-1, 0, 0) }, { M::Spine2, FVector(0, .02, 0), FVector(0, 0, -1) }, { M::Spine2, FVector(.1, .02, 0), FVector(0, 0, -1) } };
+        return All[Which];
     }
+    int32 SpotFor(FName Zone, bool bBehind, bool bTheirLeft, bool bBoth)
+    {
+        using G = FKerbsideGirth;
+        static const FName Head(TEXT("head")), Side(TEXT("side")), Chin(TEXT("chin")), Chest(TEXT("chest")), Ribs(TEXT("ribs"));
+        if (bBehind) return Zone == Head || Zone == Side || Zone == Chin ? G::Nape : bBoth ? G::Blade : G::Back;
+        if (Zone == Side) return bTheirLeft ? G::SideL : G::SideR;
+        if (Zone == Ribs) return bTheirLeft ? G::RibsL : G::RibsR;
+        if (bBoth) return G::Breast;
+        return Zone == Head ? G::Head : Zone == Chin ? G::Chin : Zone == Chest ? G::Chest : G::Belly;
+    }
+    /** ``Side``: -1 for the same place on the other half of the body. */
+    FVector OnBody(const FKerbsidePose& P, const FKerbsideGirth& Girth, int32 Which, double Side = 1.0, double More = 0.0)
+    {
+        const FSpot& S = SpotAt(Which);
+        return P.At[S.Joint] + P.Q[S.Joint].RotateVector(FVector(S.In.X * Side, S.In.Y, S.In.Z) + S.Out * (Girth.M[Which] + More));
+    }
+    /** How far into the captured move a body is, ``T`` seconds from its beginning (Drive's own share, as the engine rounds it). */
+    float Into(const FKerbsideMovePair& Pair, float T) { return FMath::SmoothStep(0.f, 1.f, FMath::Clamp((T - FMath::Max(0.f, Pair.At)) / (Pair.At < 0.f ? .1f : .08f), 0.f, 1.f)); }
     FVector TipOf(int32 Limb, float Tool)
     {
         using M = FKerbsideMoves;
@@ -57,6 +71,15 @@ namespace
         if (Limb == M::RightHand) return FVector(-.088 - Tool, 0, 0);
         return FVector(0, -.045, .13);
     }
+    /** Stood straight (the back and the head are all that is asked of it), for a body whose bones are not to be gone by. */
+    FKerbsideTurns Upright(const FKerbsideMoves& Book)
+    {
+        FKerbsideTurns T; for (FQuat& Q : T.Q) Q = FQuat::Identity;
+        T.Hips = FVector(0, 1.0 + Book.Ankle, 0);
+        return T;
+    }
+    /** The furthest an arm is brought out of its captured way to its mark (m). */
+    constexpr float ReachMostM = .5f;
     float Smooth(float A, float B, float X) { return FMath::SmoothStep(A, B, X); }
     const TCHAR* EndWord(EKerbsideEnd End)
     {
@@ -136,8 +159,26 @@ bool FKerbsideMoves::Read(TConstArrayView<uint8> Bytes, FKerbsideMoves& Out)
         P.End = *End; P.Zone = FName(*Str(O, TEXT("zone"))); P.Apart = Float(O, TEXT("apart"), 1.f); P.Aside = Float(O, TEXT("aside")); P.High = Float(O, TEXT("high")); P.At = Float(O, TEXT("b_at")); P.Turn = Float(O, TEXT("turn"), 180.f);
         Out.Pairs.Add(P);
     }
+    if (const TSharedPtr<FJsonObject> G = Obj(Root, TEXT("girth")); G.IsValid())
+        for (const auto& P : G->Values)
+        {
+            const TArray<TSharedPtr<FJsonValue>>* M = nullptr;
+            if (!P.Value.IsValid() || !P.Value->TryGetArray(M) || M->Num() != FKerbsideGirth::Num) continue;
+            FKerbsideGirth& Of = Out.Girths.Add(FString(P.Key));
+            for (int32 I = 0; I < FKerbsideGirth::Num; ++I) Of.M[I] = FMath::Clamp(static_cast<float>((*M)[I]->AsNumber()), .03f, .4f);
+        }
     Out.Frames.Append(Bytes.GetData() + 16 + Head[1], Head[2] * Stride);
     return Out.Moves.Num() > 0;
+}
+
+FKerbsideGirth FKerbsideMoves::GirthOf(const USkeletalMesh* Mesh) const
+{
+    if (!Mesh) return FKerbsideGirth();
+    // (Dressed anew, the body under it is "female_01__body": as thick as in what they came in.)
+    FString Name = Mesh->GetName(), Rest;
+    if (Name.Split(TEXT("__"), &Rest, nullptr)) Name = Rest;
+    const FKerbsideGirth* G = Girths.Find(Name);
+    return G ? *G : FKerbsideGirth();
 }
 
 const FKerbsideMoves* FKerbsideMoves::Get()
@@ -273,6 +314,7 @@ TSharedPtr<const FKerbsideWear, ESPMode::ThreadSafe> FKerbsideWear::Make(const F
             { O.Under = static_cast<int8>(S ? FKerbsideMoves::LeftHand : FKerbsideMoves::RightHand); O.Knuckle = static_cast<int8>(K); O.Finger = static_cast<int8>(F % 4); O.bThumb = F == 4; O.bLeft = S != 0; }
     }
     for (int32 J = 0; J < 22; ++J) Out->Offsets[J] = FKerbsideMoves::Parent[J] < 0 ? FVector::ZeroVector : P[Bone[J]] - P[Bone[FKerbsideMoves::Parent[J]]];
+    for (int32 J = 0; J < 22; ++J) Out->BoneOf[J] = Bone[J];
     Out->HipsBone = Bone[0];
     Out->Ankle = static_cast<float>(P0[Bone[FKerbsideMoves::LeftFoot]].Y);
     Out->Leg = static_cast<float>(Out->Offsets[FKerbsideMoves::LeftLeg].Size() + Out->Offsets[FKerbsideMoves::LeftFoot].Size());
@@ -284,6 +326,28 @@ void FKerbsideWear::Places(const FKerbsideMoves& Book, const FKerbsideTurns& Pos
 {
     Out[0] = FVector(Pose.Hips.X, Pose.Hips.Y - Book.Ankle, Pose.Hips.Z) * Leg + FVector(0, Ankle, 0);
     for (int32 J = 1; J < 22; ++J) { const int32 Up = FKerbsideMoves::Parent[J]; Out[J] = Out[Up] + Pose.Q[Up].RotateVector(Offsets[J]); }
+}
+
+void FKerbsideWear::Pose(const FKerbsideMoves& Book, const FKerbsideTurns& Turns, FKerbsidePose& Out) const
+{
+    Places(Book, Turns, Out.At);
+    for (int32 J = 0; J < 22; ++J) Out.Q[J] = Turns.Q[J];
+}
+
+bool FKerbsideWear::Stood(const USkeletalMeshComponent* Body, FKerbsidePose& Out) const
+{
+    if (!Body) return false;
+    const TArray<FTransform>& Now = Body->GetComponentSpaceTransforms();
+    if (Now.Num() < Bones.Num()) return false;
+    const FQuat Back = Round(-Face);
+    for (int32 J = 0; J < 22; ++J)
+    {
+        const FTransform& T = Now[BoneOf[J]]; const FVector P = T.GetLocation() / 100.0;
+        // (The mirror undoes itself: TurnOf and HipsAt, backwards.)
+        Out.At[J] = Back.RotateVector(FVector(P.X, P.Z, P.Y));
+        Out.Q[J] = (Back * ToUnreal(T.GetRotation()) * Bones[BoneOf[J]].Ref.Inverse()).GetNormalized();
+    }
+    return !Out.At[FKerbsideMoves::Head].Equals(Out.At[FKerbsideMoves::Hips], .05);
 }
 
 FVector FKerbsideWear::HipsAt(const FKerbsideMoves& Book, const FKerbsideTurns& Pose) const
@@ -347,10 +411,10 @@ int32 UKerbsideMoves::Choose(const FKerbsideMoves& Book, const FKerbsideStand& S
     {
         const FKerbsideMovePair& P = Book.Pairs[I];
         const FKerbsideMove& A = Book.Moves[P.A];
-        if (P.End != End || (Must.IsNone() ? A.Id == Tool : A.Id != Must && !(Must == Shove && A.Id == Shove2))) continue;
+        if (P.End != End || Stand.Not.Contains(I) || (Must.IsNone() ? A.Id == Tool : A.Id != Must && !(Must == Shove && A.Id == Shove2))) continue;
         const float Apart = P.Apart * (.7f * Stand.SizeA + .3f * Stand.SizeB), Step = Stand.ApartM - Apart, Lift = FMath::Abs(LiftFor(Book, P, Stand.SizeA, Stand.SizeB));
         // (Too far to step to, or too high to reach; or with a wall where the other has to go.)
-        if (Step > StepMostM || Step < -.6f || (Must.IsNone() && Lift > .36f)) continue;
+        if (Step > StepMostM || Step < -.6f || (Must.IsNone() && Lift > .3f)) continue;
         if (-Book.Moves[P.B].Goes.Z * Stand.SizeB > Stand.RoomM) continue;
         float Cost = Step > 0.f ? Step * .7f : -Step * 1.4f;
         Cost += FMath::Max(0.f, Lift - .12f) * 1.6f + Dice.GetFraction() * .5f;
@@ -372,14 +436,91 @@ EKerbsideEnd UKerbsideMoves::EndFor(float Roll, float Block, float Dodge, float 
     return Left < Falls ? EKerbsideEnd::Fall : Left < Falls + Hard ? EKerbsideEnd::Hard : EKerbsideEnd::Hit;
 }
 
-UKerbsideMoves::FPlaces UKerbsideMoves::PlacesFor(const FKerbsideMovePair& Pair, const FVector2D& A, float YawA, const FVector2D& B, float YawB, float SizeA, float SizeB)
+int32 UKerbsideMoves::Marks(const FKerbsideMoves& Book, const FKerbsideMovePair& Pair, const FFighter& B, float T, float High, FVector (&Out)[2])
+{
+    const FKerbsideMove &MA = Book.Moves[Pair.A], &MB = Book.Moves[Pair.B];
+    const float K = Into(Pair, T);
+    FKerbsideTurns Turns; FKerbsidePose Is;
+    Book.Sample(MB, FMath::Max(0.f, -Pair.At) + FMath::Max(0.f, T - FMath::Max(0.f, Pair.At)), Turns);
+    B.Wear->Pose(Book, Turns, Is);
+    if (Pair.End == EKerbsideEnd::Dodge)
+    {
+        const int32 Was = SpotFor(Pair.Zone, false, !FKerbsideMoves::IsLeft(MA.Limb), false);
+        Out[0] = Out[1] = OnBody(B.Stand, B.Girth, Was, 1.0, .08);
+        return 1;
+    }
+    if (Pair.End == EKerbsideEnd::Block)
+    {
+        // On the arm that is put up, wherever along it the fist comes by: a small one lower down on a tall one's arm.
+        const int32 Fore = MB.Limb == FName(TEXT("LeftForeArm")) ? FKerbsideMoves::LeftForeArm : FKerbsideMoves::RightForeArm;
+        const auto Arm = [Fore, High, &B](const FKerbsidePose& P)
+        {
+            const FVector Long = P.At[Fore + 1] - P.At[Fore], Along = Long.GetSafeNormal(), Off = FVector(0, 0, 1) - Along * Along.Z;
+            const double U = FMath::Abs(Long.Y) < .04 ? .55 : FMath::Clamp((High - P.At[Fore].Y) / Long.Y, .15, .95);
+            return P.At[Fore] + Long * U + Off / FMath::Max(.2, Off.Size()) * B.Girth.M[FKerbsideGirth::Fore];
+        };
+        Out[0] = Out[1] = FMath::Lerp(Arm(B.Stand), Arm(Is), static_cast<double>(K));
+        return 1;
+    }
+    // (Face to face a left hand comes from their right.)
+    // (Whoever is struck is still standing as they stood when it comes: half a breath into what it does to them, no more.)
+    const bool bBehind = Pair.End == EKerbsideEnd::Behind;
+    const int32 Which = SpotFor(Pair.Zone, bBehind, !FKerbsideMoves::IsLeft(MA.Limb), MA.bBoth);
+    // (The right hand on their left as they face it, on their right from behind.)
+    const double Side = (FKerbsideMoves::IsLeft(MA.Limb) ? -1.0 : 1.0) * (bBehind ? -1.0 : 1.0);
+    for (int32 I = 0; I < (MA.bBoth ? 2 : 1); ++I) { const double S = MA.bBoth ? (I ? -Side : Side) : 1.0; Out[I] = FMath::Lerp(OnBody(B.Stand, B.Girth, Which, S), OnBody(Is, B.Girth, Which, S), static_cast<double>(K)); }
+    return MA.bBoth ? 2 : 1;
+}
+
+UKerbsideMoves::FFit UKerbsideMoves::Fit(const FKerbsideMoves& Book, const FKerbsideMovePair& Pair, const FFighter& A, const FFighter& B)
+{
+    const FKerbsideMove &MA = Book.Moves[Pair.A], &MB = Book.Moves[Pair.B];
+    const int32 Hand = FKerbsideMoves::JointOf(MA.Limb);
+    if (Hand == INDEX_NONE || MA.HitAt < 0.f) return { Pair.Apart, Pair.Aside };
+    const int32 Low = FKerbsideMoves::Parent[Hand], High = FKerbsideMoves::Parent[Low];
+    // The striker as the blow lands, and what of them gets there.
+    FKerbsideTurns Turns, Ours; FKerbsideWent Went, First, Gone; FKerbsidePose P;
+    Book.Sample(MA, MA.HitAt, Ours, &Gone); A.Wear->Pose(Book, Ours, P);
+    const FQuat Turned = Round(Gone.Turn); const FVector Way = FVector(Gone.At.X, 0, Gone.At.Z) * A.Wear->Leg;
+    const auto Out = [&](const FVector& V) { return (Turned.RotateVector(V) + Way) * A.Scale; };
+    FVector Tip = Out(P.At[Hand] + P.Q[Hand].RotateVector(TipOf(Hand, MA.Tool)));
+    const double Tall = Tip.Y;
+    if (MA.bBoth) { const int32 Other = Hand == FKerbsideMoves::RightHand ? FKerbsideMoves::LeftHand : FKerbsideMoves::RightHand; Tip = (Tip + Out(P.At[Other] + P.Q[Other].RotateVector(TipOf(Other, MA.Tool)))) * .5; }
+    const FVector Wrist = Out(P.At[Hand]), Top = Out(P.At[High]);
+    // The struck one, and how far they have been carried by then.
+    FVector On[2]; const int32 N = Marks(Book, Pair, B, MA.HitAt, static_cast<float>(Tall / B.Scale), On);
+    if (Pair.End != EKerbsideEnd::Dodge)
+    {
+        const float Begins = FMath::Max(0.f, Pair.At), In = FMath::Max(0.f, -Pair.At);
+        Book.Sample(MB, In, Turns, &First); Book.Sample(MB, In + FMath::Max(0.f, MA.HitAt - Begins), Turns, &Went);
+        const FVector D = Went.At - First.At;
+        for (int32 I = 0; I < N; ++I) On[I] = Round(Went.Turn - First.Turn).RotateVector(On[I]) + FVector(D.X, 0, D.Z) * B.Wear->Leg;
+    }
+    const FVector Want = (N > 1 ? (On[0] + On[1]) * .5 : On[0]) * B.Scale;
+    // Higher or lower than it was captured: the arm has so much less left to go ahead with, and they stand so much nearer.
+    const double Long = (A.Wear->Offsets[Low].Size() + A.Wear->Offsets[Hand].Size()) * A.Scale * .985, Side = Wrist.X - Top.X, Up = Wrist.Y + Want.Y - Tip.Y - Top.Y;
+    const double Most = Top.Z + FMath::Sqrt(FMath::Max(.04, Long * Long - Side * Side - Up * Up)), Ahead = Tip.Z - FMath::Max(0.0, Wrist.Z - Most);
+    const FQuat Facing = Round(FMath::DegreesToRadians(Pair.Turn));
+    const FVector S = Facing.RotateVector(FVector(Want.X, 0, Want.Z));
+    FFit Fits{ static_cast<float>(Ahead - S.Z), static_cast<float>(Tip.X - S.X), 0.f, static_cast<float>(Tall / B.Scale) };
+    // What the arm at its longest still leaves.
+    for (int32 I = 0; I < N; ++I)
+    {
+        const int32 Limb = I == 0 ? Hand : Hand == FKerbsideMoves::RightHand ? FKerbsideMoves::LeftHand : FKerbsideMoves::RightHand;
+        const FVector Point = TipOf(Limb, MA.Tool), To = Turned.UnrotateVector((Facing.RotateVector(On[I] * B.Scale) + FVector(Fits.Aside, 0, Fits.Apart)) / A.Scale - Way);
+        A.Wear->Reach(Book, Ours, Limb, Point, To, 1.f, ReachMostM); A.Wear->Pose(Book, Ours, P);
+        Fits.Miss = FMath::Max(Fits.Miss, static_cast<float>(FVector::Dist(P.At[Limb] + P.Q[Limb].RotateVector(Point), To)) * A.Scale);
+    }
+    return Fits;
+}
+
+UKerbsideMoves::FPlaces UKerbsideMoves::PlacesFor(float Apart, float Aside, float Turn, const FVector2D& A, float YawA, const FVector2D& B, float YawB)
 {
     FPlaces Out;
     const FVector2D To = B - A;
     const float Way = To.SizeSquared() > 1.0 ? static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(To.Y, To.X))) : YawA;
-    const float Size = .7f * SizeA + .3f * SizeB, Apart = Pair.Apart * Size, Aside = Pair.Aside * Size;
     Out.YawA = FRotator::NormalizeAxis(Way + FMath::RadiansToDegrees(FMath::Atan2(Aside, Apart)));
-    Out.YawB = FRotator::NormalizeAxis(Out.YawA + Pair.Turn);
+    Out.YawB = FRotator::NormalizeAxis(Out.YawA + Turn);
     const double R = FMath::DegreesToRadians(Out.YawA);
     const FVector2D Ahead(FMath::Cos(R), FMath::Sin(R)), Left(FMath::Sin(R), -FMath::Cos(R));
     // Most of the way is A's to go; B gives a quarter of it.
@@ -441,11 +582,13 @@ float UKerbsideMoves::SizeOf(const AActor* Who) const
     return Gait && Gait->CanWear() ? Gait->Wear->Tall * static_cast<float>(Gait->GetSkelMeshComponent()->GetComponentScale().Z) / 1.75f : 1.f;
 }
 
-FVector UKerbsideMoves::WorldOf(const FActing& P, const FVector& Place) const
+FVector UKerbsideMoves::WorldOf(const FActing& P, const FVector& Place) const { return Placed(P, P.Now, P.NowYaw, Place); }
+
+FVector UKerbsideMoves::Placed(const FActing& P, const FVector2D& At, float Yaw, const FVector& Place) const
 {
     const USkeletalMeshComponent* Body = P.Body.Get();
-    const double R = FMath::DegreesToRadians(P.NowYaw), S = Body ? Body->GetComponentScale().Z * 100.0 : 100.0, Z = Body ? Body->GetComponentLocation().Z : 0.0;
-    return FVector(P.Now.X + (FMath::Cos(R) * Place.Z + FMath::Sin(R) * Place.X) * S, P.Now.Y + (FMath::Sin(R) * Place.Z - FMath::Cos(R) * Place.X) * S, Z + Place.Y * S);
+    const double R = FMath::DegreesToRadians(Yaw), S = Body ? Body->GetComponentScale().Z * 100.0 : 100.0, Z = Body ? Body->GetComponentLocation().Z : 0.0;
+    return FVector(At.X + (FMath::Cos(R) * Place.Z + FMath::Sin(R) * Place.X) * S, At.Y + (FMath::Sin(R) * Place.Z - FMath::Cos(R) * Place.X) * S, Z + Place.Y * S);
 }
 
 FVector UKerbsideMoves::InBody(const FActing& P, const FVector& World) const
@@ -682,12 +825,12 @@ void UKerbsideMoves::Touches(double Now)
         if (!A || !O || A->Bout != B.Number || O->Bout != B.Number) continue;
         UKerbsideGaitAnim* Gait = GaitOf(B.A.Get());
         if (!Gait) continue;
-        FKerbsideTurns Pose; FVector At[22];
-        Book->Sample(*O->Move, O->In + static_cast<float>(FMath::Max(0.0, Now - O->Begins)), Pose);
-        O->Wear->Places(*Book, Pose, At);
         FKerbsideTouch Touch;
         if (B.bTwo)
         {
+            FKerbsideTurns Pose; FVector At[22];
+            Book->Sample(*O->Move, O->In + static_cast<float>(FMath::Max(0.0, Now - O->Begins)), Pose);
+            O->Wear->Places(*Book, Pose, At);
             // Two who were captured holding on: the hand kept on the arm it held, whatever the size of the two.
             if (B.Blow->GripAt < 0.f) continue;
             const int32 On = FKerbsideMoves::JointOf(B.Blow->GripOn), Limb = FKerbsideMoves::JointOf(B.Blow->GripHand);
@@ -700,21 +843,18 @@ void UKerbsideMoves::Touches(double Now)
             continue;
         }
         Touch.Limb = FKerbsideMoves::JointOf(B.Blow->Limb);
-        if (Touch.Limb == INDEX_NONE || B.Pair.End == EKerbsideEnd::Dodge) continue;
-        const bool bLeft = Touch.Limb == FKerbsideMoves::LeftHand || Touch.Limb == FKerbsideMoves::LeftFoot;
+        if (Touch.Limb == INDEX_NONE) continue;
+        // As they stand, read off their bones, till what was captured has them.
+        if (!O->bBegun && Now < B.Lands) O->Wear->Stood(O->Body.Get(), B.Other.Stand);
         if (!B.bMarked)
         {
-            if (B.Pair.End == EKerbsideEnd::Block)
-            {
-                // On the arm that is put up.
-                const int32 Fore = O->Move->Limb == FName(TEXT("LeftForeArm")) ? FKerbsideMoves::LeftForeArm : FKerbsideMoves::RightForeArm;
-                B.Mark = WorldOf(*O, FMath::Lerp(At[Fore], At[Fore + 1], .55) + FVector(0, 0, .045));
-            }
-            else { const FSpot Spot = SpotFor(B.Pair.Zone, B.Pair.End == EKerbsideEnd::Behind, bLeft); B.Mark = WorldOf(*O, At[Spot.Joint] + Pose.Q[Spot.Joint].RotateVector(Spot.Off)); }
+            FVector On[2]; const int32 N = Marks(*Book, B.Pair, B.Other, static_cast<float>(FMath::Min(Now, B.Lands) - A->Begins), B.High, On);
+            const bool bWas = B.Pair.End == EKerbsideEnd::Dodge;
+            for (int32 I = 0; I < 2; ++I) B.Mark[I] = bWas ? Placed(*O, O->At, O->Yaw, On[0]) : WorldOf(*O, On[FMath::Min(I, N - 1)]);
             // (From the moment it lands the head goes, and the fist does not go after it.)
             B.bMarked = Now >= B.Lands;
         }
-        Touch.Tip = TipOf(Touch.Limb, B.Blow->Tool); Touch.Want = InBody(*A, B.Mark); Touch.bBoth = B.Blow->bBoth;
+        Touch.Tip = TipOf(Touch.Limb, B.Blow->Tool); Touch.Want = InBody(*A, B.Mark[0]); Touch.bBoth = B.Blow->bBoth && B.Pair.End != EKerbsideEnd::Block && B.Pair.End != EKerbsideEnd::Dodge; Touch.WantOther = InBody(*A, B.Mark[1]); Touch.MostM = ReachMostM;
         Touch.Share = Smooth(-.17f, -.01f, static_cast<float>(Now - B.Lands)) * (1.f - Smooth(.05f, .2f, static_cast<float>(Now - B.Lands)));
         Gait->Touch = Touch;
     }
@@ -809,20 +949,42 @@ bool UKerbsideMoves::Fight(AActor* A, AActor* B, bool bYours, bool bTool, bool b
     const float Block = bBusy ? 0.f : bYours ? (Them ? Them->Block : .1f) : .17f, Dodge = bBusy ? 0.f : bYours ? (Them ? Them->Dodge : .08f) : .13f;
     EKerbsideEnd End = EndFor(Dice.GetFraction(), Block, Dodge, Edge, Stand.AwayDeg < 110.f);
     if (bAsked) End = AskedEnd;
-    int32 Which = Choose(*Book, Stand, End, Recent, Dice, bAsked ? AskedMove : NAME_None);
-    for (const EKerbsideEnd Other : { EKerbsideEnd::Hit, EKerbsideEnd::Hard, EKerbsideEnd::Behind }) if (Which == INDEX_NONE && End != Other) { if (const int32 I = Choose(*Book, Stand, Other, Recent, Dice); I != INDEX_NONE) { Which = I; End = Other; } }
+    // The two bodies: how the one is made, how the other stands just now, and how thick they are.
+    FFighter Ours, Theirs;
+    for (const auto& [F, Gait] : { TPair<FFighter*, UKerbsideGaitAnim*>(&Ours, GA), TPair<FFighter*, UKerbsideGaitAnim*>(&Theirs, GB) })
+    {
+        const USkeletalMeshComponent* Body = Gait->GetSkelMeshComponent();
+        F->Wear = Gait->Wear.Get(); F->Scale = static_cast<float>(Body->GetComponentScale().Z); F->Girth = Book->GirthOf(Body->GetSkeletalMeshAsset());
+        // (Bent by the last blow, they are upright again by the time this one comes; as it comes the bones are read once more.)
+        if (ActingOf(Body->GetOwner()) || !Gait->Wear->Stood(Body, F->Stand)) Gait->Wear->Pose(*Book, Upright(*Book), F->Stand);
+    }
+    // A blow that this arm gets to this body with; the next best where it does not.
+    FFit Set; int32 Which = INDEX_NONE;
+    const auto Pick = [&](EKerbsideEnd As, FName Only)
+    {
+        for (int32 Try = 0; Try < 12; ++Try)
+        {
+            const int32 I = Choose(*Book, Stand, As, Recent, Dice, Only);
+            if (I == INDEX_NONE) return false;
+            Set = Fit(*Book, Book->Pairs[I], Ours, Theirs);
+            if (Set.Miss <= MissMostM) { Which = I; End = As; return true; }
+            Stand.Not.Add(I);
+        }
+        return false;
+    };
+    if (!Pick(End, bAsked ? AskedMove : NAME_None)) for (const EKerbsideEnd Other : { EKerbsideEnd::Hit, EKerbsideEnd::Hard, EKerbsideEnd::Behind }) if (End != Other && Pick(Other, NAME_None)) break;
     if (Which == INDEX_NONE) return false;
     const FKerbsideMovePair& Pair = Book->Pairs[Which];
     const FKerbsideMove &MA = Book->Moves[Pair.A], &MB = Book->Moves[Pair.B];
-    const FPlaces Go = PlacesFor(Pair, AtA, YawA, AtB, YawB, Stand.SizeA, Stand.SizeB);
+    const FPlaces Go = PlacesFor(Set.Apart, Set.Aside, Pair.Turn, AtA, YawA, AtB, YawB);
     const double Begins = Now + Go.Seconds;
     if (!Begin(A, &MA, Go.A, Go.YawA, Begins, 0.f) || !Begin(B, &MB, Go.B, Go.YawB, Begins + FMath::Max(0.f, Pair.At), FMath::Max(0.f, -Pair.At))) return false;
     FBout& Bout = Bouts.AddDefaulted_GetRef();
-    Bout.Number = ++Numbers; Bout.A = A; Bout.B = B; Bout.Pair = Pair; Bout.Blow = &MA; Bout.Lands = Begins + MA.HitAt; Bout.bYours = bYours;
+    Bout.Number = ++Numbers; Bout.A = A; Bout.B = B; Bout.Pair = Pair; Bout.Blow = &MA; Bout.Lands = Begins + MA.HitAt; Bout.bYours = bYours; Bout.Other = Theirs; Bout.High = Set.High;
     FActing *PA = ActingOf(A), *PB = ActingOf(B);
     PA->Bout = PB->Bout = Bout.Number; PA->bA = true; PB->There = Begins;
     Recent.Add(MA.Id); while (Recent.Num() > 6) Recent.RemoveAt(0);
-    UE_LOG(LogTemp, Display, TEXT("Kerbside blow: %s %s -> %s (%s), %.2f m apart, %.0f degrees away, steps %.0f cm in %.2f s, lands %.2f s on"), bYours ? TEXT("you") : TEXT("they"), *MA.Id.ToString(), *MB.Id.ToString(), EndWord(End), Stand.ApartM, Stand.AwayDeg, FVector2D::Distance(AtA, Go.A), Go.Seconds, Bout.Lands - Now);
+    UE_LOG(LogTemp, Display, TEXT("Kerbside blow: %s %s -> %s (%s), %.2f m apart, %.0f degrees away, steps %.0f cm in %.2f s to %.2f m, lands %.2f s on"), bYours ? TEXT("you") : TEXT("they"), *MA.Id.ToString(), *MB.Id.ToString(), EndWord(End), Stand.ApartM, Stand.AwayDeg, FVector2D::Distance(AtA, Go.A), Go.Seconds, Set.Apart, Bout.Lands - Now);
     return true;
 }
 

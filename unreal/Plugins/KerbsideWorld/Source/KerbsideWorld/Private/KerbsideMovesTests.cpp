@@ -68,11 +68,10 @@ bool FKerbsideMovesChoiceTest::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideMovesPlacesTest, "Kerbside.World.Moves.Places", Always)
 bool FKerbsideMovesPlacesTest::RunTest(const FString&)
 {
-    FKerbsideMovePair P; P.Apart = 1.1f; P.Aside = -.3f; P.Turn = 180.f;
     for (int32 I = 0; I < 12; ++I)
     {
         const double R = I * .52; const FVector2D A(120.0, -340.0), B = A + FVector2D(FMath::Cos(R), FMath::Sin(R)) * (80.0 + 12.0 * I);
-        const auto Go = UKerbsideMoves::PlacesFor(P, A, 10.f, B, static_cast<float>(FMath::RadiansToDegrees(R)) + 170.f, 1.f, 1.f);
+        const auto Go = UKerbsideMoves::PlacesFor(1.1f, -.3f, 180.f, A, 10.f, B, static_cast<float>(FMath::RadiansToDegrees(R)) + 170.f);
         const double Y = FMath::DegreesToRadians(Go.YawA); const FVector2D D = Go.B - Go.A;
         TestEqual(TEXT("so far ahead"), D.X * FMath::Cos(Y) + D.Y * FMath::Sin(Y), 110.0, .01); TestEqual(TEXT("so far to the left"), D.X * FMath::Sin(Y) - D.Y * FMath::Cos(Y), -30.0, .01);
         TestEqual(TEXT("face to face"), FMath::Abs(FMath::FindDeltaAngleDegrees(Go.YawA, Go.YawB)), 180.f, .01f);
@@ -106,22 +105,28 @@ bool FKerbsideMovesTouchTest::RunTest(const FString&)
     TestTrue(TEXT("a hand is put where it is wanted"), FVector::Dist(At[FKerbsideMoves::RightHand] + T.Q[FKerbsideMoves::RightHand].RotateVector(Tip), Want) < .012);
     const FKerbsideMoves* Book = FKerbsideMoves::Get();
     if (!Book) { AddInfo(TEXT("no library of moves here: the blows themselves are not tried")); return true; }
-    // Every blow, for two of a size and for two of different sizes: the fist is on them as it lands, by an arm's bend of no more than a hand's length.
-    int32 Tried = 0, Off = 0; double Worst = 0.0;
-    for (const FKerbsideMovePair& P : Book->Pairs) if (P.End == EKerbsideEnd::Hit || P.End == EKerbsideEnd::Hard)
-        for (const float SizeB : { 1.f, .94f, 1.07f })
+    // Every blow, for small and tall, thin and thick: what strikes is on the other's skin as it lands, or it is never thrown; and there
+    // is always something to throw. (The same on the people themselves, clothes and all: tests/test_fight_touch.py.)
+    TestTrue(TEXT("the people are measured"), Book->Girths.Num() >= 100);
+    int32 Tried = 0, Never = 0; double Worst = 0.0;
+    for (const float SizeA : { .9f, 1.f, 1.12f }) for (const float SizeB : { .9f, 1.f, 1.12f }) for (const float Thick : { .85f, 1.f, 1.35f })
+    {
+        UKerbsideMoves::FFighter A, B; A.Wear = B.Wear = Wear.Get(); A.Scale = SizeA; B.Scale = SizeB;
+        for (float& M : B.Girth.M) M *= Thick;
+        FKerbsideTurns Up; for (FQuat& Q : Up.Q) Q = FQuat::Identity; Up.Hips = FVector(0, 1.0 + Book->Ankle, 0); Wear->Pose(*Book, Up, B.Stand);
+        TSet<FName> Left[8];
+        for (const FKerbsideMovePair& P : Book->Pairs)
         {
-            const FKerbsideMove& A = Book->Moves[P.A]; if (FMath::Abs(UKerbsideMoves::LiftFor(*Book, P, 1.f, SizeB)) > .36f || A.Tool > 0.f) continue;
-            FKerbsideTurns Pose; FKerbsideWent Went; Book->Sample(A, A.HitAt, Pose, &Went);
-            const int32 Limb = FKerbsideMoves::JointOf(A.Limb); if (!TestTrue(TEXT("a limb"), Limb != INDEX_NONE)) continue;
-            Wear->Places(*Book, Pose, At);
-            const FVector Point = Limb == FKerbsideMoves::LeftHand ? FVector(.088, 0, 0) : Limb == FKerbsideMoves::RightHand ? FVector(-.088, 0, 0) : FVector(0, -.045, .13);
-            const FVector Is = At[Limb] + Pose.Q[Limb].RotateVector(Point), Goal = Is + FVector(0, UKerbsideMoves::LiftFor(*Book, P, 1.f, SizeB), 0);
-            Wear->Reach(*Book, Pose, Limb, Point, Goal, 1.f); Wear->Places(*Book, Pose, At);
-            const double Miss = FVector::Dist(At[Limb] + Pose.Q[Limb].RotateVector(Point), Goal); Worst = FMath::Max(Worst, Miss); ++Tried; Off += Miss > .06;
+            if (P.End == EKerbsideEnd::Cuff) continue;
+            const UKerbsideMoves::FFit Fit = UKerbsideMoves::Fit(*Book, P, A, B);
+            if (Fit.Miss > UKerbsideMoves::MissMostM || FMath::Abs(UKerbsideMoves::LiftFor(*Book, P, SizeA, SizeB)) > .3f) { ++Never; continue; }
+            Worst = FMath::Max(Worst, static_cast<double>(Fit.Miss)); ++Tried; Left[static_cast<int32>(P.End)].Add(Book->Moves[P.A].Id);
+            TestTrue(TEXT("neither in each other nor out of reach"), Fit.Apart > .3f && Fit.Apart < 2.f && FMath::Abs(Fit.Aside) < .7f);
         }
-    AddInfo(FString::Printf(TEXT("%d blows tried, worst %.1f cm off"), Tried, Worst * 100.0));
-    TestTrue(TEXT("nineteen in twenty touch"), Tried > 60 && Off * 20 <= Tried);
+        for (const EKerbsideEnd End : { EKerbsideEnd::Hit, EKerbsideEnd::Hard, EKerbsideEnd::Fall, EKerbsideEnd::Behind, EKerbsideEnd::Block, EKerbsideEnd::Dodge }) TestTrue(TEXT("a choice of blows for every end"), Left[static_cast<int32>(End)].Num() >= 4);
+    }
+    AddInfo(FString::Printf(TEXT("%d blows tried, worst %.1f cm off, %d never thrown"), Tried, Worst * 100.0, Never));
+    TestTrue(TEXT("most can be thrown"), Tried > 3 * Never);
     return true;
 }
 

@@ -235,15 +235,9 @@ void FKerbsideGaitProxy::WearMove(FPoseContext& Output)
     FKerbsideTurns Shown_ = Pose;
     if (Touch.Limb != INDEX_NONE && Touch.Share > .001f)
     {
-        FVector At[22]; Wear->Places(*Book, Shown_, At);
-        const FVector Off = Touch.Want - (At[Touch.Limb] + Shown_.Q[Touch.Limb].RotateVector(Touch.Tip));
-        Wear->Reach(*Book, Shown_, Touch.Limb, Touch.Tip, Touch.Want, Touch.Share);
-        if (Touch.bBoth)
-        {
-            const int32 Other = Touch.Limb == FKerbsideMoves::RightHand ? FKerbsideMoves::LeftHand : FKerbsideMoves::RightHand;
-            const FVector Tip(-Touch.Tip.X, Touch.Tip.Y, Touch.Tip.Z);
-            Wear->Reach(*Book, Shown_, Other, Tip, At[Other] + Shown_.Q[Other].RotateVector(Tip) + Off, Touch.Share);
-        }
+        Wear->Reach(*Book, Shown_, Touch.Limb, Touch.Tip, Touch.Want, Touch.Share, Touch.MostM);
+        // (The other hand of a push, on what is in front of it.)
+        if (Touch.bBoth) Wear->Reach(*Book, Shown_, Touch.Limb == FKerbsideMoves::RightHand ? FKerbsideMoves::LeftHand : FKerbsideMoves::RightHand, FVector(-Touch.Tip.X, Touch.Tip.Y, Touch.Tip.Z), Touch.WantOther, Touch.Share, Touch.MostM);
     }
     // Down the bones: of each turn, the part its parent has not done.
     FPoseContext Other(Output);

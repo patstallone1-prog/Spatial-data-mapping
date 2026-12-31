@@ -900,7 +900,9 @@ void AKerbsideLiveCity::Apply(const TSharedPtr<FJsonObject>& Root, double Now)
 
     // Those no longer in the snapshot are let go of (their pooled body hidden for the next).
     for (auto It = Vehicles.CreateIterator(); It; ++It) if (!It.Value().bSeen) { FreeCar(It.Value().Slot); It.RemoveCurrent(); }
-    for (auto It = People.CreateIterator(); It; ++It) if (!It.Value().bSeen) { FreeNpc(It.Value().Slot); It.RemoveCurrent(); }
+    // (Not one in the middle of a blow: whoever was about to be shoved was gone in at a door by the city's count, and the hands met nobody.)
+    const UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld());
+    for (auto It = People.CreateIterator(); It; ++It) if (!It.Value().bSeen && !(Moves && Moves->Keeps(It.Key()))) { FreeNpc(It.Value().Slot); It.RemoveCurrent(); }
 }
 
 AKerbsideLiveCity::FSeen AKerbsideLiveCity::Between(const FAgent& Agent, double T)
