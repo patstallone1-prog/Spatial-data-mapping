@@ -629,7 +629,8 @@ function doorOpensIntoBathroom(door, kindAt, u = null) {
   return [0, half, -half].some((off) => BATHROOM_KINDS.test(String(kindAt(x + door.ux * off, z + door.uz * off) || "")));
 }
 function doorsOffBathrooms(entry, kindAt) {
-  if (!entry.doors?.length || typeof kindAt !== "function") return 0;
+  // (``doorsHung``: an export has written its doors and cut the walls for them; they stay.)
+  if (!entry.doors?.length || entry.doorsHung || typeof kindAt !== "function") return 0;
   let changed = 0;
   for (const door of [...entry.doors]) {
     bathroomDoorStats.looked += 1;

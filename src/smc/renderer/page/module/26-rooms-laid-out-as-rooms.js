@@ -1135,23 +1135,12 @@ function entryRoomsPossible(entry) {
   if (!HEADSET && commercialInterior(entry)) return false;
   return Boolean(INTERIORS && entry.fit);
 }
-function buildInterior(entry) {
-  if (entry.way.parkFacility || entry.way._structure) return;
-  if(entryTunnelConflict(entry))return;
-  if ((entry.customInteriorEnabled || homeEditorBridge?.access.designs.some(d => d.target.buildingId === String(entry.way.osm_id))) && !entry.customInteriorFailed && !entry.capturingEditorBaseline) { requestGeneratedInterior(entry); return; }
-  if (entry.generatedInteriorRef && !entry.generatedInteriorFailed) {
-    if (!entry.interior) requestGeneratedInterior(entry);
-    return;
-  }
-  if(emptyMarinaLegacy(entry)){if(!INTERIORS||!entry.fit||!INTERIORS_SETTLED||!HOME_OPENINGS_SETTLED)return;if(!entry.emptyMarinaFailed){entry.emptyMarinaShell=true;requestGeneratedInterior(entry);}return;}
-  // Without an accepted tenant-specific layout keep a shop's shell, not domestic bedrooms,
-  // baths and sofas behind its sign. Residential upper floors require a separate envelope.
-  if (!HEADSET && commercialInterior(entry)) return;
-  if (entry.interior || !INTERIORS || !entry.fit) return;
-  if (typeof ROOM_TRIM !== "undefined" && ROOM_TRIM === null) return;   // on its way
+//: A fitted floor plan laid out in its house: { plan, nx, ny, sx, sy, storeys, storeyM, place(u, v, i, j), rooms: [{ kind, pts }] }, or null.
+function fittedPlan(entry) {
+  if (!INTERIORS || !entry.fit) return null;
   const [ti, rotated, nx, ny, lon, lat, yawDeg, L, W, storeys, storeyM] = entry.fit;
   const plan = INTERIORS.library[ti];
-  if (!plan) return;
+  if (!plan) return null;
   const [cxE, cyN] = xy(lon, lat);
   const yaw = (yawDeg * Math.PI) / 180;
   const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
@@ -1166,6 +1155,40 @@ function buildInterior(entry) {
     const north = cyN + U * sinY + V * cosY;
     return [east, -north];
   };
+  const rooms = [];
+  for (let i = 0; i < nx; i += 1) for (let j = 0; j < ny; j += 1)
+    for (const [kindIndex, flat] of plan.rooms) {
+      const pts = [];
+      for (let k = 0; k + 1 < flat.length; k += 2) pts.push(place(flat[k] / 100, flat[k + 1] / 100, i, j));
+      rooms.push({ kind: INTERIORS.kinds[kindIndex], pts });
+    }
+  return { plan, nx, ny, sx, sy, storeys, storeyM, place, rooms };
+}
+//: The doors of a house with a fitted plan put where they stay (none into a bathroom), before anything is hung or cut for them:
+//: the Unreal export hangs its doors and cuts the shell first and furnishes after, and a door moved only then left its old opening
+//: in front of the bath, its clear way in beside it (seven doors round Clay Street, 2026-12-30). How many were moved.
+function settleFittedDoors(entry) {
+  if (entry.generatedInteriorRef || (!HEADSET && commercialInterior(entry)) || typeof doorsOffBathrooms !== "function") return 0;
+  const laid = fittedPlan(entry); if (!laid) return 0;
+  return doorsOffBathrooms(entry, (x, z) => (laid.rooms.find((r) => pointInRing(x, z, r.pts)) || {}).kind || null);
+}
+function buildInterior(entry) {
+  if (entry.way.parkFacility || entry.way._structure) return;
+  if(entryTunnelConflict(entry))return;
+  if ((entry.customInteriorEnabled || homeEditorBridge?.access.designs.some(d => d.target.buildingId === String(entry.way.osm_id))) && !entry.customInteriorFailed && !entry.capturingEditorBaseline) { requestGeneratedInterior(entry); return; }
+  if (entry.generatedInteriorRef && !entry.generatedInteriorFailed) {
+    if (!entry.interior) requestGeneratedInterior(entry);
+    return;
+  }
+  if(emptyMarinaLegacy(entry)){if(!INTERIORS||!entry.fit||!INTERIORS_SETTLED||!HOME_OPENINGS_SETTLED)return;if(!entry.emptyMarinaFailed){entry.emptyMarinaShell=true;requestGeneratedInterior(entry);}return;}
+  // Without an accepted tenant-specific layout keep a shop's shell, not domestic bedrooms,
+  // baths and sofas behind its sign. Residential upper floors require a separate envelope.
+  if (!HEADSET && commercialInterior(entry)) return;
+  if (entry.interior || !INTERIORS || !entry.fit) return;
+  if (typeof ROOM_TRIM !== "undefined" && ROOM_TRIM === null) return;   // on its way
+  const laid = fittedPlan(entry);
+  if (!laid) return;
+  const { plan, nx, ny, sx, sy, storeys, storeyM, place } = laid;
   const centreX = (entry.minX + entry.maxX) / 2, centreZ = (entry.minZ + entry.maxZ) / 2;
   const floorY = entryFloorY(entry);
   const homeSpec = HOME_RENDER.get(String(entry.way.osm_id));
@@ -1185,13 +1208,7 @@ function buildInterior(entry) {
   const roomSpecs = [];
   const theme = Math.abs(Number(entry.way.osm_id) || 0) % INTERIOR_WALL_PALETTES.length;
   const stairCuts = (entry.doors || []).map(stoopCutRing).filter(Boolean);
-  const accessRooms = [];
-  for (let i = 0; i < nx; i += 1) for (let j = 0; j < ny; j += 1)
-    for (const [kindIndex, flat] of plan.rooms) {
-      const pts = [];
-      for (let k = 0; k + 1 < flat.length; k += 2) pts.push(place(flat[k] / 100, flat[k + 1] / 100, i, j));
-      accessRooms.push({ kind: INTERIORS.kinds[kindIndex], pts });
-    }
+  const accessRooms = laid.rooms;
   entry.accessZones = entryAccessZones(entry, accessRooms);
   const houseSeed = Math.abs(Number(entry.way.osm_id) || 0);
   const roomKindAt = (x, z) => (accessRooms.find((r) => pointInRing(x, z, r.pts)) || {}).kind || null;
@@ -1642,6 +1659,7 @@ window.kerbsideInteriors = () => ({ loaded: Boolean(INTERIORS), built: [...inter
 //: house's batched block away, which the exporter drops as zero-area triangles.)
 window.kerbsideRoomBuild = {
   clearOfGarages: (e, group) => clearRoomsOfGarages(e, group, []),
+  settleDoors: settleFittedDoors,
   buildHomeShell, buildInterior, removeHomeShell, removeInterior, syncPlainRooms: (e) => (typeof syncPlainRooms === "function" ? syncPlainRooms(e) : null),
   // A shop's stand-in room behind its glass (storefront-renderer.mjs), hidden where its real room is shown.
   shopBackdrop: (e) => (typeof storeExteriorDrawn !== "undefined" ? storeExteriorDrawn.get(e.way)?.getObjectByName("store-backdrop") || null : null),
