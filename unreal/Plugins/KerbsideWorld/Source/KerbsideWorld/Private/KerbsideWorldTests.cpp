@@ -334,7 +334,8 @@ bool FKerbsideStandingTest::RunTest(const FString& Parameters)
     {
         Speed = FMath::Max(0.f, Speed - (1716.f + 16.f * Speed) * Dt); Shown = UKerbsideGaitAnim::PaceAfter(Shown, Speed, Dt);
         if (Speed <= 0.f && Stood < 0) Stood = F;
-        if (UKerbsideGaitAnim::WeightsFor(Shown).Walk < .05f) Quiet = F;
+        // (Walk and run together: at 3.2 m/s the body is in its jog, and the walk's share alone is nought from the first frame.)
+        if (const FKerbsideGaitWeights W = UKerbsideGaitAnim::WeightsFor(Shown); W.Walk + W.Run < .05f) Quiet = F;
     }
     TestTrue(TEXT("The legs stop when you do"), Stood >= 0 && Quiet >= 0 && (Quiet - Stood) * Dt < .14f);
     TestTrue(TEXT("A start is still a step taken"), UKerbsideGaitAnim::PaceAfter(0.f, 322.f, Dt) < 60.f);
