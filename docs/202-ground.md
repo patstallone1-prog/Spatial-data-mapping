@@ -115,7 +115,7 @@ the houses has corners every 1.04 m and its neighbour every 0.83 m with 2 cm bet
 counts them (an open edge with walk again within 12 cm, more than 1 cm away or lower) and closes them, `--only gaps` in `ground_mend.mjs`: a rim comes down onto what it lies on,
 corners within 3 cm are drawn together, an edge takes the corners of its neighbour, and what is still open gets a narrow face of the walk itself under it. In -4:1 505 m become 17,
 with a fifth more faces in the walk. Faces that touch a square's line are frozen (`line_same.mjs` proves it), so between two squares nothing is joined yet,
-and the page still makes the gaps. Over all 41 squares 16,250 m were counted; about 700 m stay, about 300 m of them wider or higher than 3 cm, in pieces under 0.6 m. A patch of the walk alone is cut WITHOUT
+and the page still makes the gaps. Over all 41 squares 16,250 m were counted; about 700 m stay, about 300 m of them wider or higher than 3 cm, in pieces under 0.7 m. A patch of the walk alone is cut WITHOUT
 `--within`: the walk's faces that lap a few centimetres over the line belong to it, and slits open where they are dropped. In the game (-4:1) the slivers and the dotted row are gone; one sliver of 20 cm is left.
 
 **A house on the line of two squares** goes whole to the older one. The Safeway belongs to -5:-4, whose export did not know -5:-3 yet, so its southern half was
