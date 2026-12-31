@@ -18,8 +18,8 @@
 | A tap of 0.1 s on D at 50 km/h | 11.5 degrees | 0.4 degrees |
 | One lane over at 50 km/h, straight again | 1.6 s | 2.0 s |
 
-**What was wrong with the steering.** The wheel's angle was turned into a bend first and cut to what the tyres hold after. From 30 km/h
-up a quarter of the wheel was the limit already, so every touch of a key was a full swing. Now the whole of the wheel is the tightest
+**What was wrong with the steering.** The wheel's angle was turned into a bend first and cut to what the tyres hold after. At 30 km/h
+less than half of the wheel was the limit already, at 50 a sixth of it, so every touch of a key was a full swing. Now the whole of the wheel is the tightest
 bend there is at that speed. It turns quickly at a crawl and calmly at speed, and comes back faster than it went. In a bend the tyres have less to push
 with, so with W and D held the car settles near 17 km/h and gets round a corner.
 
