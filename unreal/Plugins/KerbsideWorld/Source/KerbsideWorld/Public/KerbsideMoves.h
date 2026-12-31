@@ -59,6 +59,16 @@ struct FKerbsideTurns
     FKerbsideTurns Turned(float Degrees) const;
 };
 
+/** A body as it is: its 22 joints' places (m in its own size: left, up, ahead of where it stands) and turns from the captures' T-pose. */
+struct FKerbsidePose { FVector At[22]; FQuat Q[22]; };
+
+/** From the middle of a body out to its skin or its clothes at the places where it is struck (m): tools/moves/touch.py --girth. */
+struct FKerbsideGirth
+{
+    enum ESpot : int32 { Head, Chin, SideL, SideR, Nape, Chest, Breast, Belly, RibsL, RibsR, Back, Blade, Fore, Num };
+    float M[Num] = { .128f, .128f, .075f, .075f, .083f, .135f, .145f, .135f, .145f, .145f, .125f, .13f, .045f };
+};
+
 /** The way over the ground up to a moment of a move: to the left, up, ahead (legs), and the turn to the left (radians). */
 struct FKerbsideWent { FVector At = FVector::ZeroVector; float Turn = 0.f; };
 
@@ -71,6 +81,7 @@ public:
     static const int32 Parent[Joints];
     static const TCHAR* const Names[Joints];
     static int32 JointOf(FName Name);
+    static bool IsLeft(FName Limb) { const int32 J = JointOf(Limb); return J == LeftHand || J == LeftFoot; }
     /** The project's own (or -KerbsideMoves=<moves.bin>), read once; null where there is none. Game thread. */
     static const FKerbsideMoves* Get();
     static bool Read(TConstArrayView<uint8> Bytes, FKerbsideMoves& Out);
@@ -80,6 +91,9 @@ public:
     void Sample(const FKerbsideMove& Move, float T, FKerbsideTurns& Out, FKerbsideWent* Went = nullptr) const;
     TArray<FKerbsideMove> Moves;
     TArray<FKerbsideMovePair> Pairs;
+    /** How thick each of the city's people is, by the name of their mesh; one nobody measured is as thick as most. */
+    FKerbsideGirth GirthOf(const class USkeletalMesh* Mesh) const;
+    TMap<FString, FKerbsideGirth> Girths;
     /** The height of the captures' ankle, in legs. */
     float Ankle = .09f;
     void Name() { ByName.Reset(); for (int32 I = 0; I < Moves.Num(); ++I) ByName.Add(Moves[I].Id, I); }
@@ -101,11 +115,15 @@ public:
     /** A bone's turn in the body's own space for a pose, ``Curl`` the fingers of its hand closed so far; false: a bone that is let be. */
     bool TurnOf(int32 Bone, const FKerbsideTurns& Pose, float Curl, FQuat& Out) const;
     FVector HipsAt(const FKerbsideMoves& Book, const FKerbsideTurns& Pose) const;
+    /** The same with the turns, and the pose a body is really in just now, read off its bones. */
+    void Pose(const FKerbsideMoves& Book, const FKerbsideTurns& Turns, FKerbsidePose& Out) const;
+    bool Stood(const class USkeletalMeshComponent* Body, FKerbsidePose& Out) const;
     /** The joint before the hand or the foot bent, and the one before that turned, for the tip of ``Limb`` to be at ``Want``. */
     void Reach(const FKerbsideMoves& Book, FKerbsideTurns& Pose, int32 Limb, const FVector& Tip, const FVector& Want, float Share, float MostM = .3f) const;
     float Leg = .86f, Ankle = .08f, Tall = 1.75f;
     int32 HipsBone = INDEX_NONE;
     FVector Offsets[22];
+    int32 BoneOf[22];
 private:
     struct FBone { int8 Joint = -1, Under = -1, Knuckle = 0, Finger = 0; bool bThumb = false, bLeft = false; FQuat Ref = FQuat::Identity; };
     TArray<FBone> Bones;
@@ -113,7 +131,7 @@ private:
 };
 
 /** What a hand or a foot is to meet just now, in the body's own space (m). */
-struct FKerbsideTouch { int32 Limb = INDEX_NONE; FVector Tip = FVector::ZeroVector, Want = FVector::ZeroVector; float Share = 0.f; bool bBoth = false; };
+struct FKerbsideTouch { int32 Limb = INDEX_NONE; FVector Tip = FVector::ZeroVector, Want = FVector::ZeroVector, WantOther = FVector::ZeroVector; float Share = 0.f, MostM = .3f; bool bBoth = false; };
 
 /** How two people stand, for choosing a blow by. */
 struct FKerbsideStand
@@ -125,6 +143,8 @@ struct FKerbsideStand
     /** How far there is behind the other before a wall (m). */
     float RoomM = 10.f;
     bool bTool = false, bShoveOnly = false;
+    /** Pairs already tried for these two and found out of the arm's reach. */
+    TArray<int32> Not;
 };
 
 /** Everybody who is in a captured move just now (docs/199-fight.md). */
@@ -157,6 +177,8 @@ public:
     void Read(const TSharedPtr<FJsonObject>& Fight);
     /** Someone of the city in a move: where they are, instead of where the city has them. False: they are not. */
     bool Leads(const FString& Person, FName Act, float Lift, FVector2D& At, float& Yaw);
+    /** Someone in a move is drawn to its end, though the city has just let go of them. */
+    bool Keeps(const FString& Person) const { return Acting.ContainsByPredicate([&Person](const FActing& P) { return !P.bYou && !P.bFallen && P.Person == Person; }); }
     /** You are shown being taken down. */
     bool IsScene() const { return Scene.Step > 0; }
 #if !UE_BUILD_SHIPPING
@@ -171,7 +193,18 @@ public:
     static EKerbsideEnd EndFor(float Roll, float Block, float Dodge, float Edge, bool bSeen);
     /** Where A and B stand for a pair, from where they are: B stays (or gives a step), A comes. Yaws in Unreal's degrees. */
     struct FPlaces { FVector2D A, B; float YawA = 0.f, YawB = 0.f, Seconds = 0.f; };
-    static FPlaces PlacesFor(const FKerbsideMovePair& Pair, const FVector2D& A, float YawA, const FVector2D& B, float YawB, float SizeA, float SizeB);
+    static FPlaces PlacesFor(float Apart, float Aside, float Turn, const FVector2D& A, float YawA, const FVector2D& B, float YawB);
+    /** One of the two of a blow: their body, how big it is drawn, how thick it is, and how they stand before it. */
+    struct FFighter { const FKerbsideWear* Wear = nullptr; float Scale = 1.f; FKerbsideGirth Girth; FKerbsidePose Stand; };
+    /** Where on B a blow lands ``T`` seconds into it, in B's own size and from where B is then: on the skin or the clothes of the body
+     *  (``High``: how high the blow comes, in B's own size) as it is drawn at that moment (still standing, or so far into the captured one). Two for a push with both hands: under the
+     *  striking hand, and under the other. One that is slipped: a hand's breadth before where they were. */
+    static int32 Marks(const FKerbsideMoves& Book, const FKerbsideMovePair& Pair, const FFighter& B, float T, float High, FVector (&Out)[2]);
+    /** How far ahead of A and to A's left B has to begin (m) for this arm to come to this body as the blow lands, and how much the arm
+     *  at its longest still leaves (more than MissMostM: another blow is chosen); ``High``: how high it comes, in B's own size. */
+    struct FFit { float Apart = 1.f, Aside = 0.f, Miss = 0.f, High = 1.2f; };
+    static constexpr float MissMostM = .04f;
+    static FFit Fit(const FKerbsideMoves& Book, const FKerbsideMovePair& Pair, const FFighter& A, const FFighter& B);
     /** How high the strike has to be lifted for the other's height (m). */
     static float LiftFor(const FKerbsideMoves& Book, const FKerbsideMovePair& Pair, float SizeA, float SizeB);
     /** The furthest anybody steps up for a blow, how long they may take over it. */
@@ -204,8 +237,12 @@ private:
         const FKerbsideMove* Blow = nullptr;
         double Lands = 0.0;
         bool bTold = false, bYours = false, bTwo = false;
+        /** The one it is thrown at, as they stood till it came. */
+        FFighter Other;
+        /** How high it comes, in their own size. */
+        float High = 0.f;
         /** What it lands on, kept from then on. */
-        FVector Mark = FVector::ZeroVector;
+        FVector Mark[2] = { FVector::ZeroVector, FVector::ZeroVector };
         bool bMarked = false;
     };
     struct FNear { float Block = 0.f, Dodge = 0.f, Strength = 50.f; bool bChild = false; };
@@ -243,6 +280,7 @@ private:
     FString PersonOf(const AActor* Who) const;
     float SizeOf(const AActor* Who) const;
     FVector WorldOf(const FActing& P, const FVector& Place) const;
+    FVector Placed(const FActing& P, const FVector2D& At, float Yaw, const FVector& Place) const;
     FVector InBody(const FActing& P, const FVector& World) const;
     float RoomBehind(const AActor* From, const AActor* Who, float FarCm) const;
     static UKerbsideGaitAnim* GaitOf(const AActor* Who);

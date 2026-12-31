@@ -19,6 +19,8 @@ export const NEAR_M = 82;
 //: view.mjs waitsAtKerb: the gap wanted in the traffic (s), the pace over a crossing (m/s), the time in
 //: hand past a car's line (s), how long a driver or a walker is patient (s), how far back they stand (m).
 const CROSS_GAP_S = 4, WALK_OVER_MS = 1.35, CROSS_MARGIN_S = 2, CAR_TURN_S = 6, WALKER_PATIENCE_S = 18, KERB_BACK_M = [1.2, 0.5, 5], KERB_CLEAR_M = 0.8;
+//: Those who wait to cross stand this far from one another (m), and look for it from so far before the kerb.
+const ROOM_M = 0.68, QUEUE_M = 14;
 //: Whoever is not on rails turns no quicker than this, and from this rate their legs step (rad/s).
 const TURN_RAD_S = 3.4, STEP_TURN_RAD_S = 0.9, STEP_TURN_MS = 0.6;
 //: Put further off than ``jump_m``, they are there at once (out of sight, or a door: nothing walks
@@ -93,6 +95,30 @@ export class Walkers {
     return false;
   }
 
+  //: Whether a crossing begins within ``m`` metres on their way.
+  toKerb(walk, m) { return Boolean(walk.pave?.crossings?.some((c) => { const before = walk.dir > 0 ? c.s0 - walk.d : walk.d - c.s1; return before > -0.05 && before < m; })); }
+  //: Whether whoever comes up to a crossing where others stand waiting stops behind them, room between: they went on into
+  //: them after five seconds, as past anyone who stands about, and a busy corner stood inside itself (2026-12-30).
+  queued(walk, at, others) {
+    if (!this.toKerb(walk, QUEUE_M)) return false;
+    // (As far ahead as it takes them to stop.)
+    const v = at.v || 0, look = 0.2 + v * 0.1 + v * v / (2 * RAILS.brake), yaw = at.yaw || 0, hx = -Math.sin(yaw), hz = -Math.cos(yaw);
+    for (const q of others) {
+      if (!q.kerb || q.moving || Math.cos((q.yaw || 0) - yaw) < 0.5) continue;
+      const dx = q.x - at.x, dz = q.z - at.z, now = Math.hypot(dx, dz), next = Math.hypot(dx - hx * Math.min(look, Math.max(0, dx * hx + dz * hz)), dz - hz * Math.min(look, Math.max(0, dx * hx + dz * hz)));
+      if (next < ROOM_M && next < now) return true;
+    }
+    return false;
+  }
+  //: Come on the scene with others already standing there: so far back along their way that nobody is on the same spot.
+  roomFor(id, walk, pos, pace) {
+    // (The rails put them that much behind their day.)
+    const lead = (walk.dir || 1) * pace * RAILS.follow_s;
+    const at = (d) => this.host.walkEnds(walk.pave, d, 0, walk.a0 || null, walk.a1 || null, walk.reach ?? 8, null), taken = [...this.near(id, pos.x, pos.z), ...this.come];
+    for (let k = 0; k < 90; k += 1) { const d = walk.d - (walk.dir || 1) * k * 0.35; if (d < 0 || d > walk.pave.length) break; const p = at(Math.max(0, d - lead)); if (!taken.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < ROOM_M)) return { ...walk, d }; }
+    return walk;
+  }
+
   //: Those near (x, z) as last drawn, ``id`` left out.
   near(id, x, z, out = []) {
     const cx = Math.floor(x / CELL_M), cz = Math.floor(z / CELL_M);
@@ -106,7 +132,7 @@ export class Walkers {
   //: round) and ``why`` they stand.
   step(people, you, focus, dt, now, tsec) {
     const out = [], me = you ? { id: "!you", x: you.x, z: you.z, yaw: you.yaw || 0, moving: (you.speed || 0) > 0.3, speed: you.speed || 0 } : null;
-    this.stats.railed = 0; this.stats.off = 0;
+    this.stats.railed = 0; this.stats.off = 0; this.come = [];
     for (const { e, pos } of people) {
       const id = e.p.id, was = this.drawn.get(id), fresh = !was || now - was.t > 1500;
       if (Math.abs(pos.x - focus.x) > NEAR_M || Math.abs(pos.z - focus.z) > NEAR_M || !(dt > 0)) {
@@ -117,11 +143,11 @@ export class Walkers {
       let next = null;
       if (pos.walk?.pave && pos.walk.pave.length >= 1 && pos.moving && !pos.down) {
         const body = this.rails.peek(id, pos.walk), at = body || (fresh ? pos : was);
-        const wait = this.waitsAtKerb(body ? body.w : pos.walk, tsec, at, body ? body.waited : -1);
-        const others = this.near(id, at.x, at.z);
+        const others = this.near(id, at.x, at.z), kerb = this.waitsAtKerb(body ? body.w : pos.walk, tsec, at, body ? body.waited : -1);
+        const wait = kerb || (Boolean(body) && this.queued(body.w, at, others)), walk = fresh && !body && this.toKerb(pos.walk, 4.5) ? this.roomFor(id, pos.walk, pos, e.p.pace || 1.35) : pos.walk;
         if (me && Math.abs(me.x - at.x) < 6 && Math.abs(me.z - at.z) < 6) others.push(me);
         const own = e.p.pace || 1.35;
-        const r = this.rails.step(id, pos.walk, { pace: pos.walk.round ? Math.max(own, Math.min(3, pos.walk.pace || 0)) : Math.min(own * 1.3, Math.max(own, pos.walk.pace || 0)), slow: 0, others, wait, fresh }, dt, now);
+        const r = this.rails.step(id, walk, { pace: pos.walk.round ? Math.max(own, Math.min(3, pos.walk.pace || 0)) : Math.min(own * 1.3, Math.max(own, pos.walk.pace || 0)), slow: 0, others, wait, fresh }, dt, now);
         if (r) {
           this.stats.railed += 1;
           // Their day waits for them while they are behind it.
@@ -130,6 +156,7 @@ export class Walkers {
           next = { ...pos, x: r.x, z: r.z, yaw: r.yaw, moving: r.moving, speed: r.mode === TURN ? 0 : r.speed, through: r.through, activity: r.mode === STAND && r.why ? r.why : pos.activity };
         }
       }
+      if (fresh && next) this.come.push({ x: next.x, z: next.z });
       if (!next) { this.stats.off += 1; next = this.walkTo(pos, fresh ? null : was, e.p.pace || 1.35, dt); this.rails.note(id, next.x, next.z, next.yaw, now); }
       const turned = fresh ? 0 : wrap(next.yaw - was.yaw) / dt;
       // Turning where they stand, their feet step round (the page's step turn).
@@ -150,7 +177,7 @@ export class Walkers {
   }
   keep(id, x, z, yaw, moving, speed, pos, now, was) {
     const q = was || { id };
-    q.x = x; q.z = z; q.yaw = yaw; q.moving = moving; q.speed = moving ? speed ?? 1.3 : 0; q.down = Boolean(pos.down); q.through = Boolean(pos.through); q.t = now;
+    q.x = x; q.z = z; q.yaw = yaw; q.moving = moving; q.speed = moving ? speed ?? 1.3 : 0; q.down = Boolean(pos.down); q.through = Boolean(pos.through); q.kerb = !moving && pos.activity === "waiting to cross"; q.t = now;
     if (!was) this.drawn.set(id, q);
   }
 
