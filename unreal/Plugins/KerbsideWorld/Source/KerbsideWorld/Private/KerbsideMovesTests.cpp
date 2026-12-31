@@ -81,6 +81,28 @@ bool FKerbsideMovesPlacesTest::RunTest(const FString&)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideMovesRoomTest, "Kerbside.World.Moves.Room", Always)
+bool FKerbsideMovesRoomTest::RunTest(const FString&)
+{
+    // A passer-by whose way goes through the middle of a fight walks round it; one who stands in it walks out of it.
+    const FVector2D Middle(0.0, 0.0); constexpr float Room = 200.f, Dt = 1.f / 30.f;
+    FVector2D Day(-600.0, 5.0), Is = Day; double Least = 1e9, Quickest = 0.0;
+    for (int32 I = 0; I < 400; ++I)
+    {
+        Day.X += 135.0 * Dt;
+        FVector2D To = Day; if (const double Lag = (To - Is).Size(), Most = 216.0 * Dt; Lag > Most) To = Is + (To - Is) * (Most / Lag);
+        const FVector2D Went = UKerbsideMoves::KeepOff(Is, To, Middle, Room, Dt);
+        Quickest = FMath::Max(Quickest, (Went - Is).Size() / Dt); Is = Went; Least = FMath::Min(Least, Is.Size());
+    }
+    TestTrue(TEXT("never nearer than a step and a half to either"), Least >= Room - 2.0);
+    TestTrue(TEXT("at a walk"), Quickest < 230.0);
+    TestTrue(TEXT("and gets by"), Is.X > 400.0);
+    FVector2D In(40.0, 0.0);
+    for (int32 I = 0; I < 60; ++I) In = UKerbsideMoves::KeepOff(In, In, Middle, Room, Dt);
+    TestTrue(TEXT("out of it in two seconds"), In.Size() >= Room - 2.0);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FKerbsideMovesTouchTest, "Kerbside.World.Moves.Touch", Always)
 bool FKerbsideMovesTouchTest::RunTest(const FString&)
 {

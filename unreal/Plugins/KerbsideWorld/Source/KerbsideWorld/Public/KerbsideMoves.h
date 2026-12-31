@@ -104,7 +104,7 @@ private:
 };
 
 /** What a hand or a foot is to meet just now, in the body's own space (m). */
-struct FKerbsideTouch { int32 Limb = INDEX_NONE; FVector Tip = FVector::ZeroVector, Want = FVector::ZeroVector, WantOther = FVector::ZeroVector; float Share = 0.f, MostM = .3f; bool bBoth = false;
+struct FKerbsideTouch { int32 Limb = INDEX_NONE; FVector Tip = FVector::ZeroVector, Want = FVector::ZeroVector, WantOther = FVector::ZeroVector; float Share = 0.f, MostM = .3f; bool bBoth = false, bGrasp = false;
     /** For one that is held on to (FKerbsideWear::Hold): how the hand or the foot is turned there. */
     FQuat Turn = FQuat::Identity; };
 
@@ -130,6 +130,9 @@ public:
     float Hold(const FKerbsideMoves& Book, FKerbsideTurns& Pose, TConstArrayView<FKerbsideTouch> Held) const;
     /** A place in the body's component (cm) as the moves have it (m: left, up, ahead). */
     FVector FromBody(const FVector& Component) const;
+    /** A whole arm to a hold, the wrist straight: the middle of the palm at ``Want``, the elbow out to its side, clear of their own clothes. */
+    void Grasp(const FKerbsideMoves& Book, FKerbsideTurns& Pose, int32 Limb, const FVector& Want, float Share) const;
+    static constexpr float PalmM = .068f;
     float Leg = .86f, Ankle = .08f, Tall = 1.75f;
     int32 HipsBone = INDEX_NONE;
     FVector Offsets[22];
@@ -187,6 +190,12 @@ public:
     bool Leads(const FString& Person, FName Act, float Lift, FVector2D& At, float& Yaw);
     /** Someone in a move is drawn to its end, though the city has just let go of them. */
     bool Keeps(const FString& Person) const { return Acting.ContainsByPredicate([&Person](const FActing& P) { return !P.bYou && !P.bFallen && P.Person == Person; }); }
+    /** Room is kept round two who fight, or one who is taken down: the middle of them, and how far from it whoever is not one of them stays (cm). */
+    bool RoomFor(const FString& Person, const FVector2D& From, FVector2D& Middle, float& Room) const;
+    /** A step of someone who is to stay so far off: round it, or, too near already, out of it at a walk. */
+    static FVector2D KeepOff(const FVector2D& From, const FVector2D& To, const FVector2D& Middle, float Room, float Dt);
+    /** The camera is on it, not on what you see: nothing is written over the picture, and no answer is taken. */
+    bool IsShot() const { return Scene.Step == 1 || Scene.Step == 2; }
     /** You are shown being taken down. */
     bool IsScene() const { return Scene.Step > 0; }
 #if !UE_BUILD_SHIPPING
@@ -206,17 +215,23 @@ public:
     struct FFighter { const FKerbsideWear* Wear = nullptr; float Scale = 1.f; FKerbsideGirth Girth; FKerbsidePose Stand; };
     /** Where on B a blow lands ``T`` seconds into it, in B's own size and from where B is then: on the skin or the clothes of the body
      *  (``High``: how high the blow comes, in B's own size) as it is drawn at that moment (still standing, or so far into the captured one). Two for a push with both hands: under the
-     *  striking hand, and under the other. One that is slipped: a hand's breadth before where they were. */
-    static int32 Marks(const FKerbsideMoves& Book, const FKerbsideMovePair& Pair, const FFighter& B, float T, float High, FVector (&Out)[2]);
+     *  striking hand, and under the other. One that is slipped: a hand's breadth before where they were. ``More``: so far out from the skin. */
+    static int32 Marks(const FKerbsideMoves& Book, const FKerbsideMovePair& Pair, const FFighter& B, float T, float High, FVector (&Out)[2], float More = 0.f);
     /** How far ahead of A and to A's left B has to begin (m) for this arm to come to this body as the blow lands, and how much the arm
      *  at its longest still leaves (more than MissMostM: another blow is chosen); ``High``: how high it comes, in B's own size. */
     struct FFit { float Apart = 1.f, Aside = 0.f, Miss = 0.f, High = 1.2f; };
     static constexpr float MissMostM = .04f;
+    /** An officer behind somebody (a pair that ends "cuff"): how far, so that nothing but the hands touches. */
+    static FFit Behind(const FKerbsideMoves& Book, const FKerbsideMovePair& Pair, const FFighter& A, const FFighter& B);
+    /** And their hands ``T`` seconds in: B's wrists, brought up and back to where A's arms get to (in B's own size), and A's palms on them (in A's). */
+    static void Hold(const FKerbsideMoves& Book, const FKerbsideMovePair& Pair, const FFighter& A, const FFighter& B, const FFit& Set, float T, FVector (&Wrists)[2], FVector (&Palms)[2]);
     static FFit Fit(const FKerbsideMoves& Book, const FKerbsideMovePair& Pair, const FFighter& A, const FFighter& B);
     /** How high the strike has to be lifted for the other's height (m). */
     static float LiftFor(const FKerbsideMoves& Book, const FKerbsideMovePair& Pair, float SizeA, float SizeB);
     /** The furthest anybody steps up for a blow, how long they may take over it. */
     static constexpr float StepMostM = 1.25f, StepMostS = .5f;
+    /** Nobody else comes nearer to two who fight than this (cm). */
+    static constexpr float RoomCm = 150.f;
 
 private:
     struct FActing
@@ -246,7 +261,8 @@ private:
         double Lands = 0.0;
         bool bTold = false, bYours = false, bTwo = false;
         /** The one it is thrown at, as they stood till it came. */
-        FFighter Other;
+        FFighter Other, Mine;
+        FFit Set;
         /** How high it comes, in their own size. */
         float High = 0.f;
         /** What it lands on, kept from then on. */
@@ -264,6 +280,8 @@ private:
         FString Officer;
         TWeakObjectPtr<class ACameraActor> Camera;
         FVector Look = FVector::ZeroVector, Eye = FVector::ZeroVector;
+        /** Who stood between the camera and the two of you, not drawn for as long as they do. */
+        TArray<TPair<FString, TWeakObjectPtr<AActor>>> Hidden;
     };
 
     FActing* ActingOf(const AActor* Who);
@@ -279,6 +297,11 @@ private:
     void Tell(const FBout& Bout);
     void RunScene(double Now, float Dt);
     void Shot(int32 Which);
+    /** Who else stands on the way from the camera to what it looks at. */
+    TArray<TPair<FString, AActor*>> InTheWay(const FVector& Eye, const FVector& Look) const;
+    void ClearView();
+    /** A body for Fit and Behind, as it stands now. */
+    FFighter FighterOf(const AActor* Who) const;
     void EndScene();
     /** Held at the end of a fall: up again. */
     void Rise(FActing& P, double Now);

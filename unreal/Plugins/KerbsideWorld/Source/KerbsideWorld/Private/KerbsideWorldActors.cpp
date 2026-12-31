@@ -1433,6 +1433,8 @@ void AKerbsideHUD::DrawHUD()
     LastSize = FVector2D(Canvas->ClipX, Canvas->ClipY);
     ReadPointer();
     Buttons.Reset();
+    // (You are being taken down, seen by a camera: nothing is written over it. It all comes back after.)
+    if (const UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld()); Moves && Moves->IsShot()) if (const AKerbsidePlay* Card = AKerbsidePlay::In(GetWorld()); !Card || !Card->IsCard()) return;
     const AKerbsideWalker* Walker = Cast<AKerbsideWalker>(GetOwningPawn());
     UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
     const float X = 28.f;

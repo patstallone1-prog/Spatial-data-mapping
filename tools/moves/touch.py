@@ -1,6 +1,7 @@
 """Whether a blow touches: every pair of moves.bin on the game's own people, small, tall and heavy, with their clothes on.
 
     touch.py --girth <people>                     how thick each of them is where they are struck: tools/moves/girth.json
+    touch.py <moves.bin> <people> --cuffs          an officer behind somebody: nothing but the hands touches
     touch.py <moves.bin> <people> [--all] [--old]  the gap from what strikes to the skin or the cloth as it lands, and how deep it goes
 
 ``people``: the folder of the people's own files (build/unreal-humans: one .glb an outfit). What Unreal does is done here
@@ -42,6 +43,8 @@ WIDE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 SHORT = .08
 #: What is further off than this for the arm at its longest is not thrown: another is chosen (m).
 MOST_MISS = .04
+#: Further to the side of where it landed than this, it goes past the body, not into it (m).
+BESIDE = .16
 #: How much higher or lower than it was captured a blow may have to go (m).
 MOST_LIFT = .30
 
@@ -323,7 +326,7 @@ class Bout:
         P, R = blend(self.B.stand, (P, R), k, self.B)
         return P, R, at
 
-    def marks(self, t, captured=False):
+    def marks(self, t, captured=False, more=0.0):
         """Where on the other it is to land, from where they began (their own frame): UKerbsideMoves::Marks."""
         begins, into = max(0.0, self.p["b_at"]), max(0.0, -self.p["b_at"])
         Pc, Rc, went = self.book.at(self.B, self.p["b"], into + max(0.0, t - begins))
@@ -344,13 +347,13 @@ class Bout:
                 out = np.array([0, 0, 1.0]) if self.old else np.array([0, 0, 1.0]) - along * along[2]
                 # (Wherever along it the fist comes by: a small one lower down on a tall one's arm.)
                 u = .55 if self.old or abs(P[f + 1][1] - P[f][1]) < .04 else np.clip((self.high / self.sB - P[f][1]) / (P[f + 1][1] - P[f][1]), .15, .95)
-                return [P[f] + (P[f + 1] - P[f]) * u + out / max(np.linalg.norm(out), .2) * self.B.girth["fore"]]
+                return [P[f] + (P[f + 1] - P[f]) * u + out / max(np.linalg.norm(out), .2) * (self.B.girth["fore"] + more)]
         else:
             # (The right hand on what is to its own right: their left, face to face.)
             key, side = key_of(self.p["zone"], self.end, self.left, both), (-1.0 if self.left else 1.0) * (-1.0 if self.end == "behind" else 1.0)
 
             def of(P, R):
-                return [spot(self.B, key, P, R, q) for q in ((side, -side) if both else (1.0,))]
+                return [spot(self.B, key, P, R, q, more) for q in ((side, -side) if both else (1.0,))]
         pts = [a * (1 - k) + b * k for a, b in zip(of(*self.B.stand), of(Pc, Rc))]
         return [(q @ turn_y(at[3]).T + at[:3] * [1, 0, 1]) * self.sB for q in pts]
 
@@ -404,6 +407,20 @@ class Bout:
             self.limbs.append(o)
             if self.old:
                 pts.append(P[I[o]] + R[I[o]] @ self.tip(o) + pts[0] - tip)
+        after = t - self.t
+        if not self.old and self.end != "dodge" and 0 < after < .4:
+            # It has landed: it goes on from there as it was captured, but along the skin, not through it.
+            share, live, out = 1.0, self.marks(t), self.marks(t, more=.1)
+            for i, limb in enumerate(self.limbs[:len(pts)]):
+                now, on = P[I[limb]] + R[I[limb]] @ self.tip(limb), self.world(live[i]) / self.sA
+                n = self.world(out[i]) / self.sA - on
+                n /= np.linalg.norm(n)
+                at = pts[i] + (now - pts[i]) * smooth(.05, .2, after)
+                off = at - on
+                deep = -(off @ n)
+                if deep > 0 and np.linalg.norm(off + n * deep) < BESIDE:
+                    at = at + n * deep
+                pts[i] = at
         for limb, want in zip(self.limbs, pts):
             P, R = reach(P, R, self.A, limb, self.tip(limb), want, .3 if self.old else .5, share)
         if self.end == "block":
@@ -424,6 +441,120 @@ class Bout:
             x = (P[I[limb]] + R[I[limb]] @ self.tip(limb)) * self.sA
             out.append(nearest(x, f))
         return max(out, key=abs) if len(out) > 1 else out[0]
+
+
+def grasp(P, R, who, limb, tip, want, share, wide):
+    """KerbsideWear::Grasp: the whole arm to a hold, the wrist straight, the elbow out to a side clear of their own clothes."""
+    c, b = I[limb], PARENT[I[limb]]
+    a = PARENT[b]
+    P, R = P.copy(), R.copy()
+    A, l1, l2 = P[a], np.linalg.norm(who.off[b]), np.linalg.norm(who.off[c]) + tip
+    to = want - A
+    way = to / np.linalg.norm(to)
+    far = np.clip(np.linalg.norm(to), abs(l1 - l2) + .01, l1 + l2 - .002)
+    pole = np.array(wide, float) - way * (np.array(wide, float) @ way)
+    pole /= np.linalg.norm(pole)
+    cos = np.clip((l1 * l1 + far * far - l2 * l2) / (2 * l1 * far), -1, 1)
+    k = A + way * l1 * cos + pole * l1 * np.sqrt(1 - cos * cos)
+    e = A + way * far
+    x = np.array([1.0 if limb.startswith("Left") else -1.0, 0, 0])
+    for j, d in ((a, k - A), (b, e - k)):
+        turn = between(R[j] @ x, d) @ R[j]
+        R[j] = (Rot.from_rotvec(share * (Rot.from_matrix(turn) * Rot.from_matrix(R[j]).inv()).as_rotvec()) * Rot.from_matrix(R[j])).as_matrix()
+    R[c] = (Rot.from_rotvec(share * (Rot.from_matrix(R[b]) * Rot.from_matrix(R[c]).inv()).as_rotvec()) * Rot.from_matrix(R[c])).as_matrix()
+    P[b] = P[a] + R[a] @ who.off[b]
+    P[c] = P[b] + R[b] @ who.off[c]
+    return P, R
+
+
+class Cuff:
+    """An officer behind somebody, their hands at the other's wrists (UKerbsideMoves::Behind): how far behind these two bodies have to
+    stand so that nothing but the hands touches."""
+
+    ROOM = .19      # between the front of the one and the back, or the hands, of the other (m)
+    PALM = .068     # from the wrist to the middle of the palm
+    LIFT, DOWN, WIDE, BENT, ELBOW, CLEAR = .34, .22, .06, .93, (.2, .2), .08
+
+    def __init__(self, book, A, sA, B, sB, old=False):
+        self.book, self.A, self.B, self.sA, self.sB, self.old = book, A, B, sA, sB, old
+        self.p = next(p for p in book.head["pairs"] if p["end"] == "cuff")
+        size = (A.tall * sA + B.tall * sB) / 3.5
+        self.apart, self.aside = self.p["apart"] * size, self.p["aside"] * size
+        if not old:
+            self.apart = max(self.need(t) for t in (.5, 1.2, 1.9, 2.6))
+
+    def pose(self, who, move, t):
+        return self.book.at(who, move, t)[:2]
+
+    def front(self, PA, RA):
+        return [spot(self.A, k, PA, RA, q) for k, q in (("head", 1), ("chin", 1), ("chest", 1), ("breast", 1), ("breast", -1), ("belly", 1))] + [PA[0] + RA[0] @ [0, 0, self.A.girth["belly"]]]
+
+    def need(self, t):
+        PA, RA = self.pose(self.A, self.p["a"], t)
+        PB, RB = self.pose(self.B, self.p["b"], t)
+        front = self.front(PA, RA)
+        back = [spot(self.B, k, PB, RB, q) for k, q in (("nape", 1), ("back", 1), ("blade", 1), ("blade", -1))]
+        back.append(PB[0] + RB[0] @ [0, 0, -self.B.girth["back"] - .04])
+        hands = [PB[I[h]] - [0, 0, .06] for h in ("LeftHand", "RightHand")]
+        pairs = [(a * self.sA, b * self.sB, self.ROOM) for a in front for b in back] + [(a * self.sA, b * self.sB, .05) for a in front for b in hands]
+        return max([a[2] - b[2] + room for a, b, room in pairs if abs(a[1] - b[1]) < .32])
+
+    def drawn(self, t):
+        PA, RA = self.pose(self.A, self.p["a"], t)
+        PB, RB = self.pose(self.B, self.p["b"], t)
+        if self.old:
+            return PA, RA, PB, RB
+        share = smooth(.1, .5, t)
+        # (No nearer to the officer's own front than their hands are thick.)
+        clear = max(q[2] for q in self.front(PA, RA)[2:]) * self.sA + self.CLEAR
+        for side, x in (("Left", 1), ("Right", -1)):
+            limb = side + "Hand"
+            # Their wrists brought up and back to where the officer's arms get to, no more than LIFT.
+            hand = PB[I[limb]]
+            up = np.clip((PA[I[side + "Arm"]][1] - self.DOWN) * self.sA / self.sB - hand[1], 0, self.LIFT)
+            # And as far back as it takes for the officer's arms to stay a little bent.
+            top, long = PA[I[side + "Arm"]] * self.sA, (np.linalg.norm(self.A.off[I[side + "ForeArm"]]) + np.linalg.norm(self.A.off[I[limb]]) + self.PALM) * self.sA * self.BENT
+            for k in range(9):
+                hold = hand + [x * self.WIDE, up, -.04 - .025 * k]
+                on = (hold - [0, 0, .03]) * self.sB + [self.aside, 0, self.apart]
+                if np.linalg.norm(on - top) <= long or on[2] - .025 * self.sB < clear:
+                    break
+            PB, RB = reach(PB, RB, self.B, limb, np.zeros(3), hold, .5, 1.0)
+            on = PB[I[limb]] - [0, 0, .03]
+            PA, RA = grasp(PA, RA, self.A, limb, self.PALM, (on * self.sB + [self.aside, 0, self.apart]) / self.sA, share, (x, *self.ELBOW))
+        return PA, RA, PB, RB
+
+    def measure(self, t=1.6):
+        """(chest to back, the further hand from the other's wrist or sleeve, how deep the officer's forearms are in their own clothes,
+        chest to the hands held behind the back)."""
+        PA, RA, PB, RB = self.drawn(t)
+        a = self.A.drawn(PA, RA) * self.sA
+        b = self.B.drawn(PB, RB) * self.sB + [self.aside, 0, self.apart]
+        main = self.A.W.argmax(1)
+        own = np.isin(main, list(TRUNK)) & ~self.A.hair
+        skin = b[self.B.solid]
+        # (The nearest of the officer's trunk and head to anything of the other's.)
+        near = sorted(own.nonzero()[0], key=lambda i: -a[i, 2])[:400]
+        arms = np.isin(self.B.W.argmax(1), [I[s + n] for s in ("Left", "Right") for n in ("Arm", "ForeArm", "Hand")])
+        body, theirs = b[self.B.solid[~arms[self.B.solid].any(1)]], b[self.B.solid[arms[self.B.solid].all(1)]]
+        chest, hold = (min(nearest(a[i], f) for i in near[::8]) for f in (body, theirs))
+        hands = max((nearest((PA[I[h]] + RA[I[h]] @ (np.array(TIP[h]) * self.PALM / .088)) * self.sA, skin) for h in ("LeftHand", "RightHand")), key=abs)
+        mine = self.A.solid[own[self.A.solid].all(1)]
+        fore = min(nearest((PA[I[s + "ForeArm"]] * (1 - u) + PA[I[s + "Hand"]] * u) * self.sA, a[mine]) for s in ("Left", "Right") for u in (.35, .7, 1.0))
+        return chest, hands, fore, hold
+
+
+def cuffs(book, people, old=False):
+    girth = json.loads(GIRTH.read_text())
+    cast = [(person(people, n, girth), s) for n, s in girth["cast"]]
+    out = []
+    for A, sA in cast:
+        for B, sB in cast:
+            c = Cuff(book, A, sA, B, sB, old)
+            # (The worst of the shot, from when the hands are there.)
+            m = [c.measure(t) for t in (.6, 1.6, 2.5)]
+            out.append((A.name, B.name, c.apart, min(q[0] for q in m), max((q[1] for q in m), key=abs), min(q[2] for q in m), min(q[3] for q in m)))
+    return out
 
 
 def nearest(x, f):
@@ -502,6 +633,10 @@ def main(argv):
         cast = [[small, .95], [tall, 1.05], [heavy, 1.0], [thin, 1.0], [coat, 1.0]]
         lines = ",\n  ".join(f'"{n}": {json.dumps(v)}' for n, v in out.items())
         GIRTH.write_text(f'{{"about": "How far it is from the middle of each of the people to their skin or clothes where they are struck (m): touch.py --girth", "at": {json.dumps(ORDER)},\n "cast": {json.dumps(cast)},\n "people": {{\n  {lines}}}}}\n')
+        return
+    if "--cuffs" in argv:
+        for r in cuffs(Book(argv[0]), Path(argv[1]), "--old" in argv):
+            print(f"{r[0]:12s} behind {r[1]:12s} {r[2]:.2f} m: chest to back {r[3] * 100:6.1f} cm, hands off the wrists {r[4] * 100:5.1f}, forearms in their own clothes {r[5] * 100:5.1f}, chest to the held hands {r[6] * 100:5.1f}")
         return
     old = "--old" in argv
     book = Book(argv[0])

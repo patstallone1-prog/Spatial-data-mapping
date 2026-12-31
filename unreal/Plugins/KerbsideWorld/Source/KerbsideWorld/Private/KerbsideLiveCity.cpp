@@ -1027,14 +1027,19 @@ void AKerbsideLiveCity::Draw(double Now)
         float Speed = S.bMoving ? S.Speed : 0.f, Turning = S.Turn;
         // Near you nobody is put into you or slid aside: they step round, at a pace someone could
         // walk, facing the way they step; the rest of the time they are where the city has them.
-        if (bAfoot && A.bDrawn && Dt > 0.f && FMath::Abs(Me.Z - 88.0 - S.At.Z) < 180.0 && Far2 < SolidCm * SolidCm)
+        // (Two who fight, or one being taken down, are gone round with a step and a half between: they walked through the middle of it.)
+        FVector2D Middle; float Room = 0.f;
+        const bool bFight = Moves && A.bDrawn && Dt > 0.f && Far2 < SolidCm * SolidCm && Moves->RoomFor(P.Key, FVector2D(A.Drawn.At), Middle, Room);
+        if (bFight || (bAfoot && A.bDrawn && Dt > 0.f && FMath::Abs(Me.Z - 88.0 - S.At.Z) < 180.0 && Far2 < SolidCm * SolidCm))
         {
             const FVector2D From(A.Drawn.At), You(Me);
             FVector2D To(S.At);
             const double Lag = (To - From).Size(), Most = FMath::Max(CatchUpLeastCm, S.Speed * CatchUp) * Dt;
             const bool bBehind = Lag > Most + .5;
             if (bBehind) To = From + (To - From) * (Most / Lag);
-            const FVector2D Went = StepRound(From, To, You, ClearCm);
+            FVector2D Went = bFight ? UKerbsideMoves::KeepOff(From, To, Middle, Room, Dt) : StepRound(From, To, You, ClearCm);
+            // (Not into a wall for it: then they stand.)
+            if (bFight && !Went.Equals(To, .01)) { FHitResult Wall; const FVector2D Way = (Went - From).GetSafeNormal() * 30.0; const FVector Chest(From, A.Drawn.At.Z + 100.0); if (GetWorld()->LineTraceSingleByObjectType(Wall, Chest, Chest + FVector(Way, 0.0), FCollisionObjectQueryParams(ECC_WorldStatic))) Went = From; }
             const bool bRound = !Went.Equals(To, .01);
             if (bBehind || bRound)
             {

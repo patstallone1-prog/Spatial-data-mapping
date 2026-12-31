@@ -20,6 +20,7 @@
 #include "KerbsideHoops.h"
 #include "KerbsideJson.h"
 #include "KerbsideLiveCity.h"
+#include "KerbsideMoves.h"
 #include "KerbsidePlay.h"
 #include "KerbsideShopFloor.h"
 #include "KerbsideWork.h"
@@ -256,6 +257,7 @@ void UKerbsideChoices::Keys()
 {
     const APlayerController* PC = GetWorld()->GetFirstPlayerController();
     if (!PC || !IsOpen()) return;
+    if (const UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld()); Moves && Moves->IsShot()) return;   // (not seen just now: not answered)
     static const FKey Numbers[6] = { EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six };
     for (int32 I = 0; I < Answers.Num() && I < 6; ++I) if (PC->WasInputKeyJustPressed(Numbers[I])) { const FString Id = Answers[I].Id; Choose(Id); return; }
     TArray<bool> Can;
@@ -467,7 +469,8 @@ void UKerbsideChoices::Tick(float Dt)
     if (const UKerbsideShopFloor* Shop = UKerbsideShopFloor::In(GetWorld()); Shop && Shop->IsPointing()) { Aim = FKerbsideTarget(); Aim.Kind = Good; Aim.Does = TEXT("Take it"); }
     bDot = bIn || Aim.IsThere();
     // (What lies loose is picked up by its own: UKerbsideGlass.)
-    if (Aim.IsThere() && Aim.Kind != Loose && !Hud->IsMouseFree() && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton)) Press();
+    if (Aim.IsThere() && Aim.Kind != Loose && !Hud->IsMouseFree() && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton))
+        if (const UKerbsideMoves* Moves = UKerbsideMoves::In(GetWorld()); !Moves || !Moves->IsShot()) Press();
 }
 
 // ---- drawn ----------------------------------------------------------------------------------------------
