@@ -14,6 +14,14 @@ namespace
     //: level is laid: between two layings no sod in its ring is missing. (Where two levels both hold
     //: a sod, the same blades stand in the same places.)
     constexpr double StepCm[AKerbsideGrassField::LevelCount] = {60., 80., 120., 200., 300., 400.};
+    //: Added to each step for every cm/s: a car at 31 m/s goes half a metre a frame, and its six levels came due two and a
+    //: half times a frame with one laid. Every ring stood metres behind it, and the grass came up beside the bonnet.
+    constexpr double StepPerSpeed = .07;
+    //: A level is laid this much of its step ahead of the eye, and again when the eye is that far from its middle: most of its
+    //: way it is ahead of the eye, never behind it.
+    constexpr double LaidAhead = .6, DueAt = .75;
+    //: At most so many levels a frame, and more than one only for those that would otherwise come too late.
+    constexpr int32 MostAFrame = 3;
 
     struct FSod { int16 I, J; float Y; uint16 Mask; int8 Dx, Dz; uint8 Cover, Len; int8 Hue; uint8 Spare; };
     static_assert(sizeof(FSod) == AKerbsideGrassField::SodBytes, "a packed sod is sixteen bytes");
@@ -122,12 +130,30 @@ void AKerbsideGrassField::Clear()
     bStanding = false;
 }
 
-void AKerbsideGrassField::Fill(int32 Level, const FVector& Eye)
+double AKerbsideGrassField::StepAt(int32 Level, double Speed)
+{
+    return StepCm[Level] + FMath::Clamp(Speed, 0., 4000.) * StepPerSpeed;
+}
+
+int32 AKerbsideGrassField::Due(const FVector& Eye, const FVector (&Laid)[6], double Speed, double& Ratio)
+{
+    static_assert(LevelCount == 6, "a place laid for every level");
+    int32 Found = INDEX_NONE;
+    Ratio = DueAt;
+    for (int32 Level = 0; Level < LevelCount; ++Level)
+    {
+        const double Gone = FVector::Dist(Eye, Laid[Level]) / StepAt(Level, Speed);
+        if (Gone > Ratio) { Ratio = Gone; Found = Level; }
+    }
+    return Found;
+}
+
+void AKerbsideGrassField::Fill(int32 Level, const FVector& Eye, double Step)
 {
     UInstancedStaticMeshComponent* L = Levels[Level];
     if (!L || !L->GetStaticMesh()) return;
     const FSod* Sods = reinterpret_cast<const FSod*>(Packed.GetData());
-    const double Out = Reaches[Level] + StepCm[Level], In = Level ? FMath::Max(0., Reaches[Level - 1] - StepCm[Level]) : 0.;
+    const double Out = Reaches[Level] + Step, In = Level ? FMath::Max(0., Reaches[Level - 1] - Step) : 0.;
     TArray<FTransform> At;
     TArray<float> Said;
     const int32 J0 = FMath::FloorToInt32((Eye.Y - Out) / SodCm), J1 = FMath::FloorToInt32((Eye.Y + Out) / SodCm);
@@ -164,7 +190,13 @@ void AKerbsideGrassField::Tick(float DeltaSeconds)
     if (!Player || !Player->PlayerCameraManager || Rows.IsEmpty() || Reaches.Num() != LevelCount) return;
     const FVector Eye = Player->PlayerCameraManager->GetCameraLocation();
     const double Away = FMath::Sqrt(Bounds.ComputeSquaredDistanceToPoint(Eye));
-    if (Away > Reaches.Last() + StepCm[LevelCount - 1])
+    // (Smoothed over a tenth of a second; a jump is not a way gone.)
+    const FVector Gone = Eye - LastEye;
+    LastEye = Eye;
+    if (Gone.SizeSquared() < FMath::Square(2000.) && DeltaSeconds > 0.f) Way = FMath::Lerp(Way, Gone / DeltaSeconds, FMath::Min(1., DeltaSeconds * 10.));
+    else Way = FVector::ZeroVector;
+    const double Speed = Way.Size();
+    if (Away > Reaches.Last() + 2. * StepAt(LevelCount - 1, Speed))
     {
         if (bStanding) Clear();
         // (Looked at again by the time a fast car could have reached it.)
@@ -174,14 +206,14 @@ void AKerbsideGrassField::Tick(float DeltaSeconds)
     SetActorTickInterval(0.f);
     const float Now = FullnessNow();
     if (Now != Fullness) { Fullness = Now; for (FVector& At : Seen) At = FVector(1e12); }
-    // One level a frame, so that no frame carries them all.
-    for (int32 K = 0; K < LevelCount; ++K)
+    // One level a frame, so that no frame carries them all, but for those already past their step.
+    for (int32 K = 0; K < MostAFrame; ++K)
     {
-        const int32 Level = (Next + K) % LevelCount;
-        if (FVector::DistSquared(Eye, Seen[Level]) < FMath::Square(StepCm[Level])) continue;
-        Seen[Level] = Eye;
-        Next = Level + 1;
-        Fill(Level, Eye);
-        break;
+        double Ratio = 0.;
+        const int32 Level = Due(Eye, Seen, Speed, Ratio);
+        if (Level == INDEX_NONE || (K && (Ratio < 1. || !bStanding))) break;
+        const double Step = StepAt(Level, Speed);
+        Seen[Level] = Eye + Way.GetClampedToMaxSize(1.) * FMath::Min(Speed * .15, Step * LaidAhead);
+        Fill(Level, Seen[Level], Step);
     }
 }

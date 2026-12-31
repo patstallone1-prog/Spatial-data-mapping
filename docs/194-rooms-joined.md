@@ -50,3 +50,9 @@ So: figures from one run on this Mac cannot be compared with another's unless bo
 - Importing a square's rooms again takes the joined ones up with the rest (they keep the rooms' label), so the square is then joined anew.
 - The furniture's solid boxes (docs/193) carry the rooms' label too and are left alone.
 - The old room models stay in the project until the joining is settled.
+
+## New rooms, 30 December in the afternoon
+
+The three squares got new rooms and were joined again, with -4:-5 and -5:-5: 5,322 models became 189 in ten minutes, checked file by file (5,133
+gone, 148 changed, none added). A square whose rooms come in anew must be joined anew; `KERBSIDE_TURN` gives each turn a folder of its own, so that an older copy of the map
+still finds its models. All other squares follow, each after its new rooms are in.

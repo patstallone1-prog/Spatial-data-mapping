@@ -40,7 +40,7 @@ int main(int n, char** v) {
   return bad;
 }
 """
-PRE = "#define Texture2DSampleGrad(t, s, u, x, y) t.SampleGrad(s, u, x, y)\n#define Texture2DSample(t, s, u) t.Sample(s, u)\nstruct Seen { float4 SvPosition; };\n"
+PRE = "#define Texture2DSampleGrad(t, s, u, x, y) t.SampleGrad(s, u, x, y)\n#define Texture2DSample(t, s, u) t.Sample(s, u)\nstruct Seen { float4 SvPosition; float3 WorldPosition_CamRelative; };\n"
 
 
 def shaders() -> dict[str, str]:
@@ -72,7 +72,7 @@ def shaders() -> dict[str, str]:
         held = "".join(f"float{k} o{n}; " for n, k in outputs.items())
         total = " + ".join(["dot(c, 1.0)"] + [f"dot(o{n}, 1.0)" if k else f"o{n}" for n, k in outputs.items()])
         return (PRE + "\n".join(decl) + "\ncbuffer Held { " + " ".join(fields) + " };\nfloat3 node(" + ", ".join(args) + ") {\n" + body
-                + "\n}\nfloat4 main(float4 p : COLOR0, float4 at : SV_Position) : SV_Target { Seen seen; seen.SvPosition = at; " + held
+                + "\n}\nfloat4 main(float4 p : COLOR0, float4 at : SV_Position) : SV_Target { Seen seen; seen.SvPosition = at; seen.WorldPosition_CamRelative = p.xyz; " + held
                 + f"float3 c = node({', '.join(call)}); return {total}; }}\n")
     look = {"Base": 3, "Rough": "", "W": 3, "Rel": 3, "N": 3, "Side": "", "K": 4, "Mean": 4, "S": 4, "Fin": 4, "Bare": 4, "Walk": "",
             "Photo": "texture", "Relief": "texture", "Weather": "texture"}
@@ -81,6 +81,8 @@ def shaders() -> dict[str, str]:
     tree = {"Base": 3, "Bump": 3, "Shade": 3, "N": 3, "T": 3}
     return {
         "ground": whole(ground.GRAIN_HLSL, ground_look, {"NormalOut": 3, "RoughOut": ""}),
+        "ground_paint": whole(ground.GROUND_HLSL.replace("return float4(Own", "return (float3)(Own"), {"Own": 3, "Rvt": 3, "OwnRough": "", "RvtRough": "", "Z": "", "Nz": "", "Held": "", "OwnNormal": 3, "RvtNormal": 3,
+                                                 "H0": "", "H1": "", "H2": "", "H3": "", "H4": ""}, {"NormalOut": 3}, uses_parameters=True).replace("(float3)(Own * (1.0 - share) + Rvt * over, saturate(rough))", "Own * (1.0 - share) + Rvt * over + saturate(rough)"),
         "tree_leaf": whole(quixel.LEAF_HLSL, {**tree, "Tint": 3}, {"NormalOut": 3, "Through": 3}),
         "tree_bark": whole(quixel.BARK_HLSL, {**tree, "Side": ""}, {"NormalOut": 3}),
         "tree_sway": whole(quixel.WPO_HLSL, {"Sway": 2, "Wind": 4, "Leaf": "", "Own": "", "Time": "", "WorldPos": 3}, {}),

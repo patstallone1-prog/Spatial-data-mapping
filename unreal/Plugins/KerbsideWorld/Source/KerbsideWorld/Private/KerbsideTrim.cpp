@@ -101,7 +101,8 @@ void FKerbsideTrim::Run()
     {
     case Clear:
         // The engine clears up by itself after squares have gone, in slices. All at once holds the picture: only with nobody looking.
-        if (!Now.bAway || !GEngine) return;
+        // And once only: were the player to go on with the window behind another (a photo run does), every square left would have to be read again on the way back.
+        if (!Now.bAway || Now.bAwayDone || !GEngine) return;
         GEngine->ForceGarbageCollection(true);
         Steps += TEXT(" cleared;");
         Wait = 1.f;     // (done by the engine in the next frame; what was drawn with goes a few after)
