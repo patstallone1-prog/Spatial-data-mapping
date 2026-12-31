@@ -2,7 +2,7 @@
 // A finished export's ground and wire fences put right without the page (docs/202-ground.md), by the rules the page has now:
 //
 //   node tools/unreal/ground_mend.mjs <export> <out dir> --name ground1230a [--mouths lot-mouths.json] [--holes fence-holes.json] [--floors floors-over-the-line.json]
-//        [--houses docs/sf-corridor-3d.json] [--only fences,paving,mouths,lawns,rooms] [tiles, as -3:0 ...]
+//        [--houses docs/sf-corridor-3d.json] [--only fences,paving,mouths,lots,lawns,rooms] [tiles, as -3:0 ...]
 //
 // mouths  the kerb and the walk let down where a car park's way out crosses them (kerbsideLotMouths in the page), and the
 //         crossing pads that lay there taken up;
@@ -21,17 +21,22 @@ import { readTile, writeTile } from "./recut_squares.mjs";
 const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 //: The surfaces a mended square brings in anew.
 // (Unreal writes a surface's colon as an underscore: with the colon alone the old nets stayed in the map under the new ones.)
-export const MENDED = "^(fence[:_](chainlink|board|picket|wall|court)|park[:_]garden_fence|walk|kerb$|plaza|front_walk|neutral_ground|yard$|service_yard$|terrain|inferred[:_](paving|service|grass|asphalt)|tactile_warning)";
+export const MENDED = "^(fence[:_](chainlink|board|picket|wall|court)|park[:_](garden|playground)_fence|walk|kerb$|plaza|front_walk|neutral_ground|yard$|service_yard$|terrain|inferred[:_](paving|service|grass|asphalt)|tactile_warning)";
 const { hypot, min, max, abs, floor, ceil } = Math;
 export const RULES = {
   mouth_over_m: 0.02,       // and this much over it from the kerb on (module 13 LOT_MOUTH.over_m)
   gutter_m: 0.062,          // the gutter over the ground, where a way out meets the street
   level_m: 3.2, down_m: 6.4,  // paving behind the walk: level with it this far, down to its own ground by here
   end_m: 0.6,               // no hole is closed without a fence of its make this near (unless check_fences.mjs --holes has asked all squares together)
-  rise_m: 0.4, rise_most_m: 0.8,  // paving this far under the walk comes all the way up, and from here on not at all: it is a lot below the street
+  steep: 0.1,               // a street's climb along the kerb past which a way out's kerb is left as it is
+  laid_m: 0.02, lot_lift_m: 0.01,  // a lowered walk over the asphalt laid under it, and what the import lifts a car park by more than a walk
+  strip_m: 2, walk_left_m: 1.2, lot_under_m: 0.4,  // a strip of walk no wider than this over a car park's edge is the car park's
+  rise_m: 0.4, rise_most_m: 1.2,  // paving this far under the walk comes all the way up, and from here on not at all: it is a lot below the street
   lift_m: 0.015,            // what the import lifts the walk by, and not what lies behind it (ground_setup.py LIFTS_CM)
+  steep_share_m: 0.05,      // m2 made too steep a metre of the walk's edge, past which that stretch is left as it is
   step_m: 0.05,             // a step smaller than this is left
   foot_m: 0.1, foot_most_m: 1.5,
+  float_m: 0.03, float_most_m: 1, reach_m: 0.3,  // a strip fence's foot over the ground on both its sides: from here on let down, whole, up to this; and how far a foot goes down to its lower side
 };
 
 // ---- a square's triangles --------------------------------------------------------------------------
@@ -99,6 +104,12 @@ export class Ground {
 //: Lines by 4 m squares: nearest(x, z, reach) -> { d, line, x, z, t } or null.
 class Lines {
   constructor(lines, cell = 4) { this.cell = cell; this.cells = new Map(); for (const l of lines) { const n = max(1, ceil(hypot(l.b[0] - l.a[0], l.b[2] - l.a[2]) / (cell / 2))); for (let k = 0; k <= n; k += 1) { const c = floor((l.a[0] + (l.b[0] - l.a[0]) * k / n) / cell) * 1048576 + floor((l.a[2] + (l.b[2] - l.a[2]) * k / n) / cell); let q = this.cells.get(c); if (!q) this.cells.set(c, q = []); if (q.at(-1) !== l) q.push(l); } } }
+  //: The lines' height as seen from here, those near counting most: one line's alone jumped from one of a steep street's squares to the next.
+  height(x, z, reach) {
+    const C = this.cell, R = ceil(reach / C), i0 = floor(x / C), j0 = floor(z / C), done = new Set(); let sum = 0, all = 0;
+    for (let i = -R; i <= R; i += 1) for (let j = -R; j <= R; j += 1) for (const l of this.cells.get((i0 + i) * 1048576 + j0 + j) || []) { if (done.has(l)) continue; done.add(l); const vx = l.b[0] - l.a[0], vz = l.b[2] - l.a[2], L2 = vx * vx + vz * vz, t = L2 > 0 ? max(0, min(1, ((x - l.a[0]) * vx + (z - l.a[2]) * vz) / L2)) : 0, d = hypot(l.a[0] + vx * t - x, l.a[2] + vz * t - z); if (d > reach) continue; const w = max(0.05, Math.sqrt(L2)) / (d * d + 0.01) ** 2; sum += w * (l.a[1] + (l.b[1] - l.a[1]) * t); all += w; }
+    return sum / all;
+  }
   nearest(x, z, reach) {
     let best = null; const C = this.cell, R = ceil(reach / C), i0 = floor(x / C), j0 = floor(z / C);
     for (let i = -R; i <= R; i += 1) for (let j = -R; j <= R; j += 1) for (const l of this.cells.get((i0 + i) * 1048576 + j0 + j) || []) {
@@ -113,17 +124,30 @@ class Lines {
 //: How far down (0..1) the way out ``m`` lets the walk at (x, z).
 export function mouthShare(m, x, z) {
   const dx = x - m.x, dz = z - m.z, inward = dx * m.ox + dz * m.oz, across = abs(-dx * m.oz + dz * m.ox), half = m.w / 2, flare = m.flare ?? 0.9;
-  if (inward < -0.35 || inward > m.depth || across > half + flare) return 0;
+  if (inward < (m.front ?? 0) - 0.35 || inward > m.depth || across > half + flare) return 0;
   return across <= half ? 1 : 1 - (across - half) / flare;
 }
-export function letDown(soup, mouths, groundAt, under = 0) {
+//: A way out as it really lies: { front, low(across, inward) }. ``front``: where its kerb begins (its noted point is up to a metre and more behind that, and the kerb
+//: stayed up with a pit behind it), ``low``: one even plane from the street's own height there up, or down, to what is laid behind.
+//: ``topAt(x, z)`` -> [height, surface] or null, ``streetAt``, ``groundAt``, ``laidAt`` (x, z) -> a height or null.
+export function rampOf(m, topAt, streetAt, groundAt, laidAt) {
+  const p = (v, u) => [m.x - m.oz * v + m.ox * u, m.z + m.ox * v + m.oz * u], R = RULES; let front = 0; for (let u = -0.1; u > -2.6; u -= 0.1) { const t = topAt(...p(0, u)); if (!t || !/^(walk|kerb|tactile)/.test(t[1])) break; front = u; }
+  // (And on to where the walk really ends: it stopped short of that, with a lip across the way out.)
+  let depth = m.depth; for (let u = m.depth; u < m.depth + 3; u += 0.1) { const t = topAt(...p(0, u)); if (!t || !/^(walk|kerb|tactile)/.test(t[1])) break; depth = u + 0.1; }
+  const half = m.w / 2 + 0.9, n = 8, base = Array.from({ length: n + 1 }, (_, i) => streetAt(...p(-half + 2 * half * i / n, front - 0.3))); if (base.some((b) => b === null)) return { front, depth, low: null };
+  const from = (v) => { const f = max(0, min(n - 1e-6, (v + half) / (2 * half) * n)), i = floor(f); return base[i] + (base[i + 1] - base[i]) * (f - i); }; let slope = -0.1;
+  for (let u = front + 0.6; u <= depth; u += 0.3) for (let v = -m.w / 2; v <= m.w / 2; v += m.w / 8) { const q = p(v, u), g = groundAt(...q), l = laidAt(...q), h = max(g === null ? -Infinity : g + R.gutter_m, l === null ? -Infinity : l - R.mouth_over_m); if (h > -1e3) slope = max(slope, (h - from(v)) / (u - front)); }
+  slope = min(slope, 0.12); return { front, depth, slope, low: (v, u) => from(v) + 0.002 + R.mouth_over_m * max(0, min(1, (u - front) / 0.3)) + slope * max(0, u - front) };
+}
+export function letDown(soup, mouths, groundAt, under = 0, laidAt = () => null) {
   const near = (x, z, r) => mouths.some((m) => hypot(x - m.x, z - m.z) < m.w / 2 + 0.9 + m.depth + r + 0.5);
   refine(soup, 0.45, near);
   let n = 0;
   for (const row of soup.V) {
-    const o = soup.at, x = row[o], z = row[o + 2]; let share = 0, over = 0; for (const m of mouths) { const s = mouthShare(m, x, z); if (s > share) { share = s; over = RULES.mouth_over_m * max(0, min(1, ((x - m.x) * m.ox + (z - m.z) * m.oz) / 0.3)); } } if (!share) continue;
-    const g = groundAt(x, z, row[o + 1]); if (g === null) continue;
-    const low = g + RULES.gutter_m + over - under; if (row[o + 1] <= low + 1e-3) continue;
+    const o = soup.at, x = row[o], z = row[o + 2]; let share = 0, over = 0, by = null; for (const m of mouths) { const s = mouthShare(m, x, z); if (s > share) { share = s; by = m; over = RULES.mouth_over_m * max(0, min(1, ((x - m.x) * m.ox + (z - m.z) * m.oz) / 0.3)); } } if (!share) continue;
+    const plane = by.low ? by.low(-(x - by.x) * by.oz + (z - by.z) * by.ox, (x - by.x) * by.ox + (z - by.z) * by.oz) : null, g = plane === null ? groundAt(x, z, row[o + 1]) : 0; if (g === null) continue;
+    // (And over what the car park has laid under the walk there: its asphalt came through in a strip.)
+    const laid = laidAt(x, z, row[o + 1]), low = max(plane ?? g + RULES.gutter_m + over, laid === null ? -Infinity : laid) - under; if (row[o + 1] <= low + 1e-3) continue;
     row[o + 1] -= (row[o + 1] - low) * share; n += 1;
   }
   return n;
@@ -151,30 +175,57 @@ export function backEdges(soups, ground) {
   return out;
 }
 //: Paving raised to the walk along ``edges``: only what is seen (nothing laid over it), never in a house or across a wall.
-export function raise(soup, edges, ground, { inHouse, extra = 0, walls = null }) {
+//: The walk's edges worth raising ``soups`` to: a stretch (what hangs together within 24 m) stays only where the step it takes away, some 10 cm wide all along, is clearly
+//: more than what becomes steeper than one walks on. Whole stretches, not corner by corner or metre by metre, which made ripples and ends of its own.
+export function gentle(soups, edges, ground, opt) {
+  const id = (p) => `${Math.round(p[0] * 20)},${Math.round(p[2] * 20)}`, root = new Map(), find = (k) => { while (root.get(k) !== k) { root.set(k, root.get(root.get(k))); k = root.get(k); } return k; };
+  for (const e of edges) { for (const k of [id(e.a), id(e.b)]) if (!root.has(k)) root.set(k, k); root.set(find(id(e.a)), find(id(e.b))); }
+  const of = new Map(edges.map((e) => [e, `${find(id(e.a))}|${floor((e.a[0] + e.b[0]) / 48)}|${floor((e.a[2] + e.b[2]) / 48)}`]));
+  for (let round = 0; round < 3 && edges.length; round += 1) {
+    const steep = new Map(), sum = new Map(); for (const s of soups) raise({ ...s, V: s.V.slice(), T: s.T.slice() }, edges, ground, { ...opt, walls: null, steep });
+    for (const e of edges) { const k = of.get(e), q = sum.get(k) || [0, 0]; q[0] += hypot(e.b[0] - e.a[0], e.b[2] - e.a[2]); q[1] += steep.get(e) || 0; sum.set(k, q); }
+    const left = edges.filter((e) => { const [m, m2] = sum.get(of.get(e)); return m2 <= m * RULES.steep_share_m; }); if (left.length === edges.length) return edges; edges = left;
+  }
+  return edges;
+}
+export function raise(soup, edges, ground, { inHouse, extra = 0, walls = null, steep = null }) {
   if (!edges.length) return { m2: 0, triangles: 0 };
   const lines = new Lines(edges), R = RULES, reach = (x, z) => lines.nearest(x, z, R.down_m);
   const whole = soup.T; let whose = refine(soup, 0.6, (x, z, r) => Boolean(lines.nearest(x, z, R.level_m + 0.5 + r)));
   whose = refine(soup, 1.5, (x, z, r) => Boolean(lines.nearest(x, z, R.down_m + r)), whose);
+  // Cut at the walk's own edge: what lies past it comes up level, what lies under the walk stays where it is. (One piece across the edge ran from the one
+  // to the other within the walk and flickered through it.)
+  const at4 = new Map(); for (const { a, b } of edges) for (let i = floor((min(a[0], b[0]) - 0.7) / 4); i <= floor((max(a[0], b[0]) + 0.7) / 4); i += 1) for (let j = floor((min(a[2], b[2]) - 0.7) / 4); j <= floor((max(a[2], b[2]) + 0.7) / 4); j += 1) { const k = i * 1048576 + j; if (!at4.has(k)) at4.set(k, []); at4.get(k).push([a[0], a[2], b[0], b[2]]); }
+  const cutT = [], cutW = []; soup.T.forEach((t, i) => { const v = t.map((k) => place(soup, k)), box = [min(...v.map((q) => q[0])), min(...v.map((q) => q[2])), max(...v.map((q) => q[0])), max(...v.map((q) => q[2]))]; let list = [t];
+    if (max(box[2] - box[0], box[3] - box[1]) < 1.3) for (const q of at4.get(floor((box[0] + box[2]) / 8) * 1048576 + floor((box[1] + box[3]) / 8)) || []) if (max(q[0], q[2]) > box[0] - 0.01 && min(q[0], q[2]) < box[2] + 0.01 && max(q[1], q[3]) > box[1] - 0.01 && min(q[1], q[3]) < box[3] + 0.01) list = list.flatMap((p) => cutAlong(soup, p, q));
+    for (const p of list) { cutT.push(p); cutW.push(whose[i]); } });
+  soup.T = cutT; whose = cutW;
   const clear = (e, x, z) => { const n = max(1, ceil(e.d / 0.3)); for (let k = 1; k <= n; k += 1) if (inHouse(e.x + (x - e.x) * k / n, e.z + (z - e.z) * k / n)) return false; return true; };
   const o = soup.at, up = new Map(), keep = [], raised = [], stats = { m2: 0, triangles: 0 };
   const lifted = (v) => {      // a corner's twin at its new height
     if (up.has(v)) return up.get(v);
     const row = soup.V[v].slice(), e = reach(row[o], row[o + 2]); let u = v;
     // (Under the walk's own edge it comes up to just below the walk, so that no slot is left along it.)
-    const walk = e && e.d < 0.8 ? ground.top(row[o], row[o + 2], row[o + 1] - 0.05, row[o + 1] + 0.5, (s) => s === "walk") : null;
+    // (Anywhere under a walk, not only by its edge: what came up level with it there flickered through it.)
+    const walk = e ? ground.top(row[o], row[o + 2], row[o + 1] - 0.05, row[o + 1] + 0.5, (s) => s === "walk") : null;
     if (walk) { if (walk[0] - 0.02 > row[o + 1] + 0.004) { row[o + 1] = walk[0] - 0.02; u = soup.V.push(row) - 1; } }
-    else if (e) { const y = e.line.a[1] + (e.line.b[1] - e.line.a[1]) * e.t + extra, share = e.d <= R.level_m ? 1 : max(0, 1 - (e.d - R.level_m) / (R.down_m - R.level_m)); const d = y - row[o + 1], rise = d * share * max(0, min(1, (R.rise_most_m - d) / (R.rise_most_m - R.rise_m))); if (rise > 0.004) { row[o + 1] += rise; u = soup.V.push(row) - 1; } }
+    else if (e) { const y = lines.height(row[o], row[o + 2], e.d + 1) + extra, share = e.d <= R.level_m ? 1 : max(0, 1 - (e.d - R.level_m) / (R.down_m - R.level_m)); const d = y - row[o + 1], rise = min(d, R.rise_m) * share * max(0, min(1, (R.rise_most_m - d) / (R.rise_most_m - R.rise_m))); if (rise > 0.004) { row[o + 1] += rise; u = soup.V.push(row) - 1; } }
     up.set(v, u); return u;
   };
   const moved = new Set(), still = [];
   soup.T.forEach((t, i) => {
     const v = t.map((i) => place(soup, i)), x = (v[0][0] + v[1][0] + v[2][0]) / 3, z = (v[0][2] + v[1][2] + v[2][2]) / 3, y = (v[0][1] + v[1][1] + v[2][1]) / 3, e = reach(x, z);
     if (!e) { still.push(i); return; }
-    const over = ground.top(x, z, y - 0.3, y + 0.45); if ((over && (PAVED.test(over[1]) ? over[0] > y + 0.002 : !(over[1] === "walk" && e.d < 0.6))) || !clear(e, x, z)) { still.push(i); return; }
+    const over = ground.top(x, z, y - 0.3, y + 0.45); if ((over && (PAVED.test(over[1]) ? over[0] > y + 0.002 : true)) || !clear(e, x, z)) { still.push(i); return; }
     const n = t.map(lifted); if (n.every((q, k) => q === t[k])) { still.push(i); return; }
     raised.push([t, n]); moved.add(whose[i]); stats.m2 += abs((v[1][0] - v[0][0]) * (v[2][2] - v[0][2]) - (v[1][2] - v[0][2]) * (v[2][0] - v[0][0])) / 2;
   });
+  // (On trial: which of the walk's edges it would make steeper than one walks on, and how much of it, m2.)
+  if (steep) {
+    const slope = (v) => { const [a, b, c] = v, ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = c[0] - a[0], wy = c[1] - a[1], wz = c[2] - a[2], ny = uz * wx - ux * wz; return abs(ny) < 2e-4 ? 0 : hypot(uy * wz - uz * wy, ux * wy - uy * wx) / abs(ny); };
+    for (const [t, n] of raised) { const v = n.map((i) => place(soup, i)), is = slope(v); if (is < 0.29 || is < slope(t.map((i) => place(soup, i))) + 0.03) continue; const e = reach((v[0][0] + v[1][0] + v[2][0]) / 3, (v[0][2] + v[1][2] + v[2][2]) / 3); if (e) steep.set(e.line, (steep.get(e.line) || 0) + abs((v[1][0] - v[0][0]) * (v[2][2] - v[0][2]) - (v[1][2] - v[0][2]) * (v[2][0] - v[0][0])) / 2); }
+    return stats;
+  }
   // (A triangle none of whose pieces rose stays the one it was: cut fine and left, they were nine in ten of a square's paving.)
   const back = new Set(); for (const i of still) { const w = whose[i]; if (moved.has(w)) keep.push(soup.T[i]); else if (!back.has(w)) { back.add(w); keep.push(whole[w]); } }
   // A face down to the old ground along each side no raised neighbour has (a lawn's edge, a house's wall).
@@ -234,15 +285,91 @@ export function outOfRooms(soup, floors, inHouse = () => true) {
   for (const t of soup.T) { const at = soup.V.length, left = []; if (sort(t, left)) keep.push(...left); else { soup.V.length = at; keep.push(t); } }
   soup.T = keep; return m2;
 }
+//: A triangle cut along the line through (ax, az) and (bx, bz): the pieces.
+export function cutAlong(soup, t, [ax, az, bx, bz]) {
+  const o = soup.at, L = hypot(bx - ax, bz - az), d = t.map((i) => ((soup.V[i][o] - ax) * (bz - az) - (soup.V[i][o + 2] - az) * (bx - ax)) / L); if (Math.min(...d) > -2e-3 || Math.max(...d) < 2e-3) return [t];
+  const mid = (i, j) => { const f = d[i] / (d[i] - d[j]); return soup.V.push(soup.V[t[i]].map((v, k) => v + (soup.V[t[j]][k] - v) * f)) - 1; }, k = [0, 1, 2].find((i) => (d[i] > 0) !== (d[(i + 1) % 3] > 0) && (d[i] > 0) !== (d[(i + 2) % 3] > 0));
+  const [a, b, c] = [k, (k + 1) % 3, (k + 2) % 3], p = mid(a, b), q = mid(a, c); return [[t[a], p, q], [p, t[b], t[c]], [p, t[c], q]];
+}
+//: The outer sides of a mesh, seen from above: [[ax, az, bx, bz], ...].
+export function sidesOf(soup) {
+  const seen = new Map(), id = (p) => `${Math.round(p[0] * 50)},${Math.round(p[2] * 50)}`; for (const t of soup.T) { const v = t.map((i) => place(soup, i)); for (let k = 0; k < 3; k += 1) { const a = v[k], b = v[(k + 1) % 3], i = id(a), j = id(b); if (i === j) continue; const key = i < j ? `${i}|${j}` : `${j}|${i}`; seen.set(key, seen.has(key) ? null : [a[0], a[2], b[0], b[2]]); } }
+  return [...seen.values()].filter((q) => q && hypot(q[2] - q[0], q[3] - q[1]) > 0.03);
+}
+//: The stretches of a car park's sides where the walk's edge over it is a saw and enough walk is left behind the whole of it: [[ax, az, bx, bz, nx, nz], ...], n into
+//: the car park. By whole stretches: point by point, a walk that is only just wide enough was cut here and left there, a saw where there was none.
+//: ``look(x, z, nx, nz)`` -> { reach, left } or null, ``within(x, z)`` -> whether the car park is there.
+export function uneven(sides, look, within) {
+  const id = (x, z) => `${Math.round(x * 20)},${Math.round(z * 20)}`, open = new Set(), ends = new Map(), out = [];
+  const rows = sides.map(([ax, az, bx, bz]) => { const L = hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L, x = (ax + bx) / 2, z = (az + bz) / 2; return within(x + uz * 0.06, z - ux * 0.06) ? { a: [bx, bz], b: [ax, az], ux: -ux, uz: -uz, L } : { a: [ax, az], b: [bx, bz], ux, uz, L }; });     // (the car park on the left: n = (-uz, ux))
+  for (const r of rows) { open.add(r); const k = id(...r.a); if (!ends.has(k)) ends.set(k, []); ends.get(k).push(r); }
+  const next = (r) => (ends.get(id(...r.b)) || []).find((q) => open.has(q) && q.ux * r.ux + q.uz * r.uz > 0.985), fed = new Set(rows.map((r) => { const q = (ends.get(id(...r.b)) || []).find((w) => w.ux * r.ux + w.uz * r.uz > 0.985); return q; }).filter(Boolean));
+  for (const first of [...rows.filter((r) => !fed.has(r)), ...rows]) {
+    if (!open.has(first)) continue; const line = []; for (let r = first; r; r = next(r)) { open.delete(r); line.push(r); }
+    let run = [], s = 0; const close = () => { let keep = run; run = []; while (keep.length && !keep[0].reach) keep.shift(); while (keep.length && !keep.at(-1).reach) keep.pop(); if (keep.length < 10) return;
+      const n = keep.length, mx = keep.reduce((m, p) => m + p.s, 0) / n, my = keep.reduce((m, p) => m + p.reach, 0) / n, sxx = keep.reduce((m, p) => m + (p.s - mx) ** 2, 0), k = sxx ? keep.reduce((m, p) => m + (p.s - mx) * (p.reach - my), 0) / sxx : 0;
+      if (keep.filter((p) => !p.left).length > n * 0.02 || keep.filter((p) => abs(p.reach - my - k * (p.s - mx)) > 0.1).length < 3) return;
+      for (const r of new Set(keep.map((p) => p.r))) { const t = keep.filter((p) => p.r === r).map((p) => p.t), lo = Math.min(...t) < 0.11 ? 0 : Math.min(...t) - 0.05, hi = Math.max(...t) > r.L - 0.11 ? r.L : Math.max(...t) + 0.05; out.push([r.a[0] + r.ux * lo, r.a[1] + r.uz * lo, r.a[0] + r.ux * hi, r.a[1] + r.uz * hi, -r.uz, r.ux]); } };
+    // (Bare car park between two squares belongs to the saw; 3 m of it end the stretch.)
+    let gap = 0, bare = 0; for (const r of line) { for (let t = 0.05; t < r.L; t += 0.1) { const f = look(r.a[0] + r.ux * t, r.a[1] + r.uz * t, -r.uz, r.ux); if (f) run.push({ ...f, s: s + t, t, r }); bare = f && !f.reach ? bare + 1 : 0; gap = f ? 0 : gap + 1; if (gap > 3 || bare > 30) close(); } s += r.L; } close();
+  }
+  return out;
+}
+//: The walk's squares that reach over a car park's edge, cut back to its line (whole squares laid along a line that is not theirs: a saw's teeth).
+//: ``lot``: the Ground of the car parks alone, ``sides``: their outer sides, ``spared``: (x, z) -> whether the walk goes through there. Returns m2.
+export function offLots(soup, lot, sides, ground, spared) {
+  const R = RULES, C = lot.cell, o = soup.at, N = soup.names.indexOf("NORMAL"), by = new Map(), WALKED = /^(walk|kerb|tactile|tree_pit)/;
+  // (A real side has car park on one hand only, and is not the square's own border.)
+  sides = sides.filter(([ax, az, bx, bz]) => {
+    const L = hypot(bx - ax, bz - az), nx = (bz - az) / L * 0.06, nz = -(bx - ax) / L * 0.06, x = (ax + bx) / 2, z = (az + bz) / 2, rim = (p, q) => abs(p - q) < 0.02 && abs(p - Math.round(p / 250) * 250) < 0.02;
+    return !rim(ax, bx) && !rim(az, bz) && !!lot.top(x + nx, z + nz, -1e3, 1e3) !== !!lot.top(x - nx, z - nz, -1e3, 1e3);
+  });
+  const seen = (x, z, y) => ground.top(x, z, y - 0.5, y + 0.6);
+  const allowed = uneven(sides, (x, z, nx, nz) => {
+    const l = lot.top(x + nx * 0.05, z + nz * 0.05, -1e3, 1e3); if (!l) return null; const first = seen(x + nx * 0.05, z + nz * 0.05, l[0]); if (first && /^parking_/.test(first[1])) return { reach: 0, left: true }; if (!first || !/^walk/.test(first[1]) || spared(x + nx * 0.05, z + nz * 0.05)) return null;
+    for (let r = 0.1; r <= R.strip_m; r += 0.05) { const q = seen(x + nx * r, z + nz * r, l[0]); if (q && /^parking_/.test(q[1])) return { reach: r, left: [0.4, R.walk_left_m].every((b) => { const w = seen(x - nx * b, z - nz * b, l[0]); return w && WALKED.test(w[1]); }) }; }
+    return null;
+  }, (x, z) => !!lot.top(x, z, -1e3, 1e3));
+  for (const q of allowed) for (let i = floor((min(q[0], q[2]) - R.strip_m) / 4); i <= floor((max(q[0], q[2]) + R.strip_m) / 4); i += 1) for (let j = floor((min(q[1], q[3]) - R.strip_m) / 4); j <= floor((max(q[1], q[3]) + R.strip_m) / 4); j += 1) { const k = i * 1048576 + j; if (!by.has(k)) by.set(k, []); by.get(k).push(q); }
+  const over = (x, z, y) => {
+    if (spared(x, z) || !lot.top(x, z, y - R.lot_under_m, y + 0.002)) return false;
+    for (const [ax, az, bx, bz, nx, nz] of by.get(floor(x / 4) * 1048576 + floor(z / 4)) || []) { const L = hypot(bx - ax, bz - az), t = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / L, d = (x - ax) * nx + (z - az) * nz; if (t > -0.01 && t < L + 0.01 && d > 0 && d < R.strip_m) return true; }
+    return false;
+  };
+  if (!allowed.length) return 0;
+  const near = (v) => { for (let i = floor(min(...v.map((q) => q[0])) / C); i <= floor(max(...v.map((q) => q[0])) / C); i += 1) for (let j = floor(min(...v.map((q) => q[2])) / C); j <= floor(max(...v.map((q) => q[2])) / C); j += 1) if (lot.cells.has(i * 1048576 + j)) return true; return false; };
+  let m2 = 0; const T = [];
+  const sort = (t, left) => {
+    const v = t.map((i) => place(soup, i)), L = [0, 1, 2].map((k) => hypot(v[k][0] - v[(k + 1) % 3][0], v[k][2] - v[(k + 1) % 3][2])), long = max(...L), k = L.indexOf(long), c = [0, 1, 2].map((q) => (v[0][q] + v[1][q] + v[2][q]) / 3), n = [...v.map((q) => q.map((x, w) => x + (c[w] - x) * 0.04)), c].filter((p) => over(p[0], p[2], p[1])).length;
+    if ((n === 4 && long < 1.2) || (long < 0.15 && n > 1)) { m2 += abs((v[1][0] - v[0][0]) * (v[2][2] - v[0][2]) - (v[1][2] - v[0][2]) * (v[2][0] - v[0][0])) / 2; return 1; }
+    if (long < 0.15 || (!n && long < 0.5)) { left.push(t); return 0; }
+    const [a, b, d] = [t[k], t[(k + 1) % 3], t[(k + 2) % 3]], m = soup.V.push(soup.V[a].map((x, w) => (x + soup.V[b][w]) / 2)) - 1; return sort([a, m, d], left) + sort([m, b, d], left);
+  };
+  for (const t of soup.T) {
+    const v = t.map((i) => place(soup, i)); if (!near(v)) { T.push(t); continue; }
+    const box = [min(...v.map((q) => q[0])), min(...v.map((q) => q[2])), max(...v.map((q) => q[0])), max(...v.map((q) => q[2]))], at = soup.V.length; let list = [t];
+    for (const q of sides) if (max(q[0], q[2]) > box[0] - 0.05 && min(q[0], q[2]) < box[2] + 0.05 && max(q[1], q[3]) > box[1] - 0.05 && min(q[1], q[3]) < box[3] + 0.05) list = list.flatMap((p) => cutAlong(soup, p, q));
+    const left = []; let gone = 0; for (const p of list) gone += sort(p, left); if (!gone) { soup.V.length = at; T.push(t); continue; }
+    T.push(...left);
+    // (Its new edge gets a face down to the car park.)
+    for (const p of left) for (let k = 0; k < 3; k += 1) { const A = soup.V[p[k]], B = soup.V[p[(k + 1) % 3]], c = soup.V[p[(k + 2) % 3]], l = hypot(B[o] - A[o], B[o + 2] - A[o + 2]); if (l < 0.02) continue; let nx = -(B[o + 2] - A[o + 2]) / l, nz = (B[o] - A[o]) / l; const x = (A[o] + B[o]) / 2, z = (A[o + 2] + B[o + 2]) / 2, y = (A[o + 1] + B[o + 1]) / 2; if (abs((c[o] - x) * nx + (c[o + 2] - z) * nz) < 1e-3) continue; const flip = (c[o] - x) * nx + (c[o + 2] - z) * nz > 0; if (flip) { nx = -nx; nz = -nz; }
+      if (!over(x + nx * 0.03, z + nz * 0.03, y)) continue; const g = lot.top(x + nx * 0.03, z + nz * 0.03, y - R.lot_under_m, y + 0.002), row = (r, h) => { const q = r.slice(); q[o + 1] = h; if (N >= 0) { q[soup.starts[N]] = nx; q[soup.starts[N] + 1] = 0; q[soup.starts[N] + 2] = nz; } return soup.V.push(q) - 1; }, [a, b, d, e] = [row(A, A[o + 1]), row(B, B[o + 1]), row(B, g[0] - 0.02), row(A, g[0] - 0.02)]; T.push([b, a, e], [b, e, d]); }
+  }
+  soup.T = T; return m2;
+}
 //: The walk's faces a lawn lies on, taken out: how much (m2).
 export function outOfLawns(soup, ground) {
-  let m2 = 0; const lawn = (s) => LAWN.test(s);
-  soup.T = soup.T.filter((t) => {
-    const v = t.map((i) => place(soup, i)), c = [0, 1, 2].map((k) => (v[0][k] + v[1][k] + v[2][k]) / 3), a = abs((v[1][0] - v[0][0]) * (v[2][2] - v[0][2]) - (v[1][2] - v[0][2]) * (v[2][0] - v[0][0])) / 2; if (a < 1e-5) return true;
-    for (const p of [c, ...v.map((q) => q.map((x, k) => x + (c[k] - x) * 0.06))]) { const g = ground.top(p[0], p[2], p[1] - 1e-4, p[1] + 0.05, lawn); if (!g) return true; }
-    m2 += a; return false;
+  const lawn = (q) => LAWN.test(q), id = (p) => `${Math.round(p[0] * 100)},${Math.round(p[2] * 100)}`, under = new Set(), at = new Map(), rows = soup.T.map((t) => t.map((i) => place(soup, i))), size = (v) => abs((v[1][0] - v[0][0]) * (v[2][2] - v[0][2]) - (v[1][2] - v[0][2]) * (v[2][0] - v[0][0])) / 2;
+  const sides = (v) => [0, 1, 2].map((k) => { const i = id(v[k]), j = id(v[(k + 1) % 3]); return [i < j ? `${i}|${j}` : `${j}|${i}`, hypot(v[k][0] - v[(k + 1) % 3][0], v[k][2] - v[(k + 1) % 3][2])]; });
+  rows.forEach((v, n) => {
+    if (size(v) < 1e-5) return; for (const [k] of sides(v)) { if (!at.has(k)) at.set(k, []); at.get(k).push(n); }
+    const c = [0, 1, 2].map((k) => (v[0][k] + v[1][k] + v[2][k]) / 3); if ([c, ...v.map((q) => q.map((x, k) => x + (c[k] - x) * 0.06))].every((p) => ground.top(p[0], p[2], p[1] - 1e-4, p[1] + 0.05, lawn))) under.add(n);
   });
-  return m2;
+  // (In patches: one with more walk than lawn round it is a bump of the lawn in the middle of a walk, and taking it out bit teeth into the walk.)
+  let m2 = 0; const seen = new Set(), gone = new Set();
+  for (const first of under) { if (seen.has(first)) continue; const patch = [first]; let walk = 0, all = 0, area = 0; seen.add(first); for (let q = 0; q < patch.length; q += 1) { const v = rows[patch[q]]; area += size(v); for (const [k, L] of sides(v)) { const others = at.get(k).filter((n) => n !== patch[q]); for (const n of others) if (under.has(n) && !seen.has(n)) { seen.add(n); patch.push(n); } if (!others.some((n) => under.has(n))) { all += L; if (others.length) walk += L; } } }
+    if (walk > all * 0.35) continue; for (const n of patch) gone.add(n); m2 += area; }
+  soup.T = soup.T.filter((_, n) => !gone.has(n)); return m2;
 }
 
 // ---- the nets --------------------------------------------------------------------------------------
@@ -280,6 +407,23 @@ export function runsOf(panels) {
     done.add(key(a, b)); done.add(key(b, a)); const fore = walk(a, b), aft = walk(b, a); out.push([...aft.slice(2).reverse(), ...fore]);
   }
   return out;
+}
+//: A fence of strips or boards that stands over the ground: let down whole, its height kept, till it is in the higher ground of its two sides, then its foot reaches down to the lower.
+//: Its picture is stretched with it: the two rails stay where they are on it. What stands higher than ``float_most_m`` stands on something else and is left. Returns [ends let down, left].
+export function standOn(soup, ground) {
+  const { ends, panels } = panelsOf(soup), side = new Map(), o = soup.at, R = RULES; let n = 0, left = 0; for (const [a, b] of panels) { const L = hypot(b.x - a.x, b.z - a.z) || 1; for (const e of [a, b]) side.set(e, [-(b.z - a.z) / L, (b.x - a.x) / L]); }
+  for (const e of ends) {
+    const [nx, nz] = side.get(e) || [1, 0], g = [0, 0.1, -0.1, 0.25, -0.25].map((d) => ground.top(e.x + nx * d, e.z + nz * d, e.low - 2.5, e.high - 0.2)?.[0]).filter((y) => y !== undefined); if (!g.length) continue;
+    const over = e.low - max(...g), down = over > R.float_m ? over + R.float_m : 0; if (down > R.float_most_m) { left += 1; continue; } const foot = min(e.low - down, max(min(...g) - R.float_m, e.low - down - R.reach_m)); if (!down && foot > e.low - 0.005) continue;
+    for (const v of e.tops) if (down) { const r = soup.V[v] = soup.V[v].slice(); r[o + 1] -= down; } for (const v of e.feet) { const r = soup.V[v] = soup.V[v].slice(); r[o + 1] = foot; } n += 1;
+  }
+  return [n, left];
+}
+//: ``from``'s panels as net of ``to``'s make, added to it: the same picture to the metre. ``from`` is empty afterwards.
+export function asNet(from, to) {
+  const at = (p, n) => p.starts[p.names.indexOf(n)], uv = at(to, "TEXCOORD_0"), [a, b] = panelsOf(to).panels[0], row = (s) => to.V[[...s][0]], L = hypot(b.x - a.x, b.z - a.z), du = abs(row(b.feet)[uv] - row(a.feet)[uv]) / L, dv = (row(a.tops)[uv + 1] - row(a.feet)[uv + 1]) / (a.high - a.low), like = row(a.feet), N = to.names.indexOf("NORMAL"), { panels } = panelsOf(from); let m = 0;
+  for (const [p, q] of panels) { const l = hypot(q.x - p.x, q.z - p.z), v = [[p, p.low, 0], [q, q.low, l], [q, q.high, l], [p, p.high, 0]].map(([e, y, d]) => { const r = like.slice(); r[to.at] = e.x; r[to.at + 1] = y; r[to.at + 2] = e.z; r[uv] = (m + d) * du; r[uv + 1] = (y - e.low) * dv; if (N >= 0) { r[to.starts[N]] = -(q.z - p.z) / l; r[to.starts[N] + 1] = 0; r[to.starts[N] + 2] = (q.x - p.x) / l; } return to.V.push(r) - 1; }); to.T.push([v[0], v[1], v[2]], [v[0], v[2], v[3]]); m += l; }
+  from.T = []; return m;
 }
 //: A round bar from p to q, ``d`` across, as rows of ``soup``'s kind.
 export function bar(soup, p, q, d, sides = 6) {
@@ -337,22 +481,32 @@ export function housesFrom(file, box) {
 const FLAT = /^(?!.*(fence|_post|_rail|gate_frame|sign|tree(?!_pit)|foliage|building|house|storefront|furniture))(terrain|tile|perimeter|park|yard|front_walk|service_yard|inferred:|plaza|walk|road|kerb|curb|parking|driveway|court|neutral_ground|median|island|beach|sand|tree_pit|public_stairs|footprint|waterworks:gutter|gutter|hero:lawn|lawn)/;
 //: What a colour's full 1 is written as in an accessor.
 const data = (doc, i) => { const a = doc.accessors[i]; return a.componentType === 5126 ? 1 : a.componentType === 5123 ? 65535 : 255; };
-export function mendTile(file, { mouths = [], holes = [], inHouse = () => false, floors = null, only = null } = {}) {
-  const { doc } = file, does = (k) => !only || only.has(k), stats = {}, parts = [];
-  for (const node of doc.nodes) if (node.mesh !== undefined) for (const part of doc.meshes[node.mesh].primitives) { if (part.indices === undefined) continue; const surface = String(node.extras?.surface || ""), key = String(node.extras?.material_key || ""); if (FLAT.test(surface) || /^(fence:|park:garden_fence)/.test(surface)) parts.push({ surface, key, node, part, soup: soupOf(file, part), was: 0 }); }
+export function mendTile(file, { mouths = [], holes = [], inHouse = () => false, floors = null, only = null, leave = [] } = {}) {
+  const { doc } = file, does = (k) => (!only || only.has(k)) && !leave.includes(k), stats = {}, parts = [];
+  for (const node of doc.nodes) if (node.mesh !== undefined) for (const part of doc.meshes[node.mesh].primitives) { if (part.indices === undefined) continue; const surface = String(node.extras?.surface || ""), key = String(node.extras?.material_key || ""); if (FLAT.test(surface) || /^(fence:|park:(garden|playground)_fence)/.test(surface)) parts.push({ surface, key, node, part, soup: soupOf(file, part), was: 0 }); }
   for (const p of parts) p.was = p.soup.T.length;
   const plain = (p) => p.surface.split("|")[0], touched = new Set(), index = () => { const g = new Ground(); for (const p of parts) if (FLAT.test(p.surface)) g.add(plain(p), p.soup); return g; };
   let ground = index();
   if (does("mouths") && mouths.length) {
-    stats.mouths = mouths.length; stats.let_down = 0;
+    stats.let_down = 0;
     const road = (s) => /^(terrain|tile|road|perimeter)/.test(s), g = (x, z, y) => { const t = ground.top(x, z, y - 0.6, y + 0.1, road); return t ? t[0] - (/^road/.test(t[1]) ? 0.06 : 0) : null; };
-    for (const p of parts) if (/^(walk|walk_narrow|walk_underlay|walk_fill_underlay|kerb)$/.test(plain(p))) { const n = letDown(p.soup, mouths, g, /underlay/.test(p.surface) ? 0.03 : 0); if (n) { stats.let_down += n; touched.add(p); } }
+    // (Not on a street that climbs more than one in ten along the kerb: level across and level through, the walk crumpled there.)
+    const all = mouths.length; mouths = mouths.filter((m) => { const at = (u) => ground.top(m.x - m.oz * u - m.ox * 0.7, m.z + m.ox * u - m.oz * 0.7, -1e3, 1e3, (s) => /^(road|terrain|tile|perimeter)/.test(s))?.[0], a = at(-m.w / 2 - 0.9), b = at(m.w / 2 + 0.9); return a === undefined || b === undefined || abs(a - b) <= RULES.steep * (m.w + 1.8); });
+    stats.mouths = mouths.length; if (all > mouths.length) stats.too_steep = all - mouths.length;
+    const other = (s) => !/^(walk|kerb|plaza|tactile|tree|terrain|perimeter|tile)/.test(s), laid = (x, z, y) => { let h = null; for (const [a, b] of [[0, 0], [0.2, 0], [-0.2, 0], [0, 0.2], [0, -0.2], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]]) { const t = ground.top(x + a, z + b, y - 0.6, y - 1e-3, other); const y1 = t && t[0] + RULES.laid_m + (/^parking_/.test(t[1]) ? RULES.lot_lift_m : 0); if (t && (h === null || y1 > h)) h = y1; } return h; };
+    const street = (q) => /^(road|marking|crossing)/.test(q), soil = (q) => /^(terrain|tile|perimeter)/.test(q), topAt = (x, z) => ground.top(x, z, -1e3, 1e3);
+    mouths = mouths.map((m) => { const y = topAt(m.x, m.z)?.[0]; return y === undefined ? m : { ...m, ...rampOf(m, topAt, (x, z) => ground.top(x, z, y - 0.8, y + 0.4, street)?.[0] ?? null, (x, z) => ground.top(x, z, y - 0.8, y + 0.4, soil)?.[0] ?? null, (x, z) => laid(x, z, y + 0.05)) }; });
+    for (const p of parts) if (/^(walk|walk_narrow|walk_underlay|walk_fill_underlay|kerb)$/.test(plain(p))) { const n = letDown(p.soup, mouths, g, /underlay/.test(p.surface) ? 0.03 : 0, laid); if (n) { stats.let_down += n; touched.add(p); } }
     for (const p of parts) if (/^tactile_warning/.test(p.surface)) { const n = p.soup.T.length; p.soup.T = p.soup.T.filter((t) => { const v = t.map((i) => place(p.soup, i)); return !mouths.some((m) => mouthShare(m, (v[0][0] + v[1][0] + v[2][0]) / 3, (v[0][2] + v[1][2] + v[2][2]) / 3) > 0); }); if (p.soup.T.length < n) { stats.pads = (stats.pads || 0) + n - p.soup.T.length; touched.add(p); } }
     ground = index();
   }
+  if (does("lots")) {
+    const lots = parts.filter((p) => plain(p) === "parking_lot"), lot = new Ground(1); for (const p of lots) lot.add("lot", p.soup); const sides = lots.flatMap((p) => sidesOf(p.soup)), spared = (x, z) => mouths.some((m) => mouthShare(m, x, z) > 0); stats.lots_m2 = 0;
+    if (lots.length) { for (const p of parts) if (/^walk(_narrow|_underlay|_fill_underlay)?$/.test(plain(p))) { const a = offLots(p.soup, lot, sides, ground, spared); if (a > 0) { stats.lots_m2 += a; touched.add(p); } } if (stats.lots_m2) ground = index(); }
+  }
   if (does("lawns")) { stats.lawns_m2 = 0; for (const p of parts) if (plain(p) === "walk") { const a = outOfLawns(p.soup, ground); if (a > 0) { stats.lawns_m2 += a; touched.add(p); } } }
   if (does("paving")) {
-    const edges = backEdges(parts.filter((p) => plain(p) === "walk").map((p) => p.soup), ground); const walls = []; stats.paving_m2 = 0; stats.edge_m = edges.reduce((m, e) => m + hypot(e.b[0] - e.a[0], e.b[2] - e.a[2]), 0);
+    const all = backEdges(parts.filter((p) => plain(p) === "walk").map((p) => p.soup), ground), edges = !does("raise") ? [] : gentle(parts.filter((p) => PAVED.test(plain(p))).map((p) => p.soup), all, ground, { inHouse, extra: RULES.lift_m }), long = (l) => l.reduce((m, e) => m + hypot(e.b[0] - e.a[0], e.b[2] - e.a[2]), 0); stats.edge_steep_m = long(all) - long(edges); const walls = []; stats.paving_m2 = 0; stats.edge_m = edges.reduce((m, e) => m + hypot(e.b[0] - e.a[0], e.b[2] - e.a[2]), 0);
     // (The walk's own white and roughness: a plaza's and a service way's were a shade yellower and duller, module 18.)
     for (const p of parts) if (/^(plaza|neutral_ground|inferred:service)$/.test(plain(p))) { const c = p.soup.names.indexOf("COLOR_0"), m = doc.materials[p.part.material]; if (c < 0) continue;
       const at = p.soup.starts[c], full = data(doc, p.part.attributes.COLOR_0); let n = 0; p.soup.V = p.soup.V.map((r) => { if (r[at] === full && r[at + 1] === full && r[at + 2] === full) return r; const q = r.slice(); q[at] = q[at + 1] = q[at + 2] = full; n += 1; return q; });
@@ -365,6 +519,11 @@ export function mendTile(file, { mouths = [], holes = [], inHouse = () => false,
     if (stats.rooms_m2) ground = index();
   }
   if (does("fences")) {
+    // A playground's fence of strips is net like the others, with their posts and bars; the openings in it stay.
+    const play = parts.filter((p) => p.surface === "park:playground_fence" && p.soup.T.length), make = parts.filter((p) => /^fence:chainlink(\||$)/.test(p.surface) && !/round/.test(p.key) && panelsOf(p.soup).panels.length).sort((a, b) => /property/.test(b.surface) - /property/.test(a.surface))[0];
+    if (play.length && !make) stats.playgrounds_left = play.length;
+    if (play.length && make) { stats.playgrounds_m = play.reduce((m, p) => { touched.add(p); return m + asNet(p.soup, make.soup); }, 0); touched.add(make); for (const p of parts) if (p.surface === "park:playground_fence_post") { p.soup.T = []; touched.add(p); } }
+    for (const p of parts) if (/^fence:(board|board_tall|picket)$/.test(plain(p)) && p.soup.T.length) { const [n, left] = standOn(p.soup, ground); if (n) { stats.stood = (stats.stood || 0) + n; touched.add(p); } if (left) stats.high_up = (stats.high_up || 0) + left; }
     const nets = parts.filter((p) => isNet(p.surface, p.key)); Object.assign(stats, { feet: 0, rails: 0, posts: 0, closed: 0 });
     const runs = [];
     for (const p of nets) {
@@ -401,7 +560,7 @@ const gapFrom = (p, h) => { let best = Infinity; for (let i = 0; i < p.soup.V.le
 export const floorsOf = (doors) => Object.fromEntries(Object.entries(JSON.parse(readFileSync(doors)).rooms).map(([id, r]) => [id, Number(r.floor)]));
 function main() {
   const args = process.argv.slice(2), option = (n) => { const i = args.indexOf(n); return i < 0 ? null : args.splice(i, 2)[1]; };
-  const name = option("--name"), mouthsFile = option("--mouths"), holesFile = option("--holes"), floorsFile = option("--floors"), houses = option("--houses") || new URL("../../docs/sf-corridor-3d.json", import.meta.url).pathname.replaceAll("%20", " "), only = option("--only"), [from, to, ...wanted] = args;
+  const name = option("--name"), mouthsFile = option("--mouths"), holesFile = option("--holes"), floorsFile = option("--floors"), houses = option("--houses") || new URL("../../docs/sf-corridor-3d.json", import.meta.url).pathname.replaceAll("%20", " "), only = option("--only"), leaves = (option("--leave") || "").split(",").map((l) => l.split("@")), [from, to, ...wanted] = args;
   if (!to || !name) throw new Error("ground_mend.mjs <export> <out dir> --name <patch name>");
   const manifest = JSON.parse(readFileSync(`${from}/manifest.json`)), all = mouthsFile ? JSON.parse(readFileSync(mouthsFile)).mouths : [], gaps = holesFile ? JSON.parse(readFileSync(holesFile)).holes : [];
   const reach = floorsFile ? JSON.parse(readFileSync(floorsFile)).floors : [];
@@ -411,7 +570,7 @@ function main() {
   for (const tile of manifest.tiles) {
     const box = [tile.x0 - 20, tile.z0 - 20, tile.x1 + 20, tile.z1 + 20], here = (x, z) => x >= box[0] && x <= box[2] && z >= box[1] && z <= box[3], own = (x, z) => x >= tile.x0 && x < tile.x1 && z >= tile.z0 && z < tile.z1, file = readTile(`${from}/${tile.file}`);
     const roomsFile = `${from}/rooms/tile_${tile.ix}_${tile.iz}.glb`, doors = `${from}/doors/tile_${tile.ix}_${tile.iz}.json`, built = existsSync(roomsFile) && existsSync(doors) ? floorsOf(doors) : {}, inHouse = housesFrom(houses, box);
-    const { stats, surfaces } = mendTile(file, { floors: roomFloors(Object.keys(built).length ? readTile(roomsFile) : null, built, inHouse, reach.filter((t) => t.some((q) => q[0] > tile.x0 - 5 && q[0] < tile.x1 + 5 && q[2] > tile.z0 - 5 && q[2] < tile.z1 + 5))), mouths: all.filter((m) => here(m.x, m.z)), holes: gaps.filter((h) => own((h.a[0] + h.b[0]) / 2, (h.a[1] + h.b[1]) / 2)), inHouse, only: only ? new Set(only.split(",")) : null });
+    const { stats, surfaces } = mendTile(file, { leave: leaves.filter(([, at]) => at === `${tile.ix}:${tile.iz}`).map(([k]) => k), floors: roomFloors(Object.keys(built).length ? readTile(roomsFile) : null, built, inHouse, reach.filter((t) => t.some((q) => q[0] > tile.x0 - 5 && q[0] < tile.x1 + 5 && q[2] > tile.z0 - 5 && q[2] < tile.z1 + 5))), mouths: all.filter((m) => here(m.x, m.z)), holes: gaps.filter((h) => own((h.a[0] + h.b[0]) / 2, (h.a[1] + h.b[1]) / 2)), inHouse, only: only ? new Set(only.split(",")) : null });
     for (const [s, n] of Object.entries(surfaces)) { tile.surfaces[s] = (tile.surfaces[s] || 0) + n; if (!tile.surfaces[s]) delete tile.surfaces[s]; tile.triangles += n; }
     Object.assign(tile, writeTile(file, `${to}/${tile.file}`), { patch: name });
     // (What stands in a way out and cannot be moved here: the trees and lamps are the export's own files.)

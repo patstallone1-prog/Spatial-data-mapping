@@ -15,6 +15,11 @@ pipe from end to end of a side while the net under it followed the hill; the map
 and net now bend at the same places, posts stand at even distances of 2.8 m at most, and the foot goes 60 cm into the ground asked for
 (in a finished square, down to the ground that is drawn). Where a door opens a net, the bar is cut back with it and a post stands each side.
 
+**Nets that were not there at all.** Beside a property's net (`fence:chainlink|property`) Unreal drew posts, bar and nothing between. The
+import knows a cut-out by the part of its name before the bar but asked with the whole name, took these nets for glass and left them their
+bare material. Seventeen squares have such nets. `see_through` in `surfaces_setup.py` asks both ways now; a square already imported needs its nets
+imported again (a patch does it).
+
 **No false entrance.** Once every fence is laid, each end that meets nothing looks for the nearest fence, end or wall within 5.6 m. If no
 gate, path, driveway, road or walk is between, the hole is closed in the fence's own make; a net's gets two posts, as far from the one side
 as from the other. Most were a property's fence stopping 2.5 m short of a playground's. `kerbsideFenceOpenings()` in the page lists every hole left.
@@ -28,8 +33,18 @@ Lots' ways out come from OpenStreetMap's service ways; it has no `parking_entran
 
 **One pavement.** Behind the walk lay a second pavement a kerb's height lower with squares of its own: a step, and squares at the bottom
 of it. A plaza's was also a shade yellower. All of it has the walk's colour now. The step is mended in finished squares by
-`ground_mend.mjs`: paving that is seen comes up level with the walk for 3.2 m and runs down to its own height by 6.4 m; a lawn, a house's floor
+`ground_mend.mjs`: paving that is seen comes up level with the walk for 3.2 m and runs down to its own height by 6.4 m, stretch by stretch of the walk's edge
+and only where that takes away more steps than it makes too steep (on eleven hilly squares not at all); a lawn, a house's floor
 and what lies under something else stay. (The page itself still has the step in places.)
+
+**Fences whose strips floated.** Garden pickets and boards were laid on the coarse ground: 3,140 m of 9,160 stood more than 3 cm over the ground that is
+drawn. `ground_mend.mjs` lets such a fence down whole till it stands (846 m are left, on terraces more than a metre high or along their edges). Pickets have their two rails in
+their picture. A playground's fence of strips is chain link with posts and bars now, on the page and, by `ground_mend.mjs`, in finished squares.
+
+**The walk's edge at a car park was a saw.** The walk is laid in whole squares and the car park drawn from its own outline, which reaches up to
+2 m under them, so single squares and their halves stood over the asphalt. `ground_mend.mjs` takes out what of the walk lies over a car
+park's outer 2 m, cut along the car park's own side, wherever at least 1.6 m of walk remain behind that line. In a way out the walk stays, and lies
+1.5 cm over whatever asphalt is laid under it.
 
 **Squares through the grass** were not the rooms' floors. Unreal stands the walks 1.5 cm higher so that the road does not come through
 their ramps, and stood what is laid *under* the walks higher with them: it came up through every lawn less than that above it. Only the
@@ -44,14 +59,47 @@ already made. `ground_mend.mjs` cuts those against the boards as built, inside t
 again. The trees waited a minute for the streets to be laid, then went on without them. An export builds for over an hour, so there they always
 went on without. They now wait until the streets are laid or the page has failed. Found at Larkin Street and Cervantes Boulevard.
 
+**Open, first: a road over a car park.** On 6,315 m2 (most in -2:-4, -3:-5, -5:-4) a road is drawn 4 to 15 mm over a car park's asphalt and can flicker
+from afar. For the next version: cut the car park's asphalt away where the road covers it, so that one layer lies in one place. Not by changing how far the import
+lifts either of them.
+
+**Open: walks built out at corners.** In 26 places of the built squares (185 of 270 pieces of built-out walk) the walk at a corner should reach
+further into the street than it is drawn, longest at page x, z -1851,-770; -702,-1011; -1541,-594; -536,-1015; -1517,-589; -203,-844. Module 19's corner outlines
+clear walk that lies past the street's own kerb. Trees follow the kerb as drawn, so none stands in the road there, but the walk is still narrow.
+
 ## Finished squares, without a new export
 
     node tools/unreal/ground_mend.mjs <export> <out> --name <new name> --mouths lot-mouths.json --holes fence-holes.json --floors floors-over-line.json
     node tools/unreal/check_mended.mjs <export> <out>
+    node tools/unreal/check_fences.mjs --holes fence-holes.json <holes to use> <pairs of folders>     (before: over all squares together)
+    node tools/unreal/check_fences.mjs <pairs of folders>                                          (after)
+    node tools/unreal/check_layers.mjs <pairs of folders> --floors ... --mouths ... --dump <folder>          (all layers of ground, before and after, on 10 cm; draws the worst places)
     python3 tools/unreal/patch_tiles.py <out> <patch> --name <new name> --surfaces '<MENDED in ground_mend.mjs>' <squares>
     KERBSIDE_IMPORT_PHASE=tiles KERBSIDE_TILES='...' ... setup_world.py
 
 Then once for the map: `KERBSIDE_REFRESH=wirelook` (the net) and `KERBSIDE_REFRESH=lifts` (the squares in the grass).
-The lists of mouths and holes come from the page (`kerbsideLotMouths()`, `kerbsideFenceGaps()`), the floors from `floors_over_line.mjs`. It also works
+The lists of mouths and holes come from the page (`kerbsideLotMouths()`, `kerbsideFenceGaps()`), the floors from `floors_over_line.mjs`. A hole is closed only where
+a fence is really drawn at both its ends, once, and not beside another fence; 86 have a fence at one end only and stay open. It also works
 on a folder already cut for its import, which saves importing a square twice. Trees and poles in a
 way out stay where they are until their square is exported again.
+
+## What still lies too close, or makes a step
+
+From `check_layers.mjs` over the 36 squares after mending, in Unreal's heights. Most of it was there before.
+
+| Kind | m2 | Where most | Seen? |
+|---|---|---|---|
+| Too close: a road over a car park's asphalt, 4 to 15 mm | 6,315 | -2:-4, -3:-5, -5:-4 | can flicker from afar, dark on dark |
+| Too close: yard and the ground under it, either on top | 2,690 | 29 squares | green on green |
+| Too close: plaza, park or asphalt over the strip under a road's edge | 3,139 | -1:-5, -5:-5 | can flicker along the edge |
+| Too close: yard, park over paving laid under the walk | 1,710 | 30 squares | grey in green, where the paving wins |
+| Too close: walk and lawn, either on top | 1,691 | 0:-2, -3:2 | the squares in the grass |
+| Too close: a tree's opening and its soil | 958 | 31 squares | meant |
+| Step: within the walk, 3 to 6 cm | 4,340 | 0:-2, -3:-5 | mostly the slope of steep streets |
+| Step: within the walk, over 6 cm | 1,198 | 0:-2, -3:-5 | partly seen |
+| Step: within a plaza | 4,711 | -2:-4, -3:-1 | mostly the slope of the hill |
+| Step: the walk's back edge to the paving behind it | 2,863 | 33 squares | seen: 6 to 60 cm down behind the walk |
+| Step: between two pavings behind the walk | 3,286 | 31 squares | partly under lawns |
+| Step: within paths and yards' paving | 1,614 | -9:-4, 0:-2 | mostly slope |
+
+"Seen?" is judged from the kinds and the plans, not from pictures in the game.
