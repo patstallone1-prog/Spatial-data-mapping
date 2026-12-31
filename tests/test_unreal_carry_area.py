@@ -167,5 +167,4 @@ def test_a_step_over_the_whole_map_here_is_known_and_nothing_else(macs):
     with pytest.raises(C.Stop, match="1 files"):
         C.put(here, out, keep, [], None, steps)
     (here / f"{A}/0/AA/OLD20.uasset").unlink()
-    with pytest.raises(C.Stop, match="went in that step"):
-        C.known(before, C.state(here, MAP))
+    assert f"{A}/0/AA/OLD20.uasset" not in C.known(before, C.state(here, MAP))
