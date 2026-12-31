@@ -93,3 +93,13 @@ the words stand on plates of their own.
 What you were booked for is written by `bookedFor` (`joined-case.mjs`), for the page and for Unreal: the names in it keep
 their capitals. A fine names whoever it was done to once; `plain` takes the second name out of older saves.
 Tests: `tests/live_release_card.test.mjs`.
+
+## After the first pictures (30 December, evening)
+
+- The jury box looked empty, and the public lay back: everyone sitting was put 26 cm behind their seat instead of before it, so
+  they sat through the backs of their chairs. `feetOf` in `server/live/sim.mjs`; guests at restaurant tables had the same fault.
+- The charges are read with the names people go by in the city, not with what the police wrote down.
+- A shut door: the leaf reaches the frame, and two leaves meet. The leaf has one column of panels: between two there was a black slit.
+- The view goes on round the sides of the box behind the windows; from across the room they were plain grey.
+- In court the camera is 66 cm to the side and 38 cm up (`bCourtView`), 32 and 14 elsewhere.
+- "Press the number" has a plate, stands clear of the answers, and of a pop-up under them.
